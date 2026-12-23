@@ -234,7 +234,7 @@ export class Round {
   private lay(dt: number, pulse: number) {
     const { g, look } = this, two = this.boards.length > 1, rig = g.camera, cam = rig.three, W = g.root.clientWidth || 1, H = g.root.clientHeight || 1, asp = W / H, tall = asp < 0.8, fov = 50, tan = Math.tan(fov * Math.PI / 360), ring = look === 'ring', wide = this.width(two) * this.boards.length - (two ? 1.3 : 0), at = this.o.at ?? [0, 1, 0]
     if (this.o.camera !== false && !g.over) {
-      const part = tall ? 0.95 : two ? 0.8 : asp < 1.4 ? 0.62 : look === 'road' ? 0.42 : 0.5, high = ring ? 7 : 9.8, d0 = wide / part / (2 * tan * asp), d = look === 'road' ? d0 : Math.max(d0, high / 2 / tan / (tall ? 0.8 : 1)); this.bend += ((this.tracks.some((T) => T.power > 0) ? 1 : 0) - this.bend) * Math.min(1, dt * 3); const calm = g.save.$shake ?? 1, in1 = 1 - 0.03 * this.bend - (0.006 * pulse * this.full + 0.012 * this.kick) * calm, sway = this.demo ? Math.sin(this.seen * 0.13) * 2.4 : 0
+      const part = tall ? 0.95 : two ? (asp < 1.9 ? 0.66 : 0.7) : asp < 1.4 ? 0.62 : look === 'road' ? 0.42 : 0.5, high = ring ? 7 : 9.8, d0 = wide / part / (2 * tan * asp), d = look === 'road' ? d0 : Math.max(d0, high / 2 / tan / (tall ? 0.8 : 1)); this.bend += ((this.tracks.some((T) => T.power > 0) ? 1 : 0) - this.bend) * Math.min(1, dt * 3); const calm = g.save.$shake ?? 1, in1 = 1 - 0.03 * this.bend - (0.006 * pulse * this.full + 0.012 * this.kick) * calm, sway = this.demo ? Math.sin(this.seen * 0.13) * 2.4 : 0
       if (look === 'road') { const lift = tall ? 0.66 : 0.5, D = d * in1, y = tall ? 0.2 : 0.14, aim = lift - Math.atan((1 - 2 * y) * tan); rig.look([at[0] + sway, at[1] + D * Math.sin(lift), at[2] - D * Math.cos(lift)], [at[0] + sway * 0.4, at[1] + D * Math.sin(lift) - 10 * Math.sin(aim), at[2] - D * Math.cos(lift) + 10 * Math.cos(aim)], fov) }
       else { const y = at[1] + (ring ? 2.6 : 3.6); rig.look([at[0] + sway, y + (ring ? 0.5 : 0), at[2] - d * in1], [at[0], y, at[2]], fov) }
     }
@@ -295,7 +295,7 @@ export const pulsePlugin: Plugin = {
       if (C.power === false) delete (g.config.controls as any).power
       if (g.config.menu !== false) {
         const M: any = g.config.menu = { ...(g.config.menu as any) }, lv = (C.levels ?? LEVELS).map((l) => { if (!LEVELS.includes(l)) fail(`game({ rhythm: { levels } }): there is no level "${l}".`, suggest(l, LEVELS)); return { id: l, label: NAME[l] } })
-        M.options = { difficulty: { label: 'Level', choices: lv, value: lv.find((l) => l.id === 'normal')?.id ?? lv[0].id, icon: 'target' }, ...(two ? { two: { label: 'Two players', choices: ['Against each other', 'Together'], icon: 'people' } } : {}), ...M.options }; M.words = { levels: 'Songs', next: 'Next song', ...M.words }
+        M.options = { difficulty: { label: 'Level', choices: lv, value: lv.find((l) => l.id === 'normal')?.id ?? lv[0].id, icon: 'target' }, ...(two ? { two: { label: 'For two', choices: ['Against each other', 'Together'], icon: 'people' } } : {}), ...M.options }; M.words = { levels: 'Songs', next: 'Next song', ...M.words }
         M.levels ??= list(C).map((s) => { const own = typeof s === 'string' ? ALBUM.find((a) => idOf(a.name) === idOf(s)) : s, name = own?.name ?? (typeof s === 'string' ? s : s.track ?? `${s.style} ${s.seed ?? 1}`); return { id: idOf(name), label: name, text: own?.place } })
         M.howto ??= [{ title: 'On the line', icon: 'music', text: 'Press a lane when its note reaches the bright line.' }, { title: 'Hold and slide', icon: 'hand', text: 'Hold long notes to their end. If one leads to another lane, end it there.' }, ...(C.power === false ? [] : [{ title: 'Gold is power', icon: 'star', text: 'Golden notes fill it. From half full on, [power] lights it.' }]), { title: 'Thorns', icon: 'warning', text: 'Red thorns on a lane: do not touch it.' }]
       }
@@ -311,7 +311,7 @@ export const pulsePlugin: Plugin = {
       const now = () => { const P = kitOf(g).pulse, r = kitOf(g).round; return { beat: P.beat + (r || P.spb ? (g.alpha - 1) / 60 / (P.spb || 1) : 0), spb: P.spb, level: r ? r.full : 0.6, power: !!r?.tracks.some((t) => t.power > 0) } }, all = [who].flat().map((e) => dance(g, e, o, now)); return () => all.forEach((s) => s())
     }
   },
-  sceneStart(g) { const S = (g as any).ui?.shell; if (g.config.rhythm && S && !S.choose) { S.choose = songList(g, g.rhythm); S.more.push({ icon: 'clock', label: 'Timing', text: 'Loudspeaker and screen in time', go: () => void g.rhythm.timing() }) } if (g.config.rhythm) g.inputs.fine = (p, v) => kitOf(g).round?._sample(p, v) },
+  sceneStart(g) { const S = (g as any).ui?.shell; if (g.config.rhythm && S && !S.choose) { S.choose = songList(g, g.rhythm); S.more.push({ icon: 'clock', label: 'Timing', text: 'Loudspeaker and screen in time', go: () => void g.rhythm.timing() }) } if (g.config.rhythm) { g.audio.music.used = true; g.inputs.fine = (p, v) => kitOf(g).round?._sample(p, v) } },
   tick(g, dt) { const k = kitOf(g); k.ear.look(); k.round?._advance(dt); k.pulse.tick(dt, k.round) },
 }
 export const rhythmPlugin: Plugin = {
