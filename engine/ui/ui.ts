@@ -18,7 +18,7 @@ import { THEMES, bright, dark, fadeTo, light, onPaper, type Theme, type ThemeNam
 import { contrast, hex, legible, recolour, rgbOf } from './tint'
 
 export { Hud } from './hud'
-export type { HudAnchor, HudBarOptions, HudCountOptions, HudTextOptions, HudTimerOptions, HudToastOptions, HudHealthOptions, HudMarkerOptions, HudMinimapOptions, HudPopupOptions, HudSlotsOptions, HudHtmlOptions, HudCrosshairOptions, HudHintOptions, HudGoalOptions, HudBannerOptions, SlotOptions, Crosshair } from './hud'
+export type { HudAnchor, HudBarOptions, HudCountOptions, HudTextOptions, HudTimerOptions, HudToastOptions, HudHealthOptions, HudMarkerOptions, HudMinimapOptions, HudPopupOptions, HudSlotsOptions, HudHtmlOptions, HudCrosshairOptions, HudHintOptions, HudWarningOptions, HudGoalOptions, HudBannerOptions, SlotOptions, Crosshair } from './hud'
 export type { MenuOptions, MenuItemOptions, ShopOptions } from './menu'
 export type { StandingOptions } from './standings'
 export type { ReportOptions, ReportRowOptions } from './tally'
@@ -143,7 +143,7 @@ export class Ui {
     s.setProperty('--spring', c.spring)
     for (const [k, f] of [['tex', c.texture], ['worn', c.worn]] as const) { if (!f) { set(k, 'none'); continue } const el = document.createElement('canvas'); el.width = el.height = 256; f(el.getContext('2d')!, 256); set(k, `url(${el.toDataURL()})`) }
     this.css.textContent = stylesheet(this.extra ? { ...c, css: (x) => c.css(x) + this.extra } : c); this.el.dataset.theme = base
-    this.measure(); this.shell.repaint()
+    this.studio?.forget(() => true); this.measure(); this.shell.repaint()
   }
   /** Sizes everything for this display. */
   measure() {

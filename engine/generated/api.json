@@ -4101,6 +4101,11 @@
      "name": "ui",
      "sig": "ui: Ui",
      "doc": ""
+    },
+    {
+     "name": "warning",
+     "sig": "warning(text: string | null, o?: HudWarningOptions)",
+     "doc": "Something the player must know now: g.hud.warning('Wrong way!'). It has a place of its own that nothing else covers, and hints step aside for it. Call it on every step for as long as it is true, or once. null takes it away. Low health and the last seconds of a clock warn by themselves."
     }
    ]
   },
@@ -13564,7 +13569,7 @@
     "seconds": {
      "type": "number",
      "optional": true,
-     "doc": "Goes away after this long, done or not."
+     "doc": "Goes away after this long, done or not. Default: when it is done, at the latest after 12; who awaits it goes on waiting until it is done."
     },
     "icon": {
      "type": "string",
@@ -13795,6 +13800,21 @@
      "type": "number",
      "optional": true,
      "doc": "Default 2.8."
+    }
+   }
+  },
+  "HudWarningOptions": {
+   "doc": "",
+   "props": {
+    "icon": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Default 1.6. Called on every step, it stays as long as it is called."
     }
    }
   },
@@ -14410,6 +14430,36 @@
      "type": "boolean",
      "optional": true,
      "doc": "Shows a soft glow at the source."
+    }
+   }
+  },
+  "LobbyOptions": {
+   "doc": "",
+   "props": {
+    "max": {
+     "type": "number",
+     "optional": false,
+     "doc": ""
+    },
+    "min": {
+     "type": "number",
+     "optional": false,
+     "doc": ""
+    },
+    "bots": {
+     "type": "boolean",
+     "optional": false,
+     "doc": ""
+    },
+    "picks": {
+     "type": "Record<string, Pick>",
+     "optional": false,
+     "doc": ""
+    },
+    "first": {
+     "type": "From",
+     "optional": false,
+     "doc": ""
     }
    }
   },

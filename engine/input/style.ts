@@ -86,6 +86,11 @@ export const STYLE = `
   position: absolute; z-index: 2; right: -6%; top: -4%; min-width: 1.7em; box-sizing: border-box; padding: .28em .42em; border-radius: 1em; background: rgba(12,16,26,.86);
   box-shadow: 0 0 0 1.5px rgba(255,255,255,.6); font-size: 1.15em; font-weight: 800; line-height: 1; text-align: center; text-decoration: none
 }
+/* what is needed less often lies folded behind one button */
+.g-btn.fold { visibility: hidden; opacity: 0; transform: scale(.4); transition: opacity .12s,transform .18s cubic-bezier(.3,1.5,.5,1),visibility .12s }
+.g-btn.fold.there { visibility: inherit; opacity: 1; transform: none }
+.g-touch.open .g-btn.fold::before { background: radial-gradient(110% 110% at 50% 0,rgba(255,255,255,.34),rgba(255,255,255,.08) 56%),rgba(12,16,26,.72) }
+.g-touch.open .g-btn:not(.fold), .g-touch.open .g-stick { opacity: .3 }
 /* moving left and right only: a wide pad with two ends */
 .g-stick.two > i { inset: 14% -20%; border-radius: 9em }
 .g-stick.two > svg { left: -20%; width: 140%; right: auto }

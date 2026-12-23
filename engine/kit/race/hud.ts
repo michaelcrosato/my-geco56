@@ -57,6 +57,7 @@ export class RaceHud {
     }
     const m = this.map!; race.racers.forEach((o, i) => { const p = o.vehicle._ob.position; this.dots[i]?.setAttribute('transform', `translate(${(-(p.x - m.x) * m.k).toFixed(1)} ${(-(p.z - m.z) * m.k).toFixed(1)})`) })
     if (el.speed) this.set('speed', v.kmh, () => { el.speed.textContent = String(v.kmh) }); if (el.nitro) this.set('nitro', Math.round(v.nitro * 50), () => { el.nitro.style.width = `${v.nitro * 100}%` })
-    const wrong = r.wrong > 0.9 && !r.done, c = wrong ? { text: 'Wrong way!', bad: true } : this.calls && g.time < this.calls.until ? this.calls : undefined; this.set('call', c?.text, () => { el.call?.remove(); delete el.call; if (c) { const e = el.call = this.box.appendChild(document.createElement('div')); e.className = `rc-call${c.bad ? ' bad' : ''}`; e.innerHTML = `<span>${esc(c.text)}</span>` } })
+    if (r.wrong > 0.9 && !r.done) ((this.player as any).hud ?? (g as any).hud)?.warning?.('Wrong way!')
+    const c = this.calls && g.time < this.calls.until ? this.calls : undefined; this.set('call', c?.text, () => { el.call?.remove(); delete el.call; if (c) { const e = el.call = this.box.appendChild(document.createElement('div')); e.className = `rc-call${c.bad ? ' bad' : ''}`; e.innerHTML = `<span>${esc(c.text)}</span>` } })
   }
 }

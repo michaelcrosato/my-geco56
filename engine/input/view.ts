@@ -18,6 +18,7 @@ export class View {
   constructor(private d: Devices) {}
   /** Does this player's camera turn by hand? */
   turns(p: Player) { const r = p.camera, i = this.d.inputs; return (i.usesLook || (i.usesPointer && i.mayLook)) && !!r && (r.o.turn ?? (r.mode === 'third' || r.mode === 'first')) }
+  /** Has anybody's view been turned by hand in this game? Then the speed of it is worth a setting. */ turned = false
   /** Who the player is: the entity they control, or else the one their camera follows. */
   self(p: Player): Entity | undefined { const t = p.camera.target; return p.entity ?? (t instanceof Entity ? t : undefined) }
   /** Seen from above or the side, looking means pointing: the right stick and the right thumb aim around the character. */
@@ -76,7 +77,7 @@ export class View {
 
   // ---- every drawn frame ----
   frame(dt: number) {
-    const d = this.d; this.flush()
+    const d = this.d; this.flush(); if (!this.turned && d.g.player && this.turns(d.g.player)) this.turned = true
     for (const p of d.g.players) {
       if (!p.local || p.bot) continue
       const s = d.seat(p), rig = p.camera, r = d.rectOf(p); s.rect.x = r[0]; s.rect.y = d.box.height - r[1] - r[3]; s.rect.w = r[2]; s.rect.h = r[3]
@@ -94,7 +95,7 @@ export class View {
         if (push) { const k = dt * (1 + Math.max(0, s.ramp - 0.15) * 1.3) * s.slow; this.turn(p, rx * 3.4 * k, -ry * 2.1 * k) }
         // A TV remote has one hand's worth of arrows: walking sideways also turns the view.
         if (s.kind === 'remote' && this.turns(p)) { const x = +d.keys.on.is('ArrowRight') - +d.keys.on.is('ArrowLeft'); if (x) this.turn(p, x * dt * (rig.mode === 'first' ? 1.9 : 1.3), 0) }
-        this.assist(p, s, rig.three.position, dt, push > 0 || Math.hypot(lx, ly) > 0 || (s.kind === 'touch' && d.touch.busy))
+        this.assist(p, s, rig.three.position, dt, push > 0 || Math.hypot(lx, ly) > 0 || (s.kind === 'touch' && !!d.touchOf(p)?.busy))
       }
       this.slide(p, s, dt)
     }

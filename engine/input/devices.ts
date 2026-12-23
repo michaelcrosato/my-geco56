@@ -30,7 +30,7 @@ export class Mix {
 export interface Controller { /** 'keys', 'keys:left', 'keys:right', 'pad:0', 'touch', 'touch:2' or 'remote'. */ id: string; kind: Device; /** For the lobby: 'Controller 2', 'Keyboard, arrow keys'. */ name: string; toString(): string }
 /** Everything the engine keeps for one person at this machine. */
 export class Seat {
-  keys: 'keys' | 'left' | 'right' | '' = 'keys'; pads: Pad[] = []; touch = true; mouse = true; kind: Device; claim?: Controller
+  keys: 'keys' | 'left' | 'right' | '' = 'keys'; pads: Pad[] = []; /** 1, or 2 for the second half of the screen. */ touch = 1; mouse = true; kind: Device; claim?: Controller
   readonly point = new Point(); readonly rect = { x: 0, y: 0, w: 1, h: 1 }
   /** Looking, aiming, zooming and sliding that has not been used yet. */
   lookX = 0; lookY = 0; aimX = 0; aimY = 0; aimUntil = 0; zoomLeft = 0; zoomX = 0.5; zoomY = 0.5; readonly spin = { x: 0, y: 0 }; hand: [number, number, number, number] | null = null
@@ -55,7 +55,7 @@ const LETS_IN = { left: HALF.left, right: ['Enter', 'ShiftRight', 'Numpad0', 'Nu
 
 /** Reads keyboard, mouse, controllers, touch and remotes, and turns them into input frames. */
 export class Devices {
-  readonly canvas: HTMLElement; readonly tv = isTv(); readonly keys: Keyboard; readonly pads: Pads; readonly touch: Touch; readonly view: View; readonly menus: Menus
+  readonly canvas: HTMLElement; readonly tv = isTv(); readonly keys: Keyboard; readonly pads: Pads; readonly touch: Touch; /** The controls of a second person at the same screen. */ readonly touch2: Touch; readonly view: View; readonly menus: Menus
   /** Where the game is on the page. */ box = { left: 0, top: 0, width: 1, height: 1 }
   /** The actions, in the order of the touch buttons. */ order: Action[] = []
   /** Forward and back are gas and brake. */ drives = false
@@ -69,10 +69,10 @@ export class Devices {
     this.canvas = (g.render as any)?.canvas ?? g.root
     const coarse = matchMedia('(pointer: coarse)').matches, phone = navigator.maxTouchPoints > 0 && (coarse || /android|iphone|ipad|mobile/i.test(navigator.userAgent))
     this.first = this.tv ? 'remote' : phone ? 'touch' : 'keyboard'
-    this.view = new View(this); this.menus = new Menus(this); this.pads = new Pads(this); this.touch = new Touch(this); this.keys = new Keyboard(this)
+    this.view = new View(this); this.menus = new Menus(this); this.pads = new Pads(this); this.touch = new Touch(this); this.touch2 = new Touch(this, 1); this.keys = new Keyboard(this)
     if (this.tv) wantRemoteKeys()
-    const size = () => { this.measure(); this.touch.place() }; addEventListener('resize', size); addEventListener('orientationchange', () => setTimeout(size, 250))
-    document.addEventListener('visibilitychange', () => { if (document.hidden) { this.keys.on.release(); this.touch.release() } this.lamp = null })
+    const size = () => { this.measure(); this.touch.place(); this.touch2.place() }; addEventListener('resize', size); addEventListener('orientationchange', () => setTimeout(size, 250))
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { this.keys.on.release(); this.touch.release(); this.touch2.release() } this.lamp = null })
     // Phones and TVs leave the page when the player goes back. While a game is on, one step of history in between opens the pause menu instead.
     addEventListener('popstate', () => {
       const had = this.trapped; this.trapped = false; if (!had || g.sceneName === 'title') return
@@ -89,14 +89,16 @@ export class Devices {
     const acts = this.inputs.actions; this.order = byThumb(acts); this.drives = acts.some((a) => a.name === 'gas'); this.padWays = acts.some((a) => a.pads.some((b) => PAD[b] >= PAD.up))
     // Keys the page would otherwise scroll, search or leave with are ours too.
     this.bound = new Set([...acts.flatMap((a) => [...a.keys, ...a.left, ...a.right, ...(this.tv ? a.remote : [])]), ...WALK.left, ...WALK.right, 'Space', 'Tab', 'Slash', 'Quote', 'Backspace', 'mouse1', 'mouse3', 'mouse4', 'ok', 'back'])
-    this.keys.bind(); this.measure(); this.touch.build(); this.relabel()
+    this.keys.bind(); this.measure(); this.touch.build(); this.touch2.build(); this.relabel()
   }
 
   // ---- who has what ----
   seat(p: Player): Seat { let s = this.list.get(p); if (!s) this.list.set(p, s = new Seat(this.first)); return s }
   kind(p?: Player): Device { return p ? this.seat(p).kind : this.first }
   /** Has the keyboard and mouse. */ mousePlayer?: Player
-  /** Has the touch screen. */ touchPlayer?: Player
+  /** Who plays with their fingers: one, or two who share the screen. */ readonly touchers: (Player | undefined)[] = [undefined, undefined]
+  /** Has the touch screen, or the first half of it. */ get touchPlayer() { return this.touchers[0] }
+  /** The touch controls of a player, if they have some. */ touchOf(p?: Player) { return p && p === this.touchers[1] ? this.touch2 : p && p === this.touchers[0] ? this.touch : undefined }
   private people() { return this.g.players.filter((p) => p.local && !p.bot) }
   /** Shares the devices out again when somebody or something came or went. */
   private deal() {
@@ -106,7 +108,7 @@ export class Devices {
     for (const [p, s] of [...this.list]) if (!this.g.players.includes(p)) { s.cursor?.remove(); this.list.delete(p) }
     const people = this.people(), pads = this.pads.connected
     if (people.length > 1) this.divide(people, pads)
-    else { const p = this.mousePlayer = this.touchPlayer = people[0]; if (p) { const s = this.seat(p); s.keys = 'keys'; s.pads = pads; s.touch = s.mouse = true } }
+    else { const p = this.mousePlayer = this.touchers[0] = people[0]; this.touchers[1] = undefined; if (p) { const s = this.seat(p); s.keys = 'keys'; s.pads = pads; s.touch = 1; s.mouse = true } }
     this.relabel()
   }
   /** Several people: what they claimed in the lobby first, then controllers, then the halves of the keyboard. */
@@ -114,17 +116,18 @@ export class Devices {
     const seats = people.map((p) => this.seat(p))
     for (const s of seats) {
       const c = s.claim?.id; s.keys = c === 'keys:left' ? 'left' : c === 'keys:right' ? 'right' : c === 'keys' ? 'keys' : ''
-      s.touch = c === 'touch'; s.mouse = false; s.pads = pads.filter((x) => c === `pad:${x.index}`)
+      s.touch = c === 'touch' ? 1 : c === 'touch:2' ? 2 : 0; s.mouse = false; s.pads = pads.filter((x) => c === `pad:${x.index}`)
     }
     let rest = seats.filter((s) => !s.claim); const spare = pads.filter((x) => !seats.some((s) => s.pads.includes(x)))
-    if (this.first === 'touch' && !seats.some((s) => s.touch) && rest.length) rest.shift()!.touch = true
+    if (this.first === 'touch' && !seats.some((s) => s.touch) && rest.length) rest.shift()!.touch = 1
+    if (this.first === 'touch' && !spare.length && rest.length && seats.some((s) => s.touch === 1) && !seats.some((s) => s.touch === 2)) rest.shift()!.touch = 2
     // Whoever is left without a controller shares the keyboard, the first of them on W A S D.
     const halves = (['left', 'right'] as const).filter((h) => !seats.some((s) => s.keys === h || s.keys === 'keys')), typing = rest.slice(0, Math.min(halves.length, Math.max(0, rest.length - spare.length)))
     typing.forEach((s, i) => { s.keys = halves[i] }); rest = rest.filter((s) => !typing.includes(s)); rest.forEach((s, i) => { if (spare[i]) s.pads = [spare[i]] })
     // Alone at the keyboard, someone has all of it.
     const keyed = seats.filter((s) => s.keys); if (keyed.length < 2) (keyed[0] ?? seats[0]).keys = 'keys'
-    const mouse = seats.findIndex((s) => s.keys === 'keys' || s.keys === 'left'), touch = seats.findIndex((s) => s.touch)
-    this.mousePlayer = people[Math.max(0, mouse)]; this.seat(this.mousePlayer).mouse = true; this.touchPlayer = people[Math.max(0, touch)]
+    const mouse = seats.findIndex((s) => s.keys === 'keys' || s.keys === 'left'), touch = seats.findIndex((s) => s.touch === 1), second = seats.findIndex((s) => s.touch === 2)
+    this.mousePlayer = people[Math.max(0, mouse)]; this.seat(this.mousePlayer).mouse = true; this.touchers[0] = people[Math.max(0, touch)]; this.touchers[1] = people[second]
     seats.forEach((s, i) => { this.heard(people[i], s.claim?.kind ?? (s.pads.length && !s.keys ? 'gamepad' : s.kind === 'gamepad' && !s.pads.length ? 'keyboard' : s.kind)) })
   }
   /** Someone used a device: prompts and touch buttons follow. */
@@ -182,8 +185,8 @@ export class Devices {
     this.settle(); this.fresh = true; if (!this.trapped) this.trap()
   }
   /** Menus and lobbies end with their scene. */
-  clear() { this.menus.clear(); this.joiners.length = 0; this.touch.reset() }
-  settle() { this.keys.on.settle(); this.pads.settle(); this.touch.on.settle(); for (const s of this.list.values()) s.point.clear() }
+  clear() { this.menus.clear(); this.joiners.length = 0; this.touch.reset(); this.touch2.reset() }
+  settle() { this.keys.on.settle(); this.pads.settle(); this.touch.on.settle(); this.touch2.on.settle(); for (const s of this.list.values()) s.point.clear() }
 
   // ---- what devices report ----
   /** A key, mouse button or remote button changed. 'taken' means nothing else on the page should see it, true that the game uses it. */
@@ -252,13 +255,13 @@ export class Devices {
   /** @internal once per step, before anyone's frame is filled */
   begin() {
     this.deal(); if (!this.polled) { this.polled = true; this.pads.poll() }
-    this.watch(); this.keys.on.step(); this.touch.on.step(); this.view.flush()
+    this.watch(); this.keys.on.step(); this.touch.on.step(); this.touch2.on.step(); this.view.flush()
   }
   /** When the film under way began, or 0. */ private film = 0
   /** @internal fills one player's frame for this step */
   sample(p: Player, v: DataView) {
     const s = this.seat(p), m = this.mix.clear(), acts = this.inputs.actions, cam = p.camera
-    if (this.playing(p)) { if (s.keys) this.keys.read(m, s.keys, s.kind); for (const pad of s.pads) this.pads.step(m, pad); if (s.touch) this.touch.read(m) }
+    if (this.playing(p)) { if (s.keys) this.keys.read(m, s.keys, s.kind); for (const pad of s.pads) this.pads.step(m, pad); if (s.touch) (s.touch === 2 ? this.touch2 : this.touch).read(m) }
     let bits = 0, n = 0
     for (let i = 0; i < acts.length; i++) { const x = m.v[i], a = acts[i]; if (x > (a.analog ? 0.08 : 0.5)) bits |= 1 << i; if (a.analog && n < 4) v.setUint8(4 + n++, Math.round(clamp(x) * 255)) }
     v.setUint32(0, bits >>> 0, true); v.setInt8(8, Math.round(clamp(m.x, -1, 1) * 127)); v.setInt8(9, Math.round(clamp(m.y, -1, 1) * 127))
@@ -272,7 +275,7 @@ export class Devices {
   frame(dt: number) {
     const now = performance.now(); if (++this.boxAge > 90) this.measure()
     this.deal(); if (!this.polled) this.pads.poll(); this.polled = false
-    this.watch(); this.padMenus(now); this.view.frame(dt); this.touch.frame(); this.keys.frame(dt)
+    this.watch(); this.padMenus(now); this.view.frame(dt); this.touch.frame(); this.touch2.frame(); this.keys.frame(dt)
     if (this.fresh && this.was) { this.fresh = false; if (this.wantsMouse() && (navigator as any).userActivation?.isActive) this.keys.lock() }
     this.stayAwake()
   }

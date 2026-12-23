@@ -284,7 +284,7 @@ const BASE = /* css */`
 .short .ui-end{gap:8u}.short .ui-end .ui-res{gap:8u}.short .ui-stars{font-size:44u;height:48u}.short .ui-stat{padding:6u 12u;min-width:86u}.short .ui-stat b{font-size:21t}.short .ui-end .ui-btns .ui-btn{min-height:46u}
 .short .ui-table{--row:40u;gap:4u}.short .ui-table.tight{--row:33u}
 /* Standings beside a scene that goes on. */
-.ui-boarded .g-touch{opacity:0}
+.ui-boarded .g-touch,.ui-boarded .ui-world,.ui-boarded .h-hint{opacity:0}
 .ui-board{position:absolute;right:var(--r);top:0;bottom:0;margin:auto;height:max-content;max-height:86%;width:min(440u,46%);display:flex;flex-direction:column;gap:9u;padding:14u;border-radius:calc(var(--g-round) + 6u);background:rgba(var(--g-shade),.66);animation:ui-in .34s var(--spring) both}
 .ui-board>h2{font-size:30t;text-align:center;color:var(--g-hud);text-shadow:var(--g-lift)}.ui-board .ui-table{width:100%}.ui-board.out{animation:ui-fade .2s reverse both}
 .short .ui-board{padding:9u;gap:6u;max-height:94%;width:min(380u,48%)}.short .ui-board>h2{font-size:21t}
@@ -322,7 +322,7 @@ const BASE = /* css */`
 /* Hidden behind menus and in cutscenes, all but messages and big lettering. */
 .ui-at,.ui-world,.ui-aim,.ui-pause{transition:opacity .2s,visibility .2s}
 .ui-hud.talking .ui-world,.ui-hud.talking .h-hint,.ui-hud.away .h-hint{opacity:0;visibility:hidden}
-.ui-hud.away>:not(.ui-banner):not(.ui-toasts),.ui-hud.talking .at-b,.ui-hud.talking .at-bl,.ui-hud.talking .at-br{opacity:0;visibility:hidden}
+.ui-hud.away>:not(.ui-banner):not(.ui-toasts):not(.ui-alarm),.ui-hud.talking .at-b,.ui-hud.talking .at-bl,.ui-hud.talking .at-br{opacity:0;visibility:hidden}
 .ui-at{position:absolute;display:flex;flex-direction:column;gap:7u;width:max-content;max-width:var(--mw,100%)}
 .ui-at>*{flex:none}
 .at-tl{left:var(--l);top:var(--t);align-items:flex-start}.at-tr{right:var(--r);top:var(--t);align-items:flex-end}
@@ -387,6 +387,9 @@ const BASE = /* css */`
 .ui-strip{display:flex;align-items:baseline;justify-content:center;flex-wrap:wrap;gap:2u 12u;max-width:min(86%,var(--mid,86%));padding:7u 22u;color:var(--g-hud);text-shadow:var(--g-lift);text-align:center;background:linear-gradient(90deg,rgba(var(--g-shade),0),rgba(var(--g-shade),.62) 18%,rgba(var(--g-shade),.62) 82%,rgba(var(--g-shade),0))}
 .ui-strip b{font:var(--head,400) 25t/1.1 var(--g-title);letter-spacing:var(--ht,0);text-transform:var(--hc,none)}.ui-strip span{font-weight:700;font-size:15t}.ui-strip.out{animation:ui-fade .2s reverse both}
 .ui-banner p{font:700 20t/1.2 var(--g-font);text-shadow:var(--g-lift)}
+.ui-alarm{position:absolute;left:0;right:0;margin:auto;width:max-content;max-width:86%;display:flex;align-items:center;justify-content:center;gap:12u;padding:7u 24u 8u;border-radius:calc(var(--g-round)*.7 + 5u);background:rgba(var(--g-shade),.72);box-shadow:inset 0 0 0 2.5u var(--g-bad);color:#fff;font:var(--head,800) 32t/1.1 var(--g-title);letter-spacing:var(--ht,0);text-transform:var(--hc,none);text-align:center;animation:ui-warn .5s infinite alternate ease-in-out}
+.ui-alarm .ic{color:var(--g-bad);font-size:.95em}.ui-alarm.count{background:none;box-shadow:none;font-size:92u;text-shadow:var(--g-lift);animation:ui-count .96s both}.short .ui-alarm{font-size:24t;padding:5u 18u 6u}.short .ui-alarm.count{font-size:64u}
+.w-tag.faint>.w-mark,.w-mark.faint>.nm{opacity:.12}.w-tag>.w-mark,.w-mark>.nm{transition:opacity .2s}
 .ui-pause{position:absolute;right:var(--g-right);top:var(--g-top);width:44u;height:44u;display:grid;place-items:center;border-radius:50%;pointer-events:auto;background:rgba(var(--g-shade),.45);color:var(--g-hud);font-size:20u}
 .ui-world{position:absolute;inset:0;overflow:hidden}
 .w-it{position:absolute;left:0;top:0;pointer-events:none;will-change:transform}
@@ -421,6 +424,8 @@ const BASE = /* css */`
 @keyframes ui-up{from{opacity:0;transform:translateY(26u)}to{opacity:1;transform:none}}
 @keyframes ui-drop{from{opacity:0;transform:translateY(-22u) scale(.9)}to{opacity:1;transform:none}}
 @keyframes ui-ban{from{opacity:0;transform:scale(.72)}to{opacity:1;transform:none}}
+@keyframes ui-warn{from{filter:brightness(1.25)}to{filter:brightness(.8)}}
+@keyframes ui-count{0%{opacity:0;transform:scale(1.8)}25%{opacity:.95;transform:none}80%{opacity:.95}100%{opacity:0;transform:scale(.85)}}
 @keyframes ui-hop{40%{transform:scale(1.22)}}
 @keyframes ui-star{0%{opacity:0;transform:scale(2.6) rotate(-50deg)}100%{opacity:1;transform:none}}
 @keyframes ui-spin{to{transform:rotate(360deg)}}
