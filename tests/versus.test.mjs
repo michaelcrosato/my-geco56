@@ -77,3 +77,8 @@ test('computer players come along from a lobby where nobody has anything to choo
   const s = await play(`for (const p of g.players) p.entity = g.creature('pig', { pos: [p.index * 2, 0], control: p, camera: false })`, { config: `controls: ['jump'], players: { max: 4, bots: true }`, tool: { scene: 'title' } }); await s.run(0.5)
   await s.eval((g) => g.ui.shell.seats(undefined, undefined, [])); await s.run(0.3); await s.eval(() => [...document.querySelectorAll('.ui-lobby .ui-btn.main')].at(-1).click()); await s.run(1.5); assert.deepEqual(await s.eval((g) => [g.demo, g.players.map((p) => p.bot)]), [false, [false, true, true, true]]); assert.deepEqual(await s.errors(), [])
 })
+
+test('everybody begins with their eyes on the middle, unless the game turned them', async () => {
+  const s = await play(`g.box({ pos: [0, -0.5, 0], size: [20, 1, 20] }); g.match({ round: (n, m) => m.place([[-5, 0], [5, 0], [0, 5]], (p, at) => g.creature('pig', { pos: at, control: p, camera: p.index === 0, ...(p.index === 2 ? { rot: 1 } : {}) })) })`, { config: `controls: ['jump'], players: { min: 3, max: 3, bots: true }` }); await s.run(0.3)
+  const r = await s.eval((g) => [...g.players.map((p) => p.entity.yaw), g.camera.yaw]); assert.ok(Math.abs(r[0] - 1.25) < 0.02 && r[1] < -1.2 && Math.abs(r[2] - 1) < 0.01 && Math.abs(r[3] - r[0]) < 0.05, JSON.stringify(r)); assert.deepEqual(await s.errors(), [])
+})

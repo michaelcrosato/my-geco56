@@ -7224,7 +7224,7 @@
     {
      "name": "place",
      "sig": "place(spots: Place[], make: (p: Player, at: Place) => Entity)",
-     "doc": "Puts everybody in place for a round, once round the list of places. make builds a player's body and is called every round, so nobody needs to be mended: m.place(spots, (p, at) => g.creature(p.data.kind ?? 'panda', { pos: at, control: p, camera: false }))."
+     "doc": "Puts everybody in place for a round, once round the list of places. make builds a player's body and is called every round, so nobody needs to be mended; whoever has no rot of their own looks at the middle: m.place(spots, (p, at) => g.creature(p.data.kind ?? 'panda', { pos: at, control: p, camera: false }))."
     },
     {
      "name": "point",
