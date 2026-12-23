@@ -126,7 +126,7 @@ export class Touch {
     const { shown, folded, more } = foldButtons(acts), button = (a: Action, o: Partial<Button> = {}): Button => ({ a, el: make(`g-btn${a.quiet && !o.fold ? ' quiet' : ''}${o.fold ? ' fold' : ''}`), spot: { x: 0, y: 0, r: 0 }, on: false, finger: 0, uses: 0, look: {}, html: '', ...o }); this.open = false; this.el.classList.remove('open')
     this.buttons = shown.map((a) => button(a)); if (more) { const b = button({ name: '$more', label: (this.d.g.config as any).menu?.words?.more ?? 'More', icon: 'more', touch: 'small', quiet: more === 'quiet', toggle: false, aim: false, ownIcon: false } as Action, { more: true }); if (more === 'loud') this.buttons.splice(4, 0, b); else this.buttons.push(b) }
     this.buttons.push(...folded.map((a) => button(a, { fold: true })))
-    for (const b of this.buttons) { const o = was.get(b.a.name); if (keep && o) { b.look = o.look; b.uses = o.uses; if (b.uses >= 3) b.el.classList.add('known') } else if (keep && !b.more) b.el.classList.add('fresh'); this.draw(b) }
+    for (const b of this.buttons) { const o = was.get(b.a.name); if (keep && o) { b.look = o.look; b.uses = o.uses } else if (keep && !b.more) b.el.classList.add('fresh'); this.draw(b) }
     this.place(keep)
   }
   /** Is the stick drawn as a two-way pad? */ private two?: boolean
@@ -147,7 +147,8 @@ export class Touch {
     const face = pic ? `${pic}<span${two ? ' class="two"' : ''}>${esc(brief)}</span>` : `<em class="word${small}">${esc(word)}</em>`, badge = count === undefined || count === '' ? '' : `<s>${esc(String(count))}</s>`
     if (b.html !== face + badge) b.el.innerHTML = (b.html = face + badge) + '<u></u>'
     const { style, classList } = b.el; style.setProperty('--c', String(ready === undefined ? 0 : 1 - clamp(ready)))
-    classList.toggle('wait', ready !== undefined && ready < 1); classList.toggle('glow', !!glow); classList.toggle('holds', !!b.look.hold); style.setProperty('--hold', `${b.look.hold ?? 0}s`); classList.toggle('off', show === false || !!b.none)
+    // The name of a button goes when it is known, but never a word for what can be done just here.
+    classList.toggle('known', b.uses >= 3 && label === undefined); classList.toggle('wait', ready !== undefined && ready < 1); classList.toggle('glow', !!glow); classList.toggle('holds', !!b.look.hold); style.setProperty('--hold', `${b.look.hold ?? 0}s`); classList.toggle('off', show === false || !!b.none)
     if (show === false && b.on) this.let(b); if (b.fold) this.settle()
   }
   /** Opens or closes the fold. */
@@ -242,7 +243,7 @@ export class Touch {
   }
   private press(b: Button, f: Finger) {
     if (b.more) { f.role = 'button'; f.b = b; b.el.classList.add('on'); this.unfold(true); this.tick(); return }
-    f.role = 'button'; f.b = b; b.finger = f.id; b.on = b.a.toggle ? !b.on : true; this.on.set(b.a.name, b.on); b.el.classList.toggle('on', b.on); if (++b.uses === 3) b.el.classList.add('known')
+    f.role = 'button'; f.b = b; b.finger = f.id; b.on = b.a.toggle ? !b.on : true; this.on.set(b.a.name, b.on); b.el.classList.toggle('on', b.on); if (++b.uses === 3) this.draw(b)
     this.tick()
   }
   private let(b: Button) { b.on = false; this.on.set(b.a.name, false); b.el.classList.remove('on') }

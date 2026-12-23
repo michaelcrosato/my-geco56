@@ -222,6 +222,13 @@ test('the touch button says what can be used, and steps aside in cutscenes', asy
   await s.eval((g) => { g.filming = false; g.inputs.button('interact', { show: false }) }); await steps(s, 1); assert.equal(await shown(), true); assert.equal((await s.eval((g) => g.inputs.touchRects())).length, 2); await s.eval((g) => g.restart(0)); await steps(s, 3); assert.equal((await s.eval((g) => g.inputs.touchRects())).length, 3, 'a new scene has all its buttons'); await fine(s)
 })
 
+test('a button that is known loses its name, but never the word for what can be done here', async () => {
+  const s = await start(`{ attack: true, interact: true }`, { device: 'phone' }), offer = (label) => s.eval((g, l) => g.emit('usable', g.player, l && { label: l, action: 'interact' }), label)
+  const reads = () => s.page.evaluate(() => { const e = document.querySelectorAll('.g-btn span')[1]; for (const a of e.getAnimations()) a.finish(); return +getComputedStyle(e).opacity > 0.5 ? e.textContent : '' })
+  await steps(s, 2); const at = await spot(s, 'interact'), tap = async () => { await s.page.touchscreen.tap(...at); await steps(s, 2) }; assert.equal(await reads(), 'Use'); for (let i = 0; i < 3; i++) await tap(); assert.equal(await reads(), '')
+  await offer('Hide'); assert.equal(await reads(), 'Hide'); await tap(); await offer('Get out'); assert.equal(await reads(), 'Get out'); await s.eval((g) => g.inputs.devices.touch.build(true)); assert.equal(await reads(), 'Get out', 'also when the buttons are made anew'); await offer(null); assert.equal(await reads(), ''); await fine(s)
+})
+
 test('on touch the free space is a button when there is nothing to look at', async () => {
   const tap = async (s, x, y) => { await s.page.touchscreen.tap(x, y); await steps(s, 4); return (await log(s)).filter((l) => l[0] === '+') }
   const one = await start(`{ move: false, look: false, jump: true }`, { device: 'phone', camera: `'side'` }); await steps(one, 2); assert.deepEqual([await tap(one, 100, 80), await tap(one, 500, 300)], [['+jump'], ['+jump']]); await fine(one)
