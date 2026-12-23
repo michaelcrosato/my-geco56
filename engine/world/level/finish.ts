@@ -59,14 +59,14 @@ export const FINISH: Record<string, Partial<Kind>> = {
   valves: { wall: [{ s: rust('#a07a34') }], floor: of('metal_diamond', 1.6, '#6c6444'), ceil: concrete('#4c4838'), tall: 3.4, air: ['#141004', 0.024], lamp: ['bulkhead', 4.6, 0.9, '#ffc84a'] },
   partstore: { wall: [{ s: of('cinder_block', 2.4, '#7a8a94') }], floor: concrete('#66665f'), ceil: planks('#5c4c3a'), tall: 4.4, air: ['#0c0f12', 0.016], rows: ['shelf_archive', 2.7, 2.2] },
   // ---- manor ----
-  drawing: { wall: zone(wood('#4c2e1c'), 1.2, paint('#6a2c30', { under: '#a0937c' })), ceil: paint('#b4a684'), tall: 3.8, air: ['#170b07', 0.016] },
-  banquet: { wall: zone(wood('#553625'), 1.9, paint('#2f4a40', { under: '#a0937c' })), floor: checker('#a89880'), ceil: wood('#4a2f1e'), tall: 5.4, ribs: beams(wood('#4a2f1e'), 0.3, 0.38, 1), air: ['#150e07', 0.016], back: [['organ', 1], ['clock_tall', 1], ['cabinet_glass', 1]] },
+  drawing: { wall: zone(wood('#7c4e32'), 1.2, paint('#6a2c30', { under: '#a0937c' })), ceil: paint('#b4a684'), tall: 3.8, air: ['#170b07', 0.016] },
+  banquet: { wall: zone(wood('#6e4630'), 1.9, paint('#2f4a40', { under: '#a0937c' })), floor: checker('#a89880'), ceil: wood('#4a2f1e'), tall: 5.4, ribs: beams(wood('#4a2f1e'), 0.3, 0.38, 1), air: ['#150e07', 0.016], back: [['organ', 1], ['clock_tall', 1], ['cabinet_glass', 1]] },
   master: { ceil: paint('#7a6a80'), wall: [{ s: paint('#3c5a5e', { under: '#a0937c' }) }], floor: carpet('#2c3a44'), tall: 3.5, air: ['#0a0e16', 0.016] },
   nursery: { wall: zone(paint('#a8a48a'), 1, paint('#a87a80', { under: '#c0b098' })), ceil: paint('#8aa4b0'), tall: 3, air: ['#130e12', 0.014], mid: 'rock_horse', face: 'window_round', shine: [2, '#9ab8ff', 1.6], corner: ['doll', 'doll', 'real_cardboard_box'] },
   library_old: { ceil: of('planks_worn', 2.4, '#5a3c28'), tall: 5, ribs: beams(wood('#3a2417'), 0.24, 0.34, 1), air: ['#140d06', 0.02], back: [['shelf_library', 7], ['real_bust_marble', 0], ['clock_tall', 1]] },
   scullery: { wall: zone(pool('#c4c09c'), 1.9, paint('#8a8a5c')), floor: terra('#a8745a'), ceil: brick('#8a7c70'), tall: 2.9, ribs: vault(brick('#94857a'), 0.44, 0.24), air: ['#120f08', 0.018] },
   attic: { tall: 3, ribs: beams(wood('#4a3424'), 0.18, 0.26, 1), air: ['#0c0c14', 0.034], face: 'window_round', shine: [1.8, '#8aacff', 2.6], hang: [['cables', 2.3, 1]] },
-  music: { wall: zone(wood('#4c3020'), 1.1, paint('#4a4478', { under: '#a0937c' })), ceil: paint('#c0b088'), floor: parquet('#8a5c38'), tall: 4.4, air: ['#0e0b16', 0.018], face: 'organ' },
+  music: { wall: zone(wood('#6e4630'), 1.1, paint('#4a4478', { under: '#a0937c' })), ceil: paint('#c0b088'), floor: parquet('#8a5c38'), tall: 4.4, air: ['#0e0b16', 0.018], face: 'organ' },
   // ---- places of their own ----
   greenhouse: GREENHOUSE, shaft: SHAFT, garage: GARAGE, laundry: LAUNDRY, cinema: CINEMA, oratory: ORATORY, grotto: GROTTO,
   snowyard: yard('snow', sheet('#6a7a80'), of('snow', 3, '#9fb4cc'), '#1a2836', { fall: 'snow', lamp: ['mast', 9, 0.42, '#ffbe74'], fairy: ['#ffb860', '#ff8a4a', '#ffd89a'], mid: 'car_sheet', back: [['real_drum_blue', 2]], corner: ['real_drum_blue', 'real_jerrycan'] }),
