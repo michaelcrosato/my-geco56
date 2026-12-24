@@ -239,7 +239,7 @@ export class Shell {
   letters(text: string, w: number, h: number, more: Partial<LetterOptions> = {}, enter = true) {
     const t = this.ui.current, meta = this.g.assets.meta('font', t.title), family = meta?.family ?? t.title, o: LetterOptions = { font: `${t.weight} 100px '${family}',serif`, ...t.letters, ...more }
     if (this.ui.tall) o.align = 'center'
-    const r = lettering(text, Math.max(40, w), Math.max(20, h), o); if (enter) r.el.classList.add('in'); return r
+    const r = lettering(text, Math.max(40, w), Math.max(20, h), o); if (enter) r.el.classList.add('ui-in'); return r
   }
 
   // ---- title ----
@@ -270,7 +270,7 @@ export class Shell {
     this.acting = false; if (this.leaving || !g.demo || g.sceneName !== scene || this.behind !== real) return
     Object.assign(G, copy); g.paused = held
     // What the buttons say may have changed with the save.
-    for (const i of this.o.items ?? []) { const b = this.home?.querySelector<HTMLElement>(`.ui-btn[data-id="${CSS.escape(i.id)}"]`); if (!b) continue; const note = this.live(i.note), old = b.querySelector('small'); if (old) old.textContent = note ?? ''; else if (note) b.querySelector('.bt')!.appendChild(div('', esc(note), 'small')) }
+    for (const i of this.o.items ?? []) { const b = this.home?.querySelector<HTMLElement>(`.ui-btn[data-id="${CSS.escape(i.id)}"]`); if (!b) continue; const note = this.live(i.note), old = b.querySelector('small'); if (old) old.textContent = note ?? ''; else if (note) b.querySelector('.ui-bt')!.appendChild(div('', esc(note), 'small')) }
   }
   /** What the scene behind the title has copies of. */ private behind?: Record<string, any>
   /** @internal the game's own code is running, not a button of the interface */ stepping = false
@@ -288,7 +288,7 @@ export class Shell {
   /** One person alone, by a button or a mode made for that. */ private solo = false
   private showHome() {
     const { ui, g } = this; this.covers = true; this.home?.remove(); this.motes = undefined
-    const t = ui.current, el = this.home = div(`ui-screen ui-home ${t.layout}`); el.dataset.layer = ''; el.innerHTML = '<div class="ui-scrim"></div><div class="ui-frame"><i></i></div><div class="ui-logo"></div><nav class="ui-nav"></nav>'
+    const t = ui.current, el = this.home = div(`ui-screen ui-home ui-${t.layout}`); el.dataset.layer = ''; el.innerHTML = '<div class="ui-scrim"></div><div class="ui-frame"><i></i></div><div class="ui-logo"></div><nav class="ui-nav"></nav>'
     if (t.motes) { this.motes = new MoteField(t.motes); el.insertBefore(this.motes.el, el.children[1]) }
     const nav = el.querySelector<HTMLElement>('.ui-nav')!, logo = el.querySelector<HTMLElement>('.ui-logo')!, more = div('ui-more')
     for (const k of Object.keys(this.o.words ?? {})) if (!this.vocabulary.has(k) && !ALSO.has(k) && ((g as any).net?.enabled !== true || this.vocabulary.has('online'))) warn(`menu.words has "${k}", which the interface never says.`, `${suggest(k, this.vocabulary)} Words: ${[...this.vocabulary].join(' ')}.`.trim())
@@ -296,8 +296,8 @@ export class Shell {
     const main: TitleItem[] = direct ? modes.map((m, i) => ({ id: m.id, label: m.label, icon: m.icon, note: this.bestOf(`mode:${m.id}`), run: () => this.begin(m), order: i * 0.01 })) : [{ id: 'play', label: this.word('play'), icon: 'play', note: this.bestOf('game') && `${this.word('best')} ${this.bestOf('game')}`, run: () => this.play(), order: 0 }]
     const mine = (this.o.items ?? []).filter((i) => !i.hidden || !guard('menu.items hidden', () => i.hidden!(this.kept))).map((i): TitleItem => ({ id: i.id, label: i.label, icon: i.icon, order: i.order, note: this.live(i.note), run: () => { void this.act(i) } }))
     const all = [...main, ...mine, ...this.items, { id: 'how', label: this.word('how'), icon: 'help', run: () => this.howto(), order: 50 }, { id: 'settings', label: this.word('settings'), icon: 'gear', run: () => this.settings(), order: 60 }, { id: 'credits', label: this.word('credits'), icon: 'info', run: () => this.credits(), order: 70 }].sort((a, b) => (a.order ?? 40) - (b.order ?? 40))
-    all.forEach((it, i) => { const lead = (it.order ?? 40) < 50, b = this.button(it.label, it.icon, () => it.run(), i === 0 ? 'main' : lead ? 'mid' : 'sub'); b.dataset.id = it.id; if (!it.icon && t.layout === 'left') { const room = div('ic', '', 'span'); room.style.width = '1em'; b.prepend(room) } if (it.note) b.querySelector('.bt')!.appendChild(div('', esc(it.note), 'small')); if (i === 0) b.dataset.first = ''; (lead ? nav : more).appendChild(b) })
-    nav.appendChild(more); el.classList.toggle('crowd', all.length > 4); ui.el.insertBefore(el, this.wiper)
+    all.forEach((it, i) => { const lead = (it.order ?? 40) < 50, b = this.button(it.label, it.icon, () => it.run(), i === 0 ? 'ui-main' : lead ? 'ui-mid' : 'ui-minor'); b.dataset.id = it.id; if (!it.icon && t.layout === 'left') { const room = div('ui-ic', '', 'span'); room.style.width = '1em'; b.prepend(room) } if (it.note) b.querySelector('.ui-bt')!.appendChild(div('', esc(it.note), 'small')); if (i === 0) b.dataset.first = ''; (lead ? nav : more).appendChild(b) })
+    nav.appendChild(more); el.classList.toggle('ui-crowd', all.length > 4); ui.el.insertBefore(el, this.wiper)
     const [name, second] = splitTitle(g.config.title), tag = g.config.tagline ?? second, sub = g.config.tagline ? second : ''
     this.unfit?.(); let last = ''
     this.unfit = ui.onFit(() => {
@@ -306,7 +306,7 @@ export class Shell {
       const left = t.layout === 'left' && !ui.tall, box = logo.getBoundingClientRect(), tagH = tag ? (logo.firstElementChild as HTMLElement).offsetHeight + 18 * ui.u : 8 * ui.u
       const wide = ui.tall ? ui.w * 0.84 : left ? ui.w * (ui.short ? 0.5 : 0.52) : Math.min(ui.w * 0.68, 1000 * ui.u), high = Math.min(Math.max(40, box.height - tagH - (left ? 26 * ui.u : 0)), ui.h * (ui.tall ? 0.3 : 0.44))
       const tall = high * (this.ui.themeName === 'comic' ? 0.78 : t.letters.arc && ui.short ? 0.76 : 0.94), art = this.letters(name, wide * (t.letters.arc ? 0.95 : 1), tall * (sub ? 0.74 : 1), {}, enter); logo.insertBefore(art.el, logo.firstChild)
-      if (sub) { const line = (rows: number) => this.letters(sub, Math.max(art.w * 0.86, wide * 0.6), Math.min(tall * 0.2, art.size * 0.5) * (rows > 1 ? 3.4 : 1), { rows, lines: 'even', arc: 0, jitter: (t.letters.jitter ?? 0) / 2 }, enter); let l = line(1); if (l.size < 16 * ui.u) l = line(2); l.el.classList.add('sub'); logo.insertBefore(l.el, art.el.nextSibling) }
+      if (sub) { const line = (rows: number) => this.letters(sub, Math.max(art.w * 0.86, wide * 0.6), Math.min(tall * 0.2, art.size * 0.5) * (rows > 1 ? 3.4 : 1), { rows, lines: 'even', arc: 0, jitter: (t.letters.jitter ?? 0) / 2 }, enter); let l = line(1); if (l.size < 16 * ui.u) l = line(2); l.el.classList.add('ui-minor'); logo.insertBefore(l.el, art.el.nextSibling) }
       logo.style.setProperty('--tw', `${Math.round(art.w)}px`)
     })
     const layer: Layer = this.homeLayer = { el, at: null, press: (m, from) => { if (m === 'other' && layer.at === nav.firstElementChild && from.hand !== 'mouse') { ui.sound('ui_ok'); all[0].run(); return true } } }
@@ -397,9 +397,9 @@ export class Shell {
   sheet(title: string, html: string, o: { back?: () => void; wide?: boolean; cls?: string; /** Not one of the shell's own. */ game?: boolean; live?: boolean } = {}): Sheet {
     const ui = this.ui, had = ui.under(!o.game), el = div(`ui-screen ${o.cls ?? ''}`); if (!this.veiled()) el.appendChild(div('ui-veil'))
     el.dataset.layer = ''; const p = div('ui-panel'); if (o.wide) p.style.width = 'calc(var(--u)*880)'
-    p.innerHTML = `<header><h2>${esc(title)}</h2><button class="ui-x" data-f="back" aria-label="${esc(this.word('back'))}">${ui.icon('close')}</button></header><div class="body" data-off>${html}</div>`; el.appendChild(p); ui.put(el, !o.game)
-    const body = p.querySelector<HTMLElement>('.body')!; had?.classList.add('under'); const go = !this.g.demo && !this.online && !(o.game && (o.live ?? this.g.config.waits === false)) ? ui.hold() : undefined
-    let open = true; const close = () => { if (!open) return; open = false; ui.nav.close(layer); had?.classList.remove('under'); go?.(); el.classList.add('out'); ui.later(0.16, () => el.remove()) }
+    p.innerHTML = `<header><h2>${esc(title)}</h2><button class="ui-x" data-f="back" aria-label="${esc(this.word('back'))}">${ui.icon('close')}</button></header><div class="ui-body" data-off>${html}</div>`; el.appendChild(p); ui.put(el, !o.game)
+    const body = p.querySelector<HTMLElement>('.ui-body')!; had?.classList.add('ui-under'); const go = !this.g.demo && !this.online && !(o.game && (o.live ?? this.g.config.waits === false)) ? ui.hold() : undefined
+    let open = true; const close = () => { if (!open) return; open = false; ui.nav.close(layer); had?.classList.remove('ui-under'); go?.(); el.classList.add('ui-out'); ui.later(0.16, () => el.remove()) }
     const layer: Layer = { el, at: null, own: !o.game, back: () => { close(); o.back?.() }, press: (m) => { const d = m === 'up' ? -1 : m === 'down' ? 1 : 0; if (d && ui.nav.items(layer).length < 2) { body.scrollBy({ top: d * 90 * ui.u, behavior: 'smooth' }); return true } } }
     p.querySelector('.ui-x')!.addEventListener('pick', () => layer.back!())
     ui.nav.open(layer, ui.nav.items(layer)[1]); this.hints(); return { el, body, layer, close }
@@ -411,21 +411,21 @@ export class Shell {
   /** A blow puts away what somebody is only reading, where the world does not wait for it. */
   startle(p: Player) { const l = this.ui.nav.top; if (l && !l.own && l.el.classList.contains('ui-paper') && (!l.player || l.player === p) && !this.g.paused) l.back?.() }
   /** Does something already darken the picture? */
-  private veiled() { return [...this.ui.el.querySelectorAll('.ui-veil')].some((v) => !v.closest('.out')) }
-  button(label: string, icon: string | undefined, fn: () => void, cls = '') { const b = div(`ui-btn ${cls}`, `${this.ui.icon(icon)}<span class="bt">${esc(label)}</span>`, 'button') as HTMLButtonElement; b.type = 'button'; b.dataset.f = ''; b.addEventListener('pick', fn); return b }
+  private veiled() { return [...this.ui.el.querySelectorAll('.ui-veil')].some((v) => !v.closest('.ui-out')) }
+  button(label: string, icon: string | undefined, fn: () => void, cls = '') { const b = div(`ui-btn ${cls}`, `${this.ui.icon(icon)}<span class="ui-bt">${esc(label)}</span>`, 'button') as HTMLButtonElement; b.type = 'button'; b.dataset.f = ''; b.addEventListener('pick', fn); return b }
 
   /** One line of the settings: a slider, a choice or something to open. */
   private row(r: Row) {
     const ui = this.ui, el = div('ui-row', `${ui.icon(r.icon)}<b>${esc(r.label)}${r.text ? `<small>${esc(r.text)}</small>` : ''}</b>`); el.dataset.f = ''; el.tabIndex = -1; el.setAttribute('role', 'button')
     if (r.slide) {
-      const s = r.slide, pips = div('ui-pips', '<i></i>'.repeat(10)), draw = () => { const n = Math.round(s.get() * 10);[...pips.children].forEach((p, i) => p.classList.toggle('y', i < n)) }, put = (v: number) => { const n = clamp(Math.round(v * 10) / 10); if (n !== Math.round(s.get() * 10) / 10) { s.set(n); draw(); return true } return false }
+      const s = r.slide, pips = div('ui-pips', '<i></i>'.repeat(10)), draw = () => { const n = Math.round(s.get() * 10);[...pips.children].forEach((p, i) => p.classList.toggle('ui-y', i < n)) }, put = (v: number) => { const n = clamp(Math.round(v * 10) / 10); if (n !== Math.round(s.get() * 10) / 10) { s.set(n); draw(); return true } return false }
       const drag = (e: PointerEvent) => { const b = pips.getBoundingClientRect(); if (put(Math.ceil((e.clientX - b.left) / b.width * 10 - 0.2) / 10)) ui.sound('ui_move') }
       pips.addEventListener('pointerdown', (e) => { pips.setPointerCapture?.(e.pointerId); drag(e) }); pips.addEventListener('pointermove', (e) => { if (e.buttons) drag(e) }); pips.addEventListener('click', (e) => e.stopPropagation());
       (el as any)._adjust = (dx: number) => { if (!dx) return false; put(s.get() + dx * 0.1); return true }; el.appendChild(pips); draw()
     } else if (r.pick) {
       const s = r.pick, box = div('ui-pick', `<button type="button" tabindex="-1">${ui.icon('chevron_left')}</button><span></span><button type="button" tabindex="-1">${ui.icon('chevron_right')}</button>`), text = box.children[1]; let at = 0
       // Something locked can be looked at, with the reason, but what was chosen before stays chosen.
-      const draw = () => { const [v, label] = s.list[at] ?? [s.get(), String(s.get())], shut = s.shut?.(v); text.innerHTML = `${shut ? ui.icon('lock') : ''}${esc(label)}${typeof shut === 'string' ? `<small>${esc(shut)}</small>` : ''}`; box.classList.toggle('shut', !!shut) }, back = () => { at = Math.max(0, s.list.findIndex((x) => x[0] === s.get())); draw() }
+      const draw = () => { const [v, label] = s.list[at] ?? [s.get(), String(s.get())], shut = s.shut?.(v); text.innerHTML = `${shut ? ui.icon('lock') : ''}${esc(label)}${typeof shut === 'string' ? `<small>${esc(shut)}</small>` : ''}`; box.classList.toggle('ui-shut', !!shut) }, back = () => { at = Math.max(0, s.list.findIndex((x) => x[0] === s.get())); draw() }
       const step = (d: number) => { at = (at + d + s.list.length) % s.list.length; const v = s.list[at][0]; if (!s.shut?.(v)) s.set(v); draw() }; el.addEventListener('dark', back)
       ;[0, 2].forEach((i) => box.children[i].addEventListener('click', (e) => { e.stopPropagation(); ui.sound('ui_move'); step(i - 1) }));
       (el as any)._adjust = (dx: number) => { if (!dx) return false; step(dx); return true }; (el as any).draw = back; el.addEventListener('pick', () => step(1)); el.appendChild(box); back()
@@ -439,10 +439,10 @@ export class Shell {
     return Object.entries(this.o.options).map(([id, o]) => ({ icon: o.icon ?? 'options', label: o.label, text: o.text, pick: { list: o.choices ? o.choices.map((c) => [c.id, c.label] as [any, string]) : yes, get: () => this.option(id), set: (v: any) => this.setOption(id, v), shut: (v: any) => this.live(o.choices?.find((c) => c.id === v)?.locked) ?? false } }))
   }
   /** A line of the settings that stands upright: its name over what is chosen. */
-  pill(r: Row) { const el = this.row({ label: r.label, pick: r.pick }); el.classList.add('pill'); return el }
+  pill(r: Row) { const el = this.row({ label: r.label, pick: r.pick }); el.classList.add('ui-pill'); return el }
 
   settings() {
-    const { g, ui } = this, S = g.save, s = this.sheet(this.word('settings'), '', { cls: 'ui-settings' }), b = s.body, w = (k: Word) => this.word(k), group = (k: Word, rows: (Row | false)[]) => { const list = rows.filter(Boolean) as Row[]; if (!list.length) return; const part = div('part'); part.appendChild(div('ui-group', esc(w(k)))); for (const r of list) part.appendChild(this.row(r)); tall.push([part, list.length + 1]) }, tall: [HTMLElement, number][] = []
+    const { g, ui } = this, S = g.save, s = this.sheet(this.word('settings'), '', { cls: 'ui-settings' }), b = s.body, w = (k: Word) => this.word(k), group = (k: Word, rows: (Row | false)[]) => { const list = rows.filter(Boolean) as Row[]; if (!list.length) return; const part = div('ui-part'); part.appendChild(div('ui-group', esc(w(k)))); for (const r of list) part.appendChild(this.row(r)); tall.push([part, list.length + 1]) }, tall: [HTMLElement, number][] = []
     const set = (k: string, v: any) => { S[k] = v; g.emit('setting', k, v) }, num = (k: string, d: number) => ({ get: () => S[k] ?? d, set: (v: number) => set(k, v) }), yes: [any, string][] = [[true, w('on')], [false, w('off')]]
     group('game', [...this.rules(), ...this.more])
     group('sound', [{ icon: 'sound', label: w('all'), slide: num('$sound', 1) }, (!!g.assets.names('music').length || !!g.config.music || !!(g as any).audio?.music?.used) && { icon: 'music', label: w('music'), slide: num('$music', 1) }, { icon: 'bell', label: w('effects'), slide: num('$sfx', 1) }, !!g.assets.names('voice').length && { icon: 'chat', label: w('voices'), slide: num('$voice', S.$sfx ?? 1) }, { icon: 'text', label: w('captions'), pick: { list: yes, get: () => S.$captions ?? g.render.lookName === 'horror', set: (v) => set('$captions', v) } }])
@@ -454,7 +454,7 @@ export class Shell {
     group('picture', [{ icon: 'quality', label: w('quality'), pick: { list: auto, get: () => S.$quality ?? 'auto', set: (v) => { if (v === 'auto') delete S.$quality; else S.$quality = v; g.render.setQuality(v === 'auto' ? machine().name : v); ui.measure(); g.emit('setting', '$quality', v) } } }, { icon: 'shake', label: w('shake'), slide: num('$shake', 1) },
       { icon: 'text', label: w('text'), pick: { list: [[0.88, w('small')], [1, w('normal')], [1.2, w('large')], [1.4, w('huge')]], get: () => S.$text ?? 1, set: (v) => { set('$text', v); ui.measure() } } }, full && { icon: 'fullscreen', label: w('fullscreen'), pick: { list: yes, get: () => !!document.fullscreenElement, set: (v) => { const p = v ? document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }) : document.exitFullscreen?.(); p?.then(() => { if (v && g.config.orientation && g.config.orientation !== 'any') return (screen.orientation as any)?.lock?.(g.config.orientation) }).catch(() => { /* not allowed here */ }) } } }])
     // In two columns, of about the same length; up and down go through both.
-    const all = tall.reduce((n, x) => n + x[1], 0), cols = [div('col'), div('col')]; let n = 0; for (const [e, k] of tall) { cols[n + k / 2 > all / 2 ? 1 : 0].appendChild(e); n += k } b.append(...cols)
+    const all = tall.reduce((n, x) => n + x[1], 0), cols = [div('ui-col'), div('ui-col')]; let n = 0; for (const [e, k] of tall) { cols[n + k / 2 > all / 2 ? 1 : 0].appendChild(e); n += k } b.append(...cols)
     const old = s.layer.press; s.layer.press = (m, f, p) => { const l = [...b.querySelectorAll<HTMLElement>('.ui-row')], i = l.indexOf(s.layer.at!), n = m === 'up' ? i - 1 : m === 'down' ? i + 1 : -9; if (i >= 0 && l[n]) { ui.nav.focus(l[n]); return true } return old?.(m, f, p) }
     ui.nav.focus(b.querySelector('[data-f]')!, true); return s
   }
@@ -468,7 +468,7 @@ export class Shell {
   private rebind() {
     const { ui } = this, I = this.g.inputs as any, slot = ui.nav.hand === 'gamepad' ? 'pad' : 'key', s = this.sheet(this.word('keys'), ''), draw = () => {
       const at = s.layer.at ? [...s.body.children].indexOf(s.layer.at) : 0; s.body.innerHTML = ''
-      for (const b of I.bindings() as { action: string; label: string; key: string; pad: string }[]) { const el = this.row({ label: b.label }), k = div('k', b[slot]); el.appendChild(k); el.addEventListener('pick', async () => { k.textContent = `${this.word('press')} …`; if (!await I.rebind(b.action, slot)) ui.sound('ui_back'); else ui.sound('ui_ok'); draw() }); s.body.appendChild(el) }
+      for (const b of I.bindings() as { action: string; label: string; key: string; pad: string }[]) { const el = this.row({ label: b.label }), k = div('ui-k', b[slot]); el.appendChild(k); el.addEventListener('pick', async () => { k.textContent = `${this.word('press')} …`; if (!await I.rebind(b.action, slot)) ui.sound('ui_back'); else ui.sound('ui_ok'); draw() }); s.body.appendChild(el) }
       const back = this.row({ icon: 'restart', label: this.word('reset') }); back.addEventListener('pick', () => { I.resetBindings(); draw() }); s.body.appendChild(back); s.layer.at = null; ui.nav.focus(s.body.children[Math.max(0, at)] as HTMLElement, true)
     }; draw()
   }
@@ -487,9 +487,9 @@ export class Shell {
     const { g, ui } = this; if (this.paused || g.demo || g.over || this.leaving || g.config.menu === false) return
     if (!this.online) this.free = ui.hold()
     const el = div('ui-screen ui-pausescreen', '<div class="ui-veil"></div>'); el.dataset.layer = ''; ui.sound('ui_back'); ui.el.insertBefore(el, this.wiper)
-    const stack = div('ui-stack'), close = () => this.resume(), title = div('ui-headline'); el.append(title, stack); if (reason) el.insertBefore(div('txt', esc(reason), 'p'), stack)
+    const stack = div('ui-stack'), close = () => this.resume(), title = div('ui-headline'); el.append(title, stack); if (reason) el.insertBefore(div('ui-txt', esc(reason), 'p'), stack)
     const undo = ui.onFit(() => { title.innerHTML = ''; title.appendChild(this.letters(this.word('paused'), Math.min(ui.w * 0.7, 460 * ui.u), Math.min(ui.h * 0.2, 96 * ui.u), { rows: 1, align: 'center', arc: 0 }).el) })
-    stack.append(this.button(this.word('resume'), 'play', close, 'main'), ...(this.online ? [] : [this.button(this.word('restart'), 'restart', () => this.sure('restart', () => this.go(g.sceneName, g.sceneParams)), 'sub')]), this.button(this.word('how'), 'help', () => this.howto(), 'sub'), this.button(this.word('settings'), 'gear', () => this.settings(), 'sub'), ...(this.hasTitle ? [this.button(this.word('quit'), 'exit', () => this.online ? this.quit() : this.sure('quit', () => this.quit()), 'sub')] : []))
+    stack.append(this.button(this.word('resume'), 'play', close, 'ui-main'), ...(this.online ? [] : [this.button(this.word('restart'), 'restart', () => this.sure('restart', () => this.go(g.sceneName, g.sceneParams)), 'ui-minor')]), this.button(this.word('how'), 'help', () => this.howto(), 'ui-minor'), this.button(this.word('settings'), 'gear', () => this.settings(), 'ui-minor'), ...(this.hasTitle ? [this.button(this.word('quit'), 'exit', () => this.online ? this.quit() : this.sure('quit', () => this.quit()), 'ui-minor')] : []))
     const layer: Layer = { el, at: null, own: true, back: close, press: (m) => { if (m === 'start') { close(); return true } } }; this.paused = { el, layer }; (layer as any).undo = undo
     ui.nav.open(layer); this.hints(); g.emit('pause', true)
   }
@@ -500,10 +500,10 @@ export class Shell {
   private sure(what: 'restart' | 'quit', go: () => void) {
     const { g, ui } = this, played = g.time + (what === 'quit' ? this.past : 0); if (played < 30 || g.over) { go(); return }
     const n = Math.round(played / 60), own = this.o.words, text = n < 2 && (own?.sure1 || !own?.sure) ? this.word('sure1') : this.word('sure').replace('{n}', String(Math.max(1, n))), s = this.sheet(`${this.word(what)}?`, `<p>${ui.rich(text)}${this.goods !== this.stock ? ` ${ui.rich(this.word('saved'))}` : ''}</p>`, { cls: 'ui-sure' }), foot = div('', '', 'footer')
-    const stay = this.button(this.word('keep'), 'play', () => { s.close(); this.resume() }, 'lead'); foot.append(this.button(this.word(what), what === 'quit' ? 'exit' : 'restart', go), stay); s.el.querySelector('.ui-panel')!.appendChild(foot); ui.nav.focus(stay, true)
+    const stay = this.button(this.word('keep'), 'play', () => { s.close(); this.resume() }, 'ui-lead'); foot.append(this.button(this.word(what), what === 'quit' ? 'exit' : 'restart', go), stay); s.el.querySelector('.ui-panel')!.appendChild(foot); ui.nav.focus(stay, true)
   }
   private free?: () => void
-  resume() { const p = this.paused; if (!p) return; this.paused = undefined; (p.layer as any).undo?.(); this.ui.nav.close(p.layer); p.el.classList.add('out'); this.ui.later(0.16, () => p.el.remove()); this.free?.(); this.free = undefined; if (!this.ui.holds.size) this.g.paused = false; this.g.emit('pause', false) }
+  resume() { const p = this.paused; if (!p) return; this.paused = undefined; (p.layer as any).undo?.(); this.ui.nav.close(p.layer); p.el.classList.add('ui-out'); this.ui.later(0.16, () => p.el.remove()); this.free?.(); this.free = undefined; if (!this.ui.holds.size) this.g.paused = false; this.g.emit('pause', false) }
   /** Leaves the round for the title. */
   quit() { this.g.emit('quit'); this.go(this.hasTitle ? 'title' : 'play') }
   private get hasTitle() { return !!this.g.sceneTable().title }
@@ -545,25 +545,25 @@ export class Shell {
     return { facts: [...fresh, ...rows].filter((r): r is [string, string] => r[1] !== undefined && r[1] !== '') }
   }
   private showEnd(won: boolean, o: EndOptions) {
-    const { g, ui } = this, mood: Mood = o.mood ?? (ui.grave ? 'bleak' : 'proud'), slow = mood !== 'proud' && (won || ui.grave || !!o.mood), beside = g.render.rigs.length === 1 && !slow, el = div(`ui-screen ui-end ${won ? 'won' : 'lost'} ${slow ? `slow ${mood} ${won ? '' : 'quick'}` : ''} ${beside ? 'beside' : ''} ${o.scores?.length ? 'many' : ''}`, '<div class="ui-veil"></div>'), res = div('ui-res'), t = ui.current; el.dataset.layer = ''; this.covers = true; if (slow) { for (const s of TOLL[mood as 'bleak' | 'calm']) ui.sound(s as any, { volume: won ? 0.5 : 0.4 }) } else ui.sound(won ? 'win' : 'lose')
+    const { g, ui } = this, mood: Mood = o.mood ?? (ui.grave ? 'bleak' : 'proud'), slow = mood !== 'proud' && (won || ui.grave || !!o.mood), beside = g.render.rigs.length === 1 && !slow, el = div(`ui-screen ui-end ${won ? 'ui-won' : 'ui-lost'} ${slow ? `ui-slow ui-${mood} ${won ? '' : 'ui-quick'}` : ''} ${beside ? 'ui-beside' : ''} ${o.scores?.length ? 'ui-many' : ''}`, '<div class="ui-veil"></div>'), res = div('ui-res'), t = ui.current; el.dataset.layer = ''; this.covers = true; if (slow) { for (const s of TOLL[mood as 'bleak' | 'calm']) ui.sound(s as any, { volume: won ? 0.5 : 0.4 }) } else ui.sound(won ? 'win' : 'lose')
     if (won && !slow && !ui.grave && o.stars !== 0) { this.burst = new Confetti(t.party, ui.themeName === 'pixel'); el.appendChild(this.burst.el) }
     const head = div('ui-headline'); res.appendChild(head); let table: ReturnType<Ui['standings']['list']> | undefined
-    if (o.stars !== undefined && !(slow && ui.grave)) { const n = clamp(Math.round(o.stars), 0, 3), s = div('ui-stars', `<div class="s">${ui.icon('star')}</div>`.repeat(3)); res.appendChild(s); for (let i = 0; i < n; i++) ui.later(0.45 + i * 0.3, () => { s.children[i].appendChild(div('y', ui.icon('star'))); ui.sound('coin', { pitch: 1 + i * 0.14 }) }) }
-    const by = typeof o.by === 'string' ? o.by : o.by?.name; if (by) res.appendChild(div('txt', `<b>${esc(this.word('by').replace('{who}', by))}</b>`, 'p'))
-    if (o.text) res.appendChild(div('txt', ui.rich(o.text), 'p')); if (o.tip) res.appendChild(div('txt', `<i>${ui.rich(o.tip)}</i>`, 'p'))
+    if (o.stars !== undefined && !(slow && ui.grave)) { const n = clamp(Math.round(o.stars), 0, 3), s = div('ui-stars', `<div class="ui-s">${ui.icon('star')}</div>`.repeat(3)); res.appendChild(s); for (let i = 0; i < n; i++) ui.later(0.45 + i * 0.3, () => { s.children[i].appendChild(div('ui-y', ui.icon('star'))); ui.sound('coin', { pitch: 1 + i * 0.14 }) }) }
+    const by = typeof o.by === 'string' ? o.by : o.by?.name; if (by) res.appendChild(div('ui-txt', `<b>${esc(this.word('by').replace('{who}', by))}</b>`, 'p'))
+    if (o.text) res.appendChild(div('ui-txt', ui.rich(o.text), 'p')); if (o.tip) res.appendChild(div('ui-txt', `<i>${ui.rich(o.tip)}</i>`, 'p'))
     if (o.scores?.length) { const list = div(''); table = ui.standings.list(list, o.scores, won ? 'g.win' : 'g.lose'); res.appendChild(list) }
-    const stats = Object.entries(o.stats ?? {}); if (stats.length || this.marks.length) { const box = div('ui-stats'), tally = new Tally(ui, 0.35 + (o.stars ? 0.45 + o.stars * 0.3 : 0)); res.appendChild(box); this.fx.push((dt) => { tally.frame(dt); return !tally.done }); for (const m of this.marks) box.appendChild(div(`ui-stat best ${m.fresh ? 'fresh' : ''}`, `<b>${esc(amount(m.name, m.value))}</b><span>${esc(m.name)}</span><i>${m.fresh ? `${ui.icon('star')}${esc(this.word('record'))}` : m.was === undefined ? '' : `${esc(this.word('best'))} ${esc(amount(m.name, m.now))}`}</i>`)); if (this.marks.some((m) => m.fresh)) ui.later(0.9, () => ui.sound('ui_ok'))
+    const stats = Object.entries(o.stats ?? {}); if (stats.length || this.marks.length) { const box = div('ui-stats'), tally = new Tally(ui, 0.35 + (o.stars ? 0.45 + o.stars * 0.3 : 0)); res.appendChild(box); this.fx.push((dt) => { tally.frame(dt); return !tally.done }); for (const m of this.marks) box.appendChild(div(`ui-stat ui-best ${m.fresh ? 'ui-fresh' : ''}`, `<b>${esc(amount(m.name, m.value))}</b><span>${esc(m.name)}</span><i>${m.fresh ? `${ui.icon('star')}${esc(this.word('record'))}` : m.was === undefined ? '' : `${esc(this.word('best'))} ${esc(amount(m.name, m.now))}`}</i>`)); if (this.marks.some((m) => m.fresh)) ui.later(0.9, () => ui.sound('ui_ok'))
       for (const [k, v] of stats) if (!this.marks.some((m) => m.name === k)) { const s = div('ui-stat', `<b></b><span>${esc(k)}</span>`); box.appendChild(s); tally.add(s, s.firstElementChild as HTMLElement, v) } }
     const at = this.run.level ? this.run.list.indexOf(this.run.level) : -1, after = at >= 0 ? this.run.list[at + 1] : undefined, nx = o.next === false ? undefined : o.next ?? (won && after ? { label: undefined } : undefined), btns = div('ui-btns')
-    if (nx) btns.appendChild(this.button(nx.label ?? this.word('next'), 'next', () => { if (o.next) this.go(nx.scene ?? g.sceneName, nx.params ?? g.sceneParams); else this.start(this.run.mode, after!, this.run.list) }, 'lead'))
-    const point = won ? undefined : pointName(g), again = this.button(this.word(won ? 'again' : 'retry'), 'restart', () => point === undefined ? this.go(g.sceneName, g.sceneParams) : resume(g), nx ? '' : 'lead'); if (point) again.querySelector('.bt')!.appendChild(div('', esc(point), 'small')); btns.append(again); if (this.hasTitle) btns.append(this.button(this.word('menu'), 'home', () => this.quit())); res.appendChild(btns); el.appendChild(res); ui.put(el)
+    if (nx) btns.appendChild(this.button(nx.label ?? this.word('next'), 'next', () => { if (o.next) this.go(nx.scene ?? g.sceneName, nx.params ?? g.sceneParams); else this.start(this.run.mode, after!, this.run.list) }, 'ui-lead'))
+    const point = won ? undefined : pointName(g), again = this.button(this.word(won ? 'again' : 'retry'), 'restart', () => point === undefined ? this.go(g.sceneName, g.sceneParams) : resume(g), nx ? '' : 'ui-lead'); if (point) again.querySelector('.ui-bt')!.appendChild(div('', esc(point), 'small')); btns.append(again); if (this.hasTitle) btns.append(this.button(this.word('menu'), 'home', () => this.quit())); res.appendChild(btns); el.appendChild(res); ui.put(el)
     // On a wide screen it stands beside the picture, on an upright one below it: who won stays in view.
     // What is too high for the screen gets its figures in one line, a smaller headline and smaller stars, in this order: the buttons stay on the screen.
     const undo = ui.onFit(() => {
       const side = beside && !ui.tall, W = side ? res.clientWidth : ui.w * (ui.tall ? 0.9 : 0.8), over = () => btns.offsetTop + btns.offsetHeight > res.clientHeight + 1
       const title = (k: number) => { head.innerHTML = ''; head.appendChild(this.letters(o.title ?? this.word(slow && won ? 'theend' : won ? 'won' : 'lost'), Math.min(W, 760 * ui.u), Math.min(ui.h * (slow ? 0.13 : ui.short ? 0.2 : ui.tall ? 0.16 : 0.24), (slow ? 96 : 170) * ui.u) * k, { rows: 2, align: 'center' }).el) }
-      res.classList.remove('crowd', 'snug'); title(1); if (table && !table.fit(true)) { res.classList.add('crowd'); table.fit() }
-      if (over()) res.classList.add('snug'); if (over()) title(0.8); if (over()) { res.classList.add('crowd'); table?.fit() } if (over()) title(0.6)
+      res.classList.remove('ui-crowd', 'ui-snug'); title(1); if (table && !table.fit(true)) { res.classList.add('ui-crowd'); table.fit() }
+      if (over()) res.classList.add('ui-snug'); if (over()) title(0.8); if (over()) { res.classList.add('ui-crowd'); table?.fit() } if (over()) title(0.6)
     }); table?.slide(); if (beside) this.aside = 0
     // Whoever is still hammering the attack button must not leave by accident.
     const layer: Layer = { el, at: null, calm: slow && won ? 3.6 : 0.7, press: (m) => !!table?.scroll(m) }; this.fx.push((dt) => (layer.calm! -= dt) > 0); (layer as any).undo = undo
@@ -588,7 +588,7 @@ export class Shell {
   }
   /** Rebuilds the title after the theme changed. */
   /** @internal The words of the title step back while something lies over them. */
-  under() { const { layers } = this.ui.nav, h = this.homeLayer; this.home?.classList.toggle('under', !!h && layers.includes(h) && layers.at(-1) !== h) }
+  under() { const { layers } = this.ui.nav, h = this.homeLayer; this.home?.classList.toggle('ui-under', !!h && layers.includes(h) && layers.at(-1) !== h) }
   repaint() { if (this.home?.isConnected && this.homeLayer) { this.unfit?.(); this.ui.nav.close(this.homeLayer); this.showHome() } }
 
   // ---- hints and turning the phone ----

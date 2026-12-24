@@ -17,11 +17,11 @@ export class Show {
   constructor(readonly race: Race) {}
   // ---- before the start ----
   begin() {
-    const { race } = this, { g, track: T } = race; this.views = g.render.rigs.length; if (this.views > 1) g.render.split(1); const len = T.length, e = this.el = document.createElement('div'); e.className = 'rc rc-show'; g.root.insertBefore(e, (g as any).ui?.el ?? null); g.onEnd(() => e.remove())
+    const { race } = this, { g, track: T } = race; this.views = g.render.rigs.length; if (this.views > 1) g.render.split(1); const len = T.length, e = this.el = document.createElement('div'); e.className = 'ui-rc ui-rc-show'; g.root.insertBefore(e, (g as any).ui?.el ?? null); g.onEnd(() => e.remove())
     // Worth seeing from the air: a jump or something to dodge first, then a place far from the start.
     const first = (T.ramps[0]?.s ?? (T.dodges[0]?.t ?? 0.3) * len) / len, away = (x: number) => Math.min(x, 1 - x); this.shots = [away(first) > 0.12 ? first : 0.32, 0.62]
-    e.innerHTML = `<div class="rc-title"><small>${esc(race.o.cup ? `${race.o.cup.o.name ?? 'Cup'} · Race ${race.o.cup.index + 1} of ${race.o.cup.o.races.length}` : 'Race')}</small><b>${esc(race.name)}</b><small>${T.closed ? `${race.laps} ${race.laps === 1 ? 'lap' : 'laps'}` : ''}</small></div><div class="rc-line">${race.racers.map((r) => `<div class="${r.player ? 'me' : ''}" style="--c:${esc(r.color)}"><i></i><span>${esc(r.name)}</span></div>`).join('')}</div>`
-    const cells = [...e.querySelectorAll('.rc-line>div')]; race.racers.forEach((r, i) => race.face(cells[i].querySelector('i')!, r)); (g as any).filming = true; g.emit('filming', true)
+    e.innerHTML = `<div class="ui-rc-title"><small>${esc(race.o.cup ? `${race.o.cup.o.name ?? 'Cup'} · Race ${race.o.cup.index + 1} of ${race.o.cup.o.races.length}` : 'Race')}</small><b>${esc(race.name)}</b><small>${T.closed ? `${race.laps} ${race.laps === 1 ? 'lap' : 'laps'}` : ''}</small></div><div class="ui-rc-line">${race.racers.map((r) => `<div class="${r.player ? 'ui-me' : ''}" style="--c:${esc(r.color)}"><i></i><span>${esc(r.name)}</span></div>`).join('')}</div>`
+    const cells = [...e.querySelectorAll('.ui-rc-line>div')]; race.racers.forEach((r, i) => race.face(cells[i].querySelector('i')!, r)); (g as any).filming = true; g.emit('filming', true)
   }
   /** One step of the opening. True when it is over, or somebody has seen enough. */
   open(dt: number): boolean {
@@ -29,7 +29,7 @@ export class Show {
     this.end(); return true
   }
   private views = 1
-  private end() { const { g } = this.race; if (this.views > 1) g.render.split(this.views); (g as any).filming = false; g.emit('filming', false); const e = this.el; if (e) { e.classList.add('out'); g.after(0.5, () => e.remove()); this.el = undefined } for (const h of this.race.huds) { h.r.vehicle.view(); h.player.camera.cut() } }
+  private end() { const { g } = this.race; if (this.views > 1) g.render.split(this.views); (g as any).filming = false; g.emit('filming', false); const e = this.el; if (e) { e.classList.add('ui-out'); g.after(0.5, () => e.remove()); this.el = undefined } for (const h of this.race.huds) { h.r.vehicle.view(); h.player.camera.cut() } }
   // ---- while it runs ----
   /** The last metres of a close finish are seen from the line, slowly. Runs in the rules, so that everybody online sees the same. */
   tick(dt: number) {
@@ -66,7 +66,7 @@ export class Show {
       // Past the noses from the first row to the last, close and low.
       const f = smooth(0, 1, clamp((t - FLY) / LINE)), front = T.grid(0), back = T.grid(race.racers.length - 1), s0 = front.t * len, s1 = back.t * len + (front.t < back.t ? -len : 0), s = lerp(s0 + 6.5, s1 + 5.5, f), a = T.along(s, lerp(T.width * 0.36, -T.width * 0.08, f)), b = T.along(s - 7.5, lerp(-0.5, 0.8, f)); rig.look(_a.copy(a.pos).setY(a.pos.y + 1.5), _b.copy(b.pos).setY(b.pos.y + 0.55), 52)
     }
-    this.el!.classList.toggle('grid', t >= FLY)
+    this.el!.classList.toggle('ui-grid', t >= FLY)
   }
   /** Follows somebody who has finished. */
   honour(r: Racer) { this.cut.set(r, { s: -1, n: 0, at: new Vector3() }); void this.again(r) }

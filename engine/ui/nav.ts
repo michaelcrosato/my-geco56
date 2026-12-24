@@ -44,7 +44,7 @@ export class Nav {
     addEventListener('pointerdown', () => this.top?.ears?.(), true)
     const root = ui.el
     root.addEventListener('click', (e) => {
-      const t = e.target as Element, el = t.closest?.<HTMLElement>('[data-f]'), l = this.layerOf(el ?? t); if (!l && el?.closest('.h-html') && !this.top) this.activate(el); if (!l || l.ears || !this.active().includes(l) || (l.calm! > 0 && e.isTrusted)) return
+      const t = e.target as Element, el = t.closest?.<HTMLElement>('[data-f]'), l = this.layerOf(el ?? t); if (!l && el?.closest('.ui-html') && !this.top) this.activate(el); if (!l || l.ears || !this.active().includes(l) || (l.calm! > 0 && e.isTrusted)) return
       if (el) { this.focus(el, true); this.activate(el) } else l.press?.('other', { hand: this.hand, id: this.hand === 'touch' ? 'touch' : 'keys' })
     })
     // Someone speaks: a tap or click anywhere reads on, not only on the box.
@@ -77,16 +77,16 @@ export class Nav {
 
   focus(el: HTMLElement, quiet = false) {
     const l = this.layerOf(el); if (!l) return
-    if (l.at && l.at !== el) { l.at.classList.remove('on'); l.at.dispatchEvent(new CustomEvent('dark')) }
-    const fresh = l.at !== el; l.at = el; el.classList.add('on')
+    if (l.at && l.at !== el) { l.at.classList.remove('ui-on'); l.at.dispatchEvent(new CustomEvent('dark')) }
+    const fresh = l.at !== el; l.at = el; el.classList.add('ui-on')
     if (!l.player && l === this.top) el.focus?.({ preventScroll: true })
     // Bring it into view inside its own list only; the page itself never scrolls.
-    const box = el.parentElement?.closest<HTMLElement>('.body,.ui-cards,.ui-table')
+    const box = el.parentElement?.closest<HTMLElement>('.ui-body,.ui-cards,.ui-table')
     if (box) { const a = el.getBoundingClientRect(), b = box.getBoundingClientRect(), m = 14 * this.ui.u; if (a.top < b.top + m) box.scrollTop -= b.top + m - a.top; else if (a.bottom > b.bottom - m) box.scrollTop += a.bottom - b.bottom + m; if (a.left < b.left + m) box.scrollLeft -= b.left + m - a.left; else if (a.right > b.right - m) box.scrollLeft += a.right - b.right + m }
     if (fresh) { el.dispatchEvent(new CustomEvent('light')); if (!quiet) this.ui.sound('ui_move') }
   }
   private activate(el: HTMLElement) {
-    if (el.classList.contains('off')) { this.refuse(el); return }
+    if (el.classList.contains('ui-off')) { this.refuse(el); return }
     this.ui.sound(el.dataset.f === 'back' ? 'ui_back' : 'ui_ok'); el.dispatchEvent(new CustomEvent('pick'))
   }
   /** Shakes something that cannot be chosen. */

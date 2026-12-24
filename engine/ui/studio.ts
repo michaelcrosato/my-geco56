@@ -62,7 +62,7 @@ export class Studio {
     const mine = had, hang = () => { for (const e of mine.wait.splice(0)) this.hang(e, mine.url!) }; if (url) { hang(); return true }
     const canvas = document.createElement('canvas'), from = what instanceof Entity ? { face: what } : { make: () => this.build(what) }, live: Live = { canvas, near: 176, spin: false, way: 0, tilt: 0, rocks: true, t: 0, drawn: 0, wait: 0, stop: () => { this.shots.delete(live); if (!mine.url) this.album.delete(key) }, taken: () => { mine.url = canvas.toDataURL('image/webp', 0.9); live.stop(); hang() }, ...from }; this.shots.add(live); return true
   }
-  private hang(el: HTMLElement, url: string) { el.innerHTML = `<img src="${url}" alt="">`; el.classList.add('seen') }
+  private hang(el: HTMLElement, url: string) { el.innerHTML = `<img src="${url}" alt="">`; el.classList.add('ui-seen') }
   /** Is this the name of a library model or a kind of creature? */
   known(name: string) { return !!this.ui.g.assets.meta('model', name) || !!this.creature(name, 'face') }
   /** Forgets the pictures of who played in the last scene. */

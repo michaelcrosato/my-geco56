@@ -22,11 +22,11 @@ test('blow, replay, score, next round: one thing at a time, within seven seconds
   const s = await play(MATCH('', STILL), { config: CONFIG }); const watch = async (hurry) => {
     return s.eval(async (g, [hurry, src]) => {
       const G = window.__geco; for (let i = 0; i < 600 && !g.state.m.running; i++) await G.tick(1); eval(`(${src})`)(g); for (let i = 0; i < 400 && g.state.m.running; i++) await G.run(1 / 30, false); const from = g.time, seen = new Set(); let most = 0
-      for (let i = 0; i < 1200 && !g.state.m.running; i++) { if (hurry && i % 12 === 0) g.players[0].input.set({ press: ['jump'] }); await G.run(1 / 30, false); const on = ['.mt-card:not(.out)', '.ui-board:not(.out)', '.g-rp', '.ui-banner:not(.out)'].filter((q) => document.querySelector(q)); on.forEach((x) => seen.add(x)); most = Math.max(most, on.length) }
+      for (let i = 0; i < 1200 && !g.state.m.running; i++) { if (hurry && i % 12 === 0) g.players[0].input.set({ press: ['jump'] }); await G.run(1 / 30, false); const on = ['.ui-mt-card:not(.ui-out)', '.ui-board:not(.ui-out)', '.geco-rp', '.ui-banner:not(.ui-out)'].filter((q) => document.querySelector(q)); on.forEach((x) => seen.add(x)); most = Math.max(most, on.length) }
       return { seconds: g.time - from, most, seen: [...seen] }
     }, [hurry, String(finish)])
   }
-  const a = await watch(false), b = await watch(true); assert.equal(a.most, 1, a.seen.join()); assert.equal(b.most, 1); assert.deepEqual(a.seen.sort(), ['.g-rp', '.mt-card:not(.out)', '.ui-board:not(.out)']); assert.ok(a.seconds < 7.2, `${a.seconds} s`); assert.ok(b.seconds < a.seconds * 0.6, `${b.seconds} s hurried`); assert.deepEqual(await s.errors(), [])
+  const a = await watch(false), b = await watch(true); assert.equal(a.most, 1, a.seen.join()); assert.equal(b.most, 1); assert.deepEqual(a.seen.sort(), ['.geco-rp', '.ui-mt-card:not(.ui-out)', '.ui-board:not(.ui-out)']); assert.ok(a.seconds < 7.2, `${a.seconds} s`); assert.ok(b.seconds < a.seconds * 0.6, `${b.seconds} s hurried`); assert.deepEqual(await s.errors(), [])
 })
 
 test('a floor that leans or sinks stays the arena; other ground beside it does not', async () => {
@@ -40,8 +40,8 @@ test('a floor that leans or sinks stays the arena; other ground beside it does n
 test('a replay shows those who are gone, gives everybody back and can be left out', async () => {
   const s = await play(`g.replay.keep(3); const a = g.creature('pig', { pos: [0, 0], tag: 'a' }), b = g.character('knight_m', { pos: [2, 0], tag: 'b' }); g.floor?.(); g.box({ pos: [0, -0.5, 0], size: [20, 1, 20] })
     g.update(() => { a.pos.x = Math.sin(g.time * 3) * 2 }); g.after(1.5, () => b.remove()); g.after(2, async () => { g.state.at = g.time; g.state.seen = await g.replay({ of: a, seconds: 1.5, slow: 0.5 }); g.state.took = g.time - g.state.at })`, { config: `controls: ['jump']` })
-  await s.run(2.5); const mid = await s.eval((g) => ({ on: g.replay.playing, mark: !!document.querySelector('.g-rp') })); assert.deepEqual(mid, { on: true, mark: true }); await s.run(4)
-  const end = await s.eval((g) => ({ seen: g.state.seen, took: g.state.took, on: g.replay.playing, same: Math.abs(g.find('a')._ob.position.x - g.find('a').pos.x) < 0.2, left: !!document.querySelector('.g-rp') })); assert.equal(end.seen, true); assert.ok(end.took > 1.5 && end.took < 3.2, `${end.took}`); assert.deepEqual([end.on, end.same, end.left], [false, true, false]); assert.deepEqual(await s.errors(), [])
+  await s.run(2.5); const mid = await s.eval((g) => ({ on: g.replay.playing, mark: !!document.querySelector('.geco-rp') })); assert.deepEqual(mid, { on: true, mark: true }); await s.run(4)
+  const end = await s.eval((g) => ({ seen: g.state.seen, took: g.state.took, on: g.replay.playing, same: Math.abs(g.find('a')._ob.position.x - g.find('a').pos.x) < 0.2, left: !!document.querySelector('.geco-rp') })); assert.equal(end.seen, true); assert.ok(end.took > 1.5 && end.took < 3.2, `${end.took}`); assert.deepEqual([end.on, end.same, end.left], [false, true, false]); assert.deepEqual(await s.errors(), [])
   const off = await play(MATCH(`replay: false,`, STILL), { config: CONFIG }); assert.equal(await off.eval(async (g, src) => { const G = window.__geco; for (let i = 0; i < 600 && !g.state.m.running; i++) await G.tick(1); eval(`(${src})`)(g); let any = false; for (let i = 0; i < 600; i++) { await G.tick(1); any ||= g.replay.playing } return any }, String(finish)), false)
 })
 
@@ -70,8 +70,8 @@ test('the camera of a replay stays on this side of every wall and sees whom it i
 
 test('two people: both must want to go on; and a new round in the middle of a replay leaves nothing of the old one', async () => {
   const s = await play(MATCH('', STILL), { config: `controls: ['attack', 'jump'], players: { max: 4, bots: true }` }); const go = () => s.eval(async (g, src) => { const G = window.__geco; for (let i = 0; i < 600 && !g.state.m.running; i++) await G.tick(1); g.players[2].bot = false; eval(`(${src})`)(g); for (let i = 0; i < 200 && !g.replay.playing; i++) await G.run(1 / 30, false); await G.run(0.9, false); return g.replay.playing }, String(finish)); assert.equal(await go(), true)
-  const on = await s.eval(async (g) => { const G = window.__geco, out = []; g.players[0].input.set({ press: ['jump'] }); await G.run(0.1); out.push(g.replay.playing, document.querySelector('.g-rp u').textContent); g.players[2].input.set({ press: ['jump'] }); await G.run(0.1); out.push(g.replay.playing); return out }); assert.deepEqual(on, [true, 'Skip › 1/2', false])
-  await s.run(3); assert.equal(await go(), true); const left = await s.eval(async (g) => { await g.go(g.sceneName, g.sceneParams); await window.__geco.run(1.2); return { on: g.replay.playing, whole: g.render.whole, el: !!document.querySelector('.g-rp'), board: !!document.querySelector('.ui-board'), root: g.root.className, n: g.state.m.n } })
+  const on = await s.eval(async (g) => { const G = window.__geco, out = []; g.players[0].input.set({ press: ['jump'] }); await G.run(0.1); out.push(g.replay.playing, document.querySelector('.geco-rp u').textContent); g.players[2].input.set({ press: ['jump'] }); await G.run(0.1); out.push(g.replay.playing); return out }); assert.deepEqual(on, [true, 'Skip › 1/2', false])
+  await s.run(3); assert.equal(await go(), true); const left = await s.eval(async (g) => { await g.go(g.sceneName, g.sceneParams); await window.__geco.run(1.2); return { on: g.replay.playing, whole: g.render.whole, el: !!document.querySelector('.geco-rp'), board: !!document.querySelector('.ui-board'), root: g.root.className, n: g.state.m.n } })
   assert.deepEqual({ ...left, root: /g-replay|ui-boarded/.test(left.root) }, { on: false, whole: false, el: false, board: false, root: false, n: 1 }); assert.deepEqual(await s.errors(), [])
 })
 
@@ -83,7 +83,7 @@ test('whoever is struck down is seen falling: the replay goes on after the blow'
 
 test('computer players come along from a lobby where nobody has anything to choose', async () => {
   const s = await play(`for (const p of g.players) p.entity = g.creature('pig', { pos: [p.index * 2, 0], control: p, camera: false })`, { config: `controls: ['jump'], players: { max: 4, bots: true }`, tool: { scene: 'title' } }); await s.run(0.5)
-  await s.eval((g) => g.ui.shell.seats(undefined, undefined, [])); await s.run(0.3); await s.eval(() => [...document.querySelectorAll('.ui-lobby .ui-btn.main')].at(-1).click()); await s.run(1.5); assert.deepEqual(await s.eval((g) => [g.demo, g.players.map((p) => p.bot)]), [false, [false, true, true, true]]); assert.deepEqual(await s.errors(), [])
+  await s.eval((g) => g.ui.shell.seats(undefined, undefined, [])); await s.run(0.3); await s.eval(() => [...document.querySelectorAll('.ui-lobby .ui-btn.ui-main')].at(-1).click()); await s.run(1.5); assert.deepEqual(await s.eval((g) => [g.demo, g.players.map((p) => p.bot)]), [false, [false, true, true, true]]); assert.deepEqual(await s.errors(), [])
 })
 
 test('everybody begins with their eyes on the middle, unless the game turned them', async () => {
@@ -94,7 +94,7 @@ test('everybody begins with their eyes on the middle, unless the game turned the
 test('in a match everybody can hurt everybody but their own team, health stands at the top, and the winner stays where they are', async () => {
   const FIGHT = (more = '') => `g.cylinder({ pos: [0, -1, 0], r: 7, h: 2, mat: '#e9c9a4' }); g.state.m = g.match({ ${more} countdown: 0, replay: false, round(n, m) { m.place([[-3, 0], [3, 0], [0, 3], [0, -3]], (p, at) => g.character('knight_m', { pos: at, control: p, camera: false, hp: 40, hold: { right: 'sword_1' }, fight: true })) } })`
   const hit = (s) => s.eval(async (g) => { await window.__geco.run(0.3); const l = g.players.map((p) => p.entity); return [l[1].hurt(10, { from: l[0] }) || 0, l[2].hurt(10, { from: l[0] }) || 0].map((x) => x > 0) })
-  const a = await play(FIGHT(), { config: CONFIG }), b = await play(FIGHT(`team: (p) => p.index % 2 ? 'Blue' : 'Red',`), { config: CONFIG }); assert.deepEqual(await hit(a), [true, true]); assert.deepEqual(await hit(b), [true, false]); await a.run(0.5); assert.equal(await a.eval(() => document.querySelectorAll('.mt-hp').length), 4)
+  const a = await play(FIGHT(), { config: CONFIG }), b = await play(FIGHT(`team: (p) => p.index % 2 ? 'Blue' : 'Red',`), { config: CONFIG }); assert.deepEqual(await hit(a), [true, true]); assert.deepEqual(await hit(b), [true, false]); await a.run(0.5); assert.equal(await a.eval(() => document.querySelectorAll('.ui-mt-hp').length), 4)
   const r = await a.eval(async (g) => { const l = g.players.map((p) => p.entity), G = window.__geco; for (const e of l.slice(1)) e.die(); await G.run(0.3); const x = l[0].pos.x; for (let i = 0; i < 20; i++) { g.players[0].input.set({ dir: { x: -1, z: 0 } }); await G.run(0.05) } return Math.abs(l[0].pos.x - x) }); assert.ok(r < 0.4, `walked ${r} m`); assert.deepEqual([...await a.errors(), ...await b.errors()], [])
 })
 test('a replay reaches back to the moment it is asked for, and shows who is played from outside', async () => {

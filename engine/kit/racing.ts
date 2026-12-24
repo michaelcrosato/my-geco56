@@ -42,7 +42,7 @@ export const racingPlugin: Plugin = {
   sceneStart(g) { races.set(g, []); const c = cups.get(g)!; c.drawn = 0; c.from = c.now; c.now = g.sceneName },
   tick(g, dt) { for (const r of races.get(g) ?? []) r.tick(dt) },
   frame(g, dt) {
-    const c = cups.get(g)!, e = c.cup?.cover; if (e && ++c.drawn > 2) { c.cup!.cover = undefined; e.classList.add('out'); setTimeout(() => e.remove(), 450) }
+    const c = cups.get(g)!, e = c.cup?.cover; if (e && ++c.drawn > 2) { c.cup!.cover = undefined; e.classList.add('ui-out'); setTimeout(() => e.remove(), 450) }
     for (const r of races.get(g) ?? []) r.frame(dt)
   },
   sceneEnd(g) { races.set(g, []); forgetTrack(g) },
@@ -63,12 +63,12 @@ function podium(g: Game, p: { standings: Standing[]; name: string; again: string
   F.many(F.flag(), Array.from({ length: 11 }, (_, k) => { const a = -2.4 + k * 0.48; return { x: Math.sin(a) * 15, y: 0, z: -Math.cos(a) * 15, yaw: 0.5, color: ['#7a2fb0', '#ffc23d', '#f6ecd6'][k % 3] } }), { mat: 'flag' })
   const cheer = () => { for (const x of [-5.5, 5.5]) if (G.fx) G.fx('confetti', new Vector3(x, 3, 1), { scale: 1.8 }); else (g as any)._wheelFx.burst('charge', new Vector3(x, 3, 1.5), { color: rng.pick(['#ffd23f', '#ff5fa2', '#4fc3ff']), n: 26, size: 1.4 }) }
   // Third, second, first: each drops in with a word and a view of its own, then all of them hop about.
-  const d = document.createElement('div'); d.className = 'rc rc-show'; g.root.appendChild(d); g.onEnd(() => d.remove()); const first = entries.length - 1; let shown = -1, t = 0
+  const d = document.createElement('div'); d.className = 'ui-rc ui-rc-show'; g.root.appendChild(d); g.onEnd(() => d.remove()); const first = entries.length - 1; let shown = -1, t = 0
   g.update((dt) => {
     t += dt; const n = Math.min(first, Math.floor((t - 0.3) / 1.7)); entries.forEach((e, i) => { if (first - i > shown) { e.v.pos.set(e.x, e.y + 2.6, 0); e.v.vel.set(0, 0, 0) } })
-    if (n > shown && n >= 0) { shown = n; const e = entries[first - n], at = first - n + 1; e.v._ob.visible = true; e.v.vel.y = -3; g.camera.look([e.x * 1.25 - 1.6, e.y + 1.5, 6.4], [e.x, e.y + 0.6, 0], 46); d.innerHTML = `<div class="rc-title"><small>${at}${ordinal(at)} · ${e.s.points} points</small><b>${esc(e.s.name)}</b></div>`; G.sfx?.(at === 1 ? 'cheer' : 'applause', { volume: at === 1 ? 0.9 : 0.5 }); if (at === 1) { cheer(); G.music?.stinger?.('win'); G.fx?.('fireworks', [0, 7, -6]) } }
+    if (n > shown && n >= 0) { shown = n; const e = entries[first - n], at = first - n + 1; e.v._ob.visible = true; e.v.vel.y = -3; g.camera.look([e.x * 1.25 - 1.6, e.y + 1.5, 6.4], [e.x, e.y + 0.6, 0], 46); d.innerHTML = `<div class="ui-rc-title"><small>${at}${ordinal(at)} · ${e.s.points} points</small><b>${esc(e.s.name)}</b></div>`; G.sfx?.(at === 1 ? 'cheer' : 'applause', { volume: at === 1 ? 0.9 : 0.5 }); if (at === 1) { cheer(); G.music?.stinger?.('win'); G.fx?.('fireworks', [0, 7, -6]) } }
   })
-  const total = 0.3 + (first + 1) * 1.7; g.after(total, () => { d.innerHTML = `<div class="rc-title"><small>${esc(p.name)}</small><b>${esc(list[0]?.name ?? '')} wins!</b></div>`; g.camera.follow([0, 1.7, 0], { mode: 'orbit', distance: 11, pitch: 0.12, yaw: Math.PI - 0.55, spin: 0.11, fov: 46 }); cheer(); g.every(1.3, cheer); g.every(3.4, () => G.fx?.('fireworks', [g.range(-6, 6), 8, -8])); entries.forEach((e, i) => g.after(i * 0.28, () => g.every(i ? 1.7 : 1.15, () => { e.v.jump(i ? 2.6 : 3.4); if (g.chance(0.3)) e.v.emit('honk') }))) })
+  const total = 0.3 + (first + 1) * 1.7; g.after(total, () => { d.innerHTML = `<div class="ui-rc-title"><small>${esc(p.name)}</small><b>${esc(list[0]?.name ?? '')} wins!</b></div>`; g.camera.follow([0, 1.7, 0], { mode: 'orbit', distance: 11, pitch: 0.12, yaw: Math.PI - 0.55, spin: 0.11, fov: 46 }); cheer(); g.every(1.3, cheer); g.every(3.4, () => G.fx?.('fireworks', [g.range(-6, 6), 8, -8])); entries.forEach((e, i) => g.after(i * 0.28, () => g.every(i ? 1.7 : 1.15, () => { e.v.jump(i ? 2.6 : 3.4); if (g.chance(0.3)) e.v.emit('honk') }))) })
   const people = list.filter((s) => s.player), me = people[0], scores = list.map((s) => ({ name: s.name, color: s.color, place: s.place, score: s.points, me: s.player })); g.after(total + 3.6, () => { if (!me) return; d.remove(); g.sceneName = p.again; g.sceneParams = p.params // so that the panel's button starts the cup again, not this scene
     if (people.length > 1) return G.win?.({ title: `${me.name} wins!`, text: p.name, scores })
     if (me.place <= 3) G.win?.({ title: me.place === 1 ? 'Champion!' : `${me.place}${ordinal(me.place)} in the ${p.name}`, scores, stars: 4 - me.place }); else G.lose?.({ title: `${me.place}${ordinal(me.place)} in the ${p.name}`, text: 'The top three stand on the podium.', scores }) })

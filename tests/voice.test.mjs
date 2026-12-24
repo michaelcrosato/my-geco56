@@ -90,7 +90,7 @@ test('every effect gives a clean line, as loud as all others', () => {
 const files = (dir) => fs.readdirSync(path.join(ROOT, 'assets', dir)).map((f) => path.join(ROOT, 'assets', dir, f)), sound = files('sfxs').find((f) => f.endsWith('.mp3') && fs.statSync(f).size > 20000 && fs.statSync(f).size < 40000)
 /** Stands in for the recorder: any sound will do, a word every 0.3 s. */
 const fake = async (jobs, cache) => { fs.mkdirSync(cache, { recursive: true }); for (const j of jobs) { const n = j.text.split(' ').length; fs.copyFileSync(sound, path.join(cache, j.key + '.mp3')); fs.writeFileSync(path.join(cache, j.key + '.json'), JSON.stringify({ text: j.text, dur: n * 0.3, all: n * 0.3 + 0.1, starts: Array.from({ length: n }, (_, i) => i * 0.3), mouth: '05'.repeat(n * 3) })) } return [] }
-const STAGE = `g.plane({ size: 40, mat: 'olive' }); g.camera.look([0, 2, -6], [0, 1, 2]); const log: any[] = (g.state.log = [])\n`, shown = (s) => s.eval(() => [...document.querySelectorAll('.ui-talk .words s.y')].map((e) => e.textContent).join(''))
+const STAGE = `g.plane({ size: 40, mat: 'olive' }); g.camera.look([0, 2, -6], [0, 1, 2]); const log: any[] = (g.state.log = [])\n`, shown = (s) => s.eval(() => [...document.querySelectorAll('.ui-talk .ui-words s.ui-y')].map((e) => e.textContent).join(''))
 
 test('text, mouth and voice go together; a press shows all, the next cuts the voice off', async () => {
   voices.record = fake

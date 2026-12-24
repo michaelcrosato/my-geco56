@@ -19,12 +19,12 @@ export function iconHtml(g: Game, name: string, ours = false): string | undefine
 
 // ---- chips ----
 const safe = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;')
-const key = (text: string) => `<kbd class="g-key${text.length > 1 ? ' wide' : ''}">${safe(text)}</kbd>`
+const key = (text: string) => `<kbd class="geco-key${text.length > 1 ? ' ui-wide' : ''}">${safe(text)}</kbd>`
 /** Four keys as they lie on the keyboard: up above left, down, right. */
 const cluster = (t: string[]) => svg('0 0 66 44', t.map((k, i) => {
   const x = i ? (i - 1) * 22 + 1 : 23, y = i ? 23 : 1, cap = `<rect x="${x}" y="${y}" width="20" height="20" rx="4.6" fill="#b9c2d2" stroke="#141924" stroke-opacity=".55"/><rect x="${x + 0.5}" y="${y + 0.5}" width="19" height="16.6" rx="4.2" fill="#fff"/>`
   return `${cap}<text x="${x + 10}" y="${y + 13}" font-size="12" font-weight="800" text-anchor="middle" fill="${INK}">${safe(k)}</text>`
-}).join(''), 'g-keys')
+}).join(''), 'geco-keys')
 const LEFT = 'M12 3.5A9.5 9.5 0 0 0 3.5 13v2.4H12z'
 /** What is filled in on the picture of a mouse. */
 const MOUSE: Record<string, string> = {
@@ -33,10 +33,10 @@ const MOUSE: Record<string, string> = {
   look: 'M5.4 17l4.4-4v8zM20.6 17l-4.4-4v8zM13 9.2l3.4 3.6H9.6zM13 24.8l3.4-3.6H9.6z', drag: LEFT + 'M5.4 23l3.8-3.4v6.8zM20.6 23l-3.8-3.4v6.8z',
 }
 /** Left and right, for games seen from the side. */
-const SIDES = '<b class="g-tap"><svg viewBox="0 0 32 32"><path fill="currentColor" d="M12 6v20L2 16zM20 6v20l10-10z"/></svg></b>'
+const SIDES = '<b class="geco-tap"><svg viewBox="0 0 32 32"><path fill="currentColor" d="M12 6v20L2 16zM20 6v20l10-10z"/></svg></b>'
 const mouse = (part: string) => {
   const mark = MOUSE[part] ? `<path fill="${INK}" d="${MOUSE[part]}"/>` : `<text x="13" y="22" font-size="12" font-weight="800" text-anchor="middle" fill="${INK}">${+part.slice(-1) + 1}</text>`
-  return svg('0 0 26 34', `<rect x="2" y="2" width="22" height="30" rx="11" fill="#fff" stroke="${INK}" stroke-width="2.6"/>${mark}`, 'g-mouse')
+  return svg('0 0 26 34', `<rect x="2" y="2" width="22" height="30" rx="11" fill="#fff" stroke="${INK}" stroke-width="2.6"/>${mark}`, 'geco-mouse')
 }
 /** Cross, circle, square and triangle. */
 const SHAPES: Record<string, string> = {
@@ -60,10 +60,10 @@ export function padChip(b: PadButton | 'start', f: PadFamily): string {
   if (b === 'start') return disc(f === 'nintendo' ? lines('M9 16h14M16 9v14', 3.4) : lines('M9 11h14M9 16h14M9 21h14'))
   if (b === 'select') return disc(f === 'nintendo' ? lines('M9 16h14', 3.4) : f === 'playstation' ? lines('M10 22V11M16 22V8M22 22V11') : `<path d="M8 8h11v9H8zM13 13h11v9H13z" fill="${DARK}" stroke="#fff" stroke-width="2"/>`)
   if (f === 'playstation' && SHAPES[b]) return svg('0 0 32 32', `<circle cx="16" cy="16" r="14.6" fill="${DARK}"/><g fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">${SHAPES[b]}</g>`)
-  return `<b class="g-pad ${b.length === 1 ? `${f} ${b}` : b[1] === 't' ? 'trigger' : 'bumper'}">${NAMES[f][b]}</b>`
+  return `<b class="geco-pad ${b.length === 1 ? `ui-${f} ui-${b}` : b[1] === 't' ? 'ui-trigger' : 'ui-bumper'}">${NAMES[f][b]}</b>`
 }
-const finger = (name: string, cls = '') => `<b class="g-tap ${cls}">${own(name)}</b>`
-const pinch = `<b class="g-tap">${svg('0 0 32 32', '<path fill="currentColor" d="M19 4h9v9l-3.3-3.3-5.7 5.7-2.4-2.4 5.7-5.7zM13 28H4v-9l3.3 3.3 5.7-5.7 2.4 2.4-5.7 5.7z"/>')}</b>`
+const finger = (name: string, cls = '') => `<b class="geco-tap ${cls && `ui-${cls}`}">${own(name)}</b>`
+const pinch = `<b class="geco-tap">${svg('0 0 32 32', '<path fill="currentColor" d="M19 4h9v9l-3.3-3.3-5.7 5.7-2.4-2.4 5.7-5.7zM13 28H4v-9l3.3 3.3 5.7-5.7 2.4 2.4-5.7 5.7z"/>')}</b>`
 
 /** Things every game has, beside its own actions. */
 const EVERY = ['move', 'look', 'pause', 'ok', 'back', 'tap', 'alt', 'zoom', 'pan']
@@ -73,7 +73,7 @@ function chip(d: Devices, name: string, p: Player, tall = false): string {
   const { kind, keys } = d.seat(p), half = keys || 'keys', fam = d.padOf(p)?.family ?? 'xbox', a = menu ? undefined : d.inputs.actions.find((x) => x.name === name)
   if (a) {
     if (kind === 'gamepad') return a.pads.length ? padChip(a.pads[0], fam) : ''
-    if (kind === 'touch') return a.touch === 'stick' && d.inputs.usesMove ? finger('move') : a.touch ? `<b class="g-tap">${iconHtml(d.g, a.icon, !a.ownIcon) ?? `<em>${a.label[0]}</em>`}</b>` : finger('tap')
+    if (kind === 'touch') return a.touch === 'stick' && d.inputs.usesMove ? finger('move') : a.touch ? `<b class="geco-tap">${iconHtml(d.g, a.icon, !a.ownIcon) ?? `<em>${a.label[0]}</em>`}</b>` : finger('tap')
     const typed = a[half].find((c) => !c.startsWith('mouse')); return keyChip(d, d.mouseIdle && typed ? typed : a[half][0])
   }
   if (!EVERY.includes(name)) fail(`g.glyph('${name}'): the game has no action called "${name}".`, `${suggest(name, [...d.inputs.index.keys(), ...EVERY])} Add it in game({ controls: { ${name}: true } }).`)
@@ -84,15 +84,15 @@ function chip(d: Devices, name: string, p: Player, tall = false): string {
   if (kind === 'touch') return { move: flat ? SIDES : finger('move'), look: finger('swipe'), pause: finger('pause'), ok: finger('tap'), back: finger('back'), tap: finger('tap'), alt: finger('tap', 'hold'), zoom: pinch, pan: finger('swipe') }[name]!
   // The keys they walk with: the ones used last, or the ones the game left free.
   const { up, left, down, right } = d.keys.walk, n = half === 'right' || (half !== 'left' && (d.keys.arrows && left?.[1] || !left?.[0])) ? 1 : 0, walk = [up, left, down, right].map((k, i) => d.keys.name(k?.[n] /* a game that is only pointed at has no keys to walk */ || ['KeyW', 'KeyA', 'KeyS', 'KeyD'][i]))
-  return { move: flat ? key(walk[1]) + key(walk[3]) : tall ? cluster(walk) : `<span class="g-row">${walk.map(key).join('')}</span>`, look: mouse('look'), pause: key('Esc'), ok: key(half === 'left' ? 'Space' : 'Enter'), back: key('Esc'), tap: mouse('mouse0'), alt: mouse('mouse2'), zoom: mouse('wheel'), pan: mouse('drag') }[name]!
+  return { move: flat ? key(walk[1]) + key(walk[3]) : tall ? cluster(walk) : `<span class="geco-row">${walk.map(key).join('')}</span>`, look: mouse('look'), pause: key('Esc'), ok: key(half === 'left' ? 'Space' : 'Enter'), back: key('Esc'), tap: mouse('mouse0'), alt: mouse('mouse2'), zoom: mouse('wheel'), pan: mouse('drag') }[name]!
 }
 const keyChip = (d: Devices, code?: string) => !code ? '' : /^(mouse|wheel)/.test(code) ? mouse(code) : key(d.keys.name(code))
-const inner = (html: string, label: string) => html || `<b class="g-tap"><em>${label.slice(0, 1)}</em></b>`
+const inner = (html: string, label: string) => html || `<b class="geco-tap"><em>${label.slice(0, 1)}</em></b>`
 /** A chip that follows the player: it changes by itself when they pick up another device. */
-export function glyph(d: Devices, name: string, p: Player, tall = false) { return `<span class="g-glyph" data-g="${name}" data-p="${p.index}"${tall ? ' data-tall' : ''}>${inner(chip(d, name, p, tall), name)}</span>` }
+export function glyph(d: Devices, name: string, p: Player, tall = false) { return `<span class="geco-glyph" data-g="${name}" data-p="${p.index}"${tall ? ' data-tall' : ''}>${inner(chip(d, name, p, tall), name)}</span>` }
 /** Redraws every chip on the page. */
 export function refresh(d: Devices) {
-  for (const e of document.querySelectorAll<HTMLElement>('.g-glyph[data-g]')) {
+  for (const e of document.querySelectorAll<HTMLElement>('.geco-glyph[data-g]')) {
     const p = d.g.players[+(e.dataset.p ?? 0)] ?? d.g.player, html = inner(chip(d, e.dataset.g!, p, e.dataset.tall !== undefined), e.dataset.g!); if (e.innerHTML !== html) e.innerHTML = html
   }
 }

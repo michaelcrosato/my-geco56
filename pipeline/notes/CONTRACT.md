@@ -62,3 +62,4 @@ interact pickup chop mine dig hammer fish_cast fish_idle fish_reel water plant h
 
 ### Interface variables (set on #geco by the ui module, used by everything drawn in HTML)
 `--g-ink` text, `--g-paper` panel, `--g-line` borders, `--g-accent`, `--g-accent-ink` text on accent, `--g-good`, `--g-warn`, `--g-bad`, `--g-font`, `--g-title` (font), `--g-round` (radius), `--g-u` (one interface unit in px: about 1 on a laptop, grows with the window, larger on phones), `--g-top/right/bottom/left` (safe areas). Icons: `iconSvg(g, name)` from engine/ui/icons.ts.
+Every class name of the engine begins with `ui-` or `geco-`, also small ones such as `ui-on` (`cls(word)` in engine/ui/ui.ts makes one of a word): a game's own HTML and ours never hit each other. Rules for plain elements stand in `:where(.ui-root)`, so that any class of a game wins. `tests/classes.test.mjs` reads all of them.

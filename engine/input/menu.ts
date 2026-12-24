@@ -21,9 +21,9 @@ export class Menus {
   add(m: Menu) {
     this.list.push(m); this.d.keys.unlock()
     if (m.inside && this.d.kind(m.player ?? this.d.g.player) !== 'touch') { const first = this.choices(m.inside)[0]; if (first && !m.inside.contains(document.activeElement)) this.focus(first, m) }
-    return () => { const i = this.list.indexOf(m); if (i < 0) return; this.list.splice(i, 1); m.last?.classList.remove('g-focus'); this.d.settle() }
+    return () => { const i = this.list.indexOf(m); if (i < 0) return; this.list.splice(i, 1); m.last?.classList.remove('geco-focus'); this.d.settle() }
   }
-  clear() { for (const m of this.list) m.last?.classList.remove('g-focus'); this.list.length = 0; this.page = {} }
+  clear() { for (const m of this.list) m.last?.classList.remove('geco-focus'); this.list.length = 0; this.page = {} }
   send(key: MenuKey, p: Player | undefined, c: Controller) {
     for (let i = this.list.length - 1; i >= 0; i--) {
       const m = this.list[i]; if (m.player && m.player !== p) continue
@@ -39,7 +39,7 @@ export class Menus {
   }
   private page: Menu = {}
   private choices(el: HTMLElement) { return [...el.querySelectorAll<HTMLElement>(CHOICES)].filter((e) => !(e as HTMLButtonElement).disabled && e.offsetParent !== null && getComputedStyle(e).visibility !== 'hidden') }
-  private focus(e: HTMLElement, m: Menu) { m.last?.classList.remove('g-focus'); m.last = e; e.classList.add('g-focus'); e.focus({ preventScroll: true }); e.scrollIntoView({ block: 'nearest', inline: 'nearest' }) }
+  private focus(e: HTMLElement, m: Menu) { m.last?.classList.remove('geco-focus'); m.last = e; e.classList.add('geco-focus'); e.focus({ preventScroll: true }); e.scrollIntoView({ block: 'nearest', inline: 'nearest' }) }
   /** Moves the focus to the nearest button in a direction, round the edge if there is none, or presses it. False for keys it does not use. */
   private walk(el: HTMLElement, key: MenuKey, m: Menu): boolean {
     const way = WAY[key]; if (!way && key !== 'ok') return false

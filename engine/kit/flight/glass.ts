@@ -14,7 +14,7 @@ export class Glass {
   private ink = '#fff'; private accent = '#6cf'; private good = '#6f8'; private bad = '#f54'; private warn = '#fc4'; private font = 'sans-serif'; private age = 9
   private hits: { from: Vector3; t: number }[] = []; private tick = 0; private kill = 0; private jolt = 0; private show = 0; private hp = 1; private sh = 1; private speed = 0; private box = 1; private off: (() => void)[] = []; private note = ''; private noteT = 0
   constructor(readonly g: Game, readonly p: Player, readonly v: Vehicle) {
-    this.el.className = 'fl-glass'; this.el.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;transition:opacity .25s'; this.el.dataset.world = ''; const hud = p.hud?.el; if (hud) hud.insertBefore(this.el, hud.firstChild)
+    this.el.className = 'ui-fl-glass'; this.el.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;transition:opacity .25s'; this.el.dataset.world = ''; const hud = p.hud?.el; if (hud) hud.insertBefore(this.el, hud.firstChild)
     const say = (s: string, t = 1.4) => { this.note = s; this.noteT = t }
     this.off.push(v.on('incoming', (i: any) => { if (i.from?.pos) { const old = this.hits.find((h) => h.from.distanceTo(i.from.pos) < 60); old ? (old.t = 1, old.from.copy(i.from.pos)) : this.hits.push({ from: i.from.pos.clone(), t: 1 }); this.jolt = 1 } }), v.on('overheat', () => say('OVERHEATED', 1.8)), v.on('dry', () => say('NO MISSILES')), v.on('draw', (a: any) => say(a.name.toUpperCase(), 1)),
       g.on('hurt', (e: Entity, i: any) => { if (i.from === v && e !== v) { this.tick = 1; if (e.hp <= 0) this.kill = 1 } }), g.on('shield', (_e: Entity, i: any) => { if (i.from === v) this.tick = Math.max(this.tick, 0.7) }))
