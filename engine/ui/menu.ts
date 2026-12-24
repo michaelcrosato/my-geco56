@@ -87,7 +87,7 @@ export class MenuBox {
     const items = entries<MenuItemOptions>(o.items, 'MenuItemOptions', 'g.menu() → items')
     const n = items.filter((i) => !i.model && !i.image && i.icon && i.icon === items[0].icon).length; if (n > 2) warn(`g.menu({ title: ${JSON.stringify(o.title ?? '')} }): ${n} cards show the same icon.`, "Give each its own, or a turning preview: model: 'knight', or model: () => makeCoat('red').")
     if (items.length === 1 && (o.text?.length ?? 0) > 120) warn(`g.menu({ title: ${JSON.stringify(o.title ?? '')} }) has one item and a long text.`, 'To tell results use g.report({ title, rows: [{ icon, label, value, kind }], next }): its rows count up one by one.')
-    if (g.demo && !this.ui.shell.acting) return new Promise(() => { /* the backdrop of the title never gets further */ })
+    if (g.demo && !this.ui.shell.acting) return this.ui.shell.nobody('g.menu()')
     return new Promise((done) => { this.show({ ...o, items: this.ui.shell.ready(items) }, (id) => { this.due.push(() => done(id)) }) })
   }
   /** g.shop */
@@ -96,7 +96,7 @@ export class MenuBox {
     if (typeof o.keep !== 'string' || !o.keep) fail('g.shop() needs keep: the name in g.save for what is in use.', "Example: g.shop({ keep: 'coat', title: 'Wardrobe', items: [{ id: 'red', model: 'fox' }] }), then read g.save.coat.")
     if (!all.length) fail('g.shop() has no items.', "Example: g.shop({ keep: 'coat', items: [{ id: 'red', model: 'fox' }] }).")
     if (!o.money && all.some((i) => i.cost)) fail('g.shop() has prices, but not what they are paid with.', "Say which value in g.save is the money: g.shop({ money: 'gems', … }).")
-    if (g.demo && !S.acting) return new Promise(() => { /* the backdrop of the title buys nothing */ })
+    if (g.demo && !S.acting) return S.nobody('g.shop()')
     if (o.money && at[o.money] === undefined) { const near = closest(o.money, Object.keys(at).filter((k) => typeof at[k] === 'number')); if (near.length) warn(`g.shop() is paid with g.save.${o.money}, which is not there.`, `Did you mean "${near[0]}"?`) }
     const purse = () => o.money ? +(at[o.money] ?? 0) || 0 : undefined, own = (id: string) => (at.$own?.[o.keep] ?? []).includes(id), first = () => S.ready(all as Item[]).find((i) => !i.cost && !i.locked)
     const items = (): LevelItem[] => { const free = S.ready(all as Item[]); return free.map((i) => { const mine = !i.locked && (!i.cost || own(i.id)), on = at[o.keep] === i.id; return { ...i, locked: own(i.id) ? undefined : i.locked, cost: mine ? undefined : i.cost, note: on ? S.word('using') : mine && i.cost ? S.word('yours') : i.note } }) }
@@ -111,7 +111,7 @@ export class MenuBox {
   /** Puts a screen over one player's part of a divided display. Gives that part. */
   part(el: HTMLElement, player?: Player) {
     const { ui } = this, { g } = ui, view = player && g.render.rigs.length > 1 ? g.render.rects()[player.view] : undefined; if (!view) return
-    el.classList.add('ui-part'); const k = clamp(Math.min(view[2] / ui.u / 560, view[3] / ui.u / 420), 0.66, 1); el.classList.toggle('ui-short', view[3] / ui.u / k < 520); el.dataset.k = k.toFixed(3); el.style.cssText = `--u:calc(var(--g-u)*${k.toFixed(3)}px);--g-top:${10 * ui.u}px;--g-bottom:${10 * ui.u}px;left:${view[0]}px;width:${view[2]}px;top:${g.render.height - view[1] - view[3]}px;height:${view[3]}px;bottom:auto;right:auto`; return view
+    el.classList.add('ui-part'); el.dataset.player = String(player!.index); const k = clamp(Math.min(view[2] / ui.u / 560, view[3] / ui.u / 420), 0.66, 1); el.classList.toggle('ui-short', view[3] / ui.u / k < 520); el.dataset.k = k.toFixed(3); el.style.cssText = `--u:calc(var(--g-u)*${k.toFixed(3)}px);--g-top:${10 * ui.u}px;--g-bottom:${10 * ui.u}px;left:${view[0]}px;width:${view[2]}px;top:${g.render.height - view[1] - view[3]}px;height:${view[3]}px;bottom:auto;right:auto`; return view
   }
   /** @internal answers arrive at the start of a step, so what follows runs in game time */
   tick() { if (this.due.length) { for (const f of this.due.splice(0)) f(); this.ui.g.clock.woke = true } }
@@ -120,7 +120,7 @@ export class MenuBox {
 
   /** Shows cards and calls back with the id, or null. */
   show(o: Show, then: (id: string | null) => void) {
-    const { ui } = this, { g } = ui, S = ui.shell, el = div(`ui-screen ui-pickscreen ${o.live ? 'ui-live' : ''}`), under = ui.under(), veil = ![...ui.el.querySelectorAll('.ui-veil')].some((v) => !v.closest('.ui-out')); if (veil) { const v = div('ui-veil'), much = o.veil ?? (o.live ? 0.2 : undefined); if (much !== undefined) v.style.setProperty('--v', String(clamp(much))); el.appendChild(v) }
+    const { ui } = this, { g } = ui, S = ui.shell, el = div(`ui-screen ui-pickscreen ${o.live ? 'ui-live' : ''}`), under = ui.under(undefined, o.player); if (!S.veiled(o.player)) { const v = div('ui-veil'), much = o.veil ?? (o.live ? 0.2 : undefined); if (much !== undefined) v.style.setProperty('--v', String(clamp(much))); el.appendChild(v) }
     this.part(el, o.player)
     if (o.title) el.appendChild(div('', esc(o.title), 'h2')); if (o.text) el.appendChild(div('ui-txt', ui.rich(o.text, o.player), 'p'))
     if (o.money !== undefined) el.appendChild(div('ui-purse', `${ui.icon(o.coin ?? 'coin')}<span>${o.money.toLocaleString('en')}</span>`))
@@ -134,10 +134,11 @@ export class MenuBox {
     })
     // After buying or putting on, only what has changed is written again: the previews go on turning.
     const redo = () => { const now = o.again!(), money = o.purse?.(), coins = el.querySelector('.ui-purse>span:last-child'); if (coins && money !== undefined) coins.textContent = money.toLocaleString('en'); [...box.children].forEach((b, i) => { const it = now[i], dear = money !== undefined && (it.cost ?? 0) > money, tmp = this.words(it, { ...o, money }, dear); b.querySelector('.ui-say')!.replaceWith(tmp); b.classList.toggle('ui-off', !!it.locked || dear); b.classList.toggle('ui-worn', it.note === S.word('using')) }) }
-    if (plain) { const p = div('ui-panel ui-slim'); p.appendChild(box); el.appendChild(p) } else el.appendChild(box)
+    if (plain) { const p = div('ui-panel ui-slim'), body = div('ui-body'); body.appendChild(box); p.appendChild(body); el.appendChild(p) } else el.appendChild(box)
     const can = o.cancel !== false; if (can) { const b = S.button(S.word('back'), 'back', () => close(null), 'ui-minor ui-backbtn'); b.dataset.f = 'back'; el.appendChild(b) }
     ui.put(el); ui.flow(el); under?.classList.add('ui-under')
-    const unfit = plain ? undefined : ui.onFit(() => this.fill(el, box, o))
+    // More words than fit below each other stand in two columns, and what is still too much scrolls.
+    const unfit = ui.onFit(plain ? () => { box.classList.remove('ui-twin'); const body = box.parentElement!; if (body.scrollHeight > body.clientHeight + 2 && !ui.tall) box.classList.add('ui-twin') } : () => this.fill(el, box, o))
     const layer: Layer = { el, at: null, player: o.player, picks: true, back: can ? () => close(null) : undefined, drop: () => close(can ? null : undefined) }, want = o.start ?? o.at
     ui.nav.open(layer, (want !== undefined ? box.querySelector<HTMLElement>(`[data-id="${CSS.escape(String(want))}"]:not(.ui-off)`) : null) ?? box.querySelector<HTMLElement>('[data-f]:not(.ui-off)')); S.hints(); return { el, close }
   }

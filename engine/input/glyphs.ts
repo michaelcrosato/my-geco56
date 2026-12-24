@@ -51,7 +51,7 @@ const NAMES: Record<PadFamily, Record<string, string>> = {
 const ARMS: Record<string, string> = { up: 'M12 3h8v9l-4 4-4-4z', down: 'M12 29h8v-9l-4-4-4 4z', left: 'M3 12v8h9l4-4-4-4z', right: 'M29 12v8h-9l-4-4 4-4z' }
 const disc = (inside: string) => svg('0 0 32 32', `<circle cx="16" cy="16" r="14" fill="${DARK}" stroke="#fff" stroke-opacity=".85" stroke-width="1.6"/>${inside}`)
 const lines = (d: string, width = 2.6) => `<path d="${d}" stroke="#fff" stroke-width="${width}" stroke-linecap="round" fill="none"/>`
-const cross = (lit: string) => svg('0 0 32 32', `<path fill="${DARK}" stroke="#fff" stroke-opacity=".85" stroke-width="1.6" stroke-linejoin="round" d="M11 2h10v9h9v10h-9v9H11v-9H2V11h9z"/><path fill="#fff" d="${ARMS[lit]}"/>`)
+const cross = (...lit: string[]) => svg('0 0 32 32', `<path fill="${DARK}" stroke="#fff" stroke-opacity=".85" stroke-width="1.6" stroke-linejoin="round" d="M11 2h10v9h9v10h-9v9H11v-9H2V11h9z"/><path fill="#fff" d="${lit.map((x) => ARMS[x]).join('')}"/>`)
 /** The left or the right stick; with an arrow on it when it is pressed. */
 const stick = (letter: string, click = false) => { const y = click ? 20.2 : 16, r = click ? 7.8 : 8.6; return disc(`<circle cx="16" cy="${y}" r="${r}" fill="#fff"/>${click ? '<path fill="#fff" d="M16 11.2l4.6-4.7h-2.9V4.2h-3.4v2.3h-2.9z"/>' : ''}<text x="16" y="${y + 4.2}" font-size="${click ? 11.4 : 12}" font-weight="800" text-anchor="middle" fill="${INK}">${letter}</text>`) }
 export function padChip(b: PadButton | 'start', f: PadFamily): string {
@@ -65,12 +65,15 @@ export function padChip(b: PadButton | 'start', f: PadFamily): string {
 const finger = (name: string, cls = '') => `<b class="geco-tap ${cls && `ui-${cls}`}">${own(name)}</b>`
 const pinch = `<b class="geco-tap">${svg('0 0 32 32', '<path fill="currentColor" d="M19 4h9v9l-3.3-3.3-5.7 5.7-2.4-2.4 5.7-5.7zM13 28H4v-9l3.3 3.3 5.7-5.7 2.4 2.4-5.7 5.7z"/>')}</b>`
 
+/** What else buttons do in menus: change a value, put it back, turn to the page before and the next. */
+const TURNS: Record<string, [keys: string[], pad: (f: PadFamily) => string]> = { turn: [['←', '→'], () => cross('left', 'right')], undo: [['X'], (f) => padChip('x', f)], prev: [['Q'], (f) => padChip('lb', f)], next: [['E'], (f) => padChip('rb', f)] }
 /** Things every game has, beside its own actions. */
 const EVERY = ['move', 'look', 'pause', 'ok', 'back', 'tap', 'alt', 'zoom', 'pan']
 /** The chip for an action on the device a player holds, without its frame. */
 function chip(d: Devices, name: string, p: Player, tall = false): string {
   const menu = name[0] === '$'; if (menu) name = name.slice(1) // what a button does in menus, also where the game has an action of that name
   const { kind, keys } = d.seat(p), half = keys || 'keys', fam = d.padOf(p)?.family ?? 'xbox', a = menu ? undefined : d.inputs.actions.find((x) => x.name === name)
+  if (menu && TURNS[name]) return kind === 'gamepad' ? TURNS[name][1](fam) : kind === 'touch' ? '<i></i>' /* a finger needs none */ : TURNS[name][0].map((k) => key(k.length > 1 || k < 'A' || k > 'Z' ? k : d.keys.name(`Key${k}`))).join('')
   if (a) {
     if (kind === 'gamepad') return a.pads.length ? padChip(a.pads[0], fam) : ''
     if (kind === 'touch') return a.touch === 'stick' && d.inputs.usesMove ? finger('move') : a.touch ? `<b class="geco-tap">${iconHtml(d.g, a.icon, !a.ownIcon) ?? `<em>${a.label[0]}</em>`}</b>` : finger('tap')

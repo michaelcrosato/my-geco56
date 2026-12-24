@@ -85,7 +85,7 @@ export const THEMES: Record<ThemeName, Theme> = {
 .ui-card.ui-on{box-shadow:0 0 0 4u var(--g-accent),0 18u 40u rgba(14,28,48,.35)}
 .ui-card>.ui-pic:not(.ui-live){color:var(--g-own,#3a7bd0);background:#eef4fa}
 .ui-box,.ui-stat,.ui-table div,.ui-toast,.ui-seat{box-shadow:0 10u 34u rgba(14,28,48,.28)}
-.ui-pips i{border-radius:9u;width:9u}`,
+.ui-pips i{border-radius:9u;--w:9u}`,
   },
   storybook: {
     about: 'Parchment, gilded frames and old letters. Tales, quests, farms and villages.',
@@ -141,7 +141,7 @@ export const THEMES: Record<ThemeName, Theme> = {
 .ui-bar .ui-ic{filter:drop-shadow(0 0 1u #2e180a) drop-shadow(0 1u 1u #2e180a)}
 .ui-slot{border-radius:5u;box-shadow:inset 0 0 0 1.5u #d9ab55,0 0 0 1.5u #3a1f0b}
 .ui-map{box-shadow:0 0 0 2u #3a1f0b,0 0 0 5u #d9ab55,0 0 0 7u #3a1f0b,0 6u 16u rgba(30,12,0,.5)}
-.ui-pips i{border-radius:50%;width:12u;height:12u}`
+.ui-pips i{border-radius:50%;--w:12u;height:12u;--grow:0}`
     },
   },
   cinematic: {
@@ -194,7 +194,7 @@ export const THEMES: Record<ThemeName, Theme> = {
 .ui-slot{border-radius:2u;box-shadow:inset 0 0 0 1u ${fadeTo(t.accent, 0.6)}}
 .ui-prompt{border-radius:2u;letter-spacing:.06em}
 .ui-map{box-shadow:0 0 0 1.5u var(--g-accent),0 0 0 4u rgba(0,0,0,.6)}
-.ui-pips i{width:14u;height:5u;border-radius:0}`,
+.ui-pips i{--w:14u;height:5u;border-radius:0}`,
   },
   comic: {
     about: 'Thick ink, halftone dots and slanted capitals. Brawlers, heroes, anything loud.',
@@ -257,7 +257,7 @@ export const THEMES: Record<ThemeName, Theme> = {
 .ui-sub{--em:var(--g-strong);background:#fff;color:var(--g-ink);text-shadow:none;border-radius:3u;box-shadow:0 0 0 3u #111}
 .ui-pop{--g-pop:var(--g-title);font-size:30u;font-weight:400;-webkit-text-stroke:0;text-shadow:-2u -2u 0 #111,2u -2u 0 #111,-2u 2u 0 #111,2u 2u 0 #111,3u 4u 0 #111}
 .ui-hp{border-radius:1u;height:8u;transform:skewX(-18deg)}
-.ui-pips i{transform:skewX(-12deg);border-radius:0;width:12u}`
+.ui-pips i{transform:skewX(-12deg);border-radius:0;--w:12u}`
     },
   },
   candy: {
@@ -309,7 +309,7 @@ export const THEMES: Record<ThemeName, Theme> = {
 .ui-sub{--em:var(--g-strong);background:rgba(255,246,253,.95);color:var(--g-ink);text-shadow:none;border-radius:99u}
 .ui-pop{--g-pop:var(--g-title);font-weight:400;font-size:26u;text-shadow:0 0 1u #5c1478,0 2.5u 0 #5c1478,2u 0 0 #5c1478,-2u 0 0 #5c1478,0 -2u 0 #5c1478}
 .ui-hp{height:10u;box-shadow:0 0 0 2.5u #fff}
-.ui-pips i{border-radius:50%;width:14u;height:14u}`,
+.ui-pips i{border-radius:50%;--w:14u;height:14u;--grow:0}`,
   },
   craft: {
     about: 'Cut paper, cardboard, tape and stitches. Dioramas, builders, board games.',
@@ -405,7 +405,7 @@ export const THEMES: Record<ThemeName, Theme> = {
 .ui-slot{box-shadow:inset 0 0 0 1.5u rgba(33,230,255,.65)}.ui-slot.ui-sel{box-shadow:inset 0 0 0 2.5u var(--g-accent),0 0 16u ${fadeTo(t.accent, 0.8)}}
 .ui-prompt{box-shadow:inset 0 0 0 1.5u #21e6ff;border-radius:9u}
 .ui-map{box-shadow:0 0 0 2u #21e6ff,0 0 16u rgba(33,230,255,.7)}
-.ui-pips i{border-radius:2u;width:9u}.ui-pips i.ui-y{box-shadow:0 0 8u currentColor}`,
+.ui-pips i{border-radius:2u;--w:9u}.ui-pips i.ui-y{box-shadow:0 0 8u currentColor}`,
   },
   horror: {
     about: 'A worn typewriter, dirty glass and a light that will not stay on.',
@@ -448,7 +448,7 @@ export const THEMES: Record<ThemeName, Theme> = {
 .ui-bar .ui-fill{background:var(--c)}.ui-bar .ui-ic{font-size:20u}
 .ui-count{font-size:22t}.ui-slot{border-radius:0;box-shadow:inset 0 0 0 1u rgba(226,220,207,.3)}.ui-slot.ui-sel{box-shadow:inset 0 0 0 1.5u #e2dccf}
 .ui-prompt{border-radius:0;background:rgba(4,5,6,.7)}.ui-map{border-radius:0;box-shadow:0 0 0 1u rgba(226,220,207,.35);filter:saturate(.5)}
-.ui-pips i{width:3u;height:20u;border-radius:0;margin:0 3u}`,
+.ui-pips i{--w:3u;height:20u;border-radius:0;margin:0 3u;--grow:0}`,
   },
   noir: {
     about: 'Black, white and one red. Blinds, film titles and long shadows.',
@@ -488,7 +488,7 @@ export const THEMES: Record<ThemeName, Theme> = {
 .ui-toast .ui-ic,.ui-goal .ui-ic{color:var(--g-bad)}
 .ui-key.ui-pad{background:#111!important;color:#fff}
 .ui-stars .ui-s .ui-y{color:#fff}
-.ui-pips i{border-radius:0;width:16u;height:3u;margin:0 -1u}.ui-pips i.ui-y{height:14u}`,
+.ui-pips i{border-radius:0;--w:16u;height:3u;margin:0 -1u}.ui-pips i.ui-y{height:14u}`,
   },
   western: {
     about: 'Wood type, wanted posters and planks. Frontiers, deserts, saloons.',
@@ -534,7 +534,7 @@ export const THEMES: Record<ThemeName, Theme> = {
 .ui-slot{border-radius:3u;background:var(--g-tex);background-size:200u;box-shadow:inset 0 0 0 2u rgba(255,217,138,.55),0 0 0 1.5u #28140a}.ui-slot.ui-sel{box-shadow:inset 0 0 0 3u #ffd98a}
 .ui-prompt{border-radius:3u;background:var(--g-tex);background-size:200u;box-shadow:inset 0 0 0 1.5u rgba(255,217,138,.6)}
 .ui-map{box-shadow:0 0 0 2u #28140a,0 0 0 6u #a87a3c,0 0 0 8u #28140a}
-.ui-pips i{border-radius:2u;height:18u;width:8u}`
+.ui-pips i{border-radius:2u;height:18u;--w:8u}`
     },
   },
   scifi: {
@@ -584,7 +584,7 @@ export const THEMES: Record<ThemeName, Theme> = {
 .ui-slot{border-radius:0;${cut(8)};box-shadow:inset 0 0 0 1.5u ${fadeTo(t.accent, 0.55)}}.ui-slot.ui-sel{background:${fadeTo(t.accent, 0.4)};box-shadow:inset 0 0 0 2.5u var(--g-accent)}
 .ui-prompt{border-radius:0;${cut(9)};padding-left:14u}
 .ui-map{box-shadow:0 0 0 1.5u var(--g-accent),0 0 0 5u rgba(3,12,22,.6),0 0 0 6u ${fadeTo(t.accent, 0.4)}}
-.ui-pips i{transform:skewX(-18deg);border-radius:0;width:9u}`
+.ui-pips i{transform:skewX(-18deg);border-radius:0;--w:9u}`
     },
   },
   soft: {
@@ -627,7 +627,7 @@ export const THEMES: Record<ThemeName, Theme> = {
 .ui-prompt{background:rgba(255,249,246,.94);color:var(--g-ink);text-shadow:none;box-shadow:0 5u 13u rgba(72,46,120,.3)}
 .ui-map{box-shadow:0 0 0 5u rgba(255,255,255,.92),0 6u 16u 3u rgba(72,46,120,.35)}
 .ui-sub{--em:var(--g-strong);background:rgba(255,249,246,.94);color:var(--g-ink);text-shadow:none;border-radius:22u}
-.ui-pips i{border-radius:50%;width:13u;height:13u}`,
+.ui-pips i{border-radius:50%;--w:13u;height:13u;--grow:0}`,
   },
   pixel: {
     about: 'An early console: square letters, four colours, hard steps.',
@@ -678,7 +678,7 @@ export const THEMES: Record<ThemeName, Theme> = {
 .ui-hp{border-radius:0;height:8u;box-shadow:0 0 0 2u #0a0c22}.ui-hp i,.ui-hp u{border-radius:0}
 .ui-boss .ui-nm{font-size:16t}
 .ui-key{border-radius:0;box-shadow:0 3u 0 #83769c}.ui-key.ui-pad{border-radius:50%}
-.ui-pips i{border-radius:0;width:10u;height:18u}.ui-toast{border-radius:0;padding:14u 22u 14u 18u}
+.ui-pips i{border-radius:0;--w:10u;height:18u}.ui-toast{border-radius:0;padding:14u 22u 14u 18u}
 .ui-turn .ui-ic{animation-timing-function:steps(6)}`
     },
   },
@@ -726,7 +726,7 @@ export const THEMES: Record<ThemeName, Theme> = {
 .ui-prompt{border-radius:0;box-shadow:inset 0 0 0 1.5u rgba(190,220,255,.7);background:rgba(5,30,78,.8)}
 .ui-map{border-radius:0;box-shadow:0 0 0 1.5u #eef6ff,0 0 0 5u rgba(5,30,78,.7),0 0 0 6u rgba(190,220,255,.6)}
 .ui-mark .ui-dot{border-radius:0;transform:rotate(45deg) scale(.8)}.ui-mark .ui-dot>*{transform:rotate(-45deg)}
-.ui-pips i{border-radius:0;width:10u}`
+.ui-pips i{border-radius:0;--w:10u}`
     },
   },
 }

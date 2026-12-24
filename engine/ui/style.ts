@@ -7,7 +7,7 @@ const BASE = /* css */`
 .ui-root{--u:calc(var(--g-u)*1px);position:absolute;inset:0;overflow:hidden;pointer-events:none;color:var(--g-ink);font:500 16t/1.3 var(--g-font);z-index:20;font-variant-numeric:tabular-nums lining-nums;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
 /* Rules for plain elements weigh nothing (:where), so that any class of a game's own HTML in here wins over them. */
 :where(.ui-root) *,:where(.ui-root) ::before,:where(.ui-root) ::after{box-sizing:border-box}
-.ui-btn,.ui-x,.ui-card,.ui-pause,.ui-pick>button,.geco-pick>button{font:inherit;color:inherit;border:0;background:none;padding:0;margin:0;cursor:pointer;text-align:inherit;-webkit-appearance:none;appearance:none;outline:none;letter-spacing:inherit;text-transform:inherit;touch-action:manipulation}
+.ui-btn,.ui-x,.ui-tab,.ui-undo,.ui-card,.ui-pause,.ui-pick>button,.geco-pick>button{font:inherit;color:inherit;border:0;background:none;padding:0;margin:0;cursor:pointer;text-align:inherit;-webkit-appearance:none;appearance:none;outline:none;letter-spacing:inherit;text-transform:inherit;touch-action:manipulation}
 :where(.ui-root) p{margin:0}
 :where(.ui-root) em{font-style:normal;color:var(--em,var(--g-strong))}
 .ui-hud,.ui-sub,.ui-pickscreen>.ui-txt,.ui-end .ui-txt,.ui-banner{--em:var(--g-hot)}
@@ -17,6 +17,14 @@ const BASE = /* css */`
 .ui-root .ui-ic{display:inline-flex;flex:none;align-items:center;justify-content:center;line-height:1}
 .ui-root .ui-ic svg{display:block;width:1em;height:1em}
 .ui-hide{display:none!important}
+
+/* What a finger can send away: engine/ui/swipe.ts. */
+.ui-root[data-hand=touch] [data-away]{pointer-events:auto;touch-action:none}.ui-panel{touch-action:pan-y}
+/* A question that a row of a screen asks lies over it. */
+.ui-talk.ui-upon::before{content:'';position:fixed;inset:0;z-index:-1;background:rgba(var(--g-shade),.5)}
+
+/* HTML of a game that is moved through like ours: any rule of its own on what is lit wins over this one. */
+:where(.ui-over .ui-on){outline:3u solid var(--g-accent);outline-offset:3u}
 
 /* ---- a divided screen: what all share lies above each player's own menus ---- */
 .ui-screen,.ui-talk{z-index:2}.ui-screen.ui-part{z-index:0}.ui-reportscreen.ui-part{z-index:1}.ui-hud.ui-all{z-index:1}
@@ -51,7 +59,7 @@ const BASE = /* css */`
 .ui-home .ui-tagline{font:var(--tag,600) 18t/1.35 var(--g-font);color:var(--g-hud);text-shadow:var(--g-lift);text-align:center;max-width:36em;text-wrap:balance}
 .ui-home .ui-nav{position:relative;flex:none;display:flex;flex-direction:column;align-items:center;gap:13u;padding-bottom:20u}
 .ui-home .ui-more{display:flex;gap:10u;justify-content:center;flex-wrap:wrap}
-.ui-screen>.ui-hints{position:absolute;right:calc(var(--g-right) + 12u);bottom:calc(var(--g-bottom) + 6u)}.ui-end.ui-beside>.ui-hints{right:auto;left:calc(var(--g-left) + 14u)}
+.ui-screen>.ui-hints{position:absolute;right:calc(var(--g-right) + 12u);bottom:calc(var(--g-bottom) + 6u)}:is(.ui-end.ui-beside,.ui-at-right)>.ui-hints{right:auto;left:calc(var(--g-left) + 14u)}
 .ui-home.ui-left{align-items:flex-start;padding-left:calc(var(--g-left) + 4.4vw)}
 .ui-home.ui-left .ui-logo{align-items:flex-start;flex:1 1 0;justify-content:flex-end;padding-bottom:26u}
 .ui-home.ui-left .ui-tagline{text-align:left}
@@ -99,25 +107,48 @@ const BASE = /* css */`
 .ui-x{width:42u;height:42u;border-radius:50%;display:grid;place-items:center;font-size:17u;flex:none;transition:background-color .14s,transform .16s}
 .ui-x.ui-on,.ui-x:hover{background:var(--g-accent)!important;color:var(--g-accent-ink)!important}
 .ui-root[data-hand=touch] .ui-x.ui-on{background:none!important;color:inherit!important}
-.ui-short .ui-panel>header{padding:12u 20u 4u}.ui-short .ui-panel>.ui-body{padding:4u 20u 26u}.ui-short .ui-panel>footer{padding:2u 18u 14u}:where(.ui-short) h2{font-size:24t}
+.ui-short .ui-panel>.ui-txt{padding:0 20u 4u;font-size:15t}.ui-short .ui-tabs{padding:0 20u 6u}.ui-short .ui-panel>header{padding:12u 20u 4u}.ui-short .ui-panel>.ui-body{padding:4u 20u 26u}.ui-short .ui-panel>footer{padding:2u 18u 14u}:where(.ui-short) h2{font-size:24t}
 
-/* ---- settings ---- */
+/* ---- rows: the settings, the pause menu, a game's own screens ---- */
 .ui-group{font:700 13t/1 var(--g-font);letter-spacing:.08em;text-transform:uppercase;opacity:.62;margin:16u 12u 4u}
 .ui-group:first-child{margin-top:2u}
-.ui-row{position:relative;display:flex;align-items:center;gap:12u;min-height:48u;padding:0 12u;border-radius:var(--g-round);transition:background-color .12s,color .12s;cursor:pointer}
+.ui-row{position:relative;display:flex;align-items:center;gap:12u;min-height:48u;padding:3u 12u;border-radius:var(--g-round);transition:background-color .12s,color .12s;cursor:pointer;outline:none;-webkit-tap-highlight-color:transparent}
 .ui-row>.ui-ic{font-size:20u;width:26u;opacity:.85}
 .ui-row>b{flex:1;font-weight:inherit}
-.ui-row small{display:block;font-size:13t;line-height:1.25;opacity:.7}
+.ui-row small{display:block;font-size:13t;line-height:1.25;opacity:.7}.ui-row small em,.ui-row.ui-on em{color:inherit;font-weight:800}
 .ui-row.ui-on{background:var(--g-accent);color:var(--g-accent-ink)}
-.ui-pips{display:flex;gap:4u;align-items:center;padding:12u 0;touch-action:none}
-.ui-pips i{width:11u;height:20u;border-radius:3u;background:currentColor;opacity:.22;transition:opacity .1s,transform .16s var(--spring)}
-.ui-pips i.ui-y{opacity:1}
+/* What cannot be used is pale, and why stands there in full. */
+.ui-row.ui-off>*{opacity:.45}.ui-row.ui-off>b{opacity:1}.ui-row.ui-off>b>small{opacity:.9}.ui-row.ui-off{cursor:default}.ui-row.ui-off>b:not(:has(small)){opacity:.5}
+.ui-slide{display:flex;align-items:center;gap:10u;flex:none}.ui-value{min-width:var(--vw,0);text-align:right;font-weight:700;white-space:nowrap}
+/* Up and down belongs to the list, sideways to the slider. */
+.ui-pips{display:flex;gap:4u;align-items:center;padding:12u 0;touch-action:pan-y;cursor:ew-resize}
+/* Themes give them their shape: --w how wide, --grow 0 where they must not be stretched. */
+.ui-pips i{width:calc(var(--w,11u)*var(--pips,1));height:20u;border-radius:3u;background:currentColor;opacity:.22;transition:opacity .1s,transform .16s var(--spring)}
+.ui-pips i.ui-y{opacity:1}.ui-short .ui-twin{--pips:.8}.ui-short .ui-twin .ui-pips{gap:2.5u}
+.ui-row>.ui-k{display:flex;flex:none;align-items:center;gap:6u;white-space:nowrap}
 .ui-pick{display:inline-flex;align-items:center;gap:4u;min-width:150u;justify-content:space-between}
 .ui-pick>span{flex:1;text-align:center;font-weight:700}
 .ui-pick>span .ui-ic{font-size:.85em;margin-right:5u}.ui-pick>span small{font-weight:500;margin-top:2u}.ui-pick.ui-shut>span{opacity:.75}
 .ui-pick>button{width:34u;height:38u;display:grid;place-items:center;font-size:15u;opacity:.75}
-.ui-pick>button:hover{opacity:1}
-.ui-tall .ui-pick{min-width:128u}.ui-tall .ui-pips{gap:3u}.ui-tall .ui-pips i{max-width:8.5u}.ui-tall .ui-row{gap:9u}.ui-tall .ui-row>b{line-height:1.12}
+.ui-pick>button:hover{opacity:1}.ui-pick.ui-one>button{visibility:hidden}
+.ui-switch{display:flex;align-items:center;gap:10u;flex:none;font-weight:700}.ui-switch>i{position:relative;width:44u;height:24u;border-radius:99u;box-shadow:inset 0 0 0 2u currentColor;opacity:.55;transition:opacity .14s}.ui-switch>i::after{content:'';position:absolute;left:5u;top:5u;width:14u;height:14u;border-radius:50%;background:currentColor;transition:transform .18s var(--spring)}
+.ui-switch.ui-y>i{opacity:1;background:currentColor}.ui-switch.ui-y>i::after{transform:translateX(20u);background:var(--g-paper)}.ui-row.ui-on .ui-switch.ui-y>i::after{background:var(--g-accent)}
+/* What has been changed can be put back: the button stands where the icon was, so that nothing moves under a finger. */
+.ui-undo{position:absolute;left:3u;top:0;bottom:0;margin:auto 0;width:44u;height:44u;display:grid;place-items:center;font-size:18u;border-radius:50%;z-index:1}.ui-undo:hover{background:rgba(128,128,128,.25)}.ui-row:not(.ui-changed)>.ui-undo{display:none}.ui-row.ui-changed>.ui-ic{visibility:hidden}.ui-row.ui-changed>b{font-weight:800}
+.ui-prose{padding:7u 12u;line-height:1.45}.ui-prose>b{display:block;font-size:18t;margin-bottom:2u}.ui-prose>b:only-child{margin:0}
+.ui-panel>.ui-txt{padding:0 26u 8u;font-size:16t;line-height:1.35;opacity:.85}.ui-panel>.ui-txt+.ui-tabs{padding-top:2u}
+.ui-tabkey{display:flex;flex:none;align-items:center;font-size:15t;opacity:.8}.ui-root:is([data-hand=mouse],[data-hand=touch]) .ui-tabkey{display:none}
+.ui-tabs{display:flex;flex:none;gap:6u;padding:2u 26u 10u;overflow-x:auto;overscroll-behavior:contain;scrollbar-width:none}.ui-tabs::-webkit-scrollbar{display:none}
+.ui-tab{position:relative;flex:none;min-height:40u;padding:0 16u;border-radius:var(--g-round);font:var(--btn,700) 16t/1 var(--g-font);opacity:.7;transition:background-color .12s,color .12s,opacity .12s}.ui-tab.ui-sel{opacity:1}.ui-tab.ui-sel::after{content:'';position:absolute;left:14u;right:14u;bottom:3u;height:3.5u;border-radius:2u;background:var(--g-mark)}.ui-tab.ui-on::after{background:currentColor}.ui-tab.ui-on{opacity:1;background:var(--g-accent);color:var(--g-accent-ink)}
+/* Two columns where one would run off the screen. */
+.ui-panel.ui-broad{width:940u}.ui-body.ui-twin{display:grid;grid-template-columns:1fr 1fr;gap:0 26u;align-items:start}.ui-section+.ui-section{margin-top:12u}.ui-section>.ui-group{margin-top:2u}
+.ui-stack.ui-twin{display:grid;grid-template-columns:1fr 1fr;gap:8u 12u}.ui-pausescreen>.ui-stack.ui-twin>.ui-main{grid-column:1/-1}
+.ui-stack>.ui-row{background:var(--g-paper);color:var(--g-ink)}.ui-stack>.ui-row.ui-on{background:var(--g-accent);color:var(--g-accent-ink)}
+/* Beside the scene, which moves over; upright it stands below. */
+.ui-at-left{align-items:flex-start}.ui-at-right{align-items:flex-end}:is(.ui-at-left,.ui-at-right)>.ui-panel{width:min(480u,46vw)}.ui-tall :is(.ui-at-left,.ui-at-right){align-items:center;justify-content:flex-end}.ui-tall :is(.ui-at-left,.ui-at-right)>.ui-panel{width:100%;max-height:56%}
+.ui-tall .ui-pick{min-width:128u}.ui-tall .ui-row{gap:9u}.ui-tall .ui-row>b{line-height:1.12}
+/* Upright a slider has a line of its own, as wide as the panel. */
+.ui-tall .ui-row.ui-slides{flex-wrap:wrap;gap:0 9u;padding-top:8u}.ui-tall .ui-slides>.ui-slide{display:contents}.ui-tall .ui-slides .ui-value{order:1}.ui-tall .ui-slides .ui-pips{order:2;flex:1 0 100%;padding:7u 0 9u}.ui-tall .ui-slides>.ui-ic~.ui-slide .ui-pips{padding-left:35u}.ui-tall .ui-slides .ui-pips{justify-content:space-between}.ui-tall .ui-slides .ui-pips i{flex:var(--grow,1) 1 auto}.ui-tall .ui-slides>.ui-undo{bottom:auto}
 .ui-how-lead{display:flex;gap:14u;align-items:center;padding:12u 18u;margin:0 0 6u;border-radius:var(--g-round);background:var(--g-accent);color:var(--g-accent-ink);--em:var(--g-accent-ink)}.ui-how-lead p{font-size:21t;line-height:1.3;font-weight:600;text-wrap:balance}.ui-how-lead em{text-decoration:underline;text-decoration-thickness:.09em;text-underline-offset:.16em}.ui-how-lead>.ui-ic{font-size:30u}
 .ui-how-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(188u,1fr));gap:11u}
 .ui-how-card{position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;gap:3u;padding:9u 9u 11u;border-radius:var(--g-round);background:rgba(128,128,128,.13)}
@@ -132,8 +163,6 @@ const BASE = /* css */`
 .ui-how-parts.ui-cols .ui-how-cards.ui-things{grid-template-columns:repeat(auto-fill,minmax(104u,1fr))}.ui-how-parts.ui-rows .ui-how-cards.ui-things{grid-template-columns:repeat(auto-fill,minmax(205u,1fr))}.ui-rows .ui-things .ui-how-card{display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto 1fr;gap:1u 11u;justify-items:start;text-align:left;padding:8u 11u 9u 9u}.ui-rows .ui-things .ui-how-card>.ui-art{grid-row:1/3;margin:0}.ui-rows .ui-things .ui-how-card>b{align-self:center}.ui-rows .ui-things .ui-how-card>b:last-child{grid-row:1/3}.ui-rows .ui-things .ui-how-card>small{text-wrap:pretty}
 .ui-how-tight .ui-how-lead{padding:8u 14u}.ui-how-tight .ui-how-cards{gap:7u}.ui-how-tight .ui-how-card>.ui-art{height:84u}.ui-how-tight .ui-things .ui-how-card>.ui-art{width:50u;height:50u;font-size:28u}.ui-how-wide{max-width:96vw!important;width:96vw!important}
 .ui-phone .ui-how-cards{gap:8u;grid-template-columns:repeat(auto-fill,minmax(146u,1fr))}.ui-phone .ui-how-cards.ui-flat{grid-template-columns:repeat(auto-fill,minmax(172u,1fr))}.ui-phone .ui-how-cards.ui-things{grid-template-columns:repeat(auto-fill,minmax(100u,1fr))}.ui-phone .ui-cols .ui-how-cards.ui-flat{grid-template-columns:repeat(auto-fill,minmax(136u,1fr))}.ui-phone .ui-rows .ui-how-cards.ui-things{grid-template-columns:repeat(auto-fill,minmax(190u,1fr))}.ui-phone .ui-how-card>.ui-art{height:92u}.ui-phone .ui-things .ui-how-card>.ui-art{width:54u;height:54u;font-size:30u}.ui-phone .ui-how-lead p{font-size:17t}.ui-phone .ui-how-lead{padding:9u 13u}.ui-phone .ui-how-card>b{font-size:16t}.ui-phone .ui-how-card>small{font-size:13t}.ui-phone .ui-how-tips{grid-template-columns:repeat(auto-fit,minmax(250u,1fr))}.ui-phone .ui-how-tips p{font-size:15t}
-/* Settings in two columns where there is room, so that nothing hides below. */
-.ui-settings .ui-panel{width:940u}.ui-settings .ui-body{display:grid;grid-template-columns:1fr 1fr;gap:0 26u;align-items:start}.ui-tall .ui-settings .ui-body{grid-template-columns:1fr}.ui-settings .ui-part{margin-bottom:12u}.ui-settings .ui-group{margin-top:2u}
 .ui-credits p{margin:0 0 7u;font-size:14t;line-height:1.35}.ui-credits b{font-size:15t}
 .ui-credits h3{margin:16u 0 6u;font:700 13t/1 var(--g-font);letter-spacing:.08em;text-transform:uppercase;opacity:.62}
 
@@ -188,7 +217,7 @@ const BASE = /* css */`
 .ui-cards.ui-over{padding-bottom:34u;-webkit-mask-image:linear-gradient(#000 calc(100% - 34u),transparent);mask-image:linear-gradient(#000 calc(100% - 34u),transparent)}
 .ui-stack{display:flex;flex-direction:column;align-items:stretch;gap:9u;min-width:280u}
 .ui-stack .ui-btn{justify-content:center}
-.ui-slim{width:auto;padding:18u}
+.ui-slim{width:auto;padding:0;max-width:100%}.ui-root .ui-slim>.ui-body{padding:18u;-webkit-mask-image:linear-gradient(#000 calc(100% - 16u),transparent);mask-image:linear-gradient(#000 calc(100% - 16u),transparent)}
 .ui-btn.ui-backbtn{position:relative;min-width:0;justify-content:center;padding:0 20u}
 .ui-pausescreen{gap:22u}.ui-pausescreen>.ui-txt{position:relative;color:var(--g-hud);font-weight:700}
 .ui-pausescreen>.ui-stack,.ui-headline{position:relative}
@@ -197,7 +226,7 @@ const BASE = /* css */`
 .ui-screen.ui-under>*:not(.ui-veil):not(.ui-scrim):not(.ui-frame):not(.ui-motes){opacity:0!important;pointer-events:none}
 .ui-screen.ui-under{pointer-events:none}
 /* Paused: what a game has put on the screen by itself is away, like the display. */
-.ui-root.geco-paused>:not(.ui-hud,.ui-talk,.ui-screen,.ui-wipe,.ui-turn,.ui-cut),.ui-paused>[class]:not(canvas,.ui-root,.geco-lost,[class^=ui-net]),.geco-paused>.ui-talk.ui-pass,.geco-paused>.ui-hud>:is(.ui-banner,.ui-alarm,.ui-toasts){visibility:hidden!important}
+.ui-root.geco-paused>:not(.ui-hud,.ui-talk,.ui-screen,.ui-wipe,.ui-turn,.ui-cut),.ui-paused>[class]:not(canvas,.ui-root,.geco-lost,[class^=ui-net]),.geco-paused>:is(.ui-screen,.ui-talk):has(~.ui-pausescreen),.geco-paused>.ui-hud>:is(.ui-banner,.ui-alarm,.ui-toasts){visibility:hidden!important}
 .ui-foot{position:relative;display:flex;justify-content:center}
 
 /* ---- players choosing side by side ---- */
@@ -347,7 +376,7 @@ const BASE = /* css */`
 /* Hidden behind menus and in cutscenes, all but messages and big lettering. */
 .ui-at,.ui-world,.ui-aim,.ui-pause{transition:opacity .2s,visibility .2s}
 .ui-hud.ui-talking .ui-world,.ui-hud.ui-talking .ui-hint,.ui-hud.ui-away .ui-hint{opacity:0;visibility:hidden}
-.ui-hud.ui-away>:not(.ui-banner):not(.ui-toasts):not(.ui-alarm):not(.ui-board),.ui-hud.ui-talking .ui-at-b,.ui-hud.ui-talking .ui-at-bl,.ui-hud.ui-talking .ui-at-br{opacity:0;visibility:hidden}
+.ui-at.ui-behind,.ui-hud.ui-away>:not(.ui-banner):not(.ui-toasts):not(.ui-alarm):not(.ui-board),.ui-hud.ui-talking .ui-at-b,.ui-hud.ui-talking .ui-at-bl,.ui-hud.ui-talking .ui-at-br{opacity:0;visibility:hidden}
 .ui-root.ui-covered .ui-board,.ui-open .ui-hud.ui-away>.ui-board{opacity:0;visibility:hidden}
 .ui-at{position:absolute;display:flex;flex-direction:column;gap:7u;width:max-content;max-width:var(--mw,100%)}
 .ui-at>*{flex:none}

@@ -217,7 +217,7 @@ export class Hud {
     this.el.dataset.layer = this.world.dataset.world = this.world.dataset.off = ''; this.el.append(this.world, this.toasts); ui.el.insertBefore(this.el, ui.el.querySelector(':scope>.ui-talk,:scope>.ui-screen,:scope>.ui-wipe'))
     // The figures of a clock are not all as wide: a little less room than the widest needed so far moves nobody.
     const last = new WeakMap<Element, [number, number]>()
-    this.watch = new ResizeObserver((list) => { for (const { target: e, contentRect: { width: w, height: h } } of list) { const was = last.get(e), off = (n: number, o: number) => n > o + 2 || n < o * 0.85 - 8 || !n !== !o; if (!was || off(w, was[0]) || off(h, was[1])) { last.set(e, [w, h]); this.dirty = true } } }); if (!player) { this.el.classList.add('ui-all'); if (ui.touch || ui.g.inputs.usesPointer) this.pauseButton() }
+    this.watch = new ResizeObserver((list) => { for (const { target: e, contentRect: { width: w, height: h } } of list) { const was = last.get(e), off = (n: number, o: number) => n > o + 2 || n < o * 0.85 - 8 || !n !== !o; if (!was || off(w, was[0]) || off(h, was[1])) { last.set(e, [w, h]); this.dirty = true } } }); if (!player) { this.el.classList.add('ui-all'); if (ui.g.config.menu !== false && (ui.touch || ui.g.inputs.usesPointer)) this.pauseButton() }
   }
   private get g() { return this.ui.g }
   /** A calm picture: goal, counts and bars show for some seconds when they change and while Tab is held, names of places stand small in a corner. By itself so in first person and in dark looks; g.hud.calm = false keeps everything on the screen. */
@@ -339,7 +339,7 @@ export class Hud {
   /** @internal Nothing is said for some seconds: something large stands there. */ mute(seconds: number) { this.muted = seconds; this.pickLine() }
   /** @internal rank: 1 news, 2 what happened to me, 3 laps, 4 what decides the race */
   say(html: string, o: { rank?: number; seconds?: number; kind?: string; cls?: string } = {}): HTMLElement { const el = div(o.cls ?? `ui-toast ${cls(o.kind)}`, html); this.queue(el, o.rank ?? 1, o.seconds ?? 2.2); return el }
-  private queue(el: HTMLElement, rank: number, seconds: number) { el.classList.add('ui-hide'); this.toasts.appendChild(el); this.ui.flow(el); this.line.push({ el, rank, left: seconds, seen: 0, wait: 0 }); this.pickLine() }
+  private queue(el: HTMLElement, rank: number, seconds: number) { el.classList.add('ui-hide'); this.toasts.appendChild(el); this.ui.flow(el); const l = { el, rank, left: seconds, seen: 0, wait: 0 }; this.line.push(l); this.ui.swipes.note(el, () => { this.drop(l); this.pickLine() }); this.pickLine() }
   private pickLine() {
     let best = this.on; if (best && best.seen > 1.1) for (const l of this.line) if (l.rank === best.rank && l.wait < best.wait + 1e3 && l !== best) best = l; for (const l of this.line) if (!best || l.rank > best.rank) best = l
     if (best !== this.on) { const was = this.on; if (was && was.left < 0.9) this.drop(was); else if (was) was.wait = 0; this.on = best }
@@ -367,7 +367,7 @@ export class Hud {
   }
   private teach() {
     const l = this.lessons.filter((x) => !x.quiet).pop(), old = this.items.get('$hint') as any; if (old?.lesson === l) return; if (!l) { if (old) { old.lesson = null; old.el.classList.add('ui-out'); this.later(0.25, () => { if (this.items.get('$hint') === old) this.remove('$hint') }) } return }
-    this.put('$hint', { el: div('ui-it ui-hint', `${this.ui.icon(l.o.icon)}<span>${this.ui.rich(l.text, this.player ?? undefined)}</span>`), lesson: l } as any); const el = this.items.get('$hint')!.el; this.toasts.insertBefore(el, this.toasts.firstChild); el.classList.toggle('ui-wide', el.scrollWidth > el.clientWidth + 2); this.under()
+    this.put('$hint', { el: div('ui-it ui-hint', `${this.ui.icon(l.o.icon)}<span>${this.ui.rich(l.text, this.player ?? undefined)}</span>`), lesson: l } as any); const el = this.items.get('$hint')!.el; this.toasts.insertBefore(el, this.toasts.firstChild); el.classList.toggle('ui-wide', el.scrollWidth > el.clientWidth + 2); this.under(); this.ui.swipes.note(el, () => { l.quiet = true; this.remove('$hint'); this.teach() })
   }
   /** @internal lessons end in game time, so that rules may wait for them */
   tick(dt: number) {
@@ -390,8 +390,8 @@ export class Hud {
   /** A short message at the top that goes away by itself. */
   toast(text: string, o: HudToastOptions = {}): void {
     check(o, 'HudToastOptions', 'g.hud.toast'); if (this.g.demo || this.halves((h) => h.toast(text, o))) return
-    const icon = o.icon ?? { good: 'check', warn: 'warning', bad: 'warning', info: undefined }[o.kind ?? 'info'], el = div(`ui-toast ${cls(o.kind)}`, `${this.ui.icon(icon)}<span>${this.ui.rich(text, this.player ?? undefined)}</span>`); if (this.lane) { this.queue(el, o.kind === 'bad' || o.kind === 'warn' ? 2 : 1, Math.min(2.4, o.seconds ?? 2.2)); return } this.toasts.appendChild(el); this.ui.flow(el); const all = this.toasts.querySelectorAll('.ui-toast'); for (let i = 0; i < all.length - (this.calm ? 1 : 2); i++) all[i].remove(); this.under()
-    this.later(o.seconds ?? 2.8, () => { el.classList.add('ui-out'); this.later(0.2, () => { el.remove(); this.under() }) })
+    const icon = o.icon ?? { good: 'check', warn: 'warning', bad: 'warning', info: undefined }[o.kind ?? 'info'], el = div(`ui-toast ${cls(o.kind)}`, `${this.ui.icon(icon)}<span>${this.ui.rich(text, this.player ?? undefined)}</span>`); if (this.lane) { this.queue(el, o.kind === 'bad' || o.kind === 'warn' ? 2 : 1, Math.min(2.4, o.seconds ?? 2.2)); return } this.toasts.appendChild(el); this.ui.flow(el); const all = this.toasts.querySelectorAll('.ui-toast'); for (let i = 0; i < all.length - (this.calm ? 1 : 2); i++) all[i].remove(); this.under(); const gone = () => { el.remove(); this.under() }
+    this.ui.swipes.note(el, gone); this.later(o.seconds ?? 2.8, () => { el.classList.add('ui-out'); this.later(0.2, gone) })
   }
   /** Big lettering across the picture: g.hud.banner('Wave 3', 'Fliers incoming'). While somebody plays it soon becomes a strip at the top; { hold: true } stops the game for it instead. Several wait for each other. Await it to go on after it. */
   banner(title: string, text = '', o: HudBannerOptions | number = {}): Promise<void> {
@@ -421,7 +421,7 @@ export class Hud {
     const from = big && (big.querySelector('.ui-tl') ?? big).getBoundingClientRect(), el = div('ui-strip', `<b>${esc(title)}</b>${text ? `<span>${this.ui.rich(text, this.player ?? undefined)}</span>` : ''}`); big?.remove(); this.toasts.querySelector('.ui-strip')?.remove(); const first = this.toasts.firstElementChild; this.toasts.insertBefore(el, first?.classList.contains('ui-hint') ? first.nextSibling : first); this.under()
     if (!from) el.animate?.([{ transform: 'scale(1.7)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 300, easing: 'cubic-bezier(.3,.8,.3,1)' })
     const to = el.getBoundingClientRect(), k = !from ? 1 : Math.min(3, from.height / Math.max(1, to.height)); if (from) el.animate?.([{ transform: `translate(${(from.left + from.width / 2 - to.left - to.width / 2).toFixed(0)}px,${(from.top + from.height / 2 - to.top - to.height / 2).toFixed(0)}px) scale(${k.toFixed(2)})`, opacity: 0.5 }, { transform: 'none', opacity: 1 }], { duration: 340, easing: 'cubic-bezier(.3,.8,.3,1)' })
-    this.later(seconds, () => { el.classList.add('ui-out'); this.later(0.2, () => { el.remove(); this.under() }) })
+    const gone = () => { el.remove(); this.under() }; this.ui.swipes.note(el, gone); this.later(seconds, () => { el.classList.add('ui-out'); this.later(0.2, gone) })
   }
   /**
    * Who stands where, beside the scene that goes on: faces, places, scores, and what has changed since the last list. g.hud.standings('After round 2', g.players), or with { name, score, text, color, portrait }.

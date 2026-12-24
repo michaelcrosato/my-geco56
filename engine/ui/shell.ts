@@ -17,6 +17,7 @@ import { curtain } from '../core/loading'
 import { iconAuthors } from './icons'
 import { lettering, splitTitle, type LetterOptions } from './letters'
 import { Confetti, MoteField } from './motes'
+import { RowList, rowsOf, type OpenSheet, type Row, type RowOptions, type SheetOptions } from './rows'
 import type { StandingOptions } from './standings'
 import { Tally } from './tally'
 import { div, esc } from './ui'
@@ -70,8 +71,8 @@ export interface LevelOptions {
   locked?: boolean | string | ((save: any) => boolean | string)
 }
 export interface ChoiceOptions {
-  /** What g.option gives. */
-  id: string
+  /** Your name for it: what g.option gives, or set hears. */
+  id: string | number
   /** Default: the id. */
   label?: string
   /** True, or a text that says why it cannot be chosen yet: (save) => save.stars >= 9 ? false : 'Needs 9 stars'. */
@@ -108,7 +109,7 @@ export interface TitleItemOptions {
   order?: number
   /** Return true to leave it out. Gets g.save. */
   hidden?: (save: any) => boolean
-  /** Runs when it is chosen. g.menu, g.shop, g.say, g.ask and g.report open over the title, g.save can be read and written, g.go starts a scene. */
+  /** Runs when it is chosen. g.ui.sheet, g.menu, g.shop, g.say, g.ask and g.report open over the title, g.save can be read and written, g.go starts a scene. */
   run: (g: Game) => any
 }
 export interface ShellOptions {
@@ -118,8 +119,12 @@ export interface ShellOptions {
   levels?: (LevelOptions | string)[] | number
   /** Each level opens when the one before it has been won. */
   inOrder?: boolean
-  /** Your own settings, shown first: { difficulty: ['Easy', 'Normal', 'Hard'] }, or with options: { difficulty: { label, choices, value: 'Normal' } }. Read them with g.option('difficulty'). */
+  /** The rules of a round, in the settings and in the lobby: { difficulty: ['Easy', 'Normal', 'Hard'] }, or with options: { difficulty: { label, choices, value: 'Normal' } }. Read them with g.option('difficulty'). */
   options?: Record<string, SettingOptions | (string | ChoiceOptions)[]>
+  /** Your own rows on the settings page: [{ id: 'hum', label: 'Engine hum', group: 'sound', slide: [0.8, 0, 1] }]. What has an id is kept and read with g.option('hum'); get and set reach into your code instead. */
+  settings?: RowOptions[]
+  /** Your own buttons in the pause menu: [{ label: 'Field guide', icon: 'book', run: (g) => guide(g) }]. What they open lies over it. */
+  pause?: RowOptions[]
   /** Things each player chooses before the game starts, by name: { car: { label: 'Choose your car', items: [...] } }. Read them as player.data.car. */
   picks?: Record<string, PickOptions | (MenuItemOptions | string)[]>
   /** What it is about and what is good to know, for How to play. Moves, goal and finds have their cards already; a sentence with [jump] goes on the card of that button. *word* stands out. Cards of your own: { title: 'Shield', icon: 'shield', text: 'Holds one hit' }. */
@@ -163,13 +168,13 @@ export interface TitleItem { id: string; label: string; icon?: string; run: () =
 const WORDS = {
   play: 'Play', how: 'How to play', settings: 'Settings', credits: 'Credits', paused: 'Paused', resume: 'Resume', restart: 'Restart', quit: 'Quit to title', next: 'Next', again: 'Play again', retry: 'Try again', continue: 'Continue', kept: 'Checkpoint', menu: 'Menu', won: 'Victory!', lost: 'Game over', back: 'Back', select: 'Select',
   modes: 'Choose a mode', levels: 'Choose a level', sound: 'Sound', all: 'Volume', music: 'Music', effects: 'Effects', voices: 'Voices', controls: 'Controls', look: 'Look speed', invert: 'Invert up and down', picture: 'Picture', quality: 'Quality', shake: 'Screen shake', text: 'Text size', fullscreen: 'Full screen', game: 'Game', on: 'On', off: 'Off',
-  by: 'Killed by {who}', auto: 'Auto', low: 'Low', medium: 'Medium', high: 'High', ultra: 'Ultra', small: 'Small', normal: 'Normal', large: 'Large', huge: 'Huge', move: 'Move', lookaround: 'Look around', turn: 'Turn your phone', player: 'Player', join: 'Join', tapjoin: 'Tap to join', lefthalf: 'Left half', righthalf: 'Right half', above: 'Upper half', below: 'Lower half', cpus: 'Computers', lowhealth: 'Low health', finds: 'What you find', tips: 'Good to know', more: 'More', ready: 'Ready!', start: 'Start', computer: 'Computer', players: 'Who is playing?', arrows: 'Arrow keys', keys: 'Change the buttons', press: 'Press a button', reset: 'Back to the original buttons', point: 'Choose', best: 'Best', record: 'New record!', goon: 'Continue', using: 'In use', yours: 'Yours', keep: 'Keep playing', sure: 'The last {n} minutes will be lost.', sure1: 'The last minute will be lost.', saved: 'What has been saved stays.', skip: 'Skip', hold: 'Hold to skip', holdit: 'Hold', captions: 'Captions', theend: 'The end', map: 'Map', nomap: 'There is no map of this place.', readon: 'Read on', putaway: 'Put away', tryit: 'Try it', journal: 'Journal', unread: 'Nothing found yet. What you read is kept here.', packs: 'Art, type and sound', icons: 'Icons', made: 'Made with',
+  by: 'Killed by {who}', auto: 'Auto', low: 'Low', medium: 'Medium', high: 'High', ultra: 'Ultra', small: 'Small', normal: 'Normal', large: 'Large', huge: 'Huge', move: 'Move', lookaround: 'Look around', turn: 'Turn your phone', player: 'Player', join: 'Join', tapjoin: 'Tap to join', lefthalf: 'Left half', righthalf: 'Right half', above: 'Upper half', below: 'Lower half', cpus: 'Computers', lowhealth: 'Low health', finds: 'What you find', tips: 'Good to know', more: 'More', ready: 'Ready!', start: 'Start', computer: 'Computer', players: 'Who is playing?', arrows: 'Arrow keys', keys: 'Change the buttons', press: 'Press a button', reset: 'Back to the original buttons', change: 'Change', undo: 'Undo', gone: 'Controller lost', point: 'Choose', best: 'Best', record: 'New record!', goon: 'Continue', using: 'In use', yours: 'Yours', keep: 'Keep playing', sure: 'The last {n} minutes will be lost.', sure1: 'The last minute will be lost.', saved: 'What has been saved stays.', skip: 'Skip', hold: 'Hold to skip', holdit: 'Hold', captions: 'Captions', theend: 'The end', map: 'Map', nomap: 'There is no map of this place.', readon: 'Read on', putaway: 'Put away', tryit: 'Try it', journal: 'Journal', unread: 'Nothing found yet. What you read is kept here.', packs: 'Art, type and sound', icons: 'Icons', made: 'Made with',
 }
 export type Word = keyof typeof WORDS
 /** What else a game may call them. */
 const SAME: Partial<Record<Word, string[]>> = { lost: ['lose', 'over', 'gameover'], won: ['win', 'victory'] }, ALSO = new Set(Object.values(SAME).flat())
 /** The menu options with every short form written out. */
-export interface Menu extends Omit<ShellOptions, 'modes' | 'levels' | 'options' | 'picks' | 'items'> { items?: (TitleItemOptions & { label: string })[]; modes: Mode[]; levels: Level[]; options: Record<string, Omit<SettingOptions, 'choices'> & { label: string; choices?: (ChoiceOptions & { label: string })[] }>; picks: Record<string, Pick> }
+export interface Menu extends Omit<ShellOptions, 'modes' | 'levels' | 'options' | 'picks' | 'items' | 'settings' | 'pause'> { settings: Row[]; pause: Row[]; items?: (TitleItemOptions & { label: string })[]; modes: Mode[]; levels: Level[]; options: Record<string, Omit<SettingOptions, 'choices'> & { label: string; choices?: (ChoiceOptions & { label: string })[] }>; picks: Record<string, Pick> }
 export interface Mode extends ModeOptions { label: string; levels?: Level[] | false }
 export interface Level extends LevelOptions { label: string }
 export interface Pick extends PickOptions { label: string; items: Item[] }
@@ -183,19 +188,24 @@ export function entries<T extends { id: string | number; label?: string }>(list:
   })
 }
 /** Writes out every short form of game({ menu }), and checks all of it. */
-export function tidy(o: ShellOptions): Menu {
-  const at = 'game({ menu })'; check(o, 'ShellOptions', at)
+export function tidy(o: ShellOptions, g: Game): Menu {
+  const at = 'game({ menu })'; check(o, 'ShellOptions', at); const pause = rowsOf(g, o.pause ?? [], `${at} → pause`)
+  for (const r of pause) if (!r.run && !r.slide && !r.pick && r.toggle === undefined) fail(`${at} → pause: "${r.label ?? ''}" does nothing.`, "Example: pause: [{ label: 'Field guide', icon: 'book', run: (g) => guide(g) }].")
   const levels = (l: ShellOptions['levels'], where: string): Level[] => typeof l === 'number' ? Array.from({ length: l }, (_, i) => ({ id: i + 1, label: '' })) : entries<LevelOptions>(l ?? [], 'LevelOptions', where)
   return {
-    ...o, items: entries<TitleItemOptions>(o.items ?? [], 'TitleItemOptions', `${at} → items`).map((i) => { if (typeof i.run !== 'function') fail(`${at} → items → ${i.id} has nothing to run.`, "Example: { id: 'coats', label: 'Paint box', run: (g) => g.shop({ keep: 'coat', items: COATS }) }."); return i }), levels: levels(o.levels, `${at} → levels`), modes: entries<ModeOptions>(o.modes ?? [], 'ModeOptions', `${at} → modes`).map((m) => ({ ...m, levels: m.levels ? levels(m.levels, `${at} → modes → ${m.id} → levels`) : m.levels === undefined ? undefined : false })),
+    ...o, pause, settings: rowsOf(g, o.settings ?? [], `${at} → settings`, true), items: entries<TitleItemOptions>(o.items ?? [], 'TitleItemOptions', `${at} → items`).map((i) => { if (typeof i.run !== 'function') fail(`${at} → items → ${i.id} has nothing to run.`, "Example: { id: 'coats', label: 'Paint box', run: (g) => g.shop({ keep: 'coat', items: COATS }) }."); return i }), levels: levels(o.levels, `${at} → levels`), modes: entries<ModeOptions>(o.modes ?? [], 'ModeOptions', `${at} → modes`).map((m) => ({ ...m, levels: m.levels ? levels(m.levels, `${at} → modes → ${m.id} → levels`) : m.levels === undefined ? undefined : false })),
     options: Object.fromEntries(Object.entries(o.options ?? {}).map(([k, v]) => { const s: SettingOptions = Array.isArray(v) ? { choices: v } : check(v, 'SettingOptions', `${at} → options → ${k}`), choices = s.choices && entries<ChoiceOptions>(s.choices, 'ChoiceOptions', `${at} → options → ${k} → choices`); if (s.value !== undefined && choices && !choices.some((c) => c.id === s.value)) fail(`${at} → options → ${k}: value is "${s.value}", which is not one of its choices.`, `Choices: ${choices.map((c) => c.id).join(', ')}.`); return [k, { ...s, choices, label: s.label ?? nice(k) }] })),
     picks: Object.fromEntries(Object.entries(o.picks ?? {}).map(([k, v]) => { const p: PickOptions = Array.isArray(v) ? { items: v } : check(v, 'PickOptions', `${at} → picks → ${k}`), items = entries<MenuItemOptions>(p.items, 'MenuItemOptions', `${at} → picks → ${k} → items`); if (!items.length) fail(`${at} → picks → ${k}: there is nothing to choose from.`, 'Add items.'); return [k, { ...p, label: p.label ?? nice(k), items }] })),
   }
 }
 interface Sheet { el: HTMLElement; body: HTMLElement; layer: Layer; close: () => void }
-export interface Row { icon?: string; label: string; text?: string; slide?: { get: () => number; set: (v: number) => void }; pick?: { list: [any, string][]; get: () => any; set: (v: any) => void; /** True or why, for what cannot be chosen. */ shut?: (v: any) => boolean | string }; go?: () => void }
+interface SheetLook extends Pick2 { back?: () => void; wide?: boolean; cls?: string; /** Not one of the shell's own. */ game?: boolean; /** There is no way back. */ stays?: boolean; /** Puts in what stands on it, and gives what is lit at first. */ fill?: (s: Sheet) => HTMLElement | undefined }
+type Pick2 = Omit<SheetOptions, 'title' | 'text' | 'rows' | 'tabs' | 'cancel' | 'start'>
+/** A button of the game's own at work, on the title or in the pause menu. */
+interface Errand { /** The screens that were open before. */ had: Set<Layer>; /** Its function has come to its end. */ ran: boolean; /** Waits that it began. */ waits: number; idle: number; /** Gives back what it had borrowed. */ back: () => void }
 
-const NONE: Menu = { modes: [], levels: [], options: {}, picks: {} }
+const NONE: Menu = { modes: [], levels: [], options: {}, picks: {}, settings: [], pause: [] }
+/** The parts of the settings page. */ const PAGES = ['game', 'sound', 'controls', 'picture'] as const
 
 export class Shell {
   /** Set by the online module: the game cannot be stopped, so the pause menu lies over a running game. */
@@ -206,7 +216,7 @@ export class Shell {
   readonly items: TitleItem[] = []
   /** The mode and level being played. */
   run: { mode?: Mode; level?: Level; list: Level[] } = { list: [] }
-  private home?: HTMLElement; private homeLayer?: Layer; private motes?: MoteField; private unfit?: () => void; private paused?: { el: HTMLElement; layer: Layer }; private burst?: Confetti; private hint = div('ui-hints'); private fx: ((dt: number) => boolean)[] = []; private turned?: HTMLElement
+  private home?: HTMLElement; private homeLayer?: Layer; private motes?: MoteField; private unfit?: () => void; private paused?: { el: HTMLElement; layer: Layer; list: RowList }; private burst?: Confetti; private hint = div('ui-hints'); private fx: ((dt: number) => boolean)[] = []; private turned?: HTMLElement
   private eye?: { yaw: number; pitch: number; dist: number; at: Vector3; mode: 'hero' | 'far' | 'still'; swing: number; t: number; h: number }
   private wiper = div('ui-wipe')
   constructor(readonly ui: Ui) { ui.el.appendChild(this.wiper) }
@@ -218,11 +228,13 @@ export class Shell {
 
   // ---- the game's own settings ----
   option(id: string) {
-    const o = this.o.options[id]; if (!o) fail(`g.option('${id}'): there is no such option.`, `${suggest(id, Object.keys(this.o.options))} Add it: game({ menu: { options: { ${id}: ['Easy', 'Normal', 'Hard'] } } }).`.trim())
-    const v = this.g.save.$options?.[id]; return v !== undefined && (!o.choices || o.choices.some((c) => c.id === v && !this.live(c.locked))) ? v : o.value ?? (o.choices ? o.choices[0].id : false)
+    const o = this.o.options[id], v = this.g.save.$options?.[id]; if (o) return v !== undefined && (!o.choices || o.choices.some((c) => c.id === v && !this.live(c.locked))) ? v : o.value ?? (o.choices ? o.choices[0].id : false)
+    const r = this.o.settings.find((x) => x.id === id && (x.get || x.slide || x.pick || x.toggle !== undefined)); if (!r) fail(`g.option('${id}'): there is no such option.`, `${suggest(id, [...Object.keys(this.o.options), ...this.o.settings.flatMap((x) => x.id ?? [])])} Add it: game({ menu: { options: { ${id}: ['Easy', 'Normal', 'Hard'] } } }).`.trim())
+    if (r.get) return r.get(this.g); if (r.slide) return typeof v === 'number' && v >= r.slide[1] && v <= r.slide[2] ? v : r.slide[0]
+    return r.pick ? r.pick.some((c) => c.id === v && !this.live(c.locked)) ? v : r.value ?? r.pick[0].id : typeof v === 'boolean' ? v : !!r.toggle
   }
   /** What a card says now: a text, or what the game works out from the save. */
-  live<T extends string | boolean | undefined>(v: T | ((save: any) => T)): T | undefined { return typeof v === 'function' ? guard('menu', () => (v as (save: any) => T)(this.kept)) : v }
+  live<T extends string | boolean | undefined>(v: T | ((save: any) => T)): T | undefined { return typeof v === 'function' ? guard('menu', () => this.real(() => (v as (save: any) => T)(this.kept))) : v }
   /** The things to pick, as they are with this save. */
   get picks(): Record<string, Pick> { return Object.fromEntries(Object.entries(this.o.picks).map(([k, p]) => [k, { ...p, items: this.ready(p.items) }])) }
   /** Computer players go by the name of whom they play, where that is somebody. */
@@ -245,7 +257,7 @@ export class Shell {
   // ---- title ----
   /** @internal the scene called 'title' */
   titleScene: SceneFn = (g, params) => {
-    g.demo = true; this.eye = undefined; this.fill(true); this.shield()
+    g.demo = true; this.spoke = false; this.eye = undefined; this.fill(true); this.shield()
     const fn = (this.o.backdrop ?? g.sceneTable().play) as SceneFn; this.stepping = true
     try { return fn(g, params ?? {}) } finally { this.stepping = false; this.showHome() }
   }
@@ -261,17 +273,31 @@ export class Shell {
   }
   private unshield?: () => void
   private saved?: Record<string, any>
-  /** What is really saved, also behind the title. */ private get kept() { return this.saved ?? this.g.save }
-  /** @internal a title button of the game's own is at work: menus and the save are real, and the scene behind waits */ acting = false
-  private async act(it: { id: string; label: string; run: (g: Game) => any }) {
-    if (this.acting) return; const { g } = this, G = g as any, copy = { save: G.save, session: G.session, go: G.go, sfx: G.sfx, music: G.music, wait: G.wait }, real = this.behind, scene = g.sceneName, held = g.paused; if (!real) return
-    this.acting = true; Object.assign(G, real, { go: (name: string, params?: any) => { this.solo = name !== 'play'; G.go = real.go; this.go(name, params) } /* a button of the game's own starts a scene for whoever pressed it */, wait: (s: number) => new Promise<void>((r) => { this.ui.later(s, r) }) }); g.paused = true
-    try { await it.run(g) } catch (e) { report(e, `menu.items '${it.id}'`) }
-    this.acting = false; if (this.leaving || !g.demo || g.sceneName !== scene || this.behind !== real) return
-    Object.assign(G, copy); g.paused = held
-    // What the buttons say may have changed with the save.
-    for (const i of this.o.items ?? []) { const b = this.home?.querySelector<HTMLElement>(`.ui-btn[data-id="${CSS.escape(i.id)}"]`); if (!b) continue; const note = this.live(i.note), old = b.querySelector('small'); if (old) old.textContent = note ?? ''; else if (note) b.querySelector('.ui-bt')!.appendChild(div('', esc(note), 'small')) }
+  /** @internal What is really saved, also behind the title. */ get kept() { return this.saved ?? this.g.save }
+  private errand?: Errand
+  /** @internal A button of the game's own is at work, on the title or in the pause menu. */ get acting() { return !!this.errand }
+  /** @internal Does what opens now belong to the pause menu, and lie over it? */ get inside() { return !!this.paused && !!this.errand }
+  /**
+   * @internal Runs what a button or a row of the game's own does. On the title and in the pause menu the screens that it opens lie over this one, and it
+   * is at work until the last of them has gone, whether or not its function gives back a promise. Meanwhile the save is the real one, not the copy of the scene behind, and g.wait goes by the clock on the wall.
+   */
+  within<T>(fn: () => T, where = 'a button of the menu'): T | undefined {
+    const { g, ui } = this, G = g as any, title = g.demo, real = this.behind; if (this.errand || !title && !this.paused) { const out = guard(where, fn); (out as any)?.then?.(undefined, (e: unknown) => report(e, where)); return out } if (title && !real) return
+    const copy = { save: G.save, session: G.session, go: G.go, sfx: G.sfx, music: G.music, wait: G.wait }, go = real?.go ?? copy.go, held = g.paused, E: Errand = this.errand = { had: new Set(ui.nav.layers), ran: false, waits: 0, idle: 0, back: () => { Object.assign(G, copy); if (title && !this.leaving && g.demo) g.paused = held } }
+    Object.assign(G, real, { go: (name: string, params?: any) => { if (title) this.solo = name !== 'play'; G.go = go; this.go(name, params) } /* a button of the game's own starts a scene for whoever pressed it */, wait: (s: number) => { E.waits++; return new Promise<void>((r) => { ui.later(s, () => { E.waits--; r() }) }) } }); g.paused = true
+    const out = guard(where, fn), ran = () => { E.ran = true }; if (typeof (out as any)?.then === 'function') (out as any).then(ran, (e: unknown) => { report(e, where); ran() }); else { ran(); if (!this.leaving && !this.at(E)) this.finish() } return out
   }
+  /** Is a screen of it still open, or does it wait? */
+  private at(E: Errand) { const { nav, talk } = this.ui; return E.waits > 0 || talk.busy || nav.layers.some((l) => !E.had.has(l) && l !== this.homeLayer) }
+  private finish() { const E = this.errand; if (!E) return; this.errand = undefined; E.back(); this.spoke = this.g.demo; this.renote(); this.paused?.list.sync() }
+  /** @internal Reads something of the game's while its title is on: with the real save, not with the copy that the scene behind has. */
+  real<T>(fn: () => T): T { const G = this.g as any, R = this.behind; if (!R || this.errand) return fn(); const { save, session } = G; G.save = R.save; G.session = R.session; try { return fn() } finally { G.save = save; G.session = session } }
+  private act(it: TitleItemOptions) { const E = this.errand; if (E) { if (this.at(E)) return; this.finish() } this.within(() => it.run(this.g), `menu.items '${it.id}'`) }
+  /** What the buttons say may have changed with the save. */
+  private renote() { for (const i of this.home ? this.o.items ?? [] : []) { const b = this.home!.querySelector<HTMLElement>(`.ui-btn[data-id="${CSS.escape(i.id)}"]`); if (!b) continue; const note = this.live(i.note), old = b.querySelector('small'); if (old) old.textContent = note ?? ''; else if (note) b.querySelector('.ui-bt')!.appendChild(div('', esc(note), 'small')) } }
+  /** A button on this title has had its say. */ private spoke = false
+  /** @internal Nobody can answer behind the title: its scene never gets further. When that comes from a button that was thought to be done, it says so. */
+  nobody(what: string): Promise<never> { if (this.spoke && !this.stepping) warn(`${what} was called behind the title, where nobody can answer, and does nothing.`, 'The function of the button has ended already. Let it give back its promise: run: async (g) => { await …; await g.menu(…) }.'); return new Promise(() => { /* nobody is there */ }) }
   /** What the scene behind the title has copies of. */ private behind?: Record<string, any>
   /** @internal the game's own code is running, not a button of the interface */ stepping = false
   /** Makes sure everybody who should play is there: computer players in the empty places, and something chosen for everyone. */
@@ -286,7 +312,7 @@ export class Shell {
   /** The players were turned into computer players for the title. */ private acted = false
   /** @internal somebody chose who plays */ seated = false
   /** One person alone, by a button or a mode made for that. */ private solo = false
-  private showHome() {
+  private showHome(lit?: string) {
     const { ui, g } = this; this.covers = true; this.home?.remove(); this.motes = undefined
     const t = ui.current, el = this.home = div(`ui-screen ui-home ui-${t.layout}`); el.dataset.layer = ''; el.innerHTML = '<div class="ui-scrim"></div><div class="ui-frame"><i></i></div><div class="ui-logo"></div><nav class="ui-nav"></nav>'
     if (t.motes) { this.motes = new MoteField(t.motes); el.insertBefore(this.motes.el, el.children[1]) }
@@ -294,7 +320,7 @@ export class Shell {
     for (const k of Object.keys(this.o.words ?? {})) if (!this.vocabulary.has(k) && !ALSO.has(k) && ((g as any).net?.enabled !== true || this.vocabulary.has('online'))) warn(`menu.words has "${k}", which the interface never says.`, `${suggest(k, this.vocabulary)} Words: ${[...this.vocabulary].join(' ')}.`.trim())
     const modes = this.modes(), direct = modes.length > 0 && modes.length <= 3 && modes.every((m) => !this.levelsOf(m).length)
     const main: TitleItem[] = direct ? modes.map((m, i) => ({ id: m.id, label: m.label, icon: m.icon, note: this.bestOf(`mode:${m.id}`), run: () => this.begin(m), order: i * 0.01 })) : [{ id: 'play', label: this.word('play'), icon: 'play', note: this.bestOf('game') && `${this.word('best')} ${this.bestOf('game')}`, run: () => this.play(), order: 0 }]
-    const mine = (this.o.items ?? []).filter((i) => !i.hidden || !guard('menu.items hidden', () => i.hidden!(this.kept))).map((i): TitleItem => ({ id: i.id, label: i.label, icon: i.icon, order: i.order, note: this.live(i.note), run: () => { void this.act(i) } }))
+    const mine = (this.o.items ?? []).filter((i) => !i.hidden || !guard('menu.items hidden', () => i.hidden!(this.kept))).map((i): TitleItem => ({ id: i.id, label: i.label, icon: i.icon, order: i.order, note: this.live(i.note), run: () => this.act(i) }))
     const all = [...main, ...mine, ...this.items, { id: 'how', label: this.word('how'), icon: 'help', run: () => this.howto(), order: 50 }, { id: 'settings', label: this.word('settings'), icon: 'gear', run: () => this.settings(), order: 60 }, { id: 'credits', label: this.word('credits'), icon: 'info', run: () => this.credits(), order: 70 }].sort((a, b) => (a.order ?? 40) - (b.order ?? 40))
     all.forEach((it, i) => { const lead = (it.order ?? 40) < 50, b = this.button(it.label, it.icon, () => it.run(), i === 0 ? 'ui-main' : lead ? 'ui-mid' : 'ui-minor'); b.dataset.id = it.id; if (!it.icon && t.layout === 'left') { const room = div('ui-ic', '', 'span'); room.style.width = '1em'; b.prepend(room) } if (it.note) b.querySelector('.ui-bt')!.appendChild(div('', esc(it.note), 'small')); if (i === 0) b.dataset.first = ''; (lead ? nav : more).appendChild(b) })
     nav.appendChild(more); el.classList.toggle('ui-crowd', all.length > 4); ui.el.insertBefore(el, this.wiper)
@@ -309,8 +335,8 @@ export class Shell {
       if (sub) { const line = (rows: number) => this.letters(sub, Math.max(art.w * 0.86, wide * 0.6), Math.min(tall * 0.2, art.size * 0.5) * (rows > 1 ? 3.4 : 1), { rows, lines: 'even', arc: 0, jitter: (t.letters.jitter ?? 0) / 2 }, enter); let l = line(1); if (l.size < 16 * ui.u) l = line(2); l.el.classList.add('ui-minor'); logo.insertBefore(l.el, art.el.nextSibling) }
       logo.style.setProperty('--tw', `${Math.round(art.w)}px`)
     })
-    const layer: Layer = this.homeLayer = { el, at: null, press: (m, from) => { if (m === 'other' && layer.at === nav.firstElementChild && from.hand !== 'mouse') { ui.sound('ui_ok'); all[0].run(); return true } } }
-    ui.nav.open(layer); this.hints()
+    const layer: Layer = this.homeLayer = { el, at: null, press: (m, from) => { if (m === 'other' && layer.at === nav.firstElementChild && from.hand !== 'mouse' && from.hand !== 'touch' /* a stray tap starts nothing */) { ui.sound('ui_ok'); all[0].run(); return true } } }
+    ui.nav.open(layer, lit === undefined ? undefined : nav.querySelector<HTMLElement>(`[data-id="${CSS.escape(lit)}"]`)); this.hints()
   }
   private modes() { return this.o.modes.filter((m) => !m.hidden || !guard('menu.modes hidden', () => m.hidden!(this.kept))) }
   private levelsOf(m?: Mode): Level[] { return m?.levels === false ? [] : m?.levels ?? this.o.levels }
@@ -321,7 +347,8 @@ export class Shell {
   /** Under which name a level is kept in $won. Levels of a mode of their own count for that mode only. */
   private name(l: Level, m?: Mode) { return m?.levels ? `${m.id}/${l.id}` : String(l.id) }
   /** @internal another screen in place of the cards of the levels, such as a list of songs */ choose?: (list: { id: string; locked: boolean | string; stars?: number }[], at: string, then: (id: string) => void) => void
-  /** @internal lines that parts of the engine add to the game's own settings */ readonly more: Row[] = []
+  /** @internal rows that parts of the engine add to the settings; group says where: 'game', 'sound', 'controls', 'picture' */ readonly more: Row[] = []
+  /** @internal buttons that parts of the engine add to the pause menu. order: Resume 0, Restart 10, the game's own 20, How to play 30, Settings 40, Quit 90 */ readonly halts: (Row & { order: number })[] = []
   /** Goes on from a mode: levels, players, choices, then the scene. */
   begin(mode?: Mode) {
     const list = this.levelsOf(mode); if (!list.length) { this.seats(mode, undefined, list); return }
@@ -394,15 +421,48 @@ export class Shell {
   }
 
   // ---- sheets: panels over everything ----
-  sheet(title: string, html: string, o: { back?: () => void; wide?: boolean; cls?: string; /** Not one of the shell's own. */ game?: boolean; live?: boolean } = {}): Sheet {
-    const ui = this.ui, had = ui.under(!o.game), el = div(`ui-screen ${o.cls ?? ''}`); if (!this.veiled()) el.appendChild(div('ui-veil'))
-    el.dataset.layer = ''; const p = div('ui-panel'); if (o.wide) p.style.width = 'calc(var(--u)*880)'
-    p.innerHTML = `<header><h2>${esc(title)}</h2><button class="ui-x" data-f="back" aria-label="${esc(this.word('back'))}">${ui.icon('close')}</button></header><div class="ui-body" data-off>${html}</div>`; el.appendChild(p); ui.put(el, !o.game)
-    const body = p.querySelector<HTMLElement>('.ui-body')!; had?.classList.add('ui-under'); const go = !this.g.demo && !this.online && !(o.game && (o.live ?? this.g.config.waits === false)) ? ui.hold() : undefined
-    let open = true; const close = () => { if (!open) return; open = false; ui.nav.close(layer); had?.classList.remove('ui-under'); go?.(); el.classList.add('ui-out'); ui.later(0.16, () => el.remove()) }
-    const layer: Layer = { el, at: null, own: !o.game, back: () => { close(); o.back?.() }, press: (m) => { const d = m === 'up' ? -1 : m === 'down' ? 1 : 0; if (d && ui.nav.items(layer).length < 2) { body.scrollBy({ top: d * 90 * ui.u, behavior: 'smooth' }); return true } } }
-    p.querySelector('.ui-x')!.addEventListener('pick', () => layer.back!())
-    ui.nav.open(layer, ui.nav.items(layer)[1]); this.hints(); return { el, body, layer, close }
+  sheet(title: string, html: string, o: SheetLook = {}): Sheet {
+    const ui = this.ui, own = !o.game || this.inside, had = ui.under(own, o.player), side = o.at === 'left' || o.at === 'right', el = div(`ui-screen ${o.cls ?? ''} ${side ? `ui-at-${o.at}` : ''} ${o.live ? 'ui-live' : ''}`), much = o.veil ?? (side ? 0 : o.live ? 0.2 : undefined); if (much !== 0 && !this.veiled(o.player)) { const v = div('ui-veil'); if (much !== undefined) v.style.setProperty('--v', String(clamp(much))); el.appendChild(v) }
+    el.dataset.layer = ''; ui.boxes.part(el, o.player); const p = div('ui-panel'); if (o.wide) p.style.width = 'calc(var(--u)*880)'
+    p.innerHTML = `${o.stays && !title ? '' : `<header><h2>${esc(title)}</h2>${o.stays ? '' : `<button class="ui-x" data-f="back" aria-label="${esc(this.word('back'))}">${ui.icon('close')}</button>`}</header>`}<div class="ui-body" data-off>${html}</div>`; el.appendChild(p); ui.put(el, own)
+    const body = p.querySelector<HTMLElement>('.ui-body')!; had?.classList.add('ui-under'); const go = !this.g.demo && !this.online && !o.player && !(o.game && (o.live ?? this.g.config.waits === false)) ? ui.hold() : undefined
+    let open = true; const close = () => { if (!open) return; open = false; ui.nav.close(layer); had?.classList.remove('ui-under'); go?.(); el.classList.add('ui-out'); ui.later(0.16, () => el.remove()); if (side) this.lean(0) }
+    const layer: Layer = { el, at: null, own, player: o.player, back: o.stays ? undefined : () => { close(); o.back?.() }, press: (m) => { const d = m === 'up' ? -1 : m === 'down' ? 1 : 0; if (d && ui.nav.items(layer).length < 2) { body.scrollBy({ top: d * 90 * ui.u, behavior: 'smooth' }); return true } } }
+    p.querySelector('.ui-x')?.addEventListener('pick', () => layer.back!()); const s = { el, body, layer, close }, first = o.fill?.(s)
+    ui.nav.open(layer, first ?? ui.nav.items(layer)[o.stays ? 0 : 1]); if (side && !this.g.demo) this.lean(o.at === 'left' ? -1 : 1); this.hints(); return s
+  }
+  /** @internal A screen of rows, or of several pages of them. */
+  list(o: SheetLook & { title: () => string; text?: string; pages: [string, () => Row[]][]; choose?: (id: string) => void; start?: string }): Sheet & { list: RowList } {
+    const { ui } = this; let page = 0, list!: RowList; const tabs = o.pages.length > 1 ? div('ui-tabs', '', 'nav') : undefined, marks = tabs ? o.pages.map(([name], i) => { const b = div('ui-tab', esc(name), 'button') as HTMLButtonElement; b.type = 'button'; b.dataset.f = ''; b.addEventListener('pick', () => turn(i)); b.addEventListener('light', () => { if (ui.nav.hand === 'keyboard' || ui.nav.hand === 'gamepad') turn(i, true) }); tabs.append(b); return b }) : []; if (tabs) { tabs.prepend(div('ui-tabkey', ui.glyph('$prev', o.player), 'span')); tabs.append(div('ui-tabkey', ui.glyph('$next', o.player), 'span')) }
+    /** Shows another page. stay: the light is on its tab, and stays there. */
+    const turn = (n: number, stay = false) => { page = list.page = (n + o.pages.length) % o.pages.length; marks.forEach((b, i) => b.classList.toggle('ui-sel', i === page)); marks[page].scrollIntoView({ block: 'nearest', inline: 'nearest' }); if (!stay) s.layer.at?.classList.remove('ui-on'), s.layer.at = null; list.sync(); s.body.scrollTop = 0; const e = list.lights[0]; if (!stay && e) ui.nav.focus(e, true) }
+    const s = this.sheet(o.title(), '', { ...o, fill: (x) => {
+      const { layer, body } = x; list = new RowList(this, body, { rows: () => o.pages[page][1](), choose: o.choose, layer: () => layer, narrow: !!o.player || o.at === 'left' || o.at === 'right', player: o.player })
+      if (o.text) body.before(div('ui-txt', ui.rich(o.text, o.player), 'p')); if (tabs) { body.before(tabs); marks[0].classList.add('ui-sel') }
+      layer.press = (m, _from, _p, again) => {
+        const d = m === 'up' ? -1 : m === 'down' ? 1 : 0, lit = list.lights, on = marks.indexOf(layer.at as HTMLButtonElement)
+        if (tabs && !again && (m === 'prev' || m === 'next')) { ui.sound('ui_move'); turn(page + (m === 'prev' ? -1 : 1)); return true } if (m === 'other' && _from.key === 'alt') return !!(layer.at as any)?._reset?.()
+        if (!d) return; if (on >= 0) { const e = lit[d > 0 ? 0 : lit.length - 1]; if (e && (d > 0 || !again)) ui.nav.focus(e); return true } if (tabs && d < 0 && layer.at === lit[0] && lit.length) { if (!again) ui.nav.focus(marks[page]); body.scrollTop = 0; return true }
+        if (list.move(d, !!again)) { if (layer.at === lit[0]) body.scrollTop = 0; return true } body.scrollBy({ top: d * 90 * ui.u, behavior: 'smooth' }); return true
+      }
+      layer.frame = (dt) => list.frame(dt); layer.wake = () => list.sync(); layer.redraw = () => { const h = x.el.querySelector('h2'); if (h) h.textContent = o.title(); marks.forEach((b, i) => { b.textContent = o.pages[i][0] }); list.sync() }
+      list.sync(); layer.undo = ui.onFit(() => list.lay()); return (o.start === undefined ? undefined : list.lights.find((e) => e.dataset.id === o.start)) ?? list.lights[0]
+    } }); return { ...s, list }
+  }
+  /** @internal g.ui.sheet */
+  rows(o: SheetOptions): OpenSheet {
+    const { ui, g } = this, where = 'g.ui.sheet()'; check(o, 'SheetOptions', where); if (!!o?.rows === !!o?.tabs) fail(o?.rows ? `${where} has rows and tabs.` : `${where} has no rows.`, o?.rows ? 'Put the rows on one of the pages: tabs: { Engine: [ … ], Paint: [ … ] }.' : "Example: const id = await g.ui.sheet({ title: 'Camp', rows: [{ id: 'sleep', label: 'Sleep until dawn' }, { label: 'Fire', slide: [2, 0, 5], set: (v) => { fire.power = v } }] }).")
+    const read = (what: SheetOptions['rows'], at: string): (() => Row[]) => { if (typeof what !== 'function') { const rows = rowsOf(g, what!, at); return () => rows } let last = this.real(() => rowsOf(g, what(), at)), first = true; return () => { if (!first) last = guard(at, () => this.real(() => rowsOf(g, what(), at))) ?? last; first = false; return last } }
+    const pages = o.tabs ? Object.entries(o.tabs).map(([name, rows]): [string, () => Row[]] => [name, read(rows, `${where} → tabs → ${name}`)]) : [['', read(o.rows, `${where} → rows`)] as [string, () => Row[]]]; if (!pages.length) fail(`${where} has no pages.`, 'Example: tabs: { Engine: [ … ], Paint: [ … ] }.')
+    if (g.demo && !this.acting) return Object.assign(this.nobody(where), { close: () => {}, redraw: () => {} })
+    if (!pages.some(([, r]) => r().length)) warn(`${where} "${o.title ?? ''}" was opened with nothing on it.`, 'Better: do not offer it while there is nothing in it, or say so: rows: [{ text: \'Nothing here yet.\' }].')
+    let tell!: (id: string | null) => void; const out = new Promise<string | null>((r) => { tell = r }), can = o.cancel !== false, end = (id: string | null) => { s.close(); ui.boxes.answer(() => tell(id)) }
+    const s = this.list({ title: () => o.title ?? '', text: o.text, pages, choose: end, start: o.start, at: o.at, player: o.player, live: o.live, veil: o.veil, game: true, stays: !can, cls: 'ui-rowed', back: () => ui.boxes.answer(() => tell(null)) })
+    s.layer.drop = () => { if (can) end(null); else s.close() }; return Object.assign(out, { close: () => end(null), redraw: () => s.layer.redraw!() })
+  }
+  /** @internal A choice among many, as a list of its own. */
+  choices(title: string, all: NonNullable<Row['pick']>, now: unknown, then: (i: number) => void) {
+    const under = this.ui.nav.top, rows = all.map((c, i): Row => ({ id: String(i), label: c.label, locked: c.locked, on: c.id === now })), s = this.list({ title: () => title, pages: [['', () => rows]], start: String(all.findIndex((c) => c.id === now)), game: !under?.own, live: true, player: under?.player, choose: (id) => { s.close(); then(+id) } })
   }
   /** Death, another scene or a new try: whatever the old life was asked or was reading goes away without an answer. With a player only what is theirs. What the player opened (pause, settings) stays. */
   old(p?: Player, asks = false) {
@@ -410,53 +470,38 @@ export class Shell {
   }
   /** A blow puts away what somebody is only reading, where the world does not wait for it. */
   startle(p: Player) { const l = this.ui.nav.top; if (l && !l.own && l.el.classList.contains('ui-paper') && (!l.player || l.player === p) && !this.g.paused) l.back?.() }
-  /** Does something already darken the picture? */
-  private veiled() { return [...this.ui.el.querySelectorAll('.ui-veil')].some((v) => !v.closest('.ui-out')) }
+  /** @internal Does something already darken the picture, or this player's part of it? */
+  veiled(p?: Player) { return [...this.ui.el.querySelectorAll('.ui-veil')].some((v) => { const s = v.closest<HTMLElement>('.ui-screen'); return !v.closest('.ui-out') && (!s?.classList.contains('ui-part') || !!p && s.dataset.player === String(p.index)) }) }
   button(label: string, icon: string | undefined, fn: () => void, cls = '') { const b = div(`ui-btn ${cls}`, `${this.ui.icon(icon)}<span class="ui-bt">${esc(label)}</span>`, 'button') as HTMLButtonElement; b.type = 'button'; b.dataset.f = ''; b.addEventListener('pick', fn); return b }
 
-  /** One line of the settings: a slider, a choice or something to open. */
-  private row(r: Row) {
-    const ui = this.ui, el = div('ui-row', `${ui.icon(r.icon)}<b>${esc(r.label)}${r.text ? `<small>${esc(r.text)}</small>` : ''}</b>`); el.dataset.f = ''; el.tabIndex = -1; el.setAttribute('role', 'button')
-    if (r.slide) {
-      const s = r.slide, pips = div('ui-pips', '<i></i>'.repeat(10)), draw = () => { const n = Math.round(s.get() * 10);[...pips.children].forEach((p, i) => p.classList.toggle('ui-y', i < n)) }, put = (v: number) => { const n = clamp(Math.round(v * 10) / 10); if (n !== Math.round(s.get() * 10) / 10) { s.set(n); draw(); return true } return false }
-      const drag = (e: PointerEvent) => { const b = pips.getBoundingClientRect(); if (put(Math.ceil((e.clientX - b.left) / b.width * 10 - 0.2) / 10)) ui.sound('ui_move') }
-      pips.addEventListener('pointerdown', (e) => { pips.setPointerCapture?.(e.pointerId); drag(e) }); pips.addEventListener('pointermove', (e) => { if (e.buttons) drag(e) }); pips.addEventListener('click', (e) => e.stopPropagation());
-      (el as any)._adjust = (dx: number) => { if (!dx) return false; put(s.get() + dx * 0.1); return true }; el.appendChild(pips); draw()
-    } else if (r.pick) {
-      const s = r.pick, box = div('ui-pick', `<button type="button" tabindex="-1">${ui.icon('chevron_left')}</button><span></span><button type="button" tabindex="-1">${ui.icon('chevron_right')}</button>`), text = box.children[1]; let at = 0
-      // Something locked can be looked at, with the reason, but what was chosen before stays chosen.
-      const draw = () => { const [v, label] = s.list[at] ?? [s.get(), String(s.get())], shut = s.shut?.(v); text.innerHTML = `${shut ? ui.icon('lock') : ''}${esc(label)}${typeof shut === 'string' ? `<small>${esc(shut)}</small>` : ''}`; box.classList.toggle('ui-shut', !!shut) }, back = () => { at = Math.max(0, s.list.findIndex((x) => x[0] === s.get())); draw() }
-      const step = (d: number) => { at = (at + d + s.list.length) % s.list.length; const v = s.list[at][0]; if (!s.shut?.(v)) s.set(v); draw() }; el.addEventListener('dark', back)
-      ;[0, 2].forEach((i) => box.children[i].addEventListener('click', (e) => { e.stopPropagation(); ui.sound('ui_move'); step(i - 1) }));
-      (el as any)._adjust = (dx: number) => { if (!dx) return false; step(dx); return true }; (el as any).draw = back; el.addEventListener('pick', () => step(1)); el.appendChild(box); back()
-    } else if (r.go) { el.appendChild(div('', ui.icon('chevron_right'), 'span')); el.addEventListener('pick', r.go) }
-    return el
+  /** The rules of a round, as rows of the settings or as part of the lobby. */
+  rules(): Row[] { return Object.entries(this.o.options).map(([id, o]) => ({ id, icon: o.icon ?? 'options', label: o.label, note: o.text, ...(o.choices ? { pick: o.choices } : { toggle: !!o.value }), get: () => this.option(id), set: (v: any) => this.setOption(id, v) })) }
+  /** A row that stands upright: its name over what is chosen. */
+  pill(r: Row) {
+    const e = div(''), layer: Layer = { el: e, at: null }, all = r.toggle === undefined ? r.pick! : [{ id: true, label: this.word('on') }, { id: false, label: this.word('off') }]
+    const list = new RowList(this, e, { rows: () => [{ ...r, icon: undefined, note: undefined, toggle: undefined, pick: all }], layer: () => layer }); list.sync(); const el = e.querySelector<HTMLElement>('.ui-row')!; el.classList.add('ui-pill'); (el as any)._sync = () => list.sync(false); return el
   }
-
-  /** The game's own settings, as lines of the settings or as part of the lobby. */
-  rules(): Row[] {
-    const yes: [any, string][] = [[true, this.word('on')], [false, this.word('off')]]
-    return Object.entries(this.o.options).map(([id, o]) => ({ icon: o.icon ?? 'options', label: o.label, text: o.text, pick: { list: o.choices ? o.choices.map((c) => [c.id, c.label] as [any, string]) : yes, get: () => this.option(id), set: (v: any) => this.setOption(id, v), shut: (v: any) => this.live(o.choices?.find((c) => c.id === v)?.locked) ?? false } }))
+  /** The game's own rows of the settings, and those of other parts of the engine, by the part of the page they stand in. */
+  private mine() {
+    const { g } = this, out = new Map<string, Row[]>(); let at = 'game'; const put = (r: Row) => { if (r.group !== undefined) { const low = r.group.toLowerCase(); at = (PAGES as readonly string[]).includes(low) ? low : r.group } out.set(at, [...out.get(at) ?? [], { ...r, group: undefined }]) }
+    for (const r of this.more) { at = 'game'; put({ ...r, theirs: true }) } at = 'game'
+    for (const r of this.o.settings) put(r.id !== undefined && !r.get && !r.run ? { ...r, get: () => this.option(r.id!), set: (v) => { this.setOption(r.id!, v); r.set?.(v, g) } } : r); return out
   }
-  /** A line of the settings that stands upright: its name over what is chosen. */
-  pill(r: Row) { const el = this.row({ label: r.label, pick: r.pick }); el.classList.add('ui-pill'); return el }
 
   settings() {
-    const { g, ui } = this, S = g.save, s = this.sheet(this.word('settings'), '', { cls: 'ui-settings' }), b = s.body, w = (k: Word) => this.word(k), group = (k: Word, rows: (Row | false)[]) => { const list = rows.filter(Boolean) as Row[]; if (!list.length) return; const part = div('ui-part'); part.appendChild(div('ui-group', esc(w(k)))); for (const r of list) part.appendChild(this.row(r)); tall.push([part, list.length + 1]) }, tall: [HTMLElement, number][] = []
-    const set = (k: string, v: any) => { S[k] = v; g.emit('setting', k, v) }, num = (k: string, d: number) => ({ get: () => S[k] ?? d, set: (v: number) => set(k, v) }), yes: [any, string][] = [[true, w('on')], [false, w('off')]]
-    group('game', [...this.rules(), ...this.more])
-    group('sound', [{ icon: 'sound', label: w('all'), slide: num('$sound', 1) }, (!!g.assets.names('music').length || !!g.config.music || !!(g as any).audio?.music?.used) && { icon: 'music', label: w('music'), slide: num('$music', 1) }, { icon: 'bell', label: w('effects'), slide: num('$sfx', 1) }, !!g.assets.names('voice').length && { icon: 'chat', label: w('voices'), slide: num('$voice', S.$sfx ?? 1) }, { icon: 'text', label: w('captions'), pick: { list: yes, get: () => S.$captions ?? g.render.lookName === 'horror', set: (v) => set('$captions', v) } }])
+    const { g, ui } = this, S = g.save, w = (k: Word) => this.word(k), set = (k: string, v: any) => { S[k] = v; g.emit('setting', k, v) }, part = (k: string, first = 1) => ({ slide: [first, 0, 1] as [number, number, number], get: () => S[k] ?? first, set: (v: number) => set(k, v) })
     // The input module knows what is worth changing for the device in use, and keeps it.
-    const I = g.inputs as any, icons: Record<string, string> = { sensitivity: 'sensitivity', invert: 'invert', rumble: 'vibrate', touchSize: 'zoom', lefty: 'hand', assist: 'crosshair' }
-    group('controls', I.options ? [...I.options().map((o: any): Row => ({ icon: icons[o.id] ?? 'gamepad', label: o.label, ...(o.min !== undefined ? { slide: scale(o.min, o.max, () => I.settings[o.id], (v) => { I.settings[o.id] = v }) } : { pick: { list: yes, get: () => !!I.settings[o.id], set: (v: any) => { I.settings[o.id] = v } } }) })), !!g.inputs.actions.length && ui.nav.hand !== 'touch' && { icon: 'keyboard', label: w('keys'), go: () => this.rebind() }]
-      : g.inputs.usesLook ? [{ icon: 'sensitivity', label: w('look'), slide: scale(0.3, 3, () => S.$look ?? 1, (v) => set('$look', v)) }, { icon: 'invert', label: w('invert'), pick: { list: yes, get: () => !!S.$invert, set: (v) => set('$invert', v) } }] : [])
-    const auto: [any, string][] = [['auto', w('auto')], ...(['low', 'medium', 'high', 'ultra'] as const).map((q) => [q, w(q)] as [any, string])], full = document.fullscreenEnabled
-    group('picture', [{ icon: 'quality', label: w('quality'), pick: { list: auto, get: () => S.$quality ?? 'auto', set: (v) => { if (v === 'auto') delete S.$quality; else S.$quality = v; g.render.setQuality(v === 'auto' ? machine().name : v); ui.measure(); g.emit('setting', '$quality', v) } } }, { icon: 'shake', label: w('shake'), slide: num('$shake', 1) },
-      { icon: 'text', label: w('text'), pick: { list: [[0.88, w('small')], [1, w('normal')], [1.2, w('large')], [1.4, w('huge')]], get: () => S.$text ?? 1, set: (v) => { set('$text', v); ui.measure() } } }, full && { icon: 'fullscreen', label: w('fullscreen'), pick: { list: yes, get: () => !!document.fullscreenElement, set: (v) => { const p = v ? document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }) : document.exitFullscreen?.(); p?.then(() => { if (v && g.config.orientation && g.config.orientation !== 'any') return (screen.orientation as any)?.lock?.(g.config.orientation) }).catch(() => { /* not allowed here */ }) } } }])
-    // In two columns, of about the same length; up and down go through both.
-    const all = tall.reduce((n, x) => n + x[1], 0), cols = [div('ui-col'), div('ui-col')]; let n = 0; for (const [e, k] of tall) { cols[n + k / 2 > all / 2 ? 1 : 0].appendChild(e); n += k } b.append(...cols)
-    const old = s.layer.press; s.layer.press = (m, f, p) => { const l = [...b.querySelectorAll<HTMLElement>('.ui-row')], i = l.indexOf(s.layer.at!), n = m === 'up' ? i - 1 : m === 'down' ? i + 1 : -9; if (i >= 0 && l[n]) { ui.nav.focus(l[n]); return true } return old?.(m, f, p) }
-    ui.nav.focus(b.querySelector('[data-f]')!, true); return s
+    const I = g.inputs, icons: Record<string, string> = { sensitivity: 'sensitivity', invert: 'invert', rumble: 'vibrate', touchSize: 'zoom', lefty: 'hand', assist: 'crosshair' }
+    const qualities: Word[] = ['auto', 'low', 'medium', 'high', 'ultra'], sizes: [number, Word][] = [[0.88, 'small'], [1, 'normal'], [1.2, 'large'], [1.4, 'huge']]
+    const own: Record<typeof PAGES[number], () => (Row | false)[]> = {
+      game: () => this.rules(),
+      sound: () => [{ icon: 'sound', label: w('all'), ...part('$sound') }, (!!g.assets.names('music').length || !!g.config.music || !!(g as any).audio?.music?.used) && { icon: 'music', label: w('music'), ...part('$music') }, { icon: 'bell', label: w('effects'), ...part('$sfx') }, !!g.assets.names('voice').length && { icon: 'chat', label: w('voices'), ...part('$voice'), get: () => S.$voice ?? S.$sfx ?? 1 }, { icon: 'text', label: w('captions'), toggle: g.render.lookName === 'horror', get: () => S.$captions ?? g.render.lookName === 'horror', set: (v) => set('$captions', v) }],
+      controls: () => [...I.options().map((o): Row => ({ icon: icons[o.id] ?? 'gamepad', label: o.label, get: () => I.settings[o.id], set: (v) => { (I.settings as any)[o.id] = v }, ...(o.min !== undefined ? { slide: [1, o.min, o.max!, o.step!] } : { toggle: false }) })), !!I.actions.length && ui.nav.hand !== 'touch' && { icon: 'keyboard', label: w('keys'), run: () => this.rebind() }],
+      picture: () => [{ icon: 'quality', label: w('quality'), pick: qualities.map((q) => ({ id: q, label: w(q) })), get: () => S.$quality ?? 'auto', set: (v) => { if (v === 'auto') delete S.$quality; else S.$quality = v; g.render.setQuality(v === 'auto' ? machine().name : v); ui.measure(); g.emit('setting', '$quality', v) } }, { icon: 'shake', label: w('shake'), ...part('$shake') },
+        { icon: 'text', label: w('text'), pick: sizes.map(([id, k]) => ({ id, label: w(k) })), get: () => S.$text ?? 1, set: (v) => { set('$text', v); ui.measure() } }, document.fullscreenEnabled && { icon: 'fullscreen', label: w('fullscreen'), toggle: false, get: () => !!document.fullscreenElement, set: (v) => { const p = v ? document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }) : document.exitFullscreen?.(); p?.then(() => { if (v && g.config.orientation && g.config.orientation !== 'any') return (screen.orientation as any)?.lock?.(g.config.orientation) }).catch(() => { /* not allowed here */ }) } }],
+    }
+    const rows = (): Row[] => { const mine = this.mine(), built = (k: string): k is typeof PAGES[number] => (PAGES as readonly string[]).includes(k); return ['game', ...[...mine.keys()].filter((k) => !built(k)), 'sound', 'controls', 'picture'].flatMap((k) => { const list = [...built(k) ? own[k]().filter((r): r is Row => !!r) : [], ...mine.get(k) ?? []]; return list.map((r, i) => i ? r : { ...r, group: built(k) ? w(k) : k }) }) }
+    return this.list({ title: () => w('settings'), cls: 'ui-settings', pages: [['', rows]] })
   }
 
   howto() {
@@ -466,11 +511,7 @@ export class Shell {
   /** What to draw again when another device is picked up. */ private redo?: { el: HTMLElement; hand: string; fn: () => void }
   /** Lets the player change the buttons. The input module keeps and applies them. */
   private rebind() {
-    const { ui } = this, I = this.g.inputs as any, slot = ui.nav.hand === 'gamepad' ? 'pad' : 'key', s = this.sheet(this.word('keys'), ''), draw = () => {
-      const at = s.layer.at ? [...s.body.children].indexOf(s.layer.at) : 0; s.body.innerHTML = ''
-      for (const b of I.bindings() as { action: string; label: string; key: string; pad: string }[]) { const el = this.row({ label: b.label }), k = div('ui-k', b[slot]); el.appendChild(k); el.addEventListener('pick', async () => { k.textContent = `${this.word('press')} …`; if (!await I.rebind(b.action, slot)) ui.sound('ui_back'); else ui.sound('ui_ok'); draw() }); s.body.appendChild(el) }
-      const back = this.row({ icon: 'restart', label: this.word('reset') }); back.addEventListener('pick', () => { I.resetBindings(); draw() }); s.body.appendChild(back); s.layer.at = null; ui.nav.focus(s.body.children[Math.max(0, at)] as HTMLElement, true)
-    }; draw()
+    const I = this.g.inputs; this.list({ title: () => this.word('keys'), pages: [['', () => [...I.actions.map((a): Row => ({ keys: a.name })), { icon: 'restart', label: this.word('reset'), run: () => I.resetBindings() }]]] })
   }
 
   credits() {
@@ -483,16 +524,25 @@ export class Shell {
   }
 
   // ---- pause ----
-  pause(reason = '') {
-    const { g, ui } = this; if (this.paused || g.demo || g.over || this.leaving || g.config.menu === false) return
-    if (!this.online) this.free = ui.hold()
-    const el = div('ui-screen ui-pausescreen', '<div class="ui-veil"></div>'); el.dataset.layer = ''; ui.sound('ui_back'); ui.el.insertBefore(el, this.wiper)
-    const stack = div('ui-stack'), close = () => this.resume(), title = div('ui-headline'); el.append(title, stack); if (reason) el.insertBefore(div('ui-txt', esc(reason), 'p'), stack)
-    const undo = ui.onFit(() => { title.innerHTML = ''; title.appendChild(this.letters(this.word('paused'), Math.min(ui.w * 0.7, 460 * ui.u), Math.min(ui.h * 0.2, 96 * ui.u), { rows: 1, align: 'center', arc: 0 }).el) })
-    stack.append(this.button(this.word('resume'), 'play', close, 'ui-main'), ...(this.online ? [] : [this.button(this.word('restart'), 'restart', () => this.sure('restart', () => this.go(g.sceneName, g.sceneParams)), 'ui-minor')]), this.button(this.word('how'), 'help', () => this.howto(), 'ui-minor'), this.button(this.word('settings'), 'gear', () => this.settings(), 'ui-minor'), ...(this.hasTitle ? [this.button(this.word('quit'), 'exit', () => this.online ? this.quit() : this.sure('quit', () => this.quit()), 'ui-minor')] : []))
-    const layer: Layer = { el, at: null, own: true, back: close, press: (m) => { if (m === 'start') { close(); return true } } }; this.paused = { el, layer }; (layer as any).undo = undo
-    ui.nav.open(layer); this.hints(); g.emit('pause', true)
+  /** What the pause menu offers. */
+  private offers(): Row[] {
+    const { g } = this, w = (k: Word) => this.word(k), all: (Row & { order: number })[] = [
+      { id: 'resume', label: w('resume'), icon: 'play', main: true, order: 0, run: () => this.resume() }, { id: 'how', label: w('how'), icon: 'help', order: 30, run: () => { this.howto() } }, { id: 'settings', label: w('settings'), icon: 'gear', order: 40, run: () => { this.settings() } }, ...this.o.pause.map((r) => ({ ...r, order: 20 })), ...this.halts.map((r) => ({ ...r, theirs: true })),
+    ]
+    if (!this.online) all.push({ id: 'restart', label: w('restart'), icon: 'restart', order: 10, run: () => this.sure('restart', () => this.go(g.sceneName, g.sceneParams)) }); if (this.hasTitle) all.push({ id: 'quit', label: w('quit'), icon: 'exit', order: 90, run: () => this.online ? this.quit() : this.sure('quit', () => this.quit()) })
+    return all.sort((a, b) => a.order - b.order)
   }
+  /** Somebody asks for a pause. Everybody who listens hears who it was; without the engine's menus that is all. why: 'gone', the controller of that player is not there any more. */
+  pause(by?: Player, why?: string) {
+    const { g, ui } = this, who = by ?? g.player; if (g.config.menu === false) { if (!this.telling) { this.telling = true; g.emit('pause', who); this.telling = false } return } if (this.paused || g.demo || g.over || this.leaving) return
+    if (!this.online) this.free = ui.hold()
+    const el = div('ui-screen ui-pausescreen', '<div class="ui-veil"></div>'), title = div('ui-headline'), say = div('ui-txt', '', 'p'), stack = div('ui-stack'); el.dataset.layer = ''; el.append(title, stack); ui.sound('ui_back'); ui.el.insertBefore(el, this.wiper)
+    if (why === 'gone') { say.textContent = `${g.players.filter((p) => p.local && !p.bot).length > 1 ? `${who.name}: ` : ''}${this.word('gone')}`; el.insertBefore(say, stack) } const back = g.on('controller', (here: boolean) => { if (here) say.remove() })
+    const layer: Layer = { el, at: null, own: true, back: () => this.resume(), press: (m, _from, _p, again) => { if (m === 'start') { this.resume(); return true } const d = m === 'up' ? -1 : m === 'down' ? 1 : 0; return !!d && list.move(d, !!again) }, frame: (dt) => list.frame(dt), wake: () => list.sync(), redraw: () => { fit(); list.sync() } }
+    const list = new RowList(this, stack, { rows: () => this.offers(), layer: () => layer, buttons: true }), fit = () => { title.innerHTML = ''; title.appendChild(this.letters(this.word('paused'), Math.min(ui.w * 0.7, 460 * ui.u), Math.min(ui.h * 0.2, 96 * ui.u), { rows: 1, align: 'center', arc: 0 }).el); list.lay() }
+    list.sync(); const undo = ui.onFit(fit); layer.undo = () => { undo(); back() }; this.paused = { el, layer, list }; ui.nav.open(layer, list.lights[0]); this.hints(); g.emit('pause', who)
+  }
+  /** A game hears that somebody asked for a pause, and may call g.pause() itself. */ private telling = false
   /** @internal the pause menu, while it is open */ get pausing() { return this.paused }
   /** Seconds played before this scene, and what the save was when the round began. */ private past = 0; private stock = ''
   private get goods() { return JSON.stringify(Object.entries(this.kept).filter(([k]) => k[0] !== '$')) }
@@ -500,10 +550,13 @@ export class Shell {
   private sure(what: 'restart' | 'quit', go: () => void) {
     const { g, ui } = this, played = g.time + (what === 'quit' ? this.past : 0); if (played < 30 || g.over) { go(); return }
     const n = Math.round(played / 60), own = this.o.words, text = n < 2 && (own?.sure1 || !own?.sure) ? this.word('sure1') : this.word('sure').replace('{n}', String(Math.max(1, n))), s = this.sheet(`${this.word(what)}?`, `<p>${ui.rich(text)}${this.goods !== this.stock ? ` ${ui.rich(this.word('saved'))}` : ''}</p>`, { cls: 'ui-sure' }), foot = div('', '', 'footer')
-    const stay = this.button(this.word('keep'), 'play', () => { s.close(); this.resume() }, 'ui-lead'); foot.append(this.button(this.word(what), what === 'quit' ? 'exit' : 'restart', go), stay); s.el.querySelector('.ui-panel')!.appendChild(foot); ui.nav.focus(stay, true)
+    const stay = this.button(this.word('keep'), 'play', () => this.resume(), 'ui-lead'); foot.append(this.button(this.word(what), what === 'quit' ? 'exit' : 'restart', go), stay); s.el.querySelector('.ui-panel')!.appendChild(foot); ui.nav.focus(stay, true)
   }
   private free?: () => void
-  resume() { const p = this.paused; if (!p) return; this.paused = undefined; (p.layer as any).undo?.(); this.ui.nav.close(p.layer); p.el.classList.add('ui-out'); this.ui.later(0.16, () => p.el.remove()); this.free?.(); this.free = undefined; if (!this.ui.holds.size) this.g.paused = false; this.g.emit('pause', false) }
+  resume() {
+    const p = this.paused, { ui, g } = this; if (!p) return; for (const l of [...ui.nav.layers].reverse()) { if (l === p.layer) break; if (l.own) (l.drop ?? l.back)?.() }
+    this.paused = undefined; ui.nav.close(p.layer); p.el.classList.add('ui-out'); ui.later(0.16, () => p.el.remove()); this.free?.(); this.free = undefined; if (!ui.holds.size) g.paused = false; g.emit('unpause')
+  }
   /** Leaves the round for the title. */
   quit() { this.g.emit('quit'); this.go(this.hasTitle ? 'title' : 'play') }
   private get hasTitle() { return !!this.g.sceneTable().title }
@@ -573,6 +626,8 @@ export class Shell {
   /** @internal the end was not the end: the same round goes on */
   back() { const { ui, g } = this; if (this.ends) { (this.ends.layer as any).undo?.(); ui.nav.close(this.ends.layer); this.ends.el.remove(); this.ends = undefined } this.burst = undefined; this.covers = false; this.aside = -1; for (const r of g.render.rigs) r.three.clearViewOffset(); ui.gate() }
   /** How far the picture has made room for the panel at the end, 0 to 1. */ private aside = -1
+  /** The same for a sheet at a side: -1 it stands on the left, 1 on the right. */ private lent?: { k: number; to: number }
+  private lean(to: number) { if (to || this.lent) this.lent = { k: this.lent?.k ?? 0, to } }
 
   // ---- between scenes ----
   /** Keeps the last picture on the screen while a scene is built, and lets it go. */
@@ -582,19 +637,26 @@ export class Shell {
   /** @internal takes every screen of the old scene away */
   sceneEnd() {
     // Going on into another scene of the same round adds up; a menu that led here, or the end of a round, starts afresh.
-    const ui = this.ui, { g } = this; this.past = this.leaving || g.demo || g.over ? 0 : this.past + g.time; this.acting = false; this.unshield?.(); this.unfit?.(); this.unfit = undefined; for (const l of ui.nav.layers.splice(0)) (l as any).undo?.()
+    const ui = this.ui, { g } = this; this.past = this.leaving || g.demo || g.over ? 0 : this.past + g.time; { const E = this.errand; this.errand = undefined; E?.back() } this.unshield?.(); this.unfit?.(); this.unfit = undefined; ui.nav.clear(); this.lent = undefined
     for (const s of [...ui.el.querySelectorAll('.ui-screen,.ui-talk')]) s.remove()
     this.home = this.homeLayer = undefined; this.motes = undefined; this.burst = undefined; this.paused = undefined; this.ends = undefined; this.aside = -1; this.fx = []; this.redo = undefined; for (const r of this.g.render.rigs) r.three.clearViewOffset(); this.eye = undefined; ui.gate()
   }
-  /** Rebuilds the title after the theme changed. */
   /** @internal The words of the title step back while something lies over them. */
   under() { const { layers } = this.ui.nav, h = this.homeLayer; this.home?.classList.toggle('ui-under', !!h && layers.includes(h) && layers.at(-1) !== h) }
-  repaint() { if (this.home?.isConnected && this.homeLayer) { this.unfit?.(); this.ui.nav.close(this.homeLayer); this.showHome() } }
+  /** @internal Writes every open screen anew, in the words of now. */
+  redraw() { for (const l of [...this.ui.nav.layers]) l.redraw?.(); this.repaint(); this.hints() }
+  /** Builds the title anew, below what lies over it. */
+  repaint() {
+    const { nav, el } = this.ui, was = this.homeLayer, i = was ? nav.layers.indexOf(was) : -1; if (!was || i < 0 || !this.home?.isConnected) return
+    const next = this.home.nextSibling, lit = was.at?.dataset.id; this.unfit?.(); nav.layers.splice(i, 1); was.stop?.(); this.showHome(lit); const now = this.homeLayer!, over = nav.layers.length - 1 > i; if (!over) return
+    nav.layers.splice(nav.layers.indexOf(now), 1); nav.layers.splice(i, 0, now); el.insertBefore(this.home!, next); nav.top!.at?.focus({ preventScroll: true }); this.under(); this.hints()
+  }
 
   // ---- hints and turning the phone ----
   hints() {
     const ui = this.ui, l = ui.nav?.top, h = ui.nav?.hand; if (!l || l.loose || l.player || h === 'touch' || h === 'mouse' || !l.el.classList.contains('ui-screen')) { this.hint.remove(); return }
-    this.hint.innerHTML = `<span>${ui.glyph('$ok')} ${esc(this.word('select'))}</span>${l.back ? `<span>${ui.glyph('$back')} ${esc(this.word('back'))}</span>` : ''}`; const head = l.el.querySelector(':scope>.ui-panel>header'), at = head ?? l.el; if (this.hint.parentElement !== at) if (head) head.insertBefore(this.hint, head.lastElementChild); else at.appendChild(this.hint)
+    const at = l.at as any, says: [string, Word][] = [at?._adjust ? ['$turn', 'change'] : ['$ok', 'select']]; if (at?.classList.contains('ui-changed')) says.push(['$undo', 'undo']); if (l.back) says.push(['$back', 'back'])
+    this.hint.innerHTML = says.map(([k, x]) => `<span>${ui.glyph(k)} ${esc(this.word(x))}</span>`).join(''); const head = l.el.matches('.ui-at-left,.ui-at-right') ? null : l.el.querySelector(':scope>.ui-panel>header'), into = head ?? l.el; if (this.hint.parentElement !== into) if (head) head.insertBefore(this.hint, head.querySelector('.ui-x')); else into.appendChild(this.hint)
     const r = this.redo; if (r && r.hand !== h) { this.redo = undefined; if (r.el === l.el) r.fn() }
   }
   /** @internal */ checkTurn() {
@@ -604,7 +666,8 @@ export class Shell {
   }
 
   /** @internal */ frame(dt: number) {
-    const { ui, g } = this; this.stepping = false; this.fx = this.fx.filter((f) => f(dt))
+    const { ui, g } = this; this.stepping = false; this.fx = this.fx.filter((f) => f(dt)); const E = this.errand; if (E && !this.leaving) { E.idle = E.ran && !this.at(E) ? E.idle + 1 : 0; if (E.idle > 2) this.finish() } // what waited for the last screen may open another
+    if (this.lent && g.render.rigs.length === 1 && !g.demo) { const L = this.lent, r = g.render.rigs[0].three as PerspectiveCamera; L.k = damp(L.k, L.to, 5, dt); if (!L.to && Math.abs(L.k) < 0.01) { this.lent = undefined; r.clearViewOffset() } else r.setViewOffset(ui.w, ui.h, ui.tall ? 0 : 0.17 * ui.w * L.k, ui.tall ? 0.2 * ui.h * Math.abs(L.k) : 0, ui.w, ui.h) }
     if (g.demo && g.render.rigs[0]) { this.aim(g.render.rigs[0].three as PerspectiveCamera, dt); for (const p of g.players) if (p.entity) p.entity.safe = 1 }
     if (this.aside >= 0 && g.render.rigs.length === 1) { this.aside = damp(this.aside, 1, 3.2, dt); const k = this.aside, r = g.render.rigs[0].three as PerspectiveCamera; r.setViewOffset(ui.w, ui.h, ui.tall ? 0 : 0.21 * ui.w * k, ui.tall ? 0.2 * ui.h * k : 0, ui.w, ui.h) }
     if (this.home) this.motes?.frame(dt, ui.w, ui.h, ui.u)
@@ -615,5 +678,3 @@ export class Shell {
 /** 24.6 s, 1:23.4 or 1,200. */
 const amount = (name: string, v: number) => TIME.test(name) ? v < 60 ? `${v.toFixed(1)} s` : `${Math.floor(v / 60)}:${(Math.floor(v % 60 * 10) / 10).toFixed(1).padStart(4, '0')}` : (Math.round(v * 10) / 10).toLocaleString('en')
 const _at = new Vector3(), _dir = new Vector3()
-/** A value from min to max on a slider from 0 to 1. Where the range is wide, equal steps multiply, so that 1 is near the middle. */
-const scale = (min: number, max: number, get: () => number, set: (v: number) => void) => max / min > 5 ? { get: () => Math.log(get() / min) / Math.log(max / min), set: (v: number) => set(min * (max / min) ** v) } : { get: () => (get() - min) / (max - min), set: (v: number) => set(min + v * (max - min)) }

@@ -99,13 +99,13 @@ export class Touch {
   /** The fold is open. */ private open = false; private peek?: Spot
   /** Whoever these controls belong to. */ private get who() { return this.d.touchers[this.which] }
   constructor(private d: Devices, /** 0, or 1 for the second person at the same screen. */ readonly which = 0) {
-    const root = d.g.root, listen = (t: EventTarget, type: string, fn: (e: any) => void) => t.addEventListener(type, fn, { passive: false })
+    const root = d.g.root, listen = (t: EventTarget, type: string, fn: (e: any) => void) => d.ears.add(t, type, fn)
     this.safe.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)'
     this.el.className = 'geco-touch'; this.el.dataset.touch = this.el.dataset.layer = 'touch'; root.append(this.safe, this.el)
     listen(root, 'pointerdown', (e) => this.start(e)); listen(window, 'pointermove', (e) => this.move(e)); listen(window, 'pointerup', (e) => this.end(e, false)); listen(window, 'pointercancel', (e) => this.end(e, true))
     // Without this, phones follow a touch with a pretend mouse click, a magnifying glass or a zoom.
     for (const t of ['touchstart', 'touchmove', 'gesturestart', 'dblclick']) listen(root, t, (e) => { if (this.ours(e.target) && e.cancelable) e.preventDefault() })
-    addEventListener('blur', () => this.release())
+    listen(window, 'blur', () => this.release())
   }
   get busy() { return this.fingers.size > 0 }
   private get filming() { return !!(this.d.g as any).filming }

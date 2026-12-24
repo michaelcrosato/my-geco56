@@ -77,8 +77,10 @@ export class Talk {
     if (this.air > 0 && (this.air -= dt) <= 0) this.turns.shift()?.go()
     const l = this.now; if (l) this.shield(l); if (l?.film && (l.heard += dt) > (l.rec ? l.rec.dur + 0.7 : Math.max(2.4, 1.5 + l.letters.length * 0.065))) { if (!l.done) this.finish(l); l.read(true) }
     for (const x of [...this.loose]) if ((x.left -= dt) <= 0) x.end()
-    if (this.due.length) { for (const f of this.due.splice(0)) f(); this.ui.g.clock.woke = true }
+    this.settle()
   }
+  /** @internal Whoever waited for an answer goes on. */
+  settle() { if (this.due.length) { for (const f of this.due.splice(0)) f(); this.ui.g.clock.woke = true } }
   /** Nobody is hunted or hurt while a box keeps their hands: the world waits, or with several they are safe. */
   private shield(l: Line) {
     const { g } = this.ui; if (l.film || g.over) return; if (l.holds) { if (!l.go && (l.asks || this.danger())) l.go = this.ui.ask() }
@@ -103,9 +105,10 @@ export class Talk {
   say(who: Entity | string, text: string, o: SayOptions): Promise<void> {
     if (typeof text !== 'string') fail('g.say() needs who speaks and what they say.', "Example: await g.say(guard, 'Nobody gets past me.'), or g.say('Old man', '…'). Pass '' for a narrator.")
     who ??= ''; const v = o.voice === false ? undefined : voiced(this.ui.g, who, o, 'g.say') // a wrong name stops here
-    if (this.ui.g.demo && !this.ui.shell.acting) return new Promise(() => { /* the backdrop of the title says nothing */ })
+    if (this.ui.g.demo && !this.ui.shell.acting) return this.ui.shell.nobody('g.say()')
     return new Promise((done) => {
-      const go = () => { const l = this.show(who, text, o, () => { this.due.push(done); this.next() }); if (o.seconds === undefined) this.now = l; else { this.loose.add(l); if (l.rec && !(who instanceof Entity)) this.air = l.rec.dur + 0.3 } }
+      // A remark in passing ends by itself, and not the conversation beside it.
+      const go = () => { const l = this.show(who, text, o, () => { this.due.push(done); if (o.seconds === undefined) this.next() }); if (o.seconds === undefined) this.now = l; else { this.loose.add(l); if (l.rec && !(who instanceof Entity)) this.air = l.rec.dur + 0.3 } }
       if (o.seconds !== undefined) { if (!(who instanceof Entity) && recorded(this.ui.g, v, o.spoken ?? text)) this.turn(go, done); else go() } else if (!this.now) go(); else this.queue.push(go)
     })
   }
@@ -119,7 +122,7 @@ export class Talk {
   }
   ask(question: string, answers: string[], o: AskOptions): Promise<number> {
     if (!Array.isArray(answers) || !answers.length) fail('g.ask() needs a list of answers.', "Example: if (await g.ask('Open the gate?', ['Yes', 'No']) === 0) gate.open().")
-    if (this.ui.g.demo && !this.ui.shell.acting) return new Promise(() => { /* nobody is there to answer */ })
+    if (this.ui.g.demo && !this.ui.shell.acting) return this.ui.shell.nobody('g.ask()')
     return new Promise((done) => {
       const go = () => {
         const { ui } = this, l = this.now = this.show(o.who ?? '', question, { portrait: o.portrait, player: o.player, camera: o.camera, live: o.live }, () => {}, true), row = div('ui-choices'), pick = (i: number) => { l.end(); this.due.push(() => done(i)); this.next() }
@@ -143,13 +146,13 @@ export class Talk {
     const { ui } = this, { g } = ui, e = who instanceof Entity ? who : undefined, name = e ? e.name : String(who), plain = o.plain ?? o.seconds !== undefined, film = !asks && !!(g as any).filming && o.seconds === undefined
     const el = div(`ui-talk ${o.seconds !== undefined ? 'ui-pass' : ''}`), box = div(plain ? 'ui-sub' : 'ui-box'), words = ui.rich(text, o.player); box.innerHTML = plain ? `${name ? `<b>${esc(name)}</b> ` : ''}<span class="ui-words">${words}</span>` : `<div class="geco-say">${name ? `<div class="ui-who">${esc(name)}</div>` : ''}<div class="ui-words">${words}</div></div><span class="geco-more">${ui.icon('chevron_down')}</span>`
     el.dataset.layer = ''; box.setAttribute('role', 'button'); el.appendChild(box); const view = o.player && g.render.rigs.length > 1 ? g.render.rects()[o.player.view] : undefined; if (view) el.style.cssText = `left:${view[0]}px;width:${view[2]}px;right:auto;bottom:${view[1]}px`
-    const old = plain ? ui.el.querySelector('.ui-sub') : null; old?.parentElement?.remove(); ui.el.insertBefore(el, ui.el.querySelector(':scope>.ui-screen,:scope>.ui-wipe'))
+    const old = plain ? ui.el.querySelector('.ui-sub') : null; old?.parentElement?.remove(); if (o.seconds === undefined) { if (ui.under() && !g.demo) el.classList.add('ui-upon'); ui.put(el, ui.shell.acting) } else ui.el.insertBefore(el, ui.el.querySelector(':scope>.ui-screen,:scope>.ui-wipe'))
     let shot: Shot | undefined
     if (!plain && o.portrait !== false && (o.portrait || (e && typeof (e as any).play === 'function'))) { const f = div('ui-face'); box.insertBefore(f, box.firstChild); if (typeof o.portrait === 'string') f.innerHTML = ui.icon(o.portrait); else if (e) shot = ui.studio.face(f, e); else f.innerHTML = ui.icon('user') }
     // In a cutscene the buttons stay with the game, which skips the scene when one is held.
     const v = o.voice === false ? undefined : voiced(g, who, o, 'g.say') ?? (name ? this.babble(who, o) : undefined), aloud = o.spoken ?? text, rec = v?.voice ? recorded(g, v, aloud)?.[1] : undefined
     const l: Line = { rec, film, heard: 0, read: (quiet) => { if (!l.done) { this.finish(l); return } if (!quiet) ui.sound('ui_move'); l.end(); after() }, el, box, letters: [], wait: [], at: 0, t: 0, left: o.seconds === undefined ? Infinity : Math.max(o.seconds, rec ? rec.dur + 0.4 : 0), done: false, shot, layer: { el, at: null, loose: o.seconds !== undefined || film, ears: film ? () => l.read() : undefined, light: true, player: o.player && g.players.length > 1 ? o.player : undefined, press: (m) => { if (m === 'start') return false; if (m === 'ok' || m === 'back' || m === 'next' || m === 'other') l.read(); return true } }, asks, who: o.player, holds: o.seconds === undefined && ui.waits(o), end: () => { l.go?.(); l.voice?.stop?.(); shot?.stop(); this.loose.delete(l); ui.nav.close(l.layer); el.remove() } }
-    if (o.seconds === undefined) { ui.nav.open(l.layer); this.hush(true, o.player) } else { const stop = l.end; l.end = () => { stop(); after() } }
+    if (o.seconds === undefined) { ui.nav.open(l.layer); this.hush(true, o.player) } else { const stop = l.end; l.end = () => { stop(); after() }; ui.swipes.note(box, () => l.end()) }
     if (plain && o.seconds !== undefined) { l.done = true } else this.split(l)
     this.shield(l); if (rec) this.follow(l, aloud === text ? wordTimes(rec.w) : undefined)
     if (v?.voice) l.voice = this.utter(who, aloud, v, { near: o.seconds === undefined, seconds: Math.max(0.4, l.wait.reduce((a, b) => a + b, 0) || Math.min(o.seconds ?? 3, text.length / 24)) }, asks ? 'g.ask' : 'g.say'); else by?.talk?.(Math.min(7, 0.6 + text.length * 0.045))
