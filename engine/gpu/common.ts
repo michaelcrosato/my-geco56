@@ -7,7 +7,7 @@ import { Block, kindOf, KINDS, type Field, type Flags, type Uniforms } from './w
 const pictures = (u: Uniforms) => Object.entries(u).filter(([k, x]) => x.as || !kindOf(x.value, k, 'common')).map(([name, u]) => ({ name, u, type: u.as ? KINDS[u.as] : 'texture_2d<f32>', stamp: -1 }))
 const block = (u: Uniforms) => new Block('Common', Object.entries(u).flatMap(([name, x]): Field[] => { const k = x.as ? undefined : kindOf(x.value, name, 'common'); return k ? [{ name, ...k }] : [] }))
 /** Declares them in WGSL: the numbers as name.this and name.that, every picture under its own name with its sampler. */
-export const bindings = (name: string, u: Uniforms) => `${block(u).wgsl}\n@group($COMMON) @binding(0) var<uniform> ${name}: Common;\n${pictures(u).map((p, i) => `@group($COMMON) @binding(${i * 2 + 1}) var ${p.name}: ${p.type}; @group($COMMON) @binding(${i * 2 + 2}) var ${p.name}S: sampler;`).join('\n')}`
+export const bindings = (name: string, u: Uniforms) => `${block(u).wgsl}\n@group(2) @binding(0) var<uniform> ${name}: Common;\n${pictures(u).map((p, i) => `@group(2) @binding(${i * 2 + 1}) var ${p.name}: ${p.type}; @group(2) @binding(${i * 2 + 2}) var ${p.name}S: sampler;`).join('\n')}`
 
 export class Common {
   readonly layout: GPUBindGroupLayout; private readonly block: Block; private readonly buffer: GPUBuffer; private readonly pics: ReturnType<typeof pictures>; private group?: GPUBindGroup; private frame = -1

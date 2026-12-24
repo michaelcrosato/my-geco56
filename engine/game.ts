@@ -336,7 +336,7 @@ async function start(g: Game) {
   const over = new Map((g.config.plugins ?? []).map((p) => [p.name, p]))
   for (const p of defaults) { g.plugins.push(over.get(p.name) ?? p); over.delete(p.name) }
   g.plugins.push(...over.values())
-  await openCard()
+  await openCard((name) => g.assets.bytes('data', name))
   await g.assets.load()
   for (const p of g.plugins) await p.install?.(g)
   await g.assets.painted(g.render?.gpu)

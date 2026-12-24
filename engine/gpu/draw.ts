@@ -112,7 +112,7 @@ export class Drawer {
   /** What kind of wearer a thing is for a shader. */
   private wearer(t: Thing, shape: Shape): Wearer {
     const o = t.o as any, g = o.geometry as BufferGeometry, A = g.attributes, key = `${shape.stamp}${o.instanceColor ? 'c' : ''}`; if (t.wearOf === key) return t.wear; t.wearOf = key; const c = A.color, copies = !!o.isInstancedMesh
-    const flags = { NORMAL: !!A.normal, UV: !!A.uv, COLOR: c ? c.itemSize === 4 ? 4 : 3 : 0, COLOR_TYPE: c?.itemSize === 4 ? 'vec4f' : 'vec3f', SKIN: !!o.isSkinnedMesh, COPIES: copies, COPY_COLOR: copies && !!o.instanceColor, SWAY: !!A.gSway, POINTS: !!o.isPoints, SPRITE: !!o.isSprite, BATCH: !!o.isBatchedMesh } as any
+    const flags = { NORMAL: !!A.normal, UV: !!A.uv, COLOR: c ? c.itemSize === 4 ? 4 : 3 : 0, COLOR_TYPE: c?.itemSize === 4 ? 'vec4f' : 'vec3f', SKIN: !!o.isSkinnedMesh, MANY: !!(g as any).isInstancedBufferGeometry, COPIES: copies, COPY_COLOR: copies && !!o.instanceColor, SWAY: !!A.gSway, POINTS: !!o.isPoints, SPRITE: !!o.isSprite, BATCH: !!o.isBatchedMesh } as any
     return t.wear = { key: Object.values(flags).map(Number).join('') + (c ? c.itemSize : ''), flags }
   }
   private rec(t: Thing, m: Material, group: number, way: Way, on: On): Rec | undefined {
@@ -156,7 +156,7 @@ export class Drawer {
   }
   /** Records them. */
   draw(pass: GPURenderPassEncoder, list: Rec[], sight: Sight, group0: GPUBindGroup, eye: number) {
-    const { gpu } = this, count = gpu.count; let pipe: GPURenderPipeline | null = null, dress: GPUBindGroup | null = null, ix: GPUBuffer | undefined; const vb: (GPUBuffer | null)[] = [], vo: number[] = []; pass.setBindGroup(0, group0, [eye]); if (gpu.common) pass.setBindGroup(gpu.card.kind === 'webgl2' ? 3 : 2, gpu.common.use(this.scene))
+    const { gpu } = this, count = gpu.count; let pipe: GPURenderPipeline | null = null, dress: GPUBindGroup | null = null, ix: GPUBuffer | undefined; const vb: (GPUBuffer | null)[] = [], vo: number[] = []; pass.setBindGroup(0, group0, [eye]); if (gpu.common) pass.setBindGroup(2, gpu.common.use(this.scene))
     for (const r of list) {
       const p = r.pipe.made; if (!p) continue; const t = r.of, o = t.o as any; t.freshen(); if (p !== pipe) { pass.setPipeline(pipe = p); if (r.dress.m.stencilWrite) pass.setStencilReference(r.dress.m.stencilRef) } if (r.dress.group !== dress) pass.setBindGroup(1, dress = r.dress.group)
       for (let i = 0; i < r.vb.length; i++) { const b = r.vb[i]; if (b === null) { const at = t.slot * 4, c = gpu.shapes.counter(gpu.things.length / OBJ); if (vb[i] !== c || vo[i] !== at) { pass.setVertexBuffer(i, vb[i] = c, vo[i] = at, 4) } } else if (vb[i] !== b) { pass.setVertexBuffer(i, vb[i] = b); vo[i] = 0 } }
