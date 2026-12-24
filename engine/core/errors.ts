@@ -166,6 +166,9 @@ const LEGS = ['speed', 'walk', 'sprint', 'jump', 'jumps', 'turn', 'strafe', 'ski
 /** Options for walking, given to something that has no legs. */
 export function legless(o: any, where: string) { if (o.control !== undefined || o.brain) return; const k = LEGS.find((n) => o[n] !== undefined); if (k) warn(`${where}: "${k}" does nothing, because this thing has no legs.`, 'Add control: true and the player steers it, or control: false and your code does, with move(dir) and jump().') }
 
+/** One of these words. TypeScript takes any text for it, because a table says { kind: 'cat' } and TypeScript reads that as some text: whoever has to cast such tables casts real mistakes away with them. A wrong word is told when the game runs, with the right ones. */
+export type Word<T extends string> = T | (string & { length: number })
+
 /** cat.expression = 'joy' would put a word where a call was, and nothing would ever change: that says so. Functions may still be put in their place. */
 export function callsStay(...classes: { prototype: object; name: string }[]) {
   for (const { prototype: P } of classes) for (const [name, d] of Object.entries(Object.getOwnPropertyDescriptors(P))) {

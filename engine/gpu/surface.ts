@@ -245,7 +245,14 @@ struct Out { @location(0) color: vec4f, @builtin(sample_mask) mask: u32 }
   //!lit
   color = mix(color, tinted(color, tint.rgb), tint.a);
 #endif
-  color = mix(color, flash.rgb * max(g.white, 2.4 * lum(color)), flash.a);
+  if (flash.a > 0.0) { // struck: bright, but still a body. What faces the eye and the rim are brightest, and light and shade stay
+#if LIT
+    let to = saturate(dot(s.normal, spot.view)); let l = lum(color); let form = (0.62 + 0.9 * to * to + 0.9 * pow4(1.0 - to)) * (0.9 + 0.7 * l / (l + 0.3 * g.white));
+#else
+    let form = 1.0; let l = lum(color);
+#endif
+    color = mix(color, flash.rgb * max(g.white * form, 1.8 * l), flash.a);
+  }
 #if !NO_AIR
 #if ADD
   color *= 1.0 - airAmount(v.at, g.eye);
