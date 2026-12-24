@@ -2,7 +2,7 @@
 // so that the picture takes the light, haze and snow of the moment like the tree itself.
 import { BufferAttribute, BufferGeometry, DoubleSide, Mesh, MeshLambertMaterial, NoBlending, OrthographicCamera, Scene, type Material } from 'three'
 import type { Game } from '../game'
-import type { Canvas, Sheet } from '../gpu/pictures'
+import type { Sheet } from '../gpu/pictures'
 import { hook, Shader } from '../gpu/shader'
 import type { CrowdPart } from './crowd'
 
@@ -35,15 +35,14 @@ const known = new Map<string, Flat>()
 export function flatPicture(g: Game, name: string, parts: CrowdPart[]): CrowdPart {
   const had = known.get(name); if (had) return { geo: had.part.geo.clone(), material: had.part.material }
   let R = 0.5, hi = 1; for (const p of parts) { const a = p.geo.attributes.position; for (let i = 0; i < a.count; i++) { R = Math.max(R, Math.hypot(a.getX(i), a.getZ(i))); hi = Math.max(hi, a.getY(i)) } }
-  const { pipeline, gpu, quality } = g.render, h = quality.name === 'low' ? 128 : 256, w = Math.max(16, Math.min(h * 1.5, Math.round(h * 2 * R / hi / 16) * 16)), scene = new Scene(), mips = Math.floor(Math.log2(Math.max(w, h))) + 1
-  const sheets = ['far tree', 'slopes of a far tree'].map((label) => gpu.pictures.sheet(label, w, h, 'rgba8unorm', { mips, layers: SIDES })), depth = gpu.pictures.sheet('depth of a far tree', w, h, 'depth32float')
-  for (const p of parts) { const m = p.material as any, x = new Mesh(p.geo, shot(m.map, m.userData.leaf ? 0.4 : 0, !!p.geo.attributes.color)); x.frustumCulled = false; scene.add(x) }
-  cam.left = -R; cam.right = R; cam.top = hi; cam.bottom = 0; cam.near = 0; cam.far = 200; cam.updateProjectionMatrix()
-  for (let i = 0; i < SIDES; i++) {
-    const a = i / SIDES * Math.PI * 2, on: Canvas = { w, h, colors: sheets.map((s) => s.faces[i]), fine: [], depth: depth.faces[0], formats: sheets.map((s) => s.made), depthFormat: depth.made, samples: 1 }
-    cam.position.set(Math.sin(a) * 100, 0, Math.cos(a) * 100); cam.lookAt(0, 0, 0); pipeline.picture(scene, cam, on)
-  }
-  for (const s of sheets) gpu.pictures.halve(s.tex); for (const x of scene.children) ((x as Mesh).material as Material).dispose(); depth.dispose()
+  const { pipeline, gpu, quality } = g.render, h = quality.name === 'low' ? 128 : 256, w = Math.max(16, Math.min(h * 1.5, Math.round(h * 2 * R / hi / 16) * 16)), mips = Math.floor(Math.log2(Math.max(w, h))) + 1
+  const sheets = ['far tree', 'slopes of a far tree'].map((label) => gpu.pictures.sheet(label, w, h, 'rgba8unorm', { mips, layers: SIDES }))
+  const take = sheets[0].again = () => {
+    const scene = new Scene(), depth = gpu.pictures.sheet('depth of a far tree', w, h, 'depth32float'); for (const p of parts) { const m = p.material as any, x = new Mesh(p.geo, shot(m.map, m.userData.leaf ? 0.4 : 0, !!p.geo.attributes.color)); x.frustumCulled = false; scene.add(x) }
+    cam.left = -R; cam.right = R; cam.top = hi; cam.bottom = 0; cam.near = 0; cam.far = 200; cam.updateProjectionMatrix()
+    for (let i = 0; i < SIDES; i++) { const a = i / SIDES * Math.PI * 2; cam.position.set(Math.sin(a) * 100, 0, Math.cos(a) * 100); cam.lookAt(0, 0, 0); pipeline.picture(scene, cam, { w, h, colors: sheets.map((s) => s.faces[i]), fine: [], depth: depth.faces[0], formats: sheets.map((s) => s.made), depthFormat: depth.made, samples: 1 }) }
+    for (const s of sheets) gpu.pictures.halve(s.tex); for (const x of scene.children) ((x as Mesh).material as Material).dispose(); depth.dispose()
+  }; take()
   const geo = new BufferGeometry(); geo.setAttribute('position', new BufferAttribute(new Float32Array([-R, 0, 0, R, 0, 0, R, hi, 0, -R, hi, 0]), 3)); geo.setAttribute('normal', new BufferAttribute(new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]), 3)); geo.setAttribute('uv', new BufferAttribute(new Float32Array([0, 1, 1, 1, 1, 0, 0, 0]), 2)); geo.setIndex([0, 1, 2, 0, 2, 3]); geo.computeBoundingSphere(); geo.computeBoundingBox()
   const part = { geo, material: picture(sheets, quality.msaa > 0) }; known.set(name, { sheets, part }); return { geo: geo.clone(), material: part.material }
 }
