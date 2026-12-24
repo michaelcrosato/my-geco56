@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
 import { fork } from 'node:child_process'
-import { build as esbuild } from 'esbuild'
+import { esbuild } from './bundle.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '..'), VOICE = path.join(import.meta.dirname, 'voice')
 /** The command line switches on two things: fetching the recorder when it is missing (install), and saying what is going on (tell). Tests leave them off, and may record with something of their own. */
