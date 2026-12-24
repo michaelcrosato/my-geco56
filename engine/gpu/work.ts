@@ -14,7 +14,7 @@ export interface WorkOptions {
 }
 const EYE = eyeValues()
 export class Work {
-  readonly uniforms: Uniforms; private block: Block; private buffer: GPUBuffer; private pics: { u: { value: any }; type: string; stamp: number; soft: boolean }[]; private layout: GPUBindGroupLayout; private group?: GPUBindGroup; private pipe: GPUComputePipeline | null = null
+  readonly uniforms: Uniforms; private block: Block; private buffer: GPUBuffer; private pics: { u: { value: any }; type: string; stamp: number; soft: boolean }[]; private layout: GPUBindGroupLayout; private group?: GPUBindGroup; private pipe: GPUComputePipeline | null = null; /** What it was asked for and has not done yet. */ private groups?: [number, number, number]
   constructor(readonly gpu: Gpu, readonly o: WorkOptions) {
     const u = this.uniforms = o.uniforms ?? {}, { device } = gpu, where = `The shader of "${o.name}"`, all = everything(o.code), named = (k: string) => new RegExp(`\\b${k}\\b`).test(all), visibility = GPUShaderStage.COMPUTE, values: Field[] = [], decl: string[] = [], entries: GPUBindGroupLayoutEntry[] = [{ binding: 0, visibility, buffer: {} }]; let at = 1
     const place = (what: string, e: Omit<GPUBindGroupLayoutEntry, 'binding' | 'visibility'>) => { decl.push(`@group(1) @binding(${at}) ${what};`); entries.push({ binding: at++, visibility, ...e }) }; this.pics = []
@@ -27,9 +27,10 @@ export class Work {
     const code = resolve(o.code, { ...o.flags }, where), d: GPUComputePipelineDescriptor = { label: o.name, layout: device.createPipelineLayout({ bindGroupLayouts: [gpu.layout0, this.layout] }), compute: { module: device.createShaderModule({ label: o.name, code: `${this.block.wgsl}\n@group(1) @binding(0) var<uniform> m: Values;\n${decl.join('\n')}\n${code}` }) } }
     if (gpu.patient) this.pipe = device.createComputePipeline(d); else { const asked = device.createComputePipelineAsync(d).then((p) => { this.pipe = p }, (e) => report(new Error(`${where} has a mistake: ${e.message}`))).finally(() => gpu.asked.delete(asked)); gpu.asked.add(asked) }
   }
-  /** Does it, in x times y times z groups, before the next thing is drawn, which finds what it wrote. Once per picture: the values are taken as they are then. Nothing happens until its shader is translated. */
-  run(x: number, y = 1, z = 1) { if (this.pipe) this.gpu.todo.push((pass) => this.into(pass, x, y, z)) }
+  /** Does it, in x times y times z groups, before the next thing is drawn, which finds what it wrote. Once per picture, however often it is asked: the last word counts, and the values are taken as they are then. Nothing happens until its shader is translated. */
+  run(x: number, y = 1, z = 1) { if (!this.pipe) return; if (!this.groups) this.gpu.todo.push((pass) => this.into(pass, ...this.groups!)); this.groups = [x, y, z] }
   private into(pass: GPUComputePassEncoder, x: number, y: number, z: number) {
+    this.groups = undefined
     const { gpu, o } = this; if (this.block.fill(this.uniforms)) gpu.device.queue.writeBuffer(this.buffer, 0, this.block.data)
     let other = !this.group; for (const p of this.pics) { const s = gpu.picture(p.u.value, p.type).stamp; if (s !== p.stamp) { p.stamp = s; other = true } }
     if (other) { let at = 1; const entries: GPUBindGroupEntry[] = [{ binding: 0, resource: { buffer: this.buffer } }]; for (const p of this.pics) { const pic = gpu.picture(p.u.value, p.type); entries.push({ binding: at++, resource: pic.view }); if (p.soft) entries.push({ binding: at++, resource: pic.sampler }) } for (const l of Object.values(o.lists)) entries.push({ binding: at++, resource: { buffer: l.buffer } }); this.group = gpu.device.createBindGroup({ label: o.name, layout: this.layout, entries }) }
