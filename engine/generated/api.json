@@ -29469,6 +29469,10 @@
    "sig": "clockText: (s: number) => string",
    "doc": "83.4 → 1:23.40"
   },
+  "cls": {
+   "sig": "cls: (word?: string | false) => string",
+   "doc": "The class for a word that comes from elsewhere: 'good' is ui-good. Every class of the engine begins with ui- or geco-, so that no rule of ours or of a game's hits the other's elements."
+  },
   "commander": {
    "sig": "commander(r: BattleRules, careless?: boolean): BattleOrder | null",
    "doc": "Plays the heroes' turn: careful looks where it stands, careless does not. Gives one order after another; null: end the turn."
