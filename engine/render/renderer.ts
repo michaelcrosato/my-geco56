@@ -2,6 +2,9 @@ import { Box3, type BufferGeometry, Color, HemisphereLight, Matrix4, type Mesh, 
 import { card } from '../gpu/card'
 import { Gpu } from '../gpu/gpu'
 import { Sight } from '../gpu/draw'
+import type { Sheet } from '../gpu/pictures'
+import type { Shader } from '../gpu/shader'
+import type { Uniforms } from '../gpu/wgsl'
 import { loading } from '../core/loading'
 import type { Game, Plugin } from '../game'
 import { Entity } from '../core/entity'
@@ -9,6 +12,7 @@ import { guard, check, fail, pickNamed, warn } from '../core/errors'
 import { clamp, damp, fxRng, toColor, toVec, type Place, type Tint } from '../core/math'
 import { GLOBALS, setColor } from '../gpu/globals'
 import { LOOKS, type LookDef } from './looks'
+import { effect } from './passes'
 import { Pipeline, POST_DEFAULTS, QUALITIES, type ConeShadow, type PostSettings, type Quality, type View } from './pipeline'
 import type { Shine } from './lights'
 import { CameraRig } from './camera'
@@ -50,6 +54,14 @@ export class Lamp {
 
 /** Up to so many page pixels a screen counts as small: phones and small windows. */
 const SMALL = 1.05e6
+export interface PaintOptions {
+  /** Light instead of colours: numbers may be larger than 1. */
+  hdr?: boolean
+  /** Plain numbers instead of colours: a normal map, a mask. */
+  data?: boolean
+  /** Goes on where it ends. Default true. */
+  repeat?: boolean
+}
 export class Render {
   /** The graphics card: its device, buffers and pictures. */
   readonly gpu: Gpu
@@ -69,6 +81,14 @@ export class Render {
   views: View[] = []
   /** True when there is no graphics card and the processor draws. */
   software = false
+  /** What the last picture cost: draw calls, triangles, things and passes; shaders, pictures and shapes that are on the graphics card, the megabytes of the pictures, and the milliseconds the card worked on it (0 where it does not say). */
+  get info() { const { gpu, cost } = this; return { ...cost, triangles: Math.round(cost.triangles), shaders: gpu.shaders, pictures: gpu.pictures.count, shapes: gpu.shapes.kept, mb: Math.round(gpu.pictures.bytes / 1e5) / 10, ms: gpu.time } }
+  private cost = { calls: 0, triangles: 0, things: 0, passes: 0 }; private asked: ((x: Promise<Uint8Array>) => void)[] = []
+  /** The picture as numbers: red, green, blue and alpha of every pixel, row by row from the top. It is drawn anew for that, and the numbers arrive a moment later. */
+  async pixels(): Promise<{ w: number; h: number; data: Uint8Array }> {
+    const p = new Promise<Uint8Array>((done) => this.asked.push(done)); if (this.g.tool.hold) this.draw(0); const { width: w, height: h } = this.canvas, data = await p
+    if (this.gpu.card.format === 'bgra8unorm') for (let i = 0; i < data.length; i += 4) { const b = data[i]; data[i] = data[i + 2]; data[i + 2] = b } return { w, h, data }
+  }
   /** Average frames per second. */
   fps = 60
   /** Sun strength and sky light as the sky set them, before the look changes them. */
@@ -86,7 +106,7 @@ export class Render {
   /** 'low', 'medium', 'high' or 'ultra'. Chosen for the device unless the player sets it. */
   setQuality(name: string) {
     const q = pickNamed(QUALITIES, name, 'quality', 'setQuality'); this.full = this.pipeline.quality = this.gpu.card.kind === 'webgl2' ? { ...q, msaa: 0 } : q; this.lean = 0; this.scale = 1; this.resize()
-    if (!q.msaa && !this.software && this.canvas.width * this.canvas.height < 4.5e5) this.full = { ...q, msaa: 4 } // so few pixels that any device can take several samples of each
+    if (!q.msaa && !this.software && this.gpu.card.kind === 'webgpu' && this.canvas.width * this.canvas.height < 4.5e5) this.full = { ...q, msaa: 4 } // so few pixels that any device can take several samples of each
     this.afford()
   }
   private full!: Quality
@@ -132,7 +152,7 @@ export class Render {
   /** @internal puts the engine's own lights into a fresh scene */
   prepare() {
     const s = this.g.scene; s.background = null; s.fog = null; s.environment = null; s.environmentIntensity = 1; this.around.from(null)
-    this.lamps.length = 0; this.shades.clear(); this.pipeline.late.clear(); this.pipeline.late.add(this.halos.mesh, this.halos.shade); this.pipeline.needsCopy = 0; this.pipeline.cut()
+    this.lamps.length = 0; this.shades.clear(); this.pipeline.late.clear(); this.pipeline.late.add(this.halos.mesh, this.halos.shade); this.pipeline.needsCopy = this.pipeline.after.length = 0; this.pipeline.cut()
     this.sun.position.set(0.5, 1, 0.35); this.sun.intensity = 0; this.sun.castShadow = true; this.hemi.intensity = 0; this.size = 1; this.sunPower = 0; this.ambient = 1
     s.add(this.sun)
     this.repaint(this.g.config.post) // what a scene did to the picture ends with it
@@ -152,6 +172,16 @@ export class Render {
     if (n === 2) return w >= h ? [[0, 0, w / 2, h], [w / 2, 0, w / 2, h]] : [[0, h / 2, w, h / 2], [0, 0, w, h / 2]]
     return [[0, h / 2, w / 2, h / 2], [w / 2, h / 2, w / 2, h / 2], [0, 0, w / 2, h / 2], [w / 2, 0, w / 2, h / 2]].slice(0, n) as any
   }
+  /**
+   * Lets the graphics card paint a picture from a few lines of WGSL, for any material to wear: map: g.render.paint('tiles', 256, 'fn paint(uv: vec2f, px: vec2f) -> vec4f { … }').
+   * uv runs from 0 to 1 from the top left. Values come along as { heat: { value: 1 } } and are read as m.heat; after a change picture.again() paints it anew.
+   */
+  paint(name: string, size: number | [number, number], code: string, uniforms: Uniforms = {}, o: PaintOptions = {}): Sheet & { again(): void } {
+    check(o, 'PaintOptions', 'g.render.paint'); const [w, h] = typeof size === 'number' ? [size, size] : size, x = effect(name, code, uniforms), s = this.gpu.pictures.sheet(name, w, h, o.hdr ? 'rgba16float' : o.data ? 'rgba8unorm' : 'rgba8unorm-srgb', { mips: Math.floor(Math.log2(Math.max(w, h))) + 1, repeat: o.repeat ?? true, aniso: this.quality.anisotropy })
+    s.again = () => { this.pipeline.paint(x, s); this.gpu.pictures.halve(s.tex) }; s.again(); return s as Sheet & { again(): void }
+  }
+  /** An effect of your own over the finished picture, in WGSL: g.render.over('heat', 'fn paint(uv: vec2f, px: vec2f) -> vec4f { … textureSampleLevel(tMap, tMapS, uv, 0) … }', { k }). tMap is the picture so far. visible = false switches it off; it ends with the scene. */
+  over(name: string, code: string, uniforms: Uniforms = {}): Shader { const x = effect(name, code, { tMap: { value: null }, ...uniforms }); this.pipeline.after.push(x); return x }
   /** Lights and reflects the world with a picture of its surroundings: a scene to photograph, or a panorama. */
   setEnvironment(source: Texture | Scene | null, intensity = 1, at?: Vector3) { this.around.from(source, at); if (source) this.ambient = intensity }
   addLamp(o: LightOptions): Lamp {
@@ -194,7 +224,7 @@ export class Render {
     this.measure(dt) // before drawing: changing the size empties the canvas
     const { pipeline } = this; pipeline.bright = clamp(+(this.g.save.$bright ?? 0) || 0, -1, 1)
     const post = pipeline.post, fog = GLOBALS.gFog.value, start = fog.w
-    const views = this.whole ? [[0, 0, this.width, this.height]] : this.rects(); views.forEach(([x, y, w, h], i) => {
+    const cost = this.cost = { calls: 0, triangles: 0, things: 0, passes: 0 }, views = this.whole ? [[0, 0, this.width, this.height]] : this.rects(); views.forEach(([x, y, w, h], i) => {
       const rig = this.rigs[i], cam = rig.three; this.g.emit('view', rig) // show or hide what only one player may see
       if (cam instanceof PerspectiveCamera && Math.abs(cam.aspect - w / h) > 1e-4) cam.aspect = w / h
       const single = this.quality.name === 'low' && /top|iso|side|chase|group/.test(rig.mode); if (single !== this.sun.single) { this.sun.single = single; this.fitSun() }
@@ -204,8 +234,9 @@ export class Render {
       if (post.dof > 0 || back > 0) post.focus = rig.focus
       // A long lens far away, as in views from above, shows things as large as a near one: the air before them counts as little.
       fog.w = Math.max(rig.play, start + Math.min(rig.focus, 200) * 0.9 * Math.max(0, 1 - Math.tan(cam.fov * Math.PI / 360) / 0.57735)) // and there is none before the last of those who play
-      pipeline.render(this.g.scene, { camera: cam, x, y, w, h }, dt, this.sun.intensity > 0.2 ? Math.min(1, this.sun.intensity / 2) : 0, null, i === 0)
+      pipeline.render(this.g.scene, { camera: cam, x, y, w, h }, dt, this.sun.intensity > 0.2 ? Math.min(1, this.sun.intensity / 2) : 0, null, i === 0); const s = this.gpu.shown; cost.calls += s.calls; cost.triangles += s.triangles; cost.things += s.things; cost.passes += s.passes
     }); fog.w = start
+    if (this.asked.length) { const p = this.gpu.pictures.read(this.gpu.card.context.getCurrentTexture()); for (const f of this.asked.splice(0)) f(p) }
   }
   /** @internal The picture as it is now, small enough to be taken in a moment: what stays on the screen while the next scene is built. */
   still(): HTMLCanvasElement | undefined {
