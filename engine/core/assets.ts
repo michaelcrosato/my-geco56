@@ -118,6 +118,8 @@ export class Assets {
       step()
     })])
   }
+  /** @internal another graphics card: it gets all pictures once more */
+  resend() { return this.pictures?.resend() }
   /** @internal waits for the pictures and hands them to the graphics card */
   async painted(gpu?: Gpu) { await this.painting; if (gpu) this.pictures.use(gpu); this.onProgress(1) }
   private async blob(kind: AssetKind, name: string) { const key = `${kind}:${name}`, b = new Blob([await (this.take(key) ?? Promise.reject(this.missing(kind, name))) as any], { type: PICTURE[this.manifest[key].t!] ?? 'image/webp' }); if (kind === 'texture') this.drop(key); return b }

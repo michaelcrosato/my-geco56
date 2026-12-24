@@ -6,7 +6,7 @@ const HERO = `g.plane({ size: [40, 0, 40] }); const hero = g.character('soldier_
 const ROOM = `for (const [x, z, w, d] of [[0, 7, 14, 0.3], [0, -7, 14, 0.3], [7, 0, 0.3, 14], [-7, 0, 0.3, 14]]) g.box({ pos: [x, z], size: [w, 3, d], mat: '#d8d2c0', body: 'static' }); g.light({ pos: [0, 2.6, 0], power: 3, range: 14 }); ${HERO}`
 const config = `look: 'horror', controls: ['fire', 'aim', 'reload', 'light', 'interact', 'sprint', 'journal', 'map']`
 /** What the picture consists of: parts of very dark, of light and of strongly red dots, 0..1. */
-const looks = (s) => s.eval((g) => { g._frame(1 / 60, 1, true); const gl = g.render.gl.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, b = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, b); let dark = 0, light = 0, red = 0; for (let i = 0; i < b.length; i += 4) { const m = Math.max(b[i], b[i + 1], b[i + 2]); if (m < 34) dark++; else if (m > 60) light++; if (b[i] > 60 && b[i + 1] < b[i] * 0.4) red++ } const n = w * h; return { dark: dark / n, light: light / n, red: red / n } })
+const looks = (s) => s.eval(async (g) => { const { w, h, data: b } = await g.render.pixels(); let dark = 0, light = 0, red = 0; for (let i = 0; i < b.length; i += 4) { const m = Math.max(b[i], b[i + 1], b[i + 2]); if (m < 34) dark++; else if (m > 60) light++; if (b[i] > 60 && b[i + 1] < b[i] * 0.4) red++ } const n = w * h; return { dark: dark / n, light: light / n, red: red / n } })
 
 test('from inside a hiding place one sees the room through its slats, whatever its colour, turn or model', async () => {
   const s = await play(`${ROOM}

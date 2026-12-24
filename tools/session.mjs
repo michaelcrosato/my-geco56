@@ -42,7 +42,7 @@ export async function openPlay(built, o = {}) {
   await s.page.exposeFunction('__gecoShot', async (label) => { shots.push({ png: await s.page.screenshot(), label }) })
   await s.page.exposeFunction('__gecoPointer', async (kind, x0, y0, x1, y1) => {
     const v = s.page.viewportSize(), m = s.page.mouse
-    if (kind === 'tap') { if (o.device && o.device !== 'desktop' && o.device !== 'tv') await s.page.touchscreen.tap(x0 * v.width, y0 * v.height); else await m.click(x0 * v.width, y0 * v.height) }
+    if (kind === 'tap') { if (o.device && o.device !== 'desktop') await s.page.touchscreen.tap(x0 * v.width, y0 * v.height); else await m.click(x0 * v.width, y0 * v.height) }
     else { await m.move(x0 * v.width, y0 * v.height); await m.down(); for (let i = 1; i <= 8; i++) { await m.move((x0 + (x1 - x0) * i / 8) * v.width, (y0 + (y1 - y0) * i / 8) * v.height); await s.page.evaluate(() => window.__geco.tick(2)) } await m.up() }
   })
   await s.page.exposeFunction('__gecoPicture', async (what, x) => {
@@ -71,15 +71,13 @@ export async function openPlay(built, o = {}) {
   s.played = async () => s.dead ? 0 : s.page.evaluate(() => window.__geco.played)
   return s
 }
-/** What the browser itself says about the drawing, in short: shaders that do not translate, draws that are not allowed. The rest of its console is the game's own and told elsewhere. */
+/** What the browser itself says about the drawing, in short. The rest of its console is the game's own, or the engine's, and told elsewhere. */
 export function drawing(complaints) {
   const out = new Map(); for (const c of complaints) {
-    const shader = /Shader Error/.test(c), name = /Material Name: *(\S.*)/.exec(c)?.[1], type = /Material Type: *(\S.*)/.exec(c)?.[1], what = /^ERROR: \d+:\d+: *(.*)$/m.exec(c)?.[1], line = /^> *\d+: *(.*)$/m.exec(c)?.[1], gl = /GL_INVALID_\w+:?[^\n]*|WebGL: INVALID_\w+:?[^\n]*/.exec(c)?.[0], three = /^THREE\.\S+ [^\n]*/.exec(c)?.[0]
-    const text = shader ? `A shader does not translate, so what wears it is not drawn: ${name ? `material "${name}"` : 'a material without a name'}${type ? ` (${type})` : ''}. ${what ?? ''}${line ? `\n  In its line: ${line.slice(0, 160)}` : ''}\n  Fix: if the shader is yours, correct that line. If not, draw this thing with g.mat(…) or a library material.` : gl ? `The graphics card refuses a draw: ${gl.replace(/\[\.WebGL[^\]]*\]\s*/g, '').slice(0, 200)}\n  Fix: look at what you draw with three.js yourself: attributes of different lengths, a texture that is drawn into and read at the same time.` : three ? `three.js says: ${three.slice(0, 260)}` : ''
-    if (text) out.set(text, { level: shader || gl ? 'error' : 'warn', text, count: (out.get(text)?.count ?? 0) + 1 })
-  }
-  // A shader that is missing makes every draw with it fail as well: that says nothing new.
-  const l = [...out.values()]; return l.some((x) => x.text.startsWith('A shader')) ? l.filter((x) => !/program not valid|no valid shader program/i.test(x.text)) : l
+    const card = /^(?:WebGPU|Dawn|\[(?:Invalid )?(?:Device|Texture|TextureView|Buffer|BindGroup|RenderPipeline|ComputePipeline|ShaderModule|CommandEncoder|RenderPassEncoder|Queue))[^\n]*/.exec(c)?.[0], three = /^THREE\.\S+ [^\n]*/.exec(c)?.[0]
+    const text = card ? `The graphics card refuses something: ${card.slice(0, 260)}\n  Fix: look at what you draw or paint through g.render.gpu yourself.` : three ? `three.js says: ${three.slice(0, 260)}` : ''
+    if (text) out.set(text, { level: card ? 'error' : 'warn', text, count: (out.get(text)?.count ?? 0) + 1 })
+  } return [...out.values()]
 }
 /** The lines that tell why a script stopped. */
 export const stopped = (e) => [`stopped at ${e.script ?? 'an unknown line'}`, ...e.message.split('\n').map((l) => '  ' + l), ...(e.game ? [`  In the game: ${e.game}`] : [])]

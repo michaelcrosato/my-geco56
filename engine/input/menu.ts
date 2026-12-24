@@ -1,4 +1,4 @@
-// Menus for every device: keys, sticks, direction pads and remotes all say the same few words.
+// Menus for every device: keys, sticks and direction pads all say the same few words.
 import type { Controller, Devices } from './devices'
 import type { Player } from './input'
 import { guard } from '../core/errors'
@@ -32,7 +32,7 @@ export class Menus {
     this.fake(key)
   }
   /** Nobody listens to controllers here, so press the matching key, and if that does nothing move through the page's own buttons. */
-  fake(key: MenuKey) {
+  private fake(key: MenuKey) {
     const root = this.d.g.root, at = root.contains(document.activeElement) ? document.activeElement! : root, code = KEYS[key]
     const e = new KeyboardEvent('keydown', { key: code === 'KeyX' ? 'x' : code, code, bubbles: true, cancelable: true }); (e as any).geco = true
     if (at.dispatchEvent(e)) this.walk(root, key, this.page)

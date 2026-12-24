@@ -24,7 +24,7 @@ test('a board shows its roads and plots as near as they fit on every shape of sc
   }
 })
 test('the ring hides neither the plot nor the display and stays on the screen, whatever the device', async () => {
-  for (const [width, height, device] of [[1280, 720], [1920, 1080, 'tv'], [844, 390, 'phone'], [390, 844, 'portrait']]) {
+  for (const [width, height, device] of [[1280, 720], [1920, 1080], [844, 390, 'phone'], [390, 844, 'portrait']]) {
     const s = await play(`${BOARD} g.builder({ kinds: { archer: {}, cannon: {}, mage: {}, frost: {}, ballista: {}, tesla: {} } }); g.siege({ waves: 4 })`, { config: CONTROLS, device, page: device ? undefined : { width, height } }); await s.run(0.5)
     for (let i = 0; i < 8; i++) {
       await s.eval((g, i) => { void g.builders[0].open(g.boards[0].plots[i]) }, i); await steps(s, 24); assert.equal(await beads(s), 6)
@@ -70,14 +70,14 @@ test('foes are grown before they come, once each; faces share one shader', async
   const r = await s.eval(async (g) => {
     const s = g.sieges[0], probe = g.box({ pos: [0, 40], body: 'none' }).object.geometry?.constructor ?? g.herd.mesh.geometry.constructor, mark = () => new probe().id, come = (k) => { const a = mark(); for (let i = 0; i < 12; i++) s.spawn(k); return mark() - a - 1 }, out = { grunt: come('grunt') }
     await __geco.run(15); for (const k of ['runner', 'bat', 'slime', 'swarm']) out[k] = come(k); for (const e of [...s.foes]) e.remove(); await __geco.run(0.1); for (const [k, x] of [...g.herd.grown]) if (!x.users) { for (const id of x.ids) g.herd.mesh.deleteGeometry(id); g.herd.grown.delete(k) } out.again = come('grunt')
-    g.portrait('panda'); const last = () => Math.max(...g.render.gl.info.programs.map((p) => p.id)), n = last(); g.portrait('fox'); g.portrait('frog'); out.shaders = last() - n; return out
+    g.portrait('panda'); const n = g.render.info.shaders; g.portrait('fox'); g.portrait('frog'); out.shaders = g.render.info.shaders - n; return out
   })
   for (const [k, n] of Object.entries(r)) assert.ok(n <= (k === 'shaders' ? 0 : 1), `${k}: ${n} new`) /* one: the common buffer of all bodies grew */; assert.deepEqual(await s.errors(true), []); await s.close()
 })
 
 test('a board with nine towers and a wave stays within what a weak phone draws; its sun is drawn once', async () => {
   const s = await play(`g.state.gold = 4000; const b = g.board({ paths: [${ROAD}], plots: 9 }), t = g.builder({ kinds: { archer: {}, cannon: {}, mage: {} } }); const s = g.siege({ lives: 99, waves: ['12 grunt'] }); b.plots.forEach((p, i) => t.build(p, ['archer', 'cannon', 'mage'][i % 3])); s.call()`, { config: CONTROLS, device: 'phone' }); await s.run(6)
-  const r = await s.eval((g) => { __geco.draw(); const i = g.render.gl.info.render, sh = g.render.sun.shadow; return { tris: i.triangles, calls: i.calls, one: sh.single, map: [sh.map.width, sh.map.height], ends: sh._cascadeData.map((c) => c.y), parts: sh.getViewportCount() } })
+  const r = await s.eval((g) => { __geco.draw(); const i = g.render.info, sun = g.render.sun; return { tris: i.triangles, calls: i.calls, one: sun.single, map: [sun.size, sun.size], ends: sun.ends.map((c) => c.y), parts: sun.single ? 1 : 2 } })
   assert.ok(r.tris < 300e3, `${r.tris} triangles`); assert.ok(r.calls < 135, `${r.calls} calls`); assert.equal(r.one, true); assert.equal(r.map[0], r.map[1]); assert.equal(r.parts, 2, 'the shaders count two'); assert.deepEqual(await s.errors(true), []); await s.close()
 })
 
@@ -170,10 +170,11 @@ test('elements work together, rows of foes have a name and pay, a lost wave brin
   assert.deepEqual(r.shatter, [28, 20]); assert.ok(r.reels); assert.deepEqual(r.row, [5, 5 * 6 + 3 + 5]); assert.equal(r.lives, 17); assert.match(r.text, /Runner.*Frost/); assert.deepEqual(await s.errors(true), []); await s.close()
 })
 test('whoever goes from thing to thing is told that the gate starts a wave and the castle rings the bell, others where the buttons are', async () => {
-  for (const [device, gate, bell] of [['tv', 'Choose the purple gate to start the wave', 'Ring the bell: choose the castle and press OK'], [undefined, '', 'Ring the bell: press B or click the castle'], ['phone', '', 'Ring the bell: its button is at the top']]) {
-    const s = await play(`${BOARD} g.builder({ kinds: { archer: {} } }); g.siege({ waves: ['1 grunt', '3 grunt', '1 grunt'], power: { label: 'Ring the bell', icon: 'bell', run: () => {} } })`, { config: CONTROLS, device }), hint = () => s.eval(() => document.querySelector('.h-hint:not(.done):not(.out)')?.textContent ?? '')
-    await s.run(1); await s.eval((g) => { g.builders[0].build(g.boards[0].plots[0], 'archer', g.player) }); await s.run(2); assert.equal(await hint(), gate, `${device}`)
-    await s.eval((g) => { const P = g._pickers[0]; P.choose(g.player, P.list().find((e) => e.is('gate') && !e.is('keep'))) }); await s.run(1); assert.deepEqual([await s.eval((g) => g.sieges[0].n), await hint()], [1, '']); await s.eval((g) => { const S = g.sieges[0]; S.todo.length = 0; for (const f of S.foes) f.hurt(1e4); S.call() }); await s.run(0.5); await s.eval((g) => { g.sieges[0].call() }); await s.run(6.5); assert.equal(await hint(), bell, `${device}`)
+  for (const [hand, gate, bell] of [['gamepad', 'Choose the purple gate to start the wave', 'Ring the bell: choose the castle and press A'], [undefined, '', 'Ring the bell: press B or click the castle'], ['phone', '', 'Ring the bell: its button is at the top']]) {
+    const s = await play(`${BOARD} g.builder({ kinds: { archer: {} } }); g.siege({ waves: ['1 grunt', '3 grunt', '1 grunt'], power: { label: 'Ring the bell', icon: 'bell', run: () => {} } })`, { config: CONTROLS, device: hand === 'phone' ? hand : undefined }), hint = () => s.eval(() => document.querySelector('.h-hint:not(.done):not(.out)')?.textContent ?? '')
+    if (hand === 'gamepad') await s.eval((g) => { g.inputs.devices.heard(g.player, 'gamepad') })
+    await s.run(1); await s.eval((g) => { g.builders[0].build(g.boards[0].plots[0], 'archer', g.player) }); await s.run(2); assert.equal(await hint(), gate, `${hand}`)
+    await s.eval((g) => { const P = g._pickers[0]; P.choose(g.player, P.list().find((e) => e.is('gate') && !e.is('keep'))) }); await s.run(1); assert.deepEqual([await s.eval((g) => g.sieges[0].n), await hint()], [1, '']); await s.eval((g) => { const S = g.sieges[0]; S.todo.length = 0; for (const f of S.foes) f.hurt(1e4); S.call() }); await s.run(0.5); await s.eval((g) => { g.sieges[0].call() }); await s.run(6.5); assert.equal(await hint(), bell, `${hand}`)
     await s.eval((g) => { const P = g._pickers[0]; P.choose(g.player, P.list().find((e) => e.is('keep'))) }); await s.run(1); assert.deepEqual([await s.eval((g) => g.sieges[0].rest > 0), await hint()], [true, '']); assert.deepEqual(await s.errors(true), []); await s.close()
   }
 })

@@ -107,7 +107,7 @@ test('a replay reaches back to the moment it is asked for, and shows who is play
 test('the clouds of the second round wear the shader of the first', async () => {
   const s = await play(MATCH('replay: false,', STILL), { config: CONFIG, tool: { seed: 5 } }); await s.run(3)
   const r = await s.eval(async (g) => {
-    const m = g.state.m, coats = () => g.render.gl.info.programs.filter((p) => p.name === 'vehicle').map((p) => p.id), out = [], over = async () => { const l = g.players.map((p) => p.entity); l[2].die(); l[3].die(); await __geco.run(1.6); __geco.draw(); out.push([m.spirits.size, coats().join()]); l[1].die() }
+    const m = g.state.m, coats = () => g.render.gpu.names().filter((n) => n === 'vehicle').length, out = [], over = async () => { const l = g.players.map((p) => p.entity); l[2].die(); l[3].die(); await __geco.run(1.6); __geco.draw(); out.push([m.spirits.size, `${coats()}`]); l[1].die() }
     await over(); const n = m.n; for (let i = 0; i < 40 && (m.n === n || !m.running); i++) await __geco.run(0.5); out.push([m.spirits.size]); await over(); return out
   })
   assert.equal(r[0][0], 2); assert.equal(r[1][0], 0); assert.equal(r[2][0], 2); assert.ok(r[0][1]); assert.equal(r[2][1], r[0][1]); await s.close()

@@ -62,7 +62,7 @@ game({ title: 'Night Watch', play(g) {
 ```
 
 ## Good to know
-- Your own shaders: `...globalUniforms()` and `GLOBAL_PARS` give `gSunDir`, `gSunColor`, `gTime`, `gWind`, `gecoAir(worldPos, cameraPos)` (haze that matches the sky), `gecoOpen(worldPos)` (0 under a roof).
-- `material.defines.GECO_NO_COVER` keeps snow and rain off a material; `object.userData.noRoof = true` makes an object no roof.
+- Your own shaders know the sky: `#include air, open` gives `through(color, at)` (haze that matches it) and `openAt(at)` (0 under a roof); `g.sunDir`, `g.sunColor`, `g.wind` (`./geco docs shaders`).
+- `hook(material, { name: 'dry', flags: { NO_COVER: 1 } })` keeps snow and rain off a material; `object.userData.noRoof = true` makes an object no roof.
 - `look` grades the picture on top of the sky (`./geco docs looks`). Change the time for the mood first, then the look.
 - Lamps hardly show in daylight. Use `time: 'dusk'` or later, or `indoor`.

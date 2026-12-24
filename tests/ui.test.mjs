@@ -136,10 +136,10 @@ test('nothing on the display overlaps, with touch controls and a pause button, o
   assert.deepEqual(await s.errors(), []); await s.close()
 })
 
-test('text is never too small: 13 px on phones, 24 px at 1080p on a TV', async () => {
-  for (const [device, least] of [['phone', 13], ['portrait', 13], ['tv', 24]]) {
-    const s = await title({ device }); await s.run(0.5); const small = () => s.eval((_g, m) => { const px = (e) => parseFloat(getComputedStyle(e).fontSize) * (e.ownerSVGElement ? e.getScreenCTM().a : 1); return [...document.querySelectorAll('.ui *')].filter((e) => [...e.childNodes].some((c) => c.nodeType === 3 && c.data.trim()) && e.getClientRects().length && px(e) < m - 0.1).map((e) => `${e.getAttribute('class')} ${px(e).toFixed(1)} ${e.textContent}`) }, least)
-    assert.deepEqual(await small(), []); for (const open of ['settings', 'howto', 'credits']) { await s.eval((g, o) => { g.ui.shell[o]() }, open); await s.run(0.3); assert.deepEqual(await small(), [], `${device} ${open}`); await key(s, 'Escape'); await s.run(0.2) } await s.close()
+test('text is never too small: 13 px on phones, 24 px in a window of 1080 lines', async () => {
+  for (const [device, least] of [['phone', 13], ['portrait', 13], [undefined, 24]]) {
+    const s = await title(device ? { device } : { page: { width: 1920, height: 1080 } }); await s.run(0.5); const small = () => s.eval((_g, m) => { const px = (e) => parseFloat(getComputedStyle(e).fontSize) * (e.ownerSVGElement ? e.getScreenCTM().a : 1); return [...document.querySelectorAll('.ui *')].filter((e) => [...e.childNodes].some((c) => c.nodeType === 3 && c.data.trim()) && e.getClientRects().length && px(e) < m - 0.1).map((e) => `${e.getAttribute('class')} ${px(e).toFixed(1)} ${e.textContent}`) }, least)
+    assert.deepEqual(await small(), []); for (const open of ['settings', 'howto', 'credits']) { await s.eval((g, o) => { g.ui.shell[o]() }, open); await s.run(0.3); assert.deepEqual(await small(), [], `${device ?? 'large window'} ${open}`); await key(s, 'Escape'); await s.run(0.2) } await s.close()
   }
 })
 
