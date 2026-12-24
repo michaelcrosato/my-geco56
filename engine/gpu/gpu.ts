@@ -26,7 +26,7 @@ export class Gpu {
   /** Counts recordings. */ frame = 1
   /** Draw calls, triangles and passes of the last picture. */ readonly count = { calls: 0, triangles: 0, passes: 0, things: 0 }; readonly shown = { calls: 0, triangles: 0, passes: 0, things: 0 }
   /** Shaders are waited for: while a tool holds the time, or a scene is made ready. In play a thing appears as soon as its shader is there, and nothing stands still. */ patient = false
-  /** Seconds since the scene began, as the renderer says, and the shaders of materials that were first asked for later than a second into it: on a player's machine such a thing shows up a moment late. */ clockNow = 0; readonly late = new Map<string, number>()
+  /** Seconds since the scene began, as the renderer says, and the shaders of materials that were first asked for later than a second into it: on a player's machine such a thing shows up a moment late. */ clockNow = 0; readonly late = new Map<string, number>(); /** @internal what is asked for now is meant for later */ foreseen = false
   /** Milliseconds the card needed for the last picture it told us about; 0 where it cannot say. */ time = 0
   encoder!: GPUCommandEncoder; private layouts = new Map<string, GPUBindGroupLayout>(); private programs = new Map<string, Program>(); private pipes = new Map<string, Pipe>(); private dresses = new Map<Material, Dress>(); private pipeLayouts = new Map<GPUBindGroupLayout, GPUPipelineLayout>()
   readonly eyeBlock: Block = globalsBlock(); private eyeStep = 256; private eyes!: GPUBuffer; private eyeAt = 0
@@ -138,13 +138,14 @@ export class Gpu {
   private pipeLayout(own: GPUBindGroupLayout) { let l = this.pipeLayouts.get(own); if (!l) this.pipeLayouts.set(own, l = this.device.createPipelineLayout({ bindGroupLayouts: [this.layout0, own] })); return l }
   /** What draws a program on a kind of target: made once. */
   pipe(p: Program, own: GPUBindGroupLayout, layout: Layout, state: ReturnType<Dress['state']>, topology: GPUPrimitiveTopology, mirrored: boolean, on: { formats: GPUTextureFormat[]; depthFormat?: GPUTextureFormat; samples: number }, way: Way): Pipe {
-    const key = `${p.id}|${layout.key}|${state.key}|${topology}${mirrored ? '-' : ''}|${on.formats.join()}|${on.depthFormat}|${on.samples}`; let x = this.pipes.get(key); if (x) return x
+    const key = `${p.id}|${layout.key}|${state.key}|${topology}${mirrored ? '-' : ''}|${on.formats.join()}|${on.depthFormat}|${on.samples}`; let x = this.pipes.get(key); if (x && (x.made || !this.patient)) return x
     const depth = on.depthFormat, st = depth?.includes('stencil') ? state.stencil : undefined, flat = !topology.startsWith('triangle'), d: GPURenderPipelineDescriptor = {
       label: `${p.name} (${way})`, layout: this.pipeLayout(own), vertex: { module: p.module, entryPoint: p.vertex, buffers: layout.buffers }, primitive: { topology, frontFace: mirrored ? 'cw' : 'ccw', cullMode: flat ? 'none' : state.cull }, multisample: { count: on.samples },
       ...(depth ? { depthStencil: { format: depth, depthWriteEnabled: state.depthWrite, depthCompare: state.depth, depthBias: flat ? 0 : Math.round(state.bias[0]), depthBiasSlopeScale: flat ? 0 : state.bias[1], ...(st ? { stencilFront: st.face, stencilBack: st.face, stencilReadMask: st.read, stencilWriteMask: st.write } : {}) } } : {}),
       ...(p.fragment ? { fragment: { module: p.module, entryPoint: p.fragment, targets: on.formats.map((format) => ({ format, blend: state.blend, writeMask: state.write })) } } : {}),
     }
-    if (this.clockNow > 1 && way !== 'shadow' && !this.late.has(p.name)) this.late.set(p.name, this.clockNow); x = { made: null }; this.pipes.set(key, x); const it = x
+    if (x) { x.made = this.device.createRenderPipeline(d); return x } // it was asked for in the background, and now somebody waits for it
+    if (this.clockNow > 1 && way !== 'shadow' && !this.foreseen && !this.late.has(p.name)) this.late.set(p.name, this.clockNow); x = { made: null }; this.pipes.set(key, x); const it = x
     if (this.patient) it.made = this.device.createRenderPipeline(d); else it.asked = this.device.createRenderPipelineAsync(d).then((r) => { it.made = r }, (e) => report(new Error(`The shader of "${p.name}" does not fit what it is drawn with: ${e.message}`)))
     return x
   }

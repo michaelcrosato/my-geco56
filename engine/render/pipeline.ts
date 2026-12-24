@@ -197,6 +197,14 @@ export class Pipeline {
       const all = gpu.pending(); let done = 0; for (const p of all) void p.then(() => told?.(++done / all.length)); await Promise.race([Promise.all(all), new Promise((r) => setTimeout(r, most))])
     } finally { gpu.patient = was }
   }
+  /** @internal Asks for the shaders and pictures of things that are not in the scene yet. */
+  async foresee(things: Object3D[], cam: Camera) {
+    const { gpu, drawer } = this, was = gpu.patient; gpu.patient = false; gpu.foreseen = true
+    try {
+      const T = this.targets(...[...this.sets.values()].map((t) => [t.w, t.h] as [number, number]).pop() ?? [2, 2]); gpu.begin(); things.forEach((o, i) => { o.updateMatrixWorld(); drawer.gather(o, false, cam, !i) }); if (things.length) drawer.ready(drawer.on(T.solid), drawer.on({ ...face(T.color), depthFormat: T.depth.made }), [this.quality.shadow > 1600 ? 'depth32float' : 'depth16unorm']); gpu.submit()
+    } finally { gpu.patient = was; gpu.foreseen = false }
+    await Promise.all(gpu.pending())
+  }
   /** Draws how far everything lies from a camera without perspective: 0 near, 1 far. Into a sheet made of depth. */
   heights(scene: Object3D, cam: OrthographicCamera, to: Sheet) {
     const { gpu, casting: C, sight, drawer: D } = this, was = gpu.patient; gpu.patient = true

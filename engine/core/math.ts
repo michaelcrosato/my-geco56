@@ -55,6 +55,8 @@ export class Rng {
     this.a = next(); this.b = next(); this.c = next(); this.d = next()
     for (let i = 0; i < 12; i++) this.next()
   }
+  /** Where the dice stand: whoever puts it back rolls the same numbers again. */
+  get state(): [number, number, number, number] { return [this.a, this.b, this.c, this.d] } set state(s) { [this.a, this.b, this.c, this.d] = s }
   /** 0 up to but not including 1. */
   next = () => {
     const t = (((this.a + this.b) | 0) + this.d) | 0
