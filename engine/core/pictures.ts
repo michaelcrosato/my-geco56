@@ -79,6 +79,8 @@ export class Pictures {
   }
   /** Once more from the file. What is drawn meanwhile shows the tiny copy, or what the graphics card still has. */
   again(p: Picture) { return this.track(this.load(p)) }
+  /** All that the graphics card had, for another one. */
+  resend(): Promise<unknown> { return Promise.all(this.all.filter((p) => p.spent).map((p) => this.again(p))) }
   private track(p: Promise<void>): Promise<void> { const w = p.catch(() => {}).finally(() => { this.busy.delete(w) }); this.busy.add(w); return w }
   /** Resolves when nothing is being unpacked. */ async settled() { while (this.busy.size) await Promise.all(this.busy) }
   /** All together, when none is being unpacked: a graphics driver (NVIDIA, Linux) crashed now and then when the two went on side by side. */

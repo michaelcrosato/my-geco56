@@ -82,7 +82,8 @@ export class Dress {
     if (Object.hasOwn(m, 'onBeforeCompile')) report(new Error(`The material "${m.name || m.type}" has onBeforeCompile, which only WebGL knew.\n  Fix: write the change in WGSL: hook(material, { surface: \`s.albedo *= 0.5;\` }). See: ./geco docs shaders`))
     m.addEventListener('dispose', this.gone)
   }
-  private gone = () => { this.m.removeEventListener('dispose', this.gone); if (this.buffer) this.gpu.pictures.later(this.buffer); this.gpu.forget(this) }
+  /** @internal nobody asks for it any more */ leave() { this.m.removeEventListener('dispose', this.gone) }
+  private gone = () => { this.leave(); if (this.buffer) this.gpu.pictures.later(this.buffer); this.gpu.forget(this) }
   /** The state that may be changed without telling anybody, as one number. */
   private sign(): number {
     const m = this.m as any; let s = m.side * 8 + m.blending; const b = (v: unknown) => { s = s * 2 + (v ? 1 : 0) }
