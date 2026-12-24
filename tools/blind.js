@@ -1,30 +1,26 @@
-// Runs inside the page before a game whose pictures nobody looks at, on machines without a graphics card: a WebGL that takes every
-// call and draws nothing. three.js goes on sorting, culling, writing programs and counting, so every hook runs and the numbers of
-// draw calls and triangles stay true. Only the pixels are missing: what is read back is black, and shaders are not checked.
+// Runs inside the page before a game whose pictures nobody looks at, on machines without a graphics card: a WebGPU that takes every call and draws nothing.
+// The engine goes on sorting, culling, putting shaders together and counting, so every hook runs and the numbers of draw calls and triangles stay true.
+// Only the pixels are missing: what is read back is black. The shaders are kept for the tools, which check them without a card (wgsl.mjs).
 (() => {
-  const GL = WebGL2RenderingContext, nothing = () => {}, thing = () => ({}), yes = () => true, words = () => ''
+  const nothing = () => {}, soon = async () => {}, thing = (x) => ({ label: '', destroy: nothing, ...x }), shaders = new Set()
+  window.__blind = { /** Shaders since the last time. */ shaders: () => { const all = [...shaders]; shaders.clear(); return all } }
   // What an ordinary device offers.
-  const LIMITS = {
-    MAX_TEXTURE_IMAGE_UNITS: 16, MAX_VERTEX_TEXTURE_IMAGE_UNITS: 16, MAX_COMBINED_TEXTURE_IMAGE_UNITS: 32, MAX_TEXTURE_SIZE: 8192, MAX_CUBE_MAP_TEXTURE_SIZE: 8192, MAX_3D_TEXTURE_SIZE: 2048, MAX_ARRAY_TEXTURE_LAYERS: 2048, MAX_RENDERBUFFER_SIZE: 8192,
-    MAX_VERTEX_ATTRIBS: 16, MAX_VERTEX_UNIFORM_VECTORS: 1024, MAX_FRAGMENT_UNIFORM_VECTORS: 1024, MAX_VARYING_VECTORS: 30, MAX_SAMPLES: 4, SAMPLES: 0, MAX_DRAW_BUFFERS: 8, MAX_COLOR_ATTACHMENTS: 8, MAX_UNIFORM_BUFFER_BINDINGS: 24,
-    UNPACK_ROW_LENGTH: 0, UNPACK_IMAGE_HEIGHT: 0, UNPACK_SKIP_PIXELS: 0, UNPACK_SKIP_ROWS: 0, UNPACK_SKIP_IMAGES: 0, VERSION: 'WebGL 2.0', SHADING_LANGUAGE_VERSION: 'WebGL GLSL ES 3.00', VENDOR: 'Geco', RENDERER: 'nobody looks',
+  const limits = {
+    maxTextureDimension1D: 8192, maxTextureDimension2D: 8192, maxTextureDimension3D: 2048, maxTextureArrayLayers: 256, maxBindGroups: 4, maxBindingsPerBindGroup: 1000, maxDynamicUniformBuffersPerPipelineLayout: 8, maxDynamicStorageBuffersPerPipelineLayout: 4, maxSampledTexturesPerShaderStage: 16, maxSamplersPerShaderStage: 16, maxStorageBuffersPerShaderStage: 8, maxStorageTexturesPerShaderStage: 4, maxUniformBuffersPerShaderStage: 12,
+    maxUniformBufferBindingSize: 65536, maxStorageBufferBindingSize: 134217728, minUniformBufferOffsetAlignment: 256, minStorageBufferOffsetAlignment: 256, maxVertexBuffers: 8, maxBufferSize: 268435456, maxVertexAttributes: 16, maxVertexBufferArrayStride: 2048, maxInterStageShaderVariables: 16, maxColorAttachments: 8, maxColorAttachmentBytesPerSample: 32, maxComputeWorkgroupStorageSize: 16384, maxComputeInvocationsPerWorkgroup: 256, maxComputeWorkgroupSizeX: 256, maxComputeWorkgroupSizeY: 256, maxComputeWorkgroupSizeZ: 64, maxComputeWorkgroupsPerDimension: 65535,
   }
-  const EXTENSIONS = {
-    EXT_color_buffer_float: {}, EXT_color_buffer_half_float: {}, OES_texture_float_linear: {}, EXT_texture_filter_anisotropic: { TEXTURE_MAX_ANISOTROPY_EXT: 0x84fe, MAX_TEXTURE_MAX_ANISOTROPY_EXT: 0x84ff }, KHR_parallel_shader_compile: { COMPLETION_STATUS_KHR: 0x91b1 },
-    WEBGL_debug_renderer_info: { UNMASKED_VENDOR_WEBGL: 0x9245, UNMASKED_RENDERER_WEBGL: 0x9246 }, WEBGL_lose_context: { loseContext: nothing, restoreContext: nothing }, WEBGL_multi_draw: { multiDrawArraysWEBGL: nothing, multiDrawElementsWEBGL: nothing, multiDrawArraysInstancedWEBGL: nothing, multiDrawElementsInstancedWEBGL: nothing },
-  }
-  const limits = new Map([...Object.entries(LIMITS).map(([k, v]) => [GL[k], v]), [0x9245, LIMITS.VENDOR], [0x9246, LIMITS.RENDERER], [0x84ff, 16]])
-  /** The calls that somebody waits for an answer from. All others do nothing. */
-  const ANSWERS = {
-    getParameter(k) { return k === GL.VIEWPORT || k === GL.SCISSOR_BOX ? new Int32Array([0, 0, this.canvas.width, this.canvas.height]) : limits.get(k) ?? null }, getContextAttributes() { return this.asked }, getExtension: (n) => EXTENSIONS[n] ?? null, getSupportedExtensions: () => Object.keys(EXTENSIONS),
-    getProgramParameter: (_p, k) => k === GL.ACTIVE_UNIFORMS || k === GL.ACTIVE_ATTRIBUTES || k === GL.ACTIVE_UNIFORM_BLOCKS ? 0 : true, getShaderParameter: yes, getShaderInfoLog: words, getProgramInfoLog: words, getShaderSource: words, getShaderPrecisionFormat: () => ({ precision: 23, rangeMin: 127, rangeMax: 127 }),
-    getUniformLocation: () => null, getAttribLocation: () => -1, getUniformBlockIndex: () => 0, getError: () => 0, isContextLost: () => false, checkFramebufferStatus: () => GL.FRAMEBUFFER_COMPLETE, fenceSync: thing, clientWaitSync: () => GL.ALREADY_SIGNALED, getSyncParameter: () => GL.SIGNALED,
-  }
-  const proto = { get drawingBufferWidth() { return this.canvas.width }, get drawingBufferHeight() { return this.canvas.height } }
-  for (const [k, d] of Object.entries(Object.getOwnPropertyDescriptors(GL.prototype))) if (typeof d.value === 'number') proto[k] = d.value; else if (typeof d.value === 'function' && k !== 'constructor') proto[k] = ANSWERS[k] ?? (k.startsWith('create') ? thing : nothing)
-  const real = HTMLCanvasElement.prototype.getContext, made = new WeakMap()
-  HTMLCanvasElement.prototype.getContext = function (kind, asked) {
-    if (kind !== 'webgl2') return real.call(this, kind, asked)
-    if (!made.has(this)) made.set(this, Object.assign(Object.create(proto), { canvas: this, asked: { alpha: true, antialias: true, depth: true, stencil: false, premultipliedAlpha: true, preserveDrawingBuffer: false, ...asked } })); return made.get(this)
+  const features = new Set(['core-features-and-limits', 'depth32float-stencil8', 'float32-filterable', 'float32-blendable', 'rg11b10ufloat-renderable', 'indirect-first-instance'])
+  const texture = (d) => { const [w, h = 1, n = 1] = Array.isArray(d.size) ? d.size : [d.size.width, d.size.height, d.size.depthOrArrayLayers]; return thing({ label: d.label ?? '', width: w, height: h, depthOrArrayLayers: n, mipLevelCount: d.mipLevelCount ?? 1, sampleCount: d.sampleCount ?? 1, dimension: d.dimension ?? '2d', format: d.format, usage: d.usage, createView: thing }) }
+  const buffer = (d) => thing({ label: d.label ?? '', size: d.size, usage: d.usage, mapState: 'unmapped', mapAsync: soon, unmap: nothing, getMappedRange: (at = 0, n = d.size - at) => new ArrayBuffer(n) })
+  const pass = () => new Proxy({}, { get: () => nothing }), pipeline = (d) => thing({ label: d.label ?? '', getBindGroupLayout: thing }), shader = (d) => { shaders.add(d.code); return thing({ label: d.label ?? '', getCompilationInfo: async () => ({ messages: [] }) }) }
+  const encoder = () => ({ label: '', beginRenderPass: pass, beginComputePass: pass, finish: thing, copyBufferToBuffer: nothing, copyBufferToTexture: nothing, copyTextureToBuffer: nothing, copyTextureToTexture: nothing, clearBuffer: nothing, resolveQuerySet: nothing, pushDebugGroup: nothing, popDebugGroup: nothing, insertDebugMarker: nothing })
+  const device = Object.assign(new EventTarget(), {
+    label: '', features, limits, lost: new Promise(nothing), destroy: nothing, onuncapturederror: null, pushErrorScope: nothing, popErrorScope: async () => null, queue: { label: '', submit: nothing, writeBuffer: nothing, writeTexture: nothing, copyExternalImageToTexture: nothing, onSubmittedWorkDone: soon },
+    createBuffer: buffer, createTexture: texture, createSampler: thing, createBindGroupLayout: thing, createPipelineLayout: thing, createBindGroup: thing, createQuerySet: thing, createShaderModule: shader, createRenderPipeline: pipeline, createComputePipeline: pipeline, createRenderPipelineAsync: async (d) => pipeline(d), createComputePipelineAsync: async (d) => pipeline(d), createCommandEncoder: encoder, createRenderBundleEncoder: () => new Proxy({}, { get: (_, k) => k === 'finish' ? thing : nothing }),
+  })
+  const adapter = { features, limits, info: { vendor: 'geco', architecture: 'nobody looks', device: '', description: '', isFallbackAdapter: false }, requestDevice: async () => device }
+  Object.defineProperty(navigator, 'gpu', { configurable: true, value: { requestAdapter: async () => adapter, getPreferredCanvasFormat: () => 'bgra8unorm', wgslLanguageFeatures: new Set() } })
+  const real = HTMLCanvasElement.prototype.getContext, made = new WeakMap(); HTMLCanvasElement.prototype.getContext = function (kind, ...a) {
+    if (kind !== 'webgpu') return real.call(this, kind, ...a); let c = made.get(this); if (!c) made.set(this, c = { canvas: this, configure: nothing, unconfigure: nothing, getConfiguration: () => null, getCurrentTexture: () => texture({ size: [this.width, this.height], format: 'bgra8unorm' }) }); return c
   }
 })()

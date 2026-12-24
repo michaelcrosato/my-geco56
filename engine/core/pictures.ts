@@ -2,6 +2,7 @@
 import { LinearFilter, LinearMipmapLinearFilter, LinearSRGBColorSpace, ClampToEdgeWrapping, RGFormat, RepeatWrapping, Source, SRGBColorSpace, Texture } from 'three'
 import type { Gpu } from '../gpu/gpu'
 import type { AssetMeta } from './assets'
+import { card } from '../gpu/card'
 import { machine } from './device'
 
 /** MB of graphics memory for all pictures of a game together, and the most pixels along the side of one. */
@@ -47,7 +48,7 @@ export class Pictures {
   constructor(readonly manifest: Record<string, AssetMeta>, quality?: string) { this.quality = quality && quality in ROOM ? quality : machine().name }
   /** Decides how large each picture will be. first gives the first bytes of its file. */
   plan(names: string[], first: (name: string) => Uint8Array, file: (name: string) => Promise<Blob>): Map<string, Picture> {
-    const [most, side] = ROOM[this.quality], room = Math.min(most, ROOM[machine().name][0] * 2) * 2 ** 20, metres = new Map<string, number>() // a phone set to 'high' is still a phone
+    const { packs } = card(), [most, wide] = ROOM[this.quality], side = wide * (packs ? 2 : 1) /* four pixels in the room of one */, room = Math.min(most, ROOM[machine().name][0] * 2) * 2 ** 20, metres = new Map<string, number>() // a phone set to 'high' is still a phone
     // One picture covers so many metres of the things that wear it. People look closest at faces and at what they hold in their hands.
     for (const [key, m] of Object.entries(this.manifest)) {
       if (!m.needs) continue; const [w, h, d] = m.size ?? [0, 0, 0], at = key.startsWith('material:') ? m.tile ?? 2 : Math.sqrt(2 * (w * h + w * d + h * d)) * (m.type === 'character' || m.type === 'creature' ? 2.5 : /hands/.test(key) ? 4 : 1)
@@ -59,7 +60,7 @@ export class Pictures {
       p.magFilter = LinearFilter; p.minFilter = LinearMipmapLinearFilter; p.generateMipmaps = true; p.anisotropy = m.aniso ?? 4; p.onUpdate = () => p.spend()
       if (kind === 'relief' && at && m.linear) p.format = RGFormat // the third number of a normal follows from the other two
       if (at) this.ahead.add(p)
-      return { p, w, h, full, cap: Math.min(1, side * (sky ? 4 : 1) / (full || 1)), at: at ? Math.sqrt(at) * SHARE[kind][0] : 0, least: SHARE[kind][1], bytes: w * h * (p.format === RGFormat ? 2 : 4) * 4 / 3 }
+      return { p, w, h, full, cap: Math.min(1, side * (sky ? 4 : 1) / (full || 1)), at: at ? Math.sqrt(at) * SHARE[kind][0] : 0, least: SHARE[kind][1], bytes: w * h * (packs ? 1 : p.format === RGFormat ? 2 : 4) * 4 / 3 }
     })
     const fit = (fine: number) => { let n = 0; for (const x of list) { const k = x.at ? Math.min(x.cap, Math.max(x.least, fine * x.at) / x.full) : x.cap; x.p.k = k >= 1 || !x.full ? 1 : STEPS.find((s) => s <= k * 1.01) ?? k; n += x.bytes * x.p.k ** 2 } return n }
     // As many pixels to the metre as there is room for.
