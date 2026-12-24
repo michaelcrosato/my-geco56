@@ -5653,6 +5653,11 @@
      "doc": "How many lamps a picture can have at all."
     },
     {
+     "name": "names",
+     "sig": "names(): string[]",
+     "doc": "Their names, in the order in which they were put together."
+    },
+    {
      "name": "next",
      "sig": "next(): number",
      "doc": ""

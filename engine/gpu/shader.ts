@@ -1,6 +1,6 @@
 // What a material is on the graphics card: its values in one buffer, its pictures, and the shaders for every kind of thing that wears it.
 import { AddEquation, AdditiveBlending, AlwaysDepth, BackSide, Color, CustomBlending, DoubleSide, EqualDepth, FrontSide, GreaterDepth, GreaterEqualDepth, LessDepth, LessEqualDepth, Material, Matrix3, MultiplyBlending, NeverDepth, NoBlending, NotEqualDepth, SubtractiveBlending, Vector2, Vector3, type Texture } from 'three'
-import { fail, report } from '../core/errors'
+import { fail, report, warn } from '../core/errors'
 import type { Gpu } from './gpu'
 import type { Pic } from './pictures'
 import { SURFACE } from './surface'
@@ -70,6 +70,12 @@ function valuesOf(m: any): Uniforms {
 }
 const moved = (t: any) => !!t && (t.offset.x !== 0 || t.offset.y !== 0 || t.repeat.x !== 1 || t.repeat.y !== 1 || t.rotation !== 0 || !t.matrixAutoUpdate)
 const LIT = /^Mesh(Standard|Physical|Lambert|Phong|Toon)Material$/, DULL = /^Mesh(Lambert|Phong|Toon)Material$/, KNOWN = /^(Mesh(Standard|Physical|Lambert|Phong|Toon|Basic)|LineBasic|LineDashed|Points|Sprite)Material$/
+/** What three.js materials can be told and this renderer does not draw, each with what does the same here. */
+const UNSEEN: Record<string, string> = {
+  transmission: "For glass: transparent: true, opacity: 0.25, roughness: 0.05, metalness: 0. For what bends the picture behind it: a Shader with '#include behind'.", iridescence: 'Turn s.albedo with the angle in hook(material, { surface }).', anisotropy: 'Lower the roughness instead.',
+  bumpMap: 'Use a normalMap, or turn s.normal in hook(material, { surface }).', displacementMap: 'Move the corners: hook(material, { vertex: `p += n * …;` }).', lightMap: 'Use emissiveMap, or add to s.glow in hook(material, { surface }).', envMap: 'Everything reflects its surroundings by itself. Other ones: g.render.setEnvironment(texture).',
+  specularMap: 'Use roughnessMap and metalnessMap.', gradientMap: "Use the look 'toon'.", clippingPlanes: 'Cut in hook(material, { before: `if (v.at.y > 2.0) { discard; }` }).',
+}
 
 /** A material on the card. */
 export class Dress {
@@ -100,6 +106,7 @@ export class Dress {
   }
   private rebuild() {
     const { gpu } = this, m = this.m as any, hooks: Hook[] = this.own ? [] : m.hooks ?? [], where = `The shader of "${m.name || m.type}"`; this.stamp = gpu.next(); this.programs.clear(); this.late = m.transparent || !!m.userData.late
+    if (!this.own) for (const k in UNSEEN) if (Array.isArray(m[k]) ? m[k].length : m[k]) warn(`The material "${m.name || m.type}" has ${k}, which is not drawn.`, UNSEEN[k])
     const given: Uniforms = {}, code = everything(this.own ? m.code as string : hooks.map((h) => Object.values(h).filter((x) => typeof x === 'string').join('\n')).join('\n')); if (this.own) Object.assign(given, m.uniforms)
     else for (const h of hooks) for (const [k, u] of Object.entries(h.uniforms ?? {})) { if (given[k] && given[k] !== u) fail(`${where}: two hooks bring a value called "${k}".`, 'Give one of them another name.'); given[k] = u }
     const values: Uniforms = this.own ? {} : valuesOf(m), pics: Uniforms = {}, f: Flags = this.flags = { ...(this.own ? m.flags : {}) }
