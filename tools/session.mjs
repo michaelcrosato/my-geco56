@@ -2,7 +2,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import sharp from 'sharp'
-import { build as esbuild } from 'esbuild'
+import { esbuild } from './bundle.mjs'
 import { findPlace, openGame, readMap } from './browser.mjs'
 import { UsageError } from './build.mjs'
 const pilot = ['pilot.js', 'watch.js'].map((f) => fs.readFileSync(path.join(import.meta.dirname, f), 'utf8')).join(';\n')

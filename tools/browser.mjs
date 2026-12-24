@@ -86,12 +86,16 @@ export const patience = async (time) => time * ((await browser()).gpu === 'softw
 export async function roomy(b, games, file, o) {
   const free = await room({ games, mb: fs.statSync(file).size / 1e6, hands: b.gpu === 'software' }); try { const ctx = await b.newContext(o); ctx.on('close', free); return ctx } catch (e) { free(); throw e }
 }
+/** Games that are open, with the moment they were opened. */
+const opened = new Map()
+/** Closes the games opened since a moment (performance.now()): a test that fails leaves its games behind, and all others wait for their places. */
+export const closeSince = (t) => Promise.all([...opened].filter(([, at]) => at >= t).map(([ctx]) => ctx.close().catch(() => {})))
 /** Opens a built game, held still so the tools decide when time passes. Tries again once if the browser itself fails. */
 export async function openGame(built, o = {}) { try { return await open(built, o) } catch (e) { if (over || !/closed|crashed|disconnected/i.test(String(e?.message))) throw e; await closeBrowser().catch(() => {}); return open(built, o) } }
 async function open(built, { device = 'desktop', tool = {}, page: size, query = '', live = false, sees = true, blind = false } = {}) {
   const d = DEVICES[device]; if (!d) throw new UsageError(`There is no device "${device}".`, `Use one of: ${Object.keys(DEVICES).join(', ')}.`)
   const b = await browser(), ctx = await roomy(b, 1, built.file, { viewport: size ?? { width: d.width, height: d.height }, deviceScaleFactor: d.dpr ?? 1, hasTouch: !!d.touch, isMobile: !!d.touch, userAgent: d.ua, reducedMotion: 'no-preference' })
-  const page = await ctx.newPage(), log = [], complaints = []; page.setDefaultTimeout(await patience(30000)); if (blind || !sees) await unseen(page, blind)
+  opened.set(ctx, performance.now()); ctx.on('close', () => opened.delete(ctx)); const page = await ctx.newPage(), log = [], complaints = []; page.setDefaultTimeout(await patience(30000)); if (blind || !sees) await unseen(page, blind)
   const spy = live ? null : await ctx.newCDPSession(page), files = new Map(); spy?.on('Debugger.scriptParsed', (e) => { files.set(e.scriptId, e.url) }); await spy?.send('Debugger.enable', { maxScriptsCacheSize: 0 }) // so that an endless loop can be stopped and found
   page.on('console', (m) => { const t = m.type(); if (t === 'log' || t === 'info') log.push(m.text()); else if ((t === 'error' || t === 'warning') && !/GL Driver Message \(OpenGL, Performance|extension not supported/.test(m.text())) complaints.push(m.text().slice(0, 600)) }); page.on('pageerror', (e) => log.push('PAGE ERROR ' + (e.stack ?? e.message)))
   const cat = loadCatalog(), catalog = { ...Object.fromEntries(cat.kinds.map((k) => [k, cat.names(k)])), icon: Object.keys(cat.icons) }
@@ -114,17 +118,29 @@ async function open(built, { device = 'desktop', tool = {}, page: size, query = 
 }
 
 // ---- turning positions in the built file back into lines of the game's own code ----
-const maps = new Map()
-const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
-/** Reads a source map: its text, or a file. */
+const B64 = new Uint8Array(128); [...'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'].forEach((c, i) => { B64[c.charCodeAt(0)] = i })
+/** The last map from a file: a group of tests opens dozens of games, and nobody asks twice for one of the first. */
+let last
+/** Reads a source map: its text, or a file. Its lines are read only when somebody asks for one: all of them would fill more than a hundred megabytes. */
 export function readMap(given, file = false) {
-  if (file && maps.has(given)) return maps.get(given)
-  const j = JSON.parse(file ? fs.readFileSync(given, 'utf8') : given), lines = []; let src = 0, sl = 0, sc = 0
-  for (const l of j.mappings.split(';')) { let col = 0; const row = []; for (const seg of l.split(',')) { if (!seg) continue; const v = []; let shift = 0, x = 0; for (const ch of seg) { const d = B64.indexOf(ch); x |= (d & 31) << shift; if (d & 32) shift += 5; else { v.push(x & 1 ? -(x >> 1) : x >> 1); shift = x = 0 } } col += v[0]; if (v.length > 3) { src += v[1]; sl += v[2]; sc += v[3]; row.push([col, src, sl, sc]) } } lines.push(row) }
-  const m = { sources: j.sources, lines }; if (file) maps.set(given, m); return m
+  if (file && last?.file === given) return last
+  const { sources, mappings } = JSON.parse(file ? fs.readFileSync(given, 'utf8') : given), m = { file: file && given, sources, text: mappings, /** Where every 256th line begins, and what has been counted up to there. */ marks: [[0, 0, 0, 0]] }; if (file) last = m; return m
+}
+function lineOf(m, row) {
+  const t = m.text, k = Math.min(m.marks.length - 1, row >> 8); let [at, src, sl, sc] = m.marks[k]
+  for (let r = k << 8; ; r++) {
+    if (!(r & 255) && r >> 8 === m.marks.length) m.marks.push([at, src, sl, sc])
+    const out = []; let col = 0, x = 0, shift = 0, n = 0; const v = [0, 0, 0, 0, 0]
+    for (; at < t.length; at++) {
+      const c = t.charCodeAt(at); if (c === 59 || c === 44) { col += v[0]; if (n > 3) { src += v[1]; sl += v[2]; sc += v[3]; if (r === row) out.push([col, src, sl, sc]) } n = 0; v.fill(0); if (c === 59) break; continue }
+      const d = B64[c]; x |= (d & 31) << shift; if (d & 32) shift += 5; else { v[n++] = x & 1 ? -(x >> 1) : x >> 1; x = shift = 0 }
+    }
+    if (at >= t.length) { if (n > 3 && r === row) out.push([col + v[0], src + v[1], sl + v[2], sc + v[3]]); return r === row ? out : [] }
+    if (r === row) return out; at++
+  }
 }
 /** [source, line, column] of a place in the generated code; row counts from 0, column from 1. */
-export function findPlace(m, row, column) { let hit; for (const s of m.lines[row] ?? []) { if (s[0] > column - 1) break; hit = s } return hit && [m.sources[hit[1]], hit[2] + 1, hit[3] + 1] }
+export function findPlace(m, row, column) { let hit; for (const s of row < 0 ? [] : lineOf(m, row)) { if (s[0] > column - 1) break; hit = s } return hit && [m.sources[hit[1]], hit[2] + 1, hit[3] + 1] }
 /** Adds "main.ts:42:7" to an error that came from the game's code. */
 export function mapStack(built, r) {
   if (!r.stack || !built.map) return r.text
