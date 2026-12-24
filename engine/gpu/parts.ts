@@ -286,6 +286,7 @@ fn creased(open: f32, c: vec3f) -> vec3f { let x = ((open * (2.0404 * c - 0.3324
 /// The light that leaves a surface towards the eye. mostly: how much of it came from all around and not from a lamp or the sun, 0..1 (contact shadows may take that away).
 fn shade(surface: Surface, p: Spot, mostly: ptr<function, f32>) -> vec3f {
   var s = surface; let px = floor(p.clip.xy); let bend = max(abs(dpdx(p.flat)), abs(dpdy(p.flat))); s.rough = min(max(s.rough, 0.045) + max3(bend), 1.0); s.coatRough = min(max(s.coatRough, 0.045) + max3(bend), 1.0);
+  let split = dfg(s.rough, saturate(dot(s.normal, p.view))); // before a level smooths what is finer than a pixel: each wave still mirrors as much as its slope says
 #if LEVEL
   let room = lvEnter(&s, p, px); if (room.gone) { return vec3f(0); }
 #endif
@@ -321,8 +322,8 @@ fn shade(surface: Surface, p: Spot, mostly: ptr<function, f32>) -> vec3f {
   var given = vec3f(0); var gleam = vec3f(0);
   if (s.matt > 0.5) { given = around * s.albedo * s.ao; }
   else {
-    let k = dfg(s.rough, nv); let left = 1.0 - (k.x + k.y); let sure = thrown(vec3f(0.04), k, left).x; let body = s.albedo * (1.0 - s.metal); shiny *= 1.0 + f0 * (left / (1.0 - left)); // rough metal throws light to and fro in itself before it lets go of it
-    gleam = mirror(normalize(mix(reflect(-p.view, s.normal), s.normal, pow4(s.rough))), s.rough) * tone * thrown(f0, k, left) * s.env * creased(saturate(pow(nv + s.ao, exp2(-16.0 * s.rough - 1.0)) - 1.0 + s.ao), f0); given = around * body * (1.0 - sure) * creased(s.ao, body);
+    let left = 1.0 - (split.x + split.y); let sure = thrown(vec3f(0.04), split, left).x; let body = s.albedo * (1.0 - s.metal); shiny *= 1.0 + f0 * (left / (1.0 - left)); // rough metal throws light to and fro in itself before it lets go of it
+    gleam = mirror(normalize(mix(reflect(-p.view, s.normal), s.normal, pow4(s.rough))), s.rough) * tone * thrown(f0, split, left) * s.env * creased(saturate(pow(nv + s.ao, exp2(-16.0 * s.rough - 1.0)) - 1.0 + s.ao), f0); given = around * body * (1.0 - sure) * creased(s.ao, body);
   }
   if (s.coat > 0.0) { let cv = saturate(dot(p.flat, p.view)); let k = dfg(s.coatRough, cv); let f = 0.04 * k.x + k.y; let c = mirror(reflect(-p.view, p.flat), s.coatRough) * tone * f * s.env; let keep = 1.0 - s.coat * (0.04 + 0.96 * pow5(1.0 - cv)); dull *= keep; given *= keep; gleam = gleam * keep + c * s.coat; }
   if (s.sheen > 0.0) { given += around * s.sheen * pow(1.0 - nv, 3.0) * s.ao; }
