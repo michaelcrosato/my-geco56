@@ -4,7 +4,7 @@ import { Color, Frustum, Matrix4, Object3D, Vector3 } from 'three'
 import { GROUPS } from '../physics/physics'
 import type { Game, Plugin } from '../game'
 import { Entity } from '../core/entity'
-import { check, fail, pickNamed, suggest, warn } from '../core/errors'
+import { check, fail, pickNamed, suggest, warn, type Word } from '../core/errors'
 import { Rng, clamp, noise2, smooth, toVec, type Place, type Tint } from '../core/math'
 import { GLOBALS } from '../gpu/globals'
 import { BIOMES, type BiomeDef, type BiomeName, type WaterKind } from './biomes'
@@ -44,7 +44,7 @@ export interface PathOptions {
 }
 export interface WorldOptions {
   /** Which landscape. Default 'meadow'. */
-  biome?: BiomeName
+  biome?: Word<BiomeName>
   /** Side of the square people play in, in metres. Default 200. The view goes on far beyond. */
   size?: number
   /** Same seed, same world. Default: the game's seed. */
@@ -152,7 +152,7 @@ class World extends Scenery {
   private dirty = false; private grassAmount: number; private walls: any[] = []; private quality = ''; private image?: WorldMap; private mapped = false; private levels: number | null; /** Made of scanned things? */ readonly real: boolean = false; /** @internal has said that somebody fell under it */ told = false
 
   constructor(readonly g: Game, o: WorldOptions) {
-    const real = o.style === 'real', name = o.biome ?? (real ? 'forest' : 'meadow'), painted = pickNamed(BIOMES, name, 'biome', 'g.world'), b = real ? scanned(g, name, painted) : painted, clock = () => performance.now(); let t = clock(); const lap = (n: string, k: Record<string, number>) => { const u = clock(); k[n] = Math.round((u - t) * 10) / 10; t = u }, timing: Record<string, number> = {}
+    const real = o.style === 'real', name = (o.biome ?? (real ? 'forest' : 'meadow')) as BiomeName, painted = pickNamed(BIOMES, name, 'biome', 'g.world'), b = real ? scanned(g, name, painted) : painted, clock = () => performance.now(); let t = clock(); const lap = (n: string, k: Record<string, number>) => { const u = clock(); k[n] = Math.round((u - t) * 10) / 10; t = u }, timing: Record<string, number> = {}
     const size = o.size ?? 200; if (!(size >= 40 && size <= 1200)) fail(`g.world(): size ${size} is out of range.`, 'Use 40 to 1200 metres; 200 is a good size to walk, 500 to drive.')
     let seed = 2166136261; for (const c of `${o.seed ?? g.seed}/${name}`) seed = Math.imul(seed ^ c.charCodeAt(0), 16777619) >>> 0
     const terrain = new Terrain(g, size), level = o.water === false ? null : typeof o.water === 'number' ? o.water : b.level, spec = o.paths ? o.paths.map((p, i) => { if (!Array.isArray(p) || p.length < 2) fail(`g.world(): paths[${i}] needs at least two points.`, 'Example: paths: [[[0, 0], [20, 10], [40, 0]]].'); return p.map((q) => { const v = toVec(q, new Vector3(), undefined, 'path'); return { x: v.x, z: v.z } }) }) : undefined

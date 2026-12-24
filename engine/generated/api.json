@@ -4098,7 +4098,7 @@
     {
      "name": "push",
      "sig": "push(v: Vector3 | [number, number, number])",
-     "doc": "Adds speed, whatever moves it: e.push([0, 8, 0])."
+     "doc": "Adds speed: e.push([0, 8, 0])."
     },
     {
      "name": "quat",
@@ -6139,7 +6139,7 @@
     {
      "name": "push",
      "sig": "push(v: Vector3)",
-     "doc": "Adds speed, whatever moves it: e.push([0, 8, 0])."
+     "doc": "Adds speed: e.push([0, 8, 0])."
     },
     {
      "name": "radius",
@@ -29131,7 +29131,7 @@
    "doc": ""
   },
   "EntityEvent": {
-   "is": "'incoming' | 'beaten' | 'touch' | 'untouch' | 'impact' | 'hurt' | 'heal' | 'death' | 'remove' | 'land' | 'jump' | 'step' | 'dash' | 'strike' | 'attack' | 'stun' | 'splash' | 'interact' | 'click' | 'pause' | 'resume' | 'resize' | 'controller' | (string & {})",
+   "is": "'incoming' | 'beaten' | 'touch' | 'untouch' | 'impact' | 'hurt' | 'heal' | 'death' | 'remove' | 'land' | 'jump' | 'step' | 'dash' | 'strike' | 'attack' | 'stun' | 'splash' | 'interact' | 'click' | 'pause' | (string & {})",
    "doc": "Any other word is fine as well, for events of your own."
   },
   "Expression": {

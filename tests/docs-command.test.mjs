@@ -17,7 +17,7 @@ const ASKED = {
   // a class is a class, a page is a page
   Ui: ['panel(', 'theme('], Audio: ['duck('], Fx: ['FxOptions:'], Assets: ['texture('], Physics: ['gravity'], Sky: ['strike('], Match: ['left'], Hud: ['boss('], World: ['flatten('], Lamp: ['color', 'power', 'range'], Door: ['open(', 'close('], LevelRoom: ['center', 'kind', 'cells'], Pilot: ['goTo('], Entity: ['heal(', 'addTag('], Inputs: ['bindings('], ui: ['# Interface'],
   // types and their words
-  Wave: ["'tri'"], CellKind: ["'pillar'"], BiomeName: ["'meadow'"], LookName: ["'storybook'"], ThemeName: ["'candy'"], RecipeOptions: ['wave?', "'tri'", "'vibes'"], BodyOptions: ["'kinematic'"], HudGoalOptions: ['HudGoalOptions:', 'done?'], globalUniforms: ["from 'geco'"], vec: ["from 'geco'"],
+  Wave: ["'tri'"], CellKind: ["'pillar'"], BiomeName: ["'meadow'"], LookName: ["'storybook'"], ThemeName: ["'candy'"], RecipeOptions: ['wave?', "'tri'", "'vibes'"], BodyOptions: ["'kinematic'"], HudGoalOptions: ['HudGoalOptions:', 'done?'], hook: ["from 'geco'"], Shader: ['WGSL'], 'own shader': ['# Shaders'], 'how do I write a shader': ['docs shaders'], onBeforeCompile: ['# Shaders'], 'THREE.ShaderMaterial': ['# Shaders'], WebGLRenderTarget: ['# Shaders'], prepare: ['g.prepare'], vec: ["from 'geco'"],
   // names that do not exist
   FxRecipe: ['FxRecipeOptions:'], MenuItem: ['MenuItemOptions:'], MenuConfig: ['MenuOptions:'], MinimapOptions: ['HudMinimapOptions:'], TextOptions: ['HudTextOptions:'], HtmlOptions: ['HudHtmlOptions:'], WinOptions: ['EndOptions:'], PanelOptions: ['Ui.panel('], BannerOptions: ['HudBannerOptions:', 'hold?'], CameraShotOptions: ['CameraRig.shot('], ModelOptions: ['SculptOptions:'],
   MatOptions: ['g.mat('], LookOptions: ['g.look('], TintLike: ['Tint:'], AudioEngine: ['Audio.engine('], QualitySettings: ['Quality:'], LevelItem: ['LevelOptions:'], Pointer: ['ground: Vector3'], 'Autopilot.tap': ['goTo'], 'g.charcter': ['CharacterOptions:'], HudAt: ['HudAnchor'],
@@ -40,7 +40,7 @@ test('every question of the trials has its answer', () => {
   assert.deepEqual(bad, [], bad.join('\n'))
 })
 test('answers are short', () => {
-  const big = Object.keys(ASKED).map((q) => [q, docs(q).length]).filter(([q, n]) => n > (q === 'ui' ? 6500 : 5700)); assert.deepEqual(big, [])
+  const big = Object.keys(ASKED).map((q) => [q, docs(q).length]).filter(([q, n]) => n > (/^(ui|onBeforeCompile|THREE\.ShaderMaterial|WebGLRenderTarget)$/.test(q) ? 6500 /* a whole page */ : 5700)); assert.deepEqual(big, [])
   assert.ok(docs('g').length < 4200, `docs g: ${docs('g').length}`); assert.ok(docs('').length < 4200)
   assert.ok(docs('g.prop PropOptions EntityOptions').split('Keeps').length <= 2)
 })
