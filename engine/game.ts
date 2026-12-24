@@ -65,6 +65,8 @@ export interface GameConfig {
   seed?: number | string
 }
 
+/** three.js leaves shadows off, and most who add a thing of their own forget them. Whoever has thought of them is left alone. */
+function throwShadows(object: Object3D) { let own = false; const all: any[] = []; object.traverse((x: any) => { own ||= x.castShadow; if (x.isMesh) all.push(x) }); if (!own) for (const x of all) x.castShadow = [x.material].flat().some((m) => m && !m.transparent && !m.isShader && m.type !== 'MeshBasicMaterial') }
 /** The whole game, passed to every scene as g. */
 export class Game {
   /** The three.js scene. Add anything you like to it; it is emptied when the scene changes. */
@@ -159,13 +161,13 @@ export class Game {
       lists.forEach((l, i) => { l.length = long[i] }); this.rng.state = dice; forget(); g.sfx = sfx; g.fx = fx
     }
   }
-  /** Puts your own three.js object in the world as an entity, with a body if you ask for one. */
+  /** Puts your own three.js object in the world as an entity, with a body if you ask for one. What is solid and lit throws a shadow, unless you say shadow: false or have set castShadow on some of it yourself. */
   add(object: Object3D, o: PropOptions & Steered): Hero
-  add(object: Object3D, o?: EntityOptions & BodyOptions): Entity
+  add(object: Object3D, o?: EntityOptions & BodyOptions & { /** Throws a shadow. Default true. 'drop' adds a soft round one straight below. */ shadow?: boolean | 'drop' }): Entity
   add(object: Object3D, o: EntityOptions & BodyOptions = {}): Entity {
     if (!object?.isObject3D) fail('g.add() needs a three.js object.', 'Example: g.add(new THREE.Mesh(geometry, material), { pos: [0, 1, 0], body: "dynamic" }).')
     check(o, 'PropOptions', 'g.add'); if ((o as PropOptions).control !== undefined) return this._hero(o, () => object, 'g.add'); legless(o, 'g.add')
-    const e = new Entity(this, o, object)
+    const { shadow } = o as PropOptions; if (shadow !== false) throwShadows(object); const e = new Entity(this, o, object); if (shadow === 'drop') e.dropShadow = true
     if (o.body && o.body !== 'none') this.physics.add(e, o)
     return e
   }

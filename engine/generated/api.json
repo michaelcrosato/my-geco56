@@ -4361,8 +4361,8 @@
    "members": [
     {
      "name": "add",
-     "sig": "add(object: Object3D, o: PropOptions & Steered): Hero  or  add(object: Object3D, o?: EntityOptions & BodyOptions): Entity",
-     "doc": "Puts your own three.js object in the world as an entity, with a body if you ask for one.",
+     "sig": "add(object: Object3D, o: PropOptions & Steered): Hero  or  add(object: Object3D, o?: EntityOptions & BodyOptions & { /** Throws a shadow. Default true. 'drop' adds a soft round one straight below. */ shadow?: boolean | 'drop' }): Entity",
+     "doc": "Puts your own three.js object in the world as an entity, with a body if you ask for one. What is solid and lit throws a shadow, unless you say shadow: false or have set castShadow on some of it yourself.",
      "file": "engine/game.ts"
     },
     {
@@ -5078,6 +5078,12 @@
      "sig": "portrait(of: Creature | CreatureKind | CreatureLookOptions, o?: PortraitOptions): string",
      "doc": "A picture of a creature for menus, cards and speech boxes, as the src of an image: g.portrait('panda', { expression: 'joy' }).",
      "file": "engine/char/creature.ts"
+    },
+    {
+     "name": "prepare",
+     "sig": "prepare(make: () => unknown): Promise<void>",
+     "doc": "Gets ready what shows up later in the scene, so that it does not come a moment late then: g.prepare(() => { boss([0, 0, 40]); g.prop('chest') }). What the function makes is taken away again at once. Nobody sees or hears it, and dice and timers stand as before; points and notes of your own you must leave alone in it.",
+     "file": "engine/game.ts"
     },
     {
      "name": "problems",
@@ -10018,6 +10024,11 @@
      "name": "shuffle",
      "sig": "shuffle(list: T[]): T[]",
      "doc": ""
+    },
+    {
+     "name": "state",
+     "sig": "state: [number, number, number, number]",
+     "doc": "Where the dice stand: whoever puts it back rolls the same numbers again."
     },
     {
      "name": "weighted",
