@@ -40,9 +40,9 @@ export const PASSES = {
   compose: () => effect('compose', /* wgsl */`#include eyespace, air
 fn taken(p: vec2i) -> vec4f {
 #if MANY
-  var s = vec4f(0); var w = 0.0; for (var i = 0; i < 4; i++) { let c = min(textureLoad(tScene, p, i), vec4f(500)); let k = 1.0 / (1.0 + max3(c.rgb)); s += vec4f(c.rgb * k, c.a * k); w += k; } return s / w;
+  var s = vec4f(0); var w = 0.0; for (var i = 0; i < 4; i++) { let c = min(sound(textureLoad(tScene, p, i)), vec4f(500)); let k = 1.0 / (1.0 + max3(c.rgb)); s += vec4f(c.rgb * k, c.a * k); w += k; } return s / w;
 #else
-  return textureLoad(tScene, p, 0);
+  return sound(textureLoad(tScene, p, 0));
 #endif
 }
 fn paint(uv: vec2f, px: vec2f) -> vec4f {
@@ -51,21 +51,19 @@ fn paint(uv: vec2f, px: vec2f) -> vec4f {
   let at = (g.toWorld * vec4f(eyeAt(uv, z), 1)).xyz; let a = mix(1.0, pow(s / w, m.amount), (1.0 - airAmount(at, g.eye)) * saturate(c.a)); return vec4f(c.rgb * mix(vec3f(a), pow(vec3f(a), vec3f(0.86, 0.96, 0.92)), 0.7), keep);
 }`, { tScene: pic(), tAo: pic(), step: v2(), amount: u(1), blank: u(0) }),
   ao: () => effect('contact shadows', /* wgsl */`#include eyespace
-/// A depth belongs to the middle of its pixel.
-fn middle(q: vec2f) -> vec2f { return (floor(q * g.size) + 0.5) * g.texel; }
-fn placeAt(q: vec2f) -> vec3f { let at = middle(q); return eyeAt(at, behindDepth(at)); }
+/// The place that a pixel shows: its depth belongs to its middle, and read as if it lay beside it flat ground would become steps that darken each other.
+fn placeAt(q: vec2f) -> vec3f { let t = (floor(q * g.size) + 0.5) * g.texel; return eyeAt(t, behindDepth(t)); }
 fn paint(uv: vec2f, px: vec2f) -> vec4f {
-  let z = behindDepth(uv); if (isSky(z)) { return vec4f(1, 0, 0, 1); }
-  let p = placeAt(uv); let e = m.step; let l = placeAt(uv - vec2f(e.x, 0)); let r = placeAt(uv + vec2f(e.x, 0)); let b = placeAt(uv + vec2f(0, e.y)); let t = placeAt(uv - vec2f(0, e.y));
+  let p = placeAt(uv); let z = -p.z; if (isSky(z)) { return vec4f(1, 0, 0, 1); }
+  let e = m.step; let l = placeAt(uv - vec2f(e.x, 0)); let r = placeAt(uv + vec2f(e.x, 0)); let b = placeAt(uv + vec2f(0, e.y)); let t = placeAt(uv - vec2f(0, e.y));
   let n = normalize(cross(select(r - p, p - l, abs(l.z - p.z) < abs(r.z - p.z)), select(t - p, p - b, abs(b.z - p.z) < abs(t.z - p.z)))); let v = normalize(-p);
   let q4 = vec2i(px) & vec2i(3); let noise = f32(((q4.x + q4.y) & 3) * 4 + q4.x) / 16.0 + 0.03; let noise2 = f32((q4.y - q4.x) & 3) * 0.25 + 0.125;
-  let rad = m.radius * (1.0 + min(2.0, z * 0.02)); var sr = 0.5 * rad * vec2f(g.proj[0][0], g.proj[1][1]) / z; let wide = sr.y / e.y; if (wide < 1.5) { return vec4f(1, z, 0, 1); } sr *= min(1.0, 90.0 / wide); var vis = 0.0; let here = middle(uv);
-  let first = max(0.03, 1.3 * g.texel.y / sr.y); // the first step leads out of the pixel itself: with the same depth it would seem to stand upright, and flat ground far off would shade itself in stripes
+  let rad = m.radius * (1.0 + min(2.0, z * 0.02)); var sr = 0.5 * rad * vec2f(g.proj[0][0], g.proj[1][1]) / z; let wide = sr.y / e.y; if (wide < 1.5) { return vec4f(1, z, 0, 1); } sr *= min(1.0, 90.0 / wide); let least = 1.3 / min(wide, 90.0); var vis = 0.0; // the nearest look goes to another pixel than this one, which says nothing about its surroundings
   for (var s = 0; s < 3; s++) {
     let phi = (f32(s) + noise) * PI / 3.0; let dir = vec2f(cos(phi), sin(phi)); let dv = vec3f(dir, 0); let ortho = dv - dot(dv, v) * v; let axis = normalize(cross(dv, v)); let pn = n - axis * dot(n, axis); let pl = length(pn); let cn = clamp(dot(pn, v) / max(pl, 1e-4), -1.0, 1.0); let na = sign(dot(ortho, pn)) * acos(cn);
     var hc = vec2f(-1); for (var side = 0; side < 2; side++) { for (var i = 0; i < 5; i++) {
-      var k = (f32(i) + noise2) / 5.0; k = k * k + first; let q = here + select(-1.0, 1.0, side == 0) * vec2f(dir.x, -dir.y) * sr * k; if (any(q < vec2f(0)) || any(q > vec2f(1))) { continue; }
-      let sp = placeAt(q) - p; let len = length(sp); let fade = clamp(1.0 - (len - rad * 0.4) / (rad * 0.6), 0.0, 1.0); let c = mix(-1.0, dot(sp, v) / max(len, 1e-4), fade); hc[side] = max(hc[side], c);
+      var k = (f32(i) + noise2) / 5.0; k = mix(least, 1.0, k * k); let q = uv + select(-1.0, 1.0, side == 0) * vec2f(dir.x, -dir.y) * sr * k; if (any(q < vec2f(0)) || any(q > vec2f(1))) { continue; }
+      let sp = placeAt(q) - p; let len = length(sp); if (len < 1e-5) { continue; } let fade = clamp(1.0 - (len - rad * 0.4) / (rad * 0.6), 0.0, 1.0); let c = mix(-1.0, dot(sp, v) / max(len, 1e-4), fade); hc[side] = max(hc[side], c);
     } }
     let h1 = na + clamp(acos(clamp(hc.x, -1.0, 1.0)) - na, -PI / 2.0, PI / 2.0); let h2 = na + clamp(-acos(clamp(hc.y, -1.0, 1.0)) - na, -PI / 2.0, PI / 2.0); let sn = sin(na); vis += pl * 0.25 * ((cn + 2.0 * h1 * sn - cos(2.0 * h1 - na)) + (cn + 2.0 * h2 * sn - cos(2.0 * h2 - na)));
   }
@@ -73,15 +71,15 @@ fn paint(uv: vec2f, px: vec2f) -> vec4f {
 }`, { step: v2(), radius: u(1) }),
   /** Blurs along one direction without crossing the rim of things. */
   soften: () => effect('soften', /* wgsl */`
-fn paint(uv: vec2f, px: vec2f) -> vec4f { // one over the depth: that is what changes evenly along a flat surface
-  let c = textureSampleLevel(tMap, tMapS, uv, 0); var s = c.r; var w = 1.0; let n = 1.0 / max(c.g, 1e-3); let l = n - 1.0 / max(textureSampleLevel(tMap, tMapS, uv - m.dir, 0).g, 1e-3); let r = 1.0 / max(textureSampleLevel(tMap, tMapS, uv + m.dir, 0).g, 1e-3) - n; let slope = select(r, l, abs(l) < abs(r)); // follow the slope of the surface
-  for (var i = -2; i <= 2; i++) { if (i == 0) { continue; } let t = textureSampleLevel(tMap, tMapS, uv + m.dir * f32(i), 0); let k = exp(-abs(1.0 / max(t.g, 1e-3) - n - slope * f32(i)) / (0.012 * n + 0.01 * n * n)) * select(1.0, 0.5, abs(i) == 2); s += t.r * k; w += k; } return vec4f(s / w, c.g, 0, 1);
+fn paint(uv: vec2f, px: vec2f) -> vec4f {
+  let c = textureSampleLevel(tMap, tMapS, uv, 0); var s = c.r; var w = 1.0; let l = textureSampleLevel(tMap, tMapS, uv - m.dir, 0).rg; let r = textureSampleLevel(tMap, tMapS, uv + m.dir, 0).rg; let slope = select(r.g - c.g, c.g - l.g, abs(l.g - c.g) < abs(r.g - c.g)); // follow the slope of the surface
+  for (var i = -2; i <= 2; i++) { if (i == 0) { continue; } let t = textureSampleLevel(tMap, tMapS, uv + m.dir * f32(i), 0); let k = exp(-abs(t.g - c.g - slope * f32(i)) / (0.012 * c.g + 0.01)) * select(1.0, 0.5, abs(i) == 2); s += t.r * k; w += k; } return vec4f(s / w, c.g, 0, 1);
 }`, { tMap: pic(), dir: v2() }),
   copy: () => effect('copy', /* wgsl */`fn paint(uv: vec2f, px: vec2f) -> vec4f { return textureSampleLevel(tMap, tMapS, uv, 0); }`, { tMap: pic() }),
   /** Alpha becomes 1: from here on it says how much of the solid scene still shows. */
   blank: () => effect('blank', /* wgsl */`fn paint(uv: vec2f, px: vec2f) -> vec4f { return vec4f(0, 0, 0, 1); }`, {}, { blending: 5, blendSrc: 200, blendDst: 201, blendSrcAlpha: 201, blendDstAlpha: 200 }),
   down: () => effect('half', /* wgsl */`
-fn s(uv: vec2f, x: f32, y: f32) -> vec3f { return min(textureSampleLevel(tMap, tMapS, uv + vec2f(x, y) * m.step, 0).rgb, vec3f(60)); }
+fn s(uv: vec2f, x: f32, y: f32) -> vec3f { return min(sound(textureSampleLevel(tMap, tMapS, uv + vec2f(x, y) * m.step, 0)).rgb, vec3f(60)); }
 fn k(c: vec3f) -> f32 { return 1.0 / (1.0 + max3(c)); }
 fn paint(uv: vec2f, px: vec2f) -> vec4f {
   let a = s(uv, -2, 2); let b = s(uv, 0, 2); let c = s(uv, 2, 2); let d = s(uv, -2, 0); let e = s(uv, 0, 0); let f = s(uv, 2, 0); let g1 = s(uv, -2, -2); let h = s(uv, 0, -2); let i = s(uv, 2, -2); let j = s(uv, -1, 1); let l = s(uv, 1, 1); let m1 = s(uv, -1, -1); let n = s(uv, 1, -1); var r: vec3f; var mean: f32; // alpha carries the logarithm of the brightness down to the light meter
@@ -103,21 +101,21 @@ fn paint(uv: vec2f, px: vec2f) -> vec4f {
   let was = max(textureLoad(tPrev, vec2i(0), 0).rg, vec2f(1e-4)); return vec4f(exp(mix(log(was), log(max(vec2f(l, p), vec2f(1e-4))), m.speed)), 0, 1);
 }`, { tMap: pic(), tPrev: pic(), speed: u(1) }),
   rayMask: () => effect('sun mask', /* wgsl */`#include eyespace
-fn paint(uv: vec2f, px: vec2f) -> vec4f { let q = (uv - m.sunAt) * vec2f(m.aspect, 1); return vec4f(select(vec3f(0), min(textureSampleLevel(tMap, tMapS, uv, 0).rgb, vec3f(6)) * exp(-dot(q, q) * 5.0), isSky(behindDepth(uv))), 1); }`, { tMap: pic(), sunAt: v2(), aspect: u(1) }),
+fn paint(uv: vec2f, px: vec2f) -> vec4f { let q = (uv - m.sunAt) * vec2f(m.aspect, 1); return vec4f(select(vec3f(0), min(sound(textureSampleLevel(tMap, tMapS, uv, 0)).rgb, vec3f(6)) * exp(-dot(q, q) * 5.0), isSky(behindDepth(uv))), 1); }`, { tMap: pic(), sunAt: v2(), aspect: u(1) }),
   rayBlur: () => effect('sun rays', /* wgsl */`
 fn paint(uv: vec2f, px: vec2f) -> vec4f { let dir = (m.sunAt - uv) * m.stride; let n = dots(floor(px)); var r = vec3f(0); var w = 0.0; for (var i = 0; i < 12; i++) { let k = 1.0 - f32(i) / 14.0; r += textureSampleLevel(tMap, tMapS, uv + dir * (f32(i) + n), 0).rgb * k; w += k; } return vec4f(r / w, 1); }`, { tMap: pic(), sunAt: v2(), stride: u(0.02) }),
   /** Beams of sunlight: walks from the eye into the picture and asks the shadow map, step by step, whether the air there is lit. */
   beams: () => effect('beams', /* wgsl */`#include eyespace, sun
 fn paint(uv: vec2f, px: vec2f) -> vec4f {
-  let z = behindDepth(uv); let p = eyeAt(uv, z); let len = length(p); let far = min(len, g.sunCas[1].y * 1.1); let ahead = z / len; var sum = 0.0; var last = 0.0; var T = 1.0; let dir = (g.toWorld * vec4f(p / len, 0)).xyz; let q = vec2i(px) & vec2i(3); let j = (f32(((q.x + q.y) & 3) * 4 + q.x) + 0.5) / 16.0;
+  let z = behindDepth(uv); let p = eyeAt(uv, z); let len = length(p); let far = min(len, min(g.sunParts.y, 110.0) * 1.1); let ahead = z / len; var sum = 0.0; var last = 0.0; var T = 1.0; let dir = (g.toWorld * vec4f(p / len, 0)).xyz; let q = vec2i(px) & vec2i(3); let j = (f32(((q.x + q.y) & 3) * 4 + q.x) + 0.5) / 16.0;
   for (var i = 0; i < 16; i++) { var t = (f32(i) + j) / 16.0; t = far * t * (0.35 + 0.65 * t); let w = g.eye + dir * t; let up = w.y - g.fog.z; let lit = sunPlain(w, t * ahead); let dens = m.dust + g.fog.x * exp(clamp(-up * g.fog.y, -10.0, 1.0)) + g.fogMix.z * exp(clamp(-up * g.fogMix.w, -10.0, 1.0)); let dt = t - last; last = t; sum += lit * dens * dt * T; T *= exp(-dens * dt); }
   let c = max(dot(dir, g.sunDir), 0.0); return vec4f(sum * (0.12 + 0.35 * c * c + 0.9 * pow(c, 9.0)) * select(1.0, 0.4, isSky(z)), z, 0, 1);
 }`, { dust: u(0) }),
   dof: () => effect('focus', /* wgsl */`#include eyespace
 fn coc(q: vec2f) -> f32 { let z = behindDepth(q); return clamp((abs(z - m.focus.x) - m.focus.y * 0.35) / (m.focus.y + z * 0.35), 0.0, 1.0) * m.focus.z; }
 fn paint(uv: vec2f, px: vec2f) -> vec4f {
-  let c0 = coc(uv); var r = textureSampleLevel(tMap, tMapS, uv, 0).rgb; var w = 1.0; var a = dots(floor(px)) * 6.28;
-  for (var i = 1; i < 40; i++) { let rr = sqrt(f32(i) / 40.0); a += 2.39996; let q = uv + vec2f(cos(a), sin(a) * m.aspect) * rr * 0.014; let c = coc(clamp(q, vec2f(0), vec2f(1))); let k = smoothstep(rr - 0.15, rr + 0.05, max(c, min(c0, c + 0.35))) + 1e-4; r += min(textureSampleLevel(tMap, tMapS, q, 0).rgb, vec3f(24)) * k; w += k; } return vec4f(r / w, c0);
+  let c0 = coc(uv); var r = sound(textureSampleLevel(tMap, tMapS, uv, 0)).rgb; var w = 1.0; var a = dots(floor(px)) * 6.28;
+  for (var i = 1; i < 40; i++) { let rr = sqrt(f32(i) / 40.0); a += 2.39996; let q = uv + vec2f(cos(a), sin(a) * m.aspect) * rr * 0.014; let c = coc(clamp(q, vec2f(0), vec2f(1))); let k = smoothstep(rr - 0.15, rr + 0.05, max(c, min(c0, c + 0.35))) + 1e-4; r += min(sound(textureSampleLevel(tMap, tMapS, q, 0)).rgb, vec3f(24)) * k; w += k; } return vec4f(r / w, c0);
 }`, { tMap: pic(), focus: v3(), aspect: u(1) }),
   /** Where ink lines would be. Its smaller copies tell how crowded they are, so ink does not clot in leaves and far detail. */
   ink: () => effect('ink', /* wgsl */`#include eyespace
@@ -141,7 +139,7 @@ fn agx(x: vec3f) -> vec3f {
 }
 fn neutral(x: vec3f) -> vec3f { let low = min(x.r, min(x.g, x.b)); let c = x - select(0.04, low - 6.25 * low * low, low < 0.08); let p = max3(c); if (p < 0.76) { return c; } let n = 1.0 - 0.0576 / (p + 0.24 - 0.76); return mix(c * (n / p), vec3f(n), 1.0 - 1.0 / (0.15 * (p - n) + 1.0)); }
 fn punch(c: vec3f) -> vec3f { let x = c * 1.12; let l = bright(x); return film(max(l + (x - l) * mix(1.18, 1.0, smoothstep(0.5, 3.0, l)), vec3f(0))); }
-fn at(q: vec2f) -> vec4f { return textureSampleLevel(tMap, tMapS, q, 0); }
+fn at(q: vec2f) -> vec4f { return sound(textureSampleLevel(tMap, tMapS, q, 0)); }
 fn seen(q: vec2f) -> vec3f {
   var c = at(q).rgb; if (m.on.x > 0.5) { let e = 1.6 / m.res; let d = 0.25 * (textureSampleLevel(tDof, tDofS, q + e * vec2f(0.4, 1), 0) + textureSampleLevel(tDof, tDofS, q + e * vec2f(-1, 0.4), 0) + textureSampleLevel(tDof, tDofS, q + e * vec2f(-0.4, -1), 0) + textureSampleLevel(tDof, tDofS, q + e * vec2f(1, -0.4), 0)); c = mix(c, d.rgb, smoothstep(0.04, 0.3, d.a)); } return c;
 }

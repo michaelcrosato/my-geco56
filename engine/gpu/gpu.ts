@@ -26,7 +26,7 @@ export class Gpu {
   /** Counts recordings. */ frame = 1
   /** Draw calls, triangles and passes of the last picture. */ readonly count = { calls: 0, triangles: 0, passes: 0, things: 0 }; readonly shown = { calls: 0, triangles: 0, passes: 0, things: 0 }
   /** Shaders are waited for: while a tool holds the time, or a scene is made ready. In play a thing appears as soon as its shader is there, and nothing stands still. */ patient = false
-  /** Seconds since the scene began, as the renderer says, and the shaders of materials that were first asked for later than a second into it: on a player's machine such a thing shows up a moment late. */ clockNow = 0; readonly late = new Map<string, number>()
+  /** Seconds since the scene began, as the renderer says, and the shaders of materials that were first asked for later than a second into it: on a player's machine such a thing shows up a moment late. */ clockNow = 0; readonly late = new Map<string, number>(); /** @internal what is asked for now is meant for later */ foreseen = false
   /** Milliseconds the card needed for the last picture it told us about; 0 where it cannot say. */ time = 0
   encoder!: GPUCommandEncoder; private layouts = new Map<string, GPUBindGroupLayout>(); private programs = new Map<string, Program>(); private pipes = new Map<string, Pipe>(); private dresses = new Map<Material, Dress>(); private pipeLayouts = new Map<GPUBindGroupLayout, GPUPipelineLayout>()
   readonly eyeBlock: Block = globalsBlock(); private eyeStep = 256; private eyes!: GPUBuffer; private eyeAt = 0
@@ -45,7 +45,7 @@ export class Gpu {
     const V = GPUShaderStage.VERTEX, F = GPUShaderStage.FRAGMENT, C = GPUShaderStage.COMPUTE, gl = card.kind === 'webgl2', tex = (binding: number, viewDimension: GPUTextureViewDimension, sampleType: GPUTextureSampleType = 'float') => ({ binding, visibility: V | F, texture: { viewDimension, sampleType } })
     this.layout0 = d.createBindGroupLayout({ label: 'globals', entries: [
       { binding: 0, visibility: V | F | C, buffer: { hasDynamicOffset: true, minBindingSize: this.eyeBlock.size * 4 } }, { binding: 1, visibility: V | F, buffer: { type: 'read-only-storage' } }, { binding: 2, visibility: V, buffer: { type: 'read-only-storage' } }, { binding: 3, visibility: F, buffer: { type: gl ? 'uniform' : 'read-only-storage' } }, ...(gl ? [] : [{ binding: 4, visibility: F, buffer: { type: 'read-only-storage' as const } }]),
-      tex(5, '2d-array', 'depth'), { binding: 6, visibility: V | F, sampler: { type: 'comparison' } }, tex(7, '2d-array', 'depth'), tex(8, 'cube'), { binding: 10, visibility: V | F, sampler: {} }, { binding: 11, visibility: V | F, sampler: {} }, tex(12, '2d'), tex(13, '2d'), tex(14, '2d'), tex(15, '2d'), tex(16, '2d', 'depth'),
+      tex(5, '2d-array', 'depth'), { binding: 6, visibility: V | F, sampler: { type: 'comparison' } }, tex(7, '2d-array', 'depth'), tex(8, 'cube'), { binding: 10, visibility: V | F, sampler: {} }, { binding: 11, visibility: V | F, sampler: {} }, { binding: 17, visibility: V | F, sampler: { type: 'non-filtering' } }, tex(12, '2d'), tex(13, '2d'), tex(14, '2d'), tex(15, '2d'), tex(16, '2d', 'depth'),
     ] })
     this.thingsOn = this.bonesOn = this.lampList = this.lampGrid = undefined as any; this.grow(this.things.length / OBJ); this.growBones(this.bones.length / 4); this.lamps(new Float32Array(24), new Uint32Array(16))
     if (d.features.has('timestamp-query')) try { this.queries = { set: d.createQuerySet({ type: 'timestamp', count: 2 }), out: d.createBuffer({ size: 16, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC }), read: d.createBuffer({ size: 16, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }), busy: false } } catch { /* it cannot say */ }
@@ -109,7 +109,7 @@ export class Gpu {
     const views = [s.sunMap ?? this.blank('texture_depth_2d_array').view, s.lampMap ?? this.blank('texture_depth_2d_array').view, pic.env.view, pic.air.view, pic.cloud.view, pic.roof.view, s.sceneColor ?? this.blank('texture_2d<f32>').view, s.sceneDepth ?? this.blank('texture_depth_2d').view], key = views.map((v) => this.id(v)).join()
     let g = this.groups0.get(key); if (g) return g; if (this.groups0.size > 24) this.groups0.clear()
     const gl = this.card.kind === 'webgl2', smp = (wrap: number) => this.pictures.sampler({ wrapS: wrap, wrapT: wrap, wrapR: wrap, magFilter: 1006, minFilter: 1008 }), buffers: GPUBindGroupEntry[] = [this.thingsOn, this.bonesOn, this.lampList, ...(gl ? [] : [this.lampGrid])].map((buffer, i) => ({ binding: 1 + i, resource: { buffer } }))
-    g = this.device.createBindGroup({ label: 'globals', layout: this.layout0, entries: [{ binding: 0, resource: { buffer: this.eyes, size: this.eyeBlock.size * 4 } }, ...buffers, { binding: 5, resource: views[0] }, { binding: 6, resource: this.pictures.sampler({ wrapS: 1001, wrapT: 1001, magFilter: 1006, minFilter: 1006, compareFunction: 515 }) }, { binding: 7, resource: views[1] }, { binding: 8, resource: views[2] }, { binding: 10, resource: smp(1001) }, { binding: 11, resource: smp(1000) }, ...views.slice(3).map((resource, i) => ({ binding: 12 + i, resource }))] })
+    g = this.device.createBindGroup({ label: 'globals', layout: this.layout0, entries: [{ binding: 0, resource: { buffer: this.eyes, size: this.eyeBlock.size * 4 } }, ...buffers, { binding: 5, resource: views[0] }, { binding: 6, resource: this.pictures.sampler({ wrapS: 1001, wrapT: 1001, magFilter: 1006, minFilter: 1006, compareFunction: 515 }) }, { binding: 7, resource: views[1] }, { binding: 8, resource: views[2] }, { binding: 10, resource: smp(1001) }, { binding: 11, resource: smp(1000) }, { binding: 17, resource: this.pictures.sampler({ wrapS: 1001, wrapT: 1001, magFilter: 1003, minFilter: 1003 }) }, ...views.slice(3).map((resource, i) => ({ binding: 12 + i, resource }))] })
     this.groups0.set(key, g); return g
   }
   /** A picture on the card, or a blank of the kind the shader expects while it is not there. */
@@ -138,13 +138,14 @@ export class Gpu {
   private pipeLayout(own: GPUBindGroupLayout) { let l = this.pipeLayouts.get(own); if (!l) this.pipeLayouts.set(own, l = this.device.createPipelineLayout({ bindGroupLayouts: [this.layout0, own] })); return l }
   /** What draws a program on a kind of target: made once. */
   pipe(p: Program, own: GPUBindGroupLayout, layout: Layout, state: ReturnType<Dress['state']>, topology: GPUPrimitiveTopology, mirrored: boolean, on: { formats: GPUTextureFormat[]; depthFormat?: GPUTextureFormat; samples: number }, way: Way): Pipe {
-    const key = `${p.id}|${layout.key}|${state.key}|${topology}${mirrored ? '-' : ''}|${on.formats.join()}|${on.depthFormat}|${on.samples}`; let x = this.pipes.get(key); if (x) return x
+    const key = `${p.id}|${layout.key}|${state.key}|${topology}${mirrored ? '-' : ''}|${on.formats.join()}|${on.depthFormat}|${on.samples}`; let x = this.pipes.get(key); if (x && (x.made || !this.patient)) return x
     const depth = on.depthFormat, st = depth?.includes('stencil') ? state.stencil : undefined, flat = !topology.startsWith('triangle'), d: GPURenderPipelineDescriptor = {
       label: `${p.name} (${way})`, layout: this.pipeLayout(own), vertex: { module: p.module, entryPoint: p.vertex, buffers: layout.buffers }, primitive: { topology, frontFace: mirrored ? 'cw' : 'ccw', cullMode: flat ? 'none' : state.cull }, multisample: { count: on.samples },
       ...(depth ? { depthStencil: { format: depth, depthWriteEnabled: state.depthWrite, depthCompare: state.depth, depthBias: flat ? 0 : Math.round(state.bias[0]), depthBiasSlopeScale: flat ? 0 : state.bias[1], ...(st ? { stencilFront: st.face, stencilBack: st.face, stencilReadMask: st.read, stencilWriteMask: st.write } : {}) } } : {}),
       ...(p.fragment ? { fragment: { module: p.module, entryPoint: p.fragment, targets: on.formats.map((format) => ({ format, blend: state.blend, writeMask: state.write })) } } : {}),
     }
-    if (this.clockNow > 1 && way !== 'shadow' && !this.late.has(p.name)) this.late.set(p.name, this.clockNow); x = { made: null }; this.pipes.set(key, x); const it = x
+    if (x) { x.made = this.device.createRenderPipeline(d); return x } // it was asked for in the background, and now somebody waits for it
+    if (this.clockNow > 1 && way !== 'shadow' && !this.foreseen && !this.late.has(p.name)) this.late.set(p.name, this.clockNow); x = { made: null }; this.pipes.set(key, x); const it = x
     if (this.patient) it.made = this.device.createRenderPipeline(d); else it.asked = this.device.createRenderPipelineAsync(d).then((r) => { it.made = r }, (e) => report(new Error(`The shader of "${p.name}" does not fit what it is drawn with: ${e.message}`)))
     return x
   }
