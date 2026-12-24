@@ -41,12 +41,12 @@ export const POST_DEFAULTS: PostSettings = {
   bloom: 0.35, bloomFrom: 0.9, ao: 1, aoRadius: 0.9, rays: 0.5, vignette: 0.2, grain: 0.016, fringe: 0, sharpen: 0.25, ink: 0, inkColor: [0.05, 0.04, 0.08], dof: 0, focus: 10, focusRange: 6, backdrop: -1, rush: 0, pixel: 0, palette: 0, flash: [0, 0, 0, 0],
 }
 /** What a device can afford. */
-export interface Quality { name: string; scale: number; maxPixels: number; /** Samples per pixel: 0 or 4. */ msaa: number; /** Smooths edges in the finished picture as well. */ smooth: boolean; ao: boolean; rays: boolean; bloom: boolean; dof: boolean; shadow: number; shadowFar: number; /** Samples for the edge of a sun shadow; above 6 they soften with distance. */ taps: number; /** Lamps in sight at once. */ lights: number; grass: number; view: number; anisotropy: number }
+export interface Quality { name: string; scale: number; maxPixels: number; /** Samples per pixel: 0 or 4. */ msaa: number; /** Smooths edges in the finished picture as well. */ smooth: boolean; ao: boolean; rays: boolean; bloom: boolean; dof: boolean; shadow: number; shadowFar: number; /** How many maps the sun's shadow has. */ parts: number; /** Samples for the edge of a sun shadow; above 6 it softens with the distance from what casts it, else four looks at it are enough. */ taps: number; /** Lamps in sight at once. */ lights: number; grass: number; view: number; anisotropy: number }
 export const QUALITIES: Record<string, Quality> = {
-  low: { name: 'low', scale: 0.8, maxPixels: 1.25e6, msaa: 0, smooth: true, ao: false, rays: false, bloom: true, dof: false, shadow: 1024, shadowFar: 45, taps: 4, lights: 12, grass: 0.25, view: 0.6, anisotropy: 1 },
-  medium: { name: 'medium', scale: 1, maxPixels: 1.6e6, msaa: 4, smooth: true, ao: false, rays: false, bloom: true, dof: true, shadow: 1536, shadowFar: 65, taps: 6, lights: 32, grass: 0.5, view: 0.8, anisotropy: 4 },
-  high: { name: 'high', scale: 1, maxPixels: 3.7e6, msaa: 4, smooth: true, ao: true, rays: true, bloom: true, dof: true, shadow: 2048, shadowFar: 110, taps: 24, lights: 96, grass: 1, view: 1, anisotropy: 8 },
-  ultra: { name: 'ultra', scale: 1, maxPixels: 8.3e6, msaa: 4, smooth: true, ao: true, rays: true, bloom: true, dof: true, shadow: 3072, shadowFar: 150, taps: 32, lights: 200, grass: 1.4, view: 1.3, anisotropy: 16 },
+  low: { name: 'low', scale: 0.8, maxPixels: 1.25e6, msaa: 0, smooth: true, ao: false, rays: false, bloom: true, dof: false, shadow: 1024, shadowFar: 50, parts: 2, taps: 4, lights: 12, grass: 0.25, view: 0.6, anisotropy: 1 },
+  medium: { name: 'medium', scale: 1, maxPixels: 1.6e6, msaa: 4, smooth: true, ao: false, rays: false, bloom: true, dof: true, shadow: 1536, shadowFar: 90, parts: 3, taps: 4, lights: 32, grass: 0.5, view: 0.8, anisotropy: 4 },
+  high: { name: 'high', scale: 1, maxPixels: 3.7e6, msaa: 4, smooth: true, ao: true, rays: true, bloom: true, dof: true, shadow: 2048, shadowFar: 160, parts: 3, taps: 24, lights: 96, grass: 1, view: 1, anisotropy: 8 },
+  ultra: { name: 'ultra', scale: 1, maxPixels: 8.3e6, msaa: 4, smooth: true, ao: true, rays: true, bloom: true, dof: true, shadow: 3072, shadowFar: 260, parts: 4, taps: 32, lights: 200, grass: 1.4, view: 1.3, anisotropy: 16 },
 }
 export interface View { camera: PerspectiveCamera | OrthographicCamera; x: number; y: number; w: number; h: number }
 /** A cone light with a shadow, as this picture's maps see it. */
@@ -99,20 +99,21 @@ export class Pipeline {
   paint(x: Shader, to: Sheet, o: { side?: number; mip?: number; slice?: number; only?: [number, number, number, number]; clear?: boolean } = {}) { this.gpu.begin(); const mip = o.mip ?? 0, layers = to.tex.dimension === '3d' ? 1 : to.tex.depthOrArrayLayers; this.pass(x, { ...face(to, mip * layers + (o.side ?? 0)), w: Math.max(1, to.w >> mip), h: Math.max(1, to.h >> mip), slice: o.slice }, o); this.gpu.submit() }
   /** The maps of the sun and of cone lights. */
   private shadows(scene: Object3D, cam: Camera) {
-    const { gpu, quality: Q, drawer, sun, casting: C, eyes: E } = this, format: GPUTextureFormat = Q.shadow > 1600 ? 'depth32float' : 'depth16unorm'; E.sunCas.value.forEach((v) => v.set(0, -1, 0, 0))
-    const draw = (map: Sheet, layer: number, screen: Matrix4, sight: Sight, bias: [number, number]) => {
-      const on: Canvas = { w: map.w, h: map.h, colors: [], fine: [], depth: map.faces[layer], formats: [], depthFormat: map.made, samples: 1 }; C.viewProj.value.copy(screen); C.eye.value.copy(sight.at); C.look.value.copy(sight.dir); C.casting.value = 1; const list = drawer.pick('shadow', sight, drawer.on(on)); void bias
+    const { gpu, quality: Q, drawer, sun, casting: C, eyes: E } = this, format: GPUTextureFormat = Q.shadow > 1600 ? 'depth32float' : 'depth16unorm'; E.sunParts.value.set(0, -1, 0, 0)
+    const draw = (map: Sheet, layer: number, screen: Matrix4, sight: Sight) => {
+      const on: Canvas = { w: map.w, h: map.h, colors: [], fine: [], depth: map.faces[layer], formats: [], depthFormat: map.made, samples: 1 }; C.viewProj.value.copy(screen); C.eye.value.copy(sight.at); C.look.value.copy(sight.dir); C.casting.value = 1; const list = drawer.pick('shadow', sight, drawer.on(on))
       const pass = gpu.encoder.beginRenderPass({ label: 'shadow', colorAttachments: [], depthStencilAttachment: { view: map.faces[layer], depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' }, timestampWrites: gpu.count.passes++ ? undefined : gpu.clock(false) }); drawer.draw(pass, list, sight, gpu.group0(), gpu.eye(C)); pass.end()
     }
     if (sun && sun.castShadow && sun.intensity > 0 && Q.shadow > 0) {
-      const size = sun.size; if (!this.sunMap || this.sunMap.w !== size || this.sunMap.made !== format) { this.sunMap?.dispose(); this.sunMap = gpu.pictures.sheet('sun shadow', size, size, format, { layers: 2, compare: true }) }
-      const n = sun.place(cam); for (let i = 0; i < n; i++) draw(this.sunMap, i, sun.screens[i], sun.sights[i], [0, 0]); sun.maps.forEach((m, i) => { E.sunMat.value[i].copy(m); E.sunCas.value[i].copy(sun.ends[i]) })
+      const size = sun.size, n = sun.single ? 1 : sun.count, layers = Math.max(2, sun.count); let lazy = this.lazy; if (!this.sunMap || this.sunMap.w !== size || this.sunMap.made !== format || this.sunMap.tex.depthOrArrayLayers !== layers) { this.sunMap?.dispose(); this.sunMap = gpu.pictures.sheet('sun shadow', size, size, format, { layers, compare: true }); lazy = false }
+      for (const p of sun.place(cam, lazy)) draw(this.sunMap, sun.parts.indexOf(p), p.screen, p.sight); for (let i = 0; i < n; i++) { const p = sun.parts[i]; E.sunMat.value[i].copy(p.map); E.sunCas.value[i].set(0, p.end, p.fade, 0) } const last = sun.parts[n - 1]; E.sunParts.value.set(n, last.end, last.fade, 0)
     }
     const cones = this.cones; if (cones.length) {
       const size = cones[0].size; if (!this.coneMap || this.coneMap.w !== size) { this.coneMap?.dispose(); this.coneMap = gpu.pictures.sheet('cone shadows', size, size, 'depth32float', { layers: 4, compare: true }) }
-      cones.forEach((c, i) => { draw(this.coneMap!, i, c.screen, c.sight, [0, 0]); E.lampMat.value[i].copy(c.map) })
+      cones.forEach((c, i) => { draw(this.coneMap!, i, c.screen, c.sight); E.lampMat.value[i].copy(c.map) })
     }
   }
+  /** @internal Far shadows may be a few pictures old: only one view is drawn, and time runs. */ lazy = false
   /** Draws a view onto the screen, or into a target. */
   render(scene: Scene, view: View, dt: number, sunVisible: number, out: RenderTarget | null = null, first = true) {
     const { gpu, post: P, quality: Q, drawer, eyes: E } = this, cam = view.camera, px = P.pixel > 0 ? P.pixel : 1, pr = gpu.card.canvas.width / Math.max(1, this.across), W = Math.max(2, Math.round(view.w * pr)), H = Math.max(2, Math.round(view.h * pr)), w = Math.max(2, Math.round(W / px)), h = Math.max(2, Math.round(H / px)), T = this.targets(w, h), persp = !!(cam as PerspectiveCamera).isPerspectiveCamera
@@ -159,7 +160,7 @@ export class Pipeline {
     }
     // Beams through the air, wherever something casts a shadow
     let beams = 0
-    if (Q.rays && P.rays > 0 && sunVisible > 0 && persp && this.sunMap && E.sunCas.value[1].y > 0 && this.dust >= 0) {
+    if (Q.rays && P.rays > 0 && sunVisible > 0 && persp && this.sunMap && E.sunParts.value.y > 0 && this.dust >= 0) {
       const x = this.fx('beams'), a = T.beams[0]; x.uniforms.dust.value = this.dust; this.run(x, face(a)); for (let i = 0; i < 2; i++) { const s = this.fx('soften', 2 + i); s.uniforms.tMap.value = T.beams[i]; s.uniforms.dir.value.set(i ? 0 : 1 / a.w, i ? 1 / a.h : 0); this.run(s, face(T.beams[1 - i])) }
       F.tBeams.value = a; F.beamStep.value.set(1 / a.w, 1 / a.h); beams = P.rays
     }
@@ -209,7 +210,7 @@ export class Pipeline {
   picture(scene: Object3D, cam: Camera, to: RenderTarget | Canvas, o: { clear?: [number, number, number, number] | null; keep?: boolean; layer?: number; level?: number; rect?: [number, number, number, number]; shines?: Shine[]; want?: (o: Object3D) => boolean } = {}) {
     const { gpu, casting: C, sight } = this, on = (to as RenderTarget).isRenderTarget ? gpu.pictures.target(to as RenderTarget, o.layer, o.level) : to as Canvas, was = gpu.patient; gpu.patient = true
     try {
-      gpu.begin(); scene.updateMatrixWorld(); cam.updateMatrixWorld(); const D = this.drawer; D.gather(scene, false, cam); lookThrough(C, cam, o.rect?.[2] ?? on.w, o.rect?.[3] ?? on.h); C.casting.value = 0; C.sunCas.value.forEach((v) => v.set(0, -1, 0, 0)); sight.from(C.viewProj.value); sight.mask = cam.layers.mask; sight.eye = cam; sight.at.copy(C.eye.value); sight.dir.copy(C.look.value)
+      gpu.begin(); scene.updateMatrixWorld(); cam.updateMatrixWorld(); const D = this.drawer; D.gather(scene, false, cam); lookThrough(C, cam, o.rect?.[2] ?? on.w, o.rect?.[3] ?? on.h); C.casting.value = 0; C.sunParts.value.set(0, -1, 0, 0); sight.from(C.viewProj.value); sight.mask = cam.layers.mask; sight.eye = cam; sight.at.copy(C.eye.value); sight.dir.copy(C.look.value)
       this.lights.take(D.lights as Light[]); this.lights.sort([...o.shines ?? [], ...this.lights.own], cam, on.w, on.h, Math.min(64, gpu.mostLamps), C); gpu.lamps(this.lights.list.subarray(0, Math.max(1, this.lights.n) * 24) as Float32Array<ArrayBuffer>, (C.lamps.value.y ? this.lights.grid : NONE) as Uint32Array<ArrayBuffer>)
       GLOBALS.gHemiSky.value.add(this.lights.sky); GLOBALS.gHemiGround.value.add(this.lights.ground); const at = gpu.eye(C); GLOBALS.gHemiSky.value.sub(this.lights.sky); GLOBALS.gHemiGround.value.sub(this.lights.ground)
       const solid = [...D.pick('solid', sight, D.on(on), o.want)], late = [...D.pick('late', sight, D.on(on), o.want)], pass = gpu.pass(on, { label: 'picture', clear: o.clear === undefined ? [0, 0, 0, 0] : o.clear, depth: on.depth ? o.clear === null ? 'load' : 'clear' : 'none', keepDepth: !!o.keep }); if (o.rect) pass.setViewport(...o.rect, 0, 1)
