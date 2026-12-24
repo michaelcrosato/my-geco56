@@ -13,13 +13,15 @@ import './parts'
 const NOTHING = { airMap: { value: null }, cloudMap: { value: null }, roofMap: { value: null }, envMap: { value: null } }
 /** Floats per thing: seven times four, see Obj in parts.ts. */
 export const OBJ = 28
+/** Most lamps of a picture where there are no storage buffers: see parts.ts. */
+export const LAMPS = 16
 const EYES = 96
 export interface Pipe { made: GPURenderPipeline | null; asked?: Promise<void> }
 /** The pictures of bind group 0 that change with what is being drawn. Left out, a blank stands in. */
 export interface Shared { sunMap?: GPUTextureView; lampMap?: GPUTextureView; sceneColor?: GPUTextureView; sceneDepth?: GPUTextureView }
 
 export class Gpu {
-  readonly device: GPUDevice; readonly pictures: Pictures; readonly shapes: Shapes
+  readonly device: GPUDevice; readonly pictures: Pictures; readonly shapes: Shapes; /** How many lamps a picture can have at all. */ readonly mostLamps: number
   /** Counts recordings. */ frame = 1
   /** Draw calls, triangles and passes of the last picture. */ readonly count = { calls: 0, triangles: 0, passes: 0, things: 0 }; readonly shown = { calls: 0, triangles: 0, passes: 0, things: 0 }
   /** Shaders are waited for: while a tool holds the time, or a scene is made ready. In play a thing appears as soon as its shader is there, and nothing stands still. */ patient = false
@@ -32,14 +34,14 @@ export class Gpu {
   readonly layout0: GPUBindGroupLayout; private groups0 = new Map<string, GPUBindGroup>(); private blanks = new Map<string, Pic>(); private viewIds = new WeakMap<object, number>()
   private queries?: { set: GPUQuerySet; out: GPUBuffer; read: GPUBuffer; busy: boolean }; private timed = false
   constructor(readonly card: Card) {
-    const d = this.device = card.device; this.pictures = new Pictures(d); this.shapes = new Shapes(d, (x) => this.pictures.later(x)); const align = Math.max(256, d.limits.minUniformBufferOffsetAlignment)
+    const d = this.device = card.device; this.pictures = new Pictures(d, card.kind === 'webgl2'); this.mostLamps = card.kind === 'webgl2' ? LAMPS : 4096; this.shapes = new Shapes(d, (x) => this.pictures.later(x)); const align = Math.max(256, d.limits.minUniformBufferOffsetAlignment)
     this.eyeStep = Math.ceil(this.eyeBlock.size * 4 / align) * align; this.eyes = d.createBuffer({ label: 'eyes', size: this.eyeStep * EYES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST })
     const V = GPUShaderStage.VERTEX, F = GPUShaderStage.FRAGMENT, C = GPUShaderStage.COMPUTE, gl = card.kind === 'webgl2', tex = (binding: number, viewDimension: GPUTextureViewDimension, sampleType: GPUTextureSampleType = 'float') => ({ binding, visibility: V | F, texture: { viewDimension, sampleType } })
     this.layout0 = d.createBindGroupLayout({ label: 'globals', entries: [
-      { binding: 0, visibility: V | F | C, buffer: { hasDynamicOffset: true, minBindingSize: this.eyeBlock.size * 4 } }, ...(gl ? [{ binding: 3, visibility: F, buffer: {} }] : [{ binding: 1, visibility: V | F, buffer: { type: 'read-only-storage' as const } }, { binding: 2, visibility: V, buffer: { type: 'read-only-storage' as const } }, { binding: 3, visibility: F, buffer: { type: 'read-only-storage' as const } }, { binding: 4, visibility: F, buffer: { type: 'read-only-storage' as const } }]),
+      { binding: 0, visibility: V | F | C, buffer: { hasDynamicOffset: true, minBindingSize: this.eyeBlock.size * 4 } }, { binding: 1, visibility: V | F, buffer: { type: 'read-only-storage' } }, { binding: 2, visibility: V, buffer: { type: 'read-only-storage' } }, { binding: 3, visibility: F, buffer: { type: gl ? 'uniform' : 'read-only-storage' } }, ...(gl ? [] : [{ binding: 4, visibility: F, buffer: { type: 'read-only-storage' as const } }]),
       tex(5, '2d-array', 'depth'), { binding: 6, visibility: V | F, sampler: { type: 'comparison' } }, tex(7, '2d-array', 'depth'), tex(8, 'cube'), { binding: 10, visibility: V | F, sampler: {} }, { binding: 11, visibility: V | F, sampler: {} }, tex(12, '2d'), tex(13, '2d'), tex(14, '2d'), tex(15, '2d'), tex(16, '2d', 'depth'),
     ] })
-    this.grow(256); this.growBones(1024); this.lamps(new Float32Array(24 * 12), new Uint32Array(16))
+    this.grow(256); this.growBones(1024); this.lamps(new Float32Array(24), new Uint32Array(16))
     if (d.features.has('timestamp-query')) try { this.queries = { set: d.createQuerySet({ type: 'timestamp', count: 2 }), out: d.createBuffer({ size: 16, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC }), read: d.createBuffer({ size: 16, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }), busy: false } } catch { /* it cannot say */ }
   }
   next() { return stamp() }
@@ -82,7 +84,7 @@ export class Gpu {
   boneTouched(at: number, n: number) { const d = this.boneDirty, a = at * 4, b = a + n * 12; if (a < d[0]) d[0] = a; if (b > d[1]) d[1] = b }
   /** The lamps of this picture, and which of them reach which part of it. */
   lamps(list: Float32Array<ArrayBuffer>, grid: Uint32Array<ArrayBuffer>) {
-    const gl = this.card.kind === 'webgl2', put = (old: GPUBuffer | undefined, d: Float32Array<ArrayBuffer> | Uint32Array<ArrayBuffer>, label: string) => { let b = old; if (!b || b.size < d.byteLength) { if (b) this.pictures.later(b); b = this.device.createBuffer({ label, size: Math.max(256, d.byteLength * (old ? 2 : 1)), usage: (gl ? GPUBufferUsage.UNIFORM : GPUBufferUsage.STORAGE) | GPUBufferUsage.COPY_DST }); this.groups0.clear() } this.device.queue.writeBuffer(b, 0, d); return b }
+    const gl = this.card.kind === 'webgl2', put = (old: GPUBuffer | undefined, d: Float32Array<ArrayBuffer> | Uint32Array<ArrayBuffer>, label: string) => { let b = old; if (!b || b.size < d.byteLength) { if (b) this.pictures.later(b); b = this.device.createBuffer({ label, size: gl ? LAMPS * 96 : Math.max(256, d.byteLength * (old ? 2 : 1)), usage: (gl ? GPUBufferUsage.UNIFORM : GPUBufferUsage.STORAGE) | GPUBufferUsage.COPY_DST }); this.groups0.clear() } this.device.queue.writeBuffer(b, 0, d); return b }
     this.lampList = put(this.lampList, list, 'lamps'); if (!gl) this.lampGrid = put(this.lampGrid, grid, 'lamp cells')
   }
   /** Puts the values of an eye on the card. The number it returns is what group0() is bound with. */
@@ -95,7 +97,7 @@ export class Gpu {
     const P = blind ? NOTHING : PICTURES, pic = { env: this.picture(P.envMap.value, 'texture_cube<f32>'), air: this.picture(P.airMap.value), cloud: this.picture(P.cloudMap.value), roof: this.picture(P.roofMap.value) }
     const views = [s.sunMap ?? this.blank('texture_depth_2d_array').view, s.lampMap ?? this.blank('texture_depth_2d_array').view, pic.env.view, pic.air.view, pic.cloud.view, pic.roof.view, s.sceneColor ?? this.blank('texture_2d<f32>').view, s.sceneDepth ?? this.blank('texture_depth_2d').view], key = views.map((v) => this.id(v)).join()
     let g = this.groups0.get(key); if (g) return g; if (this.groups0.size > 24) this.groups0.clear()
-    const gl = this.card.kind === 'webgl2', smp = (wrap: number) => this.pictures.sampler({ wrapS: wrap, wrapT: wrap, wrapR: wrap, magFilter: 1006, minFilter: 1008 }), buffers: GPUBindGroupEntry[] = gl ? [{ binding: 3, resource: { buffer: this.lampList } }] : [{ binding: 1, resource: { buffer: this.thingsOn } }, { binding: 2, resource: { buffer: this.bonesOn } }, { binding: 3, resource: { buffer: this.lampList } }, { binding: 4, resource: { buffer: this.lampGrid } }]
+    const gl = this.card.kind === 'webgl2', smp = (wrap: number) => this.pictures.sampler({ wrapS: wrap, wrapT: wrap, wrapR: wrap, magFilter: 1006, minFilter: 1008 }), buffers: GPUBindGroupEntry[] = [this.thingsOn, this.bonesOn, this.lampList, ...(gl ? [] : [this.lampGrid])].map((buffer, i) => ({ binding: 1 + i, resource: { buffer } }))
     g = this.device.createBindGroup({ label: 'globals', layout: this.layout0, entries: [{ binding: 0, resource: { buffer: this.eyes, size: this.eyeBlock.size * 4 } }, ...buffers, { binding: 5, resource: views[0] }, { binding: 6, resource: this.pictures.sampler({ wrapS: 1001, wrapT: 1001, magFilter: 1006, minFilter: 1006, compareFunction: 515 }) }, { binding: 7, resource: views[1] }, { binding: 8, resource: views[2] }, { binding: 10, resource: smp(1001) }, { binding: 11, resource: smp(1000) }, ...views.slice(3).map((resource, i) => ({ binding: 12 + i, resource }))] })
     this.groups0.set(key, g); return g
   }
@@ -103,7 +105,7 @@ export class Gpu {
   picture(t: Texture | null | undefined, type = 'texture_2d<f32>'): Pic { return (t && this.pictures.use(t)) || this.blank(type) }
   private blank(type: string): Pic {
     let p = this.blanks.get(type); if (p) return p; const { device } = this, depth = type.includes('depth'), many = type.includes('multisampled'), cube = type.includes('cube'), deep = type.includes('3d'), array = type.includes('array'), whole = type.includes('u32') ? 'rgba8uint' : type.includes('i32') ? 'rgba8sint' : '', format = (depth ? 'depth32float' : whole || 'rgba8unorm') as GPUTextureFormat, dim: GPUTextureViewDimension = cube ? 'cube' : deep ? '3d' : array ? '2d-array' : '2d', layers = cube ? 6 : 1
-    const tex = device.createTexture({ label: 'blank', size: [1, 1, layers], format, dimension: deep ? '3d' : '2d', sampleCount: many ? 4 : 1, usage: GPUTextureUsage.TEXTURE_BINDING | (deep || whole ? GPUTextureUsage.COPY_DST : GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT) })
+    const tex = this.pictures.make({ label: 'blank', size: [1, 1, layers], format, dimension: deep ? '3d' : '2d', sampleCount: many ? 4 : 1, usage: GPUTextureUsage.TEXTURE_BINDING | (deep || whole ? GPUTextureUsage.COPY_DST : GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT) }, dim)
     if (depth) { const e = device.createCommandEncoder(); for (let i = 0; i < layers; i++) e.beginRenderPass({ colorAttachments: [], depthStencilAttachment: { view: tex.createView({ dimension: '2d', baseArrayLayer: i, arrayLayerCount: 1 }), depthClearValue: array ? 1 : 0, depthLoadOp: 'clear', depthStoreOp: 'store' } }).end(); device.queue.submit([e.finish()]) }
     else if (!many) device.queue.writeTexture({ texture: tex }, new Uint8Array(4 * layers).fill(cube ? 0 : 255), { bytesPerRow: 4, rowsPerImage: 1 }, [1, 1, layers])
     p = { tex, view: tex.createView({ dimension: dim }), sampler: this.pictures.sampler({ wrapS: 1000, wrapT: 1000, magFilter: depth ? 1003 : 1006, minFilter: depth ? 1003 : 1006 }), type, sample: depth ? 'depth' : whole ? type.includes('u32') ? 'uint' : 'sint' : 'float', dim, compare: false, stamp: this.next() }; this.blanks.set(type, p); return p
@@ -122,8 +124,7 @@ export class Gpu {
     void module.getCompilationInfo?.().then((i) => { const bad = i.messages.filter((x) => x.type === 'error'); if (!bad.length) return; const lines = r.text.split('\n'); report(new Error(`${where} has a mistake.\n${bad.slice(0, 4).map((x) => `  ${x.message.split('\n').slice(0, 2).join(' ').slice(0, 300)}\n    line ${x.lineNum}: ${(lines[x.lineNum - 1] ?? '').trim().slice(0, 200)}`).join('\n')}\n  Fix: correct the WGSL of that line. ./geco docs shaders shows how it differs from GLSL.`)) })
     return p
   }
-  private pipeLayout(own: GPUBindGroupLayout) { let l = this.pipeLayouts.get(own); if (!l) this.pipeLayouts.set(own, l = this.device.createPipelineLayout({ bindGroupLayouts: this.card.kind === 'webgl2' ? [this.layout0, own, this.objLayout] : [this.layout0, own] })); return l }
-  /** Only for the stand-in: the values of one thing at a time. */ readonly objLayout: GPUBindGroupLayout = undefined as any
+  private pipeLayout(own: GPUBindGroupLayout) { let l = this.pipeLayouts.get(own); if (!l) this.pipeLayouts.set(own, l = this.device.createPipelineLayout({ bindGroupLayouts: [this.layout0, own] })); return l }
   /** What draws a program on a kind of target: made once. */
   pipe(p: Program, own: GPUBindGroupLayout, layout: Layout, state: ReturnType<Dress['state']>, topology: GPUPrimitiveTopology, mirrored: boolean, on: { formats: GPUTextureFormat[]; depthFormat?: GPUTextureFormat; samples: number }, way: Way): Pipe {
     const key = `${p.id}|${layout.key}|${state.key}|${topology}${mirrored ? '-' : ''}|${on.formats.join()}|${on.depthFormat}|${on.samples}`; let x = this.pipes.get(key); if (x) return x

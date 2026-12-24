@@ -1,0 +1,18 @@
+[package]
+name = "wgsl"
+version = "1.0.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+naga = { version = "=31.0.1", default-features = false, features = ["wgsl-in", "glsl-out"] }
+
+[profile.release]
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true

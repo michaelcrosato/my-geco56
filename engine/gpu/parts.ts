@@ -52,12 +52,23 @@ part('object', /* wgsl */`
 /// What the engine keeps of every thing: where it stands (three rows of its matrix), its own colour, tint and flash (colour and how much), and more: light of its own, the first of its bones, a number to tell it from others, how much of it is there.
 struct Obj { a: vec4f, b: vec4f, c: vec4f, color: vec4f, tint: vec4f, flash: vec4f, more: vec4f }
 #if GL
-@group(2) @binding(0) var<uniform> theObj: Obj;
-fn thing(i: u32) -> Obj { return theObj; }
+// WebGL2 has no buffers that a shader can read where it likes: there these two are textures, 1024 rows of four in a line.
+@group(0) @binding(1) var objs: texture_2d<f32>;
+@group(0) @binding(2) var bones: texture_2d<f32>;
+fn objRow(i: u32, k: u32) -> vec4f { let n = i * 7u + k; return textureLoad(objs, vec2u(n & 1023u, n >> 10u), 0); }
+fn bone(i: u32) -> vec4f { return textureLoad(bones, vec2u(i & 1023u, i >> 10u), 0); }
+fn thing(i: u32) -> Obj { return Obj(objRow(i, 0u), objRow(i, 1u), objRow(i, 2u), objRow(i, 3u), objRow(i, 4u), objRow(i, 5u), objRow(i, 6u)); }
+fn tintOf(i: u32) -> vec4f { return objRow(i, 4u); }
+fn flashOf(i: u32) -> vec4f { return objRow(i, 5u); }
+fn moreOf(i: u32) -> vec4f { return objRow(i, 6u); }
 #else
 @group(0) @binding(1) var<storage, read> objs: array<Obj>;
 @group(0) @binding(2) var<storage, read> bones: array<vec4f>;
+fn bone(i: u32) -> vec4f { return bones[i]; }
 fn thing(i: u32) -> Obj { return objs[i]; }
+fn tintOf(i: u32) -> vec4f { return objs[i].tint; }
+fn flashOf(i: u32) -> vec4f { return objs[i].flash; }
+fn moreOf(i: u32) -> vec4f { return objs[i].more; }
 #endif
 /// From the thing's own metres to the world.
 fn place(o: Obj, p: vec3f) -> vec3f { let q = vec4f(p, 1); return vec3f(dot(o.a, q), dot(o.b, q), dot(o.c, q)); }
@@ -150,7 +161,7 @@ part('lamps', /* wgsl */`
 /// A lamp: kind 0 shines all around, 1 is a cone, 2 a hand torch. Its light stays inside the box lo … hi.
 struct Lamp { at: vec3f, range: f32, color: vec3f, decay: f32, dir: vec3f, outer: f32, lo: vec3f, inner: f32, hi: vec3f, kind: f32, shade: f32, m0: f32, m1: f32, m2: f32 }
 #if GL
-struct LampList { list: array<Lamp, 12> }
+struct LampList { list: array<Lamp, 16> }
 @group(0) @binding(3) var<uniform> lampList: LampList;
 fn lampCount(clip: vec4f, depth: f32) -> vec2u { return vec2u(0, u32(g.lamps.x)); }
 fn lampAt(i: u32) -> Lamp { return lampList.list[i]; }
@@ -304,7 +315,13 @@ part('behind', /* wgsl */`
 fn metres(d: f32) -> f32 { return select(g.lens.z + d * g.lens.w, g.lens.x / (d + g.lens.y), g.lens.x != 0.0); }
 /// The solid picture behind a place on the screen (0..1), and how far away it is.
 fn behindColor(uv: vec2f) -> vec3f { return textureSampleLevel(sceneColor, soft, uv, 0).rgb; }
-fn behindDepth(uv: vec2f) -> f32 { return metres(textureLoad(sceneDepth, vec2i(clamp(uv, vec2f(0), vec2f(0.99999)) * vec2f(textureDimensions(sceneDepth))), 0)); }
+fn behindDepth(uv: vec2f) -> f32 { let at = vec2i(clamp(uv, vec2f(0), vec2f(0.99999)) * vec2f(textureDimensions(sceneDepth)));
+#if GL
+  return metres(textureLoad(sceneDepth, at, 0).r);
+#else
+  return metres(textureLoad(sceneDepth, at, 0));
+#endif
+}
 /// Where on the screen a pixel is, 0..1 from the top left.
 fn screenUv(clip: vec4f) -> vec2f { return clip.xy * g.texel; }
 `)
