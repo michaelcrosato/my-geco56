@@ -29,16 +29,19 @@ export interface BakeSpec {
   /** What it is made of. Default 'rgba8unorm'. */ format?: GPUTextureFormat
   repeat?: boolean; mips?: boolean; aniso?: number
 }
-/** Runs a shader once into a picture. */
+/** Runs a shader once into a picture, and once more should the graphics card be lost. */
 export const bake = (g: Game, s: BakeSpec): Sheet => paint(g, s, 0)
-/** Runs a shader once for each layer of a stack of pictures. m.uLayer says which. */
-export const bakeArray = (g: Game, s: BakeSpec & { layers: number; each?: (i: number, u: Uniforms) => void }): Sheet => paint(g, s, s.layers, s.each)
-function paint(g: Game, s: BakeSpec, layers: number, each?: (i: number, u: Uniforms) => void) {
-  const { w, h = w } = s, { pipeline, gpu } = g.render, u: Uniforms = layers ? { ...s.uniforms, uLayer: { value: 0 } } : s.uniforms ?? {}, fx = effect(s.name, s.code, u, { flags: s.flags })
+/** Runs a shader once for each layer of a stack of pictures. m.uLayer says which. each sets its values, done comes after the last. */
+export const bakeArray = (g: Game, s: BakeSpec & { layers: number; each?: (i: number, u: Uniforms) => void; done?: (u: Uniforms) => void }): Sheet => paint(g, s, s.layers, s.each, s.done)
+function paint(g: Game, s: BakeSpec, layers: number, each?: (i: number, u: Uniforms) => void, done?: (u: Uniforms) => void) {
+  const { w, h = w } = s, { pipeline, gpu } = g.render, u: Uniforms = layers ? { ...s.uniforms, uLayer: { value: 0 } } : s.uniforms ?? {}
   const to = gpu.pictures.sheet(s.name, w, h, s.format ?? 'rgba8unorm', { layers: layers || 1, dim: layers ? '2d-array' : '2d', mips: s.mips ? Math.floor(Math.log2(Math.max(w, h))) + 1 : 1, repeat: s.repeat, aniso: s.aniso })
   if (!s.code) return to // while modules move to WebGPU: theirs is not translated yet
-  for (let i = 0; i < (layers || 1); i++) { if (layers) u.uLayer.value = i; each?.(i, u); pipeline.paint(fx, to, { side: i }) }
-  if (s.mips) gpu.pictures.halve(to.tex); fx.dispose(); return to
+  to.again = () => {
+    const fx = effect(s.name, s.code, u, { flags: s.flags }); for (let i = 0; i < (layers || 1); i++) { if (layers) u.uLayer.value = i; each?.(i, u); pipeline.paint(fx, to, { side: i }) }
+    if (s.mips) gpu.pictures.halve(to.tex); fx.dispose(); done?.(u)
+  }
+  to.again(); return to
 }
 
 let shared: Sheet | undefined

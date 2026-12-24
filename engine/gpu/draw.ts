@@ -9,7 +9,7 @@ import { layoutOf, type Shape, type Stream } from './shapes'
 
 /** What a thing wears besides its material: another colour, a flash, light of its own. Several meshes may share one. Put it on a mesh as mesh.paint. */
 export interface Paint { tint?: Vector4; flash?: Vector4; fill?: number; color?: Vector4 }
-interface Rec { m: Material; group: number; way: Way; on: number; dress: Dress; ds: number; shape: Shape; ss: number; wear: string; pipe: Pipe; vb: (GPUBuffer | null)[]; order: number; wire?: { buffer: GPUBuffer; count: number }; far: number; of: Thing; swap: boolean }
+interface Rec { m: Material; group: number; way: Way; on: number; dress: Dress; ds: number; shape: Shape; ss: number; wear: string; pipe: Pipe; vb: (GPUBuffer | null)[]; vs: number[]; order: number; wire?: { buffer: GPUBuffer; count: number }; far: number; of: Thing; swap: boolean }
 let made = 0
 class Thing {
   slot = -1; n = 1; seen = 0; fresh = 0; readonly ball = new Sphere(); mirrored = false; recs: Rec[] = []; wear: Wearer = { key: '', flags: {} }; wearOf = ''; bones = -1; boneCount = 0; late = false; extra: Stream[] = []; streams: Stream[] = []; geo: BufferGeometry | null = null
@@ -88,6 +88,8 @@ export class Sight {
   }
   sees(x: number, y: number, z: number, r: number) { const p = this.p; for (let i = 0; i < 24; i += 4) if (p[i] * x + p[i + 1] * y + p[i + 2] * z + p[i + 3] < -r) return false; return true }
 }
+/** A geometry whose number of copies only the card knows: five whole numbers in a buffer of usage INDIRECT, as drawIndexedIndirect takes them, written by some Work. about: at most so many, for g.render.info. */
+export type DrawnBy = BufferGeometry & { drawnBy?: { buffer: GPUBuffer; at: number; about: number } }
 /** Where things are drawn: what the pictures of a target are made of. */
 interface On { id: number; formats: GPUTextureFormat[]; depthFormat?: GPUTextureFormat; samples: number }
 
@@ -123,7 +125,7 @@ export class Drawer {
     if (r && r.ds === dress.stamp && r.ss === shape.stamp && r.shape === shape && t.mirrored === mirrored && r.vb.length) { for (let i = 0; i < t.extra.length; i++) if (t.extra[i] !== t.streams[i]) { r.ds = -1; break } if (r.ds === dress.stamp) return r }
     t.mirrored = mirrored; const w = this.wearer(t, shape), p = dress.program(w, way, on.samples), streams = t.extra.length ? [...shape.streams, ...t.extra] : shape.streams, layout = layoutOf(streams, p.attrs, `"${o.name || m.name || m.type}"`, !!o.isPoints), wire = (m as any).wireframe && o.isMesh ? gpu.shapes.wires(geo) : undefined
     const pipe = gpu.pipe(p, dress.layout, layout, dress.state(way), wire || o.isLineSegments ? 'line-list' : o.isLine ? 'line-strip' : o.isPoints ? 'triangle-strip' : 'triangle-list', mirrored, on, way); if (!this.orders.has(pipe)) this.orders.set(pipe, ++made)
-    const next: Rec = { m, group, way, on: on.id, dress, ds: dress.stamp, shape, ss: shape.stamp, wear: w.key, pipe, vb: layout.from.map((i) => i < 0 ? null : streams[i].buffer), order: this.orders.get(pipe)!, wire, far: 0, of: t, swap: !!low }; t.streams = [...t.extra]
+    const next: Rec = { m, group, way, on: on.id, dress, ds: dress.stamp, shape, ss: shape.stamp, wear: w.key, pipe, vb: layout.from.map((i) => i < 0 ? null : streams[i].buffer), vs: layout.from.map((i) => i < 0 ? 0 : streams[i].start), order: this.orders.get(pipe)!, wire, far: 0, of: t, swap: !!low }; t.streams = [...t.extra]
     if (r) t.recs[t.recs.indexOf(r)] = next; else t.recs.push(next); return next
   }
   /** The matrices and colours of the copies of an InstancedMesh, and what else it brings for each of them: mesh.perCopy = { aFade: attribute }. Meshes may share these lists. */
@@ -161,9 +163,10 @@ export class Drawer {
     const { gpu } = this, count = gpu.count; let pipe: GPURenderPipeline | null = null, dress: GPUBindGroup | null = null, ix: GPUBuffer | undefined; const vb: (GPUBuffer | null)[] = [], vo: number[] = []; pass.setBindGroup(0, group0, [eye])
     for (const r of list) {
       const p = r.pipe.made; if (!p) continue; const t = r.of, o = t.o as any; t.freshen(); if (p !== pipe) { pass.setPipeline(pipe = p); if (r.dress.m.stencilWrite) pass.setStencilReference(r.dress.m.stencilRef) } if (r.dress.group !== dress) pass.setBindGroup(1, dress = r.dress.group)
-      for (let i = 0; i < r.vb.length; i++) { const b = r.vb[i]; if (b === null) { const at = t.slot * 4, c = gpu.shapes.counter(gpu.things.length / OBJ); if (vb[i] !== c || vo[i] !== at) { pass.setVertexBuffer(i, vb[i] = c, vo[i] = at, 4) } } else if (vb[i] !== b) { pass.setVertexBuffer(i, vb[i] = b); vo[i] = 0 } }
+      for (let i = 0; i < r.vb.length; i++) { const b = r.vb[i]; if (b === null) { const at = t.slot * 4, c = gpu.shapes.counter(gpu.things.length / OBJ); if (vb[i] !== c || vo[i] !== at) { pass.setVertexBuffer(i, vb[i] = c, vo[i] = at, 4) } } else if (vb[i] !== b || vo[i] !== r.vs[i]) pass.setVertexBuffer(i, vb[i] = b, vo[i] = r.vs[i]) }
       const s = r.shape, index = r.wire?.buffer ?? s.index; if (index && index !== ix) pass.setIndexBuffer(ix = index, r.wire ? 'uint32' : s.indexFormat)
       if (o.isBatchedMesh) { this.batch(pass, t, o, sight, r.way); continue }
+      const by = (o.geometry as DrawnBy).drawnBy; if (by && index) { pass.drawIndexedIndirect(by.buffer, by.at); count.calls++; count.triangles += s.count / 3 * by.about; continue }
       const g = o.geometry as BufferGeometry, R = r.swap ? null : g.drawRange, G = r.group >= 0 ? g.groups[r.group] : undefined, k = r.wire ? 2 : 1, total = r.wire ? r.wire.count : s.count; let from = (R?.start ?? 0) * k, to = Math.min(total, R ? (R.start + R.count) * k : total); if (G) { from = Math.max(from, G.start * k); to = Math.min(to, (G.start + G.count) * k) } const n = to - from; if (n <= 0) continue
       const many = o.isInstancedMesh ? o.count : (g as any).isInstancedBufferGeometry ? manyOf(g as any) : 1; if (many <= 0) continue; const first = r.vb.includes(null) || many > 1 || (g as any).isInstancedBufferGeometry ? 0 : t.slot
       if (o.isPoints) pass.draw(4, n, 0, from); else if (index) pass.drawIndexed(n, many, from, 0, first); else pass.draw(n, many, from, first); count.calls++; count.triangles += o.isMesh ? n / 3 * many : 0
