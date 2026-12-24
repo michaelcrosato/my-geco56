@@ -1,4 +1,4 @@
-// Building with a mouse, a finger, a controller, keys or a remote, and the view from above that goes with it. All of it is one player's own: only orders reach the town.
+// Building with a mouse, a finger, a controller or keys, and the view from above that goes with it. All of it is one player's own: only orders reach the town.
 import { Color, Mesh, MeshStandardMaterial, type Object3D, Raycaster, Vector2, Vector3 } from 'three'
 import type { Game } from '../../game'
 import { clamp, damp, wrapAngle } from '../../core/math'
@@ -37,7 +37,7 @@ export class Hands {
   /** Every step: what this player does. */
   tick(dt: number) {
     const g = this.g, p = this.player, i = p.input, u = i.pointer, D = this.town.display, dev = String(p.device ?? ''); if (g.ui.busy) { this.from = null; this.dragging = false; return }
-    if (dev === 'touch') this.mode = 'touch'; else if (dev === 'gamepad' || dev === 'remote') this.mode = 'pad'; else if (Math.abs(u.x - this.mx) + Math.abs(u.y - this.my) > 0.002 || u.pressed) this.mode = 'mouse'; this.mx = u.x; this.my = u.y
+    if (dev === 'touch') this.mode = 'touch'; else if (dev === 'gamepad') this.mode = 'pad'; else if (Math.abs(u.x - this.mx) + Math.abs(u.y - this.my) > 0.002 || u.pressed) this.mode = 'mouse'; this.mx = u.x; this.my = u.y
     const v = i.move, len = Math.hypot(v.x, v.y); if (len > 0.08) { const s = dt * (4 + this.rig.dist * 0.75) * (this.tool && this.mode === 'pad' ? 0.62 : 1); this.rig.move(v.x * s, v.y * s); this.snap = 0; this.town.view.follow = undefined } else if (this.mode === 'pad' && this.tool && (this.snap += dt) > 0.06 && this.snap < 0.6) { const s = this.town.sim, c = Math.round(this.rig.x / S + s.n / 2 - 0.5), r = Math.round(this.rig.z / S + s.n / 2 - 0.5); this.rig.x += (s.ground.x(c) - this.rig.x) * dt * 14; this.rig.z += (s.ground.z(r) - this.rig.z) * dt * 14 }
     const z = i.value('closer') - i.value('farther'); if (Math.abs(z) > 0.05) this.rig.zoom(Math.exp(-z * dt * 1.7)); if (u.zoom) this.rig.zoom(Math.exp(-u.zoom * 0.17)); if (u.turn) this.rig.turn(-u.turn); const q = +i.down('turnleft') - +i.down('turnright'); if (q) this.rig.turn(q * dt * 1.7)
     if (i.pressed('undo')) this.town.undo(); if (i.pressed('redo')) this.town.redo(); if (i.pressed('faster')) this.town.faster(); if (i.pressed('maps')) this.town.nextMap(); if (i.pressed('spin') && this.tool) { this.turn = (this.turn + 1) % 4; this.mark = ''; g.ui.sound('ui_move') } if (i.pressed('tools')) { D?.enter(); return } if (i.pressed('next') || i.pressed('prev')) D?.step(i.pressed('next') ? 1 : -1)

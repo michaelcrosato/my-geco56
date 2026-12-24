@@ -1,6 +1,7 @@
 // From a tree of three.js objects to draw calls. Every thing that can be drawn has a place in one big buffer; what does not move costs nothing there.
 // For each eye the things in sight are picked, put in order and recorded, with as few changes between two calls as possible.
 import { Matrix4, Object3D, Sphere, Vector3, Vector4, type BatchedMesh, type BufferGeometry, type Camera, type InstancedMesh, type Light, type Material, type Matrix4 as M4, type Mesh, type Skeleton, type SkinnedMesh } from 'three'
+import { guard, warn } from '../core/errors'
 import type { EyeValues } from './globals'
 import { OBJ, type Canvas, type Gpu, type Pipe } from './gpu'
 import type { Dress, Way, Wearer } from './shader'
@@ -15,7 +16,7 @@ class Thing {
   readonly was = new Float64Array(12).fill(NaN); private paint = new Float32Array(9); painted = false
   /** Of a batch: a ball round every copy, and what it looked like when they were made. */ balls?: Float32Array; private mv = -1; private cv = -1; private gn = -1
   readonly born = made++
-  constructor(readonly o: Object3D, readonly gpu: Gpu) {}
+  constructor(readonly o: Object3D, readonly gpu: Gpu) { if ((o as any).geometry?.morphAttributes?.position?.length) warn(`"${o.name || o.type}" has morph targets, which are not drawn.`, 'Move its parts with bones, or its corners with hook(material, { vertex }).') }
   /** Its place, colours and bones, as they are now. Done once per picture, for whatever is drawn. */
   freshen() {
     const { gpu, o } = this; if (this.fresh === gpu.frame) return; this.fresh = gpu.frame; const x = o as any
@@ -79,7 +80,7 @@ function times(a: ArrayLike<number>, b: ArrayLike<number>, to: Float64Array) { f
 
 /** The six planes that bound what an eye sees. */
 export class Sight {
-  readonly p = new Float64Array(24); /** Bits of the layers it sees. */ mask = 1; readonly at = new Vector3(); readonly dir = new Vector3()
+  readonly p = new Float64Array(24); /** Bits of the layers it sees. */ mask = 1; /** Whose eye it is, for things that want to know before they are drawn. */ eye?: Camera; readonly at = new Vector3(); readonly dir = new Vector3()
   /** From the matrix that takes the world to the screen (depth 0 to 1, either way round). */
   from(m: M4): this {
     const e = m.elements, p = this.p, row = (i: number) => [e[i], e[i + 4], e[i + 8], e[i + 12]], x = row(0), y = row(1), z = row(2), w = row(3)
@@ -96,11 +97,11 @@ export class Drawer {
   /** Everything in the scene that can be drawn, as found by gather(). */ readonly things: Thing[] = []; readonly lights: Light[] = []
   private ons = new Map<string, On>(); private all = new Set<Thing>(); private turn = 0; private orders = new WeakMap<Pipe, number>()
   /** Things that have a simpler shape in shadows. */ shades?: Map<Mesh, BufferGeometry>
-  /** How many things were in sight last. */ seen = 0
+  /** How many things were in sight last. */ seen = 0; private root!: Object3D
   constructor(readonly gpu: Gpu) {}
   /** Walks through a tree. late: all in it is drawn after what is solid. */
   gather(root: Object3D, late = false, eye?: Camera, fresh = true) {
-    if (fresh) { this.things.length = 0; this.lights.length = 0 } const { gpu, things, lights } = this, now = gpu.frame
+    if (fresh) { this.root = root; this.things.length = 0; this.lights.length = 0 } const { gpu, things, lights } = this, now = gpu.frame
     const walk = (o: Object3D) => {
       if (!o.visible) return; const x = o as any
       if (x.isMesh || x.isLine || x.isPoints || x.isSprite) { let t = x._thing as Thing | undefined; if (!t) { t = new Thing(o, gpu); Object.defineProperty(x, '_thing', { value: t, enumerable: false, configurable: true, writable: true }) } t.seen = now; t.late = late; this.all.add(t); things.push(t) }
@@ -142,7 +143,7 @@ export class Drawer {
   pick(way: Way, sight: Sight, on: On, want?: (o: Object3D) => boolean, all = false): Rec[] {
     const list = this.list; list.length = 0; const { at, dir } = sight; this.seen = 0
     for (const t of this.things) {
-      const o = t.o as any; if (!(o.layers.mask & sight.mask) || way === 'shadow' && !all && !o.castShadow || want && !want(o) || empty(o.geometry)) continue; const b = t.bound(); if (b && !sight.sees(b.center.x, b.center.y, b.center.z, b.radius)) continue; this.seen++
+      const o = t.o as any; if (!(o.layers.mask & sight.mask) || way === 'shadow' && !all && !o.castShadow || want && !want(o) || empty(o.geometry)) continue; const b = t.bound(); if (b && !sight.sees(b.center.x, b.center.y, b.center.z, b.radius)) continue; this.seen++; if (o.onBeforeRender !== NOTHING && way !== 'shadow') guard(`onBeforeRender of "${o.name || o.type}"`, () => o.onBeforeRender(this.gpu, this.root, sight.eye, o.geometry, o.material, null))
       const far = b ? (b.center.x - at.x) * dir.x + (b.center.y - at.y) * dir.y + (b.center.z - at.z) * dir.z - (way === 'late' ? 0 : b.radius) : 0, ms = o.material
       if (Array.isArray(ms)) { const G = o.geometry.groups; for (let i = 0; i < G.length; i++) { const m = ms[G[i].materialIndex]; if (m) this.add(t, m, i, way, on, far) } } else if (ms) this.add(t, ms, -1, way, on, far)
     }
@@ -178,6 +179,7 @@ export class Drawer {
     if (way !== 'shadow' && n > 1) K.subarray(0, n).sort(); for (let j = 0; j < n; j++) { const i = K[way === 'late' ? n - 1 - j : j] % 65536, g = geos[info[i].geometryIndex]; if (indexed) pass.drawIndexed(g.count, 1, g.start, 0, t.slot + i); else pass.draw(g.count, 1, g.start, t.slot + i); count.triangles += g.count / 3 } count.calls += n
   }
 }
+const NOTHING = Object3D.prototype.onBeforeRender
 const empty = (g: BufferGeometry) => { for (const _ in g.attributes) return false; return true }
 const bucket = (far: number) => far <= 1 ? 0 : Math.ceil(Math.log2(far) * 1.5)
 const manyOf = (g: BufferGeometry & { instanceCount: number }) => { let n = g.instanceCount; if (n === Infinity || n === undefined) { n = Infinity; for (const a of Object.values(g.attributes) as any[]) if (a.isInstancedBufferAttribute || a.data?.isInstancedInterleavedBuffer) n = Math.min(n, a.count); if (n === Infinity) n = 1 } return n }

@@ -106,7 +106,6 @@ declare module '../input/input' { interface Player { /** This player's own healt
 
 export const div = (cls: string, html = '', tag = 'div') => { const e = document.createElement(tag); e.className = cls; if (html) e.innerHTML = html; return e }
 export const esc = (s: any) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
-const TV = /smart-?tv|tizen|web0s|webos|bravia|\baft\w|googletv|crkey|hbbtv/i
 
 export class Ui {
   /** The element everything of the interface is in. Style it, or add your own to it. */
@@ -116,7 +115,7 @@ export class Ui {
   current!: Theme; themeName: ThemeName = 'clean'
   /** One interface unit in pixels, and the size of the display in units. */
   u = 1; w = 1280; h = 720
-  readonly tv: boolean; readonly touch: boolean
+  readonly touch: boolean
   /** Longer than wide; little height, as a phone on its side; a phone, held either way. */
   tall = false; short = false; phone = false
   /** The heads-up displays of this scene: the shared one first. */
@@ -125,7 +124,7 @@ export class Ui {
   /** The colour of panels, as #rrggbb. */ plain = '#ffffff'
   private css = document.createElement('style'); private fit = new Set<() => void>(); private due: { t: number; fn: () => void }[] = []; private extra = ''; /** Themes whose fonts were missed, to say so once. */ private lost = new Set<string>(); private even = CSS.supports?.('text-wrap', 'balance') ?? false
   constructor(readonly g: Game) {
-    this.tv = (g.inputs as any).devices?.tv ?? (g.tool.device === 'tv' || TV.test(navigator.userAgent)); this.touch = !this.tv && (navigator.maxTouchPoints > 0 && (matchMedia('(pointer: coarse)').matches || !!g.tool.device?.match(/phone|portrait|tablet/)))
+    this.touch = navigator.maxTouchPoints > 0 && (matchMedia('(pointer: coarse)').matches || !!g.tool.device?.match(/phone|portrait|tablet/))
     this.css.id = 'geco-ui'; document.head.appendChild(this.css)
     this.el = document.createElement('div'); this.el.className = 'ui'; g.root.appendChild(this.el)
     this.studio = new Studio(this); this.shell = new Shell(this); this.talk = new Talk(this); this.boxes = new MenuBox(this); this.nav = new Nav(this); this.el.dataset.hand = this.nav.hand
@@ -157,13 +156,13 @@ export class Ui {
   /** Sizes everything for this display. */
   measure() {
     const r = this.g.root, w = r.clientWidth || innerWidth, h = r.clientHeight || innerHeight, small = Math.min(w, h), phone = this.touch && small < 560, tall = this.tall = w < h * 0.92
-    // A computer, a tablet and a TV show the same thing, larger or smaller: 1040 units across.
-    const k = tall ? Math.min(w / 640, h / 900) : Math.min(w / 1040, h / 584); let u = phone ? clamp(small / 390, 0.9, 1.3) : Math.max(this.tv ? 0 : this.touch ? 1 : 0.74, k)
+    // Computers and tablets show the same thing, larger or smaller: 1040 units across.
+    const k = tall ? Math.min(w / 640, h / 900) : Math.min(w / 1040, h / 584); let u = phone ? clamp(small / 390, 0.9, 1.3) : Math.max(this.touch ? 1 : 0.74, k)
     u *= clamp(this.g.save.$text ?? 1, 0.8, 1.6); this.u = u; this.w = w; this.h = h; this.phone = phone; this.short = !tall && h / u < 520
-    const s = r.style, edge = this.tv ? [h * 0.042, w * 0.042] : phone ? [10, 14] : [16 * u, 20 * u]
-    s.setProperty('--g-u', u.toFixed(3)); s.setProperty('--g-vh', String(h)); s.setProperty('--g-min', `${phone ? 14 : this.tv ? Math.round(h / 34) : Math.max(13, Math.round(Math.min(h / 45, w / (tall ? 45 : 80))))}px`); s.setProperty('--g-round', `${(this.current.round * u).toFixed(1)}px`)
+    const s = r.style, edge = phone ? [10, 14] : [16 * u, 20 * u]
+    s.setProperty('--g-u', u.toFixed(3)); s.setProperty('--g-vh', String(h)); s.setProperty('--g-min', `${phone ? 14 : Math.max(13, Math.round(Math.min(h / 45, w / (tall ? 45 : 80))))}px`); s.setProperty('--g-round', `${(this.current.round * u).toFixed(1)}px`)
     for (const [side, m] of [['top', edge[0]], ['bottom', edge[0]], ['left', edge[1]], ['right', edge[1]]] as const) s.setProperty(`--g-${side}`, `calc(env(safe-area-inset-${side},0px) + ${m.toFixed(1)}px)`)
-    this.el.classList.toggle('tall', this.tall); this.el.classList.toggle('short', this.short); this.el.classList.toggle('phone', this.phone); this.el.classList.toggle('tv', this.tv); this.el.classList.toggle('ui-plain', this.g.render.quality.name === 'low')
+    this.el.classList.toggle('tall', this.tall); this.el.classList.toggle('short', this.short); this.el.classList.toggle('phone', this.phone); this.el.classList.toggle('ui-plain', this.g.render.quality.name === 'low')
     for (const f of [...this.fit]) f(); this.flow(); for (const x of this.huds) x.dirty = true; this.shell.checkTurn()
   }
   /** Runs fn now and whenever the size of the display changes, until the returned function is called. */

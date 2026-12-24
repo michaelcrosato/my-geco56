@@ -143,7 +143,7 @@ const REACH = 96
 export class Roof {
   private top: Sheet; private hard: Sheet; private soft: Sheet[]; private cam = new OrthographicCamera(-REACH / 2, REACH / 2, REACH / 2, -REACH / 2, 0, 200); private at = new Vector3(1e9, 0, 0); private age = 9; private runs = 0; private blur: Shader[]
   constructor(readonly g: Game, size = 256) {
-    const P = g.render.gpu.pictures; this.top = P.sheet('heights', size, size, 'depth32float'); this.hard = P.sheet('heights without leaves', size, size, 'depth32float'); this.cam.up.set(0, 0, -1); this.soft = [0, 1].map(() => P.sheet('roof', size, size, 'rgba16float'))
+    const P = g.render.gpu.pictures; this.top = P.sheet('heights', size, size, 'depth32float'); this.hard = P.sheet('heights without leaves', size, size, 'depth32float'); this.cam.up.set(0, 0, -1); this.soft = [0, 1].map(() => P.sheet('roof', size, size, 'rgba16float')); this.top.again = () => { this.age = 9; this.runs = 0 }
     const tail = 'fn paint(uv: vec2f, px: vec2f) -> vec4f { var s = at(px, 0); var w = 1.0; for (var i = 1; i < 8; i++) { let k = exp(-f32(i * i) / 26.0); s += (at(px, i) + at(px, -i)) * k; w += 2.0 * k; } return vec4f(s / w, roof(px), 1); }'
     this.blur = [effect('roof', /* wgsl */`
 fn height(t: texture_depth_2d, p: vec2f) -> f32 { let d = textureLoad(t, clamp(vec2i(p), vec2i(0), vec2i(textureDimensions(t)) - 1), 0); return select(90.0 - d * 200.0, -40.0, d > 0.999); }

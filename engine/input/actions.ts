@@ -28,7 +28,6 @@ export interface Action {
   /** Controller buttons. The first, also as pad, is the one shown. */ pads: PadButton[]; pad?: PadButton
   /** Keys and mouse buttons for someone with the keyboard to themselves. The first is the one shown. */ keys: string[]
   /** The same when two people share the keyboard: around W A S D, and around the arrows. */ left: string[]; right: string[]
-  /** Keys of a TV remote. */ remote: string[]
   touch: 'big' | 'small' | 'stick' | false
   analog: boolean; aim: boolean; toggle: boolean
   /** Rarely needed: kept away from the thumb on touch. */ quiet: boolean
@@ -187,7 +186,7 @@ export function resolveActions(o: Record<string, any>, uses: { move: boolean; po
     }
     const a: Action = {
       name: n, label: opt.label ?? label ?? n[0].toUpperCase() + n.slice(1).replace(/([A-Z\d]+)/g, ' $1').toLowerCase(), icon: opt.icon ?? icon ?? n, ownIcon: !!opt.icon,
-      pads: [], keys: [], left: [], right: [], remote: [], touch: opt.touch ?? touch ?? 'small',
+      pads: [], keys: [], left: [], right: [], touch: opt.touch ?? touch ?? 'small',
       analog: opt.analog ?? extra.includes('analog'), aim: opt.aim ?? extra.includes('aim'), toggle: opt.toggle ?? extra.includes('toggle'), quiet: extra.includes('quiet'), lead: extra.includes('lead'),
     }
     out.push(a); pads.set(a, wish(changed.pads.length ? changed.pads : saidPads, padRow)); keys.set(a, wish(changed.keys.length ? changed.keys : saidKeys, keyRow))
@@ -207,8 +206,8 @@ export function resolveActions(o: Record<string, any>, uses: { move: boolean; po
   for (const a of out) a.pad = a.pads[0]
   // On touch, next goes round and round, so previous would only be in the way.
   const back = out.find((a) => a.name === 'prev'); if (back && o.next && o.prev === true) back.touch = false
-  halve(out); remotes(out, uses.pointer)
-  for (const a of out) { const h = typeof o[a.name] === 'object' ? (o[a.name] as ActionOptions).halves : undefined; if (!h) continue; [a.left, a.right] = h.map((k) => many(k).map((x) => keyCode(x, `controls.${a.name}.halves`))); const way = a.right.filter((k) => k.startsWith('Arrow')); if (way.length) a.remote = way }
+  halve(out)
+  for (const a of out) { const h = typeof o[a.name] === 'object' ? (o[a.name] as ActionOptions).halves : undefined; if (!h) continue; [a.left, a.right] = h.map((k) => many(k).map((x) => keyCode(x, `controls.${a.name}.halves`))) }
   return out
 }
 /** The action that matters most comes first: it gets the best place everywhere. */
@@ -224,14 +223,5 @@ function halve(actions: Action[]) {
     const owner: Owners = new Map(), near = [...WALK[half], ...(half === 'left' ? HALF.left : HALF.right.slice(0, 5))], own = (a: Action) => a.keys.filter((k) => near.includes(k))
     share(order.filter((a) => own(a).length), own, owner); share(order.filter((a) => !owned(a, owner).length), () => HALF[half], owner)
     order.forEach((a, i) => { a[half] = owned(a, owner, HALF[half]).slice(0, 1); if (half === 'right' && NUMPAD[i] && !WALK.right.includes(a.right[0])) a.right.push(NUMPAD[i]) })
-  }
-}
-/** TV remotes have arrows, OK, Back and a few more: the main action is OK, the next ones go on the media, colour and number keys. */
-function remotes(actions: Action[], pointer: boolean) {
-  const slots = ['ok', 'play red', 'forward green', 'rewind yellow', 'blue chup', 'chdown'].slice(pointer ? 1 : 0); let i = 0
-  for (const a of byWeight(actions)) {
-    // One thumb can press one arrow at a time, so a car drives by itself and the down arrow brakes.
-    if (a.touch === 'stick' && a.name === 'gas') a.remote = ['auto']; else if (a.touch === 'stick' && a.name === 'brake') a.remote = ['ArrowDown']; else if (pointer && a.name === 'confirm') a.remote = ['ok']
-    else { a.remote = [...list(slots[i] ?? ''), ...(i < 9 ? [`Digit${i + 1}`] : [])]; i++ }
   }
 }

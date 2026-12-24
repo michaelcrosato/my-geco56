@@ -29,12 +29,12 @@ struct Vary { at: vec3f, n: vec3f }
 ```
 
 ## Values
-- **Yours**: `uniforms: { heat: { value: 1 } }`. Numbers, vectors, colours and lists are read as `m.heat`, textures as `textureSample(name, nameS, uv)`. Change `.value` when you like. A texture that comes later and is not flat: `{ value: null, as: 'cube' }` (`block`, `layers`, `depth`).
+- **Yours**: `uniforms: { heat: { value: 1 } }`. Numbers, vectors, colours and lists are read as `m.heat`, textures as `textureSample(name, nameS, uv)`. A texture that comes later and is not flat: `{ value: null, as: 'cube' }` (`block`, `layers`, `depth`).
 - **The engine's**: `g.time g.eye g.look g.sunDir g.sunColor g.wind g.rain g.cover` (snow, wetness), `g.viewProj g.view g.proj g.size g.texel`. Depth runs from 1 near to 0 far: ask `behindDepth` for metres.
 - **Switches**: `flags: { STEPS: 8, FINE: 1 }` gives `$STEPS` in the text and lines `#if FINE` … `#else` … `#endif`.
 
 ## Places of a hook
-Each piece is some lines that may use the names given here.
+Each piece is some lines that may use these names.
 
 | Piece | For |
 |---|---|
@@ -58,9 +58,9 @@ Several hooks on one material add up. Give the same hook object to many material
 - y on the screen and `uv` run from the top.
 
 ## Good to know
-- `THREE.ShaderMaterial` and `onBeforeCompile` are GLSL and are not drawn. Everything else of three.js works: its materials, `InstancedMesh`, `BatchedMesh`, `CanvasTexture`, `DataTexture`, `Points`, `Sprite`.
+- `THREE.ShaderMaterial` and `onBeforeCompile` are GLSL and are not drawn; neither are transmission, bump and displacement maps, morph targets (a warning names them). The rest of three.js works: materials, `InstancedMesh`, `BatchedMesh`, `CanvasTexture`, `DataTexture`, `Points`, `Sprite`.
 - **A colour, a flash or a glow for one thing** needs no shader: `mesh.paint = { tint: new THREE.Vector4(r, g, b, much), flash, fill }`.
 - **Drawn after everything solid**: put it into `g.render.pipeline.late`, or make the material transparent.
 - **A scene photographed into a texture**: `g.render.pipeline.picture(scene, camera, new THREE.RenderTarget(512, 512))`.
-- **What it costs**: `g.render.info` has calls, triangles, shaders and megabytes. **Pixels**: `await g.render.pixels()`.
+- **Costs**: `g.render.info` (calls, triangles, shaders, megabytes). **Pixels**: `await g.render.pixels()`.
 - **The bare card**: `g.render.gpu.device` is the `GPUDevice`, `g.render.gpu.card.kind` says 'webgpu' or 'webgl2', which has no compute and no storage buffers.

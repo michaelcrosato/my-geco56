@@ -1,4 +1,4 @@
-// Plays small games with real key, mouse and touch events and with pretend controllers and remotes.
+// Plays small games with real key, mouse and touch events and with pretend controllers.
 import test from './part.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -194,7 +194,7 @@ test('thumbs get help: the view slows over a target in sight, not behind a wall,
   const slow = await turn(); await s.eval((g) => { g.inputs.settings.assist = false }); await s.run(0.3); const free = await turn(); await s.eval((g) => { g.inputs.settings.assist = true; g.state.wall() }); await s.run(0.3); const hidden = await turn(); assert.ok(slow < free * 0.7, `${slow} ${free}`); near(hidden, free, free * 0.05, 'a wall between'); await fine(s)
 })
 
-test('a controller and a TV remote point with a cursor, and press buttons of the page with it', async () => {
+test('a controller points with a cursor, and presses buttons of the page with it', async () => {
   const s = await start(`{ pointer: true, build: true, speed: true }`, { code: TABLE() }), pad = await pads(s); await steps(s, 3)
   await pad(0, { axes: [1, 0, 0, 0] }); await s.run(0.25); const x = await s.eval((g) => g.input.pointer.x); assert.ok(x > 0.58 && x < 0.8, `${x}`); await pad(0, {})
   await s.eval((g) => { const v = g.camera.three.position.clone().set(6, 0.75, 0), r = g.render.toScreen(v), q = g.inputs.devices.seat(g.player).point; q.x = r.x / 1280; q.y = r.y / 720 }); await steps(s, 2); await pad(0, { buttons: { 0: 1 } }); await steps(s, 3); await pad(0, {}); await steps(s, 3); assert.deepEqual(await s.eval((g) => g.state.clicks.splice(0)), ['b Player 1'])
@@ -212,7 +212,6 @@ test('code that steps through things with the stick gets the stick, not a cursor
   await s.page.keyboard.press('ArrowLeft'); await steps(s, 2); assert.deepEqual(await moves(), [-1, 0]); const at = await s.eval((g) => g.camera.target.toArray()); await s.page.keyboard.down('KeyW'); await s.run(0.3); await s.page.keyboard.up('KeyW'); assert.equal(await moves(), undefined); assert.notDeepEqual(await s.eval((g) => g.camera.target.toArray()), at, 'W A S D still move the map')
   // When it stops, for aiming at the ground say, the cursor is back.
   await s.eval((g) => { g.state.on = false }); await pad(0, { axes: [0.6, 0, 0, 0] }); await s.run(0.5); assert.equal(await cursor(), true); await pad(0, {}); await steps(s, 2); await log(s); await pad(0, { buttons: { 0: 1 } }); await steps(s, 2); await pad(0, {}); await steps(s, 2); assert.deepEqual(await log(s), ['down', 'tap', 'up']); await fine(s)
-  const t = await start(`{ pointer: true, confirm: true }`, { code, device: 'tv' }), key = remote(t); await steps(t, 2); await key('keydown', 39); await steps(t, 2); await key('keyup', 39); assert.deepEqual(await t.eval((g) => g.state.moves[0]), [1, 0]); await t.eval((g) => { g.state.log.length = 0 }); await key('keydown', 13); await steps(t, 2); await key('keyup', 13); await steps(t, 2); assert.deepEqual(await t.eval((g) => g.state.log), ['confirm']); await fine(t)
 })
 
 test('the touch button says what can be used, and steps aside in cutscenes', async () => {
@@ -243,18 +242,6 @@ test('seen from above, mouse, right stick and right thumb all aim around the her
   await pad(0, { axes: [0, 0, 1, 0] }); await steps(s, 3); const p = await ground(); assert.equal(p[0], true); assert.ok(p[1] < -2 && Math.abs(p[3]) < 1.5, `right is -X: ${p}`); await pad(0, {}); await s.page.waitForTimeout(220); await steps(s, 2); assert.equal((await ground())[0], false); await fine(s)
   const f = await start(`{ fire: true, throw: true }`, { code, device: 'phone' }), t = await fingers(f); await f.run(0.4); const [bx, by] = await spot(f, 'fire'); await t.down(1, bx, by); await t.move(1, bx - 20, by - 5); await t.move(1, bx, by - 60); await steps(f, 2)
   const a = await f.eval((g) => [g.input.pointer.active, g.input.down('fire'), ...g.input.pointer.ground.toArray()]); assert.deepEqual(a.slice(0, 2), [true, true]); assert.ok(a[4] > 2 && Math.abs(a[2]) < 1.5, `up is +Z: ${a}`); await t.up(1); await steps(f, 2); assert.equal(await f.eval((g) => g.input.pointer.active), true, 'still aimed on the step it lets go'); await fine(f)
-})
-
-/** Buttons of a remote, by their number: 10009 is Back on Samsung TVs, 461 on LG. */
-const remote = (s) => async (type, keyCode, key = '') => s.page.evaluate(([t, c, k]) => { const e = new KeyboardEvent(t, { key: k, bubbles: true, cancelable: true }); Object.defineProperty(e, 'keyCode', { get: () => c }); dispatchEvent(e) }, [type, keyCode, key])
-
-test('a TV remote is enough to walk, turn, use the main action, drive and pause', async () => {
-  const pause = `;(g as any).pause = () => { g.paused = true; g.state.pauses = (g.state.pauses ?? 0) + 1 }`, s = await start(`{ attack: true, jump: true, dash: true }`, { device: 'tv', code: HERO() + pause }), key = remote(s)
-  await steps(s, 1); assert.equal(await s.eval((g) => g.player.device), 'remote')
-  await key('keydown', 38); await steps(s, 30); assert.ok(await s.eval((g) => g.player.entity.pos.z) > 2.5); await key('keyup', 38); const yaw = await s.eval((g) => g.camera.yaw); await key('keydown', 39); await s.run(0.5); await key('keyup', 39); assert.ok(await s.eval((g) => g.camera.yaw) < yaw - 0.4, 'walking sideways turns the view')
-  await steps(s, 2); await log(s); await key('keydown', 13); await steps(s, 2); await key('keyup', 13); await key('keydown', 10252); await steps(s, 2); await key('keyup', 10252); await key('keydown', 404); await steps(s, 2); await key('keyup', 404); await steps(s, 2); assert.deepEqual(await log(s), ['+attack', '-attack', '+jump', '-jump', '+dash', '-dash'])
-  assert.match(await s.eval((g) => g.glyph('attack')), />OK</); await key('keydown', 10009); assert.deepEqual(await s.eval((g) => [g.paused, g.state.pauses]), [true, 1]); await fine(s)
-  const c = await start(`{ gas: true, brake: true, drift: true }`, { device: 'tv' }), k = remote(c); await steps(c, 2); assert.equal(await c.eval((g) => g.input.down('gas')), true, 'one thumb steers, so the car drives by itself'); await k('keydown', 40); await steps(c, 2); assert.deepEqual(await c.eval((g) => [g.input.down('gas'), g.input.down('brake')]), [false, true]); await fine(c)
 })
 
 test('several players at one machine: controllers first, then halves of the keyboard; views are split', async () => {

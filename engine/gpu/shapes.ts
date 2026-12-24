@@ -46,7 +46,9 @@ export class Shapes {
   private held = new WeakMap<BufferGeometry, Kept>(); private owns = new WeakMap<object, Own>(); /** @internal */ frame = 0
   /** How many geometries are on the card. */ kept = 0
   /** 0, 1, 2, 3 …: a number per copy that is the same for all copies of a thing, taken with a stride of nothing. */ private count?: GPUBuffer; private counted = 0
-  constructor(readonly device: GPUDevice, private later: (x: { destroy(): void }) => void) {}
+  constructor(public device: GPUDevice, private later: (x: { destroy(): void }) => void) {}
+  /** Begins anew on another device: every geometry is sent when it is next drawn. */
+  start(device: GPUDevice) { this.device = device; this.held = new WeakMap(); this.owns = new WeakMap(); this.count = undefined; this.counted = this.kept = 0 }
   private buffer(size: number, usage: number, label: string) { return this.device.createBuffer({ label, size: Math.max(16, Math.ceil(size / 4) * 4), usage: usage | GPUBufferUsage.COPY_DST }) }
   private put(b: GPUBuffer, at: number, d: ArrayBufferView, from = 0, n = d.byteLength) {
     const whole = Math.floor(n / 4) * 4; if (whole) this.device.queue.writeBuffer(b, at, d.buffer as ArrayBuffer, d.byteOffset + from, whole)
@@ -54,26 +56,27 @@ export class Shapes {
   }
   /** An attribute, or some that share a buffer already, sent as they are. An InstancedInterleavedBuffer whose onCard is a buffer that the card fills by itself (work.ts) is not sent at all; start: from which copy on it is read. */
   own(name: string, a: Any): Own {
-    const x = a as any, of: any = x.isInterleavedBufferAttribute ? x.data : a, copies = !!(of.isInstancedInterleavedBuffer || of.isInstancedBufferAttribute), f = plain(name, a); let o = this.owns.get(of)
-    if (of.onCard) { const each = of.array.BYTES_PER_ELEMENT, stride = of.stride * each; if (!o) this.owns.set(of, o = { stream: { buffer: of.onCard, stride, step: 'instance', fields: new Map(), start: (of.start ?? 0) * stride }, version: of.version, users: 0, of, size: 0 }); o.stream.fields.set(name, { format: f!, offset: x.offset * each }); return o }
-    const wide = of.itemSize === 16 && !x.isInterleavedBufferAttribute, src: ArrayBufferView = of.array, straight = x.isInterleavedBufferAttribute || wide || !!f, stride = x.isInterleavedBufferAttribute ? of.stride * of.array.BYTES_PER_ELEMENT : wide ? 64 : f ? SIZE(f) : 4 * Math.min(4, a.itemSize), size = straight ? src.byteLength : a.count * stride
+    const x = a as any, mixed = !!x.isInterleavedBufferAttribute, f = plain(name, a), together = mixed && !!f && (x.data.usage === DynamicDrawUsage || x.data.version > 1 || x.data.isInstancedInterleavedBuffer) /* what never changes gets a buffer that holds nothing else */
+    const of: any = together ? x.data : a, version: number = mixed ? x.data.version : x.version, copies = !!(x.data?.isInstancedInterleavedBuffer || of.isInstancedBufferAttribute); let o = this.owns.get(of)
+    if (of.onCard) { const each = of.array.BYTES_PER_ELEMENT, stride = of.stride * each; if (!o) this.owns.set(of, o = { stream: { buffer: of.onCard, stride, step: 'instance', fields: new Map(), start: (of.start ?? 0) * stride }, version, users: 0, of, size: 0 }); o.stream.fields.set(name, { format: f!, offset: x.offset * each }); return o }
+    const wide = of.itemSize === 16 && !mixed, src: ArrayBufferView = of.array, straight = together || !mixed && (wide || !!f), stride = together ? of.stride * of.array.BYTES_PER_ELEMENT : wide ? 64 : f && !mixed ? SIZE(f) : 4 * Math.min(4, a.itemSize), size = straight ? src.byteLength : a.count * stride
     if (!o || o.size !== size) { if (o) this.later(o.stream.buffer); const n: Own = { stream: { buffer: this.buffer(size, GPUBufferUsage.VERTEX, name), stride, step: copies ? 'instance' : 'vertex', fields: new Map(), start: 0 }, version: -1, users: o?.users ?? 0, of, size }; this.owns.set(of, o = n) }
-    if (o.version !== of.version) {
+    if (o.version !== version) {
       const ranges = of.updateRanges as { start: number; count: number }[] | undefined
       if (!straight) { const b = new Float32Array(a.count * Math.min(4, a.itemSize)); write(name, a, (a.itemSize > 1 ? `float32x${a.itemSize}` : 'float32') as GPUVertexFormat, b.buffer, 0, stride); this.put(o.stream.buffer, 0, b) }
       else if (ranges?.length && o.version >= 0) { const e = of.array.BYTES_PER_ELEMENT; for (const r of ranges) { const from = Math.floor(r.start * e / 4) * 4, to = Math.min(src.byteLength, Math.ceil((r.start + r.count) * e / 4) * 4); if (to > from) this.put(o.stream.buffer, from, src, from, to - from) } }
       else this.put(o.stream.buffer, 0, src)
-      of.clearUpdateRanges?.(); of.onUploadCallback?.(); o.version = of.version
+      of.clearUpdateRanges?.(); of.onUploadCallback?.(); o.version = version
     }
     if (wide) for (let i = 0; i < 4; i++) o.stream.fields.set(`im${i}`, { format: 'float32x4', offset: i * 16 })
-    else o.stream.fields.set(name, { format: x.isInterleavedBufferAttribute ? f ?? fail(`The attribute "${name}" lies in a shared buffer in a way that graphics cards cannot read.`, 'Use Float32Array.') : f ?? (a.itemSize > 1 ? `float32x${a.itemSize}` : 'float32') as GPUVertexFormat, offset: x.isInterleavedBufferAttribute ? x.offset * of.array.BYTES_PER_ELEMENT : 0 })
+    else o.stream.fields.set(name, { format: straight && f ? f : (a.itemSize > 1 ? `float32x${a.itemSize}` : 'float32') as GPUVertexFormat, offset: together ? x.offset * of.array.BYTES_PER_ELEMENT : 0 })
     return o
   }
   /** The buffers of a geometry, up to date. Costs next to nothing when nothing has changed. */
   use(g: BufferGeometry): Shape {
     let k = this.held.get(g); if (k && k.frame === this.frame) return k
     if (k) {
-      let same = k.ix === g.index && k.watch.length === Object.keys(g.attributes).length; for (const w of k.watch) { if (!same) break; const a = g.attributes[w.name] as any; if (a !== w.a) same = false; else { const v = a.isInterleavedBufferAttribute ? a.data.version : a.version; if (v !== w.version) if (w.own) { w.version = v; const b = w.own.stream.buffer; if (this.own(w.name, a).stream.buffer !== b) same = false } else { a.usage = DynamicDrawUsage; same = false } } }
+      let same = k.ix === g.index && k.watch.length === Object.keys(g.attributes).length; for (const w of k.watch) { if (!same) break; const a = g.attributes[w.name] as any; if (a !== w.a) same = false; else { const v = a.isInterleavedBufferAttribute ? a.data.version : a.version; if (v !== w.version) if (w.own) { w.version = v; const b = w.own.stream.buffer; if (this.own(w.name, a).stream.buffer !== b) same = false } else { (a.data ?? a).usage = DynamicDrawUsage; same = false } } }
       if (same) { if (g.index && g.index.version !== k.ixVersion) this.index(g, k); k.frame = this.frame; return k }
     }
     return this.build(g, k)
@@ -85,7 +88,7 @@ export class Shapes {
     for (const [name, a] of Object.entries(g.attributes) as [string, any][]) {
       const of = a.isInterleavedBufferAttribute ? a.data : a, w: Kept['watch'][0] = { name, a, version: of.version }; k.watch.push(w)
       // Places alone, and all that changes or belongs to copies; the rest is packed.
-      if (name === 'position' || a.isInterleavedBufferAttribute || of.isInstancedBufferAttribute || a.usage === DynamicDrawUsage || a.version > 1 || a.count !== n || a.itemSize > 4) { const o = w.own = this.own(name, a); if (!k.streams.includes(o.stream)) { k.streams.push(o.stream); o.users++ } } else still.push([name, a])
+      if (name === 'position' || of.isInstancedInterleavedBuffer || of.isInstancedBufferAttribute || of.usage === DynamicDrawUsage || of.version > 1 || a.count !== n || a.itemSize > 4) { const o = w.own = this.own(name, a); if (!k.streams.includes(o.stream)) { k.streams.push(o.stream); o.users++ } } else still.push([name, a])
     }
     if (still.length === 1 && !['normal', 'tangent'].includes(still[0][0]) && plain(...still[0])) { const o = this.own(...still[0]); k.watch.find((w) => w.name === still[0][0])!.own = o; k.streams.push(o.stream); o.users++ }
     else if (still.length) {

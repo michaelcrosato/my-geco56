@@ -1,7 +1,6 @@
 // Keyboard and mouse. Keys are read by their place, so W A S D works on every layout; what is shown is the letter on the player's own key.
 import { WALK } from './actions'
 import type { Devices, Mix } from './devices'
-import { remoteKey } from './remote'
 
 interface Switch { on: boolean; seen: boolean; queue: boolean[]; at: number; mute: boolean }
 /** Buttons that may go down and up again between two steps. Each step sees at most one change of each, so a quick tap is never lost. */
@@ -81,25 +80,25 @@ export class Keyboard {
   // ---- events ----
   private key(e: KeyboardEvent & { geco?: boolean }, down: boolean) {
     const d = this.d; if (e.geco || typing(e.target)) return
-    const remote = d.tv ? remoteKey(e) : undefined, code = remote ?? e.code; if (!code) return
+    const code = e.code; if (!code) return
     if (/^(Meta|OS)/.test(code)) { this.on.release(); return }
     if (e.metaKey) return
     if (down && code.startsWith('Key') && e.key?.length === 1 && !e.altKey && !e.ctrlKey && /\p{L}/u.test(e.key)) { const k = e.key.toUpperCase(); if (this.name(code) !== k) { this.layout.set(code, k); d.relabel() } }
     if (code === 'Escape' && performance.now() - this.lostAt < 300) { e.preventDefault(); return }
     const arrow = code.startsWith('Arrow'); if (down && arrow !== this.arrows && Object.values(this.walk).some((k) => k.includes(code))) { this.arrows = arrow; if (d.playing()) d.relabel() }
-    const used = d.key(code, down, e.repeat, remote ? 'remote' : 'keyboard', e.shiftKey); if (!down && remote) d.keyUp(code)
+    const used = d.key(code, down, e.repeat, e.shiftKey)
     if (used === 'taken') { e.preventDefault(); e.stopImmediatePropagation() }
     else if (used && !((e.ctrlKey || e.altKey) && /^(KeyR|KeyC|KeyV|KeyL|KeyT|KeyN|F\d+)$/.test(code))) e.preventDefault()
   }
   private button(e: MouseEvent, down: boolean) {
     const d = this.d; if (d.touch.recent()) return
     const ours = this.locked || e.target === d.canvas; this.place(e, ours)
-    if (!down) { d.key('mouse' + e.button, false, false, 'keyboard', false); d.view.mouse(e.button, false); return }
+    if (!down) { d.key('mouse' + e.button, false, false, false); d.view.mouse(e.button, false); return }
     if (!ours) return
     try { window.focus() } catch { /* in a frame we may not */ }
     if (e.button !== 0 || document.activeElement !== document.body) { e.preventDefault(); (document.activeElement as HTMLElement | null)?.blur?.() }
     if (d.wantsMouse() && !this.locked && !this.free) { this.lock(); d.heard(d.mousePlayer, 'keyboard'); return }
-    if (d.key('mouse' + e.button, true, false, 'keyboard', false) !== 'taken') d.view.mouse(e.button, true)
+    if (d.key('mouse' + e.button, true, false, false) !== 'taken') d.view.mouse(e.button, true)
   }
   private place(e: MouseEvent, ours: boolean) { const r = this.d.box; this.mx = e.clientX - r.left; this.my = e.clientY - r.top; this.inside = ours }
   /** When the mouse was taken or let go. */ private heldAt = -1e4
@@ -118,7 +117,7 @@ export class Keyboard {
     if (now - this.rolledAt > 250) this.roll = 0
     this.rolledAt = now; this.roll += notches
     if (d.inputs.actions.some((a) => a.keys.some((k) => k.startsWith('wheel')))) {
-      if (Math.abs(this.roll) >= 0.9 && now - this.pulsedAt > 60) { const code = this.roll > 0 ? 'wheeldown' : 'wheelup'; for (const down of [true, false]) d.key(code, down, false, 'keyboard', false); this.roll = 0; this.pulsedAt = now }
+      if (Math.abs(this.roll) >= 0.9 && now - this.pulsedAt > 60) { const code = this.roll > 0 ? 'wheeldown' : 'wheelup'; for (const down of [true, false]) d.key(code, down, false, false); this.roll = 0; this.pulsedAt = now }
     } else d.view.zoom(d.mousePlayer, -Math.max(-3, Math.min(3, notches)), this.mx, this.my)
   }
 
@@ -157,12 +156,9 @@ export class Keyboard {
   }
 
   /** Adds what these keys say to a player's step. */
-  read(m: Mix, half: 'keys' | 'left' | 'right', kind: string) {
-    const { actions, usesMove, usesPointer, stepping } = this.d.inputs, on = this.on
-    for (let i = 0; i < actions.length; i++) {
-      const a = actions[i]; for (const k of a[half]) if (on.is(k)) m.press(i)
-      if (kind === 'remote') for (const k of a.remote) if (k === 'auto' ? !on.is('ArrowDown') : on.is(k) && (k !== 'ok' || !usesPointer || stepping)) m.press(i)
-    }
+  read(m: Mix, half: 'keys' | 'left' | 'right') {
+    const { actions, usesMove, stepping } = this.d.inputs, on = this.on
+    for (let i = 0; i < actions.length; i++) for (const k of actions[i][half]) if (on.is(k)) m.press(i)
     if (!usesMove && !stepping) return
     // Where the arrows step from thing to thing, W A S D may be busy moving the map.
     const busy = !usesMove && !!this.d.mousePlayer?.camera?.o.pan

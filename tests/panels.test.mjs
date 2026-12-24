@@ -10,8 +10,8 @@ const rect = (s, q) => s.eval((_g, q) => { const e = document.querySelector(q); 
 const apart = (a, b) => a.l >= b.r - 1 || a.r <= b.l + 1 || a.t >= b.b - 1 || a.b <= b.t + 1
 
 test('buttons in running text stand on their line, touch no word and no other line, on every device', async () => {
-  for (const device of [undefined, 'phone', 'portrait', 'tv']) {
-    const s = await play(BOX, { device, config: `controls: ['jump', 'dash', 'interact']` }); await s.run(0.2)
+  for (const device of [undefined, 'phone', 'portrait', 'large']) {
+    const s = await play(BOX, { ...(device === 'large' ? { page: { width: 1920, height: 1080 } } : { device }), config: `controls: ['jump', 'dash', 'interact']` }); await s.run(0.2)
     await s.eval((g) => { const t = 'Use [move] to walk, [jump] to jump and [dash] to dash past a blow, then [jump] again for a long leap over the wide gaps'; g.hud.hint(t, { seconds: 60 }); g.hud.toast(t, { seconds: 60 }); g.hud.text('t', { value: t, at: 'left' }); g.hud.html('h', `<p style="width:20em">Press ${g.glyph('jump')} to jump over the wide gap and ${g.glyph('dash')} to go on quickly</p>`, { at: 'right' }) }); await s.run(0.6)
     const bad = await s.eval(() => { const out = []; for (const root of document.querySelectorAll('.h-hint,.ui-toast,.h-text,.h-html')) {
       const words = [], walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); while (walk.nextNode()) { const n = walk.currentNode; if (n.parentElement.closest('.g-glyph')) continue; for (const m of n.data.matchAll(/\S+/g)) { const r = document.createRange(); r.setStart(n, m.index); r.setEnd(n, m.index + m[0].length); words.push([m[0], r.getBoundingClientRect()]) } }
@@ -147,7 +147,7 @@ test('lobby texts can be read in every theme', async () => {
 test('messages and big lettering find a place beside a display that takes the middle, and cards that are too many shrink', async () => {
   const s = await play(BOX + `g.hud.html('radio', '<div style="background:#000;width:430px;height:60px">Radio</div>'); g.hud.toast('A hauler is hit, stay close to her', { seconds: 30 }); g.hud.toast('Stay close', { seconds: 30 })`, { device: 'phone', config: `controls: ['jump', 'fire', 'dash', 'interact', 'roll', 'reload']` }); await s.run(0.6)
   const radio = await rect(s, '.h-html'); for (const q of ['.ui-toast', '.ui-toast+.ui-toast']) assert.ok(apart(await rect(s, q), radio), q); assert.ok((await rect(s, '.ui-toast')).r <= 844); await fine(s)
-  const t = await play(BOX, { device: 'tv' }); await t.run(0.2); await t.eval((g) => { g.menu({ title: 'Coats', text: 'Pick one', items: ['a', 'b', 'c', 'd', 'e', 'f'].map((id, i) => ({ id, text: 'A coat', cost: i })), money: 9 }) }); await t.run(0.6); assert.deepEqual(await t.eval(() => { const b = document.querySelector('.ui-cards'), r = b.getBoundingClientRect(); return [b.classList.contains('over'), b.scrollHeight <= b.clientHeight + 4, r.width > innerWidth * 0.75] }), [false, true, true]); await fine(t)
+  const t = await play(BOX, { page: { width: 1920, height: 1080 } }); await t.run(0.2); await t.eval((g) => { g.menu({ title: 'Coats', text: 'Pick one', items: ['a', 'b', 'c', 'd', 'e', 'f'].map((id, i) => ({ id, text: 'A coat', cost: i })), money: 9 }) }); await t.run(0.6); assert.deepEqual(await t.eval(() => { const b = document.querySelector('.ui-cards'), r = b.getBoundingClientRect(); return [b.classList.contains('over'), b.scrollHeight <= b.clientHeight + 4, r.width > innerWidth * 0.75] }), [false, true, true]); await fine(t)
 })
 
 test('buttons and icons in a conversation can be seen on every device, also those that are only a drawing', async () => {

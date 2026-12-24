@@ -12,7 +12,7 @@ import { bindingHtml, glyph, help, type HelpRow } from './glyphs'
 
 export type { ActionOptions, PadButton, Controller, HelpRow, TouchButtonOptions }
 export type { MenuKey } from './menu'
-export type InputDevice = 'keyboard' | 'gamepad' | 'touch' | 'remote' | 'bot' | 'online'
+export type InputDevice = 'keyboard' | 'gamepad' | 'touch' | 'bot' | 'online'
 export interface ControlsOptions {
   /** Set false if the game has no moving about: no stick on touch, and W A S D are free. 'sideways': only left and right, so touch gets a two-way pad and hints show A D. A 'side' camera does the last by itself. */
   move?: boolean | 'sideways'
@@ -91,7 +91,7 @@ export interface InputSetOptions {
   down?: boolean
 }
 export interface InputMenuOptions {
-  /** Arrows, sticks and remotes choose among the buttons in this element, and OK presses the one that is lit. */
+  /** Arrows and sticks choose among the buttons in this element, and OK presses the one that is lit. */
   inside?: HTMLElement
   /** Only this player is in the menu; the others play on. */
   player?: Player
@@ -99,7 +99,7 @@ export interface InputMenuOptions {
 interface Forced { move?: [number, number]; dir?: Vector3; yaw?: number; pitch?: number; hold: Set<string>; press: Set<string>; point?: Vector3; over?: Entity; down: boolean; /** Steps of a tap still to come. */ tap: number }
 /** What one player is pressing. Read it in update code; it changes once per step. */
 export class Input {
-  /** The move stick: x to the right, y forward, each -1..1. In a pointer game, reading it says that your code steps through things with it: stick, arrows and remote then move no cursor. */
+  /** The move stick: x to the right, y forward, each -1..1. In a pointer game, reading it says that your code steps through things with it: stick and arrows then move no cursor. */
   readonly move: { x: number; y: number }
   /** The move stick turned by this player's camera: the direction to walk in the world. Length 0..1. */
   readonly dir = new Vector3()
@@ -242,7 +242,7 @@ export class Inputs {
   /** Is moving drawn as left and right for this player? */ sideways(p: Player) { return this.level || this.usesMove && p.camera?.mode === 'side' }
   /** The game has something to aim: fire, shoot, throw … */ readonly aimed: boolean
   /** @internal the step on which game code last read the stick */ readAt = -1e9
-  /** A pointer game whose code steps from thing to thing with the stick, as g.grid, g.picker and g.wheel do. Otherwise controllers and remotes get a cursor. */
+  /** A pointer game whose code steps from thing to thing with the stick, as g.grid, g.picker and g.wheel do. Otherwise controllers get a cursor. */
   get stepping() { return this.usesPointer && !this.usesMove && this.g.clock.tick - this.readAt < 20 }
   /** Fewest and most players, and whether computer players fill the empty places. */ least = 1; most = 1; fills = false
   /** Read and write these on a settings screen. They take effect at once and are saved. */
@@ -287,7 +287,7 @@ export class Inputs {
   }
   /**
    * Opens a menu for every kind of device. Until you call the function it gives back, the game gets no input and the mouse is free, and fn hears
-   * 'up' 'down' 'left' 'right' 'ok' 'back' 'start' 'prev' 'next' 'alt' from keys, controllers and remotes, with the player and the device. Mouse and touch use the page as usual.
+   * 'up' 'down' 'left' 'right' 'ok' 'back' 'start' 'prev' 'next' 'alt' from keys and controllers, with the player and the device. Mouse and touch use the page as usual.
    * With inside, the buttons in that element are chosen and pressed for you, and fn only hears the rest. With player, only that player is in the menu.
    */
   menu(fn: MenuFn | null, o: InputMenuOptions = {}): () => void { return this.devices.menus.add({ fn: fn ?? undefined, ...check(o, 'InputMenuOptions', 'g.inputs.menu') }) }
