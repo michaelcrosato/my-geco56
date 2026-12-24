@@ -101,7 +101,7 @@ export class GrassField {
   }
   /** WebGPU: the card fills a list of plants for each shape. */
   private sow(flags = this.beds!.sow.o.flags!, views = 1) {
-    this.drop(); this.views = views; const { gpu } = this.g.render, kinds = this.kinds, seeds = this.seeds(), U = GPUBufferUsage, buffer = (label: string, size: number, usage: number) => gpu.device.createBuffer({ label: `${this.material.name}: ${label}`, size, usage: usage | U.STORAGE | U.COPY_DST }), args = new Uint32Array(kinds.length * 5), sum = (l: number[]) => l.reduce((a, b) => a + b, 0)
+    this.drop(); this.views = views; const { gpu } = this.g.render, kinds = this.kinds, seeds = this.seeds(), U = GPUBufferUsage, buffer = (label: string, size: number, usage: number) => gpu.device.createBuffer({ label: `${this.material.name}: ${label}`, size, usage: usage | U.STORAGE | U.COPY_DST | U.COPY_SRC }), args = new Uint32Array(kinds.length * 5), sum = (l: number[]) => l.reduce((a, b) => a + b, 0)
     // Room for what a wide view shows of each ring: nearly half of all that grows around an eye. The farthest plants are left out if there should ever be more.
     const most = kinds.map((r) => { let n = 0; for (let i = 0; i < 24; i++) { const w = (r.to - r.from) / 24, d = r.from + w * (i + 0.5); n += 6.283 * d * w * this.share(d) } return Math.ceil((n * 0.45 + 60) * views * this.per / (CELL * CELL) / 64) * 64 }), from = most.map((_, i) => sum(most.slice(0, i))), jobs = Math.ceil(sum(most) / 64) * 3 + 1024 * views
     const plants = buffer('plants', sum(most) * WORDS * 4, U.VERTEX), seedsOn = buffer('seeds', seeds.byteLength, 0), jobsOn = buffer('squares', jobs * 16, 0), argsOn = buffer('how many', args.byteLength, U.INDIRECT); gpu.device.queue.writeBuffer(seedsOn, 0, seeds)
@@ -139,7 +139,12 @@ export class GrassField {
         const y = s.height(x, q); _s.center.set(x, y + tall * 0.5, q); _s.radius = CELL * 0.9 + tall; if (!frustums[c].intersectsSphere(_s)) continue
         const dy = y - p.y, d = Math.max(0, Math.sqrt(dx * dx + dy * dy + dz * dz) - CELL * 0.7) * z; if (d > this.far) continue
         if (seen) { const k = i + ',' + j; if (seen.has(k)) continue; seen.add(k) }
-        if (B) { if (n < SQUARES.length) { SQUARES[n] = Math.floor(d * 8) * 65536 + n; AT[n * 2] = i; AT[n * 2 + 1] = j; n++ } continue }
+        if (B) {
+          if (n === SQUARES.length) continue; SQUARES[n] = Math.floor(d * 8) * 65536 + n; AT[n * 2] = i; AT[n * 2 + 1] = j
+          // about how much of it will be drawn: what is in sight of it, and what stands so far away
+          const mid = Math.sqrt(dx * dx + dy * dy + dz * dz) * z; let inside = 1, l = 0; for (const k of frustums[c].planes) inside = Math.min(inside, 0.5 + k.distanceToPoint(_s.center) / CELL); while (l < this.rings.length - 1 && mid >= this.rings[l].to) l++
+          n++; this.rings[l].n += Math.max(0, inside) * this.per * this.share(mid) / 1.08; continue
+        }
         let l = 0; while (l < this.rings.length - 1 && d >= this.rings[l].to) l++; const r = this.rings[l]; if (r.n * 3 + 3 > r.cells!.array.length) continue
         const a = r.cells!.array as Float32Array; a[r.n * 3] = i * CELL; a[r.n * 3 + 1] = j * CELL; a[r.n * 3 + 2] = wayOf(i, j); r.n++
       }
@@ -149,9 +154,9 @@ export class GrassField {
   }
   /** Lets the card grow the plants of the squares found, the nearest first: so near blades hide those behind them before these cost anything. */
   private ask(B: Beds, n: number, cams: PerspectiveCamera[], frustums: Frustum[]) {
-    SQUARES.subarray(0, n).sort(); const { jobs, sow } = B, u = sow.uniforms, { queue } = this.g.render.gpu.device; let k = 0; for (const r of this.rings) r.n = 0
-    for (let q = 0, l = 0; q < n; q++) {
-      const at = SQUARES[q] % 65536, i = AT[at * 2], j = AT[at * 2 + 1], d = Math.floor(SQUARES[q] / 65536) / 8, want = Math.ceil(this.per * this.share(d)); while (l < this.rings.length - 1 && d >= this.rings[l].to) l++; this.rings[l].n += want
+    SQUARES.subarray(0, n).sort(); const { jobs, sow } = B, u = sow.uniforms, { queue } = this.g.render.gpu.device; let k = 0
+    for (let q = 0; q < n; q++) {
+      const at = SQUARES[q] % 65536, i = AT[at * 2], j = AT[at * 2 + 1], d = Math.floor(SQUARES[q] / 65536) / 8, want = Math.ceil(this.per * this.share(d))
       for (let first = 0; first < want && k * 4 < jobs.length; first += 64) { const a = k++ * 4; jobs[a] = i * CELL; jobs[a + 1] = j * CELL; jobs[a + 2] = wayOf(i, j); jobs[a + 3] = first }
     }
     for (const r of this.rings) { r.mesh.visible = k > 0; (r.mesh.geometry as DrawnBy).drawnBy!.about = r.n } if (!k) return
@@ -159,7 +164,7 @@ export class GrassField {
     queue.writeBuffer(B.jobsOn, 0, jobs, 0, k * 4); queue.writeBuffer(B.argsOn, 0, B.args); sow.run(k)
   }
   private drop() { for (const r of this.rings.splice(0)) { r.mesh.removeFromParent(); r.mesh.geometry.dispose() } if (this.beds) { this.beds.sow.dispose(); for (const b of this.beds.buffers) this.g.render.gpu.pictures.later(b) } }
-  /** Triangles in the squares that are in sight. Where the card picks plant by plant it draws fewer of them. */
+  /** Triangles drawn: with WebGPU about so many, only the card knows. */
   get triangles() { return this.rings.reduce((t, r) => t + r.n * r.mesh.geometry.index!.count / 3, 0) }
   /** @internal the graphics card is another one, and only the old one had the lists */ renew() { if (this.beds) this.sow(undefined, this.views) }
   dispose() { this.drop(); this.material.dispose(); this.root.removeFromParent() }
