@@ -18,7 +18,7 @@ const LEAF: Hook = {
     spot.shadeAt += (g.sunDir * 0.35 + spot.flat * 0.35) * v.lift; // leaves would throw stripes of shadow on the card they lie on, so they look for shade a little nearer to the sun`,
 }
 /** Turns the plain material of a scanned tree's leaves into one that behaves like leaves. */
-export function leafy(m: MeshStandardMaterial, fine: boolean, has = { sway: true, shaded: true }): MeshLambertMaterial {
-  const l = new MeshLambertMaterial({ map: m.map, normalMap: m.normalMap, color: m.color, side: DoubleSide, vertexColors: has.shaded, alphaTest: fine ? 0 : 0.4 }); l.name = m.name; l.userData = { ...m.userData, leaf: true, herb: !m.userData.leaf }; l.alphaToCoverage = fine; l.normalScale.set(1.1, 1.1)
+export function leafy(m: MeshStandardMaterial, has = { sway: true, shaded: true }): MeshLambertMaterial {
+  const l = new MeshLambertMaterial({ map: m.map, normalMap: m.normalMap, color: m.color, side: DoubleSide, vertexColors: has.shaded, alphaTest: 0.4 }); l.name = m.name; l.userData = { ...m.userData, leaf: true, herb: !m.userData.leaf }; l.alphaToCoverage = true; l.normalScale.set(1.1, 1.1)
   hook(l, LEAF); return has.sway ? sway(l, 0.5) : l
 }
