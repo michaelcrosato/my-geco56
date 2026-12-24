@@ -60,14 +60,14 @@ interface Kind { from: number; to: number; lod: number }
 interface Ring extends Kind { mesh: Mesh; cells?: InstancedBufferAttribute; n: number }
 /** What the card needs to grow the plants by itself: which seeds of which squares to look at, 64 at a time, and how much there is to draw of each shape. */
 interface Beds { sow: Work; jobs: Float32Array<ArrayBuffer>; jobsOn: GPUBuffer; args: Uint32Array<ArrayBuffer>; argsOn: GPUBuffer; buffers: GPUBuffer[] }
-const JOBS = 6144, WORDS = 10
+const WORDS = 10
 
 /** One kind of plant all over the ground. */
 export class GrassField {
   readonly root = new Object3D()
   private rings: Ring[] = []; private beds?: Beds; readonly material: MeshLambertMaterial
   readonly uniforms: Record<string, { value: any }>
-  readonly far: number; /** Seeds per square. */ private per: number; private turns: number[]; private thin: number[]
+  readonly far: number; /** Seeds per square. */ private per: number; private turns: number[]; private thin: number[]; private kinds: Kind[]; /** Screens there is room for. */ private views = 0
   constructor(readonly g: Game, readonly source: GroundSource, readonly o: GrassLayer) {
     const q = g.render.quality, k = Math.min(1.4, q.grass), tiny = o.kind === 'grass' || o.kind === 'wheat', tall = o.tall ?? 0.42, native = g.render.gpu.card.kind === 'webgpu'
     const far = this.far = (tiny ? 62 + 40 * Math.min(1, k) : 34 + 26 * k) * (tall > 0.7 ? 1.25 : 1) * (q.name === 'low' ? 0.62 : 1), density = (o.density ?? (tiny ? 62 : 1.5)) * (tiny ? 0.24 + 0.76 * k : 0.4 + 0.6 * k)
@@ -83,8 +83,8 @@ export class GrassField {
       surface: GRASS_SURFACE, ready: 's.through = mix(vec3f(1.05), vec3f(1.15, 1.09, 0.73), smoothstep(0.0, 0.12, s.albedo.g - s.albedo.b));',
     })
     // Rings round the eye: where each begins, how detailed its plants are, and how many of them it needs. Only the nearest blades have joints.
-    const rings: Kind[] = (tiny ? [[0, 0], [far * 0.06, 1], [turns[0], 2], [turns[1], 3]] : [[0, 0], [turns[0] * 0.6, 1], [turns[1], 2]]).map(([from, lod], i, l) => ({ from, to: l[i + 1]?.[0] ?? far, lod }))
-    if (native) this.sow(rings, this.seeds(), flags); else this.build(rings, this.seeds())
+    this.kinds = (tiny ? [[0, 0], [far * 0.06, 1], [turns[0], 2], [turns[1], 3]] : [[0, 0], [turns[0] * 0.6, 1], [turns[1], 2]]).map(([from, lod], i, l) => ({ from, to: l[i + 1]?.[0] ?? far, lod }))
+    if (native) this.sow(flags); else this.build()
   }
   /** What share of the plants still stands at a distance. */
   private share(d: number) { const [a, b, c] = this.thin, [x, y] = this.turns; return Math.min(1, 1.08 * (d < x ? a + (b - a) * d / x : d < y ? b + (c - b) * (d - x) / (y - x) : c)) }
@@ -97,28 +97,28 @@ export class GrassField {
     return S
   }
   private add(kind: Kind, geo: InstancedBufferGeometry, cells?: InstancedBufferAttribute) {
-    const mesh = new Mesh(geo, this.material); mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.name = `${this.material.name} ${kind.lod}`; mesh.userData.noCollide = mesh.userData.noRoof = true; this.root.add(mesh); this.rings.push({ ...kind, mesh, cells, n: 0 })
+    const mesh = new Mesh(geo, this.material); mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.name = `${this.material.name} ${kind.lod}`; mesh.userData.noCollide = mesh.userData.noRoof = true; mesh.renderOrder = 700; this.root.add(mesh); this.rings.push({ ...kind, mesh, cells, n: 0 })
   }
   /** WebGPU: the card fills a list of plants for each shape. */
-  private sow(rings: Kind[], seeds: Float32Array<ArrayBuffer>, flags: Record<string, boolean | number>) {
-    const { gpu } = this.g.render, U = GPUBufferUsage, buffer = (label: string, size: number, usage: number) => gpu.device.createBuffer({ label: `${this.material.name}: ${label}`, size, usage: usage | U.STORAGE | U.COPY_DST }), args = new Uint32Array(rings.length * 5)
-    // Room for what a wide view shows of each ring: nearly half of all that grows around the eye. The farthest plants are left out if there should ever be more.
-    const most = rings.map((r) => { let n = 0; for (let i = 0; i < 24; i++) { const w = (r.to - r.from) / 24, d = r.from + w * (i + 0.5); n += 6.283 * d * w * this.share(d) } return Math.ceil((n * 0.45 + 60) * this.per / (CELL * CELL) / 64) * 64 }), from = most.map((_, i) => most.slice(0, i).reduce((a, b) => a + b, 0))
-    const plants = buffer('plants', from.at(-1)! * WORDS * 4 + most.at(-1)! * WORDS * 4, U.VERTEX), seedsOn = buffer('seeds', seeds.byteLength, 0), jobsOn = buffer('squares', JOBS * 16, 0), argsOn = buffer('how many', args.byteLength, U.INDIRECT); gpu.device.queue.writeBuffer(seedsOn, 0, seeds)
-    rings.forEach((r, i) => {
+  private sow(flags = this.beds!.sow.o.flags!, views = 1) {
+    this.drop(); this.views = views; const { gpu } = this.g.render, kinds = this.kinds, seeds = this.seeds(), U = GPUBufferUsage, buffer = (label: string, size: number, usage: number) => gpu.device.createBuffer({ label: `${this.material.name}: ${label}`, size, usage: usage | U.STORAGE | U.COPY_DST }), args = new Uint32Array(kinds.length * 5), sum = (l: number[]) => l.reduce((a, b) => a + b, 0)
+    // Room for what a wide view shows of each ring: nearly half of all that grows around an eye. The farthest plants are left out if there should ever be more.
+    const most = kinds.map((r) => { let n = 0; for (let i = 0; i < 24; i++) { const w = (r.to - r.from) / 24, d = r.from + w * (i + 0.5); n += 6.283 * d * w * this.share(d) } return Math.ceil((n * 0.45 + 60) * views * this.per / (CELL * CELL) / 64) * 64 }), from = most.map((_, i) => sum(most.slice(0, i))), jobs = Math.ceil(sum(most) / 64) * 3 + 1024 * views
+    const plants = buffer('plants', sum(most) * WORDS * 4, U.VERTEX), seedsOn = buffer('seeds', seeds.byteLength, 0), jobsOn = buffer('squares', jobs * 16, 0), argsOn = buffer('how many', args.byteLength, U.INDIRECT); gpu.device.queue.writeBuffer(seedsOn, 0, seeds)
+    kinds.forEach((r, i) => {
       const plant = PLANTS[this.o.kind](r.lod, true), geo = new InstancedBufferGeometry(), list = Object.assign(new InstancedInterleavedBuffer(new Uint32Array(WORDS), WORDS), { onCard: plants, start: from[i] }); geo.setAttribute('position', new BufferAttribute(new Float32Array(plant.v.flatMap((v) => v.slice(0, 3))), 3)); geo.setAttribute('own', new BufferAttribute(new Float32Array(plant.v.map((v) => v[3])), 1)); geo.setIndex(plant.i)
-      ;[4, 4, 2].forEach((n, k) => geo.setAttribute(`p${k}`, Object.assign(new InterleavedBufferAttribute(list, n, k * 4), { gpuType: UnsignedIntType }))); (geo as DrawnBy).drawnBy = { buffer: argsOn, at: i * 20 }; args[i * 5] = plant.i.length; this.add(r, geo)
+      ;[4, 4, 2].forEach((n, k) => geo.setAttribute(`p${k}`, Object.assign(new InterleavedBufferAttribute(list, n, k * 4), { gpuType: UnsignedIntType }))); (geo as DrawnBy).drawnBy = { buffer: argsOn, at: i * 20, about: 0 }; args[i * 5] = plant.i.length; this.add(r, geo)
     })
     const four = (l: number[], or = 0) => ({ value: new Vector4(...[...l, or, or, or, or].slice(0, 4)) }), many = (n: number) => ({ value: Array.from({ length: n }, () => new Vector4()) })
     const sow = new Work(gpu, {
-      name: `sow ${this.o.kind}`, code: SOW, flags: { ...flags, LAND: 'tShine' in this.uniforms }, uniforms: { ...this.uniforms, /** Seeds per square, eyes, is there light on the ground. */ uSow: four([this.per, 1]), uEyes: many(4), uSides: many(16), uTurns: four(rings.slice(1).map((r) => r.from), 1e9), uFirst: four(from), uMost: four(most) },
+      name: `sow ${this.o.kind}`, code: SOW, flags: { ...flags, LAND: 'tShine' in this.uniforms }, uniforms: { ...this.uniforms, /** Seeds per square, eyes, is there light on the ground. */ uSow: four([this.per, 1]), uEyes: many(4), uSides: many(16), uTurns: four(kinds.slice(1).map((r) => r.from), 1e9), uFirst: four(from), uMost: four(most) },
       lists: { seeds: { buffer: seedsOn, type: 'array<vec4f>' }, jobs: { buffer: jobsOn, type: 'array<vec4f>' }, trail: trail(gpu)!.list, plants: { buffer: plants, type: 'array<u32>', write: true }, args: { buffer: argsOn, type: 'array<Args>', write: true } },
     })
-    this.beds = { sow, jobs: new Float32Array(JOBS * 4), jobsOn, args, argsOn, buffers: [plants, seedsOn, jobsOn, argsOn] }
+    this.beds = { sow, jobs: new Float32Array(jobs * 4), jobsOn, args, argsOn, buffers: [plants, seedsOn, jobsOn, argsOn] }
   }
   /** WebGL2: every square is one copy of all its plants, and the corners grow them. */
-  private build(rings: Kind[], seeds: Float32Array) {
-    for (const r of rings) {
+  private build() {
+    const seeds = this.seeds(); for (const r of this.kinds) {
       const plant = PLANTS[this.o.kind](r.lod, false), n = Math.max(1, Math.round(this.per * this.share(r.from))), nv = plant.v.length, S = new Float32Array(n * nv * 4), V = new Float32Array(n * nv * 3), O = new Float32Array(n * nv), R = new Float32Array(n * nv), I = new Uint32Array(n * plant.i.length)
       for (let b = 0; b < n; b++) { for (let v = 0; v < nv; v++) { const k = b * nv + v, q = plant.v[v]; S.set(seeds.subarray(b * 4, b * 4 + 4), k * 4); V[k * 3] = q[0]; V[k * 3 + 1] = q[1]; V[k * 3 + 2] = q[2]; O[k] = q[3]; R[k] = (b + 0.5) / this.per } for (let i = 0; i < plant.i.length; i++) I[b * plant.i.length + i] = plant.i[i] + b * nv }
       const geo = new InstancedBufferGeometry(), cells = new InstancedBufferAttribute(new Float32Array(2400), 3); cells.setUsage(DynamicDrawUsage); geo.setAttribute('position', new BufferAttribute(V, 3)); geo.setAttribute('seed', new BufferAttribute(S, 4)); geo.setAttribute('own', new BufferAttribute(O, 1)); geo.setAttribute('rank', new BufferAttribute(R, 1)); geo.setAttribute('cell', cells); geo.setIndex(new BufferAttribute(I, 1)); geo.instanceCount = 0; this.add(r, geo, cells)
@@ -126,6 +126,7 @@ export class GrassField {
   }
   /** @internal chooses the squares of ground that need grass for these cameras */
   frame(cams: PerspectiveCamera[], frustums: Frustum[]) {
+    if (this.beds && cams.length > this.views) this.sow(undefined, cams.length)
     const s = this.source, ox = s.x ?? 0, oz = s.z ?? 0, tall = this.o.tall ?? 0.42, B = this.beds; for (const r of this.rings) r.n = 0
     const seen = cams.length > 1 ? new Set<string>() : null; let n = 0
     cams.forEach((cam, c) => {
@@ -148,13 +149,17 @@ export class GrassField {
   }
   /** Lets the card grow the plants of the squares found, the nearest first: so near blades hide those behind them before these cost anything. */
   private ask(B: Beds, n: number, cams: PerspectiveCamera[], frustums: Frustum[]) {
-    SQUARES.subarray(0, n).sort(); const { jobs, sow } = B, u = sow.uniforms, { queue } = this.g.render.gpu.device; let k = 0
-    for (let q = 0; q < n; q++) { const at = SQUARES[q] % 65536, i = AT[at * 2], j = AT[at * 2 + 1], want = Math.ceil(this.per * this.share(Math.floor(SQUARES[q] / 65536) / 8)); for (let first = 0; first < want && k < JOBS; first += 64) { const a = k++ * 4; jobs[a] = i * CELL; jobs[a + 1] = j * CELL; jobs[a + 2] = wayOf(i, j); jobs[a + 3] = first } }
-    for (const r of this.rings) r.mesh.visible = k > 0; if (!k) return
+    SQUARES.subarray(0, n).sort(); const { jobs, sow } = B, u = sow.uniforms, { queue } = this.g.render.gpu.device; let k = 0; for (const r of this.rings) r.n = 0
+    for (let q = 0, l = 0; q < n; q++) {
+      const at = SQUARES[q] % 65536, i = AT[at * 2], j = AT[at * 2 + 1], d = Math.floor(SQUARES[q] / 65536) / 8, want = Math.ceil(this.per * this.share(d)); while (l < this.rings.length - 1 && d >= this.rings[l].to) l++; this.rings[l].n += want
+      for (let first = 0; first < want && k * 4 < jobs.length; first += 64) { const a = k++ * 4; jobs[a] = i * CELL; jobs[a + 1] = j * CELL; jobs[a + 2] = wayOf(i, j); jobs[a + 3] = first }
+    }
+    for (const r of this.rings) { r.mesh.visible = k > 0; (r.mesh.geometry as DrawnBy).drawnBy!.about = r.n } if (!k) return
     cams.forEach((c, i) => { if (i > 3) return; u.uEyes.value[i].set(c.position.x, c.position.y, c.position.z, Math.tan(c.fov * Math.PI / 360) / 0.57735); for (let s = 0; s < 4; s++) { const p = frustums[i].planes[s]; u.uSides.value[i * 4 + s].set(p.normal.x, p.normal.y, p.normal.z, p.constant) } }); u.uSow.value.y = Math.min(4, cams.length); u.uSow.value.z = u.tShine?.value ? 1 : 0
     queue.writeBuffer(B.jobsOn, 0, jobs, 0, k * 4); queue.writeBuffer(B.argsOn, 0, B.args); sow.run(k)
   }
-  dispose() { for (const r of this.rings) r.mesh.geometry.dispose(); if (this.beds) { this.beds.sow.dispose(); for (const b of this.beds.buffers) this.g.render.gpu.pictures.later(b) } this.material.dispose(); this.root.removeFromParent() }
+  private drop() { for (const r of this.rings.splice(0)) { r.mesh.removeFromParent(); r.mesh.geometry.dispose() } if (this.beds) { this.beds.sow.dispose(); for (const b of this.beds.buffers) this.g.render.gpu.pictures.later(b) } }
+  dispose() { this.drop(); this.material.dispose(); this.root.removeFromParent() }
 }
 /** Which way round the plants of a square lie: eight ways, so that no two neighbours look alike. */
 const wayOf = (i: number, j: number) => (Math.imul(i, 73856093) ^ Math.imul(j, 19349663)) & 7
@@ -279,7 +284,7 @@ const SOW = /* wgsl */`
 /// What drawIndexedIndirect wants to know of a shape: its corners, how many of it there are, and where it all begins.
 struct Args { corners: u32, many: atomic<u32>, first: u32, base: u32, start: u32 }
 fn inSight(P: Plant) -> bool {
-  let mid = P.root + vec3f(P.bend.x * 0.3, 0.5, P.bend.y * 0.3) * P.tall; let r = P.tall * 0.75 + P.wide * 5.0;
+  let mid = P.root + vec3f(P.bend.x * 0.3, 0.5, P.bend.y * 0.3) * P.tall; let r = P.tall * 0.95 + P.wide * 5.0;
   for (var e = 0; e < i32(m.uSow.y); e++) { var all4 = true; for (var i = 0; i < 4; i++) { let q = m.uSides[e * 4 + i]; if (dot(q.xyz, mid) + q.w < -r) { all4 = false; break; } } if (all4) { return true; } } return false;
 }
 @compute @workgroup_size(64) fn sow(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_index) i: u32) {

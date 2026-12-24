@@ -32,7 +32,7 @@ export function horizon(g: Game, land: Land, ground: Ground, look: HorizonLook):
   const geo = new BufferGeometry(); geo.setAttribute('position', new BufferAttribute(P, 3)); geo.setAttribute('normal', new BufferAttribute(N, 3)); geo.setAttribute('aWood', new BufferAttribute(W, 1)); geo.setIndex(new BufferAttribute(idx, 1))
   const m = new MeshLambertMaterial(), [leafA, leafB] = (look.leaf ?? ['#23401c', '#5f8a34']).map((x) => ({ value: new Color(x) })); m.name = 'horizon'
   hook(m, { name: 'horizon', uniforms: { ...ground.uniforms, uLeafA: leafA, uLeafB: leafB, uSnow: { value: look.snow ?? 1e5 } }, attrs: 'aWood: f32', vary: 'wood: f32', defs: '#include rules, dusted\n', vertex: 'v.wood = in.aWood;', surface: HILLS })
-  const mesh = new Mesh(geo, m); mesh.name = 'horizon'; mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.userData.noCollide = mesh.userData.noRoof = true; mesh.receiveShadow = false; return mesh
+  const mesh = new Mesh(geo, m); mesh.name = 'horizon'; mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.userData.noCollide = mesh.userData.noRoof = true; mesh.receiveShadow = false; mesh.renderOrder = 810 /* after the ground: see terrain.ts */; return mesh
 }
 const HILLS = /* wgsl */`
   let at = v.at; let up = normalize(v.face); let steep = sqrt(max(0.0, 1.0 - up.y * up.y)); var a = lookAround(at.xz); a.b = textureSample(tNoise, tNoiseS, at.xz * 0.009 + at.y * 0.004); let w = layerWeights(at, steep / max(up.y, 0.05), vec4f(0.5, 0, 0, 1), a); let rough = textureSample(tNoise, tNoiseS, vec2f(at.x + at.z * 0.6, at.y * 0.8) * 0.0066).r; var c = vec3f(0);
