@@ -71,6 +71,8 @@ export class Pipeline {
   /** Things drawn after everything solid, in a tree of their own. Their shaders may read the solid picture: behindColor(), behindDepth(). See-through materials are drawn then wherever they are. */
   readonly late = new Scene()
   /** While modules move to WebGPU: values that old shaders ask for. */ readonly lateUniforms: any = { tScene: { value: null }, tDepth: { value: null }, uRes: { value: new Vector2() }, uNearFar: { value: new Vector2() } }
+  /** Effects of a game's own over the finished picture, one after the other: effect('scan', 'fn paint(uv: vec2f, px: vec2f) -> vec4f { … }', { tMap: { value: null } }). tMap is the picture so far. */
+  readonly after: Shader[] = []
   /** Set by water and glass that need the picture behind them. */
   needsCopy = 0
   /** The light whose shadows cut beams into the air, and how much dust there is to show them (per metre). */
@@ -174,7 +176,11 @@ export class Pipeline {
     F.eyes.value.set(P.gloom, 2 ** (this.bright > 0 ? -0.62 * this.bright : -0.32 * this.bright)); F.back.value.set(persp ? this.backdrop : 0, P.focus, P.focusRange); col('shadows', F.shadows.value); col('highlights', F.highlights.value); F.ink.value.set(...P.inkColor, ink); F.flash.value.fromArray(P.flash); F.tone.value = { film: 0, agx: 1, neutral: 2, punch: 3, none: 4 }[P.tone]; F.on.value.set(dof ? 1 : 0, late.length ? 1 : 0, px > 1 ? 1 : 0, Math.max(1.5, 3.3 + Math.log2(h / 1080)))
     // 9. smooth edges, unless the look wants pixels. Grain comes after that.
     const to: Canvas = out ? gpu.pictures.target(out) : { w: gpu.card.canvas.width, h: gpu.card.canvas.height, colors: [gpu.card.context.getCurrentTexture().createView()], fine: [], formats: [gpu.card.format], samples: 1 }, o = { clear: first, last: true, rect: out ? undefined : [Math.round(view.x * pr), to.h - Math.round(view.y * pr) - H, Math.min(W, to.w), Math.min(H, to.h)] as [number, number, number, number] }; if (o.rect) { o.rect[0] = Math.max(0, Math.min(o.rect[0], to.w - o.rect[2])); o.rect[1] = Math.max(0, Math.min(o.rect[1], to.h - o.rect[3])) }
-    if (this.smooths) { const x = this.fx('smooth'), t = T.needLast(); F.uC.value.w = 0; this.run(final, face(t)); x.uniforms.tMap.value = t; x.uniforms.step.value.set(1 / w, 1 / h); x.uniforms.time.value = F.time.value; x.uniforms.grainy.value = P.grain; this.run(x, to, o) } else this.run(final, to, o)
+    const own = this.after.filter((x) => x.visible), soft = this.smooths; if (!soft && !own.length) this.run(final, to, o)
+    else {
+      let t = T.needLast(0); if (soft) F.uC.value.w = 0; this.run(final, face(t)); own.forEach((x, i) => { if (x.uniforms.tMap) x.uniforms.tMap.value = t; if (!soft && i === own.length - 1) return this.run(x, to, o); this.run(x, face(t = T.needLast((i + 1) % 2))) })
+      if (soft) { const x = this.fx('smooth'); x.uniforms.tMap.value = t; x.uniforms.step.value.set(1 / w, 1 / h); x.uniforms.time.value = F.time.value; x.uniforms.grainy.value = P.grain; this.run(x, to, o) }
+    }
     gpu.submit()
   }
   /** Width of the page's picture in page pixels. */ across = 1
@@ -230,9 +236,9 @@ class Targets {
   }
   /** Without several samples: the scene before contact darkening. */ before?: Sheet
   private sheet(name: string, w: number, h: number, f: GPUTextureFormat, o: { samples?: 1 | 4; mips?: number } = {}) { const s = this.gpu.pictures.sheet(name, w, h, f, o); this.all.push(s); return s }
-  private ink?: Sheet; private last?: Sheet; private dof?: Sheet
+  private ink?: Sheet; private lasts: Sheet[] = []; private dof?: Sheet
   /** The finished picture, before its edges are smoothed. */
-  needLast() { return this.last ??= this.sheet('last', this.w, this.h, 'rgba8unorm') }
+  needLast(i: number) { return this.lasts[i] ??= this.sheet('last', this.w, this.h, 'rgba8unorm') }
   needDof() { return this.dof ??= this.sheet('focus', this.copy.w, this.copy.h, HDR) }
   needInk() { return this.ink ??= this.sheet('ink', this.copy.w, this.copy.h, 'r8unorm', { mips: Math.floor(Math.log2(Math.max(this.copy.w, this.copy.h))) + 1 }) }
   dispose() { for (const s of this.all) s.dispose() }
