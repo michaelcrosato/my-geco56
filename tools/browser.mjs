@@ -7,6 +7,7 @@ import { pathToFileURL } from 'node:url'
 import { ROOT, UsageError } from './build.mjs'
 import { loadCatalog } from './catalog.mjs'
 import { room } from './room.mjs'
+import { mistake } from './wgsl.mjs'
 
 export const DEVICES = {
   desktop: { width: 1280, height: 720 },
@@ -29,8 +30,8 @@ function candidates() {
 const BASE = ['--autoplay-policy=no-user-gesture-required', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--hide-scrollbars', '--mute-audio', '--allow-file-access-from-files', '--force-color-profile=srgb', '--disable-threaded-animation']
 /** Is there a graphics card to look for? Linux has a file for each. */
 const card = () => { if (FORCED || process.platform !== 'linux') return !FORCED; try { return ['/dev/nvidia0', '/dev/dxg', '/dev/mali0', '/dev/kgsl-3d0'].some((f) => fs.existsSync(f)) || fs.readdirSync('/dev/dri').some((f) => f.startsWith('renderD')) } catch { return false } }
-const CARD = process.platform === 'linux' ? [['--use-angle=gl-egl', '--ignore-gpu-blocklist'], ['--use-angle=vulkan', '--enable-features=Vulkan', '--disable-vulkan-surface', '--ignore-gpu-blocklist']] : [['--ignore-gpu-blocklist']]
-// Every Chromium brings SwiftShader along. The software OpenGL of Linux, which --use-angle=gl-egl may end in, takes several times as long to translate the shaders of a game.
+const CARD = process.platform === 'linux' ? [['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-angle=vulkan', '--disable-vulkan-surface', '--ignore-gpu-blocklist'], ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--ignore-gpu-blocklist']] : [['--enable-unsafe-webgpu', '--ignore-gpu-blocklist']]
+// Every Chromium brings SwiftShader along, which draws with the processor.
 const SOFT = ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-webgpu-adapter=swiftshader', '--use-vulkan=swiftshader', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
 
 let shared
@@ -48,10 +49,10 @@ async function launch() {
   if (saved && fs.existsSync(saved.exe) && !own) try { return await start(saved) } catch { /* look again */ }
   const exes = candidates()
   for (const ways of [card() ? CARD : [], [SOFT]]) for (const exe of exes) for (const args of ways) { let b; try {
-    b = await start({ exe, args }); const p = await b.newPage()
-    const name = await p.evaluate(() => { const gl = document.createElement('canvas').getContext('webgl2'); if (!gl) return ''; const e = gl.getExtension('WEBGL_debug_renderer_info'); return String(gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER)) }), soft = /swiftshader|llvmpipe|software/i.test(name)
+    b = await start({ exe, args }); const p = await b.newPage(); await p.goto(pathToFileURL(path.join(import.meta.dirname, 'blind.js')).href) // only a page of its own sees WebGPU, not an empty one
+    const name = await p.evaluate(async () => { const a = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' }).catch(() => null), i = a?.info; return i ? i.isFallbackAdapter ? 'software' : [i.vendor, i.architecture, i.description].filter(Boolean).join(' ') || 'graphics card' : '' }), soft = /software|swiftshader|llvmpipe/i.test(name)
     await p.close(); if (!name || soft && args !== SOFT) { await b.close(); continue }
-    b.gpu = soft ? 'software' : name.replace(/^ANGLE \(|\)$/g, ''); if (!own) { fs.mkdirSync(path.dirname(cacheFile), { recursive: true }); fs.writeFileSync(cacheFile, JSON.stringify({ exe, args, gpu: b.gpu })) } return b
+    b.gpu = soft ? 'software' : name; if (!own) { fs.mkdirSync(path.dirname(cacheFile), { recursive: true }); fs.writeFileSync(cacheFile, JSON.stringify({ exe, args, gpu: b.gpu })) } return b
   } catch (e) { last = String(e).split('\n')[0]; await b?.close().catch(() => {}) } }
   throw new UsageError(exes.length ? `A browser was found but did not start: ${last}` : 'No browser was found.', 'Run ./setup once; it installs one.')
 }
@@ -62,6 +63,11 @@ export async function closeBrowser(end) { if (end) over = true; const b = shared
 export async function unseen(page, always = false) {
   if (!always && (await browser()).gpu !== 'software') return; await page.addInitScript({ path: path.join(import.meta.dirname, 'blind.js') })
   page.screenshot = async () => { throw new UsageError('Nothing is drawn on this page, because nobody said that they would look at it, and there is no graphics card.', 'In a test: play(code, { sees: true }).') }
+}
+/** Where nothing is drawn, the shaders that the game has put together are checked here all the same. */
+async function untranslated(page) {
+  const all = await page.evaluate(() => window.__blind?.shaders() ?? []).catch(() => []), out = []
+  for (const code of all) { const bad = await mistake(code); if (bad) out.push({ level: 'error', count: 1, text: `A shader has a mistake: ${bad.why}\n    line ${bad.line}: ${bad.text.slice(0, 200)}\n  Fix: correct the WGSL of that line. ./geco docs shaders shows how it differs from GLSL.` }) } return out
 }
 let turn = Promise.resolve()
 /** Opens a page in a window of its own, for pages that play together: of the tabs in one window, Chrome lets only the front one draw as often as it likes. */
@@ -103,7 +109,7 @@ async function open(built, { device = 'desktop', tool = {}, page: size, query = 
   let done = false; const loop = async () => { let was = '', same = 0; for (let i = 0; spy && !done; i++) { await new Promise((r) => setTimeout(r, i ? 5000 : 15000).unref()); if (done) break; const at = await whereStuck(undefined, false); same = at && at === was ? same + 1 : 0; was = at; if (same > 1) return `An endless loop: the game does not get past ${await whereStuck() || at}` } return started }
   const state = await Promise.race([started, loop()]).finally(() => { done = true }) || log.join('\n') || 'The browser did not load the game in time. Is this machine very busy? Run it again; if that does not help, something the game waits for before it starts never happens.'
   const soon = (p) => Promise.race([p, new Promise((r) => setTimeout(() => r([]), 10000).unref())])
-  const session = { page, ctx, log, /** What the browser itself found wrong: shaders that do not translate, illegal draws. */ complaints, state, gpu: b.gpu, whereStuck, async problems() { const r = await soon(page.evaluate(() => (window.__geco?.reports ?? []).map((x) => ({ ...x }))).catch(() => [])); for (const x of r) x.text = mapStack(built, x); return [...r, ...log.filter((l) => l.startsWith('PAGE ERROR')).map((text) => ({ level: 'error', text: mapStack(built, { text: text.split('\n')[0].replace(/^PAGE ERROR (Error: )?/, ''), stack: text }), stack: text, count: 1 }))] }, close: () => soon(ctx.close().catch(() => {})) }
+  const session = { page, ctx, log, /** What the browser itself found wrong: shaders that do not translate, illegal draws. */ complaints, state, gpu: b.gpu, whereStuck, async problems() { const r = await soon(page.evaluate(() => (window.__geco?.reports ?? []).map((x) => ({ ...x }))).catch(() => [])); for (const x of r) x.text = mapStack(built, x); return [...r, ...await untranslated(page), ...log.filter((l) => l.startsWith('PAGE ERROR')).map((text) => ({ level: 'error', text: mapStack(built, { text: text.split('\n')[0].replace(/^PAGE ERROR (Error: )?/, ''), stack: text }), stack: text, count: 1 }))] }, close: () => soon(ctx.close().catch(() => {})) }
   return session
 }
 

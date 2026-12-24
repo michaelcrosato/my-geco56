@@ -52,10 +52,11 @@ export class Sheet extends Texture {
 export class Pictures {
   private held = new WeakMap<Texture, Held>(); private targets = new WeakMap<RenderTarget, Canvas & { key: string; own: GPUTexture[] }>(); private samplers = new Map<string, GPUSampler>(); private halvers = new Map<string, GPURenderPipeline>(); private module?: GPUShaderModule
   private trash: { destroy(): void }[] = []; private filterable: boolean
-  /** Bytes of all pictures on the card now. */ bytes = 0
+  /** How many pictures are on the card now, and their bytes. */ count = 0; bytes = 0
   constructor(readonly device: GPUDevice, /** WebGL2 plays the device. */ private standIn = false) { this.filterable = device.features.has('float32-filterable') }
   /** A new picture. seen: how shaders look at it; WebGL2 has to know that from the start. */
   make(d: GPUTextureDescriptor, seen: GPUTextureViewDimension): GPUTexture { return this.device.createTexture(this.standIn ? { ...d, textureBindingViewDimension: seen } as GPUTextureDescriptor : d) }
+  private tally(t: GPUTexture, k = 1) { this.count += k; this.bytes += k * sizeOf(t) }
   /** Things are thrown away only after what was drawn with them is on its way. */
   later(x: { destroy(): void }) { this.trash.push(x) }
   sweep() { for (const x of this.trash.splice(0)) x.destroy() }
@@ -84,7 +85,7 @@ export class Pictures {
     if (w > most || h > most) { warn(`The picture "${t.name}" is ${w} by ${h} pixels, more than this graphics card takes (${most}).`, 'Make it smaller.'); return old }
     let p = old; if (!p || p.tex.width !== w || p.tex.height !== h || p.tex.format !== format || p.tex.mipLevelCount !== levels || p.tex.depthOrArrayLayers !== layers) {
       if (p) this.drop(p)
-      const tex = this.make({ label: t.name || 'picture', size: [w, h, layers], format, dimension: deep ? '3d' : '2d', mipLevelCount: levels, usage: deep || /snorm$|int$/.test(format) && !/8uint|16uint/.test(format) ? GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.COPY_SRC : USAGE() }, dim); this.bytes += sizeOf(tex)
+      const tex = this.make({ label: t.name || 'picture', size: [w, h, layers], format, dimension: deep ? '3d' : '2d', mipLevelCount: levels, usage: deep || /snorm$|int$/.test(format) && !/8uint|16uint/.test(format) ? GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.COPY_SRC : USAGE() }, dim); this.tally(tex)
       if (!old) { const gone = () => { t.removeEventListener('dispose', gone); const q = this.held.get(t); if (q) { this.drop(q); this.held.delete(t) } }; t.addEventListener('dispose', gone) }
       p = this.pic(tex, t, dim, t.version); this.held.set(t, p)
     }
@@ -127,7 +128,7 @@ export class Pictures {
     }
     if (!into) device.queue.submit([e.finish()])
   }
-  private drop(p: Held) { this.bytes -= sizeOf(p.tex); this.later(p.tex) }
+  private drop(p: Held) { this.tally(p.tex, -1); this.later(p.tex) }
 
   /** The pictures behind a render target. three.js RenderTarget, WebGLRenderTarget and their relatives all work, and their textures can be worn by any material. */
   target(rt: RenderTarget, layer = 0, level = 0): Canvas {
@@ -135,7 +136,7 @@ export class Pictures {
     if (!c || c.key !== key) {
       if (c) this.forget(c); else { const gone = () => { rt.removeEventListener('dispose', gone); const o = this.targets.get(rt); if (o) { this.forget(o); this.targets.delete(rt); for (const t of [...list, rt.depthTexture]) if (t) this.held.delete(t) } }; rt.addEventListener('dispose', gone) }
       const { device } = this, w = Math.max(1, rt.width), h = Math.max(1, rt.height), samples = rt.samples > 1 && !this.standIn ? 4 : 1, own: GPUTexture[] = [], cube = (list[0] as any).isCubeTexture, layers = cube ? 6 : Math.max(1, (rt as any).depth ?? 1)
-      const make = (format: GPUTextureFormat, sampleCount: number, n: number, mips: number) => { const x = this.make({ label: 'target', size: [w, h, n], format, sampleCount, mipLevelCount: mips, usage: sampleCount > 1 ? GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING : USAGE() }, cube && n > 1 ? 'cube' : n > 1 ? '2d-array' : '2d'); own.push(x); this.bytes += sizeOf(x); return x }
+      const make = (format: GPUTextureFormat, sampleCount: number, n: number, mips: number) => { const x = this.make({ label: 'target', size: [w, h, n], format, sampleCount, mipLevelCount: mips, usage: sampleCount > 1 ? GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING : USAGE() }, cube && n > 1 ? 'cube' : n > 1 ? '2d-array' : '2d'); own.push(x); this.tally(x); return x }
       const formats = list.map(formatOf), colors = list.map((t, i) => { const x = make(formats[i], 1, layers, wantsMips(t) ? Math.floor(Math.log2(Math.max(w, h))) + 1 : 1); this.held.set(t, this.pic(x, t, cube ? 'cube' : layers > 1 ? '2d-array' : '2d', t.version)); return x })
       const df: GPUTextureFormat | undefined = rt.depthTexture || rt.depthBuffer ? rt.stencilBuffer ? device.features.has('depth32float-stencil8') ? 'depth32float-stencil8' : 'depth24plus-stencil8' : 'depth32float' : undefined, depth = df && make(df, samples, 1, 1), fine = samples > 1 ? formats.map((f) => make(f, samples, 1, 1).createView()) : []
       if (rt.depthTexture && depth) this.held.set(rt.depthTexture, this.pic(depth, rt.depthTexture, '2d', rt.depthTexture.version))
@@ -144,11 +145,11 @@ export class Pictures {
     if (!layer && !level) return c
     return { ...c, w: Math.max(1, c.w >> level), h: Math.max(1, c.h >> level), depth: level ? undefined : c.depth, depthFormat: level ? undefined : c.depthFormat, colors: list.map((t) => this.held.get(t)!.tex.createView({ dimension: '2d', baseMipLevel: level, mipLevelCount: 1, baseArrayLayer: layer, arrayLayerCount: 1 })) }
   }
-  private forget(c: { own: GPUTexture[] }) { for (const t of c.own) { this.bytes -= sizeOf(t); this.later(t) } }
+  private forget(c: { own: GPUTexture[] }) { for (const t of c.own) { this.tally(t, -1); this.later(t) } }
   /** A new sheet. dim says how shaders see it. */
   sheet(label: string, w: number, h: number, format: GPUTextureFormat, o: { samples?: 1 | 4; mips?: number; layers?: number; dim?: GPUTextureViewDimension; compare?: boolean; hard?: boolean; storage?: boolean; repeat?: boolean; aniso?: number } = {}): Sheet {
-    const { samples = 1, mips = 1, layers = 1, dim = layers > 1 ? '2d-array' : '2d' } = o, deep = dim === '3d', wrap = o.repeat ? RepeatWrapping : ClampToEdgeWrapping, depth = format.startsWith('depth'), tex = this.make({ label, size: [w, h, layers], format, dimension: deep ? '3d' : '2d', sampleCount: samples, mipLevelCount: mips, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | (samples > 1 ? 0 : GPUTextureUsage.COPY_SRC | (depth ? 0 : GPUTextureUsage.COPY_DST)) | (o.storage ? GPUTextureUsage.STORAGE_BINDING : 0) }, dim); this.bytes += sizeOf(tex)
-    const s = new Sheet(tex, w, h, format, samples, () => { this.bytes -= sizeOf(tex); this.later(tex) }), multi = samples > 1, sample = multi && !depth ? 'unfilterable-float' : sampleOf(format, this.filterable), soft = sample === 'float' && !o.hard || !!o.compare
+    const { samples = 1, mips = 1, layers = 1, dim = layers > 1 ? '2d-array' : '2d' } = o, deep = dim === '3d', wrap = o.repeat ? RepeatWrapping : ClampToEdgeWrapping, depth = format.startsWith('depth'), tex = this.make({ label, size: [w, h, layers], format, dimension: deep ? '3d' : '2d', sampleCount: samples, mipLevelCount: mips, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | (samples > 1 ? 0 : GPUTextureUsage.COPY_SRC | (depth ? 0 : GPUTextureUsage.COPY_DST)) | (o.storage ? GPUTextureUsage.STORAGE_BINDING : 0) }, dim); this.tally(tex)
+    const s = new Sheet(tex, w, h, format, samples, () => { this.tally(tex, -1); this.later(tex) }), multi = samples > 1, sample = multi && !depth ? 'unfilterable-float' : sampleOf(format, this.filterable), soft = sample === 'float' && !o.hard || !!o.compare
     s.card = { tex, view: tex.createView({ dimension: dim, ...(depth ? { aspect: 'depth-only' as const } : {}) }), sampler: this.sampler({ wrapS: wrap, wrapT: wrap, wrapR: wrap, magFilter: soft ? LinearFilter : NearestFilter, minFilter: soft ? mips > 1 ? LinearMipmapLinearFilter : LinearFilter : NearestFilter, anisotropy: o.aniso, compareFunction: o.compare ? 515 : null }), type: multi ? depth ? 'texture_depth_multisampled_2d' : 'texture_multisampled_2d<f32>' : typeOf(dim, sample), sample, dim, compare: !!o.compare, multi, stamp: stamp() }
     for (let i = 0; i < mips; i++) if (deep) s.faces.push(tex.createView({ dimension: '3d', baseMipLevel: i, mipLevelCount: 1 })); else for (let l = 0; l < layers; l++) s.faces.push(tex.createView({ dimension: '2d', baseMipLevel: i, mipLevelCount: 1, baseArrayLayer: l, arrayLayerCount: 1 })); return s
   }

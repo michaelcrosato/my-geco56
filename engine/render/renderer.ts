@@ -69,6 +69,14 @@ export class Render {
   views: View[] = []
   /** True when there is no graphics card and the processor draws. */
   software = false
+  /** What the last picture cost: draw calls, triangles, things and passes; shaders, pictures and shapes that are on the graphics card, the megabytes of the pictures, and the milliseconds the card worked on it (0 where it does not say). */
+  get info() { const { gpu, cost } = this; return { ...cost, triangles: Math.round(cost.triangles), shaders: gpu.shaders, pictures: gpu.pictures.count, shapes: gpu.shapes.kept, mb: Math.round(gpu.pictures.bytes / 1e5) / 10, ms: gpu.time } }
+  private cost = { calls: 0, triangles: 0, things: 0, passes: 0 }; private asked: ((x: Promise<Uint8Array>) => void)[] = []
+  /** The picture as numbers: red, green, blue and alpha of every pixel, row by row from the top. It is drawn anew for that, and the numbers arrive a moment later. */
+  async pixels(): Promise<{ w: number; h: number; data: Uint8Array }> {
+    const p = new Promise<Uint8Array>((done) => this.asked.push(done)); if (this.g.tool.hold) this.draw(0); const { width: w, height: h } = this.canvas, data = await p
+    if (this.gpu.card.format === 'bgra8unorm') for (let i = 0; i < data.length; i += 4) { const b = data[i]; data[i] = data[i + 2]; data[i + 2] = b } return { w, h, data }
+  }
   /** Average frames per second. */
   fps = 60
   /** Sun strength and sky light as the sky set them, before the look changes them. */
@@ -86,7 +94,7 @@ export class Render {
   /** 'low', 'medium', 'high' or 'ultra'. Chosen for the device unless the player sets it. */
   setQuality(name: string) {
     const q = pickNamed(QUALITIES, name, 'quality', 'setQuality'); this.full = this.pipeline.quality = this.gpu.card.kind === 'webgl2' ? { ...q, msaa: 0 } : q; this.lean = 0; this.scale = 1; this.resize()
-    if (!q.msaa && !this.software && this.canvas.width * this.canvas.height < 4.5e5) this.full = { ...q, msaa: 4 } // so few pixels that any device can take several samples of each
+    if (!q.msaa && !this.software && this.gpu.card.kind === 'webgpu' && this.canvas.width * this.canvas.height < 4.5e5) this.full = { ...q, msaa: 4 } // so few pixels that any device can take several samples of each
     this.afford()
   }
   private full!: Quality
@@ -194,7 +202,7 @@ export class Render {
     this.measure(dt) // before drawing: changing the size empties the canvas
     const { pipeline } = this; pipeline.bright = clamp(+(this.g.save.$bright ?? 0) || 0, -1, 1)
     const post = pipeline.post, fog = GLOBALS.gFog.value, start = fog.w
-    const views = this.whole ? [[0, 0, this.width, this.height]] : this.rects(); views.forEach(([x, y, w, h], i) => {
+    const cost = this.cost = { calls: 0, triangles: 0, things: 0, passes: 0 }, views = this.whole ? [[0, 0, this.width, this.height]] : this.rects(); views.forEach(([x, y, w, h], i) => {
       const rig = this.rigs[i], cam = rig.three; this.g.emit('view', rig) // show or hide what only one player may see
       if (cam instanceof PerspectiveCamera && Math.abs(cam.aspect - w / h) > 1e-4) cam.aspect = w / h
       const single = this.quality.name === 'low' && /top|iso|side|chase|group/.test(rig.mode); if (single !== this.sun.single) { this.sun.single = single; this.fitSun() }
@@ -204,8 +212,9 @@ export class Render {
       if (post.dof > 0 || back > 0) post.focus = rig.focus
       // A long lens far away, as in views from above, shows things as large as a near one: the air before them counts as little.
       fog.w = Math.max(rig.play, start + Math.min(rig.focus, 200) * 0.9 * Math.max(0, 1 - Math.tan(cam.fov * Math.PI / 360) / 0.57735)) // and there is none before the last of those who play
-      pipeline.render(this.g.scene, { camera: cam, x, y, w, h }, dt, this.sun.intensity > 0.2 ? Math.min(1, this.sun.intensity / 2) : 0, null, i === 0)
+      pipeline.render(this.g.scene, { camera: cam, x, y, w, h }, dt, this.sun.intensity > 0.2 ? Math.min(1, this.sun.intensity / 2) : 0, null, i === 0); const s = this.gpu.shown; cost.calls += s.calls; cost.triangles += s.triangles; cost.things += s.things; cost.passes += s.passes
     }); fog.w = start
+    if (this.asked.length) { const p = this.gpu.pictures.read(this.gpu.card.context.getCurrentTexture()); for (const f of this.asked.splice(0)) f(p) }
   }
   /** @internal The picture as it is now, small enough to be taken in a moment: what stays on the screen while the next scene is built. */
   still(): HTMLCanvasElement | undefined {

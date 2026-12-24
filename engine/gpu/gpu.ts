@@ -45,6 +45,7 @@ export class Gpu {
     if (d.features.has('timestamp-query')) try { this.queries = { set: d.createQuerySet({ type: 'timestamp', count: 2 }), out: d.createBuffer({ size: 16, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC }), read: d.createBuffer({ size: 16, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }), busy: false } } catch { /* it cannot say */ }
   }
   next() { return stamp() }
+  /** How many different shaders there are. */ get shaders() { return this.programs.size }
 
   // ---- recordings ----
   /** Starts a recording. Everything until submit() belongs to it. */

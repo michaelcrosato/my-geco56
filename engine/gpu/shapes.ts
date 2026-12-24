@@ -44,6 +44,7 @@ const many = (g: BufferGeometry) => { const A = g.attributes; if (A.position) re
 
 export class Shapes {
   private held = new WeakMap<BufferGeometry, Kept>(); private owns = new WeakMap<object, Own>(); /** @internal */ frame = 0
+  /** How many geometries are on the card. */ kept = 0
   /** 0, 1, 2, 3 …: a number per copy that is the same for all copies of a thing, taken with a stride of nothing. */ private count?: GPUBuffer; private counted = 0
   constructor(readonly device: GPUDevice, private later: (x: { destroy(): void }) => void) {}
   private buffer(size: number, usage: number, label: string) { return this.device.createBuffer({ label, size: Math.max(16, Math.ceil(size / 4) * 4), usage: usage | GPUBufferUsage.COPY_DST }) }
@@ -77,7 +78,7 @@ export class Shapes {
     return this.build(g, k)
   }
   private build(g: BufferGeometry, old?: Kept): Kept {
-    if (old) this.free(old); else { const gone = () => { g.removeEventListener('dispose', gone); const k = this.held.get(g); if (k) { this.free(k); if (k.index) this.later(k.index); if (k.lines) this.later(k.lines.buffer); this.held.delete(g) } }; g.addEventListener('dispose', gone) }
+    if (old) this.free(old); else { this.kept++; const gone = () => { g.removeEventListener('dispose', gone); const k = this.held.get(g); if (k) { this.kept--; this.free(k); if (k.index) this.later(k.index); if (k.lines) this.later(k.lines.buffer); this.held.delete(g) } }; g.addEventListener('dispose', gone) }
     const k: Kept = { streams: [], indexFormat: 'uint16', count: 0, stamp: stamp(), frame: this.frame, watch: [], ix: undefined, ixVersion: -1, index: old?.index, lines: undefined }; if (old?.lines) this.later(old.lines.buffer); this.held.set(g, k)
     const n = many(g), still: [string, Any][] = []
     for (const [name, a] of Object.entries(g.attributes) as [string, any][]) {
