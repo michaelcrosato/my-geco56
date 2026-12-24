@@ -27,12 +27,13 @@ export class Work {
     const code = resolve(o.code, { ...o.flags }, where), d: GPUComputePipelineDescriptor = { label: o.name, layout: device.createPipelineLayout({ bindGroupLayouts: [gpu.layout0, this.layout] }), compute: { module: device.createShaderModule({ label: o.name, code: `${this.block.wgsl}\n@group(1) @binding(0) var<uniform> m: Values;\n${decl.join('\n')}\n${code}` }) } }
     if (gpu.patient) this.pipe = device.createComputePipeline(d); else { const asked = device.createComputePipelineAsync(d).then((p) => { this.pipe = p }, (e) => report(new Error(`${where} has a mistake: ${e.message}`))).finally(() => gpu.asked.delete(asked)); gpu.asked.add(asked) }
   }
-  /** Does it, in x times y times z groups. All that is drawn from now on finds what it wrote. Nothing happens until its shader is translated. */
-  run(x: number, y = 1, z = 1) {
-    const { gpu, pipe, o } = this; if (!pipe) return; gpu.begin(); if (this.block.fill(this.uniforms)) gpu.device.queue.writeBuffer(this.buffer, 0, this.block.data)
+  /** Does it, in x times y times z groups, before the next thing is drawn, which finds what it wrote. Once per picture: the values are taken as they are then. Nothing happens until its shader is translated. */
+  run(x: number, y = 1, z = 1) { if (this.pipe) this.gpu.todo.push((pass) => this.into(pass, x, y, z)) }
+  private into(pass: GPUComputePassEncoder, x: number, y: number, z: number) {
+    const { gpu, o } = this; if (this.block.fill(this.uniforms)) gpu.device.queue.writeBuffer(this.buffer, 0, this.block.data)
     let other = !this.group; for (const p of this.pics) { const s = gpu.picture(p.u.value, p.type).stamp; if (s !== p.stamp) { p.stamp = s; other = true } }
     if (other) { let at = 1; const entries: GPUBindGroupEntry[] = [{ binding: 0, resource: { buffer: this.buffer } }]; for (const p of this.pics) { const pic = gpu.picture(p.u.value, p.type); entries.push({ binding: at++, resource: pic.view }); if (p.soft) entries.push({ binding: at++, resource: pic.sampler }) } for (const l of Object.values(o.lists)) entries.push({ binding: at++, resource: { buffer: l.buffer } }); this.group = gpu.device.createBindGroup({ label: o.name, layout: this.layout, entries }) }
-    const pass = gpu.encoder.beginComputePass({ label: o.name }); pass.setPipeline(pipe); pass.setBindGroup(0, gpu.group0({}, true), [gpu.eye(EYE)]); pass.setBindGroup(1, this.group!); pass.dispatchWorkgroups(x, y, z); pass.end(); gpu.submit()
+    pass.setPipeline(this.pipe!); pass.setBindGroup(0, gpu.group0({}, true), [gpu.eye(EYE)]); pass.setBindGroup(1, this.group!); pass.dispatchWorkgroups(x, y, z)
   }
   /** Gives back the buffer of its values. The lists belong to whoever made them. */
   dispose() { this.gpu.pictures.later(this.buffer) }

@@ -50,7 +50,7 @@ export class Gpu {
 
   // ---- recordings ----
   /** Starts a recording. Everything until submit() belongs to it. */
-  begin() { this.frame++; this.shapes.frame = this.frame; this.encoder = this.device.createCommandEncoder({ label: 'picture' }); this.timed = false; Object.assign(this.count, { calls: 0, triangles: 0, passes: 0, things: 0 }) }
+  begin() { this.frame++; this.shapes.frame = this.frame; this.encoder = this.device.createCommandEncoder({ label: 'picture' }); this.timed = false; Object.assign(this.count, { calls: 0, triangles: 0, passes: 0, things: 0 }); if (this.todo.length) { const pass = this.encoder.beginComputePass({ label: 'work' }); for (const f of this.todo.splice(0)) f(pass); pass.end() } }
   /** Hands it over. */
   submit() {
     this.send(); const q = this.queries, ask = q && this.timed && !q.busy; if (ask) { this.encoder.resolveQuerySet(q.set, 0, 2, q.out, 0); this.encoder.copyBufferToBuffer(q.out, 0, q.read, 0, 16) }
@@ -139,7 +139,7 @@ export class Gpu {
     if (this.patient) it.made = this.device.createRenderPipeline(d); else it.asked = this.device.createRenderPipelineAsync(d).then((r) => { it.made = r }, (e) => report(new Error(`The shader of "${p.name}" does not fit what it is drawn with: ${e.message}`)))
     return x
   }
-  /** The same for work without pictures: see work.ts. */ readonly asked = new Set<Promise<void>>()
+  /** @internal Work that comes before the next thing drawn, and its shaders on their way: see work.ts. */ readonly todo: ((pass: GPUComputePassEncoder) => void)[] = []; readonly asked = new Set<Promise<void>>()
   /** Shaders that are still being translated. */
   pending() { const all: Promise<void>[] = [...this.asked]; for (const p of this.pipes.values()) if (!p.made && p.asked) all.push(p.asked); return all }
 
