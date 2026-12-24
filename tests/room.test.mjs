@@ -19,6 +19,10 @@ test('a game that cannot fit waits, says so, and in the end tells what to do', a
   assert.equal(await fits(3, 1e6), 1, 'one always may'); assert.equal(await fits(1, 1), 1)
 })
 
+test('where the processor draws, only as many games go at once as it has cores for', async () => {
+  const most = Math.max(2, Math.round(os.availableParallelism() * 0.75)), a = await room({ mb: 1, games: most }), t = Date.now(); let told = 0
+  try { const b = await room({ mb: 1, hands: true, most: 6, say: () => told++ }); assert.ok(Date.now() - t >= 5500 && told === 1, 'it waited, said so, and went on in the end'); b(); const c = Date.now(), d = await room({ mb: 1 }); assert.ok(Date.now() - c < 3000, 'a card draws them: nobody waits'); d() } finally { a() }
+})
 test('in a container the files that were read count as free memory, and the tightest group decides', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'geco-box-')), put = (at, files) => { fs.mkdirSync(path.join(root, at), { recursive: true }); for (const [k, v] of Object.entries(files)) fs.writeFileSync(path.join(root, at, k), v) }, GB = 2 ** 30
   try {
