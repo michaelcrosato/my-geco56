@@ -28,7 +28,7 @@ game({
 | `missile` | keep the nose near the target for a second, then it follows; 4, refilled |
 | `bomb` | falls with your speed |
 
-Change any number: `{ kind: 'cannon', damage: 8, ammo: 300, refill: 0, barrels: [[2, 0, 1], [-2, 0, 1]] }`. The first gun is in hand, `next` changes it, the `missile` action has its own button. By code: `v.fire()`, `v.fire('missile', target)`, `v.arms[2].give(2)`, `v.target`, `v.lock`, `v.leadOf(e)`. On touch screens and TV remotes guns fire by themselves while on target (`autofire`).
+Change any number: `{ kind: 'cannon', damage: 8, ammo: 300, refill: 0, barrels: [[2, 0, 1], [-2, 0, 1]] }`. The first gun is in hand, `next` changes it, the `missile` action has its own button. By code: `v.fire()`, `v.fire('missile', target)`, `v.arms[2].give(2)`, `v.target`, `v.lock`, `v.leadOf(e)`. On touch screens guns fire by themselves while on target (`autofire`).
 
 ## Flying
 - **Drift** (hold): the craft keeps its course while the nose turns freely; letting go gives a kick. **Roll**: half a second in which shots miss and missiles lose you. By code `v.drive({ drift: true })`, `v.dodge(1)`.

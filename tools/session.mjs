@@ -42,7 +42,7 @@ export async function openPlay(built, o = {}) {
   await s.page.exposeFunction('__gecoShot', async (label) => { shots.push({ png: await s.page.screenshot(), label }) })
   await s.page.exposeFunction('__gecoPointer', async (kind, x0, y0, x1, y1) => {
     const v = s.page.viewportSize(), m = s.page.mouse
-    if (kind === 'tap') { if (o.device && o.device !== 'desktop' && o.device !== 'tv') await s.page.touchscreen.tap(x0 * v.width, y0 * v.height); else await m.click(x0 * v.width, y0 * v.height) }
+    if (kind === 'tap') { if (o.device && o.device !== 'desktop') await s.page.touchscreen.tap(x0 * v.width, y0 * v.height); else await m.click(x0 * v.width, y0 * v.height) }
     else { await m.move(x0 * v.width, y0 * v.height); await m.down(); for (let i = 1; i <= 8; i++) { await m.move((x0 + (x1 - x0) * i / 8) * v.width, (y0 + (y1 - y0) * i / 8) * v.height); await s.page.evaluate(() => window.__geco.tick(2)) } await m.up() }
   })
   await s.page.exposeFunction('__gecoPicture', async (what, x) => {

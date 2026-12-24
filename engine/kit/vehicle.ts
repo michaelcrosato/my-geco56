@@ -108,7 +108,7 @@ export interface VehicleOptions extends EntityOptions, TuningOptions {
   control?: boolean | Player
   /** How the player's camera follows. Default suits the kind. false leaves the camera alone. */
   camera?: CameraMode | CameraOptions | false
-  /** Holds the accelerator by itself. Default 'touch': only for players on a touch screen or with a TV remote. */
+  /** Holds the accelerator by itself. Default 'touch': only for players on a touch screen. */
   auto?: boolean | 'touch'
   /** Multiplies how hard it accelerates. */
   power?: number
@@ -314,7 +314,7 @@ export class Vehicle extends Entity {
     if (this._fall >= long || this.pos.y + this.mid.y < floor + 0.5) { const size = Math.max(this.half.x, this.half.z); this.emit('wreck'); if (this._asked.effects !== false) { g.fx?.(this.big ? 'explosion_huge' : 'explosion', this.center, { scale: this.big ? size * 0.3 : Math.max(1.2, size * 0.75) }); if (floor > -1e8 && water && water(this.pos.x, this.pos.z) >= floor - 0.01) g.fx?.('splash', this.pos.clone().setY(floor), { scale: 4 }); else g.fx?.('debris', this.center, { scale: Math.min(4, 0.8 + size * 0.3) }) } this.remove() }
   }
   /** Does it hold the accelerator by itself just now? */
-  get automatic() { const d = this.player?.device; return this.auto === true || (this.auto === 'touch' && (d === 'touch' || d === 'remote')) }
+  get automatic() { return this.auto === true || (this.auto === 'touch' && this.player?.device === 'touch') }
   /** Forward speed in metres per second; below 0 in reverse. */
   get speed() { A.set(0, 0, 1).applyQuaternion(this.quat); return this.vel.dot(A) }
   get kmh() { return Math.round(Math.abs(this.speed) * 3.6) }
@@ -408,9 +408,9 @@ export class Vehicle extends Entity {
     c.steer = Math.sign(sx) * Math.abs(sx) ** 1.25; this.lookBack = down('lookback'); if (has.has('honk') && i.pressed('honk')) this.emit('honk'); if (this.rider && this.inside > 0.4 && has.has('interact') && i.pressed('interact', 0.05)) { this.leave(); return } c.boost = down('boost'); c.drift = down('drift') || (!has.has('drift') && down('jump'))
     const flying = this.kind === 'plane' || this.kind === 'heli' || this.kind === 'ship'
     if (flying && has.has('roll') && i.pressed('roll', 0.12)) this.dodge(Math.abs(sx) > 0.15 ? Math.sign(sx) : -this.rollDir)
-    // One thumb is enough: on a touch screen, with a remote, and in a plane on every stick, the move stick also turns the view it flies by.
+    // One thumb is enough: on a touch screen, and in a plane on every stick, the move stick also turns the view it flies by.
     if (this.steerBy === 'look' && (this.kind === 'plane' || this.kind === 'ship')) {
-      const turns = p.device !== 'keyboard' && p.device !== 'bot' && (p.device === 'touch' || p.device === 'remote' || this.kind === 'plane'), k = this.tune.turn * dt * (c.drift ? 1.5 : 1)
+      const turns = p.device !== 'keyboard' && p.device !== 'bot' && (p.device === 'touch' || this.kind === 'plane'), k = this.tune.turn * dt * (c.drift ? 1.5 : 1)
       if (turns) { turnView(p, Math.sign(sx) * sx * sx * k, Math.sign(sy) * sy * sy * k * (this.invert ? 1 : -1) * 0.8); c.steer = c.pitch = c.lift = 0; c.gas = val('gas'); c.brake = val('brake'); this.aimYaw = i.yaw; this.aimPitch = i.pitch; return }
       if (this.kind === 'plane') { turnView(p, c.steer * k, 0); c.steer = 0; c.pitch = 0; c.gas = Math.max(val('gas'), sy); c.brake = Math.max(val('brake'), -sy); this.aimYaw = i.yaw; this.aimPitch = i.pitch; return }
     }

@@ -14,7 +14,6 @@ export const DEVICES = {
   phone: { width: 844, height: 390, touch: true, dpr: 2, ua: 'Mozilla/5.0 (Linux; Android 16; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36' },
   portrait: { width: 390, height: 844, touch: true, dpr: 2, ua: 'Mozilla/5.0 (Linux; Android 16; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36' },
   tablet: { width: 1024, height: 768, touch: true, dpr: 1 },
-  tv: { width: 1920, height: 1080, ua: 'Mozilla/5.0 (SMART-TV; LINUX; Tizen 8.0) AppleWebKit/537.36 (KHTML, like Gecko) Version/8.0 TV Safari/537.36' },
 }
 // GECO_GPU=software draws with the processor even where there is a graphics card, to see what a machine without one sees.
 const FORCED = process.env.GECO_GPU === 'software', cacheFile = path.join(ROOT, '.cache', FORCED ? 'browser2-software.json' : 'browser2.json')
@@ -95,7 +94,7 @@ async function open(built, { device = 'desktop', tool = {}, page: size, query = 
   const spy = live ? null : await ctx.newCDPSession(page), files = new Map(); spy?.on('Debugger.scriptParsed', (e) => { files.set(e.scriptId, e.url) }); await spy?.send('Debugger.enable', { maxScriptsCacheSize: 0 }) // so that an endless loop can be stopped and found
   page.on('console', (m) => { const t = m.type(); if (t === 'log' || t === 'info') log.push(m.text()); else if ((t === 'error' || t === 'warning') && !/GL Driver Message \(OpenGL, Performance|extension not supported/.test(m.text())) complaints.push(m.text().slice(0, 600)) }); page.on('pageerror', (e) => log.push('PAGE ERROR ' + (e.stack ?? e.message)))
   const cat = loadCatalog(), catalog = { ...Object.fromEntries(cat.kinds.map((k) => [k, cat.names(k)])), icon: Object.keys(cat.icons) }
-  await page.addInitScript((t) => { window.__GECO_TOOL = t }, { hold: !live, seed: 7, mute: true, device, quality: b.gpu === 'software' ? 'low' : device === 'desktop' || device === 'tv' ? 'high' : 'medium', catalog, ...tool })
+  await page.addInitScript((t) => { window.__GECO_TOOL = t }, { hold: !live, seed: 7, mute: true, device, quality: b.gpu === 'software' ? 'low' : device === 'desktop' ? 'high' : 'medium', catalog, ...tool })
   await page.goto(pathToFileURL(built.file).href + query, { waitUntil: 'commit' })
   /** Where the game's code is just now: 'main.ts:42  while (true) {'. Empty if it is not in the game's code. stop: ends what is running. */
   let asks; spy?.on('Debugger.paused', (at) => { if (asks) asks(at); else spy.send('Debugger.resume').catch(() => {}) }) // a pause that comes late, after a long piece of drawing: nobody waits for it, and the game must go on

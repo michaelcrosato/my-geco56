@@ -41,7 +41,7 @@ game({ title: 'Kites', plugins: [wind], controls: { look: true, fire: true }, pl
 
 ## Interface
 - **Own HTML**: `g.hud.html(id, html, { at })` stays, `g.ui.panel(html, { title })` waits; or add to `g.ui.el`.
-- **CSS**: `theme: { css: '.my{font-size:16t;padding:8u}' }`. `u` is the interface unit (1 px on a laptop, grows on TV), `t` a text size that stays readable. In inline styles: `calc(var(--g-u)*8px)`.
+- **CSS**: `theme: { css: '.my{font-size:16t;padding:8u}' }`. `u` is the interface unit (1 px on a laptop, grows with the window), `t` a text size that stays readable. In inline styles: `calc(var(--g-u)*8px)`.
 - **Theme values**: `--g-ink --g-paper --g-line --g-accent --g-accent-ink --g-good --g-warn --g-bad --g-font --g-title --g-round`; edges of the safe area `--g-top --g-right --g-bottom --g-left`. Classes: `ui-btn main`, `ui-btn sub`. Icons: `g.ui.icon('heart')` gives HTML.
 - **Buttons**: `data-f` on the element, then `el.addEventListener('pick', fn)` on it (the event does not bubble). In a panel every device reaches them; in `g.hud.html` only mouse and finger, so give the rest an action for it.
 

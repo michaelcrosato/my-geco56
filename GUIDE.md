@@ -1,13 +1,13 @@
 # Geco: 3D games in one HTML file
 
-You write `games/<name>/main.ts`. The engine brings pictures, physics, animated people and creatures, landscapes, levels, effects, sound, music, menus, saving, every device (touch, keyboard, mouse, controllers, TV remotes), split screen and online play.
+You write `games/<name>/main.ts`. The engine brings pictures, physics, animated people and creatures, landscapes, levels, effects, sound, music, menus, saving, phones and computers with touch, keyboard and mouse or controllers, split screen and online play.
 
 **Do not read `engine/`, `tools/` or `examples/` to learn it**: 300,000 tokens of dense code, more than a whole game costs. `./geco docs` answers every question, also in plain words. Trust the parts: movement, cameras, touch controls, combat, menus and bots are tuned on every device; write your own only if your idea needs it.
 
 ## Commands
 ```
 ./geco new my-game                    a small working game to change
-./geco check my-game                  after every change: types, crashes, problems, random play, your tests; writes ONE picture of computer, phone, TV. Look at it.
+./geco check my-game                  after every change: types, crashes, problems, random play, your tests; writes ONE picture of computer and phone. Look at it.
 ./geco play my-game '<script>'        play it yourself: t.goTo('chest'); await t.fight('enemy'); await t.shot('boss')
                                       many at once: a.js b.js --each levels --device desktop,phone --seeds 1-3; all shots on one sheet
 ./geco tour my-game --device desktop,phone   every menu, level, win and loss on one sheet
@@ -117,6 +117,6 @@ Any game looks decent here. That is not enough: a player must want to tell a fri
 2. Write the whole game at once in a few files, with numbers in tables at the top. `./geco check` until it says "All good".
 3. Look at it as somebody who paid for it: `./geco tour`, and a `play` through every level with many shots. List the fifteen weakest things in clarity, feel, looks and sound, repair them all, look again. Two or three such rounds make the difference.
 4. Tests that win and lose the whole game (`./geco docs testing`), `play --auto` for the balance.
-5. `./geco build my-game --out game.html` also proves the file, with mouse, keys, finger and controller: write no browser script for that. Done when a test wins the whole game and you would be proud of every picture: title, play, phone, TV.
+5. `./geco build my-game --out game.html` also proves the file, with mouse, keys, finger and controller: write no browser script for that. Done when a test wins the whole game and you would be proud of every picture: title, play, phone.
 
 Somebody who goes on with a game later reads `./geco brief my-game`: files, scenes, controls, tests and your `NOTES.md` on one page. With `--job player`, `tester` or `designer` it also tells a helper what to polish.

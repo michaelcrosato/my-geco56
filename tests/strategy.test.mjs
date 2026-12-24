@@ -24,7 +24,7 @@ test('a board shows its roads and plots as near as they fit on every shape of sc
   }
 })
 test('the ring hides neither the plot nor the display and stays on the screen, whatever the device', async () => {
-  for (const [width, height, device] of [[1280, 720], [1920, 1080, 'tv'], [844, 390, 'phone'], [390, 844, 'portrait']]) {
+  for (const [width, height, device] of [[1280, 720], [1920, 1080], [844, 390, 'phone'], [390, 844, 'portrait']]) {
     const s = await play(`${BOARD} g.builder({ kinds: { archer: {}, cannon: {}, mage: {}, frost: {}, ballista: {}, tesla: {} } }); g.siege({ waves: 4 })`, { config: CONTROLS, device, page: device ? undefined : { width, height } }); await s.run(0.5)
     for (let i = 0; i < 8; i++) {
       await s.eval((g, i) => { void g.builders[0].open(g.boards[0].plots[i]) }, i); await steps(s, 24); assert.equal(await beads(s), 6)
@@ -170,10 +170,11 @@ test('elements work together, rows of foes have a name and pay, a lost wave brin
   assert.deepEqual(r.shatter, [28, 20]); assert.ok(r.reels); assert.deepEqual(r.row, [5, 5 * 6 + 3 + 5]); assert.equal(r.lives, 17); assert.match(r.text, /Runner.*Frost/); assert.deepEqual(await s.errors(true), []); await s.close()
 })
 test('whoever goes from thing to thing is told that the gate starts a wave and the castle rings the bell, others where the buttons are', async () => {
-  for (const [device, gate, bell] of [['tv', 'Choose the purple gate to start the wave', 'Ring the bell: choose the castle and press OK'], [undefined, '', 'Ring the bell: press B or click the castle'], ['phone', '', 'Ring the bell: its button is at the top']]) {
-    const s = await play(`${BOARD} g.builder({ kinds: { archer: {} } }); g.siege({ waves: ['1 grunt', '3 grunt', '1 grunt'], power: { label: 'Ring the bell', icon: 'bell', run: () => {} } })`, { config: CONTROLS, device }), hint = () => s.eval(() => document.querySelector('.h-hint:not(.done):not(.out)')?.textContent ?? '')
-    await s.run(1); await s.eval((g) => { g.builders[0].build(g.boards[0].plots[0], 'archer', g.player) }); await s.run(2); assert.equal(await hint(), gate, `${device}`)
-    await s.eval((g) => { const P = g._pickers[0]; P.choose(g.player, P.list().find((e) => e.is('gate') && !e.is('keep'))) }); await s.run(1); assert.deepEqual([await s.eval((g) => g.sieges[0].n), await hint()], [1, '']); await s.eval((g) => { const S = g.sieges[0]; S.todo.length = 0; for (const f of S.foes) f.hurt(1e4); S.call() }); await s.run(0.5); await s.eval((g) => { g.sieges[0].call() }); await s.run(6.5); assert.equal(await hint(), bell, `${device}`)
+  for (const [hand, gate, bell] of [['gamepad', 'Choose the purple gate to start the wave', 'Ring the bell: choose the castle and press A'], [undefined, '', 'Ring the bell: press B or click the castle'], ['phone', '', 'Ring the bell: its button is at the top']]) {
+    const s = await play(`${BOARD} g.builder({ kinds: { archer: {} } }); g.siege({ waves: ['1 grunt', '3 grunt', '1 grunt'], power: { label: 'Ring the bell', icon: 'bell', run: () => {} } })`, { config: CONTROLS, device: hand === 'phone' ? hand : undefined }), hint = () => s.eval(() => document.querySelector('.h-hint:not(.done):not(.out)')?.textContent ?? '')
+    if (hand === 'gamepad') await s.eval((g) => { g.inputs.devices.heard(g.player, 'gamepad') })
+    await s.run(1); await s.eval((g) => { g.builders[0].build(g.boards[0].plots[0], 'archer', g.player) }); await s.run(2); assert.equal(await hint(), gate, `${hand}`)
+    await s.eval((g) => { const P = g._pickers[0]; P.choose(g.player, P.list().find((e) => e.is('gate') && !e.is('keep'))) }); await s.run(1); assert.deepEqual([await s.eval((g) => g.sieges[0].n), await hint()], [1, '']); await s.eval((g) => { const S = g.sieges[0]; S.todo.length = 0; for (const f of S.foes) f.hurt(1e4); S.call() }); await s.run(0.5); await s.eval((g) => { g.sieges[0].call() }); await s.run(6.5); assert.equal(await hint(), bell, `${hand}`)
     await s.eval((g) => { const P = g._pickers[0]; P.choose(g.player, P.list().find((e) => e.is('keep'))) }); await s.run(1); assert.deepEqual([await s.eval((g) => g.sieges[0].rest > 0), await hint()], [true, '']); assert.deepEqual(await s.errors(true), []); await s.close()
   }
 })
