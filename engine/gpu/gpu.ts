@@ -31,7 +31,7 @@ export class Gpu {
   /** Milliseconds the card needed for the last picture it told us about; 0 where it cannot say. */ time = 0
   encoder!: GPUCommandEncoder; private layouts = new Map<string, GPUBindGroupLayout>(); private programs = new Map<string, Program>(); private pipes = new Map<string, Pipe>(); private dresses = new Map<Material, Dress>(); private pipeLayouts = new Map<string, GPUPipelineLayout>()
   readonly eyeBlock: Block = globalsBlock(); private readonly eyeStep: number; private eyes: GPUBuffer; private eyeAt = 0
-  /** @internal what is known of all things, and the same on the card */ things = new Float32Array(OBJ * 256); private thingsOn!: GPUBuffer; private free: number[] = []; private freeRuns = new Map<number, number[]>(); private top = 0; private dirty: [number, number] = [Infinity, 0]
+  /** @internal what is known of all things, and the same on the card */ things = new Float32Array(OBJ * 256); private thingsOn!: GPUBuffer; private free: number[] = []; private freeRuns = new Map<number, number[]>(); private top = 0; /** Of every 64 things: has one of them changed? */ private stale = new Uint8Array(0)
   /** @internal rows of the matrices of all bones */ bones = new Float32Array(4 * 1024); private bonesOn!: GPUBuffer; private boneTop = 0; private boneFree = new Map<number, number[]>(); private boneDirty: [number, number] = [Infinity, 0]
   /** @internal numbers of the copies that this picture shows of its batches: every draw call takes a stretch of them */ copies = new Float32Array(4096); private copiesOn!: GPUBuffer; private copied = 0
   lampList!: GPUBuffer; lampGrid!: GPUBuffer
@@ -68,7 +68,7 @@ export class Gpu {
   clock(end: boolean): GPURenderPassTimestampWrites | undefined { const q = this.queries; if (!q || q.busy) return; if (!end) { this.timed = true; return { querySet: q.set, beginningOfPassWriteIndex: 0 } } return this.timed ? { querySet: q.set, endOfPassWriteIndex: 1 } : undefined }
   /** Writes what has changed of things and bones since the last time. */
   send() {
-    const [a, b] = this.dirty; if (b > a) { this.device.queue.writeBuffer(this.thingsOn, a * 4, this.things.buffer, a * 4, (b - a) * 4); this.dirty = [Infinity, 0] }
+    const S = this.stale, page = 64 * OBJ * 4; for (let p = 0; p < S.length; p++) if (S[p]) { const from = p * page; while (S[p]) S[p++] = 0; this.device.queue.writeBuffer(this.thingsOn, from, this.things.buffer, from, Math.min(p * page, this.things.byteLength) - from) }
     const [c, e] = this.boneDirty; if (e > c) { this.device.queue.writeBuffer(this.bonesOn, c * 4, this.bones.buffer, c * 4, (e - c) * 4); this.boneDirty = [Infinity, 0] }
     if (this.copied) this.device.queue.writeBuffer(this.copiesOn, 0, this.copies.buffer, 0, this.copied * 4)
   }
@@ -80,7 +80,7 @@ export class Gpu {
   copyRoom(n: number): number { const at = this.copied; if (at + n > this.copies.length) this.growCopies((at + n) * 2); this.copied += n; return at }
   private grow(n: number) {
     const old = this.things; this.things = new Float32Array(OBJ * n); this.things.set(old.subarray(0, Math.min(old.length, this.things.length))); if (this.thingsOn) this.pictures.later(this.thingsOn)
-    this.thingsOn = this.device.createBuffer({ label: 'things', size: this.things.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }); this.dirty = [0, this.top * OBJ]; this.groups0.clear()
+    this.thingsOn = this.device.createBuffer({ label: 'things', size: this.things.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }); this.stale = new Uint8Array(Math.ceil(n / 64)).fill(1); this.groups0.clear()
   }
   private growBones(rows: number) {
     const old = this.bones; this.bones = new Float32Array(4 * rows); this.bones.set(old.subarray(0, Math.min(old.length, this.bones.length))); if (this.bonesOn) this.pictures.later(this.bonesOn)
@@ -93,7 +93,7 @@ export class Gpu {
   }
   unslot(at: number, n = 1) { if (n === 1) this.free.push(at); else (this.freeRuns.get(n) ?? this.freeRuns.set(n, []).get(n)!).push(at) }
   /** Says that so many things from here on have changed. */
-  touched(slot: number, n = 1) { const d = this.dirty, a = slot * OBJ, b = a + n * OBJ; if (a < d[0]) d[0] = a; if (b > d[1]) d[1] = b }
+  touched(slot: number, n = 1) { for (let p = slot >> 6; p <= slot + n - 1 >> 6; p++) this.stale[p] = 1 }
   /** Room for the matrices of so many bones: the number of the first of three rows each. */
   boneRoom(n: number): number { const f = this.boneFree.get(n)?.pop(); if (f !== undefined) return f; const at = this.boneTop; this.boneTop += n * 3; const have = this.bones.length / 4; if (this.boneTop > have) this.growBones(Math.max(have * 2, this.boneTop + 192)); return at }
   boneDone(at: number, n: number) { (this.boneFree.get(n) ?? this.boneFree.set(n, []).get(n)!).push(at) }
