@@ -24,14 +24,13 @@ game({ title: 'Kites', plugins: [wind], controls: { look: true, fire: true }, pl
 - **Endless turning** (space): `pitchLimits: [-1e6, 1e6]`, and turn your own quaternion by `g.input.look`.
 - **Every number of the final picture** (bloom, contrast, warmth …): `post: { bloom: 0.4 }` in `game()`, or `g.render.pipeline.post` at any time (`./geco docs PostSettings`).
 - **World to screen**: `g.render.toScreen(pos)` → `{ x, y, front, inside }` in page pixels.
-- **What the device affords**: `g.render.quality.name` is low, medium, high or ultra. For looks only.
+- **What the device affords**: `g.render.quality.name` is low, medium, high or ultra. For looks only. What a picture costs: `g.render.info`.
 
 ## Light, materials, shaders
 - **What lights the scene**: sun `g.render.sun`, lamps `g.light`, and the sky as environment map. Your own surroundings: `g.render.setEnvironment(textureOrScene, 1)` after `g.sky()`; a sky that changes (`cycle`, `set`) puts its own back.
 - **three.js materials** get the engine's air, wind, tint and shadows by themselves.
-- **A shader of your own**: `new THREE.ShaderMaterial({ uniforms: { ...globalUniforms(), mine }, fragmentShader: GLOBAL_PARS + '…' })`. It has `gTime`, `gSunDir`, `gSunColor` and `gecoAir(worldPos, cameraPosition)` (haze: rgb, amount in a).
+- **A shader of your own**, a material changed, a picture painted by the graphics card, an effect over the screen: `./geco docs shaders`.
 - **Your material on a `g.model` shape**: `const o = ship.copy(); o.traverse((m) => { if (m instanceof THREE.Mesh) m.material = mine }); g.add(o)`. One mesh per `m.part`. Vertex attributes: `color`, and `gMat` = roughness, metal, glow.
-- **Changing that material**: clone it, in `onBeforeCompile` call the original's first (`old.call(this, shader, gl)`), then replace; give it a `customProgramCacheKey` of its own.
 - **Drawn after everything solid**, reading its colour and depth: add to `g.render.pipeline.late`.
 
 ## Files of your own

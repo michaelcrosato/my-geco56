@@ -52,6 +52,7 @@ export class Gpu {
   }
   next() { return stamp() }
   /** How many different shaders there are. */ get shaders() { return this.programs.size }
+  /** Their names, in the order in which they were put together. */ names() { return [...this.programs.values()].map((p) => p.name) }
 
   // ---- recordings ----
   /** Starts a recording. Everything until submit() belongs to it. */
