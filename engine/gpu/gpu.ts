@@ -31,6 +31,7 @@ export class Gpu {
   readonly eyeBlock: Block = globalsBlock(); private readonly eyeStep: number; private eyes: GPUBuffer; private eyeAt = 0
   /** @internal what is known of all things, and the same on the card */ things = new Float32Array(OBJ * 256); private thingsOn!: GPUBuffer; private free: number[] = []; private freeRuns = new Map<number, number[]>(); private top = 0; private dirty: [number, number] = [Infinity, 0]
   /** @internal rows of the matrices of all bones */ bones = new Float32Array(4 * 1024); private bonesOn!: GPUBuffer; private boneTop = 0; private boneFree = new Map<number, number[]>(); private boneDirty: [number, number] = [Infinity, 0]
+  /** @internal numbers of the copies that this picture shows of its batches: every draw call takes a stretch of them */ copies = new Float32Array(4096); private copiesOn!: GPUBuffer; private copied = 0
   lampList!: GPUBuffer; lampGrid!: GPUBuffer
   /** What the whole scene tells everything lit in it: a level that lights whoever stands inside. */ common?: Common
   readonly layout0: GPUBindGroupLayout; private groups0 = new Map<string, GPUBindGroup>(); private blanks = new Map<string, Pic>(); private viewIds = new WeakMap<object, number>()
@@ -40,17 +41,17 @@ export class Gpu {
     this.eyeStep = Math.ceil(this.eyeBlock.size * 4 / align) * align; this.eyes = d.createBuffer({ label: 'eyes', size: this.eyeStep * EYES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST })
     const V = GPUShaderStage.VERTEX, F = GPUShaderStage.FRAGMENT, C = GPUShaderStage.COMPUTE, gl = card.kind === 'webgl2', tex = (binding: number, viewDimension: GPUTextureViewDimension, sampleType: GPUTextureSampleType = 'float') => ({ binding, visibility: V | F, texture: { viewDimension, sampleType } })
     this.layout0 = d.createBindGroupLayout({ label: 'globals', entries: [
-      { binding: 0, visibility: V | F | C, buffer: { hasDynamicOffset: true, minBindingSize: this.eyeBlock.size * 4 } }, { binding: 1, visibility: V | F, buffer: { type: 'read-only-storage' } }, { binding: 2, visibility: V, buffer: { type: 'read-only-storage' } }, { binding: 3, visibility: F, buffer: { type: gl ? 'uniform' : 'read-only-storage' } }, ...(gl ? [] : [{ binding: 4, visibility: F, buffer: { type: 'read-only-storage' as const } }]),
+      { binding: 0, visibility: V | F | C, buffer: { hasDynamicOffset: true, minBindingSize: this.eyeBlock.size * 4 } }, { binding: 1, visibility: V | F, buffer: { type: 'read-only-storage' } }, { binding: 2, visibility: V, buffer: { type: 'read-only-storage' } }, { binding: 9, visibility: V, buffer: { type: 'read-only-storage' } }, { binding: 3, visibility: F, buffer: { type: gl ? 'uniform' : 'read-only-storage' } }, ...(gl ? [] : [{ binding: 4, visibility: F, buffer: { type: 'read-only-storage' as const } }]),
       tex(5, '2d-array', 'depth'), { binding: 6, visibility: V | F, sampler: { type: 'comparison' } }, tex(7, '2d-array', 'depth'), tex(8, 'cube'), { binding: 10, visibility: V | F, sampler: {} }, { binding: 11, visibility: V | F, sampler: {} }, tex(12, '2d'), tex(13, '2d'), tex(14, '2d'), tex(15, '2d'), tex(16, '2d', 'depth'),
     ] })
-    this.grow(256); this.growBones(1024); this.lamps(new Float32Array(24), new Uint32Array(16))
+    this.grow(256); this.growBones(1024); this.growCopies(this.copies.length); this.lamps(new Float32Array(24), new Uint32Array(16))
     if (d.features.has('timestamp-query')) try { this.queries = { set: d.createQuerySet({ type: 'timestamp', count: 2 }), out: d.createBuffer({ size: 16, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC }), read: d.createBuffer({ size: 16, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }), busy: false } } catch { /* it cannot say */ }
   }
   next() { return stamp() }
 
   // ---- recordings ----
   /** Starts a recording. Everything until submit() belongs to it. */
-  begin() { this.frame++; this.shapes.frame = this.frame; this.encoder = this.device.createCommandEncoder({ label: 'picture' }); this.timed = false; Object.assign(this.count, { calls: 0, triangles: 0, passes: 0, things: 0 }) }
+  begin() { this.frame++; this.copied = 0; this.shapes.frame = this.frame; this.encoder = this.device.createCommandEncoder({ label: 'picture' }); this.timed = false; Object.assign(this.count, { calls: 0, triangles: 0, passes: 0, things: 0 }) }
   /** Hands it over. */
   submit() {
     this.send(); const q = this.queries, ask = q && this.timed && !q.busy; if (ask) { this.encoder.resolveQuerySet(q.set, 0, 2, q.out, 0); this.encoder.copyBufferToBuffer(q.out, 0, q.read, 0, 16) }
@@ -63,7 +64,14 @@ export class Gpu {
   send() {
     const [a, b] = this.dirty; if (b > a) { this.device.queue.writeBuffer(this.thingsOn, a * 4, this.things.buffer, a * 4, (b - a) * 4); this.dirty = [Infinity, 0] }
     const [c, e] = this.boneDirty; if (e > c) { this.device.queue.writeBuffer(this.bonesOn, c * 4, this.bones.buffer, c * 4, (e - c) * 4); this.boneDirty = [Infinity, 0] }
+    if (this.copied) this.device.queue.writeBuffer(this.copiesOn, 0, this.copies.buffer, 0, this.copied * 4)
   }
+  private growCopies(n: number) {
+    if (this.copiesOn) { this.device.queue.writeBuffer(this.copiesOn, 0, this.copies.buffer) /* what is recorded already reads the old one */; this.pictures.later(this.copiesOn) } const old = this.copies; if (n > old.length) { this.copies = new Float32Array(n); this.copies.set(old) }
+    this.copiesOn = this.device.createBuffer({ label: 'copies', size: n * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }); this.groups0.clear()
+  }
+  /** Room for the numbers of so many copies: where they begin. */
+  copyRoom(n: number): number { const at = this.copied; if (at + n > this.copies.length) this.growCopies((at + n) * 2); this.copied += n; return at }
   private grow(n: number) {
     const old = this.things; this.things = new Float32Array(OBJ * n); this.things.set(old.subarray(0, Math.min(old.length, this.things.length))); if (this.thingsOn) this.pictures.later(this.thingsOn)
     this.thingsOn = this.device.createBuffer({ label: 'things', size: this.things.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }); this.dirty = [0, this.top * OBJ]; this.groups0.clear()
@@ -99,7 +107,7 @@ export class Gpu {
     const P = blind ? NOTHING : PICTURES, pic = { env: this.picture(P.envMap.value, 'texture_cube<f32>'), air: this.picture(P.airMap.value), cloud: this.picture(P.cloudMap.value), roof: this.picture(P.roofMap.value) }
     const views = [s.sunMap ?? this.blank('texture_depth_2d_array').view, s.lampMap ?? this.blank('texture_depth_2d_array').view, pic.env.view, pic.air.view, pic.cloud.view, pic.roof.view, s.sceneColor ?? this.blank('texture_2d<f32>').view, s.sceneDepth ?? this.blank('texture_depth_2d').view], key = views.map((v) => this.id(v)).join()
     let g = this.groups0.get(key); if (g) return g; if (this.groups0.size > 24) this.groups0.clear()
-    const gl = this.card.kind === 'webgl2', smp = (wrap: number) => this.pictures.sampler({ wrapS: wrap, wrapT: wrap, wrapR: wrap, magFilter: 1006, minFilter: 1008 }), buffers: GPUBindGroupEntry[] = [this.thingsOn, this.bonesOn, this.lampList, ...(gl ? [] : [this.lampGrid])].map((buffer, i) => ({ binding: 1 + i, resource: { buffer } }))
+    const gl = this.card.kind === 'webgl2', smp = (wrap: number) => this.pictures.sampler({ wrapS: wrap, wrapT: wrap, wrapR: wrap, magFilter: 1006, minFilter: 1008 }), buffers: GPUBindGroupEntry[] = [this.thingsOn, this.bonesOn, this.lampList, ...(gl ? [] : [this.lampGrid])].map((buffer, i) => ({ binding: 1 + i, resource: { buffer } })); buffers.push({ binding: 9, resource: { buffer: this.copiesOn } })
     g = this.device.createBindGroup({ label: 'globals', layout: this.layout0, entries: [{ binding: 0, resource: { buffer: this.eyes, size: this.eyeBlock.size * 4 } }, ...buffers, { binding: 5, resource: views[0] }, { binding: 6, resource: this.pictures.sampler({ wrapS: 1001, wrapT: 1001, magFilter: 1006, minFilter: 1006, compareFunction: 515 }) }, { binding: 7, resource: views[1] }, { binding: 8, resource: views[2] }, { binding: 10, resource: smp(1001) }, { binding: 11, resource: smp(1000) }, ...views.slice(3).map((resource, i) => ({ binding: 12 + i, resource }))] })
     this.groups0.set(key, g); return g
   }

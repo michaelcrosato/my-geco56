@@ -59,9 +59,11 @@ part('object', /* wgsl */`
 /// What the engine keeps of every thing: where it stands (three rows of its matrix), its own colour, tint and flash (colour and how much), and more: light of its own, the first of its bones, a number to tell it from others, how much of it is there.
 struct Obj { a: vec4f, b: vec4f, c: vec4f, color: vec4f, tint: vec4f, flash: vec4f, more: vec4f }
 #if GL
-// WebGL2 has no buffers that a shader can read where it likes: there these two are textures, 1024 rows of four in a line.
+// WebGL2 has no buffers that a shader can read where it likes: there these are textures, 1024 rows of four in a line.
 @group(0) @binding(1) var objs: texture_2d<f32>;
 @group(0) @binding(2) var bones: texture_2d<f32>;
+@group(0) @binding(9) var copies: texture_2d<f32>;
+fn copyAt(i: u32) -> u32 { return u32(textureLoad(copies, vec2u((i >> 2u) & 1023u, i >> 12u), 0)[i & 3u]); }
 fn objRow(i: u32, k: u32) -> vec4f { let n = i * 7u + k; return textureLoad(objs, vec2u(n & 1023u, n >> 10u), 0); }
 fn bone(i: u32) -> vec4f { return textureLoad(bones, vec2u(i & 1023u, i >> 10u), 0); }
 fn thing(i: u32) -> Obj { return Obj(objRow(i, 0u), objRow(i, 1u), objRow(i, 2u), objRow(i, 3u), objRow(i, 4u), objRow(i, 5u), objRow(i, 6u)); }
@@ -71,6 +73,9 @@ fn moreOf(i: u32) -> vec4f { return objRow(i, 6u); }
 #else
 @group(0) @binding(1) var<storage, read> objs: array<Obj>;
 @group(0) @binding(2) var<storage, read> bones: array<vec4f>;
+@group(0) @binding(9) var<storage, read> copies: array<f32>;
+/// Which thing the i-th copy of a batch is.
+fn copyAt(i: u32) -> u32 { return u32(copies[i]); }
 fn bone(i: u32) -> vec4f { return bones[i]; }
 fn thing(i: u32) -> Obj { return objs[i]; }
 fn tintOf(i: u32) -> vec4f { return objs[i].tint; }

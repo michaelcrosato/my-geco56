@@ -67,6 +67,8 @@ struct Vary {
   var v: Vary;
 #if COPIES || POINTS || MANY
   let id = in.slot;
+#elif BATCH
+  let id = copyAt(copy);
 #else
   let id = copy;
 #endif
