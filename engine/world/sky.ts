@@ -1,7 +1,7 @@
 // The sky and everything it does to a scene: sun, moon, clouds, air, light and weather.
 import { ClampToEdgeWrapping, Color, Vector3, type Texture } from 'three'
 import type { Game, Plugin } from '../game'
-import { check, fail, pickNamed } from '../core/errors'
+import { check, fail, pickNamed, type Word } from '../core/errors'
 import type { AssetMeta } from '../core/assets'
 import { clamp, lerp, Rng, smooth, TAU, toColor, toVec, type Place, type Tint } from '../core/math'
 import { GLOBALS, PICTURES } from '../gpu/globals'
@@ -17,9 +17,9 @@ const TIMES = { dawn: 5.9, morning: 8.5, noon: 12.3, afternoon: 15, golden: 17.6
 export type SkyTime = 'dawn' | 'morning' | 'noon' | 'afternoon' | 'golden' | 'sunset' | 'dusk' | 'night' | 'midnight'
 export interface SkyOptions {
   /** An hour from 0 to 24, or a name. Default 'afternoon'. */
-  time?: SkyTime | number
+  time?: Word<SkyTime> | number
   /** Default 'fair': sun and some big clouds. */
-  weather?: 'clear' | 'fair' | 'cloudy' | 'overcast' | 'fog' | 'rain' | 'storm' | 'snow' | 'blizzard' | 'dust' | 'ash'
+  weather?: Word<'clear' | 'fair' | 'cloudy' | 'overcast' | 'fog' | 'rain' | 'storm' | 'snow' | 'blizzard' | 'dust' | 'ash'>
   /** How strong the weather is: 0 is a fair day, 1 (default) the full thing. */
   amount?: number
   /** How much of the sky clouds cover, 0 to 1. The weather decides unless you do. */
@@ -39,7 +39,7 @@ export interface SkyOptions {
   /** Average colour of the ground, which light picks up on its way back up. g.world sets it. */
   ground?: Tint
   /** Small things drifting in the air around the camera. */
-  motes?: Mote | Mote[]
+  motes?: Word<Mote> | Word<Mote>[] | false
   /** How many motes, 1 is normal. */
   moteAmount?: number
   /** Another colour for the motes. */
@@ -96,8 +96,7 @@ export class Sky {
   constructor(readonly g: Game) { this.view = new WeatherView(g) }
 
   // ---- what games call ----
-  /** @internal What belongs to the land rather than the sky: a second g.sky() in a scene keeps it. */
-  world(): SkyOptions { const { ground, motes, moteAmount, moteColor } = this.o; return { ground, motes, moteAmount, moteColor } }
+  /** @internal What g.world gave because it belongs to the land rather than the sky: the skies that follow in the scene keep it. */ land: SkyOptions = {}
   /** @internal Starts over with a new sky, at once. */
   start(o: SkyOptions) {
     this.throws(o)
@@ -134,9 +133,9 @@ export class Sky {
   }
 
   // ---- reading options ----
-  private hour(t: SkyTime | number, where: string) { return typeof t === 'number' ? ((t % 24) + 24) % 24 : pickNamed(TIMES as Record<string, number>, t, 'time', where) }
+  private hour(t: Word<SkyTime> | number, where: string) { return typeof t === 'number' ? ((t % 24) + 24) % 24 : pickNamed(TIMES as Record<string, number>, t, 'time', where) }
   private read(o: SkyOptions): State {
-    const name = this.now.weather = o.weather ?? 'fair', full: Weather = pickNamed(WEATHER, name, 'weather', 'g.sky'), w = o.amount !== undefined && name !== 'fair' ? blend<Weather>(WEATHER.fair, full, clamp(o.amount)) : { ...full }
+    const name = this.now.weather = (o.weather ?? 'fair') as WeatherName, full: Weather = pickNamed(WEATHER, name, 'weather', 'g.sky'), w = o.amount !== undefined && name !== 'fair' ? blend<Weather>(WEATHER.fair, full, clamp(o.amount)) : { ...full }
     if (o.clouds !== undefined) { w.clouds = clamp(o.clouds); if (w.clouds < 0.05) w.high = 0; if (w.grey < 0.3) w.shade = w.clouds > 0.05 && w.clouds < 0.95 ? 0.6 : 0 }
     if (o.wind !== undefined) w.wind = Math.max(0, o.wind)
     let turn = 0; if (o.sunYaw !== undefined) { (moonlit(this.hourB) ? moonAt : sunAt)(this.hourB, 0, _v); turn = o.sunYaw - Math.atan2(_v.x, _v.z) }
@@ -159,7 +158,7 @@ export class Sky {
   }
   private extras(o: SkyOptions, now = false) {
     const kinds = o.motes ? Array.isArray(o.motes) ? o.motes : [o.motes] : [], color = o.moteColor !== undefined ? toColor(o.moteColor, new Color()) : null
-    this.view.motes(kinds.map((kind) => ({ kind, amount: (o.moteAmount ?? 1) * 0.6, color })), now)
+    this.view.motes(kinds.map((kind) => ({ kind: kind as Mote, amount: (o.moteAmount ?? 1) * 0.6, color })), now)
     for (const p of o.planets ?? []) check(p, 'PlanetOptions', 'g.sky planets'); this.heavens.planets(o.planets ?? [])
     const L = o.space ? this.look : undefined, q = this.g.render.quality.name; this.deep.set(L, this.heavens.quad, { sun: this.star, noise: () => this.bakery.volume, space: this.u.tSpace, size: this.heavens.stars.material.uniforms.uSize, steps: q === 'low' ? 48 : q === 'medium' ? 72 : 110, weak: q === 'low' }); if (L) this.heavens.root.add(this.deep.root)
   }
@@ -309,13 +308,14 @@ export const skyPlugin: Plugin = {
   name: 'sky',
   async install(g) {
     const s = sky = new Sky(g); s.ready(); await s.decode()
-    const f: any = (o: SkyOptions = {}) => { check(o, 'SkyOptions', 'g.sky'); asked = true; const land = s.live ? s.world() : {}; s.stop(); s.start({ ...land, ...o }); return s }
+    const f: any = (o: SkyOptions = {}) => { check(o, 'SkyOptions', 'g.sky'); asked = true; s.stop(); s.start({ ...s.land, ...o }); return s }
+    f.ofLand = (o: SkyOptions) => { const { ground, motes, moteAmount, moteColor } = o; s.land = { ground, motes, moteAmount, moteColor }; return f(o) }
     f.set = (o: SkyOptions, seconds?: number) => s.set(o, seconds); f.strike = (at?: Place) => s.strike(at); Object.defineProperty(f, 'now', { get: () => s.now }); g.sky = f
   },
   sceneStart() { asked = false; GLOBALS.gFog.value.set(0, 0.008, 0, 0); GLOBALS.gFogMix.value.z = 0 },
   sceneReady(g) { if (!asked) g.sky() },
   tick(_g, dt) { sky?.tick(dt) },
   frame(_g, dt) { sky?.frame(dt) },
-  sceneEnd() { sky?.stop() },
+  sceneEnd() { if (sky) { sky.stop(); sky.land = {} } },
   card() { sky?.renew() },
 }

@@ -122,7 +122,9 @@ export class Body {
     e.pos.copy(rb.translation() as any); e.quat.copy(rb.rotation() as any); e.vel.copy(rb.linvel() as any); this.spin.copy(rb.angvel() as any); e._yaw = null
     this._keep()
   }
+  /** Takes it out of the physics: whatever wears it can be walked through, and stays where it is. */
   remove() {
+    if (!this.physics.bodies.has(this)) return; if (this.e.body === this) this.e.body = undefined // whoever has done that by hand must not trip over it when the scene ends
     for (const c of this.colliders) this.physics.owners.delete(c.handle)
     this.physics.bodies.delete(this); this.physics.fresh.delete(this); this.physics.world.removeRigidBody(this.rb); this.physics.dirty = true
   }
