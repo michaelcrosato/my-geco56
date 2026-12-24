@@ -46,6 +46,13 @@ fn fbm2(x: vec2f, layers: i32) -> f32 { var p = x; var a = 0.5; var s = 0.0; var
 fn fbm3(x: vec3f, layers: i32) -> f32 { var p = x; var a = 0.5; var s = 0.0; var w = 0.0; for (var i = 0; i < layers; i++) { s += a * noise3(p); w += a; p = p * 2.02 + vec3f(17.1, 3.7, 9.2); a *= 0.5; } return s / w; }
 `)
 
+part('bump', /* wgsl */`
+/// Dents from a picture, d as normal maps hold it: ax and ay say how the place changes from one pixel to the next, to the right and upwards on the screen, ux and uy how the place on the picture does.
+fn dented(flat: vec3f, ax: vec3f, ay: vec3f, ux: vec2f, uy: vec2f, d: vec3f) -> vec3f { let a = cross(ay, flat); let b = cross(flat, ax); let T = a * ux.x + b * uy.x; let U = a * ux.y + b * uy.y; let l = max(dot(T, T), dot(U, U)); let k = select(inverseSqrt(l), 0.0, l == 0.0); return normalize(T * (k * d.x) + U * (k * d.y) + flat * d.z); }
+/// The slopes of something that stands up from the surface, added to its normal n. h: how many metres higher the next pixel is, to the right and upwards.
+fn raised(n: vec3f, flat: vec3f, ax: vec3f, ay: vec3f, h: vec2f) -> vec3f { let a = cross(ay, flat); let b = cross(flat, ax); let d = dot(ax, a); return normalize(max(abs(d), 1e-9) * n - sign(d) * (h.x * a + h.y * b)); }
+`)
+
 // ---- the thing that is drawn ----
 part('object', /* wgsl */`
 #include globals
@@ -189,6 +196,9 @@ fn lampLight(l: Lamp, at: vec3f, n: vec3f, dir: ptr<function, vec3f>) -> vec3f {
 
 part('shade', /* wgsl */`
 #include globals, maths, air, open, sun, lamps
+#if LEVEL
+#include level
+#endif
 /// All that decides how a surface looks. Change it as you like before the light falls on it.
 struct Surface {
   albedo: vec3f,   // its colour
@@ -216,6 +226,7 @@ struct Spot {
   clip: vec4f,
   depth: f32,      // metres straight ahead
   perPixel: f32,   // metres that a pixel covers
+  front: bool,     // it is seen from its front side
 }
 
 /// Light from all around on a surface that faces n.
@@ -239,28 +250,52 @@ fn lightFrom(s: Surface, p: Spot, dir: vec3f, color: vec3f, f0: vec3f, dull: ptr
 }
 /// The light that leaves a surface towards the eye. mostly: how much of it came from all around and not from a lamp or the sun, 0..1 (contact shadows may take that away).
 fn shade(surface: Surface, p: Spot, mostly: ptr<function, f32>) -> vec3f {
-  var s = surface; let nv = saturate(dot(s.normal, p.view)); let bend = max(abs(dpdx(p.flat)), abs(dpdy(p.flat))); s.rough = min(max(s.rough, 0.0525) + max3(bend), 1.0); s.coatRough = min(max(s.coatRough, 0.0525) + max3(bend), 1.0);
-  let f0 = mix(vec3f(0.04), s.albedo, s.metal); var dull = vec3f(0); var shiny = vec3f(0); let px = floor(p.clip.xy);
+  var s = surface; let px = floor(p.clip.xy); let bend = max(abs(dpdx(p.flat)), abs(dpdy(p.flat))); s.rough = min(max(s.rough, 0.0525) + max3(bend), 1.0); s.coatRough = min(max(s.coatRough, 0.0525) + max3(bend), 1.0);
+#if LEVEL
+  let room = lvEnter(&s, p, px); if (room.gone) { return vec3f(0); }
+#endif
+  let nv = saturate(dot(s.normal, p.view)); let f0 = mix(vec3f(0.04), s.albedo, s.metal); var dull = vec3f(0); var shiny = vec3f(0);
   if (g.sunColor.r + g.sunColor.g + g.sunColor.b > 0.0) {
     var lit = mean(sunAt(p.shadeAt, p.flat, p.slope, p.depth, px), px, p.perPixel) * cloudAt(p.at.xz); lightFrom(s, p, g.sunDir, g.sunColor * lit, f0, &dull, &shiny);
   }
-  let near = lampCount(p.clip, p.depth); for (var i = 0u; i < near.y; i++) { var dir: vec3f; let c = lampLight(lampAt(near.x + i), p.at, p.flat, &dir); if (c.r + c.g + c.b > 0.0) { lightFrom(s, p, dir, c, f0, &dull, &shiny); } }
-  if (g.eyeLight.w > 0.0) { let v = g.eyeLightAt - p.at; let d = length(v); if (d < g.eyeLight.w) { let k = pow2(saturate(1.0 - pow2(d / g.eyeLight.w))); dull += g.eyeLight.rgb * (k * (0.35 + 0.65 * saturate(dot(s.normal, v / max(d, 1e-3)))) * 0.018) * s.albedo; } }
+  let near = lampCount(p.clip, p.depth); for (var i = 0u; i < near.y; i++) {
+    var dir: vec3f; let l = lampAt(near.x + i); var c = lampLight(l, p.at, p.flat, &dir); if (max3(c) <= 0.0) { continue; }
+#if LEVEL
+    c *= lvShade(room, l, p.at, dir);
+#endif
+    lightFrom(s, p, dir, c, f0, &dull, &shiny);
+  }
+#if LEVEL
+  lvLamps(room, s, p, f0, &dull, &shiny);
+#endif
   // from all around
-  var see = 1.0;
+  var see = 1.0; var tone = vec3f(1);
 #if !NO_COVER
   see = skyAt(p.at, p.flat);
 #endif
-  var around = ambient(s.normal); if (see < 1.0) { around = mix(lum(around) * vec3f(1.08, 1.0, 0.9), around, see) * see; } // what is left has bounced around: it loses the blue of the sky
+#if LEVEL
+  var around = lvAround(room, s, p, nv, &tone);
+#else
+  var around = ambient(s.normal);
+#endif
+  if (see < 1.0) { around = mix(lum(around) * vec3f(1.08, 1.0, 0.9), around, see) * see; tone *= 0.25 + 0.75 * see; } // what is left has bounced around: it loses the blue of the sky
+  if (g.eyeLight.w > 0.0) { // faint light round the player: most on what is dark, none where there is light already, and not on what the hands hold up
+    let v = g.eyeLightAt - p.at; let d = length(v); var k = (1.0 - smoothstep(g.eyeLight.w * 0.35, g.eyeLight.w, d)) / (1.0 + d * d * 0.16) * smoothstep(0.1, 0.9, d); if (s.matt < 0.5) { k *= 0.4 / (0.06 + 2.2 * dot(s.albedo * (1.0 - s.metal), vec3f(0.3, 0.55, 0.15))); }
+    if (k > 0.0) { around += g.eyeLight.rgb / PI * (k * (0.4 + 0.6 * saturate(dot(s.normal, v / max(d, 0.01)))) * saturate(1.0 - (dot(around, vec3f(0.33)) * PI + dot(dull, vec3f(4))) * 0.9)); }
+  }
   var given = vec3f(0); var gleam = vec3f(0);
   if (s.matt > 0.5) { given = around * s.albedo * s.ao; }
   else {
     let k = dfg(s.rough, nv); let one = f0 * k.x + k.y; let left = 1.0 - (k.x + k.y); let avg = f0 + (1.0 - f0) * 0.047619; let many = one * avg / (1.0 - left * avg) * left; let hid = saturate(pow(nv + s.ao, exp2(-16.0 * s.rough - 1.0)) - 1.0 + s.ao);
-    gleam = (mirror(reflect(-p.view, s.normal), s.rough) * one * s.env * (0.25 + 0.75 * see) + many * around) * hid; given = around * s.albedo * (1.0 - s.metal) * (1.0 - max3(one + many)) * s.ao;
+    gleam = (mirror(reflect(-p.view, s.normal), s.rough) * tone * one * s.env + many * around) * hid; given = around * s.albedo * (1.0 - s.metal) * (1.0 - max3(one + many)) * s.ao;
   }
-  if (s.coat > 0.0) { let cv = saturate(dot(p.flat, p.view)); let k = dfg(s.coatRough, cv); let f = 0.04 * k.x + k.y; let c = mirror(reflect(-p.view, p.flat), s.coatRough) * f * s.env * (0.25 + 0.75 * see); let keep = 1.0 - s.coat * (0.04 + 0.96 * pow5(1.0 - cv)); dull *= keep; given *= keep; gleam = gleam * keep + c * s.coat; }
+  if (s.coat > 0.0) { let cv = saturate(dot(p.flat, p.view)); let k = dfg(s.coatRough, cv); let f = 0.04 * k.x + k.y; let c = mirror(reflect(-p.view, p.flat), s.coatRough) * tone * f * s.env; let keep = 1.0 - s.coat * (0.04 + 0.96 * pow5(1.0 - cv)); dull *= keep; given *= keep; gleam = gleam * keep + c * s.coat; }
   if (s.sheen > 0.0) { given += around * s.sheen * pow(1.0 - nv, 3.0) * s.ao; }
-  let out = dull + shiny + given + gleam + s.glow; *mostly = saturate(max3(vec3f(dot(given + gleam, vec3f(1)))) / max(dot(out, vec3f(1)), 1e-4)); return out;
+  var out = dull + shiny + given + gleam + s.glow;
+#if LEVEL
+  out = lvShow(room, out);
+#endif
+  *mostly = saturate(max3(vec3f(dot(given + gleam, vec3f(1)))) / max(dot(out, vec3f(1)), 1e-4)); return out;
 }
 `)
 

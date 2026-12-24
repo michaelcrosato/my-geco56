@@ -82,6 +82,8 @@ export class Pipeline {
   constructor(readonly gpu: Gpu) { this.drawer = new Drawer(gpu); for (let i = 0; i < 2; i++) this.meter.push(gpu.pictures.sheet('meter', 1, 1, HDR, { hard: true })) }
   /** One of the shaders in passes.ts. Those that run several times in one picture get one each. */
   private fx(name: keyof typeof PASSES, i = 0): Shader { const key = name + i; let x = this.made.get(key); if (!x) this.made.set(key, x = PASSES[name]()); return x }
+  /** @internal What the solid scene is drawn on. Whoever draws it on something else of the same make needs no other shaders. */
+  get canvas(): Pick<Canvas, 'formats' | 'depthFormat' | 'samples'> { const many = this.quality.msaa > 0; return { formats: [HDR], depthFormat: many ? 'depth32float' : stencilled(this.gpu), samples: many ? 4 : 1 } }
   /** Shapes that some meshes have instead while shadows are drawn. */ set shades(m: Map<Mesh, BufferGeometry>) { this.drawer.shades = m }
   /** @internal Frees all pictures it draws on: from now on they have another size. */ drop() { for (const s of this.sets.values()) s.dispose(); this.sets.clear() }
   private targets(w: number, h: number): Targets { const key = `${w}x${h}x${this.quality.msaa}x${this.quality.ao}`; let t = this.sets.get(key); if (!t) { if (this.sets.size > 3) this.drop(); this.sets.set(key, t = new Targets(this.gpu, w, h, this.quality)) } return t }
@@ -210,6 +212,7 @@ export class Pipeline {
     } finally { gpu.patient = was }
   }
 }
+const stencilled = (gpu: Gpu): GPUTextureFormat => gpu.device.features.has('depth32float-stencil8') ? 'depth32float-stencil8' : 'depth24plus-stencil8'
 const NONE = new Uint32Array(4), flag = (x: Shader, k: string, v: number) => { if (x.flags[k] !== v) { x.flags[k] = v; x.needsUpdate = true } }
 /** A sheet as something to draw on. */
 export const face = (s: Sheet, i = 0): Canvas => ({ w: s.w, h: s.h, colors: [s.faces[i]], fine: [], formats: [s.made], samples: s.samples })
@@ -218,7 +221,7 @@ class Targets {
   /** The solid scene as the card draws it. */ solid: Canvas; fine?: Sheet; fineDepth?: Sheet; color: Sheet; depth: Sheet; depthFace: GPUTextureView; onDepth: Canvas; /** The samples of a pixel are put together by our own shader and not by the card. */ byHand: boolean
   copy: Sheet; ao: Sheet[] = []; beams: Sheet[] = []; bloom: Sheet[] = []; glow: Sheet[] = []; rays: Sheet[] = []; private all: Sheet[] = []
   constructor(private gpu: Gpu, readonly w: number, readonly h: number, q: Quality) {
-    const half = (x: number, k: number) => Math.max(1, Math.round(x / k)), hdr = (name: string, a: number, b: number) => this.sheet(name, a, b, HDR), stencil: GPUTextureFormat = gpu.device.features.has('depth32float-stencil8') ? 'depth32float-stencil8' : 'depth24plus-stencil8'
+    const half = (x: number, k: number) => Math.max(1, Math.round(x / k)), hdr = (name: string, a: number, b: number) => this.sheet(name, a, b, HDR), stencil = stencilled(gpu)
     this.color = hdr('scene', w, h); this.depth = this.sheet('depth', w, h, stencil); this.depthFace = this.depth.tex.createView(); this.onDepth = { w, h, colors: [], fine: [], depth: this.depthFace, formats: [], depthFormat: stencil, samples: 1 }; this.byHand = q.ao
     if (q.msaa) { this.fine = this.sheet('scene, four samples', w, h, HDR, { samples: 4 }); this.fineDepth = this.sheet('depth, four samples', w, h, 'depth32float', { samples: 4 }); this.solid = { w, h, colors: [this.color.faces[0]], fine: [this.fine.faces[0]], depth: this.fineDepth.faces[0], formats: [HDR], depthFormat: 'depth32float', samples: 4 } }
     else { if (this.byHand) this.fine = undefined; const c = this.byHand ? hdr('scene before', w, h) : this.color; this.solid = { ...face(c), depth: this.depthFace, depthFormat: stencil }; if (this.byHand) this.before = c }

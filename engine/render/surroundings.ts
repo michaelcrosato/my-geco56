@@ -36,17 +36,22 @@ export class Surroundings {
   private raw?: Sheet; private env?: Sheet; private cam = new PerspectiveCamera(90, 1, 0.1, 2000); private blurs: Shader[] = []; private rolls: Shader[] = []
   constructor(readonly gpu: Gpu, readonly pipeline: Pipeline) {}
   /** Takes the picture of a scene, or a panorama, and makes everything mirror it. at: from where it is taken. */
-  from(source: Scene | Texture | null, at = new Vector3()) {
-    const { gpu } = this; if (!source) { PICTURES.envMap.value = null; return }
-    const soft = gpu.card.software, fine = this.pipeline.quality.name === 'high' || this.pipeline.quality.name === 'ultra', n = soft ? 64 : fine ? 256 : 128, taps = soft ? 12 : fine ? 40 : 24, P = gpu.pictures, mips = Math.floor(Math.log2(n)) + 1, steps = Math.log2(n) - 3 /* the last, for matt surfaces, has 16 pixels a side */
-    if (this.raw?.w !== n) { this.raw?.dispose(); this.env?.dispose(); this.raw = P.sheet('sky', n, n, 'rgba16float', { mips, layers: 6, dim: 'cube' }); this.env = P.sheet('mirrored sky', n, n, 'rgba16float', { mips: steps, layers: 6, dim: 'cube' }) }
-    const raw = this.raw!, env = this.env!, on = (s: Sheet, side: number, mip = 0) => ({ w: Math.max(1, s.w >> mip), h: Math.max(1, s.h >> mip), colors: [s.faces[mip * 6 + side]], fine: [], formats: [s.made], samples: 1 })
+  from(source: Scene | Texture | null, at?: Vector3) { const was = this.env; this.env = undefined; if (source) this.env = this.take(source, at); else PICTURES.envMap.value = null; was?.dispose() }
+  /** The same for somebody who keeps the picture, to come back to it later: it is theirs, and they dispose of it. */
+  take(source: Scene | Texture, at = new Vector3()): Sheet {
+    const { gpu } = this, Q = this.pipeline.quality, soft = gpu.card.software, fine = Q.name === 'high' || Q.name === 'ultra', n = soft ? 64 : fine ? 256 : 128, taps = soft ? 12 : fine ? 40 : 24, P = gpu.pictures, mips = Math.floor(Math.log2(n)) + 1, steps = Math.log2(n) - 3 /* the last, for matt surfaces, has 16 pixels a side */
+    if (this.raw?.w !== n) { this.raw?.dispose(); this.raw = P.sheet('sky', n, n, 'rgba16float', { mips, layers: 6, dim: 'cube' }) }
+    const raw = this.raw!, env = P.sheet('mirrored sky', n, n, 'rgba16float', { mips: steps, layers: 6, dim: 'cube' }), on = (s: Sheet, side: number, mip = 0) => ({ w: Math.max(1, s.w >> mip), h: Math.max(1, s.h >> mip), colors: [s.faces[mip * 6 + side]], fine: [], formats: [s.made], samples: 1 })
     PICTURES.envMap.value = null // while it is taken nothing mirrors the old one
-    if ((source as Scene).isScene) for (let i = 0; i < 6; i++) { const w = WAYS[i], c = this.cam; c.position.copy(at); c.up.set(w[3], w[4], w[5]); c.lookAt(at.x + w[0], at.y + w[1], at.z + w[2]); this.pipeline.picture(source as Scene, c, on(raw, i), { clear: [0, 0, 0, 1] }) }
+    if ((source as Scene).isScene) { // on a canvas like that of the picture itself: then its shaders are there already
+      const { formats, depthFormat, samples } = this.pipeline.canvas, S = samples as 1 | 4, deep = P.sheet('sky depth', n, n, depthFormat!, { samples: S }), many = S > 1 ? P.sheet('sky, four samples', n, n, formats[0], { samples: S }) : undefined, c = this.cam
+      for (let i = 0; i < 6; i++) { const w = WAYS[i]; c.position.copy(at); c.up.set(w[3], w[4], w[5]); c.lookAt(at.x + w[0], at.y + w[1], at.z + w[2]); this.pipeline.picture(source as Scene, c, { ...on(raw, i), fine: many ? [many.faces[0]] : [], depth: deep.faces[0], depthFormat, samples }, { clear: [0, 0, 0, 1] }) }
+      deep.dispose(); many?.dispose()
+    }
     gpu.begin()
     if (!(source as Scene).isScene) for (let i = 0; i < 6; i++) { const x = this.rolls[i] ??= unroll(); x.uniforms.tSky.value = source; x.uniforms.side.value = i; x.uniforms.flip.value = (source as Texture).flipY ? 0 : 0; this.pipeline.pass(x, on(raw, i)) }
     P.halve(raw.tex, gpu.encoder); let k = 0
     for (let mip = 0; mip < steps; mip++) for (let i = 0; i < 6; i++) { const x = this.blurs[k++] ??= blur(), u = x.uniforms; u.tSky.value = raw; u.side.value = i; u.rough.value = 1 - Math.sqrt(1 - mip / (steps - 1)); u.taps.value = mip === steps - 1 ? taps * 2 : taps; u.width.value = n; this.pipeline.pass(x, on(env, i, mip)) }
-    gpu.submit(); PICTURES.envMap.value = env; GLOBALS.gEnv.value.y = steps - 1
+    gpu.submit(); PICTURES.envMap.value = env; GLOBALS.gEnv.value.y = steps - 1; return env
   }
 }
