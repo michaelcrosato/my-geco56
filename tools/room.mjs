@@ -21,9 +21,17 @@ async function cardFree() {
   if (card === undefined) return null
   return card = await new Promise((r) => execFile('nvidia-smi', ['--query-gpu=memory.free', '--format=csv,noheader,nounits'], { timeout: 4000 }, (e, out) => { const v = Math.max(...String(out).split('\n').map(parseFloat).filter(Number.isFinite)) / 1024; r(e ? undefined : Number.isFinite(v) ? v : undefined) })) ?? null
 }
+/** GB that a container, or any group around this process, still lets it take. Files that were read lie in memory until somebody needs the room: they count as free here, which process.availableMemory() forgets. */
+export function boxFree(root = '/sys/fs/cgroup', groups = fs.readFileSync('/proc/self/cgroup', 'utf8')) {
+  const old = /^\d+:(?:[^:]*,)?memory(?:,[^:]*)?:(.*)$/m.exec(groups)?.[1], own = old ?? /^0::(.*)$/m.exec(groups)?.[1] ?? '/', base = old ? path.join(root, 'memory') : root, [limit, used] = old ? ['memory.limit_in_bytes', 'memory.usage_in_bytes'] : ['memory.max', 'memory.current']; let least = Infinity
+  for (let at = path.posix.normalize(own); ; at = path.posix.dirname(at)) {
+    try { const read = (f) => fs.readFileSync(path.join(base, at, f), 'utf8'), stat = read('memory.stat'), files = ['inactive_file', 'active_file'].reduce((n, k) => n + +(new RegExp(`^${old ? 'total_' : ''}${k} (\\d+)`, 'm').exec(stat)?.[1] ?? 0), 0), most = +read(limit); if (most < 2 ** 60) least = Math.min(least, (most - +read(used) + files) / GB) } catch { /* no limit here */ }
+    if (at === '/' || at === '.') return least
+  }
+}
 /** GB free on this machine and on its graphics card; null where nobody can say. */
 export async function memory() {
-  let ram = null; if (process.platform === 'linux') try { ram = Math.min(+/MemAvailable:\s+(\d+)/.exec(fs.readFileSync('/proc/meminfo', 'utf8'))[1] / 2 ** 20, (process.availableMemory?.() ?? Infinity) / GB) } catch { /* nobody knows */ }
+  let ram = null; if (process.platform === 'linux') try { ram = Math.min(+/MemAvailable:\s+(\d+)/.exec(fs.readFileSync('/proc/meminfo', 'utf8'))[1] / 2 ** 20, boxFree()) } catch { /* nobody knows */ }
   return { ram, card: await cardFree() }
 }
 
