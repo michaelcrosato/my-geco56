@@ -110,3 +110,12 @@ test('the build knows of every method of g whether it may make something solid',
   const { air, solid } = JSON.parse(fs.readFileSync(path.join(ROOT, 'engine/needs/physics.json'), 'utf8')), all = JSON.parse(fs.readFileSync(path.join(ROOT, 'engine/generated/api.json'), 'utf8')).classes.Game.members.map((m) => m.name), both = [...air, ...solid]
   assert.deepEqual(all.filter((m) => !both.includes(m)), [], 'new on g: write it into engine/needs/physics.json, under air if it never makes a body'); assert.deepEqual(both.filter((m, i) => !all.includes(m) || both.indexOf(m) !== i), [], 'no longer there, or twice')
 })
+test('the build says what check and the tests never used, once that is a lot', async () => {
+  const b = await build(`import { game } from 'geco'\ngame({ title: 'Heavy', play(g) { g.prop('barrel', { pos: [0, 0] }); g.music('catacombs'); const later = ['accordion_shanty', 'guitar_bells_calm']; g.state.later = later; g.sfx('coin_1') } })`), used = ['model:barrel', 'music:catacombs', 'sfx:coin_1', 'data:rapier']
+  const told = () => [idle(b), listing(b).filter((l) => /^Never used/.test(l))]; assert.deepEqual(told(), [undefined, []], 'nobody has played yet')
+  try {
+    playing.command = 'build'; keepUsed(b, []); playing.command = 'check'; keepUsed(b, used); assert.deepEqual(told(), [undefined, []], 'check alone sees too little'); playing.command = 'test'; keepUsed(b, ['model:barrel']); keepUsed(b, ['sfx:ui_ok'])
+    const [note, list] = told(); assert.match(note, /^\d+\.\d MB of it were never used by check, tour, play or tests: music:(accordion_shanty|guitar_bells_calm) [\d.]+ [KM]B \("\w+" in .*main\.ts:2\)[^]*\n  Fix: .*'!music:/); assert.doesNotMatch(note, /catacombs|barrel|rapier|wgsl/); assert.match(list[0], /accordion_shanty/); assert.ok(!/texture:/.test(list[0]), 'what a used model wears is used'); assert.ok(listing(b, true).some((l) => /accordion_shanty.*NEVER USED/.test(l)))
+    playing.command = 'tour'; keepUsed(b, ['music:accordion_shanty', 'music:guitar_bells_calm']); assert.equal(idle(b), undefined)
+  } finally { playing.command = '' }
+})
