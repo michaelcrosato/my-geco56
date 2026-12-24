@@ -137,8 +137,9 @@ export class Gpu {
     if (this.patient) it.made = this.device.createRenderPipeline(d); else it.asked = this.device.createRenderPipelineAsync(d).then((r) => { it.made = r }, (e) => report(new Error(`The shader of "${p.name}" does not fit what it is drawn with: ${e.message}`)))
     return x
   }
+  /** The same for work without pictures: see work.ts. */ readonly asked = new Set<Promise<void>>()
   /** Shaders that are still being translated. */
-  pending() { const all: Promise<void>[] = []; for (const p of this.pipes.values()) if (!p.made && p.asked) all.push(p.asked); return all }
+  pending() { const all: Promise<void>[] = [...this.asked]; for (const p of this.pipes.values()) if (!p.made && p.asked) all.push(p.asked); return all }
 
   /** Opens a pass on a target. clear: colour to start from, or nothing to go on where the last one ended. */
   pass(on: Canvas, o: { label?: string; clear?: [number, number, number, number] | null; depth?: 'clear' | 'load' | 'read' | 'none'; keepDepth?: boolean; keepFine?: boolean; noResolve?: boolean; first?: boolean; last?: boolean } = {}): GPURenderPassEncoder {

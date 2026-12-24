@@ -8,7 +8,7 @@ import type { Attr } from './wgsl'
 type Any = BufferAttribute | InterleavedBufferAttribute
 interface Field { format: GPUVertexFormat; offset: number }
 /** One buffer with the numbers of every corner, or of every copy. */
-export interface Stream { buffer: GPUBuffer; stride: number; step: GPUVertexStepMode; fields: Map<string, Field>; /** Bytes to skip at its start. */ start: number }
+export interface Stream { buffer: GPUBuffer; stride: number; step: GPUVertexStepMode; fields: Map<string, Field>; /** Where in it the first copy lies, in bytes. */ start: number }
 export interface Shape { streams: Stream[]; index?: GPUBuffer; indexFormat: GPUIndexFormat; /** Corners to draw: of the index, or of the places. */ count: number; /** Another number whenever its buffers are others. */ stamp: number }
 interface Kept extends Shape { frame: number; watch: { name: string; a: Any; version: number; own?: Own }[]; pack?: { ids: string; buffer: GPUBuffer }; ix: unknown; ixVersion: number; lines?: { buffer: GPUBuffer; count: number } }
 interface Own { stream: Stream; version: number; users: number; of: BufferAttribute | InterleavedBuffer; size: number }
@@ -51,9 +51,10 @@ export class Shapes {
     const whole = Math.floor(n / 4) * 4; if (whole) this.device.queue.writeBuffer(b, at, d.buffer as ArrayBuffer, d.byteOffset + from, whole)
     if (whole < n) { const rest = new Uint8Array(4); rest.set(new Uint8Array(d.buffer, d.byteOffset + from + whole, n - whole)); this.device.queue.writeBuffer(b, at + whole, rest) }
   }
-  /** An attribute, or some that share a buffer already, sent as they are. */
+  /** An attribute, or some that share a buffer already, sent as they are. An InstancedInterleavedBuffer whose onCard is a buffer that the card fills by itself (work.ts) is not sent at all; start: from which copy on it is read. */
   own(name: string, a: Any): Own {
     const x = a as any, of: any = x.isInterleavedBufferAttribute ? x.data : a, copies = !!(of.isInstancedInterleavedBuffer || of.isInstancedBufferAttribute), f = plain(name, a); let o = this.owns.get(of)
+    if (of.onCard) { const each = of.array.BYTES_PER_ELEMENT, stride = of.stride * each; if (!o) this.owns.set(of, o = { stream: { buffer: of.onCard, stride, step: 'instance', fields: new Map(), start: (of.start ?? 0) * stride }, version: of.version, users: 0, of, size: 0 }); o.stream.fields.set(name, { format: f!, offset: x.offset * each }); return o }
     const wide = of.itemSize === 16 && !x.isInterleavedBufferAttribute, src: ArrayBufferView = of.array, straight = x.isInterleavedBufferAttribute || wide || !!f, stride = x.isInterleavedBufferAttribute ? of.stride * of.array.BYTES_PER_ELEMENT : wide ? 64 : f ? SIZE(f) : 4 * Math.min(4, a.itemSize), size = straight ? src.byteLength : a.count * stride
     if (!o || o.size !== size) { if (o) this.later(o.stream.buffer); const n: Own = { stream: { buffer: this.buffer(size, GPUBufferUsage.VERTEX, name), stride, step: copies ? 'instance' : 'vertex', fields: new Map(), start: 0 }, version: -1, users: o?.users ?? 0, of, size }; this.owns.set(of, o = n) }
     if (o.version !== of.version) {
