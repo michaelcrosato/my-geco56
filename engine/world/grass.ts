@@ -312,5 +312,3 @@ const GRASS_SURFACE = /* wgsl */`
   { let px = fwidth(length(v.head.xy)); if (v.head.w > 0.5) { let c = bloom(v.head.xy, v.head.z, s.albedo, px); if (c.a < 0.0) { discard; } s.albedo = c.rgb; } }
 #endif
   s.glow = s.albedo * mix(vec3f(1), s.albedo, 0.7) * v.ink.a; s.leaf = m.uLeaf.x; s.normal = normalize(v.face); spot.flat = s.normal;`
-/** While modules move to WebGPU: the old name, for those whose shaders are not translated yet. The last of them takes this away. */
-export const LEAF_LIGHT = ''
