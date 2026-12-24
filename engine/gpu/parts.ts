@@ -1,0 +1,300 @@
+// The engine's shader library in WGSL. A shader takes what it needs: #include air, noise. Everything here works in world space and metres; colours are linear light.
+import { part } from './wgsl'
+
+part('maths', /* wgsl */`
+const PI = 3.14159265358979;
+fn pow2(x: f32) -> f32 { return x * x; }
+fn pow4(x: f32) -> f32 { let y = x * x; return y * y; }
+fn pow5(x: f32) -> f32 { let y = x * x; return y * y * x; }
+/// What is left over: never below 0, unlike %.
+fn wrap(x: f32, y: f32) -> f32 { return x - y * floor(x / y); }
+fn wrap2(x: vec2f, y: f32) -> vec2f { return x - y * floor(x / y); }
+fn wrap3(x: vec3f, y: f32) -> vec3f { return x - y * floor(x / y); }
+/// How bright a colour looks.
+fn lum(c: vec3f) -> f32 { return dot(c, vec3f(0.25, 0.65, 0.1)); }
+fn max3(c: vec3f) -> f32 { return max(c.x, max(c.y, c.z)); }
+fn turn(a: f32) -> mat2x2f { let c = cos(a); let s = sin(a); return mat2x2f(c, s, -s, c); }
+/// A pattern of dots without clumps, for dither. p: whole pixels.
+fn dots(p: vec2f) -> f32 { return fract(52.9829189 * fract(dot(p, vec2f(0.06711056, 0.00583715)))); }
+/// The i-th of n places spread evenly over a disc of radius 1.
+fn disc(i: i32, n: i32, phi: f32) -> vec2f { let r = sqrt((f32(i) + 0.5) / f32(n)); let a = f32(i) * 2.39996323 + phi; return vec2f(cos(a), sin(a)) * r; }
+/// From red, green and blue as pictures hold them to light, and back.
+fn toLight(c: vec3f) -> vec3f { return select(pow((c + 0.055) / 1.055, vec3f(2.4)), c / 12.92, c <= vec3f(0.04045)); }
+fn fromLight(c: vec3f) -> vec3f { return select(1.055 * pow(max(c, vec3f(0)), vec3f(1.0 / 2.4)) - 0.055, c * 12.92, c <= vec3f(0.0031308)); }
+fn hue(h: f32, s: f32, v: f32) -> vec3f { return v * mix(vec3f(1), saturate(abs(fract(h + vec3f(1, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0) - 1.0), s); }
+`)
+
+part('noise', /* wgsl */`
+#include maths
+/// Chance from a place: hashAB takes A numbers and gives B, each 0..1.
+fn hash11(x: f32) -> f32 { var p = fract(x * 0.1031); p *= p + 33.33; p *= p + p; return fract(p); }
+fn hash21(x: vec2f) -> f32 { var p = fract(vec3f(x.xyx) * 0.1031); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
+fn hash31(x: vec3f) -> f32 { var p = fract(x * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+fn hash12(x: f32) -> vec2f { var p = fract(vec3f(x) * vec3f(0.1031, 0.1030, 0.0973)); p += dot(p, p.yzx + 33.33); return fract((p.xx + p.yz) * p.zy); }
+fn hash22(x: vec2f) -> vec2f { var p = fract(vec3f(x.xyx) * vec3f(0.1031, 0.1030, 0.0973)); p += dot(p, p.yzx + 33.33); return fract((p.xx + p.yz) * p.zy); }
+fn hash13(x: f32) -> vec3f { var p = fract(vec3f(x) * vec3f(0.1031, 0.1030, 0.0973)); p += dot(p, p.yzx + 33.33); return fract((p.xxy + p.yzz) * p.zyx); }
+fn hash23(x: vec2f) -> vec3f { var p = fract(vec3f(x.xyx) * vec3f(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yzz) * p.zyx); }
+fn hash33(x: vec3f) -> vec3f { var p = fract(x * vec3f(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx) * p.zyx); }
+/// Soft random hills, 0..1.
+fn noise2(x: vec2f) -> f32 { let i = floor(x); let f = fract(x); let u = f * f * (3.0 - 2.0 * f); return mix(mix(hash21(i), hash21(i + vec2f(1, 0)), u.x), mix(hash21(i + vec2f(0, 1)), hash21(i + vec2f(1, 1)), u.x), u.y); }
+fn noise3(x: vec3f) -> f32 {
+  let i = floor(x); let f = fract(x); let u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(hash31(i), hash31(i + vec3f(1, 0, 0)), u.x), mix(hash31(i + vec3f(0, 1, 0)), hash31(i + vec3f(1, 1, 0)), u.x), u.y), mix(mix(hash31(i + vec3f(0, 0, 1)), hash31(i + vec3f(1, 0, 1)), u.x), mix(hash31(i + vec3f(0, 1, 1)), hash31(i + vec3f(1, 1, 1)), u.x), u.y), u.z);
+}
+/// Several sizes of hills on top of each other, 0..1.
+fn fbm2(x: vec2f, layers: i32) -> f32 { var p = x; var a = 0.5; var s = 0.0; var w = 0.0; for (var i = 0; i < layers; i++) { s += a * noise2(p); w += a; p = mat2x2f(1.6, 1.2, -1.2, 1.6) * p; a *= 0.5; } return s / w; }
+fn fbm3(x: vec3f, layers: i32) -> f32 { var p = x; var a = 0.5; var s = 0.0; var w = 0.0; for (var i = 0; i < layers; i++) { s += a * noise3(p); w += a; p = p * 2.02 + vec3f(17.1, 3.7, 9.2); a *= 0.5; } return s / w; }
+`)
+
+// ---- the thing that is drawn ----
+part('object', /* wgsl */`
+#include globals
+/// What the engine keeps of every thing: where it stands (three rows of its matrix), its own colour, tint and flash (colour and how much), and more: light of its own, the first of its bones, a number to tell it from others, how much of it is there.
+struct Obj { a: vec4f, b: vec4f, c: vec4f, color: vec4f, tint: vec4f, flash: vec4f, more: vec4f }
+#if GL
+@group(2) @binding(0) var<uniform> theObj: Obj;
+fn thing(i: u32) -> Obj { return theObj; }
+#else
+@group(0) @binding(1) var<storage, read> objs: array<Obj>;
+@group(0) @binding(2) var<storage, read> bones: array<vec4f>;
+fn thing(i: u32) -> Obj { return objs[i]; }
+#endif
+/// From the thing's own metres to the world.
+fn place(o: Obj, p: vec3f) -> vec3f { let q = vec4f(p, 1); return vec3f(dot(o.a, q), dot(o.b, q), dot(o.c, q)); }
+/// Turns a direction with the thing, without its size.
+fn aim(o: Obj, d: vec3f) -> vec3f { return vec3f(dot(o.a.xyz, d), dot(o.b.xyz, d), dot(o.c.xyz, d)); }
+/// Turns a normal, also of things stretched in one direction or mirrored.
+fn face(o: Obj, n: vec3f) -> vec3f { let x = cross(o.b.xyz, o.c.xyz); let y = cross(o.c.xyz, o.a.xyz); let z = cross(o.a.xyz, o.b.xyz); return vec3f(dot(x, n), dot(y, n), dot(z, n)) * select(-1.0, 1.0, dot(o.a.xyz, x) >= 0.0); }
+`)
+
+// ---- air ----
+part('air', /* wgsl */`
+#include globals
+/// Where a direction lies in the map of the sky's colours: straight up in the middle, the horizon at the rim.
+fn airUv(d: vec3f) -> vec2f { return 0.5 + 0.48 * d.xz / (length(d.xz) + sqrt(max(d.y, 0.0)) + 1e-4); }
+/// The colour of the haze in a direction.
+fn airColor(dir: vec3f) -> vec3f { return mix(textureSampleLevel(airMap, soft, airUv(dir), 0).rgb, g.fogColor, clamp(-dir.y * 1.3, 0.0, 1.0)); }
+fn airLayer(y: f32, dy: f32, L: f32, k: f32) -> f32 { let f = dy * L * k; let a = exp(clamp(-y * k, -60.0, 1.5)); let b = exp(clamp(-y * k - f, -60.0, 1.5)); return select(L * a, L * (a - b) / select(f, 1.0, f == 0.0), abs(f) > 1e-3); }
+/// How much the air between two places covers, 0..1.
+fn airAmount(at: vec3f, eye: vec3f) -> f32 {
+  let d = at - eye; let len = max(length(d), 1e-4); let start = min(g.fog.w, len); let L = len - start; let dy = d.y / len; let y = eye.y + dy * start - g.fog.z;
+  var path = airLayer(y, dy, L, g.fog.y) * g.fog.x; if (g.fogMix.z > 0.0) { path += airLayer(y, dy, L, g.fogMix.w) * g.fogMix.z; }
+  return min(max(1.0 - exp(-path), smoothstep(0.7, 1.0, len / g.fogMix.y) * step(1e-7, g.fog.x)), g.fogMix.x);
+}
+/// The colour of that air and how much it covers.
+fn airAt(at: vec3f, eye: vec3f) -> vec4f { let a = airAmount(at, eye); return vec4f(airColor(normalize(at - eye)) * mix(g.fogNear, vec3f(1), a), a); }
+/// A colour seen through the air.
+fn through(color: vec3f, at: vec3f) -> vec3f { let a = airAt(at, g.eye); return mix(color, a.rgb, a.a); }
+`)
+
+// ---- roofs, clouds, wind ----
+part('open', /* wgsl */`
+#include globals
+/// Heights around a place: mean and mean square of a few metres, and the exact height at it.
+fn roofAt(p: vec2f) -> vec4f { return textureSampleLevel(roofMap, soft, vec2f(p.x - g.roofBox.x, p.y - g.roofBox.y) * g.roofBox.z + 0.5, 0); }
+fn roofRim(p: vec2f) -> f32 { let q = abs(p - g.roofBox.xy) * g.roofBox.z; return smoothstep(0.5, 0.44, max(q.x, q.y)) * g.shade.x; }
+/// 1 under the open sky, 0 under a roof.
+fn openAt(p: vec3f) -> f32 { let k = roofRim(p.xz); if (k <= 0.0) { return 1.0; } let top = roofAt(p.xz).b; return select(mix(1.0, smoothstep(-0.75, -0.25, p.y - g.roofBox.w - top), k), 1.0, top < -39.0); }
+/// How much of the sky a surface sees: less under trees, beside walls and inside houses.
+fn skyAt(at: vec3f, n: vec3f) -> f32 { let k = roofRim(at.xz) * g.shade.y; if (k <= 0.0) { return 1.0; } let p = at + n * 1.3; let r = roofAt(p.xz).rg; let d = r.x - (p.y - g.roofBox.w + 0.35); if (d <= 0.0) { return 1.0; } let v = max(r.y - r.x * r.x, 0.0) + 0.4; return 1.0 - k * smoothstep(0.12, 0.92, 1.0 - v / (v + d * d)); }
+/// Sunlight that the clouds let through at a place on the ground, 0..1.
+fn cloudAt(p: vec2f) -> f32 { return select(1.0, mix(1.0, textureSampleLevel(cloudMap, softAll, p * g.cover.w + g.cloudShift, 0).r, g.cover.z), g.cover.z > 0.0); }
+`)
+part('wind', /* wgsl */`
+#include globals
+/// Where the wind moves a place to, in metres. sway: 0 at the root, 1 at the tip; high: height within the plant.
+fn windAt(p: vec3f, sway: f32, high: f32) -> vec3f {
+  let ph = dot(p.xz, vec2f(0.13, 0.17)); let gust = 0.55 + 0.45 * sin(g.time * 0.7 * g.wind.w + ph) * sin(g.time * 0.31 * g.wind.w + ph * 2.3); let flut = sin(g.time * 5.3 + ph * 19.0 + high * 3.0) * 0.25;
+  return vec3f(g.wind.x, 0, g.wind.y) * g.wind.z * (gust + flut * sway) * sway;
+}
+/// How far things that move through the grass push it aside.
+fn pushAt(p: vec3f, sway: f32) -> vec3f {
+  var d = vec3f(0); for (var i = 0; i < 4; i++) { let q = p - g.push[i].xyz; let r = g.push[i].w; let l = length(q.xz); if (r > 0.0 && l < r && abs(q.y) < r + 1.0) { let w = 1.0 - l / r; d += vec3f(q.x, -r * 0.5, q.z) / max(l, 0.05) * w * w * 0.7 * sway; } } return d;
+}
+`)
+
+// ---- light ----
+part('sun', /* wgsl */`
+#include globals, maths
+fn sunTap(uv: vec2f, k: i32, z: f32) -> f32 { return textureSampleCompareLevel(sunMap, sunS, uv, k, z); }
+/// How much of the sun reaches a place, 0..1: crisp where things touch, softer further from what casts the shadow. slope: the true face of the surface, from its neighbours on the screen. px: whole pixel. Give back mean() of it.
+fn sunAt(at: vec3f, normal: vec3f, slope3: vec3f, depth: f32, px: vec2f) -> vec2f {
+  let c0 = g.sunCas[0]; let c1 = g.sunCas[1]; if (depth >= c1.y) { return vec2f(1, 0); }
+  let quad = px % 2.0; let noise = fract(dots(floor(px * 0.5)) + quad.x * 0.5 + quad.y * 0.25); // four neighbours turn their samples a quarter each and share the mean: four times the samples for nothing
+  var k = 0; if (smoothstep(c0.z, c0.y, depth) > noise) { k = 1; }
+  let M = g.sunMat[k]; var X = vec3f(M[0][0], M[1][0], M[2][0]); var Y = vec3f(M[0][1], M[1][1], M[2][1]); var Z = vec3f(M[0][2], M[1][2], M[2][2]);
+  let per = vec3f(length(X), length(Y), length(Z)); X /= per.x; Y /= per.y; Z /= per.z; // shadow map units per metre, and the light's own axes
+  let texel = 1.0 / (per.y * f32(textureDimensions(sunMap).y)); let nl = saturate(-dot(normal, Z)); let sn = sqrt(1.0 - nl * nl);
+  var G = select(slope3, -slope3, dot(slope3, normal) < 0.0); G /= max(length(G), 1e-9); let slope = clamp(vec2f(dot(G, X), dot(G, Y)) / max(-dot(G, Z), 0.08), vec2f(-8), vec2f(8)); // a filter that lies flat on the surface
+  var p = (M * vec4f(at + normal * texel * (0.4 + 1.6 * sn), 1)).xyz; if (p.z > 1.0) { return vec2f(1, 0); } p.z -= texel * 0.35 * per.z;
+  let phi = noise * 2.0 * PI; var wide = texel * 1.1; let n = i32(g.soft.x);
+  if (n > 6) { // lift the point towards the sun until it leaves the shadow: that is how far away the thing is that casts it
+    var gap = 0.0; var last = 0.0; var lift = 0.35 * g.soft.w;
+    for (var i = 0; i < 6; i++) { let o = disc(i, 6, phi) * min(g.soft.z, 0.12 * g.soft.w + lift * g.soft.y * 2.0); gap += (lift - last) * (1.0 - sunTap(p.xy + o * per.xy, k, p.z + (clamp(dot(o, slope), -1.0, 1.0) - last - 0.05 * g.soft.w) * per.z)); last = lift; lift *= 2.1; }
+    wide = clamp(gap * g.soft.y, wide, g.soft.z);
+  }
+  // A few samples decide whether this is an edge at all; only edges get the rest.
+  var s = 0.0; var c = 0.0; let m = max(1, n / 6);
+  for (var i = 0; i < n; i += m) { let o = disc(i, n, phi) * wide; s += sunTap(p.xy + o * per.xy, k, p.z + dot(o, slope) * per.z); c += 1.0; }
+  if (m > 1 && s > 0.01 && s < c - 0.01) { for (var i = 0; i < n; i++) { if (i % m != 0) { let o = disc(i, n, phi) * wide; s += sunTap(p.xy + o * per.xy, k, p.z + dot(o, slope) * per.z); } } c = f32(n); }
+  return vec2f(mix(1.0, s / c, g.sunShade * (1.0 - smoothstep(c1.z, c1.y, depth))), wide);
+}
+/// The mean of four neighbours on the screen, where a shadow's edge is wide. perPixel: metres that a pixel covers.
+fn mean(lit: vec2f, px: vec2f, perPixel: f32) -> f32 { let q = (px % 2.0 - 0.5) * smoothstep(1.5, 5.0, lit.y / max(1e-6, perPixel)); let l = lit.x - dpdxFine(lit.x) * q.x; return l - dpdyFine(l) * q.y; }
+/// The same for places in the air and on effects: one sample, no softness.
+fn sunPlain(at: vec3f, depth: f32) -> f32 { let c1 = g.sunCas[1]; if (depth >= c1.y) { return 1.0; } let k = select(1, 0, depth < g.sunCas[0].y); let p = (g.sunMat[k] * vec4f(at, 1)).xyz; return select(mix(1.0, sunTap(p.xy, k, p.z - 0.002), g.sunShade), 1.0, p.z > 1.0); }
+`)
+
+part('lamps', /* wgsl */`
+#include globals, maths
+/// A lamp: kind 0 shines all around, 1 is a cone, 2 a hand torch. Its light stays inside the box lo … hi.
+struct Lamp { at: vec3f, range: f32, color: vec3f, decay: f32, dir: vec3f, outer: f32, lo: vec3f, inner: f32, hi: vec3f, kind: f32, shade: f32, m0: f32, m1: f32, m2: f32 }
+#if GL
+struct LampList { list: array<Lamp, 12> }
+@group(0) @binding(3) var<uniform> lampList: LampList;
+fn lampCount(clip: vec4f, depth: f32) -> vec2u { return vec2u(0, u32(g.lamps.x)); }
+fn lampAt(i: u32) -> Lamp { return lampList.list[i]; }
+#else
+@group(0) @binding(3) var<storage, read> lampList: array<Lamp>;
+@group(0) @binding(4) var<storage, read> lampGrid: array<u32>;
+/// The lamps that can reach this pixel: where they begin in the list of its cell, and how many there are.
+fn lampCount(clip: vec4f, depth: f32) -> vec2u {
+  if (g.lamps.y < 0.5) { return vec2u(0, u32(g.lamps.x)); }
+  let c = vec3u(vec2u(clip.xy * g.lampCells.xy), u32(clamp(log2(max(depth, 0.01)) * g.lampCells.z + g.lampCells.w, 0.0, 23.0))); let e = lampGrid[u32(g.lamps.z) + c.x + 16u * (c.y + 9u * c.z)]; return vec2u(e >> 8u, e & 255u);
+}
+fn lampAt(i: u32) -> Lamp { return lampList[select(i, lampGrid[i], g.lamps.y > 0.5)]; }
+#endif
+/// A hand torch: a hot middle, a plateau with the smear and the faint rings of its lens, a clear edge, and soft spill around it.
+fn torch(d: vec3f, axis: vec3f, outer: f32) -> f32 {
+  let c = dot(d, axis); if (c <= outer) { return 0.0; }
+  let r = acos(min(c, 0.999999)) / acos(outer); let u = normalize(cross(axis, select(vec3f(1, 0, 0), vec3f(0, 1, 0), abs(axis.y) < 0.9))); let a = atan2(dot(d, cross(axis, u)), dot(d, u) + 1e-6);
+  let e = 0.44 * (1.0 + 0.022 * sin(a * 2.0 + 0.7) + 0.012 * sin(a * 5.0 + 2.1)); let x = r / e; let beam = smoothstep(1.16, 0.74, x);
+  let lens = 1.0 + 0.1 * sin(x * 15.0 + 1.4 * sin(a * 3.0 + 1.0)) * smoothstep(0.2, 0.7, x) + 0.06 * sin(a * 4.0 + x * 5.0) * smoothstep(0.1, 0.5, x);
+  let spill = 1.0 - r; return beam * (0.36 + 1.05 * exp(-x * x * 5.0) + 0.1 * exp(-pow2((x - 0.86) * 11.0))) * lens + 0.15 * spill * spill * (1.0 + spill);
+}
+fn fall(d: f32, range: f32, decay: f32) -> f32 { let f = 1.0 / max(pow(d, decay), 0.01); return select(f, f * pow2(saturate(1.0 - pow4(d / range))), range > 0.0); }
+/// The shadow of a cone light, 1 where it shines.
+fn lampShade(l: Lamp, at: vec3f, n: vec3f) -> f32 {
+  let k = i32(l.shade); if (k < 0) { return 1.0; } let q = g.lampMat[k] * vec4f(at + n * 0.03, 1); if (q.w <= 0.0) { return 1.0; } let p = q.xyz / q.w; if (any(abs(p.xy - 0.5) > vec2f(0.5)) || p.z <= 0.0) { return 1.0; }
+  let t = 1.0 / vec2f(textureDimensions(lampMap)); let z = p.z + 0.00004; var s = 0.0; for (var i = 0; i < 4; i++) { s += textureSampleCompareLevel(lampMap, sunS, p.xy + (vec2f(f32(i & 1), f32(i >> 1)) - 0.5) * t * 1.5, k, z); } return s * 0.25;
+}
+/// The light of a lamp at a place: its colour times strength. dir gets the way to the lamp.
+fn lampLight(l: Lamp, at: vec3f, n: vec3f, dir: ptr<function, vec3f>) -> vec3f {
+  let v = l.at - at; let d = length(v); *dir = v / max(d, 1e-5); if ((d >= l.range && l.range > 0.0) || any(at < l.lo) || any(at > l.hi)) { return vec3f(0); }
+  if (l.kind < 0.5) { return l.color * fall(d, l.range, l.decay); }
+  if (l.kind > 1.5) { let k = torch(*dir, l.dir, l.outer); if (k <= 0.0) { return vec3f(0); } return l.color * (k * fall(d + 1.2, l.range, l.decay) * lampShade(l, at, n)); }
+  let k = smoothstep(l.outer, l.inner, dot(*dir, l.dir)); if (k <= 0.0) { return vec3f(0); } return l.color * (k * fall(d, l.range, l.decay) * lampShade(l, at, n));
+}
+`)
+
+part('shade', /* wgsl */`
+#include globals, maths, air, open, sun, lamps
+/// All that decides how a surface looks. Change it as you like before the light falls on it.
+struct Surface {
+  albedo: vec3f,   // its colour
+  alpha: f32,
+  normal: vec3f,   // where it faces, with all its dents
+  rough: f32,      // 0 a mirror, 1 chalk
+  glow: vec3f,     // light of its own
+  metal: f32,
+  ao: f32,         // light from all around that gets here, 0..1
+  coat: f32,       // lacquer on top, 0..1
+  coatRough: f32,
+  leaf: f32,       // light that shines through from behind, 0..1
+  wax: f32,        // what glances off a leaf
+  sheen: f32,      // the soft edge of velvet and fur
+  matt: f32,       // 1: nothing glances off it at all
+  env: f32,        // how strongly the surroundings mirror in it
+}
+/// Where the light arrives and who looks.
+struct Spot { at: vec3f, view: vec3f, flat: vec3f, slope: vec3f, depth: f32, clip: vec4f, perPixel: f32 }
+
+/// Light from all around on a surface that faces n.
+fn ambient(n: vec3f) -> vec3f { return mix(g.hemiGround, g.hemiSky, n.y * 0.5 + 0.5) / PI + textureSampleLevel(envMap, soft, n, g.env.y).rgb * g.env.x; }
+/// The surroundings as a mirror shows them, blurred as much as it is rough.
+fn mirror(d: vec3f, rough: f32) -> vec3f { return textureSampleLevel(envMap, soft, d, rough * g.env.y).rgb * g.env.x; }
+fn dfg(rough: f32, nv: f32) -> vec2f { let r = rough * vec4f(-1, -0.0275, -0.572, 0.022) + vec4f(1, 0.0425, 1.04, -0.04); let a = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y; return vec2f(-1.04, 1.04) * a + r.zw; }
+/// What a rough surface sends to the eye of light from one direction, without the angle it falls in at.
+fn glint(n: vec3f, v: vec3f, l: vec3f, rough: f32, f0: vec3f) -> vec3f {
+  let h = normalize(l + v); let nl = saturate(dot(n, l)); let nv = saturate(dot(n, v)) + 1e-5; let nh = saturate(dot(n, h)); let vh = saturate(dot(v, h)); let a = rough * rough; let a2 = a * a; let d = nh * nh * (a2 - 1.0) + 1.0;
+  let D = a2 / (PI * d * d); let V = 0.5 / max(nl * sqrt(a2 + (1.0 - a2) * nv * nv) + nv * sqrt(a2 + (1.0 - a2) * nl * nl), 1e-6); return (f0 + (1.0 - f0) * pow5(1.0 - vh)) * (V * D);
+}
+fn banded(x: f32) -> f32 { let b = g.style.x; if (b <= 0.0) { return x; } let y = x * b; return (floor(y) + smoothstep(0.42, 0.58, fract(y))) / b; }
+/// Light from one direction, added to what is dull and what is shiny.
+fn lightFrom(s: Surface, p: Spot, dir: vec3f, color: vec3f, f0: vec3f, dull: ptr<function, vec3f>, shiny: ptr<function, vec3f>) {
+  var nl = saturate(dot(s.normal, dir));
+  if (s.leaf > 0.0) { let w = saturate(dot(s.normal, dir) * 0.6 + 0.4); nl = mix(nl, w * w, 0.6); let t = (pow(saturate(-dot(p.view, dir)), 3.0) + (1.0 - nl) * 0.16) * s.leaf; *dull += t * color * s.albedo * vec3f(1.25, 1.2, 0.55) / PI; *shiny += color * (pow(saturate(dot(s.normal, normalize(dir + p.view))), 18.0) * nl * s.wax); }
+  nl = banded(nl); if (nl <= 0.0) { return; } let c = color * nl;
+  *dull += c * s.albedo * (1.0 - s.metal) / PI; if (s.matt < 0.5) { *shiny += c * glint(s.normal, p.view, dir, s.rough, f0); }
+  if (s.coat > 0.0) { let cl = saturate(dot(p.flat, dir)); *shiny += color * cl * glint(p.flat, p.view, dir, s.coatRough, vec3f(0.04)) * s.coat; }
+}
+/// The light that leaves a surface towards the eye. mostly: how much of it came from all around and not from a lamp or the sun, 0..1 (contact shadows may take that away).
+fn shade(surface: Surface, p: Spot, mostly: ptr<function, f32>) -> vec3f {
+  var s = surface; let nv = saturate(dot(s.normal, p.view)); let bend = max(abs(dpdx(p.flat)), abs(dpdy(p.flat))); s.rough = min(max(s.rough, 0.0525) + max3(bend), 1.0); s.coatRough = min(max(s.coatRough, 0.0525) + max3(bend), 1.0);
+  let f0 = mix(vec3f(0.04), s.albedo, s.metal); var dull = vec3f(0); var shiny = vec3f(0); let px = floor(p.clip.xy);
+  if (g.sunColor.r + g.sunColor.g + g.sunColor.b > 0.0) {
+    var lit = mean(sunAt(p.at, p.flat, p.slope, p.depth, px), px, p.perPixel) * cloudAt(p.at.xz); lightFrom(s, p, g.sunDir, g.sunColor * lit, f0, &dull, &shiny);
+  }
+  let near = lampCount(p.clip, p.depth); for (var i = 0u; i < near.y; i++) { var dir: vec3f; let c = lampLight(lampAt(near.x + i), p.at, p.flat, &dir); if (c.r + c.g + c.b > 0.0) { lightFrom(s, p, dir, c, f0, &dull, &shiny); } }
+  if (g.eyeLight.w > 0.0) { let v = g.eyeLightAt - p.at; let d = length(v); if (d < g.eyeLight.w) { let k = pow2(saturate(1.0 - pow2(d / g.eyeLight.w))); dull += g.eyeLight.rgb * (k * (0.35 + 0.65 * saturate(dot(s.normal, v / max(d, 1e-3)))) * 0.018) * s.albedo; } }
+  // from all around
+  var see = 1.0;
+#if !NO_COVER
+  see = skyAt(p.at, p.flat);
+#endif
+  var around = ambient(s.normal); if (see < 1.0) { around = mix(lum(around) * vec3f(1.08, 1.0, 0.9), around, see) * see; } // what is left has bounced around: it loses the blue of the sky
+  var given = vec3f(0); var gleam = vec3f(0);
+  if (s.matt > 0.5) { given = around * s.albedo * s.ao; }
+  else {
+    let k = dfg(s.rough, nv); let one = f0 * k.x + k.y; let left = 1.0 - (k.x + k.y); let avg = f0 + (1.0 - f0) * 0.047619; let many = one * avg / (1.0 - left * avg) * left; let hid = saturate(pow(nv + s.ao, exp2(-16.0 * s.rough - 1.0)) - 1.0 + s.ao);
+    gleam = (mirror(reflect(-p.view, s.normal), s.rough) * one * s.env * (0.25 + 0.75 * see) + many * around) * hid; given = around * s.albedo * (1.0 - s.metal) * (1.0 - max3(one + many)) * s.ao;
+  }
+  if (s.coat > 0.0) { let cv = saturate(dot(p.flat, p.view)); let k = dfg(s.coatRough, cv); let f = 0.04 * k.x + k.y; let c = mirror(reflect(-p.view, p.flat), s.coatRough) * f * s.env * (0.25 + 0.75 * see); let keep = 1.0 - s.coat * (0.04 + 0.96 * pow5(1.0 - cv)); dull *= keep; given *= keep; gleam = gleam * keep + c * s.coat; }
+  if (s.sheen > 0.0) { given += around * s.sheen * pow(1.0 - nv, 3.0) * s.ao; }
+  let out = dull + shiny + given + gleam + s.glow; *mostly = saturate(max3(vec3f(dot(given + gleam, vec3f(1)))) / max(dot(out, vec3f(1)), 1e-4)); return out;
+}
+`)
+
+// ---- weather, age and paint ----
+part('paint', /* wgsl */`
+#include globals, maths
+/// Another colour with the light and dark of the surface kept.
+fn tinted(c: vec3f, t: vec3f) -> vec3f { return min(t * clamp(sqrt(lum(max(c, vec3f(0))) / 0.18), 0.3, 1.75), vec3f(1)); }
+`)
+part('cover', /* wgsl */`
+#include globals, maths, open
+/// Snow and rain on whatever faces up and is not under a roof: snow fills in from the flattest places, water darkens, then stands in puddles. keep: share of snow, share of water, how flat it must be.
+fn covered(surface: Surface, p: Spot, keep: vec3f) -> Surface {
+  var s = surface; if (g.cover.x + g.cover.y <= 0.0) { return s; }
+  let up = p.flat.y; let open = openAt(p.at); var drift = 0.0; var pool = 0.0; let n = textureSample(cloudMap, softAll, p.at.xz * 0.037).gb;
+  if (g.cover.x > 0.0) { drift = smoothstep(0.0, 0.28, up * 1.5 - 1.32 - keep.z + g.cover.x * 1.05 + (n.x - 0.5) * 0.5 + (n.y - 0.5) * 0.25) * smoothstep(0.0, 0.12, g.cover.x) * open * keep.x; s.albedo = mix(s.albedo, vec3f(0.74, 0.795, 0.875), drift); }
+  let wet = g.cover.y * open * (1.0 - drift) * keep.y;
+  if (s.matt < 0.5) { pool = smoothstep(0.66, 0.74, n.x * 0.72 + n.y * 0.28 + g.cover.y * 0.13) * smoothstep(0.965, 0.992, up) * smoothstep(0.35, 0.8, wet) * smoothstep(130.0, 35.0, p.depth); }
+  s.albedo *= mix(vec3f(1), mix(vec3f(0.6), sqrt(max(s.albedo, vec3f(0))), 0.35), wet * saturate(up * 0.7 + 0.6)) * (1.0 - 0.35 * pool);
+  s.normal = normalize(mix(s.normal, p.flat, max(drift * 0.7, wet * saturate(up) * 0.55))); // snow and a film of water fill the small dents
+  if (s.matt < 0.5) {
+    s.rough = mix(mix(s.rough, 0.72, drift), min(s.rough, 0.4), wet * saturate(up + 0.5)); s.rough = mix(s.rough, mix(0.03, 0.16, g.rain), pool); s.metal *= 1.0 - drift;
+    if (pool > 0.0) {
+      var r = vec2f(0); let near = smoothstep(0.05, 0.012, p.perPixel);
+      if (g.rain * near > 0.0) { for (var i = 0; i < 3; i++) { // rings where drops fall
+        let q = p.at.xz * (1.7 + f32(i) * 0.8) + f32(i) * 17.3; let h = fract(sin(dot(floor(q), vec2f(12.9898, 78.233))) * 43758.5453); let t = g.time * 1.3 + h; let k = fract(t); let h2 = fract(h * 97.31 + floor(t) * 0.618);
+        let d = fract(q) - 0.5 - (vec2f(h2, fract(h2 * 57.7)) - 0.5) * 0.5; let l = length(d); let w = l - k * 0.42; r += d / max(l, 1e-3) * sin(w * 60.0) * smoothstep(0.07, 0.0, abs(w)) * (1.0 - k) * g.rain * near;
+      } }
+      s.normal = normalize(mix(s.normal, vec3f(r.x * 0.35, 1, r.y * 0.35), pool));
+    }
+  }
+  return s;
+}
+`)
+
+// ---- what lies behind, for water, glass and effects ----
+part('behind', /* wgsl */`
+#include globals
+/// Metres straight ahead to what a depth says.
+fn metres(d: f32) -> f32 { return select(g.lens.z + d * g.lens.w, g.lens.x / (d + g.lens.y), g.lens.x != 0.0); }
+/// The solid picture behind a place on the screen (0..1), and how far away it is.
+fn behindColor(uv: vec2f) -> vec3f { return textureSampleLevel(sceneColor, soft, uv, 0).rgb; }
+fn behindDepth(uv: vec2f) -> f32 { return metres(textureLoad(sceneDepth, vec2i(clamp(uv, vec2f(0), vec2f(0.99999)) * vec2f(textureDimensions(sceneDepth))), 0)); }
+/// Where on the screen a pixel is, 0..1 from the top left.
+fn screenUv(clip: vec4f) -> vec2f { return clip.xy * g.texel; }
+`)

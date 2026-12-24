@@ -1,0 +1,53 @@
+// The graphics card of this machine, asked for once, before anything is unpacked. The engine draws with WebGPU; where a browser has none, a stand-in does the same with WebGL2 (webgl.ts).
+import { fail, report, warn } from '../core/errors'
+import { standIn } from './webgl'
+
+export interface Card {
+  /** 'webgpu', or 'webgl2' for the stand-in, which has no compute and no storage buffers. */ kind: 'webgpu' | 'webgl2'
+  device: GPUDevice; canvas: HTMLCanvasElement; context: GPUCanvasContext
+  /** What the canvas is made of. */ format: GPUTextureFormat
+  /** The picture quality this machine can keep up at first; what it really does is measured later. */ name: 'low' | 'medium' | 'high'
+  /** There is no graphics card and the processor draws. */ software: boolean
+  phone: boolean
+  /** Maker and family, as far as the browser tells: 'nvidia lovelace'. */ about: string
+}
+/** What the engine uses where it is there. */
+const WANTED = ['timestamp-query', 'float32-filterable', 'float32-blendable', 'rg11b10ufloat-renderable', 'indirect-first-instance', 'texture-compression-bc', 'texture-compression-etc2', 'texture-compression-astc', 'shader-f16', 'subgroups', 'depth32float-stencil8', 'depth-clip-control', 'bgra8unorm-storage', 'clip-distances', 'dual-source-blending'] as GPUFeatureName[]
+const LIMITS = ['maxTextureDimension2D', 'maxTextureDimension3D', 'maxTextureArrayLayers', 'maxSampledTexturesPerShaderStage', 'maxSamplersPerShaderStage', 'maxStorageBuffersPerShaderStage', 'maxStorageTexturesPerShaderStage', 'maxStorageBufferBindingSize', 'maxUniformBufferBindingSize', 'maxBufferSize', 'maxVertexBuffers', 'maxVertexAttributes', 'maxInterStageShaderVariables', 'maxColorAttachments', 'maxColorAttachmentBytesPerSample', 'maxComputeWorkgroupStorageSize', 'maxComputeInvocationsPerWorkgroup', 'maxComputeWorkgroupSizeX', 'maxComputeWorkgroupSizeY', 'maxComputeWorkgroupSizeZ'] as const
+
+let found: Card | undefined, asked: Promise<Card> | undefined
+/** The card, once openCard() has found it. */
+export function card(): Card { return found ?? fail('The graphics card has not been asked for yet.', 'Wait for openCard() first; game() does so before anything else.') }
+export const openCard = () => asked ??= open()
+
+const phoneLike = () => { const ua = navigator.userAgent; return /android|iphone|ipad|mobile/i.test(ua) || (navigator.maxTouchPoints > 2 && /mac/i.test(ua)) }
+/** How good a picture to begin with. Browsers name only the maker and the family; phones are told apart by memory and cores as well. */
+function grade(vendor: string, family: string, phone: boolean, software: boolean): Card['name'] {
+  if (software) return 'low'; const roomy = ((navigator as any).deviceMemory ?? 8) >= 6 && (navigator.hardwareConcurrency ?? 8) >= 6
+  if (!phone) return /intel/.test(vendor) && !/xe-\w*hpg/.test(family) ? 'medium' : 'high'
+  if (/apple/.test(vendor)) return 'medium'
+  return /adreno-[78]|immortalis|valhall|5th-gen|xclipse|rdna/.test(family + vendor) && roomy ? 'medium' : 'low'
+}
+async function open(): Promise<Card> {
+  const tool: any = (globalThis as any).__GECO_TOOL ?? {}, canvas = document.createElement('canvas'), phone = phoneLike(), plain = tool.webgl || new URLSearchParams(location.search).has('webgl')
+  const adapter = plain || !navigator.gpu ? null : await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }).catch(() => null)
+  if (adapter) try {
+    const requiredLimits: Record<string, number> = {}; for (const k of LIMITS) { const v = (adapter.limits as any)[k]; if (typeof v === 'number') requiredLimits[k] = v }
+    const device = await adapter.requestDevice({ label: 'geco', requiredFeatures: WANTED.filter((f) => adapter.features.has(f)), requiredLimits }), context = canvas.getContext('webgpu')
+    if (context) {
+      const { vendor = '', architecture = '', description = '' } = adapter.info ?? {}, who = `${vendor} ${architecture} ${description}`.toLowerCase(), software = /swiftshader|llvmpipe|basic render|microsoft/.test(who) || !!(adapter as any).isFallbackAdapter || !!(adapter.info as any)?.isFallbackAdapter
+      const format = navigator.gpu.getPreferredCanvasFormat(); context.configure({ device, format, alphaMode: 'opaque', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC })
+      listen(device); return found = { kind: 'webgpu', device, canvas, context, format, name: grade(vendor.toLowerCase(), architecture.toLowerCase(), phone, software), software, phone, about: `${vendor} ${architecture}`.trim() }
+    }
+    device.destroy()
+  } catch (e) { warn(`WebGPU is there but did not start (${(e as Error).message}).`, 'The game is drawn with WebGL2 instead.') }
+  const second = adapter ? document.createElement('canvas') : canvas, gl = standIn(second, !!tool.hold)
+  if (!gl) return fail('This browser cannot draw 3D graphics: it has neither WebGPU nor WebGL2, or they are switched off.', 'Open the game in an up-to-date Chrome, Edge, Firefox or Safari, and turn on hardware acceleration.')
+  const who = gl.about.toLowerCase(), software = /swiftshader|llvmpipe|software|basic render/.test(who)
+  listen(gl.device); return found = { kind: 'webgl2', device: gl.device, canvas: second, context: gl.context, format: 'rgba8unorm', name: software || phone ? 'low' : /intel/.test(who) && !/arc/.test(who) ? 'low' : 'medium', software, phone, about: gl.about }
+}
+/** Mistakes that only the card sees are reported like any other. The same one again and again is told once. */
+function listen(device: GPUDevice) {
+  const told = new Set<string>()
+  device.onuncapturederror = (e) => { const text = e.error.message, key = text.replace(/\d+/g, '#').slice(0, 160); if (told.has(key) || told.size > 12) return; told.add(key); report(new Error(`The graphics card refused something: ${text.trim()}\n  Fix: it names the shader, picture or buffer it means. If that is one of yours, correct it; if not, it is a mistake of the engine.`)) }
+}

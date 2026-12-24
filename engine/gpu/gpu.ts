@@ -1,0 +1,151 @@
+// Everything the engine keeps on the graphics card, and the way it draws. One buffer holds what is known of all things, so drawing one more is a single short call;
+// all passes of a picture go into one recording that is handed over at once.
+import { Matrix4, Object3D, Texture, type BufferGeometry, type Material } from 'three'
+import { fail, report } from '../core/errors'
+import type { Card } from './card'
+import { fillGlobals, globalsBlock, PICTURES, type EyeValues } from './globals'
+import { Pictures, stamp, type Canvas, type Pic } from './pictures'
+import { layoutOf, Shapes, type Layout, type Shape, type Stream } from './shapes'
+import { Dress, readProgram, type Program, type Way, type Wearer } from './shader'
+import type { Block } from './wgsl'
+import './parts'
+
+/** Floats per thing: seven times four, see Obj in parts.ts. */
+export const OBJ = 28
+const EYES = 96
+export interface Pipe { made: GPURenderPipeline | null; asked?: Promise<void> }
+/** The pictures of bind group 0 that change with what is being drawn. Left out, a blank stands in. */
+export interface Shared { sunMap?: GPUTextureView; lampMap?: GPUTextureView; sceneColor?: GPUTextureView; sceneDepth?: GPUTextureView }
+
+export class Gpu {
+  readonly device: GPUDevice; readonly pictures: Pictures; readonly shapes: Shapes
+  /** Counts recordings. */ frame = 1
+  /** Draw calls, triangles and passes of the last picture. */ readonly count = { calls: 0, triangles: 0, passes: 0, things: 0 }; readonly shown = { calls: 0, triangles: 0, passes: 0, things: 0 }
+  /** Shaders are waited for: while a tool holds the time, or a scene is made ready. In play a thing appears as soon as its shader is there, and nothing stands still. */ patient = false
+  /** Milliseconds the card needed for the last picture it told us about; 0 where it cannot say. */ time = 0
+  encoder!: GPUCommandEncoder; private layouts = new Map<string, GPUBindGroupLayout>(); private programs = new Map<string, Program>(); private pipes = new Map<string, Pipe>(); private dresses = new Map<Material, Dress>(); private pipeLayouts = new Map<GPUBindGroupLayout, GPUPipelineLayout>()
+  readonly eyeBlock: Block = globalsBlock(); private readonly eyeStep: number; private eyes: GPUBuffer; private eyeAt = 0
+  /** @internal what is known of all things, and the same on the card */ things = new Float32Array(OBJ * 256); private thingsOn!: GPUBuffer; private free: number[] = []; private freeRuns = new Map<number, number[]>(); private top = 0; private dirty: [number, number] = [Infinity, 0]
+  /** @internal rows of the matrices of all bones */ bones = new Float32Array(4 * 1024); private bonesOn!: GPUBuffer; private boneTop = 0; private boneFree = new Map<number, number[]>(); private boneDirty: [number, number] = [Infinity, 0]
+  lampList!: GPUBuffer; lampGrid!: GPUBuffer
+  readonly layout0: GPUBindGroupLayout; private groups0 = new Map<string, GPUBindGroup>(); private blanks = new Map<string, Pic>(); private viewIds = new WeakMap<object, number>()
+  private queries?: { set: GPUQuerySet; out: GPUBuffer; read: GPUBuffer; busy: boolean }; private timed = false
+  constructor(readonly card: Card) {
+    const d = this.device = card.device; this.pictures = new Pictures(d); this.shapes = new Shapes(d, (x) => this.pictures.later(x)); const align = Math.max(256, d.limits.minUniformBufferOffsetAlignment)
+    this.eyeStep = Math.ceil(this.eyeBlock.size * 4 / align) * align; this.eyes = d.createBuffer({ label: 'eyes', size: this.eyeStep * EYES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST })
+    const V = GPUShaderStage.VERTEX, F = GPUShaderStage.FRAGMENT, C = GPUShaderStage.COMPUTE, gl = card.kind === 'webgl2', tex = (binding: number, viewDimension: GPUTextureViewDimension, sampleType: GPUTextureSampleType = 'float') => ({ binding, visibility: V | F, texture: { viewDimension, sampleType } })
+    this.layout0 = d.createBindGroupLayout({ label: 'globals', entries: [
+      { binding: 0, visibility: V | F | C, buffer: { hasDynamicOffset: true, minBindingSize: this.eyeBlock.size * 4 } }, ...(gl ? [{ binding: 3, visibility: F, buffer: {} }] : [{ binding: 1, visibility: V | F, buffer: { type: 'read-only-storage' as const } }, { binding: 2, visibility: V, buffer: { type: 'read-only-storage' as const } }, { binding: 3, visibility: F, buffer: { type: 'read-only-storage' as const } }, { binding: 4, visibility: F, buffer: { type: 'read-only-storage' as const } }]),
+      tex(5, '2d-array', 'depth'), { binding: 6, visibility: V | F, sampler: { type: 'comparison' } }, tex(7, '2d-array', 'depth'), tex(8, 'cube'), { binding: 10, visibility: V | F, sampler: {} }, { binding: 11, visibility: V | F, sampler: {} }, tex(12, '2d'), tex(13, '2d'), tex(14, '2d'), tex(15, '2d'), tex(16, '2d', 'depth'),
+    ] })
+    this.grow(256); this.growBones(1024); this.lamps(new Float32Array(24 * 12), new Uint32Array(16))
+    if (d.features.has('timestamp-query')) try { this.queries = { set: d.createQuerySet({ type: 'timestamp', count: 2 }), out: d.createBuffer({ size: 16, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC }), read: d.createBuffer({ size: 16, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }), busy: false } } catch { /* it cannot say */ }
+  }
+  next() { return stamp() }
+
+  // ---- recordings ----
+  /** Starts a recording. Everything until submit() belongs to it. */
+  begin() { this.frame++; this.shapes.frame = this.frame; this.encoder = this.device.createCommandEncoder({ label: 'picture' }); this.timed = false; Object.assign(this.count, { calls: 0, triangles: 0, passes: 0, things: 0 }) }
+  /** Hands it over. */
+  submit() {
+    this.send(); const q = this.queries, ask = q && this.timed && !q.busy; if (ask) { this.encoder.resolveQuerySet(q.set, 0, 2, q.out, 0); this.encoder.copyBufferToBuffer(q.out, 0, q.read, 0, 16) }
+    this.device.queue.submit([this.encoder.finish()]); this.pictures.sweep(); Object.assign(this.shown, this.count); if (this.frame % 240 === 0) this.tidy()
+    if (ask) { q.busy = true; q.read.mapAsync(GPUMapMode.READ).then(() => { const [a, b] = new BigUint64Array(q.read.getMappedRange()); const t = Number(b - a) / 1e6; q.read.unmap(); q.busy = false; if (t > 0 && t < 1000) this.time = t }, () => { q.busy = false }) }
+  }
+  /** Gives the first and the last pass of a picture the task of looking at the clock. */
+  clock(end: boolean): GPURenderPassTimestampWrites | undefined { const q = this.queries; if (!q || q.busy) return; if (!end) { this.timed = true; return { querySet: q.set, beginningOfPassWriteIndex: 0 } } return this.timed ? { querySet: q.set, endOfPassWriteIndex: 1 } : undefined }
+  /** Writes what has changed of things and bones since the last time. */
+  send() {
+    const [a, b] = this.dirty; if (b > a) { this.device.queue.writeBuffer(this.thingsOn, a * 4, this.things.buffer, a * 4, (b - a) * 4); this.dirty = [Infinity, 0] }
+    const [c, e] = this.boneDirty; if (e > c) { this.device.queue.writeBuffer(this.bonesOn, c * 4, this.bones.buffer, c * 4, (e - c) * 4); this.boneDirty = [Infinity, 0] }
+  }
+  private grow(n: number) {
+    const old = this.things; this.things = new Float32Array(OBJ * n); this.things.set(old.subarray(0, Math.min(old.length, this.things.length))); if (this.thingsOn) this.pictures.later(this.thingsOn)
+    this.thingsOn = this.device.createBuffer({ label: 'things', size: this.things.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }); this.dirty = [0, this.top * OBJ]; this.groups0.clear()
+  }
+  private growBones(rows: number) {
+    const old = this.bones; this.bones = new Float32Array(4 * rows); this.bones.set(old.subarray(0, Math.min(old.length, this.bones.length))); if (this.bonesOn) this.pictures.later(this.bonesOn)
+    this.bonesOn = this.device.createBuffer({ label: 'bones', size: this.bones.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }); this.boneDirty = [0, this.boneTop * 4]; this.groups0.clear()
+  }
+  /** Room for a thing, or for so many side by side. */
+  slot(n = 1): number {
+    if (n === 1 && this.free.length) return this.free.pop()!; const run = this.freeRuns.get(n)?.pop(); if (run !== undefined) return run
+    const at = this.top; this.top += n; const have = this.things.length / OBJ; if (this.top > have) this.grow(Math.max(have * 2, this.top + 64)); return at
+  }
+  unslot(at: number, n = 1) { if (n === 1) this.free.push(at); else (this.freeRuns.get(n) ?? this.freeRuns.set(n, []).get(n)!).push(at) }
+  /** Says that so many things from here on have changed. */
+  touched(slot: number, n = 1) { const d = this.dirty, a = slot * OBJ, b = a + n * OBJ; if (a < d[0]) d[0] = a; if (b > d[1]) d[1] = b }
+  /** Room for the matrices of so many bones: the number of the first of three rows each. */
+  boneRoom(n: number): number { const f = this.boneFree.get(n)?.pop(); if (f !== undefined) return f; const at = this.boneTop; this.boneTop += n * 3; const have = this.bones.length / 4; if (this.boneTop > have) this.growBones(Math.max(have * 2, this.boneTop + 192)); return at }
+  boneDone(at: number, n: number) { (this.boneFree.get(n) ?? this.boneFree.set(n, []).get(n)!).push(at) }
+  boneTouched(at: number, n: number) { const d = this.boneDirty, a = at * 4, b = a + n * 12; if (a < d[0]) d[0] = a; if (b > d[1]) d[1] = b }
+  /** The lamps of this picture, and which of them reach which part of it. */
+  lamps(list: Float32Array<ArrayBuffer>, grid: Uint32Array<ArrayBuffer>) {
+    const gl = this.card.kind === 'webgl2', put = (old: GPUBuffer | undefined, d: Float32Array<ArrayBuffer> | Uint32Array<ArrayBuffer>, label: string) => { let b = old; if (!b || b.size < d.byteLength) { if (b) this.pictures.later(b); b = this.device.createBuffer({ label, size: Math.max(256, d.byteLength * (old ? 2 : 1)), usage: (gl ? GPUBufferUsage.UNIFORM : GPUBufferUsage.STORAGE) | GPUBufferUsage.COPY_DST }); this.groups0.clear() } this.device.queue.writeBuffer(b, 0, d); return b }
+    this.lampList = put(this.lampList, list, 'lamps'); if (!gl) this.lampGrid = put(this.lampGrid, grid, 'lamp cells')
+  }
+  /** Puts the values of an eye on the card. The number it returns is what group0() is bound with. */
+  eye(v: EyeValues): number { fillGlobals(this.eyeBlock, v); const at = (this.eyeAt = (this.eyeAt + 1) % EYES) * this.eyeStep; this.device.queue.writeBuffer(this.eyes, at, this.eyeBlock.data); return at }
+
+  // ---- what shaders are given ----
+  private id(o: object) { let n = this.viewIds.get(o); if (!n) this.viewIds.set(o, n = this.next()); return n }
+  /** Bind group 0. */
+  group0(s: Shared = {}): GPUBindGroup {
+    const P = PICTURES, pic = { env: this.picture(P.envMap.value, 'texture_cube<f32>'), air: this.picture(P.airMap.value), cloud: this.picture(P.cloudMap.value), roof: this.picture(P.roofMap.value) }
+    const views = [s.sunMap ?? this.blank('texture_depth_2d_array').view, s.lampMap ?? this.blank('texture_depth_2d_array').view, pic.env.view, pic.air.view, pic.cloud.view, pic.roof.view, s.sceneColor ?? this.blank('texture_2d<f32>').view, s.sceneDepth ?? this.blank('texture_depth_2d').view], key = views.map((v) => this.id(v)).join()
+    let g = this.groups0.get(key); if (g) return g; if (this.groups0.size > 24) this.groups0.clear()
+    const gl = this.card.kind === 'webgl2', smp = (wrap: number) => this.pictures.sampler({ wrapS: wrap, wrapT: wrap, wrapR: wrap, magFilter: 1006, minFilter: 1008 }), buffers: GPUBindGroupEntry[] = gl ? [{ binding: 3, resource: { buffer: this.lampList } }] : [{ binding: 1, resource: { buffer: this.thingsOn } }, { binding: 2, resource: { buffer: this.bonesOn } }, { binding: 3, resource: { buffer: this.lampList } }, { binding: 4, resource: { buffer: this.lampGrid } }]
+    g = this.device.createBindGroup({ label: 'globals', layout: this.layout0, entries: [{ binding: 0, resource: { buffer: this.eyes, size: this.eyeBlock.size * 4 } }, ...buffers, { binding: 5, resource: views[0] }, { binding: 6, resource: this.pictures.sampler({ wrapS: 1001, wrapT: 1001, magFilter: 1006, minFilter: 1006, compareFunction: 515 }) }, { binding: 7, resource: views[1] }, { binding: 8, resource: views[2] }, { binding: 10, resource: smp(1001) }, { binding: 11, resource: smp(1000) }, ...views.slice(3).map((resource, i) => ({ binding: 12 + i, resource }))] })
+    this.groups0.set(key, g); return g
+  }
+  /** A picture on the card, or a blank of the kind the shader expects while it is not there. */
+  picture(t: Texture | null | undefined, type = 'texture_2d<f32>'): Pic { return (t && this.pictures.use(t)) || this.blank(type) }
+  private blank(type: string): Pic {
+    let p = this.blanks.get(type); if (p) return p; const { device } = this, depth = type.includes('depth'), many = type.includes('multisampled'), cube = type.includes('cube'), deep = type.includes('3d'), array = type.includes('array'), whole = type.includes('u32') ? 'rgba8uint' : type.includes('i32') ? 'rgba8sint' : '', format = (depth ? 'depth32float' : whole || 'rgba8unorm') as GPUTextureFormat, dim: GPUTextureViewDimension = cube ? 'cube' : deep ? '3d' : array ? '2d-array' : '2d', layers = cube ? 6 : 1
+    const tex = device.createTexture({ label: 'blank', size: [1, 1, layers], format, dimension: deep ? '3d' : '2d', sampleCount: many ? 4 : 1, usage: GPUTextureUsage.TEXTURE_BINDING | (deep || whole ? GPUTextureUsage.COPY_DST : GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT) })
+    if (depth) { const e = device.createCommandEncoder(); for (let i = 0; i < layers; i++) e.beginRenderPass({ colorAttachments: [], depthStencilAttachment: { view: tex.createView({ dimension: '2d', baseArrayLayer: i, arrayLayerCount: 1 }), depthClearValue: array ? 1 : 0, depthLoadOp: 'clear', depthStoreOp: 'store' } }).end(); device.queue.submit([e.finish()]) }
+    else if (!many) device.queue.writeTexture({ texture: tex }, new Uint8Array(4 * layers).fill(cube ? 0 : 255), { bytesPerRow: 4, rowsPerImage: 1 }, [1, 1, layers])
+    p = { tex, view: tex.createView({ dimension: dim }), sampler: this.pictures.sampler({ wrapS: 1000, wrapT: 1000, magFilter: depth ? 1003 : 1006, minFilter: depth ? 1003 : 1006 }), type, sample: depth ? 'depth' : whole ? type.includes('u32') ? 'uint' : 'sint' : 'float', dim, compare: false, stamp: this.next() }; this.blanks.set(type, p); return p
+  }
+  layout(entries: GPUBindGroupLayoutEntry[]): GPUBindGroupLayout { const key = JSON.stringify(entries); let l = this.layouts.get(key); if (!l) this.layouts.set(key, l = this.device.createBindGroupLayout({ entries })); return l }
+  dress(m: Material): Dress { let d = this.dresses.get(m); if (!d) this.dresses.set(m, d = new Dress(m, this)); return d.use() }
+  /** @internal */ forget(d: Dress) { this.dresses.delete(d.m) }
+
+  // ---- shaders ----
+  /** Translates a finished WGSL text, once however often it is asked for. */
+  compile(name: string, text: string, where: string): Program {
+    let p = this.programs.get(text); if (p) return p; const r = readProgram(name, text, where), module = this.device.createShaderModule({ label: name, code: r.text }); p = { ...r, id: this.next(), module }; this.programs.set(text, p)
+    void module.getCompilationInfo?.().then((i) => { const bad = i.messages.filter((x) => x.type === 'error'); if (!bad.length) return; const lines = r.text.split('\n'); report(new Error(`${where} has a mistake.\n${bad.slice(0, 4).map((x) => `  ${x.message}\n    line ${x.lineNum}: ${(lines[x.lineNum - 1] ?? '').trim().slice(0, 200)}`).join('\n')}\n  Fix: correct the WGSL of that line. ./geco docs shaders shows how it differs from GLSL.`)) })
+    return p
+  }
+  private pipeLayout(own: GPUBindGroupLayout) { let l = this.pipeLayouts.get(own); if (!l) this.pipeLayouts.set(own, l = this.device.createPipelineLayout({ bindGroupLayouts: this.card.kind === 'webgl2' ? [this.layout0, own, this.objLayout] : [this.layout0, own] })); return l }
+  /** Only for the stand-in: the values of one thing at a time. */ readonly objLayout: GPUBindGroupLayout = undefined as any
+  /** What draws a program on a kind of target: made once. */
+  pipe(p: Program, own: GPUBindGroupLayout, layout: Layout, state: ReturnType<Dress['state']>, topology: GPUPrimitiveTopology, mirrored: boolean, on: { formats: GPUTextureFormat[]; depthFormat?: GPUTextureFormat; samples: number }, way: Way): Pipe {
+    const key = `${p.id}|${layout.key}|${state.key}|${topology}${mirrored ? '-' : ''}|${on.formats.join()}|${on.depthFormat}|${on.samples}`; let x = this.pipes.get(key); if (x) return x
+    const depth = on.depthFormat, st = depth?.includes('stencil') ? state.stencil : undefined, flat = !topology.startsWith('triangle'), d: GPURenderPipelineDescriptor = {
+      label: `${p.name} (${way})`, layout: this.pipeLayout(own), vertex: { module: p.module, entryPoint: p.vertex, buffers: layout.buffers }, primitive: { topology, frontFace: mirrored ? 'cw' : 'ccw', cullMode: flat ? 'none' : state.cull }, multisample: { count: on.samples },
+      ...(depth ? { depthStencil: { format: depth, depthWriteEnabled: state.depthWrite, depthCompare: state.depth, depthBias: flat ? 0 : Math.round(state.bias[0]), depthBiasSlopeScale: flat ? 0 : state.bias[1], ...(st ? { stencilFront: st.face, stencilBack: st.face, stencilReadMask: st.read, stencilWriteMask: st.write } : {}) } } : {}),
+      ...(p.fragment ? { fragment: { module: p.module, entryPoint: p.fragment, targets: on.formats.map((format) => ({ format, blend: state.blend, writeMask: state.write })) } } : {}),
+    }
+    x = { made: null }; this.pipes.set(key, x); const it = x
+    if (this.patient) it.made = this.device.createRenderPipeline(d); else it.asked = this.device.createRenderPipelineAsync(d).then((r) => { it.made = r }, (e) => report(new Error(`The shader of "${p.name}" does not fit what it is drawn with: ${e.message}`)))
+    return x
+  }
+  /** Shaders that are still being translated. */
+  pending() { const all: Promise<void>[] = []; for (const p of this.pipes.values()) if (!p.made && p.asked) all.push(p.asked); return all }
+
+  /** Opens a pass on a target. clear: colour to start from, or nothing to go on where the last one ended. */
+  pass(on: Canvas, o: { label?: string; clear?: [number, number, number, number] | null; depth?: 'clear' | 'load' | 'read' | 'none'; keepDepth?: boolean; keepFine?: boolean; noResolve?: boolean; first?: boolean; last?: boolean } = {}): GPURenderPassEncoder {
+    const fine = on.fine.length > 0, loadOp = o.clear ? 'clear' as const : 'load' as const, depth = on.depth && o.depth !== 'none' ? on.depth : undefined, stencil = on.depthFormat?.includes('stencil'); this.count.passes++
+    const pass = this.encoder.beginRenderPass({
+      label: o.label, colorAttachments: on.colors.map((c, i) => ({ view: fine ? on.fine[i] : c, resolveTarget: fine && !o.noResolve ? c : undefined, loadOp, clearValue: o.clear ?? undefined, storeOp: fine && !o.keepFine ? 'discard' as const : 'store' as const })),
+      ...(depth ? { depthStencilAttachment: { view: depth, ...(o.depth === 'read' ? { depthReadOnly: true } : { depthLoadOp: o.depth === 'load' ? 'load' as const : 'clear' as const, depthClearValue: 0, depthStoreOp: o.keepDepth === false ? 'discard' as const : 'store' as const }), ...(stencil ? { stencilLoadOp: 'clear' as const, stencilClearValue: 0, stencilStoreOp: 'discard' as const } : {}) } } : {}),
+      timestampWrites: o.first ? this.clock(false) : o.last ? this.clock(true) : undefined,
+    }); return pass
+  }
+  /** Lets go of materials that nobody has worn for a while. */
+  private tidy() { for (const [m, d] of this.dresses) if (this.frame - (d as any).frame > 2400) { m.dispatchEvent({ type: 'dispose' } as any) } }
+}
+export type { Canvas, Layout, Shape, Stream, Wearer, BufferGeometry, Object3D }
+export { fail, Matrix4 }

@@ -1,0 +1,302 @@
+// The one shader behind all of three.js's own materials (MeshStandardMaterial, MeshLambertMaterial, MeshBasicMaterial …). Whatever a material does not use is not in it.
+// Hooks put their lines where the //! marks stand; see Hook in shader.ts for the names they may use there.
+import { part } from './wgsl'
+
+part('corner', /* wgsl */`
+#include globals, object
+/// The rows of the matrix that bends a corner with its bones, straight to the world.
+struct Bent { a: vec4f, b: vec4f, c: vec4f }
+#if GL && SKIN
+struct BoneList { list: array<vec4f, 1023> }
+@group(2) @binding(1) var<uniform> boneList: BoneList;
+fn bone(i: u32) -> vec4f { return boneList.list[i]; }
+#elif SKIN
+fn bone(i: u32) -> vec4f { return bones[i]; }
+#endif
+#if SKIN
+fn bent(first: f32, which: vec4u, weight: vec4f) -> Bent { var r = Bent(vec4f(0), vec4f(0), vec4f(0)); for (var i = 0; i < 4; i++) { let t = weight[i]; if (t > 0.0) { let k = u32(first) + which[i] * 3u; r.a += bone(k) * t; r.b += bone(k + 1u) * t; r.c += bone(k + 2u) * t; } } return r; }
+#endif
+`)
+
+export const SURFACE = /* wgsl */`
+diagnostic(off, derivative_uniformity);
+#include globals, object, corner, dress, maths, shade, paint, cover, wind
+//!material
+struct In {
+  position: vec3f,
+#if NORMAL
+  normal: vec3f,
+#endif
+#if UV
+  uv: vec2f,
+#endif
+#if COLOR
+  color: $COLOR_TYPE,
+#endif
+#if SKIN
+  skinIndex: vec4u,
+  skinWeight: vec4f,
+#endif
+#if COPIES
+  im0: vec4f,
+  im1: vec4f,
+  im2: vec4f,
+  im3: vec4f,
+#endif
+#if COPY_COLOR
+  instanceColor: vec3f,
+#endif
+#if COPIES && !GL
+  slot: u32,
+#endif
+#if WIND
+  gSway: f32,
+#endif
+#if FADE
+  aFade: vec2f,
+#endif
+  //!attrs
+}
+struct Vary {
+  at: vec3f,
+  face: vec3f,
+  uv: vec2f,
+  color: vec4f,
+#if FADE
+  fade: f32,
+#endif
+  @flat id: u32,
+  //!vary
+}
+//!defs
+
+@vertex fn corner(in: In, @builtin(instance_index) copy: u32, @builtin(vertex_index) vertex: u32) -> Vary {
+  var v: Vary;
+#if GL
+  let id = 0u;
+#elif COPIES
+  let id = in.slot;
+#else
+  let id = copy;
+#endif
+  let o = thing(id); var p = in.position;
+#if NORMAL
+  var n = in.normal;
+#else
+  var n = vec3f(0, 1, 0);
+#endif
+#if UV
+  var uv = in.uv;
+#else
+  var uv = vec2f(0);
+#endif
+  var c = o.color;
+#if COLOR == 3
+  c *= vec4f(in.color, 1);
+#elif COLOR == 4
+  c *= in.color;
+#endif
+#if COPY_COLOR
+  c *= vec4f(in.instanceColor, 1);
+#endif
+  //!vertex
+#if COPIES
+  { let q = p; p = in.im0.xyz * q.x + in.im1.xyz * q.y + in.im2.xyz * q.z + in.im3.xyz; let cx = cross(in.im1.xyz, in.im2.xyz); n = (cx * n.x + cross(in.im2.xyz, in.im0.xyz) * n.y + cross(in.im0.xyz, in.im1.xyz) * n.z) * select(-1.0, 1.0, dot(cx, in.im0.xyz) >= 0.0); }
+#endif
+#if SKIN
+  let B = bent(o.more.y, in.skinIndex, in.skinWeight); let q = vec4f(p, 1); var w = vec3f(dot(B.a, q), dot(B.b, q), dot(B.c, q)); var wn = vec3f(dot(B.a.xyz, n), dot(B.b.xyz, n), dot(B.c.xyz, n));
+#else
+  var w = place(o, p); var wn = face(o, n);
+#endif
+#if WIND
+  w += windAt(w, in.gSway, in.position.y) * $WIND;
+#if BEND
+  w += pushAt(w, in.gSway);
+#endif
+#endif
+  //!world
+#if UVMAT
+  uv = (m.uvMat * vec3f(uv, 1)).xy;
+#endif
+  v.at = w; v.face = wn; v.uv = uv; v.color = c; v.id = id; v.clip = g.viewProj * vec4f(w, 1);
+#if FADE // the crown goes, the trunk stays: see veil.ts
+#if LEAF
+  v.fade = in.aFade.x;
+#else
+  v.fade = mix(1.0, in.aFade.x, smoothstep(-0.8, 0.5, w.y - in.aFade.y));
+#endif
+  if (v.fade < 0.004 && g.casting < 0.5) { v.clip = vec4f(2, 2, 2, 1); }
+#endif
+  //!clip
+  return v;
+}
+
+#if SHADOW && (CUT || A2C || CUTS)
+/// While shadows are drawn only holes matter.
+@fragment fn paint(v: Vary, @builtin(front_facing) front: bool) {
+  var uv = v.uv; let px = floor(v.clip.xy); let o = v.id; var s: Surface; s.alpha = v.color.a * m.opacity; s.albedo = vec3f(1); s.normal = v.face; s.ao = 1.0;
+#if MAP
+  s.alpha *= textureSample(map, mapS, uv).a;
+#endif
+#if ALPHAMAP
+  s.alpha *= textureSample(alphaMap, alphaMapS, uv).g;
+#endif
+  //!holes
+#if CUT
+  if (s.alpha < m.cut) { discard; }
+#elif A2C
+  if (s.alpha < 0.5) { discard; }
+#endif
+}
+#endif
+
+#if !SHADOW
+#if A2C
+struct Out { @location(0) color: vec4f, @builtin(sample_mask) mask: u32 }
+#endif
+@fragment fn paint(v: Vary, @builtin(front_facing) front: bool)
+#if A2C
+-> Out {
+#else
+-> @location(0) vec4f {
+#endif
+  var uv = v.uv; let px = floor(v.clip.xy); let apart = g.eye - v.at; var spot: Spot; spot.at = v.at; spot.clip = v.clip; spot.depth = dot(-apart, g.look); spot.view = select(-g.look, normalize(apart), g.persp > 0.5);
+  let ax = dpdx(v.at); let ay = dpdy(v.at) * $UP; spot.slope = cross(ax, ay); spot.perPixel = length(abs(ax) + abs(ay));
+#if FACETS || !NORMAL
+  var flat = normalize(spot.slope); let side = 1.0;
+#else
+  var flat = normalize(v.face);
+#if BOTH
+  let side = select(-1.0, 1.0, front); flat *= side;
+#else
+  let side = 1.0;
+#endif
+#endif
+  spot.flat = flat;
+  var s: Surface; s.albedo = m.color * v.color.rgb; s.alpha = m.opacity * v.color.a; s.normal = flat; s.rough = m.rough; s.metal = m.metal; s.glow = m.glow; s.ao = 1.0; s.coat = m.coat; s.coatRough = m.coatRough; s.env = m.envPower; s.sheen = m.sheen; s.matt = $MATT;
+  //!before
+#if MAP
+  { let t = textureSample(map, mapS, uv); s.albedo *= t.rgb; s.alpha *= t.a; }
+#endif
+#if ALPHAMAP
+  s.alpha *= textureSample(alphaMap, alphaMapS, uv).g;
+#endif
+#if ORM
+  { let t = textureSample(ormMap, ormMapS, uv).rgb; s.ao = mix(1.0, t.r, m.aoPower); s.rough *= t.g; s.metal *= t.b; }
+#endif
+#if AOMAP
+  s.ao = mix(1.0, textureSample(aoMap, aoMapS, uv).r, m.aoPower);
+#endif
+#if ROUGHMAP
+  s.rough *= textureSample(roughMap, roughMapS, uv).g;
+#endif
+#if METALMAP
+  s.metal *= textureSample(metalMap, metalMapS, uv).b;
+#endif
+#if GLOWMAP
+  s.glow *= textureSample(emissiveMap, emissiveMapS, uv).rgb;
+#endif
+#if NMAP
+  { // the picture's own axes on the surface, from how it changes between neighbours
+    let e = textureSample(normalMap, normalMapS, uv).xyz * 2.0 - 1.0; var d = e;
+#if NMAP == 2
+    d.z = sqrt(max(0.0, 1.0 - dot(e.xy, e.xy)));
+#endif
+    let bump = d.xy * m.bump; let ux = dpdx(uv); let uy = dpdy(uv) * $UP; let a = cross(ay, flat); let b = cross(flat, ax); let T = a * ux.x + b * uy.x; let U = a * ux.y + b * uy.y; let l = max(dot(T, T), dot(U, U)); let k = select(inverseSqrt(l), 0.0, l == 0.0) * side; s.normal = normalize(T * (k * bump.x) + U * (k * bump.y) + flat * d.z);
+  }
+#endif
+  //!surface
+#if CUT
+  if (s.alpha < m.cut) { discard; }
+#endif
+#if PEOPLE
+  if (g.gap.w > 0.0) { let a = g.gap.xyz - g.eye; let b = v.at - g.eye; let l = length(a); let t = dot(b, a) / l; let d = length(b - a * t / l); let w = g.gap.w * (0.4 + 0.6 * t / l); if (t < l - 0.7 && smoothstep(0.72, 1.12, d / w) <= dots(px)) { discard; } }
+#endif
+#if FADE
+  if (v.fade < 0.996) {
+#if A2C
+    s.alpha *= clamp(v.fade + (dots(px) - 0.5) * 0.26, 0.0, 1.0); if (s.alpha < 0.02) { discard; }
+#else
+    if (smoothstep(0.22, 0.78, v.fade) <= dots(px)) { discard; } // no half tones here, so as few dots as possible
+#endif
+  }
+#endif
+  let tint = tintOf(v.id); let flash = flashOf(v.id); let more = moreOf(v.id); var mostly = 1.0;
+#if LIT
+  if (tint.a > 0.0) { s.albedo = mix(s.albedo, tinted(s.albedo, tint.rgb), tint.a); }
+#if PEOPLE
+  { // dark clothes would be black holes at night, and black specks on someone who is small in the picture
+    let far = smoothstep(0.007, 0.024, spot.perPixel); let l = lum(s.albedo); let miss = max((1.0 - g.white) * 0.8, 0.7 * far) * max(0.0, 0.15 - l); s.albedo = (s.albedo + mix(vec3f(miss), s.albedo * miss / max(l, 0.03), 0.6)) * (1.0 + 0.15 * far);
+  }
+#endif
+  //!worn
+#if !NO_COVER
+  s = covered(s, spot, vec3f($KEEP_SNOW, $KEEP_WET, $KEEP_FLAT));
+#endif
+  //!ready
+  var color = shade(s, spot, &mostly);
+  //!lit
+  { // a rim of light, and people keep a bright edge in the dark
+    var edge = g.style.y; var light = g.rim;
+#if PEOPLE
+    edge = max(edge, 0.25) * g.style.w * (1.0 + 3.6 * (1.0 - g.white)); light = max(light, vec3f(0.07, 0.08, 0.1));
+#endif
+    if (edge > 0.0) { let r = pow(1.0 - saturate(dot(spot.view, s.normal)), g.style.z) * (1.0 - 0.9 * smoothstep(0.7, 0.98, s.normal.y)); color += light * r * edge * (0.35 + 0.65 * saturate(dot(s.normal, g.toWorld[1].xyz) * 0.5 + 0.5)) * (s.albedo * 0.7 + 0.3); }
+  }
+  color += s.albedo * more.x;
+#else
+  var color = s.albedo + s.glow;
+  //!lit
+  color = mix(color, tinted(color, tint.rgb), tint.a);
+#endif
+  color = mix(color, flash.rgb * max(g.white, 2.4 * lum(color)), flash.a);
+#if !NO_AIR
+#if ADD
+  color *= 1.0 - airAmount(v.at, g.eye);
+#else
+  color = through(color, v.at);
+#endif
+#endif
+  //!end
+#if OPAQUE
+  let out = vec4f(color, 0.3 + 0.7 * mostly); // alpha: how much contact darkening may take away
+#else
+  let out = vec4f(color, s.alpha);
+#endif
+#if A2C
+  // so many of the four samples of a pixel as the surface covers, turned from pixel to pixel
+  let n = u32(clamp(s.alpha, 0.0, 1.0) * 4.0 + 0.999 * dots(px)); if (n == 0u) { discard; } let turnBy = u32(px.x + 2.0 * px.y) & 3u; let full = (1u << min(n, 4u)) - 1u; return Out(out, ((full << turnBy) | (full >> (4u - turnBy))) & 15u);
+#else
+  return out;
+#endif
+}
+#endif
+`
+
+part('dress', /* wgsl */`
+#include object
+#if GL
+fn tintOf(i: u32) -> vec4f { return theObj.tint; }
+fn flashOf(i: u32) -> vec4f { return theObj.flash; }
+fn moreOf(i: u32) -> vec4f { return theObj.more; }
+#else
+fn tintOf(i: u32) -> vec4f { return objs[i].tint; }
+fn flashOf(i: u32) -> vec4f { return objs[i].flash; }
+fn moreOf(i: u32) -> vec4f { return objs[i].more; }
+#endif
+`)
+
+/** Age: bleached and flaking paint, streaks, dirt at its foot, moss on top and rust on metal. A hook at //!worn. */
+export const WEAR = /* wgsl */`
+fn stain(q: vec2f) -> vec2f { return (textureSample(wearNoise, wearNoiseS, q).rg - 0.5) * 1.8 + 0.5; }
+fn worn(surface: Surface, at: vec3f, up: f32) -> Surface {
+  var s = surface; let w = m.wear.x; if (w <= 0.0) { return s; }
+  let wall = smoothstep(0.75, 0.3, abs(up)); let across = at.x + at.z; let q = select(vec2f(across, at.y), at.xz, abs(up) > 0.6) * m.wear.z + m.wear.w;
+  let a = stain(q * 0.09); let b = stain(q * 0.41 + 0.3); let c = stain(q * 1.3 + 0.7); let n = a.x * 0.6 + b.y * 0.4; let foot = smoothstep(1.0, 0.0, at.y / m.wear.y + (n - 0.5) * 1.6); let run = stain(vec2f(across * 0.5, at.y * 0.035) * m.wear.z + 0.6).x * 0.65 + stain(vec2f(across * 1.7, at.y * 0.06) * m.wear.z).x * 0.35;
+  var raw = s.albedo; let l = lum(raw); raw = mix(raw, mix(vec3f(l), raw, 0.4) * 0.8 + vec3f(0.036, 0.032, 0.025), w * (0.55 + 0.45 * smoothstep(0.38, 0.62, n)));
+  let bare = smoothstep(0.0, 0.05, b.x * 0.5 + c.y * 0.3 + a.y * 0.2 - 0.79 + w * 0.22) * smoothstep(0.25, 0.6, w); raw = mix(raw, mix(vec3f(0.2, 0.15, 0.11), vec3f(0.34, 0.29, 0.23), c.x) * mix(0.75, 1.15, l), 0.7 * bare);
+  raw *= 1.0 - w * (0.5 * wall * smoothstep(0.48, 0.66, run) + 0.16 * smoothstep(0.55, 0.35, n)); raw = mix(raw, vec3f(0.085, 0.066, 0.045), w * foot * 0.6 * wall);
+  let moss = smoothstep(0.0, 0.2, n * 0.7 + c.x * 0.3 + max(up, 0.0) * 0.17 + foot * 0.1 - wall * 0.12 - 0.79 + w * 0.17) * smoothstep(0.15, 0.6, w); var rust = 0.0;
+  if (s.matt < 0.5) { rust = s.metal * w * smoothstep(0.0, 0.14, n + foot * 0.1 - 0.72 + w * 0.3); raw = mix(raw, mix(vec3f(0.3, 0.11, 0.035), vec3f(0.12, 0.05, 0.025), b.x), rust); s.metal *= 1.0 - rust; s.rough = mix(s.rough, 0.96, max(w * 0.75, max(rust, moss))); }
+  s.albedo = mix(raw, mix(vec3f(0.045, 0.058, 0.018), vec3f(0.19, 0.2, 0.062), c.y * 0.6 + b.x * 0.4), moss * 0.85 * (1.0 - rust)); return s;
+}`
