@@ -14,7 +14,7 @@ import { seam } from './measure.mjs'
 import { LIST, FAMILY, PACK } from './cast-creatures.mjs'
 
 const V = (...a) => new Vector3(...a), ONE = V(1, 1, 1), clean = (n) => n.replace(/[^A-Za-z0-9_-]/g, '_'), smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }, lerp = (a, b, k) => a + (b - a) * k
-const DIR = { m2m: F.m2m, fbx: WORK + '/fbx/', oga: SRC + '/misc/_derived/oga-creatures/', plat: F.quaternius + 'platformer-game-kit/', sci: F.quaternius + 'scifi-essentials-kit/glTF/', alien: F.quaternius + 'modular-scifi-megakit/Modular SciFi MegaKit[Standard]/glTF/Aliens/', kenney: F.kenney }
+const DIR = { m2m: F.m2m, fbx: WORK + '/fbx/', plat: F.quaternius + 'platformer-game-kit/', sci: F.quaternius + 'scifi-essentials-kit/glTF/', alien: F.quaternius + 'modular-scifi-megakit/Modular SciFi MegaKit[Standard]/glTF/Aliens/', kenney: F.kenney }
 export const where = (f) => { const [k, ...r] = f.split(':'), base = DIR[k] + r.join(':'); if (fs.existsSync(base)) return base; for (const e of ['.glb', '.gltf']) if (fs.existsSync(base + e)) return base + e; if (k === 'plat') { const l = fs.readdirSync(DIR.plat, { recursive: true }).find((x) => x.endsWith('/glTF/' + r[0] + '.gltf')); if (l) return DIR.plat + l } throw new Error(`no source file ${f}`) }
 
 // ---- reading ----

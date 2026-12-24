@@ -110,7 +110,7 @@ export function whereIs(files, word) { for (const f of files) { const i = fs.rea
 /** Writes a file in one go, so that another run that is reading it never sees half of it. */
 /** Keeps the maps of the last builds and throws the others away: at 7 MB each they would fill the disk. */
 function tidy(dir, keep = 60) {
-  const names = fs.readdirSync(dir); if (names.length <= keep * 1.5) return; const old = Date.now() - 3600e3
+  const names = fs.readdirSync(dir); if (names.length <= keep * 1.5) return; const old = Date.now() - 900e3
   const all = names.flatMap((f) => { try { return [[path.join(dir, f), fs.statSync(path.join(dir, f)).mtimeMs]] } catch { return [] } }).sort((a, b) => b[1] - a[1]); for (const [f, t] of all.slice(keep)) if (t < old) fs.rmSync(f, { force: true })
 }
 const whole = (file, data) => { const own = `${file}.${process.pid}`; fs.writeFileSync(own, data); fs.renameSync(own, file) }
