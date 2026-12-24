@@ -146,7 +146,12 @@ export class Roof {
     const P = g.render.gpu.pictures; this.top = P.sheet('heights', size, size, 'depth32float'); this.hard = P.sheet('heights without leaves', size, size, 'depth32float'); this.cam.up.set(0, 0, -1); this.soft = [0, 1].map(() => P.sheet('roof', size, size, 'rgba16float')); this.top.again = () => { this.age = 9; this.runs = 0 }
     const tail = 'fn paint(uv: vec2f, px: vec2f) -> vec4f { var s = at(px, 0); var w = 1.0; for (var i = 1; i < 8; i++) { let k = exp(-f32(i * i) / 26.0); s += (at(px, i) + at(px, -i)) * k; w += 2.0 * k; } return vec4f(s / w, roof(px), 1); }'
     this.blur = [effect('roof', /* wgsl */`
-fn height(t: texture_depth_2d, p: vec2f) -> f32 { let d = textureLoad(t, clamp(vec2i(p), vec2i(0), vec2i(textureDimensions(t)) - 1), 0); return select(90.0 - d * 200.0, -40.0, d > 0.999); }
+#if GL
+fn height(t: texture_2d<f32>, p: vec2f) -> f32 { let d = textureLoad(t, clamp(vec2i(p), vec2i(0), vec2i(textureDimensions(t)) - 1), 0).r;
+#else
+fn height(t: texture_depth_2d, p: vec2f) -> f32 { let d = textureLoad(t, clamp(vec2i(p), vec2i(0), vec2i(textureDimensions(t)) - 1), 0);
+#endif
+  return select(90.0 - d * 200.0, -40.0, d > 0.999); }
 fn roof(p: vec2f) -> f32 { var h = 1e3; for (var x = -1; x <= 1; x++) { for (var y = -1; y <= 1; y++) { h = min(h, height(tHard, p + vec2f(f32(x), f32(y)))); } } return h; } // thin things are no roof
 fn at(p: vec2f, i: i32) -> vec2f { let h = height(tMap, p + vec2f(f32(i), 0)); return vec2f(h, h * h); }
 ${tail}`, { tMap: u<any>(this.top), tHard: u<any>(this.hard) }), effect('roof, the other way', /* wgsl */`

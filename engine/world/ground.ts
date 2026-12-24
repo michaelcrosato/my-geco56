@@ -116,7 +116,7 @@ const col = (s: string) => { const c = new Color(s); return new Vector3(c.r, c.g
 export function paintLayers(g: Game, L: (Layer | undefined)[], toy = false): { a: Sheet; b: Sheet } {
   const q = g.render.quality, low = q.name === 'low', none = L[0]!, layers = L.length, size = !low && L.some((l) => l?.keep === 1 && g.assets.has('texture', `${l.mat}/color`)) ? 1024 : 512 /* scans have more to show than paint */, u = <T>(value: T) => ({ value })
   const lib = L.map((l) => l?.mat && g.assets.has('texture', `${l.mat}/color`) ? { c: g.assets.texture(`${l.mat}/color`), n: g.assets.has('texture', `${l.mat}/normal`) ? g.assets.texture(`${l.mat}/normal`) : null, o: g.assets.has('texture', `${l.mat}/orm`) ? g.assets.texture(`${l.mat}/orm`) : null } : null)
-  let a = bakeArray(g, {
+  const colours = () => bakeArray(g, {
     name: 'ground colours', w: size, layers, repeat: true, mips: !low, aniso: q.anisotropy,
     uniforms: { uKind: u(0), c0: u(new Vector3()), c1: u(new Vector3()), c2: u(new Vector3()), c3: u(new Vector3()), tMap: u(null), tO: u(null), /** Is there a picture from the library, how much of its own colour it keeps, has it heights, does it stay as it is. */ uLib: u(new Vector4()), uToy: u(toy ? 1 : 0) },
     each: (i, u) => { const l = L[i] ?? none, m = lib[i]; u.uKind.value = PAINTS.indexOf(l.paint); u.c0.value.copy(col(l.colors[0])); u.c1.value.copy(col(l.colors[1])); u.c2.value.copy(col(l.colors[2])); u.c3.value.copy(col(l.accent ?? l.colors[2])); u.tMap.value = m?.c ?? null; u.tO.value = m?.o ?? null; u.uLib.value.set(m ? 1 : 0, l.keep ?? 0.35, m?.o ? 1 : 0, l.raw ? 1 : 0) },
@@ -133,14 +133,16 @@ fn paint(uv: vec2f, px: vec2f) -> vec4f {
 }`,
   })
   // Weak devices draw the ground without its relief, so there light and shade are painted into its colours.
-  if (low) {
-    const flat = a; a = bakeArray(g, { name: 'ground colours with relief', w: size, layers, repeat: true, mips: true, aniso: 2, uniforms: { tA: u(flat), uSize: u(size), uBump: u(1) }, each: (i, u) => { u.uBump.value = toy ? 0 : (L[i] ?? none).bump ?? 1 }, code: /* wgsl */`#include maths
+  const a = !low ? colours() : bakeArray(g, {
+    name: 'ground colours with relief', w: size, layers, repeat: true, mips: true, aniso: 2, uniforms: { tA: { value: null as Sheet | null, as: 'layers' }, uSize: u(size), uBump: u(1) },
+    each: (i, u) => { if (!i) u.tA.value = colours(); u.uBump.value = toy ? 0 : (L[i] ?? none).bump ?? 1 }, done: (u) => { u.tA.value.dispose(); u.tA.value = null },
+    code: /* wgsl */`#include maths
 fn H(q: vec2f) -> f32 { return textureSampleLevel(tA, tAS, q, i32(m.uLayer), 0).a; }
 fn paint(uv: vec2f, px: vec2f) -> vec4f {
   let e = 1.0 / m.uSize; let t = textureSampleLevel(tA, tAS, uv, i32(m.uLayer), 0); let d = vec2f(H(uv + vec2f(e, 0)) - H(uv - vec2f(e, 0)), H(uv + vec2f(0, e)) - H(uv - vec2f(0, e))) * m.uSize * 0.0275 * m.uBump; var wide = 0.0; for (var i = 0; i < 8; i++) { let a = f32(i) * 0.785; wide += H(uv + vec2f(cos(a), sin(a)) * e * 7.0) * 0.125; }
   return vec4f(t.rgb * sqrt(clamp(1.0 - dot(d, vec2f(0.62, 0.5)) * 0.85, 0.45, 1.6) * clamp(1.0 - (wide - t.a) * 1.5 * m.uBump, 0.5, 1.15)), t.a);
-}` }); flat.dispose()
-  }
+}`,
+  })
   const b = bakeArray(g, {
     name: 'ground relief', w: low ? 256 : size, layers, repeat: true, mips: true, aniso: q.anisotropy,
     uniforms: { uDry: u(new Vector2()), tA: u(a), tN: u(null), tO: u(null), /** Has the library its slopes, its roughness; how deep the relief is. */ uLib: u(new Vector4()), uSize: u(size), uRough: u(0), uToy: u(toy ? 1 : 0) },
@@ -174,11 +176,11 @@ export class Ground {
   constructor(readonly g: Game, readonly terrain: Terrain, readonly spec: GroundSpec, level: number, toy = false) {
     const L = this.layers = ORDER.map((k) => spec.layers[k]), low = g.render.quality.name === 'low', W = terrain.T >= 384 && !low ? 2048 : 1024
     const { a, b } = paintLayers(g, L, toy); this.a = a; this.b = b
-    this.tColor = g.render.gpu.pictures.sheet('ground from above', W, W, 'rgba8unorm-srgb' /* eight bits, spread as the eye sees them */, { mips: Math.log2(W) + 1, aniso: 4 })
+    this.tColor = g.render.gpu.pictures.sheet('ground from above', W, W, 'rgba8unorm-srgb' /* eight bits, spread as the eye sees them */, { mips: Math.log2(W) + 1, aniso: 4 }); this.tColor.again = () => this.paintMap()
     const tile = L.map((l) => 1 / (l?.tile ?? 4)), cl = spec.cliff ?? [0.62, 0.95], tints = spec.tints ?? ['#e6f0d8', '#fff4dc'], top = spec.top ?? [1e4, 1], gr = spec.grass ? col(spec.grass) : new Vector3(-1, 0, 0)
     this.uniforms = {
       ...terrain.uniforms, tNoise: { value: worldNoise(g) }, tGroundA: { value: a }, tGroundB: { value: b }, tColor: { value: this.tColor },
-      uTiles: { value: tile }, uGlow: { value: L.map((l) => l?.glow ?? 0) }, uAccent: { value: L.map((l) => col(l?.accent ?? '#000')) }, uHas: { value: L.map((l) => l ? 1 : 0) },
+      uTiles: { value: tile }, /** Roughness of each layer as a whole. */ uDry: { value: L.map((l) => low ? 0.92 : l?.rough ?? (WET[l?.paint ?? 'turf'] ?? [0.9, 0.9]).reduce((p, q) => (p + q) / 2)) }, uGlow: { value: L.map((l) => l?.glow ?? 0) }, uAccent: { value: L.map((l) => col(l?.accent ?? '#000')) }, uHas: { value: L.map((l) => l ? 1 : 0) },
       uCliff: { value: new Vector4(cl[0], cl[1], spec.shore ?? 0.9, 0) }, uTop: { value: new Vector4(top[0], top[1], 0, spec.bands ?? 0) }, uTintA: { value: col(tints[0]) }, uTintB: { value: col(tints[1]) }, uLevel: { value: level },
       uGrassFar: { value: new Vector4(gr.x, gr.y, gr.z, spec.grass ? 1 : 0) }, uFade: { value: new Vector4(26, 80, 0, 0) }, uCaustic: { value: new Vector4(0, 0, 0, 0) }, uSeaTime: { value: 0 },
     }
@@ -203,7 +205,10 @@ fn paint(uv: vec2f, px: vec2f) -> vec4f {
 }`
 
 const SOIL = /* wgsl */`
-#include terrain, rules, shine
+#include terrain, rules
+#if SHINE
+#include shine
+#endif
 struct Soil { color: vec3f, n: vec3f, flat: vec3f, glow: vec3f, rough: f32, ao: f32 }
 /// What one layer is like at a place: colour (as a root) with height, roughness and shade, and its dents.
 struct Sod { a: vec4f, b: vec2f, n: vec3f }
@@ -215,36 +220,39 @@ fn wall(was: Sod, much: f32, q: vec2f, dx: vec2f, dy: vec2f, right: vec3f, up: v
 #endif
   return o;
 }
+fn sodAt(i: i32, at: vec3f, dx: vec3f, dy: vec3f, N: vec3f, s: Around) -> Sod {
+  let t = m.uTiles[i].x; var o = Sod(vec4f(0), vec2f(0), vec3f(0));
+  if (i == 2) { // a cliff is painted on two walls and a floor
+    var k = pow(abs(N), vec3f(5)); k /= k.x + k.y + k.z; o = wall(o, k.x, at.zy * t, dx.zy * t, dy.zy * t, vec3f(0, 0, 1), vec3f(0, 1, 0)); o = wall(o, k.z, at.xy * t + 0.37, dx.xy * t, dy.xy * t, vec3f(1, 0, 0), vec3f(0, 1, 0)); o = wall(o, k.y, at.xz * t + 0.71, dx.xz * t, dy.xz * t, vec3f(1, 0, 0), vec3f(0, 0, 1));
+    let z = dot(k, step(vec3f(0.05), k)); o = Sod(vec4f(o.a.rgb * sqrt(rockBands(at.y, s)), o.a.a) / z, o.b / z, o.n / z);
+  } else {
+    let q = at.xz * t; let qx = dx.xz * t; let qy = dy.xz * t; let big = mat2x2f(0.31, -0.21, 0.21, 0.31); // a second, larger and turned copy breaks up the repeats
+    o.a = mix(textureSampleGrad(tGroundA, tGroundAS, q, i, qx, qy), textureSampleGrad(tGroundA, tGroundAS, big * q + 0.5, i, big * qx, big * qy), smoothstep(0.35, 0.65, s.b.r) * 0.55);
+#if !LEAN
+    let k = textureSampleGrad(tGroundB, tGroundBS, q, i, qx, qy); o.b = k.zw; o.n = vec3f(k.x * 2.0 - 1.0, 0, k.y * 2.0 - 1.0);
+#endif
+  }
+#if LEAN
+  o.b = vec2f(0.92, 1);
+#endif
+  return o;
+}
+/// Light of its own: the accent of a layer, where its colour comes near to it.
+fn emberOf(i: i32, color: vec3f, s: Around) -> vec3f { let p = m.uGlow[i].x; if (p <= 0.0) { return vec3f(0); } let c = m.uAccent[i].xyz; return c * (p * smoothstep(0.55, 0.9, dot(color, c) / max(0.01, dot(c, c))) * (0.7 + 0.3 * sin(g.time * 1.3 + s.b.r * 20.0))); }
 fn soilAt(at: vec3f, ij: vec2f) -> Soil {
   let uv = (ij + 0.5) / m.uGrid.w; let nm = textureSample(tNormal, tNormalS, uv); let N = vec3f(nm.x, sqrt(max(0.02, 1.0 - dot(nm.xy, nm.xy))), nm.y); let mask = textureSample(tMask, tMaskS, uv); let far = textureSample(tColor, tColorS, uv);
-  let s = lookAround(at.xz); var w = layerWeights(at, sqrt(1.0 - N.y * N.y) / max(N.y, 0.05), mask, s); let dist = distance(at, g.eye) * 1.7320508 / g.proj[1][1]; let fade = smoothstep(m.uFade.x, m.uFade.y, dist);
-  let dx = dpdx(at); let dy = dpdy(at); var sod: array<Sod, 6>; var top = 0.0;
-  for (var i = 0; i < 6; i++) {
-    if (w[i] < 0.004) { w[i] = 0.0; continue; } let t = m.uTiles[i].x; var o = Sod(vec4f(0), vec2f(0), vec3f(0));
-    if (i == 2) { // a cliff is painted on two walls and a floor
-      var k = pow(abs(N), vec3f(5)); k /= k.x + k.y + k.z; o = wall(o, k.x, at.zy * t, dx.zy * t, dy.zy * t, vec3f(0, 0, 1), vec3f(0, 1, 0)); o = wall(o, k.z, at.xy * t + 0.37, dx.xy * t, dy.xy * t, vec3f(1, 0, 0), vec3f(0, 1, 0)); o = wall(o, k.y, at.xz * t + 0.71, dx.xz * t, dy.xz * t, vec3f(1, 0, 0), vec3f(0, 0, 1));
-      let z = dot(k, step(vec3f(0.05), k)); o = Sod(vec4f(o.a.rgb * sqrt(rockBands(at.y, s)), o.a.a) / z, o.b / z, o.n / z);
-    } else {
-      let q = at.xz * t; let qx = dx.xz * t; let qy = dy.xz * t; let big = mat2x2f(0.31, -0.21, 0.21, 0.31); // a second, larger and turned copy breaks up the repeats
-      o.a = mix(textureSampleGrad(tGroundA, tGroundAS, q, i, qx, qy), textureSampleGrad(tGroundA, tGroundAS, big * q + 0.5, i, big * qx, big * qy), smoothstep(0.35, 0.65, s.b.r) * 0.55);
-#if !LEAN
-      let k = textureSampleGrad(tGroundB, tGroundBS, q, i, qx, qy); o.b = k.zw; o.n = vec3f(k.x * 2.0 - 1.0, 0, k.y * 2.0 - 1.0);
-#endif
-    }
-#if LEAN
-    o.b = vec2f(0.92, 1);
-#endif
-    sod[i] = o; w[i] += o.a.a * 0.55 * smoothstep(0.0, 0.25, w[i]); top = max(top, w[i]);
+  let s = lookAround(at.xz); let all6 = layerWeights(at, sqrt(1.0 - N.y * N.y) / max(N.y, 0.05), mask, s); let dist = distance(at, g.eye) * 1.7320508 / g.proj[1][1]; let fade = smoothstep(m.uFade.x, m.uFade.y, dist); let dx = dpdx(at); let dy = dpdy(at);
+  // The three layers that count most. Where a fourth is as strong as the third neither shows, so there is no line where they change places.
+  var i = vec3i(0); var w = vec4f(-1); for (var k = 0; k < 6; k++) { let x = all6[k]; if (x > w.x) { w = vec4f(x, w.xyz); i = vec3i(k, i.xy); } else if (x > w.y) { w = vec4f(w.x, x, w.yz); i = vec3i(i.x, k, i.y); } else if (x > w.z) { w = vec4f(w.xy, x, w.z); i.z = k; } else if (x > w.w) { w.w = x; } }
+  var r = Soil(far.rgb, N, N, vec3f(0), dot(max(w.xyz, vec3f(0)), vec3f(m.uDry[i.x].x, m.uDry[i.y].x, m.uDry[i.z].x)), 1.0);
+  if (fade < 1.0) { // far off there is nothing but the picture from above
+    let A = sodAt(i.x, at, dx, dy, N, s); var B = A; var C = A; if (w.y > 0.004) { B = sodAt(i.y, at, dx, dy, N, s); } if (w.z > 0.004) { C = sodAt(i.z, at, dx, dy, N, s); }
+    // what stands higher shows first where two layers meet
+    let high = w + vec4f(A.a.a, B.a.a, C.a.a, 0.5) * 0.55 * smoothstep(vec4f(0), vec4f(0.25), w); var k = max(vec3f(0), high.xyz - max(max3(high.xyz) - 0.22, high.w)) * step(vec3f(0.004), w.xyz); k /= max(k.x + k.y + k.z, 1e-4);
+    let a = A.a.rgb * A.a.rgb; let b = B.a.rgb * B.a.rgb; let c = C.a.rgb * C.a.rgb; let look = A.b * k.x + B.b * k.y + C.b * k.z; let near = saturate((1.0 - fade) * 4.0); r.glow = (emberOf(i.x, a, s) * k.x + emberOf(i.y, b, s) * k.y + emberOf(i.z, c, s) * k.z) * near;
+    // Under grass the ground is dark, and further off it takes the colour of the grass itself.
+    r.color = mix((a * k.x + b * k.y + c * k.z) * bigTint(s, nm.z) * (1.0 - 0.45 * far.a * (1.0 - smoothstep(m.uFade.z, m.uFade.w, dist))), far.rgb, fade); r.rough = mix(look.x, r.rough, fade); r.ao = mix(look.y, 1.0, fade); r.n = normalize(N + (A.n * k.x + B.n * k.y + C.n * k.z) * (min(1.0 - fade * 0.8, near) * 1.1));
   }
-  // what stands higher shows first where two layers meet
-  var r = Soil(vec3f(0), vec3f(0), N, vec3f(0), 0.0, 0.0); var sum = 0.0;
-  for (var i = 0; i < 6; i++) {
-    let k = max(0.0, w[i] - top + 0.22); if (w[i] <= 0.0 || k <= 0.0) { continue; } let o = sod[i]; let a = o.a.rgb * o.a.rgb; sum += k; r.color += a * k; r.n += o.n * k; r.rough += o.b.x * k; r.ao += o.b.y * k;
-    if (m.uGlow[i].x > 0.0) { let c = m.uAccent[i].xyz; r.glow += c * (m.uGlow[i].x * k * smoothstep(0.55, 0.9, dot(a, c) / max(0.01, dot(c, c))) * (0.7 + 0.3 * sin(g.time * 1.3 + s.b.r * 20.0))); }
-  }
-  sum = max(sum, 1e-4); r.glow /= sum; r.rough /= sum; r.ao = mix(r.ao / sum, 1.0, fade); r.n = normalize(N + r.n / sum * (1.0 - fade * 0.8) * 1.1);
-  // Under grass the ground is dark, and further off it takes the colour of the grass itself.
-  r.color = mix(r.color / sum * bigTint(s, nm.z) * (1.0 - 0.45 * far.a * (1.0 - smoothstep(m.uFade.z, m.uFade.w, dist))), far.rgb, fade);
   let deep = nm.w - at.y; // the water beside this place
   if (m.uCaustic.x > 0.0 && deep > -m.uCaustic.y - 0.4 && nm.w > -900.0) {
     let damp = deep + (s.b.r - 0.5) * 0.22; let soaked = smoothstep(-m.uCaustic.y - 0.03, 0.02 - m.uCaustic.y * 0.6, damp); r.color *= mix(1.0, 0.78, smoothstep(-m.uCaustic.y - 0.34, -m.uCaustic.y - 0.06, damp)) * mix(1.0, 0.6, soaked); r.rough = mix(r.rough, 0.3, soaked * (1.0 - 0.5 * fade));
