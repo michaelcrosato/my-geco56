@@ -81,8 +81,8 @@ export class Render {
   views: View[] = []
   /** True when there is no graphics card and the processor draws. */
   software = false
-  /** What the last picture cost: draw calls, triangles, things and passes; shaders, pictures and shapes that are on the graphics card, the megabytes of the pictures, and the milliseconds the card worked on it (0 where it does not say). */
-  get info() { const { gpu, cost } = this; return { ...cost, triangles: Math.round(cost.triangles), shaders: gpu.shaders, pictures: gpu.pictures.count, shapes: gpu.shapes.kept, mb: Math.round(gpu.pictures.bytes / 1e5) / 10, ms: gpu.time } }
+  /** What the last picture cost: draw calls, triangles, things and passes; shaders, pictures and shapes that are on the graphics card, late: names of shaders first needed in the middle of play, the megabytes of the pictures, and the milliseconds the card worked on it (0 where it does not say). */
+  get info() { const { gpu, cost } = this; return { ...cost, triangles: Math.round(cost.triangles), shaders: gpu.shaders, pictures: gpu.pictures.count, shapes: gpu.shapes.kept, late: [...gpu.late.keys()], mb: Math.round(gpu.pictures.bytes / 1e5) / 10, ms: gpu.time } }
   private cost = { calls: 0, triangles: 0, things: 0, passes: 0 }; private asked: ((x: Promise<Uint8Array>) => void)[] = []
   /** The picture as numbers: red, green, blue and alpha of every pixel, row by row from the top. It is drawn anew for that, and the numbers arrive a moment later. */
   async pixels(): Promise<{ w: number; h: number; data: Uint8Array }> {
@@ -137,7 +137,7 @@ export class Render {
     this.pipeline.across = w; this.canvas.style.width = '100%'; this.canvas.style.height = '100%'
     this.g.emit('resize', w, h)
   }
-  private sized = ''
+  private sized = ''; private missed = 0
   /** Picture pixels per page pixel. */ get density() { return this.canvas.width / Math.max(1, this.width) }
   /** One map for the sun on a weak device, where the eye is far from what throws the shadows. Without the second one there is room for more pixels in it. */
   private fitSun() { const q = this.pipeline.quality; this.sun.size = q.shadow * (this.sun.single ? 1.5 : 1) }
@@ -219,8 +219,10 @@ export class Render {
     if (small) for (const p of this.g.players) { const e = p.entity as any; if (e?.alive && e.visible && !e.parent) this.halos.back(e._ob.position, e.height ?? 1.4, 0.34) } if (this.rigs[0].mode === 'group' && Array.isArray(this.rigs[0].target)) for (const e of this.rigs[0].target as any[]) if (e.alive && e.visible && !e.player) this.halos.back(e._ob.position, e.height ?? 1.4, 0.34)
     this.halos.backed(); GLOBALS.gStyle.value.w = damp(GLOBALS.gStyle.value.w, small ? this.g.boards?.length ? 2.8 : 1.7 : 1, 5, dt)
   }
-  /** @internal */ draw(dt: number) {
-    if (this.due.length && !this.warming) this.settle()
+  /** @internal */ draw(dt: number, now = !!this.g.tool.hold) {
+    // The card is behind: one more picture would only make all of them later, and the hands of the player with them.
+    if (!now && this.gpu.waiting > 2) { this.missed += dt; return } dt += this.missed; this.missed = 0
+    this.gpu.clockNow = this.g.time; if (this.due.length && !this.warming) this.settle()
     this.measure(dt) // before drawing: changing the size empties the canvas
     const { pipeline } = this; pipeline.bright = clamp(+(this.g.save.$bright ?? 0) || 0, -1, 1)
     const post = pipeline.post, fog = GLOBALS.gFog.value, start = fog.w
@@ -236,17 +238,20 @@ export class Render {
       fog.w = Math.max(rig.play, start + Math.min(rig.focus, 200) * 0.9 * Math.max(0, 1 - Math.tan(cam.fov * Math.PI / 360) / 0.57735)) // and there is none before the last of those who play
       pipeline.render(this.g.scene, { camera: cam, x, y, w, h }, dt, this.sun.intensity > 0.2 ? Math.min(1, this.sun.intensity / 2) : 0, null, i === 0); const s = this.gpu.shown; cost.calls += s.calls; cost.triangles += s.triangles; cost.things += s.things; cost.passes += s.passes
     }); fog.w = start
+    if (!now) this.gpu.sent()
     if (this.asked.length) { const p = this.gpu.pictures.read(this.gpu.card.context.getCurrentTexture()); for (const f of this.asked.splice(0)) f(p) }
   }
   /** @internal The picture as it is now, small enough to be taken in a moment: what stays on the screen while the next scene is built. */
   still(): HTMLCanvasElement | undefined {
-    try { const k = Math.min(1, 1600 / Math.max(this.canvas.width, this.canvas.height)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(this.canvas.width * k)); c.height = Math.max(1, Math.round(this.canvas.height * k)); this.draw(0); c.getContext('2d', { alpha: false })!.drawImage(this.canvas, 0, 0, c.width, c.height); return c } catch { /* then the next scene comes without it */ }
+    try { const k = Math.min(1, 1600 / Math.max(this.canvas.width, this.canvas.height)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(this.canvas.width * k)); c.height = Math.max(1, Math.round(this.canvas.height * k)); this.draw(0, true); c.getContext('2d', { alpha: false })!.drawImage(this.canvas, 0, 0, c.width, c.height); return c } catch { /* then the next scene comes without it */ }
   }
   private measure(dt: number) {
     if (dt <= 0 || this.g.tool.hold) return
     this.fps += (1 / dt - this.fps) * 0.05
-    // What cannot be kept up is saved on light and shadow first, then on pixels; both come back when there is time for them.
-    this.slow = clamp(this.slow + (this.fps < 48 ? dt : this.fps > 57 ? -dt * 0.4 : 0), -4, 2); const last = this.scale <= 0.55 || this.tight
+    // What cannot be kept up is saved on light and shadow first, then on pixels; both come back when there is time for them. Where the card says how long it works, its word counts:
+    // if it is idle half of the time, the game is slow for another reason, and a poorer picture would not help it; and it gets more to do only if that will fit.
+    const work = this.gpu.time * (this.whole ? 1 : this.rigs.length), idle = work > 0 && work < 500 / this.fps, room = work * 1.25 < 13
+    this.slow = clamp(this.slow + (this.fps < 48 && !idle ? dt : this.fps > 57 && room ? -dt * 0.4 : 0), -4, 2); const last = this.scale <= 0.55 || this.tight
     if (this.slow >= 2) { if (!this.lean || last && this.lean < 2) { this.slow = 0; this.lean++; this.afford() } else if (!last) { this.slow = 0; this.scale *= 0.85; this.resize() } }
     else if (this.slow <= -4 && this.scale < 1) { this.scale = Math.min(1, this.scale / 0.92); this.slow = 0; this.resize() }
     else if (this.slow <= -4 && this.lean) { this.slow = 0; this.lean--; this.afford() }
