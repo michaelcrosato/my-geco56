@@ -4911,7 +4911,7 @@
     {
      "name": "picker",
      "sig": "picker(o: PickerOptions): Picker",
-     "doc": "Lets the players choose things in the world with mouse, touch, controller, keys or remote. Highlights the one under each player's pointer.",
+     "doc": "Lets the players choose things in the world with mouse, touch, controller or keys. Highlights the one under each player's pointer.",
      "file": "engine/kit/choose.ts"
     },
     {
@@ -6124,7 +6124,7 @@
     {
      "name": "move",
      "sig": "move: { x: number; y: number }",
-     "doc": "The move stick: x to the right, y forward, each -1..1. In a pointer game, reading it says that your code steps through things with it: stick, arrows and remote then move no cursor."
+     "doc": "The move stick: x to the right, y forward, each -1..1. In a pointer game, reading it says that your code steps through things with it: stick and arrows then move no cursor."
     },
     {
      "name": "pitch",
@@ -6245,7 +6245,7 @@
     {
      "name": "menu",
      "sig": "menu(fn: MenuFn | null, o?: InputMenuOptions): () => void",
-     "doc": "Opens a menu for every kind of device. Until you call the function it gives back, the game gets no input and the mouse is free, and fn hears 'up' 'down' 'left' 'right' 'ok' 'back' 'start' 'prev' 'next' 'alt' from keys, controllers and remotes, with the player and the device. Mouse and touch use the page as usual. With inside, the buttons in that element are chosen and pressed for you, and fn only hears the rest. With player, only that player is in the menu."
+     "doc": "Opens a menu for every kind of device. Until you call the function it gives back, the game gets no input and the mouse is free, and fn hears 'up' 'down' 'left' 'right' 'ok' 'back' 'start' 'prev' 'next' 'alt' from keys and controllers, with the player and the device. Mouse and touch use the page as usual. With inside, the buttons in that element are chosen and pressed for you, and fn only hears the rest. With player, only that player is in the menu."
     },
     {
      "name": "most",
@@ -6295,7 +6295,7 @@
     {
      "name": "stepping",
      "sig": "stepping: boolean",
-     "doc": "A pointer game whose code steps from thing to thing with the stick, as g.grid, g.picker and g.wheel do. Otherwise controllers and remotes get a cursor."
+     "doc": "A pointer game whose code steps from thing to thing with the stick, as g.grid, g.picker and g.wheel do. Otherwise controllers get a cursor."
     },
     {
      "name": "taps",
@@ -12200,11 +12200,6 @@
     {
      "name": "touch",
      "sig": "touch: boolean",
-     "doc": ""
-    },
-    {
-     "name": "tv",
-     "sig": "tv: boolean",
      "doc": ""
     },
     {
@@ -19591,7 +19586,7 @@
     "inside": {
      "type": "HTMLElement",
      "optional": true,
-     "doc": "Arrows, sticks and remotes choose among the buttons in this element, and OK presses the one that is lit."
+     "doc": "Arrows and sticks choose among the buttons in this element, and OK presses the one that is lit."
     },
     "player": {
      "type": "Player",
@@ -25473,7 +25468,7 @@
    "doc": "",
    "props": {
     "device": {
-     "type": "'portrait' | 'desktop' | 'phone' | 'tablet' | 'tv'",
+     "type": "'portrait' | 'desktop' | 'phone' | 'tablet'",
      "optional": true,
      "doc": ""
     },
@@ -27010,7 +27005,7 @@
     "auto": {
      "type": "boolean | 'touch'",
      "optional": true,
-     "doc": "Holds the accelerator by itself. Default 'touch': only for players on a touch screen or with a TV remote."
+     "doc": "Holds the accelerator by itself. Default 'touch': only for players on a touch screen."
     },
     "power": {
      "type": "number",
@@ -27100,7 +27095,7 @@
     "autofire": {
      "type": "boolean | 'touch'",
      "optional": true,
-     "doc": "Fires its guns by itself when the nose is on a target. Default 'touch': for players on a touch screen or with a TV remote."
+     "doc": "Fires its guns by itself when the nose is on a target. Default 'touch': for players on a touch screen."
     },
     "hud": {
      "type": "boolean",
@@ -28088,7 +28083,7 @@
    "doc": ""
   },
   "InputDevice": {
-   "is": "'bot' | 'touch' | 'keyboard' | 'gamepad' | 'remote' | 'online'",
+   "is": "'bot' | 'touch' | 'keyboard' | 'gamepad' | 'online'",
    "doc": ""
   },
   "Inside": {

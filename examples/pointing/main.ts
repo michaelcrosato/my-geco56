@@ -1,4 +1,4 @@
-// Pointing: drag the table, zoom, tap a pad to build, tap a tower to raise it, drag the red pawn. Mouse, fingers, a controller or a TV remote.
+// Pointing: drag the table, zoom, tap a pad to build, tap a tower to raise it, drag the red pawn. Mouse, fingers or a controller.
 import { game, type Entity } from 'geco'
 game({
   title: 'Pointing', look: 'diorama',

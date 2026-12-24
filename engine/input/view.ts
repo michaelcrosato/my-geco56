@@ -93,8 +93,6 @@ export class View {
         // Held against the rim, the stick turns faster and faster, so turning round does not take for ever.
         s.ramp = push > 0.96 ? Math.min(0.6, s.ramp + dt) : 0
         if (push) { const k = dt * (1 + Math.max(0, s.ramp - 0.15) * 1.3) * s.slow; this.turn(p, rx * 3.4 * k, -ry * 2.1 * k) }
-        // A TV remote has one hand's worth of arrows: walking sideways also turns the view.
-        if (s.kind === 'remote' && this.turns(p)) { const x = +d.keys.on.is('ArrowRight') - +d.keys.on.is('ArrowLeft'); if (x) this.turn(p, x * dt * (rig.mode === 'first' ? 1.9 : 1.3), 0) }
         this.assist(p, s, rig.three.position, dt, push > 0 || Math.hypot(lx, ly) > 0 || (s.kind === 'touch' && !!d.touchOf(p)?.busy))
       }
       this.slide(p, s, dt)
@@ -130,10 +128,10 @@ export class View {
     }
   }
 
-  // ---- controllers and remotes in games made for pointing ----
-  /** Moves the cursor with the left stick, direction pad or arrows; the right stick moves the view, the triggers zoom. */
+  // ---- controllers in games made for pointing ----
+  /** Moves the cursor with the left stick or the direction pad; the right stick moves the view, the triggers zoom. */
   private steerCursor(p: Player, s: Seat, left: { x: number; y: number }, right: { x: number; y: number }, dt: number) {
-    const d = this.d, rig = p.camera, on = d.keys.on, held = s.kind === 'gamepad' || s.kind === 'remote', show = held && !d.inputs.stepping; let { x, y } = left
+    const d = this.d, rig = p.camera, held = s.kind === 'gamepad', show = held && !d.inputs.stepping; let { x, y } = left
     s.cursor?.classList.toggle('on', show); if (!held) return
     if (rig.o.pan) { s.slideX += right.x; s.slideY += right.y } else if (right.x || right.y) this.turn(p, right.x * 2.6 * dt, -right.y * 1.7 * dt)
     for (const pad of s.pads) {
@@ -143,8 +141,6 @@ export class View {
     }
     if (!show) return
     if (!s.cursor) { s.cursor = d.g.root.appendChild(document.createElement('div')); s.cursor.className = 'g-cursor on'; s.cursor.style.color = p.color; s.cursor.innerHTML = `<svg viewBox="0 0 48 48">${CURSOR}</svg>` }
-    // A key is all or nothing, so on a remote the cursor starts slowly and speeds up.
-    if (s.kind === 'remote') { x = +on.is('ArrowRight') - +on.is('ArrowLeft'); y = +on.is('ArrowUp') - +on.is('ArrowDown'); s.ramp = x || y ? Math.min(1, s.ramp + dt * 1.6) : 0; x *= 0.35 + s.ramp * 0.75; y *= 0.35 + s.ramp * 0.75 }
     if (x || y) {
       // It slows down over things that can be chosen, and at the edge of the screen it pushes the view along.
       const k = 0.95 * s.rect.h * dt * (s.overThing ? 0.62 : 1), nx = clamp(s.point.x + x * k / s.rect.w), ny = clamp(s.point.y - y * k / s.rect.h)
@@ -159,7 +155,7 @@ export class View {
     const b = this.d.box, el = document.elementFromPoint(b.left + s.rect.x + s.point.x * s.rect.w, b.top + s.rect.y + s.point.y * s.rect.h) as HTMLElement | null
     return el && el !== this.d.canvas && el !== this.d.g.root && this.d.g.root.contains(el) ? el.closest('button,a,label,input,select,[role=button],[onclick],[tabindex]') ?? el : null
   }
-  /** The main button of a controller or remote went down or up while it has a cursor. */
+  /** The main button of a controller went down or up while it has a cursor. */
   cursorPress(p: Player, down: boolean) {
     const s = this.d.seat(p)
     if (down) { s.cursorFar = false; s.cursorHtml = this.htmlUnder(s); s.cursor?.classList.add('down'); if (!s.cursorHtml) s.point.press(s.point.x, s.point.y); return }

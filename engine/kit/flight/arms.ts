@@ -112,7 +112,7 @@ declare module '../vehicle' {
   interface VehicleOptions {
     /** Weapons it carries: 'pulse', { kind: 'cannon', damage: 8 }, or a list. The same as v.arm(). */
     arms?: ArmsKind | ArmsOptions | (ArmsKind | ArmsOptions)[]
-    /** Fires its guns by itself when the nose is on a target. Default 'touch': for players on a touch screen or with a TV remote. */
+    /** Fires its guns by itself when the nose is on a target. Default 'touch': for players on a touch screen. */
     autofire?: boolean | 'touch'
     /** The display of an armed craft: brackets, lead mark, arrows, radar, gauges. Default true. */
     hud?: boolean
@@ -157,7 +157,7 @@ export function armsTick(g: Game, v: Vehicle, dt: number) {
   if (p) choose(g, v)
   if (seeker && v.target && seeker.loaded >= 1) { const t = v.target, d = t.pos.distanceTo(v.pos) - sizeOf(t), on = d < seeker.o.range && v.off(middle(t, _d)) < 0.26 && !(t instanceof Vehicle && t.rolling > 0), was = v.lock; v.lock = clamp(v.lock + (on ? dt / Math.max(0.05, seeker.o.lock) : -dt * 1.6)); if (v.lock >= 1 && was < 1) { v.emit('locked', t); if (t instanceof Vehicle) t.emit('lockedon', v) } } else v.lock = Math.max(0, v.lock - dt * 2)
   if (!p || v.held || v.rig.turret) return
-  const i = p.input, has = (a: string) => g.inputs.index.has(a), own = has('missile'), auto = v._asked.autofire ?? 'touch', self = auto === true || (auto === 'touch' && (p.device === 'touch' || p.device === 'remote'))
+  const i = p.input, has = (a: string) => g.inputs.index.has(a), own = has('missile'), auto = v._asked.autofire ?? 'touch', self = auto === true || (auto === 'touch' && p.device === 'touch')
   if (has('next') && i.pressed('next')) { const l = v.arms.filter((a) => !own || !a.seeks), n = l.length; if (n > 1) { v.gun = l[(l.indexOf(v.gun!) + 1) % n]; v.emit('draw', v.gun) } }
   if (has('target') && i.pressed('target')) next(g, v)
   let shoot = has('fire') && i.down('fire'); if (!shoot && self && v.gun && !v.gun.seeks && v.target && !v.gun.o.charge) { const L = v.leadOf(v.target, v.gun.o.speed, _d), d = L.distanceTo(v.pos); shoot = d - sizeOf(v.target) < v.gun.o.range * 0.95 && v.off(L) < v.gun.o.assist * 1.7 + Math.min(0.08, sizeOf(v.target) * 0.6 / Math.max(1, d)) }

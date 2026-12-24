@@ -282,7 +282,7 @@ export class CameraRig {
     }
     if (this.mode !== 'group') at.y += h; else at.y += o.height ?? 0
     // Parts of the level may ask for another view.
-    let far = cam.aspect < 1 ? this.mode === 'side' ? 1.2 : 1 : this.fits && this.g.render.height < 500 && !this.g.inputs?.devices.tv ? 0.82 : 1, tilt = 0, swing = 0; if (this.hints.length) { const p = T instanceof Entity ? T._ob.position : at; for (const x of this.hints) {
+    let far = cam.aspect < 1 ? this.mode === 'side' ? 1.2 : 1 : this.fits && this.g.render.height < 500 ? 0.82 : 1, tilt = 0, swing = 0; if (this.hints.length) { const p = T instanceof Entity ? T._ob.position : at; for (const x of this.hints) {
       const q = x.o, s = q.size, inside = s ? Math.abs(p.x - x.at.x) < s[0] / 2 && Math.abs(p.y - x.at.y) < s[1] / 2 && Math.abs(p.z - x.at.z) < s[2] / 2 : p.distanceTo(x.at) < q.r!; x.k = this.fresh ? +inside : damp(x.k, +inside, 2.3, dt); const k = x.k * x.k * (3 - 2 * x.k); if (k < 0.001) continue
       if (q.look !== undefined) { toVec(q.look, _k, (a, b) => this.g.groundAt(a, b)); if ((q.look as any).pos) _k.y += ((q.look as any).height ?? 1) * 0.5; at.lerp(_k, (q.share ?? 0.4) * k) } if (q.height) at.y += q.height * k; if (q.distance) far *= 1 + (q.distance / Math.max(0.1, this.distance) - 1) * k; if (q.pitch !== undefined) tilt += (q.pitch - this.pitch) * k; if (q.yaw !== undefined) swing += angleTo(this.yaw, q.yaw) * k; if (q.fov) fov += (q.fov - fov) * k
     } }

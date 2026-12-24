@@ -1,4 +1,4 @@
-// The display of a town: what it has, what day it is, the goal, what is going on, the tools, and a card for whatever is chosen. One layout that folds itself for phones, upright or not, and for a TV.
+// The display of a town: what it has, what day it is, the goal, what is going on, the tools, and a card for whatever is chosen. One layout that folds itself for phones, upright or not.
 import { Box3, BufferAttribute, BufferGeometry, Mesh, MeshBasicMaterial, Object3D } from 'three'
 import type { Game } from '../../game'
 import { iconSvg } from '../../ui/icons'
@@ -56,7 +56,7 @@ export class Display {
   over(x: number, y: number) { const r = this.g.render.canvas.getBoundingClientRect(); return !!document.elementFromPoint(r.left + x * r.width, r.top + y * r.height)?.closest('.tn .p,.tn button,.tn-row,.ui-pause') }
 
   // ---- pressing ----
-  /** Lights the tools for keys, stick and remote. */
+  /** Lights the tools for keys and stick. */
   enter() { if (this.layer) return; const { nav } = this.g.ui, bar = this.q.bar; if (!this.group) { this.group = 'ground'; this.refresh() } bar.classList.add('focus'); const first = bar.querySelector<HTMLElement>('.tn-card.on') ?? bar.querySelector<HTMLElement>('.tn-card') ?? bar.querySelector<HTMLElement>('[data-f]'); const done = () => { if (!this.layer) return; nav.close(this.layer); this.layer = undefined; bar.classList.remove('focus') }; this.layer = nav.open({ el: bar, at: null, light: true, picks: true, back: () => { done(); this.g.ui.sound('ui_back') } } as any, first); this.leave = done }
   private leave = () => {}
   private press(b: HTMLElement) {
