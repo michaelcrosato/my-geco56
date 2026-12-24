@@ -93,7 +93,7 @@ export class Crowd {
     cams.forEach((c, i) => { const e = c.matrixWorld.elements, k = i * 7; const v = [e[12], e[13], e[14], e[8], e[9], e[10], c.fov * c.aspect]; if (moved || Math.abs(L[k] - v[0]) + Math.abs(L[k + 1] - v[1]) + Math.abs(L[k + 2] - v[2]) > 0.35 || Math.abs(L[k + 3] - v[3]) + Math.abs(L[k + 4] - v[4]) + Math.abs(L[k + 5] - v[5]) > 0.02 || Math.abs(L[k + 6] - v[6]) > 0.5) { moved = true; v.forEach((x, j) => { L[k + j] = x }) } })
     if (L[31] !== cams.length + q.shadowFar) { L[31] = cams.length + q.shadowFar; moved = true }
     const s = GLOBALS.gSunDir.value, sun = s.x + s.z * 3 + s.y * 7; if (Math.abs(L[30] - sun) > 0.02) { L[30] = sun; moved = true }
-    const shadow = this.g.render.sun.shadow as any; this.first = shadow.getCamera?.(0)
+    const shadow = (this.g.render.sun as any).shadow ?? {}; this.first = shadow.getCamera?.(0)
     if (!moved && !turning) return
     // The sharp map ends at a certain depth. What stands behind that still belongs in it when its shade falls towards the eye.
     const sharp = (shadow._cascadeData?.[0]?.y || 29) + 2, look = cams.map((c) => { const e = c.matrixWorld.elements; return { x: -e[8], y: -e[9], z: -e[10], back: 2 * Math.min(0, (s.x * e[8] + s.z * e[10]) / Math.max(s.y, 0.2)) } })
