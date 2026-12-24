@@ -134,7 +134,7 @@ export class Match {
   }
   /** One line below the fight: who sent whom home. */
   private news(p: Player, by?: Player) {
-    const { g } = this, ui = (g as any).ui; if (!ui) return; style(); this.told?.remove(); const e = this.told = document.createElement('div'), k = this.k; e.className = `mt-news ${g.root.clientHeight > g.root.clientWidth ? 'up' : ''}`; e.style.setProperty('--k', `${k}px`); const who = (q: Player) => `<i style="--c:${esc(q.color)}"></i><span>${esc(q === p && by && this.you(q) ? 'you' : this.call(q))}</span>`, left = this.left.length
+    const { g } = this, ui = (g as any).ui; if (!ui || g.demo /* the fight behind the menu keeps quiet */) return; style(); this.told?.remove(); const e = this.told = document.createElement('div'), k = this.k; e.className = `mt-news ${g.root.clientHeight > g.root.clientWidth ? 'up' : ''}`; e.style.setProperty('--k', `${k}px`); const who = (q: Player) => `<i style="--c:${esc(q.color)}"></i><span>${esc(q === p && by && this.you(q) ? 'you' : this.call(q))}</span>`, left = this.left.length
     e.innerHTML = `${by ? `${who(by)}<em>${this.you(by) ? 'knock' : 'knocks'} out</em>${who(p)}` : `${who(p)}<em>${this.you(p) ? 'are' : 'is'} out</em>`}${left === 2 && g.players.length > 2 ? '<b>Final two!</b>' : ''}`; g.root.insertBefore(e, ui.el); const fit = g.root.clientWidth * 0.94 / Math.max(1, e.offsetWidth); if (fit < 1) e.style.setProperty('--k', `${k * fit}px`); const f = e.querySelectorAll('i'); (by ? [by, p] : [p]).forEach((q, i) => this.face(f[i], q)); g.after(2.6, () => { e.classList.add('out'); g.after(0.3, () => e.remove()) })
   }
   private told?: HTMLElement
