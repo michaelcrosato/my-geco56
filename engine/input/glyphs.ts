@@ -51,7 +51,7 @@ const NAMES: Record<PadFamily, Record<string, string>> = {
 const ARMS: Record<string, string> = { up: 'M12 3h8v9l-4 4-4-4z', down: 'M12 29h8v-9l-4-4-4 4z', left: 'M3 12v8h9l4-4-4-4z', right: 'M29 12v8h-9l-4-4 4-4z' }
 const disc = (inside: string) => svg('0 0 32 32', `<circle cx="16" cy="16" r="14" fill="${DARK}" stroke="#fff" stroke-opacity=".85" stroke-width="1.6"/>${inside}`)
 const lines = (d: string, width = 2.6) => `<path d="${d}" stroke="#fff" stroke-width="${width}" stroke-linecap="round" fill="none"/>`
-const cross = (lit: string) => svg('0 0 32 32', `<path fill="${DARK}" stroke="#fff" stroke-opacity=".85" stroke-width="1.6" stroke-linejoin="round" d="M11 2h10v9h9v10h-9v9H11v-9H2V11h9z"/>${lit ? `<path fill="#fff" d="${ARMS[lit]}"/>` : ''}`)
+const cross = (lit: string) => svg('0 0 32 32', `<path fill="${DARK}" stroke="#fff" stroke-opacity=".85" stroke-width="1.6" stroke-linejoin="round" d="M11 2h10v9h9v10h-9v9H11v-9H2V11h9z"/><path fill="#fff" d="${ARMS[lit]}"/>`)
 /** The left or the right stick; with an arrow on it when it is pressed. */
 const stick = (letter: string, click = false) => { const y = click ? 20.2 : 16, r = click ? 7.8 : 8.6; return disc(`<circle cx="16" cy="${y}" r="${r}" fill="#fff"/>${click ? '<path fill="#fff" d="M16 11.2l4.6-4.7h-2.9V4.2h-3.4v2.3h-2.9z"/>' : ''}<text x="16" y="${y + 4.2}" font-size="${click ? 11.4 : 12}" font-weight="800" text-anchor="middle" fill="${INK}">${letter}</text>`) }
 export function padChip(b: PadButton | 'start', f: PadFamily): string {
@@ -62,12 +62,6 @@ export function padChip(b: PadButton | 'start', f: PadFamily): string {
   if (f === 'playstation' && SHAPES[b]) return svg('0 0 32 32', `<circle cx="16" cy="16" r="14.6" fill="${DARK}"/><g fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">${SHAPES[b]}</g>`)
   return `<b class="g-pad ${b.length === 1 ? `${f} ${b}` : b[1] === 't' ? 'trigger' : 'bumper'}">${NAMES[f][b]}</b>`
 }
-const wide = (html: string, cls = '') => `<b class="g-remote wide ${cls}">${html}</b>`
-const REMOTE: Record<string, string> = {
-  ok: '<b class="g-remote">OK</b>', back: wide(own('back')), play: wide(svg('0 0 32 32', '<path fill="currentColor" d="M5 7l12 9-12 9zM20 7h3.4v18H20zM26 7h3.4v18H26z"/>')), forward: wide(own('next')), rewind: wide(own('prev')),
-  chup: wide('CH+'), chdown: wide('CH-'), red: wide('', 'red'), green: wide('', 'green'), yellow: wide('', 'yellow'), blue: wide('', 'blue'),
-}
-const remoteChip = (k: string) => REMOTE[k] ?? (k.startsWith('Digit') ? `<b class="g-remote">${k.slice(5)}</b>` : cross(k.startsWith('Arrow') ? k.slice(5).toLowerCase() : ''))
 const finger = (name: string, cls = '') => `<b class="g-tap ${cls}">${own(name)}</b>`
 const pinch = `<b class="g-tap">${svg('0 0 32 32', '<path fill="currentColor" d="M19 4h9v9l-3.3-3.3-5.7 5.7-2.4-2.4 5.7-5.7zM13 28H4v-9l3.3 3.3 5.7-5.7 2.4 2.4-5.7 5.7z"/>')}</b>`
 
@@ -79,7 +73,6 @@ function chip(d: Devices, name: string, p: Player, tall = false): string {
   const { kind, keys } = d.seat(p), half = keys || 'keys', fam = d.padOf(p)?.family ?? 'xbox', a = menu ? undefined : d.inputs.actions.find((x) => x.name === name)
   if (a) {
     if (kind === 'gamepad') return a.pads.length ? padChip(a.pads[0], fam) : ''
-    if (kind === 'remote') return a.remote.length ? remoteChip(a.remote[0] === 'auto' ? 'ArrowUp' : a.remote[0]) : ''
     if (kind === 'touch') return a.touch === 'stick' && d.inputs.usesMove ? finger('move') : a.touch ? `<b class="g-tap">${iconHtml(d.g, a.icon, !a.ownIcon) ?? `<em>${a.label[0]}</em>`}</b>` : finger('tap')
     const typed = a[half].find((c) => !c.startsWith('mouse')); return keyChip(d, d.mouseIdle && typed ? typed : a[half][0])
   }
@@ -89,7 +82,6 @@ function chip(d: Devices, name: string, p: Player, tall = false): string {
   const [ok, back] = fam === 'nintendo' ? ['b', 'a'] as const : ['a', 'b'] as const
   if (kind === 'gamepad') return { move: stick('L'), look: stick('R'), pause: padChip('start', fam), ok: padChip(ok, fam), back: padChip(back, fam), tap: padChip('a', fam), alt: padChip('b', fam), zoom: padChip('lt', fam) + padChip('rt', fam), pan: stick('R') }[name]!
   if (kind === 'touch') return { move: flat ? SIDES : finger('move'), look: finger('swipe'), pause: finger('pause'), ok: finger('tap'), back: finger('back'), tap: finger('tap'), alt: finger('tap', 'hold'), zoom: pinch, pan: finger('swipe') }[name]!
-  if (kind === 'remote') return { move: flat ? cross('left') + cross('right') : cross(''), look: cross('left') + cross('right'), pause: REMOTE.back, ok: REMOTE.ok, back: REMOTE.back, tap: REMOTE.ok, alt: '', zoom: REMOTE.chup + REMOTE.chdown, pan: cross('') }[name]!
   // The keys they walk with: the ones used last, or the ones the game left free.
   const { up, left, down, right } = d.keys.walk, n = half === 'right' || (half !== 'left' && (d.keys.arrows && left?.[1] || !left?.[0])) ? 1 : 0, walk = [up, left, down, right].map((k, i) => d.keys.name(k?.[n] /* a game that is only pointed at has no keys to walk */ || ['KeyW', 'KeyA', 'KeyS', 'KeyD'][i]))
   return { move: flat ? key(walk[1]) + key(walk[3]) : tall ? cluster(walk) : `<span class="g-row">${walk.map(key).join('')}</span>`, look: mouse('look'), pause: key('Esc'), ok: key(half === 'left' ? 'Space' : 'Enter'), back: key('Esc'), tap: mouse('mouse0'), alt: mouse('mouse2'), zoom: mouse('wheel'), pan: mouse('drag') }[name]!
@@ -125,8 +117,8 @@ export function help(d: Devices, p: Player): HelpRow[] {
     if (cam?.o.zoom) add('zoom', 'Zoom', 'Pinch')
   } else if (usesLook && (turns || (aimed && d.view.aims(p))) && (kind !== 'keyboard' || keys === 'keys')) add('look', turns ? 'Look' : 'Aim', `Drag on the ${right} side`)
   for (const a of actions) {
-    // What the stick or the device does by itself is not worth a line.
-    if (touch ? !a.touch || (drives && a.touch === 'stick' && (a.name === 'gas' || a.name === 'brake')) : kind === 'remote' && (!a.remote.length || a.remote[0] === 'auto')) continue
+    // What the stick does by itself is not worth a line.
+    if (touch && (!a.touch || (drives && a.touch === 'stick' && (a.name === 'gas' || a.name === 'brake')))) continue
     add(a.name, a.label, a.touch === 'stick' && usesMove ? 'Push the stick all the way' : undefined)
   }
   add('pause', 'Pause'); return rows

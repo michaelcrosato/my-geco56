@@ -30,7 +30,7 @@ game({ title: 'Rounds', controls: { move: true, pointer: true, confirm: true, ca
 } })`
 test('six rounds of every kit leave as much behind as one: nothing', async () => {
   const s = await play(KITS, { tool: { scene: 'ward' } })
-  const round = (name) => s.eval(async (g, name) => { g.over = false; g.go(name, {}, 0); await __geco.run(1.7); const m = g.render.gl.info.memory; let nodes = 0; g.scene.traverse(() => nodes++); return { geometries: m.geometries, textures: m.textures, entities: g.entities.length, nodes, bodies: g.physics.world.bodies.len(), lamps: g.render.lamps.length, page: document.querySelectorAll('*').length } }, name)
+  const round = (name) => s.eval(async (g, name) => { g.over = false; g.go(name, {}, 0); await __geco.run(1.7); const m = g.render.info; let nodes = 0; g.scene.traverse(() => nodes++); return { geometries: m.shapes, textures: m.pictures, entities: g.entities.length, nodes, bodies: g.physics.world.bodies.len(), lamps: g.render.lamps.length, page: document.querySelectorAll('*').length } }, name)
   const most = (a) => Object.fromEntries(Object.keys(a[0]).map((k) => [k, Math.max(...a.map((x) => x[k]))])), names = ['ward', 'board', 'track', 'ring', 'yard'], bad = []
   for (const name of names) { const r = []; for (let i = 0; i < 7; i++) r.push(await round(name)); const first = most(r.slice(1, 4)), last = most(r.slice(4)); for (const k in last) if (last[k] > first[k] + (k === 'nodes' || k === 'entities' || k === 'page' ? 6 : 0)) bad.push(`${name}: ${k} ${r.map((x) => x[k]).join(' ')}`) }
   assert.deepEqual(bad, []); assert.deepEqual(await s.errors(), []); await s.close()
@@ -42,7 +42,7 @@ test('nothing the engine noted about a player lives on in the next round; what t
 })
 test('whoever is taken out of the world takes torch, hands and gun along', async () => {
   const s = await play(`${ROOMS} g.now = () => { const h = g.char = g.character('real_nurse_f', { pos: l.at(2, 2), control: true, camera: 'first', hp: 100 }); h.torch(); h.arm('pistol') }; hero.torch(); hero.arm('pistol')`, HORROR), look = () => s.eval((g) => [g.torches.size, g.render.lamps.filter((l) => l.enabled && l.beam).length, g.scene.children.filter((o) => o.name === 'first person').length])
-  await s.run(0.5); const was = await look(), mem = () => s.eval((g) => { const m = g.render.gl.info.memory; return [m.geometries, m.textures] }), swap = async () => { await s.eval((g) => { g.char.remove(); g.now() }); await s.run(0.4) }; assert.deepEqual(was, [1, 1, 1]); await swap(); assert.deepEqual(await look(), was)
+  await s.run(0.5); const was = await look(), mem = () => s.eval((g) => { const m = g.render.info; return [m.shapes, m.pictures] }), swap = async () => { await s.eval((g) => { g.char.remove(); g.now() }); await s.run(0.4) }; assert.deepEqual(was, [1, 1, 1]); await swap(); assert.deepEqual(await look(), was)
   await swap(); const a = await mem(); for (let i = 0; i < 3; i++) await swap(); const b = await mem(); assert.ok(b[1] <= a[1] && b[0] <= a[0] + 21, `${a} then ${b}`); assert.deepEqual(await s.errors(), []); await s.close()
 })
 test('a fire burns in the second round as in the first, also when the round brings new effects of its own', async () => {

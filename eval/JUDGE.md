@@ -11,7 +11,7 @@ Score each game 1 to 10 on each line (5 = a decent free web game, 7 = could be s
 4. **Content**: how much of the brief is there and how rich it is.
 5. **Sound**: music and effects as far as measured: present, varied, fitting, levels.
 6. **Interface**: title, menus, help, HUD, pause, settings, results; clear and good looking.
-7. **Devices**: touch, keyboard and mouse, controller; phone and TV sizes.
+7. **Devices**: touch, keyboard and mouse, controller; phone and computer sizes.
 8. **Soundness**: no bugs, no errors, no stuck states, smooth.
 
 Then say which game you would rather own and recommend, and how clear the difference is: `same`, `slight`, `clear` or `huge`.

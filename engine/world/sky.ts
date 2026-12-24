@@ -197,9 +197,10 @@ export class Sky {
   /** @internal Makes the parts that paint fit the current quality. */
   ready() {
     const { g } = this, q = g.render.quality.name; if (q === this.quality) return
-    this.bakery?.dispose(); this.heavens?.dispose(); this.quality = q; this.shown = this.coming = undefined; this.spaced = false; this.u.tCloudA.value = this.u.tCloudB.value = null
+    this.bakery?.dispose(); this.heavens?.dispose(); this.quality = q; this.shown = this.coming = undefined; this.spaced = false; this.shade = -1; this.u.tCloudA.value = this.u.tCloudB.value = null
     this.bakery = new Bakery(g.render.pipeline, g.render.software ? BAKES.sketch : BAKES[q] ?? BAKES.high, this.u); this.heavens = new Heavens(this.u, () => this.bakery.volume, q === 'low' ? 1400 : 2800)
   }
+  /** @internal Paints everything once more: the graphics card is another one. */ renew() { this.quality = '' }
   /** @internal */ frame(dt: number) {
     if (!this.live) return; const { g, s, now, u } = this, r = g.render, G = GLOBALS, out = this.open
     // Under a lamp the scene may be a table top: follow how far the camera has ever been from what it looks at.
@@ -312,4 +313,5 @@ export const skyPlugin: Plugin = {
   tick(_g, dt) { sky?.tick(dt) },
   frame(_g, dt) { sky?.frame(dt) },
   sceneEnd() { sky?.stop() },
+  card() { sky?.renew() },
 }

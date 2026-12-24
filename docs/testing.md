@@ -12,9 +12,9 @@ A minute of play takes a second or two, and every run plays out the same way. Al
 | `./geco play game --auto --each levels --seeds 1-3` | the computer plays: who won, when, killed by what, stuck where, what each kind of enemy costs. Games of building are played by a careful and a clumsy builder on every difficulty. `--seconds 180` for each run; a script given as well runs first |
 | `./geco shot game --at 1,8,20 --view 0,20,18:0,0,0` | an untouched run, the camera put somewhere (from:at), `--eval "g.state"` prints something |
 | `./geco test game [part of a name]` | only the tests |
-| `./geco build game --out game.html` | writes the file and proves it offline, in real time, with a real mouse and finger: start time, frames per second, errors, one picture |
+| `./geco build game --out game.html` | writes the file and proves it offline, in real time, with a real mouse and keys, a finger and a controller: start time, frames per second, errors, one picture |
 
-`check play shot` also take `--scene cave` `--params '{"level":3}'` `--seed 7` `--quality low` `--out file.jpg` `--large`; `play test`: `--limit 90`, seconds of real time. Devices: desktop phone portrait tablet tv.
+`check play shot` also take `--scene cave` `--params '{"level":3}'` `--seed 7` `--quality low` `--out file.jpg` `--large`; `play test`: `--limit 90`, seconds of real time. Devices: desktop phone portrait tablet.
 
 ## Scripts
 The inside of an async function with `t` (the pilot) and `g` (the game). They start in the scene `play`, not on the title.

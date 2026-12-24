@@ -174,12 +174,12 @@ export class Battle {
   }
   private press(i: number, finger: boolean) {
     const r = this.rules, u = this.sel, g = this.g; if (i < 0) { this.armed = -1; if (finger) { this.hover = -1; this.stale = true } return } const v = r.on(i)
-    if (!this.ab && v && v.side === r.S.side && v !== u) { this.pickUnit(v.id); this.hover = i; return } if (u && v === u && !this.ab && this.keys && /remote|gamepad/.test(g.ui.nav.hand)) { this.openBar(); return }
+    if (!this.ab && v && v.side === r.S.side && v !== u) { this.pickUnit(v.id); this.hover = i; return } if (u && v === u && !this.ab && this.keys && g.ui.nav.hand === 'gamepad') { this.openBar(); return }
     const o = this.intent(i); if (finger && this.armed !== i) { this.hover = i; this.armed = i; this.stale = true; g.sfx?.('ui_move', { volume: 0.4 }); return }
     if (!o) { if (this.ab) { const no = u && r.aims(u, r.abilities[this.ab]).length ? 'Out of reach' : 'Nobody within reach'; g.sfx?.('ui_error'); this.hud.hint(no); this.hinted = g.time + 1.2; this.ab = ''; this.stale = true } else if (v && v.side !== r.S.side && u) { const b = r.basic(u); this.hud.hint((b && r.blocked(u, b)) || 'Too far away this turn'); this.hinted = g.time + 1.4; g.sfx?.('ui_error') } return }
     g.sfx?.('ui_ok', { volume: 0.6 }); this.armed = -1; this.sure = false; if (o.use && !r.abilities[o.use].free) this.ab = ''; else if (o.use) this.ab = ''; this.say({ o })
   }
-  /** With a remote or controller: the buttons at the foot become a menu. */
+  /** With a controller: the buttons at the foot become a menu. */
   private openBar() { const ui = this.g.ui, l = this.hud.buttons(); if (!l.length || this.menuOpen) return; for (const b of l) { b.dataset.f = ''; b.addEventListener('pick', () => { close(); b.click() }, { once: true }) } const layer = ui.nav.open({ el: this.hud.el, at: null, light: true, back: () => close() } as any, l[0]), close = () => { if (!this.menuOpen) return; this.menuOpen = undefined; ui.nav.close(layer); for (const b of l) { delete b.dataset.f; b.classList.remove('on') } this.stale = true }; this.menuOpen = close }
 
   // ---- what is shown before anything is done

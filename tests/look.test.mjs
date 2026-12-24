@@ -7,7 +7,7 @@ import { play } from './harness.mjs'
 test('grass and flowers reach every lens: an overhead camera far away sees the same meadow as a person, within the budget', async () => {
   for (const quality of ['low', 'high']) {
     const s = await play(`const w = g.state.w = g.world({ biome: 'meadow', landmarks: false }), y = g.groundAt(0, 14); g.state.eye = () => g.camera.look([0, y + 1.7, 8], [0, y, 14], 58); g.state.iso = () => g.camera.look([0, y + 22, -12], [0, y, 14], 24); g.state.eye()`, { tool: { quality } })
-    const see = (view) => s.eval(async (g, view) => { g.state[view](); await __geco.run(0.1); const w = g.state.w, i = g.render.gl.info.render; return { calls: i.calls, tris: i.triangles, fields: w.fields.map((f) => f.triangles), mid: w.fields.map((f) => f.rings.findIndex((r) => r.n > 0)) } }, view)
+    const see = (view) => s.eval(async (g, view) => { g.state[view](); await __geco.run(0.1); const w = g.state.w, i = g.render.info; return { calls: i.calls, tris: i.triangles, fields: w.fields.map((f) => f.triangles), mid: w.fields.map((f) => f.rings.findIndex((r) => r.n > 0)) } }, view)
     const eye = await see('eye'), iso = await see('iso'), most = quality === 'low' ? [80, 220000] : [160, 1000000]
     for (const [n, v] of [['eye', eye], ['iso', iso]]) { assert.ok(v.fields.every((t) => t > 0), `${quality} ${n}: a kind of plant is missing: ${v.fields}`); assert.ok(v.calls <= most[0] && v.tris <= most[1], `${quality} ${n}: ${v.calls} calls, ${v.tris} triangles`) }
     assert.ok(iso.mid.every((l) => l < 3), `${quality}: overhead, the plants are drawn as if they were far away: rings ${iso.mid}`); assert.deepEqual(await s.errors(), []); await s.close()

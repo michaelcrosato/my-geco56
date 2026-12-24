@@ -14,9 +14,8 @@ export const DEVICES = {
   phone: { width: 844, height: 390, touch: true, dpr: 2, ua: 'Mozilla/5.0 (Linux; Android 16; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36' },
   portrait: { width: 390, height: 844, touch: true, dpr: 2, ua: 'Mozilla/5.0 (Linux; Android 16; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36' },
   tablet: { width: 1024, height: 768, touch: true, dpr: 1 },
-  tv: { width: 1920, height: 1080, ua: 'Mozilla/5.0 (SMART-TV; LINUX; Tizen 8.0) AppleWebKit/537.36 (KHTML, like Gecko) Version/8.0 TV Safari/537.36' },
 }
-// GECO_GPU=software draws with the processor even where there is a graphics card, to see what a machine without one sees.
+// GECO_GPU=software draws with the processor even where there is a graphics card, to see what a machine without one sees; GECO_GPU=card takes nothing less than a card.
 const FORCED = process.env.GECO_GPU === 'software', cacheFile = path.join(ROOT, '.cache', FORCED ? 'browser2-software.json' : 'browser2.json')
 function candidates() {
   const list = []
@@ -46,14 +45,15 @@ async function start(x) {
 }
 async function launch() {
   const own = !!process.env.GECO_BROWSER; let saved, last = ''; try { saved = JSON.parse(fs.readFileSync(cacheFile, 'utf8')) } catch { /* first run */ }
-  if (saved && fs.existsSync(saved.exe) && !own) try { return await start(saved) } catch { /* look again */ }
+  if (saved && fs.existsSync(saved.exe) && !own && !(saved.gpu === 'software' && process.env.GECO_GPU === 'card')) try { return await start(saved) } catch { /* look again */ }
   const exes = candidates()
-  for (const ways of [card() ? CARD : [], [SOFT]]) for (const exe of exes) for (const args of ways) { let b; try {
+  for (const ways of [card() ? CARD : [], process.env.GECO_GPU === 'card' ? [] : [SOFT]]) for (const exe of exes) for (const args of ways) { let b; try {
     b = await start({ exe, args }); const p = await b.newPage(); await p.goto(pathToFileURL(path.join(import.meta.dirname, 'blind.js')).href) // only a page of its own sees WebGPU, not an empty one
     const name = await p.evaluate(async () => { const a = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' }).catch(() => null), i = a?.info; return i ? i.isFallbackAdapter ? 'software' : [i.vendor, i.architecture, i.description].filter(Boolean).join(' ') || 'graphics card' : '' }), soft = /software|swiftshader|llvmpipe/i.test(name)
     await p.close(); if (!name || soft && args !== SOFT) { await b.close(); continue }
     b.gpu = soft ? 'software' : name; if (!own) { fs.mkdirSync(path.dirname(cacheFile), { recursive: true }); fs.writeFileSync(cacheFile, JSON.stringify({ exe, args, gpu: b.gpu })) } return b
   } catch (e) { last = String(e).split('\n')[0]; await b?.close().catch(() => {}) } }
+  if (exes.length && !last && process.env.GECO_GPU === 'card') throw new UsageError('No browser here reaches a graphics card.', 'Leave out GECO_GPU=card: then the processor draws.')
   throw new UsageError(exes.length ? `A browser was found but did not start: ${last}` : 'No browser was found.', 'Run ./setup once; it installs one.')
 }
 let over = false
@@ -95,7 +95,7 @@ async function open(built, { device = 'desktop', tool = {}, page: size, query = 
   const spy = live ? null : await ctx.newCDPSession(page), files = new Map(); spy?.on('Debugger.scriptParsed', (e) => { files.set(e.scriptId, e.url) }); await spy?.send('Debugger.enable', { maxScriptsCacheSize: 0 }) // so that an endless loop can be stopped and found
   page.on('console', (m) => { const t = m.type(); if (t === 'log' || t === 'info') log.push(m.text()); else if ((t === 'error' || t === 'warning') && !/GL Driver Message \(OpenGL, Performance|extension not supported/.test(m.text())) complaints.push(m.text().slice(0, 600)) }); page.on('pageerror', (e) => log.push('PAGE ERROR ' + (e.stack ?? e.message)))
   const cat = loadCatalog(), catalog = { ...Object.fromEntries(cat.kinds.map((k) => [k, cat.names(k)])), icon: Object.keys(cat.icons) }
-  await page.addInitScript((t) => { window.__GECO_TOOL = t }, { hold: !live, seed: 7, mute: true, device, quality: b.gpu === 'software' ? 'low' : device === 'desktop' || device === 'tv' ? 'high' : 'medium', catalog, ...tool })
+  await page.addInitScript((t) => { window.__GECO_TOOL = t }, { hold: !live, seed: 7, mute: true, device, quality: b.gpu === 'software' ? 'low' : device === 'desktop' ? 'high' : 'medium', catalog, ...tool })
   await page.goto(pathToFileURL(built.file).href + query, { waitUntil: 'commit' })
   /** Where the game's code is just now: 'main.ts:42  while (true) {'. Empty if it is not in the game's code. stop: ends what is running. */
   let asks; spy?.on('Debugger.paused', (at) => { if (asks) asks(at); else spy.send('Debugger.resume').catch(() => {}) }) // a pause that comes late, after a long piece of drawing: nobody waits for it, and the game must go on

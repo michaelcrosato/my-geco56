@@ -1,10 +1,10 @@
-// Moving through menus with anything: arrow keys, WASD, a TV remote, controllers, a mouse or a finger.
+// Moving through menus with anything: arrow keys, WASD, controllers, a mouse or a finger.
 import type { Player } from '../input/input'
 import type { Ui } from './ui'
 
 export type Move = 'up' | 'down' | 'left' | 'right' | 'ok' | 'back' | 'start' | 'prev' | 'next' | 'other'
-export type Hand = 'keyboard' | 'gamepad' | 'touch' | 'mouse' | 'remote'
-/** Where a press came from. id is 'keys', 'keys:left', 'keys:right', 'pad:0', 'touch', 'touch:2' or 'remote', as the input module names them. */
+export type Hand = 'keyboard' | 'gamepad' | 'touch' | 'mouse'
+/** Where a press came from. id is 'keys', 'keys:left', 'keys:right', 'pad:0', 'touch' or 'touch:2', as the input module names them. */
 export interface From { hand: Hand; id: string; /** The key, where it means nothing in menus. */ key?: string }
 /** One open screen, or one player's part of it. */
 export interface Layer {
@@ -32,7 +32,7 @@ export class Nav {
   /** The last press: who is in the lobby first. */ from: From = { hand: 'keyboard', id: 'keys' }
   private mx = -1; private my = -1; private buttons = -1
   constructor(readonly ui: Ui) {
-    this.hand = ui.tv ? 'remote' : ui.touch ? 'touch' : 'keyboard'
+    this.hand = ui.touch ? 'touch' : 'keyboard'
     // "Press anything": keys that mean nothing in menus. And while someone types, Enter and Escape still work.
     addEventListener('keydown', (e) => {
       if (!this.top || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return
@@ -68,7 +68,7 @@ export class Nav {
 
   open(layer: Layer, first?: HTMLElement | null) {
     const p = this.ui.shell.pausing?.layer, i = p && !layer.own ? this.layers.indexOf(p) : -1; if (i >= 0) this.layers.splice(i, 0, layer); else this.layers.push(layer); this.ui.shell.under(); layer.born = this.ui.g.clock.tick
-    if (!layer.loose) layer.stop = (this.ui.g.inputs as any).menu?.((key: string, p: Player | undefined, device: any) => { const id = String(device?.id ?? 'keys'); this.press(key === 'alt' ? 'other' : key as Move, { id, hand: id.startsWith('pad') ? 'gamepad' : id === 'touch' || id === 'remote' ? id : 'keyboard' }, false, p) }, { player: layer.player })
+    if (!layer.loose) layer.stop = (this.ui.g.inputs as any).menu?.((key: string, p: Player | undefined, device: any) => { const id = String(device?.id ?? 'keys'); this.press(key === 'alt' ? 'other' : key as Move, { id, hand: id.startsWith('pad') ? 'gamepad' : id === 'touch' ? 'touch' : 'keyboard' }, false, p) }, { player: layer.player })
     this.ui.gate(); const el = first ?? layer.el.querySelector<HTMLElement>('[data-first]') ?? this.items(layer)[0]; if (el) this.focus(el, true)
     return layer
   }

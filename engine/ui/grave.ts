@@ -32,7 +32,7 @@ export const GRAVE_CSS = /* css */`
 .grave .ui-toast{font-size:14.5t;font-weight:500;padding:6u 14u 6u 10u;border-radius:0;box-shadow:none}.grave .ui-toast .ic{font-size:16u}
 .grave .ui-sub{background:rgba(4,4,4,.36);color:#ddd4c2;font-weight:500;font-size:18t;padding:5u 13u;border-radius:0}.grave .ui-sub b{color:#bfa98a;font-weight:600}
 .grave .phone .ui-sub{font-size:16px}
-/* across the room, and in the hand: as large as the subtitles of a film */.tv .ui-sub,.grave .tv .ui-sub{font-size:calc(var(--g-vh)*1px/25)}.tv .h-prompt,.tv .h-goal,.tv .h-hint,.tv .ui-toast,.tv .ui-caps i,.grave .tv .h-prompt,.grave .tv .h-goal,.grave .tv .h-hint,.grave .tv .ui-toast{font-size:calc(var(--g-vh)*1px/29)}
+/* in the hand: as large as the subtitles of a film */
 .phone .ui-sub{font-size:16px;line-height:1.28;max-width:min(38em,64vw);padding:3px 10px;margin-bottom:6px;max-height:calc(var(--g-vh,390)*1px/6);overflow:hidden}
 .phone .h-goal{font-size:15px;max-width:36vw;max-height:calc(var(--g-vh,390)*1px/6);overflow:hidden}
 .h-prompt .ring{position:relative;display:inline-flex}.h-prompt .ring::after{content:'';position:absolute;inset:-5u;border-radius:50%;background:conic-gradient(var(--g-hot) calc(var(--k,0)*360deg),rgba(255,255,255,.2) 0);-webkit-mask-image:radial-gradient(closest-side,transparent calc(100% - 3.5u),#000 calc(100% - 3u));mask-image:radial-gradient(closest-side,transparent calc(100% - 3.5u),#000 calc(100% - 3u))}

@@ -5034,7 +5034,7 @@
     {
      "name": "picker",
      "sig": "picker(o: PickerOptions): Picker",
-     "doc": "Lets the players choose things in the world with mouse, touch, controller, keys or remote. Highlights the one under each player's pointer.",
+     "doc": "Lets the players choose things in the world with mouse, touch, controller or keys. Highlights the one under each player's pointer.",
      "file": "engine/kit/choose.ts"
     },
     {
@@ -5573,6 +5573,11 @@
      "doc": "Gives the first and the last pass of a picture the task of looking at the clock."
     },
     {
+     "name": "clockNow",
+     "sig": "clockNow: number",
+     "doc": "Seconds since the scene began, as the renderer says, and the shaders of materials that were first asked for later than a second into it: on a player's machine such a thing shows up a moment late."
+    },
+    {
      "name": "compile",
      "sig": "compile(name: string, text: string, where: string): Program",
      "doc": "Translates a finished WGSL text, once however often it is asked for."
@@ -5628,6 +5633,11 @@
      "doc": "The lamps of this picture, and which of them reach which part of it."
     },
     {
+     "name": "late",
+     "sig": "late: Map<string, number>",
+     "doc": ""
+    },
+    {
      "name": "layout",
      "sig": "layout(entries: GPUBindGroupLayoutEntry[]): GPUBindGroupLayout",
      "doc": ""
@@ -5641,6 +5651,11 @@
      "name": "mostLamps",
      "sig": "mostLamps: number",
      "doc": "How many lamps a picture can have at all."
+    },
+    {
+     "name": "names",
+     "sig": "names(): string[]",
+     "doc": "Their names, in the order in which they were put together."
     },
     {
      "name": "next",
@@ -5678,6 +5693,11 @@
      "doc": "Writes what has changed of things and bones since the last time."
     },
     {
+     "name": "sent",
+     "sig": "sent()",
+     "doc": "Counts what was handed over as one picture under way."
+    },
+    {
      "name": "shaders",
      "sig": "shaders: number",
      "doc": "How many different shaders there are."
@@ -5691,6 +5711,11 @@
      "name": "slot",
      "sig": "slot(n?: number): number",
      "doc": "Room for a thing, or for so many side by side."
+    },
+    {
+     "name": "start",
+     "sig": "start()",
+     "doc": "Begins on the card's device: at first, and again when the old one was lost and another took its place. Then whatever only the card had is gone. Geometries, pictures of materials and shaders are sent when they are next needed."
     },
     {
      "name": "submit",
@@ -5711,6 +5736,11 @@
      "name": "unslot",
      "sig": "unslot(at: number, n?: number)",
      "doc": ""
+    },
+    {
+     "name": "waiting",
+     "sig": "waiting: number",
+     "doc": "Pictures that the card has been given and has not finished."
     },
     {
      "name": "wear",
@@ -6504,7 +6534,7 @@
     {
      "name": "move",
      "sig": "move: { x: number; y: number }",
-     "doc": "The move stick: x to the right, y forward, each -1..1. In a pointer game, reading it says that your code steps through things with it: stick, arrows and remote then move no cursor."
+     "doc": "The move stick: x to the right, y forward, each -1..1. In a pointer game, reading it says that your code steps through things with it: stick and arrows then move no cursor."
     },
     {
      "name": "pitch",
@@ -6625,7 +6655,7 @@
     {
      "name": "menu",
      "sig": "menu(fn: MenuFn | null, o?: InputMenuOptions): () => void",
-     "doc": "Opens a menu for every kind of device. Until you call the function it gives back, the game gets no input and the mouse is free, and fn hears 'up' 'down' 'left' 'right' 'ok' 'back' 'start' 'prev' 'next' 'alt' from keys, controllers and remotes, with the player and the device. Mouse and touch use the page as usual. With inside, the buttons in that element are chosen and pressed for you, and fn only hears the rest. With player, only that player is in the menu."
+     "doc": "Opens a menu for every kind of device. Until you call the function it gives back, the game gets no input and the mouse is free, and fn hears 'up' 'down' 'left' 'right' 'ok' 'back' 'start' 'prev' 'next' 'alt' from keys and controllers, with the player and the device. Mouse and touch use the page as usual. With inside, the buttons in that element are chosen and pressed for you, and fn only hears the rest. With player, only that player is in the menu."
     },
     {
      "name": "most",
@@ -6675,7 +6705,7 @@
     {
      "name": "stepping",
      "sig": "stepping: boolean",
-     "doc": "A pointer game whose code steps from thing to thing with the stick, as g.grid, g.picker and g.wheel do. Otherwise controllers and remotes get a cursor."
+     "doc": "A pointer game whose code steps from thing to thing with the stick, as g.grid, g.picker and g.wheel do. Otherwise controllers get a cursor."
     },
     {
      "name": "taps",
@@ -8884,6 +8914,11 @@
    "doc": "A part of the engine, or one of your own. Every feature is one of these: install() adds methods to g, the hooks run at the right moments.",
    "members": [
     {
+     "name": "card",
+     "sig": "card(g: Game): void | Promise<void>",
+     "doc": "The graphics card was lost and another took its place: paint again what only the old one had, and what Sheet.again does not bring back by itself."
+    },
+    {
      "name": "draw",
      "sig": "draw(g: Game, dt: number)",
      "doc": "Draws the frame. The renderer does this; other parts rarely need it."
@@ -9526,6 +9561,11 @@
      "doc": "While modules move to WebGPU: takes every call and does nothing."
     },
     {
+     "name": "gone",
+     "sig": "gone: boolean",
+     "doc": "The card is lost, and another has not taken its place yet."
+    },
+    {
      "name": "gpu",
      "sig": "gpu: Gpu",
      "doc": "The graphics card: its device, buffers and pictures."
@@ -9542,8 +9582,8 @@
     },
     {
      "name": "info",
-     "sig": "info: { triangles: number; shaders: number; pictures: number; shapes: number; mb: number; ms: number; calls: number; things: number; passes: number; }",
-     "doc": "What the last picture cost: draw calls, triangles, things and passes; shaders, pictures and shapes that are on the graphics card, the megabytes of the pictures, and the milliseconds the card worked on it (0 where it does not say)."
+     "sig": "info: { triangles: number; shaders: number; pictures: number; shapes: number; late: string[]; mb: number; ms: number; calls: number; things: number; passes: number; }",
+     "doc": "What the last picture cost: draw calls, triangles, things and passes; shaders, pictures and shapes that are on the graphics card, late: names of shaders first needed in the middle of play, the megabytes of the pictures, and the milliseconds the card worked on it (0 where it does not say)."
     },
     {
      "name": "lamps",
@@ -10348,7 +10388,7 @@
     {
      "name": "again",
      "sig": "again: () => void",
-     "doc": "Paints it anew."
+     "doc": "Paints it anew: when what it shows has changed, and when the card was lost and another one took its place."
     },
     {
      "name": "card",
@@ -13008,11 +13048,6 @@
     {
      "name": "touch",
      "sig": "touch: boolean",
-     "doc": ""
-    },
-    {
-     "name": "tv",
-     "sig": "tv: boolean",
      "doc": ""
     },
     {
@@ -20415,7 +20450,7 @@
     "inside": {
      "type": "HTMLElement",
      "optional": true,
-     "doc": "Arrows, sticks and remotes choose among the buttons in this element, and OK presses the one that is lit."
+     "doc": "Arrows and sticks choose among the buttons in this element, and OK presses the one that is lit."
     },
     "player": {
      "type": "Player",
@@ -26442,7 +26477,7 @@
    "doc": "",
    "props": {
     "device": {
-     "type": "'portrait' | 'desktop' | 'phone' | 'tablet' | 'tv'",
+     "type": "'portrait' | 'desktop' | 'phone' | 'tablet'",
      "optional": true,
      "doc": ""
     },
@@ -27979,7 +28014,7 @@
     "auto": {
      "type": "boolean | 'touch'",
      "optional": true,
-     "doc": "Holds the accelerator by itself. Default 'touch': only for players on a touch screen or with a TV remote."
+     "doc": "Holds the accelerator by itself. Default 'touch': only for players on a touch screen."
     },
     "power": {
      "type": "number",
@@ -28069,7 +28104,7 @@
     "autofire": {
      "type": "boolean | 'touch'",
      "optional": true,
-     "doc": "Fires its guns by itself when the nose is on a target. Default 'touch': for players on a touch screen or with a TV remote."
+     "doc": "Fires its guns by itself when the nose is on a target. Default 'touch': for players on a touch screen."
     },
     "hud": {
      "type": "boolean",
@@ -29065,7 +29100,7 @@
    "doc": ""
   },
   "InputDevice": {
-   "is": "'bot' | 'touch' | 'keyboard' | 'gamepad' | 'remote' | 'online'",
+   "is": "'bot' | 'touch' | 'keyboard' | 'gamepad' | 'online'",
    "doc": ""
   },
   "Inside": {

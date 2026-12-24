@@ -29,6 +29,6 @@ export async function play(body, { config = '', imports = '', before = '', devic
     /** Evaluates a function in the page; g is the game. */ eval: async (fn, arg) => { await alive(); return s.page.evaluate(`(${String(fn)})(window.__geco.g, ${JSON.stringify(arg) ?? 'undefined'})`) },
     /** Texts of all errors (and warnings if asked). */ errors: async (warnings = false) => (await s.problems()).filter((p) => warnings || p.level === 'error').map((p) => p.text),
     shot: (file) => s.page.screenshot({ path: file }),
-    /** Ends the game, after what it still has to draw: the next test should not have to wait for that. */ close: async () => { if (slow) await s.page.evaluate(() => { const c = window.__geco.g.render.gl.getContext(); c.bindFramebuffer(c.FRAMEBUFFER, null); c.readPixels(0, 0, 1, 1, c.RGBA, c.UNSIGNED_BYTE, new Uint8Array(4)) }).catch(() => {}); await s.close() },
+    /** Ends the game, after what it still has to draw: the next test should not have to wait for that. */ close: async () => { if (slow) await s.page.evaluate(() => window.__geco.g.render.gpu.device.queue.onSubmittedWorkDone()).catch(() => {}); await s.close() },
   }
 }

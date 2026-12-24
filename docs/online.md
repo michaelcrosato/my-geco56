@@ -69,7 +69,7 @@ The built-in one offers `menu.modes`, `menu.levels` and `menu.picks`. To make yo
 | `g.net.watch((what, who) => redraw())` `g.net.leave()` | news; out |
 
 ## Phones as controllers
-At a web address, a TV offers "Phones as controllers": phones that scan the code show your touch buttons and steer the menus. `await g.net.openPads()` does it from code.
+At a web address, *Play online* on a computer offers "Phones as controllers": phones that scan the code show your touch buttons and steer the menus. `await g.net.openPads()` lets them in from code and gives the four letters, also in a game without online play.
 
 ## Connection
 Players connect directly; free public services introduce them with sealed messages. Only typed names and input are sent. Where networks forbid direct lines, those services carry the game, half a second late. For a popular game: `node tools/relay.mjs` on any server, and `relay: 'wss://your.server'`. Without internet: `node tools/relay.mjs games/x/dist/x.html` serves both to everyone in the house.

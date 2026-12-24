@@ -3,7 +3,7 @@
 For whoever goes on with the engine. How it is put together: [CONTRACT.md](CONTRACT.md). How it is measured: the README and `eval/`.
 
 ## Never tried
-- A real phone, a real TV, Safari, a real controller, online play between two homes. Everything ran in Chrome on one computer that pretended to be those devices.
+- A real phone, Safari, a real controller, online play between two homes. Everything ran in Chrome on one computer that pretended to be those devices.
 - Sound was measured (levels, onsets, pitch), never heard by anybody: music, effects and the spoken voices need a pair of ears.
 - No person has played a game made with it from start to end.
 

@@ -45,16 +45,23 @@ struct Out { @builtin(position) at: vec4f, @location(0) uv: vec2f }
 
 /** A picture that only the card has: something to draw on and to wear, with no pixels here. Any material can use it as a texture. */
 export class Sheet extends Texture {
-  declare card: Pic; readonly isSheet = true; /** To draw on. */ readonly faces: GPUTextureView[] = []; /** Paints it anew. */ again?: () => void
-  constructor(readonly tex: GPUTexture, readonly w: number, readonly h: number, /** What it is made of. */ readonly made: GPUTextureFormat, readonly samples: number, private gone: () => void) { super(); this.name = tex.label; this.generateMipmaps = false }
+  declare card: Pic; readonly isSheet = true; tex!: GPUTexture; /** To draw on. */ readonly faces: GPUTextureView[] = []
+  /** Paints it anew: when what it shows has changed, and when the card was lost and another one took its place. */ again?: () => void; /** @internal makes the empty picture on the card */ anew!: () => void
+  constructor(label: string, readonly w: number, readonly h: number, /** What it is made of. */ readonly made: GPUTextureFormat, readonly samples: number, private gone: () => void) { super(); this.name = label; this.generateMipmaps = false }
   override dispose() { super.dispose(); this.gone() }
 }
 
 export class Pictures {
   private held = new WeakMap<Texture, Held>(); private targets = new WeakMap<RenderTarget, Canvas & { key: string; own: GPUTexture[] }>(); private samplers = new Map<string, GPUSampler>(); private halvers = new Map<string, GPURenderPipeline>(); private module?: GPUShaderModule
-  private trash: { destroy(): void }[] = []; private filterable: boolean
+  private trash: { destroy(): void }[] = []; private filterable!: boolean; private readonly sheets = new Set<Sheet>(); device!: GPUDevice; private standIn = false
   /** How many pictures are on the card now, and their bytes. */ count = 0; bytes = 0; /** Makes pictures from files a quarter of their size, where the card can read them so. */ packer?: Packer
-  constructor(readonly device: GPUDevice, /** WebGL2 plays the device. */ private standIn = false) { this.filterable = device.features.has('float32-filterable') }
+  constructor(device: GPUDevice, standIn = false) { this.start(device, standIn) }
+  /** Begins on a device; again when the last one was lost. Sheets are made anew, empty; pictures of materials are sent when they are next needed. standIn: WebGL2 plays the device. */
+  start(device: GPUDevice, standIn = false) {
+    this.device = device; this.standIn = standIn; this.filterable = device.features.has('float32-filterable'); this.held = new WeakMap(); this.targets = new WeakMap(); this.samplers.clear(); this.halvers.clear(); this.module = undefined; this.trash = []; this.count = this.bytes = 0; for (const s of this.sheets) s.anew()
+  }
+  /** Paints all sheets once more, in the order in which they were made. */
+  repaint() { for (const s of [...this.sheets]) s.again?.() }
   /** A new picture. seen: how shaders look at it; WebGL2 has to know that from the start. */
   make(d: GPUTextureDescriptor, seen: GPUTextureViewDimension): GPUTexture { return this.device.createTexture(this.standIn ? { ...d, textureBindingViewDimension: seen } as GPUTextureDescriptor : d) }
   private tally(t: GPUTexture, k = 1) { this.count += k; this.bytes += k * sizeOf(t) }
@@ -159,10 +166,14 @@ export class Pictures {
   private forget(c: { own: GPUTexture[] }) { for (const t of c.own) { this.tally(t, -1); this.later(t) } }
   /** A new sheet. dim says how shaders see it. */
   sheet(label: string, w: number, h: number, format: GPUTextureFormat, o: { samples?: 1 | 4; mips?: number; layers?: number; dim?: GPUTextureViewDimension; compare?: boolean; hard?: boolean; storage?: boolean; repeat?: boolean; aniso?: number } = {}): Sheet {
-    const { samples = 1, mips = 1, layers = 1, dim = layers > 1 ? '2d-array' : '2d' } = o, deep = dim === '3d', wrap = o.repeat ? RepeatWrapping : ClampToEdgeWrapping, depth = format.startsWith('depth'), tex = this.make({ label, size: [w, h, layers], format, dimension: deep ? '3d' : '2d', sampleCount: samples, mipLevelCount: mips, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | (samples > 1 ? 0 : GPUTextureUsage.COPY_SRC | (depth ? 0 : GPUTextureUsage.COPY_DST)) | (o.storage ? GPUTextureUsage.STORAGE_BINDING : 0) }, dim); this.tally(tex)
-    const s = new Sheet(tex, w, h, format, samples, () => { this.tally(tex, -1); this.later(tex) }), multi = samples > 1, sample = multi && !depth ? 'unfilterable-float' : sampleOf(format, this.filterable), soft = sample === 'float' && !o.hard || !!o.compare
-    s.card = { tex, view: tex.createView({ dimension: dim, ...(depth ? { aspect: 'depth-only' as const } : {}) }), sampler: this.sampler({ wrapS: wrap, wrapT: wrap, wrapR: wrap, magFilter: soft ? LinearFilter : NearestFilter, minFilter: soft ? mips > 1 ? LinearMipmapLinearFilter : LinearFilter : NearestFilter, anisotropy: o.aniso, compareFunction: o.compare ? 515 : null }), type: multi ? depth ? 'texture_depth_multisampled_2d' : 'texture_multisampled_2d<f32>' : typeOf(dim, sample), sample, dim, compare: !!o.compare, multi, stamp: stamp() }
-    for (let i = 0; i < mips; i++) if (deep) s.faces.push(tex.createView({ dimension: '3d', baseMipLevel: i, mipLevelCount: 1 })); else for (let l = 0; l < layers; l++) s.faces.push(tex.createView({ dimension: '2d', baseMipLevel: i, mipLevelCount: 1, baseArrayLayer: l, arrayLayerCount: 1 })); return s
+    const { samples = 1, mips = 1, layers = 1, dim = layers > 1 ? '2d-array' : '2d' } = o, deep = dim === '3d', wrap = o.repeat ? RepeatWrapping : ClampToEdgeWrapping, depth = format.startsWith('depth'), multi = samples > 1
+    const s: Sheet = new Sheet(label, w, h, format, samples, () => { if (this.sheets.delete(s)) { this.tally(s.tex, -1); this.later(s.tex) } })
+    s.anew = () => {
+      const tex = s.tex = this.make({ label, size: [w, h, layers], format, dimension: deep ? '3d' : '2d', sampleCount: samples, mipLevelCount: mips, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | (samples > 1 ? 0 : GPUTextureUsage.COPY_SRC | (depth ? 0 : GPUTextureUsage.COPY_DST)) | (o.storage ? GPUTextureUsage.STORAGE_BINDING : 0) }, dim), sample = multi && !depth ? 'unfilterable-float' : sampleOf(format, this.filterable), soft = sample === 'float' && !o.hard || !!o.compare; this.tally(tex)
+      s.card = { tex, view: tex.createView({ dimension: dim, ...(depth ? { aspect: 'depth-only' as const } : {}) }), sampler: this.sampler({ wrapS: wrap, wrapT: wrap, wrapR: wrap, magFilter: soft ? LinearFilter : NearestFilter, minFilter: soft ? mips > 1 ? LinearMipmapLinearFilter : LinearFilter : NearestFilter, anisotropy: o.aniso, compareFunction: o.compare ? 515 : null }), type: multi ? depth ? 'texture_depth_multisampled_2d' : 'texture_multisampled_2d<f32>' : typeOf(dim, sample), sample, dim, compare: !!o.compare, multi, stamp: stamp() }
+      s.faces.length = 0; for (let i = 0; i < mips; i++) if (deep) s.faces.push(tex.createView({ dimension: '3d', baseMipLevel: i, mipLevelCount: 1 })); else for (let l = 0; l < layers; l++) s.faces.push(tex.createView({ dimension: '2d', baseMipLevel: i, mipLevelCount: 1, baseArrayLayer: l, arrayLayerCount: 1 }))
+    }
+    s.anew(); this.sheets.add(s); return s
   }
   /** Reads pixels back. They arrive a moment later. Rows run from the top. */
   async read(tex: GPUTexture, x = 0, y = 0, w = tex.width, h = tex.height, layer = 0): Promise<Uint8Array<ArrayBuffer>> {

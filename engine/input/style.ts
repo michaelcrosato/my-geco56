@@ -1,7 +1,7 @@
 // The look of everything the input system draws. Colours and fonts come from the interface theme; on touch buttons 1em is 10 pixels of a normal phone.
 const INK = '#1a202c'
 export const STYLE = `
-/* chips: keycaps, controller buttons, remotes, gestures */
+/* chips: keycaps, controller buttons, gestures */
 .g-glyph { display: inline-flex; align-items: center; gap: .16em; vertical-align: middle; position: relative; top: -.07em; margin: 0 .12em; font-size: 1em; line-height: 1; font-style: normal; white-space: nowrap }
 .g-row { display: inline-flex; gap: .12em }
 .g-row .g-key { min-width: 1.6em; padding: 0 .3em .12em }
@@ -24,16 +24,6 @@ export const STYLE = `
 .g-pad.bumper, .g-pad.trigger { font-size: .76em; height: 1.76em; min-width: 2.3em; padding: 0 .4em; box-shadow: inset 0 0 0 .11em rgba(255,255,255,.85),0 .1em .24em rgba(0,0,0,.35) }
 .g-pad.bumper { border-radius: .85em .85em .3em .3em }
 .g-pad.trigger { height: 2.1em; border-radius: .95em .95em .36em .36em }
-.g-remote {
-  display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 2.3em; height: 2.3em; border-radius: 50%; background: #232a36; color: #fff;
-  font: 800 .7em/1 system-ui,sans-serif; text-shadow: none; box-shadow: inset 0 0 0 .12em rgba(255,255,255,.85),0 .1em .24em rgba(0,0,0,.35)
-}
-.g-remote.wide { height: 1.9em; min-width: 2.7em; border-radius: .7em; padding: 0 .4em }
-.g-remote svg { width: 1.4em; height: 1.4em }
-.g-remote.red { background: #d8362f }
-.g-remote.green { background: #3fa33c }
-.g-remote.yellow { background: #eeb61c }
-.g-remote.blue { background: #2f74d8 }
 .g-tap {
   position: relative; display: inline-flex; align-items: center; justify-content: center; width: 1.72em; height: 1.72em; border-radius: 50%; background: #232a36; color: #fff;
   box-shadow: inset 0 0 0 .085em rgba(255,255,255,.85),0 .1em .24em rgba(0,0,0,.35)

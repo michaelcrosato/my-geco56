@@ -29,7 +29,7 @@ export interface Pilot {
   expect(value: any, message?: string): void; equal(a: any, b: any, message?: string): void; near(a: number, b: number, by?: number, message?: string): void
 }
 export interface TestOptions {
-  device?: 'desktop' | 'phone' | 'portrait' | 'tablet' | 'tv'
+  device?: 'desktop' | 'phone' | 'portrait' | 'tablet'
   seed?: number | string
   /** Scene to begin in, and what it gets. Default 'play'. */ scene?: string; params?: any
   quality?: 'low' | 'medium' | 'high' | 'ultra'

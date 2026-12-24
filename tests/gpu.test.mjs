@@ -1,0 +1,58 @@
+// The renderer itself: what a game may do with shaders, pictures and geometries, both ways of drawing, and a graphics card that goes away.
+import test from './part.mjs'
+import assert from 'node:assert/strict'
+import { play } from './harness.mjs'
+import { glsl, mistake } from '../tools/wgsl.mjs'
+
+const SMALL = { sees: true, page: { width: 240, height: 135 } }
+/** Mean of all numbers of the picture, and how far two pictures lie apart. */
+const looks = (s) => s.eval(async (g) => { const { w, h, data } = await g.render.pixels(), at = (x, y) => [...data.slice((Math.floor(y * h) * w + Math.floor(x * w)) * 4, (Math.floor(y * h) * w + Math.floor(x * w)) * 4 + 3)]; let sum = 0; for (let i = 0; i < data.length; i++) if (i % 4 < 3) sum += data[i]; return { mean: sum / (w * h * 3), middle: at(0.5, 0.5), left: at(0.25, 0.5), right: at(0.75, 0.5), all: Array.from(data.filter((_, i) => i % 64 < 3)), info: g.render.info } })
+const apart = (a, b) => a.all.reduce((n, x, i) => n + Math.abs(x - b.all[i]), 0) / a.all.length
+const STILL = `g.render.pipeline.post.grain = 0; g.camera.look([0, 1.6, -4], [0, 1, 0], 60)`
+
+test('a game draws the same with WebGL2 where a browser has no WebGPU: lamps, shadows, glass, copies, shaders of its own', async () => {
+  const code = `g.sky({ time: 'dusk', weather: 'clear' }); g.plane({ size: 30, mat: '#777777' }); ${STILL}
+    g.light({ pos: [1.5, 1.6, -1], color: '#ffaa55', power: 2 }); g.box({ pos: [-1.2, 0.5, 0.5], mat: '#cc3322' })
+    const many = new THREE.InstancedMesh(new THREE.BoxGeometry(0.2, 0.6, 0.2), new THREE.MeshStandardMaterial({ color: '#66aa44' }), 12); for (let i = 0; i < 12; i++) many.setMatrixAt(i, new THREE.Matrix4().setPosition(i * 0.4 - 2.2, 0.3, 2)); many.castShadow = true; g.scene.add(many)
+    g.add(new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.8, 0.05), new THREE.MeshStandardMaterial({ color: '#88ccff', transparent: true, opacity: 0.4 })), { pos: [0.3, 0.7, -1] })
+    g.add(new THREE.Mesh(new THREE.SphereGeometry(0.5, 24, 16), hook(new THREE.MeshStandardMaterial({ color: '#333333' }), { name: 'warm', uniforms: { heat: { value: 0.6 } }, surface: 's.glow += vec3f(1.0, 0.3, 0.1) * m.heat * step(0.5, fract(v.at.y * 4.0));' })), { pos: [1.2, 0.5, 0.6] })`, out = []
+  for (const webgl of [false, true]) { const s = await play(code, { ...SMALL, imports: 'hook', tool: { webgl } }); await s.run(0.3); assert.equal(await s.eval((g) => g.render.gpu.card.kind), webgl ? 'webgl2' : 'webgpu'); out.push(await looks(s)); assert.deepEqual([...await s.errors(true), ...s.complaints], []); await s.close() }
+  assert.ok(out[0].mean > 10 && apart(...out) < 1.5, `mean ${out[0].mean} and ${out[1].mean}, apart ${apart(...out)}`); assert.deepEqual([out[1].info.calls, out[1].info.triangles], [out[0].info.calls, out[0].info.triangles])
+})
+for (const webgl of [false, true]) test(`the picture comes back when the graphics card is lost (${webgl ? 'WebGL2' : 'WebGPU'})`, async () => {
+  const s = await play(`g.sky({ time: 'afternoon' }); g.plane({ size: 30, mat: 'brick_old' }); ${STILL}; g.box({ pos: [0, 0.5, 0], mat: '#cc3322' })
+    const t = g.render.paint('stripes', 64, 'fn paint(uv: vec2f, px: vec2f) -> vec4f { return vec4f(step(0.5, fract(uv.x * 4.0)), 0.6, 0.2, 1); }'); g.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ map: t })), { pos: [1.6, 0.5, 0] })`, { ...SMALL, tool: { webgl } })
+  await s.run(0.2); const was = await looks(s); await s.eval(async (g) => { await g.render.lose(); await g.assets.settled() }); await s.run(0.1); const now = await looks(s)
+  assert.ok(was.mean > 40 && apart(was, now) < 2, `mean ${was.mean} before, ${now.mean} after, apart ${apart(was, now)}`); assert.deepEqual(await s.errors(), []); assert.equal(await s.eval(() => document.querySelectorAll('.geco-lost').length), 0); await s.close()
+})
+test('pictures packed on the card take a quarter of the room and look the same', async () => {
+  const out = []; for (const pack of [false, true]) { const s = await play(`${STILL}; g.sky({ time: 'afternoon' }); g.plane({ size: 30, mat: 'brick_old' }); void g.assets`, { ...SMALL, tool: { pack } }); await s.run(0.1); out.push({ ...await looks(s), at: await s.eval((g) => { const P = g.render.gpu.pictures, t = g.assets.texture('brick_old/color'), p = P.use(t).tex; return { format: p.format, bytes: P.bytes, side: p.width } }) }); assert.deepEqual([...await s.errors(true), ...s.complaints], []); await s.close() }
+  const [a, b] = out; assert.match(b.at.format, /^(bc7|astc)/); assert.equal(a.at.format, 'rgba8unorm-srgb'); assert.ok(b.at.side >= a.at.side, 'at least as sharp'); assert.ok(apart(a, b) < 3, `apart ${apart(a, b)}`)
+})
+test('geometries of every kind are drawn: whole numbers, shared buffers, parts, copies in one batch, points, lines, and corners that move', async () => {
+  const s = await play(`${STILL}; g.sky.set({ time: 'noon' }, 0); const flat = (color: string) => new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }), quad = [-0.4, 0, 0, 0.4, 0, 0, 0.4, 0.8, 0, -0.4, 0.8, 0], ix = [0, 1, 2, 0, 2, 3], put = (o: THREE.Object3D, x: number, y: number) => { o.position.set(x, y, 0); g.scene.add(o); return o }
+    const small = new THREE.BufferGeometry(); small.setAttribute('position', new THREE.BufferAttribute(new Int16Array(quad.map((v) => v * 1000)), 3)); small.setIndex(ix); put(new THREE.Mesh(small, flat('#ff0000')), -1.6, 0.6).scale.setScalar(0.001)
+    const pool = new THREE.InterleavedBuffer(new Int16Array([...Array(4).keys()].flatMap((i) => [0, 1, 2].map((k) => Math.round(quad[i * 3 + k] * 32767)).concat(0))), 4), mixed = new THREE.BufferGeometry(); mixed.setAttribute('position', new THREE.InterleavedBufferAttribute(pool, 3, 0, true)); mixed.setIndex(ix); put(new THREE.Mesh(mixed, flat('#00ff00')), -0.55, 0.6)
+    const parts = new THREE.PlaneGeometry(0.8, 0.8); parts.clearGroups(); parts.addGroup(0, 3, 0); parts.addGroup(3, 3, 1); put(new THREE.Mesh(parts, [flat('#0000ff'), flat('#ffff00')]), 0.5, 1)
+    const batch = new THREE.BatchedMesh(4, 100, 200, flat('#ffffff')), id = batch.addGeometry(new THREE.PlaneGeometry(0.3, 0.3)); for (let i = 0; i < 4; i++) { const n = batch.addInstance(id); batch.setMatrixAt(n, new THREE.Matrix4().setPosition(i * 0.35, 0, 0)); batch.setColorAt(n, new THREE.Color(i / 3, 0, 1)) } put(batch, 1.1, 1)
+    put(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-2, 0, 0), new THREE.Vector3(2, 0, 0)]), new THREE.LineBasicMaterial({ color: '#ff00ff' })), 0, 0.3); put(new THREE.Points(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3()]), new THREE.PointsMaterial({ color: '#00ffff', size: 0.3 })), 0, 0.25)
+    const moves = new THREE.PlaneGeometry(0.2, 0.2); put(new THREE.Mesh(moves, flat('#ff8800')), 0, 1.9); g.state.moves = moves`, SMALL)
+  await s.run(0.1); const find = (rgb, near = 60) => s.eval(async (g, [rgb, near]) => { const { data } = await g.render.pixels(); let n = 0; for (let i = 0; i < data.length; i += 4) if (rgb.every((c, k) => c ? data[i + k] > 140 : data[i + k] < 256 - 140 + near)) n++; return n }, [rgb, near])
+  for (const [what, rgb] of [['whole numbers', [1, 0, 0]], ['shared buffer', [0, 1, 0]], ['first part', [0, 0, 1]], ['second part', [1, 1, 0]], ['line and batch', [1, 0, 1]], ['points', [0, 1, 1]]]) assert.ok(await find(rgb) > 8, `${what}: ${await find(rgb)} pixels`)
+  const wide = () => s.eval(async (g) => { const { w, h, data } = await g.render.pixels(); let n = 0; for (let y = 0; y < h * 0.45; y++) for (let x = 0; x < w; x++) { const i = (y * w + x) * 4; if (data[i] > 150 && data[i + 1] > 60 && data[i + 1] < 190 && data[i + 2] < 110) n++ } return n }), was = await wide(); await s.eval((g) => { const p = g.state.moves.attributes.position; for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) * 3); p.needsUpdate = true }); await s.run(0.05); assert.ok(await wide() > was * 1.8, `${was} pixels, then ${await wide()}`)
+  assert.deepEqual([...await s.errors(true), ...s.complaints], []); await s.close()
+})
+test('mistakes in shaders and materials name the line and the way out', async () => {
+  const s = await play(`g.add(new THREE.Mesh(new THREE.BoxGeometry(), hook(new THREE.MeshStandardMaterial(), { name: 'odd', surface: 's.albedo *= nonsense;' })), { pos: [0, 1, 0] })
+    g.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.ShaderMaterial({ fragmentShader: 'void main() {}' })), { pos: [2, 1, 0] }); const old = new THREE.MeshBasicMaterial(); old.onBeforeCompile = () => {}; g.add(new THREE.Mesh(new THREE.BoxGeometry(), old), { pos: [4, 1, 0] })
+    g.add(new THREE.Mesh(new THREE.BoxGeometry(), new Shader({ name: 'wants more', code: 'struct In { position: vec3f, heat: f32 }\\n@vertex fn corner(in: In) -> @builtin(position) vec4f { return vec4f(in.position * in.heat, 1); }\\n@fragment fn paint() -> @location(0) vec4f { return vec4f(1); }' })), { pos: [6, 1, 0] })`, { imports: 'hook, Shader' })
+  await s.run(0.1); const said = (await s.errors(true)).join('\n'); for (const x of [/nonsense[\s\S]*line \d+: s\.albedo \*= nonsense/, /ShaderMaterial[\s\S]*new Shader\(/, /onBeforeCompile[\s\S]*hook\(material/, /wants the attribute "heat", but the geometry has only "position"/]) assert.match(said, x); await s.close()
+})
+test('shaders that a game brings can be said in GLSL too, and wrong ones are found without a card', async () => {
+  assert.equal(await mistake('@fragment fn a() -> @location(0) vec4f { return vec4f(1); }'), undefined); const bad = await mistake('@fragment fn a() -> @location(0) vec4f {\n  return vec4f(b);\n}'); assert.deepEqual([bad.line, /`?b`?/.test(bad.why)], [2, true])
+  assert.match(await glsl('@group(0) @binding(0) var t: texture_2d<f32>; @group(0) @binding(1) var s: sampler;\n@fragment fn a(@location(0) uv: vec2f) -> @location(0) vec4f { return textureSample(t, s, uv); }', 'a', true), /^t _group_0_binding_0_fs 0 0 0 1\n[\s\S]*#version 300 es/m)
+})
+test('one draw call more or less for every thing, and what a picture costs is told', async () => {
+  const s = await play(`g.state.add = (n: number) => { for (let i = 0; i < n; i++) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), new THREE.MeshStandardMaterial()); m.position.set((i % 20) * 0.2 - 2, 1 + Math.floor(i / 20) * 0.2, 4); g.scene.add(m) } }; g.camera.look([0, 1.6, 0], [0, 1.4, 4], 60)`)
+  await s.run(0.1); const [a, b] = await s.eval(async (g) => { const a = g.render.info; g.state.add(100); await __geco.run(0.1); return [a, g.render.info] }); assert.equal(b.calls - a.calls, 100); assert.equal(b.triangles - a.triangles, 1200); assert.ok(b.shaders - a.shaders <= 2, 'all of them share their shader'); assert.deepEqual(Object.keys(b), ['calls', 'triangles', 'things', 'passes', 'shaders', 'pictures', 'shapes', 'late', 'mb', 'ms']); await s.close()
+})
