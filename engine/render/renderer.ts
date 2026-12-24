@@ -2,6 +2,9 @@ import { Box3, type BufferGeometry, Color, HemisphereLight, Matrix4, type Mesh, 
 import { card } from '../gpu/card'
 import { Gpu } from '../gpu/gpu'
 import { Sight } from '../gpu/draw'
+import type { Sheet } from '../gpu/pictures'
+import type { Shader } from '../gpu/shader'
+import type { Uniforms } from '../gpu/wgsl'
 import { loading } from '../core/loading'
 import type { Game, Plugin } from '../game'
 import { Entity } from '../core/entity'
@@ -9,6 +12,7 @@ import { guard, check, fail, pickNamed, warn } from '../core/errors'
 import { clamp, damp, fxRng, toColor, toVec, type Place, type Tint } from '../core/math'
 import { GLOBALS, setColor } from '../gpu/globals'
 import { LOOKS, type LookDef } from './looks'
+import { effect } from './passes'
 import { Pipeline, POST_DEFAULTS, QUALITIES, type ConeShadow, type PostSettings, type Quality, type View } from './pipeline'
 import type { Shine } from './lights'
 import { CameraRig } from './camera'
@@ -50,6 +54,14 @@ export class Lamp {
 
 /** Up to so many page pixels a screen counts as small: phones and small windows. */
 const SMALL = 1.05e6
+export interface PaintOptions {
+  /** Light instead of colours: numbers may be larger than 1. */
+  hdr?: boolean
+  /** Plain numbers instead of colours: a normal map, a mask. */
+  data?: boolean
+  /** Goes on where it ends. Default true. */
+  repeat?: boolean
+}
 export class Render {
   /** The graphics card: its device, buffers and pictures. */
   readonly gpu: Gpu
@@ -140,7 +152,7 @@ export class Render {
   /** @internal puts the engine's own lights into a fresh scene */
   prepare() {
     const s = this.g.scene; s.background = null; s.fog = null; s.environment = null; s.environmentIntensity = 1; this.around.from(null)
-    this.lamps.length = 0; this.shades.clear(); this.pipeline.late.clear(); this.pipeline.late.add(this.halos.mesh, this.halos.shade); this.pipeline.needsCopy = 0; this.pipeline.cut()
+    this.lamps.length = 0; this.shades.clear(); this.pipeline.late.clear(); this.pipeline.late.add(this.halos.mesh, this.halos.shade); this.pipeline.needsCopy = this.pipeline.after.length = 0; this.pipeline.cut()
     this.sun.position.set(0.5, 1, 0.35); this.sun.intensity = 0; this.sun.castShadow = true; this.hemi.intensity = 0; this.size = 1; this.sunPower = 0; this.ambient = 1
     s.add(this.sun)
     this.repaint(this.g.config.post) // what a scene did to the picture ends with it
@@ -160,6 +172,16 @@ export class Render {
     if (n === 2) return w >= h ? [[0, 0, w / 2, h], [w / 2, 0, w / 2, h]] : [[0, h / 2, w, h / 2], [0, 0, w, h / 2]]
     return [[0, h / 2, w / 2, h / 2], [w / 2, h / 2, w / 2, h / 2], [0, 0, w / 2, h / 2], [w / 2, 0, w / 2, h / 2]].slice(0, n) as any
   }
+  /**
+   * Lets the graphics card paint a picture from a few lines of WGSL, for any material to wear: map: g.render.paint('tiles', 256, 'fn paint(uv: vec2f, px: vec2f) -> vec4f { … }').
+   * uv runs from 0 to 1 from the top left. Values come along as { heat: { value: 1 } } and are read as m.heat; after a change picture.again() paints it anew.
+   */
+  paint(name: string, size: number | [number, number], code: string, uniforms: Uniforms = {}, o: PaintOptions = {}): Sheet & { again(): void } {
+    check(o, 'PaintOptions', 'g.render.paint'); const [w, h] = typeof size === 'number' ? [size, size] : size, x = effect(name, code, uniforms), s = this.gpu.pictures.sheet(name, w, h, o.hdr ? 'rgba16float' : o.data ? 'rgba8unorm' : 'rgba8unorm-srgb', { mips: Math.floor(Math.log2(Math.max(w, h))) + 1, repeat: o.repeat ?? true, aniso: this.quality.anisotropy })
+    s.again = () => { this.pipeline.paint(x, s); this.gpu.pictures.halve(s.tex) }; s.again(); return s as Sheet & { again(): void }
+  }
+  /** An effect of your own over the finished picture, in WGSL: g.render.over('heat', 'fn paint(uv: vec2f, px: vec2f) -> vec4f { … textureSampleLevel(tMap, tMapS, uv, 0) … }', { k }). tMap is the picture so far. visible = false switches it off; it ends with the scene. */
+  over(name: string, code: string, uniforms: Uniforms = {}): Shader { const x = effect(name, code, { tMap: { value: null }, ...uniforms }); this.pipeline.after.push(x); return x }
   /** Lights and reflects the world with a picture of its surroundings: a scene to photograph, or a panorama. */
   setEnvironment(source: Texture | Scene | null, intensity = 1, at?: Vector3) { this.around.from(source, at); if (source) this.ambient = intensity }
   addLamp(o: LightOptions): Lamp {

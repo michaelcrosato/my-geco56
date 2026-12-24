@@ -44,7 +44,7 @@ struct Out { @builtin(position) at: vec4f, @location(0) uv: vec2f }
 
 /** A picture that only the card has: something to draw on and to wear, with no pixels here. Any material can use it as a texture. */
 export class Sheet extends Texture {
-  declare card: Pic; readonly isSheet = true; /** To draw on. */ readonly faces: GPUTextureView[] = []
+  declare card: Pic; readonly isSheet = true; /** To draw on. */ readonly faces: GPUTextureView[] = []; /** Paints it anew. */ again?: () => void
   constructor(readonly tex: GPUTexture, readonly w: number, readonly h: number, /** What it is made of. */ readonly made: GPUTextureFormat, readonly samples: number, private gone: () => void) { super(); this.name = tex.label; this.generateMipmaps = false }
   override dispose() { super.dispose(); this.gone() }
 }
