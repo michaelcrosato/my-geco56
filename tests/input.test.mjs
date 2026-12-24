@@ -264,6 +264,12 @@ test('a lobby: press a button to join, with controllers and both halves of the k
   await s.eval((g) => g.inputs.leave(g.players[1])); assert.deepEqual(await s.eval((g) => g.players.map((p) => p.bot)), [false, true, false, true]); await fine(s)
 })
 
+test('in a lobby of a game\'s own every controller lets somebody in, and one that is pulled out later says whose it was', async () => {
+  const s = await start(`['jump']`, { code: `g.plane({ size: 60 }); g.state.seen = []; g.state.stop = g.inputs.joining((d: any) => { g.state.seen.push([d.id, g.inputs.join(d)?.index]) })`, config: `players: { min: 1, max: 4 }` }), pad = await pads(s), seen = () => s.eval((g) => g.state.seen.splice(0)); await steps(s, 1)
+  const press = async (i) => { await pad(i, {}); await steps(s, 1); await pad(i, { buttons: { 0: 1 } }); await steps(s, 1); await pad(i, {}); await steps(s, 1) }; await press(0); await press(1); await press(3); await press(1); assert.deepEqual(await seen(), [['pad:0', 0], ['pad:1', 1], ['pad:3', 2]])
+  await s.eval((g) => { g.state.stop(); g.on('pause', (p) => { g.state.who = p.name }) }); await pad(1, null); await steps(s, 2); await s.run(0.3); assert.deepEqual(await s.eval((g) => [g.paused, g.state.who, document.querySelector('.ui-pausescreen>.ui-txt')?.textContent]), [true, 'Player 2', 'Player 2: Controller lost']); await pad(1, {}); await steps(s, 1); await s.run(0.1); assert.equal(await s.eval(() => document.querySelector('.ui-pausescreen>.ui-txt')), null, 'it is back'); await fine(s)
+})
+
 test('menus: every device moves through them, the game hears nothing, and a button that chose something waits', async () => {
   const s = await start(`{ jump: true, attack: true }`), pad = await pads(s), k = s.page.keyboard; await steps(s, 1)
   await s.eval((g) => { const d = document.createElement('div'); d.id = 'menu'; d.style.cssText = 'position:absolute;inset:100px;z-index:30;display:grid;grid-template-columns:100px 100px;gap:20px'; d.innerHTML = [1, 2, 3, 4].map((i) => `<button style="height:60px">${i}</button>`).join('') + '<input type="range" min="0" max="10" value="5">'; for (const b of d.querySelectorAll('button')) b.onclick = () => { window.chosen = b.textContent }; g.root.append(d); g.state.keys = []; g.state.close = g.inputs.menu((key) => g.state.keys.push(key), { inside: d }) })

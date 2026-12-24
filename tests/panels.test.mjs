@@ -193,6 +193,11 @@ test('big lettering stands there at once while somebody plays, and no sign shine
   assert.equal(await s.eval(() => document.querySelector('.ui-banner .ui-tl').classList.contains('ui-in')), false); assert.ok(await s.eval(() => document.querySelectorAll('.ui-mark.ui-lost').length) > 0); for (const m of marks) assert.ok(apart(m, b)); await s.run(1.5); assert.equal(await s.eval(() => document.querySelectorAll('.ui-mark.ui-lost').length), 0); await fine(s)
 })
 
+test('a remark in passing ends by itself and leaves the conversation alone', async () => {
+  const s = await play(`g.plane({ size: 40, mat: 'olive' }); g.state.said = []; void (async () => { await g.say('Old man', 'The tide comes twice a day.'); g.state.said.push('one'); await g.say('Old man', 'It does not wait.'); g.state.said.push('two') })(); g.after(0.5, () => { void g.say('Radio', 'Storm from the west.', { seconds: 1 }).then(() => g.state.said.push('radio')) })`, { config: `controls: ['jump']` }); await s.run(2.5)
+  assert.deepEqual(await s.eval((g) => [g.state.said, document.querySelector('.ui-box .ui-words').textContent]), [['radio'], 'The tide comes twice a day.']); await s.page.keyboard.press('Enter'); await s.run(0.3); assert.deepEqual(await s.eval((g) => [g.state.said, document.querySelector('.ui-box .ui-words').textContent]), [['radio', 'one'], 'It does not wait.']); await fine(s)
+})
+
 test('in a divided display what one player reads leaves the other their signs, and shared things stay clear of both', async () => {
   const s = await play(`g.plane({ size: 40, mat: 'olive' }); for (const p of g.players) { p.entity = g.box({ pos: [p.index * 3, 1, 0], body: 'none' }); p.camera.follow(p.entity, 'third') } g.hud.timer('t'); g.hud.goal('Go', { of: [[2, 5], [-2, 5]] })`, { config: `controls: ['jump'], players: { min: 2, max: 2, split: true }` }); await s.run(0.5)
   await s.eval((g) => { g.players[0].hud.toast('Key found', { seconds: 30 }); g.hud.toast('Night falls over the whole valley', { seconds: 30 }) }); await s.run(0.5); const [a, b] = await s.eval(() => [...document.querySelectorAll('.ui-toast')].map((e) => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom } })); assert.ok(apart(a, b))
