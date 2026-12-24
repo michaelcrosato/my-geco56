@@ -3,7 +3,7 @@
 import RAPIER from '@dimforge/rapier3d-compat'
 import { Box3, Group, Object3D, Quaternion, Vector3, type Material } from 'three'
 import type { Game, Plugin } from '../game'
-import { Entity, type EntityOptions, type Hurt } from '../core/entity'
+import { Entity, standing, type EntityOptions, type Hurt } from '../core/entity'
 import { check, closest, fail, guard, pickNamed, warn } from '../core/errors'
 import { clamp, damp, lerp, smooth, toVec, wrapAngle, yawOf, type Place } from '../core/math'
 import { Body, GROUPS } from '../physics/physics'
@@ -237,12 +237,13 @@ export class Vehicle extends Entity {
   private hop = 0; private stuck = 0; private hit: Entity | undefined; private skip = 0; private tricked = false; private lift = false; private throttle = 0.6
   /** @internal seconds it still slips through other vehicles */ through = 0; private slips = false
   private safeSpots: [Vector3, number][] = []; private safeAt = 0
+  /** @internal A boat rests on the water, not on its bed. */ _raise(by: number) { this.pos.y += by; if (this.kind === 'boat') this.pos.y = Math.max(this.pos.y, waterOf(this.g)?.(this.pos.x, this.pos.z) ?? -Infinity); this._snap() }
   /** The realistic body it wears, if it has one. */ get motor(): MotorModel | undefined { return this.rig.motor }
   private beams?: Beams; private lit: MotorLights = {}; private turned = 0; private lastYaw = 0
 
   constructor(g: Game, o: VehicleOptions, model: Object3D, kind: VehicleKind) {
-    super(g, o, new Object3D())
-    this._asked = o; this.kind = kind; this.tune = { ...VEHICLES[kind], ...model.userData.tune }
+    super(g, standing(o), new Object3D())
+    this._asked = o; this.kind = kind; if (this._rests) this._raise(0); this.tune = { ...VEHICLES[kind], ...model.userData.tune }
     for (const c of COLUMNS) if (o[c] !== undefined) (this.tune as any)[c] = o[c]
     if (!(this.tune.accel > 0) || !(this.tune.speed > 0)) fail(`g.vehicle: speed and accel must be above 0 (got ${this.tune.speed} and ${this.tune.accel}).`, 'speed is metres per second, accel is the seconds it takes to get there: { speed: 30, accel: 2.5 }.')
     if (o.cruise !== undefined && !(o.cruise >= 0 && o.cruise <= 1)) fail(`g.vehicle: cruise is ${o.cruise}.`, 'It is the share of its speed that it keeps by itself, 0 to 1.'); if (o.shield! < 0) fail(`g.vehicle: shield is ${o.shield}.`, 'It counts like hp: shield: 60.')

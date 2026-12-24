@@ -10,7 +10,7 @@ const UP = new Vector3(0, 1, 0), _e = new Euler(), _v = new Vector3()
 
 /** What you can say about anything you put in the world. */
 export interface EntityOptions {
-  /** [x, y, z], or [x, z] to rest it on the ground. Models and characters stand on this point; plain shapes are centred on it. */
+  /** [x, y, z], or [x, z] to rest it on the ground. Models and characters stand on this point; plain shapes are centred on it. Left out: characters, creatures, vehicles and library props rest on the ground at the origin, shapes and models of your own sit at 0, 0, 0. */
   pos?: Place
   /** Turn around the up axis in radians, or [x, y, z] in radians. Use deg(90) for degrees. */
   rot?: number | [number, number, number]
@@ -69,6 +69,8 @@ export function misheard(event: string, where: string) { const to = EVENT_ALSO[S
 let nextId = 1
 /** @internal Every scene counts from 1, so that the same thing has the same number on every machine. */
 export const resetIds = () => { nextId = 1 }
+/** @internal What stands rests on the ground at the origin if it is given no place. */
+export const standing = <T extends EntityOptions>(o: T): T => o.pos === undefined ? { ...o, pos: [0, 0] } : o
 /** Anything in the world. Change pos, yaw, vel or scale at any time and the engine keeps the model and physics in step. */
 export class Entity {
   readonly id = nextId++
@@ -106,12 +108,13 @@ export class Entity {
   /** @internal the colour the game gave it, share of its speed that cold and frost leave it, and whether it is frozen stiff */ _hue?: [Tint, number]; _slow = 1; _ice = false
   private handlers = new Map<string, ((a: any, b: any) => void)[]>()
   /** @internal The game has said which way it looks at first. */ _turned = false
+  /** @internal Its height came from the ground, so land that is made later lifts it. */ _rests = false
 
   constructor(readonly g: Game, o: EntityOptions = {}, object?: Object3D) {
     this._ob = object ?? new Object3D()
     this.name = o.name ?? ''; this.voice = o.voice
     this.data = o.data ?? {}
-    if (o.pos !== undefined) toVec(o.pos, this.pos, (x, z) => g.groundAt(x, z), 'pos')
+    if (o.pos !== undefined) { toVec(o.pos, this.pos, (x, z) => g.groundAt(x, z), 'pos'); this._rests = Array.isArray(o.pos) && o.pos.length === 2 }
     if (o.rot !== undefined) { this.setRot(o.rot); this._turned = true }
     if (o.scale !== undefined) typeof o.scale === 'number' ? this.scale.setScalar(o.scale) : this.scale.fromArray(o.scale)
     for (const t of typeof o.tag === 'string' ? [o.tag] : o.tag ?? []) this.tags.add(t)
@@ -225,6 +228,8 @@ export class Entity {
   local(x: number, y: number, z: number) { return new Vector3(x, y, z).applyQuaternion(this.quat).add(this.pos) }
   get label() { return `${this.constructor.name} "${this.name || [...this.tags][0] || '#' + this.id}"` }
 
+  /** @internal the ground it rests on lies higher by so much */
+  _raise(by: number) { this.pos.y += by; this._snap() }
   /** @internal jump to the current place without smoothing */
   _snap() { this._p0.copy(this.pos); this._q0.copy(this.quat); this._jump = true }
   /** @internal */ _keep() { this._p0.copy(this.pos); this._q0.copy(this.quat); this._jump = false }

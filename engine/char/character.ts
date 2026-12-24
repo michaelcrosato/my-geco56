@@ -2,7 +2,7 @@ import { Nerves, makeStatue, type StatueOptions } from './nerves'
 import { type Bone, Box3, Mesh, Object3D, Quaternion, Vector3, Frustum, Matrix4, Sphere, type SkinnedMesh } from 'three'
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js'
 import type { Game, Plugin } from '../game'
-import { Entity, type EntityOptions, type Hurt } from '../core/entity'
+import { Entity, standing, type EntityOptions, type Hurt } from '../core/entity'
 import { check, closest, fail, warn } from '../core/errors'
 import { angleTo, clamp, damp, dampAngle, smooth, toVec, yawOf, type Place, type Tint } from '../core/math'
 import type { CameraMode, CameraOptions } from '../render/camera'
@@ -94,7 +94,7 @@ export class Character extends Entity {
   private run = true; private jumpsLeft = 0; private lastGround = 0; private rising = false; private mix = new Map<string, number>(); private lean = 0; private pitch = 0; private squash = 0; private behind = 0; private ropeUp = new Vector3(0, 1, 0); private lookQ = { yaw: 0, pitch: 0 }; private far = 0; private clipOf = new Map<string, Baked | null>(); private held = new Map<string, Object3D>(); private vyMax = 0; private stepT = 0; private opts: CharacterOptions; private burst?: { v: Vector3; t: number; total: number; drag: number }
 
   constructor(g: Game, model: string, o: CharacterOptions) {
-    super(g, o, new Object3D())
+    super(g, standing(o), new Object3D())
     this.opts = o; this.modelName = model; const md = g.assets.model(model, 'g.character')
     this.model = cloneSkinned(md.root); this.pivot.add(this.model); this._ob.add(this.pivot)
     const own = md.meta.tall ?? md.meta.size?.[1] ?? new Box3().setFromObject(this.model).getSize(new Vector3()).y, fam = md.meta.rig, k = o.tall ? o.tall / own : (fam && (g.assets.manifest[`data:rig/${fam}`] as any)?.fit) || 1 // toys are made for a world of their own, a third larger than life

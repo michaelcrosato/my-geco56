@@ -148,7 +148,7 @@ class World extends Scenery {
   /** Where the landmarks stand. */ readonly landmarks: Landmark[] = []
   /** Objects that belong to the landscape. */ readonly root = new Object3D()
   /** Milliseconds each part took to make. */ readonly timing: Record<string, number> = {}
-  private dirty = false; private grassAmount: number; private walls: any[] = []; private quality = ''; private image?: WorldMap; private levels: number | null; /** Made of scanned things? */ readonly real: boolean = false
+  private dirty = false; private grassAmount: number; private walls: any[] = []; private quality = ''; private image?: WorldMap; private levels: number | null; /** Made of scanned things? */ readonly real: boolean = false; /** @internal has said that somebody fell under it */ told = false
 
   constructor(readonly g: Game, o: WorldOptions) {
     const real = o.style === 'real', name = o.biome ?? (real ? 'forest' : 'meadow'), painted = pickNamed(BIOMES, name, 'biome', 'g.world'), b = real ? scanned(g, name, painted) : painted, clock = () => performance.now(); let t = clock(); const lap = (n: string, k: Record<string, number>) => { const u = clock(); k[n] = Math.round((u - t) * 10) / 10; t = u }, timing: Record<string, number> = {}
@@ -417,7 +417,7 @@ const _v = new Vector3(), half = new WeakMap<Entity, number>()
 export const worldPlugin: Plugin = {
   name: 'world', order: 0,
   install(g) {
-    g.world = (o = {}) => { check(o, 'WorldOptions', 'g.world'); if (live) fail('g.world() was called twice in one scene.', 'Make one world per scene; use g.go() to change to another.'); return live = new World(g, o) }
+    g.world = (o = {}) => { check(o, 'WorldOptions', 'g.world'); if (live) fail('g.world() was called twice in one scene.', 'Make one world per scene; use g.go() to change to another.'); const early = g.entities.filter((e) => e._rests && !e.parent); live = new World(g, o); for (const e of early) e._raise(live.height(e.pos.x, e.pos.z)); return live }
     const water = ((o: WaterOptions = {}) => { check(o, 'WaterOptions', 'g.water'); const w = live ? live.pour(o) : new Water(g, o); waters.push(w); if (g.tool.catalog && o.area) g.after(0.4, () => inspect(w, o)); return w }) as WaterCall
     water.all = waters; water.height = (x, z, t) => { let y = -Infinity; for (const w of waters) if (w.alive && w.kind !== 'ice') { const h = w.height(x, z, t); if (h > y) y = h } return y }
     water.depth = (x, z) => { const y = water.height(x, z); return y === -Infinity ? 0 : Math.max(0, y - g.groundAt(x, z)) }; water.at = (x, z) => waters.find((w) => w.alive && w.covers(x, z) && w.height(x, z) > g.groundAt(x, z)); 
@@ -429,7 +429,7 @@ export const worldPlugin: Plugin = {
     installBoard(g, (plants, field) => { if (field) return void fields.push(field); if (live || loose) fail(`g.board() came after ${live ? 'g.world()' : 'g.scatter()'}.`, live ? 'A board is a landscape of its own: use one or the other.' : 'Call g.board() first; what you scatter then keeps off its roads and houses.'); loose = new Scenery(plants!) })
   },
   sceneReady(g) { overhead(g); live?.settle() },
-  tick(g, dt) { if (g.clock.tick < 30) overhead(g); if (g.clock.tick === 30 && g.tool.catalog) mixed(g); if (waters.length) { float(g, dt); plunge(g) } },
+  tick(g, dt) { if (g.clock.tick < 30) overhead(g); if (g.tool.catalog) { if (g.clock.tick === 30) mixed(g); if (g.clock.tick % 30 === 20) sunk(g) } if (waters.length) { float(g, dt); plunge(g) } },
   frame(g, dt, alpha) {
     if (!live && !loose && !waters.length && !fields.length) return
     const cams = g.render.rigs.map((r) => r.three); eyes.length = 0
@@ -445,6 +445,11 @@ export const worldPlugin: Plugin = {
 function mixed(g: Game) {
   if (!live || live.real || live.plants.toy || !REAL[live.biome] || !['horror', 'cinematic', 'noir'].includes(g.render.lookName)) return; const e = g.entities.find((x) => /^real_/.test((x as any).modelName ?? '') || /^real_/.test(x.name ?? '')); if (!e) return
   warn(`"${(e as any).modelName ?? e.name}" is photo-scanned, but the ${live.biome} around it is painted.`, `Add style: 'real' for a scanned ${live.biome}: g.world({ biome: '${live.biome}', style: 'real' }).`)
+}
+/** Whoever is under the land falls for ever, where nobody sees it: say so, once. */
+function sunk(g: Game) {
+  const w = live, e = w && !w.told && g.entities.find((x) => { const p = x.pos; return !x.parent && (x as any).grounded !== undefined && x.vel.y < -5 && w.inside(p.x, p.z) && p.y < w.height(p.x, p.z) - 3 && !g.physics.ground(p.x, p.z, p.y) }); if (!w || !e) return
+  const x = e as any, who = x.name || x.modelName || x.kind; w.told = true; warn(`${who ? `"${who}"` : e.label} is under the land at [${Math.round(e.pos.x)}, ${Math.round(e.pos.z)}] and falls for ever: the ground there is ${w.height(e.pos.x, e.pos.z).toFixed(1)} m high.`, 'Give its place as [x, z], which rests on the ground. In [x, y, z] the height is exact: use g.groundAt(x, z) or more.')
 }
 /** A game seen from above or from the side opens its wood towards the camera once. Not online, where every machine must keep the same trees whatever its own view is. */
 function overhead(g: Game) {

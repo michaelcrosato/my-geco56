@@ -6,7 +6,7 @@ g.box({ pos: [0, 1, 0], size: [4, 2, 1], mat: 'brick_red' })            // centr
 g.ball({ pos: [3, 5, 0], r: 0.5, mat: 'gold', body: 'dynamic' })         // falls and rolls
 g.prop('barrel', { pos: [2, 4], rot: 0.6 })                              // library model standing on the ground
 ```
-- **pos**: `[x, y, z]` is exact. `[x, z]` rests it on whatever ground is there. Shapes are centred on pos; props, characters and your own models stand on it.
+- **pos**: `[x, y, z]` is exact. `[x, z]` rests it on whatever ground is there. Shapes are centred on pos; props, characters and your own models stand on it. Without pos, characters, creatures, vehicles and props rest on the ground at the origin; shapes and your own models sit at 0, 0, 0.
 - **Shapes**: `g.box g.ball g.cylinder g.cone g.capsule g.ramp g.ring g.plane`, and `g.mesh(geometry, o)` for any three.js geometry. Edges are bevelled a little (`round`).
 - **Repeats are cheap.** Copies of the same thing are drawn together: hundreds of props cost a few draw calls. For scenery use `g.scatter` (docs: world).
 - **They are solid** by default and never move. `body: 'dynamic'` falls and is pushed; `'kinematic'` is moved by your code and carries people; `'sensor'` only reports touches; `'none'` is air. More: docs physics.

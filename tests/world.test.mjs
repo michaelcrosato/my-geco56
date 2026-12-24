@@ -56,6 +56,21 @@ test('flatten, clear, path and heights of your own change the world and its coll
   assert.deepEqual((await t.eval((g) => g.state.h)).map((v) => Math.round(v * 100) / 100), [2, -2]); assert.deepEqual(await t.errors(), []); await t.close()
 })
 
+test('whoever is given no place stands on the ground, whatever was made first, and who falls under the land is named', async () => {
+  const LAND = `g.world({ biome: 'meadow', seed: 3, water: false, landmarks: false, trees: 0, details: 0, grass: 0, height: () => 9 });`, off = (s) => s.eval((g) => Object.fromEntries(Object.entries(g.state.l).map(([k, e]) => [k, e.pos.y - g.land.height(e.pos.x, e.pos.z)])))
+  const [after, before, under, sea] = await Promise.all([
+    play(`${LAND} const one = (e: any) => { const y = e.pos.y - g.land!.height(0, 0); e.remove(); return y }, make = { character: () => g.character('ranger_f'), creature: () => g.creature('fox'), hero: () => g.box({ control: true }), kart: () => g.vehicle('kart'), prop: () => g.prop('barrel'), flyer: () => g.creature('bee'), shape: () => g.box() }
+      g.state.y = Object.fromEntries(Object.entries(make).map(([k, f]) => [k, one(f())])); g.water({ area: { at: [40, 40], r: 14 }, depth: 6 }); const b = g.vehicle('boat', { pos: [40, 40] }); g.state.boat = b.pos.y - g.water.height(40, 40); g.state.l = { character: g.character('ranger_f') }`),
+    play(`g.state.l = { character: g.character('ranger_f'), creature: g.creature('fox', { pos: [6, 0] }), kart: g.vehicle('kart', { pos: [-6, 0] }), prop: g.prop('barrel', { pos: [8, 8] }), shape: g.box({ pos: [0, 8] }) }; ${LAND}`),
+    play(`${LAND} g.character('ranger_f', { pos: [0, 0, 0] })`),
+    play(`const b = g.vehicle('boat', { pos: [0, 85] }); g.world({ biome: 'island', landmarks: false, trees: 0, details: 0, grass: 0 }); g.state.boat = [b.pos.y - g.water.height(0, 85), g.water.depth(0, 85)]`),
+  ])
+  const { flyer, shape, ...made } = await after.eval((g) => g.state.y); for (const [k, y] of Object.entries(made)) assert.ok(Math.abs(y) < 0.05, `${k} made without a place is ${y} m off the ground`)
+  assert.ok(flyer > 0.2 && flyer < 3, `the bee is ${flyer} m above the ground`); assert.ok(shape < -8, 'a plain shape sits at 0, 0, 0'); const boat = await after.eval((g) => g.state.boat); assert.ok(Math.abs(boat) < 0.3, `the boat starts ${boat} m off the water`); const [early0, deep] = await sea.eval((g) => g.state.boat); await sea.close(); assert.ok(deep > 1 && Math.abs(early0) < 0.3, `made before a sea ${deep} m deep, the boat starts ${early0} m off the water`)
+  await Promise.all([after, before, under].map((s) => s.run(1.5))); assert.ok(Math.abs((await off(after)).character) < 0.05); const { shape: box, ...early } = await off(before); assert.ok(Math.abs(box - 0.5) < 0.05, `the box is ${box} m off`); for (const [k, y] of Object.entries(early)) assert.ok(Math.abs(y) < 0.1, `${k} made before the land is ${y} m off the ground`)
+  for (const s of [after, before]) assert.deepEqual(await s.errors(true), []); assert.match((await under.errors(true)).join(), /"ranger_f" is under the land at \[0, 0\][\s\S]*Fix: Give its place as \[x, z\]/); for (const s of [after, before, under]) await s.close()
+})
+
 test('water: things float on the height it reports, and unseen walls keep people in', async () => {
   const s = await play(`g.state.w = g.world({ biome: 'island', trees: 0, details: 0, grass: 0 }); const w = g.state.w; let p = [0, 0]; for (let d = 20; d < 100; d++) if (g.water.depth(0, d) > 3) { p = [0, d]; break } g.state.hits = []; g.on('splash', (e: any, i: any) => g.state.hits.push(i.kind)); g.state.b = g.box({ pos: [p[0], 1.5, p[1]], size: 0.8, body: 'dynamic' }); g.state.runner = g.ball({ pos: [0, 40, -60], r: 0.5, body: 'dynamic', gravity: 0 }); g.update(() => { g.state.runner.vel.set(0, 0, -30) })`)
   await s.run(6)

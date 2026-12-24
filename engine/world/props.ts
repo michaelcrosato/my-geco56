@@ -1,6 +1,6 @@
 import { BoxGeometry, BufferGeometry, CapsuleGeometry, ConeGeometry, CylinderGeometry, Float32BufferAttribute, Matrix4, Mesh, Object3D, PlaneGeometry, SphereGeometry, TorusGeometry, Vector3 } from 'three'
 import type { Game, Plugin } from '../game'
-import { Entity, type EntityOptions } from '../core/entity'
+import { Entity, standing, type EntityOptions } from '../core/entity'
 import { check, fail, legless } from '../core/errors'
 import { partsOf, type Part, type Slot } from '../render/batch'
 import type { MaterialLike } from '../render/materials'
@@ -151,10 +151,10 @@ export const propsPlugin: Plugin = {
       return finish(opt, s.geo, `${s.key}|${mat.uuid}|${opt.shadow !== false}`, mat, s.body, s.half, `g.${kind}`)
     }
     const finish = (opt: ShapeOptions, geo: BufferGeometry, key: string, mat: any, body: BodyOptions['shape'], half: number, where: string) => {
-      const o = { ...opt }; if (Array.isArray(o.pos) && o.pos.length === 2) o.pos = [o.pos[0], g.groundAt(o.pos[0], o.pos[1]) + half, o.pos[1]]
+      const o = { ...opt }, rests = Array.isArray(o.pos) && o.pos.length === 2; if (rests) { const [x, z] = o.pos as number[]; o.pos = [x, g.groundAt(x, z) + half, z] }
       const mesh = () => { const m = new Mesh(geo, mat); m.castShadow = opt.shadow !== false && !mat.transparent; m.receiveShadow = true; const h = new Object3D(); h.add(m); return h }
       if (opt.control !== undefined) return g._hero(opt, mesh, where); legless(opt, where)
-      const e = new Prop(g, o, key, () => partsOf(mesh(), opt.shadow !== false), mesh)
+      const e = new Prop(g, o, key, () => partsOf(mesh(), opt.shadow !== false), mesh); e._rests = rests
       if (opt.body !== 'none') { const h = mesh(); g.physics.add(e, { shape: body, ...opt }, h) }
       void where; e._batch(); return e
     }
@@ -166,7 +166,7 @@ export const propsPlugin: Plugin = {
     }
     g.prop = ((name: string, o: PropOptions = {}) => {
       if (typeof name !== 'string') fail('g.prop() needs a model name first.', "Example: g.prop('barrel', { pos: [2, 3] }). Search names with: ./geco find barrel")
-      check(o, 'PropOptions', `g.prop('${name}')`); const md = g.assets.model(name, 'g.prop'), opt = { ...o }
+      check(o, 'PropOptions', `g.prop('${name}')`); const md = g.assets.model(name, 'g.prop'), opt = { ...standing(o) }
       if (md.meta.motor && o.control === undefined && o.mat === undefined) { legless(o, `g.prop('${name}')`); return g._park!(name, o.tall ? { ...o, tall: undefined, scale: o.tall / md.meta.size![1] } : o) }
       for (const k of ['color', 'accent', 'wear', 'lights', 'wreck'] as const) if (o[k] !== undefined && !md.meta.motor) fail(`g.prop('${name}'): only the realistic vehicles (real_sedan, real_pickup …) take ${k}.`, k === 'color' || k === 'accent' ? "For other models: { mat: '#a03020' }, or e.tint('#a03020')." : k === 'wear' ? 'For other models: e.wear(0.5).' : k === 'lights' ? 'A lamp is lit with { lit: true }.' : 'Leave it out.')
       if (opt.tall && md.meta.size) opt.scale = opt.tall / md.meta.size[1]

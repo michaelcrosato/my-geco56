@@ -4,7 +4,7 @@ import type { Game } from '../../game'
 import { fail, suggest } from '../../core/errors'
 import { clamp, toColor, type Tint } from '../../core/math'
 import type { ModelData } from '../../core/assets'
-import type { Entity } from '../../core/entity'
+import { standing, type Entity } from '../../core/entity'
 import type { Lamp } from '../../render/renderer'
 import { AIR_GLSL, AIR_PARS, GLOBALS, ownPaint } from '../../render/chunks'
 import { worldNoise } from '../../world/bake'
@@ -198,7 +198,7 @@ export class Motor extends Prop {
   /** @internal */ _model?: MotorModel; private skin: Skin; private look: MotorLook; private lit?: Beams; private meta: MotorMeta; private angles: Record<string, number> = {}; private turning = 0
   constructor(g: Game, readonly model: string, o: PropOptions, look: MotorLook) {
     const key = () => `${model}|motor|${JSON.stringify(look)}`, shape = shapeOf(g.assets.model(model)), lists = kinds(g); let k = lists.skins.get(key()); if (!k) lists.skins.set(key(), k = new Skin(g, model, look))
-    super(g, o, key(), () => partsFor(shape, k!, o.shadow !== false, !!look.wreck), () => { const m = this._model = new MotorModel(g, model, look); m.lights(this.skin.lights); this.skin = m.skin; lists.models.add(m); this.dress(); return m.root })
+    super(g, standing(o), key(), () => partsFor(shape, k!, o.shadow !== false, !!look.wreck), () => { const m = this._model = new MotorModel(g, model, look); m.lights(this.skin.lights); this.skin = m.skin; lists.models.add(m); this.dress(); return m.root })
     this.skin = k; this.look = look; this.meta = shape.meta; this.on('remove', () => this.drop()); if (look.lights) (this.lit = new Beams(g, this, this.meta)).set(this.skin.lights)
   }
   private drop() { if (this._model) { kinds(this.g).models.delete(this._model); this._model.dispose(); this._model = undefined } }

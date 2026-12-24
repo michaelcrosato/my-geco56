@@ -15238,7 +15238,7 @@
     "pos": {
      "type": "Place",
      "optional": true,
-     "doc": "[x, y, z], or [x, z] to rest it on the ground. Models and characters stand on this point; plain shapes are centred on it.",
+     "doc": "[x, y, z], or [x, z] to rest it on the ground. Models and characters stand on this point; plain shapes are centred on it. Left out: characters, creatures, vehicles and library props rest on the ground at the origin, shapes and models of your own sit at 0, 0, 0.",
      "from": "EntityOptions"
     },
     "rot": {
@@ -15963,7 +15963,7 @@
     "pos": {
      "type": "Place",
      "optional": true,
-     "doc": "[x, y, z], or [x, z] to rest it on the ground. Models and characters stand on this point; plain shapes are centred on it.",
+     "doc": "[x, y, z], or [x, z] to rest it on the ground. Models and characters stand on this point; plain shapes are centred on it. Left out: characters, creatures, vehicles and library props rest on the ground at the origin, shapes and models of your own sit at 0, 0, 0.",
      "from": "EntityOptions"
     },
     "rot": {
@@ -17246,7 +17246,7 @@
     "pos": {
      "type": "Place",
      "optional": true,
-     "doc": "[x, y, z], or [x, z] to rest it on the ground. Models and characters stand on this point; plain shapes are centred on it."
+     "doc": "[x, y, z], or [x, z] to rest it on the ground. Models and characters stand on this point; plain shapes are centred on it. Left out: characters, creatures, vehicles and library props rest on the ground at the origin, shapes and models of your own sit at 0, 0, 0."
     },
     "rot": {
      "type": "number | [number, number, number]",
@@ -22040,7 +22040,7 @@
     "pos": {
      "type": "Place",
      "optional": true,
-     "doc": "[x, y, z], or [x, z] to rest it on the ground. Models and characters stand on this point; plain shapes are centred on it.",
+     "doc": "[x, y, z], or [x, z] to rest it on the ground. Models and characters stand on this point; plain shapes are centred on it. Left out: characters, creatures, vehicles and library props rest on the ground at the origin, shapes and models of your own sit at 0, 0, 0.",
      "from": "EntityOptions"
     },
     "rot": {
@@ -23631,7 +23631,7 @@
     "pos": {
      "type": "Place",
      "optional": true,
-     "doc": "[x, y, z], or [x, z] to rest it on the ground. Models and characters stand on this point; plain shapes are centred on it.",
+     "doc": "[x, y, z], or [x, z] to rest it on the ground. Models and characters stand on this point; plain shapes are centred on it. Left out: characters, creatures, vehicles and library props rest on the ground at the origin, shapes and models of your own sit at 0, 0, 0.",
      "from": "EntityOptions"
     },
     "rot": {
@@ -27110,7 +27110,7 @@
     "pos": {
      "type": "Place",
      "optional": true,
-     "doc": "[x, y, z], or [x, z] to rest it on the ground. Models and characters stand on this point; plain shapes are centred on it.",
+     "doc": "[x, y, z], or [x, z] to rest it on the ground. Models and characters stand on this point; plain shapes are centred on it. Left out: characters, creatures, vehicles and library props rest on the ground at the origin, shapes and models of your own sit at 0, 0, 0.",
      "from": "EntityOptions"
     },
     "rot": {

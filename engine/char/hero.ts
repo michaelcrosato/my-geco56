@@ -2,7 +2,7 @@
 // and their events, and looks alive by itself.
 import { Box3, Mesh, Object3D, Vector3 } from 'three'
 import type { Game, Plugin } from '../game'
-import type { Entity, EntityOptions, Hurt } from '../core/entity'
+import { standing, type Entity, type EntityOptions, type Hurt } from '../core/entity'
 import { check, fail } from '../core/errors'
 import { clamp, type Place } from '../core/math'
 import { STEP } from '../core/time'
@@ -45,7 +45,7 @@ export class Hero extends Prop {
   private run = true; private pivot = new Object3D(); private life2: Lively; private drawn = 0; private stepped = 0; private twins?: Mesh[]; private veil = new Veil(this); private gone = 0
 
   constructor(g: Game, o: EntityOptions & HeroOptions & { name?: string }, real: () => Object3D, where: string) {
-    const model = real(); super(g, { ...o, tag: o.tag }, 'hero', () => [], () => new Object3D())
+    const model = real(); super(g, standing({ ...o, tag: o.tag }), 'hero', () => [], () => new Object3D())
     this.model = model; this.pivot.add(model); this._ob.add(this.pivot); model.traverse((x) => { const m = x as Mesh; if (m.isMesh) { m.castShadow = m.castShadow !== false; m.receiveShadow = true; m.frustumCulled = false } })
     const box = new Box3().setFromObject(model), size = box.getSize(new Vector3()); if (!(size.y > 0.02)) fail(`${where}: the model is only ${size.y.toFixed(3)} metres tall.`, 'A hero needs a height: make it 0.5 to 2 metres tall.')
     model.position.y -= box.min.y; this.height = size.y * this.scale.y; this.radius = o.radius ?? clamp(Math.min(size.x, size.z) * 0.42 * this.scale.x, 0.12, Math.max(0.2, this.height * 0.5)); g.materials.own(this._ob)
