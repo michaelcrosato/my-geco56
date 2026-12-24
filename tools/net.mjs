@@ -8,7 +8,7 @@ import { buildGame, findGame, UsageError, ROOT } from './build.mjs'
 import { browser, closeBrowser, mapStack, newWindow, roomy, unseen } from './browser.mjs'
 
 const PAGES = [ // Machines that differ in everything the rules must not depend on.
-  { name: 'Ann', size: [960, 540], quality: 'high', fps: 60 }, { name: 'Bob', size: [390, 844], quality: 'low', fps: 30, hand: 'touch' }, { name: 'Cy', size: [1280, 720], quality: 'medium', fps: 47, hand: 'gamepad' }, { name: 'Dee', size: [640, 360], quality: 'low', fps: 60, hand: 'remote' },
+  { name: 'Ann', size: [960, 540], quality: 'high', fps: 60 }, { name: 'Bob', size: [390, 844], quality: 'low', fps: 30, hand: 'touch' }, { name: 'Cy', size: [1280, 720], quality: 'medium', fps: 47, hand: 'gamepad' }, { name: 'Dee', size: [640, 360], quality: 'low', fps: 60 },
   { name: 'Eve', size: [800, 600], quality: 'medium', fps: 24 }, { name: 'Fay', size: [844, 390], quality: 'low', fps: 60, hand: 'touch' }, { name: 'Gus', size: [500, 500], quality: 'low', fps: 40 }, { name: 'Hal', size: [1024, 576], quality: 'high', fps: 60 },
 ]
 /** What to do about each thing the page script notices. */
