@@ -17,10 +17,10 @@ export const STYLE = `
   display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 1.62em; height: 1.62em; border-radius: 50%; background: #232a36; color: #fff;
   font: 800 1em/1 system-ui,sans-serif; text-shadow: none; box-shadow: inset 0 0 0 .08em rgba(255,255,255,.28),0 .1em .24em rgba(0,0,0,.35)
 }
-.geco-pad.ui-a.ui-xbox { background: #4fae3f }
-.geco-pad.ui-b.ui-xbox { background: #e0453a }
+.geco-pad.geco-a.ui-xbox { background: #4fae3f }
+.geco-pad.geco-b.ui-xbox { background: #e0453a }
 .geco-pad.geco-x.ui-xbox { background: #2d84e0 }
-.geco-pad.ui-y.ui-xbox { background: #f2b51d; color: #2c2205 }
+.geco-pad.geco-y.ui-xbox { background: #f2b51d; color: #2c2205 }
 .geco-pad.ui-bumper, .geco-pad.ui-trigger { font-size: .76em; height: 1.76em; min-width: 2.3em; padding: 0 .4em; box-shadow: inset 0 0 0 .11em rgba(255,255,255,.85),0 .1em .24em rgba(0,0,0,.35) }
 .geco-pad.ui-bumper { border-radius: .85em .85em .3em .3em }
 .geco-pad.ui-trigger { height: 2.1em; border-radius: .95em .95em .36em .36em }

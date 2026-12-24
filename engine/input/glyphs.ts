@@ -60,7 +60,7 @@ export function padChip(b: PadButton | 'start', f: PadFamily): string {
   if (b === 'start') return disc(f === 'nintendo' ? lines('M9 16h14M16 9v14', 3.4) : lines('M9 11h14M9 16h14M9 21h14'))
   if (b === 'select') return disc(f === 'nintendo' ? lines('M9 16h14', 3.4) : f === 'playstation' ? lines('M10 22V11M16 22V8M22 22V11') : `<path d="M8 8h11v9H8zM13 13h11v9H13z" fill="${DARK}" stroke="#fff" stroke-width="2"/>`)
   if (f === 'playstation' && SHAPES[b]) return svg('0 0 32 32', `<circle cx="16" cy="16" r="14.6" fill="${DARK}"/><g fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">${SHAPES[b]}</g>`)
-  return `<b class="geco-pad ${b.length === 1 ? `ui-${f} ui-${b}` : b[1] === 't' ? 'ui-trigger' : 'ui-bumper'}">${NAMES[f][b]}</b>`
+  return `<b class="geco-pad ${b.length === 1 ? `ui-${f} geco-${b}` : b[1] === 't' ? 'ui-trigger' : 'ui-bumper'}">${NAMES[f][b]}</b>`
 }
 const finger = (name: string, cls = '') => `<b class="geco-tap ${cls && `ui-${cls}`}">${own(name)}</b>`
 const pinch = `<b class="geco-tap">${svg('0 0 32 32', '<path fill="currentColor" d="M19 4h9v9l-3.3-3.3-5.7 5.7-2.4-2.4 5.7-5.7zM13 28H4v-9l3.3 3.3 5.7-5.7 2.4 2.4-5.7 5.7z"/>')}</b>`
