@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Plays any single-file web game in real time, step by step. Used by judges and by people comparing games.
-//   node eval/arcade.mjs open a path/to/game.html [--device desktop|phone|portrait|tv]
+//   node eval/arcade.mjs open a path/to/game.html [--device desktop|phone|portrait|tablet]
 //   node eval/arcade.mjs do a 'key Enter; wait 2; shot title; hold KeyW 2; shot; click 640 360; sound 4'
 //   node eval/arcade.mjs close a
 import { spawn } from 'node:child_process'

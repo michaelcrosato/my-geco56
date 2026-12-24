@@ -36,6 +36,8 @@ export interface Plugin {
   draw?(g: Game, dt: number): void
   /** When a scene ends: clean up everything that belonged to it. */
   sceneEnd?(g: Game): void
+  /** The graphics card was lost and another took its place: paint again what only the old one had, and what Sheet.again does not bring back by itself. */
+  card?(g: Game): void | Promise<void>
 }
 export interface SceneHooks { update?: (dt: number) => void; frame?: (dt: number) => void; end?: () => void }
 /** Builds a scene: a level, a menu, a shop. Return a function to run on every step, or hooks. */
@@ -206,7 +208,7 @@ export class Game {
   /** @internal Set while playing online: runs the steps that are due, in time with the other machines, and returns how far the picture is between the last two (0..1). */ pace?: (real: number) => Promise<number>
 
   private byOrder?: Plugin[]
-  private hook(name: keyof Plugin, ...args: any[]) { for (const p of this.byOrder ??= [...this.plugins].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))) { const f = p[name] as any; if (f) guard(`${p.name} ${name}`, () => f.call(p, this, ...args)) } }
+  /** @internal */ hook(name: keyof Plugin, ...args: any[]) { for (const p of this.byOrder ??= [...this.plugins].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))) { const f = p[name] as any; if (f) guard(`${p.name} ${name}`, () => f.call(p, this, ...args)) } }
   /** @internal */ async _enter(name: string, params: any) {
     const make = this.sceneNamed(name), first = !this.sceneName; if (!first) this._leave()
     this.sceneName = name; this.sceneParams = params; this.over = this.won = false; this.speed = 1; this.state = {}
@@ -372,6 +374,7 @@ async function start(g: Game) {
     try { await turn(Math.min(0.1, Math.max(0, (now - last) / 1000))) } catch (e) { report(e) } finally { last = now; busy = false }
   }
   const turn = async (real: number) => {
+    if (g.render?.gone) return // the card is away for a moment: time stands still
     if (g.pace) { g._frame(real, await g.pace(real)); return }
     if (g._due) { await g._follow(); acc = 0 }
     else if (!g.paused && !g._frozen) {

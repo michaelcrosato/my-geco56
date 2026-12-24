@@ -1,6 +1,5 @@
 // The screens of online play: opening a room, joining one, waiting in it, and short news while playing. With the interface module it
-// uses its panels, buttons and themes; without it a plain stand-in. Everything can be done with a mouse, a finger, keys, a controller
-// or a TV remote.
+// uses its panels, buttons and themes; without it a plain stand-in. Everything can be done with a mouse, a finger, keys or a controller.
 import { iconSvg } from '../ui/icons'
 import { guard } from '../core/errors'
 import type { Net, NetNews, Person } from './net'
@@ -8,7 +7,7 @@ import { qrSvg } from './qr'
 import { LETTERS } from './signal'
 
 const WORDS = {
-  online: 'Play online', yourname: 'Your name', openroom: 'Open a room', orjoin: 'or join one', join: 'Join', opening: 'Opening a room …', joining: 'Looking for room {code} …', cancel: 'Cancel', code: 'Room code', scan: 'Scan it with a phone, or send the link', scantv: 'Scan it with a phone or tablet to join', tell: 'Your friends open this same game, choose “Play online” and enter these letters.',
+  online: 'Play online', yourname: 'Your name', openroom: 'Open a room', orjoin: 'or join one', join: 'Join', opening: 'Opening a room …', joining: 'Looking for room {code} …', cancel: 'Cancel', code: 'Room code', scan: 'Scan it with a phone, or send the link', tell: 'Your friends open this same game, choose “Play online” and enter these letters.',
   copylink: 'Copy the link', copied: 'Copied', sharelink: 'Send the link', start: 'Start', ready: 'I am ready', notready: 'Not ready yet', waits: 'Waiting for {name} to start', needs: 'At least {n} players are needed', leaveroom: 'Leave the room', you: 'you', cpus: '{n} computer players', cpu: '1 computer player', here: 'People at this device', mode: 'Mode', level: 'Level', running: 'The game is running. You will be in at once.',
   came: '{name} is here', went: '{name} has left', plays: '{name} plays along', took: 'The computer takes over for {name}', leads: '{name} leads the room now', youlead: 'You lead the room now', lost: 'Connection lost. Looking for the others …', catching: 'Catching up …', waiting: 'Waiting for {name} …', others: 'the others', phones: 'Phones as controllers', phonetell: 'Every phone that scans this is a controller for this screen.', nophones: 'No phone yet', done: 'Done', next: 'You are in from the next round', free: 'Free seat', returning: 'Going back to room {code} …', gone: 'You were in room {code}, but it is closed now.', nobody: 'Room {code} is not open.', retry: 'Try again', alone: 'Play alone', slow: 'This device is too slow to keep up with the others',
 }
@@ -69,8 +68,6 @@ export class Lobby {
     net.watch((what, who) => this.hear(what, who))
     // The interface module adds what is in this list to the title screen.
     const ui = (net.g as any).ui, items = ui?.shell?.items; if (net.enabled) items?.push({ id: 'online', label: this.word('online'), icon: 'globe', order: 10, run: () => this.open() })
-    // On a TV phones are the best controllers there are.
-    if (ui?.tv && net.canPads) items?.push({ id: 'phones', label: this.word('phones'), icon: 'phone', order: 12, run: () => this.openPads() })
   }
   /** Words can be changed in game({ menu: { words: { … } } }), for other languages. */
   private word(k: keyof typeof WORDS, o: Record<string, any> = {}) { return String((this.net.g.config as any).menu?.words?.[k] ?? WORDS[k]).replace(/\{(\w+)\}/g, (_, n) => o[n] ?? '') }
@@ -109,7 +106,7 @@ export class Lobby {
     Object.assign(field, { value: net.name, maxLength: 16, autocomplete: 'off', spellcheck: false }); field.dataset.f = ''; field.addEventListener('focus', () => { if (!(field as any).was) field.select() }); field.addEventListener('input', () => { net.name = field.value })
     const open = this.button(this.word('openroom'), 'plus', () => this.go(() => net.create()), 'lead'), or = h('div', 'net-or', this.word('orjoin')), row = h('div', 'net-row'), lead = h('div', 'net-row')
     const code = this.codeField((c) => this.go(() => net.join(c))); row.append(code.el, this.button(this.word('join'), 'sign_in', () => code.send())); lead.append(open); box.append(name, lead, or, row, why)
-    if (net.canPads && !this.ui?.tv && !this.ui?.touch) { const more = h('div', 'net-row'); more.append(this.button(this.word('phones'), 'phone', () => { const p = this.panel; this.panel = undefined; this.view = ''; p?.close(); this.openPads() }, 'sub')); box.append(more) }
+    if (net.canPads && !this.ui?.touch) { const more = h('div', 'net-row'); more.append(this.button(this.word('phones'), 'phone', () => { const p = this.panel; this.panel = undefined; this.view = ''; p?.close(); this.openPads() }, 'sub')); box.append(more) }
     this.draw = () => { why.textContent = net.why }; return open
   }
   /** The code for phones, and the phones that are there. */
@@ -121,7 +118,7 @@ export class Lobby {
       list.textContent = ''; const l = [...p?.phones.values() ?? []]; l.forEach((x, n) => { const d = h('div'), dot = h('i'); dot.style.setProperty('--c', HUES[n % 8]); d.append(dot, h('b', '', x.name)); list.append(d) }); if (!l.length) { const d = h('div', 'free'); d.append(h('small', '', this.word('nophones'))); list.append(d) }
     }; return done
   }
-  /** Four boxes for the letters: typed, or turned with up and down on a controller or remote. */
+  /** Four boxes for the letters: typed, or turned with up and down on a controller. */
   private codeField(done: (code: string) => void) {
     const el = h('div', 'net-code'), field = h('input') as HTMLInputElement, cells = [0, 1, 2, 3].map(() => h('i')); let at = 0, turn = false; el.append(...cells, field)
     Object.assign(field, { maxLength: 4, autocomplete: 'off', spellcheck: false, autocapitalize: 'characters', enterKeyHint: 'go' }); field.dataset.f = ''; field.setAttribute('aria-label', this.word('code'))
@@ -157,9 +154,9 @@ export class Lobby {
   // ---- the room ----
   /** The way in, and what the others need for it. */
   private invite() {
-    const { net } = this, g = net.g, invite = h('div', 'net-invite'), link = net.link, tv = !!this.ui?.tv; invite.append(h('small', '', this.word('code')), h('div', 'net-big', net.code)); if (!link) { invite.append(h('small', '', this.word('tell'))); return invite }
+    const { net } = this, g = net.g, invite = h('div', 'net-invite'), link = net.link; invite.append(h('small', '', this.word('code')), h('div', 'net-big', net.code)); if (!link) { invite.append(h('small', '', this.word('tell'))); return invite }
     const qr = h('div', 'net-qr'); try { qr.innerHTML = qrSvg(link); invite.append(qr) } catch { /* an address that long is only good for copying */ }
-    const phone = !!navigator.share && matchMedia('(pointer: coarse)').matches, b = this.button(this.word(phone ? 'sharelink' : 'copylink'), phone ? 'share' : 'copy', () => phone ? navigator.share({ title: g.config.title, url: link }).catch(() => {}) : copyText(link).then(() => { this.relabel(b, this.word('copied')); setTimeout(() => this.relabel(b, this.word('copylink')), 1800) }), 'sub'); invite.append(h('small', 'net-scan', this.word(tv ? 'scantv' : 'scan'))); if (!tv) invite.append(b)
+    const phone = !!navigator.share && matchMedia('(pointer: coarse)').matches, b = this.button(this.word(phone ? 'sharelink' : 'copylink'), phone ? 'share' : 'copy', () => phone ? navigator.share({ title: g.config.title, url: link }).catch(() => {}) : copyText(link).then(() => { this.relabel(b, this.word('copied')); setTimeout(() => this.relabel(b, this.word('copylink')), 1800) }), 'sub'); invite.append(h('small', 'net-scan', this.word('scan')), b)
     return invite
   }
   private roomView(box: HTMLElement) {

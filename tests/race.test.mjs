@@ -103,7 +103,7 @@ test('only the player\'s own drift is praised and ends the lesson, not one of th
 test('a race on a weak phone draws what is near: rows of cones and stands on the other side of the circuit cost nothing', async () => {
   const s = await play(`g.state.r = g.race({ track: g.track({ seed: 5, style: 'beach', scenery: 0.4 }), laps: 1, racers: 8, countdown: false })`, { device: 'phone' }); await s.run(2)
   const r = await s.eval((g) => {
-    __geco.draw(); const i = g.render.gl.info.render, out = { tris: i.triangles, wide: [] }
+    __geco.draw(); const i = g.render.info, out = { tris: i.triangles, wide: [] }
     g.state.r.track.furniture.root.traverse((o) => { if (!o.isInstancedMesh || o.name === 'rollers' || o.name === 'puddles') return; const t = o.geometry.index.count / 3 * o.count; if (!o.boundingSphere) o.computeBoundingSphere(); if (t > 4000 && (!o.frustumCulled || o.boundingSphere.radius > 130)) out.wide.push([o.name, o.count, t]) }); return out
   }); assert.deepEqual(r.wide, []); assert.ok(r.tris < 340e3, `${r.tris} triangles`); await clean(s)
 })

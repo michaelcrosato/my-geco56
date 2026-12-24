@@ -36,7 +36,7 @@ export class Surroundings {
   private raw?: Sheet; private env?: Sheet; private cam = new PerspectiveCamera(90, 1, 0.1, 2000); private blurs: Shader[] = []; private rolls: Shader[] = []
   constructor(readonly gpu: Gpu, readonly pipeline: Pipeline) {}
   /** Takes the picture of a scene, or a panorama, and makes everything mirror it. at: from where it is taken. */
-  from(source: Scene | Texture | null, at?: Vector3) { const was = this.env; this.env = undefined; if (source) this.env = this.take(source, at); else PICTURES.envMap.value = null; was?.dispose() }
+  from(source: Scene | Texture | null, at?: Vector3) { const was = this.env; this.env = undefined; if (source) { this.env = this.take(source, at); this.env.again = () => this.from(source, at) } else PICTURES.envMap.value = null; was?.dispose() }
   /** The same for somebody who keeps the picture, to come back to it later: it is theirs, and they dispose of it. */
   take(source: Scene | Texture, at = new Vector3()): Sheet {
     const { gpu } = this, Q = this.pipeline.quality, soft = gpu.card.software, fine = Q.name === 'high' || Q.name === 'ultra', n = soft ? 64 : fine ? 256 : 128, taps = soft ? 12 : fine ? 40 : 24, P = gpu.pictures, mips = Math.floor(Math.log2(n)) + 1, steps = Math.log2(n) - 3 /* the last, for matt surfaces, has 16 pixels a side */

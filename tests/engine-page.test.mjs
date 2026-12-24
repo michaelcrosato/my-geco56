@@ -27,19 +27,17 @@ test('own camera, own files, own HTML', async () => {
   await s.eval((g) => g.win()); await s.run(1); assert.ok(await s.eval((g) => g.over && g.won && !g.paused && window.out.over > 50)); assert.deepEqual(await s.errors(true), []); await s.close()
 })
 test('own shaders, materials, surroundings, plugins and rounds', async () => {
-  const s = await play(`import { game, THREE, Entity, globalUniforms, GLOBAL_PARS, type Plugin } from 'geco'
+  const s = await play(`import { game, THREE, Entity, hook, Shader, type Plugin } from 'geco'
 declare module 'geco' { interface Game { gust(n: number): number } }
 declare module 'geco/core/entity' { interface Entity { panic: number } }
 const wind: Plugin = { name: 'my-wind', install(g) { g.gust = (n) => n * 2 } }, mute: Plugin = { name: 'match', install(g) { (g as any).match = () => 'mine' } }
 Entity.prototype.panic = 7
 game({ title: 'Own', plugins: [wind, mute], scenes: { shop(g) { g.camera.look([0, 2, -5], [0, 0, 0]); g.box({ pos: [0, 1], size: 1 }) } }, play(g) {
   g.sky({ time: 'noon' }); g.camera.look([0, 4, -12], [0, 2, 0], 50)
-  const air = new THREE.ShaderMaterial({ uniforms: { ...globalUniforms(), uK: { value: 1 } }, vertexShader: 'varying vec3 vW; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
-    fragmentShader: GLOBAL_PARS + 'varying vec3 vW; uniform float uK; void main() { vec4 a = gecoAir(vW, cameraPosition); gl_FragColor = vec4(mix(gSunColor * uK * (0.6 + 0.4 * sin(gTime)), a.rgb, a.a) + gSunDir * 0.1, 1.0); }' })
+  const air = new Shader({ name: 'beam', uniforms: { k: { value: 1 } }, code: '#include object, air\\nstruct In { position: vec3f, slot: u32 }\\nstruct Vary { at: vec3f }\\n@vertex fn corner(in: In) -> Vary { var v: Vary; v.at = place(thing(in.slot), in.position); v.clip = g.viewProj * vec4f(v.at, 1); return v; }\\n@fragment fn paint(v: Vary) -> @location(0) vec4f { return vec4f(through(g.sunColor * m.k * (0.6 + 0.4 * sin(g.time)), v.at) + g.sunDir * 0.1, 1); }' })
   const beam = new THREE.Mesh(new THREE.SphereGeometry(1), air); beam.position.set(3, 3, 0); g.scene.add(beam)
   const ship = g.model((m) => { m.paint('iron'); m.box(2, 1, 4); m.part('fin', [0, 1, 0], () => m.box(0.2, 1, 1).at(0, 1)) }), o = ship.copy(), heat = { value: 1 }, names: string[] = []
-  o.traverse((x) => { if (!(x instanceof THREE.Mesh)) return; names.push(...Object.keys(x.geometry.attributes)); const old = x.material.onBeforeCompile, mine = x.material.clone()
-    mine.onBeforeCompile = function (sh: any, gl: any) { old.call(this, sh, gl); sh.uniforms.gHeat = heat; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\\nuniform float gHeat;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\\ntotalEmissiveRadiance += vec3(1.0, 0.3, 0.1) * gHeat;') }; mine.customProgramCacheKey = () => 'hot'; x.material = mine })
+  o.traverse((x) => { if (!(x instanceof THREE.Mesh)) return; names.push(...Object.keys(x.geometry.attributes)); x.material = hook(x.material.clone(), { name: 'hot', uniforms: { heat }, surface: 's.glow += vec3f(1.0, 0.3, 0.1) * m.heat;' }) })
   g.add(o, { pos: [-4, 3, 0] })
   const late = new THREE.Mesh(new THREE.SphereGeometry(0.5), new THREE.MeshBasicMaterial({ color: 'lime' })); late.position.set(0, 3, 0); g.render.pipeline.late.add(late)
   const red = new THREE.Scene(); red.background = new THREE.Color('red')

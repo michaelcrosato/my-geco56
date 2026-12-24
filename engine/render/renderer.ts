@@ -1,5 +1,5 @@
 import { Box3, type BufferGeometry, Color, HemisphereLight, Matrix4, type Mesh, PerspectiveCamera, type Scene, type Texture, Vector3 } from 'three'
-import { card } from '../gpu/card'
+import { card, reopen } from '../gpu/card'
 import { Gpu } from '../gpu/gpu'
 import { Sight } from '../gpu/draw'
 import type { Sheet } from '../gpu/pictures'
@@ -100,8 +100,19 @@ export class Render {
     this.gpu = new Gpu(c); this.gpu.patient = !!g.tool.hold; this.pipeline = new Pipeline(this.gpu); this.pipeline.sun = this.sun; this.pipeline.shades = this.shades; this.halos = new Halos(); this.around = new Surroundings(this.gpu, this.pipeline)
     this.software = c.software; this.setQuality(g.tool.quality ?? g.save.$quality ?? c.name)
     addEventListener('resize', () => this.resize()); this.resize()
-    void c.device.lost.then((i) => { if (i.reason !== 'destroyed') warn(`The graphics card gave up (${i.message || 'no reason given'}).`, 'Usually too much memory: use fewer or smaller textures.') })
+    this.watch()
   }
+  /** The card is lost, and another has not taken its place yet. */ gone = false; private taken = false
+  private watch() { void this.gpu.device.lost.then((i) => { if (i.reason !== 'destroyed' || this.taken) void this.repair(i.message) }) }
+  /** Drivers crash, laptops change to their other card, and phones take the memory of pages that nobody looks at. The game stands still, asks for a card again, sends it what it needs and goes on. */
+  private async repair(why: string) {
+    const { g } = this; this.gone = true; this.taken = false; warn(`The graphics card was lost (${why || 'no reason given'}). The game asks for it again.`, 'If that happens often, it is usually too much memory: fewer or smaller textures.')
+    const sign = document.createElement('div'); sign.className = 'geco-lost'; sign.style.cssText = 'position:absolute;inset:0;display:grid;place-items:center;background:#0008;color:#fff;font:500 18px system-ui,sans-serif;opacity:0;transition:opacity .3s 1s;z-index:9'; sign.textContent = 'The picture stopped. It comes back in a moment.'; g.root.append(sign); void sign.offsetWidth; sign.style.opacity = '1'
+    this.pipeline.rest(); if (!await reopen()) { sign.innerHTML = '<div style="text-align:center"><p>The graphics card did not come back.</p><button style="font:inherit;padding:10px 24px;border:0;border-radius:99px">Load the game again</button></div>'; sign.querySelector('button')!.onclick = () => location.reload(); return }
+    this.gpu.start(); this.watch(); this.setQuality(g.tool.quality ?? g.save.$quality ?? this.gpu.card.name); await g.assets.resend(); this.gpu.pictures.repaint(); g.hook('card'); this.gone = false; sign.remove(); g.emit('card')
+  }
+  /** @internal Takes the card away, as a crash would, and resolves when the game has another one: for tests. */
+  async lose() { this.taken = true; const was = this.gpu.device; was.destroy(); while (this.gone || this.gpu.device === was) await new Promise((r) => setTimeout(r, 20)) }
   get quality() { return this.pipeline.quality }
   /** 'low', 'medium', 'high' or 'ultra'. Chosen for the device unless the player sets it. */
   setQuality(name: string) {
@@ -223,7 +234,7 @@ export class Render {
   }
   /** @internal */ draw(dt: number, now = !!this.g.tool.hold) {
     // The card is behind: one more picture would only make all of them later, and the hands of the player with them.
-    if (!now && this.gpu.waiting > 2) { this.missed += dt; return } dt += this.missed; this.missed = 0
+    if (this.gone || !now && this.gpu.waiting > 2) { this.missed += dt; return } dt += this.missed; this.missed = 0
     this.gpu.clockNow = this.g.time; if (this.due.length && !this.warming) this.settle()
     this.measure(dt) // before drawing: changing the size empties the canvas
     const { pipeline } = this; pipeline.bright = clamp(+(this.g.save.$bright ?? 0) || 0, -1, 1)

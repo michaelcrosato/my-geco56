@@ -10,7 +10,7 @@ A newcomer gets through the first levels, the last one asks for skill, stars and
 Try to break it: pause and restart at bad moments, back to the title and in again, continue after a reload, die twice in a row, do nothing for a minute, run against every edge, two players if there may be two.
 Repair what you find.`,
   designer: `You are the designer of everything that stands on the screen.
-Look at title, menus, level cards, display, hints, help, settings, pause, win and lose on computer, phone, upright phone and TV: ./geco tour GAME --device desktop,phone,portrait,tv. Then with touch and with a controller: can everything be reached, does every hint show the right button.
+Look at title, menus, level cards, display, hints, help, settings, pause, win and lose on computer, phone and upright phone: ./geco tour GAME --device desktop,phone,portrait. Then with touch and with a controller: can everything be reached, does every hint show the right button.
 It must look made for this game: its own colours, letters, icons and words, one accent for what matters, nothing covered, nothing too small, nothing explained twice. The title sells the game in one picture. Winning is a moment.
 Repair what looks cheap, generic or unclear.`,
 }

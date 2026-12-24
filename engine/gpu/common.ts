@@ -12,7 +12,7 @@ export const bindings = (name: string, u: Uniforms) => `${block(u).wgsl}\n@group
 export class Common {
   readonly layout: GPUBindGroupLayout; private readonly block: Block; private readonly buffer: GPUBuffer; private readonly pics: ReturnType<typeof pictures>; private group?: GPUBindGroup; private frame = -1
   /** here: a value that is 1 while the scene itself is drawn, 0 for a portrait or whatever else is painted meanwhile. */
-  constructor(readonly gpu: Gpu, readonly scene: Object3D, private readonly uniforms: Uniforms & { here: { value: number } }, /** Switches for the shaders of everything that takes light. */ readonly flags: Flags) {
+  constructor(readonly gpu: Gpu, readonly scene: Object3D, readonly uniforms: Uniforms & { here: { value: number } }, /** Switches for the shaders of everything that takes light. */ readonly flags: Flags) {
     this.block = block(uniforms); this.pics = pictures(uniforms); this.buffer = gpu.device.createBuffer({ label: 'common', size: this.block.size * 4, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST })
     this.layout = gpu.layout([{ binding: 0, visibility: 3, buffer: {} }, ...this.pics.flatMap((p, i): GPUBindGroupLayoutEntry[] => { const { sample, dim } = gpu.picture(null, p.type); return [{ binding: i * 2 + 1, visibility: 3, texture: { sampleType: sample, viewDimension: dim } }, { binding: i * 2 + 2, visibility: 3, sampler: {} }] })])
   }

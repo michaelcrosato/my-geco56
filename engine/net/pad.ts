@@ -1,5 +1,5 @@
 // Phones as controllers. The big screen opens a small room of its own; a phone that opens the same page with #pad=CODE does not run
-// the game but shows its touch controls, and sends what the thumbs do. In menus it becomes a remote control.
+// the game but shows its touch controls, and sends what the thumbs do. In menus it shows arrows, OK and Back instead.
 import { iconSvg } from '../ui/icons'
 import { FRAME_BYTES, type Player } from '../input/input'
 import { Reader, Writer, getChange, putChange } from './codec'
@@ -40,7 +40,7 @@ export class PadHost {
   private device(p: Phone) { return this.devices.controller?.(`pad:${p.n}`) }
   /** The player a phone belongs to: the one it joined as, or the only one here. */
   private owner(p: Phone): Player | undefined { const here = this.net.g.players.filter((x) => x.local && !x.bot); return here.find((x) => this.devices.seat?.(x).claim?.id === `pad:${p.n}`) ?? (here.length === 1 ? here[0] : undefined) }
-  /** A button of the remote control. */
+  /** A button for menus. */
   private key(p: Phone, k: string) {
     const d = this.devices, who = this.owner(p); if (!d.menus) return
     if (k === 'ok' && !(who && d.seat(who).claim) && d.offer?.(`pad:${p.n}`)) return // someone new for the lobby
@@ -59,7 +59,7 @@ export class PadHost {
       p.yaw = yaw; p.pitch = pitch; p.fresh = false; if (this.devices.kind?.(who) !== 'touch') this.devices.heard?.(who, 'touch')
     }
   }
-  /** Tells each phone whether to be a controller or a remote, and whose. */
+  /** Tells each phone whether to show its controls or the buttons for menus, and whose. */
   frame(dt: number) {
     if ((this.t += dt) < 0.12) return; this.t = 0
     for (const p of this.phones.values()) { const d = this.devices, who = this.owner(p), o = { menu: d.playing ? !d.playing(who) : false, name: who && this.net.g.players.filter((x) => !x.bot).length > 1 ? who.name : '', color: who?.color ?? '#8d96ab', look: !!who && !!d.view?.turns(who) }, s = JSON.stringify(o); if (s !== p.told) { p.told = s; this.room.send(p.id, talk(o), true) } }
@@ -85,7 +85,7 @@ export function runPad(net: Net, setup: RoomSetup) {
   el.className = 'pad menu'; el.innerHTML = `<header class="off"><i></i><span>${code} …</span></header><button class="pad-stop" data-k="start" aria-label="Pause">${icon('pause')}</button><div class="pad-menu"><div class="pad-way"><i></i><button data-k="up">${arrow(0)}</button><i></i><button data-k="left">${arrow(-90)}</button><i></i><button data-k="right">${arrow(90)}</button><i></i><button data-k="down">${arrow(180)}</button><i></i></div><div class="pad-do"><button class="back" data-k="back" aria-label="Back">${icon('back')}</button><button class="ok" data-k="ok">OK</button></div></div>`
   const head = el.querySelector('header')!, text = head.querySelector('span')!; let room!: Room, seq = 0, got = 0, look = true, sentAt = 0, name = ''; const mine: Uint8Array[] = []
   const send = (o: any) => room.send(room.host, talk(o), true), say = () => { const ok = room.status === 'open'; head.classList.toggle('off', !ok); text.textContent = ok ? name || g.config.title : `${code} …` }
-  // Buttons of the remote repeat while they are held, as on a real one.
+  // Arrows repeat while they are held.
   let timer: any; const stop = () => { clearInterval(timer); el.querySelectorAll('.on').forEach((b) => b.classList.remove('on')) }
   el.addEventListener('pointerdown', (e) => { const b = (e.target as Element).closest<HTMLElement>('[data-k]'); if (!b) return; e.preventDefault(); e.stopPropagation(); const k = b.dataset.k!; b.classList.add('on'); navigator.vibrate?.(8); send({ k }); let n = 0; clearInterval(timer); if (/up|down|left|right/.test(k)) timer = setInterval(() => { if (++n > 3) send({ k }) }, 110) }); for (const t of ['pointerup', 'pointercancel']) addEventListener(t, stop)
   addEventListener('pointerdown', () => { const n = navigator as any; n.wakeLock?.request('screen').catch(() => {}); if (!document.fullscreenElement) document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(() => (screen.orientation as any)?.lock?.('landscape')).catch(() => {}) }, { capture: true })

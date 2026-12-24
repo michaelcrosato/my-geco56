@@ -20,7 +20,7 @@ let found: Card | undefined, asked: Promise<Card> | undefined
 /** The card, once openCard() has found it. */
 export function card(): Card { return found ?? fail('The graphics card has not been asked for yet.', 'Wait for openCard() first; game() does so before anything else.') }
 /** bytes: gives a file that is packed in the page. */
-export const openCard = (bytes: (name: string) => Promise<Uint8Array>) => asked ??= open(bytes)
+export const openCard = (bytes: Bytes) => asked ??= open(bytes)
 
 const phoneLike = () => { const ua = navigator.userAgent; return /android|iphone|ipad|mobile/i.test(ua) || (navigator.maxTouchPoints > 2 && /mac/i.test(ua)) }
 /** How good a picture to begin with. Browsers name only the maker and the family; phones are told apart by memory and cores as well. */
@@ -30,23 +30,31 @@ function grade(vendor: string, family: string, phone: boolean, software: boolean
   if (/apple/.test(vendor)) return 'medium'
   return /adreno-[78]|immortalis|valhall|5th-gen|xclipse|rdna/.test(family + vendor) && roomy ? 'medium' : 'low'
 }
-async function open(bytes: (name: string) => Promise<Uint8Array>): Promise<Card> {
-  const tool: any = (globalThis as any).__GECO_TOOL ?? {}, canvas = document.createElement('canvas'), phone = phoneLike(), plain = tool.webgl || new URLSearchParams(location.search).has('webgl')
-  const adapter = plain || !navigator.gpu ? null : await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }).catch(() => null)
-  if (adapter) try {
-    const requiredLimits: Record<string, number> = {}; for (const k of LIMITS) { const v = (adapter.limits as any)[k]; if (typeof v === 'number') requiredLimits[k] = v }
-    const device = await adapter.requestDevice({ label: 'geco', requiredFeatures: WANTED.filter((f) => adapter.features.has(f)), requiredLimits }), context = canvas.getContext('webgpu')
-    if (context) {
-      const { vendor = '', architecture = '', description = '' } = adapter.info ?? {}, who = `${vendor} ${architecture} ${description}`.toLowerCase(), software = /swiftshader|llvmpipe|basic render|microsoft/.test(who) || !!(adapter as any).isFallbackAdapter || !!(adapter.info as any)?.isFallbackAdapter
-      const format = navigator.gpu.getPreferredCanvasFormat(); context.configure({ device, format, alphaMode: 'opaque', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC })
-      listen(device); const has = (f: string) => device.features.has(f as GPUFeatureName); return found = { kind: 'webgpu', device, canvas, context, format, name: grade(vendor.toLowerCase(), architecture.toLowerCase(), phone, software), software, phone, packs: (has('texture-compression-bc') || has('texture-compression-astc') && has('texture-compression-etc2')) && (!software || !!tool.pack), about: `${vendor} ${architecture}`.trim() }
-    }
-    device.destroy()
-  } catch (e) { warn(`WebGPU is there but did not start (${(e as Error).message}).`, 'The game is drawn with WebGL2 instead.') }
-  const second = adapter ? document.createElement('canvas') : canvas, gl = await standIn(second, !!tool.hold, () => bytes('wgsl'))
-  if (!gl) return fail('This browser cannot draw 3D graphics: it has neither WebGPU nor WebGL2, or they are switched off.', 'Open the game in an up-to-date Chrome, Edge, Firefox or Safari, and turn on hardware acceleration.')
-  const who = gl.about.toLowerCase(), software = /swiftshader|llvmpipe|software|basic render/.test(who)
-  listen(gl.device); return found = { kind: 'webgl2', device: gl.device, canvas: second, context: gl.context, format: 'rgba8unorm', name: software || phone ? 'low' : /intel/.test(who) && !/arc/.test(who) ? 'low' : 'medium', software, phone, packs: false, about: gl.about }
+type Bytes = (name: string) => Promise<Uint8Array>
+let unpack: Bytes
+const tool: any = (globalThis as any).__GECO_TOOL ?? {}
+async function open(bytes: Bytes): Promise<Card> {
+  unpack = bytes; const canvas = document.createElement('canvas'), plain = tool.webgl || new URLSearchParams(location.search).has('webgl'); let first: Card | null = null
+  if (!plain && navigator.gpu) try { first = await webgpu(canvas) } catch (e) { warn(`WebGPU is there but did not start (${(e as Error).message}).`, 'The game is drawn with WebGL2 instead.') }
+  return found = first ?? await webgl(navigator.gpu ? document.createElement('canvas') : canvas) ?? fail('This browser cannot draw 3D graphics: it has neither WebGPU nor WebGL2, or they are switched off.', 'Open the game in an up-to-date Chrome, Edge, Firefox or Safari, and turn on hardware acceleration.')
+}
+async function webgpu(canvas: HTMLCanvasElement): Promise<Card | null> {
+  const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }).catch(() => null); if (!adapter) return null
+  const requiredLimits: Record<string, number> = {}; for (const k of LIMITS) { const v = (adapter.limits as any)[k]; if (typeof v === 'number') requiredLimits[k] = v }
+  const device = await adapter.requestDevice({ label: 'geco', requiredFeatures: WANTED.filter((f) => adapter.features.has(f)), requiredLimits }), context = canvas.getContext('webgpu'); if (!context) { device.destroy(); return null }
+  const { vendor = '', architecture = '', description = '' } = adapter.info ?? {}, who = `${vendor} ${architecture} ${description}`.toLowerCase(), software = /swiftshader|llvmpipe|basic render|microsoft/.test(who) || !!(adapter as any).isFallbackAdapter || !!(adapter.info as any)?.isFallbackAdapter, phone = phoneLike(), has = (f: string) => device.features.has(f as GPUFeatureName)
+  const format = navigator.gpu.getPreferredCanvasFormat(); context.configure({ device, format, alphaMode: 'opaque', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC }); listen(device)
+  return { kind: 'webgpu', device, canvas, context, format, name: grade(vendor.toLowerCase(), architecture.toLowerCase(), phone, software), software, phone, packs: (has('texture-compression-bc') || has('texture-compression-astc') && has('texture-compression-etc2')) && (!software || !!tool.pack), about: `${vendor} ${architecture}`.trim() }
+}
+async function webgl(canvas: HTMLCanvasElement): Promise<Card | null> {
+  const gl = await standIn(canvas, !!tool.hold, () => unpack('wgsl')); if (!gl) return null; const who = gl.about.toLowerCase(), software = /swiftshader|llvmpipe|software|basic render/.test(who), phone = phoneLike(); listen(gl.device)
+  return { kind: 'webgl2', device: gl.device, canvas, context: gl.context, format: 'rgba8unorm', name: software || phone ? 'low' : /intel/.test(who) && !/arc/.test(who) ? 'low' : 'medium', software, phone, packs: false, about: gl.about }
+}
+/** Drivers crash, and phones take the card away from pages that nobody looks at. This asks for it again, on the same canvas, for some seconds. False if it does not come back. */
+export async function reopen(seconds = 15): Promise<boolean> {
+  const c = card(), until = performance.now() + seconds * 1000, wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+  if (c.kind === 'webgl2' && (c.canvas.getContext('webgl2') as WebGL2RenderingContext).isContextLost()) await Promise.race([new Promise((r) => c.canvas.addEventListener('webglcontextrestored', r, { once: true })), wait(seconds * 1000)])
+  for (;;) { const next = await (c.kind === 'webgpu' ? webgpu(c.canvas) : webgl(c.canvas)).catch(() => null); if (next) { Object.assign(c, next); return true } if (performance.now() > until) return false; await wait(400) }
 }
 /** Mistakes that only the card sees are reported like any other. The same one again and again is told once. */
 function listen(device: GPUDevice) {

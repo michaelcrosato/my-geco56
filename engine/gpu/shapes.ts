@@ -46,7 +46,9 @@ export class Shapes {
   private held = new WeakMap<BufferGeometry, Kept>(); private owns = new WeakMap<object, Own>(); /** @internal */ frame = 0
   /** How many geometries are on the card. */ kept = 0
   /** 0, 1, 2, 3 …: a number per copy that is the same for all copies of a thing, taken with a stride of nothing. */ private count?: GPUBuffer; private counted = 0
-  constructor(readonly device: GPUDevice, private later: (x: { destroy(): void }) => void) {}
+  constructor(public device: GPUDevice, private later: (x: { destroy(): void }) => void) {}
+  /** Begins anew on another device: every geometry is sent when it is next drawn. */
+  start(device: GPUDevice) { this.device = device; this.held = new WeakMap(); this.owns = new WeakMap(); this.count = undefined; this.counted = this.kept = 0 }
   private buffer(size: number, usage: number, label: string) { return this.device.createBuffer({ label, size: Math.max(16, Math.ceil(size / 4) * 4), usage: usage | GPUBufferUsage.COPY_DST }) }
   private put(b: GPUBuffer, at: number, d: ArrayBufferView, from = 0, n = d.byteLength) {
     const whole = Math.floor(n / 4) * 4; if (whole) this.device.queue.writeBuffer(b, at, d.buffer as ArrayBuffer, d.byteOffset + from, whole)

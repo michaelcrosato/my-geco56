@@ -3,7 +3,7 @@
 import { Matrix4, Object3D, Texture, type BufferGeometry, type Material } from 'three'
 import { fail, report } from '../core/errors'
 import type { Card } from './card'
-import type { Common } from './common'
+import { Common } from './common'
 import { fillGlobals, globalsBlock, PICTURES, type EyeValues } from './globals'
 import { Packer } from './pack'
 import { Pictures, stamp, type Canvas, type Pic } from './pictures'
@@ -23,34 +23,39 @@ export interface Pipe { made: GPURenderPipeline | null; asked?: Promise<void> }
 export interface Shared { sunMap?: GPUTextureView; lampMap?: GPUTextureView; sceneColor?: GPUTextureView; sceneDepth?: GPUTextureView }
 
 export class Gpu {
-  readonly device: GPUDevice; readonly pictures: Pictures; readonly shapes: Shapes; /** How many lamps a picture can have at all. */ readonly mostLamps: number
+  device!: GPUDevice; readonly pictures: Pictures; readonly shapes: Shapes; /** How many lamps a picture can have at all. */ mostLamps = 0
   /** Counts recordings. */ frame = 1
   /** Draw calls, triangles and passes of the last picture. */ readonly count = { calls: 0, triangles: 0, passes: 0, things: 0 }; readonly shown = { calls: 0, triangles: 0, passes: 0, things: 0 }
   /** Shaders are waited for: while a tool holds the time, or a scene is made ready. In play a thing appears as soon as its shader is there, and nothing stands still. */ patient = false
   /** Seconds since the scene began, as the renderer says, and the shaders of materials that were first asked for later than a second into it: on a player's machine such a thing shows up a moment late. */ clockNow = 0; readonly late = new Map<string, number>()
   /** Milliseconds the card needed for the last picture it told us about; 0 where it cannot say. */ time = 0
   encoder!: GPUCommandEncoder; private layouts = new Map<string, GPUBindGroupLayout>(); private programs = new Map<string, Program>(); private pipes = new Map<string, Pipe>(); private dresses = new Map<Material, Dress>(); private pipeLayouts = new Map<string, GPUPipelineLayout>()
-  readonly eyeBlock: Block = globalsBlock(); private readonly eyeStep: number; private eyes: GPUBuffer; private eyeAt = 0
+  readonly eyeBlock: Block = globalsBlock(); private eyeStep = 256; private eyes!: GPUBuffer; private eyeAt = 0
   /** @internal what is known of all things, and the same on the card */ things = new Float32Array(OBJ * 256); private thingsOn!: GPUBuffer; private free: number[] = []; private freeRuns = new Map<number, number[]>(); private top = 0; /** Of every 64 things: has one of them changed? */ private stale = new Uint8Array(0)
   /** @internal rows of the matrices of all bones */ bones = new Float32Array(4 * 1024); private bonesOn!: GPUBuffer; private boneTop = 0; private boneFree = new Map<number, number[]>(); private boneDirty: [number, number] = [Infinity, 0]
   /** @internal numbers of the copies that this picture shows of its batches: every draw call takes a stretch of them */ copies = new Float32Array(4096); private copiesOn!: GPUBuffer; private copied = 0
   lampList!: GPUBuffer; lampGrid!: GPUBuffer
   /** What the whole scene tells everything lit in it: a level that lights whoever stands inside. */ common?: Common
-  readonly layout0: GPUBindGroupLayout; private groups0 = new Map<string, GPUBindGroup>(); private blanks = new Map<string, Pic>(); private viewIds = new WeakMap<object, number>()
+  layout0!: GPUBindGroupLayout; private groups0 = new Map<string, GPUBindGroup>(); private blanks = new Map<string, Pic>(); private viewIds = new WeakMap<object, number>()
   private queries?: { set: GPUQuerySet; out: GPUBuffer; read: GPUBuffer; busy: boolean }; private timed = false
-  constructor(readonly card: Card) {
-    const d = this.device = card.device; this.pictures = new Pictures(d, card.kind === 'webgl2'); if (card.packs) this.pictures.packer = new Packer(d, this.pictures); this.mostLamps = card.kind === 'webgl2' ? LAMPS : 4096; this.shapes = new Shapes(d, (x) => this.pictures.later(x)); const align = Math.max(256, d.limits.minUniformBufferOffsetAlignment)
+  constructor(readonly card: Card) { this.pictures = new Pictures(card.device, card.kind === 'webgl2'); this.shapes = new Shapes(card.device, (x) => this.pictures.later(x)); this.start() }
+  /** Begins on the card's device: at first, and again when the old one was lost and another took its place. Then whatever only the card had is gone. Geometries, pictures of materials and shaders are sent when they are next needed. */
+  start() {
+    const { card } = this, again = !!this.device, d = this.device = card.device, align = Math.max(256, d.limits.minUniformBufferOffsetAlignment); this.mostLamps = card.kind === 'webgl2' ? LAMPS : 4096
+    if (again) { for (const x of [...this.dresses.values()]) x.leave(); for (const m of [this.layouts, this.programs, this.pipes, this.dresses, this.pipeLayouts, this.groups0, this.blanks]) m.clear(); this.viewIds = new WeakMap(); this.bad = new WeakSet(); this.waiting = 0; this.queries = undefined; this.shapes.start(d); this.pictures.start(d, card.kind === 'webgl2') }
+    this.pictures.packer = card.packs ? new Packer(d, this.pictures) : undefined
     this.eyeStep = Math.ceil(this.eyeBlock.size * 4 / align) * align; this.eyes = d.createBuffer({ label: 'eyes', size: this.eyeStep * EYES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST })
     const V = GPUShaderStage.VERTEX, F = GPUShaderStage.FRAGMENT, C = GPUShaderStage.COMPUTE, gl = card.kind === 'webgl2', tex = (binding: number, viewDimension: GPUTextureViewDimension, sampleType: GPUTextureSampleType = 'float') => ({ binding, visibility: V | F, texture: { viewDimension, sampleType } })
     this.layout0 = d.createBindGroupLayout({ label: 'globals', entries: [
       { binding: 0, visibility: V | F | C, buffer: { hasDynamicOffset: true, minBindingSize: this.eyeBlock.size * 4 } }, { binding: 1, visibility: V | F, buffer: { type: 'read-only-storage' } }, { binding: 2, visibility: V, buffer: { type: 'read-only-storage' } }, { binding: 9, visibility: V, buffer: { type: 'read-only-storage' } }, { binding: 3, visibility: F, buffer: { type: gl ? 'uniform' : 'read-only-storage' } }, ...(gl ? [] : [{ binding: 4, visibility: F, buffer: { type: 'read-only-storage' as const } }]),
       tex(5, '2d-array', 'depth'), { binding: 6, visibility: V | F, sampler: { type: 'comparison' } }, tex(7, '2d-array', 'depth'), tex(8, 'cube'), { binding: 10, visibility: V | F, sampler: {} }, { binding: 11, visibility: V | F, sampler: {} }, tex(12, '2d'), tex(13, '2d'), tex(14, '2d'), tex(15, '2d'), tex(16, '2d', 'depth'),
     ] })
-    this.grow(256); this.growBones(1024); this.growCopies(this.copies.length); this.lamps(new Float32Array(24), new Uint32Array(16))
+    this.thingsOn = this.bonesOn = this.copiesOn = this.lampList = this.lampGrid = undefined as any; this.grow(this.things.length / OBJ); this.growBones(this.bones.length / 4); this.growCopies(this.copies.length); this.lamps(new Float32Array(24), new Uint32Array(16)); if (this.common) { const { scene, uniforms, flags } = this.common; this.common = new Common(this, scene, uniforms, flags) }
     if (d.features.has('timestamp-query')) try { this.queries = { set: d.createQuerySet({ type: 'timestamp', count: 2 }), out: d.createBuffer({ size: 16, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC }), read: d.createBuffer({ size: 16, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }), busy: false } } catch { /* it cannot say */ }
   }
   next() { return stamp() }
   /** How many different shaders there are. */ get shaders() { return this.programs.size }
+  /** Their names, in the order in which they were put together. */ names() { return [...this.programs.values()].map((p) => p.name) }
 
   // ---- recordings ----
   /** Starts a recording. Everything until submit() belongs to it. */

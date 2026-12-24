@@ -1,6 +1,7 @@
 // From a tree of three.js objects to draw calls. Every thing that can be drawn has a place in one big buffer; what does not move costs nothing there.
 // For each eye the things in sight are picked, put in order and recorded, with as few changes between two calls as possible.
-import { Matrix4, Object3D, Sphere, Vector3, Vector4, type BatchedMesh, type BufferGeometry, type Camera, type InstancedMesh, type Light, type Material, type Matrix4 as M4, type Mesh, type Skeleton, type SkinnedMesh } from 'three'
+import { BatchedMesh, Matrix4, Object3D, Sphere, Vector3, Vector4, type BufferGeometry, type Camera, type InstancedMesh, type Light, type Material, type Matrix4 as M4, type Mesh, type Skeleton, type SkinnedMesh } from 'three'
+import { guard, warn } from '../core/errors'
 import type { EyeValues } from './globals'
 import { OBJ, type Canvas, type Gpu, type Pipe } from './gpu'
 import { Shader, type Dress, type Way, type Wearer } from './shader'
@@ -23,7 +24,7 @@ class Thing {
   readonly was = new Float64Array(12).fill(NaN); private paint = new Float32Array(9); painted = false
   /** Of a batch: a ball round every copy, and what it looked like when they were made. */ balls?: Float32Array; readonly flock: Flock = { frame: -1, back: false, near: 0, runs: [] }; private mv = -1; private cv = -1; private gn = -1
   readonly born = made++
-  constructor(readonly o: Object3D, readonly gpu: Gpu) {}
+  constructor(readonly o: Object3D, readonly gpu: Gpu) { if ((o as any).geometry?.morphAttributes?.position?.length) warn(`"${o.name || o.type}" has morph targets, which are not drawn.`, 'Move its parts with bones, or its corners with hook(material, { vertex }).') }
   /** Its place, colours and bones, as they are now. Done once per picture, for whatever is drawn. */
   freshen() {
     const { gpu, o } = this; if (this.fresh === gpu.frame) return; this.fresh = gpu.frame; const x = o as any
@@ -87,7 +88,7 @@ function times(a: ArrayLike<number>, b: ArrayLike<number>, to: Float64Array) { f
 
 /** The six planes that bound what an eye sees. */
 export class Sight {
-  readonly p = new Float64Array(24); /** Bits of the layers it sees. */ mask = 1; readonly at = new Vector3(); readonly dir = new Vector3()
+  readonly p = new Float64Array(24); /** Bits of the layers it sees. */ mask = 1; /** Whose eye it is, for things that want to know before they are drawn. */ eye?: Camera; readonly at = new Vector3(); readonly dir = new Vector3()
   /** From the matrix that takes the world to the screen (depth 0 to 1, either way round). */
   from(m: M4): this {
     const e = m.elements, p = this.p, row = (i: number) => [e[i], e[i + 4], e[i + 8], e[i + 12]], x = row(0), y = row(1), z = row(2), w = row(3)
@@ -101,12 +102,12 @@ interface On { id: number; formats: GPUTextureFormat[]; depthFormat?: GPUTexture
 export class Drawer {
   /** Everything in the scene that can be drawn, as found by gather(). */ readonly things: Thing[] = []; readonly lights: Light[] = []
   private ons = new Map<string, On>(); private all = new Set<Thing>(); private turn = 0; private orders = new WeakMap<Pipe, number>()
-  /** Things that have a simpler shape in shadows. */ shades?: Map<Mesh, BufferGeometry>; private scene?: Object3D
-  /** How many things were in sight last. */ seen = 0
+  /** Things that have a simpler shape in shadows. */ shades?: Map<Mesh, BufferGeometry>
+  /** How many things were in sight last. */ seen = 0; private root!: Object3D
   constructor(readonly gpu: Gpu) {}
   /** Walks through a tree. late: all in it is drawn after what is solid. */
   gather(root: Object3D, late = false, eye?: Camera, fresh = true) {
-    if (fresh) { this.things.length = 0; this.lights.length = 0; this.scene = root } const { gpu, things, lights } = this, now = gpu.frame
+    if (fresh) { this.root = root; this.things.length = 0; this.lights.length = 0 } const { gpu, things, lights } = this, now = gpu.frame
     const walk = (o: Object3D) => {
       if (!o.visible) return; const x = o as any
       if (x.isMesh || x.isLine || x.isPoints || x.isSprite) { let t = x._thing as Thing | undefined; if (!t) { t = new Thing(o, gpu); Object.defineProperty(x, '_thing', { value: t, enumerable: false, configurable: true, writable: true }) } t.seen = now; t.late = late; this.all.add(t); things.push(t) }
@@ -148,10 +149,9 @@ export class Drawer {
   pick(way: Way, sight: Sight, on: On, want?: (o: Object3D) => boolean, all = false): Rec[] {
     const list = this.list; list.length = 0; const { at, dir } = sight; this.seen = 0
     for (const t of this.things) {
-      const o = t.o as any, ms = o.material; if (!(o.layers.mask & sight.mask) || way === 'shadow' && !all && !o.castShadow || want && !want(o) || empty(o.geometry)) continue
-      if (way === 'first' && !o.wall) continue
-      if (o.isBatchedMesh) { if (goes(t, ms, way)) { const f = this.flock(t, o, sight, way); if (f.runs.length) { this.seen++; this.add(t, way === 'first' ? BARE : ms, -1, way === 'solid' && o.wall ? 'last' : way, on, f.near) } } continue }
-      const b = t.bound(); if (b && !sight.sees(b.center.x, b.center.y, b.center.z, b.radius)) continue; this.seen++
+      const o = t.o as any, ms = o.material; if (!(o.layers.mask & sight.mask) || way === 'shadow' && !all && !o.castShadow || want && !want(o) || empty(o.geometry) || way === 'first' && !o.wall) continue
+      if (o.isBatchedMesh) { if (goes(t, ms, way)) { const f = this.flock(t, o, sight, way); if (f.runs.length) { this.seen++; this.tell(o, way, sight); this.add(t, way === 'first' ? BARE : ms, -1, way === 'solid' && o.wall ? 'last' : way, on, f.near) } } continue }
+      const b = t.bound(); if (b && !sight.sees(b.center.x, b.center.y, b.center.z, b.radius)) continue; this.seen++; this.tell(o, way, sight)
       const far = b ? (b.center.x - at.x) * dir.x + (b.center.y - at.y) * dir.y + (b.center.z - at.z) * dir.z - (way === 'late' ? 0 : b.radius) : 0
       if (Array.isArray(ms)) { const G = o.geometry.groups; for (let i = 0; i < G.length; i++) { const m = ms[G[i].materialIndex]; if (m) this.add(t, m, i, way, on, far) } } else if (ms) this.add(t, ms, -1, way, on, far)
     }
@@ -162,6 +162,8 @@ export class Drawer {
     return list
   }
   private add(t: Thing, m: Material, group: number, way: Way, on: On, far: number) { if (!goes(t, m, way)) return; const r = this.rec(t, m, group, way, on); if (r) { r.far = far; this.list.push(r) } }
+  /** Whoever wants to know learns that a thing is about to be drawn. */
+  private tell(o: any, way: Way, sight: Sight) { if (o.onBeforeRender !== NOTHING && o.onBeforeRender !== SORTING && way !== 'shadow') guard(`onBeforeRender of "${o.name || o.type}"`, () => o.onBeforeRender(this.gpu, this.root, sight.eye, o.geometry, o.material, null)) }
   private keys = new Float64Array(0); private count = new Int32Array(0)
   /** Finds the copies of a batch that an eye sees and writes down their numbers: those of one shape side by side, for one draw call, the nearest first; or strictly from far to near where things are seen through each other. */
   private flock(t: Thing, o: BatchedMesh, sight: Sight, way: Way): Flock {
@@ -177,7 +179,7 @@ export class Drawer {
   }
   /** Records them. */
   draw(pass: GPURenderPassEncoder, list: Rec[], sight: Sight, group0: GPUBindGroup, eye: number) {
-    const { gpu } = this, count = gpu.count; let pipe: GPURenderPipeline | null = null, dress: GPUBindGroup | null = null, ix: GPUBuffer | undefined; const vb: (GPUBuffer | null)[] = [], vo: number[] = []; pass.setBindGroup(0, group0, [eye]); if (gpu.common) pass.setBindGroup(2, gpu.common.use(this.scene))
+    const { gpu } = this, count = gpu.count; let pipe: GPURenderPipeline | null = null, dress: GPUBindGroup | null = null, ix: GPUBuffer | undefined; const vb: (GPUBuffer | null)[] = [], vo: number[] = []; pass.setBindGroup(0, group0, [eye]); if (gpu.common) pass.setBindGroup(2, gpu.common.use(this.root))
     for (const r of list) {
       const p = r.pipe.made; if (!p) continue; const t = r.of, o = t.o as any; t.freshen(); if (p !== pipe) { pass.setPipeline(pipe = p); if (r.dress.m.stencilWrite) pass.setStencilReference(r.dress.m.stencilRef) } if (r.dress.group !== dress) pass.setBindGroup(1, dress = r.dress.group)
       for (let i = 0; i < r.vb.length; i++) { const b = r.vb[i]; if (b === null) { const at = t.slot * 4, c = gpu.shapes.counter(gpu.things.length / OBJ); if (vb[i] !== c || vo[i] !== at) { pass.setVertexBuffer(i, vb[i] = c, vo[i] = at, 4) } } else if (vb[i] !== b) { pass.setVertexBuffer(i, vb[i] = b); vo[i] = 0 } }
@@ -194,6 +196,7 @@ export class Drawer {
 const goes = (t: Thing, m: Material, way: Way) => { const late = t.late || m.transparent || !!m.userData.late; return m.visible && (way === 'shadow' ? !late || !!m.userData.casts : late === (way === 'late')) }
 /** More copies than one batch can have. */
 const MANY = 2 ** 21
+const NOTHING = Object3D.prototype.onBeforeRender, /** What three.js does there for its own renderer. */ SORTING = BatchedMesh.prototype.onBeforeRender
 const empty = (g: BufferGeometry) => { for (const _ in g.attributes) return false; return true }
 const bucket = (far: number) => far <= 1 ? 0 : Math.ceil(Math.log2(far) * 1.5)
 const manyOf = (g: BufferGeometry & { instanceCount: number }) => { let n = g.instanceCount; if (n === Infinity || n === undefined) { n = Infinity; for (const a of Object.values(g.attributes) as any[]) if (a.isInstancedBufferAttribute || a.data?.isInstancedInterleavedBuffer) n = Math.min(n, a.count); if (n === Infinity) n = 1 } return n }

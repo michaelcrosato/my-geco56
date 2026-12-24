@@ -49,9 +49,8 @@ test('a star time is compared with the best run, whether the result or the level
 })
 
 test('complaints of the browser become errors with a cure; what the game said itself is not told twice; like notes are counted', () => {
-  const list = drawing(['THREE.WebGLProgram: Shader Error 0 - VALIDATE_STATUS false\n\nMaterial Name: lava\nMaterial Type: ShaderMaterial\n\nERROR: 0:12: \'glow\' : undeclared identifier', '[.WebGL-0x3f] GL_INVALID_OPERATION: glDrawArrays: Vertex buffer is not big enough.', 'g.box: unknown option "colour".\n  Fix: …'])
-  assert.equal(list.length, 2); assert.match(list[0].text, /"lava" \(ShaderMaterial\)\. 'glow'[\s\S]*Fix:/); assert.match(list[1].text, /not big enough\.\n {2}Fix:/)
-  assert.equal(drawing(['THREE.WebGLProgram: Shader Error 0 - VALIDATE_STATUS false\n\nERROR: 0:12: \'glow\' : undeclared identifier\n\n  11: void main() {\n> 12: float a = glow;', 'WebGL: INVALID_OPERATION: useProgram: program not valid']).map((p) => p.text).join().match(/In its line: float a = glow;|program not valid/g).join(), 'In its line: float a = glow;')
+  const list = drawing(['THREE.Material: parameter \'colour\' is not a property of MeshBasicMaterial.', '[Buffer "corners"] usage doesn\'t include BufferUsage::Vertex.\n - While encoding', 'g.box: unknown option "colour".\n  Fix: …'])
+  assert.deepEqual(list.map((p) => p.level), ['warn', 'error']); assert.match(list[0].text, /^three\.js says: .*'colour'/); assert.match(list[1].text, /BufferUsage::Vertex\.\n {2}Fix:/)
   assert.deepEqual(brieflyOnce(['a\n  Fix: x', 'b\n  Fix: x', 'a\n  Fix: x', 'c\n  Fix: x', 'd\n  Fix: x', 'alone']), ['a\nnote: b\nnote: c\nnote: … and 1 more of this kind.\n  Fix: x', 'alone'])
 })
 
@@ -125,7 +124,7 @@ test('shaders are translated before the first picture, and once', { timeout: 180
   if ((await browser()).gpu === 'software') return
   const b = await buildGame(findGame(make(game(`g.world({ biome: 'meadow', size: 90 }); g.character('ranger_f', { control: true }); g.creature('cat', { pos: [2, 2] }); g.model((m) => { m.paint('wood'); m.box(1) }).put({ pos: [3, 0] })`))))
   const ctx = await (await browser()).newContext({ viewport: { width: 640, height: 360 } }), page = await ctx.newPage()
-  await page.addInitScript(() => { const n = window.__made = { early: 0, late: 0 }, P = WebGL2RenderingContext.prototype, link = P.linkProgram; P.linkProgram = function (p) { n[document.querySelector('#geco-load b')?.style.transform.match(/0\.8[6-9]|0\.9|scaleX\(1/) ? 'late' : 'early']++; return link.call(this, p) } })
-  await page.goto(pathToFileURL(b.file).href); await page.waitForFunction(() => window.__geco?.ready, null, { timeout: 120000 }); const made = await page.evaluate(() => { const l = window.__geco.g.render.gl.info.programs, unused = l.filter((p) => p.name && l.some((q) => q !== p && q.name === p.name && q.cacheKey.split(',').length === p.cacheKey.split(',').length && q.cacheKey.split(',').filter((x, i) => x !== p.cacheKey.split(',')[i]).length === 5)); return { ...window.__made, all: l.length, twice: unused.map((p) => p.name) } })
+  await page.addInitScript(() => { const n = window.__made = { early: 0, late: 0 }, P = GPUDevice.prototype; for (const k of ['createRenderPipeline', 'createRenderPipelineAsync']) { const make = P[k]; P[k] = function (d) { n[document.querySelector('#geco-load b')?.style.transform.match(/0\.8[6-9]|0\.9|scaleX\(1/) ? 'late' : 'early']++; return make.call(this, d) } } })
+  await page.goto(pathToFileURL(b.file).href); await page.waitForFunction(() => window.__geco?.ready, null, { timeout: 120000 }); const made = await page.evaluate(() => ({ ...window.__made, all: window.__geco.g.render.info.shaders, twice: window.__geco.g.render.info.late }))
   assert.deepEqual(made.twice, [], JSON.stringify(made)); assert.equal(await page.evaluate(() => !!document.querySelector('#geco-load')) || true, true); await ctx.close()
 })

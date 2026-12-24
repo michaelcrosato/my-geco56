@@ -45,7 +45,7 @@ export interface WheelOptions {
 }
 declare module '../game' {
   interface Game {
-    /** Lets the players choose things in the world with mouse, touch, controller, keys or remote. Highlights the one under each player's pointer. */ picker(o: PickerOptions): Picker
+    /** Lets the players choose things in the world with mouse, touch, controller or keys. Highlights the one under each player's pointer. */ picker(o: PickerOptions): Picker
     /** A ring of choices around a thing or place, for building and upgrading; on upright phones a slim strip at the thumb. Gives the chosen id, or null. */ wheel(at: Entity | Place, items: WheelItem[], o?: WheelOptions): Promise<string | null>
     /** @internal for the pilot */ _pickers: { list: () => Entity[]; choose: (p: Player, e: Entity) => void }[]
   }
@@ -192,7 +192,7 @@ function openWheel(g: Game, at: Entity | Place, items: WheelItem[], o: WheelOpti
     beads.forEach((b, i) => { const w = why(b.it); if (w !== b.why || !b.el.dataset.k) { b.el.dataset.k = '1'; b.why = w; b.el.classList.toggle('off', !!w); if (i === cur) fresh = true } if (b.it.hold) { if (holding === i) { b.held += dt / 0.65; if (b.held >= 1) { ui.sound('ui_ok'); end(b.it.id) } } else b.held = Math.max(0, b.held - dt * 5); b.el.querySelector<HTMLElement>('s')?.style.setProperty('--h', b.held.toFixed(3)) } }); if (closed) return; if (fresh) write()
     if (ghost) { ghost.rotation.y = Math.sin(now * 1.6) * 0.12; ghost.scale.setScalar(damp(ghost.userData.s ?? 0.6, 1, 14, dt)); ghost.userData.s = ghost.scale.x } sum = cur === shown ? sum : ''; shown = cur; place()
   }; let shown = -2
-  bads.push(g.frame(frame)); write(); place(); const h = kind(); if (h === 'gamepad' || h === 'remote') { const first = beads.find((b) => !why(b.it)) ?? beads[0]; ui.nav.focus(first.el, true) }
+  bads.push(g.frame(frame)); write(); place(); if (kind() === 'gamepad') { const first = beads.find((b) => !why(b.it)) ?? beads[0]; ui.nav.focus(first.el, true) }
   g.onEnd(() => end(null)); return () => end(null)
 }
 
@@ -225,7 +225,7 @@ export function installChoose(g: Game) {
         const all = list(), near = (at: Vector3, extra: number) => { let best: Entity | undefined, bd = Infinity; for (const e of all) { const d = Math.hypot(e.pos.x - at.x, e.pos.z - at.z) - room(e); if (d < extra && d < bd) { bd = d; best = e } } return best }
         if (q.active && (Math.abs(q.dragX) + Math.abs(q.dragY) > 0.002 || q.pressed)) c.keys = false
         if (q.active && !c.keys) { set(p, c, q.over && all.includes(q.over) ? q.over : near(q.ground, p.device === 'touch' ? 0.9 : 0.45)); if (q.tap) { if (c.at) choose(p, c.at); else o.miss?.(q.ground.clone(), p); if (p.device === 'touch' && !busy.has(p)) set(p, c) } }
-        // Stick, arrows or remote: on to the next thing in that direction, as this player's camera sees it.
+        // Stick or arrows: on to the next thing in that direction, as this player's camera sees it.
         c.stick -= dt; if (l < 0.3) c.stick = 0; else if (l > 0.5 && c.stick <= 0) {
           c.keys = true; c.stick = 0.24; const from = c.at?.pos ?? _v.copy(q.ground), dir = i.dir; let best: Entity | undefined, bs = Infinity; if (!c.at) best = near(from, 1e9); else for (const e of all) { if (e === c.at) continue; const dx = e.pos.x - from.x, dz = e.pos.z - from.z, d = Math.hypot(dx, dz) || 1, dot = (dx * dir.x + dz * dir.z) / d / (Math.hypot(dir.x, dir.z) || 1); if (dot < 0.45) continue; const s = d * (2.2 - dot); if (s < bs) { bs = s; best = e } } if (best) set(p, c, best) }
         if (act0 && c.at && (quiet.get(p) ?? 0) <= g.clock.tick) choose(p, c.at)
