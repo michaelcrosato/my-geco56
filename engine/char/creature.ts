@@ -4,7 +4,7 @@ import { BackSide, BufferGeometry, Color, Euler, Float32BufferAttribute, Frustum
 import type { Game, Plugin } from '../game'
 import { Entity, standing, type EntityOptions, type Hurt } from '../core/entity'
 import { check, fail, suggest, warn } from '../core/errors'
-import { angleTo, clamp, dampAngle, EASES, fxRng, smooth, toColor, toVec, yawOf, type Place, type Tint } from '../core/math'
+import { angleTo, clamp, dampAngle, EASES, fxRng, smooth, toColor, toVec, yawOf, type Place, type Tint, toSpeed } from '../core/math'
 import { STEP } from '../core/time'
 import type { CameraMode, CameraOptions } from '../render/camera'
 import { GLOBALS } from '../render/chunks'
@@ -246,7 +246,7 @@ export class Creature extends Entity {
   /** Nothing for physics: 'none': the game moves it, and nothing would stop it again. */
   push(v: Vector3) { const w = this.walker; if (!w) return; super.push(v); if (v.x * v.x + v.z * v.z > 1) w.knock(); if (v.y > 1) { w.mover.free = Math.max(w.mover.free, 0.1); w.mover.grounded = false } }
   /** Sends it flying, tumbling head over heels until it has landed and got up again. */
-  launch(v: { x: number; y: number; z: number }, seconds = 0.9) { this.vel.set(v.x, v.y, v.z); this.walker?.knock(seconds); if (this.mover) { this.mover.grounded = false; this.mover.free = Math.max(0.12, this.walker!.o.hover > 0 ? seconds * 0.7 : 0) } this.tumble = seconds; const l = Math.hypot(v.x, v.z) || 1; this.spin.set(v.z / l * 9, 0, -v.x / l * 9); this.expression('dizzy', seconds + 0.6); return this }
+  launch(way: Vector3 | [number, number, number] | { x: number; y: number; z: number }, seconds = 0.9) { const v = toSpeed(way, `${this.label}.launch`); this.vel.copy(v); this.walker?.knock(seconds); if (this.mover) { this.mover.grounded = false; this.mover.free = Math.max(0.12, this.walker!.o.hover > 0 ? seconds * 0.7 : 0) } this.tumble = seconds; const l = Math.hypot(v.x, v.z) || 1; this.spin.set(v.z / l * 9, 0, -v.x / l * 9); this.expression('dizzy', seconds + 0.6); return this }
   /** Goes limp and tumbles, then gets up. */
   ragdoll(seconds = 1.2) { return this.launch({ x: this.vel.x, y: Math.max(this.vel.y, 2.5), z: this.vel.z }, seconds) }
   /** Cannot act for some seconds, seeing stars. */

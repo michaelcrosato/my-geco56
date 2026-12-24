@@ -1,6 +1,6 @@
 // From a tree of three.js objects to draw calls. Every thing that can be drawn has a place in one big buffer; what does not move costs nothing there.
 // For each eye the things in sight are picked, put in order and recorded, with as few changes between two calls as possible.
-import { Matrix4, Object3D, Sphere, Vector3, Vector4, type BatchedMesh, type BufferGeometry, type Camera, type InstancedMesh, type Light, type Material, type Matrix4 as M4, type Mesh, type Skeleton, type SkinnedMesh } from 'three'
+import { Matrix4, Object3D, Sphere, Vector3, Vector4, type BatchedMesh, type BufferGeometry, type Camera, type InstancedBufferAttribute, type InstancedMesh, type Light, type Material, type Matrix4 as M4, type Mesh, type Skeleton, type SkinnedMesh } from 'three'
 import { guard, warn } from '../core/errors'
 import type { EyeValues } from './globals'
 import { OBJ, type Canvas, type Gpu, type Pipe } from './gpu'
@@ -72,7 +72,7 @@ class Thing {
   }
   drop() { if (this.slot >= 0) this.gpu.unslot(this.slot, this.n); if (this.bones >= 0) { this.gpu.boneDone(this.bones, this.boneCount); const s = (this.o as any).skeleton; if (s?._on?.at === this.bones) s._on = undefined } this.slot = this.bones = -1; this.was.fill(NaN); this.recs = []; delete (this.o as any)._thing }
 }
-const _pre = new Matrix4(), _w = new Float64Array(16), _i = new Float64Array(16), _s = new Sphere(), _c = new Vector3(), ONE = new Matrix4().elements
+const _now: Stream[] = [], _pre = new Matrix4(), _w = new Float64Array(16), _i = new Float64Array(16), _s = new Sphere(), _c = new Vector3(), ONE = new Matrix4().elements
 const isOne = (e: ArrayLike<number>) => { for (let i = 0; i < 16; i++) if (e[i] !== ONE[i]) return false; return true }
 const same = (a: M4, b: M4) => { const x = a.elements, y = b.elements; for (let i = 0; i < 16; i++) if (x[i] !== y[i]) return false; return true }
 /** a × b for matrices whose last row is 0 0 0 1. */
@@ -128,10 +128,11 @@ export class Drawer {
     const next: Rec = { m, group, way, on: on.id, dress, ds: dress.stamp, shape, ss: shape.stamp, wear: w.key, pipe, vb: layout.from.map((i) => i < 0 ? null : streams[i].buffer), vs: layout.from.map((i) => i < 0 ? 0 : streams[i].start), order: this.orders.get(pipe)!, wire, far: 0, of: t, swap: !!low }; t.streams = [...t.extra]
     if (r) t.recs[t.recs.indexOf(r)] = next; else t.recs.push(next); return next
   }
-  /** The matrices and colours of the copies of an InstancedMesh. */
-  private copies(t: Thing, o: InstancedMesh) {
-    const S = this.gpu.shapes, a = S.own('im', o.instanceMatrix).stream, b = o.instanceColor && S.own('instanceColor', o.instanceColor).stream
-    if (t.extra[0] !== a || (t.extra[1] ?? null) !== (b || null)) { if (!t.extra.length) o.addEventListener('dispose', () => { S.forget(o.instanceMatrix); if (o.instanceColor) S.forget(o.instanceColor); t.extra = [] }); t.extra = b ? [a, b] : [a]; t.wearOf = '' }
+  /** The matrices and colours of the copies of an InstancedMesh, and what else it brings for each of them: mesh.perCopy = { aFade: attribute }. Meshes may share these lists. */
+  private copies(t: Thing, o: InstancedMesh & { perCopy?: Record<string, InstancedBufferAttribute> }) {
+    const S = this.gpu.shapes, now = _now, was = t.extra; now.length = 0; now.push(S.own('im', o.instanceMatrix).stream); if (o.instanceColor) now.push(S.own('instanceColor', o.instanceColor).stream); for (const k in o.perCopy) now.push(S.own(k, o.perCopy[k]).stream)
+    let same = now.length === was.length; for (let i = 0; same && i < was.length; i++) same = now[i] === was[i]; if (same) return
+    if (!was.length) o.addEventListener('dispose', () => { for (const a of [o.instanceMatrix, o.instanceColor, ...Object.values(o.perCopy ?? {})]) if (a) S.forget(a); t.extra = [] }); t.extra = [...now]; t.wearOf = ''
   }
   /** Asks for the shaders of all that is there, in sight or not. */
   ready(solid: On, late: On, shadows: GPUTextureFormat[]) {

@@ -94,7 +94,7 @@ export class Babble implements Speech {
   constructor(private m: Mixer, readonly text: string, /** How long it takes. */ readonly seconds: number, notes: [number, number, number, number][], stretch: number, kind: VoiceKind, private o: VoiceOptions) {
     const c = m.ctx; let per = banks.get(c); if (!per) banks.set(c, per = new Map()); let bank = per.get(kind); const sr = m.bank.rate()
     if (!bank) { per.set(kind, bank = Array.from({ length: 20 }, () => ({}))); bank.forEach((slot, i) => m.bank.queue((function* () { const s = yield* cook(syllable(kind, VOWELS[i % 5], ONSETS[Math.floor(i / 5)]), sr, i + 1); return yield* polish(s, sr, -19) })(), (s) => { slot.b = c.createBuffer(s.length, s[0].length, sr); s.forEach((x, k) => slot.b!.copyToChannel(x as any, k)) }, true)) }
-    this.t0 = m.time; this.e = new Emitter(m, o.at as any, 'voice', o.range ?? 45); const t0 = c.currentTime + 0.05, vol = soft(o.volume ?? 1), p = o.pitch ?? 1; let i = 0; this.end = m.time + seconds + 0.6
+    this.t0 = m.time; this.e = new Emitter(m, o.at as any, o.at === undefined && m.held ? 'aside' : 'voice', o.range ?? 45); const t0 = c.currentTime + 0.05, vol = soft(o.volume ?? 1), p = o.pitch ?? 1; let i = 0; this.end = m.time + seconds + 0.6
     m.talk.add(this); this.next = () => { // a little ahead of time, so that stopping is instant
       while (i < notes.length && t0 + notes[i][0] * stretch < c.currentTime + 0.25) { const [t, k, semi, g] = notes[i++], b = bank![k].b; if (!b) continue; const s = c.createBufferSource(), v = c.createGain(); s.buffer = b; s.playbackRate.value = p * 2 ** (semi / 12) * m.slow; v.gain.value = g * vol; s.connect(v).connect(this.e.in); s.start(Math.max(c.currentTime, t0 + t * stretch)); s.onended = () => { s.disconnect(); v.disconnect(); this.srcs.splice(this.srcs.indexOf(s), 1) }; this.srcs.push(s) }
     }; m.duck(seconds, 0.3)
@@ -116,10 +116,10 @@ function unpack(m: Mixer, name: string) {
 const onset = (b: AudioBuffer) => { const x = b.getChannelData(0), n = Math.min(x.length, b.sampleRate * 0.1); let i = 0; while (i < n && Math.abs(x[i]) < 0.0015) i++; return i >= n ? 0 : Math.max(0, i / b.sampleRate - 0.004) }
 /** A recording being played. It waits while the game is paused, and is not slowed down with it. */
 export class Recording implements Speech {
-  playing = true; readonly seconds: number; private t = 0; private src?: AudioBufferSourceNode; private vol: GainNode; private e: Emitter; private sound?: AudioBuffer; private skip = 0; private began = 0; private loud: number
+  playing = true; readonly seconds: number; private t = 0; private src?: AudioBufferSourceNode; private vol: GainNode; private e: Emitter; private sound?: AudioBuffer; private skip = 0; private began = 0; private loud: number; /** Said on a screen while the game is held: it does not wait for the game. */ private aside: boolean
   constructor(private m: Mixer, readonly text: string, name: string, private meta: LineMeta, private o: VoiceOptions & { /** Can be followed from anywhere. */ near?: boolean }) {
-    this.seconds = meta.dur; this.e = new Emitter(m, o.at as any, 'voice', o.near ? 400 : o.range ?? 45); this.vol = m.ctx.createGain(); this.vol.connect(this.e.in); this.vol.gain.value = this.loud = soft(o.volume ?? 1) * (o.at === undefined ? 0.75 : 1); m.talk.add(this) // from everywhere it would be louder than from one place
-    void unpack(m, name).then((b) => { if (!b) this.stop(); if (!b || !this.playing) return; this.sound = b; this.skip = onset(b); if (this.t < 0.25) this.t = 0; if (!m.g.paused || m.g.ui?.asking) this.start() })
+    this.seconds = meta.dur; this.aside = o.at === undefined && m.held; this.e = new Emitter(m, o.at as any, this.aside ? 'aside' : 'voice', o.near ? 400 : o.range ?? 45); this.vol = m.ctx.createGain(); this.vol.connect(this.e.in); this.vol.gain.value = this.loud = soft(o.volume ?? 1) * (o.at === undefined ? 0.75 : 1); m.talk.add(this) // from everywhere it would be louder than from one place
+    void unpack(m, name).then((b) => { if (!b) this.stop(); if (!b || !this.playing) return; this.sound = b; this.skip = onset(b); if (this.t < 0.25) this.t = 0; if (this.aside || !m.held) this.start() })
   }
   private start() {
     const c = this.m.ctx, s = this.src = c.createBufferSource(); s.buffer = this.sound!; s.connect(this.vol); this.began = c.currentTime - this.t; try { s.start(0, this.skip + this.t) } catch { /* past its end */ }
@@ -128,7 +128,7 @@ export class Recording implements Speech {
   get far() { return this.o.at === undefined || this.o.near ? -1 : this.e.dist }
   get level() { return this.playing ? (+this.meta.m[Math.floor(this.t * 20)] || 0) / 9 : 0 }
   /** @internal */ _update(dt: number) {
-    const { m, o } = this, c = m.ctx; this.e.update(dt); if (m.g.paused && !m.g.ui?.asking) { this.hush(); return }
+    const { m, o } = this, c = m.ctx; this.e.update(dt); if (m.held && !this.aside) { this.hush(); return }
     this.t += dt; if (this.t > this.meta.all + 0.1 || this.e.gone) return this.stop()
     if (this.t < this.seconds) m.duck(0.2, 0.5 * Math.min(1, this.e.heard * 1.6))
     if (o.near && this.e.heard < 0.6) this.vol.gain.setTargetAtTime(this.loud * Math.min(5, 0.6 / Math.max(0.02, this.e.heard)), c.currentTime, 0.05)

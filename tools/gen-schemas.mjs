@@ -10,7 +10,9 @@ const files = walk(path.join(ROOT, 'engine'))
 const program = ts.createProgram(files, { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler, allowImportingTsExtensions: true, noEmit: true, skipLibCheck: true, strict: true, types: [], baseUrl: ROOT, typeRoots: [] })
 const ck = program.getTypeChecker(), schemas = {}, api = { classes: {}, options: {}, types: {}, exports: {} }, owner = new Map(), twice = [], wanted = new Map()
 const FLAGS = ts.TypeFormatFlags.NoTruncation | ts.TypeFormatFlags.UseAliasDefinedOutsideCurrentScope
-const clean = (t) => t.replace(/import\("[^"]+"\)\./g, '').replace(/ \| undefined/g, '').replace(/"([^"']*)"/g, "'$1'").replace(/\s+/g, ' ').trim()
+/** Word<T> takes any text in TypeScript and only the words of T when the game runs: here it is T. */
+const anyText = (t) => t.isIntersection() && t.types.some((x) => !(x.flags & ts.TypeFlags.StringLike) && x.getProperty('length'))
+const clean = (t) => t.replace(/import\("[^"]+"\)\./g, '').replace(/\bWord<([^<>]*)>/g, '$1').replace(/ \| \(string & \{ length: number;? \}\)|\(string & \{ length: number;? \}\) \| /g, '').replace(/ \| undefined/g, '').replace(/"([^"']*)"/g, "'$1'").replace(/\s+/g, ' ').trim()
 const isWanted = (n) => /(Options|Opts|Item)$/.test(n) || n === "GameConfig" || n === "PostSettings"
 const docOf = (sym) => ts.displayPartsToString(sym.getDocumentationComment(ck)).replace(/\s+/g, ' ').trim()
 
@@ -19,7 +21,7 @@ function spec(type, node, depth = 0) {
   if (f & ts.TypeFlags.Any || f & ts.TypeFlags.Unknown) return 'any'
   if (type.isUnion()) {
     const lits = [], rest = []
-    for (const t of type.types) { if (t.flags & ts.TypeFlags.Undefined) continue; if (t.isStringLiteral() || t.isNumberLiteral()) lits.push(t.value); else if (t.flags & ts.TypeFlags.BooleanLiteral) lits.push(ck.typeToString(t) === 'true'); else rest.push(t) }
+    for (const t of type.types) { if (t.flags & ts.TypeFlags.Undefined || anyText(t)) continue; if (t.isStringLiteral() || t.isNumberLiteral()) lits.push(t.value); else if (t.flags & ts.TypeFlags.BooleanLiteral) lits.push(ck.typeToString(t) === 'true'); else rest.push(t) }
     if (lits.includes(true) && lits.includes(false)) { lits.splice(lits.indexOf(true), 1); lits.splice(lits.indexOf(false), 1); rest.push('boolean') }
     const out = [...new Set(rest.map((t) => t === 'boolean' ? 'boolean' : JSON.stringify(spec(t, node, depth + 1))))].map((x) => x === 'boolean' ? x : JSON.parse(x)); if (lits.length) out.unshift({ lit: lits })
     return out.length === 1 ? out[0] : out.some((x) => x === 'any') ? 'any' : { any: out }

@@ -130,3 +130,12 @@ test('a sound asked for on every step is reported, many hits in a fight are not'
   const s = await play(`g.box({ pos: [0, 0, 0] }); g.update(() => { for (let i = 0; i < 3; i++) if (g.rng.next() < 0.1) g.sfx('hit') })`); await s.run(12); assert.deepEqual(await s.errors(true), []); await s.close()
   const t = await play(`g.box({ pos: [0, 0, 0] }); g.update(() => { g.sfx('hit') })`); await t.run(4); assert.match((await t.errors(true)).join('\n'), /called on every step/); await t.close()
 })
+test('recordings begin with their sound, not with the room before it', async () => {
+  const names = ['bell', 'roar', 'applause', 'squeak', 'thunder_1'], s = await play(`g.box({ pos: [0, 0, 0] })`, { config: `assets: ['church_bell_1', 'monster_roar_1', 'applause_1', 'rat_squeak', 'thunder_1']` })
+  const late = await s.page.evaluate(async (names) => { const { bank } = window.__geco.g.audio.mixer, out = {}
+    for (const n of names) for (const t of bank.def(n, 'test').takes.filter((x) => x.lib)) { await bank.load(t); const x = t.buffer.getChannelData(0), sr = t.buffer.sampleRate; let top = 0; for (const v of x) top = Math.max(top, Math.abs(v)); let i = Math.round(t.from * sr); while (i < x.length && Math.abs(x[i]) < top * 0.1) i++; out[t.key] = +(i / sr - t.from).toFixed(3) } return out }, names)
+  assert.ok(Object.keys(late).length >= 4, JSON.stringify(late)); for (const [k, v] of Object.entries(late)) assert.ok(v < 0.08, `${k} begins ${v} s late`); await s.close()
+})
+test('while the game is held a screen of its own can be heard, and the world cannot', async () => {
+  const s = await play(`g.box({ pos: [0, 0, 0] })`); const r = await s.eval((g) => { const before = g.sfx('coin').bus; g.ui.hold(); return [before, g.sfx('gem').bus, g.sfx('hit', { at: [0, 1, 2] }).bus, g.audio.mixer.held] }); assert.deepEqual(r, ['sfx', 'ui', 'sfx', true]); assert.deepEqual(await s.errors(true), []); await s.close()
+})
