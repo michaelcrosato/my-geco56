@@ -39,7 +39,7 @@ export interface SkyOptions {
   /** Average colour of the ground, which light picks up on its way back up. g.world sets it. */
   ground?: Tint
   /** Small things drifting in the air around the camera. */
-  motes?: Mote | Mote[]
+  motes?: Mote | Mote[] | false
   /** How many motes, 1 is normal. */
   moteAmount?: number
   /** Another colour for the motes. */
@@ -96,8 +96,7 @@ export class Sky {
   constructor(readonly g: Game) { this.view = new WeatherView(g) }
 
   // ---- what games call ----
-  /** @internal What belongs to the land rather than the sky: a second g.sky() in a scene keeps it. */
-  world(): SkyOptions { const { ground, motes, moteAmount, moteColor } = this.o; return { ground, motes, moteAmount, moteColor } }
+  /** @internal What g.world gave because it belongs to the land rather than the sky: the skies that follow in the scene keep it. */ land: SkyOptions = {}
   /** @internal Starts over with a new sky, at once. */
   start(o: SkyOptions) {
     this.throws(o)
@@ -309,13 +308,14 @@ export const skyPlugin: Plugin = {
   name: 'sky',
   async install(g) {
     const s = sky = new Sky(g); s.ready(); await s.decode()
-    const f: any = (o: SkyOptions = {}) => { check(o, 'SkyOptions', 'g.sky'); asked = true; const land = s.live ? s.world() : {}; s.stop(); s.start({ ...land, ...o }); return s }
+    const f: any = (o: SkyOptions = {}) => { check(o, 'SkyOptions', 'g.sky'); asked = true; s.stop(); s.start({ ...s.land, ...o }); return s }
+    f.ofLand = (o: SkyOptions) => { const { ground, motes, moteAmount, moteColor } = o; s.land = { ground, motes, moteAmount, moteColor }; return f(o) }
     f.set = (o: SkyOptions, seconds?: number) => s.set(o, seconds); f.strike = (at?: Place) => s.strike(at); Object.defineProperty(f, 'now', { get: () => s.now }); g.sky = f
   },
   sceneStart() { asked = false; GLOBALS.gFog.value.set(0, 0.008, 0, 0); GLOBALS.gFogMix.value.z = 0 },
   sceneReady(g) { if (!asked) g.sky() },
   tick(_g, dt) { sky?.tick(dt) },
   frame(_g, dt) { sky?.frame(dt) },
-  sceneEnd() { sky?.stop() },
+  sceneEnd() { if (sky) { sky.stop(); sky.land = {} } },
   card() { sky?.renew() },
 }

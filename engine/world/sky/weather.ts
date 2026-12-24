@@ -151,7 +151,7 @@ fn height(t: texture_2d<f32>, p: vec2f) -> f32 { let d = textureLoad(t, clamp(ve
 #else
 fn height(t: texture_depth_2d, p: vec2f) -> f32 { let d = textureLoad(t, clamp(vec2i(p), vec2i(0), vec2i(textureDimensions(t)) - 1), 0);
 #endif
-  return select(90.0 - d * 200.0, -40.0, d > 0.999); }
+  return select(90.0 - d * 200.0, -110.0, d > 0.999); }
 fn roof(p: vec2f) -> f32 { var h = 1e3; for (var x = -1; x <= 1; x++) { for (var y = -1; y <= 1; y++) { h = min(h, height(tHard, p + vec2f(f32(x), f32(y)))); } } return h; } // thin things are no roof
 fn at(p: vec2f, i: i32) -> vec2f { let h = height(tMap, p + vec2f(f32(i), 0)); return vec2f(h, h * h); }
 ${tail}`, { tMap: u<any>(this.top), tHard: u<any>(this.hard) }), effect('roof, the other way', /* wgsl */`
@@ -161,7 +161,7 @@ fn at(p: vec2f, i: i32) -> vec2f { return read(p + vec2f(0, f32(i))).rg; }
 ${tail}`, { tMap: u<any>(this.soft[0]) })]
   }
   frame(dt: number) {
-    this.age += dt; const rig = this.g.render.rigs[0], p = _a.copy(rig.three.position).addScaledVector(rig.three.getWorldDirection(_b), Math.min(24, rig.focus)); p.x = Math.round(p.x / 6) * 6; p.z = Math.round(p.z / 6) * 6
+    this.age += dt; const rig = this.g.render.rigs[0], down = Math.max(0, -rig.three.getWorldDirection(_b).y - 0.3), p = _a.copy(rig.three.position).addScaledVector(_b, Math.min(24 + 100 * down /* from high above the land below counts, not the air before the eye */, rig.focus)); p.x = Math.round(p.x / 6) * 6; p.z = Math.round(p.z / 6) * 6
     if (this.age < 0.35 || (this.age < 3 && this.runs > 3 && Math.hypot(p.x - this.at.x, p.z - this.at.z) < 11 && Math.abs(p.y - this.at.y) < 25)) return
     this.age = 0; this.runs++; this.at.copy(p); const { pipeline } = this.g.render, scene = this.g.scene, cam = this.cam; cam.position.set(p.x, p.y + 90, p.z); cam.lookAt(p.x, p.y, p.z); cam.updateMatrixWorld()
     // Only what stands still: things that move would leave a dark patch behind. Leaves darken the ground below them but let rain and snow through.
