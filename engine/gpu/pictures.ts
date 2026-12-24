@@ -61,7 +61,7 @@ export class Pictures {
   sampler(t: { wrapS: number; wrapT: number; wrapR?: number; magFilter: number; minFilter: number; anisotropy?: number; compareFunction?: number | null }): GPUSampler {
     const soft = t.magFilter === LinearFilter, min = t.minFilter, softMin = min === LinearFilter || min === LinearMipmapLinearFilter || min === LinearMipmapNearestFilter, mips = min === LinearMipmapLinearFilter || min === NearestMipmapLinearFilter, a = soft && softMin && mips ? Math.min(16, Math.max(1, t.anisotropy ?? 1)) : 1
     const key = [t.wrapS, t.wrapT, t.wrapR ?? 0, soft, softMin, mips, a, min === NearestFilter || min === LinearFilter, t.compareFunction ?? 0].join(); let s = this.samplers.get(key)
-    if (!s) this.samplers.set(key, s = this.device.createSampler({ addressModeU: WRAP[t.wrapS] ?? 'repeat', addressModeV: WRAP[t.wrapT] ?? 'repeat', addressModeW: WRAP[t.wrapR ?? 0] ?? 'clamp-to-edge', magFilter: soft ? 'linear' : 'nearest', minFilter: softMin ? 'linear' : 'nearest', mipmapFilter: mips ? 'linear' : 'nearest', maxAnisotropy: a, ...(t.compareFunction ? { compare: 'less-equal' as const } : {}) }))
+    if (!s) this.samplers.set(key, s = this.device.createSampler({ addressModeU: WRAP[t.wrapS] ?? 'repeat', addressModeV: WRAP[t.wrapT] ?? 'repeat', addressModeW: t.wrapR === undefined ? 'clamp-to-edge' : WRAP[t.wrapR] ?? 'repeat', magFilter: soft ? 'linear' : 'nearest', minFilter: softMin ? 'linear' : 'nearest', mipmapFilter: mips ? 'linear' : 'nearest', maxAnisotropy: a, ...(t.compareFunction ? { compare: 'less-equal' as const } : {}) }))
     return s
   }
   private pic(tex: GPUTexture, t: Texture, dim: GPUTextureViewDimension, version: number): Held {
