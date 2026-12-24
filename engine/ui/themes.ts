@@ -658,8 +658,8 @@ export const THEMES: Record<ThemeName, Theme> = {
 @keyframes ui-blink{50%{filter:brightness(1.18)}}
 .ui-btn.ui-on::before{content:'';position:absolute;left:-26u;top:50%;margin-top:-10u;width:16u;height:20u;background:var(--g-accent);clip-path:polygon(0 0,50% 0,50% 20%,75% 20%,75% 40%,100% 40%,100% 60%,75% 60%,75% 80%,50% 80%,50% 100%,0 100%)}
 .ui-btn:active{transform:translateY(${p}u)}
-.ui-panel{padding:6u}.ui-panel>header{justify-content:center;text-align:center}:where(.ui-root) h2{font-size:20t;line-height:1.4;color:var(--g-lit,#ffec27)}.ui-panel>header h2{color:var(--g-mark)}.ui-pickscreen>h2{font-size:22t}
-:where(.ui-short) h2{font-size:16t}
+.ui-panel{padding:6u}.ui-panel>header{justify-content:center;text-align:center}:where(.ui-root) h2,.ui-screen>h2,.ui-board>h2{font-size:20t;line-height:1.4;color:var(--g-lit,#ffec27)}.ui-panel>header h2{color:var(--g-mark)}.ui-pickscreen>h2{font-size:22t}
+:where(.ui-short) h2,.ui-short .ui-screen>h2,.ui-short .ui-board>h2{font-size:16t}
 .ui-group,.ui-credits h3{color:var(--g-own,#29adff);opacity:1}
 .ui-row.ui-on{--c0:var(--g-accent)}
 .ui-card.ui-on{--e:var(--g-accent);--e2:#7e2553;background:#7e2553;color:#fff1e8;--em:#ffec27;transform:translateY(-${p * 2}u);transition:none}
