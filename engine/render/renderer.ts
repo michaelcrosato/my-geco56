@@ -124,7 +124,7 @@ export class Render {
   /** Quality, less what a device that cannot keep up gives up for a sharp picture: finer shadows first, then their reach, contact shadows and blur. */
   private afford() {
     const f = this.full, n = this.lean, q = this.pipeline.quality = n ? { ...f, taps: Math.min(f.taps, n > 1 ? 4 : 6), shadow: Math.max(512, f.shadow >> n), shadowFar: f.shadowFar * (n > 1 ? 0.7 : 1), rays: f.rays && n < 1, ao: f.ao && n < 2, dof: f.dof && n < 2 } : f
-    this.fitSun(); this.sun.far = q.shadowFar; GLOBALS.gSoft.value.x = q.taps; this.resize()
+    this.fitSun(); this.sun.count = q.parts; this.sun.far = this.reach || q.shadowFar; GLOBALS.gSoft.value.x = q.taps; this.resize()
   }
   /** Puts every number of the picture back to what the look says, with changes on top. */
   private repaint(post: Partial<PostSettings> = {}) {
@@ -164,7 +164,7 @@ export class Render {
   prepare() {
     const s = this.g.scene; s.background = null; s.fog = null; s.environment = null; s.environmentIntensity = 1; this.around.from(null)
     this.lamps.length = 0; this.shades.clear(); this.pipeline.late.clear(); this.pipeline.late.add(this.halos.mesh, this.halos.shade); this.pipeline.needsCopy = this.pipeline.after.length = 0; this.pipeline.cut()
-    this.sun.position.set(0.5, 1, 0.35); this.sun.intensity = 0; this.sun.castShadow = true; this.hemi.intensity = 0; this.size = 1; this.sunPower = 0; this.ambient = 1
+    this.sun.position.set(0.5, 1, 0.35); this.sun.intensity = 0; this.sun.castShadow = true; this.hemi.intensity = 0; this.size = 1; this.reach = 0; this.sunPower = 0; this.ambient = 1
     s.add(this.sun)
     this.repaint(this.g.config.post) // what a scene did to the picture ends with it
     this.rigs.length = 0; this.rigs.push(new CameraRig(this.g)); this.split(1)
@@ -218,10 +218,11 @@ export class Render {
     this.halos.end(); dark.sort((a, b) => a._w.distanceToSquared(eye) - b._w.distanceToSquared(eye)); const size = { low: 1024, medium: 1024, high: 2048, ultra: 2048 }[this.quality.name] ?? 1024 // a street full of headlamps: the nearest ones cast shadows
     dark.slice(0, 4).forEach((l, i) => { const c = l._cone ??= { screen: new Matrix4(), map: new Matrix4(), sight: new Sight(), size }; c.size = size; placeCone(l._w, l._d, l._shine.outer!, l.range, c.screen, c.map, c.sight); l._shine.shade = i; C.push(c) })
   }
+  /** Metres up to which the sun throws shadows. 0: as far as the device affords. The sky sets it: g.sky({ shadows: 600 }). */ reach = 0
   /** How big the scene is: 1 for people, 0.2 for things on a table. Shadows and contact darkening follow it. The sky sets it indoors. */
   size = 1
   /** @internal */ frame(dt: number) {
-    GLOBALS.gTime.value += dt; const q = this.pipeline.quality; this.sun.far = this.size < 1 ? Math.max(3, q.shadowFar * this.size ** 1.6) : q.shadowFar; GLOBALS.gSoft.value.w = this.pipeline.size = Math.max(0.05, this.size)
+    GLOBALS.gTime.value += dt; const q = this.pipeline.quality; this.sun.far = this.reach || (this.size < 1 ? Math.max(3, q.shadowFar * this.size ** 1.6) : q.shadowFar); GLOBALS.gSoft.value.w = this.pipeline.size = Math.max(0.05, this.size)
     const l = this.look; this.sun.intensity = this.sunPower * (l.sun ?? 1); GLOBALS.gEnv.value.x = this.ambient * (l.ambient ?? 1); setColor(GLOBALS.gHemiSky, this.hemi.color, this.hemi.intensity); setColor(GLOBALS.gHemiGround, this.hemi.groundColor, this.hemi.intensity)
     GLOBALS.gSunDir.value.copy(this.sun.position).normalize(); setColor(GLOBALS.gSunColor, this.sun.color, this.sun.intensity); const rim = GLOBALS.gRim.value; GLOBALS.gWhite.value = clamp(Math.max(rim.x, rim.y, rim.z), 0.03, 1) ** 0.42 // the sky dims the rim light with the day
     this.updateLamps(dt)
@@ -237,14 +238,14 @@ export class Render {
     this.measure(dt) // before drawing: changing the size empties the canvas
     const { pipeline } = this; pipeline.bright = clamp(+(this.g.save.$bright ?? 0) || 0, -1, 1)
     const post = pipeline.post, fog = GLOBALS.gFog.value, start = fog.w
-    const cost = this.cost = { calls: 0, triangles: 0, things: 0, passes: 0 }, views = this.whole ? [[0, 0, this.width, this.height]] : this.rects(); views.forEach(([x, y, w, h], i) => {
+    pipeline.lazy = !this.g.tool.hold && (this.whole || this.rigs.length === 1); const cost = this.cost = { calls: 0, triangles: 0, things: 0, passes: 0 }, views = this.whole ? [[0, 0, this.width, this.height]] : this.rects(); views.forEach(([x, y, w, h], i) => {
       const rig = this.rigs[i], cam = rig.three; this.g.emit('view', rig) // show or hide what only one player may see
       if (cam instanceof PerspectiveCamera && Math.abs(cam.aspect - w / h) > 1e-4) cam.aspect = w / h
       const single = this.quality.name === 'low' && /top|iso|side|chase|group/.test(rig.mode); if (single !== this.sun.single) { this.sun.single = single; this.fitSun() }
       cam.updateProjectionMatrix(); cam.updateMatrixWorld(); GLOBALS.gGap.value.copy(rig.gap)
       { const first = rig.mode === 'first', on = first || rig.mode === 'third' ? 3.4 * post.eyes : 0, hero = (this.g.players[i] as any)?.entity ?? this.g.player; GLOBALS.gEyeLight.value.set(on * 0.78, on * 0.87, on * 0.95, on ? first ? 6.5 : 7.5 : 0); if (first || !hero?._ob) GLOBALS.gEyeLightAt.value.copy(cam.position); else GLOBALS.gEyeLightAt.value.copy(hero._ob.position).y += (hero.height ?? 1.7) * 0.8 }
       const back = pipeline.backdrop = post.backdrop >= 0 ? post.backdrop : Math.max(rig.mode === 'side' ? 0.5 : 0, pipeline.quality.dof ? 0 : Math.min(0.9, post.dof * 1.2))
-      if (post.dof > 0 || back > 0) post.focus = rig.focus
+      if (post.dof > 0 || back > 0) post.focus = rig.focus; this.sun.focus = rig.focus
       // A long lens far away, as in views from above, shows things as large as a near one: the air before them counts as little.
       fog.w = Math.max(rig.play, start + Math.min(rig.focus, 200) * 0.9 * Math.max(0, 1 - Math.tan(cam.fov * Math.PI / 360) / 0.57735)) // and there is none before the last of those who play
       pipeline.render(this.g.scene, { camera: cam, x, y, w, h }, dt, this.sun.intensity > 0.2 ? Math.min(1, this.sun.intensity / 2) : 0, null, i === 0); const s = this.gpu.shown; cost.calls += s.calls; cost.triangles += s.triangles; cost.things += s.things; cost.passes += s.passes

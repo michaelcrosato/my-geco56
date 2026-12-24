@@ -8202,6 +8202,52 @@
     }
    ]
   },
+  "Part": {
+   "file": "engine/render/sun.ts",
+   "doc": "One map: the world as it sees it, to its screen and to its pixels; where it ends and begins to give way to the next; and the ball it covers.",
+   "members": [
+    {
+     "name": "age",
+     "sig": "age: number",
+     "doc": ""
+    },
+    {
+     "name": "dir",
+     "sig": "dir: Vector3",
+     "doc": ""
+    },
+    {
+     "name": "end",
+     "sig": "end: number",
+     "doc": ""
+    },
+    {
+     "name": "fade",
+     "sig": "fade: number",
+     "doc": ""
+    },
+    {
+     "name": "map",
+     "sig": "map: Matrix4",
+     "doc": ""
+    },
+    {
+     "name": "mid",
+     "sig": "mid: Vector3",
+     "doc": ""
+    },
+    {
+     "name": "r",
+     "sig": "r: number",
+     "doc": ""
+    },
+    {
+     "name": "screen",
+     "sig": "screen: Matrix4",
+     "doc": ""
+    }
+   ]
+  },
   "Person": {
    "file": "engine/net/net.ts",
    "doc": "Someone in the room: a device with one or more people.",
@@ -9154,6 +9200,11 @@
      "doc": ""
     },
     {
+     "name": "parts",
+     "sig": "parts: number",
+     "doc": "How many maps the sun's shadow has."
+    },
+    {
      "name": "rays",
      "sig": "rays: boolean",
      "doc": ""
@@ -9181,7 +9232,7 @@
     {
      "name": "taps",
      "sig": "taps: number",
-     "doc": "Samples for the edge of a sun shadow; above 6 they soften with distance."
+     "doc": "Samples for the edge of a sun shadow; above 6 it softens with the distance from what casts it, else four looks at it are enough."
     },
     {
      "name": "view",
@@ -9624,6 +9675,11 @@
      "name": "quality",
      "sig": "quality: Quality",
      "doc": ""
+    },
+    {
+     "name": "reach",
+     "sig": "reach: number",
+     "doc": "Metres up to which the sun throws shadows. 0: as far as the device affords. The sky sets it: g.sky({ shadows: 600 })."
     },
     {
      "name": "rects",
@@ -11309,14 +11365,19 @@
      "doc": ""
     },
     {
-     "name": "ends",
-     "sig": "ends: Vector4[]",
-     "doc": "-, where each ends, where it begins to give way."
+     "name": "count",
+     "sig": "count: number",
+     "doc": "How many maps share that way."
     },
     {
      "name": "far",
      "sig": "far: number",
      "doc": "Metres from the eye up to which there are shadows."
+    },
+    {
+     "name": "focus",
+     "sig": "focus: number",
+     "doc": "What the eye looks at is so far away: the sharpest map reaches it."
     },
     {
      "name": "intensity",
@@ -11329,24 +11390,19 @@
      "doc": ""
     },
     {
-     "name": "maps",
-     "sig": "maps: Matrix4[]",
+     "name": "parts",
+     "sig": "parts: Part[]",
      "doc": ""
     },
     {
      "name": "place",
-     "sig": "place(cam: Camera): number",
-     "doc": "Fits the maps to what an eye sees. They do not change their size when it turns, and move by whole pixels, so edges do not crawl."
-    },
-    {
-     "name": "screens",
-     "sig": "screens: Matrix4[]",
-     "doc": "The world as each map sees it: to its screen, and to its pixels."
+     "sig": "place(cam: Camera, lazy?: boolean): Part[]",
+     "doc": "Fits the maps to what an eye sees and gives back those that have to be drawn. They do not change their size when it turns, and move by whole pixels, so edges do not crawl. lazy: the far ones are drawn a little larger and only every second and fourth time, as long as they still cover what they should: from there nobody sees the difference."
     },
     {
      "name": "single",
      "sig": "single: boolean",
-     "doc": "One map serves all of that: half the draw calls."
+     "doc": "One map serves all of it: fewer draw calls."
     },
     {
      "name": "size",
@@ -25622,6 +25678,11 @@
      "type": "PlanetOptions[]",
      "optional": true,
      "doc": "Other worlds in the sky."
+    },
+    "shadows": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres up to which the sun throws shadows. By itself 50 to 260, as the device affords; a game seen from the air wants more: 600."
     },
     "space": {
      "type": "boolean | SpaceOptions | SpaceName",

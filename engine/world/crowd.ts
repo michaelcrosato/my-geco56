@@ -3,7 +3,7 @@
 import { DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, Matrix4, Object3D, Sphere, Vector3, type BufferGeometry, type Frustum, type Material, type PerspectiveCamera } from 'three'
 import type { Game } from '../game'
 import { GLOBALS } from '../gpu/globals'
-import { CASTS, CASTS_FAR } from '../render/sun'
+import { CASTS_FAR, CASTS_MID, CASTS_NEAR } from '../render/sun'
 import { Veil, crownOf, fading, type Crown, type Left } from '../render/veil'
 
 export interface CrowdPart { geo: BufferGeometry; material: Material; local?: Matrix4 }
@@ -47,7 +47,7 @@ class Level {
 class Group {
   n = 0; mat = new Float32Array(16 * 64); tint?: Float32Array; rad = new Float32Array(64); items: CrowdItem[] = []
   cells: { from: number; to: number; x: number; y: number; z: number; r: number; far: number }[] = []; sorted = false
-  /** Nearest first. */ private seen: Level[] = []; /** Copies that only cast shadows: those whose shade can fall into the sharp map near the camera, and simpler ones for the rest. */ shade: Level[] = []; private aside: Level[] = []; size = 0; low = -1
+  /** Nearest first. */ private seen: Level[] = []; /** Copies that only cast shadows: those whose shade can fall into the sun's first map, into its second, and, in a simpler shape, into those behind. */ shade: Level[] = []; private aside: Level[] = []; size = 0; low = -1
   /** Where its crown is, and the copies whose crowns are on their way out: how much is left of each. */ crown: Crown | null; readonly out = new Map<CrowdItem, Left>(); turning = false
   constructor(readonly crowd: Crowd, readonly name: string, readonly kind: CrowdKind) { this.crown = kind.yields === false ? null : crownOf(kind.lods[0]); if (kind.tinted) this.tint = new Float32Array(3 * 64) }
   push(m: Matrix4, tint?: [number, number, number]): CrowdItem {
@@ -67,7 +67,7 @@ class Group {
   build(shadows: number) {
     this.drop(); this.size = Math.max(4, this.mat.length / 16); this.low = shadows; const K = this.kind, top = K.lods.length - (K.flat ? 2 : 1), small = K.radius < 1.7 && this.crowd.g.render.quality.view < 1 // on phones only trees and the like cast shadows
     this.seen = K.lods.map((l, i) => new Level(this, l, this.size, { order: i / 4 })); if (this.crown) this.away(0)
-    this.shade = K.shadow === false || small ? [] : [[shadows, CASTS], [2, CASTS_FAR]].map(([l, shade]) => new Level(this, K.lods[Math.min(top, l)], this.size, { shade }))
+    this.shade = K.shadow === false || small ? [] : [[shadows, CASTS_NEAR], [shadows, CASTS_MID], [2, CASTS_FAR]].map(([l, shade]) => new Level(this, K.lods[Math.min(top, l)], this.size, { shade }))
   }
   /** Meshes for the few whose crown makes way, with room for 48. */
   private away(l: number) { return this.aside[l] ??= new Level(this, this.kind.lods[l], MAKEWAY, { aside: true }) }
@@ -108,14 +108,15 @@ export class Crowd {
     const q = this.g.render.quality, L = this.last; let moved = this.stale, turning = false
     this.veil.look(cams); for (const g of this.groups.values()) if (g.turning = g.yield(this.veil, dt)) turning = true
     cams.forEach((c, i) => { const e = c.matrixWorld.elements, k = i * 7; const v = [e[12], e[13], e[14], e[8], e[9], e[10], c.fov * c.aspect]; if (moved || Math.abs(L[k] - v[0]) + Math.abs(L[k + 1] - v[1]) + Math.abs(L[k + 2] - v[2]) > 0.35 || Math.abs(L[k + 3] - v[3]) + Math.abs(L[k + 4] - v[4]) + Math.abs(L[k + 5] - v[5]) > 0.02 || Math.abs(L[k + 6] - v[6]) > 0.5) { moved = true; v.forEach((x, j) => { L[k + j] = x }) } })
-    if (L[31] !== cams.length + q.shadowFar) { L[31] = cams.length + q.shadowFar; moved = true }
+    // Where the sun's first and second map end: they move with what the eye looks at.
+    const { sun: S, rigs } = this.g.render, end = (i: number) => cams.reduce((m, c, k) => Math.max(m, S.end(i, c.near, S.far, rigs[k]?.focus)), 0), ends = [end(0), end(1)]; if (Math.abs(L[28] - ends[0]) > 1 || Math.abs(L[29] - ends[1]) > 1 || L[31] !== cams.length + S.far) { L[28] = ends[0]; L[29] = ends[1]; L[31] = cams.length + S.far; moved = true }
     const s = GLOBALS.gSunDir.value, sun = s.x + s.z * 3 + s.y * 7; if (Math.abs(L[30] - sun) > 0.02) { L[30] = sun; moved = true }
     if (!moved && !turning) return
-    // The sharp map ends at a certain depth. What stands behind that still belongs in it when its shade falls towards the eye.
-    const end = this.g.render.sun.ends[0].y, sharp = (end > 0 ? end : 29) + 2, look = cams.map((c) => { const e = c.matrixWorld.elements; return { x: -e[8], y: -e[9], z: -e[10], back: 2 * Math.min(0, (s.x * e[8] + s.z * e[10]) / Math.max(s.y, 0.2)) } })
+    // A map ends at a certain depth. What stands behind that still belongs in it when its shade falls towards the eye, and what stands before it belongs in the next when it falls the other way.
+    const near0 = L[28] + 2, near1 = L[29] < S.far ? L[29] + 2 : 1e9, behind = near1 * 0.9 - 4, look = cams.map((c) => { const e = c.matrixWorld.elements, slide = 2 * (s.x * e[8] + s.z * e[10]) / Math.max(s.y, 0.2); return { x: -e[8], y: -e[9], z: -e[10], back: Math.min(0, slide), on: Math.max(0, slide) } })
     // A copy that is out of sight still casts when its shade, as long as the sun is low, reaches into the picture.
     const run = Math.min(9, 1 / Math.max(s.y, 0.11)), sx = -s.x * run, sz = -s.z * run, falls = (x: number, y: number, z: number, r: number, high: number) => { for (let t = 0; t <= 1; t += 0.25) { _s.center.set(x + sx * high * t, y + r * 0.6 * (1 - t), z + sz * high * t); _s.radius = r + high * run * 0.13; for (let i = 0; i < cams.length; i++) if (frustums[i].intersectsSphere(_s)) return true } return false }
-    this.stale = false; const eye = cams[0].position, least = q.name === 'low' ? 1 : 0, close0 = least ? 0.45 : 1 /* weak devices keep full detail only for what stands right here */, shadows = q.name === 'low' ? 2 : 1, dark = q.shadowFar + 6
+    this.stale = false; const eye = cams[0].position, least = q.name === 'low' ? 1 : 0, close0 = least ? 0.45 : 1 /* weak devices keep full detail only for what stands right here */, shadows = q.name === 'low' ? 2 : 1, dark = S.far + 6
     for (const g of this.groups.values()) {
       if (!moved && !g.turning) continue
       if (!g.n) { g.send(); continue } if (!g.sorted) g.sort(); if (g.size < g.n || g.low !== shadows) { g.build(shadows); this.stale = true } // once more in the next frame, without those that are empty
@@ -125,11 +126,11 @@ export class Crowd {
         let seen = false, close = 1e9; for (let i = 0; i < top; i++) { const p = cams[i].position, z = 60 / Math.max(12, cams[i].fov), d = Math.max(0, Math.hypot(c.x - p.x, c.y - p.y, c.z - p.z) - c.r) / z; if (d < close) close = d; if (d < far && !seen) { _s.center.set(c.x, c.y, c.z); _s.radius = c.r + 1; seen = frustums[i].intersectsSphere(_s) } }
         const dim = shade && close < dark && (seen || falls(c.x, c.y, c.z, c.r, c.r)); if (!seen && !dim) continue
         for (let i = c.from; i < c.to; i++) {
-          const k = i * 16, x = src[k + 12], y = src[k + 13], z = src[k + 14], r = g.rad[i]; let d = 1e9, vis = false, deep = 1e9
-          for (let v = 0; v < top; v++) { const p = cams[v].position, f = look[v], dx = x - p.x, dy = y - p.y, dz = z - p.z; deep = Math.min(deep, dx * f.x + dy * f.y + dz * f.z + r * f.back - r); const e = Math.sqrt(dx * dx + dy * dy + dz * dz) * cams[v].fov / 60; if (e < d) d = e; if (seen && !vis) { _s.center.set(x, y + r * 0.8, z); _s.radius = r * 1.5 + 0.6 + e * 0.02; vis = frustums[v].intersectsSphere(_s) } }
+          const k = i * 16, x = src[k + 12], y = src[k + 13], z = src[k + 14], r = g.rad[i]; let d = 1e9, vis = false, from = 1e9, to = -1e9
+          for (let v = 0; v < top; v++) { const p = cams[v].position, f = look[v], dx = x - p.x, dy = y - p.y, dz = z - p.z, at = dx * f.x + dy * f.y + dz * f.z; from = Math.min(from, at + r * f.back - r); to = Math.max(to, at + r * f.on + r); const e = Math.sqrt(dx * dx + dy * dy + dz * dz) * cams[v].fov / 60; if (e < d) d = e; if (seen && !vis) { _s.center.set(x, y + r * 0.8, z); _s.radius = r * 1.5 + 0.6 + e * 0.02; vis = frustums[v].intersectsSphere(_s) } }
           const size = r / K.radius
           if (vis && d < far * (0.75 + 0.25 * size) && !(least && d > 90 && i & 1)) g.show(i, Math.min(last, d < near * size ? 0 : d < mid * size ? 1 : d < flat0 * size ? 2 : 3))
-          if (dim && d < dark + r && (vis || falls(x, y, z, r * 1.1, r * 1.7))) g.shade[deep < sharp ? 0 : 1].add(i)
+          if (dim && d < dark + r && (vis || falls(x, y, z, r * 1.1, r * 1.7))) { if (from < near1) g.shade[from < near0 ? 0 : 1].add(i); if (to > behind) g.shade[2].add(i) }
         }
       }
       g.send()

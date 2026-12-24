@@ -143,6 +143,22 @@ export class Game {
   shuffle<T>(list: T[]): T[] { return this.rng.shuffle(list) }
 
   // ---- things in the world ----
+  /**
+   * Gets ready what shows up later in the scene, so that it does not come a moment late then: g.prepare(() => { boss([0, 0, 40]); g.prop('chest') }).
+   * What the function makes is taken away again at once. Nobody sees or hears it, and dice and timers stand as before; points and notes of your own you must leave alone in it.
+   */
+  prepare(make: () => unknown): Promise<void> {
+    if (typeof make !== 'function') fail('g.prepare() needs a function that makes what comes later.', 'Example: g.prepare(() => { spawnBoss() }).')
+    const g = this as any, n = this.entities.length, there = new Set(this.scene.children), dice = this.rng.state, forget = this.clock.mark(), lists = [this.updates, this.frames, this.ends, this.render?.lamps ?? []] as unknown[][], long = lists.map((l) => l.length), { sfx, fx } = g
+    if (sfx) g.sfx = () => sfx(false); if (fx) g.fx = Object.assign((name: string, _: unknown, o?: object) => fx(name, [0, -9e3, 0], { ...o, sfx: false, light: false, shake: false }), fx)
+    try {
+      const given = make(), own = [given].flat(3).map((x: any) => x?._ob ?? x).filter((x) => x?.isObject3D) as Object3D[]
+      return this.render?.pipeline.foresee([...new Set([...this.entities.slice(n).filter((e) => !e.parent).map((e) => e._ob), ...this.scene.children.filter((o) => !there.has(o)), ...own])], this.render.rigs[0].three) ?? Promise.resolve()
+    } finally {
+      for (const e of this.entities.slice(n)) this._remove(e, true); for (const o of [...this.scene.children]) if (!there.has(o)) this.scene.remove(o)
+      lists.forEach((l, i) => { l.length = long[i] }); this.rng.state = dice; forget(); g.sfx = sfx; g.fx = fx
+    }
+  }
   /** Puts your own three.js object in the world as an entity, with a body if you ask for one. */
   add(object: Object3D, o: PropOptions & Steered): Hero
   add(object: Object3D, o?: EntityOptions & BodyOptions): Entity
