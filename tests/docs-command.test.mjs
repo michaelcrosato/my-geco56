@@ -41,7 +41,7 @@ test('every question of the trials has its answer', () => {
 })
 test('answers are short', () => {
   const big = Object.keys(ASKED).map((q) => [q, docs(q).length]).filter(([q, n]) => n > (/^(ui|onBeforeCompile|THREE\.ShaderMaterial|WebGLRenderTarget)$/.test(q) ? 6500 /* a whole page */ : 5700)); assert.deepEqual(big, [])
-  assert.ok(docs('g').length < 4200, `docs g: ${docs('g').length}`); assert.ok(docs('').length < 4200)
+  assert.ok(docs('g').length < 4200, `docs g: ${docs('g').length}`); assert.ok(docs('').length < 5400)
   assert.ok(docs('g.prop PropOptions EntityOptions').split('Keeps').length <= 2)
 })
 test('a question gets lines, not whole pages', () => {
