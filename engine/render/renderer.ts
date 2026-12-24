@@ -158,7 +158,7 @@ export class Render {
   /** @internal gets the shaders of the scene ready before it is shown */
   async warm(first = false) {
     if (this.software) return; this.warming = true
-    try { this.resize(); this.g._frame(1 / 60, 1, false) /* the sky, the plants and the lamps take their places */; const cam = this.rigs[0].three; cam.updateMatrixWorld(); const s = loading.built(); if (s) this.g.save.$build = s; await this.pipeline.warm(this.g.scene, { camera: cam, x: 0, y: 0, w: this.width, h: this.height } as View, loading.shaded, first ? 15000 : 6000) } catch { /* then they are translated when first drawn */ } finally { this.warming = false; this.settle() }
+    try { this.resize(); this.g._frame(1 / 60, 1, false) /* the sky, the plants and the lamps take their places */; const cam = this.rigs[0].three; cam.updateMatrixWorld(); await this.pipeline.warm(this.g.scene, { camera: cam, x: 0, y: 0, w: this.width, h: this.height } as View, loading.shaded, first ? 15000 : 6000) } catch { /* then they are translated when first drawn */ } finally { this.warming = false; this.settle() }
   }
   /** @internal puts the engine's own lights into a fresh scene */
   prepare() {
