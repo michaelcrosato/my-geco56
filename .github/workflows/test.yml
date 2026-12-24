@@ -4,6 +4,7 @@ concurrency:
   group: test-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  # a machine without a graphics card: the processor draws, and the rules run without drawing
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -18,3 +19,18 @@ jobs:
       # one command, on a machine that has nothing of ours
       - run: ./setup
       - run: npm test -- --shard ${{ matrix.part }}/12 --log
+  # a machine with one: every picture is drawn by it, in the quality and at the speed that players get
+  card:
+    runs-on: macos-15
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    env:
+      GECO_VOICE: 'off'
+      GECO_GPU: card
+    steps:
+      - uses: actions/checkout@v5
+      - run: ./setup
+      - run: npm test -- --shard ${{ matrix.part }}/4 --log

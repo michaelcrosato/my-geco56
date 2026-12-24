@@ -123,7 +123,7 @@ export class Dress {
     // Every picture gets its place and, where the code asks for it by name, its sampler.
     let at = 1; const lines = [this.block.wgsl, '@group(1) @binding(0) var<uniform> m: Values;'], entries: GPUBindGroupLayoutEntry[] = [{ binding: 0, visibility: BOTH_STAGES, buffer: {} }]
     this.pics = Object.entries(pics).map(([name, u]) => {
-      const pic = gpu.picture(u.value, u.as && KINDS[u.as]), soft = !this.own && !given[name] || new RegExp(`\\b${name}S\\b`).test(code); lines.push(`@group(1) @binding(${at}) var ${name}: ${pic.type};`); entries.push({ binding: at++, visibility: BOTH_STAGES, texture: { sampleType: pic.sample, viewDimension: pic.dim, multisampled: !!pic.multi } })
+      const pic = gpu.picture(u.value, u.as && (u.as === 'depth' && gpu.card.kind === 'webgl2' ? 'texture_2d<f32>' : KINDS[u.as])), soft = !this.own && !given[name] || new RegExp(`\\b${name}S\\b`).test(code); lines.push(`@group(1) @binding(${at}) var ${name}: ${pic.type};`); entries.push({ binding: at++, visibility: BOTH_STAGES, texture: { sampleType: pic.sample, viewDimension: pic.dim, multisampled: !!pic.multi } })
       if (soft) { lines.push(`@group(1) @binding(${at}) var ${name}S: ${pic.compare ? 'sampler_comparison' : 'sampler'};`); entries.push({ binding: at++, visibility: BOTH_STAGES, sampler: { type: pic.compare ? 'comparison' : pic.sample === 'float' ? 'filtering' : 'non-filtering' } }) }
       return { name, u, stamp: pic.stamp, type: pic.type, soft }
     })
