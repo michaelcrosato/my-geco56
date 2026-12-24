@@ -121,6 +121,7 @@ export class Pictures {
       else this.device.queue.writeTexture({ texture: tex, origin: [0, 0, layer] }, src as any, { bytesPerRow: w * each, rowsPerImage: h }, [w, h, d])
       ;(t as any).clearUpdateRanges?.(); return
     }
+    if ('getContext' in from) (from as HTMLCanvasElement).getContext('2d') // one that nobody has drawn on yet has no pixels to give
     this.device.queue.copyExternalImageToTexture({ source: from, flipY: t.flipY }, { texture: tex, origin: [0, 0, layer], premultipliedAlpha: t.premultiplyAlpha }, [tex.width, tex.height])
   }
   /** Makes the smaller copies of a picture. */
