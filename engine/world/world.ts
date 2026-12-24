@@ -21,6 +21,7 @@ import { patchSource } from './patch'
 import { Plants, type PlantRule, type Taken } from './plants'
 import { SPECIES } from './species'
 import { Terrain } from './terrain'
+import { trail } from './trail'
 import { REAL, REAL_NAMES, realBiome } from './real'
 import { REAL_PLACES, roadside, type RoadsideOptions } from './places'
 import { Ripples } from './ripples'
@@ -432,14 +433,20 @@ export const worldPlugin: Plugin = {
   tick(g, dt) { if (g.clock.tick < 30) overhead(g); if (g.tool.catalog) { if (g.clock.tick === 30) mixed(g); if (g.clock.tick % 30 === 20) sunk(g) } if (waters.length) { float(g, dt); plunge(g) } },
   frame(g, dt, alpha) {
     if (!live && !loose && !waters.length && !fields.length) return
-    const cams = g.render.rigs.map((r) => r.three); eyes.length = 0
-    g.render.rects().forEach(([, , w, h], i) => { const c = cams[i]; if (!c) return; c.aspect = w / h; c.updateProjectionMatrix(); c.updateMatrixWorld(); eyes.push(c.position); (F[i] ??= new Frustum()).setFromProjectionMatrix(PM.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)) })
-    press(g); live?.frame(eyes, alpha); (live ?? loose)?.plants.crowd.frame(cams, F, dt); if (live) for (const f of live.fields) f.frame(cams, F); for (const f of fields) f.frame(cams, F)
+    const cams = watch(g); press(g); live?.frame(eyes, alpha); (live ?? loose)?.plants.crowd.frame(cams, F, dt)
     if (waters.length) { ripples ??= new Ripples(g); ripples.frame(waters, dt); for (const w of waters) w.frame(alpha, ripples) }
   },
+  /** Grass is chosen plant by plant, so it waits until the cameras have moved for the last time. */
+  draw(g) { if (!live?.fields.length && !fields.length) return; const cams = watch(g); trail(g.render.gpu)?.press(); if (live) for (const f of live.fields) f.frame(cams, F); for (const f of fields) f.frame(cams, F) },
   sceneEnd(g) { g.terrainHeight = undefined; live?.dispose(); loose?.plants.dispose(); for (const w of waters) w.remove(); for (const f of fields) f.dispose(); live = loose = opened = undefined; waters.length = fields.length = 0; ripples?.clear(); for (const p of GLOBALS.gPush.value) p.w = 0 },
 }
 
+/** The cameras of this picture, with where they stand (eyes) and what they see (F). */
+function watch(g: Game) {
+  const r = g.render, cams = r.rigs.map((x) => x.three); eyes.length = 0
+  ;(r.whole ? [[0, 0, r.width, r.height]] : r.rects()).forEach(([, , w, h], i) => { const c = cams[i]; if (!c) return; c.aspect = w / h; c.updateProjectionMatrix(); c.updateMatrixWorld(); eyes.push(c.position); (F[i] ??= new Frustum()).setFromProjectionMatrix(PM.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)) })
+  cams.length = eyes.length; return cams
+}
 /** Scanned people in a painted wood look like stickers: say that the wood exists scanned as well. */
 function mixed(g: Game) {
   if (!live || live.real || live.plants.toy || !REAL[live.biome] || !['horror', 'cinematic', 'noir'].includes(g.render.lookName)) return; const e = g.entities.find((x) => /^real_/.test((x as any).modelName ?? '') || /^real_/.test(x.name ?? '')); if (!e) return
@@ -457,9 +464,10 @@ function overhead(g: Game) {
 }
 /** Grass bends away from players and from characters near the camera. */
 function press(g: Game) {
-  const P = GLOBALS.gPush.value, eye = eyes[0]; let n = 0; const add = (e: any) => { if (n < 4 && e?.alive) { const p = e._ob.position; P[n++].set(p.x, p.y, p.z, clamp((e.radius ?? e.r ?? 0.4) + 0.5, 0.5, 2.4)) } }
+  const P = GLOBALS.gPush.value, eye = eyes[0], T = trail(g.render.gpu), ground = live ?? fields[0]?.source, most = T?.who.length ?? 4; let n = 0; if (T) T.n = 0
+  const add = (e: any) => { if (n >= most || !e?.alive) return; const p = e._ob.position, r = clamp((e.radius ?? e.r ?? 0.4) + 0.5, 0.5, 2.4); if (n < 4) P[n].set(p.x, p.y, p.z, r); if (T && ground && Math.abs(ground.height(p.x, p.z) - p.y) < r + 1.2) T.add(p.x, p.y, p.z, r); n++ }
   for (const p of g.players ?? []) if (p.local || n < 2) add(p.entity)
-  if (n < 4 && eye) { const near: [number, any][] = []; for (const e of g.entities) if ((e as any).mover || (e as any).grounded !== undefined || (e.body?.kind === 'dynamic' && e.vel.lengthSq() > 0.3)) { const d = e._ob.position.distanceToSquared(eye); if (d < 900 && !g.players?.some((p) => p.entity === e)) near.push([d, e]) } near.sort((a, b) => a[0] - b[0]); for (const [, e] of near) add(e) }
+  if (n < most && eye) { const near: [number, any][] = []; for (const e of g.entities) if ((e as any).mover || (e as any).grounded !== undefined || (e.body?.kind === 'dynamic' && e.vel.lengthSq() > 0.3)) { const d = e._ob.position.distanceToSquared(eye); if (d < 900 && !g.players?.some((p) => p.entity === e)) near.push([d, e]) } near.sort((a, b) => a[0] - b[0]); for (const [, e] of near) add(e) }
   for (; n < 4; n++) P[n].w = 0
 }
 const soaked = new WeakMap<Entity, boolean>()
