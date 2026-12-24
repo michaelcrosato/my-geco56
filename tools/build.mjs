@@ -59,8 +59,8 @@ const engine = {
 }
 /** Works out which library assets a game needs. */
 export function chooseAssets(words, catalog, extra = []) {
-  const chosen = new Map(), missing = [], whys = new Map()
-  const icons = new Set(), add = (key, why) => { if (chosen.has(key)) return; if (key.startsWith('icon:')) { icons.add(key.slice(5)); return } const m = catalog.get(key); if (!m) { missing.push([key, why]); return } chosen.set(key, m); whys.set(key, why); for (const n of m.needs ?? []) add(n, key) }
+  const chosen = new Map(), missing = []
+  const icons = new Set(), add = (key, why) => { if (chosen.has(key)) return; if (key.startsWith('icon:')) { icons.add(key.slice(5)); return } const m = catalog.get(key); if (!m) { missing.push([key, why]); return } chosen.set(key, m); for (const n of m.needs ?? []) add(n, key) }
   const needs = catalog.needs
   for (const k of needs.always) add(k, 'the engine')
   const list = [...words, ...extra]
@@ -80,7 +80,7 @@ export function chooseAssets(words, catalog, extra = []) {
     // a zombie walks its own way
     for (const [move, clip] of Object.entries(m.instead ?? {})) if (rig.base.includes(move) || want.has(move)) add(`clip:${m.rig}/${rig.moves[clip] ?? clip}`, move)
   }
-  return { chosen, missing, whys, icons }
+  return { chosen, missing, icons }
 }
 const TYPES = { glb: 'glb', gltf: 'glb', png: 'png', jpg: 'jpg', jpeg: 'jpg', webp: 'webp', mp3: 'mp3', ogg: 'ogg', wav: 'wav', m4a: 'm4a', woff2: 'woff2', ttf: 'ttf', json: 'json', svg: 'svg', hdr: 'hdr' }
 const KIND = { glb: 'model', gltf: 'model', png: 'texture', jpg: 'texture', jpeg: 'texture', webp: 'texture', mp3: 'sfx', ogg: 'sfx', wav: 'sfx', m4a: 'sfx', woff2: 'font', ttf: 'font', json: 'data', svg: 'data', hdr: 'hdri' }
@@ -91,20 +91,6 @@ export function ownAssets(dir) {
   return out
 }
 
-/** Above this a page takes long on a phone, and some places refuse it. */
-const HEAVY = 25 * 1048576
-/** What makes a file big and what helps, or nothing while it is not. Sizes as they are in the file, a third more than the asset's own. */
-export function weight(b, most = HEAVY) {
-  if (b.html.length <= most) return []
-  const mb = (n) => `${(n / 1048576).toFixed(1)} MB`, kinds = new Map(), roots = new Map(), sum = b.sizes.reduce((n, x) => n + x[1] * 4 / 3, 0), add = (m, k, n) => { const x = m.get(k) ?? { n: 0, size: 0 }; x.n++; x.size += n * 4 / 3; m.set(k, x) }, by = (m) => [...m].sort((x, y) => y[1].size - x[1].size)
-  for (const [key, n] of b.sizes) { add(kinds, key.split(/[: ]/)[0], n); let why = b.whys.get(key); while (b.whys.has(why)) why = b.whys.get(why); add(roots, why ?? (/^data:/.test(key) ? 'the engine' : `your own file ${key}`), n) }
-  const cure = {
-    music: 'a recorded track is about 1 MB. Keep two or three; music: { style: … } is played by the engine itself and costs nothing.', texture: 'fewer different surfaces and models; pictures of your own as webp or jpg, 1024 pixels at most.', model: 'leave out what nobody sees. A pattern such as tree_* brings everything that fits: name the ones you use.', clip: 'moves come with every kind of skeleton: use people of one family.', voice: 'record only the lines that matter: voice: false on the others.', ambience: 'one or two are enough for a place.', sfx: 'name sounds instead of patterns.',
-  }
-  return [`${mb(b.html.length)} is heavy: over ${mb(most)} a phone waits long, and some places refuse the file.`, `  Inside: ${by(kinds).slice(0, 6).map(([k, x]) => `${k} ${mb(x.size)} (${x.n})`).join(', ')}, code ${mb(b.html.length - sum)}.`,
-    `  Brought in by: ${by(roots).filter(([k, x]) => k !== 'the engine' && x.size > b.html.length * 0.01).slice(0, 8).map(([k, x]) => { const in_ = /^"\.([\w]+).*\+(\w+)"$/.exec(k), at = whereIs(b.files, in_?.[2] ?? k.replace(/^"|"$/g, '')); return `${in_ ? `"${in_[2]}" in g.${in_[1]}` : k}${at ? ` (${at})` : ''} ${mb(x.size)}` }).join(', ')}.`,
-    ...by(kinds).filter(([k, x]) => cure[k] && x.size > b.html.length * 0.12).slice(0, 3).map(([k]) => `  Fix, ${k}: ${cure[k]}`), "  A word that only happens to be a name of the library stays out with assets: ['!word']. All of it, largest first: ./geco build " + b.game.name + ' --assets']
-}
 /** file:line of a word that stands in quotes in the game's code. */
 export function whereIs(files, word) { for (const f of files) { const i = fs.readFileSync(f, 'utf8').split('\n').findIndex((l) => ["'", '"', '`'].some((q) => l.includes(q + word + q))); if (i >= 0) return `${path.relative(process.cwd(), f)}:${i + 1}` } return '' }
 /** Writes a file in one go, so that another run that is reading it never sees half of it. */
@@ -147,7 +133,7 @@ export async function buildGame(game, { minify = true, write = true, tests } = {
   const js = bundle.replace(NAMER, (_, head, it, call) => `${head}${it}.prototype===void 0?${it}:${call}`), map = out.outputFiles.find((f) => f.path.endsWith('.map')).text
   const code = new Promise((done, bad) => zlib.gzip(js, { level: 9 }, (e, b) => e ? bad(e) : done(b))); code.catch(() => {})
   const files = Object.keys(out.metafile.inputs).map((f) => path.resolve(f)).filter((f) => f.startsWith(game.dir) && !f.includes('node_modules') && !(tests && f.startsWith(path.join(game.dir, 'tests') + path.sep)) && fs.existsSync(f))
-  const words = Object.assign(namesIn(files, (w) => catalog.kinds.some((k) => catalog.has(k, w))), { calls: callsIn(files) }), { chosen, missing, whys, icons } = chooseAssets(words, catalog), own = ownAssets(game.dir)
+  const words = Object.assign(namesIn(files, (w) => catalog.kinds.some((k) => catalog.has(k, w))), { calls: callsIn(files) }), { chosen, missing, icons } = chooseAssets(words, catalog), own = ownAssets(game.dir)
   for (const [k, why] of missing) { const at = whereIs(files, why.replace(/^"|"$/g, '')); warnings.push(`The library has no ${k}, needed by ${why}${at ? ` (${at})` : ''}.`) }
   const voice = await recordGame(files); if (voice) warnings.push(...voice.warnings)
   // Recordings that are songs of a rhythm game: their beats are looked for once.
@@ -183,7 +169,7 @@ ${told.join('\n')}
 <script type="geco/code" id="geco-code">${(await code).toString('base64')}</script>
 <script>${await starter()}</script></body></html>
 `
-  const res = { game, html, warnings, cwd: process.cwd(), sizes: sizes.sort((a, b) => b[1] - a[1]), chosen, whys, files, lineOffset: 0, ms: Math.round(performance.now() - t0), words, voice }
+  const res = { game, html, warnings, cwd: process.cwd(), sizes: sizes.sort((a, b) => b[1] - a[1]), chosen, files, lineOffset: 0, ms: Math.round(performance.now() - t0), words, voice }
   if (write) {
     const id = `${game.name}-${createHash('sha1').update(game.dir).digest('hex').slice(0, 8)}${tests ? '.test' : ''}`, dir = tests ? path.join(ROOT, '.cache', 'test-builds') : path.join(game.dir, 'dist'); fs.mkdirSync(dir, { recursive: true }); res.file = path.join(dir, `${tests ? id : game.name}.html`); whole(res.file, html)
     const cache = path.join(ROOT, '.cache', 'maps'); fs.mkdirSync(cache, { recursive: true }); res.map = path.join(cache, `${id}.map`); whole(res.map, map); tidy(cache)

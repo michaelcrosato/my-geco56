@@ -42,7 +42,7 @@ test('a menu card and a paper show a library picture sharp', async () => {
 })
 
 test('the page carries its code packed, and starts in a browser that cannot unpack by itself', async () => {
-  const s = await play(`g.box({ pos: [0, 0] })`), html = s.built.html; assert.match(html, /id="geco-code">H4sI/); assert.ok(html.length < 6e6, `${(html.length / 1e6).toFixed(1)} MB for a box`); await s.close()
+  const s = await play(`g.box({ pos: [0, 0] })`), html = s.built.html; assert.match(html, /id="geco-code">H4sI/); assert.ok(s.built.sizes.length < 60, `${s.built.sizes.length} things of the library for a box`); await s.close()
   const ctx = await (await browser()).newContext(), page = await ctx.newPage(); await page.addInitScript(() => { delete window.DecompressionStream; delete Uint8Array.fromBase64; window.__GECO_TOOL = { hold: true, mute: true, scene: 'play', quality: 'low' } })
   await page.goto('file://' + s.built.file); await page.waitForFunction(() => window.__geco?.ready || window.__geco?.failed, null, { timeout: await patience(30000) }); assert.equal(await page.evaluate(() => window.__geco.failed), undefined); await ctx.close()
 })

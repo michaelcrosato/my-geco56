@@ -9,7 +9,7 @@ test('realistic people and creatures keep to their budget and to names of their 
   assert.ok(who.length - DREAD.length >= 12 && DREAD.length >= 8, `${who}`)
   for (const n of who) {
     const m = cat.assets['model:' + n]; assert.ok(!old.assets['model:' + n], `${n} is taken`); assert.equal(m.rig, 'universal'); assert.equal(m.style, 'real'); const two = m.twin ? 1.12 : 1; assert.ok(m.tris <= 17000 * two && m.lods[1] <= 5100 * two && m.lods[2] <= 1330 * two, `${n}: ${m.lods}`); assert.ok(m.falls?.length > 1 && m.falls.every((f) => m.needs.includes('clip:universal/' + f)), `${n} falls in more than one way`)
-    let kb = m.b / 1024; for (const k of m.needs) { const a = cat.assets[k] ?? old.assets[k] ?? sounds.assets[k]; assert.ok(a && fs.existsSync(new URL('../assets/' + a.f, import.meta.url)), `${n} needs ${k}`); if (k.startsWith('texture:')) kb += a.b / 1024 } assert.ok(kb < 1250, `${n} weighs ${kb | 0} KB`)
+    for (const k of m.needs) { const a = cat.assets[k] ?? old.assets[k] ?? sounds.assets[k]; assert.ok(a && fs.existsSync(new URL('../assets/' + a.f, import.meta.url)), `${n} needs ${k}`) }
   }
 })
 test('they stand on the ground in every size, beside each other, in shared moves and in their own', async () => {

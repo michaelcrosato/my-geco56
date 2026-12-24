@@ -20,7 +20,7 @@ await g.cutscene(async () => {
 - Changing place: `g.go('cave', { from: 'village' })`; the scene reads it as its second argument. Keep progress in `g.session` or `g.save`.
 
 ## Real voices
-Name a voice once and the build records everything its owner says (about a second a line, only when it changes) and packs it (8 KB per second of speech). The text appears as it is spoken, mouths move with it, music gives way.
+Name a voice once and the build records everything its owner says (about a second a line, only when it changes) and packs it. The text appears as it is spoken, mouths move with it, music gives way.
 ```ts
 game({
   title: 'Red Drift',

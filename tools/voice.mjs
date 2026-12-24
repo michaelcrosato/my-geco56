@@ -55,13 +55,13 @@ function advice(notes, S, suggest) {
 }
 /**
  * The recordings a game needs. files: its source files.
- * Nothing when no recorded voice is named. Else { assets: [[key, buffer, meta, label]], warnings, about, credits, lines, seconds, bytes }.
+ * Nothing when no recorded voice is named. Else { assets: [[key, buffer, meta, label]], warnings, about, credits, lines, seconds }.
  */
 export async function recordGame(files) {
   const code = files.filter((f) => /\.(m?[jt]sx?|json)$/.test(f)).map((f) => ({ path: f, code: fs.readFileSync(f, 'utf8') }))
   if (!code.some((f) => !f.path.endsWith('.json') && /\bcast\s*[:=]|\bvoice\s*:|\.audio\??\.voice\(|\.speak\(/.test(f.code))) return null
   const S = await engineSide(), { findLines } = await import('./voice/lines.mjs'), { closest } = await import('./words.mjs'), found = findLines(code, S.VOICE_NAMES, ['man', 'woman', 'child', 'elder', 'giant', 'robot', 'ghost', 'critter', 'alien', 'blip'])
-  const warnings = advice(found.notes, S, (w) => { const c = closest(w, S.VOICE_NAMES); return c.length ? `Did you mean ${c.map((x) => `"${x}"`).join(' or ')}? ` : '' }), out = { assets: [], warnings, about: { on: false, open: found.notes.length > 0 }, credits: {}, lines: 0, seconds: 0, bytes: 0, by: {} }; if (!found.lines.length) return { ...out, about: { on: true, open: out.about.open } }
+  const warnings = advice(found.notes, S, (w) => { const c = closest(w, S.VOICE_NAMES); return c.length ? `Did you mean ${c.map((x) => `"${x}"`).join(' or ')}? ` : '' }), out = { assets: [], warnings, about: { on: false, open: found.notes.length > 0 }, credits: {}, lines: 0, seconds: 0, by: {} }; if (!found.lines.length) return { ...out, about: { on: true, open: out.about.open } }
   const { state, install, MODEL } = await import('./voice/install.mjs'), sure = recipe(), jobs = new Map()
   for (const l of found.lines) {
     if (l.as !== undefined && !S.VOICE_EFFECTS.includes(l.as)) { warnings.push(`${at(l)}: "as" cannot be "${l.as}".\n  Fix: Use one of: ${S.VOICE_EFFECTS.join(', ')}.`); continue }
@@ -77,9 +77,9 @@ export async function recordGame(files) {
   }
   for (const j of jobs.values()) {
     let info, sound; try { info = JSON.parse(fs.readFileSync(path.join(CACHE, j.key + '.json'), 'utf8')); sound = fs.readFileSync(path.join(CACHE, j.key + '.mp3')) } catch { continue }
-    out.assets.push([`voice:${j.name}`, sound, { t: 'mp3', b: sound.length, src: 'kokoro', dur: info.dur, all: info.all, w: S.packTimes(info.starts), m: info.mouth }, `voice ${j.voice}: "${short(j.text, 34)}"`]); out.lines++; out.seconds += info.all; out.bytes += sound.length; out.by[j.voice] = (out.by[j.voice] ?? 0) + 1
+    out.assets.push([`voice:${j.name}`, sound, { t: 'mp3', b: sound.length, src: 'kokoro', dur: info.dur, all: info.all, w: S.packTimes(info.starts), m: info.mouth }, `voice ${j.voice}: "${short(j.text, 34)}"`]); out.lines++; out.seconds += info.all; out.by[j.voice] = (out.by[j.voice] ?? 0) + 1
   }
   if (out.lines) Object.assign(out, { credits: CREDITS, about: { on: out.lines === jobs.size, open: out.about.open } }); return out
 }
 /** One line about the voices of a game. */
-export const voiceSummary = (v) => `Voices: ${v.lines} line${v.lines > 1 ? 's' : ''}, ${v.seconds < 90 ? `${Math.round(v.seconds)} s` : `${Math.floor(v.seconds / 60)}:${String(Math.round(v.seconds % 60)).padStart(2, '0')} minutes`}, ${v.bytes > 1e6 ? (v.bytes / 1048576).toFixed(1) + ' MB' : Math.round(v.bytes / 1024) + ' KB'} (${Object.entries(v.by).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, n]) => `${k} ${n}`).join(', ')}).`
+export const voiceSummary = (v) => `Voices: ${v.lines} line${v.lines > 1 ? 's' : ''}, ${v.seconds < 90 ? `${Math.round(v.seconds)} s` : `${Math.floor(v.seconds / 60)}:${String(Math.round(v.seconds % 60)).padStart(2, '0')} minutes`} (${Object.entries(v.by).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, n]) => `${k} ${n}`).join(', ')}).`

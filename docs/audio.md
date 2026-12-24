@@ -12,12 +12,12 @@ g.sfx('sword_hit', { at: enemy });  g.ambience('forest');  g.music.mood(fighting
 `{ at, volume, pitch, vary, loop, range, delay, fade }`. Keep the result to `stop(fade?)` or `set({ volume, pitch, at })`. With `at: entity` the sound follows it, and a loop ends when the entity is gone. Without `at` it is heard the same everywhere. Loudness is already right: leave `volume` out. For far away things give `range`: a gun heard at 900 m needs 3000. `g.sfx(false)` plays nothing.
 
 - **These always work:** `coin gem pickup powerup levelup heal jump land dash whoosh swing hit hit_heavy hit_metal parry block hurt die explosion explosion_small explosion_big shot shot_rifle shot_shotgun bow reload empty laser laser_big plasma rocket flame charge magic fireball ice lightning teleport shield curse door_open door_close door_tech chest unlock switch bell gong horn alarm sonar tick heartbeat splash bubbles drip break_glass break_wood break_stone impact_wood impact_metal impact_stone boost skid bounce pop growl roar moan chirp cheer applause countdown go lap checkpoint win lose`, and everyday words for them (`gunshot`, `victory`, `punch`, `zap` …).
-- **1,600 recordings:** `./geco find wolf`. A family name picks one of its takes: `g.sfx('footstep_snow')` plays `footstep_snow_1…5`. Names in quotes in your code are packed, 3–15 KB each; for names put together while running add `assets: ['footstep_*']` to game().
+- **1,600 recordings:** `./geco find wolf`. A family name picks one of its takes: `g.sfx('footstep_snow')` plays `footstep_snow_1…5`. Names in quotes in your code are packed; for names put together while running add `assets: ['footstep_*']` to game().
 - **Your own**, at no size: `g.sfx({ like: 'laser', freq: 300, seconds: 0.6 })` changes a built-in one, `g.sfx({ wave: 'saw', freq: 900, to: 80, seconds: 0.3, drive: 0.3, room: 0.2 })` starts fresh. Knocks need a `body` (`'wood' 'metal' 'glass' 'stone' 'skin' 'bell'`), creatures a `vowel`; stack `layers`.
 - Name or replace sounds once: `game({ sounds: { zap: { like: 'laser', freq: 500 }, jump: 'cartoon_boing', land: null } })`.
 
 ## Music
-`g.music('track')` plays a recording (92 of them, about 1.1 MB each, `./geco find music sad`). `g.music({ style, seed, mood, key, tempo })` composes a piece that never quite repeats, on recorded instruments (0–1.1 MB per style). Changes wait for the bar line; `g.music(null)` fades out.
+`g.music('track')` plays a recording (92 of them, `./geco find music sad`). `g.music({ style, seed, mood, key, tempo })` composes a piece that never quite repeats, on recorded instruments. Changes wait for the bar line; `g.music(null)` fades out.
 
 | for | style | recordings |
 |---|---|---|
@@ -41,7 +41,7 @@ g.sfx('sword_hit', { at: enemy });  g.ambience('forest');  g.music.mood(fighting
 `g.music.mood(0…1)` makes a game feel alive: layers come and go with danger, speed or height, and recordings open up and gain drums. Call it as often as you like. `seed: 2, 3 …` gives other pieces in a style. `g.music.stinger('discovery' | 'danger' | 'win' | 'lose')` plays a flourish in key. To move things to the beat: `g.on('beat', fn)`, `g.beat`, `g.onBeat()`, `g.dance(who)`; songs with an end and whole rhythm games: page `rhythm`.
 
 ## Places, motors, voices
-- `g.ambience('forest')` or `['cave', 'rain']`: meadow forest jungle swamp desert beach ocean river waterfall mountain tundra blizzard wind rain storm night cave dungeon crypt lava campfire fireplace village tavern crowd city spaceship underwater horror war … (`./geco find ambience`), about 200 KB each.
+- `g.ambience('forest')` or `['cave', 'rain']`: meadow forest jungle swamp desert beach ocean river waterfall mountain tundra blizzard wind rain storm night cave dungeon crypt lava campfire fireplace village tavern crowd city spaceship underwater horror war … (`./geco find ambience`).
 - `const m = g.audio.engine('kart', { at: car })`, then every step `m.set(speed / topSpeed, throttle)`. Kinds: kart car sport truck bike boat tank prop heli jet hover electric spaceship.
 - Voices: `./geco docs story`, or `g.audio.voice('Halt!', { kind: 'george', at: npc })`. Babble: man woman child elder giant robot ghost critter alien blip.
 - `g.audio.reverb('cave')` fixes the echo, `g.audio.muffle(1)` is under water, `g.audio.duck(2)` makes room for speech.

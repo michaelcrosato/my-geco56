@@ -18,7 +18,7 @@ game({
 ## game({ rhythm: { … } })
 | | |
 |---|---|
-| `songs` | names from the list below, or what `g.song` takes. Default: all twelve (3 MB of instruments) |
+| `songs` | names from the list below, or what `g.song` takes. Default: all twelve |
 | `lanes` | 3, 4, 5 or `'arrows'` |
 | `look` | `'road'`, `'fall'` (down a wall), `'ring'` (out of the middle; made for arrows) |
 | `power` | what golden notes save up for: `'double'` `'shield'` `'auto'` `'steal'` `false` |

@@ -4,8 +4,9 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
-import { buildGame, findGame, ROOT, weight } from '../tools/build.mjs'
+import { buildGame, findGame, ROOT } from '../tools/build.mjs'
 import { browser, closeBrowser } from '../tools/browser.mjs'
 import { brieflyOnce, easyStars } from '../tools/check.mjs'
 import { compile, drawing, openPlay } from '../tools/session.mjs'
@@ -102,8 +103,10 @@ test('brief: what is where, the state, and what the tools said last', async () =
   const { out } = await geco('brief', dir); assert.match(out, /deeds\.ts {2}61 lines[\s\S]*1 part 0 · 3 part 1/); assert.match(out, /g\.state there: gold 12, bag \{ wood 3 \}/); assert.match(out, /jump Space/); assert.match(out, /Scenes: play\./); assert.match(out, /Last test, just now: 0 of 1 tests passed[\s\S]*FAIL fails[\s\S]*no gold/); assert.ok(out.length < 7000)
 })
 
-test('a heavy file says what brings the weight', async () => {
-  const b = await buildGame(findGame(make(game("g.character('ranger_f', { control: true }); g.prop('barrel', { pos: [2, 2] })")))); assert.deepEqual(weight(b), []); const l = weight(b, 1e6).join('\n'); assert.match(l, /Inside: .*model/); assert.match(l, /"ranger_f" \(.*main\.ts:3\)/)
+test('how big a game gets is its own affair: no command and no page of the docs sets a size or asks for less', async () => {
+  const dir = make(game("g.plane({ size: [9, 0, 9] }); g.box({ pos: [0, 0] })"), { 'assets/scan.webp': randomBytes(30e6) }), out = path.join(dir, 'big.html'), said = await geco('build', dir, '--out', out, '--fast')
+  assert.ok(fs.statSync(out).size > 39e6); assert.match(said.out, /big\.html/); assert.equal(said.out.trim().split('\n').length, 1, said.out)
+  for (const f of ['GUIDE.md', ...fs.readdirSync(path.join(ROOT, 'docs')).map((f) => 'docs/' + f)]) assert.doesNotMatch(fs.readFileSync(path.join(ROOT, f), 'utf8'), /\d ?[MK]i?B\b/, f)
 })
 
 test('the page: loading screen in the colours of the game, title of the game and not of a scene, names of classes only', async () => {

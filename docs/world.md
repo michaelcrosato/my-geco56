@@ -18,7 +18,7 @@ const w = g.world({ biome: 'pinewood', style: 'real' })
 w.road([[0, -60], [3, 0], [0, 80]], { fence: true })   // puddles, poles, wires
 w.place('cabin', [14, 26], { rot: -1.4 })   // to enter; also 'camp', 'pier' (at the shore)
 ```
-For `real_` people and things, all scanned: `forest pinewood autumn snow tundra swamp farmland beach desert canyon graveyard`. About 10 MB each; name them in quotes. For `g.scatter`: `real_oak_1` to `_3`, also `beech birch pine fir fir_snow tree_dead hazel`. At night: `hero.torch()`.
+For `real_` people and things, all scanned: `forest pinewood autumn snow tundra swamp farmland beach desert canyon graveyard`. Name them in quotes. For `g.scatter`: `real_oak_1` to `_3`, also `beech birch pine fir fir_snow tree_dead hazel`. At night: `hero.torch()`.
 
 ## Placing things
 `[x, z]` always means "on the ground". Ask for places instead of guessing numbers:

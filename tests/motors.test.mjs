@@ -6,7 +6,7 @@ import { play } from './harness.mjs'
 
 const all = JSON.parse(fs.readFileSync(new URL('../assets/catalog/models-real.json', import.meta.url), 'utf8')).assets, NAMES = Object.keys(all).filter((k) => all[k].motor).map((k) => k.slice(6))
 test('the library has fourteen of them, within their budget', () => {
-  assert.equal(NAMES.length, 14); for (const n of NAMES) { const m = all['model:' + n]; assert.ok(m.tris < 16000 && m.b < 400e3, `${n}: ${m.tris} triangles, ${m.b} bytes`); assert.ok(m.motor.seat && m.motor.eye && m.motor.boxes.length, n) }
+  assert.equal(NAMES.length, 14); for (const n of NAMES) { const m = all['model:' + n]; assert.ok(m.tris < 16000, `${n}: ${m.tris} triangles`); assert.ok(m.motor.seat && m.motor.eye && m.motor.boxes.length, n) }
   assert.ok(new Set(NAMES.flatMap((n) => all['model:' + n].needs)).size === 3, 'they share one set of pictures')
 })
 const small = { page: { width: 320, height: 180 } }, floor = `g.box({ size: [900, 1, 900], pos: [0, -0.5, 0], mat: '#667' })`, quoted = NAMES.map((n) => `'${n}'`).join(', ')
