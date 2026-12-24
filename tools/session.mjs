@@ -2,9 +2,10 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import sharp from 'sharp'
-import { build as esbuild } from 'esbuild'
+import { esbuild } from './bundle.mjs'
 import { findPlace, openGame, readMap } from './browser.mjs'
 import { UsageError } from './build.mjs'
+import { keepUsed } from './parts.mjs'
 const pilot = ['pilot.js', 'watch.js'].map((f) => fs.readFileSync(path.join(import.meta.dirname, f), 'utf8')).join(';\n')
 const rel = (f) => path.relative(process.cwd(), f) || '.'
 
@@ -26,7 +27,7 @@ function places(built, script, error) {
     const m = /:(\d+):(\d+)\)?$/.exec(l); if (!m) continue
     if (script && l.includes(script.nr)) { const at = findPlace(script.map, +m[1] - 1, +m[2]); if (at && !own) { const n = at[1] - 1; own = `${script.name}:${n}  ${(script.src[n - 1] ?? '').trim().slice(0, 140)}` } }
     else if (/\.html[^:\s]*:\d+:\d+\)?$/.test(l) && built.map) {
-      const at = findPlace(readMap(built.map, true), +m[1] - 1 - built.lineOffset, +m[2]), f = at && path.resolve(built.cwd, at[0]); if (!f?.startsWith(built.game.dir)) continue
+      const at = findPlace(readMap(built.map, true), +m[1] - 1 - built.lineOffset, +m[2]), f = at && path.resolve(built.cwd, at[0]); if (!f || !built.mine(f)) continue
       if (f.startsWith(path.join(built.game.dir, 'tests') + path.sep)) test ??= line(f, at[1]); else if (stack === error.stack) game ??= line(f, at[1])
     }
   }
@@ -67,6 +68,8 @@ export async function openPlay(built, o = {}) {
   /** Problems whose place is in the script itself say so. */
   const problems = s.problems; s.problems = async () => [...await problems(), ...drawing(s.complaints)].map((p) => { const at = script && p.stack?.includes(script.nr) ? places(built, script, p) : {}; return at.script ? { ...p, text: `${p.text.split('\n  At:')[0].replace(/^PAGE ERROR /, '')}\n  At: ${at.game ? `${at.game}\n  Called at: ` : ''}${at.script}` } : p })
   s.shoot = async (label) => { if (!s.dead) shots.push({ png: await s.page.screenshot(), label }) }
+  /** What the game has used of what is packed is written down, for ./geco build. */
+  const close = s.close; s.close = async () => { if (!s.dead) keepUsed(built, await s.page.evaluate(() => [...window.__geco.g.assets.used]).catch(() => [])); return close() }
   /** Seconds of play so far, in all scenes. */
   s.played = async () => s.dead ? 0 : s.page.evaluate(() => window.__geco.played)
   return s

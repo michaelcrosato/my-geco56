@@ -4,11 +4,12 @@ import http from 'node:http'
 import os from 'node:os'
 import { buildGame, findGame, listGames, ROOT, UsageError } from './build.mjs'
 import { closeBrowser, DEVICES } from './browser.mjs'
+import { idle, listing, playing } from './parts.mjs'
 import { voices, voiceSummary } from './voice.mjs'
 import { hint, prepare, rel, size } from './run.mjs'
 
 const [cmd, ...rest] = process.argv.slice(2), flags = {}, args = [], SWITCHES = ['auto', 'assets', 'large', 'help', 'public', 'fast', 'engine']
-Object.assign(voices, { install: true, tell: (t) => console.log(t) })
+Object.assign(voices, { install: true, tell: (t) => console.log(t) }); playing.command = cmd
 process.stdout.on('error', (e) => { if (e.code === 'EPIPE') process.exit(0) }) // ./geco … | head
 for (let i = 0; i < rest.length; i++) { if (rest[i].startsWith('--')) { const [k, v] = rest[i].slice(2).split(/=(.*)/s); flags[k] = v ?? (!SWITCHES.includes(k) && rest[i + 1] !== undefined && !rest[i + 1].startsWith('--') ? rest[++i] : true) } else args.push(rest[i]) }
 
@@ -34,9 +35,9 @@ const COMMANDS = {
   test: { takes: 'limit engine', use: 'test <game> [name] | --engine [group …]', about: "runs the game's own tests (games/<name>/tests/*.ts); --engine: those of the engine, as npm test does", async run() {
     if (flags.engine) { const { spawnSync } = await import('node:child_process'); process.exitCode = spawnSync(process.execPath, [path.join(ROOT, 'tools/test-all.mjs'), ...args], { stdio: 'inherit' }).status ?? 1; return }
     if (await (await import('./check.mjs')).test(args, flags)) process.exitCode = 1 } },
-  build: { takes: 'out assets fast', use: 'build <game> --out file.html [--assets] [--fast]', about: 'writes the one HTML file to ship and proves it: opened offline on computer and phone, played with real clicks, keys, touch and a controller (--fast: only writes it)', async run() {
+  build: { takes: 'out assets fast', use: 'build <game> --out file.html [--assets] [--fast]', about: 'writes the one HTML file to ship and proves it: opened offline on computer and phone, played with real clicks, keys, touch and a controller (--fast: only writes it). --assets: what is packed, how large it is, which word of your code brought it, and what nobody ever used', async run() {
     const game = findGame(args[0]), b = await prepare(game), out = flags.out ? path.resolve(String(flags.out)) : b.file; if (flags.out) { fs.mkdirSync(path.dirname(out), { recursive: true }); fs.copyFileSync(b.file, out) }
-    console.log(`${rel(out)}  ${size(b.html.length)}  (${b.sizes.length} assets, ${b.ms} ms)`); if (flags.assets) for (const [k, n] of b.sizes) console.log(`  ${size(n).padStart(8)}  ${k}`); if (b.voice?.lines) console.log(voiceSummary(b.voice)); for (const w of b.warnings) console.log('warning:', w)
+    console.log(`${rel(out)}  ${size(b.html.length)}  (${b.sizes.length} assets, ${b.ms} ms)`); if (flags.assets) { const all = path.join(game.dir, 'dist', 'assets.txt'); fs.writeFileSync(all, listing(b, true).join('\n') + '\n'); console.log([...listing(b), `Every part on a line of its own: ${rel(all)}`].join('\n')) } if (b.voice?.lines) console.log(voiceSummary(b.voice)); for (const w of b.warnings) console.log('warning:', w); { const more = idle(b); if (more) console.log('note:', more) }
     if (flags.out && !flags.fast && !await (await import('./ship.mjs')).prove(b, out, path.join(game.dir, 'dist', 'shots', 'build.jpg'))) process.exitCode = 1
   } },
   find: { takes: 'kind kit style max', use: 'find [icon|sound|model|music|character|…] <words> [--style hero|toy|low|real]', about: 'searches the asset library; with commas several things at once: ./geco find old door, lantern, wolf howl · ./geco find icon bell, bone, candle', async run() { (await import('./library.mjs')).find(args.join(' '), flags) } },

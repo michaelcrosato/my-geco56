@@ -5,6 +5,8 @@ import { Entity } from '../core/entity'
 import { fail, warn } from '../core/errors'
 import { toVec, type Place } from '../core/math'
 
+/** False where the build has left the library out, because nothing in the game is solid: see none.ts. */
+const SOLID = !(RAPIER as any).none
 export type BodyKind = 'static' | 'dynamic' | 'kinematic' | 'sensor' | 'none'
 export type BodyShape = 'auto' | 'box' | 'ball' | 'capsule' | 'cylinder' | 'cone' | 'hull' | 'mesh' | 'none'
 /** How something takes part in physics. */
@@ -69,6 +71,7 @@ export class Body {
   /** @internal */ _pos = new Vector3(); _vel = new Vector3(); _quat = new Quaternion(); _spin = new Vector3()
   constructor(readonly physics: Physics, readonly e: Entity, o: BodyOptions, shapes: RAPIER.ColliderDesc[]) {
     const R = RAPIER, kind = this.kind = o.body ?? 'static', w = physics.world
+    if (!SOLID && kind !== 'static') fail(`${e.label} needs a body (${kind}), and the physics library is not in this game.`, physics.g.config.physics === false ? 'Take physics: false out of game().' : 'Add physics: true to game({ … }): the build did not see that your code makes something solid.')
     const desc = kind === 'dynamic' ? R.RigidBodyDesc.dynamic() : kind === 'static' || kind === 'sensor' ? R.RigidBodyDesc.fixed() : R.RigidBodyDesc.kinematicPositionBased()
     desc.setTranslation(e.pos.x, e.pos.y, e.pos.z).setRotation(e.quat)
     if (kind === 'dynamic') {
@@ -207,8 +210,7 @@ export class Physics {
   }
   /** Gives an entity a body. shapeObject is what the shape is measured from (default: its model). */
   add(e: Entity, o: BodyOptions, shapeObject: Object3D = e.object): Body | undefined {
-    if (o.body === 'none' || o.shape === 'none') return
-    const kind = o.body ?? 'static'
+    const kind = o.body ?? 'static'; if (kind === 'none' || o.shape === 'none' || !SOLID && kind === 'static') return
     e.body?.remove()
     return e.body = new Body(this, e, o, this.shapesOf(shapeObject, o.shape ?? 'auto', e.scale, kind === 'dynamic'))
   }
@@ -314,6 +316,10 @@ export class Physics {
 void _q; void _m; void _s
 
 declare module '../game' {
+  interface GameConfig {
+    /** false leaves the physics library out: nothing is solid, falls, walks or drives, and the game starts sooner. The build does so by itself where nothing of the game has a body. true keeps it, for bodies that the build cannot see coming. */
+    physics?: boolean
+  }
   interface Game {
     physics: Physics
     /** What does a line meet first? Returns { point, normal, dist, entity } or undefined. */
@@ -326,7 +332,8 @@ declare module '../game' {
 }
 export const physicsPlugin: Plugin = {
   name: 'physics',
-  install(g) {
+  async install(g) {
+    if (SOLID) { (globalThis as any).__gecoWasm = await g.assets.bytes('data', 'rapier'); await RAPIER.init() }
     g.physics = new Physics(g)
     g.ray = (from, dir, o) => g.physics.ray(from, dir, o)
     g.canSee = (a, b) => { const lift = (p: Place) => { const v = toVec(p); if ((p as any).pos) v.y += (p as any).height ? (p as any).height * 0.85 : 1; return v }; return g.physics.clear(lift(a), lift(b)) }
@@ -335,4 +342,3 @@ export const physicsPlugin: Plugin = {
   sceneReady(g) { g.physics.flush() },
   sceneEnd(g) { g.physics.reset() },
 }
-export const loadPhysics = () => RAPIER.init()

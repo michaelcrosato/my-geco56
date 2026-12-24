@@ -290,6 +290,11 @@
      "doc": "Named parts that can be moved or hidden."
     },
     {
+     "name": "px",
+     "sig": "px: [number, number]",
+     "doc": "A picture: pixels across and down."
+    },
+    {
      "name": "rig",
      "sig": "rig: string",
      "doc": "Skeleton family; decides which shared clips fit."
@@ -333,8 +338,13 @@
   },
   "Assets": {
    "file": "engine/core/assets.ts",
-   "doc": "Everything packed inside the HTML file. All models and textures are decoded before the first scene, so using them never waits.",
+   "doc": "Everything packed inside the HTML file. All models and textures are decoded before the first scene, so using them never waits. The file itself may still be on its way: whatever is here already is unpacked, and sounds, which come last, may arrive while the game is running.",
    "members": [
+    {
+     "name": "busy",
+     "sig": "busy: boolean",
+     "doc": "Is something being unpacked just now?"
+    },
     {
      "name": "bytes",
      "sig": "bytes(kind: AssetKind, name: string): Promise<Uint8Array>",
@@ -399,6 +409,16 @@
      "name": "texture",
      "sig": "texture(name: string, where?: string): Picture",
      "doc": "A picture of the library. Its pixels live on the graphics card; `image` is a tiny copy."
+    },
+    {
+     "name": "used",
+     "sig": "used: Set<string>",
+     "doc": "What the game has asked for so far, as 'kind:name': the tools tell from it what is packed for nothing."
+    },
+    {
+     "name": "whole",
+     "sig": "whole: boolean",
+     "doc": "Is all of the file here?"
     }
    ]
   },
@@ -4757,8 +4777,8 @@
     },
     {
      "name": "go",
-     "sig": "go(name: string, params?: any, fade?: number)",
-     "doc": "Changes to another scene, with a short fade. Pass values the scene can read as its second argument.",
+     "sig": "go(name: string, params?: any, o?: SceneChangeOptions | number)",
+     "doc": "Changes to another scene, with a short fade. Pass values the scene can read as its second argument, and as its third what shows on the way: { card: { title: 'The mill', text: 'Mind the third step.' } }.",
      "file": "engine/game.ts"
     },
     {
@@ -8285,11 +8305,6 @@
     {
      "name": "dirty",
      "sig": "dirty: boolean",
-     "doc": ""
-    },
-    {
-     "name": "events",
-     "sig": "events: RAPIER.EventQueue",
      "doc": ""
     },
     {
@@ -13966,7 +13981,7 @@
      "doc": "Length of a line or cone, radius of a blast, jumps of a chain."
     },
     "at": {
-     "type": "'free' | 'any' | 'foe' | 'friend' | 'self' | 'fallen'",
+     "type": "'any' | 'free' | 'foe' | 'friend' | 'self' | 'fallen'",
      "optional": true,
      "doc": "Who or what may be chosen. Default 'foe', or 'friend' for heal, shield, cure, again, 'fallen' for raise, 'free' squares for leap, put and summon, 'self' with reach 0."
     },
@@ -14434,6 +14449,16 @@
      "type": "boolean",
      "optional": true,
      "doc": "False leaves the camera where it is."
+    }
+   }
+  },
+  "AssetsOptions": {
+   "doc": "",
+   "props": {
+    "only": {
+     "type": "string[]",
+     "optional": false,
+     "doc": "The only library assets to pack, whatever other words your code has: names, with a kind in front if several share it ('model:fox'), and patterns ('sfx:ui_*'). What they need comes along, and your own files always do."
     }
    }
   },
@@ -15450,7 +15475,7 @@
      "doc": "Metres wide. Default 2.2."
     },
     "style": {
-     "type": "'metal' | 'wood' | 'stone' | 'scifi' | 'rope'",
+     "type": "'scifi' | 'metal' | 'wood' | 'stone' | 'rope'",
      "optional": true,
      "doc": "'wood' planks between posts, 'rope' hanging between them, 'stone' in an arch, 'metal' or 'scifi'. Default 'wood'."
     },
@@ -15973,6 +15998,31 @@
      "type": "(run: CampaignRun) => void",
      "optional": true,
      "doc": "Runs when the last battle is won, instead of the panel."
+    }
+   }
+  },
+  "CardOptions": {
+   "doc": "What shows between two scenes: g.go('play', { level: 2 }, { card: { title: 'The mill' } }).",
+   "props": {
+    "title": {
+     "type": "string",
+     "optional": true,
+     "doc": "Large, in the letters of the title."
+    },
+    "text": {
+     "type": "string",
+     "optional": true,
+     "doc": "A sentence or two below it. *Words* between stars stand out, [jump] is the button for it."
+    },
+    "picture": {
+     "type": "string",
+     "optional": true,
+     "doc": "A picture above it: one of the library or of the game's assets, or HTML such as an <svg>."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "It stays at least so long, in seconds, or until somebody presses something. Default: long enough to be read."
     }
    }
   },
@@ -16710,7 +16760,7 @@
      "doc": "Any colours you want to choose yourself."
     },
     "material": {
-     "type": "'metal' | 'stone' | 'soft' | 'glow' | 'smooth' | 'fuzzy' | 'slimy'",
+     "type": "'soft' | 'metal' | 'stone' | 'glow' | 'smooth' | 'fuzzy' | 'slimy'",
      "optional": true,
      "doc": "What it seems to be made of."
     },
@@ -17138,7 +17188,7 @@
      "from": "CreatureLookOptions"
     },
     "material": {
-     "type": "'metal' | 'stone' | 'soft' | 'glow' | 'smooth' | 'fuzzy' | 'slimy'",
+     "type": "'soft' | 'metal' | 'stone' | 'glow' | 'smooth' | 'fuzzy' | 'slimy'",
      "optional": true,
      "doc": "What it seems to be made of.",
      "from": "CreatureLookOptions"
@@ -19163,9 +19213,9 @@
      "doc": "Runs on every step of every scene."
     },
     "assets": {
-     "type": "string[]",
+     "type": "string[] | AssetsOptions",
      "optional": true,
-     "doc": "Library assets whose names your code puts together while running, so the build cannot see them. * works: 'tree_*'."
+     "doc": "Library assets whose names your code puts together while running, so the build cannot see them: 'tree_*'. With ! in front they stay out: '!music:*'. { only: ['fox', 'sfx:ui_*'] } packs nothing but these and what they need."
     },
     "plugins": {
      "type": "Plugin[]",
@@ -19181,6 +19231,21 @@
      "type": "string | number",
      "optional": true,
      "doc": "Any number or text. The same seed plays out the same way. Default: a new one each time."
+    },
+    "physics": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "false leaves the physics library out: nothing is solid, falls, walks or drives, and the game starts sooner. The build does so by itself where nothing of the game has a body. true keeps it, for bodies that the build cannot see coming."
+    },
+    "page": {
+     "type": "PageOptions",
+     "optional": true,
+     "doc": "The page around the game. The build reads it: write plain texts. More in files: page/head.html, first.js, load.html, end.html. See: ./geco docs page"
+    },
+    "loading": {
+     "type": "LoadingOptions",
+     "optional": true,
+     "doc": "The loading screen: tips, a logo, other words, CSS. The build reads it: write plain texts."
     },
     "look": {
      "type": "LookName",
@@ -19243,7 +19308,7 @@
      "doc": "Music for every scene: a track from the library ('./geco find music'), { style: 'dungeon' } to have it composed, or one for each scene: { title: 'x', play: { style: 'western' } }."
     },
     "sounds": {
-     "type": "Record<string, string | RecipeOptions | string[] | null>",
+     "type": "Record<string, string | string[] | RecipeOptions | null>",
      "optional": true,
      "doc": "Your own sounds by name, also in place of the engine's: { jump: 'bounce', zap: { like: 'laser', freq: 500 }, land: null }."
     },
@@ -20523,7 +20588,7 @@
      "doc": "Radius in metres. Default 5."
     },
     "style": {
-     "type": "'stone' | 'snow' | 'toy' | 'lava' | 'sand' | 'grass'",
+     "type": "'snow' | 'stone' | 'toy' | 'lava' | 'sand' | 'grass'",
      "optional": true,
      "doc": "'grass', 'sand', 'snow', 'stone', 'toy' or 'lava' rock. Default 'grass'."
     },
@@ -21106,6 +21171,131 @@
      "type": "[[number, number, number], [number, number, number]]",
      "optional": true,
      "doc": "The room its light stays in, as two opposite corners [x, y, z]: nothing shines through the walls."
+    }
+   }
+  },
+  "LoadingOptions": {
+   "doc": "",
+   "props": {
+    "tips": {
+     "type": "string[]",
+     "optional": true,
+     "doc": "Sentences that take turns at the foot of the loading screen, and where a scene takes long. *Words* between stars stand out."
+    },
+    "logo": {
+     "type": "string",
+     "optional": true,
+     "doc": "In place of the title on the loading screen: an <svg>, or a picture in the game's folder such as 'page/logo.png'."
+    },
+    "css": {
+     "type": "string",
+     "optional": true,
+     "doc": "CSS for the loading screen and the cards between scenes, added last: '.geco-first h1 { letter-spacing: .1em }'."
+    },
+    "words": {
+     "type": "LoadingWordOptions",
+     "optional": true,
+     "doc": "Other words: { read: 'Fetching the island', build: 'Growing trees' }."
+    }
+   }
+  },
+  "LoadingWordOptions": {
+   "doc": "Other words for the loading screen and for what stands between two scenes.",
+   "props": {
+    "read": {
+     "type": "string",
+     "optional": true,
+     "doc": "While the file comes in. Default 'Reading the file'."
+    },
+    "mb": {
+     "type": "string",
+     "optional": true,
+     "doc": "How much of it is here. Default '{done} of {all} MB'."
+    },
+    "unpack": {
+     "type": "string",
+     "optional": true,
+     "doc": "Models, pictures and letters. Default 'Unpacking'."
+    },
+    "build": {
+     "type": "string",
+     "optional": true,
+     "doc": "While a scene is made, unless it names its own steps. Default 'Building'."
+    },
+    "light": {
+     "type": "string",
+     "optional": true,
+     "doc": "The last step. Default 'Light and shaders'."
+    },
+    "world": {
+     "type": "string",
+     "optional": true,
+     "doc": "While g.world works, in a scene that names no steps of its own. Default 'Growing the land'."
+    },
+    "level": {
+     "type": "string",
+     "optional": true,
+     "doc": "The same for g.level and g.dungeon. Default 'Building the rooms'."
+    },
+    "town": {
+     "type": "string",
+     "optional": true,
+     "doc": "The same for g.city, g.village and g.town. Default 'Building the houses'."
+    },
+    "track": {
+     "type": "string",
+     "optional": true,
+     "doc": "The same for g.track. Default 'Laying the track'."
+    },
+    "slow": {
+     "type": "string",
+     "optional": true,
+     "doc": "On a slow line, with {seconds}."
+    },
+    "still": {
+     "type": "string",
+     "optional": true,
+     "doc": "When nothing has come in for a while."
+    },
+    "failed": {
+     "type": "string",
+     "optional": true,
+     "doc": "Over whatever keeps the game from starting. Default 'This game could not start'."
+    },
+    "again": {
+     "type": "string",
+     "optional": true,
+     "doc": "The button below it. Default 'Try again'."
+    },
+    "detail": {
+     "type": "string",
+     "optional": true,
+     "doc": "Over the technical words. Default 'What went wrong'."
+    },
+    "no3d": {
+     "type": "string",
+     "optional": true,
+     "doc": "What to do when the browser has no 3D."
+    },
+    "memory": {
+     "type": "string",
+     "optional": true,
+     "doc": "What to do when the memory is full."
+    },
+    "broken": {
+     "type": "string",
+     "optional": true,
+     "doc": "What to do when a part of the file is missing."
+    },
+    "old": {
+     "type": "string",
+     "optional": true,
+     "doc": "What to do when the browser is too old."
+    },
+    "lean": {
+     "type": "string",
+     "optional": true,
+     "doc": "Told on a second try with smaller pictures."
     }
    }
   },
@@ -21836,6 +22026,36 @@
      "type": "number",
      "optional": true,
      "doc": ""
+    }
+   }
+  },
+  "PageOptions": {
+   "doc": "",
+   "props": {
+    "about": {
+     "type": "string",
+     "optional": true,
+     "doc": "One or two sentences about the game, for search engines, link previews and catalogues."
+    },
+    "icon": {
+     "type": "string",
+     "optional": true,
+     "doc": "The sign in the browser's tab: a library icon such as 'flag', an <svg>, or a picture in the game's folder such as 'page/icon.png'. Default: the first letter of the title."
+    },
+    "color": {
+     "type": "string",
+     "optional": true,
+     "doc": "Colour of the browser's own bars, as #rrggbb. Default: the edge of the loading screen."
+    },
+    "lang": {
+     "type": "string",
+     "optional": true,
+     "doc": "Language the game is written in: 'en', 'de', 'pt-BR'. Default 'en'."
+    },
+    "meta": {
+     "type": "Record<string, string | number | false | string[]>",
+     "optional": true,
+     "doc": "More <meta> tags by name: { author: 'Ada', 'hub:genre': 'Racing' }. A list writes one for each entry; false takes one of the engine's away."
     }
    }
   },
@@ -22672,7 +22892,7 @@
      "from": "CreatureLookOptions"
     },
     "material": {
-     "type": "'metal' | 'stone' | 'soft' | 'glow' | 'smooth' | 'fuzzy' | 'slimy'",
+     "type": "'soft' | 'metal' | 'stone' | 'glow' | 'smooth' | 'fuzzy' | 'slimy'",
      "optional": true,
      "doc": "What it seems to be made of.",
      "from": "CreatureLookOptions"
@@ -24346,6 +24566,21 @@
      "type": "string | number",
      "optional": true,
      "doc": "Another number, another arrangement."
+    }
+   }
+  },
+  "SceneChangeOptions": {
+   "doc": "",
+   "props": {
+    "fade": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds the change begins with. Default 0.35."
+    },
+    "card": {
+     "type": "CardOptions",
+     "optional": true,
+     "doc": "What to show on the way: a card that says where it goes. Without one, words and a bar come by themselves when it takes longer than half a second."
     }
    }
   },
@@ -28992,7 +29227,7 @@
    "doc": "'hole' is the open space above stairs, 'mass' a wall that fills its whole cell: part of a building nobody can enter."
   },
   "CourseStyle": {
-   "is": "'metal' | 'wood' | 'stone' | 'scifi' | 'ice' | 'toy' | 'grass'",
+   "is": "'scifi' | 'metal' | 'wood' | 'stone' | 'ice' | 'toy' | 'grass'",
    "doc": ""
   },
   "CreatureKind": {
@@ -29004,7 +29239,7 @@
    "doc": ""
   },
   "DecalName": {
-   "is": "'square' | 'heart' | 'ring' | 'burst' | 'rays' | 'circle' | 'paw' | 'claw' | 'glow' | 'halo' | 'wave' | 'swirl' | 'flake' | 'star' | 'plus' | 'skull' | 'arrow' | 'rune' | 'hex' | 'crack' | 'scorch' | 'splat' | 'pool' | 'blob' | 'foot' | 'hole' | 'target'",
+   "is": "'rays' | 'heart' | 'square' | 'ring' | 'burst' | 'circle' | 'paw' | 'claw' | 'glow' | 'halo' | 'wave' | 'swirl' | 'flake' | 'star' | 'plus' | 'skull' | 'arrow' | 'rune' | 'hex' | 'crack' | 'scorch' | 'splat' | 'pool' | 'blob' | 'foot' | 'hole' | 'target'",
    "doc": ""
   },
   "DeviceKind": {
@@ -29024,7 +29259,7 @@
    "doc": "What a hero is doing now."
   },
   "DoorLook": {
-   "is": "'wood' | 'glass' | 'stone' | 'scifi' | 'wall' | 'planks' | 'panel' | 'office' | 'bars' | 'steel' | 'scifi_white' | 'shutter' | 'rusty' | 'blast' | 'manor'",
+   "is": "'scifi' | 'wood' | 'glass' | 'stone' | 'wall' | 'planks' | 'panel' | 'office' | 'bars' | 'steel' | 'scifi_white' | 'shutter' | 'rusty' | 'blast' | 'manor'",
    "doc": ""
   },
   "DreadKind": {
@@ -29072,7 +29307,7 @@
    "doc": "A value over a particle's life: one number, evenly spaced numbers [start, …, end], or [[when 0..1, value], …]."
   },
   "FxName": {
-   "is": "'slam' | 'charge' | 'burn' | 'poison' | 'freeze' | 'alert' | 'frost' | 'snow' | 'muzzle' | 'puff' | 'shell' | 'feathers' | 'drip' | 'splash' | 'crack' | 'pool' | 'lightning' | 'smoke' | 'wind' | 'swing' | 'pulse' | 'block' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'emp' | 'fire' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'embers' | 'steam' | 'exhaust' | 'boost' | 'jet' | 'dust' | 'land' | 'step' | 'skid' | 'dash' | 'debris' | 'dig' | 'hit' | 'hit_slash' | 'hit_blunt' | 'blow' | 'blow_big' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'wound_dark' | 'wound_ice' | 'wound_ash' | 'wound_dust' | 'thud' | 'goo' | 'hit_spark' | 'parry' | 'gun_smoke' | 'hit_laser' | 'ripple' | 'bubbles' | 'wake' | 'fountain' | 'leaves' | 'petals' | 'motes' | 'fireflies' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'shield' | 'portal' | 'teleport' | 'summon' | 'magic' | 'holy' | 'vortex' | 'sleep' | 'dizzy' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
+   "is": "'frost' | 'snow' | 'slam' | 'charge' | 'burn' | 'poison' | 'freeze' | 'alert' | 'muzzle' | 'puff' | 'shell' | 'feathers' | 'drip' | 'splash' | 'crack' | 'pool' | 'lightning' | 'smoke' | 'wind' | 'swing' | 'pulse' | 'block' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'emp' | 'fire' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'embers' | 'steam' | 'exhaust' | 'boost' | 'jet' | 'dust' | 'land' | 'step' | 'skid' | 'dash' | 'debris' | 'dig' | 'hit' | 'hit_slash' | 'hit_blunt' | 'blow' | 'blow_big' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'wound_dark' | 'wound_ice' | 'wound_ash' | 'wound_dust' | 'thud' | 'goo' | 'hit_spark' | 'parry' | 'gun_smoke' | 'hit_laser' | 'ripple' | 'bubbles' | 'wake' | 'fountain' | 'leaves' | 'petals' | 'motes' | 'fireflies' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'shield' | 'portal' | 'teleport' | 'summon' | 'magic' | 'holy' | 'vortex' | 'sleep' | 'dizzy' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
    "doc": ""
   },
   "FxRange": {
@@ -29180,7 +29415,7 @@
    "doc": ""
   },
   "PickupShape": {
-   "is": "'coin' | 'heart' | 'key' | 'star' | 'orb' | 'gem' | 'crystal' | 'battery' | 'medkit' | 'ammo'",
+   "is": "'key' | 'heart' | 'coin' | 'star' | 'orb' | 'gem' | 'crystal' | 'battery' | 'medkit' | 'ammo'",
    "doc": ""
   },
   "Place": {
@@ -29204,8 +29439,8 @@
    "doc": ""
   },
   "SceneFn": {
-   "is": "(g: Game, params: any) => void | ((dt: number) => void) | SceneHooks | Promise<void>",
-   "doc": "Builds a scene: a level, a menu, a shop. Return a function to run on every step, or hooks."
+   "is": "(g: Game, params: any) => void | ((dt: number) => void) | SceneHooks | Promise<void | SceneHooks | ((dt: number) => void)> | Generator<string | number | void, any, any> | AsyncGenerator<string | number | void, any, any>",
+   "doc": "Builds a scene: a level, a menu, a shop. Return a function to run on every step, or hooks. One that takes long may be a generator: *play(g) { yield 'Carving the island'; … }. Each yield says what comes next, or how far it is (0..1), and lets the loading screen show it. An async scene is waited for as well, until it waits itself for time or for the player."
   },
   "Season": {
    "is": "'spring' | 'summer' | 'autumn' | 'winter'",
@@ -29224,7 +29459,7 @@
    "doc": ""
   },
   "SpriteName": {
-   "is": "'ball' | 'square' | 'heart' | 'ring' | 'burst' | 'rays' | 'drop' | 'paw' | 'claw' | 'dot' | 'glow' | 'puff' | 'wisp' | 'splash' | 'spark' | 'glint' | 'flare' | 'pillar' | 'wave' | 'slash' | 'arc' | 'cut' | 'bolt' | 'swirl' | 'flame' | 'bubble' | 'flake' | 'star' | 'plus' | 'note' | 'skull' | 'zed' | 'arrow' | 'bang' | 'what' | 'rune' | 'shard' | 'hex' | 'crack' | 'scorch' | 'splat' | 'pool' | 'blob' | 'foot' | 'hole'",
+   "is": "'ball' | 'rays' | 'heart' | 'square' | 'ring' | 'burst' | 'drop' | 'paw' | 'claw' | 'dot' | 'glow' | 'puff' | 'wisp' | 'splash' | 'spark' | 'glint' | 'flare' | 'pillar' | 'wave' | 'slash' | 'arc' | 'cut' | 'bolt' | 'swirl' | 'flame' | 'bubble' | 'flake' | 'star' | 'plus' | 'note' | 'skull' | 'zed' | 'arrow' | 'bang' | 'what' | 'rune' | 'shard' | 'hex' | 'crack' | 'scorch' | 'splat' | 'pool' | 'blob' | 'foot' | 'hole'",
    "doc": ""
   },
   "StatusName": {
@@ -29296,7 +29531,7 @@
    "doc": "What a voice sounds through, or what kind of being it belongs to."
   },
   "VoiceKind": {
-   "is": "'man' | 'woman' | 'child' | 'elder' | 'giant' | 'robot' | 'ghost' | 'critter' | 'alien' | 'blip'",
+   "is": "'woman' | 'man' | 'elder' | 'child' | 'giant' | 'robot' | 'ghost' | 'critter' | 'alien' | 'blip'",
    "doc": ""
   },
   "VoiceName": {
