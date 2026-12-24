@@ -111,7 +111,7 @@ export async function standIn(canvas: HTMLCanvasElement, hold: boolean, bytes: (
     const key = (fragment ? 'f ' : 'v ') + entry; let x = m.made.get(key); if (x) return x; if (m.id < 0 && !m.error) study(m); if (m.error) throw new Error(m.error); const bad = naga.write(m.id, fragment ? 1 : 0, ...give(entry)), out = said(); if (bad) throw new Error(`it cannot be said in GLSL: ${out}`)
     const at = out[0] === '\n' ? -1 : out.indexOf('\n\n'), head = (at < 0 ? '' : out.slice(0, at)).split('\n').map((l) => l.split(' ')), take = (k: string): any => head.filter((l) => l[0] === k).map((l) => [l[1], ...l.slice(2).map(Number)]); let code = out.slice(at < 0 ? 1 : at + 2)
     for (const k in LACKS) if (code.includes(k + '(')) code = code.replace('precision highp int;', (x) => `${x}\n${LACKS[k]}`)
-    if (clip) code = code.replace('gl_Position.yz = vec2(-gl_Position.y, gl_Position.z * 2.0 - gl_Position.w);', 'gl_Position.y = -gl_Position.y;') // the card can keep depth as WebGPU does
+    if (clip) code = code.replaceAll('gl_Position.yz = vec2(-gl_Position.y, gl_Position.z * 2.0 - gl_Position.w);', 'gl_Position.y = -gl_Position.y;') // the card can keep depth as WebGPU does
     m.made.set(key, x = { code, pics: take('t'), blocks: take('u') }); return x
   }
   const make = (d: any): Program => {

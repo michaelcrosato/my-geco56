@@ -41,6 +41,7 @@ ${bindings('lv', LV)}
 /// Where in the level a surface is.
 struct LvRoom {
   at: vec3f,      // just before the surface: the place that is asked for light
+  n: vec3f,       // where it faces, with all its dents: soft light sees them from afar, too
   px: vec2f,
   storey: f32,
   tall: f32,      // from the floor to the ceiling here
@@ -135,7 +136,7 @@ fn lvAge(s: ptr<function, Surface>, p: vec3f, n: vec3f, f: f32, tall: f32, a: f3
 
 /// Finds out where in the level a surface is, cuts away what stands before the view from above, and lets its age show.
 fn lvEnter(s: ptr<function, Surface>, p: Spot, px: vec2f) -> LvRoom {
-  let at = p.at; let n = p.flat; let f = lvStorey(at.y); var r = LvRoom(at + n * 0.05, px, f, lv.much.w, 1.0, 1.0, false, false, false, false);
+  let at = p.at; let n = p.flat; let f = lvStorey(at.y); var r = LvRoom(at + n * 0.05, (*s).normal, px, f, lv.much.w, 1.0, 1.0, false, false, false, false);
   let bump = max(abs(dpdx((*s).normal)), abs(dpdy((*s).normal))); if (lv.here < 0.5) { return r; }
   let plan = lvAt(at.xz + n.xz * 0.3, f).a; r.tall = select(lv.much.w, plan - 1.0, plan > 1.0);
   if (lv.cut.x > 0.5) {
@@ -190,7 +191,7 @@ fn lvLamps(r: LvRoom, s: Surface, p: Spot, f0: vec3f, dull: ptr<function, vec3f>
 }
 /// Light from all around. tone: what becomes of the picture that shiny things mirror, which is as bright as the place they are seen in.
 fn lvAround(r: LvRoom, s: Surface, p: Spot, nv: f32, tone: ptr<function, vec3f>) -> vec3f {
-  if (!r.inside) { return ambient(s.normal); } let n = s.normal; let night = dot(lv.night, LV_GREY); let roof = select(0.0, 1.0, r.roof);
+  if (!r.inside) { return ambient(s.normal); } let n = r.n; let night = dot(lv.night, LV_GREY); let roof = select(0.0, 1.0, r.roof);
   let bounced = lvSoft(p.at, p.flat, n) * lv.much.y * r.crease * select(max(lv.more.w, 0.0), 1.0, r.roof); let l = dot(bounced, LV_GREY);
   var sum = mix(g.hemiGround, g.hemiSky, n.y * 0.5 + 0.5) + mix(bounced, lv.lean.rgb * l, lv.lean.a * (1.0 - 0.9 * l / (l + lv.more.z * 0.45))); // what is thrown back close to a lamp keeps its colour
   var dark = 1.0; if (s.matt < 0.5) { dark = 0.3 + 0.42 / (0.035 + 2.4 * dot(s.albedo * (1.0 - s.metal), lv.night * LV_GREY) / max(night, 1e-4)); } // dark wood and brick need more of the night light than pale walls
@@ -198,7 +199,7 @@ fn lvAround(r: LvRoom, s: Surface, p: Spot, nv: f32, tone: ptr<function, vec3f>)
 #if !BATCH // whoever moves has an edge of light in the dark
   sum += lv.night * roof * 3.2 * pow2(1.0 - nv);
 #endif
-  if (!r.roof) { return sum / PI + textureSampleLevel(envMap, soft, n, g.env.y).rgb * g.env.x * r.crease; }
+  if (!r.roof) { return sum / PI + textureSampleLevel(envMap, soft, s.normal, g.env.y).rgb * g.env.x * r.crease; }
   let bright = dot(sum, LV_GREY); *tone = mix(vec3f(1), sum / max(bright, 1e-4), 0.5) * clamp(bright / max(lv.more.z, 1e-3), 0.04, 2.5); return sum / PI;
 }
 /// Rooms nobody is in step back when seen from above, and what is cut through shows a dark, even face.
