@@ -1,6 +1,6 @@
 # Geco
 
-A 3D game engine whose users are AI agents. An agent writes `games/<name>/main.ts`; Geco turns it into **one self-contained HTML file** that runs offline on phones, computers and TVs, with touch, keyboard and mouse, controllers or a remote, for one player or several, on one screen or online.
+A 3D game engine whose users are AI agents. An agent writes `games/<name>/main.ts`; Geco turns it into **one self-contained HTML file** that runs offline on phones and computers, with touch, keyboard and mouse or controllers, for one player or several, on one screen or online.
 
 ```bash
 ./setup
@@ -16,7 +16,7 @@ A 3D game engine whose users are AI agents. An agent writes `games/<name>/main.t
 
 - **Agents start with [GUIDE.md](GUIDE.md)**: one short page. `./geco docs` answers the rest: pages, every call with its options, questions in plain words.
 - **What is inside**: landscapes in 22 biomes, rooms, dungeons and cities from letters, 380 animated people and creatures, more creatures grown from a word, vehicles and races, minds and crowds, combat and guns, grids and tower defence, cutscenes, 100 effects, music that follows the action, 1,600 sounds, 14 interface themes, online play without a server, and 4,700 free models, all searchable with `./geco find`.
-- **An agent sees and plays its own game**: `./geco check` puts computer, phone and TV on one picture and lists every problem with its fix; `./geco play` plays by script; `./geco test` proves the game can be finished.
+- **An agent sees and plays its own game**: `./geco check` puts computer and phone on one picture and lists every problem with its fix; `./geco play` plays by script; `./geco test` proves the game can be finished.
 - **Open underneath**: three.js, Rapier physics, WebGL2 and the page itself are all within reach, and any part can be replaced by a plugin (`./geco docs engine`).
 
 ## Is it better than no engine?
@@ -54,7 +54,7 @@ How to read this:
 - The games of round f2 were not judged blind. The agent that made the engine played and looked at all five, on every kind of screen.
 - The two games judged in round f1, and the pictures above, were built once more from the agents' unchanged sources after small repairs to the engine. In round f1 two of the three tower defence judges were stopped before they had finished.
 - There is one game without the engine for each brief.
-- Everything ran in Chrome on one computer. Nobody has tried a game on a real phone, a real TV, in Safari or with a real controller, nor online between two homes. Sound was measured, never heard.
+- Everything ran in Chrome on one computer. Nobody has tried a game on a real phone, in Safari or with a real controller, nor online between two homes. Sound was measured, never heard.
 
 Every number, verdict and reply is in [eval/results](eval/results), with the source of the last five games: `./geco build eval/results/f2/source/turbo-tides --out racer.html` makes the file. [eval/run.mjs](eval/run.mjs) and [eval/judge.mjs](eval/judge.mjs) repeat the whole thing. What is still open: [pipeline/notes/NEXT.md](pipeline/notes/NEXT.md).
 

@@ -52,4 +52,4 @@ game({ title: 'Millbrook', look: 'storybook', controls: { pointer: true, confirm
 
 ## Pitfalls
 - Call `g.board` before `g.scatter`, and not together with `g.world`.
-- Use `controls: { pointer: true, confirm: true, cancel: true }`. Stick, arrows and remote move the highlight.
+- Use `controls: { pointer: true, confirm: true, cancel: true }`. Stick and arrows move the highlight.

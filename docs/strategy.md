@@ -28,4 +28,4 @@ const id = await g.wheel(villager, [{ id: 'chop', icon: 'axe', label: 'Chop', te
 Several players, on one screen or online, each have a cursor and a ring; `pick` tells who.
 
 ## Pitfalls
-- `controls` needs `pointer`, `confirm` and `cancel`; they show no touch buttons, a tap does it. Stick, arrows and remote step from place to place, keys 1 to 9 choose.
+- `controls` needs `pointer`, `confirm` and `cancel`; they show no touch buttons, a tap does it. Stick and arrows step from place to place, keys 1 to 9 choose.
