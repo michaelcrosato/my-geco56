@@ -153,6 +153,7 @@ export async function buildGame(game, { minify = true, write = true, tests } = {
   // Who made what is in the file, for the credits screen.
   manifest['data:credits'] = { inline: { ...Object.fromEntries([...new Set([...chosen.values()].flatMap((m) => m.src ?? []))].filter((s) => catalog.sources[s]).map((s) => [s, catalog.sources[s]])), ...voice?.credits } }
   put('data:rapier', fs.readFileSync(path.join(ROOT, '.cache', 'rapier.wasm')), { t: 'wasm' }); delete manifest['data:rapier']
+  put('data:wgsl', fs.readFileSync(path.join(ROOT, 'engine', 'gpu', 'wgsl.wasm')), { t: 'wasm' }); delete manifest['data:wgsl'] // turns shaders into WebGL's where a browser has no WebGPU
   const text = fs.readFileSync(game.entry, 'utf8'), main = text.slice(Math.max(0, text.search(/\bgame\s*(<[^>]*>)?\(\s*\{/))), L = await loadingLook(main), title = /title:\s*(["'`])((?:\\.|(?!\1).)*)\1/.exec(main)?.[2] ?? game.name
   const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
   // While the file comes in over a slow line, the bar follows it: a third of the way for all of it.

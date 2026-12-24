@@ -18,7 +18,8 @@ const LIMITS = ['maxTextureDimension2D', 'maxTextureDimension3D', 'maxTextureArr
 let found: Card | undefined, asked: Promise<Card> | undefined
 /** The card, once openCard() has found it. */
 export function card(): Card { return found ?? fail('The graphics card has not been asked for yet.', 'Wait for openCard() first; game() does so before anything else.') }
-export const openCard = () => asked ??= open()
+/** bytes: gives a file that is packed in the page. */
+export const openCard = (bytes: (name: string) => Promise<Uint8Array>) => asked ??= open(bytes)
 
 const phoneLike = () => { const ua = navigator.userAgent; return /android|iphone|ipad|mobile/i.test(ua) || (navigator.maxTouchPoints > 2 && /mac/i.test(ua)) }
 /** How good a picture to begin with. Browsers name only the maker and the family; phones are told apart by memory and cores as well. */
@@ -28,7 +29,7 @@ function grade(vendor: string, family: string, phone: boolean, software: boolean
   if (/apple/.test(vendor)) return 'medium'
   return /adreno-[78]|immortalis|valhall|5th-gen|xclipse|rdna/.test(family + vendor) && roomy ? 'medium' : 'low'
 }
-async function open(): Promise<Card> {
+async function open(bytes: (name: string) => Promise<Uint8Array>): Promise<Card> {
   const tool: any = (globalThis as any).__GECO_TOOL ?? {}, canvas = document.createElement('canvas'), phone = phoneLike(), plain = tool.webgl || new URLSearchParams(location.search).has('webgl')
   const adapter = plain || !navigator.gpu ? null : await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }).catch(() => null)
   if (adapter) try {
@@ -41,7 +42,7 @@ async function open(): Promise<Card> {
     }
     device.destroy()
   } catch (e) { warn(`WebGPU is there but did not start (${(e as Error).message}).`, 'The game is drawn with WebGL2 instead.') }
-  const second = adapter ? document.createElement('canvas') : canvas, gl = standIn(second, !!tool.hold)
+  const second = adapter ? document.createElement('canvas') : canvas, gl = await standIn(second, !!tool.hold, () => bytes('wgsl'))
   if (!gl) return fail('This browser cannot draw 3D graphics: it has neither WebGPU nor WebGL2, or they are switched off.', 'Open the game in an up-to-date Chrome, Edge, Firefox or Safari, and turn on hardware acceleration.')
   const who = gl.about.toLowerCase(), software = /swiftshader|llvmpipe|software|basic render/.test(who)
   listen(gl.device); return found = { kind: 'webgl2', device: gl.device, canvas: second, context: gl.context, format: 'rgba8unorm', name: software || phone ? 'low' : /intel/.test(who) && !/arc/.test(who) ? 'low' : 'medium', software, phone, about: gl.about }
