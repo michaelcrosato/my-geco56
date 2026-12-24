@@ -113,7 +113,7 @@ struct Vary {
 #endif
   v.at = w; v.face = wn; v.uv = uv; v.color = c; v.id = id; v.clip = g.viewProj * vec4f(w, 1);
 #if FADE // the crown goes, the trunk stays: see veil.ts
-  v.fade = mix(1.0, in.aFade.x, select(smoothstep(-0.8, 0.5, w.y - in.aFade.y), 1.0, $LEAF)); if (v.fade < 0.004 && g.casting < 0.5) { v.clip = vec4f(2, 2, 2, 1); }
+  let leaf = $LEAF; v.fade = mix(1.0, in.aFade.x, select(smoothstep(-0.8, 0.5, w.y - in.aFade.y), 1.0, leaf)); if (leaf && v.fade < 0.004 && g.casting < 0.5) { v.clip = vec4f(2, 2, 2, 1); } // not where a trunk ends: what is left of it would be drawn out to the edge of the picture
 #endif
 #if POINTS // every point is a small square that faces the eye
   { let k = vec2f(f32(vertex & 1u), f32((vertex >> 1u) & 1u)); let wide = m.size * select(1.0, g.proj[1][1] * g.size.y * 0.5 / max(v.clip.w, 1e-4), m.shrink > 0.5 && g.persp > 0.5); v.clip += vec4f((k - 0.5) * wide * 2.0 * g.texel * v.clip.w, 0, 0); v.uv = vec2f(k.x, 1.0 - k.y); }
