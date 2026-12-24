@@ -227,7 +227,7 @@ export function compile(o: FxLayerOptions, main: Color, to: Color | null, bench:
       color.set([c.r, c.g, c.b, clamp(alphas[i])], i * 4); shape.set([sizes[i], clamp(wear[i]), powers[i], heat[i]], i * 4)
     }
     const fire = o.heat !== undefined || book?.kind === 2, wipe = name === 'arc' || name === 'slash', core = o.core !== undefined ? tint(o.core, true) : light(keys[0], 0.55), deep = o.deep !== undefined ? tint(o.deep, true) : keys[0].clone().multiplyScalar(0.5)
-    const motion = new Float32Array(PH); motion.set([o.drag ?? 0, o.gravity ?? 0, o.wind ?? (airy ? 0.5 : 0), o.swirl ?? 0, 2.2 / Math.max(0.4, sizes[N - 1] + (o.r ?? 0) * 0.5 + 1), o.land ? 0 : o.bounce ?? (cloudy && turn === Turn.face && S.solid ? -2 : -1), o.stick ?? 0, o.orbit ?? 0, o.home ?? 8, 0, 0, turn === Turn.flat ? 1 : 0, 0])
+    const motion = new Float32Array(PH); motion.set([o.drag ?? 0, o.gravity ?? 0, o.wind ?? (airy ? 0.5 : 0), o.swirl ?? 0, 2.2 / Math.max(0.4, sizes[N - 1] + (o.r ?? 0) * 0.5 + 1), o.land ? 0 : o.bounce ?? (cloudy && turn === Turn.face && S.solid ? -2 : -1), o.stick ?? 0, o.orbit ?? 0, o.home ?? 8, 0, 0, turn === Turn.flat ? 1 : turn === Turn.along ? 0 : 2, 0])
     rows.push(bench.addRow({
       color, shape, layer: book?.layer ?? LAYER[(orb ? 'glow' : name) as SpriteName], layers: book?.layers ?? S.n, frames: book ? book.loops ? Math.max(0.01, book.loops * (range(o.life, 1)[0] + range(o.life, 1)[1]) / 2) : 1 : 0, turn,
       lit: cloudy ? o.lit ?? (glows && !fire ? 0 : 1) : 0, add: o.add ?? (orb ? 0.5 : cloudy && !glows ? 0 : S.add ?? 0.15), depth: o.soft === 0 || (o.soft === undefined && turn === Turn.flat) ? 999 : o.soft ?? (airy ? 0.3 : S.cut > 0.25 ? 0.05 : 0.2), orb,

@@ -1,11 +1,12 @@
 // Trails and beams: smooth strips rebuilt every frame and drawn together in one call.
-import { Box3, BufferGeometry, Color, CustomBlending, DynamicDrawUsage, GLSL3, InterleavedBuffer, InterleavedBufferAttribute, Matrix4, Mesh, Object3D, OneFactor, OneMinusSrcAlphaFactor, RawShaderMaterial, Uint16BufferAttribute, Vector3 } from 'three'
+import { Box3, BufferGeometry, Color, CustomBlending, DynamicDrawUsage, InterleavedBuffer, InterleavedBufferAttribute, Matrix4, Mesh, Object3D, OneFactor, OneMinusSrcAlphaFactor, Uint16BufferAttribute, Vector3 } from 'three'
 import type { Game } from '../game'
 import { Entity } from '../core/entity'
 import { check, fail } from '../core/errors'
 import { clamp, fxRng, toColor, toVec, type Place, type Tint } from '../core/math'
-import { GLOBALS } from '../render/chunks'
-import { AIR, DEPTH_FRAG, LIGHT_VERT } from './particles'
+import { Shader } from '../gpu/shader'
+import type { Uniforms } from '../gpu/wgsl'
+import './particles' // its shader part afloat
 
 const TRAILS = { glow: 0, slash: 1, smoke: 2, tyre: 3, wind: 6, solid: 7 } as const, BEAMS = { laser: 4, lightning: 5, flow: 8, tracer: 0 } as const
 export interface TrailOptions {
@@ -64,31 +65,40 @@ export class Beam {
   stop(seconds = 0.12) { if (!this._fade) { this._fade = Math.max(0.01, seconds); this._life = this._age + this._fade } }
 }
 
-const VERT = /* glsl */`precision highp float; precision highp int; in vec4 r0, r1, r2, r3; uniform mat4 viewMatrix, projectionMatrix; uniform vec3 cameraPosition;
-out vec4 vC, vS, vL, vAir; ${LIGHT_VERT}${AIR}
-void main() {
-  vec3 p = r0.xyz, to = cameraPosition - p; if ( r0.w != 0.0 ) { vec3 s = cross( r1.xyz, to ); float l = length( s ); p += ( l > 1e-4 ? s / l : vec3( 0.0, 1.0, 0.0 ) ) * r0.w; }
-  vec4 mv = viewMatrix * vec4( p, 1.0 ); int k = int( r3.y + 0.5 ); if ( k == 3 ) mv.xyz *= 1.0 - 0.035 / max( -mv.z, 0.2 ) * 2.0; gl_Position = projectionMatrix * mv;
-  vC = r2; vS = vec4( r3.x, r1.w, r3.z, r3.w ); vL = vec4( 1.0, 1.0, 1.0, -mv.z );
-  if ( k == 2 || k == 7 || k == 3 ) { vec3 l, ld; lampsAt( p, 0.5, l, ld ); vL.rgb = ( skyFrom( vec3( 0.0, 1.0, 0.0 ) ) + skyFrom( vec3( 0.0, -1.0, 0.0 ) ) ) * 0.5 + sunAt( p, -mv.z ) * 0.6 + l * 0.7; }
-  vAir = gFog.x > 0.0 ? gecoAir( p, cameraPosition ) : vec4( 0.0 );
-}`
-const FRAG = /* glsl */`precision highp float; precision highp int; uniform sampler2D uNoise; uniform float gTime; uniform vec4 uToon; in vec4 vC, vS, vL, vAir; flat in int vK; out vec4 o;
-${DEPTH_FRAG}
-void main() {
-  /* u across: -1..1; v along: 0 at the head, 1 at the tail; m metres along */ float u = vS.x, v = vS.y, power = vS.z, m = vS.w, a = abs( u ), c = uToon.x; vec3 col; float al, add = 0.85; int k = vK;
-  if ( k == 0 ) { float n = texture( uNoise, vec2( m * 0.35 - gTime * 1.4, u * 0.25 ) ).r, body = pow( 1.0 - a, 1.6 ), core = smoothstep( 0.42, 0.05, a ); al = ( 1.0 - v ) * ( 1.0 - v ); col = ( vC.rgb * body * ( 0.75 + 0.5 * n ) + mix( vC.rgb, vec3( 1.0 ), 0.5 ) * core * ( 1.0 - v ) * 0.9 ) * power; al *= max( body, core ); col /= max( max( body, core ), 0.05 ); add = 0.55; }
-  else if ( k == 1 ) { float x = u * 0.5 + 0.5, n = texture( uNoise, vec2( v * 0.35 + m * 0.05, x * 1.6 ) ).b * 0.6 + texture( uNoise, vec2( v * 0.12, x * 4.0 + 0.3 ) ).r * 0.5; float edge = smoothstep( 1.0, 0.93, x ) , rim = smoothstep( 0.62, 0.97, x ) * edge;
-    float f = pow( x, 1.3 ) * edge * ( 0.55 + 0.75 * n ) + rim * 0.6; f *= 1.0 - v * v; float lo = v * 0.55; al = mix( smoothstep( lo, lo + 0.45, f ), smoothstep( lo + 0.12, lo + 0.17, f ), c ); col = mix( vC.rgb, vec3( 1.0 ), rim * ( 1.0 - v ) * 0.8 ) * power * ( 0.6 + rim * 0.9 ); add = 0.45; }
-  else if ( k == 2 ) { float n = texture( uNoise, vec2( m * 0.22, u * 0.3 + v * 0.4 ) ).b, f = ( 1.0 - a * a ) * ( 1.0 - v ) * 1.3 - n * 0.65; al = mix( smoothstep( 0.0, 0.5, f ), smoothstep( 0.1, 0.16, f ), c ) * 0.8; col = vC.rgb * vL.rgb * ( 1.0 + 0.25 * ( n - 0.5 ) ); add = 0.0; }
-  else if ( k == 3 ) { float n = texture( uNoise, vec2( m * 0.7, u * 0.35 ) ).b, g = smoothstep( 0.98, 0.72, a ) * ( 0.55 + 0.45 * smoothstep( 0.1, 0.2, abs( fract( u * 2.0 ) - 0.5 ) ) ); al = g * smoothstep( 1.0, 0.7, v ) * ( 0.45 + 0.7 * n ); col = vC.rgb * vL.rgb; add = 0.0; }
-  else if ( k == 4 ) { float n = texture( uNoise, vec2( m * 0.22 - gTime * 5.0, u * 0.22 + gTime ) ).r, core = smoothstep( 0.3 + 0.1 * n, 0.1, a ), body = exp( -a * a * 5.0 ) * ( 0.55 + 0.7 * n ) * smoothstep( 1.0, 0.8, a ); al = max( core, body ); col = ( vC.rgb * body * 1.1 + mix( vC.rgb, vec3( 1.0 ), 0.85 ) * core * 1.6 ) / max( al, 0.05 ) * power; }
-  else if ( k == 5 ) { float core = smoothstep( 0.16, 0.05, a ), body = exp( -a * 5.5 ) * smoothstep( 1.0, 0.6, a ); al = max( core, body * 0.7 ); col = ( vC.rgb * body * 1.3 + mix( vC.rgb, vec3( 1.0 ), 0.8 ) * core * 2.2 ) / max( al, 0.05 ) * power; }
-  else if ( k == 6 ) { al = pow( 1.0 - a, 1.5 ) * ( 1.0 - v ) * smoothstep( 0.0, 0.12, v ); col = vC.rgb * power; add = 0.35; }
-  else if ( k == 7 ) { al = smoothstep( 1.0, 0.94, a ) * smoothstep( 1.0, 0.92, v ); col = vC.rgb * ( vL.rgb * ( 0.85 + 0.3 * u ) + max( power - 1.0, 0.0 ) ); add = 0.0; }
-  else { float n = texture( uNoise, vec2( m * 0.3 - gTime * 1.6, u * 0.3 ) ).r, s = 0.5 + 0.5 * sin( ( m * 1.1 - gTime * 2.4 ) * 6.2831853 ), body = pow( 1.0 - a, 1.4 ) * ( 0.45 + 0.6 * n + 0.35 * s ), core = smoothstep( 0.35, 0.05, a ) * ( 0.4 + 0.8 * s ); al = max( body, core ); col = ( vC.rgb * body + mix( vC.rgb, vec3( 1.0 ), 0.65 ) * core ) / max( al, 0.05 ) * power; }
-  al = clamp( al, 0.0, 1.0 ) * vC.a; if ( k != 3 ) al *= clamp( ( behind( ivec2( gl_FragCoord.xy ) ) - vL.w ) / 0.12, 0.0, 1.0 ) * smoothstep( 0.1, 0.5, vL.w ); if ( al < 0.003 ) discard;
-  float x = al * ( 1.0 - add ); o = vec4( mix( col * al, vAir.rgb * x, vAir.a ), x );
+const CODE = /* wgsl */`#include afloat, behind
+struct In { r0: vec4f, r1: vec4f, r2: vec4f, r3: vec4f }
+struct Vary {
+  color: vec4f,
+  on: vec4f,          // across it -1..1; along it, 0 at the head and 1 at the tail; brightness; metres along it
+  light: vec4f,       // and metres straight ahead
+  air: vec4f,
+  kind: u32,
+}
+@vertex fn corner(in: In) -> Vary {
+  var v: Vary; var p = in.r0.xyz; let to = g.eye - p; if (in.r0.w != 0.0) { let s = cross(in.r1.xyz, to); let l = length(s); p += select(vec3f(0, 1, 0), s / max(l, 1e-4), l > 1e-4) * in.r0.w; }
+  v.kind = u32(in.r3.y + 0.5); var z = dot(p - g.eye, g.look); if (v.kind == 3u) { let k = 1.0 - 0.07 / max(z, 0.2); p = g.eye + (p - g.eye) * k; z *= k; }
+  v.clip = g.viewProj * vec4f(p, 1); v.color = in.r2; v.on = vec4f(in.r3.x, in.r1.w, in.r3.zw); v.light = vec4f(1, 1, 1, z);
+  if (v.kind == 2u || v.kind == 3u || v.kind == 7u) { var way: vec3f; let lamps = lampsOn(p, 0.5, v.clip, z, &way); v.light = vec4f((skyOn(vec3f(0, 1, 0)) + skyOn(vec3f(0, -1, 0))) * 0.5 + sunOn(p, z) * 0.6 + lamps * 0.7, z); }
+  if (g.fog.x > 0.0) { v.air = airAt(p, g.eye); } return v;
+}
+@fragment fn paint(v: Vary) -> @location(0) vec4f {
+  let u = v.on.x; let t = v.on.y; let power = v.on.z; let far = v.on.w; let a = abs(u); let hot = v.color.rgb; let white = vec3f(1); var c: vec3f; var al: f32; var add = 0.85;
+  switch v.kind {
+    case 0u: { let n = textureSample(noisy, noisyS, vec2f(far * 0.35 - g.time * 1.4, u * 0.25)).r; let body = pow(1.0 - a, 1.6); let core = smoothstep(0.42, 0.05, a); let most = max(body, core); al = (1.0 - t) * (1.0 - t) * most; c = (hot * body * (0.75 + 0.5 * n) + mix(hot, white, 0.5) * core * (1.0 - t) * 0.9) * power / max(most, 0.05); add = 0.55; }
+    case 1u: {
+      let x = u * 0.5 + 0.5; let n = textureSample(noisy, noisyS, vec2f(t * 0.35 + far * 0.05, x * 1.6)).b * 0.6 + textureSample(noisy, noisyS, vec2f(t * 0.12, x * 4.0 + 0.3)).r * 0.5; let edge = smoothstep(1.0, 0.93, x); let rim = smoothstep(0.62, 0.97, x) * edge;
+      let f = (pow(x, 1.3) * edge * (0.55 + 0.75 * n) + rim * 0.6) * (1.0 - t * t); let lo = t * 0.55; al = mix(smoothstep(lo, lo + 0.45, f), smoothstep(lo + 0.12, lo + 0.17, f), m.crisp); c = mix(hot, white, rim * (1.0 - t) * 0.8) * power * (0.6 + rim * 0.9); add = 0.45;
+    }
+    case 2u: { let n = textureSample(noisy, noisyS, vec2f(far * 0.22, u * 0.3 + t * 0.4)).b; let f = (1.0 - a * a) * (1.0 - t) * 1.3 - n * 0.65; al = mix(smoothstep(0.0, 0.5, f), smoothstep(0.1, 0.16, f), m.crisp) * 0.8; c = hot * v.light.rgb * (1.0 + 0.25 * (n - 0.5)); add = 0.0; }
+    case 3u: { let n = textureSample(noisy, noisyS, vec2f(far * 0.7, u * 0.35)).b; al = smoothstep(0.98, 0.72, a) * (0.55 + 0.45 * smoothstep(0.1, 0.2, abs(fract(u * 2.0) - 0.5))) * smoothstep(1.0, 0.7, t) * (0.45 + 0.7 * n); c = hot * v.light.rgb; add = 0.0; }
+    case 4u: { let n = textureSample(noisy, noisyS, vec2f(far * 0.22 - g.time * 5.0, u * 0.22 + g.time)).r; let core = smoothstep(0.3 + 0.1 * n, 0.1, a); let body = exp(-a * a * 5.0) * (0.55 + 0.7 * n) * smoothstep(1.0, 0.8, a); al = max(core, body); c = (hot * body * 1.1 + mix(hot, white, 0.85) * core * 1.6) / max(al, 0.05) * power; }
+    case 5u: { let core = smoothstep(0.16, 0.05, a); let body = exp(-a * 5.5) * smoothstep(1.0, 0.6, a); al = max(core, body * 0.7); c = (hot * body * 1.3 + mix(hot, white, 0.8) * core * 2.2) / max(al, 0.05) * power; }
+    case 6u: { al = pow(1.0 - a, 1.5) * (1.0 - t) * smoothstep(0.0, 0.12, t); c = hot * power; add = 0.35; }
+    case 7u: { al = smoothstep(1.0, 0.94, a) * smoothstep(1.0, 0.92, t); c = hot * (v.light.rgb * (0.85 + 0.3 * u) + max(power - 1.0, 0.0)); add = 0.0; }
+    default: { let n = textureSample(noisy, noisyS, vec2f(far * 0.3 - g.time * 1.6, u * 0.3)).r; let s = 0.5 + 0.5 * sin((far * 1.1 - g.time * 2.4) * 2.0 * PI); let body = pow(1.0 - a, 1.4) * (0.45 + 0.6 * n + 0.35 * s); let core = smoothstep(0.35, 0.05, a) * (0.4 + 0.8 * s); al = max(body, core); c = (hot * body + mix(hot, white, 0.65) * core) / max(al, 0.05) * power; }
+  }
+  al = clamp(al, 0.0, 1.0) * v.color.a; if (v.kind != 3u) { al *= clamp((behindDepth(screenUv(v.clip)) - v.light.w) / 0.12, 0.0, 1.0) * smoothstep(0.1, 0.5, v.light.w); } if (al < 0.003) { discard; }
+  let k = al * (1.0 - add); return vec4f(mix(c * al, v.air.rgb * k, v.air.a), k);
 }`
 
 const MAXV = 8192, F = 16, _p = new Vector3(), _q = new Vector3(), _t = new Vector3(), _s = new Vector3(), _a0 = new Vector3(), _a1 = new Vector3(), _box = new Box3(), _m = new Matrix4(), UP = new Vector3(0, 1, 0)
@@ -99,12 +109,10 @@ const round = (k: Knot, l: Knot, end: 'a' | 'b', f: number, p: Vector3) => { con
 export class Ribbons {
   readonly trails: Trail[] = []; readonly beams: Beam[] = []; readonly mesh: Mesh
   private geo = new BufferGeometry(); private buf: InterleavedBuffer; private index: Uint16BufferAttribute; private v = 0; private i = 0; private open = false; private time = 0
-  constructor(readonly g: Game, shared: Record<string, any>, readonly floorAt: (p: Vector3, up?: number) => number) {
+  constructor(readonly g: Game, shared: Uniforms, readonly floorAt: (p: Vector3, up?: number) => number) {
     this.buf = new InterleavedBuffer(new Float32Array(MAXV * F), F); this.buf.setUsage(DynamicDrawUsage); for (let i = 0; i < 4; i++) this.geo.setAttribute('r' + i, new InterleavedBufferAttribute(this.buf, 4, i * 4))
-    this.index = new Uint16BufferAttribute(new Uint16Array(MAXV * 3), 1); this.index.setUsage(DynamicDrawUsage); this.geo.setIndex(this.index)
-    const flat = (s: string) => s.replace('out vec4 vC, vS, vL, vAir;', 'out vec4 vC, vS, vL, vAir; flat out int vK;').replace('vC = r2;', 'vK = k; vC = r2;')
-    const m = new RawShaderMaterial({ name: 'ribbons', glslVersion: GLSL3, vertexShader: flat(VERT), fragmentShader: FRAG, uniforms: { ...GLOBALS, ...shared }, side: 2, depthWrite: false, transparent: true, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor })
-    this.mesh = new Mesh(this.geo, m); this.mesh.frustumCulled = false; this.mesh.matrixAutoUpdate = false; this.mesh.renderOrder = 50; this.mesh.name = 'ribbons'
+    this.index = new Uint16BufferAttribute(new Uint16Array(MAXV * 3), 1); this.index.setUsage(DynamicDrawUsage); this.geo.setIndex(this.index); this.geo.setDrawRange(0, 0)
+    this.mesh = new Mesh(this.geo, new Shader({ name: 'ribbons', code: CODE, uniforms: { ...shared }, side: 2, depthWrite: false, transparent: true, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor })); this.mesh.frustumCulled = false; this.mesh.matrixAutoUpdate = false; this.mesh.renderOrder = 50; this.mesh.name = 'ribbons'
   }
   trail(what: Entity | Object3D | (() => Place), o: TrailOptions = {}): Trail {
     check(o, 'TrailOptions', 'g.trail'); if (!(what instanceof Entity) && !(what as any)?.isObject3D && typeof what !== 'function') fail('g.trail() needs something that moves first.', "An entity, a three.js object, or a function that gives a place: g.trail(arrow, { color: 'gold', width: 0.2 }).")
