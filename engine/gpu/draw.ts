@@ -14,9 +14,9 @@ interface Rec { m: Material; group: number; way: Way; on: number; dress: Dress; 
 interface Flock { frame: number; sight?: Sight; back: boolean; /** Metres to the nearest. */ near: number; runs: number[] }
 /** What a batch of walls wears while only its depth is laid down. */
 const BARE = new Shader({ name: 'depth of walls', colorWrite: false, code: /* wgsl */`#include object
-struct In { position: vec3f }
+struct In { position: vec3f, slot: u32 }
 struct Vary { }
-@vertex fn corner(in: In, @builtin(instance_index) copy: u32) -> Vary { var v: Vary; v.clip = g.viewProj * vec4f(place(thing(copyAt(copy)), in.position), 1); return v; }
+@vertex fn corner(in: In) -> Vary { var v: Vary; v.clip = g.viewProj * vec4f(place(thing(in.slot), in.position), 1); return v; }
 @fragment fn paint(v: Vary) -> @location(0) vec4f { return vec4f(0); }` })
 let made = 0
 class Thing {
@@ -129,7 +129,7 @@ export class Drawer {
     if (o.isInstancedMesh) this.copies(t, o)
     const mirrored = !o.isInstancedMesh && !o.isBatchedMesh && !o.isSkinnedMesh && o.matrixWorld.determinant() < 0
     if (r && r.ds === dress.stamp && r.ss === shape.stamp && r.shape === shape && t.mirrored === mirrored && r.vb.length) { for (let i = 0; i < t.extra.length; i++) if (t.extra[i] !== t.streams[i]) { r.ds = -1; break } if (r.ds === dress.stamp) return r }
-    t.mirrored = mirrored; const w = this.wearer(t, shape), p = dress.program(w, way, on.samples), streams = t.extra.length ? [...shape.streams, ...t.extra] : shape.streams, layout = layoutOf(streams, p.attrs, `"${o.name || m.name || m.type}"`, !!o.isPoints), wire = (m as any).wireframe && o.isMesh ? gpu.shapes.wires(geo) : undefined
+    t.mirrored = mirrored; const w = this.wearer(t, shape), p = dress.program(w, way, on.samples), streams = t.extra.length ? [...shape.streams, ...t.extra] : shape.streams, layout = layoutOf(streams, p.attrs, `"${o.name || m.name || m.type}"`, !!o.isPoints, !!o.isBatchedMesh), wire = (m as any).wireframe && o.isMesh ? gpu.shapes.wires(geo) : undefined
     const pipe = gpu.pipe(p, dress.layout, layout, dress.state(way), wire || o.isLineSegments ? 'line-list' : o.isLine ? 'line-strip' : o.isPoints ? 'triangle-strip' : 'triangle-list', mirrored, on, way); if (!this.orders.has(pipe)) this.orders.set(pipe, ++made)
     const next: Rec = { m, group, way, on: on.id, dress, ds: dress.stamp, shape, ss: shape.stamp, wear: w.key, pipe, vb: layout.from.map((i) => i < 0 ? null : streams[i].buffer), order: this.orders.get(pipe)!, wire, far: 0, of: t, swap: !!low }; t.streams = [...t.extra]
     if (r) t.recs[t.recs.indexOf(r)] = next; else t.recs.push(next); return next
@@ -182,7 +182,7 @@ export class Drawer {
     const { gpu } = this, count = gpu.count; let pipe: GPURenderPipeline | null = null, dress: GPUBindGroup | null = null, ix: GPUBuffer | undefined; const vb: (GPUBuffer | null)[] = [], vo: number[] = []; pass.setBindGroup(0, group0, [eye]); if (gpu.common) pass.setBindGroup(2, gpu.common.use(this.root))
     for (const r of list) {
       const p = r.pipe.made; if (!p) continue; const t = r.of, o = t.o as any; t.freshen(); if (p !== pipe) { pass.setPipeline(pipe = p); if (r.dress.m.stencilWrite) pass.setStencilReference(r.dress.m.stencilRef) } if (r.dress.group !== dress) pass.setBindGroup(1, dress = r.dress.group)
-      for (let i = 0; i < r.vb.length; i++) { const b = r.vb[i]; if (b === null) { const at = t.slot * 4, c = gpu.shapes.counter(gpu.things.length / OBJ); if (vb[i] !== c || vo[i] !== at) { pass.setVertexBuffer(i, vb[i] = c, vo[i] = at, 4) } } else if (vb[i] !== b) { pass.setVertexBuffer(i, vb[i] = b); vo[i] = 0 } }
+      for (let i = 0; i < r.vb.length; i++) { const b = r.vb[i]; if (b === null) { const batch = o.isBatchedMesh, at = batch ? 0 : t.slot * 4, c = batch ? gpu.copiesOn : gpu.shapes.counter(gpu.things.length / OBJ); if (vb[i] !== c || vo[i] !== at) { pass.setVertexBuffer(i, vb[i] = c, vo[i] = at, 4) } } else if (vb[i] !== b) { pass.setVertexBuffer(i, vb[i] = b); vo[i] = 0 } }
       const s = r.shape, index = r.wire?.buffer ?? s.index; if (index && index !== ix) pass.setIndexBuffer(ix = index, r.wire ? 'uint32' : s.indexFormat)
       if (o.isBatchedMesh) { const { runs } = this.flock(t, o, sight, r.way); for (let j = 0; j < runs.length; j += 3) { const q = o._geometryInfo[runs[j]], n = runs[j + 2]; if (index) pass.drawIndexed(q.count, n, q.start, 0, runs[j + 1]); else pass.draw(q.count, n, q.start, runs[j + 1]); count.calls++; count.triangles += q.count / 3 * n } continue }
       const g = o.geometry as BufferGeometry, R = r.swap ? null : g.drawRange, G = r.group >= 0 ? g.groups[r.group] : undefined, k = r.wire ? 2 : 1, total = r.wire ? r.wire.count : s.count; let from = (R?.start ?? 0) * k, to = Math.min(total, R ? (R.start + R.count) * k : total); if (G) { from = Math.max(from, G.start * k); to = Math.min(to, (G.start + G.count) * k) } const n = to - from; if (n <= 0) continue

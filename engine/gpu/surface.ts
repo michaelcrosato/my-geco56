@@ -39,7 +39,7 @@ struct In {
 #if COPY_COLOR
   instanceColor: vec3f,
 #endif
-#if COPIES || POINTS || MANY
+#if COPIES || POINTS || MANY || BATCH
   slot: u32,
 #endif
 #if WIND
@@ -65,10 +65,8 @@ struct Vary {
 
 @vertex fn corner(in: In, @builtin(instance_index) copy: u32, @builtin(vertex_index) vertex: u32) -> Vary {
   var v: Vary;
-#if COPIES || POINTS || MANY
+#if COPIES || POINTS || MANY || BATCH
   let id = in.slot;
-#elif BATCH
-  let id = copyAt(copy);
 #else
   let id = copy;
 #endif
