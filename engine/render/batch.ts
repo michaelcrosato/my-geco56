@@ -69,6 +69,8 @@ export class Batcher {
     c.dirty = true
   }
   remove(s: Slot) { const c = s.cell; if (!c) return; const last = c.slots.pop()!; if (last !== s) { c.slots[s.index] = last; last.index = s.index } s.cell = null; c.dirty = true }
+  /** @internal What has not been in a picture yet: g.prepare() gets it ready. */
+  unseen(): Object3D[] { const l: Object3D[] = []; for (const k of this.kinds.values()) for (const c of k.cells.values()) if (c.fresh) { c.write(); l.push(...c.meshes) } return l }
   /** Crowns in the way go, others come back. */
   private yield(dt: number) {
     let looked = false; for (const k of this.kinds.values()) if (k.crown) {
