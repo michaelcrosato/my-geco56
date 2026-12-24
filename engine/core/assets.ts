@@ -96,6 +96,8 @@ export class Assets {
     if (kind !== 'sfx') this.used.add(key) // sounds are made ready ahead: the mixer says which it plays
     let p = this.raw.get(key); if (!p) { p = this.take(kind, name, kind !== 'model' && kind !== 'clip'); if (kind !== 'model' && kind !== 'clip') this.raw.set(key, p) } return p
   }
+  /** @internal Nobody needs this one on this machine: its text goes as soon as it is here. */
+  async skip(key: string) { for (const el of await this.tags(key) ?? []) el.remove(); this.here.delete(key) }
   /** Reads an asset out of the page. once: its text need not stay there as well. */
   private async take(kind: AssetKind, name: string, once: boolean): Promise<Uint8Array> {
     const key = `${kind}:${name}`, all = key in this.manifest || INNER.includes(key) ? await this.tags(key) : undefined; if (!all) throw this.missing(kind, name)
