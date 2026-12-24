@@ -152,6 +152,8 @@ export class Input {
     if (o.dir !== undefined) f.dir = o.dir ? new Vector3(o.dir.x, 0, o.dir.z) : new Vector3()
     if (o.yaw !== undefined) f.yaw = o.yaw
     if (o.pitch !== undefined) f.pitch = o.pitch
+    // Whoever looks somewhere sees it: the view of a person at this machine turns along.
+    if (this.player.local && !this.player.bot) { const c = this.player.camera; if (c?.mode === 'third' || c?.mode === 'first') { if (o.yaw !== undefined) c.yaw = o.yaw; if (o.pitch !== undefined) c.pitch = o.pitch } }
     if (o.hold) { for (const n of o.hold) this.bit(n, 'set'); f.hold = new Set(o.hold) }
     for (const n of o.press ?? []) { this.bit(n, 'set'); f.press.add(n) }
     if (o.point !== undefined) { f.point = toVec(o.point, f.point, (x, z) => this.g.groundAt(x, z), 'input.set point'); f.over = o.point instanceof Entity ? o.point : undefined }

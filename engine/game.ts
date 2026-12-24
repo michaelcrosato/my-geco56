@@ -213,6 +213,8 @@ export class Game {
   }
   /** @internal The scene that is left takes no more steps. */
   _freeze() { if (this.next) this.next.still = true }
+  /** @internal A change of scene that has not begun yet is called off. */ _stay() { this.next = null }
+  /** @internal Set for one scene: runs once it stands, before anybody sees it. */ _ahead?: () => Promise<void>; private hidden = false
   /** @internal A change of scene that a menu, a pause or slow motion would hold up. */
   get _due() { const n = this.next; return !!n && (n.still || this.paused || performance.now() > n.due) && performance.now() > n.due - 250 }
   /** @internal */ get _leaving() { return !!this.next }
@@ -242,6 +244,8 @@ export class Game {
     } catch (e) { report(e, `scene "${name}"`) }
     this.hook('sceneReady')
     this.inTick = false; if (!first) giveBack(this.scene)
+    if (this.hidden) return // it went on by itself while nobody saw it: whoever began that shows what stands in the end
+    if (this._ahead) { const run = this._ahead; this._ahead = undefined; this.hidden = true; if (loading) await this.settle(loading); await run().catch((e) => report(e, `scene "${name}"`)); this.hidden = false; if (this.next) return }
     if (!this.tool.hold) { await this.render?.warm(first); if (!first) this._frame(1 / 60, 1) /* the first picture takes longest: the last one still covers it */ } else if (loading) await this.settle(loading)
     if (!first) this.emit('fade', 'in', 0.45) // the loading screen has its own way out
   }
