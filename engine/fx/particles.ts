@@ -40,6 +40,8 @@ part('afloat', /* wgsl */`
 fn skyOn(d: vec3f) -> vec3f { return ambient(d) + m.bare * mix(0.12, 0.25, d.y * 0.5 + 0.5); }
 /// What is left of that under trees and roofs: it has bounced around and lost the blue of the sky.
 fn skyUnder(c: vec3f, at: vec3f) -> vec3f { let see = skyAt(at, vec3f(0, 1, 0)); return mix(lum(c) * vec3f(1.08, 1.0, 0.9), c, see) * see; }
+/// How wide a pixel is that many metres straight ahead. What is thinner than two or three of them would come and go with every step: it is drawn wider and fainter instead, with as much light in all.
+fn pixelAt(far: f32) -> f32 { return 2.0 * max(far, 0.1) / (g.proj[1][1] * g.size.y); }
 /// From the sun, with its shadow and those of the clouds: how much of its colour gets there.
 fn sunOn(at: vec3f, depth: f32) -> f32 { if (max3(g.sunColor) <= 0.0) { return 0.0; } return sunPlain(at, depth) * cloudAt(at.xz) / PI; }
 /// From all lamps near a corner. ways gets where its red, its green and its blue come from: smoke between lamps of several colours shows each of them on the side that faces it. A torch in the hand does not burn dust and drops to white.
@@ -90,8 +92,8 @@ fn style(x: i32, y: i32) -> vec4f { return textureLoad(table, vec2i(x, y), 0); }
   let big = smoothstep(0.22, 0.7, max(w, h)); if (g.clear[0].w > 0.0 && big > 0.0 && !orb) { for (var j = 0; j < 8; j++) {
     let who = g.clear[j].xyz - g.eye; let r = g.clear[j].w; let ahead = dot(who, g.look); let off = distance((at - g.eye) * (ahead / max(mid, 0.1)), who); if (r > 0.0 && mid <= ahead + r * 1.6) { seen *= 1.0 - big * 0.8 * (1.0 - smoothstep(r * 0.5 + w * 0.2, r + w * 0.62, off)); }
   } }
-  if (color.a * gain * seen <= 0.002) { return v; }
-  var p = at + X * q.x * w + Y * q.y * h; let z = dot(p - g.eye, g.look); let nearer = max(1.0 - e.z / max(z, 0.1), 0.02); p = g.eye + (p - g.eye) * nearer; v.clip = g.viewProj * vec4f(p, 1);
+  let least = pixelAt(mid) * 5.0 / (box.zw - box.xy); let wide = max(w, least.x); let high = max(h, least.y); seen *= w / wide * h / high; if (color.a * gain * seen <= 0.002) { return v; }
+  var p = at + X * q.x * wide + Y * q.y * high; let z = dot(p - g.eye, g.look); let nearer = max(1.0 - e.z / max(z, 0.1), 0.02); p = g.eye + (p - g.eye) * nearer; v.clip = g.viewProj * vec4f(p, 1);
   v.color = vec4f(color.rgb * (0.9 + 0.2 * fract(seed * 3.77)), color.a * gain * seen); v.now = vec4f(now.yzw, z * nearer); v.mixes = vec4f(d.z, b.x, b.y, max(b.z * w, 0.02));
   let frame = select(floor(seed * a.y * 0.9999), ages.x * a.z * a.y + select(floor(seed * a.y), 0.0, a.z == 1.0), a.z > 0.0); v.pic = vec4f(a.x + wrap(floor(frame), a.y), a.x + wrap(floor(frame) + 1.0, a.y), select(0.0, fract(frame), a.z > 0.0), b.w);
   v.cut = vec4f(c.xyz, select(max(d.w, m.crisp), 0.0, d.w < 0.0)); v.uv = vec4f(q + 0.5, q * vec2f(1, h / w) * c.w + vec2f(seed * 17.3, seed * 9.7) + d.xy * ages.x); v.axes = vec4f(dot(X, R), dot(X, U), dot(Y, R), dot(Y, U));
