@@ -409,8 +409,12 @@ const PLANT: Hook = {
   surface: /* wgsl */`
     let t = textureSample(tPic, tPicS, v.pic.xy, i32(v.pic.z + 0.5)); let leaf = v.pic.w; let kind = v.pic.z; let wide = f32(textureDimensions(tPic).x); let d = fwidth(v.pic.xy) * wide; var a = t.g * (1.0 + max(0.0, log2(max(d.x, d.y))) * 0.28); // far leaves are thinner in the picture than they look
     if (leaf > 0.9 && (kind < 1.5 || abs(kind - 9.0) < 0.5 || abs(kind - 12.0) < 0.5)) { let coarse = step(wide, 200.0); a *= smoothstep(0.06 + 0.16 * coarse, 0.34 + 0.24 * coarse, abs(dot(normalize(spot.slope), spot.view))); } // twigs seen from the side would be stripes, all the more where weak devices filter less
-    if (a < 0.45) { discard; }
-    if (leaf > 0.1) { let see = smoothstep(0.3, 0.9, length(apart)); if (see < 1.0 && see < dots(px)) { discard; } } // a leaf right before the lens would only be a blot; crowns in the way fade as a whole (render/veil.ts)
+    let see = select(1.0, smoothstep(0.3, 0.9, length(apart)), leaf > 0.1); // a leaf right before the lens would only be a blot; crowns in the way fade as a whole (render/veil.ts)
+#if A2C
+    s.alpha = clamp((a - 0.45) / max(fwidth(a), 0.02) + 0.5, 0.0, 1.0) * see; if (s.alpha < 0.02) { discard; }
+#else
+    if (a < 0.45 || (see < 1.0 && see < dots(px))) { discard; }
+#endif
     if (leaf < 0.2 && !front) { s.normal = -s.normal; spot.flat = s.normal; }
     let light = t.r / 0.55; s.albedo *= mix(light, light * light, 0.35); var up = spot.flat.y; if (abs(kind - ${PIC.pine2}.0) < 0.5) { up -= 0.75 - 0.6 * v.pic.y; } // branches stay green near the trunk
     s.albedo = dusted(s.albedo, up, clamp(light * 0.6, 0.0, 1.0)); s.glow += s.albedo * max(0.0, leaf - 1.0) * m.shine; s.leaf = max(1e-4, 0.9 * min(leaf, 1.0)); // light wraps round everything that grows, but shines only through leaves
@@ -420,7 +424,7 @@ const PLANT: Hook = {
 }
 /** The material of everything that grows. shine: how strongly glowing plants shine. */
 export function floraMaterial(g: Game, shine = 0): Material {
-  const m = new MeshLambertMaterial({ side: DoubleSide, vertexColors: true }); m.name = 'flora'; m.userData.crown = 'in.aPic.w > 0.1'
+  const m = new MeshLambertMaterial({ side: DoubleSide, vertexColors: true }); m.name = 'flora'; m.alphaToCoverage = g.render.quality.msaa > 0; m.userData.crown = 'in.aPic.w > 0.1'
   return sway(hook(m, { ...PLANT, uniforms: { tPic: { value: leafPictures(g) }, shine: { value: shine } } }), 1)
 }
 
