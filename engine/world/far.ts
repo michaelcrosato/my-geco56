@@ -50,7 +50,7 @@ export function flatPicture(g: Game, name: string, parts: CrowdPart[]): CrowdPar
 function picture([tFlat, tSlope]: Sheet[]) {
   const m = new MeshLambertMaterial({ side: DoubleSide, alphaTest: 0.4 }); m.name = 'far tree'; m.alphaToCoverage = true; m.userData.leaf = true
   return hook(m, {
-    name: 'far tree', uniforms: { tFlat: { value: tFlat }, tSlope: { value: tSlope } }, flags: { ONE_FACE: 1, CUTS: 1, SIDES }, vary: 'out: vec3f, @flat side: vec2i, @flat next: f32',
+    name: 'far tree', uniforms: { tFlat: { value: tFlat }, tSlope: { value: tSlope } }, flags: { ONE_FACE: 1, CUTS: 1, SIDES, KEEP_SNOW: '0.72', KEEP_WET: '0.35' /* as much as a tree that sways in the wind */ }, vary: 'out: vec3f, @flat side: vec2i, @flat next: f32',
     world: /* wgsl */`
       let to = normalize(vec3f(g.eye.x - in.im3.x + 1e-4, 0, g.eye.z - in.im3.z)); let turned = atan2(dot(to, normalize(in.im0.xyz)), dot(to, normalize(in.im2.xyz))) / (2.0 * PI) * $SIDES.0; let i = floor(turned + 0.5); v.out = to;
       v.side = vec2i(wrap2(vec2f(i, i + sign(turned - i)), $SIDES.0)); v.next = 0.5 * smoothstep(0.4, 0.5, abs(turned - i));
