@@ -21,7 +21,7 @@ A 3D game engine whose users are AI agents. An agent writes `games/<name>/main.t
 
 ## Is it better than no engine?
 
-Five fresh Claude Opus 5.6 agents each built one game from one of [five briefs](eval/briefs), given only this engine, its tools and its guide. Five others had got the same briefs, an empty folder and the internet. Same model, same effort, no human help, and nobody saw another's work. The pictures show the five games of the last round, f2:
+Five fresh Claude Opus 5.6 agents each built one game from one of [five briefs](eval/briefs), given only this engine, its tools and its guide. Five others had got the same briefs, an empty folder and the internet. Same model, same effort, no human help, and nobody saw another's work. The pictures show the five games of the last round, f2 (engine at commit 0de1618):
 
 ![Five games: survival horror, tower defence, kart racer, party brawler, action adventure](eval/results/f2/five-games.jpg)
 
