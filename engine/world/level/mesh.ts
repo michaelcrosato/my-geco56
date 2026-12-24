@@ -80,7 +80,7 @@ export class Stills {
   }
   /** Shows what can be seen: rooms in view, small things only when near, simpler shapes further away. */
   frame(eyes: Vector3[], above: boolean, seen: Uint8Array | null, zoom: number, now = false) {
-    this.turn++; const whole = LV.cut.value.x < 0.5; const every = now ? 1 : seen ? 3 : 6, eye = eyes[0], low = this.g.render.quality.name === 'low'
+    this.turn++; const every = now ? 1 : seen ? 3 : 6, eye = eyes[0], whole = LV.cut.value.x < 0.5, low = this.g.render.quality.name === 'low'
     for (const d of this.drawn) {
       d.mesh.visible = !(d.top && above); if (!d.mesh.visible) continue; (d.mesh as any).wall = d.wall && whole /* what is cut open lets one see behind it */
       const n = d.items.length; for (let k = this.turn % every; k < n; k += every) {
