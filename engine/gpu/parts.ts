@@ -140,18 +140,13 @@ fn sunIn(k: i32, at: vec3f, normal: vec3f, G: vec3f, noise: f32) -> vec2f {
   let slope = clamp(vec2f(dot(G, X), dot(G, Y)) / max(-dot(G, Z), 0.08), vec2f(-8), vec2f(8)); // a filter that lies flat on the surface
   var p = (M * vec4f(at + normal * texel * (0.4 + 1.6 * sn), 1)).xyz; if (p.z > 1.0 || any(p.xy != saturate(p.xy))) { return vec2f(1, 0); } p.z -= texel * 0.35 * per.z;
   let phi = noise * 2.0 * PI; var wide = 0.0; let n = i32(g.soft.x); var lit = 0.0;
-  if (n > 6) { // the further away the things are that throw the shadow, the softer it is
-    let reach = g.soft.z * min(1.0, g.soft.w); var gap = 0.0;
-#if GL
-    var last = 0.0; var lift = 0.35 * g.soft.w; // lift the point towards the sun until it leaves the shadow
-    for (var i = 0; i < 6; i++) { let o = disc(i, 6, phi) * min(reach, 0.12 * g.soft.w + lift * g.soft.y * 2.0); gap += (lift - last) * (1.0 - sunTap(p.xy + o * per.xy, k, p.z + (clamp(dot(o, slope), -1.0, 1.0) - last - 0.05 * g.soft.w) * per.z)); last = lift; lift *= 2.1; }
-#else
-    // eight times four depths of the map, closer together towards the middle: so nothing thin is missed
-    var hits = 0.0; for (var i = 0; i < 8; i++) { let a = phi + f32(i) * 2.39996; let o = vec2f(cos(a), sin(a)) * reach * pow((f32(i) + 0.2) / 8.0, 1.6); let d = p.z + (clamp(dot(o, slope), -1.0, 1.0) - 0.02 * g.soft.w) * per.z - textureGather(sunMap, hard, p.xy + o * per.xy, k); let hit = step(vec4f(0), d); gap += dot(hit, d); hits += dot(hit, vec4f(1)); }
-    if (hits > 31.5) { return vec2f(0); } gap /= max(hits, 1.0) * per.z;
-#endif
-    wide = min(gap * g.soft.y, reach);
+#if !GL
+  if (n > 6) { // the further away the things are that throw the shadow, the softer it is. Eight times four depths of the map, closer together towards the middle, so that nothing thin is missed. (WebGL2 cannot read them: its shadows stay sharp.)
+    let reach = g.soft.z * min(1.0, g.soft.w); var gap = 0.0; var hits = 0.0;
+    for (var i = 0; i < 8; i++) { let a = phi + f32(i) * 2.39996; let o = vec2f(cos(a), sin(a)) * reach * pow((f32(i) + 0.2) / 8.0, 1.6); let d = p.z + (clamp(dot(o, slope), -1.0, 1.0) - 0.02 * g.soft.w) * per.z - textureGather(sunMap, hard, p.xy + o * per.xy, k); let hit = step(vec4f(0), d); gap += dot(hit, d); hits += dot(hit, vec4f(1)); }
+    if (hits > 31.5) { return vec2f(0); } wide = min(gap / (max(hits, 1.0) * per.z) * g.soft.y, reach);
   }
+#endif
   let far = smoothstep(1.4, 2.4, wide / texel);
   if (far < 1.0) { // a sharp edge: four looks, weighed by where between the pixels of the map the place lies. It is smooth and quiet however large those pixels are
     let q = p.xy * size; let b = floor(q + 0.5); let f = q + 0.5 - b; let w0 = 3.0 - 2.0 * f; let w1 = 1.0 + 2.0 * f; let lo = b - 0.5 + (2.0 - f) / w0 - 1.0 - q; let hi = b + 0.5 + f / w1 - q; let u = slope * per.z / (per.xy * size);
