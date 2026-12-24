@@ -53,7 +53,8 @@ export async function tour(args, flags) {
   const bad = []; done.forEach((d, i) => { const j = jobs[i]; if (j.scene && (j.left || d.problems.some((p) => p.level === 'error'))) { if (!bad.includes(j.scene)) bad.push(j.scene); d.shots = [] } else all.push(...d.problems) })
   // Scenes that only lead to one that is there already show nothing new.
   for (const [i, d] of done.entries()) if (jobs[i].scene && d.shots.length) for (const [k, o] of done.entries()) if (jobs[k].device === jobs[i].device && jobs[k].tool?.params && o.shots.length && await change(o.shots[0].png, d.shots[0].png) < 0.03) { d.shots = []; break }
-  const shots = [...await loadingShots(b, list), ...done.flatMap((d, i) => d.shots.map((x) => ({ ...x, label: list.length > 1 ? `${jobs[i].device} ${x.label}` : x.label })))]
+  const loads = await loadingShots(b, list); for (const x of loads) for (const t of x.bad) if (!notes.has(t)) notes.set(t, `${x.label} screen: ${t}.\n  Fix: write less, or make it smaller, with loading: { css: '.geco-first h1 { font-size: 9vmin }' } or in page/load.html.`)
+  const shots = [...loads, ...done.flatMap((d, i) => d.shots.map((x) => ({ ...x, label: list.length > 1 ? `${jobs[i].device} ${x.label}` : x.label })))]
   if (printProblems(all)) process.exitCode = 1; for (const n of [...notes.values()].slice(0, 12)) console.log('note: ' + n)
   if (bad.length) console.log(`Not shown: scene ${bad.join(', ')}, which need${bad.length > 1 ? '' : 's'} params or lead${bad.length > 1 ? '' : 's'} elsewhere. See one with ./geco shot ${args[0]} --scene ${bad[0]} --params '{…}'`)
   if (brief) console.log(`${levels.length} levels: each is shown after 5 s of play only.`)

@@ -7,7 +7,9 @@ import path from 'node:path'
 import { play } from './harness.mjs'
 import { buildGame, ROOT } from '../tools/build.mjs'
 import { browser, patience, unseen } from '../tools/browser.mjs'
+import { loadingShots } from '../tools/page.mjs'
 import { idle, keepUsed, listing, playing, reason } from '../tools/parts.mjs'
+import { typecheck } from '../tools/typecheck.mjs'
 
 const home = path.join(ROOT, '.cache', 'tests', `page-${process.pid}`); let n = 0; after(() => { fs.rmSync(home, { recursive: true, force: true }) })
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAEUlEQVR4nGP4z8DwHwT+MwAAKeAF+w0Z9wQAAAAASUVORK5CYII=', 'base64')
@@ -118,4 +120,24 @@ test('the build says what check and the tests never used, once that is a lot', a
     const [note, list] = told(); assert.match(note, /^\d+\.\d MB of it were never used by check, tour, play or tests: music:(accordion_shanty|guitar_bells_calm) [\d.]+ [KM]B \("\w+" in .*main\.ts:2\)[^]*\n  Fix: .*'!music:/); assert.doesNotMatch(note, /catacombs|barrel|rapier|wgsl/); assert.match(list[0], /accordion_shanty/); assert.ok(!/texture:/.test(list[0]), 'what a used model wears is used'); assert.ok(listing(b, true).some((l) => /accordion_shanty.*NEVER USED/.test(l)))
     playing.command = 'tour'; keepUsed(b, ['music:accordion_shanty', 'music:guitar_bells_calm']); assert.equal(idle(b), undefined)
   } finally { playing.command = '' }
+})
+test('after a start that died the next one makes do with less, and says so', async () => {
+  const s = await open(await live(`import { game } from 'geco'\ngame({ title: 'Lean', play(g) { g.box({ pos: [0, 0] }) } })`), { init: () => { if (sessionStorage.getItem('died')) sessionStorage.setItem('geco-start:' + location.pathname, String(Date.now() - 20e3)) } })
+  const now = async () => { await s.page.waitForFunction(() => window.__geco?.ready); return s.page.evaluate(() => [__geco.g.save.$quality, __geco.g.render.quality.name, sessionStorage.getItem('geco-start:' + location.pathname)]) }
+  await now(); await s.page.evaluate(() => { __geco.g.save.$quality = 'high' }); await s.page.waitForTimeout(400); await s.page.reload({ waitUntil: 'commit' }); assert.deepEqual(await now(), ['high', 'high', null])
+  await s.page.evaluate(() => sessionStorage.setItem('died', '1')); await s.page.reload({ waitUntil: 'commit' }); await s.page.waitForFunction(() => /stopped halfway/.test(document.querySelector('[data-load=note]')?.textContent)); assert.deepEqual(await now(), [undefined, 'low', null]); await s.close()
+})
+test('long calls of the engine say what they do from the second visit on, where a scene says nothing', async () => {
+  const s = await open(await live(`import { game } from 'geco'\ngame({ title: 'Land', menu: false, play(g) { g.world({ biome: 'meadow', size: 60 }) } })`)), ready = () => s.page.waitForFunction(() => window.__geco?.ready)
+  await ready(); const [first] = await s.page.evaluate(() => [__geco.g.save.$build['+']]); assert.deepEqual(first.say, ['world']); assert.ok(first.at[0] > 0 && first.at[0] < 1); await s.page.waitForTimeout(400); await s.page.reload({ waitUntil: 'commit' })
+  await s.page.waitForFunction(() => [...document.querySelectorAll('#geco-load [data-load=words] span')].some((e) => e.textContent === 'Growing the land')); await ready(); await s.close()
+})
+test('three/addons and files beside the folder are checked like the game itself', async () => {
+  const main = (more) => `import { game, THREE } from 'geco'\nimport { clone } from 'three/addons/utils/SkeletonUtils.js'\nimport { shed } from '../lib/shed'\ngame({ title: 'Types', play(g) { g.scene.add(clone(new THREE.Group())); shed(g)${more} } })`, lib = (n) => ({ '../lib/shed.ts': `import type { Game } from 'geco'\nexport const shed = (g: Game) => { const n: number = ${n}; g.box({ pos: [n, 0] }) }` })
+  assert.deepEqual(await typecheck(make(main(''), lib('3'))), []); const [a, b, ...more] = await typecheck(make(main('; clone(5)'), lib(`'three'`))); assert.deepEqual(more, []); const both = [a, b].sort().join('\n'); assert.match(both, /lib\/shed\.ts:2:\d+ .*'string' is not assignable to type 'number'/); assert.match(both, /main\.ts:4:\d+ .*'number' is not assignable to parameter/)
+})
+test('the first screen fits every window, whatever is written on it', async () => {
+  const long = 'Pip and the Very Long Name of the Third Lantern on the Hill', tips = `tips: ['Jump twice to glide. Hold on to *coins* for the last gate, because it does not open for anything less than thirty of them.']`, all = ['desktop', 'phone', 'portrait']
+  for (const [title, look] of [[long, 'candy'], ['Donaudampfschifffahrtsgesellschaft', 'horror']]) { const b = await buildGame(make(`import { game } from 'geco'\ngame({ title: '${title}', look: '${look}', loading: { ${tips} }, play(g) { g.sky() } })`)), shots = await loadingShots(b, all); assert.equal(shots.length, 3); for (const x of shots) { assert.deepEqual(x.bad, [], `${title}, ${x.label}`); assert.ok(x.png.length > 9e3) } }
+  const own = await buildGame(make(`import { game } from 'geco'\ngame({ title: 'Own', play(g) { g.sky() } })`, { 'page/load.html': '<style>#a,#b{position:absolute;top:9px;left:9px;white-space:nowrap;font-size:40px}</style><p id="a" data-load="words"></p><p id="b">A sentence that is much too long for a phone held upright</p>' })), [x] = await loadingShots(own, ['portrait']); assert.match(x.bad.join('\n'), /much too long[^\n]* leaves the window/); assert.match(x.bad.join('\n'), /stand on each other/)
 })

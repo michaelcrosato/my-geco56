@@ -65,6 +65,7 @@ let board: Board | undefined, build = 0 /* number of the step in which a scene i
 const tell = (x: LoadingNews) => { document.getElementById('geco')?.dispatchEvent(new CustomEvent('geco-loading', { detail: x })) }
 export const loading = {
   words: { ...WORDS },
+  /** The last start on this device ended halfway, most likely because its memory was full. */ get lean() { return !!first()?.lean },
   /** 0..1 of the models, pictures and fonts are ready. */
   unpacked(p: number) { first()?.board.set(1, p) },
   /** The title is drawn in its own font as soon as that is there. */

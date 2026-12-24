@@ -119,7 +119,19 @@ export async function pageOf({ dir, name }, config, catalog) {
   const load = (bytes) => `<div id="geco-load"${own ? '' : ' class="geco-first"'} data-font="${esc(L.font)}">${screen}</div></div>\n<script>window.__gecoLoad=${block({ bytes, words: S.words, tips: S.tips })};${code}</script>`
   warnings.push(...head.warnings); return { head, load, end: await part('end.html'), lang: P.lang ?? 'en', title, L, warnings }
 }
-/** Pictures of the loading screen, halfway through the file, for ./geco tour. */
+/** For a page to run: which texts in an element leave the window, or stand on others. */
+export const untidy = (sel) => {
+  const all = [], bad = new Set()
+  for (const e of document.querySelectorAll(`${sel}, ${sel} *`)) for (const n of e.childNodes) {
+    if (n.nodeType !== 3 || !n.data.trim() || !e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue
+    const r = document.createRange(); r.selectNodeContents(n); for (const b of r.getClientRects()) if (b.width > 1) all.push({ n, b, text: `"${n.data.trim().slice(0, 60)}"` })
+  }
+  all.forEach(({ n, b, text }, i) => {
+    if (b.left < -1 || b.top < -1 || b.right > innerWidth + 1 || b.bottom > innerHeight + 1) bad.add(`the text ${text} leaves the window`)
+    for (const o of all.slice(i + 1)) if (o.n !== n && Math.min(b.right, o.b.right) - Math.max(b.left, o.b.left) > 2 && Math.min(b.bottom, o.b.bottom) - Math.max(b.top, o.b.top) > 0.3 * Math.min(b.height, o.b.height)) bad.add(`the texts ${text} and ${o.text} stand on each other`)
+  }); return [...bad]
+}
+/** Pictures of the loading screen, halfway through the file, for ./geco tour; bad: what is wrong with its texts. */
 export async function loadingShots(b, devices) {
   const { DEVICES, browser } = await import('./browser.mjs'), { pathToFileURL } = await import('node:url'), out = []
   for (const device of devices) {
@@ -127,7 +139,7 @@ export async function loadingShots(b, devices) {
     try {
       const page = await ctx.newPage(); await page.addInitScript(() => { window.__GECO_TOOL = { still: true } }); await page.goto(pathToFileURL(b.file).href, { waitUntil: 'load' })
       await page.evaluate(async () => { const el = document.getElementById('geco-load'), k = `font:${el?.dataset.font}`, m = JSON.parse(document.getElementById('geco-manifest').textContent)[k], s = document.querySelector(`script[data-asset="${k}"]`); if (m && s) { const f = new FontFace(m.family ?? el.dataset.font, Uint8Array.from(atob(s.textContent), (c) => c.charCodeAt(0)), { weight: m.weight ?? '400' }); document.fonts.add(await f.load()); __gecoLoad.font(f.family) } await new Promise((r) => setTimeout(r, 700)) })
-      out.push({ png: await page.screenshot(), label: `${devices.length > 1 ? device + ' ' : ''}loading` })
+      out.push({ png: await page.screenshot(), label: `${devices.length > 1 ? device + ' ' : ''}loading`, bad: await page.evaluate(untidy, '#geco-load') })
     } finally { await ctx.close() }
   } return out
 }

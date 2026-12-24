@@ -374,7 +374,8 @@ async function start(g: Game) {
   for (const p of defaults) { g.plugins.push(over.get(p.name) ?? p); over.delete(p.name) }
   g.plugins.push(...over.values())
   if (g.tool.hold) await g.assets.all() // scripts begin with everything there; players need not wait for the sounds
-  if ((await openCard((name) => g.assets.bytes('data', name))).kind === 'webgpu') void g.assets.skip('data:wgsl')
+  const card = await openCard((name) => g.assets.bytes('data', name)); if (card.kind === 'webgpu') void g.assets.skip('data:wgsl')
+  if (loading.lean && !g.tool.quality) { card.name = 'low'; if (g.save.$quality !== 'low') delete g.save.$quality } // better a plain picture than the same end again
   await g.assets.load(); if (!g.tool.hold) await loading.open(g.save.$build?.['+'])
   for (const p of g.plugins) await p.install?.(g)
   if (!g.tool.hold) loading.tell(g)

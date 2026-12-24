@@ -17,6 +17,9 @@ const each = (name: string, fn: (e: HTMLElement) => void) => el.querySelectorAll
 const fill = (text: string, o: Record<string, unknown>) => text.replace(/\{(\w+)\}/g, (_, k) => String(o[k] ?? '')), mb = (n: number) => String(Math.round(n / 2 ** 20))
 /** *Words* between stars stand out. */
 const rich = (e: HTMLElement, text: string) => { e.textContent = ''; text.split(/\*([^*]+)\*/).forEach((s, i) => { const t = i % 2 ? document.createElement('em') : document.createTextNode(s); if (i % 2) t.textContent = s; e.append(t) }) }
+/** A word that is wider than the window makes the title smaller. */
+const fit = () => each('title', (e) => { e.style.fontSize = e.style.maxWidth = ''; if (e.scrollWidth <= e.clientWidth + 1) return; e.style.maxWidth = '90vw'; e.style.fontSize = parseFloat(getComputedStyle(e).fontSize) * 0.98 * Math.min(1, e.clientWidth / e.scrollWidth) + 'px' })
+fit(); addEventListener('resize', fit)
 
 // A tab that the system stops for want of memory says nothing. What it leaves behind is this mark, which every other end takes away.
 const MARK = 'geco-start:' + location.pathname, store = (fn: (s: Storage) => string | null | void) => { try { return fn(sessionStorage) } catch { return null /* storage is blocked */ } }
@@ -32,7 +35,7 @@ const page = w.__gecoLoad = {
     here = Math.min(bytes, given.bytes); last = performance.now(); page.whole = whole; if (page.still && here > given.bytes * 0.6) return
     if (!over) page.board.set(0, here / given.bytes, undefined, here < given.bytes ? fill(W.mb, { done: mb(here), all: mb(given.bytes) }) : ''); page.told?.()
   },
-  font(family: string) { each('title', (e) => { e.style.fontFamily = `'${family}',system-ui,sans-serif` }) },
+  font(family: string) { each('title', (e) => { e.style.fontFamily = `'${family}',system-ui,sans-serif` }); fit() },
 } satisfies First
 
 every(500, () => {
