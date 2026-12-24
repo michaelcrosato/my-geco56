@@ -1,8 +1,8 @@
 // The page around a game: its head, the screen that shows while it loads, and what the game adds to both, in game({ page, loading }) and in its folder page/. Never a tag twice.
-import { build as esbuild, transform } from 'esbuild'
 import fs from 'node:fs'
 import path from 'node:path'
 import { ROOT, TARGET, UsageError } from './build.mjs'
+import { esbuild } from './bundle.mjs'
 import { closest } from './words.mjs'
 
 export const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
@@ -93,7 +93,7 @@ function iconOf(icon, { dir, catalog, L, title }) {
 const PARTS = ['head.html', 'load.html', 'end.html']
 let program
 /** The program of the loading screen, and the styles of the page. */
-const engine = () => program ??= Promise.all([esbuild({ entryPoints: [path.join(ROOT, 'engine/core/first.ts')], bundle: true, write: false, minify: true, format: 'iife', target: TARGET, charset: 'utf8', logLevel: 'silent' }).then((r) => safe(r.outputFiles[0].text.trim())), transform(read(path.join(ROOT, 'engine/core/first.css')), { loader: 'css', minify: true, target: TARGET }).then((r) => r.code.trim())])
+const engine = () => program ??= Promise.all(['ts', 'css'].map((x) => esbuild({ entryPoints: [path.join(ROOT, `engine/core/first.${x}`)], bundle: true, write: false, minify: true, format: 'iife', target: TARGET, charset: 'utf8', logLevel: 'silent' }).then((r) => safe(r.outputFiles[0].text.trim()))))
 /**
  * Everything of the page but the game: { head, load (the element in #geco, with its program behind it), end, title, L, warnings }. bytes(n) has to be told how large all is that the game needs to begin.
  * config: what the game gives to game(), as far as it is known: title, theme, look, page, loading.

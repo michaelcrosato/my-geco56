@@ -1,8 +1,8 @@
 // What a game says about itself in game({ … }), known while it is built. Its files run here for a moment, with everything that comes from the engine,
 // from three.js or from a browser replaced by something that does nothing and never complains. No scene is played, and nothing of this machine can be reached.
-import { build as esbuild } from 'esbuild'
 import path from 'node:path'
 import vm from 'node:vm'
+import { esbuild } from './bundle.mjs'
 
 /** Stands for whatever is not known before the game runs: it can be called, made, read, written, gone through and awaited, and is worth nothing. */
 export const NOTHING = (() => {
