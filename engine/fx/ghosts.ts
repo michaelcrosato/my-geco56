@@ -57,6 +57,8 @@ export class Ghosts {
     check(o, 'GhostOptions', 'g.ghost'); if (!(e instanceof Entity)) fail('g.ghost() needs an entity first.', "Example: g.ghost(hero, { color: 'cyan', count: 5 }).")
     if (this.orders.length < 40) this.orders.push({ e, o, left: Math.max(1, Math.round(o.count ?? 1)), wait: 0 })
   }
+  /** A copy of the hero that nobody can see, while a scene is made ready: so the first dash has its after-images at once. */
+  ready() { const e = this.g.player?.entity; if (e && !this.g.tool.hold) this.copy(e, { power: 0, seconds: 0.05 }) }
   private copy(e: Entity, o: GhostOptions) {
     const g = this.g, most = g.render.quality.name === 'low' ? 4 : 14; while (this.live.length >= most) this.end(this.live.shift()!)
     const { r, g: green, b } = toColor(o.color ?? '#7fc8ff', _c), x = e as any, batched = !!x.slot, ob: Object3D = batched ? x.real() : e._ob, ghost: Ghost = { meshes: [], age: 0, life: o.seconds ?? 0.35, look: new Vector4(r, green, b, 1), how: new Vector4(o.power ?? 1, Math.max(0.25, (x.radius ?? 0.4) * 1.8)) }; if (!batched) ob.updateWorldMatrix(true, false)

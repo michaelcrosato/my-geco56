@@ -78,7 +78,7 @@ struct Vary {
   var v: Vary; var p = in.r0.xyz; let to = g.eye - p; if (in.r0.w != 0.0) { let s = cross(in.r1.xyz, to); let l = length(s); p += select(vec3f(0, 1, 0), s / max(l, 1e-4), l > 1e-4) * in.r0.w; }
   v.kind = u32(in.r3.y + 0.5); var z = dot(p - g.eye, g.look); if (v.kind == 3u) { let k = 1.0 - 0.07 / max(z, 0.2); p = g.eye + (p - g.eye) * k; z *= k; }
   v.clip = g.viewProj * vec4f(p, 1); v.color = in.r2; v.on = vec4f(in.r3.x, in.r1.w, in.r3.zw); v.light = vec4f(1, 1, 1, z);
-  if (v.kind == 2u || v.kind == 3u || v.kind == 7u) { var way: vec3f; let lamps = lampsOn(p, 0.5, v.clip, z, &way); v.light = vec4f((skyOn(vec3f(0, 1, 0)) + skyOn(vec3f(0, -1, 0))) * 0.5 + sunOn(p, z) * 0.6 + lamps * 0.7, z); }
+  if (v.kind == 2u || v.kind == 3u || v.kind == 7u) { var way: vec3f; let lamps = lampsOn(p, 0.5, v.clip, z, &way); v.light = vec4f(skyUnder((skyOn(vec3f(0, 1, 0)) + skyOn(vec3f(0, -1, 0))) * 0.5, p) + sunOn(p, z) * 0.6 + lamps * 0.7, z); }
   if (g.fog.x > 0.0) { v.air = airAt(p, g.eye); } return v;
 }
 @fragment fn paint(v: Vary) -> @location(0) vec4f {

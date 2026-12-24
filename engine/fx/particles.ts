@@ -8,7 +8,7 @@ import { part, type Uniforms } from '../gpu/wgsl'
 
 /** Numbers kept for each particle, for each row's motion, and for each emitter; and how many whole numbers of 4 bytes the graphics card gets for a particle. */
 export const P = 20, PH = 13, EM = 14
-const INST = 8, WIDE = 40, STEPS = 16
+const INST = 8, WIDE = 41, STEPS = 16
 export const MAX_ROWS = 1024, MAX_EMITTERS = 256
 
 /** Where things are in a particle. */
@@ -27,6 +27,7 @@ export interface Visual {
   driftX: number; driftY: number; warp: number; crisp: number
   stretch: number; aspect: number; bias: number; wipe: number
   core: [number, number, number, number]; deep: [number, number, number]; flip: number; /** Part of its height it is moved along its own upright: 0.5 stands it on its place. */ anchor: number; /** 1 for liquids: shiny. 2 for little pictures: a darker rim. 3 for flipbooks with fire in them. */ wet: number; /** How clear a liquid is. */ clear: number; /** For flat pictures: how much of their brightness comes from the light around them. */ shine: number
+  /** The part of the picture that is drawn: left, bottom, right, top, -1 to 1. */ box: readonly number[]
 }
 
 /** What all shaders of effects share: their pictures and their noise, how hard the edges of cartoon looks are, the ink around their clouds and how much of it, and whether the scene gives no light from all around at all. */
@@ -37,6 +38,8 @@ part('afloat', /* wgsl */`
 #include shade
 /// Light on what hangs in the air. From all around, out of one direction:
 fn skyOn(d: vec3f) -> vec3f { return ambient(d) + m.bare * mix(0.12, 0.25, d.y * 0.5 + 0.5); }
+/// What is left of that under trees and roofs: it has bounced around and lost the blue of the sky.
+fn skyUnder(c: vec3f, at: vec3f) -> vec3f { let see = skyAt(at, vec3f(0, 1, 0)); return mix(lum(c) * vec3f(1.08, 1.0, 0.9), c, see) * see; }
 /// From the sun, with its shadow and those of the clouds:
 fn sunOn(at: vec3f, depth: f32) -> vec3f { if (max3(g.sunColor) <= 0.0) { return vec3f(0); } return g.sunColor / PI * sunPlain(at, depth) * cloudAt(at.xz); }
 /// From all lamps near it. way gets where most of it comes from, and is short when it comes from everywhere. A torch in the hand does not burn dust and drops to white.
@@ -75,7 +78,7 @@ fn style(x: i32, y: i32) -> vec4f { return textureLoad(table, vec2i(x, y), 0); }
   let k = i32(ages.x * ${STEPS - 1}.0); let next = min(k + 1, ${STEPS - 1}); let t = ages.x * ${STEPS - 1}.0 - f32(k); let color = mix(style(k, row), style(next, row), t); let now = mix(style(16 + k, row), style(16 + next, row), t);
   let w = bitcast<f32>(in.a.w) * now.x; if (color.a * gain <= 0.002 || w <= 0.0) { return v; }
   let a = style(32, row); let b = style(33, row); let c = style(34, row); let d = style(35, row); let e = style(36, row); let more = style(39, row); v.core = style(37, row); let deep = style(38, row); v.deep = vec4f(deep.rgb, more.z);
-  let q = vec2f(select(-0.5, 0.5, i == 1u || i == 2u), select(-0.5, 0.5, i > 1u)); var at = bitcast<vec3f>(in.a.xyz); let to = normalize(g.eye - at + 1e-5); let R = g.toWorld[0].xyz; let U = g.toWorld[1].xyz; var X: vec3f; var Y: vec3f; var h = w * e.y;
+  let box = style(40, row); let q = 0.5 * vec2f(select(box.x, box.z, i == 1u || i == 2u), select(box.y, box.w, i > 1u)); var at = bitcast<vec3f>(in.a.xyz); let to = normalize(g.eye - at + 1e-5); let R = g.toWorld[0].xyz; let U = g.toWorld[1].xyz; var X: vec3f; var Y: vec3f; var h = w * e.y;
   let dir = vec3f(unpack2x16float(in.b.x), unpack2x16float(in.b.y).x); let turned = f32(in.b.y >> 16u) * 9.58738e-5; let cr = cos(turned); let sr = sin(turned); let turn = i32(a.w + 0.5);
   if (turn == 1) { let fast = length(dir); Y = select(vec3f(0, 1, 0), dir / max(fast, 1e-3), fast > 1e-3); X = cross(Y, to); let l = length(X); X = select(R, X / max(l, 1e-3), l > 0.02); let longer = fast * e.x; h += longer; at -= Y * longer * 0.5; }
   else if (turn == 2) { let n = normalize(dir + vec3f(0, 1e-6, 0)); var z = select(vec3f(0, 1, 0), vec3f(0, 0, 1), abs(n.y) > 0.5); z = normalize(z - n * dot(n, z)); Y = z * cr + cross(n, z) * sr; X = cross(Y, n); }
@@ -94,8 +97,8 @@ fn style(x: i32, y: i32) -> vec4f { return textureLoad(table, vec2i(x, y), 0); }
   v.sun.w = w; v.lamp.w = select(e.w, 1.0 + more.y, more.y > 0.5);
   if (b.x + more.w > 0.0) {
     var way: vec3f; let lamps = lampsOn(p, w, v.clip, v.now.w, &way); let sun = sunOn(p, mid); let up = skyOn(vec3f(0, 1, 0)); let side = skyOn(vec3f(to.x, 1e-3, to.z));
-    if (b.x > 0.0) { let down = skyOn(vec3f(0, -1, 0)); let both = dot(up + down, vec3f(0.3)); v.sun = vec4f(sun, w); v.sky = vec4f((up + down + side) / 3.0, select(0.0, clamp(dot(up - down, vec3f(0.3)) / both, -0.8, 0.8), both > 1e-5)); v.lamp = vec4f(lamps, v.lamp.w); v.way = g.view * vec4f(way, 0); }
-    else { v.color = vec4f(v.color.rgb * mix(vec3f(1), (up + side) * 0.5 + sun * 0.7 + lamps * 0.7, more.w), v.color.a); }
+    if (b.x > 0.0) { let down = skyOn(vec3f(0, -1, 0)); let both = dot(up + down, vec3f(0.3)); v.sun = vec4f(sun, w); v.sky = vec4f(skyUnder((up + down + side) / 3.0, p), select(0.0, clamp(dot(up - down, vec3f(0.3)) / both, -0.8, 0.8), both > 1e-5)); v.lamp = vec4f(lamps, v.lamp.w); v.way = g.view * vec4f(way, 0); }
+    else { v.color = vec4f(v.color.rgb * mix(vec3f(1), skyUnder((up + side) * 0.5, p) + sun * 0.7 + lamps * 0.7, more.w), v.color.a); }
   }
   if (g.fog.x > 0.0) { v.air = airAt(at, g.eye); } return v;
 }
@@ -189,7 +192,7 @@ export class Particles {
   /** Writes one row of the table and gives its number. */
   addRow(v: Visual, motion: ArrayLike<number>, row = this.rows < MAX_ROWS ? this.rows++ : this.rows++ % MAX_ROWS): number {
     row %= MAX_ROWS; const t = this.table, o = row * WIDE * 4; t.set(v.color, o); t.set(v.shape, o + 64)
-    t.set([v.layer, v.layers, v.frames, v.turn, v.lit, v.add, v.depth, v.orb, v.cut, v.soft, v.noise, v.noiseScale, v.driftX, v.driftY, v.warp, v.crisp, v.stretch, v.aspect, v.bias, v.wipe, ...v.core, ...v.deep, v.flip, v.anchor, v.wet, v.clear, v.shine], o + 128)
+    t.set([v.layer, v.layers, v.frames, v.turn, v.lit, v.add, v.depth, v.orb, v.cut, v.soft, v.noise, v.noiseScale, v.driftX, v.driftY, v.warp, v.crisp, v.stretch, v.aspect, v.bias, v.wipe, ...v.core, ...v.deep, v.flip, v.anchor, v.wet, v.clear, v.shine, ...v.box], o + 128)
     this.motion.set(motion, row * PH); this.tab.addUpdateRange(o, WIDE * 4); this.tab.needsUpdate = true; return row
   }
   /** Makes room for one more particle and says where it starts in d, or -1 when there is no room. */

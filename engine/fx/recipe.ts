@@ -226,14 +226,15 @@ export function compile(o: FxLayerOptions, main: Color, to: Color | null, bench:
       const x = i / (N - 1) * (keys.length - 1), j = Math.min(Math.floor(x), keys.length - 1); c.copy(keys[j]).lerp(keys[Math.min(j + 1, keys.length - 1)], x - j)
       color.set([c.r, c.g, c.b, clamp(alphas[i])], i * 4); shape.set([sizes[i], clamp(wear[i]), powers[i], heat[i]], i * 4)
     }
+    const warp = (o.warp ?? (airy && !book ? 0.25 : 0)) * 0.3, box = (!orb && !book && S.box || [-1, -1, 1, 1]).map((x, i) => clamp(x + (i < 2 ? -1 : 1) * (0.02 + warp * 0.6), -1, 1)) // what ripples reaches a little further
     const fire = o.heat !== undefined || book?.kind === 2, wipe = name === 'arc' || name === 'slash', core = o.core !== undefined ? tint(o.core, true) : light(keys[0], 0.55), deep = o.deep !== undefined ? tint(o.deep, true) : keys[0].clone().multiplyScalar(0.5)
     const motion = new Float32Array(PH); motion.set([o.drag ?? 0, o.gravity ?? 0, o.wind ?? (airy ? 0.5 : 0), o.swirl ?? 0, 2.2 / Math.max(0.4, sizes[N - 1] + (o.r ?? 0) * 0.5 + 1), o.land ? 0 : o.bounce ?? (cloudy && turn === Turn.face && S.solid ? -2 : -1), o.stick ?? 0, o.orbit ?? 0, o.home ?? 8, 0, 0, turn === Turn.flat ? 1 : turn === Turn.along ? 0 : 2, 0])
     rows.push(bench.addRow({
       color, shape, layer: book?.layer ?? LAYER[(orb ? 'glow' : name) as SpriteName], layers: book?.layers ?? S.n, frames: book ? book.loops ? Math.max(0.01, book.loops * (range(o.life, 1)[0] + range(o.life, 1)[1]) / 2) : 1 : 0, turn,
       lit: cloudy ? o.lit ?? (glows && !fire ? 0 : 1) : 0, add: o.add ?? (orb ? 0.5 : cloudy && !glows ? 0 : S.add ?? 0.15), depth: o.soft === 0 || (o.soft === undefined && turn === Turn.flat) ? 999 : o.soft ?? (airy ? 0.3 : S.cut > 0.25 ? 0.05 : 0.2), orb,
-      cut: S.cut, soft: S.soft, noise: o.rough ?? (airy && !book ? 0.35 : 0), noiseScale: 0.55, driftX: 0, driftY: -(o.drift ?? 0), warp: (o.warp ?? (airy && !book ? 0.25 : 0)) * 0.3, crisp: o.crisp ?? (S.hazy && !orb ? -1 : 0),
+      cut: S.cut, soft: S.soft, noise: o.rough ?? (airy && !book ? 0.35 : 0), noiseScale: 0.55, driftX: 0, driftY: -(o.drift ?? 0), warp, crisp: o.crisp ?? (S.hazy && !orb ? -1 : 0),
       stretch: o.stretch ?? (turn === Turn.along ? 0.035 : 0), aspect: o.tall ?? book?.tall ?? 1, bias: o.near ?? (turn === Turn.flat ? 0.04 : 0), wipe: wipe ? 1 : 0,
-      core: [core.r, core.g, core.b, fire ? 3.4 : cloudy && !glows ? 0 : S.icon ? (o.core !== undefined ? 0.5 : 0) : o.core !== undefined ? 1.1 : cloudy ? 0.2 : S.cut > 0.25 ? 0.4 : 0.7], deep: [deep.r, deep.g, deep.b], flip: turn === Turn.face && cloudy ? 1 : 0, anchor: turn === Turn.up ? 0.5 : name === 'flame' && turn === Turn.along ? 0.44 : 0, wet: book ? (book.kind === 2 ? 3 : 0) : S.icon || (bench.cartoon && name === 'burst') ? 2 : cloudy && !airy && name !== 'shard' ? 1 : 0, clear: o.clear ?? 0, shine: cloudy ? 0 : o.lit ?? 0,
+      core: [core.r, core.g, core.b, fire ? 3.4 : cloudy && !glows ? 0 : S.icon ? (o.core !== undefined ? 0.5 : 0) : o.core !== undefined ? 1.1 : cloudy ? 0.2 : S.cut > 0.25 ? 0.4 : 0.7], deep: [deep.r, deep.g, deep.b], flip: turn === Turn.face && cloudy ? 1 : 0, anchor: turn === Turn.up ? 0.5 : name === 'flame' && turn === Turn.along ? 0.44 : 0, wet: book ? (book.kind === 2 ? 3 : 0) : S.icon || (bench.cartoon && name === 'burst') ? 2 : cloudy && !airy && name !== 'shard' ? 1 : 0, clear: o.clear ?? 0, shine: cloudy ? 0 : o.lit ?? 0, box,
     }, motion))
   }
   for (const list of lists) for (const c of o.colors ? list : list.slice(0, 1)) colors.push(tint(c))

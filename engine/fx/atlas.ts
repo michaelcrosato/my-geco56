@@ -12,6 +12,7 @@ interface Sprite {
   /** How many different drawings. */ n: number
   /** Body of a function in WGSL: p is -1..1 with y up, s is a different number for each drawing. Returns vec4f(x, y, mask, field). */ draw: string
   /** Where the edge sits in the field, and how wide it is. */ cut: number; soft: number
+  /** Left, bottom, right and top of the part that is not empty, -1 to 1: only that is drawn. Default all of it. */ box?: [number, number, number, number]
   /** Takes light like a cloud or a drop. */ lit?: 1
   /** How much it adds to what is behind it instead of covering it. Pure light turns white by day; covering a little keeps its colour. */ add?: number
   /** Drawn with the slower shader. */ solid?: 1
@@ -22,16 +23,16 @@ interface Sprite {
 const sdf = (d: string) => `let d = ${d}; return vec4f(0, 0, clamp(-d * 7.0, 0.0, 1.0), edge(d));`
 const table = {
   // clouds
-  puff: { n: 4, cut: 0.02, soft: 0.75, lit: 1, solid: 1, draw: 'return cloud(p, s, 1.0);' },
-  ball: { n: 2, cut: 0.05, soft: 0.5, lit: 1, solid: 1, draw: 'return cloud(p, s, 0.0);' },
+  puff: { n: 4, cut: 0.02, soft: 0.75, lit: 1, solid: 1, box: [-0.84, -0.8, 0.84, 0.8], draw: 'return cloud(p, s, 1.0);' },
+  ball: { n: 2, cut: 0.05, soft: 0.5, lit: 1, solid: 1, box: [-0.8, -0.72, 0.7, 0.72], draw: 'return cloud(p, s, 0.0);' },
   wisp: { n: 3, cut: 0.02, soft: 0.85, lit: 1, draw: 'return bump(p, s, 0);' },
-  splash: { n: 2, cut: 0.32, soft: 0.2, lit: 1, draw: 'return bump(p, s, 1);' },
-  drop: { n: 1, cut: 0.4, soft: 0.2, lit: 1, draw: `let q = p - vec2f(0, 0.36); let low = q.y < 0.0; let t = clamp((q.y + 1.3) / 1.3, 0.0, 1.0); let d = max(smin(length(q) - 0.5, select(9.0, abs(q.x) - 0.46 * t * t, low), 0.12), -p.y - 0.95);
+  splash: { n: 2, cut: 0.32, soft: 0.2, lit: 1, box: [-0.84, -0.95, 0.86, 0.86], draw: 'return bump(p, s, 1);' },
+  drop: { n: 1, cut: 0.4, soft: 0.2, lit: 1, box: [-0.62, -1, 0.62, 1], draw: `let q = p - vec2f(0, 0.36); let low = q.y < 0.0; let t = clamp((q.y + 1.3) / 1.3, 0.0, 1.0); let d = max(smin(length(q) - 0.5, select(9.0, abs(q.x) - 0.46 * t * t, low), 0.12), -p.y - 0.95);
     var n = vec2f(q.x / max(0.5 * select(1.0, t, low), 0.08), max(q.y, 0.0) * 2.0 - 0.15); n *= min(1.0, 0.95 / max(length(n), 1e-3)); return vec4f(n * 0.8, 0, clamp(0.45 - d * 2.6, 0.0, 1.0));` },
   // light
   glow: { n: 1, hazy: 1, add: 0.7, cut: 0, soft: 1, draw: 'let r = length(p); let k = max(1.0 - r, 0.0); return vec4f(p, exp(-r * r * 14.0), k * k * (0.35 + 0.65 * k));' },
   dot: { n: 1, add: 0.5, cut: 0.05, soft: 0.45, draw: 'let r = length(p); return vec4f(p, smoothstep(0.62, 0.15, r), max(1.0 - r, 0.0));' },
-  spark: { n: 1, add: 0.5, cut: 0.02, soft: 0.6, draw: 'let y = p.y * 0.5 + 0.5; let w = 0.9 * pow(y, 0.8) * sqrt(max(1.0 - pow(y, 7.0), 0.0)); let f = max(1.0 - abs(p.x) / max(w, 1e-3), 0.0) * smoothstep(0.0, 0.25, y); return vec4f(0, y, f * f * smoothstep(0.35, 0.9, y), f);' },
+  spark: { n: 1, add: 0.5, cut: 0.02, soft: 0.6, box: [-0.7, -1, 0.7, 1], draw: 'let y = p.y * 0.5 + 0.5; let w = 0.9 * pow(y, 0.8) * sqrt(max(1.0 - pow(y, 7.0), 0.0)); let f = max(1.0 - abs(p.x) / max(w, 1e-3), 0.0) * smoothstep(0.0, 0.25, y); return vec4f(0, y, f * f * smoothstep(0.35, 0.9, y), f);' },
   glint: { n: 1, add: 0.65, cut: 0.0, soft: 0.5, draw: 'let q = abs(p); let f = max(max(1.0 - sqrt(q.x) - sqrt(q.y), 0.0) * 1.25, 0.6 * exp(-dot(p, p) * 16.0)); return vec4f(p, smoothstep(0.35, 0.75, f), min(f, 1.0));' },
   flare: { n: 2, add: 0.65, cut: 0.0, soft: 0.6, draw: `let r = length(p); let a = atan2(p.y, p.x); var f = 1.0 - r * 2.6;
     for (var i = 0.0; i < 11.0; i += 1.0) { let b = (i + 0.7 * h1(i + s * 9.0)) * 0.5712; let len = mix(0.42, 1.0, pow(h1(i * 3.0 + s * 5.0), 1.6)); let t = cos(a - b); let w = 0.085 * max(1.0 - r * t / len, 0.0); if (t > 0.0) { f = max(f, (1.0 - abs(sin(a - b)) * r / max(w, 1e-4)) * clamp(1.6 - 1.6 * r / len, 0.0, 1.0)); } }
@@ -43,16 +44,16 @@ const table = {
     return vec4f(p, smoothstep(0.0, 0.3, 1.0 - r / (R * 0.72)), clamp(0.3 + (R - r) * 1.6, 0.0, 1.0) * step(r, 1.0));` },
   ring: { n: 1, add: 0.35, cut: 0.02, soft: 0.6, draw: 'let d = abs(length(p) - 0.86); return vec4f(atan2(p.y, p.x) / 3.14159, 0, smoothstep(0.05, 0.0, d), max(1.0 - d / 0.12, 0.0));' },
   wave: { n: 1, add: 0.35, cut: 0.02, soft: 0.8, draw: 'let r = length(p); let a = clock(p); let k = tn(vec2f(a * 40.0, r * 1.5), 40.0); let rim = smoothstep(0.97, 0.92, r); return vec4f(a * 2.0 - 1.0, 0, smoothstep(0.84, 0.91, r) * rim, rim * pow(smoothstep(0.25, 0.93, r), 2.4) * mix(1.0, 0.35 + 0.9 * k, smoothstep(0.95, 0.6, r)));' },
-  slash: { n: 2, add: 0.4, cut: 0.03, soft: 0.45, draw: `let q = p + vec2f(0, 0.42); let r = length(q) / 1.36; let a = atan2(q.x, q.y) / 1.02; let t = clamp(1.0 - a * a, 0.0, 1.0); let d = (0.985 - r) / mix(0.02, 0.30 + 0.06 * s, pow(t, 0.8)); let st = tn(vec2f(a * 2.2 + s, r * 26.0), 999.0);
+  slash: { n: 2, add: 0.4, cut: 0.03, soft: 0.45, box: [-1, 0.25, 1, 1], draw: `let q = p + vec2f(0, 0.42); let r = length(q) / 1.36; let a = atan2(q.x, q.y) / 1.02; let t = clamp(1.0 - a * a, 0.0, 1.0); let d = (0.985 - r) / mix(0.02, 0.30 + 0.06 * s, pow(t, 0.8)); let st = tn(vec2f(a * 2.2 + s, r * 26.0), 999.0);
     let f = smoothstep(-0.07, 0.06, d) * pow(clamp(1.0 - d, 0.0, 1.0), 1.15) * mix(1.0, 0.25 + 1.1 * st, smoothstep(0.1, 0.55, d)) * step(abs(a), 1.0) * smoothstep(0.0, 0.12, t); return vec4f(a, d, smoothstep(0.34, 0.06, d) * smoothstep(-0.05, 0.06, d), f);` },
-  arc: { n: 2, add: 0.4, cut: 0.03, soft: 0.45, draw: `let r = length(p); let a = atan2(p.x, p.y) / 2.2; let t = clamp(1.0 - a * a, 0.0, 1.0); let d = (0.97 - r) / mix(0.03, 0.42, pow(t, 0.7)); let st = tn(vec2f(a * 3.0 + s * 5.0, r * (17.0 + 9.0 * s)), 999.0);
+  arc: { n: 2, add: 0.4, cut: 0.03, soft: 0.45, box: [-1, -0.6, 1, 1], draw: `let r = length(p); let a = atan2(p.x, p.y) / 2.2; let t = clamp(1.0 - a * a, 0.0, 1.0); let d = (0.97 - r) / mix(0.03, 0.42, pow(t, 0.7)); let st = tn(vec2f(a * 3.0 + s * 5.0, r * (17.0 + 9.0 * s)), 999.0);
     let f = smoothstep(-0.05, 0.04, d) * pow(clamp(1.0 - d, 0.0, 1.0), 1.2) * mix(1.0, 0.2 + 1.15 * st, smoothstep(0.06, 0.5, d)) * step(abs(a), 1.0) * smoothstep(0.0, 0.2, t); return vec4f(a, d, smoothstep(0.26, 0.04, d) * smoothstep(-0.04, 0.05, d) * smoothstep(0.0, 0.6, t), f);` },
-  cut: { n: 1, add: 0.45, cut: 0.05, soft: 0.4, draw: 'let t = clamp(1.0 - p.y * p.y, 0.0, 1.0); let f = max(1.0 - abs(p.x) / (0.5 * pow(t, 2.2) + 0.01), 0.0) * smoothstep(0.0, 0.1, t); return vec4f(p.y, p.x, smoothstep(0.35, 0.8, f), f);' },
+  cut: { n: 1, add: 0.45, cut: 0.05, soft: 0.4, box: [-0.52, -1, 0.52, 1], draw: 'let t = clamp(1.0 - p.y * p.y, 0.0, 1.0); let f = max(1.0 - abs(p.x) / (0.5 * pow(t, 2.2) + 0.01), 0.0) * smoothstep(0.0, 0.1, t); return vec4f(p.y, p.x, smoothstep(0.35, 0.8, f), f);' },
   bolt: { n: 4, add: 0.55, cut: 0.0, soft: 0.8, draw: `let y = p.y; let k = 1.0 - y * y; let x = ((tn(vec2f(y * 2.3 + s * 5.0, s), 99.0) - 0.5) * 0.9 + (tn(vec2f(y * 6.0 + s * 3.0, s + 4.0), 99.0) - 0.5) * 0.42 + (tn(vec2f(y * 15.0, s + 9.0), 99.0) - 0.5) * 0.17) * min(1.0, k * 2.2);
     let y2 = (y + 0.35) * 1.2; let x2 = x + sign(h1(s + 3.0) - 0.5) * (y2 - 0.1) * 0.7 + (tn(vec2f(y * 9.0, s + 20.0), 99.0) - 0.5) * 0.3; let d = min(abs(p.x - x), select(9.0, abs(p.x - x2) + 0.02 + y2 * 0.04, y2 > 0.1 && y2 < 0.8));
     return vec4f(0, y, smoothstep(0.05, 0.01, d), max(clamp(1.0 - d / 0.05, 0.0, 1.0), 0.38 * exp(-d * 9.0)) * smoothstep(0.0, 0.12, k));` },
   swirl: { n: 1, add: 0.35, cut: 0.05, soft: 0.7, draw: 'let r = length(p); let w = atan2(p.y, p.x) * 3.0 + log(max(r, 0.02)) * 6.5; let f = (pow(0.5 + 0.5 * cos(w), 1.4) * 0.75 + 0.45 * tn(vec2f(w * 0.9549 * 0.5 + 40.0, r * 5.0), 3.0)) * smoothstep(1.0, 0.62, r) * smoothstep(0.02, 0.3, r); return vec4f(p, smoothstep(0.5, 0.95, f), clamp(f, 0.0, 1.0));' },
-  flame: { n: 4, add: 0.35, cut: 0.03, soft: 0.6, draw: `let y = clamp(p.y * 0.52 + 0.5, 0.0, 1.0); let x = p.x + (tn(vec2f(p.y * 1.6 + s * 7.0, s), 99.0) - 0.5) * 1.1 * y; let w = 0.66 * pow(1.0 - y, 0.72) * pow(smoothstep(0.0, 0.3, y), 0.5) + 1e-3;
+  flame: { n: 4, add: 0.35, cut: 0.03, soft: 0.6, box: [-0.58, -1, 0.58, 1], draw: `let y = clamp(p.y * 0.52 + 0.5, 0.0, 1.0); let x = p.x + (tn(vec2f(p.y * 1.6 + s * 7.0, s), 99.0) - 0.5) * 1.1 * y; let w = 0.66 * pow(1.0 - y, 0.72) * pow(smoothstep(0.0, 0.3, y), 0.5) + 1e-3;
     let n = fbm(vec2f(p.x * 2.6, p.y * 1.5 - s * 4.0) + s * 13.0); let f = clamp((1.0 - abs(x) / w) * 1.15 - (n - 0.28) * mix(0.25, 1.5, y), 0.0, 1.0); return vec4f(x / w, y, f * f * (1.15 - y), f);` },
   // little pictures
   bubble: { n: 1, add: 0.35, cut: 0.02, soft: 0.5, draw: 'let r = length(p) / 0.94; let f = select(max(1.0 - (r - 1.0) * 24.0, 0.0), 0.12 + 0.88 * pow(r, 5.0), r < 1.0); let shine = smoothstep(0.2, 0.06, length(p - vec2f(-0.36, 0.4))) + 0.7 * smoothstep(0.1, 0.02, length(p - vec2f(0.4, -0.45))); return vec4f(p / 0.94, shine, clamp(max(f, shine), 0.0, 1.0));' },
@@ -71,7 +72,7 @@ const table = {
       var a = floor(vec2f(h1(s * 11.0 + i), h1(s * 17.0 + i * 3.0)) * far); var b = floor(vec2f(h1(s * 23.0 + i * 5.0), h1(s * 31.0 + i * 7.0)) * far); if (i < 1.0) { a = vec2f(floor(h1(s) * 2.99), 0); b = vec2f(a.x, 3); }
       a = (a - vec2f(1, 1.5)) * vec2f(0.42, 0.46); b = (b - vec2f(1, 1.5)) * vec2f(0.42, 0.46); let u = p - a; let w = b - a; d = min(d, length(u - w * clamp(dot(u, w) / max(dot(w, w), 1e-3), 0.0, 1.0)) - 0.055); }
     return vec4f(p, clamp(-d * 14.0, 0.0, 1.0), max(edge(d), 0.3 * exp(-max(d, 0.0) * 8.0) * smoothstep(1.0, 0.8, max(abs(p.x), abs(p.y)))));` },
-  shard: { n: 2, cut: 0.4, soft: 0.14, lit: 1, draw: 'let y = p.y * 0.5 + 0.5; let k = 0.3 + 0.12 * s; let d = abs(p.x) - 0.34 * min(y / k, (1.0 - y) / (1.0 - k)); let right = p.x + (y - 0.5) * 0.22 * (s - 0.5) > 0.0; return vec4f(select(-0.65, 0.65, right), select(-0.45, 0.45, y > k), select(0.1, 0.55, right), clamp(0.5 - d * 6.0, 0.0, 1.0));' },
+  shard: { n: 2, cut: 0.4, soft: 0.14, lit: 1, box: [-0.42, -1, 0.42, 1], draw: 'let y = p.y * 0.5 + 0.5; let k = 0.3 + 0.12 * s; let d = abs(p.x) - 0.34 * min(y / k, (1.0 - y) / (1.0 - k)); let right = p.x + (y - 0.5) * 0.22 * (s - 0.5) > 0.0; return vec4f(select(-0.65, 0.65, right), select(-0.45, 0.45, y > k), select(0.1, 0.55, right), clamp(0.5 - d * 6.0, 0.0, 1.0));' },
   hex: { n: 1, add: 0.4, cut: 0.05, soft: 0.6, draw: 'let q = abs(p); let d = max(dot(q, vec2f(0.5, 0.8660254)), q.x) - 0.84; return vec4f(p, smoothstep(0.04, 0.0, abs(d)), clamp(max(1.0 - abs(d) / 0.09, select(0.0, 0.25 + d * 0.15, d < 0.0)), 0.0, 1.0));' },
   square: { n: 1, cut: 0.4, soft: 0.16, draw: sdf('max(abs(p.x), abs(p.y)) - 0.86') },
   // marks
