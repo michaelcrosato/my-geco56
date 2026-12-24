@@ -6,6 +6,10 @@ const _turn = new Matrix4(), _back = new Matrix4(), _dir = new Vector3(), _up = 
 /** From the screen of a light (x and y -1 to 1) to its shadow map (0 to 1 from the top left). */
 export const TO_MAP = new Matrix4().set(0.5, 0, 0, 0.5, 0, -0.5, 0, 0.5, 0, 0, 1, 0, 0, 0, 0, 1)
 
+/** three.js layers of things that nobody sees and that only throw shadows: CASTS into every map, CASTS_FAR not into the sharp one of the sun near the eye. */
+export const CASTS = 1, CASTS_FAR = 2
+const ALL = 1 | 1 << CASTS | 1 << CASTS_FAR
+
 export class Sun extends Object3D {
   readonly isSun = true
   readonly color: Color; intensity: number
@@ -28,7 +32,7 @@ export class Sun extends Object3D {
       r /= 1 - 1 / this.size; const texel = 2 * r / this.size; _mid.copy(_ahead).multiplyScalar(c).add(_eye).applyMatrix4(_back); _mid.x = Math.round(_mid.x / texel) * texel; _mid.y = Math.round(_mid.y / texel) * texel
       const deep = 2 * r + far + 1; _mid.z += r + far + 0.5; _mid.applyMatrix4(_turn) // what stands outside the view may cast into it
       _view.copy(_turn).setPosition(_mid).invert(); _proj.set(1 / r, 0, 0, 0, 0, 1 / r, 0, 0, 0, 0, -1 / deep, 0, 0, 0, 0, 1); this.screens[i].multiplyMatrices(_proj, _view); this.maps[i].multiplyMatrices(TO_MAP, this.screens[i])
-      this.sights[i].from(this.screens[i]); this.sights[i].mask = 3; this.sights[i].at.copy(_mid); this.sights[i].dir.copy(_dir).negate(); this.ends[i].set(0, b, b - 0.1 * (b - (i ? middle : a)), 0)
+      this.sights[i].from(this.screens[i]); this.sights[i].mask = n > 1 && !i ? ALL ^ 1 << CASTS_FAR : ALL; this.sights[i].at.copy(_mid); this.sights[i].dir.copy(_dir).negate(); this.ends[i].set(0, b, b - 0.1 * (b - (i ? middle : a)), 0)
     })
     if (n === 1) { this.maps[1].copy(this.maps[0]); this.screens[1].copy(this.screens[0]); this.ends[0].set(0, far, far * 0.9, 0); this.ends[1].set(0, far, far * 0.9, 0) }
     return n
@@ -37,5 +41,5 @@ export class Sun extends Object3D {
 /** The world as a cone light sees it. */
 export function placeCone(at: Vector3, dir: Vector3, angle: number, range: number, screen: Matrix4, map: Matrix4, sight: Sight) {
   _up.set(0, 1, 0); if (Math.abs(dir.y) > 0.99) _up.set(0, 0, 1); _turn.lookAt(_v.set(0, 0, 0), dir, _up); _view.copy(_turn).setPosition(at).invert()
-  const n = 0.08, f = Math.max(1, range), k = 1 / Math.tan(Math.min(1.5, angle * 1.02)); _proj.set(k, 0, 0, 0, 0, k, 0, 0, 0, 0, -f / (f - n), -f * n / (f - n), 0, 0, -1, 0); screen.multiplyMatrices(_proj, _view); map.multiplyMatrices(TO_MAP, screen); sight.from(screen); sight.mask = 3; sight.at.copy(at); sight.dir.copy(dir)
+  const n = 0.08, f = Math.max(1, range), k = 1 / Math.tan(Math.min(1.5, angle * 1.02)); _proj.set(k, 0, 0, 0, 0, k, 0, 0, 0, 0, -f / (f - n), -f * n / (f - n), 0, 0, -1, 0); screen.multiplyMatrices(_proj, _view); map.multiplyMatrices(TO_MAP, screen); sight.from(screen); sight.mask = ALL; sight.at.copy(at); sight.dir.copy(dir)
 }

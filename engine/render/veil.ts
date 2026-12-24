@@ -83,9 +83,8 @@ const ONE: Entity[] = [], NONE: Entity[] = []
 export const FADE = 0.28
 
 const ghosts = new WeakMap<Material, Material>()
-/** The same material for copies on their way out: every copy brings aFade, how much of its crown is left and the height above which that counts. */
+/** The same material for copies on their way out: every copy brings aFade, how much of its crown is left and the height above which that counts. Leaves go however low they hang. Where only some corners are leaves, userData.crown says in WGSL which. */
 export function fading(m: Material, fine: boolean): Material {
-  let c = ghosts.get(m); if (c) return c; c = m.clone(); c.userData = m.userData; if (fine) c.alphaToCoverage = true; hook(c, cutOut(m) ? LEAVES : CROWN)
+  let c = ghosts.get(m); if (c) return c; c = m.clone(); c.userData = m.userData; if (fine) c.alphaToCoverage = true; hook(c, { name: 'veil', flags: { FADE: 1, LEAF: String(m.userData.crown ?? cutOut(m)) } })
   m.addEventListener('dispose', () => c!.dispose()); ghosts.set(m, c); return c
 }
-const CROWN = { name: 'veil', flags: { FADE: 1 } }, LEAVES = { name: 'veil', flags: { FADE: 1, LEAF: 1 } }
