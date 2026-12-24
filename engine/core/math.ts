@@ -41,6 +41,12 @@ export function toVec(p: Place, out = new Vector3(), ground?: (x: number, z: num
   if (Number.isNaN(out.x + out.y + out.z)) fail(`${where}: the position has NaN in it (${out.x}, ${out.y}, ${out.z}).`, 'A calculation before this went wrong, often undefined + number or 0 / 0.')
   return out
 }
+/** A speed, as a vector or as [x, y, z]. Anything else stops here: a number that is none makes whatever moves by it vanish without a word. */
+export function toSpeed(v: Vector3 | [number, number, number] | { x: number; y: number; z: number }, where: string, out = new Vector3()): Vector3 {
+  const q = v as any, [x, y, z] = Array.isArray(q) ? q : [q?.x, q?.y, q?.z]
+  if (![x, y, z].every(Number.isFinite)) fail(`${where}() needs a speed in three directions, it got ${v === undefined ? 'nothing' : JSON.stringify(v)}.`, 'Give metres per second as [x, y, z] or as a vector: [0, 8, 0] is straight up.')
+  return out.set(x, y, z)
+}
 export const toColor = (c: Tint, out = new Color()) => c instanceof Color ? out.copy(c) : out.set(c as any)
 
 // ---- random numbers ----
