@@ -9,6 +9,7 @@ export interface Card {
   /** The picture quality this machine can keep up at first; what it really does is measured later. */ name: 'low' | 'medium' | 'high'
   /** There is no graphics card and the processor draws. */ software: boolean
   phone: boolean
+  /** Pictures can be packed to a quarter of their size on it, while the game loads: see pack.ts. Where the processor draws, that would take too long. */ packs: boolean
   /** Maker and family, as far as the browser tells: 'nvidia lovelace'. */ about: string
 }
 /** What the engine uses where it is there. */
@@ -18,7 +19,8 @@ const LIMITS = ['maxTextureDimension2D', 'maxTextureDimension3D', 'maxTextureArr
 let found: Card | undefined, asked: Promise<Card> | undefined
 /** The card, once openCard() has found it. */
 export function card(): Card { return found ?? fail('The graphics card has not been asked for yet.', 'Wait for openCard() first; game() does so before anything else.') }
-export const openCard = () => asked ??= open()
+/** bytes: gives a file that is packed in the page. */
+export const openCard = (bytes: (name: string) => Promise<Uint8Array>) => asked ??= open(bytes)
 
 const phoneLike = () => { const ua = navigator.userAgent; return /android|iphone|ipad|mobile/i.test(ua) || (navigator.maxTouchPoints > 2 && /mac/i.test(ua)) }
 /** How good a picture to begin with. Browsers name only the maker and the family; phones are told apart by memory and cores as well. */
@@ -28,7 +30,7 @@ function grade(vendor: string, family: string, phone: boolean, software: boolean
   if (/apple/.test(vendor)) return 'medium'
   return /adreno-[78]|immortalis|valhall|5th-gen|xclipse|rdna/.test(family + vendor) && roomy ? 'medium' : 'low'
 }
-async function open(): Promise<Card> {
+async function open(bytes: (name: string) => Promise<Uint8Array>): Promise<Card> {
   const tool: any = (globalThis as any).__GECO_TOOL ?? {}, canvas = document.createElement('canvas'), phone = phoneLike(), plain = tool.webgl || new URLSearchParams(location.search).has('webgl')
   const adapter = plain || !navigator.gpu ? null : await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }).catch(() => null)
   if (adapter) try {
@@ -37,17 +39,17 @@ async function open(): Promise<Card> {
     if (context) {
       const { vendor = '', architecture = '', description = '' } = adapter.info ?? {}, who = `${vendor} ${architecture} ${description}`.toLowerCase(), software = /swiftshader|llvmpipe|basic render|microsoft/.test(who) || !!(adapter as any).isFallbackAdapter || !!(adapter.info as any)?.isFallbackAdapter
       const format = navigator.gpu.getPreferredCanvasFormat(); context.configure({ device, format, alphaMode: 'opaque', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC })
-      listen(device); return found = { kind: 'webgpu', device, canvas, context, format, name: grade(vendor.toLowerCase(), architecture.toLowerCase(), phone, software), software, phone, about: `${vendor} ${architecture}`.trim() }
+      listen(device); const has = (f: string) => device.features.has(f as GPUFeatureName); return found = { kind: 'webgpu', device, canvas, context, format, name: grade(vendor.toLowerCase(), architecture.toLowerCase(), phone, software), software, phone, packs: (has('texture-compression-bc') || has('texture-compression-astc') && has('texture-compression-etc2')) && (!software || !!tool.pack), about: `${vendor} ${architecture}`.trim() }
     }
     device.destroy()
   } catch (e) { warn(`WebGPU is there but did not start (${(e as Error).message}).`, 'The game is drawn with WebGL2 instead.') }
-  const second = adapter ? document.createElement('canvas') : canvas, gl = standIn(second, !!tool.hold)
+  const second = adapter ? document.createElement('canvas') : canvas, gl = await standIn(second, !!tool.hold, () => bytes('wgsl'))
   if (!gl) return fail('This browser cannot draw 3D graphics: it has neither WebGPU nor WebGL2, or they are switched off.', 'Open the game in an up-to-date Chrome, Edge, Firefox or Safari, and turn on hardware acceleration.')
   const who = gl.about.toLowerCase(), software = /swiftshader|llvmpipe|software|basic render/.test(who)
-  listen(gl.device); return found = { kind: 'webgl2', device: gl.device, canvas: second, context: gl.context, format: 'rgba8unorm', name: software || phone ? 'low' : /intel/.test(who) && !/arc/.test(who) ? 'low' : 'medium', software, phone, about: gl.about }
+  listen(gl.device); return found = { kind: 'webgl2', device: gl.device, canvas: second, context: gl.context, format: 'rgba8unorm', name: software || phone ? 'low' : /intel/.test(who) && !/arc/.test(who) ? 'low' : 'medium', software, phone, packs: false, about: gl.about }
 }
 /** Mistakes that only the card sees are reported like any other. The same one again and again is told once. */
 function listen(device: GPUDevice) {
   const told = new Set<string>()
-  device.onuncapturederror = (e) => { const text = e.error.message; if (/is invalid due to a previous error|Error while parsing WGSL/.test(text)) return /* its cause is told already */; const key = text.replace(/\d+/g, '#').slice(0, 160); if (told.has(key) || told.size > 12) return; told.add(key); report(new Error(`The graphics card refused something: ${text.trim()}\n  Fix: it names the shader, picture or buffer it means. If that is one of yours, correct it; if not, it is a mistake of the engine.`)) }
+  device.onuncapturederror = (e) => { e.preventDefault?.(); const text = e.error.message; if (/is invalid due to a previous error|Error while parsing WGSL/.test(text)) return /* its cause is told already */; const key = text.replace(/\d+/g, '#').slice(0, 160); if (told.has(key) || told.size > 12) return; told.add(key); report(new Error(`The graphics card refused something: ${text.trim()}\n  Fix: it names the shader, picture or buffer it means. If that is one of yours, correct it; if not, it is a mistake of the engine.`)) }
 }

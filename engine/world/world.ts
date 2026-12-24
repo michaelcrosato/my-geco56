@@ -6,7 +6,7 @@ import type { Game, Plugin } from '../game'
 import { Entity } from '../core/entity'
 import { check, fail, pickNamed, suggest, warn } from '../core/errors'
 import { Rng, clamp, noise2, smooth, toVec, type Place, type Tint } from '../core/math'
-import { GLOBALS } from '../render/chunks'
+import { GLOBALS } from '../gpu/globals'
 import { BIOMES, type BiomeDef, type BiomeName, type WaterKind } from './biomes'
 import { GrassField, type GrassKind, type GrassLayer, type GroundSource } from './grass'
 import { Shape } from './flora'
@@ -148,7 +148,7 @@ class World extends Scenery {
   /** Where the landmarks stand. */ readonly landmarks: Landmark[] = []
   /** Objects that belong to the landscape. */ readonly root = new Object3D()
   /** Milliseconds each part took to make. */ readonly timing: Record<string, number> = {}
-  private dirty = false; private grassAmount: number; private walls: any[] = []; private quality = ''; private image?: WorldMap; private levels: number | null; /** Made of scanned things? */ readonly real: boolean = false; /** @internal has said that somebody fell under it */ told = false
+  private dirty = false; private grassAmount: number; private walls: any[] = []; private quality = ''; private image?: WorldMap; private mapped = false; private levels: number | null; /** Made of scanned things? */ readonly real: boolean = false; /** @internal has said that somebody fell under it */ told = false
 
   constructor(readonly g: Game, o: WorldOptions) {
     const real = o.style === 'real', name = o.biome ?? (real ? 'forest' : 'meadow'), painted = pickNamed(BIOMES, name, 'biome', 'g.world'), b = real ? scanned(g, name, painted) : painted, clock = () => performance.now(); let t = clock(); const lap = (n: string, k: Record<string, number>) => { const u = clock(); k[n] = Math.round((u - t) * 10) / 10; t = u }, timing: Record<string, number> = {}
@@ -345,7 +345,7 @@ class World extends Scenery {
   /** What grows at the water's edge here. */
   private grows(o: WaterOptions) { return !['lake', 'river', 'swamp', undefined].includes(o.kind) ? [] : this.def.bank ?? this.def.plants.filter((r) => r.up && r.up[0] < 0).flatMap((r) => r.what).filter((n) => /reed/.test(n)) }
   private mow(x: number, z: number, r: number, to: number) { const m = this.terrain.mask; this.terrain.each(x - r - 1.5, z - r - 1.5, x + r + 1.5, z + r + 1.5, (k, a, b) => { const d = Math.hypot(a - x, b - z); m[k * 4 + 3] = Math.round(m[k * 4 + 3] * smooth(r - 0.5, r + 1.5, d) + to * 255 * (1 - smooth(r - 0.5, r + 1.5, d))) }) }
-  private touch(shape: boolean) { this.dirty = true; this.image = undefined; if (shape) this.terrain.collide() }
+  private touch(shape: boolean) { this.dirty = true; this.mapped = false; if (shape) this.terrain.collide() }
   /** @internal */ settle() { if (!this.dirty) return; this.dirty = false; this.terrain.finish(); this.ground.paintMap(); this.shine() }
   private glowing = ''; private lamp?: NearLamp; private nearest?: Ember
   /** The glowing plant or crystal nearest to the player lights them, too. */
@@ -359,7 +359,7 @@ class World extends Scenery {
     lit(this.ground.material); lit(this.plants.stone); for (const f of this.fields) lit(f.material)
   }
   /** A picture of the world from above, for a minimap. */
-  get map(): WorldMap { this.settle(); return this.image ??= mapImage(this) }
+  get map(): WorldMap { this.settle(); if (!this.mapped) { this.mapped = true; this.image = mapImage(this, this.image) } return this.image! }
   /** @internal */ frame(eyes: Vector3[], alpha: number) {
     if (this.g.clock.tick % 16 === 0 && this.glowing !== `${waters.filter((w) => w.alive && w.look.hot && w.terrain === this.terrain).length}/${this.plants.embers.length}`) this.shine(); if (this.plants.embers.length) this.kindle().frame(this.nearest?.color ?? WHITE, (this.nearest?.power ?? 0) * 0.9)
     this.settle(); const q = this.g.render.quality.name; this.terrain.frame(eyes, q === 'low' ? 28 : q === 'medium' ? 36 : 46); this.ground.uniforms.uSeaTime.value = this.g.time - (1 - alpha) / 60
@@ -434,7 +434,6 @@ export const worldPlugin: Plugin = {
     if (!live && !loose && !waters.length && !fields.length) return
     const cams = g.render.rigs.map((r) => r.three); eyes.length = 0
     g.render.rects().forEach(([, , w, h], i) => { const c = cams[i]; if (!c) return; c.aspect = w / h; c.updateProjectionMatrix(); c.updateMatrixWorld(); eyes.push(c.position); (F[i] ??= new Frustum()).setFromProjectionMatrix(PM.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)) })
-    for (const s of (g.render as any).spots ?? []) s.shadow?.camera.layers.enable(1) // plants cast their shadows from a layer of their own
     press(g); live?.frame(eyes, alpha); (live ?? loose)?.plants.crowd.frame(cams, F, dt); if (live) for (const f of live.fields) f.frame(cams, F); for (const f of fields) f.frame(cams, F)
     if (waters.length) { ripples ??= new Ripples(g); ripples.frame(waters, dt); for (const w of waters) w.frame(alpha, ripples) }
   },
