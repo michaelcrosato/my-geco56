@@ -6,13 +6,6 @@ part('corner', /* wgsl */`
 #include globals, object
 /// The rows of the matrix that bends a corner with its bones, straight to the world.
 struct Bent { a: vec4f, b: vec4f, c: vec4f }
-#if GL && SKIN
-struct BoneList { list: array<vec4f, 1023> }
-@group(2) @binding(1) var<uniform> boneList: BoneList;
-fn bone(i: u32) -> vec4f { return boneList.list[i]; }
-#elif SKIN
-fn bone(i: u32) -> vec4f { return bones[i]; }
-#endif
 #if SKIN
 fn bent(first: f32, which: vec4u, weight: vec4f) -> Bent { var r = Bent(vec4f(0), vec4f(0), vec4f(0)); for (var i = 0; i < 4; i++) { let t = weight[i]; if (t > 0.0) { let k = u32(first) + which[i] * 3u; r.a += bone(k) * t; r.b += bone(k + 1u) * t; r.c += bone(k + 2u) * t; } } return r; }
 #endif
@@ -20,7 +13,7 @@ fn bent(first: f32, which: vec4u, weight: vec4f) -> Bent { var r = Bent(vec4f(0)
 
 export const SURFACE = /* wgsl */`
 diagnostic(off, derivative_uniformity);
-#include globals, object, corner, dress, maths, shade, paint, cover, wind
+#include globals, object, corner, maths, shade, paint, cover, wind
 //!material
 struct In {
   position: vec3f,
@@ -46,7 +39,7 @@ struct In {
 #if COPY_COLOR
   instanceColor: vec3f,
 #endif
-#if (COPIES || POINTS) && !GL
+#if COPIES || POINTS
   slot: u32,
 #endif
 #if WIND
@@ -72,9 +65,7 @@ struct Vary {
 
 @vertex fn corner(in: In, @builtin(instance_index) copy: u32, @builtin(vertex_index) vertex: u32) -> Vary {
   var v: Vary;
-#if GL
-  let id = 0u;
-#elif COPIES || POINTS
+#if COPIES || POINTS
   let id = in.slot;
 #else
   let id = copy;
@@ -278,18 +269,7 @@ struct Out { @location(0) color: vec4f, @builtin(sample_mask) mask: u32 }
 #endif
 `
 
-part('dress', /* wgsl */`
-#include object
-#if GL
-fn tintOf(i: u32) -> vec4f { return theObj.tint; }
-fn flashOf(i: u32) -> vec4f { return theObj.flash; }
-fn moreOf(i: u32) -> vec4f { return theObj.more; }
-#else
-fn tintOf(i: u32) -> vec4f { return objs[i].tint; }
-fn flashOf(i: u32) -> vec4f { return objs[i].flash; }
-fn moreOf(i: u32) -> vec4f { return objs[i].more; }
-#endif
-`)
+part('dress', '#include object')
 
 /** Age: bleached and flaking paint, streaks, dirt at its foot, moss on top and rust on metal. A hook at //!worn. */
 export const WEAR = /* wgsl */`
