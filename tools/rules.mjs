@@ -1,6 +1,8 @@
 // What the rules of the engine may not look at: the camera, the picture quality, the screen, clocks, the page, and things as they are
 // drawn. Every machine has its own of these, so a rule that reads one makes online games drift apart. This walks from everything that
 // runs in steps (tick, update, timers, events, what a player uses) through all that it calls and lists where it comes to such a name.
+// Inside the motion system (engine/char/motion) it also guards the border between rules and looks: rules import and call no look, and a
+// look changes nothing that a rule could read and tells nobody anything. Only the cue lies between them.
 //   node tools/rules.mjs         every place that is not known to be harmless
 //   node tools/rules.mjs --all   those as well, with the way there
 import fs from 'node:fs'
@@ -11,13 +13,19 @@ import { ROOT } from './build.mjs'
 const LOOKS = new RegExp(`^engine/(${[
   'render/', 'audio/', 'ui/', 'input/', 'net/', 'generated/', 'fx/', 'core/(loading|device|save|assets|time)[.]ts',
   'kit/(cues|dread|view|arms|sheet|plan|inside)[.]ts', // marks and sounds of danger, dizziness, the hands before the eyes, paper, the inside of a hiding place
-  'kit/garage/', 'kit/(rhythm|race|battle)/hud[.]ts', 'kit/town/display[.]ts', 'char/(veil|perch)[.]ts', 'world/sky/(weather|heavens)[.]ts', 'world/level/(fit|mesh|doors)[.]ts',
+  'kit/garage/', 'kit/(rhythm|race|battle)/hud[.]ts', 'kit/town/display[.]ts', 'char/(veil|perch)[.]ts', 'char/motion/(show-today|clips|gaits|stances|pose|join|poser|limbs|springs|habits)[.]ts', 'world/sky/(weather|heavens)[.]ts', 'world/level/(fit|mesh|doors)[.]ts',
 ].join('|')})`)
+/** In the motion system a file is either a look or a rule: whatever LOOKS does not name there is one, with every function in it. */
+const MOTION = /^engine\/char\/motion\//, isLook = (file) => MOTION.test(file) && LOOKS.test(file), isRule = (file) => MOTION.test(file) && !LOOKS.test(file)
+/** What only rules do: calls by name, and values of bodies and games that a look may read and never write. */
+const DOES = /^(emit|hurt|heal|die|push|play|stop|strike|stun|jumpUp|dash|move|jump|leap|jolt|step|tell|remove|revive|attach|addTag|removeTag|possess|after|every|tween|wait|setRot|face)$/
+const BODIES = /^engine\/(game|core\/(entity|time)|physics\/physics|char\/(character|creature|creature-walk|hero|skills|controller|nerves|anim|motion\/(cue|halves)))[.]ts$/, OWNED = /^(pos|vel|quat|scale|wish|wallNormal|normal|carry)$/
+const CHANGES = /^(set|setX|setY|setZ|setScalar|copy|add|addScalar|addVectors|addScaledVector|sub|subVectors|multiply|multiplyScalar|divide|divideScalar|lerp|lerpVectors|normalize|negate|applyQuaternion|applyMatrix4|clampLength|fromArray|premultiply|slerp|slerpQuaternions|setFromAxisAngle|identity|invert|push|splice|pop|shift)$/
 /** Places that rules come to and that may look all the same, and why: a file with a function in it (and what it reads, if only that is harmless), or with * for all of it. */
 export const MAY = {
   'game.ts go': 'fades by the clock on the wall when the game stands still; online the steps decide', 'game.ts run': 'only tools call it', 'game.ts settle': 'only for tools: waits for files',
   // people
-  'char/character.ts new': 'measures the model before anything moves', 'char/character.ts hands': 'measures a pose of its own', 'char/character.ts part': 'the place of a hand, for effects', 'char/character.ts possess': 'the view it has just been given, alike everywhere',
+  'char/character.ts _move look:count': 'today\'s mix of loops counts in steps; nothing comes back', 'char/character.ts new': 'measures the model before anything moves', 'char/character.ts hands': 'measures a pose of its own', 'char/character.ts part': 'the place of a hand, for effects', 'char/character.ts possess': 'the view it has just been given, alike everywhere',
   'char/anim.ts new': 'measures the skeleton at rest', 'char/hero.ts *': 'measures the model before anything moves', 'char/lively.ts new': 'measures the model before anything moves', 'char/skills.ts new': 'an option of the game, no camera', 'physics/physics.ts shapesOf': 'the shape of a model, measured from its own middle',
   // fights and fear
   'kit/combat.ts sceneStart': 'how red the picture gets', 'kit/combat.ts respawn': 'turns the own camera', 'kit/deeds.ts deedsStart': 'a count and a cross on the display, and a shake', 'kit/deeds.ts wounded': 'where a wound is painted', 'kit/falls.ts tick': 'whose camera cuts', 'kit/point.ts give': 'turns the own camera',
@@ -43,9 +51,10 @@ const DRAWS = /^(frame|draw|_frame|_place|sceneEnd|undo)$/
 const LATER = /^(frame|requestAnimationFrame|addEventListener|setTimeout|setInterval|later|onBeforeRender|ResizeObserver|onEnd)$/
 const PICTURE_EVENTS = /^(view|device|controls|controller|resize|quality|pause|resume|join|leave)$/
 /** Looks at something that every machine has for itself? Gives its name. */
-function own(ts, n) {
+function own(ts, n, file) {
   if (ts.isPropertyAccessExpression(n)) {
     const k = n.name.text, of = n.expression.getText(), up = n.parent
+    if (isRule(file) && /^(bones|pivot|matrices|seen|levels|extra|far|_look)$/.test(k)) return 'drawn:' + k
     if (/^(yaw|pitch|mode|forward|three|pos|target|right)$/.test(k) && /(\bcamera|\brig|\bcam|rigs\[[^\]]*\])\??$/.test(of) && !(ts.isBinaryExpression(up) && up.left === n && up.operatorToken.kind === ts.SyntaxKind.EqualsToken)) return 'camera.' + k
     if (k === 'quality' && /render$/.test(of)) return /^\.name === 'low' && !g\.net\?\.enabled/.test(n.getSourceFile().text.slice(n.getEnd(), n.getEnd() + 50)) ? undefined /* online all are alike */ : 'quality'
     if (/^(width|height)$/.test(k) && /render$/.test(of)) return 'render.' + k
@@ -65,7 +74,19 @@ export async function scan(edit) {
   const how = { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler, allowImportingTsExtensions: true, noEmit: true, skipLibCheck: true, strict: true }, host = ts.createCompilerHost(how, true), read = host.readFile
   if (edit) { host.readFile = (f) => { const t = read(f); return t === undefined ? t : edit(path.relative(ROOT, f).replaceAll('\\', '/'), t) }; const source = host.getSourceFile; host.getSourceFile = (f, v, e) => /\/engine\/(?!generated)/.test(f.replaceAll('\\', '/')) ? ts.createSourceFile(f, host.readFile(f), v, true) : source.call(host, f, v, e) }
   const program = ts.createProgram(walk(path.join(ROOT, 'engine')), how, host), ck = program.getTypeChecker()
-  const nodes = new Map(), begin = []
+  const nodes = new Map(), begin = [], out = [], at = (d) => path.relative(ROOT, d.getSourceFile().fileName).replaceAll('\\', '/')
+  const note = (n, what, name, way) => { const s = n.getSourceFile(), p = s.getLineAndCharacterOfPosition(n.getStart()); out.push({ file: at(n), line: p.line + 1, col: p.character + 1, in: name, what, way, text: s.text.slice(Math.max(0, n.getStart() - 60), n.getEnd() + 50).replace(/\s+/g, ' ') }) }
+  /** The border of the motion system, file by file: what a rule imports, what a look does. */
+  const border = (s, file) => {
+    if (isRule(file)) for (const n of s.statements) if (ts.isImportDeclaration(n) && !n.importClause?.isTypeOnly && !(n.importClause?.namedBindings?.elements?.length && !n.importClause.name && n.importClause.namedBindings.elements.every((x) => x.isTypeOnly))) { const to = ck.getSymbolAtLocation(n.moduleSpecifier)?.declarations?.[0]; if (to && isLook(at(to))) note(n, 'look:' + path.basename(at(to), '.ts'), 'import', file) }
+    if (!isLook(file)) return; const theirs = (n) => ck.getSymbolAtLocation(n.name)?.declarations?.some((d) => BODIES.test(at(d))), where = (n) => { while (n && !ts.isFunctionLike(n)) n = n.parent; return n ? nameOf(n) || where(n.parent) : '' }
+    const see = (n) => {
+      if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression)) { const f = n.expression, of = f.expression; if (DOES.test(f.name.text) && theirs(f)) note(n, 'does:' + f.name.text, where(n), file); else if (CHANGES.test(f.name.text) && ts.isPropertyAccessExpression(of) && (OWNED.test(of.name.text) || of.name.text === 'actions') && theirs(of)) note(n, `writes:${of.name.text}`, where(n), file) }
+      let to = ts.isBinaryExpression(n) && n.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && n.operatorToken.kind <= ts.SyntaxKind.LastAssignment ? n.left : (ts.isPrefixUnaryExpression(n) || ts.isPostfixUnaryExpression(n)) && /^(\+\+|--)$/.test(ts.tokenToString(n.operator)) ? n.operand : undefined
+      if (to && ts.isPropertyAccessExpression(to)) { if (/\bmodel[.]visible$/.test(to.getText())) note(n, 'writes:model.visible', where(n), file); if (ts.isPropertyAccessExpression(to.expression) && OWNED.test(to.expression.name.text)) to = to.expression; if (theirs(to) && !/^engine\/char\/anim[.]ts$/.test(at(ck.getSymbolAtLocation(to.name).declarations[0]))) note(n, 'writes:' + to.name.text, where(n), file) }
+      ts.forEachChild(n, see)
+    }; ts.forEachChild(s, see)
+  }
   const nameOf = (f) => { const p = f.parent; return ts.isConstructorDeclaration(f) ? 'new' : f.name?.getText() ?? (p && (ts.isPropertyAssignment(p) || ts.isVariableDeclaration(p) || ts.isPropertyDeclaration(p)) ? p.name.getText() : p && ts.isBinaryExpression(p) && ts.isPropertyAccessExpression(p.left) ? p.left.name.text : '') }
   /** Is the function handed to somebody who runs it while drawing? 'step' if a step runs it, '' if whoever holds it does. */
   const handed = (f) => {
@@ -85,9 +106,9 @@ export async function scan(edit) {
         const x = visit(n, file), h = handed(n), named = nameOf(n); if (h === 'draw' || DRAWS.test(named)) return
         x.inner = true; x.up = me; if (h || !named || BEGIN.test(named)) me.calls.add(n); return
       }
-      offer(n); const w = own(ts, n); if (w) me.reads.push({ what: w, n })
+      offer(n); const w = own(ts, n, file); if (w) me.reads.push({ what: w, n })
       if (ts.isCallExpression(n) || ts.isNewExpression(n)) {
-        const d = ck.getResolvedSignature(n)?.declaration; if (d) me.calls.add(d)
+        const d = ck.getResolvedSignature(n)?.declaration; if (d) me.calls.add(d); if (d && !isLook(file) && (isLook(at(d)) || d.parent?.name?.text === 'Look' && /halves[.]ts$/.test(at(d)))) me.reads.push({ what: 'look:' + (ts.isConstructorDeclaration(d) ? 'new' : d.name?.getText() ?? 'call'), n })
         let s = ck.getSymbolAtLocation(ts.isPropertyAccessExpression(n.expression) ? n.expression.name : n.expression); if (s?.flags & ts.SymbolFlags.Alias) s = ck.getAliasedSymbol(s); for (const d of s?.declarations ?? []) { me.calls.add(d); if (d.initializer) me.calls.add(d.initializer) }
       } else if (ts.isPropertyAccessExpression(n)) { const s = ck.getSymbolAtLocation(n.name); for (const d of s?.declarations ?? []) if (ts.isGetAccessor(d)) me.calls.add(d) }
       ts.forEachChild(n, look)
@@ -96,17 +117,17 @@ export async function scan(edit) {
   }
   for (const s of program.getSourceFiles()) {
     const file = path.relative(ROOT, s.fileName).replaceAll('\\', '/'); if (!file.startsWith('engine/') || s.isDeclarationFile || /^engine\/generated/.test(file)) continue
-    const top = (n) => { if (ts.isFunctionLike(n)) visit(n, file); else ts.forEachChild(n, top) }; ts.forEachChild(s, top)
+    border(s, file); const top = (n) => { if (ts.isFunctionLike(n)) visit(n, file); else ts.forEachChild(n, top) }; ts.forEachChild(s, top)
   }
-  for (const x of nodes.values()) if (!LOOKS.test(x.file) && (BEGIN.test(x.name) || handed(x.f) === 'step' || calls.has(x.f))) begin.push(x)
+  for (const x of nodes.values()) if (!LOOKS.test(x.file) && (BEGIN.test(x.name) || handed(x.f) === 'step' || calls.has(x.f) || isRule(x.file))) begin.push(x)
   const from = new Map(begin.map((x) => [x, undefined])), todo = [...begin]
   for (let x; (x = todo.pop());) for (const d of x.calls) { const y = nodes.get(d); if (y && !from.has(y) && !LOOKS.test(y.file) && !DRAWS.test(y.name)) { from.set(y, x); todo.push(y) } }
-  const out = []; for (const [x] of from) for (const r of x.reads) {
-    const s = x.f.getSourceFile(), p = s.getLineAndCharacterOfPosition(r.n.getStart()); let k = x, name = x.name; while (!name && k.up) { k = k.up; name = k.name } const way = []; for (let q = x; q && way.length < 6; q = from.get(q)) way.push(`${path.basename(q.file, '.ts')}.${q.name || '()'}`)
-    out.push({ file: x.file, line: p.line + 1, col: p.character + 1, in: name, what: r.what, way: way.join(' < '), text: s.text.slice(Math.max(0, r.n.getStart() - 60), r.n.getEnd() + 50).replace(/\s+/g, ' ') })
-  }
+  for (const [x] of from) for (const r of x.reads) { let k = x, name = x.name; while (!name && k.up) { k = k.up; name = k.name } const way = []; for (let q = x; q && way.length < 6; q = from.get(q)) way.push(`${path.basename(q.file, '.ts')}.${q.name || '()'}`); note(r.n, r.what, name, way.join(' < ')) }
   return out
 }
+/** What is wrong with a place, and what to do about it. */
+export const said = ({ what }) => /^(does|writes):/.test(what) ? `a look ${what.replace(/^does:(.*)/, 'calls $1()').replace(':', ' ')}. Looks run in frames, on every machine at other moments: what moves somebody, or what a game can hear, belongs into a rule, and comes to the look by the cue`
+  : /^look:/.test(what) ? `a rule goes to the look (${what.slice(5)}). Rules know nothing of the picture: write into the cue what it needs, and keep what both need in a file of the rules` : `a rule reads ${what}. A rule has p.input.yaw, pitch and view, g.time, e.pos and e._true()`
 /** Those that nobody has looked at, and entries of the list that lead nowhere any more. */
 export function strange(found) {
   const keys = (r) => [`${r.file.slice(7)} ${r.in}`, `${r.file.slice(7)} *`, `${r.file.slice(7)} ${r.in} ${r.what}`], seen = new Set(found.flatMap(keys))
@@ -114,6 +135,6 @@ export function strange(found) {
 }
 if (import.meta.filename === process.argv[1]) {
   const all = process.argv.includes('--all'), found = await scan(), { places, stale } = strange(found)
-  for (const r of all ? found : places) console.log(`${r.what} read by a rule, at ${r.file}:${r.line}:${r.col} in ${r.in}()\n    ${r.text}\n    ${r.way}`)
+  for (const r of all ? found : places) console.log(`${r.file}:${r.line}:${r.col} in ${r.in}(): ${said(r)}.\n    ${r.text}\n    ${r.way}`)
   for (const k of stale) console.log(`Not there any more, take it out of MAY: ${k}`); if (!all && !places.length) console.log('No rule looks at what differs between machines.'); process.exitCode = places.length || stale.length ? 1 : 0
 }

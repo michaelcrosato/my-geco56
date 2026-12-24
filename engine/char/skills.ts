@@ -116,6 +116,11 @@ export class Skills implements SkillsOptions {
   }
   /** @internal Balls and those that hover have no use for walls and ledges. */ get floats() { const o = (this.e as any).walker?.o; return !!o && (o.ball || o.hover > 0) }
   /** @internal The way up along the rope it hangs on, for show. */ _up(out: Vector3) { const w = this.climb?.swing; return w ? out.set(-Math.sin(w.x), Math.sqrt(Math.max(0.05, 1 - Math.sin(w.x) ** 2 - Math.sin(w.z) ** 2)), -Math.sin(w.z)) : out.set(0, 1, 0) }
+  /** @internal The edge its hands are on: fills in the place between them and the way out of the wall, and gives what it belongs to (null: nobody). undefined: it holds on to none. */
+  _edge(at: Vector3, out: Vector3): Entity | null | undefined {
+    if (this.state !== 'hang' && (this.state !== 'pull' || this.t > this.span * 0.6)) return undefined; const e = this.e, n = this.n, k = e.radius * 0.96
+    out.copy(n); at.set(e.pos.x - n.x * k, this.s, e.pos.z - n.z * k); return this.host ?? null
+  }
   /** Lets go of whatever it holds on to. */
   stop() { if (this.state) this.set('') }
   private set(s: Doing | '') {

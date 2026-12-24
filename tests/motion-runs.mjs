@@ -20,7 +20,7 @@ const at = (t, way, hold = [], press = [], more = {}) => [t, { ...(way ? { dir: 
 /** The same as the stick has it, for side views. */
 const stick = (t, move, hold = [], press = []) => [t, { move, hold, press }]
 
-/** name: what the game is, what is pressed when, and for how many seconds. dry: the same rules must come out when nothing is drawn. */
+/** name: what the game is, what is pressed when, and for how many seconds. dry: the same rules must come out when nothing is drawn. Pictures are coarse unless tool asks for fine ones. */
 export const RUNS = {
   // On foot with keys, seen from behind: half a stick, runs, turns, stops, stairs, ramps, posts, every jump, a roll, falls, a lift, a belt.
   hero: { seconds: 30, dry: true, config: ALL, code: `${PLACE}
@@ -37,6 +37,13 @@ export const RUNS = {
     g.after(4, () => a.alive && a.strike({ damage: 12 })); g.after(6, () => h.push(new THREE.Vector3(3, 5, -2))); g.after(8, () => h.stun(0.7)); g.after(10, () => { void h.play('wave', { upper: true }); h.look(b) }); g.after(11, () => h.talk(1.2)); g.after(12, () => { h.rest = 'guard'; void h.play('cheer', { at: [[0.3, () => h.jumpUp(0.6)]] }) }); g.after(13, () => { h.feel('smile'); h.look() })
     g.after(14, () => h.hurt(10, { from: a.alive ? a : b })); g.after(15, () => h.hurt(60, { from: b, push: 6 })); g.after(17, () => { h.pace = 0.6; h.dash({ speed: 11, seconds: 0.3, move: 'dodge', safe: 0.2 }) }); g.after(18.5, () => { h.pace = 1; h.die() }); g.after(20.5, () => h.revive(80)); g.after(21, () => { h.steers = false; h.move({ x: 0.7, z: -0.2 }, true) }); g.after(22, () => { h.steers = true }); g.after(23, () => { h.hold('left'); h.hold('right', 'toy_axe_hand'); h.rest = 'idle' })`,
     keys: [at(0.3, O, [], ['attack']), at(0.8, O, [], ['attack']), at(1.3, N, [], ['attack']), at(2, O, [], ['heavy']), at(3, O, ['block']), at(5, O, [], ['lock']), at(5.4, E), at(6.4, W), at(7, O, [], ['lock']), at(7.4, N, ['sprint']), at(8.2, N), at(10, [0, 0.4]), at(12, O), at(15.5, S), at(19, N), at(22, N), at(23, E, [], ['attack']), at(24, O, ['block']), at(24.6, S, ['block'])] },
+
+  // Seen finely: feet find steps, slopes and stones, which a poor picture leaves out.
+  fine: { seconds: 14, tool: { quality: 'high' }, config: ALL, code: `${PLACE}
+    for (let i = 0; i < 6; i++) box(0, 0, 3 + i * 0.5, 5, 0.17 * (i + 1), 0.5); g.ramp({ pos: [6, 0.75, 4], size: [3, 1.5, 5] }); for (const [x, z, y] of [[-4, 3, 0.2], [-3.7, 3.5, 0.12], [-4.4, 3.4, 0.28], [-5, 3, 0.1]]) box(x, 0, z, 0.5, y, 0.5)
+    const h = g.state.hero = g.character('ranger_f', { pos: [0, 1.9], control: true, ${TODAY} camera: { mode: 'third', yaw: 0 }, hp: 100 }), c = (n: string, p: number[], o: any = {}) => g.character(n, { pos: p, ...o }); c('real_nurse_f', [6, 1.2, 3.6], { rot: 1.2 }); c('toy_knight', [-4.2, 0.4, 3.2], { rot: 2.6 }); c('real_gaunt', [1.6, 0.6, 4.4], { rot: 0.4 }); const w = c('mage_f', [5.6, 0.5, 2]); w.update = () => { w.move({ x: 0.1, z: Math.sin(g.time * 1.3) * 0.8 }, false) }
+    g.after(7, () => { h.pos.set(-4.4, 0.4, 2.2); h.vel.set(0, 0, 0); h._snap() }); g.after(10.5, () => { h.pos.set(6.4, 0.6, 1.6); h.vel.set(0, 0, 0); h._snap() })`,
+    keys: [at(0.3, [0, 0.5]), at(1.6, O), at(2.4, [0, 0.4]), at(3.2, O), at(4, [0.45, 0.1]), at(5, O), at(5.6, [0, -0.45]), at(6.4, O), at(7.1, [0, 0.45]), at(7.7, O), at(8.4, [0.3, 0.4]), at(9.2, O, ['crouch']), at(10.6, [0, 0.5]), at(12, O)] },
 
   // The six skills and what they are used on, seen from behind.
   skills: { seconds: 34, dry: true, config: ALL, code: `${PLACE}
@@ -102,7 +109,7 @@ export const RUNS = {
 }
 
 /** Runs inside the page. Plays the keys and turns every bit of what the rules know, and of what is drawn, into one number for each half second. */
-const film = async (g, { keys, seconds, dry, full }) => {
+export const film = async (g, { keys, seconds, dry, full }) => {
   const F = new Float64Array(1), U = new Uint32Array(F.buffer), lane = () => ({ a: 0x51f15e, b: 0x2c1b3c6d, n: 0, rows: [] }), R = lane(), L = lane(), out = { rules: [], look: [], way: [] }, trace = []
   const mix = (l, x) => { l.a = Math.imul(l.a ^ x, 0x9e3779b1); l.a ^= l.a >>> 15; l.b = Math.imul((l.b ^ x) + l.a | 0, 0x85ebca6b); l.b ^= l.b >>> 13 }
   const note = (l, k, v) => { if (full && l === R) l.rows.push(k + '=' + v); if (typeof v === 'number') { F[0] = v; mix(l, U[0]); mix(l, U[1]) } else if (typeof v === 'string') { mix(l, v.length); for (let i = 0; i < v.length; i++) mix(l, v.charCodeAt(i)) } else mix(l, v === undefined ? 11 : v === null ? 12 : v === true ? 13 : v === false ? 14 : 15) }
@@ -134,7 +141,7 @@ const film = async (g, { keys, seconds, dry, full }) => {
   g._emit = say; return { ...out, trace }
 }
 
-/** Plays a run. dry: without a single picture. full: gives every value of every step as well, to find where two differ. */
-export async function run(name, { dry = false, full = false } = {}) {
-  const r = RUNS[name], s = await play(r.code, { config: r.config }), out = await s.eval(film, { keys: r.keys, seconds: r.seconds, dry, full }), errors = await s.errors(); await s.close(); return { ...out, errors }
+/** Plays a run. dry: without a single picture. full: gives every value of every step as well, to find where two differ. tool: more for the page, as { motion: 'look' }. */
+export async function run(name, { dry = false, full = false, tool } = {}) {
+  const r = RUNS[name], s = await play(r.code, { config: r.config, tool: { ...r.tool, ...tool } }), out = await s.eval(film, { keys: r.keys, seconds: r.seconds, dry, full }), errors = await s.errors(); await s.close(); return { ...out, errors }
 }
