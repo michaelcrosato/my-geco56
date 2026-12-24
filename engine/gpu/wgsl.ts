@@ -93,6 +93,6 @@ const fieldsOf = (body: string, where: string) => body.replace(/\/\/.*$/gm, '').
 export function number(code: string, where: string): { code: string; attrs: Attr[] } {
   let attrs: Attr[] = []
   code = code.replace(/struct\s+In\s*\{([^}]*)\}/, (_, body: string) => { attrs = fieldsOf(body, where).map(({ name, type }) => ({ name, type })); return `struct In {\n${attrs.map((x, i) => `  @location(${i}) ${x.name}: ${x.type},`).join('\n')}\n}` })
-  code = code.replace(/struct\s+Vary\s*\{([^}]*)\}/, (_, body: string) => `struct Vary {\n  @builtin(position) clip: vec4f,\n${fieldsOf(body, where).map((x, i) => `  @location(${i}) ${/@flat/.test(x.tags) || /^([iu]32|vec\d<?[iu])/.test(x.type) ? '@interpolate(flat, either) ' : ''}${x.name}: ${x.type},`).join('\n')}\n}`)
+  code = code.replace(/struct\s+Vary\s*\{([^}]*)\}/, (_, body: string) => `struct Vary {\n  @builtin(position) @invariant clip: vec4f,\n${fieldsOf(body, where).map((x, i) => `  @location(${i}) ${/@flat/.test(x.tags) || /^([iu]32|vec\d<?[iu])/.test(x.type) ? '@interpolate(flat, either) ' : ''}${x.name}: ${x.type},`).join('\n')}\n}`)
   return { code, attrs }
 }

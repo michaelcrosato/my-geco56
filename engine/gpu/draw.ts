@@ -3,7 +3,7 @@
 import { Matrix4, Object3D, Sphere, Vector3, Vector4, type BatchedMesh, type BufferGeometry, type Camera, type InstancedMesh, type Light, type Material, type Matrix4 as M4, type Mesh, type Skeleton, type SkinnedMesh } from 'three'
 import type { EyeValues } from './globals'
 import { OBJ, type Canvas, type Gpu, type Pipe } from './gpu'
-import type { Dress, Way, Wearer } from './shader'
+import { Shader, type Dress, type Way, type Wearer } from './shader'
 import { layoutOf, type Shape, type Stream } from './shapes'
 
 /** What a thing wears besides its material: another colour, a flash, light of its own. Several meshes may share one. Put it on a mesh as mesh.paint. */
@@ -11,6 +11,12 @@ export interface Paint { tint?: Vector4; flash?: Vector4; fill?: number; color?:
 interface Rec { m: Material; group: number; way: Way; on: number; dress: Dress; ds: number; shape: Shape; ss: number; wear: string; pipe: Pipe; vb: (GPUBuffer | null)[]; order: number; wire?: { buffer: GPUBuffer; count: number }; far: number; of: Thing; swap: boolean }
 /** The copies of a batch that an eye sees. runs: of which shape, where their numbers begin in the list of the card, how many. */
 interface Flock { frame: number; sight?: Sight; back: boolean; /** Metres to the nearest. */ near: number; runs: number[] }
+/** What a batch of walls wears while only its depth is laid down. */
+const BARE = new Shader({ name: 'depth of walls', colorWrite: false, code: /* wgsl */`#include object
+struct In { position: vec3f }
+struct Vary { }
+@vertex fn corner(in: In, @builtin(instance_index) copy: u32) -> Vary { var v: Vary; v.clip = g.viewProj * vec4f(place(thing(copyAt(copy)), in.position), 1); return v; }
+@fragment fn paint(v: Vary) -> @location(0) vec4f { return vec4f(0); }` })
 let made = 0
 class Thing {
   slot = -1; n = 1; seen = 0; fresh = 0; readonly ball = new Sphere(); mirrored = false; recs: Rec[] = []; wear: Wearer = { key: '', flags: {} }; wearOf = ''; bones = -1; boneCount = 0; late = false; extra: Stream[] = []; streams: Stream[] = []; geo: BufferGeometry | null = null
@@ -135,15 +141,16 @@ export class Drawer {
   /** Asks for the shaders of all that is there, in sight or not. */
   ready(solid: On, late: On, shadows: GPUTextureFormat[]) {
     const dark = shadows.map((f) => this.on({ w: 1, h: 1, colors: [], fine: [], formats: [], depthFormat: f, samples: 1 }))
-    for (const t of this.things) for (const [i, m] of (Array.isArray((t.o as any).material) ? (t.o as any).material : [(t.o as any).material]).entries()) { if (!m) continue; const g = Array.isArray((t.o as any).material) ? i : -1, after = t.late || m.transparent || !!m.userData.late; this.rec(t, m, g, after ? 'late' : 'solid', after ? late : solid); if (t.o.castShadow && (!after || m.userData.casts)) for (const d of dark) this.rec(t, m, g, 'shadow', d) }
+    for (const t of this.things) for (const [i, m] of (Array.isArray((t.o as any).material) ? (t.o as any).material : [(t.o as any).material]).entries()) { if (!m) continue; const g = Array.isArray((t.o as any).material) ? i : -1, after = t.late || m.transparent || !!m.userData.late, wall = (t.o as any).wall; if (wall) this.rec(t, BARE, -1, 'first', solid); this.rec(t, m, g, after ? 'late' : wall ? 'last' : 'solid', after ? late : solid); if (t.o.castShadow && (!after || m.userData.casts)) for (const d of dark) this.rec(t, m, g, 'shadow', d) }
   }
   private list: Rec[] = []
-  /** Everything of one way that an eye sees, in the order in which it is best drawn. */
+  /** Everything of one way that an eye sees, in the order in which it is best drawn. A batch with wall = true, large and simple shapes behind which most of the others hide, lays down its depth first and gets its colour last: so what cannot be seen is not worked out. */
   pick(way: Way, sight: Sight, on: On, want?: (o: Object3D) => boolean, all = false): Rec[] {
     const list = this.list; list.length = 0; const { at, dir } = sight; this.seen = 0
     for (const t of this.things) {
       const o = t.o as any, ms = o.material; if (!(o.layers.mask & sight.mask) || way === 'shadow' && !all && !o.castShadow || want && !want(o) || empty(o.geometry)) continue
-      if (o.isBatchedMesh) { if (goes(t, ms, way)) { const f = this.flock(t, o, sight, way); if (f.runs.length) { this.seen++; this.add(t, ms, -1, way, on, f.near) } } continue }
+      if (way === 'first' && !o.wall) continue
+      if (o.isBatchedMesh) { if (goes(t, ms, way)) { const f = this.flock(t, o, sight, way); if (f.runs.length) { this.seen++; this.add(t, way === 'first' ? BARE : ms, -1, way === 'solid' && o.wall ? 'last' : way, on, f.near) } } continue }
       const b = t.bound(); if (b && !sight.sees(b.center.x, b.center.y, b.center.z, b.radius)) continue; this.seen++
       const far = b ? (b.center.x - at.x) * dir.x + (b.center.y - at.y) * dir.y + (b.center.z - at.z) * dir.z - (way === 'late' ? 0 : b.radius) : 0
       if (Array.isArray(ms)) { const G = o.geometry.groups; for (let i = 0; i < G.length; i++) { const m = ms[G[i].materialIndex]; if (m) this.add(t, m, i, way, on, far) } } else if (ms) this.add(t, ms, -1, way, on, far)
@@ -151,7 +158,7 @@ export class Drawer {
     if (way === 'late') list.sort((a, b) => a.of.o.renderOrder - b.of.o.renderOrder || b.far - a.far || a.of.born - b.of.born)
     else if (way === 'shadow') list.sort((a, b) => a.order - b.order)
     // near things first, so that they hide what is behind them; within a distance whatever shares its shader stays together
-    else list.sort((a, b) => a.of.o.renderOrder - b.of.o.renderOrder || bucket(a.far) - bucket(b.far) || a.order - b.order || a.dress.stamp - b.dress.stamp)
+    else list.sort((a, b) => +(a.way === 'last') - +(b.way === 'last') || a.of.o.renderOrder - b.of.o.renderOrder || bucket(a.far) - bucket(b.far) || a.order - b.order || a.dress.stamp - b.dress.stamp)
     return list
   }
   private add(t: Thing, m: Material, group: number, way: Way, on: On, far: number) { if (!goes(t, m, way)) return; const r = this.rec(t, m, group, way, on); if (r) { r.far = far; this.list.push(r) } }

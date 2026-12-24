@@ -5,6 +5,7 @@ import { boxGeometry } from '../props'
 import { hook } from '../../gpu/shader'
 import { partsOf, type Part } from '../../render/batch'
 import type { Surf, Surfaces } from './surface'
+import { LV } from './wgsl'
 
 export type P3 = [number, number, number]
 const WHITE = new Color(1, 1, 1), _v = new Vector3(), _q = new Quaternion(), _e = new Euler(), _m = new Matrix4(), _one = new Vector3(1, 1, 1), _s = new Sphere(), _b = new Box3()
@@ -34,7 +35,7 @@ export interface PutOptions { /** Room it is hidden with. -1 is never hidden. */
 /** Everything in a level that never moves. */
 export class Stills {
   private sheets = new Map<string, { s: Sheet; mat: Material; room: number; top: boolean; cast: boolean; tint?: Color }>(); private list: Still[] = []; private shapes = new Map<string, Shape3[]>(); private boxes = new Map<string, BufferGeometry>()
-  readonly root = new Object3D(); private drawn: { mesh: BatchedMesh; items: { id: number; still: Still; geo: number[]; lod: number; r: number; x: number; y: number; z: number; shown: boolean }[]; top: boolean }[] = []; private turn = 0
+  readonly root = new Object3D(); private drawn: { mesh: BatchedMesh; items: { id: number; still: Still; geo: number[]; lod: number; r: number; x: number; y: number; z: number; shown: boolean }[]; top: boolean; wall: boolean }[] = []; private turn = 0
   /** Windows and signs of towns, which shine at night. */ readonly lit: any[] = []
   /** Triangles in the nearest shapes of everything. */ tris = 0; /** Is there a sun that throws shadows? */ sun = true
   constructor(readonly g: Game, readonly surfaces: Surfaces) { this.root.name = 'level'; this.root.matrixAutoUpdate = false }
@@ -66,20 +67,22 @@ export class Stills {
     const groups = new Map<string, Still[]>(); for (const s of this.list) { const k = `${kin(s.shape.mat)}|${s.top}|${s.cast && this.sun}`, l = groups.get(k); l ? l.push(s) : groups.set(k, [s]) }
     for (const list of groups.values()) {
       let mat = family(list.map((s) => s.shape.mat)); if (this.sun && (mat as any).emissiveMap) { mat = mat.clone(); mat.userData.glow = (mat as any).emissiveIntensity; this.lit.push(mat) } const geos = new Map<BufferGeometry, number>(); let nv = 0, ni = 0; for (const s of list) for (const g of s.shape.lods) if (!geos.has(g)) { tone(g, (mat as any).vertexColors); geos.set(g, -1); nv += g.attributes.position.count; ni += g.index!.count }
-      const mesh = new BatchedMesh(list.length, nv, ni, mat); for (const g of geos.keys()) geos.set(g, mesh.addGeometry(g)); mesh.name = `level:${mat.name}`; mesh.castShadow = this.sun && list[0].cast && !mat.transparent; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.frustumCulled = false; mesh.userData.noCollide = true; mesh.sortObjects = list.length < 900
+      const mesh = new BatchedMesh(list.length, nv, ni, mat); for (const g of geos.keys()) geos.set(g, mesh.addGeometry(g)); mesh.name = `level:${mat.name}`; mesh.castShadow = this.sun && list[0].cast && !mat.transparent; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.frustumCulled = false; mesh.userData.noCollide = true
       const hued = list.some((s) => s.tint), items = list.map((still) => {
         const id = mesh.addInstance(geos.get(still.shape.lods[0])!), g = still.shape.lods[0]; mesh.setMatrixAt(id, still.m); if (hued) mesh.setColorAt(id, still.tint ?? WHITE); g.boundingSphere ?? g.computeBoundingSphere(); _s.copy(g.boundingSphere!).applyMatrix4(still.m); this.tris += g.index!.count / 3
         return { id, still, geo: still.shape.lods.map((x) => geos.get(x)!), lod: 0, r: _s.radius, x: _s.center.x, y: _s.center.y, z: _s.center.z, shown: true }
       })
-      this.root.add(mesh); this.drawn.push({ mesh, items, top: list[0].top })
+      // Walls, floors and ceilings hide most of what there is: their depth is drawn first, so that nothing behind them costs anything.
+      const count = (l: typeof items) => l.reduce((n, i) => n + i.still.shape.lods[0].index!.count, 0), wall = !mat.transparent && mat.side !== 2 && !mat.alphaTest && !mat.alphaToCoverage && count(items.filter((i) => i.r > 1.6)) > 0.6 * count(items)
+      this.root.add(mesh); this.drawn.push({ mesh, items, top: list[0].top, wall })
     }
     this.sheets.clear(); this.list = []; return this
   }
   /** Shows what can be seen: rooms in view, small things only when near, simpler shapes further away. */
   frame(eyes: Vector3[], above: boolean, seen: Uint8Array | null, zoom: number, now = false) {
-    this.turn++; const every = now ? 1 : seen ? 3 : 6, eye = eyes[0], low = this.g.render.quality.name === 'low'
+    this.turn++; const whole = LV.cut.value.x < 0.5; const every = now ? 1 : seen ? 3 : 6, eye = eyes[0], low = this.g.render.quality.name === 'low'
     for (const d of this.drawn) {
-      d.mesh.visible = !(d.top && above); if (!d.mesh.visible) continue
+      d.mesh.visible = !(d.top && above); if (!d.mesh.visible) continue; (d.mesh as any).wall = d.wall && whole /* what is cut open lets one see behind it */
       const n = d.items.length; for (let k = this.turn % every; k < n; k += every) {
         const it = d.items[k], room = it.still.room, dist = (eyes.length === 1 ? Math.hypot(it.x - eye.x, it.y - eye.y, it.z - eye.z) : Math.min(...eyes.map((e) => Math.hypot(it.x - e.x, it.y - e.y, it.z - e.z)))) - it.r, shown = !it.still.gone && (room < 0 || !seen || seen[room] === 1) && dist < Math.min(it.still.far, Math.max(low ? it.still.far >= 70 ? 15 : 8 : 18 /* lamps and signs are looked for */, it.r * (low ? 30 : 130))) * zoom
         if (shown !== it.shown) { it.shown = shown; d.mesh.setVisibleAt(it.id, shown) }
