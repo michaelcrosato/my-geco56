@@ -44,11 +44,11 @@ export function flatPicture(g: Game, name: string, parts: CrowdPart[]): CrowdPar
     for (const s of sheets) gpu.pictures.halve(s.tex); for (const x of scene.children) ((x as Mesh).material as Material).dispose(); depth.dispose()
   }; take()
   const geo = new BufferGeometry(); geo.setAttribute('position', new BufferAttribute(new Float32Array([-R, 0, 0, R, 0, 0, R, hi, 0, -R, hi, 0]), 3)); geo.setAttribute('normal', new BufferAttribute(new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]), 3)); geo.setAttribute('uv', new BufferAttribute(new Float32Array([0, 1, 1, 1, 1, 0, 0, 0]), 2)); geo.setIndex([0, 1, 2, 0, 2, 3]); geo.computeBoundingSphere(); geo.computeBoundingBox()
-  const part = { geo, material: picture(sheets, quality.msaa > 0) }; known.set(name, { sheets, part }); return { geo: geo.clone(), material: part.material }
+  const part = { geo, material: picture(sheets) }; known.set(name, { sheets, part }); return { geo: geo.clone(), material: part.material }
 }
 /** The card turns to the eye and shows the side of the tree that is nearest to what the eye would see. Half-way between two sides one gives way to the other. */
-function picture([tFlat, tSlope]: Sheet[], fine: boolean) {
-  const m = new MeshLambertMaterial({ side: DoubleSide, alphaTest: fine ? 0 : 0.4 }); m.name = 'far tree'; m.alphaToCoverage = fine; m.userData.leaf = true
+function picture([tFlat, tSlope]: Sheet[]) {
+  const m = new MeshLambertMaterial({ side: DoubleSide, alphaTest: 0.4 }); m.name = 'far tree'; m.alphaToCoverage = true; m.userData.leaf = true
   return hook(m, {
     name: 'far tree', uniforms: { tFlat: { value: tFlat }, tSlope: { value: tSlope } }, flags: { ONE_FACE: 1, CUTS: 1, SIDES }, vary: 'out: vec3f, @flat side: vec2i, @flat next: f32',
     world: /* wgsl */`

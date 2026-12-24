@@ -424,7 +424,7 @@ const PLANT: Hook = {
 }
 /** The material of everything that grows. shine: how strongly glowing plants shine. */
 export function floraMaterial(g: Game, shine = 0): Material {
-  const m = new MeshLambertMaterial({ side: DoubleSide, vertexColors: true }); m.name = 'flora'; m.alphaToCoverage = g.render.quality.msaa > 0; m.userData.crown = 'in.aPic.w > 0.1'
+  const m = new MeshLambertMaterial({ side: DoubleSide, vertexColors: true }); m.name = 'flora'; m.alphaToCoverage = true; m.userData.crown = 'in.aPic.w > 0.1'
   return sway(hook(m, { ...PLANT, uniforms: { tPic: { value: leafPictures(g) }, shine: { value: shine } } }), 1)
 }
 

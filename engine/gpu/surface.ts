@@ -136,7 +136,7 @@ struct Vary {
 #if CUT
   if (s.alpha < m.cut) { discard; }
 #elif A2C
-  if (s.alpha < 0.5) { discard; }
+  if (s.alpha < select(0.5, m.cut, m.cut > 0.0)) { discard; }
 #endif
 }
 #endif

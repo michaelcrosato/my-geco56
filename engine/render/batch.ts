@@ -16,7 +16,7 @@ class Cell {
     this.cap = Math.max(4, this.cap * 2, this.slots.length); for (const m of this.meshes) { m.removeFromParent(); m.dispose() }
     if (this.aside) this.fade = new InstancedBufferAttribute(new Float32Array(this.cap * 2), 2)
     this.meshes = this.kind.parts.map((p) => {
-      const m = new InstancedMesh(this.geo(p), p.material as Material, this.cap); if (this.fade) { const fine = this.kind.batcher.g.render.quality.msaa > 2; (m as Mesh).material = Array.isArray(p.material) ? p.material.map((x) => fading(x, fine)) : fading(p.material, fine); Object.assign(m, { perCopy: { aFade: this.fade } }) }
+      const m = new InstancedMesh(this.geo(p), p.material as Material, this.cap); if (this.fade) { (m as Mesh).material = Array.isArray(p.material) ? p.material.map(fading) : fading(p.material); Object.assign(m, { perCopy: { aFade: this.fade } }) }
       m.instanceMatrix.setUsage(this.moving ? DynamicDrawUsage : StaticDrawUsage); m.castShadow = p.shadow; m.receiveShadow = true; m.matrixAutoUpdate = false; m.frustumCulled = !this.moving; m.name = 'batch:' + this.kind.name; m.userData.noCollide = true
       this.kind.batcher.root.add(m); return m
     })
