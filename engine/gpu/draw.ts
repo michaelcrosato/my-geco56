@@ -112,7 +112,7 @@ export class Drawer {
   /** What kind of wearer a thing is for a shader. */
   private wearer(t: Thing, shape: Shape): Wearer {
     const o = t.o as any, g = o.geometry as BufferGeometry, A = g.attributes, key = `${shape.stamp}${o.instanceColor ? 'c' : ''}`; if (t.wearOf === key) return t.wear; t.wearOf = key; const c = A.color, copies = !!o.isInstancedMesh
-    const flags = { NORMAL: !!A.normal, UV: !!A.uv, COLOR: c ? c.itemSize === 4 ? 4 : 3 : 0, COLOR_TYPE: c?.itemSize === 4 ? 'vec4f' : 'vec3f', SKIN: !!o.isSkinnedMesh, COPIES: copies, COPY_COLOR: copies && !!o.instanceColor, SWAY: !!A.gSway, POINTS: !!o.isPoints, SPRITE: !!o.isSprite } as any
+    const flags = { NORMAL: !!A.normal, UV: !!A.uv, COLOR: c ? c.itemSize === 4 ? 4 : 3 : 0, COLOR_TYPE: c?.itemSize === 4 ? 'vec4f' : 'vec3f', SKIN: !!o.isSkinnedMesh, MANY: !!(g as any).isInstancedBufferGeometry, COPIES: copies, COPY_COLOR: copies && !!o.instanceColor, SWAY: !!A.gSway, POINTS: !!o.isPoints, SPRITE: !!o.isSprite } as any
     return t.wear = { key: Object.values(flags).map(Number).join('') + (c ? c.itemSize : ''), flags }
   }
   private rec(t: Thing, m: Material, group: number, way: Way, on: On): Rec | undefined {

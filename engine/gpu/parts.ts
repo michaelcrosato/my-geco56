@@ -201,6 +201,7 @@ struct Surface {
   coat: f32,       // lacquer on top, 0..1
   coatRough: f32,
   leaf: f32,       // light that shines through from behind, 0..1
+  through: vec3f,  // what its colour is multiplied by on the way
   wax: f32,        // what glances off a leaf
   sheen: f32,      // the soft edge of velvet and fur
   matt: f32,       // 1: nothing glances off it at all
@@ -232,7 +233,7 @@ fn banded(x: f32) -> f32 { let b = g.style.x; if (b <= 0.0) { return x; } let y 
 /// Light from one direction, added to what is dull and what is shiny.
 fn lightFrom(s: Surface, p: Spot, dir: vec3f, color: vec3f, f0: vec3f, dull: ptr<function, vec3f>, shiny: ptr<function, vec3f>) {
   var nl = saturate(dot(s.normal, dir));
-  if (s.leaf > 0.0) { let w = saturate(dot(s.normal, dir) * 0.6 + 0.4); nl = mix(nl, w * w, 0.6); let t = (pow(saturate(-dot(p.view, dir)), 3.0) + (1.0 - nl) * 0.16) * s.leaf; *dull += t * color * s.albedo * vec3f(1.25, 1.2, 0.55) / PI; *shiny += color * (pow(saturate(dot(s.normal, normalize(dir + p.view))), 18.0) * nl * s.wax); }
+  if (s.leaf > 0.0) { let w = saturate(dot(s.normal, dir) * 0.6 + 0.4); nl = mix(nl, w * w, 0.6); let t = (pow(saturate(-dot(p.view, dir)), 3.0) + (1.0 - nl) * 0.16) * s.leaf; *dull += t * color * s.albedo * s.through / PI; *shiny += color * (pow(saturate(dot(s.normal, normalize(dir + p.view))), 18.0) * nl * s.wax); }
   nl = banded(nl); if (nl <= 0.0) { return; } let c = color * nl;
   *dull += c * s.albedo * (1.0 - s.metal) / PI; if (s.matt < 0.5) { *shiny += c * glint(s.normal, p.view, dir, s.rough, f0); }
   if (s.coat > 0.0) { let cl = saturate(dot(p.flat, dir)); *shiny += color * cl * glint(p.flat, p.view, dir, s.coatRough, vec3f(0.04)) * s.coat; }
