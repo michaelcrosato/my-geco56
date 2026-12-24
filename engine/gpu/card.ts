@@ -9,6 +9,7 @@ export interface Card {
   /** The picture quality this machine can keep up at first; what it really does is measured later. */ name: 'low' | 'medium' | 'high'
   /** There is no graphics card and the processor draws. */ software: boolean
   phone: boolean
+  /** Pictures can be packed to a quarter of their size on it, while the game loads: see pack.ts. Where the processor draws, that would take too long. */ packs: boolean
   /** Maker and family, as far as the browser tells: 'nvidia lovelace'. */ about: string
 }
 /** What the engine uses where it is there. */
@@ -38,14 +39,14 @@ async function open(bytes: (name: string) => Promise<Uint8Array>): Promise<Card>
     if (context) {
       const { vendor = '', architecture = '', description = '' } = adapter.info ?? {}, who = `${vendor} ${architecture} ${description}`.toLowerCase(), software = /swiftshader|llvmpipe|basic render|microsoft/.test(who) || !!(adapter as any).isFallbackAdapter || !!(adapter.info as any)?.isFallbackAdapter
       const format = navigator.gpu.getPreferredCanvasFormat(); context.configure({ device, format, alphaMode: 'opaque', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC })
-      listen(device); return found = { kind: 'webgpu', device, canvas, context, format, name: grade(vendor.toLowerCase(), architecture.toLowerCase(), phone, software), software, phone, about: `${vendor} ${architecture}`.trim() }
+      listen(device); const has = (f: string) => device.features.has(f as GPUFeatureName); return found = { kind: 'webgpu', device, canvas, context, format, name: grade(vendor.toLowerCase(), architecture.toLowerCase(), phone, software), software, phone, packs: (has('texture-compression-bc') || has('texture-compression-astc') && has('texture-compression-etc2')) && (!software || !!tool.pack), about: `${vendor} ${architecture}`.trim() }
     }
     device.destroy()
   } catch (e) { warn(`WebGPU is there but did not start (${(e as Error).message}).`, 'The game is drawn with WebGL2 instead.') }
   const second = adapter ? document.createElement('canvas') : canvas, gl = await standIn(second, !!tool.hold, () => bytes('wgsl'))
   if (!gl) return fail('This browser cannot draw 3D graphics: it has neither WebGPU nor WebGL2, or they are switched off.', 'Open the game in an up-to-date Chrome, Edge, Firefox or Safari, and turn on hardware acceleration.')
   const who = gl.about.toLowerCase(), software = /swiftshader|llvmpipe|software|basic render/.test(who)
-  listen(gl.device); return found = { kind: 'webgl2', device: gl.device, canvas: second, context: gl.context, format: 'rgba8unorm', name: software || phone ? 'low' : /intel/.test(who) && !/arc/.test(who) ? 'low' : 'medium', software, phone, about: gl.about }
+  listen(gl.device); return found = { kind: 'webgl2', device: gl.device, canvas: second, context: gl.context, format: 'rgba8unorm', name: software || phone ? 'low' : /intel/.test(who) && !/arc/.test(who) ? 'low' : 'medium', software, phone, packs: false, about: gl.about }
 }
 /** Mistakes that only the card sees are reported like any other. The same one again and again is told once. */
 function listen(device: GPUDevice) {

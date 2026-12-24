@@ -1,6 +1,7 @@
 // Pictures on the graphics card: three.js textures are sent when they are first needed and again whenever they change; render targets are made here as well.
 import { ByteType, ClampToEdgeWrapping, FloatType, HalfFloatType, IntType, LinearFilter, LinearMipmapLinearFilter, LinearMipmapNearestFilter, MirroredRepeatWrapping, NearestFilter, NearestMipmapLinearFilter, NearestMipmapNearestFilter, RGBAFormat, RGBAIntegerFormat, RGFormat, RGIntegerFormat, RedFormat, RedIntegerFormat, RepeatWrapping, SRGBColorSpace, ShortType, UnsignedByteType, UnsignedIntType, UnsignedShortType, Texture, type RenderTarget } from 'three'
 import { fail, warn } from '../core/errors'
+import type { Kind, Packer } from './pack'
 
 /** A picture as a shader gets it. stamp is another number whenever any of it is replaced. */
 export interface Pic { tex: GPUTexture; view: GPUTextureView; sampler: GPUSampler; /** Its type in WGSL. */ type: string; sample: GPUTextureSampleType; dim: GPUTextureViewDimension; compare: boolean; /** Several samples per pixel. */ multi?: boolean; stamp: number }
@@ -52,7 +53,7 @@ export class Sheet extends Texture {
 export class Pictures {
   private held = new WeakMap<Texture, Held>(); private targets = new WeakMap<RenderTarget, Canvas & { key: string; own: GPUTexture[] }>(); private samplers = new Map<string, GPUSampler>(); private halvers = new Map<string, GPURenderPipeline>(); private module?: GPUShaderModule
   private trash: { destroy(): void }[] = []; private filterable: boolean
-  /** How many pictures are on the card now, and their bytes. */ count = 0; bytes = 0
+  /** How many pictures are on the card now, and their bytes. */ count = 0; bytes = 0; /** Makes pictures from files a quarter of their size, where the card can read them so. */ packer?: Packer
   constructor(readonly device: GPUDevice, /** WebGL2 plays the device. */ private standIn = false) { this.filterable = device.features.has('float32-filterable') }
   /** A new picture. seen: how shaders look at it; WebGL2 has to know that from the start. */
   make(d: GPUTextureDescriptor, seen: GPUTextureViewDimension): GPUTexture { return this.device.createTexture(this.standIn ? { ...d, textureBindingViewDimension: seen } as GPUTextureDescriptor : d) }
@@ -83,15 +84,25 @@ export class Pictures {
     if (first.videoWidth === 0 || first.complete === false) return old
     const deep = x.isData3DTexture, layers = sides ? 6 : x.isDataArrayTexture || deep ? data.depth : 1, format = formatOf(t), dim: GPUTextureViewDimension = sides ? 'cube' : deep ? '3d' : x.isDataArrayTexture ? '2d-array' : '2d', many = wantsMips(t) && !deep && !/32float|int$/.test(format) && Math.max(w, h) > 1, levels = many ? Math.floor(Math.log2(Math.max(w, h))) + 1 : 1, most = this.device.limits.maxTextureDimension2D
     if (w > most || h > most) { warn(`The picture "${t.name}" is ${w} by ${h} pixels, more than this graphics card takes (${most}).`, 'Make it smaller.'); return old }
+    const gone = () => { t.removeEventListener('dispose', gone); const q = this.held.get(t); if (q) { this.drop(q); this.held.delete(t) } }, kind = many && !x.isDataTexture ? this.worth(t, first, w, h) : undefined
+    if (kind) {
+      const srgb = format.endsWith('srgb'), raw = this.make({ label: t.name || 'picture', size: [w, h], format: 'rgba8unorm', mipLevelCount: levels, viewFormats: srgb ? ['rgba8unorm-srgb'] : [], usage: USAGE() }, dim); this.pour(raw, t, first, 0); this.halve(raw, undefined, srgb ? 'rgba8unorm-srgb' : 'rgba8unorm'); const tex = this.packer!.pack(raw, kind, srgb, dim)!; this.later(raw)
+      if (old) this.drop(old); else t.addEventListener('dispose', gone); this.tally(tex); const p = this.pic(tex, t, dim, t.version); this.held.set(t, p); t.onUpdate?.(t); return p
+    }
     let p = old; if (!p || p.tex.width !== w || p.tex.height !== h || p.tex.format !== format || p.tex.mipLevelCount !== levels || p.tex.depthOrArrayLayers !== layers) {
       if (p) this.drop(p)
       const tex = this.make({ label: t.name || 'picture', size: [w, h, layers], format, dimension: deep ? '3d' : '2d', mipLevelCount: levels, usage: deep || /snorm$|int$/.test(format) && !/8uint|16uint/.test(format) ? GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.COPY_SRC : USAGE() }, dim); this.tally(tex)
-      if (!old) { const gone = () => { t.removeEventListener('dispose', gone); const q = this.held.get(t); if (q) { this.drop(q); this.held.delete(t) } }; t.addEventListener('dispose', gone) }
+      if (!old) t.addEventListener('dispose', gone)
       p = this.pic(tex, t, dim, t.version); this.held.set(t, p)
     }
     p.version = t.version; p.look = lookOf(t)
     if (sides) sides.forEach((s: any, i: number) => this.pour(p!.tex, t, s?.isTexture ? s.image : s, i)); else this.pour(p.tex, t, data, 0)
     if (levels > 1) this.halve(p.tex); t.onUpdate?.(t); return p
+  }
+  /** What a picture is packed as, if that is worth it: those from files that are seen smoothly. Small ones, pixel art and whatever says userData.exact stay as they are. */
+  private worth(t: Texture, from: unknown, w: number, h: number): Kind | undefined {
+    if (!this.packer || !(from instanceof ImageBitmap) || w * h < 16384 || w % 4 || h % 4 || t.magFilter !== LinearFilter || t.type !== UnsignedByteType || t.userData.exact) return
+    const kind: Kind | undefined = t.format === RGFormat ? 'normal' : t.format === RGBAFormat ? t.colorSpace === SRGBColorSpace ? 'colour' : 'numbers' : undefined; return kind && this.packer.format(kind, false) ? kind : undefined
   }
   /** Copies pixels to the card. */
   private pour(tex: GPUTexture, t: Texture, from: any, layer: number) {
@@ -106,13 +117,13 @@ export class Pictures {
     this.device.queue.copyExternalImageToTexture({ source: from, flipY: t.flipY }, { texture: tex, origin: [0, 0, layer], premultipliedAlpha: t.premultiplyAlpha }, [tex.width, tex.height])
   }
   /** Makes the smaller copies of a picture. */
-  halve(tex: GPUTexture, into?: GPUCommandEncoder) {
+  halve(tex: GPUTexture, into?: GPUCommandEncoder, /** How its colours are meant, if not as it is made. */ f: GPUTextureFormat = tex.format) {
     if (this.standIn) { const e: any = into ?? this.device.createCommandEncoder(); e.halve(tex); if (!into) this.device.queue.submit([e.finish()]); return }
-    if (tex.dimension === '3d') return this.halveBlock(tex, into); const { device } = this, f = tex.format; let pipe = this.halvers.get(f)
+    if (tex.dimension === '3d') return this.halveBlock(tex, into); const { device } = this; let pipe = this.halvers.get(f)
     if (!pipe) { this.module ??= device.createShaderModule({ label: 'halve', code: HALVE }); this.halvers.set(f, pipe = device.createRenderPipeline({ label: 'halve', layout: 'auto', vertex: { module: this.module, entryPoint: 'corner' }, fragment: { module: this.module, entryPoint: 'paint', targets: [{ format: f }] } })) }
     const e = into ?? device.createCommandEncoder(), soft = this.sampler(SOFT)
     for (let layer = 0; layer < tex.depthOrArrayLayers; layer++) for (let i = 1; i < tex.mipLevelCount; i++) {
-      const one = (level: number) => tex.createView({ dimension: '2d', baseMipLevel: level, mipLevelCount: 1, baseArrayLayer: layer, arrayLayerCount: 1 })
+      const one = (level: number) => tex.createView({ dimension: '2d', format: f, baseMipLevel: level, mipLevelCount: 1, baseArrayLayer: layer, arrayLayerCount: 1 })
       const p = e.beginRenderPass({ colorAttachments: [{ view: one(i), loadOp: 'clear', storeOp: 'store' }] }); p.setPipeline(pipe); p.setBindGroup(0, device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: one(i - 1) }, { binding: 1, resource: soft }] })); p.draw(3); p.end()
     }
     if (!into) device.queue.submit([e.finish()])
@@ -163,5 +174,5 @@ export class Pictures {
 const lookOf = (t: Texture) => `${t.wrapS} ${t.wrapT} ${t.magFilter} ${t.minFilter} ${t.anisotropy}`
 const wantsMips = (t: Texture) => t.generateMipmaps && t.minFilter !== LinearFilter && t.minFilter !== NearestFilter && t.minFilter !== undefined || t.minFilter === LinearMipmapLinearFilter && (t as any).isRenderTargetTexture === true && t.generateMipmaps || t.minFilter === NearestMipmapNearestFilter && t.generateMipmaps
 const HARD = { magFilter: NearestFilter, minFilter: NearestFilter }, SOFT = { wrapS: ClampToEdgeWrapping, wrapT: ClampToEdgeWrapping, magFilter: LinearFilter, minFilter: LinearFilter }
-export const bytesOf = (f: string) => { const n = f.startsWith('rgba') || f.startsWith('bgra') ? 4 : f.startsWith('rg11') || f.startsWith('rgb10') ? 1 : f.startsWith('rg') ? 2 : 1; return f.startsWith('rg11') || f.startsWith('rgb10') || f === 'depth24plus-stencil8' ? 4 : f === 'depth32float-stencil8' ? 8 : f.startsWith('depth') ? 4 : n * (/32/.test(f) ? 4 : /16/.test(f) ? 2 : 1) }
+export const bytesOf = (f: string) => { if (/^(bc[57]|astc-4x4|eac-rg)/.test(f)) return 1; const n = f.startsWith('rgba') || f.startsWith('bgra') ? 4 : f.startsWith('rg11') || f.startsWith('rgb10') ? 1 : f.startsWith('rg') ? 2 : 1; return f.startsWith('rg11') || f.startsWith('rgb10') || f === 'depth24plus-stencil8' ? 4 : f === 'depth32float-stencil8' ? 8 : f.startsWith('depth') ? 4 : n * (/32/.test(f) ? 4 : /16/.test(f) ? 2 : 1) }
 const sizeOf = (t: GPUTexture) => { let n = 0; for (let i = 0; i < t.mipLevelCount; i++) n += Math.max(1, t.width >> i) * Math.max(1, t.height >> i); return n * t.depthOrArrayLayers * bytesOf(t.format) * t.sampleCount }

@@ -4,6 +4,7 @@ import { Matrix4, Object3D, Texture, type BufferGeometry, type Material } from '
 import { fail, report } from '../core/errors'
 import type { Card } from './card'
 import { fillGlobals, globalsBlock, PICTURES, type EyeValues } from './globals'
+import { Packer } from './pack'
 import { Pictures, stamp, type Canvas, type Pic } from './pictures'
 import { layoutOf, Shapes, type Layout, type Shape, type Stream } from './shapes'
 import { Dress, readProgram, type Program, type Way, type Wearer } from './shader'
@@ -34,7 +35,7 @@ export class Gpu {
   readonly layout0: GPUBindGroupLayout; private groups0 = new Map<string, GPUBindGroup>(); private blanks = new Map<string, Pic>(); private viewIds = new WeakMap<object, number>()
   private queries?: { set: GPUQuerySet; out: GPUBuffer; read: GPUBuffer; busy: boolean }; private timed = false
   constructor(readonly card: Card) {
-    const d = this.device = card.device; this.pictures = new Pictures(d, card.kind === 'webgl2'); this.mostLamps = card.kind === 'webgl2' ? LAMPS : 4096; this.shapes = new Shapes(d, (x) => this.pictures.later(x)); const align = Math.max(256, d.limits.minUniformBufferOffsetAlignment)
+    const d = this.device = card.device; this.pictures = new Pictures(d, card.kind === 'webgl2'); if (card.packs) this.pictures.packer = new Packer(d, this.pictures); this.mostLamps = card.kind === 'webgl2' ? LAMPS : 4096; this.shapes = new Shapes(d, (x) => this.pictures.later(x)); const align = Math.max(256, d.limits.minUniformBufferOffsetAlignment)
     this.eyeStep = Math.ceil(this.eyeBlock.size * 4 / align) * align; this.eyes = d.createBuffer({ label: 'eyes', size: this.eyeStep * EYES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST })
     const V = GPUShaderStage.VERTEX, F = GPUShaderStage.FRAGMENT, C = GPUShaderStage.COMPUTE, gl = card.kind === 'webgl2', tex = (binding: number, viewDimension: GPUTextureViewDimension, sampleType: GPUTextureSampleType = 'float') => ({ binding, visibility: V | F, texture: { viewDimension, sampleType } })
     this.layout0 = d.createBindGroupLayout({ label: 'globals', entries: [
