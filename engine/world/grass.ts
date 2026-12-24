@@ -159,6 +159,7 @@ export class GrassField {
     queue.writeBuffer(B.jobsOn, 0, jobs, 0, k * 4); queue.writeBuffer(B.argsOn, 0, B.args); sow.run(k)
   }
   private drop() { for (const r of this.rings.splice(0)) { r.mesh.removeFromParent(); r.mesh.geometry.dispose() } if (this.beds) { this.beds.sow.dispose(); for (const b of this.beds.buffers) this.g.render.gpu.pictures.later(b) } }
+  /** @internal the graphics card is another one, and only the old one had the lists */ renew() { if (this.beds) this.sow(undefined, this.views) }
   dispose() { this.drop(); this.material.dispose(); this.root.removeFromParent() }
 }
 /** Which way round the plants of a square lie: eight ways, so that no two neighbours look alike. */

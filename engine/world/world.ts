@@ -359,6 +359,7 @@ class World extends Scenery {
     u.value = shineMap(this.terrain, E, pools.map((w) => ({ has: (x, z, y) => (!!w.line || Math.abs(w.level - y) < 0.02) && w.covers(x, z), color: w.light, power: w.kind === 'lava' ? 4.2 : 0.8 })), u.value)
     lit(this.ground.material); lit(this.plants.stone); for (const f of this.fields) lit(f.material)
   }
+  /** @internal the graphics card is another one */ renew() { for (const f of this.fields) f.renew(); this.mapped = false }
   /** A picture of the world from above, for a minimap. */
   get map(): WorldMap { this.settle(); if (!this.mapped) { this.mapped = true; this.image = mapImage(this, this.image) } return this.image! }
   /** @internal */ frame(eyes: Vector3[], alpha: number) {
@@ -438,6 +439,7 @@ export const worldPlugin: Plugin = {
   },
   /** Grass is chosen plant by plant, so it waits until the cameras have moved for the last time. */
   draw(g) { if (!live?.fields.length && !fields.length) return; const cams = watch(g); trail(g.render.gpu)?.press(); if (live) for (const f of live.fields) f.frame(cams, F); for (const f of fields) f.frame(cams, F) },
+  card() { live?.renew(); for (const f of fields) f.renew() },
   sceneEnd(g) { g.terrainHeight = undefined; live?.dispose(); loose?.plants.dispose(); for (const w of waters) w.remove(); for (const f of fields) f.dispose(); live = loose = opened = undefined; waters.length = fields.length = 0; ripples?.clear(); for (const p of GLOBALS.gPush.value) p.w = 0 },
 }
 

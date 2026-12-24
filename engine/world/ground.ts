@@ -116,7 +116,7 @@ const col = (s: string) => { const c = new Color(s); return new Vector3(c.r, c.g
 export function paintLayers(g: Game, L: (Layer | undefined)[], toy = false): { a: Sheet; b: Sheet } {
   const q = g.render.quality, low = q.name === 'low', none = L[0]!, layers = L.length, size = !low && L.some((l) => l?.keep === 1 && g.assets.has('texture', `${l.mat}/color`)) ? 1024 : 512 /* scans have more to show than paint */, u = <T>(value: T) => ({ value })
   const lib = L.map((l) => l?.mat && g.assets.has('texture', `${l.mat}/color`) ? { c: g.assets.texture(`${l.mat}/color`), n: g.assets.has('texture', `${l.mat}/normal`) ? g.assets.texture(`${l.mat}/normal`) : null, o: g.assets.has('texture', `${l.mat}/orm`) ? g.assets.texture(`${l.mat}/orm`) : null } : null)
-  let a = bakeArray(g, {
+  const colours = () => bakeArray(g, {
     name: 'ground colours', w: size, layers, repeat: true, mips: !low, aniso: q.anisotropy,
     uniforms: { uKind: u(0), c0: u(new Vector3()), c1: u(new Vector3()), c2: u(new Vector3()), c3: u(new Vector3()), tMap: u(null), tO: u(null), /** Is there a picture from the library, how much of its own colour it keeps, has it heights, does it stay as it is. */ uLib: u(new Vector4()), uToy: u(toy ? 1 : 0) },
     each: (i, u) => { const l = L[i] ?? none, m = lib[i]; u.uKind.value = PAINTS.indexOf(l.paint); u.c0.value.copy(col(l.colors[0])); u.c1.value.copy(col(l.colors[1])); u.c2.value.copy(col(l.colors[2])); u.c3.value.copy(col(l.accent ?? l.colors[2])); u.tMap.value = m?.c ?? null; u.tO.value = m?.o ?? null; u.uLib.value.set(m ? 1 : 0, l.keep ?? 0.35, m?.o ? 1 : 0, l.raw ? 1 : 0) },
@@ -133,14 +133,16 @@ fn paint(uv: vec2f, px: vec2f) -> vec4f {
 }`,
   })
   // Weak devices draw the ground without its relief, so there light and shade are painted into its colours.
-  if (low) {
-    const flat = a; a = bakeArray(g, { name: 'ground colours with relief', w: size, layers, repeat: true, mips: true, aniso: 2, uniforms: { tA: u(flat), uSize: u(size), uBump: u(1) }, each: (i, u) => { u.uBump.value = toy ? 0 : (L[i] ?? none).bump ?? 1 }, code: /* wgsl */`#include maths
+  const a = !low ? colours() : bakeArray(g, {
+    name: 'ground colours with relief', w: size, layers, repeat: true, mips: true, aniso: 2, uniforms: { tA: { value: null as Sheet | null, as: 'layers' }, uSize: u(size), uBump: u(1) },
+    each: (i, u) => { if (!i) u.tA.value = colours(); u.uBump.value = toy ? 0 : (L[i] ?? none).bump ?? 1 }, done: (u) => { u.tA.value.dispose(); u.tA.value = null },
+    code: /* wgsl */`#include maths
 fn H(q: vec2f) -> f32 { return textureSampleLevel(tA, tAS, q, i32(m.uLayer), 0).a; }
 fn paint(uv: vec2f, px: vec2f) -> vec4f {
   let e = 1.0 / m.uSize; let t = textureSampleLevel(tA, tAS, uv, i32(m.uLayer), 0); let d = vec2f(H(uv + vec2f(e, 0)) - H(uv - vec2f(e, 0)), H(uv + vec2f(0, e)) - H(uv - vec2f(0, e))) * m.uSize * 0.0275 * m.uBump; var wide = 0.0; for (var i = 0; i < 8; i++) { let a = f32(i) * 0.785; wide += H(uv + vec2f(cos(a), sin(a)) * e * 7.0) * 0.125; }
   return vec4f(t.rgb * sqrt(clamp(1.0 - dot(d, vec2f(0.62, 0.5)) * 0.85, 0.45, 1.6) * clamp(1.0 - (wide - t.a) * 1.5 * m.uBump, 0.5, 1.15)), t.a);
-}` }); flat.dispose()
-  }
+}`,
+  })
   const b = bakeArray(g, {
     name: 'ground relief', w: low ? 256 : size, layers, repeat: true, mips: true, aniso: q.anisotropy,
     uniforms: { uDry: u(new Vector2()), tA: u(a), tN: u(null), tO: u(null), /** Has the library its slopes, its roughness; how deep the relief is. */ uLib: u(new Vector4()), uSize: u(size), uRough: u(0), uToy: u(toy ? 1 : 0) },
@@ -174,7 +176,7 @@ export class Ground {
   constructor(readonly g: Game, readonly terrain: Terrain, readonly spec: GroundSpec, level: number, toy = false) {
     const L = this.layers = ORDER.map((k) => spec.layers[k]), low = g.render.quality.name === 'low', W = terrain.T >= 384 && !low ? 2048 : 1024
     const { a, b } = paintLayers(g, L, toy); this.a = a; this.b = b
-    this.tColor = g.render.gpu.pictures.sheet('ground from above', W, W, 'rgba8unorm-srgb' /* eight bits, spread as the eye sees them */, { mips: Math.log2(W) + 1, aniso: 4 })
+    this.tColor = g.render.gpu.pictures.sheet('ground from above', W, W, 'rgba8unorm-srgb' /* eight bits, spread as the eye sees them */, { mips: Math.log2(W) + 1, aniso: 4 }); this.tColor.again = () => this.paintMap()
     const tile = L.map((l) => 1 / (l?.tile ?? 4)), cl = spec.cliff ?? [0.62, 0.95], tints = spec.tints ?? ['#e6f0d8', '#fff4dc'], top = spec.top ?? [1e4, 1], gr = spec.grass ? col(spec.grass) : new Vector3(-1, 0, 0)
     this.uniforms = {
       ...terrain.uniforms, tNoise: { value: worldNoise(g) }, tGroundA: { value: a }, tGroundB: { value: b }, tColor: { value: this.tColor },

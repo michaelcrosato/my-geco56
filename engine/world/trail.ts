@@ -26,8 +26,9 @@ const PRESS = /* wgsl */`
 /** Needs WebGPU. */
 export class Trail {
   /** For the shaders that #include trail. */ readonly list: List; /** Who presses the grass now: x, y, z and how wide around. */ readonly who = Array.from({ length: MOST }, () => new Vector4()); n = 0; private work: Work
-  constructor(readonly gpu: Gpu) {
-    const buffer = gpu.device.createBuffer({ label: 'trail', size: POINTS * POINTS * 8, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }); this.list = { buffer, type: 'array<vec2u>' }
+  readonly device: GPUDevice
+  constructor(gpu: Gpu) {
+    const { device } = gpu, buffer = device.createBuffer({ label: 'trail', size: POINTS * POINTS * 8, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }); this.device = device; this.list = { buffer, type: 'array<vec2u>' }
     this.work = new Work(gpu, { name: 'press', code: PRESS, uniforms: { uWho: { value: this.who } }, lists: { trail: { ...this.list, write: true } } })
   }
   add(x: number, y: number, z: number, r: number) { if (this.n < MOST) this.who[this.n++].set(x, y, z, Math.min(r, 2.9)) }
@@ -36,4 +37,4 @@ export class Trail {
 }
 let kept: Trail | undefined
 /** The one map there is, or none where the card cannot keep one. */
-export const trail = (gpu: Gpu) => gpu.card.kind === 'webgpu' ? kept ??= new Trail(gpu) : undefined
+export const trail = (gpu: Gpu) => gpu.card.kind !== 'webgpu' ? undefined : kept?.device === gpu.device ? kept : kept = new Trail(gpu)
