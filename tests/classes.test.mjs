@@ -22,6 +22,8 @@ test('class names of the engine all begin with ui- or geco-, in styles, in marku
         if (/[.#][\w-]+[^{};]*\{[^{}]*:[^{}]*\}/.test(s) && !/\bg\.\w+|=>|Example:|Fix:/.test(s)) for (const [, sel] of s.replace(/\/\*[^]*?\*\//g, '').matchAll(/([^{};]+)\{[^{}]*/g)) if (!/^\s*@/.test(sel)) for (const [, c] of sel.matchAll(/\.([a-zA-Z][\w-]*)/g)) if (!OURS.test(c)) bad.push(`${at(n)} .${c}`)
         for (const [, c] of s.matchAll(/class="([^"]*)"/g)) words(n, c.replace(/[\w-]*\u0001[\w-]*/g, ' '))
       }
+      // A selector given to querySelector, or to a short name for it.
+      if (ts.isCallExpression(n)) for (const a of n.arguments) if (ts.isStringLiteral(a) && /^(:scope>)?\.[a-z][\w-]*([\s>.,:()\w-]*)$/i.test(a.text) && !/\.\./.test(a.text)) for (const [, c] of a.text.matchAll(/\.([a-z][\w-]*)/gi)) if (!OURS.test(c)) bad.push(`${at(a)} '${a.text}'`)
       if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && n.expression.expression.getText().endsWith('classList')) for (const a of n.arguments) if (ts.isStringLiteral(a)) words(a, a.text)
       if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isPropertyAccessExpression(n.left) && n.left.name.text === 'className' && ts.isStringLiteral(n.right)) words(n.right, n.right.text)
       ts.forEachChild(n, visit)

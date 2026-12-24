@@ -29,7 +29,7 @@ export class RhythmHud {
     this.sides = tracks.map((t, i) => {
       const box = el('ui-rh-side', `${names[i] ? `<div class="ui-rh-row"><span>${esc(names[i]!)}</span></div>` : ''}<div class="ui-rh-pow ${power ? '' : 'ui-none'}" data-player="${i}"><b>×1</b><small></small></div><div><div class="ui-rh-num">0</div><div class="ui-rh-row"><span class="ui-ac"></span><span class="ui-st"></span></div></div>${t.mortal ? '<div class="ui-rh-hp"><i></i></div>' : ''}`), say = el('ui-rh-say', '<b></b><i></i>'), q = <T extends HTMLElement>(s: string) => box.querySelector<T>(s)!
       const keys = t.down.map((_, l) => { const k = el('ui-rh-key'); k.style.setProperty('--c', colors[l % colors.length]); return k }), pads = t.down.map(() => el('ui-rh-pad')); this.el.append(...pads, box, say, ...keys)
-      return { box, ring: q('.ui-rh-pow'), mult: q('.ui-rh-pow b'), num: q('.ui-rh-num'), streak: q('.st'), acc: q('.ac'), hp: q('.ui-rh-hp'), say, word: say.children[0] as HTMLElement, run: say.children[1] as HTMLElement, keys, pads, shown: '', score: 0 }
+      return { box, ring: q('.ui-rh-pow'), mult: q('.ui-rh-pow b'), num: q('.ui-rh-num'), streak: q('.ui-st'), acc: q('.ui-ac'), hp: q('.ui-rh-hp'), say, word: say.children[0] as HTMLElement, run: say.children[1] as HTMLElement, keys, pads, shown: '', score: 0 }
     }); const ui = (g as any).ui?.el as HTMLElement | undefined; if (ui) g.root.insertBefore(this.el, ui); else g.root.appendChild(this.el)
   }
   /** The word for a hit, with early or late where that would help. */
