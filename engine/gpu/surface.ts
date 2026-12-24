@@ -46,7 +46,7 @@ struct In {
 #if COPY_COLOR
   instanceColor: vec3f,
 #endif
-#if (COPIES || POINTS) && !GL
+#if (COPIES || POINTS || MANY) && !GL
   slot: u32,
 #endif
 #if WIND
@@ -74,7 +74,7 @@ struct Vary {
   var v: Vary;
 #if GL
   let id = 0u;
-#elif COPIES || POINTS
+#elif COPIES || POINTS || MANY
   let id = in.slot;
 #else
   let id = copy;
@@ -178,7 +178,7 @@ struct Out { @location(0) color: vec4f, @builtin(sample_mask) mask: u32 }
 #endif
 #endif
   spot.flat = flat; spot.shadeAt = v.at;
-  var s: Surface; s.albedo = m.color * v.color.rgb; s.alpha = m.opacity * v.color.a; s.normal = flat; s.rough = m.rough; s.metal = m.metal; s.glow = m.glow; s.ao = 1.0; s.coat = m.coat; s.coatRough = m.coatRough; s.env = m.envPower; s.sheen = m.sheen; s.matt = $MATT;
+  var s: Surface; s.albedo = m.color * v.color.rgb; s.alpha = m.opacity * v.color.a; s.normal = flat; s.rough = m.rough; s.metal = m.metal; s.glow = m.glow; s.ao = 1.0; s.coat = m.coat; s.coatRough = m.coatRough; s.env = m.envPower; s.sheen = m.sheen; s.matt = $MATT; s.through = vec3f(1.25, 1.2, 0.55);
   //!before
 #if MAP && !OWN_MAP
   { let t = textureSample(map, mapS, uv); s.albedo *= t.rgb; s.alpha *= t.a; }

@@ -1,10 +1,10 @@
 // The ground: one grid of heights, a metre apart where people play and stretching out beyond, drawn in one call with
 // distance levels that close without cracks, and a collider made of exactly the same triangles.
-import { BufferAttribute, DataTexture, DataUtils, DynamicDrawUsage, FloatType, HalfFloatType, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, Mesh, MeshDepthMaterial, NearestFilter, RedFormat, RGBAFormat, Vector2, Vector3, Vector4, type Material, type Texture } from 'three'
+import { BufferAttribute, DataTexture, DataUtils, DynamicDrawUsage, FloatType, HalfFloatType, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, Mesh, NearestFilter, RedFormat, RGBAFormat, Vector2, Vector3, Vector4, type Material, type Texture } from 'three'
 import type { Game } from '../game'
 import { clamp } from '../core/math'
+import { part } from '../gpu/wgsl'
 import { GROUPS, type Touch } from '../physics/physics'
-import { SHINE_GLSL } from './glow'
 
 const Q = 8, TOP = 16, MARGIN = 28, GROW = 1.085
 const NEAR = new Vector3()
@@ -133,8 +133,7 @@ export class Terrain {
     const geo = this.geo = new InstancedBufferGeometry(); geo.setAttribute('position', new BufferAttribute(p, 3)); geo.setIndex(idx)
     this.patches = new InstancedBufferAttribute(new Float32Array((this.T / Q) ** 2 * 3), 3); this.patches.setUsage(DynamicDrawUsage); geo.setAttribute('iPatch', this.patches); geo.instanceCount = 0
     const m = this.mesh = new Mesh(geo, material); m.name = 'terrain'; m.frustumCulled = false; m.matrixAutoUpdate = false; m.receiveShadow = true; m.castShadow = this.g.render.quality.name !== 'low'; m.userData.noCollide = m.userData.noRoof = true
-    const depth = new MeshDepthMaterial(); depth.onBeforeCompile = (s) => { Object.assign(s.uniforms, this.uniforms); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + TERRAIN_VERT).replace('#include <begin_vertex>', 'vec3 transformed = terrainVertex();') }; depth.customProgramCacheKey = () => 'geco-terrain-depth'
-    m.customDepthMaterial = depth; return m
+    return m
   }
   /** @internal picks which patches to draw for where the cameras are */
   frame(eyes: Vector3[], fine: number) {
@@ -155,31 +154,35 @@ export class Terrain {
     this.geo.instanceCount = n / 3; this.patches.clearUpdateRanges(); this.patches.addUpdateRange(0, n); this.patches.needsUpdate = true
   }
   get triangles() { return (this.geo?.instanceCount ?? 0) * Q * Q * 2 }
-  dispose() { this.geo?.dispose(); this.tHeight.dispose(); this.tNormal.dispose(); this.tMask.dispose(); (this.mesh?.customDepthMaterial as any)?.dispose() }
+  dispose() { this.geo?.dispose(); this.tHeight.dispose(); this.tNormal.dispose(); this.tMask.dispose() }
 }
 
-/** Reads the ground in a vertex shader: grid position to world, world to grid, height, normal. */
-export const GRID_GLSL = SHINE_GLSL + /* glsl */`
-uniform highp sampler2D tHeight; uniform sampler2D tNormal; uniform sampler2D tMask; uniform vec4 uGrid; uniform vec4 uGrow; uniform vec2 uGridAt;
-float gridH( ivec2 q ) { return texelFetch( tHeight, clamp( q, ivec2( 0 ), ivec2( int( uGrow.w ) ) ), 0 ).r; }
-float gridOut( float k ) { return uGrow.x * ( pow( uGrow.y, k ) - 1.0 ) / ( uGrow.y - 1.0 ); }
-float gridX( float i ) { float m = uGrid.z, e = uGrow.w - m; return i < m ? -uGrid.x - gridOut( m - i ) : i > e ? uGrid.x + gridOut( i - e ) : ( i - m ) * uGrow.x - uGrid.x; }
-float gridAt( float x ) { float a = abs( x ); if ( a <= uGrid.x ) return ( x + uGrid.x ) * uGrid.y + uGrid.z; float k = log( 1.0 + ( a - uGrid.x ) * ( uGrow.y - 1.0 ) * uGrid.y ) / uGrow.z; return x < 0.0 ? uGrid.z - k : uGrow.w - uGrid.z + k; }
-vec2 gridUv( vec2 xz ) { xz -= uGridAt; return ( vec2( gridAt( xz.x ), gridAt( xz.y ) ) + 0.5 ) / uGrid.w; }
-/* the same two triangles per cell as the drawn ground */
-float groundY( vec2 xz ) { xz -= uGridAt; vec2 q = clamp( vec2( gridAt( xz.x ), gridAt( xz.y ) ), vec2( 0.0 ), vec2( uGrow.w - 0.001 ) ), f = fract( q ); ivec2 i = ivec2( q ); float b = gridH( i + ivec2( 1, 0 ) ), c = gridH( i + ivec2( 0, 1 ) );
-  if ( f.x + f.y < 1.0 ) { float a = gridH( i ); return a + f.x * ( b - a ) + f.y * ( c - a ); } float d = gridH( i + 1 ); return d + ( 1.0 - f.x ) * ( c - d ) + ( 1.0 - f.y ) * ( b - d ); }
-vec3 groundN( vec2 uv ) { vec2 n = texture2D( tNormal, uv ).xy; return vec3( n.x, sqrt( max( 0.0, 1.0 - dot( n, n ) ) ), n.y ); }
-`
-/** Vertex code of the terrain: far patches slide into the coarser shape before the next level takes over. */
-export const TERRAIN_VERT = GRID_GLSL + /* glsl */`
-attribute vec3 iPatch; uniform vec4 uEyes[4]; uniform vec4 uLod;
-vec2 terrainIJ() { return iPatch.xy + position.xz * iPatch.z; }
-vec3 terrainVertex() {
-  vec2 q = terrainIJ(); ivec2 i = ivec2( q + 0.5 ); int s = int( iPatch.z + 0.5 ); float h = gridH( i );
-  float d = 1e9; for ( int e = 0; e < 4; e ++ ) d = min( d, distance( q, uEyes[ e ].xy ) );
-  float r = uLod.x * iPatch.z, k = s >= ${TOP} ? 0.0 : clamp( ( d - uLod.y * iPatch.z ) / ( r * 0.985 - uLod.y * iPatch.z ), 0.0, 1.0 );
-  if ( k > 0.0 ) { ivec2 o = ( i / s ) & 1; if ( o.x + o.y > 0 ) { ivec2 a = ivec2( o.x * s, - o.y * s ); float c = 0.5 * ( gridH( i - a ) + gridH( i + a ) ); h = mix( h, c, k ); } }
-  return vec3( gridX( q.x ), h, gridX( q.y ) );
+/** Reads the ground, for every shader whose material has the uniforms of a Terrain: from a place in the world to the grid, its height and which way it faces, and back. */
+part('grid', /* wgsl */`
+fn gridH(q: vec2i) -> f32 { return textureLoad(tHeight, clamp(q, vec2i(0), vec2i(i32(m.uGrow.w))), 0).r; }
+fn gridOut(k: f32) -> f32 { return m.uGrow.x * (pow(m.uGrow.y, k) - 1.0) / (m.uGrow.y - 1.0); }
+/// World x or z of a line of the grid, and the other way round.
+fn gridX(i: f32) -> f32 { let a = m.uGrid.z; let e = m.uGrow.w - a; if (i < a) { return -m.uGrid.x - gridOut(a - i); } if (i > e) { return m.uGrid.x + gridOut(i - e); } return (i - a) * m.uGrow.x - m.uGrid.x; }
+fn gridAt(x: f32) -> f32 { let a = abs(x); if (a <= m.uGrid.x) { return (x + m.uGrid.x) * m.uGrid.y + m.uGrid.z; } let k = log(1.0 + (a - m.uGrid.x) * (m.uGrow.y - 1.0) * m.uGrid.y) / m.uGrow.z; return select(m.uGrow.w - m.uGrid.z + k, m.uGrid.z - k, x < 0.0); }
+/// Where a place in the world (x, z) lies in the pictures of the ground.
+fn gridUv(at: vec2f) -> vec2f { let q = at - m.uGridAt; return (vec2f(gridAt(q.x), gridAt(q.y)) + 0.5) / m.uGrid.w; }
+/// Height of the ground there: the same two triangles per cell as it is drawn with.
+fn groundY(at: vec2f) -> f32 {
+  let p = at - m.uGridAt; let q = clamp(vec2f(gridAt(p.x), gridAt(p.y)), vec2f(0), vec2f(m.uGrow.w - 0.001)); let f = fract(q); let i = vec2i(q); let b = gridH(i + vec2i(1, 0)); let c = gridH(i + vec2i(0, 1));
+  if (f.x + f.y < 1.0) { let a = gridH(i); return a + f.x * (b - a) + f.y * (c - a); } let d = gridH(i + 1); return d + (1.0 - f.x) * (c - d) + (1.0 - f.y) * (b - d);
 }
-`
+/// Which way it faces. uv: see gridUv.
+fn groundN(uv: vec2f) -> vec3f { let n = textureSampleLevel(tNormal, tNormalS, uv, 0).xy; return vec3f(n.x, sqrt(max(0.0, 1.0 - dot(n, n))), n.y); }
+`)
+part('terrain', /* wgsl */`
+#include grid
+/// A corner of the drawn ground in the world. q: its place on the grid, s: how many lines of the grid its patch skips. Far patches slide into the coarser shape before the next level takes over.
+fn terrainAt(q: vec2f, s: f32) -> vec3f {
+  let i = vec2i(q + 0.5); let n = i32(s + 0.5); var h = gridH(i); var d = 1e9; for (var e = 0; e < 4; e++) { d = min(d, distance(q, m.uEyes[e].xy)); }
+  let k = select(clamp((d - m.uLod.y * s) / (m.uLod.x * s * 0.985 - m.uLod.y * s), 0.0, 1.0), 0.0, n >= ${TOP});
+  if (k > 0.0) { let o = (i / n) & vec2i(1); if (o.x + o.y > 0) { let a = vec2i(o.x * n, -o.y * n); h = mix(h, 0.5 * (gridH(i - a) + gridH(i + a)), k); } }
+  return vec3f(gridX(q.x), h, gridX(q.y));
+}
+`)
+/** While modules move to WebGPU: the old name, for those whose shaders are not translated yet. The last of them takes this away. */
+export const GRID_GLSL = ''
