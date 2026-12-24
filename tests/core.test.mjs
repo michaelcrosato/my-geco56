@@ -65,6 +65,6 @@ test('speeds are vectors or lists, and nothing else moves a thing out of sight',
 })
 test('a call that is set like a value says so; a function may take its place', async () => {
   const s = await play(`const c: any = g.creature('cat', { pos: [0, 0] }), b: any = g.box({ pos: [3, 1] }), t = (f: () => void) => { try { f(); return '' } catch (e: any) { return e.message } }
-    g.state.e = [t(() => { c.expression = 'joy' }), t(() => { b.tint = '#f00' })]; b.die = () => { g.state.own = 1 }; b.die(); c.expression('joy'); g.state.dist = b.dist([3, 0])`)
+    g.state.e = [t(() => { c.expression = 'joy' }), t(() => { b.tint = '#f00' })]; b.die = () => { g.state.own = 1 }; b.die(); c.expression('joy'); g.state.dist = b.dist([3, 1])`)
   const r = await s.eval((g) => [g.state.e, g.state.own, g.state.dist]); assert.match(r[0][0], /expression is a call, not a value\.\n {2}Fix: Write \.expression\('joy'\)/); assert.match(r[0][1], /tint is a call/); assert.equal(r[1], 1); assert.equal(r[2], 0); assert.deepEqual(await s.errors(true), []); await s.close()
 })

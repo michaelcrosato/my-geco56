@@ -60,7 +60,8 @@ function advice(notes, S, suggest) {
 export async function recordGame(files) {
   const code = files.filter((f) => /\.(m?[jt]sx?|json)$/.test(f)).map((f) => ({ path: f, code: fs.readFileSync(f, 'utf8') }))
   if (!code.some((f) => !f.path.endsWith('.json') && /\bcast\s*[:=]|\bvoice\s*:|\.audio\??\.voice\(|\.speak\(/.test(f.code))) return null
-  const S = await engineSide(), { findLines } = await import('./voice/lines.mjs'), { closest } = await import('./words.mjs'), found = findLines(code, S.VOICE_NAMES, ['man', 'woman', 'child', 'elder', 'giant', 'robot', 'ghost', 'critter', 'alien', 'blip'])
+  const S = await engineSide(), { findLines } = await import('./voice/lines.mjs'), { closest } = await import('./words.mjs'), kinds = ['man', 'woman', 'child', 'elder', 'giant', 'robot', 'ghost', 'critter', 'alien', 'blip']; let found
+  try { found = findLines(code, S.VOICE_NAMES, kinds) } catch (e) { return { assets: [], warnings: [`The spoken lines could not be read from the code (${String(e?.message ?? e).split('\n')[0]}), so nobody speaks with a recorded voice.\n  Fix: keep who says what in a plain table of [who, text] rows. This is a mistake of the engine: tools/voice/lines.mjs should cope with any code.`], about: { on: true, open: true }, credits: {}, lines: 0, seconds: 0, by: {} } }
   const warnings = advice(found.notes, S, (w) => { const c = closest(w, S.VOICE_NAMES); return c.length ? `Did you mean ${c.map((x) => `"${x}"`).join(' or ')}? ` : '' }), out = { assets: [], warnings, about: { on: false, open: found.notes.length > 0 }, credits: {}, lines: 0, seconds: 0, by: {} }; if (!found.lines.length) return { ...out, about: { on: true, open: out.about.open } }
   const { state, install, MODEL } = await import('./voice/install.mjs'), sure = recipe(), jobs = new Map()
   for (const l of found.lines) {
