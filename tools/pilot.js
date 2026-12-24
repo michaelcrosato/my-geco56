@@ -5,14 +5,16 @@
   const soon = () => new Promise((r) => { waits.push(r); port.port2.postMessage(0) })
   const words = (v) => { try { return typeof v === 'string' ? v : v?.isVector3 ? `(${v.toArray().map((x) => +x.toFixed(2)).join(', ')})` : JSON.stringify(v, (k, x) => x?.isVector3 ? x.toArray().map((n) => +n.toFixed(2)) : typeof x === 'number' ? +x.toFixed(3) : x && typeof x === 'object' && x.constructor?.name !== 'Object' && !Array.isArray(x) && k ? `<${x.label ?? x.constructor?.name}>` : x) } catch { return String(v) } }
   class Pilot {
-    lines = []; held = new Set(); /** @internal Cutscenes are watched, not skipped. */ films = false
+    lines = []; bots = new Map(); /** @internal Cutscenes are watched, not skipped. */ films = false
     /** Which player the script steers: 1 is the second. */ who = 0
     /** What --each gave this run. */ arg = {}
     get g() { return G() }
     get p() { const all = G().players; return all[this.who] ?? (() => { throw new Error(`t.who = ${this.who}: ${all.length === 1 ? 'only one person plays' : `there are ${all.length} players, counted from 0`}. Seat more: await t.start('play', { players: 2 })`) })() }
     get hero() { return this.p.entity }
+    /** The hands that play: those of engine/play/bot.ts, which clips of attract mode play with as well. Here every wait lets the game run, and the view turns at once. */
+    get bot() { const p = this.p; let b = this.bots.get(p); if (!b) { b = new window.__gecoBot.Bot(G(), p, async (s) => { if (G().ui?.busy) await sleep(5); await run(s, false) }); b.quick = true; this.bots.set(p, b) } b.films = this.films; return b }
     /** Enters a scene at once, as if chosen from the menu: params.level and params.mode name entries of menu.levels and menu.modes, a name from menu.options sets that option, players: 2 seats a second person. */
-    async start(scene = 'play', params = {}) { await window.__gecoStart(scene, params); this.held.clear(); this.who = 0; await run(1 / 60) }
+    async start(scene = 'play', params = {}) { await window.__gecoStart(scene, params); this.bots.clear(); this.who = 0; await run(1 / 60) }
     // What a script awaits is either one of these methods, or something of the game itself (await g.camera.portrait(boss)). In the second case nobody would let time pass: then it passes by itself, step by step.
     busy = 0; on() { this.busy++ } off() { if (!--this.busy) this.free?.() }
     /** Some steps, also while a menu or a conversation holds the game still. */
@@ -31,24 +33,6 @@
     async mash(seconds = 20, seed) { await window.__gecoMonkey(seconds, seed) }
     /** Lets time pass until fn() is true; fails after timeout seconds of game time. */
     async until(fn, timeout = 30, what = String(fn)) { for (let t = 0; t < timeout; t += 0.1) { let v = fn(); if (typeof v?.then === 'function') { this.off(); try { v = await v } finally { this.on() } } if (v) return true; await run(0.1, false) } await run(0); throw new Error(`Waited ${timeout} s of game time, but this never happened: ${what}`) }
-    send(o) { this.p.input.set(o) }
-    /** Presses an action for one step. */
-    press(...a) { this.send({ press: a }) }
-    /** Holds actions down until release(). */
-    hold(...a) { for (const x of a) this.held.add(x); this.send({ hold: [...this.held] }) }
-    release(...a) { if (a.length) for (const x of a) this.held.delete(x); else this.held.clear(); this.send({ hold: [...this.held] }) }
-    /** Pushes the move stick: x right, y forward, relative to the camera. */
-    move(x = 0, y = 0) { this.send({ move: [x, y] }) }
-    /** Turns the player's view: yaw and pitch in radians, or a place or entity to look at. */
-    look(yaw, pitch) { const c = this.p.camera; if (yaw && typeof yaw === 'object') { const at = yaw.pos ?? yaw, h = this.hero, dx = (at.x ?? at[0]) - h.pos.x, dz = (at.z ?? at.at(-1)) - h.pos.z, dy = (at.y ?? 0) + (yaw.height ?? 0) * 0.6 - (h.pos.y + (h.eye ?? 1.6)); yaw = Math.atan2(dx, dz); pitch = pitch ?? -Math.atan2(dy, Math.hypot(dx, dz)) } c.yaw = yaw; if (pitch !== undefined) c.pitch = pitch; this.send({ yaw, ...(pitch !== undefined ? { pitch } : {}) }) }
-    /** Walks the player's character to a place, an entity or the nearest thing with a tag, around obstacles. */
-    async goTo(to, o = {}) { const g = G(), at = typeof to === 'string' ? g.nearest(this.hero.pos, to) : to; if (!at) throw new Error(`goTo('${to}'): nothing has that tag. Tags in use: ${[...new Set(g.entities.flatMap((e) => [...e.tags]))].join(', ')}`); const a = g.autopilot?.(this.p); if (!a) throw new Error('goTo needs the ai module.'); let done = false, bad; a.goTo(at, o).then(() => { done = true }, (e) => { bad = e }); await this.until(() => { if (bad) throw bad; return done }, o.timeout ?? 60, `reach ${typeof to === 'string' ? to : words(at.pos ?? at)}`); this.move(0, 0) }
-    /** Fights the nearest thing with a tag that can be reached. True when it is gone, false when the hero died first. Fails at once with the reason when none can be reached. */
-async fight(tag = 'enemy', o = {}) {
-      const g = G(), a = g.autopilot(this.p), h = this.hero, foe = typeof tag === 'string' ? a.reach(tag) ?? g.nearest(h.pos, tag) : tag; if (!foe) throw new Error(`fight('${tag}'): nothing has that tag. Tags in use: ${[...new Set(g.entities.flatMap((e) => [...e.tags]))].join(', ')}`); let done = false, bad
-      a.attack(foe, o).then(() => { done = true }, (e) => { bad = e }); const over = () => done || !foe.alive || !h.alive || G().over || g.time < from, from = g.time
-      try { await this.until(() => { if (over()) return true; if (bad) throw bad }, o.timeout ?? 60, `beat ${foe.label}, which has ${Math.ceil(foe.hp)} of ${foe.maxHp} health left`) } finally { if (h.alive) a.stop(); this.release(); this.move(0, 0) } return !foe.alive
-    }
     /** Reads a conversation to its end and gives what was said, a list of lines. Every answer (its number from 0, or its text) is for one question; it stops at the first question without one. */
     async read(...answers) {
       const said = [], now = () => G().ui?.talk?.now, plain = (e) => (e?.textContent ?? '').replace(/\s+/g, ' ').trim(); let last, quiet = 0
@@ -63,102 +47,8 @@ async fight(tag = 'enemy', o = {}) {
       }
       if (!said.length) throw new Error(`read(): nobody says anything. ${G().ui?.nav?.top ? 'A menu is open: use click().' : 'Start the conversation first, for example with await t.use(somebody).'}`); return said
     }
-    /**
-     * Plays by itself: fights what it can reach, takes what lies about, uses each thing once, answers menus and dialogues, visits the rooms, looks for the way on. Stops with a reason.
-     * until: a scene, an event or a tag it should get to, or a test. seconds: game time, default 300.
-     * Gives { end: 'won' | 'lost' | 'stuck' | 'time' | until, seconds, killedBy, stuckAt, foes: { kind: { met, beaten, seconds, dealt, taken } } }.
-     */
-    async explore(o = {}) {
-      const odd = Object.keys(o).find((k) => k !== 'until' && k !== 'seconds'); if (odd) throw new Error(`explore() has no option "${odd}". It takes until (a scene, an event, a tag or a test) and seconds.`)
-      if (!this.hero && this.builds) return this.command(o)
-      const { until, seconds: most = 300 } = o, STEP = 0.2, foes = {}, met = new Set(), menus = new Map(); let spent = 0, first = true, heard = false, lastHit, dead = 0, goal = null, seen, tries, dull = 0, idle = 0, round = 0, news = 0
-      const kind = (e) => e.name || e.data?.kind || e.modelName || [...e.tags].find((x) => x !== 'enemy') || [...e.tags][0] || 'something', row = (e) => { const r = foes[kind(e)] ??= { met: 0, beaten: 0, seconds: 0, dealt: 0, taken: 0 }; if (!met.has(e)) { met.add(e); r.met++ } return r }
-      const mine = (e) => e && G().players.some((p) => p.entity === e), rival = (e) => e.alive && e.maxHp > 0 && !mine(e) && (e.is('enemy') || (e.team && e.team !== (this.hero.team ?? 'heroes') && !e.is('neutral')))
-      const listen = () => { const g = G(); seen = new Set(); tries = new Map(); goal = null; round = 0
-        g.on('hurt', (e, i) => { if (mine(e)) { lastHit = i.from ? kind(i.from) : i.kind || 'the world'; if (i.from && !mine(i.from)) row(i.from).taken += i.amount } else if (rival(e) || met.has(e)) row(e).dealt += i.amount })
-        g.on('death', (e) => { if (met.has(e)) { row(e).beaten++; news++ } }); if (typeof until === 'string') g.on(until, () => { heard = true }) }
-      const out = (end, more = {}) => { try { G().autopilot(this.p).stop() } catch { /* nobody to steer */ } this.release(); for (const r of Object.values(foes)) for (const k in r) r[k] = Math.round(r[k] * 10) / 10; return { end, seconds: Math.round(spent), ...more, foes } }
-      const start = G().sceneName; let was = G().time
-      for (;;) {
-        const g = G(), h = this.hero; if (first || g.time < was - 0.001) { first = false; listen() } was = g.time
-        if (g.over) return g.won ? out('won') : out('lost', { killedBy: lastHit })
-        if (until && (typeof until === 'function' ? until() : heard || (g.sceneName === until && start !== until) || (h && g.all(until).some((e) => e !== h && e.dist(h) < 2)))) return out(typeof until === 'function' ? 'until' : until)
-        if (spent >= most) return out('time', { stuckAt: goal?.name })
-        await run(STEP, false); spent += STEP
-        // Menus and conversations: something new each time, and out again after a while.
-        if (g.ui?.busy) {
-          goal = null; const l = g.ui.nav.top; if (l) { if (l.ears) l.ears(); else if (l.solve) l.solve() /* a code: whoever plays has read it */; else { const key = l.el.textContent.slice(0, 60), n = menus.get(key) ?? 0; menus.set(key, n + 1); const items = [...l.el.querySelectorAll('[data-f]')].filter((x) => !x.disabled && x.getAttribute('aria-disabled') !== 'true' && x.getClientRects().length); if (n < 3 && items.length) items[n % items.length].click(); else g.ui.nav.press('back', { hand: 'key', id: 'keys' }); if (n > 12) items[items.length - 1]?.click() } } await sleep(5); await run(0.1, false); spent += 0.1; continue
-        }
-        if (g.rhythm?.now && !g.demo) { const R = g.rhythm.now; if (this.beats !== R) { this.beats = R; R.tracks.forEach((T, i) => { if (!g.players[i]?.bot) R.play(0.85, i) }) } continue } // a song is played through by somebody who is good, not perfect
-        if (g.filming || !h) { if (g.filming && !this.films) this.press(g.inputs.index.has('interact') ? 'interact' : g.inputs.actions[0]?.name ?? 'confirm'); if ((dead += STEP) > 60) return out('stuck', { stuckAt: h ? 'a cutscene that does not end' : 'the player has no character' }); continue }
-        if (h.hiding) { this.press('interact'); await run(1.2, false); spent += 1.2; continue }
-        if (!h.alive) { goal = null; if ((dead += STEP) > 12) return out('stuck', { killedBy: lastHit, stuckAt: `${h.label} died, but the round goes on and nobody comes back` }); continue } dead = 0
-        const a = g.autopilot(this.p), near = (e) => e.dist(h) + Math.abs(e.pos.y - h.pos.y) * 2, tried = (x) => tries.get(x) ?? 0, L = g._levels?.() ?? [], use = g._usable ?? []
-        for (const e of g.entities) if (rival(e) && !met.has(e) && near(e) < 11 && g.physics.clear([h.pos.x, h.pos.y + 1.4, h.pos.z], [e.pos.x, e.pos.y + (e.height ?? 1) * 0.7, e.pos.z])) row(e)
-        for (const l of L) { const r = l.roomAt(h.pos); if (r) seen.add(r) }
-        if (goal) {
-          idle = 0; if (goal.foe) row(goal.foe).seconds += STEP; goal.t += STEP; const urgent = !goal.foe && (h.gun || g.inputs.index.has('attack')) && goal.t > 0.5 && g.entities.some((e) => rival(e) && near(e) < 6 && tried(e) < 3 && e.brain?.level === 'alert')
-          if (!goal.done && !(goal.t > goal.most) && !(goal.foe && !goal.foe.alive) && !(goal.thing && !goal.thing.alive)) { if (!urgent || goal.fights) continue }
-          if (goal.bad || goal.t > goal.most) tries.set(goal.what, tried(goal.what) + (goal.foe && goal.foe.hp > goal.foe.maxHp * 0.9 && !goal.bad ? 9 : 1)); // a straw man never falls
-          else if (goal.arrive) { await goal.arrive(); if (G() !== g) continue } a.stop(); goal = null; continue
-        }
-        const to = (what, name, at, most, more = {}) => { const q = goal = { what, name, t: 0, most, fights: true, ...more }; a.goTo(at, { near: more.near ?? 0.7, fight: true, timeout: most + 5 }).then(() => { q.done = true }, (e) => { q.done = true; q.bad = e.message }) }
-        const list = (l, n) => l.filter((e) => tried(e) < n).sort((x, y) => near(x) - near(y)), pick = (l, n, far = Infinity) => list(l, n).filter((e) => near(e) < far).slice(0, 12).find((e) => { if (a.can(e)) return true; tries.set(e, tried(e) + 0.25); return false })
-        const low = h.maxHp > 0 && h.hp < h.maxHp * 0.5; const items = g.entities.filter((e) => e.alive && e.visible && (e.is('pickup') || e.is('key') || e.data.pickup || e.data.key)), quick = low && pick(items, 2, 9); if (quick) { to(quick, quick.label, quick, 8, { near: 0.15, thing: quick, fights: false, arrive: async () => { tries.set(quick, tried(quick) + 1) } }); continue }
-        const meek = !h.gun && !g.inputs.index.has('attack'), enemies = meek ? [] /* nothing to fight with: it goes about its errands */ : g.entities.filter(rival), foe = pick(enemies, 3, 12); if (foe) { const q = goal = { what: foe, foe, name: kind(foe), t: 0, most: 45 }; a.attack(foe, { timeout: 60 }).then(() => { q.done = true }, (e) => { q.done = true; q.bad = e.message }); continue }
-        const item = pick(items, 2, 16) ?? pick(items.filter((e) => e.is('key') || e.data.key), 3); if (item) { const hand = use.some((u) => u.e === item); to(item, item.label, item, 14, { near: hand ? 1.4 : 0.15, thing: item, arrive: async () => { if (hand) { this.look(item); await run(0.1, false); this.press('interact'); await run(0.3, false) } tries.set(item, tried(item) + 1); news++ } }); continue }
-        const ready = use.filter((u) => !u.done && u.e.alive && !u.$used && (!u.o.when || u.o.when(h)) && !u.o.needs?.(h) && !u.e.is('hideout') && !u.e.data.$inside), byE = new Map(ready.map((u) => [u.e, u])), thing = pick([...byE.keys()], 2); if (thing) {
-          const u = byE.get(thing); to(thing, `${u.o.label ?? 'Use'} (${thing.label})`, thing, 30, { near: Math.min(1.5, (u.o.r ?? 2.2) * 0.7), arrive: async () => { this.look(thing); const act = u.o.action ?? 'interact'; if (u.o.hold) { this.hold(act); await run(u.o.hold + 0.3, false); this.release(act); spent += u.o.hold } else { this.press(act); await run(0.25, false) } u.$used = round + 1; news++; tries.set(thing, tried(thing) + 0.5) } }); continue
-        }
-        const zones = g.entities.filter((e) => e.alive && e.data.$zone && h.is(e.data.$zone)), zone = pick(zones.filter((z) => !seen.has(z)), 1); const rooms = L.flatMap((l) => l.rooms).filter((r) => !seen.has(r) && tried(r) < 2).map((r) => ({ r, pos: r.center, dist: (e) => Math.hypot(r.center.x - e.pos.x, r.center.z - e.pos.z) })).sort((x, y) => near(x) - near(y)), room = rooms.slice(0, 14).find((q) => { if (g.nav.reachable(h, q.pos, { as: h })) return true; tries.set(q.r, tried(q.r) + 0.2); return false })
-        if (room) { to(room.r, `the room at ${words(room.pos)}`, room.pos, 30, { near: 1.2, arrive: async () => { seen.add(room.r) } }); continue }
-        const other = pick(enemies, 4); if (other) { to(other, kind(other), other, 40, { near: 5, foeOf: other }); tries.set(other, tried(other) + 0.5); continue }
-        if (zone) { seen.add(zone); to(zone, zone.label, zone, 30, { near: 0.3 }); continue }
-        const door = pick(g.entities.filter((e) => ['exit', 'stairs', 'portal', 'goal', 'door_exit'].some((x) => e.is(x)) && !e.is('level')), 2); if (door) { tries.set(door, tried(door) + 1); to(door, door.label, door, 40, { near: 0.4 }); continue }
-        // Everything has been seen: use things again if something has changed since, or stroll about in open country.
-        if (news && round < 4) { round++; news = 0; for (const u of use) u.$used = 0; for (const [k, v] of tries) tries.set(k, v > 2 ? 1 : 0); for (const z of zones) seen.delete(z); continue }
-        if (!L.length && dull < 14) { dull++; const p = g.nav.random(h, 34); if (p) { to(p, 'somewhere else', p, 20, { near: 2 }); continue } }
-        // The end of a round, a door that opens or a wave may take a moment.
-        if ((idle += STEP) < 5) continue
-        const left = [...enemies, ...use.filter((u) => !u.done && !u.$used && u.e.alive).map((u) => u.e), ...items].filter((e, i, l) => l.indexOf(e) === i).slice(0, 4), locked = use.filter((u) => u.e.alive && !u.done && u.o.when && !u.o.when(h)).slice(0, 3).map((u) => `"${u.o.label ?? 'Use'}" at ${words(u.e.pos)} cannot be used yet`)
-        return out('stuck', { stuckAt: [`at ${words(h.pos)}, with nothing left to do`, ...left.map((e) => `${e.label}: ${a.why(e)}`), ...locked].join('; ') })
-      }
-    }
-    /** Is this a game of building and choosing on a board, with nobody to walk about? */
-    get builds() { const g = G(); return !!(g.towns?.length || g.sieges?.length || g.builders?.length || g._pickers?.length || g.battles?.length || g.campaigns?.length) }
-    /**
-     * Plays a game of building seen from above: spends the money on what does most for it at the places that see most of the road, and lets the waves come.
-     * casual: builds what it can pay near the road without much thought, and raises something now and then. clumsy: builds at random, slowly, and seldom upgrades. Gives { end, seconds, clumsy, casual, wave, waves, lives, of, built, gold, foes }.
-     */
-    async command(o = {}) {
-      const odd = Object.keys(o).find((k) => !['until', 'seconds', 'clumsy', 'casual'].includes(k)); if (odd) throw new Error(`command() has no option "${odd}". It takes seconds, clumsy, casual and until.`)
-      if (G().towns?.length) return this.mayor(o)
-      const { seconds: most = 900, clumsy = false, casual = false, until } = o; { const g = G(), b = g.campaigns?.[0] ?? g.battles?.[0]; if (b) { const missions = b.trial(clumsy); return { end: missions.every((m) => m.won >= 0.5) ? 'won' : 'lost', seconds: Math.round(missions.reduce((a, m) => a + m.turns * 25, 0)), clumsy, stage: g.sceneParams?.level, level: g.config.menu?.options?.difficulty ? String(g.option('difficulty')).toLowerCase() : 'normal', missions } } } let spent = 0, luck = 7919 + Math.abs(Math.round(Number(G().seed) || 1)) % 1e6, wait = 0, was = 0, menus = 0; const rnd = () => (luck = Math.imul(luck, 48271) % 2147483647, Math.abs(luck) / 2147483647), any = (l) => l[Math.floor(rnd() * l.length)]
-      const out = (end) => { const g = G(), S = g.sieges?.[0], left = g.state.lives; return { end, seconds: Math.round(spent), clumsy, ...(casual ? { casual } : {}), stage: g.sceneParams?.level, ...(S ? { level: S.level, wave: S.n, waves: S.waves.length, lives: left, of: S.most, foes: Object.fromEntries(Object.entries(S.tally).map(([k, x]) => [S.kinds[k].label, { met: x.met, beaten: x.beaten, seconds: 0, dealt: 0, taken: x.leaked * S.kinds[k].harm }])) } : {}), ...(g.builders?.[0] ? { built: g.builders[0].built.length, gold: Math.round(g.state[g.builders[0].purse]) } : {}), ...(end === 'lost' && S ? { killedBy: Object.entries(S.tally).map(([k, x]) => [S.kinds[k].label, x.leaked * S.kinds[k].harm]).sort((a, b) => b[1] - a[1])[0]?.[0] } : {}) } }
-      const roads = () => G().sieges?.[0]?.roads ?? G().boards?.[0]?.routes ?? [], sees = new Map(), cover = (p, r) => { const key = `${p.x.toFixed(1)}/${p.z.toFixed(1)}/${r}`; let n = sees.get(key); if (n === undefined) { n = 0; for (const w of roads()) for (let d = 0; d < w.length; d += 0.4) { const q = w.at(d).pos; if (Math.hypot(q.x - p.x, q.z - p.z) <= r) n += 0.4 } sees.set(key, n) } return n }
-      for (;;) {
-        const g = G(); if (g.time < was - 0.001) sees.clear(); was = g.time; if (g.over) return out(g.won ? 'won' : 'lost'); if (until && (typeof until === 'function' ? until() : g.sceneName === until)) return out(typeof until === 'function' ? 'until' : until); if (spent >= most) return out('time'); await run(0.25, false); spent += 0.25
-        if (g.ui?.busy) { const l = g.ui.nav.top; if (l?.ears) l.ears(); else if (l) { const items = [...l.el.querySelectorAll('[data-f]')].filter((x) => !x.classList.contains('off') && x.getClientRects().length); if (menus++ % 4 < 3 && items.length) any(items).click(); else g.ui.nav.press('back', { hand: 'key', id: 'keys' }) } await sleep(4); continue }
-        if ((wait -= 0.25) > 0) continue; wait = clumsy ? 8 + rnd() * 9 : casual ? 3 + rnd() * 5 : 1; const B = g.builders?.[0]; if (!clumsy) B?.built.find((b) => b.data.$held)?.data.$held() // something huge holds a tower: push it off
-        if (!B) { const P = g._pickers?.[0], l = P?.list() ?? []; if (l.length) P.choose(this.p, any(l)); continue } if (!B.enabled) continue
-        const on = B.o.on ?? 'plot', sites = (typeof on === 'string' ? g.all(on) : on.cells ?? on).filter((s) => !B.on(s) && (!on.o?.can || on.o.can(s))), gold = g.state[B.purse], kinds = Object.values(B.kinds), S = g.sieges?.[0], ahead = S ? S.waves.slice(S.n ? S.n - 1 : 0, S.n + 3).flatMap((w) => w.foes.map(([k, n]) => [S.kinds[k], n])) : [], air = ahead.some(([f]) => f.fly), hard = ahead.some(([f]) => f.armour >= 0.4)
-        if (clumsy) { const up = B.built.filter((b) => B.next(b) !== undefined && B.next(b) <= gold); if (up.length && rnd() < 0.2) { B.upgrade(any(up), this.p); continue } const can = kinds.filter((k) => k.stages[0].cost <= gold); if (can.length && sites.length) B.build(any(sites), any(can).id, this.p); else if (up.length) B.upgrade(any(up), this.p); continue }
-        if (casual) { const up = B.built.filter((b) => b.ready && B.next(b) !== undefined && B.next(b) <= gold), can = kinds.filter((k) => k.stages[0].cost <= gold), near = sites.map((s) => [s, cover(s.pos, 4.2)]).sort((a, b) => b[1] - a[1]).slice(0, Math.max(2, Math.ceil(sites.length * 0.6))).map((x) => x[0]); if (up.length && (!sites.length || rnd() < 0.4)) B.upgrade(any(up), this.p); else if (can.length && near.length) B.build(any(near), any(can).id, this.p); continue }
-        // What a step is worth: harm a second along the road it sees, for its price; what the next waves call for counts more.
-        const crowd = { cannon: 2.2, mortar: 2.4, tesla: 2, fire: 2.2 }, magic = ['mage', 'tesla', 'fire', 'frost'], ground = ['cannon', 'mortar', 'fire'], has = (names) => B.built.filter((b) => names.includes(B.kinds[b.kind].like)).length, hit = (k, s, p) => { const t = s.turret; if (!t) return s.earns ? S && S.n < S.waves.length * 0.35 ? s.earns[0] / s.earns[1] * 26 : 0 : 0; let v = (t.damage ?? 10) * (t.rate ?? 1) * (crowd[k.like] ?? 1) * cover(p, t.range); if (k.like === 'frost') v = has(['frost']) ? v : v * 2.5; v /= 1 + has([k.like]) * 0.25; if (air && !ground.includes(k.like) && !B.built.some((b) => !ground.includes(B.kinds[b.kind].like) && b.gun)) v *= 3; if (hard && magic.includes(k.like) && k.like !== 'frost' && !has(['mage', 'tesla', 'fire'])) v *= 2.5; return v }
-        let best, top = 0, now, high = 0; const see = (value, cost, act) => { const q = value / cost; if (q > top) { top = q; best = { cost, act } } if (cost <= gold && q > high) { high = q; now = { cost, act } } }; for (const k of kinds) for (const p of sites) if (!B.refuses(p, k.id, this.p)) see(hit(k, k.stages[0], p.pos), k.stages[0].cost, () => B.build(p, k.id, this.p)); for (const b of B.built) { const k = B.kinds[b.kind], c = B.next(b); if (c !== undefined && b.ready) see((hit(k, k.stages[b.stage], b.pos) - hit(k, k.stages[b.stage - 1], b.pos)) * (sites.length && B.built.length < 6 ? 0.55 : 1.05), c, () => B.upgrade(b, this.p)) } // Saving for the best step is fine while nobody comes; under attack the best one that can be paid is better than none.
-        if (best && best.cost > gold && now && high > top * (S?.foes.length ? 0.45 : 0.8)) best = now; if (best && best.cost <= gold) { best.act(); wait = 0.5 }
-      }
-    }
-    /** A town (g.town) is run by a careful mayor, or by a careless one, eight times as fast. Gives { end, seconds, clumsy, days, people, joy, money, goal, goals, homes, killedBy }; seconds are those of the town at normal speed. */
-    async mayor({ seconds: most = 5400, clumsy = false, until } = {}) {
-      const T = G().towns[0], t0 = T.sim.days; T.mayor(clumsy ? 'careless' : 'careful'); const out = (end) => ({ end, clumsy, stage: G().sceneParams?.level, level: String(G().sceneParams?.difficulty ?? 'normal').toLowerCase(), seconds: Math.round((T.sim.days - t0) * T.sim.o.day), town: T.report(), killedBy: T.report().killedBy })
-      for (;;) { const g = G(); if (g.over) return out(g.won ? 'won' : 'lost'); if (until && (typeof until === 'function' ? until() : g.sceneName === until)) return out(typeof until === 'function' ? 'until' : until); if ((T.sim.days - t0) * T.sim.o.day >= most) return out('time'); await run(0.5, false); if (g.ui?.busy) { const l = g.ui.nav.top, b = l?.el.querySelector('[data-f]:not(.off)'); if (l?.ears) l.ears(); else if (b) b.click(); await sleep(4) } }
-    }
-    /** Walks to a thing and uses it. */
     /** Enters the right code into the safe or keypad that asks for one. */
     async solve() { await run(0.3, false); const l = G().ui?.nav.top; if (!l?.solve) throw new Error('solve(): nothing asks for a code. First: await t.use("safe").'); l.solve(); await run(1.2) }
-    async use(tag, action = 'interact') { const g = G(), e = typeof tag === 'string' ? g.nearest(this.hero.pos, tag) : tag; await this.goTo(e, { near: 1.4 }); this.look(e); const o = (g._usable ?? []).find((u) => u.e === e && (!u.o.when || u.o.when(this.hero)))?.o; if (o?.hold) { await run(0.1); const act = o.action ?? action; this.hold(act); await run(o.hold + 0.4); this.release(act) } else this.press(action); await run(0.3) }
     /** Clicks a button or any text on the screen. */
     async click(text) { const all = [...document.querySelectorAll('#geco button, #geco [role=button], #geco [data-focus], #geco a, #geco label, #geco [tabindex]')].filter((e) => e.offsetParent !== null || e.getClientRects().length), t = String(text).toLowerCase(), said = (x) => (x.getAttribute('aria-label') ?? '').toLowerCase(), e = all.find((x) => x.textContent.trim().toLowerCase() === t) ?? all.find((x) => said(x) === t) ?? all.find((x) => x.textContent.toLowerCase().includes(t)) ?? all.find((x) => said(x).includes(t)); if (!e) throw new Error(`click('${text}'): no such button. Buttons on screen: ${all.map((x) => (/[a-z]/i.test(x.textContent) ? x.textContent : x.getAttribute('aria-label') ?? x.textContent).trim().replace(/\s+/g, ' ').slice(0, 30)).filter(Boolean).join(' | ') || 'none'}. This is the scene "${G().sceneName}"${G().sceneName !== 'title' && G().sceneTable().title ? `; the title is one step away: await t.start('title')` : ''}.`); e.click(); await sleep(30); await run(0.05) }
     /** Taps or clicks the 3D world at a place, or the screen at x, y in 0..1. */
@@ -180,6 +70,8 @@ async fight(tag = 'enemy', o = {}) {
     equal(a, b, message) { if (words(a) !== words(b)) throw new Error(`${message ? message + ': ' : ''}expected ${words(b)}, got ${words(a)}.`) }
     near(a, b, by = 0.1, message) { if (!(Math.abs(a - b) <= by)) throw new Error(`${message ? message + ': ' : ''}expected about ${b} (± ${by}), got ${a}.`) }
   }
+  // Buttons and errands: press, hold, release, move, look, jump, goTo, fight, use, explore, command.
+  for (const k of ['press', 'hold', 'release', 'move', 'look', 'jump', 'goTo', 'fight', 'use', 'explore', 'command']) Pilot.prototype[k] = function (...a) { return this.bot[k](...a) }
   // Remembers where in the script the last call was made: an error that comes from the game's own code later does not know.
   const METHODS = Object.getOwnPropertyNames(Pilot.prototype).filter((k) => !['constructor', 'on', 'off', 'beat', 'alongside'].includes(k) && typeof Object.getOwnPropertyDescriptor(Pilot.prototype, k).value === 'function')
   for (const k of METHODS) { const f = Pilot.prototype[k]; Pilot.prototype[k] = function (...a) { if (!this.inside) { const e = {}; Error.captureStackTrace?.(e); this.at = e; this.inside = true; try { const r = f.apply(this, a); if (typeof r?.then !== 'function') return r; this.on(); return r.finally(() => this.off()) } finally { this.inside = false } } return f.apply(this, a) } }
