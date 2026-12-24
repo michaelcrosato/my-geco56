@@ -39,6 +39,9 @@ function write(name: string, a: Any, f: GPUVertexFormat, to: ArrayBuffer, offset
   for (let i = 0, m = a.count, o = at; i < m; i++, o += step) for (let k = 0; k < full; k++) { const v = k < n ? raw ? src[i * n + k] : a.getComponent(i, k) : k === 3 ? 1 : 0; d[o + k] = scale ? Math.round(v * scale) : v }
 }
 
+/** How many corners a geometry has. */
+const many = (g: BufferGeometry) => { const A = g.attributes; if (A.position) return A.position.count; for (const k in A) if (!(A[k] as any).isInstancedBufferAttribute && !(A[k] as any).data?.isInstancedInterleavedBuffer) return A[k].count; return 0 }
+
 export class Shapes {
   private held = new WeakMap<BufferGeometry, Kept>(); private owns = new WeakMap<object, Own>(); /** @internal */ frame = 0
   /** 0, 1, 2, 3 …: a number per copy that is the same for all copies of a thing, taken with a stride of nothing. */ private count?: GPUBuffer; private counted = 0
@@ -74,10 +77,9 @@ export class Shapes {
     return this.build(g, k)
   }
   private build(g: BufferGeometry, old?: Kept): Kept {
-    if (!g.attributes.position) fail(`A geometry${g.name ? ` ("${g.name}")` : ''} has no places (attribute "position").`, 'Give it one: geometry.setAttribute("position", new THREE.Float32BufferAttribute([…], 3)).')
     if (old) this.free(old); else { const gone = () => { g.removeEventListener('dispose', gone); const k = this.held.get(g); if (k) { this.free(k); if (k.index) this.later(k.index); if (k.lines) this.later(k.lines.buffer); this.held.delete(g) } }; g.addEventListener('dispose', gone) }
     const k: Kept = { streams: [], indexFormat: 'uint16', count: 0, stamp: stamp(), frame: this.frame, watch: [], ix: undefined, ixVersion: -1, index: old?.index, lines: undefined }; if (old?.lines) this.later(old.lines.buffer); this.held.set(g, k)
-    const n = g.attributes.position.count, still: [string, Any][] = []
+    const n = many(g), still: [string, Any][] = []
     for (const [name, a] of Object.entries(g.attributes) as [string, any][]) {
       const of = a.isInterleavedBufferAttribute ? a.data : a, w: Kept['watch'][0] = { name, a, version: of.version }; k.watch.push(w)
       // Places alone, and all that changes or belongs to copies; the rest is packed.
@@ -92,8 +94,8 @@ export class Shapes {
     this.index(g, k); return k
   }
   private index(g: BufferGeometry, k: Kept) {
-    const ix = g.index; k.ix = ix; if (!ix) { if (k.index) this.later(k.index); k.index = undefined; k.count = g.attributes.position.count; return }
-    const a = ix.array as any, d: Uint16Array | Uint32Array = a instanceof Uint32Array || a instanceof Uint16Array ? a : a.length && g.attributes.position.count > 65535 ? new Uint32Array(a) : new Uint16Array(a), ranges = (ix as any).updateRanges as { start: number; count: number }[]
+    const ix = g.index; k.ix = ix; if (!ix) { if (k.index) this.later(k.index); k.index = undefined; k.count = many(g); return }
+    const a = ix.array as any, d: Uint16Array | Uint32Array = a instanceof Uint32Array || a instanceof Uint16Array ? a : a.length && many(g) > 65535 ? new Uint32Array(a) : new Uint16Array(a), ranges = (ix as any).updateRanges as { start: number; count: number }[]
     if (!k.index || k.index.size < d.byteLength) { if (k.index) this.later(k.index); k.index = this.buffer(d.byteLength, GPUBufferUsage.INDEX, 'index'); k.stamp = stamp(); k.ixVersion = -1 }
     if (ranges?.length && k.ixVersion >= 0 && d === a) for (const r of ranges) { const e = d.BYTES_PER_ELEMENT, from = Math.floor(r.start * e / 4) * 4, to = Math.min(d.byteLength, Math.ceil((r.start + r.count) * e / 4) * 4); if (to > from) this.put(k.index, from, d, from, to - from) } else this.put(k.index, 0, d)
     ;(ix as any).clearUpdateRanges?.(); (ix as any).onUploadCallback?.(); k.ixVersion = ix.version; k.indexFormat = d instanceof Uint32Array ? 'uint32' : 'uint16'; k.count = ix.count

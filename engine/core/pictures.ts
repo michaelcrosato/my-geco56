@@ -1,5 +1,6 @@
 // The pictures of the library: how large each is unpacked on this machine, so that all of them together fit into its memory, and what becomes of them once the graphics card has them.
-import { LinearFilter, LinearMipmapLinearFilter, LinearSRGBColorSpace, ClampToEdgeWrapping, RGFormat, RepeatWrapping, Source, SRGBColorSpace, Texture, type WebGLRenderer } from 'three'
+import { LinearFilter, LinearMipmapLinearFilter, LinearSRGBColorSpace, ClampToEdgeWrapping, RGFormat, RepeatWrapping, Source, SRGBColorSpace, Texture } from 'three'
+import type { Gpu } from '../gpu/gpu'
 import type { AssetMeta } from './assets'
 import { machine } from './device'
 
@@ -30,7 +31,7 @@ async function unpack(blob: Blob, w: number, h: number, k: number): Promise<Imag
 
 /**
  * A picture of the library. Its pixels are given back as soon as the graphics card has them: `image` is then a tiny copy, good enough to ask for a colour.
- * Whoever needs all of them again, a copy with other settings or a graphics card that has lost its memory, gets them from the file a moment later.
+ * Whoever needs all of them again, such as a copy with other settings, gets them from the file a moment later.
  */
 export class Picture extends Texture {
   /** Pixels as it is drawn. */ wide = 0; high = 0; /** @internal */ k = 1; /** @internal */ file!: () => Promise<Blob>; /** @internal */ tiny?: ImageBitmap; /** @internal The pixels, until they are uploaded. */ full?: ImageBitmap; /** @internal */ spent = false; /** @internal */ home?: Pictures
@@ -41,7 +42,7 @@ export class Picture extends Texture {
 }
 
 export class Pictures {
-  private all: Picture[] = []; private gl?: WebGLRenderer; private open = 0; private busy = new Set<Promise<void>>(); private ready: Picture[] = []; private readonly quality: string
+  private all: Picture[] = []; private gpu?: Gpu; private open = 0; private busy = new Set<Promise<void>>(); private ready: Picture[] = []; private readonly quality: string
   /** Those that a model or a material brings go to the graphics card ahead; the others may never get there. */ private ahead = new Set<Picture>()
   constructor(readonly manifest: Record<string, AssetMeta>, quality?: string) { this.quality = quality && quality in ROOM ? quality : machine().name }
   /** Decides how large each picture will be. first gives the first bytes of its file. */
@@ -80,12 +81,9 @@ export class Pictures {
   private track(p: Promise<void>): Promise<void> { const w = p.catch(() => {}).finally(() => { this.busy.delete(w) }); this.busy.add(w); return w }
   /** Resolves when nothing is being unpacked. */ async settled() { while (this.busy.size) await Promise.all(this.busy) }
   /** All together, when none is being unpacked: a graphics driver (NVIDIA, Linux) crashed now and then when the two went on side by side. */
-  private send() { if (this.gl) for (const p of this.ready.splice(0)) if (p.full && this.ahead.has(p)) this.gl.initTexture(p) }
+  private send() { if (this.gpu) for (const p of this.ready.splice(0)) if (p.full && this.ahead.has(p)) this.gpu.pictures.use(p) }
   /** Hands over all that are unpacked, and from now on the others as they come. */
-  use(gl: WebGLRenderer) {
-    this.gl = gl; this.send()
-    gl.domElement.addEventListener('webglcontextrestored', () => { for (const p of this.all) if (p.spent) void this.again(p) })
-  }
+  use(gpu: Gpu) { this.gpu = gpu; this.send() }
   /** Draws a picture on a canvas, at most so many pixels wide: blurred at once, sharp a moment later. */
   paint(p: Picture, to: HTMLCanvasElement, most: number): Promise<void> {
     const w = Math.round(p.wide / p.k), h = Math.round(p.high / p.k), k = Math.min(1, most / w), draw = (b: ImageBitmap) => { const x = to.getContext('2d')!; x.clearRect(0, 0, to.width, to.height); x.drawImage(b, 0, 0, to.width, to.height) }

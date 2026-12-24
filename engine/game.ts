@@ -7,6 +7,7 @@ import { Assets } from './core/assets'
 import { makeSave } from './core/save'
 import { loading } from './core/loading'
 import { giveBack } from './render/spent'
+import { openCard } from './gpu/card'
 import type { BodyOptions } from './physics/physics'
 import type { PropOptions, Steered } from './world/props'
 import type { Hero } from './char/hero'
@@ -335,9 +336,10 @@ async function start(g: Game) {
   const over = new Map((g.config.plugins ?? []).map((p) => [p.name, p]))
   for (const p of defaults) { g.plugins.push(over.get(p.name) ?? p); over.delete(p.name) }
   g.plugins.push(...over.values())
+  await openCard()
   await g.assets.load()
   for (const p of g.plugins) await p.install?.(g)
-  await g.assets.painted(g.render?.gl)
+  await g.assets.painted(g.render?.gpu)
   const api = (window as any).__geco = {
     g, reports, ready: false, rested: 0, /** Seconds played so far, in all scenes together. */ played: 0, /** Set by the tools to stop a script that does not end. */ halt: '',
     /** Runs some seconds of game time as fast as possible, then draws once. */

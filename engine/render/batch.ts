@@ -91,7 +91,7 @@ export class Batcher {
       const shown = c.slots.length > 0 && d < k.far * Math.max(1, zoom) && across > (q.view < 1 ? 2.4 : 1.4)
       if (shown !== c.shown) { c.shown = shown; for (const m of c.meshes) m.visible = shown }
       // a simpler version is drawn when it is less than about a pixel off; without that number the size decides
-      const pixel = 1.2 * d / (Math.max(400, this.g.render.gl.domElement.height) * zoom * 0.87 * q.view), lv = k.off.length ? (k.off[2] && k.off[2] < pixel ? 2 : k.off[1] < pixel ? 1 : 0) : d < size * 14 * q.view * zoom ? 0 : d < size * 38 * q.view * zoom ? 1 : 2
+      const pixel = 1.2 * d / (Math.max(400, this.g.render.canvas.height) * zoom * 0.87 * q.view), lv = k.off.length ? (k.off[2] && k.off[2] < pixel ? 2 : k.off[1] < pixel ? 1 : 0) : d < size * 14 * q.view * zoom ? 0 : d < size * 38 * q.view * zoom ? 1 : 2
       if (lv !== c.level) { c.level = lv; c.meshes.forEach((m, i) => { const p = k.parts[i]; m.geometry = c.geo(p) }) }
       const cast = d < q.shadowFar + 10; c.meshes.forEach((m, i) => { m.castShadow = cast && k.parts[i].shadow })
     }

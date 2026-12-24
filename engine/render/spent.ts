@@ -1,9 +1,9 @@
-// What earlier rounds left on the graphics card and the new one does not show is given back. three.js does that only when told to, piece by piece,
+// What earlier rounds left on the graphics card and the new one does not show is given back. That happens only when somebody says so, piece by piece,
 // and nobody who makes a box, a character or a sign thinks of it: without this every restart would cost memory until a phone closes the page.
 import { BufferGeometry, InstancedMesh, Texture, type Material, type Object3D } from 'three'
 
 type Sent = BufferGeometry | InstancedMesh | Texture
-/** What lies on the card now. three.js wants to hear the end of everything it has sent there: that is how one knows. */
+/** What lies on the card now. Whoever sends something there wants to hear of its end: that is how one knows. */
 const sent = new Set<Sent>()
 /** Pictures that can be sent again at any time. Those from files are kept by the library, and drawn ones belong to whoever draws them. */
 const again = (t: Texture) => { const d = t.source.data as any; return !!d && !(t as any).isRenderTargetTexture && (d instanceof HTMLCanvasElement || ArrayBuffer.isView(d.data)) }
@@ -18,7 +18,7 @@ for (const P of [BufferGeometry.prototype, InstancedMesh.prototype, Texture.prot
 }
 /** Called when a new scene is built, before it is drawn. What is needed later after all is simply sent once more. */
 export function giveBack(scene: Object3D) {
-  const shown = new Set<unknown>(), look = (m: Material) => { if (shown.has(m)) return; shown.add(m); for (const v of Object.values(m)) if (v?.isTexture) shown.add(v); for (const u of Object.values((m as any).uniforms ?? {}) as any[]) if (u?.value?.isTexture) shown.add(u.value) }
-  scene.traverse((o: any) => { shown.add(o); if (o.geometry) shown.add(o.geometry); if (o.skeleton) shown.add(o.skeleton.boneTexture); if (Array.isArray(o.material)) o.material.forEach(look); else if (o.material) look(o.material) })
+  const shown = new Set<unknown>(), look = (m: Material) => { if (shown.has(m)) return; shown.add(m); for (const v of Object.values(m)) if (v?.isTexture) shown.add(v); for (const from of [(m as any).uniforms, ...((m as any).hooks ?? []).map((h: any) => h.uniforms)]) for (const u of Object.values(from ?? {}) as any[]) if (u?.value?.isTexture) shown.add(u.value) }
+  scene.traverse((o: any) => { shown.add(o); if (o.geometry) shown.add(o.geometry); if (Array.isArray(o.material)) o.material.forEach(look); else if (o.material) look(o.material) })
   for (const x of [...sent]) if (!shown.has(x)) x.dispose()
 }

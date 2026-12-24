@@ -115,8 +115,8 @@ export class Drawer {
     const flags = { NORMAL: !!A.normal, UV: !!A.uv, COLOR: c ? c.itemSize === 4 ? 4 : 3 : 0, COLOR_TYPE: c?.itemSize === 4 ? 'vec4f' : 'vec3f', SKIN: !!o.isSkinnedMesh, COPIES: copies, COPY_COLOR: copies && !!o.instanceColor, SWAY: !!A.gSway, POINTS: !!o.isPoints, SPRITE: !!o.isSprite } as any
     return t.wear = { key: Object.values(flags).map(Number).join('') + (c ? c.itemSize : ''), flags }
   }
-  private rec(t: Thing, m: Material, group: number, way: Way, on: On): Rec {
-    const { gpu } = this, o = t.o as any, dress = gpu.dress(m), low = way === 'shadow' ? this.shades?.get(o) : undefined, geo = low ?? o.geometry, shape = gpu.shapes.use(geo); let r: Rec | undefined; for (const x of t.recs) if (x.m === m && x.group === group && x.way === way && x.on === on.id && x.swap === !!low) { r = x; break }
+  private rec(t: Thing, m: Material, group: number, way: Way, on: On): Rec | undefined {
+    const { gpu } = this, o = t.o as any, dress = gpu.wear(m); if (!dress) return; const low = way === 'shadow' ? this.shades?.get(o) : undefined, geo = low ?? o.geometry, shape = gpu.shapes.use(geo); let r: Rec | undefined; for (const x of t.recs) if (x.m === m && x.group === group && x.way === way && x.on === on.id && x.swap === !!low) { r = x; break }
     if (o.isInstancedMesh) this.copies(t, o)
     const mirrored = !o.isInstancedMesh && !o.isBatchedMesh && !o.isSkinnedMesh && o.matrixWorld.determinant() < 0
     if (r && r.ds === dress.stamp && r.ss === shape.stamp && r.shape === shape && t.mirrored === mirrored && r.vb.length) { for (let i = 0; i < t.extra.length; i++) if (t.extra[i] !== t.streams[i]) { r.ds = -1; break } if (r.ds === dress.stamp) return r }
@@ -137,10 +137,10 @@ export class Drawer {
   }
   private list: Rec[] = []
   /** Everything of one way that an eye sees, in the order in which it is best drawn. */
-  pick(way: Way, sight: Sight, on: On, want?: (o: Object3D) => boolean): Rec[] {
+  pick(way: Way, sight: Sight, on: On, want?: (o: Object3D) => boolean, all = false): Rec[] {
     const list = this.list; list.length = 0; const { at, dir } = sight; this.seen = 0
     for (const t of this.things) {
-      const o = t.o as any; if (!(o.layers.mask & sight.mask) || way === 'shadow' && !o.castShadow || want && !want(o)) continue; const b = t.bound(); if (b && !sight.sees(b.center.x, b.center.y, b.center.z, b.radius)) continue; this.seen++
+      const o = t.o as any; if (!(o.layers.mask & sight.mask) || way === 'shadow' && !all && !o.castShadow || want && !want(o) || empty(o.geometry)) continue; const b = t.bound(); if (b && !sight.sees(b.center.x, b.center.y, b.center.z, b.radius)) continue; this.seen++
       const far = b ? (b.center.x - at.x) * dir.x + (b.center.y - at.y) * dir.y + (b.center.z - at.z) * dir.z - (way === 'late' ? 0 : b.radius) : 0, ms = o.material
       if (Array.isArray(ms)) { const G = o.geometry.groups; for (let i = 0; i < G.length; i++) { const m = ms[G[i].materialIndex]; if (m) this.add(t, m, i, way, on, far) } } else if (ms) this.add(t, ms, -1, way, on, far)
     }
@@ -152,7 +152,7 @@ export class Drawer {
   }
   private add(t: Thing, m: Material, group: number, way: Way, on: On, far: number) {
     if (!m.visible) return; const late = t.late || m.transparent || !!m.userData.late; if (way === 'shadow' ? late && !m.userData.casts : late !== (way === 'late')) return
-    const r = this.rec(t, m, group, way, on); r.far = far; this.list.push(r)
+    const r = this.rec(t, m, group, way, on); if (r) { r.far = far; this.list.push(r) }
   }
   /** Records them. */
   draw(pass: GPURenderPassEncoder, list: Rec[], sight: Sight, group0: GPUBindGroup, eye: number) {
@@ -175,6 +175,7 @@ export class Drawer {
     if (way !== 'shadow' && n > 1) K.subarray(0, n).sort(); for (let j = 0; j < n; j++) { const i = K[way === 'late' ? n - 1 - j : j] % 65536, g = geos[info[i].geometryIndex]; if (indexed) pass.drawIndexed(g.count, 1, g.start, 0, t.slot + i); else pass.draw(g.count, 1, g.start, t.slot + i); count.triangles += g.count / 3 } count.calls += n
   }
 }
+const empty = (g: BufferGeometry) => { for (const _ in g.attributes) return false; return true }
 const bucket = (far: number) => far <= 1 ? 0 : Math.ceil(Math.log2(far) * 1.5)
 const manyOf = (g: BufferGeometry & { instanceCount: number }) => { let n = g.instanceCount; if (n === Infinity || n === undefined) { n = Infinity; for (const a of Object.values(g.attributes) as any[]) if (a.isInstancedBufferAttribute || a.data?.isInstancedInterleavedBuffer) n = Math.min(n, a.count); if (n === Infinity) n = 1 } return n }
 export type { EyeValues }

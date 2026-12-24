@@ -4,7 +4,7 @@ import type { Game, Plugin } from '../game'
 import { check, fail, pickNamed } from '../core/errors'
 import type { AssetMeta } from '../core/assets'
 import { clamp, lerp, Rng, smooth, TAU, toColor, toVec, type Place, type Tint } from '../core/math'
-import { GLOBALS } from '../render/chunks'
+import { GLOBALS, PICTURES } from '../gpu/globals'
 import { Bakery, BAKES, skyUniforms, type CloudLook } from './sky/bake'
 import { Heavens, type PlanetOptions } from './sky/heavens'
 import { indoorMood, LAMP, pictureMood, readPicture, SPACE, STAR } from './sky/modes'
@@ -102,7 +102,7 @@ export class Sky {
     this.rng.seed(`${g.seed}/sky`); this.offset.set(this.rng.range(-40, 40), 0, this.rng.range(-40, 40)); this.nextBolt = 2.5
     this.hourA = this.hourB = now.hour = this.hour(o.time ?? 15, 'g.sky'); this.cycle = o.cycle ?? 0; this.a = this.b = this.s = this.read(o); this.t = 1; this.dur = 0
     now.wet = this.s.w.wet; now.white = this.s.w.cover; this.settle()
-    g.scene.add(this.heavens.root); this.heavens.warm(g); this.extras(o, true)
+    g.scene.add(this.heavens.root); this.extras(o, true)
     this.shown = this.coming = undefined; this.shade = -1; this.spaced = false; this.widest = 0; this.fresh = true; g.emit('weather', now.weather, 0)
   }
   /** Changes the sky smoothly over some seconds. Give only what changes: g.sky.set({ weather: 'storm' }, 20). */
@@ -157,7 +157,7 @@ export class Sky {
     const kinds = o.motes ? Array.isArray(o.motes) ? o.motes : [o.motes] : [], color = o.moteColor !== undefined ? toColor(o.moteColor, new Color()) : null
     this.view.motes(kinds.map((kind) => ({ kind, amount: (o.moteAmount ?? 1) * 0.6, color })), now)
     for (const p of o.planets ?? []) check(p, 'PlanetOptions', 'g.sky planets'); this.heavens.planets(o.planets ?? [])
-    const L = o.space ? this.look : undefined, q = this.g.render.quality.name; this.deep.set(L, this.heavens.quad, { sun: this.star, noise: () => this.bakery.volume, space: this.u.tSpace, time: GLOBALS.gTime, size: this.heavens.stars.material.uniforms.uSize, steps: q === 'low' ? 48 : q === 'medium' ? 72 : 110, weak: q === 'low' }); if (L) this.heavens.root.add(this.deep.root)
+    const L = o.space ? this.look : undefined, q = this.g.render.quality.name; this.deep.set(L, this.heavens.quad, { sun: this.star, noise: () => this.bakery.volume, space: this.u.tSpace, size: this.heavens.stars.material.uniforms.uSize, steps: q === 'low' ? 48 : q === 'medium' ? 72 : 110, weak: q === 'low' }); if (L) this.heavens.root.add(this.deep.root)
   }
   /** @internal Photographed skies in this file, decoded before the first scene. */
   readonly pictures = new Map<string, Picture>()
@@ -198,7 +198,7 @@ export class Sky {
   ready() {
     const { g } = this, q = g.render.quality.name; if (q === this.quality) return
     this.bakery?.dispose(); this.heavens?.dispose(); this.quality = q; this.shown = this.coming = undefined; this.spaced = false; this.u.tCloudA.value = this.u.tCloudB.value = null
-    this.bakery = new Bakery(g.render.gl, g.render.software ? BAKES.sketch : BAKES[q] ?? BAKES.high, this.u); this.bakery.warm(); this.heavens = new Heavens(this.u, () => this.bakery.volume, q === 'low' ? 1400 : 2800)
+    this.bakery = new Bakery(g.render.pipeline, g.render.software ? BAKES.sketch : BAKES[q] ?? BAKES.high, this.u); this.heavens = new Heavens(this.u, () => this.bakery.volume, q === 'low' ? 1400 : 2800)
   }
   /** @internal */ frame(dt: number) {
     if (!this.live) return; const { g, s, now, u } = this, r = g.render, G = GLOBALS, out = this.open
@@ -209,13 +209,13 @@ export class Sky {
     if (all) r.pipeline.cut(); if (moving) this.paint()
     set(u.uHi, this.mood.hi); set(u.uLo, this.mood.lo); this.clouds(dt, all)
     u.uAir.value.set(this.mood.glowP, this.shown ? out * (1 - s.picture) : 0, 1.1 * Math.sqrt(this.mood.fog * Math.max(0.2, s.haze)), this.mood.night * (1 - s.picture))
-    if (moving || this.coming) { this.bakery.paintAir(); G.gAirMap.value = this.bakery.air.texture }
+    if (moving || this.coming) { this.bakery.paintAir(); PICTURES.airMap.value = this.bakery.air }
     this.light(dt, all, moving)
 
     const x = Math.sin(now.windYaw), z = Math.cos(now.windYaw), k = s.w.wind * out; G.gWind.value.set(x, z, k, 0.7 + 0.35 * k)
     this.offset.x += x * k * dt * 0.012; this.offset.z += z * k * dt * 0.012; G.gCloudShift.value.x -= x * Math.min(2, k) * dt * 0.016; G.gCloudShift.value.y -= z * Math.min(2, k) * dt * 0.016
     const roofs = out > 0.5 && (r.quality.ao || now.wet + now.white + now.rain + now.snow > 0.02); G.gShade.value.y = r.quality.ao ? 0.72 : 0
-    this.view.frame(dt, { rain: now.rain, snow: now.snow, ash: s.w.ash * out, dust: s.w.dust * out, mist: smooth(4, 12, s.w.haze) * 0.7 * out }, roofs, this.bakery.paint)
+    this.view.frame(dt, { rain: now.rain, snow: now.snow, ash: s.w.ash * out, dust: s.w.dust * out, mist: smooth(4, 12, s.w.haze) * 0.7 * out }, roofs)
     if (this.look) for (const x of r.rigs) if (x.three.far === 1200) { x.three.far = 6000; x.three.near = 0.25; x.three.updateProjectionMatrix() } // nothing hides what is far away
     this.deep.frame(dt, r.rigs[0].three, Math.max(s.space, s.picture))
     G.gCover.value.set(now.white * out, now.wet * out, s.w.shade * (1 - smooth(0.6, 1, this.mood.night)) * out, 0.0042)
@@ -246,7 +246,7 @@ export class Sky {
 
     const H = this.heavens, own = H.own, blue = 1 - s.w.grey, turn = h / 24 * TAU, stars = H.stars.material.uniforms
     own.uDisc.value.set(30 * smooth(-0.09, 0, sun.y) * blue * blue * out * seen * (1 + s.space) * (this.look?.star ? 0 : 1), lerp(0.021, 0.012, s.space), s.space * (this.look?.star ? 0 : 1), 0.13 * Math.max(0, thick - 1.7)); own.uTurn.value.set(Math.cos(turn), Math.sin(turn), 0)
-    stars.uSize.value = r.gl.getPixelRatio() * Math.max(0.85, r.height / 900); stars.uMany.value = s.stars * out * (this.look && s.picture ? 0 : seen); H.stars.visible = m.night > 0.01 && stars.uMany.value > 0
+    stars.uSize.value = r.density * Math.max(0.85, r.height / 900); stars.uMany.value = s.stars * out * (this.look && s.picture ? 0 : seen); H.stars.visible = m.night > 0.01 && stars.uMany.value > 0
     H.frame(sun, moon, m.night, s.space, s.room, { size: 0.066, full: s.full, show: s.moon * Math.max(m.night, 0.22 * blue) * this.open * seen })
     if (!this.spaced && (m.night > 0.02 || this.cycle || s.space)) this.paintSpace()
     if (this.picture) { const p = this.picture, a = p.meta.hdr, b = p.back === p.light ? a : g.assets.meta('hdri', p.meta.backdrop)!.hdr; u.tPicture.value = p.light; u.tBackdrop.value = p.back; u.uPicture.value.set(a[0], a[1], b[0], b[1]); own.uSoft.value = p.back === p.light && a[0] > 0 ? 4.5 : 0 }
@@ -256,7 +256,7 @@ export class Sky {
     const { bakery, g } = this; this.lightAge += dt; if (moving || this.coming) this.stale = true
     if (all || bakery.lighting || (this.stale && this.lightAge > 0.4)) {
       if (all || !bakery.lighting) { this.stale = false; this.lumNext = this.lum }
-      const t = bakery.light(all || !!g.tool.hold, all); if (t) { g.scene.environment = t; this.lightAge = 0; this.lumLit = this.lumNext }
+      const t = bakery.light(all || !!g.tool.hold, all); if (t) { PICTURES.envMap.value = t; GLOBALS.gEnv.value.y = bakery.levels - 1; this.lightAge = 0; this.lumLit = this.lumNext }
     }
     g.render.ambient = this.mood.amb * clamp(this.lum / this.lumLit, 0.4, 2.5)
   }
@@ -268,7 +268,7 @@ export class Sky {
       if (old) {
         const c: Clouds = { cover: w.clouds, thick: w.thick, tall: w.tall, high: w.high, sun: this.key.clone(), shift: offset.clone(), at: offset.clone(), fade: 0, ready: false }
         if (all || !p) { bakery.begin(this.slot, c); bakery.step(1e9); this.shown = c; this.hang(this.slot); u.uFade.value = this.slot } else { bakery.begin(this.slot ^ 1, c); this.coming = c }
-        if (Math.abs(this.shade - w.clouds) > 0.03) { this.shade = w.clouds; GLOBALS.gCloudMap.value = bakery.shade(w.clouds) }
+        if (Math.abs(this.shade - w.clouds) > 0.03) { this.shade = w.clouds; PICTURES.cloudMap.value = bakery.shade(w.clouds) }
       }
     }
     const c = this.coming
@@ -276,7 +276,7 @@ export class Sky {
     else if (c) { c.fade = Math.min(1, c.fade + dt / clamp(left, 1.5, 30)); const k = smooth(0, 1, c.fade); u.uFade.value = this.slot ? 1 - k : k; if (c.fade >= 1) { this.slot ^= 1; this.shown = c; this.coming = undefined } }
     for (const [i, x] of [[this.slot, this.shown], [this.slot ^ 1, this.coming]] as const) if (x) (i ? u.uDriftB : u.uDriftA).value.set((x.at.x - offset.x) / 2, (x.at.z - offset.z) / 2, 1, 0)
   }
-  private hang(slot: number) { const { u, bakery } = this, t = bakery.clouds[slot].texture; (slot ? u.tCloudB : u.tCloudA).value = t; u.tCloudA.value ??= t; u.tCloudB.value ??= t }
+  private hang(slot: number) { const { u, bakery } = this, t = bakery.clouds[slot]; (slot ? u.tCloudB : u.tCloudA).value = t; u.tCloudA.value ??= t; u.tCloudB.value ??= t }
   /** Nebulae and the thick of the galaxy, from the seed and the tint. */
   private paintSpace() {
     this.spaced = true; const r = new Rng(`${this.g.seed}/space`), s = this.b.space || this.b.tinted ? this.b : this.s, hue = r.next(), col = (h: number, sat: number, l: number) => { _c.setHSL((h % 1 + 1) % 1, sat, l); return new Vector3(_c.r, _c.g, _c.b) }

@@ -2,6 +2,7 @@
 // as a whole, down to the trunk and the shadow, and comes back when it is out of the way. From behind the player, bushes go as
 // well, and a trunk that stands right before him.
 import { Matrix4, Vector3, type BufferGeometry, type Material, type PerspectiveCamera } from 'three'
+import { hook } from '../gpu/shader'
 import { Entity } from '../core/entity'
 import type { Game } from '../game'
 import type { CameraRig } from './camera'
@@ -84,7 +85,7 @@ export const FADE = 0.28
 const ghosts = new WeakMap<Material, Material>()
 /** The same material for copies on their way out: every copy brings aFade, how much of its crown is left and the height above which that counts. */
 export function fading(m: Material, fine: boolean): Material {
-  let c = ghosts.get(m) as any; if (c) return c
-  c = m.clone(); c.userData = m.userData; c.defines = { ...(m as any).defines, GECO_FADE: 1, ...(cutOut(m) ? { GECO_LEAF: 1 } : {}) }; c.onBeforeCompile = m.onBeforeCompile; const key = m.customProgramCacheKey; c.customProgramCacheKey = () => key.call(m) + '-fade'
-  if (fine) c.alphaToCoverage = true; m.addEventListener('dispose', () => c.dispose()); ghosts.set(m, c); return c
+  let c = ghosts.get(m); if (c) return c; c = m.clone(); c.userData = m.userData; if (fine) c.alphaToCoverage = true; hook(c, cutOut(m) ? LEAVES : CROWN)
+  m.addEventListener('dispose', () => c!.dispose()); ghosts.set(m, c); return c
 }
+const CROWN = { name: 'veil', flags: { FADE: 1 } }, LEAVES = { name: 'veil', flags: { FADE: 1, LEAF: 1 } }

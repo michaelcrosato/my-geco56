@@ -1,13 +1,18 @@
 // Pictures on the graphics card: three.js textures are sent when they are first needed and again whenever they change; render targets are made here as well.
-import { ByteType, ClampToEdgeWrapping, FloatType, HalfFloatType, IntType, LinearFilter, LinearMipmapLinearFilter, LinearMipmapNearestFilter, MirroredRepeatWrapping, NearestFilter, NearestMipmapLinearFilter, NearestMipmapNearestFilter, RGBAFormat, RGBAIntegerFormat, RGFormat, RGIntegerFormat, RedFormat, RedIntegerFormat, SRGBColorSpace, ShortType, UnsignedByteType, UnsignedIntType, UnsignedShortType, Texture, type RenderTarget } from 'three'
+import { ByteType, ClampToEdgeWrapping, FloatType, HalfFloatType, IntType, LinearFilter, LinearMipmapLinearFilter, LinearMipmapNearestFilter, MirroredRepeatWrapping, NearestFilter, NearestMipmapLinearFilter, NearestMipmapNearestFilter, RGBAFormat, RGBAIntegerFormat, RGFormat, RGIntegerFormat, RedFormat, RedIntegerFormat, RepeatWrapping, SRGBColorSpace, ShortType, UnsignedByteType, UnsignedIntType, UnsignedShortType, Texture, type RenderTarget } from 'three'
 import { fail, warn } from '../core/errors'
 
 /** A picture as a shader gets it. stamp is another number whenever any of it is replaced. */
 export interface Pic { tex: GPUTexture; view: GPUTextureView; sampler: GPUSampler; /** Its type in WGSL. */ type: string; sample: GPUTextureSampleType; dim: GPUTextureViewDimension; compare: boolean; /** Several samples per pixel. */ multi?: boolean; stamp: number }
 interface Held extends Pic { version: number; look: string }
 /** Something to draw on. */
-export interface Canvas { w: number; h: number; colors: GPUTextureView[]; /** Several samples per pixel, resolved into colors at the end of a pass. */ fine: GPUTextureView[]; depth?: GPUTextureView; formats: GPUTextureFormat[]; depthFormat?: GPUTextureFormat; samples: number }
+export interface Canvas { w: number; h: number; colors: GPUTextureView[]; /** Several samples per pixel, resolved into colors at the end of a pass. */ fine: GPUTextureView[]; depth?: GPUTextureView; formats: GPUTextureFormat[]; depthFormat?: GPUTextureFormat; samples: number; /** Which layer of a block, where colors[0] is one. */ slice?: number }
 
+const HALVE_BLOCK = /* wgsl */`
+@group(0) @binding(0) var big: texture_3d<f32>; @group(0) @binding(1) var soft: sampler;
+struct Out { @builtin(position) at: vec4f, @location(0) uv: vec2f, @location(1) @interpolate(flat, either) z: u32 }
+@vertex fn corner(@builtin(vertex_index) i: u32, @builtin(instance_index) z: u32) -> Out { let p = vec2f(f32(i32(i & 1u) * 4 - 1), f32(i32(i >> 1u) * 4 - 1)); return Out(vec4f(p, 0, 1), vec2f(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5), z); }
+@fragment fn paint(v: Out) -> @location(0) vec4f { return textureSampleLevel(big, soft, vec3f(v.uv, (f32(v.z) * 2.0 + 1.0) / f32(textureDimensions(big).z)), 0); }`
 let stamps = 0
 /** A number that nobody had before. */
 export const stamp = () => ++stamps
@@ -99,12 +104,23 @@ export class Pictures {
   }
   /** Makes the smaller copies of a picture. */
   halve(tex: GPUTexture, into?: GPUCommandEncoder) {
-    const { device } = this, f = tex.format; let pipe = this.halvers.get(f)
+    if (tex.dimension === '3d') return this.halveBlock(tex, into); const { device } = this, f = tex.format; let pipe = this.halvers.get(f)
     if (!pipe) { this.module ??= device.createShaderModule({ label: 'halve', code: HALVE }); this.halvers.set(f, pipe = device.createRenderPipeline({ label: 'halve', layout: 'auto', vertex: { module: this.module, entryPoint: 'corner' }, fragment: { module: this.module, entryPoint: 'paint', targets: [{ format: f }] } })) }
     const e = into ?? device.createCommandEncoder(), soft = this.sampler(SOFT)
     for (let layer = 0; layer < tex.depthOrArrayLayers; layer++) for (let i = 1; i < tex.mipLevelCount; i++) {
       const one = (level: number) => tex.createView({ dimension: '2d', baseMipLevel: level, mipLevelCount: 1, baseArrayLayer: layer, arrayLayerCount: 1 })
       const p = e.beginRenderPass({ colorAttachments: [{ view: one(i), loadOp: 'clear', storeOp: 'store' }] }); p.setPipeline(pipe); p.setBindGroup(0, device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: one(i - 1) }, { binding: 1, resource: soft }] })); p.draw(3); p.end()
+    }
+    if (!into) device.queue.submit([e.finish()])
+  }
+  /** The same for a block: each point is the mean of eight. */
+  private halveBlock(tex: GPUTexture, into?: GPUCommandEncoder) {
+    const { device } = this, f = tex.format, key = f + ' block'; let pipe = this.halvers.get(key)
+    if (!pipe) { const module = device.createShaderModule({ label: 'halve block', code: HALVE_BLOCK }); this.halvers.set(key, pipe = device.createRenderPipeline({ label: 'halve block', layout: 'auto', vertex: { module, entryPoint: 'corner' }, fragment: { module, entryPoint: 'paint', targets: [{ format: f }] } })) }
+    const e = into ?? device.createCommandEncoder(), soft = this.sampler(SOFT)
+    for (let i = 1; i < tex.mipLevelCount; i++) {
+      const one = (level: number) => tex.createView({ dimension: '3d', baseMipLevel: level, mipLevelCount: 1 }), g = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: one(i - 1) }, { binding: 1, resource: soft }] }), to = one(i)
+      for (let z = 0; z < Math.max(1, tex.depthOrArrayLayers >> i); z++) { const p = e.beginRenderPass({ colorAttachments: [{ view: to, depthSlice: z, loadOp: 'clear', storeOp: 'store' }] }); p.setPipeline(pipe); p.setBindGroup(0, g); p.draw(3, 1, 0, z); p.end() }
     }
     if (!into) device.queue.submit([e.finish()])
   }
@@ -127,11 +143,11 @@ export class Pictures {
   }
   private forget(c: { own: GPUTexture[] }) { for (const t of c.own) { this.bytes -= sizeOf(t); this.later(t) } }
   /** A new sheet. dim says how shaders see it. */
-  sheet(label: string, w: number, h: number, format: GPUTextureFormat, o: { samples?: 1 | 4; mips?: number; layers?: number; dim?: GPUTextureViewDimension; compare?: boolean; hard?: boolean; storage?: boolean } = {}): Sheet {
-    const { samples = 1, mips = 1, layers = 1, dim = layers > 1 ? '2d-array' : '2d' } = o, depth = format.startsWith('depth'), tex = this.device.createTexture({ label, size: [w, h, layers], format, sampleCount: samples, mipLevelCount: mips, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | (samples > 1 ? 0 : GPUTextureUsage.COPY_SRC | (depth ? 0 : GPUTextureUsage.COPY_DST)) | (o.storage ? GPUTextureUsage.STORAGE_BINDING : 0) }); this.bytes += sizeOf(tex)
+  sheet(label: string, w: number, h: number, format: GPUTextureFormat, o: { samples?: 1 | 4; mips?: number; layers?: number; dim?: GPUTextureViewDimension; compare?: boolean; hard?: boolean; storage?: boolean; repeat?: boolean; aniso?: number } = {}): Sheet {
+    const { samples = 1, mips = 1, layers = 1, dim = layers > 1 ? '2d-array' : '2d' } = o, deep = dim === '3d', wrap = o.repeat ? RepeatWrapping : ClampToEdgeWrapping, depth = format.startsWith('depth'), tex = this.device.createTexture({ label, size: [w, h, layers], format, dimension: deep ? '3d' : '2d', sampleCount: samples, mipLevelCount: mips, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | (samples > 1 ? 0 : GPUTextureUsage.COPY_SRC | (depth ? 0 : GPUTextureUsage.COPY_DST)) | (o.storage ? GPUTextureUsage.STORAGE_BINDING : 0) }); this.bytes += sizeOf(tex)
     const s = new Sheet(tex, w, h, format, samples, () => { this.bytes -= sizeOf(tex); this.later(tex) }), multi = samples > 1, sample = multi && !depth ? 'unfilterable-float' : sampleOf(format, this.filterable), soft = sample === 'float' && !o.hard || !!o.compare
-    s.card = { tex, view: tex.createView({ dimension: dim, ...(depth ? { aspect: 'depth-only' as const } : {}) }), sampler: this.sampler({ wrapS: ClampToEdgeWrapping, wrapT: ClampToEdgeWrapping, magFilter: soft ? LinearFilter : NearestFilter, minFilter: soft ? mips > 1 ? LinearMipmapLinearFilter : LinearFilter : NearestFilter, compareFunction: o.compare ? 515 : null }), type: multi ? depth ? 'texture_depth_multisampled_2d' : 'texture_multisampled_2d<f32>' : typeOf(dim, sample), sample, dim, compare: !!o.compare, multi, stamp: stamp() }
-    for (let i = 0; i < mips; i++) for (let l = 0; l < layers; l++) s.faces.push(tex.createView({ dimension: '2d', baseMipLevel: i, mipLevelCount: 1, baseArrayLayer: l, arrayLayerCount: 1 })); return s
+    s.card = { tex, view: tex.createView({ dimension: dim, ...(depth ? { aspect: 'depth-only' as const } : {}) }), sampler: this.sampler({ wrapS: wrap, wrapT: wrap, wrapR: wrap, magFilter: soft ? LinearFilter : NearestFilter, minFilter: soft ? mips > 1 ? LinearMipmapLinearFilter : LinearFilter : NearestFilter, anisotropy: o.aniso, compareFunction: o.compare ? 515 : null }), type: multi ? depth ? 'texture_depth_multisampled_2d' : 'texture_multisampled_2d<f32>' : typeOf(dim, sample), sample, dim, compare: !!o.compare, multi, stamp: stamp() }
+    for (let i = 0; i < mips; i++) if (deep) s.faces.push(tex.createView({ dimension: '3d', baseMipLevel: i, mipLevelCount: 1 })); else for (let l = 0; l < layers; l++) s.faces.push(tex.createView({ dimension: '2d', baseMipLevel: i, mipLevelCount: 1, baseArrayLayer: l, arrayLayerCount: 1 })); return s
   }
   /** Reads pixels back. They arrive a moment later. Rows run from the top. */
   async read(tex: GPUTexture, x = 0, y = 0, w = tex.width, h = tex.height, layer = 0): Promise<Uint8Array<ArrayBuffer>> {

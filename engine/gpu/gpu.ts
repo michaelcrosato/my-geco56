@@ -10,6 +10,7 @@ import { Dress, readProgram, type Program, type Way, type Wearer } from './shade
 import type { Block } from './wgsl'
 import './parts'
 
+const NOTHING = { airMap: { value: null }, cloudMap: { value: null }, roofMap: { value: null }, envMap: { value: null } }
 /** Floats per thing: seven times four, see Obj in parts.ts. */
 export const OBJ = 28
 const EYES = 96
@@ -90,8 +91,8 @@ export class Gpu {
   // ---- what shaders are given ----
   private id(o: object) { let n = this.viewIds.get(o); if (!n) this.viewIds.set(o, n = this.next()); return n }
   /** Bind group 0. */
-  group0(s: Shared = {}): GPUBindGroup {
-    const P = PICTURES, pic = { env: this.picture(P.envMap.value, 'texture_cube<f32>'), air: this.picture(P.airMap.value), cloud: this.picture(P.cloudMap.value), roof: this.picture(P.roofMap.value) }
+  group0(s: Shared = {}, /** None of the pictures of the world: while one of them may be what is painted. */ blind = false): GPUBindGroup {
+    const P = blind ? NOTHING : PICTURES, pic = { env: this.picture(P.envMap.value, 'texture_cube<f32>'), air: this.picture(P.airMap.value), cloud: this.picture(P.cloudMap.value), roof: this.picture(P.roofMap.value) }
     const views = [s.sunMap ?? this.blank('texture_depth_2d_array').view, s.lampMap ?? this.blank('texture_depth_2d_array').view, pic.env.view, pic.air.view, pic.cloud.view, pic.roof.view, s.sceneColor ?? this.blank('texture_2d<f32>').view, s.sceneDepth ?? this.blank('texture_depth_2d').view], key = views.map((v) => this.id(v)).join()
     let g = this.groups0.get(key); if (g) return g; if (this.groups0.size > 24) this.groups0.clear()
     const gl = this.card.kind === 'webgl2', smp = (wrap: number) => this.pictures.sampler({ wrapS: wrap, wrapT: wrap, wrapR: wrap, magFilter: 1006, minFilter: 1008 }), buffers: GPUBindGroupEntry[] = gl ? [{ binding: 3, resource: { buffer: this.lampList } }] : [{ binding: 1, resource: { buffer: this.thingsOn } }, { binding: 2, resource: { buffer: this.bonesOn } }, { binding: 3, resource: { buffer: this.lampList } }, { binding: 4, resource: { buffer: this.lampGrid } }]
@@ -109,13 +110,16 @@ export class Gpu {
   }
   layout(entries: GPUBindGroupLayoutEntry[]): GPUBindGroupLayout { const key = JSON.stringify(entries); let l = this.layouts.get(key); if (!l) this.layouts.set(key, l = this.device.createBindGroupLayout({ entries })); return l }
   dress(m: Material): Dress { let d = this.dresses.get(m); if (!d) this.dresses.set(m, d = new Dress(m, this)); return d.use() }
+  private bad = new WeakSet<Material>()
+  /** The same for things in a scene: a material that cannot be drawn is reported once, and whoever wears it stays unseen. The game goes on. */
+  wear(m: Material): Dress | undefined { if (this.bad.has(m)) return; try { return this.dress(m) } catch (e) { this.bad.add(m); this.dresses.delete(m); report(e) } }
   /** @internal */ forget(d: Dress) { this.dresses.delete(d.m) }
 
   // ---- shaders ----
   /** Translates a finished WGSL text, once however often it is asked for. */
   compile(name: string, text: string, where: string): Program {
     let p = this.programs.get(text); if (p) return p; const r = readProgram(name, text, where), module = this.device.createShaderModule({ label: name, code: r.text }); p = { ...r, id: this.next(), module }; this.programs.set(text, p)
-    void module.getCompilationInfo?.().then((i) => { const bad = i.messages.filter((x) => x.type === 'error'); if (!bad.length) return; const lines = r.text.split('\n'); report(new Error(`${where} has a mistake.\n${bad.slice(0, 4).map((x) => `  ${x.message}\n    line ${x.lineNum}: ${(lines[x.lineNum - 1] ?? '').trim().slice(0, 200)}`).join('\n')}\n  Fix: correct the WGSL of that line. ./geco docs shaders shows how it differs from GLSL.`)) })
+    void module.getCompilationInfo?.().then((i) => { const bad = i.messages.filter((x) => x.type === 'error'); if (!bad.length) return; const lines = r.text.split('\n'); report(new Error(`${where} has a mistake.\n${bad.slice(0, 4).map((x) => `  ${x.message.split('\n').slice(0, 2).join(' ').slice(0, 300)}\n    line ${x.lineNum}: ${(lines[x.lineNum - 1] ?? '').trim().slice(0, 200)}`).join('\n')}\n  Fix: correct the WGSL of that line. ./geco docs shaders shows how it differs from GLSL.`)) })
     return p
   }
   private pipeLayout(own: GPUBindGroupLayout) { let l = this.pipeLayouts.get(own); if (!l) this.pipeLayouts.set(own, l = this.device.createPipelineLayout({ bindGroupLayouts: this.card.kind === 'webgl2' ? [this.layout0, own, this.objLayout] : [this.layout0, own] })); return l }
@@ -139,7 +143,7 @@ export class Gpu {
   pass(on: Canvas, o: { label?: string; clear?: [number, number, number, number] | null; depth?: 'clear' | 'load' | 'read' | 'none'; keepDepth?: boolean; keepFine?: boolean; noResolve?: boolean; first?: boolean; last?: boolean } = {}): GPURenderPassEncoder {
     const fine = on.fine.length > 0, loadOp = o.clear ? 'clear' as const : 'load' as const, depth = on.depth && o.depth !== 'none' ? on.depth : undefined, stencil = on.depthFormat?.includes('stencil'); this.count.passes++
     const pass = this.encoder.beginRenderPass({
-      label: o.label, colorAttachments: on.colors.map((c, i) => ({ view: fine ? on.fine[i] : c, resolveTarget: fine && !o.noResolve ? c : undefined, loadOp, clearValue: o.clear ?? undefined, storeOp: fine && !o.keepFine ? 'discard' as const : 'store' as const })),
+      label: o.label, colorAttachments: on.colors.map((c, i) => ({ view: fine ? on.fine[i] : c, resolveTarget: fine && !o.noResolve ? c : undefined, ...(on.slice !== undefined ? { depthSlice: on.slice } : {}), loadOp, clearValue: o.clear ?? undefined, storeOp: fine && !o.keepFine ? 'discard' as const : 'store' as const })),
       ...(depth ? { depthStencilAttachment: { view: depth, ...(o.depth === 'read' ? { depthReadOnly: true } : { depthLoadOp: o.depth === 'load' ? 'load' as const : 'clear' as const, depthClearValue: 0, depthStoreOp: o.keepDepth === false ? 'discard' as const : 'store' as const }), ...(stencil ? { stencilLoadOp: 'clear' as const, stencilClearValue: 0, stencilStoreOp: 'discard' as const } : {}) } } : {}),
       timestampWrites: o.first ? this.clock(false) : o.last ? this.clock(true) : undefined,
     }); return pass

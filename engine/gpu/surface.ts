@@ -46,7 +46,7 @@ struct In {
 #if COPY_COLOR
   instanceColor: vec3f,
 #endif
-#if COPIES && !GL
+#if (COPIES || POINTS) && !GL
   slot: u32,
 #endif
 #if WIND
@@ -74,7 +74,7 @@ struct Vary {
   var v: Vary;
 #if GL
   let id = 0u;
-#elif COPIES
+#elif COPIES || POINTS
   let id = in.slot;
 #else
   let id = copy;
@@ -105,6 +105,8 @@ struct Vary {
 #endif
 #if SKIN
   let B = bent(o.more.y, in.skinIndex, in.skinWeight); let q = vec4f(p, 1); var w = vec3f(dot(B.a, q), dot(B.b, q), dot(B.c, q)); var wn = vec3f(dot(B.a.xyz, n), dot(B.b.xyz, n), dot(B.c.xyz, n));
+#elif SPRITE
+  let middle = vec3f(o.a.w, o.b.w, o.c.w); let wide = vec2f(length(vec3f(o.a.x, o.b.x, o.c.x)), length(vec3f(o.a.y, o.b.y, o.c.y))); let q = turn(m.spin) * ((p.xy - (m.middle - 0.5)) * wide); var w = middle + g.toWorld[0].xyz * q.x + g.toWorld[1].xyz * q.y; var wn = -g.look;
 #else
   var w = place(o, p); var wn = face(o, n);
 #endif
@@ -126,6 +128,9 @@ struct Vary {
   v.fade = mix(1.0, in.aFade.x, smoothstep(-0.8, 0.5, w.y - in.aFade.y));
 #endif
   if (v.fade < 0.004 && g.casting < 0.5) { v.clip = vec4f(2, 2, 2, 1); }
+#endif
+#if POINTS // every point is a small square that faces the eye
+  { let k = vec2f(f32(vertex & 1u), f32((vertex >> 1u) & 1u)); let wide = m.size * select(1.0, g.proj[1][1] * g.size.y * 0.5 / max(v.clip.w, 1e-4), m.shrink > 0.5 && g.persp > 0.5); v.clip += vec4f((k - 0.5) * wide * 2.0 * g.texel * v.clip.w, 0, 0); v.uv = vec2f(k.x, 1.0 - k.y); }
 #endif
   //!clip
   return v;
@@ -166,16 +171,16 @@ struct Out { @location(0) color: vec4f, @builtin(sample_mask) mask: u32 }
   var flat = normalize(spot.slope); let side = 1.0;
 #else
   var flat = normalize(v.face);
-#if BOTH
+#if BOTH && !ONE_FACE
   let side = select(-1.0, 1.0, front); flat *= side;
 #else
   let side = 1.0;
 #endif
 #endif
-  spot.flat = flat;
+  spot.flat = flat; spot.shadeAt = v.at;
   var s: Surface; s.albedo = m.color * v.color.rgb; s.alpha = m.opacity * v.color.a; s.normal = flat; s.rough = m.rough; s.metal = m.metal; s.glow = m.glow; s.ao = 1.0; s.coat = m.coat; s.coatRough = m.coatRough; s.env = m.envPower; s.sheen = m.sheen; s.matt = $MATT;
   //!before
-#if MAP
+#if MAP && !OWN_MAP
   { let t = textureSample(map, mapS, uv); s.albedo *= t.rgb; s.alpha *= t.a; }
 #endif
 #if ALPHAMAP

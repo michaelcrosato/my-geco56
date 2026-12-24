@@ -1,4 +1,5 @@
-import { AnimationClip, DataTexture, LinearSRGBColorSpace, Object3D, RepeatWrapping, SRGBColorSpace, Texture, type WebGLRenderer } from 'three'
+import { AnimationClip, DataTexture, LinearSRGBColorSpace, Object3D, RepeatWrapping, SRGBColorSpace, Texture } from 'three'
+import type { Gpu } from '../gpu/gpu'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'meshoptimizer/decoder'
 import type { Game } from '../game'
@@ -118,7 +119,7 @@ export class Assets {
     })])
   }
   /** @internal waits for the pictures and hands them to the graphics card */
-  async painted(gl?: WebGLRenderer) { await this.painting; if (gl) this.pictures.use(gl); this.onProgress(1) }
+  async painted(gpu?: Gpu) { await this.painting; if (gpu) this.pictures.use(gpu); this.onProgress(1) }
   private async blob(kind: AssetKind, name: string) { const key = `${kind}:${name}`, b = new Blob([await (this.take(key) ?? Promise.reject(this.missing(kind, name))) as any], { type: PICTURE[this.manifest[key].t!] ?? 'image/webp' }); if (kind === 'texture') this.drop(key); return b }
   /** Decodes a picture that is not a texture of the library, such as a flip book. */
   async decodeTexture(kind: AssetKind, name: string): Promise<Texture> { const m = this.need(kind, name, 'texture'); return plainTexture(await this.blob(kind, name), name, m) }

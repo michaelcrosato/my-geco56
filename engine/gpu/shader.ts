@@ -4,7 +4,7 @@ import { fail, report } from '../core/errors'
 import type { Gpu } from './gpu'
 import type { Pic } from './pictures'
 import { SURFACE } from './surface'
-import { Block, kindOf, number, resolve, type Attr, type Field, type Flags, type Uniforms } from './wgsl'
+import { Block, everything, KINDS, kindOf, number, resolve, type Attr, type Field, type Flags, type Uniforms } from './wgsl'
 
 /**
  * WGSL that changes how a built-in material looks or moves. Each piece is some lines that run at one place and may use the names given there.
@@ -62,10 +62,10 @@ export interface Program { id: number; name: string; text: string; module: GPUSh
 const WHITE = new Color(1, 1, 1), ref = (get: () => any) => ({ get value() { return get() } })
 /** The values of a built-in material under the names its shader knows them by. */
 function valuesOf(m: any): Uniforms {
-  const glow = new Vector3(), one = new Vector2(1, 1), still = new Matrix3(), k = (x: unknown, or: number) => typeof x === 'number' ? x : or
+  const glow = new Vector3(), one = new Vector2(1, 1), still = new Matrix3(), half = new Vector2(0.5, 0.5), k = (x: unknown, or: number) => typeof x === 'number' ? x : or
   return {
     color: ref(() => m.color ?? WHITE), opacity: ref(() => m.opacity), glow: ref(() => { const e = m.emissive, p = k(m.emissiveIntensity, 1); return e ? glow.set(e.r * p, e.g * p, e.b * p) : glow }), rough: ref(() => k(m.roughness, 1)), metal: ref(() => k(m.metalness, 0)), bump: ref(() => m.normalScale ?? one), cut: ref(() => m.alphaTest),
-    aoPower: ref(() => k(m.aoMapIntensity, 1)), coat: ref(() => k(m.clearcoat, 0)), coatRough: ref(() => k(m.clearcoatRoughness, 0)), envPower: ref(() => k(m.envMapIntensity, 1)), sheen: ref(() => k(m.sheen, 0)), uvMat: ref(() => { const t = m.map as Texture | null; if (!t) return still; if (t.matrixAutoUpdate) t.updateMatrix(); return t.matrix }),
+    aoPower: ref(() => k(m.aoMapIntensity, 1)), coat: ref(() => k(m.clearcoat, 0)), coatRough: ref(() => k(m.clearcoatRoughness, 0)), envPower: ref(() => k(m.envMapIntensity, 1)), sheen: ref(() => k(m.sheen, 0)), size: ref(() => k(m.size, 1)), shrink: ref(() => m.sizeAttenuation ? 1 : 0), spin: ref(() => k(m.rotation, 0)), middle: ref(() => half), uvMat: ref(() => { const t = m.map as Texture | null; if (!t) return still; if (t.matrixAutoUpdate) t.updateMatrix(); return t.matrix }),
   }
 }
 const moved = (t: any) => !!t && (t.offset.x !== 0 || t.offset.y !== 0 || t.repeat.x !== 1 || t.repeat.y !== 1 || t.rotation !== 0 || !t.matrixAutoUpdate)
@@ -99,15 +99,15 @@ export class Dress {
   }
   private rebuild() {
     const { gpu } = this, m = this.m as any, hooks: Hook[] = this.own ? [] : m.hooks ?? [], where = `The shader of "${m.name || m.type}"`; this.stamp = gpu.next(); this.programs.clear(); this.late = m.transparent || !!m.userData.late
-    const given: Uniforms = {}, code = this.own ? m.code as string : hooks.map((h) => Object.values(h).filter((x) => typeof x === 'string').join('\n')).join('\n'); if (this.own) Object.assign(given, m.uniforms)
+    const given: Uniforms = {}, code = everything(this.own ? m.code as string : hooks.map((h) => Object.values(h).filter((x) => typeof x === 'string').join('\n')).join('\n')); if (this.own) Object.assign(given, m.uniforms)
     else for (const h of hooks) for (const [k, u] of Object.entries(h.uniforms ?? {})) { if (given[k] && given[k] !== u) fail(`${where}: two hooks bring a value called "${k}".`, 'Give one of them another name.'); given[k] = u }
     const values: Uniforms = this.own ? {} : valuesOf(m), pics: Uniforms = {}, f: Flags = this.flags = { ...(this.own ? m.flags : {}) }
     if (!this.own) {
-      Object.assign(f, { LIT: LIT.test(m.type), MATT: DULL.test(m.type) ? '1.0' : '0.0', FACETS: !!m.flatShading, BOTH: m.side === DoubleSide, OPAQUE: !m.transparent, ADD: m.blending === AdditiveBlending, NO_AIR: m.fog === false, KEEP_SNOW: '1.0', KEEP_WET: '1.0', KEEP_FLAT: '0.0' })
+      Object.assign(f, { LIT: LIT.test(m.type), MATT: DULL.test(m.type) ? '1.0' : '0.0', FACETS: !!m.flatShading, BOTH: m.side === DoubleSide, OPAQUE: !m.transparent, ADD: m.blending === AdditiveBlending, NO_AIR: m.fog === false })
       if (m.map) { f.MAP = 1; pics.map = ref(() => m.map); f.UVMAT = moved(m.map) } if (m.alphaMap) { f.ALPHAMAP = 1; pics.alphaMap = ref(() => m.alphaMap) } if (m.normalMap && f.LIT) { f.NMAP = m.normalMap.format === 1030 ? 2 : 1; pics.normalMap = ref(() => m.normalMap) }
       if (f.LIT) { const { roughnessMap: r, metalnessMap: e, aoMap: a } = m; if (r && r === e && (a === r || !a)) { f.ORM = 1; pics.ormMap = ref(() => m.roughnessMap); if (!a) values.aoPower = { value: 0 } } else { if (a) { f.AOMAP = 1; pics.aoMap = ref(() => m.aoMap) } if (r) { f.ROUGHMAP = 1; pics.roughMap = ref(() => m.roughnessMap) } if (e) { f.METALMAP = 1; pics.metalMap = ref(() => m.metalnessMap) } } }
       if (m.emissiveMap) { f.GLOWMAP = 1; pics.emissiveMap = ref(() => m.emissiveMap) }
-      for (const h of hooks) Object.assign(f, h.flags); if (f.PEOPLE) Object.assign(f, { KEEP_SNOW: '0.65', KEEP_WET: '0.7', KEEP_FLAT: '0.5' }); else if (f.WIND) Object.assign(f, { KEEP_SNOW: '0.72', KEEP_WET: '0.35' })
+      for (const h of hooks) Object.assign(f, h.flags)
     }
     for (const [k, u] of Object.entries(given)) { const kind = kindOf(u.value, k, where); if (kind) values[k] = u; else if (new RegExp(`\\b${k}\\b`).test(code)) pics[k] = u }
     this.values = values; this.block = new Block('Values', Object.entries(values).map(([k, u]): Field => ({ name: k, ...kindOf(u.value, k, where)! })))
@@ -115,7 +115,7 @@ export class Dress {
     // Every picture gets its place and, where the code asks for it by name, its sampler.
     let at = 1; const lines = [this.block.wgsl, '@group(1) @binding(0) var<uniform> m: Values;'], entries: GPUBindGroupLayoutEntry[] = [{ binding: 0, visibility: BOTH_STAGES, buffer: {} }]
     this.pics = Object.entries(pics).map(([name, u]) => {
-      const pic = gpu.picture(u.value), soft = !this.own && !given[name] || new RegExp(`\\b${name}S\\b`).test(code); lines.push(`@group(1) @binding(${at}) var ${name}: ${pic.type};`); entries.push({ binding: at++, visibility: BOTH_STAGES, texture: { sampleType: pic.sample, viewDimension: pic.dim, multisampled: !!pic.multi } })
+      const pic = gpu.picture(u.value, u.as && KINDS[u.as]), soft = !this.own && !given[name] || new RegExp(`\\b${name}S\\b`).test(code); lines.push(`@group(1) @binding(${at}) var ${name}: ${pic.type};`); entries.push({ binding: at++, visibility: BOTH_STAGES, texture: { sampleType: pic.sample, viewDimension: pic.dim, multisampled: !!pic.multi } })
       if (soft) { lines.push(`@group(1) @binding(${at}) var ${name}S: ${pic.compare ? 'sampler_comparison' : 'sampler'};`); entries.push({ binding: at++, visibility: BOTH_STAGES, sampler: { type: pic.compare ? 'comparison' : pic.sample === 'float' ? 'filtering' : 'non-filtering' } }) }
       return { name, u, stamp: pic.stamp, type: pic.type, soft }
     })
@@ -130,7 +130,7 @@ export class Dress {
   program(w: Wearer, way: Way, samples: number): Program {
     const key = `${w.key}|${way === 'shadow' ? 's' : samples > 1 ? 'm' : ''}`; let p = this.programs.get(key); if (p) return p
     const { gpu } = this, m = this.m as any, where = `The shader of "${m.name || m.type}"`, f: Flags = { ...w.flags, ...this.flags, GL: gpu.card.kind === 'webgl2', UP: gpu.card.kind === 'webgl2' ? '1.0' : '-1.0', SHADOW: way === 'shadow', FINE: samples > 1 }
-    if (!this.own) { const a2c = m.alphaToCoverage && (samples > 1 || way === 'shadow'); f.A2C = a2c; f.CUT = !a2c && (m.alphaTest > 0 || m.alphaToCoverage); if (!w.flags.COLOR || !(m.vertexColors || f.COLORS)) f.COLOR = 0; if (!f.MAP && !f.ALPHAMAP && !f.CUTS) f.CUT = f.A2C = 0; if (!w.flags.SWAY) f.WIND = 0 }
+    if (!this.own) { const a2c = m.alphaToCoverage && (samples > 1 || way === 'shadow'); f.A2C = a2c; f.CUT = !a2c && (m.alphaTest > 0 || m.alphaToCoverage); if (!w.flags.COLOR || !(m.vertexColors || f.COLORS)) f.COLOR = 0; if (!f.MAP && !f.ALPHAMAP && !f.CUTS) f.CUT = f.A2C = 0; if (!w.flags.SWAY) f.WIND = 0; if (w.flags.SKIN && f.PEOPLE === undefined) f.PEOPLE = 1; const [snow, wet, flat] = f.PEOPLE ? ['0.65', '0.7', '0.5'] : f.WIND ? ['0.72', '0.35', '0.0'] : ['1.0', '1.0', '0.0']; f.KEEP_SNOW ??= snow; f.KEEP_WET ??= wet; f.KEEP_FLAT ??= flat }
     let code = this.own ? m.code as string : SURFACE
     if (!this.own) { const hooks: Hook[] = m.hooks ?? [], all = (k: keyof Hook, wrap = true) => hooks.map((h) => h[k] ? wrap ? `  { // ${h.name}\n${h[k]}\n  }` : h[k] as string : '').join('\n'); code = code.replace(/^\s*\/\/!(\w+)$/gm, (_, k) => k === 'material' ? this.decl : ['attrs', 'vary', 'defs', 'vertex', 'world', 'before', 'surface', 'worn', 'ready', 'lit', 'end', 'holes'].includes(k) ? all(k, !['attrs', 'vary', 'defs'].includes(k)) : '') } else code = code.includes('//!material') ? code.replace('//!material', () => this.decl) : `${this.decl}\n${code}`
     const text = `${this.own ? 'diagnostic(off, derivative_uniformity);\n' : ''}${resolve(code, f, where)}`; p = gpu.compile(m.name || m.type, text, where); this.programs.set(key, p); return p

@@ -5,7 +5,10 @@ import { fail, suggest } from '../core/errors'
 
 /** Switches for #if, and what stands for $NAME. */
 export type Flags = Record<string, boolean | number | string>
-export type Uniform = { value: any }
+/** A value of a shader. as: what kind of picture is to come, where there is none yet and it will not be a flat one. */
+export type Uniform = { value: any; as?: 'cube' | 'block' | 'layers' | 'depth' }
+/** Those kinds in WGSL. */
+export const KINDS = { cube: 'texture_cube<f32>', block: 'texture_3d<f32>', layers: 'texture_2d_array<f32>', depth: 'texture_depth_2d' }
 export type Uniforms = Record<string, Uniform>
 
 const PARTS = new Map<string, string>()
@@ -36,6 +39,11 @@ export function resolve(code: string, flags: Flags, where: string, seen = new Se
   }
   if (on.length) fail(`${where}: an #if has no #endif.`, 'Close every #if.')
   return out.join('\n')
+}
+
+/** A shader's text together with every part it includes, whatever the switches say: for finding out which names it uses. */
+export function everything(code: string, seen = new Set<string>()): string {
+  let all = code; for (const m of code.matchAll(/^\s*#include\s+(.*?)\s*$/gm)) for (const n of m[1].split(/[\s,]+/)) if (n && !seen.has(n)) { seen.add(n); all += '\n' + everything(PARTS.get(n) ?? '', seen) } return all
 }
 
 // ---- values ----

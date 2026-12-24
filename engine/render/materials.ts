@@ -1,5 +1,8 @@
 import { Box3, Color, DoubleSide, FrontSide, Material, Matrix4, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, Object3D, Quaternion, RepeatWrapping, Texture, Vector2, Vector3, Vector4 } from 'three'
-import { leafy } from './leafy'
+import type { Paint } from '../gpu/draw'
+import { hook } from '../gpu/shader'
+import { WEAR } from '../gpu/surface'
+import { leafy, sway } from './leafy'
 import type { Game, Plugin } from '../game'
 import type { Entity } from '../core/entity'
 import { check, fail, closest } from '../core/errors'
@@ -39,7 +42,7 @@ export interface MaterialOptions {
 /** A colour, a library material name, options, or your own three.js material. */
 export type MaterialLike = Tint | MaterialOptions | Material
 
-const NAMED = /^(#|rgb|hsl)/i, _c = new Color(), _b = new Box3(), _m = new Matrix4().makeScale(0, 0, 0), _p = new Vector3(), _q = new Quaternion(), _s = new Vector3()
+const NAMED = /^(#|rgb|hsl)/i, WORN = { name: 'age', vary: 'old: vec3f', world: 'v.old = (m.wearM * vec4f(w, 1)).xyz;', defs: WEAR, worn: 's = worn(s, v.old, spot.flat.y);' }, _c = new Color(), _b = new Box3(), _m = new Matrix4().makeScale(0, 0, 0), _p = new Vector3(), _q = new Quaternion(), _s = new Vector3()
 export class Materials {
   private cache = new Map<string, Material>()
   constructor(readonly g: Game) {}
@@ -81,30 +84,33 @@ export class Materials {
     if (o.coat) { m.clearcoat = o.coat; m.clearcoatRoughness = 0.12 }
     m.name = o.base ?? 'plain'; return m
   }
-  /** Gives a thing its own copy of its materials, so it can be tinted alone. */
+  /** Gives a thing its own copy of its materials, for changes that no other wearer should see. Tints and flashes do not need it. */
   own(object: Object3D) {
     if (object.userData.ownMaterials) return; object.userData.ownMaterials = true; const seen = new Map<Material, Material>()
-    /** A picture that is drawn anew all the time, such as the light of an engine, cannot be copied with its material. */ const live = (m: any) => Object.values(m.uniforms ?? {}).some((u: any) => u?.value?.isRenderTargetTexture)
-    const copy = (m: Material) => { if (live(m)) return m; let c = seen.get(m); if (!c) { c = m.clone(); c.userData = { ...m.userData, gTint: { value: new Vector4(0, 0, 0, 0) }, gFlash: { value: new Vector4(0, 0, 0, 0) } }; c.onBeforeCompile = m.onBeforeCompile; c.customProgramCacheKey = m.customProgramCacheKey; if ((m as any).defines) (c as any).defines = { ...(m as any).defines }; seen.set(m, c) } return c }
+    /** A picture that is drawn anew all the time, such as the light of an engine, cannot be copied with its material. */ const live = (m: any) => Object.values(m.uniforms ?? {}).some((u: any) => u?.value?.isRenderTargetTexture || u?.value?.isSheet)
+    const copy = (m: Material) => { if (live(m)) return m; let c = seen.get(m); if (!c) { c = m.clone(); c.userData = { ...m.userData }; seen.set(m, c) } return c }
     object.traverse((o) => { const m = o as Mesh; if (m.isMesh) m.material = Array.isArray(m.material) ? m.material.map(copy) : copy(m.material) })
   }
   private each(e: Entity, fn: (m: any) => void) { e.object.traverse((o) => { const m = (o as Mesh).material as any; if (m) for (const x of Array.isArray(m) ? m : [m]) fn(x) }) }
-  private paint(e: Entity, key: 'gTint' | 'gFlash', c: Tint | null, amount: number) { this.own(e.object); const col = c === null ? null : toColor(c, _c); this.each(e, (x) => x.userData[key]?.value.set(col?.r ?? 0, col?.g ?? 0, col?.b ?? 0, col ? amount : 0)) }
-  tint(e: Entity, c: Tint | null, amount: number) { this.paint(e, 'gTint', c, amount) }
+  private paints = new WeakMap<Object3D, Paint & { tint: Vector4; flash: Vector4 }>()
+  /** What an entity wears over its materials. All its meshes share it; no material is copied for it. */
+  paint(object: Object3D): Paint & { tint: Vector4; flash: Vector4 } { let p = this.paints.get(object); if (!p) this.paints.set(object, p = { tint: new Vector4(), flash: new Vector4(), fill: 0 }); object.traverse((o) => { if ((o as Mesh).isMesh) (o as any).paint ??= p }); return p }
+  private dye(e: Entity, key: 'tint' | 'flash', c: Tint | null, amount: number) { const col = c === null ? null : toColor(c, _c); this.paint(e.object)[key].set(col?.r ?? 0, col?.g ?? 0, col?.b ?? 0, col ? amount : 0) }
+  tint(e: Entity, c: Tint | null, amount: number) { this.dye(e, 'tint', c, amount) }
   private lit = new Map<Entity, { left: number; seconds: number; amount: number }>()
-  flash(e: Entity, c: Tint | null, amount: number, seconds: number) { this.paint(e, 'gFlash', c, amount); if (c === null) this.lit.delete(e); else this.lit.set(e, { left: seconds, seconds, amount }) }
+  flash(e: Entity, c: Tint | null, amount: number, seconds: number) { this.dye(e, 'flash', c, amount); if (c === null) this.lit.delete(e); else this.lit.set(e, { left: seconds, seconds, amount }) }
   private worn = new Map<Entity, Matrix4>()
   wear(e: Entity, amount: number) {
     if (!(amount >= 0 && amount <= 1)) fail(`${e.label}.wear(${amount}) is out of range.`, '0 is new, 0.5 weathered, 1 a ruin.'); if (!amount && !this.worn.has(e)) return
-    const was = this.worn.get(e); if (was) { this.each(e, (x) => { if (x.userData.gWear) x.userData.gWear.value.x = amount }); return }
+    const was = this.worn.get(e); if (was) { this.each(e, (x) => { if (x.userData.wear) x.userData.wear.value.x = amount }); return }
     const M = new Matrix4(); this.own(e.object); this.worn.set(e, M); e.object.updateWorldMatrix(true, true); this.place(e, M)
     const box = _b.setFromObject(e.object), tall = Math.max(0.1, box.max.y - box.min.y), wide = Math.max(tall, box.max.x - box.min.x, box.max.z - box.min.z), noise = { value: worldNoise(this.g) }, wear = { value: new Vector4(amount, clamp(tall * 0.22, 0.05, 1), clamp(5 / wide, 0.5, 6), (e.id * 0.37) % 7) }
-    this.each(e, (x) => { if (x.isMeshBasicMaterial || x.isShaderMaterial) return; x.userData.gWear = wear; x.userData.gWearM = { value: M }; x.userData.gWearN = noise; x.defines = { ...x.defines, GECO_WEAR: 1 }; x.needsUpdate = true })
+    const old = { ...WORN, uniforms: { wear, wearM: { value: M }, wearNoise: noise } }; this.each(e, (x) => { if (x.isMeshBasicMaterial || x.isShader || x.userData.wear) return; x.userData.wear = wear; hook(x, old) })
   }
   /** Its stains stay on it when it moves. */
   private place(e: Entity, M: Matrix4) { e._ob.matrixWorld.decompose(_p, _q, _s); M.compose(_p, _q, _s.set(1, 1, 1)).invert() }
   /** @internal */ frame(dt: number) {
-    for (const [e, f] of this.lit) { f.left -= dt; const a = !e.alive && !e._ob.parent || f.left <= 0 ? 0 : f.amount * Math.min(1, f.left / f.seconds * 2.5 || 1); if (f.seconds !== Infinity || !a) this.each(e, (x) => { if (x.userData.gFlash) x.userData.gFlash.value.w = a }); if (!a) this.lit.delete(e) }
+    for (const [e, f] of this.lit) { f.left -= dt; const a = !e.alive && !e._ob.parent || f.left <= 0 ? 0 : f.amount * Math.min(1, f.left / f.seconds * 2.5 || 1); if (f.seconds !== Infinity || !a) this.paint(e.object).flash.w = a; if (!a) this.lit.delete(e) }
     for (const [e, M] of this.worn) if (e._ob.parent) { e._ob.updateWorldMatrix(true, false); if (!e._ob.matrixWorld.equals(e._ob.userData.wornAt ?? _m)) { (e._ob.userData.wornAt ??= new Matrix4()).copy(e._ob.matrixWorld); this.place(e, M) } } else if (!e.alive) this.worn.delete(e)
   }
   /** @internal */ clear() { this.lit.clear(); this.worn.clear() }
@@ -120,9 +126,9 @@ export const materialsPlugin: Plugin = {
       md.root.traverse((o) => {
         const mesh = o as Mesh; if (!mesh.isMesh) return
         mesh.receiveShadow = true; mesh.castShadow = ![mesh.material].flat().every((m: any) => m.transparent) // glass and wire throw no solid shadow
-        const sway = mesh.geometry.attributes._gsway; if (sway) mesh.geometry.setAttribute('gSway', sway)
+        const sways = mesh.geometry.attributes._gsway; if (sways) mesh.geometry.setAttribute('gSway', sways)
         const fix = (m: any) => {
-          const x = m.userData ?? {}, key = [x.map ?? '', !!sway, m.name, m.color?.getHexString(), m.emissive?.getHexString(), m.emissiveIntensity, m.opacity, m.transparent, m.side, m.alphaTest, m.vertexColors, !!mesh.geometry.attributes.color, !!m.map].join('|')
+          const x = m.userData ?? {}, key = [x.map ?? '', !!sways, m.name, m.color?.getHexString(), m.emissive?.getHexString(), m.emissiveIntensity, m.opacity, m.transparent, m.side, m.alphaTest, m.vertexColors, !!mesh.geometry.attributes.color, !!m.map].join('|')
           if (m.map) return m
           let s = shared.get(key) as any
           if (!s) {
@@ -130,9 +136,8 @@ export const materialsPlugin: Plugin = {
             const t = (k: string) => x[k] && g.assets.has('texture', x[k]) ? g.assets.texture(x[k]) : null
             s.map = t('map') ?? s.map; s.normalMap = t('normalMap') ?? s.normalMap; const orm = t('ormMap'); if (orm) { s.roughnessMap = s.metalnessMap = orm; s.aoMap = orm }
             s.emissiveMap = t('emissiveMap') ?? s.emissiveMap
-            if (sway) s.defines = { ...s.defines, GECO_WIND: '0.35' }
-            if (s.alphaTest > 0 && (x.leaf || /^real\/.*(fern|grass|nettle|celandine|shrub|dandelion|periwinkle|gazania)/.test(x.map ?? ''))) shared.set(key, s = leafy(s, g.render.quality.msaa > 0, { sway: !!sway, shaded: !!mesh.geometry.attributes.color }))
-            else if (s.alphaTest > 0) { s.alphaToCoverage = true; s.transparent = false; s.side = DoubleSide }
+            if (s.alphaTest > 0 && (x.leaf || /^real\/.*(fern|grass|nettle|celandine|shrub|dandelion|periwinkle|gazania)/.test(x.map ?? ''))) shared.set(key, s = leafy(s, g.render.quality.msaa > 0, { sway: !!sways, shaded: !!mesh.geometry.attributes.color }))
+            else { if (s.alphaTest > 0) { s.alphaToCoverage = true; s.transparent = false; s.side = DoubleSide } if (sways) sway(s, 0.35) }
           }
           return s
         }

@@ -70,6 +70,7 @@ export class Pipeline {
   quality: Quality = QUALITIES.high
   /** Things drawn after everything solid, in a tree of their own. Their shaders may read the solid picture: behindColor(), behindDepth(). See-through materials are drawn then wherever they are. */
   readonly late = new Scene()
+  /** While modules move to WebGPU: values that old shaders ask for. */ readonly lateUniforms: any = { tScene: { value: null }, tDepth: { value: null }, uRes: { value: new Vector2() }, uNearFar: { value: new Vector2() } }
   /** Set by water and glass that need the picture behind them. */
   needsCopy = 0
   /** The light whose shadows cut beams into the air, and how much dust there is to show them (per metre). */
@@ -85,12 +86,14 @@ export class Pipeline {
   /** @internal Frees all pictures it draws on: from now on they have another size. */ drop() { for (const s of this.sets.values()) s.dispose(); this.sets.clear() }
   private targets(w: number, h: number): Targets { const key = `${w}x${h}x${this.quality.msaa}x${this.quality.ao}`; let t = this.sets.get(key); if (!t) { if (this.sets.size > 3) this.drop(); this.sets.set(key, t = new Targets(this.gpu, w, h, this.quality)) } return t }
   /** Runs a shader over a whole target. */
-  private run(x: Shader, on: Canvas, o: { clear?: boolean; depth?: boolean; rect?: [number, number, number, number]; last?: boolean } = {}) {
+  private run(x: Shader, on: Canvas, o: { clear?: boolean; depth?: boolean; rect?: [number, number, number, number]; only?: [number, number, number, number]; last?: boolean } = {}) {
     const { gpu } = this, d = gpu.dress(x), was = gpu.patient; gpu.patient = true; const p = gpu.pipe(d.program(NOBODY, 'solid', on.samples), d.layout, BARE, d.state('solid'), 'triangle-list', false, o.depth ? on : { ...on, depthFormat: undefined }, 'solid'); gpu.patient = was
-    const pass = gpu.pass(on, { label: x.name, clear: o.clear ? [0, 0, 0, 1] : null, depth: o.depth ? 'clear' : 'none', last: o.last }); if (o.rect) pass.setViewport(...o.rect, 0, 1); pass.setPipeline(p.made!); pass.setBindGroup(0, this.group, [this.at0]); pass.setBindGroup(1, d.group); pass.draw(3); pass.end()
+    const pass = gpu.pass(on, { label: x.name, clear: o.clear ? [0, 0, 0, 1] : null, depth: o.depth ? 'clear' : 'none', last: o.last }); if (o.rect) pass.setViewport(...o.rect, 0, 1); if (o.only) pass.setScissorRect(...o.only); pass.setPipeline(p.made!); pass.setBindGroup(0, this.group, [this.at0]); pass.setBindGroup(1, d.group); pass.draw(3); pass.end()
   }
   /** Runs a shader over a whole target, as part of the recording that is open. For pictures made outside a frame. */
-  pass(x: Shader, on: Canvas, o: { clear?: boolean; rect?: [number, number, number, number] } = {}) { this.group = this.gpu.group0(); this.at0 = this.gpu.eye(this.casting); this.run(x, on, o) }
+  pass(x: Shader, on: Canvas, o: { clear?: boolean; rect?: [number, number, number, number]; /** Only these pixels of it. */ only?: [number, number, number, number] } = {}) { this.group = this.gpu.group0({}, true); this.at0 = this.gpu.eye(this.casting); this.run(x, on, o) }
+  /** The same as a recording of its own: a picture that is painted once. side: of a cube; slice: of a block. */
+  paint(x: Shader, to: Sheet, o: { side?: number; mip?: number; slice?: number; only?: [number, number, number, number]; clear?: boolean } = {}) { this.gpu.begin(); const mip = o.mip ?? 0, layers = to.tex.dimension === '3d' ? 1 : to.tex.depthOrArrayLayers; this.pass(x, { ...face(to, mip * layers + (o.side ?? 0)), w: Math.max(1, to.w >> mip), h: Math.max(1, to.h >> mip), slice: o.slice }, o); this.gpu.submit() }
   /** The maps of the sun and of cone lights. */
   private shadows(scene: Object3D, cam: Camera) {
     const { gpu, quality: Q, drawer, sun, casting: C, eyes: E } = this, format: GPUTextureFormat = Q.shadow > 1600 ? 'depth32float' : 'depth16unorm'; E.sunCas.value.forEach((v) => v.set(0, -1, 0, 0))
@@ -184,6 +187,15 @@ export class Pipeline {
       const pr = gpu.card.canvas.width / Math.max(1, this.across), px = Math.max(1, this.post.pixel), T = this.targets(Math.max(2, Math.round(view.w * pr / px)), Math.max(2, Math.round(view.h * pr / px))); gpu.begin(); scene.updateMatrixWorld(); drawer.gather(scene, false, view.camera); drawer.gather(this.late, true, view.camera, false)
       drawer.ready(drawer.on(T.solid), drawer.on({ ...face(T.color), depthFormat: T.depth.made }), [this.quality.shadow > 1600 ? 'depth32float' : 'depth16unorm', ...(this.cones.length ? ['depth32float' as const] : [])]); gpu.submit()
       const all = gpu.pending(); let done = 0; for (const p of all) void p.then(() => told?.(++done / all.length)); await Promise.race([Promise.all(all), new Promise((r) => setTimeout(r, most))])
+    } finally { gpu.patient = was }
+  }
+  /** Draws how far everything lies from a camera without perspective: 0 near, 1 far. Into a sheet made of depth. */
+  heights(scene: Object3D, cam: OrthographicCamera, to: Sheet) {
+    const { gpu, casting: C, sight, drawer: D } = this, was = gpu.patient; gpu.patient = true
+    try {
+      gpu.begin(); scene.updateMatrixWorld(); cam.updateMatrixWorld(); D.gather(scene, false, cam); lookThrough(C, cam, to.w, to.h); const e = _p.copy(cam.projectionMatrix).elements; for (let i = 0; i < 4; i++) e[i * 4 + 2] = 0.5 * (e[i * 4 + 3] + e[i * 4 + 2]); C.viewProj.value.multiplyMatrices(_p, cam.matrixWorldInverse); C.casting.value = 1
+      sight.from(C.viewProj.value); sight.mask = cam.layers.mask; sight.at.copy(C.eye.value); sight.dir.copy(C.look.value); const on: Canvas = { w: to.w, h: to.h, colors: [], fine: [], depth: to.faces[0], formats: [], depthFormat: to.made, samples: 1 }, list = D.pick('shadow', sight, D.on(on), undefined, true)
+      const pass = gpu.encoder.beginRenderPass({ label: 'heights', colorAttachments: [], depthStencilAttachment: { view: to.faces[0], depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' } }); D.draw(pass, list, sight, gpu.group0(), gpu.eye(C)); pass.end(); gpu.submit()
     } finally { gpu.patient = was }
   }
   /** Draws a scene of its own into a target: a portrait, a map from above, a picture for a far-off tree. No effects; the light is what the scene brings along and what is given here. */

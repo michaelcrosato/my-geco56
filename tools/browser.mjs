@@ -16,7 +16,7 @@ export const DEVICES = {
   tv: { width: 1920, height: 1080, ua: 'Mozilla/5.0 (SMART-TV; LINUX; Tizen 8.0) AppleWebKit/537.36 (KHTML, like Gecko) Version/8.0 TV Safari/537.36' },
 }
 // GECO_GPU=software draws with the processor even where there is a graphics card, to see what a machine without one sees.
-const FORCED = process.env.GECO_GPU === 'software', cacheFile = path.join(ROOT, '.cache', FORCED ? 'browser-software.json' : 'browser.json')
+const FORCED = process.env.GECO_GPU === 'software', cacheFile = path.join(ROOT, '.cache', FORCED ? 'browser2-software.json' : 'browser2.json')
 function candidates() {
   const list = []
   if (process.env.GECO_BROWSER) list.push(process.env.GECO_BROWSER)
@@ -31,7 +31,7 @@ const BASE = ['--autoplay-policy=no-user-gesture-required', '--disable-backgroun
 const card = () => { if (FORCED || process.platform !== 'linux') return !FORCED; try { return ['/dev/nvidia0', '/dev/dxg', '/dev/mali0', '/dev/kgsl-3d0'].some((f) => fs.existsSync(f)) || fs.readdirSync('/dev/dri').some((f) => f.startsWith('renderD')) } catch { return false } }
 const CARD = process.platform === 'linux' ? [['--use-angle=gl-egl', '--ignore-gpu-blocklist'], ['--use-angle=vulkan', '--enable-features=Vulkan', '--disable-vulkan-surface', '--ignore-gpu-blocklist']] : [['--ignore-gpu-blocklist']]
 // Every Chromium brings SwiftShader along. The software OpenGL of Linux, which --use-angle=gl-egl may end in, takes several times as long to translate the shaders of a game.
-const SOFT = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']
+const SOFT = ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-webgpu-adapter=swiftshader', '--use-vulkan=swiftshader', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
 
 let shared
 /** Starts (once) the best browser on this machine. Its gpu is the name of the graphics card, or 'software'. */

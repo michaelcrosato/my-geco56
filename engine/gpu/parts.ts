@@ -207,12 +207,21 @@ struct Surface {
   env: f32,        // how strongly the surroundings mirror in it
 }
 /// Where the light arrives and who looks.
-struct Spot { at: vec3f, view: vec3f, flat: vec3f, slope: vec3f, depth: f32, clip: vec4f, perPixel: f32 }
+struct Spot {
+  at: vec3f,       // its place in the world
+  view: vec3f,     // towards the eye
+  flat: vec3f,     // where the surface faces without its dents
+  slope: vec3f,    // the same, as the neighbours on the screen say
+  shadeAt: vec3f,  // the place that is asked whether the sun shines on it
+  clip: vec4f,
+  depth: f32,      // metres straight ahead
+  perPixel: f32,   // metres that a pixel covers
+}
 
 /// Light from all around on a surface that faces n.
 fn ambient(n: vec3f) -> vec3f { return mix(g.hemiGround, g.hemiSky, n.y * 0.5 + 0.5) / PI + textureSampleLevel(envMap, soft, n, g.env.y).rgb * g.env.x; }
 /// The surroundings as a mirror shows them, blurred as much as it is rough.
-fn mirror(d: vec3f, rough: f32) -> vec3f { return textureSampleLevel(envMap, soft, d, rough * g.env.y).rgb * g.env.x; }
+fn mirror(d: vec3f, rough: f32) -> vec3f { return textureSampleLevel(envMap, soft, d, rough * (2.0 - rough) * g.env.y).rgb * g.env.x; }
 fn dfg(rough: f32, nv: f32) -> vec2f { let r = rough * vec4f(-1, -0.0275, -0.572, 0.022) + vec4f(1, 0.0425, 1.04, -0.04); let a = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y; return vec2f(-1.04, 1.04) * a + r.zw; }
 /// What a rough surface sends to the eye of light from one direction, without the angle it falls in at.
 fn glint(n: vec3f, v: vec3f, l: vec3f, rough: f32, f0: vec3f) -> vec3f {
@@ -233,7 +242,7 @@ fn shade(surface: Surface, p: Spot, mostly: ptr<function, f32>) -> vec3f {
   var s = surface; let nv = saturate(dot(s.normal, p.view)); let bend = max(abs(dpdx(p.flat)), abs(dpdy(p.flat))); s.rough = min(max(s.rough, 0.0525) + max3(bend), 1.0); s.coatRough = min(max(s.coatRough, 0.0525) + max3(bend), 1.0);
   let f0 = mix(vec3f(0.04), s.albedo, s.metal); var dull = vec3f(0); var shiny = vec3f(0); let px = floor(p.clip.xy);
   if (g.sunColor.r + g.sunColor.g + g.sunColor.b > 0.0) {
-    var lit = mean(sunAt(p.at, p.flat, p.slope, p.depth, px), px, p.perPixel) * cloudAt(p.at.xz); lightFrom(s, p, g.sunDir, g.sunColor * lit, f0, &dull, &shiny);
+    var lit = mean(sunAt(p.shadeAt, p.flat, p.slope, p.depth, px), px, p.perPixel) * cloudAt(p.at.xz); lightFrom(s, p, g.sunDir, g.sunColor * lit, f0, &dull, &shiny);
   }
   let near = lampCount(p.clip, p.depth); for (var i = 0u; i < near.y; i++) { var dir: vec3f; let c = lampLight(lampAt(near.x + i), p.at, p.flat, &dir); if (c.r + c.g + c.b > 0.0) { lightFrom(s, p, dir, c, f0, &dull, &shiny); } }
   if (g.eyeLight.w > 0.0) { let v = g.eyeLightAt - p.at; let d = length(v); if (d < g.eyeLight.w) { let k = pow2(saturate(1.0 - pow2(d / g.eyeLight.w))); dull += g.eyeLight.rgb * (k * (0.35 + 0.65 * saturate(dot(s.normal, v / max(d, 1e-3)))) * 0.018) * s.albedo; } }

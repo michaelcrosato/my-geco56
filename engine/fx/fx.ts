@@ -114,14 +114,14 @@ export const fxPlugin: Plugin = {
     }
     // Shaders are compiled ahead, in the background, so the first explosion does not stutter.
     const all = new Scene(); all.add(sys.particles.mesh, ribbons.mesh, bends.mesh, ...[...decals.groups.values()].map((x) => x.mesh)); const cam = new OrthographicCamera(); void gl.compileAsync(all, cam).then(() => all.clear())
-    drawAtlas(gl, q === 'low' ? 96 : q === 'medium' ? 128 : 256, books, (a, n) => { shared.uAtlas.value = a; shared.uNoise.value = n; ready = true }, g.tool.hold ? undefined : (draw) => g.render.due.push(draw))
+    if ((globalThis as any).__portFx) drawAtlas(gl, q === 'low' ? 96 : q === 'medium' ? 128 : 256, books, (a, n) => { shared.uAtlas.value = a; shared.uNoise.value = n; ready = true }, g.tool.hold ? undefined : (draw) => g.render.due.push(draw))
     g.fx = Object.assign((name: string, at: Place | Entity, o?: FxOptions) => sys.play(name, at, o), { define: (n: string, r: FxRecipeOptions) => sys.define(n, r), names: () => [...sys.recipes.keys()].filter((k) => k[0] !== '_'), recipe: (n: string) => structuredClone(pickNamed(Object.fromEntries(sys.recipes), n, 'effect', 'g.fx.recipe')), system: sys }) as Game['fx']
     g.trail = (what, o) => ribbons.trail(what, o); g.beam = (from, to, o) => ribbons.beam(from, to, o); g.decal = (name, at, o) => decals.add(name, at, o); g.telegraph = (o) => decals.telegraph(o ?? {}); g.ghost = (e, o) => ghosts.ask(e, o)
     g.shockwave = (at, o = {}) => { check(o, 'ShockwaveOptions', 'g.shockwave'); const p = toVec(at as Place, new Vector3(), (x, z) => g.groundAt(x, z), 'g.shockwave'), r = o.r ?? 5; g.fx(o.dust === false ? 'pulse' : 'shockwave', p, { scale: r / 5, color: o.color }); if (o.bend !== 0) bends.add(p, r, o.seconds ?? 0.5, o.bend ?? 1) }
     g.explode = (at, o) => explode(g, at, o)
     g.shake = (amount = 0.5, at) => sys.shake(amount, at ? toVec(at) : undefined); g.flash = (c, a, s) => screen.flash(c, a, s); g.slowmo = (k, s) => screen.slowmo(k, s); g.hitstop = (s) => screen.hitstop(s); g.rush = (a, s) => screen.speed(a, s)
     const late = pipe.late, before = late.onBeforeRender
-    late.onBeforeRender = function (this: any, ...a: any[]) { (before as any)?.apply(this, a); const cam = a[2] as Camera; if (late.children.length) { safeDepth(g); lightUp(g, cam); sys.particles.view(cam); decals.view(cam) } } as any
+    late.onBeforeRender = function (this: any, ...a: any[]) { (before as any)?.apply(this, a); const cam = a[2] as Camera; if ((globalThis as any).__portFx && late.children.length) { safeDepth(g); lightUp(g, cam); sys.particles.view(cam); decals.view(cam) } } as any
   },
   sceneStart() { screen.reset(); opening = true },
   sceneReady() { sys.bits.ready() },
