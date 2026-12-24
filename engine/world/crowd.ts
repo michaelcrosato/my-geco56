@@ -21,13 +21,13 @@ const CELL = 24, MAKEWAY = 48, _s = new Sphere(), WAY = new Map<CrowdItem, 1 | 2
 /** What is drawn of a group at one level of detail. The parts of a level stand in the same places, so they share one list of these. */
 class Level {
   readonly meshes: InstancedMesh[]; n = 0; private at: InstancedBufferAttribute; private tint?: InstancedBufferAttribute; private fade?: InstancedBufferAttribute; private lists: InstancedBufferAttribute[] = []; private young = true
-  /** shade: the layer of copies that only cast shadows (render/sun.ts). aside: for those whose crowns are on their way out. */
-  constructor(readonly group: Group, parts: CrowdPart[], readonly most: number, o: { shade?: number; aside?: boolean } = {}) {
+  /** shade: the layer of copies that only cast shadows (render/sun.ts). aside: for those whose crowns are on their way out. order: far levels are drawn after near ones, and after the ground. */
+  constructor(readonly group: Group, parts: CrowdPart[], readonly most: number, o: { shade?: number; aside?: boolean; order?: number } = {}) {
     const list = (k: number) => { const a = new InstancedBufferAttribute(new Float32Array(most * k), k); a.setUsage(DynamicDrawUsage); this.lists.push(a); return a }, { crowd, name } = group
     this.at = list(16); if (group.tint && !o.shade) this.tint = list(3); if (o.aside) this.fade = list(2)
     this.meshes = parts.map((p) => {
       const m = new InstancedMesh(p.geo, this.fade ? fading(p.material, crowd.g.render.quality.msaa > 2) : p.material, 0); m.instanceMatrix = this.at; if (this.tint) m.instanceColor = this.tint; if (this.fade) Object.assign(m, { perCopy: { aFade: this.fade } })
-      m.frustumCulled = false; m.matrixAutoUpdate = false; m.name = 'crowd:' + name; m.userData.noCollide = m.userData.noRoof = true; if (o.shade) { m.layers.set(o.shade); m.castShadow = true } else m.receiveShadow = true; crowd.root.add(m); return m
+      m.frustumCulled = false; m.matrixAutoUpdate = false; m.name = 'crowd:' + name; m.renderOrder = o.order ?? 0; m.userData.noCollide = m.userData.noRoof = true; if (o.shade) { m.layers.set(o.shade); m.castShadow = true } else m.receiveShadow = true; crowd.root.add(m); return m
     })
   }
   /** One of the group's copies more. */
@@ -46,7 +46,7 @@ class Level {
 
 class Group {
   n = 0; mat = new Float32Array(16 * 64); tint?: Float32Array; rad = new Float32Array(64); items: CrowdItem[] = []
-  cells: { from: number; to: number; x: number; y: number; z: number; r: number }[] = []; sorted = false
+  cells: { from: number; to: number; x: number; y: number; z: number; r: number; far: number }[] = []; sorted = false
   /** Nearest first. */ private seen: Level[] = []; /** Copies that only cast shadows: those whose shade can fall into the sharp map near the camera, and simpler ones for the rest. */ shade: Level[] = []; private aside: Level[] = []; size = 0; low = -1
   /** Where its crown is, and the copies whose crowns are on their way out: how much is left of each. */ crown: Crown | null; readonly out = new Map<CrowdItem, Left>(); turning = false
   constructor(readonly crowd: Crowd, readonly name: string, readonly kind: CrowdKind) { this.crown = kind.yields === false ? null : crownOf(kind.lods[0]); if (kind.tinted) this.tint = new Float32Array(3 * 64) }
@@ -59,14 +59,14 @@ class Group {
   sort() {
     const n = this.n, key = (i: number) => (Math.floor(this.mat[i * 16 + 12] / CELL) + 512) * 1024 + Math.floor(this.mat[i * 16 + 14] / CELL) + 512, order = Array.from({ length: n }, (_, i) => i), keys = order.map(key); order.sort((a, b) => keys[a] - keys[b] || a - b)
     const mat = new Float32Array(this.mat.length), rad = new Float32Array(this.rad.length), tint = this.tint ? new Float32Array(this.tint.length) : undefined, items = this.items; this.items = []; this.cells = []; let last = NaN
-    order.forEach((o, i) => { mat.set(this.mat.subarray(o * 16, o * 16 + 16), i * 16); rad[i] = this.rad[o]; tint?.set(this.tint!.subarray(o * 3, o * 3 + 3), i * 3); this.items.push(items[o]); items[o].index = i; if (keys[o] !== last) { last = keys[o]; this.cells.push({ from: i, to: i, x: 0, y: 0, z: 0, r: 0 }) } this.cells[this.cells.length - 1].to = i + 1 })
+    order.forEach((o, i) => { mat.set(this.mat.subarray(o * 16, o * 16 + 16), i * 16); rad[i] = this.rad[o]; tint?.set(this.tint!.subarray(o * 3, o * 3 + 3), i * 3); this.items.push(items[o]); items[o].index = i; if (keys[o] !== last) { last = keys[o]; this.cells.push({ from: i, to: i, x: 0, y: 0, z: 0, r: 0, far: 0 }) } this.cells[this.cells.length - 1].to = i + 1 })
     this.mat = mat; this.rad = rad; this.tint = tint; this.sorted = true
     for (const c of this.cells) { let x0 = 1e9, y0 = 1e9, z0 = 1e9, x1 = -1e9, y1 = -1e9, z1 = -1e9; for (let i = c.from; i < c.to; i++) { const k = i * 16 + 12, r = rad[i]; x0 = Math.min(x0, mat[k] - r); x1 = Math.max(x1, mat[k] + r); y0 = Math.min(y0, mat[k + 1] - r); y1 = Math.max(y1, mat[k + 1] + r * 2); z0 = Math.min(z0, mat[k + 2] - r); z1 = Math.max(z1, mat[k + 2] + r) } c.x = (x0 + x1) / 2; c.y = (y0 + y1) / 2; c.z = (z0 + z1) / 2; c.r = Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2 }
   }
   /** Makes the drawn meshes, big enough for every copy. */
   build(shadows: number) {
     this.drop(); this.size = Math.max(4, this.mat.length / 16); this.low = shadows; const K = this.kind, top = K.lods.length - (K.flat ? 2 : 1), small = K.radius < 1.7 && this.crowd.g.render.quality.view < 1 // on phones only trees and the like cast shadows
-    this.seen = K.lods.map((l) => new Level(this, l, this.size)); if (this.crown) this.away(0)
+    this.seen = K.lods.map((l, i) => new Level(this, l, this.size, { order: i / 4 })); if (this.crown) this.away(0)
     this.shade = K.shadow === false || small ? [] : [[shadows, CASTS], [2, CASTS_FAR]].map(([l, shade]) => new Level(this, K.lods[Math.min(top, l)], this.size, { shade }))
   }
   /** Meshes for the few whose crown makes way, with room for 48. */
@@ -115,11 +115,12 @@ export class Crowd {
     const end = this.g.render.sun.ends[0].y, sharp = (end > 0 ? end : 29) + 2, look = cams.map((c) => { const e = c.matrixWorld.elements; return { x: -e[8], y: -e[9], z: -e[10], back: 2 * Math.min(0, (s.x * e[8] + s.z * e[10]) / Math.max(s.y, 0.2)) } })
     // A copy that is out of sight still casts when its shade, as long as the sun is low, reaches into the picture.
     const run = Math.min(9, 1 / Math.max(s.y, 0.11)), sx = -s.x * run, sz = -s.z * run, falls = (x: number, y: number, z: number, r: number, high: number) => { for (let t = 0; t <= 1; t += 0.25) { _s.center.set(x + sx * high * t, y + r * 0.6 * (1 - t), z + sz * high * t); _s.radius = r + high * run * 0.13; for (let i = 0; i < cams.length; i++) if (frustums[i].intersectsSphere(_s)) return true } return false }
-    this.stale = false; const least = q.name === 'low' ? 1 : 0, close0 = least ? 0.45 : 1 /* weak devices keep full detail only for what stands right here */, shadows = q.name === 'low' ? 2 : 1, dark = q.shadowFar + 6
+    this.stale = false; const eye = cams[0].position, least = q.name === 'low' ? 1 : 0, close0 = least ? 0.45 : 1 /* weak devices keep full detail only for what stands right here */, shadows = q.name === 'low' ? 2 : 1, dark = q.shadowFar + 6
     for (const g of this.groups.values()) {
       if (!moved && !g.turning) continue
       if (!g.n) { g.send(); continue } if (!g.sorted) g.sort(); if (g.size < g.n || g.low !== shadows) { g.build(shadows); this.stale = true } // once more in the next frame, without those that are empty
       const K = g.kind, thrift = !K.flat || q.name === 'high' ? 1 : least ? 0.55 : 0.68, flat0 = (K.flat ?? 1e9) * q.view * thrift, far = (K.far ?? Math.max(70, K.radius * 130)) * q.view * (least && !K.far ? 0.8 : 1), near = Math.max(9, K.radius * 8.5) * q.view * (K.detail ?? 1) * close0 * thrift, mid = K.flat ? flat0 * 0.52 : Math.max(24, K.radius * 25) * q.view * (K.detail ?? 1) * (least ? 0.5 : 1), last = K.lods.length - 1, top = cams.length, src = g.mat, shade = g.shade.length > 0
+      for (const c of g.cells) c.far = Math.hypot(c.x - eye.x, c.z - eye.z) - c.r; g.cells.sort((a, b) => a.far - b.far) // near ones first: what they hide is never shaded
       for (const c of g.cells) {
         let seen = false, close = 1e9; for (let i = 0; i < top; i++) { const p = cams[i].position, z = 60 / Math.max(12, cams[i].fov), d = Math.max(0, Math.hypot(c.x - p.x, c.y - p.y, c.z - p.z) - c.r) / z; if (d < close) close = d; if (d < far && !seen) { _s.center.set(c.x, c.y, c.z); _s.radius = c.r + 1; seen = frustums[i].intersectsSphere(_s) } }
         const dim = shade && close < dark && (seen || falls(c.x, c.y, c.z, c.r, c.r)); if (!seen && !dim) continue

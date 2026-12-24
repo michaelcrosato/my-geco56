@@ -47,16 +47,18 @@ export function flatPicture(g: Game, name: string, parts: CrowdPart[]): CrowdPar
   const geo = new BufferGeometry(); geo.setAttribute('position', new BufferAttribute(new Float32Array([-R, 0, 0, R, 0, 0, R, hi, 0, -R, hi, 0]), 3)); geo.setAttribute('normal', new BufferAttribute(new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]), 3)); geo.setAttribute('uv', new BufferAttribute(new Float32Array([0, 1, 1, 1, 1, 0, 0, 0]), 2)); geo.setIndex([0, 1, 2, 0, 2, 3]); geo.computeBoundingSphere(); geo.computeBoundingBox()
   const part = { geo, material: picture(sheets, quality.msaa > 0) }; known.set(name, { sheets, part }); return { geo: geo.clone(), material: part.material }
 }
-/** The card turns to the eye and shows the side of the tree that is nearest to what the eye would see. */
+/** The card turns to the eye and shows the side of the tree that is nearest to what the eye would see. Half-way between two sides one gives way to the other. */
 function picture([tFlat, tSlope]: Sheet[], fine: boolean) {
   const m = new MeshLambertMaterial({ side: DoubleSide, alphaTest: fine ? 0 : 0.4 }); m.name = 'far tree'; m.alphaToCoverage = fine; m.userData.leaf = true
   return hook(m, {
-    name: 'far tree', uniforms: { tFlat: { value: tFlat }, tSlope: { value: tSlope } }, flags: { ONE_FACE: 1, CUTS: 1, SIDES }, vary: 'out: vec3f, @flat side: i32',
+    name: 'far tree', uniforms: { tFlat: { value: tFlat }, tSlope: { value: tSlope } }, flags: { ONE_FACE: 1, CUTS: 1, SIDES }, vary: 'out: vec3f, @flat side: vec2i, @flat next: f32',
     world: /* wgsl */`
-      let to = normalize(vec3f(g.eye.x - in.im3.x + 1e-4, 0, g.eye.z - in.im3.z)); let turned = atan2(dot(to, normalize(in.im0.xyz)), dot(to, normalize(in.im2.xyz))) / (2.0 * PI); v.out = to; v.side = i32(wrap(floor(turned * $SIDES.0 + 0.5), $SIDES.0));
+      let to = normalize(vec3f(g.eye.x - in.im3.x + 1e-4, 0, g.eye.z - in.im3.z)); let turned = atan2(dot(to, normalize(in.im0.xyz)), dot(to, normalize(in.im2.xyz))) / (2.0 * PI) * $SIDES.0; let i = floor(turned + 0.5); v.out = to;
+      v.side = vec2i(wrap2(vec2f(i, i + sign(turned - i)), $SIDES.0)); v.next = 0.5 * smoothstep(0.4, 0.5, abs(turned - i));
       w = in.im3.xyz + vec3f(to.z * in.position.x * length(in.im0.xyz), in.position.y * length(in.im1.xyz), -to.x * in.position.x * length(in.im0.xyz));`,
     surface: /* wgsl */`
-      let t = textureSample(tFlat, tFlatS, uv, v.side); let e = textureSample(tSlope, tSlopeS, uv, v.side); let d = vec2f(dpdx(uv.x), dpdy(uv.x)) * f32(textureDimensions(tFlat).x); var a = t.a * (1.0 + max(0.0, 0.5 * log2(max(dot(d, d), 1e-6))) * 0.3);
+      var t = textureSample(tFlat, tFlatS, uv, v.side.x); var e = textureSample(tSlope, tSlopeS, uv, v.side.x); let ux = dpdx(uv); let uy = dpdy(uv); if (v.next > 0.0) { t = mix(t, textureSampleGrad(tFlat, tFlatS, uv, v.side.y, ux, uy), v.next); e = mix(e, textureSampleGrad(tSlope, tSlopeS, uv, v.side.y, ux, uy), v.next); }
+      let d = vec2f(ux.x, uy.x) * f32(textureDimensions(tFlat).x); var a = t.a * (1.0 + max(0.0, 0.5 * log2(max(dot(d, d), 1e-6))) * 0.3);
 #if A2C
       a = clamp((a - 0.4) / max(fwidth(a), 0.05) + 0.5, 0.0, 1.0); if (a < 0.02) { discard; }
 #endif
