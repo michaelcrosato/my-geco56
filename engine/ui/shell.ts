@@ -13,7 +13,7 @@ import { machine } from '../core/device'
 import { check, fail, guard, report, suggest, warn } from '../core/errors'
 import { clamp, damp } from '../core/math'
 import { howto, type HowtoCardOptions } from './howto'
-import { curtain } from '../core/loading'
+import { curtain, type CardOptions } from '../core/loading'
 import { iconAuthors } from './icons'
 import { lettering, splitTitle, type LetterOptions } from './letters'
 import { Confetti, MoteField } from './motes'
@@ -246,8 +246,9 @@ export class Shell {
   /** @internal the scene called 'title' */
   titleScene: SceneFn = (g, params) => {
     g.demo = true; this.eye = undefined; this.fill(true); this.shield()
-    const fn = (this.o.backdrop ?? g.sceneTable().play) as SceneFn; this.stepping = true
-    try { return fn(g, params ?? {}) } finally { this.stepping = false; this.showHome() }
+    const fn = (this.o.backdrop ?? g.sceneTable().play) as SceneFn, own = <T>(run: () => T) => { this.stepping = true; try { return run() } finally { this.stepping = false } }
+    let out: any; try { out = own(() => fn(g, params ?? {})) } finally { if (typeof out?.next !== 'function') this.showHome() } if (typeof out?.next !== 'function') return out
+    const home = () => this.showHome(); return (async function* () { try { for (;;) { const r = await own(() => out.next()); if (r.done) return r.value; yield r.value } } finally { home() } })() // a scene that builds in steps
   }
   /** The scene behind the title plays with copies: nothing it does is kept, and it cannot lead away from the title. */
   private shield() {
@@ -576,7 +577,12 @@ export class Shell {
 
   // ---- between scenes ----
   /** Keeps the last picture on the screen while a scene is built, and lets it go. */
-  wipe(way: 'in' | 'out', seconds: number) { curtain(this.wiper, way, seconds, { kind: this.ui.current.wipe, shade: this.ui.current.shade, accent: 'var(--g-accent)' }, () => this.g.render.still(), (s, fn) => this.ui.later(s, fn)) }
+  wipe(way: 'in' | 'out', seconds: number, card?: CardOptions) {
+    const { ui, g } = this, tips = g.config.loading?.tips ?? [], T = ui.current, words = `${card?.title ?? ''} ${card?.text ?? ''}`.split(/\s+/).length
+    curtain(this.wiper, way, seconds, { kind: T.wipe, shade: T.shade, accent: 'var(--g-accent)', card: card && this.cardOf(card), stay: card?.seconds ?? 0.8 + words * 0.22, tip: !card?.text && tips.length && !g.net?.session?.on ? ui.rich(tips[Math.floor(Math.random() * tips.length)]) : undefined }, () => g.render.still(), (s, fn) => ui.later(s, fn))
+    const pic = way === 'out' && card?.picture && !/^\s*</.test(card.picture) ? this.wiper.querySelector<HTMLElement>('.geco-pic') : null; if (pic) this.ui.studio.picture(pic, card!.picture!)
+  }
+  private cardOf(o: CardOptions) { return `${o.picture ? `<div class="geco-pic">${/^\s*</.test(o.picture) ? o.picture : ''}</div>` : ''}${o.title ? `<h2>${esc(o.title)}</h2>` : ''}${o.text ? `<p>${this.ui.rich(o.text)}</p>` : ''}` }
   /** @internal */ sceneStart() { this.leaving = false; this.g.demo = false; this.covers = false; if (this.g.sceneName !== 'title' || this.g.config.scenes?.title) this.fill(false) }
   /** @internal */ sceneReady() { this.checkTurn(); this.ui.gate(); if (!this.past) this.stock = this.goods }
   /** @internal takes every screen of the old scene away */

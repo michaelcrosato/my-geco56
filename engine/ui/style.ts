@@ -444,6 +444,10 @@ const BASE = /* css */`
 /* ---- over everything ---- */
 .ui-wipe{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:50}
 .ui-wipe>*{position:absolute}
+.geco-next{--load-ink:var(--g-hud);--load-bar:var(--g-lit,var(--g-hot));position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:12u;padding:var(--g-top) var(--g-right) calc(var(--g-bottom) + 3vh) var(--g-left);color:var(--g-hud);text-shadow:var(--g-lift);font:600 16t/1.4 var(--g-font);text-align:center}
+.geco-next.geco-card{justify-content:center;gap:16u}.geco-next .geco-bar{margin:0 0 .6em}.geco-next .geco-now>:nth-child(2){flex:none}.geco-next .geco-now>:first-child{flex:1;opacity:1}
+.geco-next h2{margin:0;font:var(--tw,700) max(30px,56u)/1.05 var(--g-title);max-width:15em;text-wrap:balance}.geco-next p{margin:0;max-width:34em;text-wrap:balance}.geco-card p{font-size:19t}.geco-card .geco-wait{margin-top:18u;transition:opacity .4s}.geco-done .geco-wait{opacity:0}
+.geco-pic{width:min(46vw,460u);height:min(34vh,300u);border-radius:var(--g-round);overflow:hidden}.geco-pic>*{display:block;width:100%;height:100%;object-fit:cover}.geco-hint{opacity:.9}
 .ui-turn{position:absolute;inset:0;z-index:60;pointer-events:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18u;background:var(--g-stage,#111);color:var(--g-ink);font:700 20t/1.3 var(--g-font);text-align:center;padding:30u}
 .ui-turn .ic{font-size:84u;animation:ui-turn 2.2s infinite cubic-bezier(.6,0,.3,1)}
 .ui-burst{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
