@@ -99,7 +99,7 @@ export class Game {
   readonly entities: Entity[] = []
   private byTag = new Map<string, Set<Entity>>()
   private listeners = new Map<string, { a?: string | Entity; b?: string | Entity; fn: (...x: any[]) => void }[]>()
-  private updates: ((dt: number) => void)[] = []; private frames: ((dt: number) => void)[] = []; private ends: (() => void)[] = []
+  private updates: ((dt: number) => void)[] = []; private frames: ((dt: number) => void)[] = []; private ends: (() => void)[] = []; /** @internal While plugins are installed: what they listen to stays when a scene ends. */ installing = false; private stays = new Set<unknown>()
   private next: { name: string; params: any; at: number; /** By the clock on the wall: when it comes at the latest, whatever holds the game. */ due: number; still?: boolean } | null = null
   private inTick = false
   /** The seed of the current scene. */
@@ -127,11 +127,11 @@ export class Game {
   /** Changes numbers, vectors and colours smoothly: g.tween(door.pos, { y: 3 }, 0.5). Can be awaited. */
   tween(obj: any, to: Record<string, any>, seconds: number, o?: TweenOptions) { return this.clock.tween(obj, to, seconds, check(o, 'TweenOptions', 'g.tween') ?? {}) }
   /** Runs fn on every step (60 per second) until the scene ends. Game rules go here. */
-  update(fn: (dt: number) => void) { this.updates.push(fn); return () => { const i = this.updates.indexOf(fn); if (i >= 0) this.updates.splice(i, 1) } }
+  update(fn: (dt: number) => void) { this.updates.push(fn); if (this.installing) this.stays.add(fn); return () => { const i = this.updates.indexOf(fn); if (i >= 0) this.updates.splice(i, 1) } }
   /** Runs fn on every drawn frame until the scene ends. Only for looks: never change the game here. */
-  frame(fn: (dt: number) => void) { this.frames.push(fn); return () => { const i = this.frames.indexOf(fn); if (i >= 0) this.frames.splice(i, 1) } }
+  frame(fn: (dt: number) => void) { this.frames.push(fn); if (this.installing) this.stays.add(fn); return () => { const i = this.frames.indexOf(fn); if (i >= 0) this.frames.splice(i, 1) } }
   /** Runs fn when the scene ends, to clean up things you made outside the engine. */
-  onEnd(fn: () => void) { this.ends.push(fn) }
+  onEnd(fn: () => void) { this.ends.push(fn); if (this.installing) this.stays.add(fn) }
 
   // ---- chance ----
   /** A random number from a to b. Same seed, same numbers. */
@@ -193,8 +193,8 @@ export class Game {
     if (typeof fn !== 'function') fail(`g.on('${event}', …) was given no function.`, `Example: g.on('touch', 'player', 'coin', (player, coin) => …).`)
     if (rest.length) misheard(event, 'g.on')
     const l = { a: rest[0], b: rest[1], fn }
-    let list = this.listeners.get(event); if (!list) this.listeners.set(event, list = []); list.push(l)
-    return () => { const i = list!.indexOf(l); if (i >= 0) list!.splice(i, 1) }
+    let list = this.listeners.get(event); if (!list) this.listeners.set(event, list = []); list.push(l); if (this.installing) this.stays.add(l)
+    return () => { const now = this.listeners.get(event), i = now?.indexOf(l) ?? -1; if (i >= 0) now!.splice(i, 1) }
   }
   /** Sends an event of your own: g.emit('wave', 3). Listen with g.on('wave', (n) => …). */
   emit(event: string, ...data: any[]) { for (const l of [...this.listeners.get(event) ?? []]) guard(`g.on('${event}')`, () => l.fn(...data)) }
@@ -255,7 +255,7 @@ export class Game {
     for (const f of this.ends) guard('g.onEnd()', f)
     for (const e of [...this.entities]) this._remove(e, true)
     this.hook('sceneEnd')
-    this.clock.clear(); this.listeners.clear(); this.updates = []; this.frames = []; this.ends = []
+    this.clock.clear(); const keep = <T>(l: T[]) => l.filter((x) => this.stays.has(x)); for (const [k, l] of this.listeners) { const own = keep(l); if (own.length) this.listeners.set(k, own); else this.listeners.delete(k) } this.updates = keep(this.updates); this.frames = keep(this.frames); this.ends = keep(this.ends)
     this.byTag.clear(); this.entities.length = 0
     for (const c of [...this.scene.children]) this.scene.remove(c)
   }
@@ -358,7 +358,7 @@ async function start(g: Game) {
   g.plugins.push(...over.values())
   await openCard((name) => g.assets.bytes('data', name))
   await g.assets.load()
-  for (const p of g.plugins) await p.install?.(g)
+  g.installing = true; for (const p of g.plugins) await p.install?.(g); g.installing = false
   await g.assets.painted(g.render?.gpu)
   const api = (window as any).__geco = {
     g, reports, ready: false, rested: 0, /** Seconds played so far, in all scenes together. */ played: 0, /** Set by the tools to stop a script that does not end. */ halt: '',

@@ -1,6 +1,6 @@
 import { Object3D, Quaternion, Vector3, Euler } from 'three'
 import type { Game } from '../game'
-import { clamp, dampAngle, toVec, yawOf, type Place, type Tint } from './math'
+import { clamp, dampAngle, toVec, yawOf, type Place, type Tint, toSpeed } from './math'
 import { fail, guard, warn } from './errors'
 import type { Body } from '../physics/physics'
 import type { VoiceName } from '../audio/lines'
@@ -60,7 +60,8 @@ export interface HurtOptions {
   /** Takes health without a flinch, a flash or a sound, as fire and poison do. */
   soft?: boolean
 }
-export type EntityEvent = 'incoming' | 'beaten' | 'touch' | 'untouch' | 'impact' | 'hurt' | 'heal' | 'death' | 'remove' | 'land' | 'jump' | 'step' | 'interact' | 'click' | (string & {})
+/** Any other word is fine as well, for events of your own. */
+export type EntityEvent = 'incoming' | 'beaten' | 'touch' | 'untouch' | 'impact' | 'hurt' | 'heal' | 'death' | 'remove' | 'land' | 'jump' | 'step' | 'dash' | 'strike' | 'attack' | 'stun' | 'splash' | 'interact' | 'click' | 'pause' | 'resume' | 'resize' | 'controller' | (string & {})
 
 /** Events people often expect under another name. Events of your own may be called anything else. */
 const EVENT_ALSO: Record<string, string> = { dead: 'death', die: 'death', died: 'death', dying: 'death', kill: 'death', killed: 'death', destroyed: 'remove', destroy: 'remove', removed: 'remove', hit: 'hurt', damage: 'hurt', damaged: 'hurt', hitted: 'hurt', collide: 'touch', collision: 'touch', collisionstart: 'touch', contact: 'touch', overlap: 'touch', trigger: 'touch', enter: 'touch', touchend: 'untouch', leave: 'untouch', tap: 'click', press: 'click', landed: 'land', jumped: 'jump', use: 'interact', used: 'interact', healed: 'heal' }
@@ -111,7 +112,7 @@ export class Entity {
   /** @internal Its height came from the ground, so land that is made later lifts it. */ _rests = false
 
   constructor(readonly g: Game, o: EntityOptions = {}, object?: Object3D) {
-    this._ob = object ?? new Object3D()
+    this._ob = object ?? new Object3D(); this._ob.rotation.reorder('YXZ') // so that x and z of its rotation are pitch and roll whichever way it looks
     this.name = o.name ?? ''; this.voice = o.voice
     this.data = o.data ?? {}
     if (o.pos !== undefined) { toVec(o.pos, this.pos, (x, z) => g.groundAt(x, z), 'pos'); this._rests = Array.isArray(o.pos) && o.pos.length === 2 }
@@ -201,8 +202,8 @@ export class Entity {
   /** Ends its life: runs death handlers, then removes it. Characters fall first. */
   die(info: Hurt = { amount: 0 }) { if (!this.alive) return; this.alive = false; this.emit('death', info); this._afterDeath() }
   /** @internal */ _afterDeath() { this.remove() }
-  /** Adds speed, whatever moves it. */
-  push(v: Vector3) { this.vel.add(v) }
+  /** Adds speed, whatever moves it: e.push([0, 8, 0]). */
+  push(v: Vector3 | [number, number, number]) { this.vel.add(toSpeed(v, `${this.label}.push`, _v)) }
 
   // ---- family ----
   /** Carries another entity along with this one. */

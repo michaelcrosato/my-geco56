@@ -165,3 +165,14 @@ function short(v: any) { try { const s = JSON.stringify(v); return s && s.length
 const LEGS = ['speed', 'walk', 'sprint', 'jump', 'jumps', 'turn', 'strafe', 'skills', 'plane', 'dashes', 'step', 'camera']
 /** Options for walking, given to something that has no legs. */
 export function legless(o: any, where: string) { if (o.control !== undefined || o.brain) return; const k = LEGS.find((n) => o[n] !== undefined); if (k) warn(`${where}: "${k}" does nothing, because this thing has no legs.`, 'Add control: true and the player steers it, or control: false and your code does, with move(dir) and jump().') }
+
+/** cat.expression = 'joy' would put a word where a call was, and nothing would ever change: that says so. Functions may still be put in their place. */
+export function callsStay(...classes: { prototype: object; name: string }[]) {
+  for (const { prototype: P } of classes) for (const [name, d] of Object.entries(Object.getOwnPropertyDescriptors(P))) {
+    const call = d.value; if (typeof call !== 'function' || name === 'constructor' || name[0] === '_' || !d.configurable) continue
+    Object.defineProperty(P, name, { configurable: true, enumerable: false, get: () => call, set(v) {
+      if (typeof v !== 'function') fail(`${this.label ?? `This ${this.constructor?.name}`}.${name} is a call, not a value.`, `Write .${name}(${typeof v === 'string' ? `'${v}'` : JSON.stringify(v) ?? ''}).`)
+      Object.defineProperty(this, name, { value: v, writable: true, configurable: true, enumerable: true })
+    } })
+  }
+}

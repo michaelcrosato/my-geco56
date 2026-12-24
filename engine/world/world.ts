@@ -194,7 +194,7 @@ class World extends Scenery {
       if (o.time !== undefined || o.weather !== undefined) { delete want.hdri; if (o.weather === undefined && want.weather === 'fair') want.weather = 'clear' } else { delete want.time; if (want.weather === 'fair' || want.weather === 'clear' || want.weather === 'cloudy') delete want.weather }
     }
     const sky = (g as any).sky; if (typeof sky !== 'function') return
-    try { sky(want) } catch (e) { if (o.time !== undefined || o.weather !== undefined) throw e; sky() }
+    try { (sky.ofLand ?? sky)(want) } catch (e) { if (o.time !== undefined || o.weather !== undefined) throw e; sky() }
   }
   /** Puts landmarks at the ends of the trails, and levels the ground under them. */
   private raise(names: string[], asked: boolean) {
