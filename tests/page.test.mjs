@@ -106,3 +106,7 @@ test('what keeps a game from starting is said in plain words, with a button', as
   const full = await open(file, { init: () => { const f = Uint8Array.fromBase64; Uint8Array.fromBase64 = undefined; const a = window.atob; let n = 0; window.atob = (s) => { if (s.length > 9e5) throw new RangeError('Array buffer allocation failed'); return a(s) }; void f; void n } }), c = await told(full); assert.match(c.text, /not enough memory/); await full.close()
   const own = await open(await live(G(`plugins: [{ name: 'mine', install() { throw new Error('The dog ate it') } }],`))), d = await told(own); assert.match(d.text, /The dog ate it/); assert.ok(d.open); await own.close()
 })
+test('the build knows of every method of g whether it may make something solid', () => {
+  const { air, solid } = JSON.parse(fs.readFileSync(path.join(ROOT, 'engine/needs/physics.json'), 'utf8')), all = JSON.parse(fs.readFileSync(path.join(ROOT, 'engine/generated/api.json'), 'utf8')).classes.Game.members.map((m) => m.name), both = [...air, ...solid]
+  assert.deepEqual(all.filter((m) => !both.includes(m)), [], 'new on g: write it into engine/needs/physics.json, under air if it never makes a body'); assert.deepEqual(both.filter((m, i) => !all.includes(m) || both.indexOf(m) !== i), [], 'no longer there, or twice')
+})

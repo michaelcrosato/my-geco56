@@ -46,6 +46,9 @@ export class Clock {
   /** @internal Some code waits for game time to pass. */
   get waiting() { return this.sleeping > 0 || this.untils.length > 0 || this.tweens.some((t) => t.resolve) }
 
+  /** @internal Gives back what forgets every timer and tween made from now on. */
+  mark() { const n = this.seq, old = new Set(this.tweens); return () => { for (const j of this.jobs) if (j.seq >= n) j.dead = true; for (const t of this.tweens) if (!old.has(t)) t.dead = true } }
+
   /** Calls fn once after some seconds. */
   after(seconds: number, fn: () => void): Handle { return this.add(seconds, 0, fn) }
   /** Calls fn again and again, first after one interval. */

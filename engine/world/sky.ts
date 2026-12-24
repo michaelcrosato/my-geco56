@@ -50,6 +50,8 @@ export interface SkyOptions {
   moon?: number | false
   /** Other worlds in the sky. */
   planets?: PlanetOptions[]
+  /** Metres up to which the sun throws shadows. By itself 50 to 260, as the device affords; a game seen from the air wants more: 600. */
+  shadows?: number
   /** Outer space instead of air: true, a ready-made sky by name, or { gas, density, dust, star, hole, belt … }. */
   space?: boolean | SpaceName | SpaceOptions
   /** A panorama of your own, twice as wide as high, from the game's assets folder: sky, light and haze come from it. Its middle is along +Z. With space: true it is a sky without air. */
@@ -98,6 +100,7 @@ export class Sky {
   world(): SkyOptions { const { ground, motes, moteAmount, moteColor } = this.o; return { ground, motes, moteAmount, moteColor } }
   /** @internal Starts over with a new sky, at once. */
   start(o: SkyOptions) {
+    this.throws(o)
     const { g, now } = this; this.ready(); this.o = o; this.live = true
     this.rng.seed(`${g.seed}/sky`); this.offset.set(this.rng.range(-40, 40), 0, this.rng.range(-40, 40)); this.nextBolt = 2.5
     this.hourA = this.hourB = now.hour = this.hour(o.time ?? 15, 'g.sky'); this.cycle = o.cycle ?? 0; this.a = this.b = this.s = this.read(o); this.t = 1; this.dur = 0
@@ -105,10 +108,11 @@ export class Sky {
     g.scene.add(this.heavens.root); this.extras(o, true)
     this.shown = this.coming = undefined; this.shade = -1; this.spaced = false; this.widest = 0; this.fresh = true; g.emit('weather', now.weather, 0)
   }
+  private throws(o: SkyOptions) { if (o.shadows !== undefined) this.g.render.reach = Math.max(0, o.shadows) }
   /** Changes the sky smoothly over some seconds. Give only what changes: g.sky.set({ weather: 'storm' }, 20). */
   set(o: SkyOptions, seconds = 0) {
     check(o, 'SkyOptions', 'g.sky.set'); if (typeof seconds !== 'number' || !(seconds >= 0)) fail(`g.sky.set() was given ${seconds} as its time.`, "Pass seconds second: g.sky.set({ weather: 'rain' }, 8).")
-    if (!this.live) { this.start(o); return }
+    if (!this.live) { this.start(o); return } this.throws(o)
     if (!seconds) { this.start({ ...this.o, time: this.now.hour, ...o }); return }
     // A new weather brings its own clouds and wind, unless they are given again.
     const old = { ...this.o }; if (o.weather && o.weather !== old.weather) { delete old.clouds; delete old.wind; delete old.amount }
