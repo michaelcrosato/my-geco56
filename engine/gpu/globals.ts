@@ -36,7 +36,7 @@ export const setColor = (u: { value: Vector3 }, c: Color, k = 1) => u.value.set(
 /** What belongs to one eye. */
 export const eyeValues = () => ({
   /** From the world to the screen, with the depth turned round: 1 near, 0 far. */ viewProj: { value: new Matrix4() }, /** From the world to the eye. */ view: { value: new Matrix4() }, proj: { value: new Matrix4() }, /** From the eye to the world. */ toWorld: { value: new Matrix4() }, /** From the screen to the eye. */ unproj: { value: new Matrix4() },
-  /** The world as the two parts of the sun's shadow see it, and where each ends: -, end, where the fade begins. */ sunMat: { value: [new Matrix4(), new Matrix4()] }, sunCas: { value: [new Vector4(0, -1), new Vector4(0, -1)] }, lampMat: { value: Array.from({ length: 4 }, () => new Matrix4()) },
+  /** The world as the maps of the sun's shadow see it, and where each ends: -, end, where it begins to give way to the next. */ sunMat: { value: Array.from({ length: 4 }, () => new Matrix4()) }, sunCas: { value: Array.from({ length: 4 }, () => new Vector4(0, -1)) }, /** How many maps there are, where shadows end altogether and where they begin to fade. */ sunParts: { value: new Vector4(0, -1) }, lampMat: { value: Array.from({ length: 4 }, () => new Matrix4()) },
   eye: { value: new Vector3() }, /** 1 for a lens, 0 for a view without perspective. */ persp: { value: 1 }, look: { value: new Vector3(0, 0, -1) }, sunShade: { value: 1 },
   /** Turns depth into metres: see metres(). */ lens: { value: new Vector4() }, nearFar: { value: new Vector2(0.1, 1000) }, /** Pixels of the picture, and one over them. */ size: { value: new Vector2(1, 1) }, texel: { value: new Vector2(1, 1) },
   /** How many lamps there are, are they sorted into cells, where this eye's cells begin. */ lamps: { value: new Vector4() }, /** Cells per pixel, and how depth becomes a layer. */ lampCells: { value: new Vector4() }, /** Counts pictures. */ frame: { value: 0 }, /** 1 while shadows are drawn. */ casting: { value: 0 },
@@ -57,6 +57,8 @@ ${globalsBlock().wgsl}
 @group(0) @binding(8) var envMap: texture_cube<f32>;
 /// soft: smooth, ends at the edge. softAll: smooth, repeats.
 @group(0) @binding(10) var soft: sampler; @group(0) @binding(11) var softAll: sampler;
+/// hard: pixel by pixel, for depth.
+@group(0) @binding(17) var hard: sampler;
 @group(0) @binding(12) var airMap: texture_2d<f32>; @group(0) @binding(13) var cloudMap: texture_2d<f32>; @group(0) @binding(14) var roofMap: texture_2d<f32>;
 @group(0) @binding(15) var sceneColor: texture_2d<f32>;
 #if GL
