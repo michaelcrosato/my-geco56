@@ -206,7 +206,7 @@ struct Out { @location(0) color: vec4f, @builtin(sample_mask) mask: u32 }
 #if FADE
   if (v.fade < 0.996) {
 #if A2C
-    s.alpha *= clamp(v.fade + (dots(px) - 0.5) * 0.26, 0.0, 1.0); if (s.alpha < 0.02) { discard; }
+    s.alpha *= v.fade; if (s.alpha < 0.02) { discard; }
 #else
     if (smoothstep(0.22, 0.78, v.fade) <= dots(px)) { discard; } // no half tones here, so as few dots as possible
 #endif
