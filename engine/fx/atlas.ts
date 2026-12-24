@@ -165,7 +165,7 @@ const u = <T>(value: T) => ({ value })
 export class Atlas {
   /** One layer for each. */ readonly pictures: Sheet; readonly noise: Sheet; /** Translate these first and nothing has to wait for paint(). */ readonly shaders: Shader[]
   /** size: width of a picture in pixels. */
-  constructor(readonly pipe: Pipeline, size: number, readonly books: Book[]) {
+  constructor(readonly pipe: Pipeline, size: number, books: Book[]) {
     const P = pipe.gpu.pictures, mips = (n: number) => Math.floor(Math.log2(n)) + 1, own = () => ({ nth: u(0), kind: u(0), many: u(1) }), names = Object.keys(SPRITES) as SpriteName[]
     const some = (solid: boolean) => { const l = names.map((k, i) => [k, i] as const).filter(([k]) => !!SPRITES[k].solid === solid); return `${solid ? SOLID : FLAT}\n${l.map(([k]) => `fn d_${k}(p: vec2f, s: f32) -> vec4f { ${SPRITES[k].draw} }`).join('\n')}
 fn drawn(p: vec2f, s: f32) -> vec4f { switch i32(m.kind) { ${l.map(([k, i]) => `case ${i}: { return d_${k}(p, s); }`).join(' ')} default: { return vec4f(0); } } }
@@ -173,8 +173,9 @@ fn paint(uv: vec2f, px: vec2f) -> vec4f { let p = uv * 2.0 - 1.0; let c = drawn(
     this.pictures = P.sheet('pictures for effects', size, size, 'rgba8unorm', { layers: LAYERS + books.reduce((n, b) => n + b.frames, 0), dim: '2d-array', mips: mips(size) }); this.noise = P.sheet('noise for effects', 256, 256, 'rgba8unorm', { mips: mips(256), repeat: true })
     this.shaders = [effect('clouds for effects', some(true), own()), effect('pictures for effects', some(false), own()), effect('noise for effects', NOISE), ...(books.length ? [effect('flipbooks', BOOK, { ...own(), grid: u(new Vector2()), map: u<Texture | null>(books[0].map) })] : [])]
   }
-  paint() {
-    const { pipe, pictures, noise, books, shaders: [solid, flat, noisy, book] } = this, on = (x: Shader, kind: number, nth: number, side: number) => { x.uniforms.kind.value = kind; x.uniforms.nth.value = nth; pipe.paint(x, pictures, { side }) }
+  /** The flipbooks are used up by it. */
+  paint(books: Book[]) {
+    const { pipe, pictures, noise, shaders: [solid, flat, noisy, book] } = this, on = (x: Shader, kind: number, nth: number, side: number) => { x.uniforms.kind.value = kind; x.uniforms.nth.value = nth; pipe.paint(x, pictures, { side }) }
     Object.entries(SPRITES).forEach(([k, s], i) => { for (let v = 0; v < s.n; v++) on(s.solid ? solid : flat, i, v, LAYER[k as SpriteName] + v) })
     let at = LAYERS; for (const b of books) { book.uniforms.map.value = b.map; book.uniforms.grid.value.set(b.cols, b.rows); for (let f = 0; f < b.frames; f++) on(book, b.kind, f, at++); b.map.dispose(); (b.map.image as ImageBitmap).close() }
     pipe.paint(noisy, noise); for (const s of [pictures, noise]) pipe.gpu.pictures.halve(s.tex); for (const x of this.shaders) x.dispose()

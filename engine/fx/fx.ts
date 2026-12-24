@@ -14,7 +14,7 @@ import { Effects, type Effect, type FxOptions } from './effects'
 import { Ghosts, type GhostOptions } from './ghosts'
 import { fxUniforms } from './particles'
 import { PRESETS, RUSH } from './presets'
-import type { FxRecipeOptions } from './recipe'
+import type { BookInfo, FxRecipeOptions } from './recipe'
 import { Ribbons, type Beam, type BeamOptions, type Trail, type TrailOptions } from './ribbons'
 import { explode, Screen, type ExplodeOptions } from './screen'
 
@@ -71,9 +71,19 @@ declare module '../game' {
   }
 }
 
-let sys: Effects, decals: Decals, ribbons: Ribbons, ghosts: Ghosts, bends: Bends, screen: Screen, opening = true
+let sys: Effects, atlas: Atlas, decals: Decals, ribbons: Ribbons, ghosts: Ghosts, bends: Bends, screen: Screen, opening = true
 /** What all of them share, and how hard cartoon looks draw their edges. */
 const shared = fxUniforms(), CRISP: Record<string, number> = { toon: 1, retro: 0.6, blueprint: 1, candy: 0.55, clay: 0.75 }
+
+/** Library flipbooks named in the game's code join the built-in pictures: what they are, and where each lies. */
+async function flipbooks(g: Game) {
+  const books: Book[] = [], places: [string, BookInfo][] = []; let at = LAYERS
+  for (const name of g.assets.names('flipbook')) {
+    const m = g.assets.meta('flipbook', name)!, frames = Math.min(m.frames, 250 - at), kind = m.heat ? 1 : m.grey ? 0 : 2; if (frames < 1 || !m.cols) continue
+    books.push({ map: await g.assets.decodeTexture('flipbook', name), cols: m.cols, rows: m.rows, frames, kind }); places.push([name, { layer: at, layers: frames, kind, loops: m.loop ? (m.fps ?? 16) / m.frames : 0, tall: 1 / (m.aspect ?? 1), foot: !!m.foot }]); at += frames
+  }
+  return { books, places }
+}
 
 export const fxPlugin: Plugin = {
   name: 'fx', order: 20,
@@ -81,15 +91,10 @@ export const fxPlugin: Plugin = {
     const pipe = g.render.pipeline, q = g.render.quality.name, floor = (p: Vector3, up?: number) => sys.floorAt(p, up)
     sys = new Effects(g, shared, { low: 1500, medium: 3500, high: 7000, ultra: 10000 }[q] ?? 7000); decals = sys.decals = new Decals(g, shared, floor); ribbons = sys.ribbons = new Ribbons(g, shared, floor); bends = sys.bends = new Bends(g); ghosts = new Ghosts(g, pipe.late); screen = new Screen(g)
     for (const k in PRESETS) sys.define(k, (PRESETS as any)[k], true); sys.define('_rush', RUSH, true)
-    // Library flipbooks named in the game's code join the built-in pictures.
-    const books: Book[] = []; let at = LAYERS
-    for (const name of g.assets.names('flipbook')) {
-      const m = g.assets.meta('flipbook', name)!, frames = Math.min(m.frames, 250 - at), kind = m.heat ? 1 : m.grey ? 0 : 2; if (frames < 1 || !m.cols) continue
-      books.push({ map: await g.assets.decodeTexture('flipbook', name), cols: m.cols, rows: m.rows, frames, kind }); sys.books.set(name, { layer: at, layers: frames, kind, loops: m.loop ? (m.fps ?? 16) / m.frames : 0, tall: 1 / (m.aspect ?? 1), foot: !!m.foot }); at += frames
-    }
+    const { books, places } = await flipbooks(g); for (const [k, x] of places) sys.books.set(k, x)
     // The pictures are painted as soon as the shaders for that are there; until then they are empty, and nobody waits.
-    const atlas = new Atlas(pipe, q === 'low' ? 96 : q === 'medium' ? 128 : 256, books); shared.atlas.value = atlas.pictures; shared.noisy.value = atlas.noise
-    if (g.tool.hold) atlas.paint(); else void pipe.ahead(atlas.shaders, face(atlas.pictures)).then(() => g.render.due.push(() => atlas.paint()))
+    atlas = new Atlas(pipe, q === 'low' ? 96 : q === 'medium' ? 128 : 256, books); shared.atlas.value = atlas.pictures; shared.noisy.value = atlas.noise
+    if (g.tool.hold) atlas.paint(books); else void pipe.ahead(atlas.shaders, face(atlas.pictures)).then(() => g.render.due.push(() => atlas.paint(books)))
     g.fx = Object.assign((name: string, at: Place | Entity, o?: FxOptions) => sys.play(name, at, o), { define: (n: string, r: FxRecipeOptions) => sys.define(n, r), names: () => [...sys.recipes.keys()].filter((k) => k[0] !== '_'), recipe: (n: string) => structuredClone(pickNamed(Object.fromEntries(sys.recipes), n, 'effect', 'g.fx.recipe')), system: sys }) as Game['fx']
     g.trail = (what, o) => ribbons.trail(what, o); g.beam = (from, to, o) => ribbons.beam(from, to, o); g.decal = (name, at, o) => decals.add(name, at, o); g.telegraph = (o) => decals.telegraph(o ?? {}); g.ghost = (e, o) => ghosts.ask(e, o)
     g.shockwave = (at, o = {}) => { check(o, 'ShockwaveOptions', 'g.shockwave'); const p = toVec(at as Place, new Vector3(), (x, z) => g.groundAt(x, z), 'g.shockwave'), r = o.r ?? 5; g.fx(o.dust === false ? 'pulse' : 'shockwave', p, { scale: r / 5, color: o.color }); if (o.bend !== 0) bends.add(p, r, o.seconds ?? 0.5, o.bend ?? 1) }
@@ -110,5 +115,7 @@ export const fxPlugin: Plugin = {
     const rush = screen.frame(dt); if (rush > 0.25 && !g.paused) sys.streaks(dt, rush)
     const step = sys.frame(dt, screen.stopped); decals.frame(step); ribbons.frame(step); ghosts.frame(step); bends.frame(step)
   },
+  /** Another graphics card has taken the place of a lost one: it has none of the pictures. */
+  async card(g) { atlas.paint((await flipbooks(g)).books) },
   sceneEnd() { sys.clear(); decals.clear(); ribbons.clear(); ghosts.clear(); bends.clear() },
 }

@@ -40,17 +40,17 @@ part('afloat', /* wgsl */`
 fn skyOn(d: vec3f) -> vec3f { return ambient(d) + m.bare * mix(0.12, 0.25, d.y * 0.5 + 0.5); }
 /// What is left of that under trees and roofs: it has bounced around and lost the blue of the sky.
 fn skyUnder(c: vec3f, at: vec3f) -> vec3f { let see = skyAt(at, vec3f(0, 1, 0)); return mix(lum(c) * vec3f(1.08, 1.0, 0.9), c, see) * see; }
-/// From the sun, with its shadow and those of the clouds:
-fn sunOn(at: vec3f, depth: f32) -> vec3f { if (max3(g.sunColor) <= 0.0) { return vec3f(0); } return g.sunColor / PI * sunPlain(at, depth) * cloudAt(at.xz); }
-/// From all lamps near it. way gets where most of it comes from, and is short when it comes from everywhere. A torch in the hand does not burn dust and drops to white.
-fn lampsOn(at: vec3f, size: f32, clip: vec4f, depth: f32, way: ptr<function, vec3f>) -> vec3f {
-  var sum = vec3f(0); var toward = vec3f(0); var all = 1e-4; let px = clamp((clip.xy / max(clip.w, 1e-3) * vec2f(0.5, -0.5) + 0.5) * g.size, vec2f(0), g.size - 1.0); let near = lampCount(vec4f(px, 0, 1), depth);
+/// From the sun, with its shadow and those of the clouds: how much of its colour gets there.
+fn sunOn(at: vec3f, depth: f32) -> f32 { if (max3(g.sunColor) <= 0.0) { return 0.0; } return sunPlain(at, depth) * cloudAt(at.xz) / PI; }
+/// From all lamps near a corner. ways gets where its red, its green and its blue come from: smoke between lamps of several colours shows each of them on the side that faces it. A torch in the hand does not burn dust and drops to white.
+fn lampsOn(at: vec3f, size: f32, clip: vec4f, depth: f32, ways: ptr<function, mat3x3f>) -> vec3f {
+  var sum = vec3f(0); var all = mat3x3f(); let px = clamp((clip.xy / max(clip.w, 1e-3) * vec2f(0.5, -0.5) + 0.5) * g.size, vec2f(0), g.size - 1.0); let near = lampCount(vec4f(px, 0, 1), depth);
   for (var i = 0u; i < near.y; i++) {
-    let l = lampAt(near.x + i); let v = l.at - at; let d2 = dot(v, v); let to = v / (sqrt(d2) + 1e-4); var k = fall(sqrt(d2 + 0.5 + size * size * 0.15), l.range, l.decay); if (any(at < l.lo) || any(at > l.hi)) { k = 0.0; }
+    let l = lampAt(near.x + i); let v = l.at - at; let d2 = dot(v, v); if ((l.range > 0.0 && d2 >= l.range * l.range) || any(at < l.lo) || any(at > l.hi)) { continue; } let to = v / (sqrt(d2) + 1e-4); var k = fall(sqrt(d2 + 0.5 + size * size * 0.15), l.range, l.decay);
     if (l.kind > 1.5) { k *= torch(to, l.dir, l.outer); } else if (l.kind > 0.5) { k *= smoothstep(l.outer, l.inner, dot(to, l.dir)); } if (k <= 0.0) { continue; }
-    let c = l.color * (k * lampShade(l, at, vec3f(0))); let w = c.r + c.g + c.b; sum += c; toward += to * w; all += w;
+    let c = l.color * (k * lampShade(l, at, vec3f(0))); sum += c; all += mat3x3f(to * c.r, to * c.g, to * c.b);
   }
-  *way = toward / all; sum /= PI; return sum / (1.0 + max3(sum) * 0.12);
+  let k = 1.0 / (PI + max3(sum) * 0.12); *ways = all * k; return sum * k;
 }
 `)
 /** Columns of the table: 0 to 15 colour and opacity over life, 16 to 31 size, wear, brightness and heat, then what never changes. */
@@ -61,10 +61,11 @@ struct Vary {
   color: vec4f,
   now: vec4f,         // wear, brightness, heat, metres straight ahead
   mixes: vec4f,       // how much it ripples, takes light and adds; over how many metres it fades into what is solid
-  sun: vec4f,         // light of the sun; its width in metres
   sky: vec4f,         // light from all around, and how much more of it comes from above
   lamp: vec4f,        // light of lamps; what sort it is: 1 wiped along a stroke, 2 a liquid, 3 a little picture, 4 a flipbook with fire in it
-  way: vec4f,         // where that comes from, as the eye sees it
+  red: vec4f,         // where the red of that comes from, as the eye sees it, times how much of it there is; its width in metres
+  green: vec4f,       // the same for its green; how much of the sun it gets
+  blue: vec4f,        // and for its blue
   axes: vec4f,        // its right and its up on the screen
   @flat air: vec4f,
   @flat pic: vec4f,   // two layers and how far it is between them; 1 an orb, 2 a cage
@@ -94,18 +95,20 @@ fn style(x: i32, y: i32) -> vec4f { return textureLoad(table, vec2i(x, y), 0); }
   v.color = vec4f(color.rgb * (0.9 + 0.2 * fract(seed * 3.77)), color.a * gain * seen); v.now = vec4f(now.yzw, z * nearer); v.mixes = vec4f(d.z, b.x, b.y, max(b.z * w, 0.02));
   let frame = select(floor(seed * a.y * 0.9999), ages.x * a.z * a.y + select(floor(seed * a.y), 0.0, a.z == 1.0), a.z > 0.0); v.pic = vec4f(a.x + wrap(floor(frame), a.y), a.x + wrap(floor(frame) + 1.0, a.y), select(0.0, fract(frame), a.z > 0.0), b.w);
   v.cut = vec4f(c.xyz, select(max(d.w, m.crisp), 0.0, d.w < 0.0)); v.uv = vec4f(q + 0.5, q * vec2f(1, h / w) * c.w + vec2f(seed * 17.3, seed * 9.7) + d.xy * ages.x); v.axes = vec4f(dot(X, R), dot(X, U), dot(Y, R), dot(Y, U));
-  v.sun.w = w; v.lamp.w = select(e.w, 1.0 + more.y, more.y > 0.5);
+  v.red.w = w; v.lamp.w = select(e.w, 1.0 + more.y, more.y > 0.5);
   if (b.x + more.w > 0.0) {
-    var way: vec3f; let lamps = lampsOn(p, w, v.clip, v.now.w, &way); let sun = sunOn(p, mid); let up = skyOn(vec3f(0, 1, 0)); let side = skyOn(vec3f(to.x, 1e-3, to.z));
-    if (b.x > 0.0) { let down = skyOn(vec3f(0, -1, 0)); let both = dot(up + down, vec3f(0.3)); v.sun = vec4f(sun, w); v.sky = vec4f(skyUnder((up + down + side) / 3.0, p), select(0.0, clamp(dot(up - down, vec3f(0.3)) / both, -0.8, 0.8), both > 1e-5)); v.lamp = vec4f(lamps, v.lamp.w); v.way = g.view * vec4f(way, 0); }
-    else { v.color = vec4f(v.color.rgb * mix(vec3f(1), skyUnder((up + side) * 0.5, p) + sun * 0.7 + lamps * 0.7, more.w), v.color.a); }
+    var ways: mat3x3f; let lamps = lampsOn(p, w, v.clip, v.now.w, &ways); let sun = sunOn(p, mid); let up = skyOn(vec3f(0, 1, 0)); let side = skyOn(vec3f(to.x, 1e-3, to.z));
+    if (b.x > 0.0) {
+      let down = skyOn(vec3f(0, -1, 0)); let both = dot(up + down, vec3f(0.3)); v.sky = vec4f(skyUnder((up + down + side) / 3.0, p), select(0.0, clamp(dot(up - down, vec3f(0.3)) / both, -0.8, 0.8), both > 1e-5));
+      let seen = mat3x3f(g.view[0].xyz, g.view[1].xyz, g.view[2].xyz) * ways; v.lamp = vec4f(lamps, v.lamp.w); v.red = vec4f(seen[0], w); v.green = vec4f(seen[1], sun); v.blue = vec4f(seen[2], 0);
+    } else { v.color = vec4f(v.color.rgb * mix(vec3f(1), skyUnder((up + side) * 0.5, p) + (g.sunColor * sun + lamps) * 0.7, more.w), v.color.a); }
   }
   if (g.fog.x > 0.0) { v.air = airAt(at, g.eye); } return v;
 }
 /// Ribs of a football-like cage, for energy shields: folds the ball into one of its 120 like corners.
 fn cage(on: vec3f) -> f32 { let n = vec3f(-0.5, -0.809017, 0.309017); var p = on; for (var i = 0; i < 5; i++) { p = vec3f(abs(p.xy), p.z); p -= 2.0 * min(0.0, dot(p, n)) * n; } return min(abs(acos(clamp(dot(p, vec3f(0, 0.35682, 0.93417)), -1.0, 1.0)) - 0.355), abs(p.y * 0.94) + 0.02); }
 @fragment fn paint(v: Vary) -> @location(0) vec4f {
-  let wear = v.now.x; let heat = v.now.z; let crisp = v.cut.w; let power = v.now.y * (1.0 - 0.32 * crisp); let lit = v.mixes.y; let wide = v.sun.w; let sort = v.lamp.w; let gap = behindDepth(screenUv(v.clip)) - v.now.w; let nz = textureSample(noisy, noisyS, v.uv.zw); var s: vec4f; var f: f32; var n: vec3f;
+  let wear = v.now.x; let heat = v.now.z; let crisp = v.cut.w; let power = v.now.y * (1.0 - 0.32 * crisp); let lit = v.mixes.y; let wide = v.red.w; let sort = v.lamp.w; let gap = behindDepth(screenUv(v.clip)) - v.now.w; let nz = textureSample(noisy, noisyS, v.uv.zw); var s: vec4f; var f: f32; var n: vec3f;
   if (v.pic.w > 0.5) {
     let p = v.uv.xy * 2.0 - 1.0; let r2 = dot(p, p); if (r2 > 1.0) { discard; } n = vec3f(p, sqrt(max(1.0 - r2, 0.0)));
     let on = (g.toWorld * vec4f(n, 0)).xyz; let rim = pow(1.0 - n.z, 2.4); let hit = pow2(1.0 - clamp(abs(gap + n.z * wide * 0.5) / (0.05 + wide * 0.07), 0.0, 1.0)); let web = select(0.0, smoothstep(0.05, 0.0, cage(on)), v.pic.w > 1.5); let flow = textureSample(noisy, noisyS, on.xy * 0.6 + vec2f(on.z * 0.3, on.z * 0.4 - g.time * 0.12)).b;
@@ -118,14 +121,15 @@ fn cage(on: vec3f) -> f32 { let n = vec3f(-0.5, -0.809017, 0.309017); var p = on
   let lo = mix(v.cut.x, 1.03, wear); let w = v.cut.y * (1.0 - wear * 0.45); var a = smoothstep(lo, lo + w, f); let sharp = fwidth(f) * 0.75 + 1e-4; if (crisp > 0.0) { a = mix(a, smoothstep(lo + w * 0.3 - sharp, lo + w * 0.3 + sharp, f), crisp); }
   if (sort > 0.5 && sort < 1.5) { let head = heat * 1.15; let tail = (heat - 1.0) * 1.4; a *= smoothstep(head, head - 0.14, s.x) * smoothstep(tail - 0.4, tail, s.x); }
   a *= v.color.a; if (v.mixes.w < 90.0 && v.pic.w < 0.5) { a *= clamp((gap + select(0.0, n.z * wide * 0.22 * s.a, lit > 0.0)) / v.mixes.w, 0.0, 1.0); } if (a < 0.003) { discard; }
-  let sunV = (g.view * vec4f(g.sunDir, 0)).xyz; let up = g.view[1].xyz; var light = vec3f(0);
+  let sunV = (g.view * vec4f(g.sunDir, 0)).xyz; let up = g.view[1].xyz; let sun = g.sunColor * v.green.w; let toLamps = vec3f(dot(n, v.red.xyz), dot(n, v.green.xyz), dot(n, v.blue.xyz)) / max(v.lamp.rgb, vec3f(1e-4)); var light = vec3f(0);
   if (lit > 0.0) {
-    var k = clamp((dot(n, sunV) + 0.35) / 1.35, 0.0, 1.0); var dark = select(1.0 - 0.45 * s.b, 1.0, sort > 3.5); var high = dot(n, up); var lamp = clamp(0.45 + 0.75 * dot(n, v.way.xyz), 0.0, 1.3);
+    var k = clamp((dot(n, sunV) + 0.35) / 1.35, 0.0, 1.0); var dark = select(1.0 - 0.45 * s.b, 1.0, sort > 3.5); var high = dot(n, up); var lamp = max(0.45 + 0.75 * toLamps, vec3f(0));
     if (crisp > 0.0) { // two flat tones, split along the whole cloud more than along each lobe
       let p = v.uv.xy * 2.0 - 1.0; let b = p.x * v.axes.xy + p.y * v.axes.zw; let all = dot(normalize(mix(n, vec3f(b, sqrt(max(1.0 - dot(b, b), 0.05))), 0.55)), sunV);
-      k = mix(k, 0.42 + 0.4 * smoothstep(0.1, 0.16, all), crisp); dark = mix(dark, 1.0 - 0.16 * smoothstep(0.6, 0.66, s.b), crisp); high = mix(high, 0.25, crisp); lamp = mix(lamp, select(0.55, 1.0, lamp > 0.6), crisp);
+      k = mix(k, 0.42 + 0.4 * smoothstep(0.1, 0.16, all), crisp); dark = mix(dark, 1.0 - 0.16 * smoothstep(0.6, 0.66, s.b), crisp); high = mix(high, 0.25, crisp); lamp = mix(lamp, select(vec3f(0.55), vec3f(1), lamp > vec3f(0.6)), crisp);
     }
-    let through = pow(max(-sunV.z, 0.0), 3.0) * (1.0 - smoothstep(0.1, 0.8, s.a)) * 0.9; light = v.sky.rgb * (1.0 + v.sky.w * high) * dark + v.sun.rgb * (k * dark + through + 0.12) + v.lamp.rgb * lamp * mix(1.0, dark, 0.5);
+    let through = pow(max(-sunV.z, 0.0), 3.0) * (1.0 - smoothstep(0.1, 0.8, s.a)) * 0.9;
+    light = v.sky.rgb * (1.0 + v.sky.w * high) * dark + sun * (k * dark + through + 0.12) + v.lamp.rgb * lamp * mix(1.0, dark, 0.5);
   }
   var c = v.color.rgb * (light * lit + power);
   if (v.core.a > 0.0) {
@@ -140,7 +144,7 @@ fn cage(on: vec3f) -> f32 { let n = vec3f(-0.5, -0.809017, 0.309017); var p = on
   if (sort > 2.5 && sort < 3.5) { c *= mix(0.3, 1.0, smoothstep(lo + w * 0.7, lo + w * 2.0, f)) * (0.85 + 0.3 * v.uv.y); }
   else if (sort > 1.5 && sort < 2.5) { // liquids: a clear body, a bright rim, sharp lights
     let rim = pow(1.0 - n.z, 2.0); let s1 = pow(max(dot(n, normalize(sunV + vec3f(0, 0, 1))), 0.0), 70.0) * 2.2; let s2 = smoothstep(0.55, 0.75, dot(n, normalize(up + vec3f(-0.5, 0, 0.9)))) * 0.22; let sky = v.sky.rgb * (1.0 + v.sky.w) * 1.25;
-    a *= mix(1.0, clamp(0.16 + rim * 0.75 + s1 + s2, 0.0, 1.0), v.deep.w); c = mix(c, sky, rim * mix(0.14, 0.8, v.deep.w)) + v.sun.rgb * s1 + sky * s2 + min(v.lamp.rgb, vec3f(2)) * pow(max(dot(n, v.way.xyz), 0.0), 12.0) * 0.16;
+    a *= mix(1.0, clamp(0.16 + rim * 0.75 + s1 + s2, 0.0, 1.0), v.deep.w); c = mix(c, sky, rim * mix(0.14, 0.8, v.deep.w)) + sun * s1 + sky * s2 + min(v.lamp.rgb, vec3f(2)) * pow(max(toLamps, vec3f(0)), vec3f(12)) * 0.16;
   }
   let k = a * (1.0 - v.mixes.z); return vec4f(mix(c * a, v.air.rgb * k, v.air.a), k);
 }`
