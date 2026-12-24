@@ -75,15 +75,14 @@ export class Lighting {
   }
   /** Furniture was taken away: nothing stands in the light there any more. */
   clear(gone: Low[]) {
-    const { nx, ny, p, data } = this; for (const f of new Set(gone.map((q) => q.floor))) { p.lows = p.lows.filter((q) => !gone.includes(q)); const g = new Float32Array(nx * ny).fill(REACH), h = new Float32Array(nx * ny); this.shadows(f, g, h); for (let j = 0, i = 0, o = f * ny * nx * 4; j < ny; j++) { let other = false; for (let q = 0; q < nx; q++, i++, o += 4) { const a = near(g[i]), b = near(h[i]); if (data[o + 1] !== a || data[o + 2] !== b) { data[o + 1] = a; data[o + 2] = b; other = true } } if (other && this.sent) this.map.addUpdateRange(o - nx * 4, nx * 4) } }
-    this.map.needsUpdate = true
+    const { nx, ny, p, data } = this; for (const f of new Set(gone.map((q) => q.floor))) { let first = ny, last = -1; p.lows = p.lows.filter((q) => !gone.includes(q)); const g = new Float32Array(nx * ny).fill(REACH), h = new Float32Array(nx * ny); this.shadows(f, g, h); for (let j = 0, i = 0, o = f * ny * nx * 4; j < ny; j++) { for (let q = 0; q < nx; q++, i++, o += 4) { const a = near(g[i]), b = near(h[i]); if (data[o + 1] !== a || data[o + 2] !== b) { data[o + 1] = a; data[o + 2] = b; first = Math.min(first, j); last = j } } } if (last >= first) this.send(f * ny + first, last - first + 1) }
   }
   /** A door shuts out the light of the next room, more or less as it opens. */
   door(c: LevelCell, open: number) {
     this.shut.set(c, open); if (this.per < 3) return; const { nx, ny, k, x0, z0, data } = this, base = this.wall[c.floor].d, R = REACH, list = [...this.shut].filter(([q, o]) => q.floor === c.floor && o < 0.98 && Math.abs(q.pos.x - c.pos.x) + Math.abs(q.pos.z - c.pos.z) < R * 4).map(([q, o]) => { const w = (this.gaps.get(q) ?? 2) / 2 * (1 - o), a = q.dir % 2 === 0; return [q.pos.x, q.pos.z, a ? w : 0.12, a ? 0.12 : w] })
     const i0 = Math.max(0, Math.floor((c.pos.x - R - 1.2 - x0) * k)), i1 = Math.min(nx - 1, Math.ceil((c.pos.x + R + 1.2 - x0) * k)), j0 = Math.max(0, Math.floor((c.pos.z - R - 1.2 - z0) * k)), j1 = Math.min(ny - 1, Math.ceil((c.pos.z + R + 1.2 - z0) * k))
-    for (let j = j0; j <= j1; j++) { for (let i = i0; i <= i1; i++) { const n = j * nx + i, x = x0 + (i + 0.5) / k, z = z0 + (j + 0.5) / k; let d = base[n]; for (const [cx, cz, hx, hz] of list) { const ax = Math.abs(x - cx) - hx, az = Math.abs(z - cz) - hz; d = Math.min(d, ax > 0 && az > 0 ? Math.sqrt(ax * ax + az * az) : Math.max(ax, az)) } data[(c.floor * ny * nx + n) * 4] = near(d) } if (this.sent) this.map.addUpdateRange((c.floor * ny * nx + j * nx + i0) * 4, (i1 - i0 + 1) * 4) }
-    this.map.needsUpdate = true
+    for (let j = j0; j <= j1; j++) { for (let i = i0; i <= i1; i++) { const n = j * nx + i, x = x0 + (i + 0.5) / k, z = z0 + (j + 0.5) / k; let d = base[n]; for (const [cx, cz, hx, hz] of list) { const ax = Math.abs(x - cx) - hx, az = Math.abs(z - cz) - hz; d = Math.min(d, ax > 0 && az > 0 ? Math.sqrt(ax * ax + az * az) : Math.max(ax, az)) } data[(c.floor * ny * nx + n) * 4] = near(d) } }
+    if (j1 >= j0) this.send(c.floor * ny + j0, j1 - j0 + 1)
   }
   /** How much of a round lamp can be seen from a place, 0..1, looking only at walls. */
   private sees(w: Distance, x: number, z: number, lx: number, lz: number, size = 0.25) {
@@ -132,12 +131,12 @@ export class Lighting {
   private swap(out: boolean) {
     if (!this.out || out === this.isOut) return; this.isOut = out; const from = out ? this.out : this.lit, at = this.listRow * this.nx * 4, n = this.lists.length / 4
     for (let i = 0; i < n; i++) for (let k = 0; k < 8; k++) this.data[at + i * 12 + k] = from[i * 12 + k]
-    this.send(at, from.length); const t = this.soft; if (t && this.dark) { t.image.data = out ? this.dark : this.day; t.needsUpdate = true }
+    this.send(this.listRow, this.lampRow - this.listRow); const t = this.soft; if (t && this.dark) { t.image.data = out ? this.dark : this.day; t.needsUpdate = true }
   }
   /** How strong the soft light is. */
   strength(power: number) { return this.isOut ? clamp(1.25 - power * 1.7) : power }
-  /** Uploads part of the plan, row by row: the graphics card takes no range that goes on in the next row. */
-  private send(at: number, count: number) { if (!this.map) return; const row = this.nx * 4; if (this.sent) for (let i = Math.floor(at / row); i * row < at + count; i++) this.map.addUpdateRange(i * row, row); this.map.needsUpdate = true }
+  /** Uploads rows of the plan. */
+  private send(row: number, rows: number) { if (!this.map) return; const n = this.nx * 4; if (this.sent) this.map.addUpdateRange(row * n, rows * n); this.map.needsUpdate = true }
   /** How dark it is outside. */ night = 1
   private was = 1; private shaky = -1
   /** @internal Writes the lamps again after they have changed. While the power falls or comes back every lamp stutters on its own. */
@@ -148,7 +147,7 @@ export class Lighting {
     p.lamps.forEach((l, i) => { const v = l.on ? Math.max(0, l.power) * l.live * 14 * (l.outside ? Math.round(this.night * 32) / 32 : 1) : 0, o = i * 4; if (this.seen[o] !== v || this.seen[o + 1] !== l.color.r || this.seen[o + 2] !== l.color.g || this.seen[o + 3] !== l.color.b) { same = false; this.seen[o] = v; this.seen[o + 1] = l.color.r; this.seen[o + 2] = l.color.g; this.seen[o + 3] = l.color.b } })
     if (same) return; const o = lampRow * nx * 4
     p.lamps.forEach((l, i) => { const v = this.seen[i * 4], a = o + i * 8; data[a] = half(l.pos.x); data[a + 1] = half(l.pos.y); data[a + 2] = half(l.pos.z); data[a + 3] = half(l.down ? -l.range - 32 * l.hood : l.range); data[a + 4] = half(l.color.r * v); data[a + 5] = half(l.color.g * v); data[a + 6] = half(l.color.b * v); data[a + 7] = half(Math.round(l.flicker >= 0.9 ? 0 : clamp(l.flicker) * 9) + clamp(l.size / 2, 0.02, 0.98)) })
-    this.send(o, Math.min(data.length - o, nx * 4 * Math.ceil((p.lamps.length + p.suns.length) * 2 / nx)))
+    this.send(lampRow, Math.max(1, Math.ceil((p.lamps.length + p.suns.length) * 2 / nx)))
   }
   // ---- light that has bounced ----
   private bake(q: Quality, out: boolean) {
