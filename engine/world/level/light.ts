@@ -1,11 +1,11 @@
 // Works out the light of a level once, on the processor, from its ground plan: which lamps reach which cell, and how light
 // bounces from room to room. The map says where the walls are, so this takes a few dozen milliseconds, not minutes.
-import { Box3, Color, DataTexture, Data3DTexture, HalfFloatType, Light, LinearFilter, RGBAFormat, Vector3 } from 'three'
+import { Box3, Color, DataTexture, Data3DTexture, HalfFloatType, LinearFilter, RGBAFormat, Vector3 } from 'three'
 import { clamp, Rng } from '../../core/math'
 import type { Quality } from '../../render/pipeline'
 import { Distance, SOLID, STAIRS, VOID, type HoleTop, type Lattice } from './lattice'
 import type { LevelCell } from './map'
-import { LV } from './glsl'
+import { LV } from './wgsl'
 import { HOODS } from './hoods'
 
 /** A lamp that belongs to a level. Any number of them may shine at once. Change power, color or on while playing. */
@@ -20,8 +20,6 @@ export interface SkyPane { pos: Vector3; n: [number, number, number]; area: numb
 export interface SunWindow { x: number; z: number; y0: number; y1: number; half: number; alongX: boolean; top: HoleTop; bars: number; thick: number; floor: number }
 /** Something lower than a wall that casts shadows: a box or a drum on the floor. */
 export interface Low { x: number; z: number; hx: number; hz: number; yaw: number; h: number; round: boolean; floor: number }
-/** The object that carries the soft light into three's shaders. */
-export class LevelLight extends Light { isLightProbeGrid = true; readonly boundingBox = new Box3(); readonly resolution = new Vector3(1, 1, 1); texture: Data3DTexture | null = null; priority = 0; constructor() { super(0xffffff, -1); this.name = 'level light' } }
 
 const HALF = new Uint16Array(4096), _f = new Float32Array(1), _i = new Uint32Array(_f.buffer)
 /** A number as a 16-bit float. */
@@ -220,9 +218,9 @@ export class Lighting {
   /** Average brightness of the bounced light at a place. */
   glow(x: number, y: number, z: number) { const [vx, vy, vz] = this.nv, p = this.p, i = (clamp(Math.floor((y - p.y0) / (p.rise * p.lattices.length) * vy), 0, vy - 1) * vz + clamp(Math.floor((z - this.box.min.z) / (this.box.max.z - this.box.min.z) * vz), 0, vz - 1)) * vx + clamp(Math.floor((x - this.box.min.x) / (this.box.max.x - this.box.min.x) * vx), 0, vx - 1), U = this.grid; return U[i * 12] * 0.3 + U[i * 12 + 4] * 0.55 + U[i * 12 + 8] * 0.15 }
   /** Puts this level's light into the shaders. */
-  use(carrier: LevelLight, reflections: number) {
-    const p = this.p, G = LV; carrier.texture = this.soft; carrier.boundingBox.copy(this.box); carrier.resolution.copy(this.res)
-    G.gLvMap.value = this.map; G.gLvBox.value.set(this.x0, this.z0, this.k, p.y0); G.gLvGrid.value.set(this.nx, this.ny, p.lattices.length, p.rise); G.gLvData.value.set(this.listRow, this.cols, this.rows, p.cell); G.gLvSet.value.set(1, 1, this.per, p.tall); G.gLvMore.value.set(this.per > 3 ? 14 : this.per > 2 ? 8 : 0, 0, Math.max(0.01, reflections), p.closed ? -1 : 1); const s = p.suns.length ? p.sun : null; if (s) { G.gLvSun.value.set(s.dir.x, s.dir.y, s.dir.z, 1); G.gLvSunC.value.copy(s.color) } else G.gLvSun.value.w = 0
+  use(reflections: number) {
+    const p = this.p, G = LV; G.softMap.value = this.soft; G.softLo.value.copy(this.box.min); G.softHi.value.copy(this.box.max); G.softSize.value.copy(this.res)
+    G.planMap.value = this.map; G.box.value.set(this.x0, this.z0, this.k, p.y0); G.grid.value.set(this.nx, this.ny, p.lattices.length, p.rise); G.data.value.set(this.listRow, this.cols, this.rows, p.cell); G.much.value.set(1, 1, this.per, p.tall); G.more.value.set(this.per > 3 ? 14 : this.per > 2 ? 8 : 0, 0, Math.max(0.01, reflections), p.closed ? -1 : 1); const s = p.suns.length ? p.sun : null; if (s) { G.sun.value.set(s.dir.x, s.dir.y, s.dir.z, 1); G.sunColor.value.copy(s.color) } else G.sun.value.w = 0
   }
   dispose() { this.map.dispose(); this.soft.dispose() }
 }

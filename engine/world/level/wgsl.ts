@@ -1,219 +1,206 @@
-// How surfaces inside a level are lit. Every built-in material gets this, so walls, props and characters agree:
+// How surfaces inside a level are lit. Everything that takes light gets this while a level is in the scene, so walls, props and characters agree:
 //  - each place knows the few lamps that reach it, whatever their number, and walls, pillars, furniture and people cast soft shadows from them;
 //  - light that has bounced around the rooms comes from a small 3D picture made once when the level is built;
 //  - corners, feet and the space under tables are darker.
-// Three only compiles it while a level is in the scene (it counts as a light probe grid), so other games pay nothing.
-import { Color, DataTexture, FloatType, RGBAFormat, ShaderChunk, Vector4, type Texture } from 'three'
-import { GLOBALS } from '../../render/chunks'
+// It is the part 'level' of the shader library: shade() in gpu/parts.ts calls lvEnter, lvShade, lvLamps, lvAround and lvShow. Other games pay nothing for it.
+import { Color, Data3DTexture, DataTexture, FloatType, RGBAFormat, Vector3, Vector4, type Texture } from 'three'
+import { bindings } from '../../gpu/common'
+import { part } from '../../gpu/wgsl'
 import { HOODS } from './hoods'
 
 const one = () => { const t = new DataTexture(new Float32Array(4), 1, 1, RGBAFormat, FloatType); t.needsUpdate = true; return t }
-/** What the shaders read about the level in the scene. */
+/** What the shaders read about the level in the scene, as lv.this and lv.that. */
 export const LV = {
-  /** One texture for everything flat. For each storey a plan: distance to walls, distance to low things, their height, 1 indoors and a half under the sky. Below that the lamps of each cell, then the lamps. */ gLvMap: { value: one() as Texture },
-  /** corner x, corner z, texels per metre, height of the lowest floor */ gLvBox: { value: new Vector4() },
-  /** texels across, texels down (one storey), storeys, metres from storey to storey */ gLvGrid: { value: new Vector4(1, 1, 1, 4) },
-  /** first row of the lists, cells across, cells down, metres per cell */ gLvData: { value: new Vector4() },
-  /** strength of the lamps, strength of the soft light, lamps per place, height of the ceiling */ gLvSet: { value: new Vector4(1, 1, 0, 4) },
-  /** steps of a shadow, people that cast shadows, brightness reflections were taken at, how dark it is outside or -1 where nothing is */ gLvMore: { value: new Vector4(8, 0, 1, 0) },
-  /** Towards the sun, 1 while it shines through windows; and its light */ gLvSun: { value: new Vector4(0, 1, 0, 0) }, gLvSunC: { value: new Color() },
-  /** Seen from above: how high things may stand and how bright they are, square by square, before and after a change (cut.ts). */ gLvCutMap: { value: one() as Texture },
-  /** 1 when seen from above, how far the change is, height of the floor in view, metres at the top of the scale */ gLvCut: { value: new Vector4() }, /** Colour of what is cut through; metres above the floor where the next storey begins. */ gLvCutTop: { value: new Vector4(0, 0, 0, 1e6) },
-  /** Faint light that is always there, so that a dark room still has walls, doors and people in it; it grows as the power goes. */ gLvNight: { value: new Color() },
-  /** Colour that light leans to where no lamp reaches, and how far. */ gLvShade: { value: new Vector4(1, 1, 1, 0) },
-  /** How worn the place is, how mouldy, how much power is on. */ gLvWear: { value: new Vector4(0, 0, 1, 0) },
-  /** The people nearest to the camera: feet x, y, z and radius. */ gLvBody: { value: Array.from({ length: 8 }, () => new Vector4()) },
+  /** 1 while the scene of the level is drawn. */ here: { value: 1 },
+  /** corner x, corner z, texels per metre, height of the lowest floor */ box: { value: new Vector4() },
+  /** texels across, texels down (one storey), storeys, metres from storey to storey */ grid: { value: new Vector4(1, 1, 1, 4) },
+  /** first row of the lists, cells across, cells down, metres per cell */ data: { value: new Vector4() },
+  /** strength of the lamps, strength of the soft light, lamps per place, height of the ceiling */ much: { value: new Vector4(1, 1, 0, 4) },
+  /** steps of a shadow, people that cast shadows, brightness reflections were taken at, how dark it is outside or -1 where nothing is */ more: { value: new Vector4(8, 0, 1, 0) },
+  /** Towards the sun, 1 while it shines through windows; and its light */ sun: { value: new Vector4(0, 1, 0, 0) }, sunColor: { value: new Color() },
+  /** The space the soft light fills, and its points across, up and down. */ softLo: { value: new Vector3() }, softHi: { value: new Vector3() }, softSize: { value: new Vector3(1, 1, 1) },
+  /** 1 when seen from above, how far the change is, height of the floor in view, metres at the top of the scale */ cut: { value: new Vector4() }, /** Colour of what is cut through; metres above the floor where the next storey begins. */ cutTop: { value: new Vector4(0, 0, 0, 1e6) },
+  /** Faint light that is always there, so that a dark room still has walls, doors and people in it; it grows as the power goes. */ night: { value: new Color() },
+  /** Colour that light leans to where no lamp reaches, and how far. */ lean: { value: new Vector4(1, 1, 1, 0) },
+  /** How worn the place is, how mouldy, how much power is on. */ wear: { value: new Vector4(0, 0, 1, 0) },
+  /** The people nearest to the camera: feet x, y, z and radius. */ body: { value: Array.from({ length: 8 }, () => new Vector4()) },
+  /** One texture for everything flat. For each storey a plan: distance to walls, distance to low things, their height, 1 indoors and a half under the sky. Below that the lamps of each cell, then the lamps. */ planMap: { value: one() as Texture },
+  /** The light that has bounced: for red, green and blue how much there is and where it comes from, one block above the other. */ softMap: { value: null as Data3DTexture | null, as: 'block' as const },
+  /** Seen from above: how high things may stand and how bright they are, square by square, before and after a change (cut.ts). */ cutMap: { value: one() as Texture },
 }
-Object.assign(GLOBALS, LV)
 
-const v4 = (l: number[]) => l.slice(0, 4).map((x) => x.toFixed(3)).join(', ')
-const PARS = /* glsl */`
-#if NUM_LIGHT_PROBE_GRIDS > 0
-uniform highp sampler2D gLvMap; uniform vec4 gLvBox; uniform vec4 gLvGrid; uniform vec4 gLvData; uniform vec4 gLvSet; uniform vec4 gLvMore; uniform vec4 gLvSun; uniform vec3 gLvSunC; uniform vec4 gLvBody[ 8 ]; uniform sampler2D gLvCutMap; uniform vec4 gLvCut; uniform vec4 gLvCutTop; uniform vec4 gLvWear; uniform vec4 gLvShade; uniform vec3 gLvNight; float lvShown = 1.0; bool lvSolid = false; /* the night outside, which no power cut puts out */ bool lvSky = false;
-float lvCeil = 4.0;
-const vec4 lvFrom = vec4( ${v4(HOODS.from)} ), lvFull = vec4( ${v4(HOODS.full)} ), lvLeak = vec4( ${v4([...HOODS.leak, 0])} );
-float lvStorey( float y ) { return clamp( floor( ( y - gLvBox.w + 0.05 ) / gLvGrid.w ), 0.0, gLvGrid.z - 1.0 ); }
-vec4 lvAt( vec2 p, float f ) { vec2 t = clamp( ( p - gLvBox.xy ) * gLvBox.z, vec2( 0.5 ), gLvGrid.xy - 0.5 ); return textureLod( gLvMap, vec2( t.x, t.y + f * gLvGrid.y ) / vec2( textureSize( gLvMap, 0 ) ), 0.0 ); }
-// Lamps in a ceiling shine down, and what is round them makes the pool of light smaller.
-float lvHood( float y, int h ) { float k = lvLeak[ h ]; return k + ( 1.0 - k ) * smoothstep( lvFrom[ h ], lvFull[ h ], y ); }
-float lvGrain() { return fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ); }
-float lvHash( vec2 p ) { p = fract( p * vec2( 0.1031, 0.1137 ) ); p += dot( p, p.yx + 33.33 ); return fract( ( p.x + p.y ) * p.x * 13.7 ); }
-float lvN2( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( lvHash( i ), lvHash( i + vec2( 1, 0 ) ), f.x ), mix( lvHash( i + vec2( 0, 1 ) ), lvHash( i + vec2( 1, 1 ) ), f.x ), f.y ); }
-// How much of a lamp of some size a point sees: walks towards it in steps as long as the way is surely free. What a lamp stands in does not hide it. Walls may be a little thinner than the plan says.
-float lvClear( vec3 p, vec3 d, float D, float f, float size ) {
-  float run = length( d.xz ); if ( run * D < 0.25 ) { vec4 m = lvAt( p.xz, f ); return p.y < gLvBox.w + f * gLvGrid.w + 0.12 ? smoothstep( 0.0, 0.4, m.g ) : 1.0; }
-  float grain = lvGrain(), wide = 0.88 + 0.24 * grain /* steps of one length would draw rings round whatever stands under a lamp */, base = gLvBox.w + f * gLvGrid.w, t = 0.07 + 0.08 * grain, r = 1.0, left = step( p.y - base, 0.12 ), end = D - 0.32, own = 0.3 + size * 1.7, out_ = 0.0; int n = int( gLvMore.x );
-  { vec3 l = p + d * D; vec4 m = lvAt( l.xz, f ); if ( m.g > 0.05 || l.y - base > m.b + 0.15 ) { own = 0.06; end = D - 0.06; } } // a lamp beside a cupboard throws its shadow, one that stands on or in a thing does not
-  for ( int i = 0; i < 16; i ++ ) {
-    if ( i >= n || t > end ) break;
-    vec3 q = p + d * t; vec4 m = lvAt( q.xz, f ); float w = ( 0.012 + size * t / D ) * max( run, 0.3 ), over = max( q.y - base - m.b, 0.0 ), low = m.g > 0.0 ? length( vec2( m.g, over ) ) : over > 0.0 ? over : m.g;
-    if ( low > 0.05 ) left = 1.0; // a thing does not shade itself, only the floor it stands on
-    if ( out_ > 0.5 ) r = min( r, m.r / w ); else if ( m.r > 0.1 || t > 0.45 ) out_ = 1.0; if ( left > 0.5 && t < D - own ) r = min( r, 0.5 + low / w * 0.5 );
-    if ( r < 0.03 ) return 0.0;
-    t += max( clamp( left > 0.5 ? min( m.r, max( low, 0.06 ) ) : min( m.r, 0.2 ), 0.07 + t * 0.05, 1.6 ) / max( run, 0.25 ), ( end - t ) / float( n - i ) ) * wide; // the last step always arrives: who gives up on the way takes shade for light
+const v4 = (l: number[]) => `vec4f(${l.slice(0, 4).join(', ')})`
+part('patches', /* wgsl */`
+/// Chance from a place, and soft patches of it, 0..1: the pattern of dirt, damp and flames in levels.
+fn lvHash(q: vec2f) -> f32 { var p = fract(q * vec2f(0.1031, 0.1137)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 13.7); }
+fn lvNoise(p: vec2f) -> f32 { let i = floor(p); var f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(lvHash(i), lvHash(i + vec2f(1, 0)), f.x), mix(lvHash(i + vec2f(0, 1)), lvHash(i + vec2f(1, 1)), f.x), f.y); }
+`)
+part('level', /* wgsl */`
+#include globals, maths, lamps, patches
+${bindings('lv', LV)}
+/// Where in the level a surface is.
+struct LvRoom {
+  at: vec3f,      // just before the surface: the place that is asked for light
+  px: vec2f,
+  storey: f32,
+  tall: f32,      // from the floor to the ceiling here
+  crease: f32,    // light that gets into its corner, 0..1
+  shown: f32,     // how bright the room is drawn when seen from above
+  inside: bool,   // it belongs to the level
+  roof: bool,     // no sky above it
+  solid: bool,    // it is the cut through a wall
+  gone: bool,     // cut away
+}
+const LV_FROM = ${v4(HOODS.from)}; const LV_FULL = ${v4(HOODS.full)}; const LV_LEAK = ${v4([...HOODS.leak, 0])};
+const LV_GREY = vec3f(0.3, 0.55, 0.15);
+fn lvStorey(y: f32) -> f32 { return clamp(floor((y - lv.box.w + 0.05) / lv.grid.w), 0.0, lv.grid.z - 1.0); }
+fn lvFloor(f: f32) -> f32 { return lv.box.w + f * lv.grid.w; }
+/// The plan at a place: metres to the next wall, metres to the next low thing, how high that is, 1 + height of the ceiling (a half under the sky).
+fn lvAt(p: vec2f, f: f32) -> vec4f { let t = clamp((p - lv.box.xy) * lv.box.z, vec2f(0.5), lv.grid.xy - 0.5); return textureSampleLevel(planMap, planMapS, vec2f(t.x, t.y + f * lv.grid.y) / vec2f(textureDimensions(planMap)), 0); }
+fn lvTall(p: vec2f, f: f32) -> f32 { let a = lvAt(p, f).a; return select(lv.much.w, a - 1.0, a > 1.0); }
+fn lvList(i: i32, row: i32) -> vec4f { let w = i32(textureDimensions(planMap).x); return textureLoad(planMap, vec2i(i % w, row + i / w), 0); }
+/// Lamps in a ceiling shine down, and what is round them makes the pool of light smaller.
+fn lvHood(y: f32, h: i32) -> f32 { let k = LV_LEAK[h]; return k + (1.0 - k) * smoothstep(LV_FROM[h], LV_FULL[h], y); }
+
+/// How much of a lamp of some size a point sees: walks towards it in steps as long as the way is surely free. What a lamp stands in does not hide it. Walls may be a little thinner than the plan says.
+fn lvClear(p: vec3f, d: vec3f, D: f32, f: f32, size: f32, px: vec2f) -> f32 {
+  let run = length(d.xz); let base = lvFloor(f); if (run * D < 0.25) { return select(1.0, smoothstep(0.0, 0.4, lvAt(p.xz, f).g), p.y < base + 0.12); }
+  let grain = dots(px); let wide = 0.88 + 0.24 * grain; // steps of one length would draw rings round whatever stands under a lamp
+  var t = 0.07 + 0.08 * grain; var r = 1.0; var left = p.y - base <= 0.12; var end = D - 0.32; var own = 0.3 + size * 1.7; var out = false; let n = min(i32(lv.more.x), 16);
+  { let l = p + d * D; let m = lvAt(l.xz, f); if (m.g > 0.05 || l.y - base > m.b + 0.15) { own = 0.06; end = D - 0.06; } } // a lamp beside a cupboard throws its shadow, one that stands on or in a thing does not
+  for (var i = 0; i < n && t <= end; i++) {
+    let q = p + d * t; let m = lvAt(q.xz, f); let w = (0.012 + size * t / D) * max(run, 0.3); let over = max(q.y - base - m.b, 0.0); let low = select(select(m.g, over, over > 0.0), length(vec2f(m.g, over)), m.g > 0.0);
+    left = left || low > 0.05; // a thing does not shade itself, only the floor it stands on
+    if (out) { r = min(r, m.r / w); } else { out = m.r > 0.1 || t > 0.45; } if (left && t < D - own) { r = min(r, 0.5 + low / w * 0.5); }
+    if (r < 0.03) { return 0.0; }
+    t += max(clamp(select(min(m.r, 0.2), min(m.r, max(low, 0.06)), left), 0.07 + t * 0.05, 1.6) / max(run, 0.25), (end - t) / f32(n - i)) * wide; // the last step always arrives: who gives up on the way takes shade for light
   }
-  return r * r * ( 3.0 - 2.0 * r );
+  return r * r * (3.0 - 2.0 * r);
 }
-// How much sun a window lets through to a point: its opening, its bars, and what stands in between.
-float lvWindow( vec3 p, vec4 a, vec4 b, float f ) {
-  vec3 L = gLvSun.xyz; bool x = b.x > 0.0; float hw = abs( b.x ), n = x ? L.z : L.x, t = ( x ? a.y - p.z : a.x - p.x ) / n; if ( t <= 0.0 ) return 0.0;
-  vec3 q = p + L * t; float u = x ? q.x - a.x : q.z - a.y, deep = 0.35 * b.w / abs( n ), du = abs( x ? L.x : L.z ) * deep, dy = L.y * deep, k = 0.012 + t * 0.011, high = a.w, e = min( abs( u ) / hw, 1.0 );
-  if ( b.y > 1.5 ) high -= min( hw * 1.6, ( a.w - a.z ) * 0.5 ) * pow( e, 1.6 ); else if ( b.y > 0.5 ) high -= min( hw, ( a.w - a.z ) * 0.45 ) * ( 1.0 - sqrt( 1.0 - e * e ) );
-  float s = smoothstep( - k, k, hw - du - abs( u ) ) * smoothstep( - k, k, q.y - dy - a.z ) * smoothstep( - k, k, high - dy - q.y ); if ( s <= 0.0 ) return 0.0;
-  float w = 2.0 * hw / max( b.z, 1.0 ), v = ( q.y - a.z ) / ( a.w - a.z ), bar = min( abs( fract( ( u + hw ) / w + 0.5 ) - 0.5 ) * w, min( abs( v - 0.42 ), abs( v - 0.78 ) ) * ( a.w - a.z ) ); s *= mix( 0.12 + min( t * 0.05, 0.4 ), 1.0, smoothstep( 0.022 - k * 0.4, 0.03 + k, bar ) );
-  return s * lvClear( p, L, max( t - b.w * 0.5 / abs( n ), 0.1 ), f, 0.02 );
+/// How much sun a window lets through to a point: its opening, its bars, and what stands in between.
+fn lvWindow(p: vec3f, a: vec4f, b: vec4f, f: f32, px: vec2f) -> f32 {
+  let L = lv.sun.xyz; let x = b.x > 0.0; let hw = abs(b.x); let n = select(L.x, L.z, x); let t = select(a.x - p.x, a.y - p.z, x) / n; if (t <= 0.0) { return 0.0; }
+  let q = p + L * t; let u = select(q.z - a.y, q.x - a.x, x); let deep = 0.35 * b.w / abs(n); let du = abs(select(L.z, L.x, x)) * deep; let dy = L.y * deep; let k = 0.012 + t * 0.011; var high = a.w; let e = min(abs(u) / hw, 1.0);
+  if (b.y > 1.5) { high -= min(hw * 1.6, (a.w - a.z) * 0.5) * pow(e, 1.6); } else if (b.y > 0.5) { high -= min(hw, (a.w - a.z) * 0.45) * (1.0 - sqrt(1.0 - e * e)); }
+  var s = smoothstep(-k, k, hw - du - abs(u)) * smoothstep(-k, k, q.y - dy - a.z) * smoothstep(-k, k, high - dy - q.y); if (s <= 0.0) { return 0.0; }
+  let w = 2.0 * hw / max(b.z, 1.0); let v = (q.y - a.z) / (a.w - a.z); let bar = min(abs(fract((u + hw) / w + 0.5) - 0.5) * w, min(abs(v - 0.42), abs(v - 0.78)) * (a.w - a.z)); s *= mix(0.12 + min(t * 0.05, 0.4), 1.0, smoothstep(0.022 - k * 0.4, 0.03 + k, bar));
+  return s * lvClear(p, L, max(t - b.w * 0.5 / abs(n), 0.1), f, 0.02, px);
 }
-// People are upright capsules about five times as tall as they are wide.
-float lvBodies( vec3 p, vec3 d, float D, float size ) {
-  float r = 1.0; int n = int( gLvMore.y );
-  for ( int i = 0; i < 8; i ++ ) {
-    if ( i >= n ) break; vec4 b = gLvBody[ i ]; vec3 a = b.xyz + vec3( 0.0, b.w * 0.7, 0.0 ), w = p - a; float len = b.w * 3.9; if ( dot( w.xz, w.xz ) < b.w * b.w * 1.7 && w.y > - b.w && w.y < len + b.w * 1.5 ) continue;
-    float e = dot( d, w ), s = clamp( ( w.y - d.y * e ) / max( 1.0 - d.y * d.y, 1e-3 ), 0.0, len ), t = clamp( d.y * s - e, 0.0, D ); s = clamp( w.y + d.y * t, 0.0, len );
-    float k = 0.05 + size * t / D * 1.4 + t * 0.02, q = length( w + d * t - vec3( 0.0, s, 0.0 ) ) - b.w * mix( 0.8, 0.62, s / len ); r = min( r, smoothstep( - k, k, q ) );
+/// People are upright capsules about five times as tall as they are wide.
+fn lvBodies(p: vec3f, d: vec3f, D: f32, size: f32) -> f32 {
+  var r = 1.0; let n = min(i32(lv.more.y), 8);
+  for (var i = 0; i < n; i++) {
+    let b = lv.body[i]; let w = p - b.xyz - vec3f(0, b.w * 0.7, 0); let len = b.w * 3.9; if (dot(w.xz, w.xz) < b.w * b.w * 1.7 && w.y > -b.w && w.y < len + b.w * 1.5) { continue; }
+    let e = dot(d, w); var s = clamp((w.y - d.y * e) / max(1.0 - d.y * d.y, 1e-3), 0.0, len); let t = clamp(d.y * s - e, 0.0, D); s = clamp(w.y + d.y * t, 0.0, len);
+    let k = 0.05 + size * t / D * 1.4 + t * 0.02; let q = length(w + d * t - vec3f(0, s, 0)) - b.w * mix(0.8, 0.62, s / len); r = min(r, smoothstep(-k, k, q));
   }
   return r;
 }
-// Darkness of corners, of the floor around furniture and of feet.
-float lvCreases( vec3 p, vec3 n, float f ) {
-  float side = length( n.xz ), h = p.y - gLvBox.w - f * gLvGrid.w; vec4 m = lvAt( p.xz + n.xz * 0.36, f );
-  float a = mix( 0.42, 1.0, smoothstep( -0.02, 1.0, m.r / mix( 0.7, 0.36, side ) ) ) * mix( 0.62, 1.0, smoothstep( 0.0, 0.5, h + saturate( n.y ) * 0.5 ) ) * mix( 0.68, 1.0, smoothstep( 0.0, 0.7, lvCeil - h + saturate( - n.y ) * 0.7 ) );
+/// Darkness of corners, of the floor around furniture and of feet.
+fn lvCreases(p: vec3f, n: vec3f, f: f32, tall: f32) -> f32 {
+  let side = length(n.xz); let h = p.y - lvFloor(f); let m = lvAt(p.xz + n.xz * 0.36, f);
+  var a = mix(0.42, 1.0, smoothstep(-0.02, 1.0, m.r / mix(0.7, 0.36, side))) * mix(0.62, 1.0, smoothstep(0.0, 0.5, h + saturate(n.y) * 0.5)) * mix(0.68, 1.0, smoothstep(0.0, 0.7, tall - h + saturate(-n.y) * 0.7));
   // Next to things and on the wall behind them, fading towards their top.
-  if ( h < m.b && ( m.g > 0.0 || ( h < 0.1 && n.y > 0.5 ) || ( side > 0.5 && m.r < 0.42 ) ) ) a *= mix( 1.0, mix( 0.45, 1.0, smoothstep( 0.0, 0.42, m.g ) ), saturate( ( m.b - h ) * 2.4 + step( 0.5, n.y ) * 0.4 ) );
-  if ( n.y > 0.5 ) { int c = int( gLvMore.y ); for ( int i = 0; i < 8; i ++ ) { if ( i >= c ) break; vec4 b = gLvBody[ i ]; float up = b.y - p.y; if ( up > -0.4 && up < 1.2 ) a *= mix( mix( 0.4, 1.0, saturate( up * 0.8 ) ), 1.0, smoothstep( b.w * 0.15, b.w * 1.7, distance( p.xz, b.xz ) ) ); } }
+  if (h < m.b && (m.g > 0.0 || (h < 0.1 && n.y > 0.5) || (side > 0.5 && m.r < 0.42))) { a *= mix(1.0, mix(0.45, 1.0, smoothstep(0.0, 0.42, m.g)), saturate((m.b - h) * 2.4 + step(0.5, n.y) * 0.4)); }
+  if (n.y > 0.5) { let c = min(i32(lv.more.y), 8); for (var i = 0; i < c; i++) { let b = lv.body[i]; let up = b.y - p.y; if (up > -0.4 && up < 1.2) { a *= mix(mix(0.4, 1.0, saturate(up * 0.8)), 1.0, smoothstep(b.w * 0.15, b.w * 1.7, distance(p.xz, b.xz))); } } }
   return a;
 }
-float lvLobe( vec4 c, vec3 n ) { float len = length( c.yzw ); if ( c.x < 1e-5 ) return 0.0; float k = min( len / c.x, 0.98 ), q = max( 0.5 + 0.5 * dot( c.yzw, n ) / max( len, 1e-6 ), 1e-4 ), e = 1.0 + 2.0 * k, a = ( 1.0 - k ) / ( 1.0 + k ); return c.x * ( a + ( 1.0 - a ) * ( e + 1.0 ) * pow( q, e ) ); }
-vec3 lvSoft( vec3 p, vec3 off, vec3 n ) {
-  vec3 res = probesResolution[ 0 ], size = probesMax[ 0 ] - probesMin[ 0 ], q = clamp( ( p - probesMin[ 0 ] ) / size + off * 0.5 / res, 0.5 / res, 1.0 - 0.5 / res ); float pad = res.y + 2.0, D = 3.0 * pad, z = q.y * res.y + 1.0;
-  return vec3( lvLobe( textureLod( probesSH[ 0 ], vec3( q.x, q.z, z / D ), 0.0 ), n ), lvLobe( textureLod( probesSH[ 0 ], vec3( q.x, q.z, ( z + pad ) / D ), 0.0 ), n ), lvLobe( textureLod( probesSH[ 0 ], vec3( q.x, q.z, ( z + 2.0 * pad ) / D ), 0.0 ), n ) );
+fn lvLobe(c: vec4f, n: vec3f) -> f32 { if (c.x < 1e-5) { return 0.0; } let len = length(c.yzw); let k = min(len / c.x, 0.98); let q = max(0.5 + 0.5 * dot(c.yzw, n) / max(len, 1e-6), 1e-4); let e = 1.0 + 2.0 * k; let a = (1.0 - k) / (1.0 + k); return c.x * (a + (1.0 - a) * (e + 1.0) * pow(q, e)); }
+/// Light that has bounced, on a surface that faces n. off: a direction to look it up a little further.
+fn lvSoft(p: vec3f, off: vec3f, n: vec3f) -> vec3f {
+  let res = lv.softSize; let q = clamp((p - lv.softLo) / (lv.softHi - lv.softLo) + off * 0.5 / res, 0.5 / res, 1.0 - 0.5 / res); let pad = res.y + 2.0; let D = 3.0 * pad; let z = q.y * res.y + 1.0;
+  return vec3f(lvLobe(textureSampleLevel(softMap, softMapS, vec3f(q.x, q.z, z / D), 0), n), lvLobe(textureSampleLevel(softMap, softMapS, vec3f(q.x, q.z, (z + pad) / D), 0), n), lvLobe(textureSampleLevel(softMap, softMapS, vec3f(q.x, q.z, (z + 2.0 * pad) / D), 0), n));
 }
-#endif
-`
-const BEGIN = /* glsl */`
-#if NUM_LIGHT_PROBE_GRIDS > 0
-  vec3 lvP = ( ( vec4( geometryPosition, 1.0 ) - viewMatrix[ 3 ] ) * viewMatrix ).xyz, lvN = transformNormalByInverseViewMatrix( geometryNormal, viewMatrix ), lvG = transformNormalByInverseViewMatrix( nonPerturbedNormal, viewMatrix );
-  float lvIn = 0.0, lvRoof = 0.0, lvF = lvStorey( lvP.y ), lvA = 1.0; vec3 lvQ = lvP + lvG * 0.05; float lvRoofA = lvAt( lvP.xz + lvG.xz * 0.3, lvF ).a; lvCeil = lvRoofA > 1.0 ? lvRoofA - 1.0 : gLvSet.w;
-  if ( probesIntensity[ 0 ] < 0.0 && gLvCut.x > 0.5 ) {
-    float h = lvP.y - gLvCut.z; if ( h > gLvCutTop.w ) discard; vec2 u = ( lvP.xz - gLvBox.xy ) * gLvBox.z / gLvGrid.xy;
-    if ( all( greaterThan( u, vec2( 0.0 ) ) ) && all( lessThan( u, vec2( 1.0 ) ) ) ) { vec4 c = textureLod( gLvCutMap, u, 0.0 ); float top = mix( c.r, c.b, gLvCut.y ); if ( top < 0.99 ) { if ( h > top * gLvCut.w ) discard; float in_ = lvAt( lvP.xz, lvF ).r; if ( ! gl_FrontFacing && in_ > 0.35 && h > 1.2 ) discard; lvSolid = h > -0.3 && ( ! gl_FrontFacing || ( h < 0.06 && in_ < -0.03 ) ); }
-      #ifdef LV_BARE
-        else if ( ! gl_FrontFacing || ( h > lvCeil * 0.78 && lvAt( lvP.xz, lvF ).r > 0.3 ) ) discard; // the undersides of ceilings, beams and what hangs from them
-      #endif
-      lvShown = mix( c.g, c.a, gLvCut.y ); }
-    if ( ( h > lvCeil - 0.03 && lvG.y > 0.5 ) || ( gLvMore.w < 0.0 && lvAt( lvP.xz + lvG.xz * 0.3, lvF ).a < 0.25 ) ) lvSolid = true;
+
+/// What years do to a place, worked out from where things are: drips from the ceiling, damp and scuffs at the foot of walls, rings on
+/// ceilings, dirt along the edges of floors, rust on metal, dust on whatever faces up.
+fn lvAge(s: ptr<function, Surface>, p: vec3f, n: vec3f, f: f32, tall: f32, a: f32) {
+  let w = lv.wear.x; let h = p.y - lvFloor(f); let top = tall - h; let far = lvAt(p.xz, f).r; let side = abs(n.y) < 0.5;
+  let q = select(p.xz, vec2f(dot(p.xz, vec2f(n.z, -n.x)) + floor(dot(p.xz, n.xz) + 0.5) * 3.7, p.y), side); let big = lvNoise(q * 0.55 + 3.1); let mid = lvNoise(q * 2.1 + 9.7); let fine = lvNoise(q * 11.0); var dirt = 0.0; var wet = 0.0; var tone = vec3f(0.46, 0.4, 0.32); var c = (*s).albedo; var rough = (*s).rough;
+  if (side && far < 0.1) {
+    let run = 0.3 + 2.6 * pow2(lvNoise(vec2f(q.x * 1.9, 5.0))) * lv.much.w * 0.45; var drip = smoothstep(0.52, 0.86, lvNoise(vec2f(q.x * 8.0, p.y * 0.4))) * (1.0 - smoothstep(run * 0.4, run, top + mid * 0.3));
+    drip *= smoothstep(0.45, 0.62, lvNoise(vec2f(q.x * 0.42 + 17.0, 2.0))); dirt = drip * 0.6 + (1.0 - smoothstep(0.0, 0.12 + 0.5 * big, h + mid * 0.12)) * 0.6 + smoothstep(0.62, 0.95, big * 0.7 + mid * 0.3) * 0.18; // water comes down in a few places, not everywhere
+    dirt += smoothstep(0.66, 0.74, lvNoise(vec2f(q.x * 1.7, p.y * 31.0))) * smoothstep(0.6, 0.2, abs(h - 0.45)) * 0.25;
+  } else if (n.y < -0.5 && top < 0.1) { let r = big * 0.7 + mid * 0.25 + fine * 0.05; dirt = smoothstep(0.68, 0.76, r) * 0.22 + smoothstep(0.05, 0.0, abs(r - 0.72)) * 0.3 + (1.0 - smoothstep(0.0, 0.45, far)) * 0.3; tone = vec3f(0.56, 0.47, 0.36); }
+  else if (n.y > 0.5 && h < 0.1) { dirt = (1.0 - smoothstep(0.05, 0.7 + mid * 0.5, far)) * 0.8 + smoothstep(0.5, 0.75, big * 0.65 + mid * 0.35) * 0.75 + smoothstep(0.7, 0.9, fine) * 0.2; rough = mix(rough, 0.8, saturate(dirt) * w * 0.7); wet = smoothstep(0.72, 0.76, lvNoise(p.xz * 0.6 + 41.0) + (mid - 0.5) * 0.1) * smoothstep(0.55, 0.9, w); }
+  else {
+    let r = lvNoise(q * 4.6 + n.xz * 5.0) * 0.5 + lvNoise(q * 14.0) * 0.32 + lvNoise(q * 41.0) * 0.18; dirt = smoothstep(0.35, 0.8, r) * 0.6 + (1.0 - smoothstep(0.0, 0.35, h)) * 0.4;
+    if ((*s).metal > 0.12) { let rust = 0.8 * smoothstep(1.0 - w * 0.34, 1.12 - w * 0.28, r + 0.16 * (1.0 - smoothstep(0.0, 0.5, h))); c = mix(c, mix(vec3f(0.2, 0.075, 0.028), vec3f(0.09, 0.04, 0.022), fine), rust); rough = mix(rough, 0.92, rust); (*s).metal *= 1.0 - rust; }
+    else if (n.y > 0.7) { let k = w * 0.4 * (0.5 + 0.5 * mid); c = mix(c, vec3f(0.2, 0.185, 0.16), k); rough = mix(rough, 0.95, k); }
   }
-  if ( probesIntensity[ 0 ] < 0.0 && all( greaterThan( lvP + lvG * 0.1, probesMin[ 0 ] - 0.05 ) ) && all( lessThan( lvP + lvG * 0.1, probesMax[ 0 ] + 0.05 ) ) ) { float a = lvRoofA; if ( gLvMore.w >= 0.0 && lvP.y > gLvBox.w + lvF * gLvGrid.w + lvCeil + 0.04 ) a = min( a, 0.5 ); lvIn = step( 0.25, a ); lvRoof = step( 0.75, a ); if ( lvIn > 0.5 ) lvA = lvCreases( lvP, lvG, lvF ); }
-  #if defined( USE_FOG ) && defined( RE_Direct )
-  if ( vLvStill > 0.5 && lvIn > 0.5 && ! lvSky ) { vec3 e = totalEmissiveRadiance;
-    if ( e.r > 0.2 && e.r > e.b * 9.0 && e.g < e.r * 0.12 ) totalEmissiveRadiance *= mix( 1.4, 0.05, smoothstep( 0.4, 0.6, gLvWear.z ) ); // red lamps are dark glass until the power fails
-    else if ( gLvWear.z < 1.0 && ( e.g < e.r * 12.0 || e.g < e.b * 4.0 ) && /* signs over the way out have a battery */ lvAt( lvP.xz, lvF ).r > -0.02 ) totalEmissiveRadiance *= gLvWear.z; }
+  var k = mix(vec3f(1), tone, saturate(dirt * w * (0.65 + 0.7 * fine) * 1.25));
+  if (lv.wear.y > 0.0) { let m = smoothstep(0.62, 0.8, mid * 0.45 + big * 0.35 + (1.0 - a) * 0.55 + (fine - 0.5) * 0.35) * lv.wear.y; k *= mix(vec3f(1), vec3f(0.14, 0.17, 0.1), m * 0.9); rough = mix(rough, 1.0, m); }
+  (*s).albedo = c * k * (1.0 - wet * 0.45); (*s).rough = mix(rough, 0.07, wet);
+}
+
+/// Finds out where in the level a surface is, cuts away what stands before the view from above, and lets its age show.
+fn lvEnter(s: ptr<function, Surface>, p: Spot, px: vec2f) -> LvRoom {
+  let at = p.at; let n = p.flat; let f = lvStorey(at.y); var r = LvRoom(at + n * 0.05, px, f, lv.much.w, 1.0, 1.0, false, false, false, false);
+  let bump = max(abs(dpdx((*s).normal)), abs(dpdy((*s).normal))); if (lv.here < 0.5) { return r; }
+  let plan = lvAt(at.xz + n.xz * 0.3, f).a; r.tall = select(lv.much.w, plan - 1.0, plan > 1.0);
+  if (lv.cut.x > 0.5) {
+    let h = at.y - lv.cut.z; r.gone = h > lv.cutTop.w; let u = (at.xz - lv.box.xy) * lv.box.z / lv.grid.xy;
+    if (all(u > vec2f(0)) && all(u < vec2f(1))) {
+      let c = textureSampleLevel(cutMap, cutMapS, u, 0); let top = mix(c.r, c.b, lv.cut.y); let free = lvAt(at.xz, f).r; r.shown = mix(c.g, c.a, lv.cut.y);
+      if (top < 0.99) { r.gone = r.gone || h > top * lv.cut.w || (!p.front && free > 0.35 && h > 1.2); r.solid = h > -0.3 && (!p.front || (h < 0.06 && free < -0.03)); }
+#if LV_BARE
+      else { r.gone = r.gone || !p.front || (h > r.tall * 0.78 && free > 0.3); } // the undersides of ceilings, beams and what hangs from them
+#endif
+    }
+    if (r.gone) { discard; return r; } if ((h > r.tall - 0.03 && n.y > 0.5) || (lv.more.w < 0.0 && plan < 0.25)) { r.solid = true; }
+  }
+  let e = at + n * 0.1; if (any(e < lv.softLo - 0.05) || any(e > lv.softHi + 0.05)) { return r; }
+  let a = select(plan, min(plan, 0.5), lv.more.w >= 0.0 && at.y > lvFloor(f) + r.tall + 0.04); r.inside = a >= 0.25; r.roof = a >= 0.75; if (!r.inside) { return r; }
+  r.crease = lvCreases(at, n, f, r.tall);
+#if BATCH // what stands still shows the age of the place, what moves does not
+#if !LV_SKY
+  { let c = (*s).glow; if (c.r > 0.2 && c.r > c.b * 9.0 && c.g < c.r * 0.12) { (*s).glow *= mix(1.4, 0.05, smoothstep(0.4, 0.6, lv.wear.z)); } // red lamps are dark glass until the power fails
+    else if (lv.wear.z < 1.0 && (c.g < c.r * 12.0 || c.g < c.b * 4.0) && lvAt(at.xz, f).r > -0.02) { (*s).glow *= lv.wear.z; } } // signs over the way out have a battery
+#endif
   // Relief finer than a pixel would glitter: it becomes roughness.
-  float lvPx = length( fwidth( lvP ) ); vec3 lvBump = max( abs( dFdx( geometryNormal ) ), abs( dFdy( geometryNormal ) ) );
-  if ( lvIn > 0.5 && vLvStill > 0.5 ) { float k = smoothstep( 0.0035, 0.022, lvPx ); geometryNormal = normalize( mix( geometryNormal, nonPerturbedNormal, k * 0.85 ) );
-    #ifdef STANDARD
-      material.roughness = min( 1.0, sqrt( material.roughness * material.roughness + min( dot( lvBump, lvBump ) * 0.6, 0.3 ) + k * 0.06 ) ); if ( gLvWear.x > 0.0 || gLvWear.y > 0.0 ) lvAge( material.diffuseColor, material.diffuseContribution, material.roughness, material.metalness, lvP, lvG, lvF, lvA );
-    #endif
-  }
-  #endif
+  let k = smoothstep(0.0035, 0.022, p.perPixel); (*s).normal = normalize(mix((*s).normal, n, k * 0.85));
+  if ((*s).matt < 0.5) { (*s).rough = min(1.0, sqrt((*s).rough * (*s).rough + min(dot(bump, bump) * 0.6, 0.3) + k * 0.06)); if (lv.wear.x > 0.0 || lv.wear.y > 0.0) { lvAge(s, at, n, f, r.tall, r.crease); } }
 #endif
-`
-// What years do to a place, worked out from where things are: drips from the ceiling, damp and scuffs at the foot of walls, rings on
-// ceilings, dirt along the edges of floors, rust on metal, dust on whatever faces up.
-const AGE = /* glsl */`
-#if NUM_LIGHT_PROBE_GRIDS > 0 && defined( STANDARD )
-void lvAge( inout vec3 c, inout vec3 c2, inout float rough, float metal, vec3 p, vec3 n, float f, float a ) {
-  float w = gLvWear.x, h = p.y - gLvBox.w - f * gLvGrid.w, top = lvCeil - h, far = lvAt( p.xz, f ).r; bool side = abs( n.y ) < 0.5, wall = side && far < 0.1;
-  vec2 q = side ? vec2( dot( p.xz, vec2( n.z, - n.x ) ), p.y ) + floor( dot( p.xz, n.xz ) + 0.5 ) * 3.7 * vec2( 1, 0 ) : p.xz; float big = lvN2( q * 0.55 + 3.1 ), mid = lvN2( q * 2.1 + 9.7 ), fine = lvN2( q * 11.0 ), dirt = 0.0, wet = 0.0; vec3 tone = vec3( 0.46, 0.4, 0.32 );
-  if ( wall ) {
-    float run = 0.3 + 2.6 * pow2( lvN2( vec2( q.x * 1.9, 5.0 ) ) ) * gLvSet.w * 0.45, drip = smoothstep( 0.52, 0.86, lvN2( vec2( q.x * 8.0, p.y * 0.4 ) ) ) * ( 1.0 - smoothstep( run * 0.4, run, top + mid * 0.3 ) );
-    drip *= smoothstep( 0.45, 0.62, lvN2( vec2( q.x * 0.42 + 17.0, 2.0 ) ) ); dirt = drip * 0.6 + ( 1.0 - smoothstep( 0.0, 0.12 + 0.5 * big, h + mid * 0.12 ) ) * 0.6 + smoothstep( 0.62, 0.95, big * 0.7 + mid * 0.3 ) * 0.18; // water comes down in a few places, not everywhere
-    dirt += smoothstep( 0.66, 0.74, lvN2( vec2( q.x * 1.7, p.y * 31.0 ) ) ) * smoothstep( 0.6, 0.2, abs( h - 0.45 ) ) * 0.25;
-  } else if ( n.y < -0.5 && top < 0.1 ) { float r = big * 0.7 + mid * 0.25 + fine * 0.05, in_ = smoothstep( 0.68, 0.76, r ); dirt = in_ * 0.22 + smoothstep( 0.05, 0.0, abs( r - 0.72 ) ) * 0.3 + ( 1.0 - smoothstep( 0.0, 0.45, far ) ) * 0.3; tone = vec3( 0.56, 0.47, 0.36 ); }
-  else if ( n.y > 0.5 && h < 0.1 ) { dirt = ( 1.0 - smoothstep( 0.05, 0.7 + mid * 0.5, far ) ) * 0.8 + smoothstep( 0.5, 0.75, big * 0.65 + mid * 0.35 ) * 0.75 + smoothstep( 0.7, 0.9, fine ) * 0.2; rough = mix( rough, 0.8, saturate( dirt ) * w * 0.7 ); wet = smoothstep( 0.72, 0.76, lvN2( p.xz * 0.6 + 41.0 ) + ( mid - 0.5 ) * 0.1 ) * smoothstep( 0.55, 0.9, w ); }
-  else { float r = lvN2( q * 4.6 + n.xz * 5.0 ) * 0.5 + lvN2( q * 14.0 ) * 0.32 + lvN2( q * 41.0 ) * 0.18; dirt = smoothstep( 0.35, 0.8, r ) * 0.6 + ( 1.0 - smoothstep( 0.0, 0.35, h ) ) * 0.4; if ( metal > 0.12 ) { float rust = 0.8 * smoothstep( 1.0 - w * 0.34, 1.12 - w * 0.28, r + 0.16 * ( 1.0 - smoothstep( 0.0, 0.5, h ) ) ); vec3 iron = mix( vec3( 0.2, 0.075, 0.028 ), vec3( 0.09, 0.04, 0.022 ), fine ); c = mix( c, iron, rust ); c2 = mix( c2, iron, rust ); rough = mix( rough, 0.92, rust ); } else if ( n.y > 0.7 ) { vec3 dust = vec3( 0.2, 0.185, 0.16 ); float k = w * 0.4 * ( 0.5 + 0.5 * mid ); c = mix( c, dust, k ); c2 = mix( c2, dust, k ); rough = mix( rough, 0.95, k ); } }
-  vec3 k = mix( vec3( 1.0 ), tone, saturate( dirt * w * ( 0.65 + 0.7 * fine ) * 1.25 ) );
-  if ( gLvWear.y > 0.0 ) { float m = smoothstep( 0.62, 0.8, mid * 0.45 + big * 0.35 + ( 1.0 - a ) * 0.55 + ( fine - 0.5 ) * 0.35 ) * gLvWear.y; k *= mix( vec3( 1.0 ), vec3( 0.14, 0.17, 0.1 ), m * 0.9 ); rough = mix( rough, 1.0, m ); }
-  c *= k * ( 1.0 - wet * 0.45 ); c2 *= k * ( 1.0 - wet * 0.45 ); rough = mix( rough, 0.07, wet );
+  return r;
 }
+/// What walls and furniture leave of the light of a lamp that the game itself has put up.
+fn lvShade(r: LvRoom, l: Lamp, at: vec3f, dir: vec3f) -> f32 { if (!r.inside || l.shade >= 0.0) { return 1.0; } let d = l.at - r.at; let D = length(d); return lvClear(r.at, d / D, D, r.storey, 0.1, r.px) * mix(1.0, r.crease, 0.6); }
+/// The lamps of the level, and the sun in its windows.
+fn lvLamps(r: LvRoom, s: Surface, p: Spot, f0: vec3f, dull: ptr<function, vec3f>, shiny: ptr<function, vec3f>) {
+  if (!r.inside || lv.much.z < 0.5) { return; }
+  let u = (r.at.xz - lv.box.xy) / lv.data.w; let c = clamp(floor(u), vec2f(0), lv.data.yz - 1.0); let q = saturate(u - c); let id = 3 * i32(c.x + (c.y + r.storey * lv.data.z) * lv.data.y); let row = i32(lv.data.x); let wide = i32(textureDimensions(planMap).x);
+  let ids = lvList(id, row); let edge = lvList(id + 1, row); let first = row + (3 * i32(lv.data.y * lv.data.z * lv.grid.z) + wide - 1) / wide;
+  for (var i = 0; i < i32(lv.much.z); i++) {
+    if (ids[i] < 0.5) { break; } let e = u32(edge[i] + 0.5); if (e == 0u) { continue; } let own = mix(mix(f32(e & 1u), f32((e >> 1u) & 1u), q.x), mix(f32((e >> 2u) & 1u), f32((e >> 3u) & 1u), q.x), q.y);
+    let k = i32(ids[i] + 0.5) * 2 - 2; let a = lvList(k, first); let b = lvList(k + 1, first); let hood = select(0.0, floor(-a.w / 32.0), a.w < 0.0); let range = abs(a.w) - hood * 32.0; let size = fract(b.w) * 2.0;
+    let v = a.xyz - r.at; let D = length(v); let L = v / D; let win = 1.0 - pow4(min(D / range, 1.0)); if (win <= 0.0 || dot(s.normal, L) <= 0.0) { continue; }
+    var power = own * win * win / (D * D + 1.0) * lv.much.x; if (a.w < 0.0) { power *= lvHood(L.y, i32(hood)); }
+    let flick = floor(b.w) * 0.1; if (flick > 0.0) { power *= 1.0 - flick * (0.5 + 0.28 * sin(g.time * 9.1 + f32(k) * 2.4) + 0.22 * sin(g.time * 23.7 + f32(k) * 5.1)); }
+    var color = b.rgb * power; if (max3(color) < 0.006) { continue; }
+    if (lv.more.x > 0.5) { color *= lvClear(r.at, L, D, r.storey, size, r.px); } color *= mix(1.0, r.crease, 0.55); if (lv.more.y > 0.5) { color *= lvBodies(r.at, L, D, size); }
+#if !BATCH // one's own hands fill the view: in red light they would be all one sees
+    color = mix(color, vec3f(1.08, 0.98, 0.94) * dot(color, LV_GREY), 0.7 * smoothstep(1.3, 0.8, distance(p.at, g.eye)));
 #endif
-`
-const EYE = /* glsl */`
-#if defined( RE_IndirectDiffuse ) && defined( USE_FOG )
-  if ( gEye.w > 0.0 ) { vec3 eyD = gEyeAt - vGWorld; float eyL = length( eyD ), eyK = ( 1.0 - smoothstep( gEye.w * 0.35, gEye.w, eyL ) ) / ( 1.0 + eyL * eyL * 0.16 ) * smoothstep( 0.1, 0.9, eyL ); // not what the hands hold up
-    #ifdef STANDARD
-      eyK *= 0.4 / ( 0.06 + 2.2 * dot( material.diffuseContribution, vec3( 0.3, 0.55, 0.15 ) ) ); // dark floors need more of it than pale walls
-    #endif
-    if ( eyK > 0.0 ) irradiance += gEye.rgb * eyK * ( 0.4 + 0.6 * saturate( dot( transformNormalByInverseViewMatrix( geometryNormal, viewMatrix ), eyD / max( eyL, 0.01 ) ) ) ) * saturate( 1.0 - ( dot( irradiance, vec3( 0.33 ) ) + dot( reflectedLight.directDiffuse, vec3( 4.0 ) ) ) * 0.9 ); }
-#endif
-`
-const POINT = /* glsl */`
-    #if NUM_LIGHT_PROBE_GRIDS > 0
-      if ( lvIn > 0.5 && directLight.visible && max( directLight.color.r, max( directLight.color.g, directLight.color.b ) ) > 0.004 ) { vec3 lvL = ( ( vec4( pointLight.position, 1.0 ) - viewMatrix[ 3 ] ) * viewMatrix ).xyz - lvQ; float lvD = length( lvL ); directLight.color *= lvClear( lvQ, lvL / lvD, lvD, lvF, 0.1 ) * mix( 1.0, lvA, 0.6 ); }
-    #endif
-`
-const LAMPS = /* glsl */`
-#if NUM_LIGHT_PROBE_GRIDS > 0 && defined( RE_Direct )
-  #define LV_AT( i, row ) texelFetch( gLvMap, ivec2( ( i ) % lvS.x, ( row ) + ( i ) / lvS.x ), 0 )
-  if ( lvIn > 0.5 && gLvSet.z > 0.5 ) {
-    ivec2 lvS = textureSize( gLvMap, 0 ); vec2 lvU = ( lvP.xz + lvG.xz * 0.05 - gLvBox.xy ) / gLvData.w, lvC = clamp( floor( lvU ), vec2( 0.0 ), gLvData.yz - 1.0 ); lvU = clamp( lvU - lvC, 0.0, 1.0 ); int lvI = 3 * int( lvC.x + ( lvC.y + lvF * gLvData.z ) * gLvData.y ), lvR = int( gLvData.x );
-    vec4 lvIds = LV_AT( lvI, lvR ), lvEdge = LV_AT( lvI + 1, lvR ); int lvL0 = lvR + ( 3 * int( gLvData.y * gLvData.z * gLvGrid.z ) + lvS.x - 1 ) / lvS.x;
-    for ( int i = 0; i < 4; i ++ ) {
-      if ( float( i ) >= gLvSet.z || lvIds[ i ] < 0.5 ) break; int e = int( lvEdge[ i ] + 0.5 ); if ( e == 0 ) continue; float own = mix( mix( float( e & 1 ), float( ( e >> 1 ) & 1 ), lvU.x ), mix( float( ( e >> 2 ) & 1 ), float( ( e >> 3 ) & 1 ), lvU.x ), lvU.y );
-      int k = int( lvIds[ i ] + 0.5 ) * 2 - 2; vec4 a = LV_AT( k, lvL0 ), b = LV_AT( k + 1, lvL0 );
-      vec3 L = a.xyz - lvQ; float D = length( L ), hood = a.w < 0.0 ? floor( - a.w / 32.0 ) : 0.0, range = abs( a.w ) - hood * 32.0, size = fract( b.w ) * 2.0; L /= D; float win = 1.0 - pow2( pow2( min( D / range, 1.0 ) ) ); if ( win <= 0.0 ) continue;
-      float power = own * win * win / ( D * D + 1.0 ) * gLvSet.x * ( a.w < 0.0 ? lvHood( L.y, int( hood ) ) : 1.0 );
-      float flick = floor( b.w ) * 0.1; if ( flick > 0.0 ) power *= 1.0 - flick * ( 0.5 + 0.28 * sin( gTime * 9.1 + float( k ) * 2.4 ) + 0.22 * sin( gTime * 23.7 + float( k ) * 5.1 ) );
-      directLight.color = b.rgb * power; if ( max( directLight.color.r, max( directLight.color.g, directLight.color.b ) ) < 0.006 ) continue;
-      directLight.direction = normalize( ( viewMatrix * vec4( L, 0.0 ) ).xyz ); directLight.visible = true; if ( dot( geometryNormal, directLight.direction ) <= 0.0 ) continue;
-      directLight.color *= ( gLvMore.x > 0.5 ? lvClear( lvQ, L, D, lvF, size ) : 1.0 ) * mix( 1.0, lvA, 0.55 ); if ( gLvMore.y > 0.5 ) directLight.color *= lvBodies( lvQ, L, D, size );
-      #ifdef USE_FOG
-        if ( vLvStill < 0.5 ) { float n = 0.7 * smoothstep( 1.3, 0.8, distance( lvP, cameraPosition ) ), g = dot( directLight.color, vec3( 0.3, 0.55, 0.15 ) ); directLight.color = mix( directLight.color, vec3( 1.08, 0.98, 0.94 ) * g, n ); } // one's own hands fill the view: in red light they would be all one sees
-      #endif
-      RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
-    }
-    if ( gLvSun.w > 0.5 && dot( lvG, gLvSun.xyz ) > 0.0 ) {
-      vec4 q = LV_AT( lvI + 2, lvR ); float sunny = 0.0; for ( int i = 0; i < 4; i ++ ) { if ( q[ i ] < 0.5 ) break; int k = int( q[ i ] + 0.5 ) * 2 - 2; sunny = max( sunny, lvWindow( lvQ, LV_AT( k, lvL0 ), LV_AT( k + 1, lvL0 ), lvF ) ); }
-      if ( sunny > 0.003 ) { if ( gLvMore.y > 0.5 ) sunny *= lvBodies( lvQ, gLvSun.xyz, 12.0, 0.1 ); directLight.color = gLvSunC * sunny; directLight.direction = normalize( ( viewMatrix * vec4( gLvSun.xyz, 0.0 ) ).xyz ); directLight.visible = true; RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight ); }
-    }
+    lightFrom(s, p, L, color, f0, dull, shiny);
   }
-  #undef LV_AT
-#endif
-`
-const SOFT = /* glsl */`
-  if ( probesIntensity[ 0 ] < 0.0 ) { if ( lvIn > 0.5 ) { float lvDark = 1.0;
-    #ifdef STANDARD
-      lvDark = 0.3 + 0.42 / ( 0.035 + 2.4 * dot( material.diffuseContribution, gLvNight * vec3( 0.3, 0.55, 0.15 ) ) / max( dot( gLvNight, vec3( 0.3, 0.55, 0.15 ) ), 1e-4 ) ); // dark wood and brick need more of the night light than pale walls
-    #endif
-    vec3 lvS = lvSoft( lvP, lvG, lvN ) * gLvSet.y * lvA * ( lvRoof > 0.5 ? 1.0 : max( gLvMore.w, 0.0 ) );
-    float lvB = dot( lvS, vec3( 0.3, 0.55, 0.15 ) ); irradiance += mix( lvS, gLvShade.rgb * lvB, gLvShade.a * ( 1.0 - 0.9 * lvB / ( lvB + gLvMore.z * 0.45 ) ) ); /* what is thrown back close to a lamp keeps its colour */ irradiance += gLvNight * lvDark * lvRoof * ( 0.4 + 0.6 * lvA ) * ( 0.62 + 0.18 * lvN.y + 0.38 * dot( lvN, vec3( 0.55, 0.0, 0.83 ) ) );
-    #ifdef USE_FOG
-      if ( vLvStill < 0.5 ) irradiance += gLvNight * lvRoof * 3.2 * pow2( 1.0 - saturate( dot( geometryNormal, geometryViewDir ) ) ); // whoever moves has an edge of light in the dark
-    #endif
-    } } else {`
-let done = false
-/** Teaches three's lights to look at the level. Called once, before anything is drawn. */
-export function patchLights() {
-  if (done) return; done = true; const C = ShaderChunk as Record<string, string>, swap = (chunk: string, a: string, b: string) => { if (!C[chunk].includes(a)) throw new Error(`three.js has changed: "${a.slice(0, 60)}" is no longer in ${chunk}.`); C[chunk] = C[chunk].replace(a, () => b) }
-  // Declared after three's own probe grid, whose texture and box carry the soft light.
-  C.lightprobes_pars_fragment += '\n#define LV_LIT\n' + PARS + AGE
-  // What stands still in a level shows its age; what moves does not.
-  const still = '\n#ifdef USE_FOG\nvarying float vLvStill;\n#endif\n'; C.fog_pars_vertex += still; C.lights_pars_begin = '\n#if defined( USE_FOG ) && ! defined( LV_EYE )\n#define LV_EYE\nuniform vec4 gEye; uniform vec3 gEyeAt; varying float vLvStill;\n#endif\n' + C.lights_pars_begin; C.fog_vertex += '\n#ifdef USE_FOG\n#ifdef USE_BATCHING\nvLvStill = 1.0;\n#else\nvLvStill = 0.0;\n#endif\n#endif\n'
-  // Materials that take no light know nothing of the level.
-  C.opaque_fragment = '#if NUM_LIGHT_PROBE_GRIDS > 0 && defined( LV_LIT )\n  outgoingLight = mix( vec3( dot( outgoingLight, vec3( 0.3, 0.59, 0.11 ) ) ), outgoingLight, 0.45 + 0.55 * lvShown ) * lvShown; if ( lvSolid ) outgoingLight = gLvCutTop.rgb;\n#endif\n' + C.opaque_fragment
-  swap('lights_fragment_begin', 'IncidentLight directLight;', 'IncidentLight directLight;\n' + BEGIN)
-  swap('lights_fragment_begin', 'getPointLightInfo( pointLight, geometryPosition, directLight );', 'getPointLightInfo( pointLight, geometryPosition, directLight );' + POINT)
-  swap('lights_fragment_begin', '#if ( NUM_SPOT_LIGHTS > 0 ) && defined( RE_Direct )', LAMPS + '\n#if ( NUM_SPOT_LIGHTS > 0 ) && defined( RE_Direct )')
-  const at = C.lights_fragment_begin.indexOf('#if NUM_LIGHT_PROBE_GRIDS > 0', C.lights_fragment_begin.indexOf('#if defined( RE_IndirectDiffuse )')), to = C.lights_fragment_begin.indexOf('#endif', at), own = C.lights_fragment_begin.slice(at + '#if NUM_LIGHT_PROBE_GRIDS > 0'.length, to)
-  C.lights_fragment_begin = C.lights_fragment_begin.slice(0, at) + '#if NUM_LIGHT_PROBE_GRIDS > 0\n' + SOFT + own + '}\n' + C.lights_fragment_begin.slice(to)
-  // Indoors the sky does not reach, and reflections are as bright as the place they are seen in.
-  swap('lights_fragment_maps', 'irradiance += getIBLIrradiance( geometryNormal );', `#if NUM_LIGHT_PROBE_GRIDS > 0
-				if ( lvRoof < 0.5 ) irradiance += getIBLIrradiance( geometryNormal ) * lvA;
-			#else
-				irradiance += getIBLIrradiance( geometryNormal );
-			#endif`)
-  swap('lights_fragment_maps', 'radiance += iblRadiance;', `#if NUM_LIGHT_PROBE_GRIDS > 0
-			if ( lvRoof > 0.5 ) { float lvB = dot( irradiance, vec3( 0.3, 0.55, 0.15 ) ); iblRadiance *= mix( vec3( 1.0 ), irradiance / max( lvB, 1e-4 ), 0.5 ) * clamp( lvB / max( gLvMore.z, 1e-3 ), 0.04, 2.5 ); }
-		#endif
-		radiance += iblRadiance;`)
-  C.lights_fragment_maps += EYE
+  if (lv.sun.w > 0.5 && dot(p.flat, lv.sun.xyz) > 0.0) {
+    let w = lvList(id + 2, row); var sunny = 0.0; for (var i = 0; i < 4; i++) { if (w[i] < 0.5) { break; } let k = i32(w[i] + 0.5) * 2 - 2; sunny = max(sunny, lvWindow(r.at, lvList(k, first), lvList(k + 1, first), r.storey, r.px)); }
+    if (sunny > 0.003) { if (lv.more.y > 0.5) { sunny *= lvBodies(r.at, lv.sun.xyz, 12.0, 0.1); } lightFrom(s, p, lv.sun.xyz, lv.sunColor * sunny, f0, dull, shiny); }
+  }
 }
+/// Light from all around. tone: what becomes of the picture that shiny things mirror, which is as bright as the place they are seen in.
+fn lvAround(r: LvRoom, s: Surface, p: Spot, nv: f32, tone: ptr<function, vec3f>) -> vec3f {
+  if (!r.inside) { return ambient(s.normal); } let n = s.normal; let night = dot(lv.night, LV_GREY); let roof = select(0.0, 1.0, r.roof);
+  let bounced = lvSoft(p.at, p.flat, n) * lv.much.y * r.crease * select(max(lv.more.w, 0.0), 1.0, r.roof); let l = dot(bounced, LV_GREY);
+  var sum = mix(g.hemiGround, g.hemiSky, n.y * 0.5 + 0.5) + mix(bounced, lv.lean.rgb * l, lv.lean.a * (1.0 - 0.9 * l / (l + lv.more.z * 0.45))); // what is thrown back close to a lamp keeps its colour
+  var dark = 1.0; if (s.matt < 0.5) { dark = 0.3 + 0.42 / (0.035 + 2.4 * dot(s.albedo * (1.0 - s.metal), lv.night * LV_GREY) / max(night, 1e-4)); } // dark wood and brick need more of the night light than pale walls
+  sum += lv.night * roof * (dark * (0.4 + 0.6 * r.crease) * (0.62 + 0.18 * n.y + 0.38 * dot(n, vec3f(0.55, 0, 0.83))));
+#if !BATCH // whoever moves has an edge of light in the dark
+  sum += lv.night * roof * 3.2 * pow2(1.0 - nv);
+#endif
+  if (!r.roof) { return sum / PI + textureSampleLevel(envMap, soft, n, g.env.y).rgb * g.env.x * r.crease; }
+  let bright = dot(sum, LV_GREY); *tone = mix(vec3f(1), sum / max(bright, 1e-4), 0.5) * clamp(bright / max(lv.more.z, 1e-3), 0.04, 2.5); return sum / PI;
+}
+/// Rooms nobody is in step back when seen from above, and what is cut through shows a dark, even face.
+fn lvShow(r: LvRoom, c: vec3f) -> vec3f { if (r.solid) { return lv.cutTop.rgb; } return mix(vec3f(dot(c, vec3f(0.3, 0.59, 0.11))), c, 0.45 + 0.55 * r.shown) * r.shown; }
+`)

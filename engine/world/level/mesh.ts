@@ -2,6 +2,7 @@
 import { BatchedMesh, Box3, BufferAttribute, BufferGeometry, Color, Euler, Material, Matrix4, Object3D, Quaternion, Sphere, Vector3 } from 'three'
 import type { Game } from '../../game'
 import { boxGeometry } from '../props'
+import { hook } from '../../gpu/shader'
 import { partsOf, type Part } from '../../render/batch'
 import type { Surf, Surfaces } from './surface'
 
@@ -87,22 +88,26 @@ export class Stills {
     }
   }
   /** Backs of walls are drawn too, so that what is cut through looks filled. */
-  bare() { for (const d of this.drawn) if (!d.top) { const m = d.mesh.material as Material; if (m.side !== 2 && !m.transparent) { const c = m.clone(); c.onBeforeCompile = m.onBeforeCompile; c.customProgramCacheKey = m.customProgramCacheKey; c.userData = m.userData; c.side = 2; (c as any).defines = { ...(m as any).defines, LV_BARE: 1 }; d.mesh.material = c } } }
+  bare() { for (const d of this.drawn) if (!d.top) { const m = d.mesh.material as Material; if (m.side !== 2 && !m.transparent) { const c = m.clone(); c.userData = m.userData; c.side = 2; d.mesh.material = hook(c, BARE) } } }
   /** Shows everything, whatever the camera sees. Used while light and reflections are taken. */
   all(top = true) { for (const d of this.drawn) { d.mesh.visible = top || !d.top; for (const it of d.items) if (!it.shown && !it.still.gone) { it.shown = true; d.mesh.setVisibleAt(it.id, true) } } }
   dispose() { this.root.removeFromParent(); for (const d of this.drawn) d.mesh.dispose(); this.drawn = []; for (const g of this.boxes.values()) g.dispose() }
   get calls() { return this.drawn.length }
 }
+const BARE = { name: 'cut open', flags: { LV_BARE: 1 } }
 /** Pure metal shows nothing but what it mirrors, and rooms are dark: gold would look like coal. */
 export const METAL = 0.7
 const names = new WeakMap<Material, string>(), families = new Map<string, Material>()
 /** What a material looks like, whatever copy of it a model came with. Colours at the corners and visible backs do not count: one can stand in for the other. */
 export function kin(m: Material): string {
-  let k = names.get(m); if (k) return k; const a = m as any; k = Object.prototype.hasOwnProperty.call(m, 'onBeforeCompile') && !a.map ? m.uuid : [m.name, m.type, a.map?.uuid, a.normalMap?.uuid, a.emissiveMap?.uuid, a.color?.getHex(), a.emissive?.getHex(), a.emissiveIntensity, a.roughness, a.metalness, a.normalScale?.x, m.transparent, m.opacity, m.alphaTest, m.depthWrite, Object.prototype.hasOwnProperty.call(m, 'onBeforeCompile') ? m.uuid : ''].join(); names.set(m, k); return k
+  let k = names.get(m); if (k) return k; const a = m as any; k = [m.name, m.type, a.map?.uuid, a.normalMap?.uuid, a.emissiveMap?.uuid, a.color?.getHex(), a.emissive?.getHex(), a.emissiveIntensity, a.roughness, a.metalness, a.normalScale?.x, m.transparent, m.opacity, m.alphaTest, m.depthWrite, ...(a.hooks ?? []).map(hookId)].join(); names.set(m, k); return k
 }
+const hookIds = new WeakMap<object, number>(); let hooks = 0
+/** Materials that wear the same hooks have the same shader and share its values. */
+const hookId = (h: object) => { let n = hookIds.get(h); if (!n) hookIds.set(h, n = ++hooks); return `h${n}` }
 /** One material for all of them. */
 export function family(l: Material[]): Material {
-  const first = l[0] as any, tinted = l.some((m: any) => m.vertexColors), both = l.some((m) => m.side === 2), fits = (m: any) => !!m.vertexColors === tinted && (m.side === 2) === both; const own = l.find(fits), bare = first.metalness > METAL && first.metalnessMap && !Object.prototype.hasOwnProperty.call(first, 'onBeforeCompile'); if (own && !bare) return own; const key = `${kin(first)}|${tinted}|${both}`; let m = families.get(key); if (!m) { m = first.clone() as Material; (m as any).vertexColors = tinted; if (both) m.side = 2; if (bare) (m as any).metalness = METAL; families.set(key, m) } return m
+  const first = l[0] as any, tinted = l.some((m: any) => m.vertexColors), both = l.some((m) => m.side === 2), fits = (m: any) => !!m.vertexColors === tinted && (m.side === 2) === both; const own = l.find(fits), bare = first.metalness > METAL && first.metalnessMap && !first.hooks; if (own && !bare) return own; const key = `${kin(first)}|${tinted}|${both}`; let m = families.get(key); if (!m) { m = first.clone() as Material; (m as any).vertexColors = tinted; if (both) m.side = 2; if (bare) (m as any).metalness = METAL; families.set(key, m) } return m
 }
 /** Gives a shape white corners, or takes its colours away, to suit the material. */
 export function tone(g: BufferGeometry, tinted: boolean) { if (tinted && !g.attributes.color) g.setAttribute('color', new BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(1), 3)); else if (!tinted && g.attributes.color) g.deleteAttribute('color') }
