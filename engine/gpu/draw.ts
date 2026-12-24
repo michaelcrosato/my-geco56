@@ -149,8 +149,8 @@ export class Drawer {
   pick(way: Way, sight: Sight, on: On, want?: (o: Object3D) => boolean, all = false): Rec[] {
     const list = this.list; list.length = 0; const { at, dir } = sight; this.seen = 0
     for (const t of this.things) {
-      const o = t.o as any, ms = o.material; if (!(o.layers.mask & sight.mask) || way === 'shadow' && !all && !o.castShadow || want && !want(o) || empty(o.geometry) || way === 'first' && !o.wall) continue
-      if (o.isBatchedMesh) { if (goes(t, ms, way)) { const f = this.flock(t, o, sight, way); if (f.runs.length) { this.seen++; this.tell(o, way, sight); this.add(t, way === 'first' ? BARE : ms, -1, way === 'solid' && o.wall ? 'last' : way, on, f.near) } } continue }
+      const o = t.o as any, ms = o.material; if (!(o.layers.mask & sight.mask) || way === 'shadow' && !all && !o.castShadow || want && !want(o) || empty(o.geometry)) continue
+      if (o.isBatchedMesh) { if (goes(t, ms, way)) { const f = this.flock(t, o, sight, way); if (f.runs.length) { const wall = way === 'solid' && o.wall; this.seen++; this.tell(o, way, sight); if (wall) this.add(t, BARE, -1, 'first', on, f.near); this.add(t, ms, -1, wall ? 'last' : way, on, f.near) } } continue }
       const b = t.bound(); if (b && !sight.sees(b.center.x, b.center.y, b.center.z, b.radius)) continue; this.seen++; this.tell(o, way, sight)
       const far = b ? (b.center.x - at.x) * dir.x + (b.center.y - at.y) * dir.y + (b.center.z - at.z) * dir.z - (way === 'late' ? 0 : b.radius) : 0
       if (Array.isArray(ms)) { const G = o.geometry.groups; for (let i = 0; i < G.length; i++) { const m = ms[G[i].materialIndex]; if (m) this.add(t, m, i, way, on, far) } } else if (ms) this.add(t, ms, -1, way, on, far)
@@ -158,7 +158,7 @@ export class Drawer {
     if (way === 'late') list.sort((a, b) => a.of.o.renderOrder - b.of.o.renderOrder || b.far - a.far || a.of.born - b.of.born)
     else if (way === 'shadow') list.sort((a, b) => a.order - b.order)
     // near things first, so that they hide what is behind them; within a distance whatever shares its shader stays together
-    else list.sort((a, b) => +(a.way === 'last') - +(b.way === 'last') || a.of.o.renderOrder - b.of.o.renderOrder || bucket(a.far) - bucket(b.far) || a.order - b.order || a.dress.stamp - b.dress.stamp)
+    else list.sort((a, b) => TURN[a.way] - TURN[b.way] || a.of.o.renderOrder - b.of.o.renderOrder || bucket(a.far) - bucket(b.far) || a.order - b.order || a.dress.stamp - b.dress.stamp)
     return list
   }
   private add(t: Thing, m: Material, group: number, way: Way, on: On, far: number) { if (!goes(t, m, way)) return; const r = this.rec(t, m, group, way, on); if (r) { r.far = far; this.list.push(r) } }
@@ -194,6 +194,7 @@ export class Drawer {
 }
 /** Is it drawn this way? */
 const goes = (t: Thing, m: Material, way: Way) => { const late = t.late || m.transparent || !!m.userData.late; return m.visible && (way === 'shadow' ? !late || !!m.userData.casts : late === (way === 'late')) }
+const TURN: Record<Way, number> = { first: 0, solid: 1, late: 1, shadow: 1, last: 2 }
 /** More copies than one batch can have. */
 const MANY = 2 ** 21
 const NOTHING = Object3D.prototype.onBeforeRender, /** What three.js does there for its own renderer. */ SORTING = BatchedMesh.prototype.onBeforeRender

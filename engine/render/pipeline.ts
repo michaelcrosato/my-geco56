@@ -124,8 +124,8 @@ export class Pipeline {
     if (this.lights.sky.lengthSq() + this.lights.ground.lengthSq() > 0) { GLOBALS.gHemiSky.value.add(this.lights.sky); GLOBALS.gHemiGround.value.add(this.lights.ground) }
     const at = this.at0 = gpu.eye(E), maps = { sunMap: this.sunMap?.card.view, lampMap: this.coneMap?.card.view }; if (this.lights.sky.lengthSq() + this.lights.ground.lengthSq() > 0) { GLOBALS.gHemiSky.value.sub(this.lights.sky); GLOBALS.gHemiGround.value.sub(this.lights.ground) }
     // 1. everything solid
-    const bg = scene.background as any, back = bg?.isColor ? _c.copy(bg) : _c.set(0, 0, 0), walls = [...drawer.pick('first', this.sight, drawer.on(T.solid))], solid = drawer.pick('solid', this.sight, drawer.on(T.solid)), g0 = gpu.group0(maps)
-    { const pass = gpu.pass(T.solid, { label: 'solid', clear: [back.r, back.g, back.b, 1], noResolve: T.byHand, keepFine: T.byHand, first: gpu.count.passes === 0 }); if (walls.length) drawer.draw(pass, walls, this.sight, g0, at); drawer.draw(pass, solid, this.sight, g0, at); pass.end() }
+    const bg = scene.background as any, back = bg?.isColor ? _c.copy(bg) : _c.set(0, 0, 0), solid = drawer.pick('solid', this.sight, drawer.on(T.solid))
+    { const pass = gpu.pass(T.solid, { label: 'solid', clear: [back.r, back.g, back.b, 1], noResolve: T.byHand, keepFine: T.byHand, first: gpu.count.passes === 0 }); drawer.draw(pass, solid, this.sight, gpu.group0(maps), at); pass.end() }
     // from here on the depth and the picture behind can be read
     this.group = gpu.group0(maps); if (T.fineDepth) { const x = this.fx('depth'); x.uniforms.fine.value = T.fineDepth; this.run(x, T.onDepth, { depth: true }) } this.group = gpu.group0({ ...maps, sceneDepth: T.depth.card.view })
     // 2. contact shadows
