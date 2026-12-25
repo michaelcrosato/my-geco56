@@ -5,7 +5,8 @@ game({
   // Little games out of its parts: each begins where it is played.
   challenges: [
     { id: 'three-coins', verb: 'collect', seconds: 12, goal: 'Take three coins', of: 'coin', target: 3, label: 'coins', tip: '[jump] from step to step' },
-    { id: 'blade', verb: 'dodge', seconds: 8, goal: 'Get over the bridge, past the blade', at: [15, 3, 22], yaw: Math.PI / 2, to: [30, 3, 22], start: (g) => { for (const c of g.all('coin')) c.remove() } /* they would stand before the camera */ },
+    { id: 'three-blades', verb: 'dodge', seconds: 8, goal: 'Over the bridge, and let no blade touch you', at: [15, 3, 22], yaw: Math.PI / 2, to: [30, 3, 22], tip: 'Let them swing by, then [sprint]', lost: (g) => g.player.entity!.hp < 3,
+      start: (g) => { for (const c of g.all('coin')) c.remove() /* they would stand before the camera */; for (const x of [18.5, 25.5]) g.hazard('blade', { at: [x, 2.5, 22], rot: Math.PI / 2, size: 5 }) } },
     { id: 'spring', verb: 'jump', seconds: 8, goal: 'Spring up to the stone block', at: [28.6, 3, 22.4], yaw: 0.96, to: [32, 9, 29.4], tip: 'Hop onto the spring, then steer in the air' },
     { id: 'planks', verb: 'escape', seconds: 9, goal: 'Cross the planks before they fall', at: [31, 9, 30.4], yaw: -Math.PI / 2, to: [12, 9, 29] },
     { id: 'every-plank-falls', verb: 'balance', kind: 'hold', seconds: 10, goal: 'Stay up: every plank falls', at: [33, 16, 3], lost: (g) => g.player.entity!.pos.y < 14,
