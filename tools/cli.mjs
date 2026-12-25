@@ -9,7 +9,7 @@ import { idle, listing, playing } from './parts.mjs'
 import { voices, voiceSummary } from './voice.mjs'
 import { hint, prepare, rel, shotsOf, size } from './run.mjs'
 
-const [cmd, ...rest] = process.argv.slice(2), flags = {}, args = [], SWITCHES = ['auto', 'assets', 'words', 'large', 'help', 'public', 'fast', 'engine', 'real'], MAYBE = ['clips'] /* alone, or with a value */
+const [cmd, ...rest] = process.argv.slice(2), flags = {}, args = [], SWITCHES = ['anyway', 'auto', 'assets', 'words', 'large', 'help', 'public', 'fast', 'engine', 'real'], MAYBE = ['clips'] /* alone, or with a value */
 Object.assign(voices, { install: true, tell: (t) => console.log(t) }); playing.command = cmd
 process.stdout.on('error', (e) => { if (e.code === 'EPIPE') process.exit(0) }) // ./geco … | head
 // Told to end, by the time limit an agent gives a command for one, it ends. The browser's library would close its browser then and leave the command waiting for it for ever.
@@ -31,7 +31,7 @@ const COMMANDS = {
     fs.mkdirSync(path.join(dir, 'tests')); fs.writeFileSync(path.join(dir, 'tests', 'play.ts'), TEST)
     console.log(`Made ${rel(path.join(dir, 'main.ts'))}. Edit it, then: ./geco check ${name}`)
   } },
-  check: { takes: 'out scene params seed quality limit tune query lang', use: 'check <game | file.html> [--lang en-XA]', about: 'types, build, a run on computer and phone, problems, what a critic would say, your tests, one sheet of pictures', async run() { await (await import('./check.mjs')).check(args, flags) } },
+  check: { takes: 'out scene params seed quality limit tune query lang anyway', use: 'check <game | file.html> [--anyway] [--lang en-XA]', about: 'types, which take seconds: while some are wrong it stops there (--anyway goes on); then build, a run on computer and phone, problems, what a critic would say, your tests, one sheet of pictures', async run() { await (await import('./check.mjs')).check(args, flags) } },
   tour: { takes: 'out device seed quality clips tune size query lang', use: "tour <game> [--device desktop,phone] [--clips | --clips 'first boss']", about: 'one sheet with every screen: title, modes, levels, how to play, settings, each level at its start and after 5 s, pause, win, lose. --clips: three moments of every clip of attract mode instead, or eight of those you name', async run() { await (await import('./tour.mjs')).tour(args, flags) } },
   play: { takes: 'out name file device each seeds seed params scene quality limit auto seconds tune size query lang real', use: "play <game | file.html> '<script>' | a.js b.js … | --auto  [--device desktop,phone] [--each '[{\"level\":1},{\"level\":2}]' | --each levels | --each challenges | --each tune.run=4,5,6] [--tune run=7,lives=1] [--seeds 1,2,3]", about: 'plays by scripts with t and g, every script with every device, params and seed at the same time; t.shot() takes pictures, all on one sheet. --auto: the computer plays, for the balance. --size 1024x600, --query "?noui" for the address, --real: the page runs by itself and tells how evenly', async run() { await (await import('./play.mjs')).play(args, flags) } },
   shot: { takes: 'out name at view eval device each seeds seed params scene quality tune size query lang', use: 'shot <game> [--at 1,5,20] [--view x,y,z:x,y,z] [--eval "g.time"]', about: 'pictures at moments of an untouched run; --device, --each and --seeds as in play', async run() { await (await import('./play.mjs')).shot(args, flags) } },

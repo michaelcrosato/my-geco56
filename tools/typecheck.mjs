@@ -47,12 +47,13 @@ export async function typecheck(game) {
   const dir = path.join(ROOT, '.cache', 'tsc'), cfg = path.join(dir, `${game.name}-${process.pid}.json`), lib = (p) => [path.join(ROOT, p)]; fs.mkdirSync(dir, { recursive: true })
   fs.writeFileSync(cfg, JSON.stringify({ extends: path.join(ROOT, 'tsconfig.json'), compilerOptions: { strictNullChecks: false, noImplicitAny: false, checkJs: false, paths: { geco: lib('engine/index.ts'), 'geco/test': lib('engine/test.d.ts'), 'geco/*': lib('engine/*'), three: lib('node_modules/@types/three'), 'three/addons/*': lib('node_modules/@types/three/examples/jsm/*'), 'three/*': lib('node_modules/@types/three/*') }, typeRoots: [] }, include: [path.join(game.dir, '**/*.ts')], exclude: [path.join(game.dir, 'dist')] }))
   const api = new API({ cwd: ROOT }); try {
-    const { options, fileNames } = await api.parseConfigFile(cfg), p = await api.createProgram(fileNames, options), files = (await p.getSourceFileNames()).filter((f) => !engines(f) && !same(f).includes('/node_modules/')), c = p.getProject().checker, out = []
+    const { options, fileNames } = await api.parseConfigFile(cfg), p = await api.createProgram(fileNames, options), files = (await p.getSourceFileNames()).filter((f) => !engines(f) && !same(f).includes('/node_modules/')), c = p.getProject().checker, told = new Map()
     const found = [...await p.getSyntacticDiagnostics(files), ...await p.getSemanticDiagnostics(files)].filter((d) => d.fileName && d.category === 1).sort((a, b) => a.fileName.localeCompare(b.fileName) || a.pos - b.pos)
     for (const d of found) {
-      let text = flattenDiagnosticMessage(d, '\n   '); if (toldLater(text)) continue; const { line, character } = d.startPosition, src = (d.sourceLines[0]?.text ?? '').trim()
+      let text = flattenDiagnosticMessage(d, '\n   '); if (toldLater(text)) continue; const { line, character } = d.startPosition, row = (d.sourceLines[0]?.text ?? '').trimEnd(), src = row.trim(), far = character - (row.length - row.trimStart().length), from = far < 120 ? 0 : far - 50 /* a long line is shown where it is wrong */
       const ours = answer(text, src) ?? await advice(c, await p.getSourceFile(d.fileName), d).catch(() => undefined) ?? lacking(text); if (ours) text = text.replace(/ Did you mean( to write)? '\w+'\?$/, '') /* it knows neither the other list nor other people's words */
-      out.push(`${path.relative(process.cwd(), d.fileName)}:${line + 1}:${character + 1}  ${text.length > 420 ? text.slice(0, 420) + ' …' : text}${ours ? `\n  Fix: ${ours}` : ''}\n    ${src.slice(0, 160)}`)
-    } return out
+      // The same mistake in several places is told once.
+      const file = path.relative(process.cwd(), d.fileName), what = `${text.length > 420 ? text.slice(0, 420) + ' …' : text}${ours ? `\n  Fix: ${ours}` : ''}`, one = told.get(file + what), at = `${line + 1}:${character + 1}`; if (one) one.at.push(at); else told.set(file + what, { file, at: [at], rest: `  ${what}\n    ${from ? '… ' : ''}${src.slice(from, from + 160)}` })
+    } return [...told.values()].map((x) => `${x.file}:${x.at.slice(0, 8).join(', ')}${x.at.length > 8 ? ' …' : ''}${x.rest}`)
   } finally { fs.rmSync(cfg, { force: true }); await api.close() }
 }

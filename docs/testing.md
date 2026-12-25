@@ -5,7 +5,7 @@ A minute of play takes a second or two, the same way every time. All pictures of
 
 | | |
 |---|---|
-| `./geco check game` | types, crashes, shaders, random play on every device on one sheet, your tests, and a critic |
+| `./geco check game` | types (while some are wrong it stops there, after seconds), crashes, shaders, random play on every device on one sheet, your tests, and a critic |
 | `./geco tour game --device desktop,phone` | every menu, level and mode at its start and after 5 s, along a long level, two players, pause, lose, win, cutscenes; texts that are cut, covered or faint. `--clips`: page `attract` |
 | `./geco play game a.js b.js --device desktop,phone,portrait` | every script on every device at the same time |
 | `./geco play game '<script>' --each '[{"level":1},{"level":2}]' --seeds 1-3` | once for each entry and seed. The scene gets the entry as params, the script as `t.arg`. `--each levels`: the whole menu; `--each challenges`; `--each tune.run=4,5,6`: a number (page `dev`) |
