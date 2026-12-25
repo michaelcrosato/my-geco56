@@ -14,7 +14,7 @@ test('factors by name: several at once, for walking, for damage taken and done, 
     g.plane({ size: [80, 0, 80] })
     const hero = g.character('knight_m', { pos: [0, 0], control: true, hp: 100 }), foe = g.box({ size: 1, pos: [9, 0], hp: 100, tag: 'enemy' }); Object.assign(g.state, { hero, foe })`)
   const speed = async () => { const [a, t] = await s.eval((g) => { g.input.set({ dir: { x: 0, z: 1 } }); return [g.player.entity.pos.z, g.time] }); await s.run(1); return s.eval((g, a) => g.player.entity.pos.z - a, a) }
-  await s.run(0.6); const usual = await speed(); await s.eval((g) => { g.player.entity.mod('mud', { speed: 0.5 }) }); await s.run(0.4); near(await speed() / usual, 0.5, 0.06, 'half as fast')
+  await s.run(0.6); await speed() /* he gathers it first */; const usual = await speed(); await s.eval((g) => { g.player.entity.mod('mud', { speed: 0.5 }) }); await s.run(0.4); near(await speed() / usual, 0.5, 0.06, 'half as fast')
   await s.eval((g) => g.player.entity.mod('wind', { speed: 2 })); await s.run(0.4); near(await speed() / usual, 1, 0.06, 'both together'); await s.eval((g) => g.player.entity.mod('mud', null)); await s.run(0.4); assert.ok(await speed() / usual > 1.5, 'faster than usual')
   assert.deepEqual(await s.eval((g) => { const { foe, hero } = g.state, out = []; foe.mod('hex', { taken: 1.5, seconds: 1 }); foe.hurt(10, { from: hero }); out.push(foe.hp); hero.mod('rage', { dealt: 2 }); foe.hurt(10, { from: hero }); out.push(foe.hp); foe.hurt(10); out.push(foe.hp); return out }), [85, 55, 40])
   await s.run(1.2); assert.equal(await s.eval((g) => { g.state.foe.hurt(10); return g.state.foe.hp }), 30, 'its time is over'); await fine(s)
