@@ -6550,8 +6550,8 @@
     },
     {
      "name": "count",
-     "sig": "count: { calls: number; triangles: number; passes: number; things: number; }",
-     "doc": "Draw calls (a batch counts as one), triangles and passes of the last picture."
+     "sig": "count: { calls: number; pieces: number; triangles: number; passes: number; things: number; }",
+     "doc": "Draw calls (a batch counts as one; pieces: the shapes in them), triangles and passes of the last picture."
     },
     {
      "name": "device",
@@ -6670,7 +6670,7 @@
     },
     {
      "name": "shown",
-     "sig": "shown: { calls: number; triangles: number; passes: number; things: number; }",
+     "sig": "shown: { calls: number; pieces: number; triangles: number; passes: number; things: number; }",
      "doc": ""
     },
     {
