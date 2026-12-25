@@ -124,7 +124,7 @@ export class Actor extends Entity {
     this.floats = o.floats ?? (!o.flies && this.deep(this.pos.x, this.pos.z) > 0.4)
     this.learns = o.speed === undefined; this.learnsTurn = o.turn === undefined; if (o.speed !== undefined && !(o.speed > 0)) fail(`g.actor: speed is ${o.speed}.`, 'Its top speed in metres per second, such as 25.'); const speed = o.speed ?? 12; this.tune = { speed, turn: o.turn ?? 1.4, accel: 2.5, brake: speed * 0.8, circle: 0, drift: 0, nitro: 0, boost: 0.35, charge: 0 }
     if (rot !== undefined) { this.setRot(rot); this._turned = true } this.turned(); this.yawWas = this.yaw; if (o.solid !== false && g.config.physics !== false) this.harden(o); this._snap()
-    this.on('impact', (i: { other?: Entity }) => { this.hit = i.other }); actorsOf(g).push(this); this.input = this.rest
+    actorsOf(g).push(this); this.input = this.rest
     g.materials.paint(this._ob).there = 1 // its shaders know from the start how to be seen through
     if (o.rider !== undefined) { const r = figure(g, o.rider, 'g.actor rider', { pos: [this.pos.x, this.pos.y, this.pos.z], tall: clamp(this.half.z * 1.05, 0.7, 1.7) }); this.enter(r, false) }
     if (o.control) this.control(o.control, o.camera)
@@ -257,6 +257,7 @@ export class Actor extends Entity {
     const { pos, sent, own } = this, x = pos.x + sent.x * dt * 3, z = pos.z + sent.z * dt * 3, d = this.deep(x, z); if (d > 0.3) return; _a.set(this.deep(x + 1.5, z) - this.deep(x - 1.5, z), 0, this.deep(x, z + 1.5) - this.deep(x, z - 1.5)); if (_a.lengthSq() < 1e-8) _a.copy(this.was).sub(pos).setY(0); if (_a.lengthSq() < 1e-8) return; _a.normalize()
     const into = -(sent.x * _a.x + sent.z * _a.z), add = Math.max(0, into) * 1.15 + (d < 0.05 ? 2 : 0); sent.addScaledVector(_a, add); own.addScaledVector(_a, add); if (into > 2.5 && this.calm <= 0) { this.calm = 0.3; this.emit('bump', { speed: into, normal: _a.clone() }) }
   }
+  /** @internal */ _met(i: { other?: Entity }) { this.hit = i.other }
   /** @internal after the physics: what others did to it is added to the speed its rules gave it */
   _after() {
     const { vel, own, sent, body } = this; if (!body || this.parent) return; _a.copy(vel).sub(sent); const hard = _a.length(); vel.copy(own); this.quat.copy(this.made); this._yaw = null; if (hard < 1e-3) return; vel.add(_a)

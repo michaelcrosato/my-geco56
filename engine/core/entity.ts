@@ -242,6 +242,7 @@ export class Entity {
   _raise(by: number) { this.pos.y += by; this._snap() }
   /** @internal jump to the current place without smoothing */
   _snap() { this._p0.copy(this.pos); this._q0.copy(this.quat); this._jump = true }
+  /** @internal What a blow against something does to its own body, whoever listens to 'impact': speed in metres per second. */ _met?(i: { other?: Entity; speed: number }): void
   /** @internal */ _keep() { this._p0.copy(this.pos); this._q0.copy(this.quat); this._v0.copy(this.vel); this._jump = false }
   /** @internal draws between the last two steps */
   _place(alpha: number) {

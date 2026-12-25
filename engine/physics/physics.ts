@@ -310,7 +310,7 @@ export class Physics {
     for (const m of [...this.early.splice(0), ...later]) met(...m)
     this.events.drainContactForceEvents((ev) => {
       const a = this.owners.get(ev.collider1()), b = this.owners.get(ev.collider2()), f = ev.totalForceMagnitude()
-      for (const [x, y] of [[a, b], [b, a]] as const) if (x?.alive && x.body?.kind === 'dynamic') { const speed = f / 60 / Math.max(0.01, x.body.mass); if (speed > 1.5) x.emit('impact', { other: y, speed }) }
+      for (const [x, y] of [[a, b], [b, a]] as const) if (x?.alive && x.body?.kind === 'dynamic') { const speed = f / 60 / Math.max(0.01, x.body.mass); if (speed > 1.5) { const i = { other: y, speed }; x._met?.(i); x.emit('impact', i) } }
     })
   }
   /** @internal */ _touch(a: Entity, b: Entity, started: boolean) {

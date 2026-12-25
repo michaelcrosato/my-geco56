@@ -255,7 +255,7 @@ export class Vehicle extends Entity {
     this.setModel(model)
     this.aimYaw = this.yaw; this.tags.add('vehicle'); g._retag(this)
     const list = vehiclesOf(g); list.push(this); this.on('remove', () => { const i = list.indexOf(this); if (i >= 0) list.splice(i, 1); this._free() })
-    this.on('impact', (i: any) => { this.hit = i.other }); if (this._fx) this._juice = new Juice(this, () => (g as any)._wheelFx)
+    if (this._fx) this._juice = new Juice(this, () => (g as any)._wheelFx)
     if (kind !== 'plane' && kind !== 'heli' && kind !== 'ship') this.track = trackOf(g)
     if (kind === 'plane' && this.pos.y > g.groundAt(this.pos.x, this.pos.z) + 8) { this.grounded = false; axes(this.quat); this.vel.copy(F).multiplyScalar(this.tune.speed * 0.6) }
     if (kind === 'ship' || kind === 'heli') this.grounded = false
@@ -621,6 +621,7 @@ export class Vehicle extends Entity {
   }
 
   // ---- after the physics has had its say ----
+  /** @internal */ _met(i: { other?: Entity }) { this.hit = i.other }
   /** @internal reacts to walls and to other vehicles */
   _after(dt: number) {
     const v = this.vel, dv = A.copy(v).sub(this.sent), jolt = dv.length()
