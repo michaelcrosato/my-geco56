@@ -68,3 +68,7 @@ test('a call that is set like a value says so; a function may take its place', a
     g.state.e = [t(() => { c.expression = 'joy' }), t(() => { b.tint = '#f00' })]; b.die = () => { g.state.own = 1 }; b.die(); c.expression('joy'); g.state.dist = b.dist([3, 1])`)
   const r = await s.eval((g) => [g.state.e, g.state.own, g.state.dist]); assert.match(r[0][0], /expression is a call, not a value\.\n {2}Fix: Write \.expression\('joy'\)/); assert.match(r[0][1], /tint is a call/); assert.equal(r[1], 1); assert.equal(r[2], 0); assert.deepEqual(await s.errors(true), []); await s.close()
 })
+test('the display keeps the time that is played, in many short runs as in one long one', async () => {
+  const s = await play(`g.box({ pos: [0, 1] }); g.state.shown = 0; g.frame((dt) => { g.state.shown += dt })`), go = (sec, n) => s.eval(async (g, [sec, n]) => { const t = g.time, was = g.state.shown; for (let i = 0; i < n; i++) await window.__geco.run(sec); return (g.state.shown - was) / (g.time - t) }, [sec, n])
+  for (const [sec, n] of [[0.05, 20], [1 / 60, 30], [1, 1], [0.1, 10]]) { const k = await go(sec, n); assert.ok(Math.abs(k - 1) < 0.07, `${n} runs of ${sec.toFixed(3)} s: shown ${k.toFixed(2)} of it`) } await s.close()
+})
