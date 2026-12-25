@@ -106,7 +106,7 @@ export async function check(args, flags) {
   if (desk.ms > 7) note(`One step of the game takes ${desk.ms.toFixed(1)} ms; it must stay well under 16.`, 'Look for loops over all entities inside loops over all entities; use g.near and g.nearest.')
   const code = codeFiles(b).map((f) => [f, fs.readFileSync(f, 'utf8')]), bare = bareCode(codeFiles(b))
   if (desk.sounds === 0) note('No sound was played.', "Add g.sfx('…') to the things that happen, and g.music('…'). Search: ./geco find sound jump"); if (desk.music === '' || desk.music === null && desk.sounds !== null && !code.some(([, t]) => /\.rhythm\s*\(/.test(t))) note('There is no music.', "Add music: { play: '…' } to game({ … }). Search: ./geco find music calm")
-  for (const n of [...lateThings(found), ...sounds(found, bare), ...goals(found), ...bare.length ? idleThings(found, bare, b.config) : [], ...grows(idle.rounds, b)]) note(...n)
+  for (const n of [...lateThings(found, bare), ...sounds(found, bare), ...goals(found), ...bare.length ? idleThings(found, bare, b.config) : [], ...grows(idle.rounds, b)]) note(...n)
   for (const [re, what, fix] of FOREIGN) for (const [f, text] of code) { const bare = text.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' ')).replace(/(^|\s)\/\/.*$/gm, (c) => ' '.repeat(c.length)), m = re.exec(bare); if (m) { note(`${rel(f)}:${bare.slice(0, m.index).split('\n').length} uses ${what}.`, fix); break } }
   if (!code.some(([, t]) => /\b(win|lose|race|cup|match|siege|rhythm|battle|campaign|encounter)\s*\(/.test(t))) note('The game never calls g.win() or g.lose().', 'Give it an ending; the engine shows the result and offers to play again.')
   const errors = printProblems(all); for (const n of brieflyOnce(notes)) console.log('note: ' + n)

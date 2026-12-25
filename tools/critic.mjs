@@ -39,9 +39,9 @@ export function sounds(found, code) {
 }
 
 // ---- things that come late ----
-/** What the game puts there in the middle of play, and what had to be made ready only then. */
-export function lateThings(found) {
-  const all = new Map(); for (const l of found.flatMap((f) => f.late)) if (l.scene !== 'title' && l.of && !(all.get(l.name)?.at <= l.at)) all.set(l.name, l)
+/** What the game puts there in the middle of play, and what had to be made ready only then. A thing that its code does not name comes from a part of the engine, which has to foresee it. */
+export function lateThings(found, code) {
+  const all = new Map(), text = code.map(([, t]) => t).join('\n'), named = (n) => new RegExp(`['"\`]${safe(n)}['"\`]`).test(text); for (const l of found.flatMap((f) => f.late)) if (l.scene !== 'title' && l.of && named(l.of) && !(all.get(l.name)?.at <= l.at)) all.set(l.name, l)
   const l = [...all.values()].sort((a, b) => a.at - b.at); if (!l.length) return []
   return [[`${l.length === 1 ? 'Something is' : `${l.length} things are`} drawn for the first time in the middle of play, and a player sees ${l.length === 1 ? 'it' : 'them'} a moment late: ${list(l, 4, (x) => `"${x.of}" (${x.name}) at ${Math.round(x.at)} s`)}.`, 'Make it ready while the scene is built: g.prepare(() => { … what makes it … }), or let one of each stand there from the start.']]
 }
