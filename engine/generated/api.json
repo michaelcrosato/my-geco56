@@ -19415,7 +19415,7 @@
     "menu": {
      "type": "false | ShellOptions",
      "optional": true,
-     "doc": "The title screen: modes, levels, choices, extra help, and rows of your own in the settings and the pause menu. false: none of it, for games with menus of their own. Then Escape, P, Start, the pause button and the back button of phones are yours, and g.on('pause', (player) => …) tells who asked."
+     "doc": "The title with modes, levels and choices, and your own rows in the settings and the pause menu. false: none of it; Escape, P, Start and a phone's back button are yours, and g.on('pause', (player) => …) tells who asked."
     },
     "waits": {
      "type": "boolean",
@@ -19435,7 +19435,7 @@
     "controls": {
      "type": "false | string[] | ControlsOptions",
      "optional": true,
-     "doc": "What the player can do. Names such as jump, attack, interact, fire, dash need no more than true: { jump: true }, or a list: ['jump', 'attack']. false: the game reads keys, mouse, fingers and controllers itself, and the engine listens to none of them while no screen of its own is open; open the pause menu with g.pause()."
+     "doc": "What the player can do. Names such as jump, attack, interact, fire, dash need no more than true: { jump: true }, or a list: ['jump', 'attack']. false: the game reads its devices itself, and the engine listens only while a screen of its own is open."
     },
     "players": {
      "type": "number | PlayersOptions",
