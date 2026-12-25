@@ -105,7 +105,7 @@ export class Touch {
     listen(root, 'pointerdown', (e) => this.start(e)); listen(window, 'pointermove', (e) => this.move(e)); listen(window, 'pointerup', (e) => this.end(e, false)); listen(window, 'pointercancel', (e) => this.end(e, true))
     // Without this, phones follow a touch with a pretend mouse click, a magnifying glass or a zoom.
     for (const t of ['touchstart', 'touchmove', 'gesturestart', 'dblclick']) listen(root, t, (e) => { if (this.ours(e.target) && e.cancelable) e.preventDefault() })
-    listen(window, 'blur', () => this.release())
+    listen(window, 'blur', (e) => { if (e.target === window) this.release() })
   }
   get busy() { return this.fingers.size > 0 }
   private get filming() { return !!(this.d.g as any).filming }
