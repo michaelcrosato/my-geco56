@@ -31,6 +31,11 @@ Geco is a 3D game engine whose users are AI agents, almost always Claude Opus. A
 - Problems reported by the game are printed by the tools with file and line.
 - three.js r188 for scene tree, maths, geometries and material classes (never its renderers), Rapier 0.21, TypeScript 7, esbuild. No new dependencies without saying why.
 
+## The tools that play
+- What runs in the page: `tools/pilot.js` (`t`), `hands.js` (real devices: `session.mjs` moves the browser's keyboard, mouse and fingers through `__gecoHand`, controllers are made in the page), `through.js` (`t.menus`, the way through every menu), `critic.js` (what `check` notes while it plays). `critic.mjs` makes sentences of that. All time passes through `window.__gecoRun(seconds)`: steps as fast as they go, or real time with `--real`.
+- What a player would complain about belongs into the critic, if it can be known for sure. A new note gets a fact in `critic.js`, a sentence with its remedy in `critic.mjs`, and two lines in `tests/notes.test.mjs`: one game that deserves it, one like it that does not. Then `./geco check` on every example: a note that is wrong anywhere stays out.
+- A kit with an action, a sound or an event of its own needs nothing here: what the engine asks for (`input.pressed('…')`) and sends is found by itself.
+
 ## The renderer
 - Shaders are WGSL only. Nothing else in the engine calls WebGL. Everything a shader needs per thing lies in `Obj` (parts.ts); lamps are found by cells, so their number never changes a shader; depth runs from 1 near to 0 far (`behindDepth` gives metres); all passes of a view go into one recording, so a buffer that is written twice within it shows its last value in all of them.
 - What only the card has (sheets, compute buffers) must come back after a loss: give a sheet `again`, or put it into the plugin's `card(g)`.

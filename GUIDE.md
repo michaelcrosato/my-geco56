@@ -85,7 +85,7 @@ One command before you write: `./geco docs models ui` plus the pages of your kin
 | farm, life, story | world characters story |
 | your own rules and hero | engine controls fx |
 
-More pages: `missions` jobs, guides, lessons · `strategy` prices, stages, farms · `menus` settings, own screens · `heroes` own model, wall jumps, rails · `flying` dogfights · `looks` art, fog · `sky` time, weather · `shapes` props, lamps · `assets` own files · `nav` ways, crowds · `physics` · `audio` · `camera` · `attract` title clips · `pads` controllers · `online` · `testing` · `shaders` `compute` · `engine` own camera, CSS, plugins · `page` icon, loading, size.
+More pages: `missions` jobs, the way there, lessons · `strategy` prices, stages, farms · `menus` settings, pause, own screens · `heroes` own model, wall jumps, rails · `looks` art direction, fog · `sky` time, weather · `shapes` props, lamps · `assets` own files · `nav` ways, crowds · `physics` · `audio` · `camera` · `attract` clips for the title · `pads` controllers · `online` · `testing` · `shaders` `compute` · `engine` own camera, CSS, plugins · `page` icon, loading, size.
 
 ## How it works
 - `play(g)` runs when a round starts and builds everything; the round ends with `g.win()` or `g.lose()`. More scenes: `scenes: { cave(g, params) {} }` and `g.go('cave', params)`. All timers, listeners and things of a scene vanish with it.
@@ -118,6 +118,6 @@ Any game looks decent here. That is not enough: a player must want to tell a fri
 2. Write the whole game in a few files, its numbers in `tune({ run: 5.2 })`: they become sliders (page `dev`). `./geco check` until it says "All good".
 3. Look at it as somebody who paid for it: `./geco tour`, and a `play` through every level with many shots. List the fifteen weakest things in clarity, feel, looks and sound, repair them all, look again. Two or three such rounds make the difference.
 4. Tests that win and lose the whole game (`./geco docs testing`), `play --auto` for the balance.
-5. `./geco build my-game --out game.html` also proves the file, with mouse, keys, finger and controller: write no browser script for that. Done when a test wins the whole game and you would be proud of every picture: title, play, phone.
+5. `./geco build my-game --out game.html` proves the file with real hands, all menus too. No browser scripts: `play` has `t.key`, `t.pad`, `t.touch`. Done when a test wins the whole game and you would be proud of every picture: title, play, phone.
 
-Who goes on with a game later reads `./geco brief my-game`: files, scenes, controls, tests and your `NOTES.md` on one page. With `--job tester` it tells a helper what to do.
+Who goes on later reads `./geco brief my-game`: files, scenes, controls, tests and your `NOTES.md` on one page; `--job tester` briefs a helper.

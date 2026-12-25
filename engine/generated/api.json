@@ -2019,7 +2019,7 @@
     {
      "name": "look",
      "sig": "look(to: Place | string | number, pitch?: number): Promise<void>",
-     "doc": "Turns the view to a place, an entity, the nearest thing with a tag, or to yaw and pitch in radians."
+     "doc": "Turns the view to a place, an entity, the nearest thing with a tag, or to yaw and pitch in radians. Where the camera stays as it is, from above or from the side, the hero turns there and aims at it."
     },
     {
      "name": "mission",
@@ -2054,7 +2054,7 @@
     {
      "name": "use",
      "sig": "use(what: Entity | string, action?: string): Promise<void>",
-     "doc": "Goes up to a thing, or the nearest one with a tag, looks at it and uses it. What takes a while is held that long."
+     "doc": "Goes up to a thing, or the nearest one with a tag, looks at it and uses it. What takes a while is held that long. Fails with the reason when the hand gets hold of something else."
     },
     {
      "name": "wait",
@@ -10348,7 +10348,7 @@
     {
      "name": "click",
      "sig": "click(text: string): Promise<void>",
-     "doc": "Clicks a button by its text."
+     "doc": "Clicks a button, or anything else on the page, by its text. What the game has made itself is clicked where it stands; it fails when something lies over it."
     },
     {
      "name": "command",
@@ -10363,7 +10363,7 @@
     {
      "name": "drag",
      "sig": "drag(x0: number, y0: number, x1: number, y1: number): Promise<void>",
-     "doc": ""
+     "doc": "Drags with mouse or finger across the screen, all in 0..1."
     },
     {
      "name": "drive",
@@ -10411,6 +10411,11 @@
      "doc": "Jumps; held longer it goes higher where the game has that."
     },
     {
+     "name": "key",
+     "sig": "key(code: string, seconds?: number | boolean): Promise<void>",
+     "doc": "Presses a real key by its place, for so many seconds of the game: 'KeyJ', 'Space', 'Escape', 'ShiftLeft+KeyW'. true leaves it down, false lets it go."
+    },
+    {
      "name": "log",
      "sig": "log(...values: any[])",
      "doc": ""
@@ -10418,7 +10423,7 @@
     {
      "name": "look",
      "sig": "look(yaw: any, pitch?: number)",
-     "doc": "Turns the view: yaw, pitch in radians, or something to look at."
+     "doc": "Turns the view: yaw, pitch in radians, or something to look at. Where the camera stays as it is, from above or the side, the hero turns and aims there."
     },
     {
      "name": "mash",
@@ -10426,9 +10431,19 @@
      "doc": "Presses everything at random, like an impatient player; the same way every time."
     },
     {
+     "name": "menus",
+     "sig": "menus(o?: { /** Of real time at most. Default 60. */ seconds?: number; /** How many of a long list are tried. */ cards?: number }): Promise<{ pressed: number; screens: string[]; starts: number; left: string[]; bad: { text: string; error: boolean }[] }>",
+     "doc": "Goes through every menu once with mouse or finger and presses everything. bad: what broke (error), does nothing or cannot be pressed."
+    },
+    {
      "name": "mission",
      "sig": "mission(name?: string, seconds?: number): Promise<boolean>",
      "doc": "Plays the mission that is on, or the one of this name as soon as it begins, to its end: await t.mission('Night delivery'). True when it was done, false when it failed; stops with the reason when the computer does not know how to go on."
+    },
+    {
+     "name": "mouse",
+     "sig": "mouse(x: number, y: number, seconds?: number | boolean, button?: 'left' | 'right' | 'middle'): Promise<void>",
+     "doc": "The real mouse goes to x, y in 0..1, and with seconds it presses there; true leaves the button down, false lets it go."
     },
     {
      "name": "move",
@@ -10451,6 +10466,11 @@
      "doc": ""
     },
     {
+     "name": "pad",
+     "sig": "pad(n?: number, make?: 'xbox' | 'playstation' | 'nintendo'): PilotPad",
+     "doc": "A real controller, 0 to 3, plugged in when it is first named. Without a make it is one of Xbox."
+    },
+    {
      "name": "picture",
      "sig": "picture(name: string, o?: { size?: [number, number] }): Promise<void>",
      "doc": "Saves the picture without the display as assets/<name>.jpg of the game, for level cards: image: 'name'."
@@ -10458,12 +10478,17 @@
     {
      "name": "press",
      "sig": "press(...actions: string[])",
-     "doc": "Presses actions for one step."
+     "doc": "Presses actions for one step; 'pause' opens the pause menu, or closes it."
     },
     {
      "name": "read",
      "sig": "read(...answers: (number | string)[]): Promise<string[]>",
-     "doc": "Reads a conversation to its end and gives its lines. Each answer is for one question: its number from 0, or its text. Stops at a question without one."
+     "doc": "Reads a conversation to its end, or a paper that is open, and gives its lines. Each answer is for one question: its number from 0, or its text. Stops at a question without one."
+    },
+    {
+     "name": "real",
+     "sig": "real(seconds?: number): Promise<void>",
+     "doc": "Lets real time pass, for what the page does by the clock on the wall: loading, setTimeout, a loop of its own. The game goes on meanwhile."
     },
     {
      "name": "release",
@@ -10491,6 +10516,11 @@
      "doc": "Taps the nearest thing with a tag, a place in the world, or the screen at x, y in 0..1."
     },
     {
+     "name": "touch",
+     "sig": "touch(x: number, y: number, seconds?: number): Promise<void>  or  touch(x: number, y: number, stays: true): Promise<PilotFinger>",
+     "doc": "A real finger at x, y in 0..1 for some seconds; true leaves it there and gives it back. Only with a device that has a touch screen."
+    },
+    {
      "name": "until",
      "sig": "until(fn: () => any, timeout?: number, what?: string): Promise<boolean>",
      "doc": "Lets time pass until fn() is true; fails after timeout seconds of game time."
@@ -10498,7 +10528,7 @@
     {
      "name": "use",
      "sig": "use(tag: any, action?: string): Promise<void>",
-     "doc": "Walks to a thing and uses it; what needs holding is held."
+     "doc": "Walks to a thing and uses it; what needs holding is held. Fails when the hand gets hold of something else."
     },
     {
      "name": "view",
@@ -10511,9 +10541,66 @@
      "doc": ""
     },
     {
+     "name": "wheel",
+     "sig": "wheel(notches?: number): Promise<void>",
+     "doc": "Rolls the mouse wheel: 1 is one notch away from oneself."
+    },
+    {
      "name": "who",
      "sig": "who: number",
      "doc": "Which player the script steers. 0 is the first, 1 the second."
+    }
+   ]
+  },
+  "PilotFinger": {
+   "file": "engine/test.d.ts",
+   "doc": "A finger that stays on the screen: const f = await t.touch(0.2, 0.8, true).",
+   "members": [
+    {
+     "name": "to",
+     "sig": "to(x: number, y: number, seconds?: number): Promise<void>",
+     "doc": "Moves to x, y in 0..1 within some seconds."
+    },
+    {
+     "name": "up",
+     "sig": "up(): Promise<void>",
+     "doc": ""
+    }
+   ]
+  },
+  "PilotPad": {
+   "file": "engine/test.d.ts",
+   "doc": "One controller of a script: await t.pad(0).press('cross').",
+   "members": [
+    {
+     "name": "hold",
+     "sig": "hold(button: string, value?: number)",
+     "doc": "Holds it, a trigger also part of the way: hold('r2', 0.5)."
+    },
+    {
+     "name": "look",
+     "sig": "look(x?: number, y?: number)",
+     "doc": "The right stick: x right, y up."
+    },
+    {
+     "name": "move",
+     "sig": "move(x?: number, y?: number)",
+     "doc": "The left stick: x right, y forward. It stays there."
+    },
+    {
+     "name": "press",
+     "sig": "press(button: string, seconds?: number): Promise<void>",
+     "doc": "Presses a button for some seconds, by its name on any make: 'a' or 'cross', 'rt' or 'r2', 'start' or 'options', 'up'."
+    },
+    {
+     "name": "release",
+     "sig": "release(...buttons: string[])",
+     "doc": "Lets go of these, or of everything, the sticks too."
+    },
+    {
+     "name": "unplug",
+     "sig": "unplug(): Promise<void>",
+     "doc": ""
     }
    ]
   },
