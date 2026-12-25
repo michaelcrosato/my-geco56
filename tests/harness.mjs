@@ -5,6 +5,8 @@ import { after } from 'node:test'
 import { buildGame, ROOT } from '../tools/build.mjs'
 import { browser, closeBrowser, openGame } from '../tools/browser.mjs'
 let n = 0
+/** MOTION=look node --test tests/hero.test.mjs plays any test with the new look in place of today's, MOTION=rules with the new rules, MOTION='rules look' with both. */
+const HALVES = process.env.MOTION ? { motion: process.env.MOTION } : {}
 const dirs = []
 after(async () => { await closeBrowser(); for (const d of dirs) fs.rmSync(d, { recursive: true, force: true }) })
 /**
@@ -20,7 +22,7 @@ export async function play(body, { config = '', imports = '', before = '', devic
   fs.writeFileSync(path.join(dir, 'main.ts'), /\bgame\s*\(/.test(body) ? body : `import { game, vec, deg, THREE, Entity${imports ? ', ' + imports : ''} } from 'geco'\n${before && before + '\n'}game({ title: 'Test ${n}', ${config ? config + ',' : ''} play(g) {\n${body}\n} })\nvoid vec; void deg; void THREE; void Entity\n`)
   for (const [f, data] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), data) }
   const slow = sees && (await browser()).gpu === 'software' // the processor draws: in a small window, if any will do
-  const built = await buildGame({ dir, entry: path.join(dir, 'main.ts'), name: 'test' }), s = await openGame(built, { device, page: page ?? (slow && !device ? { width: 480, height: 270 } : undefined), live, sees, blind, tool: { quality: 'low', scene: 'play', ...tool } })
+  const built = await buildGame({ dir, entry: path.join(dir, 'main.ts'), name: 'test' }), s = await openGame(built, { device, page: page ?? (slow && !device ? { width: 480, height: 270 } : undefined), live, sees, blind, tool: { quality: 'low', scene: 'play', ...HALVES, ...tool } })
   // A game that did not start says why as soon as a test wants something of it. Tests about mistakes only read errors().
   const alive = async () => { if (s.state !== 'ready') throw new Error(`The test game did not start: ${s.state}\n${(await s.problems()).map((p) => p.text).join('\n')}`) }
   return {

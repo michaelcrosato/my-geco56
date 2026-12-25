@@ -6,10 +6,10 @@ import { play } from './harness.mjs'
 
 /**
  * An empty place, a hero in its middle who looks along +Z, and the game's code. who is his model, hero more of his options as text.
- * motion: 'look', 'rules' or 'rules look' tries the new halves in place of today's. g.state.hero is he, also for keys().
+ * motion: 'look', 'rules' or 'rules look' tries the new halves in place of today's (MOTION=look in front of node does so for every test). g.state.hero is he, also for keys().
  */
-export async function lawn(code = '', { who = 'adventurer_f', hero = '', controls = ['jump', 'crouch', 'roll', 'dash', 'sprint', 'interact', 'attack', 'block'], config = '', motion = '', tool, ...more } = {}) {
-  return play(`g.plane({ size: [400, 0, 400], mat: 'olive' }); const hero: any = g.state.hero = g.character('${who}', { pos: [0, 0], control: true, camera: { mode: 'third', yaw: 0 }, ${hero} })\n${code}`, { config: `controls: ${JSON.stringify(controls)}${config && ', ' + config}`, tool: { motion, ...tool }, ...more })
+export async function lawn(code = '', { who = 'adventurer_f', hero = '', controls = ['jump', 'crouch', 'roll', 'dash', 'sprint', 'interact', 'attack', 'block'], config = '', motion, tool, ...more } = {}) {
+  return play(`g.plane({ size: [400, 0, 400], mat: 'olive' }); const hero: any = g.state.hero = g.character('${who}', { pos: [0, 0], control: true, camera: { mode: 'third', yaw: 0 }, ${hero} })\n${code}`, { config: `controls: ${JSON.stringify(controls)}${config && ', ' + config}`, tool: { ...(motion && { motion }), ...tool }, ...more })
 }
 
 /** How far the stick is pushed, and which way, in radians to the left. */
@@ -36,8 +36,8 @@ const film = async (g, { parts, fps, slow }) => {
   const h = g.state.hero, out = { fps, steps: [], frames: [], events: [] }, STEP = 1 / 60, i = g.player.input, B = h.rig.bones, info = h.rig.info?.bones ?? {}, bone = (n) => h.anim.bones[B[n] ?? h.rig.index.get(info[n]) ?? h.rig.index.get(n) ?? -1]
   const names = Object.fromEntries(['hips', 'chest', 'head', 'armL', 'armR', 'forearmL', 'forearmR', 'handL', 'handR', 'thighL', 'thighR', 'calfL', 'calfR', 'footL', 'footR', 'ballL', 'ballR'].map((n) => [n, bone(n) ?? bone(n.replace(/^ball([LR])$/, (_, s) => 'ball_' + s.toLowerCase()))]).filter(([, b]) => b)); out.names = Object.keys(names)
   const r = (x) => Math.round(x * 1e5) / 1e5, V = h.pos.constructor, say = g._emit; g._emit = function (event, e, a) { if (e === h) out.events.push([r(g.time), event, typeof a === 'object' && a ? a.id ?? a.amount ?? null : a ?? null]); return say.call(this, event, e, a) }
-  // Where a point is on the ground he stands on, which may move, and how high over it.
-  const over = (p) => { const on = h.mover.ground, y = g.physics.ground(p.x, p.z, p.y + 0.5, h)?.y ?? -Infinity; let x = p.x, z = p.z; if (on) { const c = Math.cos(on.yaw), s = Math.sin(on.yaw); x -= on._ob.position.x; z -= on._ob.position.z; [x, z] = [x * c - z * s, x * s + z * c] } return [r(x), r(z), r(p.y - y)] }
+  // Where a point is on what he stands on, and how high over it. That may move: it is drawn between two steps, and the physics has it at the end of the second.
+  const over = (p) => { const on = h.mover.ground, hit = g.physics.ground(p.x, p.z, p.y + 0.5, h), y = (hit?.y ?? -Infinity) + (on && hit?.entity === on ? on._ob.position.y - on.pos.y : 0), at = on ? p.clone().sub(on._ob.position).applyQuaternion(on._ob.quaternion.clone().invert()) : p; return [r(at.x), r(at.z), r(p.y - y)] }
   const shoot = (t) => { h._ob.updateWorldMatrix(true, true); const joints = Object.values(names).map((b) => { const m = b.matrixWorld.elements; return [r(m[12]), r(m[13]), r(m[14])] }), feet = ['ballL', 'ballR'].map((n) => over(new V(...(joints[out.names.indexOf(n)] ?? joints[out.names.indexOf(n.replace('ball', 'foot'))])))); out.frames.push({ t: r(t), at: h._ob.position.toArray().map(r), yaw: r(h.yaw), on: h.grounded, joints, feet, seen: h._look.seen ? JSON.parse(JSON.stringify(h._look.seen)) : null }) }
   let push = 0, way = 0, sprint = false, acc = 0; const held = new Set(), frame = (dt, draw = true) => { g._frame(dt, acc / STEP, draw); shoot(g.time + acc) }; frame(1 / fps)
   for (const p of parts) {

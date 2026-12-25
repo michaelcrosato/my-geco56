@@ -84,12 +84,14 @@ test('a game may drive the skeleton of a model of its own with our tables', asyn
 })
 
 // ---- the recorded runs ----
-const again = process.env.RECORD, half = (list, other) => list.findIndex((x, i) => x !== other[i])
+// With MOTION=rules in front of node the new rules play them, and only what others can tell has to be the same; with MOTION=look the picture is another anyway.
+const again = process.env.RECORD, NEW = process.env.MOTION ?? '', from = (list, other) => list.findIndex((x, i) => x !== other[i]), when = (i) => (i / 2).toFixed(1)
 for (const name of Object.keys(RUNS)) test(`recorded run: ${name}`, async () => {
-  const now = await run(name); assert.deepEqual(now.errors, [], 'the run itself makes mistakes'); const { rules, look, way } = now
-  if (again && (again === 'all' || again.split(',').includes(name))) { write(name, { rules, look, way }); return }
+  const now = await run(name); assert.deepEqual(now.errors, [], 'the run itself makes mistakes'); const { rules, face, look, way } = now, meant = `\n  If that is meant: RECORD=${name} node --test tests/motion-face.test.mjs`
+  if (again && (again === 'all' || again.split(',').includes(name))) { write(name, { rules, face, look, way }); return }
   const old = written()[name]; assert.ok(old, `There is no record of it. RECORD=${name} writes one.`)
-  const i = half(rules, old.rules); assert.equal(i, -1, `Its rules come out differently from ${(i / 2).toFixed(1)} s on. The hero is at ${way[i]}, he was at ${old.way[i]}.\n  If that is meant: RECORD=${name} node --test tests/motion-face.test.mjs`)
-  const k = half(look, old.look); assert.equal(k, -1, `The same rules, but another picture from ${(k / 2).toFixed(1)} s on. If that is meant: RECORD=${name}`)
-  if (RUNS[name].dry) { const dry = await run(name, { dry: true }); const j = half(dry.rules, old.rules); assert.equal(j, -1, `Without pictures the same run goes another way from ${(j / 2).toFixed(1)} s on: something drawn leaks into the rules.`) }
+  const i = from(face, old.face); assert.equal(i, -1, `It comes out differently from ${when(i)} s on. The hero is at ${way[i]}, he was at ${old.way[i]}.${meant}`)
+  if (!/rules/.test(NEW)) { const k = from(rules, old.rules); assert.equal(k, -1, `Everybody goes where they went, but the rules are another inside from ${when(k)} s on: a clock, a lock, what plays.${meant}`) }
+  if (!NEW) { const k = from(look, old.look); assert.equal(k, -1, `The same rules, but another picture from ${when(k)} s on.${meant}`) }
+  if (RUNS[name].dry) { const dry = await run(name, { dry: true }), j = from(dry.rules, rules); assert.equal(j, -1, `Without pictures the same run goes another way from ${when(j)} s on: something drawn leaks into the rules.`) }
 })
