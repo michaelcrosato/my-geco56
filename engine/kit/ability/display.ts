@@ -8,6 +8,7 @@ import type { Effect } from '../../fx/effects'
 import type { Decal } from '../../fx/decals'
 import type { Entity } from '../../core/entity'
 import type { Hud } from '../../ui/hud'
+import type { CameraRig } from '../../render/camera'
 import { clamp, damp, fxRng, toColor, yawOf } from '../../core/math'
 import { cue, dress, type Round, type TouchButtonOptions } from '../../input/touch'
 import { radiusOf } from '../../ai/body'
@@ -30,7 +31,7 @@ const winding = (seconds: number): RecipeOptions => ({ volume: 0.2, layers: [{ w
 interface Cell extends Round { box: HTMLElement }
 interface Row { c: Caster; hud: Hud; cells: Map<string, Cell> }
 /** What is seen of one who aims. */
-interface Sight { aim: Aiming; main: Decal; reach?: Decal; feet: Map<Entity, Decal>; at: Vector3; yaw: number; ok: boolean; /** Light on its rim, and how much of it. */ wall?: Mesh; k: { value: number }; /** The camera leans over to it, until this is called. */ lean?: () => void; had?: Entity | 'place'; color: Color; pin?: HTMLElement; hud?: Hud; html: string }
+interface Sight { aim: Aiming; main: Decal; reach?: Decal; feet: Map<Entity, Decal>; at: Vector3; yaw: number; ok: boolean; /** Light on its rim, and how much of it. */ wall?: Mesh; k: { value: number }; /** The camera leans over to it, until this is called. */ lean?: () => void; /** The camera that looks over his shoulder meanwhile, so that he does not stand before it. */ over?: CameraRig; had?: Entity | 'place'; color: Color; pin?: HTMLElement; hud?: Hud; html: string }
 interface Wind { a: PlayerAbility; fx?: Effect; sound?: { stop(fade?: number): void }; full: boolean; next: number; big: number }
 /** All dials of one body on one display: in a corner of it, or over the head. */
 interface Bunch { hud: Hud; el: HTMLElement; over: boolean; dials: Map<Power, HTMLElement> }
@@ -110,7 +111,7 @@ export class Display {
   }
 
   // ---- the mark ----
-  private fade(s: Sight) { s.lean?.(); s.wall?.removeFromParent(); s.main.remove(0.16); s.reach?.remove(0.16); for (const d of s.feet.values()) d.remove(0.16); s.pin?.remove() }
+  private fade(s: Sight) { s.lean?.(); if (s.over && !s.over.rival) s.over.duel = 0; s.wall?.removeFromParent(); s.main.remove(0.16); s.reach?.remove(0.16); for (const d of s.feet.values()) d.remove(0.16); s.pin?.remove() }
   private sight(c: Caster, dt: number) {
     const { g } = this, { aim, p } = c, { mine } = c; let s = this.sights.get(c); if (s && s.aim !== aim) { this.fade(s); this.sights.delete(c); s = undefined } if (!aim) return
     const round = aim.shape === 'circle', wide = round ? aim.r : aim.shape === 'line' ? aim.w / 2 : aim.half > 1.5 ? aim.r : aim.r * Math.sin(aim.half) + 0.1, level = p.camera.mode === 'third' || p.camera.mode === 'first'
@@ -125,6 +126,7 @@ export class Display {
     main.pos.y += 0.25; main._deep = Math.max(1.4, aim.r * 0.4); g.fx.system.decals.settle(main); main._b = c.now?.o.charge ? c.now.charge : 0
     // Seen from above the camera leans over to it, so that a narrow picture shows it too. Not for a mouse: the place under it would run away.
     const lean = mine && !!aim.who && !back && /^(top|iso)$/.test(p.camera.mode) && (aim.by !== 'point' || p.device === 'touch'); if (lean !== !!s.lean) { s.lean?.(); s.lean = lean ? p.camera.hint({ at: [0, 0, 0], r: 1e5, look: at, share: 0.35 }) : undefined }
+    if (mine && p.camera.mode === 'third') (s.over = p.camera).duel = 1
     if (s.wall) { s.wall.position.set(at.x, at.y - 0.15, at.z); s.wall.scale.set(aim.r, clamp(aim.r * 0.4, 0.6, 1.2), aim.r); s.k.value = damp(s.k.value, 1, 14, dt) * main.opacity }
     if (s.reach) { s.reach.pos.copy(aim.who ? seenAt(aim.who) : aim.start); s.reach.pos.y += 0.25; s.reach._deep = 2.5; g.fx.system.decals.settle(s.reach) }
     if (aim.ok !== s.ok) { s.ok = aim.ok; if (!aim.ok && mine) p.input.rumble(0.12, 0.05) } main.color.lerp(aim.ok ? s.color : NO, 1 - Math.exp(-18 * dt)); main.opacity = damp(main.opacity, back ? 0.2 : 1, 20, dt)

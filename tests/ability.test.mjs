@@ -99,7 +99,9 @@ test('a finger: pulled out of the button it aims, back on the button it means ne
   await t.down(1, x, y); await steps(s, 20); await s.page.evaluate(() => dispatchEvent(new Event('blur'))); await steps(s, 3); assert.deepEqual(await log(s), []); await fine(s)
   // Over the shoulder an upright phone shows little of what lies to the side: a mark that is pulled to the rim takes the view along, one before the hero does not.
   const u = await play(YARD().replace("'top'", "'third'"), { config: CONTROLS, device: 'portrait' }), f = await fingers(u); await u.run(0.5); const b = await thumb(u, 'slam'), yaw = () => u.eval((g) => g.camera.yaw), turn = async (dx, dy) => { const was = await yaw(); await f.down(1, b[0], b[1]); await steps(u, 4); await f.move(1, b[0] + dx, b[1] + dy); for (let i = 0; i < 20; i++) await steps(u, 3); const d = await yaw() - was; await f.up(1); await u.run(4.2); return d }
-  near(await turn(0, -60), 0, 0.02, 'ahead'); const left = await turn(-70, 0); assert.ok(left > 0.25 && left < 1.6, `${left} to the left`); await fine(u)
+  near(await turn(0, -60), 0, 0.02, 'ahead'); const left = await turn(-70, 0); assert.ok(left > 0.25 && left < 1.6, `${left} to the left`)
+  // The camera looks over his shoulder meanwhile, and only meanwhile.
+  await f.down(1, b[0], b[1]); await steps(u, 12); assert.equal(await u.eval((g) => g.camera.duel), 1); await f.up(1); await u.run(0.4); assert.equal(await u.eval((g) => g.camera.duel), 0); await fine(u)
 })
 
 test('a controller: the hero stands while the stick moves the mark; letting go strikes, the button beside it means never mind', async () => {

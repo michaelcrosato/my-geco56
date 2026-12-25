@@ -134,9 +134,9 @@ export class Caster {
   private brace(k: number) {
     const e = this.who as any, a = this.now; if (!e || !a) return; const beast = typeof e.charge === 'function', { pose, charge, pace = 0.6 } = a.o
     if (charge && k > 0.1) { if (!this.heavy) { this.heavy = true; e.mod('$wind', { speed: beast && pose === undefined ? pace / 0.35 /* who crouches is slow already */ : pace }) } if (beast && pose === undefined) { e.charge(k); this.rise = () => e.charge(0) } }
-    // People bend their knees and clench their fists. On the way only the upper half of them does.
+    // People bend their knees and clench their fists. On the way, and in the air, only the upper half of them does.
     if (pose === false || pose === undefined && (beast || !charge || this.t < 0.12)) return; const move = pose ?? GATHER.find((m) => e.can?.(m)); if (!move || !e.play) return
-    const strides = !beast && Math.hypot(e.vel.x, e.vel.z) > (this.strides ? 0.7 : 1.5); if (move === this.posed && strides === this.strides) return
+    const strides = !beast && (e.grounded === false || Math.hypot(e.vel.x, e.vel.z) > (this.strides ? 0.7 : 1.5)); if (move === this.posed && strides === this.strides) return
     this.rise?.(); this.posed = move; this.strides = strides; const { action } = e.play(move, { loop: true, upper: strides ? pose ? 0.9 : 0.5 : 0, fade: 0.14 }) ?? {}; this.rise = () => action && e.anim ? e.anim.stop(action, 0.12) : e.stop?.(beast ? move : 0.12)
   }
   private relax() { const e = this.who as any, { rise } = this; this.rise = undefined; this.posed = ''; this.strides = false; if (this.heavy) { this.heavy = false; e.mod('$wind', null) } if (e?.alive) rise?.() }
