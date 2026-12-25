@@ -74,7 +74,7 @@ export class Mission {
   /** From now on so many seconds are left, shown on a clock; after that it has failed. null stops the clock. */
   limit(seconds: number | null, why?: string): void {
     if (!this.on) return; if (seconds !== null && !(seconds > 0)) fail(`${this.at}: m.limit(${seconds}) is not possible.`, 'Give seconds: m.limit(90). m.limit(null) stops the clock.')
-    const { g, run } = this, id = `$mission${run.id}`; if (this.clock) g.hud.remove(id); this.clock = undefined; if (seconds === null) return; this.clock = { end: g.time + seconds, why: why ?? run.word('late') }; g.hud.timer(id, { from: seconds, label: () => g.missions.now === run ? '' : this.name })
+    const { g, run } = this, id = `$mission${run.id}`; if (this.clock) g.hud.remove(id); this.clock = undefined; if (seconds === null) return; this.clock = { end: g.time + seconds, why: why ?? run.word('late') }; if (!(g as { challenge?: unknown }).challenge /* that shows a clock of its own */) g.hud.timer(id, { from: seconds, label: () => g.missions.now === run ? '' : this.name })
   }
   /** It has failed as soon as test() is true: m.fail(() => van.hp <= 0, 'The van is wrecked.'). Gives back a function that ends this rule. Or at once, for a reason: m.fail('They have seen you.'). When everybody who plays is dead it fails by itself. */
   fail(test: () => unknown, why: string): () => void

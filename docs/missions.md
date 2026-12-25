@@ -1,5 +1,5 @@
 # Missions, the way there, lessons
-> `await g.mission('Night delivery', async (m) => { … })` is plain code that waits. `g.guide(van)` shows where to go, `g.lessons([…])` teaches how.
+> A quest is plain code that waits: `await g.mission('Night delivery', async (m) => { … })`. `g.guide(van)` shows where to go, `g.lessons([…])` teaches how.
 
 ```ts
 import { game } from 'geco'
