@@ -66,7 +66,7 @@ function trod(b: Body) {
 export const PEOPLE: Ways = {
   crisp, bound: (b) => b.slip > 0 || !!b.e.burst || !!b.e.swimming || wet(b), afloat: (b) => !!b.e.swimming, swim: [0.52, 0.75], landed, trod, jolt: (b, kind, power, x, y, z) => (b.e as Character).cues.jolt(kind, power, x, y, z),
   roll: (b) => { const c = b.e as Character; c.dash({ move: 'roll', seconds: 0.55, speed: Math.max(7.5, c.speed * 1.45), safe: 0.4, drag: 1.1 }) },
-  slam: (b) => { const c = b.e as Character; c.cues.jolt('pound', 1.3, 0, 30); c.play('pound_land', { fade: 0.03 }) },
+  slam: (b) => { const c = b.e as Character; c.cues.jolt('pound', 1.3, 0, 30); if (!b.flows) c.play('pound_land', { fade: 0.03 }) /* else his landing shows it */ },
   again: (b) => { const c = b.e as Character; if (c.can('roll')) c.play('roll', { seconds: 0.5, fade: 0.08 }) },
 }
 

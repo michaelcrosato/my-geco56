@@ -180,6 +180,16 @@ test('round the Playground and back, over grass, hill, chute and lip and under t
   } assert.deepEqual(s.errors(), []); await s.close()
 })
 
+test('flights end on the ground: after a hop, a fall from four and from ten metres and a crash, feet come down where the floor is, no knee goes into it, and nothing leaps', async () => {
+  for (const [name, keys, high] of [['a hop', 'wait 0.2, jump 0.03, until land, stop 0.5', 0], ['a jump at a run', 'run 0.6, jump 0.3, until land, run 0.5', 0], ['four metres', 'run 0.62, stop 1.6', 4], ['four metres, rolling', 'run 1.6', 4], ['ten metres', 'run 0.6, stop 2', 10], ['a crash', 'run 0.4, jump 0.3, wait 0.1, crouch 0.2, until land, stop 0.8', 0]]) {
+    const s = await bare(`g.plane({ size: [400, 0, 400], mat: 'olive' }); ${high ? `g.box({ pos: [0, ${high / 2}, 0], size: [6, ${high}, 6] });` : ''} g.state.hero = g.character('adventurer_f', { pos: [0, ${high}, 0], skills: true, control: true, camera: { mode: 'third', yaw: 0 } })`, { config: `controls: ['jump', 'crouch', 'roll', 'dash', 'sprint', 'interact', 'attack', 'block'], assets: ${JSON.stringify(CLIPS)}`, tool: { quality: 'high' } }), { frames } = await film(s, keys); let flew = false
+    for (let k = 12; k < frames.length; k++) {
+      const [A, B, C] = [frames[k - 2], frames[k - 1], frames[k]].map((f) => f.joints), f = frames[k], fast = most([3, 4, 11, 12].map((j) => far(C[j].map((x, i) => x - C[0][i]), B[j].map((x, i) => x - B[0][i])) * 60)), jerk = most(C.map((c, j) => Math.hypot(...[0, 1, 2].map((i) => A[j][i] - 2 * B[j][i] + c[i])) * 3600)), low = most([9, 10].map((j) => f.at[1] - C[j][1])), say = `${name}, ${f.t.toFixed(2)} s, ${f.move}: ${fast.toFixed(0)} m/s, ${jerk.toFixed(0)} m/s2, a sole ${(f.under * 100).toFixed(1)} cm and a knee ${(low * 100).toFixed(1)} cm under the ground`
+      flew ||= f.on === 'air'; assert.ok(fast < 24 && jerk < (name === 'a crash' ? 2700 /* thirty metres a second, there and gone at once */ : 2000) && f.under < 0.01 && (f.on !== 'ground' || low < 0.02), say)
+    } assert.ok(flew && frames.at(-1).on === 'ground', name); assert.deepEqual(s.errors(), []); await s.close()
+  }
+})
+
 test('care goes to the played one, the six nearest and twelve more; a device that has to save gives everybody else less', async () => {
   const s = await lawn(), { careFor } = globalThis.__body, crowd = Array.from({ length: 40 }, (_, i) => ({ id: i + 1, player: i === 20 ? {} : undefined })), way = (i) => i === 20 ? 50 : 1 + (i * 7 % 40) * 0.42, frame = (weak) => crowd.map((c, i) => careFor(c, way(i), weak)), count = (l) => [0, 1, 2, 3].map((k) => l.filter((x) => x === k).length)
   frame(false); const l = frame(false); assert.equal(l[20], 0, 'whom somebody plays, however far'); assert.deepEqual(count(l), [7, 12, 21, 0]); for (const [i, a] of l.entries()) for (const [j, b] of l.entries()) if (i !== 20 && j !== 20 && way(i) < way(j)) assert.ok(a <= b, 'nearer is not less')

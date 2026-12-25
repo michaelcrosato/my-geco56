@@ -160,14 +160,14 @@ export class Limbs {
   /** Forgets where everything was. */
   clear() { for (const f of this.feet) f.clear(); for (const h of this.hands) h.clear(); this.help.set(0, 0, 0); this.sway.set(0, 0, 0); this.low = this.sunk = this.sinks = this.ahead = this.steep = 0; this.marks = 0; this.tick = -1; this.blank = true }
 
-  /** Lowers the hips once for all four, then heel, reach, wrist. alpha: how far the picture is between the step before and this one. */
-  solve(p: BodyPose, now: Cue, dt: number, care: Care, alpha = 1) {
-    if (now.still && now.tick !== this.tick || care > 1) { if (!this.blank) this.clear(); if (care > 2 || care > 1 && (now.on !== 'ground' || now.floor.out.y > 0.996)) return } const { blank } = this; this.blank = false
+  /** Lowers the hips once for all four, then heel, reach, wrist. alpha: how far the picture is between the step before and this one; on: what he is on by then, for he may land only at the end of it. */
+  solve(p: BodyPose, now: Cue, dt: number, care: Care, alpha = 1, on = now.on) {
+    if (now.still && now.tick !== this.tick || care > 1) { if (!this.blank) this.clear(); if (care > 2 || care > 1 && (on !== 'ground' || now.floor.out.y > 0.996)) return } const { blank } = this; this.blank = false
     const { m, turn, feet } = this; m.fromArray(p.at).decompose(this.at, turn, _a); this.s = _a.y; this.undo.copy(m).invert(); _a.copy(AHEAD).applyQuaternion(turn); this.yaw = Math.atan2(_a.x, _a.z); this.k = this.leg * this.s / 0.876
     if (care > 1) { this.blank = true; for (const f of feet) this.lie(f, p, now.floor.out); return }
     const v = flat(now.vel.x, now.vel.z), n = now.tick - this.tick; if (n) { const d = (now.phase - this.last + 1) % 1 * 60 / n; this.pace = n > 0 && n < 8 && d > 0 && d < 4 ? d : stepsAt(v, 1.78 * this.k) / 2; this.last = now.phase; this.tick = now.tick; this.stood = n === 1 && !blank ? this.stands : now.pos.y; this.stands = now.pos.y }
     this.phase = (now.phase - (1 - alpha) * this.pace / 60 + 1) % 1; this.falls = p.gait?.ahead; this.stand = p.gait?.stand ?? down(v / Math.sqrt(this.k))
-    const mode = now.on !== 'ground' ? FREE : now.body.move.look.feet === 'free' ? SLIDE : now.going ? GAIT : v > (feet[0].mode === SLIDE ? 0.6 : 1.2) * this.k ? SLIDE : STAND, [L, R] = feet; { const y = lerp(this.stood, this.stands, alpha), low = now.on === 'ground' && Math.abs(y - this.at.y) < 0.5 * Math.max(1, this.k) ? y - this.at.y : 0; this.root.copy(this.at).setY(this.at.y + low); const w = 20, e = Math.exp(-w * dt), to = mode === GAIT ? low : 0, d = this.sunk - to, q = this.sinks + w * d; this.sunk = to + (d + q * dt) * e; this.sinks = (this.sinks - w * q * dt) * e }
+    const mode = on !== 'ground' ? FREE : now.body.move.look.feet === 'free' ? SLIDE : now.going ? GAIT : v > (feet[0].mode === SLIDE ? 0.6 : 1.2) * this.k ? SLIDE : STAND, [L, R] = feet; { const y = lerp(this.stood, this.stands, alpha), low = on === 'ground' && Math.abs(y - this.at.y) < 0.5 * Math.max(1, this.k) ? y - this.at.y : 0; this.root.copy(this.at).setY(this.at.y + low); const w = 20, e = Math.exp(-w * dt), to = mode === GAIT ? low : 0, d = this.sunk - to, q = this.sinks + w * d; this.sunk = to + (d + q * dt) * e; this.sinks = (this.sinks - w * q * dt) * e }
     const n0 = now.floor.out; this.hill = -(n0.x * now.vel.x + n0.z * now.vel.z) / Math.max(0.3, n0.y); if (mode !== GAIT) this.steep = 0
     // Uphill his feet come down further ahead of him, downhill nearer: so both legs reach.
     const grade = v > 0.3 ? clamp(this.hill / v + this.steep, -1, 1) : 0; this.ahead = damp(this.ahead, 0.47 * this.k * grade / (1 + grade * grade), 10, dt)

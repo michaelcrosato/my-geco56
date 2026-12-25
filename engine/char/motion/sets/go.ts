@@ -47,7 +47,7 @@ export const go: MoveSet = {
     least: 0.8, tall: 0.5, beats: { over: 0.22, foot: 0.16, up: 0.07 }, open: 'up', cut: { jump: 'foot', roll: 'foot', dash: 'foot' }, begin: (b: Body) => b.ways.rolls?.(b), step: (b) => b.glide(pushed(b as Body) ? 0 : 12, 0.6), then: { left: 'fall' },
     look: { clip: 'roll', cut: { over: [0.4, 0.55], foot: [0.55, 0.78], up: [0.78, 1] }, hips: 'clip', feet: 'free' } },
   land_hard: { of: 'go', like: 'stand', say: 'Land from up high without the stick.', starts: { world: 'ground' }, when: (b: Body) => b.hard < 1 ? 'a soft landing' : undefined,
-    keep: 0.3, beats: { down: 0.12, up: 0.18 }, open: 'up', cut: { jump: 0, roll: 0, dash: 0 }, begin: (b: Body) => { if (b.hard > 1.7) b.body.stretch = 1.5 }, step: (b) => b.glide(30), then: { left: 'fall' }, look: { clip: 'land_hero', cut: [0, 0.25] } },
+    keep: 0.3, beats: { down: 0.12, up: 0.18 }, open: 'up', cut: { jump: 0, roll: 0, dash: 0 }, begin: (b: Body) => { if (b.hard > 1.7) b.body.stretch = 1.5 }, step: (b) => b.glide(30), then: { left: 'fall' }, look: { clip: 'land_hero', cut: [0, 0.25], feet: 'free' } },
   roll: { of: 'go', like: 'dash', say: '[roll] on the ground.', starts: { roll: ['ground', 'down'] }, least: 1.15, tall: 0.5, safe: [0, 0.38], beats: { over: 0.22, foot: 0.16, up: 0.07 }, open: 'up', cut: { jump: 'foot' },
     begin: (b: Body) => { aside(b); b.ways.rolls?.(b) }, step: (b) => b.glide(pushed(b as Body) ? 0 : 12, 0.4), then: { left: 'fall' },
     look: { clip: 'roll', cut: { over: [0.4, 0.55], foot: [0.55, 0.78], up: [0.78, 1] }, hips: 'clip', feet: 'free' } },
