@@ -7,15 +7,15 @@ import { Block, everything, kindOf, KINDS, resolve, type Field, type Flags, type
 
 /** A buffer in a shader: what it is in WGSL ('array<vec4f>'), and whether the shader writes to it. */
 export interface List { buffer: GPUBuffer; type: string; write?: boolean }
-export interface WorkOptions {
+export interface WorkSpec {
   name: string
-  /** WGSL with one function marked @compute @workgroup_size(…). Values are read as m.name, pictures as textureSampleLevel(name, nameS, uv, 0), lists by their names, and what every shader may read as g.name. */ code: string
+  /** WGSL with one compute function, workgroup size and all. Values are read as m.name, pictures as textureSampleLevel(name, nameS, uv, 0), lists by their names, and what every shader may read as g.name. */ code: string
   uniforms?: Uniforms; lists: Record<string, List>; flags?: Flags
 }
 const EYE = eyeValues()
 export class Work {
   readonly uniforms: Uniforms; private block: Block; private buffer: GPUBuffer; private pics: { u: { value: any }; type: string; stamp: number; soft: boolean }[]; private layout: GPUBindGroupLayout; private group?: GPUBindGroup; private pipe: GPUComputePipeline | null = null; /** What it was asked for and has not done yet. */ private groups?: [number, number, number]
-  constructor(readonly gpu: Gpu, readonly o: WorkOptions) {
+  constructor(readonly gpu: Gpu, readonly o: WorkSpec) {
     const u = this.uniforms = o.uniforms ?? {}, { device } = gpu, where = `The shader of "${o.name}"`, all = everything(o.code), named = (k: string) => new RegExp(`\\b${k}\\b`).test(all), visibility = GPUShaderStage.COMPUTE, values: Field[] = [], decl: string[] = [], entries: GPUBindGroupLayoutEntry[] = [{ binding: 0, visibility, buffer: {} }]; let at = 1
     const place = (what: string, e: Omit<GPUBindGroupLayoutEntry, 'binding' | 'visibility'>) => { decl.push(`@group(1) @binding(${at}) ${what};`); entries.push({ binding: at++, visibility, ...e }) }; this.pics = []
     for (const [name, x] of Object.entries(u)) {

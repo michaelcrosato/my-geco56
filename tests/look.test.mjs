@@ -14,6 +14,19 @@ test('grass and flowers reach every lens: an overhead camera far away sees the s
   }
 })
 
+test('with WebGPU the card grows the meadow: it draws only plants in sight, grass stays down where somebody walked, and a lost card takes nothing along', async () => {
+  const s = await play(`const w = g.state.w = g.world({ biome: 'meadow', size: 80, seed: 3, trees: 0, landmarks: false, water: false, paths: false }), y = g.groundAt(0, 14); g.camera.look([0, y + 1.7, 8], [0, y, 14], 58); g.box({ pos: [0, 14], size: [0.5, 1.7, 0.5], body: 'none', tag: 'walker' })`, { sees: true, page: { width: 240, height: 135 } })
+  const read = () => s.eval(async (g) => {
+    await __geco.run(0.1); const { device } = g.render.gpu, F = g.state.w.fields, take = async (from) => { const b = device.createBuffer({ size: from.size, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST }), e = device.createCommandEncoder(); e.copyBufferToBuffer(from, 0, b, 0, from.size); device.queue.submit([e.finish()]); await b.mapAsync(GPUMapMode.READ); return new Uint32Array(b.getMappedRange()) }
+    const grown = []; for (const f of F) { const a = await take(f.beds.argsOn); let t = 0; for (let i = 0; i < a.length; i += 5) t += a[i] / 3 * a[i + 1]; grown.push([t, f.triangles]) }
+    const map = await take(F[0].beds.sow.o.lists.trail.buffer); let down = 0; for (let i = 0; i < map.length; i += 2) if (map[i]) down++; return { grown, down }
+  })
+  const fair = ({ grown }) => { assert.ok(grown.every(([t]) => t > 0), `triangles of each kind: ${grown}`); const [t, about] = [0, 1].map((k) => grown.reduce((n, x) => n + x[k], 0)); assert.ok(t > about * 0.2 && t < about * 2, `${t} triangles drawn, about ${about} expected`) }
+  await s.eval((g) => { g.find('walker').grounded = true }); const a = await read(); fair(a); assert.ok(a.down > 4, `${a.down} points of the map lie down`)
+  await s.eval((g) => { const w = g.find('walker'); w.pos.x += 3; w._snap() }); const b = await read(); assert.ok(b.down > a.down * 1.5, `${b.down} after ${a.down}: what was trodden before still lies`)
+  await s.eval((g) => g.render.lose()); const c = await read(); fair(c); assert.ok(c.down > 4 && c.down < b.down); await s.close()
+})
+
 test('a tree behind the camera casts its shadow into the picture when the sun is low, and costs nothing at noon', async () => {
   const s = await play(`const w = g.state.w = g.world({ biome: 'desert', trees: 0, details: 0, landmarks: false, sky: false }); g.sky({ time: 'noon', weather: 'clear' }); g.scatter('oak', { count: 1, from: [0, 0], r: 0.1 })`, { tool: { quality: 'high' } })
   const cast = (time, off) => s.eval(async (g, [time, off]) => { g.sky.set({ time }, 0.01); await __geco.run(0.2); const p = g.render.sun.position, l = Math.hypot(p.x, p.z), x = -p.x / l, z = -p.z / l, y = g.groundAt(0, 0) + 2; g.camera.look([x * off, y, z * off], [x * 30, y - 1, z * 30], 60); await __geco.run(0.1); let n = 0; for (const q of g.state.w.plants.crowd.groups.values()) for (const m of q.shade.flatMap((l) => l.meshes)) if (m.visible) n = Math.max(n, m.count); return n }, [time, off])

@@ -63,5 +63,5 @@ fn dusted(c: vec3f, up: f32, grain: f32) -> vec3f {
 `)
 
 /** While modules move to WebGPU: the old names, for those whose shaders are not translated yet. The last of them takes this away. */
-export const NOISE_GLSL = '', COVER_GLSL = ''
+export const NOISE_GLSL = ''
 export class Pass { constructor(_g: Game, _frag: string, readonly uniforms: Record<string, { value: any }>) {} run(_to: unknown) {} dispose() {} }
