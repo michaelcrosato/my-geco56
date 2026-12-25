@@ -55,7 +55,7 @@ export class Poser implements Look {
   private readonly ways = new Map<string, Legs>(); private readonly named: unknown[] = []; /** Clips to be unpacked. */ private readonly soon: string[] = []
   /** Seconds he has been there and metres he has gone, counted in steps: what turns round by itself goes by them. */ private age = 0; private gone = 0; private went = 0; private readonly from = new Vector3()
   /** Speed upwards at which his move began, counted in steps too. */ private rose = 1; /** That of what is drawn. */ private up = 1; private still = -1; /** When he was drawn last, in seconds of the game. */ private drawn = 0; private perch_?: Perch
-  /** Radians that he aims down. */ private pitch = 0
+  /** Radians that he aims down. */ private pitch = 0; /** How far he is drawn off his place because he took the edge of a stair, on the last two steps. */ private edge0 = 0; private edge1 = 0
   /** Where he was drawn last, in the world; the move he was in, and the step on which that began. */ private readonly root = new Vector3(); private shown = ''; private began = -1; /** Metres a second that he was moved then beyond his own speed. */ private readonly drift = new Vector3()
 
   constructor(readonly c: Character) {
@@ -80,7 +80,7 @@ export class Poser implements Look {
     const { before, now } = this.c.cues; this.frame(before, now, 1, 0, 0); this.snap()
   }
   count(dt: number) {
-    if (this.old) { this.old.count(dt); return } const { c, from } = this; if (!c._ice) this.age += dt; if (this.soon.length) this.clips.get(this.soon.pop()!, true)
+    if (this.old) { this.old.count(dt); return } const { c, from } = this; this.edge0 = this.edge1; this.edge1 = c.mover.lift; if (!c._ice) this.age += dt; if (this.soon.length) this.clips.get(this.soon.pop()!, true)
     const x = c.pos.x - from.x, y = c.pos.y - from.y, z = c.pos.z - from.z, flat = Math.sqrt(x * x + z * z); from.copy(c.pos); this.went = flat + Math.abs(y) > 1 ? 0 : c.cues.now.on === 'hold' && Math.abs(y) > flat ? y : flat; this.gone += this.went; const { before, now } = c.cues; this.rose = this.rise(before, now); this.liked = this.gather(before, now)
   }
   /** Metres a second upwards with which the move of a record began. */
@@ -97,6 +97,8 @@ export class Poser implements Look {
   frame(before: Cue, now: Cue, alpha: number, dt: number, care: Care) {
     if (this.old) { this.old.frame(before, now, alpha, dt); return }
     if (now.still && now.tick !== this.still) { this.still = now.tick; this.snap() }
+    // His place is drawn between two steps, so the edge of a stair that he took in the last one is too. Else he would drop by all of it for one picture.
+    this.c.pivot.position.y = now.still ? this.edge1 : lerp(this.edge0, this.edge1, alpha)
     // Seconds of the game, not of the screen: in slow motion his joins and springs are slow too. Who has not been drawn for a while begins anew.
     const t = (now.tick + alpha) * STEP; dt = t - this.drawn; if (dt > 0.2) this.snap()
     const { c, pose: p, was, join, springs, limbs, body } = this, q = this.moment(before, now, alpha); this.find(before, now, q, this.lifted())
