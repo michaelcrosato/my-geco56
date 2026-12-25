@@ -104,7 +104,7 @@ export async function hub(game, flags = {}) {
 // ---- the package ----
 /** Three pictures of 1920 × 1440 for the wall: the title, and two moments of play that differ, out of the clips of attract mode, or as somebody plays who tries everything. */
 async function covers(b, dir, quality) {
-  const { need } = await import('./run.mjs'), { filmClip } = await import('./tour.mjs'), { change, empty } = await import('./sheet.mjs'), sharp = (await import('sharp')).default, size = { width: 960, height: 720, dpr: 2 }, open = (tool) => need(b, { page: size, tool: { lenient: true, quality, ...tool } }); let s = await open({})
+  const { need } = await import('./run.mjs'), { filmClip } = await import('./tour.mjs'), { change, empty } = await import('./sheet.mjs'), sharp = (await import('sharp')).default, size = { width: 960, height: 720, dpr: 2 }, open = (tool) => need(b, { page: size, tool: { hub: true, lenient: true, quality, ...tool } }); let s = await open({})
   try {
     await s.pilot('async (t) => { await t.wait(2.5); await t.shot("title") }', { limit: 200 }); const title = s.shots[0], names = await s.page.evaluate(() => window.attract?.clips ?? []); for (const n of names.slice(0, 3)) await filmClip(s, n, names.length > 1 ? [0.55] : [0.3, 0.75]); let play = s.shots.slice(1)
     if (play.length < 2) { await s.close(); s = await open({ scene: 'play' }); await s.pilot('async (t) => { for (const n of [3, 9]) { if (t.explore) await t.explore({ seconds: n }).catch(() => {}); else await t.mash(n); await t.shot("play") } }', { limit: 300 }); play = [...play, ...s.shots] }
