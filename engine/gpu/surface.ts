@@ -221,7 +221,7 @@ struct Out { @location(0) color: vec4f, @builtin(sample_mask) mask: u32 }
   }
 #endif
   //!worn
-#if !NO_COVER
+#if COVER && !NO_COVER
   s = covered(s, spot, vec3f($KEEP_SNOW, $KEEP_WET, $KEEP_FLAT));
 #endif
   //!ready

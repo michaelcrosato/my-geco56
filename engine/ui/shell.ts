@@ -168,6 +168,7 @@ const WORDS = {
   play: 'Play', how: 'How to play', settings: 'Settings', credits: 'Credits', paused: 'Paused', resume: 'Resume', restart: 'Restart', quit: 'Quit to title', next: 'Next', again: 'Play again', retry: 'Try again', continue: 'Continue', kept: 'Checkpoint', menu: 'Menu', won: 'Victory!', lost: 'Game over', back: 'Back', select: 'Select',
   modes: 'Choose a mode', levels: 'Choose a level', sound: 'Sound', all: 'Volume', music: 'Music', effects: 'Effects', voices: 'Voices', controls: 'Controls', look: 'Look speed', invert: 'Invert up and down', picture: 'Picture', quality: 'Quality', brightness: 'Brightness', shake: 'Screen shake', text: 'Text size', fullscreen: 'Full screen', game: 'Game', on: 'On', off: 'Off',
   by: 'Killed by {who}', auto: 'Auto', low: 'Low', medium: 'Medium', high: 'High', ultra: 'Ultra', small: 'Small', normal: 'Normal', large: 'Large', huge: 'Huge', move: 'Move', lookaround: 'Look around', turn: 'Turn your phone', player: 'Player', join: 'Join', tapjoin: 'Tap to join', lefthalf: 'Left half', righthalf: 'Right half', above: 'Upper half', below: 'Lower half', cpus: 'Computers', lowhealth: 'Low health', finds: 'What you find', tips: 'Good to know', more: 'More', ready: 'Ready!', start: 'Start', computer: 'Computer', players: 'Who is playing?', arrows: 'Arrow keys', keys: 'Change the buttons', press: 'Press a button', reset: 'Back to the original buttons', change: 'Change', undo: 'Undo', gone: 'Controller lost', point: 'Choose', best: 'Best', record: 'New record!', goon: 'Continue', using: 'In use', yours: 'Yours', keep: 'Keep playing', sure: 'The last {n} minutes will be lost.', sure1: 'The last minute will be lost.', saved: 'What has been saved stays.', skip: 'Skip', hold: 'Hold to skip', holdit: 'Hold', captions: 'Captions', theend: 'The end', map: 'Map', nomap: 'There is no map of this place.', readon: 'Read on', putaway: 'Put away', tryit: 'Try it', journal: 'Journal', unread: 'Nothing found yet. What you read is kept here.', packs: 'Art, type and sound', icons: 'Icons', made: 'Made with',
+  anykey: 'Press any key', anybutton: 'Press any button', anywhere: 'Tap anywhere',
 }
 export type Word = keyof typeof WORDS
 /** What else a game may call them. */
@@ -313,6 +314,12 @@ export class Shell {
   /** The players were turned into computer players for the title. */ private acted = false
   /** @internal somebody chose who plays */ seated = false
   /** One person alone, by a button or a mode made for that. */ private solo = false
+  /** @internal Who plays a clip of attract mode: one person, whose buttons the clip presses, with computer players in the other seats; or, where the game has some, computer players only, as behind the title. */
+  cast(person: boolean) {
+    const { g } = this, p = g.config.players, o = typeof p === 'object' ? p : {}, people = person || !o.bots ? Math.max(1, o.min ?? 1) : 0; g.inputs.setPlayers(people || (o.max ?? 1)); this.solo = this.acted = false; this.seated = !people
+    for (const x of g.players) { x.bot = !people; if (!people) x.name = `CPU ${x.index + 1}`; else if (/^CPU \d+$/.test(x.name) || x.data.$named === x.name) x.name = `${this.word('player')} ${x.index + 1}`; for (const k in this.o.picks) delete x.data[k] }
+  }
+  /** @internal The clip is over: whoever comes next is seated anew. */ uncast() { this.acted = true; this.seated = false }
   private showHome(lit?: string) {
     const { ui, g } = this; this.covers = true; this.home?.remove(); this.motes = undefined
     const t = ui.current, el = this.home = div(`ui-screen ui-home ui-${t.layout}`); el.dataset.layer = ''; el.innerHTML = '<div class="ui-scrim"></div><div class="ui-frame"><i></i></div><div class="ui-logo"></div><nav class="ui-nav"></nav>'
@@ -341,6 +348,11 @@ export class Shell {
   }
   private modes() { return this.o.modes.filter((m) => !m.hidden || !guard('menu.modes hidden', () => m.hidden!(this.kept))) }
   private levelsOf(m?: Mode): Level[] { return m?.levels === false ? [] : m?.levels ?? this.o.levels }
+  /** @internal Every level of the menu and every mode that has none, as the menu would start them: for the tools and for attract mode. */
+  rounds(): { scene: string; params: Record<string, string | number>; label: string }[] {
+    const { modes, levels } = this.o, run = (m?: Mode, l?: Level) => ({ scene: l?.scene ?? m?.scene ?? 'play', params: { ...(m ? { mode: m.id } : {}), ...(l ? { level: l.id } : {}) }, label: l?.label || m?.label || '' }), shared = modes.find((m) => m.levels === undefined)
+    return [...(shared || !modes.length ? levels.map((l) => ({ ...run(shared, l), params: { level: l.id } })) : []), ...modes.flatMap((m) => m.levels ? m.levels.map((l) => run(m, l)) : this.levelsOf(m).length ? [] : [run(m)])]
+  }
   private play() {
     const modes = this.modes(); if (!modes.length) { this.begin(); return }
     this.ui.boxes.show({ title: this.word('modes'), items: modes.map((m) => ({ id: m.id, label: m.label, text: this.live(m.text), note: this.live(m.note), ...this.told(m.facts, `mode:${m.id}`), icon: m.icon, locked: this.live(m.locked) })), cancel: true, at: this.g.save.$last?.mode }, (id) => { if (id !== null) this.begin(modes.find((m) => m.id === id)) })
@@ -369,7 +381,7 @@ export class Shell {
     this.run = { mode, level, list }; this.solo = !!mode?.alone; this.g.save.$last = { mode: mode?.id, level: level?.id }
     this.go(level?.scene ?? mode?.scene ?? 'play', { ...mode?.params, ...level?.params, ...(mode ? { mode: mode.id } : {}), ...(level ? { level: level.id } : {}) })
   }
-  /** @internal A scene started by a script begins as if chosen in the menus, so stars, unlocking and Next work: params.mode and params.level name the entries, a value for one of menu.options sets that option, and players says how many people play at this machine. Returns what the scene gets. */
+  /** @internal A scene started by a script begins as if chosen in the menus, so stars, unlocking and Next work: params.mode and params.level name the entries, a value for one of menu.options sets that option, one for menu.picks is what the first player chose, and players says how many people play at this machine. Returns what the scene gets. */
   chosen(scene: string, params: any = {}) {
     const { g } = this, { players: n } = params, p = g.config.players, most = typeof p === 'number' ? p : p?.max ?? 1
     if (typeof n === 'number') { if (!(n >= 1 && n <= most)) fail(`players: ${n} is not possible, ${most} can play at one machine.`, `Set players: { max: ${Math.max(2, Math.round(n) || 2)} } in game().`); this.acted = false; g.inputs.setPlayers(n); for (const x of g.players) { x.bot = false; x.name = `${this.word('player')} ${x.index + 1}` } }
@@ -382,6 +394,7 @@ export class Shell {
     // Scenes of a game's own, which the menu does not lead to, may call their params what they like.
     if (scene === 'play' || modes.some((m) => at(m) || this.levelsOf(m).some((l) => at(m, l))) || this.o.levels.some((l) => at(undefined, l))) { known('level', [this.o.levels, ...modes.map((m) => m.levels || [])].flat()); known('mode', modes) }
     for (const [k, v] of Object.entries(params)) if (options[k]) { const all: unknown[] = options[k].choices?.map((c) => c.id) ?? [true, false]; if (all.includes(v as never)) this.setOption(k, v); else warn(`The option ${k} cannot be ${JSON.stringify(v)}.`, `Choices: ${all.join(', ')}.`) }
+    for (const [k, c] of Object.entries(this.o.picks)) if (params[k] !== undefined) { if (c.items.some((i) => i.id === params[k])) g.players[0].data[k] = params[k]; else warn(`There is no ${k} "${params[k]}" to pick.`, `Choices: ${c.items.map((i) => i.id).join(', ')}.`) }
     this.run = { mode, level, list: level ? this.levelsOf(mode) : [] }; if (mode || level) this.g.save.$last = { mode: mode?.id, level: level?.id }
     return { ...mode?.params, ...level?.params, ...params, ...(mode ? { mode: mode.id } : {}), ...(level ? { level: level.id } : {}) }
   }
@@ -393,6 +406,7 @@ export class Shell {
     const frozen = g.demo && g.paused; g.paused = false; g.go(name, params, 0.32); if (frozen) g._freeze()
   }
   private leaving = false
+  /** @internal A change of scene that has not begun yet is called off. */ stay() { if (!this.leaving) return; this.leaving = false; this.g._stay(); this.g.emit('fade', 'in', 0.2) }
 
   // ---- the camera behind the title ----
   private looked = 0; private driven = 0
@@ -536,7 +550,7 @@ export class Shell {
   }
   /** Somebody asks for a pause. Everybody who listens hears who it was; without the engine's menus that is all. why: 'gone', the controller of that player is not there any more. */
   pause(by?: Player, why?: string) {
-    const { g, ui } = this, who = by ?? g.player; if (g.config.menu === false) { if (!this.telling) { this.telling = true; g.emit('pause', who); this.telling = false } return } if (this.paused || g.demo || g.over || this.leaving) return
+    const { g, ui } = this, who = by ?? g.player; if (g.attract?.now) return; if (g.config.menu === false) { if (!this.telling) { this.telling = true; g.emit('pause', who); this.telling = false } return } if (this.paused || g.demo || g.over || this.leaving) return
     if (!this.online) this.free = ui.hold()
     const el = div('ui-screen ui-pausescreen', '<div class="ui-veil"></div>'), title = div('ui-headline'), say = div('ui-txt', '', 'p'), stack = div('ui-stack'); el.dataset.layer = ''; el.append(title, stack); ui.sound('ui_back'); ui.el.insertBefore(el, this.wiper)
     if (why === 'gone') { say.textContent = `${g.players.filter((p) => p.local && !p.bot).length > 1 ? `${who.name}: ` : ''}${this.word('gone')}`; el.insertBefore(say, stack) } const back = g.on('controller', (here: boolean) => { if (here) say.remove() })
@@ -567,7 +581,7 @@ export class Shell {
   end(won: boolean, o: EndOptions) {
     const { g } = this; if (g.over || g.demo) return
     for (const [name, value] of Object.entries(o.best ?? {})) if (typeof value !== 'number' || !Number.isFinite(value)) fail(`g.${won ? 'win' : 'lose'}({ best }): ${name} is ${JSON.stringify(value)}, which is not a number.`, 'Give times in seconds: best: { Time: g.time }.')
-    this.old(undefined, true); g.over = true; g.won = won; g.emit(won ? 'win' : 'lose', o); for (const p of g.players) if (won && p.entity) p.entity.safe = 1e9
+    this.old(undefined, true); g.over = true; g.won = won; g.emit(won ? 'win' : 'lose', o); for (const p of g.players) if (won && p.entity) p.entity.safe = 1e9; if (g.attract?.now) return // a clip keeps nothing and shows no panel: it ends a moment later
     const { level, mode } = this.run, id = level && this.name(level, mode); if (won && id) { const was = g.save.$won?.[id]?.stars ?? 0; g.save.$won = { ...g.save.$won, [id]: { stars: Math.max(was, o.stars ?? 0) } } }
     this.keep(won, o.best ?? {})
     const down = won ? undefined : fallen(g); if (down?.by?.name && o.by === undefined) o = { ...o, by: down.by as { name?: string } }; g.after(o.delay ?? (down ? 2.6 : 1.2), () => this.showEnd(won, o))

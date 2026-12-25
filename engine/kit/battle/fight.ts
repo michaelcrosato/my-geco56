@@ -234,6 +234,8 @@ export class Battle {
   // ---- for the computer
   /** Tries this battle out many times without pictures, as a careful or a careless commander: who wins, how, how long. */
   trial(careless = false): Trial[] { return [tryOut(this.o.name || this.title() || 'The battle', { ...this.o, level: this.level }, careless, this.star()[1])] }
+  /** @internal The computer gives the heroes one order, or ends their turn, as somebody can watch it. False while the last one is still being shown. */
+  lead(): boolean { if (!this.started || this.playing || this.over) return false; const o = commander(this.rules); if (!o || !this.order(o)) this.finishTurn(); return true }
   /** Plays the heroes by itself until the battle is over or so many turns have passed; careless: as somebody would who does not look. Used by ./geco play --auto. */
   auto(careless = false, turns = 40): BattleResult | null { const r = this.rules; this.figures.speed = 0; for (let n = 0; n < turns && !r.S.over; n++) { for (let k = 0; k < 60; k++) { const o = commander(r, careless); if (!o || r.act(o) === false) break } r.ev = []; if (!r.S.over) r.finish(foeThinks); r.ev = [] } this.changed(); if (r.S.over && !this.over) { this.queue.push([]); void this.playback() } else { this.figures.sync(); this.stage.sync() } const S = r.S; return S.over ? { won: S.over === 'won', stars: S.over === 'won' ? 1 + (S.fallen ? 0 : 1) + (this.starred() ? 1 : 0) : 0, turns: S.turn, kills: S.kills, falls: S.falls, fallen: S.units.filter((u) => u.down).map((u) => u.name), why: S.why } : null }
 }

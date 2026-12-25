@@ -157,7 +157,7 @@ export class Talk {
     const by: any = who instanceof Entity ? who : undefined
     if (o.seconds === undefined) this.stage.begin(by, o.player, o.camera !== false && !o.plain)
     else if (by?.actor && !by.player && !by.watching) { const hero = (o.player ?? this.ui.g.player)?.entity; if (hero && hero !== by && by.dist(hero) < 9) by.look?.(hero) }
-    const { ui } = this, { g } = ui, e = who instanceof Entity ? who : undefined, name = e ? e.name : String(who), plain = o.plain ?? o.seconds !== undefined, film = !asks && !!(g as any).filming && o.seconds === undefined
+    const { ui } = this, { g } = ui, e = who instanceof Entity ? who : undefined, name = e ? e.name : String(who), plain = o.plain ?? o.seconds !== undefined, film = !asks && (!!(g as any).filming || !!g.attract?.now) && o.seconds === undefined
     const el = div(`ui-talk ${o.seconds !== undefined ? 'ui-pass' : ''}`), box = div(plain ? 'ui-sub' : 'ui-box'), words = ui.rich(text, o.player); box.innerHTML = plain ? `${name ? `<b>${esc(name)}</b> ` : ''}<span class="ui-words">${words}</span>` : `<div class="geco-say">${name ? `<div class="ui-who">${esc(name)}</div>` : ''}<div class="ui-words">${words}</div></div><span class="geco-more">${ui.icon('chevron_down')}</span>`
     el.dataset.layer = ''; box.setAttribute('role', 'button'); el.appendChild(box); const view = o.player && o.seconds === undefined && g.render.rigs.length > 1 ? g.render.rects()[o.player.view] : undefined; if (view) el.style.cssText = `left:${view[0]}px;width:${view[2]}px;right:auto;bottom:${view[1]}px`
     // One remark at a time for the same ears.

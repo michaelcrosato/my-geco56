@@ -333,7 +333,7 @@ export class Hud {
     if (value && typeof value !== 'function') { check(value, 'HudGoalOptions', 'g.hud.goal'); if (typeof value.of !== 'string' && !Array.isArray(value.of)) fail('g.hud.goal() was not told what it is about.', "Give a tag or a list: g.hud.goal('Wind the keys', { of: 'key', done: (k) => k.data.wound }).") }
     const old = this.items.get('goal'), left = (o: HudGoalOptions) => this.leftOf(o); if (old && (old as any).say === text) { const it = old as any, about = value && typeof value !== 'function' ? value : undefined; it.more = about ? undefined : value; if (about && it.hunt) it.hunt.o = about; else { it.hunt?.stop(); it.hunt = about && left(about) } return }
     if (old) { old.el.classList.add('ui-done'); old.el.querySelector('.ui-ic')!.innerHTML = this.ui.icon('check'); this.items.delete('goal'); old.gone?.(); this.ui.later(1.1, () => { old.el.remove(); this.dirty = true }) }
-    this.lost = 0; if (!text) return
+    this.lost = 0; if (!text || this.g.attract?.now) return
     const el = div('ui-it ui-goal', `${this.ui.icon('flag')}<span>${this.ui.rich(text, this.player ?? undefined)}<b></b></span>`), b = el.querySelector('b')!; let s = ''
     const item: Item & { say: string; more?: () => string | number; hunt?: ReturnType<typeof left> } = { el, stir: 6, want: 'top-left', say: text, hunt: value && typeof value !== 'function' ? left(value) : undefined, more: typeof value === 'function' ? value : undefined, gone: () => item.hunt?.stop(), update: (dt) => { const t = item.hunt ? item.hunt.look(dt) : item.more ? String(this.read('goal', item.more) ?? '') : ''; if (t !== s) { item.stir = 6; this.lost = 0; if (s) b.animate?.([{ transform: 'scale(1.4)' }, { transform: 'none' }], { duration: 300 }); b.textContent = s = t } } }
     this.remove('goal'); this.put('goal', item); el.animate?.([{ opacity: 0, transform: 'translateX(-30px)' }, { opacity: 1, transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.2,.9,.3,1)' })
@@ -399,7 +399,7 @@ export class Hud {
    * A new one comes before an older one, which returns if it is still to be done; the same text again changes nothing, so it may be called on every step. Await it to go on when it is done, or when another took its place. null takes all away.
    */
   hint(text: string | null, o: HudHintOptions = {}): Promise<void> {
-    check(o, 'HudHintOptions', 'g.hud.hint'); const { g } = this; if (g.demo) return new Promise(() => { /* nobody learns anything behind the title */ })
+    check(o, 'HudHintOptions', 'g.hud.hint'); const { g } = this; if (g.demo) return new Promise(() => { /* nobody learns anything behind the title */ }); if (g.attract?.now) return g.wait(0.1) // and in a clip the computer knows already
     if (!text) { for (const l of this.lessons.splice(0)) l.end(); this.teach(); return Promise.resolve() }
     // Called on every step while a player stands somewhere: what they have learned does not come back until they return.
     const last = this.asked.get(text), old = this.lessons.find((l) => l.text === text); this.asked.set(text, g.time); if (old) { old.o = o; return old.told } if (last !== undefined && g.time - last < 0.5) return Promise.resolve()
@@ -526,7 +526,7 @@ export class Hud {
   /** The button for something that can be done here: g.hud.prompt('Open', 'interact'). Pass null to take it away. hold says how far it has been held, 0 to 1: then it says so and a ring fills. */
   prompt(text: string | null, action?: string, hold?: () => number): void {
     const old = this.items.get('prompt') as any, key = `${text}|${action}|${!!hold}`; if (old?.key === key) return
-    if (!text) { this.remove('prompt'); return }
+    if (!text || this.g.attract?.now) { this.remove('prompt'); return }
     // Under a thumb the button itself lights up and says what it does.
     const d = this.g.inputs.devices, p = this.player ?? this.g.player; if (action && d.kind(p) === 'touch' && d.touchOf(p)?.offer({ action, label: text })) { this.put('prompt', { el: div('ui-hide'), key, gone: () => d.touchOf(p)?.offer(null) } as any); return }
     const face = action ? this.ui.glyph(action, this.player ?? undefined) : '', el = div(`ui-it ui-prompt ${hold ? 'ui-holds' : ''}`, `${hold ? `<span class="ui-hw">${esc(this.ui.shell.word('holdit'))}</span><span class="ui-ring">${face}</span>` : face}<span>${this.ui.rich(text, this.player ?? undefined)}</span>`); let was = ''

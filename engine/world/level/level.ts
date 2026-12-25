@@ -404,7 +404,7 @@ export class Level {
     const { g } = this, r = g.render, room = [...this.rooms].sort((a, b) => b.cells.length - a.cells.length)[0]; if (!room || this.outdoors) return
     const at = new Vector3(room.center.x, room.center.y + 1.7, room.center.z); this.air(); this.aged(); this.reflections = Math.max(0.05, this.light.glow(at.x, at.y, at.z) * 1.5); LV.more.value.z = this.reflections
     const photo = () => {
-      if (this.gone) return; const cut = LV.cut.value.x, away = (g.entities as any[]).filter((e) => e.mover && e._ob.visible).map((e) => e._ob); LV.cut.value.x = 0; for (const o of away) o.visible = false; const back = this.stills.all()
+      if (this.gone) return; const cut = LV.cut.value.x, away = (g.entities as any[]).filter((e) => e.mover && e._ob.visible).map((e) => e._ob); LV.cut.value.x = 0; for (const o of away) o.visible = false; if (!this.outdoors) GLOBALS.gSunColor.value.set(0, 0, 0); const back = this.stills.all()
       this.env?.dispose(); this.env = r.mirrorFrom(at); this.env.again = photo /* on another graphics card */; r.ambient = 1; this.steps = GLOBALS.gEnv.value.y; LV.cut.value.x = cut; for (const o of away) o.visible = true; back()
     }
     r.due.push(photo)
@@ -454,7 +454,7 @@ export class Level {
     const { g } = this, cam = g.render.rigs[0].three, eye = cam.position; const high = eye.y > this.origin.y + this.size.h - 0.1; this.above = high && (!this.outdoors || !!this.within())
     const cams = g.render.rigs.map((r) => r.three), seen = this.above ? null : this.views(cams); this.stills.frame(cams.map((c) => c.position), this.above, seen, 60 / Math.max(10, cam.fov) * g.render.quality.view, this.changed); this.changed = false; this.veil(); const dark = this.dark; if (this.outdoors) for (const m of this.stills.lit) m.emissiveIntensity = m.userData.glow * (0.2 + 0.9 * dark); this.glow.shine.value = dark * this.power; if (!active) return; if (lit !== this) this.rule()
     if (!this.outdoors) { this.air(dt); g.render.sunPower = 0; g.render.hemi.intensity = 0; if (this.env && PICTURES.envMap.value !== this.env) { PICTURES.envMap.value = this.env; GLOBALS.gEnv.value.y = this.steps; g.render.ambient = 1 } }
-    this.light.lampData(this.power, GLOBALS.gTime.value); this.glow.follow(); this.slice(cams, high, dt)
+    this.light.lampData(this.power, GLOBALS.gTime.value); this.glow.follow(); this.slice(cams, high, dt);
     const B = LV.body.value, most = { low: 2, medium: 4, high: 8, ultra: 8 }[g.render.quality.name] ?? 4, near: { e: any; d: number }[] = []; for (const e of g.entities as any[]) if (e.alive && e.mover && e.visible) { const d = e.pos.distanceToSquared(eye); if (d < 900) near.push({ e, d }) } near.sort((a, b) => a.d - b.d); const n = Math.min(most, near.length)
     for (let i = 0; i < n; i++) { const e = near[i].e, p = e._ob.position; B[i].set(p.x, p.y, p.z, e.radius) } LV.more.value.y = n; LV.much.value.x = 1; LV.much.value.y = this.light.strength(this.power) * this.shaded(dt); this.aged(); g.render.pipeline.dim = this.outdoors ? 1 : Math.min(1, this.power); if (this.outdoors) LV.more.value.w = dark; this.light.night = dark
   }

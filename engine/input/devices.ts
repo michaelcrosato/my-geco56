@@ -67,6 +67,7 @@ export class Devices {
   /** The actions, in the order of the touch buttons. */ order: Action[] = []
   /** Forward and back are gas and brake. */ drives = false
   /** An action uses the direction pad. */ padWays = false
+  /** @internal Hears that somebody uses a controller. Attract mode waits for that, as it does for keys, mouse and fingers. */ stir?: () => void
   private mix = new Mix(); private list = new Map<Player, Seat>(); private bound = new Set<string>()
   /** The half of the keyboard that was used last. */ private last: 'left' | 'right' = 'left'
   private joiners: ((c: Controller) => void)[] = []; private waiting: { slot: 'key' | 'pad'; done: (b: string | null) => void } | null = null
@@ -181,7 +182,7 @@ export class Devices {
   // ---- is it being played? ----
   /** True while the game itself gets this player's input: not in a menu, on the title or paused. */
   playing(p?: Player) {
-    const g = this.g; if (g.paused || (g as any).demo || !g.sceneName || this.waiting || this.menus.holds(p)) return false
+    const g = this.g; if (g.paused || (g as any).demo || g.attract?.now || !g.sceneName || this.waiting || this.menus.holds(p)) return false
     return g.sceneName !== 'title' || !!g.config.scenes?.title
   }
   /** Somebody asks for a pause. Where the game has menus of its own it hears of every press, also while it has stopped itself. */
@@ -226,7 +227,7 @@ export class Devices {
   }
   /** A controller button changed. */
   pad(pad: Pad, name: PadButton | 'start', down: boolean) {
-    if (down) pad.usedAt = performance.now()
+    if (down) { pad.usedAt = performance.now(); this.stir?.() } if (this.g.attract?.now) return
     if (this.waiting) { if (down && (this.waiting.slot === 'pad' || name === 'start')) this.caught(name === 'start' ? null : name); return }
     this.deal(); const p = this.ownerOf(pad), dir = PAD[name] >= PAD.up
     if (down && !dir && this.offer(`pad:${pad.index}`)) return
@@ -239,7 +240,7 @@ export class Devices {
     if (name === 'start') { if (down) this.wantPause(p) }
     else if (this.inputs.usesPointer) { if (name === 'a' && !(down && this.inputs.stepping)) this.view.cursorPress(p, down); else if (name === 'b' && down && this.freePad('b')) this.seat(p).point.alt() }
   }
-  padMoved(pad: Pad) { pad.usedAt = performance.now(); const p = this.ownerOf(pad); if (p) this.heard(p, 'gamepad') }
+  padMoved(pad: Pad) { pad.usedAt = performance.now(); this.stir?.(); const p = this.ownerOf(pad); if (p) this.heard(p, 'gamepad') }
   padCame(_pad: Pad) { this.g.emit('controller', true) }
   padGone(pad: Pad) { const p = this.people().find((x) => this.seat(x).pads.includes(pad)); this.g.emit('controller', false, p); if (p && this.seat(p).kind === 'gamepad') this.wantPause(p, 'gone') }
   /** Moves through menus with a stick or direction pad: once at a push, then again and again while it is held. */
@@ -247,7 +248,7 @@ export class Devices {
     for (const pad of this.pads.connected) {
       const p = this.ownerOf(pad); let h = this.held.get(pad); if (!h) this.held.set(pad, h = { dir: '', at: 0 })
       // A stick still pushed from the game does not move the menu that just opened.
-      if (p ? this.playing(p) : !this.menus.open) { h.dir = 'stale'; continue }
+      if (p ? this.playing(p) || !!this.g.attract?.now : !this.menus.open) { h.dir = 'stale'; continue }
       const v = pad.v, x = v[PAD.right] - v[PAD.left] || pad.left.x, y = v[PAD.up] - v[PAD.down] || pad.left.y, push = Math.max(Math.abs(x), Math.abs(y))
       const dir = push < (h.dir ? 0.35 : 0.55) ? '' : Math.abs(x) > Math.abs(y) ? (x > 0 ? 'right' : 'left') : y > 0 ? 'up' : 'down'
       if (h.dir === 'stale' && dir) continue
@@ -301,7 +302,7 @@ export class Devices {
   }
   /** Shakes the controller or the phone of a player at this machine. */
   rumble(p: Player, strength: number, seconds: number) {
-    if (!p.local || p.bot || !this.inputs.settings.rumble || strength <= 0) return
+    if (!p.local || p.bot || this.g.attract?.now || !this.inputs.settings.rumble || strength <= 0) return
     const kind = this.kind(p), pad = this.padOf(p)
     if (kind === 'gamepad' && pad) this.pads.rumble(pad, clamp(strength), seconds)
     // Phones cannot shake softly, only briefly.

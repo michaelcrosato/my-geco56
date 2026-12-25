@@ -12,6 +12,7 @@ export interface Pilot {
   hold(...actions: string[]): void; release(...actions: string[]): void
   /** Pushes the move stick: x right, y forward. */ move(x?: number, y?: number): void
   /** Turns the view: yaw, pitch in radians, or something to look at. */ look(yaw: any, pitch?: number): void
+  /** Jumps; held longer it goes higher where the game has that. */ jump(seconds?: number): Promise<void>
   /** Walks to a tag, an entity or a place, around obstacles. */ goTo(to: any, o?: { near?: number; timeout?: number }): Promise<void>
   /** Plays with sense by itself: fights, takes, uses, finds the way; in games of building it is command(). */ explore(o?: { until?: string | (() => any); seconds?: number }): Promise<any>
   /** Plays a game of building seen from above, g.builder and g.siege, carefully, casually or clumsily. */ command(o?: { clumsy?: boolean; casual?: boolean; seconds?: number; until?: string | (() => any) }): Promise<{ end: string; seconds: number; wave?: number; waves?: number; lives?: number; of?: number; built?: number; gold?: number; killedBy?: string; foes?: any }>
