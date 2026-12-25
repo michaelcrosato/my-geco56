@@ -91,7 +91,7 @@ export class Items {
     if (!Object.keys(this.defs).length) fail('g.race → items: there are no items left.', 'Leave out only, or name at least one.')
     for (const b of race.track.boxes) this.boxes.push({ pos: b.pos.clone(), s: b.t * race.track.length, side: b.side, up: true, back: 0, size: 1 })
     if (this.boxes.length) for (const [n, d] of Object.entries(this.defs)) (g as any).ui?.lore.set(`item:${n}`, { title: d.label, text: d.text, icon: d.icon, art: d.art, color: d.color })
-    if (this.boxes.length) { const cube = this.shape('box', (s) => { s.put(rbox(1.15, 1.15, 1.15, 0.16, 2), 'white') }), n = this.boxes.length, m = this.mesh = new BatchedMesh(n, cube.attributes.position.count, cube.index!.count, boxMaterial()), id = m.addGeometry(cube); for (let i = 0; i < n; i++) m.addInstance(id); m.renderOrder = 3; m.userData.noCollide = true; m.name = 'item boxes'; race.root.add(m); g.render.pipeline.needsCopy++; this.draw(0); void g.prepare(() => [this.bubble(), ...Object.keys(THINGS).map((k) => this.thing(k as keyof typeof THINGS))]) }
+    if (this.boxes.length) { const cube = this.shape('box', (s) => { s.put(rbox(1.15, 1.15, 1.15, 0.16, 2), 'white') }), n = this.boxes.length, m = this.mesh = new BatchedMesh(n, cube.attributes.position.count, cube.index!.count, boxMaterial()), id = m.addGeometry(cube); for (let i = 0; i < n; i++) m.addInstance(id); m.renderOrder = 3; m.castShadow = g.render.quality.name !== 'low'; m.userData.noCollide = true; m.name = 'item boxes'; race.root.add(m); g.render.pipeline.needsCopy++; this.draw(0); void g.prepare(() => [this.bubble(), ...Object.keys(THINGS).map((k) => this.thing(k as keyof typeof THINGS))]) }
   }
   private shape(name: string, make: (s: Shop) => void) { let all = shapes.get(this.race.g); if (!all) shapes.set(this.race.g, all = new Map()); let g = all.get(name); if (!g) { g = atDetail(0.8, () => { const s = new Shop(); make(s); return s.geometry() }); g.deleteAttribute('skinIndex'); g.deleteAttribute('skinWeight'); all.set(name, g) } return g }
   private thing(kind: keyof typeof THINGS) { const [a, b, make] = THINGS[kind]; let m = this.mats.get(kind); if (!m) this.mats.set(kind, m = paintMaterial(this.race.g, a, b)); const x = new Mesh(this.shape(kind, make), m); x.castShadow = true; x.userData.noCollide = true; return x }
@@ -182,12 +182,13 @@ struct Vary { p: vec3f, face: vec3f, eye: vec3f, near: f32 }
 @fragment fn paint(v: Vary) -> @location(0) vec4f {
   let f = pow(1.0 - max(0.0, dot(normalize(v.face), normalize(v.eye))), 2.2); let shine = smoothstep(0.96, 1.0, sin(v.p.y * 5.0 + v.p.x * 2.0 - g.time * 4.0)); return vec4f(mix(vec3f(0.12, 0.9, 0.8), vec3f(0.6, 1.0, 0.95), f) * (f * 1.5 + 0.07 + shine * 0.35) * v.near, 1);
 }` })
-/** Glass cubes that shimmer in every colour, with a sign on each side. They bend what is behind them, and one hides another. */
-const boxMaterial = () => new Shader({ name: 'itembox', transparent: true, code: /* wgsl */`
+/** Glass cubes that shimmer in every colour, with a sign on each side. They bend what is behind them, one hides another, and their shadow on the road says where they hang. */
+const boxMaterial = () => { const m = new Shader({ name: 'itembox', transparent: true, code: /* wgsl */`
 #include object, maths, behind
 struct In { position: vec3f, normal: vec3f, slot: u32 }
 struct Vary { p: vec3f, side: vec3f, face: vec3f, eye: vec3f }
 @vertex fn corner(in: In) -> Vary { let o = thing(in.slot); let w = place(o, in.position); return Vary(g.viewProj * vec4f(w, 1), in.position, in.normal, face(o, in.normal), g.eye - w); }
+#if !SHADOW
 fn line(a: vec2f, b: vec2f, x: vec2f) -> f32 { let d = b - a; return length(x - a - d * saturate(dot(x - a, d) / dot(d, d))); }
 @fragment fn paint(v: Vary) -> @location(0) vec4f {
   let a = abs(v.side); let p = v.p; let u = 1.6 * select(select(vec2f(p.x * sign(v.side.z), p.y), vec2f(p.x, -p.z * sign(v.side.y)), a.y > a.z), vec2f(-p.z * sign(v.side.x), p.y), a.x > a.y && a.x > a.z);
@@ -196,5 +197,6 @@ fn line(a: vec2f, b: vec2f, x: vec2f) -> f32 { let d = b - a; return length(x - 
   let soft = max(0.01, fwidth(d) * 0.7); let ink = 1.0 - smoothstep(0.075 - soft, 0.075 + soft, d); let n = normalize(v.face); let f = pow(1.0 - max(0.0, dot(n, normalize(v.eye))), 1.6); let e = abs(u) / 0.92; let rim = smoothstep(0.82, 0.96, max(e.x, e.y));
   let tint = 0.55 + 0.45 * cos(2.0 * PI * (p.x * 0.5 + p.y * 0.7 + p.z * 0.4 + g.time * 0.35 + vec3f(0, 0.33, 0.67))); let c = tint * (0.45 + f * 0.9 + rim * 0.9) * (1.0 - 0.33 * (1.0 - smoothstep(0.08, 0.2, d)));
   let glass = behindColor(screenUv(v.clip) - vec2f(dot(n, g.toWorld[0].xyz) * g.proj[0][0], -dot(n, g.toWorld[1].xyz) * g.proj[1][1]) * 0.09 / max(1.0, -dot(v.eye, g.look))); return vec4f(mix(glass, mix(c, vec3f(2.1), ink), saturate(0.5 + f * 0.4 + rim * 0.4 + ink)), 1);
-}` })
+}
+#endif` }); m.userData.casts = true; return m }
 export type { Vehicle }
