@@ -1,1 +1,1 @@
-8: speed with bounced light, the dark first picture
+9: what every shader costs on a machine that has never seen it
