@@ -185,8 +185,8 @@ export class Game {
   count(tag: string) { return this.all(tag).length }
   /** Living entities with a tag within a distance, nearest first. */
   near(at: Place, radius: number, tag: string, except?: any): any[] {
-    const p = toVec(at, new Vector3()), r2 = radius * radius
-    return this.all(tag).filter((e) => e !== except && e.pos.distanceToSquared(p) <= r2).sort((a, b) => a.pos.distanceToSquared(p) - b.pos.distanceToSquared(p))
+    const p = toVec(at, new Vector3()), r2 = radius * radius, far = (e: any) => (e.parent ? e.place : e.pos).distanceToSquared(p)
+    return this.all(tag).filter((e) => e !== except && far(e) <= r2).sort((a, b) => far(a) - far(b))
   }
   /** The nearest living entity with a tag, within a distance. */
   nearest(at: Place, tag: string, radius = Infinity, except?: any): any | undefined { return this.near(at, radius, tag, except)[0] }
@@ -325,6 +325,11 @@ export class Game {
   /** @internal */ _add(e: Entity) {
     this.entities.push(e); this._retag(e); this.scene.add(e._ob)
     if (this.entities.length === 3000) warn('There are 3000 entities.', 'Use g.scatter() for scenery, and e.remove() or life for bullets and debris.')
+  }
+  /** @internal Everything that goes on by itself, each with what ends it: loops, listeners, timers, waits, what can be used. Two such lists tell what has begun in between. */
+  *_going(): Generator<[object, () => void]> {
+    for (const l of [this.updates, this.frames, this.ends, ...this.listeners.values(), (this as any)._usable ?? []] as object[][]) for (const x of l) yield [x, () => { const i = l.indexOf(x); if (i >= 0) l.splice(i, 1) }]
+    yield* this.clock.going()
   }
   /** @internal Makes something; if that fails half-way, nothing of it stays behind. */
   _make<T>(fn: () => T): T { const n = this.entities.length; try { return fn() } catch (e) { for (const x of this.entities.slice(n)) try { this._remove(x, true) } catch { /* half made, so parts of it may be missing: what matters is why it was not made */ } throw e } }

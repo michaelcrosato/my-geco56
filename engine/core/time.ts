@@ -46,6 +46,8 @@ export class Clock {
   /** @internal Some code waits for game time to pass. */
   get waiting() { return this.sleeping > 0 || this.untils.length > 0 || this.tweens.some((t) => t.resolve) }
 
+  /** @internal Every timer and wait, with what ends it. */
+  *going(): Generator<[object, () => void]> { for (const x of [...this.jobs, ...this.untils]) if (!x.dead) yield [x, () => { x.dead = true }] }
   /** @internal Gives back what forgets every timer and tween made from now on. */
   mark() { const n = this.seq, old = new Set(this.tweens); return () => { for (const j of this.jobs) if (j.seq >= n) j.dead = true; for (const t of this.tweens) if (!old.has(t)) t.dead = true } }
 

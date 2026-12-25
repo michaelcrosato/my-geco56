@@ -34,7 +34,7 @@ export function toVec(p: Place, out = new Vector3(), ground?: (x: number, z: num
     else if (p.length === 3) out.set(p[0], p[1], p[2])
     else fail(`${where}: ${JSON.stringify(p)} is not a place.`, 'Use [x, y, z], or [x, z] to put it on the ground.')
   } else if (p && typeof p === 'object') {
-    const q: any = (p as any).pos ?? p
+    const e = p as any, q: any = e.pos ? e.parent?.pos ? e.place : e.pos : e // who rides or is carried counts pos from what carries him
     if (typeof q.x !== 'number' || typeof q.z !== 'number') fail(`${where}: that object has no x and z.`, 'Use [x, y, z], [x, z], a Vector3 or an entity.')
     out.set(q.x, q.y ?? 0, q.z)
   } else fail(`${where}: got ${String(p)}.`, 'Use [x, y, z], or [x, z] to put it on the ground.')
