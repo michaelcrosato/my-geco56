@@ -221,8 +221,9 @@ export class Pipeline {
 
   /** Tools do not make shaders ready, they wait for each. So that they do not call late what a player's loading screen would have made ready, it is only written down here. */
   private foretell(T: Targets, scene: Object3D, cam: Camera) { const { gpu } = this; gpu.dry = true; try { this.askAll(T, scene, cam) } finally { gpu.dry = false } }
+  /** @internal What was foreseen while the scene was built. What all its shaders need is only known when it is there, and may change while it is played (see turn()): so these things are asked for with all others. */ readonly coming: Object3D[] = []
   /** Asks for the shaders of all there is, as things are drawn now. */
-  private askAll(T: Targets, scene: Object3D, cam: Camera) { this.drawer.gather(scene, false, cam, true, true); this.drawer.gather(this.late, true, cam, false, true); this.drawer.ready(this.drawer.on(T.solid), this.drawer.on({ ...face(T.color), depthFormat: T.depth.made }), this.drawer.on(T.onDepth), [SUN, ...(this.cones.length ? ['depth32float' as const] : [])]) }
+  private askAll(T: Targets, scene: Object3D, cam: Camera) { this.drawer.gather(scene, false, cam, true, true); this.drawer.gather(this.late, true, cam, false, true); for (const o of this.coming) this.drawer.gather(o, false, cam, false, true); this.drawer.ready(this.drawer.on(T.solid), this.drawer.on({ ...face(T.color), depthFormat: T.depth.made }), this.drawer.on(T.onDepth), [SUN, ...(this.cones.length ? ['depth32float' as const] : [])]) }
   /** @internal Is there a three.js light of the game's own that shines one way? */ aimed = false
   private goal: Partial<Gpu['turns']> = {}; private turning = false
   /** Turns a switch of all shaders (see gpu.turns), from the next picture on, or as soon as they are translated: until then everything is drawn as before. */
@@ -230,7 +231,7 @@ export class Pipeline {
   /** @internal Nothing of this scene has been shown yet: switches turn at once. */ unseen = true; /** @internal Says what there is now, before anything is drawn. */ look?: () => void
   private turnAll(scene: Object3D, cam: Camera) {
     if (this.unseen) this.look?.(); const { gpu, goal } = this, now = this.unseen, t = gpu.turns, T = [...this.sets.values()].pop(); let other = false; for (const k in goal) if ((goal as any)[k] !== (t as any)[k]) other = true
-    if (!other || this.turning && !now) return; if (now || gpu.patient || !T) { Object.assign(t, goal); return }
+    if (!other || this.turning && !now) return; if (now || gpu.patient || !T) { Object.assign(t, goal); if (!now && T) this.foretell(T, scene, cam); return }
     const was = { ...t }, next = { ...goal }; Object.assign(t, next); gpu.foreseen = true; gpu.begin(); this.askAll(T, scene, cam); gpu.submit(); gpu.foreseen = false; const asked = gpu.pending(); Object.assign(t, was); this.turning = true; void Promise.all(asked).then(() => { Object.assign(t, next); this.turning = false })
   }
   /** Translates the shaders of everything that is there, all at the same time, while the loading screen still moves. */
@@ -244,9 +245,9 @@ export class Pipeline {
   }
   /** @internal Asks for the shaders and pictures of things that are not in the scene yet. */
   async foresee(things: Object3D[], cam: Camera) {
-    const { gpu, drawer } = this, was = gpu.patient; gpu.patient = false; gpu.foreseen = true
+    for (const o of things) o.updateMatrixWorld(); if (this.unseen) { this.coming.push(...things); return } const { gpu, drawer } = this, was = gpu.patient; gpu.patient = false; gpu.foreseen = true
     try {
-      const T = this.targets(...[...this.sets.values()].map((t) => [t.w, t.h] as [number, number]).pop() ?? [2, 2]); gpu.begin(); things.forEach((o, i) => { o.updateMatrixWorld(); drawer.gather(o, false, cam, !i, true) }); if (things.length) drawer.ready(drawer.on(T.solid), drawer.on({ ...face(T.color), depthFormat: T.depth.made }), drawer.on(T.onDepth), [SUN]); gpu.submit()
+      const T = this.targets(...[...this.sets.values()].map((t) => [t.w, t.h] as [number, number]).pop() ?? [2, 2]); gpu.begin(); things.forEach((o, i) => drawer.gather(o, false, cam, !i, true)); if (things.length) drawer.ready(drawer.on(T.solid), drawer.on({ ...face(T.color), depthFormat: T.depth.made }), drawer.on(T.onDepth), [SUN]); gpu.submit()
     } finally { gpu.patient = was; gpu.foreseen = false }
     await Promise.all(gpu.pending())
   }
