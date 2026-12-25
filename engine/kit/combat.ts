@@ -14,7 +14,7 @@ import { Streaks, type Streak } from './shots'
 import { Character } from '../char/character'
 import { installStatus, leave, type Leaves } from './status'
 import { openAt } from '../ai/body'
-export type { AfflictOptions, StatusName } from './status'
+export { Power, type AfflictOptions, type ModOptions, type PowerOptions, type StatusName } from './status'
 
 // ---- melee ----
 export interface StrikeOptions {
@@ -447,7 +447,7 @@ export const combatPlugin: Plugin = {
     g.on('hurt', (e: any, i: Hurt) => { const p = e.player; if (!p || p.bot || i.soft || !(i.amount > 0) || i.kind === 'fall') return; p.data.$jolt = g.time + (i.amount < e.maxHp * 0.35 ? 0.45 : 1); const k = clamp(i.amount / Math.max(1, e.maxHp)); if (i.blocked) { p.camera.shake(0.18); return } p.camera.shake(0.25 + Math.min(0.45, k * 1.6)); p.input.rumble(0.5 + k, 0.18); if (p.local && g.render.rigs.length === 1) (g as any).flash?.('#c8140a', (0.12 + Math.min(0.25, k)) * (p.camera.mode === 'first' || p.camera.mode === 'third' ? 0.4 : 1) /* there an arc says where it came from */, 0.35); if (g.players.filter((q) => !q.bot).length === 1) (g as any).hitstop?.(0.05) })
   },
   tick(g, dt) {
-    (this as any).status.tick()
+    (this as any).status.tick(dt)
     const usable: Usable[] = (this as any).usable
     for (const e of g.entities) {
       if (!e.actor) continue
