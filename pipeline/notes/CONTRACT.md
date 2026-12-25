@@ -87,6 +87,14 @@ Every class name of the engine begins with `ui-` or `geco-`, also small ones suc
 - A screen beside the running game: `ui.nav.share(layer, true)`. It then hears only arrows, Enter, Escape, Page Up and Down and Backspace, or the direction pad, Start and Select of a controller; all else stays with the game. `list({ free: true })` neither stops the game nor lets it go: whoever opens it says so with `ui.hold()`.
 - Something that lies at the top edge above everything else says how high it is: `ui.inset = 20; ui.measure()`.
 
+### Challenges (engine/kit/challenge.ts, challenge/table.ts, challenge/screen.ts, tools/dares.mjs)
+- **A scene whose params name a challenge is that challenge**, whoever sends it there: `g._enter` asks `challenges.enters` first. So a card, "Again", a script, a clip, `--params` and the order that travels to the other machines of a session are all the same thing. Through a door (`g.go` in a rule) it goes along as `params.$challenge`.
+- While somebody reads the cue, or waits for a round to begin, the world stands: for `g._still` steps only `net`, `challenge` and `input` tick, no timer, dice or body moves, and the scene begins at time 0. Online every machine waits the same number of steps.
+- A kit that decides a round tells a challenge at once, before any show: `if (g.challenge) { g.win(); return }`. It also leaves out its opening and its countdown. `shell.end` hands `g.win` and `g.lose` to `challenges.ends`.
+- The save is lent (`REACHED` in core/save.ts says what is somebody's play and what the device's setting), `g.dev.fair` is on, `shell.cast(people, bots)` seats exactly those who belong to it, `ui.waits()` is false.
+- `challenge/table.ts` knows neither page nor picture: tools bundle it alone (`tableOf`, `VERBS`, `SPANS`; the words are those of 52in1). `new Challenges` reads it, and the build reads the same list with `readConfig`.
+- **From outside** (52in1): `await g.challenges.stage({ id, seed, done })`, before the first scene in place of the title or at any time, sets one up without cue, panel and record, and ends when it stands; `go()` starts its clock, `stop()` calls time, `done(result)` comes once and always. `g.challenge.score` is how far they are.
+
 ### Controllers (engine/input/gamepad.ts, pads.ts, dualsense.ts, core/hub.ts)
 - `PAD` numbers the buttons as the Gamepad API does; after the sixteen that all have come those of a DualSense (`PAD_EXTRAS`). Swipes and shaking are made into buttons by `Extras.feed`, so rules see them through actions like any other.
 - A `Link` is one way to a DualSense: `HidLink` (WebHID, reports by `encode` and `decode`) or `HubLink` (52in1). `Extras` finds out which belongs to which gamepad, and tells it every frame what light and triggers should be; only changes are sent.

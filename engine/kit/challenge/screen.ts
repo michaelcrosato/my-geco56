@@ -25,6 +25,7 @@ const CSS = /* css */`
 .ui-cue-word{animation:ui-slam .3s cubic-bezier(.2,.9,.3,1.12) both}
 .ui-cue-goal{font:800 30t/1.2 var(--g-font);max-width:20em;text-wrap:balance;text-shadow:var(--g-lift);animation:ui-up .26s .16s var(--spring) both}
 .ui-cue-tip{font:700 19t/1.3 var(--g-font);max-width:32em;text-wrap:balance;padding:7u 18u;border-radius:99u;background:rgba(var(--g-shade),.6);animation:ui-up .26s .3s var(--spring) both}.ui-cue-tip .geco-glyph{font-size:1em}
+.ui-cued>.ui-screen{opacity:0;transition:opacity .12s}
 .ui-cue.ui-out{opacity:0}.ui-cue.ui-out::before{opacity:0}.ui-cue.ui-out>*{transform:translateY(-34vh) scale(.36)}
 .ui-short .ui-cue{gap:8u;padding-bottom:9vh}.ui-short .ui-cue-goal{font-size:23t}.ui-short .ui-cue-tip{font-size:16t;padding:4u 15u}.ui-tall .ui-cue-goal{font-size:27t}
 .ui-task{display:flex;align-items:center;justify-content:center;gap:4u 15u;max-width:min(720u,100%);padding:5u 18u 6u 14u;border-radius:calc(var(--g-round)*.6 + 7u);background:rgba(var(--g-shade),.62);--em:var(--g-hot);animation:ui-drop .24s .1s var(--spring) both;transition:background-color .15s}
@@ -78,18 +79,18 @@ export class ChallengeScreen {
   // ---- the cue ----
   /** Large over whatever is there: it stays while the scene behind it is built, so that nobody waits and then reads. */
   cue(c: ChallengeInfo) {
-    this.uncue(); this.quick = this.last === c.id; this.last = c.id; const { ui } = this.g, S = ui.shell, el = div('ui-cue'), word = div('ui-cue-word'); el.dataset.layer = el.dataset.off = ''; el.append(word, div('ui-cue-goal', ui.rich(c.goal), 'p')); if (c.tip) el.append(div('ui-cue-tip', ui.rich(c.tip), 'p')); ui.el.appendChild(el)
+    this.uncue(); this.quick = this.last === c.id; this.last = c.id; const { ui } = this.g, S = ui.shell, el = div('ui-cue'), word = div('ui-cue-word'); el.dataset.layer = el.dataset.off = ''; el.append(word, div('ui-cue-goal', ui.rich(c.goal), 'p')); if (c.tip) el.append(div('ui-cue-tip', ui.rich(c.tip), 'p')); ui.el.appendChild(el); ui.el.classList.add('ui-cued') // what was chosen from steps back at once
     const undo = ui.onFit(() => { word.replaceChildren(S.letters(this.word(`do_${c.verb}`), Math.min(ui.w * (ui.tall ? 0.88 : 0.72), 820 * ui.u), Math.min(ui.h * (ui.short ? 0.36 : ui.tall ? 0.2 : 0.3), 190 * ui.u), { rows: 2, align: 'center' }, false).el) })
     this.cued = { el, undo, at: performance.now() }; ui.sound('whoosh', { pitch: 1.25, volume: 0.6 }); ui.later(0.13, () => { if (this.cued?.el === el) ui.sound('hit', { pitch: 0.7, volume: 0.35 }) })
   }
   /** For how many seconds it has been there, or undefined where there is none. */ get shown(): number | undefined { return this.cued && (performance.now() - this.cued.at) / 1000 }
   /** It goes: at once, or up to where the goal stands from now on. */
-  uncue(up = false) { const { ui } = this.g, q = this.cued; if (!q) return; this.cued = undefined; q.undo(); if (!up) { q.el.remove(); return } q.el.classList.add('ui-out'); ui.later(0.3, () => q.el.remove()) }
+  uncue(up = false) { const { ui } = this.g, q = this.cued; if (!q) return; this.cued = undefined; q.undo(); ui.el.classList.remove('ui-cued'); if (!up) { q.el.remove(); return } q.el.classList.add('ui-out'); ui.later(0.3, () => q.el.remove()) }
 
   // ---- the clock and the count ----
   /** Goal, seconds and count at the top. Made before the scene's own display, so that it stands above that. */
   begin(c: Challenge) {
-    const { g } = this, { ui } = g, { o } = c, far = this.far(o, 0, c.target), holds = o.kind === 'hold' ? 'ui-holds' : ''; ui.el.querySelectorAll(':scope>:is(.ui-fuse,.ui-hurry)').forEach((e) => e.remove())
+    const { g } = this, { ui } = g, { o } = c; ui.el.classList.remove('ui-cued'); const far = this.far(o, 0, c.target), holds = o.kind === 'hold' ? 'ui-holds' : ''; ui.el.querySelectorAll(':scope>:is(.ui-fuse,.ui-hurry)').forEach((e) => e.remove())
     const el = g.hud.html('challenge', `<div class="ui-task ${holds}"><b class="ui-task-time"></b><span class="ui-task-goal">${ui.rich(o.goal)}</span>${far && !holds ? '<span class="ui-task-n"></span>' : ''}</div>`, { at: 'top', plate: false }), fuse = div(`ui-fuse ${holds}`, '<i></i><u></u>'), glow = div(`ui-hurry ${holds}`)
     fuse.dataset.layer = glow.dataset.layer = ''; ui.el.insertBefore(glow, ui.el.firstChild); ui.el.insertBefore(fuse, ui.el.querySelector(':scope>.ui-wipe')); this.bar = { box: el.firstElementChild as HTMLElement, time: el.querySelector('.ui-task-time')!, n: el.querySelector<HTMLElement>('.ui-task-n') ?? undefined, fuse, glow, whole: -1, count: '', late: false }; this.draw(c)
   }
@@ -102,15 +103,17 @@ export class ChallengeScreen {
       if (whole !== b.whole) {
         b.time.textContent = c.seconds > 60 ? span(whole) : String(whole)
         // A moment ticks from its first second on, a longer one towards its end.
-        if (c.state === 'run' && whole > 0 && (o.size === 'moment' || late)) { ui.sound('tick', { pitch: late ? 1.5 : 1, volume: late ? 1 : 0.5 }); if (late) { b.glow.animate?.([{ opacity: 0.5 }, { opacity: 0 }], { duration: 780, easing: 'ease-out' }); b.time.animate?.([{ transform: 'scale(1.5)' }, { transform: 'none' }], { duration: 360, easing: 'ease-out' }) } } b.whole = whole
+        if (c.state === 'run' && whole > 0 && (o.size === 'moment' || late)) { ui.sound('tick', { pitch: late ? 1.5 : 1, volume: late ? 1 : 0.5 }); if (late) { b.glow.animate?.([{ opacity: 0.5 }, { opacity: 0 }], { duration: 780, easing: 'ease-out' }); b.time.animate?.([{ transform: 'scale(1.5)' }, { transform: 'none' }], { duration: 360, easing: 'ease-out' }); this.shake(0.25, 0.07) } } b.whole = whole
       }
       if (late !== b.late) { b.late = late; b.box.classList.toggle('ui-late', late); b.fuse.classList.toggle('ui-late', late) }
     }
     const far = b.n && this.far(o, c.score, c.target), text = far ? `${far.n}|${far.rest}` : ''; if (!far || text === b.count) return
     b.n!.innerHTML = o.kind === 'reach' && o.to === undefined ? `${far.n} / ${plain(c.target)}` : `${far.n}${o.kind === 'most' ? `<small>${esc(far.rest)}</small>` : ''}`; if (b.count && c.state !== 'ready') { b.n!.animate?.([{ transform: 'scale(1.55)' }, { transform: 'none' }], { duration: 300, easing: 'ease-out' }); if (o.kind === 'reach' && c.target <= 30) ui.sound('blip', { pitch: 1 + c.score / c.target * 0.6, volume: 0.7 }) } b.count = text
   }
+  /** Whoever holds a controller feels it too. */
+  private shake(strong: number, seconds: number) { if (!this.g.attract.now) for (const p of this.g.players) if (p.local && !p.bot) p.input.rumble(strong, seconds) }
   /** It is over: green or red for a moment, until the panel comes. */
-  close(met: boolean) { const b = this.bar; if (!b) return; b.box.classList.add(met ? 'ui-met' : 'ui-miss'); b.time.innerHTML = this.g.ui.icon(met ? 'check' : 'close'); b.fuse.remove() }
+  close(met: boolean) { const b = this.bar; if (!b) return; this.shake(met ? 0.5 : 0.9, met ? 0.12 : 0.3); b.box.classList.add(met ? 'ui-met' : 'ui-miss'); b.time.innerHTML = this.g.ui.icon(met ? 'check' : 'close'); b.fuse.remove() }
   /** The scene ends, and with it the display. */
   end() { this.bar?.fuse.remove(); this.bar?.glow.remove(); this.bar = undefined }
 

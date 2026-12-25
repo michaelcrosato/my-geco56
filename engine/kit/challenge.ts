@@ -27,7 +27,7 @@ export interface ChallengeResult {
   /** What ended it: the target was met, the time was over, the game said g.win or g.lose, its lost was true, or everybody who plays had died. */ how: 'target' | 'time' | 'win' | 'lose' | 'lost' | 'death'
 }
 /** The best of all tries. */
-export interface ChallengeBest { cleared: boolean; score: number; time: number; /** How often it was played to its end. */ n: number }
+export interface ChallengeBest { cleared: boolean; score: number; /** What it took to clear it then. */ target: number; time: number; /** How often it was played to its end. */ n: number }
 declare module '../game' {
   interface GameConfig {
     /** Little games of their own out of the parts of this one, each with a goal and a clock: [{ id: 'three-coins', verb: 'collect', goal: 'Collect three coins', of: 'coin', target: 3, label: 'coins' }]. The title offers them by itself. */
@@ -69,7 +69,7 @@ const READ = 1.5, TIP = 0.8, AGAIN = 0.9, LOOK = 0.7
 const DOWN = 2.5
 /** So close to a place, in metres, is there. */
 const THERE = 1.8
-const copy = <T extends object>(o: T): T => JSON.parse(JSON.stringify(o))
+const copy = <T extends object>(o: T): T => JSON.parse(JSON.stringify(o)), tenth = (n: number) => Math.floor(n * 10 + 1e-6) / 10, /** Whole steps, without the crumbs of many small sums. */ whole = (seconds: number) => Math.max(0, Math.round(seconds * HZ) / HZ)
 
 export class Challenges {
   /** All of them, with every default written out. */ readonly list: ChallengeInfo[]
@@ -112,7 +112,7 @@ export class Challenges {
   /** The best so far, as a card says it. */
   private told(o: ChallengeInfo, b: ChallengeBest) { const r = this.record(o, b); return r && `${this.g.ui.shell.word('best')} ${r}` }
   /** A record in words. */
-  private record(o: ChallengeInfo, b: { cleared: boolean; score: number; time: number }) { const f = this.screen.far(o, b.score); return o.kind === 'reach' && b.cleared ? `${plain(b.time)} s` : f ? `${f.n} ${f.rest}` : '' }
+  private record(o: ChallengeInfo, b: Omit<ChallengeBest, 'n'>) { const f = this.screen.far(o, b.score, b.target); return o.kind === 'reach' && b.cleared ? `${plain(b.time)} s` : f ? `${f.n} ${f.rest}` : '' }
 
   // ---- for whoever sends them from outside ----
   /**
@@ -208,7 +208,7 @@ export class Challenges {
   private count(o: ChallengeInfo): number {
     if (o.of) { for (const e of this.g.all(o.of)) this.things.add(e); let n = this.gone; for (const e of this.things) if (!e.alive) n++; return this.taken = n }
     if (o.to !== undefined) { const d = this.far(o); return d <= 0 ? 100 : Math.min(99, Math.floor(100 * (1 - d / Math.max(0.1, this.way)))) }
-    const n = o.score ? guard(`challenge '${o.id}' score`, () => o.score!(this.g)) : 0; if (typeof n === 'number' && !Number.isNaN(n)) return Math.floor(n * 10 + 1e-6) / 10
+    const n = o.score ? guard(`challenge '${o.id}' score`, () => o.score!(this.g)) : 0; if (typeof n === 'number' && !Number.isNaN(n)) return tenth(n)
     if (n !== undefined) warn(`The score of the challenge '${o.id}' is ${JSON.stringify(n)}.`, 'It must be a number: set what it counts to 0 when the scene begins, g.state.corners = 0.'); return 0
   }
   /** Is nobody alive any more? Whoever comes back in time plays on, but not where all one has to do is hold out. */
@@ -217,9 +217,9 @@ export class Challenges {
   tick() { const { g } = this, c = this.now, K = this.kept; if (!c) return; if (K && g.save !== K.lent) { K.real = g.save; g.save = K.lent } /* the others are gone, and with them the save they shared */ if (c.state === 'ready' && g._still > 0 && !c.stage && --this.wait <= 0) this.go() }
   /** @internal After everything in a step has moved. A film stops the clock. */
   postTick(dt: number) {
-    const c = this.now, { g } = this; if (c?.state !== 'run' || g.filming) return; const { o } = c, hold = o.kind === 'hold'; c.time = Math.min(o.seconds, c.time + dt); if (o.seconds - c.time < 1e-6) c.time = o.seconds
-    c.score = hold ? Math.floor(c.time * 10 + 1e-6) / 10 : Math.max(c.score, this.count(o)); if (o.kind === 'reach' && c.score >= c.target) { this.finish(true, 'target'); return }
-    if (o.lost && guard(`challenge '${o.id}' lost`, () => o.lost!(g))) this.finish(false, 'lost'); else if (this.dead(c, dt)) { c.time = Math.max(0, c.time - this.down); if (hold) c.score = Math.floor(c.time * 10) / 10; this.finish(false, 'death') } else if (c.time >= o.seconds) this.finish(hold, 'time')
+    const c = this.now, { g } = this; if (c?.state !== 'run' || g.filming) return; const { o } = c, hold = o.kind === 'hold'; c.time = whole(c.time + dt)
+    c.score = hold ? tenth(c.time) : Math.max(c.score, this.count(o)); if (o.kind === 'reach' && c.score >= c.target) { this.finish(true, 'target'); return }
+    if (o.lost && guard(`challenge '${o.id}' lost`, () => o.lost!(g))) this.finish(false, 'lost'); else if (this.dead(c, dt)) { c.time = whole(c.time - this.down); if (hold) c.score = tenth(c.time); this.finish(false, 'death') } else if (c.time >= o.seconds) this.finish(hold, 'time')
   }
   /** @internal The game says g.win() or g.lose(). True where a challenge hears it, which ends then: as the game says, or, where something is counted, as far as that has come. */
   ends(won: boolean): boolean {
@@ -228,10 +228,10 @@ export class Challenges {
 
   // ---- the end ----
   private finish(won: boolean, how: ChallengeResult['how']) {
-    const { g } = this, c = this.now!, { o } = c, S = g.ui.shell, most = o.kind === 'most'; c.state = 'over'; if (won && !most) c.score = c.target; else if (!most) c.score = Math.min(c.score, c.target - 0.1); if (!most) c.won = won; c.cleared = most ? c.score >= c.target : won
+    const { g } = this, c = this.now!, { o } = c, S = g.ui.shell, most = o.kind === 'most'; c.state = 'over'; g._still = 0; if (won && !most) c.score = c.target; else if (!most) c.score = Math.min(c.score, c.target - 0.1); if (!most) c.won = won; c.cleared = most ? c.score >= c.target : won
     S.old(undefined, true); if (g._leaving) { g._stay(); g.emit('fade', 'in', 0.2) } /* the door behind which nothing counts any more stays shut */ g.over = true; g.won = c.cleared; for (const p of g.players) if (p.entity) p.entity.safe = 1e9; g.emit(c.cleared ? 'win' : 'lose', {})
     const r: ChallengeResult = { id: o.id, ...(most ? {} : { won }), cleared: c.cleared, score: c.score, target: c.target, label: this.screen.label(o), time: c.time, how }; g.emit('challenge', r); this.signs?.stop(); this.signs = undefined; this.screen.close(c.cleared); if (c.stage) { c.stage.done(r); return } if (g.attract.now) return
-    const was = this.best(o.id), fresh = !was || this.beats(o, r, was); if (!g.dev.touched) g.save.$challenges = { ...g.save.$challenges, [o.id]: { ...(fresh ? { cleared: c.cleared, score: c.score, time: c.time } : was), n: (was?.n ?? 0) + 1 } }
+    const was = this.best(o.id), fresh = !was || this.beats(o, r, was); if (!g.dev.touched) g.save.$challenges = { ...g.save.$challenges, [o.id]: { ...(fresh ? { cleared: c.cleared, score: c.score, target: c.target, time: c.time } : was), n: (was?.n ?? 0) + 1 } }
     if (!S.online) g.slowmo(0.35, 0.45); g.after(0.45, () => this.panel(c, how, was, fresh))
   }
   /** Is one try better than another? Cleared before anything else; then the time counts where there is a finish line, else how much. */

@@ -2883,6 +2883,11 @@
      "doc": ""
     },
     {
+     "name": "target",
+     "sig": "target: number",
+     "doc": "What it took to clear it then."
+    },
+    {
      "name": "time",
      "sig": "time: number",
      "doc": ""

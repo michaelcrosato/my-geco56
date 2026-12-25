@@ -52,7 +52,7 @@ game({ title: 'Yard', controls: ['jump', 'use'], players: { max: 4, bots: true }
       Object.assign(g.state, { points: 0, gate: 9 }); g.plane({ size: [90, 0, 90] }); for (const x of g.players) g.box({ size: [0.6, 1.6, 0.6], pos: [x.index * 2, 0], control: x, hp: 10, tag: 'hero' })
       for (let i = 0; i < 5; i++) g.pickup({ shape: 'coin', pos: [0, 1, 3 + i * 2], tag: 'coin', get: () => {} }); g.hud.goal('Win the whole game'); void g.hud.hint('[jump] to jump')
       if (p.film) void (async () => { await g.cutscene(async () => { await g.camera.shot([0, 5, 9], [4, 3, 6], [0, 0, 0], [0, 0, 0], 3); await g.say('Tom', 'Run!') }); await g.say('Tom', 'The gate has not been opened in years.'); g.state.answer = await g.ask('Shall I?', ['Yes', 'No']) })()
-      if (p.door) g.update(() => { if (g.count('coin') < 4) g.go('cave') })
+      if (p.door) { const stop = g.update(() => { if (g.count('coin') < 4) { stop(); g.go('cave') } }) }
     },
     cave(g) { g.on('challenge', (r) => (window as any).ends.push(r)); g.plane({ size: [90, 0, 90] }); g.box({ size: [0.6, 1.6, 0.6], control: true, hp: 10 }); for (let i = 0; i < 4; i++) g.pickup({ shape: 'coin', pos: [0, 1, 3 + i * 2], tag: 'coin', get: () => {} }) },
   } })
