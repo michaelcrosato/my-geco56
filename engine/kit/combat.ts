@@ -252,6 +252,10 @@ export interface UseOptions {
   hold?: number
   /** Works once only. */
   once?: boolean
+  /** Metres by which it wins over other things in reach. By itself people win by 1: a talk comes before the jar beside them. */
+  prefer?: number
+  /** Can also be used by somebody who drives or rides. Default false. */
+  riding?: boolean
   /** Return false to say it cannot be used now. */
   when?: (who: any) => boolean
   /** What is still missing, said to whoever tries: needs: () => !s.key && 'It is *locked*.' Nothing then: it works. */
@@ -452,7 +456,7 @@ export const combatPlugin: Plugin = {
       const T = e._fightT; if (!T) continue
       if (e.maxStamina) { T.rest -= dt; if (T.rest <= 0) e.stamina = Math.min(e.maxStamina, e.stamina + (e.fight?.regain ?? 28) * dt * (e.blocking ? 0.3 : 1)) }
       const p = e.player; if (!p || !e.fight || !e.alive || !e.steers) continue
-      if ((g.clock.tick + e.id) % 12 === 0) p.camera.duel = g.entities.some((x) => foe(e, x) && Math.abs(x.pos.y - e.pos.y) < 3 && e.dist(x) < 6.5) ? 1 : 0
+      if ((g.clock.tick + e.id) % 12 === 0) { let near = Infinity, who: any; for (const x of g.entities as any[]) { if (!foe(e, x) || Math.abs(x.pos.y - e.pos.y) > 3) continue; const d = e.dist(x) - Math.max(0, (x.height ?? 1.8) - 1.8) * 1.5 /* a giant matters from further away */; if (d < 6.5 && d < near) { near = d; who = x } } p.camera.duel = who ? 1 : 0; p.camera.rival = who }
       const i = p.input, has = (a: string) => g.inputs.index.has(a)
       if (has('lock') && i.pressed('lock')) { e.target = e.target ? undefined : lockable(g, e); p.camera.lock(e.target) }
       if (e.target && (!e.target.alive || e.dist(e.target) > 26)) { e.target = e.target.alive ? undefined : lockable(g, e); p.camera.lock(e.target) }
@@ -463,9 +467,9 @@ export const combatPlugin: Plugin = {
     }
     // Which thing would the button use? The nearest one in front.
     for (const p of g.players) {
-      const w: any = p.entity; if (!w?.alive) continue; let best: Usable | undefined, bs = Infinity
+      const w: any = p.entity; if (!w?.alive) continue; let best: Usable | undefined, bs = Infinity; const seated = !!w.rider /* the wheel is theirs, so the car is what they steer */ || w.parent?.rider === w
       if (w.hiding) { if (p.data.$use !== OUT_OF) { p.data.$use = OUT_OF; g.emit('usable', p, { entity: w.hiding, label: 'Get out', action: 'interact', hiding: true }) } continue }
-      for (const u of usable) { if (u.done || !u.e.alive || (u.o.when && !u.o.when(w))) continue; const d = gapTo(w, u.e); if (d > (u.o.r ?? 2.2) || Math.abs(u.e.pos.y - w.pos.y) > 2.4 || walled(g, w, u.e)) continue; const s = (p.input.view === 'first' ? aside(w, u, d) - (p.data.$use === u ? 0.08 : 0) : d - (w.forward.dot(w.dirTo(u.e)) > 0.2 ? 1 : 0)) - (p.data.$want === u.e ? 9 : 0); if (s < bs) { bs = s; best = u } }
+      for (const u of usable) { if (u.done || !u.e.alive || seated && !u.o.riding || (u.o.when && !u.o.when(w))) continue; const d = gapTo(w, u.e); if (d > (u.o.r ?? 2.2) || Math.abs(u.e.pos.y - w.pos.y) > 2.4 || walled(g, w, u.e)) continue; const s = (p.input.view === 'first' ? aside(w, u, d) - (p.data.$use === u ? 0.08 : 0) : d - (w.forward.dot(w.dirTo(u.e)) > 0.2 ? 1 : 0) - (u.o.prefer ?? (u.e.actor ? 1 : 0))) - (p.data.$want === u.e ? 9 : 0); if (s < bs) { bs = s; best = u } }
       const was = p.data.$use as Usable | undefined; if (best !== was) { p.data.$use = best; g.emit('usable', p, best ? { entity: best.e, label: best.o.label ?? 'Use', action: best.o.action ?? 'interact', hold: best.o.hold, got: best.o.hold ? () => ringOf(best, p) : undefined } : null) }
       if (!best) continue; const a = best.o.action ?? 'interact'; p.input._own = true; if (p.data.$let) { if (p.input.down(a)) p.data.$let = g.time; if (g.time - p.data.$let < 0.3) { p.input._own = false; continue } p.data.$let = 0 } const lacks = best.o.needs?.(w); if (lacks) { if (p.input.pressed(a, 0.15)) refuse(g, p, best.e, lacks); p.input._own = false; continue } const go = best.o.hold ? ring(g, p, best, a, best.o.hold, dt) : p.input.pressed(a, 0.15); p.input._own = false
       if (go) { if (best.o.once) best.done = true; w.face?.(best.e); if (!w.busy && w.can?.('interact')) w.play('interact', { upper: 0.9, speed: 1.5 }); g.sfx?.('use', { at: best.e }); if (w instanceof Character) (w as any).reach(best.e, /door|gate|open|push/i.test(`${best.o.label ?? ''} ${best.e.name ?? ''}`) ? 'push' : 'take'); best.o.run(w, best.e); best.e.emit('interact', w) }

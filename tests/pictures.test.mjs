@@ -3,8 +3,8 @@ import { test } from 'node:test'
 import { browser, patience } from '../tools/browser.mjs'
 import { play } from './harness.mjs'
 
-/** What the library pictures of the page take: MB on the graphics card by their sizes, how many still hold their pixels in the page. */
-const TAKES = (g) => { const all = [...g.assets.textures.values()]; return { n: all.length, mb: all.reduce((n, p) => n + p.wide * p.high * (/normal$|_n$/.test(p.name) ? 2 : 4) * 4 / 3, 0) / 2 ** 20, held: all.filter((p) => p.full).map((p) => p.name), least: Math.min(...all.map((p) => Math.max(p.wide, p.high))), big: Math.max(...all.map((p) => p.image.width)) } }
+/** What the library pictures of the page take: MB on the graphics card by their sizes (a graphics card that packs them needs a byte for each pixel), how many still hold their pixels in the page. */
+const TAKES = (g) => { const all = [...g.assets.textures.values()]; return { n: all.length, mb: all.reduce((n, p) => n + p.wide * p.high * (g.render.gpu.card.packs ? 1 : /normal$|_n$/.test(p.name) ? 2 : 4) * 4 / 3, 0) / 2 ** 20, held: all.filter((p) => p.full).map((p) => p.name), least: Math.min(...all.map((p) => Math.max(p.wide, p.high))), big: Math.max(...all.map((p) => p.image.width)) } }
 const STATION = `g.level(\`
 #########
 #A..#B..#

@@ -2985,7 +2985,8 @@
    "b": 24032,
    "dur": 2.953,
    "tags": "airsoft pistol fire weapon bb gun burst cock",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 1.27
   },
   "sfx:alarm_clock": {
    "f": "sfxs/alarm_clock.mp3",
@@ -2993,7 +2994,8 @@
    "b": 38870,
    "dur": 4.816,
    "tags": "alarm clock wake ring beep time",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.06
   },
   "sfx:alarm_loop": {
    "f": "sfxs/alarm_loop.mp3",
@@ -3039,7 +3041,8 @@
    "b": 12747,
    "dur": 1.552,
    "tags": "alien creature strange enemy",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.06
   },
   "sfx:alligator_bellow": {
    "f": "sfxs/alligator_bellow.mp3",
@@ -3119,7 +3122,8 @@
    "b": 9822,
    "dur": 1.178,
    "tags": "appear materialise disappear reveal motion graphics ui",
-   "src": "wyzowl-sfx-kit"
+   "src": "wyzowl-sfx-kit",
+   "on": 0.09
   },
   "sfx:appear_poof": {
    "f": "sfxs/appear_poof.mp3",
@@ -3135,7 +3139,8 @@
    "b": 39915,
    "dur": 4.944,
    "tags": "applause crowd clap audience win theater",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 1.14
   },
   "sfx:applause_2": {
    "f": "sfxs/applause_2.mp3",
@@ -3143,7 +3148,8 @@
    "b": 39915,
    "dur": 4.961,
    "tags": "applause crowd clap audience win theater",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 1.56
   },
   "sfx:arpeggio_down_arcade": {
    "f": "sfxs/arpeggio_down_arcade.mp3",
@@ -3255,7 +3261,8 @@
    "b": 28003,
    "dur": 3.467,
    "tags": "baby cry human infant voice",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.18
   },
   "sfx:bag": {
    "f": "sfxs/bag.mp3",
@@ -3271,7 +3278,8 @@
    "b": 5433,
    "dur": 0.63,
    "tags": "bag inventory backpack open foley rummage",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.2
   },
   "sfx:ball_bounce_1": {
    "f": "sfxs/ball_bounce_1.mp3",
@@ -3311,7 +3319,8 @@
    "b": 14837,
    "dur": 1.81,
    "tags": "ball kick wall sport football soccer",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.1
   },
   "sfx:balloon_pop": {
    "f": "sfxs/balloon_pop.mp3",
@@ -3327,7 +3336,8 @@
    "b": 24032,
    "dur": 2.974,
    "tags": "balloon rubber squeak stretch funny",
-   "src": "designers-choice"
+   "src": "designers-choice",
+   "on": 0.07
   },
   "sfx:balloon_rubber_2": {
    "f": "sfxs/balloon_rubber_2.mp3",
@@ -3335,7 +3345,8 @@
    "b": 16091,
    "dur": 1.973,
    "tags": "balloon rubber squeak stretch funny",
-   "src": "designers-choice"
+   "src": "designers-choice",
+   "on": 0.4
   },
   "sfx:balloon_rubber_3": {
    "f": "sfxs/balloon_rubber_3.mp3",
@@ -3367,7 +3378,8 @@
    "b": 5851,
    "dur": 0.69,
    "tags": "basketball dribble shoot sport ball bounce net swish",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.15
   },
   "sfx:basketball_hoop_1": {
    "f": "sfxs/basketball_hoop_1.mp3",
@@ -3391,7 +3403,8 @@
    "b": 36780,
    "dur": 4.546,
    "tags": "bass rumble long sub low tension cinematic",
-   "src": "wyzowl-sfx-kit"
+   "src": "wyzowl-sfx-kit",
+   "on": 0.2
   },
   "sfx:bass_rumble_short": {
    "f": "sfxs/bass_rumble_short.mp3",
@@ -3423,7 +3436,8 @@
    "b": 31346,
    "dur": 3.874,
    "tags": "bear grizzly animal growl beast wild",
-   "src": "nps-yellowstone"
+   "src": "nps-yellowstone",
+   "on": 0.16
   },
   "sfx:bear_grizzly_2": {
    "f": "sfxs/bear_grizzly_2.mp3",
@@ -3431,7 +3445,8 @@
    "b": 32182,
    "dur": 3.977,
    "tags": "bear grizzly animal growl beast wild",
-   "src": "nps-yellowstone"
+   "src": "nps-yellowstone",
+   "on": 2.27
   },
   "sfx:bee_buzz": {
    "f": "sfxs/bee_buzz.mp3",
@@ -3455,7 +3470,8 @@
    "b": 26749,
    "dur": 3.292,
    "tags": "bell ding ring notification desk shop",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.13
   },
   "sfx:bell_ring_happy": {
    "f": "sfxs/bell_ring_happy.mp3",
@@ -3490,7 +3506,8 @@
    "b": 35944,
    "dur": 4.456,
    "tags": "big cat roar animal lion tiger wild beast",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.21
   },
   "sfx:billiard_balls": {
    "f": "sfxs/billiard_balls.mp3",
@@ -3506,7 +3523,8 @@
    "b": 19435,
    "dur": 2.38,
    "tags": "billiards sport pool ball break",
-   "src": "designers-choice"
+   "src": "designers-choice",
+   "on": 0.06
   },
   "sfx:bird_chirp_1": {
    "f": "sfxs/bird_chirp_1.mp3",
@@ -3522,7 +3540,8 @@
    "b": 12956,
    "dur": 1.573,
    "tags": "bird chirp animal tweet nature",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.05
   },
   "sfx:bird_chirp_3": {
    "f": "sfxs/bird_chirp_3.mp3",
@@ -3530,7 +3549,8 @@
    "b": 10866,
    "dur": 1.321,
    "tags": "bird chirp animal tweet nature",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.13
   },
   "sfx:bird_chirp_4": {
    "f": "sfxs/bird_chirp_4.mp3",
@@ -3546,7 +3566,8 @@
    "b": 9613,
    "dur": 1.164,
    "tags": "bird song blackbird animal marsh",
-   "src": "nps-rocky-mountain"
+   "src": "nps-rocky-mountain",
+   "on": 0.16
   },
   "sfx:bird_song_blackbird_2": {
    "f": "sfxs/bird_song_blackbird_2.mp3",
@@ -3554,7 +3575,8 @@
    "b": 9613,
    "dur": 1.15,
    "tags": "bird song blackbird animal marsh",
-   "src": "nps-rocky-mountain"
+   "src": "nps-rocky-mountain",
+   "on": 0.26
   },
   "sfx:bird_song_blackbird_3": {
    "f": "sfxs/bird_song_blackbird_3.mp3",
@@ -3562,7 +3584,8 @@
    "b": 9195,
    "dur": 1.103,
    "tags": "bird song blackbird animal marsh",
-   "src": "nps-rocky-mountain"
+   "src": "nps-rocky-mountain",
+   "on": 0.11
   },
   "sfx:bird_song_blackbird_4": {
    "f": "sfxs/bird_song_blackbird_4.mp3",
@@ -3586,7 +3609,8 @@
    "b": 10240,
    "dur": 1.233,
    "tags": "bird song blackbird animal marsh",
-   "src": "nps-yellowstone"
+   "src": "nps-yellowstone",
+   "on": 0.1
   },
   "sfx:bird_song_bunting_1": {
    "f": "sfxs/bird_song_bunting_1.mp3",
@@ -3594,7 +3618,8 @@
    "b": 19435,
    "dur": 2.382,
    "tags": "bird song bunting animal",
-   "src": "nps-yellowstone"
+   "src": "nps-yellowstone",
+   "on": 0.19
   },
   "sfx:bird_song_bunting_2": {
    "f": "sfxs/bird_song_bunting_2.mp3",
@@ -3602,7 +3627,8 @@
    "b": 23614,
    "dur": 2.917,
    "tags": "bird song bunting animal",
-   "src": "nps-yellowstone"
+   "src": "nps-yellowstone",
+   "on": 0.37
   },
   "sfx:bird_song_chickadee_1": {
    "f": "sfxs/bird_song_chickadee_1.mp3",
@@ -3610,7 +3636,8 @@
    "b": 12538,
    "dur": 1.531,
    "tags": "bird song chickadee animal forest",
-   "src": "nps-rocky-mountain"
+   "src": "nps-rocky-mountain",
+   "on": 0.21
   },
   "sfx:bird_song_chickadee_2": {
    "f": "sfxs/bird_song_chickadee_2.mp3",
@@ -3626,7 +3653,8 @@
    "b": 16718,
    "dur": 2.049,
    "tags": "bird song chickadee animal forest",
-   "src": "nps-rocky-mountain"
+   "src": "nps-rocky-mountain",
+   "on": 0.1
   },
   "sfx:bird_song_meadowlark_1": {
    "f": "sfxs/bird_song_meadowlark_1.mp3",
@@ -3658,7 +3686,8 @@
    "b": 4806,
    "dur": 0.567,
    "tags": "bird song robin animal garden",
-   "src": "nps-rocky-mountain"
+   "src": "nps-rocky-mountain",
+   "on": 0.05
   },
   "sfx:bird_song_robin_2": {
    "f": "sfxs/bird_song_robin_2.mp3",
@@ -3674,7 +3703,8 @@
    "b": 4806,
    "dur": 0.572,
    "tags": "bird song robin animal garden",
-   "src": "nps-rocky-mountain"
+   "src": "nps-rocky-mountain",
+   "on": 0.05
   },
   "sfx:bird_song_thrush_1": {
    "f": "sfxs/bird_song_thrush_1.mp3",
@@ -3706,7 +3736,8 @@
    "b": 19017,
    "dur": 2.342,
    "tags": "bird song wren animal",
-   "src": "nps-rocky-mountain"
+   "src": "nps-rocky-mountain",
+   "on": 0.1
   },
   "sfx:bird_song_wren_2": {
    "f": "sfxs/bird_song_wren_2.mp3",
@@ -3714,7 +3745,8 @@
    "b": 32182,
    "dur": 3.98,
    "tags": "bird song wren animal",
-   "src": "nps-rocky-mountain"
+   "src": "nps-rocky-mountain",
+   "on": 0.13
   },
   "sfx:bird_song_wren_3": {
    "f": "sfxs/bird_song_wren_3.mp3",
@@ -3722,7 +3754,8 @@
    "b": 20480,
    "dur": 2.522,
    "tags": "bird song wren animal",
-   "src": "nps-rocky-mountain"
+   "src": "nps-rocky-mountain",
+   "on": 0.12
   },
   "sfx:bison_growl_1": {
    "f": "sfxs/bison_growl_1.mp3",
@@ -3730,7 +3763,8 @@
    "b": 31764,
    "dur": 3.943,
    "tags": "bison growl animal buffalo beast wild",
-   "src": "nps-yellowstone"
+   "src": "nps-yellowstone",
+   "on": 1.11
   },
   "sfx:bison_growl_2": {
    "f": "sfxs/bison_growl_2.mp3",
@@ -3797,7 +3831,8 @@
    "b": 7105,
    "dur": 0.84,
    "tags": "body fall combat impact thud land",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.33
   },
   "sfx:body_fall_2": {
    "f": "sfxs/body_fall_2.mp3",
@@ -3805,7 +3840,8 @@
    "b": 7732,
    "dur": 0.926,
    "tags": "body fall combat impact thud land",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.32
   },
   "sfx:boiling_water_loop": {
    "f": "sfxs/boiling_water_loop.mp3",
@@ -3824,7 +3860,8 @@
    "b": 10031,
    "dur": 1.218,
    "tags": "bolt rifle cycle combat weapon gun foley bolt rifle rack cock",
-   "src": "still-north-firearms"
+   "src": "still-north-firearms",
+   "on": 0.09
   },
   "sfx:bolt_rifle_cycle_2": {
    "f": "sfxs/bolt_rifle_cycle_2.mp3",
@@ -3832,7 +3869,8 @@
    "b": 11075,
    "dur": 1.357,
    "tags": "bolt rifle cycle combat weapon gun foley bolt rifle rack cock",
-   "src": "still-north-firearms"
+   "src": "still-north-firearms",
+   "on": 0.11
   },
   "sfx:bone_crack": {
    "f": "sfxs/bone_crack.mp3",
@@ -3840,7 +3878,8 @@
    "b": 3552,
    "dur": 0.402,
    "tags": "bone crack gore break crunch horror",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.12
   },
   "sfx:boom_drop_strong": {
    "f": "sfxs/boom_drop_strong.mp3",
@@ -3872,7 +3911,8 @@
    "b": 14001,
    "dur": 1.722,
    "tags": "bow draw combat tension creak weapon",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.08
   },
   "sfx:bow_shoot_1": {
    "f": "sfxs/bow_shoot_1.mp3",
@@ -3928,7 +3968,8 @@
    "b": 5851,
    "dur": 0.68,
    "tags": "box open props objects foley box open",
-   "src": "wyzowl-sfx-kit"
+   "src": "wyzowl-sfx-kit",
+   "on": 0.05
   },
   "sfx:breath_heavy_loop": {
    "f": "sfxs/breath_heavy_loop.mp3",
@@ -3958,7 +3999,8 @@
    "b": 20062,
    "dur": 2.474,
    "tags": "bubbles water bubble underwater blow potion",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.1
   },
   "sfx:bubbles_2": {
    "f": "sfxs/bubbles_2.mp3",
@@ -3982,7 +4024,8 @@
    "b": 31764,
    "dur": 3.933,
    "tags": "bull growl bellow animal cow farm",
-   "src": "designers-choice"
+   "src": "designers-choice",
+   "on": 0.13
   },
   "sfx:bullet_impact_1": {
    "f": "sfxs/bullet_impact_1.mp3",
@@ -4038,7 +4081,8 @@
    "b": 8150,
    "dur": 0.992,
    "tags": "bullfrog croak animal frog swamp",
-   "src": "designers-choice"
+   "src": "designers-choice",
+   "on": 0.14
   },
   "sfx:bullfrog_croak_2": {
    "f": "sfxs/bullfrog_croak_2.mp3",
@@ -4142,7 +4186,8 @@
    "b": 3343,
    "dur": 0.367,
    "tags": "can crush drop metal trash",
-   "src": "designers-choice"
+   "src": "designers-choice",
+   "on": 0.1
   },
   "sfx:can_crush_drop_2": {
    "f": "sfxs/can_crush_drop_2.mp3",
@@ -4182,7 +4227,8 @@
    "b": 17972,
    "dur": 2.219,
    "tags": "car accelerate exterior vehicle engine race",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.18
   },
   "sfx:car_accelerate_interior_1": {
    "f": "sfxs/car_accelerate_interior_1.mp3",
@@ -4190,7 +4236,8 @@
    "b": 56215,
    "dur": 6.977,
    "tags": "car accelerate interior vehicle engine",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.72
   },
   "sfx:car_accelerate_interior_2": {
    "f": "sfxs/car_accelerate_interior_2.mp3",
@@ -4198,7 +4245,8 @@
    "b": 34272,
    "dur": 4.235,
    "tags": "car accelerate interior vehicle engine race",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 1.65
   },
   "sfx:car_alarm_loop": {
    "f": "sfxs/car_alarm_loop.mp3",
@@ -4217,7 +4265,8 @@
    "b": 54125,
    "dur": 6.717,
    "tags": "car crash vehicle collision metal glass impact",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 3.58
   },
   "sfx:car_crash_interior": {
    "f": "sfxs/car_crash_interior.mp3",
@@ -4241,7 +4290,8 @@
    "b": 18390,
    "dur": 2.254,
    "tags": "car door vehicle close open",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.17
   },
   "sfx:car_drive_1": {
    "f": "sfxs/car_drive_1.mp3",
@@ -4265,7 +4315,8 @@
    "b": 56215,
    "dur": 6.982,
    "tags": "car drive vehicle engine start rev",
-   "src": "designers-choice"
+   "src": "designers-choice",
+   "on": 0.78
   },
   "sfx:car_drive_loop": {
    "f": "sfxs/car_drive_loop.mp3",
@@ -4284,7 +4335,8 @@
    "b": 3552,
    "dur": 0.409,
    "tags": "car horn vehicle honk traffic",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.12
   },
   "sfx:car_horn_2": {
    "f": "sfxs/car_horn_2.mp3",
@@ -4338,7 +4390,8 @@
    "b": 55797,
    "dur": 6.945,
    "tags": "car pass vehicle drive traffic",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 1.68
   },
   "sfx:car_pass_2": {
    "f": "sfxs/car_pass_2.mp3",
@@ -4346,7 +4399,8 @@
    "b": 56006,
    "dur": 6.969,
    "tags": "car pass vehicle drive traffic",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 3.02
   },
   "sfx:car_rev": {
    "f": "sfxs/car_rev.mp3",
@@ -4354,7 +4408,8 @@
    "b": 55588,
    "dur": 6.907,
    "tags": "car rev vehicle engine accelerate race",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 2.17
   },
   "sfx:car_skid_corners": {
    "f": "sfxs/car_skid_corners.mp3",
@@ -4362,7 +4417,8 @@
    "b": 55797,
    "dur": 6.944,
    "tags": "car skid corners vehicle tire squeal drift race",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 3.69
   },
   "sfx:car_start": {
    "f": "sfxs/car_start.mp3",
@@ -4370,7 +4426,8 @@
    "b": 38243,
    "dur": 4.741,
    "tags": "car start vehicle engine ignition",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.09
   },
   "sfx:card_place": {
    "f": "sfxs/card_place.mp3",
@@ -4378,7 +4435,8 @@
    "b": 5224,
    "dur": 0.612,
    "tags": "card place deal game casino",
-   "src": "designers-choice"
+   "src": "designers-choice",
+   "on": 0.06
   },
   "sfx:card_shuffle_1": {
    "f": "sfxs/card_shuffle_1.mp3",
@@ -4386,7 +4444,8 @@
    "b": 24032,
    "dur": 2.954,
    "tags": "card shuffle deck game casino",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.43
   },
   "sfx:card_shuffle_2": {
    "f": "sfxs/card_shuffle_2.mp3",
@@ -4394,7 +4453,8 @@
    "b": 10448,
    "dur": 1.262,
    "tags": "card shuffle game casino",
-   "src": "designers-choice"
+   "src": "designers-choice",
+   "on": 0.27
   },
   "sfx:card_shuffle_3": {
    "f": "sfxs/card_shuffle_3.mp3",
@@ -4402,7 +4462,8 @@
    "b": 9404,
    "dur": 1.145,
    "tags": "card shuffle game casino",
-   "src": "designers-choice"
+   "src": "designers-choice",
+   "on": 0.97
   },
   "sfx:card_shuffle_4": {
    "f": "sfxs/card_shuffle_4.mp3",
@@ -4410,7 +4471,8 @@
    "b": 7105,
    "dur": 0.856,
    "tags": "card shuffle game casino",
-   "src": "designers-choice"
+   "src": "designers-choice",
+   "on": 0.33
   },
   "sfx:card_shuffle_bridge": {
    "f": "sfxs/card_shuffle_bridge.mp3",
@@ -4418,7 +4480,8 @@
    "b": 14419,
    "dur": 1.763,
    "tags": "card shuffle bridge deck game casino",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.13
   },
   "sfx:card_slide": {
    "f": "sfxs/card_slide.mp3",
@@ -4434,7 +4497,8 @@
    "b": 2298,
    "dur": 0.252,
    "tags": "card swipe deal draw game casino",
-   "src": "designers-choice"
+   "src": "designers-choice",
+   "on": 0.12
   },
   "sfx:card_swipe_2": {
    "f": "sfxs/card_swipe_2.mp3",
@@ -4442,7 +4506,8 @@
    "b": 3343,
    "dur": 0.372,
    "tags": "card swipe deal draw game casino",
-   "src": "designers-choice"
+   "src": "designers-choice",
+   "on": 0.1
   },
   "sfx:cart_wheels_loop": {
    "f": "sfxs/cart_wheels_loop.mp3",
@@ -4525,7 +4590,8 @@
    "b": 19435,
    "dur": 2.383,
    "tags": "cartoon fx funny casual",
-   "src": "designers-choice"
+   "src": "designers-choice",
+   "on": 0.18
   },
   "sfx:cartoon_fx_4": {
    "f": "sfxs/cartoon_fx_4.mp3",
@@ -4589,7 +4655,8 @@
    "b": 8777,
    "dur": 1.047,
    "tags": "cartoon pop cork casual ui",
-   "src": "designers-choice"
+   "src": "designers-choice",
+   "on": 0.72
   },
   "sfx:cartoon_pop_2": {
    "f": "sfxs/cartoon_pop_2.mp3",
@@ -4653,7 +4720,8 @@
    "b": 10657,
    "dur": 1.305,
    "tags": "cartoon twang spring ruler boing",
-   "src": "designers-choice"
+   "src": "designers-choice",
+   "on": 0.18
   },
   "sfx:cartoon_twang_2": {
    "f": "sfxs/cartoon_twang_2.mp3",
@@ -4661,7 +4729,8 @@
    "b": 14837,
    "dur": 1.822,
    "tags": "cartoon twang spring ruler boing",
-   "src": "designers-choice"
+   "src": "designers-choice",
+   "on": 0.11
   },
   "sfx:cartoon_twang_3": {
    "f": "sfxs/cartoon_twang_3.mp3",
@@ -4669,7 +4738,8 @@
    "b": 11911,
    "dur": 1.438,
    "tags": "cartoon twang spring ruler boing",
-   "src": "designers-choice"
+   "src": "designers-choice",
+   "on": 0.1
   },
   "sfx:cartoon_twang_4": {
    "f": "sfxs/cartoon_twang_4.mp3",
@@ -4709,7 +4779,8 @@
    "b": 5433,
    "dur": 0.627,
    "tags": "cartoon vocal gulp chomp funny",
-   "src": "designers-choice"
+   "src": "designers-choice",
+   "on": 0.1
   },
   "sfx:cartoon_vocal_3": {
    "f": "sfxs/cartoon_vocal_3.mp3",
@@ -4717,7 +4788,8 @@
    "b": 20062,
    "dur": 2.472,
    "tags": "cartoon vocal gulp chomp funny",
-   "src": "designers-choice"
+   "src": "designers-choice",
+   "on": 0.07
   },
   "sfx:cartoon_vocal_4": {
    "f": "sfxs/cartoon_vocal_4.mp3",
@@ -4765,7 +4837,8 @@
    "b": 20062,
    "dur": 2.469,
    "tags": "cash register drawer money shop receipt printer",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 1.35
   },
   "sfx:cat_hiss": {
    "f": "sfxs/cat_hiss.mp3",
@@ -4773,7 +4846,8 @@
    "b": 17345,
    "dur": 2.116,
    "tags": "cat hiss animal angry fight",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.74
   },
   "sfx:cat_meow_1": {
    "f": "sfxs/cat_meow_1.mp3",
@@ -4781,7 +4855,8 @@
    "b": 6687,
    "dur": 0.806,
    "tags": "cat meow animal pet",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.14
   },
   "sfx:cat_meow_2": {
    "f": "sfxs/cat_meow_2.mp3",
@@ -4789,7 +4864,8 @@
    "b": 6687,
    "dur": 0.802,
    "tags": "cat meow animal pet",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.1
   },
   "sfx:cat_meow_3": {
    "f": "sfxs/cat_meow_3.mp3",
@@ -4797,7 +4873,8 @@
    "b": 6478,
    "dur": 0.772,
    "tags": "cat meow animal pet",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.11
   },
   "sfx:cat_purr_loop": {
    "f": "sfxs/cat_purr_loop.mp3",
@@ -4816,7 +4893,8 @@
    "b": 7105,
    "dur": 0.843,
    "tags": "cattle stampede animal cow bull western",
-   "src": "superpowers-sfx"
+   "src": "superpowers-sfx",
+   "on": 0.1
   },
   "sfx:celebration_confetti": {
    "f": "sfxs/celebration_confetti.mp3",
@@ -4848,7 +4926,8 @@
    "b": 2925,
    "dur": 0.331,
    "tags": "chain drop metal rattle blacksmith dungeon",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.06
   },
   "sfx:chainsaw": {
    "f": "sfxs/chainsaw.mp3",
@@ -4856,7 +4935,8 @@
    "b": 32182,
    "dur": 3.99,
    "tags": "chainsaw tool engine cut horror",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.23
   },
   "sfx:chainsaw_run": {
    "f": "sfxs/chainsaw_run.mp3",
@@ -4880,7 +4960,8 @@
    "b": 7523,
    "dur": 0.906,
    "tags": "chess piece board place game wood",
-   "src": "designers-choice"
+   "src": "designers-choice",
+   "on": 0.06
   },
   "sfx:chess_piece_2": {
    "f": "sfxs/chess_piece_2.mp3",
@@ -4896,7 +4977,8 @@
    "b": 13583,
    "dur": 1.647,
    "tags": "chess piece board place game wood",
-   "src": "designers-choice"
+   "src": "designers-choice",
+   "on": 0.36
   },
   "sfx:chest_latches": {
    "f": "sfxs/chest_latches.mp3",
@@ -4904,7 +4986,8 @@
    "b": 13165,
    "dur": 1.617,
    "tags": "chest latches latch unlock wood box",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.2
   },
   "sfx:chest_open_1": {
    "f": "sfxs/chest_open_1.mp3",
@@ -4912,7 +4995,8 @@
    "b": 28003,
    "dur": 3.452,
    "tags": "chest open treasure loot creak wood",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.08
   },
   "sfx:chest_open_2": {
    "f": "sfxs/chest_open_2.mp3",
@@ -4920,7 +5004,8 @@
    "b": 13165,
    "dur": 1.606,
    "tags": "chest open wood box",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.21
   },
   "sfx:chest_open_3": {
    "f": "sfxs/chest_open_3.mp3",
@@ -4952,7 +5037,8 @@
    "b": 15673,
    "dur": 1.924,
    "tags": "chicken cluck animal hen farm bird",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.42
   },
   "sfx:chicken_cluck_2": {
    "f": "sfxs/chicken_cluck_2.mp3",
@@ -4984,7 +5070,8 @@
    "b": 48065,
    "dur": 5.965,
    "tags": "church bell toll medieval town time",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 1.95
   },
   "sfx:church_bell_2": {
    "f": "sfxs/church_bell_2.mp3",
@@ -4992,7 +5079,8 @@
    "b": 48065,
    "dur": 5.971,
    "tags": "church bell toll medieval town time",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.41
   },
   "sfx:cicada_loop": {
    "f": "sfxs/cicada_loop.mp3",
@@ -5105,7 +5193,8 @@
    "b": 5015,
    "dur": 0.578,
    "tags": "cloth tear fabric rip foley",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.09
   },
   "sfx:coin_drop_1": {
    "f": "sfxs/coin_drop_1.mp3",
@@ -5185,7 +5274,8 @@
    "b": 5224,
    "dur": 0.605,
    "tags": "coins jingle money gold loot shop",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.06
   },
   "sfx:coins_jingle_2": {
    "f": "sfxs/coins_jingle_2.mp3",
@@ -5257,7 +5347,8 @@
    "b": 24868,
    "dur": 3.062,
    "tags": "cough human sick voice",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.22
   },
   "sfx:cow_moo_1": {
    "f": "sfxs/cow_moo_1.mp3",
@@ -5265,7 +5356,8 @@
    "b": 15673,
    "dur": 1.908,
    "tags": "cow moo animal farm",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.09
   },
   "sfx:cow_moo_2": {
    "f": "sfxs/cow_moo_2.mp3",
@@ -5273,7 +5365,8 @@
    "b": 13165,
    "dur": 1.597,
    "tags": "cow moo animal farm",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.2
   },
   "sfx:cow_moo_3": {
    "f": "sfxs/cow_moo_3.mp3",
@@ -5281,7 +5374,8 @@
    "b": 16509,
    "dur": 2.017,
    "tags": "cow moo animal farm",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.09
   },
   "sfx:cow_moo_4": {
    "f": "sfxs/cow_moo_4.mp3",
@@ -5289,7 +5383,8 @@
    "b": 17763,
    "dur": 2.176,
    "tags": "cow moo animal farm",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.52
   },
   "sfx:coyote_chase": {
    "f": "sfxs/coyote_chase.mp3",
@@ -5297,7 +5392,8 @@
    "b": 31973,
    "dur": 3.962,
    "tags": "coyote chase animal pack hunt night wild",
-   "src": "nps-natural-sounds-gallery"
+   "src": "nps-natural-sounds-gallery",
+   "on": 0.38
   },
   "sfx:coyote_howl_1": {
    "f": "sfxs/coyote_howl_1.mp3",
@@ -5313,7 +5409,8 @@
    "b": 32182,
    "dur": 3.986,
    "tags": "coyote howl animal pack desert night wild",
-   "src": "nps-yellowstone"
+   "src": "nps-yellowstone",
+   "on": 0.96
   },
   "sfx:crane_call_1": {
    "f": "sfxs/crane_call_1.mp3",
@@ -5353,7 +5450,8 @@
    "b": 31973,
    "dur": 3.954,
    "tags": "creature chitter small cute alien",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.76
   },
   "sfx:creature_growl_small": {
    "f": "sfxs/creature_growl_small.mp3",
@@ -5361,7 +5459,8 @@
    "b": 12747,
    "dur": 1.566,
    "tags": "creature growl small imp goblin enemy",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.06
   },
   "sfx:crossbow_fire_hit": {
    "f": "sfxs/crossbow_fire_hit.mp3",
@@ -5401,7 +5500,8 @@
    "b": 31973,
    "dur": 3.947,
    "tags": "crow caw animal raven bird horror",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.57
   },
   "sfx:crow_caw_5": {
    "f": "sfxs/crow_caw_5.mp3",
@@ -5425,7 +5525,8 @@
    "b": 39915,
    "dur": 4.946,
    "tags": "crowd boo hiss audience lose",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.13
   },
   "sfx:crowd_boo_2": {
    "f": "sfxs/crowd_boo_2.mp3",
@@ -5433,7 +5534,8 @@
    "b": 39706,
    "dur": 4.933,
    "tags": "crowd boo hiss audience lose",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.08
   },
   "sfx:crowd_boo_3": {
    "f": "sfxs/crowd_boo_3.mp3",
@@ -5441,7 +5543,8 @@
    "b": 40124,
    "dur": 4.98,
    "tags": "crowd boo hiss audience lose",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.09
   },
   "sfx:crowd_cheer_1": {
    "f": "sfxs/crowd_cheer_1.mp3",
@@ -5449,7 +5552,8 @@
    "b": 40124,
    "dur": 4.978,
    "tags": "crowd cheer win stadium audience sport",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.18
   },
   "sfx:crowd_cheer_2": {
    "f": "sfxs/crowd_cheer_2.mp3",
@@ -5457,7 +5561,8 @@
    "b": 40124,
    "dur": 4.966,
    "tags": "crowd cheer win stadium audience sport",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.14
   },
   "sfx:crowd_cheer_3": {
    "f": "sfxs/crowd_cheer_3.mp3",
@@ -5481,7 +5586,8 @@
    "b": 5015,
    "dur": 0.592,
    "tags": "crowd gasp shock reaction audience",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.07
   },
   "sfx:crowd_laugh": {
    "f": "sfxs/crowd_laugh.mp3",
@@ -5489,7 +5595,8 @@
    "b": 36780,
    "dur": 4.567,
    "tags": "crowd laugh audience funny comedy",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.43
   },
   "sfx:crowd_ooh_aah_1": {
    "f": "sfxs/crowd_ooh_aah_1.mp3",
@@ -5497,7 +5604,8 @@
    "b": 13374,
    "dur": 1.63,
    "tags": "crowd ooh aah excited audience win",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.1
   },
   "sfx:crowd_ooh_aah_2": {
    "f": "sfxs/crowd_ooh_aah_2.mp3",
@@ -5513,7 +5621,8 @@
    "b": 11075,
    "dur": 1.352,
    "tags": "crowd ooh aah excited audience win",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.07
   },
   "sfx:crunch_crush": {
    "f": "sfxs/crunch_crush.mp3",
@@ -5521,7 +5630,8 @@
    "b": 11702,
    "dur": 1.419,
    "tags": "crunch crush step break foley",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.1
   },
   "sfx:crying": {
    "f": "sfxs/crying.mp3",
@@ -5529,7 +5639,8 @@
    "b": 27167,
    "dur": 3.361,
    "tags": "crying human cry sob sad voice",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 2.05
   },
   "sfx:curse_wobble_arcade": {
    "f": "sfxs/curse_wobble_arcade.mp3",
@@ -5545,7 +5656,8 @@
    "b": 11075,
    "dur": 1.355,
    "tags": "cutlery kitchen fork spoon metal foley",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.27
   },
   "sfx:cymbal_crash": {
    "f": "sfxs/cymbal_crash.mp3",
@@ -5609,7 +5721,8 @@
    "b": 36153,
    "dur": 4.478,
    "tags": "demon roar creature monster boss",
-   "src": "designers-choice"
+   "src": "designers-choice",
+   "on": 0.07
   },
   "sfx:desk_bell_1": {
    "f": "sfxs/desk_bell_1.mp3",
@@ -5641,7 +5754,8 @@
    "b": 6269,
    "dur": 0.74,
    "tags": "dice roll shake board game casino",
-   "src": "designers-choice"
+   "src": "designers-choice",
+   "on": 0.09
   },
   "sfx:dice_roll_3": {
    "f": "sfxs/dice_roll_3.mp3",
@@ -5777,7 +5891,8 @@
    "b": 8777,
    "dur": 1.046,
    "tags": "ding bell ui notification timer bright",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.08
   },
   "sfx:ding_2": {
    "f": "sfxs/ding_2.mp3",
@@ -5817,7 +5932,8 @@
    "b": 10448,
    "dur": 1.269,
    "tags": "dinosaur call creature roar prehistoric",
-   "src": "superpowers-sfx"
+   "src": "superpowers-sfx",
+   "on": 0.1
   },
   "sfx:dinosaur_call_2": {
    "f": "sfxs/dinosaur_call_2.mp3",
@@ -5825,7 +5941,8 @@
    "b": 3970,
    "dur": 0.454,
    "tags": "dinosaur call creature roar prehistoric",
-   "src": "superpowers-sfx"
+   "src": "superpowers-sfx",
+   "on": 0.05
   },
   "sfx:dinosaur_call_3": {
    "f": "sfxs/dinosaur_call_3.mp3",
@@ -5849,7 +5966,8 @@
    "b": 2089,
    "dur": 0.229,
    "tags": "dinosaur call creature roar prehistoric",
-   "src": "superpowers-sfx"
+   "src": "superpowers-sfx",
+   "on": 0.06
   },
   "sfx:dive_alarm_loop": {
    "f": "sfxs/dive_alarm_loop.mp3",
@@ -5868,7 +5986,8 @@
    "b": 5642,
    "dur": 0.677,
    "tags": "dog bark animal pet",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.05
   },
   "sfx:dog_bark_2": {
    "f": "sfxs/dog_bark_2.mp3",
@@ -5884,7 +6003,8 @@
    "b": 20271,
    "dur": 2.501,
    "tags": "dog bark animal pet",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 1.12
   },
   "sfx:dog_bark_4": {
    "f": "sfxs/dog_bark_4.mp3",
@@ -5900,7 +6020,8 @@
    "b": 8150,
    "dur": 0.982,
    "tags": "dog bark animal pet",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.18
   },
   "sfx:dog_bark_aggressive_1": {
    "f": "sfxs/dog_bark_aggressive_1.mp3",
@@ -5932,7 +6053,8 @@
    "b": 32182,
    "dur": 3.977,
    "tags": "dog growl animal aggressive",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.1
   },
   "sfx:dog_growl_2": {
    "f": "sfxs/dog_growl_2.mp3",
@@ -5956,7 +6078,8 @@
    "b": 31137,
    "dur": 3.863,
    "tags": "dog whine animal sad puppy",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.28
   },
   "sfx:donkey_bray": {
    "f": "sfxs/donkey_bray.mp3",
@@ -5964,7 +6087,8 @@
    "b": 32182,
    "dur": 3.984,
    "tags": "donkey bray animal farm",
-   "src": "designers-choice"
+   "src": "designers-choice",
+   "on": 0.07
   },
   "sfx:door_close_1": {
    "f": "sfxs/door_close_1.mp3",
@@ -5972,7 +6096,8 @@
    "b": 16509,
    "dur": 2.024,
    "tags": "door close shut wood house foley",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.75
   },
   "sfx:door_close_2": {
    "f": "sfxs/door_close_2.mp3",
@@ -5980,7 +6105,8 @@
    "b": 5433,
    "dur": 0.629,
    "tags": "door close shut wood house foley",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.24
   },
   "sfx:door_close_3": {
    "f": "sfxs/door_close_3.mp3",
@@ -5988,7 +6114,8 @@
    "b": 9613,
    "dur": 1.17,
    "tags": "door close shut wood house foley",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.3
   },
   "sfx:door_creak_1": {
    "f": "sfxs/door_creak_1.mp3",
@@ -5996,7 +6123,8 @@
    "b": 28003,
    "dur": 3.473,
    "tags": "door creak squeak old horror wood",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.38
   },
   "sfx:door_creak_2": {
    "f": "sfxs/door_creak_2.mp3",
@@ -6012,7 +6140,8 @@
    "b": 28003,
    "dur": 3.47,
    "tags": "door creak squeak old horror wood",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.2
   },
   "sfx:door_knock_1": {
    "f": "sfxs/door_knock_1.mp3",
@@ -6036,7 +6165,8 @@
    "b": 19644,
    "dur": 2.421,
    "tags": "door lock unlock key mechanical",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.17
   },
   "sfx:door_metal_1": {
    "f": "sfxs/door_metal_1.mp3",
@@ -6044,7 +6174,8 @@
    "b": 24032,
    "dur": 2.961,
    "tags": "door metal heavy industrial prison gate",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.34
   },
   "sfx:door_metal_2": {
    "f": "sfxs/door_metal_2.mp3",
@@ -6060,7 +6191,8 @@
    "b": 7732,
    "dur": 0.921,
    "tags": "door open wood house foley",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.12
   },
   "sfx:door_open_squeaky": {
    "f": "sfxs/door_open_squeaky.mp3",
@@ -6068,7 +6200,8 @@
    "b": 28003,
    "dur": 3.463,
    "tags": "door open squeaky squeak creak house",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.66
   },
   "sfx:door_rattle": {
    "f": "sfxs/door_rattle.mp3",
@@ -6076,7 +6209,8 @@
    "b": 10866,
    "dur": 1.31,
    "tags": "door rattle locked handle",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.09
   },
   "sfx:door_slam_1": {
    "f": "sfxs/door_slam_1.mp3",
@@ -6084,7 +6218,8 @@
    "b": 6896,
    "dur": 0.818,
    "tags": "door slam shut loud impact",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.31
   },
   "sfx:door_slam_2": {
    "f": "sfxs/door_slam_2.mp3",
@@ -6100,7 +6235,8 @@
    "b": 28003,
    "dur": 3.466,
    "tags": "door sliding slide foley",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.98
   },
   "sfx:door_unlock_open": {
    "f": "sfxs/door_unlock_open.mp3",
@@ -6108,7 +6244,8 @@
    "b": 21733,
    "dur": 2.677,
    "tags": "door unlock open key house",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.34
   },
   "sfx:door_wood_1": {
    "f": "sfxs/door_wood_1.mp3",
@@ -6124,7 +6261,8 @@
    "b": 27794,
    "dur": 3.428,
    "tags": "door wood open close house",
-   "src": "designers-choice"
+   "src": "designers-choice",
+   "on": 0.08
   },
   "sfx:doorbell_1": {
    "f": "sfxs/doorbell_1.mp3",
@@ -6180,7 +6318,8 @@
    "b": 35526,
    "dur": 4.409,
    "tags": "dragon fire breath creature flame magic",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.47
   },
   "sfx:dragon_fire_breath_2": {
    "f": "sfxs/dragon_fire_breath_2.mp3",
@@ -6188,7 +6327,8 @@
    "b": 35317,
    "dur": 4.369,
    "tags": "dragon fire breath creature flame magic",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.18
   },
   "sfx:dragon_roar_1": {
    "f": "sfxs/dragon_roar_1.mp3",
@@ -6212,7 +6352,8 @@
    "b": 35735,
    "dur": 4.44,
    "tags": "dragon roar creature growl snarl boss",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.17
   },
   "sfx:dragon_roar_4": {
    "f": "sfxs/dragon_roar_4.mp3",
@@ -6220,7 +6361,8 @@
    "b": 27794,
    "dur": 3.432,
    "tags": "dragon roar creature growl snarl boss",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.07
   },
   "sfx:dragon_roar_5": {
    "f": "sfxs/dragon_roar_5.mp3",
@@ -6228,7 +6370,8 @@
    "b": 27794,
    "dur": 3.432,
    "tags": "dragon roar creature growl snarl boss",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.07
   },
   "sfx:drawer_open_close_1": {
    "f": "sfxs/drawer_open_close_1.mp3",
@@ -6236,7 +6379,8 @@
    "b": 15255,
    "dur": 1.856,
    "tags": "drawer open close furniture wood foley",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.26
   },
   "sfx:drawer_open_close_2": {
    "f": "sfxs/drawer_open_close_2.mp3",
@@ -6244,7 +6388,8 @@
    "b": 15464,
    "dur": 1.885,
    "tags": "drawer open close furniture wood foley",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.96
   },
   "sfx:drill": {
    "f": "sfxs/drill.mp3",
@@ -6252,7 +6397,8 @@
    "b": 31137,
    "dur": 3.846,
    "tags": "drill tool power build machine",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.07
   },
   "sfx:drink_gulp": {
    "f": "sfxs/drink_gulp.mp3",
@@ -6260,7 +6406,8 @@
    "b": 14837,
    "dur": 1.804,
    "tags": "drink gulp potion water",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.09
   },
   "sfx:drone_quadcopter_fly_loop": {
    "f": "sfxs/drone_quadcopter_fly_loop.mp3",
@@ -6311,7 +6458,8 @@
    "b": 19435,
    "dur": 2.398,
    "tags": "eagle call animal bird wild",
-   "src": "nps-natural-sounds-gallery"
+   "src": "nps-natural-sounds-gallery",
+   "on": 0.1
   },
   "sfx:eat_bite_1": {
    "f": "sfxs/eat_bite_1.mp3",
@@ -6319,7 +6467,8 @@
    "b": 13792,
    "dur": 1.68,
    "tags": "eat bite food crunch chew survival",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.16
   },
   "sfx:eat_bite_2": {
    "f": "sfxs/eat_bite_2.mp3",
@@ -6327,7 +6476,8 @@
    "b": 17136,
    "dur": 2.09,
    "tags": "eat bite food crunch chew survival",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.05
   },
   "sfx:electric_arc_buzz_loop": {
    "f": "sfxs/electric_arc_buzz_loop.mp3",
@@ -6435,7 +6585,8 @@
    "b": 28212,
    "dur": 3.481,
    "tags": "elevator lift door machine building ding",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.6
   },
   "sfx:elk_bugle_1": {
    "f": "sfxs/elk_bugle_1.mp3",
@@ -6443,7 +6594,8 @@
    "b": 32182,
    "dur": 3.989,
    "tags": "elk bugle animal deer call forest wild",
-   "src": "nps-yellowstone"
+   "src": "nps-yellowstone",
+   "on": 2.26
   },
   "sfx:elk_bugle_2": {
    "f": "sfxs/elk_bugle_2.mp3",
@@ -6451,7 +6603,8 @@
    "b": 32182,
    "dur": 3.981,
    "tags": "elk bugle animal deer call forest wild",
-   "src": "nps-yellowstone"
+   "src": "nps-yellowstone",
+   "on": 0.76
   },
   "sfx:emp_blast": {
    "f": "sfxs/emp_blast.mp3",
@@ -6661,7 +6814,8 @@
    "b": 27585,
    "dur": 3.415,
    "tags": "evil laugh human villain horror witch demon voice",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 1.56
   },
   "sfx:exotic_bird_call": {
    "f": "sfxs/exotic_bird_call.mp3",
@@ -6669,7 +6823,8 @@
    "b": 14001,
    "dur": 1.707,
    "tags": "exotic bird call animal tropical jungle koel",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.19
   },
   "sfx:explosion_1": {
    "f": "sfxs/explosion_1.mp3",
@@ -6741,7 +6896,8 @@
    "b": 39915,
    "dur": 4.95,
    "tags": "explosion big blast boom fireball combat",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.15
   },
   "sfx:explosion_distant": {
    "f": "sfxs/explosion_distant.mp3",
@@ -6781,7 +6937,8 @@
    "b": 3761,
    "dur": 0.436,
    "tags": "fabric slide foley material",
-   "src": "wyzowl-sfx-kit"
+   "src": "wyzowl-sfx-kit",
+   "on": 0.07
   },
   "sfx:face_slap": {
    "f": "sfxs/face_slap.mp3",
@@ -6797,7 +6954,8 @@
    "b": 31764,
    "dur": 3.939,
    "tags": "falcon and raven animal bird screech cliff",
-   "src": "nps-natural-sounds-gallery"
+   "src": "nps-natural-sounds-gallery",
+   "on": 0.5
   },
   "sfx:faller_1s_strong": {
    "f": "sfxs/faller_1s_strong.mp3",
@@ -6837,7 +6995,8 @@
    "b": 20688,
    "dur": 2.548,
    "tags": "female laugh human giggle funny voice",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.07
   },
   "sfx:female_laugh_2": {
    "f": "sfxs/female_laugh_2.mp3",
@@ -6845,7 +7004,8 @@
    "b": 6269,
    "dur": 0.756,
    "tags": "female laugh human giggle funny voice",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.17
   },
   "sfx:female_scream_1": {
    "f": "sfxs/female_scream_1.mp3",
@@ -6853,7 +7013,8 @@
    "b": 10866,
    "dur": 1.307,
    "tags": "female scream human fear horror voice",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.21
   },
   "sfx:female_scream_2": {
    "f": "sfxs/female_scream_2.mp3",
@@ -6877,7 +7038,8 @@
    "b": 8150,
    "dur": 0.975,
    "tags": "female whimper human gasp fear voice",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.46
   },
   "sfx:female_yell": {
    "f": "sfxs/female_yell.mp3",
@@ -6966,7 +7128,8 @@
    "b": 31555,
    "dur": 3.901,
    "tags": "firework explosion celebration party pop",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.07
   },
   "sfx:flamethrower": {
    "f": "sfxs/flamethrower.mp3",
@@ -7017,7 +7180,8 @@
    "b": 3761,
    "dur": 0.43,
    "tags": "footstep armor footsteps knight metal medieval walk",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.1
   },
   "sfx:footstep_armor_5": {
    "f": "sfxs/footstep_armor_5.mp3",
@@ -7065,7 +7229,8 @@
    "b": 2925,
    "dur": 0.332,
    "tags": "footstep carpet footsteps socks barefoot walk soft indoor foley",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.06
   },
   "sfx:footstep_dirt_1": {
    "f": "sfxs/footstep_dirt_1.mp3",
@@ -7089,7 +7254,8 @@
    "b": 3552,
    "dur": 0.393,
    "tags": "footstep dirt footsteps step foley",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.1
   },
   "sfx:footstep_dirt_4": {
    "f": "sfxs/footstep_dirt_4.mp3",
@@ -7185,7 +7351,8 @@
    "b": 4388,
    "dur": 0.5,
    "tags": "footstep grass footsteps step single foley",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.09
   },
   "sfx:footstep_gravel_1": {
    "f": "sfxs/footstep_gravel_1.mp3",
@@ -7193,7 +7360,8 @@
    "b": 3552,
    "dur": 0.397,
    "tags": "footstep gravel footsteps walk steps foley",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.14
   },
   "sfx:footstep_gravel_2": {
    "f": "sfxs/footstep_gravel_2.mp3",
@@ -7209,7 +7377,8 @@
    "b": 5433,
    "dur": 0.637,
    "tags": "footstep gravel footsteps walk steps foley",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.1
   },
   "sfx:footstep_gravel_4": {
    "f": "sfxs/footstep_gravel_4.mp3",
@@ -7225,7 +7394,8 @@
    "b": 3970,
    "dur": 0.467,
    "tags": "footstep gravel footsteps walk steps foley",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.12
   },
   "sfx:footstep_leaves_1": {
    "f": "sfxs/footstep_leaves_1.mp3",
@@ -7241,7 +7411,8 @@
    "b": 2716,
    "dur": 0.292,
    "tags": "footstep leaves footsteps walk steps foley",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.06
   },
   "sfx:footstep_leaves_3": {
    "f": "sfxs/footstep_leaves_3.mp3",
@@ -7265,7 +7436,8 @@
    "b": 3970,
    "dur": 0.462,
    "tags": "footstep leaves footsteps walk steps foley",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.09
   },
   "sfx:footstep_metal_1": {
    "f": "sfxs/footstep_metal_1.mp3",
@@ -7273,7 +7445,8 @@
    "b": 3134,
    "dur": 0.352,
    "tags": "footstep metal footsteps step single foley",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.05
   },
   "sfx:footstep_metal_2": {
    "f": "sfxs/footstep_metal_2.mp3",
@@ -7297,7 +7470,8 @@
    "b": 2925,
    "dur": 0.339,
    "tags": "footstep metal footsteps step single foley",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.05
   },
   "sfx:footstep_metal_5": {
    "f": "sfxs/footstep_metal_5.mp3",
@@ -7313,7 +7487,8 @@
    "b": 4806,
    "dur": 0.552,
    "tags": "footstep mud footsteps walk run wet foley",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.23
   },
   "sfx:footstep_mud_2": {
    "f": "sfxs/footstep_mud_2.mp3",
@@ -7321,7 +7496,8 @@
    "b": 4597,
    "dur": 0.532,
    "tags": "footstep mud footsteps walk run wet foley",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.27
   },
   "sfx:footstep_mud_3": {
    "f": "sfxs/footstep_mud_3.mp3",
@@ -7329,7 +7505,8 @@
    "b": 3970,
    "dur": 0.455,
    "tags": "footstep mud footsteps walk run wet foley",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.12
   },
   "sfx:footstep_mud_4": {
    "f": "sfxs/footstep_mud_4.mp3",
@@ -7337,7 +7514,8 @@
    "b": 3970,
    "dur": 0.463,
    "tags": "footstep mud footsteps walk run wet foley",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.12
   },
   "sfx:footstep_mud_5": {
    "f": "sfxs/footstep_mud_5.mp3",
@@ -7345,7 +7523,8 @@
    "b": 3343,
    "dur": 0.382,
    "tags": "footstep mud footsteps walk run wet foley",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.14
   },
   "sfx:footstep_robot_1": {
    "f": "sfxs/footstep_robot_1.mp3",
@@ -7393,7 +7572,8 @@
    "b": 6687,
    "dur": 0.8,
    "tags": "footstep sand footsteps walk beach foley",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.06
   },
   "sfx:footstep_sand_2": {
    "f": "sfxs/footstep_sand_2.mp3",
@@ -7401,7 +7581,8 @@
    "b": 6687,
    "dur": 0.796,
    "tags": "footstep sand footsteps walk beach foley",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.06
   },
   "sfx:footstep_sand_3": {
    "f": "sfxs/footstep_sand_3.mp3",
@@ -7580,7 +7761,8 @@
    "b": 7523,
    "dur": 0.902,
    "tags": "frog croak animal toad swamp pond",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.14
   },
   "sfx:frog_croak_2": {
    "f": "sfxs/frog_croak_2.mp3",
@@ -7588,7 +7770,8 @@
    "b": 13374,
    "dur": 1.642,
    "tags": "frog croak animal swamp",
-   "src": "nps-natural-sounds-gallery"
+   "src": "nps-natural-sounds-gallery",
+   "on": 0.57
   },
   "sfx:frying_pan_hit_1": {
    "f": "sfxs/frying_pan_hit_1.mp3",
@@ -7642,7 +7825,8 @@
    "b": 20897,
    "dur": 2.582,
    "tags": "gasp human surprise fear breath voice",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 1.17
   },
   "sfx:gate_creak_rusty": {
    "f": "sfxs/gate_creak_rusty.mp3",
@@ -7650,7 +7834,8 @@
    "b": 26958,
    "dur": 3.323,
    "tags": "gate creak rusty squeak metal door horror",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.14
   },
   "sfx:gate_metal": {
    "f": "sfxs/gate_metal.mp3",
@@ -7677,7 +7862,8 @@
    "b": 32182,
    "dur": 3.986,
    "tags": "ghost moan creature horror",
-   "src": "designers-choice"
+   "src": "designers-choice",
+   "on": 0.12
   },
   "sfx:ghost_singing": {
    "f": "sfxs/ghost_singing.mp3",
@@ -7685,7 +7871,8 @@
    "b": 12329,
    "dur": 1.499,
    "tags": "ghost singing horror voice eerie",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.17
   },
   "sfx:ghost_wind": {
    "f": "sfxs/ghost_wind.mp3",
@@ -7693,7 +7880,8 @@
    "b": 39706,
    "dur": 4.937,
    "tags": "ghost wind horror eerie",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.32
   },
   "sfx:glass_bottle_floor": {
    "f": "sfxs/glass_bottle_floor.mp3",
@@ -7733,7 +7921,8 @@
    "b": 3970,
    "dur": 0.457,
    "tags": "glass break shatter smash destruction",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.11
   },
   "sfx:glass_break_5": {
    "f": "sfxs/glass_break_5.mp3",
@@ -7741,7 +7930,8 @@
    "b": 3761,
    "dur": 0.437,
    "tags": "glass break shatter smash destruction",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.21
   },
   "sfx:glass_break_6": {
    "f": "sfxs/glass_break_6.mp3",
@@ -7765,7 +7955,8 @@
    "b": 5433,
    "dur": 0.64,
    "tags": "glass slide foley material",
-   "src": "wyzowl-sfx-kit"
+   "src": "wyzowl-sfx-kit",
+   "on": 0.06
   },
   "sfx:goat_bleat": {
    "f": "sfxs/goat_bleat.mp3",
@@ -7773,7 +7964,8 @@
    "b": 7732,
    "dur": 0.939,
    "tags": "goat bleat animal farm",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.27
   },
   "sfx:goblin_attack": {
    "f": "sfxs/goblin_attack.mp3",
@@ -7837,7 +8029,8 @@
    "b": 32182,
    "dur": 3.972,
    "tags": "goose honk animal bird",
-   "src": "nps-yellowstone"
+   "src": "nps-yellowstone",
+   "on": 0.07
   },
   "sfx:goose_honk_2": {
    "f": "sfxs/goose_honk_2.mp3",
@@ -7885,7 +8078,8 @@
    "b": 3343,
    "dur": 0.39,
    "tags": "grass rustle wind nature foliage bush",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.12
   },
   "sfx:grass_rustle_wind_3": {
    "f": "sfxs/grass_rustle_wind_3.mp3",
@@ -7989,7 +8183,8 @@
    "b": 15046,
    "dur": 1.837,
    "tags": "harpy cry creature bird monster fantasy",
-   "src": "designers-choice"
+   "src": "designers-choice",
+   "on": 0.09
   },
   "sfx:heal_arcade": {
    "f": "sfxs/heal_arcade.mp3",
@@ -8068,7 +8263,8 @@
    "b": 56215,
    "dur": 6.986,
    "tags": "helicopter flyby vehicle aircraft",
-   "src": "designers-choice"
+   "src": "designers-choice",
+   "on": 0.65
   },
   "sfx:helicopter_loop": {
    "f": "sfxs/helicopter_loop.mp3",
@@ -8098,7 +8294,8 @@
    "b": 10448,
    "dur": 1.273,
    "tags": "hit critical combat synth",
-   "src": "loocnguyn-game-sounds"
+   "src": "loocnguyn-game-sounds",
+   "on": 0.07
   },
   "sfx:hit_crunch": {
    "f": "sfxs/hit_crunch.mp3",
@@ -8146,7 +8343,8 @@
    "b": 7732,
    "dur": 0.928,
    "tags": "hit punch combat melee block impact fist",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.1
   },
   "sfx:hit_punch_5": {
    "f": "sfxs/hit_punch_5.mp3",
@@ -8154,7 +8352,8 @@
    "b": 5642,
    "dur": 0.677,
    "tags": "hit punch combat melee block impact fist",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.08
   },
   "sfx:hit_punch_6": {
    "f": "sfxs/hit_punch_6.mp3",
@@ -8186,7 +8385,8 @@
    "b": 48065,
    "dur": 5.968,
    "tags": "horror gong dark majestic",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.25
   },
   "sfx:horse_cart_pass": {
    "f": "sfxs/horse_cart_pass.mp3",
@@ -8194,7 +8394,8 @@
    "b": 55797,
    "dur": 6.933,
    "tags": "horse cart pass vehicle hooves neigh medieval western",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 2.01
   },
   "sfx:horse_gallop": {
    "f": "sfxs/horse_gallop.mp3",
@@ -8235,7 +8436,8 @@
    "b": 31764,
    "dur": 3.928,
    "tags": "horse neigh animal whinny farm western",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 1.05
   },
   "sfx:human_whistle": {
    "f": "sfxs/human_whistle.mp3",
@@ -8259,7 +8461,8 @@
    "b": 18390,
    "dur": 2.273,
    "tags": "ice crack break magic",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.18
   },
   "sfx:ice_crack_2": {
    "f": "sfxs/ice_crack_2.mp3",
@@ -8267,7 +8470,8 @@
    "b": 17554,
    "dur": 2.164,
    "tags": "ice crack break frozen magic winter",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.61
   },
   "sfx:ice_crack_3": {
    "f": "sfxs/ice_crack_3.mp3",
@@ -8283,7 +8487,8 @@
    "b": 31764,
    "dur": 3.936,
    "tags": "ice freeze magic crack",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.1
   },
   "sfx:impact_deep_hard": {
    "f": "sfxs/impact_deep_hard.mp3",
@@ -8371,7 +8576,8 @@
    "b": 31973,
    "dur": 3.955,
    "tags": "insectoid chitter creature insect alien enemy",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.1
   },
   "sfx:insectoid_click": {
    "f": "sfxs/insectoid_click.mp3",
@@ -8379,7 +8585,8 @@
    "b": 31973,
    "dur": 3.947,
    "tags": "insectoid click creature insect alien enemy",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.1
   },
   "sfx:ion_cannon_blast": {
    "f": "sfxs/ion_cannon_blast.mp3",
@@ -8411,7 +8618,8 @@
    "b": 5851,
    "dur": 0.695,
    "tags": "jay call animal bird",
-   "src": "nps-rocky-mountain"
+   "src": "nps-rocky-mountain",
+   "on": 0.06
   },
   "sfx:jet_plane_1": {
    "f": "sfxs/jet_plane_1.mp3",
@@ -8419,7 +8627,8 @@
    "b": 56215,
    "dur": 6.977,
    "tags": "jet plane vehicle airplane fly pass aircraft",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 2.21
   },
   "sfx:jet_plane_2": {
    "f": "sfxs/jet_plane_2.mp3",
@@ -8427,7 +8636,8 @@
    "b": 56215,
    "dur": 6.989,
    "tags": "jet plane vehicle airplane fly pass aircraft",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.39
   },
   "sfx:jingle_achievement_1": {
    "f": "sfxs/jingle_achievement_1.mp3",
@@ -8435,7 +8645,8 @@
    "b": 18181,
    "dur": 2.226,
    "tags": "jingle achievement music game state reward",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.07
   },
   "sfx:jingle_achievement_2": {
    "f": "sfxs/jingle_achievement_2.mp3",
@@ -8451,7 +8662,8 @@
    "b": 20271,
    "dur": 2.491,
    "tags": "jingle bells bell sleigh christmas winter",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.46
   },
   "sfx:jingle_checkpoint": {
    "f": "sfxs/jingle_checkpoint.mp3",
@@ -8715,7 +8927,8 @@
    "b": 8986,
    "dur": 1.082,
    "tags": "jump metal land movement foley",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.65
   },
   "sfx:jump_metal_2": {
    "f": "sfxs/jump_metal_2.mp3",
@@ -8819,7 +9032,8 @@
    "b": 3134,
    "dur": 0.351,
    "tags": "keys jingle metal pickup foley",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.1
   },
   "sfx:keys_jingle_2": {
    "f": "sfxs/keys_jingle_2.mp3",
@@ -8859,7 +9073,8 @@
    "b": 11702,
    "dur": 1.422,
    "tags": "land feet movement jump impact",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.25
   },
   "sfx:land_feet_2": {
    "f": "sfxs/land_feet_2.mp3",
@@ -8867,7 +9082,8 @@
    "b": 6687,
    "dur": 0.798,
    "tags": "land feet movement jump impact body",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.08
   },
   "sfx:laser_beam": {
    "f": "sfxs/laser_beam.mp3",
@@ -8899,7 +9115,8 @@
    "b": 20688,
    "dur": 2.547,
    "tags": "laser charge shot scifi weapon shoot",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.58
   },
   "sfx:laser_gun": {
    "f": "sfxs/laser_gun.mp3",
@@ -8947,7 +9164,8 @@
    "b": 1880,
    "dur": 0.183,
    "tags": "latch heavy mechanical physical",
-   "src": "wyzowl-sfx-kit"
+   "src": "wyzowl-sfx-kit",
+   "on": 0.09
   },
   "sfx:latch_light": {
    "f": "sfxs/latch_light.mp3",
@@ -8987,7 +9205,8 @@
    "b": 2507,
    "dur": 0.283,
    "tags": "lever rifle up combat weapon gun foley lever rifle close",
-   "src": "still-north-firearms"
+   "src": "still-north-firearms",
+   "on": 0.08
   },
   "sfx:lighter_flick": {
    "f": "sfxs/lighter_flick.mp3",
@@ -9019,7 +9238,8 @@
    "b": 35526,
    "dur": 4.414,
    "tags": "lion roar animal growl wild beast",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.81
   },
   "sfx:lock_heavy": {
    "f": "sfxs/lock_heavy.mp3",
@@ -9099,7 +9319,8 @@
    "b": 18181,
    "dur": 2.224,
    "tags": "magic cast spell",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.14
   },
   "sfx:magic_cast_arcade": {
    "f": "sfxs/magic_cast_arcade.mp3",
@@ -9115,7 +9336,8 @@
    "b": 12329,
    "dur": 1.496,
    "tags": "magic dark cast spell fantasy",
-   "src": "loocnguyn-game-sounds"
+   "src": "loocnguyn-game-sounds",
+   "on": 0.07
   },
   "sfx:magic_dark_curse": {
    "f": "sfxs/magic_dark_curse.mp3",
@@ -9123,7 +9345,8 @@
    "b": 31137,
    "dur": 3.845,
    "tags": "magic dark curse spell",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.23
   },
   "sfx:magic_debuff": {
    "f": "sfxs/magic_debuff.mp3",
@@ -9166,7 +9389,8 @@
    "b": 24241,
    "dur": 2.994,
    "tags": "magic gleam sparkle glow chime",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.13
   },
   "sfx:magic_heal_1": {
    "f": "sfxs/magic_heal_1.mp3",
@@ -9174,7 +9398,8 @@
    "b": 29257,
    "dur": 3.63,
    "tags": "magic heal spell healing",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.13
   },
   "sfx:magic_heal_2": {
    "f": "sfxs/magic_heal_2.mp3",
@@ -9206,7 +9431,8 @@
    "b": 31764,
    "dur": 3.927,
    "tags": "magic holy light spell",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.3
   },
   "sfx:magic_ice_cast": {
    "f": "sfxs/magic_ice_cast.mp3",
@@ -9222,7 +9448,8 @@
    "b": 14837,
    "dur": 1.813,
    "tags": "magic ice freeze spell",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.11
   },
   "sfx:magic_ice_shatter": {
    "f": "sfxs/magic_ice_shatter.mp3",
@@ -9262,7 +9489,8 @@
    "b": 7523,
    "dur": 0.906,
    "tags": "magic poof vanish cartoon appear",
-   "src": "designers-choice"
+   "src": "designers-choice",
+   "on": 0.09
   },
   "sfx:magic_shield": {
    "f": "sfxs/magic_shield.mp3",
@@ -9278,7 +9506,8 @@
    "b": 9613,
    "dur": 1.171,
    "tags": "magic shield up spell fantasy",
-   "src": "loocnguyn-game-sounds"
+   "src": "loocnguyn-game-sounds",
+   "on": 0.09
   },
   "sfx:magic_shimmer_swell": {
    "f": "sfxs/magic_shimmer_swell.mp3",
@@ -9326,7 +9555,8 @@
    "b": 30720,
    "dur": 3.792,
    "tags": "magic summon spell summoning",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.59
   },
   "sfx:magic_summon_2": {
    "f": "sfxs/magic_summon_2.mp3",
@@ -9334,7 +9564,8 @@
    "b": 14210,
    "dur": 1.748,
    "tags": "magic summon spell fantasy",
-   "src": "loocnguyn-game-sounds"
+   "src": "loocnguyn-game-sounds",
+   "on": 0.17
   },
   "sfx:magic_transform": {
    "f": "sfxs/magic_transform.mp3",
@@ -9358,7 +9589,8 @@
    "b": 22360,
    "dur": 2.761,
    "tags": "magic vortex swirl spell",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.46
   },
   "sfx:magic_wand_sparkle": {
    "f": "sfxs/magic_wand_sparkle.mp3",
@@ -9382,7 +9614,8 @@
    "b": 31555,
    "dur": 3.905,
    "tags": "magpie call animal bird",
-   "src": "nps-yellowstone"
+   "src": "nps-yellowstone",
+   "on": 0.07
   },
   "sfx:magpie_call_2": {
    "f": "sfxs/magpie_call_2.mp3",
@@ -9390,7 +9623,8 @@
    "b": 19435,
    "dur": 2.402,
    "tags": "magpie call animal bird",
-   "src": "nps-yellowstone"
+   "src": "nps-yellowstone",
+   "on": 0.05
   },
   "sfx:magpie_call_3": {
    "f": "sfxs/magpie_call_3.mp3",
@@ -9406,7 +9640,8 @@
    "b": 4806,
    "dur": 0.556,
    "tags": "male attack human grunt voice",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.06
   },
   "sfx:male_attack_2": {
    "f": "sfxs/male_attack_2.mp3",
@@ -9414,7 +9649,8 @@
    "b": 6060,
    "dur": 0.722,
    "tags": "male attack human grunt voice",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.18
   },
   "sfx:male_attack_3": {
    "f": "sfxs/male_attack_3.mp3",
@@ -9422,7 +9658,8 @@
    "b": 4597,
    "dur": 0.531,
    "tags": "male attack human grunt voice",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.09
   },
   "sfx:male_death_1": {
    "f": "sfxs/male_death_1.mp3",
@@ -9430,7 +9667,8 @@
    "b": 21315,
    "dur": 2.63,
    "tags": "male death human die scream voice",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.14
   },
   "sfx:male_death_2": {
    "f": "sfxs/male_death_2.mp3",
@@ -9478,7 +9716,8 @@
    "b": 14628,
    "dur": 1.785,
    "tags": "male grunt human effort attack voice",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.07
   },
   "sfx:male_grunt_3": {
    "f": "sfxs/male_grunt_3.mp3",
@@ -9494,7 +9733,8 @@
    "b": 3343,
    "dur": 0.382,
    "tags": "male grunt human effort attack voice",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.07
   },
   "sfx:male_grunt_efforts_1": {
    "f": "sfxs/male_grunt_efforts_1.mp3",
@@ -9574,7 +9814,8 @@
    "b": 8777,
    "dur": 1.046,
    "tags": "male karate yell human attack voice",
-   "src": "designers-choice"
+   "src": "designers-choice",
+   "on": 0.1
   },
   "sfx:male_laugh_1": {
    "f": "sfxs/male_laugh_1.mp3",
@@ -9598,7 +9839,8 @@
    "b": 16718,
    "dur": 2.057,
    "tags": "male scream human pain fear voice",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.41
   },
   "sfx:male_scream_2": {
    "f": "sfxs/male_scream_2.mp3",
@@ -9646,7 +9888,8 @@
    "b": 12538,
    "dur": 1.531,
    "tags": "male yeah human shout win voice",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.07
   },
   "sfx:match_strike": {
    "f": "sfxs/match_strike.mp3",
@@ -9686,7 +9929,8 @@
    "b": 11493,
    "dur": 1.395,
    "tags": "metal clang hit impact industrial",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.13
   },
   "sfx:metal_clang_2": {
    "f": "sfxs/metal_clang_2.mp3",
@@ -9742,7 +9986,8 @@
    "b": 12538,
    "dur": 1.524,
    "tags": "metal drop impact fall",
-   "src": "designers-choice"
+   "src": "designers-choice",
+   "on": 0.07
   },
   "sfx:metal_drop_2": {
    "f": "sfxs/metal_drop_2.mp3",
@@ -9790,7 +10035,8 @@
    "b": 7523,
    "dur": 0.899,
    "tags": "metal scrape screech friction horror industrial",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.41
   },
   "sfx:metal_scrape_2": {
    "f": "sfxs/metal_scrape_2.mp3",
@@ -9798,7 +10044,8 @@
    "b": 22778,
    "dur": 2.8,
    "tags": "metal scrape squeak screech friction",
-   "src": "designers-choice"
+   "src": "designers-choice",
+   "on": 0.1
   },
   "sfx:microwave_beep": {
    "f": "sfxs/microwave_beep.mp3",
@@ -9862,7 +10109,8 @@
    "b": 32182,
    "dur": 3.98,
    "tags": "monster death creature dragon breath boss",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.21
   },
   "sfx:monster_growl_1": {
    "f": "sfxs/monster_growl_1.mp3",
@@ -9878,7 +10126,8 @@
    "b": 32182,
    "dur": 3.972,
    "tags": "monster growl creature beast horror enemy",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.15
   },
   "sfx:monster_growl_3": {
    "f": "sfxs/monster_growl_3.mp3",
@@ -9894,7 +10143,8 @@
    "b": 30720,
    "dur": 3.812,
    "tags": "monster growl creature beast horror enemy",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.25
   },
   "sfx:monster_grunt_arcade": {
    "f": "sfxs/monster_grunt_arcade.mp3",
@@ -9910,7 +10160,8 @@
    "b": 35735,
    "dur": 4.418,
    "tags": "monster roar creature beast boss dragon",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 1.05
   },
   "sfx:monster_roar_2": {
    "f": "sfxs/monster_roar_2.mp3",
@@ -9918,7 +10169,8 @@
    "b": 36153,
    "dur": 4.481,
    "tags": "monster roar creature beast boss dragon",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.21
   },
   "sfx:monster_scream_1": {
    "f": "sfxs/monster_scream_1.mp3",
@@ -9926,7 +10178,8 @@
    "b": 29257,
    "dur": 3.613,
    "tags": "monster scream creature growl enemy horror",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.14
   },
   "sfx:monster_scream_2": {
    "f": "sfxs/monster_scream_2.mp3",
@@ -9950,7 +10203,8 @@
    "b": 30093,
    "dur": 3.724,
    "tags": "monster screech creature alien horror",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.21
   },
   "sfx:motorcycle_idle_loop": {
    "f": "sfxs/motorcycle_idle_loop.mp3",
@@ -9969,7 +10223,8 @@
    "b": 56006,
    "dur": 6.96,
    "tags": "motorcycle pass vehicle engine",
-   "src": "designers-choice"
+   "src": "designers-choice",
+   "on": 1.5
   },
   "sfx:motorcycle_start": {
    "f": "sfxs/motorcycle_start.mp3",
@@ -9977,7 +10232,8 @@
    "b": 55797,
    "dur": 6.939,
    "tags": "motorcycle start vehicle bike engine",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.12
   },
   "sfx:mouse_click_1": {
    "f": "sfxs/mouse_click_1.mp3",
@@ -9993,7 +10249,8 @@
    "b": 2925,
    "dur": 0.325,
    "tags": "mouse click computer ui office",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.18
   },
   "sfx:move_bounce": {
    "f": "sfxs/move_bounce.mp3",
@@ -10025,7 +10282,8 @@
    "b": 4597,
    "dur": 0.525,
    "tags": "move zoom in motion zoom in camera animation",
-   "src": "wyzowl-sfx-kit"
+   "src": "wyzowl-sfx-kit",
+   "on": 0.19
   },
   "sfx:move_zoom_out": {
    "f": "sfxs/move_zoom_out.mp3",
@@ -10073,7 +10331,8 @@
    "b": 32182,
    "dur": 3.972,
    "tags": "night bird call animal",
-   "src": "nps-natural-sounds-gallery"
+   "src": "nps-natural-sounds-gallery",
+   "on": 0.45
   },
   "sfx:orca_call_1": {
    "f": "sfxs/orca_call_1.mp3",
@@ -10089,7 +10348,8 @@
    "b": 31973,
    "dur": 3.97,
    "tags": "orca call animal whale ocean underwater",
-   "src": "nps-glacier-bay"
+   "src": "nps-glacier-bay",
+   "on": 3.37
   },
   "sfx:orca_echolocation": {
    "f": "sfxs/orca_echolocation.mp3",
@@ -10161,7 +10421,8 @@
    "b": 3134,
    "dur": 0.34,
    "tags": "padlock lock unlock mechanical click",
-   "src": "designers-choice"
+   "src": "designers-choice",
+   "on": 0.13
   },
   "sfx:page_turn_1": {
    "f": "sfxs/page_turn_1.mp3",
@@ -10169,7 +10430,8 @@
    "b": 12120,
    "dur": 1.482,
    "tags": "page turn paper book read foley",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.33
   },
   "sfx:page_turn_2": {
    "f": "sfxs/page_turn_2.mp3",
@@ -10185,7 +10447,8 @@
    "b": 9404,
    "dur": 1.126,
    "tags": "page turn paper book",
-   "src": "designers-choice"
+   "src": "designers-choice",
+   "on": 0.26
   },
   "sfx:page_turn_4": {
    "f": "sfxs/page_turn_4.mp3",
@@ -10193,7 +10456,8 @@
    "b": 8777,
    "dur": 1.06,
    "tags": "page turn paper book",
-   "src": "designers-choice"
+   "src": "designers-choice",
+   "on": 0.2
   },
   "sfx:page_turn_5": {
    "f": "sfxs/page_turn_5.mp3",
@@ -10217,7 +10481,8 @@
    "b": 4179,
    "dur": 0.485,
    "tags": "paper slide foley material",
-   "src": "wyzowl-sfx-kit"
+   "src": "wyzowl-sfx-kit",
+   "on": 0.06
   },
   "sfx:paper_tear_1": {
    "f": "sfxs/paper_tear_1.mp3",
@@ -10225,7 +10490,8 @@
    "b": 12956,
    "dur": 1.589,
    "tags": "paper tear rip foley",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.21
   },
   "sfx:paper_tear_2": {
    "f": "sfxs/paper_tear_2.mp3",
@@ -10233,7 +10499,8 @@
    "b": 7314,
    "dur": 0.879,
    "tags": "paper tear rip foley",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.12
   },
   "sfx:parry": {
    "f": "sfxs/parry.mp3",
@@ -10249,7 +10516,8 @@
    "b": 13374,
    "dur": 1.643,
    "tags": "pencil write pen paper school foley",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.14
   },
   "sfx:phone_dial_tone": {
    "f": "sfxs/phone_dial_tone.mp3",
@@ -10257,7 +10525,8 @@
    "b": 24241,
    "dur": 2.991,
    "tags": "phone dial tone dial tone telephone hum",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.56
   },
   "sfx:phone_keypad": {
    "f": "sfxs/phone_keypad.mp3",
@@ -10425,7 +10694,8 @@
    "b": 4179,
    "dur": 0.478,
    "tags": "pickup rare loot collect reward ui",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.06
   },
   "sfx:pickup_star": {
    "f": "sfxs/pickup_star.mp3",
@@ -10449,7 +10719,8 @@
    "b": 14001,
    "dur": 1.72,
    "tags": "pig oink animal farm boar",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.34
   },
   "sfx:pigeon_coo": {
    "f": "sfxs/pigeon_coo.mp3",
@@ -10457,7 +10728,8 @@
    "b": 32182,
    "dur": 3.989,
    "tags": "pigeon coo animal dove bird city",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.34
   },
   "sfx:pinball_1": {
    "f": "sfxs/pinball_1.mp3",
@@ -10473,7 +10745,8 @@
    "b": 5015,
    "dur": 0.592,
    "tags": "pinball arcade game flipper",
-   "src": "designers-choice"
+   "src": "designers-choice",
+   "on": 0.28
   },
   "sfx:pinball_3": {
    "f": "sfxs/pinball_3.mp3",
@@ -10521,7 +10794,8 @@
    "b": 1671,
    "dur": 0.179,
    "tags": "pistol mag insert combat weapon gun foley reload magazine",
-   "src": "still-north-firearms"
+   "src": "still-north-firearms",
+   "on": 0.05
   },
   "sfx:pistol_mag_insert_2": {
    "f": "sfxs/pistol_mag_insert_2.mp3",
@@ -10529,7 +10803,8 @@
    "b": 1044,
    "dur": 0.101,
    "tags": "pistol mag insert combat weapon gun foley reload magazine",
-   "src": "still-north-firearms"
+   "src": "still-north-firearms",
+   "on": 0.06
   },
   "sfx:pistol_safety": {
    "f": "sfxs/pistol_safety.mp3",
@@ -10545,7 +10820,8 @@
    "b": 2716,
    "dur": 0.309,
    "tags": "pistol slide rack combat weapon gun foley cycle cock",
-   "src": "still-north-firearms"
+   "src": "still-north-firearms",
+   "on": 0.08
   },
   "sfx:pistol_slide_rack_2": {
    "f": "sfxs/pistol_slide_rack_2.mp3",
@@ -10553,7 +10829,8 @@
    "b": 2507,
    "dur": 0.278,
    "tags": "pistol slide rack combat weapon gun foley cycle cock",
-   "src": "still-north-firearms"
+   "src": "still-north-firearms",
+   "on": 0.08
   },
   "sfx:pistol_slide_release": {
    "f": "sfxs/pistol_slide_release.mp3",
@@ -10588,7 +10865,8 @@
    "b": 3552,
    "dur": 0.401,
    "tags": "plastic slide foley material",
-   "src": "wyzowl-sfx-kit"
+   "src": "wyzowl-sfx-kit",
+   "on": 0.07
   },
   "sfx:player_hurt": {
    "f": "sfxs/player_hurt.mp3",
@@ -10628,7 +10906,8 @@
    "b": 30928,
    "dur": 3.83,
    "tags": "portal open magic teleport",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.35
   },
   "sfx:portal_wobble_arcade": {
    "f": "sfxs/portal_wobble_arcade.mp3",
@@ -10652,7 +10931,8 @@
    "b": 20271,
    "dur": 2.503,
    "tags": "pour liquid water drink potion glass",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.16
   },
   "sfx:power_dark_buildup": {
    "f": "sfxs/power_dark_buildup.mp3",
@@ -10660,7 +10940,8 @@
    "b": 32182,
    "dur": 3.979,
    "tags": "power dark buildup scifi energy build",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.53
   },
   "sfx:power_down": {
    "f": "sfxs/power_down.mp3",
@@ -10692,7 +10973,8 @@
    "b": 26540,
    "dur": 3.283,
    "tags": "power saw tool circular cut build machine",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.12
   },
   "sfx:power_switch_off": {
    "f": "sfxs/power_switch_off.mp3",
@@ -10716,7 +10998,8 @@
    "b": 32182,
    "dur": 3.99,
    "tags": "power tool drill saw build",
-   "src": "designers-choice"
+   "src": "designers-choice",
+   "on": 0.66
   },
   "sfx:power_tool_3": {
    "f": "sfxs/power_tool_3.mp3",
@@ -10724,7 +11007,8 @@
    "b": 32182,
    "dur": 3.983,
    "tags": "power tool drill saw build",
-   "src": "designers-choice"
+   "src": "designers-choice",
+   "on": 2.09
   },
   "sfx:power_up": {
    "f": "sfxs/power_up.mp3",
@@ -10732,7 +11016,8 @@
    "b": 19853,
    "dur": 2.43,
    "tags": "power up scifi energy swoosh",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.4
   },
   "sfx:powerup_arcade_1": {
    "f": "sfxs/powerup_arcade_1.mp3",
@@ -10764,7 +11049,8 @@
    "b": 56215,
    "dur": 6.992,
    "tags": "propeller plane vehicle airplane fly aircraft vintage",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.17
   },
   "sfx:quake_arcade": {
    "f": "sfxs/quake_arcade.mp3",
@@ -10780,7 +11066,8 @@
    "b": 55588,
    "dur": 6.905,
    "tags": "race car vehicle fast pass formula",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 4.29
   },
   "sfx:racing_engine_loop": {
    "f": "sfxs/racing_engine_loop.mp3",
@@ -10834,7 +11121,8 @@
    "b": 29675,
    "dur": 3.681,
    "tags": "rat squeak animal mouse rodent bat",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 2.85
   },
   "sfx:ratchet_heavy": {
    "f": "sfxs/ratchet_heavy.mp3",
@@ -10874,7 +11162,8 @@
    "b": 4179,
    "dur": 0.481,
    "tags": "raven call animal bird caw horror",
-   "src": "nps-yellowstone"
+   "src": "nps-yellowstone",
+   "on": 0.13
   },
   "sfx:raven_call_2": {
    "f": "sfxs/raven_call_2.mp3",
@@ -10898,7 +11187,8 @@
    "b": 31764,
    "dur": 3.936,
    "tags": "raven call animal bird caw horror",
-   "src": "superpowers-sfx"
+   "src": "superpowers-sfx",
+   "on": 0.06
   },
   "sfx:raven_call_5": {
    "f": "sfxs/raven_call_5.mp3",
@@ -10906,7 +11196,8 @@
    "b": 16718,
    "dur": 2.061,
    "tags": "raven call animal bird caw horror",
-   "src": "superpowers-sfx"
+   "src": "superpowers-sfx",
+   "on": 0.33
   },
   "sfx:reactor_shutdown": {
    "f": "sfxs/reactor_shutdown.mp3",
@@ -11292,7 +11583,8 @@
    "b": 20271,
    "dur": 2.486,
    "tags": "retro depressurize 8bit air hiss scifi",
-   "src": "junkala-512-retro"
+   "src": "junkala-512-retro",
+   "on": 0.07
   },
   "sfx:retro_door_open_1": {
    "f": "sfxs/retro_door_open_1.mp3",
@@ -11407,7 +11699,8 @@
    "b": 17136,
    "dur": 2.096,
    "tags": "retro explosion epic big 8bit",
-   "src": "qubodup-sfxr"
+   "src": "qubodup-sfxr",
+   "on": 0.15
   },
   "sfx:retro_explosion_long_1": {
    "f": "sfxs/retro_explosion_long_1.mp3",
@@ -11591,7 +11884,8 @@
    "b": 17972,
    "dur": 2.204,
    "tags": "retro explosion wave 8bit",
-   "src": "qubodup-sfxr"
+   "src": "qubodup-sfxr",
+   "on": 0.23
   },
   "sfx:retro_fail": {
    "f": "sfxs/retro_fail.mp3",
@@ -12281,7 +12575,8 @@
    "b": 12538,
    "dur": 1.536,
    "tags": "retro power on 8bit power on scifi start",
-   "src": "junkala-512-retro"
+   "src": "junkala-512-retro",
+   "on": 0.17
   },
   "sfx:retro_powerdown": {
    "f": "sfxs/retro_powerdown.mp3",
@@ -12449,7 +12744,8 @@
    "b": 15255,
    "dur": 1.864,
    "tags": "retro vaporize 8bit scifi dissolve death",
-   "src": "junkala-512-retro"
+   "src": "junkala-512-retro",
+   "on": 0.08
   },
   "sfx:retro_warning": {
    "f": "sfxs/retro_warning.mp3",
@@ -12457,7 +12753,8 @@
    "b": 19853,
    "dur": 2.43,
    "tags": "retro warning alarm 8bit",
-   "src": "qubodup-sfxr"
+   "src": "qubodup-sfxr",
+   "on": 0.11
   },
   "sfx:retro_warning_strong": {
    "f": "sfxs/retro_warning_strong.mp3",
@@ -12545,7 +12842,8 @@
    "b": 13792,
    "dur": 1.697,
    "tags": "revolver cylinder spin combat weapon gun foley",
-   "src": "still-north-firearms"
+   "src": "still-north-firearms",
+   "on": 0.06
   },
   "sfx:revolver_cylinder_spin_2": {
    "f": "sfxs/revolver_cylinder_spin_2.mp3",
@@ -12553,7 +12851,8 @@
    "b": 14837,
    "dur": 1.81,
    "tags": "revolver cylinder spin combat weapon gun foley",
-   "src": "still-north-firearms"
+   "src": "still-north-firearms",
+   "on": 1.01
   },
   "sfx:revolver_hammer_cock": {
    "f": "sfxs/revolver_hammer_cock.mp3",
@@ -12561,7 +12860,8 @@
    "b": 1253,
    "dur": 0.114,
    "tags": "revolver hammer cock combat weapon gun foley",
-   "src": "still-north-firearms"
+   "src": "still-north-firearms",
+   "on": 0.1
   },
   "sfx:rifle_bolt_rack_1": {
    "f": "sfxs/rifle_bolt_rack_1.mp3",
@@ -12569,7 +12869,8 @@
    "b": 11702,
    "dur": 1.42,
    "tags": "rifle bolt rack combat weapon gun foley cycle cock",
-   "src": "still-north-firearms"
+   "src": "still-north-firearms",
+   "on": 0.14
   },
   "sfx:rifle_bolt_rack_2": {
    "f": "sfxs/rifle_bolt_rack_2.mp3",
@@ -12577,7 +12878,8 @@
    "b": 11493,
    "dur": 1.386,
    "tags": "rifle bolt rack combat weapon gun foley cycle cock",
-   "src": "still-north-firearms"
+   "src": "still-north-firearms",
+   "on": 0.12
   },
   "sfx:rifle_bolt_release": {
    "f": "sfxs/rifle_bolt_release.mp3",
@@ -12609,7 +12911,8 @@
    "b": 2507,
    "dur": 0.282,
    "tags": "rifle mag eject combat weapon gun foley reload magazine",
-   "src": "still-north-firearms"
+   "src": "still-north-firearms",
+   "on": 0.09
   },
   "sfx:rifle_mag_insert": {
    "f": "sfxs/rifle_mag_insert.mp3",
@@ -12665,7 +12968,8 @@
    "b": 4388,
    "dur": 0.502,
    "tags": "robot servo move motor movement scifi",
-   "src": "designers-choice"
+   "src": "designers-choice",
+   "on": 0.1
   },
   "sfx:robot_servo_move_3": {
    "f": "sfxs/robot_servo_move_3.mp3",
@@ -12673,7 +12977,8 @@
    "b": 10240,
    "dur": 1.24,
    "tags": "robot servo move motor movement scifi",
-   "src": "designers-choice"
+   "src": "designers-choice",
+   "on": 0.07
   },
   "sfx:robot_voice_1": {
    "f": "sfxs/robot_voice_1.mp3",
@@ -12689,7 +12994,8 @@
    "b": 7314,
    "dur": 0.873,
    "tags": "robot voice scifi android speech",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.14
   },
   "sfx:robot_walk_loop": {
    "f": "sfxs/robot_walk_loop.mp3",
@@ -12708,7 +13014,8 @@
    "b": 7105,
    "dur": 0.846,
    "tags": "rock splash pond water stone drop",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.2
   },
   "sfx:rocket_flight_loop": {
    "f": "sfxs/rocket_flight_loop.mp3",
@@ -12727,7 +13034,8 @@
    "b": 19226,
    "dur": 2.367,
    "tags": "rocket small launch firework whoosh",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.19
   },
   "sfx:rooster_crow": {
    "f": "sfxs/rooster_crow.mp3",
@@ -12743,7 +13051,8 @@
    "b": 31973,
    "dur": 3.952,
    "tags": "saw wood tool cut build craft",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 1.19
   },
   "sfx:scifi_airlock_door": {
    "f": "sfxs/scifi_airlock_door.mp3",
@@ -12751,7 +13060,8 @@
    "b": 30928,
    "dur": 3.817,
    "tags": "scifi airlock door open close",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.05
   },
   "sfx:scifi_computer_chatter_loop": {
    "f": "sfxs/scifi_computer_chatter_loop.mp3",
@@ -12794,7 +13104,8 @@
    "b": 31973,
    "dur": 3.966,
    "tags": "scifi door mechanical open close",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.11
   },
   "sfx:scifi_evacuate_alarm_loop": {
    "f": "sfxs/scifi_evacuate_alarm_loop.mp3",
@@ -12813,7 +13124,8 @@
    "b": 39497,
    "dur": 4.899,
    "tags": "scifi hyperspace jump warp spaceship",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 1.56
   },
   "sfx:scifi_klaxon_loop": {
    "f": "sfxs/scifi_klaxon_loop.mp3",
@@ -12911,7 +13223,8 @@
    "b": 43049,
    "dur": 5.334,
    "tags": "scifi warp cloak jump spaceship",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 1
   },
   "sfx:scifi_warp_speed": {
    "f": "sfxs/scifi_warp_speed.mp3",
@@ -12919,7 +13232,8 @@
    "b": 56215,
    "dur": 6.984,
    "tags": "scifi warp speed spaceship hyperspace",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.13
   },
   "sfx:scissors_cut": {
    "f": "sfxs/scissors_cut.mp3",
@@ -12927,7 +13241,8 @@
    "b": 19226,
    "dur": 2.36,
    "tags": "scissors cut tool snip craft foley",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.06
   },
   "sfx:scuba_breathing": {
    "f": "sfxs/scuba_breathing.mp3",
@@ -12951,7 +13266,8 @@
    "b": 32182,
    "dur": 3.984,
    "tags": "seagull animal bird sea beach",
-   "src": "nps-natural-sounds-gallery"
+   "src": "nps-natural-sounds-gallery",
+   "on": 0.13
   },
   "sfx:seal_roar_underwater": {
    "f": "sfxs/seal_roar_underwater.mp3",
@@ -12967,7 +13283,8 @@
    "b": 8568,
    "dur": 1.044,
    "tags": "servo motor robot machine",
-   "src": "designers-choice"
+   "src": "designers-choice",
+   "on": 0.07
   },
   "sfx:servo_motor_2": {
    "f": "sfxs/servo_motor_2.mp3",
@@ -12983,7 +13300,8 @@
    "b": 8777,
    "dur": 1.052,
    "tags": "servo motor robot machine",
-   "src": "designers-choice"
+   "src": "designers-choice",
+   "on": 0.07
   },
   "sfx:servo_motor_4": {
    "f": "sfxs/servo_motor_4.mp3",
@@ -13007,7 +13325,8 @@
    "b": 7523,
    "dur": 0.895,
    "tags": "servo motor robot machine",
-   "src": "designers-choice"
+   "src": "designers-choice",
+   "on": 0.06
   },
   "sfx:sheep_baa": {
    "f": "sfxs/sheep_baa.mp3",
@@ -13015,7 +13334,8 @@
    "b": 10448,
    "dur": 1.278,
    "tags": "sheep baa animal farm",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.13
   },
   "sfx:shell_casing_drop": {
    "f": "sfxs/shell_casing_drop.mp3",
@@ -13154,7 +13474,8 @@
    "b": 24241,
    "dur": 2.99,
    "tags": "shot gatling weapon gun machinegun western",
-   "src": "superpowers-sfx"
+   "src": "superpowers-sfx",
+   "on": 0.07
   },
   "sfx:shot_musket_1": {
    "f": "sfxs/shot_musket_1.mp3",
@@ -13314,7 +13635,8 @@
    "b": 5433,
    "dur": 0.64,
    "tags": "shot silenced combat weapon gun suppressed stealth gunshot",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.1
   },
   "sfx:shot_smg_1": {
    "f": "sfxs/shot_smg_1.mp3",
@@ -13426,7 +13748,8 @@
    "b": 23823,
    "dur": 2.938,
    "tags": "shotgun load shells combat weapon gun foley shell insert reload",
-   "src": "still-north-firearms"
+   "src": "still-north-firearms",
+   "on": 0.29
   },
   "sfx:shotgun_pump_1": {
    "f": "sfxs/shotgun_pump_1.mp3",
@@ -13434,7 +13757,8 @@
    "b": 4597,
    "dur": 0.531,
    "tags": "shotgun pump combat weapon gun foley rack cycle cock",
-   "src": "still-north-firearms"
+   "src": "still-north-firearms",
+   "on": 0.17
   },
   "sfx:shotgun_pump_2": {
    "f": "sfxs/shotgun_pump_2.mp3",
@@ -13442,7 +13766,8 @@
    "b": 4179,
    "dur": 0.481,
    "tags": "shotgun pump combat weapon gun foley rack cycle cock",
-   "src": "still-north-firearms"
+   "src": "still-north-firearms",
+   "on": 0.14
   },
   "sfx:shotgun_pump_3": {
    "f": "sfxs/shotgun_pump_3.mp3",
@@ -13450,7 +13775,8 @@
    "b": 18390,
    "dur": 2.27,
    "tags": "shotgun pump combat weapon gun foley rack cycle cock",
-   "src": "still-north-firearms"
+   "src": "still-north-firearms",
+   "on": 0.12
   },
   "sfx:shotgun_shell_insert_1": {
    "f": "sfxs/shotgun_shell_insert_1.mp3",
@@ -13490,7 +13816,8 @@
    "b": 2298,
    "dur": 0.244,
    "tags": "shovel dig tool dirt farm survival",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.05
   },
   "sfx:shutter_heavy": {
    "f": "sfxs/shutter_heavy.mp3",
@@ -13514,7 +13841,8 @@
    "b": 14628,
    "dur": 1.788,
    "tags": "sigh human relief sad voice",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.95
   },
   "sfx:siren_air_raid_loop": {
    "f": "sfxs/siren_air_raid_loop.mp3",
@@ -13560,7 +13888,8 @@
    "b": 40124,
    "dur": 4.979,
    "tags": "siren police emergency alarm city",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.1
   },
   "sfx:siren_tornado_loop": {
    "f": "sfxs/siren_tornado_loop.mp3",
@@ -13612,7 +13941,8 @@
    "b": 41795,
    "dur": 5.197,
    "tags": "skateboard vehicle skate roll trick sport",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.12
   },
   "sfx:skeleton_bones_rattle": {
    "f": "sfxs/skeleton_bones_rattle.mp3",
@@ -13620,7 +13950,8 @@
    "b": 30928,
    "dur": 3.816,
    "tags": "skeleton bones rattle creature undead",
-   "src": "designers-choice"
+   "src": "designers-choice",
+   "on": 2.31
   },
   "sfx:slap_1": {
    "f": "sfxs/slap_1.mp3",
@@ -13644,7 +13975,8 @@
    "b": 2716,
    "dur": 0.31,
    "tags": "slash arcade combat swing",
-   "src": "superpowers-sfx"
+   "src": "superpowers-sfx",
+   "on": 0.07
   },
   "sfx:slash_arcade_2": {
    "f": "sfxs/slash_arcade_2.mp3",
@@ -13652,7 +13984,8 @@
    "b": 2925,
    "dur": 0.329,
    "tags": "slash arcade combat swing",
-   "src": "superpowers-sfx"
+   "src": "superpowers-sfx",
+   "on": 0.11
   },
   "sfx:slide_whistle_1": {
    "f": "sfxs/slide_whistle_1.mp3",
@@ -13676,7 +14009,8 @@
    "b": 20062,
    "dur": 2.471,
    "tags": "slide whistle cartoon slide whistle fall rise funny",
-   "src": "designers-choice"
+   "src": "designers-choice",
+   "on": 0.3
   },
   "sfx:slide_whistle_4": {
    "f": "sfxs/slide_whistle_4.mp3",
@@ -13684,7 +14018,8 @@
    "b": 19853,
    "dur": 2.447,
    "tags": "slide whistle cartoon slide whistle fall rise funny",
-   "src": "designers-choice"
+   "src": "designers-choice",
+   "on": 0.09
   },
   "sfx:slide_whistle_5": {
    "f": "sfxs/slide_whistle_5.mp3",
@@ -13692,7 +14027,8 @@
    "b": 17554,
    "dur": 2.147,
    "tags": "slide whistle cartoon slide whistle fall rise funny",
-   "src": "designers-choice"
+   "src": "designers-choice",
+   "on": 0.06
   },
   "sfx:slime_1": {
    "f": "sfxs/slime_1.mp3",
@@ -13716,7 +14052,8 @@
    "b": 9613,
    "dur": 1.157,
    "tags": "slot machine casino lever spin game",
-   "src": "designers-choice"
+   "src": "designers-choice",
+   "on": 0.44
   },
   "sfx:slot_machine_2": {
    "f": "sfxs/slot_machine_2.mp3",
@@ -13783,7 +14120,8 @@
    "b": 5224,
    "dur": 0.612,
    "tags": "snake hiss animal rattlesnake danger desert",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.17
   },
   "sfx:sneeze": {
    "f": "sfxs/sneeze.mp3",
@@ -13791,7 +14129,8 @@
    "b": 23614,
    "dur": 2.906,
    "tags": "sneeze human sick voice",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.81
   },
   "sfx:snore_loop": {
    "f": "sfxs/snore_loop.mp3",
@@ -13818,7 +14157,8 @@
    "b": 4597,
    "dur": 0.54,
    "tags": "soccer ball bounce sport football roll",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.13
   },
   "sfx:soccer_ball_bounce_2": {
    "f": "sfxs/soccer_ball_bounce_2.mp3",
@@ -13834,7 +14174,8 @@
    "b": 4388,
    "dur": 0.522,
    "tags": "soccer ball bounce sport football roll",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.23
   },
   "sfx:sonar_ping_loop": {
    "f": "sfxs/sonar_ping_loop.mp3",
@@ -13931,7 +14272,8 @@
    "b": 23614,
    "dur": 2.909,
    "tags": "splash big water dive jump",
-   "src": "designers-choice"
+   "src": "designers-choice",
+   "on": 0.08
   },
   "sfx:splash_small_1": {
    "f": "sfxs/splash_small_1.mp3",
@@ -13939,7 +14281,8 @@
    "b": 16300,
    "dur": 2,
    "tags": "splash small water drop fishing plop",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.21
   },
   "sfx:splash_small_2": {
    "f": "sfxs/splash_small_2.mp3",
@@ -13963,7 +14306,8 @@
    "b": 56006,
    "dur": 6.956,
    "tags": "sports car accelerate vehicle sports car engine race",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.8
   },
   "sfx:spray_hiss": {
    "f": "sfxs/spray_hiss.mp3",
@@ -13995,7 +14339,8 @@
    "b": 32182,
    "dur": 3.979,
    "tags": "squirrel chatter animal forest",
-   "src": "nps-yellowstone"
+   "src": "nps-yellowstone",
+   "on": 0.23
   },
   "sfx:stagecoach_pass": {
    "f": "sfxs/stagecoach_pass.mp3",
@@ -14003,7 +14348,8 @@
    "b": 56215,
    "dur": 6.978,
    "tags": "stagecoach pass vehicle wagon horse western",
-   "src": "designers-choice"
+   "src": "designers-choice",
+   "on": 2.06
   },
   "sfx:steam_hiss_1": {
    "f": "sfxs/steam_hiss_1.mp3",
@@ -14027,7 +14373,8 @@
    "b": 56006,
    "dur": 6.963,
    "tags": "steam train vehicle locomotive whistle western",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.39
   },
   "sfx:steam_train_whistle": {
    "f": "sfxs/steam_train_whistle.mp3",
@@ -14043,7 +14390,8 @@
    "b": 13374,
    "dur": 1.632,
    "tags": "sting bold short logo reveal signature ending musical",
-   "src": "wyzowl-sfx-kit"
+   "src": "wyzowl-sfx-kit",
+   "on": 0.15
   },
   "sfx:sting_bright_short": {
    "f": "sfxs/sting_bright_short.mp3",
@@ -14051,7 +14399,8 @@
    "b": 12329,
    "dur": 1.5,
    "tags": "sting bright short logo reveal signature ending musical",
-   "src": "wyzowl-sfx-kit"
+   "src": "wyzowl-sfx-kit",
+   "on": 0.14
   },
   "sfx:sting_playful_long": {
    "f": "sfxs/sting_playful_long.mp3",
@@ -14115,7 +14464,8 @@
    "b": 55797,
    "dur": 6.93,
    "tags": "subway vehicle metro train underground city",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.23
   },
   "sfx:success_arcade": {
    "f": "sfxs/success_arcade.mp3",
@@ -14171,7 +14521,8 @@
    "b": 3134,
    "dur": 0.346,
    "tags": "switch click small button mechanical ui",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.2
   },
   "sfx:switch_heavy": {
    "f": "sfxs/switch_heavy.mp3",
@@ -14219,7 +14570,8 @@
    "b": 5642,
    "dur": 0.677,
    "tags": "swoosh whoosh swish swing movement air",
-   "src": "designers-choice"
+   "src": "designers-choice",
+   "on": 0.21
   },
   "sfx:swoosh_2": {
    "f": "sfxs/swoosh_2.mp3",
@@ -14419,7 +14771,8 @@
    "b": 4806,
    "dur": 0.557,
    "tags": "sword swing combat melee weapon whoosh",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.11
   },
   "sfx:sword_swing_hit": {
    "f": "sfxs/sword_swing_hit.mp3",
@@ -14537,7 +14890,8 @@
    "b": 15255,
    "dur": 1.863,
    "tags": "teleport in magic arrive scifi",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.45
   },
   "sfx:teleport_out": {
    "f": "sfxs/teleport_out.mp3",
@@ -14577,7 +14931,8 @@
    "b": 6478,
    "dur": 0.765,
    "tags": "tennis hit sport ball racket",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.48
   },
   "sfx:thud_desk": {
    "f": "sfxs/thud_desk.mp3",
@@ -14585,7 +14940,8 @@
    "b": 5224,
    "dur": 0.623,
    "tags": "thud desk impact wood furniture",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.14
   },
   "sfx:thunder": {
    "f": "sfxs/thunder.mp3",
@@ -14593,7 +14949,8 @@
    "b": 56006,
    "dur": 6.964,
    "tags": "thunder storm lightning weather rumble",
-   "src": "nps-natural-sounds-gallery"
+   "src": "nps-natural-sounds-gallery",
+   "on": 3.91
   },
   "sfx:thunder_1": {
    "f": "sfxs/thunder_1.mp3",
@@ -14601,7 +14958,8 @@
    "b": 55588,
    "dur": 6.919,
    "tags": "thunder weather lightning storm rumble",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.88
   },
   "sfx:thunder_2": {
    "f": "sfxs/thunder_2.mp3",
@@ -14609,7 +14967,8 @@
    "b": 55379,
    "dur": 6.879,
    "tags": "thunder weather storm rumble sky",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.12
   },
   "sfx:time_alarm": {
    "f": "sfxs/time_alarm.mp3",
@@ -14692,7 +15051,8 @@
    "b": 21733,
    "dur": 2.674,
    "tags": "train horn vehicle rail warning",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.36
   },
   "sfx:train_horn_2": {
    "f": "sfxs/train_horn_2.mp3",
@@ -14700,7 +15060,8 @@
    "b": 30511,
    "dur": 3.768,
    "tags": "train horn vehicle rail warning",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.81
   },
   "sfx:train_horn_uk_loop": {
    "f": "sfxs/train_horn_uk_loop.mp3",
@@ -14741,7 +15102,8 @@
    "b": 56006,
    "dur": 6.958,
    "tags": "train pass vehicle rail loud",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 1.92
   },
   "sfx:train_pass_2": {
    "f": "sfxs/train_pass_2.mp3",
@@ -14749,7 +15111,8 @@
    "b": 56215,
    "dur": 6.986,
    "tags": "train pass vehicle rail loud",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.41
   },
   "sfx:train_station_arrival": {
    "f": "sfxs/train_station_arrival.mp3",
@@ -14765,7 +15128,8 @@
    "b": 5642,
    "dur": 0.669,
    "tags": "transform grow shape morph motion graphics ui",
-   "src": "wyzowl-sfx-kit"
+   "src": "wyzowl-sfx-kit",
+   "on": 0.06
   },
   "sfx:transform_inflate": {
    "f": "sfxs/transform_inflate.mp3",
@@ -14829,7 +15193,8 @@
    "b": 35735,
    "dur": 4.422,
    "tags": "truck air brake vehicle air brake hiss heavy",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.55
   },
   "sfx:truck_engine_idle_loop": {
    "f": "sfxs/truck_engine_idle_loop.mp3",
@@ -15158,7 +15523,8 @@
    "b": 5015,
    "dur": 0.589,
    "tags": "ui message in notification message in clear tone chime",
-   "src": "wyzowl-sfx-kit"
+   "src": "wyzowl-sfx-kit",
+   "on": 0.06
   },
   "sfx:ui_message_out": {
    "f": "sfxs/ui_message_out.mp3",
@@ -15166,7 +15532,8 @@
    "b": 4806,
    "dur": 0.55,
    "tags": "ui message out notification message out clear tone chime",
-   "src": "wyzowl-sfx-kit"
+   "src": "wyzowl-sfx-kit",
+   "on": 0.07
   },
   "sfx:ui_notification": {
    "f": "sfxs/ui_notification.mp3",
@@ -15449,7 +15816,8 @@
    "b": 23823,
    "dur": 2.938,
    "tags": "underwater dive bubbles water splash bubble",
-   "src": "nps-glacier-bay"
+   "src": "nps-glacier-bay",
+   "on": 0.61
   },
   "sfx:vending_machine": {
    "f": "sfxs/vending_machine.mp3",
@@ -15457,7 +15825,8 @@
    "b": 23405,
    "dur": 2.875,
    "tags": "vending machine slot arcade casino coin",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.46
   },
   "sfx:vinyl_record": {
    "f": "sfxs/vinyl_record.mp3",
@@ -15465,7 +15834,8 @@
    "b": 23196,
    "dur": 2.852,
    "tags": "vinyl record crackle scratch",
-   "src": "designers-choice"
+   "src": "designers-choice",
+   "on": 1.3
   },
   "sfx:voice_blip_arcade": {
    "f": "sfxs/voice_blip_arcade.mp3",
@@ -15489,7 +15859,8 @@
    "b": 24241,
    "dur": 2.98,
    "tags": "water drain sink gurgle home",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.7
   },
   "sfx:water_drain_2": {
    "f": "sfxs/water_drain_2.mp3",
@@ -15497,7 +15868,8 @@
    "b": 23823,
    "dur": 2.931,
    "tags": "water drain sink gurgle home",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.06
   },
   "sfx:water_drip_1": {
    "f": "sfxs/water_drip_1.mp3",
@@ -15513,7 +15885,8 @@
    "b": 16300,
    "dur": 1.996,
    "tags": "water drip drop cave leak",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.15
   },
   "sfx:water_drip_3": {
    "f": "sfxs/water_drip_3.mp3",
@@ -15564,7 +15937,8 @@
    "b": 17763,
    "dur": 2.169,
    "tags": "weapon charge up scifi energy",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.2
   },
   "sfx:weapon_overcharge_fail": {
    "f": "sfxs/weapon_overcharge_fail.mp3",
@@ -15572,7 +15946,8 @@
    "b": 23405,
    "dur": 2.886,
    "tags": "weapon overcharge fail scifi energy failure",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.18
   },
   "sfx:weapon_overheat_vent": {
    "f": "sfxs/weapon_overheat_vent.mp3",
@@ -15596,7 +15971,8 @@
    "b": 31973,
    "dur": 3.968,
    "tags": "welding sparks electricity tool industrial",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.07
   },
   "sfx:werewolf_howl": {
    "f": "sfxs/werewolf_howl.mp3",
@@ -15604,7 +15980,8 @@
    "b": 32182,
    "dur": 3.978,
    "tags": "werewolf howl creature horror",
-   "src": "designers-choice"
+   "src": "designers-choice",
+   "on": 0.06
   },
   "sfx:whale_blow": {
    "f": "sfxs/whale_blow.mp3",
@@ -15628,7 +16005,8 @@
    "b": 32182,
    "dur": 3.989,
    "tags": "whale call animal ocean underwater",
-   "src": "nps-glacier-bay"
+   "src": "nps-glacier-bay",
+   "on": 0.13
   },
   "sfx:whale_moan_1": {
    "f": "sfxs/whale_moan_1.mp3",
@@ -15660,7 +16038,8 @@
    "b": 15046,
    "dur": 1.853,
    "tags": "whip crack combat hit",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.12
   },
   "sfx:whip_crack_2": {
    "f": "sfxs/whip_crack_2.mp3",
@@ -15676,7 +16055,8 @@
    "b": 28212,
    "dur": 3.481,
    "tags": "whisper human voice creepy horror",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 1.3
   },
   "sfx:whistle_referee_1": {
    "f": "sfxs/whistle_referee_1.mp3",
@@ -15716,7 +16096,8 @@
    "b": 2298,
    "dur": 0.25,
    "tags": "whoosh fast swish transition movement air strong hard",
-   "src": "wyzowl-sfx-kit"
+   "src": "wyzowl-sfx-kit",
+   "on": 0.09
   },
   "sfx:whoosh_fast_2": {
    "f": "sfxs/whoosh_fast_2.mp3",
@@ -15724,7 +16105,8 @@
    "b": 2298,
    "dur": 0.249,
    "tags": "whoosh fast swish transition movement air balanced medium",
-   "src": "wyzowl-sfx-kit"
+   "src": "wyzowl-sfx-kit",
+   "on": 0.08
   },
   "sfx:whoosh_fast_3": {
    "f": "sfxs/whoosh_fast_3.mp3",
@@ -15732,7 +16114,8 @@
    "b": 2298,
    "dur": 0.248,
    "tags": "whoosh fast swish transition movement air subtle soft",
-   "src": "wyzowl-sfx-kit"
+   "src": "wyzowl-sfx-kit",
+   "on": 0.07
   },
   "sfx:whoosh_heavy": {
    "f": "sfxs/whoosh_heavy.mp3",
@@ -15740,7 +16123,8 @@
    "b": 25077,
    "dur": 3.083,
    "tags": "whoosh heavy swing movement air slow",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.59
   },
   "sfx:whoosh_light_1": {
    "f": "sfxs/whoosh_light_1.mp3",
@@ -15756,7 +16140,8 @@
    "b": 3343,
    "dur": 0.377,
    "tags": "whoosh light swing swish movement air fast",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.07
   },
   "sfx:whoosh_light_3": {
    "f": "sfxs/whoosh_light_3.mp3",
@@ -15772,7 +16157,8 @@
    "b": 4597,
    "dur": 0.543,
    "tags": "whoosh medium swish transition movement air standard strong hard",
-   "src": "wyzowl-sfx-kit"
+   "src": "wyzowl-sfx-kit",
+   "on": 0.15
   },
   "sfx:whoosh_medium_2": {
    "f": "sfxs/whoosh_medium_2.mp3",
@@ -15780,7 +16166,8 @@
    "b": 4388,
    "dur": 0.514,
    "tags": "whoosh medium swish transition movement air standard subtle soft",
-   "src": "wyzowl-sfx-kit"
+   "src": "wyzowl-sfx-kit",
+   "on": 0.1
   },
   "sfx:whoosh_slow_1": {
    "f": "sfxs/whoosh_slow_1.mp3",
@@ -15788,7 +16175,8 @@
    "b": 8150,
    "dur": 0.97,
    "tags": "whoosh slow swish transition movement air strong hard",
-   "src": "wyzowl-sfx-kit"
+   "src": "wyzowl-sfx-kit",
+   "on": 0.26
   },
   "sfx:whoosh_slow_2": {
    "f": "sfxs/whoosh_slow_2.mp3",
@@ -15796,7 +16184,8 @@
    "b": 8150,
    "dur": 0.979,
    "tags": "whoosh slow swish transition movement air subtle soft",
-   "src": "wyzowl-sfx-kit"
+   "src": "wyzowl-sfx-kit",
+   "on": 0.23
   },
   "sfx:win_fanfare": {
    "f": "sfxs/win_fanfare.mp3",
@@ -15828,7 +16217,8 @@
    "b": 22360,
    "dur": 2.755,
    "tags": "wings flap animal bird fly",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.26
   },
   "sfx:wolf_howl_1": {
    "f": "sfxs/wolf_howl_1.mp3",
@@ -15836,7 +16226,8 @@
    "b": 32182,
    "dur": 3.992,
    "tags": "wolf howl animal night wild horror",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.63
   },
   "sfx:wolf_howl_2": {
    "f": "sfxs/wolf_howl_2.mp3",
@@ -15844,7 +16235,8 @@
    "b": 32182,
    "dur": 3.975,
    "tags": "wolf howl animal night wild horror",
-   "src": "nps-natural-sounds-gallery"
+   "src": "nps-natural-sounds-gallery",
+   "on": 0.11
   },
   "sfx:wolf_pack_howl_1": {
    "f": "sfxs/wolf_pack_howl_1.mp3",
@@ -15860,7 +16252,8 @@
    "b": 32182,
    "dur": 3.977,
    "tags": "wolf pack howl animal night wild horror",
-   "src": "nps-yellowstone"
+   "src": "nps-yellowstone",
+   "on": 0.11
   },
   "sfx:wood_break_1": {
    "f": "sfxs/wood_break_1.mp3",
@@ -15868,7 +16261,8 @@
    "b": 5433,
    "dur": 0.631,
    "tags": "wood break crack splinter crate destruction",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.18
   },
   "sfx:wood_break_2": {
    "f": "sfxs/wood_break_2.mp3",
@@ -15876,7 +16270,8 @@
    "b": 11702,
    "dur": 1.412,
    "tags": "wood break crack splinter crate destruction",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.59
   },
   "sfx:wood_break_3": {
    "f": "sfxs/wood_break_3.mp3",
@@ -15900,7 +16295,8 @@
    "b": 8568,
    "dur": 1.027,
    "tags": "wood break crack splinter crate destruction",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.32
   },
   "sfx:wood_chop_1": {
    "f": "sfxs/wood_chop_1.mp3",
@@ -15940,7 +16336,8 @@
    "b": 17554,
    "dur": 2.146,
    "tags": "wood creak scrape floor",
-   "src": "designers-choice"
+   "src": "designers-choice",
+   "on": 0.27
   },
   "sfx:wood_hit_1": {
    "f": "sfxs/wood_hit_1.mp3",
@@ -15988,7 +16385,8 @@
    "b": 5015,
    "dur": 0.579,
    "tags": "wood slide foley material",
-   "src": "wyzowl-sfx-kit"
+   "src": "wyzowl-sfx-kit",
+   "on": 0.07
   },
   "sfx:woodpecker": {
    "f": "sfxs/woodpecker.mp3",
@@ -16004,7 +16402,8 @@
    "b": 7523,
    "dur": 0.91,
    "tags": "woodpecker drum animal bird peck forest",
-   "src": "nps-rocky-mountain"
+   "src": "nps-rocky-mountain",
+   "on": 0.09
   },
   "sfx:woodpecker_drum_2": {
    "f": "sfxs/woodpecker_drum_2.mp3",
@@ -16012,7 +16411,8 @@
    "b": 12329,
    "dur": 1.495,
    "tags": "woodpecker drum animal bird peck forest",
-   "src": "nps-rocky-mountain"
+   "src": "nps-rocky-mountain",
+   "on": 0.07
   },
   "sfx:woodpecker_drum_3": {
    "f": "sfxs/woodpecker_drum_3.mp3",
@@ -16020,7 +16420,8 @@
    "b": 11075,
    "dur": 1.347,
    "tags": "woodpecker drum animal bird peck forest",
-   "src": "nps-rocky-mountain"
+   "src": "nps-rocky-mountain",
+   "on": 0.11
   },
   "sfx:woodpecker_drum_4": {
    "f": "sfxs/woodpecker_drum_4.mp3",
@@ -16060,7 +16461,8 @@
    "b": 2507,
    "dur": 0.282,
    "tags": "zip movement air zip in hard",
-   "src": "wyzowl-sfx-kit"
+   "src": "wyzowl-sfx-kit",
+   "on": 0.16
   },
   "sfx:zip_2": {
    "f": "sfxs/zip_2.mp3",
@@ -16068,7 +16470,8 @@
    "b": 3552,
    "dur": 0.392,
    "tags": "zip movement air zip in soft",
-   "src": "wyzowl-sfx-kit"
+   "src": "wyzowl-sfx-kit",
+   "on": 0.11
   },
   "sfx:zip_3": {
    "f": "sfxs/zip_3.mp3",
@@ -16092,7 +16495,8 @@
    "b": 13583,
    "dur": 1.649,
    "tags": "zipper zip bag cloth inventory foley",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.41
   },
   "sfx:zipper_2": {
    "f": "sfxs/zipper_2.mp3",
@@ -16100,7 +16504,8 @@
    "b": 13165,
    "dur": 1.603,
    "tags": "zipper zip bag cloth inventory foley",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.49
   },
   "sfx:zombie_1": {
    "f": "sfxs/zombie_1.mp3",
@@ -16116,7 +16521,8 @@
    "b": 19226,
    "dur": 2.362,
    "tags": "zombie creature growl horror enemy",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.1
   },
   "sfx:zombie_3": {
    "f": "sfxs/zombie_3.mp3",
@@ -16124,7 +16530,8 @@
    "b": 28630,
    "dur": 3.542,
    "tags": "zombie creature undead moan groan horror enemy",
-   "src": "freesound-fsd50k-cc0"
+   "src": "freesound-fsd50k-cc0",
+   "on": 0.17
   },
   "sfx:zombie_attack_1": {
    "f": "sfxs/zombie_attack_1.mp3",
@@ -16132,7 +16539,8 @@
    "b": 32182,
    "dur": 3.983,
    "tags": "zombie attack creature bite horror enemy",
-   "src": "freesound-cc0-previews"
+   "src": "freesound-cc0-previews",
+   "on": 0.06
   },
   "sfx:zombie_attack_2": {
    "f": "sfxs/zombie_attack_2.mp3",

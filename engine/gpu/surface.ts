@@ -113,12 +113,7 @@ struct Vary {
 #endif
   v.at = w; v.face = wn; v.uv = uv; v.color = c; v.id = id; v.clip = g.viewProj * vec4f(w, 1);
 #if FADE // the crown goes, the trunk stays: see veil.ts
-#if LEAF
-  v.fade = in.aFade.x;
-#else
-  v.fade = mix(1.0, in.aFade.x, smoothstep(-0.8, 0.5, w.y - in.aFade.y));
-#endif
-  if (v.fade < 0.004 && g.casting < 0.5) { v.clip = vec4f(2, 2, 2, 1); }
+  let leaf = $LEAF; v.fade = mix(1.0, in.aFade.x, select(smoothstep(-0.8, 0.5, w.y - in.aFade.y), 1.0, leaf)); if (leaf && v.fade < 0.004 && g.casting < 0.5) { v.clip = vec4f(2, 2, 2, 1); } // not where a trunk ends: what is left of it would be drawn out to the edge of the picture
 #endif
 #if POINTS // every point is a small square that faces the eye
   { let k = vec2f(f32(vertex & 1u), f32((vertex >> 1u) & 1u)); let wide = m.size * select(1.0, g.proj[1][1] * g.size.y * 0.5 / max(v.clip.w, 1e-4), m.shrink > 0.5 && g.persp > 0.5); v.clip += vec4f((k - 0.5) * wide * 2.0 * g.texel * v.clip.w, 0, 0); v.uv = vec2f(k.x, 1.0 - k.y); }
@@ -141,7 +136,7 @@ struct Vary {
 #if CUT
   if (s.alpha < m.cut) { discard; }
 #elif A2C
-  if (s.alpha < 0.5) { discard; }
+  if (s.alpha < select(0.5, m.cut, m.cut > 0.0)) { discard; }
 #endif
 }
 #endif
@@ -211,7 +206,7 @@ struct Out { @location(0) color: vec4f, @builtin(sample_mask) mask: u32 }
 #if FADE
   if (v.fade < 0.996) {
 #if A2C
-    s.alpha *= clamp(v.fade + (dots(px) - 0.5) * 0.26, 0.0, 1.0); if (s.alpha < 0.02) { discard; }
+    s.alpha *= v.fade; if (s.alpha < 0.02) { discard; }
 #else
     if (smoothstep(0.22, 0.78, v.fade) <= dots(px)) { discard; } // no half tones here, so as few dots as possible
 #endif
@@ -245,7 +240,14 @@ struct Out { @location(0) color: vec4f, @builtin(sample_mask) mask: u32 }
   //!lit
   color = mix(color, tinted(color, tint.rgb), tint.a);
 #endif
-  color = mix(color, flash.rgb * max(g.white, 2.4 * lum(color)), flash.a);
+  if (flash.a > 0.0) { // struck: bright, but still a body. What faces the eye and the rim are brightest, and light and shade stay
+#if LIT
+    let to = saturate(dot(s.normal, spot.view)); let l = lum(color); let form = (0.62 + 0.9 * to * to + 0.9 * pow4(1.0 - to)) * (0.9 + 0.7 * l / (l + 0.3 * g.white));
+#else
+    let form = 1.0; let l = lum(color);
+#endif
+    color = mix(color, flash.rgb * max(g.white * form, 1.8 * l), flash.a);
+  }
 #if !NO_AIR
 #if ADD
   color *= 1.0 - airAmount(v.at, g.eye);

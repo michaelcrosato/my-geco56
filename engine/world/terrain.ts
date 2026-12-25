@@ -133,7 +133,7 @@ export class Terrain {
     const geo = this.geo = new InstancedBufferGeometry(); geo.setAttribute('position', new BufferAttribute(p, 3)); geo.setIndex(idx)
     this.patches = new InstancedBufferAttribute(new Float32Array((this.T / Q) ** 2 * 3), 3); this.patches.setUsage(DynamicDrawUsage); geo.setAttribute('iPatch', this.patches); geo.instanceCount = 0
     const m = this.mesh = new Mesh(geo, material); m.name = 'terrain'; m.frustumCulled = false; m.matrixAutoUpdate = false; m.receiveShadow = true; m.castShadow = this.g.render.quality.name !== 'low'; m.userData.noCollide = m.userData.noRoof = true
-    return m
+    m.renderOrder = 800; return m // no pixel costs more than one of the ground: so it comes after all that stands on it and hides it, and before the sky
   }
   /** @internal picks which patches to draw for where the cameras are */
   frame(eyes: Vector3[], fine: number) {

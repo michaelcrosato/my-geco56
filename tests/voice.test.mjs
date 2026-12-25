@@ -150,3 +150,14 @@ test('the recorder speaks lines, small and as loud in the browser as they should
   }
   await s.close(); const t1 = Date.now(); await recordGame([f]); assert.ok(Date.now() - t1 < Math.min(1500, t1 - t0), 'the second time they are taken from the cache')
 })
+test('code that passes its options on to itself does not catch the finder in a circle', () => {
+  const r = scan(`import { game } from 'geco'
+class App { constructor(g) { this.g = g }
+  open(o = {}) { this.g.after(5, () => this.open({ ...o, quick: true })); this.g.audio.voice(o.name ?? 'Hello', { kind: 'george' }) } }
+game({ title: 'R', play(g) { new App(g).open({ name: 'Hi' }) } })`)
+  assert.ok(r.lines.some((l) => l.text === 'Hi' && l.voice === 'george'))
+  assert.doesNotThrow(() => scan(`const a = { ...a, x: a.x }, b = { get: () => b, ...a }; game({ cast: { ann: 'nova' }, play(g) { g.say('ann', a.x); g.say('ann', b.y) } })`))
+})
+test('the cast is found with a type behind it, and when the game is described before it starts', () => {
+  for (const code of [`game({ title: 'T', cast: { Ann: 'nova' }, play(g) { g.say('Ann', 'Good evening.') } } as any)`, `const config = { title: 'T', cast: { Ann: 'nova' }, play(g) { g.say('Ann', 'Good evening.') } } satisfies GameConfig\ngame(config)`]) assert.deepEqual(scan(code).lines.map((l) => [l.text, l.voice]), [['Good evening.', 'nova']])
+})

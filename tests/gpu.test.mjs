@@ -70,6 +70,12 @@ test('what is prepared leaves no trace, and its shaders are there when it comes'
   const run = async (ready) => { const s = await play(scene(ready)); await s.run(1.5); const was = await s.eval((g) => ({ things: g.count('late'), dice: g.state.dice, ghost: g.state.ghost ?? 0, lamps: g.render.lamps.length, bodies: g.physics.world.bodies.len(), late: g.render.info.late.length, log: g.state.log ?? 0 })); await s.eval((g) => { g.state.make() }); await s.run(0.1); const late = await s.eval((g) => g.render.info.late.length); assert.deepEqual(await s.errors(true), []); await s.close(); return { was, late } }
   const [a, b] = [await run(false), await run(true)]; assert.deepEqual(a.was, b.was); assert.equal(b.was.things, 0); assert.ok(a.late > 0, 'unprepared things are named'); assert.equal(b.late, 0)
 })
+test('props and sculpted models can be prepared too, although batches draw them', async () => {
+  const late = []; for (const ready of [false, true]) {
+    const s = await play(`g.box({ pos: [0, 0.5, 4], size: 1 }); g.camera.look([0, 2, -6], [0, 1, 0]); const urn = g.model((m) => { m.paint('gold'); m.ball(0.4).at(0, 0.4) }); g.state.make = () => { urn.put({ pos: [0, 0], tag: 'late' }); g.prop('barrel', { pos: [2, 0], tag: 'late' }) }; ${ready ? 'g.prepare(g.state.make)' : ''}`)
+    await s.run(1.5); assert.equal(await s.eval((g) => g.count('late')), 0); await s.eval((g) => { g.state.make() }); await s.run(0.1); late.push(await s.eval((g) => g.render.info.late.length)); assert.deepEqual(await s.errors(true), []); await s.close()
+  } assert.ok(late[0] > 0, 'unprepared they are named'); assert.equal(late[1], 0)
+})
 test('own things throw shadows, unless their maker has thought of that', async () => {
   const s = await play(`const box = (m: any) => new THREE.Mesh(new THREE.BoxGeometry(), m), lit = () => new THREE.MeshStandardMaterial(), two = new THREE.Group().add(box(lit()), box(lit())); two.children[0].castShadow = true
     const glass = lit(); glass.transparent = true; g.state.s = [g.add(box(lit())), g.add(box(new THREE.MeshBasicMaterial())), g.add(box(glass)), g.add(box(lit()), { shadow: false }), g.add(two)].map((e) => { const l: boolean[] = []; e.object.traverse((x: any) => { if (x.isMesh) l.push(x.castShadow) }); return l.map(Number).join('') }); g.state.drop = g.add(box(lit()), { shadow: 'drop' }).dropShadow`)

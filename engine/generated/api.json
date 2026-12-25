@@ -1785,7 +1785,7 @@
     {
      "name": "remove",
      "sig": "remove()",
-     "doc": ""
+     "doc": "Takes it out of the physics: whatever wears it can be walked through, and stays where it is."
     },
     {
      "name": "sleep",
@@ -2278,6 +2278,11 @@
      "name": "punch",
      "sig": "punch(degrees?: number)",
      "doc": "Widens the view for a moment."
+    },
+    {
+     "name": "rival",
+     "sig": "rival: Entity",
+     "doc": ""
     },
     {
      "name": "roll",
@@ -3232,7 +3237,7 @@
     },
     {
      "name": "launch",
-     "sig": "launch(v: { x: number; y: number; z: number }, seconds?: number): this",
+     "sig": "launch(way: Vector3 | [number, number, number] | { x: number; y: number; z: number }, seconds?: number): this",
      "doc": "Sends it flying, tumbling head over heels until it has landed and got up again."
     },
     {
@@ -4097,8 +4102,8 @@
     },
     {
      "name": "push",
-     "sig": "push(v: Vector3)",
-     "doc": "Adds speed, whatever moves it."
+     "sig": "push(v: Vector3 | [number, number, number])",
+     "doc": "Adds speed: e.push([0, 8, 0])."
     },
     {
      "name": "quat",
@@ -6139,7 +6144,7 @@
     {
      "name": "push",
      "sig": "push(v: Vector3)",
-     "doc": "Adds speed, whatever moves it."
+     "doc": "Adds speed: e.push([0, 8, 0])."
     },
     {
      "name": "radius",
@@ -16395,6 +16400,11 @@
      "type": "number",
      "optional": true,
      "doc": "Which way they look then, in radians. Default: the way they look now."
+    },
+    "foes": {
+     "type": "'fresh' | 'hurt'",
+     "optional": true,
+     "doc": "What foes who are still alive have when it goes on from here: 'fresh' health and the first phase of their fight (default), or what was left of them, 'hurt'. Each hears the event 'reset'."
     }
    }
   },
@@ -25661,7 +25671,7 @@
      "doc": "Average colour of the ground, which light picks up on its way back up. g.world sets it."
     },
     "motes": {
-     "type": "Mote | Mote[]",
+     "type": "false | Mote | Mote[]",
      "optional": true,
      "doc": "Small things drifting in the air around the camera."
     },
@@ -28008,6 +28018,16 @@
      "optional": true,
      "doc": "Works once only."
     },
+    "prefer": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres by which it wins over other things in reach. By itself people win by 1: a talk comes before the jar beside them."
+    },
+    "riding": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Can also be used by somebody who drives or rides. Default false."
+    },
     "when": {
      "type": "(who: any) => boolean",
      "optional": true,
@@ -29052,7 +29072,7 @@
    "doc": ""
   },
   "Bus": {
-   "is": "'sfx' | 'ui' | 'voice' | 'ambience' | 'music' | 'outside'",
+   "is": "'sfx' | 'ui' | 'voice' | 'ambience' | 'music' | 'outside' | 'aside'",
    "doc": ""
   },
   "CameraMode": {
@@ -29116,8 +29136,8 @@
    "doc": ""
   },
   "EntityEvent": {
-   "is": "'incoming' | 'beaten' | 'touch' | 'untouch' | 'impact' | 'hurt' | 'heal' | 'death' | 'remove' | 'land' | 'jump' | 'step' | 'interact' | 'click' | (string & {})",
-   "doc": ""
+   "is": "'incoming' | 'beaten' | 'touch' | 'untouch' | 'impact' | 'hurt' | 'heal' | 'death' | 'remove' | 'land' | 'jump' | 'step' | 'dash' | 'strike' | 'attack' | 'stun' | 'splash' | 'interact' | 'click' | 'pause' | (string & {})",
+   "doc": "Any other word is fine as well, for events of your own."
   },
   "Expression": {
    "is": "string | (string & {})",
