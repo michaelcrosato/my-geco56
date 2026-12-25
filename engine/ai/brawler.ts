@@ -20,13 +20,13 @@ const BLOWS = ['attack', 'shove', 'push', 'bump', 'slap', 'heavy', 'punch', 'kic
 /** What it keeps in mind from step to step. */
 interface Mind {
   age: number; beat: number; foe?: Entity; side: number; think: number; item?: Entity; rest: number; wound: number; want: number; err: number; errT: number
-  hop?: { lead: number; miss: boolean }; hopped: number; seen: Map<object, number>; to?: Vector3; toT: number; idle: number; roam?: { x: number; z: number; t: number }; fell: number; dir: { x: number; z: number }; hold: string[]; panic: number
+  hop?: { lead: number; miss: boolean }; hopped: number; seen: Map<object, number>; to?: Vector3; toT: number; roam?: { x: number; z: number; t: number }; fell: number; dir: { x: number; z: number }; hold: string[]; panic: number
 }
 const _mid = new Vector3(), _w = new Vector3()
 
 export function brawl(a: Autopilot, o: BotOptions, dt: number, mem: Partial<Mind>, all: Entity[]) {
   const g = a.g, e = a.e, k = a.skill, i = a.player.input, F = footingOf(g), { x, y, z } = e.pos as Vector3, v = e.vel as Vector3, R = radiusOf(e), now = g.time, has = (n: string) => g.inputs.index.has(n), dice = (p: number) => g.rng.next() < p
-  const m = (mem.age === undefined ? Object.assign(mem, { age: 0, beat: 0, side: 1, think: 0, rest: g.range(1.2, 2.8 - k * 0.6), wound: 0, want: 0.5, err: 0, errT: 0, hopped: -9, seen: new Map(), toT: -9, idle: 0, fell: -9, dir: { x: 0, z: 0 }, hold: [], panic: 0 }) : mem) as Mind
+  const m = (mem.age === undefined ? Object.assign(mem, { age: 0, beat: 0, side: 1, think: 0, rest: g.range(1.2, 2.8 - k * 0.6), wound: 0, want: 0.5, err: 0, errT: 0, hopped: -9, seen: new Map(), toT: -9, fell: -9, dir: { x: 0, z: 0 }, hold: [], panic: 0 }) : mem) as Mind
   const press = (list: string[]) => i.set({ dir: m.dir, hold: m.hold, press: list }), go = (dx: number, dz: number, list: string[] = [], hold: string[] = []) => { const l = Math.hypot(dx, dz), s = l > 1e-3 ? Math.min(1, l * 3) / l : 0; m.dir = { x: dx * s, z: dz * s }; m.hold = hold; press(list) }
   m.age += dt; m.rest -= dt; if (!F.live()) { m.wound = 0; go(0, 0); return }
   const grounded = e.grounded !== false, speed = Math.hypot(v.x, v.z), firm = (X: number, Z: number, soon: number) => o.safe ? o.safe(X, Z, soon) : F.firm(X, y, Z, soon, e)

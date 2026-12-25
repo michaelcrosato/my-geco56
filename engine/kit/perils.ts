@@ -86,7 +86,7 @@ export abstract class Peril extends Rigged implements Threat {
     const w = g.range(0, TAU), d = reach * Math.sqrt(g.rng.next()) * 0.85; return new Vector3(m.x + Math.sin(w) * d, m.y, m.z + Math.cos(w) * d)
   }
   /** Marks what is about to be struck. */
-  protected mark(shape: 'circle' | 'line', at: Vector3, size: number | [number, number], seconds: number, dir?: Vector3): Telegraph | undefined { return this.g.telegraph?.({ shape, at: [at.x, at.y + 0.02, at.z], size, seconds, color: this.o.color ?? RED, ...(dir ? { dir: [at.x + dir.x, at.y, at.z + dir.z] } : {}) }) }
+  protected mark(shape: 'circle' | 'line', at: Vector3, size: number | [number, number], seconds: number, dir?: Vector3): Telegraph | undefined { return this.g.telegraph?.({ shape, at: [at.x, at.y + 0.02, at.z], size, seconds, color: this.o.color ?? RED, ...(dir ? { dir: [dir.x, 0, dir.z] } : {}) }) }
 }
 const build = (make: (m: Maker) => void) => { const m = new Maker(1); make(m); return finishSculpt(m, {}, 8) }
 const lying = (m: Maker, r: number, l: number, o = {}) => m.cylinder(r, l, o).turn(Math.PI / 2, 0, 0)
@@ -280,7 +280,7 @@ class Fan extends Peril {
   private get speed() { return (this.o.power ?? 0.7) * 5 }
   protected step(on: boolean) {
     const { g, o, ahead: d, pos: p, site, wide } = this, warn = o.warn ?? 0.9, long = o.on ?? 2.6, y = site.middle.y; if (on) this.left -= STEP
-    if (on && this.left <= 0) { this.blows = !this.blows; this.left = this.blows ? warn + long : Math.max(0.8, (o.every ?? 6) / this.quick - warn - long); if (this.blows) { this.say('wind', this, 0.9); this.g.telegraph?.({ shape: 'line', at: [p.x, y + 0.02, p.z], dir: [p.x + d.x, y, p.z + d.z], size: [wide * 2, site.reach * 2 + 2], seconds: warn, color: o.color ?? '#8ff2de' }) } }
+    if (on && this.left <= 0) { this.blows = !this.blows; this.left = this.blows ? warn + long : Math.max(0.8, (o.every ?? 6) / this.quick - warn - long); if (this.blows) { this.say('wind', this, 0.9); this.g.telegraph?.({ shape: 'line', at: [p.x, y + 0.02, p.z], dir: [d.x, 0, d.z], size: [wide * 2, site.reach * 2 + 2], seconds: warn, color: o.color ?? '#8ff2de' }) } }
     const full = on && this.blows && this.left < long; this.strong = damp(this.strong, full ? 1 : 0, full ? 7 : 5, STEP); this.whirl += (this.blows ? 6 + 26 * this.strong : 1.5) * STEP; if (this.strong < 0.05) return
     const v = this.speed * this.strong; for (const e of g.all(o.by ?? 'player')) if (e.mover && this.inside(e.pos.x, e.pos.y, e.pos.z)) { e.mover.blown.x += d.x * v; e.mover.blown.z += d.z * v }
     if (this.strong > 0.4 && (this.puff -= STEP) < 0) { this.puff = 0.07; const s = fxRng.range(-1, 1) * wide * 0.9, k = fxRng.range(1, site.reach * 1.4); g.fx?.('gust', [p.x + d.x * k + d.z * s, y + fxRng.range(0.25, 1.5), p.z + d.z * k - d.x * s], { dir: d, sfx: false }) }
@@ -336,9 +336,10 @@ function beside(s: Site, rot: number) { const d = s.reach + 1.9; return new Vect
 const KINDS = { sweeper: Sweeper, hammer: Hammer, spinner: Spinner, cannon: Cannon, fan: Fan, laser: Laser }
 
 /** The floor it stands at, or the one made last; where there is none, how far the ground reaches from where it stands or from the middle of the scene. */
-function siteOf(g: Game, at: Vector3 | undefined, reach?: number): Site {
+function siteOf(g: Game, kind: string, at: Vector3 | undefined): Site {
   const near = footingOf(g).floors.filter((f) => !at || Math.hypot(at.x - f.pos.x, at.z - f.pos.z) < f.r + 5 && Math.abs(at.y - f.pos.y) < 4).at(-1); if (near) return { middle: near.pos, reach: near.r, floor: near }
-  const m = at?.clone() ?? new Vector3(0, g.groundAt(0, 0), 0); let sum = 0; for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; let d = 0; while (d < 14) { const h = g.physics.ground(m.x + Math.sin(a) * (d + 0.5), m.z + Math.cos(a) * (d + 0.5), m.y + 1); if (!h || h.y < m.y - 1) break; d += 0.5 } sum += d / 8 } return { middle: m, reach: Math.max(3, sum || reach || 8) }
+  const m = at?.clone() ?? new Vector3(0, g.groundAt(0, 0), 0); let sum = 0; for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; let d = 0; while (d < 14) { const h = g.physics.ground(m.x + Math.sin(a) * (d + 0.5), m.z + Math.cos(a) * (d + 0.5), m.y + 1); if (!h || h.y < m.y - 1) break; d += 0.5 } sum += d / 8 }
+  if (!sum) fail(`g.hazard('${kind}') found no ground${at ? ` at ${m.toArray().map((v) => +v.toFixed(1)).join(', ')}` : ' in the middle of the scene'}.`, `Make the floor first: g.floor({ r: 9 }); g.hazard('${kind}'). Or say where: at: [20, 0].`); return { middle: m, reach: Math.max(3, sum) }
 }
 declare module '../game' {
   interface Game {
@@ -351,7 +352,7 @@ export const perilPlugin: Plugin = {
   install(g) {
     const traps = g.hazard; g.hazard = ((kind: PerilKind, o: any = {}) => {
       const K = kind === 'laser' && o?.at !== undefined ? undefined : KINDS[kind] /* a laser with a place of its own is the gate that stands in ways and doors */; if (!K) { if (typeof kind === 'string' && !TRAPS.includes(kind)) fail(`g.hazard(): there is no hazard called "${kind}".`, suggest(kind, [...Object.keys(KINDS), ...TRAPS])); return traps(kind as any, o) }
-      check(o, 'PerilOptions', `g.hazard('${kind}')`); const at = o.at !== undefined ? toVec(o.at, new Vector3(), (x, z) => g.groundAt(x, z), `g.hazard('${kind}') at`) : undefined, side = kind === 'cannon' || kind === 'fan' || kind === 'laser', site = siteOf(g, side && at ? undefined : at, o.r), rot = o.rot ?? 0
+      check(o, 'PerilOptions', `g.hazard('${kind}')`); const at = o.at !== undefined ? toVec(o.at, new Vector3(), (x, z) => g.groundAt(x, z), `g.hazard('${kind}') at`) : undefined, side = kind === 'cannon' || kind === 'fan' || kind === 'laser', site = siteOf(g, kind, side && at ? undefined : at), rot = o.rot ?? 0
       return g._make(() => new K(g, o, site, at ?? K.at(site, rot).clone(), side ? at ? o.rot ?? yawOf(site.middle.x - at.x, site.middle.z - at.z) : rot + Math.PI : rot))
     }) as Game['hazard']
   },
