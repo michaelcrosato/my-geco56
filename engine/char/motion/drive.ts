@@ -42,7 +42,7 @@ export const speedOf = (push: number, run: number, walk: number) => push <= 0 ? 
 export const pushFor = (speed: number, run: number, walk: number) => speed <= 0 ? 0 : speed >= run ? 1 : Math.pow(speed / run, 1 / Math.max(0.3, Math.log2(run / walk)))
 /** Reads the stick, or the orders of his code: b.top is his speed if it were pushed all the way. */
 export function ask(b: Body) {
-  const e = b.e, p = b.pad.push, all = p > (b.plane ? 0.95 /* up or down as well, on keys */ : RIM), s = b.pad.sprint, [from, to] = DRIVE.sprint; let top = b.runs ? e.speed : e.walkSpeed
+  const e = b.e, p = b.pad.push, all = p > (b.plane ? 0.95 /* up or down as well, on keys */ : RIM), s = b.pad.sprint, from = DRIVE.sprint[0], to = DRIVE.sprint[1]; let top = b.runs ? e.speed : e.walkSpeed
   if (b.ways.swim && b.ways.afloat(b)) top = e.speed * b.ways.swim[b.sprints ? 1 : 0]; else if (e.crouching) top = e.walkSpeed * 0.85
   else if (!b.steered) { if (b.sprints) top = e.sprintSpeed } else if (p < 1e-6) top = e.walkSpeed
   else { const k = b.sprints ? s * (all ? 1 : clamp((p - from) / (to - from))) : 0, foot = speedOf(all ? 1 : p, e.speed, e.walkSpeed); top = k <= 0 ? foot : k >= 1 ? e.sprintSpeed : lerp(foot, e.sprintSpeed, k); if (!all) top /= p }
@@ -64,7 +64,7 @@ export function slide(b: Body, grip: number, steer: number) {
   carry(b)
 }
 /** Radians a second at a speed. How quickly a game lets him turn counts here too: 14 is what everybody has. */
-const turnAt = (b: Body, s: number) => { const e = b.e, [stand, run, fast] = b.hand.turn, r = e.speed; return (s < r ? lerp(stand, run, smooth(0, 1, s / r)) : lerp(run, fast, clamp((s - r) / Math.max(0.1, e.sprintSpeed - r)))) * (e.turnRate ?? 14) / 14 }
+const turnAt = (b: Body, s: number) => { const e = b.e, T = b.hand.turn, r = e.speed; return (s < r ? lerp(T[0], T[1], smooth(0, 1, s / r)) : lerp(T[1], T[2], clamp((s - r) / Math.max(0.1, e.sprintSpeed - r)))) * (e.turnRate ?? 14) / 14 }
 /** Turns the body towards an angle, by so many radians at most. */
 const turnTo = (b: Body, to: number, most: number) => { b.e.yaw += clamp(wrapAngle(to - b.e.yaw), -most, most) }
 

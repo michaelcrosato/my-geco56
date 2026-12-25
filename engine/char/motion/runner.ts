@@ -9,7 +9,7 @@ import { STEP } from '../../core/time'
 import type { Character } from '../character'
 import { PRESSED, type Doing, type HandlingOptions, type Maker, type Nimble } from '../skills'
 import { Body, entry, handsOf, type Entry, type Lane, type Ways } from './body'
-import { copy, show, type Hold, type Note } from './cue'
+import { copy, show, type Note } from './cue'
 import { ask, DRIVE, stepsAt, tuned } from './drive'
 import type { Dash, Rules } from './halves'
 import { HELP, LAW, NAMES } from './law'
@@ -25,7 +25,7 @@ interface Lists { on: Record<Act, Record<Stance, readonly Entry[]>>; by: Map<str
 const made = new Map<string, Lists>(), PLACES: readonly Stance[] = ['ground', 'air', 'hold', 'water', 'down'], LIMBS: readonly LimbName[] = ['handL', 'handR', 'footL', 'footR']
 /** Today's words for what is more than walking, jumping and falling: hero.skills.state, and the event that says so. */
 const STATES: Partial<Record<Doing, true>> = { dash: true, wall: true, hang: true, pull: true, climb: true, rope: true, rail: true, zip: true, glide: true, pound: true, slide: true }
-/** Moves that say it themselves when they begin, with more to it. */ const SAID = new Set(['jump', 'stomp'])
+/** Moves that say it themselves when they begin, with more to it. */ const SAID = new Set(['jump', 'stomp', 'dash'])
 /** What he rests on while he makes no move. */
 const RESTS = new Set(['go', 'crouch', 'fall', 'swim'])
 /** The flight that begins when somebody else throws him up, and what on('jump') hears of moves that have another name there. */
@@ -40,7 +40,6 @@ const UP = { x: 0, y: 1, z: 0 }
 
 export class Runner implements Rules, Maker {
   readonly b: Body; private lists!: Lists; private readonly both: (Lists | undefined)[] = [undefined, undefined]; private version = -1
-  /** Why moves did not begin when they were asked the last time. */ private readonly reasons = new Map<string, string>()
   private order?: Order; private blow = 0; private readonly from = { x: 0, y: 0, z: 0 }; /** Where he was when the last step ended. */ private readonly at = { x: 0, y: 0, z: 0 }
   constructor(readonly c: Nimble, readonly ways: Ways = PEOPLE, private readonly handling: 'flow' | 'crisp' | HandlingOptions | undefined = (c as Character).opts?.handling) {
     const b = this.b = new Body(c, ways); b.becomes = (name) => this.to(this.find(name)); if (handling && typeof handling === 'object') b.hand = tuned(handling)
@@ -52,7 +51,7 @@ export class Runner implements Rules, Maker {
   private sort() {
     const { b, c, handling } = this, S = c.skills, p = c.player; if (this.version !== S.version) { this.version = S.version; this.both[0] = this.both[1] = undefined }
     b.steered = !!p && c.steers !== false && c.alive; b.flows = handling ? handling !== 'crisp' : b.steered && !p!.bot && p!.input.view === 'third' && !c.strafe && !b.plane
-    this.lists = this.both[b.flows ? 1 : 0] ??= this.make(b.flows)
+    const lists = this.both[b.flows ? 1 : 0] ??= this.make(b.flows); if (lists === this.lists) return; this.lists = lists; const l = b.body; if (RESTS.has(l.name)) l.x = this.find(l.name)!
   }
   private make(flows: boolean): Lists {
     const S = this.c.skills, names = [...S.own, ...NAMES.filter((n) => !S.own.includes(n))], moves = new Map<string, HeroMove>()
@@ -73,8 +72,8 @@ export class Runner implements Rules, Maker {
     const { b, c } = this, m = b.m, S = c.skills, now = c.g.clock.tick; if (c.parent) { if (S.state) this.to(undefined, true); return }
     if ((c as any)._route && c.alive) { m.grounded = true; m.air = 0; this.clocks(); return }
     if (c._ice && m.grounded) { c.vel.set(0, 0, 0); if (c.rooted > 0) c.rooted -= STEP; return }
-    // Whoever was put somewhere else holds on to nothing there.
-    if (b.on === 'hold' && Math.abs(c.pos.x - this.at.x) + Math.abs(c.pos.y - this.at.y) + Math.abs(c.pos.z - this.at.z) > Math.max(2, c.height)) this.to(undefined, true)
+    // Whoever was put somewhere else holds on to nothing there, and may take hold of what is.
+    if (Math.abs(c.pos.x - this.at.x) + Math.abs(c.pos.y - this.at.y) + Math.abs(c.pos.z - this.at.z) > Math.max(2, c.height)) { if (b.on === 'hold') this.to(undefined, true); b.again = 0 }
     this.sort(); b.moved = false; b.locked = c.rooted > 0 || b.flows && !!this.ways.held?.(b); this.wishes(); this.blows(); this.orders()
     const air = !m.grounded && (m.air > 0.1 || m.free > 0), held = !b.locked || S.state !== ''
     if (b.steered || b.pad.told) {
@@ -127,7 +126,7 @@ export class Runner implements Rules, Maker {
   private against(x: Entry): string | undefined {
     const { b } = this, m = x.m, need = handsOf(m); let no: string | void = need > ('legs' in m ? b.free : b.busy ? 2 - handsOf(b.job.x.m) : 2) ? 'his hands are full' : undefined
     if (!no && m.after && !b.pad.willing) { no = AFTER; for (const k in m.after) if (b.body.name === k ? b.body.t <= m.after[k][0] : b.since(k) <= m.after[k][1]) no = undefined }
-    if (!no) { b.asking = x; no = m.when?.(b); b.asking = undefined } if (no) this.reasons.set(x.name, no); return no || undefined
+    if (!no) { b.asking = x; no = m.when?.(b); b.asking = undefined } return no || undefined
   }
 
   /** Time goes on in what is left of his last moves, he makes himself small or stands up, and the world is asked. */
@@ -145,7 +144,7 @@ export class Runner implements Rules, Maker {
   }
   /** As low as the roof and the button want him. He ducks by himself and goes on at full pace; down on his hands and knees or his belly only if crouch is held, or if he is in there already. */
   private bends() {
-    const { b, c } = this, [, duck, knees, belly] = HELP.roof, held = !!c.crouching, people = this.ways === PEOPLE, down = held || b.small && b.m.s.height < b.full * (duck - 0.02), room = people && b.m.grounded ? b.around.roof() / b.h - 0.02 : 1
+    const { b, c } = this, R = HELP.roof, duck = R[1], knees = R[2], belly = R[3], held = !!c.crouching, people = this.ways === PEOPLE, down = held || b.small && b.m.s.height < b.full * (duck - 0.02), room = people && b.m.grounded ? b.around.roof() / b.h - 0.02 : 1
     let to = room >= 1 ? 1 : room >= duck ? room : room >= knees ? knees : room >= belly ? belly : 1; if (to < (!down ? duck : c.skills.low ? belly : 0.52)) to = 1; if (held) to = Math.min(to, 0.52)
     b.fit(to); const is = b.m.s.height / b.full; b.crawl = b.m.grounded && is < 0.5 ? (is < knees - 0.01 ? 0.9 : 1.1) * c.speed / 5.5 : Infinity; if (people) c.crouching = held || is < duck - 0.02
   }
@@ -172,7 +171,7 @@ export class Runner implements Rules, Maker {
   /** What has come of the step, and what follows from it. */
   private facts(over: boolean) {
     const { b, c } = this, l = b.body, m = l.x.m, T = m.then, on = stanceOf(m), M = b.m; let why: End | undefined
-    if ((on === 'water') !== this.ways.afloat(b)) why = 'water'
+    if ((on === 'water') !== this.ways.afloat(b)) why = 'water'; else if (on === 'hold' && T?.gone && gone(b)) why = 'gone'
     else if (on === 'air' && M.grounded && (T?.land || !c.skills.state)) why = 'land'; else if ((on === 'ground' || on === 'down') && T?.left && !M.grounded && M.air > 0.05) why = 'left'
     else if (T?.wall && b.met > HEAD_ON * c.speed && this.find(T.wall)) why = 'wall'; else if (over) why = 'time'
     else if (on === 'ground' && (m.open !== undefined || m.cut?.stick !== undefined) && b.pad.push > 0.3 && this.open(l, 'stick')) why = 'time'
@@ -181,7 +180,7 @@ export class Runner implements Rules, Maker {
   /** Ends what he does and begins this: his speed, his height and how tall he is are as the move says. Without a move he rests: on his feet, in the air, in the water. cut: something else came in between. bare: he is in that move already, somebody else has brought him there. */
   private to(x: Entry | undefined, cut = false, bare = false) {
     const { b, c } = this, l = b.body, was = l.x, M = b.m; x ??= this.find(this.ways.afloat(b) ? 'swim' : !M.grounded ? 'fall' : c.crouching ? 'crouch' : 'go')!; if (x === was && RESTS.has(x.name)) return
-    const S = c.skills, m = x.m, word = STATES[m.like] ? m.like : '', kept = this.kept; b.now = l; b.clung = S.state; S.state = word; was.m.end?.(b); b.noted(was.name, true); this.done(was, !cut)
+    const S = c.skills, m = x.m, word = STATES[m.like] ? m.like : '', kept = b.kept; b.now = l; b.clung = S.state; S.state = word; was.m.end?.(b); b.noted(was.name, true); this.done(was, !cut)
     for (const k of LIMBS) { kept[k] = b.holds[k]; b.holds[k] = null } l.set(x); b.noted(x.name, false); b.pad.begun(); S.t = S.rate = 0; l.side = b.phase < 0.5 ? 0 : 1
     if (word) { M.carry.set(0, 0, 0); if (word !== 'pull') c.emit(word, word === 'glide' ? true : undefined) }
     if (!bare) {
@@ -191,9 +190,9 @@ export class Runner implements Rules, Maker {
       if (m.air !== undefined && M.grounded && c.vel.y > 0.5) { M.grounded = false; M.free = 0.12; b.off = 1 }
       if (isFinite(l.seconds)) S.span = l.seconds; l.side = this.side(m); if (stanceOf(m) !== 'hold') b.grip = undefined
     }
+    for (const k of LIMBS) kept[k] = null
     if (x.name !== word && !SAID.has(x.name) && this.heard(x.name)) c.emit(x.name); if (this.heard('move')) c.emit('move', x.name, was.name)
   }
-  private readonly kept: Record<LimbName, Hold | null> = { handL: null, handR: null, footL: null, footR: null }
   /** Speed is kept from move to move. What a move adds or takes it says: max(own × keep + gain, least), no more than so many sprints. */
   private bank(m: HeroMove) {
     const { b } = this, own = b.speed, want = Math.max(own * (m.keep ?? 1) + (m.gain ?? 0) * b.run, (m.least ?? 0) * b.run), s = Math.min(want, Math.max(own, DRIVE.cap[0] * b.sprint)), v = b.vel, a = b.course
@@ -272,4 +271,5 @@ export class Runner implements Rules, Maker {
     if (!S.some(([act]) => this.open(l, act as Act))) return `${l.name} is not over yet`; const no = this.against(x); return no === AFTER ? `only right after ${Object.keys(m.after!).join(' or ')}` : no ?? ''
   }
 }
+/** What he held on to is no more. */ const gone = (b: Body) => { const h = b.grip?.host, e = h && 'matrix' in h ? h.e : h; return !!e && !e.alive }
 const WHERE: Record<Stance, string> = { ground: 'on the ground', air: 'in the air', hold: 'holding on to something', water: 'in the water', down: 'down' }

@@ -34,7 +34,7 @@ export const ledge: MoveSet = {
       b.stay(p); b.face(-n.x, -n.z, 30)
     },
     then: { gone: 'fall' }, end: (b: Body) => { b.again = 0.28 }, look: { clip: 'ledge_hang', stance: 'hang_legs', palm: 'hook', feet: 'free' } },
-  pull_up: { of: 'ledge', like: 'pull', on: 'hold', say: 'Hang on an edge: push on, or [jump].', hands: 2, starts: { jump: 'hold' }, cut: { dash: false }, beats: { press: 0.16, knee: 0.12, stand: 0.14 },
+  pull_up: { of: 'ledge', like: 'pull', on: 'hold', say: 'Hang on an edge: push on, or [jump].', hands: 2, starts: { jump: 'hold' }, cut: { dash: false, crouch: 0 }, then: { gone: 'fall' }, beats: { press: 0.16, knee: 0.12, stand: 0.14 },
     when: (b: Body) => b.body.name === 'hang' ? undefined : 'he does not hang on an edge',
     // Over the top of a ladder it is the same move: there the way is set already, and how long it takes.
     begin: (b: Body) => {

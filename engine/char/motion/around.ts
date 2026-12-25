@@ -117,7 +117,7 @@ export class Senses implements Around {
   }
   /** If it ends within a second and a half: the fall of the mover worked out ahead, with a ray along each quarter of a second of the way down. Looked for anew on every third step, and at once when his speed is not the one that was expected. Nothing while a wall is in the way: against it he will fall straight down. */
   landing(): Landing | null {
-    const a = this.end, { b } = this, m = b.m, v = b.e.vel, p = b.e.pos, L = a.is, now = b.e.g.clock.tick; if (a.tick === now) { if (b.moved && !this.after) { this.after = true; L.t -= STEP } return a.yes ? L : null } this.after = b.moved
+    const a = this.end, { b } = this, m = b.m, v = b.e.vel, L = a.is, now = b.e.g.clock.tick; if (a.tick === now) { if (b.moved && !this.after) { this.after = true; L.t -= STEP } return a.yes ? L : null } this.after = b.moved
     const same = a.tick === now - 1 && Math.abs(v.y - this.next) < 0.01; a.tick = now; this.next = v.y - m.pull(v.y, b.rising) * STEP; if (m.grounded) { a.yes = false; return null }
     if (same && (now + b.e.id) % 3) { L.t -= STEP; a.yes &&= L.t > 0 } else a.yes = !b.e.g.physics.dirty && this.arc(L, 1, 0, 15); return a.yes ? L : null
   }
@@ -147,7 +147,7 @@ export class Senses implements Around {
     const { b } = this, g = b.e.g, gear = gearOf(g); this.best = undefined; this.near = HELP.use[0] + b.speed * HELP.use[1]
     if (kind === 'ladder' || kind === 'rope') { for (const c of gear.climb) if ((c.kind === 'rope') === (kind === 'rope')) this.see(c.e, c.e.pos) }
     else if (kind === 'rail' || kind === 'zip') { for (const r of gear.rails) if (r.hang === (kind === 'zip')) for (const q of r.points) this.see(r.e, q) }
-    else for (const e of g.all(kind) as Entity[]) this.see(e, e.pos)
+    else for (const e of g.all(kind) as Entity[]) if (kind !== 'door' || 'pushedBy' in e /* others open by g.use, as they always have */) this.see(e, e.pos)
     return this.best ? knobOf(this.best) : null
   }
   private see(e: Entity, at: Vector3) { const p = this.b.e.pos, d = Math.hypot(at.x - p.x, at.z - p.z); if (e.alive && d < this.near) { this.near = d; this.best = e } }

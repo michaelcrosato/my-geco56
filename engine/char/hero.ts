@@ -63,6 +63,11 @@ export class Hero extends Prop {
     if (o.control) this.possess(o.control === true ? g.player : o.control, o.camera)
   }
   /** @internal Its rules (motion/runner.ts). */ readonly runner?: Runner
+  // By the names of the moves (motion/law.ts), as people have it. Hidden from the docs until these rules are everybody's.
+  /** @internal Makes a move: true if it ran to its end. */ do(move: string, at?: Entity): Promise<boolean> { return this.runner?.do(move, at) ?? Promise.resolve(false) }
+  /** @internal Why a move does not begin now, '' if it would. */ why(move: string) { return this.runner?.why(move) ?? 'these rules know no moves by name' }
+  /** @internal Is it in that move, or was it within so many seconds? */ did(move: string, seconds = 0) { return this.runner?.did(move, seconds) ?? false }
+  /** @internal The move it makes now. */ get motion(): { name: string; beat: string; t: number } | undefined { return this.runner?.motion }
   /** Its own three.js object. */ get object(): Object3D { return this._ob }
   /** Lets a player steer it, and points their camera at it. */
   possess(p: Player, camera?: CameraMode | CameraOptions | false) {
@@ -101,7 +106,7 @@ export class Hero extends Prop {
   private sound(name: string, volume: number) { this.g.sfx?.(name, { at: this, volume, pitch: clamp(1.25 / Math.sqrt(this.height), 0.7, 1.6) }) }
   /** @internal one step of the rules */
   _move(dt: number) {
-    if (this.parent) return; const w = this.walker, g = this.g; this.rooted = Math.max(0, this.rooted - dt); if (this.runner) { this.runner.step(); return } if (this.player && this.steers && this.alive) this.steer(this.player); if (!this.alive) this.wish.set(0, 0, 0)
+    if (this.parent) return; const w = this.walker; this.rooted = Math.max(0, this.rooted - dt); if (this.runner) { this.runner.step(); return } if (this.player && this.steers && this.alive) this.steer(this.player); if (!this.alive) this.wish.set(0, 0, 0)
     if ((this as any)._route && this.alive) { w.mover.grounded = true; return }
     if ((this.skills as SkillsToday).step(dt)) return
     const still = this.rooted > 0, top = (this.crouching ? this.walkSpeed * 0.85 : this.sprinting ? this.sprintSpeed : this.run ? this.speed : this.walkSpeed) * this.pace; w.top = Math.max(this.speed, top); w.want.copy(this.wish).multiplyScalar(still ? 0 : top); const wish = this.wish.lengthSq(), hard = w.step(dt)

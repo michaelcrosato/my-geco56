@@ -209,7 +209,12 @@ export class Creature extends Entity {
       roll: () => this.tumbles(), rolls: () => this.play('roll', { fade: 0.03, seconds: 0.5 }), tired: () => this.tired > 0, eases: () => this.player!.input.released('jump'), acts: (busy) => this.fight(this.player!, busy), held: () => this.tumble > 0,
     }
   }
-  /** @internal Its rules. */ readonly runner?: Runner
+  /** @internal Its rules (motion/runner.ts). */ readonly runner?: Runner
+  // By the names of the moves (motion/law.ts), as people have it. Hidden from the docs until these rules are everybody's.
+  /** @internal Makes a move: true if it ran to its end. */ do(move: string, at?: Entity): Promise<boolean> { return this.runner?.do(move, at) ?? Promise.resolve(false) }
+  /** @internal Why a move does not begin now, '' if it would. */ why(move: string) { return this.runner?.why(move) ?? 'these rules know no moves by name' }
+  /** @internal Is it in that move, or was it within so many seconds? */ did(move: string, seconds = 0) { return this.runner?.did(move, seconds) ?? false }
+  /** @internal The move it makes now. */ get motion(): { name: string; beat: string; t: number } | undefined { return this.runner?.motion }
   /** Grows its body, or takes one that was grown before. */
   private become(m: Resolved, tall = this.tall) {
     const herd = this.g.herd, { plant: p, grown: f } = grownFor(this.g, m); this.tall = tall; if (this._row >= 0) herd.leave(this._row, this.grown); this._row = herd.join(f); this.grown = f; this.plant = p; this.made = m

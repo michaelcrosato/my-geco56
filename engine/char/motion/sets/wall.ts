@@ -16,6 +16,8 @@ function wallBeside(b: Body): boolean {
     if (h && Math.abs(h.normal.y) < 0.3) { b.out.set(h.normal.x, 0, h.normal.z).normalize(); return true } if (!k && !some) return false
   } return false
 }
+/** Is he about to touch a wall that he can kick off? A press waits for it. */
+export function wallSoon(b: Body) { const [early] = HELP.wall; if (!b.e.skills.wall || b.pad.since('jump') > early - STEP) return false; const w = b.around.ahead(early); return !!w && w.gap < b.r + 0.22 + b.speed * early && w.top > b.h * 0.8 }
 /** Off the wall that b.out points away from. The same one again throws him only half as high. */
 export function kick(b: Body) {
   const e = b.e, n = b.out, again = b.same.dot(n) > 0.9; b.same.copy(n); e._fresh(); b.dashes = e.skills.dashes; b.sailed = 0

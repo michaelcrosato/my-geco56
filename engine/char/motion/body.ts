@@ -107,7 +107,7 @@ export class Body implements Moving {
   /** What it belongs to, and where that was. */ host?: Entity; readonly hostAt = new Vector3()
   /** Metres along it, or how high it is; seconds the stick asks for something; seconds until the next dust. */ mark = 0; stick = 0; dust = 0
   /** Seconds that a pull up takes. */ span = 0; climbs?: Climbable; rail?: Track; /** What he did before this move, in today's words: 'wall', 'hang' …. */ clung = ''
-  /** Limbs that hold, for the cue. */ readonly holds: Record<LimbName, Hold | null> = { handL: null, handR: null, footL: null, footR: null }
+  /** Limbs that hold, for the cue; and those of the move before, while the next begins: what goes on holding is no new hold. */ readonly holds: Record<LimbName, Hold | null> = { handL: null, handR: null, footL: null, footR: null }; readonly kept: Record<LimbName, Hold | null> = { handL: null, handR: null, footL: null, footR: null }
 
   /** What a move has found when it was asked, for its begin: never look for a thing twice. */ found?: unknown
   /** What hero.do was given with the move that he makes: the bench to sit on. */ target?: Entity
@@ -150,7 +150,7 @@ export class Body implements Moving {
   tall(share: number) { this.duck(share) }
   safe(seconds: number) { this.e.safe = Math.max(this.e.safe, seconds) }
   hold(limb: LimbName | 'hands' | 'near', at: Grip, seconds: number) {
-    const from = this.e.g.clock.tick, hold = (l: LimbName) => { if (this.holds[l]?.grip !== at) this.holds[l] = { grip: at, from, way: seconds } }
+    const from = this.e.g.clock.tick, hold = (l: LimbName) => { const was = this.holds[l] ?? this.kept[l]; this.holds[l] = was?.grip === at ? was : { grip: at, from, way: seconds } }
     if (limb === 'hands') { hold('handL'); hold('handR') } else hold(limb === 'near' ? this.nearer(at) ? 'handR' : 'handL' : limb)
   }
   private nearer(g: Grip): Side { const p = this.around.placeOf(g), e = this.e; return (p.x - e.pos.x) * Math.cos(e.yaw) - (p.z - e.pos.z) * Math.sin(e.yaw) < 0 ? 1 : 0 }

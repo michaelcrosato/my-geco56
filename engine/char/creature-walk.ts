@@ -2,7 +2,6 @@
 // steps, so it is the same on every machine. What stands in the way is settled by Mover, as for characters. Their moves are those of
 // everybody (motion/runner.ts): where today's numbers rule, in water and in the air of those that fly, their legs are these.
 import { BufferGeometry, CapsuleGeometry, Mesh, SphereGeometry, Vector3 } from 'three'
-import type { Game } from '../game'
 import type { Entity } from '../core/entity'
 import { clamp } from '../core/math'
 import { STEP } from '../core/time'
@@ -60,7 +59,7 @@ export class Walker {
 
   /** One step. Returns how hard it landed in metres per second, or 0. */
   step(dt: number): number {
-    const { e, o, mover: m, want } = this, g = e.g, v = e.vel, was = m.grounded, b = this.burst, eager = want.x * want.x + want.z * want.z > 0.01; this.count(dt)
+    const { e, o, mover: m, want } = this, v = e.vel, was = m.grounded, b = this.burst, eager = want.x * want.x + want.z * want.z > 0.01; this.count(dt)
     if (b) { b.t += dt; const k = b.t < b.total ? Math.pow(1 - b.t / b.total, 1 / b.drag) : 0.45; v.x = b.x * k; v.z = b.z * k; if (o.hover <= 0) v.y = Math.max(v.y, -1); if (b.t >= b.total) this.burst = undefined }
     else {
       // Reaches its speed within a tenth of a second on the ground, slower in the air; a ball keeps more of its swing.

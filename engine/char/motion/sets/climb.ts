@@ -6,6 +6,7 @@ import { STEP } from '../../../core/time'
 import { gearOf, type Climbable, type Track } from '../../skills'
 import type { Body } from '../body'
 import { later, type HeroMove, type MoveSet } from '../move'
+import { wallSoon } from './wall'
 
 const _a = new Vector3(), _b = new Vector3(), _t = new Vector3()
 
@@ -102,7 +103,7 @@ export const climb: MoveSet = {
     },
     look: { clip: 'jump', by: 'rise', hips: 'level' } },
   glide: { of: 'glide', like: 'glide', on: 'air', say: '[jump] again in the air, and hold it.', hands: 2, starts: { jump: 'air' }, cut: { dash: 0, jump: false, roll: false, crouch: 0, world: false }, nums: { most: Infinity },
-    when: (b: Body) => !b.armed || !b.pad.down('jump') ? 'jump is not held' : b.e.rooted > 0.3 ? 'he is held' : !(b.vel.y < 0.4 || b.e.skills.lift) ? 'still rising' : b.sailed < b.n.most ? undefined : 'the cloth has carried him long enough',
+    when: (b: Body) => !b.armed || !b.pad.down('jump') ? 'jump is not held' : b.flows && wallSoon(b) ? 'a wall is near' : b.flows && (b.around.landing()?.t ?? 9) < 0.2 ? 'the ground is near' : b.e.rooted > 0.3 ? 'he is held' : !(b.vel.y < 0.4 || b.e.skills.lift) ? 'still rising' : b.sailed < b.n.most ? undefined : 'the cloth has carried him long enough',
     begin: (b: Body) => { b.e.g.sfx?.('whoosh', { at: b.e, volume: 0.3 }); b.m.move(0); b.moved = true; if (b.m.grounded) b.becomes('') },
     step: (b: Body) => {
       const { e, m } = b, S = e.skills, v = e.vel, w = e.wish; if (b.pad.waits('crouch')) { b.pad.eat('crouch'); return '' } b.sailed += STEP; if (m.grounded || b.sailed > b.n.most) return ''
