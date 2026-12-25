@@ -7,7 +7,7 @@ import { Veil, crownOf, fading, type Crown, type Left } from './veil'
 
 /** What of a model has one material. off: where it is off by something else than the rest of its look. */
 export interface Piece { geo: BufferGeometry; off?: number; /** Can it be drawn yet? */ ready?: () => boolean; material: Material | Material[]; local?: Matrix4; /** false: it throws no shadow. */ shadow?: boolean }
-/** The model for copies that look smaller: it is so many metres off from the first, for a copy of size 1. flat: a picture that turns to the eye. Without pieces nothing is drawn from there on. */
+/** The model for copies that look smaller: it is so many metres off from the first, for a copy of size 1. flat: a picture that turns to the eye. */
 export interface Look { off: number; pieces: Piece[]; flat?: boolean }
 /** How many metres a shape may be off where it is so far away, seen through a lens of 60 degrees in a picture 1080 pixels high: one pixel. */
 export const offAt = (metres: number) => metres * 2 * Math.tan(Math.PI / 6) / 1080
@@ -16,8 +16,8 @@ const WAY = new Map<number, 1 | 2>(), _m = new Matrix4(), _p = new Matrix4()
 export class Stand {
   readonly copies: Copies; /** Matrices of all copies. */ mat = new Float32Array(16 * 16); /** How many there are. */ count = 0; private spare: number[] = []; private top = 0; /** What draws them, in the scene. */ readonly meshes: Object3D[] = []; private made: BufferGeometry[] = []
   /** Where its crown is, and those whose crowns are on their way out: how much is left of each. */ readonly crown: Crown | null; readonly out = new Map<number, Left>(); /** What draws these: with the full model, and as flat pictures. */ readonly aside: { meshes: InstancedMesh[]; at: InstancedBufferAttribute; fade: InstancedBufferAttribute; local: (Matrix4 | undefined)[] }[] = []; private flat = Infinity
-  constructor(readonly g: Game, private root: Object3D, readonly name: string, readonly looks: Look[], o: { /** Its crown makes way for the camera. */ yields?: boolean; shadow?: boolean; /** Keeps rain and snow off what is below. */ roof?: boolean } = {}) {
-    this.copies = new Copies(g.render.gpu); const rows: { key: string; piece: Piece; forms: Form[] }[] = []
+  constructor(readonly g: Game, private root: Object3D, readonly name: string, readonly looks: Look[], o: { /** Its crown makes way for the camera. */ yields?: boolean; shadow?: boolean; /** Keeps rain and snow off what is below. */ roof?: boolean; /** From so many metres on it is not drawn. */ far?: number } = {}) {
+    this.copies = new Copies(g.render.gpu); this.copies.far = o.far ?? Infinity; const rows: { key: string; piece: Piece; forms: Form[] }[] = []
     looks.forEach((l, k) => { const had = new Set<string>(); l.pieces.flatMap(apart).forEach((p, i) => { const m = p.material as Material, key = `${i}|${m.uuid}`; had.add(key); let r = rows.find((x) => x.key === key); if (!r) rows.push(r = { key, piece: p, forms: k ? [{ geo: null, off: 0 }] : [] }); r.forms.push({ geo: this.bake(p), off: p.off ?? l.off, flat: l.flat, ready: p.ready }) }); for (const r of rows) if (!had.has(r.key)) r.forms.push({ geo: null, off: l.off }) })
     for (const r of rows) { const m = this.copies.show(r.piece.material as Material, r.forms); m.name = name; m.castShadow = o.shadow !== false && r.piece.shadow !== false; m.receiveShadow = m.userData.noCollide = true; m.userData.noRoof = !o.roof; root.add(m); this.meshes.push(m) }
     const ball = this.copies.ball; ball.makeEmpty(); for (const r of rows) for (const f of r.forms) if (f.geo && !f.flat) { if (!f.geo.boundingSphere) f.geo.computeBoundingSphere(); if (!f.geo.boundingBox) f.geo.computeBoundingBox(); ball.isEmpty() ? ball.copy(f.geo.boundingSphere!) : ball.union(f.geo.boundingSphere!); this.copies.box.union(f.geo.boundingBox!) } this.copies.box.expandByScalar(ball.radius * 0.06) // the wind moves it

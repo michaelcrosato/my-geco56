@@ -7,7 +7,8 @@ export class Sight {
   /** Does it see things smaller the farther away they are? */ lens = true; /** Of a map of shadows: how many metres it covers, one metre away or, without a lens, anywhere. */ wide = 0; /** How far off a simpler version of a shape may be: so many metres for every metre of distance, or without a lens so many anywhere. It is about a pixel of the picture, or of a shadow's map. 0: everything is drawn as finely as it is. */ loose = 0
   /** The same for something so far away; of the sun, for something whose shadow falls so far. */ may(d: number) { return this.lens ? this.loose * Math.max(0, d) : Math.max(this.loose, Math.min(this.softest, this.soft * d)) }
   /** Shadows grow softer the farther they fall, and soft ones tell less of the shape that throws them: so much more a shape may be off for every metre, and at most. */ soft = 0; softest = 0
-  /** Its measure for a picture so many pixels high, seen through a projection: so many of them a shape may be off. */ measure(proj: M4, high: number, pixels: number) { this.lens = proj.elements[15] === 0; this.loose = 2 * pixels / (high * Math.abs(proj.elements[5])) }
+  /** How many times as large it shows things as a lens of 60 degrees; 1 for wider ones. */ zoom = 1
+  /** Its measure for a picture so many pixels high, seen through a projection: so many of them a shape may be off. */ measure(proj: M4, high: number, pixels: number) { this.lens = proj.elements[15] === 0; this.zoom = this.lens ? Math.max(1, Math.abs(proj.elements[5]) / Math.sqrt(3)) : 1; this.loose = 2 * pixels / (high * Math.abs(proj.elements[5])) }
   /** From the matrix that takes the world to the screen (depth 0 to 1, either way round). */
   from(m: M4): this {
     const e = m.elements, p = this.p, row = (i: number) => [e[i], e[i + 4], e[i + 8], e[i + 12]], x = row(0), y = row(1), z = row(2), w = row(3)

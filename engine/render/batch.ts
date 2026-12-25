@@ -24,7 +24,7 @@ export class Batcher {
     // Where nobody says how far the simpler versions are off, their size decides. What is said of them says nothing of the pictures that lie on them, which slip: so they come later, unless they are leaves.
     const last = Math.max(...parts.map((p) => p.lods.length)), cut = (m: Material | Material[]) => [m].flat().some((x) => x.alphaTest > 0), off = (p: Part, l: number) => l ? p.off ? (p.off[l] ?? 0) * (cut(p.material) ? 1 : 3) : offAt(r * (l > 1 ? 38 : 14)) : 0
     const looks: Look[] = Array.from({ length: last }, (_, l) => ({ off: Math.max(...parts.map((p) => off(p, l))), pieces: parts.map((p) => ({ geo: p.lods[Math.min(l, p.lods.length - 1)], off: off(p, l), material: p.material, local: p.local, shadow: p.shadow })) }))
-    return new Stand(this.g, this.root, 'batch:' + key, [...looks, { off: offAt(far), pieces: [] }], { yields: tree, roof })
+    return new Stand(this.g, this.root, 'batch:' + key, looks, { yields: tree, roof, far })
   }
   move(s: Slot, matrix: Matrix4) { if (!s.stand || s.matrix.equals(matrix)) return; s.matrix.copy(matrix); s.turn++; s.stand.set(s.index, matrix) }
   remove(s: Slot) { s.stand?.remove(s.index); s.stand = null }

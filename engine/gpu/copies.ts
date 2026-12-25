@@ -9,7 +9,7 @@ import type { Rungs } from './shapes'
 import { cluster } from './thin'
 import { Work } from './work'
 
-/** A shape for copies that look smaller than others: off tells how many metres it is off from the first, for a copy of size 1. null: from there on nothing is drawn. flat: a picture that turns to the eye and has no shadow. ready: can it be drawn yet? */
+/** A shape for copies that look smaller than others: off tells how many metres it is off from the first, for a copy of size 1. null: this part of the model is not there. flat: a picture that turns to the eye and has no shadow. ready: can it be drawn yet? */
 export interface Form { geo: BufferGeometry | null; off: number; flat?: boolean; ready?: () => boolean }
 /** One mesh that all copies show, with one material. Several belong to a model of several materials. */
 export interface Part { mesh: Mesh; forms: Form[] }
@@ -50,7 +50,7 @@ let packed = new Float64Array(1024), row = new Float64Array(64), parts = new Flo
 export class Copies {
   /** Where they begin in the list of all things, and how many there is room for. */ slot = -1; room = 0; /** One more than the highest number of a copy. */ n = 0
   readonly parts: Part[] = []; /** A ball round the shape, by which every copy is judged. Say it before the first copy comes. */ readonly ball = new Sphere(); /** And a box, which tells more closely whether something hides it. */ readonly box = new Box3();
-  /** Balls round all copies, and how large each is; 0: it is not there. */ balls = new Float32Array(0); sizes = new Float32Array(0); /** So many metres below its lowest point its shadow falls at most: little for what stands on the ground. */ below = Infinity; /** Its shadow has this one of its forms at least: nobody can tell which leaf threw it. */ dim = 0; /** 1: only its shadow is there. */ private bare = new Uint8Array(0)
+  /** Balls round all copies, and how large each is; 0: it is not there. */ balls = new Float32Array(0); sizes = new Float32Array(0); /** So many metres below its lowest point its shadow falls at most: little for what stands on the ground. */ below = Infinity; /** Its shadow has this one of its forms at least: nobody can tell which leaf threw it. */ dim = 0; /** From so many metres on it is not drawn; a long lens sees farther. */ far = Infinity; /** 1: only its shadow is there. */ private bare = new Uint8Array(0)
   /** What they look like from near to far; and the same for the maps of shadows. */ readonly grades: [Grade, Grade] = [blank(), blank()]
   /** Their numbers, neighbours side by side; a group is a stretch of them with a ball round it and the sizes of the smallest and the largest. */ private order = new Uint32Array(0); private count = 0; private groups = new Float32Array(0); private from = new Uint32Array(1); private G = 0; private home = new Int32Array(0); private worn = new Uint8Array(0); private anyWorn = false; private wide = new Float32Array(0)
   private stale = 0; private sorted = -1e9; private tail = -1; private ranks = -1; private choices: Choice[] = []
@@ -144,10 +144,10 @@ export class Copies {
     const { gpu } = this, now = gpu.frame; for (const c of this.choices) if (c.frame === now && c.sight === sight && c.shadow === shadow) return c
     let C = this.choices.find((c) => c.frame !== now); if (!C) this.choices.push(C = { frame: 0, shadow, lo: 0, hi: -1, near: new Float64Array(STEPS), first: new Uint32Array(STEPS), many: new Uint32Array(STEPS), card: false, args: 0, list: 0, room: 0, about: new Float64Array(STEPS), to: new Uint8Array(STEPS) })
     C.frame = now; C.sight = sight; C.shadow = shadow; C.card = false; for (let v = 0; v < STEPS; v++) { C.near[v] = Infinity; C.many[v] = C.about[v] = 0 } C.lo = STEPS; C.hi = -1; if (!this.count) return C; this.tidy(); const G = this.grade(shadow)
-    const { groups: g, from, bare } = this, { off } = G, { at, lens } = sight; if (this.count >= FEW) gpu.chooser.need(); const R = gpu.chooser, mark = R.waiting; let n = 0, some = 0, asked = 0; if (row.length < this.G) { row = new Float64Array(this.G * 2); parts = new Float32Array(this.G * 2); falls = new Float32Array(this.G * 2) }
+    const { groups: g, from, bare } = this, { off } = G, { at, lens } = sight, end = lens && !all ? this.far * sight.zoom : Infinity; if (this.count >= FEW) gpu.chooser.need(); const R = gpu.chooser, mark = R.waiting; let n = 0, some = 0, asked = 0; if (row.length < this.G) { row = new Float64Array(this.G * 2); parts = new Float32Array(this.G * 2); falls = new Float32Array(this.G * 2) }
     for (let c = 0; c < this.G; c++) {
       const o = c * 6, r = g[o + 3], x = g[o], y = g[o + 1], z = g[o + 2]; if (!g[o + 5]) continue; const fall = sight.falls && !all ? sight.fall(x, y, z, r, this.below) : 0, share = all ? 1 : fall < 0 ? 0 : sight.part(x, y, z, r); if (!share) continue
-      asked += from[c + 1] - from[c]; falls[c] = lens ? Math.sqrt((x - at.x) ** 2 + (y - at.y) ** 2 + (z - at.z) ** 2) : fall; parts[c] = share; row[some++] = (lens ? Math.floor(Math.max(0, falls[c] - r) * 8) * MANY : 0) + c
+      falls[c] = lens ? Math.sqrt((x - at.x) ** 2 + (y - at.y) ** 2 + (z - at.z) ** 2) : fall; if (falls[c] - r > end) continue; asked += from[c + 1] - from[c]; parts[c] = share; row[some++] = (lens ? Math.floor(Math.max(0, falls[c] - r) * 8) * MANY : 0) + c
     }
     const card = !byHand && asked >= FEW && !all && R.able; if (lens) row.subarray(0, some).sort() // the nearest first: they hide what stands behind them
     for (let q = 0; q < some; q++) {
@@ -155,7 +155,7 @@ export class Copies {
       const lo = all ? 0 : version(off, sight.may(d0) / big), hi = all ? 0 : version(off, sight.may(d1) / g[o + 4]), a = from[c], many = from[c + 1] - a; if (lo < C.lo) C.lo = lo; if (hi > C.hi) C.hi = hi; if (d0 < C.near[lo]) C.near[lo] = d0
       C.about[lo === hi ? lo : version(off, sight.may(d) / big)] += many * share; if (card) { if (R.jobs.length < (R.waiting + 1) * 4) R.more(); const j = R.waiting++ * 4; R.jobs[j] = this.ranks + a; R.jobs[j + 1] = many; R.how[j + 3] = ease; continue }
       const { order, balls: B, sizes } = this; for (let j = a, end = from[c + 1]; j < end; j++) {
-        const i = order[j], k = i * 4, s = sizes[i], br = B[k + 3]; if (!s || !shadow && bare[i]) continue; let v = 0; if (!all) { if (sight.falls ? sight.fall(B[k], B[k + 1], B[k + 2], br, this.below) < 0 : !sight.sees(B[k], B[k + 1], B[k + 2], br)) continue; const may = lens ? sight.may(Math.sqrt((B[k] - at.x) ** 2 + (B[k + 1] - at.y) ** 2 + (B[k + 2] - at.z) ** 2) - br) : ease; if (br < may * SPECK) continue; v = version(off, may / s) }
+        const i = order[j], k = i * 4, s = sizes[i], br = B[k + 3]; if (!s || !shadow && bare[i]) continue; let v = 0; if (!all) { if (sight.falls ? sight.fall(B[k], B[k + 1], B[k + 2], br, this.below) < 0 : !sight.sees(B[k], B[k + 1], B[k + 2], br)) continue; const away = lens ? Math.sqrt((B[k] - at.x) ** 2 + (B[k + 1] - at.y) ** 2 + (B[k + 2] - at.z) ** 2) - br : 0, may = lens ? sight.may(away) : ease; if (away > end || br < may * SPECK) continue; v = version(off, may / s) }
         if (n === packed.length) { const b = new Float64Array(n * 2); b.set(packed); packed = b } packed[n++] = v * 4294967296 + this.slot + i; C.many[v]++
       }
     }
@@ -193,7 +193,7 @@ fn look(slot: u32, s: u32, ease: f32) -> u32 {
     let way = row(e + 10u).xyz; var soon = 0.0; var late = 1e9; if (way.y < -1e-3) { late = (2.0 * r + bitcast<f32>(q.w)) / -way.y; }
     for (var i = 0u; i < 6u; i++) { let side = row(e + i); let k = dot(side.xyz, at) + side.w + r; let v = dot(side.xyz, way); if (v > 1e-6) { soon = max(soon, -k / v); } else if (k < 0.0) { return 8u; } else if (v < -1e-6) { late = min(late, k / -v); } } if (soon > late) { return 8u; }
   } else { for (var i = 0u; i < 10u; i++) { let side = row(e + i); if (dot(side.xyz, at) + side.w < -r) { return 8u; } } }
-  let may = select(ease, how.x * max(distance(at, row(e + 10u).xyz) - r, 0.0), how.y > 0.5); if (r < may * ${SPECK}) { return 8u; }
+  let away = select(0.0, distance(at, row(e + 10u).xyz) - r, how.y > 0.5); let may = select(ease, how.x * max(away, 0.0), how.y > 0.5); if (r < may * ${SPECK} || away > row(s + 7u).w) { return 8u; }
   let off = array<vec4f, 2>(row(s + 1u), row(s + 2u)); let own = vec4f(may / size); let v = clamp(u32(dot(step(off[0], own) + step(off[1], own), vec4f(1))) - 1u, q.x, q.y); let far = vec4f(mid, 1); if (!hidden(vec3f(dot(o.a, far), dot(o.b, far), dot(o.c, far)), X * half.x, Y * half.y, Z * half.z, e)) { return v; }
   atomicAdd(&args[0], u32(row(s + 5u + (v >> 2u))[v & 3u])); return 8u; // so many triangles were spared
 }
@@ -263,7 +263,7 @@ export class Chooser {
   ask(c: Copies, sight: Sight, C: Choice, mark: number, G: Grade): number {
     const { jobs, wants } = this, parts = c.parts.length, steps = C.hi - C.lo + 1; let most = 0; for (let j = mark; j < this.waiting; j++) most += jobs[j * 4 + 1]; const list = this.listed, at = this.calls, calls = at + parts * steps * CALL; this.listed += most * steps; wants.calls = Math.max(wants.calls, calls); wants.listed = Math.max(wants.listed, this.listed)
     if (this.listed * 4 > this.on.picked.size || calls * 4 > this.on.args.size) { this.listed = list; return -1 } this.calls = calls; const eye = this.eye(sight, C.shadow), set = this.room4(SET), f = this.seen, u = this.plan, o = set * 4, { x, y, z } = c.ball.center
-    f.set([x, y, z, c.ball.radius], o); for (let v = 0; v < STEPS; v++) { f[o + 4 + v] = v < G.off.length ? G.off[v] : 1e30; if (v > C.lo && v <= C.hi && C.to[v] !== v) { let w = v; while (w <= C.hi && C.to[w] !== w) w++; f[o + 4 + v] = w <= C.hi ? G.off[w] : 1e30 } f[o + 20 + v] = G.tris[v] ?? 0 } this.boxed(c.box.isEmpty() ? c.ball.getBoundingBox(_b) : c.box, o); u[o + 12] = eye; u[o + 13] = at; u[o + 14] = list; u[o + 15] = most; u[o + 16] = C.lo; u[o + 17] = C.to[C.hi]; u[o + 18] = parts; f[o + 19] = Math.min(1e9, c.below)
+    f.set([x, y, z, c.ball.radius], o); for (let v = 0; v < STEPS; v++) { f[o + 4 + v] = v < G.off.length ? G.off[v] : 1e30; if (v > C.lo && v <= C.hi && C.to[v] !== v) { let w = v; while (w <= C.hi && C.to[w] !== w) w++; f[o + 4 + v] = w <= C.hi ? G.off[w] : 1e30 } f[o + 20 + v] = G.tris[v] ?? 0 } this.boxed(c.box.isEmpty() ? c.ball.getBoundingBox(_b) : c.box, o); f[o + 31] = Math.min(1e30, c.far * sight.zoom); u[o + 12] = eye; u[o + 13] = at; u[o + 14] = list; u[o + 15] = most; u[o + 16] = C.lo; u[o + 17] = C.to[C.hi]; u[o + 18] = parts; f[o + 19] = Math.min(1e9, c.below)
     for (let j = mark; j < this.waiting; j++) jobs[j * 4 + 2] = set; for (let v = C.lo, a = at; v <= C.hi; v++) for (const s of G.steps[v]) { const L = s?.rungs, from = L ? L.at[s!.v][0] : 0; this.args[a++] = s ? L ? L.at[s.v][1] - from : s.tris * 3 : 0; this.args[a++] = 0; this.args[a++] = L ? L.base + from : 0; this.args[a++] = 0; this.args[a++] = 0 }
     for (let v = C.lo; v <= C.hi; v++) this.guess += G.tris[v] * C.about[v]; C.list = list; C.room = most; return at
   }

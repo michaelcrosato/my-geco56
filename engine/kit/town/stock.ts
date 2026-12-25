@@ -4,7 +4,6 @@ import type { Game } from '../../game'
 import { toColor, type Tint } from '../../core/math'
 import { Copies, type Throng } from '../../gpu/copies'
 import { hook, type Hook } from '../../gpu/shader'
-import { offAt } from '../../render/stand'
 import { join, LIMBED } from '../../world/puppets'
 
 /** One thing that stands somewhere. After changing its place call stock.touch(). */
@@ -33,7 +32,7 @@ export class Stock {
   readonly items: StockItem[] = []; readonly mesh: Throng; readonly look: StockLook; private readonly copies: Copies; private stale = true; private high = 0; /** The numbers of the copies nobody has just now, and what each of the others showed last. */ private spare: number[] = []; private top = 0; private was = new WeakMap<StockItem, { i: number; v: Float64Array }>(); private gone: number[] = []
   constructor(readonly g: Game, model: Object3D, look: StockLook = {}) {
     this.look = look; const geo = join(model); geo.computeBoundingBox(); const b = geo.boundingBox!, L = look.leaf, m = hook(hook(new MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1 }), LIMBED), standing(this.leaf, L?.a ?? white, L?.b ?? white)); m.name = 'town'; this.high = b.max.y + b.min.y
-    const C = this.copies = new Copies(g.render.gpu); C.ball.copy(geo.boundingSphere!); C.ball.radius *= 1.2 /* leaves grow, limbs swing */; C.below = 6; C.rows(['iAct', 4], ['iDye', 3], ['iLit', 4]); this.mesh = C.show(m, [{ geo, off: 0 }, ...look.far ? [{ geo: null, off: offAt(look.far) }] : []]); Object.assign(this.mesh, { name: 'town', castShadow: look.shadow !== false, receiveShadow: true }); this.mesh.userData.noCollide = this.mesh.userData.noRoof = true
+    const C = this.copies = new Copies(g.render.gpu); C.ball.copy(geo.boundingSphere!); C.ball.radius *= 1.2 /* leaves grow, limbs swing */; C.below = 6; C.rows(['iAct', 4], ['iDye', 3], ['iLit', 4]); C.far = look.far ?? Infinity; this.mesh = C.show(m, [{ geo, off: 0 }]); Object.assign(this.mesh, { name: 'town', castShadow: look.shadow !== false, receiveShadow: true }); this.mesh.userData.noCollide = this.mesh.userData.noRoof = true
     g.scene.add(this.mesh); g.onEnd(() => { geo.dispose(); m.dispose(); C.end() })
   }
   /** How large the leaves are and how far they sway: x, y. */ readonly leaf = new Vector2(1, 0)
