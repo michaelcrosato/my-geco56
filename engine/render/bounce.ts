@@ -120,7 +120,7 @@ var<workgroup> found: array<vec4f, 196>; var<workgroup> lies: array<f32, 196>;
     let f = found[j]; sum += f * k; sq += f * f * k; w += k;
   } }
   // a small bright thing is met by few looks, and now and then by none of these 36: how much chance there is in it, and whether it has changed, is seen from more of them
-  let now = sum / w; var differ = sqrt(max(sq / w - now * now, vec4f(0)));
+  let now = sum / w; var differ = sqrt(max(sq / w - now * now, vec4f(0))); differ.a = max(differ.a, 0.3 * saturate(1.125 - w.a * 0.125)); // a leaf with no neighbours of its own does not know either
 #if LIGHT
   let told = textureSampleLevel(news, newsS, (vec2f(i) + 0.5) / (8.0 * vec2f(textureDimensions(news))), 0).rg; differ = max(differ, vec4f(vec3f(told.y), 0));
 #endif
@@ -133,7 +133,7 @@ var<workgroup> found: array<vec4f, 196>; var<workgroup> lies: array<f32, 196>;
     } was = vec4f(sum4.rgb / max(sum4.a, 1e-3), was.a);
   }
 #endif
-  let round = roundNow(); var share = m.share * vec4f(1, 1, 1, 2); share = mix(share, max(share, vec4f(0.5)), smoothstep(vec4f(1.5), vec4f(4), abs(now - was) / (differ * 0.3 + slack))); // chance alone moves a mean but little: more than that, and something has moved
+  let round = roundNow(); var share = m.share * vec4f(1, 1, 1, 2); share = mix(share, max(share, vec4f(0.5, 0.5, 0.5, 0.9)), smoothstep(vec4f(1.5), vec4f(4), abs(now - was) / (differ * max(vec4f(0.3), 1.2 / sqrt(w)) + slack))); // chance alone moves a mean but little: more than that, and something has moved
 #if LIGHT
   share = max(share, vec4f(vec3f(0.5 * smoothstep(1.5, 4.0, abs(told.x) / (told.y * 0.125 + 0.03 * abs(lum(was.rgb)) + 1e-4))), 0));
 #endif
