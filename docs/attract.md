@@ -47,7 +47,7 @@ The same calls work in scripts and tests (`./geco docs testing`).
 ## What is different in a clip
 - Nothing is kept: `g.save` is as for somebody new, and afterwards as before.
 - The hero is hit but does not die, and heals. `g.win()` and `g.lose()` show no panel: the clip ends a moment later.
-- There are no goals, hints, button signs and touch buttons, and no pause. Lines of `g.say` pass by themselves, menus are answered.
+- There are no goals, hints, button signs or touch buttons. Lines of `g.say` pass by themselves, menus are answered.
 - `g.attract.now` is its name, or `''`. Leave out what only a player needs: `if (!g.attract.now) await intro()`.
 - Any key, button, finger or movement of the mouse ends it, and does nothing else.
 
