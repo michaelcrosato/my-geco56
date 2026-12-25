@@ -1,6 +1,7 @@
 // What a racer sees: place, lap, time, item, map, countdown and calls. One set for each player on this device.
 import type { Player } from '../../input/input'
 import type { Race, Racer } from './race'
+import { RANK, tall } from '../../ui/room'
 import { styles } from '../../ui/mirror'
 import { inDigits, num, say, t, texts } from '../../ui/lines'
 import { esc } from '../../ui/ui'
@@ -22,6 +23,8 @@ const CSS = `
 .ui-rc-cover{position:absolute;inset:0;z-index:55;background:radial-gradient(120% 120% at 50% 20%,#2b3350,#0d1019);display:grid;place-content:center;justify-items:center;gap:calc(14*var(--k));text-align:center;animation:ui-rc-fade .3s both;transition:opacity .4s;--k:calc(var(--g-u,1)*1px)}.ui-rc-cover.ui-out{opacity:0}.ui-rc-cover small{font-size:calc(27*var(--k));color:#ffe38a}.ui-rc-cover b{font-size:calc(92*var(--k));max-width:92vw;animation:ui-rc-slide .45s both}.ui-rc-cover div{display:flex;gap:calc(14*var(--k));margin-top:calc(16*var(--k))}.ui-rc-cover div span{display:grid;justify-items:center;gap:calc(6*var(--k));font-size:calc(20*var(--k))}.ui-rc-cover i{width:calc(84*var(--k));height:calc(84*var(--k));border-radius:24%;overflow:hidden;background:var(--c);box-shadow:0 0 0 calc(3*var(--k)) var(--c)}.ui-rc-cover canvas{width:100%;height:100%;display:block}.ui-rc-cover em{width:calc(300*var(--k));height:calc(8*var(--k));border-radius:9px;background:linear-gradient(90deg,#fff2 40%,var(--g-accent,#ffd23f) 50%,#fff2 60%) 0/300% 100%;animation:ui-rc-run 1.1s linear infinite;margin-top:calc(18*var(--k))}
 @keyframes ui-rc-slide{from{transform:translateX(-7%);opacity:0}to{transform:none;opacity:1}}@keyframes ui-rc-fade{from{opacity:0}to{opacity:1}}@keyframes ui-rc-run{from{background-position:100% 0}to{background-position:-50% 0}}
 @keyframes ui-rc-hop{0%{transform:scale(1)}40%{transform:scale(1.35)}100%{transform:scale(1)}}@keyframes ui-rc-roll{from{transform:translateY(-22%)}to{transform:translateY(22%)}}@keyframes ui-rc-count{0%{transform:scale(2.4);opacity:0}35%{transform:scale(1);opacity:1}80%{opacity:1}100%{transform:scale(.8);opacity:0}}@keyframes ui-rc-in{from{transform:translateY(calc(14*var(--k)));opacity:0}to{transform:none;opacity:1}}@keyframes ui-rc-blink{from{opacity:.35}to{opacity:1}}`
+/** Puts the style of races into the page, once. */
+export const styled = () => styles('geco-race', CSS)
 const PLACE = ['#ffd23f', '#e3e9f2', '#ff9d5c', '#ffffff']
 const PLACES = texts(['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th', '10th', '11th', '12th'] /* the place in a race, very large, max 5 */)
 /** The place in a race, as every language writes it: 3rd. */
@@ -32,34 +35,45 @@ const place = (n: number) => { const [, a, b] = /^([\p{N}]+)(.*)$/u.exec(inPlace
 export const clock = (s: number) => !Number.isFinite(s) ? '–' : inDigits(`${Math.floor(s / 60)}:${(s % 60).toFixed(2).padStart(5, '0')}`)
 
 export class RaceHud {
-  private el: Record<string, HTMLElement> = {}; private dots: SVGElement[] = []; private last: Record<string, any> = {}; private box: HTMLElement; private map?: { x: number; z: number; k: number }; private rolled = ''
+  private el: Record<string, HTMLElement> = {}; private dots: SVGElement[] = []; private last: Record<string, any> = {}; private box: HTMLElement; private map?: { x: number; z: number; k: number }; private ways: { way: { open?: boolean }; e: SVGElement }[] = []; private rolled = ''; /** The sign over the next gate. */ private sign?: { remove(): void }; private bars: SVGElement[] = []; private readonly gated: boolean
   constructor(readonly race: Race, readonly player: Player, readonly r: Racer) {
-    const g = race.g, d = document; styles('geco-race', CSS)
+    const g = race.g, d = document; styled()
     if ((g as any).ui) (g as any).ui.lane = true
     // Large things lie over this player's part of the screen; the rest sits where the interface puts it.
     this.box = d.createElement('div'); this.box.className = 'ui-rc'; this.box.style.cssText = 'position:absolute;overflow:hidden;pointer-events:none;isolation:isolate'; g.root.insertBefore(this.box, (g as any).ui?.el ?? null); g.onEnd(() => this.box.remove())
     const put = (id: string, html: string, at: string) => { const hud = (player as any).hud ?? (g as any).hud; if (hud?.html) return hud.html(id, html, { at, plate: false }) as HTMLElement; const e = d.createElement('div'), c: Record<string, string> = { 'top-left': 'left:18px;top:16px', 'top-right': 'right:18px;top:16px;text-align:right', 'bottom-right': 'right:20px;bottom:18px' }; e.innerHTML = html; e.style.cssText = `position:absolute;${c[at]}`; this.box.appendChild(e); return e }
-    const items = race.items.boxes.length ? '<div class="ui-rc-item ui-empty"><i></i></div>' : ''
-    const left = put('race', `<div class="ui-rc ui-rc-row">${items}<div><div class="ui-rc-place"${race.racers.length < 2 ? ' style="display:none"' : ''}>${place(1)}</div><div class="ui-rc-lap"><small>${esc(t`Lap` /* before 2/3, max 8 */)}</small><span></span></div></div></div>`, 'top-left')
+    // Where there is but one round, the gates are counted.
+    this.gated = !!race.course && race.laps === 1; const items = race.items.boxes.length ? '<div class="ui-rc-item ui-empty"><i></i></div>' : ''
+    const left = put('race', `<div class="ui-rc ui-rc-row">${items}<div><div class="ui-rc-place"${race.racers.length < 2 ? ' style="display:none"' : ''}>${place(1)}</div><div class="ui-rc-lap"><small>${esc(this.gated ? t`Gate` /* before 2/9: of a race through the air, max 8 */ : t`Lap` /* before 2/3, max 8 */)}</small><span></span></div></div></div>`, 'top-left')
     const right = put('race-time', `<div class="ui-rc"><div class="ui-rc-time"><span></span><small></small></div>${this.drawMap()}</div>`, 'top-right'); const q = (e: HTMLElement, s: string) => e.querySelector(s) as HTMLElement
-    Object.assign(this.el, { left, right, item: q(left, '.ui-rc-item'), place: q(left, '.ui-rc-place'), lap: q(left, '.ui-rc-lap span'), time: q(right, '.ui-rc-time span'), best: q(right, '.ui-rc-time small'), map: q(right, '.ui-rc-map') }); this.dots = [...right.querySelectorAll('.ui-rc-map g')] as any
-    if (r.vehicle.kind !== 'kart' && r.vehicle.kind !== 'board') { const s = put('race-speed', `<div class="ui-rc ui-rc-speed"><span>0</span><small>${esc(t`km/h`)}</small>${r.vehicle.tune.nitro ? '<div class="ui-rc-nitro"><i></i></div>' : ''}</div>`, 'bottom-right'); this.el.fast = s; this.el.speed = q(s, 'span'); this.el.nitro = q(s, '.ui-rc-nitro i') }
+    Object.assign(this.el, { left, right, item: q(left, '.ui-rc-item'), place: q(left, '.ui-rc-place'), lap: q(left, '.ui-rc-lap span'), time: q(right, '.ui-rc-time span'), best: q(right, '.ui-rc-time small'), map: q(right, '.ui-rc-map') }); this.dots = [...right.querySelectorAll('.ui-rc-map g')] as any; const T = race.track; this.ways = ([...right.querySelectorAll('.ui-rc-map [data-way]')] as SVGElement[]).map((e) => { const [kind, k] = e.dataset.way!.split(' '); return { way: T[kind as 'cuts' | 'pads' | 'ramps'][+k], e } })
+    this.bars = [...right.querySelectorAll('.ui-rc-map [data-gate]')] as SVGElement[]
+    if (!['kart', 'board', 'foot'].includes(r.vehicle.kind)) { const s = put('race-speed', `<div class="ui-rc ui-rc-speed"><span>0</span><small>${esc(t`km/h`)}</small>${r.vehicle.tune.nitro ? '<div class="ui-rc-nitro"><i></i></div>' : ''}</div>`, 'bottom-right'); this.el.fast = s; this.el.speed = q(s, 'span'); this.el.nitro = q(s, '.ui-rc-nitro i') }
   }
   private drawMap() {
     const p = this.race.track.outline; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const [x, z] of p) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z) } const k = 100 / Math.max(x1 - x0, z1 - z0, 1); this.map = { x: (x0 + x1) / 2, z: (z0 + z1) / 2, k }; const at = ([x, z]: number[]) => `${(-(x - this.map!.x) * k).toFixed(1)} ${(-(z - this.map!.z) * k).toFixed(1)}`, d = `M${p.map(at).join('L')}${this.race.track.closed ? 'Z' : ''}`
     const s = this.race.track.at(0), a = [s.pos.x + s.right.x * 9 / k * 0.6, s.pos.z + s.right.z * 9 / k * 0.6], b = [s.pos.x - s.right.x * 9 / k * 0.6, s.pos.z - s.right.z * 9 / k * 0.6]
-    return `<svg class="ui-rc-map" viewBox="-58 -58 116 116"><path d="${d}" fill="none" stroke="#10131b" stroke-opacity=".75" stroke-width="11" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="#fff" stroke-width="6" stroke-linejoin="round"/><path d="M${at(a)}L${at(b)}" stroke="#ff4a3d" stroke-width="3"/>${this.race.racers.map((r) => `<g><circle r="${r === this.r ? 6.5 : 4.6}" fill="${r.color}" stroke="${r === this.r ? '#fff' : '#10131b'}" stroke-width="${r === this.r ? 2.6 : 1.6}"/></g>`).join('')}</svg>`
+    // Shortcuts, and what the game opens and shuts: green while it can be used.
+    const T = this.race.track, holes = T.gaps.map((q) => `<path d="M${[0, 0.5, 1].map((f) => { const p = T.along(q.s + q.l * f).pos; return at([p.x, p.z]) }).join('L')}" fill="none" stroke="#10131b" stroke-width="7"/>`).join(''), lines = T.cuts.map((c, k) => { const l = c.line, q: number[][] = []; for (let i = 0; i < l.n; i += 3) q.push([l.x[i], l.z[i]]); q.push([l.x[l.n - 1], l.z[l.n - 1]]); const d = `M${q.map(at).join('L')}`; return `<path d="${d}" fill="none" stroke="#10131b" stroke-opacity=".75" stroke-width="7.5"/><path ${c.rule ? `data-way="cuts ${k}"` : 'stroke="#fff"'} d="${d}" fill="none" stroke-width="3.2"/>` }).join(''), spots = (['pads', 'ramps'] as const).flatMap((kind) => T[kind].map((w, k) => { const [x, y] = at([w.pos.x, w.pos.z]).split(' '); return w.rule ? `<circle data-way="${kind} ${k}" r="3.4" cx="${x}" cy="${y}" stroke="#10131b" stroke-width="1.4"/>` : '' })).join('')
+    // Where there is no road a thin line shows the way, with a bar for every gate.
+    const C = this.race.course, dots = () => this.race.racers.map((r) => `<g><circle r="${r === this.r ? 6.5 : 4.6}" fill="${r.color}" stroke="${r === this.r ? '#fff' : '#10131b'}" stroke-width="${r === this.r ? 2.6 : 1.6}"/></g>`).join('')
+    if (C) return `<svg class="ui-rc-map" viewBox="-58 -58 116 116"><path d="${d}" fill="none" stroke="#10131b" stroke-opacity=".55" stroke-width="6" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="#fff" stroke-opacity=".8" stroke-width="1.8" stroke-dasharray="4 3"/>${C.gates.map((q) => { const w = Math.max(4.5 / k, q.width / 2), [p, l] = [1, -1].map((m) => at([q.pos.x + q.right.x * w * m, q.pos.z + q.right.z * w * m])); return `<path data-gate="${q.i}" d="M${p}L${l}" stroke-linecap="round"/>` }).join('')}${dots()}</svg>`
+    return `<svg class="ui-rc-map" viewBox="-58 -58 116 116"><path d="${d}" fill="none" stroke="#10131b" stroke-opacity=".75" stroke-width="11" stroke-linejoin="round"/>${lines}<path d="${d}" fill="none" stroke="#fff" stroke-width="6" stroke-linejoin="round"/>${holes}<path d="M${at(a)}L${at(b)}" stroke="#ff4a3d" stroke-width="3"/>${spots}${dots()}</svg>`
   }
   private set(key: string, v: any, fn: () => void) { if (this.last[key] !== v) { this.last[key] = v; fn() } }
   /** A big word over the road, the countdown or, as a number, the place at the end. Nothing else is said meanwhile. */
-  big(text: string | number, go = false, seconds = 0.9) { const e = this.el.big ??= this.box.appendChild(document.createElement('div')); e.className = `ui-rc-big${go ? ' ui-go' : ''}`; e.style.setProperty('--s', `${seconds}s`); e.innerHTML = `<span>${typeof text === 'number' ? place(text) : esc(text)}</span>`; this.hud?.mute?.(seconds) }
+  big(text: string | number, go = false, seconds = 0.9) { const e = this.el.big ??= this.box.appendChild(document.createElement('div')); e.className = `ui-rc-big${go ? ' ui-go' : ''}`; e.style.setProperty('--s', `${seconds}s`); e.innerHTML = `<span class="ui-rc-word">${typeof text === 'number' ? place(text) : esc(text)}</span>`; this.hud?.mute?.(seconds)
+    // Below whatever a game has at the top, such as a clock of its own.
+    const ui = this.race.g.ui, { room } = ui ?? {}; if (room) { const all = ui.boxOf(this.box), H = tall(all), s = e.firstElementChild as HTMLElement, w = s.offsetWidth, h = s.offsetHeight, l = (all.l + all.r - w) / 2, t = all.t + H * 0.22 - h / 2, y = room.find(all, w, h, { x: l, y: t, side: Infinity }, room.near(all, RANK.news, this.box))?.y ?? t; e.style.transform = `translateY(${(y - t).toFixed(0)}px)`; room.hold(this.box, RANK.title, [{ l, t: y, r: l + w, b: y + h }]); this.gone?.(); this.gone = ui.later(seconds, () => room.hold(this.box, 0)) }
+  }
+  private gone?: () => void
   /** One line at the top, where all messages come, one at a time: 3 for a lap or a good start, 4 for what decides the race. */
   call(text: string, seconds = 2, bad = false, rank = 3) { if (this.told) return; this.hud?.say?.(`<span>${esc(text)}</span>`, { cls: `ui-strip ui-rc-call${bad ? ' ui-bad' : ''}`, seconds, rank }) }
   private get hud() { return (this.player as any).hud ?? (this.race.g as any).hud }
   /** A table of names, times and points, with everybody's face, beside the scene. */
   table(title: string, rows: { place: number; name: string; color: string; time?: string; points?: string; up?: number; racer?: Racer; me: boolean }[], note = '') {
     this.told = true; this.hud?.mute?.(1e6)
-    this.hud?.standings?.(title, rows.map((r) => ({ name: r.name, color: r.color, place: r.place, me: r.me, portrait: r.racer?.vehicle, was: r.up === undefined ? undefined : r.place + r.up, gain: r.points && r.time !== undefined ? r.points : undefined, score: r.time ?? r.points })), { seconds: 0, note })
+    this.hud?.standings?.(title, rows.map((r) => ({ name: r.name, color: r.color, place: r.place, me: r.me, portrait: r.racer?.face, was: r.up === undefined ? undefined : r.place + r.up, gain: r.points && r.time !== undefined ? r.points : undefined, score: r.time ?? r.points })), { seconds: 0, note })
   }
   /** A short line about somebody, with their face: a hit, a rival who has finished. */
   news(who: Racer, text: string, kind = '') {
@@ -69,16 +83,24 @@ export class RaceHud {
   /** @internal nothing over the picture while the finish is shown again */ quiet(on: boolean) { this.hud?.mute?.(on ? 1e6 : 0); this.box.style.visibility = on ? 'hidden' : '' }
   clear() { if (this.told) this.hud?.standings?.(null); this.told = false }
   private told = false
-  hide() { this.clear(); this.hud?.mute?.(0); for (const id of ['race', 'race-time', 'race-speed']) ((this.player as any).hud ?? (this.race.g as any).hud)?.remove?.(id); this.box.remove() }
+  hide() { this.clear(); this.sign?.remove(); this.hud?.mute?.(0); for (const id of ['race', 'race-time', 'race-speed']) ((this.player as any).hud ?? (this.race.g as any).hud)?.remove?.(id); this.box.remove() }
+  /** The sign over the gate that is next, and its bar on the map. */
+  private point() {
+    const { race, r } = this, q = race.state === 'over' || race.state === 'grid' ? undefined : r.gate, C = race.course!; this.set('gate', q?.i ?? -1, () => {
+      this.sign?.remove(); this.sign = q && this.hud?.marker?.([q.pos.x, q.pos.y + (C.ground === 'air' ? q.width / 2 + 0.5 : 4.6), q.pos.z], { icon: 'flag', color: '#ffe07a', distance: true, near: 7, ...(r._gates === (C.closed ? race.laps * C.gates.length : C.gates.length - 1) ? { label: t`Finish` /* over the last gate of a race: the end is here */ } : {}) })
+      for (const e of this.bars) { const on = +e.dataset.gate! === q?.i; e.setAttribute('stroke', on ? '#ffd23f' : e.dataset.gate === '0' ? '#ff4a3d' : '#fff'); e.setAttribute('stroke-width', on ? '6' : '3'); if (on) e.parentNode!.insertBefore(e, e.parentNode!.querySelector('g')) }
+    })
+  }
   frame() {
     const { race, r, el } = this, g = race.g, v = r.vehicle, [x, y, w, h] = g.render.rects()[Math.min(this.player.view, g.render.rigs.length - 1)] ?? [0, 0, g.render.width, g.render.height]; this.set('rect', `${x},${y},${w},${h}`, () => { this.box.style.left = x + 'px'; this.box.style.bottom = y + 'px'; this.box.style.width = w + 'px'; this.box.style.height = h + 'px'; this.box.style.setProperty('--h', h + 'px'); const slim = w < h * 1.25; el.map?.style.setProperty('--m', slim ? '0.58' : h < 520 ? '0.72' : '1'); this.hud?.el?.classList.toggle('ui-rc-narrow', slim); const u = parseFloat(getComputedStyle(g.root).getPropertyValue('--g-u')) || 1; this.box.style.setProperty('--part', String(Math.min(1, Math.max(0.5, Math.min(w / 760, h / 430) / u)))) })
     this.set('place', r.place, () => { el.place.innerHTML = place(r.place); el.place.style.color = PLACE[Math.min(3, r.place - 1)]; el.place.classList.remove('ui-hop'); void el.place.offsetWidth; el.place.classList.add('ui-hop') })
-    this.set('lap', Math.min(race.laps, Math.max(1, r.lap)), () => { el.lap.textContent = `${num(Math.min(race.laps, Math.max(1, r.lap)))}/${num(race.laps)}` }); const now = r.done ? r.time : Math.max(0, race.time); this.set('time', Math.floor(now * 30), () => { el.time.textContent = clock(now) }); this.set('best', r.best, () => { el.best.textContent = Number.isFinite(r.best) ? t`Best ${clock(r.best)}` /* the best lap */ : '' })
+    if (this.gated) this.set('lap', r._gates, () => { const n = race.course!.closed ? race.course!.gates.length : race.course!.gates.length - 1; el.lap.textContent = `${Math.min(n, r._gates)}/${n}` }); else this.set('lap', Math.min(race.laps, Math.max(1, r.lap)), () => { el.lap.textContent = `${num(Math.min(race.laps, Math.max(1, r.lap)))}/${num(race.laps)}` }); if (race.course) this.point(); const now = r.done ? r.time : Math.max(0, race.time); this.set('time', Math.floor(now * 30), () => { el.time.textContent = clock(now) }); this.set('best', r.best, () => { el.best.textContent = Number.isFinite(r.best) ? t`Best ${clock(r.best)}` /* the best lap */ : '' })
     if (el.item) {
       if (r.roll > 0) { const names = Object.keys(race.items.defs), n = names[Math.floor(g.time * 11) % names.length]; if (n !== this.rolled) { this.rolled = n; const d = race.items.defs[n]; el.item.className = 'ui-rc-item ui-roll'; (el.item.firstChild as HTMLElement).innerHTML = race.picture(d); el.item.style.background = '#12151dcc' } this.last.item = '' }
       else this.set('item', `${r.item}${r.left}`, () => { const d = r.item ? race.items.defs[r.item] : undefined; el.item.className = `ui-rc-item ${d ? 'ui-got' : 'ui-empty'}`; el.item.innerHTML = `<i>${d ? race.picture(d) : ''}</i>${d && r.left > 1 ? `<b>${num(r.left)}</b>` : ''}`; el.item.style.background = d ? `${d.color}` : '#12151dcc'; this.rolled = '' })
     }
     const m = this.map!; race.racers.forEach((o, i) => { const p = o.vehicle._ob.position; this.dots[i]?.setAttribute('transform', `translate(${(-(p.x - m.x) * m.k).toFixed(1)} ${(-(p.z - m.z) * m.k).toFixed(1)})`) })
+    this.ways.forEach(({ way, e }, k) => this.set(`way${k}`, way.open, () => { const line = e.tagName === 'path'; e.setAttribute(line ? 'stroke' : 'fill', way.open ? '#5dff8e' : '#ff5a4a'); if (line) e.setAttribute('stroke-dasharray', way.open ? '' : '2.5 3.5') }))
     if (el.speed) this.set('speed', v.kmh, () => { el.speed.textContent = num(v.kmh) }); if (el.nitro) this.set('nitro', Math.round(v.nitro * 50), () => { el.nitro.style.width = `${v.nitro * 100}%` })
     this.set('film', race.state === 'grid' || race.state === 'over' || race.show.filming || race.show.showing, () => { for (const x of [el.left, el.right, el.fast]) if (x) { x.style.transition = 'opacity .25s'; x.style.opacity = this.last.film ? '0' : '1' } })
     if (r.wrong > 0.9 && !r.done) ((this.player as any).hud ?? (g as any).hud)?.warning?.(t`Wrong way!` /* somebody drives against the race */)

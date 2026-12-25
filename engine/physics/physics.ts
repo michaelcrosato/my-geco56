@@ -4,6 +4,7 @@ import type { Game, Plugin } from '../game'
 import { Entity } from '../core/entity'
 import { fail, warn } from '../core/errors'
 import { toVec, type Place } from '../core/math'
+import { LEAST } from '../world/mist'
 
 /** False where the build has left the library out, because nothing in the game is solid: see none.ts. */
 const SOLID = !(RAPIER as any).none
@@ -17,8 +18,10 @@ export interface BodyOptions {
   shape?: BodyShape
   /** Kilograms. Default comes from the size. */
   mass?: number
-  /** 0 is ice, 1 is rubber. Default 0.7. */
+  /** For things that lie on others or slide along them: 0 is ice, 1 is rubber. Default 0.7. What feet do on it: see grip. */
   friction?: number
+  /** How firmly feet hold on it: 1 is firm ground (default), 0.15 ice, 0.05 oil. Above 1 it holds them back: 1.5 is mud, 2 glue. */
+  grip?: number
   /** 0 does not bounce, 1 keeps all its speed. Default 0.1. */
   bounce?: number
   /** Slows movement, like thick air. Default 0.05. */
@@ -69,7 +72,7 @@ export class Body {
   mass = 0
   readonly spin = new Vector3()
   /** @internal */ _pos = new Vector3(); _vel = new Vector3(); _quat = new Quaternion(); _spin = new Vector3()
-  constructor(readonly physics: Physics, readonly e: Entity, o: BodyOptions, shapes: RAPIER.ColliderDesc[]) {
+  constructor(readonly physics: Physics, readonly e: Entity, private readonly o: BodyOptions, shapes: RAPIER.ColliderDesc[]) {
     const R = RAPIER, kind = this.kind = o.body ?? 'static', w = physics.world
     if (!SOLID && kind !== 'static') fail(`${e.label} needs a body (${kind}), and the physics library is not in this game.`, physics.g.config.physics === false ? 'Take physics: false out of game().' : 'Add physics: true to game({ … }): the build did not see that your code makes something solid.')
     const desc = kind === 'dynamic' ? R.RigidBodyDesc.dynamic() : kind === 'static' || kind === 'sensor' ? R.RigidBodyDesc.fixed() : R.RigidBodyDesc.kinematicPositionBased()
@@ -78,14 +81,7 @@ export class Body {
       desc.setLinearDamping(o.drag ?? 0.05).setAngularDamping(o.spinDrag ?? 0.3).setGravityScale(o.gravity ?? 1).setCcdEnabled(!!o.fast).setLinvel(e.vel.x, e.vel.y, e.vel.z)
       if (o.upright) desc.lockRotations()
     }
-    this.rb = w.createRigidBody(desc)
-    for (const s of shapes) {
-      s.setFriction(o.friction ?? 0.7).setRestitution(o.bounce ?? 0.1)
-      s.setCollisionGroups(kind === 'sensor' ? GROUPS.sensor : kind === 'static' ? GROUPS.world : o.ghost ? GROUPS.ghost : GROUPS.body)
-      if (kind === 'sensor') s.setSensor(true)
-      if (kind !== 'static') { s.setActiveEvents(R.ActiveEvents.COLLISION_EVENTS | (kind === 'dynamic' ? R.ActiveEvents.CONTACT_FORCE_EVENTS : 0)); s.setActiveCollisionTypes(R.ActiveCollisionTypes.DEFAULT | R.ActiveCollisionTypes.KINEMATIC_KINEMATIC | (kind === 'sensor' ? R.ActiveCollisionTypes.KINEMATIC_FIXED : 0)) }
-      const c = w.createCollider(s, this.rb); this.colliders.push(c); physics.owners.set(c.handle, e)
-    }
+    this.rb = w.createRigidBody(desc); if (o.grip !== undefined) e.data.grip = o.grip; this.dress(shapes)
     if (kind === 'dynamic') {
       const natural = this.rb.mass(), want = o.mass ?? Math.min(400, Math.max(0.2, natural * 0.25))
       if (natural > 0) for (const c of this.colliders) c.setMass(c.mass() * want / natural)
@@ -94,6 +90,18 @@ export class Body {
     }
     this._keep(); physics.bodies.add(this); physics.fresh.add(this); physics.dirty = true
   }
+  private dress(shapes: RAPIER.ColliderDesc[]) {
+    const { o, kind, physics } = this, R = RAPIER
+    for (const s of shapes) {
+      s.setFriction(o.friction ?? 0.7 * Math.min(1, o.grip ?? 1)).setRestitution(o.bounce ?? 0.1); if (o.grip !== undefined && o.grip < 1) s.setFrictionCombineRule(R.CoefficientCombineRule.Min) // what slides on ice does so whatever it is made of
+      s.setCollisionGroups(kind === 'sensor' ? GROUPS.sensor : kind === 'static' ? GROUPS.world : o.ghost ? GROUPS.ghost : GROUPS.body)
+      if (kind === 'sensor') s.setSensor(true)
+      if (kind !== 'static') { s.setActiveEvents(R.ActiveEvents.COLLISION_EVENTS | (kind === 'dynamic' ? R.ActiveEvents.CONTACT_FORCE_EVENTS : 0)); s.setActiveCollisionTypes(R.ActiveCollisionTypes.DEFAULT | R.ActiveCollisionTypes.KINEMATIC_KINEMATIC | (kind === 'sensor' ? R.ActiveCollisionTypes.KINEMATIC_FIXED : 0)) }
+      const c = physics.world.createCollider(s, this.rb); this.colliders.push(c); physics.owners.set(c.handle, this.e)
+    }
+  }
+  /** @internal Takes a shape in place of one it had, for what loses pieces while others stand on it. */
+  _swap(old?: RAPIER.Collider, shape?: RAPIER.ColliderDesc): RAPIER.Collider | undefined { const { physics: P, colliders: l } = this; P.dirty = true; if (old) { P.owners.delete(old.handle); P.world.removeCollider(old, true); l.splice(l.indexOf(old), 1) } if (!shape) return; this.dress([shape]); return l[l.length - 1] }
   /** @internal */ _keep() { this._pos.copy(this.e.pos); this._vel.copy(this.e.vel); this._quat.copy(this.e.quat); this._spin.copy(this.spin) }
   /** Pushes a dynamic body with an instant kick (kg·m/s), at a point if given. */
   impulse(v: Vector3, at?: Vector3) { this._flush(); at ? this.rb.applyImpulseAtPoint(v, at, true) : this.rb.applyImpulse(v, true); this._read() }
@@ -125,8 +133,11 @@ export class Body {
     e.pos.copy(rb.translation() as any); e.quat.copy(rb.rotation() as any); e.vel.copy(rb.linvel() as any); this.spin.copy(rb.angvel() as any); e._yaw = null
     this._keep()
   }
+  /** Takes it out of the physics: whatever wears it can be walked through, and stays where it is. */
   remove() {
+    if (!this.physics.bodies.has(this)) return; if (this.e.body === this) this.e.body = undefined // whoever has done that by hand must not trip over it when the scene ends
     for (const c of this.colliders) this.physics.owners.delete(c.handle)
+    this.colliders.length = 0 // whoever still holds the body must not reach into shapes that are gone: that stops the physics for good
     this.physics.bodies.delete(this); this.physics.fresh.delete(this); this.physics.world.removeRigidBody(this.rb); this.physics.dirty = true
   }
 }
@@ -164,8 +175,8 @@ export class Physics {
     if (!this.dirty || !this.g._inTick && !this.g.tool.hold) return
     for (const b of this.fresh) b._flush()
     this.dirty = false
-    const t = this.world.timestep; this.world.timestep = 0; this.world.step(this.events); this.world.timestep = t
-    this.events.drainCollisionEvents((a, b, started) => { if (started || !this.over(a, b)) this.early.push([a, b, started]) })
+    // Twice: when something was moved by hand, one step of no length makes the library lose sight of much that stands still. After the second it sees everything again (0.21).
+    const t = this.world.timestep; this.world.timestep = 0; for (let i = 0; i < 2; i++) { this.world.step(this.events); this.events.drainCollisionEvents((a, b, started) => { if (started || !this.over(a, b)) this.early.push([a, b, started]) }) } this.world.timestep = t
   }
   /** Touches that began in flush(), told with those of the next step. */ private early: [number, number, boolean][] = []
   /** Forgets one that is over before anybody was told of it: something was made in one place and then put in another. */
@@ -324,7 +335,7 @@ declare module '../game' {
     physics: Physics
     /** What does a line meet first? Returns { point, normal, dist, entity } or undefined. */
     ray(from: Place, dir: { x: number; y: number; z: number } | [number, number, number], o?: RayOptions): RayHit | undefined
-    /** True when nothing solid stands between two places. */
+    /** True when nothing solid stands between two places, and no thick fog of g.mist. */
     canSee(a: Place, b: Place): boolean
     /** Height of the ground at x, z: where something would stand. In a building, the lowest floor. */
     groundAt(x: number, z: number): number
@@ -336,7 +347,7 @@ export const physicsPlugin: Plugin = {
     if (SOLID) { (globalThis as any).__gecoWasm = await g.assets.bytes('data', 'rapier'); await RAPIER.init() }
     g.physics = new Physics(g)
     g.ray = (from, dir, o) => g.physics.ray(from, dir, o)
-    g.canSee = (a, b) => { const lift = (p: Place) => { const v = toVec(p); if ((p as any).pos) v.y += (p as any).height ? (p as any).height * 0.85 : 1; return v }; return g.physics.clear(lift(a), lift(b)) }
+    g.canSee = (a, b) => { const lift = (p: Place) => { const v = toVec(p); if ((p as any).pos) v.y += (p as any).height ? (p as any).height * 0.85 : 1; return v }, from = lift(a), to = lift(b); return g.physics.clear(from, to) && g.mist.clear(from, to) > LEAST }
     g.groundAt = (x, z) => g.physics.floor(x, z) ?? g.terrainHeight?.(x, z) ?? 0
   },
   sceneReady(g) { g.physics.flush() },

@@ -35,10 +35,10 @@ game({
 Cameras: `play` the player's own · `front` `side` `behind` go along at eye level · `low` from the ground up, `high` from above · `turn` around once · `stand` stays where it is and looks after them · `face` close. They find a free side by themselves and keep both fighters in the picture. A third entry says whom to film: `['front', 3, 'boss']`. For a camera of your own call `g.camera.shot(…)` in `play`.
 
 ## The bot
-It has the buttons of a person and nothing else, so your game reacts as it does to a player.
-- **Errands**, to be awaited: `goTo(tag | entity | place)` around obstacles, `fight(tag)` one opponent to the end, `use(tag)`, `look(tag | entity | place | yaw)`, `jump()`, `wait(1.5)`, `until(() => g.state.open)`.
+It has the buttons of a person, nothing else: your game reacts as to a player.
+- **Errands**, to be awaited: `goTo(tag | entity | place)` around obstacles, `fight(tag)` one opponent to the end, `use(tag)`, `drive({ skill: 0.9 })` in a race, `look(tag | entity | place | yaw)`, `jump()`, `wait(1.5)`, `until(() => g.state.open)`.
 - **Buttons**: `press('dash')`, `hold('sprint')`, `release()`, `move(x, y)`; `bot.hero` is the character.
-- **By itself**: `explore({ until: 'boss', seconds: 20 })` fights, collects, uses things and looks for the way on; `command()` builds, where towers or a town are the game.
+- **By itself**: `mission('The hens')` plays a mission; `explore({ until: 'boss', seconds: 20 })` fights, collects, uses things and looks for the way on; `command()` builds, where towers or a town are the game.
 - With `players: 2` everybody has one: `play: (g, one, two) => Promise.all([one.goTo('flag'), two.fight('enemy')])`.
 - With `players: { bots: true }` and no `play`, your own computer players play, as behind the title.
 

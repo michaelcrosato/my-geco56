@@ -1,4 +1,4 @@
-import type { Game, Player } from './index'
+import type { Game, Player, RaceReport } from './index'
 /** Plays the game in a test or in ./geco play. All times are game time, which runs as fast as the computer can. */
 export interface Pilot {
   g: Game; p: Player; hero: any
@@ -16,7 +16,9 @@ export interface Pilot {
   /** Jumps; held longer it goes higher where the game has that. */ jump(seconds?: number): Promise<void>
   /** Walks to a tag, an entity or a place, around obstacles. */ goTo(to: any, o?: { near?: number; timeout?: number }): Promise<void>
   /** Plays with sense by itself: fights, takes, uses, finds the way; in games of building it is command(). */ explore(o?: { until?: string | (() => any); seconds?: number }): Promise<any>
+  /** Plays the mission that is on, or the next one of this name, to its end. True when it was done, false when it failed; stops when the computer does not know how to go on. */ mission(name?: string, seconds?: number): Promise<boolean>
   /** Plays a game of building seen from above, g.builder and g.siege, carefully, casually or clumsily. */ command(o?: { clumsy?: boolean; casual?: boolean; seconds?: number; until?: string | (() => any) }): Promise<{ end: string; seconds: number; wave?: number; waves?: number; lives?: number; of?: number; built?: number; gold?: number; killedBy?: string; foes?: any }>
+  /** Drives with the player's own buttons, in a race or along a track, as well as somebody of that skill: 0.4 is a beginner, 0.75 knows the game, 1 is an expert. To the finish, for some seconds, or until something is true (a scene, an event or a test). Gives how the race went. */ drive(o?: { skill?: number; seconds?: number; until?: string | (() => any) }): Promise<RaceReport>
   /** Fights the nearest thing with a tag. True when it is gone, false when the hero died first. */ fight(tag?: any, o?: { timeout?: number }): Promise<boolean>
   /** Walks to a thing and uses it; what needs holding is held. Fails when the hand gets hold of something else. */ use(tag: any, action?: string): Promise<void>
   /** Enters the right code where a safe or keypad asks for one. */ solve(): Promise<void>
@@ -34,6 +36,8 @@ export interface Pilot {
   /** Moves the camera for the next pictures; view() gives it back. */ view(from?: any, at?: any, fov?: number): void
   shot(label?: string): Promise<void>
   /** Saves the picture without the display as assets/<name>.jpg of the game, for level cards: image: 'name'. */ picture(name: string, o?: { size?: [number, number] }): Promise<void>
+  /** Puts all on the display that may stand there at once, or what you name, over what is there. It stays: do it last. */ crowd(...kinds: ('goal' | 'timer' | 'boss' | 'hint' | 'toast' | 'say' | 'prompt' | 'popup')[]): Promise<boolean>
+  /** What lies on what, on the display, under the thumbs and among your own HTML, and letters that are cut. Empty when all is well. */ overlaps(): string[]
   log(...values: any[]): void
   expect(value: any, message?: string): void; equal(a: any, b: any, message?: string): void; near(a: number, b: number, by?: number, message?: string): void
 }

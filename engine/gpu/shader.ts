@@ -1,10 +1,11 @@
 // What a material is on the graphics card: its values in one buffer, its pictures, and the shaders for every kind of thing that wears it.
 import { AddEquation, AdditiveBlending, AlwaysDepth, BackSide, Color, CustomBlending, DoubleSide, EqualDepth, FrontSide, GreaterDepth, GreaterEqualDepth, LessDepth, LessEqualDepth, Material, Matrix3, MultiplyBlending, NeverDepth, NoBlending, NotEqualDepth, SubtractiveBlending, Vector2, Vector3, type Texture } from 'three'
 import { fail, report, warn } from '../core/errors'
+import type { Common } from './common'
 import type { Gpu } from './gpu'
 import type { Pic } from './pictures'
-import { SURFACE } from './surface'
-import { Block, everything, KINDS, kindOf, number, resolve, type Attr, type Field, type Flags, type Uniforms } from './wgsl'
+import { DARK, SURFACE } from './surface'
+import { apart, Block, everything, finish, KINDS, kindOf, lent, number, resolve, type Attr, type Field, type Flags, type Uniforms } from './wgsl'
 
 /**
  * WGSL that changes how a built-in material looks or moves. Each piece is some lines that run at one place and may use the names given there.
@@ -42,32 +43,34 @@ export function hook<M extends Material>(m: M, h: Hook): M { const x = m as any;
 const copyMaterial = Material.prototype.copy
 Material.prototype.copy = function (this: any, from: any) { copyMaterial.call(this, from); if (from.hooks) this.hooks = [...from.hooks]; return this }
 
-export interface ShaderOptions { name: string; code: string; uniforms?: Uniforms; flags?: Flags; side?: number; transparent?: boolean; opacity?: number; blending?: number; blendSrc?: number; blendDst?: number; blendEquation?: number; blendSrcAlpha?: number; blendDstAlpha?: number; depthTest?: boolean; depthWrite?: boolean; depthFunc?: number; colorWrite?: boolean; premultipliedAlpha?: boolean; polygonOffset?: boolean; polygonOffsetFactor?: number; polygonOffsetUnits?: number; alphaToCoverage?: boolean; toneMapped?: boolean }
+export interface ShaderOptions { name: string; code: string; uniforms?: Uniforms; flags?: Flags; /** It reads the light of a level: within #if LEVEL it may #include shade and ask lv. */ common?: boolean; side?: number; transparent?: boolean; opacity?: number; blending?: number; blendSrc?: number; blendDst?: number; blendEquation?: number; blendSrcAlpha?: number; blendDstAlpha?: number; depthTest?: boolean; depthWrite?: boolean; depthFunc?: number; colorWrite?: boolean; premultipliedAlpha?: boolean; polygonOffset?: boolean; polygonOffsetFactor?: number; polygonOffsetUnits?: number; alphaToCoverage?: boolean; toneMapped?: boolean }
 /**
  * A material whose shader is all yours. The code is WGSL with struct In (attributes by name), struct Vary (what the corners hand on; clip is always in it),
  * a function marked @vertex and one marked @fragment. #include globals, object, air … brings parts of the engine's library.
  */
 export class Shader extends Material {
-  readonly isShader = true; code: string; uniforms: Uniforms; flags: Flags
-  constructor(o: ShaderOptions = { name: 'shader', code: '' }) { super(); this.type = 'Shader'; const { code, uniforms = {}, flags = {}, ...rest } = o; this.code = code; this.uniforms = uniforms; this.flags = flags; this.setValues(rest as any) }
-  override copy(from: this): this { super.copy(from); this.code = from.code; this.flags = { ...from.flags }; this.uniforms = Object.fromEntries(Object.entries(from.uniforms).map(([k, u]) => [k, { value: u.value?.clone && !u.value.isTexture ? u.value.clone() : Array.isArray(u.value) ? u.value.map((x: any) => x?.clone?.() ?? x) : u.value }])); return this }
+  readonly isShader = true; code: string; uniforms: Uniforms; flags: Flags; common: boolean
+  constructor(o: ShaderOptions = { name: 'shader', code: '' }) { super(); this.type = 'Shader'; const { code, uniforms = {}, flags = {}, common = false, ...rest } = o; this.code = code; this.uniforms = uniforms; this.flags = flags; this.common = common; this.setValues(rest as any) }
+  override copy(from: this): this { super.copy(from); this.code = from.code; this.common = from.common; this.flags = { ...from.flags }; this.uniforms = Object.fromEntries(Object.entries(from.uniforms).map(([k, u]) => [k, { value: u.value?.clone && !u.value.isTexture ? u.value.clone() : Array.isArray(u.value) ? u.value.map((x: any) => x?.clone?.() ?? x) : u.value }])); return this }
 }
 
-/** Which way a thing is drawn. */
-export type Way = 'solid' | 'late' | 'shadow'
+/** Which way a thing is drawn. skin: only its depth, once more after all that is late: see Pipeline.render(). */
+export type Way = 'solid' | 'late' | 'shadow' | 'skin'
 /** What kind of thing wears a material, as far as its shader cares. */
 export interface Wearer { key: string; flags: Flags }
-export interface Program { id: number; name: string; text: string; module: GPUShaderModule; attrs: Attr[]; vertex: string; fragment: string }
+export interface Program { id: number; name: string; text: string; module: GPUShaderModule; attrs: Attr[]; vertex: string; fragment: string; /** It reads what the scene has in common. */ common?: Common; /** It asks nothing of the material: see DARK. */ free?: boolean }
 
 const WHITE = new Color(1, 1, 1), ref = (get: () => any) => ({ get value() { return get() } })
 /** The values of a built-in material under the names its shader knows them by. */
 function valuesOf(m: any): Uniforms {
-  const glow = new Vector3(), one = new Vector2(1, 1), still = new Matrix3(), half = new Vector2(0.5, 0.5), k = (x: unknown, or: number) => typeof x === 'number' ? x : or
+  const glow = new Vector3(), one = new Vector2(1, 1), still = new Matrix3(), k = (x: unknown, or: number) => typeof x === 'number' ? x : or
   return {
     color: ref(() => m.color ?? WHITE), opacity: ref(() => m.opacity), glow: ref(() => { const e = m.emissive, p = k(m.emissiveIntensity, 1); return e ? glow.set(e.r * p, e.g * p, e.b * p) : glow }), rough: ref(() => k(m.roughness, 1)), metal: ref(() => k(m.metalness, 0)), bump: ref(() => m.normalScale ?? one), cut: ref(() => m.alphaTest),
-    aoPower: ref(() => k(m.aoMapIntensity, 1)), coat: ref(() => k(m.clearcoat, 0)), coatRough: ref(() => k(m.clearcoatRoughness, 0)), envPower: ref(() => k(m.envMapIntensity, 1)), sheen: ref(() => k(m.sheen, 0)), size: ref(() => k(m.size, 1)), shrink: ref(() => m.sizeAttenuation ? 1 : 0), spin: ref(() => k(m.rotation, 0)), middle: ref(() => half), uvMat: ref(() => { const t = m.map as Texture | null; if (!t) return still; if (t.matrixAutoUpdate) t.updateMatrix(); return t.matrix }),
+    aoPower: ref(() => k(m.aoMapIntensity, 1)), coat: ref(() => k(m.clearcoat, 0)), coatRough: ref(() => k(m.clearcoatRoughness, 0)), envPower: ref(() => k(m.envMapIntensity, 1)), sheen: ref(() => k(m.sheen, 0)), size: ref(() => k(m.size, 1)), shrink: ref(() => m.sizeAttenuation ? 1 : 0), spin: ref(() => k(m.rotation, 0)), uvMat: ref(() => { const t = m.map as Texture | null; if (!t) return still; if (t.matrixAutoUpdate) t.updateMatrix(); return t.matrix }),
   }
 }
+/** Smooth enough in some places to mirror things, as far as anybody knows: userData.rough is the mean of its picture of roughness. What has none shares one shader with all that are like it, polished or not. */
+const smooth = (m: any) => !m.roughnessMap || m.roughness * (m.userData.rough ?? 0) * 0.8 < 0.52 || m.clearcoat > 0
 const moved = (t: any) => !!t && (t.offset.x !== 0 || t.offset.y !== 0 || t.repeat.x !== 1 || t.repeat.y !== 1 || t.rotation !== 0 || !t.matrixAutoUpdate)
 const LIT = /^Mesh(Standard|Physical|Lambert|Phong|Toon)Material$/, DULL = /^Mesh(Lambert|Phong|Toon)Material$/, KNOWN = /^(Mesh(Standard|Physical|Lambert|Phong|Toon|Basic)|LineBasic|LineDashed|Points|Sprite)Material$/
 /** What three.js materials can be told and this renderer does not draw, each with what does the same here. */
@@ -80,35 +83,42 @@ const UNSEEN: Record<string, string> = {
 /** A material on the card. */
 export class Dress {
   /** Another number whenever its shaders or how it is drawn have changed. */ stamp = 0
-  readonly own: boolean; group!: GPUBindGroup; layout!: GPUBindGroupLayout; /** Drawn after all that is solid. */ late = false
+  readonly own: boolean; private readonly lit: boolean; private common?: Common; group!: GPUBindGroup; layout!: GPUBindGroupLayout; /** Drawn after all that is solid. */ late = false
+  /** @internal The version of its material for which all who rest in it have shaders. */ known: number; /** @internal How often it was another one: see Gpu.changed(). */ changes = 0
   private sig = NaN; private version = -1; private frame = -1; private block!: Block; private buffer?: GPUBuffer; private values: Uniforms = {}; private pics: { name: string; u: { value: any }; stamp: number; type: string; soft: boolean }[] = []; private decl = ''; private flags: Flags = {}; private programs = new Map<string, Program>()
   constructor(readonly m: Material, readonly gpu: Gpu) {
-    const x = m as any; this.own = !!x.isShader
+    const x = m as any; this.own = !!x.isShader; this.lit = LIT.test(m.type) || !!x.common
     if (!this.own && !KNOWN.test(m.type)) fail(`The material "${m.name || m.type}" (${m.type}) cannot be drawn: this engine draws with WebGPU, whose shaders are written in WGSL.`, 'Use MeshStandardMaterial and its relatives, change one with hook(material, { surface: `s.glow = …;` }), or write your own with new Shader({ name, code }). See: ./geco docs shaders')
     if (Object.hasOwn(m, 'onBeforeCompile')) report(new Error(`The material "${m.name || m.type}" has onBeforeCompile, which only WebGL knew.\n  Fix: write the change in WGSL: hook(material, { surface: \`s.albedo *= 0.5;\` }). See: ./geco docs shaders`))
-    m.addEventListener('dispose', this.gone)
+    this.known = m.version; m.addEventListener('dispose', this.gone)
   }
   /** @internal nobody asks for it any more */ leave() { this.m.removeEventListener('dispose', this.gone) }
-  private gone = () => { this.leave(); if (this.buffer) this.gpu.pictures.later(this.buffer); this.gpu.forget(this) }
+  private gone = () => { this.leave(); for (const b of [this.buffer, this.old?.buffer]) if (b) this.gpu.pictures.later(b); this.gpu.forget(this) }
+  private old?: { stamp: number; m: Material; group: GPUBindGroup; again(): void; buffer: GPUBuffer; pics: Dress['pics']; within?: Common }; /** What the scene had in common when it was made. */ private within?: Common
+  /** @internal As it was when it had this stamp, if the scene is the same and none of its pictures has gone. Whoever wore it goes on like that until the shaders of the changed material are there. */
+  before(stamp: number): Dress | undefined { const o = this.old; return o?.stamp === stamp && o.within === this.common && o.pics.every((p) => this.gpu.picture(p.u.value, p.type).stamp === p.stamp) ? o as unknown as Dress : undefined }
   /** The state that may be changed without telling anybody, as one number. */
   private sign(): number {
     const m = this.m as any; let s = m.side * 8 + m.blending; const b = (v: unknown) => { s = s * 2 + (v ? 1 : 0) }
     b(m.transparent); b(m.depthWrite); b(m.depthTest); b(m.colorWrite); b(m.alphaToCoverage); b(m.alphaTest > 0); b(m.wireframe); b(m.polygonOffset); b(m.vertexColors); b(m.flatShading); s = s * 8 + m.depthFunc; if (this.own) return s
-    b(m.map); b(m.normalMap); b(m.roughnessMap); b(m.metalnessMap); b(m.aoMap); b(m.emissiveMap); b(m.alphaMap); b(m.roughnessMap === m.metalnessMap && (m.aoMap === m.roughnessMap || !m.aoMap)); b(moved(m.map)); b(m.fog !== false); return s
+    b(m.map); b(m.normalMap); b(m.roughnessMap); b(m.metalnessMap); b(m.aoMap); b(m.emissiveMap); b(m.alphaMap); b(m.roughnessMap === m.metalnessMap && (m.aoMap === m.roughnessMap || !m.aoMap)); b(moved(m.map)); b(m.fog !== false); b(smooth(m)); return s
   }
+  /** One of its pictures is another one since it was brought up to date for this picture of the game. */ again() { this.frame = -1; this.use() }
   /** Brings it up to date, once per picture. */
   use(): this {
     const { gpu, m } = this; if (this.frame === gpu.frame) return this; this.frame = gpu.frame
-    const sig = this.sign(); if (sig !== this.sig || m.version !== this.version) { this.sig = sig; this.version = m.version; this.rebuild() }
+    const sig = this.sign(), common = this.lit ? gpu.common : undefined; if (sig !== this.sig || m.version !== this.version || common !== this.common) { this.sig = sig; this.version = m.version; this.common = common; this.rebuild() }
     if (this.block.fill(this.values)) gpu.device.queue.writeBuffer(this.buffer!, 0, this.block.data)
     let other = false; for (const p of this.pics) { const pic = gpu.picture(p.u.value, p.type), s = pic.stamp; if (s !== p.stamp) { p.stamp = s; if (pic.type !== p.type) { this.rebuild(); return this } other = true } } if (other) this.bind()
     return this
   }
   private rebuild() {
+    if (this.buffer) { if (this.old) this.gpu.pictures.later(this.old.buffer); this.old = { stamp: this.stamp, m: this.m, group: this.group, again() {}, buffer: this.buffer, pics: this.pics, within: this.within } } this.within = this.common
     const { gpu } = this, m = this.m as any, hooks: Hook[] = this.own ? [] : m.hooks ?? [], where = `The shader of "${m.name || m.type}"`; this.stamp = gpu.next(); this.programs.clear(); this.late = m.transparent || !!m.userData.late
     if (!this.own) for (const k in UNSEEN) if (Array.isArray(m[k]) ? m[k].length : m[k]) warn(`The material "${m.name || m.type}" has ${k}, which is not drawn.`, UNSEEN[k])
     const given: Uniforms = {}, code = everything(this.own ? m.code as string : hooks.map((h) => Object.values(h).filter((x) => typeof x === 'string').join('\n')).join('\n')); if (this.own) Object.assign(given, m.uniforms)
     else for (const h of hooks) for (const [k, u] of Object.entries(h.uniforms ?? {})) { if (given[k] && given[k] !== u) fail(`${where}: two hooks bring a value called "${k}".`, 'Give one of them another name.'); given[k] = u }
+    const taken = [...hooks.map((h) => h.flags), this.own && m.flags].flatMap((x) => Object.keys(x || {})).find((k) => k in gpu.turns); if (taken) fail(`${where}: ${taken} is a switch that the engine turns for all shaders.`, 'Give your flag another name.')
     const values: Uniforms = this.own ? {} : valuesOf(m), pics: Uniforms = {}, f: Flags = this.flags = { ...(this.own ? m.flags : {}) }
     if (!this.own) {
       Object.assign(f, { LIT: LIT.test(m.type), MATT: DULL.test(m.type) ? '1.0' : '0.0', FACETS: !!m.flatShading, BOTH: m.side === DoubleSide, OPAQUE: !m.transparent, ADD: m.blending === AdditiveBlending, NO_AIR: m.fog === false })
@@ -119,7 +129,7 @@ export class Dress {
     }
     for (const [k, u] of Object.entries(given)) { const kind = kindOf(u.value, k, where); if (kind) values[k] = u; else if (new RegExp(`\\b${k}\\b`).test(code)) pics[k] = u }
     this.values = values; this.block = new Block('Values', Object.entries(values).map(([k, u]): Field => ({ name: k, ...kindOf(u.value, k, where)! })))
-    if (this.buffer) gpu.pictures.later(this.buffer); this.buffer = gpu.device.createBuffer({ label: m.name || m.type, size: this.block.size * 4, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }); this.block.fill(values); gpu.device.queue.writeBuffer(this.buffer, 0, this.block.data)
+    this.buffer = gpu.device.createBuffer({ label: m.name || m.type, size: this.block.size * 4, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }); this.block.fill(values); gpu.device.queue.writeBuffer(this.buffer, 0, this.block.data)
     // Every picture gets its place and, where the code asks for it by name, its sampler.
     let at = 1; const lines = [this.block.wgsl, '@group(1) @binding(0) var<uniform> m: Values;'], entries: GPUBindGroupLayoutEntry[] = [{ binding: 0, visibility: BOTH_STAGES, buffer: {} }]
     this.pics = Object.entries(pics).map(([name, u]) => {
@@ -134,21 +144,33 @@ export class Dress {
     for (const p of this.pics) { const pic = this.gpu.picture(p.u.value, p.type); entries.push({ binding: at++, resource: pic.view }); if (p.soft) entries.push({ binding: at++, resource: pic.sampler }) }
     this.group = this.gpu.device.createBindGroup({ label: this.m.name || this.m.type, layout: this.layout, entries })
   }
+  /** May some of it be smooth enough to mirror what stands around it? Of what is rough all over the shaders need not know how. */
+  private shiny() { const m = this.m as any, { COVER, TIDE, LV_AGE } = this.gpu.turns; return this.own || this.lit && !DULL.test(m.type) && (COVER || TIDE || LV_AGE || smooth(m) || !!m.hooks?.some((h: Hook) => /\brough\b/.test(`${h.surface}${h.worn}${h.ready}`))) }
   /** The shaders for one kind of wearer. */
   program(w: Wearer, way: Way, samples: number): Program {
-    const key = `${w.key}|${way === 'shadow' ? 's' : samples > 1 ? 'm' : ''}`; let p = this.programs.get(key); if (p) return p
-    const { gpu } = this, m = this.m as any, where = `The shader of "${m.name || m.type}"`, f: Flags = { ...w.flags, ...this.flags, GL: gpu.card.kind === 'webgl2', UP: '-1.0', SHADOW: way === 'shadow', FINE: samples > 1 }
-    if (!this.own) { const a2c = m.alphaToCoverage && (samples > 1 || way === 'shadow'); f.A2C = a2c; f.CUT = !a2c && (m.alphaTest > 0 || m.alphaToCoverage); if (!w.flags.COLOR || !(m.vertexColors || f.COLORS)) f.COLOR = 0; if (!f.MAP && !f.ALPHAMAP && !f.CUTS) f.CUT = f.A2C = 0; if (!w.flags.SWAY) f.WIND = 0; if (w.flags.SKIN && f.PEOPLE === undefined) f.PEOPLE = 1; const [snow, wet, flat] = f.PEOPLE ? ['0.65', '0.7', '0.5'] : f.WIND ? ['0.72', '0.35', '0.0'] : ['1.0', '1.0', '0.0']; f.KEEP_SNOW ??= snow; f.KEEP_WET ??= wet; f.KEEP_FLAT ??= flat }
-    let code = this.own ? m.code as string : SURFACE
-    if (!this.own) { const hooks: Hook[] = m.hooks ?? [], all = (k: keyof Hook, wrap = true) => hooks.map((h) => h[k] ? wrap ? `  { // ${h.name}\n${h[k]}\n  }` : h[k] as string : '').join('\n'); code = code.replace(/^\s*\/\/!(\w+)$/gm, (_, k) => k === 'material' ? this.decl : ['attrs', 'vary', 'defs', 'vertex', 'world', 'before', 'surface', 'worn', 'ready', 'lit', 'end', 'holes'].includes(k) ? all(k, !['attrs', 'vary', 'defs'].includes(k)) : '') } else code = code.includes('//!material') ? code.replace('//!material', () => this.decl) : `${this.decl}\n${code}`
-    const text = `${this.own ? 'diagnostic(off, derivative_uniformity);\n' : ''}${resolve(code, f, where)}`; p = gpu.compile(m.name || m.type, text, where); this.programs.set(key, p); return p
+    const { gpu } = this, bare = way === 'shadow' || way === 'skin', key = `${w.key}|${bare ? 's' : (samples > 1 ? 'm' : 'o') + (way === 'late' ? 'l' : '') + gpu.turned}`; let p = this.programs.get(key); if (p) return p
+    const m = this.m as any, common = bare ? undefined : this.common, where = `The shader of "${m.name || m.type}"`, f: Flags = { ...w.flags, ...this.flags, ...common?.flags, GL: gpu.card.kind === 'webgl2', ...gpu.turns, SOFT: gpu.turns.SOFT && gpu.card.kind !== 'webgl2', NEAR: gpu.turns.NEAR && way === 'solid', SHINE: gpu.turns.SHINE && !bare && !w.flags.SKIN && !w.flags.SWAY && this.shiny() /* nobody looks for a mirror in people, beasts and leaves */, UP: '-1.0', SHADOW: bare, FINE: samples > 1 }
+    if (!this.own) { const a2c = m.alphaToCoverage && (samples > 1 || bare); f.A2C = a2c; f.CUT = !a2c && (m.alphaTest > 0 || m.alphaToCoverage); if (!w.flags.COLOR || !(m.vertexColors || f.COLORS)) f.COLOR = 0; if (!f.MAP && !f.ALPHAMAP && !f.CUTS) f.CUT = f.A2C = 0; if (!w.flags.SWAY) f.WIND = 0; if (w.flags.SKIN && f.PEOPLE === undefined) f.PEOPLE = 1; const [snow, wet, flat] = f.PEOPLE ? ['0.65', '0.7', '0.5'] : f.WIND ? ['0.72', '0.35', '0.0'] : ['1.0', '1.0', '0.0']; f.KEEP_SNOW ??= snow; f.KEEP_WET ??= wet; f.KEEP_FLAT ??= flat }
+    if (bare) { const q = this.dark(f, where); if (q) { this.programs.set(key, q); return q } }
+    let code = this.own ? apart({ code: m.code as string }, new Set(lent(m.code)), '_own').code : SURFACE
+    if (!this.own) {
+      const given: Hook[] = m.hooks ?? [], taken = new Set([...lent(SURFACE), ...given.flatMap((h) => lent(h.defs ?? ''))]), hooks = given.map((h, i) => apart(h, taken, `_${i}`))
+      const all = (k: keyof Hook, wrap = true) => hooks.map((h) => h[k] ? wrap ? `  { // ${h.name}\n${h[k]}\n  }` : h[k] as string : '').join('\n'); code = code.replace(/^\s*\/\/!(\w+)$/gm, (_, k) => k === 'material' ? this.decl : ['attrs', 'vary', 'defs', 'vertex', 'world', 'before', 'surface', 'worn', 'ready', 'lit', 'end', 'holes'].includes(k) ? all(k, !['attrs', 'vary', 'defs'].includes(k)) : '') } else code = code.includes('//!material') ? code.replace('//!material', () => this.decl) : `${this.decl}\n${code}`
+    const text = finish(`${this.own ? 'diagnostic(off, derivative_uniformity);\n' : ''}${code}`, f, where)
+    p = gpu.compile(m.name || m.type, text, where, common); this.programs.set(key, p); return p
   }
-  /** How the card mixes, tests and writes, for a kind of target. */
-  state(way: Way): { key: string; blend?: GPUBlendState; write: number; depthWrite: boolean; depth: GPUCompareFunction; cull: GPUCullMode; bias: [number, number]; stencil?: { face: GPUStencilFaceState; read: number; write: number; ref: number } } {
+  /** What draws nothing but the depth of a thing, if its material neither moves corners nor cuts holes: one shader for all of these. */
+  private dark(f: Flags, where: string): Program | undefined {
+    if (this.own || f.CUT || f.A2C || f.CUTS || f.POINTS || f.SPRITE || f.MANY) return; const has = (code: string | undefined, sets: RegExp) => !!code && sets.test(resolve(code, f, where))
+    if (((this.m as any).hooks as Hook[] | undefined)?.some((h) => has(h.vertex, /(?<![\w.])p\s*(\.\w+|\[[^\]]*\])?\s*[-+*\/]?=(?!=)|&p\b/) || has(h.world, /(?<![\w.])w\s*(\.\w+|\[[^\]]*\])?\s*[-+*\/]?=(?!=)|&w\b/))) return
+    const own: Flags = { GL: f.GL, SKIN: f.SKIN, COPIES: f.COPIES, BATCH: f.BATCH, WIND: f.WIND, BEND: f.WIND ? f.BEND : 0 }, p = this.gpu.compile('shape', finish(DARK, own, where), where); p.free = true; return p
+  }
+  /** How the card mixes, tests and writes, for a kind of target. only: which side to leave out, whatever the material says. */
+  state(way: Way, only?: GPUCullMode): { key: string; blend?: GPUBlendState; write: number; depthWrite: boolean; depth: GPUCompareFunction; cull: GPUCullMode; bias: [number, number]; stencil?: { face: GPUStencilFaceState; read: number; write: number; ref: number } } {
     const m = this.m as any
-    if (way === 'shadow') return { key: 's', write: 0, depthWrite: true, depth: 'less-equal', cull: 'none', bias: [0, 0] }
+    if (way === 'shadow' || way === 'skin') return { key: way, write: 0, depthWrite: true, depth: way === 'skin' ? 'greater-equal' : 'less-equal', cull: 'none', bias: [0, 0] }
     const blend = blendOf(m), stencil = m.stencilWrite ? { face: { compare: STENCIL[m.stencilFunc] ?? 'always', failOp: OPS[m.stencilFail] ?? 'keep', depthFailOp: OPS[m.stencilZFail] ?? 'keep', passOp: OPS[m.stencilZPass] ?? 'keep' } as GPUStencilFaceState, read: m.stencilFuncMask, write: m.stencilWriteMask, ref: m.stencilRef } : undefined
-    const s = { blend, write: m.colorWrite ? 15 : 0, depthWrite: m.depthWrite && m.depthTest && way !== 'late', depth: m.depthTest ? TURNED[m.depthFunc] ?? 'greater-equal' : 'always' as GPUCompareFunction, cull: (m.side === FrontSide ? 'back' : m.side === BackSide ? 'front' : 'none') as GPUCullMode, bias: m.polygonOffset ? [-m.polygonOffsetUnits * 48, -m.polygonOffsetFactor] as [number, number] : [0, 0] as [number, number], stencil }
+    const s = { blend, write: m.colorWrite ? 15 : 0, depthWrite: m.depthWrite && m.depthTest, depth: m.depthTest ? TURNED[m.depthFunc] ?? 'greater-equal' : 'always' as GPUCompareFunction, cull: only ?? (m.side === FrontSide ? 'back' : m.side === BackSide ? 'front' : 'none') as GPUCullMode, bias: m.polygonOffset ? [-m.polygonOffsetUnits * 48, -m.polygonOffsetFactor] as [number, number] : [0, 0] as [number, number], stencil }
     return { ...s, key: JSON.stringify([blend, s.write, s.depthWrite, s.depth, s.cull, s.bias, stencil]) }
   }
 }
@@ -167,7 +189,7 @@ function blendOf(m: any): GPUBlendState | undefined {
 }
 const alphaOf = (f: GPUBlendFactor): GPUBlendFactor => f === 'src' ? 'src-alpha' : f === 'one-minus-src' ? 'one-minus-src-alpha' : f === 'dst' ? 'dst-alpha' : f === 'one-minus-dst' ? 'one-minus-dst-alpha' : f
 /** Splits a finished text into what the card needs to know. */
-export function readProgram(name: string, text: string, where: string): Omit<Program, 'id' | 'module'> {
+export function readProgram(name: string, text: string, where: string): Omit<Program, 'id' | 'module' | 'common'> {
   const n = number(text, where), vertex = /@vertex\s+fn\s+(\w+)/.exec(n.code)?.[1] ?? fail(`${where} has no function for the corners.`, 'Write one: @vertex fn corner(in: In) -> Vary { … }'), fragment = /@fragment\s+fn\s+(\w+)/.exec(n.code)?.[1] ?? ''
   return { name, text: n.code, attrs: n.attrs, vertex, fragment }
 }

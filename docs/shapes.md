@@ -22,8 +22,22 @@ g.box({ mat: { color: '#111', glow: '#ff5522', power: 4 } })             // ligh
 g.box({ mat: { color: '#9fd8ff', glass: true } })                        // window
 ```
 
+## What mirrors
+Whatever is smooth shows the people and things around it by itself: water, ice, glass, metal, lacquer (`coat: 1`), floors with `rough` below 0.35 (`'marble_black'`, `'tiles_checker'`, `'terrazzo'`, `'parquet_oak'`), and in rain every street. The rougher, the longer it draws out lamps and signs.
+```ts
+import { game } from 'geco'
+game({ title: 'Closing time', play(g) {
+  g.sky({ time: 'night', weather: 'rain' }); g.plane({ size: 90, mat: 'asphalt' }); g.box({ size: [30, 9, 6], pos: [0, 4.5, 14], mat: 'brick_red' })
+  for (const [x, glow] of [[-6, '#ff2f6d'], [0, '#28e0ff'], [6, '#ffd23a']] as [number, string][]) g.box({ size: [3, 1, 0.2], pos: [x, 3, 10.8], mat: { color: '#111', glow, power: 5 } })
+  g.camera.follow(g.character('ranger_f', { pos: [0, 4], control: true }), { mode: 'third' })
+} })
+```
+- Dark ground and bright things show it best. A pale floor in full light hardly mirrors, as in life.
+- Only what is in the picture is mirrored; the sky, or the room in a level, fills the rest.
+- Phones and weak devices mirror the sky and the room alone: nothing a player must know may be seen only there. `post: { mirrors: 0 }` leaves it out everywhere.
+
 ## Lamps
-`g.light({ pos: [0, 3, 0], color: '#ffb36b', power: 1, range: 9, flicker: 0.4 })`. Place as many as you like: the nearest 8 (3 on weak phones) shine. `toward: [x, y, z], cone: 0.8, shadow: true` makes a spotlight. `on: entity` carries it. The result has `.power`, `.color`, `.enabled`, `.remove()`.
+`g.light({ pos: [0, 3, 0], color: '#ffb36b', power: 1, range: 9, flicker: 0.4 })`. Place as many as you like: those nearest to the eye shine, 96 at a time on a computer, 32 on a phone, 12 on a weak one. `toward: [x, y, z], cone: 0.8, shadow: true` makes a spotlight. `on: entity` carries it. The result has `.power`, `.color`, `.enabled`, `.remove()`.
 
 ## Pitfalls
 - A dynamic body cannot be a hollow mesh; it gets a hull. Build hollow things from several static boxes.

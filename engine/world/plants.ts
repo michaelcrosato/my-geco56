@@ -35,11 +35,11 @@ const _m = new Matrix4(), _q = new Quaternion(), _q2 = new Quaternion(), _p = ne
 
 export class Plants {
   readonly crowd: Crowd; readonly taken: Taken[] = []; /** What glows and lights the ground. */ readonly embers: Ember[] = []; private crystalLight: Color
-  readonly flora: { material: Material; depth: Material }; readonly crystal: Material; /** Plain rounded shapes instead of leaves. */ readonly toy: boolean; /** Weak devices get one shape of each kind: fewer things to draw. */ private plain: boolean
+  readonly flora: Material; readonly crystal: Material; /** Plain rounded shapes instead of leaves. */ readonly toy: boolean; /** Weak devices get one shape of each kind: fewer things to draw. */ private plain: boolean
   private grid = new Map<number, Taken[]>(); private mats: Material[] = []
   constructor(readonly g: Game, readonly terrain: Pick<Terrain, 'height' | 'gradient'>, ground: Ground | null, o: { crystals?: [string, string, string]; mossy?: number; glow?: number; toy?: boolean } = {}) {
     const light = o.crystals ?? ['#2a3aa8', '#5a8cff', '#d8f4ff']; this.crystalLight = new Color(light[1]).lerp(new Color(light[2]), 0.25); this.toy = !!o.toy; this.plain = g.render.quality.name === 'low' && !g.net?.enabled /* online, stones must have the same shape on every machine */
-    this.crowd = new Crowd(g); g.scene.add(this.crowd.root); this.flora = floraMaterial(g, o.glow ?? 0.6); this.rock = () => rockMaterial(o.toy ? null : ground ?? looseStone(g), { top: o.mossy ?? 0.6, color: o.toy ? ground?.spec.layers.cliff.colors[1] : undefined }); this.crystal = crystalMaterial(light as [string, string, string], 0.95); this.mats.push(this.flora.material, this.flora.depth, this.crystal)
+    this.crowd = new Crowd(g); g.scene.add(this.crowd.root); this.flora = floraMaterial(g, o.glow ?? 0.6); this.rock = () => rockMaterial(o.toy ? null : ground ?? looseStone(g), { top: o.mossy ?? 0.6, color: o.toy ? ground?.spec.layers.cliff.colors[1] : undefined }); this.crystal = crystalMaterial(light as [string, string, string], 0.95); this.mats.push(this.flora, this.crystal)
   }
   private rock: () => Material; private _stone?: Material
   /** What rocks are made of. */
@@ -48,8 +48,8 @@ export class Plants {
   shape(sp: Species, variant: number, lod: number) { Shape.toy = this.toy; Shape.bare = this.g.render.quality.name === 'low'; try { return sp.make(variant, this.toy && sp.skin === 'stone' ? Math.min(2, lod + 1) : lod) } finally { Shape.toy = Shape.bare = false } }
   private kind(sp: Species, variant: number, name = ''): CrowdKind {
     if (sp.model) { const k = this.model(name); return { ...k, shadow: sp.shadow, far: sp.far ?? k.far, detail: sp.detail ?? k.detail, tinted: true } }
-    const m = sp.skin === 'stone' ? { material: this.stone } : sp.skin === 'crystal' ? { material: this.crystal } : this.flora
-    const lods = [0, 1, 2].map((l) => [{ geo: this.shape(sp, variant, l), ...m }]); return { lods, radius: lods[0][0].geo.boundingSphere!.radius, shadow: sp.shadow, far: sp.far, detail: sp.detail, tinted: !!sp.vary, yields: !sp.skin }
+    const material = sp.skin === 'stone' ? this.stone : sp.skin === 'crystal' ? this.crystal : this.flora
+    const lods = [0, 1, 2].map((l) => [{ geo: this.shape(sp, variant, l), material }]); return { lods, radius: lods[0][0].geo.boundingSphere!.radius, shadow: sp.shadow, far: sp.far, detail: sp.detail, tinted: !!sp.vary, yields: !sp.skin }
   }
   /** A library model as a crowd: its nodes flattened, its simpler versions as levels of detail. */
   model(name: string): CrowdKind {
@@ -80,7 +80,7 @@ export class Plants {
   set(name: string, x: number, z: number, rng: Rng, o: { scale?: number; solid?: boolean; tilt?: number; tag?: string; hp?: number } = {}): Taken {
     const sp = SPECIES[name]; if (sp && !o.tag) return this.put(name, x, z, rng, o)
     if (sp) {
-      const v = rng.int(0, (sp.variants ?? 1) - 1), k = this.kind(sp, v), p = k.lods[0][0], parts = (): Part[] => [{ lods: k.lods.map((l) => l[0].geo), material: p.material, local: new Matrix4(), shadow: sp.shadow !== false }], real = () => { const h = new Object3D(), m = new Mesh(p.geo, p.material); m.castShadow = m.receiveShadow = true; if (p.depth) m.customDepthMaterial = p.depth; h.add(m); return h }
+      const v = rng.int(0, (sp.variants ?? 1) - 1), k = this.kind(sp, v), p = k.lods[0][0], parts = (): Part[] => [{ lods: k.lods.map((l) => l[0].geo), material: p.material, local: new Matrix4(), shadow: sp.shadow !== false }], real = () => { const h = new Object3D(), m = new Mesh(p.geo, p.material); m.castShadow = m.receiveShadow = true; h.add(m); return h }
       const e = new Prop(this.g, { pos: [x, this.terrain.height(x, z) - (sp.sink ?? 0), z], rot: Math.round(rng.next() * 6283) / 1000, scale: o.scale, tag: o.tag, hp: o.hp, name }, `flora:${name}/${v}/${p.material.uuid}`, parts, real)
       if (o.solid !== false && (sp.solid || sp.hull)) { const s = (o.scale ?? 1), h = (sp.high ?? 1.5) * s, body = new Mesh(sp.hull ? this.shape(sp, v, 2) : new CylinderGeometry(sp.solid!, sp.solid!, h / s, 8).translate(0, h / s / 2, 0)); const hold = new Object3D(); hold.add(body); this.g.physics.add(e, { body: 'static', shape: sp.hull ? 'hull' : 'cylinder' }, hold) }
       e.tree = !sp.skin; e._batch(); const t = this.kindle({ x, z, r: (sp.room ?? 0.4) * (o.scale ?? 1), entity: e, tree: !!sp.solid }, sp, o.scale ?? 1); if (t.ember) e.on('remove', () => { const i = this.embers.indexOf(t.ember!); if (i >= 0) this.embers.splice(i, 1) }); return this.take(t)
@@ -148,8 +148,8 @@ export class Plants {
   }
   dispose() { this.crowd.clear(); dropPictures(); this.crowd.root.removeFromParent(); for (const m of this.mats) m.dispose() }
 }
-/** A copy of a geometry with plain numbers and its place in the model worked in. */
+/** A copy of a geometry with plain numbers and its place in the model worked in, without what only the file calls by that name. */
 function flat(g: BufferGeometry, local: Matrix4): BufferGeometry {
-  const o = new BufferGeometry(); for (const [n, a] of Object.entries(g.attributes)) { const f = new Float32Array(a.count * a.itemSize); for (let i = 0; i < a.count; i++) for (let k = 0; k < a.itemSize; k++) f[i * a.itemSize + k] = (a as any).getComponent(i, k); o.setAttribute(n, new BufferAttribute(f, a.itemSize)) }
+  const o = new BufferGeometry(); for (const [n, a] of Object.entries(g.attributes)) { if (n[0] === '_') continue; const f = new Float32Array(a.count * a.itemSize); for (let i = 0; i < a.count; i++) for (let k = 0; k < a.itemSize; k++) f[i * a.itemSize + k] = (a as any).getComponent(i, k); o.setAttribute(n, new BufferAttribute(f, a.itemSize)) }
   if (g.index) o.setIndex(g.index); o.applyMatrix4(local); o.computeBoundingSphere(); o.computeBoundingBox(); return o
 }

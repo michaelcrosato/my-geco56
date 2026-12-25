@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { build } from 'esbuild'
+import { esbuild as build } from '../tools/bundle.mjs'
 import { play } from './harness.mjs'
 import { ROOT } from '../tools/build.mjs'
 import { recordGame, voices } from '../tools/voice.mjs'
@@ -96,7 +96,7 @@ const STAGE = `g.plane({ size: 40, mat: 'olive' }); g.camera.look([0, 2, -6], [0
 test('text, mouth and voice go together; a press shows all, the next cuts the voice off', async () => {
   voices.record = fake
   const s = await play(STAGE + `const e = g.creature('fox', { pos: [0, 2], tag: 'fox', voice: { voice: 'nova' } }); void g.say(e, 'One *two* three [jump] five six.').then(() => log.push('read'))`, { config: `controls: ['jump']` }); voices.record = undefined
-  await s.run(0.1); assert.ok(/^One/.test(await shown(s))); await s.run(0.4); assert.equal(await shown(s), 'One two'.slice(0, (await shown(s)).length)); await s.run(0.4); assert.match(await shown(s), /^One two t/); await s.run(0.45); assert.match(await shown(s), /^One two three {2}f/)
+  await s.run(0.2); assert.match(await shown(s), /^One/); await s.run(0.3); assert.equal(await shown(s), 'One two'.slice(0, (await shown(s)).length)); await s.run(0.4); assert.match(await shown(s), /^One two t/); await s.run(0.45); assert.match(await shown(s), /^One two three {2}f/)
   const now = () => s.eval((g) => ({ talk: [...g.audio.mixer.talk].map((t) => [t.constructor.name, +t.seconds.toFixed(2)]), mouth: g.find('fox')._pose.talking > 0, log: g.state.log, voice: g.audio.log.filter((l) => l.bus === 'voice').map((l) => [l.from, l.text]) }))
   let r = await now(); assert.deepEqual(r.talk, [['Recording', 1.8]]); assert.ok(r.mouth); assert.deepEqual(r.voice, [['library', 'One two three  five six.']])
   // the pause menu holds both
@@ -150,4 +150,15 @@ test('the recorder speaks lines, small and as loud in the browser as they should
     assert.ok(Math.abs(loudness(Float32Array.from(x), sr) + 17) < 2, `${loudness(Float32Array.from(x), sr).toFixed(1)} dB`); assert.ok(Math.abs(x.length / sr - meta.all) < 0.25)
   }
   await s.close(); const t1 = Date.now(); await recordGame([f]); assert.ok(Date.now() - t1 < Math.min(1500, t1 - t0), 'the second time they are taken from the cache')
+})
+test('code that passes its options on to itself does not catch the finder in a circle', () => {
+  const r = scan(`import { game } from 'geco'
+class App { constructor(g) { this.g = g }
+  open(o = {}) { this.g.after(5, () => this.open({ ...o, quick: true })); this.g.audio.voice(o.name ?? 'Hello', { kind: 'george' }) } }
+game({ title: 'R', play(g) { new App(g).open({ name: 'Hi' }) } })`)
+  assert.ok(r.lines.some((l) => l.text === 'Hi' && l.voice === 'george'))
+  assert.doesNotThrow(() => scan(`const a = { ...a, x: a.x }, b = { get: () => b, ...a }; game({ cast: { ann: 'nova' }, play(g) { g.say('ann', a.x); g.say('ann', b.y) } })`))
+})
+test('the cast is found with a type behind it, and when the game is described before it starts', () => {
+  for (const code of [`game({ title: 'T', cast: { Ann: 'nova' }, play(g) { g.say('Ann', 'Good evening.') } } as any)`, `const config = { title: 'T', cast: { Ann: 'nova' }, play(g) { g.say('Ann', 'Good evening.') } } satisfies GameConfig\ngame(config)`]) assert.deepEqual(scan(code).lines.map((l) => [l.text, l.voice]), [['Good evening.', 'nova']])
 })

@@ -248,7 +248,7 @@ export class Lobby {
     this.waited = text ? this.waited + dt : 0; if (this.waited < 0.7) text = ''
     if (!text && this.news.length) { text = this.news[0][0]; if ((this.news[0][1] -= dt) <= 0) { this.news.shift(); text = '' } }
     if (!text && !this.pill) return
-    this.style(); if (!this.pill) { this.pill = h('div', 'ui-net-pill'); this.pill.append(h('span'), h('u')); net.g.root.append(this.pill) }
+    this.style(); if (!this.pill) { this.pill = h('div', 'ui-net-pill'); this.pill.dataset.solid = 'passing'; this.pill.append(h('span'), h('u')); net.g.root.append(this.pill) }
     const [a, b] = [...this.pill.children] as HTMLElement[]; if (text) a.textContent = text; b.style.width = part < 0 ? '0' : `${(part * 100).toFixed(1)}%`; this.pill.classList.toggle('ui-y', !!text)
   }
   /** @internal a scene stands */

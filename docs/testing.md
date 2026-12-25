@@ -9,7 +9,7 @@ A minute of play takes a second or two, the same way every time. All pictures of
 | `./geco tour game --device desktop,phone` | every menu, level and mode at its start and after 5 s, along a long level, two players, pause, lose, win, cutscenes; texts that are cut, covered or faint. `--clips`: page `attract` |
 | `./geco play game a.js b.js --device desktop,phone,portrait` | every script on every device at the same time |
 | `./geco play game '<script>' --each '[{"level":1},{"level":2}]' --seeds 1-3` | once for each entry and seed. The scene gets the entry as params, the script as `t.arg`. `--each levels`: the whole menu; `--each challenges`; `--each tune.run=4,5,6`: a number (page `dev`) |
-| `./geco play game --auto --each levels --seeds 1-3` | the computer plays: who won, when, killed by what, stuck where, what each enemy costs; a careful and a clumsy builder. `--seconds 180` for each run |
+| `./geco play game --auto --each levels --seeds 1-3` | the computer plays: who won, when, killed by what, stuck where, what each enemy costs; builders, drivers. `--seconds 180` for each run |
 | `./geco play game.html a.js --size 1024x600 --query '?noui' --real` | a finished file too, any window, any address; `--real`: the page runs by itself and tells how evenly |
 | `./geco shot game --at 1,8,20 --view 0,20,18:0,0,0` | an untouched run, the camera put somewhere, `--eval "g.state"` |
 | `./geco build game --out game.html` | writes the file and proves it offline, in real time, with mouse, keys, finger and controller, and presses every button of its menus. `./geco build game.html` proves a changed one |
@@ -31,7 +31,7 @@ await t.fight('enemy'); t.view([0, 12, 10], t.hero.pos); await t.shot('after the
 - **Screen**: `await click('Settings')` any button by its text, `await tap(tag | place | x, y)`, `await drag(x0, y0, x1, y1)`, 0..1 across the screen.
 - **Real hands** test menus and controls of your own with keys, controllers, fingers: `await key('KeyJ', 0.2)`, `await pad(0).press('cross')`, `pad(1).move(0, 1)`, `await touch(0.2, 0.8, 0.5)`, `await mouse(0.5, 0.5, 0.1)`, for seconds of the game; `true` holds on, `false` lets go. `await menus()` presses every button once. With `controls: false`, `menu: false` or own listeners random play has these hands too.
 - **Scenes**: `await t.start('play', { level: 3, difficulty: 'Hard' })` as if chosen in the menu: winning unlocks the next level. `t.start('title')`; `t.start('challenge', 'three-coins')`; `{ players: 2 }` seats two, `t.who = 1` steers the second.
-- **By itself**: `await t.mash(20)` at random; `await t.explore({ until: 'boss', seconds: 120 })` with sense, and gives `{ end, seconds, killedBy, stuckAt, foes }`; `await t.command({ clumsy: true })` builds.
+- **By itself**: `await t.mash(20)` at random; `await t.explore({ until: 'boss', seconds: 120 })` with sense, and gives `{ end, seconds, killedBy, stuckAt, foes }`; `await t.command({ clumsy: true })` builds; `await t.mission('Night delivery')` does a mission: true if it was done; `await t.drive({ skill: 0.4 })` takes the wheel to the finish of a race: `{ place, near, lead, swaps, hits }`, 1 is an expert.
 - **Seeing**: `await shot('label')`, `view(from, at)`, `log(…)`. `await t.picture('card_1', { size: [512, 288] })` saves the scene into the game's assets, for `image: 'card_1'` on level cards.
 - **Judging**: `expect(value, message)`, `equal(a, b)`, `near(a, b, by)`. What stops names its line and shows a picture.
 

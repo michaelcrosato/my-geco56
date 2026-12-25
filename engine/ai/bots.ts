@@ -1,6 +1,6 @@
 // Players played by the computer. The autopilot presses a player's own buttons to walk somewhere, fight or use things,
 // so that tests can play a game through and empty places can be filled.
-import { walled } from '../kit/combat'
+import { gapTo, walled } from '../kit/combat'
 import { Vector3 } from 'three'
 import type { Game } from '../game'
 import { Entity } from '../core/entity'
@@ -10,7 +10,10 @@ import { clamp, toVec, type Place } from '../core/math'
 import type { Ai } from './ai'
 import type { Trip } from './legs'
 import type { Telegraph } from '../fx/decals'
+import { LEAST } from '../world/mist'
 import { heft, jumpOf, radiusOf, runOf } from './body'
+import { brawl } from './brawler'
+import { Creep } from './sneak'
 
 export interface AutopilotOptions {
   /** Close enough, in metres. Default 0.7. */
@@ -19,23 +22,31 @@ export interface AutopilotOptions {
   timeout?: number
   /** goTo: beats whoever attacks on the way before it goes on. */
   fight?: boolean
+  /** goTo: creeps there past guards. It takes a dark way, crouches, and waits while somebody looks. */
+  sneak?: boolean
 }
-/** Who was last picked by which computer player in a brawl. */
-const hunted = new WeakMap<Entity, { by: Entity; t: number }>()
-/** Metres added to somebody's distance: the less sharp they are, the more computer players leave people alone at first, and the less they gang up. */
-const manners = (x: Entity, me: Entity, k: number, age: number, now: number) => { const h = hunted.get(x), p = (x as any).player as { bot: boolean } | undefined; return (p && !p.bot ? (1 - k) * (age < 6 ? 9 : 2.5) : 0) + (h && h.by !== me && h.by.alive && now - h.t < 1.5 ? 5 * (1 - 0.6 * k) : 0) }
-export type BotKind = 'fighter' | 'shooter' | 'collector' | 'runner' | 'brawler' | 'follower'
+export type BotKind = 'fighter' | 'shooter' | 'collector' | 'runner' | 'brawler' | 'follower' | 'racer'
 export interface BotOptions {
   /** 0 clumsy to 1 sharp. Default from the player's difficulty option, else 0.5. */
   skill?: number
   /** Whom it goes for: a tag. Default everybody it can hurt. */
   foe?: string
-  /** What a collector picks up: a tag. Default 'pickup'. */
-  collect?: string
+  /** What a collector or a brawler picks up: a tag. Default 'pickup'. For brawlers also a function that says what a thing is worth to them: 1 is worth a few steps, 0 nothing, 3 a long way. */
+  collect?: string | ((thing: Entity) => number)
   /** Which way a runner runs: [x, z]. Default ahead, [0, 1]. */
   dir?: [number, number]
-  /** For a brawler: the middle of the arena, which it stays close to. Default the middle of the players. */
+  /** For a brawler: the middle of the arena, which it stays close to. Default the middle of the floor or of the players. */
   middle?: Place
+  /** Brawlers know g.floor, g.hazard, rings and marks on the ground by themselves. For rules of your own: does the ground hold at x, z, and will it in so many seconds? */
+  safe?: (x: number, z: number, soon: number) => boolean
+  /** Places of your own that a brawler keeps out of. */
+  avoid?: (x: number, z: number) => boolean
+  /** Seconds until something of your own comes through x, z over which a brawler has to jump. Infinity: nothing does. */
+  sweep?: (x: number, z: number) => number
+  /** The action with which a brawler strikes, if it is one of your own. Default the first of attack, shove, push, bump, slap, heavy, punch, kick, dash that the game has. It is held and let go. */
+  strike?: string
+  /** Seconds after which that blow is wound up fully. Default 0.55. 0: it strikes at once, when pressed. */
+  charge?: number
 }
 type Task = { done: (ok: boolean, why?: string) => void; tick: (dt: number) => void; until: number }
 const _v = new Vector3(), _w = new Vector3()
@@ -108,11 +119,13 @@ export class Autopilot {
   /** Walks to a place or a thing, around obstacles, up stairs, jumping where it must. Fails with the reason when it cannot. */
   goTo(to: Place, o: AutopilotOptions = {}): Promise<void> {
     check(o, 'AutopilotOptions', 'autopilot.goTo'); const use = to instanceof Entity ? (this.g as any)._usable?.find((u: any) => u.e === to) : undefined, near = o.near ?? (use ? Math.min(1.5, (use.o.r ?? 2.2) * 0.7) /* near enough to use it: it may lie on a table */ : 0.7), name = to instanceof Entity ? to.label : `(${toVec(to, new Vector3(), (x, z) => this.g.groundAt(x, z)).toArray().map((n) => +n.toFixed(1)).join(', ')})`; let trip: Trip | null = null, tries = 0, wait = 0, best = Infinity
+    const creep = o.sneak ? new Creep(this, to, near) : null
     return this.begin((dt) => {
       const e = this.e, t = this.task!; if (!e.alive) return t.done(false, 'the character died on the way')
+      if (creep) { const r = creep.tick(dt); if (r) { t.done(r === 'there', 'there is no way to it'); if (r === 'there' && this.has('crouch')) this.hold(['crouch']); /* it stays low */ return } this.see(dt); return }
       if (this.dodge()) { this.dodged = true; return } if (o.fight) { const foe = this.nuisance(); if (foe) { this.fight(foe, dt); this.dodged = true; return } } if (this.dodged) { this.dodged = false; this.hold([]); this.player.input.set({ dir: { x: 0, z: 0 } }); trip = null }
       if (this.driving(e, to)) { if (e.dist(to, !!e.flies) <= Math.max(near, e.flies ? 14 : 2.5) + (to instanceof Entity ? (to as any).half?.length?.() ?? 0 : 0)) t.done(true); return }
-      const d = Math.hypot(toVec(to, _v, (x, z) => this.g.groundAt(x, z)).x - e.pos.x, _v.z - e.pos.z); if (d <= near && Math.abs(_v.y - e.pos.y) < 2.2 && !(use && walled(this.g, e, to as Entity))) return t.done(true)
+      const d = Math.hypot(toVec(to, _v, (x, z) => this.g.groundAt(x, z)).x - e.pos.x, _v.z - e.pos.z); if ((use ? Math.min(d, gapTo(e, to as Entity)) /* a car is used from its side */ : d) <= near && Math.abs(_v.y - e.pos.y) < 2.2 && !(use && walled(this.g, e, to as Entity))) return t.done(true)
       if (wait > 0) { wait -= dt; return }
       if (!trip || trip.done) {
         if (trip) { if (trip.ok || (this.legs.short && d < near + 1.6)) { const up = _v.y - e.pos.y; return to instanceof Entity || Math.abs(up) < 3 ? t.done(true) : t.done(false, `it stands ${up > 0 ? 'under' : 'over'} it, ${Math.abs(up).toFixed(1)} m too ${up > 0 ? 'low' : 'high'}, and there is no way ${up > 0 ? 'up' : 'down'}`) } if (d < best - 1) { best = d; tries = 0 } if (tries === 0 && !this.ai.nav.reachable(e, to, { as: e, jump: this.legs.can.jump, drop: 7 }) && this.ai.nav.doors.some((q) => q.locked())) { const why = this.why(to); if (/locked/.test(why)) return t.done(false, why) } if (++tries > 4) return use && d < (use.o.r ?? 2.2) && !walled(this.g, e, to as Entity) ? t.done(true) /* it stands or lies where a hand reaches it */ : t.done(false, `there is no way on. It got as far as ${this.at()}, ${d.toFixed(1)} m short`); wait = 0.5 }
@@ -147,19 +160,36 @@ export class Autopilot {
   }
   /** Turns the view along the way, as a person would. */
   private see(dt: number) { this.turnT -= dt; if (this.g.inputs.usesLook) this.turnTo(undefined, 0.06, dt) }
-  private hold(list: string[]) { if (list.join() !== this.hands.join()) { this.hands = list; this.player.input.set({ hold: list }) } }
+  /** @internal */ hold(list: string[]) { if (list.join() !== this.hands.join()) { this.hands = list; this.player.input.set({ hold: list }) } }
   private tap(a: string) { this.player.input.set({ press: [a] }) }
+  /** The way along the roads that it drives, for where it was found and when; how long the car has stood although it should go, and how long it still backs out of there. */ private wheel: { way?: Vector3[]; to: Vector3; at: number; still: number; back: number } = { to: new Vector3(Infinity), at: -1e9, still: 0, back: 0 }
+  /** Where to steer on the way to p, along the roads if there are any, and how fast one may be there before the next bend. */
+  private ahead(e: any, p: Vector3): { at: Vector3; most: number } {
+    const g = this.g, W = this.wheel, v = Math.hypot(e.vel.x, e.vel.z); if (e.kind === 'boat' || !g.roads.any(3)) return { at: p, most: Infinity }
+    if (W.to.distanceToSquared(p) > 36 || g.time - W.at > 3 || g.time < W.at) { W.to.copy(p); W.at = g.time; W.way = g.roads.route(e.pos, p, { wide: 3, yaw: e.yaw }) } const way = W.way; if (!way) return { at: p, most: Infinity }
+    let near = 0, u = 0, least = Infinity; for (let i = 0; i + 1 < way.length; i++) { const a = way[i], b = way[i + 1], x = b.x - a.x, z = b.z - a.z, k = clamp(((e.pos.x - a.x) * x + (e.pos.z - a.z) * z) / Math.max(1e-6, x * x + z * z)), d = Math.hypot(a.x + x * k - e.pos.x, a.z + z * k - e.pos.z); if (d < least) { least = d; near = i; u = k } }
+    if (least > 14) W.at = -1e9 // it has left the way: another one
+    const at = way[near].clone().lerp(way[near + 1], u), out = new Vector3(); let left = 7 + v * 0.5, gone = 0, most = Infinity, set = false, i = near + 1, from = at.clone()
+    for (; i < way.length && (!set || gone < 6 + v * v / 26); i++) {
+      const d = Math.hypot(way[i].x - from.x, way[i].z - from.z); if (!set && d >= left) { out.copy(from).lerp(way[i], left / Math.max(d, 1e-6)); set = true } left -= d; gone += d
+      // The sharper the road bends within some metres, the slower.
+      const b = way[Math.min(way.length - 1, i + 2)], a = way[Math.max(0, i - 2)], c = way[i], x0 = c.x - a.x, z0 = c.z - a.z, x1 = b.x - c.x, z1 = b.z - c.z, l = Math.hypot(x0, z0) * Math.hypot(x1, z1); if (l > 1) { const turn = Math.acos(clamp((x0 * x1 + z0 * z1) / l, -1, 1)); if (turn > 0.25) most = Math.min(most, Math.max(5.5, 15 - turn * 7) + gone * 0.45) } from = way[i]
+    } return { at: set ? out : p, most }
+  }
   /** Cars and boats: steers with the wheel. */
   private driving(e: any, to: Place): boolean {
-    if (typeof e.drive !== 'function') return false; if (e.flies && !(e.kind === 'plane' && e.grounded)) { e._buttons(to instanceof Entity ? to : toVec(to, _v, () => e.pos.y), false, this.skill, 1 / 60); return true } const p = toVec(to, _v), i = this.player.input, a = Math.atan2(p.x - e.pos.x, p.z - e.pos.z) - e.yaw, off = Math.atan2(Math.sin(a), Math.cos(a)), d = e.dist(p), back = Math.abs(off) > 2 && d < 14
-    const steer = clamp(-off * 2, -1, 1), slow = d < 12 && Math.hypot(e.vel.x, e.vel.z) > Math.max(5, d)
-    const go = back ? this.first('brake') : slow ? undefined : this.first('gas'); i.set({ move: [back ? -steer : steer, back ? -1 : slow ? 0 : 1], hold: go ? [go] : [] }); return true
+    if (typeof e.drive !== 'function') return false; if (e._press) { const at = toVec(to, new Vector3(), () => e.pos.y), d = e.dist(at, !!e.flies), v = Math.hypot(e.vel.x, e.vel.z); this.player.input.set(e._press(at, d < 12 && v > Math.max(4, d) ? 0 : 1)); return true } if (e.flies && !(e.kind === 'plane' && e.grounded)) { e._buttons(to instanceof Entity ? to : toVec(to, _v, () => e.pos.y), false, this.skill, 1 / 60); return true } const p = toVec(to, _v), i = this.player.input, W = this.wheel, { at, most: bend } = this.ahead(e, p), v = Math.hypot(e.vel.x, e.vel.z), a = Math.atan2(at.x - e.pos.x, at.z - e.pos.z) - e.yaw, off = Math.atan2(Math.sin(a), Math.cos(a)), d = e.dist(p)
+    // At full speed whoever turns in late goes round and round the place: only so fast that the circle it drives still leads there.
+    const side = Math.min(Math.abs(off), Math.PI / 2), most = side > 0.35 ? Math.min(bend, Math.max(4, 0.35 * (e.tune?.turn ?? 1) * Math.hypot(at.x - e.pos.x, at.z - e.pos.z) / Math.sin(side))) : bend
+    // Whoever stands although he should go has run into something: back, and round it. Backwards the nose turns towards where it wants to go, and once it does so, on.
+    W.still = v < 0.7 && W.back <= 0 ? W.still + 1 / 60 : 0; if (W.still > 1.2) { W.still = 0; W.back = side > 1 ? 2.8 : 1.1 } else if (W.back > 1.1 && W.back < 2.1 && side < 0.9) W.back = 0; else W.back -= 1 / 60; const back = Math.abs(off) > 2 && d < 14 || W.back > 0, steer = clamp(-off * 2, -1, 1), slow = d < 6 + v * v / 13 && v > Math.max(4.5, d * 0.6) || v > most, hard = v > most + 3
+    const go = back || hard ? this.first('brake') : slow ? undefined : this.first('gas'); i.set({ move: [back ? -steer : steer, back || hard ? -1 : slow ? 0 : 1], hold: go ? [go] : [] }); return true
   }
   /** One step of fighting somebody, with whatever the game's controls offer. */
   fight(T: any, dt: number) {
     if (this.e.flies && this.e.arms?.length) { this.e._buttons(T, true, this.skill, dt); return }
     if (this.dodge()) return
-    const e = this.e, l = this.legs, k = this.skill, gun = this.first('fire', 'shoot', 'throw'), blade = this.first('attack', 'heavy', 'kick', 'shove', 'push'), size = radiusOf(e) + radiusOf(T), high = Math.abs(T.pos.y - e.pos.y), d = e.dist(T) - size + (high > 1.3 ? high * 2 : 0), sees = this.g.physics.clear([e.pos.x, e.pos.y + (e.eye ?? 1.5), e.pos.z], [T.pos.x, T.pos.y + (T.height ?? 1) * 0.6, T.pos.z])
+    const e = this.e, l = this.legs, k = this.skill, gun = this.first('fire', 'shoot', 'throw'), blade = this.first('attack', 'heavy', 'kick', 'shove', 'push'), size = radiusOf(e) + radiusOf(T), high = Math.abs(T.pos.y - e.pos.y), d = e.dist(T) - size + (high > 1.3 ? high * 2 : 0), sees = this.g.physics.clear([e.pos.x, e.pos.y + (e.eye ?? 1.5), e.pos.z], [T.pos.x, T.pos.y + (T.height ?? 1) * 0.6, T.pos.z]) && this.g.mist.clear(e, T) > LEAST
     this.guard -= dt; const med = e.hp < e.maxHp * 0.4 && this.g.clock.tick % 90 === 0 ? this.first('heal', 'potion', 'drink') : undefined; if (med) this.tap(med); // The blow that lands first, whoever strikes it. A sharp player raises the shield at the last moment, which parries.
     let from: any, soon = 0.8; for (const b of this.ai.brains) if (b.on && b.act && !b.run && b.target === e && b.act.hit - this.g.time < soon && b.act.hit > this.g.time && this.e.dist(b.e) < (b.o.range ?? 2) + 2.6) { soon = b.act.hit - this.g.time; from = b.e } const threat = from && soon < 0.15 + (1 - k) * 0.3, wait = !!from && k > 0.6 && this.has('block')
     if (gun && (!blade || d > 3)) {
@@ -189,11 +219,11 @@ export class Autopilot {
 type Think = (a: Autopilot, o: BotOptions, dt: number, mem: Record<string, any>) => void
 const foes = (a: Autopilot, o: BotOptions): Entity[] => { const g = a.g, e = a.e; if (o.foe) return g.all(o.foe).filter((x) => x !== e); const rivals = g.players.map((p) => p.entity).filter((x): x is Entity => !!x && x !== e && x.alive && !(e.team && x.team === e.team)); const other = g.entities.filter((x) => x.alive && x !== e && x.maxHp > 0 && ((x.team && x.team !== e.team) || x.is('enemy')) && !rivals.includes(x)); return other.length ? other.concat(e.team ? rivals : []) : rivals }
 const nearest = (a: Autopilot, list: Entity[]) => { let best: Entity | undefined, d = Infinity; for (const x of list) { const q = a.e.dist(x) + Math.abs(x.pos.y - a.e.pos.y); if (q < d) { d = q; best = x } } return best }
-const BOTS: Record<BotKind, Think> = {
+const BOTS: Partial<Record<BotKind, Think>> & Pick<Record<BotKind, Think>, 'fighter' | 'collector'> = {
   fighter(a, o, dt, m) { if (a.g.clock.tick % 30 === 0 || !m.foe?.alive) { const l = foes(a, o); m.foe = l.length > 1 ? a.reach(l) ?? nearest(a, l) : l[0] } if (m.foe) a.fight(m.foe, dt); else BOTS.collector(a, o, dt, m) },
   shooter(a, o, dt, m) { BOTS.fighter(a, o, dt, m) },
   collector(a, o, dt, m) {
-    const g = a.g, tag = o.collect ?? 'pickup'; if (!m.item?.alive || m.item.visible === false || a.legs.short) { const skip = a.legs.short ? m.item : undefined; m.item = nearest(a, g.all(tag).filter((x) => x !== skip && x.visible !== false)) }
+    const g = a.g, tag = typeof o.collect === 'string' ? o.collect : 'pickup'; if (!m.item?.alive || m.item.visible === false || a.legs.short) { const skip = a.legs.short ? m.item : undefined; m.item = nearest(a, g.all(tag).filter((x) => x !== skip && x.visible !== false)) }
     if (m.item) a.legs.goTo(m.item, { near: 0.25 }); else a.legs.wander(12, { walk: false, rest: [0.2, 1] }); if (g.inputs.usesLook) a.turnTo(undefined, 0.06, dt)
   },
   follower(a, _o, dt) { const p = a.g.players.find((q) => q !== a.player && !q.bot && q.entity?.alive); if (p) a.legs.chase(p.entity!, { near: 2.6 }); else a.legs.wander(8); if (a.g.inputs.usesLook) a.turnTo(undefined, 0.06, dt) },
@@ -205,28 +235,13 @@ const BOTS: Record<BotKind, Think> = {
     if (high || (low && !g.inputs.index.has('jump'))) { if (!m.side) { const left = wall(1.4, 0.5, far + 3), right = wall(-1.4, 0.5, far + 3); side = m.side = left && !right ? -1 : right && !left ? 1 : (left?.dist ?? 99) > (right?.dist ?? 99) ? 1 : -1 } } else if (!wall(-(m.side ?? 0) * 0.6, 0.4, far + 1)) side = m.side = 0
     const jump = g.inputs.index.has('jump') && e.grounded !== false && !high && ((low && low.dist < far) || hole(far * 0.75)); a.player.input.set({ dir: { x: dx * (side ? 0.6 : 1) + dz * side * 0.8, z: dz * (side ? 0.6 : 1) - dx * side * 0.8 }, press: jump ? ['jump'] : [], hold: jump || (m.air = e.grounded === false && e.vel.y > 0) ? ['jump'] : [] })
   },
-  // On a platform: come from the middle, push outwards, and never stand near the edge.
-  brawler(a, o, dt, m) {
-    const g = a.g, e = a.e, k = a.skill, i = a.player.input, all = foes(a, o).filter((x) => x.pos.y > e.pos.y - 3), P = g.physics; m.next = (m.next ?? 0) - dt; m.age = (m.age ?? 0) + dt
-    const mid = o.middle ? toVec(o.middle, _w) : _w.set(0, 0, 0); if (!o.middle) { const who = g.players.map((p) => p.entity).filter((x) => x?.alive) as Entity[]; for (const x of who) mid.addScaledVector(x.pos, 1 / who.length) }
-    const ground = (x: number, z: number) => { const h = P.ground(x, z, e.pos.y + 1, e); return !!h && h.y > e.pos.y - 2.5 }, out = _v.set(e.pos.x - mid.x, 0, e.pos.z - mid.z), v = Math.hypot(e.vel.x, e.vel.z), look = 0.9 + v * 0.3, sx = e.vel.x / (v || 1), sz = e.vel.z / (v || 1)
-    if (!ground(e.pos.x, e.pos.z)) { i.set({ dir: { x: -out.x, z: -out.z }, press: g.time - (m.jump ?? -9) > 0.3 && e.vel.y < 0 && g.inputs.index.has('jump') ? (m.jump = g.time, ['jump']) : [], hold: ['jump'].filter((n) => g.inputs.index.has(n)) }); return } // off the edge: back, and jump again if it can
-    if (v > 1 && !ground(e.pos.x + sx * look, e.pos.z + sz * look)) { i.set({ dir: { x: -out.x, z: -out.z }, hold: [] }); return }
-    if (m.next <= 0 || !m.foe?.alive) { m.next = 0.8 + (1 - k); const best = all.map((x) => [a.e.dist(x) - Math.hypot(x.pos.x - mid.x, x.pos.z - mid.z) * 0.6 * k + g.range(0, 2) + manners(x, e, k, m.age, g.time), x] as const).sort((p, q) => p[0] - q[0])[0]; m.foe = best?.[1]; if (m.foe) hunted.set(m.foe, { by: e, t: g.time }); const item = nearest(a, g.all(o.collect ?? 'pickup').filter((x) => x.visible !== false)); m.item = item && e.dist(item) < 7 && g.chance(0.5 + 0.3 * k) ? item : undefined }
-    if (m.item?.alive) { i.set({ dir: e.dirTo(m.item), hold: [] }); return } const T = m.foe as Entity | undefined; if (!T) { i.set({ dir: { x: -out.x * 0.3, z: -out.z * 0.3 }, hold: [] }); return }
-    // With the edge at one's back and somebody coming, the first thing is to get round them and away from it.
-    const ol = Math.hypot(out.x, out.z) || 1, ox = out.x / ol, oz = out.z / ol; if (m.next > 0.75 + (1 - k)) m.wary = g.chance(0.45 + 0.5 * k); if (m.wary && ol > 2 && !ground(e.pos.x + ox * 2.6, e.pos.z + oz * 2.6)) { let near: Entity | undefined; for (const x of all) if (e.dist(x) < 4.2 && (x.pos.x - mid.x) * ox + (x.pos.z - mid.z) * oz < ol && (!near || e.dist(x) < e.dist(near))) near = x; if (near) { const side = (near.pos.x - e.pos.x) * -oz + (near.pos.z - e.pos.z) * ox > 0 ? -1 : 1; i.set({ dir: _v.set(-ox - oz * side * 1.1, 0, -oz + ox * side * 1.1).normalize(), hold: [] }); m.charge = 0; return } }
-    // Line up so that a push sends them over the edge, not across the arena.
-    const tx = T.pos.x - mid.x, tz = T.pos.z - mid.z, tl = Math.hypot(tx, tz) || 1, gx = T.pos.x - tx / tl * 1.5, gz = T.pos.z - tz / tl * 1.5, d = e.dist(T), inside = Math.hypot(e.pos.x - mid.x, e.pos.z - mid.z) < tl - 0.3 || tl < 1.5, shove = ['attack', 'shove', 'push', 'heavy', 'dash', 'kick'].find((n) => g.inputs.index.has(n))
-    const dir = inside || g.rng.next() > k ? e.dirTo(T) : _v.set(gx - e.pos.x, 0, gz - e.pos.z).normalize(); i.set({ dir })
-    // A dash carries as far as it goes: only where there is floor left behind the other one, or when somebody clumsy forgets to look.
-    const to = shove === 'dash' ? e.dirTo(T) : null, room = !to || ground(e.pos.x + to.x * 3.6, e.pos.z + to.z * 3.6) || d < 1.5 && ground(e.pos.x + to.x * 2.2, e.pos.z + to.z * 2.2) || k < 0.3 && g.chance(0.02); m.rest = (m.rest ?? 1) - dt; if (shove === 'dash') { if (room && m.rest <= 0 && d < 2.6 && (inside || k < 0.4)) { m.rest = 2.6 - k + g.range(0, 0.8); i.set({ press: ['dash'] }) } } else if (shove && d < 2.6 && (inside || k < 0.4)) { m.charge = (m.charge ?? 0) + dt; if (m.charge < 0.25 + 0.35 * k) i.set({ hold: [shove], press: m.charge <= dt ? [shove] : [] }); else { i.set({ hold: [] }); if (m.charge > 0.9 + (1 - k)) m.charge = 0 } } else if (m.charge) { m.charge = 0; i.set({ hold: [] }) }
-    if (g.inputs.index.has('jump') && T.pos.y > e.pos.y + 0.6 && d < 3 && e.grounded !== false && g.chance(0.05)) i.set({ press: ['jump'] })
-  },
+  brawler(a, o, dt, m) { brawl(a, o, dt, m, foes(a, o)) },
 }
+/** @internal A kit brings a kind of its own. */
+export const teach = (kind: BotKind, think: Think) => { BOTS[kind] = think }
 declare module '../game' {
   interface Game {
-    /** Lets the computer play a player: g.bot(g.players[1], 'fighter'). Kinds: fighter, shooter, collector, runner, brawler, follower; or your own function, which calls p.input.set({ … }). */
+    /** Lets the computer play a player: g.bot(g.players[1], 'fighter'). Kinds: fighter, shooter, collector, runner, brawler, follower, racer; or your own function, which calls p.input.set({ … }). */
     bot(player: Player, how: BotKind | ((p: Player, pilot: Autopilot, dt: number) => void), o?: BotOptions): Autopilot
     /** Plays for a person, for tests: await g.autopilot().goTo(door); .attack(enemy); .use(chest). It presses the player's own buttons. */
     autopilot(player?: Player): Autopilot
@@ -239,7 +254,7 @@ export function installBots(g: Game, ai: Ai) {
     if (!p?.input) fail('g.bot() needs a player first.', "Example: g.bot(g.players[1], 'fighter'). Ask for more players with game({ players: { max: 4, bots: true } }).")
     check(o, 'BotOptions', 'g.bot'); const a = of(p); if (typeof how === 'string' && !BOTS[how]) fail(`g.bot(): there is no kind "${how}".`, `${suggest(how, Object.keys(BOTS))} Or pass a function (player, pilot, dt) => { … }.`)
     a.skill = o.skill ?? ai.skill; const mem = {}; p.bot = true; p.device = 'bot'
-    p.think = (_p, dt) => { if (!p.entity?.alive) return; guard(`bot of ${p.name}`, () => typeof how === 'function' ? how(p, a, dt) : BOTS[how](a, o, dt, mem)) }; return a
+    p.think = (_p, dt) => { if (!p.entity?.alive) return; guard(`bot of ${p.name}`, () => typeof how === 'function' ? how(p, a, dt) : BOTS[how]!(a, o, dt, mem)) }; return a
   }
   return { tick(dt: number) { for (const a of pilots.values()) a.tick(dt) }, reset() { for (const a of pilots.values()) (a as any).task = null; pilots.clear() } }
 }

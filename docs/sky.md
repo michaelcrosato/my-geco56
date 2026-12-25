@@ -5,7 +5,7 @@
 g.sky()                                        // a sunny afternoon with big clouds
 g.sky({ time: 'sunset', weather: 'clear' })
 ```
-Without a call you get `g.sky()`. `g.world()` calls it for you: give `time` and `weather` there. A later `g.sky({ … })` in the same scene starts a new sky but keeps the ground colour and motes of the land.
+Without a call you get `g.sky()`. `g.world()` calls it for you: give `time` and `weather` there. A later `g.sky({ … })` in the same scene starts a new sky but keeps the ground colour and motes of the land; `motes: false` clears them.
 
 ## Times
 `dawn` 5.9 · `morning` 8.5 · `noon` · `afternoon` 15 · `golden` 17.6 · `sunset` 18.5 · `dusk` 19.4 · `night` 22 · `midnight` 0, or any hour with decimals.
@@ -15,8 +15,8 @@ The sun suits a camera looking along +Z: it rises ahead on the right, passes beh
 | | |
 |---|---|
 | `clear` `fair` `cloudy` | sun with few, some, many clouds and their moving shadows |
-| `overcast` `fog` | soft light, no hard shadows |
-| `rain` `storm` | streaks, splashes, puddles that mirror the sky; storms add wind and lightning |
+| `overcast` `fog` | soft light, no hard shadows. Fog in one place: `g.mist` (page `looks`) |
+| `rain` `storm` | streaks, splashes, wet ground and puddles that mirror signs, people and sky; storms add wind and lightning |
 | `snow` `blizzard` | flakes, and snow that settles on everything facing up: ground, roofs, tree crowns, grass |
 | `dust` `ash` | sand storm; grey fall with glowing specks |
 
@@ -62,7 +62,7 @@ game({ title: 'Night Watch', play(g) {
 ```
 
 ## Good to know
-- Your own shaders know the sky: `#include air, open` gives `through(color, at)` (haze that matches it) and `openAt(at)` (0 under a roof); `g.sunDir`, `g.sunColor`, `g.wind` (`./geco docs shaders`).
+- Your own shaders know the sky: `#include air, open` gives `through(color, at)` (haze, beams and fog before it) and `openAt(at)` (0 under a roof); `g.sunDir`, `g.sunColor`, `g.wind` (`./geco docs shaders`).
 - `hook(material, { name: 'dry', flags: { NO_COVER: 1 } })` keeps snow and rain off a material; `object.userData.noRoof = true` makes an object no roof.
 - `look` grades the picture on top of the sky (`./geco docs looks`). Change the time for the mood first, then the look.
 - Lamps hardly show in daylight. Use `time: 'dusk'` or later, or `indoor`.

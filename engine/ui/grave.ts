@@ -22,7 +22,7 @@ export const GRAVE_CSS = /* css */`
 .ui-grave .geco-stick{filter:sepia(.4) brightness(.8);opacity:.46}
 .ui-grave .ui-prompt{background:rgba(4,4,4,.46);color:var(--bone);font-size:14.5t;min-height:34u;padding:5u 12u 5u 8u;font-weight:500}
 .ui-grave .ui-goal{background:none;color:var(--bone);font-size:14.5t;opacity:.95;text-shadow:0 1px 3px #000,0 0 8px rgba(0,0,0,.8)}
-.ui-grave .ui-root:not(.ui-tall):not(.ui-short) .ui-goal{max-width:33vw}.ui-grave .ui-goal .ui-ic{font-size:13u;color:var(--bone2);margin-top:3u}.ui-grave .ui-goal b,.ui-grave .ui-goal em{color:#e9dfc9;font-weight:600}
+.ui-grave .ui-goal .ui-ic{font-size:13u;color:var(--bone2);margin-top:3u}.ui-grave .ui-goal b,.ui-grave .ui-goal em{color:#e9dfc9;font-weight:600}
 .ui-grave .ui-hint{background:rgba(4,4,4,.5);color:var(--bone);font-size:15.5t;padding:6u 15u;border-radius:0;font-weight:500}.ui-grave .ui-hint.ui-done{background:rgba(4,4,4,.4);opacity:.5}
 .ui-grave .ui-hint .ui-ic{color:var(--bone2)}
 .ui-grave .ui-bar{opacity:.78}
@@ -33,13 +33,13 @@ export const GRAVE_CSS = /* css */`
 .ui-grave .ui-sub{background:rgba(4,4,4,.36);color:#ddd4c2;font-weight:500;font-size:18t;padding:5u 13u;border-radius:0}.ui-grave .ui-sub b{color:#bfa98a;font-weight:600}
 .ui-grave .ui-phone .ui-sub{font-size:16px}
 /* in the hand: as large as the subtitles of a film */
-.ui-phone .ui-sub{font-size:16px;line-height:1.28;max-width:min(38em,64vw);padding:3px 10px;margin-bottom:6px;max-height:calc(var(--g-vh,390)*1px/6);overflow:hidden}
-.ui-phone .ui-goal{font-size:15px;max-width:36vw;max-height:calc(var(--g-vh,390)*1px/6);overflow:hidden}
+.ui-phone .ui-sub{font-size:16px;line-height:1.28;padding:3px 10px}
+.ui-phone .ui-goal{font-size:15px}
 .ui-prompt .ui-ring{position:relative;display:inline-flex}.ui-prompt .ui-ring::after{content:'';position:absolute;inset:-5u;border-radius:50%;background:conic-gradient(var(--g-hot) calc(var(--k,0)*360deg),rgba(255,255,255,.2) 0);-webkit-mask-image:radial-gradient(closest-side,transparent calc(100% - 3.5u),#000 calc(100% - 3u));mask-image:radial-gradient(closest-side,transparent calc(100% - 3.5u),#000 calc(100% - 3u))}
 .ui-prompt.ui-holds{gap:13u;padding-left:13u}.ui-prompt .ui-hw{opacity:.75}.ui-grave .ui-prompt .ui-ring::after{background:conic-gradient(#e9dfc9 calc(var(--k,0)*360deg),rgba(207,198,180,.2) 0)}
-.ui-caps{position:absolute;pointer-events:none;top:54%;left:calc(var(--g-left) + 26u)}.ui-caps[data-at=right]{left:auto;right:calc(var(--g-right) + 26u)}.ui-caps[data-at=behind]{top:auto;left:0;right:0;text-align:center;bottom:calc(var(--g-bottom) + 14u)}
+.ui-caps{position:absolute;pointer-events:none;width:max-content}
 .ui-caps i{display:inline-block;font:500 14t/1.2 var(--g-font);letter-spacing:.03em;color:var(--bone,#e8e4da);text-shadow:0 0 4u #000,0 1u 2u #000,0 0 14u #000}.ui-caps[data-at=left] i::before{content:'\\2039\\a0'}.ui-caps[data-at=right] i::after{content:'\\a0\\203a'}
-.ui-phone .ui-caps{top:34%}.ui-phone .ui-caps[data-at=behind]{top:auto;bottom:calc(var(--g-bottom) + 8px)}.ui-phone .ui-caps i{font-size:15px}.ui-phone .ui-prompt,.ui-phone .ui-hint,.ui-grave .ui-phone .ui-hint,.ui-grave .ui-phone .ui-prompt{font-size:15.5px}
+.ui-phone .ui-caps i{font-size:15px}.ui-phone .ui-prompt,.ui-phone .ui-hint,.ui-grave .ui-phone .ui-hint,.ui-grave .ui-phone .ui-prompt{font-size:15.5px}
 /* the end, by its mood */
 .ui-end.ui-slow{align-items:center;justify-content:flex-end;padding:0 8vw calc(max(var(--g-bottom),11%) + 1.6vh)}.ui-end.ui-slow>.ui-hints{z-index:2;animation:ui-fade 1.2s ease-out 3.6s both}.ui-end.ui-slow .ui-res{width:min(84vw,900u);max-height:84%;gap:16u}
 .ui-end.ui-slow::before,.ui-end.ui-slow::after{content:'';position:absolute;left:0;right:0;height:11%;background:#000;animation:ui-bars 4.5s cubic-bezier(.3,0,.2,1) both}.ui-end.ui-slow::before{top:0;transform-origin:50% 0}.ui-end.ui-slow::after{bottom:0;transform-origin:50% 100%}

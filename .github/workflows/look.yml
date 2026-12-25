@@ -1,0 +1,31 @@
+# For a while only: pictures and speed on a real graphics card, the engine as it was against the engine as it is.
+name: look
+on: { push: { paths: ['.github/look.txt'] } }
+concurrency: { group: 'look-${{ github.ref }}', cancel-in-progress: true }
+jobs:
+  look:
+    runs-on: macos-15
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        games: ['first', 'steps', 'slow', 'town']
+    env: { GECO_VOICE: 'off', GECO_GPU: card, GECO_ROOM: 'off' }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+        with: { ref: bb4daa18b6bd53432bc475813698f892cac40712, path: old }
+      - run: ./setup
+      - run: |
+          ln -s "$PWD/node_modules" old/node_modules; [ -d .tools ] && ln -s "$PWD/.tools" old/.tools; mkdir -p out
+          case '${{ matrix.games }}' in 'shaders shapes') node .github/look-shaders.mjs old:shapes new:shapes new:kart 2>&1 | tee out/shaders.txt; exit 0;; 'shaders starter') node .github/look-shaders.mjs old:starter new:starter new:dungeon 2>&1 | tee out/shaders.txt; exit 0;; esac
+          if [ '${{ matrix.games }}' = steps ]; then node .github/look-steps.mjs shapes starter dungeon 2>&1 | tee out/steps.txt; exit 0; fi
+          if [ '${{ matrix.games }}' = slow ]; then node .github/look-slow.mjs 2>&1 | tee out/slow.txt; exit 0; fi
+          if [ '${{ matrix.games }}' = first ]; then node .github/look-first.mjs 2>&1 | tee out/first.txt; exit 0; fi
+          if [ '${{ matrix.games }}' = dark ]; then node .github/look-dark.mjs 2>&1 | tee out/dark.txt; exit 0; fi
+          node tools/bench.mjs ${{ matrix.games }} --size 1920x1080 --quality high --seconds 4 --parts --also .github/look-parts.mjs 2>&1 | tee out/parts-high.txt
+          node tools/bench.mjs ${{ matrix.games }} --size 1280x720 --quality medium --seconds 3 2>&1 | tee out/parts-medium.txt
+          for e in ${{ matrix.games }}; do ./geco shot $e --at 3 --quality high --out "$PWD/out/$e-new.png" > out/$e-new.txt 2>&1 || true; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'look-${{ strategy.job-index }}', path: out }

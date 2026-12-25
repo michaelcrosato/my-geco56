@@ -1,5 +1,5 @@
 # Menus: title, settings, pause, screens of your own
-> Title, lobby, settings, pause, help and end panels come by themselves, for every device. You add entries and rows to them, and open whole screens with one call.
+> Title, lobby, settings, pause, help and end panels come by themselves, on every device. Add entries and rows, or open whole screens with one call.
 
 ```ts
 import { game, type Game } from 'geco'
@@ -52,9 +52,9 @@ game({ title: 'Switchback: Mountain Rally', controls: ['jump'],
 With all: `note` (a line below), `icon`, `group: 'Looks'` (a heading), `locked: stars < 9 && 'Needs 9 stars'`, `hidden`, `light` (runs when lit, to show it in the scene), `reset: true` (one press puts back the first value). `get` reads your value again and again, `set` hears every change; without `get` the row remembers.
 
 ## g.ui.sheet
-`rows: () => […]` is asked again after every change. `tabs: { Engine: […], Paint: […] }` makes pages. `at: 'right'` stands beside the scene, which moves over. `live: true`: the game goes on; `player`: in their part of the screen; `cancel: false`: no way back. A sheet has `close()` and `redraw()`. Cards with pictures and prices: `g.menu`.
+`rows: () => […]` is asked after every change. `tabs: { Engine: […], Paint: […] }` makes pages. `at: 'right'` stands beside the scene, which moves over. `live: true`: the game goes on; `player`: in their part of the screen; `cancel: false`: no way back. A sheet has `close()` and `redraw()`. Cards with pictures and prices: `g.menu`.
 
-In `settings` the groups `game`, `sound`, `controls` and `picture` are the built-in ones. `g.on('option', (id, value) => …)` hears of every row with an `id`.
+In `settings` the groups `game` `sound` `controls` `picture` are ours; `g.on('option', (id, value) => …)` hears of your rows. Read and write ours as `g.settings.volume`, `music effects voices captions quality brightness hdr shake textSize sensitivity invert`.
 
 ## Menus all of your own
 `menu: false`: no title, pause menu or pause button; Escape, P, Start and a phone's back button are yours, and `g.on('pause', (player) => …)` says who pressed one. With `controls: false` the engine hears no device either, until a screen of its own is open.
@@ -70,4 +70,4 @@ Every device now goes through its buttons, links and fields; what is lit has the
 ## Mind
 - Nobody can answer behind the title: open menus from `items`, `pause` or while playing.
 - A finger sends messages, lessons and panels away.
-- Online the answer of a sheet reaches everybody; what `set` changes is that player's alone.
+- Online the answer of a sheet reaches everybody; `set` changes that player's alone.

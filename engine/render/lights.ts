@@ -1,6 +1,8 @@
 // All lamps of a picture in one list. Where there are many, the view is cut into cells, and every cell knows which lamps reach it: a street with a hundred lanterns costs each pixel only the two that light it.
 import { Color, Vector3, type Camera, type Light, type PerspectiveCamera } from 'three'
+import { warn } from '../core/errors'
 import type { EyeValues } from '../gpu/globals'
+import { cone, CONES, placeBox, placeCone, type ConeShadow } from './sun'
 
 const X = 16, Y = 9, Z = 24, CELLS = X * Y * Z, EACH = 24, FEW = 6, NEAR = 0.6, FAR = 260
 /** A light as the shaders know it. */
@@ -10,18 +12,24 @@ const _v = new Vector3()
 export class Lights {
   list = new Float32Array(EACH * 128); grid = new Uint32Array(CELLS + 4096); n = 0; private on: Shine[] = []; private count = new Uint16Array(CELLS); private at = new Uint32Array(CELLS); private rects: number[] = []; private hemi = new Vector3()
   /** What scenery of a game's own making brings along as three.js lights. */ readonly own: Shine[] = []; readonly sky = new Vector3(); readonly ground = new Vector3()
+  /** What those of them see that throw shadows. They take the last of the maps for that (CONES), the engine's lamps the first. */ readonly cones: ConeShadow[] = []; private kept = new WeakMap<Light, ConeShadow>()
   /** Turns three.js lights into ours. */
   take(lights: Light[]) {
-    this.own.length = 0; this.sky.set(0, 0, 0); this.ground.set(0, 0, 0)
+    this.own.length = this.cones.length = 0; this.sky.set(0, 0, 0); this.ground.set(0, 0, 0)
     for (const l of lights as any[]) {
       if (l.isSun || !(l.intensity > 0)) continue; const at = () => new Vector3().setFromMatrixPosition(l.matrixWorld)
-      if (l.isPointLight) this.own.push({ at: at(), color: l.color, power: l.intensity, range: l.distance, decay: l.decay })
-      else if (l.isSpotLight) { l.target.updateMatrixWorld(); const p = at(); this.own.push({ at: p, color: l.color, power: l.intensity, range: l.distance, decay: l.decay, dir: new Vector3().setFromMatrixPosition(l.target.matrixWorld).sub(p).normalize(), outer: l.angle, inner: l.angle * (1 - l.penumbra) }) }
+      if (l.isPointLight) { this.own.push({ at: at(), color: l.color, power: l.intensity, range: l.distance, decay: l.decay }); if (l.castShadow) warn(`A PointLight${l.name && ` ("${l.name}")`} has castShadow, but lights that shine all around throw no shadows here.`, 'Take a SpotLight, or g.light({ pos, toward, cone: 2, shadow: true }).') }
+      else if (l.isSpotLight) { l.target.updateMatrixWorld(); const p = at(), dir = new Vector3().setFromMatrixPosition(l.target.matrixWorld).sub(p).normalize(); this.own.push({ at: p, color: l.color, power: l.intensity, range: l.distance, decay: l.decay, dir, outer: l.angle, inner: l.angle * (1 - l.penumbra), shade: this.shade(l, (c) => placeCone(p, dir, l.angle, l.distance || l.shadow.camera.far, c)) }) }
       else if (l.isRectAreaLight) this.own.push({ at: at(), color: l.color, power: l.intensity * l.width * l.height, range: 0, decay: 2, dir: new Vector3(0, 0, -1).transformDirection(l.matrixWorld), outer: 1.5, inner: 0.2 })
-      else if (l.isDirectionalLight) { l.target.updateMatrixWorld(); const d = at().sub(_v.setFromMatrixPosition(l.target.matrixWorld)).normalize(); this.own.push({ at: d.clone().multiplyScalar(1e5), color: l.color, power: l.intensity, range: 0, decay: 0 }) }
+      else if (l.isDirectionalLight) { l.target.updateMatrixWorld(); const p = at(), dir = new Vector3().setFromMatrixPosition(l.target.matrixWorld).sub(p).normalize(); this.own.push({ at: dir.clone().multiplyScalar(-1e5), color: l.color, power: l.intensity, range: 0, decay: 0, shade: this.shade(l, (c) => placeBox(p, dir, l.shadow.camera, c)) }) }
       else if (l.isHemisphereLight) { this.sky.add(_v.set(l.color.r, l.color.g, l.color.b).multiplyScalar(l.intensity)); this.ground.add(_v.set(l.groundColor.r, l.groundColor.g, l.groundColor.b).multiplyScalar(l.intensity)) }
       else if (l.isAmbientLight) { this.sky.add(_v.set(l.color.r, l.color.g, l.color.b).multiplyScalar(l.intensity)); this.ground.add(_v) }
     }
+  }
+  /** The number of the shadow map that such a light gets, or -1. */
+  private shade(l: Light, place: (c: ConeShadow) => void): number {
+    if (!l.castShadow) return -1; if (this.cones.length === CONES) { warn(`More than ${CONES} lights of the scene have castShadow: from the fifth on they shine through everything.`, 'Leave castShadow to those that matter most. Of the lamps of g.light({ toward, shadow: true }) the nearest throw shadows.'); return -1 }
+    let c = this.kept.get(l); if (!c) this.kept.set(l, c = cone()); place(c); return CONES - this.cones.push(c)
   }
   /** Puts the lamps that an eye can see the light of into the list, the most important ones first if there are too many. */
   sort(all: Shine[], cam: Camera, w: number, h: number, most: number, E: EyeValues) {
@@ -30,7 +38,7 @@ export class Lights {
     seen.sort((a, b) => a[0] - b[0]); seen.length = Math.min(seen.length, most); this.n = seen.length; if (this.list.length < this.n * EACH) this.list = new Float32Array(this.n * EACH * 2); const L = this.list
     seen.forEach(([, s], i) => {
       const a = i * EACH, b = s.box; L[a] = s.at.x; L[a + 1] = s.at.y; L[a + 2] = s.at.z; L[a + 3] = s.range; L[a + 4] = s.color.r * s.power; L[a + 5] = s.color.g * s.power; L[a + 6] = s.color.b * s.power; L[a + 7] = s.decay
-      if (s.dir) { L[a + 8] = -s.dir.x; L[a + 9] = -s.dir.y; L[a + 10] = -s.dir.z; L[a + 11] = Math.cos(s.outer ?? 0.5); L[a + 15] = Math.cos(Math.min(s.inner ?? 0, (s.outer ?? 0.5) - 1e-3)) }
+      if (s.dir) { L[a + 8] = -s.dir.x; L[a + 9] = -s.dir.y; L[a + 10] = -s.dir.z; L[a + 11] = Math.cos(s.outer ?? 0.5); L[a + 15] = s.torch ? 1 / (s.outer ?? 0.5) : Math.cos(Math.min(s.inner ?? 0, (s.outer ?? 0.5) - 1e-3)) }
       L[a + 12] = b ? b.min.x : -1e9; L[a + 13] = b ? b.min.y : -1e9; L[a + 14] = b ? b.min.z : -1e9; L[a + 16] = b ? b.max.x : 1e9; L[a + 17] = b ? b.max.y : 1e9; L[a + 18] = b ? b.max.z : 1e9; L[a + 19] = s.dir ? s.torch ? 2 : 1 : 0; L[a + 20] = s.shade ?? -1
     })
     const many = this.n > FEW, A = Z / Math.log2(FAR / NEAR); E.lamps.value.set(this.n, many ? 1 : 0, 0, 0); E.lampCells.value.set(X / w, Y / h, A, -A * Math.log2(NEAR)); if (!many) return

@@ -2,6 +2,7 @@
 import { BufferGeometry, Color, Float32BufferAttribute, Matrix4, Mesh, Object3D, Quaternion, Vector3 } from 'three'
 import type { Game } from '../../game'
 import { Entity, type EntityOptions } from '../../core/entity'
+import { footingOf } from '../../ai/footing'
 import { fail, pickNamed } from '../../core/errors'
 import { clamp, noise2, Rng, toColor, toVec, type Place, type Tint } from '../../core/math'
 import { Body } from '../../physics/physics'
@@ -77,13 +78,15 @@ export interface PlatformOptions {
   through?: boolean
   /** A conveyor belt: metres per second along x, or [x, z]. */
   belt?: number | [number, number]
+  /** How firmly feet hold on it: 1 is firm ground, 0.15 ice; above 1 it holds them back: 1.5 mud, 2 glue. */
+  grip?: number
   tag?: string | string[]
 }
 export class Platform extends Drawn {
   /** Stops and starts it. */ moving = true; private s = 0; private way = 1; private rest = 0; private shake = -1; private gone = 0; private readonly home = new Vector3(); private readonly len: number[] = [0]
   constructor(g: Game, readonly o: PlatformOptions, readonly points: Vector3[], key: string, root: () => Object3D, readonly dims: [number, number, number], private speed: number) {
     super(g, { pos: points[0], tag: ['platform', ...(typeof o.tag === 'string' ? [o.tag] : o.tag ?? [])], name: 'platform' }, key, root); for (let i = 1; i < points.length; i++) this.len.push(this.len[i - 1] + points[i].distanceTo(points[i - 1])); const L = this.len[this.len.length - 1]; if (o.phase && L) { this.s = L * clamp(o.phase); this.travel() } this.home.copy(this.pos); this._snap(); if (o.waits) this.moving = false
-    const R = g.physics.R, [w, h, d] = dims; this.body = new Body(g.physics, this, { body: points.length > 1 || o.spin || o.falls ? 'kinematic' : 'static', friction: 0.9 }, [R.ColliderDesc.cuboid(w / 2, h / 2, d / 2).setTranslation(0, -h / 2, 0)])
+    const R = g.physics.R, [w, h, d] = dims; this.body = new Body(g.physics, this, { body: points.length > 1 || o.spin || o.falls ? 'kinematic' : 'static', friction: 0.9 * Math.min(1, o.grip ?? 1), grip: o.grip }, [R.ColliderDesc.cuboid(w / 2, h / 2, d / 2).setTranslation(0, -h / 2, 0)])
     if (points.length > 1 || o.spin || o.falls) this.update = (dt) => this.run(dt)
   }
   /** Is somebody standing on it? */
@@ -116,12 +119,13 @@ export function makePlatform(g: Game, o: PlatformOptions): Platform {
 function runBelt(g: Game, e: Platform, [vx, vz]: [number, number], w: number, d: number) {
   const speed = Math.hypot(vx, vz); if (!(speed > 0)) return; e.data.belt = { x: vx, z: vz }; const ux = vx / speed, uz = vz / speed, len = Math.abs(ux) * w + Math.abs(uz) * d, wide = Math.min(1.1, (Math.abs(uz) * w + Math.abs(ux) * d) * 0.7), n = Math.max(1, Math.round(len / 0.8)), geo = new BufferGeometry(), pos = new Float32Array(n * 18), nor = new Float32Array(n * 18), idx: number[] = []; for (let i = 0; i < n * 6; i++) nor[i * 3 + 1] = 1
   for (let i = 0; i < n; i++) { const b = i * 6; idx.push(b, b + 1, b + 3, b, b + 3, b + 2, b + 4, b + 1, b + 3, b + 4, b + 3, b + 5) } geo.setIndex(idx); geo.setAttribute('position', new Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new Float32BufferAttribute(nor, 3)); const mat = (g.materials.get({ color: '#ffd23f', glow: '#ffb81f', power: 0.5, rough: 0.5 } as any, 'g.platform belt') as any).clone(); mat.side = 2; const m = new Mesh(geo, mat); m.receiveShadow = true; m.frustumCulled = false; g.scene.add(m)
-  g.frame(() => {
+  const show = () => {
     m.visible = e.alive && e.visible; if (!m.visible) return; m.position.copy(e._ob.position); m.quaternion.copy(e._ob.quaternion); const p = geo.attributes.position.array as Float32Array, sx = uz * wide / 2, sz = -ux * wide / 2, t = (g.time * speed / len) % (1 / n), a = 0.3
     for (let i = 0; i < n; i++) { const c = (i / n + t - 0.5) * len, k = i * 18, cl = (v: number) => clamp(v, -len / 2 + 0.02, len / 2 - 0.02), put = (o: number, along: number, s: number) => { p[k + o * 3] = ux * cl(along) + sx * s; p[k + o * 3 + 1] = 0.012; p[k + o * 3 + 2] = uz * cl(along) + sz * s }; put(0, c, -1); put(1, c + a, 0); put(2, c + 0.17, -1); put(3, c + a + 0.17, 0); put(4, c, 1); put(5, c + 0.17, 1) }
     geo.attributes.position.needsUpdate = true
-  })
-  g.update((dt) => { if (!e.alive) return; for (const x of g.entities) if (x.body?.kind === 'dynamic' && g.physics.isTouching(x, e)) { x.vel.x += clamp(vx - x.vel.x, -12 * dt, 12 * dt); x.vel.z += clamp(vz - x.vel.z, -12 * dt, 12 * dt) } })
+  }
+  const push = (dt: number) => { if (!e.alive) return; for (const x of g.entities) if (x.body?.kind === 'dynamic' && !(x as any).mover /* those have legs */ && g.physics.isTouching(x, e)) { x.vel.x += clamp(vx - x.vel.x, -12 * dt, 12 * dt); x.vel.z += clamp(vz - x.vel.z, -12 * dt, 12 * dt) } }
+  show.of = push.of = e; g.frame(show); g.update(push)
 }
 
 // ---- islands ----
@@ -139,6 +143,8 @@ export interface IslandOptions {
   /** Travels to these places and back, as g.platform does. */
   move?: Place[]
   seconds?: number
+  /** How firmly feet hold on it: 1 is firm ground, 0.15 ice, 2 glue. */
+  grip?: number
   seed?: number | string
 }
 const ISLES: Record<string, { top: Surf; rock: Surf; plants: string[]; small: string[]; sound: string }> = {
@@ -154,7 +160,7 @@ export function makeIsland(g: Game, o: IslandOptions): Platform {
   const dress = o.dress ?? 1, spots: [number, number, number][] = [], place = (name: string, x: number, z: number, s: number) => { if (!g.assets.has('model', name)) return; const m = g.assets.model(name, 'g.island').root.clone(true); m.position.set(x, 0, z); m.rotation.y = rng.range(0, 6); m.scale.setScalar(s); root.add(m) }
   if (dress > 0) { if (r > 3 && look.plants.length) for (let i = 0; i < Math.round(r * r / 26 * dress); i++) { const a = rng.range(0, 6.28), q = r * rng.range(0.45, 0.74); if (spots.some(([x, z]) => Math.hypot(x - Math.sin(a) * q, z - Math.cos(a) * q) < 2.6)) continue; spots.push([Math.sin(a) * q, Math.cos(a) * q, 0.24]); place(rng.pick(look.plants), Math.sin(a) * q, Math.cos(a) * q, rng.range(0.5, 0.7)) } if (look.small.length) for (let i = 0; i < Math.round(r * 1.4 * dress); i++) { const a = rng.range(0, 6.28), q = r * rng.range(0.55, 0.88); place(rng.pick(look.small), Math.sin(a) * q, Math.cos(a) * q, rng.range(0.4, 0.75)) } }
   const e = makeFloat(g, o, `island:${seed},${r},${H},${o.style}`, root), R = g.physics.R, hull: number[] = [], low: number[] = []; for (let i = 0; i < 20; i++) { const a = i / 20 * 6.2832, q = rim(a) - 0.06; hull.push(Math.sin(a) * q, 0, Math.cos(a) * q, Math.sin(a) * (q - 0.15), -0.5, Math.cos(a) * (q - 0.15)); low.push(Math.sin(a) * q * 0.9, -0.5, Math.cos(a) * q * 0.9) } low.push(0, -0.3 - H, 0)
-  e.body = new Body(g.physics, e, { body: o.move ? 'kinematic' : 'static', friction: 0.9 }, [R.ColliderDesc.convexHull(new Float32Array(hull))!, R.ColliderDesc.convexHull(new Float32Array(low))!, ...spots.map(([x, z, q]) => R.ColliderDesc.cylinder(1.2, q).setTranslation(x, 1.2, z))]); e.data.surface = look.sound; e.data.r = r; return e
+  e.body = new Body(g.physics, e, { body: o.move ? 'kinematic' : 'static', friction: 0.9 * Math.min(1, o.grip ?? 1), grip: o.grip }, [R.ColliderDesc.convexHull(new Float32Array(hull))!, R.ColliderDesc.convexHull(new Float32Array(low))!, ...spots.map(([x, z, q]) => R.ColliderDesc.cylinder(1.2, q).setTranslation(x, 1.2, z))]); e.data.surface = look.sound; e.data.r = r; return e
 }
 function makeFloat(g: Game, o: { at: Place; move?: Place[]; seconds?: number }, key: string, root: Object3D): Platform { const up = (p: Place) => toVec(p, new Vector3(), (x, z) => g.groundAt(x, z), 'g.island at'), pts = [up(o.at), ...(o.move ?? []).map(up)], L = pts.reduce((a, p, i) => a + (i ? p.distanceTo(pts[i - 1]) : 0), 0), e = new Platform(g, { move: o.move, seconds: o.seconds }, pts, key, () => root, [0.1, 0.1, 0.1], L ? L / Math.max(0.2, o.seconds ?? L / 2) : 0); e.body!.remove(); e.name = 'island'; e.addTag('island'); return e }
 
@@ -230,13 +236,23 @@ export class Hazard extends Rigged {
     this.t = (o.phase ?? 0) * (cycle || o.seconds || T.seconds || 1); this.pts = [this.pos.clone(), ...(o.move ?? []).map((p) => toVec(p, new Vector3(), (x, z) => g.groundAt(x, z), 'g.hazard move'))]; this.len = this.pts.reduce((a, p, i) => a + (i ? p.distanceTo(this.pts[i - 1]) : 0), 0); this.walk = this.len * (o.phase ?? 0)
     if (kind === 'fire') { this.glow = new Glow(g); for (let i = 0; i < 5; i++) this.glow.flame(this.pos.x, this.pos.y + 0.25 + i * s * 0.17, this.pos.z, 0.42 + i * 0.1, new Color('#ff7a28')); this.glow.halo(this.pos.x, this.pos.y + s * 0.45, this.pos.z, s * 0.9, new Color('#ff8a3c'), 1); const box = new Object3D(); g.scene.add(box); this.glow.finish(box); this.data.box = box }
     if (kind === 'crusher') { const R = g.physics.R; this.body = new Body(g.physics, this, { body: 'kinematic' }, [R.ColliderDesc.cuboid(s / 2, s * 0.45, s / 2).setTranslation(0, 20, 0)]) }
-    this.update = (dt) => this.run(dt); this.run(0)
+    this.update = (dt) => this.run(dt); this.run(0); footingOf(g).perils.push(this)
   }
   private cycle(T: Trap) { const on = this.o.on ?? T.on ?? 0, off = this.o.off ?? T.off ?? 0; return off > 0 ? on + off : 0 }
+  /** How far it is out at a time of its own, 0 to 1. */
+  private stage(t: number) { const T = TRAPS[this.kind], cycle = this.cycle(T); if (!cycle) return 1; const on = this.o.on ?? T.on!, q = t % cycle, w = T.warn ?? 0, off = cycle - on; return this.kind === 'crusher' ? (q < off ? 1 - clamp(q / Math.min(off * 0.7, 1.1)) : clamp((q - off) / 0.13) ** 2) : q < off ? (q < 0.25 ? 1 - q / 0.25 : off - q < w ? 0.18 * Math.min(1, (w - off + q) / 0.1) : 0) : clamp((q - off) / 0.09) }
+  private get pace() { return this.len / Math.max(0.2, this.o.seconds ?? this.len / 3) }
+  /** The place so many metres along its way. */
+  private spot(a: number, out: Vector3) { for (let i = 1; i < this.pts.length; i++) { const l = this.pts[i].distanceTo(this.pts[i - 1]); if (a <= l || i === this.pts.length - 1) return out.lerpVectors(this.pts[i - 1], this.pts[i], l ? clamp(a / l) : 0); a -= l } return out.copy(this.pos) }
+  /** Will it catch somebody here, now or within so many seconds? Computer players ask, and keep away. */
+  hot(x: number, y: number, z: number, r: number, soon: number) {
+    if (!this.armed) return false; const T = TRAPS[this.kind], { o, len } = this, s = o.size ?? T.size; _q.copy(this.quat).invert()
+    for (const q of [0, soon / 2, soon]) { let a = this.walk + this.way * this.pace * q; a = a > len ? 2 * len - a : Math.abs(a); const at = this.spot(a, _v), t = this.t + q; _v.set(x - at.x, y - at.y, z - at.z).applyQuaternion(_q); if (T.reach(_v, 1.5, r + 0.25, this.stage(t), t, s, o) < 0.1) return true } return false
+  }
   private run(dt: number) {
     const T = TRAPS[this.kind], { o, g } = this, s = o.size ?? T.size; if (!this.armed) { this.out = Math.max(0, this.out - dt * 4); T.pose(this.parts, this.out, this.t, s, o); this.burn(); return } this.t += dt; const cycle = this.cycle(T), was = this.out
-    if (cycle) { const on = o.on ?? T.on!, q = this.t % cycle, w = T.warn ?? 0, off = cycle - on; this.out = this.kind === 'crusher' ? (q < off ? 1 - clamp(q / Math.min(off * 0.7, 1.1)) : clamp((q - off) / 0.13) ** 2) : q < off ? (q < 0.25 ? 1 - q / 0.25 : off - q < w ? 0.18 * Math.min(1, (w - off + q) / 0.1) : 0) : clamp((q - off) / 0.09); if (was < 0.5 && this.out >= 0.5 && dt) { (g as any).sfx?.(({ crusher: 'impact_stone', fire: 'flame', laser: 'laser' } as any)[this.kind] ?? 'impact_metal', { at: this, volume: 0.6 }); if (this.kind === 'crusher') (g as any).camera?.shake?.(0.12) } } else this.out = 1
-    if (this.len) { const V = this.len / Math.max(0.2, o.seconds ?? this.len / 3); this.walk += this.way * V * dt; if (this.walk > this.len) { this.walk = this.len; this.way = -1 } else if (this.walk < 0) { this.walk = 0; this.way = 1 } let a = this.walk; for (let i = 1; i < this.pts.length; i++) { const l = this.pts[i].distanceTo(this.pts[i - 1]); if (a <= l || i === this.pts.length - 1) { this.pos.lerpVectors(this.pts[i - 1], this.pts[i], l ? clamp(a / l) : 0); break } a -= l } }
+    if (cycle) { this.out = this.stage(this.t); if (was < 0.5 && this.out >= 0.5 && dt) { (g as any).sfx?.(({ crusher: 'impact_stone', fire: 'flame', laser: 'laser' } as any)[this.kind] ?? 'impact_metal', { at: this, volume: 0.6 }); if (this.kind === 'crusher') (g as any).camera?.shake?.(0.12) } } else this.out = 1
+    if (this.len) { this.walk += this.way * this.pace * dt; if (this.walk > this.len) { this.walk = this.len; this.way = -1 } else if (this.walk < 0) { this.walk = 0; this.way = 1 } this.spot(this.walk, this.pos) }
     T.pose(this.parts, this.out, this.t, s, o); if (this.kind === 'crusher') { const c = this.body!.colliders[0]; c.setTranslationWrtParent({ x: 0, y: 0.05 + (1 - this.out) * 3 + s * 0.45, z: 0 }); g.physics.dirty = true } this.burn()
     for (const e of people(g, o.by ?? 'player')) {
       if (Math.abs(e.pos.x - this.pos.x) > 14 || Math.abs(e.pos.z - this.pos.z) > 14 || e.safe > 0) continue; _v.copy(e.pos).sub(this.pos).applyQuaternion(_q.copy(this.quat).invert()); if (T.reach(_v, e.height ?? 1.7, e.radius ?? 0.35, this.out, this.t, s, o) > 0) continue

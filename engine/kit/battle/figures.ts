@@ -2,6 +2,7 @@
 import { Mesh, MeshBasicMaterial, RingGeometry, Vector3 } from 'three'
 import type { Game } from '../../game'
 import { clamp, dampAngle, toColor, yawOf } from '../../core/math'
+import { lying } from '../../render/lying'
 import type { Ability, BattleEvent, BattleRules, BattleKind, BattleUnit } from './rules'
 import type { Stage } from './stage'
 import { CELL } from './stage'
@@ -26,7 +27,7 @@ export class Figures {
   of(id: number) { return this.all.get(id) }
   private make(u: BattleUnit): Figure {
     const g = this.g, D = this.r.def(u), e = makeFigure(g, D, u.side, this.stage.models, { pos: this.stage.at(u.i).toArray(), rot: this.stage.yaw(u.face) }), hero = u.side === 'hero', R = D.boss ? 0.86 : 0.58, held = [e.opts?.hold, D.hold].flatMap((h: any) => (typeof h === 'string' ? [h] : Object.values(h ?? {}))).join(' ')
-    const ring = new Mesh(new RingGeometry(R - 0.09, R, 40).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: toColor(D.guest ? '#ffffff' : hero ? '#5fc0ff' : '#ff5647'), transparent: true, opacity: 0.95, depthWrite: false, toneMapped: false, fog: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 })); ring.renderOrder = 9; ring.userData.noCollide = true; this.stage.root.add(ring)
+    const ring = new Mesh(new RingGeometry(R - 0.09, R, 40).rotateX(-Math.PI / 2), lying(new MeshBasicMaterial({ color: toColor(D.guest ? '#ffffff' : hero ? '#5fc0ff' : '#ff5647'), opacity: 0.95, fog: false }))); ring.renderOrder = 9; ring.userData.noCollide = true; this.stage.root.add(ring)
     const f: Figure = { e, k: u.k, u, ring, want: this.stage.yaw(u.face), moving: false, gone: false, lies: false, tall: e.height ?? D.tall ?? 1.1, gun: /rifle|sniper|shotgun/.test(held) ? 'rifle' : /pistol/.test(held) ? 'pistol' : /crossbow/.test(held) ? 'cross' : /bow/.test(held) ? 'bow' : '', fx: new Map(), at: new Vector3() }; this.all.set(u.id, f); return f
   }
   /** Makes everybody stand where the rules have them. */
@@ -48,7 +49,7 @@ export class Figures {
   private async tween(o: any, to: any, s: number, how: any = {}) { if (!this.speed || this.skipping) { if (how.step) how.step(1); else Object.assign(o, to); return } await this.g.tween(o, to, s / this.speed, how) }
   private hitAt(f: Figure, name: string, speed: number) { try { return Math.min(0.75, (f.e.timing?.(name).hit ?? 0.35) / speed) } catch { return 0.3 } }
   tick(dt: number) {
-    for (const f of this.all.values()) { if (f.gone) continue; f.e.yaw = dampAngle(f.e.yaw, f.want, 16, dt); if (!f.moving) f.e.vel?.set?.(0, 0, 0); f.ring.position.set(f.e.pos.x, this.floor(f) + 0.05, f.e.pos.z); (f.ring.material as MeshBasicMaterial).opacity = f.u.side === 'hero' && !f.u.act && f.u.left < 1 ? 0.3 : 0.95; if (f.k && this.r.kinds[f.k]?.model === 'model:turret') { const t = this.r.unit(f.u.id); void t } }
+    for (const f of this.all.values()) { if (f.gone) continue; f.e.yaw = dampAngle(f.e.yaw, f.want, 16, dt); if (!f.moving) f.e.vel?.set?.(0, 0, 0); f.ring.position.set(f.e.pos.x, this.floor(f) + 0.02, f.e.pos.z); (f.ring.material as MeshBasicMaterial).opacity = f.u.side === 'hero' && !f.u.act && f.u.left < 1 ? 0.3 : 0.95; if (f.k && this.r.kinds[f.k]?.model === 'model:turret') { const t = this.r.unit(f.u.id); void t } }
   }
   private floor(f: Figure) { const i = this.stage.cellAt(f.e.pos.x, f.e.pos.z); return i >= 0 ? Math.min(this.stage.y(i), f.e.pos.y + 0.02) : f.e.pos.y }
   /** Ends what is being played, at once. */
@@ -105,7 +106,7 @@ export class Figures {
         case 'swap': { const o = this.all.get(e.b), x = f; if (x && o) { fx('teleport', x.e.pos); fx('teleport', o.e.pos); sfx('teleport', x.e.pos); await this.wait(0.15); st.at(e.i!, 0, x.e.pos); st.at(e.from, 0, o.e.pos); await this.wait(0.15) } break }
         case 'spawn': { const u = r.unit(e.id!); if (!u || u.dead) break; const q = this.all.get(u.id) ?? this.make(u); st.at(u.i, 0, q.e.pos); q.e.visible = true; q.ring.visible = true; c.look(q.e.pos); fx(e.by ? 'summon' : 'appear', q.e.pos, { scale: 0.8 }); this.move(q, 'jump'); await this.wait(0.25); break }
         case 'exit': if (f) { fx('vanish', f.e); sfx('checkpoint', f.e.pos); f.gone = true; f.e.visible = f.ring.visible = false; c.pop(e.id!, text`Through!` /* over a fighter who got to the other side */, 'good'); await this.wait(0.3) } break
-        case 'mark': if (f) { const ab = r.abilities[e.ab]; f.want = yawOf(st.x(e.i!) - f.e.pos.x, st.z(e.i!) - f.e.pos.z); c.look(_a.copy(f.e.pos).lerp(st.at(e.i!), 0.4).clone()); this.move(f, 'roar', { speed: 1.4 }); c.pop(e.id!, text`${ab.label}: next turn!` /* a blow that is announced */, 'foe'); sfx('alarm', f.e.pos, { volume: 0.35 }); st.region('warn', r.S.marks.flatMap((m) => (r.live(r.unit(m.by)) ? m.cells : [])), { color: '#ff3a2a', fill: 0.5, stripes: true, pulse: true, lift: 3 }); await this.wait(0.55) } break
+        case 'mark': if (f) { const ab = r.abilities[e.ab]; f.want = yawOf(st.x(e.i!) - f.e.pos.x, st.z(e.i!) - f.e.pos.z); c.look(_a.copy(f.e.pos).lerp(st.at(e.i!), 0.4).clone()); this.move(f, 'roar', { speed: 1.4 }); c.pop(e.id!, text`${ab.label}: next turn!` /* a blow that is announced */, 'foe'); sfx('alarm', f.e.pos, { volume: 0.35 }); st.region('warn', r.S.marks.flatMap((m) => (r.live(r.unit(m.by)) ? m.cells : [])), { color: '#ff3a2a', fill: 0.34, stripes: true, pulse: true, lift: 3 }); await this.wait(0.55) } break
         case 'wave': c.banner(text`More of them!` /* more foes come */, e.text ?? '', true); sfx('horn'); await this.wait(0.8); break
         case 'boom': { const at = st.at(e.i!, 0.4); fx('explosion', at, { scale: 1.3 }); c.look(at, true); g.shake(0.6); const had = st.drop(e.i!); void had; await this.wait(0.2); break }
         case 'tree': { const x: any = st.drop(e.i!, true), w = Math.PI * 2 * e.d / r.dirs; if (x && !quiet) { x.scale.y = 1; sfx('break_wood', x.pos); const ax = new Vector3(Math.cos(w), 0, Math.sin(w)); await this.tween({ k: 0 }, { k: 1 }, 0.5, { ease: 'in', step: (k: number) => { x.quat.setFromAxisAngle(ax, k * 1.5) } }); g.shake(0.45); for (const i of e.cells) fx('dust', st.at(i), { scale: 1.3 }); sfx('impact_wood', x.pos); await this.wait(0.12) } x?.remove(); break }

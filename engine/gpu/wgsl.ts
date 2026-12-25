@@ -5,15 +5,19 @@ import { fail, suggest } from '../core/errors'
 
 /** Switches for #if, and what stands for $NAME. */
 export type Flags = Record<string, boolean | number | string>
-/** A value of a shader. as: what kind of picture is to come, where there is none yet and it will not be a flat one. */
-export type Uniform = { value: any; as?: 'cube' | 'block' | 'layers' | 'depth' }
+/** A value of a shader. as: what kind of picture is to come, where there is none yet and it will not be a flat one. mip: only this one of its smaller copies, for a Work that makes the others from it. */
+export type Uniform = { value: any; as?: 'cube' | 'block' | 'layers' | 'depth'; mip?: number }
 /** Those kinds in WGSL. */
 export const KINDS = { cube: 'texture_cube<f32>', block: 'texture_3d<f32>', layers: 'texture_2d_array<f32>', depth: 'texture_depth_2d' }
 export type Uniforms = Record<string, Uniform>
 
-const PARTS = new Map<string, string>()
-/** Adds a part to the library that shaders can #include. A part may include others; each is taken once, before whoever needs it. */
-export function part(name: string, code: string) { PARTS.set(name, code) }
+/** The library: each part, and the switches it asks for. */
+const PARTS = new Map<string, { code: string; asks: string[] }>()
+/** Adds a part to the library that shaders can #include. A part may include others; each is taken once. */
+export function part(name: string, code: string) {
+  PARTS.set(name, { code, asks: [...new Set([...code.matchAll(/^\s*#(?:if|elif)\s+(.*)$/gm)].flatMap((m) => m[1].match(/[A-Za-z_]\w*/g) ?? []).concat([...code.matchAll(/\$([A-Z]\w*)/g)].map((m) => m[1])))] })
+  made.clear()
+}
 
 /** The value of a condition: names of flags, numbers, ! && || ( ) and comparisons. */
 function truth(text: string, flags: Flags, where: string): number {
@@ -23,27 +27,69 @@ function truth(text: string, flags: Flags, where: string): number {
   const and = (): number => { let a = cmp(); while (t[i] === '&&') { i++; const b = cmp(); a = a && b } return a }, or = (): number => { let a = and(); while (t[i] === '||') { i++; const b = and(); a = a || b } return a }
   return or()
 }
-/** Resolves #include, #if and $NAME. */
-export function resolve(code: string, flags: Flags, where: string, seen = new Set<string>()): string {
-  const out: string[] = [], on: { now: boolean; done: boolean }[] = []
+/** Resolves #if and $NAME. Which parts it wants to have included goes into wants. */
+function settle(code: string, flags: Flags, where: string, wants: string[]): string {
+  const out: string[] = [], on: { now: boolean; done: boolean }[] = []; let now = true
   for (const line of code.split('\n')) {
     const m = /^\s*#(\w+)\s*(.*?)\s*$/.exec(line)
-    if (!m) { if (on.every((x) => x.now)) out.push(line.includes('$') ? line.replace(/\$([A-Z]\w*)/g, (_, k) => k in flags ? String(flags[k]) : fail(`${where}: $${k} has no value.`, `Give it in flags: { ${k}: 1 }.`)) : line); continue }
+    if (!m) { if (now) out.push(line.includes('$') ? line.replace(/\$([A-Z]\w*)/g, (_, k) => k in flags ? String(flags[k]) : fail(`${where}: $${k} has no value.`, `Give it in flags: { ${k}: 1 }.`)) : line); continue }
     const [, k, rest] = m, top = on[on.length - 1], live = on.slice(0, -1).every((x) => x.now)
-    if (k === 'if') { const v = on.every((x) => x.now) && !!truth(rest, flags, where); on.push({ now: v, done: v }) }
+    if (k === 'if') { const v = now && !!truth(rest, flags, where); on.push({ now: v, done: v }) }
     else if (k === 'elif' && top) { top.now = live && !top.done && !!truth(rest, flags, where); top.done ||= top.now }
     else if (k === 'else' && top) { top.now = live && !top.done; top.done = true }
     else if (k === 'endif' && top) on.pop()
-    else if (k === 'include') { if (on.every((x) => x.now)) for (const n of rest.split(/[\s,]+/).filter(Boolean)) { if (seen.has(n)) continue; seen.add(n); out.push(resolve(PARTS.get(n) ?? fail(`${where}: there is no shader part "${n}".`, suggest(n, [...PARTS.keys()])), flags, `shader part ${n}`, seen)) } }
+    else if (k === 'include') { if (now) wants.push(...rest.split(/[\s,]+/).filter(Boolean)) }
     else fail(`${where}: "#${k}" is not understood.`, 'Use #include, #if, #elif, #else and #endif, each on a line of its own.')
+    now = on.every((x) => x.now)
   }
   if (on.length) fail(`${where}: an #if has no #endif.`, 'Close every #if.')
   return out.join('\n')
 }
 
+/** What stands for itself in a shader: a function, a struct, a value, a binding; and the words in it that may mean another one. */
+interface Piece { name: string; text: string; words: string[]; /** The card begins here. */ start: boolean }
+interface Made { text: string; wants: string[]; pieces: Piece[] }
+/** Parts with their switches set, taken apart. Most shaders set them alike, so nearly all of this is done once. */ const made = new Map<string, Made>()
+/** Words that nobody can give to something of their own. */ const PLAIN = /^(let|var|const|return|if|else|for|while|loop|break|continue|discard|switch|case|default|fn|struct|true|false)$/
+function takeApart(text: string): Piece[] {
+  const l: Piece[] = [], t = text.replace(/\/\/.*|\/\*[\s\S]*?\*\//g, '').replace(/\s*\n\s*/g, '\n'), end = /[{};]/g, words = (x: string) => [...new Set(x.match(/[A-Za-z_]\w*/g))].filter((w) => !PLAIN.test(w)); let deep = 0, from = 0
+  for (let m; (m = end.exec(t));) {
+    if (m[0] === '{') { deep++; continue } if (m[0] === '}') deep--; if (deep) continue; const one = t.slice(from, m.index + 1).trim(); from = m.index + 1; if (one === ';') continue
+    l.push({ name: /^(?:@\w+(?:\([^)]*\))?\s*)*(?:fn|struct|alias|const|override|var(?:<[^>]*>)?)\s+(\w+)/.exec(one)?.[1] ?? '', text: one, words: words(one), start: /^(@\w+(\([^)]*\))?\s*)*@(vertex|fragment|compute)\b/.test(one) })
+  }
+  const rest = t.slice(from).trim(); if (rest) l.push({ name: '', text: rest, words: words(rest), start: false }); return l
+}
+function partOf(name: string, flags: Flags, where: string): Made {
+  const p = PARTS.get(name) ?? fail(`${where}: there is no shader part "${name}".`, suggest(name, [...PARTS.keys()])); let key = name; for (const k of p.asks) key += `|${flags[k] ?? ''}`
+  let r = made.get(key); if (!r) { const wants: string[] = [], text = settle(p.code, flags, `shader part ${name}`, wants); made.set(key, r = { text, wants, pieces: takeApart(text) }) } return r
+}
+/** Goes through all parts that these want, each once, before whoever needs it. */
+const visit = (wants: string[], flags: Flags, where: string, take: (r: Made) => void, seen = new Set<string>()) => { for (const n of wants) if (!seen.has(n)) { seen.add(n); const r = partOf(n, flags, where); visit(r.wants, flags, `shader part ${n}`, take, seen); take(r) } }
+/** Resolves #include, #if and $NAME in some lines. */
+export function resolve(code: string, flags: Flags, where: string): string { const wants: string[] = [], own = settle(code, flags, where, wants), all: string[] = []; visit(wants, flags, where, (r) => all.push(r.text)); return [...all, own].join('\n') }
+/**
+ * The finished text of a shader, with nothing in it that is never reached from where the card begins. The browser reads every shader anew at every start of a game, one after the other and longer
+ * than one would think; and shaders that differ only in what they do not use become the same.
+ */
+export function finish(code: string, flags: Flags, where: string): string {
+  const wants: string[] = [], own = takeApart(settle(code, flags, where, wants)), all: Piece[] = [], by = new Map<string, Piece[]>(); visit(wants, flags, where, (r) => { all.push(...r.pieces) }); all.push(...own)
+  for (const p of all) if (p.name) { const l = by.get(p.name); if (l) l.push(p); else by.set(p.name, [p]) }
+  const reached = new Set<Piece>(), next = all.filter((p) => p.start || !p.name); for (let p; (p = next.pop());) { if (reached.has(p)) continue; reached.add(p); for (const w of p.words) { const l = by.get(w); if (l) for (const q of l) if (!reached.has(q)) next.push(q) } }
+  const first = all.filter((p) => !p.name && reached.has(p)) /* directives come before all else */; return [...first, ...all.filter((p) => p.name && reached.has(p))].map((p) => p.text).join('\n')
+}
+
 /** A shader's text together with every part it includes, whatever the switches say: for finding out which names it uses. */
 export function everything(code: string, seen = new Set<string>()): string {
-  let all = code; for (const m of code.matchAll(/^\s*#include\s+(.*?)\s*$/gm)) for (const n of m[1].split(/[\s,]+/)) if (n && !seen.has(n)) { seen.add(n); all += '\n' + everything(PARTS.get(n) ?? '', seen) } return all
+  let all = code; for (const m of code.matchAll(/^\s*#include\s+(.*?)\s*$/gm)) for (const n of m[1].split(/[\s,]+/)) if (n && !seen.has(n)) { seen.add(n); all += '\n' + everything(PARTS.get(n)?.code ?? '', seen) } return all
+}
+
+const functions = (text: string) => [...text.matchAll(/\bfn\s+(\w+)\s*\(/g)].map((m) => m[1])
+/** Names of the functions that a text gets from the library. */
+export const lent = (code: string) => functions(everything(code).slice(code.length))
+/** Whoever writes shaders has a turn, a lum and a hash21 of their own. Where one of these names is taken, theirs gets a tail, and in their pieces theirs is meant. */
+export function apart<T extends object>(pieces: T, taken: Set<string>, tail: string): T {
+  const all = Object.entries(pieces).filter(([, t]) => typeof t === 'string') as [string, string][], mine = all.flatMap(([, t]) => functions(t)), twice = mine.filter((n) => taken.has(n)); for (const n of mine) taken.add(n); if (!twice.length) return pieces
+  const own = new RegExp(`(?<![\\w.])(${twice.join('|')})(?=\\s*\\()`, 'g'); return { ...pieces, ...Object.fromEntries(all.map(([k, t]) => [k, t.replace(own, `$1${tail}`)])) }
 }
 
 // ---- values ----

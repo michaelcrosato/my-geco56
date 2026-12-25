@@ -97,8 +97,14 @@ export class Packer {
   /** What pictures of a kind become on this card. Nothing if it knows none of the ways. */
   format(kind: Kind, srgb: boolean): GPUTextureFormat | undefined { if (kind === 'normal') return this.bc ? 'bc5-rg-unorm' : this.eac ? 'eac-rg11unorm' : undefined; return this.bc ? srgb ? 'bc7-rgba-unorm-srgb' : 'bc7-rgba-unorm' : this.mobile ? srgb ? 'astc-4x4-unorm-srgb' : 'astc-4x4-unorm' : undefined }
   private pipe(f: string): GPUComputePipeline {
-    const key = f.slice(0, 4); let p = this.pipes.get(key); if (p) return p; const module = this.device.createShaderModule({ label: `pack ${key}`, code: key === 'bc7-' ? BC7 : key === 'bc5-' ? BC5 : key === 'astc' ? ASTC : EAC })
-    this.pipes.set(key, p = this.device.createComputePipeline({ label: `pack ${key}`, layout: 'auto', compute: { module, entryPoint: 'pack' } })); return p
+    const key = f.slice(0, 4); let p = this.pipes.get(key); if (!p) this.pipes.set(key, p = this.device.createComputePipeline(this.about(key))); return p
+  }
+  private about(key: string): GPUComputePipelineDescriptor { return { label: `pack ${key}`, layout: 'auto', compute: { module: this.device.createShaderModule({ label: `pack ${key}`, code: key === 'bc7-' ? BC7 : key === 'bc5-' ? BC5 : key === 'astc' ? ASTC : EAC }), entryPoint: 'pack' } } }
+  private readonly asked = new Set<string>()
+  /** Is the shader there that packs such pictures? If not it is translated from now on, while nobody waits for it. */
+  there(kind: Kind) {
+    const key = this.format(kind, false)!.slice(0, 4); if (this.pipes.has(key)) return true
+    if (!this.asked.has(key)) { this.asked.add(key); void this.device.createComputePipelineAsync(this.about(key)).then((p) => { if (!this.pipes.has(key)) this.pipes.set(key, p) }, () => { /* then it is made on the spot, and says what is wrong */ }) } return false
   }
   /** Packs a picture with all its layers and smaller copies. from is made of rgba8unorm, however its colours are meant. seen: how shaders look at it. */
   pack(from: GPUTexture, kind: Kind, srgb: boolean, seen: GPUTextureViewDimension): GPUTexture | undefined {

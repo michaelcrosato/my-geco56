@@ -82,7 +82,7 @@ export class Session {
   /** How often a machine was found to differ, where it was first, and how often this one played the scene again. */ differed = 0; differ?: { step: number; peer: string }; mended = 0
 
   // time
-  private last = performance.now(); private due = 0; private alpha = 1; private busy = false; private rate = 1; private did = 0; private should = 0; private holdUntil = 0
+  private last = performance.now(); private due = 0; private alpha = 1; private shown = 0; private busy = false; private rate = 1; private did = 0; private should = 0; private holdUntil = 0
   private starting?: SceneStart; private entering?: SceneStart
   /** Places that will be ours later in this scene. Someone who comes late builds it knowing which character to look at. */ private places: number[] = []
   // input
@@ -168,7 +168,7 @@ export class Session {
   }
 
   // ---- time ----
-  /** Runs the steps that are due. Takes the place of the game's own way while a session is on. */
+  /** Runs the steps that are due. Takes the place of the game's own way while a session is on. Gives how far the picture is between two steps, or -1 for no picture: whoever has minutes to catch up on spends the time on those. */
   async advance(): Promise<number> {
     if (this.busy) return this.alpha
     this.busy = true; const t = performance.now(), real = Math.min(0.25, (t - this.last) / 1000); this.last = t
@@ -178,7 +178,7 @@ export class Session {
       else if (this.leads) await this.leadSteps(real, t)
       else await this.followSteps(real, t)
     } catch (e) { report(e, 'online play') }
-    this.busy = false; return this.alpha
+    this.busy = false; if (this.catching) { if (t - this.shown < 500) return -1; this.shown = t } return this.alpha
   }
   /** Names of those whose machines are still building the scene; the game starts when all are ready. */
   get waitingFor(): string[] {

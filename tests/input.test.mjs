@@ -4,10 +4,10 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { build } from 'esbuild'
+import { esbuild as build } from '../tools/bundle.mjs'
 import { play } from './harness.mjs'
 import { ROOT } from '../tools/build.mjs'
-import { patience } from '../tools/browser.mjs'
+import { browser, patience, unseen } from '../tools/browser.mjs'
 
 /** Loads an engine file into node, for parts that need no page. */
 const load = async (file) => {
@@ -174,7 +174,7 @@ test('pointing with the mouse: what is under it, clicks, dragging the map, zoomi
 test('pointing with fingers: taps beside small things, long touch, pinch, two fingers turning', async () => {
   const s = await start(`{ pointer: true, build: true }`, { code: TABLE(), device: 'phone' }), t = await fingers(s); await steps(s, 3)
   const [x, y] = await where(s, [0, 0.75, 0]); await s.page.touchscreen.tap(x + 20, y - 12); await steps(s, 4); assert.deepEqual(await s.eval((g) => g.state.clicks.splice(0)), ['a Player 1'], 'a near miss of a thumb')
-  await log(s); await t.down(1, 400, 120); await steps(s, 1); await s.page.waitForTimeout(560); await steps(s, 1); await steps(s, 3); assert.deepEqual(await log(s), ['down', 'up', 'alt']); await t.up(1); await steps(s, 2); assert.deepEqual(await log(s), [], 'lifting after a long touch is not a tap')
+  await log(s); await t.down(1, 400, 120); await steps(s, 1); await s.page.waitForTimeout(560); for (let i = 0; i < 6; i++) await steps(s, 1); assert.deepEqual(await log(s), ['down', 'up', 'alt']); await t.up(1); await steps(s, 2); assert.deepEqual(await log(s), [], 'lifting after a long touch is not a tap')
   const d0 = await s.eval((g) => g.camera.distance); await t.down(1, 380, 200); await steps(s, 1); await t.down(2, 460, 200); await steps(s, 1); for (let i = 1; i <= 6; i++) { await t.moves([[1, 380 - i * 8, 200], [2, 460 + i * 8, 200]]); await steps(s, 1) } await s.run(0.5); const d1 = await s.eval((g) => g.camera.distance); near(d1 / d0, 80 / 176, 0.06, 'spreading by 2.2 comes 2.2 times closer')
   await s.eval((g) => { g.state.turn = 0 }); for (let i = 1; i <= 5; i++) { const a = i * 0.12; await t.moves([[1, 420 - Math.cos(a) * 88, 200 - Math.sin(a) * 88], [2, 420 + Math.cos(a) * 88, 200 + Math.sin(a) * 88]]); await steps(s, 1) } near(await s.eval((g) => g.state.turn), 0.6, 0.05); await t.up(1); await t.up(2); await steps(s, 3); assert.deepEqual((await log(s)).filter((l) => l === 'tap'), []); await fine(s)
 })
@@ -244,6 +244,15 @@ test('seen from above, mouse, right stick and right thumb all aim around the her
   const a = await f.eval((g) => [g.input.pointer.active, g.input.down('fire'), ...g.input.pointer.ground.toArray()]); assert.deepEqual(a.slice(0, 2), [true, true]); assert.ok(a[4] > 2 && Math.abs(a[2]) < 1.5, `up is +Z: ${a}`); await t.up(1); await steps(f, 2); assert.equal(await f.eval((g) => g.input.pointer.active), true, 'still aimed on the step it lets go'); await fine(f)
 })
 
+test('going back on a phone opens the pause menu and closes it again; on a computer the page is left alone', async () => {
+  const s = await start(`{ jump: true }`), url = s.page.url(), b = await browser()
+  for (const [phone, steps] of [[true, [true, false, true]], [false, []]]) {
+    const ctx = await b.newContext(phone ? { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true } : {}), p = await ctx.newPage(); await unseen(p); await p.goto(url); await p.waitForFunction(() => window.__geco?.ready, null, { timeout: await patience(30000) })
+    const before = await p.evaluate(() => history.length); await p.evaluate(() => { window.__geco.g.go('play') }); await p.waitForFunction(() => window.__geco.g.sceneName === 'play' && window.__geco.g.time > 0.1, null, { timeout: await patience(30000) })
+    assert.equal(await p.evaluate(() => history.length) - before, phone ? 1 : 0); for (const paused of steps) { await p.evaluate(() => { history.back() }); await p.waitForFunction((x) => window.__geco.g.paused === x, paused, { timeout: await patience(10000) }) } await ctx.close()
+  }
+  await s.close()
+})
 test('several players at one machine: controllers first, then halves of the keyboard; views are split', async () => {
   const code = `g.plane({ size: 60, mat: 'olive' }); g.state.cams = g.players.map((p: any) => { const e = g.add(new THREE.Object3D(), { pos: [p.index * 4, 0, 0] }); p.entity = e; p.camera.follow(e, 'third'); return p.view })`
   const s = await start(`['jump', 'attack']`, { code, config: `players: { min: 3, max: 3, split: true }` }), pad = await pads(s), k = s.page.keyboard; await steps(s, 2)
@@ -356,7 +365,7 @@ test('tapToWalk: a finger or a click sends the hero round walls, uses and fights
 test('tapToWalk with the mouse: click, hold to be led, keys take over; attack moves to a key; scripts can tap; from the side it goes along its line', async () => {
   const s = await start(`{ jump: true, attack: true, interact: true, tapToWalk: true }`, { code: TAPS() }), m = s.page.mouse, x = () => s.eval((g) => g.state.hero.pos.toArray()); await steps(s, 5)
   assert.ok(await s.eval((g) => !g.inputs.actions.some((a) => a.keys.includes('mouse0')) && g.inputs.actions.find((a) => a.name === 'attack').keys.length > 0))
-  await m.move(...await aim(s, [2, 0])); await m.down(); await steps(s, 2); await m.up(); await steps(s, 60); near((await x())[0], 2, 0.45, 'clicked'); await m.down(); await steps(s, 40); await m.move(...await aim(s, [-3, 0])); await steps(s, 90); await m.up(); near((await x())[0], -3, 0.8, 'led'); await steps(s, 60)
+  await m.move(...await aim(s, [2, 0])); await m.down(); await m.up() /* at once: a busy machine must not make a click a long press */; await steps(s, 60); near((await x())[0], 2, 0.45, 'clicked'); await m.down(); await steps(s, 40); await m.move(...await aim(s, [-3, 0])); await steps(s, 90); await m.up(); near((await x())[0], -3, 0.8, 'led'); await steps(s, 60)
   await s.eval((g) => g.input.set({ point: [0, 0, 1], tap: true })); await steps(s, 90); const p = await x(); near(p[0], 0, 0.4, 'by script'); near(p[2], 1, 0.4); await s.eval((g) => g.input.free()); await fine(s)
   const f = await start(`{ jump: true, interact: true, tapToWalk: true }`, { code: TAPS(`'side'`).replace('[0, 1, 3]', '[0, 1, 9]') }); await steps(f, 5); await f.eval((g) => g.input.set({ point: [4, 0, 0], tap: true })); await steps(f, 90); near(await f.eval((g) => g.state.hero.pos.x), 4, 0.5, 'along the line'); await fine(f)
 })

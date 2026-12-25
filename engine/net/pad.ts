@@ -1,4 +1,4 @@
-// Phones as controllers. The big screen opens a small room of its own; a phone that opens the same page with #pad=CODE does not run
+// Phones as controllers for one shared screen. The computer opens a small room of its own; a phone that opens the same page with #pad=CODE does not run
 // the game but shows its touch controls, and sends what the thumbs do. In menus it shows arrows, OK and Back instead.
 import { iconSvg } from '../ui/icons'
 import { FRAME_BYTES, type Player } from '../input/input'
@@ -19,7 +19,7 @@ export const listed = () => document.getElementById('geco-manifest')?.textConten
 const talk = (o: any) => new Writer().u8(TALK).json(o).done(), wrap = (a: number) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2))
 
 interface Phone { id: string; name: string; n: number; feed: Feed; yaw: number; pitch: number; fresh: boolean; told: string }
-/** The side of the big screen. */
+/** The side of the shared screen. */
 export class PadHost {
   readonly phones = new Map<string, Phone>(); private room: Room; private t = 0
   constructor(readonly net: Net, setup: RoomSetup, private changed: () => void) {
@@ -96,10 +96,11 @@ export function runPad(net: Net, setup: RoomSetup) {
   Object.defineProperty(g.tool, 'scene', { value: 'pad', configurable: true, enumerable: false })
   const follow = () => { if (look) g.camera.follow([0, 0, 0], { mode: 'third', collide: false }); else g.camera.look([0, 2, -5], [0, 0, 0]) }
   g.inputs.source = (local) => {
-    const t = performance.now(); if (room?.status !== 'open') return local
-    mine.push(local[0].slice()); seq++; while (mine.length > 240) mine.shift(); /* four seconds: a phone that stutters must not lose a press */ const gap = room.lines.get(room.host)?.gap ?? 0; if (t - sentAt < gap) return local
+    const t = performance.now(), open = room?.status === 'open'; if (!open && !seq) return local; mine.push(local[0].slice()); seq++; while (mine.length > 240) mine.shift() /* four seconds: a phone that stutters, or whose line is down for a moment, must not lose a press */
+    if (!open) return local; const gap = room.lines.get(room.host)?.gap ?? 0; if (t - sentAt < gap) return local
     sentAt = t; while (mine.length > 1 && seq - mine.length < got) mine.shift(); const w = new Writer(256).u8(INPUT).num(seq - mine.length + 1).num(mine.length); let was: Uint8Array = new Uint8Array(FRAME_BYTES); for (const f of mine) { putChange(w, was, f); was = f } room.send(room.host, w.done(), false); return local
   }
+  net.phone = () => `${room?.status} by ${room?.lines.get(room.host)?.kind}, ${seq} steps told, ${got} heard, ${mine.length} kept`
   const start = () => {
     room = new Room(`${sourceOf(g.config.title)}/pads`, { id: newId(), name: net.name, seats: 1, pad: true }, setup, {
       change: say, hello: () => ({}), closed: () => false, joined() {}, left() {}, led() {},

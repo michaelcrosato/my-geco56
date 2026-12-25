@@ -5,7 +5,7 @@ import { check, fail, guard, report, reports, setReportClock, suggest, warn, leg
 import { Rng, fxRng, toVec, type Place, type Tint } from './core/math'
 import { Assets } from './core/assets'
 import { makeSave } from './core/save'
-import { loading, type SceneChangeOptions } from './core/loading'
+import { loading, mark, type SceneChangeOptions } from './core/loading'
 import { giveBack } from './render/spent'
 import { openCard } from './gpu/card'
 import type { BodyOptions } from './physics/physics'
@@ -107,7 +107,7 @@ export class Game {
   readonly entities: Entity[] = []
   private byTag = new Map<string, Set<Entity>>()
   private listeners = new Map<string, { a?: string | Entity; b?: string | Entity; fn: (...x: any[]) => void }[]>()
-  private updates: ((dt: number) => void)[] = []; private frames: ((dt: number) => void)[] = []; private ends: (() => void)[] = []
+  private updates: ((dt: number) => void)[] = []; private frames: ((dt: number) => void)[] = []; private ends: (() => void)[] = []; /** @internal While plugins are installed: what they listen to stays when a scene ends. */ installing = false; private stays = new Set<unknown>()
   private next: { name: string; params: any; at: number; /** By the clock on the wall: when it comes at the latest, whatever holds the game. */ due: number; still?: boolean } | null = null
   private inTick = false
   /** The seed of the current scene. */
@@ -125,9 +125,9 @@ export class Game {
   /** Seconds since the scene started, in game time. */
   get time() { return this.clock.time }
   /** Runs fn once, some seconds from now. */
-  after(seconds: number, fn: () => void): Handle { return this.clock.after(seconds, fn) }
+  after(seconds: number, fn: () => void): Handle { return this.clock.after(seconds, fn, true) }
   /** Runs fn again and again, every so many seconds. */
-  every(seconds: number, fn: () => void): Handle { return this.clock.every(seconds, fn) }
+  every(seconds: number, fn: () => void): Handle { return this.clock.every(seconds, fn, true) }
   /** For async code: await g.wait(1). */
   wait(seconds: number) { return this.clock.wait(seconds) }
   /** For async code: await g.until(() => door.open). */
@@ -135,11 +135,11 @@ export class Game {
   /** Changes numbers, vectors and colours smoothly: g.tween(door.pos, { y: 3 }, 0.5). Can be awaited. */
   tween(obj: any, to: Record<string, any>, seconds: number, o?: TweenOptions) { return this.clock.tween(obj, to, seconds, check(o, 'TweenOptions', 'g.tween') ?? {}) }
   /** Runs fn on every step (60 per second) until the scene ends. Game rules go here. */
-  update(fn: (dt: number) => void) { this.updates.push(fn); return () => { const i = this.updates.indexOf(fn); if (i >= 0) this.updates.splice(i, 1) } }
+  update(fn: (dt: number) => void) { this.updates.push(fn); if (this.installing) this.stays.add(fn); return () => { const i = this.updates.indexOf(fn); if (i >= 0) this.updates.splice(i, 1) } }
   /** Runs fn on every drawn frame until the scene ends. Only for looks: never change the game here. */
-  frame(fn: (dt: number) => void) { this.frames.push(fn); return () => { const i = this.frames.indexOf(fn); if (i >= 0) this.frames.splice(i, 1) } }
+  frame(fn: (dt: number) => void) { this.frames.push(fn); if (this.installing) this.stays.add(fn); return () => { const i = this.frames.indexOf(fn); if (i >= 0) this.frames.splice(i, 1) } }
   /** Runs fn when the scene ends, to clean up things you made outside the engine. */
-  onEnd(fn: () => void) { this.ends.push(fn) }
+  onEnd(fn: () => void) { this.ends.push(fn); if (this.installing) this.stays.add(fn) }
 
   // ---- chance ----
   /** A random number from a to b. Same seed, same numbers. */
@@ -163,7 +163,7 @@ export class Game {
     if (sfx) g.sfx = () => sfx(false); if (fx) g.fx = Object.assign((name: string, _: unknown, o?: object) => fx(name, [0, -9e3, 0], { ...o, sfx: false, light: false, shake: false }), fx)
     try {
       const given = make(), own = [given].flat(3).map((x: any) => x?._ob ?? x).filter((x) => x?.isObject3D) as Object3D[]
-      return this.render?.pipeline.foresee([...new Set([...this.entities.slice(n).filter((e) => !e.parent).map((e) => e._ob), ...this.scene.children.filter((o) => !there.has(o)), ...own])], this.render.rigs[0].three) ?? Promise.resolve()
+      return this.render?.pipeline.foresee([...new Set([...this.entities.slice(n).filter((e) => !e.parent).map((e) => e._ob), ...this.scene.children.filter((o) => !there.has(o)), ...own, ...g.batches?.unseen() ?? [], ...g.herd?.unseen() ?? []])], this.render.rigs[0].three) ?? Promise.resolve()
     } finally {
       for (const e of this.entities.slice(n)) this._remove(e, true); for (const o of [...this.scene.children]) if (!there.has(o)) this.scene.remove(o)
       lists.forEach((l, i) => { l.length = long[i] }); this.rng.state = dice; forget(); g.sfx = sfx; g.fx = fx
@@ -186,8 +186,8 @@ export class Game {
   count(tag: string) { return this.all(tag).length }
   /** Living entities with a tag within a distance, nearest first. */
   near(at: Place, radius: number, tag: string, except?: any): any[] {
-    const p = toVec(at, new Vector3()), r2 = radius * radius
-    return this.all(tag).filter((e) => e !== except && e.pos.distanceToSquared(p) <= r2).sort((a, b) => a.pos.distanceToSquared(p) - b.pos.distanceToSquared(p))
+    const p = toVec(at, new Vector3()), r2 = radius * radius, far = (e: any) => (e.parent ? e.place : e.pos).distanceToSquared(p)
+    return this.all(tag).filter((e) => e !== except && far(e) <= r2).sort((a, b) => far(a) - far(b))
   }
   /** The nearest living entity with a tag, within a distance. */
   nearest(at: Place, tag: string, radius = Infinity, except?: any): any | undefined { return this.near(at, radius, tag, except)[0] }
@@ -201,8 +201,8 @@ export class Game {
     if (typeof fn !== 'function') fail(`g.on('${event}', …) was given no function.`, `Example: g.on('touch', 'player', 'coin', (player, coin) => …).`)
     if (rest.length) misheard(event, 'g.on')
     const l = { a: rest[0], b: rest[1], fn }
-    let list = this.listeners.get(event); if (!list) this.listeners.set(event, list = []); list.push(l)
-    return () => { const i = list!.indexOf(l); if (i >= 0) list!.splice(i, 1) }
+    let list = this.listeners.get(event); if (!list) this.listeners.set(event, list = []); list.push(l); if (this.installing) this.stays.add(l)
+    return () => { const now = this.listeners.get(event), i = now?.indexOf(l) ?? -1; if (i >= 0) now!.splice(i, 1) }
   }
   /** Sends an event of your own: g.emit('wave', 3). Listen with g.on('wave', (n) => …). */
   emit(event: string, ...data: any[]) { for (const l of [...this.listeners.get(event) ?? []]) guard(`g.on('${event}')`, () => l.fn(...data)) }
@@ -235,7 +235,7 @@ export class Game {
   private sceneNamed(name: string, where = 'There'): SceneFn { const all = this.sceneTable(); return all[name] ?? fail(`${where} is no scene called "${name}".`, suggest(name, Object.keys(all)) || 'Add it to scenes in game({ scenes: { … } }).') }
   /** @internal */ sceneTable(): Record<string, SceneFn> { return { ...this.builtin, ...(this.config.play ? { play: this.config.play } : {}), ...this.config.scenes } }
   /** @internal scenes supplied by plugins, such as the title screen */ builtin: Record<string, SceneFn> = {}
-  /** @internal Set while playing online: runs the steps that are due, in time with the other machines, and returns how far the picture is between the last two (0..1). */ pace?: (real: number) => Promise<number>
+  /** @internal Set while playing online: runs the steps that are due, in time with the other machines, and returns how far the picture is between the last two (0..1), or less than 0 for no picture this time. */ pace?: (real: number) => Promise<number>
 
   private byOrder?: Plugin[]
   /** @internal */ hook(name: keyof Plugin, ...args: any[]) { for (const p of this.byOrder ??= [...this.plugins].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))) { const f = p[name] as any; if (f) guard(`${p.name} ${name}`, () => f.call(p, this, ...args)) } }
@@ -248,13 +248,23 @@ export class Game {
     this.hook('sceneStart')
     try { await this.build(make(this, params ?? {}), round, `scene "${name}"`) } catch (e) { report(e, `scene "${name}"`) }
     this.hook('sceneReady')
-    this.inTick = false; if (!first) giveBack(this.scene, this.render?.pipeline)
+    this.inTick = false; if (!first) giveBack(this.scene)
     if (this.hidden) return // it went on by itself while nobody saw it: whoever began that shows what stands in the end
     if (this._ahead) { const run = this._ahead; this._ahead = undefined; this.hidden = true; await run().catch((e) => report(e, `scene "${name}"`)); this.hidden = false; if (this.next) return }
-    if (hold) return first ? undefined : this.emit('fade', 'in', 0.45)
+    mark('built'); if (hold) return first ? undefined : this.emit('fade', 'in', 0.45)
     this.save.$build = { ...typeof this.save.$build === 'object' ? this.save.$build : {}, [first ? '+' : buildKey(name, params)]: loading.built() }
     await this.render?.warm(first); if (first) return // the loading screen has its own way out
-    this._frame(1 / 60, 1) /* the first picture takes longest: the last one still covers it */; await loading.done(); this.emit('fade', 'in', 0.45)
+    this._frame(1 / 60, 1); await this._calm(); await loading.done(); this.emit('fade', 'in', 0.45)
+  }
+  /** @internal The first pictures of a scene take longest: textures are on their way to the card, shaders run for the first time. They are drawn while the curtain still hides them: the first is waited for, then more, until three in a row took about the same, or for half a second. */
+  async _calm() {
+    const queue = this.render?.gpu?.device?.queue; if (queue && !document.hidden) await Promise.race([queue.onSubmittedWorkDone().catch(() => {}), new Promise((r) => setTimeout(r, 8000))])
+    let was = 0, good = 0, t = performance.now(); const end = t + 500
+    // What the browser has kept from the last visit is there in this time, too: all that may show in the next seconds.
+    while ((good < 3 || this.render?.gpu.pending(true).length) && t < end && !document.hidden) {
+      this._frame(1e-3, 1); await new Promise((r) => { setTimeout(r, 150); void queue?.onSubmittedWorkDone().then(() => requestAnimationFrame(r), r) })
+      const now = performance.now(), took = now - t; good = was && took < was * 1.3 + 3 ? good + 1 : 0; was = took; t = now
+    }
   }
   /** @internal another one for every scene that begins */ private round = {}
   /** Takes what a scene's function gave back. A generator is led to its end, and between its steps the page can draw; an async one is waited for. */
@@ -276,7 +286,7 @@ export class Game {
     for (const f of this.ends) guard('g.onEnd()', f)
     for (const e of [...this.entities]) this._remove(e, true)
     this.hook('sceneEnd')
-    this.clock.clear(); this.listeners.clear(); this.updates = []; this.frames = []; this.ends = []
+    this.clock.clear(); const keep = <T>(l: T[]) => l.filter((x) => this.stays.has(x)); for (const [k, l] of this.listeners) { const own = keep(l); if (own.length) this.listeners.set(k, own); else this.listeners.delete(k) } this.updates = keep(this.updates); this.frames = keep(this.frames); this.ends = keep(this.ends)
     this.byTag.clear(); this.entities.length = 0
     for (const c of [...this.scene.children]) this.scene.remove(c)
   }
@@ -326,8 +336,13 @@ export class Game {
     this.entities.push(e); this._retag(e); this.scene.add(e._ob)
     if (this.entities.length === 3000) warn('There are 3000 entities.', 'Use g.scatter() for scenery, and e.remove() or life for bullets and debris.')
   }
+  /** @internal Everything that goes on by itself: loops, listeners, timers, what can be used, each with what ends it and whom it belongs to, if to somebody. Two such lists tell what has begun in between. A loop of the engine's own says for whom it runs: fn.of = e. */
+  *_going(): Generator<[object, () => void, Entity?]> {
+    for (const l of [this.updates, this.frames, this.ends, ...this.listeners.values(), (this as any)._usable ?? []] as { of?: Entity; e?: Entity }[][]) for (const x of l) yield [x, () => { const i = l.indexOf(x); if (i >= 0) l.splice(i, 1) }, x.of ?? x.e]
+    yield* this.clock.going()
+  }
   /** @internal Makes something; if that fails half-way, nothing of it stays behind. */
-  _make<T>(fn: () => T): T { const n = this.entities.length; try { return fn() } catch (e) { for (const x of this.entities.slice(n)) this._remove(x, true); throw e } }
+  _make<T>(fn: () => T): T { const n = this.entities.length; try { return fn() } catch (e) { for (const x of this.entities.slice(n)) try { this._remove(x, true) } catch { /* half made, so parts of it may be missing: what matters is why it was not made */ } throw e } }
   /** @internal */ _retag(e: Entity) {
     for (const [t, s] of this.byTag) if (!e.tags.has(t)) s.delete(e)
     for (const t of e.tags) { let s = this.byTag.get(t); if (!s) this.byTag.set(t, s = new Set()); s.add(e) }
@@ -387,10 +402,10 @@ async function start(g: Game) {
   for (const p of defaults) { g.plugins.push(over.get(p.name) ?? p); over.delete(p.name) }
   g.plugins.push(...over.values())
   if (g.tool.hold) await g.assets.all() // scripts begin with everything there; players need not wait for the sounds
-  const card = await openCard((name) => g.assets.bytes('data', name)); if (card.kind === 'webgpu') void g.assets.skip('data:wgsl')
+  const card = await openCard((name) => g.assets.bytes('data', name)); if (card.kind === 'webgpu') void g.assets.skip('data:wgsl'); mark('card')
   if (loading.lean && !g.tool.quality) { card.name = 'low'; if (g.save.$quality !== 'low') delete g.save.$quality } // better a plain picture than the same end again
-  await g.assets.load(); if (!g.tool.hold) await loading.open(g.save.$build?.['+'])
-  for (const p of g.plugins) await p.install?.(g)
+  await g.assets.load(); mark('unpacked'); if (!g.tool.hold) await loading.open(g.save.$build?.['+'])
+  g.installing = true; for (const p of g.plugins) await p.install?.(g); g.installing = false; mark('installed')
   if (!g.tool.hold) loading.tell(g)
   await g.assets.painted(g.render?.gpu); g.assets.begin()
   /** Seconds that were played and not shown yet. */ let owed = 0
@@ -413,7 +428,7 @@ async function start(g: Game) {
   }
   const first = g.tool.scene ?? (g.builtin.title ? 'title' : 'play'), params = g.tool.params ?? {}
   await g._enter(first, g.tool.scene ? (g as any).ui?.shell?.chosen?.(first, params) ?? params : params)
-  g._frame(1 / 60, 1); loading.shaded(1); void loading.done()
+  g._frame(1 / 60, 1); if (!g.tool.hold) await g._calm(); mark('calm'); loading.shaded(1); void loading.done()
   api.ready = true
   g.root.dispatchEvent(new CustomEvent('geco-ready'))
   if (g.tool.hold) return
@@ -426,7 +441,7 @@ async function start(g: Game) {
   }
   const turn = async (real: number) => {
     if (g.render?.gone) return // the card is away for a moment: time stands still
-    if (g.pace) { g._frame(real, await g.pace(real)); return }
+    if (g.pace) { const at = await g.pace(real); if (at >= 0) g._frame(real, at); return }
     if (g._due) { await g._follow(); acc = 0 }
     else if (!g.paused && !g._frozen) {
       const fast = g.hurry * g.haste; acc += real * g.speed * fast

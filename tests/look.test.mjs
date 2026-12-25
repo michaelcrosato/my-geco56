@@ -14,15 +14,28 @@ test('grass and flowers reach every lens: an overhead camera far away sees the s
   }
 })
 
+test('with WebGPU the card grows the meadow: it draws only plants in sight, grass stays down where somebody walked, and a lost card takes nothing along', async () => {
+  const s = await play(`const w = g.state.w = g.world({ biome: 'meadow', size: 80, seed: 3, trees: 0, landmarks: false, water: false, paths: false }), y = g.groundAt(0, 14); g.camera.look([0, y + 1.7, 8], [0, y, 14], 58); g.box({ pos: [0, 14], size: [0.5, 1.7, 0.5], body: 'none', tag: 'walker' })`, { sees: true, page: { width: 240, height: 135 } })
+  const read = () => s.eval(async (g) => {
+    await __geco.run(0.1); const { device } = g.render.gpu, F = g.state.w.fields, take = async (from) => { const b = device.createBuffer({ size: from.size, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST }), e = device.createCommandEncoder(); e.copyBufferToBuffer(from, 0, b, 0, from.size); device.queue.submit([e.finish()]); await b.mapAsync(GPUMapMode.READ); return new Uint32Array(b.getMappedRange()) }
+    const grown = []; for (const f of F) { const a = await take(f.beds.argsOn); let t = 0; for (let i = 0; i < a.length; i += 5) t += a[i] / 3 * a[i + 1]; grown.push([t, f.triangles]) }
+    const map = await take(F[0].beds.sow.o.lists.trail.buffer); let down = 0; for (let i = 0; i < map.length; i += 2) if (map[i]) down++; return { grown, down }
+  })
+  const fair = ({ grown }) => { assert.ok(grown.every(([t]) => t > 0), `triangles of each kind: ${grown}`); const [t, about] = [0, 1].map((k) => grown.reduce((n, x) => n + x[k], 0)); assert.ok(t > about * 0.2 && t < about * 2, `${t} triangles drawn, about ${about} expected`) }
+  await s.eval((g) => { g.find('walker').grounded = true }); const a = await read(); fair(a); assert.ok(a.down > 4, `${a.down} points of the map lie down`)
+  await s.eval((g) => { const w = g.find('walker'); w.pos.x += 3; w._snap() }); const b = await read(); assert.ok(b.down > a.down * 1.5, `${b.down} after ${a.down}: what was trodden before still lies`)
+  await s.eval((g) => g.render.lose()); const c = await read(); fair(c); assert.ok(c.down > 4 && c.down < b.down); await s.close()
+})
+
 test('a tree behind the camera casts its shadow into the picture when the sun is low, and costs nothing at noon', async () => {
   const s = await play(`const w = g.state.w = g.world({ biome: 'desert', trees: 0, details: 0, landmarks: false, sky: false }); g.sky({ time: 'noon', weather: 'clear' }); g.scatter('oak', { count: 1, from: [0, 0], r: 0.1 })`, { tool: { quality: 'high' } })
-  const cast = (time, off) => s.eval(async (g, [time, off]) => { g.sky.set({ time }, 0.01); await __geco.run(0.2); const p = g.render.sun.position, l = Math.hypot(p.x, p.z), x = -p.x / l, z = -p.z / l, y = g.groundAt(0, 0) + 2; g.camera.look([x * off, y, z * off], [x * 30, y - 1, z * 30], 60); await __geco.run(0.1); let n = 0; for (const q of g.state.w.plants.crowd.groups.values()) for (const m of q.shade.flat()) if (m.visible) n += m.count; return n }, [time, off])
+  const cast = (time, off) => s.eval(async (g, [time, off]) => { g.sky.set({ time }, 0.01); await __geco.run(0.2); const p = g.render.sun.position, l = Math.hypot(p.x, p.z), x = -p.x / l, z = -p.z / l, y = g.groundAt(0, 0) + 2; g.camera.look([x * off, y, z * off], [x * 30, y - 1, z * 30], 60); await __geco.run(0.1); let n = 0; for (const q of g.state.w.plants.crowd.groups.values()) for (const m of q.shade.flatMap((l) => l.meshes)) if (m.visible) n = Math.max(n, m.count); return n }, [time, off])
   assert.equal(await cast(12, 18), 0); assert.equal(await cast(6.9, 12), 1); await s.close()
 })
 
 test('a crown between the eye and the player fades as a whole and comes back; trunk, shadow and body stay', async () => {
   const s = await play(`const w = g.state.w = g.world({ biome: 'meadow', size: 100, trees: 0, details: 0, landmarks: false, paths: false }); g.state.a = g.scatter('oak', { count: 1, from: [3, -3], r: 0.05 }).items[0]; g.state.b = g.scatter('oak', { count: 1, from: [20, -4], r: 0.05, tag: 'tree' }); g.character('knight_m', { control: true, pos: [3, 1], camera: { mode: 'iso', yaw: 0, distance: 14, pitch: 0.7, fov: 40 } })`)
-  const look = () => s.eval((g) => { const t = g.find('tree'), group = g.state.a.item.group; let shade = 0; for (const m of group.shade.flat()) if (m.visible) shade += m.count; return { left: group.out.get(g.state.a.item)?.k ?? group.out.get(g.state.a.item) ?? 1, prop: t.slot.left?.k ?? t.slot.left ?? 1, shade, solid: !!g.state.a.body, aside: group.veiled.flat().filter((m) => m?.visible).length } })
+  const look = () => s.eval((g) => { const t = g.find('tree'), group = g.state.a.item.group; let shade = 0; for (const m of group.shade.flatMap((l) => l.meshes)) if (m.visible) shade += m.count; return { left: group.out.get(g.state.a.item)?.k ?? group.out.get(g.state.a.item) ?? 1, prop: t.slot.left?.k ?? t.slot.left ?? 1, shade, solid: !!g.state.a.body, aside: group.aside.flatMap((l) => l.meshes).filter((m) => m.visible && m.count).length } })
   await s.run(0.5); let r = await look(); assert.equal(r.left, 0, 'the oak before the player keeps its crown'); assert.ok(r.aside > 0 && r.shade > 0 && r.solid); assert.equal(r.prop, 1)
   await s.eval((g) => { const h = g.player.entity; h.pos.set(20, g.groundAt(20, 1), 1); h._snap() }); await s.run(1.4); r = await look(); assert.equal(r.left, 1, 'its crown came back'); assert.equal(r.prop, 0, 'a tagged tree makes way too')
   // from above also when it only hangs in beside the lens: half a metre is not enough room, three are
@@ -52,7 +65,7 @@ for (const [where, sky] of [['outdoors', `g.sky({ time: 'noon', weather: 'clear'
   const s = await play(`${sky}; g.plane({ size: [40, 0, 40], mat: '#777' }); g.state.car = g.model((m) => { m.paint('#d02818'); m.box(2.4, 2, 2).at(0, 1, 0) }).put({ pos: [0, 6], tag: 'own', body: 'kinematic' }); g.prop('barrel', { pos: [4, 6], tag: 'prop' }); g.camera.look([0, 1.2, 0], [0, 1, 6], 40); g.state.says = []; try { g.find('own').wear(3) } catch (e: any) { g.state.says.push(e.message) }`, { page: { width: 640, height: 360 } , sees: true })
   await s.run(0.4); const fresh = await patch(s, 270, 130, 100, 100); await s.eval((g) => { g.find('own').wear(0.9); g.find('prop').wear(0.6) }); await s.run(0.1); const old = await patch(s, 270, 130, 100, 100)
   assert.ok(old.vary > fresh.vary + 0.02, `no stains: ${old.vary} after ${fresh.vary}`); assert.ok(old.r - old.b < (fresh.r - fresh.b) * 0.8, 'the paint is faded')
-  const spot = () => s.eval((g) => { const m = g.find('own'), u = []; m.object.traverse((o) => { if (o.material?.userData.gWearM) u.push(o.material.userData.gWearM.value) }); const v = new (m.pos.constructor)(m.pos.x + 0.5, 1, m.pos.z).applyMatrix4(u[0]); return v.toArray().map((x) => Math.round(x * 100) / 100) }); const a = await spot(); await s.eval((g) => { g.find('own').pos.x += 7 }); await s.run(0.1); assert.deepEqual(await spot(), a)
+  const spot = () => s.eval((g) => { const m = g.find('own'), u = []; m.object.traverse((o) => { const h = o.material?.hooks?.find((h) => h.name === 'age'); if (h) u.push(h.uniforms.wearM.value) }); const v = new (m.pos.constructor)(m.pos.x + 0.5, 1, m.pos.z).applyMatrix4(u[0]); return v.toArray().map((x) => Math.round(x * 100) / 100) }); const a = await spot(); await s.eval((g) => { g.find('own').pos.x += 7 }); await s.run(0.1); assert.deepEqual(await spot(), a)
   await s.eval((g) => { g.find('own').pos.x -= 7; g.find('own').wear(0) }); await s.run(0.2); const again = await patch(s, 270, 130, 100, 100); assert.ok(Math.abs(again.vary - fresh.vary) < 0.01); assert.match((await s.eval((g) => g.state.says))[0], /0 is new/); assert.deepEqual(await s.errors(), []); await s.close()
 })
 

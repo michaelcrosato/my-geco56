@@ -6,7 +6,12 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
-const GB = 2 ** 30, TOTAL = os.totalmem() / GB, DIR = path.join(os.tmpdir(), `geco-room-${process.getuid?.() ?? 0}`), LOCK = path.join(DIR, 'lock')
+const GB = 2 ** 30, TOTAL = os.totalmem() / GB, may = (d) => { try { fs.accessSync(d, fs.constants.W_OK); return true } catch { return false } }
+/** The list lies where all runs of a user find it: each of them may have a temp folder of its own. */
+export const DIR = path.join([process.env.XDG_RUNTIME_DIR, process.platform === 'win32' ? '' : '/tmp'].find((d) => d && may(d)) ?? os.tmpdir(), `geco-room-${process.getuid?.() ?? 0}`)
+const LOCK = path.join(DIR, 'lock')
+/** Runs in boxes of their own count their processes by themselves: the number of one means nothing in another. Whether somebody in there is still alive is seen by the time on their file, which they renew. */
+const NS = (() => { try { return fs.readlinkSync('/proc/self/ns/pid') } catch { return '' } })(), RUN = Math.random().toString(36).slice(2, 8), BEAT = 10000, mine = new Set()
 /** GB that stay free for everything else: as a rule, and for a run that has begun and only lacks one more game. */
 const KEEP = { ram: Math.min(4, TOTAL * 0.12), card: 0.8 }, TIGHT = { ram: Math.min(1.5, TOTAL * 0.06), card: 0.35 }
 /** Seconds until a game has taken all the memory it will take; until then it counts on top of what is measured. */
@@ -29,9 +34,11 @@ export function boxFree(root = '/sys/fs/cgroup', groups = fs.readFileSync('/proc
     if (at === '/' || at === '.') return least
   }
 }
+/** What macOS can still hand out, files it keeps in memory included: the share its own guard of the memory goes by. */
+const level = () => new Promise((r) => execFile('/usr/sbin/sysctl', ['-n', 'kern.memorystatus_level'], { timeout: 4000 }, (e, out) => r(!e && +out > 0 ? TOTAL * +out / 100 : null)))
 /** GB free on this machine and on its graphics card; null where nobody can say. */
 export async function memory() {
-  let ram = null; if (process.platform === 'linux') try { ram = Math.min(+/MemAvailable:\s+(\d+)/.exec(fs.readFileSync('/proc/meminfo', 'utf8'))[1] / 2 ** 20, boxFree()) } catch { /* nobody knows */ }
+  let ram = null; if (process.platform === 'darwin') ram = await level(); else if (process.platform === 'win32') ram = os.freemem() / GB; else if (process.platform === 'linux') try { ram = Math.min(+/MemAvailable:\s+(\d+)/.exec(fs.readFileSync('/proc/meminfo', 'utf8'))[1] / 2 ** 20, boxFree()) } catch { /* nobody knows */ }
   return { ram, card: await cardFree() }
 }
 
@@ -40,7 +47,7 @@ const lives = (pid) => { try { process.kill(pid, 0); return true } catch (e) { r
 export function open() {
   let names = []; try { names = fs.readdirSync(DIR) } catch { return [] }
   const out = [], boot = Date.now() - os.uptime() * 1000
-  for (const f of names) { if (!f.endsWith('.json')) continue; try { const p = JSON.parse(fs.readFileSync(path.join(DIR, f), 'utf8')); if (p.at > boot - 5000 && lives(p.pid)) out.push(p); else fs.rmSync(path.join(DIR, f), { force: true }) } catch { /* just being written or gone */ } }
+  for (const f of names) { if (!f.endsWith('.json')) continue; try { const at = path.join(DIR, f), p = JSON.parse(fs.readFileSync(at, 'utf8')), there = (p.ns ?? '') === NS ? lives(p.pid) : Date.now() - fs.statSync(at).mtimeMs < BEAT * 5; if (p.at > boot - 5000 && there) out.push(p); else fs.rmSync(at, { force: true }) } catch { /* just being written or gone */ } }
   return out
 }
 /** One at a time looks and takes a place. */
@@ -50,25 +57,27 @@ async function alone(fn) {
     try { return await fn() } finally { fs.closeSync(fd); fs.rmSync(LOCK, { force: true }) }
   }
 }
-let made = 0
+let made = 0, timer
+/** Says every few seconds that this run is still there. */
+const beat = () => { timer ??= setInterval(() => { const now = new Date(); for (const f of mine) try { fs.utimesSync(f, now, now) } catch { /* swept away while this machine slept */ } }, BEAT); timer.unref() }
 /**
  * Waits until there is room for so many more games, keeps their places, and gives back what frees them again.
- * mb is the size of the built file: a big game takes more. hands: the processor draws them, so only so many go at once as it has cores for. Nobody waits for ever: after `most` seconds it goes ahead if that is not plainly foolish.
+ * mb is the size of the built file: a big game takes more. hands: the processor draws them, so only so many go at once as it has cores for. more: GB that each takes on top, for its driver. Nobody waits for ever: after `most` seconds it goes ahead if that is not plainly foolish.
  */
-export async function room({ games = 1, mb = 5, most = 240, hands = false, say = (t) => console.error(t) } = {}) {
+export async function room({ games = 1, mb = 5, most = 240, hands = false, more = 0, say = (t) => console.error(t) } = {}) {
   if (process.env.GECO_ROOM === 'off') return () => {}
-  const need = { ram: games * (0.45 + mb * 0.04), card: games * (0.2 + mb * 0.03) }, t0 = Date.now(), file = path.join(DIR, `${process.pid}-${++made}.json`); let told = false, m, all
+  const need = { ram: games * (0.45 + mb * 0.04 + more), card: games * (0.2 + mb * 0.03) }, t0 = Date.now(), file = path.join(DIR, `${process.pid}-${RUN}-${++made}.json`); let told = false, m, all
   try { fs.mkdirSync(DIR, { recursive: true, mode: 0o700 }) } catch { return () => {} }
   for (;;) {
     const got = await alone(async () => {
-      all = open(); m = await memory(); const waited = (Date.now() - t0) / 1000, begun = all.some((p) => p.pid === process.pid), keep = begun && waited > 15 || waited > most ? TIGHT : KEEP, young = all.filter((p) => Date.now() - p.at < YOUNG * 1000)
+      all = open(); m = await memory(); const waited = (Date.now() - t0) / 1000, begun = all.some((p) => p.run === RUN), keep = begun && waited > 15 || waited > most ? TIGHT : KEEP, young = all.filter((p) => Date.now() - p.at < YOUNG * 1000)
       const ram = m.ram === null ? sum(all, 'ram') + need.ram < TOTAL * 0.6 : m.ram - sum(young, 'ram') - need.ram > keep.ram, gl = m.card === null || m.card - sum(young, 'card') - need.card > keep.card
       const others = all.reduce((n, p) => n + (p.games ?? 1), 0), free = !hands || waited > most || begun && waited > 15 || others + games <= Math.max(2, Math.round(os.availableParallelism() * 0.75))
       if (all.length && !(ram && gl && free)) return false
-      fs.writeFileSync(file, JSON.stringify({ pid: process.pid, at: Date.now(), games, ...need })); return true
+      fs.writeFileSync(file, JSON.stringify({ pid: process.pid, ns: NS, run: RUN, at: Date.now(), games, ...need })); mine.add(file); beat(); return true
     })
-    if (got) { let done = false; return () => { if (!done) { done = true; fs.rmSync(file, { force: true }) } } }
-    const waited = (Date.now() - t0) / 1000, now = `${all.length} other game${all.length > 1 ? 's are' : ' is'} open on this machine, ${m.ram === null ? '' : `${m.ram.toFixed(1)} GB of memory`}${m.card === null ? '' : ` and ${m.card.toFixed(1)} GB on the graphics card`} are free`
+    if (got) { let done = false; return () => { if (!done) { done = true; mine.delete(file); fs.rmSync(file, { force: true }) } } }
+    const waited = (Date.now() - t0) / 1000, now = `${all.length} other game${all.length > 1 ? 's are' : ' is'} open on this machine${m.ram === null && m.card === null ? '' : `, ${[m.ram !== null && `${m.ram.toFixed(1)} GB of memory`, m.card !== null && `${m.card.toFixed(1)} GB on the graphics card`].filter(Boolean).join(' and ')} are free`}`
     if (!told && waited > 4) { told = true; say(`Waiting for room: ${now}.`) }
     if (waited > most * 1.5) throw Object.assign(new Error(`There is no room for another game: ${now}.\n  Fix: Close games that are still open, or run fewer things at the same time. GECO_ROOM=off opens it all the same.`), { usage: true })
     await wait(300 + Math.random() * 500)
@@ -78,4 +87,4 @@ export async function room({ games = 1, mb = 5, most = 240, hands = false, say =
 export async function fits(n, mb = 5) {
   if (process.env.GECO_ROOM === 'off') return n; const m = await memory(), a = m.ram === null ? n : Math.floor((m.ram - KEEP.ram) / (0.45 + mb * 0.04)), b = m.card === null ? n : Math.floor((m.card - KEEP.card) / (0.2 + mb * 0.03)); return Math.max(1, Math.min(n, a, b))
 }
-process.on('exit', () => { for (let i = 1; i <= made; i++) fs.rmSync(path.join(DIR, `${process.pid}-${i}.json`), { force: true }) })
+process.on('exit', () => { for (const f of mine) fs.rmSync(f, { force: true }) })

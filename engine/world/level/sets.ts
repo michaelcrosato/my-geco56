@@ -95,7 +95,7 @@ export const SETS: Record<string, Group> = {
 type Kit = Partial<Record<'desk' | 'table' | 'shelf' | 'bench' | 'stand', string[]>> & { /** What the names used in rooms stand for here. */ swap: Record<string, Names>; /** What hangs on walls that are still empty, beside the signs and boards. */ wall: string[]; /** Groups for the empty middle of a large room. */ isle: string[]; /** Groups and things for walls that are still bare. */ side?: string[] }
 const PAPER = ['papers_pile', 'real_clipboard', 'real_binder', 'real_notepads'], TOOLS = ['real_toolbox', 'real_oil_can', 'real_oil_tin', 'real_wrench', 'real_spray_cans', 'real_multimeter']
 const WORN = { clock: 'real_clock_wall', fuse_box: 'real_fuse_box', stool_round: 'real_stool_metal_2', stove_iron: 'set_stove' }
-const NEW = { clock: 'real_clock_wall', stool_round: 'real_stool_metal_2', stool: 'real_stool_metal_2', picture_1: 'real_picture_4', plant_pot: 'real_plant_potted', lockers: 'lockers_new', cabinet_files: 'cabinet_files_new' }
+const NEW = { clock: 'real_clock_wall', stool_round: 'real_stool_metal_2', stool: 'real_stool_metal_2', plant_pot: 'real_plant_potted', lockers: 'lockers_new', cabinet_files: 'cabinet_files_new' }
 /** By style: the small things that lie about there, and which scanned thing takes the place of one made in code. */
 export const KITS: Record<string, Kit> = {
   asylum: {

@@ -33,7 +33,7 @@ export function delayTest(g: Game, ear: Ear): Promise<{ sound: number; picture: 
     const finish = (kind: 'sound' | 'picture') => {
       const m = read(); if (m.n < 4 || m.off > 45) { again(m.n < 4 ? t`Hardly any taps came. Tap once for every beat.` : t`That was a little uneven. Find the beat first, then tap on it.`); return }
       if (kind === 'sound') { sound = Math.round(m.at); step('picture'); return }
-      const r = { sound: Math.max(-60, Math.min(400, sound)), picture: Math.max(-40, Math.min(200, Math.round(m.at))) }; g.save.$delay = r; g.emit('setting', '$delay', r); disc.innerHTML = icon('check'); disc.classList.remove('ui-lit'); say.innerHTML = ui.rich(t`In time. Sound *${r.sound} ms*, picture *${r.picture} ms*. Do it again when you change loudspeakers.`); label.textContent = t`Done`; go.style.display = ''; go.dataset.f = 'done'; ui.nav.focus(go, true); go.addEventListener('pick', () => { S.close(); end(r) })
+      const r = { sound: Math.max(-60, Math.min(400, sound)), picture: Math.max(-40, Math.min(200, Math.round(m.at))) }; g.save.$delay = r; g.emit('setting', 'delay', r); disc.innerHTML = icon('check'); disc.classList.remove('ui-lit'); say.innerHTML = ui.rich(t`In time. Sound *${r.sound} ms*, picture *${r.picture} ms*. Do it again when you change loudspeakers.`); label.textContent = t`Done`; go.style.display = ''; go.dataset.f = 'done'; ui.nav.focus(go, true); go.addEventListener('pick', () => { S.close(); end(r) })
     }
     say.textContent = t`Ten seconds: tap to a click, then to a flash. After that every note is judged by what you hear and see here.`; disc.innerHTML = icon('music'); go.addEventListener('pick', () => { if (go.dataset.f === 'go' && !live) step('sound') }); ui.nav.focus(go, true)
   })

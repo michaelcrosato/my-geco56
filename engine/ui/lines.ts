@@ -119,6 +119,8 @@ export function say(line: Line, o: Record<string, Blank> = {}): string {
 }
 /** Puts values into the blanks of a text that is nobody's line, such as a game's own word for one of ours. */
 export const blanks = (text: string, values: Record<string, Blank> = {}) => text.replace(/\{(\w+)\}/g, (tag, k) => !Object.hasOwn(values, k) ? tag : typeof values[k] === 'string' ? shown(values[k]) : number(values[k], written()))
+/** +200 or −50, with the sign where the language has it. */
+export const signed = (n: number) => new Intl.NumberFormat(written(), { signDisplay: 'exceptZero' }).format(n).replace('-', '−')
 /** 0.5 is 50%. */
 export const percent = (k: number) => new Intl.NumberFormat(written(), { style: 'percent' }).format(k)
 let digits: { code: string; of?: string[] } = { code: '' }

@@ -140,7 +140,7 @@ export const THEMES: Record<ThemeName, Theme> = {
 .ui-bar .ui-track{border-radius:3u;box-shadow:0 0 0 1.5u #3a1f0b,0 0 0 3.5u #d9ab55,0 0 0 5u #3a1f0b}
 .ui-bar .ui-ic{filter:drop-shadow(0 0 1u #2e180a) drop-shadow(0 1u 1u #2e180a)}
 .ui-slot{border-radius:5u;box-shadow:inset 0 0 0 1.5u #d9ab55,0 0 0 1.5u #3a1f0b}
-.ui-map{box-shadow:0 0 0 2u #3a1f0b,0 0 0 5u #d9ab55,0 0 0 7u #3a1f0b,0 6u 16u rgba(30,12,0,.5)}
+.ui-map{margin:7u;box-shadow:0 0 0 2u #3a1f0b,0 0 0 5u #d9ab55,0 0 0 7u #3a1f0b,0 6u 16u rgba(30,12,0,.5)}
 .ui-pips i{border-radius:50%;--w:12u;height:12u;--grow:0}`
     },
   },
@@ -193,7 +193,7 @@ export const THEMES: Record<ThemeName, Theme> = {
 .ui-bar .ui-ic,.ui-count .ui-ic{color:var(--c,var(--g-accent))}
 .ui-slot{border-radius:2u;box-shadow:inset 0 0 0 1u ${fadeTo(t.accent, 0.6)}}
 .ui-prompt{border-radius:2u;letter-spacing:.06em}
-.ui-map{box-shadow:0 0 0 1.5u var(--g-accent),0 0 0 4u rgba(0,0,0,.6)}
+.ui-map{margin:4u;box-shadow:0 0 0 1.5u var(--g-accent),0 0 0 4u rgba(0,0,0,.6)}
 .ui-pips i{--w:14u;height:5u;border-radius:0}`,
   },
   comic: {
@@ -253,7 +253,7 @@ export const THEMES: Record<ThemeName, Theme> = {
 .ui-slot{border-radius:3u;background:#fff;color:var(--g-ink);box-shadow:inset 0 0 0 3u #111}.ui-slot .ui-q{color:#fff}
 .ui-slot.ui-sel{background:var(--g-accent);color:var(--g-accent-ink);box-shadow:inset 0 0 0 3u #111,3u 4u 0 #111}
 .ui-prompt{border-radius:3u;background:#fff;color:var(--g-ink);text-shadow:none;box-shadow:0 0 0 3u #111,3u 4u 0 3u #111}
-.ui-map{box-shadow:0 0 0 4u #111,0 0 0 7u #fff,0 0 0 10u #111}
+.ui-map{margin:10u;box-shadow:0 0 0 4u #111,0 0 0 7u #fff,0 0 0 10u #111}
 .ui-sub{--em:var(--g-strong);background:#fff;color:var(--g-ink);text-shadow:none;border-radius:3u;box-shadow:0 0 0 3u #111}
 .ui-pop{--g-pop:var(--g-title);font-size:30u;font-weight:400;-webkit-text-stroke:0;text-shadow:-2u -2u 0 #111,2u -2u 0 #111,-2u 2u 0 #111,2u 2u 0 #111,3u 4u 0 #111}
 .ui-hp{border-radius:1u;height:8u;transform:skewX(-18deg)}
@@ -305,7 +305,7 @@ export const THEMES: Record<ThemeName, Theme> = {
 .ui-slot{border-radius:18u;background:rgba(255,246,253,.92);color:var(--g-ink);box-shadow:inset 0 -4u 0 #ffc4e8,0 0 0 3u #fff}
 .ui-slot.ui-sel{box-shadow:inset 0 -4u 0 #ffe48a,0 0 0 4u #ffc21e}
 .ui-prompt{background:#fff6fd;color:var(--g-ink);text-shadow:none;box-shadow:0 0 0 3u #ff8ccb}
-.ui-map{box-shadow:0 0 0 5u #fff,0 0 0 8u #ff8ccb,0 6u 16u rgba(80,0,90,.4)}
+.ui-map{margin:8u;box-shadow:0 0 0 5u #fff,0 0 0 8u #ff8ccb,0 6u 16u rgba(80,0,90,.4)}
 .ui-sub{--em:var(--g-strong);background:rgba(255,246,253,.95);color:var(--g-ink);text-shadow:none;border-radius:99u}
 .ui-pop{--g-pop:var(--g-title);font-weight:400;font-size:26u;text-shadow:0 0 1u #5c1478,0 2.5u 0 #5c1478,2u 0 0 #5c1478,-2u 0 0 #5c1478,0 -2u 0 #5c1478}
 .ui-hp{height:10u;box-shadow:0 0 0 2.5u #fff}
@@ -363,7 +363,7 @@ export const THEMES: Record<ThemeName, Theme> = {
 .ui-slot{border-radius:7u;background:#fbf3e3;color:var(--g-ink);box-shadow:0 3u 6u rgba(40,20,0,.4),inset 0 0 0 1.5u #e0cfae}
 .ui-slot.ui-sel{background:#f2b134;color:var(--g-lit-ink,#4a2a08);box-shadow:0 7u 11u rgba(40,20,0,.4),inset 0 0 0 3u #fffaf0}
 .ui-prompt{border-radius:6u;background:#fbf3e3;color:var(--g-ink);text-shadow:none;box-shadow:0 4u 8u rgba(40,20,0,.4)}
-.ui-map{box-shadow:0 0 0 5u #fbf3e3,0 5u 11u 3u rgba(40,20,0,.5)}
+.ui-map{margin:5u;box-shadow:0 0 0 5u #fbf3e3,0 5u 11u 3u rgba(40,20,0,.5)}
 .ui-sub{--em:var(--g-strong);background:#fbf3e3;color:var(--g-ink);text-shadow:none;box-shadow:0 4u 9u rgba(40,20,0,.35)}
 .ui-pips i{border-radius:2u}`,
   },
@@ -404,7 +404,7 @@ export const THEMES: Record<ThemeName, Theme> = {
 .ui-bar .ui-ic,.ui-count .ui-ic{filter:drop-shadow(0 0 1.5u rgba(12,4,30,.95)) drop-shadow(0 0 5u currentColor)}
 .ui-slot{box-shadow:inset 0 0 0 1.5u rgba(33,230,255,.65)}.ui-slot.ui-sel{box-shadow:inset 0 0 0 2.5u var(--g-accent),0 0 16u ${fadeTo(t.accent, 0.8)}}
 .ui-prompt{box-shadow:inset 0 0 0 1.5u #21e6ff;border-radius:9u}
-.ui-map{box-shadow:0 0 0 2u #21e6ff,0 0 16u rgba(33,230,255,.7)}
+.ui-map{margin:2u;box-shadow:0 0 0 2u #21e6ff,0 0 16u rgba(33,230,255,.7)}
 .ui-pips i{border-radius:2u;--w:9u}.ui-pips i.ui-y{box-shadow:0 0 8u currentColor}`,
   },
   horror: {
@@ -447,7 +447,7 @@ export const THEMES: Record<ThemeName, Theme> = {
 .ui-bar .ui-track{border-radius:0;height:calc(var(--h,15)*.5*var(--u));background:rgba(4,5,6,.75);box-shadow:0 0 0 1u rgba(226,220,207,.35)}
 .ui-bar .ui-fill{background:var(--c)}.ui-bar .ui-ic{font-size:20u}
 .ui-count{font-size:22t}.ui-slot{border-radius:0;box-shadow:inset 0 0 0 1u rgba(226,220,207,.3)}.ui-slot.ui-sel{box-shadow:inset 0 0 0 1.5u #e2dccf}
-.ui-prompt{border-radius:0;background:rgba(4,5,6,.7)}.ui-map{border-radius:0;box-shadow:0 0 0 1u rgba(226,220,207,.35);filter:saturate(.5)}
+.ui-prompt{border-radius:0;background:rgba(4,5,6,.7)}.ui-map{margin:1u;border-radius:0;box-shadow:0 0 0 1u rgba(226,220,207,.35);filter:saturate(.5)}
 .ui-pips i{--w:3u;height:20u;border-radius:0;margin:0 3u;--grow:0}`,
   },
   noir: {
@@ -484,7 +484,7 @@ export const THEMES: Record<ThemeName, Theme> = {
 .ui-bar .ui-track{border-radius:0;height:calc(var(--h,15)*.75*var(--u));background:#000;box-shadow:0 0 0 2u #fff,0 0 0 4u #0d0d0f,0 0 8u rgba(0,0,0,.6)}
 .ui-bar .ui-fill{background:#fff}.ui-bar.ui-low .ui-fill{background:var(--g-bad)}.ui-bar .ui-trail{background:var(--g-bad)}.ui-bar .ui-ic,.ui-count .ui-ic{color:#fff}
 .ui-slot{border-radius:0;background:rgba(0,0,0,.7);box-shadow:inset 0 0 0 1.5u rgba(255,255,255,.6)}.ui-slot.ui-sel{background:#fff;color:#000;box-shadow:none}
-.ui-prompt{border-radius:0;background:#000}.ui-map{border-radius:0;box-shadow:0 0 0 2u #fff;filter:grayscale(1)}
+.ui-prompt{border-radius:0;background:#000}.ui-map{margin:2u;border-radius:0;box-shadow:0 0 0 2u #fff;filter:grayscale(1)}
 .ui-toast .ui-ic,.ui-goal .ui-ic{color:var(--g-bad)}
 .ui-key.ui-pad{background:#111!important;color:#fff}
 .ui-stars .ui-s .ui-y{color:#fff}
@@ -533,7 +533,7 @@ export const THEMES: Record<ThemeName, Theme> = {
 .ui-bar .ui-track{border-radius:3u;box-shadow:0 0 0 2u #28140a,0 0 0 4.5u #a87a3c,0 0 0 6u #28140a}
 .ui-slot{border-radius:3u;background:var(--g-tex);background-size:200u;box-shadow:inset 0 0 0 2u rgba(255,217,138,.55),0 0 0 1.5u #28140a}.ui-slot.ui-sel{box-shadow:inset 0 0 0 3u #ffd98a}
 .ui-prompt{border-radius:3u;background:var(--g-tex);background-size:200u;box-shadow:inset 0 0 0 1.5u rgba(255,217,138,.6)}
-.ui-map{box-shadow:0 0 0 2u #28140a,0 0 0 6u #a87a3c,0 0 0 8u #28140a}
+.ui-map{margin:8u;box-shadow:0 0 0 2u #28140a,0 0 0 6u #a87a3c,0 0 0 8u #28140a}
 .ui-pips i{border-radius:2u;height:18u;--w:8u}`
     },
   },
@@ -583,7 +583,7 @@ export const THEMES: Record<ThemeName, Theme> = {
 .ui-bar .ui-n{transform:skewX(24deg)}.ui-bar .ui-track{margin-left:5u}
 .ui-slot{border-radius:0;${cut(8)};box-shadow:inset 0 0 0 1.5u ${fadeTo(t.accent, 0.55)}}.ui-slot.ui-sel{background:${fadeTo(t.accent, 0.4)};box-shadow:inset 0 0 0 2.5u var(--g-accent)}
 .ui-prompt{border-radius:0;${cut(9)};padding-left:14u}
-.ui-map{box-shadow:0 0 0 1.5u var(--g-accent),0 0 0 5u rgba(3,12,22,.6),0 0 0 6u ${fadeTo(t.accent, 0.4)}}
+.ui-map{margin:6u;box-shadow:0 0 0 1.5u var(--g-accent),0 0 0 5u rgba(3,12,22,.6),0 0 0 6u ${fadeTo(t.accent, 0.4)}}
 .ui-pips i{transform:skewX(-18deg);border-radius:0;--w:9u}`
     },
   },
@@ -625,7 +625,7 @@ export const THEMES: Record<ThemeName, Theme> = {
 .ui-bar .ui-fill{background:linear-gradient(180deg,rgba(255,255,255,.5),rgba(255,255,255,0) 55%),var(--c)}.ui-bar .ui-trail{background:#5d4d78;opacity:.45}
 .ui-slot{border-radius:18u;background:rgba(255,249,246,.88);color:var(--g-ink);box-shadow:inset 0 -4u 8u rgba(146,119,230,.2),0 4u 10u rgba(72,46,120,.25)}.ui-slot.ui-sel{box-shadow:0 0 0 4u #ffb3c7}
 .ui-prompt{background:rgba(255,249,246,.94);color:var(--g-ink);text-shadow:none;box-shadow:0 5u 13u rgba(72,46,120,.3)}
-.ui-map{box-shadow:0 0 0 5u rgba(255,255,255,.92),0 6u 16u 3u rgba(72,46,120,.35)}
+.ui-map{margin:5u;box-shadow:0 0 0 5u rgba(255,255,255,.92),0 6u 16u 3u rgba(72,46,120,.35)}
 .ui-sub{--em:var(--g-strong);background:rgba(255,249,246,.94);color:var(--g-ink);text-shadow:none;border-radius:22u}
 .ui-pips i{border-radius:50%;--w:13u;height:13u;--grow:0}`,
   },
@@ -673,7 +673,7 @@ export const THEMES: Record<ThemeName, Theme> = {
 .ui-count{font:400 20t/1 var(--g-title)}.ui-timer{font:400 24t/1 var(--g-title)}.ui-text.ui-big{font:400 24t/1.2 var(--g-title)}.ui-text.ui-huge{font-size:40t}
 .ui-slot{border-radius:0;background:#1d2b53;color:var(--g-ink);box-shadow:inset 0 0 0 3u #83769c}.ui-slot.ui-sel{box-shadow:inset 0 0 0 4u var(--g-accent);transition:none}
 .ui-prompt{border-radius:0;background:#1d2b53;color:var(--g-ink);text-shadow:none;box-shadow:inset 0 0 0 3u var(--g-line);padding:9u 16u 9u 12u}
-.ui-map{border-radius:0;box-shadow:0 0 0 3u #0a0c22,0 0 0 6u #fff1e8,0 0 0 9u #0a0c22}.ui-map canvas{image-rendering:pixelated}
+.ui-map{margin:9u;border-radius:0;box-shadow:0 0 0 3u #0a0c22,0 0 0 6u #fff1e8,0 0 0 9u #0a0c22}.ui-map canvas{image-rendering:pixelated}
 .ui-pop{--g-pop:var(--g-title);font-weight:400;font-size:15u;text-shadow:2u 0 0 #0a0c22,-2u 0 0 #0a0c22,0 2u 0 #0a0c22,0 -2u 0 #0a0c22,2u 2u 0 #0a0c22}
 .ui-hp{border-radius:0;height:8u;box-shadow:0 0 0 2u #0a0c22}.ui-hp i,.ui-hp u{border-radius:0}
 .ui-boss .ui-nm{font-size:16t}
@@ -724,7 +724,7 @@ export const THEMES: Record<ThemeName, Theme> = {
 .ui-bar .ui-fill{border-radius:0;background:repeating-linear-gradient(135deg,rgba(255,255,255,.35) 0 2u,transparent 2u 6u),var(--c)}
 .ui-slot{border-radius:0;background:rgba(5,30,78,.72);box-shadow:inset 0 0 0 1.5u rgba(190,220,255,.6)}.ui-slot.ui-sel{box-shadow:inset 0 0 0 3u var(--g-accent)}
 .ui-prompt{border-radius:0;box-shadow:inset 0 0 0 1.5u rgba(190,220,255,.7);background:rgba(5,30,78,.8)}
-.ui-map{border-radius:0;box-shadow:0 0 0 1.5u #eef6ff,0 0 0 5u rgba(5,30,78,.7),0 0 0 6u rgba(190,220,255,.6)}
+.ui-map{margin:6u;border-radius:0;box-shadow:0 0 0 1.5u #eef6ff,0 0 0 5u rgba(5,30,78,.7),0 0 0 6u rgba(190,220,255,.6)}
 .ui-mark .ui-dot{border-radius:0;transform:rotate(45deg) scale(.8)}.ui-mark .ui-dot>*{transform:rotate(-45deg)}
 .ui-pips i{border-radius:0;--w:10u}`
     },

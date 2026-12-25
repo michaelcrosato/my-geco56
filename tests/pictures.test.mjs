@@ -3,8 +3,8 @@ import { test } from 'node:test'
 import { browser, patience } from '../tools/browser.mjs'
 import { play } from './harness.mjs'
 
-/** What the library pictures of the page take: MB on the graphics card by their sizes, how many still hold their pixels in the page. */
-const TAKES = (g) => { const all = [...g.assets.textures.values()]; return { n: all.length, mb: all.reduce((n, p) => n + p.wide * p.high * (/normal$|_n$/.test(p.name) ? 2 : 4) * 4 / 3, 0) / 2 ** 20, held: all.filter((p) => p.full).map((p) => p.name), least: Math.min(...all.map((p) => Math.max(p.wide, p.high))), big: Math.max(...all.map((p) => p.image.width)) } }
+/** What the library pictures of the page take: MB on the graphics card by their sizes (a graphics card that packs them needs a byte for each pixel), how many still hold their pixels in the page. */
+const TAKES = (g) => { const all = [...g.assets.textures.values()]; return { n: all.length, mb: all.reduce((n, p) => n + p.wide * p.high * (g.render.gpu.card.packs ? 1 : /normal$|_n$/.test(p.name) ? 2 : 4) * 4 / 3, 0) / 2 ** 20, held: all.filter((p) => p.full).map((p) => p.name), least: Math.min(...all.map((p) => Math.max(p.wide, p.high))), big: Math.max(...all.map((p) => p.image.width)) } }
 const STATION = `g.level(\`
 #########
 #A..#B..#
@@ -65,7 +65,7 @@ test('Quality in the settings goes through all of its values and back to what su
 test('a clock that runs does not have the whole display measured again and again', async () => {
   const s = await play(`g.hud.html('clock', '<b style="font-size:40px"></b>', { at: 'top-right' }); g.hud.text?.('left', 'Lap 1', { at: 'top-left' })`); await s.run(0.5)
   const n = await s.eval(async (g) => {
-    const H = g.ui.huds[0], b = document.querySelector('.ui-hud b'), was = H.layout; let n = 0; H.layout = function () { n++; return was.call(this) }; const rest = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
-    for (let i = 0; i < 25; i++) { b.textContent = `0:${String(11 + i * 3).padStart(2, '0')}.${String(i * 37 % 100).padStart(2, '0')}`; await rest(); __geco.draw() } const quiet = n; b.textContent = 'A much longer line of words than any clock'; await rest(); __geco.draw(); return [quiet, n - quiet]
-  }); assert.ok(n[0] <= 6, `${n[0]} times for 25 figures`); assert.ok(n[1] >= 1, 'and yet when it needs room'); await s.close()
+    const b = document.querySelector('.ui-hud b'), E = Element.prototype, was = E.getBoundingClientRect; let n = 0; E.getBoundingClientRect = function () { if (this.closest('.ui-hud')) n++; return was.call(this) }; const rest = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+    for (let i = 0; i < 25; i++) { b.textContent = `0:${String(11 + i * 3).padStart(2, '0')}.${String(i * 37 % 100).padStart(2, '0')}`; await rest(); __geco.draw() } const quiet = n; b.textContent = 'A much longer line of words than any clock'; await rest(); __geco.draw(); await rest(); __geco.draw(); E.getBoundingClientRect = was; return [quiet, n - quiet]
+  }); assert.ok(n[0] <= 15, `${n[0]} boxes measured for 25 figures: each layout asks for about three`); assert.ok(n[1] >= 1, 'and yet when it needs room'); await s.close()
 })

@@ -119,8 +119,8 @@ export const papersPlugin: Plugin = {
       keys(s.layer, { journal: s.layer.back!, map: () => g.map() })
     }
   },
-  tick(g) { planTick(g); for (const p of g.players) p.input._own = true; if (g.inputs.index.has('map')) for (const p of g.players) if (p.local && !p.bot && p.input.pressed('map')) { g.map(); break }
-    if (g.inputs.index.has('journal')) for (const p of g.players) if (p.local && !p.bot && p.input.pressed('journal')) { g.journal(); break }
+  tick(g) { planTick(g); for (const p of g.players) p.input._own = true; if (g.inputs.index.has('map')) for (const p of g.players) if (p.local && !p.bot && p.input.pressed('map') && !p.input._asked.has('map') /* a map of the game's own */) { g.map(); break }
+    if (g.inputs.index.has('journal')) for (const p of g.players) if (p.local && !p.bot && p.input.pressed('journal') && !p.input._asked.has('journal')) { g.journal(); break }
     for (const p of g.players) p.input._own = false },
 }
 /** What is flat is held up to be seen, not shown from its edge. */

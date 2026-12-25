@@ -1,20 +1,23 @@
 // Effects: particles, trails, beams, marks, after-images, shockwaves, and what the whole screen feels.
-import { DepthTexture, NearestFilter, OrthographicCamera, Scene, UnsignedIntType, Vector3, WebGLRenderTarget, type Camera, type Object3D, type Texture } from 'three'
+import { Vector3, type Object3D, type Texture } from 'three'
 import type { Game, Plugin } from '../game'
 import type { Entity } from '../core/entity'
 import { check, pickNamed } from '../core/errors'
 import { toVec, type Place, type Tint } from '../core/math'
-import { GLOBALS, setColor } from '../render/chunks'
-import { drawAtlas, LAYERS, type Book } from './atlas'
+import { PICTURES } from '../gpu/globals'
+import { face } from '../render/pipeline'
+import type { CameraRig } from '../render/camera'
+import { Atlas, LAYERS, type Book } from './atlas'
 import { Bends } from './bend'
 import { Decals, type Decal, type DecalName, type DecalOptions, type Telegraph, type TelegraphOptions } from './decals'
 import { Effects, type Effect, type FxOptions } from './effects'
 import { Ghosts, type GhostOptions } from './ghosts'
-import { lightUniforms, MAX_LAMPS } from './particles'
+import { fxUniforms } from './particles'
 import { PRESETS, RUSH } from './presets'
-import type { FxRecipeOptions } from './recipe'
+import type { BookInfo, FxRecipeOptions } from './recipe'
 import { Ribbons, type Beam, type BeamOptions, type Trail, type TrailOptions } from './ribbons'
 import { explode, Screen, type ExplodeOptions } from './screen'
+import { Ring } from '../kit/ring'
 
 export type FxName = keyof typeof PRESETS
 export { Effect } from './effects'
@@ -37,6 +40,18 @@ export interface ShockwaveOptions {
   bend?: number
   /** Kicks up dust along the ground. Default true. */
   dust?: boolean
+  /** Throws whoever it reaches, this hard, from 0 to 1 as in g.blow: then it is part of the rules, runs at 9 metres per second, and one can jump over it. Without power it is only for looks. */
+  power?: number
+  /** Health it takes. */
+  damage?: number
+  /** With power: false for one that cannot be jumped over. */
+  jump?: boolean
+  /** With power: who caused it. Neither they nor their team are thrown. */
+  from?: Entity
+  /** With power: whom it throws, by tag. Default 'player'. */
+  by?: string
+  /** With power: runs for each it reaches. If it returns false, they are not thrown. */
+  hit?: (who: any) => any
 }
 declare module '../game' {
   interface Game {
@@ -52,7 +67,7 @@ declare module '../game' {
     telegraph(o: TelegraphOptions): Telegraph
     /** Leaves pale copies of a thing behind it, for dashes and blinks: g.ghost(hero, { color: 'cyan', count: 5 }). */
     ghost(e: Entity, o?: GhostOptions): void
-    /** A growing ring that bends the air and sweeps the ground. Only for looks. */
+    /** A growing ring that bends the air and sweeps the ground: g.shockwave(pos, { r: 6 }). With power it throws whoever does not jump over it: g.shockwave(ogre, { r: 9, power: 0.6, from: ogre }). */
     shockwave(at: Place | Entity, o?: ShockwaveOptions): void
     /** An explosion with everything: effect, sound, shake, damage that falls off, and a push. Returns what it hit. */
     explode(at: Place, o?: ExplodeOptions): Entity[]
@@ -69,70 +84,51 @@ declare module '../game' {
   }
 }
 
-let shared: Record<string, { value: any }>, sys: Effects, decals: Decals, ribbons: Ribbons, ghosts: Ghosts, bends: Bends, screen: Screen, ready = false, opening = true
-const _v = new Vector3()
-/** Sun, sky and lamps as they are now, for everything drawn by hand in the late pass. */
-function lightUp(g: Game, cam: Camera) {
-  const r = g.render, U = shared, env = g.scene.environment as any, mv = cam.matrixWorldInverse
-  U.uEnv.value = env; U.uEnvK.value.set(env ? g.scene.environmentIntensity : 0, env ? Math.max(0, (env.mipmaps?.length ?? 1) - 1) : 0, 0, 0)
-  const h = r.hemi.intensity / Math.PI; setColor(U.uHemiUp, r.hemi.color, h); setColor(U.uHemiDown, r.hemi.groundColor, h); if (!env && h === 0) { U.uHemiUp.value.setScalar(0.25); U.uHemiDown.value.setScalar(0.12) }
-  const s = r.sun.shadow as any, on = r.sun.castShadow && r.sun.intensity > 0 && !!s.map?.depthTexture; U.uSunOn.value = on ? 1 : 0; U.uSunMap.value = on ? s.map.depthTexture : null
-  if (on) for (let i = 0; i < 2; i++) { U.uSunMat.value[i].copy(s.getMatrix(i)); U.uSunCas.value[i].copy(s._cascadeData[i]) }
-  U.uSunV.value.copy(GLOBALS.gSunDir.value).transformDirection(mv); U.uUpV.value.set(0, 1, 0).transformDirection(mv)
-  const eye = _v.setFromMatrixPosition(cam.matrixWorld), list = r.lamps.filter((l) => l.alive && l.enabled && l.power > 0.002).map((l) => [l._w.distanceTo(eye) - l.range - l.power, l] as const).sort((a, b) => a[0] - b[0])
-  for (let i = 0; i < MAX_LAMPS; i++) {
-    const l = list[i]?.[1]; if (!l) { U.uLampP.value[i].set(0, -1e4, 0, 0); continue }
-    U.uLampP.value[i].set(l._w.x, l._w.y, l._w.z, l.range); const k = l.power * l._f * (l.cone ? 60 : 14 * l._level); U.uLampC.value[i].set(l.color.r * k, l.color.g * k, l.color.b * k, 0)
-    if (l.cone) U.uLampD.value[i].set(l.dir.x, l.dir.y, l.dir.z, Math.cos(l.cone / 2)); else U.uLampD.value[i].set(0, 0, 0, -2)
-  }
-  U.uToon.value.set({ toon: 1, retro: 0.6, blueprint: 1, candy: 0.55, clay: 0.75 }[r.lookName as string] ?? 0, 0, r.lookName === 'toon' ? 1 : 0, 0); const ink = r.pipeline.post.inkColor; U.uInk.value.set(ink[0] ** 2.2, ink[1] ** 2.2, ink[2] ** 2.2)
-}
+let sys: Effects, atlas: Atlas, decals: Decals, ribbons: Ribbons, ghosts: Ghosts, bends: Bends, screen: Screen, opening = true
+/** What all of them share, and how hard cartoon looks draw their edges. */
+const shared = fxUniforms(), CRISP: Record<string, number> = { toon: 1, retro: 0.6, blueprint: 1, candy: 0.55, clay: 0.75 }
 
-let spare: WebGLRenderTarget | undefined
-/** Without MSAA the scene may be drawn straight into the depth texture, which may then not be read. In that case this makes a copy. */
-function safeDepth(g: Game) {
-  const gl = g.render.gl, L = g.render.pipeline.lateUniforms.tDepth, t = gl.getRenderTarget(); if (!t || t.samples || t.depthTexture !== L.value) return
-  if (!spare || spare.width !== t.width || spare.height !== t.height) { spare?.depthTexture?.dispose(); spare?.dispose(); spare = new WebGLRenderTarget(t.width, t.height); const d = spare.depthTexture = new DepthTexture(t.width, t.height, UnsignedIntType); d.minFilter = d.magFilter = NearestFilter; gl.initRenderTarget(spare) }
-  const c = gl.getContext() as WebGL2RenderingContext, frame = (x: WebGLRenderTarget) => (gl.properties.get(x) as any).__webglFramebuffer, w = t.width, h = t.height
-  gl.state.bindFramebuffer(c.READ_FRAMEBUFFER, frame(t)); gl.state.bindFramebuffer(c.DRAW_FRAMEBUFFER, frame(spare)); c.blitFramebuffer(0, 0, w, h, 0, 0, w, h, c.DEPTH_BUFFER_BIT, c.NEAREST)
-  gl.state.bindFramebuffer(c.READ_FRAMEBUFFER, null); gl.setRenderTarget(t); L.value = spare.depthTexture
+/** Library flipbooks named in the game's code join the built-in pictures: what they are, and where each lies. */
+async function flipbooks(g: Game) {
+  const books: Book[] = [], places: [string, BookInfo][] = []; let at = LAYERS
+  for (const name of g.assets.names('flipbook')) {
+    const m = g.assets.meta('flipbook', name)!, frames = Math.min(m.frames, 250 - at), kind = m.heat ? 1 : m.grey ? 0 : 2; if (frames < 1 || !m.cols) continue
+    books.push({ map: await g.assets.decodeTexture('flipbook', name), cols: m.cols, rows: m.rows, frames, kind }); places.push([name, { layer: at, layers: frames, kind, loops: m.loop ? (m.fps ?? 16) / m.frames : 0, tall: 1 / (m.aspect ?? 1), foot: !!m.foot }]); at += frames
+  }
+  return { books, places }
 }
 
 export const fxPlugin: Plugin = {
   name: 'fx', order: 20,
   async install(g) {
-    const pipe = g.render.pipeline, q = g.render.quality.name, L = pipe.lateUniforms, gl = g.render.gl
-    shared = { ...lightUniforms(), uAtlas: { value: null }, uNoise: { value: null }, tDepth: L.tDepth, uNearFar: L.uNearFar, uRes: L.uRes }
-    const floor = (p: Vector3, up?: number) => sys.floorAt(p, up)
-    sys = new Effects(g, shared, { low: 1500, medium: 3500, high: 7000, ultra: 10000 }[q] ?? 7000); decals = sys.decals = new Decals(g, shared, floor); ribbons = sys.ribbons = new Ribbons(g, shared, floor); bends = sys.bends = new Bends(g, shared); ghosts = new Ghosts(g, pipe.late); screen = new Screen(g)
+    const pipe = g.render.pipeline, q = g.render.quality.name, floor = (p: Vector3, up?: number) => sys.floorAt(p, up)
+    sys = new Effects(g, shared, { low: 1500, medium: 3500, high: 7000, ultra: 10000 }[q] ?? 7000); decals = sys.decals = new Decals(g, shared, floor); ribbons = sys.ribbons = new Ribbons(g, shared, floor); bends = sys.bends = new Bends(g); ghosts = new Ghosts(g, pipe.late); screen = new Screen(g)
     for (const k in PRESETS) sys.define(k, (PRESETS as any)[k], true); sys.define('_rush', RUSH, true)
-    // Library flipbooks named in the game's code join the built-in pictures.
-    const books: Book[] = []; let at = LAYERS
-    for (const name of g.assets.names('flipbook')) {
-      const m = g.assets.meta('flipbook', name)!, frames = Math.min(m.frames, 250 - at), kind = m.heat ? 1 : m.grey ? 0 : 2; if (frames < 1 || !m.cols) continue
-      books.push({ map: await g.assets.decodeTexture('flipbook', name), cols: m.cols, rows: m.rows, frames, kind }); sys.books.set(name, { layer: at, layers: frames, kind, loops: m.loop ? (m.fps ?? 16) / m.frames : 0, tall: 1 / (m.aspect ?? 1), foot: !!m.foot }); at += frames
-    }
-    // Shaders are compiled ahead, in the background, so the first explosion does not stutter.
-    const all = new Scene(); all.add(sys.particles.mesh, ribbons.mesh, bends.mesh, ...[...decals.groups.values()].map((x) => x.mesh)); const cam = new OrthographicCamera(); void gl.compileAsync(all, cam).then(() => all.clear())
-    if ((globalThis as any).__portFx) drawAtlas(gl, q === 'low' ? 96 : q === 'medium' ? 128 : 256, books, (a, n) => { shared.uAtlas.value = a; shared.uNoise.value = n; ready = true }, g.tool.hold ? undefined : (draw) => g.render.due.push(draw))
+    const { books, places } = await flipbooks(g); for (const [k, x] of places) sys.books.set(k, x)
+    // The pictures are painted as soon as the shaders for that are there; until then they are empty, and nobody waits: the first picture of a game needs none of them.
+    atlas = new Atlas(pipe, q === 'low' ? 96 : q === 'medium' ? 128 : 256, books); shared.atlas.value = atlas.pictures; shared.noisy.value = atlas.noise
+    pipe.later(() => g.render.soon(atlas.shaders.map((x) => [x, face(atlas.pictures)]), () => atlas.paint(books)))
     g.fx = Object.assign((name: string, at: Place | Entity, o?: FxOptions) => sys.play(name, at, o), { define: (n: string, r: FxRecipeOptions) => sys.define(n, r), names: () => [...sys.recipes.keys()].filter((k) => k[0] !== '_'), recipe: (n: string) => structuredClone(pickNamed(Object.fromEntries(sys.recipes), n, 'effect', 'g.fx.recipe')), system: sys }) as Game['fx']
-    g.trail = (what, o) => ribbons.trail(what, o); g.beam = (from, to, o) => ribbons.beam(from, to, o); g.decal = (name, at, o) => decals.add(name, at, o); g.telegraph = (o) => decals.telegraph(o ?? {}); g.ghost = (e, o) => ghosts.ask(e, o)
-    g.shockwave = (at, o = {}) => { check(o, 'ShockwaveOptions', 'g.shockwave'); const p = toVec(at as Place, new Vector3(), (x, z) => g.groundAt(x, z), 'g.shockwave'), r = o.r ?? 5; g.fx(o.dust === false ? 'pulse' : 'shockwave', p, { scale: r / 5, color: o.color }); if (o.bend !== 0) bends.add(p, r, o.seconds ?? 0.5, o.bend ?? 1) }
+    g.trail = (what, o) => ribbons.trail(what, o); g.beam = (from, to, o) => ribbons.beam(from, to, o); g.decal = (name, at, o) => decals.add(name, at, o); g.telegraph = (o) => decals.telegraph(o ?? {}); g.ghost = ((e: Entity, o?: GhostOptions) => ghosts.ask(e, o)) as Game['ghost']
+    g.shockwave = (at, o = {}) => { check(o, 'ShockwaveOptions', 'g.shockwave'); const p = toVec(at as Place, new Vector3(), (x, z) => g.groundAt(x, z), 'g.shockwave'), r = o.r ?? 5; if (o.power !== undefined || o.damage) { const seconds = o.seconds ?? r / 9; new Ring(g, p, { r, speed: r / seconds, power: o.power ?? 0.4, damage: o.damage, jump: o.jump !== false, from: o.from, by: o.by ?? 'player', color: o.color ?? '#ffb347', hit: o.hit }); g.fx('land', p, { scale: 1.6 }); if (o.bend !== 0) bends.add(p, r, seconds, (o.bend ?? 1) * 0.6); return } g.fx(o.dust === false ? 'pulse' : 'shockwave', p, { scale: r / 5, color: o.color }); if (o.bend !== 0) bends.add(p, r, o.seconds ?? 0.5, o.bend ?? 1) }
     g.explode = (at, o) => explode(g, at, o)
     g.shake = (amount = 0.5, at) => sys.shake(amount, at ? toVec(at) : undefined); g.flash = (c, a, s) => screen.flash(c, a, s); g.slowmo = (k, s) => screen.slowmo(k, s); g.hitstop = (s) => screen.hitstop(s); g.rush = (a, s) => screen.speed(a, s)
-    const late = pipe.late, before = late.onBeforeRender
-    late.onBeforeRender = function (this: any, ...a: any[]) { (before as any)?.apply(this, a); const cam = a[2] as Camera; if ((globalThis as any).__portFx && late.children.length) { safeDepth(g); lightUp(g, cam); sys.particles.view(cam); decals.view(cam) } } as any
   },
-  sceneStart() { screen.reset(); opening = true },
-  sceneReady() { sys.bits.ready() },
+  sceneStart(g) {
+    screen.reset(); opening = true
+    // Every eye sees the particles from far to near, and only the marks before it.
+    g.on('view', (rig: CameraRig) => { const cam = rig.three; cam.updateMatrixWorld(); sys.particles.view(cam); decals.view(cam); ribbons.mesh.visible = ribbons.busy; bends.mesh.visible = bends.busy })
+  },
+  /** All of them take their places, seen or not, while the scene is made ready: so their shaders are there before the first shot. */
+  sceneReady(g) { ghosts.ready(); const P = g.render.pipeline, all = [bends.mesh, ...[...decals.groups.values()].flatMap((x) => x.meshes), ribbons.mesh, sys.particles.mesh]; P.late.add(...all); void P.foresee([...all, ...sys.bits.ready()], g.camera.three) },
   tick() { screen.tick() },
   frame(g, dt) {
-    const late = g.render.pipeline.late, show = (m: Object3D, on: boolean) => { if (on !== (m.parent === late)) { if (on) late.add(m); else late.remove(m) } }
     if (opening) { opening = false; sys.warmUp() }
+    const r = g.render, ink = r.pipeline.post.inkColor; shared.crisp.value = CRISP[r.lookName] ?? 0; shared.ink.value.set(ink[0] ** 2.2, ink[1] ** 2.2, ink[2] ** 2.2, r.lookName === 'toon' ? 1 : 0); shared.bare.value = PICTURES.envMap.value || r.hemi.intensity > 0 ? 0 : 1
     const rush = screen.frame(dt); if (rush > 0.25 && !g.paused) sys.streaks(dt, rush)
     const step = sys.frame(dt, screen.stopped); decals.frame(step); ribbons.frame(step); ghosts.frame(step); bends.frame(step)
-    show(sys.particles.mesh, ready && sys.particles.n > 0); show(ribbons.mesh, ready && ribbons.busy); show(bends.mesh, bends.busy)
-    const marks = decals.list; for (const [k, x] of decals.groups) show(x.mesh, ready && marks.some((d) => k === (d._tex ? `${d._glow ? 'glow' : 'paint'}${d._tex.uuid}` : d._glow ? 'glow' : 'paint')))
   },
+  /** Another graphics card has taken the place of a lost one: it has none of the pictures. */
+  async card(g) { atlas.paint((await flipbooks(g)).books) },
   sceneEnd() { sys.clear(); decals.clear(); ribbons.clear(); ghosts.clear(); bends.clear() },
 }

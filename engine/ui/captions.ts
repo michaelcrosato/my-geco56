@@ -4,6 +4,7 @@ import type { Game } from '../game'
 import { Entity } from '../core/entity'
 import { angleTo, yawOf } from '../core/math'
 import type { Player } from '../input/input'
+import { RANK } from './room'
 import { div, esc } from './ui'
 import { sourceOf, t } from './lines'
 
@@ -21,7 +22,7 @@ const SHOWN = 1.6, AGAIN = 8
 interface Line { el: HTMLElement; at: () => Vector3 | undefined; t: number; way: string; rank: number }
 const _v = new Vector3()
 export class Captions {
-  private boxes = new Map<Player, { el: HTMLElement; line?: Line; told: Map<string, number> }>(); private now = 0
+  private boxes = new Map<Player, { el: HTMLElement; line?: Line; told: Map<string, number>; turn?: number }>(); private now = 0
   constructor(readonly g: Game) {
     const mixer = (g as any).audio?.mixer; if (!mixer) return; const play = mixer.play.bind(mixer)
     mixer.play = (name: any, o: any = {}, where?: string) => { const s = play(name, o, where); if (typeof name === 'string' && o?.at !== undefined && this.on && (o.volume ?? 1) > 0.05) this.hear(name, o); return s }
@@ -42,13 +43,18 @@ export class Captions {
       const el = div('', `<span>[${esc(word)}]</span>`, 'i'); b.el.append(el); const fix = e ? undefined : q.clone(); b.line = { el, rank, at: () => fix ?? e!.pos, t: SHOWN, way: '' }
     }
   }
+  /** At the side it comes from, or at the bottom, where nobody else stands. */
+  private stand(p: Player, b: { el: HTMLElement; turn?: number }, way: string) {
+    const { ui } = this.g, { area, safe } = p.hud, w = b.el.offsetWidth, h = b.el.offsetHeight, u = ui.u, x = way === 'behind' ? (safe.l + safe.r - w) / 2 : way === 'left' ? safe.l + 26 * u : safe.r - 26 * u - w, y = way === 'behind' ? safe.b - h : area.t + (area.b - area.t) * (ui.phone ? 0.34 : 0.54); b.turn = ui.room.turn
+    const at = ui.room.find(safe, w, h, { x, y, side: 3, gap: 6 * u }, ui.room.near(area, RANK.title)) ?? { x, y }; b.el.style.left = `${(at.x - area.l).toFixed(0)}px`; b.el.style.top = `${(at.y - area.t).toFixed(0)}px`
+  }
   frame(dt: number) {
     this.now += dt
     for (const [p, b] of this.boxes) {
       const me = p.entity; if (!me || !this.on || this.g.over) { b.el.remove(); this.boxes.delete(p); continue }
       const l = b.line; if (!l) continue; if ((l.t -= dt) <= 0) { l.el.remove(); b.line = undefined; continue }
       const q = l.at()!, a = angleTo(p.camera.yaw, yawOf(q.x - me.pos.x, q.z - me.pos.z)), way = Math.abs(a) > 2.3 && !this.g.ui.el.querySelector('.ui-talk .ui-sub') && !p.hud.el.querySelector('.ui-prompt') ? 'behind' : a > 0 ? 'left' : 'right'
-      if (way !== l.way) { l.way = way; b.el.dataset.at = way } l.el.style.opacity = String(Math.min(1, l.t * 4, (SHOWN - l.t) * 8 + 0.2).toFixed(2))
+      if (way !== l.way || b.turn !== this.g.ui.room.turn) { l.way = way; b.el.dataset.at = way; this.stand(p, b, way) } l.el.style.opacity = String(Math.min(1, l.t * 4, (SHOWN - l.t) * 8 + 0.2).toFixed(2))
     }
   }
 }

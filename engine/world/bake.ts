@@ -3,6 +3,7 @@ import type { Game } from '../game'
 import type { Sheet } from '../gpu/pictures'
 import { part, type Flags, type Uniforms } from '../gpu/wgsl'
 import { effect } from '../render/passes'
+import { face } from '../render/pipeline'
 
 /** Noise that repeats: p, a whole number of cells, says after how many. */
 part('tiles', /* wgsl */`
@@ -29,16 +30,19 @@ export interface BakeSpec {
   /** What it is made of. Default 'rgba8unorm'. */ format?: GPUTextureFormat
   repeat?: boolean; mips?: boolean; aniso?: number
 }
-/** Runs a shader once into a picture. */
+/** Runs a shader once into a picture, and once more should the graphics card be lost. */
 export const bake = (g: Game, s: BakeSpec): Sheet => paint(g, s, 0)
-/** Runs a shader once for each layer of a stack of pictures. m.uLayer says which. */
-export const bakeArray = (g: Game, s: BakeSpec & { layers: number; each?: (i: number, u: Uniforms) => void }): Sheet => paint(g, s, s.layers, s.each)
-function paint(g: Game, s: BakeSpec, layers: number, each?: (i: number, u: Uniforms) => void) {
-  const { w, h = w } = s, { pipeline, gpu } = g.render, u: Uniforms = layers ? { ...s.uniforms, uLayer: { value: 0 } } : s.uniforms ?? {}, fx = effect(s.name, s.code, u, { flags: s.flags })
+/** Runs a shader once for each layer of a stack of pictures. m.uLayer says which. each sets its values, done comes after the last. */
+export const bakeArray = (g: Game, s: BakeSpec & { layers: number; each?: (i: number, u: Uniforms) => void; done?: (u: Uniforms) => void }): Sheet => paint(g, s, s.layers, s.each, s.done)
+function paint(g: Game, s: BakeSpec, layers: number, each?: (i: number, u: Uniforms) => void, done?: (u: Uniforms) => void) {
+  const { w, h = w } = s, { pipeline, gpu } = g.render, u: Uniforms = layers ? { ...s.uniforms, uLayer: { value: 0 } } : s.uniforms ?? {}
   const to = gpu.pictures.sheet(s.name, w, h, s.format ?? 'rgba8unorm', { layers: layers || 1, dim: layers ? '2d-array' : '2d', mips: s.mips ? Math.floor(Math.log2(Math.max(w, h))) + 1 : 1, repeat: s.repeat, aniso: s.aniso })
-  if (!s.code) return to // while modules move to WebGPU: theirs is not translated yet
-  for (let i = 0; i < (layers || 1); i++) { if (layers) u.uLayer.value = i; each?.(i, u); pipeline.paint(fx, to, { side: i }) }
-  if (s.mips) gpu.pictures.halve(to.tex); fx.dispose(); return to
+  const make = () => effect(s.name, s.code, u, { flags: s.flags })
+  to.again = () => {
+    const fx = make(); for (let i = 0; i < (layers || 1); i++) { if (layers) u.uLayer.value = i; each?.(i, u); pipeline.paint(fx, to, { side: i }) }
+    if (s.mips) gpu.pictures.halve(to.tex); fx.dispose(); done?.(u)
+  }
+  if (layers) each?.(0, u); if (s.mips) gpu.halvers(to.made); const asked = make(); g.render.soon([[asked, face(to)]], () => { asked.dispose(); if (to.card) to.again!() }); return to
 }
 
 let shared: Sheet | undefined
@@ -58,7 +62,3 @@ fn dusted(c: vec3f, up: f32, grain: f32) -> vec3f {
   return mix(c * mix(vec3f(1), mix(vec3f(0.8), sqrt(max(c, vec3f(0))), 0.25), g.cover.y), vec3f(0.84, 0.89, 0.96) * (0.82 + 0.25 * grain), s);
 }
 `)
-
-/** While modules move to WebGPU: the old names, for those whose shaders are not translated yet. The last of them takes this away. */
-export const NOISE_GLSL = '', COVER_GLSL = ''
-export class Pass { constructor(_g: Game, _frag: string, readonly uniforms: Record<string, { value: any }>) {} run(_to: unknown) {} dispose() {} }

@@ -107,8 +107,11 @@ export function ownAssets(dir) {
   return out
 }
 
+const TESTS = path.join(ROOT, '.cache', 'tests'); let swept = false
+/** Games of test runs that were stopped lie about, some megabytes each: after two hours nobody needs them. */
+function sweep() { if (swept) return; swept = true; for (const f of fs.readdirSync(TESTS)) try { const at = path.join(TESTS, f); if (Date.now() - fs.statSync(at).mtimeMs > 7.2e6) fs.rmSync(at, { recursive: true, force: true }) } catch { /* somebody else was quicker */ } }
 /** Keeps the maps of the last builds and throws the others away: at 7 MB each they would fill the disk. */
-function tidy(dir, keep = 60) {
+function tidy(dir, keep = 24) {
   const names = fs.readdirSync(dir); if (names.length <= keep * 1.5) return; const old = Date.now() - 900e3
   const all = names.flatMap((f) => { try { return [[path.join(dir, f), fs.statSync(path.join(dir, f)).mtimeMs]] } catch { return [] } }).sort((a, b) => b[1] - a[1]); for (const [f, t] of all.slice(keep)) if (t < old) fs.rmSync(f, { force: true })
 }
@@ -122,7 +125,7 @@ function guess(text) {
 let unpacker
 /** Unpacks the code, which is a quarter as large that way, and starts it, while what comes behind it in the file is still on its way. Browsers that cannot unpack by themselves (Safari before 16.4) get a few lines more. */
 const starter = () => unpacker ??= esbuild({ stdin: { contents: `import { gunzipSync, strFromU8 } from 'fflate'
-const run = (code) => { const s = document.createElement('script'), on = (e) => { if (!window.__gecoLoad.told /* game() has not been reached */) bad(e.message) }; s.textContent = code + '\\n//# sourceURL=game.html'; addEventListener('error', on); document.body.append(s); removeEventListener('error', on) }, bad = (e) => document.getElementById('geco').dispatchEvent(new CustomEvent('geco-fatal', { cancelable: true, detail: String(e?.message ?? e) }))
+const run = (code) => { const s = document.createElement('script'), on = (e) => { if (!window.__gecoLoad.told /* game() has not been reached */) bad(e.message) }; s.textContent = code + '\\n//# sourceURL=game.html'; addEventListener('error', on); document.head.append(s) /* in the body a part of the file may just be arriving */; removeEventListener('error', on) }, bad = (e) => document.getElementById('geco').dispatchEvent(new CustomEvent('geco-fatal', { cancelable: true, detail: String(e?.message ?? e) }))
 if (!window.__gecoLoad.still /* only the screen */) try {
   const all = [document.getElementById('geco-code'), ...document.querySelectorAll('script[type="geco/more"]')], text = atob(all.map((x) => x.textContent).join('')), b = new Uint8Array(text.length); for (let i = 0; i < b.length; i++) b[i] = text.charCodeAt(i); for (const x of all) x.remove()
   if (typeof DecompressionStream === 'function') new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).text().then(run).catch(bad); else setTimeout(() => { try { run(strFromU8(gunzipSync(b))) } catch (e) { bad(e) } })
@@ -146,10 +149,10 @@ export async function buildGame(game, { minify = true, write = true, tests } = {
   try {
     out = await esbuild({
       ...(tests ? { stdin: { contents: [game.entry, ...tests].map((f) => `import ${JSON.stringify('./' + path.relative(game.dir, f).split(path.sep).join('/'))}`).join('\n'), resolveDir: game.dir } } : { entryPoints: [game.entry] }), bundle: true, write: false, format: 'iife', target: TARGET, minify, keepNames: true, sourcemap: 'external', sourcesContent: false, outfile: 'game.js', legalComments: 'none', logLevel: 'silent',
-      plugins: [solid ? rapier : air, engine, ids], loader: { '.glsl': 'text', '.html': 'text', '.css': 'text', '.md': 'text' }, define: { 'process.env.NODE_ENV': '"production"' }, tsconfigRaw: { compilerOptions: { useDefineForClassFields: true } },
+      plugins: [solid ? rapier : air, engine, ids], loader: { '.glsl': 'text', '.wgsl': 'text', '.html': 'text', '.css': 'text', '.md': 'text' }, define: { 'process.env.NODE_ENV': '"production"' }, tsconfigRaw: { compilerOptions: { useDefineForClassFields: true } },
     })
   } catch (e) {
-    const lines = (e.errors ?? []).slice(0, 8).map((x) => `${x.location ? `${path.relative(process.cwd(), path.resolve(x.location.file))}:${x.location.line}:${x.location.column + 1}  ` : ''}${x.text}${x.location ? `\n    ${x.location.lineText.trim()}` : ''}`)
+    const { answer } = await import('./instead.mjs'), lines = (e.errors ?? []).slice(0, 8).map((x) => { const ours = answer(x.text); return `${x.location ? `${path.relative(process.cwd(), path.resolve(x.location.file))}:${x.location.line}:${x.location.column + 1}  ` : ''}${x.text}${x.location ? `\n    ${x.location.lineText.trim()}` : ''}${ours ? `\n    ${ours}` : ''}` })
     throw new UsageError(`The ${tests ? 'tests do' : 'code does'} not build.\n${lines.join('\n') || e.message}`, 'Correct the lines above.')
   }
   // Only the names of classes are ever read (Entity.label). esbuild names every little function again each time it is made, thousands of times a second.
@@ -194,7 +197,8 @@ ${page.end}
   Object.assign(res, { html, warnings, config, page, cwd: process.cwd(), code: packed.length, parts, sizes: parts.map((p) => [p.label, p.bytes]).sort((a, b) => b[1] - a[1]), files, lineOffset: 0, ms: Math.round(performance.now() - t0), voice, /** Is a file one of the game's own? */ mine: (f) => files.includes(f) || f.startsWith(game.dir + path.sep) })
   if (write) {
     const id = `${game.name}-${createHash('sha1').update(game.dir).digest('hex').slice(0, 8)}${tests ? '.test' : ''}`, dir = tests ? path.join(ROOT, '.cache', 'test-builds') : path.join(game.dir, 'dist'); fs.mkdirSync(dir, { recursive: true }); res.file = path.join(dir, `${tests ? id : game.name}.html`); whole(res.file, html)
-    const cache = path.join(ROOT, '.cache', 'maps'); fs.mkdirSync(cache, { recursive: true }); res.map = path.join(cache, `${id}.map`); whole(res.map, map); tidy(cache)
+    // Maps for the lines in error messages: eight megabytes each. Those of a test's game go when it goes.
+    const own = game.dir.startsWith(TESTS + path.sep), cache = own ? dir : path.join(ROOT, '.cache', 'maps'); fs.mkdirSync(cache, { recursive: true }); res.map = path.join(cache, `${id}.map`); whole(res.map, map); if (own) sweep(); else tidy(cache)
   }
   return res
 }

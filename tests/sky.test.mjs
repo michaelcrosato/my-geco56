@@ -45,7 +45,7 @@ test('every look keeps the picture readable by day and by night', async () => {
   assert.deepEqual(bad, []); await s.close()
 })
 test('the sun lights the day, the moon the night, and lamps the rooms', async () => {
-  const s = await play(SCENE, { page: small }), get = (o) => s.page.evaluate(async (o) => { const g = __geco.g; g.sky(o); await __geco.run(0.1); return [g.render.sun.intensity, g.render.sun.position.y, g.scene.environment ? g.scene.environmentIntensity : 0] }, o)
+  const s = await play(SCENE, { page: small }), get = (o) => s.page.evaluate(async (o) => { const g = __geco.g; g.sky(o); await __geco.run(0.1); return [g.render.sun.intensity, g.render.sun.position.y, g.render.ambient] }, o)
   for (const [o, least, most] of [[{ time: 12 }, 3, 6], [{ time: 17.6 }, 3, 8], [{ time: 18.5 }, 2, 7], [{ time: 22 }, 0.8, 3], [{ time: 12, weather: 'overcast' }, 0.4, 2], [{ indoor: true }, 1.5, 4], [{ indoor: '#1c1822' }, 0.1, 1], [{ space: true }, 3, 7]]) { const [sun, y, sky] = await get(o); assert.ok(sun >= least && sun <= most && y > 0.1 && sky > 0.2, `${JSON.stringify(o)}: sun ${sun}, height ${y}, sky ${sky}`) }
   await s.close()
 })
@@ -95,6 +95,23 @@ test('snow settles on every lit material, and stays off where a material says so
   await s.page.evaluate(async () => { __geco.g.sky({ time: 12, weather: 'overcast' }); await __geco.run(0.2) }); const before = await reds(); assert.ok(before.every((d) => d > 0.2), `red without snow: ${before.map((d) => d.toFixed(2))}`)
   await s.page.evaluate(async () => { __geco.g.sky({ time: 12, weather: 'snow' }); await __geco.run(0.2) }); const after = await reds()
   assert.ok(after.slice(0, 4).every((d) => d < 0.05), `white under snow: ${after.map((d) => d.toFixed(2))}`); assert.ok(after[4] > 0.15, `this one stays red: ${after[4].toFixed(2)}`); assert.deepEqual(await s.errors(), []); await s.close()
+})
+test('a planet lies behind everything, also when a part of it is behind the eye', async () => {
+  const s = await see(`g.sky({ space: true, planets: [{ kind: 'gas', rings: true, size: 0.8, yaw: -0.75, pitch: 0.1 }] }); g.camera.look([0, 0, 0], [0, 0, 10], 60)
+    const at = (yaw: number, y: number) => new THREE.Vector3(Math.sin(yaw) * 200, y, Math.cos(yaw) * 200), m = new THREE.Mesh(new THREE.BoxGeometry(24, 24, 24), new THREE.MeshBasicMaterial({ color: '#ff0000' })); m.position.copy(at(-0.55, 20)); g.scene.add(m); g.state.at = [m.position, at(-0.5, 60)]`)
+  await s.run(0.2); const p = await shoot(s), [box, planet] = (await s.eval((g) => g.state.at.map((v) => { const q = g.render.toScreen(v); return [q.x, q.y] }))).map(([x, y]) => p.at(x, y))
+  assert.ok(box[0] > 0.6 && box[1] < 0.35, `the box: ${box}`); assert.ok(planet[0] + planet[1] + planet[2] > 0.6, `the planet: ${planet}`); assert.deepEqual(await s.errors(true), []); await s.close()
+})
+test('the night and the rays of the sun have their shaders before anybody sees them', async () => {
+  const s = await play(`g.sky({ time: 14, weather: 'overcast' }); g.plane({ size: 60 }); g.ball({ pos: [0, 1, 4] }); g.camera.look([0, 2, -6], [0, 1, 4])`, { tool: { quality: 'high' } })
+  await s.run(1.5); await s.eval((g) => g.sky.set({ time: 'sunset', weather: 'clear' }, 0.5)); await s.run(1); await s.eval((g) => { const to = g.camera.three.position.clone().add(g.sky.now && g.render.sun.position.clone().multiplyScalar(50)); g.camera.look([0, 2, -6], to.toArray()) }); await s.run(0.2)
+  assert.deepEqual(await s.eval((g) => g.render.info.late), [], 'the sun'); await s.eval((g) => g.sky.set({ time: 'midnight' }, 1)); await s.run(1.5); assert.deepEqual(await s.eval((g) => g.render.info.late), [], 'the night'); assert.deepEqual(await s.errors(true), []); await s.close()
+})
+test('a player gets a first draft of the clouds at once and the real picture in the first seconds; a tool gets that at once', async () => {
+  const code = `g.state.k = g.sky({ time: 14, weather: 'fair' }); g.plane({ size: 60 }); g.camera.look([0, 2, -6], [0, 1, 4])`, seen = (g) => { const k = g.state.k; return { draft: !!k.shown.draft, wide: k.bakery.clouds[k.slot].w, coming: !!k.coming } }, o = { blind: true, tool: { quality: 'high' } }
+  const t = await play(code, o); await t.run(0.1); assert.deepEqual(await t.eval(seen), { draft: false, wide: 2048, coming: false }); await t.close()
+  const s = await play(code, { ...o, live: true }); await s.page.waitForFunction(() => window.__geco?.ready); const at = await s.eval(seen); assert.deepEqual([at.draft, at.wide], [true, 1024])
+  await s.page.waitForFunction(() => { const k = __geco.g.state.k; return !k.shown.draft && !k.coming }, null, { timeout: 60000 }); assert.equal((await s.eval(seen)).wide, 2048); assert.deepEqual(await s.errors(), []); await s.close()
 })
 test('scenes come and go without leaving anything on the graphics card', async () => {
   const s = await see(`const n = (g.session.n = (g.session.n ?? 0) + 1); g.sky({ weather: (['rain', 'snow', 'fair'] as const)[n % 3], motes: 'pollen', planets: [{ kind: 'ice' }] }); g.light({ pos: [0, 2, 2], glow: true })`)

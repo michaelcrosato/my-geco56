@@ -22,6 +22,11 @@ test('the same words elsewhere are only words', () => {
     g.sky({ weather: 'snow' }); if (kind === 'chest') x(); g.say(npc, 'The barrel fell into the snow and the chest broke'); g.on('death', 'chest', fn); i.pressed('fire'); g.creature('fox', { tag: 'chest' }); game({ controls: ['fire', 'aim'] }); g.hud.toast('chest')`)
   const extra = got.filter((k) => /barrel|snow|chest|fox|fire/.test(k)); assert.deepEqual(extra, [])
 })
+test('whoever drives or stands on a podium may be somebody of the library', () => {
+  const people = (code) => packed(code).filter((k) => /^model:(barbarian|king|fox|bear|monk)$/.test(k))
+  assert.deepEqual(people(`g.race({ racers: [{ driver: 'barbarian' }, { driver: 'fox' }, { driver: 'racer' }] }); g.say({ who: 'king', text: 'Go!' })`), ['model:barbarian'], 'a fox is a creature, a speaker is a name')
+  assert.deepEqual(people(`g.ceremony({ standings: [{ name: 'Ada', who: 'king' }, { name: 'Bo', who: 'bear' }, { name: 'Cy', racer: { driver: 'monk' } }] })`), ['model:king', 'model:monk'])
+})
 test('a word that is only a word can be left out', () => {
   // What a call brings along for the words beside it: the furniture of a room called 'lab'.
   const all = (code) => { const f = path.join(dir, 'main.ts'); fs.writeFileSync(f, code); return [...chooseAssets(Object.assign(namesIn([f]), { calls: callsIn([f]) }), cat).chosen.keys()].sort() }

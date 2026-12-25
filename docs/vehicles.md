@@ -1,5 +1,5 @@
 # Vehicles
-> `g.vehicle('kart', { control: true })` with `controls: vehicleControls('kart')` is ready to drive: model, driver, handling, camera, skids, sparks and engine sound. Races and tracks: `./geco docs racing`. Guns, dogfights, space battles: `./geco docs flying`.
+> `g.vehicle('kart', { control: true })` with `controls: vehicleControls('kart')` is ready to drive: model, driver, handling, camera, skids, sparks and engine sound. Races: `./geco docs racing`, `gates`, roads: `tracks`. Rules of your own: `actors`. Guns, dogfights, space battles: `./geco docs flying`.
 
 | kind | drives like | shapes (`style`) |
 |---|---|---|
@@ -19,7 +19,7 @@
 
 **Looks**: `{ color, accent, style, number, seed, driver: 'cat' }`. Drivers: racer ace cat bear panda bunny fox frog robot alien skull astro duck, `false` for an empty seat. `g.vehicleModel({ kind: 'kart', color: '#e5262b' })` builds only the model, for menus and garages. Library models work too: `g.vehicle('toy_truck_red')`, `g.vehicle('low_car_police', { kind: 'car' })`; anything named wheel turns.
 
-**Handling** is one line of readable numbers, given as options or changed later in `v.tune`: `speed` (m/s), `accel` (seconds to top speed), `brake`, `turn` (rad/s), `circle` (m), `grip` (12 on rails, 6 slides, 2 floats), `weight` (kg), `drift`, `charge`, `boost` (0.3 is 30 % faster), `nitro` (seconds in the tank), `hop`, `offroad` (1 does not mind grass), `slope`, `travel`, `lean`. `VEHICLES.kart` holds the defaults.
+**Handling** is one line of readable numbers, given as options or changed later in `v.tune`: `speed` (m/s), `accel` (seconds to top speed), `brake`, `turn` (rad/s), `circle` (m), `grip` (12 on rails, 6 slides, 2 floats), `weight` (kg), `drift`, `charge`, `boost` (0.3 is 30 % faster), `nitro` (seconds in the tank), `hop`, `offroad` (1 does not mind grass), `slope`, `travel`, `lean`. `VEHICLES.kart` holds the defaults. A graze along a wall costs little, being led round a bend by one a good deal.
 
 ## Realistic vehicles
 `g.prop` parks them, `g.vehicle` drives them. They bear a look from half a metre, inside too.

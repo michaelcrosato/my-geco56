@@ -21,9 +21,10 @@ export function steerClear(v: Vehicle, dir: Vector3, to?: Entity) {
   const g = v.g, speed = Math.max(12, v.vel.length()), R = sizeOf(v), at = middle(v, _a), ram = v.brain?.kind === 'drone' ? to : undefined
   for (const o of g.vehicles) {
     if (o === v || !o.alive || o.grounded || o === to && (!o.big || ram)) continue; const near = sizeOf(o); if (o.big) { hull(v, o, dir, speed); continue }
-    _b.copy(at).sub(middle(o, _c)); const d = _b.length(), room = (R + near) * 1.6 + 6; if (d > room + speed * 1.6 || d < 1e-3) continue
+    // Those who race each other fly wing to wing.
+    const close = v.data.racer && o.data.racer, room = (R + near) * (close ? 1.1 : 1.6) + (close ? 1.5 : 6), d = _b.copy(at).sub(middle(o, _c)).length(); if (d > room + speed * 1.6 || d < 1e-3) continue
     // Where will they be closest to each other?
-    _c.copy(v.vel).sub(o.vel); const t = clamp(-_b.dot(_c) / Math.max(1, _c.lengthSq()), 0, 1.4), miss = _d.copy(_b).addScaledVector(_c, t), m = miss.length(); if (m < room) { if (m < 0.5) miss.set(v.id % 2 ? 1 : -1, 0.6, 0.2); dir.addScaledVector(miss.normalize(), (1 - m / room) * (1.5 - t * 0.6)) }
+    _c.copy(v.vel).sub(o.vel); const t = clamp(-_b.dot(_c) / Math.max(1, _c.lengthSq()), 0, 1.4), miss = _d.copy(_b).addScaledVector(_c, t), m = miss.length(); if (m < room) { if (m < 0.5) miss.set(v.id % 2 ? 1 : -1, 0.6, 0.2); dir.addScaledVector(miss.normalize(), (1 - m / room) * (1.5 - t * 0.6) * (close ? 0.6 : 1)) }
   }
   // Rocks, towers and anything else solid: look ahead now and then, and remember where it was clear.
   const m = v._mind ??= { away: new Vector3(), t: 0 }; if ((g.clock.tick + v.id) % 5 === 0) { const h = g.physics.sweep(at, _c.copy(v.vel).lengthSq() > 9 ? _c : dir, R * 0.8 + 1, { max: speed * 1.5 + R, ignore: ram ? [v, ram] : [v], tag: '\u0000none' }); if (h) { m.away.copy(h.normal).addScaledVector(_c.normalize(), -h.normal.dot(_c)); if (m.away.lengthSq() < 0.05) m.away.copy(UP); m.away.normalize().addScaledVector(h.normal, 0.7); m.t = 0.7 } }

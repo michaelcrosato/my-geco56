@@ -60,7 +60,7 @@ export class Net {
   /** The screen for opening and joining rooms. */ readonly lobby: Lobby
   /** @internal */ room?: Room
   /** @internal */ session?: Session
-  /** Phones used as controllers for this screen, once openPads() was called. */ pads?: PadHost
+  /** Phones used as controllers for this screen, once openPads() was called. */ pads?: PadHost; /** @internal This page is such a phone: says how its talk with the screen goes. */ phone?: () => string
   private rules: Rules; private where: Place[]; private ice: RTCIceServer[]; private sim?: Sim; private late: boolean; private id = newId(); private people_ = 0; private brings: Record<string, any>[] = []
   private watchers = new Set<(what: NetNews, who?: any) => void>(); private later: (() => void)[] = []; private own: Record<string, any>; private go: Game['go']; private print?: string
 

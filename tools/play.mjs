@@ -55,7 +55,8 @@ export async function play(args, flags) {
 async function auto(b, ways, script, flags, file) {
   const seconds = +(flags.seconds ?? 180), limit = +(flags.limit ?? 120)
   // Games of building are played by a careful, a casual and a clumsy builder, on every difficulty the menu offers.
-  const first = await open(b, ways[0], flags), board = await first.page.evaluate(() => { const g = window.__geco.g, o = g.config.menu?.options ?? {}, k = Object.keys(o).find((x) => /difficult|challenge|hardness/i.test(x)); return !g.players[0]?.entity && (g.towns?.length || g.sieges?.length || g.builders?.length || g._pickers?.length || g.battles?.length || g.campaigns?.length) ? { town: !!g.towns?.length, siege: !!g.sieges?.length, key: k, list: k ? (o[k].choices ?? []).map((x) => x.id) : [] } : null }); await first.close()
+  const first = await open(b, ways[0], flags), board = await first.page.evaluate(() => { const g = window.__geco.g, o = g.config.menu?.options ?? {}, k = Object.keys(o).find((x) => /difficult|challenge|hardness/i.test(x)); return !g.players[0]?.entity && (g.towns?.length || g.sieges?.length || g.builders?.length || g._pickers?.length || g.battles?.length || g.campaigns?.length) ? { town: !!g.towns?.length, siege: !!g.sieges?.length, key: k, list: k ? (o[k].choices ?? []).map((x) => x.id) : [] } : null }), race = board ? null : await first.page.evaluate(() => { const g = window.__geco.g, o = g.config.menu?.options ?? {}, k = Object.keys(o).find((x) => /difficult|rival/i.test(x)); return g.race?.now?.people ? { key: k, list: k ? (o[k].choices ?? []).map((x) => x.id ?? x) : [] } : null }); await first.close()
+  if (race && !ways.some((w) => w.params?.challenge) /* these have a goal of their own */) return drivers(b, ways, race, script, flags, file)
   if (board) { const set = board.key && ways.some((w) => w.params?.[board.key]) ? [] : board.list; ways = ways.flatMap((w) => (set.length ? set : [null]).flatMap((d) => (board.siege ? ['plain', 'casual', 'clumsy'] : ['plain', 'clumsy']).map((who) => ({ ...w, clumsy: who === 'clumsy', casual: who === 'casual', params: d ? { ...w.params, [board.key]: d } : w.params, name: [w.name, d, who].filter(Boolean).join(' · ') })))) }
   const body = (run) => `async (t, g) => { ${script ? 'await window.__body(t, g); ' : ''}if (!t.explore) return; const r = await ${board ? `t.command({ seconds: ${flags.seconds ?? (board.town ? 4800 : 900)}, clumsy: ${run.clumsy}${run.casual ? ', casual: true' : ''} })` : `t.explore({ seconds: ${seconds} })`}; const c = g.challenge; if (c) { for (let i = 0; c.state !== 'over' && i < c.left * 10 + 5; i++) await t.wait(0.1); r.end = c.state !== 'over' ? 'stuck' : c.cleared ? 'won' : 'lost'; r.dare = g.challenges.screen.told(c) } t.found = r; window.__found = r }`
   const done = await pool(ways, (run) => again(async () => {
@@ -68,6 +69,32 @@ async function auto(b, ways, script, flags, file) {
   for (const l of balance(done.map((d) => d.found).filter(Boolean))) console.log(l)
   if (printProblems(done.flatMap((d, i) => d.problems.map((p) => ({ ...p, run: ways[i].name }))), 8, ways.length) || done.some((d) => d.r.error)) process.exitCode = 1
   const shots = done.flatMap((d, i) => d.shots.map((s) => ({ ...s, label: [ways[i].name, s.label].filter(Boolean).join(': ') }))); for (const f of shots.length ? await sheets(shots, file) : []) console.log(rel(f))
+}
+/** Who drives in a race game, and what they are called. */
+const DRIVERS = [[0.4, 'beginner'], [0.75, 'good driver'], [1, 'expert']]
+/** Races are driven by three people of different skill, on every difficulty: is somebody always near, do places change, who wins? */
+async function drivers(b, ways, race, script, flags, file) {
+  const set = race.key && ways.some((w) => w.params?.[race.key]) ? [] : race.list, limit = +(flags.limit ?? 240)
+  const jobs = ways.flatMap((w) => (set.length ? set : [null]).flatMap((d) => DRIVERS.map(([skill, who]) => ({ ...w, skill, who, level: d ?? '', params: d ? { ...w.params, [race.key]: d } : w.params, name: [w.name, d, who].filter(Boolean).join(' · ') }))))
+  const done = await pool(jobs, async (run) => {
+    const s = await open(b, run, flags); if (script) await s.page.evaluate(script.js); const r = await s.pilot(`async (t, g) => { ${script ? 'await window.__body(t, g); ' : ''}window.__found = await t.drive({ skill: ${run.skill} }) }`, { limit, arg: run.params }), found = s.dead ? null : await s.page.evaluate(() => window.__found ?? null); if (r.error) await s.shoot('stopped')
+    const x = { r, found, out: lines(r, s, 12), problems: await s.problems(), shots: s.shots }; await s.close(); return x
+  }, ({ r, found: f, out }, run) => { console.log(`${(r.error ? 'STOP' : f ? `${f.place}/${f.of}` : '-').padEnd(5)} ${run.name}${f ? `  ${f.time.toFixed(1)} s, near ${Math.round(f.near * 100)}%, in front ${Math.round(f.lead * 100)}%, places changed ${f.swaps} times, ${f.late} at the end, ${f.hits} hits` : ''}`); for (const l of [...(r.error ? stopped(r.error) : []), ...out]) console.log('      ' + l) })
+  for (const l of field(done.map((d, i) => d.found && { ...d.found, level: jobs[i].level, skill: jobs[i].skill, who: jobs[i].who }).filter(Boolean))) console.log(l)
+  if (printProblems(done.flatMap((d, i) => d.problems.map((p) => ({ ...p, run: jobs[i].name }))), 8, jobs.length) || done.some((d) => d.r.error)) process.exitCode = 1
+  const shots = done.flatMap((d, i) => d.shots.map((s) => ({ ...s, label: [jobs[i].name, s.label].filter(Boolean).join(': ') }))); for (const f of shots.length ? await sheets(shots, file) : []) console.log(rel(f))
+}
+/** Is a race close for everybody, and does it matter how one drives? Gives lines that begin with Fits, Lonely, Too easy or Too hard. */
+export function field(found) {
+  if (!found.length) return []; const out = [], mean = (l, k) => l.reduce((a, f) => a + f[k], 0) / l.length, levels = [...new Set(found.map((f) => f.level))], on = (level, skill) => found.filter((f) => f.level === level && f.skill === skill), pc = (x) => `${Math.round(x * 100)}%`
+  for (const level of levels) for (const [skill, who] of DRIVERS) {
+    const l = on(level, skill); if (!l.length || l[0].of < 3) continue; const near = mean(l, 'near'), place = mean(l, 'place'), of = l[0].of, at = `on ${level || 'this difficulty'}`
+    if (near < 0.75) out.push(`Lonely: a ${who} ${at} has somebody within 30 m for only ${pc(near)} of the race. Leave catchup to the engine, or set it to 'strong'; bring at least six racers; give your own racers feel within 5 per cent of 1.`)
+    if (/hard/i.test(level) ? skill < 0.5 && place < 2 : !/easy/i.test(level) && skill < 0.5 && place < 1.5) out.push(`Too easy: a beginner wins ${at}. Are hazards, pads or shortcuts missing from what the others use?`)
+    if (skill === 1 && place > (/hard/i.test(level) ? of * 0.6 : of * 0.45)) out.push(`Too hard: even an expert comes ${place.toFixed(1)} of ${of} ${at}. Fewer things that hit only the person, or slower rivals: feel: { speed: 0.98 }.`)
+  }
+  tips.push(...out); const row = (a) => a.map((x, i) => i ? String(x).padStart(24) : String(x).padEnd(12)).join('')
+  return [...(out.length ? out : ['Fits: somebody is always near, and good driving pays.']), row(['', ...DRIVERS.map(([, who]) => who)]), ...levels.map((level) => row([level || 'race', ...DRIVERS.map(([skill]) => { const l = on(level, skill); return l.length ? `place ${mean(l, 'place').toFixed(1)}, near ${pc(mean(l, 'near'))}` : '-' })]))]
 }
 const result = ({ r, found: f, out }, name) => [`${(r.error ? 'STOP' : f?.end ?? 'nothing').padEnd(5)} ${name ? name + '  ' : ''}${f?.town ? `day ${f.town.days}, ${f.town.people} people, joy ${f.town.joy}, ${f.town.money} money, goal ${f.town.goal} of ${f.town.goals}${f.town.loan ? ', took the loan' : ''}${f.killedBy ? `: ${f.killedBy}` : ''}` : f?.dare ? f.dare : f ? `${Math.round(f.seconds)} s${f.killedBy ? `, ${f.waves ? 'most got through' : 'killed by'}: ${f.killedBy}` : ''}${f.waves ? `, wave ${f.wave} of ${f.waves}, ${f.lives} of ${f.of} lives, ${f.built ?? 0} built, ${f.gold ?? 0} left over` : ''}${f.stuckAt ? `${f.end === 'time' ? ', on the way to ' : ': '}${f.stuckAt}` : ''}` : ''}`, ...(r.error ? stopped(r.error) : []).map((l) => '      ' + l), ...out.map((l) => '      ' + l)]
 const tips = []

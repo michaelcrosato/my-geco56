@@ -1,8 +1,8 @@
-import { Box3, Color, DoubleSide, FrontSide, Material, Matrix4, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, Object3D, Quaternion, RepeatWrapping, Texture, Vector2, Vector3, Vector4 } from 'three'
+import { Box3, BoxGeometry, Color, DoubleSide, FrontSide, InstancedMesh, Material, Matrix4, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, Object3D, Quaternion, RepeatWrapping, Texture, Vector2, Vector3, Vector4 } from 'three'
 import type { Paint } from '../gpu/draw'
 import { hook } from '../gpu/shader'
 import { WEAR } from '../gpu/surface'
-import { leafy, sway } from './leafy'
+import { cards, leafy, sway } from './leafy'
 import type { Game, Plugin } from '../game'
 import type { Entity } from '../core/entity'
 import { check, fail, closest } from '../core/errors'
@@ -72,7 +72,7 @@ export class Materials {
     if (o.base) {
       const lib = this.g.assets.need('material', o.base, where), tex = (k: string) => { const t = this.g.assets.has('texture', `${o.base}/${k}`) ? this.g.assets.texture(`${o.base}/${k}`) : null; return t }
       m.map = tex('color'); m.normalMap = tex('normal'); const orm = tex('orm'); if (orm) { m.aoMap = m.roughnessMap = m.metalnessMap = orm; m.roughness = o.rough ?? 1; m.metalness = o.metal ?? (lib.metal ? 1 : 0) }
-      m.normalScale = new Vector2(1, 1).multiplyScalar(lib.bump ?? 1); m.userData.tile = o.tile ?? lib.tile ?? 2
+      m.normalScale = new Vector2(1, 1).multiplyScalar(lib.bump ?? 1); m.userData.tile = o.tile ?? lib.tile ?? 2; if (orm) m.userData.rough = lib.rough
       const glow = tex('glow'); if (glow) { m.emissiveMap = glow; m.emissive.set('#ffffff'); m.emissiveIntensity = o.power ?? lib.glow ?? 1.6 }
       if (lib.cut) { const fine = this.g.render.quality.msaa > 0; m.alphaToCoverage = fine; m.alphaTest = fine ? 0 : lib.cut; m.side = DoubleSide }
     }
@@ -80,7 +80,7 @@ export class Materials {
     if (o.tile) m.userData.tile = o.tile
     if (o.glow !== undefined) { toColor(o.glow, m.emissive); m.emissiveIntensity = o.power ?? 1.6 }
     if ((o.opacity ?? 1) < 1) { m.transparent = true; m.opacity = o.opacity }
-    if (o.glass) { m.transparent = true; m.opacity = o.opacity ?? 0.28; m.roughness = o.rough ?? 0.05; m.clearcoat = 1; m.envMapIntensity = 1.6 }
+    if (o.glass) { m.transparent = true; m.opacity = o.opacity ?? 0.28; m.roughness = o.rough ?? 0.05; m.clearcoat = 1; m.envMapIntensity = 1.6; m.depthWrite = false; m.userData.skin = true /* a surface, and yet fire behind it is seen */ }
     if (o.coat) { m.clearcoat = o.coat; m.clearcoatRoughness = 0.12 }
     m.name = o.base ?? 'plain'; return m
   }
@@ -94,7 +94,7 @@ export class Materials {
   private each(e: Entity, fn: (m: any) => void) { e.object.traverse((o) => { const m = (o as Mesh).material as any; if (m) for (const x of Array.isArray(m) ? m : [m]) fn(x) }) }
   private paints = new WeakMap<Object3D, Paint & { tint: Vector4; flash: Vector4 }>()
   /** What an entity wears over its materials. All its meshes share it; no material is copied for it. */
-  paint(object: Object3D): Paint & { tint: Vector4; flash: Vector4 } { let p = this.paints.get(object); if (!p) this.paints.set(object, p = { tint: new Vector4(), flash: new Vector4(), fill: 0 }); object.traverse((o) => { if ((o as Mesh).isMesh) (o as any).paint ??= p }); return p }
+  paint(object: Object3D): Paint & { tint: Vector4; flash: Vector4 } { let p = this.paints.get(object); if (!p) this.paints.set(object, p = { tint: new Vector4(0, 0, 0, 0), flash: new Vector4(0, 0, 0, 0), fill: 0 }); object.traverse((o) => { if ((o as Mesh).isMesh) (o as any).paint ??= p }); return p }
   private dye(e: Entity, key: 'tint' | 'flash', c: Tint | null, amount: number) { const col = c === null ? null : toColor(c, _c); this.paint(e.object)[key].set(col?.r ?? 0, col?.g ?? 0, col?.b ?? 0, col ? amount : 0) }
   tint(e: Entity, c: Tint | null, amount: number) { this.dye(e, 'tint', c, amount) }
   private lit = new Map<Entity, { left: number; seconds: number; amount: number }>()
@@ -115,6 +115,7 @@ export class Materials {
   }
   /** @internal */ clear() { this.lit.clear(); this.worn.clear() }
 }
+const ANY = new BoxGeometry()
 declare module '../game' { interface Game { materials: Materials; /** Makes a material from a colour, a library name or options. */ mat(m: MaterialLike): Material } }
 export const materialsPlugin: Plugin = {
   name: 'materials',
@@ -136,8 +137,8 @@ export const materialsPlugin: Plugin = {
             const t = (k: string) => x[k] && g.assets.has('texture', x[k]) ? g.assets.texture(x[k]) : null
             s.map = t('map') ?? s.map; s.normalMap = t('normalMap') ?? s.normalMap; const orm = t('ormMap'); if (orm) { s.roughnessMap = s.metalnessMap = orm; s.aoMap = orm }
             s.emissiveMap = t('emissiveMap') ?? s.emissiveMap
-            if (s.alphaTest > 0 && (x.leaf || /^real\/.*(fern|grass|nettle|celandine|shrub|dandelion|periwinkle|gazania)/.test(x.map ?? ''))) shared.set(key, s = leafy(s, g.render.quality.msaa > 0, { sway: !!sways, shaded: !!mesh.geometry.attributes.color }))
-            else { if (s.alphaTest > 0) { s.alphaToCoverage = true; s.transparent = false; s.side = DoubleSide } if (sways) sway(s, 0.35) }
+            if (s.alphaTest > 0 && (x.leaf || /^real\/.*(fern|grass|nettle|celandine|shrub|dandelion|periwinkle|gazania)/.test(x.map ?? ''))) shared.set(key, s = leafy(s, { sway: !!sways, shaded: !!mesh.geometry.attributes.color }))
+            else { if (s.alphaTest > 0) { s.alphaToCoverage = true; s.transparent = false; s.side = DoubleSide; cards(s) } if (sways) sway(s, 0.35) }
           }
           return s
         }
@@ -145,5 +146,7 @@ export const materialsPlugin: Plugin = {
       })
     })
   },
+  /** Shots, loot, crates: whatever a game makes in play of a colour and a ready shape has its shader from the start, smooth, with facets, or as one of many. */
+  sceneReady(g) { const m = g.mat('#888888'); void g.render.pipeline.foresee([new Mesh(ANY, m), new Mesh(ANY, g.mat({ color: '#888888', facets: true })), new InstancedMesh(ANY, m, 1)].map((x) => Object.assign(x, { castShadow: true })), g.camera.three) },
   frame(g, dt) { g.materials.frame(dt) }, sceneEnd(g) { g.materials.clear() },
 }

@@ -5,6 +5,7 @@ import { check, fail, suggest, legless } from '../core/errors'
 import { clamp, fbm, noise3, Rng, toColor, type Tint } from '../core/math'
 import { boxGeometry, Prop, type PropOptions, type Steered } from '../world/props'
 import type { Hero } from '../char/hero'
+import { hook, type Hook } from '../gpu/shader'
 import { partsOf } from './batch'
 import { loft } from '../kit/garage/bodyshop'
 
@@ -275,33 +276,39 @@ const CONES: [number, number, number, number][] = [[0, 0, 1, 0.28], [0.82, 0, 0.
 const NEAR = [1, 0.85, 0.65, 0.4]
 const DIRS: V3[] = Array.from({ length: 28 }, (_, i) => { const z = 1 - (i + 0.5) / 28, r = Math.sqrt(1 - z * z), a = i * 2.39996; return [Math.cos(a) * r, Math.sin(a) * r, z] })
 
-/** Plates, seams, stains and chipped edges in the model's own space, worked out per pixel: no pictures, no triangles. Gives changes of roughness and metal, light from windows and its hue. */
-const HULL = /* glsl */`
-float gH( vec2 p ) { p = fract( p * vec2( 0.3183099, 0.3678794 ) + 0.1 ); p += dot( p, p.yx + 19.19 ); return fract( ( p.x + p.y ) * p.x * 17.0 ); }
-float gN( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( gH( i ), gH( i + vec2( 1, 0 ) ), f.x ), mix( gH( i + vec2( 0, 1 ) ), gH( i + vec2( 1, 1 ) ), f.x ), f.y ); }
-vec4 gecoHull( inout vec3 col, vec3 p, vec3 n, float s, float wear ) {
-  float lights = step( 1000.0, s ); s -= lights * 1000.0; vec3 a = abs( n ); float side = 0.0; vec2 q = a.y > a.x && a.y > a.z ? p.xz : a.x > a.z ? ( side = 7.0, p.yz ) : ( side = 13.0, p.xy );
-  vec2 m = q / s, w = fwidth( q ) + 1e-5; float px = max( w.x, w.y ); m.y *= 0.46; float col0 = floor( m.x ); m.y += gH( vec2( col0, side ) ) * 5.0; vec2 id = vec2( col0, floor( m.y ) + side * 31.0 ), f = fract( m ), size = vec2( s, s / 0.46 );
-  float kind = gH( id * 1.7 + 3.0 ); vec2 cut = kind > 0.62 ? vec2( 2.0, 1.0 ) : kind > 0.36 ? vec2( 1.0, 3.0 ) : kind > 0.2 ? vec2( 2.0, 2.0 ) : vec2( 1.0 ), g = f * cut, sub = floor( g ); g = fract( g ); vec2 e = min( f, 1.0 - f ) * size, e2 = min( g, 1.0 - g ) * size / cut;
-  float d = min( e.x, e.y ), d2 = min( e2.x, e2.y ), lw = s * 0.012, seen = clamp( lw * 2.2 / px, 0.0, 1.0 ), seam = max( ( 1.0 - smoothstep( lw * 0.6, lw * 0.6 + px * 1.4 + lw, d ) ) * 0.62, ( 1.0 - smoothstep( lw * 0.25, lw * 0.25 + px * 1.4 + lw * 0.5, d2 ) ) * 0.36 ) * seen;
-  float tone = gH( id * 2.3 + sub * 5.1 ), big = gN( q / s * 0.33 + side ), fine = gN( q / s * 9.0 ), run = gN( vec2( q.x / s * 7.0, q.y / s * 0.7 ) + side ); vec3 base = col; float grey = dot( col, vec3( 0.3, 0.55, 0.15 ) );
-  col *= mix( 1.0, 0.76 + 0.36 * tone, 0.55 + 0.45 * seen ); if ( tone > 0.9 ) col *= 0.55; if ( tone < 0.05 ) col = mix( col, vec3( grey ) * vec3( 0.5, 0.52, 0.56 ), 0.8 ); col *= 1.0 - wear * ( 0.42 * smoothstep( 0.42, 0.8, big * 0.6 + run * 0.4 ) + 0.16 * smoothstep( 0.5, 0.9, run ) );
-  float chip = wear * smoothstep( 0.66 - wear * 0.18, 0.74 - wear * 0.18, fine * 0.62 + run * 0.38 ) * smoothstep( s * 0.16, 0.0, d2 ) * clamp( s * 0.12 / px, 0.0, 1.0 ); col = mix( col, vec3( 0.42, 0.42, 0.43 ) * ( 0.5 + grey ), chip * 0.8 ); col *= 1.0 - seam;
-  vec4 o = vec4( ( tone - 0.5 ) * 0.2 + big * 0.1 * wear + seam * 0.3 - chip * 0.12, chip * 0.6, 0.0, 0.0 );
-  if ( lights > 0.5 && side > 1.0 ) { vec2 c = vec2( side < 8.0 ? q.y : q.x, side < 8.0 ? q.x : q.y ) / s * vec2( 5.0, 4.0 ), r = floor( c ), t = fract( c ) - 0.5; float room = gH( vec2( floor( r.x / 5.0 ), r.y ) * 1.3 + side ), on = step( 0.45, room ) * step( 0.25, gH( r * 1.9 + side ) ), far = clamp( s * 0.09 / px, 0.0, 1.0 ); vec2 b = smoothstep( vec2( 0.34, 0.2 ), vec2( 0.24, 0.1 ), abs( t ) ); o.z = on * mix( 0.12, b.x * b.y, far ) * ( 1.2 + 2.6 * gH( r * 3.1 ) ); o.w = step( 0.8, gH( vec2( floor( r.x / 5.0 ), r.y ) * 2.9 ) ); col *= 1.0 - 0.6 * b.x * b.y * far; }
-  return o; }`
-let shared: MeshStandardMaterial | undefined
-/** One material for every sculpted model: colour, roughness, metal and glow are painted into the mesh. */
-export function sculptMaterial(): MeshStandardMaterial {
-  if (shared) return shared
-  const m = shared = new MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1 }); m.name = 'sculpt'; const base = m.onBeforeCompile
-  m.onBeforeCompile = function (this: any, s: any, r: any) {
-    base.call(this, s, r)
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 gMat; varying vec3 vGMat, vGP, vGN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGMat = gMat; vGP = position; vGN = normal;')
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vGMat, vGP, vGN; vec4 gHull = vec4( 0.0 ); ${HULL}`).replace('#include <color_fragment>', '#include <color_fragment>\nif ( vGMat.z < 0.0 ) gHull = gecoHull( diffuseColor.rgb, vGP, vGN, -vGMat.z, floor( vGMat.y * 0.5 + 0.001 ) * 0.1 );').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= clamp( vGMat.x + gHull.x, 0.08, 1.0 );').replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= clamp( mod( vGMat.y + 0.001, 2.0 ) + gHull.y, 0.0, 1.0 );').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vGMat.z < 0.0 ? mix( vec3( 1.0, 0.72, 0.38 ), vec3( 0.7, 0.88, 1.0 ), gHull.w ) * gHull.z : diffuseColor.rgb * vGMat.z * 2.2;')
+/** Plates, seams, stains and chipped edges in the model's own space, worked out per pixel: no pictures, no triangles. */
+const PLATES = /* wgsl */`
+/// rough and metal are changes, glow is light from windows.
+struct Plate { color: vec3f, rough: f32, glow: vec3f, metal: f32 }
+fn speck(x: vec2f) -> f32 { var p = fract(x * vec2f(0.3183099, 0.3678794) + 0.1); p += dot(p, p.yx + 19.19); return fract((p.x + p.y) * p.x * 17.0); }
+fn specks(x: vec2f) -> f32 { let i = floor(x); var f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(mix(speck(i), speck(i + vec2f(1, 0)), f.x), mix(speck(i + vec2f(0, 1)), speck(i + 1.0), f.x), f.y); }
+/// s: metres between the seams, 1000 more for rows of windows.
+fn plated(paint: vec3f, p: vec3f, n: vec3f, wide: f32, wear: f32) -> Plate {
+  let windows = wide >= 1000.0; let s = wide - select(0.0, 1000.0, windows); let a = abs(n); var side = 0.0; var q = p.xz; if (a.y <= max(a.x, a.z)) { side = select(13.0, 7.0, a.x > a.z); q = select(p.xy, p.yz, a.x > a.z); }
+  var k = q / s; let w = fwidth(q) + 1e-5; let px = max(w.x, w.y); let row = floor(k.x); k.y = k.y * 0.46 + speck(vec2f(row, side)) * 5.0; let id = vec2f(row, floor(k.y) + side * 31.0); let f = fract(k); let size = vec2f(s, s / 0.46);
+  let kind = speck(id * 1.7 + 3.0); var cut = vec2f(1); if (kind > 0.62) { cut = vec2f(2, 1); } else if (kind > 0.36) { cut = vec2f(1, 3); } else if (kind > 0.2) { cut = vec2f(2, 2); }
+  let part = f * cut; let e = min(f, 1.0 - f) * size; let e2 = min(fract(part), 1.0 - fract(part)) * size / cut; let d = min(e.x, e.y); let d2 = min(e2.x, e2.y); let line = s * 0.012; let seen = saturate(line * 2.2 / px);
+  let seam = max((1.0 - smoothstep(line * 0.6, line * 1.6 + px * 1.4, d)) * 0.62, (1.0 - smoothstep(line * 0.25, line * 0.75 + px * 1.4, d2)) * 0.36) * seen;
+  let tone = speck(id * 2.3 + floor(part) * 5.1); let big = specks(q / s * 0.33 + side); let run = specks(vec2f(q.x / s * 7.0, q.y / s * 0.7) + side); let grey = dot(paint, vec3f(0.3, 0.55, 0.15)); var c = paint * mix(1.0, 0.76 + 0.36 * tone, 0.55 + 0.45 * seen);
+  if (tone > 0.9) { c *= 0.55; } if (tone < 0.05) { c = mix(c, grey * vec3f(0.5, 0.52, 0.56), 0.8); } c *= 1.0 - wear * (0.42 * smoothstep(0.42, 0.8, big * 0.6 + run * 0.4) + 0.16 * smoothstep(0.5, 0.9, run));
+  let chip = wear * smoothstep(0.66 - wear * 0.18, 0.74 - wear * 0.18, specks(q / s * 9.0) * 0.62 + run * 0.38) * smoothstep(s * 0.16, 0.0, d2) * saturate(s * 0.12 / px); c = mix(c, vec3f(0.42, 0.42, 0.43) * (0.5 + grey), chip * 0.8) * (1.0 - seam); var glow = vec3f(0);
+  if (windows && side > 1.0) {
+    let at = select(q, q.yx, side < 8.0) / s * vec2f(5, 4); let r = floor(at); let room = vec2f(floor(r.x / 5.0), r.y); let far = saturate(s * 0.09 / px); let b = smoothstep(vec2f(0.34, 0.2), vec2f(0.24, 0.1), abs(fract(at) - 0.5)); let pane = b.x * b.y;
+    let on = step(0.45, speck(room * 1.3 + side)) * step(0.25, speck(r * 1.9 + side)); glow = mix(vec3f(1, 0.72, 0.38), vec3f(0.7, 0.88, 1), step(0.8, speck(room * 2.9))) * on * mix(0.12, pane, far) * (1.2 + 2.6 * speck(r * 3.1)); c *= 1.0 - 0.6 * pane * far;
   }
-  m.customProgramCacheKey = () => 'geco-sculpt'; return m
+  return Plate(c, (tone - 0.5) * 0.2 + big * 0.1 * wear + seam * 0.3 - chip * 0.12, glow, chip * 0.6);
+}`
+/** @internal How sculpted models look: roughness, metal and glow are painted into the mesh. Below 0 the glow says how far apart the seams of a hull are, and what stands above 2 in the metal how worn it is. */
+export const SCULPT: Hook = {
+  name: 'sculpt', attrs: 'gMat: vec3f', vary: 'gMat: vec3f, gAt: vec3f, gFace: vec3f', defs: PLATES, vertex: 'v.gMat = in.gMat; v.gAt = p; v.gFace = n;',
+  surface: /* wgsl */`
+    let k = v.gMat; var rough = k.x; var metal = wrap(k.y + 0.001, 2.0);
+    if (k.z < 0.0) { let h = plated(s.albedo, v.gAt, v.gFace, -k.z, floor(k.y * 0.5 + 0.001) * 0.1); s.albedo = h.color; s.glow += h.glow; rough += h.rough; metal += h.metal; } else { s.glow += s.albedo * k.z * 2.2; }
+    s.rough *= clamp(rough, 0.08, 1.0); s.metal *= saturate(metal);`,
 }
+let shared: MeshStandardMaterial | undefined
+/** One material for every sculpted model. */
+export function sculptMaterial(): MeshStandardMaterial { if (!shared) { shared = hook(new MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1 }), SCULPT); shared.name = 'sculpt' } return shared }
 
 /** What the shading needs to know about the whole model: its lowest and highest point, how far it reaches, its corners. */
 interface Measured { lo: number; hi: number; rad: number; tri: Float32Array }

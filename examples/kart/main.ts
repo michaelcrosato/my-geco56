@@ -1,10 +1,10 @@
-// A complete kart racer: three circuits for points, eight drivers, items, split screen, podium. And challenges out of its parts.
+// A complete kart racer: three circuits for points, eight drivers, items, dangers, split screen, podium. And challenges out of its parts.
 import { game, vehicleControls, type Game } from 'geco'
 
 const CIRCUITS = [
   { style: 'asphalt', seed: 1, ramps: 1, shortcuts: 1, name: 'Sunny Speedway' },
-  { style: 'beach', seed: 2, ramps: 1, name: 'Palm Bay' },
-  { style: 'castle', seed: 7, ramps: 1, shortcuts: 1, name: 'Amber Keep' },
+  { style: 'beach', seed: 2, ramps: 1, zones: [{ t: 0.3, kind: 'water', side: 3 }], name: 'Palm Bay' },
+  { style: 'castle', seed: 7, ramps: 1, shortcuts: 1, gaps: 1, rocks: true, name: 'Amber Keep' },
 ] as const
 
 /** Puts the player on the road at a part of the lap (0..1), already rolling. */
@@ -26,8 +26,10 @@ game({
     { id: 'one-lap', verb: 'race', seconds: 75, goal: 'Come in third or better after one lap', params: { laps: 1 } },
   ],
   play(g, { laps = 3, racers, circuit = 0 }) {
-    const cup = g.cup({ name: 'Amber Cup', races: [...CIRCUITS] }), { name, ...road } = g.challenge ? CIRCUITS[circuit as number] : cup.now, s = g.state
+    const cup = g.cup({ name: 'Amber Cup', races: [...CIRCUITS] }), { name, rocks, ...road } = g.challenge ? CIRCUITS[circuit as number] as (typeof CIRCUITS)[number] & { rocks?: boolean } : cup.now, s = g.state
     const race = s.race = g.race({ track: g.track({ ...road, width: 14 }), laps, racers: racers ?? cup.racers, cup })
+    // In the keep stones fall, always in front of whoever leads.
+    if (rocks && !g.challenge) g.every(9, () => { if (race.state === 'run') race.hazard({ ahead: race.order[0] }) })
     // What the challenges count. Behind the title nobody drives.
     const me = race.of(); if (!me) return
     const grid = me.place; s.boosts = s.passed = s.off = s.slow = 0; me.vehicle.on('miniturbo', () => { s.boosts++ })

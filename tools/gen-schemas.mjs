@@ -62,7 +62,7 @@ function written(node) {
 const shorter = (said, node) => { const w = node && written(node); return w && (swapped || w.length < said.length) ? w : said }
 /** Parts of the engine a game may hold in its hand but never works with: no page, no list of members. */
 const INNER = /generated|char\/(creature-|anim|merge|ik|face|controller)|audio\/(dsp|instruments|band|recipes|compose|styles|names|lines)|render\/(batch|halos)|ui\/(style|themes|letters|motes|studio|shell|talk)|net\/(?!net)|input\/(?!input|pointer|glyphs|pads)|fx\/(atlas|particles|screen|ghosts|recipe)|world\/(sky|track|ground|flora|horizon|bake|patch|ripples|terrain|plants|landmarks)\/|world\/(ground|flora|horizon|bake|patch|ripples|plants|landmarks|species|crowd)\.|world\/level\/(mesh|pieces|shell|ribs|lattice|glow|light|panels|pool|surface|plans|dress|town|styles)|kit\/garage|kit\/race\/(driver|hud)|ai\/(solids|show|fight|sense)/
-const NEVER = new Set(['GecoError', 'Full', 'Goo', 'Hop', 'Take', 'Def', 'Mark', 'Link', 'KindDef', 'Emitter', 'Heard', 'Graph', 'Bank', 'Mixer', 'ModelData', 'GroundSource', 'Patch', 'Report'])
+const NEVER = new Set(['GecoError', 'Full', 'Goo', 'Hop', 'Take', 'Def', 'Mark', 'Link', 'KindDef', 'Emitter', 'Heard', 'Graph', 'Bank', 'Mixer', 'ModelData', 'GroundSource', 'Patch', 'Report', 'Sitter'])
 const mine = (d) => d && files.includes(path.resolve(d.getSourceFile().fileName))
 const at = (d) => path.relative(ROOT, d.getSourceFile().fileName)
 const inner = (d) => INNER.test(at(d).replace(/^engine\//, ''))
@@ -89,7 +89,7 @@ function reach(type, depth = 0) {
 }
 const nameOf = (type, node) => clean(ck.typeToString(type, node, FLAGS))
 function signature(m, nm, type) {
-  const f = ts.isMethodDeclaration(m) || ts.isMethodSignature(m); if (!f && !ts.isGetAccessor(m)) return `${nm}: ${m.type ? written(m.type) : nameOf(type, m)}`
+  const f = ts.isMethodDeclaration(m) || ts.isMethodSignature(m) || ts.isCallSignatureDeclaration(m); if (!f && !ts.isGetAccessor(m)) return `${nm}: ${m.type ? written(m.type) : nameOf(type, m)}`
   if (!f) return `${nm}: ${m.type ? written(m.type) : nameOf(type, m)}`
   const s = ck.getSignatureFromDeclaration(m), back = m.type ? written(m.type) : s ? nameOf(s.getReturnType(), m) : 'void'
   return `${nm}(${m.parameters.map((p) => `${p.dotDotDotToken ? '...' : ''}${clean(p.name.getText())}${p.questionToken || p.initializer ? '?' : ''}: ${p.type ? written(p.type) : nameOf(ck.getTypeAtLocation(p), p)}`).join(', ')})${back === 'void' ? '' : ': ' + back}`
@@ -106,8 +106,9 @@ function describe(type, sym, d) {
     if (/@internal/.test(m.getSourceFile().text.slice(m.pos, m.getStart()))) continue
     const doc = docOf(p) || p.declarations.map(oldDoc).find(Boolean) || '', t = ck.getTypeOfSymbolAtLocation(p, m); if (over.has(p.name) && !(doc && m.parent === d)) continue
     if (!doc && (p.name === 'g' || t.symbol?.declarations?.some((x) => mine(x) && ts.isClassDeclaration(x) && inner(x)))) continue
-    const over2 = p.declarations.filter((x) => (ts.isMethodDeclaration(x) || ts.isMethodSignature(x)) && !x.body), ways = over2.length > 1 || over2.length && m.body ? over2 : [m]
-    c.members.push({ name: p.name, sig: ways.map((x) => signature(x, p.name, t)).join('  or  '), doc, ...(sym.name === 'Game' ? { file: at(m) } : {}) })
+    const over2 = p.declarations.filter((x) => (ts.isMethodDeclaration(x) || ts.isMethodSignature(x)) && !x.body), kind = over2.length ? undefined : t.symbol?.declarations?.find((x) => mine(x) && ts.isInterfaceDeclaration(x)), calls = kind?.members.filter(ts.isCallSignatureDeclaration) ?? [], ways = calls.length ? calls : over2.length > 1 || over2.length && m.body ? over2 : [m]
+    // What is called and also has parts of its own, g.guide(van) and g.guide.now: its calls as those of a method, and where the parts are listed.
+    c.members.push({ name: p.name, sig: ways.map((x) => signature(x, p.name, t)).join('  or  '), doc, ...(calls.length ? { more: kind.name.text } : {}), ...(sym.name === 'Game' ? { file: at(m) } : {}) })
     if (doc || ts.isInterfaceDeclaration(d) || sym.name === 'Game') { reach(t); for (const x of p.declarations) if (mine(x)) { named(x.type); x.parameters?.forEach((q) => named(q.type)) } }
   }
   c.members.sort((a, b) => a.name < b.name ? -1 : 1)

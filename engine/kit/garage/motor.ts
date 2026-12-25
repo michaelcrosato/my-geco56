@@ -1,15 +1,17 @@
 // The realistic vehicles of the library: one mesh with bones for each, lacquer of any colour, wear and fire by a number, lamps that light.
-import { BoxGeometry, BufferAttribute, BufferGeometry, Color, Group, AdditiveBlending, DoubleSide, FrontSide, Mesh, MeshPhysicalMaterial, Object3D, ShaderChunk, ShaderMaterial, Skeleton, SkinnedMesh, Bone, Sphere, Vector2, Vector3, type Material } from 'three'
+import { Bone, BoxGeometry, BufferAttribute, BufferGeometry, Color, DoubleSide, Group, Mesh, MeshPhysicalMaterial, Object3D, Skeleton, SkinnedMesh, Sphere, Vector2, Vector3, type Material } from 'three'
 import type { Game } from '../../game'
 import { fail, suggest } from '../../core/errors'
-import { clamp, toColor, type Tint } from '../../core/math'
+import { toColor, type Tint } from '../../core/math'
 import type { ModelData } from '../../core/assets'
 import { standing, type Entity } from '../../core/entity'
 import type { Lamp } from '../../render/renderer'
-import { AIR_GLSL, AIR_PARS, GLOBALS, ownPaint } from '../../render/chunks'
+import { GLOBALS } from '../../gpu/globals'
+import { hook, Shader, type Hook } from '../../gpu/shader'
 import { worldNoise } from '../../world/bake'
 import { Prop, type PropOptions } from '../../world/props'
 import type { Part } from '../../render/batch'
+import { EDGE, LIGHT } from './bodyshop'
 import type { VehicleRig } from './model'
 
 /** Which lamps of a vehicle are on. */
@@ -58,54 +60,46 @@ function shapeOf(md: ModelData): Shape {
 }
 
 // ---- its surface
-const NOISE = /* glsl */`uniform sampler2D uNoise; uniform float uWear, uBurnt, uLamp[ ${COUNT} ]; uniform vec3 uPaint, uPaint2; uniform vec2 uSeed; uniform float uBelt; varying vec3 vRest, vRestN; varying vec4 vMark;
-vec2 mBelt( vec2 q ) { if ( uBelt == 0.0 || q.x > 0.125 || q.y < 0.75 || q.y > 0.875 ) return q; return vec2( q.x, 0.75 + 0.0625 * fract( ( q.y - 0.75 ) * 16.0 + uBelt ) ); } // the pads of a track run round
-vec2 mNoise( vec2 q ) { return ( texture2D( uNoise, q ).rg - 0.5 ) * 1.8 + 0.5; }
-vec2 mPlace() { vec3 a = abs( vRestN ); return ( a.y > 0.62 ? vRest.xz : a.x > a.z ? vRest.zy : vRest.xy + 3.7 ) + uSeed; }`
-const VERT = /* glsl */`attribute vec4 color; varying vec3 vRest, vRestN; varying vec4 vMark; uniform float uWear, uBurnt; uniform vec2 uSeed;`
-const VERT_MAIN = /* glsl */`vRest = position; vRestN = normal; vMark = color;
-  { float dent = max( 0.0, sin( position.z * 2.7 + uSeed.x * 9.0 ) * sin( position.y * 4.1 + uSeed.y * 7.0 ) * sin( position.x * 3.1 + uSeed.x * 5.0 + 1.2 ) ); dent *= dent; if ( color.a < 0.002 || uBurnt > 0.0 ) transformed -= normal * dent * ( smoothstep( 0.35, 1.0, uWear ) * 0.05 + uBurnt * 0.06 ); }`
-const patch = (m: MeshPhysicalMaterial, glass: boolean) => {
-  m.onBeforeCompile = function (this: any, sh: any) {
-    Object.assign(sh.uniforms, GLOBALS, ownPaint(this), this.userData.motor)
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + VERT).replace('#include <begin_vertex>', '#include <begin_vertex>\n' + VERT_MAIN)
-    let f = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + NOISE)
-    if (glass) f = f.replace('#include <color_fragment>', /* glsl */`
-      vec2 mq = mPlace(); float ma = mNoise( mq * 0.31 ).x * 0.6 + mNoise( mq * 1.7 ).y * 0.4, mLit = uLamp[ int( vMark.g * 15.94 ) ]; float film = uWear * smoothstep( 0.25, 0.85, ma + uWear * 0.25 );
-      diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.2, 0.17, 0.125 ), film ); diffuseColor.a = mix( diffuseColor.a, 0.86, film * 0.85 ); if ( vMark.g > 0.06 ) diffuseColor.a = mix( 0.12, 0.6, film );`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix( roughness, 0.7, film );').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vec3( 1.0, 0.9, 0.72 ) * mLit * 1.4;')
-      .replace('#include <premultiplied_alpha_fragment>', /* glsl */`{ vec3 shine = min( reflectedLight.directSpecular + reflectedLight.indirectSpecular + totalEmissiveRadiance, gl_FragColor.rgb ); gl_FragColor.rgb = ( gl_FragColor.rgb - shine ) * gl_FragColor.a + shine; }`)
-    else f = f.replace('#include <map_fragment>', 'diffuseColor *= texture2D( map, mBelt( vMapUv ) );').replace('#include <normal_fragment_maps>', ShaderChunk.normal_fragment_maps.replace(/vNormalMapUv \)/g, 'mBelt( vNormalMapUv ) )')).replace('#include <color_fragment>', /* glsl */`
-      vec3 mk = texture2D( roughnessMap, vRoughnessMapUv ).rgb; float pk = smoothstep( 0.22, 0.42, mk.r ), mRust = 0.0, mDirt = 0.0, mAo = vMark.r; vec3 lampColor = diffuseColor.rgb; int mId = int( vMark.g * 15.94 );
-      diffuseColor.rgb *= mix( vec3( 1.0 ), mix( uPaint2, uPaint, smoothstep( 0.6, 0.9, mk.r ) ), pk );
-      float bare = 0.0; if ( uWear + uBurnt > 0.0 ) {
-        vec2 mq = mPlace(); vec2 na = mNoise( mq * 0.13 ), nb = mNoise( mq * 0.57 + 0.3 ), nc = mNoise( mq * 2.3 + 0.7 ), nd = mNoise( mat2( 0.8, 0.6, -0.6, 0.8 ) * mq * 5.3 ); float w = uWear, big = na.x * 0.6 + nb.y * 0.4, fine = nc.x * 0.6 + nd.y * 0.4, up = saturate( vRestN.y ), low = smoothstep( 0.95, 0.12, vRest.y + ( big - 0.5 ) * 0.9 );
-        float lum = dot( diffuseColor.rgb, vec3( 0.25, 0.65, 0.1 ) ); diffuseColor.rgb = mix( diffuseColor.rgb, mix( vec3( lum ), diffuseColor.rgb, 0.55 ) * 0.86 + 0.025, pk * w * ( 0.35 + 0.65 * smoothstep( 0.35, 0.7, big ) ) );
-        bare = smoothstep( 0.0, 0.035, nd.x * 0.2 + nc.y * 0.4 + nb.x * 0.4 + vMark.b * 0.14 - 0.9 + w * 0.2 ) * max( pk, 0.6 * step( 0.5, mk.b ) );
-        mRust = max( pk, step( 0.5, mk.b ) * 0.9 ) * smoothstep( 0.0, 0.09, fine * 0.55 + nb.x * 0.45 + vMark.b * 0.15 + low * 0.14 - 1.13 + w * 0.5 ) * smoothstep( 0.12, 0.4, w );
-        float run = mNoise( vec2( mq.x * 2.1, mq.y * 0.09 ) ).x; mDirt = saturate( w * ( low * ( 0.45 + 0.75 * fine ) * 1.15 + up * 0.5 * smoothstep( 0.35, 0.75, big ) + ( 1.0 - up ) * 0.4 * smoothstep( 0.55, 0.8, run ) + ( 1.0 - mAo ) * 0.35 ) );
-        diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.31, 0.3, 0.28 ), bare * 0.8 * smoothstep( 0.2, 0.5, w ) );
-        vec3 rusty = mix( vec3( 0.21, 0.075, 0.024 ), vec3( 0.06, 0.028, 0.016 ), nc.y ) * ( 0.7 + 0.6 * nd.x ); diffuseColor.rgb = mix( diffuseColor.rgb, rusty, mRust );
-        diffuseColor.rgb = mix( diffuseColor.rgb, mix( vec3( 0.115, 0.086, 0.056 ), vec3( 0.2, 0.165, 0.12 ), up * 0.6 + nc.x * 0.4 ), mDirt * 0.88 );
-        if ( uBurnt > 0.0 ) { float ash = smoothstep( 0.35, 0.75, big + ( nc.x - 0.5 ) * 0.5 ); vec3 b = mix( mix( vec3( 0.014 ), rusty * 1.5, ash ), vec3( 0.23, 0.2, 0.18 ), 0.55 * smoothstep( 0.62, 0.85, nb.x * 0.7 + nd.x * 0.3 ) ); diffuseColor.rgb = mix( diffuseColor.rgb, b, uBurnt ); mRust = max( mRust, uBurnt ); }
-      }
-      diffuseColor.rgb *= mix( 1.0, mAo, 0.45 );`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix( mix( roughness * mk.g, 0.55, bare * 0.5 ), 0.93, max( mRust, mDirt ) );').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = metalness * mk.b * ( 1.0 - max( mRust, mDirt ) );')
-      .replace('#include <emissivemap_fragment>', 'if ( mId > 0 ) totalEmissiveRadiance += ( lampColor + lampColor * lampColor ) * uLamp[ mId ] * ( 1.0 - uBurnt );')
-      .replace('#include <lights_physical_fragment>', /* glsl */`#include <lights_physical_fragment>
-      #ifdef USE_CLEARCOAT
-        material.clearcoat *= max( pk, step( 0.5, float( mId ) ) ) * ( 1.0 - max( mRust, mDirt * 0.95 ) ) * ( 1.0 - 0.55 * uWear ); material.clearcoatRoughness = max( material.clearcoatRoughness, 0.32 * uWear );
-      #endif`).replace('#include <aomap_fragment>', /* glsl */`{ float mDown = 0.8 * smoothstep( 0.05, -0.35, inverseTransformDirection( reflect( - normalize( vViewPosition ), normal ), viewMatrix ).y ); vec3 mGrey = vec3( 0.25, 0.65, 0.1 ); reflectedLight.indirectSpecular = mix( reflectedLight.indirectSpecular, vec3( dot( reflectedLight.indirectSpecular, mGrey ) ), mDown ); /* the road it stands on, not the meadow of the sky */
-      #ifdef USE_CLEARCOAT
-        clearcoatSpecularIndirect = mix( clearcoatSpecularIndirect, vec3( dot( clearcoatSpecularIndirect, mGrey ) ), mDown );
-      #endif
-      } reflectedLight.indirectDiffuse *= mAo; reflectedLight.indirectSpecular *= mAo * mAo;
-      #ifdef USE_CLEARCOAT
-        clearcoatSpecularIndirect *= smoothstep( 0.1, 0.8, mAo );
-      #endif`)
-    sh.fragmentShader = f
-  }
-  m.customProgramCacheKey = () => glass ? 'motor glass' : 'motor'
+/** What body and glass share. The corners bring color: light that gets there, which lamp it is, how much an edge is worn, which bone. It has bones, but is nobody: black stays black at night. */
+const SHEET: Hook = {
+  name: 'motor', flags: { PEOPLE: 0, GREY: '0.8' }, attrs: 'color: vec4f', vary: 'rest: vec3f, side: vec3f, mark: vec4f',
+  defs: /* wgsl */`
+fn grain(q: vec2f) -> vec2f { return (textureSample(uNoise, uNoiseS, q).rg - 0.5) * 1.8 + 0.5; }
+fn spread(p: vec3f, n: vec3f) -> vec2f { let a = abs(n); return select(select(p.xy + 3.7, p.zy, a.x > a.z), p.xz, a.y > 0.62) + m.uSeed; }
+fn lampOf(mark: vec4f) -> f32 { let i = u32(mark.g * 15.94); return m.uLamp[i >> 2u][i & 3u]; }`,
+  // Old ones have dents in their panels, burnt ones everywhere.
+  vertex: /* wgsl */`
+    v.rest = p; v.side = n; v.mark = in.color;
+    if (in.color.a < 0.002 || m.uBurnt > 0.0) { p -= n * pow2(max(0.0, sin(p.z * 2.7 + m.uSeed.x * 9.0) * sin(p.y * 4.1 + m.uSeed.y * 7.0) * sin(p.x * 3.1 + m.uSeed.x * 5.0 + 1.2))) * (smoothstep(0.35, 1.0, m.uWear) * 0.05 + m.uBurnt * 0.06); }`,
+}
+const SOLID: Hook = {
+  name: 'motor body', flags: { OWN_ORM: 1 },
+  before: 'if (m.uBelt != 0.0 && uv.x <= 0.125 && uv.y >= 0.75 && uv.y <= 0.875) { uv.y = 0.75 + 0.0625 * fract((uv.y - 0.75) * 16.0 + m.uBelt); } // the pads of a track run round',
+  // The pack: where there is paint and which of the two, roughness, metal.
+  surface: /* wgsl */`
+    let pack = textureSample(ormMap, ormMapS, uv).rgb; let painted = smoothstep(0.22, 0.42, pack.r); let ao = v.mark.r; let lamp = select(0.0, 1.0, v.mark.g * 15.94 >= 1.0); let own = s.albedo; let wear = m.uWear; var rust = 0.0; var dirt = 0.0; var bare = 0.0;
+    var c = own * mix(vec3f(1), mix(m.uPaint2, m.uPaint, smoothstep(0.6, 0.9, pack.r)), painted);
+    if (wear + m.uBurnt > 0.0) {
+      let q = spread(v.rest, v.side); let na = grain(q * 0.13); let nb = grain(q * 0.57 + 0.3); let nc = grain(q * 2.3 + 0.7); let nd = grain(mat2x2f(0.8, 0.6, -0.6, 0.8) * q * 5.3); let big = na.x * 0.6 + nb.y * 0.4; let fine = nc.x * 0.6 + nd.y * 0.4; let up = saturate(v.side.y); let low = smoothstep(0.95, 0.12, v.rest.y + (big - 0.5) * 0.9); let iron = step(0.5, pack.b);
+      c = mix(c, mix(vec3f(lum(c)), c, 0.55) * 0.86 + 0.025, painted * wear * (0.35 + 0.65 * smoothstep(0.35, 0.7, big)));
+      bare = smoothstep(0.0, 0.035, nd.x * 0.2 + nc.y * 0.4 + nb.x * 0.4 + v.mark.b * 0.14 - 0.9 + wear * 0.2) * max(painted, 0.6 * iron);
+      rust = max(painted, iron * 0.9) * smoothstep(0.0, 0.09, fine * 0.55 + nb.x * 0.45 + v.mark.b * 0.15 + low * 0.14 - 1.13 + wear * 0.5) * smoothstep(0.12, 0.4, wear);
+      dirt = saturate(wear * (low * (0.45 + 0.75 * fine) * 1.15 + up * 0.5 * smoothstep(0.35, 0.75, big) + (1.0 - up) * 0.4 * smoothstep(0.55, 0.8, grain(vec2f(q.x * 2.1, q.y * 0.09)).x) + (1.0 - ao) * 0.35));
+      let rusty = mix(vec3f(0.21, 0.075, 0.024), vec3f(0.06, 0.028, 0.016), nc.y) * (0.7 + 0.6 * nd.x); c = mix(mix(c, vec3f(0.31, 0.3, 0.28), bare * 0.8 * smoothstep(0.2, 0.5, wear)), rusty, rust);
+      c = mix(c, mix(vec3f(0.115, 0.086, 0.056), vec3f(0.2, 0.165, 0.12), up * 0.6 + nc.x * 0.4), dirt * 0.88);
+      if (m.uBurnt > 0.0) { c = mix(c, mix(mix(vec3f(0.014), rusty * 1.5, smoothstep(0.35, 0.75, big + (nc.x - 0.5) * 0.5)), vec3f(0.23, 0.2, 0.18), 0.55 * smoothstep(0.62, 0.85, nb.x * 0.7 + nd.x * 0.3)), m.uBurnt); rust = max(rust, m.uBurnt); }
+    }
+    let dull = max(rust, dirt); s.albedo = c * mix(1.0, ao, 0.45); s.ao = ao; s.rough = mix(mix(s.rough * pack.g, 0.55, bare * 0.5), 0.93, dull); s.metal *= pack.b * (1.0 - dull); s.glow += (own + own * own) * lamp * lampOf(v.mark) * (1.0 - m.uBurnt);
+    s.coat *= max(painted, lamp) * (1.0 - max(rust, dirt * 0.95)) * (1.0 - 0.55 * wear) * smoothstep(0.1, 0.8, ao); s.coatRough = max(s.coatRough, 0.32 * wear);`,
+  lit: EDGE,
+}
+/** What glass mirrors is as bright as on anything else, however much one sees through it: its own colour is multiplied with its alpha, light that glances off is not. */
+const GLASS: Hook = {
+  name: 'motor glass', flags: { NO_AIR: 1 },
+  surface: /* wgsl */`
+    let q = spread(v.rest, v.side); let film = m.uWear * smoothstep(0.25, 0.85, grain(q * 0.31).x * 0.6 + grain(q * 1.7).y * 0.4 + m.uWear * 0.25);
+    s.alpha = select(mix(s.alpha, 0.86, film * 0.85), mix(0.12, 0.6, film), v.mark.g > 0.06); s.albedo = mix(s.albedo, vec3f(0.2, 0.17, 0.125), film); s.rough = mix(s.rough, 0.7, film); s.glow += vec3f(1.0, 0.9, 0.72) * lampOf(v.mark) * 1.4;`,
+  ready: 's.albedo *= s.alpha;', end: 'let far = airAt(v.at, g.eye); color = mix(color, far.rgb * s.alpha, far.a);',
 }
 export interface MotorLook { color?: Tint; accent?: Tint; wear?: number; wreck?: boolean; lights?: boolean | MotorLights; seed?: number }
 const PAINTS = ['#7d1f1c', '#23405f', '#c9c6ba', '#4a5347', '#8c8f91', '#2a2d30', '#b59b62', '#5f2a1c', '#e2e2dd', '#35586a', '#6b6a3c', '#a8431f'], OWN: Record<string, [string, string?]> = { real_police_car: ['#f0f1f0', '#101418'], real_ambulance: ['#eeeeea', '#d2450f'], real_jeep: ['#474a31'], real_bus: ['#d9cfb4', '#8c2a20'], real_tractor: ['#a62a1c', '#d8d2c0'], real_forklift: ['#d8901a', '#26282a'], real_snowcat: ['#c2321c', '#e6e2d4'], real_helicopter: ['#e4e4de', '#a02a1c'], real_boat: ['#e9e8e2', '#1f4a63'], real_motorbike: ['#1d2f4c', '#c9c9c4'] }
@@ -114,10 +108,10 @@ export class Skin {
   readonly solid: MeshPhysicalMaterial; readonly glass: MeshPhysicalMaterial; lights: MotorLights = {}
   readonly u = { uNoise: { value: null as any }, uWear: { value: 0 }, uBelt: { value: 0 }, uBurnt: { value: 0 }, uPaint: { value: new Color() }, uPaint2: { value: new Color() }, uSeed: { value: new Vector2() }, uLamp: { value: new Float32Array(COUNT) } }
   constructor(readonly g: Game, name: string, o: MotorLook) {
-    const low = g.render.quality.name === 'low', t = (k: string) => g.assets.texture(`motors/machines${k}`), s = this.solid = new MeshPhysicalMaterial({ map: t(''), normalMap: t('_n'), roughnessMap: t('_pack'), roughness: 1, metalness: 1, clearcoat: low ? 0 : 1, clearcoatRoughness: 0.035, vertexColors: false }); s.name = 'motor';
-    const gl = this.glass = new MeshPhysicalMaterial({ color: '#2c3633', roughness: 0.025, metalness: 0, transparent: true, opacity: 0.32, premultipliedAlpha: true, depthWrite: false, side: DoubleSide, forceSinglePass: true, envMapIntensity: 1.25 }); gl.name = 'motor glass'; gl.ior = 1.6
+    const low = g.render.quality.name === 'low', t = (k: string) => g.assets.texture(`motors/machines${k}`), pack = t('_pack'), s = this.solid = new MeshPhysicalMaterial({ map: t(''), normalMap: t('_n'), roughnessMap: pack, metalnessMap: pack, roughness: 1, metalness: 1, clearcoat: low ? 0 : 1, clearcoatRoughness: 0.035 }); s.name = 'motor'
+    const gl = this.glass = new MeshPhysicalMaterial({ color: '#2c3633', roughness: 0.025, metalness: 0, transparent: true, opacity: 0.32, premultipliedAlpha: true, depthWrite: false, side: DoubleSide, envMapIntensity: 1.5 }); gl.name = 'motor glass'
     const own = OWN[name] ?? [], seed = o.seed ?? 0; toColor(o.color ?? own[0] ?? PAINTS[seed % PAINTS.length], this.u.uPaint.value); toColor(o.accent ?? own[1] ?? '#d9d6cb', this.u.uPaint2.value); this.u.uNoise.value = worldNoise(g); this.u.uSeed.value.set(seed * 0.37 % 5, seed * 0.61 % 5)
-    for (const m of [s, gl]) { m.userData.motor = this.u; patch(m, m === gl) } this.wear(o.wreck ? Math.max(0.8, o.wear ?? 1) : o.wear ?? 0); this.u.uBurnt.value = o.wreck ? 1 : 0; this.lights = lightsOf(o.lights)
+    const sheet = { ...SHEET, uniforms: this.u }; hook(hook(s, sheet), SOLID); hook(hook(gl, sheet), GLASS); this.wear(o.wreck ? Math.max(0.8, o.wear ?? 1) : o.wear ?? 0); this.u.uBurnt.value = o.wreck ? 1 : 0; this.lights = lightsOf(o.lights)
   }
   wear(k: number) { if (!(k >= 0 && k <= 1)) fail(`wear is ${k}.`, '0 is new, 0.5 an old one in daily use, 1 a rusty hulk: { wear: 0.5 }.'); this.u.uWear.value = k }
   /** Indicators blink, turning lights turn. */
@@ -130,13 +124,19 @@ export class Skin {
 export const lightsOf = (o?: boolean | MotorLights): MotorLights => o === true ? { head: true, tail: true } : !o ? {} : { ...o }
 
 // ---- the beams one sees in the air
-let beamShape: BufferGeometry | undefined
-const beamMaterial = () => new ShaderMaterial({ name: 'motor beam', transparent: true, depthWrite: false, side: DoubleSide, blending: AdditiveBlending, uniforms: { ...GLOBALS, uK: { value: 0 } },
-  vertexShader: 'attribute float along; varying float vA; varying vec3 vW, vN; void main() { vA = along; vec4 w = modelMatrix * vec4( position, 1.0 ); vW = w.xyz; vN = mat3( modelMatrix ) * normal; gl_Position = projectionMatrix * viewMatrix * w; }',
-  fragmentShader: `${AIR_PARS} uniform float uK, gWhite; varying float vA; varying vec3 vW, vN; ${AIR_GLSL} void main() { float e = pow( abs( dot( normalize( vN ), normalize( cameraPosition - vW ) ) ), 2.4 ), near = smoothstep( 0.6, 3.0, distance( vW, cameraPosition ) ), haze = 0.35 + clamp( gFog.x * 60.0, 0.0, 1.6 ); gl_FragColor = vec4( vec3( 1.0, 0.86, 0.62 ) * e * near * pow( 1.0 - vA, 2.0 ) * smoothstep( 0.0, 0.04, vA ) * uK * haze * 0.16 * pow( 1.0 - gWhite, 1.2 ), 1.0 ); }` })
-function beam(places: [number, number, number][], mat: ShaderMaterial) {
-  if (!beamShape) { const n = 20, rows = 7, L = 11, p: number[] = [], no: number[] = [], a: number[] = [], ix: number[] = []; for (let i = 0; i <= rows; i++) for (let j = 0; j <= n; j++) { const s = (i / rows) ** 1.6, r = 0.07 + s * 2.5, w = j / n * Math.PI * 2; p.push(Math.cos(w) * r, Math.sin(w) * r * 0.55 - s * 0.7, s * L); no.push(Math.cos(w), Math.sin(w), -0.2); a.push(s); if (i < rows && j < n) { const q = i * (n + 1) + j; ix.push(q, q + 1, q + n + 1, q + 1, q + n + 2, q + n + 1) } } beamShape = new BufferGeometry(); beamShape.setAttribute('position', new BufferAttribute(Float32Array.from(p), 3)); beamShape.setAttribute('normal', new BufferAttribute(Float32Array.from(no), 3)); beamShape.setAttribute('along', new BufferAttribute(Float32Array.from(a), 1)); beamShape.setIndex(ix) }
-  const o = new Group(); for (const q of places) { const m = new Mesh(beamShape, mat); m.position.set(q[0], q[1], q[2] + 0.02); m.userData.noCollide = true; m.renderOrder = 5; o.add(m) } return o
+let beamParts: [BufferGeometry, Shader] | undefined
+const BEAM = /* wgsl */`
+#include object, behind
+struct In { position: vec3f, normal: vec3f, along: f32, slot: u32 }
+struct Vary { along: f32, far: f32, eye: vec3f, side: vec3f }
+@vertex fn corner(in: In) -> Vary { let o = thing(in.slot); let w = place(o, in.position); return Vary(g.viewProj * vec4f(w, 1), in.along, dot(w - g.eye, g.look), g.eye - w, aim(o, in.normal)); }
+@fragment fn paint(v: Vary) -> @location(0) vec4f {
+  let k = pow(abs(dot(normalize(v.side), normalize(v.eye))), 2.4) * smoothstep(0.6, 3.0, length(v.eye)) * pow(1.0 - v.along, 2.0) * smoothstep(0.0, 0.04, v.along) * smoothstep(0.0, 0.8, behindDepth(screenUv(v.clip)) - v.far);
+  return vec4f(vec3f(1.0, 0.86, 0.62) * k * (0.35 + clamp(g.fog.x * 60.0, 0.0, 1.6)) * 0.16 * pow(1.0 - g.white, 1.2), 1);
+}`
+function beam(places: [number, number, number][]) {
+  if (!beamParts) { const n = 20, rows = 7, L = 11, p: number[] = [], no: number[] = [], a: number[] = [], ix: number[] = []; for (let i = 0; i <= rows; i++) for (let j = 0; j <= n; j++) { const s = (i / rows) ** 1.6, r = 0.07 + s * 2.5, w = j / n * Math.PI * 2; p.push(Math.cos(w) * r, Math.sin(w) * r * 0.55 - s * 0.7, s * L); no.push(Math.cos(w), Math.sin(w), -0.2); a.push(s); if (i < rows && j < n) { const q = i * (n + 1) + j; ix.push(q, q + 1, q + n + 1, q + 1, q + n + 2, q + n + 1) } } const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(Float32Array.from(p), 3)); g.setAttribute('normal', new BufferAttribute(Float32Array.from(no), 3)); g.setAttribute('along', new BufferAttribute(Float32Array.from(a), 1)); g.setIndex(ix); beamParts = [g, new Shader({ ...LIGHT, name: 'motor beam', side: DoubleSide, code: BEAM })] }
+  const o = new Group(); for (const q of places) { const m = new Mesh(...beamParts); m.position.set(q[0], q[1], q[2] + 0.02); m.userData.noCollide = true; m.renderOrder = 5; o.add(m) } return o
 }
 
 /** One vehicle that can move its parts. */
@@ -160,7 +160,7 @@ export class MotorModel {
   }
   lights(o: MotorLights) { this.skin.lights = o; this.show() }
   private show() {
-    const on = this.skin.lights.head, at = this.meta.lamps.head ?? []; if (on && !this.beams && at.length && this.g.render.quality.name !== 'low') { const m = beamMaterial(); m.uniforms.uK.value = 1; this.beams = beam(at, m); (this.bones.head ?? this.body).add(this.beams) } if (this.beams) this.beams.visible = !!on
+    const on = this.skin.lights.head, at = this.meta.lamps.head ?? []; if (on && !this.beams && at.length && this.g.render.quality.name !== 'low') { this.beams = beam(at); (this.bones.head ?? this.body).add(this.beams) } if (this.beams) this.beams.visible = !!on
   }
   frame(t: number) {
     this.skin.frame(t); let d = Infinity; for (const r of this.g.render.rigs) d = Math.min(d, r.three.position.distanceTo(this.solid.getWorldPosition(_v)) * r.three.fov / 60)
@@ -182,7 +182,7 @@ export class Beams {
   private made: Partial<Record<string, Lamp[]>> = {}
   constructor(readonly g: Game, readonly e: Entity, readonly meta: MotorMeta) {}
   set(L: MotorLights) {
-    const at = this.meta.lamps, s = this.e.scale.x, mid = (l: [number, number, number][]) => l.reduce((a, p) => [a[0] + p[0] / l.length, a[1] + p[1] / l.length, a[2] + p[2] / l.length], [0, 0, 0]).map((x) => x * s) as [number, number, number], need = (k: string, on: any, make: () => Lamp[]) => { if (on && !this.made[k]) this.made[k] = make(); for (const l of this.made[k] ?? []) l.enabled = !!on }
+    const at = this.meta.lamps, s = this.e.scale.x, mid = (l: [number, number, number][]) => l.reduce((a, p) => [a[0] + p[0] / l.length, a[1] + p[1] / l.length, a[2] + p[2] / l.length], [0, 0, 0]).map((x) => x * s) as [number, number, number], need = (k: string, on: any, make: () => Lamp[]) => { if (on && !this.made[k]) this.made[k] = make(); for (const l of this.made[k] ?? []) { l.enabled = !!on; l._looks = true } }
     if (at.head?.length) need('head', L.head, () => { const p = mid(at.head!); return [this.g.light({ on: this.e, pos: [p[0], p[1], p[2] + 0.12], toward: [p[0] * 0, -0.09, 1] as any, cone: 0.95, power: 7, range: 42, color: '#ffe6bd', shadow: true }), ...at.head!.map((q) => this.g.light({ on: this.e, pos: q.map((x, i) => x * s + (i === 2 ? 0.1 : 0)) as any, power: 0.22, range: 2.2, color: '#ffe6bd', glow: true }))] })
     if (at.tail?.length) need('tail', L.tail, () => [this.g.light({ on: this.e, pos: mid(at.tail!).map((x, i) => x - (i === 2 ? 0.3 : 0)) as any, power: 0.16, range: 4, color: '#ff2a12' })])
     if (at.work?.length) need('work', L.work, () => { const p = mid(at.work!), way = p[2] < -1 ? -1 : 1; return [this.g.light({ on: this.e, pos: [p[0], p[1], p[2] + 0.15 * way], toward: [0, -0.3, way] as any, cone: 1.2, power: 7, range: 34, color: '#fff2d8' })] })
@@ -233,6 +233,11 @@ const all = new WeakMap<Game, Kinds>()
 export const kinds = (g: Game) => { let k = all.get(g); if (!k) all.set(g, k = { skins: new Map(), models: new Set(), props: new Set() }); return k }
 export const motorsFrame = (g: Game, dt: number) => { const k = kinds(g), t = GLOBALS.gTime.value; for (const s of k.skins.values()) s.frame(t); for (const p of k.props) if (p.alive) p._shown(t, dt); else k.props.delete(p) }
 export const motorsEnd = (g: Game) => { const k = kinds(g); for (const s of k.skins.values()) s.dispose(); for (const m of k.models) m.dispose(); k.skins.clear(); k.models.clear(); k.props.clear() }
+/** What motors show only later, to be made ready with the scene: a parked one that opens or is lit gets bones of its own, and head lamps get their beams. */
+export function motorsLater(g: Game): Object3D[] {
+  const k = kinds(g), p = [...k.props].find((x) => !x._model), out: Object3D[] = []; if (p) { const m = new MotorModel(g, p.model, {}); k.models.add(m); out.push(m.root) }
+  if ((k.props.size || k.models.size) && g.render.quality.name !== 'low') out.push(beam([[0, 0, 0]])); return out
+}
 /** Boxes one bumps into: cheap, and nobody gets stuck in a wheel arch. */
 export const hullOf = (md: ModelData) => { const o = new Object3D(); for (const [x, y, z, w, h, d] of (md.meta.motor as MotorMeta).boxes) { const m = new Mesh(new BoxGeometry(w, h, d)); m.position.set(x, y, z); o.add(m) } return o }
 /** Makes the vehicle that g.prop was asked for. */
@@ -240,4 +245,3 @@ export function parkMotor(g: Game, name: string, o: PropOptions): Motor {
   const { color, accent, wear, lights, wreck, ...rest } = o, list = kinds(g), look: MotorLook = { color, accent, wear, lights, wreck, seed: color === undefined || wear ? Math.abs(Math.round((Array.isArray(o.pos) ? (o.pos[0] as number) * 7 + (o.pos.at(-1) as number) * 13 : list.props.size))) % 12 : 0 }
   const e = new Motor(g, name, { name, ...rest } as PropOptions, look), md = g.assets.model(name); if (o.body !== 'none') g.physics.add(e, { shape: o.body === 'dynamic' ? 'hull' : 'mesh', ...rest } as any, hullOf(md)); e._batch(); list.props.add(e); if (wreck) void e.object; return e
 }
-void FrontSide; void clamp

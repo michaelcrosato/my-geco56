@@ -7,6 +7,7 @@ import type { Sheet } from '../../gpu/pictures'
 import { Shader } from '../../gpu/shader'
 import type { Flags } from '../../gpu/wgsl'
 import { effect } from '../../render/passes'
+import { face } from '../../render/pipeline'
 import { u } from './bake'
 
 export type Mote = 'fireflies' | 'pollen' | 'leaves' | 'petals' | 'embers' | 'dust' | 'snowflakes' | 'spores' | 'ash'
@@ -106,7 +107,7 @@ fn tumble(a: vec3f) -> mat3x3f { let s = sin(a); let c = cos(a); return mat3x3f(
 const TINTS: Record<Kind, string> = {
   rain: 'col *= day * 1.25 + sun * 0.12; a *= 0.42;', splash: 'col *= day * 1.4 + sun * 0.15; a *= 0.7;',
   snow: 'col *= day * 1.5 + sun * 0.5;', snowflakes: 'col *= day * 1.5 + sun * 0.5;', grit: 'col *= day * 1.2 + sun * 0.3; a *= 0.75;', ash: 'col *= day * 1.3 + sun * 0.4; if (seed.x > 0.965) { col = vec3f(5, 1.3, 0.25) * (0.6 + 0.4 * sin(t * 9.0 + seed.y * 90.0)); }',
-  sheet: 'col = air.rgb * (1.0 + 0.16 * seed.y); a *= 0.42;',
+  sheet: 'col = hazeAt(p, g.eye).rgb * (1.0 + 0.16 * seed.y); a *= 0.42;',
   dust: 'let ph = pow(max(dot(to / dist, g.sunDir), 0.0), 5.0); col *= sun * (0.10 + 1.5 * ph) + day * 0.12; a *= 0.75 + 0.25 * sin(t * 1.3 + seed.x * 70.0);',
   pollen: 'let ph = pow(max(dot(to / dist, g.sunDir), 0.0), 3.0); col *= sun * (0.3 + 1.2 * ph) + day * 0.35;',
   fireflies: 'a *= smoothstep(0.1, 0.9, sin(t * (0.8 + 1.3 * seed.w) + seed.x * 90.0)); col *= 2.6;', spores: 'col *= 1.1 * (0.65 + 0.35 * sin(t * 1.7 + seed.x * 80.0));',
@@ -143,7 +144,7 @@ const REACH = 96
 export class Roof {
   private top: Sheet; private hard: Sheet; private soft: Sheet[]; private cam = new OrthographicCamera(-REACH / 2, REACH / 2, REACH / 2, -REACH / 2, 0, 200); private at = new Vector3(1e9, 0, 0); private age = 9; private runs = 0; private blur: Shader[]
   constructor(readonly g: Game, size = 256) {
-    const P = g.render.gpu.pictures; this.top = P.sheet('heights', size, size, 'depth32float'); this.hard = P.sheet('heights without leaves', size, size, 'depth32float'); this.cam.up.set(0, 0, -1); this.soft = [0, 1].map(() => P.sheet('roof', size, size, 'rgba16float')); this.top.again = () => { this.age = 9; this.runs = 0 }
+    const P = g.render.gpu.pictures; this.top = P.sheet('heights', size, size, 'depth16unorm'); this.hard = P.sheet('heights without leaves', size, size, 'depth16unorm') /* steps of three millimetres, and the shaders are those of the sun's shadows */; this.cam.up.set(0, 0, -1); this.soft = [0, 1].map(() => P.sheet('roof', size, size, 'rgba16float')); this.top.again = () => { this.age = 9; this.runs = 0 }
     const tail = 'fn paint(uv: vec2f, px: vec2f) -> vec4f { var s = at(px, 0); var w = 1.0; for (var i = 1; i < 8; i++) { let k = exp(-f32(i * i) / 26.0); s += (at(px, i) + at(px, -i)) * k; w += 2.0 * k; } return vec4f(s / w, roof(px), 1); }'
     this.blur = [effect('roof', /* wgsl */`
 #if GL
@@ -151,7 +152,7 @@ fn height(t: texture_2d<f32>, p: vec2f) -> f32 { let d = textureLoad(t, clamp(ve
 #else
 fn height(t: texture_depth_2d, p: vec2f) -> f32 { let d = textureLoad(t, clamp(vec2i(p), vec2i(0), vec2i(textureDimensions(t)) - 1), 0);
 #endif
-  return select(90.0 - d * 200.0, -40.0, d > 0.999); }
+  return select(90.0 - d * 200.0, -110.0, d > 0.999); }
 fn roof(p: vec2f) -> f32 { var h = 1e3; for (var x = -1; x <= 1; x++) { for (var y = -1; y <= 1; y++) { h = min(h, height(tHard, p + vec2f(f32(x), f32(y)))); } } return h; } // thin things are no roof
 fn at(p: vec2f, i: i32) -> vec2f { let h = height(tMap, p + vec2f(f32(i), 0)); return vec2f(h, h * h); }
 ${tail}`, { tMap: u<any>(this.top), tHard: u<any>(this.hard) }), effect('roof, the other way', /* wgsl */`
@@ -159,9 +160,11 @@ fn read(p: vec2f) -> vec4f { return textureLoad(tMap, clamp(vec2i(p), vec2i(0), 
 fn roof(p: vec2f) -> f32 { return read(p).b; }
 fn at(p: vec2f, i: i32) -> vec2f { return read(p + vec2f(0, f32(i))).rg; }
 ${tail}`, { tMap: u<any>(this.soft[0]) })]
+    if (g.tool.hold) this.ready = true; else g.render.pipeline.later(() => void g.render.pipeline.ahead(this.blur, face(this.soft[0])).then(() => { this.ready = true }))
   }
+  /** Can it be painted yet? Nobody misses it in the first picture. */ private ready = false
   frame(dt: number) {
-    this.age += dt; const rig = this.g.render.rigs[0], p = _a.copy(rig.three.position).addScaledVector(rig.three.getWorldDirection(_b), Math.min(24, rig.focus)); p.x = Math.round(p.x / 6) * 6; p.z = Math.round(p.z / 6) * 6
+    if (!this.ready) return; this.age += dt; const rig = this.g.render.rigs[0], down = Math.max(0, -rig.three.getWorldDirection(_b).y - 0.3), p = _a.copy(rig.three.position).addScaledVector(_b, Math.min(24 + 100 * down /* from high above the land below counts, not the air before the eye */, rig.focus)); p.x = Math.round(p.x / 6) * 6; p.z = Math.round(p.z / 6) * 6
     if (this.age < 0.35 || (this.age < 3 && this.runs > 3 && Math.hypot(p.x - this.at.x, p.z - this.at.z) < 11 && Math.abs(p.y - this.at.y) < 25)) return
     this.age = 0; this.runs++; this.at.copy(p); const { pipeline } = this.g.render, scene = this.g.scene, cam = this.cam; cam.position.set(p.x, p.y + 90, p.z); cam.lookAt(p.x, p.y, p.z); cam.updateMatrixWorld()
     // Only what stands still: things that move would leave a dark patch behind. Leaves darken the ground below them but let rain and snow through.
@@ -171,7 +174,8 @@ ${tail}`, { tMap: u<any>(this.soft[0]) })]
       if (!o.isMesh) { if (o.isPoints || o.isLine || o.isSprite) hidden.push(o); return }
       const m = Array.isArray(o.material) ? o.material[0] : o.material; if (o.userData.noRoof || o.isSkinnedMesh || m?.transparent || m?.isShader || (o.isInstancedMesh && (!o.castShadow || (!o.frustumCulled && o.name.startsWith('batch:'))))) hidden.push(o); else if (m?.alphaTest > 0 || m?.alphaToCoverage) leaves.push(o)
     }); for (const o of hidden) o.visible = false
-    for (const o of leaves) o.visible = false; pipeline.heights(scene, cam, this.hard); for (const o of leaves) o.visible = true; if (leaves.length) pipeline.heights(scene, cam, this.top); for (const o of hidden) o.visible = true
+    for (const o of leaves) o.visible = false; let there = pipeline.heights(scene, cam, this.hard); for (const o of leaves) o.visible = true; if (leaves.length) there = pipeline.heights(scene, cam, this.top) && there; for (const o of hidden) o.visible = true
+    if (!there) { this.age = 0.3; this.runs--; return } // some of it has no shader yet
     this.blur[0].uniforms.tMap.value = leaves.length ? this.top : this.hard; pipeline.paint(this.blur[0], this.soft[0]); pipeline.paint(this.blur[1], this.soft[1])
     PICTURES.roofMap.value = this.soft[1]; GLOBALS.gRoofBox.value.set(p.x, p.z, 1 / REACH, p.y); GLOBALS.gShade.value.x = 1
   }

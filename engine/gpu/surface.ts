@@ -11,9 +11,59 @@ fn bent(first: f32, which: vec4u, weight: vec4f) -> Bent { var r = Bent(vec4f(0)
 #endif
 `)
 
+/** Where the corners lie and nothing else: the shadow of whatever does not move them itself and has no holes, however it looks. All such things share these few shaders, and the card has next to nothing to do for a corner. */
+export const DARK = /* wgsl */`
+#include corner
+#if WIND
+#include wind
+#endif
+struct In {
+  position: vec3f,
+#if SKIN
+  skinIndex: vec4u,
+  skinWeight: vec4f,
+#endif
+#if COPIES
+  im0: vec4f,
+  im1: vec4f,
+  im2: vec4f,
+  im3: vec4f,
+#endif
+#if COPIES || BATCH
+  slot: u32,
+#endif
+#if WIND
+  gSway: f32,
+#endif
+}
+@vertex fn corner(in: In, @builtin(instance_index) copy: u32) -> @builtin(position) vec4f {
+#if COPIES || BATCH
+  let o = thing(in.slot);
+#else
+  let o = thing(copy);
+#endif
+  var p = in.position;
+#if COPIES
+  p = in.im0.xyz * p.x + in.im1.xyz * p.y + in.im2.xyz * p.z + in.im3.xyz;
+#endif
+#if SKIN
+  let B = bent(o.more.y, in.skinIndex, in.skinWeight); let q = vec4f(p, 1); var w = vec3f(dot(B.a, q), dot(B.b, q), dot(B.c, q));
+#else
+  var w = place(o, p);
+#endif
+#if WIND
+  w += windAt(w, in.gSway, in.position.y) * $WIND;
+#if BEND
+  w += pushAt(w, in.gSway);
+#endif
+#endif
+  return g.viewProj * vec4f(w, 1);
+}
+`
+
 export const SURFACE = /* wgsl */`
 diagnostic(off, derivative_uniformity);
-#include globals, object, corner, maths, shade, paint, cover, wind
+#include globals, object, corner, maths, bump, shade, paint, cover, wind
 //!material
 struct In {
   position: vec3f,
@@ -39,7 +89,7 @@ struct In {
 #if COPY_COLOR
   instanceColor: vec3f,
 #endif
-#if COPIES || POINTS || MANY
+#if COPIES || POINTS || MANY || BATCH
   slot: u32,
 #endif
 #if WIND
@@ -65,7 +115,7 @@ struct Vary {
 
 @vertex fn corner(in: In, @builtin(instance_index) copy: u32, @builtin(vertex_index) vertex: u32) -> Vary {
   var v: Vary;
-#if COPIES || POINTS || MANY
+#if COPIES || POINTS || MANY || BATCH
   let id = in.slot;
 #else
   let id = copy;
@@ -97,7 +147,7 @@ struct Vary {
 #if SKIN
   let B = bent(o.more.y, in.skinIndex, in.skinWeight); let q = vec4f(p, 1); var w = vec3f(dot(B.a, q), dot(B.b, q), dot(B.c, q)); var wn = vec3f(dot(B.a.xyz, n), dot(B.b.xyz, n), dot(B.c.xyz, n));
 #elif SPRITE
-  let middle = vec3f(o.a.w, o.b.w, o.c.w); let wide = vec2f(length(vec3f(o.a.x, o.b.x, o.c.x)), length(vec3f(o.a.y, o.b.y, o.c.y))); let q = turn(m.spin) * ((p.xy - (m.middle - 0.5)) * wide); var w = middle + g.toWorld[0].xyz * q.x + g.toWorld[1].xyz * q.y; var wn = -g.look;
+  let middle = vec3f(o.a.w, o.b.w, o.c.w); let wide = vec2f(length(vec3f(o.a.x, o.b.x, o.c.x)), length(vec3f(o.a.y, o.b.y, o.c.y))) * select(dot(middle - g.eye, g.look), 1.0, m.shrink > 0.5 || g.persp < 0.5); let q = turn(m.spin) * ((p.xy + 0.5 - vec2f(o.a.z, o.b.z)) * wide); var w = middle + g.toWorld[0].xyz * q.x + g.toWorld[1].xyz * q.y; var wn = -g.look;
 #else
   var w = place(o, p); var wn = face(o, n);
 #endif
@@ -113,12 +163,7 @@ struct Vary {
 #endif
   v.at = w; v.face = wn; v.uv = uv; v.color = c; v.id = id; v.clip = g.viewProj * vec4f(w, 1);
 #if FADE // the crown goes, the trunk stays: see veil.ts
-#if LEAF
-  v.fade = in.aFade.x;
-#else
-  v.fade = mix(1.0, in.aFade.x, smoothstep(-0.8, 0.5, w.y - in.aFade.y));
-#endif
-  if (v.fade < 0.004 && g.casting < 0.5) { v.clip = vec4f(2, 2, 2, 1); }
+  let leaf = $LEAF; v.fade = mix(1.0, in.aFade.x, select(smoothstep(-0.8, 0.5, w.y - in.aFade.y), 1.0, leaf)); if (leaf && v.fade < 0.004 && g.casting < 0.5) { v.clip = vec4f(2, 2, 2, 1); } // not where a trunk ends: what is left of it would be drawn out to the edge of the picture
 #endif
 #if POINTS // every point is a small square that faces the eye
   { let k = vec2f(f32(vertex & 1u), f32((vertex >> 1u) & 1u)); let wide = m.size * select(1.0, g.proj[1][1] * g.size.y * 0.5 / max(v.clip.w, 1e-4), m.shrink > 0.5 && g.persp > 0.5); v.clip += vec4f((k - 0.5) * wide * 2.0 * g.texel * v.clip.w, 0, 0); v.uv = vec2f(k.x, 1.0 - k.y); }
@@ -141,7 +186,7 @@ struct Vary {
 #if CUT
   if (s.alpha < m.cut) { discard; }
 #elif A2C
-  if (s.alpha < 0.5) { discard; }
+  if (s.alpha < select(0.5, m.cut, m.cut > 0.0)) { discard; }
 #endif
 }
 #endif
@@ -168,7 +213,7 @@ struct Out { @location(0) color: vec4f, @builtin(sample_mask) mask: u32 }
   let side = 1.0;
 #endif
 #endif
-  spot.flat = flat; spot.shadeAt = v.at;
+  spot.flat = flat; spot.shadeAt = v.at; spot.front = front;
   var s: Surface; s.albedo = m.color * v.color.rgb; s.alpha = m.opacity * v.color.a; s.normal = flat; s.rough = m.rough; s.metal = m.metal; s.glow = m.glow; s.ao = 1.0; s.coat = m.coat; s.coatRough = m.coatRough; s.env = m.envPower; s.sheen = m.sheen; s.matt = $MATT; s.through = vec3f(1.25, 1.2, 0.55);
   //!before
 #if MAP && !OWN_MAP
@@ -177,7 +222,7 @@ struct Out { @location(0) color: vec4f, @builtin(sample_mask) mask: u32 }
 #if ALPHAMAP
   s.alpha *= textureSample(alphaMap, alphaMapS, uv).g;
 #endif
-#if ORM
+#if ORM && !OWN_ORM
   { let t = textureSample(ormMap, ormMapS, uv).rgb; s.ao = mix(1.0, t.r, m.aoPower); s.rough *= t.g; s.metal *= t.b; }
 #endif
 #if AOMAP
@@ -192,18 +237,22 @@ struct Out { @location(0) color: vec4f, @builtin(sample_mask) mask: u32 }
 #if GLOWMAP
   s.glow *= textureSample(emissiveMap, emissiveMapS, uv).rgb;
 #endif
-#if NMAP
+#if NMAP && !OWN_NMAP
   { // the picture's own axes on the surface, from how it changes between neighbours
     let e = textureSample(normalMap, normalMapS, uv).xyz * 2.0 - 1.0; var d = e;
 #if NMAP == 2
     d.z = sqrt(max(0.0, 1.0 - dot(e.xy, e.xy)));
 #endif
-    let bump = d.xy * m.bump; let ux = dpdx(uv); let uy = dpdy(uv) * $UP; let a = cross(ay, flat); let b = cross(flat, ax); let T = a * ux.x + b * uy.x; let U = a * ux.y + b * uy.y; let l = max(dot(T, T), dot(U, U)); let k = select(inverseSqrt(l), 0.0, l == 0.0) * side; s.normal = normalize(T * (k * bump.x) + U * (k * bump.y) + flat * d.z);
+    s.normal = dented(flat, ax, ay, dpdx(uv), dpdy(uv) * $UP, vec3f(d.xy * m.bump * side, d.z));
   }
 #endif
   //!surface
 #if CUT
   if (s.alpha < m.cut) { discard; }
+#endif
+  let more = moreOf(v.id);
+#if PEOPLE || PARTLY
+  if (more.w < 0.996 && more.w <= dots(px)) { discard; }
 #endif
 #if PEOPLE
   if (g.gap.w > 0.0) { let a = g.gap.xyz - g.eye; let b = v.at - g.eye; let l = length(a); let t = dot(b, a) / l; let d = length(b - a * t / l); let w = g.gap.w * (0.4 + 0.6 * t / l); if (t < l - 0.7 && smoothstep(0.72, 1.12, d / w) <= dots(px)) { discard; } }
@@ -211,13 +260,13 @@ struct Out { @location(0) color: vec4f, @builtin(sample_mask) mask: u32 }
 #if FADE
   if (v.fade < 0.996) {
 #if A2C
-    s.alpha *= clamp(v.fade + (dots(px) - 0.5) * 0.26, 0.0, 1.0); if (s.alpha < 0.02) { discard; }
+    s.alpha *= v.fade; if (s.alpha < 0.02) { discard; }
 #else
     if (smoothstep(0.22, 0.78, v.fade) <= dots(px)) { discard; } // no half tones here, so as few dots as possible
 #endif
   }
 #endif
-  let tint = tintOf(v.id); let flash = flashOf(v.id); let more = moreOf(v.id); var mostly = 1.0;
+  let tint = tintOf(v.id); let flash = flashOf(v.id);
 #if LIT
   if (tint.a > 0.0) { s.albedo = mix(s.albedo, tinted(s.albedo, tint.rgb), tint.a); }
 #if PEOPLE
@@ -226,36 +275,49 @@ struct Out { @location(0) color: vec4f, @builtin(sample_mask) mask: u32 }
   }
 #endif
   //!worn
-#if !NO_COVER
+#if TIDE && !OWN_SHORE && !NO_COVER
+  s = soaked(s, spot, $KEEP_WET);
+#endif
+#if COVER && !NO_COVER
   s = covered(s, spot, vec3f($KEEP_SNOW, $KEEP_WET, $KEEP_FLAT));
 #endif
   //!ready
-  var color = shade(s, spot, &mostly);
+  var color = shade(s, spot);
   //!lit
   { // a rim of light, and people keep a bright edge in the dark
     var edge = g.style.y; var light = g.rim;
 #if PEOPLE
     edge = max(edge, 0.25) * g.style.w * (1.0 + 3.6 * (1.0 - g.white)); light = max(light, vec3f(0.07, 0.08, 0.1));
 #endif
-    if (edge > 0.0) { let r = pow(1.0 - saturate(dot(spot.view, s.normal)), g.style.z) * (1.0 - 0.9 * smoothstep(0.7, 0.98, s.normal.y)); color += light * r * edge * (0.35 + 0.65 * saturate(dot(s.normal, g.toWorld[1].xyz) * 0.5 + 0.5)) * (s.albedo * 0.7 + 0.3); }
+    if (edge > 0.0) { let r = pow(1.0 - saturate(dot(spot.view, s.normal)), g.style.z) * (1.0 - 0.9 * smoothstep(0.7, 0.98, s.normal.y)); color += light * r * edge * (0.35 + 0.65 * saturate(dot(s.normal, g.toWorld[1].xyz) * 0.5 + 0.5)) * (s.albedo * 0.7 + 0.3) * parts.left; }
   }
   color += s.albedo * more.x;
 #else
   var color = s.albedo + s.glow;
+#if NEAR
+  color *= dimmed(nearAt(v.at, 2.0 * fwidth(spot.depth)).a);
+#endif
   //!lit
   color = mix(color, tinted(color, tint.rgb), tint.a);
 #endif
-  color = mix(color, flash.rgb * max(g.white, 2.4 * lum(color)), flash.a);
+  if (flash.a > 0.0) { // struck: bright, but still a body. What faces the eye and the rim are brightest, and light and shade stay
+#if LIT
+    let to = saturate(dot(s.normal, spot.view)); let l = lum(color); let form = (0.62 + 0.9 * to * to + 0.9 * pow4(1.0 - to)) * (0.9 + 0.7 * l / (l + 0.3 * g.white));
+#else
+    let form = 1.0; let l = lum(color);
+#endif
+    color = mix(color, flash.rgb * max(g.white * form, 1.8 * l), flash.a);
+  }
 #if !NO_AIR
 #if ADD
-  color *= 1.0 - airAmount(v.at, g.eye);
+  color *= airLeft(v.at);
 #else
   color = through(color, v.at);
 #endif
 #endif
   //!end
 #if OPAQUE
-  let out = vec4f(color, 0.3 + 0.7 * mostly); // alpha: how much contact darkening may take away
+  let out = vec4f(color, 1);
 #else
   let out = vec4f(color, s.alpha);
 #endif

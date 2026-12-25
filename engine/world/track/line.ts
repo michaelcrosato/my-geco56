@@ -6,7 +6,7 @@ export interface XYZ { x: number; y: number; z: number }
 export interface Line { n: number; closed: boolean; step: number; length: number; x: Float64Array; y: Float64Array; z: Float64Array; dx: Float64Array; dz: Float64Array; bend: Float64Array; bank: Float64Array; half: Float64Array; /** Rise per metre. */ rise: Float64Array }
 
 /** Curve through points that never loops or overshoots between them (centripetal Catmull-Rom), as many small steps. */
-function curve(p: XYZ[], closed: boolean): XYZ[] {
+export function curve(p: XYZ[], closed: boolean): XYZ[] {
   const n = p.length, out: XYZ[] = [], at = (i: number): XYZ => closed ? p[(i + n) % n] : i < 0 ? { x: 2 * p[0].x - p[1].x, y: 2 * p[0].y - p[1].y, z: 2 * p[0].z - p[1].z } : i >= n ? { x: 2 * p[n - 1].x - p[n - 2].x, y: 2 * p[n - 1].y - p[n - 2].y, z: 2 * p[n - 1].z - p[n - 2].z } : p[i]
   for (let i = 0; i < (closed ? n : n - 1); i++) {
     const a = at(i - 1), b = at(i), c = at(i + 1), d = at(i + 2), k = (u: XYZ, v: XYZ) => Math.max(1e-3, Math.sqrt(Math.hypot(v.x - u.x, v.z - u.z))), t1 = k(a, b), t2 = t1 + k(b, c), t3 = t2 + k(c, d), steps = Math.max(4, Math.ceil(Math.hypot(c.x - b.x, c.z - b.z) / 1.5))
@@ -18,13 +18,13 @@ function curve(p: XYZ[], closed: boolean): XYZ[] {
   if (!closed) out.push({ ...p[n - 1] }); return out
 }
 /** The same curve at even distances. */
-function even(p: XYZ[], closed: boolean, step: number): XYZ[] {
+export function even(p: XYZ[], closed: boolean, step: number): XYZ[] {
   const q = closed ? [...p, p[0]] : p, run = [0]; for (let i = 1; i < q.length; i++) run.push(run[i - 1] + Math.hypot(q[i].x - q[i - 1].x, q[i].y - q[i - 1].y, q[i].z - q[i - 1].z))
   const L = run[run.length - 1], n = Math.max(8, Math.round(L / step)), out: XYZ[] = []; let k = 0
   for (let i = 0; i < (closed ? n : n + 1); i++) { const s = i / n * L; while (k < q.length - 2 && run[k + 1] < s) k++; const f = clamp((s - run[k]) / Math.max(1e-9, run[k + 1] - run[k])); out.push({ x: lerp(q[k].x, q[k + 1].x, f), y: lerp(q[k].y, q[k + 1].y, f), z: lerp(q[k].z, q[k + 1].z, f) }) }
   return out
 }
-const blur = (a: Float64Array | number[], closed: boolean, rounds: number) => { const n = a.length; for (let r = 0; r < rounds; r++) { const c = a.slice(); for (let i = 0; i < n; i++) { const l = closed ? c[(i + n - 1) % n] : c[Math.max(0, i - 1)], q = closed ? c[(i + 1) % n] : c[Math.min(n - 1, i + 1)]; a[i] = (l + 2 * c[i] + q) / 4 } } return a }
+export const blur = (a: Float64Array | number[], closed: boolean, rounds: number) => { const n = a.length; for (let r = 0; r < rounds; r++) { const c = a.slice(); for (let i = 0; i < n; i++) { const l = closed ? c[(i + n - 1) % n] : c[Math.max(0, i - 1)], q = closed ? c[(i + 1) % n] : c[Math.min(n - 1, i + 1)]; a[i] = (l + 2 * c[i] + q) / 4 } } return a }
 
 export interface LineSetup {
   points: { x: number; y?: number; z: number }[]; closed: boolean; width: number; banking: number

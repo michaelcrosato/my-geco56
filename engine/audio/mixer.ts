@@ -8,7 +8,7 @@ import { cook, polish, reverberate, seamless, type RecipeOptions } from './dsp'
 import { ALSO, LIBRARY, traitsOf, type Traits } from './names'
 import { RECIPES } from './recipes'
 
-export type Bus = 'sfx' | 'ui' | 'voice' | 'ambience' | 'music' | 'outside' | /** out of a controller, once one with a speaker is connected to it */ 'pad'
+export type Bus = 'sfx' | 'ui' | 'voice' | 'ambience' | 'music' | 'outside' | 'aside' | /** out of a controller, once one with a speaker is connected to it */ 'pad'
 export type RoomKind = 'auto' | 'none' | 'room' | 'hall' | 'cave' | 'outdoor' | 'cathedral' | 'tunnel'
 export interface SfxOptions {
   /** Where it sounds: a place, or an entity it then follows. Without it, it is heard the same everywhere. */
@@ -67,13 +67,13 @@ export class Graph {
   room?: ConvolverNode; private kind = ''; private rooms = new Map<string, AudioBuffer>()
   constructor(readonly ctx: BaseAudioContext) {
     const c = ctx, gain = (v = 1) => { const g = c.createGain(); g.gain.value = v; return g }, low = () => { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 20000; f.Q.value = -3; return f }
-    for (const b of ['sfx', 'ui', 'voice', 'ambience', 'music', 'outside', 'pad'] as Bus[]) this.bus[b] = gain()
+    for (const b of ['sfx', 'ui', 'voice', 'ambience', 'music', 'outside', 'aside', 'pad'] as Bus[]) this.bus[b] = gain()
     const mix = gain(), glue = c.createDynamicsCompressor(), fix = gain(1 / makeup(-10, 4)), clip = c.createWaveShaper(), half = gain(0.5)
     glue.threshold.value = -10; glue.ratio.value = 4; glue.knee.value = 0; glue.attack.value = 0.003; glue.release.value = 0.18
     const curve = new Float32Array(2049); for (let i = 0; i < 2049; i++) { const x = (i - 1024) / 512, a = Math.abs(x); curve[i] = Math.sign(x) * (a < 0.75 ? a : 0.75 + 0.23 * Math.tanh((a - 0.75) / 0.23)) } clip.curve = curve
     this.world = low(); this.worldGain = gain(); this.tune = low(); this.tuneGain = gain(); this.duck = gain(); this.roomIn = gain(); this.roomOut = gain(0); this.out = gain(); this.meter = c.createAnalyser(); this.meter.fftSize = 2048
     for (const b of ['sfx', 'voice', 'ambience'] as Bus[]) this.bus[b].connect(this.world)
-    this.roof = low(); this.bus.outside.connect(this.roof).connect(this.bus.ambience); this.roomOut.connect(this.world); this.world.connect(this.worldGain).connect(mix); this.bus.ui.connect(mix)
+    this.roof = low(); this.bus.outside.connect(this.roof).connect(this.bus.ambience); this.roomOut.connect(this.world); this.world.connect(this.worldGain).connect(mix); this.bus.ui.connect(mix); this.bus.aside.connect(mix) // what is said on a screen while the world is held
     this.bus.music.connect(this.tune).connect(this.tuneGain).connect(this.duck).connect(mix)
     mix.connect(this.out).connect(glue).connect(fix).connect(half).connect(clip); clip.connect(this.meter)
   }
@@ -161,7 +161,7 @@ export class Bank {
         if (now) { this.jobs.unshift(job); this.work(8, t) } else (idle ? this.later : this.jobs).push(job)
       } else {
         const [kind, name] = [t.key.slice(0, t.key.indexOf(':')) as any, t.key.slice(t.key.indexOf(':') + 1)]
-        this.g.assets.bytes(kind, name).then((b) => this.decode(b, kind === 'ambience' ? 24000 : 0)).then((b) => { t.buffer = b; if (!t.loop) t.from = quietStart(b); done() })
+        this.g.assets.bytes(kind, name).then((b) => this.decode(b, kind === 'ambience' ? 24000 : 0)).then((b) => { t.buffer = b; if (!t.loop) t.from = Math.max(quietStart(b), this.g.assets.meta(kind as any, name)?.on ?? 0); done() })
           .catch((e) => { t.bad = true; report(new Error(`The sound "${name}" could not be decoded (${e?.message ?? e}).\n  Fix: save it again as an ordinary MP3 or WAV file.`)); done() })
       }
     })
@@ -322,11 +322,13 @@ export class Mixer {
   }
   /** @internal */ note(h: Heard) { this.log.push(h); if (this.log.length > 4000) this.log.splice(0, 1000); return h }
 
+  /** While the game is held the world is silent. What starts then and has no place in the world belongs to a screen, and is heard. */
+  get held() { const { g } = this; return g.paused && !g.ui?.asking }
   /** A handle for a sound that something else plays. */
   silent(name: string) { const s = new Sound(this, name); s.playing = false; s._over = true; return s }
   play(name: string | RecipeOptions, o: SfxOptions = {}, where = 'g.sfx'): Sound {
     if (!this.ears.length) this.listen()
-    const d = this.bank.def(name, where, o.loop)!, s = new Sound(this, d.name), bus = o.bus ?? d.bus ?? 'sfx'; s.def = d; s.bus = bus; s._loop = o.loop ?? (d.loops && !d.once)
+    const d = this.bank.def(name, where, o.loop)!, s = new Sound(this, d.name), bus = o.bus ?? d.bus ?? 'sfx'; s.def = d; s.bus = bus === 'sfx' && o.at === undefined && this.held ? 'ui' : bus; s._loop = o.loop ?? (d.loops && !d.once)
     if (!s._loop && ((this.g.net?.progress ?? 1) < 1 || this.g.attract?.rushing)) { s.playing = false; s._over = true; return s } // someone who joins late runs through what they missed in silence, and so does a clip up to its first picture
     if (d.name === 'fire' && o.loop === undefined && !this.noted.has('fire')) { this.noted.add('fire'); warn(`${where}('fire') is the sound of flames, and lasts three seconds.`, "For a gun use 'shot'. For a fire that goes on add { loop: true }.") }
     const ent = o.at instanceof Entity ? o.at : undefined, p = o.at === undefined ? undefined : ent ? ent.pos : toVec(o.at as Place, new Vector3(), (x, z) => this.g.groundAt(x, z), `${where}('${d.name}') at`)
