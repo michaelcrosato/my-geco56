@@ -4,6 +4,7 @@ import type { Game, Plugin } from '../game'
 import { Entity } from '../core/entity'
 import { fail, warn } from '../core/errors'
 import { toVec, type Place } from '../core/math'
+import { LEAST } from '../world/mist'
 
 /** False where the build has left the library out, because nothing in the game is solid: see none.ts. */
 const SOLID = !(RAPIER as any).none
@@ -334,7 +335,7 @@ declare module '../game' {
     physics: Physics
     /** What does a line meet first? Returns { point, normal, dist, entity } or undefined. */
     ray(from: Place, dir: { x: number; y: number; z: number } | [number, number, number], o?: RayOptions): RayHit | undefined
-    /** True when nothing solid stands between two places. */
+    /** True when nothing solid stands between two places, and no thick fog of g.mist. */
     canSee(a: Place, b: Place): boolean
     /** Height of the ground at x, z: where something would stand. In a building, the lowest floor. */
     groundAt(x: number, z: number): number
@@ -346,7 +347,7 @@ export const physicsPlugin: Plugin = {
     if (SOLID) { (globalThis as any).__gecoWasm = await g.assets.bytes('data', 'rapier'); await RAPIER.init() }
     g.physics = new Physics(g)
     g.ray = (from, dir, o) => g.physics.ray(from, dir, o)
-    g.canSee = (a, b) => { const lift = (p: Place) => { const v = toVec(p); if ((p as any).pos) v.y += (p as any).height ? (p as any).height * 0.85 : 1; return v }; return g.physics.clear(lift(a), lift(b)) }
+    g.canSee = (a, b) => { const lift = (p: Place) => { const v = toVec(p); if ((p as any).pos) v.y += (p as any).height ? (p as any).height * 0.85 : 1; return v }, from = lift(a), to = lift(b); return g.physics.clear(from, to) && g.mist.clear(from, to) > LEAST }
     g.groundAt = (x, z) => g.physics.floor(x, z) ?? g.terrainHeight?.(x, z) ?? 0
   },
   sceneReady(g) { g.physics.flush() },

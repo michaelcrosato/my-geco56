@@ -1,4 +1,4 @@
-import { Box3, Color, DoubleSide, FrontSide, Material, Matrix4, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, Object3D, Quaternion, RepeatWrapping, Texture, Vector2, Vector3, Vector4 } from 'three'
+import { Box3, BoxGeometry, Color, DoubleSide, FrontSide, Material, Matrix4, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, Object3D, Quaternion, RepeatWrapping, Texture, Vector2, Vector3, Vector4 } from 'three'
 import type { Paint } from '../gpu/draw'
 import { hook } from '../gpu/shader'
 import { WEAR } from '../gpu/surface'
@@ -115,6 +115,7 @@ export class Materials {
   }
   /** @internal */ clear() { this.lit.clear(); this.worn.clear() }
 }
+const ANY = new BoxGeometry()
 declare module '../game' { interface Game { materials: Materials; /** Makes a material from a colour, a library name or options. */ mat(m: MaterialLike): Material } }
 export const materialsPlugin: Plugin = {
   name: 'materials',
@@ -145,5 +146,7 @@ export const materialsPlugin: Plugin = {
       })
     })
   },
+  /** Shots, loot, crates: whatever a game makes in play of a colour and a ready shape has its shader from the start, smooth or with facets. */
+  sceneReady(g) { void g.render.pipeline.foresee([false, true].map((facets) => Object.assign(new Mesh(ANY, g.mat({ color: '#888888', facets })), { castShadow: true })), g.camera.three) },
   frame(g, dt) { g.materials.frame(dt) }, sceneEnd(g) { g.materials.clear() },
 }

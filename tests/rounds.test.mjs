@@ -34,6 +34,11 @@ game({ title: 'Rounds', controls: { move: true, pointer: true, confirm: true, ca
     g.floor({ r: 5, layers: 2, crumble: { every: 0.3, warn: 0.2, back: 0.5 }, lean: 0.1, style: 'ice' }); for (const k of ['sweeper', 'hammer', 'spinner', 'cannon', 'fan', 'laser']) g.hazard(k, { starts: 0, warn: 0.2, every: 0.6 })
     for (const [i, k] of ['ice', 'oil', 'water', 'mud', 'glue'].entries()) g.puddle(k, { at: [i - 2, 0], r: 0.6, seconds: 1 }); g.shockwave([0, 0, 0], { r: 6, power: 0.5 }); g.creature('pig', { pos: [1, 0.1, 1], physics: 'ball', tag: 'player' })
   },
+  errand(g: any) {
+    g.plane({ size: 90 }); g.roads.add([[0, -20], [0, 30], [30, 30]], 8); const hero = g.character('ranger_f', { pos: [0, 0], control: true, hp: 100 }), van = g.vehicle('car', { pos: [4, 0], driver: false }), ann = g.character('villager_f_1', { pos: [-4, 4] })
+    void g.lessons([{ say: 'Hold [sprint] to run', seconds: 5 }, { say: 'Press [jump]' }]); void g.mission('Milk', async (m: any) => { m.goal('Get in', { at: van }); m.own(g.box({ pos: [2, 1, 9] })); g.on('ping', () => {}); g.every(0.2, () => {}); g.light({ pos: [0, 2, 9] }); void m.say(ann, 'It is late.'); await m.until(() => van.rider === hero); m.limit(40); m.goal('To the end', { at: [30, 30], route: true }); m.fail(() => g.time > 1.2, 'No'); await m.near([30, 30]) })
+    void g.mission('Letters', async (m: any) => { m.goal('Three letters', { of: 'letter' }); for (let i = 0; i < 3; i++) g.pickup({ shape: 'gem', pos: [i * 3, 8], tag: 'letter' }); await m.wait(60) }, { follow: false }); g.after(0.5, () => { van.enter(hero) })
+  },
   yard(g: any) {
     g.world({ biome: 'meadow', size: 80 }); const hero = g.character('knight_m', { pos: [0, 0], control: true, hold: { right: 'sword_long' }, fight: true }); for (let i = 0; i < 9; i++) g.box({ pos: [i - 4, 3 + i, 6], size: 0.5 + i / 9, body: 'dynamic' }); g.foe = g.character('orc', { pos: [3, 3], brain: 'melee', hp: 9, corpse: 0.1 })
     const mesh = new THREE.Mesh(new THREE.TorusGeometry(1, 0.2), new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(document.createElement('canvas')) })); g.scene.add(mesh); const many = new THREE.InstancedMesh(new THREE.BoxGeometry(), mesh.material, 9); g.scene.add(many); g.after(0.3, () => { g.foe.die(); g.shatter(g.box({ pos: [2, 1, 2] })) })
@@ -42,7 +47,7 @@ game({ title: 'Rounds', controls: { move: true, pointer: true, confirm: true, ca
 test('six rounds of every kit leave as much behind as one: nothing', async () => {
   const s = await play(KITS, { tool: { scene: 'ward' } })
   const round = (name) => s.eval(async (g, name) => { g.over = false; g.go(name, {}, 0); await __geco.run(1.7); const m = g.render.info; let nodes = 0; g.scene.traverse(() => nodes++); return { geometries: m.shapes, textures: m.pictures, entities: g.entities.length, nodes, bodies: g.physics.world.bodies.len(), lamps: g.render.lamps.length, page: document.querySelectorAll('*').length } }, name)
-  const most = (a) => Object.fromEntries(Object.keys(a[0]).map((k) => [k, Math.max(...a.map((x) => x[k]))])), names = ['ward', 'watch', 'board', 'track', 'finale', 'ring', 'arena', 'yard'], bad = []
+  const most = (a) => Object.fromEntries(Object.keys(a[0]).map((k) => [k, Math.max(...a.map((x) => x[k]))])), names = ['ward', 'watch', 'board', 'track', 'finale', 'ring', 'arena', 'errand', 'yard'], bad = []
   for (const name of names) { const r = []; for (let i = 0; i < 7; i++) r.push(await round(name)); const first = most(r.slice(1, 4)), last = most(r.slice(4)); for (const k in last) if (last[k] > first[k] + (k === 'nodes' || k === 'entities' || k === 'page' ? 6 : 0)) bad.push(`${name}: ${k} ${r.map((x) => x[k]).join(' ')}`) }
   assert.deepEqual(bad, []); assert.deepEqual(await s.errors(), []); await s.close()
 })
@@ -62,4 +67,15 @@ test('a fire burns in the second round as in the first, also when the round brin
   const sharp = (await import('sharp')).default, burns = async () => { const { data, info } = await sharp(await s.page.screenshot()).removeAlpha().raw().toBuffer({ resolveWithObject: true }); let n = 0; for (let i = 0; i < info.width * info.height * 3; i += 3) if (data[i] > 150 && data[i] > data[i + 2] + 60) n++; return Math.round(n / (info.width * info.height) * 1e6) }
   const round = async () => { await s.run(0.3); await s.eval((g) => { g.state.light() }); await s.run(1.2); return burns() }, first = await round(); assert.ok(first > 150, `${first} bright points in a million in the first round`)
   await s.eval((g) => { g.go('play', { more: true }) }); await s.run(0.5); const second = await round(); assert.ok(second > first * 0.5, `${second} bright points in a million in the second round, ${first} in the first`); assert.deepEqual(await s.errors(), []); await s.close()
+})
+test('rounds of a second, one after the other: what the old ones drew and wore does not wait for its time to be forgotten', async () => {
+  const s = await play(KITS, { tool: { scene: 'yard' } }), r = []
+  for (let i = 0; i < 7; i++) r.push(await s.eval(async (g) => { g.over = false; g.go('yard', {}, 0); await __geco.run(1); const { drawer } = g.render.pipeline; return { things: drawer.all.size, materials: g.render.gpu.dresses.size } }))
+  for (const k of ['things', 'materials']) assert.ok(r[6][k] <= Math.max(r[2][k], r[3][k]) + 2, `${k}: ${r.map((x) => x[k]).join(' ')}`); await s.close()
+})
+test('a round that is over can go: nothing the engine has kept leads back to what stood in it', async () => {
+  const s = await play(`g.plane({ size: 20 }); g.character('ranger_f', { control: true }); const place = new THREE.Group(), m = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial(), 3); place.add(m); g.scene.add(place); ((window as any).old ??= []).push(new WeakRef(place))`)
+  for (let i = 0; i < 4; i++) await s.eval(async (g) => { g.go('play', {}, 0); await __geco.run(0.6) })
+  const cdp = await s.page.context().newCDPSession(s.page); let left; for (let i = 0; i < 6 && (!left || left.slice(0, 3).includes(true)); i++) { await cdp.send('HeapProfiler.collectGarbage'); left = await s.eval(async () => { await new Promise((r) => setTimeout(r, 60)); return window.old.map((r) => !!r.deref()) }) }
+  assert.equal(left.length, 5); assert.deepEqual(left.slice(0, 3), [false, false, false], left.join()); await s.close()
 })

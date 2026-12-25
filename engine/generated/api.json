@@ -2019,7 +2019,12 @@
     {
      "name": "look",
      "sig": "look(to: Place | string | number, pitch?: number): Promise<void>",
-     "doc": "Turns the view to a place, an entity, the nearest thing with a tag, or to yaw and pitch in radians."
+     "doc": "Turns the view to a place, an entity, the nearest thing with a tag, or to yaw and pitch in radians. Where the camera stays as it is, from above or from the side, the hero turns there and aims at it."
+    },
+    {
+     "name": "mission",
+     "sig": "mission(name?: string, seconds?: number): Promise<boolean>",
+     "doc": "Plays the mission that is on, or the one of this name as soon as it begins, to its end: await bot.mission('Night delivery'). True when it was done, false when it failed: g.missions tells why. Stops with the reason when it does not know how to go on. It goes where the goals lead, and fights, takes and uses what they are about. What it cannot know a goal tells it: m.goal('Ring three times', { at: bell, play: (g, bot) => … })."
     },
     {
      "name": "move",
@@ -2049,7 +2054,7 @@
     {
      "name": "use",
      "sig": "use(what: Entity | string, action?: string): Promise<void>",
-     "doc": "Goes up to a thing, or the nearest one with a tag, looks at it and uses it. What takes a while is held that long."
+     "doc": "Goes up to a thing, or the nearest one with a tag, looks at it and uses it. What takes a while is held that long. Fails with the reason when the hand gets hold of something else."
     },
     {
      "name": "wait",
@@ -3339,6 +3344,11 @@
    "doc": "",
    "members": [
     {
+     "name": "lines",
+     "sig": "lines: [Vector3, Vector3][]",
+     "doc": "Every street as a line in its middle, from end to end. g.roads knows the way along them."
+    },
+    {
      "name": "parks",
      "sig": "parks: Vector3[]",
      "doc": "Middle of every park."
@@ -3367,7 +3377,7 @@
     },
     {
      "name": "after",
-     "sig": "after(seconds: number, fn: () => void): Handle",
+     "sig": "after(seconds: number, fn: () => void, open?: boolean): Handle",
      "doc": "Calls fn once after some seconds."
     },
     {
@@ -3377,7 +3387,7 @@
     },
     {
      "name": "every",
-     "sig": "every(seconds: number, fn: () => void): Handle",
+     "sig": "every(seconds: number, fn: () => void, open?: boolean): Handle",
      "doc": "Calls fn again and again, first after one interval."
     },
     {
@@ -4535,7 +4545,7 @@
     },
     {
      "name": "attach",
-     "sig": "attach(child: Entity, offset?: [number, number, number]): Entity",
+     "sig": "attach(child: T, offset?: [number, number, number]): T",
      "doc": "Carries another entity along with this one."
     },
     {
@@ -4727,6 +4737,11 @@
      "name": "patrol",
      "sig": "patrol(points: Place[], o?: PatrolOptions): Trip",
      "doc": "Walks from point to point, over and over."
+    },
+    {
+     "name": "place",
+     "sig": "place: Vector3",
+     "doc": "Where it is in the world, also while it rides in a car or is carried: pos is counted from what carries it then. A copy: write to pos to move it."
     },
     {
      "name": "pos",
@@ -5569,7 +5584,7 @@
     {
      "name": "canSee",
      "sig": "canSee(a: Place, b: Place): boolean",
-     "doc": "True when nothing solid stands between two places.",
+     "doc": "True when nothing solid stands between two places, and no thick fog of g.mist.",
      "file": "engine/physics/physics.ts"
     },
     {
@@ -5837,6 +5852,13 @@
      "file": "engine/ai/ai.ts"
     },
     {
+     "name": "guide",
+     "sig": "guide(target: null): undefined  or  guide(target: GuideTarget, o?: GuideOptions): Guide",
+     "doc": "Shows players where to go: a column of light over the place, a sign that waits at the edge of the screen, a mark on the map, with { route: true } arrows on the ground. g.guide(van), g.guide([40, 12]), g.guide('crate') for the nearest one, g.guide(() => next). There is one at a time: a new one takes the place of the old, g.guide(null) takes it away. It follows what moves and goes with whoever dies. g.hud.goal('…', { at: van }) does it by itself, and leads there again when yours is gone.",
+     "more": "GuideCall",
+     "file": "engine/kit/guide.ts"
+    },
+    {
      "name": "hazard",
      "sig": "hazard(kind: HazardKind, o: HazardOptions): Hazard  or  hazard(kind: PerilKind, o?: PerilOptions): Peril",
      "doc": "A trap: 'spikes', 'saw', 'crusher', 'blade', 'roller', 'fire' or 'laser'. A danger for an arena, announced each time and known to computer players: 'sweeper' and 'laser' (jump over them), 'hammer', 'spinner', 'cannon' or 'fan'. It finds the floor by itself: g.hazard('sweeper', { arms: 2 }). It throws people and takes no health unless you give damage.",
@@ -5907,6 +5929,13 @@
      "sig": "land: World",
      "doc": "The landscape of this scene, once g.world() has made it.",
      "file": "engine/world/world.ts"
+    },
+    {
+     "name": "lessons",
+     "sig": "lessons(list: LessonOptions[], o?: LessonsOptions): Promise<boolean>",
+     "doc": "Teaches what a player has to know, one thing after the other: g.lessons([{ say: 'Hold [sprint] to run', seconds: 1 }, { say: 'Jump the gap', until: () => hero.pos.z > 12, at: ledge }], { once: 'first steps' }). Each stays until it has been done, and comes back if it is not. Everybody learns in their own part of the picture. Await it: true when it was taught, false when they knew it already.",
+     "more": "LessonsCall",
+     "file": "engine/kit/lessons.ts"
     },
     {
      "name": "level",
@@ -5981,6 +6010,24 @@
      "file": "engine/world/props.ts"
     },
     {
+     "name": "mission",
+     "sig": "mission(name: string, script: (m: Mission, g: Game) => unknown, o?: MissionOptions): MissionRun",
+     "doc": "A mission, a job, a quest: plain code that waits. const won = await g.mission('Night delivery', async (m) => { m.goal('Get into the van', { at: van }); await m.until(() => van.rider === hero); m.limit(90); m.goal('Bring it to the pier', { at: pier }); await m.near(pier, 6); m.pay(200) }). Coming to the end of the script is success. Whoever fails is asked whether to try again, from its start and in the same world. What m.own() was given goes with it. Several may run side by side; one of them is shown.",
+     "file": "engine/kit/mission.ts"
+    },
+    {
+     "name": "missions",
+     "sig": "missions: Missions",
+     "doc": "The missions that are on: g.missions.list, .now (the one that is shown), .follow(run), and .won('Night delivery'), how often it was done.",
+     "file": "engine/kit/mission.ts"
+    },
+    {
+     "name": "mist",
+     "sig": "mist: ((o: MistOptions) => Mist) & { at(place: Place): number; clear(from: Place, to: Place): number }",
+     "doc": "Puts a bank of fog somewhere, with light and shadows in it: g.mist({ at: [0, 8], size: [12, 1.5, 8] }), or a cloud: g.mist({ at: bomb.pos, r: 3, density: 2.5, seconds: 9 }). Whoever stands in it is seen from less far. g.mist.at(place) tells how thick it is there, g.mist.clear(from, to) how much of a view gets through: 1 all, 0 nothing. The same on every machine.",
+     "file": "engine/world/mist.ts"
+    },
+    {
      "name": "model",
      "sig": "model(make: (m: Maker) => void, o?: SculptOptions): Sculpture",
      "doc": "Makes your own model from painted, bevelled pieces: const lamp = g.model((m) => { m.paint('iron'); m.cylinder(0.1, 3).at(0, 1.5) }); lamp.put({ pos: [2, 3] }). See: ./geco docs models",
@@ -5994,8 +6041,9 @@
     },
     {
      "name": "music",
-     "sig": "music: MusicPlayer",
+     "sig": "music(name: string | MusicOptions | null, o?: MusicPlayOptions)",
      "doc": "Changes the music with a cross-fade: g.music('track'), g.music({ style: 'orchestral' }), g.music(null). g.music.mood(0..1) follows the action.",
+     "more": "MusicPlayer",
      "file": "engine/audio/audio.ts"
     },
     {
@@ -6168,8 +6216,9 @@
     },
     {
      "name": "race",
-     "sig": "race: RaceCall",
+     "sig": "race(o?: RaceOptions): Race",
      "doc": "Starts a race: g.race({ track }) puts eight karts on the grid, counts down and runs it to the results. People take the last places of the grid. g.race.now is the one that is on.",
+     "more": "RaceCall",
      "file": "engine/kit/racing.ts"
     },
     {
@@ -6210,8 +6259,9 @@
     },
     {
      "name": "replay",
-     "sig": "replay: ReplayCall",
+     "sig": "replay(o?: ReplayOptions): Promise<boolean>",
      "doc": "The last seconds once more in slow motion, from a better place: goals, photo finishes, last blows.",
+     "more": "ReplayCall",
      "file": "engine/kit/replay.ts"
     },
     {
@@ -6240,8 +6290,9 @@
     },
     {
      "name": "rhythm",
-     "sig": "rhythm: RhythmCall",
+     "sig": "rhythm(o?: RhythmOptions): Round",
      "doc": "Plays a song as a whole round of a rhythm game.",
+     "more": "RhythmCall",
      "file": "engine/kit/rhythm.ts"
     },
     {
@@ -6255,6 +6306,12 @@
      "sig": "rng: Rng",
      "doc": "",
      "file": "engine/game.ts"
+    },
+    {
+     "name": "roads",
+     "sig": "roads: Roads",
+     "doc": "All roads of the scene as one network: paths and roads of g.world, the streets of g.city, a g.track. g.roads.route(car, shop) is the way along them, g.roads.add([[0, 0], [60, 0]], 8) adds one you have built yourself. g.guide and computer drivers use it.",
+     "file": "engine/world/roads.ts"
     },
     {
      "name": "root",
@@ -6576,8 +6633,9 @@
     },
     {
      "name": "water",
-     "sig": "water: WaterCall",
+     "sig": "water(o?: WaterOptions): Water",
      "doc": "Adds water: g.water({ level: 0, kind: 'ocean' }). Ask it for g.water.height(x, z).",
+     "more": "WaterCall",
      "file": "engine/world/world.ts"
     },
     {
@@ -6710,8 +6768,8 @@
     },
     {
      "name": "group0",
-     "sig": "group0(s?: Shared, blind?: boolean): GPUBindGroup",
-     "doc": "Bind group 0."
+     "sig": "group0(s?: Shared, blind?: boolean, way?: Way): GPUBindGroup",
+     "doc": "Bind group 0. way: for things that are drawn that way; for effects and compute shaders without."
     },
     {
      "name": "lampGrid",
@@ -6741,7 +6799,7 @@
     {
      "name": "layout0",
      "sig": "layout0: GPUBindGroupLayout",
-     "doc": ""
+     "doc": "What the engine gives a shader beside its own things: to effects over the whole picture and to compute shaders; and to things in a scene (thingLayouts). Solid ones and their shadows cannot read the depth they are drawn into, so they do not get it: some cards allow a shader no more than 16 pictures in all, and a rich ground needs half of them for itself."
     },
     {
      "name": "mostLamps",
@@ -6780,8 +6838,8 @@
     },
     {
      "name": "pipe",
-     "sig": "pipe(p: Program, own: GPUBindGroupLayout, layout: Layout, state: ReturnType<Dress['state']>, topology: GPUPrimitiveTopology, mirrored: boolean, on: { formats: GPUTextureFormat[]; depthFormat?: GPUTextureFormat; samples: number }, way: Way): Pipe",
-     "doc": "What draws a program on a kind of target: made once."
+     "sig": "pipe(p: Program, own: GPUBindGroupLayout, layout: Layout, state: ReturnType<Dress['state']>, topology: GPUPrimitiveTopology, mirrored: boolean, on: { formats: GPUTextureFormat[]; depthFormat?: GPUTextureFormat; samples: number }, way: Way | 'over'): Pipe",
+     "doc": "What draws a program on a kind of target: made once. way 'over': an effect over the whole picture."
     },
     {
      "name": "proofread",
@@ -6845,8 +6903,8 @@
     },
     {
      "name": "turns",
-     "sig": "turns: { SOFT: boolean; SUN: boolean; COVER: boolean; TIDE: boolean; CONES: boolean; ROOF: boolean; LV_CUT: boolean; LV_SUN: boolean; LV_AGE: boolean; NEAR: boolean; }",
-     "doc": "Switches for #if that hold for all shaders at once, so that none carries what nobody needs right now: half the text means half the time to translate it, and fewer things to work out for every pixel. Pipeline.turn changes them. SOFT: soft edges of sun shadows (the finer qualities). SUN: there is one. COVER: snow or water lies about. TIDE: a sea or lakes that wet what stands in them. CONES: lamps that shine one way, and their shadows. ROOF: something keeps the sky off some places. LV_CUT: a level is cut open from above; a shader that may leave pixels out keeps many cards from skipping what is hidden behind other things. LV_SUN: the sun shines in at its windows. LV_AGE: it is worn or mouldy. NEAR: things that stand close to each other darken and light each other (render/bounce.ts)."
+     "sig": "turns: { SOFT: boolean; SUN: boolean; COVER: boolean; TIDE: boolean; CONES: boolean; ROOF: boolean; LV_CUT: boolean; LV_SUN: boolean; LV_AGE: boolean; NEAR: boolean; AIR: boolean; SHINE: boolean; }",
+     "doc": "Switches for #if that hold for all shaders at once, so that none carries what nobody needs right now: half the text means half the time to translate it, and fewer things to work out for every pixel. Pipeline.turn changes them. SOFT: soft edges of sun shadows (the finer qualities). SUN: there is one. COVER: snow or water lies about. TIDE: a sea or lakes that wet what stands in them. CONES: lamps that shine one way, and their shadows. ROOF: something keeps the sky off some places. AIR: light can be seen on its way through the air, and banks of fog (render/air.ts). LV_CUT: a level is cut open from above; a shader that may leave pixels out keeps many cards from skipping what is hidden behind other things. LV_SUN: the sun shines in at its windows. LV_AGE: it is worn or mouldy. NEAR: things that stand close to each other darken and light each other (render/bounce.ts). SHINE: what is wet or polished mirrors what stands around it (mirrored() in parts.ts)."
     },
     {
      "name": "unslot",
@@ -7023,6 +7081,68 @@
     }
    ],
    "up": "Entity"
+  },
+  "Guide": {
+   "file": "engine/kit/guide.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "alive",
+     "sig": "alive: boolean",
+     "doc": "Does it still lead somewhere?"
+    },
+    {
+     "name": "at",
+     "sig": "at(p?: Player): Entity | Vector3",
+     "doc": "What it leads a player to: a thing or a place, of several the nearest. Undefined while there is nothing."
+    },
+    {
+     "name": "far",
+     "sig": "far(p?: Player): number",
+     "doc": "Metres to it, as the crow flies. Infinity without one."
+    },
+    {
+     "name": "o",
+     "sig": "o: GuideOptions",
+     "doc": ""
+    },
+    {
+     "name": "remove",
+     "sig": "remove()",
+     "doc": "Takes it away."
+    },
+    {
+     "name": "there",
+     "sig": "there(p?: Player): boolean",
+     "doc": "Is the player there?"
+    },
+    {
+     "name": "to",
+     "sig": "to(target: GuideTarget, r?: number)",
+     "doc": "Leads somewhere else from now on. r: how near one is there."
+    },
+    {
+     "name": "way",
+     "sig": "way(p?: Player): Vector3[]",
+     "doc": "The way there as the arrows and the map show it: places from the player to the target. Empty without { route: true }."
+    }
+   ]
+  },
+  "GuideCall": {
+   "file": "engine/kit/guide.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "now",
+     "sig": "now: Guide",
+     "doc": "The guide that leads the player at this device just now."
+    },
+    {
+     "name": "of",
+     "sig": "of(p: Player): Guide",
+     "doc": "The one that leads some player."
+    }
+   ]
   },
   "Gun": {
    "file": "engine/kit/shooter.ts",
@@ -7520,7 +7640,7 @@
     {
      "name": "goal",
      "sig": "goal(text: string | null, value?: (() => string | number) | HudGoalOptions)",
-     "doc": "What the player should do now, with progress if you like: g.hud.goal('Relight the beacons', () => `${n} / 3`). Or tell it what it is about, and it marks what is left, points there and counts: g.hud.goal('Wind the keys', { of: 'key', done: (k) => k.data.wound }). Pass null when there is nothing to do."
+     "doc": "What there is to do. Say where, and g.guide leads there: g.hud.goal('Talk to the miller', { at: miller }). Or what it is about, and it marks and counts what is left: { of: 'key', done: (k) => k.data.wound }. A function shows your own progress: () => `${n} / 3`. null ends it."
     },
     {
      "name": "health",
@@ -7535,7 +7655,7 @@
     {
      "name": "hint",
      "sig": "hint(text: string | null, o?: HudHintOptions): Promise<void>",
-     "doc": "Teaches while playing: one strip with one lesson, gone once it is done. g.hud.hint('[jump] twice to fly') goes when jump has been used; g.hud.hint('Wake the bell', { done: () => bell.data.awake }) when you say so. A new one comes before an older one, which returns if it is still to be done; the same text again changes nothing, so it may be called on every step. Await it to go on when it is done, or when another took its place. null takes all away."
+     "doc": "Teaches while playing: one line with one lesson, gone once it is done. g.hud.hint('[jump] twice to fly') goes when jump has been used; { done: () => bell.data.awake } when you say so; { when: () => hero.dist(gap) < 5, once: 'fly' } waits for its moment. A new one comes before an older one, which returns after it. Await it to go on when it is done, or another took its place. null ends all. Several in a row: g.lessons."
     },
     {
      "name": "hit",
@@ -7549,8 +7669,8 @@
     },
     {
      "name": "marker",
-     "sig": "marker(to: Entity | Place, o?: HudMarkerOptions): { remove(): void }",
-     "doc": "A sign over a thing or a place, which waits at the edge of the screen while that is out of view. Gives back { remove() }."
+     "sig": "marker(to: Entity | Place | (() => Entity | Place | null), o?: HudMarkerOptions): { remove(): void }",
+     "doc": "A sign over a thing, a place or what a function says, which waits at the edge of the screen while that is out of view. To show where to go: g.guide."
     },
     {
      "name": "minimap",
@@ -8272,6 +8392,17 @@
     }
    ]
   },
+  "LessonsCall": {
+   "file": "engine/kit/lessons.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "skip",
+     "sig": "skip()",
+     "doc": "Ends all that are going on, as if they had been learnt."
+    }
+   ]
+  },
   "Level": {
    "file": "engine/world/level/level.ts",
    "doc": "",
@@ -8330,6 +8461,11 @@
      "name": "lamps",
      "sig": "lamps: LevelLamp[]",
      "doc": "Every lamp that belongs to the place. Change power, color or on."
+    },
+    {
+     "name": "mist",
+     "sig": "mist: number",
+     "doc": "Fog on its floors, 0 to 1: g.tween(level, { mist: 0.6 }, 4) lets it come."
     },
     {
      "name": "nearest",
@@ -9062,6 +9198,230 @@
     }
    ]
   },
+  "Mission": {
+   "file": "engine/kit/mission.ts",
+   "doc": "One try of a mission: what its script gets.",
+   "members": [
+    {
+     "name": "fail",
+     "sig": "fail(test: () => unknown, why: string): () => void  or  fail(why: string)",
+     "doc": "It has failed as soon as test() is true: m.fail(() => van.hp <= 0, 'The van is wrecked.'). Gives back a function that ends this rule. Or at once, for a reason: m.fail('They have seen you.'). When everybody who plays is dead it fails by itself."
+    },
+    {
+     "name": "goal",
+     "sig": "goal(text: string | null, o?: (() => string | number) | HudGoalOptions)",
+     "doc": "What the players should do now, as g.hud.goal: m.goal('Get into the van', { at: van }) leads there, { of: 'crate' } marks and counts what is left. It ends with the mission. null: nothing just now."
+    },
+    {
+     "name": "left",
+     "sig": "left: number",
+     "doc": "Seconds that are left of limit(); Infinity without one."
+    },
+    {
+     "name": "limit",
+     "sig": "limit(seconds: number | null, why?: string)",
+     "doc": "From now on so many seconds are left, shown on a clock; after that it has failed. null stops the clock."
+    },
+    {
+     "name": "name",
+     "sig": "name: string",
+     "doc": ""
+    },
+    {
+     "name": "near",
+     "sig": "near(place: Entity | Place, r?: number, who?: Entity): Promise<Entity>",
+     "doc": "Goes on once somebody who plays is so near, in metres, on foot or in whatever they steer, and gives back who. Default 3."
+    },
+    {
+     "name": "on",
+     "sig": "on: boolean",
+     "doc": "False once it is over."
+    },
+    {
+     "name": "own",
+     "sig": "own(what: T): T",
+     "doc": "Gone when it ends, also when it is done: const crate = m.own(g.prop('crate')), m.own([a, b]). Or what has to be put right then: m.own(() => gate.open()). What listens, repeats or is shown goes by itself."
+    },
+    {
+     "name": "pay",
+     "sig": "pay(amount: number, why?: string)",
+     "doc": "Pays the players: adds to g.save.money or g.state.money, wherever there is one (option money: another name), and says so. Whoever tries again gives it back."
+    },
+    {
+     "name": "quit",
+     "sig": "quit()",
+     "doc": "Calls it off: neither done nor failed, and nobody is asked. All that it had made goes."
+    },
+    {
+     "name": "run",
+     "sig": "run: MissionRun",
+     "doc": "What g.mission gave back."
+    },
+    {
+     "name": "say",
+     "sig": "say(who: Entity | string, ...lines: string[]): Promise<void>",
+     "doc": "Somebody says some lines in passing, one after the other, while the players go on: void m.say(ann, 'It is late.', 'Hurry!'). Await it to go on when all has been said."
+    },
+    {
+     "name": "time",
+     "sig": "time: number",
+     "doc": "Seconds since this try began."
+    },
+    {
+     "name": "tries",
+     "sig": "tries: number",
+     "doc": "Which try this is, from 1."
+    },
+    {
+     "name": "until",
+     "sig": "until(test: () => T, seconds?: number): Promise<T | false>",
+     "doc": "Goes on once test() is true, and gives back its value. With seconds it goes on after that long all the same, and gives back false. Await it."
+    },
+    {
+     "name": "use",
+     "sig": "use(thing: Entity, o?: string | Partial<UseOptions>): Promise<Entity>",
+     "doc": "Goes on once somebody has used it, and gives back who: await m.use(mira, 'Talk'), await m.use(safe, { label: 'Crack it', hold: 3 }). Its button is offered until then, as with g.use."
+    },
+    {
+     "name": "wait",
+     "sig": "wait(what: number | PromiseLike<T>): Promise<T>",
+     "doc": "Goes on after some seconds, or when something else is done, and gives back what came of it: await m.wait(2), await m.wait(hero.play('cheer')), await m.wait(g.ask('Deal?', ['Yes', 'No']))."
+    }
+   ]
+  },
+  "MissionRun": {
+   "file": "engine/kit/mission.ts",
+   "doc": "What g.mission gives back: await it for true, it was done, or false.",
+   "members": [
+    {
+     "name": "follow",
+     "sig": "follow()",
+     "doc": "Shows its goal and its signs from now on, and those of the others no longer."
+    },
+    {
+     "name": "name",
+     "sig": "name: string",
+     "doc": ""
+    },
+    {
+     "name": "now",
+     "sig": "now: Mission",
+     "doc": "The try that is on just now."
+    },
+    {
+     "name": "over",
+     "sig": "over: boolean",
+     "doc": "Is it over, for good?"
+    },
+    {
+     "name": "quit",
+     "sig": "quit()",
+     "doc": "Calls it off. It gives false, and nobody is asked."
+    },
+    {
+     "name": "then",
+     "sig": "then(yes?: ((won: boolean) => A | PromiseLike<A>) | null, no?: ((e: unknown) => B | PromiseLike<B>) | null): Promise<A | B>",
+     "doc": "Attaches callbacks for the resolution and/or rejection of the Promise."
+    },
+    {
+     "name": "tries",
+     "sig": "tries: number",
+     "doc": "How often it was begun."
+    },
+    {
+     "name": "why",
+     "sig": "why: string",
+     "doc": "Why the last try failed."
+    },
+    {
+     "name": "won",
+     "sig": "won: boolean",
+     "doc": "Was it done?"
+    }
+   ]
+  },
+  "Missions": {
+   "file": "engine/kit/mission.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "follow",
+     "sig": "follow(run: MissionRun)",
+     "doc": "Shows the goal and the signs of this one from now on."
+    },
+    {
+     "name": "list",
+     "sig": "list: readonly MissionRun[]",
+     "doc": "Those that are on, the oldest first."
+    },
+    {
+     "name": "now",
+     "sig": "now: MissionRun",
+     "doc": "The one whose goal and signs are shown."
+    },
+    {
+     "name": "won",
+     "sig": "won(name: string): number",
+     "doc": "How often a mission of this name was done, also on other days."
+    }
+   ]
+  },
+  "Mist": {
+   "file": "engine/world/mist.ts",
+   "doc": "A bank of fog in the world.",
+   "members": [
+    {
+     "name": "alive",
+     "sig": "alive: boolean",
+     "doc": "False once it is gone."
+    },
+    {
+     "name": "at",
+     "sig": "at(place: Place): number",
+     "doc": "How thick it is at a place, 0 to its density: for rules of your own."
+    },
+    {
+     "name": "color",
+     "sig": "color: Color",
+     "doc": ""
+    },
+    {
+     "name": "density",
+     "sig": "density: number",
+     "doc": "0.3 a haze, 1 hides who is four metres deep in it, 3 a wall of smoke."
+    },
+    {
+     "name": "drift",
+     "sig": "drift: number",
+     "doc": "How fast its swirls move, and how fast it rises, in metres per second."
+    },
+    {
+     "name": "much",
+     "sig": "much: number",
+     "doc": "How much of it is there now, 0 to 1: it comes and goes."
+    },
+    {
+     "name": "pos",
+     "sig": "pos: Vector3",
+     "doc": "The middle of its foot. Move it as you like."
+    },
+    {
+     "name": "remove",
+     "sig": "remove(seconds?: number)",
+     "doc": "Ends it, over so many seconds."
+    },
+    {
+     "name": "rise",
+     "sig": "rise: number",
+     "doc": ""
+    },
+    {
+     "name": "size",
+     "sig": "size: Vector3",
+     "doc": "Metres wide, high and long."
+    }
+   ]
+  },
   "Mould": {
    "file": "engine/kit/floor/look.ts",
    "doc": "What a function that draws pieces is told about the one it draws.",
@@ -9124,6 +9484,22 @@
     }
    ],
    "up": "Entity"
+  },
+  "Moved": {
+   "file": "engine/render/moved.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "look",
+     "sig": "look(entities: readonly Entity[])",
+     "doc": "Before the views are drawn: who has moved since this was last asked. What jumps is not followed."
+    },
+    {
+     "name": "tell",
+     "sig": "tell(eye: Vector3, to: Vector4[])",
+     "doc": "Writes down the nearest of them for an eye: the middle and half the width, how far it came and half the height. A width of 0 ends the list."
+    }
+   ]
   },
   "MusicPlayer": {
    "file": "engine/audio/music.ts",
@@ -9988,7 +10364,7 @@
     {
      "name": "click",
      "sig": "click(text: string): Promise<void>",
-     "doc": "Clicks a button by its text."
+     "doc": "Clicks a button, or anything else on the page, by its text. What the game has made itself is clicked where it stands; it fails when something lies over it."
     },
     {
      "name": "command",
@@ -10003,7 +10379,7 @@
     {
      "name": "drag",
      "sig": "drag(x0: number, y0: number, x1: number, y1: number): Promise<void>",
-     "doc": ""
+     "doc": "Drags with mouse or finger across the screen, all in 0..1."
     },
     {
      "name": "drive",
@@ -10051,6 +10427,11 @@
      "doc": "Jumps; held longer it goes higher where the game has that."
     },
     {
+     "name": "key",
+     "sig": "key(code: string, seconds?: number | boolean): Promise<void>",
+     "doc": "Presses a real key by its place, for so many seconds of the game: 'KeyJ', 'Space', 'Escape', 'ShiftLeft+KeyW'. true leaves it down, false lets it go."
+    },
+    {
      "name": "log",
      "sig": "log(...values: any[])",
      "doc": ""
@@ -10058,12 +10439,27 @@
     {
      "name": "look",
      "sig": "look(yaw: any, pitch?: number)",
-     "doc": "Turns the view: yaw, pitch in radians, or something to look at."
+     "doc": "Turns the view: yaw, pitch in radians, or something to look at. Where the camera stays as it is, from above or the side, the hero turns and aims there."
     },
     {
      "name": "mash",
      "sig": "mash(seconds?: number, seed?: number): Promise<void>",
      "doc": "Presses everything at random, like an impatient player; the same way every time."
+    },
+    {
+     "name": "menus",
+     "sig": "menus(o?: { /** Of real time at most. Default 60. */ seconds?: number; /** How many of a long list are tried. */ cards?: number }): Promise<{ pressed: number; screens: string[]; starts: number; left: string[]; bad: { text: string; error: boolean }[] }>",
+     "doc": "Goes through every menu once with mouse or finger and presses everything. bad: what broke (error), does nothing or cannot be pressed."
+    },
+    {
+     "name": "mission",
+     "sig": "mission(name?: string, seconds?: number): Promise<boolean>",
+     "doc": "Plays the mission that is on, or the one of this name as soon as it begins, to its end: await t.mission('Night delivery'). True when it was done, false when it failed; stops with the reason when the computer does not know how to go on."
+    },
+    {
+     "name": "mouse",
+     "sig": "mouse(x: number, y: number, seconds?: number | boolean, button?: 'left' | 'right' | 'middle'): Promise<void>",
+     "doc": "The real mouse goes to x, y in 0..1, and with seconds it presses there; true leaves the button down, false lets it go."
     },
     {
      "name": "move",
@@ -10086,6 +10482,11 @@
      "doc": ""
     },
     {
+     "name": "pad",
+     "sig": "pad(n?: number, make?: 'xbox' | 'playstation' | 'nintendo'): PilotPad",
+     "doc": "A real controller, 0 to 3, plugged in when it is first named. Without a make it is one of Xbox."
+    },
+    {
      "name": "picture",
      "sig": "picture(name: string, o?: { size?: [number, number] }): Promise<void>",
      "doc": "Saves the picture without the display as assets/<name>.jpg of the game, for level cards: image: 'name'."
@@ -10093,12 +10494,17 @@
     {
      "name": "press",
      "sig": "press(...actions: string[])",
-     "doc": "Presses actions for one step."
+     "doc": "Presses actions for one step; 'pause' opens the pause menu, or closes it."
     },
     {
      "name": "read",
      "sig": "read(...answers: (number | string)[]): Promise<string[]>",
-     "doc": "Reads a conversation to its end and gives its lines. Each answer is for one question: its number from 0, or its text. Stops at a question without one."
+     "doc": "Reads a conversation to its end, or a paper that is open, and gives its lines. Each answer is for one question: its number from 0, or its text. Stops at a question without one."
+    },
+    {
+     "name": "real",
+     "sig": "real(seconds?: number): Promise<void>",
+     "doc": "Lets real time pass, for what the page does by the clock on the wall: loading, setTimeout, a loop of its own. The game goes on meanwhile."
     },
     {
      "name": "release",
@@ -10126,6 +10532,11 @@
      "doc": "Taps the nearest thing with a tag, a place in the world, or the screen at x, y in 0..1."
     },
     {
+     "name": "touch",
+     "sig": "touch(x: number, y: number, seconds?: number): Promise<void>  or  touch(x: number, y: number, stays: true): Promise<PilotFinger>",
+     "doc": "A real finger at x, y in 0..1 for some seconds; true leaves it there and gives it back. Only with a device that has a touch screen."
+    },
+    {
      "name": "until",
      "sig": "until(fn: () => any, timeout?: number, what?: string): Promise<boolean>",
      "doc": "Lets time pass until fn() is true; fails after timeout seconds of game time."
@@ -10133,7 +10544,7 @@
     {
      "name": "use",
      "sig": "use(tag: any, action?: string): Promise<void>",
-     "doc": "Walks to a thing and uses it; what needs holding is held."
+     "doc": "Walks to a thing and uses it; what needs holding is held. Fails when the hand gets hold of something else."
     },
     {
      "name": "view",
@@ -10146,9 +10557,66 @@
      "doc": ""
     },
     {
+     "name": "wheel",
+     "sig": "wheel(notches?: number): Promise<void>",
+     "doc": "Rolls the mouse wheel: 1 is one notch away from oneself."
+    },
+    {
      "name": "who",
      "sig": "who: number",
      "doc": "Which player the script steers. 0 is the first, 1 the second."
+    }
+   ]
+  },
+  "PilotFinger": {
+   "file": "engine/test.d.ts",
+   "doc": "A finger that stays on the screen: const f = await t.touch(0.2, 0.8, true).",
+   "members": [
+    {
+     "name": "to",
+     "sig": "to(x: number, y: number, seconds?: number): Promise<void>",
+     "doc": "Moves to x, y in 0..1 within some seconds."
+    },
+    {
+     "name": "up",
+     "sig": "up(): Promise<void>",
+     "doc": ""
+    }
+   ]
+  },
+  "PilotPad": {
+   "file": "engine/test.d.ts",
+   "doc": "One controller of a script: await t.pad(0).press('cross').",
+   "members": [
+    {
+     "name": "hold",
+     "sig": "hold(button: string, value?: number)",
+     "doc": "Holds it, a trigger also part of the way: hold('r2', 0.5)."
+    },
+    {
+     "name": "look",
+     "sig": "look(x?: number, y?: number)",
+     "doc": "The right stick: x right, y up."
+    },
+    {
+     "name": "move",
+     "sig": "move(x?: number, y?: number)",
+     "doc": "The left stick: x right, y forward. It stays there."
+    },
+    {
+     "name": "press",
+     "sig": "press(button: string, seconds?: number): Promise<void>",
+     "doc": "Presses a button for some seconds, by its name on any make: 'a' or 'cross', 'rt' or 'r2', 'start' or 'options', 'up'."
+    },
+    {
+     "name": "release",
+     "sig": "release(...buttons: string[])",
+     "doc": "Lets go of these, or of everything, the sticks too."
+    },
+    {
+     "name": "unplug",
+     "sig": "unplug(): Promise<void>",
+     "doc": ""
     }
    ]
   },
@@ -10233,6 +10701,11 @@
      "doc": ""
     },
     {
+     "name": "ground",
+     "sig": "ground: number",
+     "doc": "Height of the ground that is looked at: what mirrors there finds its image soonest. Nothing else depends on it."
+    },
+    {
      "name": "heights",
      "sig": "heights(scene: Object3D, cam: OrthographicCamera, to: Sheet)",
      "doc": "Draws how far everything lies from a camera without perspective: 0 near, 1 far. Into a sheet made of depth."
@@ -10251,6 +10724,16 @@
      "name": "late",
      "sig": "late: Scene<Object3DEventMap>",
      "doc": "Things drawn after everything solid, in a tree of their own. Their shaders may read the solid picture: behindColor(), behindDepth(). See-through materials are drawn then wherever they are."
+    },
+    {
+     "name": "mirrors",
+     "sig": "mirrors: boolean",
+     "doc": "Does what is wet or polished show the things around it (mirrored() in gpu/parts.ts), and not only the sky?"
+    },
+    {
+     "name": "moved",
+     "sig": "moved: Moved",
+     "doc": "Who has moved since the last picture."
     },
     {
      "name": "needsCopy",
@@ -10755,6 +11238,11 @@
    "doc": "What a device can afford.",
    "members": [
     {
+     "name": "air",
+     "sig": "air: [number, number]",
+     "doc": "Light in the air: columns of cells before the eye, and layers. 0: none, but beams and halos that know nothing of what stands in them."
+    },
+    {
      "name": "anisotropy",
      "sig": "anisotropy: number",
      "doc": ""
@@ -10793,6 +11281,11 @@
      "name": "maxPixels",
      "sig": "maxPixels: number",
      "doc": ""
+    },
+    {
+     "name": "mirrors",
+     "sig": "mirrors: boolean",
+     "doc": "Things in the mirror of what is wet or polished."
     },
     {
      "name": "msaa",
@@ -11733,6 +12226,48 @@
     }
    ]
   },
+  "RoadWishes": {
+   "file": "engine/world/roads.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "wide",
+     "sig": "wide: number",
+     "doc": "Metres that a road must be wide: 3 keeps cars off footpaths."
+    },
+    {
+     "name": "yaw",
+     "sig": "yaw: number",
+     "doc": "The way somebody looks who would rather not turn round, in radians."
+    }
+   ]
+  },
+  "Roads": {
+   "file": "engine/world/roads.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "add",
+     "sig": "add(points: Place[], width?: number): this",
+     "doc": "Adds a road you have built yourself: its middle as a list of places. Where it meets another one they are joined."
+    },
+    {
+     "name": "any",
+     "sig": "any(wide?: number): boolean",
+     "doc": "Is there any road at all, or one so wide?"
+    },
+    {
+     "name": "near",
+     "sig": "near(at: Place, wide?: number): number",
+     "doc": "Metres from a place to the middle of the nearest road, so wide or wider. Infinity without one."
+    },
+    {
+     "name": "route",
+     "sig": "route(from: Place, to: Place, o?: RoadWishes): Vector3[]",
+     "doc": "The way from one place to another along the roads, as a list of places: g.roads.route(car, shop, { wide: 3 }). Nothing where no road makes it any easier."
+    }
+   ]
+  },
   "Rope": {
    "file": "engine/char/gear.ts",
    "doc": "A rope that hangs, swings and carries one at a time.",
@@ -12097,11 +12632,6 @@
      "doc": ""
     },
     {
-     "name": "broad",
-     "sig": "broad: Sheet",
-     "doc": ""
-    },
-    {
      "name": "cuts",
      "sig": "cuts: number",
      "doc": ""
@@ -12137,6 +12667,11 @@
      "doc": ""
     },
     {
+     "name": "ground",
+     "sig": "ground: Vector3",
+     "doc": "The ground as it was seen: E.ground in gpu/globals.ts."
+    },
+    {
      "name": "h",
      "sig": "h: number",
      "doc": ""
@@ -12154,7 +12689,7 @@
     {
      "name": "picture",
      "sig": "picture(made?: boolean): Sheet",
-     "doc": "Two take turns. made: the one that is written now, not that of the last picture."
+     "doc": "Two take turns. made: the one that is written now, not that of the last picture. It has some room to spare to the right of what is in it and below each of its halves."
     },
     {
      "name": "row",
@@ -12193,6 +12728,11 @@
      "doc": ""
     },
     {
+     "name": "common",
+     "sig": "common: boolean",
+     "doc": ""
+    },
+    {
      "name": "copy",
      "sig": "copy(from: this): this",
      "doc": "Copies the values of the given material to this instance."
@@ -12218,6 +12758,11 @@
    "file": "engine/gpu/gpu.ts",
    "doc": "The pictures of bind group 0 that change with what is being drawn. Left out, a blank stands in.",
    "members": [
+    {
+     "name": "airGrid",
+     "sig": "airGrid: GPUTextureView",
+     "doc": ""
+    },
     {
      "name": "lampMap",
      "sig": "lampMap: GPUTextureView",
@@ -16118,7 +16663,7 @@
      "doc": "Puts a thing there: 'crate', 'barrel', 'boulder' …"
     },
     "lay": {
-     "type": "'ice' | 'smoke' | 'water' | 'oil' | 'fire'",
+     "type": "'ice' | 'smoke' | 'oil' | 'water' | 'fire'",
      "optional": true,
      "doc": "What the ground becomes: 'fire', 'smoke', 'ice', 'oil', 'water'."
     },
@@ -18902,7 +19447,7 @@
      "doc": ""
     },
     "fins": {
-     "type": "'back' | 'none' | 'side' | 'fish'",
+     "type": "'back' | 'side' | 'none' | 'fish'",
      "optional": true,
      "doc": ""
     },
@@ -18947,7 +19492,7 @@
      "doc": "Rosy cheeks, 0 to 1."
     },
     "belly": {
-     "type": "'none' | 'face' | 'patch'",
+     "type": "'face' | 'none' | 'patch'",
      "optional": true,
      "doc": "A light patch on the belly, or on the belly and round the face."
     },
@@ -19317,7 +19862,7 @@
      "from": "CreatureLookOptions"
     },
     "fins": {
-     "type": "'back' | 'none' | 'side' | 'fish'",
+     "type": "'back' | 'side' | 'none' | 'fish'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
@@ -19371,7 +19916,7 @@
      "from": "CreatureLookOptions"
     },
     "belly": {
-     "type": "'none' | 'face' | 'patch'",
+     "type": "'face' | 'none' | 'patch'",
      "optional": true,
      "doc": "A light patch on the belly, or on the belly and round the face.",
      "from": "CreatureLookOptions"
@@ -20375,7 +20920,7 @@
    "doc": "",
    "props": {
     "at": {
-     "type": "Entity | Place",
+     "type": "Place | Entity",
      "optional": true,
      "doc": "The vehicle it belongs to, or a place."
     },
@@ -21595,7 +22140,7 @@
      "doc": "Keep it running. Default: only effects made to last do."
     },
     "to": {
-     "type": "Entity | Place",
+     "type": "Place | Entity",
      "optional": true,
      "doc": "Where the particles fly to in the end: coins to a player, energy to a sword."
     },
@@ -21744,11 +22289,6 @@
      "optional": true,
      "doc": "Any number or text. The same seed plays out the same way. Default: a new one each time."
     },
-    "physics": {
-     "type": "boolean",
-     "optional": true,
-     "doc": "false leaves the physics library out: nothing is solid or falls, and the game starts sooner. The build does so by itself where nothing has a body; true keeps it, for bodies that the build cannot see coming."
-    },
     "page": {
      "type": "PageOptions",
      "optional": true,
@@ -21758,6 +22298,11 @@
      "type": "LoadingOptions",
      "optional": true,
      "doc": "The loading screen: tips, a logo, other words, CSS, in plain texts."
+    },
+    "physics": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "false leaves the physics library out: nothing is solid or falls, and the game starts sooner. The build does so by itself where nothing has a body; true keeps it, for bodies that the build cannot see coming."
     },
     "look": {
      "type": "LookName",
@@ -22456,6 +23001,46 @@
     }
    }
   },
+  "GuideOptions": {
+   "doc": "",
+   "props": {
+    "route": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Arrows on the ground and a line on the map along the way there: on roads for whoever drives, else where one can walk. Default: for whoever drives, where there are roads."
+    },
+    "icon": {
+     "type": "string",
+     "optional": true,
+     "doc": "Icon of the sign. Default 'flag'."
+    },
+    "label": {
+     "type": "string",
+     "optional": true,
+     "doc": "A word below the sign."
+    },
+    "color": {
+     "type": "string",
+     "optional": true,
+     "doc": "#rrggbb. Default the accent colour."
+    },
+    "r": {
+     "type": "number",
+     "optional": true,
+     "doc": "So near, in metres, one is there: as large is the ring on the ground, and the sign goes. Default 2.5, for a thing or somebody a little more than their own size."
+    },
+    "beam": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "The column of light. Default true, but not in the look horror."
+    },
+    "player": {
+     "type": "Player",
+     "optional": true,
+     "doc": "Leads only this player. Default: everybody."
+    }
+   }
+  },
   "GunOptions": {
    "doc": "",
    "props": {
@@ -23034,25 +23619,50 @@
   "HudGoalOptions": {
    "doc": "",
    "props": {
+    "at": {
+     "type": "GuideTarget | null",
+     "optional": true,
+     "doc": "Where it is to be done: a thing, somebody, a place, a tag for the nearest one, or a function that says so at any time. g.guide leads there until the goal is another. null: to find it is the game."
+    },
     "of": {
-     "type": "string | (Entity | Place)[]",
-     "optional": false,
-     "doc": "What it is about: a tag, a list of entities or a list of places. What is left gets a sign, the nearest one also from the edge of the screen, and the goal counts them."
+     "type": "string | (Place | Entity)[]",
+     "optional": true,
+     "doc": "What it is about, if that is several: a tag, a list of entities or a list of places. What is left gets a sign, the nearest one also from the edge of the screen, and the goal counts them."
     },
     "done": {
      "type": "(thing: any) => unknown",
      "optional": true,
-     "doc": "Is this one done? (key) => key.data.wound. Default: it is gone."
+     "doc": "With of: is this one done? (key) => key.data.wound. Default: it is gone."
+    },
+    "value": {
+     "type": "() => string | number",
+     "optional": true,
+     "doc": "How far it is, behind the words: () => `${n} / 3`."
+    },
+    "route": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "With at: arrows on the ground along the way there. Default: for whoever drives, where there are roads."
+    },
+    "r": {
+     "type": "number",
+     "optional": true,
+     "doc": "With at: so near, in metres, one is there. As large is the ring on the ground."
     },
     "icon": {
      "type": "string",
      "optional": true,
-     "doc": "Icon of the signs. Default 'arrow_down'."
+     "doc": "Icon of the signs. Default 'arrow_down', with at 'flag'."
     },
     "color": {
      "type": "string",
      "optional": true,
      "doc": "Colour of the signs, #rrggbb. Default the accent colour."
+    },
+    "play": {
+     "type": "(g: Game, bot: Bot) => unknown",
+     "optional": true,
+     "doc": "How the computer does it, in tests, clips and for g.bot, where going there, fighting or using it is not enough: (g, bot) => bot.jump()."
     }
    }
   },
@@ -23093,6 +23703,21 @@
      "type": "number",
      "optional": true,
      "doc": "Goes away after this long, done or not. Default: when it is done, at the latest after 12; who awaits it goes on waiting until it is done."
+    },
+    "when": {
+     "type": "() => unknown",
+     "optional": true,
+     "doc": "Waits unseen until this is true: () => hero.dist(gap) < 5. Several may wait at the same time."
+    },
+    "once": {
+     "type": "string",
+     "optional": true,
+     "doc": "A name: whoever has done it once is not taught it again, also on another day."
+    },
+    "note": {
+     "type": "string",
+     "optional": true,
+     "doc": "Small words behind it: '2 / 5'."
     },
     "icon": {
      "type": "string",
@@ -23284,6 +23909,11 @@
   "HudTimerOptions": {
    "doc": "",
    "props": {
+    "label": {
+     "type": "string | (() => string)",
+     "optional": true,
+     "doc": "Words before it, or a function that says them at any time."
+    },
     "from": {
      "type": "number",
      "optional": true,
@@ -23325,7 +23955,7 @@
      "doc": ""
     },
     "kind": {
-     "type": "'good' | 'warn' | 'bad' | 'info'",
+     "type": "'info' | 'good' | 'warn' | 'bad'",
      "optional": true,
      "doc": "Colours it."
     },
@@ -23475,7 +24105,7 @@
      "doc": "Radius in metres. Default 5."
     },
     "style": {
-     "type": "'snow' | 'stone' | 'toy' | 'lava' | 'sand' | 'grass'",
+     "type": "'snow' | 'stone' | 'lava' | 'toy' | 'sand' | 'grass'",
      "optional": true,
      "doc": "'grass', 'sand', 'snow', 'stone', 'toy' or 'lava' rock. Default 'grass'."
     },
@@ -23556,6 +24186,11 @@
     },
     "passes": {
      "type": "boolean",
+     "optional": true,
+     "doc": ""
+    },
+    "tags": {
+     "type": "string[]",
      "optional": true,
      "doc": ""
     },
@@ -23726,6 +24361,81 @@
     }
    }
   },
+  "LessonOptions": {
+   "doc": "",
+   "props": {
+    "say": {
+     "type": "string",
+     "optional": false,
+     "doc": "What to do, in one line: 'Hold [sprint] to run'. Buttons in brackets are drawn for the device that is used."
+    },
+    "do": {
+     "type": "string | string[]",
+     "optional": true,
+     "doc": "The action to use, or several. Default: the buttons in say."
+    },
+    "times": {
+     "type": "number",
+     "optional": true,
+     "doc": "How often. Default 1."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "For how many seconds in all it is held."
+    },
+    "until": {
+     "type": "() => unknown",
+     "optional": true,
+     "doc": "Your own test instead: () => hero.pos.y > 3."
+    },
+    "at": {
+     "type": "GuideTarget",
+     "optional": true,
+     "doc": "Leads there. Without do and until it is learnt on arrival."
+    },
+    "told": {
+     "type": "[who: string | Entity, line: string]",
+     "optional": true,
+     "doc": "Somebody who says something to it, and what: [master, 'Up and over!']."
+    },
+    "begin": {
+     "type": "() => unknown",
+     "optional": true,
+     "doc": "Runs when it begins, to put up what is needed. What it gives back is gone afterwards: () => g.prop('crate', { pos: [4, 0] })."
+    },
+    "play": {
+     "type": "(g: Game, bot: Bot) => unknown",
+     "optional": true,
+     "doc": "How the computer does it, in tests, clips and for g.bot, where using the buttons or going there is not enough: (g, bot) => bot.goTo(top)."
+    },
+    "icon": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    }
+   }
+  },
+  "LessonsOptions": {
+   "doc": "",
+   "props": {
+    "once": {
+     "type": "string",
+     "optional": true,
+     "doc": "A name: whoever has learnt all of them is not taught again, also on another day."
+    },
+    "count": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Shows how many there are: 2 / 5. Default: from three on."
+    },
+    "player": {
+     "type": "Player",
+     "optional": true,
+     "doc": "Only this player learns. Default: everybody."
+    }
+   }
+  },
   "LetterOptions": {
    "doc": "",
    "props": {
@@ -23854,6 +24564,11 @@
      "optional": true,
      "doc": "Mould in corners and damp places, 0 to 1. Default 0."
     },
+    "mist": {
+     "type": "number",
+     "optional": true,
+     "doc": "Fog on the floors: 0.2 round the ankles, 0.5 up to the knees, 1 up to the hips. Default 0. Change it later with level.mist."
+    },
     "cell": {
      "type": "number",
      "optional": true,
@@ -23875,7 +24590,7 @@
      "doc": "Amount of furniture and clutter: 0 none, 1 normal, 2 crammed."
     },
     "liquid": {
-     "type": "'slime' | 'water' | 'acid' | 'lava' | 'pit'",
+     "type": "'slime' | 'lava' | 'water' | 'acid' | 'pit'",
      "optional": true,
      "doc": "What fills the places marked ~: 'water', 'slime', 'acid', 'lava' or 'pit'. The style decides unless you do. Acid and lava burn."
     },
@@ -24606,6 +25321,86 @@
     }
    }
   },
+  "MissionOptions": {
+   "doc": "",
+   "props": {
+    "retry": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "After a failure it asks whether to try again: then everybody stands at the start with what they had, all that the try had made is gone, and the script begins from the top. Default true. false: a failure is the end of it."
+    },
+    "text": {
+     "type": "string",
+     "optional": true,
+     "doc": "A line under its name when it begins."
+    },
+    "title": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Shows its name when it begins and that it is done. Default true."
+    },
+    "follow": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Its goal and its signs are shown from the start. Default true: the newest comes first. With false it runs beside the one that is shown until that is over."
+    },
+    "death": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "It fails when everybody who plays is dead. Default true. false: the game brings them back itself, and the mission goes on."
+    },
+    "money": {
+     "type": "string",
+     "optional": true,
+     "doc": "The number that pay() adds to, by its name in g.save or g.state. Default 'money'."
+    }
+   }
+  },
+  "MistOptions": {
+   "doc": "",
+   "props": {
+    "at": {
+     "type": "Place",
+     "optional": false,
+     "doc": "Where it lies: the middle of its foot. [x, z] rests on the ground, [x, y, z] is exact."
+    },
+    "size": {
+     "type": "[number, number, number]",
+     "optional": true,
+     "doc": "Metres wide, high and long. It lies on the ground and thins out upwards. Default [8, 1.2, 8]."
+    },
+    "r": {
+     "type": "number",
+     "optional": true,
+     "doc": "Instead of size: a round cloud of that radius, as from a smoke bomb."
+    },
+    "density": {
+     "type": "number",
+     "optional": true,
+     "doc": "0.3 is a haze, 1 (default) hides whoever is four metres deep in it, 3 is a wall of smoke."
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Default a pale grey. It takes the light of the place by itself."
+    },
+    "drift": {
+     "type": "number",
+     "optional": true,
+     "doc": "How fast its swirls move, in metres per second. Default 0.4."
+    },
+    "rise": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres per second at which it rises from its foot and spreads: steam from a pipe, smoke from a wreck."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds after which it is gone. Without them it stays until remove()."
+    }
+   }
+  },
   "ModeOptions": {
    "doc": "",
    "props": {
@@ -25301,7 +26096,7 @@
      "doc": "Health it takes. Default none: it only throws."
     },
     "aim": {
-     "type": "Entity | Place | 'anywhere' | 'people'",
+     "type": "Place | Entity | 'anywhere' | 'people'",
      "optional": true,
      "doc": "Hammer, spinner, cannon: what they aim at. 'people' (default), 'anywhere', an entity or a place."
     },
@@ -25671,7 +26466,7 @@
      "doc": "Where in its journey it starts, 0 to 1."
     },
     "size": {
-     "type": "[number, number] | [number, number, number]",
+     "type": "[number, number, number] | [number, number]",
      "optional": true,
      "doc": "[width, depth] or [width, thickness, depth] in metres. Default [3, 0.6, 3]."
     },
@@ -25961,7 +26756,7 @@
      "from": "CreatureLookOptions"
     },
     "fins": {
-     "type": "'back' | 'none' | 'side' | 'fish'",
+     "type": "'back' | 'side' | 'none' | 'fish'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
@@ -26015,7 +26810,7 @@
      "from": "CreatureLookOptions"
     },
     "belly": {
-     "type": "'none' | 'face' | 'patch'",
+     "type": "'face' | 'none' | 'patch'",
      "optional": true,
      "doc": "A light patch on the belly, or on the belly and round the face.",
      "from": "CreatureLookOptions"
@@ -26094,7 +26889,7 @@
      "doc": "Indoors and at night: lifts the dark parts of the picture and holds the bright ones, each by itself, as the eye does. 0 none, 1 strong."
     },
     "tone": {
-     "type": "'none' | 'film' | 'agx' | 'neutral' | 'punch'",
+     "type": "'film' | 'agx' | 'neutral' | 'punch' | 'none'",
      "optional": false,
      "doc": "Film curve."
     },
@@ -26173,10 +26968,15 @@
      "optional": false,
      "doc": "Light that things throw on each other: a red carpet on a white wall, lava on the rocks beside it. 1 is true to life, 0 none, 1.5 the most. Weak devices do without."
     },
+    "mirrors": {
+     "type": "number",
+     "optional": false,
+     "doc": "How strongly what is wet, polished or lacquered mirrors the things around it: signs in puddles, people on ice. 0 leaves only the sky or the room in it, 1 is true to life. Weak devices do without."
+    },
     "rays": {
      "type": "number",
      "optional": false,
-     "doc": "Light shafts from the sun."
+     "doc": "Light one can see on its way: shafts of the sun, beams of lamps. 0 none."
     },
     "vignette": {
      "type": "number",
@@ -26661,7 +27461,7 @@
      "doc": "How strong the computer drivers are. Default: the player's choice in a 'difficulty' menu option, else 'normal'."
     },
     "catchup": {
-     "type": "'none' | 'strong' | 'mild'",
+     "type": "'none' | 'mild' | 'strong'",
      "optional": true,
      "doc": "How the field stays together. Default 'mild': two rivals run within 20 m of each person, the better somebody drives the more of the others they leave behind, and on the last stretch everybody is on their own. 'none': everybody drives their own race. 'strong': close to the line, whatever happens."
     },
@@ -27112,7 +27912,7 @@
      "doc": "Slow random swelling, as of wind: [changes per second, 0..1]."
     },
     "fm": {
-     "type": "[number, number] | [number, number, number]",
+     "type": "[number, number, number] | [number, number]",
      "optional": true,
      "doc": "Rings like a bell or growls: [pitch ratio, amount, amount at the end]. Try [3.5, 4, 0]."
     },
@@ -28007,7 +28807,7 @@
      "doc": "Health for each one; needs tag."
     },
     "body": {
-     "type": "'static' | 'dynamic' | 'none'",
+     "type": "'none' | 'static' | 'dynamic'",
      "optional": true,
      "doc": "'none' lets people walk through."
     },
@@ -28117,7 +28917,7 @@
    "doc": "",
    "props": {
     "at": {
-     "type": "Entity | Place",
+     "type": "Place | Entity",
      "optional": true,
      "doc": "Where it sounds: a place, or an entity it then follows. Without it, it is heard the same everywhere."
     },
@@ -28188,6 +28988,11 @@
     },
     "flags": {
      "type": "Flags",
+     "optional": true,
+     "doc": ""
+    },
+    "common": {
+     "type": "boolean",
      "optional": true,
      "doc": ""
     },
@@ -30317,7 +31122,7 @@
      "doc": "The middle of a circle or ring, the tip of a cone, the start of a line."
     },
     "dir": {
-     "type": "Entity | Place",
+     "type": "Place | Entity",
      "optional": true,
      "doc": "Where a cone or line points: a direction, or an entity to aim at."
     },
@@ -31722,7 +32527,7 @@
      "doc": "Tag of what it shoots at. Default 'enemy'."
     },
     "pick": {
-     "type": "'first' | 'near' | 'strong' | 'weak'",
+     "type": "'first' | 'strong' | 'near' | 'weak'",
      "optional": true,
      "doc": "Which one: the furthest along its route, the nearest, the strongest, or the weakest. Default 'first'."
     },
@@ -32324,7 +33129,7 @@
      "doc": "1 is natural."
     },
     "at": {
-     "type": "Entity | Place",
+     "type": "Place | Entity",
      "optional": true,
      "doc": "Where the speaker is. Without it, the voice is close to the player."
     },
@@ -32882,7 +33687,7 @@
    "doc": ""
   },
   "BiomeName": {
-   "is": "'alien' | 'island' | 'desert' | 'snow' | 'autumn' | 'mushroom' | 'crystal' | 'beach' | 'jungle' | 'moon' | 'swamp' | 'meadow' | 'cherry' | 'volcano' | 'graveyard' | 'forest' | 'pinewood' | 'canyon' | 'savanna' | 'tundra' | 'farmland' | 'wasteland'",
+   "is": "'alien' | 'island' | 'desert' | 'snow' | 'autumn' | 'mushroom' | 'beach' | 'jungle' | 'crystal' | 'moon' | 'swamp' | 'meadow' | 'cherry' | 'volcano' | 'graveyard' | 'forest' | 'pinewood' | 'canyon' | 'savanna' | 'tundra' | 'farmland' | 'wasteland'",
    "doc": ""
   },
   "BitName": {
@@ -32898,7 +33703,7 @@
    "doc": ""
   },
   "BoardSight": {
-   "is": "'village' | 'skull' | 'castle' | 'crypt' | 'temple' | 'mine' | 'stones' | 'volcano' | 'farm' | 'mill' | 'woodcutters' | 'camp' | 'market' | 'shrine' | 'graves' | 'harbour' | 'pumpkins' | 'pagoda' | 'fir' | 'pyramid' | 'caravan' | 'bones' | 'hut' | 'igloo'",
+   "is": "'village' | 'skull' | 'castle' | 'stones' | 'crypt' | 'temple' | 'mine' | 'volcano' | 'farm' | 'mill' | 'woodcutters' | 'camp' | 'market' | 'shrine' | 'graves' | 'harbour' | 'pumpkins' | 'pagoda' | 'fir' | 'pyramid' | 'caravan' | 'bones' | 'hut' | 'igloo'",
    "doc": ""
   },
   "BoardStyle": {
@@ -32906,11 +33711,11 @@
    "doc": ""
   },
   "BodyKind": {
-   "is": "'static' | 'dynamic' | 'kinematic' | 'sensor' | 'none'",
+   "is": "'none' | 'static' | 'dynamic' | 'kinematic' | 'sensor'",
    "doc": ""
   },
   "BodyShape": {
-   "is": "'none' | 'auto' | 'box' | 'ball' | 'capsule' | 'cylinder' | 'cone' | 'hull' | 'mesh'",
+   "is": "'auto' | 'none' | 'box' | 'ball' | 'capsule' | 'cylinder' | 'cone' | 'hull' | 'mesh'",
    "doc": ""
   },
   "BossAttack": {
@@ -33002,7 +33807,7 @@
    "doc": ""
   },
   "EngineKind": {
-   "is": "'spaceship' | 'kart' | 'car' | 'truck' | 'bike' | 'hover' | 'tank' | 'boat' | 'heli' | 'jet' | 'sport' | 'prop' | 'electric'",
+   "is": "'kart' | 'car' | 'truck' | 'bike' | 'hover' | 'tank' | 'boat' | 'heli' | 'spaceship' | 'jet' | 'sport' | 'prop' | 'electric'",
    "doc": ""
   },
   "EntityEvent": {
@@ -33050,7 +33855,7 @@
    "doc": "A value over a particle's life: one number, evenly spaced numbers [start, …, end], or [[when 0..1, value], …]."
   },
   "FxName": {
-   "is": "'frost' | 'snow' | 'slam' | 'charge' | 'burn' | 'poison' | 'freeze' | 'alert' | 'muzzle' | 'puff' | 'shell' | 'feathers' | 'drip' | 'splash' | 'crack' | 'pool' | 'lightning' | 'smoke' | 'wind' | 'swing' | 'sleep' | 'pulse' | 'block' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'emp' | 'fire' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'embers' | 'steam' | 'exhaust' | 'boost' | 'jet' | 'dust' | 'land' | 'step' | 'skid' | 'dash' | 'debris' | 'dig' | 'hit' | 'hit_slash' | 'hit_blunt' | 'blow' | 'blow_big' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'wound_dark' | 'wound_ice' | 'wound_ash' | 'wound_dust' | 'thud' | 'goo' | 'hit_spark' | 'parry' | 'gun_smoke' | 'hit_laser' | 'spray' | 'ripple' | 'bubbles' | 'wake' | 'fountain' | 'leaves' | 'petals' | 'motes' | 'fireflies' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'shield' | 'portal' | 'teleport' | 'summon' | 'magic' | 'holy' | 'vortex' | 'dizzy' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
+   "is": "'frost' | 'snow' | 'slam' | 'charge' | 'burn' | 'poison' | 'freeze' | 'alert' | 'muzzle' | 'puff' | 'shell' | 'feathers' | 'drip' | 'splash' | 'crack' | 'pool' | 'lightning' | 'smoke' | 'wind' | 'swing' | 'pulse' | 'sleep' | 'block' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'emp' | 'fire' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'embers' | 'steam' | 'exhaust' | 'boost' | 'jet' | 'dust' | 'land' | 'step' | 'skid' | 'dash' | 'debris' | 'dig' | 'hit' | 'hit_slash' | 'hit_blunt' | 'blow' | 'blow_big' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'wound_dark' | 'wound_ice' | 'wound_ash' | 'wound_dust' | 'thud' | 'goo' | 'hit_spark' | 'parry' | 'gun_smoke' | 'hit_laser' | 'spray' | 'ripple' | 'bubbles' | 'wake' | 'fountain' | 'leaves' | 'petals' | 'motes' | 'fireflies' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'shield' | 'portal' | 'teleport' | 'summon' | 'magic' | 'holy' | 'vortex' | 'dizzy' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
    "doc": ""
   },
   "FxRange": {
@@ -33060,6 +33865,10 @@
   "GrassKind": {
    "is": "'bell' | 'flower' | 'grass' | 'wheat' | 'reed' | 'daisy' | 'tulip' | 'lavender' | 'clover' | 'sprout'",
    "doc": ""
+  },
+  "GuideTarget": {
+   "is": "Entity | Place | string | (Entity | Place)[] | (() => Entity | Place | (Entity | Place)[] | null)",
+   "doc": "What can be led to: a thing, somebody, a place, a tag or a list for the nearest one of several, or a function that says so at any time."
   },
   "GunKind": {
    "is": "'melee' | 'sniper' | 'flame' | 'laser' | 'pistol' | 'revolver' | 'smg' | 'rifle' | 'shotgun' | 'launcher' | 'plasma' | 'crossbow'",
@@ -33098,7 +33907,7 @@
    "doc": ""
   },
   "Landmark": {
-   "is": "'skull' | 'crypt' | 'temple' | 'stones' | 'volcano' | 'pumpkins' | 'pagoda' | 'fir' | 'pyramid' | 'caravan' | 'bones' | 'hut' | 'igloo'",
+   "is": "'skull' | 'stones' | 'crypt' | 'temple' | 'volcano' | 'pumpkins' | 'pagoda' | 'fir' | 'pyramid' | 'caravan' | 'bones' | 'hut' | 'igloo'",
    "doc": ""
   },
   "Leaves": {
@@ -33110,7 +33919,7 @@
    "doc": "What a letter in the map stands for: a function, a model's name, 'mark' to only remember the place, or a model with options."
   },
   "LevelStyle": {
-   "is": "'scifi' | 'village' | 'city' | 'dungeon' | 'office' | 'manor' | 'asylum' | 'bunker' | 'outpost' | 'plant' | 'castle' | 'crypt' | 'cave' | 'temple' | 'sewer' | 'mine' | 'house' | 'tavern' | 'station' | 'lab' | 'spaceship' | 'warehouse' | 'school' | 'hospital' | 'blocks' | 'platformer' | 'toy'",
+   "is": "'scifi' | 'village' | 'city' | 'dungeon' | 'blocks' | 'castle' | 'toy' | 'office' | 'manor' | 'asylum' | 'bunker' | 'outpost' | 'plant' | 'crypt' | 'cave' | 'temple' | 'sewer' | 'mine' | 'house' | 'tavern' | 'station' | 'lab' | 'spaceship' | 'warehouse' | 'school' | 'hospital' | 'platformer'",
    "doc": ""
   },
   "LookName": {
@@ -33165,6 +33974,10 @@
    "is": "'ghost' | 'cloud' | 'bet'",
    "doc": ""
   },
+  "Owned": {
+   "is": "Entity | Object3D | Element | { remove(): unknown } | { cancel(): unknown } | { stop(): unknown } | (() => unknown) | readonly Owned[]",
+   "doc": "What can go with a mission: a thing, whatever has remove(), cancel() or stop(), a three.js object, a function that runs at its end, or a list of these."
+  },
   "PadButton": {
    "is": "'back' | 'left' | 'right' | 'a' | 'b' | 'x' | 'y' | 'lb' | 'rb' | 'lt' | 'rt' | 'up' | 'down' | 'l3' | 'r3' | 'select' | 'touchpad' | 'swipe_left' | 'swipe_right' | 'swipe_up' | 'swipe_down' | 'shake'",
    "doc": ""
@@ -33194,7 +34007,7 @@
    "doc": ""
   },
   "PuddleKind": {
-   "is": "'ice' | 'water' | 'mud' | 'oil' | 'glue'",
+   "is": "'ice' | 'mud' | 'oil' | 'water' | 'glue'",
    "doc": ""
   },
   "RhythmLevel": {
@@ -33206,7 +34019,7 @@
    "doc": ""
   },
   "RoomKind": {
-   "is": "'none' | 'auto' | 'hall' | 'cave' | 'room' | 'outdoor' | 'cathedral' | 'tunnel'",
+   "is": "'auto' | 'none' | 'hall' | 'cave' | 'room' | 'outdoor' | 'cathedral' | 'tunnel'",
    "doc": ""
   },
   "Rows": {
@@ -33242,7 +34055,7 @@
    "doc": ""
   },
   "SpriteName": {
-   "is": "'ball' | 'rays' | 'heart' | 'square' | 'ring' | 'burst' | 'drop' | 'paw' | 'claw' | 'dot' | 'glow' | 'puff' | 'wisp' | 'splash' | 'spark' | 'glint' | 'flare' | 'pillar' | 'wave' | 'slash' | 'arc' | 'cut' | 'bolt' | 'swirl' | 'flame' | 'bubble' | 'flake' | 'star' | 'plus' | 'note' | 'skull' | 'zed' | 'arrow' | 'bang' | 'what' | 'rune' | 'shard' | 'hex' | 'crack' | 'scorch' | 'splat' | 'pool' | 'blob' | 'foot' | 'hole'",
+   "is": "'rays' | 'heart' | 'ball' | 'square' | 'ring' | 'burst' | 'drop' | 'paw' | 'claw' | 'dot' | 'glow' | 'puff' | 'wisp' | 'splash' | 'spark' | 'glint' | 'flare' | 'pillar' | 'wave' | 'slash' | 'arc' | 'cut' | 'bolt' | 'swirl' | 'flame' | 'bubble' | 'flake' | 'star' | 'plus' | 'note' | 'skull' | 'zed' | 'arrow' | 'bang' | 'what' | 'rune' | 'shard' | 'hex' | 'crack' | 'scorch' | 'splat' | 'pool' | 'blob' | 'foot' | 'hole'",
    "doc": ""
   },
   "StatusName": {
@@ -33254,7 +34067,7 @@
    "doc": "Something with legs: control says who steers it."
   },
   "Surface": {
-   "is": "'snow' | 'rock' | 'ice' | 'water' | 'dirt' | 'mud' | 'leaves' | 'sand' | 'grass' | 'path' | 'gravel'",
+   "is": "'snow' | 'rock' | 'ice' | 'dirt' | 'mud' | 'water' | 'leaves' | 'sand' | 'grass' | 'path' | 'gravel'",
    "doc": ""
   },
   "ThemeName": {
@@ -33286,7 +34099,7 @@
    "doc": ""
   },
   "TrackStyle": {
-   "is": "'candy' | 'neon' | 'city' | 'desert' | 'snow' | 'ice' | 'castle' | 'toy' | 'lava' | 'asphalt' | 'dirt' | 'beach' | 'jungle' | 'space' | 'rainbow'",
+   "is": "'candy' | 'neon' | 'city' | 'desert' | 'snow' | 'ice' | 'asphalt' | 'dirt' | 'beach' | 'jungle' | 'castle' | 'lava' | 'toy' | 'space' | 'rainbow'",
    "doc": ""
   },
   "TuneValue": {
@@ -33346,7 +34159,7 @@
    "doc": ""
   },
   "ZoneKind": {
-   "is": "'ice' | 'water' | 'mud' | 'oil'",
+   "is": "'ice' | 'mud' | 'oil' | 'water'",
    "doc": ""
   }
  },
@@ -33486,6 +34299,10 @@
   "game": {
    "sig": "game(config: GameConfig): Game",
    "doc": "Starts your game. Call it once."
+  },
+  "gapTo": {
+   "sig": "gapTo(w: Entity, e: Entity): number",
+   "doc": "How far somebody stands from a thing they could use: from its middle, or from the side of something big."
   },
   "growAhead": {
    "sig": "growAhead(g: Game, all: [CreatureKind | CreatureLookOptions, CreatureLookOptions][]): Generator<void>",

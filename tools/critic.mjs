@@ -1,0 +1,92 @@
+// What ./geco check says beyond errors, made of what critic.js has seen and heard while the game was played, and of the game's own code. Everything here is something a
+// player would notice, or something that is there and does nothing. Where the facts leave a doubt nothing is said: a wrong note costs more than a missing one.
+import fs from 'node:fs'
+import path from 'node:path'
+import { findPlace, readMap } from './browser.mjs'
+import { ROOT } from './build.mjs'
+
+const list = (l, n = 3, name = (x) => x) => `${l.slice(0, n).map(name).join(', ')}${l.length > n ? ` and ${l.length - n} more` : ''}`, safe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+/** The game's code without its comments: [[file, text], …]. */
+export const bareCode = (files) => files.filter((f) => /\.[tj]sx?$/.test(f)).map((f) => [f, fs.readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' ')).replace(/(^|\s)\/\/.*$/gm, (c) => ' '.repeat(c.length))])
+const place = (code, re) => { for (const [f, t] of code) { const m = re.exec(t); if (m) return `${path.relative(process.cwd(), f)}:${t.slice(0, m.index).split('\n').length}` } }
+
+const HEARS = /['"`](?:keydown|keyup|keypress|pointerdown|mousedown|touchstart)['"`]|\bgetGamepads\b|\.onkey(?:down|up)\s*=/
+/**
+ * Does a game read its devices itself, or has it menus of its own? Then the tools press real keys, touch the real screen and click where a player clicks.
+ * Gives { why, codes }, the keys that its code names; or nothing.
+ */
+export function ownHands(b) {
+  const code = bareCode(b.files), c = b.config ?? {}, at = place(code, HEARS), why = c.controls === false ? 'controls: false' : at ? `its own listeners in ${at}` : c.menu === false ? 'menu: false' : ''
+  return why ? { why, codes: [...new Set(code.flatMap(([, t]) => [...t.matchAll(/['"`](Key[A-Z]|Digit\d|Numpad\w+|Arrow(?:Up|Down|Left|Right)|Space|Enter|(?:Shift|Control)(?:Left|Right))['"`]/g)].map((m) => m[1])))] } : undefined
+}
+
+// ---- sounds ----
+/** Sounds of the game's own calls that nobody hears, or hears late. found: what the pages have noted. */
+export function sounds(found, code) {
+  const all = new Map(), out = [], text = code.map(([, t]) => t).join('\n'), named = (n) => new RegExp(`['"\`]${safe(n)}['"\`]`).test(text)
+  for (const s of found.flatMap((f) => f.sounds)) { const x = all.get(s.name); if (!x) all.set(s.name, { ...s }); else { for (const k of ['n', 'heard', 'held', 'near']) x[k] += s[k]; x.takes = x.takes.length ? x.takes : s.takes; x.far ??= s.far; x.range ??= s.range; x.soft ??= s.soft; x.fades ||= s.fades } }
+  const own = [...all.values()].filter((s) => named(s.name)), at = (s) => place(code, new RegExp(`['"\`]${safe(s.name)}['"\`]`)) ?? 'the code'
+  const mute = own.filter((s) => s.takes.length && s.takes.every((t) => t.top < 0.01)), late = own.filter((s) => !mute.includes(s) && !s.loops && !s.fades && s.takes.length && s.takes.every((t) => t.after > 0.25 && !t.swells))
+  for (const s of mute) out.push([`The sound "${s.name}" (${at(s)}) is silent: it never gets louder than ${(20 * Math.log10(Math.max(1e-5, ...s.takes.map((t) => t.top)))).toFixed(0)} dB.`, 'Raise volume in its recipe, or take another: ./geco find sound …'])
+  for (const s of late) out.push([`The sound "${s.name}" (${at(s)}) is heard ${Math.min(...s.takes.map((t) => t.after)).toFixed(1)} s after it is called: its recording begins that late.`, 'Take another (./geco find sound …), or cut the beginning off if it is a file of yours.'])
+  for (const s of own) if (!s.heard && !mute.includes(s)) {
+    if (s.held) out.push([`The sound "${s.name}" (${at(s)}) is only played while a menu holds the game, and then the world is silent.`, "It belongs to the screen: g.sfx(name, { bus: 'ui' })."])
+    else if (s.near) out.push([`The sound "${s.name}" (${at(s)}) cannot be heard, though the player stands ${s.far} m from it: its range of ${s.range} m does not reach the camera.`, 'Leave range out, or give a larger one: the ear is near what the camera looks at.'])
+    else if (s.soft !== undefined && s.soft < 0.05) out.push([`The sound "${s.name}" (${at(s)}) is played at volume ${s.soft}, which nobody hears.`, '1 is as loud as it should be, 0.3 is soft.'])
+  }
+  return out
+}
+
+// ---- things that come late ----
+/** What the game puts there in the middle of play, and what had to be made ready only then. A thing that its code does not name comes from a part of the engine, which has to foresee it. */
+export function lateThings(found, code) {
+  const all = new Map(), text = code.map(([, t]) => t).join('\n'), named = (n) => new RegExp(`['"\`]${safe(n)}['"\`]`).test(text); for (const l of found.flatMap((f) => f.late)) if (l.scene !== 'title' && l.of && named(l.of) && !(all.get(l.name)?.at <= l.at)) all.set(l.name, l)
+  const l = [...all.values()].sort((a, b) => a.at - b.at); if (!l.length) return []
+  return [[`${l.length === 1 ? 'Something is' : `${l.length} things are`} drawn for the first time in the middle of play, and a player sees ${l.length === 1 ? 'it' : 'them'} a moment late: ${list(l, 4, (x) => `"${x.of}" (${x.name}) at ${Math.round(x.at)} s`)}.`, 'Make it ready while the scene is built: g.prepare(() => { … what makes it … }), or let one of each stand there from the start.']]
+}
+
+// ---- goals ----
+export const goals = (found) => [...new Map(found.flatMap((f) => f.goals).map((g) => [g.text, g])).values()].slice(0, 2).map((g) => [`The goal "${g.text}" names "${g.who}", which is ${g.far} m away and not on the screen, and nothing shows the way.`, `${g.of ? `g.hud.goal(text, { of: '${g.of}' })` : 'Give it a tag, and g.hud.goal(text, { of: tag })'} puts a sign over it and an arrow at the edge of the screen.`])
+
+// ---- what is there and does nothing ----
+/** Actions that parts of the engine read, but only where something of this kind is in the game. */
+const NEEDS = { attack: /\bfight\b|\barm\(|\bgun\b|strike|weapon/, heavy: /\bfight\b/, block: /\bfight\b/, lock: /\bfight\b/, fire: /\barm\(|\bgun\b|\barms\b|shoot/, aim: /\barm\(|\bgun\b|\barms\b/, reload: /\barm\(|\bgun\b/, light: /\btorch\b/, interact: /\buse\(|\bgun\b|device|\bdoor|paper|pickup|\benter\b|hide\(/ }
+let whole; const engine = () => whole ??= fs.readdirSync(path.join(ROOT, 'engine'), { recursive: true }).filter((f) => f.endsWith('.ts') && !f.startsWith('generated')).map((f) => fs.readFileSync(path.join(ROOT, 'engine', f), 'utf8')).join('\n')
+let events; /** Every word that the engine could send as an event. */ const sent = () => events ??= new Set([...engine().matchAll(/['"`](\w+)['"`]/g)].map((m) => m[1]))
+/** Actions, choices, numbers and listeners that nothing reads or sends. Said only where neither a run nor the code knows a use, and only of what the game itself has written down: kits bring actions and choices of their own. */
+export function idleThings(found, code, config = {}) {
+  const text = code.map(([, t]) => t).join('\n'), out = [], says = (n) => new RegExp(`\\b${safe(n)}\\b`).test(text), every = (k) => found.length ? found[0][k].filter((x) => says(x.split('.').at(-1)) && found.every((f) => f[k].includes(x))) : [], quoted = (n) => (text.match(new RegExp(`['"\`[]${safe(n)}['"\`\\]]`, 'g')) ?? []).length, read = (n) => new RegExp(`(?:\\.|['"\`])${safe(n)}\\b`).test(text), own = Array.isArray(config.controls) ? 1 : 0
+  const known = Object.keys(NEEDS), acts = every('actions').filter((a) => quoted(a) <= own && (NEEDS[a] ? !NEEDS[a].test(text) : !sent().has(a) || !new RegExp(`(?:pressed|down|held|value|has|first)\\([^)]*'${safe(a)}'`).test(engine())))
+  if (acts.length) out.push([`Nothing listens to the action${acts.length > 1 ? 's' : ''} ${list(acts, 5, (a) => `"${a}"`)}, but ${acts.length > 1 ? 'they have' : 'it has'} a key, a touch button and a card in How to play.`, `Use ${acts.length > 1 ? 'them' : 'it'}: if (g.input.pressed('${acts[0]}')) …${known.includes(acts[0]) && acts[0] !== 'interact' ? ', or give the hero what it is for (fight: true, hero.arm(…))' : ''}. Or take ${acts.length > 1 ? 'them' : 'it'} out of controls.`])
+  for (const k of every('options')) if (!read(k)) out.push([`The choice "${k}" in menu.options changes nothing: nobody asks for g.option('${k}').`, `Read it where it matters: if (g.option('${k}') === …). Or leave it out.`])
+  for (const k of (found[0]?.picks ?? []).filter(says)) if (!read(k) && !/\bdata\s*\[/.test(text)) out.push([`What players choose as "${k}" in menu.picks changes nothing: nobody reads player.data.${k}.`, `Use it in play: g.character(g.player.data.${k}, …).`])
+  const dead = every('numbers').filter((n) => (text.match(new RegExp(`\\b${safe(n.split('.').at(-1))}\\b`, 'g')) ?? []).length < 2); if (dead.length) out.push([`Nobody reads ${list(dead, 5, (n) => `"${n}"`)} of tune(): ${dead.length > 1 ? 'their sliders do' : 'its slider does'} nothing.`, `Read T.${dead[0]} where the number is needed, or take it out.`])
+  // An event that neither the engine nor the game sends, though something of the engine is asked to tell of it. Names that are put together while the game runs are left alone.
+  if (!/\bemit\(\s*(?!['"`][\w:-]+['"`]\s*[,)])/.test(text)) for (const m of new Map([...text.matchAll(/\.on\(\s*(['"`])([\w:-]+)\1/g)].map((m) => [m[2], m])).values()) { const n = m[2]; if (!found.some((f) => f.ears.includes(n)) || sent().has(n) || new RegExp(`emit\\(\\s*['"\`]${safe(n)}['"\`]`).test(text) || quoted(n) > (text.match(new RegExp(`\\.on\\(\\s*['"\`]${safe(n)}['"\`]`, 'g')) ?? []).length) continue; out.push([`${place(code, new RegExp(`\\.on\\(\\s*['"\`]${safe(n)}['"\`]`))} listens to "${n}", which nobody sends.`, `Send it with g.emit('${n}', …) where it happens, or listen to an event of the engine: ./geco docs EntityEvent.`]) }
+  return out
+}
+
+// ---- memory ----
+/** Rounds of a game one after the other, and what was there when each began. Gives what __gecoRound counts, with the megabytes of the page's own memory. */
+export async function playRounds(s, scene, params, many = 6) {
+  const cdp = await s.ctx.newCDPSession(s.page), out = []
+  for (let i = 0; i < many; i++) {
+    const r = await s.pilot(`async (t) => { window.__round = await window.__gecoRound(${JSON.stringify(scene)}, ${JSON.stringify(params)}, ${i}) }`, { limit: 60 }); if (r.error) return { out, error: r.error }
+    await cdp.send('HeapProfiler.collectGarbage').catch(() => {}); const { usedSize } = await cdp.send('Runtime.getHeapUsage').catch(() => ({ usedSize: 0 })); out.push({ ...await s.page.evaluate(() => window.__round), heap: usedSize / 1e6 })
+  } return { out }
+}
+/** Does it grow with every one of the last four rounds? Then it will not stop. */
+const climbs = (l, least = 1) => l.length > 4 && l.slice(-5).every((v, i, a) => !i || v - a[i - 1] >= least)
+/** What every round leaves behind. b: the build, to tell where in the game's code a listener comes from. */
+export function grows(rounds, b) {
+  const out = [], row = (f) => rounds.map((r) => f(r) ?? 0), say = (l) => l.map((v) => Math.round(v * 10) / 10).join(', ')
+  // Listeners: where they were given, in the game's own code.
+  const where = (stack) => { if (!b?.map) return ''; for (const l of stack.split('\n')) { const m = /\.html[^:\s]*:(\d+):(\d+)\)?$/.exec(l), at = m && findPlace(readMap(b.map, true), +m[1] - 1 - b.lineOffset, +m[2]), f = at && path.resolve(b.cwd, at[0]); if (f && b.mine(f)) return `${path.relative(process.cwd(), f)}:${at[1]}` } return '' }
+  const ears = new Map(); for (const e of rounds.at(-1)?.ears ?? []) { const at = where(e.stack); if (at) ears.set(`${e.what} (${at})`, e) } const count = (k) => row((r) => r.ears.filter((e) => `${e.what} (${where(e.stack)})` === k).length), more = [...ears.keys()].filter((k) => climbs(count(k)))
+  if (more.length) out.push([`Every round adds ${list(more, 3)}, and none is taken away: in the tenth round each key counts ten times.`, 'Add it once, outside play, or take it away when the scene ends: g.onEnd(() => removeEventListener(…)).'])
+  const kinds = Object.keys(rounds.at(-1)?.page ?? {}).filter((k) => climbs(row((r) => r.page[k]))); if (kinds.length) out.push([`Every round leaves ${list(kinds, 3)} behind on the page (${say(row((r) => r.page[kinds[0]]))} in ${rounds.length} rounds).`, 'Put it on the display with g.hud.html(…), which ends with the scene, or take it away in g.onEnd(() => el.remove()).'])
+  const cards = ['shapes', 'pictures'].filter((k) => climbs(row((r) => r[k]))); if (cards.length) out.push([`The graphics card keeps more with every round: ${cards.map((k) => `${k} ${say(row((r) => r[k]))}`).join('; ')}.`, 'Make models, geometries and pictures that every round needs once, outside play, or call dispose() in g.onEnd(() => …).'])
+  // The first rounds fill what is kept for good, each with less than the one before; what piles up does not slow down.
+  const heap = row((r) => r.heap); if (!more.length && !kinds.length && climbs(heap, 1.5) && heap.at(-1) - heap.at(-3) > 0.6 * (heap.at(-3) - heap.at(-5))) out.push([`The game keeps more memory with every round: ${heap.map((v) => v.toFixed(0)).join(', ')} MB.`, 'Something outside play holds on to the old round: a list that is never emptied, a listener that knows the old hero. Empty it in g.onEnd(() => …).'])
+  return out
+}

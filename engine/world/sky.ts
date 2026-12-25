@@ -224,6 +224,7 @@ export class Sky {
     if (r.quality.name !== this.quality) { this.heavens.root.removeFromParent(); this.ready(); g.scene.add(this.heavens.root); this.extras(this.o, true); this.fresh = true }
     const all = this.fresh, moving = all || this.t < 1 || this.paintedLook !== r.lookName || Math.abs(now.hour - this.paintedHour) > 0.002; this.fresh = false
     if (all) r.pipeline.cut(); if (moving) this.paint()
+    if (all && out > 0 && !this.spaced) this.bakery.dusk()
     set(u.uHi, this.mood.hi); set(u.uLo, this.mood.lo); this.clouds(dt, all)
     u.uAir.value.set(this.mood.glowP, this.shown ? out * (1 - s.picture) : 0, 1.1 * Math.sqrt(this.mood.fog * Math.max(0.2, s.haze)), this.mood.night * (1 - s.picture))
     if (moving || this.coming) { this.bakery.paintAir(); PICTURES.airMap.value = this.bakery.air }
@@ -233,6 +234,7 @@ export class Sky {
     this.offset.x += x * k * dt * 0.012; this.offset.z += z * k * dt * 0.012; G.gCloudShift.value.x -= x * Math.min(2, k) * dt * 0.016; G.gCloudShift.value.y -= z * Math.min(2, k) * dt * 0.016
     const roofs = out > 0.5 && (r.quality.ao || now.wet + now.white + now.rain + now.snow > 0.02); G.gShade.value.y = r.quality.ao ? 0.72 : 0
     this.view.frame(dt, { rain: now.rain, snow: now.snow, ash: s.w.ash * out, dust: s.w.dust * out, mist: smooth(4, 12, s.w.haze) * 0.7 * out }, roofs)
+    r.pipeline.air.murk.set(0.03 * smooth(4, 10, s.w.haze) * out, 0.16) // fog drifts in banks
     if (this.look) for (const x of r.rigs) if (x.three.far === 1200) { x.three.far = 6000; x.three.near = 0.25; x.three.updateProjectionMatrix() } // nothing hides what is far away
     this.deep.frame(dt, r.rigs[0].three, Math.max(s.space, s.picture))
     G.gCover.value.set(now.white * out, now.wet * out, s.w.shade * (1 - smooth(0.6, 1, this.mood.night)) * out, 0.0042)
@@ -303,7 +305,7 @@ export class Sky {
   }
   /** @internal */ stop() {
     if (!this.live) return; this.live = false; for (const x of this.g.render.rigs) if (x.three.far === 6000 && x.three.near === 0.25) { x.three.far = 1200; x.three.near = 0.1; x.three.updateProjectionMatrix() } this.view.dispose(); this.view = new WeatherView(this.g); this.heavens.root.removeFromParent(); this.deep.dispose(); this.coming = undefined
-    this.g.render.pipeline.room = 0; const G = GLOBALS; G.gFog.value.set(0, 0.008, 0, 0); G.gFogMix.value.z = 0; G.gCover.value.set(0, 0, 0, 0.0042); G.gRain.value = 0
+    this.g.render.pipeline.room = 0; this.g.render.pipeline.air.murk.x = 0; const G = GLOBALS; G.gFog.value.set(0, 0.008, 0, 0); G.gFogMix.value.z = 0; G.gCover.value.set(0, 0, 0, 0.0042); G.gRain.value = 0
   }
 }
 

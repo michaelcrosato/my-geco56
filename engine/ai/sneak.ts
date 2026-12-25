@@ -31,7 +31,7 @@ function risk(g: Game, p: Vector3, all: Brain[], from: number, to: number, lit =
   for (const b of all) for (let i = 0; i <= n; i++) {
     later(b, Math.max(0, from + (to - from) * i / n), _l); const x = p.x - _l.x, z = p.z - _l.z, d = Math.hypot(x, z), far = b.o.sight * b.senses.wary * (b.o.shadows ? byLight(lit) * low : 1.1); if (d < 2.2) { most = 1; continue }
     if (d > far || Math.abs(angleTo(_l.yaw, yawOf(x, z))) > b.o.fov / 2 * 1.15 + _l.wide || Math.abs(p.y - b.e.pos.y) > 6) continue
-    if (g.physics.clear(_a.set(_l.x, b.e.pos.y + ((b.e as any).eye ?? 1.5), _l.z), _b.set(p.x, p.y + 0.7, p.z), NOBODY)) most = Math.max(most, 1.15 - d / far)
+    if (g.physics.clear(_a.set(_l.x, b.e.pos.y + ((b.e as any).eye ?? 1.5), _l.z), _b.set(p.x, p.y + 0.7, p.z), NOBODY)) most = Math.max(most, 1.15 - d / (far * g.mist.clear(_a, _b) + 1e-3))
   } return most
 }
 /** What a way costs: its length, the light on it and how near it comes to where they walk. */

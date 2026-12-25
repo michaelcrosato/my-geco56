@@ -44,14 +44,15 @@ export class Senses {
 
   /** Seconds since it last saw the target. */
   get unseen() { return this.g.time - this.seenAt }
-  /** Could it see this entity now? Looks at distance, angle and what stands between. */
+  /** Could it see this entity now? Looks at distance, angle, fog and what stands between. */
   canSee(t: any, range = this.s.sight): boolean {
     const e = this.e, dx = t.pos.x - e.pos.x, dz = t.pos.z - e.pos.z, d = Math.hypot(dx, dz); if (this.shut || d > range || t.alive === false || t.hidden === true || t.hiding) return false
     const off = Math.abs(angleTo(e.yaw, yawOf(dx, dz))), half = this.level === 'alert' ? Math.PI : this.s.fov / 2, close = 1.3 + (t.crouching ? 0 : 0.7)
     if (d > close && (off > half * 1.35 || (off > half && d > range * 0.45))) return false
     // Its chest first, then its head: half hidden behind a crate is still seen.
-    const P = this.g.physics; eyes(e, _a); eyes(t, _b); const h = _b.y - t.pos.y
-    _v.set(_b.x, t.pos.y + h * 0.6, _b.z); return P.clear(_a, _v, NOBODY) || P.clear(_a, _b, NOBODY)
+    const P = this.g.physics; eyes(e, _a); eyes(t, _b); const h = _b.y - t.pos.y; _v.set(_b.x, t.pos.y + h * 0.6, _b.z)
+    // Through fog it sees as much less far as less gets through.
+    if (d > range * this.g.mist.clear(_a, _v)) return false; return P.clear(_a, _v, NOBODY) || P.clear(_a, _b, NOBODY)
   }
   /** How well it sees somebody at this moment: 0 not at all, 1 plainly. Those with shadows see people in the light from afar and people in the dark only close by. */
   view(t: any): number {
@@ -61,7 +62,7 @@ export class Senses {
     const off = Math.abs(angleTo(e.yaw + this.turned, yawOf(dx, dz))), half = Math.min(Math.PI, S.fov / 2 * (this.level === 'alert' ? 1.5 : 1)); if (off > half * 1.25) return 0
     // The corner of the eye sees less.
     let far = S.sight * hot * (off > half ? 0.35 : 1 - 0.4 * clamp((off / half - 0.6) / 0.4)) * openness(this.g, t); if (d > far) return 0
-    const P = this.g.physics; eyes(e, _a); eyes(t, _b); const h = _b.y - t.pos.y; _v.set(_b.x, t.pos.y + h * 0.6, _b.z)
+    const P = this.g.physics; eyes(e, _a); eyes(t, _b); const h = _b.y - t.pos.y; _v.set(_b.x, t.pos.y + h * 0.6, _b.z); far *= this.g.mist.clear(_a, _v); if (d > far) return 0
     if (!P.clear(_a, _v, NOBODY)) { far *= 0.6; if (d > far || !P.clear(_a, _b, NOBODY)) return 0 } // only its head shows
     return clamp(1.12 - d / far, 0.1, 1)
   }

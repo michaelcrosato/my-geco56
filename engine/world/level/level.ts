@@ -9,6 +9,7 @@ import { Body, GROUPS } from '../../physics/physics'
 import { Common } from '../../gpu/common'
 import { GLOBALS, PICTURES, setColor } from '../../gpu/globals'
 import type { Sheet } from '../../gpu/pictures'
+import { DUST } from '../../render/air'
 import { LOOKS } from '../../render/looks'
 import { boxGeometry } from '../props'
 import type { MaterialLike } from '../../render/materials'
@@ -38,6 +39,7 @@ import { LevelThing, namedLike } from './things'
 import TOPS from './tops.json'
 import { addFixture, FIXTURES, type LampOptions } from './fixtures'
 import { landOf, siteOf } from './land'
+import { Mist, mistsOf } from '../mist'
 import { decay } from './grim'
 import { THEMES } from './themes'
 import { ANYWHERE, FINISH } from './finish'
@@ -66,6 +68,8 @@ export interface LevelMapOptions {
   blood?: number
   /** Mould in corners and damp places, 0 to 1. Default 0. */
   mould?: number
+  /** Fog on the floors: 0.2 round the ankles, 0.5 up to the knees, 1 up to the hips. Default 0. Change it later with level.mist. */
+  mist?: number
   /** Metres per cell. The style decides unless you do. */
   cell?: number
   /** Metres from floor to ceiling. */
@@ -142,7 +146,7 @@ export class Level {
   constructor(readonly g: Game, map: MapText, readonly o: LevelMapOptions) {
     const S0 = surfacesOf(g), style = this.style = pickNamed(STYLES, o.style ?? 'dungeon', 'style', 'g.level'), t0 = performance.now(), T = (name: string) => { const t = performance.now(); this.ms[name] = Math.round(t - last); last = t }; let last = t0
     const lack = [style.skin.floor, style.skin.wall[0].s].find((x) => !S0.has(x)); if (lack) fail(`g.level: the style '${o.style ?? 'dungeon'}' is not in this build.`, `The build packs the styles it finds in quotes in your code. Write g.level(map, { style: '${o.style ?? 'dungeon'}' }), or list the styles you choose from: const STYLES = ['${o.style ?? 'dungeon'}', …].`)
-    this.seed = o.seed ?? g.seed; this.wear = clamp(o.wear ?? (style as Style).wear ?? 0); for (const [n, v] of Object.entries({ wear: o.wear, blood: o.blood, mould: o.mould })) if (v !== undefined && !(v >= 0 && v <= 1)) fail(`g.level: ${n} is ${v}.`, `${n} goes from 0 (none) to 1 (as bad as it gets).`); const S = S0, k = this.skin = this.age(this.reskin(style.skin)), C = this.cell = k.cell, legend = o.legend ?? {}, asked = o.rooms ?? {}, themes: Record<string, string> = Object.fromEntries(Object.entries(asked).map(([l, t]) => [l, typeof t === 'object' && t ? (check(t, 'LevelRoomOptions', `g.level rooms.${l}`), t.theme) : t as string])); if (Array.isArray(asked)) fail('g.level rooms: needs a letter for each room, not a list.', "Write a letter anywhere inside the room on the map and say what it is for: rooms: { L: 'library' }.")
+    this.seed = o.seed ?? g.seed; this.wear = clamp(o.wear ?? (style as Style).wear ?? 0); for (const [n, v] of Object.entries({ wear: o.wear, blood: o.blood, mould: o.mould, mist: o.mist })) if (v !== undefined && !(v >= 0 && v <= 1)) fail(`g.level: ${n} is ${v}.`, `${n} goes from 0 (none) to 1 (as bad as it gets).`); const S = S0, k = this.skin = this.age(this.reskin(style.skin)), C = this.cell = k.cell, legend = o.legend ?? {}, asked = o.rooms ?? {}, themes: Record<string, string> = Object.fromEntries(Object.entries(asked).map(([l, t]) => [l, typeof t === 'object' && t ? (check(t, 'LevelRoomOptions', `g.level rooms.${l}`), t.theme) : t as string])); if (Array.isArray(asked)) fail('g.level rooms: needs a letter for each room, not a list.', "Write a letter anywhere inside the room on the map and say what it is for: rooms: { L: 'library' }.")
     for (const l of [...Object.keys(legend), ...Object.keys(themes), ...Object.keys(o.has ?? {})]) if ([...l].length !== 1) fail(`g.level: "${l}" in the legend is not a single letter.`, `Use one character per meaning, such as { ${l[0]?.toUpperCase() ?? 'A'}: … }.`)
     for (const [l, t] of Object.entries(themes)) if (!THEMES[t]) fail(`g.level: rooms.${l}: there is no kind of room called "${t}".`, suggest(t, [...Object.keys(style.rooms ?? {}), ...ANYWHERE]) || `This style has: ${Object.keys(style.rooms ?? {}).join(', ')}. Every realistic style can have: ${ANYWHERE.join(', ')}.`)
     const rows = rowsOf(map), how: Parameters<typeof readMap>[1] = { cell: C, rise: k.tall + 0.35, at: this.origin, known: (ch) => ch in legend ? legend[ch] && typeof legend[ch] === 'object' && legend[ch].door ? 'door' : 'floor' : ch in themes || ch in (o.has ?? {}) ? 'floor' : undefined, closed: !style.outdoors, town: !!style.town }; if (o.at !== undefined || landOf(g)) { const q = landOf(g) ? readMap(rows, how) : undefined; this.origin.copy(siteOf(g, o.at, q ? Math.hypot(q.cols, q.rows) * C / 2 + 0.5 : 1, 'g.level at')) }
@@ -154,6 +158,15 @@ export class Level {
     this.glaze(); this.lightUp(roofed); T('light')
     this.stills.finish(); this.glow.finish(this.stills.root); g.scene.add(this.stills.root); T('batches'); this.mood(); this.reflect(); T('reflections'); this.ms.all = Math.round(performance.now() - t0)
     for (const c of this.read.marks) if (c.ch in legend) this.spawn(c, legend[c.ch])
+    if (o.mist) this.mist = o.mist
+  }
+  private fog: Mist[] = []; private foggy = 0
+  /** Fog on its floors, 0 to 1: g.tween(level, { mist: 0.6 }, 4) lets it come. */
+  get mist() { return this.foggy }
+  set mist(v: number) {
+    this.foggy = clamp(+v || 0); const { size: S, origin: O } = this
+    if (this.foggy && !this.fog.length) this.fog = this.read.storeys.map((s, i) => mistsOf(this.g).add(new Mist(this.g, 'floor', { at: new Vector3(O.x, O.y + i * this.shell.rise, O.z), size: [S.w + 1, 1, S.d + 1], drift: 0.3 }, 0, s.cells.filter((c) => c.kind === 'floor' || c.kind === 'door' || c.kind === 'arch').map((c) => c.pos))))
+    for (const m of this.fog) { m.size.y = 0.25 + 0.95 * this.foggy; m.density = this.foggy ? 0.6 + 0.8 * this.foggy : 0 }
   }
   // ---- asking ----
   /** Middle of a cell, on the floor. */
@@ -453,7 +466,7 @@ export class Level {
   /** @internal Only one place at a time lights the shaders: the one nearest to the camera. */ frame(active = true, dt = 0) {
     const { g } = this, cam = g.render.rigs[0].three, eye = cam.position; const high = eye.y > this.origin.y + this.size.h - 0.1; this.above = high && (!this.outdoors || !!this.within())
     const cams = g.render.rigs.map((r) => r.three), seen = this.above ? null : this.views(cams); this.stills.frame(cams.map((c) => c.position), this.above, seen, 60 / Math.max(10, cam.fov) * g.render.quality.view, this.changed); this.changed = false; this.veil(); const dark = this.dark; if (this.outdoors) for (const m of this.stills.lit) m.emissiveIntensity = m.userData.glow * (0.2 + 0.9 * dark); this.glow.shine.value = dark * this.power; if (!active) return; if (lit !== this) this.rule()
-    if (!this.outdoors) { this.air(dt); g.render.sunPower = 0; g.render.hemi.intensity = 0; if (this.env && PICTURES.envMap.value !== this.env) { PICTURES.envMap.value = this.env; GLOBALS.gEnv.value.y = this.steps; g.render.ambient = 1 } }
+    if (!this.outdoors) { this.air(dt); g.render.pipeline.dust = g.render.pipeline.air.dust = this.dusty ? 0.007 + 0.007 * this.wear : 0.002; g.render.sunPower = 0; g.render.hemi.intensity = 0; if (this.env && PICTURES.envMap.value !== this.env) { PICTURES.envMap.value = this.env; GLOBALS.gEnv.value.y = this.steps; g.render.ambient = 1 } }
     this.light.lampData(this.power, GLOBALS.gTime.value); this.glow.follow(); this.slice(cams, high, dt);
     const B = LV.body.value, most = { low: 2, medium: 4, high: 8, ultra: 8 }[g.render.quality.name] ?? 4, near: { e: any; d: number }[] = []; for (const e of g.entities as any[]) if (e.alive && e.mover && e.visible) { const d = e.pos.distanceToSquared(eye); if (d < 900) near.push({ e, d }) } near.sort((a, b) => a.d - b.d); const n = Math.min(most, near.length)
     for (let i = 0; i < n; i++) { const e = near[i].e, p = e._ob.position; B[i].set(p.x, p.y, p.z, e.radius) } LV.more.value.y = n; LV.much.value.x = 1; LV.much.value.y = this.light.strength(this.power) * this.shaded(dt); this.aged(); g.render.pipeline.dim = this.outdoors ? 1 : Math.min(1, this.power); if (this.outdoors) LV.more.value.w = dark; this.light.night = dark
@@ -468,8 +481,8 @@ export class Level {
   /** What is cut through shows a dark, even face. */
   private section() { const C = new Cutaway(this), c = toColor(this.style.mood.air, new Color()); C.fill.copy(c); this.stills.bare(); return C }
   /** Takes the whole place out of the world. */
-  remove() { if (this.gone) return; this.gone = true; for (const e of this.solid) e.remove(); for (const d of this.doors) d.remove(); for (const e of this.parked) e.remove(); for (const e of this.veiled) if (e.alive) e.model.visible = true; this.dispose() }
+  remove() { if (this.gone) return; this.gone = true; for (const m of this.fog) m.remove(0); for (const e of this.solid) e.remove(); for (const d of this.doors) d.remove(); for (const e of this.parked) e.remove(); for (const e of this.veiled) if (e.alive) e.model.visible = true; this.dispose() }
   /** @internal */ gone = false
-  /** @internal */ dispose() { this.cutter?.dispose(); if (lit === this) { lit = undefined; this.g.render.gpu.common = undefined } this.stills.dispose(); this.signs?.dispose(); this.glow.dispose(); this.light?.dispose(); if (this.env) { if (PICTURES.envMap.value === this.env) PICTURES.envMap.value = null; this.env.dispose() } }
+  /** @internal */ dispose() { this.g.render.pipeline.air.dust = DUST; this.cutter?.dispose(); if (lit === this) { lit = undefined; this.g.render.gpu.common = undefined } this.stills.dispose(); this.signs?.dispose(); this.glow.dispose(); this.light?.dispose(); if (this.env) { if (PICTURES.envMap.value === this.env) PICTURES.envMap.value = null; this.env.dispose() } }
 }
 const _v = new Vector3(), _p = new Vector3(), _c = new Color(), _shade = new Color()

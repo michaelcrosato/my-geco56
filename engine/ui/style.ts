@@ -432,7 +432,7 @@ const BASE = /* css */`
 .ui-how-spread .ui-how-card:has(small){grid-column:span 2}.ui-how-plain .ui-how-card .ui-art{display:none}
 .ui-goal.ui-done .ui-ic{color:var(--g-good)}.ui-goal.ui-done span{opacity:.6}
 .ui-hint{max-width:100%;padding:9u 20u;border-radius:calc(var(--g-round)*.7 + 5u);background:rgba(var(--g-shade),.72);font-size:20t;line-height:1.45;text-align:center;animation:ui-drop .3s var(--spring) both;transition:opacity .2s,background-color .2s}
-.ui-hint .ui-ic{color:var(--g-hot)}.ui-hint.ui-done{background:var(--g-good);color:#fff;--em:#fff;text-shadow:0 1u 2u rgba(0,0,0,.45)}.ui-hint.ui-out{opacity:0}
+.ui-hint .ui-ic{color:var(--g-hot)}.ui-hint small{margin-left:12u;font-size:.72em;font-weight:700;opacity:.72;white-space:nowrap}.ui-hint.ui-done{background:var(--g-good);color:#fff;--em:#fff;text-shadow:0 1u 2u rgba(0,0,0,.45)}.ui-hint.ui-out{opacity:0}
 .ui-short .ui-hint{font-size:17t;padding:6u 14u}
 /* Where there is hardly any room. */
 .ui-lean>.ui-strip span{display:none}.ui-lean>.ui-strip,.ui-lean>.ui-toast,.ui-lean>.ui-hint{font-size:14t!important;padding:4u 12u}.ui-lean>.ui-strip b{font-size:17t}.ui-toasts.ui-none{visibility:hidden}.ui-sub.ui-lean{font-size:max(13px,14t)!important;padding:4u 11u;line-height:1.25}

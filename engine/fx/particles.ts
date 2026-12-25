@@ -107,7 +107,7 @@ fn style(x: i32, y: i32) -> vec4f { return textureLoad(table, vec2i(x, y), 0); }
       let seen = mat3x3f(g.view[0].xyz, g.view[1].xyz, g.view[2].xyz) * ways; v.lamp = vec4f(lamps, v.lamp.w); v.red = vec4f(seen[0], w); v.green = vec4f(seen[1], sun); v.blue = vec4f(seen[2], 0);
     } else { v.color = vec4f(v.color.rgb * mix(vec3f(1), skyUnder((up + side) * 0.5, p) + (g.sunColor * sun + lamps) * 0.7, more.w), v.color.a); }
   }
-  if (g.fog.x > 0.0) { v.air = airAt(at, g.eye); } return v;
+  if (airThere()) { v.air = airAt(at, g.eye); } return v;
 }
 /// Ribs of a football-like cage, for energy shields: folds the ball into one of its 120 like corners.
 fn cage(on: vec3f) -> f32 { let n = vec3f(-0.5, -0.809017, 0.309017); var p = on; for (var i = 0; i < 5; i++) { p = vec3f(abs(p.xy), p.z); p -= 2.0 * min(0.0, dot(p, n)) * n; } return min(abs(acos(clamp(dot(p, vec3f(0, 0.35682, 0.93417)), -1.0, 1.0)) - 0.355), abs(p.y * 0.94) + 0.02); }

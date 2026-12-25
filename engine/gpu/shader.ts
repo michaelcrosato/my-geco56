@@ -43,15 +43,15 @@ export function hook<M extends Material>(m: M, h: Hook): M { const x = m as any;
 const copyMaterial = Material.prototype.copy
 Material.prototype.copy = function (this: any, from: any) { copyMaterial.call(this, from); if (from.hooks) this.hooks = [...from.hooks]; return this }
 
-export interface ShaderOptions { name: string; code: string; uniforms?: Uniforms; flags?: Flags; side?: number; transparent?: boolean; opacity?: number; blending?: number; blendSrc?: number; blendDst?: number; blendEquation?: number; blendSrcAlpha?: number; blendDstAlpha?: number; depthTest?: boolean; depthWrite?: boolean; depthFunc?: number; colorWrite?: boolean; premultipliedAlpha?: boolean; polygonOffset?: boolean; polygonOffsetFactor?: number; polygonOffsetUnits?: number; alphaToCoverage?: boolean; toneMapped?: boolean }
+export interface ShaderOptions { name: string; code: string; uniforms?: Uniforms; flags?: Flags; /** It reads the light of a level: within #if LEVEL it may #include shade and ask lv. */ common?: boolean; side?: number; transparent?: boolean; opacity?: number; blending?: number; blendSrc?: number; blendDst?: number; blendEquation?: number; blendSrcAlpha?: number; blendDstAlpha?: number; depthTest?: boolean; depthWrite?: boolean; depthFunc?: number; colorWrite?: boolean; premultipliedAlpha?: boolean; polygonOffset?: boolean; polygonOffsetFactor?: number; polygonOffsetUnits?: number; alphaToCoverage?: boolean; toneMapped?: boolean }
 /**
  * A material whose shader is all yours. The code is WGSL with struct In (attributes by name), struct Vary (what the corners hand on; clip is always in it),
  * a function marked @vertex and one marked @fragment. #include globals, object, air … brings parts of the engine's library.
  */
 export class Shader extends Material {
-  readonly isShader = true; code: string; uniforms: Uniforms; flags: Flags
-  constructor(o: ShaderOptions = { name: 'shader', code: '' }) { super(); this.type = 'Shader'; const { code, uniforms = {}, flags = {}, ...rest } = o; this.code = code; this.uniforms = uniforms; this.flags = flags; this.setValues(rest as any) }
-  override copy(from: this): this { super.copy(from); this.code = from.code; this.flags = { ...from.flags }; this.uniforms = Object.fromEntries(Object.entries(from.uniforms).map(([k, u]) => [k, { value: u.value?.clone && !u.value.isTexture ? u.value.clone() : Array.isArray(u.value) ? u.value.map((x: any) => x?.clone?.() ?? x) : u.value }])); return this }
+  readonly isShader = true; code: string; uniforms: Uniforms; flags: Flags; common: boolean
+  constructor(o: ShaderOptions = { name: 'shader', code: '' }) { super(); this.type = 'Shader'; const { code, uniforms = {}, flags = {}, common = false, ...rest } = o; this.code = code; this.uniforms = uniforms; this.flags = flags; this.common = common; this.setValues(rest as any) }
+  override copy(from: this): this { super.copy(from); this.code = from.code; this.common = from.common; this.flags = { ...from.flags }; this.uniforms = Object.fromEntries(Object.entries(from.uniforms).map(([k, u]) => [k, { value: u.value?.clone && !u.value.isTexture ? u.value.clone() : Array.isArray(u.value) ? u.value.map((x: any) => x?.clone?.() ?? x) : u.value }])); return this }
 }
 
 /** Which way a thing is drawn. skin: only its depth, once more after all that is late: see Pipeline.render(). */
@@ -86,7 +86,7 @@ export class Dress {
   readonly own: boolean; private readonly lit: boolean; private common?: Common; group!: GPUBindGroup; layout!: GPUBindGroupLayout; /** Drawn after all that is solid. */ late = false
   private sig = NaN; private version = -1; private frame = -1; private block!: Block; private buffer?: GPUBuffer; private values: Uniforms = {}; private pics: { name: string; u: { value: any }; stamp: number; type: string; soft: boolean }[] = []; private decl = ''; private flags: Flags = {}; private programs = new Map<string, Program>()
   constructor(readonly m: Material, readonly gpu: Gpu) {
-    const x = m as any; this.own = !!x.isShader; this.lit = LIT.test(m.type)
+    const x = m as any; this.own = !!x.isShader; this.lit = LIT.test(m.type) || !!x.common
     if (!this.own && !KNOWN.test(m.type)) fail(`The material "${m.name || m.type}" (${m.type}) cannot be drawn: this engine draws with WebGPU, whose shaders are written in WGSL.`, 'Use MeshStandardMaterial and its relatives, change one with hook(material, { surface: `s.glow = …;` }), or write your own with new Shader({ name, code }). See: ./geco docs shaders')
     if (Object.hasOwn(m, 'onBeforeCompile')) report(new Error(`The material "${m.name || m.type}" has onBeforeCompile, which only WebGL knew.\n  Fix: write the change in WGSL: hook(material, { surface: \`s.albedo *= 0.5;\` }). See: ./geco docs shaders`))
     m.addEventListener('dispose', this.gone)

@@ -20,6 +20,13 @@ test('a game draws the same with WebGL2 where a browser has no WebGPU: lamps, sh
   for (const webgl of [false, true]) { const s = await play(code, { ...SMALL, imports: 'hook', tool: { webgl } }); await s.run(0.3); assert.equal(await s.eval((g) => g.render.gpu.card.kind), webgl ? 'webgl2' : 'webgpu'); out.push(await looks(s)); assert.deepEqual([...await s.errors(true), ...s.complaints], []); await s.close() }
   assert.ok(out[0].mean > 10 && apart(...out) < 1.5, `mean ${out[0].mean} and ${out[1].mean}, apart ${apart(...out)}`); assert.deepEqual([out[1].info.calls, out[1].info.triangles], [out[0].info.calls, out[0].info.triangles])
 })
+test('a see-through thing throws a shadow if it is told to, the panes of something solid do not', async () => {
+  const s = await play(`g.sky({ time: 'noon', weather: 'clear' }); g.plane({ size: 30, mat: '#999999' }); g.render.pipeline.post.grain = 0; g.camera.look([0, 9, -0.1], [0, 0, 0], 40); const glass = () => new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.1, side: 2 }), panes = new THREE.PlaneGeometry(1, 1); panes.addGroup(0, 6, 1)
+    g.state.flat = [[2, true, glass()], [0, false, glass()], [-2, true, [new THREE.MeshStandardMaterial(), glass()], panes]].map(([x, own, mat, geo]: any) => { const m = new THREE.Mesh(geo ?? new THREE.PlaneGeometry(1, 1), mat); m.rotation.x = -Math.PI / 2; m.castShadow = own; m.position.x = x; g.scene.add(m); return m })`, SMALL)
+  await s.run(0.1); await s.eval((g) => { const d = g.render.sun.position; for (const m of g.state.flat) m.position.set(m.position.x + d.x / d.y * 30, 30, d.z / d.y * 30) }); await s.run(0.1) // high above the eye: only their shadows lie in the picture
+  const [told, not, pane, free] = await s.eval(async (g) => { const { w, h, data } = await g.render.pixels(); return [2, 0, -2, 1].map((x) => { const q = g.render.toScreen(g.camera.three.position.clone().set(x, 0, 0)); return data[(Math.floor(q.y / g.render.height * h) * w + Math.floor(q.x / g.render.width * w)) * 4 + 1] }) })
+  assert.ok(told < free - 25, `in its shadow ${told}, beside it ${free}`); assert.ok(Math.abs(not - free) < 12 && Math.abs(pane - free) < 12, JSON.stringify({ told, not, pane, free })); assert.deepEqual([...await s.errors(true), ...s.complaints], []); await s.close()
+})
 for (const webgl of [false, true]) test(`the picture comes back when the graphics card is lost (${webgl ? 'WebGL2' : 'WebGPU'})`, async () => {
   const s = await play(`g.sky({ time: 'afternoon' }); g.plane({ size: 30, mat: 'brick_old' }); ${STILL}; g.box({ pos: [0, 0.5, 0], mat: '#cc3322' })
     const t = g.render.paint('stripes', 64, 'fn paint(uv: vec2f, px: vec2f) -> vec4f { return vec4f(step(0.5, fract(uv.x * 4.0)), 0.6, 0.2, 1); }'); g.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ map: t })), { pos: [1.6, 0.5, 0] })`, { ...SMALL, tool: { webgl } })
@@ -90,6 +97,10 @@ test('props and sculpted models can be prepared too, although batches draw them'
     const s = await play(`g.box({ pos: [0, 0.5, 4], size: 1 }); g.camera.look([0, 2, -6], [0, 1, 0]); const urn = g.model((m) => { m.paint('gold'); m.ball(0.4).at(0, 0.4) }); g.state.make = () => { urn.put({ pos: [0, 0], tag: 'late' }); g.prop('barrel', { pos: [2, 0], tag: 'late' }) }; ${ready ? 'g.prepare(g.state.make)' : ''}`)
     await s.run(1.5); assert.equal(await s.eval((g) => g.count('late')), 0); await s.eval((g) => { g.state.make() }); await s.run(0.1); late.push(await s.eval((g) => g.render.info.late.length)); assert.deepEqual(await s.errors(true), []); await s.close()
   } assert.ok(late[0] > 0, 'unprepared they are named'); assert.equal(late[1], 0)
+})
+test('ready shapes in a plain colour, such as shots and loot, may come at any moment without coming late', async () => {
+  const s = await play(`g.sky(); g.camera.look([0, 2, -6], [0, 1, 0])`); await s.run(1.5); await s.eval((g) => { g.box({ pos: [0, 1, 0], mat: '#ff4444' }); g.ball({ pos: [1, 1, 0], mat: 'gold' }); for (const [i, shape] of ['coin', 'gem', 'heart', 'star', 'orb', 'key', 'crystal'].entries()) g.pickup({ shape, pos: [i - 3, 2, 0], get() {} }) })
+  await s.run(0.1); assert.deepEqual(await s.eval((g) => g.render.info.late), []); assert.deepEqual(await s.errors(true), []); await s.close()
 })
 test('own things throw shadows, unless their maker has thought of that', async () => {
   const s = await play(`const box = (m: any) => new THREE.Mesh(new THREE.BoxGeometry(), m), lit = () => new THREE.MeshStandardMaterial(), two = new THREE.Group().add(box(lit()), box(lit())); two.children[0].castShadow = true

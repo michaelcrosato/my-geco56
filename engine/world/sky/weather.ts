@@ -106,7 +106,7 @@ fn tumble(a: vec3f) -> mat3x3f { let s = sin(a); let c = cos(a); return mat3x3f(
 const TINTS: Record<Kind, string> = {
   rain: 'col *= day * 1.25 + sun * 0.12; a *= 0.42;', splash: 'col *= day * 1.4 + sun * 0.15; a *= 0.7;',
   snow: 'col *= day * 1.5 + sun * 0.5;', snowflakes: 'col *= day * 1.5 + sun * 0.5;', grit: 'col *= day * 1.2 + sun * 0.3; a *= 0.75;', ash: 'col *= day * 1.3 + sun * 0.4; if (seed.x > 0.965) { col = vec3f(5, 1.3, 0.25) * (0.6 + 0.4 * sin(t * 9.0 + seed.y * 90.0)); }',
-  sheet: 'col = air.rgb * (1.0 + 0.16 * seed.y); a *= 0.42;',
+  sheet: 'col = hazeAt(p, g.eye).rgb * (1.0 + 0.16 * seed.y); a *= 0.42;',
   dust: 'let ph = pow(max(dot(to / dist, g.sunDir), 0.0), 5.0); col *= sun * (0.10 + 1.5 * ph) + day * 0.12; a *= 0.75 + 0.25 * sin(t * 1.3 + seed.x * 70.0);',
   pollen: 'let ph = pow(max(dot(to / dist, g.sunDir), 0.0), 3.0); col *= sun * (0.3 + 1.2 * ph) + day * 0.35;',
   fireflies: 'a *= smoothstep(0.1, 0.9, sin(t * (0.8 + 1.3 * seed.w) + seed.x * 90.0)); col *= 2.6;', spores: 'col *= 1.1 * (0.65 + 0.35 * sin(t * 1.7 + seed.x * 80.0));',

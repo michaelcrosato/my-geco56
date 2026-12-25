@@ -79,7 +79,7 @@ struct Vary {
   v.kind = u32(in.r3.y + 0.5); var z = dot(p - g.eye, g.look); if (v.kind == 3u) { let k = 1.0 - 0.07 / max(z, 0.2); p = g.eye + (p - g.eye) * k; z *= k; }
   v.clip = g.viewProj * vec4f(p, 1); v.on = vec4f(in.r3.x, in.r1.w, in.r3.zw); v.light = vec4f(1, 1, 1, z);
   if (v.kind == 2u || v.kind == 3u || v.kind == 7u) { var ways: mat3x3f; let lamps = lampsOn(p, 0.5, v.clip, z, &ways); v.light = vec4f(skyUnder((skyOn(vec3f(0, 1, 0)) + skyOn(vec3f(0, -1, 0))) * 0.5, p) + g.sunColor * (sunOn(p, z) * 0.6) + lamps * 0.7, z); }
-  if (g.fog.x > 0.0) { v.air = airAt(p, g.eye); } return v;
+  if (airThere()) { v.air = airAt(p, g.eye); } return v;
 }
 @fragment fn paint(v: Vary) -> @location(0) vec4f {
   let u = v.on.x; let t = v.on.y; let power = v.on.z; let far = v.on.w; let a = abs(u); let hot = v.color.rgb; let white = vec3f(1); var c: vec3f; var al: f32; var add = 0.85;
