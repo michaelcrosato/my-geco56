@@ -85,7 +85,7 @@ class Lead {
     if (!G) return; const me = (who.find((p) => p.entity?.alive) ?? who[0]).entity, mine = me && root(me)
     if ((this.wait -= dt) <= 0) { this.wait = G.asks ? 0 : 0.12; this.choose(G, mine) } const to = this.to, { look } = this; if (!look) return
     // What one steers or carries oneself needs no sign.
-    const own = to instanceof Entity && mine && root(to) === mine, off = !to || own || g.over || this.bare || !!(g as any).filming || G.quest && this.hud.rests, spot = to && (to instanceof Entity ? seenAt(to) : to); if (spot) this.at.copy(spot)
+    const own = to instanceof Entity && mine && root(to) === mine, off = !to || own || g.over || this.bare || !!(g as any).filming || G.quest && this.hud.rests && g.ui.grave /* in dark pictures it rests with its goal, else only the sign does */, spot = to && (to instanceof Entity ? seenAt(to) : to); if (spot) this.at.copy(spot)
     const r = to ? G.reach(to) : 1, from = mine?._ob.position, d = from && to ? Math.hypot(this.at.x - from.x, this.at.z - from.z) : Infinity, there = d < r && Math.abs(this.at.y - from!.y) < 3.5
     this.k = off ? damp(this.k, 0, 12, dt) : damp(this.k, there ? 0.3 : 1, 6, dt); look.k.value = this.k; if (!to || this.k < 0.01) { this.way = []; look.lay([]); return }
     const thing = to instanceof Entity, high = thing ? tallness(to) + 0.35 : 0; look.foot.copy(this.at).y += high; look.r.value = thing ? 0.4 : clamp(r * 0.24, 0.55, 1.3); look.tall.value = thing ? 5 : 8; look.beam = G.o.beam ?? g.render.lookName !== 'horror'

@@ -227,7 +227,7 @@ export class Missions {
   /** @internal Who comes back to life stands at the start of the newest one; after the last where the game itself had said, also if it has said so since. */
   home() { const S = this.g.state, at = this.all.at(-1)?.spot; if (S.$checkpoint !== this.set) this.was = S.$checkpoint; S.$checkpoint = this.set = at ?? this.was }
   /** @internal */ tick() {
-    const { g } = this; for (const r of [...this.all]) if (!g.over) { if (r.now?.on) r.now.tick() } else { if (!g.won && fallen(g) && r.o.retry !== false && r.o.death !== false && !(g as { challenge?: unknown }).challenge) warn(`The hero died in the mission "${r.name}", and the game ended the round with g.lose().`, 'A mission asks by itself whether to try again. Leave g.lose() out while one is on: if (!g.missions.now) g.lose().'); r.quit() }
+    const { g } = this; if (this.all.length) for (const r of [...this.all]) if (!g.over) { if (r.now?.on) r.now.tick() } else { if (!g.won && fallen(g) && r.o.retry !== false && r.o.death !== false && !(g as { challenge?: unknown }).challenge) warn(`The hero died in the mission "${r.name}", and the game ended the round with g.lose().`, 'A mission asks by itself whether to try again. Leave g.lose() out while one is on: if (!g.missions.now) g.lose().'); r.quit() }
   }
 }
 const wordOf = (g: Game, k: MissionWord): string => (g.ui.shell.o.words as Record<string, string> | undefined)?.[k] ?? WORDS[k]
