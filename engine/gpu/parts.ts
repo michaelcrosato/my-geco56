@@ -544,6 +544,9 @@ fn throughGaps(ray: vec3f) -> f32 {
 // ---- mirrors ----
 part('mirrors', /* wgsl */`
 #include globals, maths, air, before
+#if GL
+fn mirrored(at: vec3f, view: vec3f, n: vec3f, flat: vec3f, rough: f32, open: f32, px: vec2f) -> vec4f { return vec4f(0); }
+#else
 /// The light in the last picture around a small pixel, over a square of 2^level of them, and how much of that square is not sky (a). rgb is multiplied by it.
 fn squareSeen(at: vec2f, level: f32) -> vec4f {
   let all = vec2f(textureDimensions(sceneColor)); let size = smallSize(); let p = clamp(at, vec2f(0.5), size - 0.51); let l = clamp(level, 0.0, 5.0); let side = exp2(l); let there = saturate((size - p) / side + 0.5);
@@ -566,26 +569,26 @@ fn metAlong(at: vec3f, dir: vec3f, flat: vec3f, half: f32, free: f32) -> Met {
   // how thick it is, at u = 1: along its way, and as one over the distance to either side. But it does not dip into the surface that it leaves, which goes on to a horizon of its own
   let h = g.before * vec4f(dir - flat * dot(dir, flat), 0); let rim = dot((vec2f(h.x, -h.y) / max(h.w, 1e-6) * 0.25 + 0.25) * g.size - 0.25 - root, way) / dot(way, way); let thick = select(0.0, half * g.proj[1][1] * g.size.y * 0.25 / b.w * one, away);
   let rise = thick * (k0 - k1); let sink = select(min(rise, 0.7 * max(k0 / rim - k0 + k1, 0.0)), rise, h.w <= 0.0 || rim <= 0.0);
-  let below = i32(textureDimensions(sceneColor).y) / 2; var l = 1; var wait = 0; var hidden = 0.0;
+  let below = i32(textureDimensions(sceneColor).y) / 2; let per = 1.0 / way; let air = 0.25 * g.soft.w; var l = 1; var wait = 0; var hidden = 0.0;
   for (var i = 0; i < 32; i++) {
-    let p = root + way * u; let x = clamp(p.x, 1.0, size.x - 1.0); let room = select(vec2f(1), vec2f(0.5, 2) * f32(1 << u32(l)), l > 0); let c = floor(vec2f(x, p.y) / room); var out = ((c + step(vec2f(0), way)) * room - root) / way;
-    if (x != p.x) { out.x = (x - root.x) / way.x; if (out.x <= u) { out.x = 9.0; } } let next = min(min(out.x, out.y) + 0.02 * one, end); // beside the picture: until it comes in, if it does
-    let q = vec2i(c); let t = textureLoad(sceneColor, select(q, vec2i(q.x >> 1u, ((q.y << 1u) | (q.x & 1)) + (below >> u32(l))), l > 0), l); var lies = t.rgb; // how much nearer than the ground, farthest, nearest
-    if (l == 0) { let sky = t.a > g.nearFar.y * 0.98; lies = select(vec3f(1.0 / t.a, t.a, t.a), vec3f(0, 6e4, 6e4), sky) - vec3f(groundThere(c + 0.5), 0, 0); }
-    let k = vec2f(mix(k0, k1, u), mix(k0, k1, next)); let low = k - sink * vec2f(u, next); let near = 1.0 / max(k.x + rise * u, k.y + rise * next); let far = 1.0 / max(min(low.x, low.y), 1.7e-5);
-    if (lies.x < min(low.x - groundThere(p), low.y - groundThere(root + way * next)) + 1e-6 || far < lies.z) { hidden = 0.0; u = next; if (wait > 0) { wait--; } else { l = min(l + 1, 5); } } // before all there is in this room
-    else if (near > lies.y * 1.04 + 0.25 * g.soft.w) { // behind it all: what it meets there is hidden. Where it comes out from behind one thing and is behind another, it has met that on the way
-      if (hidden == 0.0) { hidden = lies.y; } else if (lies.y > hidden * 1.2 + 0.5 * g.soft.w) { if (l > 0) { l--; continue; } met.sure = 0.8 * free; met.over = 4.0; break; } u = next; l = min(l + 1, 5);
+    let p = root + way * u; let x = clamp(p.x, 1.0, size.x - 1.0); let s = f32(1 << u32(l)); let room = select(vec2f(1), vec2f(0.5, 2) * s, l > 0); let c = floor(vec2f(x, p.y) / room); var out = ((c + step(vec2f(0), way)) * room - root) * per;
+    if (x != p.x) { out.x = (x - root.x) * per.x; if (out.x <= u) { out.x = 9.0; } } let next = min(min(out.x, out.y) + 0.02 * one, end); // beside the picture: until it comes in, if it does
+    let q = vec2i(c); let t = textureLoad(sceneColor, select(q, vec2i(q.x >> 1u, ((q.y << 1u) | (q.x & 1)) + (below >> u32(l))), l > 0), l); var lies = t.rgb; // how much nearer than the ground, the farthest, the nearest
+    if (l == 0) { lies = vec3f(select(1.0 / t.a, 0.0, t.a > g.nearFar.y * 0.98)) - vec3f(groundThere(c + 0.5), 0, 0); }
+    let k = vec2f(mix(k0, k1, u), mix(k0, k1, next)); let low = k - sink * vec2f(u, next); let high = max(k.x + rise * u, k.y + rise * next);
+    if (lies.x < min(low.x - groundThere(p), low.y - groundThere(root + way * next)) + 1e-6 || min(low.x, low.y) > lies.z) { hidden = 0.0; u = next; if (wait > 0) { wait--; } else { l = min(l + 1, 5); } } // before all there is in this room
+    else if (high * (1.04 + air * lies.y) < lies.y) { // behind it all: what it meets there is hidden. Where it comes out from behind one thing and is behind another, it has met that on the way
+      if (hidden == 0.0) { hidden = lies.y; } else if (lies.y * (1.2 + 2.0 * air * hidden) < hidden) { if (l > 0) { l--; continue; } met.sure = 0.8 * free; met.over = 4.0; break; } u = next; l = min(l + 1, 5);
     } else {
-      let first = (k0 - 1.0 / lies.z) * falls; let last = (k0 - 1.0 / lies.y) * falls; let reach = thick * u; let small = l == 0 || room.y * one <= reach; // no closer than its own thickness
-      if (small && near > lies.z * 1.04 + 0.25 * g.soft.w) { u = next; } // it passes behind the nearest, and there is more
+      let first = (k0 - lies.z) * falls; let last = (k0 - lies.y) * falls; let reach = thick * u; let small = l == 0 || room.y * one <= reach; // no closer than its own thickness
+      if (small && high * (1.04 + air * lies.z) < lies.z) { u = next; } // it passes behind the nearest, and there is more
       else if (small || (away && last - first < max(1.5 * one, reach) && last > u - one)) { met.sure = 1.0; if (away) { u = clamp(first, u - reach, next + reach); } break; }
-      else { l--; wait = 1; if (away) { u = clamp((k0 - 1.0 / lies.z) / (k0 - k1 + sink), u, next); } } // nothing is nearer than the nearest
+      else { l--; wait = 1; if (away) { u = clamp((k0 - lies.z) / (k0 - k1 + sink), u, next); } } // nothing is nearer than the nearest
     }
     if (u >= end) { // it leaves the picture above or below. What stands at the rim goes on beyond it, one may guess, for a while
       if (end < 1.0 && away && hidden == 0.0) {
-        let e = vec2i(clamp(root + way * end, vec2f(0.5), size - 0.51) / vec2f(2, 8)); let zr = textureLoad(sceneColor, vec2i(e.x >> 1u, ((e.y << 1u) | (e.x & 1)) + (below >> 2u)), 2).b; let there = (k0 - 1.0 / zr) * falls;
-        if (zr < 5e4 && there < 1.0 && there > end) { met.over = (there - end) / one; met.sure = free * exp(-met.over * 4.0 / size.y); u = there; }
+        let e = vec2i(clamp(root + way * end, vec2f(0.5), size - 0.51) / vec2f(2, 8)); let kr = textureLoad(sceneColor, vec2i(e.x >> 1u, ((e.y << 1u) | (e.x & 1)) + (below >> 2u)), 2).b; let there = (k0 - kr) * falls;
+        if (kr > 0.0 && there < 1.0 && there > end) { met.over = (there - end) / one; met.sure = free * exp(-met.over * 4.0 / size.y); u = there; }
       } break;
     }
   }
@@ -618,6 +621,7 @@ fn mirrored(at: vec3f, view: vec3f, n: vec3f, flat: vec3f, rough: f32, open: f32
   }
   let x = m - dpdxFine(m) * (q.x - 0.5); return mix(m, x - dpdyFine(x) * (q.y - 0.5), share);
 }
+#endif
 `)
 
 // ---- what lies behind, for water, glass and effects ----

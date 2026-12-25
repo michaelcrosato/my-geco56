@@ -16,7 +16,7 @@ The sun suits a camera looking along +Z: it rises ahead on the right, passes beh
 |---|---|
 | `clear` `fair` `cloudy` | sun with few, some, many clouds and their moving shadows |
 | `overcast` `fog` | soft light, no hard shadows. Fog in one place: `g.mist` (page `looks`) |
-| `rain` `storm` | streaks, splashes, puddles that mirror the sky; storms add wind and lightning |
+| `rain` `storm` | streaks, splashes, wet ground and puddles that mirror signs, people and sky; storms add wind and lightning |
 | `snow` `blizzard` | flakes, and snow that settles on everything facing up: ground, roofs, tree crowns, grass |
 | `dust` `ash` | sand storm; grey fall with glowing specks |
 

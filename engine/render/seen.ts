@@ -3,7 +3,7 @@
 //           do to the light at each of these places (bounce.ts). All in one, because a shader may read only 16 pictures.
 //           Its smaller copies are squares of 4, 8, 16 … 128 pixels a side. Above, their light: the sky does not count, a says how much of a square is something else, and rgb is multiplied by it. Below,
 //           for rays that look for what a mirror shows (metAlong() in gpu/parts.ts), what lies in rooms four times as high as wide, for what the floor mirrors stands upright: by how much the nearest thing
-//           is nearer than the ground there, both as one over the distance, and the farthest and nearest metres, 60,000 for the sky.
+//           is nearer than the ground there, and how near the farthest and the nearest are. All as one over the metres, which changes evenly along a line on the screen; 0 is the sky.
 //  depth    the same metres to the millimetre, and which way each of these places faces (see facing()): for compute shaders.
 //  deep     the nearest and the farthest metres in every square of 2 by 2 pixels of the whole picture, and in its smaller copies of 4 by 4, 8 by 8 … What is farther than the farthest was hidden there.
 // Nothing of it exists before somebody asks: count pipeline.keeps.picture up (depth comes along) or pipeline.keeps.deep, and down again when done with it.
@@ -39,8 +39,9 @@ part('rooms', /* wgsl */`
 /// The rooms of a square of pixels are half as high and twice as many across as its squares: two rows of them lie one below the other, taking turns. Which one lies at a place, and where one lies.
 fn roomOf(q: vec2u) -> vec2u { return vec2u(q.x * 2u + (q.y & 1u), q.y >> 1u); }
 fn placeOf(r: vec2u) -> vec2u { return vec2u(r.x >> 1u, r.y * 2u + (r.x & 1u)); }
-/// What two of them hold together: the most by which something is nearer than the ground, the farthest and the nearest metres.
-fn joined(a: vec3f, b: vec3f) -> vec3f { return vec3f(max(a.x, b.x), max(a.y, b.y), min(a.z, b.z)); }
+/// What two of them hold together: the most by which something is nearer than the ground, the farthest and the nearest.
+fn joined(a: vec3f, b: vec3f) -> vec3f { return vec3f(max(a.x, b.x), min(a.y, b.y), max(a.z, b.z)); }
+const EMPTY = vec3f(-1e4, 1e4, 0);
 `)
 const TAKE = /* wgsl */`#include eyespace, before, rooms
 fn far(p: vec2i) -> f32 { return behindDepth((vec2f(p) + 0.5) * g.texel); }
@@ -53,20 +54,20 @@ var<workgroup> light: array<vec4f, 64>; var<workgroup> lies: array<vec3f, 64>;
     let x = select(eyeAt(uv + vec2f(e.x, 0), r) - at, at - eyeAt(uv - vec2f(e.x, 0), l), abs(l - z) < abs(r - z)); let y = select(eyeAt(uv - vec2f(0, e.y), t) - at, at - eyeAt(uv + vec2f(0, e.y), b), abs(b - z) < abs(t - z)); way = wayOf(normalize(cross(x, y)));
   }
   let c = max(sound(textureSampleLevel(scene, sceneS, (vec2f(id.xy) * 2.0 + 1.0) * g.texel, 0)).rgb, vec3f(0)); if (there) { textureStore(depth, id.xy, vec4f(z, way, 0, 0)); textureStore(picture, id.xy, vec4f(c, z)); }
-  light[one] = vec4f(c, 1) * select(0.0, 1.0, way >= 0.0); lies[one] = select(vec3f(-1e4, 0, 6e4), select(vec3f(0, 6e4, 6e4), vec3f(1.0 / z, z, z), way >= 0.0) - vec3f(groundThere(vec2f(id.xy) + 0.5), 0, 0), there); workgroupBarrier();
+  light[one] = vec4f(c, 1) * select(0.0, 1.0, way >= 0.0); lies[one] = select(EMPTY, vec3f(select(0.0, 1.0 / z, way >= 0.0)) - vec3f(groundThere(vec2f(id.xy) + 0.5), 0, 0), there); workgroupBarrier();
   for (var k = 0u; k < 2u; k++) { // squares of 2 by 2 of these pixels and rooms of 1 by 4, then 4 by 4 and 2 by 8
-    let n = 2u << k; let row = 8u / n; if (one >= row * row) { continue; } let q = vec2u(one % row, one / row); let r = roomOf(q); var sum = vec4f(0); var d = vec3f(-1e4, 0, 6e4);
+    let n = 2u << k; let row = 8u / n; if (one >= row * row) { continue; } let q = vec2u(one % row, one / row); let r = roomOf(q); var sum = vec4f(0); var d = EMPTY;
     for (var i = 0u; i < n * n; i++) { sum += light[(q.y * n + i / n) * 8u + q.x * n + i % n]; d = joined(d, lies[(((r.y * 4u) << k) + (i >> k)) * 8u + (r.x << k) + (i & k)]); } sum /= f32(n * n); let to = w.xy * row + q;
-    if (k == 0u) { textureStore(by2, to, sum); textureStore(by2, to + vec2u(0, textureDimensions(by2).y / 2u), vec4f(d, 0)); } else { textureStore(by4, to, sum); textureStore(by4, to + vec2u(0, textureDimensions(by4).y / 2u), vec4f(d, 0)); }
+    if (k == 0u) { textureStore(by2, to, sum); textureStore(by2, to + vec2u(0, textureDimensions(by2).y / 2u), vec4f(d, 1)); } else { textureStore(by4, to, sum); textureStore(by4, to + vec2u(0, textureDimensions(by4).y / 2u), vec4f(d, 1)); }
   }
 }`
 const BROADEN = /* wgsl */`#include rooms
 var<workgroup> light: array<vec4f, 256>; var<workgroup> lies: array<vec3f, 256>;
 struct Square { light: vec4f, lies: vec3f }
 /// n by n squares as one, and as many rooms.
-fn square(q: vec2u, n: u32) -> Square { let r = roomOf(q) * n; var s = Square(vec4f(0), vec3f(-1e4, 0, 6e4)); for (var i = 0u; i < n * n; i++) { let p = vec2u(i % n, i / n); let j = q * n + p; s.light += light[j.y * 16u + j.x]; if (n < 16u) { let k = placeOf(r + p); s.lies = joined(s.lies, lies[k.y * 16u + k.x]); } } s.light /= f32(n * n); return s; }
+fn square(q: vec2u, n: u32) -> Square { let r = roomOf(q) * n; var s = Square(vec4f(0), EMPTY); for (var i = 0u; i < n * n; i++) { let p = vec2u(i % n, i / n); let j = q * n + p; s.light += light[j.y * 16u + j.x]; if (n < 16u) { let k = placeOf(r + p); s.lies = joined(s.lies, lies[k.y * 16u + k.x]); } } s.light /= f32(n * n); return s; }
 @compute @workgroup_size(16, 16) fn broaden(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_index) one: u32, @builtin(workgroup_id) w: vec3u) {
-  let high = textureDimensions(finer).y / 2u; light[one] = textureLoad(finer, id.xy, 0); let d = textureLoad(finer, id.xy + vec2u(0, high), 0).rgb; lies[one] = select(d, vec3f(-1e4, 0, 6e4), d.z <= 0.0); workgroupBarrier(); // nobody writes where there is no picture
+  let high = textureDimensions(finer).y / 2u; light[one] = textureLoad(finer, id.xy, 0); let d = textureLoad(finer, id.xy + vec2u(0, high), 0); lies[one] = select(EMPTY, d.rgb, d.a > 0.0); workgroupBarrier(); // nobody has written beside the picture
   if (one < 64u) { let q = vec2u(one & 7u, one >> 3u); let s = square(q, 2u); textureStore(by8, w.xy * 8u + q, s.light); textureStore(by8, w.xy * 8u + q + vec2u(0, high / 2u), vec4f(s.lies, 0)); }
   if (one < 16u) { let q = vec2u(one & 3u, one >> 2u); let s = square(q, 4u); textureStore(by16, w.xy * 4u + q, s.light); textureStore(by16, w.xy * 4u + q + vec2u(0, high / 4u), vec4f(s.lies, 0)); }
   if (one < 4u) { let q = vec2u(one & 1u, one >> 1u); let s = square(q, 8u); textureStore(by32, w.xy * 2u + q, s.light); textureStore(by32, w.xy * 2u + q + vec2u(0, high / 8u), vec4f(s.lies, 0)); }
