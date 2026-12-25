@@ -146,16 +146,16 @@ export class Attract {
   private async ahead(s: Showing) {
     const { g } = this, { made, skip = 0 } = s.clip; for (const p of g.players) if (p.local && !p.bot) this.bot(s, p); s.reads = s.bots[0] ?? new Bot(g, g.player)
     const told = s.clip.play && this.follow(s), first = s.bots[0]?.player ?? g.player; for (const b of s.bots) void this.hands(s, b, b.player === first || b.player.input.isForced || b.player.entity && g.autopilot(b.player).busy ? told : undefined)
-    let from: Vector3 | undefined; const still = () => { const e = first.entity as Entity & { steers?: boolean } | undefined; if (!e) return !this.able(); from ??= e.pos.clone(); return !s.bots.some((b) => b.foe) && (e.steers === false || e.pos.distanceTo(from) < 2) }
+    let from: Vector3 | undefined; const still = () => { const e = first.entity as Entity & { steers?: boolean } | undefined; if (!e) return !this.sure(); from ??= e.pos.clone(); return !s.bots.some((b) => b.foe) && (e.steers === false || e.pos.distanceTo(from) < 2) }
     this.rushing = true; let t = performance.now(); for (let i = 0; i < (made ? 20 : skip) * HZ && this.showing === s && !this.moving && !this.next; i++) {
-      if (made && !still() && i > 1.5 * HZ || made && i > 8 * HZ && !g.filming && !g.ui.busy) break; if (g.ui.busy && i % 15 === 14) s.reads.answer(); if (g.paused) this.beat(); else await g._tick(); if (i % 3 === 2) g._frame(3 * STEP, 1, false)
+      if (made && !still() && i > 1.5 * HZ || made && i > 12 * HZ && !g.filming && !g.ui.busy) break; if (g.ui.busy && i % 15 === 14) s.reads.answer(); if (g.paused) this.beat(); else await g._tick(); if (i % 3 === 2) g._frame(3 * STEP, 1, false)
       if (performance.now() - t > 60) { await new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0) }); t = performance.now() } // somebody may want to end it meanwhile
     } this.rushing = false; if (this.showing !== s || this.moving || this.next) return
-    if (made && still() && !g.filming && !g.ui.busy) { this.made = []; s.done(); this.moving = true; g.go(this.home, {}, 0); return } // nothing here that the computer can play by itself: the title does not try again
+    if (made && still() && !this.sure() && !g.filming && !g.ui.busy) { this.made = []; s.done(); this.moving = true; g.go(this.home, {}, 0); return } // nothing here that the computer can play by itself: the title does not try again
     this.sign(s); this.film(s)
   }
-  /** Is there anything here that the computer can play? */
-  private able() { const { g } = this; return g.players.some((p) => p.think || p.entity) || !!g.rhythm?.now || builds(g) }
+  /** Is there anything here that the computer plays for certain? Of a hero alone one only knows once it has got somewhere. */
+  private sure() { const { g } = this; return g.players.some((p) => p.think || p.entity?.data.racer) || !!g.rhythm?.now || builds(g) }
   private bot(s: Showing, p: Player) { const b = new Bot(this.g, p, (n) => this.pass(n)); s.bots.push(b); return b }
   /** What the clip itself says. */
   private async follow(s: Showing) { try { await s.clip.play!(this.g, s.bots[0], ...s.bots.slice(1)) } catch (e) { if (this.showing === s) report(e, `attract clip '${s.clip.name}'`) } }
