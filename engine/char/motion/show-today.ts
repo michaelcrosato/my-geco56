@@ -3,6 +3,7 @@
 // The file goes when everybody is drawn by poser.ts.
 import { Quaternion, Vector3 } from 'three'
 import { angleTo, clamp, damp, smooth, toVec, yawOf, type Place } from '../../core/math'
+import type { Animator } from '../anim'
 import type { Character } from '../character'
 import { plantFeet, type FootState } from '../ik'
 import { Perch } from '../perch'
@@ -17,8 +18,8 @@ const AIMS = [0.35, 0.35, 0.3], TURNS = [0.2, 0.25, 0.55]
 const SQUASH: Record<string, (j: Jolt) => number> = { jump: () => 0.16, land: (j) => -clamp(j.from.y / 45, 0.04, 0.3), pound: () => -0.22, rise: () => -0.1 }
 
 export class ShowToday implements Look {
-  private mix = new Map<string, number>(); private still = new Map<string, number>(); private own?: Loops
-  private lean = 0; private pitch = 0; private squash = 0; private behind = 0; private ropeUp = new Vector3(0, 1, 0); private lookQ = { yaw: 0, pitch: 0 }; private perch?: Perch; private feet: FootState = { l: 0, r: 0, drop: 0, on: 0 }; private heard = 0; private turns = [new Quaternion(), new Quaternion(), new Quaternion()]
+  private mix = new Map<string, number>(); private still = new Map<string, number>(); private own?: Loops; private slots: Animator['base'] = []
+  private lean = 0; private pitch = 0; private squash = 0; private behind = 0; private ropeUp = new Vector3(0, 1, 0); private lookQ = { yaw: 0, pitch: 0 }; perch?: Perch; private feet: FootState = { l: 0, r: 0, drop: 0, on: 0 }; private heard = 0; private turns = [new Quaternion(), new Quaternion(), new Quaternion()]
   constructor(readonly c: Character) {}
   begin() { this.count(0); this.c.anim.pose() }
   /** The loops that show now: as today's rules have counted them, or counted here from what other rules did. None for somebody who is carried or frozen stiff. */
@@ -32,7 +33,7 @@ export class ShowToday implements Look {
     if (c.lifted > 9 && perch && perch.kind !== 'air' && !L.held) { target = this.still; target.clear(); target.set(perch.kind === 'hang' ? 'ledge_hang' : c.rest, 1) }
     let sum = 0; for (const k of target.keys()) if (!mix.has(k)) mix.set(k, 0)
     for (const [k, w] of mix) { const n = w + ((target.get(k) ?? 0) - w) * L.pull; if (n < 0.004 && !target.has(k)) mix.delete(k); else { mix.set(k, n); sum += n } }
-    const base = c.anim.base; base.length = 0; for (const [k, w] of mix) { const b = c._clip(c.opts.moves?.[k] ?? k); if (b) base.push({ clip: b, w: w / (sum || 1) }) }
+    const base = c.anim.base; let i = 0; for (const [k, w] of mix) { const b = c._clip(c.opts.moves?.[k] ?? k); if (!b) continue; const s = this.slots[i] ??= { clip: b, w: 0 }; s.clip = b; s.w = w / (sum || 1); base[i++] = s } base.length = i
   }
   place(dt: number) {
     const { c } = this, S = c.skills, P = c.pivot

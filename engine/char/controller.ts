@@ -36,7 +36,8 @@ export class Mover {
   /** Speed that carries it up this many metres. */
   rise(height: number) { return Math.sqrt(2 * this.g.physics.gravity * this.heavy * height) }
   /** Gravity for one step. held: the jump is still held, which makes the top of it a little rounder. */
-  fall(dt: number, held = false) { const v = this.e.vel, G = this.g.physics.gravity * this.heavy; v.y = Math.max(this.plane ? -26 : -45, v.y - G * (held && Math.abs(v.y) < 1.7 ? 0.6 : v.y < 0 ? 1.26 : 1) * dt) }
+  fall(dt: number, held = false) { const v = this.e.vel; v.y = Math.max(this.plane ? -26 : -45, v.y - this.pull(v.y, held) * dt) }
+  /** @internal m/s² downwards at this speed upwards. Whoever works out an arc ahead asks here too. */ pull(v: number, held: boolean) { return this.g.physics.gravity * this.heavy * (held && Math.abs(v) < 1.7 ? 0.6 : v < 0 ? 1.26 : 1) }
   /** May it stand on this or bump into it now? */
   private solid(o: Entity, feet: number) { const t = o.data.through; return t === undefined || (this.drop <= 0 && this.e.vel.y < 6 && feet >= o.pos.y + t - 0.14) }
 

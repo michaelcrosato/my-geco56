@@ -235,6 +235,7 @@ export class Character extends Entity {
   /** How hard it is to push aside. */ weight = 1
   /** Turns its head to a place or an entity. Pass nothing to look ahead again. */
   look(at?: Place) { this.watching = at }
+  /** @internal What it does while a game moves it by hand. */ get perch() { return this._look.perch }
   /** @internal */ _place(alpha: number) { super._place(alpha); this.pivot.position.y = this.mover.lift }
   /** @internal Metres to the camera. */ far = 0
   /** @internal draws it: often when close, rarely when far, never when out of sight */

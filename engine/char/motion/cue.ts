@@ -45,6 +45,11 @@ export class Note implements Cue {
   floor: Cue['floor'] = { host: undefined, out: xyz(1), push: xyz(), grade: 0 }; body = showing(); job?: Showing; plays: readonly Action[] = []; holds: Cue['holds'] = { handL: null, handR: null, footL: null, footR: null }; landing: Cue['landing'] = null; look?: V3
   /** To be put into job, landing and look. */ readonly hands = showing(); readonly end = { t: 0, y: 0, speed: 0 }; readonly eyes = xyz()
   constructor(readonly jolts: readonly Jolt[]) {}
+  /** Begins as the record before it was, so that rules write down only what changes. */
+  follow(b: Note) {
+    this.on = b.on; this.asked = b.asked; this.tall = b.tall; this.going = b.going; this.phase = b.phase; this.steps = b.steps; const f = this.floor, was = b.floor; f.host = was.host; copy(f.out, was.out); copy(f.push, was.push); f.grade = was.grade
+    Object.assign(this.body, b.body); this.job = b.job && Object.assign(this.hands, b.job); this.landing = b.landing && Object.assign(this.end, b.landing); Object.assign(this.holds, b.holds)
+  }
 }
 /** What the record can say of a body whoever moves it. */
 interface Body extends Entity { readonly anim: { readonly actions: readonly Action[] }; watching?: Place }
@@ -55,7 +60,7 @@ export class Cues {
   /** The step before, and this one. */ before = new Note(this.ring); now = new Note(this.ring)
   /** Begins the record of a step with what holds for everybody. The rules add the rest. */
   next(e: Body, byHand: boolean): Note {
-    const b = this.now, q = this.before, first = b.tick < 0; this.before = b; this.now = q; q.tick = e.g.clock.tick
+    const b = this.now, q = this.before, first = b.tick < 0; this.before = b; this.now = q; q.follow(b); q.tick = e.g.clock.tick
     q.still = first || byHand || e._jump || Math.abs(e.pos.x - b.pos.x) + Math.abs(e.pos.y - b.pos.y) + Math.abs(e.pos.z - b.pos.z) > 2
     copy(q.pos, e.pos); copy(q.vel, e.vel); q.yaw = e.yaw; q.plays = e.anim.actions
     if (q.still) { q.push.x = q.push.y = q.push.z = q.turn = 0 } else { q.push.x = (e.vel.x - b.vel.x) * 60; q.push.y = (e.vel.y - b.vel.y) * 60; q.push.z = (e.vel.z - b.vel.z) * 60; q.turn = Math.atan2(Math.sin(q.yaw - b.yaw), Math.cos(q.yaw - b.yaw)) * 60 }

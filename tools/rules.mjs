@@ -54,7 +54,7 @@ const PICTURE_EVENTS = /^(view|device|controls|controller|resize|quality|pause|r
 function own(ts, n, file) {
   if (ts.isPropertyAccessExpression(n)) {
     const k = n.name.text, of = n.expression.getText(), up = n.parent
-    if (isRule(file) && /^(bones|pivot|matrices|seen|levels|extra|far|_look)$/.test(k)) return 'drawn:' + k
+    if (isRule(file) && /^(bones|pivot|matrices|seen|levels|extra|far|perch|_look)$/.test(k)) return 'drawn:' + k
     if (/^(yaw|pitch|mode|forward|three|pos|target|right)$/.test(k) && /(\bcamera|\brig|\bcam|rigs\[[^\]]*\])\??$/.test(of) && !(ts.isBinaryExpression(up) && up.left === n && up.operatorToken.kind === ts.SyntaxKind.EqualsToken)) return 'camera.' + k
     if (k === 'quality' && /render$/.test(of)) return /^\.name === 'low' && !g\.net\?\.enabled/.test(n.getSourceFile().text.slice(n.getEnd(), n.getEnd() + 50)) ? undefined /* online all are alike */ : 'quality'
     if (/^(width|height)$/.test(k) && /render$/.test(of)) return 'render.' + k

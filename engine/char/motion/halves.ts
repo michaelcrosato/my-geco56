@@ -32,5 +32,6 @@ export interface Look {
   /** Where the drawn body stands and leans: on every frame, also when nobody sees him, because cameras and round shadows go by it. */ place?(dt: number): void
   /** The pose. alpha: how far between the two steps. dt: seconds since his last one. */ frame(before: Cue, now: Cue, alpha: number, dt: number, care: Care): void
   /** Forgets what was shown: he was out of sight. */ snap?(): void
+  /** What he does while a game moves him by hand: stands on what is close below, hangs from an edge, or falls. */ readonly perch?: { readonly kind: 'stand' | 'hang' | 'air' }
   /** Where a bone is by the rules alone, the same on every machine: what part() answers inside a step. */ plain?(now: Cue, bone: string, out: Vector3): Vector3
 }

@@ -7,6 +7,7 @@ import { clamp, dampAngle, yawOf } from '../../core/math'
 import { STEP } from '../../core/time'
 import { GROUPS, type Physics } from '../../physics/physics'
 import type { Character } from '../character'
+import type { Mover } from '../controller'
 import { PRESSED, type Doing } from '../skills'
 import { copy, show, type Hold, type Note } from './cue'
 import { stepsAt } from './drive'
@@ -29,6 +30,7 @@ export class Loops {
   /** The step it was asked on. */ tick = -1
   constructor(readonly c: Character) {}
   private add(k: string, v: number) { if (v > 0) this.want.set(k, (this.want.get(k) ?? 0) + v) }
+  private aside(n: string, slow: boolean) { return slow && this.c._clip(SLOW[n]) ? SLOW[n] : n }
   private gait(n: string, w: number, s: number, natural?: number) {
     const e = this.c, c = e._clip(n); if (!c || w <= 0) return; this.add(n, w); const sp = (natural ?? c.speed) || 2.5
     this.cycle += w * (e.nerves?.beast && !e.strafe ? clamp(s / (sp * e.stride), 0.3, 4.4) : clamp(s / (sp * e.stride), 0.55, 1.9)) / c.dur
@@ -44,8 +46,8 @@ export class Loops {
       const fx = Math.sin(e.yaw), fz = Math.cos(e.yaw), ahead = (e.vel.x * fx + e.vel.z * fz) / s, side = (-e.vel.x * fz + e.vel.z * fx) / s
       if (e.crouching) this.gait('crouch_walk', 1, s)
       else if (e.strafe && (ahead < 0.75)) {
-        const f = clamp(ahead), b = clamp(-ahead), l = clamp(-side), r = clamp(side), t = f + b + l + r || 1, slow = s <= e.walkSpeed * 1.6, w = (n: string) => slow && e._clip(SLOW[n]) ? SLOW[n] : n
-        this.gait(slow ? 'walk' : 'run', f / t, s); this.gait(w('back'), b / t, s); this.gait(w('strafe_left'), l / t, s); this.gait(w('strafe_right'), r / t, s)
+        const f = clamp(ahead), b = clamp(-ahead), l = clamp(-side), r = clamp(side), t = f + b + l + r || 1, slow = s <= e.walkSpeed * 1.6
+        this.gait(slow ? 'walk' : 'run', f / t, s); this.gait(this.aside('back', slow), b / t, s); this.gait(this.aside('strafe_left', slow), l / t, s); this.gait(this.aside('strafe_right', slow), r / t, s)
       } else if (e.nerves?.beast) {
         const [n, own] = e.nerves.gait(s, e.stride), w = clamp(s / 0.4); this.gait(n, w, s, own / e.stride); this.add(e.rest, 1 - w)
       } else {
@@ -77,7 +79,7 @@ export class WalkToday implements Rules {
   }
   thrown(v: Vector3) { const c = this.c; c.burst = undefined; c.vel.add(v); this.slip = Math.min(0.7, 0.18 + v.length() * 0.035); if (v.y > 1) { c.mover.free = 0.1; c.mover.grounded = false } }
   struck(info: Hurt) {
-    const c = this.c, d = info.dir; c.cues.jolt('hit', clamp(info.amount / Math.max(1, c.maxHp)), d ? d.x * 5 : 0, 0, d ? d.z * 5 : 0); if (c.busy && info.amount < c.maxHp * 0.25) return
+    const c = this.c, d = info.dir, k = d && d.lengthSq() < 1.01 ? 4 : 1 /* a blow that pushes has its speed in it */; c.cues.jolt('hit', clamp(info.amount / Math.max(1, c.maxHp)), d ? d.x * k : 0, 0, d ? d.z * k : 0); if (c.busy && info.amount < c.maxHp * 0.25) return
     if (c.can('hit')) c.play(info.amount > c.maxHp * 0.3 && c.can('hit_big') ? 'hit_big' : 'hit', { upper: c.pacing > 1 ? 0.8 : 0, speed: 1.25, fade: 0.05 })
   }
   private steer() {
@@ -156,7 +158,7 @@ export class WalkToday implements Rules {
   /** The jump he is on. */ private flight = ''; /** The dash that carried him last (a burst can also come from a blow), and whether it was a roll. */ private dashed?: object; private rolls = false
   /** What he does by its new name, since when, and by which side. */ private name = ''; private since = 0; private side: Side = 0
   /** Through two steps, and how many feet came down: by the new cadence, not by the metres of today's footsteps. */ private phase = 0; private feet = 0
-  /** Seconds he has held his guard up. */ private guard = 0; private edge: Hold | null = null; private readonly carry = new Vector3(); private readonly lands = { t: 0, y: 0, speed: 0 }
+  /** Seconds he has held his guard up. */ private guard = 0; private edge: Hold | null = null; private readonly carry = new Vector3(); /** The landing that was foretold, and his speed on the next step if nothing changes his flight. */ private readonly lands = { t: 0, y: 0, speed: 0 }; private next = 0
   tell(q: Note) {
     const c = this.c, m = c.mover, S = c.skills, s = c.pacing, on = m.grounded && !c.parent, dash = c.burst && c.burst === this.dashed ? c.burst : undefined; if (on || S.state || c.swimming) this.flight = ''
     const name = !c.alive ? 'dead' : c.parent ? 'carried' : S.state ? NEW[S.state] : c.swimming ? 'swim' : dash ? this.rolls ? 'roll' : 'dash' : !on && (this.flight || m.air > 0.05) ? this.flight || 'fall' : c.crouching ? 'crouch' : 'go', move = moveNamed(name) ?? TODAY[name], walks = name === 'go' || name === 'crouch', where = stanceOf(move)
@@ -176,18 +178,23 @@ export class WalkToday implements Rules {
     // Stepping onto something that moves is no push of the floor.
     if (on && b.on === 'ground' && b.floor.host === f.host) { f.push.x = (m.carry.x - was.x) / STEP; f.push.y = (m.carry.y - was.y) / STEP; f.push.z = (m.carry.z - was.z) / STEP } was.copy(m.carry)
   }
-  /** Where this flight ends: its fall in three straight pieces of a second in all, looked for anew on every third step. Nothing while a wall is in the way: against it he will fall straight down. */
+  /** Where this flight ends, if that is within a second and a half: the fall of the mover worked out ahead, with a ray along each quarter of a second of the way down. Looked for anew on every third step, and at once when his speed is not the one that was expected. Nothing while a wall is in the way: against it he will fall straight down. */
   private foretell() {
-    const c = this.c, L = this.lands, P = c.g.physics, G = P.gravity * c.mover.heavy; if (this.since && (c.g.clock.tick + c.id) % 3) { L.t -= STEP; return L.t > 0 } L.t = 0; if (P.dirty || !(G > 0)) return false
-    const up = Math.max(0, c.vel.y) / G, R = ray ??= new P.R.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 }), { origin, dir } = R; let t = up, y = c.pos.y + G * up * up / 2 + 0.05, v = Math.max(0, -c.vel.y)
-    for (const long of PIECES) {
-      const fall = (v + 0.63 * G * long) * long, x = c.vel.x * long, z = c.vel.z * long, far = Math.hypot(x, fall, z); origin.x = c.pos.x + c.vel.x * t; origin.y = y; origin.z = c.pos.z + c.vel.z * t; dir.x = x / far; dir.y = -fall / far; dir.z = z / far
-      const h = P.world.castRayAndGetNormal(R, far, true, P.R.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.solidQuery, undefined, c.body?.rb); if (h) { if (h.timeOfImpact < 1e-3 || h.normal.y < 0.5) return false; const k = h.timeOfImpact / far; L.t = Math.max(STEP, t + long * k); L.y = y - fall * k; L.speed = v + 1.26 * G * long * k; return true }
-      t += long; y -= fall; v += 1.26 * G * long
+    const c = this.c, m = c.mover, L = this.lands, P = c.g.physics, known = this.since && Math.abs(c.vel.y - this.next) < 0.01; this.next = c.vel.y - m.pull(c.vel.y, this.rising) * STEP
+    if (known && (c.g.clock.tick + c.id) % 3) { L.t -= STEP; return L.t > 0 } L.t = 0; if (P.dirty) return false
+    const F = _f, { origin, dir } = ray ??= new P.R.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 }); F.n = 0; F.y = c.pos.y; F.v = c.vel.y; F.held = this.rising; while (F.v > 0 && F.n < 90) onward(m)
+    while (F.n < 90) {
+      const { n, y, v, held } = F; for (let i = 0; i < 15; i++) onward(m); const x = c.vel.x / 4, fall = y - F.y, z = c.vel.z / 4, far = Math.hypot(x, fall, z); if (far < 1e-6) return false
+      origin.x = c.pos.x + c.vel.x * n * STEP; origin.y = y + 0.05; origin.z = c.pos.z + c.vel.z * n * STEP; dir.x = x / far; dir.y = -fall / far; dir.z = z / far
+      const h = P.world.castRayAndGetNormal(ray, far, true, P.R.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.solidQuery, undefined, c.body?.rb); if (!h) continue; if (h.timeOfImpact < 1e-3 || h.normal.y < 0.5) return false
+      // That quarter once more, to the step on which he is there.
+      L.y = origin.y - fall * h.timeOfImpact / far; F.n = n; F.y = y; F.v = v; F.held = held; do onward(m); while (F.y > L.y && F.n < 90); L.t = F.n * STEP; L.speed = -F.v; return true
     } return false
   }
 }
-const PIECES = [0.2, 0.3, 0.5], UP = { x: 0, y: 1, z: 0 }; let ray: InstanceType<Physics['R']['Ray']> | undefined
+const UP = { x: 0, y: 1, z: 0 }; let ray: InstanceType<Physics['R']['Ray']> | undefined
+/** A fall that is worked out ahead: steps from now, height, speed upwards, and whether the button still holds him up. */
+const _f = { n: 0, y: 0, v: 0, held: false }, onward = (m: Mover) => { _f.v -= m.pull(_f.v, _f.held) * STEP; if (_f.v <= -1.7) _f.held = false; _f.y += _f.v * STEP; _f.n++ }
 /** How he left the ground, and what a state of the skills is called now. */
 const FLIGHTS: Record<string, string> = { air: 'air_jump', wall: 'wall_kick', slide: 'long', rail: 'leap_off', rope: 'leap_off', ladder: 'leap_off', stomp: 'stomp' }, NEW: Record<string, string> = { dash: 'dash', wall: 'wall_slide', hang: 'hang', pull: 'pull_up', climb: 'ladder', rope: 'rope', rail: 'rail', zip: 'zip', glide: 'glide', pound: 'pound', slide: 'slide' }
 /** What today's rules can do, told as moves of the new kind, until a set brings a move of that name. */
