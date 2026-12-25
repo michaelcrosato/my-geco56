@@ -143,43 +143,47 @@ part('sun', /* wgsl */`
 fn sunTap(uv: vec2f, k: i32, z: f32) -> f32 { return textureSampleCompareLevel(sunMap, sunS, uv, k, z); }
 /// Which map serves a distance, and how far the next one has taken over.
 fn sunPart(depth: f32) -> vec2f { let n = i32(g.sunParts.x) - 1; var k = 0; while (k < n && depth >= g.sunCas[k].y) { k++; } return vec2f(f32(k), select(0.0, smoothstep(g.sunCas[k].z, g.sunCas[k].y, depth), k < n)); }
-/// What the map k says about a place: how much sun, and how wide the edge of the shadow is where samples were scattered (0 where not).
-fn sunIn(k: i32, at: vec3f, normal: vec3f, G: vec3f, noise: f32) -> vec2f {
+/// The mean of the four pixels that a card works on side by side. px: whole pixel. Only where all four come by.
+fn together(x: vec2f, px: vec2f) -> vec2f { let q = px % 2.0 - 0.5; let l = x - dpdxFine(x) * q.x; return l - dpdyFine(l) * q.y; }
+/// What the map k says about a place: how much sun, and how wide the edge of the shadow is where samples were scattered (0 where not). ask: false where nothing is to be found out; the four neighbours need each other all the same.
+fn sunIn(k: i32, at: vec3f, normal: vec3f, G: vec3f, noise: f32, px: vec2f, ask: bool) -> vec2f {
   let M = g.sunMat[k]; var X = vec3f(M[0][0], M[1][0], M[2][0]); var Y = vec3f(M[0][1], M[1][1], M[2][1]); var Z = vec3f(M[0][2], M[1][2], M[2][2]);
   let per = vec3f(length(X), length(Y), length(Z)); X /= per.x; Y /= per.y; Z /= per.z; // shadow map units per metre, and the light's own axes
   let size = f32(textureDimensions(sunMap).y); let texel = 1.0 / (per.y * size); let nl = saturate(-dot(normal, Z)); let sn = sqrt(1.0 - nl * nl);
   let slope = clamp(vec2f(dot(G, X), dot(G, Y)) / max(-dot(G, Z), 0.08), vec2f(-8), vec2f(8)); // a filter that lies flat on the surface
-  var p = (M * vec4f(at + normal * texel * (0.4 + 1.6 * sn), 1)).xyz; if (p.z > 1.0 || any(p.xy != saturate(p.xy))) { return vec2f(1, 0); } p.z -= texel * 0.35 * per.z;
-  let phi = noise * 2.0 * PI; var wide = 0.0; let n = i32(g.soft.x); var lit = 0.0;
+  var p = (M * vec4f(at + normal * texel * (0.4 + 1.6 * sn), 1)).xyz; let there = ask && p.z <= 1.0 && all(p.xy == saturate(p.xy)); p.z -= texel * 0.35 * per.z;
+  let phi = noise * 2.0 * PI; var wide = 0.0; let n = i32(g.soft.x); var lit = 1.0;
 #if SOFT
-  if (n > 6) { // the further away the things are that throw the shadow, the softer it is. Eight times four depths of the map, closer together towards the middle, so that nothing thin is missed. (WebGL2 cannot read them: its shadows stay sharp.)
-    let reach = g.soft.z * min(1.0, g.soft.w); var gap = 0.0; var hits = 0.0;
-    for (var i = 0; i < 8; i++) { let a = phi + f32(i) * 2.39996; let o = vec2f(cos(a), sin(a)) * reach * pow((f32(i) + 0.2) / 8.0, 1.6); let d = p.z + (clamp(dot(o, slope), -1.0, 1.0) - 0.02 * g.soft.w) * per.z - textureGather(sunMap, hard, p.xy + o * per.xy, k); let hit = step(vec4f(0), d); gap += dot(hit, d); hits += dot(hit, vec4f(1)); }
-    if (hits > 31.5) { return vec2f(0); } wide = min(gap / (max(hits, 1.0) * per.z) * g.soft.y, reach);
+  // The further away the things are that throw the shadow, the softer it is. Some times four depths of the map, closer together towards the middle, so that nothing thin is missed. Four neighbours look at
+  // other places and share what they find before anybody decides: otherwise one calls itself light and the next one dark, and wide edges show streaks. (WebGL2 cannot read depths: its shadows stay sharp.)
+  if (n > 6) {
+    let reach = g.soft.z * min(1.0, g.soft.w); var gap = 0.0; var hits = 0.0; var near = 0.0; let looks = 3 + n / 8; let touch = texel * 0.5 * per.z;
+    for (var i = 0; i < select(0, looks, there); i++) {
+      let a = phi + f32(i) * 2.39996; let o = vec2f(cos(a), sin(a)) * reach * pow((f32(i) + 0.4) / f32(looks), 1.3); let d = p.z + clamp(dot(o, slope), -1.0, 1.0) * per.z - textureGather(sunMap, hard, p.xy + o * per.xy, k);
+      near += dot(step(vec4f(touch), d), vec4f(1)); let e = d - 0.02 * g.soft.w * per.z; let hit = step(vec4f(0), e); gap += dot(hit, e); hits += dot(hit, vec4f(1));
+    }
+    let found = together(vec2f(gap / per.z, hits), px); let any4 = together(vec2f(near), px).x; if (!there || any4 < 0.2) { return vec2f(1, 0); } if (found.y > f32(looks * 4) - 0.2) { return vec2f(0); }
+    wide = min(found.x / max(found.y, 0.25) * g.soft.y, reach);
   }
 #endif
-  let far = smoothstep(1.4, 2.4, wide / texel);
+  if (!there) { return vec2f(1, 0); } let far = smoothstep(1.4, 2.4, wide / texel);
   if (far < 1.0) { // a sharp edge: four looks, weighed by where between the pixels of the map the place lies. It is smooth and quiet however large those pixels are
     let q = p.xy * size; let b = floor(q + 0.5); let f = q + 0.5 - b; let w0 = 3.0 - 2.0 * f; let w1 = 1.0 + 2.0 * f; let lo = b - 0.5 + (2.0 - f) / w0 - 1.0 - q; let hi = b + 0.5 + f / w1 - q; let u = slope * per.z / (per.xy * size);
     lit = (w0.x * w0.y * sunTap((q + lo) / size, k, p.z + dot(lo, u)) + w1.x * w0.y * sunTap((q + vec2f(hi.x, lo.y)) / size, k, p.z + dot(vec2f(hi.x, lo.y), u)) + w0.x * w1.y * sunTap((q + vec2f(lo.x, hi.y)) / size, k, p.z + dot(vec2f(lo.x, hi.y), u)) + w1.x * w1.y * sunTap((q + hi) / size, k, p.z + dot(hi, u))) / 16.0;
   }
 #if SOFT
-  if (far > 0.0) { // a soft one. A few samples decide whether this is an edge at all; only edges get the rest
-    var s = 0.0; var c = 0.0; let m = max(1, n / 6);
-    for (var i = 0; i < n; i += m) { let o = disc(i, n, phi) * wide; s += sunTap(p.xy + o * per.xy, k, p.z + dot(o, slope) * per.z); c += 1.0; }
-    if (m > 1 && s > 0.01 && s < c - 0.01) { for (var i = 0; i < n; i++) { if (i % m != 0) { let o = disc(i, n, phi) * wide; s += sunTap(p.xy + o * per.xy, k, p.z + dot(o, slope) * per.z); } } c = f32(n); }
-    lit = mix(lit, s / max(c, 1.0), far);
+  if (far > 0.0) { // a soft one
+    var s = 0.0; for (var i = 0; i < n; i++) { let o = disc(i, n, phi) * wide; s += sunTap(p.xy + o * per.xy, k, p.z + dot(o, slope) * per.z); }
+    lit = mix(lit, s / f32(n), far);
   }
 #endif
   return vec2f(lit, wide * far);
 }
 /// How much of the sun reaches a place, 0..1: crisp where things touch, softer further from what casts the shadow. slope: the true face of the surface, from its neighbours on the screen. px: whole pixel. Give back mean() of it.
 fn sunAt(at: vec3f, normal: vec3f, slope3: vec3f, depth: f32, px: vec2f) -> vec2f {
-  if (depth >= g.sunParts.y) { return vec2f(1, 0); }
   let quad = px % 2.0; let noise = fract(dots(floor(px * 0.5)) + quad.x * 0.5 + quad.y * 0.25); // four neighbours turn their samples a quarter each and share the mean: four times the samples for nothing
   var G = select(slope3, -slope3, dot(slope3, normal) < 0.0); G /= max(length(G), 1e-9);
-  let part = sunPart(depth); var lit = vec2f(1, 0); // where two maps meet, both are asked: in a loop, because compilers write a function out wherever it is called
-  for (var i = 0; i <= i32(part.y > 0.0); i++) { let x = sunIn(i32(part.x) + i, at, normal, G, noise); lit = select(mix(lit, x, part.y), x, i == 0); }
+  let part = sunPart(depth); var lit = sunIn(i32(part.x) + i32(noise < part.y), at, normal, G, noise, px, depth < g.sunParts.y); if (part.y > 0.0) { lit.y = 1e3; } // where two maps meet, some pixels ask one and some the other, and mean() joins them
   return vec2f(mix(1.0, lit.x, g.sunShade * (1.0 - smoothstep(g.sunParts.z, g.sunParts.y, depth))), lit.y);
 }
 /// The mean of four neighbours on the screen, where a shadow's edge is wide. perPixel: metres that a pixel covers.
@@ -226,11 +230,15 @@ fn lampShade(l: Lamp, at: vec3f, n: vec3f) -> f32 {
 /// The light of a lamp at a place: its colour times strength. dir gets the way to the lamp.
 fn lampLight(l: Lamp, at: vec3f, n: vec3f, dir: ptr<function, vec3f>) -> vec3f {
   let v = l.at - at; let d = length(v); *dir = v / max(d, 1e-5); if ((d >= l.range && l.range > 0.0) || any(at < l.lo) || any(at > l.hi)) { return vec3f(0); }
+#if !CONES
+  return l.color * fall(d, l.range, l.decay);
+#else
   var k = 1.0; let hand = l.kind > 1.5; if (l.kind > 0.5) {
     let c = dot(*dir, l.dir); if (c <= l.outer) { return vec3f(0); }
     if (hand) { k = torch(*dir, l.dir, c, l.inner); } else { k = smoothstep(l.outer, l.inner, c); } k *= lampShade(l, at, n);
   }
   return l.color * (k * fall(select(d, d + 1.2, hand), l.range, l.decay));
+#endif
 }
 `)
 
@@ -316,9 +324,11 @@ fn shade(surface: Surface, p: Spot, mostly: ptr<function, f32>) -> vec3f {
   let room = lvEnter(&s, p, px); if (room.gone) { return vec3f(0); }
 #endif
   let nv = saturate(dot(s.normal, p.view)); let f0 = mix(vec3f(0.04), s.albedo, s.metal); s.again = f0 * (1.0 / max(back.x + back.y, 0.05) - 1.0); var dull = vec3f(0); var shiny = vec3f(0);
+#if SUN
   if (g.sunColor.r + g.sunColor.g + g.sunColor.b > 0.0) {
     var lit = mean(sunAt(p.shadeAt, p.flat, p.slope, p.depth, px), px, p.perPixel) * cloudAt(p.at.xz); lightFrom(s, p, g.sunDir, g.sunColor * lit, f0, &dull, &shiny);
   }
+#endif
   let near = lampCount(p.clip, p.depth); for (var i = 0u; i < near.y; i++) {
     var dir: vec3f; let l = lampAt(near.x + i); var c = lampLight(l, p.at, p.flat, &dir); if (max3(c) <= 0.0) { continue; }
 #if LEVEL
@@ -331,7 +341,7 @@ fn shade(surface: Surface, p: Spot, mostly: ptr<function, f32>) -> vec3f {
 #endif
   // from all around
   var see = 1.0; var tone = vec3f(1);
-#if !NO_COVER
+#if ROOF && !NO_COVER
   see = skyAt(p.at, p.flat);
 #endif
 #if LEVEL

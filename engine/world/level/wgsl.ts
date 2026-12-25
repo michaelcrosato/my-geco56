@@ -139,6 +139,7 @@ fn lvEnter(s: ptr<function, Surface>, p: Spot, px: vec2f) -> LvRoom {
   let at = p.at; let n = p.flat; let f = lvStorey(at.y); var r = LvRoom(at + n * 0.05, (*s).normal, px, f, lv.much.w, 1.0, 1.0, false, false, false, false);
   let bump = max(abs(dpdx((*s).normal)), abs(dpdy((*s).normal))); if (lv.here < 0.5) { return r; }
   let plan = lvAt(at.xz + n.xz * 0.3, f).a; r.tall = select(lv.much.w, plan - 1.0, plan > 1.0);
+#if LV_CUT
   if (lv.cut.x > 0.5) {
     let h = at.y - lv.cut.z; r.gone = h > lv.cutTop.w; let u = (at.xz - lv.box.xy) * lv.box.z / lv.grid.xy;
     if (all(u > vec2f(0)) && all(u < vec2f(1))) {
@@ -150,6 +151,7 @@ fn lvEnter(s: ptr<function, Surface>, p: Spot, px: vec2f) -> LvRoom {
     }
     if (r.gone) { discard; return r; } if ((h > r.tall - 0.03 && n.y > 0.5) || (lv.more.w < 0.0 && plan < 0.25)) { r.solid = true; }
   }
+#endif
   let e = at + n * 0.1; if (any(e < lv.softLo - 0.05) || any(e > lv.softHi + 0.05)) { return r; }
   let a = select(plan, min(plan, 0.5), lv.more.w >= 0.0 && at.y > lvFloor(f) + r.tall + 0.04); r.inside = a >= 0.25; r.roof = a >= 0.75; if (!r.inside) { return r; }
   r.crease = lvCreases(at, n, f, r.tall);
@@ -160,7 +162,11 @@ fn lvEnter(s: ptr<function, Surface>, p: Spot, px: vec2f) -> LvRoom {
 #endif
   // Relief finer than a pixel would glitter: it becomes roughness.
   let k = smoothstep(0.0035, 0.022, p.perPixel); (*s).normal = normalize(mix((*s).normal, n, k * 0.85));
-  if ((*s).matt < 0.5) { (*s).rough = min(1.0, sqrt((*s).rough * (*s).rough + min(dot(bump, bump) * 0.6, 0.3) + k * 0.06)); if (lv.wear.x > 0.0 || lv.wear.y > 0.0) { lvAge(s, at, n, f, r.tall, r.crease); } }
+  if ((*s).matt < 0.5) { (*s).rough = min(1.0, sqrt((*s).rough * (*s).rough + min(dot(bump, bump) * 0.6, 0.3) + k * 0.06)); 
+#if LV_AGE
+    lvAge(s, at, n, f, r.tall, r.crease);
+#endif
+  }
 #endif
   return r;
 }
@@ -184,10 +190,12 @@ fn lvLamps(r: LvRoom, s: Surface, p: Spot, f0: vec3f, dull: ptr<function, vec3f>
 #endif
     lightFrom(s, p, L, color, f0, dull, shiny);
   }
-  if (lv.sun.w > 0.5 && dot(p.flat, lv.sun.xyz) > 0.0) {
+#if LV_SUN
+  if (dot(p.flat, lv.sun.xyz) > 0.0) {
     let w = lvList(id + 2, row); var sunny = 0.0; for (var i = 0; i < 4; i++) { if (w[i] < 0.5) { break; } let k = i32(w[i] + 0.5) * 2 - 2; sunny = max(sunny, lvWindow(r.at, lvList(k, first), lvList(k + 1, first), r.storey, r.px)); }
     if (sunny > 0.003) { if (lv.more.y > 0.5) { sunny *= lvBodies(r.at, lv.sun.xyz, 12.0, 0.1); } lightFrom(s, p, lv.sun.xyz, lv.sunColor * sunny, f0, dull, shiny); }
   }
+#endif
 }
 /// Light from all around. tone: what becomes of the picture that shiny things mirror, which is as bright as the place they are seen in.
 fn lvAround(r: LvRoom, s: Surface, p: Spot, nv: f32, tone: ptr<function, vec3f>) -> vec3f {

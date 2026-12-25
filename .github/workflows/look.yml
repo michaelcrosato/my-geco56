@@ -1,6 +1,6 @@
 # For a while only: pictures and speed on a real graphics card, the engine as it was against the engine as it is.
 name: look
-on: { push: { paths: ['.github/workflows/look.yml'] } }
+on: { push: { paths: ['.github/look.txt'] } }
 concurrency: { group: 'look-${{ github.ref }}', cancel-in-progress: true }
 jobs:
   look:
