@@ -392,7 +392,8 @@ export class Shell {
     const same = (a: unknown, b: unknown) => String(a) === String(b), at = (m?: Mode, l?: Level) => (l?.scene ?? m?.scene ?? 'play') === scene, has = (m?: Mode) => this.levelsOf(m).find((l) => same(l.id, params.level) && at(m, l)), { modes, options } = this.o
     const mode = modes.find((m) => params.mode !== undefined ? same(m.id, params.mode) && (at(m) || has(m)) : params.level !== undefined && has(m)), level = mode || !modes.length ? has(mode) : undefined
     const known = (k: string, list: { id: unknown }[]) => { if (params[k] !== undefined && list.length && !list.some((x) => same(x.id, params[k]))) warn(`The menu has no ${k} "${params[k]}".`, `It has: ${[...new Set(list.map((x) => x.id))].join(', ')}.`) }
-    known('level', [this.o.levels, ...modes.map((m) => m.levels || [])].flat()); known('mode', modes)
+    // Scenes of a game's own, which the menu does not lead to, may call their params what they like.
+    if (scene === 'play' || modes.some((m) => at(m) || this.levelsOf(m).some((l) => at(m, l))) || this.o.levels.some((l) => at(undefined, l))) { known('level', [this.o.levels, ...modes.map((m) => m.levels || [])].flat()); known('mode', modes) }
     for (const [k, v] of Object.entries(params)) if (options[k]) { const all: unknown[] = options[k].choices?.map((c) => c.id) ?? [true, false]; if (all.includes(v as never)) this.setOption(k, v); else warn(`The option ${k} cannot be ${JSON.stringify(v)}.`, `Choices: ${all.join(', ')}.`) }
     for (const [k, c] of Object.entries(this.o.picks)) if (params[k] !== undefined) { if (c.items.some((i) => i.id === params[k])) g.players[0].data[k] = params[k]; else warn(`There is no ${k} "${params[k]}" to pick.`, `Choices: ${c.items.map((i) => i.id).join(', ')}.`) }
     this.run = { mode, level, list: level ? this.levelsOf(mode) : [] }; if (mode || level) this.g.save.$last = { mode: mode?.id, level: level?.id }
