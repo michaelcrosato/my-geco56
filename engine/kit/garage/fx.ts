@@ -112,7 +112,7 @@ export class WheelFx {
   /** Flames and the sparks of a drift light the road, and whoever is near. */
   private shine(v: Vehicle, near: number) {
     const fire = v.boosting > 0 && v.rig.exhausts.length > 0, on = near < 60 * 60 && (fire || v.level > 0) && this.g.render.quality.name !== 'low'; let l = this.lamps.get(v); if (l) l.enabled = on; if (!on) return
-    if (!l) this.lamps.set(v, l = this.g.light({ on: v, pos: [0, 0.4, -v.half.z - 0.3], range: 6, flicker: 0.4 })); l.power = fire ? 0.42 : 0.12 + v.level * 0.05; l.color.copy(hue(fire ? '#ff9440' : DRIFT_COLORS[v.level - 1]))
+    if (!l) this.lamps.set(v, l = this.g.light({ on: v, pos: [0, 0.55, -v.half.z - 0.9], range: 7, flicker: 0.4 })); l.power = fire ? 0.34 : 0.12 + v.level * 0.05; l.color.copy(hue(fire ? '#ff9440' : DRIFT_COLORS[v.level - 1]))
   }
   /** @internal once per drawn frame for each vehicle */
   emit(v: Vehicle, dt: number, def: { mark: string; dust: string | null; rough: number }) {
