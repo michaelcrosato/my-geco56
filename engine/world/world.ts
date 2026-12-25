@@ -368,7 +368,7 @@ class World extends Scenery {
   }
   /** @internal the graphics card is another one */ renew() { for (const f of this.fields) f.renew(); this.mapped = false }
   /** A picture of the world from above, for a minimap. */
-  get map(): WorldMap { this.settle(); if (!this.mapped) { this.mapped = true; this.image = mapImage(this, this.image) } return this.image! }
+  get map(): WorldMap { this.settle(); this.g.render.settle(true); if (!this.mapped) { this.mapped = true; this.image = mapImage(this, this.image) } return this.image! }
   /** @internal */ frame(eyes: Vector3[], alpha: number) {
     if (this.g.clock.tick % 16 === 0 && this.glowing !== `${waters.filter((w) => w.alive && w.look.hot && w.terrain === this.terrain).length}/${this.plants.embers.length}`) this.shine(); if (this.plants.embers.length) this.kindle().frame(this.nearest?.color ?? WHITE, (this.nearest?.power ?? 0) * 0.9)
     this.settle(); const q = this.g.render.quality.name; this.terrain.frame(eyes, q === 'low' ? 28 : q === 'medium' ? 36 : 46); this.ground.uniforms.uSeaTime.value = this.g.time - (1 - alpha) / 60; if (this.tide) this.ground.uniforms.uTide.value.set(this.levels, this.tide.level)

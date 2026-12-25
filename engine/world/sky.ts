@@ -211,10 +211,10 @@ export class Sky {
 
   // ---- looks ----
   /** @internal Makes the parts that paint fit the current quality. */
-  ready() {
+  ready(early = false) {
     const { g } = this, q = g.render.quality.name; if (q === this.quality) return
     this.bakery?.dispose(); this.heavens?.dispose(); this.quality = q; this.shown = this.coming = undefined; this.spaced = false; this.shade = -1; this.u.tCloudA.value = this.u.tCloudB.value = null
-    this.bakery = new Bakery(g.render.pipeline, g.render.software ? BAKES.sketch : BAKES[q] ?? BAKES.high, this.u); this.heavens = new Heavens(this.u, () => this.bakery.volume, q === 'low' ? 1400 : 2800)
+    this.bakery = new Bakery(g.render.pipeline, g.render.software ? BAKES.sketch : BAKES[q] ?? BAKES.high, this.u); this.heavens = new Heavens(this.u, () => this.bakery.volume, q === 'low' ? 1400 : 2800); if (early) this.bakery.early()
   }
   /** @internal Paints everything once more: the graphics card is another one. */ renew() { this.quality = '' }
   /** @internal */ frame(dt: number) {
@@ -232,7 +232,7 @@ export class Sky {
 
     const x = Math.sin(now.windYaw), z = Math.cos(now.windYaw), k = s.w.wind * out; G.gWind.value.set(x, z, k, 0.7 + 0.35 * k)
     this.offset.x += x * k * dt * 0.012; this.offset.z += z * k * dt * 0.012; G.gCloudShift.value.x -= x * Math.min(2, k) * dt * 0.016; G.gCloudShift.value.y -= z * Math.min(2, k) * dt * 0.016
-    const roofs = out > 0.5 && (r.quality.ao || now.wet + now.white + now.rain + now.snow > 0.02); G.gShade.value.y = r.quality.ao ? 0.72 : 0
+    const roofs = out > 0.5 && (r.quality.ao || now.wet + now.white + now.rain + now.snow > 0.02); G.gShade.value.y = roofs && r.quality.ao ? 0.72 : 0
     this.view.frame(dt, { rain: now.rain, snow: now.snow, ash: s.w.ash * out, dust: s.w.dust * out, mist: smooth(4, 12, s.w.haze) * 0.7 * out }, roofs)
     r.pipeline.air.murk.set(0.03 * smooth(4, 10, s.w.haze) * out, 0.16) // fog drifts in banks
     if (this.look) for (const x of r.rigs) if (x.three.far === 1200) { x.three.far = 6000; x.three.near = 0.25; x.three.updateProjectionMatrix() } // nothing hides what is far away
@@ -322,7 +322,7 @@ let sky: Sky | undefined, asked = false
 export const skyPlugin: Plugin = {
   name: 'sky',
   async install(g) {
-    const s = sky = new Sky(g); s.ready(); await s.decode()
+    const s = sky = new Sky(g); s.ready(true); await s.decode()
     const f: any = (o: SkyOptions = {}) => { check(o, 'SkyOptions', 'g.sky'); asked = true; s.stop(); s.start({ ...s.land, ...o }); return s }
     f.ofLand = (o: SkyOptions) => { const { ground, motes, moteAmount, moteColor } = o; s.land = { ground, motes, moteAmount, moteColor }; return f(o) }
     f.set = (o: SkyOptions, seconds?: number) => s.set(o, seconds); f.strike = (at?: Place) => s.strike(at); f.falls = (to: Vector3) => s.falls(to); Object.defineProperty(f, 'now', { get: () => s.now }); g.sky = f

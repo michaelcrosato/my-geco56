@@ -69,8 +69,8 @@ function valuesOf(m: any): Uniforms {
     aoPower: ref(() => k(m.aoMapIntensity, 1)), coat: ref(() => k(m.clearcoat, 0)), coatRough: ref(() => k(m.clearcoatRoughness, 0)), envPower: ref(() => k(m.envMapIntensity, 1)), sheen: ref(() => k(m.sheen, 0)), size: ref(() => k(m.size, 1)), shrink: ref(() => m.sizeAttenuation ? 1 : 0), spin: ref(() => k(m.rotation, 0)), middle: ref(() => half), uvMat: ref(() => { const t = m.map as Texture | null; if (!t) return still; if (t.matrixAutoUpdate) t.updateMatrix(); return t.matrix }),
   }
 }
-/** Smooth enough in some places to mirror things, as far as anybody knows: userData.rough is the mean of its picture of roughness. */
-const smooth = (m: any) => m.roughness * (m.roughnessMap ? (m.userData.rough ?? 0) * 0.8 : 1) < 0.52 || m.clearcoat > 0
+/** Smooth enough in some places to mirror things, as far as anybody knows: userData.rough is the mean of its picture of roughness. What has none shares one shader with all that are like it, polished or not. */
+const smooth = (m: any) => !m.roughnessMap || m.roughness * (m.userData.rough ?? 0) * 0.8 < 0.52 || m.clearcoat > 0
 const moved = (t: any) => !!t && (t.offset.x !== 0 || t.offset.y !== 0 || t.repeat.x !== 1 || t.repeat.y !== 1 || t.rotation !== 0 || !t.matrixAutoUpdate)
 const LIT = /^Mesh(Standard|Physical|Lambert|Phong|Toon)Material$/, DULL = /^Mesh(Lambert|Phong|Toon)Material$/, KNOWN = /^(Mesh(Standard|Physical|Lambert|Phong|Toon|Basic)|LineBasic|LineDashed|Points|Sprite)Material$/
 /** What three.js materials can be told and this renderer does not draw, each with what does the same here. */
@@ -149,7 +149,8 @@ export class Dress {
     if (!this.own) {
       const given: Hook[] = m.hooks ?? [], taken = new Set([...lent(SURFACE), ...given.flatMap((h) => lent(h.defs ?? ''))]), hooks = given.map((h, i) => apart(h, taken, `_${i}`))
       const all = (k: keyof Hook, wrap = true) => hooks.map((h) => h[k] ? wrap ? `  { // ${h.name}\n${h[k]}\n  }` : h[k] as string : '').join('\n'); code = code.replace(/^\s*\/\/!(\w+)$/gm, (_, k) => k === 'material' ? this.decl : ['attrs', 'vary', 'defs', 'vertex', 'world', 'before', 'surface', 'worn', 'ready', 'lit', 'end', 'holes'].includes(k) ? all(k, !['attrs', 'vary', 'defs'].includes(k)) : '') } else code = code.includes('//!material') ? code.replace('//!material', () => this.decl) : `${this.decl}\n${code}`
-    const text = `${this.own ? 'diagnostic(off, derivative_uniformity);\n' : ''}${resolve(code, f, where)}`; p = gpu.compile(m.name || m.type, text, where, common); this.programs.set(key, p); return p
+    let text = `${this.own ? 'diagnostic(off, derivative_uniformity);\n' : ''}${resolve(code, f, where)}`; if (gpu.turns.AIR && text.indexOf('airGrid') === text.lastIndexOf('airGrid')) text = text.replace(/^.*var airGrid.*\n/m, '') /* it never looks at the air: then it is the same shader with it and without */
+    p = gpu.compile(m.name || m.type, text, where, common); this.programs.set(key, p); return p
   }
   /** How the card mixes, tests and writes, for a kind of target. */
   state(way: Way): { key: string; blend?: GPUBlendState; write: number; depthWrite: boolean; depth: GPUCompareFunction; cull: GPUCullMode; bias: [number, number]; stencil?: { face: GPUStencilFaceState; read: number; write: number; ref: number } } {

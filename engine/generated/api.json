@@ -6752,6 +6752,11 @@
      "doc": ""
     },
     {
+     "name": "early",
+     "sig": "early()",
+     "doc": "Asks for the shaders that every game's pictures go through on their way to the card: those that make them smaller, and those that pack them."
+    },
+    {
      "name": "encoder",
      "sig": "encoder: GPUCommandEncoder",
      "doc": ""
@@ -6770,6 +6775,11 @@
      "name": "group0",
      "sig": "group0(s?: Shared, blind?: boolean, way?: Way): GPUBindGroup",
      "doc": "Bind group 0. way: for things that are drawn that way; for effects and compute shaders without."
+    },
+    {
+     "name": "halvers",
+     "sig": "halvers(...makes: string[])",
+     "doc": "Asks for the shaders that make smaller copies of pictures of these makes. Whoever waits for shaders waits for these as well."
     },
     {
      "name": "lampGrid",
@@ -6828,8 +6838,8 @@
     },
     {
      "name": "pending",
-     "sig": "pending(): Promise<void>[]",
-     "doc": "Shaders that are still being translated."
+     "sig": "pending(idle?: boolean): Promise<void>[]",
+     "doc": "Shaders that are still being translated. idle: also those that nobody needs yet."
     },
     {
      "name": "picture",
@@ -10707,8 +10717,8 @@
     },
     {
      "name": "heights",
-     "sig": "heights(scene: Object3D, cam: OrthographicCamera, to: Sheet)",
-     "doc": "Draws how far everything lies from a camera without perspective: 0 near, 1 far. Into a sheet made of depth."
+     "sig": "heights(scene: Object3D, cam: OrthographicCamera, to: Sheet): boolean",
+     "doc": "Draws how far everything lies from a camera without perspective: 0 near, 1 far. Into a sheet made of depth. False if some of it has no shaders yet: while a game runs nobody waits for them, and whoever asked comes again."
     },
     {
      "name": "keeps",
@@ -10812,8 +10822,8 @@
     },
     {
      "name": "warm",
-     "sig": "warm(scene: Scene, view: View, told?: (done: number) => void, most?: number): Promise<void>",
-     "doc": "Translates the shaders of everything that is there, all at the same time, while the loading screen still moves."
+     "sig": "warm(draw: () => void, scene: Scene, view: View, told?: (done: number) => void, most?: number, all?: boolean): Promise<void>",
+     "doc": "Makes a scene ready while the loading screen still moves. A card that has never seen a game needs up to a quarter of a second for each shader, however short: so only those of the first picture are waited for, most seconds at the longest. Whatever else may show at some moment is asked for behind them, and all but the hastiest players find it there. all: wait for everything, as tools do."
     },
     {
      "name": "work",
@@ -11905,6 +11915,11 @@
      "name": "setQuality",
      "sig": "setQuality(name: string)",
      "doc": "'low', 'medium', 'high' or 'ultra'. Chosen for the device unless the player sets it."
+    },
+    {
+     "name": "settle",
+     "sig": "settle(all?: boolean)",
+     "doc": "all: also what still has to wait for its shaders."
     },
     {
      "name": "shades",

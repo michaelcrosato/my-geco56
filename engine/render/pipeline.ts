@@ -3,7 +3,7 @@ import { Color, DataTexture, Matrix4, RedFormat, RepeatWrapping, Scene, Unsigned
 import { glowing } from '../gpu/card'
 import { Drawer, Sight } from '../gpu/draw'
 import { eyeValues, GLOBALS, type EyeValues } from '../gpu/globals'
-import type { Canvas, Gpu, Shared } from '../gpu/gpu'
+import type { Canvas, Gpu, Pipe, Shared } from '../gpu/gpu'
 import type { Sheet } from '../gpu/pictures'
 import type { Shader } from '../gpu/shader'
 import type { Work } from '../gpu/work'
@@ -114,18 +114,20 @@ export class Pipeline {
   get canvas(): Pick<Canvas, 'formats' | 'depthFormat' | 'samples'> { const many = this.quality.msaa > 0; return { formats: [HDR], depthFormat: many ? 'depth32float' : stencilled(this.gpu), samples: many ? 4 : 1 } }
   /** Shapes that some meshes have instead while shadows are drawn. */ set shades(m: Map<Mesh, BufferGeometry>) { this.drawer.shades = m }
   /** @internal Frees all pictures it draws on: from now on they have another size. */ drop() { for (const s of this.sets.values()) s.dispose(); this.sets.clear(); for (const s of this.seens.values()) s.drop(); this.seens.clear() }
-  private targets(w: number, h: number): Targets { const key = `${w}x${h}x${this.quality.msaa}`; let t = this.sets.get(key); if (!t) { if (this.sets.size > 3) this.drop(); this.sets.set(key, t = new Targets(this.gpu, w, h, this.quality)) } return t }
+  private targets(w: number, h: number): Targets { const { msaa, rays } = this.quality, key = `${w}x${h}x${msaa}${rays}`; let t = this.sets.get(key); if (!t) { if (this.sets.size > 3) this.drop(); this.sets.set(key, t = new Targets(this.gpu, w, h, this.quality)) } return t }
   /** What runs a shader over a whole target. */
   private pipeOf(x: Shader, on: Canvas, depth = false) { const { gpu } = this, d = gpu.dress(x); return gpu.pipe(d.program(NOBODY, 'solid', on.samples), d.layout, BARE, d.state('solid'), 'triangle-list', false, depth ? on : { ...on, depthFormat: undefined }, 'over') }
   /** False once a game's effect is known to have a mistake: the picture is passed on without it. */
-  private fits(x: Shader, on: Canvas) { const { gpu } = this, was = gpu.patient; gpu.patient = true; const ok = !this.pipeOf(x, on).dead; gpu.patient = was; return ok }
+  private fits(x: Shader, on: Canvas) { const { gpu } = this, was = gpu.patient; gpu.patient = !this.rehearsing; const ok = !this.pipeOf(x, on).dead; gpu.patient = was; return ok }
+  /** @internal Are the shaders of something there that a picture can do without for a moment? If not they are asked for: while a game runs nobody waits for them. */
+  there(...list: [Shader, Canvas][]) { let all = true; for (const [x, on] of list) { const p = this.pipeOf(x, on); if (!p.made && !p.dead) all = false } return all }
   /** Runs a shader over a whole target. */
   private run(x: Shader, on: Canvas, o: { clear?: boolean; depth?: boolean; rect?: [number, number, number, number]; only?: [number, number, number, number]; last?: boolean } = {}) {
-    const { gpu } = this, was = gpu.patient; gpu.patient = true; const p = this.pipeOf(x, on, o.depth); gpu.patient = was; if (!p.made) return
+    const { gpu } = this, was = gpu.patient; gpu.patient = !this.rehearsing; const p = this.pipeOf(x, on, o.depth); gpu.patient = was; if (!p.made || !on.colors.length && !o.depth /* a rehearsal shows nothing */) return
     const pass = gpu.pass(on, { label: x.name, clear: o.clear ? [0, 0, 0, 1] : null, depth: o.depth ? 'clear' : 'none', last: o.last }), rect = o.rect ?? on.rect; if (rect) pass.setViewport(...rect, 0, 1); if (o.only) pass.setScissorRect(...o.only); pass.setPipeline(p.made!); pass.setBindGroup(0, this.group, [this.at0]); pass.setBindGroup(1, gpu.dress(x).group); pass.draw(3); pass.end()
   }
   /** Translates shaders in the background that will paint pictures like this one, and ends when they are there: then paint() holds nobody up. */
-  async ahead(list: Shader[], on: Canvas) { const { gpu } = this, was = gpu.patient; gpu.patient = false; try { for (const x of list) this.pipeOf(x, on) } finally { gpu.patient = was } await Promise.all(gpu.pending()) }
+  async ahead(list: Shader[], on: Canvas) { const { gpu } = this, was = gpu.patient; let all: Pipe[] = []; gpu.patient = false; try { all = list.map((x) => this.pipeOf(x, on)) } finally { gpu.patient = was } await Promise.all(all.map((p) => p.asked)) }
   /** Runs a shader over a whole target, as part of the recording that is open. For pictures made outside a frame. */
   pass(x: Shader, on: Canvas, o: { clear?: boolean; rect?: [number, number, number, number]; /** Only these pixels of it. */ only?: [number, number, number, number] } = {}) { this.group = this.gpu.group0({}, true); this.at0 = this.gpu.eye(this.casting); this.run(x, on, o) }
   /** Runs a compute shader in the middle of a view's picture, in x times y times z groups. round: the so many-th time within this picture, for those that gather: g.frame is another number each time. */
@@ -153,7 +155,7 @@ export class Pipeline {
       const pass = gpu.encoder.beginRenderPass({ label: 'shadow', colorAttachments: [], depthStencilAttachment: { view: map.faces[layer], depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' }, timestampWrites: gpu.count.passes++ ? undefined : gpu.clock(false) }); drawer.draw(pass, list, sight, gpu.group0({}, false, 'shadow'), gpu.eye(C)); pass.end()
     }
     if (sun && sun.castShadow && sun.intensity > 0 && Q.shadow > 0) {
-      const size = sun.size, n = sun.single ? 1 : sun.count, layers = Math.max(2, sun.count); let lazy = this.lazy; if (!this.sunMap || this.sunMap.w !== size || this.sunMap.made !== format || this.sunMap.tex.depthOrArrayLayers !== layers) { this.sunMap?.dispose(); this.sunMap = gpu.pictures.sheet('sun shadow', size, size, format, { layers, compare: true }); lazy = false }
+      const size = sun.size, n = sun.single ? 1 : sun.count, layers = Math.max(2, sun.count); let lazy = this.lazy && !this.dark; this.dark = this.rehearsing; if (!this.sunMap || this.sunMap.w !== size || this.sunMap.made !== format || this.sunMap.tex.depthOrArrayLayers !== layers) { this.sunMap?.dispose(); this.sunMap = gpu.pictures.sheet('sun shadow', size, size, format, { layers, compare: true }); lazy = false }
       for (const p of sun.place(cam, lazy)) draw(this.sunMap, sun.parts.indexOf(p), p.screen, p.sight); for (let i = 0; i < n; i++) { const p = sun.parts[i]; E.sunMat.value[i].copy(p.map); E.sunCas.value[i].set(0, p.end, p.fade, 0) } const last = sun.parts[n - 1]; E.sunParts.value.set(n, last.end, last.fade, 0)
     }
     const cones = this.cones; if (cones.length) {
@@ -161,7 +163,7 @@ export class Pipeline {
       cones.forEach((c, i) => { draw(this.coneMap!, i, c.screen, c.sight); E.lampMat.value[i].copy(c.map) })
     }
   }
-  /** @internal Far shadows may be a few pictures old: only one view is drawn, and time runs. */ lazy = false
+  /** @internal Far shadows may be a few pictures old: only one view is drawn, and time runs. */ lazy = false; /** The maps were only rehearsed: not everything that throws a shadow is in them. */ private dark = false
   /** @internal Which pictures of the scene the shaders that run next may read. */ with(s: Shared) { this.group = this.gpu.group0(s) }
   /** @internal How strongly things that touch darken each other, as a power of the light that is left; never 0. */ get contact() { return Math.max(1e-3, this.post.ao * 1.5) }
   /** Does light go from thing to thing here (bounce.ts)? Then whoever helps out with a lamp of their own for light that is thrown back may take most of it away. */ get bounces() { return this.gpu.turns.NEAR && this.quality.bounce && this.post.bounce > 0 }
@@ -210,7 +212,7 @@ export class Pipeline {
     const src = T.color, final = this.fx('grade'), F = final.uniforms; let part: Sheet | undefined
     // 4. glow
     if (Q.bloom && (P.bloom > 0 || P.auto > 0) && T.bloom.length) {
-      let from: Sheet = src; T.bloom.forEach((b, i) => { const x = this.fx('down', i); flag(x, 'FIRST', i ? 0 : 1); x.uniforms.tMap.value = from; x.uniforms.step.value.set(1 / from.w, 1 / from.h); x.uniforms.from0.value = P.bloomFrom; this.run(x, face(b)); from = b })
+      let from: Sheet = src; T.bloom.forEach((b, i) => { const x = this.fx('down', i); x.uniforms.first.value = i ? 0 : 1; x.uniforms.tMap.value = from; x.uniforms.step.value.set(1 / from.w, 1 / from.h); x.uniforms.from0.value = P.bloomFrom; this.run(x, face(b)); from = b })
       const last = T.bloom.length - 1; if (P.bloom > 0) for (let i = last - 1; i >= 0; i--) { const a = i === last - 1 ? T.bloom[i + 1] : T.glow[i + 1], x = this.fx('up', i); x.uniforms.tMap.value = a; x.uniforms.tBase.value = T.bloom[i]; x.uniforms.step.value.set(1 / a.w, 1 / a.h); this.run(x, face(T.glow[i])) }
       F.tBloom.value = T.glow[0] ?? null; part = T.bloom[Math.min(3, last)]; const x = this.fx('meter'), prev = this.meter[this.meterAt], next = this.meter[this.meterAt ^= 1]; x.uniforms.tMap.value = part; x.uniforms.tPrev.value = prev; x.uniforms.speed.value = this.fresh || out ? 1 : 1 - Math.exp(-dt * 2.2); if (out) this.meterAt ^= 1 /* the eye that looks at the game remembers nothing of it */; else this.fresh = false; this.run(x, face(next)); F.tLum.value = next; F.tPart.value = part; F.part0.value.set(P.local, this.room, 1 / part.w, 1 / part.h)
     } else F.part0.value.x = 0
@@ -218,14 +220,14 @@ export class Pipeline {
     let rays = 0
     if (Q.rays && P.rays > 0 && sunVisible > 0) {
       const s = _v.copy(GLOBALS.gSunDir.value).multiplyScalar(1e4).add(cam.position as Vector3).project(cam), facing = _v2.copy(GLOBALS.gSunDir.value).dot(_v3.set(0, 0, -1).transformDirection(cam.matrixWorld)), edge = Math.max(Math.abs(s.x), Math.abs(s.y)); rays = facing > 0 ? sunVisible * Math.min(1, Math.max(0, 1.6 - edge) * 1.6) * Math.min(1, facing * 3) : 0
-      if (rays > 0.01) {
+      if (rays > 0.01 && !this.there([this.fx('rayMask'), face(T.rays[0])], [this.fx('rayBlur'), face(T.rays[0])])) rays = 0; if (rays > 0.01) {
         const sx = s.x * 0.5 + 0.5, sy = 0.5 - s.y * 0.5, x = this.fx('rayMask'); x.uniforms.tMap.value = src; x.uniforms.sunAt.value.set(sx, sy); x.uniforms.aspect.value = w / h; this.run(x, face(T.rays[0]))
         for (let i = 0; i < 2; i++) { const b = this.fx('rayBlur', i); b.uniforms.sunAt.value.set(sx, sy); b.uniforms.tMap.value = T.rays[i]; b.uniforms.stride.value = i ? 0.055 : 0.008; this.run(b, face(T.rays[1 - i])) } F.tRays.value = T.rays[0]
       }
     }
     // Beams through the air, wherever something casts a shadow
     let beams = 0
-    if (!lit && Q.rays && P.rays > 0 && sunVisible > 0 && persp && this.sunMap && E.sunParts.value.y > 0 && this.dust >= 0) {
+    if (!lit && Q.rays && P.rays > 0 && sunVisible > 0 && persp && this.sunMap && E.sunParts.value.y > 0 && this.dust >= 0 && this.there([this.fx('beams'), face(T.beams[0])], [this.fx('soften'), face(T.beams[0])])) {
       const x = this.fx('beams'), a = T.beams[0]; x.uniforms.dust.value = this.dust; this.run(x, face(a)); for (let i = 0; i < 2; i++) { const s = this.fx('soften', 2 + i); s.uniforms.tMap.value = T.beams[i]; s.uniforms.dir.value.set(i ? 0 : 1 / a.w, i ? 1 / a.h : 0); this.run(s, face(T.beams[1 - i])) }
       F.tBeams.value = a; F.beamStep.value.set(1 / a.w, 1 / a.h); beams = P.rays
     }
@@ -241,7 +243,7 @@ export class Pipeline {
     F.eyes.value.set(P.gloom, 2 ** (this.bright > 0 ? -0.62 * this.bright : -0.32 * this.bright)); F.back.value.set(persp ? this.backdrop : 0, P.focus, P.focusRange); col('shadows', F.shadows.value); col('highlights', F.highlights.value); F.ink.value.set(...P.inkColor, ink); F.flash.value.fromArray(P.flash); F.tone.value = { film: 0, agx: 1, neutral: 2, punch: 3, none: 4 }[P.tone]; F.on.value.set(dof ? 1 : 0, covered ? 1 : 0, px > 1 ? 1 : 0, Math.max(1.5, 3.3 + Math.log2(h / 1080)))
     const peak = F.peak.value = this.glow && !out && glowing() && !(P.palette > 1) ? Math.max(1, P.peak) : 1
     // 9. smooth edges, unless the look wants pixels. Grain comes after that.
-    const to: Canvas = out ?? { w: gpu.card.canvas.width, h: gpu.card.canvas.height, colors: [gpu.card.context.getCurrentTexture().createView()], fine: [], formats: [gpu.card.format], samples: 1 }, o = { clear: first, last: true, rect: out ? out.rect : [Math.round(view.x * pr), to.h - Math.round(view.y * pr) - H, Math.min(W, to.w), Math.min(H, to.h)] as [number, number, number, number] }; if (o.rect && !out) { o.rect[0] = Math.max(0, Math.min(o.rect[0], to.w - o.rect[2])); o.rect[1] = Math.max(0, Math.min(o.rect[1], to.h - o.rect[3])) }
+    const to: Canvas = out ?? { w: gpu.card.canvas.width, h: gpu.card.canvas.height, colors: this.rehearsing ? [] : [gpu.card.context.getCurrentTexture().createView()], fine: [], formats: [gpu.card.format], samples: 1 }, o = { clear: first, last: true, rect: out ? out.rect : [Math.round(view.x * pr), to.h - Math.round(view.y * pr) - H, Math.min(W, to.w), Math.min(H, to.h)] as [number, number, number, number] }; if (o.rect && !out) { o.rect[0] = Math.max(0, Math.min(o.rect[0], to.w - o.rect[2])); o.rect[1] = Math.max(0, Math.min(o.rect[1], to.h - o.rect[3])) }
     const own = out ? [] : this.after.filter((x) => x.visible && this.fits(x, face(T.needLast(0)))), soft = this.smooths; if (!soft && !own.length) this.run(final, to, o)
     else {
       let t = T.needLast(0); if (soft) F.uC.value.w = 0; this.run(final, face(t)); own.forEach((x, i) => { if (x.uniforms.tMap) x.uniforms.tMap.value = t; if (!soft && i === own.length - 1) return this.run(x, to, o); this.run(x, face(t = T.needLast((i + 1) % 2))) })
@@ -275,14 +277,39 @@ export class Pipeline {
     if (!other || this.turning && !now) return; if (now || gpu.patient || !T) { Object.assign(t, goal); if (!now && T) this.foretell(T, scene, cam); return }
     const was = { ...t }, next = { ...goal }; Object.assign(t, next); gpu.foreseen = true; gpu.begin(); this.askAll(T, scene, cam); gpu.submit(); gpu.foreseen = false; const asked = gpu.pending(); Object.assign(t, was); this.turning = true; void Promise.all(asked).then(() => { Object.assign(t, next); this.turning = false })
   }
-  /** Translates the shaders of everything that is there, all at the same time, while the loading screen still moves. */
-  async warm(scene: Scene, view: View, told?: (done: number) => void, most = 15000) {
-    const { gpu } = this, was = gpu.patient; gpu.patient = false; this.turnAll(scene, view.camera)
+  /** While a picture is rehearsed no shader is forced through: what is missing is asked for, and what it would have drawn is left out. */ private rehearsing = false
+  /** Draws a picture that nobody will see, to find out what it needs. All of that is asked for at once and in its order, beside the main thread of the card, where one shader after the other would hold up everything else. */
+  private rehearse(draw: () => void) {
+    const { gpu } = this, was = gpu.patient; gpu.patient = false; this.rehearsing = true
+    try { draw() } finally { gpu.patient = was; this.rehearsing = false; this.unseen = this.fresh = true; for (const s of this.seens.values()) s.drop(); this.seens.clear(); this.air.drop() }
+  }
+  /**
+   * Makes a scene ready while the loading screen still moves. A card that has never seen a game needs up to a quarter of a second for each shader, however short: so only those of the first picture are waited for,
+   * most seconds at the longest. Whatever else may show at some moment is asked for behind them, and all but the hastiest players find it there. all: wait for everything, as tools do.
+   */
+  async warm(draw: () => void, scene: Scene, view: View, told?: (done: number) => void, most = 15000, all = false) {
+    const { gpu } = this, until = performance.now() + most, within = (l: Promise<unknown>[], ms: number) => Promise.race([Promise.all(l), new Promise((r) => setTimeout(r, Math.max(0, ms)))])
+    this.rehearse(draw); const first = gpu.pending(); let done = 0; for (const p of first) void p.then(() => told?.(++done / first.length))
+    if (!gpu.card.software) this.others(scene, view); await within(first, until - performance.now()); await within(gpu.pending(true), all ? until - performance.now() : 350 /* what the browser has kept from the last visit is there in no time */)
+  }
+  private behind: (() => void)[] | null = []
+  /** @internal Asks for shaders that no first picture needs, behind those that it does need. */ later(ask: () => void) { if (this.behind && !this.gpu.patient) this.behind.push(ask); else ask() }
+  /** @internal From now on nothing waits behind the first picture. */ release() { const b = this.behind; this.behind = null; if (b) for (const f of b) f() }
+  /** @internal Asks for what every picture needs, whatever it shows: there is time for that while the first scene is being built. */
+  early() {
+    const { gpu, quality: Q, post: P } = this, { canvas } = gpu.card, px = Math.max(1, P.pixel); if (gpu.patient || gpu.card.software) return
+    const T = this.targets(Math.max(2, Math.round(canvas.width / px)), Math.max(2, Math.round(canvas.height / px))), ask = (x: Shader, on: Canvas, depth = false) => { this.pipeOf(x, on, depth) }, was = gpu.turns.AIR, airy = gpu.turns.AIR = Q.air[0] > 0 && gpu.card.kind === 'webgpu' // hardly a sky is without any haze
+    if (T.fineDepth) { const x = this.fx('depth'); x.uniforms.fine.value = T.fineDepth; ask(x, T.onDepth, true) } if (Q.bloom && (P.bloom > 0 || P.auto > 0) && T.bloom.length) { ask(this.fx('down', 0), face(T.bloom[0])); if (P.bloom > 0) ask(this.fx('up', 0), face(T.glow[0])); ask(this.fx('meter'), face(this.meter[0])) }
+    const screen: Canvas = { w: 1, h: 1, colors: [], fine: [], formats: [gpu.card.format], samples: 1 }; if (this.smooths) { ask(this.fx('grade'), face(T.needLast(0))); ask(this.fx('smooth'), screen) } else ask(this.fx('grade'), screen); if (airy) this.air.ready(true); gpu.turns.AIR = was
+  }
+  /** Asks for all that the first picture has not asked for. */
+  private others(scene: Scene, view: View) {
+    const { gpu } = this, was = gpu.patient; gpu.patient = false; gpu.idle = true
     try {
-      const pr = gpu.card.canvas.width / Math.max(1, this.across), px = Math.max(1, this.post.pixel), T = this.targets(Math.max(2, Math.round(view.w * pr / px)), Math.max(2, Math.round(view.h * pr / px))); gpu.begin(); scene.updateMatrixWorld()
-      this.askAll(T, scene, view.camera); gpu.submit(); if (gpu.turns.NEAR || gpu.turns.SHINE) { const s = new Seen(gpu); s.w = T.w; s.h = T.h; (this.keeper ??= new Keeper(this)).ask(s, T.color); if (gpu.turns.NEAR) (this.bounce ??= new Bounce(this)).ask(s, T); this.seens.get(view.camera)?.drop(); this.seens.set(view.camera, s) }
-      const all = gpu.pending(); let done = 0; for (const p of all) void p.then(() => told?.(++done / all.length)); await Promise.race([Promise.all(all), new Promise((r) => setTimeout(r, most))])
-    } finally { gpu.patient = was }
+      const pr = gpu.card.canvas.width / Math.max(1, this.across), px = Math.max(1, this.post.pixel), T = this.targets(Math.max(2, Math.round(view.w * pr / px)), Math.max(2, Math.round(view.h * pr / px)))
+      gpu.begin(); scene.updateMatrixWorld(); this.askAll(T, scene, view.camera); gpu.submit(); if ((gpu.turns.NEAR || gpu.turns.SHINE) && !this.keeper) { const s = new Seen(gpu); s.w = T.w; s.h = T.h; (this.keeper = new Keeper(this)).ask(s, T.color); if (gpu.turns.NEAR) (this.bounce ??= new Bounce(this)).ask(s, T); s.drop() }
+      this.release()
+    } finally { gpu.patient = was; gpu.idle = false }
   }
   /** @internal Asks for the shaders and pictures of things that are not in the scene yet. once: they come now, as in a menu, and no switch that turns later needs to know of them. */
   async foresee(things: Object3D[], cam: Camera, once = false) {
@@ -292,14 +319,13 @@ export class Pipeline {
     } finally { gpu.patient = was; gpu.foreseen = false }
     await Promise.all(gpu.pending())
   }
-  /** Draws how far everything lies from a camera without perspective: 0 near, 1 far. Into a sheet made of depth. */
-  heights(scene: Object3D, cam: OrthographicCamera, to: Sheet) {
-    const { gpu, casting: C, sight, drawer: D } = this, was = gpu.patient; gpu.patient = true
-    try {
-      gpu.begin(); scene.updateMatrixWorld(); cam.updateMatrixWorld(); D.gather(scene, false, cam); lookThrough(C, cam, to.w, to.h); const e = _p.copy(cam.projectionMatrix).elements; for (let i = 0; i < 4; i++) e[i * 4 + 2] = 0.5 * (e[i * 4 + 3] + e[i * 4 + 2]); C.viewProj.value.multiplyMatrices(_p, cam.matrixWorldInverse); C.casting.value = 1
-      sight.from(C.viewProj.value); sight.mask = cam.layers.mask; sight.at.copy(C.eye.value); sight.dir.copy(C.look.value); const on: Canvas = { w: to.w, h: to.h, colors: [], fine: [], depth: to.faces[0], formats: [], depthFormat: to.made, samples: 1 }, list = D.pick('shadow', sight, D.on(on), undefined, true)
-      const pass = gpu.encoder.beginRenderPass({ label: 'heights', colorAttachments: [], depthStencilAttachment: { view: to.faces[0], depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' } }); D.draw(pass, list, sight, gpu.group0({}, false, 'shadow'), gpu.eye(C)); pass.end(); gpu.submit()
-    } finally { gpu.patient = was }
+  /** Draws how far everything lies from a camera without perspective: 0 near, 1 far. Into a sheet made of depth. False if some of it has no shaders yet: while a game runs nobody waits for them, and whoever asked comes again. */
+  heights(scene: Object3D, cam: OrthographicCamera, to: Sheet): boolean {
+    const { gpu, casting: C, sight, drawer: D } = this
+    gpu.begin(); scene.updateMatrixWorld(); cam.updateMatrixWorld(); D.gather(scene, false, cam); lookThrough(C, cam, to.w, to.h); const e = _p.copy(cam.projectionMatrix).elements; for (let i = 0; i < 4; i++) e[i * 4 + 2] = 0.5 * (e[i * 4 + 3] + e[i * 4 + 2]); C.viewProj.value.multiplyMatrices(_p, cam.matrixWorldInverse); C.casting.value = 1
+    sight.from(C.viewProj.value); sight.mask = cam.layers.mask; sight.at.copy(C.eye.value); sight.dir.copy(C.look.value); const on: Canvas = { w: to.w, h: to.h, colors: [], fine: [], depth: to.faces[0], formats: [], depthFormat: to.made, samples: 1 }, list = D.pick('shadow', sight, D.on(on), undefined, true)
+    if (!gpu.patient && list.some((r) => !r.pipe.made && !r.pipe.dead)) { gpu.submit(); return false }
+    const pass = gpu.encoder.beginRenderPass({ label: 'heights', colorAttachments: [], depthStencilAttachment: { view: to.faces[0], depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' } }); D.draw(pass, list, sight, gpu.group0({}, false, 'shadow'), gpu.eye(C)); pass.end(); gpu.submit(); return true
   }
   /** Draws a scene of its own into a target: a portrait, a map from above, a picture for a far-off tree. No effects; the light is what the scene brings along and what is given here. */
   picture(scene: Object3D, cam: Camera, to: RenderTarget | Canvas, o: { clear?: [number, number, number, number] | null; keep?: boolean; layer?: number; level?: number; rect?: [number, number, number, number]; shines?: Shine[]; want?: (o: Object3D) => boolean } = {}) {

@@ -203,7 +203,7 @@ export class Air {
     this.works.set(key, w = { sun, light, sum }); return w
   }
   private empty?: Sheet; private blank() { return this.empty ??= this.p.gpu.pictures.sheet('no light', 1, 1, 'rgba16float', { storage: true, dim: '3d', layers: 1 }) }
-  /** Asks for its shaders. */ ready() { if (this.wanted) this.work() }
+  /** Asks for its shaders. */ ready(sure = false) { if (sure || this.wanted) this.work() }
   private get there() { return Object.values(this.work()).every((x) => x.ready) }
   /** Once per picture: time passes for dust and fog, and views that are no longer drawn give their grids back. */
   drift(dt: number) {
