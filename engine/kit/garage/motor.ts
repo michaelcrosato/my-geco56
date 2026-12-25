@@ -233,6 +233,11 @@ const all = new WeakMap<Game, Kinds>()
 export const kinds = (g: Game) => { let k = all.get(g); if (!k) all.set(g, k = { skins: new Map(), models: new Set(), props: new Set() }); return k }
 export const motorsFrame = (g: Game, dt: number) => { const k = kinds(g), t = GLOBALS.gTime.value; for (const s of k.skins.values()) s.frame(t); for (const p of k.props) if (p.alive) p._shown(t, dt); else k.props.delete(p) }
 export const motorsEnd = (g: Game) => { const k = kinds(g); for (const s of k.skins.values()) s.dispose(); for (const m of k.models) m.dispose(); k.skins.clear(); k.models.clear(); k.props.clear() }
+/** What motors show only later, to be made ready with the scene: a parked one that opens or is lit gets bones of its own, and head lamps get their beams. */
+export function motorsLater(g: Game): Object3D[] {
+  const k = kinds(g), p = [...k.props].find((x) => !x._model), out: Object3D[] = []; if (p) { const m = new MotorModel(g, p.model, {}); k.models.add(m); out.push(m.root) }
+  if ((k.props.size || k.models.size) && g.render.quality.name !== 'low') out.push(beam([[0, 0, 0]])); return out
+}
 /** Boxes one bumps into: cheap, and nobody gets stuck in a wheel arch. */
 export const hullOf = (md: ModelData) => { const o = new Object3D(); for (const [x, y, z, w, h, d] of (md.meta.motor as MotorMeta).boxes) { const m = new Mesh(new BoxGeometry(w, h, d)); m.position.set(x, y, z); o.add(m) } return o }
 /** Makes the vehicle that g.prop was asked for. */

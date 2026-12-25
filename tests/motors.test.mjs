@@ -25,8 +25,8 @@ test('every one drives as its kind does, with somebody at the wheel and the eye 
   for (const [n, kind, share, off] of o.w) if (n !== 'real_sedan') assert.ok(share > 0.6 && off < 0.5, `${n} (${kind}) reached ${share.toFixed(2)} of its speed, ${off.toFixed(2)} m off its line`)
   assert.ok(o.seat && o.eye > 1 && o.eye < 2 && o.wheel === 4, JSON.stringify(o)); assert.deepEqual(await s.errors(), []); await s.close()
 })
-test('head lamps shine and paint takes its colour', async () => {
-  const s = await play(`g.sky.set({ indoor: '#050505' }); ${floor}; const a = g.prop('real_van', { color: '#20a040' }); g.state.a = a; g.frame(() => g.camera.look([0, 1, 7], [0, 1, 0]))`, { sees: true, page: { width: 480, height: 270 } })
+test('head lamps shine and paint takes its colour, and a parked one is ready to be lit', async () => {
+  const s = await play(`g.sky.set({ indoor: '#050505' }); ${floor}; const a = g.prop('real_van', { color: '#20a040' }); g.state.a = a; g.frame(() => g.camera.look([0, 1, 7], [0, 1, 0]))`, { sees: true, page: { width: 480, height: 270 }, tool: { quality: 'medium' } })
   const read = () => s.page.evaluate(() => { const g = window.__geco.g, c = document.createElement('canvas'); c.width = 480; c.height = 270; window.__geco.draw?.(); const x = c.getContext('2d'); x.drawImage(g.render.canvas, 0, 0, 480, 270); const d = x.getImageData(0, 0, 480, 270).data; let green = 0, bright = 0; for (let i = 0; i < d.length; i += 4) { if (d[i + 1] > d[i] * 1.25 && d[i + 1] > d[i + 2] * 1.25) green++; if (d[i] > 225) bright++ } return { green, bright } })
-  await s.run(0.5); const off = await read(); await s.eval((g) => { g.state.a.lights(true) }); await s.run(0.5); const on = await read(); assert.ok(off.green > 1500, JSON.stringify(off)); assert.ok(on.bright > off.bright + 150, JSON.stringify([off, on])); assert.deepEqual(await s.errors(true), []); await s.close()
+  await s.run(1.2); const off = await read(); await s.eval((g) => { g.state.a.lights(true) }); await s.run(0.5); const on = await read(); assert.ok(off.green > 1500, JSON.stringify(off)); assert.ok(on.bright > off.bright + 150, JSON.stringify([off, on])); assert.deepEqual(await s.eval((g) => g.render.info.late), []); assert.deepEqual(await s.errors(true), []); await s.close()
 })

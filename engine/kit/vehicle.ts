@@ -18,7 +18,7 @@ import { Juice } from './garage/juice'
 import { trackOf, type Track, type TrackNear } from '../world/track'
 
 export * from './garage/model'
-import { Beams, hullOf, kinds, lightsOf, MotorModel, motorsEnd, motorsFrame, parkMotor, type MotorLights } from './garage/motor'
+import { Beams, hullOf, kinds, lightsOf, MotorModel, motorsEnd, motorsFrame, motorsLater, parkMotor, type MotorLights } from './garage/motor'
 export { Motor, MotorModel, type MotorLights } from './garage/motor'
 
 export type VehicleKind = 'kart' | 'car' | 'racer' | 'truck' | 'buggy' | 'bike' | 'hover' | 'board' | 'tank' | 'boat' | 'plane' | 'heli' | 'ship'
@@ -815,7 +815,11 @@ export const vehiclePlugin: Plugin = {
       return v
     }
   },
-  sceneStart(g) { (g as any)._wheelFx = new WheelFx(g); g.on('view', (rig: CameraRig) => { for (const v of vehiclesOf(g)) v._seen(rig) }) }, sceneReady(g) { const all = vehiclesOf(g); if (!all.length) return; (g as any)._wheelFx.ready(); if (all.some((v) => v.rig.flames.length)) void g.prepare(() => { const f = flame(1); f.visible = true; return f }) },
+  sceneStart(g) { (g as any)._wheelFx = new WheelFx(g); g.on('view', (rig: CameraRig) => { for (const v of vehiclesOf(g)) v._seen(rig) }) }, sceneReady(g) {
+    const all = vehiclesOf(g), later = motorsLater(g); if (all.some((v) => v.rig.flames.length)) { const f = flame(1); f.visible = true; later.push(f) } if (later.length) void g.prepare(() => later)
+    // Whoever plays may get in: their shaders know from the start how to be seen through.
+    if (all.length) { (g as any)._wheelFx.ready(); for (const p of g.players) if (p.entity && !(p.entity instanceof Vehicle)) g.materials.paint(p.entity._ob).there ??= 1 }
+  },
   sceneEnd(g) { motorsEnd(g); for (const v of vehiclesOf(g)) v._free(); vehiclesOf(g).length = 0; (g as any)._wheelFx.dispose() },
   tick(g, dt) {
     // Slipstream: sit close behind someone for a second and it flings you past.
