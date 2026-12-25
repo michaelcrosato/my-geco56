@@ -3536,8 +3536,8 @@
     },
     {
      "name": "hold",
-     "sig": "hold(slot: 'right' | 'left' | 'back' | 'head', name?: string): Object3D",
-     "doc": "Puts a library model in a hand, on the back or on the head: hero.hold('right', 'sword_long'). Pass nothing to empty it."
+     "sig": "hold(slot: 'right' | 'left' | 'back' | 'head', what?: Held | null, o?: HeldOptions): Object3D",
+     "doc": "Puts something in a hand, on the back or on the head: hero.hold('right', 'sword_long'). Nothing empties it."
     },
     {
      "name": "holding",
@@ -4316,8 +4316,8 @@
     },
     {
      "name": "hold",
-     "sig": "hold(slot: 'right' | 'left' | 'back' | 'head' | (string & {}), what?: string | Object3D | Entity | null, o?: { scale?: number; rot?: [number, number, number]; pos?: [number, number, number] }): Object3D",
-     "doc": "Puts a library model, an entity or a three.js object in its hand, on its 'back' or on its 'head': creature.hold('right', 'sword_bronze'). Pass nothing to empty it. Library models are sized to fit it. Returns the three.js object, which you may move and turn."
+     "sig": "hold(slot: 'right' | 'left' | 'back' | 'head' | (string & {}), what?: Held | Entity | null, o?: HeldOptions): Object3D",
+     "doc": "Puts a library model, one of your own from g.model, an entity or a three.js object in its hand, on its 'back' or on its 'head': creature.hold('right', 'sword_bronze'). Pass nothing to empty it. Library models are sized to fit it. Returns the three.js object, which you may move and turn."
     },
     {
      "name": "holding",
@@ -7381,8 +7381,8 @@
     },
     {
      "name": "use",
-     "sig": "use(e: Entity | LevelThing, o: UseOptions)",
-     "doc": "Lets people use a thing with a button; the prompt appears by itself: g.use(chest, { label: 'Open', run: (who) => … }).",
+     "sig": "use(e: Entity | LevelThing, o: UseOptions): { remove(): void }",
+     "doc": "Lets people use a thing with a button; the prompt appears by itself: g.use(chest, { label: 'Open', run: (who) => … }). remove() of what it gives back takes the offer away again.",
      "file": "engine/kit/combat.ts"
     },
     {
@@ -9900,8 +9900,8 @@
     },
     {
      "name": "end",
-     "sig": "end(by?: Player)",
-     "doc": "Ends the round now, by rules of your own. Without a player it is a draw."
+     "sig": "end(by?: Player | Player[])",
+     "doc": "Ends the round now, by rules of your own: m.end(player), or with everybody by their places, m.end([first, second, third]). Without a player it is a draw."
     },
     {
      "name": "knocks",
@@ -9929,9 +9929,14 @@
      "doc": ""
     },
     {
+     "name": "own",
+     "sig": "own(what: T): T",
+     "doc": "Gone when the next round begins: m.own(g.hazard('sweeper')). Floors, dangers and props of one round only; what is built outside round stays."
+    },
+    {
      "name": "place",
-     "sig": "place(spots: Place[], make: (p: Player, at: Place) => Entity)",
-     "doc": "Puts everybody in place for a round, once round the list of places. make builds a player's body and is called every round, so nobody needs to be mended; whoever has no rot of their own looks at the middle: m.place(spots, (p, at) => g.creature(p.data.kind ?? 'panda', { pos: at, control: p, camera: false }))."
+     "sig": "place(spots: Place[], make?: (p: Player, at: Place) => Entity)",
+     "doc": "Puts everybody in place for a round, once round the list of places. make builds a player's body and is called every round, so nobody needs to be mended; whoever has no rot of their own looks at the middle: m.place(spots, (p, at) => g.creature(p.data.kind ?? 'panda', { pos: at, control: p, camera: false })). Without make it makes whom who names, as balls that shove each other, and computer players fight."
     },
     {
      "name": "point",
@@ -9947,6 +9952,11 @@
      "name": "running",
      "sig": "running: boolean",
      "doc": "True while people may move and score: not in the countdown and not after the round."
+    },
+    {
+     "name": "score",
+     "sig": "score(p: Player): number",
+     "doc": "What counts in the end: rounds won, or with places the points of all rounds so far."
     },
     {
      "name": "time",
@@ -11040,7 +11050,7 @@
     {
      "name": "floor",
      "sig": "floor(x: number, z: number, room?: number): number",
-     "doc": "The lowest surface at x, z where somebody could stand: the floor of a room rather than its roof, the top of a rock rather than its inside."
+     "doc": "The lowest surface at x, z where somebody could stand: the floor of a room rather than its roof, the top of a rock rather than its inside. A g.floor is there to be stood on, whatever lies below it: its top storey comes first."
     },
     {
      "name": "gravity",
@@ -11086,6 +11096,11 @@
      "name": "sweep",
      "sig": "sweep(from: Place, dir: { x: number; y: number; z: number }, radius: number, o?: RayOptions): RayHit",
      "doc": "Like ray, but as thick as a ball."
+    },
+    {
+     "name": "within",
+     "sig": "within(e: Entity, at: Place): boolean",
+     "doc": "Does a place lie inside the shape of this thing?"
     },
     {
      "name": "world",
@@ -12407,6 +12422,11 @@
      "doc": "Where the finish is along the way, 0..1."
     },
     {
+     "name": "gone",
+     "sig": "gone: boolean",
+     "doc": "Is it over and gone?"
+    },
+    {
      "name": "hazard",
      "sig": "hazard(o: RoadHazardOptions): Danger",
      "doc": "A danger on the road, announced by a mark, seen and avoided by computer drivers: race.hazard({ t: 0.3 }) drops a rock there, race.hazard({ ahead: race.of() }) just where somebody will be, race.hazard({ t: 0.6, from: 'ground', every: 5 }) bursts out of the road again and again, race.hazard({ t: 0.4, model: 'crab', path: 'across', r: 1.6 }) walks from edge to edge. remove() takes it away."
@@ -12445,6 +12465,11 @@
      "name": "racers",
      "sig": "racers: Racer[]",
      "doc": ""
+    },
+    {
+     "name": "remove",
+     "sig": "remove()",
+     "doc": "Takes the race away: field, gates, dangers, display and rules, so that something else can begin in its place. The road of g.track stays, and cameras stand still until they are given somebody to follow. In a round of g.match it goes by itself."
     },
     {
      "name": "results",
@@ -12629,6 +12654,11 @@
      "name": "best",
      "sig": "best: number",
      "doc": ""
+    },
+    {
+     "name": "bot",
+     "sig": "bot: Player",
+     "doc": "The computer player of g.players who drives, if it is one."
     },
     {
      "name": "color",
@@ -20598,9 +20628,9 @@
      "doc": "Metres tall. Default is the model's own height: people 1.7 to 1.9 m, toys 1.6 to 1.9 with their hats."
     },
     "hold": {
-     "type": "string | HoldOptions",
+     "type": "Held | HoldOptions",
      "optional": true,
-     "doc": "Library models to carry: a name for the right hand, or { right, left, back, head }."
+     "doc": "What to carry: a library model or one of your own for the right hand, or { right, left, back, head }."
     },
     "mat": {
      "type": "MaterialLike",
@@ -21173,22 +21203,22 @@
    "doc": "",
    "props": {
     "right": {
-     "type": "string",
+     "type": "Held",
      "optional": true,
      "doc": ""
     },
     "left": {
-     "type": "string",
+     "type": "Held",
      "optional": true,
      "doc": ""
     },
     "back": {
-     "type": "string",
+     "type": "Held",
      "optional": true,
      "doc": ""
     },
     "head": {
-     "type": "string",
+     "type": "Held",
      "optional": true,
      "doc": ""
     }
@@ -21408,9 +21438,9 @@
      "doc": "Attack, heavy and block do something when a player presses them. Default true."
     },
     "hold": {
-     "type": "string | CreatureHoldOptions",
+     "type": "CreatureHoldOptions | Held",
      "optional": true,
-     "doc": "Library models to carry: a name for the right hand, or { right, left, back, head }."
+     "doc": "What to carry: a library model or one of your own for the right hand, or { right, left, back, head }."
     },
     "physics": {
      "type": "'none' | 'ball' | 'walk'",
@@ -25082,6 +25112,26 @@
     }
    }
   },
+  "HeldOptions": {
+   "doc": "",
+   "props": {
+    "scale": {
+     "type": "number",
+     "optional": true,
+     "doc": "2 is twice as big."
+    },
+    "rot": {
+     "type": "[number, number, number]",
+     "optional": true,
+     "doc": "Turns it in the hand: [x, y, z] in radians."
+    },
+    "pos": {
+     "type": "[number, number, number]",
+     "optional": true,
+     "doc": "Moves it in the hand, in metres."
+    }
+   }
+  },
   "HeroOptions": {
    "doc": "Whatever a player can steer.",
    "props": {
@@ -25201,22 +25251,22 @@
    "doc": "",
    "props": {
     "right": {
-     "type": "string",
+     "type": "Held",
      "optional": true,
      "doc": ""
     },
     "left": {
-     "type": "string",
+     "type": "Held",
      "optional": true,
      "doc": ""
     },
     "back": {
-     "type": "string",
+     "type": "Held",
      "optional": true,
      "doc": ""
     },
     "head": {
-     "type": "string",
+     "type": "Held",
      "optional": true,
      "doc": ""
     }
@@ -26898,12 +26948,22 @@
     "rounds": {
      "type": "number",
      "optional": true,
-     "doc": "Plays exactly this many rounds instead; whoever won most of them wins."
+     "doc": "Plays exactly this many rounds instead; whoever won most of them wins. With places and nothing else said: 4."
+    },
+    "places": {
+     "type": "number[]",
+     "optional": true,
+     "doc": "Points for the places of every round, the first one first: [5, 3, 2, 1]. Then the most points win, not the most rounds, and the match ends on the podium. With to, whoever has that many points first."
     },
     "round": {
      "type": "(n: number, match: Match) => void",
      "optional": false,
-     "doc": "Sets a round up: put everybody in place, reset the arena. Runs before the countdown. n counts from 1."
+     "doc": "Sets a round up: put everybody in place, reset the arena. Runs before the countdown. n counts from 1. A g.race called in it makes the round a race of everybody who plays."
+    },
+    "who": {
+     "type": "(p: Player) => Figure",
+     "optional": true,
+     "doc": "Who everybody is: a kind of creature, a look, somebody of the library: who: (p) => p.data.animal. They sit at the wheel when a round is a race, stand on the podium, and m.place(spots) makes them. Default: whom m.place made last."
     },
     "still": {
      "type": "false | ((p: Player, match: Match) => boolean)",
@@ -26978,7 +27038,7 @@
     "done": {
      "type": "(winner: Player, match: Match) => void",
      "optional": true,
-     "doc": "Runs at the end instead of the winner's circle and the result panel."
+     "doc": "Runs at the end instead of the winner's circle and the result panel, or the podium."
     }
    }
   },
@@ -28082,9 +28142,9 @@
      "doc": ""
     },
     "model": {
-     "type": "string | Object3D",
+     "type": "Held",
      "optional": true,
-     "doc": "Library model, or your own three.js object."
+     "doc": "Library model, one of your own from g.model, or a three.js object."
     },
     "shape": {
      "type": "PickupShape",
@@ -29617,7 +29677,7 @@
     "player": {
      "type": "boolean | Player",
      "optional": true,
-     "doc": "Who plays them: true for the person at this device, or a Player. Without it, people take the last places in the list."
+     "doc": "Who plays them: true for the person at this device, or one of g.players; a computer player among them drives by itself. Without it, people take the last places in the list."
     },
     "skill": {
      "type": "number",
@@ -31720,7 +31780,7 @@
     "at": {
      "type": "Place",
      "optional": true,
-     "doc": "Fly towards this place or entity instead of dir. Leads moving targets when lead is set."
+     "doc": "Fly towards this place or entity instead of dir; with gravity it is thrown in an arc that comes down there. Leads moving targets when lead is set."
     },
     "lead": {
      "type": "boolean",
@@ -31745,7 +31805,7 @@
     "gravity": {
      "type": "number",
      "optional": true,
-     "doc": "Pull of gravity: 0 flies straight, 1 falls like a stone."
+     "doc": "Pull of gravity, as a factor: 0 flies straight, 1 falls like a stone. For flasks, bombs and arrows."
     },
     "r": {
      "type": "number",
@@ -31758,9 +31818,9 @@
      "doc": "Knock-back, in metres per second. Default 3."
     },
     "model": {
-     "type": "string",
+     "type": "Held",
      "optional": true,
-     "doc": "Library model that flies. Leave out for a glowing bolt."
+     "doc": "What flies: a library model, or one of your own from g.model, with its tip along +Z. Leave out for a glowing bolt."
     },
     "scale": {
      "type": "number",
@@ -35866,7 +35926,7 @@
    "doc": ""
   },
   "CellKind": {
-   "is": "'wall' | 'pillar' | 'pool' | 'hole' | 'arch' | 'door' | 'void' | 'mass' | 'floor' | 'window' | 'stairs'",
+   "is": "'pillar' | 'pool' | 'hole' | 'wall' | 'arch' | 'door' | 'void' | 'mass' | 'floor' | 'window' | 'stairs'",
    "doc": "'hole' is the open space above stairs, 'mass' a wall that fills its whole cell: part of a building nobody can enter."
   },
   "ChallengeKind": {
@@ -35918,7 +35978,7 @@
    "doc": ""
   },
   "Doing": {
-   "is": "'climb' | 'jump' | 'stand' | 'rail' | 'wall' | 'glide' | 'pound' | 'slide' | 'rope' | 'swim' | 'walk' | 'dash' | 'fall' | 'run' | 'crouch' | 'hang' | 'pull' | 'zip' | 'dead'",
+   "is": "'climb' | 'jump' | 'stand' | 'rail' | 'rope' | 'swim' | 'walk' | 'wall' | 'glide' | 'pound' | 'slide' | 'dash' | 'fall' | 'run' | 'crouch' | 'hang' | 'pull' | 'zip' | 'dead'",
    "doc": "What a hero is doing now."
   },
   "DoorLook": {
@@ -35938,7 +35998,7 @@
    "doc": ""
   },
   "EngineKind": {
-   "is": "'car' | 'kart' | 'sport' | 'truck' | 'bike' | 'boat' | 'tank' | 'prop' | 'heli' | 'jet' | 'hover' | 'electric' | 'spaceship'",
+   "is": "'car' | 'kart' | 'truck' | 'bike' | 'hover' | 'tank' | 'boat' | 'heli' | 'sport' | 'prop' | 'jet' | 'electric' | 'spaceship'",
    "doc": ""
   },
   "EntityEvent": {
@@ -35986,7 +36046,7 @@
    "doc": "A value over a particle's life: one number, evenly spaced numbers [start, …, end], or [[when 0..1, value], …]."
   },
   "FxName": {
-   "is": "'frost' | 'snow' | 'shield' | 'block' | 'hit' | 'land' | 'slam' | 'charge' | 'burn' | 'poison' | 'freeze' | 'alert' | 'muzzle' | 'puff' | 'shell' | 'feathers' | 'drip' | 'splash' | 'crack' | 'pool' | 'lightning' | 'smoke' | 'wind' | 'swing' | 'jet' | 'pulse' | 'sleep' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'emp' | 'fire' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'embers' | 'steam' | 'exhaust' | 'boost' | 'dust' | 'step' | 'skid' | 'dash' | 'debris' | 'dig' | 'hit_slash' | 'hit_blunt' | 'blow' | 'blow_big' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'wound_dark' | 'wound_ice' | 'wound_ash' | 'wound_dust' | 'thud' | 'goo' | 'hit_spark' | 'parry' | 'gun_smoke' | 'hit_laser' | 'spray' | 'ripple' | 'bubbles' | 'wake' | 'fountain' | 'leaves' | 'petals' | 'motes' | 'fireflies' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'portal' | 'teleport' | 'summon' | 'magic' | 'holy' | 'vortex' | 'dizzy' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
+   "is": "'frost' | 'snow' | 'shield' | 'block' | 'hit' | 'land' | 'slam' | 'charge' | 'burn' | 'poison' | 'freeze' | 'alert' | 'muzzle' | 'puff' | 'shell' | 'feathers' | 'drip' | 'splash' | 'crack' | 'pool' | 'lightning' | 'smoke' | 'wind' | 'swing' | 'pulse' | 'jet' | 'sleep' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'emp' | 'fire' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'embers' | 'steam' | 'exhaust' | 'boost' | 'dust' | 'step' | 'skid' | 'dash' | 'debris' | 'dig' | 'hit_slash' | 'hit_blunt' | 'blow' | 'blow_big' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'wound_dark' | 'wound_ice' | 'wound_ash' | 'wound_dust' | 'thud' | 'goo' | 'hit_spark' | 'parry' | 'gun_smoke' | 'hit_laser' | 'spray' | 'ripple' | 'bubbles' | 'wake' | 'fountain' | 'leaves' | 'petals' | 'motes' | 'fireflies' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'portal' | 'teleport' | 'summon' | 'magic' | 'holy' | 'vortex' | 'dizzy' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
    "doc": ""
   },
   "FxRange": {
@@ -36020,6 +36080,10 @@
   "HazardKind": {
    "is": "'saw' | 'laser' | 'roller' | 'fire' | 'spikes' | 'crusher' | 'blade'",
    "doc": ""
+  },
+  "Held": {
+   "is": "string | Sculpture | Object3D",
+   "doc": "A library model by its name, one of g.model, or a three.js object: its origin is the grip, a blade points up."
   },
   "HoleTop": {
    "is": "'flat' | 'cut' | 'arch' | 'point'",
@@ -36115,7 +36179,7 @@
   },
   "Owned": {
    "is": "Entity | Object3D | Element | { remove(): unknown } | { cancel(): unknown } | { stop(): unknown } | (() => unknown) | readonly Owned[]",
-   "doc": "What can go with a mission: a thing, whatever has remove(), cancel() or stop(), a three.js object, a function that runs at its end, or a list of these."
+   "doc": "What can go again: a thing, whatever has remove(), cancel() or stop(), a three.js object, a function that runs at the end, or a list of these."
   },
   "PadButton": {
    "is": "'back' | 'left' | 'right' | 'a' | 'b' | 'x' | 'y' | 'lb' | 'rb' | 'lt' | 'rt' | 'up' | 'down' | 'l3' | 'r3' | 'select' | 'touchpad' | 'swipe_left' | 'swipe_right' | 'swipe_up' | 'swipe_down' | 'shake'",
@@ -36262,7 +36326,7 @@
    "doc": ""
   },
   "VehicleKind": {
-   "is": "'car' | 'kart' | 'truck' | 'bike' | 'boat' | 'tank' | 'heli' | 'hover' | 'racer' | 'buggy' | 'board' | 'plane' | 'ship'",
+   "is": "'car' | 'kart' | 'racer' | 'truck' | 'buggy' | 'bike' | 'hover' | 'board' | 'tank' | 'boat' | 'plane' | 'heli' | 'ship'",
    "doc": ""
   },
   "VoiceEffect": {
