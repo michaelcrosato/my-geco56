@@ -147,7 +147,7 @@ const families = new WeakMap<Rig, Tables>()
 export const tablesOf = (rig: Rig): Tables => { let t = families.get(rig); if (!t) families.set(rig, t = new Family(rig)); return t }
 
 // ---- names ----
-/** What comes closest where somebody has no such clip: toys lack some, and a build may lack what a game did not name. */
+/** What comes closest where somebody has no such clip: toys lack some, and bring only those of the simplest moves unless a game names more. */
 export const INSTEAD: Record<string, readonly string[]> = {
   idle_alert: ['idle'], idle_calm: ['idle'], sprint: ['run'], run: ['walk'], walk: ['run'], back: ['walk', 'run'], strafe_left: ['walk', 'run'], strafe_right: ['walk', 'run'], back_walk: ['back', 'walk'], strafe_left_walk: ['strafe_left', 'walk'], strafe_right_walk: ['strafe_right', 'walk'], crouch: ['idle'], crouch_walk: ['walk'],
   walk_cautious: ['walk_slow', 'walk'], walk_relaxed: ['walk'], walk_happy: ['walk'], walk_hurt: ['walk_slow', 'walk'], walk_balance: ['walk_slow', 'walk'], walk_phone: ['walk'], rifle_run: ['run'], run_woman: ['run'], stalk: ['crouch_walk', 'walk'], fours_walk: ['crawl', 'crouch_walk'], zombie_walk: ['walk'], zombie_idle: ['idle'],
@@ -166,7 +166,8 @@ export class Repertoire {
     let t = m.get(name); if (t === undefined) m.set(name, t = this.seek(name, mirrored)); return t
   }
   private seek(name: string, mirrored: boolean) {
-    const { c, tables } = this, one = this.by?.[name] ?? c.g.assets.meta('model', c.modelName)?.instead?.[name] ?? name; for (const n of [one, ...INSTEAD[one] ?? []]) { const t = tables.get(n, mirrored); if (t) return t }
+    const { c, tables } = this, near = [this.by?.[name] ?? c.g.assets.meta('model', c.modelName)?.instead?.[name] ?? name]
+    for (const n of near) { const t = tables.get(n, mirrored); if (t) return t; for (const m of INSTEAD[n] ?? []) if (!near.includes(m)) near.push(m) } // then what comes closest to those
     const own = c._clip(name); return own && tables.get(own.name, mirrored) // what a model brings along goes by names of its own
   }
 }
