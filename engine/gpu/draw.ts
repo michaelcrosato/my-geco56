@@ -165,7 +165,7 @@ export class Drawer {
     for (const t of this.things) {
       const o = t.o as any, ms = o.material; if (!(o.layers.mask & sight.mask) || way === 'shadow' && !all && !o.castShadow || want && !want(o) || empty(o.geometry)) continue
       if (o.isBatchedMesh) { if (goes(t, ms, way)) { const f = this.flock(t, o, sight, way); if (f.runs.length) { this.seen++; this.tell(o, way, sight); this.add(t, ms, -1, way, on, f.near) } } continue }
-      const b = t.bound(); if (b && !sight.sees(b.center.x, b.center.y, b.center.z, b.radius)) continue; this.seen++; this.tell(o, way, sight)
+      const b = t.bound(); if (b && !sight.sees(b.center.x, b.center.y, b.center.z, b.radius)) continue; this.tell(o, way, sight); if (none(o)) continue; this.seen++
       const far = b ? (b.center.x - at.x) * dir.x + (b.center.y - at.y) * dir.y + (b.center.z - at.z) * dir.z - (way === 'late' ? 0 : b.radius) : 0
       if (Array.isArray(ms)) { const G = o.geometry.groups; for (let i = 0; i < G.length; i++) { const m = ms[G[i].materialIndex]; if (m) this.add(t, m, i, way, on, far) } } else if (ms) this.add(t, ms, -1, way, on, far)
     }
@@ -224,6 +224,8 @@ const goes = (t: Thing, m: Material, way: Way) => { const late = t.late || m.tra
 const MANY = 2 ** 21
 const NOTHING = Object3D.prototype.onBeforeRender, /** What three.js does there for its own renderer. */ SORTING = BatchedMesh.prototype.onBeforeRender
 const empty = (g: BufferGeometry) => { for (const _ in g.attributes) return false; return true }
+/** Is there nothing of it to draw just now? */
+const none = (o: any) => { const g = o.geometry; return g.drawRange.count === 0 || g.instanceCount === 0 || o.isInstancedMesh && o.count === 0 }
 const bucket = (far: number) => far <= 1 ? 0 : Math.ceil(Math.log2(far) * 1.5)
 const manyOf = (g: BufferGeometry & { instanceCount: number }) => { let n = g.instanceCount; if (n === Infinity || n === undefined) { n = Infinity; for (const a of Object.values(g.attributes) as any[]) if (a.isInstancedBufferAttribute || a.data?.isInstancedInterleavedBuffer) n = Math.min(n, a.count); if (n === Infinity) n = 1 } return n }
 export type { EyeValues }

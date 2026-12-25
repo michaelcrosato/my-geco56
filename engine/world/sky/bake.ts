@@ -1,6 +1,6 @@
 // Pictures the sky paints once and then only looks at: a block of noise, the clouds, a small map of the air's colour, and the light it all gives.
 import { Vector2, Vector3, Vector4 } from 'three'
-import type { Sheet } from '../../gpu/pictures'
+import type { Canvas, Sheet } from '../../gpu/pictures'
 import type { Shader } from '../../gpu/shader'
 import type { Flags } from '../../gpu/wgsl'
 import { effect } from '../../render/passes'
@@ -72,9 +72,11 @@ fn paint(uv: vec2f, px: vec2f) -> vec4f {
   get volume(): Sheet { return this.needNoise() }
   /** Is it in the middle of working out the light? */
   get lighting() { return this.envStep >= 0 }
+  private noisy = false
+  /** The block, painted or not. */
+  private get block() { const n = this.size.noise; return this.noise ??= this.pipeline.gpu.pictures.sheet('noise', n, n, 'rgba8unorm', { layers: n, dim: '3d', mips: smaller(n), repeat: true }) }
   private needNoise() {
-    if (this.noise) return this.noise
-    const n = this.size.noise, P = this.pipeline.gpu.pictures, t = this.noise = P.sheet('noise', n, n, 'rgba8unorm', { layers: n, dim: '3d', mips: smaller(n), repeat: true })
+    const t = this.block; if (this.noisy) return t; this.noisy = true; const n = this.size.noise, P = this.pipeline.gpu.pictures
     for (let z = 0; z < n; z++) { this.noiseFx.uniforms.uZ.value = (z + 0.5) / n; this.pipeline.paint(this.noiseFx, t, { slice: z }) } P.halve(t.tex); return t
   }
   /** A picture to paint clouds into: 0 or 1. */
@@ -106,8 +108,13 @@ fn paint(uv: vec2f, px: vec2f) -> vec4f {
     const P = this.pipeline.gpu.pictures, t = this.shadeMap ??= P.sheet('cloud shadows', 256, 256, 'rgba8unorm', { mips: 9, repeat: true, aniso: 4 }), x = this.shadeFx; x.uniforms.tNoise.value = this.needNoise(); x.uniforms.uCover.value = cover; this.pipeline.paint(x, t); P.halve(t.tex); return t
   }
   private gas(seed: Vector3, gas: Vector3[], deep?: SpaceLook, star = seed) { return effect('space', deep ? GAS : GALAXY, { tNoise: u<any>(this.needNoise()), uSide: u(0), uSeed: u(seed), uGas1: u(gas[0]), uGas2: u(gas[1]), uGas3: u(gas[2]), uDense: u(0), uStar: u(star), uLook: u(new Vector4(deep?.density, deep?.dust, deep?.glow, 0)) }, { flags: { STEPS: this.size.gas } }) }
+  /** Asks for all its shaders at once, beside the main thread of the card. The first scene may take its time to be built meanwhile. */
+  early() {
+    this.march.uniforms.tNoise.value = this.shadeFx.uniforms.tNoise.value = this.block; const P = this.pipeline, on = (format: GPUTextureFormat): Canvas => ({ w: 1, h: 1, colors: [], fine: [], formats: [format], samples: 1 })
+    void P.ahead([this.noiseFx, this.shadeFx], on('rgba8unorm')); void P.ahead([this.march, this.smoothFx], on(HDR)); void P.ahead([this.airFx], face(this.air)); void P.ahead([this.srcFx], face(this.src)); void P.ahead([this.envFx], face(this.env[0]))
+  }
   /** Has the shader translated that paints a clear night, so that nobody waits for it at dusk. */
-  dusk() { const o = new Vector3(), x = this.gas(o, [o, o, o]); void this.pipeline.ahead([x], face(this.air)).then(() => x.dispose()) }
+  dusk() { this.pipeline.later(() => { const o = new Vector3(), x = this.gas(o, [o, o, o]); void this.pipeline.ahead([x], face(this.air)).then(() => x.dispose()) }) }
   /** What lies behind the air: the thin veils of a clear night, or the thick gas of deep space when it is given a look. */
   space(seed: Vector3, gas: [Vector3, Vector3, Vector3], deep?: SpaceLook, star = new Vector3(0, 1, 0)): Sheet {
     const P = this.pipeline.gpu.pictures, n = this.size.space, t = this.spaceMap ??= P.sheet('space', n, n, HDR, { layers: 6, dim: 'cube', mips: smaller(n) })

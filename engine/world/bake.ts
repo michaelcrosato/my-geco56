@@ -3,6 +3,7 @@ import type { Game } from '../game'
 import type { Sheet } from '../gpu/pictures'
 import { part, type Flags, type Uniforms } from '../gpu/wgsl'
 import { effect } from '../render/passes'
+import { face } from '../render/pipeline'
 
 /** Noise that repeats: p, a whole number of cells, says after how many. */
 part('tiles', /* wgsl */`
@@ -36,11 +37,12 @@ export const bakeArray = (g: Game, s: BakeSpec & { layers: number; each?: (i: nu
 function paint(g: Game, s: BakeSpec, layers: number, each?: (i: number, u: Uniforms) => void, done?: (u: Uniforms) => void) {
   const { w, h = w } = s, { pipeline, gpu } = g.render, u: Uniforms = layers ? { ...s.uniforms, uLayer: { value: 0 } } : s.uniforms ?? {}
   const to = gpu.pictures.sheet(s.name, w, h, s.format ?? 'rgba8unorm', { layers: layers || 1, dim: layers ? '2d-array' : '2d', mips: s.mips ? Math.floor(Math.log2(Math.max(w, h))) + 1 : 1, repeat: s.repeat, aniso: s.aniso })
+  const make = () => effect(s.name, s.code, u, { flags: s.flags })
   to.again = () => {
-    const fx = effect(s.name, s.code, u, { flags: s.flags }); for (let i = 0; i < (layers || 1); i++) { if (layers) u.uLayer.value = i; each?.(i, u); pipeline.paint(fx, to, { side: i }) }
+    const fx = make(); for (let i = 0; i < (layers || 1); i++) { if (layers) u.uLayer.value = i; each?.(i, u); pipeline.paint(fx, to, { side: i }) }
     if (s.mips) gpu.pictures.halve(to.tex); fx.dispose(); done?.(u)
   }
-  to.again(); return to
+  if (layers) each?.(0, u); if (s.mips) gpu.halvers(to.made); const asked = make(); g.render.soon([[asked, face(to)]], () => { asked.dispose(); if (to.card) to.again!() }); return to
 }
 
 let shared: Sheet | undefined

@@ -52,13 +52,13 @@ export class Sheet extends Texture {
 }
 
 export class Pictures {
-  private held = new WeakMap<Texture, Held>(); private targets = new WeakMap<RenderTarget, Canvas & { key: string; own: GPUTexture[] }>(); private samplers = new Map<string, GPUSampler>(); private halvers = new Map<string, GPURenderPipeline>(); private module?: GPUShaderModule
+  private held = new WeakMap<Texture, Held>(); private targets = new WeakMap<RenderTarget, Canvas & { key: string; own: GPUTexture[] }>(); private samplers = new Map<string, GPUSampler>(); private halvers = new Map<string, GPURenderPipeline>(); private module?: GPUShaderModule; private block?: GPUShaderModule
   private trash: { destroy(): void }[] = []; private filterable!: boolean; private readonly sheets = new Set<Sheet>(); device!: GPUDevice; private standIn = false
   /** How many pictures are on the card now, and their bytes. */ count = 0; bytes = 0; /** Makes pictures from files a quarter of their size, where the card can read them so. */ packer?: Packer
   constructor(device: GPUDevice, standIn = false) { this.start(device, standIn) }
   /** Begins on a device; again when the last one was lost. Sheets are made anew, empty; pictures of materials are sent when they are next needed. standIn: WebGL2 plays the device. */
   start(device: GPUDevice, standIn = false) {
-    this.device = device; this.standIn = standIn; this.filterable = device.features.has('float32-filterable'); this.held = new WeakMap(); this.targets = new WeakMap(); this.samplers.clear(); this.halvers.clear(); this.module = undefined; this.trash = []; this.count = this.bytes = 0; for (const s of this.sheets) s.anew()
+    this.device = device; this.standIn = standIn; this.filterable = device.features.has('float32-filterable'); this.held = new WeakMap(); this.targets = new WeakMap(); this.samplers.clear(); this.halvers.clear(); this.coming.clear(); this.module = this.block = undefined; this.trash = []; this.count = this.bytes = 0; for (const s of this.sheets) s.anew()
   }
   /** Paints all sheets once more, in the order in which they were made. */
   repaint() { for (const s of [...this.sheets]) s.again?.() }
@@ -66,7 +66,7 @@ export class Pictures {
   make(d: GPUTextureDescriptor, seen: GPUTextureViewDimension): GPUTexture { return this.device.createTexture(this.standIn ? { ...d, textureBindingViewDimension: seen } as GPUTextureDescriptor : d) }
   private tally(t: GPUTexture, k = 1) { this.count += k; this.bytes += k * sizeOf(t) }
   /** Things are thrown away only after what was drawn with them is on its way. */
-  later(x: { destroy(): void }) { this.trash.push(x) }
+  later(x: { destroy(): void }) { this.trash.push(x); for (const l of this.coming.values()) for (let i = l.length; i--;) if (l[i].tex === x) l.splice(i, 1) }
   sweep() { for (const x of this.trash.splice(0)) x.destroy() }
 
   sampler(t: { wrapS: number; wrapT: number; wrapR?: number; magFilter: number; minFilter: number; anisotropy?: number; compareFunction?: number | null }): GPUSampler {
@@ -104,7 +104,7 @@ export class Pictures {
     }
     p.version = t.version; p.look = lookOf(t)
     if (sides) sides.forEach((s: any, i: number) => this.pour(p!.tex, t, s?.isTexture ? s.image : s, i)); else this.pour(p.tex, t, data, 0)
-    if (levels > 1) this.halve(p.tex); t.onUpdate?.(t); return p
+    if (levels > 1) this.halve(p.tex, undefined, p.tex.format, true); t.onUpdate?.(t); return p
   }
   /** What a picture is packed as, if that is worth it: those from files that are seen smoothly. Small ones, pixel art and whatever says userData.exact stay as they are. */
   private worth(t: Texture, from: unknown, w: number, h: number): Kind | undefined {
@@ -124,11 +124,24 @@ export class Pictures {
     if ('getContext' in from) (from as HTMLCanvasElement).getContext('2d') // one that nobody has drawn on yet has no pixels to give
     this.device.queue.copyExternalImageToTexture({ source: from, flipY: t.flipY }, { texture: tex, origin: [0, 0, layer], premultipliedAlpha: t.premultiplyAlpha }, [tex.width, tex.height])
   }
+  private halver(key: string): GPURenderPipelineDescriptor {
+    const block = key.endsWith(' block'), format = key.replace(' block', '') as GPUTextureFormat, module = block ? this.block ??= this.device.createShaderModule({ label: 'halve block', code: HALVE_BLOCK }) : this.module ??= this.device.createShaderModule({ label: 'halve', code: HALVE })
+    return { label: `halve ${key}`, layout: 'auto', vertex: { module, entryPoint: 'corner' }, fragment: { module, entryPoint: 'paint', targets: [{ format }] } }
+  }
+  /** Shaders for smaller copies that are on their way, and the pictures that wait for them. */ private readonly coming = new Map<string, { tex: GPUTexture; f: GPUTextureFormat }[]>()
+  /** Has the shaders translated that make smaller copies of pictures of these makes ('… block' for one with depth), while nobody waits for them. */
+  ahead(...makes: string[]): Promise<void>[] {
+    const { device } = this; return this.standIn ? [] : makes.filter((k) => !this.halvers.has(k) && !this.coming.has(k)).map((k) => {
+      const list: { tex: GPUTexture; f: GPUTextureFormat }[] = []; this.coming.set(k, list)
+      return device.createRenderPipelineAsync(this.halver(k)).then((p) => { if (this.device === device && !this.halvers.has(k)) this.halvers.set(k, p) }, () => { /* then it is made when it is needed, and says what is wrong */ }).then(() => { if (this.coming.get(k) !== list) return; this.coming.delete(k); for (const x of list) this.halve(x.tex, undefined, x.f) })
+    })
+  }
   /** Makes the smaller copies of a picture. */
-  halve(tex: GPUTexture, into?: GPUCommandEncoder, /** How its colours are meant, if not as it is made. */ f: GPUTextureFormat = tex.format) {
+  halve(tex: GPUTexture, into?: GPUCommandEncoder, /** How its colours are meant, if not as it is made. */ f: GPUTextureFormat = tex.format, /** Nobody reads them before the next picture: it may wait for its shader. */ calm = false) {
     if (this.standIn) { const e: any = into ?? this.device.createCommandEncoder(); e.halve(tex); if (!into) this.device.queue.submit([e.finish()]); return }
+    const wait = calm && this.coming.get(tex.dimension === '3d' ? `${tex.format} block` : f); if (wait) { wait.push({ tex, f }); return }
     if (tex.dimension === '3d') return this.halveBlock(tex, into); const { device } = this; let pipe = this.halvers.get(f)
-    if (!pipe) { this.module ??= device.createShaderModule({ label: 'halve', code: HALVE }); this.halvers.set(f, pipe = device.createRenderPipeline({ label: 'halve', layout: 'auto', vertex: { module: this.module, entryPoint: 'corner' }, fragment: { module: this.module, entryPoint: 'paint', targets: [{ format: f }] } })) }
+    if (!pipe) this.halvers.set(f, pipe = device.createRenderPipeline(this.halver(f)))
     const e = into ?? device.createCommandEncoder(), soft = this.sampler(SOFT)
     for (let layer = 0; layer < tex.depthOrArrayLayers; layer++) for (let i = 1; i < tex.mipLevelCount; i++) {
       const one = (level: number) => tex.createView({ dimension: '2d', format: f, baseMipLevel: level, mipLevelCount: 1, baseArrayLayer: layer, arrayLayerCount: 1 })
@@ -139,7 +152,7 @@ export class Pictures {
   /** The same for a block: each point is the mean of eight. */
   private halveBlock(tex: GPUTexture, into?: GPUCommandEncoder) {
     const { device } = this, f = tex.format, key = f + ' block'; let pipe = this.halvers.get(key)
-    if (!pipe) { const module = device.createShaderModule({ label: 'halve block', code: HALVE_BLOCK }); this.halvers.set(key, pipe = device.createRenderPipeline({ label: 'halve block', layout: 'auto', vertex: { module, entryPoint: 'corner' }, fragment: { module, entryPoint: 'paint', targets: [{ format: f }] } })) }
+    if (!pipe) this.halvers.set(key, pipe = device.createRenderPipeline(this.halver(key)))
     const e = into ?? device.createCommandEncoder(), soft = this.sampler(SOFT)
     for (let i = 1; i < tex.mipLevelCount; i++) {
       const one = (level: number) => tex.createView({ dimension: '3d', baseMipLevel: level, mipLevelCount: 1 }), g = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: one(i - 1) }, { binding: 1, resource: soft }] }), to = one(i)
