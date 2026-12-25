@@ -239,7 +239,7 @@ struct Out { @location(0) color: vec4f, @builtin(sample_mask) mask: u32 }
 #if PEOPLE
     edge = max(edge, 0.25) * g.style.w * (1.0 + 3.6 * (1.0 - g.white)); light = max(light, vec3f(0.07, 0.08, 0.1));
 #endif
-    if (edge > 0.0) { let r = pow(1.0 - saturate(dot(spot.view, s.normal)), g.style.z) * (1.0 - 0.9 * smoothstep(0.7, 0.98, s.normal.y)); color += light * r * edge * (0.35 + 0.65 * saturate(dot(s.normal, g.toWorld[1].xyz) * 0.5 + 0.5)) * (s.albedo * 0.7 + 0.3); }
+    if (edge > 0.0) { let r = pow(1.0 - saturate(dot(spot.view, s.normal)), g.style.z) * (1.0 - 0.9 * smoothstep(0.7, 0.98, s.normal.y)); color += light * r * edge * (0.35 + 0.65 * saturate(dot(s.normal, g.toWorld[1].xyz) * 0.5 + 0.5)) * (s.albedo * 0.7 + 0.3) * parts.left; }
   }
   color += s.albedo * more.x;
 #else

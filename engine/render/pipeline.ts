@@ -149,7 +149,7 @@ export class Pipeline {
   }
   /** @internal Far shadows may be a few pictures old: only one view is drawn, and time runs. */ lazy = false
   /** @internal Which pictures of the scene the shaders that run next may read. */ with(s: Shared) { this.group = this.gpu.group0(s) }
-  /** @internal How strongly things that touch darken each other, as a power of the light that is left; never 0. */ get contact() { return Math.max(1e-3, this.post.ao * 1.4) }
+  /** @internal How strongly things that touch darken each other, as a power of the light that is left; never 0. */ get contact() { return Math.max(1e-3, this.post.ao * 1.5) }
   /** Puts this view's eye on the card. Lights from all around that the scene brings along count for as long as that takes. */
   private sendEye() { const { sky, ground } = this.lights, H = GLOBALS.gHemiSky.value, G = GLOBALS.gHemiGround.value; H.add(sky); G.add(ground); const at = this.gpu.eye(this.eyes); H.sub(sky); G.sub(ground); return at }
   /** Draws a view onto the screen, or on something else: a portrait, with all that the look does to a picture, but without what the game itself adds to it. */

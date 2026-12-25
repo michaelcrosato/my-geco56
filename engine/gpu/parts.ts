@@ -324,8 +324,9 @@ fn lightFrom(s: Surface, p: Spot, dir: vec3f, color: vec3f, f0: vec3f, dull: ptr
 }
 /// What is left of light from all around in a crease. Light surfaces throw it back and forth in there, so they darken less.
 fn creased(open: f32, c: vec3f) -> vec3f { let x = ((open * (2.0404 * c - 0.3324) - 4.7951 * c + 0.6417) * open + 2.7552 * c + 0.6903) * open; return max(vec3f(open), x); }
-/// What that light was made of when shade() was asked last, for hooks at //!lit: scattered and thrown back by the surface, from lamps and sun (dull, shiny) and from all around (given, gleam).
-struct Parts { dull: vec3f, shiny: vec3f, given: vec3f, gleam: vec3f }
+/// What that light was made of when shade() was asked last, for hooks at //!lit: scattered and thrown back by the surface, from lamps and sun (dull, shiny) and from all around (given, gleam). left: how much of the
+/// light from all around things close by let through, which is in there already; what a hook adds that comes from outside goes by it too.
+struct Parts { dull: vec3f, shiny: vec3f, given: vec3f, gleam: vec3f, left: vec3f }
 var<private> parts: Parts;
 /// The darkness where things touch is a little warmer than grey.
 fn dimmed(a: f32) -> vec3f { return mix(vec3f(a), pow(vec3f(a), vec3f(0.86, 0.96, 0.92)), 0.7); }
@@ -367,21 +368,26 @@ fn shade(surface: Surface, p: Spot) -> vec3f {
     let v = g.eyeLightAt - p.at; let d = length(v); var k = (1.0 - smoothstep(g.eyeLight.w * 0.35, g.eyeLight.w, d)) / (1.0 + d * d * 0.16) * smoothstep(0.1, 0.9, d); if (s.matt < 0.5) { k *= 0.4 / (0.06 + 2.2 * dot(s.albedo * (1.0 - s.metal), vec3f(0.3, 0.55, 0.15))); }
     if (k > 0.0) { around += g.eyeLight.rgb / PI * (k * (0.4 + 0.6 * saturate(dot(s.normal, v / max(d, 0.01)))) * saturate(1.0 - (dot(around, vec3f(0.33)) * PI + dot(dull, vec3f(4))) * 0.9)); }
   }
-  var dim = vec3f(1); var lent = vec3f(0);
+  var left = vec3f(1); var lent = vec3f(0);
 #if NEAR
   { // what stands close by keeps light away, mostly that from all around, and gives some of its own
-    let l = nearAt(p.at, 2.0 * fwidth(p.depth)); let direct = dimmed(mix(1.0, l.a, 0.3)); dull *= direct; shiny *= direct; dim = dimmed(l.a); around = max(around * dim + l.rgb, around * dim * 0.3); lent = l.rgb * smoothstep(0.2, 0.7, s.rough);
+#if A2C
+    let deep = 1.0; // the map of the sun's shadow does not know single leaves and hairs: little light of any kind gets in between them
+#else
+    let deep = 0.3;
+#endif
+    let l = nearAt(p.at, 2.0 * fwidth(p.depth)); let direct = dimmed(mix(1.0, l.a, deep)); dull *= direct; shiny *= direct; left = dimmed(l.a); around = max(around * left + l.rgb, around * left * 0.3); lent = l.rgb * smoothstep(0.2, 0.7, s.rough);
   }
 #endif
   var given = vec3f(0); var gleam = vec3f(0);
   if (s.matt > 0.5) { given = around * s.albedo * s.ao; }
   else {
     let hid = saturate(pow(nv + s.ao, exp2(-16.0 * s.rough - 1.0)) - 1.0 + s.ao); let body = s.albedo * (1.0 - s.metal);
-    gleam = max(seenIn(p.view, s.normal, s.rough) * tone * dim + lent, vec3f(0)) * thrown(f0, back) * s.env * creased(hid, f0); given = around * body * (1.0 - thrown(vec3f(0.04), back).x) * creased(s.ao, body);
+    gleam = max(seenIn(p.view, s.normal, s.rough) * tone * left + lent, vec3f(0)) * thrown(f0, back) * s.env * creased(hid, f0); given = around * body * (1.0 - thrown(vec3f(0.04), back).x) * creased(s.ao, body);
   }
-  if (s.coat > 0.0) { let cv = saturate(dot(p.flat, p.view)); let k = dfg(s.coatRough, cv); let f = 0.04 * k.x + k.y; let c = seenIn(p.view, p.flat, s.coatRough) * tone * dim * f * s.env; let keep = 1.0 - s.coat * (0.04 + 0.96 * pow5(1.0 - cv)); dull *= keep; given *= keep; gleam = gleam * keep + c * s.coat; }
+  if (s.coat > 0.0) { let cv = saturate(dot(p.flat, p.view)); let k = dfg(s.coatRough, cv); let f = 0.04 * k.x + k.y; let c = seenIn(p.view, p.flat, s.coatRough) * tone * left * f * s.env; let keep = 1.0 - s.coat * (0.04 + 0.96 * pow5(1.0 - cv)); dull *= keep; given *= keep; gleam = gleam * keep + c * s.coat; }
   if (s.sheen > 0.0) { given += around * s.sheen * pow(1.0 - nv, 3.0) * s.ao; }
-  parts = Parts(dull, shiny, given, gleam); var out = dull + shiny + given + gleam + s.glow;
+  parts = Parts(dull, shiny, given, gleam, left); var out = dull + shiny + given + gleam + s.glow;
 #if LEVEL
   out = lvShow(room, out);
 #endif
