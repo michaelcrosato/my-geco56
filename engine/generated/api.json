@@ -4545,7 +4545,7 @@
     },
     {
      "name": "attach",
-     "sig": "attach(child: Entity, offset?: [number, number, number]): Entity",
+     "sig": "attach(child: T, offset?: [number, number, number]): T",
      "doc": "Carries another entity along with this one."
     },
     {
@@ -5854,7 +5854,7 @@
     {
      "name": "guide",
      "sig": "guide(target: null): undefined  or  guide(target: GuideTarget, o?: GuideOptions): Guide",
-     "doc": "Shows players where to go: a column of light over the place, a sign that waits at the edge of the screen, a mark on the map, with { route: true } arrows on the ground. g.guide(van), g.guide([40, 12]), g.guide('crate') for the nearest one, g.guide(() => next). There is one at a time: a new one takes the place of the old, g.guide(null) takes it away. It follows what moves and goes with whoever dies. g.hud.goal('…', { at: van }) does it by itself.",
+     "doc": "Shows players where to go: a column of light over the place, a sign that waits at the edge of the screen, a mark on the map, with { route: true } arrows on the ground. g.guide(van), g.guide([40, 12]), g.guide('crate') for the nearest one, g.guide(() => next). There is one at a time: a new one takes the place of the old, g.guide(null) takes it away. It follows what moves and goes with whoever dies. g.hud.goal('…', { at: van }) does it by itself, and leads there again when yours is gone.",
      "more": "GuideCall",
      "file": "engine/kit/guide.ts"
     },
