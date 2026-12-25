@@ -40,7 +40,7 @@ game({
     for (const at of places) {
       g.pickup({ model: 'low_mushroom_red', pos: at, get: () => {
         s.found++; g.hud.toast(`Mushroom ${s.found} of ${NEED}`, { icon: 'mushroom', kind: 'good' })
-        if (s.found === NEED) g.hud.goal('Cook the *soup*')
+        if (s.found === NEED) g.hud.goal('Cook the *soup*', { at: kettle })
       } })
       for (let i = 0; i < 2; i++) g.character(i ? 'orc' : 'goblin', { pos: world.random({ near: at, r: 5 }), hp: i ? 45 : 25, tag: 'enemy', brain: { kind: 'melee', damage: i ? 14 : 8, roam: 5, leash: 25, signs: true } })
     }
@@ -94,7 +94,7 @@ More pages: `missions` jobs, the way there, lessons · `strategy` prices, stages
 - **Time**: `g.update(dt)` for rules (always 60 a second), `g.frame` for looks. `g.after(2, fn)`, `g.every(1, fn)`, `await g.wait(1)`, `g.tween(door.pos, { y: 3 }, 0.6)`. Never `setTimeout` or `Date.now`.
 - **State**: `g.state` this round, `g.session` this visit, `g.save` for good. Not in variables outside `play`: they survive a restart.
 - **Real voices**: `voice: 'nova'` on a character, or `cast: { Mira: 'nova', Radio: { voice: 'fenrir', as: 'radio' } }` in `game()`, and the build records every line they say in `g.say` (box) and `g.speak` (only heard). Twenty voices: **story**.
-- **On the screen**: teach with `g.hud.hint('[jump] twice to glide')`, say what to do and where with `g.hud.goal('Find Mira', { at: mira })`, end a day or a wave with `g.report`, keep records with `g.win({ best: { Time: g.time } })`. `theme: { accent, paper }` recolours all of it. From above, `controls: { tapToWalk: true }` adds walking by tap.
+- **On the screen**: teach with `g.hud.hint('[jump] twice to glide')`, say where to go with `g.hud.goal('Find Mira', { at: mira })`, end a day or a wave with `g.report`, keep records with `g.win({ best: { Time: g.time } })`. `theme: { accent, paper }` recolours all of it. From above, `controls: { tapToWalk: true }` adds walking by tap.
 - **Library names pack themselves** when they stand in quotes in your code. Names put together while running go into `assets: ['tree_*']`.
 - **More files**: `import { THREE, type Game } from 'geco'` and `export function town(g: Game) { … }`. Never write `as any`, not for tables of levels either: then one check names every wrong option in all files, with the right ones. So do not look option lists up in advance; guess.
 - Any part can be bypassed: `g.scene` and `THREE` are three.js (page `engine`).

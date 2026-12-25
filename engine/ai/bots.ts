@@ -180,8 +180,8 @@ export class Autopilot {
     if (typeof e.drive !== 'function') return false; if (e.flies && !(e.kind === 'plane' && e.grounded)) { e._buttons(to instanceof Entity ? to : toVec(to, _v, () => e.pos.y), false, this.skill, 1 / 60); return true } const p = toVec(to, _v), i = this.player.input, W = this.wheel, { at, most: bend } = this.ahead(e, p), v = Math.hypot(e.vel.x, e.vel.z), a = Math.atan2(at.x - e.pos.x, at.z - e.pos.z) - e.yaw, off = Math.atan2(Math.sin(a), Math.cos(a)), d = e.dist(p)
     // At full speed whoever turns in late goes round and round the place: only so fast that the circle it drives still leads there.
     const side = Math.min(Math.abs(off), Math.PI / 2), most = side > 0.35 ? Math.min(bend, Math.max(4, 0.35 * (e.tune?.turn ?? 1) * Math.hypot(at.x - e.pos.x, at.z - e.pos.z) / Math.sin(side))) : bend
-    // Whoever stands although he should go has run into something: back, and round it.
-    W.still = v < 0.7 && W.back <= 0 ? W.still + 1 / 60 : 0; if (W.still > 1.4) { W.still = 0; W.back = 1.1 } else W.back -= 1 / 60; const back = Math.abs(off) > 2 && d < 14 || W.back > 0, steer = clamp(-off * 2, -1, 1), slow = d < 12 && v > Math.max(5, d) || v > most, hard = v > most + 3
+    // Whoever stands although he should go has run into something: back, and round it. Backwards the nose turns towards where it wants to go, and once it does so, on.
+    W.still = v < 0.7 && W.back <= 0 ? W.still + 1 / 60 : 0; if (W.still > 1.2) { W.still = 0; W.back = side > 1 ? 2.8 : 1.1 } else if (W.back > 1.1 && W.back < 2.1 && side < 0.9) W.back = 0; else W.back -= 1 / 60; const back = Math.abs(off) > 2 && d < 14 || W.back > 0, steer = clamp(-off * 2, -1, 1), slow = d < 6 + v * v / 13 && v > Math.max(4.5, d * 0.6) || v > most, hard = v > most + 3
     const go = back || hard ? this.first('brake') : slow ? undefined : this.first('gas'); i.set({ move: [back ? -steer : steer, back || hard ? -1 : slow ? 0 : 1], hold: go ? [go] : [] }); return true
   }
   /** One step of fighting somebody, with whatever the game's controls offer. */

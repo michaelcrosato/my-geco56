@@ -211,7 +211,7 @@ export class Entity {
 
   // ---- family ----
   /** Carries another entity along with this one. */
-  attach(child: Entity, offset: [number, number, number] = [0, 0, 0]) {
+  attach<T extends Entity>(child: T, offset: [number, number, number] = [0, 0, 0]): T {
     child.parent = this; this.children.push(child); this.object.add(child.object); child.pos.fromArray(offset); child._snap(); child._ob.position.copy(child.pos); return child
   }
   addTag(...t: string[]) { for (const x of t) { this.tags.add(x); this.g._retag(this) } return this }

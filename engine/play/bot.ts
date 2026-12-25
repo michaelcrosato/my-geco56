@@ -87,7 +87,7 @@ export class Bot {
       return [Math.atan2(dx, dz), pitch ?? -Math.atan2(q.y + ((at as { height?: number }).height ?? 0) * 0.6 - h.pos.y - (h.eye ?? 1.6), Math.hypot(dx, dz))]
     }
     if (!this.quick && p.entity) return this.turn(aim, mine)
-    const [yaw, up] = aim(); p.camera.yaw = yaw; if (up !== undefined) p.camera.pitch = up; p.input.set({ yaw, ...(up !== undefined ? { pitch: up } : {}) }); return Promise.resolve()
+    const [yaw, up] = aim(), c = p.camera; if (c.mode === 'third' || c.mode === 'first') { c.yaw = yaw; if (up !== undefined) c.pitch = up } /* a view from above stays as it is */ p.input.set({ yaw, ...(up !== undefined ? { pitch: up } : {}) }); return Promise.resolve()
   }
   /** As a hand does it: over a moment, until it is there or something else is asked for. */
   private async turn(aim: () => [number, number | undefined], mine: number) {
@@ -228,7 +228,8 @@ export class Bot {
       for (const l of L) { const r = l.roomAt(h.pos); if (r) seen.add(r) }
       if (goal) {
         const now: Goal = goal; idle = 0; if (now.foe) row(now.foe).seconds += STEP; now.t += STEP; const urgent = !now.foe && !wheel && arms && now.t > 0.5 && g.entities.some((e) => rival(e) && near(e) < 6 && tried(e) < 3 && e.brain?.level === 'alert')
-        if (now.asked !== undefined && this.asks(tried)?.key !== now.asked) { a.stop(); this.release(); this.move(0, 0); goal = null; this.foe = undefined; news++; continue } // the game asks for something else by now
+        // The game asks for something else by now, or for something at last.
+        const asked = this.asks(tried); if (now.asked !== undefined ? asked?.key !== now.asked : !now.foe && now.fights !== false && !!asked && tried(asked.key) < 4) { a.stop(); this.release(); this.move(0, 0); goal = null; this.foe = undefined; news++; continue }
         if (!now.done && !(now.t > now.most) && !(now.foe && !now.foe.alive) && !(now.thing && !now.thing.alive)) { if (!urgent || now.fights) continue }
         if (now.bad || now.t > now.most) tries.set(now.what, tried(now.what) + (now.foe && now.foe.hp > now.foe.maxHp * 0.9 && !now.bad ? 9 /* a straw man never falls */ : 1)); else if (now.arrive) { const t0 = g.time; await now.arrive(); spent += Math.max(0, g.time - t0) } if (player.entity) g.autopilot(player).stop(); goal = null; this.foe = undefined; continue
       }
@@ -251,9 +252,9 @@ export class Bot {
       const door = pick(g.entities.filter((e) => DOORS.some((x) => e.is(x)) && !e.is('level')), 2); if (door) { tries.set(door, tried(door) + 1); to(door, door.label, door, 40, { near: 0.4 }); continue }
       // Everything has been seen: use things again if something has changed since, or stroll about in open country.
       if (news && round < 4) { round++; news = 0; for (const u of use) u.$used = 0; for (const [k, v] of tries) tries.set(k, v > 2 ? 1 : 0); for (const z of zones) seen.delete(z); continue }
-      if (!L.length && dull < 14) { dull++; const p = g.nav.random(h, 34); if (p) { to(p, 'somewhere else', p, 20, { near: 2 }); continue } }
+      const patient = !ask && !!g.missions.now /* a mission that says nothing just now goes on by itself */; if (!L.length && dull < 14 && !patient) { dull++; const p = g.nav.random(h, 34); if (p) { to(p, 'somewhere else', p, 20, { near: 2 }); continue } }
       // The end of a round, a door that opens or a wave may take a moment.
-      if ((idle += STEP) < 5) continue
+      if ((idle += STEP) < (patient ? 40 : 5)) continue
       const left = [...enemies, ...use.filter((u) => !u.done && !u.$used && u.e.alive).map((u) => u.e), ...items].filter((e, i, l) => l.indexOf(e) === i).slice(0, 4), locked = use.filter((u) => u.e.alive && !u.done && u.o.when && !u.o.when(h)).slice(0, 3).map((u) => `"${u.o.label ?? 'Use'}" at ${place(u.e.pos)} cannot be used yet`)
       return out('stuck', { stuckAt: [`at ${place(h.place)}, with nothing left to do`, ...(ask ? [`the goal "${ask.what}"${ask.thing ? `, ${ask.thing.label}: ${a.can(ask.thing) ? 'it was there, but nothing came of it' : a.why(ask.thing)}` : ask.at ? `: it was at ${place(spot(ask.at))}, but nothing came of it` : ''}`] : []), ...left.map((e) => `${e.label}: ${a.why(e)}`), ...locked].join('; ') })
     }

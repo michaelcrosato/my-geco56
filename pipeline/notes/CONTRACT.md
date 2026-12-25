@@ -53,6 +53,12 @@ Geco is a 3D game engine whose users are AI agents, almost always Claude Opus. A
 - `ui.lane = true` while a race or a match is on: messages are small and come one at a time.
 - `tests/crowd.test.mjs` fills the display to the brim on every device; new parts of it belong into `window.__gecoCrowd` in `tools/pilot.js`.
 
+## Missions, the way there, computer players
+- A mission ends what its script has begun: before and after each piece of the script it compares entities, lamps, the display and `g._going()` (loops, listeners, timers, what can be used). A loop by which the engine keeps a thing going says whose it is, else it would stop with the mission in which the thing was made: `const live = (dt) => { … }; live.of = e; g.update(live)`. A timer that ends something the engine has begun itself is made with `g.clock.after`, not with `g.after`.
+- Only `g.guide` (`engine/kit/guide.ts`) shows where to go. A kit that leads players somewhere says `g.hud.goal(text, { at })` or `g.guide(…)`: the newest leads, and the one before it comes back when it is gone.
+- `g.roads` (`engine/world/roads.ts`) knows the way along everything that is a road. Whoever builds roads of a new sort teaches it in `learn()`: arrows, maps and computer drivers ask there.
+- `hud.wanted` and `g.lessons.of(player)` tell whoever plays by himself what is to be done next. `engine/play/bot.ts` is bundled by the tools on its own: it may import types of the engine, but none of its classes and no three.js.
+
 ## Style
 Compact, readable TypeScript in the style of the existing files: 2 spaces, no semicolons, single quotes, short names, comments only where the code cannot say it. No dead code, no TODOs, no placeholder features. Public JSDoc in plain words.
 Do not commit; the integrator commits.

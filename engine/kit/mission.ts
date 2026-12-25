@@ -86,7 +86,7 @@ export class Mission {
   /** Gone when it ends, also when it is done: const crate = m.own(g.prop('crate')), m.own([a, b]). Or what has to be put right then: m.own(() => gate.open()). What listens, repeats or is shown goes by itself. */
   own<T extends Owned>(what: T): T { if (what === undefined || what === null) fail(`${this.at}: m.own(${what}) has nothing to own.`, "Example: const crate = m.own(g.prop('crate', { pos: [4, 0] })).") ; if (this.on) this.bag.push(what); else away(this.g, what); return what }
   /** Pays the players: adds to g.save.money or g.state.money, wherever there is one (option money: another name), and says so. Whoever tries again gives it back. */
-  pay(amount: number, why = ''): void { if (!this.on) return; if (typeof amount !== 'number' || !isFinite(amount)) fail(`${this.at}: m.pay(${amount}) needs a number.`, 'Example: m.pay(200).'); const { g } = this; this.paid += amount; pay(g, this.run.o.money, amount); g.hud.toast(`${why ? why + ' ' : ''}*${amount < 0 ? '−' : '+'}${Math.abs(amount).toLocaleString('en')}*`, { icon: 'coin', kind: amount < 0 ? 'bad' : 'good' }); g.sfx?.('coin') }
+  pay(amount: number, why = ''): void { if (!this.on) return; if (typeof amount !== 'number' || !isFinite(amount)) fail(`${this.at}: m.pay(${amount}) needs a number.`, 'Example: m.pay(200).'); const { g } = this; this.paid += amount; pay(g, this.run.o.money, amount); g.hud.toast(`${why ? why + ' ' : ''}${amount < 0 ? '−' : '+'}${Math.abs(amount).toLocaleString('en')}`, { icon: 'coin', kind: amount < 0 ? 'bad' : 'good' }); g.sfx?.('coin') }
   /** Calls it off: neither done nor failed, and nobody is asked. All that it had made goes. */
   quit(): void { if (this.on) this.run.finish(this, 'left') }
 

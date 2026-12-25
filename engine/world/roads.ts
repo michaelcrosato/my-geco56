@@ -9,8 +9,8 @@ import { trackOf } from './track'
 
 /** Metres from one point of a road to the next, as the search sees it. */
 const STEP = 3
-/** Open country counts as so many times longer than a road, and so many times where a house or a hill stands in the way. */
-const ROUGH = 1.6, WALL = 5
+/** Open country counts as so many times longer than a road, at the wheel the more the further it is, and so many times where a house or a hill stands in the way. */
+const ROUGH = 1.5, WHEEL = (d: number) => 1.6 + Math.min(2.4, d / 25), WALL = 5
 /** Whoever drives rather goes on for so many metres than turns round. */
 const TURN = 14
 
@@ -42,16 +42,16 @@ export class Roads {
     this.learn(); const { x, z, half } = this, n = x.length, a = toVec(from, new Vector3(), (u, v) => this.g.groundAt(u, v), 'g.roads.route()'), b = toVec(to, new Vector3(), (u, v) => this.g.groundAt(u, v), 'g.roads.route()'), wide = o.wide ?? 0
     // Everybody may join a road wherever he likes and leave it anywhere: what counts is the sum.
     let least = Infinity; const gaps = new Float64Array(n); for (let i = 0; i < n; i++) { const d = gaps[i] = half[i] * 2 < wide ? Infinity : this.gap(i, a); if (d < least) least = d } if (least === Infinity) return
-    let best = this.rough(a, b), end = -1; const cost = new Float64Array(n).fill(Infinity), was = new Int32Array(n).fill(-1), heap = new Heap(), done = new Uint8Array(n)
-    for (let i = 0; i < n; i++) if (gaps[i] < least + 25) { const back = o.yaw !== undefined && gaps[i] > 2 && (x[i] - a.x) * Math.sin(o.yaw) + (z[i] - a.z) * Math.cos(o.yaw) < 0; cost[i] = (gaps[i] > half[i] + 1 ? this.rough(a, b, i) : gaps[i]) + (back ? TURN : 0); heap.push(i, cost[i]) }
+    const wheel = wide >= 3; let best = this.rough(a, b, -1, wheel), end = -1; const cost = new Float64Array(n).fill(Infinity), was = new Int32Array(n).fill(-1), heap = new Heap(), done = new Uint8Array(n)
+    for (let i = 0; i < n; i++) if (gaps[i] < least + 25) { const back = o.yaw !== undefined && gaps[i] > 2 && (x[i] - a.x) * Math.sin(o.yaw) + (z[i] - a.z) * Math.cos(o.yaw) < 0; cost[i] = (gaps[i] > half[i] + 1 ? this.rough(a, b, i, wheel) : gaps[i]) + (back ? TURN : 0); heap.push(i, cost[i]) }
     while (heap.size) {
-      const i = heap.pop(), c = cost[i]; if (c >= best) break; if (done[i]) continue; done[i] = 1; const all = c + this.gap(i, b) * ROUGH < best ? c + this.rough(b, a, i) : Infinity; if (all < best) { best = all; end = i }
+      const i = heap.pop(), c = cost[i]; if (c >= best) break; if (done[i]) continue; done[i] = 1; const all = c + this.gap(i, b) * ROUGH < best ? c + this.rough(b, a, i, wheel) : Infinity; if (all < best) { best = all; end = i }
       for (const j of this.next[i]) { if (half[j] * 2 < wide) continue; const d = c + Math.hypot(x[j] - x[i], z[j] - z[i]); if (d < cost[j]) { cost[j] = d; was[j] = i; heap.push(j, d) } }
     }
     if (end < 0) return; const way = [b]; for (let i = end; i >= 0; i = was[i]) way.push(new Vector3(x[i], this.y[i], z[i])); way.push(a); return way.reverse()
   }
   /** What it costs to go straight from one place to another, or to a point of a road, over whatever lies there. */
-  private rough(a: Vector3, b: Vector3, i = -1): number { const to = i < 0 ? b : _b.set(this.x[i], this.y[i], this.z[i]), d = i < 0 ? Math.hypot(b.x - a.x, b.z - a.z) : this.gap(i, a); return d * (d < 3 || this.g.physics.clear(_c.copy(a).setY(a.y + 1), _d.copy(to).setY(to.y + 1)) ? ROUGH : WALL) }
+  private rough(a: Vector3, b: Vector3, i: number, wheel: boolean): number { const to = i < 0 ? b : _b.set(this.x[i], this.y[i], this.z[i]), d = i < 0 ? Math.hypot(b.x - a.x, b.z - a.z) : this.gap(i, a); return d * (d < 3 || this.g.physics.clear(_c.copy(a).setY(a.y + 1), _d.copy(to).setY(to.y + 1)) ? wheel ? WHEEL(d) : ROUGH : WALL) }
   /** From a place to a point of a road, or to the piece of road that begins there. Height counts twice: whoever stands under a bridge is not on it. */
   private gap(i: number, p: Vector3, piece = false) {
     let { [i]: x } = this.x, { [i]: y } = this.y, { [i]: z } = this.z; if (piece) { const dx = this.x[i + 1] - x, dz = this.z[i + 1] - z, k = clamp(((p.x - x) * dx + (p.z - z) * dz) / Math.max(1e-6, dx * dx + dz * dz)); x += dx * k; y += (this.y[i + 1] - y) * k; z += dz * k }
