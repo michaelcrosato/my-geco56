@@ -128,7 +128,7 @@ export class Drawer {
     return t.wear = { key: Object.values(flags).map(Number).join('') + (c ? c.itemSize : ''), flags }
   }
   private rec(t: Thing, m: Material, group: number, way: Way, on: On, cull?: GPUCullMode): Rec | undefined {
-    const { gpu } = this, o = t.o as any, dress = gpu.wear(m); if (!dress) return; const low = way === 'shadow' ? this.shades?.get(o) : undefined, geo = low ?? o.geometry, shape = gpu.shapes.use(geo); let r: Rec | undefined; for (const x of t.recs) if (x.m === m && x.group === group && x.way === way && x.on === on.id && x.swap === !!low && x.cull === cull) { r = x; break }
+    const { gpu } = this, o = t.o as any, dress = gpu.wear(m); if (!dress) return; const low = way === 'shadow' ? this.shades?.get(o) : undefined, geo = low ?? o.geometry, shape = gpu.shapes.use(geo, !!o.isBatchedMesh); let r: Rec | undefined; for (const x of t.recs) if (x.m === m && x.group === group && x.way === way && x.on === on.id && x.swap === !!low && x.cull === cull) { r = x; break }
     // One of a kind that is drawn in batches is a batch of one, for the same shader: whoever takes it out of its batch (a chest that opens, a tile that turns red) sees no gap.
     if (o.isInstancedMesh) { shape.copied = true; this.copies(t, o) } else if (t.extra.length || shape.copied && !t.recs.length && o.isMesh && !o.isSkinnedMesh && !o.isBatchedMesh && !geo.isInstancedBufferGeometry) { const one = gpu.shapes.own('im', LONE).stream; if (t.extra[0] !== one) { t.extra = [one]; t.wearOf = '' } }
     const mirrored = insideOut(o), partly = o.paint?.there !== undefined

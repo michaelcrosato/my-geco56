@@ -119,6 +119,12 @@ test('what leaves its batch goes on with the shader of the batch, so that it is 
   const s = await play(`g.sky(); for (let i = 0; i < 4; i++) { g.prop('barrel', { pos: [i - 2, 0], tag: 'barrel' }); g.box({ pos: [i - 2, 2.5, 0], size: 0.6, mat: 'gold', tag: 'box' }) } g.camera.look([0, 2, -6], [0, 1.2, 0])`); await s.run(1.5)
   const [was, now] = await s.eval(async (g) => { const was = g.render.info; g.find('barrel').tint('#ff0000', 0.8); g.find('box').object.rotation.y = 0.5; await __geco.run(0.1); return [was, g.render.info] }); assert.equal(now.shaders, was.shaders); assert.deepEqual(now.late, []); assert.ok(now.calls > was.calls); assert.deepEqual(await s.errors(true), []); await s.close()
 })
+for (const webgl of [false, true]) test(`a batch that gets another shape in play shows it, and goes on with the shader it has (${webgl ? 'WebGL2' : 'WebGPU'})`, async () => {
+  const s = await play(`${STILL}; const b = new THREE.BatchedMesh(2, 100, 200, new THREE.MeshBasicMaterial({ vertexColors: true, side: 2, fog: false })), square = (c: number[]) => { const q = new THREE.PlaneGeometry(1, 1); q.setAttribute('color', new THREE.Float32BufferAttribute([...c, ...c, ...c, ...c], 3)); return q }
+    g.state.put = (c: number[], x: number) => { b.setMatrixAt(b.addInstance(b.addGeometry(square(c))), new THREE.Matrix4().setPosition(x, 1, 0)) }; g.state.put([1, 0, 0], 2.05); g.scene.add(b)`, { ...SMALL, tool: { webgl } })
+  await s.run(1.2); await s.eval((g) => { g.state.put([0, 1, 0], -2.05) }); await s.run(0.1); const { left, right, info } = await looks(s) // +X is on the left
+  assert.ok(left[0] > 120 && left[1] < 90 && right[1] > 120 && right[0] < 90, `red as before: ${left}, and green beside it: ${right}`); assert.deepEqual(info.late, []); assert.deepEqual([...await s.errors(true), ...s.complaints], []); await s.close()
+})
 test('own things throw shadows, unless their maker has thought of that', async () => {
   const s = await play(`const box = (m: any) => new THREE.Mesh(new THREE.BoxGeometry(), m), lit = () => new THREE.MeshStandardMaterial(), two = new THREE.Group().add(box(lit()), box(lit())); two.children[0].castShadow = true
     const glass = lit(); glass.transparent = true; g.state.s = [g.add(box(lit())), g.add(box(new THREE.MeshBasicMaterial())), g.add(box(glass)), g.add(box(lit()), { shadow: false }), g.add(two)].map((e) => { const l: boolean[] = []; e.object.traverse((x: any) => { if (x.isMesh) l.push(x.castShadow) }); return l.map(Number).join('') }); g.state.drop = g.add(box(lit()), { shadow: 'drop' }).dropShadow`)
