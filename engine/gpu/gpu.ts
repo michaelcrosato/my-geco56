@@ -18,7 +18,7 @@ export const OBJ = 28
 /** Most lamps of a picture where there are no storage buffers: see parts.ts. */
 export const LAMPS = 16
 const EYES = 96
-export interface Pipe { made: GPURenderPipeline | null; asked?: Promise<void> }
+export interface Pipe { made: GPURenderPipeline | null; asked?: Promise<void>; /** It has a mistake and never draws: one faulty pipeline in a recording and the card throws the whole picture away. */ dead?: boolean }
 /** The pictures of bind group 0 that change with what is being drawn. Left out, a blank stands in. */
 export interface Shared { sunMap?: GPUTextureView; lampMap?: GPUTextureView; sceneColor?: GPUTextureView; sceneDepth?: GPUTextureView }
 
@@ -149,20 +149,21 @@ export class Gpu {
   private pipeLayout(own: GPUBindGroupLayout, common?: GPUBindGroupLayout) { const key = `${this.id(own)} ${common ? this.id(common) : ''}`; let l = this.pipeLayouts.get(key); if (!l) this.pipeLayouts.set(key, l = this.device.createPipelineLayout({ bindGroupLayouts: common ? [this.layout0, own, common] : [this.layout0, own] })); return l }
   /** What draws a program on a kind of target: made once. */
   pipe(p: Program, own: GPUBindGroupLayout, layout: Layout, state: ReturnType<Dress['state']>, topology: GPUPrimitiveTopology, mirrored: boolean, on: { formats: GPUTextureFormat[]; depthFormat?: GPUTextureFormat; samples: number }, way: Way): Pipe {
-    const key = `${p.id}|${layout.key}|${state.key}|${topology}${mirrored ? '-' : ''}|${on.formats.join()}|${on.depthFormat}|${on.samples}`; let x = this.pipes.get(key); if (x && (x.made || !this.patient)) return x
+    const key = `${p.id}|${layout.key}|${state.key}|${topology}${mirrored ? '-' : ''}|${on.formats.join()}|${on.depthFormat}|${on.samples}`; let x = this.pipes.get(key); if (x && (x.made || x.dead || !this.patient)) return x
     const depth = on.depthFormat, st = depth?.includes('stencil') ? state.stencil : undefined, flat = !topology.startsWith('triangle'), d: GPURenderPipelineDescriptor = {
       label: `${p.name} (${way})`, layout: this.pipeLayout(own, p.common?.layout), vertex: { module: p.module, entryPoint: p.vertex, buffers: layout.buffers }, primitive: { topology, frontFace: mirrored ? 'cw' : 'ccw', cullMode: flat ? 'none' : state.cull }, multisample: { count: on.samples },
       ...(depth ? { depthStencil: { format: depth, depthWriteEnabled: state.depthWrite, depthCompare: state.depth, depthBias: flat ? 0 : Math.round(state.bias[0]), depthBiasSlopeScale: flat ? 0 : state.bias[1], ...(st ? { stencilFront: st.face, stencilBack: st.face, stencilReadMask: st.read, stencilWriteMask: st.write } : {}) } } : {}),
       ...(p.fragment ? { fragment: { module: p.module, entryPoint: p.fragment, targets: on.formats.map((format) => ({ format, blend: state.blend, writeMask: state.write })) } } : {}),
     }
-    if (x) { x.made = this.device.createRenderPipeline(d); return x } // it was asked for in the background, and now somebody waits for it
+    const bad = (it: Pipe, message: string) => { it.made = null; it.dead = true; if (!/is invalid due to a previous error|Invalid ShaderModule/i.test(message)) report(new Error(`The shader of "${p.name}" does not fit what it is drawn with: ${message}`)) } // what is wrong in its text is told by compile()
+    const now = (it: Pipe) => { this.device.pushErrorScope?.('validation'); it.made = this.device.createRenderPipeline(d); void this.device.popErrorScope?.()?.then((e) => { if (e) bad(it, e.message) }, () => {}); return it }
+    if (x) return now(x) // it was asked for in the background, and now somebody waits for it
     if (this.clockNow > 1 && way !== 'shadow' && !this.foreseen && !this.late.has(p.name)) this.late.set(p.name, this.clockNow); x = { made: null }; this.pipes.set(key, x); const it = x
-    if (this.patient) it.made = this.device.createRenderPipeline(d); else it.asked = this.device.createRenderPipelineAsync(d).then((r) => { it.made = r }, (e) => report(new Error(`The shader of "${p.name}" does not fit what it is drawn with: ${e.message}`)))
-    return x
+    if (this.patient) return now(it); it.asked = this.device.createRenderPipelineAsync(d).then((r) => { it.made = r }, (e) => bad(it, e.message)); return it
   }
   /** @internal Work that comes before the next thing drawn: see work.ts. */ readonly todo: ((pass: GPUComputePassEncoder) => void)[] = []; /** @internal Its shaders on their way. */ readonly asked = new Set<Promise<void>>()
   /** Shaders that are still being translated. */
-  pending() { const all: Promise<void>[] = [...this.asked]; for (const p of this.pipes.values()) if (!p.made && p.asked) all.push(p.asked); return all }
+  pending() { const all: Promise<void>[] = [...this.asked]; for (const p of this.pipes.values()) if (!p.made && !p.dead && p.asked) all.push(p.asked); return all }
 
   /** Opens a pass on a target. clear: colour to start from, or nothing to go on where the last one ended. */
   pass(on: Canvas, o: { label?: string; clear?: [number, number, number, number] | null; depth?: 'clear' | 'load' | 'read' | 'none'; keepDepth?: boolean; keepFine?: boolean; noResolve?: boolean; first?: boolean; last?: boolean } = {}): GPURenderPassEncoder {

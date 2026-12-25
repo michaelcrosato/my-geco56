@@ -5,7 +5,7 @@ import { report } from '../core/errors'
 import { eyeValues } from './globals'
 import type { Gpu } from './gpu'
 import type { Sheet } from './pictures'
-import { Block, everything, kindOf, KINDS, resolve, type Field, type Flags, type Uniforms } from './wgsl'
+import { apart, Block, everything, kindOf, KINDS, lent, resolve, type Field, type Flags, type Uniforms } from './wgsl'
 
 /** A buffer in a shader: what it is in WGSL ('array<vec4f>'), and whether the shader writes to it. */
 export interface List { buffer: GPUBuffer; type: string; write?: boolean }
@@ -28,7 +28,7 @@ export class Work {
     for (const [name, x] of Object.entries(onto)) { const viewDimension = x.sheet.card.dim, format = x.sheet.made; place(`var ${name}: texture_storage_${viewDimension.replace('-', '_')}<${format}, write>`, { storageTexture: { access: 'write-only', format, viewDimension } }) }
     for (const [name, l] of Object.entries(lists)) place(`var<storage, ${l.write ? 'read_write' : 'read'}> ${name}: ${l.type}`, { buffer: { type: l.write ? 'storage' : 'read-only-storage' } })
     this.block = new Block('Values', values); this.buffer = device.createBuffer({ label: o.name, size: this.block.size * 4, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }); this.layout = gpu.layout(entries)
-    const code = resolve(o.code, { ...o.flags }, where), d: GPUComputePipelineDescriptor = { label: o.name, layout: device.createPipelineLayout({ bindGroupLayouts: [gpu.layout0, this.layout] }), compute: { module: device.createShaderModule({ label: o.name, code: `${this.block.wgsl}\n@group(1) @binding(0) var<uniform> m: Values;\n${decl.join('\n')}\n${code}` }) } }
+    const code = resolve(apart({ code: o.code }, new Set(lent(o.code)), '_own').code, { ...o.flags }, where), d: GPUComputePipelineDescriptor = { label: o.name, layout: device.createPipelineLayout({ bindGroupLayouts: [gpu.layout0, this.layout] }), compute: { module: device.createShaderModule({ label: o.name, code: `${this.block.wgsl}\n@group(1) @binding(0) var<uniform> m: Values;\n${decl.join('\n')}\n${code}` }) } }
     if (gpu.patient) this.pipe = device.createComputePipeline(d); else { const asked = device.createComputePipelineAsync(d).then((p) => { this.pipe = p }, (e) => report(new Error(`${where} has a mistake: ${e.message}`))).finally(() => gpu.asked.delete(asked)); gpu.asked.add(asked) }
   }
   /** Does it, in x times y times z groups, before the next thing is drawn, which finds what it wrote. Once per picture, however often it is asked: the last word counts, and the values are taken as they are then. Nothing happens until its shader is translated. */
