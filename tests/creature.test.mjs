@@ -12,7 +12,7 @@ test('every kind grows: feet on the ground, head at the asked height, within the
   const list = await s.eval((g) => g.all('c').map((c) => { const P = c._pose, r = c.plant.rig, sh = g.herd.shape(c.grown, 0); let lo = 9, hi = -9; for (let i = 0; i < sh.pos.length; i += 3) { lo = Math.min(lo, sh.pos[i + 1]); hi = Math.max(hi, sh.pos[i + 1]) } return { k: c.made.kind, tris: c.grown.tris, bones: r.name.length, lo, hi: hi / r.top, plan: c.made.look.plan, height: c.height, bad: P.out.some((x) => !Number.isFinite(x)) } }))
   assert.equal(list.length, 56)
   for (const c of list) { assert.ok(c.tris > 2500 && c.tris < 16000, `${c.k} has ${c.tris} triangles`); assert.ok(c.bones <= 48, `${c.k} has ${c.bones} bones`); assert.ok(c.hi > 0.97, `${c.k} is only ${c.hi} of its height`); if (!['fly', 'swim'].includes(c.plan)) assert.ok(Math.abs(c.lo) < 0.05, `${c.k} starts at ${c.lo}`); near(c.height, 1.5, 1e-6, c.k); assert.ok(!c.bad, `${c.k} has a broken pose`) }
-  assert.ok(await s.eval((g) => g.render.info.calls) < 40, 'one draw call for all'); await s.close()
+  const calls = () => s.eval((g) => g.render.info.calls), once = await calls(); await s.eval((g) => { for (const c of g.all('c')) g.creature(c.made.kind, { pos: [c.pos.x, c.pos.z], tall: 1.5 }) }); await s.run(0.05); const twice = await calls(); assert.ok(twice <= once + 3, `two of a kind take one draw call: ${once} ${twice}`); await s.close()
 })
 test('mistakes say how to fix them', async () => {
   const s = await play(`const t = (f: () => any) => { try { const r = f(); if (r?.catch) r.catch((e: any) => g.state.e.push(e.message)); else g.state.e.push('no error') } catch (e: any) { g.state.e.push(e.message) } }; g.state.e = []

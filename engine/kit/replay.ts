@@ -6,7 +6,7 @@ import { Entity } from '../core/entity'
 import { check, fail, warn } from '../core/errors'
 import { STEP } from '../core/time'
 import { angleTo, clamp, damp, toVec, type Place } from '../core/math'
-import { PARAMS, WIDTH, type Grown } from '../char/creature-draw'
+import type { Grown, Herd } from '../char/creature-draw'
 
 export interface ReplayOptions {
   /** How many of the last seconds. Default 2.5. */
@@ -41,17 +41,17 @@ interface Beast { _row: number; grown: Grown }
 
 /** One thing that moves, written into a ring of samples. */
 class Track {
-  readonly nodes: Object3D[] = []; readonly size: number; readonly data: Float32Array; readonly from: number; /** Its last sample. */ to: number; beast?: Grown; row?: Float32Array[]; mats?: Float32Array; ghost = -1; readonly tall: number
+  readonly nodes: Object3D[] = []; readonly size: number; readonly data: Float32Array; readonly from: number; /** Its last sample. */ to: number; beast?: Grown; row?: Float32Array<ArrayBuffer>[]; mats?: Float32Array; ghost = -1; readonly tall: number
   constructor(readonly e: Entity, readonly n: number, at: number) {
     const own = (o: Object3D) => { for (const c of o.children) { if (this.nodes.length >= NODES) return; if (!(c as any).isLight && !(c as any).isSprite) this.nodes.push(c); own(c) } }; if (e.maxHp > 0 || (e as any).actor || (e as any).player || e.children.length || typeof (e as any).drive === 'function') own(e._ob)
     this.size = ROOT + this.nodes.length * NODE; this.data = new Float32Array(this.size * n); this.from = this.to = at; this.tall = (e as any).height ?? 1
     const b = e as any as Beast; if (b._row >= 0 && b.grown) { this.beast = b.grown; b.grown.users++; this.row = []; this.mats = new Float32Array(16 * n) }
   }
-  write(i: number, herd: any) {
+  write(i: number, herd: Herd) {
     const { e, data, n } = this, o = e._ob; let k = (i % n) * this.size; if (e.parent) { o.updateWorldMatrix(true, false); o.matrixWorld.decompose(_p, _q, _a) } else { _p.copy(o.position); _q.copy(o.quaternion); _a.copy(o.scale) }
     _p.toArray(data, k); _q.toArray(data, k + 3); _a.toArray(data, k + 7); data[k + 10] = o.visible ? 1 : 0; k += ROOT
     for (const x of this.nodes) { x.position.toArray(data, k); x.quaternion.toArray(data, k + 3); k += NODE }
-    const row = (e as any as Beast)._row; if (this.beast && row >= 0) { const w = WIDTH * 4, d = this.row![i % n] ??= new Float32Array(w); d.set(herd.data.subarray(row * w, row * w + w)); herd.mesh.getMatrixAt(row, _m); _m.toArray(this.mats!, (i % n) * 16) }
+    const row = (e as any as Beast)._row; if (this.beast && row >= 0) { const l = this.row!; l[i % n] = herd.take(row, this.beast, l[i % n]); herd.mesh.getMatrixAt(row, _m); _m.toArray(this.mats!, (i % n) * 16) }
     this.to = i
   }
   /** Where it was: sample i, and k of the way to the next. */
@@ -113,7 +113,7 @@ export class Recorder {
     const u = n ? this.el?.querySelector('u') : undefined; if (u) u.textContent = `${this.skip} ${n}/${Math.floor(people.length / 2) + 1}`
   }
   stop(seen: boolean) {
-    const s = this.show; if (!s) return; this.giveBack(); this.show = undefined; const { g } = this, herd = (g as any).herd; for (const t of this.tracks.values()) { if (t.ghost >= 0) herd.leave(t.ghost, t.beast ?? { users: 1 }); t.ghost = -1 }
+    const s = this.show; if (!s) return; this.giveBack(); this.show = undefined; const { g } = this, herd = (g as any).herd; for (const t of this.tracks.values()) { if (t.ghost >= 0) herd.leave(t.ghost, t.beast!); t.ghost = -1 }
     this.el?.remove(); this.el = undefined; g.render.whole = false; g.root.classList.remove('g-replay'); g.fx?.system.clear(); for (const r of g.render.rigs) r.cut(); this.forget(); s.done(seen)
   }
   private index(t: number): [number, number] { const { n } = this; let i = this.i; while (i > Math.max(0, this.i - n + 2) && this.times[i % n] > t) i--; const a = this.times[i % n], b = this.times[Math.min(i + 1, this.i) % n]; return [i, b > a ? clamp((t - a) / (b - a)) : 0] }
@@ -147,11 +147,10 @@ export class Recorder {
       if (!e.parent || !live) { T.place(i, k, o.position); turn(d, a + 3, b + 3, k, o.quaternion); o.scale.set(d[a + 7] + (d[b + 7] - d[a + 7]) * k, d[a + 8] + (d[b + 8] - d[a + 8]) * k, d[a + 9] + (d[b + 9] - d[a + 9]) * k) }
       let p = ROOT; for (const x of T.nodes) { this.loans.push({ o: x, p: x.position.clone(), q: x.quaternion.clone(), v: x.visible }); x.position.set(d[a + p] + (d[b + p] - d[a + p]) * k, d[a + p + 1] + (d[b + p + 1] - d[a + p + 1]) * k, d[a + p + 2] + (d[b + p + 2] - d[a + p + 2]) * k); turn(d, a + p + 3, b + p + 3, k, x.quaternion); p += NODE }
       const c = e as any; if (c.levels?.[c.lv]) { this.loans.push({ o: c.levels[c.lv], v: c.levels[c.lv].visible }); c.levels[c.lv].visible = true } if (c.slot && live) { o.updateMatrix(); g.batches.move(c.slot, o.matrix) }
-      if (T.beast) { if (c._row >= 0) herd.mesh.setVisibleAt(c._row, false); const A = T.row![i % this.n], B = T.row![Math.min(i + 1, T.to) % this.n] ?? A; if (!A) continue; if (T.ghost < 0) T.ghost = herd.join(T.beast); const w = WIDTH * 4, at = T.ghost * w, D = herd.data as Float32Array, skin = PARAMS * 4 /* colours and faces do not blend, bones do */; for (let j = 0; j < w; j++) D[at + j] = j < skin ? A[j] : A[j] + (B[j] - A[j]) * k
+      if (T.beast) { if (c._row >= 0) herd.mesh.setVisibleAt(c._row, false); const A = T.row![i % this.n], B = T.row![Math.min(i + 1, T.to) % this.n] ?? A; if (!A) continue; if (T.ghost < 0) herd.mesh.each[T.ghost = herd.join(T.beast)].paint = g.materials.paint(o); herd.blend(T.ghost, T.beast, A, B, k)
         const M = _m.elements, ma = (i % this.n) * 16, mb = (Math.min(i + 1, T.to) % this.n) * 16; for (let j = 0; j < 16; j++) M[j] = T.mats![ma + j] + (T.mats![mb + j] - T.mats![ma + j]) * k; herd.level(T.ghost, T.beast, 0); herd.place(T.ghost, _m, true); herd.mesh.visible = true }
     }
     for (const e of g.entities) if (!now.has(e) && (e.age < g.time - s.from || (e as any).actor)) this.hide(e, herd)
-    if (herd?.mesh.visible) herd.upload()
     // What burst and banged then does so again, lower and softer.
     this.quiet = true; while (s.next < this.past.length && this.past[s.next].t <= t) { const x = this.past[s.next++]; if (x.t < s.from) continue; if (x.sound) g.sfx(x.name, { ...x.o, at: x.at, volume: (x.o.volume ?? 1) * 0.85, pitch: (x.o.pitch ?? 1) * 0.68 }); else g.fx(x.name, x.at!, { ...x.o, sfx: false }) } this.quiet = false
   }
