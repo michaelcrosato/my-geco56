@@ -9,7 +9,7 @@ game({
     const bridge = { down: true }
     const track = g.track({
       style: 'desert', seed: 5, gaps: 1, ramps: 1, pads: [{ t: 0.12, side: -3 }, { t: 0.45, open: () => !bridge.down }],
-      zones: [{ t: 0.3, kind: 'mud', side: 3, width: 6 }], shortcuts: [{ from: 0.52, to: 0.66, open: () => bridge.down }], free: [{ t: 0.2, side: 30, r: 14 }],
+      zones: [{ t: 0.2, kind: 'mud', side: 3, width: 6 }], shortcuts: [{ from: 0.31, to: 0.51, open: () => bridge.down }], free: [{ t: 0.7, side: 30, r: 14 }],
     })
     g.every(20, () => { bridge.down = !bridge.down; g.hud.toast(bridge.down ? 'The short way is open' : 'The short way is shut') })
     g.race({ track, laps: 3 })

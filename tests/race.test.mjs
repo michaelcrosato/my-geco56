@@ -46,9 +46,9 @@ test('catchup none leaves everybody to themselves; a game names the rivals; driv
   const s = await play(`g.state.r = g.race({ track: g.track(${toy}), laps: 3, countdown: false, items: false, racers: [{ name: 'Nemesis', rival: true, skill: 0.3 }, {}, {}, {}, {}, {}, {}, { player: true }] })`, small)
   const r = await s.eval(async (g) => {
     const r = g.state.r, me = r.of(), crew = r.racers.filter((x) => x.driver), look = async (how) => { r.o.catchup = how; const out = []; for (const by of [-1, 1]) { crew.forEach((x) => { x.progress = me.progress + by * 0.4 }); for (let i = 0; i < 600; i++) { r.pack.marks[0].flow = r.pack.marks[0].form = 0.9; r.pack.tick(1 / 60) } out.push(crew.map((x) => x._pace)) } return [Math.min(...out[0].map((x, i) => x - out[1][i])), Math.max(...crew.map((x) => x.driver.push))] }
-    r.time = 40; const rivals = crew.filter((x) => x.rival).map((x) => x.name); return { rivals, none: await look('none'), mild: await look('mild'), strong: await look('strong') }
+    r.time = 40; const rivals = crew.filter((x) => x.rival).map((x) => x.name), wind = (by) => { crew.forEach((x) => { x.progress = me.progress + by * 0.4 }); for (let i = 0; i < 300; i++) r.pack.tick(1 / 60); return r.pack.wind(me) }, back = [wind(1), wind(-1)]; return { rivals, back, none: await look('none'), mild: await look('mild'), strong: await look('strong') }
   })
-  assert.ok(r.rivals.includes('Nemesis') && r.rivals.length === 2, r.rivals.join()); assert.ok(r.none[0] < 0.08 && r.none[1] === 0, `without help only moods differ: ${r.none}`); assert.ok(r.mild[0] > 0.15 && r.mild[1] < 0, `mild: ${r.mild}`); assert.ok(r.strong[0] > 0.2, `strong: ${r.strong}`); await clean(s)
+  assert.ok(r.rivals.includes('Nemesis') && r.rivals.length === 2, r.rivals.join()); assert.ok(r.none[0] < 0.08 && r.none[1] === 0, `without help only moods differ: ${r.none}`); assert.ok(r.mild[0] > 0.15 && r.mild[1] < 0, `mild: ${r.mild}`); assert.ok(r.strong[0] > 0.2, `strong: ${r.strong}`); assert.ok(r.back[0] > 0.02 && r.back[0] < 0.05 && r.back[1] < 0.002, `whoever is left behind by everybody gets a little wind at their back: ${r.back}`); await clean(s)
 })
 
 test('shortcuts, pads and ramps open and shut by a rule of the game: with a barrier, on the map, and drivers count on it', async () => {
@@ -56,8 +56,8 @@ test('shortcuts, pads and ramps open and shut by a rule of the game: with a barr
     game({ title: 'Ways', controls: vehicleControls('kart'), play(g, p) { const base = { style: 'castle', seed: 7, width: 14, scenery: 0, dodge: 0 } as const, S = g.session, open = () => !!S.open; g.state.r = g.race({ track: g.track(p.cut ? { ...base, shortcuts: [{ ...p.cut, open }], pads: [{ t: 0.12, open }], ramps: [{ t: 0.3, open }] } : { ...base, shortcuts: 1 }), racers: p.cut ? 6 : 1, laps: 2, countdown: false, items: false, catchup: 'none' }) } })`, small)
   const r = await s.eval(async (g) => {
     const { from, to } = g.state.r.track.cuts[0], out = {}, drive = async (open) => {
-      g.session.open = open; await g._enter('play', { cut: { from, to }, seed: 3 }); const r = g.state.r, T = r.track, map = document.querySelector('.ui-rc-map [data-way^=cuts]'); let took = 0, seen = new Set(), tricks = 0, boosts = 0; for (const x of r.racers) if (x.driver) { Object.defineProperty(x.driver, 'push', { get: () => 2, set() {} }); x.vehicle.on('pad', () => boosts++) }
-      for (let i = 0; i < 48 * 60; i++) { await window.__geco.tick(1); for (const x of r.racers) { const on = x.vehicle.near.cut >= 0 && x.driver; if (on && !seen.has(x)) { took++; seen.add(x) } else if (!on) seen.delete(x) } } void tricks; g._frame(1 / 60, 1)
+      g.session.open = open; await g._enter('play', { cut: { from, to }, seed: 3 }); const r = g.state.r, T = r.track, map = document.querySelector('.ui-rc-map [data-way^=cuts]'); let took = 0, seen = new Set(), boosts = 0; for (const x of r.racers) if (x.driver) { Object.defineProperty(x.driver, 'push', { get: () => 2, set() {} }); x.vehicle.on('pad', () => boosts++) }
+      for (let i = 0; i < 48 * 60; i++) { await window.__geco.tick(1); for (const x of r.racers) { const on = x.vehicle.near.cut >= 0 && x.driver; if (on && !seen.has(x)) { took++; seen.add(x) } else if (!on) seen.delete(x) } } g._frame(1 / 60, 1)
       return { took, boosts, open: [T.cuts[0].open, T.pads[0].open, T.ramps[0].open], map: map.getAttribute('stroke') }
     }
     out.open = await drive(true); out.shut = await drive(false)
@@ -71,7 +71,7 @@ test('shortcuts, pads and ramps open and shut by a rule of the game: with a barr
 })
 
 test('dangers are announced, hit whoever stays, are gone afterwards, and drivers steer round them', async () => {
-  const s = await play(`g.assets; g.state.r = g.race({ track: g.track({ style: 'asphalt', seed: 1, width: 14, scenery: 0, dodge: 0, boxes: 0, pads: 0 }), countdown: false, items: false, catchup: 'none' })`, small)
+  const s = await play(`g.state.r = g.race({ track: g.track({ style: 'asphalt', seed: 1, width: 14, scenery: 0, dodge: 0, boxes: 0, pads: 0 }), countdown: false, items: false, catchup: 'none' })`, small)
   const r = await s.eval(async (g) => {
     const r = g.state.r, T = (n) => window.__geco.tick(n), me = r.of(), v = me.vehicle, out = { hits: 0, names: [] }, seen = r.items.hazards; await T(400); g.on('strike', (x, by, name) => { if (x === me) out.hits++; out.names.push(name) }); v.safe = 0
     const h = r.hazard({ t: v.near.t, side: v.near.side, warn: 1, seconds: 1, name: 'rock' }); await T(55); out.before = [out.hits, seen.length]; await T(20); out.after = out.hits; await T(80); out.gone = [h.gone, seen.length, g.entities.filter((e) => e.is('hazard')).length]
@@ -148,7 +148,7 @@ test('a ceremony takes anybody: creatures, people, models; one picture; its own 
 test('scenery keeps off what the game has placed, and off the places it wants free', async () => {
   const s = await play(`const make = (o: any) => g.track({ style: 'city', seed: 9, width: 14, ...o }); g.state.t = make((g.sceneParams as any).free ? { free: [{ t: 0.3, side: 26, r: 22 }] } : {}); const a = g.state.t.at(0.62, -26).pos; if ((g.sceneParams as any).own) g.state.own = g.box({ size: [30, 8, 30], pos: [a.x, 4, a.z] })`, small)
   const r = await s.eval(async (g) => {
-    const near = (T, p, r) => { let n = 0; T.root.updateMatrixWorld(true); T.root.traverse((o) => { if (!o.isInstancedMesh || o.name === 'road') return; const m = o.matrixWorld.clone(), box = o.geometry.boundingBox ?? (o.geometry.computeBoundingBox(), o.geometry.boundingBox); for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, m); m.premultiply(o.matrixWorld); const s = m.getMaxScaleOnAxis(), e = m.elements, half = o.name === 'towers' ? Math.min(Math.hypot(e[0], e[2]), Math.hypot(e[8], e[10])) / 2 : 0; void s; void box; if (Math.hypot(e[12] - p.x, e[14] - p.z) - half < r) n++ } }); return n }
+    const near = (T, p, r) => { let n = 0; T.root.updateMatrixWorld(true); T.root.traverse((o) => { if (!o.isInstancedMesh || o.name === 'road') return; const m = o.matrixWorld.clone(); for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, m); m.premultiply(o.matrixWorld); const e = m.elements, half = o.name === 'towers' ? Math.min(Math.hypot(e[0], e[2]), Math.hypot(e[8], e[10])) / 2 : 0; if (Math.hypot(e[12] - p.x, e[14] - p.z) - half < r) n++ } }); return n }
     const look = async (params) => { await g._enter('play', params); const T = g.state.t; return [near(T, T.at(0.3, 26).pos, 20), near(T, T.at(0.62, -26).pos, 14)] }; return { plain: await look({}), free: await look({ free: true }), own: await look({ own: true }) }
   })
   assert.ok(r.plain[0] > 0 && r.plain[1] > 0, `there is something without: ${r.plain}`); assert.equal(r.free[0], 0); assert.equal(r.own[1], 0); await clean(s)
