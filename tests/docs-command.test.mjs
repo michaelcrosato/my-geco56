@@ -9,6 +9,7 @@ import { docs, LIMIT, topics } from '../tools/docs.mjs'
 
 /** What was asked, and what the answer must hold. */
 const ASKED = {
+  'how do scenes change': ['scenes'], 'what is kept between scenes': ['g.session'], 'g.demo': ['title'], 'pause the game': ['g.pause'], 'scene transition': ['fade'],
   'g.settings': ['volume', 'quality'], brightness: ['g.settings'], 'master volume': ['volume'],
   'save game': ['checkpoint('], 'try again after death': ['checkpoint('], 'damage indicator': ['arc'],
   'guitar hero': ['rhythm'], beatmap: ['chart'], calibration: ['RhythmCall.timing'], 'shoot on the beat': ['onBeat('], 'g.song': ['SongOptions:', 'track'], ChartNote: ['avoid'], RhythmOptions: ['part?', 'rate?'],
