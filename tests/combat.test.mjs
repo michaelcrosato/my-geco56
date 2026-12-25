@@ -96,7 +96,7 @@ const COVERED = async (g, lock) => {
   const box = (e, tall, wide) => { const at = e._ob.position, a = [9, 9, -9, -9], r = V.copy(at).sub(cam.three.position).setY(0).normalize().clone(); for (const [x, y] of [[-1, 0], [1, 0], [-1, 1], [1, 1]]) { V.set(at.x - r.z * x * wide, at.y + y * tall, at.z + r.x * x * wide).project(cam.three); a[0] = Math.min(a[0], V.x); a[1] = Math.min(a[1], V.y); a[2] = Math.max(a[2], V.x); a[3] = Math.max(a[3], V.y) } return a }
   let sum = 0, n = 0, lost = 0
   for (let i = 0; i < 720; i++) {
-    const t = i / 60; g.player.input.set({ move: [Math.sin(t * 0.9) * 0.4, 0.4 * Math.cos(t * 0.7)], press: i % 50 === 0 ? ['attack'] : [] }); await __geco.run(1 / 60, false); g._frame(1 / 60, 1, false); if (i < 120) continue
+    const t = i / 60; g.player.input.set({ move: [Math.sin(t * 0.9) * 0.4, 0.4 * Math.cos(t * 0.7)], press: i % 50 === 0 ? ['attack'] : [] }); await __geco.tick(1); g._frame(1 / 60, 1, false); if (i < 120) continue
     const A = box(h, 1.8, 0.3), B = box(f, f.height, Math.max(f.radius, f.height * 0.2)), over = (k) => Math.max(0, Math.min(A[k + 2], B[k + 2]) - Math.max(A[k], B[k])); sum += over(0) * over(1) / ((B[2] - B[0]) * (B[3] - B[1])); n++; if (B[2] < -1 || B[0] > 1 || A[2] < -1 || A[0] > 1) lost++
   }
   return { covered: sum / n, lost }

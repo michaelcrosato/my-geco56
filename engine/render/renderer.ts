@@ -195,6 +195,8 @@ export class Render {
   over(name: string, code: string, uniforms: Uniforms = {}): Shader { const x = effect(name, code, { tMap: { value: null }, ...uniforms }); this.pipeline.after.push(x); return x }
   /** Lights and reflects the world with a picture of its surroundings: a scene to photograph, or a panorama. */
   setEnvironment(source: Texture | Scene | null, intensity = 1, at?: Vector3) { this.around.from(source, at); if (source) this.ambient = intensity }
+  /** @internal Lets everything mirror what is seen from a place in the scene just now. The picture belongs to whoever asks. */
+  mirrorFrom(at: Vector3) { return this.around.take(this.g.scene, at, this.pipeline.shines.map((s) => ({ ...s, shade: -1 } /* whose shadow maps are not drawn yet */))) }
   addLamp(o: LightOptions): Lamp {
     const l = new Lamp(); if (o.on) l.on = o.on
     if (o.pos) toVec(o.pos, l.pos, o.on ? undefined : (x, z) => this.g.groundAt(x, z) + 2, 'light pos'); else if (o.on) l.pos.set(0, 1.5, 0)

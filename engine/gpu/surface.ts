@@ -13,7 +13,7 @@ fn bent(first: f32, which: vec4u, weight: vec4f) -> Bent { var r = Bent(vec4f(0)
 
 export const SURFACE = /* wgsl */`
 diagnostic(off, derivative_uniformity);
-#include globals, object, corner, maths, shade, paint, cover, wind
+#include globals, object, corner, maths, bump, shade, paint, cover, wind
 //!material
 struct In {
   position: vec3f,
@@ -39,7 +39,7 @@ struct In {
 #if COPY_COLOR
   instanceColor: vec3f,
 #endif
-#if COPIES || POINTS || MANY
+#if COPIES || POINTS || MANY || BATCH
   slot: u32,
 #endif
 #if WIND
@@ -65,7 +65,7 @@ struct Vary {
 
 @vertex fn corner(in: In, @builtin(instance_index) copy: u32, @builtin(vertex_index) vertex: u32) -> Vary {
   var v: Vary;
-#if COPIES || POINTS || MANY
+#if COPIES || POINTS || MANY || BATCH
   let id = in.slot;
 #else
   let id = copy;
@@ -163,7 +163,7 @@ struct Out { @location(0) color: vec4f, @builtin(sample_mask) mask: u32 }
   let side = 1.0;
 #endif
 #endif
-  spot.flat = flat; spot.shadeAt = v.at;
+  spot.flat = flat; spot.shadeAt = v.at; spot.front = front;
   var s: Surface; s.albedo = m.color * v.color.rgb; s.alpha = m.opacity * v.color.a; s.normal = flat; s.rough = m.rough; s.metal = m.metal; s.glow = m.glow; s.ao = 1.0; s.coat = m.coat; s.coatRough = m.coatRough; s.env = m.envPower; s.sheen = m.sheen; s.matt = $MATT; s.through = vec3f(1.25, 1.2, 0.55);
   //!before
 #if MAP && !OWN_MAP
@@ -172,7 +172,7 @@ struct Out { @location(0) color: vec4f, @builtin(sample_mask) mask: u32 }
 #if ALPHAMAP
   s.alpha *= textureSample(alphaMap, alphaMapS, uv).g;
 #endif
-#if ORM
+#if ORM && !OWN_ORM
   { let t = textureSample(ormMap, ormMapS, uv).rgb; s.ao = mix(1.0, t.r, m.aoPower); s.rough *= t.g; s.metal *= t.b; }
 #endif
 #if AOMAP
@@ -187,13 +187,13 @@ struct Out { @location(0) color: vec4f, @builtin(sample_mask) mask: u32 }
 #if GLOWMAP
   s.glow *= textureSample(emissiveMap, emissiveMapS, uv).rgb;
 #endif
-#if NMAP
+#if NMAP && !OWN_NMAP
   { // the picture's own axes on the surface, from how it changes between neighbours
     let e = textureSample(normalMap, normalMapS, uv).xyz * 2.0 - 1.0; var d = e;
 #if NMAP == 2
     d.z = sqrt(max(0.0, 1.0 - dot(e.xy, e.xy)));
 #endif
-    let bump = d.xy * m.bump; let ux = dpdx(uv); let uy = dpdy(uv) * $UP; let a = cross(ay, flat); let b = cross(flat, ax); let T = a * ux.x + b * uy.x; let U = a * ux.y + b * uy.y; let l = max(dot(T, T), dot(U, U)); let k = select(inverseSqrt(l), 0.0, l == 0.0) * side; s.normal = normalize(T * (k * bump.x) + U * (k * bump.y) + flat * d.z);
+    s.normal = dented(flat, ax, ay, dpdx(uv), dpdy(uv) * $UP, vec3f(d.xy * m.bump * side, d.z));
   }
 #endif
   //!surface
