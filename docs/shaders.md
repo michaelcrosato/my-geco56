@@ -48,7 +48,7 @@ Each piece is some lines that may use these names.
 Several hooks on one material add up. Materials that share a hook object share its shader.
 
 ## Library: `#include a, b`
-`maths` wrap (GLSL's mod), lum, turn, dots · `noise` hash21, noise2, noise3, fbm2(p, layers), fbm3 · `object` thing, place, aim, face · `air` airAt, airAmount, through(color, at) · `open` openAt (0 under a roof), cloudAt · `wind` windAt, pushAt · `sun` sunPlain(at, depth) · `lamps` lampCount, lampAt, lampLight · `shade` ambient(n), mirror(dir, rough) · `behind` behindColor(uv), behindDepth(uv), screenUv(v.clip).
+`maths` wrap (GLSL's mod), lum, turn, dots · `noise` hash21, noise2, noise3, fbm2(p, layers), fbm3 · `object` thing, place, aim, face · `air` airAt, airAmount, through(color, at) · `open` openAt (0 under a roof), cloudAt · `wind` windAt, pushAt · `sun` sunPlain(at, depth) · `lamps` lampCount, lampAt, lampLight · `shade` ambient(n), mirror(dir, rough) · `behind` behindColor(uv), behindDepth(uv), screenUv(v.clip), behindPlace(v.clip, v.at) (the place seen behind this pixel), standsOut(v.clip, v.at, up) (how many metres it stands above a mark on the ground).
 
 ## Coming from GLSL
 - `let` stays, `var` changes. `select(no, yes, condition)` for `? :`. `atan2(y, x)`, `inverseSqrt`, `dpdx`. Fractions need a point: `2.0 * x`, `f32(i)`.

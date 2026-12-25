@@ -11,7 +11,7 @@ import type { CameraRig } from '../render/camera'
 import type { SleeveOptions } from './arms'
 import { FirstPerson, type Held } from './view'
 import { Torch, type TorchOptions } from './torch'
-import { deedsFrame, deedsStart, deedsTick, installDeeds } from './deeds'
+import { deedsFrame, deedsReady, deedsStart, deedsTick, installDeeds } from './deeds'
 
 export type GunKind = 'pistol' | 'revolver' | 'smg' | 'rifle' | 'shotgun' | 'sniper' | 'launcher' | 'laser' | 'plasma' | 'flame' | 'crossbow' | 'melee'
 export interface GunOptions {
@@ -198,6 +198,7 @@ export const shooterPlugin: Plugin = {
       const zoom = gun ? 1 + (gun.o.zoom - 1) * a : 1; if (zoom > 1.001) { cam.three.fov = Math.atan(Math.tan((cam.o.fov ?? 74) * Math.PI / 360) / zoom) * 360 / Math.PI; cam.three.updateProjectionMatrix() }
     }
   },
+  sceneReady(g) { deedsReady(g) },
   sceneStart(g) {
     deedsStart(g)
     g.on('view', (rig: CameraRig) => { for (const e of g.entities) { const f = (e as Character)._fp; if (f) f.root.visible = f.on && !g.replay?.playing && (e as Character).player?.camera === rig } })
