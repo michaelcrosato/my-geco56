@@ -178,8 +178,8 @@ export class Limbs {
     } f.age++
     if (mode === STEP) this.pass(f, S); else { _b.copy(S).add(f.rest.x); _b.y += this.under(f, _b, mode); this.lay(f, mode === FREE ? UP : _c.copy(f.up).lerp(f.then, smooth(0.2, 0.9, u)).normalize(), f.twist) } if (mode === FREE) return
     // It does not graze the ground on its way: until shortly before its turn it stays clear of it. Then it stands as soon as it is there.
-    const heel = _c.copy(this.heel).applyQuaternion(f.turn).multiplyScalar(s).add(f.ankle), soon = mode === STEP ? f.since > 0.6 * f.last : mode === GAIT ? turn || left < 0.07 : true, least = soon ? 0 : 0.03 * Math.max(1, k) * clamp(Math.hypot(_b.x - f.at.x, _b.z - f.at.z) / 0.025); if (f.rough || f.picked > 0) this.pick(f, heel, least, soon, dt); let over = Math.min(_b.y - this.sole * s - this.under(f, _b, mode), heel.y - this.under(f, heel, mode)); if (over < least) { _b.y += least - over; f.ankle.y += least - over; over = least }
-    if (soon && !f.gone && (turn || over < 0.026 * k || mode === STEP && f.since >= f.last) || f.due > 0 && (mode === GAIT ? round > 0.7 && f.low < 0.3 * k : f.low < 0.4 * k)) {
+    const heel = _c.copy(this.heel).applyQuaternion(f.turn).multiplyScalar(s).add(f.ankle), gone = Math.hypot(_b.x - f.at.x, _b.z - f.at.z), soon = mode === STEP ? f.since > 0.6 * f.last : mode === GAIT ? !f.gone && (turn || left < 0.07 && (gone > 0.06 * k || f.since > 0.1)) : true, least = soon ? 0 : 0.03 * Math.max(1, k) * clamp(gone / 0.025); if (f.rough || f.picked > 0) this.pick(f, heel, least, soon, dt); let over = Math.min(_b.y - this.sole * s - this.under(f, _b, mode), heel.y - this.under(f, heel, mode)); if (over < least) { _b.y += least - over; f.ankle.y += least - over; over = least }
+    if (soon && (turn || over < 0.026 * k || mode === STEP && f.since >= f.last) || f.due > 0 && mode !== STEP && f.low < 0.4 * k && (mode !== GAIT || round > 0.7)) {
       if (mode === GAIT) { f.early = !turn; f.hover = clamp(f.low, -0.1 * k, 0.12 * k); this.learn(f, p, now) } else f.mode = STAND; this.land(f, now)
     }
   }
@@ -244,7 +244,7 @@ export class Limbs {
   /** A small step from its old place to where he stands now. */
   private pass(f: Foot, S: Vector3) {
     const x = clamp(f.since / f.last), e = x * x * (3 - 2 * x), arc = Math.sin(Math.PI * x), way = Math.hypot(S.x - f.at.x, S.z - f.at.z); wayDrawn(f.here, f.toes, _a)
-    _b.set(lerp(f.at.x, S.x, e), S.y + (0.03 + 0.05 * clamp(way / 0.3)) * this.k * arc, lerp(f.at.z, S.z, e)); _b.y += this.under(f, _b, STEP); f.rest.clear(); this.lay(f, _c.copy(f.up).lerp(f.then, e).normalize(), f.twist = wrapAngle(Math.atan2(_a.x, _a.z) - f.head) * (1 - e), arc * lerp(0.4, -0.12, x))
+    _b.set(lerp(f.at.x, S.x, e), S.y + (0.035 + 0.05 * this.k * clamp(way / 0.3)) * arc, lerp(f.at.z, S.z, e)); _b.y += this.under(f, _b, STEP); f.rest.clear(); this.lay(f, _c.copy(f.up).lerp(f.then, e).normalize(), f.twist = wrapAngle(Math.atan2(_a.x, _a.z) - f.head) * (1 - e), arc * lerp(0.4, -0.12, x))
   }
   /** Comes down where it is drawn: on its heel if the toes are up, else on the ball. */
   private land(f: Foot, now: Cue) {
@@ -281,11 +281,14 @@ export class Limbs {
   private bend(f: Foot, p: BodyPose, dt: number) {
     const { G, P } = p, { off } = this.body, { s } = this, i = f.first, a = i + 2, b = i + 3; _hip.fromArray(P, i * 3); by(_ankle.copy(f.ankle), this.undo, true); this.balls(f, _ball)
     const turn = _t.copy(this.turn).invert(), foot = _s.copy(turn).multiply(f.turn), up = raise(_ball, _ankle, _hip, this.reachOf(f), f.held ? 1.05 : 0.3); if (up) foot.premultiply(_q.setFromAxisAngle(_axis, up))
-    this.fold(i, _hip, _ankle, f.line, f.knee, _side.copy(f.knee).applyAxisAngle(UP, f.held ? 0.4 * f.twist : 0), 1); this.set(p, i); foot.toArray(G, a * 4)
+    const lack = this.fold(i, _hip, _ankle, f.line, f.knee, _side.copy(f.knee).applyAxisAngle(UP, f.held ? 0.4 * f.twist : 0), 1) * s; this.set(p, i); foot.toArray(G, a * 4)
     _a.set(off[b * 3], off[b * 3 + 1], off[b * 3 + 2]).applyQuaternion(foot); for (let j = 0; j < 3; j++) P[b * 3 + j] = P[a * 3 + j] + _a.getComponent(j)
     _q.copy(turn).multiply(f.over).multiply(this.turn).multiply(_r.fromArray(G, b * 4)).toArray(G, b * 4)
     by(_b.fromArray(P, b * 3), this.m, true); f.speed.copy(_b).sub(f.ball).divideScalar(dt); f.ball.copy(_b)
-    if (f.held) { _c.copy(f.at).addScaledVector(f.up, this.sole * s); if (_a.copy(AHEAD).applyQuaternion(f.turn).dot(f.up) <= 0) this.seen.slip = Math.max(this.seen.slip, Math.hypot(_b.x - _c.x, _b.z - _c.z)) }
+    if (!f.held) return
+    if (lack < 0.006 * this.k) { if (_a.copy(AHEAD).applyQuaternion(f.turn).dot(f.up) <= 0) this.seen.slip = Math.max(this.seen.slip, Math.hypot(_b.x - f.at.x - f.up.x * this.sole * s - f.off.x, _b.z - f.at.z - f.up.z * this.sole * s - f.off.z)); return }
+    // The leg has run out: it lets go. Who goes on catches up in the air, who stands takes a step.
+    const m = drawn(f.here); _b.y = level(f.at, f.up, _b.x, _b.z); f.at.copy(_b); put(f.here.at, into(f.here, m, _a.copy(_b), true)); f.held = f.asks = f.told = f.early = false; f.since = 0; if (f.mode === STAND) { f.mode = STEP; f.last = 0.2 } else { f.gone = true; f.rest.x.set(_b.x, f.ball.y - _b.y, _b.z).sub(f.asked); f.age = 1 }
   }
   /**
    * Two bones from joint i, which is at H, meet a place. line and side: the way from their first to their last joint before, and on which side of it the
