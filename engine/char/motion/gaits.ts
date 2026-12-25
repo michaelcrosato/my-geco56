@@ -99,7 +99,7 @@ export class Legs {
   private step(p: Pose, phase: number) {
     const { q, G, P } = p, { turn, way, heel, stand, long, stretch, on, off, lift, come, leave } = this.go, { toe, size } = this.body, leg = size.footL
     if (turn) { const c = Math.cos(turn / 2), s = Math.sin(turn / 2), x = q[0], y = q[1], z = q[2], w = q[3]; q[0] = c * x + s * z; q[1] = c * y + s * w; q[2] = c * z - s * x; q[3] = c * w - s * y; const X = p.hip.x, Z = p.hip.z, C = Math.cos(turn), S = Math.sin(turn); p.hip.x = X * C + Z * S; p.hip.z = Z * C - X * S }
-    const up = lift + heel * 0.9, fx = Math.sin(turn), fz = Math.cos(turn), gx = Math.sin(way), gz = Math.cos(way); let sink = 0; p.hip.y += up; p.stand(PARTS.legs)
+    const up = lift + heel * 0.9, fx = Math.sin(turn), fz = Math.cos(turn), gx = Math.sin(way), gz = Math.cos(way), soft = 0.2 * stand; let sink = 0; p.hip.y += up; p.stand(PARTS.legs)
     for (let k = 0; k < 2; k++) {
       // A foot that is down goes back as fast as he goes ahead. What that lacks to the recorded step, half where it comes down and half where it leaves, is made up in the air.
       const thigh = k ? B.thighR : B.thighL, foot = thigh + 2, F = foot * 3, T = (thigh + 3) * 3, A = thigh * 3, t = wrap(phase + k / 2), short = (long * stand - on[k] + off[k]) / 2, along = P[T] * fx + P[T + 2] * fz; let g = on[k] + short - long * t
@@ -114,7 +114,7 @@ export class Legs {
       const now = (ax * ux + ay * uy + az * uz) / sole, need = (sole * sole + far * far - 0.96 * leg * leg) / (2 * sole * far)
       if (g < 0) { const e = need - now, c = Math.min(now + (e + Math.sqrt(e * e + 0.004)) / 2, 0.98, Math.cos(Math.max(0, Math.acos(clamp(now, -1, 1)) - 0.9))), vx = ax - ux * now * sole, vy = ay - uy * now * sole, vz = az - uz * now * sole, v = Math.sqrt(1 - c * c) / (Math.sqrt(vx * vx + vy * vy + vz * vz) || 1), nx = (ux * c + vx * v) * sole, ny = (uy * c + vy * v) * sole, nz = (uz * c + vz * v) * sole; swing(G, foot, ax, ay, az, nx, ny, nz); ax = nx; ay = ny; az = nz }
       const o = k * 6; want[o] = bx + ax; want[o + 1] = by + ay; want[o + 2] = bz + az; want[o + 3] = ax; want[o + 4] = ay; want[o + 5] = az
-      const dx = want[o] - P[A], dy = P[A + 1] - want[o + 1], dz = want[o + 2] - P[A + 2], over = dy - Math.sqrt(Math.max(0.05 * leg * leg, 0.965 * leg * leg - dx * dx - dz * dz)); sink = Math.max(sink, (over + Math.sqrt(over * over + 2e-4)) / 2 * (t < stand ? 1 : Math.max(ramp((t - 0.88) / 0.12), ramp(1 - (t - stand) / 0.08))))
+      const dx = want[o] - P[A], dy = P[A + 1] - want[o + 1], dz = want[o + 2] - P[A + 2], over = dy - Math.sqrt(Math.max(0.05 * leg * leg, 0.965 * leg * leg - dx * dx - dz * dz)); sink = Math.max(sink, (over + Math.sqrt(over * over + 2e-4)) / 2 * (t < stand ? ramp(t / soft + 0.5) : Math.max(ramp((t - 1) / soft + 0.5), ramp(1 - (t - stand) / 0.08))))
     }
     p.hip.y -= sink; for (let i = 1; i < P.length; i += 3) P[i] -= sink
     for (let k = 0; k < 2; k++) { const thigh = k ? B.thighR : B.thighL, F = (thigh + 2) * 3, T = F + 3, o = k * 6; reach(p, thigh, want[o], want[o + 1], want[o + 2], fx, 0, fz); P[T] = P[F] - want[o + 3]; P[T + 1] = P[F + 1] - want[o + 4]; P[T + 2] = P[F + 2] - want[o + 5]; flatten(G, thigh + 3, 0, 1, 0, (P[T + 1] - toe) / (0.1 * size.hip)) } p.settle(PARTS.legs)
