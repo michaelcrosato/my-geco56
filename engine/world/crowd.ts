@@ -71,7 +71,7 @@ class Group {
   /** Makes what is drawn. */
   build(shadows: number) {
     this.drop(); this.low = shadows; const K = this.kind, top = K.lods.length - (K.flat ? 2 : 1), small = K.radius < 1.7 && this.crowd.g.render.quality.view < 1 // on phones only trees and the like cast shadows
-    this.seen = K.lods.map((l, i) => new Level(this, l, { order: i / 4 })); if (this.crown) this.away(0)
+    this.seen = K.lods.map((l, i) => new Level(this, l, { order: i / 4 })); if (this.crown) K.lods.forEach((l, i) => { if (!i || l[0].material !== K.lods[0][0].material) this.away(i) }) // one for every shader that a crown needs on its way out: the flat picture has its own
     this.shade = K.shadow === false || small ? [] : [[shadows, CASTS_NEAR], [shadows, CASTS_MID], [2, CASTS_FAR]].map(([l, shade]) => new Level(this, K.lods[Math.min(top, l)], { shade }))
   }
   /** For the few whose crown makes way. */
