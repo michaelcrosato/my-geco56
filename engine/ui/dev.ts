@@ -26,11 +26,11 @@ declare module '../game' {
   }
 }
 /** Somewhere to go: a level, a mode, a scene, a challenge. */
-export interface Place { label: string; go(): void }
+export interface DevPlace { label: string; go(): void }
 /** What the page says. menu.words can change all of it. */
 const SAYS = {
   dev: 'Developer', numbers: 'Numbers', tools: 'Tools', changed: '{n} changed', putback: 'Put all of them back', nothing: 'Nothing is changed', copy: 'Copy what was changed', copied: 'It is on the clipboard: put it into the source.', bycopy: 'Copy it from here and put it into the source.',
-  begun: 'Read when the scene began: begin again to see it', loaded: 'Read only while the game loads', unread: 'Nothing has read it yet', hosted: 'The host turns it', shipped: 'As in the source while this counts', again2: 'Begin this scene again',
+  begun: 'Read when the scene began: begin again to see it', loaded: 'Read only while the game loads', unread: 'Nothing has read it yet', hosted: 'The host turns it', again2: 'Begin this scene again',
   own: 'This game', time: 'Time', runs: 'Let the game go on', runskeys: 'Play with W A S D, turn numbers with the arrows', runspad: 'Play with the sticks, turn numbers with the direction pad', runstouch: 'Play beside the page while it stays', pace: 'Speed', onestep: 'One step', stepat: 'Step {n}, {t} s',
   round: 'This round', god: 'No damage', onehit: 'One hit wins', plays: 'The computer plays', goto: 'Go to', level: 'Level', winnow: 'Win now', losenow: 'Lose now', dice: 'Same dice every time', seed: 'Seed {n}', wouldlose: 'Lost here, if it counted',
   sight: 'What one sees', flies: 'Fly with the camera', landed: 'Give the camera back', bare: 'Hide the display', shapes: 'Shapes of physics', cost: 'What a picture costs', offline: 'Not while playing with others', uncounted: 'Played with the developer\u2019s tools: no record is kept.',
@@ -45,7 +45,7 @@ const NONE: Tools = { god: false, onehit: false, auto: false, speed: 1, camera: 
 /** The address of the page asks for the tools. */ const ASKED = /[?&]dev\b/.test(globalThis.location?.search ?? '')
 
 export class Dev {
-  /** @internal Places that other parts of the engine know of, beside levels, modes and scenes. */ readonly places: (() => Place[])[] = []
+  /** @internal Places that other parts of the engine know of, beside levels, modes and scenes. */ readonly places: (() => DevPlace[])[] = []
   private on: Tools = { ...NONE }; private own: Row[] = []; private marked = false; private same = false; private sure = false; private toldAt = -9; private seed0?: number | string
   private page?: { layer: Layer; close(): void }; private hold?: () => void; private runs = false; private at = 0; private reopen = false; private told = false
   constructor(readonly g: Game) {}
@@ -235,7 +235,7 @@ export class Dev {
     ]
   }
   /** Every mode, level and scene that can be begun, open or not. */
-  private spots(): Place[] {
+  private spots(): DevPlace[] {
     const { g } = this, S = g.ui.shell, { modes, levels } = S.o, name = (l: { id: string | number; label?: string }) => l.label || (/^\d+$/.test(String(l.id)) ? `${this.word('level')} ${l.id}` : nice(String(l.id)))
     const all = (modes.length ? modes : [undefined]).flatMap((m) => { const list = S.levelsOf(m); return (list.length ? list : [undefined]).flatMap((l) => l || m ? [{ m, l }] : []) }), scenes = Object.keys(g.config.scenes ?? {}).filter((k) => k !== 'title' && !all.some(({ m, l }) => (l?.scene ?? m?.scene) === k)); if (!all.length && scenes.length && !scenes.includes('play')) scenes.unshift('play')
     return [...this.places.flatMap((f) => f()), ...all.map(({ m, l }) => { const scene = l?.scene ?? m?.scene ?? 'play'; return { label: [m && name(m), l && name(l)].filter(Boolean).join(' · '), go: () => S.go(scene, S.chosen(scene, { ...(m && { mode: m.id }), ...(l && { level: l.id }) })) } }), ...scenes.map((k) => ({ label: nice(k), go: () => S.go(k) }))]

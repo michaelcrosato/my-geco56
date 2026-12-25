@@ -3860,6 +3860,22 @@
     }
    ]
   },
+  "DevPlace": {
+   "file": "engine/ui/dev.ts",
+   "doc": "Somewhere to go: a level, a mode, a scene, a challenge.",
+   "members": [
+    {
+     "name": "go",
+     "sig": "go()",
+     "doc": ""
+    },
+    {
+     "name": "label",
+     "sig": "label: string",
+     "doc": ""
+    }
+   ]
+  },
   "Device": {
    "file": "engine/kit/devices.ts",
    "doc": "",
@@ -9450,22 +9466,6 @@
      "name": "warm",
      "sig": "warm(scene: Scene, view: View, told?: (done: number) => void, most?: number): Promise<void>",
      "doc": "Translates the shaders of everything that is there, all at the same time, while the loading screen still moves."
-    }
-   ]
-  },
-  "Place": {
-   "file": "engine/ui/dev.ts",
-   "doc": "Somewhere to go: a level, a mode, a scene, a challenge.",
-   "members": [
-    {
-     "name": "go",
-     "sig": "go()",
-     "doc": ""
-    },
-    {
-     "name": "label",
-     "sig": "label: string",
-     "doc": ""
     }
    ]
   },
