@@ -25,7 +25,8 @@ const CHANGES = /^(set|setX|setY|setZ|setScalar|copy|add|addScalar|addVectors|ad
 export const MAY = {
   'game.ts go': 'fades by the clock on the wall when the game stands still; online the steps decide', 'game.ts run': 'only tools call it', 'game.ts settle': 'only for tools: waits for files',
   // people
-  'char/character.ts _move look:count': 'today\'s mix of loops counts in steps; nothing comes back', 'char/character.ts new': 'measures the model before anything moves', 'char/character.ts hands': 'measures a pose of its own', 'char/character.ts part': 'the place of a hand, for effects', 'char/character.ts possess': 'the view it has just been given, alike everywhere',
+  'char/character.ts _move look:count': 'today\'s mix of loops counts in steps; nothing comes back',
+  'char/character.ts new': 'measures the model before anything moves', 'char/character.ts hands': 'measures a pose of its own', 'char/character.ts part': 'the place of a hand, for effects', 'char/character.ts possess': 'the view it has just been given, alike everywhere',
   'char/anim.ts new': 'measures the skeleton at rest', 'char/hero.ts *': 'measures the model before anything moves', 'char/lively.ts new': 'measures the model before anything moves', 'char/skills.ts new': 'an option of the game, no camera', 'physics/physics.ts shapesOf': 'the shape of a model, measured from its own middle',
   // fights and fear
   'kit/combat.ts sceneStart': 'how red the picture gets', 'kit/combat.ts respawn': 'turns the own camera', 'kit/deeds.ts deedsStart': 'a count and a cross on the display, and a shake', 'kit/deeds.ts wounded': 'where a wound is painted', 'kit/falls.ts tick': 'whose camera cuts', 'kit/point.ts give': 'turns the own camera',

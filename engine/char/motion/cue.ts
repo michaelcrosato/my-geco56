@@ -52,7 +52,7 @@ export class Note implements Cue {
   }
 }
 /** What the record can say of a body whoever moves it. */
-interface Body extends Entity { readonly height: number; readonly anim: { readonly actions: readonly Action[] }; watching?: Place }
+interface Body extends Entity { readonly height: number; readonly _put: number; readonly anim: { readonly actions: readonly Action[] }; watching?: Place }
 
 /** Both copies, and the knocks, which they share. */
 export class Cues {
