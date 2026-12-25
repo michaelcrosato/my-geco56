@@ -298,11 +298,16 @@ fn bedDepth(at: vec2f) -> f32 {
 #endif
 #else
 #if !STREAM
-/// Which way the thing faces that is seen z metres ahead at a place of the screen, and how even it is there, 0..1. One over the distance is even across a plane, so its slope says it; of two neighbours the one that is more alike belongs to the same thing.
-fn faceBehind(uv: vec2f, z: f32) -> vec4f {
+/// Which way the thing faces that is seen z metres ahead at a place of the screen. One over the distance is even across a plane, so its slope says it; of two neighbours the one that is more alike belongs to the same thing.
+fn faceBehind(uv: vec2f, z: f32) -> vec3f {
   let w = 1.0 / z; let x = vec2f(g.texel.x, 0); let y = vec2f(0, g.texel.y); let a = vec2f(w - 1.0 / behindDepth(uv - x), 1.0 / behindDepth(uv + x) - w); let b = vec2f(w - 1.0 / behindDepth(uv - y), 1.0 / behindDepth(uv + y) - w);
-  let lens = vec2f(2, -2) / vec2f(g.proj[0][0], g.proj[1][1]); let e = vec2f(select(a.x, a.y, abs(a.y) < abs(a.x)), select(b.x, b.y, abs(b.y) < abs(b.x))) / (g.texel * lens); let bend = (abs(a.x - a.y) + abs(b.x - b.y)) / max(abs(a.x) + abs(a.y) + abs(b.x) + abs(b.y), 1e-9);
-  return vec4f(normalize((g.toWorld * vec4f(e, dot(e, (uv - 0.5) * lens + g.proj[2].xy / vec2f(g.proj[0][0], g.proj[1][1])) - w, 0)).xyz), smoothstep(0.3, 0.1, bend));
+  let lens = vec2f(2, -2) / vec2f(g.proj[0][0], g.proj[1][1]); let e = vec2f(select(a.x, a.y, abs(a.y) < abs(a.x)), select(b.x, b.y, abs(b.y) < abs(b.x))) / (g.texel * lens);
+  return normalize((g.toWorld * vec4f(e, dot(e, (uv - 0.5) * lens + g.proj[2].xy / vec2f(g.proj[0][0], g.proj[1][1])) - w, 0)).xyz);
+}
+/// Does a slope go on uphill for so many metres as it is where one sees it? The bevelled edge of a step does not.
+fn goesOn(on: vec3f, uphill: vec2f, far: f32, tilt: f32) -> bool {
+  let way = uphill * (far / max(length(uphill), 1e-4)); let end = on + vec3f(way.x, far * tilt, way.y); let c = g.viewProj * vec4f(end, 1); let e = vec2f(c.x, -c.y) / c.w * 0.5 + 0.5; let z = dot(end - g.eye, g.look); let there = behindDepth(e);
+  return any(e != saturate(e)) || select(end.y + g.look.y * (there - z), g.eye.y + (end.y - g.eye.y) * there / z, g.persp > 0.5) > on.y + far * tilt * 0.6;
 }
 #endif
 /// Small ripples at a place: their slope, and the lace of foam. small: how much smaller than on a lake.
@@ -415,7 +420,7 @@ fn reflected(at: vec3f, way: vec3f, dist: f32, px: vec2f) -> vec4f {
 #else
   let own = 1.0;
 #endif
-  var slab = vec4f(0, 1, 0, 1); if (own > 0.0) { slab = faceBehind(suv, beyond); } let flat = smoothstep(0.35, 0.7, abs(slab.y)); // is it a floor or a wall?
+  var slab = vec3f(0, 1, 0); if (own > 0.0) { slab = faceBehind(suv, beyond); } let flat = smoothstep(0.35, 0.7, abs(slab.y)); // is it a floor or a wall?
 #endif
 #if COPY
   let bent = (g.view * vec4f(N.x, 0, N.z, 0)).xy * vec2f(1, -1) * 0.07 * min(thick, 1.6) / (1.0 + ahead * 0.08); var ruv = clamp(suv + bent, vec2f(0.002), vec2f(0.998)); let there = behindDepth(ruv); if (there < ahead) { ruv = suv; } else { beyond = there; }
@@ -481,11 +486,10 @@ fn reflected(at: vec3f, way: vec3f, dist: f32, px: vec2f) -> vec4f {
     foam = mix(foam, 0.34 + 0.75 * smoothstep(0.3, 0.75, s1 + s2 * 0.35) + 0.7 * smoothstep(0.45, 0.8, side), smoothstep(0.25, 0.8, fall)); foam = max(foam, smoothstep(0.2, 0.0, thick * V.y) * smoothstep(0.3, 0.7, lace) * (0.3 + 0.7 * smoothstep(0.05, 0.4, fall)));
 #else
     let depth = v.at.y - on.y;
-#if BED // a floor or a road that comes up out of the water has a shore as well; what stands in it has only a rim of foam, and so have edges
-    let tilt = sqrt(1.0 - slab.y * slab.y) / max(abs(slab.y), 0.05); let floors = flat * slab.w * smoothstep(0.02, 0.06, tilt);
-    sd = mix(select(sd, depth / rise, bed < 0.0), mix(30.0, depth / max(tilt, 0.14), floors), own); bed = mix(bed, mix(30.0, depth, flat), own);
+#if BED // a floor or a road that comes up out of the water has a shore of its own, what stands in it a rim of foam
+    if (own > 0.5) { let tilt = sqrt(1.0 - slab.y * slab.y) / max(abs(slab.y), 0.05); let far = depth / max(tilt, 0.14); if (flat > 0.5 && tilt > 0.04 && far < sd && goesOn(on, slab.xz * -sign(slab.y), min(far, max(0.3, beyond * 0.02)), tilt)) { sd = far; } bed = mix(30.0, depth, flat); } else if (bed < 0.0) { sd = depth / rise; }
 #else
-    sd = mix(30.0, depth * 2.5, flat);
+    sd = select(30.0, depth * 2.5, flat > 0.5);
 #endif
     let u = sd + (r.x - r.y) * 0.22;
 #if SURF // the edge of the swash, lace that dissolves behind it, and breakers that roll in one after the other
