@@ -7,7 +7,8 @@
 // A name may have its family in front: toy/walk. Without names: all that have such marks.
 //   feet    left foot down and up again, right foot down and up again, in shares of the round. A foot is down while its ball goes back with
 //           the ground, faster than a third of its pace, and stays within 3 cm of the height at which it mostly is
-//   asks    m/s at which standing feet do not slide: their way from down to up, by the time. For a body of the family's own size
+//   asks    m/s at which standing feet do not slide: their way from down to up, by the time; or how fast hands pull him that climb. For a body
+//           of the family's own size
 //   speed   is older and often wrong; today's look and the walk of creatures go by it until poser.ts and runner.ts draw and move everybody
 import fs from 'node:fs'
 import path from 'node:path'
@@ -20,8 +21,8 @@ const assets = Object.assign({}, ...FILES.map((f) => JSON.parse(fs.readFileSync(
 const BODY = { universal: 'adventurer_f', toy: 'toy_knight', toy_large: 'toy_golem' }
 /** They go, and no foot carries them, or feet drag so much that there is no moment to mark. */
 const NONE = /\/(crawl|slide_loop|climb\w*|swim\w*|doll_walk|moonwalk)$|^toy\w*\/strafe_\w+_walk$/
-/** For those that hands pull: what both hands together do in a round, by its time. A pipe is gripped again before the other hand has done with it; a crawl is half elbows, half feet. */
-const HANDS = { climb: 0.75, climb_wall: 0.63, climb_pipe: 0.45, crawl: 0.4 }
+/** Those that hands pull: the way these go while they hold, 1 down or 2 back, and what holds. In a crawl feet push as well. */
+const HANDS = { climb: [1, 'handL handR'], climb_wall: [1, 'handL handR'], climb_pipe: [1, 'handL handR'], crawl: [2, 'handL handR toeL toeR'] }
 
 const turned = (q, v) => mul(mul(q, [...v, 0]), back(q)).slice(0, 3), middle = (l) => { const s = [...l].sort((a, b) => a - b); return s[s.length >> 1] ?? 0 }
 const bodies = new Map()
@@ -49,6 +50,12 @@ function measure(x) {
     const most = low[j] + 0.06 * size; let [a, n] = longest(most); [a, n] = longest(Math.min(most, middle(Array.from({ length: n }, (_, i) => p[(a + i) % N][1])) + 0.03 * size)); const from = p[a], to = p[(a + n) % N]
     return { down: a / N, up: (a + n) % N / N, stands: n / N, asks: ((from[0] - to[0]) * way[0] + (from[2] - to[2]) * way[1]) / (n / N * x.dur) }
   }); return { way, feet, asks: (feet[0].asks + feet[1].asks) / 2 }
+}
+/** How fast hands pull him: at every moment what those do that hold, which is whoever goes against his way faster than four tenths of its pace, and nothing while all reach out. */
+function pulled(x) {
+  const [axis, list] = HANDS[x.name], film = Array.from({ length: N }, (_, i) => at(x, i / N)), k = N / 2 / x.dur
+  const holds = list.split(' ').map((b) => { const p = film.map((q) => q.P[x.body.of[b]][axis]), v = p.map((_, i) => (p[(i + N - 1) % N] - p[(i + 1) % N]) * k), pace = middle(v.filter((s) => s > 0.1)); return v.map((s) => s > pace * 0.4 ? s : 0) })
+  return film.reduce((sum, _, i) => { const now = holds.map((h) => h[i]).filter(Boolean); return sum + (now.length ? now.reduce((s, v) => s + v) / now.length : 0) }, 0) / N
 }
 const goes = Object.keys(assets).filter((k) => /^clip:(universal|toy|toy_large)\//.test(k) && assets[k].loop && (assets[k].speed || assets[k].feet)).map((k) => k.slice(5)), marked = goes.filter((k) => !NONE.test(k))
 
@@ -85,7 +92,7 @@ const args = process.argv.slice(2), option = (k) => { const i = args.indexOf(k);
 if (drawn) await sheet(drawn, named.length ? named : marked)
 else if (struck) await hits(struck, named.length ? named : Object.keys(assets).filter((k) => k.startsWith('clip:universal/') && assets[k].hit !== undefined).map((k) => k.slice(5)))
 else {
-  const about = new Map(); for (const key of goes) { const by = key.startsWith('universal/') && HANDS[key.slice(10)]; if (by) about.set(key, { asks: by }); else if (!NONE.test(key)) { const { feet, asks } = measure(load(key)); about.set(key, { feet: feet.flatMap((f) => [f.down, f.up]).map((v) => +v.toFixed(3)), asks: +asks.toFixed(2) }) } }
+  const about = new Map(); for (const key of goes) { if (key.startsWith('universal/') && HANDS[key.slice(10)]) about.set(key, { asks: +pulled(load(key)).toFixed(2) }); else if (!NONE.test(key)) { const { feet, asks } = measure(load(key)); about.set(key, { feet: feet.flatMap((f) => [f.down, f.up]).map((v) => +v.toFixed(3)), asks: +asks.toFixed(2) }) } }
   for (const file of FILES) {
     const lines = fs.readFileSync(file, 'utf8').split('\n'); lines.forEach((l, i) => {
       const key = /^"clip:([^"]+)": /.exec(l)?.[1]; if (!key || !/^(universal|toy|toy_large)\//.test(key)) return; const end = l.endsWith(',') ? ',' : '', { feet, asks, src, ...m } = JSON.parse(l.slice(l.indexOf(': ') + 2, l.length - end.length)), now = about.get(key)
