@@ -70,7 +70,7 @@ class Hand {
   /** What its gyro says while it lies still, for each axis, and for how long it has said the same. */ readonly rest = [0, 0, 0]; readonly mean = [0, 0, 0]; readonly from = [0, 0, 0]; readonly calm = [0, 0, 0]; readonly turn = { x: 0, y: 0, z: 0 }
   /** Its slant when the scene first asked. */ slant?: number
   /** What it was told last. */ told: { light?: string; left?: string; right?: string } = {}
-  /** What was read of the motion since the last frame: the hub then leaves the stick alone. */ read = 0; health = 1; hurt = -1e9
+  /** When its motion was last read: the hub then leaves the stick alone. */ read = -1e9; health = 1; hurt = -1e9
 }
 
 /** All of it for the people at this machine. */

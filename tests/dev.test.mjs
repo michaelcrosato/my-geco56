@@ -7,7 +7,9 @@ import { pathToFileURL } from 'node:url'
 import { spawnSync } from 'node:child_process'
 import { build } from 'esbuild'
 import { play } from './harness.mjs'
-import { ROOT } from '../tools/build.mjs'
+import { buildGame, ROOT } from '../tools/build.mjs'
+import { openPlay } from '../tools/session.mjs'
+import { faint } from '../tools/sheet.mjs'
 
 const near = (a, b, by = 0.02, what = '') => assert.ok(Math.abs(a - b) <= by, `${what} ${a} is not ${b}`)
 const fine = async (s) => { assert.deepEqual(await s.errors(), []); await s.close() }
@@ -55,6 +57,21 @@ test('the page: numbers beside the scene, turned while the game stands or goes o
   // Begun again, the page is there again.
   await s.eval((g) => g.ui.nav.top.press('prev')); await pick(s, 'Begin this scene again'); await s.run(1.5); assert.deepEqual(await s.eval((g) => [window.begun[0], g.count('crate'), !!g.dev.page, g.paused]), [4, 4, true, true]); await pick(s, 'Copy what'); await s.run(0.2); assert.match(await s.eval(() => document.querySelector('.ui-copy').value), /\/\/ Plain: numbers that were turned\nrun: 5\.4,   \/\/ was 5\.2/); await key(s, 'Escape'); await pick(s, 'Put all of them back'); assert.deepEqual(await s.eval((g) => [g.save.$tune, Object.keys(g.dev.numbers).length]), [undefined, 6])
   await key(s, 'Escape'); await s.run(0.2); assert.deepEqual(await s.eval((g) => [g.paused, g.ui.nav.layers.length, g.dev.offered]), [false, 0, true]); await key(s, 'F2'); assert.equal(await s.eval((g) => !!g.dev.page), true); await key(s, 'F2'); assert.equal(await s.eval((g) => !!g.dev.page), false); await fine(s)
+})
+
+test('as it is seen: beside the scene, nothing cut, covered or faint, and large enough for a finger, on a computer and on a phone both ways', async () => {
+  const dir = path.join(ROOT, '.cache', 'tests', `${process.pid}-dev`); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'main.ts'), GAME); const built = await buildGame({ dir, entry: path.join(dir, 'main.ts'), name: 'test' })
+  for (const device of ['desktop', 'phone', 'portrait']) {
+    const s = await openPlay(built, { device, sees: true, tool: { scene: 'play', quality: 'low' } }), run = (sec) => s.page.evaluate((x) => window.__geco.run(x), sec); assert.equal(s.state, 'ready'); await run(0.3)
+    await s.page.evaluate((touch) => { const { g } = window.__geco; if (touch) { g.inputs.devices.heard(g.player, 'touch'); g.ui.nav.use('touch') } g.dev.meter = true; g.dev.open() }, device !== 'desktop'); await run(0.8)
+    for (const name of ['numbers', 'tools']) {
+      const at = `${device}, ${name}`; assert.deepEqual((await s.page.evaluate(() => window.__gecoAudit())).out, [], at); assert.deepEqual((await faint(s.page)).map((x) => x.text), [], at)
+      const r = await s.page.evaluate(() => { const b = document.querySelector('.ui-dev>.ui-panel').getBoundingClientRect(), m = document.querySelector('.ui-meter').getBoundingClientRect(); return { free: Math.max(b.left / innerWidth, (b.top - m.bottom) / innerHeight), under: b.top >= m.bottom - 1, small: [...document.querySelectorAll('.ui-dev :is(.ui-row,.ui-tab,.ui-x)')].filter((e) => e.getBoundingClientRect().height < 38).map((e) => e.textContent) } })
+      assert.ok(r.free > (device === 'portrait' ? 0.4 : 0.48), `${at}: ${r.free} of the screen is left for the scene`); assert.ok(r.under, `${at}: it lies under the strip`); assert.deepEqual(r.small, [], at); await s.page.evaluate(() => window.__geco.g.ui.nav.top.press('next')); await run(0.6)
+    }
+    await s.close()
+  }
+  fs.rmSync(dir, { recursive: true, force: true })
 })
 
 test('tools: no damage, one hit, the computer plays, any place, win and lose, one seed, a camera that flies, shapes and cost; and the game\u2019s own entries', async () => {
