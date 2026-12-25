@@ -52,9 +52,9 @@ function picture([tFlat, tSlope]: Sheet[]) {
   return hook(m, {
     name: 'far tree', uniforms: { tFlat: { value: tFlat }, tSlope: { value: tSlope } }, flags: { ONE_FACE: 1, CUTS: 1, SIDES, KEEP_SNOW: '0.72', KEEP_WET: '0.35' /* as much as a tree that sways in the wind */ }, vary: 'out: vec3f, @flat side: vec2i, @flat next: f32',
     world: /* wgsl */`
-      let to = normalize(vec3f(g.eye.x - in.im3.x + 1e-4, 0, g.eye.z - in.im3.z)); let turned = atan2(dot(to, normalize(in.im0.xyz)), dot(to, normalize(in.im2.xyz))) / (2.0 * PI) * $SIDES.0; let i = floor(turned + 0.5); v.out = to;
+      let at = vec3f(o.a.w, o.b.w, o.c.w); let ex = vec3f(o.a.x, o.b.x, o.c.x); let ey = vec3f(o.a.y, o.b.y, o.c.y); let ez = vec3f(o.a.z, o.b.z, o.c.z); let to = normalize(vec3f(g.eye.x - at.x + 1e-4, 0, g.eye.z - at.z)); let turned = atan2(dot(to, normalize(ex)), dot(to, normalize(ez))) / (2.0 * PI) * $SIDES.0; let i = floor(turned + 0.5); v.out = to;
       v.side = vec2i(wrap2(vec2f(i, i + sign(turned - i)), $SIDES.0)); v.next = 0.5 * smoothstep(0.4, 0.5, abs(turned - i));
-      w = in.im3.xyz + vec3f(to.z * in.position.x * length(in.im0.xyz), in.position.y * length(in.im1.xyz), -to.x * in.position.x * length(in.im0.xyz));`,
+      w = at + vec3f(to.z * in.position.x * length(ex), in.position.y * length(ey), -to.x * in.position.x * length(ex));`,
     surface: /* wgsl */`
       var t = textureSample(tFlat, tFlatS, uv, v.side.x); var e = textureSample(tSlope, tSlopeS, uv, v.side.x); let ux = dpdx(uv); let uy = dpdy(uv); if (v.next > 0.0) { t = mix(t, textureSampleGrad(tFlat, tFlatS, uv, v.side.y, ux, uy), v.next); e = mix(e, textureSampleGrad(tSlope, tSlopeS, uv, v.side.y, ux, uy), v.next); }
       let d = vec2f(ux.x, uy.x) * f32(textureDimensions(tFlat).x); var a = t.a * (1.0 + max(0.0, 0.5 * log2(max(dot(d, d), 1e-6))) * 0.3);

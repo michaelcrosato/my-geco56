@@ -17,6 +17,8 @@ export interface Part { mesh: Mesh; forms: Form[] }
 export interface Step { geo: BufferGeometry; v: number; rungs: Rungs | null; tris: number; flat: boolean }
 /** Most steps from near to far. */
 export const STEPS = 8
+/** How much of a copy the list says is there (Obj.more.w) when only its shadow is. */
+const SHADE = 0.25
 /** Copies that stand near each other and are looked at together. */
 const GROUP = 32, /** Fewer of them are chosen by the processor: it has done so before the card has been told of them. */ FEW = 96
 
@@ -28,8 +30,8 @@ export class Throng extends Mesh { readonly isThrong = true; constructor(readonl
 let packed = new Float64Array(1024)
 export class Copies {
   /** Where they begin in the list of all things, and how many there is room for. */ slot = -1; room = 0; /** One more than the highest number of a copy. */ n = 0
-  readonly parts: Part[] = []; /** A ball round the shape, by which every copy is judged. Say it before the first copy comes. */ readonly ball = new Sphere(); /** Metres away it is drawn at most, for a copy of size 1. */ far = 1e9
-  /** Balls round all copies, and how large each is; 0: it is not there. */ balls = new Float32Array(0); sizes = new Float32Array(0)
+  readonly parts: Part[] = []; /** A ball round the shape, by which every copy is judged. Say it before the first copy comes. */ readonly ball = new Sphere();
+  /** Balls round all copies, and how large each is; 0: it is not there. */ balls = new Float32Array(0); sizes = new Float32Array(0); /** So many metres below its lowest point its shadow falls at most: little for what stands on the ground. */ below = Infinity; /** In shadows it is at this step at least: nobody can tell which leaf threw them. */ dim = 0; /** 1: only its shadow is there. */ private bare = new Uint8Array(0)
   /** From step to step, how far off its shapes are. */ readonly off: number[] = [0]; /** What each part shows at each step. */ steps: (Step | null)[][] = []; private top = 0; private graded = -1; private seenRungs: (Rungs | undefined)[] = []
   /** Their numbers, neighbours side by side; a group is a stretch of them with a ball round it and the sizes of the smallest and the largest. */ private order = new Uint32Array(0); private count = 0; private groups = new Float32Array(0); private from = new Uint32Array(1); private G = 0; private home = new Int32Array(0); private worn = new Uint8Array(0); private anyWorn = false; private wide = new Float32Array(0)
   private stale = 0; private sorted = -1e9; private tail = -1; private ranks = -1; private choices: Choice[] = []; private used = 0
@@ -41,13 +43,13 @@ export class Copies {
   reserve(n: number) {
     if (n <= this.room) return; const { gpu } = this, was = this.slot, had = this.room, room = Math.max(16, n, had * 2), slot = gpu.slot(room), d = gpu.things; if (was >= 0) { d.copyWithin(slot * OBJ, was * OBJ, (was + this.n) * OBJ); gpu.unslot(was, had) }
     for (let i = this.n, a = (slot + i) * OBJ; i < room; i++, a += OBJ) { d.fill(0, a, a + OBJ); d.fill(1, a + 12, a + 16); d[a + 26] = i } gpu.touched(slot, room); this.slot = slot; this.room = room
-    const more = <T extends Float32Array | Uint32Array | Int32Array>(a: T, k: number): T => { const b = new (a.constructor as any)(room * k); b.set(a); return b }; this.balls = more(this.balls, 4); this.sizes = more(this.sizes, 1); this.order = more(this.order, 1); this.home = more(this.home, 1); if (this.ranks >= 0) gpu.chooser.free(this.ranks, had); this.ranks = gpu.chooser.space(room); this.tell(0, this.count); if (this.each) this.regrow(had)
+    const more = <T extends Float32Array | Uint32Array | Int32Array | Uint8Array>(a: T, k: number): T => { const b = new (a.constructor as any)(room * k); b.set(a); return b }; this.balls = more(this.balls, 4); this.sizes = more(this.sizes, 1); this.bare = more(this.bare, 1); this.order = more(this.order, 1); this.home = more(this.home, 1); if (this.ranks >= 0) gpu.chooser.free(this.ranks, had); this.ranks = gpu.chooser.space(room); this.tell(0, this.count); if (this.each) this.regrow(had)
   }
   private regrow(had: number) { const { gpu, each } = this, was = this.base, base = this.base = gpu.boneRoom(Math.ceil(this.room * each / 3)); gpu.bones.copyWithin(base * 4, was * 4, (was + had * each) * 4); gpu.boneDone(was, Math.ceil(had * each / 3)); for (let i = 0; i < this.room; i++) gpu.things[(this.slot + i) * OBJ + 25] = base + i * each; gpu.touched(this.slot, this.room); gpu.boneTouched(base, Math.ceil(this.room * each / 3)) }
   /** Puts a copy somewhere: a matrix of 16 numbers, from k on in a list. One without a size is not there. */
   set(i: number, m: ArrayLike<number>, k = 0) {
     if (i >= this.room) this.reserve(i + 1); const { gpu, ball: { center: c, radius }, balls: B, sizes } = this, d = gpu.things, a = (this.slot + i) * OBJ, b = i * 4, size = widest(m, k), was = sizes[i]
-    d[a] = m[k]; d[a + 1] = m[k + 4]; d[a + 2] = m[k + 8]; d[a + 3] = m[k + 12]; d[a + 4] = m[k + 1]; d[a + 5] = m[k + 5]; d[a + 6] = m[k + 9]; d[a + 7] = m[k + 13]; d[a + 8] = m[k + 2]; d[a + 9] = m[k + 6]; d[a + 10] = m[k + 10]; d[a + 11] = m[k + 14]; d[a + 27] = size > 0 ? 1 : 0; gpu.touched(this.slot + i)
+    d[a] = m[k]; d[a + 1] = m[k + 4]; d[a + 2] = m[k + 8]; d[a + 3] = m[k + 12]; d[a + 4] = m[k + 1]; d[a + 5] = m[k + 5]; d[a + 6] = m[k + 9]; d[a + 7] = m[k + 13]; d[a + 8] = m[k + 2]; d[a + 9] = m[k + 6]; d[a + 10] = m[k + 10]; d[a + 11] = m[k + 14]; d[a + 27] = size > 0 ? this.bare[i] ? SHADE : 1 : 0; gpu.touched(this.slot + i)
     B[b] = m[k] * c.x + m[k + 4] * c.y + m[k + 8] * c.z + m[k + 12]; B[b + 1] = m[k + 1] * c.x + m[k + 5] * c.y + m[k + 9] * c.z + m[k + 13]; B[b + 2] = m[k + 2] * c.x + m[k + 6] * c.y + m[k + 10] * c.z + m[k + 14]; B[b + 3] = radius * size; sizes[i] = size
     if (i >= this.n) { for (let q = this.n; q < i; q++) this.home[q] = -1; this.home[i] = -1; this.n = i + 1 }
     if (size > 0 && this.home[i] < 0) this.join(i); else if (this.home[i] >= 0) { this.worn[this.home[i]] = 1; this.anyWorn = true; if (!size && was) this.stale++ }
@@ -63,8 +65,12 @@ export class Copies {
     for (let i = 0; i < this.room; i++) gpu.things[(this.slot + i) * OBJ + 25] = this.base + i * each; gpu.touched(this.slot, this.room); gpu.boneTouched(this.base, bones(each))
   }
   row(i: number, k: number, x: number, y: number, z: number, w: number) { const at = this.base + i * this.each + k, d = this.gpu.bones; d[at * 4] = x; d[at * 4 + 1] = y; d[at * 4 + 2] = z; d[at * 4 + 3] = w; this.gpu.boneTouched(at, 1) }
+  /** Leaves only its shadow there, or shows it again. */
+  hush(i: number, on: boolean) { this.bare[i] = +on; if (this.sizes[i] > 0) this.put(i, 27, on ? SHADE : 1) }
+  /** Goes through those that stand in groups for which test (a ball) says yes. */
+  around(test: (x: number, y: number, z: number, r: number) => boolean, fn: (i: number) => void) { this.tidy(); const g = this.groups; for (let c = 0; c < this.G; c++) { const o = c * 6; if (g[o + 5] && test(g[o], g[o + 1], g[o + 2], g[o + 3])) for (let q = this.from[c]; q < this.from[c + 1]; q++) if (this.sizes[this.order[q]]) fn(this.order[q]) } }
   /** Takes a copy away. Its number may be given to another one. */
-  drop(i: number) { this.sizes[i] = 0; this.balls[i * 4 + 3] = 0; this.gpu.things[(this.slot + i) * OBJ + 27] = 0; this.gpu.touched(this.slot + i); if (this.home[i] >= 0) this.stale++ }
+  drop(i: number) { this.bare[i] = 0; this.sizes[i] = 0; this.balls[i * 4 + 3] = 0; this.gpu.things[(this.slot + i) * OBJ + 27] = 0; this.gpu.touched(this.slot + i); if (this.home[i] >= 0) this.stale++ }
   /** Lets go of everything. */
   end() { if (this.each) this.gpu.boneDone(this.base, Math.ceil(this.room * this.each / 3)); this.each = 0; if (this.slot >= 0) this.gpu.unslot(this.slot, this.room); if (this.ranks >= 0) this.gpu.chooser.free(this.ranks, this.room); this.slot = this.ranks = -1; this.room = this.n = this.count = this.G = 0; this.balls = new Float32Array(0); this.sizes = new Float32Array(0); this.order = new Uint32Array(0); this.home = new Int32Array(0) }
 
@@ -105,20 +111,21 @@ export class Copies {
     const at = (x: number) => rows.map((r) => { let s = r[0].step; for (const e of r) if (e.off <= x) s = e.step; return s }), cost = (l: (Step | null)[]) => l.reduce((n, s) => n + (s?.tris ?? 0), 0), all = [0, ...new Set(rows.flat().map((e) => e.off).filter((x) => x > 0))].sort((a, b) => a - b).map((off) => ({ off, steps: at(off) }))
     const keep = all.filter(((last) => (x) => { const c = cost(x.steps); if (last !== undefined && c > last * 0.85 && !x.steps.some((s, i) => !s !== !rows[i][0].step || s?.flat)) return false; last = c; return true })(undefined as number | undefined))
     while (keep.length > STEPS) { let k = 1, least = Infinity; for (let i = 1; i < keep.length - 1; i++) { const gain = cost(keep[i - 1].steps) / Math.max(1, cost(keep[i].steps)); if (gain < least && !keep[i].steps.some((s) => !s || s.flat)) { least = gain; k = i } } keep.splice(k, 1) }
-    this.off.length = 0; this.off.push(...keep.map((x) => x.off)); this.steps = keep.map((x) => x.steps); this.top = this.steps.findIndex((l) => l.some((s) => s?.flat)); if (this.top < 0) this.top = this.steps.length; this.top--
+    this.off.length = 0; this.off.push(...keep.map((x) => x.off)); this.steps = keep.map((x) => x.steps); this.top = this.steps.findIndex((l) => l.some((s) => s?.flat) || l.every((s) => !s)); if (this.top < 0) this.top = this.steps.length; this.top--
   }
   /** Which of them an eye sees, and how finely. all: whoever they are, as for things whose shader moves them far from where they stand. Without anybody to be seen lo is above hi. */
   choose(sight: Sight, shadow: boolean, all = false, byHand = false): Choice {
     const { gpu } = this, now = gpu.frame; for (const c of this.choices) if (c.frame === now && c.sight === sight && c.shadow === shadow) return c
     let C = this.choices.find((c) => c.frame !== now); if (!C) this.choices.push(C = { frame: 0, shadow, lo: 0, hi: -1, near: new Float64Array(STEPS), first: new Uint32Array(STEPS), many: new Uint32Array(STEPS), card: false, args: 0, list: 0, room: 0, about: new Float64Array(STEPS) })
     C.frame = now; C.sight = sight; C.shadow = shadow; C.card = false; C.near.fill(Infinity); C.many.fill(0); C.about.fill(0); C.lo = STEPS; C.hi = -1; if (!this.count) return C; this.tidy(); this.grade()
-    const { groups: g, from, off, far } = this, last = shadow ? this.top : off.length - 1, { at } = sight; if (this.count >= FEW) gpu.chooser.need(); const card = !byHand && this.count >= FEW && !all && gpu.chooser.able, R = gpu.chooser, jobs = R.jobs, mark = R.waiting; let n = 0
+    const { groups: g, from, off, bare } = this, last = shadow ? this.top : off.length - 1, least = shadow ? Math.min(this.dim, last) : 0, { at, lens } = sight; if (this.count >= FEW) gpu.chooser.need(); const card = !byHand && this.count >= FEW && !all && gpu.chooser.able, R = gpu.chooser, jobs = R.jobs, mark = R.waiting; let n = 0
     for (let c = 0; c < this.G; c++) {
-      const o = c * 6, r = g[o + 3], x = g[o], y = g[o + 1], z = g[o + 2], big = g[o + 5]; if (!big || !all && !sight.sees(x, y, z, r)) continue; const d = Math.sqrt((x - at.x) ** 2 + (y - at.y) ** 2 + (z - at.z) ** 2), d0 = Math.max(0, d - r); if (!shadow && d0 > far * big) continue
-      const lo = all ? 0 : Math.min(last, version(off, sight.may(d0) / big)), hi = all ? 0 : Math.min(last, version(off, sight.may(d + r) / g[o + 4])), a = from[c], many = from[c + 1] - a; if (lo < C.lo) C.lo = lo; if (hi > C.hi) C.hi = hi; if (d0 < C.near[lo]) C.near[lo] = d0
-      C.about[lo === hi ? lo : Math.min(last, version(off, sight.may(d) / big))] += many; if (card) { if (jobs.length < (R.waiting + 1) * 4) R.more(); const j = R.waiting++ * 4; R.jobs[j] = this.ranks + a; R.jobs[j + 1] = many; continue }
+      const o = c * 6, r = g[o + 3], x = g[o], y = g[o + 1], z = g[o + 2], big = g[o + 5]; if (!big) continue; const fall = sight.falls && !all ? sight.fall(x, y, z, r, this.below) : 0, share = all ? 1 : fall < 0 ? 0 : sight.part(x, y, z, r); if (!share) continue
+      const d = lens ? Math.sqrt((x - at.x) ** 2 + (y - at.y) ** 2 + (z - at.z) ** 2) : fall, d0 = lens ? Math.max(0, d - r) : fall, d1 = lens ? d + r : fall, ease = lens ? 0 : sight.may(fall) // whose shadow falls far is judged with its whole group
+      const lo = all ? 0 : Math.max(least, Math.min(last, version(off, sight.may(d0) / big))), hi = all ? 0 : Math.max(least, Math.min(last, version(off, sight.may(d1) / g[o + 4]))), a = from[c], many = from[c + 1] - a; if (lo < C.lo) C.lo = lo; if (hi > C.hi) C.hi = hi; if (d0 < C.near[lo]) C.near[lo] = d0
+      C.about[lo === hi ? lo : Math.min(last, version(off, sight.may(d) / big))] += many * share; if (card) { if (jobs.length < (R.waiting + 1) * 4) R.more(); const j = R.waiting++ * 4; R.jobs[j] = this.ranks + a; R.jobs[j + 1] = many; R.how[j + 3] = ease; continue }
       const { order, balls: B, sizes } = this; for (let q = a, end = from[c + 1]; q < end; q++) {
-        const i = order[q], k = i * 4, s = sizes[i], br = B[k + 3]; if (!s) continue; let v = 0; if (!all) { if (!sight.sees(B[k], B[k + 1], B[k + 2], br)) continue; const e = Math.max(0, Math.sqrt((B[k] - at.x) ** 2 + (B[k + 1] - at.y) ** 2 + (B[k + 2] - at.z) ** 2) - br), may = sight.may(e); if (br < may * SPECK || !shadow && e > far * s) continue; v = Math.min(last, version(off, may / s)) }
+        const i = order[q], k = i * 4, s = sizes[i], br = B[k + 3]; if (!s || !shadow && bare[i]) continue; let v = 0; if (!all) { if (sight.falls ? sight.fall(B[k], B[k + 1], B[k + 2], br, this.below) < 0 : !sight.sees(B[k], B[k + 1], B[k + 2], br)) continue; const may = lens ? sight.may(Math.sqrt((B[k] - at.x) ** 2 + (B[k + 1] - at.y) ** 2 + (B[k + 2] - at.z) ** 2) - br) : ease; if (br < may * SPECK) continue; v = Math.max(least, Math.min(last, version(off, may / s))) }
         if (n === packed.length) { const b = new Float64Array(n * 2); b.set(packed); packed = b } packed[n++] = v * 4294967296 + this.slot + i; C.many[v]++
       }
     }
@@ -147,18 +154,21 @@ fn hidden(at: vec3f, r: f32, e: u32) -> bool {
   let d = depths(mid - half, mid + half, P.xy, P.z); if (near < d.y * 1.01 + 0.05) { return false; }
   half += K.xy * (P.w * max(0.0, 1.0 / max(d.x, 0.2) - 1.0 / c.w)); if (any(mid < half) || any(mid + half > vec2f(1))) { return false; } return near > depths(mid - half, mid + half, P.xy, P.z).y * 1.01 + 0.05;
 }
-/// Which step a copy takes, 8 for none.
-fn look(slot: u32, s: u32) -> u32 {
-  let o = things[slot]; if (o.more.w <= 0.0) { return 8u; } let ball = row(s); let e = plan[s + 3u].x; let q = plan[s + 4u]; let p = vec4f(ball.xyz, 1); let at = vec3f(dot(o.a, p), dot(o.b, p), dot(o.c, p));
+/// Which step a copy takes, 8 for none. ease: how far off its shapes may be in a map of shadows.
+fn look(slot: u32, s: u32, ease: f32) -> u32 {
+  let o = things[slot]; let e = plan[s + 3u].x; let how = row(e + 11u); if (o.more.w <= select(${SHADE}, 0.0, how.z > 0.5)) { return 8u; } let ball = row(s); let q = plan[s + 4u]; let p = vec4f(ball.xyz, 1); let at = vec3f(dot(o.a, p), dot(o.b, p), dot(o.c, p));
   let X = vec3f(o.a.x, o.b.x, o.c.x); let Y = vec3f(o.a.y, o.b.y, o.c.y); let Z = vec3f(o.a.z, o.b.z, o.c.z); let size = sqrt(max(dot(X, X), max(dot(Y, Y), dot(Z, Z)))); let r = ball.w * size; if (r <= 0.0) { return 8u; }
-  for (var i = 0u; i < 10u; i++) { let side = row(e + i); if (dot(side.xyz, at) + side.w < -r) { return 8u; } }
-  let eye = row(e + 10u); let how = row(e + 11u); let d = max(distance(at, eye.xyz) - r, 0.0); let may = how.x * select(1.0, d, how.y > 0.5); if (r < may * ${SPECK} || d > bitcast<f32>(q.w) * size) { return 8u; }
+  if (how.w > 0.5) { // does its shadow fall into the stretch of the view that this map is for? See Sight.fall()
+    let way = row(e + 10u).xyz; var soon = 0.0; var late = 1e9; if (way.y < -1e-3) { late = (2.0 * r + bitcast<f32>(q.w)) / -way.y; }
+    for (var i = 0u; i < 6u; i++) { let side = row(e + i); let k = dot(side.xyz, at) + side.w + r; let v = dot(side.xyz, way); if (v > 1e-6) { soon = max(soon, -k / v); } else if (k < 0.0) { return 8u; } else if (v < -1e-6) { late = min(late, k / -v); } } if (soon > late) { return 8u; }
+  } else { for (var i = 0u; i < 10u; i++) { let side = row(e + i); if (dot(side.xyz, at) + side.w < -r) { return 8u; } } }
+  let may = select(ease, how.x * max(distance(at, row(e + 10u).xyz) - r, 0.0), how.y > 0.5); if (r < may * ${SPECK}) { return 8u; }
   let off = array<vec4f, 2>(row(s + 1u), row(s + 2u)); let own = vec4f(may / size); let v = clamp(u32(dot(step(off[0], own) + step(off[1], own), vec4f(1))) - 1u, q.x, q.y); if (!hidden(at, r, e)) { return v; }
   atomicAdd(&args[0], u32(row(s + 5u + (v >> 2u))[v & 3u])); return 8u; // so many triangles were spared
 }
 var<workgroup> taken: array<u32, ${GROUP}>; var<workgroup> room: array<u32, ${STEPS}>;
 @compute @workgroup_size(${GROUP}) fn choose(@builtin(workgroup_id) w: vec3u, @builtin(local_invocation_index) i: u32) {
-  let job = plan[u32(m.first) + w.x]; let s = job.z; let to = plan[s + 3u]; let q = plan[s + 4u]; var v = 8u; var slot = 0u; if (i < job.y) { slot = ranks[job.x + i]; v = look(slot, s); }
+  let job = plan[u32(m.first) + w.x]; let s = job.z; let to = plan[s + 3u]; let q = plan[s + 4u]; var v = 8u; var slot = 0u; if (i < job.y) { slot = ranks[job.x + i]; v = look(slot, s, bitcast<f32>(job.w)); }
   taken[i] = v; workgroupBarrier(); var before = 0u;
   if (v < 8u) { // the first at each step asks for room for all of its group that take the same one, in every part of the model
     var all = 0u; for (var k = 0u; k < job.y; k++) { if (taken[k] == v) { all++; if (k < i) { before++; } } }
@@ -170,7 +180,7 @@ var<workgroup> taken: array<u32, ${GROUP}>; var<workgroup> room: array<u32, ${ST
 /** Tells the card in every picture which copies to look at for whom, and holds what it answers: how many of each shape to draw, and which. */
 export class Chooser {
   /** The numbers of all copies, neighbours side by side: Copies keeps them up to date. */ ranks = new Uint32Array(1024); private ranked = 0; private spare = new Map<number, number[]>(); private news: [number, number] = [Infinity, 0]
-  /** Groups to look at, four numbers each: their first number, how many they are, and for whom. */ jobs = new Uint32Array(4096); waiting = 0
+  /** Groups to look at, four numbers each: their first number, how many they are, and for whom. */ jobs = new Uint32Array(4096); /** The same as fractions: the fourth of each says how far off its shapes may be in a shadow's map. */ how = new Float32Array(this.jobs.buffer); waiting = 0
   private plan = new Uint32Array(8192); private seen = new Float32Array(this.plan.buffer); private rows = 0; private told = 0; private args = new Uint32Array(4096); private calls = HEAD; private sent = HEAD; private listed = 0; private eyes = new Map<Sight, number>(); private wants = { calls: 0, listed: 0 }
   private on!: { ranks: GPUBuffer; plan: GPUBuffer; args: GPUBuffer; picked: GPUBuffer }; private work?: Work; private readonly first = { value: 0 }; private readonly deep = { value: null as Sheet | null }; private blank?: Sheet
   /** What hides things in this picture: the depths of the last one, and how it was seen. */ private past?: { deep: Sheet; from: ArrayLike<number>; proj: ArrayLike<number>; w: number; h: number; gone: number; sight: Sight }
@@ -191,7 +201,7 @@ export class Chooser {
   space(n: number): number { const f = this.spare.get(n)?.pop(); if (f !== undefined) return f; const at = this.ranked; this.ranked += n; if (this.ranked > this.ranks.length) { const b = new Uint32Array(this.ranked * 2); b.set(this.ranks); this.ranks = b } return at }
   free(at: number, n: number) { (this.spare.get(n) ?? this.spare.set(n, []).get(n)!).push(at) }
   touched(at: number, n: number) { const d = this.news; if (at < d[0]) d[0] = at; if (at + n > d[1]) d[1] = at + n }
-  /** One more group than there was room for. */ more() { const b = new Uint32Array(this.jobs.length * 2); b.set(this.jobs); this.jobs = b }
+  /** One more group than there was room for. */ more() { const b = new Uint32Array(this.jobs.length * 2); b.set(this.jobs); this.jobs = b; this.how = new Float32Array(b.buffer) }
   /** A picture begins. What was missing in the last one is there now. */
   begin() {
     this.rows = this.told = this.waiting = this.listed = 0; this.calls = this.sent = HEAD; this.eyes.clear(); this.past = undefined; if (!this.work) return; const { gpu, on, wants } = this, U = GPUBufferUsage
@@ -200,15 +210,15 @@ export class Chooser {
   /** What stood before what when an eye last looked: whoever is behind all of that is not drawn. */
   hide(past: Chooser['past']) { this.past = past }
   private room4(n: number) { if ((this.rows + n) * 4 > this.plan.length) { const b = new Uint32Array(Math.max(this.plan.length * 2, (this.rows + n) * 8)); b.set(this.plan); this.plan = b; this.seen = new Float32Array(b.buffer) } const at = this.rows; this.rows += n; return at }
-  private eye(s: Sight): number {
-    let at = this.eyes.get(s); if (at !== undefined) return at; this.eyes.set(s, at = this.room4(EYE)); const f = this.seen, o = at * 4; for (let i = 0; i < 40; i++) f[o + i] = i < s.sides ? s.p[i] : i % 4 === 3 ? 1e30 : 0; f.set([s.at.x, s.at.y, s.at.z, 0, s.loose, s.lens ? 1 : 0, 0, 0], o + 40)
+  private eye(s: Sight, shadow: boolean): number {
+    let at = this.eyes.get(s); if (at !== undefined) return at; this.eyes.set(s, at = this.room4(EYE)); const f = this.seen, o = at * 4; const { falls } = s, P0 = falls ? s.stretch : s.p, n0 = falls ? 24 : s.sides, w = falls ? s.dir : s.at; for (let i = 0; i < 40; i++) f[o + i] = i < n0 ? P0[i] : i % 4 === 3 ? 1e30 : 0; f.set([w.x, w.y, w.z, 0, s.loose, s.lens ? 1 : 0, shadow ? 1 : 0, falls ? 1 : 0], o + 40)
     const P = this.past?.sight === s ? this.past : undefined; f.fill(0, o + 48, o + 72); if (P) { f.set(P.from, o + 48); f.set([P.w / 2, P.h / 2, P.deep.tex.mipLevelCount, P.gone, Math.abs(P.proj[0]) / 2, Math.abs(P.proj[5]) / 2, 0, 0], o + 64); this.deep.value = P.deep } return at
   }
   /** Has the card look at the groups from mark on: whom does this eye see, and at which step? Gives back where the arguments of its draw calls begin, or -1 if there is no room for them in this picture. */
   ask(c: Copies, sight: Sight, C: Choice, mark: number): number {
     const { jobs, wants } = this, parts = c.parts.length, steps = C.hi - C.lo + 1; let most = 0; for (let j = mark; j < this.waiting; j++) most += jobs[j * 4 + 1]; const list = this.listed, at = this.calls, calls = at + parts * steps * CALL; this.listed += most * steps; wants.calls = Math.max(wants.calls, calls); wants.listed = Math.max(wants.listed, this.listed)
-    if (this.listed * 4 > this.on.picked.size || calls * 4 > this.on.args.size) { this.listed = list; return -1 } this.calls = calls; const eye = this.eye(sight), set = this.room4(SET), f = this.seen, u = this.plan, o = set * 4, { x, y, z } = c.ball.center
-    f.set([x, y, z, c.ball.radius], o); for (let v = 0; v < STEPS; v++) { f[o + 4 + v] = v < c.off.length ? c.off[v] : 1e30; let t = 0; if (v < c.steps.length) for (const s of c.steps[v]) t += s?.tris ?? 0; f[o + 20 + v] = t } u[o + 12] = eye; u[o + 13] = at; u[o + 14] = list; u[o + 15] = most; u[o + 16] = C.lo; u[o + 17] = C.hi; u[o + 18] = parts; f[o + 19] = sight.lens ? c.far : 1e30
+    if (this.listed * 4 > this.on.picked.size || calls * 4 > this.on.args.size) { this.listed = list; return -1 } this.calls = calls; const eye = this.eye(sight, C.shadow), set = this.room4(SET), f = this.seen, u = this.plan, o = set * 4, { x, y, z } = c.ball.center
+    f.set([x, y, z, c.ball.radius], o); for (let v = 0; v < STEPS; v++) { f[o + 4 + v] = v < c.off.length ? c.off[v] : 1e30; let t = 0; if (v < c.steps.length) for (const s of c.steps[v]) t += s?.tris ?? 0; f[o + 20 + v] = t } u[o + 12] = eye; u[o + 13] = at; u[o + 14] = list; u[o + 15] = most; u[o + 16] = C.lo; u[o + 17] = C.hi; u[o + 18] = parts; f[o + 19] = Math.min(1e9, c.below)
     for (let j = mark; j < this.waiting; j++) jobs[j * 4 + 2] = set; for (let v = C.lo, a = at; v <= C.hi; v++) for (const s of c.steps[v]) { const L = s?.rungs, from = L ? L.at[s!.v][0] : 0; this.args[a++] = s ? L ? L.at[s.v][1] - from : s.tris * 3 : 0; this.args[a++] = 0; this.args[a++] = L ? L.base + from : 0; this.args[a++] = 0; this.args[a++] = 0 }
     C.list = list; C.room = most; return at
   }

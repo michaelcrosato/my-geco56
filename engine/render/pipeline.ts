@@ -154,7 +154,7 @@ export class Pipeline {
   private shadows(scene: Object3D, cam: Camera) {
     const { gpu, quality: Q, drawer, sun, casting: C, eyes: E } = this, format = SUN; E.sunParts.value.set(0, -1, 0, 0)
     const draw = (map: Sheet, layer: number, screen: Matrix4, sight: Sight) => {
-      const on: Canvas = { w: map.w, h: map.h, colors: [], fine: [], depth: map.faces[layer], formats: [], depthFormat: map.made, samples: 1 }; C.viewProj.value.copy(screen); C.eye.value.copy(sight.at); C.look.value.copy(sight.dir); C.casting.value = 1; sight.loose = Q.rough[1] * sight.wide / map.w; const list = drawer.pick('shadow', sight, drawer.on(on))
+      const on: Canvas = { w: map.w, h: map.h, colors: [], fine: [], depth: map.faces[layer], formats: [], depthFormat: map.made, samples: 1 }; C.viewProj.value.copy(screen); C.eye.value.copy(sight.at); C.look.value.copy(sight.dir); C.casting.value = 1; sight.loose = Q.rough[1] * sight.wide / map.w; const S = GLOBALS.gSoft.value; sight.soft = gpu.turns.SOFT && sight.falls ? S.y * SOFTER : 0; sight.softest = S.z * Math.min(1, S.w) * SOFTER; const list = drawer.pick('shadow', sight, drawer.on(on))
       const pass = gpu.encoder.beginRenderPass({ label: 'shadow', colorAttachments: [], depthStencilAttachment: { view: map.faces[layer], depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' }, timestampWrites: gpu.count.passes++ ? undefined : gpu.clock(false) }); drawer.draw(pass, list, sight, gpu.group0({}, false, 'shadow'), gpu.eye(C)); pass.end()
     }
     if (sun && sun.castShadow && sun.intensity > 0 && Q.shadow > 0) {
@@ -349,6 +349,8 @@ export class Pipeline {
     } finally { gpu.patient = was; if (lent) gpu.turns.CONES = false }
   }
 }
+/** So much of the width of a shadow's soft edge a shape may be off that throws it. */
+const SOFTER = 0.2
 /** How deep lies what the sun meets first: 65,536 steps over some hundred metres are some millimetres each. */
 const SUN: GPUTextureFormat = 'depth16unorm'
 const stencilled = (gpu: Gpu): GPUTextureFormat => gpu.device.features.has('depth32float-stencil8') ? 'depth32float-stencil8' : 'depth24plus-stencil8'

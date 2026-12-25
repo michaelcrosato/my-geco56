@@ -190,7 +190,7 @@ export class Drawer {
         if (Array.isArray(ms) || !goes(t, ms, way)) continue; const c = C.choose(sight, way === 'shadow', o.isInstancedMesh && !o.frustumCulled && !gpu.wear(ms)?.simple); if (c.hi < c.lo) continue; this.seen++; this.tell(o, way, sight)
         for (let v = c.lo; v <= c.hi; v++) { const f = C.steps[v][t.part]; if (f && (c.card || c.many[v])) this.add(t, ms, -1, way, on, c.near[v], 0, v, f, c) } continue
       }
-      const b = t.bound(); if (b && !sight.sees(b.center.x, b.center.y, b.center.z, b.radius)) continue; const may = b ? sight.may(b.center.distanceTo(at) - b.radius) : sight.lens ? 0 : sight.loose; if (b && b.radius < may * SPECK) continue; this.tell(o, way, sight); if (none(o)) continue; this.seen++
+      const b = t.bound(), c = b?.center, fall = b && sight.falls ? sight.fall(c!.x, c!.y, c!.z, b.radius) : 0; if (b && (fall < 0 || !sight.falls && !sight.sees(c!.x, c!.y, c!.z, b.radius))) continue; const may = b ? sight.may(sight.lens ? c!.distanceTo(at) - b.radius : fall) : sight.lens ? 0 : sight.loose; if (b && b.radius < may * SPECK) continue; this.tell(o, way, sight); if (none(o)) continue; this.seen++
       const far = b ? (b.center.x - at.x) * dir.x + (b.center.y - at.y) * dir.y + (b.center.z - at.z) * dir.z - (way === 'late' ? 0 : b.radius) : 0
       if (Array.isArray(ms)) { const G = o.geometry.groups; for (let i = 0; i < G.length; i++) { const m = ms[G[i].materialIndex]; if (m) this.add(t, m, i, way, on, far, may) } } else if (ms) this.add(t, ms, -1, way, on, far, may)
     }
@@ -224,7 +224,7 @@ export class Drawer {
     const x = o as any, info = x._instanceInfo as { visible: boolean; active: boolean; geometryIndex: number }[], G = x._geometryInfo as { start: number; count: number }[], B = t.balls!, Z = t.sizes!, cull = x.perObjectFrustumCulled, { at, dir } = sight, { runs, rungs } = f, most = G.length * 8; if (this.keys.length < info.length) { this.keys = new Float64Array(info.length * 2); this.which = new Uint8Array(info.length * 2) } if (this.count.length < most) this.count = new Int32Array(most * 2); const K = this.keys, C = this.count, V = this.which; let n = 0, near = Infinity
     const S = !back && sight.loose && !Array.isArray(o.material) ? gpu.wear(o.material)?.simple : undefined, shape = S && gpu.shapes.use(o.geometry, true); rungs.length = 0
     for (let i = 0; i < info.length; i++) {
-      const q = info[i]; if (!q.active || !q.visible) continue; const a = i * 4, r = B[a + 3]; if (cull && !sight.sees(B[a], B[a + 1], B[a + 2], r)) continue; const dx = B[a] - at.x, dy = B[a + 1] - at.y, dz = B[a + 2] - at.z, may = sight.may(Math.sqrt(dx * dx + dy * dy + dz * dz) - r); if (r < may * SPECK) continue
+      const q = info[i]; if (!q.active || !q.visible) continue; const a = i * 4, r = B[a + 3], fall = sight.falls ? sight.fall(B[a], B[a + 1], B[a + 2], r) : 0; if (cull && (fall < 0 || !sight.falls && !sight.sees(B[a], B[a + 1], B[a + 2], r))) continue; const dx = B[a] - at.x, dy = B[a + 1] - at.y, dz = B[a + 2] - at.z, may = sight.may(sight.lens ? Math.sqrt(dx * dx + dy * dy + dz * dz) - r : fall); if (r < may * SPECK) continue
       const g = q.geometryIndex, L = shape ? rungs[g] !== undefined ? rungs[g] : rungs[g] = gpu.shapes.rungs(o.geometry, shape, g, G[g].start, G[g].count, S!, G[g].count / 3, false, true) ?? null : null; V[i] = L ? version(L.off, may / Z[i]) : 0
       const far = way === 'shadow' ? 0 : Math.max(0, dx * dir.x + dy * dir.y + dz * dir.z - r); if (far < near) near = far; K[n++] = Math.floor(far * 8) * MANY + i
     }
@@ -267,7 +267,7 @@ export class Drawer {
       const S = sight.loose && o.isMesh && !r.wire && r.way !== 'late' && r.way !== 'skin' && !(g as any).isInstancedBufferGeometry && (!R || R.start === 0 && R.count === Infinity) ? r.dress.simple : null, L = S && gpu.shapes.rungs(g, s, r.group, from, n, S, n / 3 * many, !!o.userData.ground)
       if (L && L.at[0].length > 2) { // squares, of which each is in sight or not, and as fine as it lies there
         const B = t.round(L), rise = down && L.rise && upright(o.matrixWorld.elements) ? L.rise : null, last = L.at[0].length - 1; let some = false; for (let q = 0, a = 0, was = -1; q <= last; q++) {
-          const k = q * 4, x = B[k], y = B[k + 1], z = B[k + 2], v = q < last && sight.sees(x, y, z, B[k + 3]) && !(rise && sunny(rise, k, down!)) ? version(L.off, sight.may(Math.hypot(x - sight.at.x, y - sight.at.y, z - sight.at.z) - B[k + 3]) / t.size) : -1; if (v === was) continue
+          const k = q * 4, x = B[k], y = B[k + 1], z = B[k + 2], v = q < last && sight.sees(x, y, z, B[k + 3]) && !(rise && sunny(rise, k, down!)) ? version(L.off, sight.may(sight.lens ? Math.hypot(x - sight.at.x, y - sight.at.y, z - sight.at.z) - B[k + 3] : 0) / t.size) : -1; if (v === was) continue
           if (was >= 0) { const A = L.at[was], c = A[q] - A[a]; if (was) wear(s.thin, s.thinFormat); else wear(index, format); pass.drawIndexed(c, many, (was ? L.base : L.from) + A[a], 0, first); count.pieces++; count.triangles += c / 3 * many; some = true } a = q; was = v
         } if (some) count.calls++; continue
       }
