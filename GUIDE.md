@@ -63,7 +63,7 @@ game({
 ```
 
 ## What to read
-One command before you write: `./geco docs models ui` plus the pages of your kind. The rest when questions come up.
+Before you write: `./geco docs models ui` plus the pages of your kind. The rest when questions come up.
 
 | Kind | Pages |
 |---|---|
@@ -75,6 +75,7 @@ One command before you write: `./geco docs models ui` plus the pages of your kin
 | platformer, mascots | heroes creatures fx |
 | party, versus, arena | match arenas creatures |
 | racing | vehicles racing tracks |
+| races, no road | gates actors |
 | music, dance, rhythm | rhythm audio |
 | flying, space | flying sky models |
 | tower defence | defense boards |
@@ -83,9 +84,9 @@ One command before you write: `./geco docs models ui` plus the pages of your kin
 | tactics, party battles | battles characters |
 | puzzle, board, cards | boards shapes controls |
 | farm, life, story | world characters story |
-| your own rules and hero | engine controls fx |
+| your own rules | actors engine controls |
 
-More pages: `missions` jobs, the way there, lessons · `strategy` prices, stages, farms · `menus` settings, pause, own screens · `heroes` own model, wall jumps, rails · `looks` art direction, fog · `sky` time, weather · `shapes` props, lamps · `assets` own files · `nav` ways, crowds · `physics` · `audio` · `camera` · `attract` clips for the title · `pads` controllers · `online` · `testing` · `shaders` `compute` · `engine` own camera, CSS, plugins · `page` icon, loading, size.
+More pages: `missions` jobs, the way, lessons · `strategy` prices, stages, farms · `menus` settings, pause, own screens · `heroes` own model, wall jumps, rails · `looks` art direction, fog · `sky` time, weather · `shapes` props, lamps · `assets` own files · `nav` ways, crowds · `physics` · `audio` · `camera` · `attract` clips for the title · `pads` controllers · `online` · `testing` · `shaders` `compute` · `engine` CSS, plugins · `page` icon, loading, size.
 
 ## How it works
 - `play(g)` runs when a round starts and builds everything; the round ends with `g.win()` or `g.lose()`. More scenes: `scenes: { cave(g, params) {} }` and `g.go('cave', params)`. All timers, listeners and things of a scene vanish with it.
@@ -97,7 +98,7 @@ More pages: `missions` jobs, the way there, lessons · `strategy` prices, stages
 - **On the screen**: teach with `g.hud.hint('[jump] twice to glide')`, say where to go with `g.hud.goal('Find Mira', { at: mira })`, end a day or a wave with `g.report`, keep records with `g.win({ best: { Time: g.time } })`. `theme: { accent, paper }` recolours all of it. From above, `controls: { tapToWalk: true }` adds walking by tap.
 - **Library names pack themselves** when they stand in quotes in your code. Names put together while running go into `assets: ['tree_*']`.
 - **More files**: `import { THREE, type Game } from 'geco'` and `export function town(g: Game) { … }`. Never write `as any`, not for tables of levels either: then one check names every wrong option in all files, with the right ones. So do not look option lists up in advance; guess.
-- Any part can be bypassed: `g.scene` and `THREE` are three.js (page `engine`).
+- What your own code moves: `g.actor`. Any part can be bypassed: `g.scene`, `THREE` (page `engine`).
 
 ## What makes it good
 Any game looks decent here. That is not enough: a player must want to tell a friend about it.

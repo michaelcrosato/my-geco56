@@ -154,7 +154,7 @@ export function check<T>(value: T, type: string, where: string): T {
     if (!matches(v, p.t)) {
       if (typeof v === 'number' && Number.isNaN(v)) { wrong(`${where}: option "${key}" is NaN.`, 'A calculation before this call went wrong, often undefined + number or 0 / 0. Log the values that feed it.'); delete (value as any)[key]; continue }
       const lits = literals(p.t).filter((x) => typeof x === 'string') as string[]
-      if (typeof v === 'string' && lits.length) { wrong(`${where}: "${key}" cannot be "${v}".`, suggest(v, lits) || `Use one of: ${lits.join(', ')}.`); delete (value as any)[key]; continue }
+      if (typeof v === 'string' && lits.length) { wrong(`${where}: "${key}" cannot be "${v}".`, (suggest(v, lits) || `Use one of: ${lits.join(', ')}.`) + (matches(1, p.t) ? ' Or give a number.' : '')); delete (value as any)[key]; continue }
       { wrong(`${where}: option "${key}" should be ${describe(p.t)}, but got ${kindOf(v)} ${short(v)}.`, p.d ? `${key}: ${p.d}` : `Pass ${describe(p.t)}.`); delete (value as any)[key]; continue }
     }
     if (p.d && /\bradians\b(?! per)/.test(p.d)) for (const x of [v].flat()) if (Number.isInteger(x) && Math.abs(x) > 6) warn(`${where}: "${key}" is ${short(v)}, which looks like degrees.`, `Angles are in radians: deg(${x}) from 'geco', or ${+(x * Math.PI / 180).toFixed(2)}. A full turn is TAU.`)

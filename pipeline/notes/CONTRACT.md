@@ -60,6 +60,11 @@ Geco is a 3D game engine whose users are AI agents, almost always Claude Opus. A
 - `ui.lane = true` while a race or a match is on: messages are small and come one at a time.
 - `tests/crowd.test.mjs` fills the display to the brim on every device; new parts of it belong into `window.__gecoCrowd` in `tools/pilot.js`.
 
+## What somebody did, and who races
+- There is one form for what somebody did: `Recording` (`engine/kit/record.ts`), place, turn and a few numbers, twenty times a second, as text a few letters each. Ghosts of races and of `g.run`, films (`film.ts`) and pictures of people far away all read it through a `Shade` (`shade.ts`). That copies anybody and is no entity: it takes no number, no dice and no step, so one machine may show it and another not. Only replays of the last seconds (`replay.ts`) keep every bone instead. For sending while it goes on: `run.more(0.3)` here, `far.take(text)` there, `g.ghost(far, { late: 0.25 })` to look at.
+- A race talks to whoever takes part in the words of a `Vehicle`: an `Actor` knows them, `race/craft.ts` teaches them to those with legs. `racer.vehicle` is what speaks, `racer.who` the entity: sounds, faces and cameras take that one. A `Course` answers what a `Track` answers (`Way` in `race/course.ts`).
+- What there is to tell of a race waits in `race._news` until all gates, laps and places of the step are right, and only then goes out.
+
 ## Missions, the way there, computer players
 - A mission ends what its script has begun: before and after each piece of the script it compares entities, lamps, the display and `g._going()` (loops, listeners, timers, what can be used). A loop by which the engine keeps a thing going says whose it is, else it would stop with the mission in which the thing was made: `const live = (dt) => { … }; live.of = e; g.update(live)`. A timer that ends something the engine has begun itself is made with `g.clock.after`, not with `g.after`.
 - Only `g.guide` (`engine/kit/guide.ts`) shows where to go. A kit that leads players somewhere says `g.hud.goal(text, { at })` or `g.guide(…)`: the newest leads, and the one before it comes back when it is gone.
