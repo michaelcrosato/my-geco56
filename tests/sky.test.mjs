@@ -96,6 +96,12 @@ test('snow settles on every lit material, and stays off where a material says so
   await s.page.evaluate(async () => { __geco.g.sky({ time: 12, weather: 'snow' }); await __geco.run(0.2) }); const after = await reds()
   assert.ok(after.slice(0, 4).every((d) => d < 0.05), `white under snow: ${after.map((d) => d.toFixed(2))}`); assert.ok(after[4] > 0.15, `this one stays red: ${after[4].toFixed(2)}`); assert.deepEqual(await s.errors(), []); await s.close()
 })
+test('a planet lies behind everything, also when a part of it is behind the eye', async () => {
+  const s = await see(`g.sky({ space: true, planets: [{ kind: 'gas', rings: true, size: 0.8, yaw: -0.75, pitch: 0.1 }] }); g.camera.look([0, 0, 0], [0, 0, 10], 60)
+    const at = (yaw: number, y: number) => new THREE.Vector3(Math.sin(yaw) * 200, y, Math.cos(yaw) * 200), m = new THREE.Mesh(new THREE.BoxGeometry(24, 24, 24), new THREE.MeshBasicMaterial({ color: '#ff0000' })); m.position.copy(at(-0.55, 20)); g.scene.add(m); g.state.at = [m.position, at(-0.5, 60)]`)
+  await s.run(0.2); const p = await shoot(s), [box, planet] = (await s.eval((g) => g.state.at.map((v) => { const q = g.render.toScreen(v); return [q.x, q.y] }))).map(([x, y]) => p.at(x, y))
+  assert.ok(box[0] > 0.6 && box[1] < 0.35, `the box: ${box}`); assert.ok(planet[0] + planet[1] + planet[2] > 0.6, `the planet: ${planet}`); assert.deepEqual(await s.errors(true), []); await s.close()
+})
 test('the night and the rays of the sun have their shaders before anybody sees them', async () => {
   const s = await play(`g.sky({ time: 14, weather: 'overcast' }); g.plane({ size: 60 }); g.ball({ pos: [0, 1, 4] }); g.camera.look([0, 2, -6], [0, 1, 4])`, { tool: { quality: 'high' } })
   await s.run(1.5); await s.eval((g) => g.sky.set({ time: 'sunset', weather: 'clear' }, 0.5)); await s.run(1); await s.eval((g) => { const to = g.camera.three.position.clone().add(g.sky.now && g.render.sun.position.clone().multiplyScalar(50)); g.camera.look([0, 2, -6], to.toArray()) }); await s.run(0.2)

@@ -23,8 +23,8 @@ export interface PlanetOptions {
 const KINDS = { gas: 0, rock: 1, ice: 2, lava: 3, earth: 4, moon: 5 }, COLORS: Record<string, [string, string, string]> = { gas: ['#d9b48a', '#a8674a', '#f1e2c6'], rock: ['#9a7458', '#5c4334', '#c7a586'], ice: ['#bfe0ee', '#6fa5c9', '#ffffff'], lava: ['#3a2a28', '#1a1212', '#ff5a1a'], earth: ['#164a86', '#3f6238', '#ffffff'], moon: ['#d8d4cb', '#8f8b86', '#ffffff'] }
 part('far', /* wgsl */`
 #include globals
-/// Puts a direction on the screen, behind everything else.
-fn farAway(d: vec3f) -> vec4f { let p = g.proj * vec4f((g.view * vec4f(d, 0)).xyz, 1); return select(vec4f(2, 2, 2, 1), vec4f(p.xy, 0, p.w), p.w > 0.0); }
+/// Puts a direction on the screen, behind everything else. What lies behind the eye has w below 0: the card cuts it off there, also in the middle of something as large as a planet with its rings.
+fn farAway(d: vec3f) -> vec4f { let p = g.proj * vec4f((g.view * vec4f(d, 0)).xyz, 1); return vec4f(p.xy, 0, p.w); }
 /// Two directions beside d: to the right and up.
 fn rightOf(d: vec3f) -> vec3f { return normalize(cross(d, vec3f(0, 1, 0.001))); }
 `)
