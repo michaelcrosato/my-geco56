@@ -1,7 +1,8 @@
 // What everybody can do without a word in skills: go, skid, jump, fall, land, roll, dash, crouch. Rows 1 to 8 of the plan.
-import { clamp, yawOf } from '../../../core/math'
+import { clamp, wrapAngle, yawOf } from '../../../core/math'
 import { STEP } from '../../../core/time'
 import type { Body } from '../body'
+import type { Cue } from '../cue'
 import { HELP } from '../law'
 import type { HeroMove, MoveSet } from '../move'
 import { ledge } from './ledge'
@@ -9,6 +10,8 @@ import { wallSoon } from './wall'
 
 /** As free as on the ground, from the first moment. */
 export const FREE = { dash: 0, jump: 0, roll: 0, crouch: 0, use: 0, attack: 0 }
+/** How far off to his left he goes from where he looks, in radians. */
+const aslant = (c: Cue) => c.vel.x * c.vel.x + c.vel.z * c.vel.z > 0.04 ? wrapAngle(yawOf(c.vel.x, c.vel.z) - c.yaw) : 0
 /** Turns what he has to where the stick points, at once. */
 const aside = (b: Body) => { const { way, push } = b.pad, v = b.vel, s = b.speed; if (push < 0.2) return; v.x = way.x * s; v.z = way.z * s; if (!b.e.strafe) b.yaw = yawOf(way.x, way.z) }
 const pushed = (b: Body) => b.pad.push > 0.3
@@ -31,7 +34,7 @@ export const go: MoveSet = {
     when: (b: Body) => b.jumps > 0 ? b.flows ? wallSoon(b) ? 'a wall is near' : undefined : b.pad.since('jump') < 1.5 * STEP ? undefined : 'too late' : b.e.jumps > 1 ? 'he has used up his jumps' : 'he has only one jump', begin: (b: Body) => { b.jumps--; if (!b.flows) b.ways.again?.(b) }, look: { clip: 'jump_ninja', by: 'rise', hips: 'level' } },
   through: { of: 'go', like: 'fall', say: 'Seen from the side: pull down and [jump] on a thin floor.', starts: { jump: 'ground' }, air: 1, when: (b: Body) => b.plane && b.pad.y < -0.6 && b.pad.down('jump') && b.m.ground?.data.through !== undefined ? undefined : 'he stands on no thin floor, or does not pull down',
     begin: (b: Body) => { const m = b.m; m.drop = 0.22; m.grounded = false; m.free = 0.05; b.pos.y -= 0.03 }, look: { clip: 'fall' } },
-  fall: { of: 'go', like: 'fall', say: 'Off an edge.', air: 1, look: { clip: 'fall' } },
+  fall: { of: 'go', like: 'fall', say: 'Off an edge.', air: 1, look: { clip: (c) => c.body.t > 0.5 ? 'freefall' : 'fall' } },
   // A little too low: the toes find the edge, and he goes on.
   toes: { of: 'go', like: 'walk', say: 'Jump at an edge that is a little too high.', starts: { world: 'air' },
     when: (b: Body) => {
@@ -62,7 +65,8 @@ export const go: MoveSet = {
       if (b.t < 0.17) return; slows(b, speed); return ''
     },
     end: (b: Body) => { if (b.flows && b.t < 0.17) slows(b, b.speed) },
-    look: { clip: 'dodge' } },
+    // Ahead it is one long stride, chest first and arms behind him; who looks elsewhere leaps aside.
+    look: { clip: (c) => { const a = aslant(c); return Math.abs(a) < 0.9 ? 'jump_run' : Math.abs(a) > 2.3 ? 'dodge' : a > 0 === c.body.side > 0 /* else it is shown in the mirror */ ? 'dodge_left' : 'dodge_right' }, cut: [0.14, 0.34], hips: 'level', tilt: (c, o) => { if (Math.abs(aslant(c)) < 0.9) o.x = 0.42 }, side: 'foot', feet: 'free' } },
 }
 /** What is left of a dash when it ends, or when a jump cuts it. */
 function slows(b: Body, speed: number) { const e = b.e, v = e.vel, d = b.along, s = Math.min(speed, e.speed * 1.35); v.x = d.x * s; v.z = d.z * s; if (d.y > 0) v.y = Math.min(v.y, b.m.rise(e.jumpHeight) * 0.62); b.lock = 0.08 }

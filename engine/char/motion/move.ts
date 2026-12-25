@@ -115,11 +115,11 @@ export interface HeroJob extends HeroMove { /** Share of his speed the legs keep
 export interface MoveLook {
   clip?: string | ((c: Cue) => string)
   /** Seconds of the clip, for the whole move or for each beat: so hand, sound and picture meet. */ cut?: [number, number] | Record<string, [number, number]>
-  /** What drives the clip. rise: his speed upwards. */ by?: 'time' | 'way' | 'rise' | ((c: Cue) => number)
+  /** What drives the clip. rise: his speed upwards. A function says how far through it is, 0..1; b: his measures in metres. */ by?: 'time' | 'way' | 'rise' | ((c: Cue, b: { readonly hip: number }) => number)
   /** A pose by hand from stances.ts, alone or over the clip for the parts it names. */ stance?: string
   part?: 'all' | 'arms' | 'arm' | 'legs' | 'head'
   /** Mirrored by the foot he stands on, the hand that works, the side of the wall or of the turn. */ side?: 'foot' | 'hand' | 'wall' | 'turn'
-  /** level: without the height and travel recorded in it. */ hips?: 'clip' | 'level'
+  /** level: without the height and travel recorded in it. way: as high over the place where he ends up as they were then. A number: as recorded, but so many metres higher for somebody 1.78 m tall, or lower below 0. */ hips?: 'clip' | 'level' | 'way' | number
   /** Whole turns by formula, done after a share of the flight. */ turn?: { axis: 'x' | 'y' | 'z'; rounds: number; by?: number }
   tilt?(c: Cue, out: V3): void
   feet?: 'hold' | 'free'; palm?: Palm; face?: string

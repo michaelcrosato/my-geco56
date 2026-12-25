@@ -31,6 +31,7 @@ const RESTS = new Set(['go', 'crouch', 'fall', 'swim'])
 /** The flight that begins when somebody else throws him up, and what on('jump') hears of moves that have another name there. */
 const FLIGHTS: Record<string, string> = { air: 'air_jump', wall: 'wall_kick', slide: 'long', rail: 'leap_off', rope: 'leap_off', ladder: 'leap_off', stomp: 'stomp' }, HOW: Record<string, string> = { jump: 'ground', pound_jump: 'ground', air_jump: 'air' }
 const plain = (like: Doing, more: Partial<HeroMove> = {}): HeroMove => ({ of: 'go', say: '', like, look: {}, ...more }), DEAD = plain('dead', { on: 'down', look: { feet: 'free' } }), SEATED = plain('stand', { on: 'hold' }), GUARD = plain('stand', { look: { clip: 'block', part: 'arms' } })
+/** Where it is too low to walk: on hands and feet, and on his belly. */ const FOURS = plain('crouch', { look: { clip: 'fours_walk', by: 'way', hips: -0.15, palm: 'flat', feet: 'free' } }), BELLY = plain('crouch', { look: { clip: 'crawl', by: 'way', palm: 'flat', feet: 'free' } })
 /** Jumps that a Walker makes by itself: always, and where today's numbers rule. */ const WET = new Set(['leap_out']), LEGS = new Set(['pound_jump', 'jump', 'air_jump'])
 const ROLLS = entry('roll', CARRIED.roll), DASHES = entry('dash', CARRIED.dash), AFTER = 'only right after another move'
 /** Runs into a wall at this share of his run: that ends a dive, and hurts. */ const HEAD_ON = 1.27
@@ -150,8 +151,8 @@ export class Runner implements Rules, Maker {
   }
   /** As low as the roof and the button want him. He ducks by himself and goes on at full pace; down on his hands and knees or his belly only if crouch is held, or if he is in there already. */
   private bends() {
-    const { b, c } = this, R = HELP.roof, duck = R[1], knees = R[2], belly = R[3], held = !!c.crouching, people = this.ways === PEOPLE, down = held || b.small && b.m.s.height < b.full * (duck - 0.02), asks = people && b.m.grounded && (held || b.small || b.pad.push > 0.1 || b.speed > 0.1), room = asks ? b.around.roof() / b.h - 0.02 : 1
-    let to = room >= 1 ? 1 : room >= duck ? room : room >= knees ? knees : room >= belly ? belly : 1; if (to < (!down ? duck : c.skills.low ? belly : 0.52)) to = 1; if (held) to = Math.min(to, 0.52)
+    const { b, c } = this, R = HELP.roof, duck = R[1], knees = R[2], belly = R[3], held = !!c.crouching, people = this.ways === PEOPLE, down = held || b.small && b.m.s.height < b.full * (duck - 0.02), asks = people && b.m.grounded && (held || b.small || b.pad.push > 0.1 || b.speed > 0.1), roof = asks ? b.around.roof() : Infinity, room = roof / b.h - 0.02
+    let to = room >= 1 ? 1 : room >= duck ? room : room >= knees ? knees : room >= belly ? belly : 1; if (to < (!down ? duck : c.skills.low ? belly : 0.52)) to = 1; b.roof = to < 1 ? roof : Infinity; if (held) to = Math.min(to, 0.52)
     b.fit(to); const is = b.m.s.height / b.full; b.crawl = b.m.grounded && is < 0.5 ? (is < knees - 0.01 ? 0.9 : 1.1) * c.speed / 5.5 : Infinity; if (people) c.crouching = held || is < duck - 0.02
   }
   /** Nobody pressed anything: does the world begin a move? */
@@ -163,7 +164,7 @@ export class Runner implements Rules, Maker {
 
   /** The move goes on. One that is over before it has moved him hands the step to the next: nothing is lost where moves meet. */
   private live(over: boolean) {
-    const { b, c } = this, l = b.body, S = c.skills, held = S.state; b.hard = 0; b.carried = false; if (!held) S.t += STEP
+    const { b, c } = this, l = b.body, S = c.skills, held = S.state; b.hard = 0; b.carried = false; if (!held) S.t += STEP; else b.crawl = b.roof = Infinity
     for (let i = 0; i < 5 && !b.moved; i++) {
       if (!l.t) over = l.tick(STEP); if (S.state) S.t = l.t; const m = l.x.m, safe = m.safe; if (safe && l.t >= safe[0] && l.t < safe[1]) b.safe(1.5 * STEP)
       const next = m.step ? m.step(b, STEP) : this.usual(m); if (next !== undefined) { this.to(next && !RESTS.has(next) ? this.find(next) : undefined); continue }
@@ -232,10 +233,11 @@ export class Runner implements Rules, Maker {
   private readonly carry = { x: 0, y: 0, z: 0 }
   tell(q: Note) {
     const { b, c } = this, l = b.body, m = b.m, s = c.pacing, on = (m.grounded || !m.air /* he has not made a step yet: he stands */) && !c.parent, gone = !c.alive, move = gone ? DEAD : c.parent ? SEATED : l.x.m, where = stanceOf(move)
-    if ((c as any)._route) this.feet(); q.on = where === 'ground' && !on ? 'air' : where; q.going = b.going && on; q.phase = b.phase; q.steps = b.steps; q.tall = m.s.height / b.full; q.asked = c.parent || c._ice || gone ? 0 : c.skills.state || (c as any)._route ? s : b.asked
-    show(q.body, gone ? 'dead' : c.parent ? 'carried' : l.name, move, l.t, move === l.x.m ? l.seconds : Infinity, l.name === 'go' || l.name === 'crouch' ? b.phase < 0.5 ? 0 : 1 : l.side); const rest = (c as any).rest as string | undefined; if (l.name === 'go' && !q.going && !gone && !c.parent && rest !== 'idle') q.body.clip = rest
+    if ((c as any)._route) this.feet(); q.on = where === 'ground' && !on ? 'air' : where; q.going = b.going && on; q.phase = b.phase; q.steps = b.steps; q.tall = m.s.height / b.full; q.roof = on && b.m.grounded ? b.roof : Infinity; q.asked = c.parent || c._ice || gone ? 0 : c.skills.state || (c as any)._route ? s : b.asked
+    const goes = l.name === 'go' || l.name === 'crouch', low = goes && on && move === l.x.m && b.crawl < Infinity ? q.tall < HELP.roof[2] - 0.01 ? BELLY : FOURS : undefined
+    show(q.body, gone ? 'dead' : c.parent ? 'carried' : low ? low === BELLY ? 'belly_down' : 'on_fours' : l.name, low ?? move, l.t, move === l.x.m ? l.seconds : Infinity, goes ? b.phase < 0.5 ? 0 : 1 : l.side); const rest = (c as any).rest as string | undefined; if (l.name === 'go' && !q.going && !gone && !c.parent && rest !== 'idle') q.body.clip = rest
     if (b.busy) show(q.job = q.hands, b.job.name, b.job.x.m, b.job.t, b.job.seconds, b.holds.handR ? 1 : 0); else if (c.blocking) show(q.job = q.hands, 'guard', GUARD, this.guard += STEP, Infinity, 0); else { this.guard = 0; q.job = undefined }
-    this.floor(q, on, s); const L = q.on === 'air' && !c.skills.state && !gone ? b.around.landing() : null; if (L) { q.landing = q.end; q.end.t = L.t; q.end.y = L.at.y; q.end.speed = L.speed } else q.landing = null
+    this.floor(q, on, s); const L = q.on === 'air' && !c.skills.state && !gone ? b.around.landing() : null; if (L) { q.landing = q.end; q.end.t = L.t; q.end.y = L.at.y; q.end.speed = L.speed } else if (l.name === 'pull_up' && !gone) { q.landing = q.end; q.end.t = Math.max(0, b.span - l.t); q.end.y = b.to.y; q.end.speed = 0 } else q.landing = null
     for (const k of LIMBS) q.holds[k] = b.holds[k]
   }
   private guard = 0

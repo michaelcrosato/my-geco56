@@ -90,7 +90,7 @@ export class Body implements Moving {
   /** By the stick of a player. */ steered = false; /** With the sprint button. */ sprints = false; /** Something held him when the step began: a blow, a stun. */ locked = false; /** Orders of code: to run, not to walk. */ runs = true
   /** Gathers speed, turns in arcs, skids. Otherwise today's numbers rule. */ flows = false
   /** Its numbers: those of DRIVE, and what the game said over them. */ hand: typeof DRIVE = DRIVE
-  /** m/s with the stick pushed all the way, and with the stick as it is. */ top = 0; asked = 0; /** No faster than this where it is too low to walk. */ crawl = Infinity
+  /** m/s with the stick pushed all the way, and with the stick as it is. */ top = 0; asked = 0; /** No faster than this where it is too low to walk, and how low that is: metres over his feet. */ crawl = Infinity; roof = Infinity
 
   // ---- what is left of what he did: seconds that run out ----
   /** His hands take hold of nothing: now, and as it was before this step; what a move that ends adds to it. */ again = 0; still = 0; credit = 0

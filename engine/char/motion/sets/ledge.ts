@@ -3,6 +3,7 @@ import { Vector3 } from 'three'
 import { clamp } from '../../../core/math'
 import { STEP } from '../../../core/time'
 import type { Body } from '../body'
+import type { Cue } from '../cue'
 import { gripOn } from '../knobs'
 import { later, type MoveSet } from '../move'
 import { kick } from './wall'
@@ -15,6 +16,14 @@ function along(b: Body): boolean {
 }
 /** How far the stick points away from the wall he hangs on: 1 is straight away. */
 const away = (b: Body) => b.e.wish.dot(b.out)
+
+/** Seconds of the recording in which he is over the top; and how far he is under it by then, in heights of his hips, at which second. */
+const PULL = 1.55, UNDER = [[0, 1.55], [0.06, 1.47], [0.21, 1.36], [0.44, 1.2], [0.76, 0.82], [1.18, 0.52], [1.66, 0.29], [2.25, 0]] as const
+/** The recording goes evenly. Whoever comes from the end of a ladder has the top before his chest already, and begins in the middle of it. */
+function pulled(c: Cue, b: { readonly hip: number }) {
+  const L = c.landing, left = L ? (L.y - c.pos.y) / b.hip : 0, even = L ? c.body.t / Math.max(0.01, c.body.t + L.t) : 1
+  let i = 1; while (i < UNDER.length - 1 && left > UNDER[i][0]) i++; const [x, a] = UNDER[i - 1], [y, z] = UNDER[i]; return Math.max(even, (a + (z - a) * clamp((left - x) / (y - x)) - 0.6) / PULL)
+}
 
 export const ledge: MoveSet = {
   hang: { of: 'ledge', like: 'hang', on: 'hold', say: 'Jump at an edge.', hands: 2, starts: { world: 'air' }, cut: { dash: 0, jump: 0.11, crouch: 0.11, world: false }, nums: { along: 1.5, wait: 0.2 },
@@ -46,7 +55,7 @@ export const ledge: MoveSet = {
       e.pos.set(a.x + (z.x - a.x) * f * f, a.y + (z.y - a.y) * (1 - (1 - y) ** 2), a.z + (z.z - a.z) * f * f); e.vel.set(0, 0, 0); b.moved = true; m.air = 0; m.grounded = k >= 1; if (k < 1) return
       m.free = 0; e.pos.copy(z); e.vel.copy(e.wish).multiplyScalar(e.speed * 0.5); return ''
     },
-    look: { clip: 'ledge_up', cut: { press: [0.5, 0.95], knee: [0.95, 1.35], stand: [1.35, 1.75] }, hips: 'level', palm: 'flat' } },
+    look: { clip: 'ledge_up', cut: [0, PULL], by: pulled, hips: 'way', palm: 'flat' } },
   kick_off: { of: 'ledge', like: 'jump', say: 'Hang on an edge: pull away and [jump].', starts: { jump: 'hold' }, tap: true, air: 1, when: (b: Body) => b.body.name !== 'hang' ? 'he does not hang on an edge' : away(b) > 0.4 ? undefined : 'the stick does not point away', begin: kick, look: { clip: 'jump', by: 'rise', side: 'wall', hips: 'level' } },
   // Whatever he holds on to: the press that lets go starts nothing else.
   let_go: { of: 'go', like: 'fall', say: '[crouch] lets go of whatever he holds.', starts: { crouch: 'hold' }, air: 1, when: (b: Body) => b.rail && !b.rail.hang ? 'he stands on a rail' : undefined, look: { clip: 'fall' } },

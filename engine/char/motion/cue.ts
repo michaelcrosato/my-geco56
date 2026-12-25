@@ -27,6 +27,7 @@ export interface Cue {
   /** What changes his speed, m/s². */ push: V3
   /** Radians a second he turns. */ turn: number; /** Metres a second he wants to go. */ asked: number
   /** Share of his height he takes up. */ tall: number
+  /** How low it is over him and just ahead: metres over his feet. Infinity where he does not have to mind his head. */ roof: number
   /** Goes on his own feet. */ going: boolean
   /** Through two steps: 0 the left foot comes down, .5 the right. */ phase: number; /** Feet that have come down so far. */ steps: number
   /** What he stands on: out of the ground, how it is pushed itself (m/s²), and how steep it is the way he goes (1: as high as far). */ floor: { host?: Entity; out: V3; push: V3; grade: number }
@@ -34,14 +35,14 @@ export interface Cue {
   /** What play() shows over it. */ plays: readonly Action[]
   /** Holds that matter to play. */ holds: Record<LimbName, Hold | null>
   /** The last four, in no order: see after(). */ jolts: readonly Jolt[]
-  /** Where this flight ends: in how many seconds, how high, how fast he falls then. */ landing: { t: number; y: number; speed: number } | null
+  /** Where this flight ends, or the pull over an edge: in how many seconds, how high, how fast he falls then. */ landing: { t: number; y: number; speed: number } | null
   /** What he looks at. */ look?: V3
 }
 
 const _v = new Vector3(), NONE: HeroMove = { of: 'go', say: '', like: 'stand', look: {} }, xyz = (y = 0): V3 => ({ x: 0, y, z: 0 }), showing = (): Showing => ({ move: NONE, name: '', t: 0, seconds: Infinity, beat: '', u: 0, side: 0, loop: true })
 /** The record as rules write it: with room of its own for what is not always there, so that no step makes anything anew. */
 export class Note implements Cue {
-  tick = -1; still = true; on: Stance = 'ground'; pos = xyz(); yaw = 0; vel = xyz(); push = xyz(); turn = 0; asked = 0; tall = 1; going = false; phase = 0; steps = 0
+  tick = -1; still = true; on: Stance = 'ground'; pos = xyz(); yaw = 0; vel = xyz(); push = xyz(); turn = 0; asked = 0; tall = 1; roof = Infinity; going = false; phase = 0; steps = 0
   floor: Cue['floor'] = { host: undefined, out: xyz(1), push: xyz(), grade: 0 }; body = showing(); job?: Showing; plays: readonly Action[] = []; holds: Cue['holds'] = { handL: null, handR: null, footL: null, footR: null }; landing: Cue['landing'] = null; look?: V3
   /** To be put into job, landing and look. */ readonly hands = showing(); readonly end = { t: 0, y: 0, speed: 0 }; readonly eyes = xyz()
   constructor(readonly jolts: readonly Jolt[]) {}

@@ -186,8 +186,9 @@ export class Limbs {
   private read(f: Foot, p: BodyPose) {
     const { G, P } = p, { off } = this.body, { s } = this, b = f.first, i = b * 3, { line, knee, turn } = f; line.fromArray(P, i + 6).sub(_a.fromArray(P, i)); f.long = line.length(); line.divideScalar(f.long || 1)
     // On which side the knee is, the turns of thigh and shin tell. Their places do not: whoever makes a step longer moves the foot alone. A knee that a join has bent the wrong way counts as straight.
-    knee.set(off[i + 3], off[i + 4], off[i + 5]).applyQuaternion(_q.fromArray(G, b * 4)); const l = _b.set(off[i + 6], off[i + 7], off[i + 8]).applyQuaternion(_r.fromArray(G, b * 4 + 4)).add(knee).normalize()
-    const front = _c.copy(AHEAD).applyQuaternion(_q); front.addScaledVector(l, -front.dot(l)).normalize(); knee.addScaledVector(l, -knee.dot(l)); knee.addScaledVector(front, 0.015 * this.leg - Math.min(0, knee.dot(front))).applyQuaternion(_q.setFromUnitVectors(l, line)); knee.addScaledVector(line, -knee.dot(line))
+    knee.set(off[i + 3], off[i + 4], off[i + 5]).applyQuaternion(_q.fromArray(G, b * 4)); const l = _b.set(off[i + 6], off[i + 7], off[i + 8]).applyQuaternion(_r.fromArray(G, b * 4 + 4)), wrong = _d.crossVectors(knee, l).dot(_e.set(1, 0, 0).applyQuaternion(_q)) < 0; l.add(knee).normalize()
+    // The front of the thigh says it for a leg that is nearly straight. In a deep fold it points along the line itself, and there the place of the knee is enough.
+    const front = _c.copy(AHEAD).applyQuaternion(_q); front.addScaledVector(l, -front.dot(l)).normalize(); knee.addScaledVector(l, -knee.dot(l)); knee.addScaledVector(front, 0.015 * this.leg * (1 - smooth(0.05, 0.15, knee.length() / this.leg)) - (wrong ? Math.min(0, knee.dot(front)) : 0)).applyQuaternion(_q.setFromUnitVectors(l, line)); knee.addScaledVector(line, -knee.dot(line))
     turn.fromArray(G, f.first * 4 + 8); f.high = P[i + 10] * s; f.low = Math.min(f.high - this.sole * s, (P[i + 7] + _a.copy(this.heel).applyQuaternion(turn).y) * s)
     // Where it points its side tells: the toes of a foot that is thrown up behind him in a run point back.
     turn.premultiply(this.turn); _a.set(1, 0, 0).applyQuaternion(turn); f.head = flat(_a.x, _a.z) > 0.2 ? Math.atan2(-_a.z, _a.x) : this.yaw
@@ -352,8 +353,8 @@ export class Limbs {
   /** Turns thigh, shin and foot so that the foot is on its place. */
   private bend(f: Foot, p: BodyPose, dt: number) {
     const { G, P } = p, { off } = this.body, { s } = this, i = f.first, a = i + 2, b = i + 3; _hip.fromArray(P, i * 3); by(_ankle.copy(f.ankle), this.undo, true); this.balls(f, _ball)
-    // However high a step is that he runs up, his heels stay clear of his seat: lower, but no further ahead or behind, else a foot that passes under him would be thrown from one side of him to the other.
-    if (!f.on) { const d = _a.copy(_ankle).sub(_hip), least = Math.min(f.long, (f.rough ? 0.36 : 0.45) * this.leg); if (d.length() < least) { const by = -Math.sqrt(Math.max(0, least * least - d.x * d.x - d.z * d.z)) - d.y; _ankle.y += by; _ball.y += by } }
+    // However high a step is that he runs up, his heels stay clear of his seat: lower, but no further ahead or behind, else a foot that passes under him would be thrown from one side of him to the other. Whoever rolls or climbs may be upside down: there they go straight away from it.
+    if (!f.on) { const d = _a.copy(_ankle).sub(_hip), least = Math.min(f.long, (f.rough ? 0.36 : 0.45) * this.leg); if (d.length() < least) { const low = _c.set(0, -1, 0); if ((f.mode === FREE || f.mode === SLIDE) && d.lengthSq() > 1e-4) low.copy(d).normalize(); const has = d.dot(low), by = Math.sqrt(Math.max(0, least * least - d.lengthSq() + has * has)) - has; _ankle.addScaledVector(low, by); _ball.addScaledVector(low, by) } }
     const turn = _t.copy(this.turn).invert(), foot = _s.copy(turn).multiply(f.turn), up = raise(_ball, _ankle, _hip, this.reachOf(f), f.on ? 1.05 : 0.3); if (up) foot.premultiply(_q.setFromAxisAngle(_axis, up))
     const lack = this.fold(i, _hip, _ankle, f.line, f.knee, _side.copy(f.knee).applyAxisAngle(UP, f.on ? 0.4 * f.twist : 0), 1) * s; this.set(p, i); foot.toArray(G, a * 4)
     _a.set(off[b * 3], off[b * 3 + 1], off[b * 3 + 2]).applyQuaternion(foot); for (let j = 0; j < 3; j++) P[b * 3 + j] = P[a * 3 + j] + _a.getComponent(j)

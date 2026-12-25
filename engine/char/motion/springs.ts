@@ -48,7 +48,7 @@ export class Springs {
     KNOCKS[kind]?.(power, (from.x * s + from.z * c) * far2, (from.x * c - from.z * s) * far2, Math.abs(from.y), o); row(o, this.kicks); for (let i = 0; i < N; i++) this.v[i] += this.kicks[i] / PEAK
   }
   /** Where the six are. */ get six(): Six { const x = this.x; return { bend: x[BEND], aside: x[ASIDE], twist: x[TWIST], down: x[DOWN], tuck: x[TUCK], arms: x[ARMS] } }
-  clear() { this.x.fill(0); this.v.fill(0); this.late.fill(0); this.ahead = this.side = this.top = this.behind = this.turning = this.led = this.look = this.pitch = this.effort = this.sits = 0; this.yaw = this.high = NaN; this.heard = -1; this.floor.set(0, 0, 0) }
+  clear() { this.x.fill(0); this.v.fill(0); this.late.fill(0); this.ahead = this.side = this.top = this.behind = this.turning = this.led = this.look = this.pitch = this.effort = this.sits = this.stoops = 0; this.yaw = this.high = NaN; this.heard = -1; this.floor.set(0, 0, 0) }
 
   /** Before the limbs. */
   apply(p: BodyPose, now: Cue, dt: number, care: Care) {
@@ -74,6 +74,16 @@ export class Springs {
     for (let i = B.armL; i <= B.armR; i += B.armR - B.armL) turn(p, i, i + 2, bow(_q, 0.8 * bend, i === B.armL ? -out : out, 0), _o.fromArray(P, i * 3))
     if (!stands && o[TUCK] > 0) for (let i = B.footL; i <= B.footR; i += B.footR - B.footL) { const y = 0.35 * o[TUCK] * (P[1] - P[i * 3 + 1]); P[i * 3 + 1] += y; P[i * 3 + 4] += y }
   }
+  /** Under something low his chest goes down first and then his knees give way, while his face stays up and his arms go on as they did. roof: metres over his feet; crown: those from the joint of his head to the top of it; pace: m/s, for whoever is fast has less time. */
+  stoop(p: BodyPose, roof: number, crown: number, pace: number, dt: number) {
+    const { P } = p, h = B.head * 3, to = roof < Infinity ? Math.max(0, this.upright - roof + 0.03 * p.size.hip) : 0; this.stoops += (to - this.stoops) * (1 - Math.exp(-(to > this.stoops ? clamp(7 * pace, 9, 36) : 9) * dt)); if (this.stoops < 2e-3) { this.stoops = 0; return }
+    const most = this.upright - this.stoops, over = P[h + 1] + crown - most, need = (over + Math.sqrt(over * over + 4e-4)) / 2, dy = P[h + 1] - P[1], dz = P[h + 2] - P[2], long = Math.sqrt(dy * dy + dz * dz), now = Math.atan2(dz, dy), bend = clamp((Math.acos(clamp((dy - 0.75 * need) / long, 0.3, 1)) - Math.abs(now)) / 0.74, 0, 1.4), n = this.spine.length
+    this.rock(p, bow(_q, 0.35 * bend, 0, 0), _o.fromArray(P, 0)); for (const i of this.spine) turn(p, i, B.handR, bow(_q, 0.65 * bend / n, 0, 0), _o.fromArray(P, i * 3)); for (let i = B.neck; i <= B.head; i++) turn(p, i, B.head, bow(_q, -0.42 * bend, 0, 0), _o.fromArray(P, i * 3))
+    for (let i = B.armL; i <= B.armR; i += B.armR - B.armL) turn(p, i, i + 2, bow(_q, -0.45 * bend, 0, 0), _o.fromArray(P, i * 3))
+    // What is still too high the legs have to give, and so that he does not fall over his toes the hips go back.
+    const sink = clamp(P[h + 1] + crown - most, 0, 0.42 * p.size.hip), back = 0.2 * (P[h + 2] - P[2] - dz); for (let i = 0; i < B.thighL; i++) { P[i * 3 + 1] -= sink; P[i * 3 + 2] -= back } for (let i = B.thighL; i <= B.thighR; i += B.thighR - B.thighL) { P[i * 3 + 1] -= sink; P[i * 3 + 2] -= back }
+  }
+  /** Metres to the top of his head when he stands upright, and how many of them he takes off for what is over him. */ upright = 0; private stoops = 0
   /** Turns hips, trunk, arms and head about a place, and takes only the places of the hip joints along. */
   private rock(p: BodyPose, q: Quaternion, about: Vector3) { turn(p, 0, B.handR, q, about); for (let i = B.thighL; i <= B.thighR; i += B.thighR - B.thighL) _v.fromArray(p.P, i * 3).sub(about).applyQuaternion(q).add(about).toArray(p.P, i * 3) }
   /** How far the hips are behind his heading. Only on the spot: who goes turns as one. A floor that turns takes his hips along. */

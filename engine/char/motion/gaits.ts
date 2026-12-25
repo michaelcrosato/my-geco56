@@ -20,6 +20,8 @@ export const GAITS: readonly Gait[] = [
   { at: 3, legs: 'rifle_run', arms: 'run_woman', stand: 0.38, change: [2.05, 1.85] }, { at: 5.5, legs: ['run', 'run_woman'], arms: 'run', stand: 0.26, bob: 0.65 }, { at: 8.25, legs: 'sprint', stand: 0.2, bob: 0.75 },
 ]
 
+/** Whoever is hurt walks more and more like this, and holds his side when he runs. */
+const LIMP = 'walk_hurt'
 /** Rows for other ways of going, by the move that he is in. */
 export const WAYS: Record<string, readonly Gait[]> = {
   go: GAITS, crouch: [{ at: 0.9, legs: 'crouch_walk', stand: 0.55 }],
@@ -78,9 +80,11 @@ export function rowsFor(has: (clip: string) => boolean): readonly Gait[] {
 /** The legs of one body. */
 export class Legs {
   /** The first of the rows that mix with one another, twice, and one more when he goes backwards. A change of this is a leap. */ gait = 0
-  private readonly rows: { row: Gait; legs: Step[]; arms: Step[] }[] = []; private readonly under = new Float32Array(4); private readonly go: Going = { stand: 0, heel: 0, long: 0, stretch: 1, on: [0, 0], off: [0, 0], lift: 0, turn: 0, way: 0, come: [0, 0], leave: [0, 0] }; /** The hips at the moment of each leg. */ private readonly hung = [0, 1].map(() => ({ q: new Float32Array(4), hip: new Vector3() })); private readonly falls: { stand: number; ahead: [number, number] } = { stand: 0, ahead: [0, 0] }
+  /** How hurt he is, 0..1. */ hurt = 0
+  private readonly rows: { row: Gait; legs: Step[]; arms: Step[] }[] = []; private readonly limp?: Step; private readonly under = new Float32Array(4); private readonly go: Going = { stand: 0, heel: 0, long: 0, stretch: 1, on: [0, 0], off: [0, 0], lift: 0, turn: 0, way: 0, come: [0, 0], leave: [0, 0] }; /** The hips at the moment of each leg. */ private readonly hung = [0, 1].map(() => ({ q: new Float32Array(4), hip: new Vector3() })); private readonly falls: { stand: number; ahead: [number, number] } = { stand: 0, ahead: [0, 0] }
   constructor(readonly body: Build, get: (clip: string) => Table | null, rows = GAITS) {
     const steps = (names: string | readonly string[]) => [names].flat().map(get).filter((T) => !!T).map((T): Step => ({ T: T!, f: feetOf(T!, body) }))
+    if (rows === GAITS) this.limp = steps(LIMP)[0]
     for (const row of rows) { const legs = steps(row.legs), arms = row.arms ? steps(row.arms) : []; if (legs.length) this.rows.push({ row, legs, arms: arms.length ? arms : legs }) }
   }
   get any() { return this.rows.length > 0 }
@@ -96,12 +100,13 @@ export class Legs {
     const { hip } = body.size, bob = mix(a.row.bob ?? 1, b.row.bob ?? 1); let far = 0, high = 0, n = 0, u = 0, level = 0; const { on, off, come, leave } = go; for (let k = 0; k < 2; k++) on[k] = off[k] = come[k] = leave[k] = 0; go.heel = mix(a.row.heel ?? 0, b.row.heel ?? 0) * size; go.turn = clamp(way, -TWIST, TWIST); go.way = way; go.long = v * 2 / Math.max(0.2, pace)
     // A foot stays down for as long as the leg can follow: aside that is not so far.
     go.stand = Math.min(mix(a.row.stand || a.legs[0].f.stand, b.row.stand || b.legs[0].f.stand), (1.2 - 0.5 * Math.abs(Math.sin(way - go.turn))) * body.size.footL / Math.max(0.01, go.long))
-    for (let k = 0; k < 2; k++) { const r = k ? b : a, w = k ? m : 1 - m; if (w < 1e-3) continue; for (const { T, f } of r.legs) { const x = moment(f, go.stand, phase, back), g = w / r.legs.length; sample(T, x, g, p.q, HIPS, !n); sampleHip(T, x, g * body.unit, p.hip, !n); far += (f.on[0] + f.on[1] - f.off[0] - f.off[1]) / 2 / f.stand * g; high += f.high * g; level += f.hip * g
+    const walks = !a.row.change && !rows[first].row.change, limps = this.limp && !back ? this.hurt : 0
+    for (let k = 0; k < 2; k++) { const r = k ? b : a, w = k ? m : 1 - m, sound = walks ? 1 - limps : 1, of = r.legs.length; if (w < 1e-3) continue; for (let i = sound < 1 ? -1 : 0; i < of; i++) { const { T, f } = i < 0 ? this.limp! : r.legs[i], x = moment(f, go.stand, phase, back), g = w * (i < 0 ? limps : sound / of); sample(T, x, g, p.q, HIPS, !n); sampleHip(T, x, g * body.unit, p.hip, !n); far += (f.on[0] + f.on[1] - f.off[0] - f.off[1]) / 2 / f.stand * g; high += f.high * g; level += f.hip * g
       // Backwards a foot comes down where it left, and the other way round.
       const c = back ? f.leave : f.come, l = back ? f.come : f.leave, h = back ? -g : g; for (let k = 0; k < 2; k++) { const y = own(f, k, go.stand, wrap(phase + k / 2), back), o = this.hung[k]; sample(T, y, g, p.q, LEG[k], !n); sample(T, y, g, o.q, HIPS, !n); sampleHip(T, y, g * body.unit, o.hip, !n); on[k] += (back ? f.off[k] : f.on[k]) * g; off[k] += (back ? f.on[k] : f.off[k]) * g; come[k] += c[k] * slope[0] * h; leave[k] += l[k] * slope[1] * h } n++
     } }
     norm(p.q, PARTS.legs); for (const o of this.hung) { norm(o.q, HIPS); o.hip.y -= high * hip } p.hip.y -= high * hip; go.lift = ((level - high) * hip - p.hip.y) * (1 - bob); go.stretch = clamp(go.long / Math.max(0.05, far * hip), 0.1, 1.6); if (back) go.long *= -1; for (let k = 0; k < 2; k++) { const m = hip * go.stretch; on[k] *= m; off[k] *= m; come[k] *= m; leave[k] *= m }
-    if (upper) { for (let k = 0; k < 2; k++) { const r = k ? b : a, w = k ? m : 1 - m; if (w < 1e-3) continue; for (const { T, f } of r.arms) { const x = moment(f, go.stand, phase, back), g = w / r.arms.length; sample(T, x, g, p.q, UPPER, !u); sample(T, x, g, this.under, HIPS, !u++) } } norm(p.q, UPPER); norm(this.under, HIPS) }
+    if (upper) { for (let k = 0; k < 2; k++) { const r = k ? b : a, w = k ? m : 1 - m, sound = 1 - (walks ? limps : 0.7 * limps), of = r.arms.length; if (w < 1e-3) continue; for (let i = sound < 1 ? -1 : 0; i < of; i++) { const { T, f } = i < 0 ? this.limp! : r.arms[i], x = moment(f, go.stand, phase, back), g = w * (i < 0 ? 1 - sound : sound / of); sample(T, x, g, p.q, UPPER, !u); sample(T, x, g, this.under, HIPS, !u++) } } norm(p.q, UPPER); norm(this.under, HIPS) }
     for (let k = 0; k < 2; k++) this.falls.ahead[k] = (on[k] + off[k] + go.long * go.stand) / (back ? -2 : 2); this.falls.stand = go.stand; p.gait = this.falls
     this.step(p, phase); if (upper) bear(p, this.under); return was !== this.gait
   }
