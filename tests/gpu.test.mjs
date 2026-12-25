@@ -112,3 +112,28 @@ test('compute shaders work in the middle of a picture and paint; a view knows wh
   assert.ok(Math.abs(still.was[0] - 0.5) < 0.01 && Math.abs(still.was[1] - 0.5) < 0.01 && still.was[3] === 0, `a thing in the middle was in the middle: ${still.was}`); assert.ok(Math.abs(moved.was[0] - 0.5) < 0.01, `it is asked for the picture before the camera moved: ${moved.was}`)
   assert.ok(Math.abs(after.was[0] - 0.5) > 0.05 && Math.abs(after.was[0] - 0.5) < 0.3, `one metre to the side, once the camera has moved: ${after.was}`); assert.equal(late.was[3], 1, 'after half a second without a picture it starts anew'); assert.equal(r.fresh, 2); assert.deepEqual(await s.errors(true), []); await s.close()
 })
+
+test('a shader may have functions of the same names as the library, and two hooks of the same names as each other', async () => {
+  const s = await play(`g.sky({ time: 'noon' }); g.plane({ size: 40, mat: '#808080' }); ${STILL}
+    const red = hook(new THREE.MeshStandardMaterial({ color: '#ffffff' }), { name: 'one', defs: 'fn lum(x: f32) -> vec3f { return vec3f(x, 0, 0); }\\nfn hash21(p: vec2f) -> f32 { return 1.0; }', surface: 's.albedo = lum(hash21(v.at.xz)) * 0.8;' }); hook(red, { name: 'two', defs: '#include noise\\nfn lum(x: f32) -> vec3f { return vec3f(0, x, 0); }', surface: 's.albedo += lum(0.2) * hash21(vec2f(1));' })
+    g.add(new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.4, 0.2), red), { pos: [-0.9, 1, 1] })
+    g.add(new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.4, 0.2), new Shader({ name: 'own', code: \`#include object, maths
+struct In { position: vec3f, slot: u32 }
+struct Vary { turn: f32 }
+fn turn(a: f32) -> f32 { return a * 2.0; }
+@vertex fn corner(in: In) -> Vary { let o = thing(in.slot); var v: Vary; v.turn = turn(0.25); v.clip = g.viewProj * vec4f(place(o, in.position), 1); return v; }
+@fragment fn paint(v: Vary) -> @location(0) vec4f { return vec4f(0, 0, v.turn, 1); }\` })), { pos: [0.9, 1, 1] })`, { ...SMALL, imports: 'hook, Shader' })
+  await s.run(0.2); const [a, b] = await s.eval(async (g) => { const { w, h, data } = await g.render.pixels(), at = (x) => [...data.slice((Math.floor(0.55 * h) * w + Math.floor(x * w)) * 4, (Math.floor(0.55 * h) * w + Math.floor(x * w)) * 4 + 3)]; return [at(0.4), at(0.6)] })
+  assert.ok(a[2] > 120 && a[0] < 60 && b[0] > 120 && b[2] < 90, `a blue board and a red one: ${a} and ${b}`); assert.deepEqual(await s.errors(true), []); await s.close()
+})
+
+test('a shader with a mistake leaves its own thing out, not the whole picture', async () => {
+  const s = await play(`g.sky({ time: 'noon' }); g.plane({ size: 40, mat: '#808080' }); ${STILL}; g.box({ pos: [-0.9, 1, 1], size: [1.4, 1.4, 0.2], mat: '#d02020' })
+    g.state.wrong = () => { g.add(new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.4, 0.2), new Shader({ name: 'wrong', code: \`#include object
+struct In { position: vec3f, slot: u32 }
+struct Vary { q: f32 }
+@vertex fn corner(in: In) -> Vary { let o = thing(in.slot); var v: Vary; v.q = 1.0; v.clip = g.viewProj * vec4f(place(o, in.position), 1); return v; }
+@fragment fn paint(v: Vary) -> @location(0) vec4f { return vec4f(v.q, nothing, 0, 1); }\` })), { pos: [0.9, 1, 1] }); g.render.over('wrong too', 'fn paint(uv: vec2f, px: vec2f) -> vec4f { return vec4f(textureSampleLevel(tMap, tMapS, uv).rgb, 1); }') }`, { ...SMALL, imports: 'Shader' })
+  await s.run(0.2); const before = await looks(s); await s.eval((g) => g.state.wrong()); for (let i = 0; i < 3; i++) { await s.run(0.1); await new Promise((r) => setTimeout(r, 200)) } const after = await looks(s), said = (await s.errors(true)).join('\n')
+  assert.ok(before.mean > 40 && apart(before, after) < 1.5, `the picture stays: mean ${before.mean} and ${after.mean}, apart ${apart(before, after)}`); assert.match(said, /shader of "wrong" has a mistake[\s\S]*nothing/); assert.match(said, /wrong too/); await s.close()
+})

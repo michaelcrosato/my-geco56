@@ -98,9 +98,11 @@ export class Pipeline {
   private targets(w: number, h: number): Targets { const key = `${w}x${h}x${this.quality.msaa}x${this.quality.ao}`; let t = this.sets.get(key); if (!t) { if (this.sets.size > 3) this.drop(); this.sets.set(key, t = new Targets(this.gpu, w, h, this.quality)) } return t }
   /** What runs a shader over a whole target. */
   private pipeOf(x: Shader, on: Canvas, depth = false) { const { gpu } = this, d = gpu.dress(x); return gpu.pipe(d.program(NOBODY, 'solid', on.samples), d.layout, BARE, d.state('solid'), 'triangle-list', false, depth ? on : { ...on, depthFormat: undefined }, 'solid') }
+  /** False once a game's effect is known to have a mistake: the picture is passed on without it. */
+  private fits(x: Shader, on: Canvas) { const { gpu } = this, was = gpu.patient; gpu.patient = true; const ok = !this.pipeOf(x, on).dead; gpu.patient = was; return ok }
   /** Runs a shader over a whole target. */
   private run(x: Shader, on: Canvas, o: { clear?: boolean; depth?: boolean; rect?: [number, number, number, number]; only?: [number, number, number, number]; last?: boolean } = {}) {
-    const { gpu } = this, was = gpu.patient; gpu.patient = true; const p = this.pipeOf(x, on, o.depth); gpu.patient = was
+    const { gpu } = this, was = gpu.patient; gpu.patient = true; const p = this.pipeOf(x, on, o.depth); gpu.patient = was; if (!p.made) return
     const pass = gpu.pass(on, { label: x.name, clear: o.clear ? [0, 0, 0, 1] : null, depth: o.depth ? 'clear' : 'none', last: o.last }); if (o.rect) pass.setViewport(...o.rect, 0, 1); if (o.only) pass.setScissorRect(...o.only); pass.setPipeline(p.made!); pass.setBindGroup(0, this.group, [this.at0]); pass.setBindGroup(1, gpu.dress(x).group); pass.draw(3); pass.end()
   }
   /** Translates shaders in the background that will paint pictures like this one, and ends when they are there: then paint() holds nobody up. */
@@ -202,7 +204,7 @@ export class Pipeline {
     F.eyes.value.set(P.gloom, 2 ** (this.bright > 0 ? -0.62 * this.bright : -0.32 * this.bright)); F.back.value.set(persp ? this.backdrop : 0, P.focus, P.focusRange); col('shadows', F.shadows.value); col('highlights', F.highlights.value); F.ink.value.set(...P.inkColor, ink); F.flash.value.fromArray(P.flash); F.tone.value = { film: 0, agx: 1, neutral: 2, punch: 3, none: 4 }[P.tone]; F.on.value.set(dof ? 1 : 0, late.length ? 1 : 0, px > 1 ? 1 : 0, Math.max(1.5, 3.3 + Math.log2(h / 1080)))
     // 9. smooth edges, unless the look wants pixels. Grain comes after that.
     const to: Canvas = out ? gpu.pictures.target(out) : { w: gpu.card.canvas.width, h: gpu.card.canvas.height, colors: [gpu.card.context.getCurrentTexture().createView()], fine: [], formats: [gpu.card.format], samples: 1 }, o = { clear: first, last: true, rect: out ? undefined : [Math.round(view.x * pr), to.h - Math.round(view.y * pr) - H, Math.min(W, to.w), Math.min(H, to.h)] as [number, number, number, number] }; if (o.rect) { o.rect[0] = Math.max(0, Math.min(o.rect[0], to.w - o.rect[2])); o.rect[1] = Math.max(0, Math.min(o.rect[1], to.h - o.rect[3])) }
-    const own = this.after.filter((x) => x.visible), soft = this.smooths; if (!soft && !own.length) this.run(final, to, o)
+    const own = this.after.filter((x) => x.visible && this.fits(x, face(T.needLast(0)))), soft = this.smooths; if (!soft && !own.length) this.run(final, to, o)
     else {
       let t = T.needLast(0); if (soft) F.uC.value.w = 0; this.run(final, face(t)); own.forEach((x, i) => { if (x.uniforms.tMap) x.uniforms.tMap.value = t; if (!soft && i === own.length - 1) return this.run(x, to, o); this.run(x, face(t = T.needLast((i + 1) % 2))) })
       if (soft) { const x = this.fx('smooth'); x.uniforms.tMap.value = t; x.uniforms.step.value.set(1 / w, 1 / h); x.uniforms.time.value = F.time.value; x.uniforms.grainy.value = P.grain; this.run(x, to, o) }
