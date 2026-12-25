@@ -22,6 +22,7 @@
 
 - **Fine changes**: `post: { bloom: 0.9, saturation: 1.1, vignette: 0.4 }` in `game()`, or `g.render.pipeline.post.bloom = 0.9` while playing; every scene starts from the look again. All numbers: `./geco docs PostSettings`.
 - **Play in front of a backdrop**: `post: { backdrop: 0.5 }` fades what lies well behind the focus: paler, greyer, softer, on every device. The `'side'` camera does it by itself, and it stands in for `dof` where a device cannot blur. 0 turns it off.
+- **Brighter than white**: on displays that can (HDR: newer phones, many laptops) the sun, fire and lamps shine up to `post.peak` (2.2) times as bright as white by themselves. 1 leaves it out; players have a switch.
 - **One thing alone**: `e.tint('#7a8c5a', 0.6)` gives its surface another colour, `tint(null)` undoes it; `e.flash('#fff', 0.8, 0.1)` lights it up for a moment (`Infinity` holds it, `null` ends it); `e.wear(0.6)` makes it old: faded and flaking paint, streaks, dirt, moss, rust (0 new, 1 a ruin), so one model is both the wreck and the repaired house. Hits flash by themselves.
 - **Change while playing**: `g.look('horror')` for a nightmare, back with `g.look('storybook')`.
 - **What makes a picture good**: one strong light direction (`g.sky({ time: 'golden' })`), a clear subject in front of a calmer background, two or three main colours plus one accent for what matters (enemies, goals, pickups), something moving everywhere (grass, water, flags, dust), and variety in the size of things.
