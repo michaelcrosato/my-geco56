@@ -103,11 +103,11 @@ export class Drawer {
   /** Things that have a simpler shape in shadows. */ shades?: Map<Mesh, BufferGeometry>
   /** How many things were in sight last. */ seen = 0; private root!: Object3D
   constructor(readonly gpu: Gpu) {}
-  /** Walks through a tree. late: all in it is drawn after what is solid. */
-  gather(root: Object3D, late = false, eye?: Camera, fresh = true) {
+  /** Walks through a tree. late: all in it is drawn after what is solid. all: the levels of detail that are not shown now as well, for making things ready. */
+  gather(root: Object3D, late = false, eye?: Camera, fresh = true, all = false) {
     if (fresh) { this.root = root; this.things.length = 0; this.lights.length = 0 } const { gpu, things, lights } = this, now = gpu.frame
     const walk = (o: Object3D) => {
-      if (!o.visible) return; const x = o as any
+      const x = o as any; if (!o.visible && !(all && (x.isLevel /* one of the engine's own */ || (o.parent as any)?.isLOD))) return
       if (x.isMesh || x.isLine || x.isPoints || x.isSprite) { let t = x._thing as Thing | undefined; if (!t) { t = new Thing(o, gpu); Object.defineProperty(x, '_thing', { value: t, enumerable: false, configurable: true, writable: true }) } t.seen = now; t.late = late; this.all.add(t); things.push(t) }
       else if (x.isLight) lights.push(x); else if (x.isLOD && x.autoUpdate && eye) x.update(eye)
       const c = o.children; for (let i = 0; i < c.length; i++) walk(c[i])
