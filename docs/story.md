@@ -5,7 +5,7 @@ Write scenes as async code; every wait is in game time and stops by itself when 
 ```ts
 g.use(elder, { label: 'Talk', run: async () => {
   await g.say(elder, 'The mills stopped, one by one.')
-  if (await g.ask('Will you wind them up again?', ['I will', 'Not today'], { who: elder }) === 0) { g.hud.goal('Wind up the mills'); elder.play('cheer') }
+  if (await g.ask('Will you wind them up again?', ['I will', 'Not today'], { who: elder }) === 0) { g.hud.goal('Wind up the *mill*', { at: mill }); elder.play('cheer') }
 } })
 await g.cutscene(async () => {
   g.music(null, { fade: 1 })

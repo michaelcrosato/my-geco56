@@ -158,10 +158,12 @@ export class Entity {
   }
 
   // ---- distances ----
+  /** Where it is in the world, also while it rides in a car or is carried: pos is counted from what carries it then. A copy: write to pos to move it. */
+  get place(): Vector3 { const v = this.pos.clone(); for (let p = this.parent; p; p = p.parent) v.multiply(p.scale).applyQuaternion(p.quat).add(p.pos); return v }
   /** Metres to a place, ignoring height unless full is true. */
-  dist(target: Place, full = false) { toVec(target, _v); return full ? _v.distanceTo(this.pos) : Math.hypot(_v.x - this.pos.x, _v.z - this.pos.z) }
+  dist(target: Place, full = false) { toVec(target, _v); const p = this.parent ? this.place : this.pos; return full ? _v.distanceTo(p) : Math.hypot(_v.x - p.x, _v.z - p.z) }
   /** Flat unit vector towards a place. */
-  dirTo(target: Place, full = false) { const d = toVec(target).sub(this.pos); if (!full) d.y = 0; return d.lengthSq() > 1e-10 ? d.normalize() : d.set(0, 0, 0) }
+  dirTo(target: Place, full = false) { const d = toVec(target).sub(this.parent ? this.place : this.pos); if (!full) d.y = 0; return d.lengthSq() > 1e-10 ? d.normalize() : d.set(0, 0, 0) }
   /** True when target is within the cone in front (angle is the full width, in radians). */
   sees(target: Place, range = 12, angle = 2) { return this.dist(target) <= range && this.forward.dot(this.dirTo(target)) >= Math.cos(angle / 2) }
 
@@ -178,6 +180,7 @@ export class Entity {
     this.g._emit(event, this, a)
   }
   /** @internal */ _has(event: string) { return this.handlers.has(event) }
+  /** @internal its listeners, a list for each event */ get _ears() { return this.handlers.values() }
 
   // ---- health ----
   /** Takes health away, with knock-back and effects. Returns the damage done. */
@@ -208,7 +211,7 @@ export class Entity {
 
   // ---- family ----
   /** Carries another entity along with this one. */
-  attach(child: Entity, offset: [number, number, number] = [0, 0, 0]) {
+  attach<T extends Entity>(child: T, offset: [number, number, number] = [0, 0, 0]): T {
     child.parent = this; this.children.push(child); this.object.add(child.object); child.pos.fromArray(offset); child._snap(); child._ob.position.copy(child.pos); return child
   }
   addTag(...t: string[]) { for (const x of t) { this.tags.add(x); this.g._retag(this) } return this }

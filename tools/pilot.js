@@ -74,8 +74,8 @@
     equal(a, b, message) { if (words(a) !== words(b)) throw new Error(`${message ? message + ': ' : ''}expected ${words(b)}, got ${words(a)}.`) }
     near(a, b, by = 0.1, message) { if (!(Math.abs(a - b) <= by)) throw new Error(`${message ? message + ': ' : ''}expected about ${b} (± ${by}), got ${a}.`) }
   }
-  // Buttons and errands: press, hold, release, move, look, jump, goTo, drive, fight, use, explore, command.
-  for (const k of ['press', 'hold', 'release', 'move', 'look', 'jump', 'goTo', 'drive', 'fight', 'use', 'explore', 'command']) Pilot.prototype[k] = function (...a) { return this.bot[k](...a) }
+  // Buttons and errands: press, hold, release, move, look, jump, goTo, drive, fight, use, explore, mission, command.
+  for (const k of ['press', 'hold', 'release', 'move', 'look', 'jump', 'goTo', 'drive', 'fight', 'use', 'explore', 'mission', 'command']) Pilot.prototype[k] = function (...a) { return this.bot[k](...a) }
   // Remembers where in the script the last call was made: an error that comes from the game's own code later does not know.
   const METHODS = Object.getOwnPropertyNames(Pilot.prototype).filter((k) => !['constructor', 'on', 'off', 'beat', 'alongside'].includes(k) && typeof Object.getOwnPropertyDescriptor(Pilot.prototype, k).value === 'function')
   for (const k of METHODS) { const f = Pilot.prototype[k]; Pilot.prototype[k] = function (...a) { if (!this.inside) { const e = {}; Error.captureStackTrace?.(e); this.at = e; this.inside = true; try { const r = f.apply(this, a); if (typeof r?.then !== 'function') return r; this.on(); return r.finally(() => this.off()) } finally { this.inside = false } } return f.apply(this, a) } }
@@ -166,7 +166,7 @@
   }
   /** Mashes buttons like an impatient player, repeatably. Whatever menu opens is left again after two seconds. Returns the milliseconds an ordinary step took: a world that is built in between does not count. */
   window.__gecoMonkey = async (seconds, seed = 12345) => {
-    const g = G(), acts = g.inputs.actions.map((a) => a.name), p = g.player; let s = seed, held = 0; const costs = []; const rnd = () => (s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff, nav = g.ui?.nav
+    const g = G(), acts = g.inputs.actions.map((a) => a.name), p = g.player; let s = seed, held = 0; window.__gecoMonkey.on = true; const costs = []; const rnd = () => (s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff, nav = g.ui?.nav
     const leave = () => { const l = nav?.top; if (!l) g.paused = false; else if (l.back) l.back(); else nav.press('ok', { hand: nav.hand, id: 'keys' }, false, l.player); if (nav?.top === l && l && held > 5) { nav.close(l); l.el.remove(); g.paused = false } }
     for (let t = 0, i = 0; t < seconds; t += 0.4, i++) {
       if (g.paused || (nav?.top && !nav.top.loose)) { if ((held += 0.4) > 2) leave() } else held = 0
@@ -174,6 +174,6 @@
       if (g.inputs.usesPointer) await window.__gecoPointer('tap', 0.15 + rnd() * 0.7, 0.15 + rnd() * 0.7)
       const t0 = performance.now(), n = window.__geco.played; if (g.paused) g._frame(0.4, 1, false); else await run(0.4, false); const steps = (window.__geco.played - n) * 60; if (steps > 1) costs.push((performance.now() - t0) / steps)
     }
-    p.input.free(); for (let i = 0; i < 4 && held > 0 && !g.over && (g.paused || (nav?.top && !nav.top.loose)); i++) { held = 9; leave(); await run(0.1, false) } await run(1 / 60); return costs.sort((a, b) => a - b)[costs.length >> 1] ?? 0
+    p.input.free(); for (let i = 0; i < 4 && held > 0 && !g.over && (g.paused || (nav?.top && !nav.top.loose)); i++) { held = 9; leave(); await run(0.1, false) } await run(1 / 60); window.__gecoMonkey.on = false; return costs.sort((a, b) => a - b)[costs.length >> 1] ?? 0
   }
 })()

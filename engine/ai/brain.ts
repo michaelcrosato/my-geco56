@@ -228,7 +228,7 @@ export class Brain {
   /** Breaks off whatever attack is under way: its marks vanish and nothing lands. */
   cancel() {
     if (this.act && !this.act.done) this.act = null; const r = this.run; if (!r) return; this.run = null; this.act = null; for (const t of r.marks) if (!t.done) t.cancel(); this.waits = this.waits.filter((w) => w.run !== r)
-    const e = this.e as any; e._legs?.stop(); if (e.charging > 0) e.charge(0); e._broke = (e._broke ?? 0) + 1; if (e.alive) { e.stop?.(); this.g.after(0.02, () => dye(e)) } this.done(); this.mem.busy = false; this.cool('attack', Math.max(0.8, this.o.cooldown * 0.6)); if (e.alive) e.emit('broken')
+    const e = this.e as any; e._legs?.stop(); if (e.charging > 0) e.charge(0); e._broke = (e._broke ?? 0) + 1; if (e.alive) { e.stop?.(); this.g.clock.after(0.02, () => dye(e)) } this.done(); this.mem.busy = false; this.cool('attack', Math.max(0.8, this.o.cooldown * 0.6)); if (e.alive) e.emit('broken')
   }
   /** @internal Runs an attack so that a stun can end it. busy keeps its states from doing anything else meanwhile. */
   begin(fn: () => unknown, busy = true): Promise<void> {

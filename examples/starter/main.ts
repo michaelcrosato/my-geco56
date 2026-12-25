@@ -19,7 +19,7 @@ game({
     for (const at of places) {
       g.pickup({ model: 'low_mushroom_red', pos: at, get: () => {
         s.found++; g.hud.toast(`Mushroom ${s.found} of ${NEED}`, { icon: 'mushroom', kind: 'good' })
-        if (s.found === NEED) g.hud.goal('Cook the *soup*')
+        if (s.found === NEED) g.hud.goal('Cook the *soup*', { at: kettle })
       } })
       for (let i = 0; i < 2; i++) g.character(i ? 'orc' : 'goblin', { pos: world.random({ near: at, r: 5 }), hp: i ? 45 : 25, tag: 'enemy', brain: { kind: 'melee', damage: i ? 14 : 8, roam: 5, leash: 25, signs: true } })
     }

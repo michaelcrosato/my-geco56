@@ -1,6 +1,6 @@
 // Players played by the computer. The autopilot presses a player's own buttons to walk somewhere, fight or use things,
 // so that tests can play a game through and empty places can be filled.
-import { walled } from '../kit/combat'
+import { gapTo, walled } from '../kit/combat'
 import { Vector3 } from 'three'
 import type { Game } from '../game'
 import { Entity } from '../core/entity'
@@ -124,7 +124,7 @@ export class Autopilot {
       if (creep) { const r = creep.tick(dt); if (r) { t.done(r === 'there', 'there is no way to it'); if (r === 'there' && this.has('crouch')) this.hold(['crouch']); /* it stays low */ return } this.see(dt); return }
       if (this.dodge()) { this.dodged = true; return } if (o.fight) { const foe = this.nuisance(); if (foe) { this.fight(foe, dt); this.dodged = true; return } } if (this.dodged) { this.dodged = false; this.hold([]); this.player.input.set({ dir: { x: 0, z: 0 } }); trip = null }
       if (this.driving(e, to)) { if (e.dist(to, !!e.flies) <= Math.max(near, e.flies ? 14 : 2.5) + (to instanceof Entity ? (to as any).half?.length?.() ?? 0 : 0)) t.done(true); return }
-      const d = Math.hypot(toVec(to, _v, (x, z) => this.g.groundAt(x, z)).x - e.pos.x, _v.z - e.pos.z); if (d <= near && Math.abs(_v.y - e.pos.y) < 2.2 && !(use && walled(this.g, e, to as Entity))) return t.done(true)
+      const d = Math.hypot(toVec(to, _v, (x, z) => this.g.groundAt(x, z)).x - e.pos.x, _v.z - e.pos.z); if ((use ? Math.min(d, gapTo(e, to as Entity)) /* a car is used from its side */ : d) <= near && Math.abs(_v.y - e.pos.y) < 2.2 && !(use && walled(this.g, e, to as Entity))) return t.done(true)
       if (wait > 0) { wait -= dt; return }
       if (!trip || trip.done) {
         if (trip) { if (trip.ok || (this.legs.short && d < near + 1.6)) { const up = _v.y - e.pos.y; return to instanceof Entity || Math.abs(up) < 3 ? t.done(true) : t.done(false, `it stands ${up > 0 ? 'under' : 'over'} it, ${Math.abs(up).toFixed(1)} m too ${up > 0 ? 'low' : 'high'}, and there is no way ${up > 0 ? 'up' : 'down'}`) } if (d < best - 1) { best = d; tries = 0 } if (tries === 0 && !this.ai.nav.reachable(e, to, { as: e, jump: this.legs.can.jump, drop: 7 }) && this.ai.nav.doors.some((q) => q.locked())) { const why = this.why(to); if (/locked/.test(why)) return t.done(false, why) } if (++tries > 4) return use && d < (use.o.r ?? 2.2) && !walled(this.g, e, to as Entity) ? t.done(true) /* it stands or lies where a hand reaches it */ : t.done(false, `there is no way on. It got as far as ${this.at()}, ${d.toFixed(1)} m short`); wait = 0.5 }
@@ -161,11 +161,28 @@ export class Autopilot {
   private see(dt: number) { this.turnT -= dt; if (this.g.inputs.usesLook) this.turnTo(undefined, 0.06, dt) }
   /** @internal */ hold(list: string[]) { if (list.join() !== this.hands.join()) { this.hands = list; this.player.input.set({ hold: list }) } }
   private tap(a: string) { this.player.input.set({ press: [a] }) }
+  /** The way along the roads that it drives, for where it was found and when; how long the car has stood although it should go, and how long it still backs out of there. */ private wheel: { way?: Vector3[]; to: Vector3; at: number; still: number; back: number } = { to: new Vector3(Infinity), at: -1e9, still: 0, back: 0 }
+  /** Where to steer on the way to p, along the roads if there are any, and how fast one may be there before the next bend. */
+  private ahead(e: any, p: Vector3): { at: Vector3; most: number } {
+    const g = this.g, W = this.wheel, v = Math.hypot(e.vel.x, e.vel.z); if (e.kind === 'boat' || !g.roads.any(3)) return { at: p, most: Infinity }
+    if (W.to.distanceToSquared(p) > 36 || g.time - W.at > 3 || g.time < W.at) { W.to.copy(p); W.at = g.time; W.way = g.roads.route(e.pos, p, { wide: 3, yaw: e.yaw }) } const way = W.way; if (!way) return { at: p, most: Infinity }
+    let near = 0, u = 0, least = Infinity; for (let i = 0; i + 1 < way.length; i++) { const a = way[i], b = way[i + 1], x = b.x - a.x, z = b.z - a.z, k = clamp(((e.pos.x - a.x) * x + (e.pos.z - a.z) * z) / Math.max(1e-6, x * x + z * z)), d = Math.hypot(a.x + x * k - e.pos.x, a.z + z * k - e.pos.z); if (d < least) { least = d; near = i; u = k } }
+    if (least > 14) W.at = -1e9 // it has left the way: another one
+    const at = way[near].clone().lerp(way[near + 1], u), out = new Vector3(); let left = 7 + v * 0.5, gone = 0, most = Infinity, set = false, i = near + 1, from = at.clone()
+    for (; i < way.length && (!set || gone < 6 + v * v / 26); i++) {
+      const d = Math.hypot(way[i].x - from.x, way[i].z - from.z); if (!set && d >= left) { out.copy(from).lerp(way[i], left / Math.max(d, 1e-6)); set = true } left -= d; gone += d
+      // The sharper the road bends within some metres, the slower.
+      const b = way[Math.min(way.length - 1, i + 2)], a = way[Math.max(0, i - 2)], c = way[i], x0 = c.x - a.x, z0 = c.z - a.z, x1 = b.x - c.x, z1 = b.z - c.z, l = Math.hypot(x0, z0) * Math.hypot(x1, z1); if (l > 1) { const turn = Math.acos(clamp((x0 * x1 + z0 * z1) / l, -1, 1)); if (turn > 0.25) most = Math.min(most, Math.max(5.5, 15 - turn * 7) + gone * 0.45) } from = way[i]
+    } return { at: set ? out : p, most }
+  }
   /** Cars and boats: steers with the wheel. */
   private driving(e: any, to: Place): boolean {
-    if (typeof e.drive !== 'function') return false; if (e.flies && !(e.kind === 'plane' && e.grounded)) { e._buttons(to instanceof Entity ? to : toVec(to, _v, () => e.pos.y), false, this.skill, 1 / 60); return true } const p = toVec(to, _v), i = this.player.input, a = Math.atan2(p.x - e.pos.x, p.z - e.pos.z) - e.yaw, off = Math.atan2(Math.sin(a), Math.cos(a)), d = e.dist(p), back = Math.abs(off) > 2 && d < 14
-    const steer = clamp(-off * 2, -1, 1), slow = d < 12 && Math.hypot(e.vel.x, e.vel.z) > Math.max(5, d)
-    const go = back ? this.first('brake') : slow ? undefined : this.first('gas'); i.set({ move: [back ? -steer : steer, back ? -1 : slow ? 0 : 1], hold: go ? [go] : [] }); return true
+    if (typeof e.drive !== 'function') return false; if (e.flies && !(e.kind === 'plane' && e.grounded)) { e._buttons(to instanceof Entity ? to : toVec(to, _v, () => e.pos.y), false, this.skill, 1 / 60); return true } const p = toVec(to, _v), i = this.player.input, W = this.wheel, { at, most: bend } = this.ahead(e, p), v = Math.hypot(e.vel.x, e.vel.z), a = Math.atan2(at.x - e.pos.x, at.z - e.pos.z) - e.yaw, off = Math.atan2(Math.sin(a), Math.cos(a)), d = e.dist(p)
+    // At full speed whoever turns in late goes round and round the place: only so fast that the circle it drives still leads there.
+    const side = Math.min(Math.abs(off), Math.PI / 2), most = side > 0.35 ? Math.min(bend, Math.max(4, 0.35 * (e.tune?.turn ?? 1) * Math.hypot(at.x - e.pos.x, at.z - e.pos.z) / Math.sin(side))) : bend
+    // Whoever stands although he should go has run into something: back, and round it. Backwards the nose turns towards where it wants to go, and once it does so, on.
+    W.still = v < 0.7 && W.back <= 0 ? W.still + 1 / 60 : 0; if (W.still > 1.2) { W.still = 0; W.back = side > 1 ? 2.8 : 1.1 } else if (W.back > 1.1 && W.back < 2.1 && side < 0.9) W.back = 0; else W.back -= 1 / 60; const back = Math.abs(off) > 2 && d < 14 || W.back > 0, steer = clamp(-off * 2, -1, 1), slow = d < 6 + v * v / 13 && v > Math.max(4.5, d * 0.6) || v > most, hard = v > most + 3
+    const go = back || hard ? this.first('brake') : slow ? undefined : this.first('gas'); i.set({ move: [back ? -steer : steer, back || hard ? -1 : slow ? 0 : 1], hold: go ? [go] : [] }); return true
   }
   /** One step of fighting somebody, with whatever the game's controls offer. */
   fight(T: any, dt: number) {
