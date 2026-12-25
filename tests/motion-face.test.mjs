@@ -70,9 +70,10 @@ test('what games call answers as ever: moves and their options, promises, standi
     g.state.log.length = 0; h.hurt(500); must(!h.alive && h.doing === 'dead' && g.state.log.join() === 'hurt,death', 'dies: ' + g.state.log); await T(60); F(); must(joint('head').y < 1, 'and lies: ' + joint('head').y); STICK(0, 1); const lay = h.pos.clone(); await T(20); must(h.pos.distanceTo(lay) < 0.05, 'without going'); h.revive(40); await T(40); F(); must(h.alive && h.hp === 40 && joint('head').y > 1.3, 'comes back'); STICK(0, 0)`)
   await clean(s)
 })
-test('who hunts under the ceiling hangs there by the rules, as a shot at it asks: as high without a single picture', async () => {
-  const s = await play(LAWN() + `g.box({ pos: [0, 5, 8], size: [8, 0.4, 8] }); g.state.c = g.character('real_crawler', { pos: [0, 8], hp: 60, tag: 'enemy' })`, { config: CONTROLS })
-  await tried(s, `const c = g.state.c, up = async (drawn) => { c.cling(); const way = []; for (let i = 0; i < 80; i++) { await T(1); if (drawn) F(); way.push(c.nerves.clung) } c.cling(false); for (let i = 0; i < 70; i++) { await T(1); if (drawn) F(); way.push(c.nerves.clung) } return way }; await T(20); F(); const dry = await up(false), drawn = await up(true); must(dry[79] > 4, 'it hangs at ' + dry[79]); must(dry.at(-1) === 0, 'and comes down: ' + dry.at(-1)); must(dry.join() === drawn.join(), 'the same with pictures')`)
+test('who hunts under the ceiling hangs there by the rules, as a shot at it asks, and comes down by them: the same without a single picture', async () => {
+  const s = await play(LAWN() + `g.box({ pos: [0, 5, 8], size: [8, 0.4, 8] }); g.state.c = g.character('real_crawler', { pos: [0, 8], hp: 60, tag: 'enemy' })`, { config: `${CONTROLS}, assets: ['fours_lunge']` })
+  await tried(s, `const c = g.state.c, go = async (n, drawn, way) => { for (let i = 0; i < n; i++) { await T(1); if (drawn) F(); way.push([c.nerves.clung, c.busy]) } }, up = async (drawn) => { const way = []; c.cling(); await go(80, drawn, way); c.cling(false); await go(150, drawn, way); return way }; await T(20); F(); const dry = await up(false), drawn = await up(true)
+    must(dry[79][0] > 4, 'it hangs at ' + dry[79][0]); must(dry.at(-1)[0] === 0 && !dry.at(-1)[1], 'and stands again: ' + dry.at(-1)); must(dry.some((x) => x[1]), 'it lands with a move of its own'); must(JSON.stringify(dry) === JSON.stringify(drawn), 'the same with pictures')`)
   await clean(s)
 })
 test('a game may drive the skeleton of a model of its own with our tables', async () => {
