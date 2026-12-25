@@ -104,13 +104,13 @@ test('a replay reaches back to the moment it is asked for, and shows who is play
   await s.run(7); const [c, d] = await show({ at: 1, seconds: 2.5 }); assert.ok(c > 2.3 && c < 2.7 && d < 0.2, `from ${c} to ${d} s ago`); assert.deepEqual(await s.errors(true), []); await s.run(7); await show({ at: 9, seconds: 2 }); assert.match((await s.errors(true)).join(), /no longer written down[\s\S]*keep\(11\)/); await s.close()
 })
 
-test('the clouds of the second round wear the shader of the first', async () => {
+test('the shaders of clouds are there before anybody is out, and the second round wears the same', async () => {
   const s = await play(MATCH('replay: false,', STILL), { config: CONFIG, tool: { seed: 5 } }); await s.run(3)
   const r = await s.eval(async (g) => {
     const m = g.state.m, coats = () => g.render.gpu.names().filter((n) => n === 'vehicle').length, out = [], over = async () => { const l = g.players.map((p) => p.entity); l[2].die(); l[3].die(); await __geco.run(1.6); __geco.draw(); out.push([m.spirits.size, `${coats()}`]); l[1].die() }
-    await over(); const n = m.n; for (let i = 0; i < 40 && (m.n === n || !m.running); i++) await __geco.run(0.5); out.push([m.spirits.size]); await over(); return out
+    const made = `${coats()}`; await over(); const n = m.n; for (let i = 0; i < 40 && (m.n === n || !m.running); i++) await __geco.run(0.5); out.push([m.spirits.size]); await over(); out.push(made); return out
   })
-  assert.equal(r[0][0], 2); assert.equal(r[1][0], 0); assert.equal(r[2][0], 2); assert.ok(r[0][1]); assert.equal(r[2][1], r[0][1]); await s.close()
+  assert.equal(r[0][0], 2); assert.equal(r[1][0], 0); assert.equal(r[2][0], 2); assert.notEqual(r[3], '0'); assert.equal(r[0][1], r[3]); assert.equal(r[2][1], r[3]); await s.close()
 })
 test('another arena is looked at before its first round, the same one is not', async () => {
   const s = await play(`g.cylinder({ pos: [0, -1, 0], r: 7, h: 2, mat: '#e9c9a4' }); g.cylinder({ pos: [60, -1, 0], r: 5, h: 2, mat: '#a4c9e9' }); const shots = g.state.shots = [], m = g.state.m = g.match({ to: 9, countdown: 0.5, replay: false, gentle: false, round(n, m) { const x = n > 2 ? 60 : 0; m.place([[x - 3, 0], [x + 3, 0]], (p, at) => g.box({ pos: [at.x ?? at[0], 0.5, at.z ?? at[1]], size: 1, body: 'dynamic', hp: 10 })); g.camera.follow(g.players.map((p) => p.entity), 'group') } })

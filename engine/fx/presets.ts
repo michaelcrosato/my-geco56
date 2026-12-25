@@ -22,7 +22,7 @@ const dustOf = (color: string, a: number): L => ({ sprite: 'wisp', count: 4, go:
 const dropsOf = (color: string, stain: string, count: number, size = 0.014): L => ({ sprite: 'drop', count, turn: 'along', stretch: 0.012, tall: 1.4, go: 'dir', spread: 1.3, speed: [0.8, 3.4], lift: [0.1, 1.3], gravity: 17, drag: 0.6, life: [0.8, 1.4], size, vary: 0.6, color, alpha: 1, land: { decal: 'splat', size: size * 16, vary: 0.8, life: [40, 60], color: stain, alpha: [[0, 0.95], [0.9, 0.85], [1, 0]] } })
 const chipsOf = (mesh: 'splinter' | 'rock', count: number, size: number, color: string[]): L => ({ mesh, count, size, vary: 0.8, color, go: 'dir', spread: 1.5, speed: [1, 4.4], life: [14, 22] })
 const grainsOf = (color: string, count: number, power?: number): L => ({ sprite: 'dot', count, go: 'dir', spread: 1.6, speed: [0.8, 3.6], gravity: 9, drag: 1.2, life: [0.35, 0.9], size: 0.012, vary: 0.6, color, alpha: [[0, 0.9], [0.7, 0.7], [1, 0]], ...(power ? { power } : {}) })
-const scorch = (size: number, seconds = 14): L => ({ decal: 'scorch', size: [size * 0.75, size], life: seconds, alpha: [[0, 0], [0.01, 0.9], [0.7, 0.8], [1, 0]], color: '#0d0b0a', keep: true })
+const scorch = (size: number, seconds = 14): L => ({ decal: 'scorch', size: [size * 0.75, size], life: seconds, alpha: [[0, 0], [0.01, 0.9], [0.7, 0.8], [1, 0]], color: '#4d4842', keep: true })
 const FADE: FxCurve = [[0, 0], [0.12, 1], [0.6, 1], [1, 0]]
 const SMOKE = ['#453b37', '#6b625d', '#8a837f'], FIRE = { core: '#ffbe3c', deep: '#f2380a' }, HOT = ['#ffa83a', '#ff6a14', '#ff2f06'], PARTY = ['#ff4d6d', '#ffd23f', '#3ddc97', '#4cc9f0', '#b27bff', '#ff8c42']
 /** Fire that turns into smoke. */

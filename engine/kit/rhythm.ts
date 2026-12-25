@@ -185,7 +185,7 @@ export class Round {
       // Somebody who leaves an online game is replaced by the computer, and the computer by somebody who comes.
       const p = g.players[i]; if (p?.bot && !this.ghosts[i]) { this.ghosts[i] = new Ghost(T, this.o.skill ?? SKILL[this.level], g.rng, t); this.stand[i] = true } else if (p && !p.bot && this.stand[i]) { this.ghosts[i] = undefined; this.stand[i] = false }
       const ghost = this.ghosts[i]; if (ghost) ghost.tick(t); else if (p) for (let l = 0; l < this.lanes; l++) { const a = `lane${l + 1}`, I = p.input; if (I.pressed(a)) T.press(l, Hands.time(p, l, t)); else if (I.released(a)) T.release(l, Hands.time(p, l, t)) }
-      if (!ghost && p?.input.pressed('power')) this.use(i); T.tick(t, dt, online ? 0.22 : g.tool.hold ? 0 : 0.03)
+      if (!ghost && g.inputs.index.has('power') && p?.input.pressed('power')) this.use(i); T.tick(t, dt, online ? 0.22 : g.tool.hold ? 0 : 0.03)
     })
     if (p2(this.tracks) && this.together) { /* two on one song stand and fall together */ const h = (this.tracks[0].health + this.tracks[1].health) / 2; for (const x of this.tracks) x.health += (h - x.health) * dt }
     if (t < end) return; if (this.practice || this.demo) { this.time = this.from - (this.demo ? 0 : 2 * this.spb); for (const T of this.tracks) { for (const n of T.notes) { n.state = 0; n.paid = 0; n.how = undefined } T.skip(this.from) } this.ghosts = this.ghosts.map((x, i) => x && new Ghost(this.tracks[i], this.demo ? 0.97 : this.o.skill ?? SKILL[this.level], g.rng)); if (this.ear.live) this.sync(0.05); return } this.finish()
