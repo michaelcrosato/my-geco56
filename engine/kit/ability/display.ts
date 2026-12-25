@@ -39,7 +39,7 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 
 export class Display {
   private rows = new Map<Player, Row>(); private sights = new Map<Caster, Sight>(); private winds = new Map<Caster, Wind>(); private bunches = new Map<string, Bunch>(); private asks = new Map<Caster, Hud>()
-  /** Was it there when somebody looked last? */ private there = new WeakMap<PlayerAbility, boolean>(); private faces = new Map<string, string | undefined>(); private sounds = new Map<number, RecipeOptions>(); private now = 0; private no = -9; private why = ''; private known = new Map<string, number>(); /** The light on a mark has its shader before somebody aims. */ private ready = false
+  /** Was it there when somebody looked last? */ private there = new WeakMap<PlayerAbility, boolean>(); private faces = new Map<string, string | undefined>(); private sounds = new Map<number, RecipeOptions>(); private now = 0; private no = -9; private why = ''; private known = new Map<string, number>(); /** The light on a mark has its shader before somebody aims. */ private ready = false; /** Has anybody abilities in this scene? */ private used = false
   constructor(readonly g: Game, readonly casters: ReadonlySet<Caster>, /** Those that somebody can use just now. */ readonly live: (p: Player) => Caster | undefined) {}
   private word(k: keyof typeof WORDS): string { return (this.g.ui.shell.o.words as Record<string, string> | undefined)?.[k] ?? WORDS[k] }
   /** Several people at one picture, where everybody has a colour. */ private get many() { return this.g.players.filter((p) => !p.bot).length > 1 }
@@ -48,13 +48,15 @@ export class Display {
 
   /** Somebody has got abilities, or more of them: the buttons under the thumbs change with it. */
   given(c: Caster) {
-    this.off(c.p); this.skills(); if (c.mine && !this.ready && [...c.list.values()].some((a) => a.o.aim)) { this.ready = true; void this.g.prepare(() => veil(new Color(), { value: 0 })) } if (c.mine) for (const { name, o: { text, label, icon } } of c.list.values()) if (text) { const a = this.g.inputs.actions.find((x) => x.name === name)!; this.g.ui.lore.set(`ability:${name}`, { title: label ?? a.label, text, icon: icon ?? a.icon }) }
+    this.used = true; this.off(c.p); this.skills(); if (c.mine && !this.ready && [...c.list.values()].some((a) => a.o.aim)) { this.ready = true; void this.g.prepare(() => veil(new Color(), { value: 0 })) } if (c.mine) for (const { name, o: { text, label, icon } } of c.list.values()) if (text) { const a = this.g.inputs.actions.find((x) => x.name === name)!; this.g.ui.lore.set(`ability:${name}`, { title: label ?? a.label, text, icon: icon ?? a.icon }) }
   }
   private skills() { const all = new Set<string>(); for (const c of this.casters) if (c.mine) for (const a of c.list.keys()) all.add(a); this.g.inputs.devices.skills(all) }
-  clear() { for (const p of [...this.rows.keys()]) this.off(p); for (const s of this.sights.values()) this.fade(s); this.sights.clear(); for (const w of this.winds.values()) this.let(w); this.winds.clear(); this.bunches.clear(); this.asks.clear(); this.skills() }
+  clear() { for (const p of [...this.rows.keys()]) this.off(p); for (const s of this.sights.values()) this.fade(s); this.sights.clear(); for (const w of this.winds.values()) this.let(w); this.winds.clear(); this.bunches.clear(); this.asks.clear(); this.used = false; this.skills() }
   frame(dt: number) {
-    if (!this.g.hud) return; this.now += dt; for (const r of this.g.render.rigs) r.three.updateMatrixWorld() // words over things go by where the camera is now
-    if (this.casters.size && !this.g.demo) for (const p of this.g.players) if (p.local && !p.bot) this.buttons(p, this.live(p)); for (const c of this.casters) { if (c.mine) this.asking(c); this.sight(c, dt); this.wind(c, dt) } this.powers()
+    if (!this.g.hud || !this.used && !bearers.size && !this.bunches.size) return; this.now += dt; for (const r of this.g.render.rigs) r.three.updateMatrixWorld() // words over things go by where the camera is now
+    if (this.used && !this.g.demo) for (const p of this.g.players) if (p.local && !p.bot) this.buttons(p, this.live(p))
+    // Also for whoever has just been taken out of the world: what they aimed at goes with them.
+    for (const c of new Set([...this.casters, ...this.sights.keys(), ...this.winds.keys(), ...this.asks.keys()])) { if (c.mine) this.asking(c); this.sight(c, dt); this.wind(c, dt) } this.powers()
   }
 
   // ---- the buttons ----

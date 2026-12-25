@@ -179,7 +179,7 @@ export const abilityPlugin: Plugin = {
     }, { of, wish: (p: Player, skill: number) => { const c = casterOf(p); if (c && !c.now && !g.over) for (const a of c.list.values()) { const w = wish(c, a, against(c), skill); if (w) return { name: a.name, ...w } } } }) as Abilities
     g.aim = (o = {}) => {
       check(o, 'AimAskOptions', 'g.aim'); const p = o.player ?? g.player; if (g.demo) return Promise.resolve(null); const aim = new Aiming(g, p, o, undefined, 'g.aim'); if (p.bot) return Promise.resolve(aim.begin().ok ? aim.at.clone() : null)
-      const c = casterOf(p) ?? give(p); c.stop(); return new Promise((done) => { c.ask = { o, done }; c.mark(aim) })
+      const c = casterOf(p) ?? give(p); c.stop(); display(g).given(c); return new Promise((done) => { c.ask = { o, done }; c.mark(aim) })
     }
   },
   sceneStart(g) {
