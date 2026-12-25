@@ -12,7 +12,7 @@ export type Mat = keyof typeof MAT
 export const matOf = (m: Mat): MaterialOptions => { const { sound: _, ...o } = MAT[m] as MaterialOptions & { sound: string }; return o }
 
 export type V3 = readonly [number, number, number]
-export interface BlockOptions { /** Turned to the left, and tipped so that its far end (+Z) is lower. */ turn?: number; tip?: number; /** Metres its edges are rounded. */ round?: number; /** Only to be seen. */ air?: boolean }
+export interface BlockOptions { /** Turned to the left, and tipped so that its far end (+Z) is lower. */ turn?: number; tip?: number; /** Metres its edges are rounded: 0.02 if not said. Weak phones leave out what is less than 0.05. */ round?: number; /** Only to be seen. */ air?: boolean }
 interface Heap { shapes: THREE.BufferGeometry[]; bodies: { handle: number }[] }
 type Surface = Mat | THREE.Material
 /** A copy of a shape with plain numbers, every corner by itself, and only what is asked for. */
@@ -24,8 +24,8 @@ export class Mason {
   constructor(readonly g: Game) {}
   /** A block, by its middle and its size. */
   block(mat: Mat, [x, y, z]: V3, [w, h, d]: V3, o: BlockOptions = {}) {
-    const turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(o.tip ?? 0, o.turn ?? 0, 0, 'YXZ')), R = this.g.physics.R, heap = this.heap(mat)
-    heap.shapes.push(boxGeometry(w, h, d, o.round ?? 0.02, this.g.mat(matOf(mat)).userData.tile).applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), turn, new THREE.Vector3(1, 1, 1))))
+    const fine = o.round ?? 0.02, round = fine < 0.05 && this.g.render.quality.name === 'low' ? 0 : fine, turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(o.tip ?? 0, o.turn ?? 0, 0, 'YXZ')), R = this.g.physics.R, heap = this.heap(mat)
+    heap.shapes.push(boxGeometry(w, h, d, round, this.g.mat(matOf(mat)).userData.tile).applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), turn, new THREE.Vector3(1, 1, 1))))
     if (!o.air) heap.bodies.push(this.g.physics.addWorld(R.ColliderDesc.cuboid(w / 2, h / 2, d / 2).setTranslation(x, y, z).setRotation(turn))); return this
   }
   /** An outline of x and y, pulled out to a depth along z: ramps, gables. It stands with its middle at a place, turned to the left. */
