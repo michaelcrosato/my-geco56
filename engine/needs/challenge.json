@@ -1,0 +1,10 @@
+{ "words": {
+  ":challenges": ["icon:timer", "icon:list"],
+  ":challenges+aim": ["icon:crosshair"], ":challenges+balance": ["icon:person_simple_tai_chi"], ":challenges+block": ["icon:shield"], ":challenges+build": ["icon:build"],
+  ":challenges+catch": ["icon:net"], ":challenges+climb": ["icon:mountain_climbing"], ":challenges+collect": ["icon:basket"], ":challenges+defeat": ["icon:crossed_swords"],
+  ":challenges+defend": ["icon:castle"], ":challenges+destroy": ["icon:bomb"], ":challenges+dodge": ["icon:dodge"], ":challenges+drift": ["icon:drift"], ":challenges+escape": ["icon:escape"],
+  ":challenges+find": ["icon:magnifying_glass"], ":challenges+fly": ["icon:wings"], ":challenges+hide": ["icon:eye_slash"], ":challenges+hit": ["icon:fist"],
+  ":challenges+jump": ["icon:jump_across"], ":challenges+land": ["icon:parachute"], ":challenges+park": ["icon:car"], ":challenges+race": ["icon:flag_checkered"],
+  ":challenges+reach": ["icon:flag"], ":challenges+score": ["icon:star"], ":challenges+shoot": ["icon:target"], ":challenges+sneak": ["icon:footprints"], ":challenges+solve": ["icon:puzzle_piece"],
+  ":challenges+steer": ["icon:steering_wheel"], ":challenges+stop": ["icon:hand_palm"], ":challenges+survive": ["icon:heartbeat"], ":challenges+throw": ["icon:throw"]
+} }

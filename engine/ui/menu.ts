@@ -71,7 +71,7 @@ export interface MenuOptions {
   veil?: number
 }
 export type Item = Omit<MenuItemOptions, 'text' | 'note' | 'locked'> & { label: string; text?: any; note?: any; locked?: any }
-type LevelItem = Omit<Item, 'id'> & { id: any; num?: number; stars?: number; done?: boolean; /** Records kept for it. */ best?: string; /** Short rows: what, how much. */ facts?: [string, string][] }
+export type LevelItem = Omit<Item, 'id'> & { id: any; num?: number; stars?: number; done?: boolean; /** Records kept for it. */ best?: string; /** Short rows: what, how much. */ facts?: [string, string][]; /** Ticked off. */ met?: boolean; /** Heading over this one and those after it. */ group?: string }
 interface Show extends Omit<MenuOptions, 'items'> { items: LevelItem[]; level?: boolean; at?: any; /** Stays open after a choice when it returns true, and shows what items() says now. */ stay?: (id: string) => boolean; again?: () => LevelItem[]; purse?: () => number | undefined }
 
 export class MenuBox {
@@ -129,7 +129,7 @@ export class MenuBox {
     const go = !o.live && !o.player && !S.online && !g.demo && g.config.waits !== false ? ui.hold() : undefined; let open = true
     const close = (id: string | null | undefined) => { if (!open) return; open = false; unfit?.(); for (const s of shots) s.stop(); ui.nav.close(layer); under?.classList.remove('ui-under'); go?.(); el.classList.add('ui-out'); ui.later(0.16, () => el.remove()); if (id !== undefined) then(id) }
     o.items.forEach((it: LevelItem, i) => {
-      const dear = o.money !== undefined && (it.cost ?? 0) > o.money, off = !!it.locked || dear
+      if (it.group) box.appendChild(div('ui-group', esc(it.group))); const dear = o.money !== undefined && (it.cost ?? 0) > o.money, off = !!it.locked || dear
       const b = plain ? S.button(it.label, undefined, () => {}, i ? '' : 'ui-lead') : this.card(it, o, dear, shots); b.dataset.f = ''; b.dataset.id = it.id; b.style.setProperty('--i', String(Math.min(i, 12))); b.classList.toggle('ui-off', off); b.addEventListener('pick', () => { if (o.stay?.(it.id)) redo(); else close(it.id) }); box.appendChild(b)
     })
     // After buying or putting on, only what has changed is written again: the previews go on turning.
@@ -164,7 +164,7 @@ export class MenuBox {
   /** All of a card but its picture. */
   private words(it: LevelItem, o: Show, dear: boolean) {
     const { ui } = this, stars = it.stars !== undefined && it.done ? `<div class="ui-rank">${[0, 1, 2].map((i) => `<span class="${i < it.stars! ? '' : 'ui-no'}">${ui.icon('star')}</span>`).join('')}</div>` : ''
-    return div('ui-say', `<b ${it.label ? '' : 'class="ui-hide"'}>${esc(it.label)}${it.note ? ` <small>${esc(it.note)}</small>` : ''}</b>${it.best ? `<span class="ui-best">${ui.rich(it.best)}</span>` : ''}${typeof it.locked === 'string' ? `<p class="ui-why">${ui.rich(it.locked)}</p>` : it.text ? `<p>${ui.rich(it.text)}</p>` : ''}${it.facts?.length ? `<dl class="ui-facts">${it.facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${ui.rich(v)}</dd></div>`).join('')}</dl>` : ''}${bars(it.stats)}${it.cost !== undefined ? `<span class="ui-cost ${dear ? 'ui-dear' : ''}">${ui.icon(o.coin ?? 'coin')}${it.cost.toLocaleString('en')}</span>` : ''}${stars}${it.locked ? `<span class="ui-bolt">${ui.icon('lock')}</span>` : it.note === ui.shell.word('using') ? `<span class="ui-bolt">${ui.icon('check')}</span>` : ''}`)
+    return div('ui-say', `<b ${it.label ? '' : 'class="ui-hide"'}>${esc(it.label)}${it.note ? ` <small>${esc(it.note)}</small>` : ''}</b>${it.best ? `<span class="ui-best">${ui.rich(it.best)}</span>` : ''}${typeof it.locked === 'string' ? `<p class="ui-why">${ui.rich(it.locked)}</p>` : it.text ? `<p>${ui.rich(it.text)}</p>` : ''}${it.facts?.length ? `<dl class="ui-facts">${it.facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${ui.rich(v)}</dd></div>`).join('')}</dl>` : ''}${bars(it.stats)}${it.cost !== undefined ? `<span class="ui-cost ${dear ? 'ui-dear' : ''}">${ui.icon(o.coin ?? 'coin')}${it.cost.toLocaleString('en')}</span>` : ''}${stars}${it.locked ? `<span class="ui-bolt">${ui.icon('lock')}</span>` : it.met || it.note === ui.shell.word('using') ? `<span class="ui-bolt ${it.met ? 'ui-met' : ''}">${ui.icon('check')}</span>` : ''}`)
   }
 
   /** @internal a seat and the strip of faces, for the lobby of the net module */

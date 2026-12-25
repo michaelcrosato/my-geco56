@@ -1,4 +1,4 @@
-import { game, type Built, type Game } from 'geco'
+import { game, hook, type Built, type Game } from 'geco'
 import { HERO, KINGDOMS, TOWERS, TRAIN, type Kingdom } from './data'
 import { workshop } from './models'
 import { purses, towers } from './towers'
@@ -55,13 +55,12 @@ function siege(g: Game, K: Kingdom, tune0: any = {}) {
   void board
 }
 import { FOES } from './data'
+const HOME = { name: 'home', surface: 's.glow += s.albedo * vec3f(0.2, 0.17, 0.14);' }
 /** By night the towers glow a little, as if somebody were at home. */
 function lanterns(g: Game) {
   const lit = new Map<any, any>(), ours = new Set<any>()
   const glow = (from: any) => {
-    const m = from.clone(), before = from.onBeforeCompile, key = from.customProgramCacheKey; ours.add(m)
-    m.onBeforeCompile = (s: any, r: any) => { before?.call(m, s, r); s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * vec3( 0.2, 0.17, 0.14 );') }
-    m.customProgramCacheKey = () => `${key?.call(from) ?? ''}/home`; return m
+    const m = hook(from.clone(), HOME) as any; ours.add(m); return m
   }
   g.on('build', (b: Built) => { b.body3?.traverse((o: any) => { if (!o.isMesh || Array.isArray(o.material) || !o.material.isMeshStandardMaterial || ours.has(o.material)) return; if (!lit.has(o.material)) lit.set(o.material, glow(o.material)); o.material = lit.get(o.material) }) })
 }

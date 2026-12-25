@@ -194,8 +194,8 @@ export class Ui {
   hold(): () => void { const { g, holds } = this, me = {}; if (!holds.size) this.halted = g.paused; holds.add(me); g.paused = true; return () => { if (holds.delete(me) && !holds.size) g.paused = this.halted } }
   /** @internal how many of them are questions: the world stands still for them, but who speaks is heard and moves the lips */ asks = 0
   /** @internal */ get asking() { return this.asks > 0 && this.holds.size === this.asks }
-  /** Does the world wait while somebody reads or answers? For one person alone, unless the game says no. */
-  waits(o: { live?: boolean; player?: Player } = {}) { const { g } = this; return !(o.live ?? g.config.waits === false) && !g.demo && !(g as any).filming && !g.attract?.now && !this.shell.online && !(g.net?.status && g.net.status !== 'off') && g.players.filter((p) => !p.bot).length < 2 }
+  /** Does the world wait while somebody reads or answers? For one person alone, unless the game says no, and not against the clock of a challenge. */
+  waits(o: { live?: boolean; player?: Player } = {}) { const { g } = this; return !(o.live ?? g.config.waits === false) && !g.demo && !(g as any).filming && !g.attract?.now && !g.challenge && !this.shell.online && !(g.net?.status && g.net.status !== 'off') && g.players.filter((p) => !p.bot).length < 2 }
   /** Stops the game for a question. */
   ask(): () => void { const go = this.hold(); this.asks++; let on = true; return () => { if (on) { on = false; this.asks--; go() } } }
   /** @internal who stops the game just now */ readonly holds = new Set<object>(); private halted = false

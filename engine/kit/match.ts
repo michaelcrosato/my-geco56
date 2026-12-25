@@ -195,7 +195,7 @@ export class Match {
       this.hurled.clear(); footingOf(g).mend(); try { o.round(this.n, this) } catch (e) { report(e, `round ${this.n} of g.match`) } this.hold(true); g.emit('round', this.n); this.arena.survey(); this.ins = new Set(this.left); this.guests?.begin(); this.board(); this.portraits()
       // Bets that came true, and whoever stood out longest, begin with a little luck.
       for (const p of this.lucky) if (p.entity) { p.entity.safe = Math.max(p.entity.safe, 6); g.fx?.('levelup', p.entity) } this.lucky.clear()
-      const c = o.countdown ?? 3
+      const c = g.challenge ? 0 : o.countdown ?? 3
       if (c > 0) {
         const name = typeof o.label === 'function' ? o.label(this.n) : undefined, [title, text] = Array.isArray(name) ? name : [name, ''], what = `${typeof o.label === 'string' ? o.label : 'Round'} ${this.n}${o.rounds ? ` of ${o.rounds}` : ''}`, stake = this.stake(to) ?? ''
         const A = this.arena, news = this.n === 1 || !!title && title !== this.ground.title || Math.hypot(A.at.x - this.ground.x, A.at.z - this.ground.z) > 1.5 || Math.abs(A.r - this.ground.r) > 1.5; this.ground = { title, x: A.at.x, z: A.at.z, r: A.r }
@@ -208,6 +208,7 @@ export class Match {
       await g.until(() => this.ended); this.running = false; if (g.ui) g.ui.lane = false; this.outAt = g.time; this.hold(true); this.card(); this.arena.stop()
       const by = this.ended!.by; this.last = by; if (by) this.won.set(this.side(by), this.wins(by) + 1); for (const p of g.players) p.score = this.wins(p); for (const [p, s] of this.spirits) if (s.choice && s.choice === by) this.lucky.add(p); this.guests?.over(this.first, by); this.board(); g.emit('roundover', by, this.n)
       const best = Math.max(0, ...this.won.values()), over = o.rounds ? this.n >= o.rounds && [...this.won.values()].filter((v) => v === best).length < 2 : best >= to
+      if (over && g.challenge) { const w = [...g.players].sort((a, b) => this.wins(b) - this.wins(a))[0]; (g.players.some((p) => !p.bot && this.side(p) === this.side(w)) ? g.win : g.lose)(); return }
       const e: any = by?.entity; if (e?.alive) e.safe = 99; g.slowmo?.(0.3, 0.7); await g.wait((this.lost as { here: boolean } | undefined)?.here ? 0.95 : 0.5) /* whoever was struck down is still falling */; await this.again(over)
       // Whoever won with their last step over the edge is fetched back.
       if (e?.alive && this.strict && e.pos.y < this.arena.at.y - 0.6) this.fetch(e, this.spots.get(by!))

@@ -9,6 +9,7 @@ import { lines, openPlay, printProblems, stopped } from './session.mjs'
 import { change, faint, forget, light, sheets, stand } from './sheet.mjs'
 import { typecheck } from './typecheck.mjs'
 import { voiceSummary } from './voice.mjs'
+import { tryAll, verdict } from './dares.mjs'
 import { PLAY_SCREENS, TITLE_SCREENS } from './screens.mjs'
 import { codeFiles, hint, json, need, opening, pool, prepare, rel, shotsOf, tuned, typeErrors } from './run.mjs'
 import { bareCode, goals, grows, idleThings, lateThings, ownHands, playRounds, sounds } from './critic.mjs'
@@ -23,7 +24,8 @@ const OWN = ['device', 'seed', 'scene', 'params', 'tune', 'quality', 'limit']
 export async function test(args, flags) {
   const game = findGame(args[0]); await hint(); return runTests(game, testFiles(game), await prepare(game, { tests: testFiles(game) }), flags, args[1])
 }
-async function runTests(game, files, b, flags, only) {
+/** made hears which challenges the tests have cleared. */
+async function runTests(game, files, b, flags, only, made) {
   if (!files.length) throw new UsageError(`${game.name} has no tests.`, `Write ${rel(path.join(game.dir, 'tests', 'play.ts'))}:\n    import { test } from 'geco/test'\n    test('can be won', async (t, g) => { await t.goTo('exit'); t.expect(g.won) })\n  Methods: ./geco docs testing`)
   const file = path.join(shotsOf(game), 'test.jpg'); forget(file)
   const begin = (o = {}) => { const wrong = Object.keys(o).find((k) => !OWN.includes(k)); if (wrong) throw new UsageError(`A test has the option "${wrong}", which does not exist.`, `Options: ${OWN.join(', ')}. Example: test('…', fn, { device: 'phone' }).`); if (o.device && !DEVICES[o.device]) throw new UsageError(`A test asks for the device "${o.device}".`, `Use one of: ${Object.keys(DEVICES).join(', ')}.`); return need(b, { device: o.device ?? 'desktop', tool: { scene: o.scene ?? 'play', quality: o.quality ?? 'low', ...(o.seed !== undefined ? { seed: o.seed } : {}), ...(o.params ? { params: o.params } : {}), ...tuned(flags.tune, o.tune) } }) }
@@ -34,7 +36,7 @@ async function runTests(game, files, b, flags, only) {
   for (const t of list) t.helped = HELPED.test(t.src)
   let failed = 0; const told = new Set(), done = await pool(pick, async (t, i) => {
     const t1 = Date.now(), s = i === plain ? first : await begin(t.o); await s.page.evaluate(() => window.__gecoWatch()); const r = await s.pilot(`window.__gecoTests[${t.i}].fn`, { limit: +(flags.limit ?? t.o.limit ?? 150) }), time = await s.played(), problems = (await s.problems()).filter((p) => p.level === 'error')
-    if (r.error) await s.shoot('failed here'); const seen = s.dead ? undefined : await s.page.evaluate(() => window.__gecoSeen()).catch(() => undefined), x = { wins: t.helped ? [] : seen?.wins ?? [], ways: seen?.ways, t, r, time, problems, out: lines(r, s, 25), shots: s.shots.map((k) => ({ ...k, label: `${t.name}: ${k.label}` })), ms: Date.now() - t1 }; await s.close(); return x
+    if (r.error) await s.shoot('failed here'); const seen = s.dead ? undefined : await s.page.evaluate(() => window.__gecoSeen()).catch(() => undefined), x = { wins: t.helped ? [] : seen?.wins ?? [], dares: t.helped ? [] : seen?.dares ?? [], ways: seen?.ways, t, r, time, problems, out: lines(r, s, 25), shots: s.shots.map((k) => ({ ...k, label: `${t.name}: ${k.label}` })), ms: Date.now() - t1 }; await s.close(); return x
   }, ({ t, r, problems, time, out, ms }) => {
     const bad = r.error || problems.length; if (bad) failed++; console.log(`${bad ? 'FAIL' : 'ok  '} ${t.name}  (${time.toFixed(0)} s of play in ${(ms / 1000).toFixed(1)} s)`)
     const fresh = out.filter((l) => !told.has(l)); for (const l of out) told.add(l) // what several tests say is said once
@@ -42,6 +44,7 @@ async function runTests(game, files, b, flags, only) {
   })
   console.log(`${pick.length - failed} of ${pick.length} tests passed, ${done.reduce((a, d) => a + d.time, 0).toFixed(0)} s of play in ${((Date.now() - t0) / 1000).toFixed(0)} s.`)
   for (const n of [...easyStars(done.flatMap((d) => d.wins)), ...signs(done.map((d) => d.ways))]) console.log('note: ' + n)
+  if (made) for (const id of done.flatMap((d) => d.dares)) made.add(id)
   const shots = done.flatMap((d) => d.shots); for (const f of shots.length ? await sheets(shots, file) : []) console.log(rel(f)); return failed
 }
 const seconds = (t) => { const m = /(?:(\d+):)?(\d+(?:\.\d+)?)/.exec(t ?? ''); return m ? (+m[1] || 0) * 60 + +m[2] : 0 }, clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
@@ -98,7 +101,9 @@ export async function check(args, flags) {
     // Everything the display may hold at once, as it comes about sooner or later: what lies on what?
     const fill = () => s.page.evaluate((k) => window.__gecoCrowd(k ?? undefined), kinds)
     if (kinds !== null) { if (await fill() || (await step(`async (t) => { await t.start(${JSON.stringify(scene)}, ${JSON.stringify(params)}); await t.wait(1) }`), await fill())) { const a = await s.page.evaluate(() => window.__gecoAudit()); a.out = a.out.filter((x) => FULL.test(x)); audits.push([label, 'with everything on the display at once', { ...a, faint: [], stand: null }]); if (a.out.length) await s.shoot(`${label}: everything at once`) } }
-    const x = { shots: s.shots, problems: await s.problems(), played, seen }; await s.close(); return x
+    // One of its challenges, another one on every device.
+    const dares = await s.page.evaluate(() => (window.__geco.g.challenges?.list ?? []).map((c) => c.id)), dare = dares.length && dares[['desktop', 'phone', 'portrait'].indexOf(device) % dares.length]; if (dare) { await step(`async (t) => { await t.start('challenge', '${dare}'); await t.wait(1) }`); await s.shoot(`${label}, challenge ${dare}`); await audit(s, label, 'challenge') }
+    const x = { dares: dares.length, shots: s.shots, problems: await s.problems(), played, seen }; await s.close(); return x
   }
   const FULL = / lies on | is cut: | column of single words/, own = codeFiles(b).map((f) => fs.readFileSync(f, 'utf8')).join('\n'), kinds = /\bhud\b|\.(race|cup|match|siege|battle|encounter|rhythm|story|checkpoint|pickup|use)\s*\(/.test(own) ? undefined : /\.say\s*\(/.test(own) ? ['say'] : null // a game that draws a display of its own only shows what it uses
   /** Somebody who puts the phone down for a minute. */
@@ -108,7 +113,7 @@ export async function check(args, flags) {
   }
   // The computer goes first: a game that does not start there says so once, not three times.
   let begun; const ready = new Promise((r) => { begun = r }), one = visit(['desktop', [6, 14], 'computer'], begun); await Promise.race([ready, one])
-  const [idle, ...seenAll] = await Promise.all([one.then(lazy), one, ...[['phone', [5], 'phone'], ['portrait', [5, 14], 'upright phone']].map((v) => visit(v))]); for (const v of seenAll) { shots.push(...v.shots); all.push(...v.problems) } all.push(...idle.problems)
+  const dared = one.then((x) => x.dares ? tryAll(b, flags.seed ? { seed: flags.seed } : {}) : undefined), [idle, ...seenAll] = await Promise.all([one.then(lazy), one, ...[['phone', [5], 'phone'], ['portrait', [5, 14], 'upright phone']].map((v) => visit(v))]); for (const v of seenAll) { shots.push(...v.shots); all.push(...v.problems) } all.push(...idle.problems); const dares = await dared; if (dares) all.push(...dares.problems)
   const seen = new Set(); for (const [label, when, a] of audits) {
     for (const x of a.out) { const [what, fix] = x.split('|'); if (!seen.has(what)) { seen.add(what); note(`On the ${label} (${when}): ${what}`, fix) } }
     for (const x of a.faint.slice(0, 4)) if (!seen.has(x.text)) { seen.add(x.text); note(`On the ${label} (${when}): the text "${x.text}" can hardly be read, its contrast to what is behind it is ${x.contrast.toFixed(1)}.`, 'Use a lighter or darker colour, or put a panel behind it; 4.5 is comfortable.') }
@@ -138,7 +143,8 @@ export async function check(args, flags) {
   if (hands) console.log(`Played with real keys, mouse and fingers, because of ${hands.why}. In scripts: t.key('KeyJ'), t.pad(0), t.touch(x, y), t.click('…').`)
   console.log(rel(b.file)); console.log(`Played ${seenAll.reduce((a, v) => a + v.played, 0).toFixed(0)} s in all. On the computer: ${desk.entities} entities, ${desk.ms?.toFixed(2)} ms per step, ${desk.calls} draw calls, ${(desk.tris / 1000).toFixed(0)}k triangles; on a phone ${pocket.calls} and ${(pocket.tris / 1000).toFixed(0)}k.${slow.length ? ` Who does nothing for a minute ${slow.join(', ')}.` : ''}`); if (b.voice?.lines) console.log(voiceSummary(b.voice))
   for (const f of await sheets(shots, file)) console.log(`${rel(f)}   (look at it)`)
-  if (testing) { const t = await testing; if (t instanceof Error) throw t; if (await runTests(game, files, t, flags)) process.exitCode = 1 } else if (!game.html) console.log('No tests yet. Write one that plays the game through: ./geco docs testing')
+  const made = new Set(); if (testing) { const t = await testing; if (t instanceof Error) throw t; if (await runTests(game, files, t, flags, undefined, made)) process.exitCode = 1 } else if (!game.html) console.log('No tests yet. Write one that plays the game through: ./geco docs testing')
+  if (dares) { const v = verdict(dares, made); notes.push(...v.notes); console.log(v.line); for (const n of v.notes) console.log('note: ' + n) }
   if (errors || types.length) process.exitCode = 1
   console.log(`${process.exitCode ? 'NOT READY: correct the errors above.' : notes.length ? 'No errors. Consider the notes above.' : 'All good.'}  (${((Date.now() - t0) / 1000).toFixed(1)} s)`)
 }

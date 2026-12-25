@@ -15,6 +15,12 @@ game({
   controls: { dash: { label: 'Shove', touch: 'big' }, jump: true },
   players: { min: 1, max: 4, bots: true, online: true },
   menu: { picks: { animal: { label: 'Animal', items: KINDS.map((id) => ({ id, model: id })) } }, howto: '[dash] into the others to shove them off. [jump] over whatever comes along the floor. Whoever is out blows from a cloud.' },
+  challenges: [
+    { id: 'one-off', verb: 'hit', seconds: 15, goal: 'Shove somebody off the cake', bots: 3, score: (g) => g.state.match.knocks(g.player), tip: '[dash] into them near the edge' },
+    { id: 'stay-on', verb: 'balance', kind: 'hold', seconds: 10, goal: 'Stay on the cake', bots: 3 },
+    { id: 'last-one', verb: 'survive', seconds: 45, goal: 'Be the last one on the cake', bots: 3 },
+    { id: 'together', verb: 'defeat', seconds: 45, goal: 'Both of you: get the others off the cake', players: 2, bots: 2, target: 2, label: 'off', score: (g) => g.players.filter((p) => p.bot && !p.entity?.alive).length },
+  ],
   play(g) {
     g.sky({ time: 'afternoon' }); g.water({ level: 0 }); g.music({ style: 'funk' })
     // Rocks all round: whoever lands on one is just as out as in the water.
@@ -22,7 +28,7 @@ game({
     const lamp = g.light({ pos: [0, 15, 0], toward: [0, 5, 0], cone: 1.3, power: 3, range: 30, color: '#ffe6bd' })
     let floor: Floor
     const match = g.state.match = g.match({
-      to: 3, seconds: 50, label: (n) => { const a = ARENAS[(n - 1) % 3]; return [a.name, a.text] },
+      to: g.challenge ? 1 : 3, seconds: 50, label: (n) => { const a = ARENAS[(n - 1) % 3]; return [a.name, a.text] },
       round(n, m) {
         const a = ARENAS[(n - 1) % 3], d = a.floor.r! * 0.45; for (const e of [...g.all('floor'), ...g.all('hazard'), ...g.all('pickup')]) e.remove()
         g.sky.set({ time: a.time }, 1.5); lamp.enabled = a.time === 'night'; floor = g.floor(a.floor); const y = floor.pos.y; for (const [kind, o] of n > 3 ? a.dangers : a.dangers.slice(0, -1)) g.hazard(kind, o)

@@ -107,6 +107,12 @@ test('the night and the rays of the sun have their shaders before anybody sees t
   await s.run(1.5); await s.eval((g) => g.sky.set({ time: 'sunset', weather: 'clear' }, 0.5)); await s.run(1); await s.eval((g) => { const to = g.camera.three.position.clone().add(g.sky.now && g.render.sun.position.clone().multiplyScalar(50)); g.camera.look([0, 2, -6], to.toArray()) }); await s.run(0.2)
   assert.deepEqual(await s.eval((g) => g.render.info.late), [], 'the sun'); await s.eval((g) => g.sky.set({ time: 'midnight' }, 1)); await s.run(1.5); assert.deepEqual(await s.eval((g) => g.render.info.late), [], 'the night'); assert.deepEqual(await s.errors(true), []); await s.close()
 })
+test('a player gets a first draft of the clouds at once and the real picture in the first seconds; a tool gets that at once', async () => {
+  const code = `g.state.k = g.sky({ time: 14, weather: 'fair' }); g.plane({ size: 60 }); g.camera.look([0, 2, -6], [0, 1, 4])`, seen = (g) => { const k = g.state.k; return { draft: !!k.shown.draft, wide: k.bakery.clouds[k.slot].w, coming: !!k.coming } }, o = { blind: true, tool: { quality: 'high' } }
+  const t = await play(code, o); await t.run(0.1); assert.deepEqual(await t.eval(seen), { draft: false, wide: 2048, coming: false }); await t.close()
+  const s = await play(code, { ...o, live: true }); await s.page.waitForFunction(() => window.__geco?.ready); const at = await s.eval(seen); assert.deepEqual([at.draft, at.wide], [true, 1024])
+  await s.page.waitForFunction(() => { const k = __geco.g.state.k; return !k.shown.draft && !k.coming }, null, { timeout: 60000 }); assert.equal((await s.eval(seen)).wide, 2048); assert.deepEqual(await s.errors(), []); await s.close()
+})
 test('scenes come and go without leaving anything on the graphics card', async () => {
   const s = await see(`const n = (g.session.n = (g.session.n ?? 0) + 1); g.sky({ weather: (['rain', 'snow', 'fair'] as const)[n % 3], motes: 'pollen', planets: [{ kind: 'ice' }] }); g.light({ pos: [0, 2, 2], glow: true })`)
   const count = async () => { for (let i = 0; i < 3; i++) await s.page.evaluate(async () => { __geco.g.restart(0); await __geco.run(0.6) }); return s.eval((g) => ({ geometries: g.render.info.shapes, textures: g.render.info.pictures, late: g.render.pipeline.late.children.length })) }

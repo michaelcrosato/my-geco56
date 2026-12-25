@@ -3173,6 +3173,242 @@
     }
    ]
   },
+  "Challenge": {
+   "file": "engine/kit/challenge.ts",
+   "doc": "A challenge that is being played: g.challenge.",
+   "members": [
+    {
+     "name": "cleared",
+     "sig": "cleared: boolean",
+     "doc": "Once it is over: does it count as cleared?"
+    },
+    {
+     "name": "goal",
+     "sig": "goal: string",
+     "doc": ""
+    },
+    {
+     "name": "id",
+     "sig": "id: string",
+     "doc": ""
+    },
+    {
+     "name": "kind",
+     "sig": "kind: ChallengeKind",
+     "doc": ""
+    },
+    {
+     "name": "left",
+     "sig": "left: number",
+     "doc": "Seconds that are left."
+    },
+    {
+     "name": "o",
+     "sig": "o: ChallengeInfo",
+     "doc": "Everything the table says about it, defaults too."
+    },
+    {
+     "name": "score",
+     "sig": "score: number",
+     "doc": "The furthest anybody got so far, from 0."
+    },
+    {
+     "name": "seconds",
+     "sig": "seconds: number",
+     "doc": "How long it lasts."
+    },
+    {
+     "name": "state",
+     "sig": "state: 'ready' | 'run' | 'over'",
+     "doc": "'ready' while the world stands and one reads what to do, 'run' while the clock runs, 'over' once it is decided."
+    },
+    {
+     "name": "target",
+     "sig": "target: number",
+     "doc": "The score that clears it."
+    },
+    {
+     "name": "time",
+     "sig": "time: number",
+     "doc": "Seconds on its clock."
+    },
+    {
+     "name": "verb",
+     "sig": "verb: ChallengeVerb",
+     "doc": ""
+    },
+    {
+     "name": "won",
+     "sig": "won: boolean",
+     "doc": "Once it is over: was the goal reached? Never set for 'most', which has no finish line."
+    }
+   ]
+  },
+  "ChallengeBest": {
+   "file": "engine/kit/challenge.ts",
+   "doc": "The best of all tries.",
+   "members": [
+    {
+     "name": "cleared",
+     "sig": "cleared: boolean",
+     "doc": ""
+    },
+    {
+     "name": "n",
+     "sig": "n: number",
+     "doc": "How often it was played to its end."
+    },
+    {
+     "name": "score",
+     "sig": "score: number",
+     "doc": ""
+    },
+    {
+     "name": "target",
+     "sig": "target: number",
+     "doc": "What it took to clear it then."
+    },
+    {
+     "name": "time",
+     "sig": "time: number",
+     "doc": ""
+    }
+   ]
+  },
+  "ChallengeInfo": {
+   "file": "engine/kit/challenge/table.ts",
+   "doc": "A challenge with every default written out.",
+   "members": [
+    {
+     "name": "bots",
+     "sig": "bots: number",
+     "doc": "Computer players beside them. Default 0."
+    },
+    {
+     "name": "icon",
+     "sig": "icon: string",
+     "doc": "Its sign in the list. Default: one for the verb."
+    },
+    {
+     "name": "kind",
+     "sig": "kind: ChallengeKind",
+     "doc": "'reach' (default): get it done in time, and it ends that moment. 'hold': keep going until the time is over. 'most': as much as one can, without a finish line."
+    },
+    {
+     "name": "label",
+     "sig": "label: string",
+     "doc": "What the score counts, in a word or two: 'corners'."
+    },
+    {
+     "name": "params",
+     "sig": "params: Record<string, unknown>",
+     "doc": "What the scene gets. A level or mode of the menu, and values for menu.options and menu.picks, count as if chosen there."
+    },
+    {
+     "name": "players",
+     "sig": "players: number",
+     "doc": "How many people may play it together at one machine. What all of them do is one score. Default 1."
+    },
+    {
+     "name": "scene",
+     "sig": "scene: string",
+     "doc": "Scene to play. Default 'play'."
+    },
+    {
+     "name": "seconds",
+     "sig": "seconds: number",
+     "doc": "How long it lasts. Default: 10 for a moment, else the most its size allows."
+    },
+    {
+     "name": "size",
+     "sig": "size: ChallengeSize",
+     "doc": "'moment': 3 to 15 seconds. 'short', 'medium' and 'long': up to 2½, 5 and 10 minutes. Default: the one that seconds fits into, else 'moment'."
+    },
+    {
+     "name": "target",
+     "sig": "target: number",
+     "doc": "The score that clears it. Default 1; with of, all there are at the start; with to, 100. For 'most': what a good first try makes. 'hold' has none, its seconds are the target."
+    }
+   ],
+   "up": "ChallengeOptions"
+  },
+  "ChallengeResult": {
+   "file": "engine/kit/challenge.ts",
+   "doc": "What came of a challenge: g.on('challenge', (r) => …). The words are those of 52in1.",
+   "members": [
+    {
+     "name": "cleared",
+     "sig": "cleared: boolean",
+     "doc": "Does it count as cleared? For 'most': was the target met?"
+    },
+    {
+     "name": "how",
+     "sig": "how: 'target' | 'time' | 'win' | 'lose' | 'lost' | 'death'",
+     "doc": "What ended it: the target was met, the time was over, the game said g.win or g.lose, its lost was true, or everybody who plays had died."
+    },
+    {
+     "name": "id",
+     "sig": "id: string",
+     "doc": ""
+    },
+    {
+     "name": "label",
+     "sig": "label: string",
+     "doc": "What the score counts."
+    },
+    {
+     "name": "score",
+     "sig": "score: number",
+     "doc": "The furthest they got, from 0. In 'reach' and 'hold' it equals the target exactly when that was reached."
+    },
+    {
+     "name": "target",
+     "sig": "target: number",
+     "doc": ""
+    },
+    {
+     "name": "time",
+     "sig": "time: number",
+     "doc": "Seconds on its clock when it ended."
+    },
+    {
+     "name": "won",
+     "sig": "won: boolean",
+     "doc": "Was the goal reached? Left out for 'most', which has no finish line."
+    }
+   ]
+  },
+  "Challenges": {
+   "file": "engine/kit/challenge.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "best",
+     "sig": "best(id: string): ChallengeBest",
+     "doc": "The best of all tries, or undefined for one that was never played to its end."
+    },
+    {
+     "name": "get",
+     "sig": "get(id: string): ChallengeInfo",
+     "doc": "One of them by its id."
+    },
+    {
+     "name": "list",
+     "sig": "list: ChallengeInfo[]",
+     "doc": "All of them, with every default written out."
+    },
+    {
+     "name": "open",
+     "sig": "open(): Promise<void>",
+     "doc": "Shows all of them as cards, with what clears each and the best so far. The promise ends when that screen goes."
+    },
+    {
+     "name": "start",
+     "sig": "start(id: string)",
+     "doc": "Begins one, as its card does. Where several people may play it together they take their places first."
+    }
+   ]
+  },
   "Character": {
    "file": "engine/char/character.ts",
    "doc": "Somebody with a skeleton: walks, runs, jumps, fights, talks.",
@@ -6089,6 +6325,18 @@
      "sig": "ceremony(o: CeremonyOptions)",
      "doc": "The podium, for a cup, a match or a whole game: g.ceremony({ name: 'Harbour Cup', standings: [{ name: 'Ada', who: 'crab', points: 30, player: true }, …] }). A scene of its own: third, second and first drop in, the others clap, then the last panel, whose \"Again\" starts the scene it was called from.",
      "file": "engine/kit/ceremony.ts"
+    },
+    {
+     "name": "challenge",
+     "sig": "challenge: Challenge",
+     "doc": "The challenge that is being played, else undefined. Leave out in it what only the whole game needs: if (!g.challenge) await intro().",
+     "file": "engine/kit/challenge.ts"
+    },
+    {
+     "name": "challenges",
+     "sig": "challenges: Challenges",
+     "doc": "All challenges: g.challenges.open() shows them, g.challenges.start('three-coins') begins one, as your own menu may.",
+     "file": "engine/kit/challenge.ts"
     },
     {
      "name": "chance",
@@ -10968,7 +11216,7 @@
     {
      "name": "crowd",
      "sig": "crowd(...kinds: ('goal' | 'timer' | 'boss' | 'hint' | 'toast' | 'say' | 'prompt' | 'popup')[]): Promise<boolean>",
-     "doc": "Puts on the display what may stand there at once (goal, timer, boss, hint, toast, say, prompt, popup, or those you name), over what is there. It stays: do it last."
+     "doc": "Puts all on the display that may stand there at once, or what you name, over what is there. It stays: do it last."
     },
     {
      "name": "drag",
@@ -11048,7 +11296,7 @@
     {
      "name": "mission",
      "sig": "mission(name?: string, seconds?: number): Promise<boolean>",
-     "doc": "Plays the mission that is on, or the one of this name as soon as it begins, to its end: await t.mission('Night delivery'). True when it was done, false when it failed; stops with the reason when the computer does not know how to go on."
+     "doc": "Plays the mission that is on, or the next one of this name, to its end. True when it was done, false when it failed; stops when the computer does not know how to go on."
     },
     {
      "name": "mouse",
@@ -11117,8 +11365,8 @@
     },
     {
      "name": "start",
-     "sig": "start(scene?: string, params?: any): Promise<void>",
-     "doc": "Enters a scene at once, as if chosen from the menu: level and mode name entries of the menu, so stars and unlocking count; a name from menu.options sets that option, players: 2 seats a second person at this machine."
+     "sig": "start(scene?: string, params?: any): Promise<void>  or  start(scene: 'challenge', id: string, params?: any): Promise<void>",
+     "doc": "Enters a scene at once, as if chosen from the menu: level and mode name entries of the menu, so stars and unlocking count; a name from menu.options sets that option, players: 2 seats a second person at this machine. Begins one of game({ challenges }) by its id, without the words before it: its clock runs. Then t.until(() => g.over), and g.challenge tells cleared, score and time."
     },
     {
      "name": "tap",
@@ -11398,6 +11646,11 @@
      "name": "sun",
      "sig": "sun: Sun",
      "doc": "The light whose shadows cut beams into the air, and how much dust there is to show them (per metre)."
+    },
+    {
+     "name": "together",
+     "sig": "together(paint: () => void)",
+     "doc": "Hands several pictures that are painted once to the card in one go. Each shader has one set of values in it: whoever paints with others needs a shader of its own for each."
     },
     {
      "name": "turn",
@@ -16461,7 +16714,7 @@
     {
      "name": "waits",
      "sig": "waits(o?: { live?: boolean; player?: Player }): boolean",
-     "doc": "Does the world wait while somebody reads or answers? For one person alone, unless the game says no."
+     "doc": "Does the world wait while somebody reads or answers? For one person alone, unless the game says no, and not against the clock of a challenge."
     }
    ]
   },
@@ -17632,7 +17885,7 @@
      "doc": "The move it is played with: 'attack', 'bow_shoot', 'cast' … Default suits the parts."
     },
     "shot": {
-     "type": "'none' | 'stone' | 'bolt' | 'arrow' | 'orb' | 'beam' | 'bomb' | 'bullet'",
+     "type": "'bomb' | 'none' | 'stone' | 'bolt' | 'arrow' | 'orb' | 'beam' | 'bullet'",
      "optional": true,
      "doc": "What flies: 'arrow', 'bolt', 'bullet', 'orb', 'stone', 'bomb', 'beam', 'none'."
     },
@@ -19863,6 +20116,126 @@
     }
    }
   },
+  "ChallengeOptions": {
+   "doc": "",
+   "props": {
+    "id": {
+     "type": "string",
+     "optional": false,
+     "doc": "Its name: small letters, digits and hyphens, at most 24. Scripts begin it by this name, its record is kept under it, and all luck in it comes from it: the same for everybody."
+    },
+    "verb": {
+     "type": "ChallengeVerb",
+     "optional": false,
+     "doc": "What the player does, in one word. It stands large on the picture before the clock starts."
+    },
+    "goal": {
+     "type": "string",
+     "optional": false,
+     "doc": "What clears it, in 60 letters at most: 'Drift through three corners'."
+    },
+    "kind": {
+     "type": "ChallengeKind",
+     "optional": true,
+     "doc": "'reach' (default): get it done in time, and it ends that moment. 'hold': keep going until the time is over. 'most': as much as one can, without a finish line."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "How long it lasts. Default: 10 for a moment, else the most its size allows."
+    },
+    "size": {
+     "type": "ChallengeSize",
+     "optional": true,
+     "doc": "'moment': 3 to 15 seconds. 'short', 'medium' and 'long': up to 2½, 5 and 10 minutes. Default: the one that seconds fits into, else 'moment'."
+    },
+    "target": {
+     "type": "number",
+     "optional": true,
+     "doc": "The score that clears it. Default 1; with of, all there are at the start; with to, 100. For 'most': what a good first try makes. 'hold' has none, its seconds are the target."
+    },
+    "label": {
+     "type": "string",
+     "optional": true,
+     "doc": "What the score counts, in a word or two: 'corners'."
+    },
+    "start": {
+     "type": "(g: Game) => unknown",
+     "optional": true,
+     "doc": "Sets it up once the scene stands, before anybody sees it: puts things in place, takes away what does not belong to it."
+    },
+    "score": {
+     "type": "(g: Game) => number",
+     "optional": true,
+     "doc": "The score so far, from 0: (g) => g.state.corners. What counts is the most it ever was, also for whoever does not make it."
+    },
+    "of": {
+     "type": "string",
+     "optional": true,
+     "doc": "In place of score: counts the things with this tag that are taken, broken or beaten, and marks those that are left."
+    },
+    "to": {
+     "type": "string | Place",
+     "optional": true,
+     "doc": "In place of score: a tag or a place to get to, which is marked. The score is how much of the way is done, in percent."
+    },
+    "lost": {
+     "type": "(g: Game) => boolean",
+     "optional": true,
+     "doc": "True once it is lost: (g) => gate.hp <= 0. g.lose(), and the death of everybody who plays, lose it by themselves."
+    },
+    "at": {
+     "type": "Place",
+     "optional": true,
+     "doc": "Where the player begins. Default: where the scene puts them."
+    },
+    "yaw": {
+     "type": "number",
+     "optional": true,
+     "doc": "Which way they look then, in radians."
+    },
+    "scene": {
+     "type": "string",
+     "optional": true,
+     "doc": "Scene to play. Default 'play'."
+    },
+    "params": {
+     "type": "Record<string, unknown>",
+     "optional": true,
+     "doc": "What the scene gets. A level or mode of the menu, and values for menu.options and menu.picks, count as if chosen there."
+    },
+    "save": {
+     "type": "Record<string, unknown>",
+     "optional": true,
+     "doc": "What g.save holds in it, besides the game's own starting values. What the player has collected so far does not count here."
+    },
+    "tip": {
+     "type": "string",
+     "optional": true,
+     "doc": "Advice, with the buttons it takes: 'Hold [drift] into the bend'. Below the goal at the start, and again after a miss."
+    },
+    "icon": {
+     "type": "string",
+     "optional": true,
+     "doc": "Its sign in the list. Default: one for the verb."
+    },
+    "image": {
+     "type": "string",
+     "optional": true,
+     "doc": "Library texture, or a picture of the game's own, in place of the sign."
+    },
+    "players": {
+     "type": "number",
+     "optional": true,
+     "doc": "How many people may play it together at one machine. What all of them do is one score. Default 1."
+    },
+    "bots": {
+     "type": "number",
+     "optional": true,
+     "doc": "Computer players beside them. Default 0."
+    }
+   }
+  },
   "CharacterOptions": {
    "doc": "",
    "props": {
@@ -20482,12 +20855,12 @@
      "doc": "Start from this kind."
     },
     "body": {
-     "type": "'round' | 'tall' | 'pear' | 'long' | 'cube' | 'drop' | 'berry'",
+     "type": "'long' | 'round' | 'tall' | 'pear' | 'cube' | 'drop' | 'berry'",
      "optional": true,
      "doc": "Form of the body."
     },
     "plan": {
-     "type": "'biped' | 'quadruped' | 'float' | 'hop' | 'fly' | 'swim' | 'crawl'",
+     "type": "'fly' | 'biped' | 'quadruped' | 'float' | 'hop' | 'swim' | 'crawl'",
      "optional": true,
      "doc": "How it stands and gets about."
     },
@@ -20502,7 +20875,7 @@
      "doc": ""
     },
     "arms": {
-     "type": "'none' | 'long' | 'claw' | 'stub' | 'normal' | 'flipper' | 'twig'",
+     "type": "'long' | 'none' | 'claw' | 'stub' | 'normal' | 'flipper' | 'twig'",
      "optional": true,
      "doc": ""
     },
@@ -20517,7 +20890,7 @@
      "doc": "Length of the neck, 0 to 2."
     },
     "snout": {
-     "type": "'none' | 'pig' | 'long' | 'muzzle' | 'short' | 'trunk' | 'jaws' | 'beak' | 'bill' | 'hook'",
+     "type": "'short' | 'long' | 'none' | 'pig' | 'muzzle' | 'trunk' | 'jaws' | 'beak' | 'bill' | 'hook'",
      "optional": true,
      "doc": ""
     },
@@ -20527,7 +20900,7 @@
      "doc": ""
     },
     "ears": {
-     "type": "'none' | 'pig' | 'cat' | 'cow' | 'fox' | 'elephant' | 'mouse' | 'monkey' | 'horse' | 'round' | 'long' | 'fluffy' | 'floppy'",
+     "type": "'long' | 'none' | 'pig' | 'cat' | 'cow' | 'fox' | 'elephant' | 'mouse' | 'monkey' | 'horse' | 'round' | 'fluffy' | 'floppy'",
      "optional": true,
      "doc": ""
     },
@@ -20883,13 +21256,13 @@
      "from": "CreatureLookOptions"
     },
     "body": {
-     "type": "'round' | 'tall' | 'pear' | 'long' | 'cube' | 'drop' | 'berry'",
+     "type": "'long' | 'round' | 'tall' | 'pear' | 'cube' | 'drop' | 'berry'",
      "optional": true,
      "doc": "Form of the body.",
      "from": "CreatureLookOptions"
     },
     "plan": {
-     "type": "'biped' | 'quadruped' | 'float' | 'hop' | 'fly' | 'swim' | 'crawl'",
+     "type": "'fly' | 'biped' | 'quadruped' | 'float' | 'hop' | 'swim' | 'crawl'",
      "optional": true,
      "doc": "How it stands and gets about.",
      "from": "CreatureLookOptions"
@@ -20907,7 +21280,7 @@
      "from": "CreatureLookOptions"
     },
     "arms": {
-     "type": "'none' | 'long' | 'claw' | 'stub' | 'normal' | 'flipper' | 'twig'",
+     "type": "'long' | 'none' | 'claw' | 'stub' | 'normal' | 'flipper' | 'twig'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
@@ -20925,7 +21298,7 @@
      "from": "CreatureLookOptions"
     },
     "snout": {
-     "type": "'none' | 'pig' | 'long' | 'muzzle' | 'short' | 'trunk' | 'jaws' | 'beak' | 'bill' | 'hook'",
+     "type": "'short' | 'long' | 'none' | 'pig' | 'muzzle' | 'trunk' | 'jaws' | 'beak' | 'bill' | 'hook'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
@@ -20937,7 +21310,7 @@
      "from": "CreatureLookOptions"
     },
     "ears": {
-     "type": "'none' | 'pig' | 'cat' | 'cow' | 'fox' | 'elephant' | 'mouse' | 'monkey' | 'horse' | 'round' | 'long' | 'fluffy' | 'floppy'",
+     "type": "'long' | 'none' | 'pig' | 'cat' | 'cow' | 'fox' | 'elephant' | 'mouse' | 'monkey' | 'horse' | 'round' | 'fluffy' | 'floppy'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
@@ -23488,6 +23861,11 @@
      "type": "true | TownOptions",
      "optional": true,
      "doc": ""
+    },
+    "challenges": {
+     "type": "ChallengeOptions[]",
+     "optional": true,
+     "doc": "Little games of their own out of the parts of this one, each with a goal and a clock: [{ id: 'three-coins', verb: 'collect', goal: 'Collect three coins', of: 'coin', target: 3, label: 'coins' }]. The title offers them by itself."
     },
     "rhythm": {
      "type": "boolean | RhythmConfig",
@@ -27797,13 +28175,13 @@
      "from": "CreatureLookOptions"
     },
     "body": {
-     "type": "'round' | 'tall' | 'pear' | 'long' | 'cube' | 'drop' | 'berry'",
+     "type": "'long' | 'round' | 'tall' | 'pear' | 'cube' | 'drop' | 'berry'",
      "optional": true,
      "doc": "Form of the body.",
      "from": "CreatureLookOptions"
     },
     "plan": {
-     "type": "'biped' | 'quadruped' | 'float' | 'hop' | 'fly' | 'swim' | 'crawl'",
+     "type": "'fly' | 'biped' | 'quadruped' | 'float' | 'hop' | 'swim' | 'crawl'",
      "optional": true,
      "doc": "How it stands and gets about.",
      "from": "CreatureLookOptions"
@@ -27821,7 +28199,7 @@
      "from": "CreatureLookOptions"
     },
     "arms": {
-     "type": "'none' | 'long' | 'claw' | 'stub' | 'normal' | 'flipper' | 'twig'",
+     "type": "'long' | 'none' | 'claw' | 'stub' | 'normal' | 'flipper' | 'twig'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
@@ -27839,7 +28217,7 @@
      "from": "CreatureLookOptions"
     },
     "snout": {
-     "type": "'none' | 'pig' | 'long' | 'muzzle' | 'short' | 'trunk' | 'jaws' | 'beak' | 'bill' | 'hook'",
+     "type": "'short' | 'long' | 'none' | 'pig' | 'muzzle' | 'trunk' | 'jaws' | 'beak' | 'bill' | 'hook'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
@@ -27851,7 +28229,7 @@
      "from": "CreatureLookOptions"
     },
     "ears": {
-     "type": "'none' | 'pig' | 'cat' | 'cow' | 'fox' | 'elephant' | 'mouse' | 'monkey' | 'horse' | 'round' | 'long' | 'fluffy' | 'floppy'",
+     "type": "'long' | 'none' | 'pig' | 'cat' | 'cow' | 'fox' | 'elephant' | 'mouse' | 'monkey' | 'horse' | 'round' | 'fluffy' | 'floppy'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
@@ -29322,7 +29700,7 @@
      "doc": "Leaves out this many of the very last seconds, when nothing more happened. Default 0."
     },
     "camera": {
-     "type": "'front' | 'low' | 'high' | 'film' | Place",
+     "type": "Place | 'front' | 'low' | 'high' | 'film'",
      "optional": true,
      "doc": "Where it is seen from: 'low' beside them near the ground, 'high' from above, 'front' in their way, or a place that looks at them. Default 'low', on the side with a free view. Of a recording 'film': cameras that change every few seconds."
     },
@@ -31827,7 +32205,7 @@
    "doc": "",
    "props": {
     "formation": {
-     "type": "'ring' | 'line' | 'column' | 'wedge' | 'block'",
+     "type": "'block' | 'ring' | 'line' | 'column' | 'wedge'",
      "optional": true,
      "doc": "How they stand: side by side, one behind the other, in a wedge, in a block, or in a ring. Default 'block'."
     },
@@ -32397,7 +32775,7 @@
      "doc": "Numbers of the game's tune() for this test: { run: 7, 'guard.sight': 14 }."
     },
     "quality": {
-     "type": "'low' | 'high' | 'medium' | 'ultra'",
+     "type": "'medium' | 'low' | 'high' | 'ultra'",
      "optional": true,
      "doc": ""
     },
@@ -34836,7 +35214,7 @@
  },
  "types": {
   "Aim": {
-   "is": "'boss' | 'escort' | 'last' | 'break' | 'beat' | 'reach' | 'protect' | 'hold'",
+   "is": "'reach' | 'hold' | 'boss' | 'escort' | 'last' | 'break' | 'beat' | 'protect'",
    "doc": ""
   },
   "AlarmLevel": {
@@ -34848,7 +35226,7 @@
    "doc": "calm, suspicious (it noticed something and looks), alert (it knows and acts), lost (it knew, and searches)."
   },
   "ArmsKind": {
-   "is": "'pulse' | 'cannon' | 'beam' | 'rocket' | 'missile' | 'bomb'",
+   "is": "'bomb' | 'pulse' | 'cannon' | 'beam' | 'rocket' | 'missile'",
    "doc": ""
   },
   "AssetKind": {
@@ -34908,7 +35286,7 @@
    "doc": ""
   },
   "BoardSight": {
-   "is": "'village' | 'skull' | 'castle' | 'stones' | 'crypt' | 'temple' | 'mine' | 'volcano' | 'farm' | 'mill' | 'woodcutters' | 'camp' | 'market' | 'shrine' | 'graves' | 'harbour' | 'pumpkins' | 'pagoda' | 'fir' | 'pyramid' | 'caravan' | 'bones' | 'hut' | 'igloo'",
+   "is": "'village' | 'castle' | 'skull' | 'stones' | 'crypt' | 'temple' | 'mine' | 'volcano' | 'farm' | 'mill' | 'woodcutters' | 'camp' | 'market' | 'shrine' | 'graves' | 'harbour' | 'pumpkins' | 'pagoda' | 'fir' | 'pyramid' | 'caravan' | 'bones' | 'hut' | 'igloo'",
    "doc": ""
   },
   "BoardStyle": {
@@ -34955,6 +35333,18 @@
    "is": "'wall' | 'pillar' | 'pool' | 'hole' | 'arch' | 'door' | 'void' | 'mass' | 'floor' | 'window' | 'stairs'",
    "doc": "'hole' is the open space above stairs, 'mass' a wall that fills its whole cell: part of a building nobody can enter."
   },
+  "ChallengeKind": {
+   "is": "'reach' | 'hold' | 'most'",
+   "doc": ""
+  },
+  "ChallengeSize": {
+   "is": "'moment' | 'short' | 'medium' | 'long'",
+   "doc": ""
+  },
+  "ChallengeVerb": {
+   "is": "'build' | 'dodge' | 'drift' | 'escape' | 'throw' | 'aim' | 'balance' | 'block' | 'catch' | 'climb' | 'collect' | 'defeat' | 'defend' | 'destroy' | 'find' | 'fly' | 'hide' | 'hit' | 'jump' | 'land' | 'park' | 'race' | 'reach' | 'score' | 'shoot' | 'sneak' | 'solve' | 'steer' | 'stop' | 'survive'",
+   "doc": ""
+  },
   "ClipShot": {
    "is": "ClipView | [view: ClipView, seconds: number, of?: string]",
    "doc": "A camera of a clip: its view, or [view, seconds], or [view, seconds, whom it films: a tag]."
@@ -34976,7 +35366,7 @@
    "doc": ""
   },
   "DecalName": {
-   "is": "'rays' | 'heart' | 'square' | 'ring' | 'burst' | 'circle' | 'paw' | 'claw' | 'glow' | 'halo' | 'wave' | 'swirl' | 'flake' | 'star' | 'plus' | 'skull' | 'arrow' | 'rune' | 'hex' | 'crack' | 'scorch' | 'splat' | 'pool' | 'blob' | 'foot' | 'hole' | 'target'",
+   "is": "'rays' | 'heart' | 'star' | 'target' | 'square' | 'ring' | 'burst' | 'circle' | 'paw' | 'claw' | 'glow' | 'halo' | 'wave' | 'swirl' | 'flake' | 'plus' | 'skull' | 'arrow' | 'rune' | 'hex' | 'crack' | 'scorch' | 'splat' | 'pool' | 'blob' | 'foot' | 'hole'",
    "doc": ""
   },
   "DeviceKind": {
@@ -34992,7 +35382,7 @@
    "doc": ""
   },
   "Doing": {
-   "is": "'stand' | 'rail' | 'wall' | 'glide' | 'pound' | 'slide' | 'rope' | 'swim' | 'walk' | 'dash' | 'fall' | 'run' | 'crouch' | 'jump' | 'hang' | 'pull' | 'climb' | 'zip' | 'dead'",
+   "is": "'climb' | 'jump' | 'stand' | 'rail' | 'wall' | 'glide' | 'pound' | 'slide' | 'rope' | 'swim' | 'walk' | 'dash' | 'fall' | 'run' | 'crouch' | 'hang' | 'pull' | 'zip' | 'dead'",
    "doc": "What a hero is doing now."
   },
   "DoorLook": {
@@ -35012,7 +35402,7 @@
    "doc": ""
   },
   "EngineKind": {
-   "is": "'kart' | 'car' | 'sport' | 'truck' | 'bike' | 'boat' | 'tank' | 'prop' | 'heli' | 'jet' | 'hover' | 'electric' | 'spaceship'",
+   "is": "'car' | 'kart' | 'sport' | 'truck' | 'bike' | 'boat' | 'tank' | 'prop' | 'heli' | 'jet' | 'hover' | 'electric' | 'spaceship'",
    "doc": ""
   },
   "EntityEvent": {
@@ -35060,7 +35450,7 @@
    "doc": "A value over a particle's life: one number, evenly spaced numbers [start, …, end], or [[when 0..1, value], …]."
   },
   "FxName": {
-   "is": "'frost' | 'snow' | 'slam' | 'charge' | 'burn' | 'poison' | 'freeze' | 'alert' | 'muzzle' | 'puff' | 'shell' | 'feathers' | 'drip' | 'splash' | 'crack' | 'pool' | 'lightning' | 'smoke' | 'wind' | 'swing' | 'jet' | 'pulse' | 'sleep' | 'block' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'emp' | 'fire' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'embers' | 'steam' | 'exhaust' | 'boost' | 'dust' | 'land' | 'step' | 'skid' | 'dash' | 'debris' | 'dig' | 'hit' | 'hit_slash' | 'hit_blunt' | 'blow' | 'blow_big' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'wound_dark' | 'wound_ice' | 'wound_ash' | 'wound_dust' | 'thud' | 'goo' | 'hit_spark' | 'parry' | 'gun_smoke' | 'hit_laser' | 'spray' | 'ripple' | 'bubbles' | 'wake' | 'fountain' | 'leaves' | 'petals' | 'motes' | 'fireflies' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'shield' | 'portal' | 'teleport' | 'summon' | 'magic' | 'holy' | 'vortex' | 'dizzy' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
+   "is": "'frost' | 'snow' | 'shield' | 'block' | 'hit' | 'land' | 'slam' | 'charge' | 'burn' | 'poison' | 'freeze' | 'alert' | 'muzzle' | 'puff' | 'shell' | 'feathers' | 'drip' | 'splash' | 'crack' | 'pool' | 'lightning' | 'smoke' | 'wind' | 'swing' | 'jet' | 'pulse' | 'sleep' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'emp' | 'fire' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'embers' | 'steam' | 'exhaust' | 'boost' | 'dust' | 'step' | 'skid' | 'dash' | 'debris' | 'dig' | 'hit_slash' | 'hit_blunt' | 'blow' | 'blow_big' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'wound_dark' | 'wound_ice' | 'wound_ash' | 'wound_dust' | 'thud' | 'goo' | 'hit_spark' | 'parry' | 'gun_smoke' | 'hit_laser' | 'spray' | 'ripple' | 'bubbles' | 'wake' | 'fountain' | 'leaves' | 'petals' | 'motes' | 'fireflies' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'portal' | 'teleport' | 'summon' | 'magic' | 'holy' | 'vortex' | 'dizzy' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
    "doc": ""
   },
   "FxRange": {
@@ -35132,7 +35522,7 @@
    "doc": "What a letter in the map stands for: a function, a model's name, 'mark' to only remember the place, or a model with options."
   },
   "LevelStyle": {
-   "is": "'scifi' | 'village' | 'city' | 'dungeon' | 'blocks' | 'castle' | 'toy' | 'spaceship' | 'office' | 'manor' | 'asylum' | 'bunker' | 'outpost' | 'plant' | 'crypt' | 'cave' | 'temple' | 'sewer' | 'mine' | 'house' | 'tavern' | 'station' | 'lab' | 'warehouse' | 'school' | 'hospital' | 'platformer'",
+   "is": "'scifi' | 'village' | 'city' | 'castle' | 'dungeon' | 'blocks' | 'toy' | 'spaceship' | 'office' | 'manor' | 'asylum' | 'bunker' | 'outpost' | 'plant' | 'crypt' | 'cave' | 'temple' | 'sewer' | 'mine' | 'house' | 'tavern' | 'station' | 'lab' | 'warehouse' | 'school' | 'hospital' | 'platformer'",
    "doc": ""
   },
   "LookName": {
@@ -35172,7 +35562,7 @@
    "doc": ""
   },
   "NetNews": {
-   "is": "'in' | 'out' | 'left' | 'start' | 'join' | 'change' | 'leave' | 'wait' | 'host' | 'stop' | 'live' | 'differ' | 'over'",
+   "is": "'in' | 'out' | 'stop' | 'left' | 'start' | 'join' | 'change' | 'leave' | 'wait' | 'host' | 'live' | 'differ' | 'over'",
    "doc": "News: 'change' something to show, 'in' and 'out' the room, 'join' and 'leave' the game, 'wait' for the next scene, 'host' has changed, 'start', 'stop', 'live' after catching up, 'differ', 'over' with a reason in g.net.why, 'left'."
   },
   "NetStatus": {
@@ -35208,7 +35598,7 @@
    "doc": ""
   },
   "PickupShape": {
-   "is": "'key' | 'heart' | 'coin' | 'star' | 'orb' | 'gem' | 'crystal' | 'battery' | 'medkit' | 'ammo'",
+   "is": "'key' | 'heart' | 'star' | 'coin' | 'orb' | 'gem' | 'crystal' | 'battery' | 'medkit' | 'ammo'",
    "doc": ""
   },
   "Place": {
@@ -35268,7 +35658,7 @@
    "doc": ""
   },
   "SpriteName": {
-   "is": "'rays' | 'heart' | 'ball' | 'square' | 'ring' | 'burst' | 'drop' | 'paw' | 'claw' | 'dot' | 'glow' | 'puff' | 'wisp' | 'splash' | 'spark' | 'glint' | 'flare' | 'pillar' | 'wave' | 'slash' | 'arc' | 'cut' | 'bolt' | 'swirl' | 'flame' | 'bubble' | 'flake' | 'star' | 'plus' | 'note' | 'skull' | 'zed' | 'arrow' | 'bang' | 'what' | 'rune' | 'shard' | 'hex' | 'crack' | 'scorch' | 'splat' | 'pool' | 'blob' | 'foot' | 'hole'",
+   "is": "'rays' | 'heart' | 'star' | 'ball' | 'square' | 'ring' | 'burst' | 'drop' | 'paw' | 'claw' | 'dot' | 'glow' | 'puff' | 'wisp' | 'splash' | 'spark' | 'glint' | 'flare' | 'pillar' | 'wave' | 'slash' | 'arc' | 'cut' | 'bolt' | 'swirl' | 'flame' | 'bubble' | 'flake' | 'plus' | 'note' | 'skull' | 'zed' | 'arrow' | 'bang' | 'what' | 'rune' | 'shard' | 'hex' | 'crack' | 'scorch' | 'splat' | 'pool' | 'blob' | 'foot' | 'hole'",
    "doc": ""
   },
   "StatusName": {
@@ -35312,7 +35702,7 @@
    "doc": ""
   },
   "TrackStyle": {
-   "is": "'candy' | 'neon' | 'city' | 'desert' | 'snow' | 'ice' | 'asphalt' | 'dirt' | 'beach' | 'jungle' | 'castle' | 'lava' | 'toy' | 'space' | 'rainbow'",
+   "is": "'candy' | 'neon' | 'city' | 'desert' | 'snow' | 'castle' | 'ice' | 'asphalt' | 'dirt' | 'beach' | 'jungle' | 'lava' | 'toy' | 'space' | 'rainbow'",
    "doc": ""
   },
   "TuneValue": {
@@ -35336,7 +35726,7 @@
    "doc": ""
   },
   "VehicleKind": {
-   "is": "'kart' | 'car' | 'truck' | 'bike' | 'boat' | 'tank' | 'heli' | 'hover' | 'racer' | 'buggy' | 'board' | 'plane' | 'ship'",
+   "is": "'car' | 'kart' | 'truck' | 'bike' | 'boat' | 'tank' | 'heli' | 'hover' | 'racer' | 'buggy' | 'board' | 'plane' | 'ship'",
    "doc": ""
   },
   "VoiceEffect": {
