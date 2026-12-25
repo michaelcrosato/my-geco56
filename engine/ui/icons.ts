@@ -4,7 +4,7 @@ const DOT = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><ci
 const packed = (g: Game): Record<string, { v?: string; d: string; by?: string }> => (g.assets.manifest['data:icons'] as any)?.inline ?? {}
 /** An icon from the library as inline SVG, coloured by CSS currentColor. Any name in assets/icons.json that the game's code mentions is packed in. */
 export function iconSvg(g: Game, name: string, size = '1em'): string {
-  const all = packed(g), i = Object.prototype.hasOwnProperty.call(all, name) ? all[name] : undefined
+  if (own(g)?.named.has(name)) return own(g)!.html(name, size); const all = packed(g), i = Object.prototype.hasOwnProperty.call(all, name) ? all[name] : undefined
   if (!i) {
     const known: string[] | undefined = g.tool.catalog?.icon
     if (known?.includes(name)) warn(`The icon "${name}" is in the library but not in this build, because your code puts its name together while running.`, `Write the name in quotes somewhere in your code, for example in game({ assets: ['${name}'] }).`)
@@ -13,6 +13,7 @@ export function iconSvg(g: Game, name: string, size = '1em'): string {
   }
   return `<svg width="${size}" height="${size}" viewBox="${i.v ?? '0 0 512 512'}" fill="currentColor" aria-hidden="true"><path fill-rule="nonzero" d="${i.d}"/></svg>`
 }
-export const hasIcon = (g: Game, name: string) => Object.prototype.hasOwnProperty.call(packed(g), name)
+/** Pictures of the game's own things that have a name: g.picture(soup, { name: 'soup' }). */ const own = (g: Game) => (g as Partial<Game>).ui?.studio.stills
+export const hasIcon = (g: Game, name: string) => !!own(g)?.named.has(name) || Object.prototype.hasOwnProperty.call(packed(g), name)
 /** Who drew the icons in this build, for the credits. */
 export const iconAuthors = (g: Game) => [...new Set(Object.values(packed(g)).map((i) => i.by ?? '').filter(Boolean))]

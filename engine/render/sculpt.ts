@@ -413,6 +413,7 @@ function nameOf(m: Maker, o: SculptOptions, rays: number) {
 export class Sculpture {
   private own?: Object3D
   constructor(readonly g: Game, private block: { readonly root: Object3D }, readonly o: SculptOptions, readonly id: string) {}
+  /** @internal the same for all models that came out alike */ get shape(): object { return this.block }
   /** The finished model as a three.js object. Copies share its shapes. */
   get root(): Object3D { return this.own ??= this.block.root.clone(true) }
   /** Puts a copy in the world. It stands on pos, and is solid unless body is 'none'. With control: true a player steers it: it walks, jumps, has the skills you give it, and looks alive by itself (docs: characters). */

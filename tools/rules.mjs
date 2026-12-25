@@ -9,7 +9,7 @@ import { ROOT } from './build.mjs'
 
 /** Parts that only draw, sound, or read devices: what they find out does not come back to the rules. */
 const LOOKS = new RegExp(`^engine/(${[
-  'render/', 'audio/', 'ui/', 'input/', 'net/', 'generated/', 'fx/', 'core/(loading|device|save|assets|time)[.]ts',
+  'gpu/', 'render/', 'audio/', 'ui/', 'input/', 'net/', 'generated/', 'fx/', 'core/(loading|device|save|assets|time)[.]ts',
   'kit/(cues|dread|view|arms|sheet|plan|inside)[.]ts', // marks and sounds of danger, dizziness, the hands before the eyes, paper, the inside of a hiding place
   'kit/garage/', 'kit/(rhythm|race|battle)/hud[.]ts', 'kit/town/display[.]ts', 'char/(veil|perch)[.]ts', 'world/sky/(weather|heavens)[.]ts', 'world/level/(fit|mesh|doors)[.]ts',
 ].join('|')})`)

@@ -6968,6 +6968,12 @@
      "file": "engine/kit/combat.ts"
     },
     {
+     "name": "picture",
+     "sig": "picture(of: Sculpture | Entity | (() => Object3D | Entity | Sculpture) | CreatureLookOptions | string, o?: PictureOptions): string",
+     "doc": "A picture of a model, a prop, a person or a creature, for cards, bags and tickets, as the src of an image: `<img src=\"${g.picture(soup)}\">`. Nothing is behind it, it is cut to what is seen, and taken once. With a name texts show it like an icon: g.picture(soup, { name: 'soup' }), then g.hud.toast('One more :soup:').",
+     "file": "engine/ui/ui.ts"
+    },
+    {
      "name": "plane",
      "sig": "plane(o: ShapeOptions): Prop",
      "doc": "A flat sheet facing up.",
@@ -27288,14 +27294,14 @@
      "doc": "Shown but cannot be chosen. A text says why. Or (save) => save.stars >= 5 ? false : 'Needs 5 stars'."
     },
     "model": {
-     "type": "string | (() => any)",
+     "type": "string | CreatureLookOptions | Sculpture | (() => any)",
      "optional": true,
-     "doc": "Library model shown in 3D, a kind of creature, or a function that gives a three.js object."
+     "doc": "Shown in 3D: a library model, a kind of creature, a creature of your own ({ kind: 'panda', hat: 'crown' }), a g.model, or a function that gives a three.js object."
     },
     "image": {
      "type": "string",
      "optional": true,
-     "doc": "Library texture shown as a picture, or what g.portrait('fox') gives."
+     "doc": "Library texture shown as a picture, or what g.picture(soup) gives."
     },
     "stats": {
      "type": "Record<string, number>",
@@ -28357,6 +28363,71 @@
      "type": "Place",
      "optional": true,
      "doc": "Is thrown from this place in an arc and lands at pos, as out of a chest. It can be taken once it has landed."
+    }
+   }
+  },
+  "PictureOptions": {
+   "doc": "",
+   "props": {
+    "size": {
+     "type": "number | [number, number]",
+     "optional": true,
+     "doc": "Its width and height in pixels, or [width, height]. Default 256: sharp on a card of 128 on a phone."
+    },
+    "turn": {
+     "type": "number",
+     "optional": true,
+     "doc": "Turned this far away from you, in radians. 0 is seen from the front. Default 0.5."
+    },
+    "tilt": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seen from above, in radians: 0 level, 1.57 straight from above. Default 0.25, and more for what lies flat."
+    },
+    "lean": {
+     "type": "number",
+     "optional": true,
+     "doc": "Leaned to one side, in radians. Swords and other slender things lean by themselves; 0 keeps them upright."
+    },
+    "view": {
+     "type": "'face' | 'all'",
+     "optional": true,
+     "doc": "'face' comes close to somebody's head. Default 'all'."
+    },
+    "move": {
+     "type": "string",
+     "optional": true,
+     "doc": "A move to catch somebody in, half way through: 'wave', 'attack'."
+    },
+    "outline": {
+     "type": "boolean | Tint",
+     "optional": true,
+     "doc": "A line around it, as around a sticker: true for white, or a colour."
+    },
+    "background": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Colour behind it. Default none: what lies under the picture shows."
+    },
+    "shadow": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "The shadow on the ground it stands on. Default false."
+    },
+    "margin": {
+     "type": "number",
+     "optional": true,
+     "doc": "Share of the picture that stays free around it. Default 0.05."
+    },
+    "name": {
+     "type": "string",
+     "optional": true,
+     "doc": "Texts, buttons and counters show it by this name, like an icon: { name: 'soup' }, and then g.hud.toast('One more :soup:'). It is also kept under this name, for things that a function makes anew every time."
+    },
+    "again": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Takes it once more: somebody has put on a hat. Default false: the same picture is taken once."
     }
    }
   },
@@ -31808,6 +31879,11 @@
      "type": "Record<string, PickOptions | (string | MenuItemOptions)[]>",
      "optional": true,
      "doc": "Things each player chooses before the game starts, by name: { car: { label: 'Choose your car', items: [...] } }. Read them as player.data.car."
+    },
+    "figure": {
+     "type": "(choice: Record<string, string>, g: Game) => any",
+     "optional": true,
+     "doc": "Who stands on a player's card, if several of picks make them together: ({ hero, hat }) => person(hero, hat), an object, a g.model, or the name of a model or creature. Lists and results show this face too."
     },
     "howto": {
      "type": "string | (string | HowtoCardOptions)[]",

@@ -1,5 +1,5 @@
 # Horror: realistic people, frightening creatures
-> `g.character('real_gaunt', { pos: [0, 14], brain: 'melee', hp: 80, team: 'foe', tag: 'enemy' })` breathes, turns its head, comes, strikes and falls in its own way.
+> `g.character('real_gaunt', { pos: [0, 14], brain: 'melee', hp: 80, team: 'foe', tag: 'enemy' })` breathes, comes, strikes and falls in its own way.
 
 Hands, torch, hiding: docs guns. Outside: `g.world({ biome: 'pinewood', style: 'real' })`.
 
@@ -18,14 +18,14 @@ Hands, torch, hiding: docs guns. Outside: `g.world({ biome: 'pinewood', style: '
 **Still ones**: `real_frozen`, `real_mannequin` without a brain turn when nobody looks, with `.statue()` they come; ten poses: `it.rest = 'freeze_1'` … `10`. **Ceilings**: `it.cling()`. Light: docs stealth.
 
 ## What frightens
-- **Calm, sign, threat, calm.** In the look horror brains do it alone (else `brain: { hunts: true }`): a cry far off, a visit, 20 to 40 s of peace, one at a time; sooner after a new goal, a shot, a generator (noise over 24). A chase you stage: `it.rest = 'listen'`, then `await it.play('scream'); g.brain(it, { kind: 'melee', relentless: true })`; bosses and `g.waves` do not wait. `g.on('hunt', (what, it) => …)`: `'sign' | 'visit' | 'leave'`.
-- **Hide it**: first a sound, an open door; then a shape that goes; lit once, late.
-- **One new rule at a time**: shown where it cannot kill, then needed.
+- **Calm, sign, threat, calm.** In the look horror brains do it alone (else `brain: { hunts: true }`): a cry far off, a visit, 20 to 40 s of peace, one at a time; sooner after a new goal, a shot, a generator (noise over 24). Your own chase: `it.rest = 'listen'`, then `await it.play('scream'); g.brain(it, { kind: 'melee', relentless: true })`; bosses and `g.waves` do not wait. `g.on('hunt', (what, it) => …)`: `'sign' | 'visit' | 'leave'`.
+- **Hide it**: a sound, an open door; a shape that goes; lit once, late.
+- **One new rule at a time**, shown where it cannot kill.
 - **Every aim costs** noise, light or a way back through a changed room. Five rooms crossed thrice beat fifteen.
 - **The end** uses the rule learnt first: a run or a choice of 60 to 90 s, silence, one line on what it cost: `g.win({ mood: 'bleak' | 'calm' | 'proud', text })`.
 
 ## What one works with
-`at` a cell is enough: it finds the wall, moves, sounds, stays done.
+`at` a cell will do: it finds the wall, moves, sounds, stays done.
 ```ts
 g.device('safe', { at: l.at(1, 1), code: '1934', run: (_, safe) => g.pickup({ shape: 'key', pos: safe.shelf, get: () => { s.key = true; goal() } }) })
 g.device('generator', { at: l.at(9, 8), needs: () => !s.fuse && 'A *fuse* is missing.', run: () => { l.power = 0.7; goal(); g.checkpoint('Lights') } })
@@ -33,8 +33,8 @@ g.paper({ on: l.thing('desk', { room: 'A' }), title: 'Ward 6', text: 'The year o
 g.paper({ at: l.at(3, 2), model: 'real_bottle_wine_1', title: 'Two glasses', text: 'He drank alone.', then: () => s.clues++ })
 g.pickup({ shape: 'battery', pos: l.at(3, 3) })   // 'medkit' 'ammo': they work by themselves
 ```
-`safe` `keypad` (`code`: digits or a word) `lever` `valve` `fusebox` `generator`; `hold` seconds, `again`, `when`, `label`. Yours: `g.use(x, { label, hold, needs, run })`, `await g.code({ title, answer: 'RAVEN' })`. A model: `g.prop('real_suitcase_1', { pos: [x, desk.top, z] })`.
-**Detective**: clues, `g.ask` with what was found as answers, a name as the last code.
+`safe` `keypad` (`code`: digits or a word) `lever` `valve` `fusebox` `generator`; `hold` seconds, `again`, `when`, `label`. Yours: `g.use(x, { label, hold, needs, run })`, `await g.code({ title, answer: 'RAVEN' })`.
+**Detective**: clues, `g.ask` with what was found, a name as the last code.
 
 ## Fair by itself
 Also your own creatures, if they strike with `hero.hurt(20, { from: it })`:

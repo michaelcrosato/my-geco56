@@ -1,7 +1,7 @@
 # Your own models
-> `g.model((m) => …)`: painted, bevelled, softly shaded models in a few lines, as cheap to draw as library ones.
+> `g.model((m) => …)`: painted, bevelled, softly shaded models in a few lines, as cheap as library ones.
 
-The engine adds bevels, creases, light-to-dark fade and small colour differences, so simple pieces look crafted.
+Bevels, creases, light-to-dark fade and small colour differences come by themselves: simple pieces look crafted.
 ```ts
 const tower = g.model((m) => {
   m.paint('#b7a68c', 'stone'); m.cylinder(1.1, 2.6, { top: 0.92, sides: 12 }).at(0, 1.3)
@@ -14,7 +14,7 @@ const tower = g.model((m) => {
 const t = tower.put({ pos: [4, 2], rot: 0.5 }); tower.put({ pos: [-6, 3], scale: 0.8 })
 g.frame(() => { t.part('flag').rotation.y = Math.sin(g.time * 2) * 0.4 })
 ```
-**Paint** applies to the pieces that follow: `m.paint(colour, surface?)` or a surface alone. Surfaces: matte wood stone paint gloss plastic rubber cloth clay metal iron gold copper chrome glow neon lamp, and for ships and machines `hull` (plates, seams, stains, chipped edges) and `windows` (the same with rows of lit windows, which makes a hull look huge).
+**Paint** applies to the pieces that follow: `m.paint(colour, surface?)` or a surface alone. Surfaces: matte wood stone paint gloss plastic rubber cloth clay metal iron gold copper chrome glow neon lamp, and for ships and machines `hull` (plates, seams, stains, chipped edges) and `windows` (the same with rows of lit windows).
 
 **Pieces** (metres, centred on the origin): `box(w, h, d, bevel?) ball(r) cylinder(r, h, { top, sides, bevel }) cone(r, h, sides) capsule(r, h) ring(r, thick)` (lies flat) `lathe([[radius, y]…]) plate([[x, y]…], thick) tube([[x, y, z]…], r | (t) => r) rock(w, h) blob([[x, y, z, r]…], blend) geometry(threeGeometry)`. `top` of a cylinder is its upper radius, in metres.
 
@@ -22,11 +22,11 @@ g.frame(() => { t.part('flag').rotation.y = Math.sin(g.time * 2) * 0.4 })
 
 **Each piece** can be chained: `.at(x, y, z) .turn(rx, ry, rz) .scale() .taper(k) .twist(a) .bend(a) .bulge(k) .noise(metres, detail) .color(c, surface) .to(topColour) .facets()`. Turn before you move.
 
-**Groups**: `group(fn)`, `around(n, radius, fn)`, `row(n, step, fn, axis)`, `both(fn)` (mirrored), `part(name, hinge, fn)` for things that move later. `m.rng` gives random numbers that stay the same.
+**Groups**: `group(fn)`, `around(n, radius, fn)`, `row(n, step, fn, axis)`, `both(fn)` (mirrored), `part(name, hinge, fn)` for things that move later. `m.rng`: chance that stays the same.
 
 **Options** (second argument): `shade`, `fade`, `vary`, `wobble` (hand-made look), `plates` (metres between seams) and `wear` for `hull`, `shape` for collisions (`'hull'` by default, `'mesh'` to walk inside), `seed`.
 
-**Wherever a library name goes**: `hold: staff` puts your own model in a hand (its origin is the grip, a blade points up), `g.pickup({ model: gem })`, `g.shoot({ model: flask })`. `tower.copy()` is a plain three.js object. Look at your model alone: `./geco shot game --view 6,4,6:0,2,0`.
+**Wherever a library name goes**: `hold: staff` puts your own model in a hand (origin: the grip, blade up), `g.pickup({ model: gem })`, `g.shoot({ model: flask })`. Its picture for a card: `g.picture(tower)` (docs: ui). `tower.copy()` is a plain three.js object. Look at it alone: `./geco shot game --view 6,4,6:0,2,0`.
 
 **A fighter and a boat**, front along +Z, ready for `g.vehicle(model, { kind: 'ship' })` or `{ kind: 'boat' }` (its waterline at y = 0):
 ```ts

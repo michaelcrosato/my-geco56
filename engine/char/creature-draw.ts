@@ -1,6 +1,6 @@
 // Draws every creature of a scene in one draw call for each shape. What is known of a creature lies where the bones of everybody lie: colours and face first, then its bones.
 // One material reads that and paints skin, eyes, lids and mouth, so all of them can blink and grin at once.
-import { BatchedMesh, Color, Matrix4, MeshStandardMaterial, Scene, type BufferGeometry, type Material } from 'three'
+import { BatchedMesh, Color, Matrix4, MeshStandardMaterial, Scene, type BufferGeometry, type Material, type Object3D, type PerspectiveCamera } from 'three'
 import type { Game } from '../game'
 import type { Copy, Paint } from '../gpu/draw'
 import { hook, type Hook } from '../gpu/shader'
@@ -185,7 +185,7 @@ export class Twins extends Batch {
   end() { for (let i = this.used; i < this.most; i++) (this as any)._instanceInfo[i].visible = false; this.visible = this.used > 0 }
 }
 export class Herd {
-  readonly mesh: Batch; readonly fur: Twins; readonly behind: Twins; /** Only their shapes, which nobody sees and no sun: see outline.ts. */ readonly edges: Twins; /** Where one of them has its picture taken, all by itself: its body, its fur, the colour behind it, and what photographs are drawn on. */ readonly booth: { scene: Scene; body: Twins; fur: Twins; back: Color; pane: Pane }; /** Somebody who sits there and lives, for a stage in a menu. */ sit!: (kind: CreatureKind, o: PortraitOptions) => Sitter; private grown = new Map<string, Grown>(); private verts = 24000; private inds = 140000; private all: Twins[]
+  readonly mesh: Batch; readonly fur: Twins; readonly behind: Twins; /** Only their shapes, which nobody sees and no sun: see outline.ts. */ readonly edges: Twins; /** Where one of them has its picture taken, all by itself: its body, its fur, the colour behind it, and what photographs are drawn on. */ readonly booth: { scene: Scene; body: Twins; fur: Twins; back: Color; pane: Pane }; /** Somebody sits for a picture that others take: on what, and what puts a camera before them. */ photo!: <T>(of: any, o: PortraitOptions, take: (stage: Object3D[], aim: (cam: PerspectiveCamera) => void) => T) => T; /** Somebody who sits there and lives, for a stage in a menu. */ sit!: (kind: CreatureKind, o: PortraitOptions) => Sitter; private grown = new Map<string, Grown>(); private verts = 24000; private inds = 140000; private all: Twins[]
   constructor(readonly g: Game) {
     const m = this.mesh = new Batch(32, this.verts, this.inds, skinMaterial()); m.name = 'creatures'; m.frustumCulled = false; m.castShadow = m.receiveShadow = true; m.userData.noCollide = true; m.matrixAutoUpdate = false
     this.fur = new Twins(m, FURRY * SHELLS, skinMaterial(true), 'fur'); for (const x of [m, this.fur]) Object.assign(x, { sits: true }) /* for its picture, see Drawer.ready() */; this.behind = new Twins(m, 8, HIDDEN, 'hidden'); this.edges = new Twins(m, 12, m.material as Material, 'edge'); this.edges.castShadow = true; this.edges.layers.set(5)

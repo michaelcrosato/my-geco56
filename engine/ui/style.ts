@@ -15,7 +15,7 @@ const BASE = /* css */`
 .ui-toast,.ui-hint,.ui-goal,.ui-text,.ui-html,.ui-card,.ui-sub,.ui-banner,.ui-strip,.ui-pickscreen>.ui-txt,.ui-report .ui-txt,.ui-sure .ui-body{text-wrap:balance}.ui-lines,.ui-box .ui-words{text-wrap:pretty}
 .ui-bit{display:inline-block}.ui-dot.geco-end{display:block;height:0;overflow:hidden}
 .ui-root .ui-ic{display:inline-flex;flex:none;align-items:center;justify-content:center;line-height:1}
-.ui-root .ui-ic svg{display:block;width:1em;height:1em}/*world*/.ui-root .ui-around svg{transform:scaleX(-1)}/*page*/
+.ui-root .ui-ic svg{display:block;width:1em;height:1em}.ui-root .ui-still{width:1em;height:1em;object-fit:contain}.ui-root .ui-ic>.ui-still{display:block;width:1.6em;height:1.6em;margin:-.3em -.1em}/*world*/.ui-root .ui-around svg{transform:scaleX(-1)}/*page*/
 .ui-hide{display:none!important}
 
 /* What a finger can send away: engine/ui/swipe.ts. */
