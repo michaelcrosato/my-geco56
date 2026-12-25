@@ -225,7 +225,7 @@ export class Hud {
   /** A calm picture: goal, counts and bars show for some seconds when they change and while Tab is held, names of places stand small in a corner. By itself so in first person and in dark looks; g.hud.calm = false keeps everything on the screen. */
   get calm(): boolean { const r = this.g.render.rigs[this.view]; return this._calm ?? (!!r && (r.mode === 'first' || this.ui.grave)) }
   set calm(v: boolean) { this._calm = v; for (const p of this.player ? [] : this.g.players) p.hud._calm = v }
-  /** Something needs the player's eyes: messages are small and come one at a time, names of places and big lettering are a line at the top. By itself while somebody fights, races, aims or is hunted; g.hud.busy = true, false or () => boolean says it yourself, undefined leaves it to the engine again. */
+  /** Messages are small, one at a time, and banners a line. By itself while somebody fights, races, aims or is hunted; g.hud.busy = true, false or () => boolean says so yourself, undefined leaves it to the engine. */
   get busy(): boolean { const own = this._busy ?? this.ui.huds[0]._busy; return own === undefined ? this.ui.lane || this.tense > 0 : !!(typeof own === 'function' ? this.read('busy', own) : own) }
   set busy(v: boolean | (() => boolean) | undefined) { this._busy = v }
   private _busy?: boolean | (() => boolean); /** Seconds for which the last sign of danger still counts. */ private tense = 0; /** Messages come one at a time. */ private one = false
@@ -253,8 +253,8 @@ export class Hud {
 
   // ---- places ----
   /**
-   * The part of the screen that nothing covers which stays there: no bar, button or map, no HTML of yours marked data-solid. Messages that pass do not count. { left, top, right, bottom } in pixels, as g.render.toScreen() gives them; for player's part of a divided screen, or all of it.
-   * For cameras and boards that keep to it; costs nothing while nothing moves. shape: width by height of what shall be as large in it as possible.
+   * Where the screen is free for good of bars, buttons, maps and <div data-solid>: { left, top, right, bottom } in pixels, as in g.render.toScreen().
+   * player: in their part of a split screen. shape: width by height of what shall fit in large.
    */
   free(player?: Player | null, shape?: number): FreeRect {
     const h = player ? player.hud : this, { ui } = h; if (this.g.demo || (this.g as any).filming) { const [x, y, w, d] = h.rect(); return { left: x, top: y, right: x + w, bottom: y + d } } ui.seat()
@@ -443,7 +443,7 @@ export class Hud {
     check(o, 'HudToastOptions', 'g.hud.toast'); if (this.g.demo || this.halves((h) => h.toast(text, o))) return; const { one } = this
     const icon = o.icon ?? { good: 'check', warn: 'warning', bad: 'warning', info: undefined }[o.kind ?? 'info']; this.queue(div(`ui-toast ${cls(o.kind)}`, `${this.ui.icon(icon)}<span>${this.ui.rich(text, this.player ?? undefined)}</span>`), o.kind === 'bad' || o.kind === 'warn' ? 2 : 1, one ? Math.min(2.4, o.seconds ?? 2.2) : o.seconds ?? 2.8)
   }
-  /** Big lettering across the picture: g.hud.banner('Wave 3', 'Fliers incoming'). While somebody plays it soon becomes a line at the top, and is one from the start while they fight, race or are hunted; { hold: true } stops the game for it instead. Several wait for each other. Await it to go on after it. */
+  /** Big lettering across the picture: g.hud.banner('Wave 3', 'Fliers incoming'). It soon becomes a line at the top, in a fight, race or hunt at once; { hold: true } stops the game for it instead. Several wait for each other. Await it to go on after. */
   banner(title: string, text = '', o: HudBannerOptions | number = {}): Promise<void> {
     const { g, ui } = this; if (g.demo) return new Promise(() => { /* the title has lettering of its own */ })
     const { seconds = 2.2, hold = false } = typeof o === 'number' ? { seconds: o } : check(o, 'HudBannerOptions', 'g.hud.banner'), stop = hold && !ui.shell.online; let told!: () => void
@@ -513,7 +513,7 @@ export class Hud {
     const e = (this.player ?? this.g.player)?.entity; if (!e?.alive) return; this.aimView(); const q = e._ob.position, high = tallness(e), a = this.project(q.x, q.y + high, q.z), t = a.y, x = a.x; if (a.w < 0) return; const b = this.project(q.x, q.y, q.z).y, half = Math.max(10 * this.u, (b - t) * 0.4); return shift({ l: x - half, r: x + half, t, b }, this.area.l, this.area.t)
   }
   private later(s: number, fn: () => void) { this.timed.push({ t: s, fn }) } private timed: { t: number; fn: () => void }[] = []
-  /** The big bar of a boss at the top. It leaves when the boss does; while it stands there, there is none over the head. */
+  /** The big bar of a boss at the top, instead of one over the head. It leaves when the boss does. */
   boss(e: Entity, name?: string): HTMLElement {
     if (!(e instanceof Entity)) fail('g.hud.boss() needs the boss first.', "Example: g.hud.boss(guardian, 'The Guardian').")
     const box = this.bar('boss', { value: () => e.alive ? e.hp : 0, max: () => e.maxHp, at: 'top', color: 'var(--g-bad)', low: 0 }); box.style.setProperty('--w', String(this.ui.tall ? 236 : this.ui.short ? 300 : 420)); box.classList.add('ui-boss'); box.insertBefore(div('ui-nm', esc(name ?? e.name)), box.firstChild)

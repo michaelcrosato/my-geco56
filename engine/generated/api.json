@@ -6478,7 +6478,7 @@
     {
      "name": "banner",
      "sig": "banner(title: string, text?: string, o?: HudBannerOptions | number): Promise<void>",
-     "doc": "Big lettering across the picture: g.hud.banner('Wave 3', 'Fliers incoming'). While somebody plays it soon becomes a line at the top, and is one from the start while they fight, race or are hunted; { hold: true } stops the game for it instead. Several wait for each other. Await it to go on after it."
+     "doc": "Big lettering across the picture: g.hud.banner('Wave 3', 'Fliers incoming'). It soon becomes a line at the top, in a fight, race or hunt at once; { hold: true } stops the game for it instead. Several wait for each other. Await it to go on after."
     },
     {
      "name": "bar",
@@ -6488,12 +6488,12 @@
     {
      "name": "boss",
      "sig": "boss(e: Entity, name?: string): HTMLElement",
-     "doc": "The big bar of a boss at the top. It leaves when the boss does; while it stands there, there is none over the head."
+     "doc": "The big bar of a boss at the top, instead of one over the head. It leaves when the boss does."
     },
     {
      "name": "busy",
      "sig": "busy: boolean",
-     "doc": "Something needs the player's eyes: messages are small and come one at a time, names of places and big lettering are a line at the top. By itself while somebody fights, races, aims or is hunted; g.hud.busy = true, false or () => boolean says it yourself, undefined leaves it to the engine again."
+     "doc": "Messages are small, one at a time, and banners a line. By itself while somebody fights, races, aims or is hunted; g.hud.busy = true, false or () => boolean says so yourself, undefined leaves it to the engine."
     },
     {
      "name": "calm",
@@ -6518,7 +6518,7 @@
     {
      "name": "free",
      "sig": "free(player?: Player | null, shape?: number): FreeRect",
-     "doc": "The part of the screen that nothing covers which stays there: no bar, button or map, no HTML of yours marked data-solid. Messages that pass do not count. { left, top, right, bottom } in pixels, as g.render.toScreen() gives them; for player's part of a divided screen, or all of it. For cameras and boards that keep to it; costs nothing while nothing moves. shape: width by height of what shall be as large in it as possible."
+     "doc": "Where the screen is free for good of bars, buttons, maps and <div data-solid>: { left, top, right, bottom } in pixels, as in g.render.toScreen(). player: in their part of a split screen. shape: width by height of what shall fit in large."
     },
     {
      "name": "goal",

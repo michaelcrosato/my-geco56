@@ -33,22 +33,21 @@ In the world: `marker(entity | place, { icon, label, distance })` → `{ remove(
 `player.hud`: their part of a split screen, or a corner.
 
 ## The display makes way
-Nothing lies on anything: parts of the display and thumbs first, then whoever speaks, then messages. Who finds no room stands beside it, gets smaller or waits. By itself:
+Nothing lies on anything: who finds no room moves aside, gets smaller or waits. By itself:
 
 | | |
 |---|---|
-| while somebody fights, races, aims or is hunted, messages are small, one at a time, and banners a line | `g.hud.busy = false`, `true`, `() => cooking` |
-| one lesson at a time, gone once it is done | `hint(text, { done })` |
-| a boss in the big bar has no bar over the head | `g.hud.hide('boss')` |
-| on a split screen each part gets what is said to all; what all share stands over the seam | `player.hud` for one |
-| what a small screen has no room for stays away, the map first | `check` names it |
+| in a fight, race or hunt: small messages, one at a time, banners a line | `g.hud.busy = false`, `true`, `() => cooking` |
+| one lesson at a time, gone once done | `hint(text, { done })` |
+| the big bar of a boss, none over the head | `g.hud.hide('boss')` |
+| split screen: each part is told all, shared things stand at the seam | `player.hud` |
+| a small screen leaves out what does not fit, the map first | `check` names it |
 
 ```ts
-const gauge = g.root.appendChild(document.createElement('div')); gauge.dataset.solid = ''    // your own HTML: <div data-solid>. Messages keep clear of it
-gauge.style.cssText = 'position:absolute;right:20px;top:40%'; gauge.textContent = 'Fuel 80 %'
-const { left, top, right, bottom } = g.hud.free()    // the part nothing covers, in pixels, for a camera or a board of your own; free(player) for theirs
+g.root.insertAdjacentHTML('beforeend', '<div data-solid style="position:absolute;right:20px;top:40%">Fuel 80 %</div>')   // your own HTML: messages keep clear
+const { left, top, right, bottom } = g.hud.free()    // what nothing covers, in pixels; free(player)
 ```
-`./geco check` fills the display to the brim on every device and says what lies on what; in a test `await t.crowd(); t.equal(t.overlaps(), [])`.
+`check` fills the display and says what lies on what; tests: `await t.crowd(); t.equal(t.overlaps(), [])`.
 
 ## Asking and telling
 ```ts
