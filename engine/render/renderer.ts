@@ -65,7 +65,7 @@ export interface PaintOptions {
 export class Render {
   /** The graphics card: its device, buffers and pictures. */
   readonly gpu: Gpu
-  /** While modules move to WebGPU: takes every call and does nothing. */ readonly gl: any = new Proxy({ domElement: { height: 1 }, compileAsync: () => Promise.resolve(), getRenderTarget: () => null } as any, { get: (t, k) => k in t ? t[k] : k === 'state' || k === 'info' || k === 'shadowMap' || k === 'properties' || k === 'extensions' || k === 'capabilities' || k === 'debug' ? t[k] = new Proxy({} as any, { get: () => () => undefined }) : () => undefined })
+  /** @internal */ get gl(): never { return fail('There is no g.render.gl: this engine draws with WebGPU.', 'The device is g.render.gpu.device, costs are in g.render.info. Shaders of your own: ./geco docs shaders; work for the card: ./geco docs compute.') }
   readonly pipeline: Pipeline
   readonly canvas: HTMLCanvasElement
   /** The sun or moon. */
@@ -164,7 +164,7 @@ export class Render {
   /** @internal puts the engine's own lights into a fresh scene */
   prepare() {
     const s = this.g.scene; s.background = null; s.fog = null; s.environment = null; s.environmentIntensity = 1; this.around.from(null)
-    this.lamps.length = 0; this.last = {}; this.pipeline.unseen = true; this.shades.clear(); this.pipeline.late.clear(); this.pipeline.late.add(this.halos.mesh); this.pipeline.needsCopy = this.pipeline.after.length = 0; this.pipeline.cut()
+    this.gpu.clockNow = 0 /* what is painted while the scene is built does not come late */; this.lamps.length = 0; this.last = {}; this.pipeline.unseen = true; this.shades.clear(); this.pipeline.late.clear(); this.pipeline.late.add(this.halos.mesh); this.pipeline.needsCopy = this.pipeline.after.length = this.pipeline.coming.length = 0; this.pipeline.cut()
     this.sun.position.set(0.5, 1, 0.35); this.sun.intensity = 0; this.sun.castShadow = true; this.hemi.intensity = 0; this.size = 1; this.reach = 0; this.sunPower = 0; this.ambient = 1
     s.add(this.sun)
     this.repaint(this.g.config.post) // what a scene did to the picture ends with it

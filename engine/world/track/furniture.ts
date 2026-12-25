@@ -1,36 +1,50 @@
 // What stands along a track: barriers, start arch, arrow boards, grandstands with a crowd, lamps, flags, pillars, pads.
-import { BufferAttribute, BufferGeometry, Color, InstancedMesh, Matrix4, Mesh, NormalBlending, Object3D, Quaternion, ShaderMaterial, Vector3, type Material, LOD } from 'three'
+import { BatchedMesh, BufferAttribute, BufferGeometry, Color, DoubleSide, Matrix4, Mesh, Object3D, Quaternion, Vector3, type Material } from 'three'
 import type { Game } from '../../game'
 import { Rng } from '../../core/math'
-import { GLOBAL_PARS, globalUniforms } from '../../render/chunks'
+import { Shader } from '../../gpu/shader'
 import { atDetail, egg, lathe, LIGHT, paintMaterial, plate, quad, rbox, Shop, tube, warp, type P3 } from '../../kit/garage/bodyshop'
 import type { StyleDef } from './style'
 
-const FLAT: P3 = [-Math.PI / 2, 0, 0], _m = new Matrix4(), _q = new Quaternion(), _p = new Vector3(), _s = new Vector3(1, 1, 1), Y = new Vector3(0, 1, 0)
+const FLAT: P3 = [-Math.PI / 2, 0, 0], _m = new Matrix4(), _q = new Quaternion(), _p = new Vector3(), _s = new Vector3(1, 1, 1), _c = new Color(), Y = new Vector3(0, 1, 0)
 /** Where copies stand: place, heading, size, colour. */
 export interface Spot { x: number; y: number; z: number; yaw: number; s?: number; sy?: number; color?: string; tilt?: Quaternion }
 
-/** Builds and places everything beside one track. All of it shares two materials in the style's colours. */
+type Coat = 'paint' | 'crowd' | 'flag'
+/** Copies of many shapes in one coat of paint. A shape is one draw call however many of its copies are in sight, and the others cost nothing. */
+class Lot {
+  readonly mesh: BatchedMesh; private ids = new Map<BufferGeometry, number>(); private v = 16384; private n = 49152
+  /** Copies that have a simpler shape for when they are far away. */ readonly pairs: { i: number; at: Vector3; near: number; far: number; away: boolean }[] = []
+  constructor(mat: Material, name: string, casts: boolean) { const m = this.mesh = new BatchedMesh(256, this.v, this.n, mat); m.name = name; m.castShadow = casts; m.receiveShadow = true; m.userData.noCollide = true }
+  /** The number of a shape. */
+  id(g: BufferGeometry): number {
+    let i = this.ids.get(g); if (i !== undefined) return i; const m = this.mesh, v = g.attributes.position.count, n = g.index!.count
+    if (m.unusedVertexCount < v || m.unusedIndexCount < n) m.setGeometrySize(this.v = this.v * 2 + v, this.n = this.n * 2 + n); this.ids.set(g, i = m.addGeometry(g)); return i
+  }
+  add(id: number, at: Matrix4, color?: Color): number { const m = this.mesh; if (m.instanceCount >= m.maxInstanceCount) m.setInstanceCount(m.maxInstanceCount * 2); const i = m.addInstance(id); m.setMatrixAt(i, at); if (color) m.setColorAt(i, color); return i }
+}
+/** Builds and places everything beside one track. All of it shares three materials in the style's colours. */
 export class Furniture {
-  readonly root = new Object3D(); private mats: Record<string, Material> = {}
+  readonly root = new Object3D(); private mats: Record<string, Material> = {}; private lots: Record<string, Lot> = {}; private turn = 0
   constructor(readonly g: Game, readonly style: StyleDef) { this.root.name = 'track furniture' }
-  mat(kind: 'paint' | 'crowd' | 'flag' = 'paint') { return this.mats[kind] ??= paintMaterial(this.g, this.style.trim[0], this.style.trim[1], { plain: true, hop: kind === 'crowd', wave: kind === 'flag' }) }
+  mat(kind: Coat = 'paint') { return this.mats[kind] ??= paintMaterial(this.g, this.style.trim[0], this.style.trim[1], { plain: true, hop: kind === 'crowd', wave: kind === 'flag' }) }
   /** Makes geometry with the body shop. */
   shape(make: (s: Shop) => void, detail = 0.6): BufferGeometry { return atDetail(this.g.render.quality.name === 'low' ? detail * 0.75 : detail, () => { const s = new Shop(); make(s); const g = s.geometry(); g.deleteAttribute('skinIndex'); g.deleteAttribute('skinWeight'); return g }) }
-  /** Many copies in few draw calls: cut into stretches, so that those out of sight cost nothing. far: a simpler shape for stretches that are not near, where nobody sees its shadow either. */
-  many(geo: BufferGeometry, spots: Spot[], o: { mat?: 'paint' | 'crowd' | 'flag'; shadow?: boolean; chunk?: number; far?: BufferGeometry } = {}) {
-    if (!spots.length) return; const low = this.g.render.quality.name === 'low', size = o.chunk ?? (o.far ? 45 : low ? 140 : 90), cells = new Map<string, Spot[]>(); for (const s of spots) { const k = `${Math.floor(s.x / size)},${Math.floor(s.z / size)}`; let l = cells.get(k); if (!l) cells.set(k, l = []); l.push(s) }
-    // A few light copies are not worth cutting up. On a weak device small things throw no shadow.
-    const tris = (geo.index?.count ?? geo.attributes.position.count) / 3, groups = spots.length < 24 && spots.length * tris < (low ? 3000 : 1500) ? [spots] : [...cells.values()]; if (!geo.boundingSphere) geo.computeBoundingSphere()
-    const casts = o.shadow !== false && !(low && geo.boundingSphere!.radius * Math.max(...spots.map((s) => s.s ?? 1)) < 1)
-    for (const l of groups) {
-      const x = o.far ? l.reduce((a, s) => a + s.x, 0) / l.length : 0, z = o.far ? l.reduce((a, s) => a + s.z, 0) / l.length : 0, y = o.far ? l[0].y : 0, colored = l.some((s) => s.color)
-      const put = (geo: BufferGeometry, shadow: boolean) => { const m = new InstancedMesh(geo, this.mat(o.mat), l.length); m.castShadow = shadow; m.receiveShadow = o.mat !== 'flag'; m.userData.noCollide = true; l.forEach((s, i) => { _q.setFromAxisAngle(Y, s.yaw); if (s.tilt) _q.premultiply(s.tilt); const k = s.s ?? 1; m.setMatrixAt(i, _m.compose(_p.set(s.x - x, s.y - y, s.z - z), _q, _s.set(k, (s.sy ?? 1) * k, k))); if (colored) m.setColorAt(i, new Color(s.color ?? '#ffffff')) }); m.computeBoundingSphere(); m.matrixAutoUpdate = false; return m }
-      if (!o.far) { this.root.add(put(geo, casts)); continue }
-      const near = put(geo, casts), lod = new LOD(); lod.position.set(x, y, z); lod.addLevel(near, 0); lod.addLevel(put(o.far, false), near.boundingSphere!.radius + (this.g.render.quality.name === 'high' || this.g.render.quality.name === 'ultra' ? 38 : 16), 0.1); this.root.add(lod)
+  /** Many copies. far: a simpler shape for those that are not near. */
+  many(geo: BufferGeometry, spots: Spot[], o: { mat?: Coat; shadow?: boolean; far?: BufferGeometry } = {}) {
+    if (!spots.length) return; const kind = o.mat ?? 'paint'; if (!geo.boundingSphere) geo.computeBoundingSphere()
+    const casts = o.shadow !== false && !(this.g.render.quality.name === 'low' && geo.boundingSphere!.radius * Math.max(...spots.map((s) => s.s ?? 1)) < 1), key = kind + casts // on a weak device small things throw no shadow
+    let lot = this.lots[key]; if (!lot) this.root.add((lot = this.lots[key] = new Lot(this.mat(kind), `many ${kind}`, casts)).mesh); const near = lot.id(geo), far = o.far && lot.id(o.far); if (far !== undefined && !this.turn) { this.turn = 1; this.g.frame(() => this.thin()) }
+    for (const s of spots) {
+      _q.setFromAxisAngle(Y, s.yaw); if (s.tilt) _q.premultiply(s.tilt); const k = s.s ?? 1, i = lot.add(near, _m.compose(_p.set(s.x, s.y, s.z), _q, _s.set(k, (s.sy ?? 1) * k, k)), s.color ? _c.set(s.color) : undefined); if (far !== undefined) lot.pairs.push({ i, at: _p.clone(), near, far, away: false })
     }
   }
-  one(geo: BufferGeometry, at: Spot, o: { mat?: 'paint' | 'crowd' | 'flag'; shadow?: boolean } = {}) { const m = new Mesh(geo, this.mat(o.mat)); m.position.set(at.x, at.y, at.z); m.rotation.y = at.yaw; m.castShadow = o.shadow !== false; m.receiveShadow = true; m.userData.noCollide = true; this.root.add(m); return m }
+  /** What has come near to an eye gets its full shape, the rest the simple one. */
+  private thin() {
+    if (this.turn++ % 8 !== 1) return; const eyes = this.g.render.rigs.map((r) => r.three.position), reach = /high|ultra/.test(this.g.render.quality.name) ? 60 : 36
+    for (const { mesh, pairs } of Object.values(this.lots)) for (const p of pairs) { const away = eyes.every((e) => e.distanceToSquared(p.at) > (p.away ? reach * 0.95 : reach) ** 2); if (away !== p.away) { p.away = away; mesh.setGeometryIdAt(p.i, away ? p.far : p.near) } }
+  }
+  one(geo: BufferGeometry, at: Spot, o: { mat?: Coat; shadow?: boolean } = {}) { const m = new Mesh(geo, this.mat(o.mat)); m.position.set(at.x, at.y, at.z); m.rotation.y = at.yaw; m.castShadow = o.shadow !== false; m.receiveShadow = true; m.userData.noCollide = true; this.root.add(m); return m }
 
   // ---- pieces ----
   tyreStack(far = false) { return this.shape((s) => { for (let k = 0; k < 3; k++) s.put(lathe(far ? [[0.385, -0.125], [0.385, 0.125], [0.2, 0.125]] : [[0.17, -0.12], [0.33, -0.125], [0.385, 0], [0.33, 0.125], [0.17, 0.12]], far ? 7 : 13, 2), k === 1 ? 'own' : 'rubber', { at: [0, 0.14 + k * 0.27, 0], rot: FLAT }) }) }
@@ -76,7 +90,7 @@ export class Furniture {
   stand() {
     return this.shape((s) => {
       for (let k = 0; k < 5; k++) { s.put(rbox(9, 0.5 + k * 0.62, 0.95, 0.04), { c: '#b9bcc4', r: 0.85 }, { at: [0, (0.5 + k * 0.62) / 2, -k * 0.92] }); s.put(rbox(8.9, 0.09, 0.42, 0.03), k % 2 ? 'accent' : 'paint', { at: [0, 0.56 + k * 0.62, -k * 0.92 - 0.12] }) }
-      for (const x of [-4.4, 0, 4.4]) s.put(tube([[x, 0, -4.5], [x, 5.6, -4.4], [x, 5.9, -3.6]], 0.09, { seg: 8 }), 'white'); s.put(warp(rbox(9.7, 0.12, 6.0, 0.05), (x, y, z) => [x, y + z * 0.13 - z * z * 0.012, z]), 'paint', { at: [0, 5.75, -1.9] }); for (let k = -4; k <= 4; k += 2) s.put(warp(rbox(1.05, 0.13, 6.04, 0.03), (x, y, z) => [x, y + z * 0.13 - z * z * 0.012, z]), 'accent', { at: [k * 1.05, 5.76, -1.9] }); s.put(rbox(9, 0.85, 0.08, 0.03), 'paint', { at: [0, 0.62, 0.52] }); s.put(rbox(9.05, 0.1, 0.12, 0.03), 'white', { at: [0, 1.06, 0.52] })
+      for (const x of [-4.4, 0, 4.4]) s.put(tube([[x, 0, -4.5], [x, 5.6, -4.4], [x, 5.9, -3.6]], 0.09, { seg: 8 }), 'white'); s.put(warp(rbox(9.7, 0.12, 6.0, 0.05), (x, y, z) => [x, y + z * 0.13 - z * z * 0.012, z]), 'paint', { at: [0, 5.75, -1.9] }); for (let k = -4; k <= 4; k += 2) s.put(warp(rbox(1.05, 0.115, 6.04, 0.03), (x, y, z) => [x, y + z * 0.13 - z * z * 0.012, z]), 'accent', { at: [k * 1.05, 5.768, -1.9] }); s.put(rbox(9, 0.85, 0.08, 0.03), 'paint', { at: [0, 0.62, 0.52] }); s.put(rbox(9.05, 0.1, 0.12, 0.03), 'white', { at: [0, 1.06, 0.52] })
     })
   }
   person(far = false) { return this.shape((s) => { if (far) { s.put(egg(0.2, 0.36, 0.15, { seg: 5 }), 'own', { at: [0, 0.4, 0] }); s.put(egg(0.13, 0.15, 0.13, { seg: 5 }), 'skin', { at: [0, 0.84, 0] }); return } s.put(warp(egg(0.19, 0.34, 0.15, { seg: 9 }), (x, y, z) => [x * (1 + y * 0.35), y, z]), 'own', { at: [0, 0.36, 0] }); s.put(egg(0.125, 0.14, 0.125, { seg: 9 }), 'skin', { at: [0, 0.82, 0] }); s.put(egg(0.13, 0.13, 0.132, { seg: 9, lat: [0.03, 0.25] }), { c: '#4a3326', r: 0.8 }, { at: [0, 0.83, -0.01] }); for (const m of [1, -1]) s.put(tube([[m * 0.17, 0.56, 0], [m * 0.3, 0.72, 0.04], [m * 0.27, 0.98, 0.06]], 0.045, { seg: 5, steps: 2 }), 'own') }, 0.5) }
@@ -86,13 +100,26 @@ export class Furniture {
 }
 
 /** A strip that glows and runs forward along the road: boost pads. Built in world space, so it lies on hills and banks. */
-export function padMaterial(color: string, color2: string) {
-  return new ShaderMaterial({ name: 'pad', transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6, blending: NormalBlending, uniforms: { ...globalUniforms(), c1: { value: new Color(color) }, c2: { value: new Color(color2) } },
-    vertexShader: /* glsl */`varying vec2 vQ; varying vec3 vW; void main() { vQ = uv; vec4 w = modelMatrix * vec4( position, 1.0 ); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
-    fragmentShader: /* glsl */`${GLOBAL_PARS} varying vec2 vQ; varying vec3 vW; uniform vec3 c1, c2; void main() { float x = abs( vQ.x - 0.5 ) * 2.0, e = fwidth( vQ.x ) * 2.0 + 0.01; float ch = fract( vQ.y * 4.0 + x * 0.55 - gTime * 2.6 ), on = smoothstep( 0.0, 0.06, ch ) * ( 1.0 - smoothstep( 0.5, 0.56, ch ) ); float edge = smoothstep( 0.86 - e, 0.86, x ), fade = ( 1.0 - smoothstep( 0.98 - e, 0.98, x ) ) * smoothstep( 0.0, 0.03, vQ.y ) * ( 1.0 - smoothstep( 0.97, 1.0, vQ.y ) );
-      vec3 c = mix( c1 * 0.35, mix( c1, c2, vQ.y ) * 2.6, on ); c = mix( c, c2 * 2.8, edge ); vec4 air = gecoAir( vW, cameraPosition ); gl_FragColor = vec4( mix( c, air.rgb, air.a ), fade * 0.94 ); }` })
-}
-export const beamMaterial = (color: string) => new ShaderMaterial({ name: 'lightwall', ...LIGHT, side: 2, uniforms: { ...globalUniforms(), c: { value: new Color(color) } }, vertexShader: 'varying vec2 vQ; varying vec3 vW; void main() { vQ = uv; vW = position; gl_Position = projectionMatrix * viewMatrix * vec4( position, 1.0 ); }', fragmentShader: `${GLOBAL_PARS} varying vec2 vQ; varying vec3 vW; uniform vec3 c; void main() { float t = vQ.y, l = 0.5 + 0.5 * sin( vQ.x * 0.6 - gTime * 5.0 ), rail = exp( - pow( ( t - 0.97 ) / 0.035, 2.0 ) ) * 3.2 + exp( - pow( ( t - 0.02 ) / 0.03, 2.0 ) ) * 1.6; float a = ( 1.0 - t ) * 0.1 + rail + step( 0.94, fract( vQ.x / 3.0 ) ) * 0.22; vec4 air = gecoAir( vW, cameraPosition ); gl_FragColor = vec4( c * a * ( 0.75 + 0.25 * l ) * ( 1.0 - air.a ), 1.0 ); }` })
+export const padMaterial = (color: string, color2: string) => new Shader({ name: 'pad', transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6, uniforms: { c1: { value: new Color(color) }, c2: { value: new Color(color2) } }, code: /* wgsl */`
+#include air
+struct In { position: vec3f, uv: vec2f }
+struct Vary { q: vec2f, at: vec3f }
+@vertex fn corner(in: In) -> Vary { return Vary(g.viewProj * vec4f(in.position, 1), in.uv, in.position); }
+@fragment fn paint(v: Vary) -> @location(0) vec4f {
+  let x = abs(v.q.x - 0.5) * 2.0; let e = fwidth(v.q.x) * 2.0 + 0.01; let run = fract(v.q.y * 4.0 + x * 0.55 - g.time * 2.6); let on = smoothstep(0.0, 0.06, run) * (1.0 - smoothstep(0.5, 0.56, run));
+  let c = mix(mix(m.c1 * 0.35, mix(m.c1, m.c2, v.q.y) * 2.6, on), m.c2 * 2.8, smoothstep(0.86 - e, 0.86, x)); return vec4f(through(c, v.at), 0.94 * (1.0 - smoothstep(0.98 - e, 0.98, x)) * smoothstep(0.0, 0.03, v.q.y) * (1.0 - smoothstep(0.97, 1.0, v.q.y)));
+}` })
+/** A barrier of light: two rails with a glow between them and posts every three metres. uv: metres along, and 0 at its foot to 1 at its top. From afar the rails are wider and fainter, so that they do not flicker. */
+export const beamMaterial = (color: string) => new Shader({ name: 'lightwall', ...LIGHT, side: DoubleSide, uniforms: { c: { value: new Color(color) } }, code: /* wgsl */`
+#include air, maths
+struct In { position: vec3f, uv: vec2f }
+struct Vary { q: vec2f, at: vec3f }
+@vertex fn corner(in: In) -> Vary { return Vary(g.viewProj * vec4f(in.position, 1), in.uv, in.position); }
+fn rail(t: f32, wide: f32, pixel: f32) -> f32 { let w = max(wide, pixel); return exp(-pow2(t / w)) * wide / w; }
+@fragment fn paint(v: Vary) -> @location(0) vec4f {
+  let t = v.q.y; let px = fwidth(v.q) + 1e-5; let post = mix(step(0.94, fract(v.q.x / 3.0)), 0.06, smoothstep(0.1, 0.6, px.x)); let a = (1.0 - t) * 0.1 + rail(t - 0.97, 0.035, px.y) * 3.2 + rail(t - 0.02, 0.03, px.y) * 1.6 + post * 0.22;
+  return vec4f(m.c * a * (0.875 + 0.125 * sin(v.q.x * 0.6 - g.time * 5.0)) * (1.0 - airAmount(v.at, g.eye)), 1);
+}` })
 /** Gives back everything under an object to the graphics card. */
 export const scrap = (o: Object3D) => o.traverse((x: any) => { if (x.isMesh) { x.geometry.dispose(); for (const m of [x.material].flat()) m.dispose(); x.dispose?.() } })
 /** A band of quads from rows of points. */

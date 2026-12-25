@@ -293,6 +293,14 @@ struct Spot {
 
 /// Where a surface looks for what it mirrors: the rougher it is, the more from right above itself, and not from behind its own edge.
 fn glance(view: vec3f, n: vec3f, rough: f32) -> vec3f { return normalize(mix(reflect(-view, n), n, pow4(rough))); }
+/// What is seen in a surface that faces n. The flag GREY says how much of its colour the lower half of that loses: a car stands on a road, not on the meadow all around.
+fn seenIn(view: vec3f, n: vec3f, rough: f32) -> vec3f {
+  let d = glance(view, n, rough); var c = mirror(d, rough);
+#if GREY
+  c = mix(c, vec3f(lum(c)), $GREY * smoothstep(0.05, -0.35, d.y));
+#endif
+  return c;
+}
 /// How much of the light from all around a surface sends back to the eye: times its own colour (x), and on top of that (y). A fit to measured values, from MaterialX. nv: 1 seen from above, 0 at a flat angle.
 fn dfg(rough: f32, nv: f32) -> vec2f {
   let y = rough * rough; let r = vec4f(0.1003, 0.9345, 1, 1) + vec4f(-0.6303, -2.323, -1.765, 0.2281) * nv + vec4f(9.748, 2.229, 8.263, 15.94) * y + vec4f(-2.038, -3.748, 11.53, -55.83) * (nv * y) + vec4f(29.34, 1.424, 28.96, 13.08) * (nv * nv) + vec4f(-8.245, -0.7684, -7.507, 41.26) * (y * y)
@@ -369,9 +377,9 @@ fn shade(surface: Surface, p: Spot) -> vec3f {
   if (s.matt > 0.5) { given = around * s.albedo * s.ao; }
   else {
     let hid = saturate(pow(nv + s.ao, exp2(-16.0 * s.rough - 1.0)) - 1.0 + s.ao); let body = s.albedo * (1.0 - s.metal);
-    gleam = max(mirror(glance(p.view, s.normal, s.rough), s.rough) * tone * dim + lent, vec3f(0)) * thrown(f0, back) * s.env * creased(hid, f0); given = around * body * (1.0 - thrown(vec3f(0.04), back).x) * creased(s.ao, body);
+    gleam = max(seenIn(p.view, s.normal, s.rough) * tone * dim + lent, vec3f(0)) * thrown(f0, back) * s.env * creased(hid, f0); given = around * body * (1.0 - thrown(vec3f(0.04), back).x) * creased(s.ao, body);
   }
-  if (s.coat > 0.0) { let cv = saturate(dot(p.flat, p.view)); let k = dfg(s.coatRough, cv); let f = 0.04 * k.x + k.y; let c = mirror(glance(p.view, p.flat, s.coatRough), s.coatRough) * tone * dim * f * s.env; let keep = 1.0 - s.coat * (0.04 + 0.96 * pow5(1.0 - cv)); dull *= keep; given *= keep; gleam = gleam * keep + c * s.coat; }
+  if (s.coat > 0.0) { let cv = saturate(dot(p.flat, p.view)); let k = dfg(s.coatRough, cv); let f = 0.04 * k.x + k.y; let c = seenIn(p.view, p.flat, s.coatRough) * tone * dim * f * s.env; let keep = 1.0 - s.coat * (0.04 + 0.96 * pow5(1.0 - cv)); dull *= keep; given *= keep; gleam = gleam * keep + c * s.coat; }
   if (s.sheen > 0.0) { given += around * s.sheen * pow(1.0 - nv, 3.0) * s.ao; }
   parts = Parts(dull, shiny, given, gleam); var out = dull + shiny + given + gleam + s.glow;
 #if LEVEL
