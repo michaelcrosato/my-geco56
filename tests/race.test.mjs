@@ -124,8 +124,9 @@ test('a script drives with the buttons of a person, in a race and on any track, 
   const s = await openPlay(await buildGame({ dir, entry: path.join(dir, 'main.ts'), name: 'drive' }), { tool: { scene: 'play', quality: 'low' } }), run = async (src) => s.pilot(await compile(src, 'script')); try {
     const r = await run(`const a = await t.drive({ skill: 0.9, seconds: 14 }), at = g.race.now.of().progress; await t.wait(1); const b = await t.drive({ skill: 0.9 }); t.log(a.done, at > 0.2, b.done, b.of, b.place >= 1 && b.place <= 5, b.near > 0.5, b.time > a.time); t.equal(g.race.now.of().place, b.place)
       await t.start('free'); const from = t.hero.near.t; await t.drive({ skill: 0.6, until: () => t.hero.near.t > 0.3 && t.hero.near.t < 0.6 }); t.log(from > 0.9, t.hero.near.dist < 3)
-      await t.start('two', { players: 2 }); await t.wait(9); t.log(g.state.v.speed > 12)`)
-    assert.equal(r.error, undefined, JSON.stringify(r.error)); assert.deepEqual(r.lines, ['false true true 5 true true true', 'true true', 'true'])
+      await t.start('two', { players: 2 }); await t.wait(9); t.log(g.state.v.speed > 12)
+      await t.start('play'); const went = await t.explore({ seconds: 15 }); t.log(went.end, t.hero.speed > 8)`)
+    assert.equal(r.error, undefined, JSON.stringify(r.error)); assert.deepEqual(r.lines, ['false true true 5 true true true', 'true true', 'true', 'time true'])
     assert.match((await run('await t.start("free"); await t.drive()')).error.message, /no g\.race[\s\S]*seconds: 20/); assert.match((await run('await t.drive({ speed: 3 })')).error.message, /no option "speed"/); assert.match((await run('await t.drive({ skill: 4, seconds: 1 })')).error.message, /From 0 to 1/)
   } finally { await s.close(); fs.rmSync(dir, { recursive: true, force: true }) }
 })
