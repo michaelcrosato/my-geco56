@@ -158,7 +158,7 @@ export class Drawer {
   }
   private add(t: Thing, m: Material, group: number, way: Way, on: On, far: number) {
     if (!m.visible) return; const late = t.late || m.transparent || !!m.userData.late; if (way === 'shadow' ? late && !m.userData.casts : late !== (way === 'late')) return
-    const r = this.rec(t, m, group, way, on); if (r) { r.far = far; this.list.push(r) }
+    const r = this.rec(t, m, group, way, on); if (r) { t.freshen() /* before the pass begins: if the buffer of all things has to grow, the pass must get the new one */; r.far = far; this.list.push(r) }
   }
   /** Records them. */
   draw(pass: GPURenderPassEncoder, list: Rec[], sight: Sight, group0: GPUBindGroup, eye: number) {
