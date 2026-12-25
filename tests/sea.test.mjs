@@ -63,6 +63,12 @@ test('ink lines run round a boat, not round waves, and none lies along the horiz
   const waves = await inked(-60), boat = await inked(0.4); assert.ok(waves < 160 /* a line along the horizon would be 480 */ && boat > waves + 200, `${waves} pixels of ink on waves alone, ${boat} with a boat among them`); await s.close()
 })
 
+test('breakers need a shore: in a storm the open sea beyond the land and a level sea floor carry white caps only', async () => {
+  const s = await play(`g.sky({ time: 'noon', weather: 'clear' }); g.world({ biome: 'beach', size: 80, waves: 1.5, height: () => -5 }); g.render.pipeline.post.grain = 0; g.camera.look([40, 50, 0], [40, 0, 0.01], 60)`, { ...FINE, page: { width: 240, height: 160 } })
+  const white = await s.eval(async (g) => { const out = []; for (let i = 0; i < 4; i++) { await __geco.run(2); __geco.draw(0); const { data } = await g.render.pixels(); let n = 0; for (let k = 0; k < data.length; k += 4) if (Math.min(data[k], data[k + 1], data[k + 2]) > 205) n++; out.push(n / data.length * 4) } return out })
+  assert.ok(white.every((k) => k < 0.05), `white is ${white.map((k) => (k * 100).toFixed(1) + '%')} of the sea`); assert.deepEqual(await s.errors(), []); await s.close()
+})
+
 test('from the air the sea never repeats, and goes on to the horizon', async () => {
   const s = await play(`${SEA('waves: 0.5')} void 0`, { ...FINE, page: { width: 360, height: 360 } }); await s.eval(HELP)
   const far = await s.eval(async (g) => { g.camera.look([0, 400, 0], [0, 0, 900], 60); await __geco.run(1); __geco.draw(0); const { w, h, lum } = await shot(), rows = [], sides = []; for (let y = 0; y < h; y++) { let a = 0, b = 0; for (let x = 0; x < w; x++) { a += lum(x, y); if (x < w / 4 || x >= w * 3 / 4) b += lum(x, y) } rows.push(a / w); sides.push(b / w * 2) } return { rows, sides, horizon: h * (0.5 - Math.tan(Math.atan2(400, 900)) / 2 / Math.tan(Math.PI / 6)) } })
