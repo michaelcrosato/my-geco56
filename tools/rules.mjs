@@ -25,6 +25,7 @@ const CHANGES = /^(set|setX|setY|setZ|setScalar|copy|add|addScalar|addVectors|ad
 export const MAY = {
   'game.ts go': 'fades by the clock on the wall when the game stands still; online the steps decide', 'game.ts run': 'only tools call it', 'game.ts settle': 'only for tools: waits for files',
   // people
+  'char/motion/poser.ts moment': 'a record of its own, of the moment between two steps that it draws', 'char/motion/poser.ts earlier': 'the same',
   'char/character.ts _move look:count': 'today\'s mix of loops counts in steps; nothing comes back',
   'char/character.ts new': 'measures the model before anything moves', 'char/character.ts hands': 'measures a pose of its own', 'char/character.ts part': 'the place of a hand, for effects', 'char/character.ts possess': 'the view it has just been given, alike everywhere',
   'char/anim.ts new': 'measures the skeleton at rest', 'char/hero.ts *': 'measures the model before anything moves', 'char/lively.ts new': 'measures the model before anything moves', 'char/skills.ts new': 'an option of the game, no camera', 'physics/physics.ts shapesOf': 'the shape of a model, measured from its own middle',
