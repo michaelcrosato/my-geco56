@@ -26,7 +26,7 @@ export interface Shared { sunMap?: GPUTextureView; lampMap?: GPUTextureView; sce
 export class Gpu {
   device!: GPUDevice; readonly pictures: Pictures; readonly shapes: Shapes; /** How many lamps a picture can have at all. */ mostLamps = 0
   /** Counts recordings. */ frame = 1
-  /** Draw calls (a batch counts as one), triangles and passes of the last picture. */ readonly count = { calls: 0, triangles: 0, passes: 0, things: 0 }; readonly shown = { calls: 0, triangles: 0, passes: 0, things: 0 }
+  /** Draw calls (a batch counts as one; pieces: the shapes in them), triangles and passes of the last picture. */ readonly count = { calls: 0, pieces: 0, triangles: 0, passes: 0, things: 0 }; readonly shown = { ...this.count }
   /** Shaders are waited for: while a tool holds the time, or a scene is made ready. In play a thing appears as soon as its shader is there, and nothing stands still. */ patient = false
   /**
    * Switches for #if that hold for all shaders at once, so that none carries what nobody needs right now: half the text means half the time to translate it, and fewer things to work out for every pixel. Pipeline.turn changes them.
@@ -67,7 +67,7 @@ export class Gpu {
 
   // ---- recordings ----
   /** Starts a recording. Everything until submit() belongs to it. */
-  begin() { this.frame++; this.copied = 0; this.shapes.frame = this.frame; this.encoder = this.device.createCommandEncoder({ label: 'picture' }); this.timed = false; Object.assign(this.count, { calls: 0, triangles: 0, passes: 0, things: 0 }); if (this.todo.length) { const pass = this.encoder.beginComputePass({ label: 'work' }); for (const f of this.todo.splice(0)) f(pass); pass.end() } }
+  begin() { this.frame++; this.copied = 0; this.shapes.frame = this.frame; this.encoder = this.device.createCommandEncoder({ label: 'picture' }); this.timed = false; Object.assign(this.count, { calls: 0, pieces: 0, triangles: 0, passes: 0, things: 0 }); if (this.todo.length) { const pass = this.encoder.beginComputePass({ label: 'work' }); for (const f of this.todo.splice(0)) f(pass); pass.end() } }
   /** Hands it over. */
   submit() {
     this.send(); const q = this.queries, ask = q && this.timed && !q.busy; if (ask) { this.encoder.resolveQuerySet(q.set, 0, 2, q.out, 0); this.encoder.copyBufferToBuffer(q.out, 0, q.read, 0, 16) }
