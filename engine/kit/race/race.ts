@@ -221,7 +221,7 @@ export class Race {
       }
       if (n.dist > T.limit || v.pos.y < T.level(n) - 2.6) { r._wish += dt; if (r._wish > 0.9) this.bring(r) } else r._wish = 0
       // Someone who left an online race is played on by the computer, and in a clip of attract mode everybody is.
-      if (r.player && !r.driver && (r.player.bot || this.g.attract?.now)) { r.driver = new Driver(v, T, { skill: 0.6, nerve: 0.4, lane: 0 }, `left/${r.index}`); v.control(false) }
+      if (r.player && !r.driver && (r.player.bot || this.g.attract?.now)) { r.driver = new Driver(v, T, { skill: 0.6, nerve: 0.4, lane: 0 }, `left/${r.index}`); v.control(false); if (!r.player.bot) r.player.entity = v /* cameras go on looking at it */ }
       if (r.driver) {
         v.pace = (r.player ? r.done ? 0.62 : 0.86 : r._pace) * (r.star > 0 ? 1.14 : 1); scene.wants = !r.item && r.roll <= 0; const idle = r.driver.think(dt, scene); if (idle > 3.6) this.bring(r)
         if (r.item && !r.done && r.heldFor > r._delay * 0.4) { const def = this.items.defs[r.item]; if (!this.spares(r, r.item) && (def.when ? def.when(this, r) || r.heldFor > 14 : r.heldFor > r._delay)) { this.items.use(r); r._delay = this.rng.range(1.2, 4.5) } }

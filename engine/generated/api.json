@@ -430,7 +430,7 @@
     {
      "name": "loop",
      "sig": "loop()",
-     "doc": "Plays all clips, round and round, until somebody touches something. The title does so by itself; a menu of your own calls it."
+     "doc": "Plays all clips, one after the other, until somebody touches something. The title does so by itself; a menu of your own calls it."
     },
     {
      "name": "now",
@@ -445,7 +445,7 @@
     {
      "name": "seconds",
      "sig": "seconds: number",
-     "doc": ""
+     "doc": "How long it is."
     },
     {
      "name": "stop",
@@ -455,7 +455,7 @@
     {
      "name": "time",
      "sig": "time: number",
-     "doc": "Seconds of it that were shown so far, and how long it is."
+     "doc": "Seconds of it that were shown so far."
     }
    ]
   },
@@ -1855,11 +1855,6 @@
      "doc": "Answers whatever has the buttons just now: reads on, opens a lock, chooses something new each time, and leaves a menu it has seen often enough. False when nothing asks."
     },
     {
-     "name": "builds",
-     "sig": "builds: boolean",
-     "doc": "Is this a game of building and choosing on a board, with nobody to walk about?"
-    },
-    {
      "name": "command",
      "sig": "command(o?: CommandOptions): Promise<Commanded>",
      "doc": "Plays a game of building seen from above: a tower defence, a town. explore() does this by itself where there is nobody to steer."
@@ -1923,11 +1918,6 @@
      "name": "press",
      "sig": "press(...actions: string[])",
      "doc": "Presses actions for one step: bot.press('dash')."
-    },
-    {
-     "name": "quick",
-     "sig": "quick: boolean",
-     "doc": "Nobody watches: the view turns at once instead of over a moment, and menus are answered before they could be read. For tests."
     },
     {
      "name": "release",
@@ -8854,6 +8844,11 @@
      "name": "hold",
      "sig": "hold(...actions: string[])",
      "doc": ""
+    },
+    {
+     "name": "jump",
+     "sig": "jump(seconds?: number): Promise<void>",
+     "doc": "Jumps; held longer it goes higher where the game has that."
     },
     {
      "name": "log",
@@ -16753,7 +16748,7 @@
      "doc": "How long it is shown. Default 12."
     },
     "params": {
-     "type": "Record<string, any>",
+     "type": "Record<string, unknown>",
      "optional": true,
      "doc": "What to play, as a card of the menu says it: { level: 3 }, a mode, values for menu.options and menu.picks, players: 2 for two people at one machine. The scene gets it."
     },
@@ -16783,7 +16778,7 @@
      "doc": "One line about it at the bottom of the picture. *word* stands out."
     },
     "save": {
-     "type": "Record<string, any>",
+     "type": "Record<string, unknown>",
      "optional": true,
      "doc": "What g.save holds in it, besides the game's own starting values: { chapter: 3 }. Default: as for somebody who plays for the first time."
     },

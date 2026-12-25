@@ -39,7 +39,7 @@ const DOORS = ['exit', 'stairs', 'portal', 'goal', 'door_exit']
 
 /** Plays for one player, with that player's own buttons. */
 export class Bot {
-  /** Nobody watches: the view turns at once instead of over a moment, and menus are answered before they could be read. For tests. */ quick = false
+  /** @internal Nobody watches: the view turns at once instead of over a moment, and menus are answered before they could be read. For tests. */ quick = false
   /** Watches cutscenes to their end instead of holding a button to skip them. */ films = false
   /** Whom it fights just now. */ foe?: Entity
   private held = new Set<string>(); private turns = 0; private song?: object
@@ -112,7 +112,7 @@ export class Bot {
       if (n < 3 && items.length) items[n % items.length].click(); else nav.press('back', { hand: nav.hand, id: 'keys' }); if (n > 12) items.at(-1)?.click()
     } return true
   }
-  /** Is this a game of building and choosing on a board, with nobody to walk about? */
+  /** @internal Is this a game of building and choosing on a board, with nobody to walk about? */
   get builds() { return builds(this.g) }
   /** Plays a game of building seen from above: a tower defence, a town. explore() does this by itself where there is nobody to steer. */
   command(o: CommandOptions = {}): Promise<Commanded> { return command(this, o) }

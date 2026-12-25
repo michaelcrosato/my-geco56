@@ -1,14 +1,16 @@
 // The game shows itself. After ten quiet seconds on the title short clips play one after the other, until somebody touches something; whoever films the game
 // asks for them by name: window.attract. A clip is a scene of the game itself, played by the computer, and nothing that happens in it is kept.
+import type { Vector3 } from 'three'
 import type { Entity } from '../core/entity'
 import { fail, GecoError, report, suggest, warn } from '../core/errors'
 import { visit } from '../core/save'
 import { HZ, STEP } from '../core/time'
 import type { Game, Plugin } from '../game'
 import { Bot } from '../play/bot'
+import { builds } from '../play/command'
 import { Lens, VIEWS, type ClipShot, type ClipView } from '../play/shots'
-import { splitTitle } from './letters'
 import type { Player } from '../input/input'
+import { splitTitle } from './letters'
 import type { Layer } from './nav'
 import type { Shell } from './shell'
 import { div, esc } from './ui'
@@ -20,7 +22,7 @@ export interface ClipOptions {
   /** How long it is shown. Default 12. */
   seconds?: number
   /** What to play, as a card of the menu says it: { level: 3 }, a mode, values for menu.options and menu.picks, players: 2 for two people at one machine. The scene gets it. */
-  params?: Record<string, any>
+  params?: Record<string, unknown>
   /** Scene to play. Default 'play'. */
   scene?: string
   /** Seconds at the beginning that nobody sees: they pass while it loads. */
@@ -32,7 +34,7 @@ export interface ClipOptions {
   /** One line about it at the bottom of the picture. *word* stands out. */
   caption?: string
   /** What g.save holds in it, besides the game's own starting values: { chapter: 3 }. Default: as for somebody who plays for the first time. */
-  save?: Record<string, any>
+  save?: Record<string, unknown>
   /** The same seed plays out the same way. Default: its name. */
   seed?: number | string
 }
@@ -61,10 +63,11 @@ const copy = (o: object): Record<string, any> => JSON.parse(JSON.stringify(o))
 
 export class Attract {
   /** The clip that is playing, by name, or ''. A game leaves out in it what only a player needs: if (!g.attract.now) await intro(). */ now = ''
-  /** Seconds of it that were shown so far, and how long it is. */ get time() { return Math.max(0, this.showing?.t ?? 0) } get seconds() { return this.showing?.end ?? 0 }
+  /** Seconds of it that were shown so far. */ get time() { return Math.max(0, this.showing?.t ?? 0) }
+  /** How long it is. */ get seconds() { return this.showing?.end ?? 0 }
   /** @internal The first seconds of a clip pass, unseen and unheard. */ rushing = false
   private showing?: Showing; private next?: Showing; /** What the scene of the next one gets, once the change to it has begun. */ private params?: object; /** The change of scene is ours, not the game's. */ private moving = false
-  private quiet = 0; private rest = 0; private at = 0; private owed = 0; private asked = 0; private naps: { left: number; wake: () => void }[] = []; private el?: HTMLElement; private calm?: Layer; private over = false
+  private quiet = 0; private rest = 0; private at = 0; private turn = 0; private owed = 0; private asked = 0; private naps: { left: number; wake: () => void }[] = []; private el?: HTMLElement; private calm?: Layer; private over = false
   private made?: Clip[]; private readonly offers: (() => ClipOptions[])[] = []
   constructor(readonly g: Game) { this.listen(); if (new URLSearchParams(location.search).has('noui')) document.documentElement.classList.add('geco-noui') }
 
@@ -90,7 +93,7 @@ export class Attract {
   play(name: string): Promise<void> {
     const c = this.list.find((x) => x.name === name); return c ? this.show(c, false) : Promise.reject(new GecoError(`There is no clip '${name}'.`, this.list.length ? `Clips: ${this.clips.join(', ')}.` : "Add one: game({ attract: [{ name: 'first boss', params: { level: 3 }, play: (g, bot) => bot.fight('boss') }] })."))
   }
-  /** Plays all clips, round and round, until somebody touches something. The title does so by itself; a menu of your own calls it. */
+  /** Plays all clips, one after the other, until somebody touches something. The title does so by itself; a menu of your own calls it. */
   loop() { const { list } = this; if (list.length) void this.show(list[this.at++ % list.length], true) }
   /** Ends what is playing and goes to the title. */
   stop() { this.drop(); if (!this.showing) return; this.showing.done(); this.rest = 0; this.moving = true; this.g.ui.shell.go(this.home) }
@@ -120,7 +123,7 @@ export class Attract {
     this.moving = false; if (!n) return; this.next = undefined; this.showing = n; this.now = n.clip.name; n.kept = { save: g.save, session: g.session, visit: { ...visit(g) }, run: S.run }; const mine = copy(g.save), loud = mine.$sound ?? 1
     // A save as of somebody new, with the settings of this device; on the title it plays more quietly.
     g.save = { ...Object.fromEntries(Object.entries(mine).filter(([k]) => k[0] === '$' && !REACHED.test(k))), ...copy(g.config.save ?? {}), ...copy(n.clip.save ?? {}), ...(n.round ? { $sound: loud === true ? 0.6 : loud * 0.6 } : {}) }; g.session = {}
-    S.cast(!!n.clip.play); Object.assign(this.params!, S.chosen(n.clip.scene, { seed: n.clip.seed ?? n.clip.name, ...n.clip.params }))
+    S.cast(!!n.clip.play); Object.assign(this.params!, S.chosen(n.clip.scene, { seed: n.clip.seed ?? (n.clip.made && n.round ? `${n.clip.name} ${++this.turn}` : n.clip.name), ...n.clip.params }))
   }
   /** @internal */ sceneStart() {
     const { g } = this, s = this.showing; g.inputs.devices.stir ??= () => { this.stir() }; if (!s) return; s.lens = new Lens(g); if (!this.params) { if (g.sceneName === 'title') { this.moving = true; this.sceneEnd() } return } // the game itself went on into another scene: so does the clip, but not into the title
@@ -133,22 +136,23 @@ export class Attract {
     if (this.over && !s) { this.over = false; this.calm = g.sceneName === 'title' ? g.ui.nav.top : undefined; if (this.calm) this.calm.calm = 0.5 } // whoever hammers a button to end a clip does not begin a round by accident
   }
   private told = false
-  /** For whoever films the page. Calls from before the game had unpacked are kept by the page (tools/build.mjs). */
-  private tell() { this.told = true; const self = this, early = (window as unknown as { attract?: { wait?: [string, () => void, (e: Error) => void][] } }).attract?.wait; Object.assign(window, { attract: { get clips() { return self.clips }, play: (name: string) => self.play(name) } }); for (const [name, yes, no] of early ?? []) this.play(name).then(yes, no); void this.list }
+  /** For whoever films the page: window.attract is there as soon as the first scene stands. A mistake in the list is told then too, not only when somebody waits for ten seconds. */
+  private tell() { this.told = true; const self = this; Object.assign(window, { attract: { get clips() { return self.clips }, play: (name: string) => self.play(name) } }); void this.list }
 
-  /** The scene stands: the player's hands get to work, and the first seconds pass before anybody sees it. */
+  /** The scene stands: the player's hands get to work, and the first seconds pass before anybody sees it. A clip that nobody wrote begins where somebody moves. */
   private async ahead(s: Showing) {
-    const { g } = this, { clip } = s; if (clip.made && !this.able()) { this.made = []; this.drop(); s.done(); this.moving = true; g.go(this.home, {}, 0); return }
-    for (const p of g.players) if (p.local && !p.bot) this.bot(s, p); const told = clip.play && this.follow(s)
-    for (const b of s.bots) void this.hands(s, b, b === s.bots[0] || b.player.input.isForced || b.player.entity && g.autopilot(b.player).busy ? told : undefined)
-    const p = s.bots[0]?.player, from = p?.entity?.pos.clone(), still = () => !p?.entity || !from ? false : (p.entity as Entity & { steers?: boolean }).steers === false || p.entity.pos.distanceTo(from) < 2, most = clip.made ? 20 : clip.skip ?? 0
-    this.rushing = true; let t = performance.now(); for (let i = 0; i < most * HZ && this.showing === s && !this.moving && !this.next; i++) {
-      if (clip.made && i > 1.5 * HZ && !g.filming && !g.ui.busy && !(i < 7 * HZ && still())) break; if (g.paused) this.beat(); else await g._tick(); if (i % 3 === 2) g._frame(3 * STEP, 1, false)
+    const { g } = this, { made, skip = 0 } = s.clip; for (const p of g.players) if (p.local && !p.bot) this.bot(s, p)
+    const told = s.clip.play && this.follow(s), first = s.bots[0]?.player ?? g.player; for (const b of s.bots) void this.hands(s, b, b.player === first || b.player.input.isForced || b.player.entity && g.autopilot(b.player).busy ? told : undefined)
+    let from: Vector3 | undefined; const still = () => { const e = first.entity as Entity & { steers?: boolean } | undefined; if (!e) return !this.able(); from ??= e.pos.clone(); return e.steers === false || e.pos.distanceTo(from) < 2 }
+    this.rushing = true; let t = performance.now(); for (let i = 0; i < (made ? 20 : skip) * HZ && this.showing === s && !this.moving && !this.next; i++) {
+      if (made && !still() && i > 1.5 * HZ || made && i > 8 * HZ && !g.filming && !g.ui.busy) break; if (g.paused) this.beat(); else await g._tick(); if (i % 3 === 2) g._frame(3 * STEP, 1, false)
       if (performance.now() - t > 60) { await new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0) }); t = performance.now() } // somebody may want to end it meanwhile
-    } this.rushing = false; if (this.showing !== s) return; this.sign(s); this.film(s)
+    } this.rushing = false; if (this.showing !== s || this.moving || this.next) return
+    if (made && !this.able()) { this.made = []; s.done(); this.moving = true; g.go(this.home, {}, 0); return } // nothing here for the computer: the title does not try again
+    this.sign(s); this.film(s)
   }
   /** Is there anything here that the computer can play? */
-  private able() { const { g } = this; return g.players.some((p) => !!p.think || !!p.entity) || g.entities.some((e) => e.data.racer) || !!g.rhythm?.now || !!(g.towns?.length || g.sieges?.length || g.builders?.length || g._pickers?.length) }
+  private able() { const { g } = this; return g.players.some((p) => p.think || p.entity) || !!g.rhythm?.now || builds(g) }
   private bot(s: Showing, p: Player) { const b = new Bot(this.g, p, (n) => this.pass(n)); s.bots.push(b); return b }
   /** What the clip itself says. */
   private async follow(s: Showing) { try { await s.clip.play!(this.g, s.bots[0], ...s.bots.slice(1)) } catch (e) { if (this.showing === s) report(e, `attract clip '${s.clip.name}'`) } }
@@ -170,7 +174,7 @@ export class Attract {
   /** Time that somebody saw. */
   private pay(s: Showing, dt: number) {
     if (this.rest > 0) { if ((this.rest -= dt) <= 0) this.stop(); return } if (this.g.over) s.end = Math.min(s.end, s.t + 2.6); if ((s.t += dt) < s.end) return
-    s.t = -1e9; s.done(); if (s.round) this.loop(); else this.rest = STAYS
+    s.t = -1e9; s.done(); if (!s.round) this.rest = STAYS; else if (this.at < this.list.length) this.loop(); else this.stop() // after the last one the title stands for a while, and then the first comes again
   }
   /** @internal */ frame(dt: number) {
     const { g } = this, S = g.ui.shell, s = this.showing, { top } = g.ui.nav; if (this.calm && (this.calm.calm! -= dt) <= 0) this.calm = undefined
@@ -192,7 +196,7 @@ export class Attract {
   /** The lines at the bottom: what there is to see, and on the title how to get in. */
   private sign(s: Showing) {
     const { g } = this, { ui } = g, cap = s.clip.caption, kind = g.inputs.devices.kind(g.player); if (!cap && !s.round) return
-    const el = this.el = div('ui-show', `${cap ? `<p class="cap">${ui.rich(cap)}</p>` : ''}${s.round ? `<p class="any"><b>${esc(splitTitle(g.config.title)[0])}</b><span>${esc(ui.shell.word(kind === 'touch' ? 'anywhere' : kind === 'gamepad' ? 'anybutton' : 'anykey'))}</span></p>` : ''}`); el.dataset.layer = ''; ui.el.insertBefore(el, ui.el.querySelector(':scope>.ui-wipe')); for (const h of ui.huds) h.dirty = true
+    const el = this.el = div('ui-show', `${cap ? `<p class="ui-show-text">${ui.rich(cap)}</p>` : ''}${s.round ? `<p class="ui-show-key"><b>${esc(splitTitle(g.config.title)[0])}</b><span>${esc(ui.shell.word(kind === 'touch' ? 'anywhere' : kind === 'gamepad' ? 'anybutton' : 'anykey'))}</span></p>` : ''}`); el.dataset.layer = ''; ui.el.insertBefore(el, ui.el.querySelector(':scope>.ui-wipe')); for (const h of ui.huds) h.dirty = true
   }
 }
 

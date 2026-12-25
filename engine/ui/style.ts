@@ -441,9 +441,9 @@ const BASE = /* css */`
 /* ---- the game shows itself: what there is to see, and how to get in ---- */
 .ui-show{position:absolute;left:0;right:0;bottom:0;z-index:3;display:flex;flex-direction:column;align-items:center;gap:7u;padding:0 var(--g-right) var(--g-bottom) var(--g-left);text-align:center;color:var(--g-hud);text-shadow:var(--g-lift);pointer-events:none;--em:var(--g-hot)}
 .ui-show::before{content:'';position:absolute;inset:-46u 0 0;z-index:-1;background:linear-gradient(rgba(var(--g-shade),0),rgba(var(--g-shade),.62))}
-.ui-show p{max-width:min(36em,100%);text-wrap:balance;animation:ui-fade .6s .35s both}
-.ui-show .cap{font:700 24t/1.25 var(--g-font)}.ui-show .any{font:600 15t/1.3 var(--g-font);animation-delay:.6s}.ui-show .any b{font-weight:800;color:var(--em)}.ui-show .any b::after{content:'·';margin:0 .55em;opacity:.6}.ui-show .any span{animation:ui-wane 1.6s 1.6s infinite alternate ease-in-out}
-.short .ui-show{gap:3u}.short .ui-show .cap{font-size:19t}.short .ui-show .any{font-size:13t}
+.ui-show-text,.ui-show-key{max-width:min(36em,100%);text-wrap:balance;animation:ui-fade .6s .35s both}
+.ui-show-text{font:700 24t/1.25 var(--g-font)}.ui-show-key{font:600 15t/1.3 var(--g-font);animation-delay:.6s}.ui-show-key b{font-weight:800;color:var(--em)}.ui-show-key b::after{content:'·';margin:0 .55em;opacity:.6}.ui-show-key span{animation:ui-wane 1.6s 1.6s infinite alternate ease-in-out}
+.short .ui-show{gap:3u}.short .ui-show-text{font-size:19t}.short .ui-show-key{font-size:13t}
 @keyframes ui-wane{to{opacity:.4}}
 .ui-hud{transition:opacity .15s}.ui-lens .ui-hud{opacity:0}.ui-clip .g-bars button,.ui-clip .ui-pause{display:none!important}
 .geco-noui body>:not(#geco):not(script),.geco-noui #geco>:not(canvas):not(.ui):not(#geco-load),.geco-noui .ui>:not(.ui-screen):not(.ui-turn),.geco-noui .ui-clip .ui-screen{visibility:hidden!important}
