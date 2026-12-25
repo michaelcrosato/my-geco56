@@ -2,13 +2,13 @@
 // and feet are and how the trunk is turned, and the joints between follow, so it fits a goblin and a knight. Metres and radians, in the
 // axes of the model: x to his left, y up, z ahead, from the ground between his feet. Written for the right side; in the mirror it is turned by itself.
 //   skid: (s, b) => { s.hips(0, -0.2 * b.hip, -0.1); s.body(-0.3, 0, 0); s.footL(0.1, 0, 0.5); s.armR(-0.6, 0, -0.5) }
-import { Quaternion, Vector3, type Object3D } from 'three'
+import { Matrix4, Quaternion, Vector3, type Object3D } from 'three'
 import type { Table } from './clips'
 import type { Cue } from './cue'
 import type { Palm } from './move'
 import { B, blend, reach, type BodyPose, type Pose } from './pose'
 
-const HIPS = 0, BODY = 1, CHEST = 2, HEAD = 3, HAND = 4, ARM = 6, FOOT = 8, SOLE = 10, ELBOW = 12, KNEE = 14, FIELDS = 16
+const HIPS = 0, BODY = 1, CHEST = 2, HEAD = 3, HAND = 4, ARM = 6, FOOT = 8, SOLE = 10, ELBOW = 12, KNEE = 14, PALM = 16, FIELDS = 18
 /** What a stance says. It is filled in anew on every frame; what it leaves out stays as the clip under it has it, or at rest. */
 export class Posture {
   /** @internal */ readonly v = new Float32Array(FIELDS * 3); /** @internal */ readonly set = new Uint8Array(FIELDS); private side = 1; /** @internal */ part = 1
@@ -33,13 +33,20 @@ export class Posture {
   elbowR(x: number, y: number, z: number) { return this.place(ELBOW, false, x, y, z) }
   kneeL(x: number, y: number, z: number) { return this.place(KNEE, true, x, y, z) }
   kneeR(x: number, y: number, z: number) { return this.place(KNEE, false, x, y, z) }
+  /** Which way a palm looks, with its fingers up. Without it the hand goes on where the forearm points. */ palmL(x: number, y: number, z: number) { return this.place(PALM, true, x, y, z) }
+  palmR(x: number, y: number, z: number) { return this.place(PALM, false, x, y, z) }
 }
 /** b: measures of the body in metres. c: the record of the step, for what depends on his speed or the slope. u: how far through its beat, or through the move if that has none, 0..1; what goes round goes by c.body.t. */
 export type Stance = (s: Posture, b: BodyPose['size'], c: Cue, u: number) => void
 
-const q = new Float32Array(16), LEVEL = new Float32Array([0, 0, 0, 1])
+const q = new Float32Array(16), LEVEL = new Float32Array([0, 0, 0, 1]), _q = new Quaternion(), _m = new Matrix4(), _n = new Matrix4(), _x = new Vector3(), _y = new Vector3(), _z = new Vector3()
 /** forward, left, right side: turned to his left last. */
 function euler(v: Float32Array, k: number, o: number) { const a = v[k * 3] / 2, b = v[k * 3 + 1] / 2, c = v[k * 3 + 2] / 2, x = Math.sin(a), y = Math.sin(b), z = Math.sin(c), X = Math.cos(a), Y = Math.cos(b), Z = Math.cos(c); q[o] = x * Y * Z + X * y * z; q[o + 1] = X * y * Z - x * Y * z; q[o + 2] = X * Y * z - x * y * Z; q[o + 3] = X * Y * Z + x * y * z }
+/** The turn of a hand whose palm looks somewhere, fingers up and a little out. At rest arms are held out to the sides and palms look down. */
+function palm(v: Float32Array, o: number, aside: number) {
+  _y.set(v[o], v[o + 1], v[o + 2]).normalize(); _x.set(0.3 * aside, 1, 0); _x.addScaledVector(_y, -_x.dot(_y)).normalize(); _m.makeBasis(_x, _y, _z.crossVectors(_x, _y))
+  _x.set(aside, 0, 0); _y.set(0, -1, 0); _q.setFromRotationMatrix(_m.multiply(_n.makeBasis(_x, _y, _z.crossVectors(_x, _y)).transpose()))
+}
 /** Lays a posture over a pose. alone: over nobody, so what it leaves out is at rest. */
 export function strike(p: Pose, s: Posture, alone: boolean) {
   const { v, set, part } = s, { G, P } = p, { size, hip } = p.build; if (part < 1e-3 && !alone) return; const x = p.hip.x, y = p.hip.y, z = p.hip.z; if (part < 1) under.set(p.q)
@@ -54,6 +61,7 @@ export function strike(p: Pose, s: Posture, alone: boolean) {
       let x = v[(HAND + k) * 3], y = v[(HAND + k) * 3 + 1], z = v[(HAND + k) * 3 + 2]; if (!by) { const o = (ARM + k) * 3, l = k ? size.handR : size.handL; turned(G, B.chest, v[o] * l, v[o + 1] * l, v[o + 2] * l); x = P[sh] + _v[0]; y = P[sh + 1] + _v[1]; z = P[sh + 2] + _v[2] }
       const e = (ELBOW + k) * 3, own = set[ELBOW + k]; reach(p, arm, x, y, z, own ? v[e] : aside * 0.5, own ? v[e + 1] : -1, own ? v[e + 2] : -0.3, true); four(G, arm + 1, G, hand)
     }
+    if (set[PALM + k]) { palm(v, (PALM + k) * 3, aside); G[hand * 4] = _q.x; G[hand * 4 + 1] = _q.y; G[hand * 4 + 2] = _q.z; G[hand * 4 + 3] = _q.w }
     if (set[FOOT + k]) { const o = (FOOT + k) * 3, e = (KNEE + k) * 3, foot = thigh + 2, own = set[KNEE + k]; if (!own) turned(G, 0, 0, 0, 1); reach(p, thigh, v[o], v[o + 1] + p.build.ankle, v[o + 2], own ? v[e] : _v[0], own ? v[e + 1] : _v[1], own ? v[e + 2] : _v[2], true); if (!set[SOLE + k]) four(LEVEL, 0, G, foot) }
     if (set[SOLE + k]) { euler(v, SOLE + k, 12); four(q, 3, G, thigh + 2) } if (set[FOOT + k] || set[SOLE + k]) four(G, thigh + 2, G, thigh + 3)
   }
@@ -87,7 +95,7 @@ export const STANCES: Record<string, Stance> = {
   /** His side to the wall that is ahead of him: one hand high on it, one low, both feet against it. */
   wall_slide: (s, b, c) => {
     const w = 0.012 * wave(c.body.t, 0.4), v = 0.05 * wave(c.body.t, 1.2), d = b.round
-    s.hips(0, -0.04 * b.hip, -0.12 * d).body(-0.1, 0.18).chest(-0.02, 0.34, v).head(0.42, 0.75); s.handL(0.7 * b.wide, b.shoulder + 0.66 * b.handL + w, 0.94 * d).handR(-1.3 * b.wide, b.shoulder - 0.12 * b.handR - w, 0.94 * d).elbowL(1, -0.3, -0.4).elbowR(-1, -0.6, -0.3)
+    s.hips(0, -0.04 * b.hip, -0.12 * d).body(-0.1, 0.18).chest(-0.02, 0.34, v).head(0.42, 0.75); s.handL(0.7 * b.wide, b.shoulder + 0.52 * b.handL + w, d - 0.07 * b.handL).handR(-1.3 * b.wide, b.shoulder - 0.2 * b.handR - w, d - 0.07 * b.handR).palmL(0, 0, 1).palmR(0, 0, 1).elbowL(1, -0.3, -0.4).elbowR(-1, -0.6, -0.3)
     s.footL(0.55 * b.wide, 0.42 * b.hip, 0.5 * d).soleL(-0.95).kneeL(0.7, 0.3, 1).footR(-0.6 * b.wide, 0.08 * b.hip, 0.42 * d).soleR(-0.8).kneeR(-0.5, 0, 1)
   },
   /** Under hands that hold an edge: the legs hang loose and swing after his own speed. */
@@ -100,7 +108,7 @@ export const STANCES: Record<string, Stance> = {
   },
   // ---- hands ----
   /** The near hand against something ahead. */
-  push_one: (s) => { s.armR(-0.12, -0.12, 0.86).elbowR(-0.6, -1, 0) },
+  push_one: (s) => { s.armR(-0.12, -0.12, 0.86).palmR(0, 0, 1).elbowR(-0.6, -1, 0) },
 }
 
 /** Radians that a finger is bent at each of its joints, from the palm outwards; how much more each finger has than the one before it; how far they are spread; and the thumb: down, and across the palm. */
