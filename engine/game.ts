@@ -255,9 +255,10 @@ export class Game {
     await this.render?.warm(first); if (first) return // the loading screen has its own way out
     this._frame(1 / 60, 1); await this._calm(); await loading.done(); this.emit('fade', 'in', 0.45)
   }
-  /** @internal The first pictures of a scene take longest: textures are on their way to the card, shaders run for the first time. They are drawn while the curtain still hides them, until three in a row took about the same, or for half a second. */
+  /** @internal The first pictures of a scene take longest: textures are on their way to the card, shaders run for the first time. They are drawn while the curtain still hides them: the first is waited for, then more, until three in a row took about the same, or for half a second. */
   async _calm() {
-    let was = 0, good = 0, t = performance.now(); const end = t + 500, queue = this.render?.gpu?.device?.queue
+    const queue = this.render?.gpu?.device?.queue; if (queue && !document.hidden) await Promise.race([queue.onSubmittedWorkDone().catch(() => {}), new Promise((r) => setTimeout(r, 8000))])
+    let was = 0, good = 0, t = performance.now(); const end = t + 500
     // What the browser has kept from the last visit is there in this time, too: all that may show in the next seconds.
     while ((good < 3 || this.render?.gpu.pending(true).length) && t < end && !document.hidden) {
       this._frame(1e-3, 1); await new Promise((r) => { setTimeout(r, 150); void queue?.onSubmittedWorkDone().then(() => requestAnimationFrame(r), r) })

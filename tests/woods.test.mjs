@@ -24,6 +24,11 @@ test('places and roads', async () => {
   const v = await p.eval((g) => ({ marks: g.land.landmarks.map((l) => l.name), on: g.land.surface(2, 0), poles: g.entities.filter((e) => e.name === 'real_power_pole_2').length, flat: g.land.slope(20, 10) })); assert.deepEqual(await p.errors(true), []); await p.close()
   assert.deepEqual(v.marks.sort(), ['cabin', 'camp']); assert.equal(v.on, 'path'); assert.ok(v.poles >= 3, `${v.poles} poles`); assert.ok(v.flat < 0.05)
 })
+test('crowns that make way find their shaders there, far trees as well, which are flat pictures', async () => {
+  const p = await play(`g.world({ biome: 'pinewood', style: 'real', size: 120, seed: 'a' }); g.camera.look([0, 40, -50], [0, 0, 10], 50)`); await p.run(1.5)
+  const v = await p.eval(async (g) => { const C = g.land.plants.crowd; Object.assign(C.veil, { hides: () => 1, near: () => true }); await window.__geco.run(0.4); return { late: g.render.info.late, flat: Math.max(...[...C.groups.values()].map((q) => q.aside[3]?.meshes[0].count ?? 0)) } })
+  assert.ok(v.flat > 5, `${v.flat} flat pictures make way`); assert.deepEqual(v.late, []); assert.deepEqual(await p.errors(true), []); await p.close()
+})
 test('the same trees whatever the picture quality', async () => {
   const at = []; for (const quality of ['low', 'high']) { const p = await play(`g.world({ biome: 'snow', style: 'real', seed: 'a' })`, { tool: { quality } }); at.push(await p.eval((g) => g.land.plants.taken.filter((t) => t.body).map((t) => [t.x, t.z, t.r].join()).join(' '))); await p.close() } assert.ok(at[0].length > 1000); assert.equal(at[0], at[1])
 })

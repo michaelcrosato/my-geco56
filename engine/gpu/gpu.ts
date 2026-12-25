@@ -18,7 +18,7 @@ export const OBJ = 28
 /** Most lamps of a picture where there are no storage buffers: see parts.ts. */
 export const LAMPS = 16
 const EYES = 96
-export interface Pipe { made: GPURenderPipeline | null; asked?: Promise<void>; /** @internal It waits in line; this has it translated at once. */ start?: () => void; /** It has a mistake and never draws: one faulty pipeline in a recording and the card throws the whole picture away. */ dead?: boolean }
+export interface Pipe { made: GPURenderPipeline | null; asked?: Promise<void>; /** @internal It waits in line; this has it translated at once. */ start?: () => void; /** It has a mistake and never draws: one faulty pipeline in a recording and the card throws the whole picture away. */ dead?: boolean; /** @internal It has drawn: see fresh(). */ used?: boolean; /** @internal Somebody will have it draw as soon as it is there. */ tried?: boolean }
 const NONE: Pipe = { made: null }
 /** The pictures of bind group 0 that change with what is being drawn. Left out, a blank stands in. */
 export interface Shared { sunMap?: GPUTextureView; lampMap?: GPUTextureView; sceneColor?: GPUTextureView; sceneDepth?: GPUTextureView; airGrid?: GPUTextureView }
@@ -56,7 +56,7 @@ export class Gpu {
   /** Begins on the card's device: at first, and again when the old one was lost and another took its place. Then whatever only the card had is gone. Geometries, pictures of materials and shaders are sent when they are next needed. */
   start() {
     const { card } = this, again = !!this.device, d = this.device = card.device, align = Math.max(256, d.limits.minUniformBufferOffsetAlignment); this.mostLamps = card.kind === 'webgl2' ? LAMPS : 4096
-    if (again) { for (const x of [...this.dresses.values()]) x.leave(); for (const m of [this.layouts, this.programs, this.pipes, this.dresses, this.pipeLayouts, this.groups0, this.blanks]) m.clear(); this.todo.length = 0; this.asked.clear(); this.line = []; this.busy = 0; this.viewIds = new WeakMap(); this.bad = new WeakSet(); this.waiting = 0; this.queries = undefined; this.shapes.start(d); this.pictures.start(d, card.kind === 'webgl2') }
+    if (again) { for (const x of [...this.dresses.values()]) x.leave(); for (const m of [this.layouts, this.programs, this.pipes, this.dresses, this.pipeLayouts, this.groups0, this.blanks, this.scraps]) m.clear(); this.todo.length = 0; this.asked.clear(); this.line = []; this.busy = 0; this.viewIds = new WeakMap(); this.bad = new WeakSet(); this.waiting = 0; this.queries = undefined; this.shapes.start(d); this.pictures.start(d, card.kind === 'webgl2') }
     this.pictures.packer = card.packs ? new Packer(d, this.pictures) : undefined
     this.eyeStep = Math.ceil(this.eyeBlock.size * 4 / align) * align; this.eyes = d.createBuffer({ label: 'eyes', size: this.eyeStep * EYES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST })
     const V = GPUShaderStage.VERTEX, F = GPUShaderStage.FRAGMENT, C = GPUShaderStage.COMPUTE, gl = card.kind === 'webgl2', tex = (binding: number, viewDimension: GPUTextureViewDimension, sampleType: GPUTextureSampleType = 'float') => ({ binding, visibility: V | F | C, texture: { viewDimension, sampleType } })
@@ -74,7 +74,23 @@ export class Gpu {
 
   // ---- recordings ----
   /** Starts a recording. Everything until submit() belongs to it. */
-  begin() { this.frame++; this.copied = 0; this.shapes.frame = this.frame; this.encoder = this.device.createCommandEncoder({ label: 'picture' }); this.timed = false; Object.assign(this.count, { calls: 0, pieces: 0, triangles: 0, passes: 0, things: 0, waits: 0 }); if (this.todo.length) { const pass = this.encoder.beginComputePass({ label: 'work' }); for (const f of this.todo.splice(0)) f(pass); pass.end() } }
+  begin() { this.frame++; this.copied = 0; this.shapes.frame = this.frame; this.encoder = this.device.createCommandEncoder({ label: 'picture' }); this.timed = false; Object.assign(this.count, { calls: 0, pieces: 0, triangles: 0, passes: 0, things: 0, waits: 0 })
+    let pass: GPUComputePassEncoder | undefined; const close = () => { pass?.end(); pass = undefined }; for (const f of this.todo.splice(0)) { const fresh = !!f.of && this.fresh(f.of), apart = () => { if (fresh) { close(); this.split() } }; apart(); f(pass ??= this.encoder.beginComputePass({ label: 'work' })); apart() } close()
+  }
+  /** Hands over what is recorded so far and goes on with a new recording. */
+  split() { this.send(); this.device.queue.submit([this.encoder.finish()]); this.encoder = this.device.createCommandEncoder({ label: 'picture' }) }
+  /**
+   * Is a shader used for the first time now? Some cards only finish it then, and work on that for up to half a second. A recording with many new ones would keep such a card so long that the system
+   * takes it away from the browser. So each of them comes in a recording of its own: a pass that is one shader is split off, things draw on a scrap first (Drawer.touch()).
+   */
+  fresh(x: { used?: boolean }): boolean { if (x.used) return false; x.used = true; return this.card.kind === 'webgpu' }
+  private readonly scraps = new Map<string, GPURenderPassDescriptor>()
+  /** A scrap of canvas like a target, to try a shader on. */
+  scrap(on: { formats: GPUTextureFormat[]; depthFormat?: GPUTextureFormat; samples: number }): GPURenderPassDescriptor {
+    const D = on.depthFormat, key = `${on.formats.join()}|${D}|${on.samples}`; let d = this.scraps.get(key); if (d) return d
+    const make = (format: GPUTextureFormat) => this.device.createTexture({ label: 'scrap', size: [4, 4], format, sampleCount: on.samples, usage: GPUTextureUsage.RENDER_ATTACHMENT }).createView()
+    this.scraps.set(key, d = { label: 'first use', colorAttachments: on.formats.map((f) => ({ view: make(f), loadOp: 'clear' as const, storeOp: 'discard' as const })), ...(D ? { depthStencilAttachment: { view: make(D), depthLoadOp: 'clear' as const, depthClearValue: 0, depthStoreOp: 'discard' as const, ...(D.includes('stencil') ? { stencilLoadOp: 'clear' as const, stencilStoreOp: 'discard' as const } : {}) } } : {}) }); return d
+  }
   /** Hands it over. */
   submit() {
     this.send(); const q = this.queries, ask = q && this.timed && !q.busy; if (ask) { this.encoder.resolveQuerySet(q.set, 0, 2, q.out, 0); this.encoder.copyBufferToBuffer(q.out, 0, q.read, 0, 16) }
@@ -154,6 +170,8 @@ export class Gpu {
   /** The same for things in a scene: a material that cannot be drawn is reported once, and whoever wears it stays unseen. The game goes on. */
   wear(m: Material): Dress | undefined { if (this.bad.has(m)) return; try { return this.dress(m) } catch (e) { this.bad.add(m); this.dresses.delete(m); report(e) } }
   /** @internal */ forget(d: Dress) { this.dresses.delete(d.m) }
+  /** @internal Has a material got another shader since this was last asked, as when a game puts a hook into all that grows? One that changes all the time does not count for ever. */
+  changed(): boolean { let some = false; for (const [m, d] of this.dresses) if (d.known !== m.version) { d.known = m.version; if (d.changes++ < 3) some = true } return some }
 
   // ---- shaders ----
   /** Translates a finished WGSL text, once however often it is asked for. common: the shader reads what the scene has in common. */
@@ -186,7 +204,7 @@ export class Gpu {
   /** @internal What is asked for now may be needed at some moment. Such shaders are translated a few at a time, so that one that a picture needs now does not stand behind all of them. */ idle = false; private line: Pipe[] = []; private busy = 0
   private next4() { while (this.busy < 4 && this.line.length) this.line.shift()!.start?.() }
   /** @internal Nothing is translated, only written down: a player's loading screen would have made it ready. */ dry = false; private readonly told = new Set<string>()
-  /** @internal Work that comes before the next thing drawn: see work.ts. */ readonly todo: ((pass: GPUComputePassEncoder) => void)[] = []; /** @internal Its shaders on their way. */ readonly asked = new Set<Promise<void>>()
+  /** @internal Work that comes before the next thing drawn: see work.ts. */ readonly todo: (((pass: GPUComputePassEncoder) => void) & { of?: { used?: boolean } })[] = []; /** @internal Its shaders on their way. */ readonly asked = new Set<Promise<void>>()
   private wait(list: Promise<void>[]) { for (const p of list) { const q: Promise<void> = p.finally(() => this.asked.delete(q)); this.asked.add(q) } }
   /** Asks for the shaders that make smaller copies of pictures of these makes. Whoever waits for shaders waits for these as well. */
   halvers(...makes: string[]) { if (!this.patient) this.wait(this.pictures.ahead(...makes)) }

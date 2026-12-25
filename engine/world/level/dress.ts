@@ -4,7 +4,7 @@ import { Color, Vector3 } from 'three'
 import { clamp, Rng } from '../../core/math'
 import { warn } from '../../core/errors'
 import { DIRS, isOpen, type LevelCell, type LevelRoom } from './map'
-import { FLOOR, type Lattice } from './lattice'
+import { FLOOR, type Lattice, type Run } from './lattice'
 import type { LampOptions } from './fixtures'
 import type { Bay } from './shell'
 import type { Level, Pose } from './level'
@@ -58,9 +58,12 @@ export class Space {
   }
 }
 export interface ThingOptions { y?: number; scale?: number; /** Lies on its side. */ lie?: boolean; /** Do not take up floor. */ free?: boolean; solid?: boolean; far?: number; tint?: Color; /** Put it even where a way is kept clear. */ force?: boolean; /** Belongs to what stands there already, as a chair does to its table. */ with?: boolean; /** false: a lamp stands in it, so it casts no shadow. */ shade?: boolean; gap?: number }
+/** A piece of wall: of which, from where to where along it, from foot to top over the floor. Lengths of pipe that join end to end do not get in each other's way. */
+type Piece = [run: Run, from: number, to: number, foot: number, top: number]
+const piece = (b: Bay, shift: number, w: number, foot: number, h: number): Piece => [b.run, b.s + shift - w / 2 + 0.01, b.s + shift + w / 2 - 0.01, foot, foot + h]
 /** What a theme has in its hands while it furnishes one room. */
 export class Dresser {
-  readonly rng: Rng; readonly bays: Bay[]; readonly corners: { x: number; z: number; yaw: number }[]; readonly w: number; readonly d: number; readonly y: number; used = new Set<Bay>(); /** Red lamps hang high up there: furniture may stand below, but no clock or sign hangs beside them. */ readonly marked = new Set<Bay>()
+  readonly rng: Rng; readonly bays: Bay[]; readonly corners: { x: number; z: number; yaw: number }[]; readonly w: number; readonly d: number; readonly y: number; used = new Set<Bay>(); /** Red lamps hang high up there: furniture may stand below, but no clock or sign hangs beside them. */ readonly marked = new Set<Bay>(); /** Where something hangs. */ private readonly hung: Piece[] = []
   /** The small things of this kind of place. */ readonly kit?: (typeof KITS)[string]; /** What was put last. */ last?: LevelThing; /** What small things may still be set out on, and which. */ private decks = new Map<LevelThing, { top?: string[]; n?: number }>(); private deep = false; private asked = new Set<string>(); private lamps = 0
   constructor(readonly level: Level, readonly room: LevelRoom, readonly space: Space) {
     this.rng = new Rng(`${level.seed}/${room.id}`); this.bays = level.shell.bays.filter((b) => b.room === room.id); this.w = room.size[0]; this.d = room.size[1]; this.y = room.cells[0].pos.y; this.corners = []
@@ -68,8 +71,10 @@ export class Dresser {
     for (const r of level.shell.runs[room.floor]) if (r.room === room.id && r.right === 'in' && r.kind === FLOOR) this.corners.push({ x: r.x + r.dx * r.len, z: r.z + r.dz * r.len, yaw: Math.atan2(r.nx - r.dx, r.nz - r.dz) })
     this.kit = KITS[level.o.style ?? ''] ?? KITS[ROOM_KIT[room.theme]]
   }
-  /** What a name stands for in this kind of place: a scanned thing where there is one. */
-  real(name: string): string { const w = this.deep ? undefined : this.kit?.swap[name]; if (!w) return name; const l = [w].flat().filter((n) => this.has(n, true)); return l.length ? l.length > 1 ? this.rng.pick(l) : l[0] : name }
+  /** Is there one of these in the room already? Along a corridor only those count that are less than five metres from a bay. */
+  there(name: string, b?: Bay) { const w = this.kit?.swap[name], real = typeof w === 'string' && this.has(w, true) ? w : name; return this.level.things.some((t) => t.room === this.room && t.name === real && (!b || this.room.kind !== 'corridor' || Math.hypot(t.pos.x - b.x, t.pos.z - b.z) < 5)) }
+  /** What a name stands for in this kind of place: a scanned thing where there is one, and of several one that is not there yet. */
+  real(name: string): string { const w = this.deep ? undefined : this.kit?.swap[name]; if (!w) return name; const l = [w].flat().filter((n) => this.has(n, true)); if (l.length < 2) return l[0] ?? name; const other = l.filter((n) => !this.there(n)); return this.rng.pick(other.length ? other : l) }
   get big() { return Math.min(this.w, this.d) }
   /** Floor to ceiling. */ get tall() { return this.level.tallOf(this.room) }
   /** Old: stone and timber. New: made in our time. Next: of the future. */ get era() { return this.level.style.era ?? 'old' }
@@ -88,21 +93,37 @@ export class Dresser {
   free(want: (b: Bay) => boolean = () => true) { return this.rng.shuffle(this.bays.filter((b) => !b.hole && !b.pool && !this.used.has(b) && want(b))) }
   /** Puts a thing with its back to a wall, somewhere along a bay. */
   back(name: string, b: Bay, shift = 0, o: ThingOptions & { off?: number } = {}): boolean {
-    name = this.real(name); const [w, , d] = this.size(name), k = o.scale ?? 1, s = clamp(shift, -b.left + w * k / 2, b.right - w * k / 2), q = d * k / 2 + 0.04 + (o.off ?? this.level.style.skin.wallGap ?? 0.12), x = b.x + b.dx * s + b.nx * q, z = b.z + b.dz * s + b.nz * q, used = !!this.kit && USED.test(name), front = (mark = 0) => this.space.box(x + b.nx * (d * k / 2 + 0.36), z + b.nz * (d * k / 2 + 0.36), Math.min(w * k / 2, 0.5), 0.3, b.yaw, mark)
+    name = this.real(name); const [w, h, d] = this.size(name), k = o.scale ?? 1, s = clamp(shift, -b.left + w * k / 2, b.right - w * k / 2), q = d * k / 2 + 0.04 + (o.off ?? this.level.style.skin.wallGap ?? 0.12), x = b.x + b.dx * s + b.nx * q, z = b.z + b.dz * s + b.nz * q, used = !!this.kit && USED.test(name), front = (mark = 0) => this.space.box(x + b.nx * (d * k / 2 + 0.36), z + b.nz * (d * k / 2 + 0.36), Math.min(w * k / 2, 0.5), 0.3, b.yaw, mark)
     // In a corridor nothing tall stands close under a lamp: it would leave half of the way dark.
-    if (this.room.kind === 'corridor' && this.size(name)[1] * k > 1.5 && this.level.lamps.some((l) => l.room === this.room.id && !l.backup && !l.always && Math.hypot(l.pos.x - x, l.pos.z - z) < w * k / 2 + 0.7)) return false
-    if (used && !o.force && front() & (WALL | TAKEN)) return false; if (!(SETS[name] ? this.group(name, x, z, b.yaw, b, o) : this.put(name, x, z, b.yaw, o))) return false; if (used) front(WAY); return true
+    if (this.room.kind === 'corridor' && h * k > 1.5 && this.level.lamps.some((l) => l.room === this.room.id && !l.backup && !l.always && Math.hypot(l.pos.x - x, l.pos.z - z) < w * k / 2 + 0.7)) return false
+    if (!this.bare(piece(b, s, w * k, 0, h * k)) || used && !o.force && front() & (WALL | TAKEN)) return false; if (!(SETS[name] ? this.group(name, x, z, b.yaw, b, o) : this.put(name, x, z, b.yaw, o))) return false; if (used) front(WAY); return true
   }
   /** Tries names on free bays until n of them stand. */
   wall(names: string[], n: number, o: ThingOptions & { off?: number; keep?: boolean; then?: (b: Bay, name: string, x: number, z: number) => void } = {}) {
     let got = 0; for (const b of this.free()) { if (got >= n) break; const name = this.rng.pick(names), [, , d] = this.size(name), q = d * (o.scale ?? 1) / 2 + 0.04 + (o.off ?? this.level.style.skin.wallGap ?? 0.12); if (this.back(name, b, 0, o)) { got++; if (!o.keep) this.used.add(b); o.then?.(b, name, b.x + b.nx * q, b.z + b.nz * q) } } return got
   }
-  /** Hangs something on a wall, its origin y metres up. */
+  /** Does nothing hang there yet? */
+  private bare([run, from, to, foot, top]: Piece) { return !this.hung.some((q) => q[0] === run && from < q[2] && to > q[1] && foot < q[4] && top > q[3]) }
+  /** Does something stand close before a piece of wall that would hide what hangs there? */
+  private behind(b: Bay, [, from, to, foot]: Piece) {
+    return this.level.things.some((t) => {
+      if (t.room !== this.room || t.base || ON_WALL.has(t.name) || t.pos.y > this.y + 0.3 || t.top < this.y + foot) return false
+      const c = Math.abs(Math.cos(t.yaw - b.yaw)), s = Math.abs(Math.sin(t.yaw - b.yaw)), x = t.pos.x - b.x, z = t.pos.z - b.z, out = x * b.nx + z * b.nz, at = b.s + x * b.dx + z * b.dz, r = (t.size[0] * c + t.size[2] * s) / 2
+      return out > 0 && out - (t.size[2] * c + t.size[0] * s) / 2 < 0.5 && at + r > from && at - r < to
+    })
+  }
+  /** Hangs something on a wall, its origin y metres up, but not where something else hangs. With a gap it keeps so many metres away from that, and is not hidden by what stands there either. */
   hang(name: string, b: Bay, y: number, shift = 0, o: ThingOptions = {}) {
-    if (!this.has(name)) return false; name = this.real(name); const meta = this.level.g.assets.meta('model', name) as any, [w, h, d] = this.size(name); let pose: Pose | undefined, out = 0.01
+    if (!this.has(name)) return false; name = this.real(name); const own = name in FURNITURE, meta = this.level.g.assets.meta('model', name) as any, [w, h, d] = this.size(name, true), k = o.scale ?? 1, hook = own || meta?.mount === 'wall', flat = !hook && h < d * 0.6; let pose: Pose | undefined, out = 0.01
     // What has no hook of its own hangs by its back, or with its flat side to the wall.
-    if (meta && meta.mount !== 'wall' && !(name in FURNITURE)) { if (h < d * 0.6) pose = { size: [w, d, h], k: 1, pitch: -Math.PI / 2, roll: 0, lift: 0, along: 0, aside: 0, spin: Math.PI }; else { out = d / 2 + 0.01; y -= h / 2 } }
+    if (flat) pose = { size: [w, d, h], k: 1, pitch: -Math.PI / 2, roll: 0, lift: 0, along: 0, aside: 0, spin: Math.PI }; else if (!hook) { out = d / 2 + 0.01; y -= h / 2 }
+    // Pipes that come down to the floor run past whatever hangs there, as those along the wall do.
+    const foot = y + (own ? this.level.furniture(name).low : flat ? -d / 2 : meta?.low ?? 0) * k, tall = (flat ? d : h) * k, gap = o.gap ?? 0, at = piece(b, shift, w * k, foot, tall); if (foot > 0.1) { if (!this.bare(piece(b, shift, w * k + gap * 2, foot - gap, tall + gap * 2)) || gap && this.behind(b, at)) return false; this.hung.push(at) }
     this.last = this.level.place(name, b.x + b.dx * shift + b.nx * out, this.y + y, b.z + b.dz * shift + b.nz * out, b.yaw, { pose, room: this.room.id, scale: o.scale, far: o.far ?? 70, tint: o.tint ?? this.dull(name), floor: this.room.floor }); if (this.kit && /phone|fuse_box/.test(name)) this.space.box(b.x + b.dx * shift + b.nx * 0.45, b.z + b.dz * shift + b.nz * 0.45, 0.35, 0.4, b.yaw, WAY); return true
+  }
+  /** Hangs up to n things on free bays, no more than shift metres beside the middle. Those of a list come once into a room, and return along a corridor. */
+  adorn(names: string | string[], n: number, y: number, shift = 0) {
+    for (const b of this.free()) { if (n <= 0) break; const l = typeof names === 'string' ? [names] : names.filter((q) => !this.there(q, b)); if (l.length && this.hang(l.length > 1 ? this.rng.pick(l) : l[0], b, y, shift && this.rng.range(-shift, shift), { gap: 0.2 })) n-- }
   }
   /** Hangs a toy kit's banner or shelf, whose origin is the middle of the wall it hangs on. */
   onWall(name: string, b: Bay, o: ThingOptions = {}) { if (!this.has(name)) return false; const t = this.level.skin.thick / 2; this.level.place(name, b.x - b.nx * t, this.y + (o.y ?? 0), b.z - b.nz * t, b.yaw, { room: this.room.id, far: o.far ?? 90, scale: o.scale, floor: this.room.floor }); return true }
@@ -174,7 +195,7 @@ export class Dresser {
   ask(name: string) {
     const meta = this.level.g.assets.meta('model', name) as any, [w, h, d] = this.size(name), was = this.last; this.asked.add(name); this.last = undefined; this.deep = true; const done = () => { this.deep = false; return !!this.last }
     if (meta?.mount === 'ceiling') { const c = this.room.center, m = this.middle(w, d) ?? { x: c.x, z: c.z, yaw: 0 }; this.last = this.level.place(name, m.x, this.y + this.tall, m.z, m.yaw, { room: this.room.id, floor: this.room.floor, top: true, far: 70 }); done(); return }
-    if (meta?.mount === 'wall' || ON_WALL.has(name)) { for (const b of [...this.free((b) => b.left > w / 2 && b.right > w / 2), ...this.free()]) if (!(this.space.box(b.x + b.nx * 0.5, b.z + b.nz * 0.5, 0.35, 0.35, b.yaw) & TAKEN)) { this.hang(name, b, /camera/.test(name) ? this.tall - 0.45 : 1.5); this.used.add(b); this.space.box(b.x + b.nx * 0.45, b.z + b.nz * 0.45, 0.35, 0.4, b.yaw, WAY); break } if (done()) return }
+    if (meta?.mount === 'wall' || ON_WALL.has(name)) { for (const b of [...this.free((b) => b.left > w / 2 && b.right > w / 2), ...this.free()]) if (!(this.space.box(b.x + b.nx * 0.5, b.z + b.nz * 0.5, 0.35, 0.35, b.yaw) & TAKEN) && this.hang(name, b, /camera/.test(name) ? this.tall - 0.45 : 1.5)) { this.used.add(b); this.space.box(b.x + b.nx * 0.45, b.z + b.nz * 0.45, 0.35, 0.4, b.yaw, WAY); break } if (done()) return }
     else if (h < 0.75 && Math.max(w, d) * (SCALE[name] ?? 1) < 1.15 && !STANDS.test(name) && !(name in FURNITURE && !/radio_set|crt|typewriter|microscope|papers|books/.test(name))) {
       const table = Math.max(w, d) > 0.35 ? ['real_desk_metal', 'real_table_plain', 'desk_old'] : ['real_table_plain', 'desk_old'], T = table.find((n) => this.has(n, true))!, own = SETS[`set_${/radio/.test(name) ? 'radio' : /laptop/.test(name) ? 'laptop' : /microscope/.test(name) ? 'microscope' : /television/.test(name) ? 'tv' : 'none'}`]
       const free = [...this.level.things].reverse().find((t) => t.room === this.room && t.data.table && t.holds.length < 3); if (free && Math.max(w, d) < 0.35) { this.last = undefined; this.deck(free, [], [name], 1) } if (done()) return; this.deep = true

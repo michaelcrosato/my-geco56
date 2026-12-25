@@ -53,6 +53,10 @@ game({ title: 'T', play(g) { const l = L[g.sceneParams.n ?? 0]\n${play}\n} })\n`
     for (const [code, says] of [["g.creature('kat')", /kat/], ["g.box({ posn: [1, 2] })", /posn/], ["g.sky({ time: 'dask' })", /dask/], ["g.box({ pos: 'here' })", /pos/], ["g.add(l.look)", /string/]]) { const t = await look(code); assert.equal(t.length, 1, code); assert.match(t[0], says) }
   } finally { fs.rmSync(dir, { recursive: true, force: true }) }
 })
+test('shaders and other texts may lie in files of their own: they are checked, packed and there', async () => {
+  const dir = make(`import { game, hook, THREE } from 'geco'\nimport glow from './glow.wgsl'\nimport rules from './rules.md'\ngame({ title: 'Texts', play(g) { g.state.rules = rules; g.add(new THREE.Mesh(new THREE.BoxGeometry(), hook(new THREE.MeshStandardMaterial(), { name: 'glow', surface: glow })), { pos: [0, 1, 0] }) } })\n`, { 'glow.wgsl': "// The sun's own colour.\ns.glow += vec3f(1.0, 0.8, 0.3);\n", 'rules.md': '# Rules\n' })
+  assert.deepEqual(await typecheck(findGame(dir)), []); const s = await open(dir); await run(s, `t.equal(g.state.rules, '# Rules\\n'); await t.wait(0.2)`); assert.deepEqual(await s.problems(), []); await s.close()
+})
 test('a level started by a script counts like one from the menu', async () => {
   const s = await open(make(LEVELS, DATA)); const out = await run(s, `await t.start('play', { level: 'one', pace: 'Fast' }); t.move(0, 1); await t.until(() => g.over, 20); await t.wait(2); t.equal(g.save.$won.one.stars, 2); t.equal(g.option('pace'), 'Fast')
     await t.click('Next'); await t.wait(1); t.equal(g.state.far, 6); await t.start('title'); await t.wait(0.3); await t.click('Play'); await t.wait(0.3)

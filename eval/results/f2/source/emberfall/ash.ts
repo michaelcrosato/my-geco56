@@ -1,5 +1,9 @@
-import { hook, THREE, type Game, type Hook } from 'geco'
+import { hook, THREE, type Game, type Hook, type Plugin } from 'geco'
 import { AT } from './data'
+
+let late = () => {}
+/** Trees and stones put themselves up when the first picture is made. They get their ash right after that and before anything is drawn, so that nobody ever sees them without. */
+export const ashes: Plugin = { name: 'ashes', order: 40, frame(g) { if (g.time < 1.5) late() }, sceneEnd() { late = () => {} } }
 
 /** The look of the game: everything that grows is ash, and colour comes back in rings around the fires that burn. */
 export function ashLand(g: Game) {
@@ -13,7 +17,7 @@ export function ashLand(g: Game) {
   s.albedo = mix(ash, live, warm); s.glow += vec3f(1.0, 0.42, 0.1) * edge;` }
   const done = new WeakSet<THREE.Material>(), names = new Set<string>()
   const wrap = (m: THREE.Material) => { if (done.has(m)) return; done.add(m); if (!/^(ground|stone|flora|grass|far|crowd|horizon)/.test(m.name)) { names.add(m.name); return } hook(m, ash) }
-  const paint = () => g.scene.traverse((o: any) => { if (o.material) for (const m of Array.isArray(o.material) ? o.material : [o.material]) wrap(m) })
+  const paint = late = () => g.scene.traverse((o: any) => { if (o.material) for (const m of Array.isArray(o.material) ? o.material : [o.material]) wrap(m) })
   let n = 0
   return { paint, names, add(x: number, z: number, r: number, slow = 0) { const v = fires[n++]; if (!v) return; v.set(x, z, slow ? 0.1 : r, 0); if (slow) { v.w = r > 30 ? 1.2 : 0.45; g.tween(v, { z: r }, slow); g.tween(v, { w: 0 }, slow) } return v } }
 }

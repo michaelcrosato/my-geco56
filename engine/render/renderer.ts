@@ -13,11 +13,11 @@ import { clamp, damp, fxRng, toColor, toVec, type Place, type Tint } from '../co
 import { GLOBALS, setColor } from '../gpu/globals'
 import { LOOKS, type LookDef } from './looks'
 import { effect } from './passes'
-import { face, Pipeline, POST_DEFAULTS, QUALITIES, type ConeShadow, type PostSettings, type Quality, type View } from './pipeline'
+import { face, Pipeline, POST_DEFAULTS, QUALITIES, type PostSettings, type Quality, type View } from './pipeline'
 import type { Shine } from './lights'
 import { CameraRig } from './camera'
 import { Halos } from './halos'
-import { placeCone, Sun } from './sun'
+import { cone, CONES, placeCone, Sun, type ConeShadow } from './sun'
 import { Surroundings } from './surroundings'
 
 export type LookName = 'natural' | 'storybook' | 'cinematic' | 'toon' | 'candy' | 'diorama' | 'neon' | 'horror' | 'noir' | 'dusty' | 'frost' | 'scifi' | 'dream' | 'clay' | 'retro' | 'blueprint'
@@ -234,8 +234,8 @@ export class Render {
       if (l.cone) { l._d.copy(l.dir); if (l.on) l._d.applyQuaternion(l.on._ob.quaternion); s.dir = l._d; s.outer = Math.min(1.5, l.cone / 2); s.inner = s.outer * 0.4; s.torch = l.beam; s.decay = 1.6; if (l.shadow) dark.push(l) }
       S.push(s)
     }
-    this.halos.end(); dark.sort((a, b) => a._w.distanceToSquared(eye) - b._w.distanceToSquared(eye)); const size = { low: 1024, medium: 1024, high: 2048, ultra: 2048 }[this.quality.name] ?? 1024 // a street full of headlamps: the nearest ones cast shadows
-    dark.slice(0, 4).forEach((l, i) => { const c = l._cone ??= { screen: new Matrix4(), map: new Matrix4(), sight: new Sight(), size }; c.size = size; placeCone(l._w, l._d, l._shine.outer!, l.range, c.screen, c.map, c.sight); l._shine.shade = i; C.push(c) })
+    this.halos.end(); dark.sort((a, b) => a._w.distanceToSquared(eye) - b._w.distanceToSquared(eye)) // a street full of headlamps: the nearest ones cast shadows
+    dark.slice(0, CONES).forEach((l, i) => { const c = l._cone ??= cone(); placeCone(l._w, l._d, l._shine.outer!, l.range, c); l._shine.shade = i; C.push(c) })
   }
   /** Metres up to which the sun throws shadows. 0: as far as the device affords. The sky sets it: g.sky({ shadows: 600 }). */ reach = 0
   /** How big the scene is: 1 for people, 0.2 for things on a table. Shadows and contact darkening follow it. The sky sets it indoors. */
