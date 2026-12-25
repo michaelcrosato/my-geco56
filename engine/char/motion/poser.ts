@@ -50,7 +50,7 @@ export class Poser implements Look {
   readonly clips: Repertoire; readonly body: Build; readonly pose: Pose; readonly join: Join; readonly climb: Climb; readonly springs = new Springs(); readonly limbs: Limbs
   /** Whoever has no such body, or no clips for it (four legs, toys, realistic creatures with nerves of their own), is drawn as before. */ private readonly old?: ShowToday
   private readonly was: Pose; private readonly hands: Hands; private readonly posture = new Posture(); private readonly under = new Float32Array(4)
-  /** The record at the moment that is drawn, and how many seconds that is before the end of its step. */ private readonly at = new Note([]); private late = 0; private phase = 0; private pace = 2; private v = 0; private way = 0; /** The speed by whose rows he goes, now and by the end of the step before. */ private like = 0; private liked = 0
+  /** The record at the moment that is drawn, and how many seconds that is before the end of its step. */ private readonly at = new Note([]); private late = 0; private phase = 0; private pace = 2; private v = 0; private way = 0; /** The speed by whose rows he goes, now and by the end of the step before; and that by which he carries himself: his trunk and arms take a quarter of a second for what his legs do at once. */ private like = 0; private liked = 0; private airs = 0; private aired = 0
   /** Going or standing, his move, the work of his hands, and what is played over them. */ private readonly all = [0, 1, 2, 3, 4].map(() => new Source()); private n = 0; private readonly top: Source[] = []
   /** What drove each part on the last frame. */ private readonly last = REGIONS.map(() => ({ owner: null as unknown, since: 0, what: null as unknown, x: 0, rate: 0, goes: 0 }))
   private readonly ways = new Map<string, Legs>(); private readonly named: unknown[] = []; /** Clips to be unpacked. */ private readonly soon: string[] = []
@@ -85,7 +85,7 @@ export class Poser implements Look {
   }
   count(dt: number) {
     if (this.old) { this.old.count(dt); return } const { c, from } = this; this.spins(c.cues.before, c.cues.now); if (!c._ice) this.age += dt; if (this.soon.length) this.clips.get(this.soon.pop()!, true)
-    const x = c.pos.x - from.x, y = c.pos.y - from.y, z = c.pos.z - from.z, flat = Math.sqrt(x * x + z * z); from.copy(c.pos); this.went = flat + Math.abs(y) > 1 ? 0 : c.cues.now.on === 'hold' && Math.abs(y) > flat ? y : flat; this.gone += this.went; const { before, now } = c.cues; this.rose = this.rise(before, now); this.liked = this.gather(before, now); this.climb.count(before, now)
+    const x = c.pos.x - from.x, y = c.pos.y - from.y, z = c.pos.z - from.z, flat = Math.sqrt(x * x + z * z); from.copy(c.pos); this.went = flat + Math.abs(y) > 1 ? 0 : c.cues.now.on === 'hold' && Math.abs(y) > flat ? y : flat; this.gone += this.went; const { before, now } = c.cues; this.rose = this.rise(before, now); this.aired = this.carry(before, now); this.liked = this.gather(before, now); this.climb.count(before, now)
     this.hurt = c.alive && c.maxHp > 0 && c.hp < Infinity ? clamp((0.5 - c.hp / c.maxHp) / 0.35) : 0; const pace = this.went / STEP / (6 * Math.sqrt(this.body.size.hip / 0.932)); this.tired = damp(this.tired, now.on === 'ground' ? clamp(pace * pace) : this.tired, 1 / 6, dt)
     this.rests = now.going || now.body.name !== 'go' || now.floor.host?.actor ? 0 : this.rests + dt; this.winded = this.rests > 0.45 && this.tired > (this.winded ? 0.5 : 0.72) && !c.anim.actions.length
   }
@@ -95,6 +95,7 @@ export class Poser implements Look {
   private rise(b: Cue, n: Cue) { return begins(b, n) ? Math.max(1, n.vel.y) : this.rose }
   /** The speed whose steps he takes: who gathers speed for a run runs from the first step on, with short steps, and who stops from a run does not tiptoe at the end of it. */
   private gather(b: Cue, n: Cue) { const v = Math.sqrt(n.vel.x * n.vel.x + n.vel.z * n.vel.z), to = Math.max(v, n.asked), was = this.liked; return !b.going || !n.going ? to : was < to ? Math.min(to, was + 0.5) : Math.max(to, was - (n.asked > 0.3 ? 0.43 : 0.13)) }
+  private carry(b: Cue, n: Cue) { const to = this.gather(b, n), was = this.aired, most = Math.max(was, to) > 3 ? 0.25 : 0.1; return !b.going || !n.going ? to : was + clamp(to - was, -most, most) }
   place(dt: number) {
     if (this.old) { this.old.place(dt); return } const { c } = this, P = c.pivot
     if (c.lifted > 9 || this.perch_) { const p = this.perch_ ??= new Perch(c, () => c.height, () => c.radius, () => c._reach), a = c.anim.actions.find((x) => !x.ending && x.upper < 0.5); p.update(dt, c.lifted > 9 && !c.skills.state && c.alive, a?.clip.name.replace(/^.*[/:]/, '')); c._ob.position.add(p.off); if (p.turn) c._ob.quaternion.multiply(_q.setFromAxisAngle(UP, p.turn)); if (!c.lifted && !p.off.lengthSq()) this.perch_ = undefined }
@@ -157,7 +158,7 @@ export class Poser implements Look {
     q.floor.host = n.floor.host; between(q.floor.out, b.floor.out, n.floor.out, k); between(q.floor.push, b.floor.push, n.floor.push, k); q.floor.grade = lerp(b.floor.grade, n.floor.grade, k); q.plays = n.plays; q.holds = n.holds; q.look = n.look
     const L = n.landing; if (L) { q.landing = q.end; q.end.t = L.t + late; q.end.y = L.y; q.end.speed = L.speed } else q.landing = null
     // A leap begins with all of its speed, and so does the first step of a walk: nothing of him is on the way from standing to that.
-    if (begins(b, n)) q.vel.y = n.vel.y; if (n.going && !b.going) { q.vel.x = n.vel.x; q.vel.z = n.vel.z } const like = this.gather(b, n); this.like = b.going && n.going ? lerp(this.liked, like, k) : like
+    if (begins(b, n)) q.vel.y = n.vel.y; if (n.going && !b.going) { q.vel.x = n.vel.x; q.vel.z = n.vel.z } const like = this.gather(b, n); const airs = this.carry(b, n), goes = b.going && n.going; this.like = goes ? lerp(this.liked, like, k) : like; this.airs = goes ? lerp(this.aired, airs, k) : airs
     this.earlier(q.body, n.body); q.job = n.job && this.earlier(q.hands, n.job); const v = this.v = Math.sqrt(q.vel.x * q.vel.x + q.vel.z * q.vel.z); this.way = v > 0.2 ? wrapAngle(yawOf(q.vel.x, q.vel.z) - q.yaw) : 0
     // How fast his feet go round is told by the rules. Where they set the round anew it is worked out.
     const own = stepsAt(v, c.height), d = b.going && n.going ? (n.phase - b.phase + 1) % 1 * 120 : 0; this.pace = d > own * 0.5 && d < own * 2 ? d : own; q.phase = this.phase = (n.phase - late * this.pace / 2 + 1) % 1; return q
@@ -222,7 +223,7 @@ export class Poser implements Look {
   private lay(p: Pose, q: Cue, ago: number): boolean {
     let turned = false; p.gait = undefined; for (let i = 0; i < this.n; i++) {
       const s = this.all[i], M = s.mine; if (!M) continue
-      if (s.kind === GOES) { turned = s.legs!.lay(p, this.v, this.like, this.pace, (this.phase - ago * this.pace / 2 + 1) % 1, this.way, !!(M & UPPER)); continue }
+      if (s.kind === GOES) { turned = s.legs!.lay(p, this.v, this.like, this.pace, (this.phase - ago * this.pace / 2 + 1) % 1, this.way, !!(M & UPPER), this.airs); continue }
       if (s.table) this.clip(p, s, M, ago); if (s.stance) { STANCES[s.stance](this.posture.begin(s.mirrored), p.size, q, s.u); strike(p, this.posture, !s.table && M === ALL) }
       if (M & LEGS && s.look) this.tilt(p, s, q, ago)
     }
