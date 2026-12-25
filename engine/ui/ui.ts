@@ -1,4 +1,5 @@
 // Everything drawn over the picture: title, pause, settings, menus, dialogue and the head-up display, in fourteen themes.
+import { playerSettings, type PlayerSettings } from './settings'
 import type { CardOptions } from '../core/loading'
 import { GRAVE } from './grave'
 import { Captions } from './captions'
@@ -66,7 +67,7 @@ export interface ThemeOptions {
 
 declare module '../game' {
   interface GameConfig {
-    /** The title screen: modes, levels, choices, extra help, and rows of your own in the settings and the pause menu. false: none of it, for games with menus of their own. Then Escape, P, Start, the pause button and the back button of phones are yours, and g.on('pause', (player) => …) tells who asked. */
+    /** The title with modes, levels and choices, and your own rows in the settings and the pause menu. false: none of it; Escape, P, Start and a phone's back button are yours, and g.on('pause', (player) => …) tells who asked. */
     menu?: ShellOptions | false
     /** False: the world goes on while somebody reads a paper, answers a question or listens in a box. Default: in a game for one person it waits (for a talk only while something is after them); with several or online it goes on, nobody is hurt over a question, and a paper is put away by the first blow. One call: { live: true }. */
     waits?: boolean
@@ -84,6 +85,8 @@ declare module '../game' {
     demo: boolean
     /** The player's choice for one of menu.options, or for a row of menu.settings that has an id. */
     option(id: string): any
+    /** What players set for themselves on the settings page: g.settings.volume, .quality, .shake … Read it, or write it from a menu of your own: it takes effect at once and is kept. g.on('setting', (name, value) => …) hears of every change. */
+    readonly settings: PlayerSettings
     /** The round is won: shows the winning panel with stars, stats and what comes next. */
     win(o?: EndOptions): void
     /** The round is lost: shows the losing panel with another try. */
@@ -305,6 +308,7 @@ export const uiPlugin: Plugin = {
     g.demo = false
     const ui = g.ui = new Ui(g), s = ui.shell
     g.option = (id) => s.option(id)
+    ;(g as { settings: PlayerSettings }).settings = playerSettings(g)
     g.win = (o) => s.end(true, check(o, 'EndOptions', 'g.win') ?? {}); g.lose = (o) => s.end(false, check(o, 'EndOptions', 'g.lose') ?? {})
     g.best = (name, of) => s.best(name, of); g.pause = (p, why?: string) => s.pause(p, why); g.resume = () => s.resume()
     g.menu = (o) => ui.boxes.open(check(o, 'MenuOptions', 'g.menu'))

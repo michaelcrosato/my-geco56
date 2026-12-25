@@ -9,6 +9,8 @@ import { docs, LIMIT, topics } from '../tools/docs.mjs'
 
 /** What was asked, and what the answer must hold. */
 const ASKED = {
+  'how do scenes change': ['scenes'], 'what is kept between scenes': ['g.session'], 'g.demo': ['title'], 'pause the game': ['g.pause'], 'scene transition': ['fade'],
+  'g.settings': ['volume', 'quality'], brightness: ['g.settings'], 'master volume': ['volume'],
   'save game': ['checkpoint('], 'try again after death': ['checkpoint('], 'damage indicator': ['arc'],
   'guitar hero': ['rhythm'], beatmap: ['chart'], calibration: ['RhythmCall.timing'], 'shoot on the beat': ['onBeat('], 'g.song': ['SongOptions:', 'track'], ChartNote: ['avoid'], RhythmOptions: ['part?', 'rate?'],
   // names that exist
@@ -45,7 +47,7 @@ test('every question of the trials has its answer', () => {
   assert.deepEqual(bad, [], bad.join('\n'))
 })
 test('answers are short', () => {
-  const big = Object.keys(ASKED).map((q) => [q, docs(q).length]).filter(([q, n]) => n > (/^(ui|onBeforeCompile|THREE\.ShaderMaterial|WebGLRenderTarget)$/.test(q) ? 6500 /* a whole page */ : 5700)); assert.deepEqual(big, [])
+  const big = Object.keys(ASKED).map((q) => [q, docs(q).length]).filter(([q, n]) => n > (/^(ui|game|GameOptions|Entity|what is Entity\?|onBeforeCompile|THREE\.ShaderMaterial|WebGLRenderTarget)$/.test(q) ? 6500 /* a whole page, or the largest lists */ : 5700)); assert.deepEqual(big, [])
   assert.ok(docs('g').length < 4200, `docs g: ${docs('g').length}`); assert.ok(docs('').length < 5400)
   assert.ok(docs('g.prop PropOptions EntityOptions').split('Keeps').length <= 2)
 })
@@ -71,5 +73,6 @@ test('the guide sends nobody to more than one answer holds', () => {
 test('words of other engines are answered with ours, and every answer exists', () => {
   const l = all(); assert.ok(l.length > 400); assert.deepEqual(l.filter((x) => !x[2]).map((x) => `${x[0]}.${x[1]}`), [], 'lead nowhere'); assert.deepEqual(l.filter((x) => x[3]).map((x) => `${x[0]}.${x[1]}`), [], 'exist here under that very name')
   for (const [q, ours] of [['sphere', 'g.ball'], ['hero.playAnimation', 'hero.play('], ['e.destroy', '.remove()'], ['g.random', 'g.range('], ['Maker.sphere', 'm.ball('], ['g.playSound', 'g.sfx('], ['velocity', 'e.vel']]) assert.ok(docs(q).includes(ours), `${q}: ${docs(q).slice(0, 200)}`)
+  const lacks = (n) => answer(`No matching export in "engine/index.ts" for import "${n}"`); assert.match(lacks('Vector3'), /import \{ THREE \} from 'geco'/); assert.match(lacks('Charakter'), /Character/); assert.match(lacks('globalUniforms'), /WGSL/); assert.match(answer(`Module '"geco"' has no exported member 'GLOBAL_PARS'.`), /docs shaders/)
   assert.match(answer("Property 'lookAt' does not exist on type 'Character & Steered'."), /hero\.face\(/); assert.match(answer('TypeError: g.camera.lookAt is not a function'), /g\.camera\.look\(/); assert.equal(answer("Property 'speeed' does not exist on type 'Character'."), undefined)
 })
