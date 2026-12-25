@@ -52,8 +52,8 @@ export class Show {
     const { track: T, g } = this.race; if (rest) { const a = T.along(rest.s, rest.side + 2.5); c.at.copy(a.pos).addScaledVector(a.dir, 10); c.at.y = Math.max(c.at.y, g.terrainHeight?.(c.at.x, c.at.z) ?? -1e9) + 3.2; return }
     const t = c.s / T.length, a = T.at(t), bend = T.line.bend[Math.floor(t * T.line.n) % T.line.n], side = Math.abs(bend) > 1 / 120 ? -Math.sign(bend) : c.n % 2 ? 1 : -1, roof = T.covered(c.s, 8), out = roof ? a.width / 2 - 0.4 : a.width / 2 + 2; c.at.copy(a.pos).addScaledVector(a.right, side * out); c.at.y = Math.max(c.at.y, roof ? -1e9 : g.terrainHeight?.(c.at.x, c.at.z) ?? -1e9) + (roof ? 1.6 : [1.1, 3.6, 1.7][c.n % 3])
   }
-  /** Beside the line, looking back at those who come: where the finish is seen from. */
-  private line() { const { track: T, goal } = this.race, a = T.at(goal), p = a.pos.clone().addScaledVector(a.right, T.widthAt(goal) / 2 + 1.4).addScaledVector(a.dir, 7.5); p.y = Math.max(p.y, this.race.g.terrainHeight?.(p.x, p.z) ?? -1e9) + 1.3; return p }
+  /** Beside the line, looking back at those who come: where the finish is seen from. In the air a good way behind the ring, so that they come through it. */
+  private line() { const { track: T, goal, course } = this.race, sky = course?.ground === 'air', a = T.at(goal), p = a.pos.clone().addScaledVector(a.right, sky ? 7 : T.widthAt(goal) / 2 + 1.4).addScaledVector(a.dir, sky ? 38 : 7.5); p.y = Math.max(p.y, this.race.g.terrainHeight?.(p.x, p.z) ?? -1e9) + 1.3; return p }
   /** The finish once more, slowly, from beside the line, and then the lap of honour. */
   private async again(r: Racer) {
     const { race } = this, g = race.g as any, since = g.time; if (race.people !== 1 || !r.player || !g.replay?.keeps && !g.replay?.keep || g.demo) return; await g.wait(1.7); if (race.state !== 'run') return
