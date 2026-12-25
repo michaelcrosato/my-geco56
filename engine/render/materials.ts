@@ -80,7 +80,7 @@ export class Materials {
     if (o.tile) m.userData.tile = o.tile
     if (o.glow !== undefined) { toColor(o.glow, m.emissive); m.emissiveIntensity = o.power ?? 1.6 }
     if ((o.opacity ?? 1) < 1) { m.transparent = true; m.opacity = o.opacity }
-    if (o.glass) { m.transparent = true; m.opacity = o.opacity ?? 0.28; m.roughness = o.rough ?? 0.05; m.clearcoat = 1; m.envMapIntensity = 1.6 }
+    if (o.glass) { m.transparent = true; m.opacity = o.opacity ?? 0.28; m.roughness = o.rough ?? 0.05; m.clearcoat = 1; m.envMapIntensity = 1.6; m.depthWrite = false; m.userData.skin = true /* a surface, and yet fire behind it is seen */ }
     if (o.coat) { m.clearcoat = o.coat; m.clearcoatRoughness = 0.12 }
     m.name = o.base ?? 'plain'; return m
   }
