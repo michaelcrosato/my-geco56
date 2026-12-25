@@ -410,7 +410,12 @@ fn reflected(at: vec3f, way: vec3f, dist: f32, px: vec2f) -> vec4f {
 #else
   let lit = sunPlain(v.at + vec3f(N.x, 0, N.z) * 0.15, ahead) * cloudAt(q);
 #endif
-  let sun = g.sunColor * max(g.sunDir.y, 0.0) * lit; let sky = textureSampleLevel(envMap, soft, vec3f(0, 1, 0), g.env.y).rgb; var light = sky * 0.95 + sun * 0.3; var glimmer = vec3f(0); let sharp = normalize(vec3f(N.x * 1.4, N.y, N.z * 1.4));
+#if ICE
+  let sun = g.sunColor * max(g.sunDir.y, 0.0) * lit;
+#else // under a shadow comes light that went in beside it
+  let sun = g.sunColor * max(g.sunDir.y, 0.0) * (0.45 + 0.55 * lit);
+#endif
+  let sky = textureSampleLevel(envMap, soft, vec3f(0, 1, 0), g.env.y).rgb; var light = sky * 0.95 + sun * 0.3; var glimmer = vec3f(0); let sharp = normalize(vec3f(N.x * 1.4, N.y, N.z * 1.4));
 #if !GLOWS // what shines by itself is not lit by the lamp that stands for its shine
   let near = lampCount(v.clip, ahead); for (var i = 0u; i < near.y; i++) { var to: vec3f; let c = lampLight(lampAt(near.x + i), v.at, N, &to); if (max3(c) <= 0.0) { continue; } let nl = saturate(dot(sharp, to)); light += c * nl * 0.3; glimmer += c * nl * glint(sharp, V, to, 0.17, vec3f(0.02)); }
 #endif
