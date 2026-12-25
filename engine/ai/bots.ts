@@ -114,7 +114,7 @@ export class Autopilot {
     const creep = o.sneak ? new Creep(this, to, near) : null
     return this.begin((dt) => {
       const e = this.e, t = this.task!; if (!e.alive) return t.done(false, 'the character died on the way')
-      if (creep) { const r = creep.tick(dt); if (r) return t.done(r === 'there', 'there is no way to it'); this.see(dt); return }
+      if (creep) { const r = creep.tick(dt); if (r) { t.done(r === 'there', 'there is no way to it'); if (r === 'there' && this.has('crouch')) this.hold(['crouch']); /* it stays low */ return } this.see(dt); return }
       if (this.dodge()) { this.dodged = true; return } if (o.fight) { const foe = this.nuisance(); if (foe) { this.fight(foe, dt); this.dodged = true; return } } if (this.dodged) { this.dodged = false; this.hold([]); this.player.input.set({ dir: { x: 0, z: 0 } }); trip = null }
       if (this.driving(e, to)) { if (e.dist(to, !!e.flies) <= Math.max(near, e.flies ? 14 : 2.5) + (to instanceof Entity ? (to as any).half?.length?.() ?? 0 : 0)) t.done(true); return }
       const d = Math.hypot(toVec(to, _v, (x, z) => this.g.groundAt(x, z)).x - e.pos.x, _v.z - e.pos.z); if (d <= near && Math.abs(_v.y - e.pos.y) < 2.2 && !(use && walled(this.g, e, to as Entity))) return t.done(true)

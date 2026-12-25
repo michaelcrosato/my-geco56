@@ -8,7 +8,7 @@ const PATHS = [[0, -6.9, 2.6, 12.6], [0, -4, 29, 2.2]] as const
 const LAMPS: [number, number][] = [[2.2, -5.8], [-4.6, 1.6], [4.6, 8.6], [-13.4, 8.4]]
 /** The first looks after the pear, then goes round behind the hedges: that is the moment. The second minds the west and the gate, the third the east. */
 const GUARDS: { pos: [number, number]; patrol: GuardOptions['patrol'] }[] = [
-  { pos: [2.9, 6.2], patrol: [{ at: [2.9, 6.2], look: [0, 4.8], wait: 4 }, [0, 12.3], [9.6, 12.3], [9.6, 2], [3.4, 2]] },
+  { pos: [2.9, 6.2], patrol: [{ at: [2.9, 6.2], look: [0, 4.8], wait: 4 }, { at: [0, 12.3], wait: 0 }, [9.6, 12.3], [9.6, 2], [3.4, 2]] },
   { pos: [-9.4, -4], patrol: [[-9.4, -4], [-9.6, 11], [-14, 11], [-14, -4], [0, -4], [0, -8]] },
   { pos: [9.4, -4], patrol: [[9.4, -4], [14, -4], [14, 10.6], [9.4, 10.6]] },
 ]

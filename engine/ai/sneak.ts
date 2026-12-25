@@ -6,18 +6,32 @@ import type { Entity } from '../core/entity'
 import { angleTo, clamp, toVec, yawOf, type Place } from '../core/math'
 import type { Autopilot } from './bots'
 import type { Brain } from './brain'
+import { walkOf } from './body'
 import { byLight } from './sense'
 
 const NOBODY: Entity[] = [], _a = new Vector3(), _b = new Vector3()
 const has = (g: Game, action: string) => g.inputs.index.has(action)
 const awake = (g: Game, me: Entity) => g.ai.brains.filter((b) => b.on && b.e.alive && !(b.asleep > 0) && b.hostile(me))
-/** How plainly somebody who creeps there would be seen now or in a moment, with a little to spare: 0 not at all. */
-function risk(g: Game, me: Entity, p: Vector3, all: Brain[], lit = g.lit(p)): number {
+/** Metres per second of somebody who creeps. */
+const CREEPS = 1.7
+/** Where a guard will be in some seconds, which way it looks then and how far it turns its head: whoever creeps past has watched its round for a while. */
+function later(b: Brain, t: number, out: { x: number; z: number; yaw: number; wide: number }) {
+  const e = b.e, S = b.stops, M = b.mem, v = Math.max(1, walkOf(e) ?? 1.8); out.x = e.pos.x; out.z = e.pos.z; out.yaw = e.yaw + b.senses.turned; out.wide = 0.3
+  if (b.state !== 'idle' || !S.length) { out.x += e.vel.x * t; out.z += e.vel.z * t; if (Math.hypot(e.vel.x, e.vel.z) < 0.3) out.wide = 0.9; return }
+  let i = M.at ?? 0; if (M.wait > 0) { if (t < M.wait) { out.yaw = M.mid; out.wide = 1.2; return } t -= M.wait; i = (i + 1) % S.length }
+  for (let k = 0; k < 3; k++, i = (i + 1) % S.length) {
+    const to = S[i], x = to.at.x - out.x, z = to.at.z - out.z, d = Math.hypot(x, z), way = d > 0.6 ? yawOf(x, z) : out.yaw; if (t * v < d) { out.x += x * t * v / d; out.z += z * t * v / d; out.yaw = way; out.wide = 0.75 /* it glances to the side */; return }
+    t -= d / v; out.x = to.at.x; out.z = to.at.z; out.yaw = to.yaw ?? way; out.wide = 1.2; const w = to.wait ?? 3; if (t < w) return; t -= w
+  }
+}
+const _l = { x: 0, z: 0, yaw: 0, wide: 0 }
+/** How plainly somebody who creeps there would be seen between two moments from now, with a little to spare: 0 not at all. */
+function risk(g: Game, p: Vector3, all: Brain[], from: number, to: number, lit = g.lit(p)): number {
   let most = 0; const low = has(g, 'crouch') ? 0.75 : 1.25
-  for (const b of all) for (const soon of [0.3, 1.5]) {
-    const e = b.e, x = e.pos.x + e.vel.x * soon, z = e.pos.z + e.vel.z * soon, d = Math.hypot(p.x - x, p.z - z), far = b.o.sight * b.senses.wary * (b.o.shadows ? byLight(lit) * low : 1.1); if (d < 2.4) { most = 1; continue }
-    if (d > far || Math.abs(angleTo(e.yaw + b.senses.turned, yawOf(p.x - x, p.z - z))) > b.o.fov / 2 * 1.3 || Math.abs(p.y - e.pos.y) > 6) continue
-    if (g.physics.clear(_a.set(x, e.pos.y + ((e as any).eye ?? 1.5), z), _b.set(p.x, p.y + 0.7, p.z), NOBODY)) most = Math.max(most, 1.15 - d / far)
+  for (const b of all) for (const t of [from, (from + to) / 2, to]) {
+    later(b, Math.max(0, t), _l); const x = p.x - _l.x, z = p.z - _l.z, d = Math.hypot(x, z), far = b.o.sight * b.senses.wary * (b.o.shadows ? byLight(lit) * low : 1.1); if (d < 2.2) { most = 1; continue }
+    if (d > far || Math.abs(angleTo(_l.yaw, yawOf(x, z))) > b.o.fov / 2 * 1.15 + _l.wide || Math.abs(p.y - b.e.pos.y) > 6) continue
+    if (g.physics.clear(_a.set(_l.x, b.e.pos.y + ((b.e as any).eye ?? 1.5), _l.z), _b.set(p.x, p.y + 0.7, p.z), NOBODY)) most = Math.max(most, 1.15 - d / far)
   } return most
 }
 /** What a way costs: its length, the light on it and how near it comes to where they walk. */
@@ -50,8 +64,11 @@ export class Creep {
     const all = awake(g, me), hunted = all.some((b) => b.level === 'alert' && b.target === me && b.senses.unseen < 1); if (!this.way.length && !this.plan(all)) return 'none'
     pilot.hold([hunted ? 'sprint' : 'crouch'].filter((a) => has(g, a))); if (hunted) { L.goTo(this.to, { near: this.near * 0.8 }); this.way = []; return } // no use in creeping now
     if (g.clock.tick % 6 === 0) {
-      const here = risk(g, me, me.pos, all); let next = 0, left = 2.6, from = me.pos; for (let i = this.k; i < this.way.length && left > 0; i++) { const p = this.way[i], d = from.distanceTo(p), q = d > left ? from.clone().lerp(p, left / d) : p; next = Math.max(next, risk(g, me, q, all)); left -= d; from = p }
-      if (here > 0.05 && !this.back) { let least = here; for (let i = 0; i < 10; i++) { const p = g.nav.random(me, 7, { as: me }); if (!p) break; const s = risk(g, me, p, all) + p.distanceTo(me.pos) * 0.03 + g.lit(p) * 0.3; if (s < least) { least = s; this.back = p } } }
+      // It looks at the next metres of its way as they will be when it gets there, and at its goal as long as it takes to do something there.
+      const here = risk(g, me.pos, all, 0, 1.2), p = new Vector3().copy(me.pos); let next = 0, gone = 0; for (let i = this.k; i < this.way.length && gone < 5 && next < 0.05; i++) {
+        for (let d = p.distanceTo(this.way[i]); gone < 5 && next < 0.05; d = p.distanceTo(this.way[i])) { const step = Math.min(1.2, d); if (step > 0.01) p.lerp(this.way[i], step / d); gone += step; const last = i === this.way.length - 1 && d <= 1.2; next = risk(g, p, all, gone / CREEPS - 0.2, gone / CREEPS + (last ? 2.5 : 0.8)); if (d <= 1.2) break }
+      }
+      if (here > 0.05 && !this.back) { let least = here; for (let i = 0; i < 12; i++) { const q = g.nav.random(me, 7, { as: me }); if (!q) break; const t = q.distanceTo(me.pos) / CREEPS, s = risk(g, q, all, t, t + 2) + t * 0.05 + g.lit(q) * 0.3; if (s < least) { least = s; this.back = q } } }
       this.stands = !this.back && next > 0.05
     }
     const walk = !has(g, 'crouch'); if (this.back) { L.goTo(this.back, { near: 0.4, walk }); if (me.dist(this.back) < 0.6 || L.short) { this.back = undefined; this.way = []; L.stop() } return }
