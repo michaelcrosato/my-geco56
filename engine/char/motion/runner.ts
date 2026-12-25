@@ -148,7 +148,7 @@ export class Runner implements Rules, Maker {
   }
   /** As low as the roof and the button want him. He ducks by himself and goes on at full pace; down on his hands and knees or his belly only if crouch is held, or if he is in there already. */
   private bends() {
-    const { b, c } = this, R = HELP.roof, duck = R[1], knees = R[2], belly = R[3], held = !!c.crouching, people = this.ways === PEOPLE, down = held || b.small && b.m.s.height < b.full * (duck - 0.02), room = people && b.m.grounded ? b.around.roof() / b.h - 0.02 : 1
+    const { b, c } = this, R = HELP.roof, duck = R[1], knees = R[2], belly = R[3], held = !!c.crouching, people = this.ways === PEOPLE, down = held || b.small && b.m.s.height < b.full * (duck - 0.02), asks = people && b.m.grounded && (held || b.small || b.pad.push > 0.1 || b.speed > 0.1), room = asks ? b.around.roof() / b.h - 0.02 : 1
     let to = room >= 1 ? 1 : room >= duck ? room : room >= knees ? knees : room >= belly ? belly : 1; if (to < (!down ? duck : c.skills.low ? belly : 0.52)) to = 1; if (held) to = Math.min(to, 0.52)
     b.fit(to); const is = b.m.s.height / b.full; b.crawl = b.m.grounded && is < 0.5 ? (is < knees - 0.01 ? 0.9 : 1.1) * c.speed / 5.5 : Infinity; if (people) c.crouching = held || is < duck - 0.02
   }
