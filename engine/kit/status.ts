@@ -75,18 +75,18 @@ interface Ill { until: number; next: number; damage: number; doses: number; pace
 
 declare module '../core/entity' {
   interface Entity {
-    /** Leaves something behind on it, with look, sound and damage: e.afflict('burn'), 'poison', 'slow', 'freeze', 'stun', { seconds, damage, from }. False when it is immune. Fire and ice undo each other; bosses shake off freeze and stun three times as fast. */
+    /** Leaves something behind on it, with look, sound and damage. False when it is immune. Fire and ice undo each other; bosses shake off freeze and stun soon. */
     afflict(what: StatusName, o?: AfflictOptions): boolean
     /** Does it suffer from this, or from anything? */ afflicted(what?: StatusName): boolean
     /** Takes one of them away, or all. */ cure(what?: StatusName): void
     /** What cannot be done to it: ['freeze', 'stun']. */ immune?: StatusName[]
-    /** Factors by name on its speed and on damage, as many at once as you like: e.mod('hex', { speed: 0.6, taken: 1.5, seconds: 4 }). The same name again takes the place of the one before; null ends it, and so does death. */
+    /** Factors by name: e.mod('hex', { speed: 0.6, taken: 1.5, seconds: 4 }). Several multiply; null ends it. */
     mod(name: string, o: ModOptions | null): void
-    /** Gives a power for a while or for so many uses, with sound, glow and a dial that shows what is left: who.power('chilli', { seconds: 8, speed: 1.5, icon: 'chili', start: (who) => …, end: (who) => … }). Several at once. */
+    /** Has it for a while, with a dial: who.power('chilli', { seconds: 8, speed: 1.5 }). */
     power(name: string, o: PowerOptions): Power
-    /** The power of this name, if it has it now: who.power('snow')?.use(). */
+    /** By name: the one it has now. */
     power(name: string): Power | undefined
-    /** Everything it has just now, the oldest first. */ readonly powers: readonly Power[]
+    readonly powers: readonly Power[]
     /** @internal */ _ill?: Map<StatusName, Ill>; _mods?: Map<string, ModOptions & { until: number }>; _powers?: Power[]
   }
 }

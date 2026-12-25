@@ -27,7 +27,7 @@ const FULL: RecipeOptions = { volume: 0.22, room: 0.12, layers: [{ body: 'bell',
 const winding = (seconds: number): RecipeOptions => ({ volume: 0.2, layers: [{ wave: 'saw', freq: 92, to: 370, seconds, attack: seconds * 0.6, hold: seconds * 0.4, fade: 0, filter: 'low', cutoff: 420, cutoffTo: 2600, q: 1.6, unison: [3, 0.14] }, { wave: 'noise', filter: 'band', cutoff: 500, cutoffTo: 4200, q: 1.8, seconds, attack: seconds * 0.8, hold: seconds * 0.2, fade: 0, volume: 0.5 }] })
 
 interface Cell extends Round { box: HTMLElement }
-interface Row { hud: Hud; el: HTMLElement; cells: Map<string, Cell> }
+interface Row { c: Caster; hud: Hud; cells: Map<string, Cell> }
 /** What is seen of one who aims. */
 interface Sight { aim: Aiming; main: Decal; reach?: Decal; feet: Map<Entity, Decal>; at: Vector3; yaw: number; ok: boolean; had?: Entity | 'place'; color: Color; pin?: HTMLElement; hud?: Hud; html: string }
 interface Wind { a: PlayerAbility; fx?: Effect; sound?: { stop(fade?: number): void }; full: boolean; next: number; big: number }
@@ -37,24 +37,24 @@ const NO = new Color('#ff4a35'), _v = new Vector3(), div = (cls: string, html = 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 
 export class Display {
-  private rows = new Map<Caster, Row>(); private sights = new Map<Caster, Sight>(); private winds = new Map<Caster, Wind>(); private bunches = new Map<string, Bunch>(); private asks = new Map<Caster, Hud>()
+  private rows = new Map<Player, Row>(); private sights = new Map<Caster, Sight>(); private winds = new Map<Caster, Wind>(); private bunches = new Map<string, Bunch>(); private asks = new Map<Caster, Hud>()
   /** Was it there when somebody looked last? */ private there = new WeakMap<PlayerAbility, boolean>(); private faces = new Map<string, string | undefined>(); private sounds = new Map<number, RecipeOptions>(); private now = 0; private no = -9; private why = ''; private known = new Map<string, number>()
-  constructor(readonly g: Game, readonly casters: ReadonlyMap<Player, Caster>) {}
+  constructor(readonly g: Game, readonly casters: ReadonlySet<Caster>, /** Those that somebody can use just now. */ readonly live: (p: Player) => Caster | undefined) {}
   private word(k: keyof typeof WORDS): string { return (this.g.ui.shell.o.words as Record<string, string> | undefined)?.[k] ?? WORDS[k] }
   /** Several people at one picture, where everybody has a colour. */ private get many() { return this.g.players.filter((p) => !p.bot).length > 1 }
 
   /** Somebody has got abilities, or more of them: the buttons under the thumbs change with it. */
-  given(c: Caster) { this.row(c); this.skills() }
-  private skills() { const all = new Set<string>(); for (const c of this.casters.values()) if (c.mine) for (const a of c.list.keys()) all.add(a); this.g.inputs.devices.skills(all) }
-  clear() { for (const c of [...this.rows.keys()]) this.row(c); for (const s of this.sights.values()) this.fade(s); this.sights.clear(); for (const w of this.winds.values()) this.let(w); this.winds.clear(); this.bunches.clear(); this.asks.clear(); this.skills() }
+  given(c: Caster) { this.off(c.p); this.skills() }
+  private skills() { const all = new Set<string>(); for (const c of this.casters) if (c.mine) for (const a of c.list.keys()) all.add(a); this.g.inputs.devices.skills(all) }
+  clear() { for (const p of [...this.rows.keys()]) this.off(p); for (const s of this.sights.values()) this.fade(s); this.sights.clear(); for (const w of this.winds.values()) this.let(w); this.winds.clear(); this.bunches.clear(); this.asks.clear(); this.skills() }
   frame(dt: number) {
     if (!this.g.hud) return; this.now += dt
-    for (const c of this.casters.values()) { if (c.mine && !this.g.demo) { this.buttons(c); this.asking(c) } this.sight(c, dt); this.wind(c, dt) } this.powers()
+    if (this.casters.size && !this.g.demo) for (const p of this.g.players) if (p.local && !p.bot) this.buttons(p, this.live(p)); for (const c of this.casters) { if (c.mine) this.asking(c); this.sight(c, dt); this.wind(c, dt) } this.powers()
   }
 
   // ---- the buttons ----
   /** Takes the row away; whoever still needs one gets a new one with the next picture. */
-  private row(c: Caster) { const r = this.rows.get(c); if (r) { r.hud.remove('$abilities'); this.rows.delete(c) } }
+  private off(p: Player) { const r = this.rows.get(p); if (r) { r.hud.remove('$abilities'); this.rows.delete(p) } }
   private build(c: Caster): Row {
     const { g } = this, { p } = c, { hud } = p, el = hud.html('$abilities', '<div class="geco-kit"></div>', { at: 'bottom', plate: false }), kit = el.firstElementChild!, cells = new Map<string, Cell>()
     for (const a of c.list.values()) {
@@ -63,7 +63,7 @@ export class Display {
       btn.addEventListener('pointerdown', (e) => { if (e.button) return; e.preventDefault(); e.stopPropagation(); out = false; seat.clicks.set(a.name, true) }); btn.addEventListener('pointerleave', () => { out = true }); btn.addEventListener('pointerup', () => { if (out && c.now === a) seat.off = true })
       kit.append(box); cells.set(a.name, { a: g.inputs.actions.find((x) => x.name === a.name)!, el: btn, box, look: {}, uses: 0, html: '' })
     }
-    const row = { hud, el, cells }; this.rows.set(c, row); return row
+    const row = { c, hud, cells }; this.rows.set(p, row); return row
   }
   /** How a button looks just now. */
   private look(c: Caster, a: PlayerAbility): TouchButtonOptions {
@@ -74,19 +74,20 @@ export class Display {
   private face(a: PlayerAbility): string | undefined {
     const { face } = a.o; if (!face) return; const key = JSON.stringify(face); if (!this.faces.has(key)) this.faces.set(key, this.g.portrait(face as any, { size: 192, view: 'face', background: this.g.ui.current.stage })); return this.faces.get(key)
   }
-  private buttons(c: Caster) {
-    const { g } = this, { p } = c, touch = p.device === 'touch' ? g.inputs.devices.touchOf(p) : undefined; let row = this.rows.get(c)
-    if (row && (touch || row.hud !== p.hud || row.cells.size !== c.list.size)) { this.row(c); row = undefined } if (!touch && !row && c.list.size) row = this.build(c)
+  private buttons(p: Player, c?: Caster) {
+    const { g } = this, touch = p.device === 'touch' ? g.inputs.devices.touchOf(p) : undefined, { pulls } = g.inputs.devices.seat(p); let row = this.rows.get(p)
+    if (row && (touch || row.c !== c || row.hud !== p.hud || row.cells.size !== c.list.size)) { this.off(p); row = undefined } if (!touch && !row && c?.list.size) row = this.build(c)
+    // Whoever is in another body, or shares this screen, may lack what somebody else has.
+    if (touch) for (const x of g.inputs.actions) if (x.skill && !c?.list.has(x.name)) touch.look(x.name, { show: false }); if (!c) return
     for (const a of c.list.values()) {
+      if (a.pull) { const from = a.pull.from ?? c.who, was = pulls.get(a.name); if (!was || was.from !== from || was.reach !== a.pull.reach) pulls.set(a.name, { reach: a.pull.reach, from }) }
       const look = this.look(c, a), b = row?.cells.get(a.name), is = a.on && a.stock > 0, was = this.there.get(a); if (is !== was) this.there.set(a, is)
       if (b) { let other = b.uses !== a.uses; for (const k in look) if ((look as any)[k] !== (b.look as any)[k]) other = true; if (other) { b.look = look; b.uses = a.uses; dress(g, b) } b.box.hidden = !a.on; b.el.classList.toggle('ui-on', c.now === a) } else touch?.look(a.name, look)
       // There again after a while: one sees and hears it. What is back in no time at all needs no bell.
       if (is && was === false && (a.o.every ?? 0) >= 2.5 && !g.over) { this.cue(c, a.name, 'ready'); g.sfx?.(READY, { bus: 'ui' }) }
     }
-    // Somebody else at this screen may have an ability that this one has not.
-    if (touch) for (const x of g.inputs.actions) if (x.skill && !c.list.has(x.name)) touch.look(x.name, { show: false })
   }
-  private cue(c: Caster, name: string, what: 'no' | 'ready') { const b = this.rows.get(c)?.cells.get(name); if (b) cue(b.el, what); else this.g.inputs.devices.touchOf(c.p)?.cue(name, what) }
+  private cue(c: Caster, name: string, what: 'no' | 'ready') { const b = this.rows.get(c.p)?.cells.get(name); if (b) cue(b.el, what); else this.g.inputs.devices.touchOf(c.p)?.cue(name, what) }
   /** Not now: the button shakes its head, and says why if there is a reason. Whoever hammers it hears it once. */
   refuse(c: Caster, a: PlayerAbility, why: string) {
     const { g, now } = this; if (now - this.no > 0.22) { g.ui.sound('ui_error', { volume: 0.7 }); c.p.input.rumble(0.22, 0.08); this.cue(c, a.name, 'no') }

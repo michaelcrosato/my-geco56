@@ -8,7 +8,7 @@ import { Entity } from '../core/entity'
 import { check, fail, guard, suggest } from '../core/errors'
 import { clamp, toVec, type Place } from '../core/math'
 import { Aiming, aimOf, TAP, type AimOptions } from './ability/aim'
-import { think } from './ability/bot'
+import { against, think, wish } from './ability/bot'
 import { Display, WORDS } from './ability/display'
 import { engage } from './choose'
 export type { AimOptions } from './ability/aim'
@@ -55,7 +55,7 @@ export class PlayerAbility {
   /** Seconds until the next use is there. */ left = 0
   /** Uses that are there now. */ stock: number
   /** How far it is wound up just now, 0 to 1. */ charge = 0
-  /** @internal when it was asked for and could not be given yet; how often it was used; what may said on this step */ want = -9; uses = 0; can: boolean | string = true
+  /** @internal when it was asked for and could not be given yet; how often it was used; what may said on this step */ want = -9; uses = 0; can: boolean | string = true; /** @internal why it was refused last */ why = ''; /** @internal how far a finger pulls its mark, and out of whom if not of whoever does it */ pull?: { reach: number; from?: Entity }
   /** @internal */ readonly most: number
   constructor(/** @internal */ readonly of: Caster, readonly name: string, readonly o: PlayerAbilityOptions) { this.on = o.on !== false; this.stock = this.most = Math.max(1, Math.round(o.stock ?? 1)) }
   /** Could it be used now? */
@@ -69,28 +69,30 @@ export class PlayerAbility {
   /** All uses are there again at once. */
   reset(): void { this.stock = this.most; this.left = 0 }
 }
-/** The abilities of one player, and what they are doing with them. */
+/** The abilities of one body, and what its player does with them. Whoever goes from body to body has those of the one he is in; the others recover meanwhile. */
 export class Caster {
   readonly list = new Map<string, PlayerAbility>()
   /** What is aimed or wound up just now, and what g.aim asks. */ now?: PlayerAbility; aim?: Aiming; ask?: { o: AimAskOptions; done: (at: Vector3 | null) => void }
   /** Real seconds since that began. */ t = 0; private posed?: string; private heavy = false
-  constructor(readonly g: Game, readonly p: Player, public who: Entity | undefined) {}
+  /** body: whose they are. Without one they are the player's, whatever he is. */
+  constructor(readonly g: Game, readonly p: Player, readonly body?: Entity) {}
+  get who(): Entity | undefined { return this.body ?? this.p.entity }
   /** Where whoever does it stands. */
   get here(): Vector3 { const e = this.who; return e ? (e.parent ? e.place : e.pos.clone()) : this.p.input.pointer.ground.clone() }
   /** Can they do anything just now? */
   private get able(): boolean { const e = this.who as any, { g } = this; return !g.over && !g.demo && !(g as any).filming && (!e || e.alive && !e._ice && !(e.rooted > 0.12) && e.steers !== false && !e.parent?.rider) }
   give(name: string, o: PlayerAbilityOptions) {
-    const { g } = this, where = `g.abilities ${name}`; check(o, 'PlayerAbilityOptions', where); if (typeof o.run !== 'function') fail(`${where} does nothing.`, `Say what it does: ${name}: { every: 5, run: (at, power, who) => … }.`)
+    const { g } = this, where = `g.abilities ${name}`; check(o, 'PlayerAbilityOptions', where)
     if (!g.inputs.index.has(name)) fail(`g.abilities(): the game has no action called "${name}", so no button could do it.`, `${suggest(name, g.inputs.index.keys())} Add it: game({ controls: { ${name}: { label: '${o.label ?? name[0].toUpperCase() + name.slice(1)}', icon: '${o.icon ?? 'sparkle'}' } } }).`.trim())
     if (o.charge !== undefined && !(o.charge > 0)) fail(`${where}: charge is ${o.charge}.`, 'It is the seconds until it is wound up all the way: { charge: 0.75 }.'); if (o.every !== undefined && !(o.every >= 0)) fail(`${where}: every is ${o.every}.`, 'It is the seconds until it can be used again: { every: 8 }.')
     const body = this.who as any; if (o.pose && body?.can && !body.can(o.pose)) fail(`${where}: ${body.label} has no move "${o.pose}".`, suggest(o.pose, body.moves ?? []) || 'Leave pose out.')
-    const a = new PlayerAbility(this, name, o); if (o.aim) { const w = new Aiming(g, this.p, aimOf(o.aim, `${where} aim`), name, `${where} aim`); this.g.inputs.devices.seat(this.p).pulls.set(name, { reach: w.reach, from: w.who }) } this.list.set(name, a); return a
+    const a = new PlayerAbility(this, name, o); if (o.aim) { const w = aimOf(o.aim, `${where} aim`); a.pull = { reach: new Aiming(g, this.p, w, name, `${where} aim`).reach, from: w.from instanceof Entity ? w.from : undefined } } this.list.set(name, a); return a
   }
   /** What they press, one step of the game after the other. */
   tick(dt: number) {
     const { g, p } = this, i = p.input, real = dt / clamp(g.speed, 0.15, 4), now = g.time
     for (const a of this.list.values()) { if (a.stock < a.most && (a.left -= dt) <= 0) { a.stock++; a.left = a.stock < a.most ? a.o.every ?? 0 : 0 } a.can = a.may }
-    if (this.who && !g.entities.includes(this.who)) { this.stop(); this.list.clear(); return }
+    if (this.body && !g.entities.includes(this.body)) { this.stop(); casters.delete(this); return } if (casterOf(p) !== this) { if (this.now || this.aim) this.stop(); return }
     // The press is theirs: no dash or blow of the body's own comes of it as well.
     for (const a of this.list.values()) if (i.pressed(a.name)) { i.pressed(a.name, 1); if (a !== this.now) a.want = now }
     // Another one takes the place of the one that is just being aimed.
@@ -141,13 +143,14 @@ export class Caster {
     guard(`ability "${a.name}"`, () => { const r = o.run(at, power, e ?? this.p) as Promise<unknown> | undefined; if (typeof r?.then === 'function') r.then(undefined, (x) => guard(`ability "${a.name}"`, () => { throw x })) }); g.emit('ability', this.p, a.name, at, power)
   }
   /** Not now. It is said once, not on every press of somebody who hammers the button. */
-  refuse(a: PlayerAbility, why: string) { if (this.mine) display(this.g).refuse(this, a, why) }
+  refuse(a: PlayerAbility, why: string) { a.why = why; if (this.mine) display(this.g).refuse(this, a, why) }
 }
 
 interface Abilities {
   /** Gives a player abilities, by the names of the game's actions: g.abilities(hero, { slam: { every: 8, aim: { size: 3, reach: 12 }, run: (at) => g.explode(at, { r: 3, damage: 40, from: hero }) }, dash: { charge: 0.75, run: (at, power) => hero.dash({ speed: 8 + 10 * power }) } }). Gives them back to look at and change: kit.slam.left, .ready, .on. Called again for the same hero it adds to them. */
   <K extends string>(who: Entity | Player, list: Record<K, PlayerAbilityOptions>): Record<K, PlayerAbility>
   /** What somebody has now, by name. */ of(who: Entity | Player): Record<string, PlayerAbility>
+  /** @internal What a computer player of that skill would do now, if anything. */ wish(who: Player, skill: number): { name: string; at?: Vector3; power?: number } | undefined
 }
 declare module '../game' {
   interface Game {
@@ -158,30 +161,31 @@ declare module '../game' {
     /** @internal Slows the game down while somebody aims, until it is told 1. */ _lag(speed: number): void
   }
 }
-const casters = new Map<Player, Caster>(), displays = new WeakMap<Game, Display>(), display = (g: Game) => displays.get(g)!
-/** @internal The abilities of a player, if he has some. */ export const casterOf = (p: Player) => casters.get(p)
+const casters = new Set<Caster>(), displays = new WeakMap<Game, Display>(), display = (g: Game) => displays.get(g)!
+/** @internal The abilities that a player has just now: those of the body he is in, or his own. */ export const casterOf = (p: Player): Caster | undefined => { let own: Caster | undefined; for (const c of casters) if (c.p === p) { if (c.body && c.body === p.entity) return c; if (!c.body) own = c } return own }
 const ownerOf = (g: Game, who: unknown, where: string): Player => { const x = who as any, p = who instanceof Entity ? x.player ?? g.players.find((q) => q.entity === who) : x?.input && x; return p ?? fail(`${where} needs somebody who is played, by a person or by the computer.`, 'Give it a character made with { control: true } or { control: p }, or a player: g.abilities(g.player, { … }) where nobody walks about. Enemies attack with g.brain(e, { attacks: […] }).') }
 
 export const abilityPlugin: Plugin = {
   name: 'abilities', order: 2,
   install(g) {
-    displays.set(g, new Display(g, casters)); g.inputs.helps = (p) => { const c = casters.get(p); if (c) think(c) }
-    const of = (who: unknown) => Object.fromEntries(casters.get(ownerOf(g, who, 'g.abilities.of()'))?.list ?? [])
+    displays.set(g, new Display(g, casters, casterOf)); g.inputs.helps = (p) => { const c = casterOf(p); if (c) think(c) }
+    const give = (p: Player, body?: Entity) => { for (const c of casters) if (c.p === p && c.body === body) return c; const c = new Caster(g, p, body); casters.add(c); return c }
+    const of = (who: unknown) => { const p = ownerOf(g, who, 'g.abilities.of()'); return Object.fromEntries((who instanceof Entity ? [...casters].find((c) => c.body === who) : casterOf(p))?.list ?? []) }
     g.abilities = Object.assign((who: Entity | Player, list: Record<string, PlayerAbilityOptions>) => {
-      const p = ownerOf(g, who, 'g.abilities()'), body = who instanceof Entity ? who : p.entity; if (!list || typeof list !== 'object') fail('g.abilities() was not told what they are.', "Example: g.abilities(hero, { slam: { every: 8, aim: true, run: (at) => g.explode(at, { r: 3, damage: 40 }) } }).")
-      let c = casters.get(p); if (!c || c.who !== body) { c?.stop(); g.inputs.devices.seat(p).pulls.clear(); casters.set(p, c = new Caster(g, p, body)) } const out = Object.fromEntries(Object.entries(list).map(([n, o]) => [n, c.give(n, o)])); display(g).given(c); return out
-    }, { of }) as Abilities
+      const p = ownerOf(g, who, 'g.abilities()'); if (!list || typeof list !== 'object') fail('g.abilities() was not told what they are.', "Example: g.abilities(hero, { slam: { every: 8, aim: true, run: (at) => g.explode(at, { r: 3, damage: 40 }) } }).")
+      const c = give(p, who instanceof Entity ? who : undefined), out = Object.fromEntries(Object.entries(list).map(([n, o]) => [n, c.give(n, o)])); display(g).given(c); return out
+    }, { of, wish: (p: Player, skill: number) => { const c = casterOf(p); if (c && !c.now && !g.over) for (const a of c.list.values()) { const w = wish(c, a, against(c), skill); if (w) return { name: a.name, ...w } } } }) as Abilities
     g.aim = (o = {}) => {
       check(o, 'AimAskOptions', 'g.aim'); const p = o.player ?? g.player; if (g.demo) return Promise.resolve(null); const aim = new Aiming(g, p, o, undefined, 'g.aim'); if (p.bot) return Promise.resolve(aim.begin().ok ? aim.at.clone() : null)
-      let c = casters.get(p); if (!c) casters.set(p, c = new Caster(g, p, p.entity)); c.stop(); return new Promise((done) => { c.ask = { o, done }; c.mark(aim) })
+      const c = casterOf(p) ?? give(p); c.stop(); return new Promise((done) => { c.ask = { o, done }; c.mark(aim) })
     }
   },
   sceneStart(g) {
     casters.clear(); display(g).clear(); for (const k in WORDS) g.ui.shell.vocabulary.add(k)
     // Whoever is stunned or thrown lets go of everything.
-    const lose = (e: Entity) => { for (const c of casters.values()) if (c.who === e && (c.now || c.aim)) c.stop() }; g.on('stun', lose); g.on('blow', (e: Entity, _by: Entity, power: number) => { if (power > 0.25) lose(e) })
+    const lose = (e: Entity) => { for (const c of casters) if (c.who === e && (c.now || c.aim)) c.stop() }; g.on('stun', lose); g.on('blow', (e: Entity, _by: Entity, power: number) => { if (power > 0.25) lose(e) })
   },
-  tick(g, dt) { for (const c of casters.values()) { c.tick(dt); if (!c.p.bot && g.time - (c.p.data.$fights ?? -9) < 0.05) think(c) /* a script that fights for a person */ } },
+  tick(g, dt) { for (const c of casters) { c.tick(dt); if (!c.p.bot && g.time - (c.p.data.$fights ?? -9) < 0.05) think(c) /* a script that fights for a person */ } },
   frame(g, dt) { display(g).frame(dt) },
-  sceneEnd(g) { for (const c of casters.values()) c.stop(); casters.clear(); display(g).clear() },
+  sceneEnd(g) { for (const c of casters) c.stop(); casters.clear(); display(g).clear() },
 }

@@ -11,7 +11,7 @@ const CONTROLS = `controls: { slam: { key: 'q', icon: 'fist', label: 'Slam' }, d
 test('factors by name: several at once, for walking, for damage taken and done, until their time is over', async () => {
   const s = await play(`
     g.plane({ size: [80, 0, 80] })
-    const hero = g.character('hero', { pos: [0, 0], control: true, hp: 100 }), foe = g.box({ size: 1, pos: [0, 5], hp: 100, tag: 'enemy' }); Object.assign(g.state, { hero, foe })`)
+    const hero = g.character('knight_m', { pos: [0, 0], control: true, hp: 100 }), foe = g.box({ size: 1, pos: [9, 0], hp: 100, tag: 'enemy' }); Object.assign(g.state, { hero, foe })`)
   const speed = async () => { const [a, t] = await s.eval((g) => { g.input.set({ dir: { x: 0, z: 1 } }); return [g.player.entity.pos.z, g.time] }); await s.run(1); return s.eval((g, a) => g.player.entity.pos.z - a, a) }
   await s.run(0.6); const usual = await speed(); await s.eval((g) => { g.player.entity.mod('mud', { speed: 0.5 }) }); await s.run(0.4); near(await speed() / usual, 0.5, 0.06, 'half as fast')
   await s.eval((g) => g.player.entity.mod('wind', { speed: 2 })); await s.run(0.4); near(await speed() / usual, 1, 0.06, 'both together'); await s.eval((g) => g.player.entity.mod('mud', null)); await s.run(0.4); assert.ok(await speed() / usual > 1.5, 'faster than usual')
@@ -21,20 +21,20 @@ test('factors by name: several at once, for walking, for damage taken and done, 
 
 test('powers: several at once with time and uses, warned before the end, over with a death and with the scene', async () => {
   const s = await play(`
-    g.plane({ size: [80, 0, 80] }); const hero: any = g.character('hero', { pos: [0, 0], control: true, hp: 100 }), log: string[] = g.state.log = []
+    g.plane({ size: [80, 0, 80] }); const hero: any = g.character('knight_m', { pos: [0, 0], control: true, hp: 100 }), log: string[] = g.state.log = []
     g.on('power', (e: any, p: any) => log.push('+' + p.name)); g.on('powerend', (e: any, p: any) => log.push('-' + p.name))
     g.state.chilli = hero.power('chilli', { seconds: 3, speed: 1.5, icon: 'chili', start: () => log.push('hot'), end: () => log.push('cold') }); hero.power('snow', { uses: 2, icon: 'snowflake', slot: 'hand' })`)
   assert.deepEqual(await s.eval((g) => { const h = g.player.entity; return [h.powers.map((p) => p.name), h._slow, h.power('nothing') ?? null] }), [['chilli', 'snow'], 1.5, null]); await s.run(0.5)
   assert.equal(await s.eval((g) => document.querySelectorAll('.geco-powers .geco-dial').length), 2, 'a dial for each'); await s.eval((g) => { g.player.entity.power('snow').use() }); await s.run(0.1); assert.equal(await s.eval(() => [...document.querySelectorAll('.geco-dial > s')].map((x) => x.textContent).join()), ',1')
   // Another one of the same slot takes its place; the same one again starts afresh.
   await s.eval((g) => { g.player.entity.power('fire', { uses: 3, slot: 'hand' }); g.player.entity.power('chilli', { seconds: 3, speed: 1.5 }) }); await s.run(1.6); assert.equal(await s.eval(() => document.querySelectorAll('.geco-dial.ui-ends').length), 1, 'it blinks before its end')
-  await s.run(1.6); assert.deepEqual(await s.eval((g) => [g.state.log, g.player.entity.powers.map((p) => p.name), g.player.entity._slow, g.state.chilli.use()]), [['+chilli', 'hot', '+snow', '-snow', '+fire', '-chilli', 'cold'].sort((a, b) => 0), ['fire'], 1, false])
+  await s.run(1.6); assert.deepEqual(await s.eval((g) => [g.state.log, g.player.entity.powers.map((p) => p.name), g.player.entity._slow, g.state.chilli.use()]), [['hot', '+chilli', '+snow', '-snow', '+fire', 'cold', '-chilli'], ['fire'], 1, false])
   await s.eval((g) => g.player.entity.hurt(999)); await s.run(0.4); assert.equal(await s.eval((g) => g.state.log.at(-1)), '-fire', 'gone with him'); await s.run(0.5); assert.equal(await s.eval(() => document.querySelectorAll('.geco-dial').length), 0); await fine(s)
 })
 
 /** A hero seen from above, four foes, three of them together, and three abilities. log: what was done, and how. */
 const YARD = (more = '') => `
-  g.plane({ size: [80, 0, 80] }); const hero: any = g.character('hero', { pos: [0, 0], control: true, hp: 100 }), log: any[] = g.state.log = []; g.camera.follow(hero, 'top')
+  g.plane({ size: [80, 0, 80] }); const hero: any = g.character('knight_m', { pos: [0, 0], control: true, hp: 100 }), log: any[] = g.state.log = []; g.camera.follow(hero, 'top')
   for (const [x, z] of [[4, 6], [5, 6.6], [4.6, 5.2], [-8, -3]]) g.box({ size: [0.8, 1.6, 0.8], pos: [x, z], hp: 90, tag: 'enemy', mat: 'crimson' })
   const n = (v: number) => +v.toFixed(1); g.state.kit = g.abilities(hero, {
     slam: { every: 4, aim: { size: 2.5, reach: 10 }, run: (at) => { log.push(['slam', n(at.x), n(at.z)]); g.explode(at, { r: 2.5, damage: 30, from: hero }) } },
@@ -121,7 +121,7 @@ test('g.aim asks for a place and gives it, or null', async () => {
 
 test('two people at one screen aim each for themselves, and time does not go slower', async () => {
   const s = await play(`
-    g.plane({ size: [60, 0, 60] }); const log: any[] = g.state.log = []; g.players.forEach((p, i) => { const h: any = g.character('hero', { pos: [i * 14 - 7, 0], control: p, hp: 100, camera: 'top' }); g.abilities(h, { slam: { every: 4, aim: { reach: 8 }, run: (at) => { log.push([i, +at.x.toFixed(1), +at.z.toFixed(1)]) } } }) })
+    g.plane({ size: [60, 0, 60] }); const log: any[] = g.state.log = []; g.players.forEach((p, i) => { const h: any = g.character('knight_m', { pos: [i * 14 - 7, 0], control: p, hp: 100, camera: 'top' }); g.abilities(h, { slam: { every: 4, aim: { reach: 8 }, run: (at) => { log.push([i, +at.x.toFixed(1), +at.z.toFixed(1)]) } } }) })
     g.box({ pos: [-7, 5], hp: 50, tag: 'enemy' }); g.box({ pos: [7, -5], hp: 50, tag: 'enemy' })`, { config: `players: { min: 2, max: 2, split: true }, ${CONTROLS}`, tool: { players: 2 } }), pad = await pads(s); await s.run(0.3); await pad(0); await pad(1); await steps(s, 3)
   const kinds = await s.eval((g) => g.players.map((p) => [p.bot, p.local, p.device])); assert.equal(kinds.length, 2, JSON.stringify(kinds)); assert.equal(await s.eval(() => document.querySelectorAll('.geco-kit').length), 2)
   await s.eval((g) => { for (const p of g.players) p.input.set({ hold: ['slam'] }) }); await steps(s, 20); assert.equal(await s.eval((g) => g.speed), 1); await s.eval((g) => { g.players[0].input.set({ hold: [] }) }); await steps(s, 4); assert.deepEqual((await log(s)).map((x) => x[0]), [0]); await s.eval((g) => { g.players[1].input.set({ hold: [] }) }); await steps(s, 4); { const l = await log(s); assert.deepEqual(l.map((x) => x[0]), [1]); near(l[0][1], 7, 0.5); near(l[0][2], -5, 0.5) } await fine(s)
@@ -129,14 +129,14 @@ test('two people at one screen aim each for themselves, and time does not go slo
 
 test('computer players use what they have: they aim at where it tells, wind up, heal when hurt, and leave alone what is not for them', async () => {
   const s = await play(`
-    g.plane({ size: [60, 0, 60] }); const log: any[] = g.state.log = []; const [me, bot] = g.players; const a: any = g.character('hero', { pos: [0, 4], control: me, hp: 400, team: 'a' }), b: any = g.character('hero', { pos: [0, -4], control: bot, hp: 400, team: 'b' }); g.camera.follow(a, 'top')
+    g.plane({ size: [60, 0, 60] }); const log: any[] = g.state.log = []; const [me, bot] = g.players; const a: any = g.character('knight_m', { pos: [0, 4], control: me, hp: 400, team: 'a' }), b: any = g.character('knight_m', { pos: [0, -4], control: bot, hp: 400, team: 'b' }); g.camera.follow(a, 'top')
     g.bot(bot, 'fighter', { skill: 0.9 }); g.state.kit = g.abilities(b, { slam: { every: 3, aim: { size: 2.5, reach: 9 }, run: (at) => { log.push(['slam', +at.distanceTo(a.pos).toFixed(1)]) } }, dash: { every: 2, charge: 0.6, run: (_at, k) => { log.push(['dash', k]) } }, ward: { every: 3, run: () => { log.push(['ward', b.hp / b.maxHp]); b.heal(150) } }, never: { bot: false, run: () => { log.push(['never']) } } })`, { config: `players: { min: 1, max: 2, bots: true }, controls: { attack: true, slam: true, dash: true, ward: true, never: true }`, tool: { players: 1 } })
   assert.deepEqual(await s.eval((g) => g.players.map((p) => p.bot)), [false, true]); await s.run(14); const l = await log(s), of = (n) => l.filter((x) => x[0] === n); assert.ok(of('slam').length >= 3, `${of('slam').length} slams in 14 seconds`); assert.ok(of('slam').every((x) => x[1] < 3.4), `aimed at somebody: ${of('slam').map((x) => x[1])}`); assert.equal(of('never').length, 0); assert.equal(of('ward').length, 0, 'not while it is well')
   await s.eval((g) => { g.players[1].entity.hp = 60 }); await s.run(4); assert.ok((await log(s)).some((x) => x[0] === 'ward' && x[1] < 0.5), 'it heals when it is hurt'); await fine(s)
 })
 
 test('mistakes name the way out', async () => {
-  const s = await play(`g.plane({ size: [20, 0, 20] }); g.state.hero = g.character('hero', { pos: [0, 0], control: true })`, { config: CONTROLS }); const say = (fn) => s.eval(`(g) => { try { (${String(fn)})(g, g.state.hero) } catch (e) { return e.message } return 'no error' }`)
-  assert.match(await say((g, h) => g.abilities(h, { slan: { run() {} } })), /no action called "slan"[^]*slam[^]*controls/); assert.match(await say((g, h) => g.abilities(h, { slam: { every: 3 } })), /does nothing[^]*run:/); assert.match(await say((g, h) => g.abilities(h, { slam: { aim: { shape: 'square' }, run() {} } })), /square/); assert.match(await say((g, h) => g.abilities(h, { slam: { aim: { snap: 'road' }, run() {} } })), /no road[^]*board/)
+  const s = await play(`g.plane({ size: [20, 0, 20] }); g.state.hero = g.character('knight_m', { pos: [0, 0], control: true })`, { config: CONTROLS }); const say = (fn) => s.eval(`(g) => { try { (${String(fn)})(g, g.state.hero) } catch (e) { return e.message } return 'no error' }`)
+  assert.match(await say((g, h) => g.abilities(h, { slan: { run() {} } })), /no action called "slan"[^]*slam[^]*controls/); assert.match(await say((g, h) => g.abilities(h, { slam: { every: 3 } })), /"run" is missing/); assert.match(await say((g, h) => g.abilities(h, { slam: { aim: { shape: 'square' }, run() {} } })), /square/); assert.match(await say((g, h) => g.abilities(h, { slam: { aim: { snap: 'road' }, run() {} } })), /no road[^]*board/)
   assert.match(await say((g) => g.abilities(g.box({ pos: [3, 3] }), { slam: { run() {} } })), /somebody who is played[^]*control/); assert.match(await say((g, h) => h.power('x', { seconds: 0 })), /seconds is 0/); assert.match(await say((g, h) => h.mod('x', { speed: -1 })), /factor/); assert.match(await say((g, h) => g.abilities(h, { slam: { evry: 3, run() {} } })), /evry[^]*every/); await s.close()
 })

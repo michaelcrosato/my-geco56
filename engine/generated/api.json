@@ -1978,6 +1978,11 @@
      "doc": "Answers whatever has the buttons just now: reads on, opens a lock, chooses something new each time, and leaves a menu it has seen often enough. False when nothing asks."
     },
     {
+     "name": "cast",
+     "sig": "cast(name: string, at?: Entity | Place | string, power?: number): Promise<void>",
+     "doc": "Uses one of g.abilities with its button: aims at somebody, a place or the nearest thing with a tag, winds it up so far, 0 to 1, and lets go. Without a place it goes where the mark goes by itself. Fails with the reason when it cannot be used, or not there."
+    },
+    {
      "name": "command",
      "sig": "command(o?: CommandOptions): Promise<Commanded>",
      "doc": "Plays a game of building seen from above: a tower defence, a town. explore() does this by itself where there is nobody to steer."
@@ -4532,7 +4537,7 @@
     {
      "name": "afflict",
      "sig": "afflict(what: StatusName, o?: AfflictOptions): boolean",
-     "doc": "Leaves something behind on it, with look, sound and damage: e.afflict('burn'), 'poison', 'slow', 'freeze', 'stun', { seconds, damage, from }. False when it is immune. Fire and ice undo each other; bosses shake off freeze and stun three times as fast."
+     "doc": "Leaves something behind on it, with look, sound and damage. False when it is immune. Fire and ice undo each other; bosses shake off freeze and stun soon."
     },
     {
      "name": "afflicted",
@@ -4627,7 +4632,7 @@
     {
      "name": "exposure",
      "sig": "exposure: number",
-     "doc": "How easy somebody is to see where and as they are, whoever looks: 0 not at all, 1 plain to see. Light, crouching, moving and cover."
+     "doc": "How easy it is to see here and now, whoever looks: 0 not at all, 1 plain to see. Light, crouching, moving and cover."
     },
     {
      "name": "face",
@@ -4637,7 +4642,7 @@
     {
      "name": "flash",
      "sig": "flash(c?: Tint | null, amount?: number, seconds?: number): this",
-     "doc": "Lights it up in a colour for a moment, over light and shade, as when something is hit. Infinity holds it, null ends it."
+     "doc": "Lights it up for a moment, as when it is hit. Infinity holds it, null ends it."
     },
     {
      "name": "flee",
@@ -4657,7 +4662,7 @@
     {
      "name": "goTo",
      "sig": "goTo(to: Place, o?: GoOptions): Trip",
-     "doc": "Goes to a place or up to a thing, around whatever is in the way. Await it: true when it got there, false when it could not."
+     "doc": "Goes to a place or up to a thing, around what is in the way. Await it: true when it got there."
     },
     {
      "name": "haste",
@@ -4727,7 +4732,7 @@
     {
      "name": "mod",
      "sig": "mod(name: string, o: ModOptions | null)",
-     "doc": "Factors by name on its speed and on damage, as many at once as you like: e.mod('hex', { speed: 0.6, taken: 1.5, seconds: 4 }). The same name again takes the place of the one before; null ends it, and so does death."
+     "doc": "Factors by name: e.mod('hex', { speed: 0.6, taken: 1.5, seconds: 4 }). Several multiply; null ends it."
     },
     {
      "name": "name",
@@ -4757,7 +4762,7 @@
     {
      "name": "place",
      "sig": "place: Vector3",
-     "doc": "Where it is in the world, also while it rides in a car or is carried: pos is counted from what carries it then. A copy: write to pos to move it."
+     "doc": "Where it is in the world, also when carried: pos counts from its carrier then. A copy."
     },
     {
      "name": "pos",
@@ -4767,12 +4772,12 @@
     {
      "name": "power",
      "sig": "power(name: string, o: PowerOptions): Power  or  power(name: string): Power",
-     "doc": "Gives a power for a while or for so many uses, with sound, glow and a dial that shows what is left: who.power('chilli', { seconds: 8, speed: 1.5, icon: 'chili', start: (who) => …, end: (who) => … }). Several at once. The power of this name, if it has it now: who.power('snow')?.use()."
+     "doc": "Has it for a while, with a dial: who.power('chilli', { seconds: 8, speed: 1.5 }). By name: the one it has now."
     },
     {
      "name": "powers",
      "sig": "powers: readonly Power[]",
-     "doc": "Everything it has just now, the oldest first."
+     "doc": ""
     },
     {
      "name": "push",
@@ -4812,7 +4817,7 @@
     {
      "name": "seen",
      "sig": "seen: number",
-     "doc": "How well the best of those who are after somebody sees them at this moment: 0 nobody does, 1 plainly. For displays and rules."
+     "doc": "How well whoever is after it sees it now: 0 nobody does, 1 plainly. For displays and rules."
     },
     {
      "name": "sees",
@@ -4877,7 +4882,7 @@
     {
      "name": "wear",
      "sig": "wear(amount: number): this",
-     "doc": "How old and neglected it looks: 0 new, 0.5 weathered, 1 a ruin. Bleached and flaking paint, streaks, dirt, moss, rust on metal."
+     "doc": "How old and neglected it looks: 0 new, 0.5 weathered, 1 a ruin with flaking paint, dirt, moss, rust."
     },
     {
      "name": "yaw",
@@ -10388,6 +10393,11 @@
      "name": "arg",
      "sig": "arg: any",
      "doc": "What --each gave this run: { level: 2 }."
+    },
+    {
+     "name": "cast",
+     "sig": "cast(name: string, at?: any, power?: number): Promise<void>",
+     "doc": "Uses one of g.abilities, aimed at a place, a thing or a tag, and wound up so far, 0 to 1."
     },
     {
      "name": "click",
