@@ -5,11 +5,11 @@
   const found = { sounds: new Map(), late: new Map(), asked: new Set(), options: new Set(), words: new Map(), goals: new Map(), ears: new Set() }
 
   // ---- sounds ----
-  /** How loud a recording is at its loudest, and how many seconds pass before anybody hears it begin. */
+  /** How loud a recording is at its loudest, and how many seconds of silence come before it. swells: it grows, as a howl does, and nobody misses its beginning. */
   const measure = (t) => {
     const b = t.buffer; if (!b) return null; const x = b.getChannelData(0), y = b.numberOfChannels > 1 ? b.getChannelData(1) : x, from = Math.floor(t.from * b.sampleRate), n = Math.max(1, Math.round(b.sampleRate * 0.01)), loud = []
     for (let i = from; i < x.length; i += n) { let s = 0; const end = Math.min(x.length, i + n); for (let k = i; k < end; k++) s += x[k] * x[k] + y[k] * y[k]; loud.push(Math.sqrt(s / (end - i) / 2)) }
-    const top = Math.max(...loud), at = loud.findIndex((v) => v >= top * 0.2); return { top, after: at * 0.01, long: loud.length * 0.01 }
+    const top = Math.max(...loud), first = (k) => loud.findIndex((v) => v >= top * k) * 0.01, after = first(0.06); return { top, after, long: loud.length * 0.01, swells: first(0.5) - after > 0.12 }
   }
   const listen = (g) => {
     const m = g.audio?.mixer; if (!m) return; const play = m.play.bind(m)

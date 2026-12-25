@@ -21,13 +21,12 @@ export function ownHands(b) {
 }
 
 // ---- sounds ----
-/** Sounds that are meant to grow, or have no beginning. */ const SWELLS = /riser|swell|reverse|charge|build|whoosh|swoosh|wind|rain|storm|thunder|pass|train|crowd|applause|ambien|loop|hum|drone|engine|wave/
 /** Sounds of the game's own calls that nobody hears, or hears late. found: what the pages have noted. */
 export function sounds(found, code) {
   const all = new Map(), out = [], text = code.map(([, t]) => t).join('\n'), named = (n) => new RegExp(`['"\`]${safe(n)}['"\`]`).test(text)
   for (const s of found.flatMap((f) => f.sounds)) { const x = all.get(s.name); if (!x) all.set(s.name, { ...s }); else { for (const k of ['n', 'heard', 'held', 'near']) x[k] += s[k]; x.takes = x.takes.length ? x.takes : s.takes; x.far ??= s.far; x.range ??= s.range; x.soft ??= s.soft; x.fades ||= s.fades } }
   const own = [...all.values()].filter((s) => named(s.name)), at = (s) => place(code, new RegExp(`['"\`]${safe(s.name)}['"\`]`)) ?? 'the code'
-  const mute = own.filter((s) => s.takes.length && s.takes.every((t) => t.top < 0.01)), late = own.filter((s) => !mute.includes(s) && !s.loops && !s.fades && !SWELLS.test(s.name) && s.takes.length && s.takes.every((t) => t.after > 0.25 && t.after < t.long * 0.7 && !SWELLS.test(t.key)))
+  const mute = own.filter((s) => s.takes.length && s.takes.every((t) => t.top < 0.01)), late = own.filter((s) => !mute.includes(s) && !s.loops && !s.fades && s.takes.length && s.takes.every((t) => t.after > 0.25 && !t.swells))
   for (const s of mute) out.push([`The sound "${s.name}" (${at(s)}) is silent: it never gets louder than ${(20 * Math.log10(Math.max(1e-5, ...s.takes.map((t) => t.top)))).toFixed(0)} dB.`, 'Raise volume in its recipe, or take another: ./geco find sound …'])
   for (const s of late) out.push([`The sound "${s.name}" (${at(s)}) is heard ${Math.min(...s.takes.map((t) => t.after)).toFixed(1)} s after it is called: its recording begins that late.`, 'Take another (./geco find sound …), or cut the beginning off if it is a file of yours.'])
   for (const s of own) if (!s.heard && !mute.includes(s)) {
