@@ -7685,7 +7685,7 @@
     {
      "name": "turnOver",
      "sig": "turnOver()",
-     "doc": "A new scene begins: materials that only the one before wore are let go as soon as this one has shown what it wears."
+     "doc": "A new scene begins: materials that only the one before wore are let go as soon as this one has shown what it wears; those that nobody has worn since that one began, now."
     },
     {
      "name": "turned",
