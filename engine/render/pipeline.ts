@@ -92,7 +92,7 @@ export class Pipeline {
   sun?: Sun; /** How strongly this view's backdrop fades, worked out from post.backdrop and the camera. */ backdrop = 0; dust = 0.0008; /** Scale of the scene for contact darkening. */ size = 1
   /** Lamps of this picture, and the cones that throw shadows. */ shines: Shine[] = []; cones: ConeShadow[] = []
   readonly drawer: Drawer; readonly lights = new Lights(); /** @internal the eye of the last picture */ readonly eyes = eyeValues(); private readonly casting = eyeValues(); private readonly sight = new Sight()
-  private sets = new Map<string, Targets>(); private made = new Map<string, Shader>(); private meter: Sheet[] = []; private meterAt = 0; private fresh = true; private at0 = 0; private group!: GPUBindGroup; private scene!: Scene
+  private sets = new Map<string, Targets>(); private made = new Map<string, Shader>(); private meter: Sheet[] = []; private meterAt = 0; private fresh = true; private at0 = 0; private group!: GPUBindGroup; private scene?: Scene
   private sunMap?: Sheet; private coneMap?: Sheet; private keeper?: Keeper; private bounce?: Bounce
   constructor(readonly gpu: Gpu) { this.drawer = new Drawer(gpu); for (let i = 0; i < 2; i++) this.meter.push(gpu.pictures.sheet('meter', 1, 1, HDR, { hard: true })) }
   /** @internal before the card is given up: lets go of the pictures it draws on, which are made when they are next needed */ rest() { this.drop(); this.sunMap?.dispose(); this.coneMap?.dispose(); this.sunMap = this.coneMap = undefined; this.keeper = this.bounce = undefined; this.fresh = true }
@@ -119,7 +119,7 @@ export class Pipeline {
   /** Runs a compute shader in the middle of a view's picture, in x times y times z groups. round: the so many-th time within this picture, for those that gather: g.frame is another number each time. */
   work(x: Work, groups: [x: number, y?: number, z?: number], round = 0) {
     if (!x.ready) return; const { gpu, eyes: { frame } } = this; let at = this.at0; if (round) { const was = frame.value; frame.value = was + round * 1024; at = this.sendEye(); frame.value = was }
-    const pass = gpu.encoder.beginComputePass({ label: x.o.name }); if (x.o.common) pass.setBindGroup(2, gpu.common!.use(this.scene)); x.now(pass, this.group, at, ...groups); pass.end()
+    const pass = gpu.encoder.beginComputePass({ label: x.o.name }); if (x.o.common) pass.setBindGroup(2, gpu.common!.use(this.scene!)); x.now(pass, this.group, at, ...groups); pass.end()
   }
   /** Is there no last picture of this view that anything could be taken from? Then whatever gathers over several pictures does it all in this one. */ get anew() { return this.eyes.fresh.value > 0 }
   /** @internal Seconds the game has played: tools let it play on without drawing. */ now = 0
@@ -239,7 +239,7 @@ export class Pipeline {
   }
   /** Width of the page's picture in page pixels. */ across = 1
   private get smooths() { const P = this.post; return this.quality.smooth && !(P.pixel > 1) && !(P.palette > 1) }
-  /** @internal A new scene begins. */ leave() { this.drawer.leave() }
+  /** @internal A new scene begins. */ leave() { this.drawer.leave(); for (const s of this.seens.values()) s.drop(); this.seens.clear(); this.scene = undefined }
   /** Forget brightness adaptation, for a hard cut. */
   cut() { this.fresh = true; this.cuts++ }
 
