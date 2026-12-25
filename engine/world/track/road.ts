@@ -1,5 +1,5 @@
 // The road's surface, painted by the shader: grain, wear, lines, kerbs and the start, sharp from any distance.
-import { Color, DataTexture, LinearFilter, LinearMipmapLinearFilter, MeshStandardMaterial, RepeatWrapping, RGBAFormat, Vector4 } from 'three'
+import { Color, DataTexture, LinearFilter, LinearMipmapLinearFilter, MeshStandardMaterial, RepeatWrapping, RGBAFormat, Vector2, Vector4 } from 'three'
 import { Rng, clamp } from '../../core/math'
 import { hook } from '../../gpu/shader'
 import { PATTERNS, type StyleDef } from './style'
@@ -21,14 +21,14 @@ export function surfaceNoise() {
 
 const lin = (c: string) => new Color(c)
 /** Material for the road mesh. aRoad: metres across, metres along, half width, kerb (0..1); aWear: place of the racing line across, how hard it bends. */
-export function roadMaterial(s: StyleDef, o: { length: number; closed: boolean; grid: number; verge: number; feather: boolean }) {
+export function roadMaterial(s: StyleDef, o: { length: number; closed: boolean; grid: number; verge: number; feather: boolean; /** The sea beside it, which wets it. */ sea?: { look: { waves: number } } }) {
   const m = new MeshStandardMaterial({ color: '#ffffff', roughness: 1, metalness: 0 }), kerb = s.kerb ?? [s.line ?? '#ffffff', s.line ?? '#ffffff'], edge = s.edge ?? kerb; m.name = 'road'
   const u = {
     rNoise: { value: surfaceNoise() }, rA: { value: lin(s.a) }, rB: { value: lin(s.b) }, rS1: { value: lin(o.feather ? s.soil?.[0] ?? '#5a4c33' : s.side[0]) }, rS2: { value: lin(o.feather ? s.soil?.[1] ?? '#77684a' : s.side[1]) }, rLine: { value: lin(s.line ?? '#ffffff') }, rMid: { value: lin(s.middle ?? '#ffffff') }, rK1: { value: lin(kerb[0]) }, rK2: { value: lin(kerb[1]) }, rE1: { value: lin(edge[0]) }, rE2: { value: lin(edge[1]) },
-    /** grain, roughness, wear, glow */ rP: { value: new Vector4(s.grain, s.rough, s.wear, s.glow ?? 0) }, /** length, line strength, middle strength, starting places */ rQ: { value: new Vector4(o.length, s.line ? 1 : 0, s.middle ? 1 : 0, o.closed || o.grid ? o.grid : -1) }, /** verge, melts into a landscape, painted stones along the edge, lava instead of a shoulder */ rV: { value: new Vector4(o.verge, o.feather ? 1 : 0, s.edge ? 1 : 0, s.molten ? 1 : 0) },
+    /** grain, roughness, wear, glow */ rP: { value: new Vector4(s.grain, s.rough, s.wear, s.glow ?? 0) }, /** length, line strength, middle strength, starting places */ rQ: { value: new Vector4(o.length, s.line ? 1 : 0, s.middle ? 1 : 0, o.closed || o.grid ? o.grid : -1) }, /** verge, melts into a landscape, painted stones along the edge, lava instead of a shoulder */ rV: { value: new Vector4(o.verge, o.feather ? 1 : 0, s.edge ? 1 : 0, s.molten ? 1 : 0) }, /** level of the sea, how high its waves run up */ rSea: { value: new Vector2(-1e4, 0.1 + (o.sea?.look.waves ?? 0) * 0.3) },
   }
   m.userData.road = u
-  return hook(m, { name: 'road', uniforms: u, flags: { PATTERN: PATTERNS.indexOf(s.pattern), RAINBOW: u.rA.value.r > 0.9 }, attrs: 'aRoad: vec4f, aWear: vec2f', vary: 'road: vec4f, wear: vec2f', vertex: 'v.road = in.aRoad; v.wear = in.aWear;', defs: DEFS, surface: PAINT })
+  return hook(m, { name: 'road', uniforms: u, flags: { PATTERN: PATTERNS.indexOf(s.pattern), RAINBOW: u.rA.value.r > 0.9, SEA: !!o.sea }, attrs: 'aRoad: vec4f, aWear: vec2f', vary: 'road: vec4f, wear: vec2f', vertex: 'v.road = in.aRoad; v.wear = in.aWear;', defs: DEFS, surface: PAINT })
 }
 const DEFS = /* wgsl */`
 fn band(x: f32, c: f32, w: f32, aa: f32) -> f32 { return 1.0 - smoothstep(w - aa, w + aa, abs(x - c)); }
@@ -111,6 +111,10 @@ const PAINT = /* wgsl */`
   let night = 1.0 - smoothstep(0.5, 2.0, max(g.sunColor.r, g.sunColor.g)); let rim = max(max(stones, kerb * beyond), edge * m.rQ.y * 0.8); glow += road * ((1.0 - beyond * (1.0 - rim)) * exp(-dist * 0.016) * 0.32 + rim * 0.55) * night;
 #else
   glow += striped * kerb * beyond * 0.9;
+#endif
+#if SEA
+  // The sea wets it as it wets the beach: see soilAt in ground.ts.
+  let damp = m.rSea.x - v.at.y + (n1.r - 0.5) * 0.22; let soaked = smoothstep(-m.rSea.y - 0.03, 0.02 - m.rSea.y * 0.6, damp); road *= mix(1.0, 0.78, smoothstep(-m.rSea.y - 0.34, -m.rSea.y - 0.06, damp)) * mix(1.0, 0.6, soaked); rough = mix(rough, 0.3, soaked); steep *= 1.0 - 0.5 * soaked;
 #endif
   if (steep > 0.0) { s.normal = raised(s.normal, flat, ax, ay, vec2f(dpdxFine(high), dpdyFine(high) * $UP) * steep * (1.0 - beyond * 0.4) / (1.0 + dist * 0.05)); }
   s.albedo = road; s.rough = rough; s.glow += glow;`

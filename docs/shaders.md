@@ -59,7 +59,7 @@ Several hooks on one material add up. Give the same hook object to many material
 
 ## Good to know
 - `THREE.ShaderMaterial` and `onBeforeCompile` are GLSL and are not drawn; neither are transmission, bump and displacement maps, morph targets (a warning names them). The rest of three.js works: materials, `InstancedMesh`, `BatchedMesh`, `CanvasTexture`, `DataTexture`, `Points`, `Sprite`.
-- **A colour, a flash or a glow for one thing** needs no shader: `mesh.paint = { tint: new THREE.Vector4(r, g, b, much), flash, fill }`.
+- **A colour, a flash or a glow for one thing** needs no shader: `mesh.paint = { tint: new THREE.Vector4(r, g, b, much), flash, fill }`. `there: 0.5` leaves half of it, as a fine grid of holes; say `there: 1` from the start.
 - **Drawn after everything solid**: put it into `g.render.pipeline.late`, or make the material transparent.
 - **A scene photographed into a texture**: `g.render.pipeline.picture(scene, camera, new THREE.RenderTarget(512, 512))`.
 - **Costs**: `g.render.info` (calls, triangles, shaders, megabytes). **Pixels**: `await g.render.pixels()`.

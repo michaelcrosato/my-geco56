@@ -5,6 +5,7 @@ import { clamp, fxRng, lerp, smooth, toColor } from '../../core/math'
 import '../../fx/particles' // its shader part afloat
 import { GLOBALS } from '../../gpu/globals'
 import { hook, Shader, type Hook } from '../../gpu/shader'
+import type { Lamp } from '../../render/renderer'
 import type { Vehicle } from '../vehicle'
 
 /** Colours of the three stages of a drift. */
@@ -92,7 +93,7 @@ class Marks {
 interface Strip { l: Vector3; r: Vector3; s: number; on: boolean }
 
 export class WheelFx {
-  specks?: Specks; private marks?: Marks; private strips = new WeakMap<Vehicle, Strip[]>(); private due = new WeakMap<Vehicle, number>()
+  specks?: Specks; private marks?: Marks; private strips = new WeakMap<Vehicle, Strip[]>(); private due = new WeakMap<Vehicle, number>(); private lamps = new WeakMap<Vehicle, Lamp>()
   constructor(readonly g: Game) {}
   dispose() { for (const x of [this.specks, this.marks]) if (x) { x.mesh.removeFromParent(); x.mesh.geometry.dispose(); (x.mesh.material as Material).dispose() } }
   /** Its shaders are made with the scene, not with the first spark. */ ready() {
@@ -108,10 +109,15 @@ export class WheelFx {
     }
     if (kind === 'charge') s.add(GLOW, at, v.x, v.y, v.z, 0.22, 1.1 * z, 0.3, c, 1)
   }
+  /** Flames and the sparks of a drift light the road, and whoever is near. */
+  private shine(v: Vehicle, near: number) {
+    const fire = v.boosting > 0 && v.rig.exhausts.length > 0, on = near < 60 * 60 && (fire || v.level > 0) && this.g.render.quality.name !== 'low'; let l = this.lamps.get(v); if (l) l.enabled = on; if (!on) return
+    if (!l) this.lamps.set(v, l = this.g.light({ on: v, pos: [0, 0.4, -v.half.z - 0.3], range: 6, flicker: 0.4 })); l.power = fire ? 0.42 : 0.12 + v.level * 0.05; l.color.copy(hue(fire ? '#ff9440' : DRIFT_COLORS[v.level - 1]))
+  }
   /** @internal once per drawn frame for each vehicle */
   emit(v: Vehicle, dt: number, def: { mark: string; dust: string | null; rough: number }) {
     const rig = v.rig, ob = v._ob, kind = v.kind; if (kind === 'heli' || kind === 'ship' || (kind === 'plane' && !v.grounded)) return
-    let near = Infinity; for (const r of this.g.render.rigs) near = Math.min(near, r.three.position.distanceToSquared(ob.position)); if (near > 90 * 90) return
+    let near = Infinity; for (const r of this.g.render.rigs) near = Math.min(near, r.three.position.distanceToSquared(ob.position)); this.shine(v, near); if (near > 90 * 90) return
     this.ready(); const s = this.specks!, q = ob.quaternion, k = v.scale.x, now = GLOBALS.gTime.value, far = near > 45 * 45, speed = v.speed, fast = Math.abs(speed); _f.set(0, 0, 1).applyQuaternion(q); _u.set(0, 1, 0).applyQuaternion(q); _r.crossVectors(_f, _u)
     let strips = this.strips.get(v); const wheels = rig.wheels.length ? rig.wheels : undefined, marks = wheels ? wheels.length : kind === 'tank' || kind === 'board' || kind === 'boat' ? 2 : 0; if (!strips) this.strips.set(v, strips = Array.from({ length: marks }, () => ({ l: new Vector3(), r: new Vector3(), s: 0, on: false })))
     const wet = v.surface === 'water' || kind === 'boat', soft = def.dust !== null && !wet, slip = Math.abs(v.slip), spin = v.spinning > 0, launch = v._rev > 0 && v.held || v.controls.gas > 0.5 && fast < 7 && v._accF > 6, brake = v.controls.brake > 0.5 && speed > 5

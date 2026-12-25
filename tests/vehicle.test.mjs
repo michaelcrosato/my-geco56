@@ -53,6 +53,15 @@ test('boats float, planes and helicopters fly, ships go where they look, riders 
   assert.ok(Math.abs(r.ship[0] - 1.2) < 0.1 && r.ship[1] > 50 && r.ship[2] > 60, `ship ${r.ship}`); assert.ok(r.inside < 1.5 && r.at < 3 && r.rider && r.stands > 0.5 && r.stands < 1.3, `rider ${JSON.stringify(r)}`); await clean(s)
 })
 
+test('what drives between a chase camera and its own vehicle is seen through, whatever it is made of and with whoever sits in it', async () => {
+  const s = await play(`${floor}\n const st = g.state; st.own = g.vehicle('kart', { pos: [0, 0] }); g.camera.follow(st.own, 'chase'); st.all = [g.vehicle('kart', { pos: [20, 0] }), g.vehicle('car', { body: 'real_sedan', pos: [30, 0] }), g.vehicle('low_car_police', { kind: 'car', pos: [40, 0] })]; for (const v of st.all) v.enter(g.character('ranger_f', { pos: [0, 9] }), false)`, small)
+  await s.run(0.5); const r = await s.eval((g) => {
+    const cam = g.render.rigs[0].three.position, there = (o) => { const l = new Set(); o.traverse((x) => { if (x.isMesh) l.add(x.paint?.there) }); return [...l] }, look = () => { g.render.draw(0); return [g.state.own, ...g.state.all].map((v) => [...there(v.rig.chassis), ...v.rider ? there(v.rider._ob) : []]) }
+    const far = look(), near = g.state.all.map((v, i) => { const x = v._ob.position.x; v._ob.position.set(cam.x, 0, cam.z + 1.5); const l = look(); v._ob.position.x = x; return l[i + 1] }); return { far, near, own: look()[0], black: g.materials.paint(g.state.own._ob).flash.w }
+  })
+  for (const l of r.far) assert.ok(l.every((x) => x === 1), JSON.stringify(r.far)); for (const l of r.near) assert.ok(l.length > 1 && l.every((x) => x < 0.7 && x === l[0]), JSON.stringify(r.near)); assert.ok(r.own.every((x) => x === 1)); assert.equal(r.black, 0, 'nobody is struck'); await clean(s)
+})
+
 test('tracks know every place on them', async () => {
   const s = await play(`g.state.t = [g.track({ seed: 4, scenery: 0 }), g.track({ seed: 9, generate: { bridge: true, hills: 1.5 }, scenery: 0, shortcuts: 1 }), g.track({ points: [[-90, -40], [90, -50], [110, 60], [0, 20], [-100, 70]], width: 10, style: 'neon', scenery: 0 })]`, small)
   const r = await s.eval((g) => g.state.t.map((t) => { let worst = 0, bank = 0; for (let k = 0; k < 400; k++) { const u = k / 400, side = Math.sin(k * 1.7) * t.widthAt(u) * 0.45, a = t.at(u, side), n = t.nearest(a.pos, Math.floor(u * t.line.n)); let d = Math.abs(n.t - u); d = Math.min(d, 1 - d) * t.length; worst = Math.max(worst, d, Math.abs(n.side - side), Math.abs(t.level(n) - a.pos.y)); bank = Math.max(bank, Math.abs(a.bank)) } return { worst, bank, length: t.length, outline: t.outline.length, pads: t.pads.length, boxes: t.boxes.length } }))
