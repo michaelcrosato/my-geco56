@@ -87,7 +87,7 @@ function picture([tFlat, tSlope]: Sheet[], half: number, R: number, grown: boole
       let c = t.rgb / max(t.a, 0.01); let n = e.xyz / max(e.a, 0.01) * 2.0 - 1.0; s.albedo *= c * c; s.alpha *= a; s.normal = normalize(cross(v.up, v.out) * n.x + v.up * n.y + v.out * n.z); spot.flat = s.normal;
       spot.shadeAt += g.sunDir * v.clear; // its own crown shades it by how it is turned to the sun: only what stands before that throws a shadow on it
 #if GROWN
-      s.leaf = 0.8; s.through = mix(vec3f(1.05), vec3f(1.15, 1.09, 0.73), smoothstep(0.0, 0.12, s.albedo.g - s.albedo.b));
+      s.leaf = 0.4 + 0.4 * smoothstep(-0.2, 0.6, dot(s.normal, g.sunDir)); /* less light comes through where the crown shades itself */ s.through = mix(vec3f(1.05), vec3f(1.15, 1.09, 0.73), smoothstep(0.0, 0.12, s.albedo.g - s.albedo.b));
 #else
       s.leaf = 0.4; s.through = vec3f(1); // from afar a crown lets light through as a whole
 #endif`,
