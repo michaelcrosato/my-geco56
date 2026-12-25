@@ -10,7 +10,7 @@ import { Rigged } from '../world/level/course'
 import type { Telegraph } from '../fx/decals'
 import { footingOf, type Ground, type Threat } from '../ai/footing'
 import { Floor } from './floor'
-import { Ring } from './ring'
+import { Ring, ringLook } from './ring'
 
 export type PerilKind = 'sweeper' | 'hammer' | 'spinner' | 'cannon' | 'fan' | 'laser'
 export interface PerilOptions {
@@ -155,7 +155,7 @@ class Hammer extends Peril {
     super(g, 'hammer', o, site, at, yaw, `${r},${long}`, [build((m) => {
       m.paint('#b9834f', 'wood'); lying(m, 0.16, long, { top: 0.12, sides: 12 }).at(0, r * 0.52, long / 2); m.paint(hue, 'plastic'); m.cylinder(r * 0.56, r * 1.3, { bevel: r * 0.13, sides: 24 }).at(0, r * 0.65, 0)
       m.paint(CREAM, 'plastic'); for (const y of [0.17, 1.13]) m.cylinder(r * 0.6, r * 0.24, { bevel: r * 0.08, sides: 24 }).at(0, r * y, 0)
-    })]); this.long = long; this.wide = r; this.again()
+    })]); this.long = long; this.wide = r; this.again(); if (o.wave !== false) void g.prepare(() => ringLook())
   }
   protected again() { this.phase = 'wait'; this.left = 0.5; this.lie = this.was = UPRIGHT; this.sign?.cancel(); this.sign = this.next = undefined }
   /** Comes down now, after its warning: at a place, or where it likes. */
@@ -358,9 +358,7 @@ export const perilPlugin: Plugin = {
   // Rings along the ground are no entities: they are led here.
   tick(g, dt) { for (const x of footingOf(g).perils) if (x instanceof Ring) x.tick(dt) },
   frame(g, _dt, alpha) { for (const x of footingOf(g).perils) if (x instanceof Ring) x.draw(alpha) },
-  sceneReady(g) { const F = footingOf(g); if (g.render && (F.floors.length || F.perils.length)) spare = Ring.ready(g) },
-  sceneEnd(g) { for (const x of [...footingOf(g).perils]) if (x instanceof Ring) x.end(); spare?.end(); spare = undefined },
+  sceneEnd(g) { for (const x of [...footingOf(g).perils]) if (x instanceof Ring) x.end() },
   sceneStart(g) { if (g.fx && !g.fx.names().includes('gust')) g.fx.define('gust', { about: 'Air that rushes past: streaks and wisps. Give dir', color: '#ffffff', dir: [0, 0, 1], layers: [{ sprite: 'spark', count: 2, go: 'dir', spread: 0.05, speed: [9, 14], drag: 1.2, life: [0.3, 0.5], size: [0.03, 0.05, 0], stretch: 0.13, power: 0.9, lit: 1, alpha: [0, 0.55, 0] }, { sprite: 'wisp', count: 1, go: 'dir', spread: 0.1, speed: [5, 8], drag: 1, life: [0.4, 0.7], size: [0.2, 0.9], alpha: [0, 0.22, 0] }] }) },
 }
-let spare: Ring | undefined
 const TRAPS = ['spikes', 'saw', 'crusher', 'blade', 'roller', 'fire', 'laser']

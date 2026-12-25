@@ -72,7 +72,7 @@ One command before you write: `./geco docs models ui` plus the pages of your kin
 | horror, detective | levels horror guns ai |
 | shooter | levels combat guns ai |
 | platformer, mascots | heroes creatures fx |
-| party, versus, arena | match arenas creatures online |
+| party, versus, arena | match arenas creatures |
 | racing | vehicles racing fx |
 | music, dance, rhythm | rhythm audio |
 | flying, space | flying sky models |
@@ -84,7 +84,7 @@ One command before you write: `./geco docs models ui` plus the pages of your kin
 | farm, life, story | world characters story |
 | your own rules and hero | engine controls fx |
 
-More pages: `strategy` prices, stages, farms · `menus` settings, pause, own screens · `heroes` own model, wall jumps, rails, time trials · `flying` dogfights · `looks` art direction · `sky` time, weather · `shapes` props, lamps · `assets` own files · `nav` ways, crowds · `physics` · `audio` · `camera` · `testing` · `shaders` · `engine` view distance, own camera, CSS, plugins · `page` icon, loading, size.
+More pages: `strategy` prices, stages, farms · `menus` settings, pause, own screens · `heroes` own model, wall jumps, rails, time trials · `flying` dogfights · `looks` art direction · `sky` time, weather · `shapes` props, lamps · `assets` own files · `nav` ways, crowds · `physics` · `audio` · `camera` · `online` · `testing` · `shaders` · `engine` view distance, own camera, CSS, plugins · `page` icon, loading, size.
 
 ## How it works
 - `play(g)` runs when a round starts and builds everything; the round ends with `g.win()` or `g.lose()`. More scenes: `scenes: { cave(g, params) {} }` and `g.go('cave', params)`. All timers, listeners and things of a scene vanish with it.

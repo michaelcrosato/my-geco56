@@ -67,7 +67,7 @@ declare module '../game' {
     telegraph(o: TelegraphOptions): Telegraph
     /** Leaves pale copies of a thing behind it, for dashes and blinks: g.ghost(hero, { color: 'cyan', count: 5 }). */
     ghost(e: Entity, o?: GhostOptions): void
-    /** A growing ring that bends the air and sweeps the ground: g.shockwave(pos, { r: 6 }). With power it throws whoever does not jump over it: g.shockwave(boss, { r: 9, power: 0.6, from: boss }). */
+    /** A growing ring that bends the air and sweeps the ground: g.shockwave(pos, { r: 6 }). With power it throws whoever does not jump over it: g.shockwave(ogre, { r: 9, power: 0.6, from: ogre }). */
     shockwave(at: Place | Entity, o?: ShockwaveOptions): void
     /** An explosion with everything: effect, sound, shake, damage that falls off, and a push. Returns what it hit. */
     explode(at: Place, o?: ExplodeOptions): Entity[]

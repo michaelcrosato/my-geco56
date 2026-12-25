@@ -62,7 +62,7 @@ Floors that move, turn or run (`g.platform({ move, spin, belt })`) carry everybo
 ## Computer players
 `g.bot(p, 'brawler', { skill: 0.5 })` keeps off what goes and what is about to be struck, jumps over what sweeps, picks things up, comes from the inside, pushes outwards and takes turns with the others. With little skill it notices late, misjudges and forgets the edge. For rules of your own:
 ```ts
-g.bot(p, 'brawler', { safe: (x, z, soon) => z < tide - soon, avoid: (x, z) => lava(x, z), sweep: (x, z) => secondsUntil(x, z), collect: (thing) => thing.is('star') ? 3 : 1 })
+g.bot(g.players[1], 'brawler', { safe: (x, z, soon) => z < tide - soon, avoid: (x, z) => lava(x, z), sweep: (x, z) => secondsUntil(x, z), collect: (thing) => thing.is('star') ? 3 : 1 })
 ```
 `strike: 'belly'` names a blow of your own, `charge` how long it winds up. A danger of your own for all of them: `footingOf(g).perils.push({ alive: true, hot: (x, y, z, r, soon) => … })`.
 

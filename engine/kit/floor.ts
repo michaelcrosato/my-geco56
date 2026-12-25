@@ -202,7 +202,7 @@ declare module '../game' {
 }
 export const floorPlugin: Plugin = {
   name: 'floor', order: -5,
-  install(g) { g.floor = (o = {}) => { check(o, 'FloorOptions', 'g.floor'); return g._make(() => { const f = new Floor(g, o); footingOf(g).floors.push(f); return f }) } },
+  install(g) { g.floor = (o = {}) => { if ((o as any)?.mat !== undefined) fail('g.floor has no mat: it is a floor of pieces that fall.', "Plain ground is g.plane({ size: 40, mat: 'grass_lawn' }) or a g.box. For pieces take style: 'wood' and colors: ['#d9a468']."); check(o, 'FloorOptions', 'g.floor'); return g._make(() => { const f = new Floor(g, o); footingOf(g).floors.push(f); return f }) } },
   sceneStart(g) { if (g.fx && !g.fx.names().includes('crumbs')) g.fx.define('crumbs', { about: 'Bits that break off the underside of a floor and fall. Give its colour', color: '#d8c4a4', layers: [{ mesh: 'rock', count: 5, size: 0.075, vary: 0.6, shape: 'disc', r: 0.45, go: 'out', spread: 1, speed: [0.2, 0.9], life: [0.7, 1.1] }, { sprite: 'puff', count: 4, shape: 'ring', r: 0.42, go: 'flat', spread: 0.6, speed: [0.3, 1], drag: 2.4, gravity: 1.5, life: [0.35, 0.7], size: [0.14, 0.6], alpha: [0.55, 0], wear: [0.1, 0.8] }] }) },
   tick(g, dt) { footingOf(g).tick(dt) },
   sceneEnd(g) { forgetFooting(g) },

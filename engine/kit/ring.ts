@@ -23,11 +23,15 @@ const waveOf = () => {
   if (wave) return wave; const n = SHAPE.length, p: number[] = [], uv: number[] = [], f: number[] = []; for (let i = 0; i <= ROUND; i++) { const a = i / ROUND * Math.PI * 2; SHAPE.forEach(([off, y], j) => { p.push(Math.sin(a), y, Math.cos(a)); uv.push(i / ROUND, off); if (i && j) { const q = i * n + j; f.push(q, q - 1, q - n, q - 1, q - n - 1, q - n) } }) }
   wave = new BufferGeometry(); wave.setAttribute('position', new BufferAttribute(new Float32Array(p), 3)); wave.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2)); wave.setIndex(f); return wave
 }
+/** What it looks like. A hammer gets one ready beforehand: g.prepare(() => ringLook()). */
+export function ringLook(color: Tint = '#ffffff', r = { value: 1 }, strong = { value: 1 }): Mesh {
+  const m = new Mesh(waveOf(), new Shader({ name: 'ring on the ground', code: WAVE, transparent: true, depthWrite: false, side: DoubleSide, uniforms: { color: { value: toColor(color).clone() }, r, strong } })); m.userData.noCollide = true; m.frustumCulled = false; m.renderOrder = 6; m.name = 'ring on the ground'; return m
+}
 export class Ring implements Threat {
   alive = true; /** How far it has come, in metres. */ now = 0.4; private met = new Set<Entity>(); private body?: Mesh; private r = { value: 0.4 }; private strong = { value: 1 }; /** What it runs over, and where on it that was. */ private on?: Entity; private own = new Vector3()
   constructor(readonly g: Game, /** Its middle. */ readonly at: Vector3, readonly o: RingOptions) {
-    footingOf(g).perils.push(this); const on = o.speed ? g.physics.ground(at.x, at.z, at.y + 0.6)?.entity : undefined; if (on?.body?.kind === 'kinematic') { this.on = on; this.own.copy(at).sub(on.pos).applyQuaternion(_q.copy(on.quat).invert()) }
-    if (!g.render) return; const m = this.body = new Mesh(waveOf(), new Shader({ name: 'ring on the ground', code: WAVE, transparent: true, depthWrite: false, side: DoubleSide, uniforms: { color: { value: toColor(o.color).clone() }, r: this.r, strong: this.strong } })); m.userData.noCollide = true; m.frustumCulled = false; m.renderOrder = 6; m.name = 'ring on the ground'; g.render.pipeline.late.add(m); this.draw(0)
+    footingOf(g).perils.push(this); const on = g.physics.ground(at.x, at.z, at.y + 0.6)?.entity; if (on?.body?.kind === 'kinematic') { this.on = on; this.own.copy(at).sub(on.pos).applyQuaternion(_q.copy(on.quat).invert()) }
+    if (g.render) { g.render.pipeline.late.add(this.body = ringLook(o.color, this.r, this.strong)); this.draw(0) }
   }
   /** How high a place is above the ground it runs over. */
   private above(x: number, y: number, z: number) { const { at, on } = this; if (!on) return y - at.y; _n.copy(UP).applyQuaternion(on.quat); return y - at.y + ((x - at.x) * _n.x + (z - at.z) * _n.z) / _n.y }
@@ -44,7 +48,5 @@ export class Ring implements Threat {
   }
   /** @internal */ draw(alpha: number) { const m = this.body; if (!m) return; this.r.value = Math.max(0.05, this.now + (alpha - 1) * this.o.speed / 60); this.strong.value = clamp((this.o.r - this.now) / 1.4); m.position.copy(this.at); if (this.on) m.quaternion.setFromUnitVectors(UP, _n.copy(UP).applyQuaternion(this.on.quat)) }
   mend() { this.end() }
-  /** One that nobody sees, so that its shader is there before the first. */
-  static ready(g: Game) { const r = new Ring(g, new Vector3(0, -900, 0), { r: 1, speed: 0, power: 0, jump: true, by: '\u0000', color: '#ffffff' }); footingOf(g).perils.pop(); return r }
   end() { if (!this.alive) return; this.alive = false; const m = this.body; if (m) { m.removeFromParent(); (m.material as Shader).dispose() } }
 }
