@@ -14,7 +14,6 @@ import { Streaks, type Streak } from './shots'
 import { Character } from '../char/character'
 import { installStatus, leave, type Leaves } from './status'
 import { openAt } from '../ai/body'
-import { alike } from '../render/materials'
 export type { AfflictOptions, StatusName } from './status'
 
 // ---- melee ----
@@ -493,7 +492,7 @@ function gem(g: Game, kind: PickupShape, color?: Tint): Object3D {
     else if (kind === 'crystal') { geo = new OctahedronGeometry(0.24, 0); geo.scale(0.8, 1.7, 0.8) }
     else if (kind === 'key') { const ring = new TorusGeometry(0.13, 0.04, 10, 24).translate(0, 0.2, 0), stem = new CylinderGeometry(0.035, 0.035, 0.4, 10).translate(0, -0.12, 0), a = new BoxGeometry(0.13, 0.05, 0.05).translate(0.07, -0.28, 0), b = new BoxGeometry(0.1, 0.05, 0.05).translate(0.06, -0.18, 0); geo = mergeGeometries([ring, stem, a, b].map((x) => x.toNonIndexed()))! }
     else geo = new IcosahedronGeometry(0.24, 3)
-    geos.set(kind, alike(geo))
+    geos.set(kind, geo)
   }
   const c = color ?? SHAPE_COLOR[kind], hard = kind === 'gem' || kind === 'crystal', m = new Mesh(geo, g.mat(kind === 'orb' ? { color: c, glow: c, power: 2.4, rough: 0.3 } : { color: c, rough: hard ? 0.08 : 0.25, metal: kind === 'coin' || kind === 'key' || kind === 'star' ? 0.9 : 0, glow: c, power: hard ? 0.7 : 0.35, facets: hard, coat: kind === 'heart' ? 1 : 0 }))
   m.castShadow = true; return m

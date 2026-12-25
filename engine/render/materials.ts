@@ -1,4 +1,4 @@
-import { type BufferAttribute, type BufferGeometry, Box3, BoxGeometry, Color, DoubleSide, FrontSide, InstancedMesh, Material, Matrix4, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, Object3D, Quaternion, RepeatWrapping, Texture, Vector2, Vector3, Vector4 } from 'three'
+import { Box3, BoxGeometry, Color, DoubleSide, FrontSide, Material, Matrix4, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, Object3D, Quaternion, RepeatWrapping, Texture, Vector2, Vector3, Vector4 } from 'three'
 import type { Paint } from '../gpu/draw'
 import { hook } from '../gpu/shader'
 import { WEAR } from '../gpu/surface'
@@ -115,9 +115,7 @@ export class Materials {
   }
   /** @internal */ clear() { this.lit.clear(); this.worn.clear() }
 }
-/** Puts a ready shape without a picture on it into the form that all of them have on the card, so that one shader draws them all: packed, for nothing of it changes any more, and with places of a picture that may lie above 1, as they do when they are measured in metres. */
-export function alike<T extends BufferGeometry>(geo: T): T { for (const a of Object.values(geo.attributes)) (a as BufferAttribute).version = 0; (geo.attributes.uv as BufferAttribute).setXY(0, 2, 2); return geo }
-const ANY = alike(new BoxGeometry())
+const ANY = new BoxGeometry()
 declare module '../game' { interface Game { materials: Materials; /** Makes a material from a colour, a library name or options. */ mat(m: MaterialLike): Material } }
 export const materialsPlugin: Plugin = {
   name: 'materials',
@@ -148,7 +146,7 @@ export const materialsPlugin: Plugin = {
       })
     })
   },
-  /** Shots, loot, crates: whatever a game makes in play of a colour and a ready shape has its shader from the start, smooth or with facets, alone or as the first of a batch. */
-  sceneReady(g) { const [plain, cut] = [false, true].map((facets) => g.mat({ color: '#888888', facets })); void g.render.pipeline.foresee([new Mesh(ANY, plain), new Mesh(ANY, cut), new InstancedMesh(ANY, plain, 1)].map((m) => Object.assign(m, { castShadow: true })), g.camera.three) },
+  /** Shots, loot, crates: whatever a game makes in play of a colour and a ready shape has its shader from the start, smooth or with facets. */
+  sceneReady(g) { void g.render.pipeline.foresee([false, true].map((facets) => Object.assign(new Mesh(ANY, g.mat({ color: '#888888', facets })), { castShadow: true })), g.camera.three) },
   frame(g, dt) { g.materials.frame(dt) }, sceneEnd(g) { g.materials.clear() },
 }
