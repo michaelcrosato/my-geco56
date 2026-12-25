@@ -25,12 +25,12 @@ game({
       m.goal('Catch *Woolly*', { at: woolly }); await m.near(woolly, 1.8); woolly.emote('love'); g.brain(woolly, 'companion')
       m.goal('Lead her home', { at: HOME }); await m.until(() => woolly.dist(HOME) < 4); m.pay(30)
     }
-    // At the wheel the way lies on the road. A clock runs, and too many bumps lose the flour.
+    // At the wheel the way lies on the road. A clock runs, and bumps cost flour. The listener ends with the mission.
     const flour = async (m: Mission) => {
       m.goal('Get into the *truck*', { at: truck }); await m.until(() => truck.rider === hero); m.limit(75, 'The fair has begun without bread.')
       m.goal('Drive to the mill', { at: MILL }); await m.near(MILL, 7); m.goal(null); await m.wait(0.8)
       const sacks = m.own([-0.45, 0.45, 0].map((x, i) => truck.attach(g.prop('toy_sack_loot_1', { body: 'none', scale: 0.8 }), [x, 1.15 + (i > 1 ? 0.4 : 0), -1.3]))); let left = sacks.length
-      m.own(truck.on('crash', ({ speed }: { speed: number }) => { if (speed > 7 && left > 0) { sacks[--left].remove(); g.hud.toast('A sack of flour is gone', { kind: 'warn' }) } })); m.fail(() => !left, 'All the flour lies on the road.')
+      truck.on('crash', ({ speed }) => { if (speed > 7 && left > 0) { sacks[--left].remove(); g.hud.toast('A sack of flour is gone', { kind: 'warn' }) } }); m.fail(() => !left, 'All the flour lies on the road.')
       m.goal('Bring the *flour* to the square', { at: SQUARE, value: () => `${left} / 3` }); await m.near(SQUARE, 6); m.pay(20 * left)
     }
 
@@ -44,7 +44,7 @@ game({
   },
 })
 
-/** The square, open towards the mill on its hill. */
+/** The square, open towards the road to the mill. */
 function village(g: Game) {
   const put = (name: string, x: number, z: number, rot = 0, scale = 1) => g.prop(name, { pos: [x, z], rot, scale }), flags = ['toy_flag_1_red', 'toy_flag_1_blue', 'toy_flag_1_yellow']
   put('toy_windmill_red', MILL[0] + 4, MILL[1] - 5, -0.7, 1.4); put('toy_market_blue', -7, -17, 0.55); put('toy_house_2_yellow', 13, 12, -2.4); put('toy_house_1_red', 2, 19, 3); put('toy_house_1_green', -18, 0, 1.6); put('toy_well_blue', -8, -6, 0.4); put('toy_tent_circus', 11, -12, -0.6, 1.2); put('toy_bench_plank', 6.5, 6.5, -2.5)
