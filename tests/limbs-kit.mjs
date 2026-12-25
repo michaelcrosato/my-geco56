@@ -3,7 +3,7 @@
 //   const f = await film('stop 0.3, run 1, left+walk 0.5, stop 0.6', { who: 'goblin', world: stairs(0.17, 0.3), fps: 144 }), { slip, under } = judge(f)
 import fs from 'node:fs'
 import path from 'node:path'
-import { build } from 'esbuild'
+import { buildSync } from 'esbuild'
 import { ROOT } from '../tools/build.mjs'
 import { ASSETS, loadCatalog } from '../tools/catalog.mjs'
 
@@ -64,7 +64,7 @@ let engine
 /** limbs.ts and springs.ts as they are, and what they need, for Node. */
 export async function motion() {
   if (engine) return engine; const file = path.join(ROOT, '.cache', 'tests', `limbs-${process.pid}.mjs`); fs.mkdirSync(path.dirname(file), { recursive: true })
-  await build({ stdin: { contents: `export * as THREE from 'three'; export { Limbs, B, gripDrawn, wayDrawn, palmsOf } from './limbs'; export { Springs } from './springs'; export { Cues, copy, show } from './cue'; export { stepsAt, DRIVE } from './drive'; export { GAITS } from './gaits'`, resolveDir: path.join(ROOT, 'engine/char/motion'), loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: file, logLevel: 'error' })
+  buildSync({ stdin: { contents: `export * as THREE from 'three'; export { Limbs, B, gripDrawn, wayDrawn, palmsOf } from './limbs'; export { Springs } from './springs'; export { Cues, copy, show } from './cue'; export { stepsAt, DRIVE } from './drive'; export { GAITS } from './gaits'`, resolveDir: path.join(ROOT, 'engine/char/motion'), loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: file, logLevel: 'error' })
   try { return engine = await import(file) } finally { fs.rmSync(file) }
 }
 

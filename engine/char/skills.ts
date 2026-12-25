@@ -9,6 +9,7 @@ import type { CameraMode, CameraOptions } from '../render/camera'
 import { fail, suggest, warn } from '../core/errors'
 import { dampAngle, wrapAngle, yawOf, type Tint } from '../core/math'
 import type { Mover } from './controller'
+import { renewed } from './motion/halves'
 import { NAMES, WORDS } from './motion/law'
 import { defineMove, type HeroMove } from './motion/move'
 /** Leaps that came from the player's button: let go early and they end lower. Whoever is thrown by the game or a spring gets all of it. */
@@ -131,10 +132,10 @@ export const gearOf = (g: Game) => { let x = gear.get(g); if (!x) gear.set(g, x 
 const SIX = ['wall', 'ledge', 'glide', 'pound', 'slide', 'stomp'], DEEP = new Set(['tricks', 'dive', 'wallrun', 'swing']), ALL = Object.keys(WORDS).filter((w) => w !== 'go')
 /** @internal Whoever makes the moves: lets go of what he holds, and dashes. */
 export interface Maker { stop(): void; darts(): boolean; again: number }
-/** @internal Until the new rules are everybody's, skills that carry out their moves by themselves stand here (motion/skills-today.ts). */
+/** @internal For the rules of before, skills that carry out their moves by themselves stand here (motion/skills-today.ts). */
 export const before: { Skills?: new (e: Nimble, o: HeroOptions, where: string) => Skills } = {}
-/** @internal Do the new rules move them, those of motion/runner.ts? */
-export const ruled = (g: Game) => /rules/.test(g.tool.motion)
+/** @internal Do the rules of motion/runner.ts move them? Only a tool says no. */
+export const ruled = (g: Game) => renewed(g, 'rules')
 
 export class Skills {
   declare wall: SkillValue; declare ledge: SkillValue; declare glide: SkillValue; declare pound: SkillValue; declare slide: SkillValue; declare stomp: SkillValue; declare tricks: SkillValue; declare dive: SkillValue; declare vault: SkillValue; declare wallrun: SkillValue; declare climb: SkillValue; declare swing: SkillValue; declare low: SkillValue; declare falls: SkillValue; declare swim: SkillValue; declare hands: SkillValue; declare attack: SkillValue

@@ -311,7 +311,7 @@ export class Limbs {
   /** Comes down where it is drawn: on its heel if the toes are up, else on the ball. */
   private land(f: Foot, now: Cue) {
     const { s, k } = this, h = f.head + f.twist, sin = Math.sin(h), cos = Math.cos(h), n = _d.copy((f.told ? f.then : now.floor.out) as Vector3), heel = _a.copy(AHEAD).applyQuaternion(f.turn).dot(n) > 0.03, low = _e; if (heel) low.copy(this.heel).applyQuaternion(f.turn).multiplyScalar(s).add(f.ankle); else low.copy(_b).addScaledVector(n, -this.sole * s)
-    const at = _x.copy(low); if (heel) at.addScaledVector(_a.set(sin, 0, cos).applyQuaternion(_r.setFromUnitVectors(UP, n)), this.foot * s); const went = f.mode === STEP ? f.room : f.moved; if (this.astray(f, at.x - sin * went, at.z - cos * went) > (f.told && !f.rough ? 0.15 : 0.02) * k) this.look(f, at, now.floor.out); else f.room -= went
+    const at = _x.copy(low); if (heel) at.addScaledVector(_a.set(sin, 0, cos).applyQuaternion(_r.setFromUnitVectors(UP, n)), this.foot * s); const went = f.mode === STEP ? f.room : f.moved; if (!f.asks /* a leg that ran out comes down again */ || this.astray(f, at.x - sin * went, at.z - cos * went) > (f.told && !f.rough ? 0.15 : 0.02) * k) this.look(f, at, now.floor.out); else f.room -= went
     // Over an edge there is nothing: it stands as if the ground went on.
     if (!f.told) { const g = f.next, on = now.floor; g.host = on.host; const m = drawn(g); put(g.at, into(g, m, _a.copy(this.root), true)); put(g.out, into(g, m, _a.set(on.out.x, on.out.y, on.out.z), false)) }
     const g = f.next; f.next = f.here; f.here = g; const m = drawn(g); out(g, m, f.at.set(g.at.x, g.at.y, g.at.z), true); out(g, m, f.up.set(g.out.x, g.out.y, g.out.z), false)

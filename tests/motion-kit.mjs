@@ -6,7 +6,7 @@ import { play } from './harness.mjs'
 
 /**
  * An empty place, a hero in its middle who looks along +Z, and the game's code. who is his model, hero more of his options as text.
- * motion: 'look', 'rules' or 'rules look' tries the new halves in place of today's (MOTION=look in front of node does so for every test). g.state.hero is he, also for keys().
+ * motion names the halves that are to be the new ones: 'rules', 'look', or 'before' for none (MOTION=rules in front of node does so for every test); without it both are. g.state.hero is he, also for keys().
  */
 export async function lawn(code = '', { who = 'adventurer_f', hero = '', controls = ['jump', 'crouch', 'roll', 'dash', 'sprint', 'interact', 'attack', 'block'], config = '', motion, tool, ...more } = {}) {
   return play(`g.plane({ size: [400, 0, 400], mat: 'olive' }); const hero: any = g.state.hero = g.character('${who}', { pos: [0, 0], control: true, camera: { mode: 'third', yaw: 0 }, ${hero} })\n${code}`, { config: `controls: ${JSON.stringify(controls)}${config && ', ' + config}`, tool: { ...(motion && { motion }), ...tool }, ...more })

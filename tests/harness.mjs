@@ -5,7 +5,7 @@ import { after } from 'node:test'
 import { buildGame, ROOT } from '../tools/build.mjs'
 import { browser, closeBrowser, openGame } from '../tools/browser.mjs'
 let n = 0
-/** MOTION=look node --test tests/hero.test.mjs plays any test with the new look in place of today's, MOTION=rules with the new rules, MOTION='rules look' with both. */
+/** MOTION=rules node --test tests/hero.test.mjs plays any test with the look from before the motion system, MOTION=look with the rules of before, MOTION=before with both of them. */
 const HALVES = process.env.MOTION ? { motion: process.env.MOTION } : {}
 const dirs = []
 after(async () => { await closeBrowser(); for (const d of dirs) fs.rmSync(d, { recursive: true, force: true }) })

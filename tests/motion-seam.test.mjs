@@ -1,16 +1,16 @@
-// The seam of the motion system: moves as records and the law that names them, the cue that today's rules write, and two halves of
-// which each works without the other. The numbers of today's rules are held by motion-face.test.mjs.
+// The seam of the motion system: moves as records and the law that names them, the cue that rules write, and two halves of which each
+// works without the other, also with one of those from before the motion system. The numbers of before are held by motion-face.test.mjs.
 import test from './part.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { build } from 'esbuild'
+import { buildSync } from 'esbuild'
 import { ROOT } from '../tools/build.mjs'
 import { answer, keys, lawn, parse, seen } from './motion-kit.mjs'
 import { run, written } from './motion-runs.mjs'
 
 /** The part of the system that needs no page. */
-const pure = async () => { const out = path.join(ROOT, '.cache', 'tests', `motion-pure-${process.pid}.mjs`); fs.mkdirSync(path.dirname(out), { recursive: true }); await build({ stdin: { contents: `export * from './move'; export * from './law'; export * from './cue'; export * from './drive'; export { SETS } from './sets'; export { HABITS } from './habits'`, resolveDir: path.join(ROOT, 'engine/char/motion'), loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'error' }); try { return await import(out) } finally { fs.rmSync(out) } }
+const pure = async () => { const out = path.join(ROOT, '.cache', 'tests', `motion-pure-${process.pid}.mjs`); fs.mkdirSync(path.dirname(out), { recursive: true }); buildSync({ stdin: { contents: `export * from './move'; export * from './law'; export * from './cue'; export * from './drive'; export { SETS } from './sets'; export { HABITS } from './habits'`, resolveDir: path.join(ROOT, 'engine/char/motion'), loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'error' }); try { return await import(out) } finally { fs.rmSync(out) } }
 
 test('every name of the plan is known, whoever starts a move is asked for it by the law, and a record that does not fit says what would', async () => {
   const M = await pure(), sets = Object.entries(M.SETS).flatMap(([set, moves]) => Object.keys(moves).map((name) => [name, set])), named = new Map(sets)
@@ -30,8 +30,8 @@ test('every name of the plan is known, whoever starts a move is asked for it by 
   const v = Array.from({ length: 40 }, (_, i) => i / 4).map((x) => M.stepsAt(x)); assert.ok(v.every((x, i) => !i || x > v[i - 1])); assert.equal(M.stepsAt(5.5), 2.9); assert.ok(M.stepsAt(3, 1) > M.stepsAt(3)); assert.ok(Object.keys(M.HABITS).length >= 15)
 })
 
-test('the cue tells the truth about today\'s rules: what he does, where a flight ends, which edge he holds, how steep it is', async () => {
-  const s = await lawn(`g.box({ pos: [0, 1.5, 12], size: [6, 3, 4] }); g.box({ pos: [20, 4, 3], size: [6, 8, 1] }); g.ramp({ pos: [40, 1.5, 6], size: [4, 3, 8] }); g.ladder({ at: [60, 0, 9.4], h: 4, rot: Math.PI }); g.box({ pos: [60, 2, 11], size: [4, 4, 3] })`, { hero: 'skills: true, jumps: 2, hp: 100', tool: { motion: '' /* theirs, whatever MOTION says; motion-rules.test.mjs asks the new ones */ } })
+test('the cue tells the truth about the rules of before: what he does, where a flight ends, which edge he holds, how steep it is', async () => {
+  const s = await lawn(`g.box({ pos: [0, 1.5, 12], size: [6, 3, 4] }); g.box({ pos: [20, 4, 3], size: [6, 8, 1] }); g.ramp({ pos: [40, 1.5, 6], size: [4, 3, 8] }); g.ladder({ at: [60, 0, 9.4], h: 4, rot: Math.PI }); g.box({ pos: [60, 2, 11], size: [4, 4, 3] })`, { hero: 'skills: true, jumps: 2, hp: 100', tool: { motion: 'before' /* motion-rules.test.mjs asks the new ones */ } })
   const r = await s.eval(async (g) => {
     const h = g.state.hero, V = h.pos.constructor, T = (n) => window.__geco.tick(n), log = [], bad = [], must = (ok, what) => { if (!ok) bad.push(what) }, put = async (x, y, z) => { h.skills.stop(); h.pos.set(x, y, z); h.vel.set(0, 0, 0); h._snap(); await T(1); must(h.cues.now.still, 'put there by hand'); await T(1); must(!h.cues.now.still, 'and then on his own') }
     const go = async (steps, x, z, press = [], hold = []) => { for (let i = 0; i < steps; i++) { g.player.input.set({ dir: { x, z }, hold, press: i ? [] : press }); await T(1); const q = h.cues.now; must(q.tick === g.clock.tick && h.cues.before.tick === q.tick - 1, 'one record for each step'); must(q.pos.x === h.pos.x && q.vel.y === h.vel.y && q.yaw === h.yaw, 'where he is'); 
@@ -55,10 +55,10 @@ test('the cue tells the truth about today\'s rules: what he does, where a flight
   assert.deepEqual(await s.errors(), []); await s.close()
 })
 
-test('nothing leads from the look back into the rules: with the new look in place of today\'s the recorded runs come out the same', async () => {
-  for (const name of ['hero', 'skills']) { const now = await run(name, { tool: { motion: 'look' } }); assert.deepEqual(now.errors, []); const i = now.rules.findIndex((x, i) => x !== written()[name].rules[i]); assert.equal(i, -1, `${name}: another look changes the rules from ${(i / 2).toFixed(1)} s on`) }
+test('nothing leads from the look back into the rules: with the look of before in place of the new one the recorded runs come out the same', async () => {
+  for (const name of ['hero', 'skills']) { const now = await run(name, { tool: { motion: 'rules' } }); assert.deepEqual(now.errors, []); const i = now.rules.findIndex((x, i) => x !== written()[name].rules[i]); assert.equal(i, -1, `${name}: another look changes the rules from ${(i / 2).toFixed(1)} s on`) }
 })
-test('today\'s look draws whatever rules move him, and rules that do nothing harm nobody', async () => {
+test('the look of before draws whatever rules move him, and rules that do nothing harm nobody', async () => {
   const s = await lawn(`g.character('orc', { pos: [4, 0], brain: 'melee', team: 'them' }); g.creature('fox', { pos: [-4, 0] })`, { motion: 'rules', hero: "fight: true, skills: true, team: 'us'" })
   const r = await s.eval(async (g) => {
     const h = g.state.hero, T = (n) => window.__geco.tick(n), foot = () => { h._ob.updateWorldMatrix(true, true); return h.model.getObjectByName('foot_l').matrixWorld.elements[14] - h._ob.position.z }; for (const e of g.entities) if (e._rules) Object.assign(e._rules, { step() {}, tell() {}, move() {}, leap: () => false, dash: () => false, thrown() {}, struck() {}, fresh() {} }) // whatever the new rules can do by now
@@ -74,8 +74,8 @@ test('the kit plays keys in words, alike at 30 and at 144 pictures a second, and
   assert.deepEqual(parse('left+run 0.5, hold crouch, jump, until land').map((p) => [p.push, p.way && +p.way.toFixed(3), p.press.join(), p.hold.join(), p.until, p.seconds]), [[1, 1.571, '', '', undefined, 0.5], [undefined, undefined, '', 'crouch', undefined, 0.1], [undefined, undefined, 'jump', '', undefined, 0.1], [undefined, undefined, '', '', 'land', 3]]); assert.throws(() => parse('run fast'), /run fast/)
   const films = []; for (const fps of [30, 144]) { const s = await lawn(); films.push(await keys(s, 'wait 0.5, jump 0.2, until land, run 1.2, stroll 0.6, stop 0.8', { fps })); assert.deepEqual(await s.errors(), []); await s.close() }
   const [slow, fast] = films; assert.deepEqual(slow.steps, fast.steps, 'the steps hang on the pictures'); assert.deepEqual(slow.events, fast.events); assert.ok(Math.abs(fast.frames.length / slow.frames.length - 4.8) < 0.1, `${fast.frames.length} and ${slow.frames.length} pictures`); assert.ok(fast.events.some((e) => e[1] === 'land') && fast.steps.some((x) => x.move === 'jump') && fast.steps.at(-1).move === 'go')
-  const n = seen(fast), wait = answer(fast); console.log(`today's look: feet slide ${(n.slip * 100).toFixed(1)} cm (95 in 100), ${(n.worst * 100).toFixed(1)} at worst; soles ${(n.under * 100).toFixed(1)} cm under the ground; hands and feet at most ${n.leap.toFixed(1)} m/s against the hips (95 in 100); hips go ${(n.bob * 100).toFixed(1)} cm up and down; an answer after ${(wait * 1000).toFixed(0)} ms`)
-  assert.ok(n.slips.length > 5 && n.slip >= 0 && n.worst < 1 && n.under < 0.2 && n.leap > 1 && n.leap < 30 && n.bob > 0.01 && n.bob < 0.4 && wait > 0 && wait < 0.2, JSON.stringify({ ...n, slips: n.slips.length, leaps: n.leaps.length, held: 0, wait }))
+  const n = seen(fast), wait = answer(fast); console.log(`feet slide ${(n.slip * 100).toFixed(1)} cm (95 in 100), ${(n.worst * 100).toFixed(1)} at worst; soles ${(n.under * 100).toFixed(1)} cm under the ground; hands and feet at most ${n.leap.toFixed(1)} m/s against the hips (95 in 100); hips go ${(n.bob * 100).toFixed(1)} cm up and down; an answer after ${(wait * 1000).toFixed(0)} ms`)
+  assert.ok(n.slips.length > 5 && n.slip >= 0 && n.worst < 0.04 && n.under < 0.015 && n.leap > 1 && n.leap < 12 && n.bob > 0.01 && n.bob < 0.4 && wait > 0 && wait < 0.2, JSON.stringify({ ...n, slips: n.slips.length, leaps: n.leaps.length, held: 0, wait }))
   // On a floor that turns and rises he stands still, a step behind it: whatever is drawn between two steps, floor and feet are drawn there together.
   const s = await lawn(`const d = g.box({ pos: [0, 0.25, 0], size: [6, 0.5, 6], body: 'kinematic' }); d.update = () => { d.yaw += 0.03; d.pos.y = 0.25 + Math.min(1, g.time / 2) }`, { hero: 'pos: [1.5, 0.5, 0]' }), ride = (await keys(s, 'wait 1', { fps: 144 })).frames.slice(20), end = ride.at(-1)
   const jerk = Math.max(...ride.slice(1).map((f, i) => Math.hypot(...f.feet[0].map((x, k) => x - ride[i].feet[0][k])))); assert.ok(Math.hypot(end.at[0] - 1.5, end.at[2]) > 0.5 && end.at[1] > 0.9, `the floor carries him: ${end.at}`); assert.ok(jerk < 0.005, `a foot that stands goes ${jerk} m on it from one picture to the next`); assert.deepEqual(await s.errors(), []); await s.close()

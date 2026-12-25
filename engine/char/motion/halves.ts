@@ -1,10 +1,15 @@
 // What the face of a character (character.ts) asks of its two halves: rules that move him, in steps, and a look that draws him, in
-// frames. Only the cue lies between them. Each half can be today's (walk-today.ts, show-today.ts) or the new one (runner.ts, poser.ts);
-// a line in the constructor of Character chooses. The face keeps every public name; whatever others write there (rooted, pace, crouching,
-// steers, strafe, burst) both kinds of rules must heed, and whatever others read there (mover, skills, swimming, sprinting) both must keep true.
+// frames. Only the cue lies between them. Each half is the new one (runner.ts, poser.ts), or that of before if a tool asks for it
+// (walk-today.ts, show-today.ts); a line in the constructor of Character chooses. The face keeps every public name; whatever others write
+// there (rooted, pace, crouching, steers, strafe, burst) both kinds of rules must heed, and whatever others read there (mover, skills,
+// swimming, sprinting) both must keep true.
 import type { Vector3 } from 'three'
 import type { Entity, Hurt } from '../../core/entity'
+import type { Game } from '../../game'
 import type { Cue, Note } from './cue'
+
+/** Is this half the new one? It is, unless a tool names those that are to be: { motion: 'rules' } draws the new rules with the look of before, and with 'before' neither half is new. */
+export const renewed = (g: Game, half: 'rules' | 'look') => (g.tool.motion ?? 'rules look').includes(half)
 
 export interface Dash { dir?: { x: number; z: number }; speed?: number; seconds?: number; move?: string; safe?: number; drag?: number }
 export interface Rules {

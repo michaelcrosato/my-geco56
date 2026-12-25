@@ -5,15 +5,15 @@ import test from './part.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { build } from 'esbuild'
+import { buildSync } from 'esbuild'
 import { ROOT } from '../tools/build.mjs'
 import { play } from './harness.mjs'
 
 /** The part that needs no page. */
-const pure = async () => { const out = path.join(ROOT, '.cache', 'tests', `motion-rules-${process.pid}.mjs`); fs.mkdirSync(path.dirname(out), { recursive: true }); await build({ stdin: { contents: `export * from './move'; export * from './law'; export * from './drive'; import './sets'`, resolveDir: path.join(ROOT, 'engine/char/motion'), loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'error' }); return import(out) }
+const pure = async () => { const out = path.join(ROOT, '.cache', 'tests', `motion-rules-${process.pid}.mjs`); fs.mkdirSync(path.dirname(out), { recursive: true }); buildSync({ stdin: { contents: `export * from './move'; export * from './law'; export * from './drive'; import './sets'`, resolveDir: path.join(ROOT, 'engine/char/motion'), loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'error' }); return import(out) }
 const near = (a, b, d, what) => assert.ok(Math.abs(a - b) <= d, `${what}: ${a}, not ${b} ± ${d}`)
 /** A wide floor, a hero whom a player steers by the new rules, and things. In the page KIT gives short names for what a test does with them. */
-const lawn = (code = '', hero = 'skills: true', { who = 'ranger_f', tool, make = 'character' } = {}) => play(`g.box({ size: [600, 1, 600], pos: [0, -0.5, 0], body: 'static' }); const h: any = g.state.h = g.${make}(${who.startsWith('{') ? who : `'${who}', {`} control: true, camera: { mode: 'third', yaw: 0 }, ${hero} }); const box = (x: number, y: number, z: number, w: number, k: number, d: number, more: any = {}) => g.box({ pos: [x, y + k / 2, z], size: [w, k, d], body: 'static', ...more }); void h; void box\n${code}`, { config: `controls: ['jump', 'crouch', 'roll', 'dash', 'sprint', 'interact']`, tool: { motion: 'rules', ...tool } })
+const lawn = (code = '', hero = 'skills: true', { who = 'ranger_f', tool, make = 'character' } = {}) => play(`g.box({ size: [600, 1, 600], pos: [0, -0.5, 0], body: 'static' }); const h: any = g.state.h = g.${make}(${who.startsWith('{') ? who : `'${who}', {`} control: true, camera: { mode: 'third', yaw: 0 }, ${hero} }); const box = (x: number, y: number, z: number, w: number, k: number, d: number, more: any = {}) => g.box({ pos: [x, y + k / 2, z], size: [w, k, d], body: 'static', ...more }); void h; void box\n${code}`, { config: `controls: ['jump', 'crouch', 'roll', 'dash', 'sprint', 'interact']`, tool })
 const KIT = `const h = g.state.h, b = (h._rules ?? h.runner).b, T = (n) => window.__geco.tick(n), set = (x, z, hold = [], press = []) => g.player.input.set({ dir: { x, z }, hold, press }), speed = () => Math.hypot(h.vel.x, h.vel.z), name = () => b.body.name
   const put = async (x, y, z, yaw = 0) => { set(0, 0); h.vel.set(0, 0, 0); h.pos.set(x, y, z); h.yaw = yaw; h._snap(); await T(40) }, until = async (f, most = 300) => { let n = 0; while (!f() && n < most) { await T(1); n++ } return n }`
 const ask = (s, code, arg) => s.eval(`async (g, arg) => { ${KIT}\n${code} }`, arg)

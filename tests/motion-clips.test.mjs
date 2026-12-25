@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import zlib from 'node:zlib'
-import { build } from 'esbuild'
+import { buildSync } from 'esbuild'
 import { chooseAssets, packClips, ROOT } from '../tools/build.mjs'
 import { loadCatalog } from '../tools/catalog.mjs'
 import { along, back, mul, readBones, readClip } from '../pipeline/characters/pack.mjs'
@@ -30,7 +30,7 @@ let parts
 /** The reader as the engine has it, without a page. */
 const pure = () => parts ??= (async () => {
   const out = path.join(ROOT, '.cache', 'tests', `motion-clips-${process.pid}.mjs`); fs.mkdirSync(path.dirname(out), { recursive: true })
-  await build({ stdin: { contents: `export * from './motion/clips'; export { Rig } from './anim'; export * as THREE from 'three'`, resolveDir: path.join(ROOT, 'engine/char'), loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'error' })
+  buildSync({ stdin: { contents: `export * from './motion/clips'; export { Rig } from './anim'; export * as THREE from 'three'`, resolveDir: path.join(ROOT, 'engine/char'), loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'error' })
   const m = await import(out); fs.rmSync(out); for (const id in BODY) m.library.open(packed(clipsOf(id))); return m
 })()
 const bodies = {}
@@ -99,7 +99,7 @@ test('a person brings the whole set though no game names a clip, others when the
   assert.deepEqual(base('universal').filter((n) => !set.includes('universal/' + (cat.rigs.universal.moves[n] ?? n))), []); for (const n of ['dance', 'rush', 'golf']) { assert.ok(!set.includes('universal/' + n), n); assert.ok(chosen('adventurer_f', n).includes('universal/' + n), n) }
   const whole = Math.ceil(zlib.gzipSync(packed(set), { level: 9 }).length / 3) * 4 / KB; assert.ok(whole < 210, `${whole.toFixed(0)} KB in the file of a game`)
   const toys = chosen('toy_knight'); assert.ok(toys.length < 25 && !toys.includes('toy/roll'), 'toys bring what they brought'); assert.ok(chosen('toy_knight', 'roll').includes('toy/roll'))
-  const out = path.join(ROOT, '.cache', 'tests', `motion-sets-${process.pid}.mjs`); await build({ stdin: { contents: `export { SETS } from './sets'`, resolveDir: path.join(ROOT, 'engine/char/motion'), loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'error' }); const { SETS } = await import(out); fs.rmSync(out)
+  const out = path.join(ROOT, '.cache', 'tests', `motion-sets-${process.pid}.mjs`); buildSync({ stdin: { contents: `export { SETS } from './sets'`, resolveDir: path.join(ROOT, 'engine/char/motion'), loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'error' }); const { SETS } = await import(out); fs.rmSync(out)
   const missing = Object.values(SETS).flatMap((s) => Object.entries(s)).filter(([, m]) => typeof m.look?.clip === 'string' && !base('universal').includes(m.look.clip)).map(([n, m]) => `${n}: ${m.look.clip}`); assert.deepEqual(missing, [], 'a move shows a clip that no game brings: add it to BASE in pipeline/characters/moves-universal.mjs')
 })
 

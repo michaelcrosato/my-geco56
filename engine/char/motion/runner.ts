@@ -231,7 +231,7 @@ export class Runner implements Rules, Maker {
   // ---- what the cue says of him ----
   private readonly carry = { x: 0, y: 0, z: 0 }
   tell(q: Note) {
-    const { b, c } = this, l = b.body, m = b.m, s = c.pacing, on = m.grounded && !c.parent, gone = !c.alive, move = gone ? DEAD : c.parent ? SEATED : l.x.m, where = stanceOf(move)
+    const { b, c } = this, l = b.body, m = b.m, s = c.pacing, on = (m.grounded || !m.air /* he has not made a step yet: he stands */) && !c.parent, gone = !c.alive, move = gone ? DEAD : c.parent ? SEATED : l.x.m, where = stanceOf(move)
     if ((c as any)._route) this.feet(); q.on = where === 'ground' && !on ? 'air' : where; q.going = b.going && on; q.phase = b.phase; q.steps = b.steps; q.tall = m.s.height / b.full; q.asked = c.parent || c._ice || gone ? 0 : c.skills.state || (c as any)._route ? s : b.asked
     show(q.body, gone ? 'dead' : c.parent ? 'carried' : l.name, move, l.t, move === l.x.m ? l.seconds : Infinity, l.name === 'go' || l.name === 'crouch' ? b.phase < 0.5 ? 0 : 1 : l.side); const rest = (c as any).rest as string | undefined; if (l.name === 'go' && !q.going && !gone && !c.parent && rest !== 'idle') q.body.clip = rest
     if (b.busy) show(q.job = q.hands, b.job.name, b.job.x.m, b.job.t, b.job.seconds, b.holds.handR ? 1 : 0); else if (c.blocking) show(q.job = q.hands, 'guard', GUARD, this.guard += STEP, Infinity, 0); else { this.guard = 0; q.job = undefined }
