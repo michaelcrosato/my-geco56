@@ -28476,6 +28476,11 @@
      "optional": true,
      "doc": "One line about it, for How to play."
     },
+    "pace": {
+     "type": "number",
+     "optional": true,
+     "doc": "How fast one goes on foot while winding it up: 1 is as fast as ever. Default 0.6."
+    },
     "pose": {
      "type": "string | false",
      "optional": true,

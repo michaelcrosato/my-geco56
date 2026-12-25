@@ -12,11 +12,11 @@ const ARENAS: { name: string; text: string; time: SkyTime; floor: FloorOptions; 
 
 game({
   title: 'Crumble', tagline: 'Four friends, one cake', look: 'candy',
-  controls: { shove: { label: 'Shove', icon: 'fist', touch: 'big' }, jump: true },
+  controls: { dash: { label: 'Shove', touch: 'big' }, jump: true },
   players: { min: 1, max: 4, bots: true, online: true },
-  menu: { picks: { animal: { label: 'Animal', items: KINDS.map((id) => ({ id, model: id })) } }, howto: 'Hold [shove] to wind up, let go to send them flying. [jump] over whatever comes along the floor. Whoever is out blows from a cloud.' },
+  menu: { picks: { animal: { label: 'Animal', items: KINDS.map((id) => ({ id, model: id })) } }, howto: '[dash] into the others to shove them off. Hold it first, and they fly. [jump] over whatever comes along the floor. Whoever is out blows from a cloud.' },
   challenges: [
-    { id: 'one-off', verb: 'hit', seconds: 15, goal: 'Shove somebody off the cake', bots: 3, score: (g) => g.state.match.knocks(g.player), tip: 'Hold [shove] and let go beside somebody near the edge' },
+    { id: 'one-off', verb: 'hit', seconds: 15, goal: 'Shove somebody off the cake', bots: 3, score: (g) => g.state.match.knocks(g.player), tip: '[dash] into them near the edge' },
     { id: 'stay-on', verb: 'balance', kind: 'hold', seconds: 10, goal: 'Stay on the cake', bots: 3 },
     { id: 'last-one', verb: 'survive', seconds: 45, goal: 'Be the last one on the cake', bots: 3 },
     { id: 'together', verb: 'defeat', seconds: 45, goal: 'Both of you: get the others off the cake', players: 2, bots: 2, target: 2, label: 'off', score: (g) => g.players.filter((p) => p.bot && !p.entity?.alive).length },
@@ -35,7 +35,7 @@ game({
         m.place([[-d, y, -d], [d, y, d], [d, y, -d], [-d, y, d]], (p, at) => {
           if (p.bot) g.bot(p, 'brawler', { skill: 0.35 + n * 0.1 })
           const who = g.creature((p.data.animal as typeof KINDS[number]) ?? KINDS[p.index % 4], { pos: at, scale: 1.7, physics: 'ball', mass: 60, control: p, camera: false })
-          g.abilities(who, { shove: { every: 0.9, charge: 0.6, run: (_at, power) => { g.shove(who, { power: 0.3 + 0.7 * power }) } } }); return who
+          g.abilities(who, { dash: { every: 0.65, charge: 0.6, pace: 0.8, run: (_at, power) => { who.dash({ speed: who.speed * (2.3 + 1.2 * power) }); if (power > 0.3) g.shove(who, { power, lunge: 0 }) } } }); return who
         })
         g.camera.follow(g.players.map((p) => p.entity!), { mode: 'group' })
       },

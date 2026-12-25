@@ -37,6 +37,8 @@ export interface PlayerAbilityOptions {
   face?: CreatureKind | CreatureLookOptions | (string & {})
   /** One line about it, for How to play. */
   text?: string
+  /** How fast one goes on foot while winding it up: 1 is as fast as ever. Default 0.6. */
+  pace?: number
   /** A move the body makes while it is aimed or wound up: 'cast_loop', 'bow_aim'. Creatures crouch and tremble by themselves; false: nothing. */
   pose?: string | false
   /** When a computer player uses it: false for never, or (me, foes) => true, a place to aim at, or how far to wind it up. Default: when it catches somebody, and what heals or shields when hurt. */
@@ -128,8 +130,8 @@ export class Caster {
   /** Is it somebody at this machine? */ get mine() { return this.p.local && !this.p.bot }
   /** The body gathers itself: slower, and in the pose it has for that. */
   private brace(k: number) {
-    const e = this.who as any, a = this.now; if (!e || !a) return; const beast = typeof e.charge === 'function', { pose, charge } = a.o
-    if (charge && k > 0.1) { if (!this.heavy) { this.heavy = true; e.mod('$wind', { speed: beast && pose === undefined ? 1.7 /* who crouches is slow already */ : 0.6 }) } if (beast && pose === undefined) { this.posed = 'charge'; e.charge(k) } }
+    const e = this.who as any, a = this.now; if (!e || !a) return; const beast = typeof e.charge === 'function', { pose, charge, pace = 0.6 } = a.o
+    if (charge && k > 0.1) { if (!this.heavy) { this.heavy = true; e.mod('$wind', { speed: beast && pose === undefined ? pace / 0.35 /* who crouches is slow already */ : pace }) } if (beast && pose === undefined) { this.posed = 'charge'; e.charge(k) } }
     if (pose && !this.posed) { this.posed = pose; void e.play?.(pose, { loop: true, upper: 0.9, fade: 0.12 }) }
   }
   private relax() { const e = this.who as any, was = this.posed; this.posed = undefined; if (this.heavy) { this.heavy = false; e.mod('$wind', null) } if (was && e.alive) { if (was === 'charge') e.charge(0); else e.stop?.(typeof e.charge === 'function' ? was : 0.1) } }

@@ -40,6 +40,7 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 export class Display {
   private rows = new Map<Player, Row>(); private sights = new Map<Caster, Sight>(); private winds = new Map<Caster, Wind>(); private bunches = new Map<string, Bunch>(); private asks = new Map<Caster, Hud>()
   /** Was it there when somebody looked last? */ private there = new WeakMap<PlayerAbility, boolean>(); private faces = new Map<string, string | undefined>(); private sounds = new Map<number, RecipeOptions>(); private now = 0; private no = -9; private why = ''; private known = new Map<string, number>(); /** The light on a mark has its shader before somebody aims. */ private ready = false; /** Has anybody abilities in this scene? */ private used = false
+  /** What goes once it has faded, and when. */ private due: { at: number; go: () => void }[] = []
   constructor(readonly g: Game, readonly casters: ReadonlySet<Caster>, /** Those that somebody can use just now. */ readonly live: (p: Player) => Caster | undefined) {}
   private word(k: keyof typeof WORDS): string { return (this.g.ui.shell.o.words as Record<string, string> | undefined)?.[k] ?? WORDS[k] }
   /** Several people at one picture, where everybody has a colour. */ private get many() { return this.g.players.filter((p) => !p.bot).length > 1 }
@@ -51,12 +52,13 @@ export class Display {
     this.used = true; this.off(c.p); this.skills(); if (c.mine && !this.ready && [...c.list.values()].some((a) => a.o.aim)) { this.ready = true; void this.g.prepare(() => veil(new Color(), { value: 0 })) } if (c.mine) for (const { name, o: { text, label, icon } } of c.list.values()) if (text) { const a = this.g.inputs.actions.find((x) => x.name === name)!; this.g.ui.lore.set(`ability:${name}`, { title: label ?? a.label, text, icon: icon ?? a.icon }) }
   }
   private skills() { const all = new Set<string>(); for (const c of this.casters) if (c.mine) for (const a of c.list.keys()) all.add(a); this.g.inputs.devices.skills(all) }
-  clear() { for (const p of [...this.rows.keys()]) this.off(p); for (const s of this.sights.values()) this.fade(s); this.sights.clear(); for (const w of this.winds.values()) this.let(w); this.winds.clear(); this.bunches.clear(); this.asks.clear(); this.used = false; this.skills() }
+  clear() { for (const p of [...this.rows.keys()]) this.off(p); for (const s of this.sights.values()) this.fade(s); this.sights.clear(); for (const w of this.winds.values()) this.let(w); this.winds.clear(); this.bunches.clear(); this.asks.clear(); this.due = []; this.used = false; this.skills() }
   frame(dt: number) {
-    if (!this.g.hud || !this.used && !bearers.size && !this.bunches.size) return; this.now += dt; for (const r of this.g.render.rigs) r.three.updateMatrixWorld() // words over things go by where the camera is now
+    if (!this.g.hud || !this.used && !bearers.size && !this.bunches.size && !this.due.length) return; this.now += dt; for (const r of this.g.render.rigs) r.three.updateMatrixWorld() // words over things go by where the camera is now
     if (this.used && !this.g.demo) for (const p of this.g.players) if (p.local && !p.bot) this.buttons(p, this.live(p))
     // Also for whoever has just been taken out of the world: what they aimed at goes with them.
     for (const c of new Set([...this.casters, ...this.sights.keys(), ...this.winds.keys(), ...this.asks.keys()])) { if (c.mine) this.asking(c); this.sight(c, dt); this.wind(c, dt) } this.powers()
+    if (this.due.length) this.due = this.due.filter((x) => { if (x.at > this.now) return true; x.go() })
   }
 
   // ---- the buttons ----
@@ -131,7 +133,7 @@ export class Display {
     const on = aim.ok && !back ? aim.caught.slice(0, 12) : []; for (const [e, d] of s.feet) if (!on.includes(e)) { d.remove(0.12); s.feet.delete(e) } for (const e of on) if (!s.feet.has(e)) { const d = g.decal('halo', e, { seconds: 0, size: 2 * Math.min(1.6, radiusOf(e) + 0.4), glow: 1.4 }); d.color.copy(s.color); s.feet.set(e, d) }
     if (aim.snapped !== s.had) { if (aim.snapped && aim.t > 0.05) { g.sfx?.(SNAP, { bus: 'ui' }); p.input.rumble(0.14, 0.04) } s.had = aim.snapped }
     // Beside it: how many it catches, why it cannot go there, and for whoever does it for the first times what to do.
-    const icon = c.ask?.o.icon, n = on.length, new_ = (this.known.get(c.now?.name ?? '') ?? 0) < 2, tip = !new_ ? '' : aim.stays ? g.ui.glyph('tap', p) : aim.t > 0.35 ? `${p.device === 'touch' ? '' : g.ui.glyph(c.now!.name, p)} ${esc(this.word('letgo'))}` : ''
+    const icon = c.ask?.o.icon, n = on.length, fresh = (this.known.get(c.now?.name ?? '') ?? 0) < 2, tip = !fresh ? '' : aim.stays ? g.ui.glyph('tap', p) : aim.t > 0.35 ? `${p.device === 'touch' ? '' : g.ui.glyph(c.now!.name, p)} ${esc(this.word('letgo'))}` : ''
     const html = `${!aim.ok ? `<b class="ui-bad">${aim.why ? esc(aim.why) : g.ui.icon('close')}</b>` : n > 1 ? `<b>${icon ? g.ui.icon(icon) : ''}${n}</b>` : icon ? `<b>${g.ui.icon(icon)}</b>` : ''}${aim.ok && tip ? `<span>${tip}</span>` : ''}`; if (html !== s.html) s.pin!.innerHTML = s.html = html
     // Below the mark for whoever looks from above; at eye level that is where the hero stands, so over it.
     const { area } = s.hud!, q = g.render.toScreen(_v.copy(round ? at : aim.at).setY(at.y + (level ? 1.7 : round ? -0.35 - aim.r * 0.55 : -0.3)), Math.min(p.view, g.render.rigs.length - 1)); s.pin!.classList.toggle('ui-high', level); s.pin!.style.visibility = q.front && html && !back ? '' : 'hidden'
@@ -166,7 +168,7 @@ export class Display {
         this.fill(b, list); if (b.over) { const p = seenAt(e), view = hud.player ? Math.min(hud.player.view, views - 1) : 0, s = g.render.toScreen(_v.set(p.x, p.y + tallness(e) + 0.12, p.z), view); b.el.style.visibility = s.front ? '' : 'hidden'; b.el.style.transform = `translate3d(${(s.x - hud.area.l).toFixed(1)}px,${(s.y - hud.area.t).toFixed(1)}px,0)` }
       }
     }
-    for (const [k, b] of this.bunches) if (!used.has(k)) { this.fill(b, []); this.bunches.delete(k); if (b.over) setTimeout(() => b.el.remove(), 300); else b.hud.remove('$powers') }
+    for (const [k, b] of this.bunches) if (!used.has(k)) { this.fill(b, []); this.bunches.delete(k); this.due.push({ at: this.now + 0.3, go: () => { if (b.over) b.el.remove(); else if (!this.bunches.has(k)) b.hud.remove('$powers') } }) }
   }
   private fill(b: Bunch, list: readonly Power[]) {
     for (const [p, el] of b.dials) if (!list.includes(p)) { b.dials.delete(p); el.classList.add('ui-gone'); el.addEventListener('animationend', () => el.remove(), { once: true }) }

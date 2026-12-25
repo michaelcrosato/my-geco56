@@ -62,7 +62,7 @@ if (g.input.pressed('throw') && who.power('Snowballs')?.use()) freeze(foe)
 | The mark jumps to where it catches most, on a board to the road | `snap: false`, a tag, `'road'`, or `(at) => place` |
 | Walls stop the mark | `walls: false` |
 | In games made for pointing a tap keeps the mark until a click | `tap: 'go'` |
-| Winding up: slower, light, a rising note, a jolt when full; a stun or a hard blow ends it | `pose: false`, or a move: `pose: 'cast_loop'` |
+| Winding up: slower, a pose, light, a rising note, a jolt when full; a stun or a hard blow ends it | `pace: 1`, `pose: false` or a move: `pose: 'cast_loop'` |
 | A power is told and shown by a dial: on the display, over the head where several share a picture | `label: false` `dial: false` |
 | Computer players use them, and heal when hurt | `bot: false`, or `bot: (me, foes) => foes.length > 2` |
 
