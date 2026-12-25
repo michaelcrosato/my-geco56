@@ -1,0 +1,87 @@
+// What people have in a way of their own: how they go by today's numbers (handling 'crisp', held, thrown, strafing), how water carries them,
+// what is seen and heard when they land and tread, how they dash, are thrown and are hit when somebody asks for it from outside.
+import { Vector3 } from 'three'
+import type { Hurt } from '../../core/entity'
+import { clamp, dampAngle, yawOf } from '../../core/math'
+import { STEP } from '../../core/time'
+import type { Character } from '../character'
+import type { Body, Ways } from './body'
+import { carry, DRIVE } from './drive'
+import type { Dash } from './halves'
+import { HELP } from './law'
+
+const _v = new Vector3()
+
+/** There at once: speed towards what is asked for, today's numbers to the bit. */
+function crisp(b: Body, share: number, air: number) {
+  const c = b.e as Character, v = c.vel, m = b.m, w = c.wish, stopped = c.rooted > 0, top = b.top * share, B = c.burst; if (c.swimming && !b.flows) splashes(b)
+  if (B) { B.t += STEP; const k = Math.pow(Math.max(0, 1 - B.t / B.total), 1 / Math.max(0.2, B.drag)); v.x = B.v.x * k; v.z = B.v.z * k; if (B.t >= B.total) c.burst = undefined }
+  else {
+    const wx = stopped ? 0 : w.x * top, wz = stopped ? 0 : w.z * top, want = Math.hypot(wx, wz), now = Math.hypot(v.x, v.z)
+    let a = want > 0.05 ? (now > want * 1.15 ? 26 : 9 * Math.max(5, top)) : 8.5 * Math.max(4, c.speed); if (c.swimming) a = 9; else if (!m.grounded) a *= want > 0.05 ? c.airControl * air : 0.12; if (b.slip > 0) { b.slip -= STEP; a = Math.min(a, 16) }
+    const dx = wx - v.x, dz = wz - v.z, d = Math.hypot(dx, dz), s = Math.min(d, a * STEP); if (d > 1e-6) { v.x += dx / d * s; v.z += dz / d * s }
+  }
+  if (afloat(b)) { b.shift(); m.air = 0; if (!c.strafe && w.lengthSq() > 0.01) c.yaw = dampAngle(c.yaw, yawOf(w.x, w.z), 5, STEP); b.fell = 0; b.carried = true; return }
+  carry(b); if (!c.strafe && !c.burst && !stopped && w.lengthSq() > 0.01) c.skills.turn(w.x, w.z, STEP, c.turnRate)
+}
+
+/** Today whoever has walked into the water, or has a jump left, jumps in it as on land, and the water damps it. Only the others leap out of it. */
+function splashes(b: Body) {
+  const c = b.e as Character, p = b.pad, on = b.off < HELP.coyote; if (!b.steered || b.locked || !(c.jumpHeight > 0) || !p.waits('jump') || !on && (b.jumps <= 0 || p.since('jump') >= 1.5 * STEP)) return
+  p.eat('jump'); b.jumps = on ? c.jumps - 1 : b.jumps - 1; b.how = on ? 'ground' : 'air'; b.leap(1); if (!on && c.jumps > 1) PEOPLE.again!(b); if (!p.down('jump')) c.vel.y = Math.min(c.vel.y, b.m.rise(c.jumpHeight) * DRIVE.tap)
+}
+
+interface Sea { depth(x: number, z: number): number; height(x: number, z: number): number }
+const seaOf = (b: Body): Sea | undefined => (b.e.g as any).water
+/** Deep enough to carry him where he is. Whoever swims already needs less. */
+function deep(b: Body, depth: number, top: number) { const h = b.h, y = b.pos.y, was = !!b.e.swimming; return depth > h * (was ? 0.55 : 0.7) && y < top + 0.4 && y > top - h * 2 && (was || y < top - h * 0.3) }
+function wet(b: Body) { const W = seaOf(b), p = b.pos, depth = !W || b.dry > 0 ? 0 : W.depth(p.x, p.z); return depth > 0 && deep(b, depth, W!.height(p.x, p.z)) }
+/** One step in deep water: he rises to the surface and stays there. False when he stands, falls or has leapt out. */
+function afloat(b: Body): boolean {
+  const c = b.e as Character, g = c.g, W = seaOf(b), p = c.pos, m = b.m, was = c.swimming; if (b.dry > 0) b.dry -= STEP
+  const depth = !W || b.dry > 0 || !c.alive ? 0 : W.depth(p.x, p.z), top = depth > 0 ? W!.height(p.x, p.z) : 0
+  c.swimming = deep(b, depth, top)
+  if (!c.swimming) {
+    // Back on its feet where it gets shallow: the body stands at once, the picture follows.
+    if (was && c.alive && depth > 0 && b.dry <= 0) { const rise = p.y - (top - depth); if (rise > 0 && rise < c.height) { p.y -= rise; m.lift += rise; c.vel.y = 0 } } return false
+  }
+  if (!was) { c.crouching = c.blocking = false; if (c.vel.y < -6) g.fx?.('splash', [p.x, top, p.z], { scale: clamp(-c.vel.y / 14, 0.5, 1.6) }) }
+  // In the water the origin of the moves is the surface.
+  c.vel.y += ((top - 0.06 - p.y) * 34 - c.vel.y * 9) * STEP; m.free = Math.max(m.free, 0.04); b.rising = false
+  if (b.steered && b.pad.since('jump') <= 0.1 && b.pad.waits('jump')) { b.pad.eat('jump'); b.becomes('leap_out'); if (!b.flows) b.rising = false; return false }
+  return true
+}
+/** Out of the water: the body stands no more in it, and a jump carries him. */
+export function leapOut(b: Body) { const e = b.e, p = e.pos; b.dry = 0.45; e.swimming = false; b.m.grounded = false; b.leap(0.95); e.g.fx?.('splash', [p.x, seaOf(b)?.height(p.x, p.z) ?? p.y, p.z], { scale: 0.6 }) }
+
+function landed(b: Body, hard: number) {
+  const c = b.e as Character, v = c.vel, g = c.g; b.jumps = c.jumps - 1; b.hard = Math.max(0, (hard * hard / 58 - 0.17) / 3.4); c.cues.jolt('land', b.hard, v.x, hard, v.z); c.emit('land', hard)
+  g.sfx?.('land', { at: c, volume: clamp(hard / 18, 0.15, 0.9) }); if (hard > 9) { g.fx?.('land', c.pos, { scale: clamp(hard / 14, 0.6, 1.6) }); if (!b.flows && !c.busy && hard > 13 && c.can('land') && c.wish.lengthSq() < 0.1) c.play('land', { speed: 1.3, fade: 0.05 }) }
+  if (c.opts.fallSafe && hard > c.opts.fallSafe) c.hurt((hard - c.opts.fallSafe) * 6, { kind: 'fall', force: true })
+}
+function trod(b: Body) {
+  const c = b.e as Character, g = c.g, s = c.pacing, surface = (b.m.ground?.data.surface as string) ?? g.surfaceAt?.(c.pos.x, c.pos.z) ?? 'stone', me = g.player?.entity; c.emit('step', surface, c, b.print); c.nerves?.tread(clamp(s / 3, 0.5, 1))
+  if (c.player || me && c.dist(me) < 14) g.sfx?.('footstep_' + surface, { at: c, volume: (c.crouching ? 0.12 : c.sprinting ? 0.5 : 0.32) * clamp(s / 1.6, 0.3, 1) }); if (s > 5 && c.player) g.fx?.('step', c.pos, { amount: 0.6 })
+}
+export const PEOPLE: Ways = {
+  crisp, bound: (b) => b.slip > 0 || !!b.e.burst || !!b.e.swimming || wet(b), afloat: (b) => !!b.e.swimming, swim: [0.52, 0.75], landed, trod, jolt: (b, kind, power, x, y, z) => (b.e as Character).cues.jolt(kind, power, x, y, z),
+  roll: (b) => { const c = b.e as Character; c.dash({ move: 'roll', seconds: 0.55, speed: Math.max(7.5, c.speed * 1.45), safe: 0.4, drag: 1.1 }) },
+  slam: (b) => { const c = b.e as Character; c.cues.jolt('pound', 1.3, 0, 30); c.play('pound_land', { fade: 0.03 }) },
+  again: (b) => { const c = b.e as Character; if (c.can('roll')) c.play('roll', { seconds: 0.5, fade: 0.08 }) },
+}
+
+// ---- asked for from outside ----
+/** A dash, or a roll that cannot be hurt: something carries him for a while. Gives the seconds it takes, 0 for none. */
+export function dashed(c: Character, o: Dash) {
+  const d = o.dir ? _v.set(o.dir.x, 0, o.dir.z) : c.wish.lengthSq() > 0.01 ? _v.copy(c.wish) : _v.copy(c.forward); d.y = 0; if (d.lengthSq() < 1e-6) return 0; d.normalize()
+  const seconds = o.seconds ?? 0.42, speed = o.speed ?? Math.max(9, c.speed * 1.9); c.burst = { v: d.clone().multiplyScalar(speed), t: 0, total: seconds, drag: o.drag ?? 1.6 }; c.rooted = Math.max(c.rooted, seconds); if (o.safe) c.safe = Math.max(c.safe, o.safe)
+  if (!c.strafe || o.move === 'roll') c.yaw = yawOf(d.x, d.z)
+  if (o.move) c.play(o.move, { seconds: seconds * 1.15, fade: 0.06 }); c.emit('dash'); return seconds
+}
+/** Somebody threw him. */
+export function thrown(b: Body, v: Vector3) { const c = b.e as Character; c.burst = undefined; c.vel.add(v); b.slip = Math.min(0.7, 0.18 + v.length() * 0.035); if (v.y > 1) { b.m.free = 0.1; b.m.grounded = false } }
+/** A blow that he outlived. */
+export function struck(c: Character, info: Hurt) {
+  const d = info.dir, k = d && d.lengthSq() < 1.01 ? 4 : 1 /* a blow that pushes has its speed in it */; c.cues.jolt('hit', clamp(info.amount / Math.max(1, c.maxHp)), d ? d.x * k : 0, 0, d ? d.z * k : 0); if (c.busy && info.amount < c.maxHp * 0.25) return
+  if (c.can('hit')) c.play(info.amount > c.maxHp * 0.3 && c.can('hit_big') ? 'hit_big' : 'hit', { upper: c.pacing > 1 ? 0.8 : 0, speed: 1.25, fade: 0.05 })
+}

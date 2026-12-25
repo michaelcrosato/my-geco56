@@ -10,11 +10,13 @@ import type { Character } from '../character'
 import type { Mover } from '../controller'
 import { PRESSED, type Doing } from '../skills'
 import { copy, show, type Hold, type Note } from './cue'
+import type { SkillsToday } from './skills-today'
 import { stepsAt } from './drive'
 import type { Dash, Rules } from './halves'
 import { gripOn } from './knobs'
 import { moveNamed, stanceOf, type HeroMove, type MoveLook, type Side } from './move'
 import './sets'
+import './skills-today'
 
 const _v = new Vector3(), _n = new Vector3()
 /** What it looks like while it does something special. */
@@ -96,11 +98,11 @@ export class WalkToday implements Rules {
     if (c.strafe) c.yaw = i.yaw
     c.crouching = this.has('crouch') && i.down('crouch')
     const fast = this.has('sprint') && i.down('sprint') && !c.crouching
-    c.wish.copy(i.dir); const own = c.skills.read(p), len = c.wish.length(); this.run = len > 0.55; c.sprinting = fast && len > 0.55
+    c.wish.copy(i.dir); const own = (c.skills as SkillsToday).read(p), len = c.wish.length(); this.run = len > 0.55; c.sprinting = fast && len > 0.55
     if (c.rooted > 0 || own) return
     if (this.has('jump') && c.jumpHeight > 0) {
       const ready = c.mover.grounded || this.lastGround < 0.1
-      if (ready ? i.pressed('jump', 0.13) : this.jumpsLeft > 0 && i.pressed('jump')) { if (!ready) this.jumpsLeft--; else this.jumpsLeft = c.jumps - 1; this.rising = c.jumpUp(c.jumpHeight * c.skills.spring, ready ? 'ground' : 'air'); if (!ready && c.can('roll') && c.jumps > 1) c.play('roll', { seconds: 0.5, fade: 0.08 }) }
+      if (ready ? i.pressed('jump', 0.13) : this.jumpsLeft > 0 && i.pressed('jump')) { if (!ready) this.jumpsLeft--; else this.jumpsLeft = c.jumps - 1; this.rising = c.jumpUp(c.jumpHeight * (c.skills as SkillsToday).spring, ready ? 'ground' : 'air'); if (!ready && c.can('roll') && c.jumps > 1) c.play('roll', { seconds: 0.5, fade: 0.08 }) }
       // Letting go early makes a smaller hop.
       if (this.rising && !i.down('jump')) { this.rising = false; c.vel.y = Math.min(c.vel.y, c.mover.rise(c.jumpHeight) * 0.62) }
     }
@@ -114,7 +116,7 @@ export class WalkToday implements Rules {
     if (c.player && c.steers && c.alive) this.steer()
     if (!c.alive) c.wish.set(0, 0, 0)
     if (c.rooted > 0) c.rooted -= dt
-    const S = c.skills, was = S.state; if (S.step(dt)) { c.burst = undefined; this.vyMax = 0; this.lastGround = m.grounded ? 0 : 1; if (S.state === 'dash' && was !== 'dash' && c.can('dodge')) c.play('dodge', { seconds: 0.3, fade: 0.05 }); else if (S.state === 'pull' && was !== 'pull') c.play('ledge_up', { seconds: S.span + 0.12, fade: 0.05 }); else if (was === 'pound' && !S.state && m.grounded) { c.cues.jolt('pound', 1.3, 0, 30); c.play('pound_land', { fade: 0.03 }) } else if (S.state && was !== S.state) c.stop(0.06); this.clocks(dt); return } if (was && m.grounded) c.cues.jolt('rise', 0.4)
+    const S = c.skills as SkillsToday, was = S.state; if (S.step(dt)) { c.burst = undefined; this.vyMax = 0; this.lastGround = m.grounded ? 0 : 1; if (S.state === 'dash' && was !== 'dash' && c.can('dodge')) c.play('dodge', { seconds: 0.3, fade: 0.05 }); else if (S.state === 'pull' && was !== 'pull') c.play('ledge_up', { seconds: S.span + 0.12, fade: 0.05 }); else if (was === 'pound' && !S.state && m.grounded) { c.cues.jolt('pound', 1.3, 0, 30); c.play('pound_land', { fade: 0.03 }) } else if (S.state && was !== S.state) c.stop(0.06); this.clocks(dt); return } if (was && m.grounded) c.cues.jolt('rise', 0.4)
     const top = (c.swimming ? (c.sprinting ? c.speed * 0.75 : c.speed * 0.52) : c.crouching ? c.walkSpeed * 0.85 : c.sprinting ? c.sprintSpeed : this.run ? c.speed : c.walkSpeed) * c.pace * c._slow * (c.blocking ? 0.45 : 1), stopped = c.rooted > 0; this.asked = stopped ? 0 : top * c.wish.length()
     if (c.burst) { const b = c.burst; b.t += dt; const k = Math.pow(Math.max(0, 1 - b.t / b.total), 1 / Math.max(0.2, b.drag)) ; v.x = b.v.x * k; v.z = b.v.z * k; if (b.t >= b.total) c.burst = undefined }
     else {
@@ -169,7 +171,7 @@ export class WalkToday implements Rules {
   /** Through two steps, and how many feet came down: by the new cadence, not by the metres of today's footsteps. */ private phase = 0; private feet = 0
   /** Seconds he has held his guard up. */ private guard = 0; private edge: Hold | null = null; private readonly carry = new Vector3(); /** The landing that was foretold, and his speed on the next step if nothing changes his flight. */ private readonly lands = { t: 0, y: 0, speed: 0 }; private next = 0
   tell(q: Note) {
-    const c = this.c, m = c.mover, S = c.skills, s = c.pacing, on = m.grounded && !c.parent, dash = c.burst && c.burst === this.dashed ? c.burst : undefined; if (on || S.state || c.swimming) this.flight = ''
+    const c = this.c, m = c.mover, S = c.skills as SkillsToday, s = c.pacing, on = m.grounded && !c.parent, dash = c.burst && c.burst === this.dashed ? c.burst : undefined; if (on || S.state || c.swimming) this.flight = ''
     const name = !c.alive ? 'dead' : c.parent ? 'carried' : S.state ? NEW[S.state] : c.swimming ? 'swim' : dash ? this.rolls ? 'roll' : 'dash' : !on && (this.flight || m.air > 0.05) ? this.flight || 'fall' : c.crouching ? 'crouch' : 'go', move = moveNamed(name) ?? TODAY[name], walks = name === 'go' || name === 'crouch', where = stanceOf(move)
     if (name === this.name) this.since += STEP; else { this.name = name; this.since = 0; this.side = this.phase < 0.5 ? 0 : 1 }
     q.on = where === 'ground' && !on ? 'air' : where; q.going = on && walks && s > 0.25; q.tall = m.s.height / this.full; q.asked = c.parent || c._ice || !c.alive ? 0 : S.state || c._route ? s : this.asked

@@ -8,7 +8,7 @@ import type { Act, Stance } from './move'
 export const LAW: Record<Act, Partial<Record<Stance, readonly string[]>>> = {
   dash: { ground: ['dash'], air: ['dash'], hold: ['dash'] },
   jump: {
-    ground: ['sideflip', 'backflip', 'long', 'pound_jump', 'triple', 'double', 'spin_jump', 'vault', 'hop_down', 'jump'],
+    ground: ['through' /* a thin floor, in side views */, 'sideflip', 'backflip', 'long', 'pound_jump', 'triple', 'double', 'spin_jump', 'vault', 'hop_down', 'jump'],
     air: ['jump' /* a moment after the edge */, 'spin_jump', 'wall_kick', 'air_jump', 'glide'], hold: ['kick_off', 'pull_up', 'leap_off'],
     water: ['climb_out', 'leap_out', 'kick_up'], down: ['roll_out', 'spring_up'],
   },
@@ -18,7 +18,7 @@ export const LAW: Record<Act, Partial<Record<Stance, readonly string[]>>> = {
   attack: { ground: ['finish', 'charge', 'dash_cut', 'rising_cut', 'cut'], air: ['plunge', 'air_cut'] },
   // The world may start a move only if that is quicker than not doing it, or if the stick asks for it. All else it wants is a habit.
   world: {
-    ground: ['land_roll', 'land_hard', 'stumble', 'slip', 'hot_foot', 'hill_slide', 'burst' /* a shut door, at a sprint */, 'vault' /* sprinting at it */, 'ladder', 'push' /* a crate that he runs against */, 'squeeze', 'sidle', 'whirl', 'skid', 'go'],
+    ground: ['land_roll', 'land_hard', 'stumble', 'slip', 'hot_foot', 'hill_slide', 'burst' /* a shut door, at a sprint */, 'vault' /* sprinting at it */, 'ladder', 'rope', 'push' /* a crate that he runs against */, 'squeeze', 'sidle', 'whirl', 'skid', 'go'],
     air: ['stomp', 'pull_up' /* a low lip */, 'hang', 'toes', 'ladder', 'rope', 'pole', 'bars', 'high_bar', 'rail', 'zip', 'climb', 'wall_run', 'two_steps', 'bonk', 'wall_slide', 'whirl', 'fall'],
     hold: ['grip_slip'], water: ['dive_in', 'swim'],
   },
@@ -41,6 +41,7 @@ export type Word = keyof typeof WORDS
 /** Help that nobody notices. Seconds, metres and shares; with two numbers the first lets something begin and the second lets it end, so that nothing flickers. */
 export const HELP = {
   /** A press that comes too early still counts for so long. */ early: { dash: 0.12, jump: 0.13, roll: 0.15, crouch: 0.1, use: 0.3, attack: 0.22, world: 0 } as Record<Act, number>,
+  /** And one in the middle of a move that lets nothing in, a roll, a dash, a crash, for so long. */ patient: 0.35,
   /** A jump after the edge is gone. */ coyote: 0.1,
   /** The next jump of a chain after landing. */ chain: 0.2,
   /** A press at a wall before he touches it, and after he has left it. */ wall: [0.12, 0.13],

@@ -106,7 +106,7 @@ export class Entity {
   /** @internal previous step, for smooth drawing between steps */
   readonly _p0 = new Vector3(); readonly _q0 = new Quaternion(); _jump = true; _yaw: number | null = null
   /** @internal the colour the game gave it, share of its speed that cold and frost leave it, and whether it is frozen stiff */ _hue?: [Tint, number]; _slow = 1; _ice = false
-  private handlers = new Map<string, ((a: any, b: any) => void)[]>()
+  private handlers = new Map<string, ((a: any, b: any, c?: any) => void)[]>()
   /** @internal The game has said which way it looks at first. */ _turned = false
   /** @internal Its height came from the ground, so land that is made later lifts it. */ _rests = false
 
@@ -165,14 +165,14 @@ export class Entity {
 
   // ---- events ----
   /** Runs fn whenever the event happens to this entity. Returns a function that stops it. */
-  on(event: EntityEvent, fn: (a: any, b: any) => void) {
+  on(event: EntityEvent, fn: (a: any, b: any, c?: any) => void) {
     if (typeof fn !== 'function') fail(`${this.label}.on('${event}') was given no function.`, `Example: e.on('${event}', (info) => …).`)
     misheard(event, `${this.label}.on`); let l = this.handlers.get(event); if (!l) this.handlers.set(event, l = []); l.push(fn)
     return () => { const i = l!.indexOf(fn); if (i >= 0) l!.splice(i, 1) }
   }
-  emit(event: EntityEvent, a?: any) {
+  emit(event: EntityEvent, a?: any, b: any = this, c?: any) {
     const l = this.handlers.get(event)
-    if (l) for (const fn of [...l]) guard(`${this.label} on '${event}'`, () => fn(a, this))
+    if (l) for (const fn of [...l]) guard(`${this.label} on '${event}'`, () => fn(a, b, c))
     this.g._emit(event, this, a)
   }
   /** @internal */ _has(event: string) { return this.handlers.has(event) }

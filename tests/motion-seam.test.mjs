@@ -31,7 +31,7 @@ test('every name of the plan is known, whoever starts a move is asked for it by 
 })
 
 test('the cue tells the truth about today\'s rules: what he does, where a flight ends, which edge he holds, how steep it is', async () => {
-  const s = await lawn(`g.box({ pos: [0, 1.5, 12], size: [6, 3, 4] }); g.box({ pos: [20, 4, 3], size: [6, 8, 1] }); g.ramp({ pos: [40, 1.5, 6], size: [4, 3, 8] }); g.ladder({ at: [60, 0, 9.4], h: 4, rot: Math.PI }); g.box({ pos: [60, 2, 11], size: [4, 4, 3] })`, { hero: 'skills: true, jumps: 2, hp: 100' })
+  const s = await lawn(`g.box({ pos: [0, 1.5, 12], size: [6, 3, 4] }); g.box({ pos: [20, 4, 3], size: [6, 8, 1] }); g.ramp({ pos: [40, 1.5, 6], size: [4, 3, 8] }); g.ladder({ at: [60, 0, 9.4], h: 4, rot: Math.PI }); g.box({ pos: [60, 2, 11], size: [4, 4, 3] })`, { hero: 'skills: true, jumps: 2, hp: 100', tool: { motion: '' /* theirs, whatever MOTION says; motion-rules.test.mjs asks the new ones */ } })
   const r = await s.eval(async (g) => {
     const h = g.state.hero, V = h.pos.constructor, T = (n) => window.__geco.tick(n), log = [], bad = [], must = (ok, what) => { if (!ok) bad.push(what) }, put = async (x, y, z) => { h.skills.stop(); h.pos.set(x, y, z); h.vel.set(0, 0, 0); h._snap(); await T(1); must(h.cues.now.still, 'put there by hand'); await T(1); must(!h.cues.now.still, 'and then on his own') }
     const go = async (steps, x, z, press = [], hold = []) => { for (let i = 0; i < steps; i++) { g.player.input.set({ dir: { x, z }, hold, press: i ? [] : press }); await T(1); const q = h.cues.now; must(q.tick === g.clock.tick && h.cues.before.tick === q.tick - 1, 'one record for each step'); must(q.pos.x === h.pos.x && q.vel.y === h.vel.y && q.yaw === h.yaw, 'where he is'); 
