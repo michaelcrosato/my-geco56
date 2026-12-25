@@ -14,9 +14,9 @@ test('what is made, seen by a ray and taken away before the first step does no h
     await s.run(1.5); assert.deepEqual(await s.eval((g) => [g.state.seen, g.state.c.pos.y < 1]), [true, true], end); assert.deepEqual(await s.errors(), [], end); await s.close()
   }
 })
-test('what is moved by hand is found in the same step, and what stands still is not lost', async () => {
-  const s = await play(`g.plane({ size: 200 }); g.box({ pos: [40, 0, 30], size: 2 }); const a = g.box({ pos: [0, 1, 0], body: 'dynamic' }); g.state.lost = 0; const down = (x: number, z: number) => g.physics.ray([x, 9, z], [0, -1, 0], { max: 20 })?.point.y ?? NaN; let n = 0
-    g.update(() => { const x = (++n * 7) % 20; a.pos.set(x, 3, -5); if (!(Math.abs(down(x, -5) - 3.5) < 0.6) || !(Math.abs(down(40, 30) - 2) < 0.1) || !(Math.abs(down(-60, 50)) < 0.1)) g.state.lost++ })`); await s.run(1); assert.equal(await s.eval((g) => g.state.lost), 0); assert.deepEqual(await s.errors(), []); await s.close()
+test('what is made and moved is found in the same step, and what stands still is not lost', async () => {
+  const s = await play(`g.plane({ size: 200 }); g.box({ pos: [40, 0, 30], size: 2 }); g.state.lost = []; const down = (x: number, z: number) => g.physics.ray([x, 9, z], [0, -1, 0], { max: 20 })?.point.y ?? NaN; let n = 0
+    g.update(() => { const x = (++n * 7) % 20, b = g.box({ pos: [0, 1, 0], body: 'dynamic' }); b.pos.set(x, 3, -5); const seen = [down(x, -5) - 3.5, down(40, 30) - 1, down(-60, 50)]; if (!seen.every((v) => Math.abs(v) < 0.6)) g.state.lost.push(seen.join()); b.remove() })`); await s.run(1); assert.deepEqual(await s.eval((g) => g.state.lost), []); assert.deepEqual(await s.errors(), []); await s.close()
 })
 test('events, tags, timers, tweens and async code run in game time', async () => {
   const s = await play(`

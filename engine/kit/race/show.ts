@@ -13,7 +13,7 @@ const _a = new Vector3(), _b = new Vector3()
 /** A camera beside the road: metres along, how many before it, where. */ interface Cut { s: number; n: number; at: Vector3 }
 export class Show {
   /** Seconds since the race was called; the countdown comes when it is over. */ t = 0
-  private el?: HTMLElement; private shots: number[] = []; private photo?: { r: Racer; t: number; done: boolean }; private cut = new Map<Racer, Cut>()
+  private el?: HTMLElement; private shots: number[] = []; private faces: [HTMLElement, Racer][] = []; private photo?: { r: Racer; t: number; done: boolean }; private cut = new Map<Racer, Cut>()
   constructor(readonly race: Race) {}
   // ---- before the start ----
   begin() {
@@ -21,11 +21,12 @@ export class Show {
     // Worth seeing from the air: a jump or something to dodge first, then a place far from the start.
     const first = (T.ramps[0]?.s ?? (T.dodges[0]?.t ?? 0.3) * len) / len, away = (x: number) => Math.min(x, 1 - x); this.shots = [away(first) > 0.12 ? first : 0.32, 0.62]
     e.innerHTML = `<div class="ui-rc-title"><small>${esc(race.o.cup ? `${race.o.cup.o.name ?? 'Cup'} · Race ${race.o.cup.index + 1} of ${race.o.cup.o.races.length}` : 'Race')}</small><b>${esc(race.name)}</b><small>${T.closed ? `${race.laps} ${race.laps === 1 ? 'lap' : 'laps'}` : ''}</small></div><div class="ui-rc-line">${race.racers.map((r) => `<div class="${r.player ? 'ui-me' : ''}" style="--c:${esc(r.color)}"><i></i><span>${esc(r.name)}</span></div>`).join('')}</div>`
-    const cells = [...e.querySelectorAll('.ui-rc-line>div')]; race.racers.forEach((r, i) => race.face(cells[i].querySelector('i')!, r)); (g as any).filming = true; g.emit('filming', true)
+    const cells = [...e.querySelectorAll('.ui-rc-line>div')]; this.faces = race.racers.map((r, i) => [cells[i].querySelector('i')!, r]); (g as any).filming = true; g.emit('filming', true)
   }
   /** One step of the opening. True when it is over, or somebody has seen enough. */
   open(dt: number): boolean {
-    this.t += dt; if (this.t < INTRO && !(this.t > 0.6 && this.race.anyPress())) return false
+    // Faces are taken during the flight, one at a time: while the scene is built nobody can be drawn yet.
+    this.t += dt; if (this.t > 0.4) { const x = this.faces.shift(); if (x) this.race.face(...x) } if (this.t < INTRO && !(this.t > 0.6 && this.race.anyPress())) return false
     this.end(); return true
   }
   private views = 1

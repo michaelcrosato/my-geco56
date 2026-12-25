@@ -4,13 +4,14 @@ import { Box3, Euler, Object3D, Quaternion, Vector3 } from 'three'
 import type { Game, Plugin } from '../game'
 import { Entity, standing, type EntityOptions } from '../core/entity'
 import { check, fail, guard, warn } from '../core/errors'
-import { clamp, damp, toVec, wrapAngle, yawOf, type Place } from '../core/math'
+import { clamp, damp, smooth, toVec, wrapAngle, yawOf, type Place } from '../core/math'
 import { STEP } from '../core/time'
 import { FRAME_BYTES, Input, type InputSetOptions, type Player } from '../input/input'
 import { Body } from '../physics/physics'
 import { Sculpture } from '../render/sculpt'
 import { KINDS } from '../char/creature-kinds'
-import type { CameraMode, CameraOptions } from '../render/camera'
+import type { CameraMode, CameraOptions, CameraRig } from '../render/camera'
+import { GLOBALS } from '../gpu/globals'
 import type { Engine, EngineKind } from '../audio/engines'
 import type { TrackNear } from '../world/track'
 import { figure, lives, type Figure } from './figure'
@@ -104,7 +105,7 @@ export class Actor extends Entity {
   private rules?: ActorOptions['step']; private hands: Input; private rest: Input; private eased?: Input; private auto: boolean | 'touch'; private asked: ActorOptions
   private h = 0; private p = 0; private l = 0; private made = new Quaternion(); private body3 = new Object3D(); private mid = new Vector3()
   private own = new Vector3(); private sent = new Vector3(); private was = new Vector3(); private hand = [false, false, false]; private hit?: Entity; private calm = 0; private put = false
-  private power = 0; private spun = 1; private stuck = 0; private inside = 0; private yawWas = 0; private learns: boolean; private learnsTurn: boolean; private motor?: Engine; private seat = new Object3D(); private lost = false; private floor = NaN; private flown = 0; private trace?: Vehicle
+  private power = 0; private spun = 1; private stuck = 0; private inside = 0; private yawWas = 0; private learns: boolean; private learnsTurn: boolean; private motor?: Engine; private seat = new Object3D(); private lost = false; private floor = NaN; private flown = 0; private trace?: Vehicle; private thin = false
 
   constructor(g: Game, of: Figure, o: ActorOptions) {
     const { rot, ...rest } = o; super(g, standing(rest), new Object3D()); this.asked = o; this.rules = o.step; this._show = o.frame; this.n = { ...o.numbers }; for (const k in this.n) if (!Number.isFinite(this.n[k])) fail(`g.actor: numbers.${k} is ${this.n[k]}.`, 'Give each its value at the start: numbers: { charge: 0 }. Words and lists belong in data.')
@@ -122,6 +123,7 @@ export class Actor extends Entity {
     this.learns = o.speed === undefined; this.learnsTurn = o.turn === undefined; if (o.speed !== undefined && !(o.speed > 0)) fail(`g.actor: speed is ${o.speed}.`, 'Its top speed in metres per second, such as 25.'); const speed = o.speed ?? 12; this.tune = { speed, turn: o.turn ?? 1.4, accel: 2.5, brake: speed * 0.8, circle: 0, drift: 0, nitro: 0, boost: 0.35, charge: 0 }
     if (rot !== undefined) { this.setRot(rot); this._turned = true } this.turned(); this.yawWas = this.yaw; if (o.solid !== false && g.config.physics !== false) this.harden(o); this._snap()
     this.on('impact', (i: { other?: Entity }) => { this.hit = i.other }); actorsOf(g).push(this); this.input = this.rest
+    g.materials.paint(this._ob).there = 1 // its shaders know from the start how to be seen through
     if (o.rider !== undefined) { const r = figure(g, o.rider, 'g.actor rider', { pos: [this.pos.x, this.pos.y, this.pos.z], tall: clamp(this.half.z * 1.05, 0.7, 1.7) }); this.enter(r, false) }
     if (o.control) this.control(o.control, o.camera)
   }
@@ -280,6 +282,11 @@ export class Actor extends Entity {
     const kind = this.asked.sound; if (!kind || typeof this.g.audio?.engine !== 'function') return
     this.motor ??= this.g.audio.engine(kind, { at: this, volume: this.player ? 0.4 : 0.16, pitch: 0.95 + (this.id * 37 % 11) * 0.011 }); const i = this.input, load = !i ? 0 : clamp(Math.max(i.move.y, this.g.inputs.index.has('gas') ? i.value('gas') : 0)); this.motor.set(clamp(Math.abs(this.speed) / this.tune.speed, 0, 1.1), load)
   }
+  /** @internal Before each eye looks: whoever comes between a chase camera and its own craft is seen through, with all who sit on it. By night it has a little light of its own, more if it is the one that this eye follows. */
+  _seen(rig: CameraRig) {
+    const r = Math.max(this.half.x, this.half.z), k = rig.mode === 'chase' && rig.target !== this ? smooth(r + 0.8, r + 3.2, rig.three.position.distanceTo(this._ob.position)) : 1, { rider } = this, coat = this.g.materials.paint(this._ob)
+    coat.there = k; coat.fill = (1 - GLOBALS.gWhite.value) * (rig.target === this ? 0.2 : 0.08); if (rider && (k < 1 || this.thin)) this.g.materials.paint(rider._ob).there = k; this.thin = k < 1
+  }
   /** @internal */ _dispose() { this.motor?.stop(0.3); this.motor = undefined; const l = actorsOf(this.g), i = l.indexOf(this); if (i >= 0) l.splice(i, 1) }
 }
 const bytes = new Uint8Array(FRAME_BYTES), view = new DataView(bytes.buffer), lists = new WeakMap<Game, Actor[]>()
@@ -294,6 +301,7 @@ declare module '../game' {
 export const actorPlugin: Plugin = {
   name: 'actor', order: 6,
   install(g) { g.actor = (look, o = {}) => { if (look === undefined || look === null) fail('g.actor() needs something to look at first.', 'Example: g.actor(g.model((m) => { … }), { control: true, step(dt, input, me) { … } }).'); check(o, 'ActorOptions', 'g.actor'); return g._make(() => new Actor(g, look, o)) } },
+  sceneStart(g) { g.on('view', (rig: CameraRig) => { for (const a of actorsOf(g)) a._seen(rig) }) },
   sceneReady(g) { if (actorsOf(g).some((a) => !a.flies && !a.who)) (g as any)._wheelFx.ready() },
   postTick(g) { for (const a of actorsOf(g)) a._after() },
   frame(g, dt) { if (!g.paused) for (const a of actorsOf(g)) a._frame(dt) },

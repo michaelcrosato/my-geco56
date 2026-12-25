@@ -1,12 +1,12 @@
 // What marks the gates of a course: buoys on water, poles with cloth on land, rings in the air, or a model of the game's own on both sides. The next one shines and has
 // a curtain of light between its posts; one that somebody here went through flashes green, one left out red. Only looks: the rules know nothing of it.
-import { Box3, Color, type BufferGeometry, InstancedMesh, Matrix4, Mesh, Object3D, PlaneGeometry, Quaternion, Vector3 } from 'three'
+import { Box3, Color, type BufferGeometry, CustomBlending, InstancedMesh, Matrix4, Mesh, Object3D, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, Quaternion, Vector3 } from 'three'
 import { fail, pickNamed } from '../../core/errors'
 import { clamp, damp, smooth } from '../../core/math'
 import { Shader } from '../../gpu/shader'
 import type { Lamp } from '../../render/renderer'
 import { Sculpture } from '../../render/sculpt'
-import { egg, lathe, LIGHT, tube, type P3 } from '../garage/bodyshop'
+import { egg, lathe, tube, type P3 } from '../garage/bodyshop'
 import type { Course, Gate } from './course'
 import type { Race, Racer } from './race'
 
@@ -27,6 +27,7 @@ export class Posts {
   constructor(readonly race: Race, readonly course: Course, look?: GateLook) {
     const { g } = race, F = course.furniture; this.root.name = 'gates'; course.root.add(this.root); this.kind = typeof look === 'string' ? look : course.ground === 'water' ? 'buoys' : course.ground === 'air' ? 'rings' : 'poles'; if (look === false) return
     for (const r of race.racers) if (r.player?.local) { const mesh = new Mesh(VEIL, veil()); mesh.renderOrder = 7; mesh.frustumCulled = mesh.visible = false; mesh.userData.noCollide = true; mesh.name = 'gate light'; this.root.add(mesh); this.veils.set(r, { mesh, k: 0 }) }
+    void g.render.pipeline.foresee([...this.veils.values()].map((v) => v.mesh), g.camera.three)
     if (typeof look === 'string') pickNamed(KINDS, look, 'look of a gate', 'g.race → posts'); else if (look && !(look instanceof Sculpture) && !(look as Object3D).isObject3D) fail(`g.race: posts is ${JSON.stringify(look)}.`, "Use 'buoys', 'poles', 'rings', a model of your own (posts: g.model((m) => { … })), or false when the game shows its gates itself.")
     const own = look && typeof look === 'object' ? look : undefined, ring = !own && this.kind === 'rings', top = own ? this.tall(own) : 0; this.high = own ? [[0, top + 0.18, 0]] : ring ? Array.from({ length: 18 }, (_, i) => { const a = i / 18 * Math.PI * 2; return [Math.cos(a) * 0.93, Math.sin(a) * 0.93, 0] as P3 }) : [[0, this.kind === 'buoys' ? 3.72 : 4.02, 0]]
     let first = 0; const add = (gate: Gate, at: Vector3, yaw: number, size = 1) => { const p: Post = { gate, at, yaw, size, lean: new Vector3(), swing: new Vector3(), first, lamps: this.high.length }; first += p.lamps; if (own) { p.own = own instanceof Sculpture ? own.copy() : own.clone(true); this.root.add(p.own) } this.posts.push(p) }
@@ -34,7 +35,7 @@ export class Posts {
     const many = (geo: BufferGeometry, n: number, mat: 'paint' | 'flag', shadow: boolean) => { const m = new InstancedMesh(geo, F.mat(mat), n); m.castShadow = shadow; m.receiveShadow = shadow; m.frustumCulled = false; m.userData.noCollide = true; m.name = 'gates'; for (let i = 0; i < n; i++) m.setColorAt(i, this.tint.set('#ffffff')); this.root.add(m); return m }
     const pair = PAIRS[course.styleName === 'snow' ? 'snow' : course.ground], start = !ring && course.width <= 34, last = course.closed ? 0 : course.gates.length - 1
     if (!own) { this.body = many(ring ? this.ring() : this.kind === 'buoys' ? this.buoy() : this.pole(), this.posts.length, this.kind === 'poles' ? 'flag' : 'paint', true); this.posts.forEach((p, i) => this.body!.setColorAt(i, this.tint.set(p.gate.i === 0 || p.gate.i === last ? '#f6f6f2' : pair[p.gate.i % 2]))) }
-    this.lamps = many(F.shape((s) => s.put(egg(1, 1, 1, { seg: 12 }), { c: '#ffffff', r: 0.25, g: 3.2, slot: 5 })), first + (start ? 3 : 0), 'paint', false)
+    this.lamps = many(F.shape((s) => s.put(egg(1, 1, 1, { seg: 22 }), { c: '#ffffff', r: 0.25, g: 3.2, slot: 5 })), first + (start ? 3 : 0), 'paint', false)
     // An arch over the start, and over the finish where that lies elsewhere. The lamps of the countdown hang in it.
     if (start) for (const i of new Set([0, last])) { const q = course.gates[i]; F.one(F.arch(q.width), { x: q.pos.x, y: course.ground === 'ground' ? g.groundAt(q.pos.x, q.pos.z) - 0.05 : q.pos.y - 0.2, z: q.pos.z, yaw: q.yaw }); if (!i) for (let k = 0; k < 3; k++) { const p = q.pos.clone().addScaledVector(q.right, (k - 1) * 0.85).addScaledVector(q.dir, -0.2); p.y += 4.75; this.lamps.setMatrixAt(first + k, _m.compose(p, _q.identity(), _s.set(0.2, 0.2, 0.09))) } }
     this.first = first; g.onEnd(() => { this.body?.geometry.dispose(); this.lamps?.geometry.dispose(); for (const v of this.veils.values()) (v.mesh.material as Shader).dispose(); VEIL.dispose() })
@@ -91,21 +92,20 @@ export class Posts {
   private veil(r: Racer, v: Veil, dt: number) {
     const q = r.gate, { g } = this.race, { mesh } = v; if (!q) { mesh.visible = false; return }
     const ring = this.course.ground === 'air', far = r.vehicle._ob.position.distanceTo(q.pos); if (v.gate !== q) { v.gate = q; v.k = 0; mesh.position.copy(q.pos); mesh.rotation.y = q.yaw; mesh.scale.set(ring ? q.width * 0.93 : q.width + 0.5, ring ? q.width * 0.93 : 4.4, 1); if (ring) mesh.position.y -= q.width * 0.465; else if (this.course.ground === 'ground') mesh.position.y = g.groundAt(q.pos.x, q.pos.z) - 0.1 }
-    v.k = damp(v.k, this.race.state === 'grid' ? 0 : smooth(4, 26, far), 5, dt); const u = (mesh.material as Shader).uniforms; u.power.value = v.k * (0.42 + 0.3 * (1 - g.sky.now.dark)); u.round.value = ring ? 1 : 0; mesh.visible = v.k > 0.01
+    v.k = damp(v.k, this.race.state === 'grid' ? 0 : smooth(4, 26, far), 5, dt); const u = (mesh.material as Shader).uniforms; u.power.value = v.k; u.round.value = ring ? 1 : 0; mesh.visible = v.k > 0.01
     if (g.sky.now.dark > 0.45) { v.light ??= g.light({ color: NEXT, power: 2.2, range: 26 }); v.light.pos.copy(q.pos); v.light.pos.y += ring ? 0 : 3.4 } else if (v.light) { v.light.remove(); v.light = undefined }
   }
 }
 const _m = new Matrix4(), _q = new Quaternion(), _r = new Quaternion(), _p = new Vector3(), _v = new Vector3(), _s = new Vector3(), VEIL = new PlaneGeometry(1, 1).translate(0, 0.5, 0)
-/** Bright at the foot and at the sides, with arrows that rise through it: here one goes through. */
-const veil = () => new Shader({ name: 'gate', ...LIGHT, side: 2, uniforms: { color: { value: new Color(NEXT) }, power: { value: 0 }, round: { value: 0 } }, code: /* wgsl */`
+/** A sheet of light, strongest at its foot and its sides, with arrows that rise through it: here one goes through. By night it only shines, on bright snow it covers a little of what is behind. */
+const veil = () => new Shader({ name: 'gate', transparent: true, depthWrite: false, side: 2, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor, uniforms: { color: { value: new Color(NEXT) }, power: { value: 0 }, round: { value: 0 } }, code: /* wgsl */`
 #include object, air
 struct In { position: vec3f, uv: vec2f, slot: u32 }
 struct Vary { q: vec2f, at: vec3f }
 @vertex fn corner(in: In) -> Vary { let o = thing(in.slot); var v: Vary; v.q = in.uv; v.at = place(o, in.position); v.clip = g.viewProj * vec4f(v.at, 1); return v; }
 @fragment fn paint(v: Vary) -> @location(0) vec4f {
-  let x = abs(v.q.x - 0.5) * 2.0; let up = 1.0 - v.q.y; let e = fwidth(v.q) + 1e-4;
-  let c = (v.q - 0.5) * 2.0; let d = length(c); let disc = smoothstep(1.0, 0.97, d) * (0.1 + 0.5 * pow(d, 5.0));
-  let rise = fract(up * 2.2 + x * 1.3 - g.time * 0.55); let arrow = smoothstep(0.0, 0.05, rise) * smoothstep(0.24, 0.17, rise) * smoothstep(0.62, 0.3, x);
-  let sheet = pow(up, 2.0) * (0.24 + 0.5 * pow(x, 6.0)) + arrow * up * 0.4 + smoothstep(e.y * 1.5 + 0.02, 0.0, v.q.y) * 0.8;
-  return vec4f(m.color * mix(sheet, disc, m.round) * m.power * (1.0 - airAmount(v.at, g.eye)), 1);
+  let x = abs(v.q.x - 0.5) * 2.0; let up = 1.0 - v.q.y; let c = (v.q - 0.5) * 2.0; let d = length(c);
+  let rise = fract(v.q.y * 2.2 + x * 0.75 - g.time * 0.7); let arrow = smoothstep(0.0, 0.05, rise) * smoothstep(0.26, 0.19, rise) * smoothstep(0.6, 0.35, x);
+  let sheet = pow(up, 1.6) * (0.3 + 0.35 * pow(x, 5.0)) + arrow * (0.25 + 0.5 * up) + smoothstep(0.05, 0.0, v.q.y) * 0.5; let disc = smoothstep(1.0, 0.97, d) * (0.08 + 0.55 * pow(d, 6.0));
+  let a = clamp(mix(sheet, disc, m.round), 0.0, 1.0) * m.power * (1.0 - airAmount(v.at, g.eye)); return vec4f(m.color * a * 1.15, a * 0.75);
 }` })
