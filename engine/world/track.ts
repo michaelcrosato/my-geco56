@@ -176,7 +176,7 @@ export class Track {
   /** What it is called, by its style. */ get title() { return titleOf(this.styleName) }
   /** Everything drawn beside the road. */ readonly furniture: Furniture
   private lamps: MeshStandardMaterial[] = []; private turning: Object3D[] = []; private raised: Float64Array; private verge: Float64Array; private walls: [Uint8Array, Uint8Array]
-  private land: boolean; private hole: Uint8Array; private pits: number[][] = []; private latches: Latch[] = []; private kept: { x: number; z: number; r: number }[] = []; /** @internal builds what stands beside the road, once the scene is there: it keeps off whatever the game has placed */ dress?: () => void
+  private land: boolean; private hole: Uint8Array; private pits: number[][] = []; private latches: Latch[] = []; private kept: { x: number; z: number; r: number }[] = []; private plan?: [amount: number, base: number, air: boolean]
 
   constructor(readonly g: Game, o: TrackOptions) {
     const name = this.styleName = o.style ?? 'asphalt', S = this.style = pickNamed(STYLES, name, 'track style', 'g.track'), width = this.width = o.width ?? 13, seed = o.seed ?? g.seed, closed = this.closed = o.closed !== false
@@ -217,7 +217,7 @@ export class Track {
     for (const z of o.zones ?? []) this.zone(check(z, 'PatchOptions', 'g.track → zones'))
     if (width <= 20) for (const t of this.straights(o.tunnels ?? (closed && this.length > 600 && (o.scenery ?? 1) > 0 && S.pattern !== 'planks' ? 1 : 0), 34, [0, ...this.ramps.flatMap((r) => [r.s - 46, r.s - 14, r.s + 22]), ...this.cuts.flatMap((c) => [c.from * this.length, c.to * this.length]), ...this.gaps.map((q) => q.s)], 40)) this.cover(Math.floor(t * n))
     for (const f of o.free ?? []) { check(f, 'FreeOptions', 'g.track → free'); if (f.t === undefined && f.at === undefined) fail('g.track → free: one place has neither t nor at.', 'Say where: { t: 0.3, side: 24, r: 12 } or { at: [40, 12], r: 12 }.'); if (!(f.r > 0)) fail(`g.track → free: r is ${f.r}.`, 'Metres around the place, such as 12.'); const p = f.at !== undefined ? toVec(f.at, new Vector3(), undefined, 'g.track → free') : this.at(f.t!, f.side ?? 0).pos; this.free(p.x, p.z, f.r) }
-    if ((o.scenery ?? 1) > 0) this.dress = () => { this.dress = undefined; this.giveWay(); this.decorate(o.scenery ?? 1, base, air) }
+    if ((o.scenery ?? 1) > 0) this.plan = [o.scenery ?? 1, base, air]
     this.root.add(this.furniture.root); g.scene.add(this.root); g.onEnd(() => scrap(this.root))
   }
 
@@ -248,6 +248,7 @@ export class Track {
   gapAt(s: number, by = 0) { return this.gaps.find((q) => { let d = s - q.s; if (this.closed && d < -by) d += this.length; return d >= -by && d <= q.l + by }) }
   /** The same place along the track, or, where the road is missing, the first one behind the gap. */
   footing(t: number) { const q = this.gaps.length ? this.gapAt((this.closed ? t - Math.floor(t) : clamp(t)) * this.length, 3) : undefined; if (!q) return t; const to = (q.s + q.l + 5) / this.length; return this.closed ? to - Math.floor(to) : Math.min(1, to) }
+  /** @internal Builds what stands beside the road, once the scene is there: it keeps off whatever the game has placed. */ dress() { const p = this.plan; if (!p) return; this.plan = undefined; this.giveWay(); this.decorate(...p) }
   /** @internal once a step: what opens and shuts by a rule of the game */ tick(dt: number) { for (const l of this.latches) l.tick(dt) }
   /** @internal */ frame() { for (const l of this.latches) l.frame() }
   /** Starting place number i, from 0 at the front. */
@@ -287,7 +288,7 @@ export class Track {
   private latch(way: Way, rule: (() => boolean) | undefined, o: ConstructorParameters<typeof Latch>[2]) { if (!rule) return; if (typeof rule !== 'function') fail(`g.track: open is ${JSON.stringify(rule)}.`, 'A function that is asked on every step: open: () => g.state.low.'); way.rule = true; guard('open', () => { way.open = !!rule() }); this.latches.push(new Latch(way, rule, o)) }
   private free(x: number, z: number, r: number) { this.kept.push({ x, z, r }); landOf(this.g)?.clear?.([x, z], r) }
   /** The scenery keeps off what the game has put beside its road. */
-  private giveWay() { const box = new Box3(), size = new Vector3(); for (const e of this.g.entities) { if (e.is('vehicle') || e.parent || e.data?.$zone) continue; box.setFromObject(e._ob); let r = (e as any).radius ?? 1; if (!box.isEmpty()) { box.getSize(size); r = Math.max(size.x, size.z) / 2 } if (r > 60) continue; const n = this.nearest(e.pos); if (n.dist > r * 0.5) this.kept.push({ x: e.pos.x, z: e.pos.z, r: r + 1.5 }) } }
+  private giveWay() { const box = new Box3(), size = new Vector3(); for (const e of this.g.entities) { if (e.is('vehicle') || e.parent || e.data?.$zone) continue; box.setFromObject(e._true()); let r = (e as any).radius ?? 1; if (!box.isEmpty()) { box.getSize(size); r = Math.max(size.x, size.z) / 2 } if (r > 60) continue; const n = this.nearest(e.pos); if (n.dist > r * 0.5) this.kept.push({ x: e.pos.x, z: e.pos.z, r: r + 1.5 }) } }
   /** Presses the road into the world's terrain, and clears the plants out of its way. */
   private carve(L: Line, lift: Float64Array, soft: boolean) {
     const w = landOf(this.g), t = w?.terrain; if (!t?.along || !t.h) { if (!soft) warn('g.track(): the landscape cannot be shaped, so the road lies on top of it.', 'Give the points heights, [x, y, z], or use g.world() for the ground.'); return }

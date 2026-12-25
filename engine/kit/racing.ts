@@ -52,8 +52,8 @@ export const racingPlugin: Plugin = {
     installCeremony(g)
   },
   sceneStart(g) { races.set(g, []); loose.set(g, new Map()); const c = cups.get(g)!; c.drawn = 0; c.from = c.now; c.now = g.sceneName },
-  sceneReady(g) { trackOf(g)?.dress?.() },
-  tick(g, dt) { const t = trackOf(g); if (t) { t.dress?.(); t.tick(dt) } for (const r of races.get(g) ?? []) r.tick(dt); for (const x of loose.get(g)?.values() ?? []) x.tick(dt) },
+  sceneReady(g) { trackOf(g)?.dress() },
+  tick(g, dt) { const t = trackOf(g); if (t) { t.dress(); t.tick(dt) } for (const r of races.get(g) ?? []) r.tick(dt); for (const x of loose.get(g)?.values() ?? []) x.tick(dt) },
   frame(g, dt) {
     trackOf(g)?.frame()
     const c = cups.get(g)!, e = c.cup?.cover; if (e && ++c.drawn > 2) { c.cup!.cover = undefined; e.classList.add('ui-out'); setTimeout(() => e.remove(), 450) }
