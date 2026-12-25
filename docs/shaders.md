@@ -1,5 +1,5 @@
 # Shaders and pictures from code
-> The engine draws with WebGPU, so shaders are WGSL. Browsers without it get the same shaders through WebGL2 by themselves. Rather change a ready material than write one.
+> The engine draws with WebGPU, so shaders are WGSL. Browsers without it get the same ones through WebGL2. Rather change a ready material than write one.
 
 ```ts
 import { game, THREE, hook, Shader } from 'geco'
@@ -34,7 +34,7 @@ struct Vary { at: vec3f, n: vec3f }
 - **Switches**: `flags: { STEPS: 8, FINE: 1 }` gives `$STEPS` in the text and lines `#if FINE` … `#else` … `#endif`.
 
 ## Places of a hook
-Each piece is some lines that may use these names.
+Each piece is lines that may use these names.
 
 | Piece | For |
 |---|---|
@@ -45,7 +45,7 @@ Each piece is some lines that may use these names.
 | `vary`, `attrs`, `defs` | `'heat: f32'` handed from corners to pixels as `v.heat`; an attribute read as `in.heat`; functions |
 | `holes` | lines that set `s.alpha` for shadows, with `flags: { CUTS: 1 }` |
 
-Several hooks on one material add up. Materials that share a hook object share its shader. Long shaders may be files: `import glow from './glow.wgsl'`.
+Hooks on one material add up; materials that share a hook share its shader. Long ones may be files: `import glow from './glow.wgsl'`.
 
 ## Library: `#include a, b`
 `maths` wrap (GLSL's mod), lum, turn, dots · `noise` hash21, noise2, noise3, fbm2(p, layers), fbm3 · `object` thing, place, aim, face · `air` airAt, airAmount, through(color, at) · `open` openAt (0 under a roof), cloudAt · `wind` windAt, pushAt · `sun` sunPlain(at, depth) · `lamps` lampCount, lampAt, lampLight · `shade` ambient(n), mirror(dir, rough) · `mirrors` mirrored(at, view, n, n, rough, 1, px): light, share · `behind` behindColor(uv), behindDepth(uv), screenUv(v.clip), behindPlace(v.clip, v.at) (the place seen behind this pixel), standsOut(v.clip, v.at, up) (how many metres it stands above a mark on the ground).
@@ -53,7 +53,7 @@ Several hooks on one material add up. Materials that share a hook object share i
 ## Coming from GLSL
 - `let` stays, `var` changes. `select(no, yes, condition)` for `? :`. `atan2(y, x)`, `inverseSqrt`, `dpdx`. Fractions need a point: `2.0 * x`, `f32(i)`.
 - No writing to several letters at once: `p = vec3f(q, p.z)`. `&&` with `||` wants brackets.
-- `textureSample` only in pixels and outside of branches; elsewhere `textureSampleLevel(t, tS, uv, 0)`.
+- `textureSample` only in pixels, outside branches; elsewhere `textureSampleLevel(t, tS, uv, 0)`.
 - `target`, `from`, `move`, `self`, `use`, `final` … are taken as names.
 - y on the screen and `uv` run from the top.
 
