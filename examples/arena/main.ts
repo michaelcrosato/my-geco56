@@ -1,17 +1,18 @@
 // Three arenas for one to four people and computer players: a cake that gives way under every step, a music box whose arms sweep round, an ice floe under fire.
 // The match mends the floor for every round, says who or what sent somebody home and gives those who are out a cloud. Computer players know what holds and what is coming.
-import { game, type Floor, type FloorOptions, type PerilKind, type PerilOptions, type SkyTime } from 'geco'
+import { game, t, type Floor, type FloorOptions, type PerilKind, type PerilOptions, type SkyTime } from 'geco'
 
 const KINDS = ['panda', 'pig', 'penguin', 'frog'] as const
 /** The last danger of each joins in when an arena comes round for the second time. */
 const ARENAS: { name: string; text: string; time: SkyTime; floor: FloorOptions; dangers: [PerilKind, PerilOptions?][] }[] = [
-  { name: 'The Wedding Cake', text: 'Every step takes a bite', time: 'afternoon', floor: { at: [0, 13, 0], r: 7.5, style: 'cake', pieces: 1.7, layers: 3, gap: 4.4, crumble: { after: 1.1 } }, dangers: [['spinner', { starts: 4 }]] },
-  { name: 'The Music Box', text: 'Jump over the arms: [jump]', time: 'night', floor: { at: [0, 5, 0], r: 9, shape: 'slices', pieces: 2.3, spin: 0.22, crumble: { every: 4 } }, dangers: [['sweeper', { arms: 2, speed: 0.8, high: 2.8, flips: 11 }], ['laser', { starts: 15 }]] },
-  { name: 'The Last Floe', text: 'It tips, and it cracks', time: 'dawn', floor: { at: [0, 4, 0], r: 9, style: 'ice', pieces: 1.9, grip: 0.45, lean: 0.1, crumble: { wear: 7 } }, dangers: [['cannon', { rot: 2.4, starts: 4 }], ['hammer', { starts: 12 }], ['fan', { rot: -1.2, starts: 6 }]] },
+  { name: t`The Wedding Cake`, text: 'Every step takes a bite', time: 'afternoon', floor: { at: [0, 13, 0], r: 7.5, style: 'cake', pieces: 1.7, layers: 3, gap: 4.4, crumble: { after: 1.1 } }, dangers: [['spinner', { starts: 4 }]] },
+  { name: t`The Music Box`, text: 'Jump over the arms: [jump]', time: 'night', floor: { at: [0, 5, 0], r: 9, shape: 'slices', pieces: 2.3, spin: 0.22, crumble: { every: 4 } }, dangers: [['sweeper', { arms: 2, speed: 0.8, high: 2.8, flips: 11 }], ['laser', { starts: 15 }]] },
+  { name: t`The Last Floe`, text: 'It tips, and it cracks', time: 'dawn', floor: { at: [0, 4, 0], r: 9, style: 'ice', pieces: 1.9, grip: 0.45, lean: 0.1, crumble: { wear: 7 } }, dangers: [['cannon', { rot: 2.4, starts: 4 }], ['hammer', { starts: 12 }], ['fan', { rot: -1.2, starts: 6 }]] },
 ]
 
 game({
   title: 'Crumble', tagline: 'Four friends, one cake', look: 'candy',
+  brief: 'A cheerful party game for all ages. Four animals shove each other off floors that fall apart: a wedding cake, a music box, an ice floe. Short words, as a friend beside you on the sofa would say them.',
   controls: { dash: { label: 'Shove', touch: 'big' }, jump: true },
   players: { min: 1, max: 4, bots: true, online: true },
   page: { about: 'Up to four animals shove each other off arenas that fall apart under them. The last one standing takes the round.', icon: 'cake', color: '#e0709a' },
@@ -43,6 +44,6 @@ game({
       },
     })
     // Now and then a sweet lands where the floor will hold. Whoever eats it grows: hard to shove for a while, but heavy on thin ground.
-    g.every(8, () => { if (match.running) g.pickup({ shape: 'heart', scale: 1.5, pos: floor.random(), life: 7, get: (who) => { who.power('Big', { seconds: 6, icon: 'heart', color: '#ff7fa8', start: (who) => who.resize(who.height * 1.5), end: (who) => who.alive && who.resize(who.height / 1.5) }) } }) })
+    g.every(8, () => { if (match.running) g.pickup({ shape: 'heart', scale: 1.5, pos: floor.random(), life: 7, get: (who) => { who.power(t`Big` /* for some seconds the animal is larger and heavier */, { seconds: 6, icon: 'heart', color: '#ff7fa8', start: (who) => who.resize(who.height * 1.5), end: (who) => who.alive && who.resize(who.height / 1.5) }) } }) })
   },
 })

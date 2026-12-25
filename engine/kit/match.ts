@@ -134,7 +134,7 @@ export class Match {
   }
   /** Off the floor: out, or back to the start where only points count. */
   private fell(p: Player) {
-    const e = p.entity as any, { g, o } = this; if (o.still !== false) { if (this.arena.ring > 1e6 && this.guests?.save(p)) { this.rescue(p, e); return } if (e.pos.y < this.arena.at.y - 1) g.fx?.('vanish', e.pos, { scale: 1.2 }); e.die(); return }
+    const e = p.entity as any, { g, o } = this; if (o.still !== false) { if (this.arena.ring > 1e6 && (!g.challenge || g.challenge.round) /* a challenge has no second chance */ && this.guests?.save(p)) { this.rescue(p, e); return } if (e.pos.y < this.arena.at.y - 1) g.fx?.('vanish', e.pos, { scale: 1.2 }); e.die(); return }
     const at = this.spots.get(p); if (at) { const to = this.back(e, at, 1); e.teleport ? e.teleport(to) : e.pos.copy(to); e.vel.set(0, 0, 0); e._snap(); e.safe = Math.max(e.safe, 1.5); g.fx?.('appear', e.pos) }
     const by = this.arena.culprit(p); this.g.emit('fell', p, by)
   }
