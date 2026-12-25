@@ -137,8 +137,8 @@ export class Dress {
   }
   /** The shaders for one kind of wearer. */
   program(w: Wearer, way: Way, samples: number): Program {
-    const { gpu } = this, key = `${w.key}|${way === 'shadow' ? 's' : (samples > 1 ? 'm' : '') + (gpu.soft ? 'f' : '')}`; let p = this.programs.get(key); if (p) return p
-    const m = this.m as any, common = way === 'shadow' ? undefined : this.common, where = `The shader of "${m.name || m.type}"`, f: Flags = { ...w.flags, ...this.flags, ...common?.flags, GL: gpu.card.kind === 'webgl2', SOFT: gpu.soft && gpu.card.kind !== 'webgl2', UP: '-1.0', SHADOW: way === 'shadow', FINE: samples > 1 }
+    const { gpu } = this, key = `${w.key}|${way === 'shadow' ? 's' : (samples > 1 ? 'm' : 'o') + gpu.turned}`; let p = this.programs.get(key); if (p) return p
+    const m = this.m as any, common = way === 'shadow' ? undefined : this.common, where = `The shader of "${m.name || m.type}"`, f: Flags = { ...w.flags, ...this.flags, ...common?.flags, GL: gpu.card.kind === 'webgl2', ...gpu.turns, SOFT: gpu.turns.SOFT && gpu.card.kind !== 'webgl2', UP: '-1.0', SHADOW: way === 'shadow', FINE: samples > 1 }
     if (!this.own) { const a2c = m.alphaToCoverage && (samples > 1 || way === 'shadow'); f.A2C = a2c; f.CUT = !a2c && (m.alphaTest > 0 || m.alphaToCoverage); if (!w.flags.COLOR || !(m.vertexColors || f.COLORS)) f.COLOR = 0; if (!f.MAP && !f.ALPHAMAP && !f.CUTS) f.CUT = f.A2C = 0; if (!w.flags.SWAY) f.WIND = 0; if (w.flags.SKIN && f.PEOPLE === undefined) f.PEOPLE = 1; const [snow, wet, flat] = f.PEOPLE ? ['0.65', '0.7', '0.5'] : f.WIND ? ['0.72', '0.35', '0.0'] : ['1.0', '1.0', '0.0']; f.KEEP_SNOW ??= snow; f.KEEP_WET ??= wet; f.KEEP_FLAT ??= flat }
     let code = this.own ? apart({ code: m.code as string }, new Set(lent(m.code)), '_own').code : SURFACE
     if (!this.own) {
