@@ -28716,6 +28716,11 @@
      "optional": true,
      "doc": "A move the body makes while it is aimed or wound up: 'cast_loop', 'bow_aim'. Default: people bend their knees and clench their fists, creatures that wind up crouch and tremble. false: nothing."
     },
+    "ahead": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "In one world with others over the internet: run does no more than move who, as a dash or a leap does, so that whoever plays may see it at once (docs: 52in1)."
+    },
     "bot": {
      "type": "false | ((me: any, foes: Entity[]) => boolean | number | Place)",
      "optional": true,

@@ -5,6 +5,7 @@ import { Vector3 } from 'three'
 import type { Game } from '../../game'
 import { Character } from '../../char/character'
 import { gearOf } from '../../char/skills'
+import { casterOf, type Caster } from '../../kit/ability'
 import { unnumbered, type Entity } from '../../core/entity'
 import { angleTo } from '../../core/math'
 import { STEP } from '../../core/time'
@@ -30,7 +31,7 @@ const REST = 4, LONG = 60, SLICE = 10, FADE = 10
 /** So many steps after something was shown the world may still come to it; and in so many seconds a shot gets from where the hero is seen to its own way. */
 const LATE = 20, AWAY = 0.35
 /** What tells of a hero's step, and what reaches beyond the hero. */
-const SHOWS = ['sfx', 'fx', 'trail', 'shake', 'flash', 'rush', 'decal'] as const, REACHES = ['hitstop', 'slowmo', 'explode', 'shockwave', 'telegraph', '_strikes'] as const
+const SHOWS = ['sfx', 'fx', 'trail', 'shake', 'flash', 'rush', 'decal'] as const, REACHES = ['hitstop', 'slowmo', 'explode', 'shockwave', 'telegraph', 'shove', '_strikes', '_lag'] as const
 const _d = new Vector3(), _v = new Vector3()
 /** Takes every call and every question, and nothing comes of it. */
 const NOTHING: any = new Proxy(() => NOTHING, { get: (_, k) => k === 'then' || typeof k === 'symbol' ? undefined : NOTHING, set: () => true })
@@ -47,12 +48,12 @@ function placeOf(e: Hero): Place {
 export class Ahead {
   /** How it goes, for ./geco hub: inputs that are under way, how often it began again or was moved along, and the metres it was off at most. */ readonly stats = { ahead: 0, steps: 0, again: 0, nudged: 0, most: 0 }
   private e?: Hero; private mem?: Memory; /** The hero in the world, as far as the buttons have brought it, and a new beginning on its way there. */ private sure?: Page[]; private then?: Page[]; private anew?: { from: Page[]; seq: number; way: [Step, Place][] }; private steps: Step[] = []; private last?: Step; private begun = -99; /** What is left of the last correction. */ private readonly off = new Vector3()
-  private habit = new Habit(); private on = false; private drawing = false; private real?: Body; private hollow?: Body; /** How a loose hero turns. */ private readonly turn = new Vector3(); private after?: (dt: number) => void; private away?: () => void; private told: Step[] = []; private used = 0; /** Characters near by: two of them do not stand inside each other. */ private others: Character[] = []; /** Number of the last thing that was there. */ private newest = 0
+  private habit = new Habit(); private on = false; private drawing = false; private real?: Body; private hollow?: Body; /** How a loose hero turns. */ private readonly turn = new Vector3(); private after?: (dt: number) => void; private away?: () => void; private told: Step[] = []; private used = 0; /** Characters near by: two of them do not stand inside each other. */ private others: Character[] = []; /** What the buttons of its abilities do. */ private caster?: Caster; /** Number of the last thing that was there. */ private newest = 0
   constructor(readonly g: Game) {
-    const step = g._step.bind(g), fight = g._fight, arms = g._arms, frame = g._frame.bind(g); g._step = (e, dt) => this.once(e, () => step(e, dt)); g._fight = (e, dt) => this.once(e, () => fight(e, dt)); g._arms = (p, c, dt) => this.once(c, () => arms(p, c, dt)); g._frame = (dt, alpha, draw) => this.show(dt, () => frame(dt, alpha, draw))
+    const step = g._step.bind(g), casts = g._casts, fight = g._fight, arms = g._arms, frame = g._frame.bind(g); g._casts = (c, dt) => this.once(c.who, () => casts(c, dt)); g._step = (e, dt) => this.once(e, () => step(e, dt)); g._fight = (e, dt) => this.once(e, () => fight(e, dt)); g._arms = (p, c, dt) => this.once(c, () => arms(p, c, dt)); g._frame = (dt, alpha, draw) => this.show(dt, () => frame(dt, alpha, draw))
   }
   /** The world comes later to what was seen and heard already: there the hero's steps are silent, but for what nobody has foreseen and for what the game itself makes of them. */
-  private once(e: Entity, fn: () => void) {
+  private once(e: Entity | undefined, fn: () => void) {
     const { g } = this; if (e !== this.e || !this.then || g._alone) { fn(); return } let loud = mute(g, SHOWS)
     g._echo = (event, who, shows, run) => { if (shows && who === e && this.told.some((s) => Math.abs(s.seq - this.used) < LATE && s.told!.has(event))) return; loud(); try { run() } finally { loud = mute(g, SHOWS) } }; try { fn() } finally { loud(); g._echo = undefined }
   }
@@ -63,7 +64,7 @@ export class Ahead {
   /** Somebody else is the hero now. */
   private meet(e?: Hero) {
     this.away?.(); this.e = e; this.sure = this.then = this.anew = this.last = this.mem = this.hollow = this.away = undefined; this.off.set(0, 0, 0); this.habit = new Habit(); this.on = false; if (!e) return
-    const { g } = this, place = e._place, after = this.after = e._after, { body } = e; this.told = []; this.mem = new Memory(g, [e, g.player.input, this.turn, this.habit.then, ...(e._blind === false ? [e.data] : []), ...gearOf(g).climb.flatMap((c) => c.swing ? [c.swing] : [])])
+    const { g } = this, place = e._place, after = this.after = e._after, { body } = e; this.told = []; this.caster = casterOf(g.player); this.mem = new Memory(g, [e, g.player.input, this.turn, this.habit.then, ...(this.caster ? [this.caster] : []), ...(e._blind === false ? [e.data] : []), ...gearOf(g).climb.flatMap((c) => c.swing ? [c.swing] : [])])
     if (body) this.hollow = Object.create(body, Object.fromEntries(Object.entries({ colliders: [], spin: this.turn, impulse: (v: Vector3) => { e.vel.addScaledVector(v, 1 / body.mass) }, force: (v: Vector3) => { e.vel.addScaledVector(v, STEP / body.mass) } }).map(([k, value]) => [k, { value }])))
     e._place = (alpha) => { place.call(e, alpha); if (this.drawing) e._ob.position.add(this.off) }; if (after) e._after = (dt) => this.once(e, () => after.call(e, dt)); if (body) body._flush = () => { this.habit.asked.copy(e.vel); for (const [f] of body._push) this.habit.asked.addScaledVector(f, STEP / body.mass); Body.prototype._flush.call(body) }
     this.away = () => { delete (e as Partial<Hero>)._place; delete e._after; delete (body as Partial<Body> | undefined)?._flush }
@@ -75,14 +76,14 @@ export class Ahead {
   }
   /** The world has taken a step, and has used our inputs up to that number by now. */
   follow(used: number) {
-    const { g, stats } = this, p = g.player, e = (p.local && !p.bot ? p.entity : undefined) as Hero | undefined; if (e !== this.e) this.meet(e); this.used = used; this.told = this.told.filter((s) => s.seq > used - LATE)
+    const { g, stats } = this, p = g.player, e = (p.local && !p.bot ? p.entity : undefined) as Hero | undefined; if (e !== this.e || e && casterOf(p) !== this.caster) this.meet(e); this.used = used; this.told = this.told.filter((s) => s.seq > used - LATE)
     for (const s of this.steps) if (s.seq === used) this.last = s; this.steps = this.steps.filter((s) => s.seq > used); const M = this.mem; if (!e || !M) return
     if (!e._move || e._blind) this.habit.see(e, p.input.dir); if (!this.fits(e)) { if (this.then) this.leave(e, M); return }
     if (e.body) this.turn.copy(e.body.spin); this.habit.begin(); const sure = this.sure = M.take(); this.others = (e as Entity) instanceof Character ? g.entities.filter((o): o is Character => o instanceof Character && o !== e as Entity && o.alive && !o.parent && o.pos.distanceToSquared(e.pos) < 40) : []; const now = placeOf(e), was = this.last?.there; stats.steps++; stats.ahead = this.steps.length
     const by = _d.subVectors(now.pos, was?.pos ?? now.pos), far = was && was.on === now.on ? by.length() : Infinity, age = g.clock.tick - this.begun, alike = far < NUDGE && was!.how === now.how && was!.vel.distanceTo(now.vel) < 0.05 + far * 3 && Math.abs(angleTo(was!.yaw, now.yaw)) < 0.02 + far
     const calm = !this.anew && this.then && (alike ? age < LONG : far < FAR && age < REST); if (!calm) { if (!this.anew) { this.begun = g.clock.tick; stats.again++; if (this.last) this.last.there = now; this.anew = { from: sure, seq: used, way: [] } } this.again(M, used, this.anew) }
     M.give(this.then!); if (calm && alike && far > SAME) { e.pos.add(by); e._p0.add(by); this.off.sub(by); for (const s of this.steps) s.there?.pos.add(by); was!.pos.copy(now.pos); stats.nudged++ }
-    const fresh = this.steps.filter((s) => !s.there); if (fresh.length) { M.wear(); this.aside(true, () => { for (const s of fresh) this.run(s, s.seq - used) }); M.keep() } this.then = M.take(); M.give(sure); this.sent(e)
+    const fresh = this.steps.filter((s) => !s.there); if (fresh.length) { M.wear(); this.aside(true, () => { for (const s of fresh) this.run(s, s.seq - used); this.caster?.seat() }); M.keep() } this.then = M.take(); M.give(sure); this.sent(e)
   }
   /** Begins again from where the world had the hero, a slice of the inputs on every step, beside what is shown meanwhile. Once it has got as far as that, it takes its place, and the picture is led over. */
   private again(M: Memory, used: number, a: { from: Page[]; seq: number; way: [Step, Place][] }) {
@@ -105,6 +106,7 @@ export class Ahead {
   /** One input more, on top of what it is now; n: so many steps after the world. */
   private run(s: Step, n: number) {
     const { g, at } = this, e = this.e!, who: Entity = e, p = g.player; this.now = s; g.clock.time = at.time + n * STEP; g.clock.tick = at.tick + n; e._keep(); e.age += STEP; if (e.safe > 0) e.safe -= STEP; p.input._apply(new DataView(s.f.buffer, s.f.byteOffset))
+    const c = this.caster; if (c?.aim) { for (const n of c.list.keys()) if (p.input.pressed(n)) p.input.pressed(n, 1) /* the mark in the world takes them */ } else if (c) g._casts(c, STEP)
     if (e._move && !e._blind) { if (who instanceof Character) { g._fight(who, STEP); g._arms(p, who, STEP); for (const x of who.guns ?? []) x.tick(STEP) } e._move(STEP) } else this.habit.go(e, p.input.dir); if (this.real?.kind === 'dynamic') { for (const { o, hard } of carry(g.physics, e, this.real.rb, this.real.colliders, this.turn)) if (hard > 1.5) e._met?.({ other: g.physics.owners.get(o.handle), speed: hard }); e._yaw = null }
     if (who instanceof Character) for (const o of this.others) { const { x, z } = o.pos; who._apart(o); o.pos.x = x; o.pos.z = z } if (!e._blind) this.after?.call(e, STEP); s.there = placeOf(e)
   }

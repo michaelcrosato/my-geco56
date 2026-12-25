@@ -37,7 +37,7 @@ game({
         m.place([[-d, y, -d], [d, y, d], [d, y, -d], [-d, y, d]], (p, at) => {
           if (p.bot) g.bot(p, 'brawler', { skill: 0.35 + n * 0.1 })
           const who = g.creature((p.data.animal as typeof KINDS[number]) ?? KINDS[p.index % 4], { pos: at, scale: 1.7, physics: 'ball', mass: 60, control: p, camera: false })
-          g.abilities(who, { dash: { every: 0.65, charge: 0.6, pace: 0.8, run: (_at, power) => { who.dash({ speed: who.speed * (2.3 + 1.2 * power) }); if (power > 0.3) g.shove(who, { power, lunge: 0 }) } } }); return who
+          g.abilities(who, { dash: { every: 0.65, charge: 0.6, pace: 0.8, ahead: true, run: (_at, power) => { who.dash({ speed: who.speed * (2.3 + 1.2 * power) }); if (power > 0.3) g.shove(who, { power, lunge: 0 }) } } }); return who
         })
         g.camera.follow(g.players.map((p) => p.entity!), { mode: 'group' })
       },
