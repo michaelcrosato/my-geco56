@@ -139,6 +139,17 @@ test('events, answers and scene changes arrive on the same step', async () => {
   await s.pages[0].eval((g) => g.net.send('ask')); await s.until((g) => g.state.answer); const r = await s.all((g) => g.state.answer); assert.deepEqual(r[0], r[1]); assert.deepEqual(r[0][0], { gold: 7 }); assert.deepEqual(await s.all((g) => !!g.state.shown), [false, true])
   const dice = await s.pages[0].eval((g) => g.state.dice); await s.pages[1].eval((g) => g.go('play', { n: 5 }, 0)); await s.until((g) => g.state.n === 5); const x = await s.all((g) => [g.state.dice, g.session.rounds, g.players[0].data.wins, g.seed]); assert.deepEqual(x[0], x[1]); assert.notEqual(x[0][0], dice); assert.deepEqual(x[0].slice(1, 3), [3, 2], 'g.session of the host goes along, and player.data is kept from scene to scene'); await s.close()
 })
+test('numbers of tune(): those of the host count for all, also one turned while they play, and afterwards everybody has their own again', async () => {
+  const s = await room(2, `import { game, tune } from 'geco'
+const T = tune({ push: [5, 1, 20], wide: 3 }); Object.assign(window, { T, told: [] })
+game({ title: 'Net numbers', controls: ['jump'], players: { max: 4, online: true }, play(g) {
+  g.plane({ size: 60, mat: 'olive' }); for (const p of g.players) { const e = p.entity = g.box({ pos: [0, 1, p.index * 3] }); e.update = () => { e.pos.x += T.push / 600 } } g.on('tune', (name, v) => { (window as any).told.push([name, v, g.clock.tick]) }) } })`, { start: false }), [ann, bob] = s.pages
+  await ann.eval((g) => { g.dev.set('push', 8) }); await bob.eval((g) => { g.dev.set('wide', 9) }); await ann.eval((g) => g.net.start()); await s.until((g) => g.net.status === 'playing' && g.net.session.step > 30)
+  assert.deepEqual(await s.all(() => [window.T.push, window.T.wide]), [[8, 3], [8, 3]]); await ann.eval((g) => { g.dev.set('push', 12) }); await s.until(() => window.T.push === 12); await s.play(60)
+  const told = await s.all(() => window.told.at(-1)); assert.deepEqual(told[0], told[1], 'on the same step'); assert.deepEqual(told[0].slice(0, 2), ['push', 12]); await assert.rejects(bob.eval((g) => g.dev.set('push', 1)), /somebody else is the host/)
+  assert.deepEqual(await bob.eval((g) => { g.dev.god = g.dev.auto = true; g.dev.speed = 4; g.dev.open(); const rows = [...document.querySelectorAll('.ui-dev .ui-row')].map((r) => r.textContent); return [g.dev.god, g.dev.auto, g.dev.speed, g.haste, g.paused, rows.some((t) => /The host turns it/.test(t))] }), [false, false, 1, 1, false, true], 'no tool reaches into a world of several')
+  await s.play(60); await s.same(); await bob.eval((g) => g.net.leave()); assert.deepEqual(await bob.eval((g) => [window.T.push, window.T.wide, g.dev.god, g.dev.speed]), [5, 9, false, 1]); await s.close()
+})
 test('lessons, banners, results and the shop go on for everybody on the same step, and all have what the host bought', async () => {
   const s = await room(2, `
     g.save.gems ??= 60; g.state.log = []; const say = (x: string) => g.state.log.push([x, g.clock.tick, g.int(0, 1e6)]); for (const p of g.players) p.entity = g.box({ pos: [p.index * 2, 1, 0], body: 'none' })

@@ -37,9 +37,10 @@ const SAYS = {
   flykeys: 'W A S D fly · Q E down and up · Drag to look · Wheel for speed', flypad: 'Sticks fly and look · {zoom} down and up', flytouch: 'Left: fly · Right: look · Tap here to go back',
 }
 type Says = keyof typeof SAYS
-/** The tools that make a round easier: with one of them on nothing counts. */
+/** What can be switched on. */
 interface Tools { god: boolean; onehit: boolean; auto: boolean; speed: number; camera: boolean; bare: boolean; shapes: boolean; meter: boolean; seed?: number | string }
-const NONE = { god: false, onehit: false, auto: false, speed: 1, camera: false, bare: false, shapes: false, meter: false } satisfies Tools
+const NONE: Tools = { god: false, onehit: false, auto: false, speed: 1, camera: false, bare: false, shapes: false, meter: false }
+/** What reaches into the rules: with one of these on nothing counts, and where others play along they do nothing. */ const REACH = ['god', 'onehit', 'auto', 'speed', 'seed'] as const
 /** Numbers up to this many stand on one page; more get a page for each group. */ const ONE = 14
 /** The address of the page asks for the tools. */ const ASKED = /[?&]dev\b/.test(globalThis.location?.search ?? '')
 
@@ -87,7 +88,7 @@ export class Dev {
   /** Was anything of this round done with changed numbers or tools? Then no record is kept. A list of your own leaves it out as well: if (!g.dev.touched) … */
   get touched(): boolean { return this.marked || this.easier || !this.shut && Object.keys(tuning.differs).length > 0 }
   /** @internal */ get uncounted() { return this.word('uncounted') }
-  private get easier() { const { god, onehit, auto, speed, seed } = this.on; return this.free && (god || onehit || auto || speed !== 1 || seed !== undefined) }
+  private get easier() { return this.free && REACH.some((k) => this.on[k] !== NONE[k]) }
   /** May the page be opened? F2 does it in every game that does not say dev: false. */ private get able() { return !this.shut && (this.g.config.dev !== false || ASKED) }
   /** Is it in the pause menu as well? Where there are numbers to turn, where the game says so, and with ?dev in the address. */
   get offered() { return this.able && (ASKED || !!this.g.config.dev || tuning.dials.size > 0) }
@@ -98,7 +99,7 @@ export class Dev {
   fair(on = true) { this.shut = on; if (on) { this.close(); this.marked = false } tuning.lend(on ? {} : undefined); this.apply() }
 
   private turn(o: Partial<Tools>) {
-    if (this.shut) return; Object.assign(this.on, o); if (this.g.sceneName && !this.g.demo && this.easier) this.marked = true; this.apply()
+    if (this.shut) return; if (this.online) for (const k of REACH) delete o[k]; Object.assign(this.on, o); if (this.g.sceneName && !this.g.demo && this.easier) this.marked = true; this.apply()
   }
   /** Brings about what is switched on. */
   private apply() {
@@ -251,7 +252,7 @@ export class Dev {
     tuning.keep(save.$tune); tuning.heard = (d) => { const all = tuning.changed; if (all.length) g.save.$tune = Object.fromEntries(all.map((x) => [x.path, [x.now, x.first]])); else delete g.save.$tune; if (this.g.sceneName && !this.g.demo) this.mark(); if (!this.online) g.emit('tune', d.path, d.now) }
     for (const [k, v] of Object.entries(tool.tune ?? {})) tuning.set(k, v as TuneValue, '--tune', true); if (save.$meter && !tool.hold) this.on.meter = true
     S.halts.push({ id: 'dev', get label() { return self.word('dev') }, icon: 'options', order: 35, hidden: () => !this.offered, note: () => this.state, run: () => { ui.later(0, () => this.open()) } })
-    net?.share('tune', () => tuning.differs, (v) => tuning.lend(v)); net?.watch((what) => { if (what === 'stop') tuning.lend(this.shut ? {} : undefined); if (what === 'start') { this.close(); this.apply() } })
+    net?.share('tune', () => tuning.differs, (v) => tuning.lend(v)); net?.watch((what) => { if (what === 'stop') { tuning.lend(this.shut ? {} : undefined); this.apply() } if (what === 'start') { this.close(); this.apply() } })
     const { lose } = g; g.lose = (o) => { if (!this.god || this.sure || g.demo) { lose(o); return } if (g.time - this.toldAt > 4) { this.toldAt = g.time; g.hud.toast(this.word('wouldlose'), { kind: 'warn' }) } }
     addEventListener('keydown', (e) => { if (e.code === 'F2' && !e.repeat && this.able) { e.preventDefault(); if (this.page) this.close(); else this.open() } if (!e.repeat && this.meter) this.pressed ||= e.timeStamp }, { capture: true }); document.addEventListener('visibilitychange', () => { this.shown = 0 }); addEventListener('pointerdown', (e) => { if (this.meter) this.pressed ||= e.timeStamp }, { capture: true, passive: true })
   }
