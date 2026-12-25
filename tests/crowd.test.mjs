@@ -2,7 +2,7 @@
 import test from './part.mjs'
 import assert from 'node:assert/strict'
 import path from 'node:path'
-import { build } from 'esbuild'
+import { esbuild as build } from '../tools/bundle.mjs'
 import { play } from './harness.mjs'
 
 // The keeper itself knows nothing of a page.
