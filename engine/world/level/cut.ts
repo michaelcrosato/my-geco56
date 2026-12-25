@@ -2,7 +2,7 @@
 // One small picture of the plan tells the shaders how high everything may stand and how bright it is. Nothing of this touches the rules.
 import { Color, DataTexture, LinearFilter, RGBAFormat, UnsignedByteType, type Vector3 } from 'three'
 import { clamp } from '../../core/math'
-import { LV } from './glsl'
+import { LV } from './wgsl'
 import { SOLID, VOID, type Lattice } from './lattice'
 import type { Level } from './level'
 import { STUMP } from './ribs'
@@ -36,13 +36,13 @@ export class Cutaway {
   }
   /** Works out anew what stands in the way when the view turns or somebody goes into another room. */
   frame(dt: number, on: boolean, yaw: number, pitch: number, who: Vector3[], fresh: boolean) {
-    const U = LV; if (!on) { U.gLvCut.value.x = 0; this.key = ''; return }
+    const U = LV; if (!on) { U.cut.value.x = 0; this.key = ''; return }
     const l = this.l, rooms = new Set<number>(); let storey = who.length ? 0 : l.shell.lattices.length - 1; for (const p of who) { const c = l.under(p); if (!c) continue; storey = Math.max(storey, c.floor); if (c.room) rooms.add(c.room.main.id) }
     // A doorway belongs to neither room: keep what was shown.
     if (who.length && !rooms.size && this.key) for (const r of this.key.split('|')[1].split(',')) if (r) rooms.add(+r)
     const key = `${storey}|${[...rooms].sort().join()}`; if (key !== this.key || Math.abs(Math.sin((yaw - this.yaw) / 2)) > 0.05 || Math.abs(pitch - this.pitch) > 0.12) { const first = fresh || !this.key || storey !== this.storey; this.key = key; this.yaw = yaw; this.pitch = pitch; this.storey = storey; this.plan(rooms, first) }
     if (this.t < 1) this.t = Math.min(1, this.t + dt * 3.2); const k = this.t * this.t * (3 - 2 * this.t)
-    U.gLvCutMap.value = this.tex; U.gLvCut.value.set(1, k, l.origin.y + storey * l.shell.rise, this.high); U.gLvCutTop.value.set(this.fill.r, this.fill.g, this.fill.b, storey < l.shell.lattices.length - 1 ? l.shell.rise - 0.02 : 1e6)
+    U.cutMap.value = this.tex; U.cut.value.set(1, k, l.origin.y + storey * l.shell.rise, this.high); U.cutTop.value.set(this.fill.r, this.fill.g, this.fill.b, storey < l.shell.lattices.length - 1 ? l.shell.rise - 0.02 : 1e6)
   }
   private plan(rooms: Set<number>, first: boolean) {
     const { nx, ny, k, from, to, l } = this, plan = this.plans[this.storey], tall = this.tall[this.storey], n = nx * ny, all = !rooms.size, R = l.rooms, live = (r: number) => all || rooms.has(R[r]?.main.id ?? -1)
@@ -72,7 +72,7 @@ export class Cutaway {
     for (let q = 0; q < n; q++) { to[q * 2] = wide[q]; to[q * 2 + 1] = plan[q] >= 0 ? dim[q] : lit[q] || QUIET }
     const D = this.now; for (let q = 0; q < n; q++) { D[q * 4] = first ? to[q * 2] : from[q * 2]; D[q * 4 + 1] = first ? to[q * 2 + 1] : from[q * 2 + 1]; D[q * 4 + 2] = to[q * 2]; D[q * 4 + 3] = to[q * 2 + 1] } this.t = first ? 1 : 0; this.tex.needsUpdate = true
   }
-  dispose() { this.tex.dispose(); if (LV.gLvCutMap.value === this.tex) LV.gLvCut.value.x = 0 }
+  dispose() { this.tex.dispose(); if (LV.cutMap.value === this.tex) LV.cut.value.x = 0 }
 }
 /** Spreads the lowest (or highest) value by some squares along rows (step 1) or columns. */
 function grow(a: Uint8Array, nx: number, ny: number, r: number, step: number, most = false): Uint8Array {

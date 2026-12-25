@@ -3,6 +3,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { ROOT } from './build.mjs'
+import { closest } from './words.mjs'
 
 /** 'theirs also': 'ours', by class; an answer that begins with g. is somewhere else. A class knows the words of those it is made of as well. */
 const OURS = {
@@ -48,8 +49,15 @@ const first = (doc) => { const s = /^.*?[.:](?=\s|$)/.exec(doc.replace(/\n/g, ' 
 export const said = (x) => { const args = x.sig.startsWith(x.path.split('.').at(-1) + '(') || /^\w+\(/.test(x.sig) ? x.sig.split('  or  ').at(-1).replace(/^\w+/, '').replace(/\)(: .*)?$/, ')') : ''; return `Here it is ${x.path}${args.length > 90 ? '(…)' : args}. ${first(x.doc)}`.trim() }
 /** The classes that a type of TypeScript names, such as 'Character & Steered'. */
 export const classesIn = (type) => [...type.matchAll(/\b[A-Z]\w+\b/g)].map((m) => m[0]).filter((n) => n in api())
-/** For messages: "Property 'sphere' does not exist on type 'Maker'" and "n.sphere is not a function". */
+/** Names that 'geco' gave to games once, and what took their place. */
+const GONE = { GLOBAL_PARS: 'shaders', globalUniforms: 'shaders' }
+let given; const exported = () => given ??= [...fs.readFileSync(path.join(ROOT, 'engine/index.ts'), 'utf8').matchAll(/export\s+(?:type\s+)?\{([^}]*)\}|export\s+(?:const|function|class|type|interface)\s+(\w+)/g)].flatMap((m) => m[2] ? [m[2]] : m[1].split(',').map((x) => x.trim().split(/\s+/).at(-1)).filter(Boolean))
+let three; const threes = () => three ??= new Set(['core', 'module'].flatMap((f) => /export\s*\{([^}]*)\}\s*;?\s*$/.exec(fs.readFileSync(path.join(ROOT, `node_modules/three/build/three.${f}.js`), 'utf8'))?.[1].split(',').map((x) => x.trim().split(' ').at(-1)) ?? []))
+/** For messages: "Property 'sphere' does not exist on type 'Maker'", "n.sphere is not a function" and names that 'geco' does not have. */
 export function answer(text) {
+  const n = /no exported member (?:named )?'(\w+)'|No matching export in ".*engine\/index\.ts" for import "(\w+)"/.exec(text), name = n?.[1] ?? n?.[2]
+  if (name && GONE[name]) return `The engine draws with WebGPU now: write the shader in WGSL, where #include globals brings these values. See ./geco docs ${GONE[name]}`
+  if (name) { if (threes().has(name)) return `three.js is one name of 'geco': import { THREE } from 'geco', then THREE.${name}`; const l = closest(name, [...exported(), ...Object.keys(api())]); return l.length ? `Did you mean ${l.join(' or ')}?` : `See what there is: ./geco docs ${name}` }
   const t = /Property '(\w+)' does not exist on type '([^']+)'/.exec(text); if (t) for (const c of classesIn(t[2])) { const x = instead(c, t[1]); if (x) return said(x) }
   const f = /\b([\w$.[\]]+)\.(\w+) is not a function/.exec(text); if (f) { const v = f[1].split('.').at(-1), cls = { g: 'Game', game: 'Game', hud: 'Hud', camera: 'CameraRig', input: 'Input', audio: 'Audio' }[v], l = cls ? [instead(cls, f[2])].filter(Boolean) : anywhere(f[2]); if (l.length) return l.slice(0, 2).map(said).join('\n       ') }
 }

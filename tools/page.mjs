@@ -113,10 +113,10 @@ export async function pageOf({ dir, name }, config, catalog) {
   const own = await part('load.html'), logo = S.logo && (/^\s*</.test(S.logo) ? S.logo : `<img alt="" src="${picture(fs.existsSync(path.join(dir, S.logo)) ? path.join(dir, S.logo) : (() => { throw new UsageError(`loading.logo is ${S.logo}, and there is no such file in the game's folder.`, "Give a path from there, such as 'page/logo.png', or an <svg>.") })())}">`)
   if (own && S.logo) warnings.push('loading.logo is not shown, because page/load.html takes the place of the whole screen.'); if (own && !/data-load|geco-loading|--load\b/.test(own)) warnings.push('page/load.html does not show how far the game is. Give an element data-load="bar" (it grows from nothing to its full width), "words", "more", "percent" or "step", or listen for geco-loading on #geco.')
   const screen = own || `<main>${logo ? `<div class="geco-logo" role="img" aria-label="${esc(title)}">${logo}</div>` : `<h1 data-load="title">${esc(title)}</h1>`}
-<div class="geco-bar" role="progressbar" aria-label="${esc(title)}" aria-valuemin="0" aria-valuemax="100"><b data-load="bar"></b></div>
-<div class="geco-now"><span data-load="step" aria-hidden="true"></span><span><span data-load="words" role="status"></span> <small data-load="more" aria-hidden="true"></small></span><span data-load="percent" aria-hidden="true"></span></div>
-<p class="geco-note" data-load="note" role="status"></p></main><footer data-load="tip"></footer>`
-  const load = (bytes) => `<div id="geco-load"${own ? '' : ' class="geco-first"'} data-font="${esc(L.font)}">${screen}</div></div>\n<script>window.__gecoLoad=${block({ bytes, words: S.words, tips: S.tips })};${code}</script>`
+<div class="geco-load-bar" role="progressbar" aria-label="${esc(title)}" aria-valuemin="0" aria-valuemax="100"><b data-load="bar"></b></div>
+<div class="geco-load-now"><span data-load="step" aria-hidden="true"></span><span><span data-load="words" role="status"></span> <small data-load="more" aria-hidden="true"></small></span><span data-load="percent" aria-hidden="true"></span></div>
+<p class="geco-load-note" data-load="note" role="status"></p></main><footer data-load="tip"></footer>`
+  const load = (bytes) => `<div id="geco-load"${own ? '' : ' class="geco-first"'} data-font="${esc(L.font)}">${screen}</div></div>\n<script>window.__gecoLoad=${block({ title, bytes, words: S.words, tips: S.tips })};${code}</script>`
   warnings.push(...head.warnings); return { head, load, end: await part('end.html'), lang: P.lang ?? 'en', title, L, warnings }
 }
 /** For a page to run: which texts in an element leave the window, or stand on others. */

@@ -3,6 +3,7 @@ import { after } from 'node:test'
 import test from './part.mjs'
 import assert from 'node:assert/strict'
 import { play } from './harness.mjs'
+import { PLAY_SCREENS } from '../tools/screens.mjs'
 
 const near = (a, b, eps, what = '') => assert.ok(Math.abs(a - b) <= eps, `${what} ${a} is not near ${b}`)
 const fine = async (s) => { assert.deepEqual(await s.errors(), []); await s.close() }
@@ -127,9 +128,23 @@ test('long lists stand in two columns or scroll, and so does a pause menu with m
   }
 })
 
+test('./geco check opens what a game adds to the pause menu, and names what breaks', async () => {
+  const s = await play(FLOOR, { config: `controls: ['jump'], menu: { pause: [{ label: 'Bag', run: (g) => { (window as any).opened = true; return g.ui.sheet({ title: 'Bag', rows: ['Rope'] }) } }, { label: 'Broken', run: () => { throw new Error('there is no rope') } }] }` }); await s.run(0.3); await s.page.evaluate(`(${PLAY_SCREENS})()`)
+  assert.deepEqual(await s.eval((g) => [window.opened, g.ui.nav.layers.length, g.paused]), [true, 0, false]); const said = await s.errors(); assert.equal(said.length, 1, said.join('\n')); assert.match(said[0], /the row "Broken".*there is no rope/); await s.close()
+})
+
 test('mistakes in rows are explained', async () => {
   const s = await play(`${FLOOR}; const t = (f: () => any) => { try { f() } catch (e: any) { (window as any).said.push(e.message) } }; (window as any).said = []
     t(() => g.ui.sheet({ title: 'x' })); t(() => g.ui.sheet({ rows: [{ label: 'a', slide: [5, 9, 3], set: () => {} }] })); t(() => g.ui.sheet({ rows: [{ label: 'a', slide: [1, 3, 9], set: () => {} }] })); t(() => g.ui.sheet({ rows: [{ label: 'a', toggle: true, run: () => {} }] })); t(() => g.ui.sheet({ rows: [{ keys: 'jmp' }] })); t(() => g.ui.sheet({ rows: [{ id: 'a' , label: 'a' }, { id: 'a', label: 'b' }] })); t(() => g.ui.sheet({ rows: [{ label: 'a', min: 3 } as any] })); t(() => g.ui.sheet({ rows: [{ label: 'a', pick: [] }] })); t(() => g.option('hm')); g.ui.sheet({ rows: [{ label: 'Silent', slide: [1, 0, 2] }] })`, { config: `controls: ['jump'], menu: { settings: [{ id: 'hum', label: 'Hum', slide: [1, 0, 1] }] }` }); await s.run(0.2)
   const said = await s.eval(() => window.said), want = [/no rows/, /goes from 9 to 3/, /1 is not between 3 and 9[^]*\[value, least, most\]/, /toggle and run/, /no action called "jmp"[^]*jump/, /two rows have the id "a"/, /unknown option "min"[^]*Use "slide"/, /nothing to pick/, /no such option[^]*hum/]; assert.equal(said.length, want.length, said.join('\n')); want.forEach((w, i) => assert.match(said[i], w)); assert.match((await s.errors(true)).join('\n'), /"Silent" can be changed, but nobody hears of it/); await fine(s)
 })
 after(() => {})
+test('what players set is in one place: read, written by a menu of the game, kept, told, and wrong names and values are answered', async () => {
+  const s = await play(`g.plane({ size: 20 }); g.state.told = []; g.on('setting', (k, v) => { g.state.told.push([k, v]) })`, { config: `controls: ['jump']` })
+  const r = await s.eval((g) => { const P = g.settings, first = { ...P }; P.volume = 0.4; P.quality = 'medium'; P.brightness = 0.5; P.captions = true; P.sensitivity = 1.5; P.shake = 3; return { first, now: { ...P }, told: g.state.told, quality: g.render.quality.name, sound: g.save.$sound } })
+  assert.deepEqual([r.first.volume, r.first.quality, r.first.captions, r.first.textSize, r.first.sensitivity], [1, 'auto', false, 1, 1]); assert.deepEqual([r.now.volume, r.now.quality, r.now.brightness, r.now.captions, r.now.sensitivity, r.now.shake], [0.4, 'medium', 0.5, true, 1.5, 1], 'too much is the most there is')
+  assert.equal(r.quality, 'medium'); assert.deepEqual(r.told.map((x) => x[0]), ['volume', 'quality', 'brightness', 'captions', 'sensitivity', 'shake'])
+  for (const [js, says] of [["g.settings.loudness = 1", /no "loudness"[\s\S]*volume/], ["g.settings.quality = 'best'", /"best"[\s\S]*auto, low, medium/], ["g.settings.volume = 'loud'", /number from 0 to 1/]]) assert.match(await s.page.evaluate((js) => { const g = window.__geco.g; try { (0, eval)('(g) => { ' + js + ' }')(g); return 'nothing' } catch (e) { return e.message } }, js), says)
+  // The page shows the same, brightness included.
+  await s.eval((g) => { g.ui.shell.settings() }); await s.run(0.4); assert.ok(await s.eval(() => [...document.querySelectorAll('.ui-settings .ui-row')].some((e) => /Brightness/.test(e.textContent)))); assert.deepEqual(await s.errors(true), []); await s.close()
+})

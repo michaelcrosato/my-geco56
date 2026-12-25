@@ -247,7 +247,15 @@ export class Game {
     this.inTick = false; if (!first) giveBack(this.scene); if (hold) return first ? undefined : this.emit('fade', 'in', 0.45)
     this.save.$build = { ...typeof this.save.$build === 'object' ? this.save.$build : {}, [first ? '+' : buildKey(name, params)]: loading.built() }
     await this.render?.warm(first); if (first) return // the loading screen has its own way out
-    this._frame(1 / 60, 1) /* the first picture takes longest: the last one still covers it */; await loading.done(); this.emit('fade', 'in', 0.45)
+    this._frame(1 / 60, 1); await this._calm(); await loading.done(); this.emit('fade', 'in', 0.45)
+  }
+  /** @internal The first pictures of a scene take longest: textures are on their way to the card, shaders run for the first time. They are drawn while the curtain still hides them, until three in a row took about the same, or for half a second. */
+  async _calm() {
+    let was = 0, good = 0, t = performance.now(); const end = t + 500, queue = this.render?.gpu?.device?.queue
+    while (good < 3 && t < end && !document.hidden) {
+      this._frame(1e-3, 1); await new Promise((r) => { setTimeout(r, 150); void queue?.onSubmittedWorkDone().then(() => requestAnimationFrame(r), r) })
+      const now = performance.now(), took = now - t; good = was && took < was * 1.3 + 3 ? good + 1 : 0; was = took; t = now
+    }
   }
   /** @internal another one for every scene that begins */ private round = {}
   /** Takes what a scene's function gave back. A generator is led to its end, and between its steps the page can draw; an async one is waited for. */
@@ -400,7 +408,7 @@ async function start(g: Game) {
   }
   const first = g.tool.scene ?? (g.builtin.title ? 'title' : 'play'), params = g.tool.params ?? {}
   await g._enter(first, g.tool.scene ? (g as any).ui?.shell?.chosen?.(first, params) ?? params : params)
-  g._frame(1 / 60, 1); loading.shaded(1); void loading.done()
+  g._frame(1 / 60, 1); if (!g.tool.hold) await g._calm(); loading.shaded(1); void loading.done()
   api.ready = true
   g.root.dispatchEvent(new CustomEvent('geco-ready'))
   if (g.tool.hold) return

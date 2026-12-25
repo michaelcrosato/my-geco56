@@ -92,7 +92,7 @@ export class Batcher {
       // a simpler version is drawn when it is less than about a pixel off; without that number the size decides
       const pixel = 1.2 * d / (Math.max(400, this.g.render.canvas.height) * zoom * 0.87 * q.view), lv = k.off.length ? (k.off[2] && k.off[2] < pixel ? 2 : k.off[1] < pixel ? 1 : 0) : d < size * 14 * q.view * zoom ? 0 : d < size * 38 * q.view * zoom ? 1 : 2
       if (lv !== c.level) { c.level = lv; c.meshes.forEach((m, i) => { const p = k.parts[i]; m.geometry = c.geo(p) }) }
-      const cast = d < q.shadowFar + 10; c.meshes.forEach((m, i) => { m.castShadow = cast && k.parts[i].shadow })
+      const cast = d < this.g.render.sun.far + 10; c.meshes.forEach((m, i) => { m.castShadow = cast && k.parts[i].shadow })
     }
   }
   clear() { for (const k of this.kinds.values()) for (const c of k.cells.values()) for (const m of c.meshes) m.dispose(); this.kinds.clear(); this.root.clear() }

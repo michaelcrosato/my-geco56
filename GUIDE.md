@@ -95,7 +95,7 @@ More pages: `strategy` prices, stages, farms · `menus` settings, pause, own scr
 - **Real voices**: `voice: 'nova'` on a character, or `cast: { Mira: 'nova', Radio: { voice: 'fenrir', as: 'radio' } }` in `game()`, and the build records every line they say in `g.say` (box) and `g.speak` (only heard). Twenty voices: **story**.
 - **On the screen**: teach with `g.hud.hint('[jump] twice to glide')`, mark targets with `g.hud.goal('Wind the keys', { of: 'key' })`, end a day or a wave with `g.report`, keep records with `g.win({ best: { Time: g.time } })`. `theme: { accent, paper }` recolours all of it. From above, `controls: { tapToWalk: true }` adds walking by tap.
 - **Library names pack themselves** when they stand in quotes in your code. Names put together while running go into `assets: ['tree_*']`.
-- **More files**: `import { THREE, type Game } from 'geco'` and `export function town(g: Game) { … }`. Never type `g` as `any`: with `Game`, one check names every wrong option in all files at once, with the right ones. So do not look option lists up in advance; guess.
+- **More files**: `import { THREE, type Game } from 'geco'` and `export function town(g: Game) { … }`. Never write `as any`, not for tables of levels either: then one check names every wrong option in all files at once, with the right ones. So do not look option lists up in advance; guess.
 - Any part can be bypassed: `g.scene` and `THREE` are three.js (page `engine`).
 
 ## What makes it good
@@ -109,7 +109,7 @@ Any game looks decent here. That is not enough: a player must want to tell a fri
 7. **Reasons to come back**: levels with stars, difficulty, records, unlocks, a second player.
 
 ## How to work
-**Every call sends your whole conversation again.** The first version costs about a tenth of a game, the calls after it the rest. Plan 30 calls: 4 to read and search, 6 to write, 15 to look and repair, 5 to prove and ship. (Two agents made the same game with 35 and with 52 calls; judges found them equally good.)
+**Every call sends your whole conversation again.** The first version costs about a tenth of a game, the calls after it the rest. Plan 30 calls: 4 to read and search, 6 to write, 15 to look and repair, 5 to prove and ship.
 - One command does many things: several pages, several searches, several plays. Read its picture in the same message: they run in order.
 - Collect: write whole files, and look again when ten things are repaired, not one.
 

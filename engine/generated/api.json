@@ -3122,6 +3122,42 @@
     }
    ]
   },
+  "Common": {
+   "file": "engine/gpu/common.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "flags",
+     "sig": "flags: Flags",
+     "doc": "Switches for the shaders of everything that takes light."
+    },
+    {
+     "name": "gpu",
+     "sig": "gpu: Gpu",
+     "doc": ""
+    },
+    {
+     "name": "layout",
+     "sig": "layout: GPUBindGroupLayout",
+     "doc": ""
+    },
+    {
+     "name": "scene",
+     "sig": "scene: Object3D",
+     "doc": ""
+    },
+    {
+     "name": "uniforms",
+     "sig": "uniforms: Uniforms & { here: { value: number } }",
+     "doc": ""
+    },
+    {
+     "name": "use",
+     "sig": "use(scene?: Object3D): GPUBindGroup",
+     "doc": "Its bind group, up to date."
+    }
+   ]
+  },
   "ControlSettings": {
    "file": "engine/input/input.ts",
    "doc": "The player's own settings for the controls, kept between visits in g.save.$controls.",
@@ -3554,6 +3590,11 @@
      "name": "live",
      "sig": "live: boolean",
      "doc": "It can hit somebody now."
+    },
+    {
+     "name": "o",
+     "sig": "o: Common",
+     "doc": ""
     },
     {
      "name": "pos",
@@ -5422,6 +5463,12 @@
      "file": "engine/game.ts"
     },
     {
+     "name": "settings",
+     "sig": "settings: PlayerSettings",
+     "doc": "What players set for themselves on the settings page: g.settings.volume, .quality, .shake … Read it, or write it from a menu of your own: it takes effect at once and is kept. g.on('setting', (name, value) => …) hears of every change.",
+     "file": "engine/ui/ui.ts"
+    },
+    {
      "name": "sfx",
      "sig": "sfx(name: string | RecipeOptions | false, o?: SfxOptions): Sound",
      "doc": "Plays a sound: g.sfx('explosion', { at: enemy }). Names come from the library or the built-in synthesiser; a recipe object makes a new one, false plays nothing. Returns { stop(fade?), set({ volume, pitch }) }.",
@@ -5740,9 +5787,24 @@
      "doc": "Seconds since the scene began, as the renderer says, and the shaders of materials that were first asked for later than a second into it: on a player's machine such a thing shows up a moment late."
     },
     {
+     "name": "common",
+     "sig": "common: Common",
+     "doc": "What the whole scene tells everything lit in it: a level that lights whoever stands inside."
+    },
+    {
      "name": "compile",
-     "sig": "compile(name: string, text: string, where: string): Program",
-     "doc": "Translates a finished WGSL text, once however often it is asked for."
+     "sig": "compile(name: string, text: string, where: string, common?: Common): Program",
+     "doc": "Translates a finished WGSL text, once however often it is asked for. common: the shader reads what the scene has in common."
+    },
+    {
+     "name": "copiesOn",
+     "sig": "copiesOn: GPUBuffer",
+     "doc": ""
+    },
+    {
+     "name": "copyRoom",
+     "sig": "copyRoom(n: number): number",
+     "doc": "Room for the numbers of so many copies: where they begin."
     },
     {
      "name": "count",
@@ -7714,6 +7776,42 @@
    ],
    "up": "ChartNote"
   },
+  "LoadingNews": {
+   "file": "engine/core/board.ts",
+   "doc": "What the event 'geco-loading' on #geco tells a loading screen of your own, as its detail.",
+   "members": [
+    {
+     "name": "all",
+     "sig": "all: number",
+     "doc": "0..1 of everything. It never goes back."
+    },
+    {
+     "name": "of",
+     "sig": "of: number",
+     "doc": "How many steps there are."
+    },
+    {
+     "name": "part",
+     "sig": "part: number",
+     "doc": "0..1 of this step."
+    },
+    {
+     "name": "scene",
+     "sig": "scene: string",
+     "doc": "The scene that is being built, once one is."
+    },
+    {
+     "name": "step",
+     "sig": "step: number",
+     "doc": "From 1."
+    },
+    {
+     "name": "words",
+     "sig": "words: string",
+     "doc": "What is being done now."
+    }
+   ]
+  },
   "Maker": {
    "file": "engine/render/sculpt.ts",
    "doc": "Hands you pieces to build with. Sizes are metres; new pieces are centred on the origin, so move them with .at(x, y, z).",
@@ -9159,6 +9257,58 @@
     }
    ]
   },
+  "PlayerSettings": {
+   "file": "engine/ui/settings.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "brightness",
+     "sig": "brightness: number",
+     "doc": "The whole picture, -1 darker to 1 brighter."
+    },
+    {
+     "name": "captions",
+     "sig": "captions: boolean",
+     "doc": "Sounds are written on the screen as well."
+    },
+    {
+     "name": "effects",
+     "sig": "effects: number",
+     "doc": "Effects, 0 to 1."
+    },
+    {
+     "name": "music",
+     "sig": "music: number",
+     "doc": "Music, 0 to 1."
+    },
+    {
+     "name": "quality",
+     "sig": "quality: 'auto' | 'low' | 'medium' | 'high' | 'ultra'",
+     "doc": "How much the graphics card has to do. 'auto' suits the device."
+    },
+    {
+     "name": "shake",
+     "sig": "shake: number",
+     "doc": "How much the camera shakes, 0 to 1."
+    },
+    {
+     "name": "textSize",
+     "sig": "textSize: number",
+     "doc": "Size of all texts: 1 is normal, 1.4 huge."
+    },
+    {
+     "name": "voices",
+     "sig": "voices: number",
+     "doc": "Voices, 0 to 1. Follows the effects until it is set."
+    },
+    {
+     "name": "volume",
+     "sig": "volume: number",
+     "doc": "How loud everything is, 0 to 1."
+    }
+   ],
+   "up": "ControlSettings"
+  },
   "Plugin": {
    "file": "engine/game.ts",
    "doc": "A part of the engine, or one of your own. Every feature is one of these: install() adds methods to g, the hooks run at the right moments.",
@@ -9274,6 +9424,11 @@
      "name": "attrs",
      "sig": "attrs: Attr[]",
      "doc": ""
+    },
+    {
+     "name": "common",
+     "sig": "common: Common",
+     "doc": "It reads what the scene has in common."
     },
     {
      "name": "fragment",
@@ -19772,17 +19927,17 @@
     "physics": {
      "type": "boolean",
      "optional": true,
-     "doc": "false leaves the physics library out: nothing is solid, falls, walks or drives, and the game starts sooner. The build does so by itself where nothing of the game has a body. true keeps it, for bodies that the build cannot see coming."
+     "doc": "false leaves the physics library out: nothing is solid or falls, and the game starts sooner. The build does so by itself where nothing has a body; true keeps it, for bodies that the build cannot see coming."
     },
     "page": {
      "type": "PageOptions",
      "optional": true,
-     "doc": "The page around the game. The build reads it: write plain texts. More in files: page/head.html, first.js, load.html, end.html. See: ./geco docs page"
+     "doc": "The page around the game, in plain texts, because the build reads it. More in files of the folder page: ./geco docs page"
     },
     "loading": {
      "type": "LoadingOptions",
      "optional": true,
-     "doc": "The loading screen: tips, a logo, other words, CSS. The build reads it: write plain texts."
+     "doc": "The loading screen: tips, a logo, other words, CSS, in plain texts."
     },
     "look": {
      "type": "LookName",
@@ -19812,7 +19967,7 @@
     "menu": {
      "type": "false | ShellOptions",
      "optional": true,
-     "doc": "The title screen: modes, levels, choices, extra help, and rows of your own in the settings and the pause menu. false: none of it, for games with menus of their own. Then Escape, P, Start, the pause button and the back button of phones are yours, and g.on('pause', (player) => …) tells who asked."
+     "doc": "The title with modes, levels and choices, and your own rows in the settings and the pause menu. false: none of it; Escape, P, Start and a phone's back button are yours, and g.on('pause', (player) => …) tells who asked."
     },
     "waits": {
      "type": "boolean",
@@ -19832,7 +19987,7 @@
     "controls": {
      "type": "false | string[] | ControlsOptions",
      "optional": true,
-     "doc": "What the player can do. Names such as jump, attack, interact, fire, dash need no more than true: { jump: true }, or a list: ['jump', 'attack']. false: the game reads keys, mouse, fingers and controllers itself, and the engine listens to none of them while no screen of its own is open; open the pause menu with g.pause()."
+     "doc": "What the player can do. Names such as jump, attack, interact, fire, dash need no more than true: { jump: true }, or a list: ['jump', 'attack']. false: the game reads its devices itself, and the engine listens only while a screen of its own is open."
     },
     "players": {
      "type": "number | PlayersOptions",
@@ -26404,7 +26559,7 @@
     "open": {
      "type": "() => boolean",
      "optional": true,
-     "doc": "Can be driven only while this is true: open: () => tide.low. Lamps and a barrier at its mouth and the map show it, and computer drivers count on it."
+     "doc": "Can be driven only while this is true: open: () => bridge.down. Lamps and a barrier at its mouth and the map show it, and computer drivers count on it."
     }
    }
   },
