@@ -4,7 +4,7 @@
 ```ts
 import { game } from 'geco'
 game({
-  title: 'Gull Rock', tagline: 'Light the lamp before the fog.', look: 'storybook',
+  title: 'Gull Rock', tagline: 'Light the lamp before the fog.', look: 'storybook', controls: ['jump', 'interact'],
   page: { about: 'An island, a lamp, and a fog that listens.', icon: 'lighthouse', color: '#23495c', meta: { author: 'Ada' } },
   loading: { tips: ['The fog hears *running* feet.', 'Gulls fly up where somebody walks.'] },
   *play(g, { night = 1 }) {   // a generator: the page draws at every yield
