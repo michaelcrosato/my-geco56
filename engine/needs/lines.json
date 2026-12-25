@@ -69,6 +69,7 @@
   "kit/rhythm/hud": [".rhythm", ":rhythm"],
   "kit/rhythm/menu": [".rhythm", ":rhythm"],
   "kit/battle": [".battle", ".campaign", ".encounter"],
+  "kit/ability/display": [".abilities", ".aim"],
   "kit/battle/campaign": [".campaign"],
   "kit/battle/encounter": [".encounter"],
   "kit/battle/fight": [".battle", ".campaign"],

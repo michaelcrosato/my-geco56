@@ -59,6 +59,8 @@ export interface Picker { /** The highlighted one, of whoever moved last. */ hov
 /** Who has a ring open. Rules may ask: it opens and closes on the same step on every machine. */
 const busy = new Map<Player, object>()
 export const choosing = (p: Player) => busy.has(p)
+/** Somebody aims at a place on a board (kit/ability): no ring opens and nothing else is picked until they have let go. */
+export const engage = (p: Player, by: object, on = true) => { if (on) busy.set(p, by); else if (busy.get(p) === by) { busy.delete(p); quiet.set(p, p.g.clock.tick + 2) } }
 let last: Player | undefined; const quiet = new Map<Player, number>()
 /** A new scene: nobody has a ring open, whatever became of the last one. */
 export const resetChoosing = () => { busy.clear(); quiet.clear(); last = undefined }

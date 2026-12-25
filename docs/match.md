@@ -36,6 +36,7 @@ await g.replay({ of: [ball, scorer], at: 1, seconds: 2.5 })             // a goa
 - **The last blow of a round** is shown once more: `replay: 'last'` only for the one that wins the match, `false` never, or options of `g.replay`. Any button ends it (more than half of the people, if there are several). The rules go on meanwhile: hold your own ball and clocks while `g.replay.playing`.
 - **Newcomers** are spared at first: computer players take turns, the first fall is forgiven, steps end at the edge. `gentle: false`, or a bot `skill` over 0.75, ends that.
 - **Rings and names** in the players' colours, and effects that keep off the fighters, come by themselves (`marks: false`). So do cards, news, score and the winner's circle: draw none of your own.
+- **A shove that is wound up, a pepper that makes fast for a while**: `g.abilities(c, { dash: { charge: 0.6, run: (_at, power) => … } })` and `who.power('Pepper', { seconds: 6, speed: 1.5 })`, page `abilities`. Computer players use them as well.
 
 ## Rules
 - **The arena** is whatever everybody stands on when the round begins, such as a `g.floor` of pieces that fall (docs arenas: floors, sweepers, hammers, ice). Whoever falls off or lands on something else is out (`die()` is called), and the game says who pushed them. Several parts, or not found? `arena: entity`, `{ at, r }`, `{ at, size: [w, d] }`, `false`.

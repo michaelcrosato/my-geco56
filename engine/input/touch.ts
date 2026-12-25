@@ -1,13 +1,14 @@
 // Touch controls: a stick that appears under the left thumb, looking by dragging on the right, and buttons around the right thumb.
 import { papers } from '../kit/papers'
+import type { Game } from '../game'
 import type { Action } from './actions'
-import type { Devices, Mix } from './devices'
+import type { Devices, Mix, Pull } from './devices'
 import type { Player } from './input'
 import { clamp, wrapAngle } from '../core/math'
 import { iconHtml } from './glyphs'
 import { shapeStick } from './gamepad'
 import { Switches } from './keyboard'
-import { shown, t } from '../ui/lines'
+import { num, shown, t } from '../ui/lines'
 
 export interface Spot { x: number; y: number; r: number }
 export interface TouchRoom {
@@ -21,15 +22,15 @@ export interface TouchRoom {
  * Places the buttons: the first where the right thumb rests, the next ones on arcs around it, quiet ones in a column above the stick.
  * All in CSS pixels, which are about 0.16 mm on phones of every size, so buttons are as big as a thumb on each of them.
  */
-export function placeButtons(list: { big: boolean; quiet: boolean }[], o: TouchRoom): { buttons: Spot[]; stick: Spot; unit: number } {
+export function placeButtons(list: { big: boolean; quiet: boolean; /** One of g.abilities. */ skill?: boolean }[], o: TouchRoom): { buttons: Spot[]; stick: Spot; unit: number } {
   const { w, h } = o, tall = h > w, short = Math.min(w, h), tablet = short > 600
   // As big as thumbs like it, or as big as a narrow screen allows with the stick beside the buttons.
   const u = Math.min(clamp(short / 390, 0.86, 1.25) * o.size, o.stick ? (w - o.left - o.right - 6) / 327 : 9)
-  const R0 = (o.light ? 31 : 40) * u, gap = 11 * u, side = (tablet ? 34 : 20) * u, low = tall ? clamp(h * 0.085, 34, 130) : tablet ? h * 0.07 : 20 * u
+  const loud: number[] = [], quiet: number[] = []; list.forEach((b, i) => (b.quiet && list.length > 1 ? quiet : loud).push(i)); if (!loud.length && quiet.length) loud.push(quiet.shift()!)
+  const R0 = (o.light && !list[loud[0]]?.skill ? 31 : 40) * u, gap = 11 * u, side = (tablet ? 34 : 20) * u, low = tall ? clamp(h * 0.085, 34, 130) : tablet ? h * 0.07 : 20 * u
   const stick = { x: o.left + side + 62 * u, y: h - o.bottom - low - 58 * u, r: 54 * u }
-  const main = { x: w - o.right - side - R0, y: h - o.bottom - low - R0, r: R0 }, out: Spot[] = [], loud: number[] = [], quiet: number[] = []
-  list.forEach((b, i) => (b.quiet && list.length > 1 ? quiet : loud).push(i)); if (!loud.length && quiet.length) loud.push(quiet.shift()!)
-  const rest = loud.slice(1), radius = (i: number) => (list[i].big && !o.light ? 32 : o.light ? 26 : 28) * u
+  const main = { x: w - o.right - side - R0, y: h - o.bottom - low - R0, r: R0 }, out: Spot[] = []
+  const rest = loud.slice(1), radius = (i: number) => (list[i].skill ? 33 : list[i].big && !o.light ? 32 : o.light ? 26 : 28) * u
   if (loud.length) out[loud[0]] = main
   let done = 0, inner = R0 + gap
   for (let ring = 0; done < rest.length; ring++) {
@@ -48,10 +49,10 @@ export function placeButtons(list: { big: boolean; quiet: boolean }[], o: TouchR
   return { buttons: out, stick, unit: u }
 }
 
-interface Finger { id: number; role: 'stick' | 'look' | 'aim' | 'button' | 'point' | 'done'; /** The folded button this finger is over. */ over?: Button; x0: number; y0: number; x: number; y: number; t: number; far: boolean; /** Pictures in which it lay still. */ still?: number; b?: Button }
+interface Finger { id: number; role: 'stick' | 'look' | 'aim' | 'button' | 'point' | 'mark' | 'done'; /** It has pulled a mark out of its button. */ out?: boolean; /** The folded button this finger is over. */ over?: Button; x0: number; y0: number; x: number; y: number; t: number; far: boolean; /** Pictures in which it lay still. */ still?: number; b?: Button }
 /** At most five buttons stand around the thumb and two above the stick; what is needed less often is folded behind one more. */
-const needed = (a: { name?: string }) => /^(light|torch|shoot|fire|attack|interact|use|reload)$/.test(a.name ?? '')
-export function foldButtons<T extends { quiet: boolean; name?: string }>(all: T[]): { shown: T[]; folded: T[]; /** Where the button that opens the fold stands: among the loud ones or the quiet ones. */ more?: 'loud' | 'quiet' } {
+const needed = (a: { name?: string; skill?: boolean }) => a.skill || /^(light|torch|shoot|fire|attack|interact|use|reload)$/.test(a.name ?? '')
+export function foldButtons<T extends { quiet: boolean; name?: string; skill?: boolean }>(all: T[]): { shown: T[]; folded: T[]; /** Where the button that opens the fold stands: among the loud ones or the quiet ones. */ more?: 'loud' | 'quiet' } {
   const loud = all.filter((a) => !a.quiet), quiet = all.filter((a) => a.quiet); if (!loud.length && quiet.length) loud.push(quiet.shift()!)
   // What a hand needs at once is never folded away: the torch, the shot, the grip, the magazine.
   const pick = (l: T[], n: number) => { const keep = new Set([...l].sort((a, b) => +needed(b) - +needed(a)).slice(0, n)); return [l.filter((x) => keep.has(x)), l.filter((x) => !keep.has(x))] }
@@ -84,14 +85,36 @@ export interface TouchButtonOptions {
   glow?: boolean
   /** Has to be held this many seconds: a ring fills round it meanwhile. */
   hold?: number
+  /** Seconds until it can be used again, as a large number on it. 0: none. */
+  left?: number
+  /** 0..1: how far it is wound up. A ring grows round it, and burns when it is full. */
+  charge?: number
+  /** A picture that fills it instead of the icon: the address of an image. */
+  image?: string
 }
-interface Button { /** Nothing to use just now. */ none?: boolean; /** Opens the folded ones. */ more?: boolean; /** Lies folded away until it is asked for. */ fold?: boolean; a: Action; el: HTMLElement; spot: Spot; on: boolean; finger: number; uses: number; look: TouchButtonOptions; html: string }
+/** A round button, for a thumb or on the display. */
+export interface Round { a: Action; el: HTMLElement; look: TouchButtonOptions; /** How often it was used: its name goes when it is known. */ uses: number; /** @internal what is on it */ html: string; /** Nothing to use just now. */ none?: boolean; /** Opens the folded ones. */ more?: boolean }
+interface Button extends Round { /** Lies folded away until it is asked for. */ fold?: boolean; spot: Spot; on: boolean; finger: number }
+/** Puts on a round button what belongs there: picture, name, number, the clock until it is ready, the ring while it is held. */
+export function dress(g: Game, b: Round) {
+  const { icon, label, count, ready, glow, show, left, charge, image } = b.look, word = shown(label ?? b.a.label), pic = b.more ? DOTS : image && !icon ? `<i><img src="${image}" alt=""></i>` : iconHtml(g, icon ?? b.a.icon, !icon && !b.a.ownIcon)
+  // A long name goes on two lines under the picture.
+  const brief = word.length > 9 && word.includes(' ') ? halves(word) : word, two = brief.includes('\n'), small = word.length > 7 ? ' ui-small' : ''
+  const face = pic ? `${pic}<span${two ? ' class="ui-two"' : ''}>${esc(brief)}</span>` : `<em class="ui-word${small}">${esc(word)}</em>`, badge = count === undefined || count === '' ? '' : `<s>${esc(String(count))}</s>`, html = `${face}${badge}${left ? `<b>${num(Math.ceil(left))}</b>` : ''}`
+  if (b.html !== html) b.el.innerHTML = (b.html = html) + '<u></u>'
+  const { style, classList } = b.el; style.setProperty('--c', String(ready === undefined ? 0 : 1 - clamp(ready))); if (charge !== undefined) style.setProperty('--w', charge.toFixed(3))
+  // The name of a button goes when it is known, but never a word for what can be done just here.
+  classList.toggle('ui-known', b.uses >= 3 && label === undefined); classList.toggle('ui-wait', ready !== undefined && ready < 1); classList.toggle('ui-glow', !!glow); classList.toggle('ui-holds', !!b.look.hold); style.setProperty('--hold', `${b.look.hold ?? 0}s`); classList.toggle('ui-off', show === false || !!b.none)
+  classList.toggle('ui-counts', !!left); classList.toggle('ui-winds', charge !== undefined); classList.toggle('ui-full', charge !== undefined && charge >= 1)
+}
+/** A button says no, or that it is there again. */
+export const cue = (el: HTMLElement, what: 'no' | 'ready') => { el.classList.remove('ui-no', 'ui-ready'); void el.offsetWidth; el.classList.add(`ui-${what}`) }
 const RAD = Math.PI / 180, DOTS = '<svg viewBox="0 0 256 256"><circle cx="56" cy="128" r="26"/><circle cx="128" cy="128" r="26"/><circle cx="200" cy="128" r="26"/></svg>', SIDES = '<svg viewBox="0 0 140 100"><path d="M10 50l15-13v26zM130 50l-15-13v26z"/></svg>', CHEVRONS = '<svg viewBox="0 0 100 100"><path d="M50 9l6 7h-12zM50 91l6-7h-12zM9 50l7-6v12zM91 50l-7-6v12z"/></svg>'
 
 export class Touch {
   readonly on = new Switches()
   readonly el = document.createElement('div')
-  private stickEl!: HTMLElement; private knob!: HTMLElement; private aimEl!: HTMLElement
+  private stickEl!: HTMLElement; private knob!: HTMLElement; private aimEl!: HTMLElement; private pullEl!: HTMLElement
   private buttons: Button[] = []; private fingers = new Map<number, Finger>()
   private rest: Spot = { x: 90, y: 300, r: 54 }; private unit = 1; private touchedAt = -1e9
   private sx = 0; private sy = 0; private rim = false; private shown = false; private had = ''
@@ -120,12 +143,13 @@ export class Touch {
   build(keep = false) {
     const was = new Map(this.buttons.map((b) => [b.a.name, b] as const)); if (keep) { for (const [id, f] of this.fingers) if (f.role === 'button') { if (f.b) this.let(f.b); this.fingers.delete(id) } for (const b of this.buttons) b.el.remove() } else { this.el.textContent = ''; this.release() }
     const make = (cls: string, html = '') => { const e = document.createElement('div'); e.className = cls; e.innerHTML = html; this.el.append(e); return e }
-    if (!keep) { this.stickEl = make('geco-stick', '<i></i><svg></svg>'); this.two = undefined; this.knob = this.stickEl.appendChild(document.createElement('b')); this.aimEl = make('geco-aim')
+    if (!keep) { this.stickEl = make('geco-stick', '<i></i><svg></svg>'); this.two = undefined; this.knob = this.stickEl.appendChild(document.createElement('b')); this.aimEl = make('geco-aim'); this.pullEl = make('geco-pull', '<i></i><b></b>')
     this.stickEl.style.display = this.hasStick ? '' : 'none' }
     const acts = this.d.order.filter((a) => a.touch && !(a.touch === 'stick' && this.hasStick) && !this.idle.has(a.name))
     // Without a gun the hand is what the thumb needs most.
     if (this.idle.has('fire')) { const i = acts.findIndex((a) => a.name === 'interact'); if (i > 0) acts.unshift(...acts.splice(i, 1)) }
-    const { shown, folded, more } = foldButtons(acts), button = (a: Action, o: Partial<Button> = {}): Button => ({ a, el: make(`geco-btn${a.quiet && !o.fold ? ' ui-quiet' : ''}${o.fold ? ' ui-fold' : ''}`), spot: { x: 0, y: 0, r: 0 }, on: false, finger: 0, uses: 0, look: {}, html: '', ...o }); this.open = false; this.el.classList.remove('geco-open')
+    if (this.d.inputs.usesPointer) acts.sort((a, b) => +!!b.skill - +!!a.skill)
+    const { shown, folded, more } = foldButtons(acts), button = (a: Action, o: Partial<Button> = {}): Button => ({ a, el: make(`geco-btn${a.quiet && !o.fold ? ' ui-quiet' : ''}${o.fold ? ' ui-fold' : ''}${a.skill ? ' ui-skill' : ''}`), spot: { x: 0, y: 0, r: 0 }, on: false, finger: 0, uses: 0, look: {}, html: '', ...o }); this.open = false; this.el.classList.remove('geco-open')
     this.buttons = shown.map((a) => button(a)); if (more) { const b = button({ name: '$more', label: (this.d.g.config as any).menu?.words?.more ?? t`More`, icon: 'more', touch: 'small', quiet: more === 'quiet', toggle: false, aim: false, ownIcon: false } as Action, { more: true }); if (more === 'loud') this.buttons.splice(4, 0, b); else this.buttons.push(b) }
     this.buttons.push(...folded.map((a) => button(a, { fold: true })))
     for (const b of this.buttons) { const o = was.get(b.a.name); if (keep && o) { b.look = o.look; b.uses = o.uses } else if (keep && !b.more) b.el.classList.add('ui-fresh'); this.draw(b) }
@@ -142,19 +166,11 @@ export class Touch {
   private get hasStick() { return this.d.inputs.usesMove }
   /** A new scene starts with every button there and ready. */
   reset() { this.early = true; this.wait = 0; this.release(); this.unfold(false); this.offered = undefined; for (const b of this.buttons) { b.look = {}; this.draw(b) } }
+  private draw(b: Button) { dress(this.d.g, b); if (b.look.show === false && b.on) this.let(b); if (b.fold) this.settle() }
   /** Writes the words of all buttons again, in the language of now. */
-  reword() { for (const b of this.buttons) { b.html = ''; this.draw(b) } }
-  private draw(b: Button) {
-    const { icon, label, count, ready, glow, show } = b.look, word = shown(label ?? b.a.label), pic = b.more ? DOTS : iconHtml(this.d.g, icon ?? b.a.icon, !icon && !b.a.ownIcon)
-    // A long name goes on two lines under the picture.
-    const brief = word.length > 9 && word.includes(' ') ? halves(word) : word, two = brief.includes('\n'), small = word.length > 7 ? ' ui-small' : ''
-    const face = pic ? `${pic}<span${two ? ' class="ui-two"' : ''}>${esc(brief)}</span>` : `<em class="ui-word${small}">${esc(word)}</em>`, badge = count === undefined || count === '' ? '' : `<s>${esc(String(count))}</s>`
-    if (b.html !== face + badge) b.el.innerHTML = (b.html = face + badge) + '<u></u>'
-    const { style, classList } = b.el; style.setProperty('--c', String(ready === undefined ? 0 : 1 - clamp(ready)))
-    // The name of a button goes when it is known, but never a word for what can be done just here.
-    classList.toggle('ui-known', b.uses >= 3 && label === undefined); classList.toggle('ui-wait', ready !== undefined && ready < 1); classList.toggle('ui-glow', !!glow); classList.toggle('ui-holds', !!b.look.hold); style.setProperty('--hold', `${b.look.hold ?? 0}s`); classList.toggle('ui-off', show === false || !!b.none)
-    if (show === false && b.on) this.let(b); if (b.fold) this.settle()
-  }
+  reword() { for (const b of this.buttons) this.draw(b) }
+  /** The button of an action says that it cannot be used now, or that it can again. */
+  cue(name: string, what: 'no' | 'ready') { const b = this.buttons.find((x) => x.a.name === name); if (b) { cue(b.el, what); if (what === 'no') this.tick(30) } }
   /** Opens or closes the fold. */
   private unfold(on: boolean) { if (this.open === on) return; this.open = on; this.el.classList.toggle('geco-open', on); this.settle(); this.d.g.emit('controls') }
   /** Can this button be seen? One that lies folded comes out alone when it can be used just now. */
@@ -184,7 +200,7 @@ export class Touch {
   /** Finds the room there is and puts everything in it. */
   place(keep = false) {
     const c = getComputedStyle(this.safe), edge = (s: string) => parseFloat(s) || 0, { settings, usesPointer } = this.d.inputs, { width, height } = this.d.box, A = this.area
-    const fixed = this.buttons.filter((b) => !b.fold), folds = this.buttons.length - fixed.length, list = fixed.map((x) => ({ big: x.a.touch === 'big', quiet: x.a.quiet })); if (folds) list.push({ big: false, quiet: false })
+    const fixed = this.buttons.filter((b) => !b.fold), folds = this.buttons.length - fixed.length, list: { big: boolean; quiet: boolean; skill?: boolean }[] = fixed.map((x) => ({ big: x.a.touch === 'big', quiet: x.a.quiet, skill: x.a.skill })); if (folds) list.push({ big: false, quiet: false })
     const { unit, stick, buttons } = placeButtons(list, {
       w: A.w, h: A.h, top: A.y > 1 ? 0 : edge(c.paddingTop), right: A.x + A.w < width - 1 ? 0 : edge(c.paddingRight), bottom: A.y + A.h < height - 1 ? 0 : edge(c.paddingBottom), left: A.x > 1 ? 0 : edge(c.paddingLeft), size: settings.touchSize, stick: this.hasStick, lefty: settings.lefty, light: usesPointer,
     })
@@ -224,6 +240,8 @@ export class Touch {
     // In a divided display the other half is somebody else's.
     const A = this.area, { w, h } = A; if (x < A.x || x > A.x + w || y < A.y || y > A.y + h) return
     const direct = this.near(x, y, 1.18, 7 * this.unit); if (this.open && !direct?.fold) { this.unfold(false); if (!direct || direct.more) return } if (direct) { this.press(direct, f); return }
+    // Somebody sets a mark, and nothing is held: it goes where the finger is.
+    if (d.seat(p).aims?.stays && !d.seat(p).aims!.winds) { if (!this.has('mark')) { f.role = 'mark'; this.mark(p, f) } return }
     const { usesPointer, usesMove, settings } = d.inputs, tall = h > w, across = settings.lefty ? A.x + w - x : x - A.x
     const looks = d.view.turns(p), aims = d.view.aims(p) && (p.camera.mode === 'top' || p.camera.mode === 'iso'), alone = !this.buttons.length && !looks && !aims && !usesPointer
     if (usesMove && !this.has('stick') && (alone || across < w * (tall ? 0.5 : 0.45)) && y - A.y > h * (tall ? 0.38 : 0.2)) { f.role = 'stick'; this.steer(f) }
@@ -265,11 +283,12 @@ export class Touch {
       if (f.far && point.down) { const [nx, ny] = d.view.spot(p, x, y); d.view.drag(p, point.x, point.y, nx, ny); point.move(nx, ny) }
     }
     else if (f.role === 'look') { if (this.count('look') > 1 && p.camera.o.zoom) this.spread(p, 'look'); else if (f.far) d.view.swipe(p, dx, dy) }
-    else if (f.role === 'aim') { if (f.far) this.aim(p, f) }
+    else if (f.role === 'aim') { if (f.far) this.aim(p, f) } else if (f.role === 'mark') this.mark(p, f)
     else if (f.role === 'button' && f.b!.more) { const n = this.near(x, y, 1.1, 0), over = n?.fold ? n : undefined; if (over !== f.over) { f.over?.el.classList.remove('ui-on'); over?.el.classList.add('ui-on'); f.over = over; if (over) this.tick() } }
     else if (f.role === 'button') {
-      const b = f.b!, look = d.view.turns(p) && !d.inputs.usesPointer, dist = Math.hypot(x - f.x0, y - f.y0)
-      if (look) { if (dist > (b.a.aim ? 6 : 16)) f.far = true; else f.far = false; if (f.far || (b.a.aim && dist > 6)) d.view.swipe(p, dx, dy) }
+      const b = f.b!, look = d.view.turns(p) && !d.inputs.usesPointer, dist = Math.hypot(x - f.x0, y - f.y0), pull = p.camera.mode === 'first' ? undefined : d.seat(p).pulls.get(b.a.name)
+      if (pull) this.pull(p, f, b, pull)
+      else if (look) { if (dist > (b.a.aim ? 6 : 16)) f.far = true; else f.far = false; if (f.far || (b.a.aim && dist > 6)) d.view.swipe(p, dx, dy) }
       else if (b.a.aim && d.view.aims(p)) { if (dist > 12) this.aim(p, f) }
       // Rolling the thumb from one button onto the next presses that one.
       else if (!b.a.toggle) { const n = this.near(x, y, 1, 0); if (n && n !== b) { this.let(b); b.finger = 0; this.press(n, f) } }
@@ -284,7 +303,8 @@ export class Touch {
     if (f.role === 'stick') { if (tap) point.tap(...d.view.spot(p, f.x, f.y)); this.sx = this.sy = 0; this.rim = false; this.home() }
     // Out of the fold: slide onto one and let go, or let go and tap it.
     else if (f.role === 'button' && f.b!.more) { f.b!.el.classList.remove('ui-on'); const o = f.over; if (o) { o.el.classList.remove('ui-on'); if (o.a.toggle) { o.on = !o.on; this.on.set(o.a.name, o.on) } else this.on.pulse(o.a.name); this.unfold(false) } else if (f.far) this.unfold(false) }
-    else if (f.role === 'button') { const b = f.b!; if (b.fold && this.open) this.unfold(false); if (!b.a.toggle && b.finger === f.id) this.let(b); if (b.a.aim) this.aimEl.classList.remove('ui-on') }
+    else if (f.role === 'mark') { const s = d.seat(p); if (lost) s.off = true; else s.go = true }
+    else if (f.role === 'button') { const b = f.b!; if (d.seat(p).pulls.has(b.a.name)) { if (lost || f.out && !d.seat(p).pull) d.seat(p).off = true; d.seat(p).back = false; this.pullEl.classList.remove('ui-on'); b.el.classList.remove('ui-back') } if (b.fold && this.open) this.unfold(false); if (!b.a.toggle && b.finger === f.id) this.let(b); if (b.a.aim) this.aimEl.classList.remove('ui-on') }
     else if (f.role === 'aim' || f.role === 'done') { this.aimEl.classList.remove('ui-on'); if (tap && !this.filming) point.tap(...d.view.spot(p, f.x, f.y)) }
     else if (f.role === 'look') { this.pinch = null; if (short && held < 260) point.tap(...d.view.spot(p, f.x, f.y)) }
     else if (f.role === 'point' && !this.pinch) point.release(short && held < 450)
@@ -309,6 +329,14 @@ export class Touch {
     s.aimX = x / l * k; s.aimY = -y / l * k; s.aimUntil = performance.now() + 250
     const e = this.aimEl; e.classList.add('ui-on'); e.style.transform = `translate(${f.x0}px,${f.y0}px) rotate(${Math.atan2(y, x)}rad) scaleX(${k})`
   }
+  /** The thumb pulls a mark out of a button: as far from somebody as it goes, or to where it is. Back on the button it means never mind. */
+  private pull(p: Player, f: Finger, b: Button, P: Pull) {
+    const s = this.d.seat(p), u = this.unit, x = f.x - f.x0, y = f.y - f.y0, l = Math.hypot(x, y) || 1, on = l < (f.out ? 20 : 13) * u, R = 72 * u, k = clamp((l - 13 * u) / (R - 13 * u)), was = !!s.pull
+    if (on) s.pull = undefined; else { f.out = true; s.pull = P.from ? { x: x / l * k, y: -y / l * k } : { x: 0, y: 0 }; if (!P.from) s.point.move(...this.d.view.spot(p, f.x, f.y - 46 * u)) }
+    if (was === on && f.out) this.tick(on ? 14 : 9); b.el.classList.toggle('ui-back', s.back = on && !!f.out); const e = this.pullEl, m = Math.min(1, R / l); e.classList.toggle('ui-on', !!P.from && !on); e.style.width = e.style.height = `${2 * R}px`; e.style.transform = `translate(${f.x0 - R}px,${f.y0 - R}px)`; (e.lastElementChild as HTMLElement).style.transform = `translate(${x * m}px,${y * m}px)`
+  }
+  /** A finger on the picture itself: the mark is there, and once it slides a little above, where it can be seen. */
+  private mark(p: Player, f: Finger) { const s = this.d.seat(p), far = Math.hypot(f.x - f.x0, f.y - f.y0); s.pull = { x: 0, y: 0 }; s.point.move(...this.d.view.spot(p, f.x, f.y - 46 * this.unit * clamp(far / (50 * this.unit)))) }
   private steer(f: Finger) {
     const R = this.rest.r, { actions } = this.d.inputs, runs = actions.some((a) => a.touch === 'stick' && a.name !== 'gas' && a.name !== 'brake'), reach = R * (runs ? 1.75 : 1.15)
     // The stick follows a thumb that wanders off, so turning back works at once.
@@ -321,7 +349,7 @@ export class Touch {
     const k = 0.78 * Math.min(1, R / (l || 1)); this.drawStick(f.x0, f.y0, x * k, y * k, true)
   }
   /** Lets go of everything. */
-  release() { this.fingers.clear(); this.pinch = null; this.sx = this.sy = 0; this.rim = false; for (const b of this.buttons) this.let(b); this.aimEl?.classList.remove('ui-on'); this.home() }
+  release() { const p = this.who; if (p && this.fingers.size && this.d.seat(p).aims) this.d.seat(p).off = true; this.fingers.clear(); this.pinch = null; this.sx = this.sy = 0; this.rim = false; for (const b of this.buttons) this.let(b); this.aimEl?.classList.remove('ui-on'); this.pullEl?.classList.remove('ui-on'); this.home() }
 
   /** Adds what the thumbs say to a player's step. */
   read(m: Mix) {
@@ -343,6 +371,8 @@ export class Touch {
     // The button for using things is there while there is something to use; its place stays free.
     const hand = this.buttons.find((b) => b.a.name === 'interact'); if (hand && p) { const none = p.camera?.mode === 'first' && !this.offered && !p.input._asked.has('interact') && hand.look.show === undefined; if (none !== !!hand.none) { hand.none = none; hand.el.classList.toggle('ui-off', none); d.g.emit('controls') } }
     const use = this.offered && this.buttons.find((b) => b.a.name === this.offered); if (use && this.got) { const k = this.got(), s = k.toFixed(2); if (use.el.dataset.k !== s) { use.el.dataset.k = s; use.el.style.setProperty('--k', s); use.el.classList.toggle('ui-part', k > 0.01) } }
+    // Where it was pulled to still counts on the step on which it is let go.
+    { const s = d.seat(p!); if (s.pull && !s.go && ![...this.fingers.values()].some((f) => f.role === 'mark' || f.b && s.pulls.has(f.b.a.name)) && ![...s.pulls.keys()].some((n) => this.on.is(n))) s.pull = undefined }
     for (const f of this.fingers.values()) {
       if (f.role === 'aim' || (f.role === 'button' && f.b!.a.aim)) { const s = d.seat(p!); if (f.far && s.aimUntil) s.aimUntil = now + 250 }
       // A finger held still is the second mouse button. Seen lying still in several pictures, that is: after a hitch the word that it has moved may still be on its way.

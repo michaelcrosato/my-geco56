@@ -18,6 +18,7 @@ export class Switches {
   step() { for (const s of this.all.values()) if (s.queue.length) { s.seen = s.queue.shift()!; if (!s.seen) s.mute = false } }
   /** Is anything held that went down after a moment? */ since(t: number) { for (const s of this.all.values()) if (s.seen && !s.mute && s.at > t) return true; return false }
   is(code: string) { const s = this.all.get(code); return !!s && s.seen && !s.mute }
+  /** What went down just now had another meaning: it counts for nothing until it is let go. */ hush(code: string) { const s = this.all.get(code); if (s) s.mute = true }
   /** When it last went down. */
   at(code: string) { return this.all.get(code)?.at ?? 0 }
   /** Lets go of everything, as when the window loses the keyboard. */

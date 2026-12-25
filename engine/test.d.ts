@@ -7,12 +7,12 @@ export interface Pilot {
   /** Enters a scene at once, as if chosen from the menu: level and mode name entries of the menu, so stars and unlocking count; a name from menu.options sets that option, players: 2 seats a second person at this machine. */ start(scene?: string, params?: any): Promise<void>
   /** Begins one of game({ challenges }) by its id, without the words before it: its clock runs. Then t.until(() => g.over), and g.challenge tells cleared, score and time. */ start(scene: 'challenge', id: string, params?: any): Promise<void>
   wait(seconds?: number): Promise<void>
-  /** Presses everything at random, like an impatient player; the same way every time. */ mash(seconds?: number, seed?: number): Promise<void>
-  /** Lets time pass until fn() is true; fails after timeout seconds of game time. */ until(fn: () => any, timeout?: number, what?: string): Promise<boolean>
+  /** Presses everything at random, the same way every time. */ mash(seconds?: number, seed?: number): Promise<void>
+  /** Lets time pass until fn() is true; fails after timeout seconds. */ until(fn: () => any, timeout?: number, what?: string): Promise<boolean>
   /** Presses actions for one step; 'pause' opens the pause menu, or closes it. */ press(...actions: string[]): void
   hold(...actions: string[]): void; release(...actions: string[]): void
   /** Pushes the move stick: x right, y forward. */ move(x?: number, y?: number): void
-  /** Turns the view: yaw, pitch in radians, or something to look at. Where the camera stays as it is, from above or the side, the hero turns and aims there. */ look(yaw: any, pitch?: number): void
+  /** Turns the view: yaw, pitch in radians, or something to look at. From above or the side the hero turns and aims there. */ look(yaw: any, pitch?: number): void
   /** Jumps; held longer it goes higher where the game has that. */ jump(seconds?: number): Promise<void>
   /** Walks to a tag, an entity or a place, around obstacles. */ goTo(to: any, o?: { near?: number; timeout?: number }): Promise<void>
   /** Plays with sense by itself: fights, takes, uses, finds the way; in games of building it is command(). */ explore(o?: { until?: string | (() => any); seconds?: number }): Promise<any>
@@ -20,6 +20,7 @@ export interface Pilot {
   /** Plays a game of building seen from above, g.builder and g.siege, carefully, casually or clumsily. */ command(o?: { clumsy?: boolean; casual?: boolean; seconds?: number; until?: string | (() => any) }): Promise<{ end: string; seconds: number; wave?: number; waves?: number; lives?: number; of?: number; built?: number; gold?: number; killedBy?: string; foes?: any }>
   /** Drives with the player's own buttons, in a race or along a track, as well as somebody of that skill: 0.4 is a beginner, 0.75 knows the game, 1 is an expert. To the finish, for some seconds, or until something is true (a scene, an event or a test). Gives how the race went. */ drive(o?: { skill?: number; seconds?: number; until?: string | (() => any) }): Promise<RaceReport>
   /** Fights the nearest thing with a tag. True when it is gone, false when the hero died first. */ fight(tag?: any, o?: { timeout?: number }): Promise<boolean>
+  /** Uses one of g.abilities: aimed, wound up so far (0 to 1). */ cast(name: string, at?: any, power?: number): Promise<void>
   /** Walks to a thing and uses it; what needs holding is held. Fails when the hand gets hold of something else. */ use(tag: any, action?: string): Promise<void>
   /** Enters the right code where a safe or keypad asks for one. */ solve(): Promise<void>
   /** Reads a conversation to its end, or a paper that is open, and gives its lines. Each answer is for one question: its number from 0, or its text. Stops at a question without one. */ read(...answers: (number | string)[]): Promise<string[]>

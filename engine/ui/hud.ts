@@ -270,7 +270,7 @@ export class Hud {
   /** Is somebody after them, or do they look down their sights? What was so a moment ago counts for a while. */
   private feel(dt: number) {
     const { g } = this; this.tense = Math.max(0, this.tense - dt)
-    for (const p of this.player ? [this.player] : g.players) { const e = p.entity as any; if (!e?.alive || !p.local || p.bot) continue; if (e.aiming > 0.3 || g.time - (e.data.$hurtAt ?? -99) < 3 || (g.ai?.brains ?? []).some((b) => b.on && b.e.alive && b.level === 'alert' && b.target === e && !b.def?.peaceful && b.e.dist(e) < (e.arms ? 500 : 26))) this.tense = 2.5 }
+    for (const p of this.player ? [this.player] : g.players) { const e = p.entity as any; if (!e?.alive || !p.local || p.bot) continue; if (e.aiming > 0.3 || p.data.$aims || g.time - (e.data.$hurtAt ?? -99) < 3 || (g.ai?.brains ?? []).some((b) => b.on && b.e.alive && b.level === 'alert' && b.target === e && !b.def?.peaceful && b.e.dist(e) < (e.arms ? 500 : 26))) this.tense = 2.5 }
     const { busy } = this, one = busy || this.small; this.toasts.classList.toggle('ui-brief', busy); if (one !== this.one) { this.one = one; this.pick() }
   }
   /** @internal The goal rests with its signs: a calm picture shows it only for a while. */ get rests() { return this.hushed }
@@ -402,6 +402,7 @@ export class Hud {
     } }; return hunt
   }
 
+  /** @internal A part of a kit's own that floats over the world, in this player's part of the picture. Whoever hangs it there moves it. */ float(el: HTMLElement) { this.world.append(el) }
   /** @internal the goal as it can be written down, for a checkpoint */ get quest(): { text: string; of?: string | number[][]; at?: string | number[] } | undefined {
     const T = this.items.has('goal') ? this.task : undefined; if (!T) return; const { text, o: { of, done, at } } = T, flat = (x: Entity | Place) => toVec(x, new Vector3(), (a, b) => this.g.groundAt(a, b)).toArray(), list = Array.isArray(at) && typeof at[0] !== 'number'
     return { text, ...(typeof of === 'string' && !done ? { of } : Array.isArray(of) && !done && !of.some((x) => x instanceof Entity) ? { of: of.map(flat) } : {}), ...(typeof at === 'string' ? { at } : at && typeof at === 'object' && !list && !(at instanceof Entity) ? { at: flat(at as Place) } : {}) }

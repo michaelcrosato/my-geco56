@@ -152,8 +152,8 @@ declare module '../core/entity' {
   }
   interface Entity {
     /** Its mind, if it has one: e.brain.state, e.brain.target. */ brain?: Brain
-    /** How well the best of those who are after somebody sees them at this moment: 0 nobody does, 1 plainly. For displays and rules. */ readonly seen: number
-    /** How easy somebody is to see where and as they are, whoever looks: 0 not at all, 1 plain to see. Light, crouching, moving and cover. */ readonly exposure: number
+    /** How well whoever is after it sees it now: 0 nobody does, 1 plainly. For displays and rules. */ readonly seen: number
+    /** How easy it is to see here and now, whoever looks: 0 not at all, 1 plain to see. Light, crouching, moving and cover. */ readonly exposure: number
     /** How well something hides it, 0 not to 1 wholly: bushes, tall grass, smoke, a cloak. Set it: g.zone({ pos, r: 3, enter: (w) => { w.cover = 0.7 }, leave: (w) => { w.cover = 0 } }). */ cover?: number
   }
 }

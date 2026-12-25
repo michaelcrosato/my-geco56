@@ -25,6 +25,8 @@ export interface ActionOptions {
   aim?: boolean
   /** On touch, a tap switches it on and the next tap off, and so does clicking a stick. For things held a long time. Default true for aim and crouch. */
   toggle?: boolean
+  /** Seconds it is held until it is wound up all the way: input.charge() tells how far it is. Default 0.75. */
+  charge?: number
   /** Keys when two people share the keyboard: those of the left one, those of the right one. Default: free keys on each half. */
   halves?: [string | string[], string | string[]]
 }
@@ -35,9 +37,11 @@ export interface Action {
   /** The same when two people share the keyboard: around W A S D, and around the arrows. */ left: string[]; right: string[]
   touch: 'big' | 'small' | 'stick' | false
   analog: boolean; aim: boolean; toggle: boolean
+  /** Seconds until it is wound up. */ charge: number
   /** Rarely needed: kept away from the thumb on touch. */ quiet: boolean
   /** Pressed all the time: gets the corner under the thumb. */ lead: boolean
   /** The game chose the icon itself. */ ownIcon: boolean
+  /** One of g.abilities in this scene: a large button that is never folded away. */ skill?: boolean
 }
 
 /** Controller buttons, keys, label, icon, touch place, extras. Buttons after a slash are only used when those before it are taken. */
@@ -183,6 +187,7 @@ export function resolveActions(o: Record<string, any>, uses: { move: boolean; po
     if (n === 'pause' || n === 'menu') { warn(`${where} is not needed.`, uses.free ? "With menu: false listen for it: g.on('pause', (player) => …) hears Escape, P and Start." : 'Every game has a pause menu already: Escape, Start or the pause button opens it.'); continue }
     const opt: ActionOptions = v === true ? {} : typeof v === 'string' ? (PAD_BUTTONS.includes(v as PadButton) ? { pad: v as PadButton } : { key: v }) : check(v, 'ActionOptions', where)
     if (typeof opt !== 'object') fail(`${where} is ${JSON.stringify(v)}.`, `Use true, a button such as 'x', a key such as 'KeyE', or { key, pad, label, icon, touch }.`)
+    if (opt.charge !== undefined && !(opt.charge > 0)) fail(`${where}: charge is ${opt.charge}.`, 'It is the seconds until it is wound up all the way: { charge: 0.75 }.')
     const [padRow, keyRow, label, icon, touch, extra = ''] = KNOWN[n] ?? [], changed = { pads: mine.pads?.[n]?.filter((b) => PAD_BUTTONS.includes(b)) ?? [], keys: mine.keys?.[n]?.filter((c) => CODES.has(c)) ?? [] }
     const saidKeys = many(opt.key).map((x) => keyCode(x, where, uses.free)), saidPads = many(opt.pad).map((b) => b === 'back' ? 'select' : b) /* the button left of Start has had many names */
     for (const p of saidPads) if (!PAD_BUTTONS.includes(p)) fail(`${where}: there is no controller button "${p}".`, `Use one of: ${PAD_BUTTONS.join(', ')}. Start always opens the pause menu.`)
@@ -194,7 +199,7 @@ export function resolveActions(o: Record<string, any>, uses: { move: boolean; po
     const a: Action = {
       name: n, label: opt.label ?? label ?? n[0].toUpperCase() + n.slice(1).replace(/([A-Z\d]+)/g, ' $1').toLowerCase(), icon: opt.icon ?? icon ?? n, ownIcon: !!opt.icon,
       pads: [], keys: [], left: [], right: [], touch: opt.touch ?? touch ?? 'small',
-      analog: opt.analog ?? extra.includes('analog'), aim: opt.aim ?? extra.includes('aim'), toggle: opt.toggle ?? extra.includes('toggle'), quiet: extra.includes('quiet'), lead: extra.includes('lead'),
+      analog: opt.analog ?? extra.includes('analog'), aim: opt.aim ?? extra.includes('aim'), toggle: opt.toggle ?? extra.includes('toggle'), charge: opt.charge ?? 0.75, quiet: extra.includes('quiet'), lead: extra.includes('lead'),
     }
     out.push(a); pads.set(a, wish(changed.pads.length ? changed.pads : saidPads, padRow)); keys.set(a, wish(changed.keys.length ? changed.keys : saidKeys, keyRow))
   }

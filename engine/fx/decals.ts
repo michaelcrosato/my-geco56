@@ -10,7 +10,7 @@ import type { Uniforms } from '../gpu/wgsl'
 import { LAYER, SPRITES, type SpriteName } from './atlas'
 
 /** Shapes the shader draws itself, sharp at any size. */
-const SHAPES = { warn_circle: 1, warn_ring: 2, warn_cone: 3, warn_line: 4, circle: 5, target: 6, halo: 7, drop: 8 } as const
+const SHAPES = { warn_circle: 1, warn_ring: 2, warn_cone: 3, warn_line: 4, circle: 5, target: 6, halo: 7, drop: 8, aim_circle: 9, aim_cone: 10, aim_line: 11, aim_reach: 12 } as const
 /** Marks by name: which picture, and whether it paints or glows. */
 const MARKS = { scorch: 0, crack: 0, splat: 0, pool: 0, foot: 0, paw: 0, claw: 0, hole: 0, blob: 0, ring: 1, wave: 1, burst: 1, rays: 1, swirl: 1, rune: 1, star: 1, heart: 1, plus: 1, arrow: 1, skull: 1, flake: 1, hex: 1, square: 0, glow: 1, circle: 1, target: 1, halo: 1 }
 export type DecalName = keyof typeof MARKS
@@ -119,6 +119,20 @@ fn warning(v: Vary, p: vec2f, kind: i32, R: f32) -> vec4f {
   let st = smoothstep(0.35, 0.65, abs(fract(run * select(0.8, 0.9, kind == 4) + g.time * 1.5) - 0.5) * 2.0); let blink = smoothstep(0.86, 1.0, fill) * (0.5 + 0.5 * sin(g.time * 40.0));
   let al = clamp(edge * 0.9 + f * 0.1 + all * (0.08 + 0.05 * st) + front * 0.4, 0.0, 0.94); return vec4f(v.dye.rgb * (al * 0.95 + edge * 0.9 + front * 0.8 + f * (0.06 + blink * 0.5)) + edge * 0.12 + front * 0.22 + blink * f * 0.12, al);
 }
+/// A mark that a player sets: a calm rim that turns, ticks towards the middle, and light that rises in it while something is wound up. Nothing in it blinks: that is what danger does.
+fn aims(v: Vary, p: vec2f, kind: i32, R: f32) -> vec4f {
+  let w = clamp(R * 0.02, 0.055, 0.08); let r = length(p); let a = atan2(p.x, p.y); let k = v.more.y; var d = r - R; var go = r / R; var rim = 1.0; var tick = 0.0;
+  if (kind == 12) { let dash = smoothstep(0.32, 0.27, abs(fract(a * floor(R * 5.0) / (2.0 * PI) - g.time * 0.1) - 0.5)); let l = line(d + w, 0.035) * dash; return vec4f(v.dye.rgb * l * 1.2, l * 0.85); }
+  if (kind == 10) { d = max(d, r * sin(min(abs(a) - v.more.x, 1.5708))); } else if (kind == 11) { d = max(abs(p.x) - v.shape.x, max(-p.y, p.y - R)); go = p.y / R; }
+  else { let q = abs(fract((a - g.time * 0.45) / (0.5 * PI)) - 0.5); rim = smoothstep(0.44, 0.425, q) + 0.35; let near = (0.5 - q) * 0.5 * PI * r; tick = inside(max(near - 0.03 - 0.03 * R, abs(d + R * 0.16) - R * 0.13)) + inside(r - max(0.05, R * 0.03)); }
+  let all = inside(d); let edge = line(d + w, w); let soft = fwidth(go); let run = select(r, p.y - abs(p.x) * 0.8, kind == 11); let wave = select(0.0, smoothstep(0.3, 0.5, abs(fract(run * 0.55 - g.time * 0.9) - 0.5)) * 0.11, kind != 9);
+  let wash = all * (0.05 + 0.11 * smoothstep(-R * 0.45, 0.0, d) + wave); let rise = all * smoothstep(k + soft, k, go) * step(0.01, k) * (0.14 + 0.1 * step(0.999, k)); let front = all * smoothstep(0.05 + soft, 0.0, abs(go - k)) * step(0.01, k) * step(k, 0.999);
+  // A lane and a fan begin at somebody's feet, not behind them.
+  if (kind != 9) { rim *= smoothstep(0.25, 1.3, select(r, p.y, kind == 11)); }
+  let e = saturate(edge * min(rim, 1.0) + tick * 0.9); let al = clamp(e * 0.95 + wash + rise + front * 0.5, 0.0, 0.96);
+  // A breath of shade within the rim, so that it is seen on sand and snow.
+  let dark = line(d + w * 3.4, w * 1.6) * min(rim, 1.0) * 0.5 * (1.0 - e); return vec4f(v.dye.rgb * (al * 0.85 + e * 0.35 + front * 0.6) + e * 0.05, min(0.96, al + dark));
+}
 fn runes(a: f32, r: f32, n: f32, r0: f32, r1: f32, roll: f32) -> f32 { let s = a * n; let u = vec2f((fract(s) - 0.5) * 1.25 + 0.5, (r - r0) / (r1 - r0)); let c = textureSampleLevel(atlas, atlasS, u, ${LAYER.rune} + i32(wrap(floor(s) * 5.0 + roll, 6.0)), 0).a; return select(0.0, smoothstep(0.36, 0.5, c), u.y >= 0.0 && u.y <= 1.0); }
 fn magic(v: Vary, p: vec2f) -> vec4f {
   let r = length(p); let a = atan2(p.x, p.y) / (2.0 * PI); let w = 0.009; let spin = g.time * 0.035 + v.more.z * 0.2;
@@ -138,6 +152,7 @@ fn crosshair(v: Vary, p: vec2f) -> vec4f {
   let glow = v.more.w; var k = v.dye.a * smoothstep(1.0, 0.55, high) * mix(select(0.0, 0.25, glow > 0.0), 1.0, smoothstep(0.15, 0.6, n.y)); if (airThere()) { k *= airLeft(at); }
   let p = vec2f(-u.x, u.y); let r = length(p); let kind = i32(v.shape.z + 0.5); var o: vec4f;
   if (kind >= 1 && kind <= 4) { let long = kind >= 3; o = warning(v, vec2f(p.x * v.shape.x, select(p.y, u.y + 1.0, long) * v.shape.y), kind, select(v.shape.x, v.shape.y * 2.0, long)); }
+  else if (kind >= 9) { let long = kind == 10 || kind == 11; o = aims(v, vec2f(p.x * v.shape.x, select(p.y, u.y + 1.0, long) * v.shape.y), kind, select(v.shape.x, v.shape.y * 2.0, long)); }
   else if (kind == 5) { o = magic(v, p); } else if (kind == 6) { o = crosshair(v, p); }
   else if (kind == 7) { let c = smoothstep(1.0, 0.72, r) * smoothstep(0.2, 0.78, r); let l = line(r - 0.8, 0.02); o = vec4f(v.dye.rgb * (c * 0.75 + l * 1.1) + l * 0.12, clamp(c * 0.65 + l * 0.6, 0.0, 1.0)); }
   else if (kind == 8) { o = vec4f(vec3f(0.03 * smoothstep(1.0, 0.93, r) * smoothstep(0.74, 0.9, r)), smoothstep(1.0, 0.42, r)); } // where somebody will land: dark, with a breath of light around it that shows on black ground
@@ -210,8 +225,8 @@ export class Decals {
       if (!d._ready && !this.g.physics.dirty) { d._ready = true; if (!d._own) this.settle(d) }
     }
   }
-  /** Lays a mark onto the ground under it. */
-  private settle(d: Decal) {
+  /** @internal Lays a mark onto the ground under it. Whoever moves one by hand calls it again. */
+  settle(d: Decal) {
     const t = this.g.terrainHeight, h = this.g.physics.ground(d.pos.x, d.pos.z, d.pos.y + 1), y = t?.(d.pos.x, d.pos.z)
     if (h && !(y !== undefined && y > h.y) && h.y > d.pos.y - 3) { d.pos.y = h.y; d.normal.copy(h.normal) } else if (t && y !== undefined && y > d.pos.y - 3) { const e = Math.max(0.3, Math.min(1.5, d.w)); d.pos.y = y; d.normal.set(t(d.pos.x - e, d.pos.z) - t(d.pos.x + e, d.pos.z), 2 * e, t(d.pos.x, d.pos.z - e) - t(d.pos.x, d.pos.z + e)).normalize() }
     if (d.normal.y < 0.3 || d.w > 2.5) d.normal.copy(UP)
@@ -237,7 +252,7 @@ export class Decals {
       const g = this.group(d._tex ? `${glow ? 'glow' : 'paint'}${d._tex.uuid}` : glow ? 'glow' : d._layer === LAYER.scorch && !d._kind ? 'soot' : 'paint', d._tex); if (g.n >= g.buf.count) continue
       const o = g.n++ * INST, b = g.buf.array as Float32Array; _q.setFromUnitVectors(UP, d.normal).multiply(_y.setFromAxisAngle(UP, d.rot)); const deep = d._deep || clamp(Math.max(w, l) * 0.5, 0.25, 1.6)
       b[o] = d.pos.x; b[o + 1] = d.pos.y; b[o + 2] = d.pos.z; b[o + 3] = deep; b[o + 4] = _q.x; b[o + 5] = _q.y; b[o + 6] = _q.z; b[o + 7] = _q.w; b[o + 8] = w; b[o + 9] = l; b[o + 10] = d._kind; b[o + 11] = d._tex ? -1 : d._layer
-      b[o + 12] = d.color.r; b[o + 13] = d.color.g; b[o + 14] = d.color.b; b[o + 15] = a; b[o + 16] = d._a; b[o + 17] = d._fill ? clamp(d._age / d._fill) : d._kind === 5 ? clamp(d._age * 1.6) : 0; b[o + 18] = d._layer * 0.37 + d.rot; b[o + 19] = glow
+      b[o + 12] = d.color.r; b[o + 13] = d.color.g; b[o + 14] = d.color.b; b[o + 15] = a; b[o + 16] = d._a; b[o + 17] = d._fill ? clamp(d._age / d._fill) : d._kind === 5 ? clamp(d._age * 1.6) : d._b; b[o + 18] = d._layer * 0.37 + d.rot; b[o + 19] = glow
     }
     this.ask(this.group('soot').n > 0); for (const x of this.groups.values()) { x.geo.instanceCount = x.n; for (const m of x.meshes) { m.visible = x.n > 0; if (!m.parent) this.g.render.pipeline.late.add(m) } if (x.n) { x.buf.clearUpdateRanges(); x.buf.addUpdateRange(0, x.n * INST); x.buf.needsUpdate = true } }
   }

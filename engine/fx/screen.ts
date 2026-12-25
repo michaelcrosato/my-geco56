@@ -33,17 +33,23 @@ export interface ExplodeOptions {
 const _v = new Vector3(), _c = new Color(), _rgb = { r: 0, g: 0, b: 0 }
 
 export class Screen {
-  private game = 1; private wrote = 1; private frozen = 0; private slow: { scale: number; seconds: number; real: number } | null = null; private flashing: { a: number; t: number; life: number; c: [number, number, number] } | null = null; private rush = 0; private rushTo = 0; private rushFor = Infinity
+  private game = 1; private wrote = 1; private frozen = 0; private slow: { scale: number; seconds: number; real: number } | null = null; private flashing: { a: number; t: number; life: number; c: [number, number, number] } | null = null; private rush = 0; private rushTo = 0; private rushFor = Infinity; /** What lag() asks for, and how far it has got. */ private want = 1; private late = 1
   constructor(readonly g: Game) {}
-  reset() { this.game = this.wrote = 1; this.frozen = 0; this.slow = null; this.flashing = null; this.rush = this.rushTo = 0; this.rushFor = Infinity }
+  reset() { this.game = this.wrote = this.want = this.late = 1; this.frozen = 0; this.slow = null; this.flashing = null; this.rush = this.rushTo = 0; this.rushFor = Infinity }
   flash(color: Tint = '#ffffff', amount = 0.6, seconds = 0.3) { toColor(color, _c).getRGB(_rgb as any, SRGBColorSpace); this.flashing = { a: clamp(amount), t: 0, life: Math.max(0.02, seconds), c: [_rgb.r, _rgb.g, _rgb.b] } }
   slowmo(scale = 0.3, seconds = 0.8) { if (!(scale > 0 && scale <= 1)) fail(`g.slowmo(${scale}) is not possible.`, 'Give a speed above 0 and up to 1, then seconds: g.slowmo(0.3, 1).'); const s = this.slow; if (s && s.scale < scale && s.seconds - s.real > seconds) return; this.slow = { scale, seconds, real: 0 }; this.pace() }
+  /** Everything goes slower for as long as somebody aims, until it is told 1. */
+  lag(speed: number) { this.want = clamp(speed, 0.05, 1) }
   hitstop(seconds = 0.07) { if (this.g.net?.status && this.g.net.status !== 'off') return /* one player's blow must not freeze the others */; this.frozen = Math.max(this.frozen, Math.min(0.5, seconds)); this.pace() }
   speed(amount = 0.6, seconds = Infinity) { this.rushTo = clamp(amount, 0, 1.5); this.rushFor = seconds }
   get stopped() { return this.frozen > 0 }
   /** Slow motion changes how often steps run, and its length is counted in steps, so every machine of an online game slows down on the same ones. */
-  tick() { const s = this.slow; if (s) { s.real += STEP / Math.max(0.02, this.factor()); if (s.real >= s.seconds) this.slow = null } this.pace() }
-  private factor() { const s = this.slow; if (!s) return 1; const t = s.real, into = Math.min(0.05, s.seconds * 0.2), out = Math.min(0.3, s.seconds * 0.35), k = t < into ? t / into : t > s.seconds - out ? (s.seconds - t) / out : 1; return 1 + (s.scale - 1) * clamp(k) }
+  tick() {
+    const s = this.slow, real = STEP / Math.max(0.02, this.factor()), d = this.want - this.late; if (s) { s.real += real; if (s.real >= s.seconds) this.slow = null }
+    if (d) this.late = Math.abs(d) < real * 7 ? this.want : this.late + Math.sign(d) * real * 7; this.pace()
+  }
+  private factor() { return this.late * this.motion() }
+  private motion() { const s = this.slow; if (!s) return 1; const t = s.real, into = Math.min(0.05, s.seconds * 0.2), out = Math.min(0.3, s.seconds * 0.35), k = t < into ? t / into : t > s.seconds - out ? (s.seconds - t) / out : 1; return 1 + (s.scale - 1) * clamp(k) }
   private pace() { const g = this.g; if (g.speed !== this.wrote) this.game = g.speed; this.wrote = this.frozen > 0 ? 0 : this.game * this.factor(); g.speed = this.wrote }
   frame(dt: number) {
     const post = this.g.render.pipeline.post; if (this.frozen > 0 && !this.g.paused) { this.frozen -= dt; if (this.frozen <= 0) { this.frozen = 0; this.pace() } }

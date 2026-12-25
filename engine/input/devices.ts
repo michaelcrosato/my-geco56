@@ -6,7 +6,7 @@ import type { InputDevice, Inputs, Player } from './input'
 import { fail, guard } from '../core/errors'
 import { clamp, wrapAngle } from '../core/math'
 import { byThumb, HALF, WALK, type Action, type PadButton } from './actions'
-import { Keyboard } from './keyboard'
+import { Keyboard, Switches } from './keyboard'
 import { isWay, PAD, Pads, type Pad, type PadFamily } from './gamepad'
 import { Extras } from './pads'
 import { hubSettings } from '../core/hub'
@@ -36,6 +36,10 @@ export class Ears {
 }
 /** Something one person can play with: a controller, the keyboard or half of it, the touch screen. */
 export interface Controller { /** 'keys', 'keys:left', 'keys:right', 'pad:0', 'touch' or 'touch:2'. */ id: string; kind: InputDevice; /** For the lobby: 'Controller 2', 'Keyboard, arrow keys'. */ name: string; toString(): string }
+/** Somebody says where a mark shall stand (kit/ability): meanwhile fingers, stick and mouse buttons are for that. */
+export interface Aims { /** The action whose button does it, if one does. */ own?: string; /** Nothing is held down: it goes on until they say so. */ stays: boolean; /** A button is only held to wind something up: there is no mark. */ winds?: boolean }
+/** A button that sets a mark while it is held. Pulled all the way out a finger means so many metres from somebody; without anybody the mark lies where the finger is. */
+export interface Pull { reach: number; from?: Entity }
 /** Everything the engine keeps for one person at this machine. */
 export class Seat {
   keys: 'keys' | 'left' | 'right' | '' = 'keys'; pads: Pad[] = []; /** 1, or 2 for the second half of the screen. */ touch = 1; mouse = true; kind: InputDevice; claim?: Controller
@@ -45,6 +49,10 @@ export class Seat {
   readonly fling = new Vector3(); flungAt = 0; slideX = 0; slideY = 0; pushX = 0; pushY = 0; ramp = 0; slow = 1
   /** The cursor of a controller in games made for pointing: its picture, whether this press became a drag, the page's button it pressed and the one it is on. */
   cursor?: HTMLElement; cursorFar = false; cursorHtml: HTMLElement | null = null; under: HTMLElement | null = null; overThing = false
+  /** They set a mark just now; by which buttons they can; how far a finger pulls it: x to the right, y away from the eye, 0..1; and what they said since the last step: do it, never mind. */
+  aims?: Aims; readonly pulls = new Map<string, Pull>(); pull?: { x: number; y: number }; go = false; off = false; /** The finger is back on its button: letting go means never mind. */ back = false
+  /** Pulled to the rim of a view that turns, a mark takes it along: to the right above 0. */ swing = 0
+  /** Buttons of the display that they click, by action. */ readonly clicks = new Switches()
   /** What aiming is helped towards, and where it was. */ assisted?: Entity; assistYaw = 0; assistPitch = 0
   constructor(kind: InputDevice) { this.kind = kind }
 }
@@ -85,7 +93,8 @@ export class Devices {
     this.first = phone ? 'touch' : 'keyboard'
     this.view = new View(this); this.menus = new Menus(this); this.extras = new Extras(this); this.pads = new Pads(this); this.touch = new Touch(this); this.touch2 = new Touch(this, 1); this.keys = new Keyboard(this)
     const size = () => { this.measure(); this.touch.place(); this.touch2.place() }; addEventListener('resize', size); addEventListener('orientationchange', () => setTimeout(size, 250))
-    document.addEventListener('visibilitychange', () => { if (document.hidden) { this.keys.on.release(); this.touch.release(); this.touch2.release() } this.lamp = null })
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { this.drop(); this.keys.on.release(); this.touch.release(); this.touch2.release() } this.lamp = null })
+    this.ears.add(window, 'pointerup pointercancel', () => { for (const s of this.list.values()) s.clicks.release() }); this.ears.add(window, 'blur', () => { this.drop(); for (const s of this.list.values()) s.clicks.release() })
     // Phones leave the page when the player goes back. While a game is on, one step of history in between opens the pause menu instead.
     if (this.engineMenus) addEventListener('popstate', () => {
       const had = this.trapped; this.trapped = false; if (!had || g.sceneName === 'title') return
@@ -106,6 +115,9 @@ export class Devices {
     this.bound = new Set(['Tab', ...acts.flatMap((a) => [...a.keys, ...a.left, ...a.right]), ...WALK.left, ...WALK.right, 'Space', 'Tab', 'Slash', 'Quote', 'Backspace', 'mouse1', 'mouse3', 'mouse4'])
     this.keys.bind(); this.measure(); this.touch.build(); this.touch2.build(); this.relabel()
   }
+
+  /** These actions are abilities in this scene: large buttons, and never folded away. */
+  skills(names: ReadonlySet<string>) { let other = false; for (const a of this.inputs.actions) if (!!a.skill !== names.has(a.name)) { a.skill = names.has(a.name); other = true } if (other) { this.touch.build(true); this.touch2.build(true) } }
 
   // ---- who has what ----
   seat(p: Player): Seat { let s = this.list.get(p); if (!s) this.list.set(p, s = new Seat(this.first)); return s }
@@ -193,7 +205,16 @@ export class Devices {
     return g.sceneName !== 'title' || !!g.config.scenes?.title
   }
   /** Somebody asks for a pause. Where the game has menus of its own it hears of every press, also while it has stopped itself. */
-  wantPause(p: Player | undefined = this.mousePlayer ?? this.g.player, why?: string) { if (this.engineMenus ? this.playing() && !this.g.over : !this.menus.holds(p)) guard('g.pause()', () => (this.g.pause as ((p?: Player, why?: string) => void) | undefined)?.(p, why)) }
+  wantPause(p: Player | undefined = this.mousePlayer ?? this.g.player, why?: string) { this.drop(); if (this.engineMenus ? this.playing() && !this.g.over : !this.menus.holds(p)) guard('g.pause()', () => (this.g.pause as ((p?: Player, why?: string) => void) | undefined)?.(p, why)) }
+  /** The buttons are taken away from whoever was setting a mark: letting go like that does not mean go. */
+  drop() { for (const s of this.list.values()) if (s.aims) s.off = true }
+  /** While somebody sets a mark a click says go, the right mouse button and Escape never mind, and nothing else; so do the bottom button of a controller and the one beside it. Whatever holds the mark keeps its own meaning. */
+  private said(p: Player, b: string, pad?: Pad): boolean {
+    const s = this.seat(p), A = s.aims; if (!A || A.winds) return false; const own = this.inputs.actions.find((a) => a.name === A.own), mine: string[] = own ? pad ? own.pads : [...own.keys, ...own.left, ...own.right] : []; if (mine.includes(b)) return false
+    let go = b === 'mouse0' || A.stays && /^(Enter|NumpadEnter|Space)$/.test(b), off = b === 'mouse2' || b === 'Escape'
+    if (pad) { const [ok, back] = this.signs(pad) === 'nintendo' ? ['b', 'a'] : ['a', 'b']; go = b === ok && !mine.includes(back); off = b === back || b === ok && !go }
+    if (off) s.off = true; else if (go) s.go = true; return go || off
+  }
   /** Should the browser hold the mouse, because moving it looks around? */
   wantsMouse() { const p = this.mousePlayer; return !!p && !this.apart && !this.inputs.usesPointer && !this.g.over && this.playing(p) && !this.menus.beside(p) && this.view.turns(p) && this.seat(p).kind === 'keyboard' }
   /** When play begins or goes on: forget what was pressed in the menu, and hold the mouse again. */
@@ -204,7 +225,7 @@ export class Devices {
   }
   /** Menus and lobbies end with their scene. */
   clear() { this.menus.clear(); this.joiners.length = 0; this.touch.reset(); this.touch2.reset(); this.extras.clear() }
-  settle() { this.keys.on.settle(); this.pads.settle(); this.touch.on.settle(); this.touch2.on.settle(); for (const s of this.list.values()) s.point.clear() }
+  settle() { this.keys.on.settle(); this.pads.settle(); this.touch.on.settle(); this.touch2.on.settle(); for (const s of this.list.values()) { s.point.clear(); s.clicks.settle() } }
 
   // ---- what devices report ----
   /** A key or mouse button changed. 'taken' means nothing else on the page should see it, true that the game uses it. */
@@ -228,6 +249,7 @@ export class Devices {
       if (!repeat || WAYS.includes(say)) this.menus.send(say, p, this.controller(`keys:${half}`), repeat)
       return 'taken'
     }
+    if (p && !repeat && this.playing(p) && this.said(p, code)) { this.keys.on.hush(code); return 'taken' }
     const asks = !repeat && (code === 'Escape' || code === 'KeyP') && !this.bound.has(code); if (asks && !this.engineMenus) { this.wantPause(p); return false } // and the page hears the key as well
     if (!this.playing(p)) return false
     if (asks) { this.wantPause(p); return 'taken' }
@@ -247,8 +269,9 @@ export class Devices {
     if (down) this.heard(p, 'gamepad')
     if (name === 'start' && !this.engineMenus && !this.menus.holds(p)) { if (down) this.wantPause(p); return }
     if (!this.playing(p)) { if (down && nav) this.menus.send(nav, p, this.controller(`pad:${pad.index}`)); return }
-    if (name === 'start') { if (down) this.wantPause(p) }
-    else if (this.inputs.usesPointer) { if (name === 'a' && !(down && this.inputs.stepping)) this.view.cursorPress(p, down); else if (name === 'b' && down && this.freePad('b')) this.seat(p).point.alt() }
+    if (name === 'start') { if (down) this.wantPause(p); return }
+    if (down && this.said(p, name, pad)) { pad.mute[PAD[name]] = true; return }
+    if (this.inputs.usesPointer) { if (name === 'a' && !(down && this.inputs.stepping)) this.view.cursorPress(p, down); else if (name === 'b' && down && this.freePad('b')) this.seat(p).point.alt() }
   }
   padMoved(pad: Pad) { pad.usedAt = performance.now(); this.stir?.(); const p = this.ownerOf(pad); if (p) this.heard(p, 'gamepad') }
   padCame(_pad: Pad) { this.g.emit('controller', true) }
@@ -279,13 +302,13 @@ export class Devices {
   /** @internal once per step, before anyone's frame is filled */
   begin() {
     this.deal(); if (!this.polled) { this.polled = true; if (this.ears.on) this.pads.poll() }
-    this.watch(); this.keys.on.step(); this.touch.on.step(); this.touch2.on.step(); this.view.flush()
+    this.watch(); this.keys.on.step(); this.touch.on.step(); this.touch2.on.step(); for (const s of this.list.values()) s.clicks.step(); this.view.flush()
   }
   /** When the film under way began, or 0. */ private film = 0
   /** @internal fills one player's frame for this step */
   sample(p: Player, v: DataView) {
     const s = this.seat(p), m = this.mix.clear(), acts = this.inputs.actions, cam = p.camera
-    if (this.playing(p)) { if (s.keys) this.keys.read(m, s.keys); for (const pad of s.pads) this.pads.step(m, pad); if (s.touch) (s.touch === 2 ? this.touch2 : this.touch).read(m) }
+    if (this.playing(p)) { if (s.keys) this.keys.read(m, s.keys); for (const pad of s.pads) this.pads.step(m, pad); if (s.touch) (s.touch === 2 ? this.touch2 : this.touch).read(m); for (let i = 0; i < acts.length; i++) if (s.clicks.is(acts[i].name)) m.press(i) }
     let bits = 0, n = 0
     for (let i = 0; i < acts.length; i++) { const x = m.v[i], a = acts[i]; if (x > (a.analog ? 0.08 : 0.5)) bits |= 1 << i; if (a.analog && n < 4) v.setUint8(4 + n++, Math.round(clamp(x) * 255)) }
     v.setUint32(0, bits >>> 0, true); v.setInt8(8, Math.round(clamp(m.x, -1, 1) * 127)); v.setInt8(9, Math.round(clamp(m.y, -1, 1) * 127))
