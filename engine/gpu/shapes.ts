@@ -92,6 +92,7 @@ export class Shapes {
     }
     if (still.length === 1 && !['normal', 'tangent'].includes(still[0][0]) && plain(...still[0])) { const o = this.own(...still[0]); k.watch.find((w) => w.name === still[0][0])!.own = o; k.streams.push(o.stream); o.users++ }
     else if (still.length) {
+      still.sort((a, b) => a[0] < b[0] ? -1 : 1) // always in the same order: shapes that were made in different ways share a pipeline then
       let stride = 0; const fields = new Map<string, Field>(); for (const [name, a] of still) { const format = small(name, a), wide = /32/.test(format) ? 4 : /16/.test(format) ? 2 : 1; stride = Math.ceil(stride / Math.max(wide, 4)) * Math.max(wide, 4); fields.set(name, { format, offset: stride }); stride += Math.max(4, SIZE(format)) }
       stride = Math.ceil(stride / 4) * 4; const to = new ArrayBuffer(n * stride); for (const [name, a] of still) { const f = fields.get(name)!; write(name, a, f.format, to, f.offset, stride); (a as any).onUploadCallback?.() }
       const buffer = this.buffer(to.byteLength, GPUBufferUsage.VERTEX, g.name || 'corners'); this.put(buffer, 0, new Uint8Array(to)); k.pack = { ids: '', buffer }; k.streams.push({ buffer, stride, step: 'vertex', fields, start: 0 })
