@@ -34,7 +34,7 @@ game({
     for (const [x, z] of [[-15, 1.6], [15, 12], [-7.4, 12], [7.4, 12], [-3, -11.8], [3.2, -11.8], [15, -7], [-15, -9.6]]) g.prop('bush_flowers', { pos: [x, z], rot: g.range(0, 6), body: 'static' })
     for (const at of LAMPS) lamp(g, at)
 
-    const hero = g.character('assassin_f', { pos: [0, -12], control: true, hp: 60 }); g.camera.follow(hero, { mode: 'top', tall: 15, pitch: 1.08, bounds: [-19, -16, 19, 16] })
+    const hero = g.character('assassin_f', { pos: [0, -12], control: true, hp: 60 }); g.camera.follow(hero, { mode: 'top', tall: 15, pitch: 1.08, bounds: [-12, -8.4, 12, 9] })
     for (const { pos, patrol } of GUARDS) g.guard(g.character('guard_m_1', { pos, hp: 60, tag: 'enemy' }), { patrol, cone: true, damage: 20 })
     g.hud.eye(); g.hud.hint('[crouch] makes you small and quiet. Grass is softer than gravel.'); g.hud.goal('Take the *golden pear*', { of: 'pear' })
 
