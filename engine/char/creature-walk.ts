@@ -64,7 +64,12 @@ export class Walker {
       if (l > 1e-5) { const k = Math.min(1, (was || o.hover > 0 || this.swimming ? 11 : eager ? 5 : 1.2) * (this.slide > 0 ? 0.12 : 1) * Math.max(3, this.top) * dt / l); v.x += dx * k; v.z += dz * k }
     }
     this.slide = Math.max(0, this.slide - dt); if (this.early > 0) this.spring(); if (v.y <= -1.7) this.rising = false
-    if (o.ball) { m.grounded = feel(m, e, o.height, o.radius * 0.4 + 0.06) && v.y < 2.5; m.note(); m.air = m.grounded ? 0 : m.air + dt; const f = this.fell; this.fell = v.y; return m.grounded && !was ? Math.max(0, -f) : 0 }
+    if (o.ball) {
+      const f = this.fell, on = feel(m, e, o.height, o.radius * 0.4 + 0.06) && v.y < 2.5; this.fell = v.y
+      // Stuck in a gap, with nothing under its middle: it does not fall, so something holds it, and it can push itself off.
+      this.stuck = !on && (this.stuck || m.air > 0.2) && Math.abs(v.y) < 0.4 && Math.abs(v.y - f) < 0.12
+      m.grounded = on || this.stuck; m.note(); m.air = m.grounded ? 0 : m.air + dt; return m.grounded && !was ? Math.max(0, -f) : 0
+    }
     // Whoever sets mover.free flies it: then it falls and is thrown like anybody else.
     if (o.hover > 0 && m.free <= dt * 1.5) { this.fly(dt); return 0 }
     // Deep water carries it with its head above the surface.
@@ -80,10 +85,12 @@ export class Walker {
     const wind = m.blown, X = c.x + wind.x, Z = c.z + wind.z; wind.set(0, 0, 0)
     // On ice only its own feet slow it down, and those hardly; elsewhere it rubs on the ground as well. A belt does not move in the eyes of the physics, so there its feet do that too.
     const belt = on && !!m.ground?.data.belt, smooth = loose < 1 || belt; if (smooth !== this.smooth) { this.smooth = smooth; const rule = e.g.physics.R.CoefficientCombineRule; for (const x of e.body?.colliders ?? []) x.setFrictionCombineRule(smooth ? rule.Min : rule.Average) }
+    // Whoever is thrown over ice digs in their claws until they are no faster than they could run; from there on they slide.
+    if (loose < 1) { const now = Math.hypot(v.x - X, v.z - Z); if (now > this.top) { const k = (this.top + (now - this.top) * Math.exp(-2.6 * dt)) / now; v.x = X + (v.x - X) * k; v.z = Z + (v.z - Z) * k } }
     const s = grip > 1 ? slowed(grip) : 1, dx = want.x * s + X - v.x, dz = want.z * s + Z - v.z, l = Math.hypot(dx, dz), pull = (eager ? 2.6 * (loose < 1 ? 0.35 + 0.65 * loose : 1) : on || X !== c.x || Z !== c.z ? 1.5 * (loose < 1 ? 0.15 + 0.85 * loose : 1) : 0) * (on ? 1 : 0.5)
     if (l > 1e-5) { const k = Math.min(1, (pull * (this.slide > 0 && grip <= 1 ? 0.12 : 1) * Math.max(3, this.top) + (belt ? 7 * loose : 0)) * dt / l + (grip > 1 ? Math.min(1, (grip - 1) * 9 * dt) : 0)); v.x += dx * k; v.z += dz * k }
   }
-  private smooth = false
+  private smooth = false; private stuck = false
   private fly(dt: number) {
     const { e, o, mover: m } = this, v = e.vel, floor = e.g.terrainHeight?.(e.pos.x, e.pos.z) ?? e.g.physics.ground(e.pos.x, e.pos.z, e.pos.y + o.height, e)?.y, want = floor === undefined ? e.pos.y : floor + o.hover
     v.y += (clamp((want - e.pos.y) * 5, -5, 5) - v.y) * (1 - Math.exp(-7 * dt)); m.free = dt; m.move(dt)
