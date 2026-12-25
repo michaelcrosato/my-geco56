@@ -3726,8 +3726,8 @@
     },
     {
      "name": "state",
-     "sig": "state(way: Way): { key: string; blend?: GPUBlendState; write: number; depthWrite: boolean; depth: GPUCompareFunction; cull: GPUCullMode; bias: [number, number]; stencil?: { face: GPUStencilFaceState; read: number; write: number; ref: number } }",
-     "doc": "How the card mixes, tests and writes, for a kind of target."
+     "sig": "state(way: Way, only?: GPUCullMode): { key: string; blend?: GPUBlendState; write: number; depthWrite: boolean; depth: GPUCompareFunction; cull: GPUCullMode; bias: [number, number]; stencil?: { face: GPUStencilFaceState; read: number; write: number; ref: number } }",
+     "doc": "How the card mixes, tests and writes, for a kind of target. only: which side to leave out, whatever the material says."
     },
     {
      "name": "use",
