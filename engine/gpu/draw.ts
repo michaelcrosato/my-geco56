@@ -198,8 +198,8 @@ export class Drawer {
   /** What wears a shader that has not drawn yet. */ private readonly news: Rec[] = []
   /** Has shaders draw for the first time: a little of something that wears them, on a scrap, each in a recording of its own. See Gpu.fresh(). */
   private touch(list: Rec[], on: On) {
-    const { gpu } = this, { device, count } = gpu, was = { ...count }
-    for (const r of list) { if (!r.pipe.made || r.pipe.used) continue; r.dress.again() /* one of its pictures may have been packed since */; if (r.ds !== r.dress.stamp || !gpu.fresh(r.pipe)) continue; const e = device.createCommandEncoder({ label: 'first use' }), pass = e.beginRenderPass(gpu.scrap(on)); this.draw(pass, [r], NOWHERE, gpu.group0({}, false, r.way), 0, true); pass.end(); device.queue.submit([e.finish()]) } Object.assign(count, was)
+    const { gpu } = this, { device, count } = gpu, was = { ...count }, { gone } = gpu.pictures
+    for (const r of list) { if (!r.pipe.made || r.pipe.used || r.vb.some((b) => b && gone.has(b)) || r.shape.index && gone.has(r.shape.index) /* it has other copies by now, or is no longer there: the next one that wears the shader tries it */) continue; r.dress.again() /* one of its pictures may have been packed since */; if (r.ds !== r.dress.stamp || !gpu.fresh(r.pipe)) continue; const e = device.createCommandEncoder({ label: 'first use' }), pass = e.beginRenderPass(gpu.scrap(on)); this.draw(pass, [r], NOWHERE, gpu.group0({}, false, r.way), 0, true); pass.end(); device.queue.submit([e.finish()]) } Object.assign(count, was)
   }
   /** Whoever wants to know learns that a thing is about to be drawn. */
   private tell(o: any, way: Way, sight: Sight) { if (o.onBeforeRender !== NOTHING && o.onBeforeRender !== SORTING && way !== 'shadow') guard(`onBeforeRender of "${o.name || o.type}"`, () => o.onBeforeRender(this.gpu, this.root, sight.eye, o.geometry, o.material, null)) }
