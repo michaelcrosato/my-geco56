@@ -136,10 +136,13 @@ struct Vary { q: vec2f, color: vec3f }
     for (const w of this.worlds) w.dispose()
     this.worlds = list.map((o, i) => { const w = new World(o, this.own, this.sky, this.noise(), this.quad), y = o.yaw ?? -0.55 + i * 0.95, p = o.pitch ?? 0.32 + i * 0.12; w.dir.set(Math.sin(y) * Math.cos(p), Math.sin(p), Math.cos(y) * Math.cos(p)); w.mesh.renderOrder = 903 + i; this.root.add(w.mesh); return w })
   }
+  private rise() { const m = new World({ kind: 'moon', size: 0.066 }, this.own, this.sky, this.noise(), this.quad); m.mesh.visible = false; this.root.add(m.mesh); return m }
+  /** What a day hides and a night shows, so that its shaders can be there before. */
+  get nightly() { return [this.stars, (this.moon ??= this.rise()).mesh] }
   /** Sets how bright other worlds are, and where their light comes from. */
   frame(sun: Vector3, moonDir: Vector3, night: number, space: number, room: number, moon: { size: number; full: number; show: number }) {
     for (const w of this.worlds) { const x = w.mesh.material.uniforms; x.uSun2.value.copy(space > 0.5 || sun.y > -0.1 ? sun : moonDir); x.uShow.value.set((0.55 + 0.45 * Math.max(night, space)) * (1 - room), Math.max(night, space) * (1 - room), 1, 0); w.mesh.visible = room < 1 }
-    if (moon.show > 0.01 && !this.moon) { this.moon = new World({ kind: 'moon', size: 0.066 }, this.own, this.sky, this.noise(), this.quad); this.root.add(this.moon.mesh) }
+    if (moon.show > 0.01) this.moon ??= this.rise()
     if (this.moon) {
       const m = this.moon, x = m.mesh.material.uniforms; m.mesh.visible = moon.show > 0.01 && moonDir.y > -0.05; if (!m.mesh.visible) return
       // The lit side turns away from the viewer as the moon wanes.
