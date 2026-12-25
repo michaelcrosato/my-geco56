@@ -165,12 +165,13 @@ export class Gpu {
   proofread(module: GPUShaderModule, text: string, where: string) {
     void module.getCompilationInfo?.().then((i) => { const bad = i.messages.filter((x) => x.type === 'error'); if (!bad.length) return; const lines = text.split('\n'); report(new Error(`${where} has a mistake.\n${bad.slice(0, 4).map((x) => `  ${x.message.split('\n').slice(0, 2).join(' ').slice(0, 300)}\n    line ${x.lineNum}: ${(lines[x.lineNum - 1] ?? '').trim().slice(0, 200)}`).join('\n')}\n  Fix: correct the WGSL of that line. ./geco docs shaders shows how it differs from GLSL.`)) }, () => {} /* the card is gone */)
   }
-  private pipeLayout(first: GPUBindGroupLayout, own: GPUBindGroupLayout, common?: GPUBindGroupLayout) { const key = `${this.id(first)} ${this.id(own)} ${common ? this.id(common) : ''}`; let l = this.pipeLayouts.get(key); if (!l) this.pipeLayouts.set(key, l = this.device.createPipelineLayout({ bindGroupLayouts: common ? [first, own, common] : [first, own] })); return l }
+  private pipeLayout(...groups: (GPUBindGroupLayout | undefined)[]) { const bindGroupLayouts = groups.filter((x) => x) as GPUBindGroupLayout[], key = bindGroupLayouts.map((x) => this.id(x)).join(' '); let l = this.pipeLayouts.get(key); if (!l) this.pipeLayouts.set(key, l = this.device.createPipelineLayout({ bindGroupLayouts })); return l }
   /** What draws a program on a kind of target: made once. way 'over': an effect over the whole picture. */
   pipe(p: Program, own: GPUBindGroupLayout, layout: Layout, state: ReturnType<Dress['state']>, topology: GPUPrimitiveTopology, mirrored: boolean, on: { formats: GPUTextureFormat[]; depthFormat?: GPUTextureFormat; samples: number }, way: Way | 'over'): Pipe {
+    if (!p.fragment) mirrored = false // both of its sides are the same
     const first = way === 'over' ? this.layout0 : this.thingLayouts[way], key = `${p.id}|${this.id(first)}|${layout.key}|${state.key}|${topology}${mirrored ? '-' : ''}|${on.formats.join()}|${on.depthFormat}|${on.samples}`; let x = this.pipes.get(key); if (x?.start && !this.idle) x.start(); if (x && (x.made || x.dead || !this.patient)) return x; if (this.dry) { this.told.add(key); return NONE }
     const depth = on.depthFormat, st = depth?.includes('stencil') ? state.stencil : undefined, flat = !topology.startsWith('triangle'), d: GPURenderPipelineDescriptor = {
-      label: `${p.name} (${way})`, layout: this.pipeLayout(first, own, p.common?.layout), vertex: { module: p.module, entryPoint: p.vertex, buffers: layout.buffers }, primitive: { topology, frontFace: mirrored ? 'cw' : 'ccw', cullMode: flat ? 'none' : state.cull }, multisample: { count: on.samples },
+      label: `${p.name} (${way})`, layout: this.pipeLayout(first, p.free ? undefined : own, p.common?.layout), vertex: { module: p.module, entryPoint: p.vertex, buffers: layout.buffers }, primitive: { topology, frontFace: mirrored ? 'cw' : 'ccw', cullMode: flat ? 'none' : state.cull }, multisample: { count: on.samples },
       ...(depth ? { depthStencil: { format: depth, depthWriteEnabled: state.depthWrite, depthCompare: state.depth, depthBias: flat ? 0 : Math.round(state.bias[0]), depthBiasSlopeScale: flat ? 0 : state.bias[1], ...(st ? { stencilFront: st.face, stencilBack: st.face, stencilReadMask: st.read, stencilWriteMask: st.write } : {}) } } : {}),
       ...(p.fragment ? { fragment: { module: p.module, entryPoint: p.fragment, targets: on.formats.map((format) => ({ format, blend: state.blend, writeMask: state.write })) } } : {}),
     }
@@ -189,8 +190,8 @@ export class Gpu {
   private wait(list: Promise<void>[]) { for (const p of list) { const q: Promise<void> = p.finally(() => this.asked.delete(q)); this.asked.add(q) } }
   /** Asks for the shaders that make smaller copies of pictures of these makes. Whoever waits for shaders waits for these as well. */
   halvers(...makes: string[]) { if (!this.patient) this.wait(this.pictures.ahead(...makes)) }
-  /** Asks for the shaders that every game's pictures go through on their way to the card: those that make them smaller, and those that pack them. */
-  early() { this.halvers('rgba8unorm', 'rgba8unorm-srgb', 'rgba16float', 'rgba8unorm block'); if (!this.patient) this.wait(this.pictures.packer?.ahead() ?? []) }
+  /** Asks for the shaders that make the smaller copies of every game's pictures. From now on nobody waits for those that pack them, either. */
+  early() { this.halvers('rgba16float', 'rgba8unorm block', 'rgba8unorm', 'rgba8unorm-srgb'); this.pictures.calm = !this.patient }
   /** Shaders that are still being translated. idle: also those that nobody needs yet. */
   pending(idle = false) { const all: Promise<void>[] = [...this.asked]; for (const p of this.pipes.values()) if (!p.made && !p.dead && p.asked && (idle || !p.start)) all.push(p.asked); return all }
 

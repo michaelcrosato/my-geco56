@@ -11,6 +11,56 @@ fn bent(first: f32, which: vec4u, weight: vec4f) -> Bent { var r = Bent(vec4f(0)
 #endif
 `)
 
+/** Where the corners lie and nothing else: the shadow of whatever does not move them itself and has no holes, however it looks. All such things share these few shaders, and the card has next to nothing to do for a corner. */
+export const DARK = /* wgsl */`
+#include corner
+#if WIND
+#include wind
+#endif
+struct In {
+  position: vec3f,
+#if SKIN
+  skinIndex: vec4u,
+  skinWeight: vec4f,
+#endif
+#if COPIES
+  im0: vec4f,
+  im1: vec4f,
+  im2: vec4f,
+  im3: vec4f,
+#endif
+#if COPIES || BATCH
+  slot: u32,
+#endif
+#if WIND
+  gSway: f32,
+#endif
+}
+@vertex fn corner(in: In, @builtin(instance_index) copy: u32) -> @builtin(position) vec4f {
+#if COPIES || BATCH
+  let o = thing(in.slot);
+#else
+  let o = thing(copy);
+#endif
+  var p = in.position;
+#if COPIES
+  p = in.im0.xyz * p.x + in.im1.xyz * p.y + in.im2.xyz * p.z + in.im3.xyz;
+#endif
+#if SKIN
+  let B = bent(o.more.y, in.skinIndex, in.skinWeight); let q = vec4f(p, 1); var w = vec3f(dot(B.a, q), dot(B.b, q), dot(B.c, q));
+#else
+  var w = place(o, p);
+#endif
+#if WIND
+  w += windAt(w, in.gSway, in.position.y) * $WIND;
+#if BEND
+  w += pushAt(w, in.gSway);
+#endif
+#endif
+  return g.viewProj * vec4f(w, 1);
+}
+`
+
 export const SURFACE = /* wgsl */`
 diagnostic(off, derivative_uniformity);
 #include globals, object, corner, maths, bump, shade, paint, cover, wind

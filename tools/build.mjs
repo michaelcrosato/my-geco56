@@ -107,8 +107,11 @@ export function ownAssets(dir) {
   return out
 }
 
+const TESTS = path.join(ROOT, '.cache', 'tests'); let swept = false
+/** Games of test runs that were stopped lie about, some megabytes each: after two hours nobody needs them. */
+function sweep() { if (swept) return; swept = true; for (const f of fs.readdirSync(TESTS)) try { const at = path.join(TESTS, f); if (Date.now() - fs.statSync(at).mtimeMs > 7.2e6) fs.rmSync(at, { recursive: true, force: true }) } catch { /* somebody else was quicker */ } }
 /** Keeps the maps of the last builds and throws the others away: at 7 MB each they would fill the disk. */
-function tidy(dir, keep = 60) {
+function tidy(dir, keep = 24) {
   const names = fs.readdirSync(dir); if (names.length <= keep * 1.5) return; const old = Date.now() - 900e3
   const all = names.flatMap((f) => { try { return [[path.join(dir, f), fs.statSync(path.join(dir, f)).mtimeMs]] } catch { return [] } }).sort((a, b) => b[1] - a[1]); for (const [f, t] of all.slice(keep)) if (t < old) fs.rmSync(f, { force: true })
 }
@@ -194,7 +197,8 @@ ${page.end}
   Object.assign(res, { html, warnings, config, page, cwd: process.cwd(), code: packed.length, parts, sizes: parts.map((p) => [p.label, p.bytes]).sort((a, b) => b[1] - a[1]), files, lineOffset: 0, ms: Math.round(performance.now() - t0), voice, /** Is a file one of the game's own? */ mine: (f) => files.includes(f) || f.startsWith(game.dir + path.sep) })
   if (write) {
     const id = `${game.name}-${createHash('sha1').update(game.dir).digest('hex').slice(0, 8)}${tests ? '.test' : ''}`, dir = tests ? path.join(ROOT, '.cache', 'test-builds') : path.join(game.dir, 'dist'); fs.mkdirSync(dir, { recursive: true }); res.file = path.join(dir, `${tests ? id : game.name}.html`); whole(res.file, html)
-    const cache = path.join(ROOT, '.cache', 'maps'); fs.mkdirSync(cache, { recursive: true }); res.map = path.join(cache, `${id}.map`); whole(res.map, map); tidy(cache)
+    // Maps for the lines in error messages: eight megabytes each. Those of a test's game go when it goes.
+    const own = game.dir.startsWith(TESTS + path.sep), cache = own ? dir : path.join(ROOT, '.cache', 'maps'); fs.mkdirSync(cache, { recursive: true }); res.map = path.join(cache, `${id}.map`); whole(res.map, map); if (own) sweep(); else tidy(cache)
   }
   return res
 }

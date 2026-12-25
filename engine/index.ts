@@ -54,6 +54,9 @@ export { type CodeOptions } from './kit/code'
 export { type PaperOptions } from './kit/papers'
 export * from './kit/match'
 export { type ReplayOptions, type ReplayCall } from './kit/replay'
+export { Actor, type ActorOptions, type Shown, type Under } from './kit/actor'
+export { Recording, type Moment, type RecordCall, type RecordOptions } from './kit/record'
+export { Shade, type ShadeOptions } from './kit/shade'
 export * from './kit/rhythm'
 export * from './kit/battle'
 export * from './fx/fx'
@@ -116,6 +119,8 @@ import { townPlugin } from './kit/town'
 import { storyPlugin } from './kit/story'
 import { matchPlugin } from './kit/match'
 import { replayPlugin } from './kit/replay'
+import { Actor, actorPlugin } from './kit/actor'
+import { recordPlugin } from './kit/record'
 import { pulsePlugin, rhythmPlugin } from './kit/rhythm'
 import { battlePlugin } from './kit/battle'
 import { fxPlugin } from './fx/fx'
@@ -125,6 +130,6 @@ import { attractPlugin } from './ui/attract'
 import { netPlugin } from './net/net'
 import { devPlugin } from './ui/dev'
 
-callsStay(Entity, Prop, Character, Creature, Hero, Vehicle, CameraRig)
+callsStay(Entity, Prop, Character, Creature, Hero, Vehicle, Actor, CameraRig)
 // Install order. Each plugin's own order decides when its step and frame hooks run. Attract mode comes first, because it hears of every key and finger before anybody else.
-builtinPlugins(attractPlugin, townPlugin, pulsePlugin, physicsPlugin, renderPlugin, batchPlugin, materialsPlugin, propsPlugin, sculptPlugin, inputPlugin, skyPlugin, worldPlugin, levelPlugin, mistPlugin, litPlugin, roadsPlugin, characterPlugin, creaturePlugin, heroPlugin, outlinePlugin, aiPlugin, combatPlugin, fallsPlugin, gripPlugin, floorPlugin, perilPlugin, shooterPlugin, dreadPlugin, hidePlugin, devicesPlugin, papersPlugin, vehiclePlugin, flightPlugin, racingPlugin, defensePlugin, gridPlugin, storyPlugin, matchPlugin, battlePlugin, rhythmPlugin, fxPlugin, audioPlugin, uiPlugin, guidePlugin, missionPlugin, lessonsPlugin, eyePlugin, netPlugin, replayPlugin, devPlugin)
+builtinPlugins(attractPlugin, townPlugin, pulsePlugin, physicsPlugin, renderPlugin, batchPlugin, materialsPlugin, propsPlugin, sculptPlugin, inputPlugin, skyPlugin, worldPlugin, levelPlugin, mistPlugin, litPlugin, roadsPlugin, characterPlugin, creaturePlugin, heroPlugin, outlinePlugin, aiPlugin, combatPlugin, fallsPlugin, gripPlugin, floorPlugin, perilPlugin, shooterPlugin, dreadPlugin, hidePlugin, devicesPlugin, papersPlugin, vehiclePlugin, flightPlugin, actorPlugin, racingPlugin, defensePlugin, gridPlugin, storyPlugin, matchPlugin, battlePlugin, rhythmPlugin, fxPlugin, recordPlugin, audioPlugin, uiPlugin, guidePlugin, missionPlugin, lessonsPlugin, eyePlugin, netPlugin, replayPlugin, devPlugin)

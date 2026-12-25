@@ -100,8 +100,12 @@ export class Packer {
     const key = f.slice(0, 4); let p = this.pipes.get(key); if (!p) this.pipes.set(key, p = this.device.createComputePipeline(this.about(key))); return p
   }
   private about(key: string): GPUComputePipelineDescriptor { return { label: `pack ${key}`, layout: 'auto', compute: { module: this.device.createShaderModule({ label: `pack ${key}`, code: key === 'bc7-' ? BC7 : key === 'bc5-' ? BC5 : key === 'astc' ? ASTC : EAC }), entryPoint: 'pack' } } }
-  /** Has its shaders translated while nobody waits for them. One that is needed sooner is made on the spot. */
-  ahead(): Promise<void>[] { return [this.format('colour', true), this.format('normal', false)].flatMap((f) => f ? [this.device.createComputePipelineAsync(this.about(f.slice(0, 4))).then((p) => { const key = f.slice(0, 4); if (!this.pipes.has(key)) this.pipes.set(key, p) }, () => {})] : []) }
+  private readonly asked = new Set<string>()
+  /** Is the shader there that packs such pictures? If not it is translated from now on, while nobody waits for it. */
+  there(kind: Kind) {
+    const key = this.format(kind, false)!.slice(0, 4); if (this.pipes.has(key)) return true
+    if (!this.asked.has(key)) { this.asked.add(key); void this.device.createComputePipelineAsync(this.about(key)).then((p) => { if (!this.pipes.has(key)) this.pipes.set(key, p) }, () => { /* then it is made on the spot, and says what is wrong */ }) } return false
+  }
   /** Packs a picture with all its layers and smaller copies. from is made of rgba8unorm, however its colours are meant. seen: how shaders look at it. */
   pack(from: GPUTexture, kind: Kind, srgb: boolean, seen: GPUTextureViewDimension): GPUTexture | undefined {
     const { device } = this, format = this.format(kind, srgb), { width: w, height: h, mipLevelCount: mips, depthOrArrayLayers: layers } = from; if (!format || w % 4 || h % 4) return

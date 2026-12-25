@@ -129,12 +129,12 @@ export class Bot {
   }
 
   /**
-   * Drives a vehicle along its track, in a race or without one, as well as somebody of that skill: bot.drive({ skill: 0.4 }). To the finish, for some seconds, or until something is true.
+   * Goes a race to its end, whatever one races with, or drives a vehicle along its track without a race, as well as somebody of that skill: bot.drive({ skill: 0.4 }). To the finish, for some seconds, or until something is true.
    * Gives how the race went: the place, near (the share of it with somebody within 30 m), swaps, hits and more.
    */
   async drive(o: DrivingOptions = {}): Promise<RaceReport | undefined> {
     const odd = Object.keys(o).find((k) => !['skill', 'seconds', 'until'].includes(k)); if (odd) fail(`drive() has no option "${odd}": it takes skill (0 to 1), seconds and until (a scene, an event or a test).`, 'Example: drive({ skill: 0.4 }).')
-    const { g, player } = this, { skill, seconds, until } = o, race = g.race.now, v = this.hero as Entity & { track?: unknown; controls?: unknown }, start = g.sceneName; if (!v.controls || !v.track) fail(`drive(): ${v.label} is no vehicle on a track.`, 'Everywhere else goTo(place) goes there.')
+    const { g, player } = this, { skill, seconds, until } = o, race = g.race.now, v = this.hero as Entity & { track?: unknown; controls?: unknown }, start = g.sceneName; if (!race?.of(player) && (!v.controls || !v.track)) fail(`drive(): ${v.label} is in no race and on no track.`, 'Everywhere else goTo(place) goes there.')
     if (!race && seconds === undefined && until === undefined) fail('drive(): this game has no g.race, so nobody knows when it is over.', 'Say how long: drive({ seconds: 20 }).')
     const me = race?.of(player), pilot = g.race.drive(skill === undefined ? {} : { skill }, player), over = () => me?.done || g.over || g.sceneName !== start || (typeof until === 'function' ? until() : heard); let heard = false; if (typeof until === 'string') g.on(until, () => { heard = true })
     try { for (let t = 0; !over() && !(seconds !== undefined && t >= seconds - 1e-6); t += 0.1) { if (t > 600) fail(`drive(): not home after ten minutes: lap ${me?.lap} of ${race?.laps}, place ${me?.place}.`, 'Look at where it hangs: shot().'); await this.pass(0.1) } } finally { if (seconds === undefined || me?.done) pilot.rest() }

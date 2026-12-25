@@ -60,7 +60,7 @@ Several hooks on one material add up. Materials that share a hook object share i
 ## Good to know
 - `THREE.ShaderMaterial` and `onBeforeCompile` are GLSL and are not drawn; neither are transmission, bump and displacement maps, morph targets (a warning names them). The rest of three.js works: materials, `InstancedMesh`, `BatchedMesh`, `CanvasTexture`, `DataTexture`, `Points`, `Sprite`.
 - **A colour, a flash or a glow for one thing** needs no shader: `mesh.paint = { tint: new THREE.Vector4(r, g, b, much), flash, fill }`, for one copy in a `BatchedMesh` `mesh.each[i] = { paint }`. `there: 0.5` leaves half of it, as a fine grid of holes; say `there: 1` from the start.
-- **Drawn after everything solid**: `g.render.pipeline.late`, or a transparent material. `material.userData.skin = true` makes it a surface as water is: focus, beams and ink lines go by it.
+- **Drawn after everything solid**: `g.render.pipeline.late`, or a transparent material. As in three.js it hides what is drawn behind it later, and it is a surface for focus, beams and ink lines, unless you say `depthWrite: false`: glows and dust should. `material.userData.skin = true` makes a surface of what does not hide anything, such as water.
 - **A scene photographed into a texture**: `g.render.pipeline.picture(scene, camera, new THREE.RenderTarget(512, 512))`.
 - **Costs**: `g.render.info` (calls, triangles, shaders, megabytes). **Pixels**: `await g.render.pixels()`.
 - **Compute shaders**: page `compute`. `g.render.gpu.device` is the bare `GPUDevice`; WebGL2 stands in where `g.render.gpu.card.kind` is 'webgl2'.

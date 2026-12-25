@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        games: ['shaders shapes', 'shaders starter', 'dark']
+        games: ['shaders shapes', 'shaders starter', 'steps', 'starter kart town']
     env: { GECO_VOICE: 'off', GECO_GPU: card, GECO_ROOM: 'off' }
     steps:
       - uses: actions/checkout@v5

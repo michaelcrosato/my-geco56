@@ -34,8 +34,12 @@
   /** Too far away for anybody to look at its feet. */
   const small = (g, e) => { const c = g.camera.three; return (e.height ?? 1) / (2 * Math.tan(c.fov * Math.PI / 360) * e.pos.distanceTo(c.position)) < 0.02 }
   const EVERY = 12, hero = (g) => g.player?.entity ?? g.find('player') ?? g.find('hero')
+  /** The camera goes along with something, and the player has nothing: whoever moves it by hand has told nobody. */
+  const alone = (g) => {
+    const p = g.player, t = p?.entity || g.filming ? undefined : p?.camera.target, at = t?.pos ?? t; if (!at?.isVector3) { seen.trail = undefined; return } const T = seen.trail ??= { from: at.clone(), what: t.pos ? called(t) : 'a place', far: 0 }; T.far = Math.max(T.far, T.from.distanceTo(at)); if (T.far > 3) seen.alone = T.what
+  }
   const look = (g) => {
-    for (const e of g.entities) {
+    alone(g); for (const e of g.entities) {
       if (!e.actor) continue; const w = e.$hang ??= { t: 0, y: 0 }, move = e.age > 1 && e.visible && e._ob.visible && standing(e); if (!move || Math.abs(e.pos.y - w.y) > 0.03) { w.t = 0; w.y = e.pos.y; continue }
       const s = g.render.toScreen(e.center ?? e.pos); if (!s.inside || small(g, e) || footing(e)) { w.t = 0; continue }
       w.t += EVERY / 60; if (w.t < 1 || seen.floats.has(called(e))) continue; const from = [e.pos.x, e.pos.y + 0.2, e.pos.z], down = Math.min(...[window.__geco.drawn(from, [0, -1, 0], 60, e._ob), g.physics.ray(from, [0, -1, 0], { max: 60, ignore: [e] })?.dist].filter((x) => x !== undefined), 99)
@@ -96,5 +100,5 @@
   /** Takes the hero out of the picture, or puts it back. */
   window.__gecoHide = (on) => { const g = G(), h = hero(g); if (!h) return; if (on) { h.$was = h.visible; h.visible = false } else h.visible = h.$was ?? true; g._frame(0, 1) }
   window.__gecoBody = body
-  window.__gecoSeen = () => ({ floats: [...seen.floats].map(([who, x]) => ({ who, ...x })), wins: seen.wins, first: seen.first, resting: resting(), ways: { bare: [...ways.bare], led: ways.led } })
+  window.__gecoSeen = () => ({ floats: [...seen.floats].map(([who, x]) => ({ who, ...x })), wins: seen.wins, first: seen.first, alone: seen.alone, resting: resting(), ways: { bare: [...ways.bare], led: ways.led } })
 })()

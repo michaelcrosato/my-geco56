@@ -57,9 +57,9 @@ export class Signs {
     const g = this.ai.g; for (const [b, q] of this.of) if (!b.on || !b.o.signs) { q.mesh.removeFromParent(); this.of.delete(b) }
     for (const b of this.ai.brains) {
       if (!b.o.signs || !b.e.alive) continue
-      let q = this.of.get(b); if (!q) { const m = new Mesh(undefined, new MeshBasicMaterial({ fog: false })); m.name = 'sign'; m.visible = false; g.scene.add(m); this.of.set(b, q = { mesh: m, level: 'calm', at: 0, size: 0 }) } if (!q.mesh.parent) g.scene.add(q.mesh)
+      const G = this.geo ??= glyphs(); let q = this.of.get(b); if (!q) { const m = new Mesh(G.ask, new MeshBasicMaterial({ fog: false })); m.name = 'sign'; Object.assign(m, { visible: false, rests: true }); g.scene.add(m); this.of.set(b, q = { mesh: m, level: 'calm', at: 0, size: 0 }) } if (!q.mesh.parent) g.scene.add(q.mesh)
       const sure = b.o.shadows ? Math.max(0, b.senses.sure) : 0, now = b.level === 'calm' && sure > 0.05 ? 'dawns' : b.level, tint = (q.mesh.material as MeshBasicMaterial).color
-      if (now !== q.level) { const goes = q.level === 'dawns' && now === 'suspicious'; q.level = now; if (!goes) q.at = 0; const G = this.geo ??= glyphs(); q.mesh.geometry = now === 'alert' ? G.cry : G.ask; tint.copy(TINT[now === 'dawns' ? 'calm' : now]).multiplyScalar(1.5) }
+      if (now !== q.level) { const goes = q.level === 'dawns' && now === 'suspicious'; q.level = now; if (!goes) q.at = 0; q.mesh.geometry = now === 'alert' ? G.cry : G.ask; tint.copy(TINT[now === 'dawns' ? 'calm' : now]).multiplyScalar(1.5) }
       q.at += dt; const on = q.level !== 'calm' && !(q.level === 'alert' && q.at > 1.5) && b.e.visible && !(b.asleep > 0); q.mesh.visible = on; q.size = 0; if (!on) continue; if (b.o.shadows && now !== 'alert' && now !== 'lost') tint.copy(TINT.calm).lerp(TINT.suspicious, Math.min(1, sure * 3)).lerp(TINT.alert, Math.max(0, sure - 0.4) * 1.4).multiplyScalar(1.5)
       const o = b.e._ob, top = (b.e._legs ? b.e._legs.h - b.e._legs.foot : (b.e as any).height ?? 1.7) + 0.42, t = Math.min(1, q.at * 5.5), pop = t < 1 ? 1 + 2.7 * (t - 1) ** 3 + 1.7 * (t - 1) ** 2 : 1, gone = q.level === 'alert' ? Math.min(1, (1.5 - q.at) * 7) : 1
       q.mesh.position.set(o.position.x, o.position.y + top + Math.sin(q.at * 3) * 0.03, o.position.z); q.size = Math.max(0.001, pop * gone) * (now === 'dawns' ? 0.45 + 1.6 * Math.min(0.3, sure) : 1)

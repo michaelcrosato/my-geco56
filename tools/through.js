@@ -8,8 +8,8 @@
   /** What is open: a name for it, what can be pressed on it, and a mark by which it is known again: a screen of the engine by its title, whatever is chosen on it, any other by its buttons. */
   const screen = () => {
     const g = G(), nav = g.ui?.nav, top = nav?.top && !nav.top.loose ? nav.top : undefined, own = mine(), wide = top && !top.any && top.el.closest('.ui-screen') ? top.el : undefined
-    const all = H().pressable().filter((b) => (wide ? wide.contains(b.e) : !b.e.closest('.geco-touch,.ui-pause')) && !b.e.matches('.ui-off,.ui-off *,.ui-row button,input,select')), back = all.filter((b) => b.e.dataset.f === 'back')
-    const built = !!wide?.matches('.ui-settings,.ui-dev'), row = (e) => { const r = e.closest('.ui-row,.ui-tab'); return !r || !r.matches('.ui-slides') && !r.querySelector('.ui-k') && (!built || own.has(r.querySelector('b')?.textContent.trim())) }, list = all.filter((b) => b.e.dataset.f !== 'back' && row(b.e))
+    const all = H().pressable().filter((b) => (wide ? wide.contains(b.e) : !b.e.closest('.geco-touch,.ui-pause')) && !b.e.matches('.ui-off,.ui-off *,.ui-row button,input,select,.ui-seat,.ui-seat *' /* places that people take with the device in their hands */)), back = all.filter((b) => b.e.dataset.f === 'back'), room = !!g.net?.room // a round over the network goes by the clock on the wall: ./geco net plays it, not this
+    const built = !!wide?.matches('.ui-settings,.ui-dev'), row = (e) => { const r = e.closest('.ui-row,.ui-tab'); return !r || !r.matches('.ui-slides') && !r.querySelector('.ui-k') && (!built || own.has(r.querySelector('b')?.textContent.trim())) }, list = all.filter((b) => b.e.dataset.f !== 'back' && row(b.e) && !(room && b.e.matches('.ui-main,.ui-lead')))
     const head = (wide ?? document.body).querySelector(wide ? 'h2,.ui-headline [aria-label],.ui-logo [aria-label]' : 'h1,h2,h3'), name = wide?.classList.contains('ui-home') ? 'the title' : wide?.classList.contains('ui-pausescreen') ? 'the pause menu' : wide?.classList.contains('ui-end') ? 'the end of a round' : (head?.getAttribute('aria-label') ?? head?.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 30)
     return { list, back, top, name: name || (list.length ? 'a screen of its own' : 'the game'), mark: `${g.sceneName} ${wide ? `${wide.className.replace(/\b(ui|geco)-(under|on|in)\b/g, '')} ${name} ${list.length}` : list.map((b) => bare(b.text)).join('|')}` }
   }
@@ -34,24 +34,34 @@
     const back = async (to) => {
       for (let i = 0; i < 3 && screen().mark !== to; i++) { const s = screen(), b = s.back.find((x) => x.at) ?? (i ? s.list.find((x) => x.at && LEAVE.test(x.text)) : undefined); if (b) await H().press(b.at); else await H().key('Escape', 0.05); await calm() } return screen().mark === to
     }
+    /** Points at a button and presses it. Did anything happen that somebody could notice? What lights up under the mouse does not count, but on some screens the mouse chooses by going there. */
+    const press = async (b, path) => {
+      const words = document.body.innerText; if (!navigator.maxTouchPoints) { await H().mouse(b.at[0] / innerWidth, b.at[1] / innerHeight); await run(0.1) } const chose = document.body.innerText !== words, was = look()
+      await H().press(b.at); out.pressed++; await calm(was); return errors(path) || chose || look() !== was
+    }
     /** Presses all there is on the open screen, and on what that opens. way: how one gets here. again: comes here once more from the beginning. */
     const visit = async (way, again, deep) => {
       const here = screen(); if (done.has(here.mark)) return; const tried = new Set(); done.set(here.mark, tried); if (here.list.length || here.top) out.screens.push(here.name)
       // In play of a game with menus of its own: Escape opens its pause, if it has one.
       if (!here.list.length && !here.top && deep < 3 && !late()) { const pause = async () => { await H().key('Escape', 0.05); await calm() }; await pause(); if (screen().list.length && screen().mark !== here.mark) { const { mark } = screen(); await visit([...way, 'Escape'], async () => { if (!await again()) return false; await pause(); return screen().mark === mark }, deep + 1) } return }
-      const some = here.list.length > cards * 2 ? new Set([...here.list.slice(0, cards - 1), here.list.at(-1)].map((b) => b.text)) : undefined
-      for (const { text } of here.list) {
-        const name = brief(text), key = bare(text) + text; if (tried.has(key)) continue; tried.add(key); if (some && !some.has(text)) continue; if (late()) { out.left.push(`"${name}" on ${here.name}`); continue }
+      const some = here.list.length > cards * 2 ? new Set([...here.list.slice(0, cards - 1), here.list.at(-1)].map((b) => b.text)) : undefined, doubt = [], stays = []
+      /** A button as it is now: itself, one with its words, or the one in its place, whose words have changed. */
+      const find = ({ e, text }) => { const l = screen().list; return l.find((x) => x.e === e) ?? l.find((x) => x.text === text) ?? l.find((x) => bare(x.text) === bare(text)) ?? (l.length === here.list.length ? l[here.list.findIndex((x) => x.text === text)] : undefined) }
+      for (const one of here.list) {
+        const { text } = one, name = brief(text), key = bare(text) + text; if (tried.has(key)) continue; tried.add(key); if (some && !some.has(text)) continue; if (late()) { out.left.push(`"${name}" on ${here.name}`); continue }
         if (screen().mark !== here.mark && !await again()) { out.left.push(`"${name}" on ${here.name}`); continue }
-        let b = screen().list.find((x) => x.text === text) ?? screen().list.find((x) => bare(x.text) === bare(text)); if (!b) continue
+        let b = find(one); if (!b) continue
         if (!b.at) { b.e.scrollIntoView({ block: 'center', inline: 'center' }); await sleep(20); b = { ...b, at: H().hit(b.e) } } if (!b.at) { const r = b.e.getBoundingClientRect(), over = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); fault(`"${name}" on ${here.name} cannot be pressed: ${over ? `"${brief(H().said(over))}" lies over it` : 'it is off the screen'}.`); continue }
-        // What lights up under the mouse does so before it is pressed. On some screens the mouse chooses by going there.
-        const words = document.body.innerText; if (!navigator.maxTouchPoints) { await H().mouse(b.at[0] / innerWidth, b.at[1] / innerHeight); await run(0.1) } const chose = document.body.innerText !== words
-        const at = [...way, name], path = at.join(' → '), was = look(), scene = G().sceneName, n = G().clock.tick; await H().press(b.at); out.pressed++; await calm(was); const broke = errors(path)
-        const next = screen(), g = G(), gone = g.sceneName !== scene || g.clock.tick < n; if (gone) { if (!g.demo) out.starts++; await run(0.6); errors(path) } else if (look() === was) { if (!broke && !chose) fault(`"${name}" on ${here.name} does nothing that one could see.`); continue }
+        const at = [...way, name], path = at.join(' → '), scene = G().sceneName, n = G().clock.tick, row = b.e.parentElement, did = await press(b, path)
+        const next = screen(), g = G(), gone = g.sceneName !== scene || g.clock.tick < n; if (gone) { if (!g.demo) out.starts++; await run(0.6); errors(path) } else if (!did) { doubt.push({ one, name, row }); continue } else if (next.mark === here.mark) stays.push({ one, row })
         /* a menu of the game's own that is gone: the round has begun */ if (!gone && !next.top && !next.list.length && next.mark !== here.mark) out.starts++
-        if (next.mark !== here.mark && !gone && deep < 3) await visit(at, async () => { if (!await again()) return false; const x = screen().list.find((y) => bare(y.text) === bare(text)); if (!x?.at) return false; await H().press(x.at); await calm(); return screen().mark === next.mark }, deep + 1)
+        if (next.mark !== here.mark && !gone && deep < 3) await visit(at, async () => { if (!await again()) return false; const x = find(one); if (!x?.at) return false; await H().press(x.at); await calm(); return screen().mark === next.mark }, deep + 1)
         if (screen().mark !== here.mark && (gone || !await back(here.mark)) && !late()) { if (!gone && next.top && next.mark !== here.mark && !next.list.length && !next.back.length) fault(`${path}: there is no way back; Escape does nothing there, and no button.`); await again() }
+      }
+      // Of several to choose from, the one that is chosen already does nothing: it does once another is.
+      for (const { one, name, row } of doubt) {
+        const other = stays.find((x) => x.row === row || x.row.className === row.className)?.one, is = async (x) => { const b = (screen().mark === here.mark || await again()) && find(x); return !!b?.at && await press(b, name) }
+        if (late()) { out.left.push(`"${name}" on ${here.name}`); continue } if (!other || !await is(other) || !await is(one)) fault(`"${name}" on ${here.name} does nothing that one could see.`)
       }
     }
     await home(); const first = screen().mark; await visit([titled ? 'Title' : 'Start'], async () => { await home(); return screen().mark === first }, 0)
@@ -59,6 +69,6 @@
     const g0 = G(), engine = g0.config.menu !== false; if (engine && !late()) for (const [name, go] of [['Pause', async () => { await run(0.5); await H().key('Escape', 0.05) }], ['Won', async () => { G().win({ stars: 2 }); await run(5) }], ['Lost', async () => { G().lose(); await run(5) }]]) {
       const open = async () => { await window.__gecoStart('play', {}); await calm(); await go(); await calm(); const { top } = screen(); return !!top }; if (late()) { out.left.push(name); continue } if (!await open()) { errors(name); continue } errors(name); const { mark } = screen(); await visit([name], async () => await open() && screen().mark === mark, 1)
     }
-    await H().free(); return { ...out, screens: [...new Set(out.screens)], left: [...new Set(out.left)], seconds: (performance.now() - t0) / 1000 }
+    await H().free(); return { ...out, screens: [...new Set(out.screens)], left: [...new Set(out.left)], bad: out.bad.sort((a, b) => +b.error - +a.error), seconds: (performance.now() - t0) / 1000 }
   }
 })()

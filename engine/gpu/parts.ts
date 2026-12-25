@@ -381,6 +381,9 @@ fn shade(surface: Surface, p: Spot) -> vec3f {
 #if SUN
   if (g.sunColor.r + g.sunColor.g + g.sunColor.b > 0.0) {
     var lit = mean(sunAt(p.shadeAt, p.flat, p.slope, p.depth, px), px, p.perPixel) * cloudAt(p.at.xz); lightFrom(s, p, g.sunDir, g.sunColor * lit, f0, &dull, &shiny);
+#if BOTH && (CUT || A2C) // what is cut out of a thin sheet lets the sun shine through, as leaves do: warmer and greener than it was. Those with s.leaf have a rule of their own.
+    if (s.matt < 0.5 && s.leaf <= 0.0) { dull += g.sunColor * lit * s.albedo * vec3f(1.15, 1.05, 0.55) * (1.0 - s.metal) / PI * saturate(0.12 - dot(s.normal, g.sunDir)) * (0.45 + 0.75 * pow2(saturate(-dot(p.view, g.sunDir)))); }
+#endif
   }
 #endif
   let near = lampCount(p.clip, p.depth); for (var i = 0u; i < near.y; i++) {

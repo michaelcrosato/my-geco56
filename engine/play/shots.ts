@@ -23,13 +23,13 @@ interface Subject { pos: Vector3; tall: number; way: number }
 type Body = Entity & { height?: number; tall?: number }
 /** How near two who fight are together in the picture, in heights. */
 const TOGETHER = 7
-const _dir = new Vector3(), _at = new Vector3(), _size = new Vector3(), _box = new Box3()
+const _dir = new Vector3(), _at = new Vector3(), _go = new Vector3(), _size = new Vector3(), _box = new Box3()
 
 export class Lens {
   /** The view of now. */ view: ClipView = 'play'
   /** Whom it films, and whom they fight just now. */ private of?: Entity; private foe: () => Entity | undefined = () => undefined
   /** What it looks at and which way that goes, followed softly; metres from the top of the picture to its bottom; the share of its way back that is free. */
-  private at = new Vector3(); private way = 0; private wide = 1; private pull = 1
+  private at = new Vector3(); private way = 0; private wide = 1; private pull = 1; private go = new Vector3(); private last = new Vector3()
   /** Which side it took, how much further round and higher than its view says. */ private side = 1; private round = 0; private raise = 0
   private t = 0; private hidden = 0; private tall = 1.7; private spot?: Vector3; private scene?: Subject
   constructor(readonly g: Game) {}
@@ -56,7 +56,9 @@ export class Lens {
   private follow(s: Subject, dt = 0) {
     const two = this.pair(), { at } = this; let { way } = s; _at.copy(s.pos).setY(s.pos.y + s.tall * this.stand.aim)
     if (two) { const q = two[0]._ob.position, dx = q.x - s.pos.x, dz = q.z - s.pos.z; _at.x += dx * 0.45; _at.z += dz * 0.45; if (two[1] > 0.3) way = yawOf(dx, dz) }
-    if (dt) { at.x = damp(at.x, _at.x, 9, dt); at.z = damp(at.z, _at.z, 9, dt); at.y = damp(at.y, _at.y, 4.5, dt); this.way = dampAngle(this.way, way, 1.5, dt) } else { at.copy(_at); this.way = way }
+    // What follows softly trails behind whoever is fast. So it looks ahead of them, by as much as it would trail.
+    const { go, last } = this; if (dt) { const v = _go.copy(s.pos).sub(last).divideScalar(dt); if (v.length() < 200) go.lerp(v, 1 - Math.exp(-3 * dt)); at.x = damp(at.x, _at.x + go.x / 9, 9, dt); at.z = damp(at.z, _at.z + go.z / 9, 9, dt); at.y = damp(at.y, _at.y + go.y / 4.5, 4.5, dt); this.way = dampAngle(this.way, way, 1.5, dt) }
+    else { at.copy(_at); this.way = way; if (this.of) go.copy(this.of.vel); else go.set(0, 0, 0) } last.copy(s.pos)
   }
 
   // ---- finding a place ----
@@ -95,7 +97,7 @@ export class Lens {
     }
     const way = this.way + this.side * (S.way + this.round + (S.turn ?? 0) * this.t), up = S.up + this.raise, d = this.back * (1 - Math.min(0.22, (S.near ?? 0) * this.t)), v = _dir.set(Math.sin(way) * Math.cos(up), Math.sin(up), Math.cos(way) * Math.cos(up)), free = clamp(P.room(at, v, Math.min(0.2, this.tall * 0.1), d, this.of) / d, 0.05, 1)
     this.pull = damp(this.pull, free, free < this.pull ? 12 : 1.8, dt); cam.position.copy(at).addScaledVector(v, d * this.pull); this.blocked(free < 0.62, dt)
-    const floor = g.groundAt(cam.position.x, cam.position.z); if (floor < at.y) cam.position.y = Math.max(cam.position.y, floor + Math.min(0.35, this.tall * 0.22))
+    const { x, z } = cam.position, floor = Math.max(g.groundAt(x, z), g.water?.height?.(x, z) ?? -Infinity); if (floor < at.y) cam.position.y = Math.max(cam.position.y, floor + Math.min(0.35, this.tall * 0.22))
     return clamp(Math.atan(this.wide / 2 / (this.back * this.pull)) * 360 / Math.PI, S.fov, 62) // with a wall at its back it sees wider
   }
 }
