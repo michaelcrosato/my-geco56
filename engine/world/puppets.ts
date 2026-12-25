@@ -8,7 +8,7 @@ import { toColor, type Tint } from '../core/math'
 const LIMBS: Record<string, number> = { leg_l: 1, leg_r: 2, arm_l: 3, arm_r: 4, head: 5, wheel: 6, sail: 7, wing_l: 8, wing_r: 9, flag: 10, tail: 11, spin: 12, leaf: 13 }
 /** @internal Moves the limbs of whatever join() made. aLimb: the joint and what hangs on it; iAct of every copy: where in its stride it is, how fast it walks, what it works at, and a number of its own. The town's houses and trees move the same way. */
 export const LIMBED: Hook = {
-  name: 'limbs', attrs: 'aLimb: vec4f, iAct: vec4f',
+  name: 'limbs', alike: true, attrs: 'aLimb: vec4f, iAct: vec4f',
   defs: /* wgsl */`
 fn aroundX(a: f32) -> mat3x3f { let s = sin(a); let c = cos(a); return mat3x3f(1, 0, 0, 0, c, s, 0, -s, c); }
 fn aroundY(a: f32) -> mat3x3f { let s = sin(a); let c = cos(a); return mat3x3f(c, 0, -s, 0, 1, 0, s, 0, c); }
@@ -32,6 +32,8 @@ const PUPPET: Hook = { name: 'puppets', attrs: 'gMat: vec3f, aDye: f32, iDye: ve
 
 /** One of them. Write to it as you like; it is drawn where it says. */
 export interface Puppet { x: number; y: number; z: number; yaw: number; roll: number; scale: number; /** Where in its stride it is. */ phase: number; /** 0 stands, 1 walks. */ walk: number; /** 1 works or grazes, -1 throws up its arms. */ work: number; seed: number; seen: boolean }
+/** A limb that waves as cloth does: see LIMBED. */
+const FLAG = 10
 const _m = new Matrix4(), _q = new Quaternion(), _p = new Vector3(), _s = new Vector3(), UP = new Vector3(0, 1, 0), _q2 = new Quaternion(), AHEAD = new Vector3(0, 0, 1)
 
 /** All meshes of a model in one, each corner knowing its limb. */
@@ -43,7 +45,7 @@ export function join(root: Object3D): BufferGeometry {
     for (let i = 0; i < P.count; i++) { _p.fromBufferAttribute(P as any, i).applyMatrix4(m.matrixWorld); pos.push(_p.x, _p.y, _p.z); _p.fromBufferAttribute(N as any, i).transformDirection(normal); nor.push(_p.x, _p.y, _p.z); col.push(C ? C.getX(i) : 1, C ? C.getY(i) : 1, C ? C.getZ(i) : 1); mat.push(G ? G.getX(i) : 0.9, G ? G.getY(i) : 0, G ? Math.max(0, G.getZ(i)) : 0); limb.push(hx, hy, hz, kind); dye.push(dyed ? 1 : 0) }
     if (g.index) for (let i = 0; i < g.index.count; i++) idx.push(base + g.index.getX(i)); else for (let i = 0; i < P.count; i++) idx.push(base + i)
   })
-  const g = new BufferGeometry(), put = (n: string, a: number[], k: number) => g.setAttribute(n, new BufferAttribute(new Float32Array(a), k)); put('position', pos, 3); put('normal', nor, 3); put('color', col, 3); put('gMat', mat, 3); put('aLimb', limb, 4); put('aDye', dye, 1); g.setIndex(idx); g.computeBoundingSphere(); return g
+  const g = new BufferGeometry(), put = (n: string, a: number[], k: number) => g.setAttribute(n, new BufferAttribute(new Float32Array(a), k)); put('position', pos, 3); put('normal', nor, 3); put('color', col, 3); put('gMat', mat, 3); put('aLimb', limb, 4); put('aDye', dye, 1); g.setIndex(idx); g.computeBoundingSphere(); if (limb.some((k, i) => i % 4 === 3 && k === FLAG)) g.userData.keep = Uint8Array.from({ length: pos.length / 3 }, (_, i) => +(limb[i * 4 + 3] === FLAG)) /* flat at rest, and yet it needs all its corners */; return g
 }
 let worn: MeshStandardMaterial | undefined
 const material = () => { if (!worn) { worn = hook(hook(new MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1 }), LIMBED), PUPPET); worn.name = 'puppets' } return worn }
@@ -53,7 +55,7 @@ export class Puppets {
   readonly list: Puppet[] = []; readonly mesh: InstancedMesh; private act: InstancedBufferAttribute; private dye: InstancedBufferAttribute
   constructor(g: Game, model: Object3D, readonly most: number, shadow = true) {
     const geo = join(model), dyn = (k: number) => { const a = new InstancedBufferAttribute(new Float32Array(most * k), k); a.setUsage(DynamicDrawUsage); return a }
-    geo.setAttribute('iAct', this.act = dyn(4)); geo.setAttribute('iDye', this.dye = dyn(3)); const m = this.mesh = new InstancedMesh(geo, material(), most); m.name = 'puppets'; m.instanceMatrix.setUsage(DynamicDrawUsage); m.count = 0; m.frustumCulled = false; m.castShadow = shadow; m.receiveShadow = true; m.userData.noCollide = m.userData.noRoof = true; g.scene.add(m)
+    const m = this.mesh = new InstancedMesh(geo, material(), most); Object.assign(m, { perCopy: { iAct: this.act = dyn(4), iDye: this.dye = dyn(3) } }); m.name = 'puppets'; m.instanceMatrix.setUsage(DynamicDrawUsage); m.count = 0; m.frustumCulled = false; m.castShadow = shadow; m.receiveShadow = true; m.userData.noCollide = m.userData.noRoof = true; g.scene.add(m)
     g.onEnd(() => { geo.dispose(); m.dispose() })
   }
   add(x: number, y: number, z: number, o: Partial<Puppet> & { dye?: Tint } = {}): Puppet {

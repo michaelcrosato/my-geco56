@@ -15,9 +15,9 @@ export interface Shape { streams: Stream[]; index?: GPUBuffer; indexFormat: GPUI
 /** The simpler versions of a shape or of a part of it, and where in its two lists of triangles they begin. */
 export interface Rungs extends Ladder { from: number; base: number; /** Its corners lie between these two. */ lo: number; hi: number; /** Its triangles square by square, if it was cut. */ first?: Uint32Array; /** Its squares have been measured since somebody last asked. */ fresh?: boolean; textured: boolean }
 /** What thin.ts wants to know of it: see Wish there. */
-export interface Thinned { textured: boolean }
-interface Asked extends Thinned { from: number; count: number; ground: boolean; /** It is one of the shapes in a batch: nothing cuts it, or joins it to what lies beside it. */ whole: boolean }
-interface Kept extends Shape { frame: number; /** For the whole of it (-1), for a group or for a shape in a batch. */ rungs?: Map<number, Rungs>; /** Those that somebody would like to have. */ wishes: Map<number, Asked>; /** How many triangles of it are drawn that a simpler version might save. */ load: number; /** When its places last changed. */ quiet: number; used: number; /** Its triangles lie in squares, not as in its index. */ cut?: boolean; watch: { name: string; a: Any; version: number; own?: Own }[]; pack?: { ids: string; buffer: GPUBuffer }; ix: unknown; ixVersion: number; lines?: { buffer: GPUBuffer; count: number } }
+export interface Thinned { textured: boolean; ground?: boolean; /** It is one of the shapes in a batch: nothing cuts it, or joins it to what lies beside it. */ whole?: boolean; /** For the maps of shadows. */ dark?: boolean; beside?: BufferGeometry[] }
+interface Asked extends Thinned { from: number; count: number }
+interface Kept extends Shape { frame: number; /** For the whole of it (-1), for a group or for a shape in a batch: twice that number, and one more for shadows. */ rungs?: Map<number, Rungs>; /** Those that somebody would like to have. */ wishes: Map<number, Asked>; /** How many triangles of it are drawn that a simpler version might save. */ load: number; /** When its places last changed. */ quiet: number; used: number; /** Its triangles lie in squares, not as in its index. */ cut?: boolean; watch: { name: string; a: Any; version: number; own?: Own }[]; pack?: { ids: string; buffer: GPUBuffer }; ix: unknown; ixVersion: number; lines?: { buffer: GPUBuffer; count: number } }
 interface Own { stream: Stream; version: number; users: number; of: BufferAttribute | InterleavedBuffer; size: number }
 
 const isWhole = (name: string, a: any) => name === 'skinIndex' || a.gpuType === IntType || a.gpuType === UnsignedIntType
@@ -129,9 +129,9 @@ export class Shapes {
   // ---- simpler versions: see thin.ts ----
   private readonly wanted = new Set<BufferGeometry>(); private task?: { g: BufferGeometry; run: Generator<number> }
   /** What there is of a shape, or of a part of it: a group, or a shape in a batch. The first time it only notes that somebody would like to have it; drawn: how many triangles of it have just been drawn. */
-  rungs(g: BufferGeometry, shape: Shape, key: number, from: number, count: number, { textured }: Thinned, drawn: number, ground = false, whole = false): Rungs | undefined {
-    const k = shape as Kept, r = k.rungs?.get(key); if (r && r.from === from && (r.textured || !textured) && !(k.wishes.size && k.wishes.has(key))) return r
-    if (worth(count)) { k.load += drawn; if (!k.wishes.has(key)) k.wishes.set(key, { from, count, textured, ground, whole }); this.wanted.add(g) } return r?.from === from ? r : undefined
+  rungs(g: BufferGeometry, shape: Shape, part: number, from: number, count: number, drawn: number, as: Thinned): Rungs | undefined {
+    const k = shape as Kept, key = part * 2 + +!!as.dark, r = k.rungs?.get(key); if (r && r.from === from && (r.textured || !as.textured || as.dark) && !(k.wishes.size && k.wishes.has(key))) return r
+    if (worth(count)) { k.load += drawn; if (!k.wishes.has(key)) k.wishes.set(key, { ...as, from, count }); this.wanted.add(g) } return r?.from === from ? r : undefined
   }
   /**
    * Makes simpler versions of whatever costs most without them: for so many milliseconds, or until so many triangles have been looked at. Shapes whose places change all the time are left alone.
@@ -141,7 +141,7 @@ export class Shapes {
     if (!canThin() || !this.able) return; const end = performance.now() + ms; let n = 0; while (n < most && performance.now() < end) {
       if (!this.task) {
         let best: BufferGeometry | undefined, what: [number, Asked] | undefined, load = 0; for (const g of this.wanted) {
-          const k = this.held.get(g); if (!k || !k.wishes.size) { this.wanted.delete(g); continue } if (k.load <= load || this.frame - k.quiet <= 90) continue; for (const e of k.wishes) if (!calm || !slow(e[1].count, e[1].whole)) { best = g; what = e; load = k.load; break }
+          const k = this.held.get(g); if (!k || !k.wishes.size) { this.wanted.delete(g); continue } if (k.load <= load || this.frame - k.quiet <= 90) continue; for (const e of k.wishes) if (!calm || !slow(e[1].count, !!e[1].whole)) { best = g; what = e; load = k.load; break }
         } if (!best) return; this.task = { g: best, run: this.make(best, ...what!) }
       }
       const { g, run } = this.task, r = run.next(); n += (r.value ?? 0) + 50; if (r.done && this.task?.g === g) this.task = undefined
@@ -150,14 +150,14 @@ export class Shapes {
   /** Is there anything left to do? */ get thinking() { return !!this.task || this.wanted.size > 0 }
   private able = false; private readonly made = ready.then(() => { this.able = true })
   private *make(g: BufferGeometry, key: number, w: Asked): Generator<number> {
-    const k = this.held.get(g)!, quiet = k.quiet; let out: [Ladder, Uint32Array, Uint32Array?] | undefined; k.load = 0; yield* thin({ geo: g, ...w, joined: key >= 0 && !w.whole, done: (...a) => { out = a } })
+    const k = this.held.get(g)!, quiet = k.quiet; let out: [Ladder, Uint32Array, Uint32Array?] | undefined; k.load = 0; yield* thin({ geo: g, ...w, whole: !!w.whole, ground: !!w.ground, dark: !!w.dark, joined: key >= 0 && !w.whole, done: (...a) => { out = a } })
     const now = this.held.get(g); if (!now || now.quiet !== quiet) return // it has changed meanwhile: once more when it rests again
     now.wishes.delete(key); const [l, more, first] = out!, wide = many(g) > 65535, d = wide ? more : new Uint16Array(more), each = d.BYTES_PER_ELEMENT, base = now.used, old = now.thin
     if (more.length) {
       if (!old || old.size < (base + more.length) * each) { const b = this.buffer((base + more.length) * each * (key < 0 ? 1 : 2), GPUBufferUsage.INDEX | GPUBufferUsage.COPY_SRC, 'simpler versions'); if (old) { if (base) this.copy(old, b, base * each); this.later(old) } now.thin = b; now.thinFormat = wide ? 'uint32' : 'uint16' }
       this.put(now.thin!, base * each, d); now.used += more.length + (more.length & 1)
     }
-    if (first) { const f = wide ? first : new Uint16Array(first); if (!now.index || now.index.size < f.byteLength) { if (now.index) this.later(now.index); now.index = this.buffer(f.byteLength, GPUBufferUsage.INDEX, 'index') } this.put(now.index, 0, f); now.indexFormat = wide ? 'uint32' : 'uint16'; now.count = first.length; now.cut = true }
+    if (first && !now.cut) { const f = wide ? first : new Uint16Array(first); if (!now.index || now.index.size < f.byteLength) { if (now.index) this.later(now.index); now.index = this.buffer(f.byteLength, GPUBufferUsage.INDEX, 'index') } this.put(now.index, 0, f); now.indexFormat = wide ? 'uint32' : 'uint16'; now.count = first.length; now.cut = true }
     let lo = Infinity, hi = 0; const ix = g.index?.array; for (let i = w.from; i < w.from + w.count; i++) { const v = ix ? ix[i] : i; if (v < lo) lo = v; if (v > hi) hi = v } (now.rungs ??= new Map()).set(key, { ...l, from: w.from, base, lo, hi, first, textured: w.textured })
   }
   private copy(from: GPUBuffer, to: GPUBuffer, bytes: number) { const e = this.device.createCommandEncoder(); e.copyBufferToBuffer(from, 0, to, 0, Math.ceil(bytes / 4) * 4); this.device.queue.submit([e.finish()]) }
@@ -165,7 +165,7 @@ export class Shapes {
   private shaken(k: Kept, g: BufferGeometry, ranges?: { start: number; count: number }[], stride = 3) {
     k.quiet = this.frame; if (!k.rungs) return; for (const [key, r] of k.rungs) {
       if (ranges?.length && !ranges.some((q) => q.start / stride <= r.hi && (q.start + q.count) / stride > r.lo)) continue; if (!r.first) { k.rungs.delete(key); if (!k.rungs.size) k.used = 0; continue }
-      const had = r.off.length > 1; r.off.length = r.at.length = 1; k.used = 0; remeasure(r, g.attributes.position, ranges?.length ? ranges.map((q) => [q.start / stride, (q.start + q.count) / stride]) : undefined); if (had) k.wishes.set(key, { from: r.from, count: r.first.length, textured: r.textured, ground: !!r.rise, whole: false }); r.fresh = true
+      const had = r.off.length > 1; r.off.length = r.at.length = 1; k.used = 0; remeasure(r, g.attributes.position, ranges?.length ? ranges.map((q) => [q.start / stride, (q.start + q.count) / stride]) : undefined); if (had) k.wishes.set(key, { from: r.from, count: r.first.length, textured: r.textured, ground: !!r.rise, dark: !!(key & 1) }); r.fresh = true
     }
   }
   /** The edges of all triangles, for materials with wireframe: true. */

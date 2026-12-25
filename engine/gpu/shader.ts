@@ -88,7 +88,7 @@ const UNSEEN: Record<string, string> = {
 export class Dress {
   /** Another number whenever its shaders or how it is drawn have changed. */ stamp = 0
   readonly own: boolean; private readonly lit: boolean; private common?: Common; group!: GPUBindGroup; layout!: GPUBindGroupLayout; /** Drawn after all that is solid. */ late = false
-  /** Its shader reads the lists of an InstancedMesh itself. */ lists = false
+  /** Its shader reads the lists of an InstancedMesh itself. */ lists = false; /** A hook moves its corners: they may lie outside of the ball round its shape. */ stirs = false; /** Parts of its shape are cut out, as round leaves. */ cut = false
   /** How its shapes may be made simpler where they are small in the picture: see thin.ts. Nothing if it moves their corners in a way of its own. */ simple: Thinned | null = null
   /** @internal The version of its material for which all who rest in it have shaders. */ known: number; /** @internal How often it was another one: see Gpu.changed(). */ changes = 0
   private sig = NaN; private version = -1; private frame = -1; private block!: Block; private buffer?: GPUBuffer; private values: Uniforms = {}; private pics: { name: string; u: { value: any }; stamp: number; type: string; soft: boolean }[] = []; private decl = ''; private flags: Flags = {}; private programs = new Map<string, Program>()
@@ -123,7 +123,6 @@ export class Dress {
     const { gpu } = this, m = this.m as any, hooks: Hook[] = this.own ? [] : m.hooks ?? [], where = `The shader of "${m.name || m.type}"`; this.stamp = gpu.next(); this.programs.clear(); this.late = m.transparent || !!m.userData.late
     if (!this.own) for (const k in UNSEEN) if (Array.isArray(m[k]) ? m[k].length : m[k]) warn(`The material "${m.name || m.type}" has ${k}, which is not drawn.`, UNSEEN[k])
     this.lists = this.own || hooks.some((h) => /\bim[0-3]\b|\binstanceColor\b/.test(Object.values(h).filter((x) => typeof x === 'string').join('\n')))
-    this.simple = this.own || hooks.some((h) => !h.alike && (MOVES.vertex.test(h.vertex ?? '') || MOVES.world.test(h.world ?? ''))) ? null : { textured: PICS.some((k) => m[k]) || hooks.some((h) => /\buv\b/.test(`${h.vertex}${h.before}${h.surface}${h.holes}`)) }
     const given: Uniforms = {}, code = everything(this.own ? m.code as string : hooks.map((h) => Object.values(h).filter((x) => typeof x === 'string').join('\n')).join('\n')); if (this.own) Object.assign(given, m.uniforms)
     else for (const h of hooks) for (const [k, u] of Object.entries(h.uniforms ?? {})) { if (given[k] && given[k] !== u) fail(`${where}: two hooks bring a value called "${k}".`, 'Give one of them another name.'); given[k] = u }
     const taken = [...hooks.map((h) => h.flags), this.own && m.flags].flatMap((x) => Object.keys(x || {})).find((k) => k in gpu.turns); if (taken) fail(`${where}: ${taken} is a switch that the engine turns for all shaders.`, 'Give your flag another name.')
@@ -135,6 +134,8 @@ export class Dress {
       if (m.emissiveMap) { f.GLOWMAP = 1; pics.emissiveMap = ref(() => m.emissiveMap) }
       for (const h of hooks) Object.assign(f, h.flags)
     }
+    const moves = (h: Hook) => (MOVES.vertex.test(resolve(h.vertex ?? '', f, where)) || MOVES.world.test(resolve(h.world ?? '', f, where)))
+    this.stirs = this.own || hooks.some(moves); this.cut = m.alphaTest > 0 || m.alphaToCoverage || hooks.some((h) => h.holes); this.simple = this.own || m.alphaTest > 0 || m.alphaToCoverage || hooks.some((h) => !h.alike && moves(h)) ? null : { textured: PICS.some((k) => m[k]) || hooks.some((h) => /\buv\b/.test(`${h.vertex}${h.before}${h.surface}${h.holes}`)) }
     for (const [k, u] of Object.entries(given)) { const kind = kindOf(u.value, k, where); if (kind) values[k] = u; else if (new RegExp(`\\b${k}\\b`).test(code)) pics[k] = u }
     this.values = values; this.block = new Block('Values', Object.entries(values).map(([k, u]): Field => ({ name: k, ...kindOf(u.value, k, where)! })))
     this.buffer = gpu.device.createBuffer({ label: m.name || m.type, size: this.block.size * 4, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }); this.block.fill(values); gpu.device.queue.writeBuffer(this.buffer, 0, this.block.data)
@@ -164,7 +165,7 @@ export class Dress {
     if (!this.own) {
       const given: Hook[] = m.hooks ?? [], taken = new Set([...lent(SURFACE), ...given.flatMap((h) => lent(h.defs ?? ''))]), hooks = given.map((h, i) => apart(h, taken, `_${i}`))
       const all = (k: keyof Hook, wrap = true) => hooks.map((h) => h[k] ? wrap ? `  { // ${h.name}\n${h[k]}\n  }` : h[k] as string : '').join('\n'); code = code.replace(/^\s*\/\/!(\w+)$/gm, (_, k) => k === 'material' ? this.decl : ['attrs', 'vary', 'defs', 'vertex', 'world', 'before', 'surface', 'worn', 'ready', 'lit', 'end', 'holes'].includes(k) ? all(k, !['attrs', 'vary', 'defs'].includes(k)) : '') } else code = code.includes('//!material') ? code.replace('//!material', () => this.decl) : `${this.decl}\n${code}`
-    w.rows?.forEach(([name, n], k) => { code = code.replace(new RegExp(`^\\s*${name}\\s*:\\s*[\\w<>]+\\s*,?\\s*$`, 'gm'), '').replace(new RegExp(`\\bin\\.${name}\\b`, 'g'), `bone(u32(moreOf(in.slot).y) + ${k}u)${['.x', '.xy', '.xyz', ''][n - 1]}`) })
+    w.rows?.forEach(([name, n], k) => { code = code.replace(/struct\s+In\s*\{[^}]*\}/, (all) => all.replace(new RegExp(`\\b${name}\\s*:\\s*[\\w<>]+[ \\t]*,?`, 'g'), '')).replace(new RegExp(`\\bin\\.${name}\\b`, 'g'), `bone(u32(moreOf(in.slot).y) + ${k}u)${['.x', '.xy', '.xyz', ''][n - 1]}`) })
     const text = finish(`${this.own ? 'diagnostic(off, derivative_uniformity);\n' : ''}${code}`, f, where)
     p = gpu.compile(m.name || m.type, text, where, common); this.programs.set(key, p); return p
   }

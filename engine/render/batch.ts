@@ -20,8 +20,9 @@ export class Batcher {
   }
   private stand(key: string, parts: Part[], far: number, tree: boolean): Stand {
     let r = 0.5; for (const p of parts) { const g = p.lods[0]; if (!g.boundingSphere) g.computeBoundingSphere(); r = Math.max(r, (g.boundingSphere!.center.length() + g.boundingSphere!.radius) * p.local.getMaxScaleOnAxis()) }
-    // Where nobody says how far the simpler versions are off, their size decides.
-    const looks: Look[] = Array.from({ length: Math.max(...parts.map((p) => p.lods.length)) }, (_, l) => ({ off: l ? Math.max(...parts.map((p) => p.off?.[l] ?? (p.off ? 0 : offAt(r * (l > 1 ? 38 : 14))))) : 0, pieces: parts.map((p) => ({ geo: p.lods[Math.min(l, p.lods.length - 1)], material: p.material, local: p.local, shadow: p.shadow })) }))
+    // Where nobody says how far the simpler versions are off, their size decides. What is said of them says nothing of the pictures that lie on them, which slip: so they come later, unless they are leaves.
+    const last = Math.max(...parts.map((p) => p.lods.length)), cut = (m: Material | Material[]) => [m].flat().some((x) => x.alphaTest > 0), off = (p: Part, l: number) => l ? p.off ? (p.off[l] ?? 0) * (cut(p.material) ? 1 : 3) : offAt(r * (l > 1 ? 38 : 14)) : 0
+    const looks: Look[] = Array.from({ length: last }, (_, l) => ({ off: Math.max(...parts.map((p) => off(p, l))), pieces: parts.map((p) => ({ geo: p.lods[Math.min(l, p.lods.length - 1)], off: off(p, l), material: p.material, local: p.local, shadow: p.shadow })) }))
     return new Stand(this.g, this.root, 'batch:' + key, [...looks, { off: offAt(far), pieces: [] }], { yields: tree })
   }
   move(s: Slot, matrix: Matrix4) { if (!s.stand || s.matrix.equals(matrix)) return; s.matrix.copy(matrix); s.stand.set(s.index, matrix) }

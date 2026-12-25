@@ -400,7 +400,7 @@ fn paint(u: vec2f, px: vec2f) -> vec4f {
 }` })
 
 const PLANT: Hook = {
-  name: 'plants', alike: true, flags: { ONE_FACE: 1, CUTS: 1 }, attrs: 'aPic: vec4f', vary: 'pic: vec4f, lift: f32', defs: '#include dusted',
+  name: 'plants', flags: { ONE_FACE: 1, CUTS: 1 }, attrs: 'aPic: vec4f', vary: 'pic: vec4f, lift: f32', defs: '#include dusted',
   vertex: /* wgsl */`
     let leaf = in.aPic.w; let r = length(p); v.pic = in.aPic; v.lift = mix(0.08, min(1.0, 0.2 * r), select(select(0.0, 0.8, leaf > 0.1), 1.0, leaf > 0.2));
 #if SHADOW // leaves, the dark heart of a crown, toy crowns and bark each stay clear of their own shadow

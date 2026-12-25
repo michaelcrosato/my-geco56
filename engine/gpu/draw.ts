@@ -1,6 +1,6 @@
 // From a tree of three.js objects to draw calls. Every thing that can be drawn has a place in one big buffer; what does not move costs nothing there.
 // For each eye the things in sight are picked, put in order and recorded, with as few changes between two calls as possible.
-import { BatchedMesh, DoubleSide, DynamicDrawUsage, InstancedBufferAttribute, Matrix4, Mesh, Object3D, Sphere, Vector3, Vector4, type BufferGeometry, type Camera, type InstancedMesh, type Light, type Material, type Matrix4 as M4, type Skeleton, type SkinnedMesh, type Vector2 } from 'three'
+import { BatchedMesh, Box3, DoubleSide, DynamicDrawUsage, InstancedBufferAttribute, Matrix4, Mesh, Object3D, Sphere, Vector3, Vector4, type BufferGeometry, type Camera, type InstancedMesh, type Light, type Material, type Matrix4 as M4, type Skeleton, type SkinnedMesh, type Vector2 } from 'three'
 import { guard, report, warn } from '../core/errors'
 import { Copies, type Choice, type Step } from './copies'
 import type { EyeValues } from './globals'
@@ -24,7 +24,7 @@ class Thing {
   slot = -1; n = 1; seen = 0; fresh = 0; readonly ball = new Sphere(); mirrored = false; recs: Rec[] = []; wear: Wearer = { key: '', flags: {} }; wearOf = ''; bones = -1; boneCount = 0; late = false; extra: Stream[] = []; streams: Stream[] = []; geo: BufferGeometry | null = null
   readonly was = new Float64Array(12).fill(NaN); private paint = new Float32Array(10); painted = false
   /** How many times as large as its shape it stands in the world. */ size = 1; /** Balls round the squares of a large shape, in the world. */ private squares?: { of: Rungs; turn: number; at: Float32Array }; private turn = 0
-  /** Of a batch: a ball round every copy, how much larger than its shape it is, and what it looked like when they were made. */ balls?: Float32Array; sizes?: Float32Array; readonly flock: Flock = { frame: -1, back: false, near: 0, runs: [], rungs: [] }; private mv = -1; private cv = -1; private gn = -1
+  /** Of a batch: a ball round every copy, how much larger than its shape it is, and what it looked like when they were made. */ balls?: Float32Array; sizes?: Float32Array; /** How far a shader moves one of them out of its shape at most. */ reach = 0; readonly flock: Flock = { frame: -1, back: false, near: 0, runs: [], rungs: [] }; private mv = -1; private cv = -1; private gn = -1
   readonly born = made++; /** Materials that do not go with its geometry, and as what both were when that was told. */ bad?: Map<Material, string>
   constructor(readonly o: Object3D, readonly gpu: Gpu) { if ((o as any).geometry?.morphAttributes?.position?.length) warn(`"${o.name || o.type}" has morph targets, which are not drawn.`, 'Move its parts with bones, or its corners with hook(material, { vertex }).') }
   /** Its place, colours and bones, as they are now. Done once per picture, for whatever is drawn. */
@@ -63,7 +63,7 @@ class Thing {
   private batch(o: any) {
     const { gpu } = this, most = o._maxInstanceCount as number, info = o._instanceInfo as { visible: boolean; active: boolean; geometryIndex: number }[]; if (this.slot < 0 || this.n !== most) { if (this.slot >= 0) gpu.unslot(this.slot, this.n); this.n = most; this.slot = gpu.slot(most); this.balls = new Float32Array(most * 4); this.sizes = new Float32Array(most); this.mv = -1 }
     const M = o._matricesTexture, C = o._colorsTexture, each = o.each as (Copy | undefined)[] | undefined, e = o.matrixWorld.elements, w = this.was, still = e[0] === w[0] && e[5] === w[5] && e[10] === w[10] && e[12] === w[3] && e[13] === w[7] && e[14] === w[11] && e[1] === w[4] && e[4] === w[1]; if (this.mv === M.version && this.cv === (C?.version ?? 0) && this.gn === info.length && still && !each) return
-    this.mv = M.version; this.cv = C?.version ?? 0; this.gn = info.length; w.set([e[0], e[4], e[8], e[12], e[1], e[5], e[9], e[13], e[2], e[6], e[10], e[14]]); const src = M.image.data as Float32Array, col = C?.image.data as Float32Array | undefined, d = gpu.things, one = isOne(e), balls = this.balls!, sizes = this.sizes!
+    this.mv = M.version; this.cv = C?.version ?? 0; this.gn = info.length; w.set([e[0], e[4], e[8], e[12], e[1], e[5], e[9], e[13], e[2], e[6], e[10], e[14]]); const src = M.image.data as Float32Array, col = C?.image.data as Float32Array | undefined, d = gpu.things, one = isOne(e), balls = this.balls!, sizes = this.sizes!; this.reach = 0
     for (let i = 0; i < info.length; i++) {
       if (!info[i].active) continue; const s = i * 16; let q: ArrayLike<number> = src, k = s; if (!one) { q = times(e, src.subarray(s, s + 16), _w); k = 0 } const a = (this.slot + i) * OBJ
       d[a] = q[k]; d[a + 1] = q[k + 4]; d[a + 2] = q[k + 8]; d[a + 3] = q[k + 12]; d[a + 4] = q[k + 1]; d[a + 5] = q[k + 5]; d[a + 6] = q[k + 9]; d[a + 7] = q[k + 13]; d[a + 8] = q[k + 2]; d[a + 9] = q[k + 6]; d[a + 10] = q[k + 10]; d[a + 11] = q[k + 14]
@@ -71,7 +71,7 @@ class Thing {
       const own = each?.[i], P = own?.paint, T = P?.tint, F = P?.flash; if (own?.bones) d[a + 25] = own.bones; if (T) { d[a + 16] = T.x; d[a + 17] = T.y; d[a + 18] = T.z; d[a + 19] = T.w } if (F) { d[a + 20] = F.x; d[a + 21] = F.y; d[a + 22] = F.z; d[a + 23] = F.w } if (P?.fill) d[a + 24] = P.fill; d[a + 27] = P?.there ?? 1
       const g = o._geometryInfo[info[i].geometryIndex]; if (!g.boundingSphere) o.getBoundingSphereAt(info[i].geometryIndex, _s); const b = g.boundingSphere ?? _s, x = b.center.x, y = b.center.y, z = b.center.z
       balls[i * 4] = q[k] * x + q[k + 4] * y + q[k + 8] * z + q[k + 12]; balls[i * 4 + 1] = q[k + 1] * x + q[k + 5] * y + q[k + 9] * z + q[k + 13]; balls[i * 4 + 2] = q[k + 2] * x + q[k + 6] * y + q[k + 10] * z + q[k + 14]
-      sizes[i] = widest(q, k); balls[i * 4 + 3] = b.radius * sizes[i] + (own?.reach ?? 0)
+      sizes[i] = widest(q, k); balls[i * 4 + 3] = b.radius * sizes[i] + (own?.reach ?? 0); if (own?.reach) this.reach = Math.max(this.reach, own.reach / Math.max(1e-3, sizes[i]))
     }
     gpu.touched(this.slot, info.length)
   }
@@ -80,8 +80,8 @@ class Thing {
     const { gpu } = this, m = o.material as Material, g = o.geometry, h = this.heard; if (h?.m !== m || h.v !== m.version || h.geo !== g) { const d = Array.isArray(m) ? undefined : gpu.wear(m), own = Object.values(o.perCopy ?? {}); this.heard = { m, v: m.version, geo: g, plain: !!d && !d.lists && !late && !m.transparent && !m.userData.late && own.length < 9 && own.every((a) => a.itemSize < 5) && !(o.instanceMatrix.usage === DynamicDrawUsage && o.instanceMatrix.count > 6000) && !Object.values(g.attributes).some((a: any) => a.isInstancedBufferAttribute || a.data?.isInstancedInterleavedBuffer) } }
     if (!this.heard!.plain) return; let C = this.copies, all = false; const M = o.instanceMatrix, K = o.instanceColor, e = o.matrixWorld.elements, w = this.was, own = Object.values(o.perCopy ?? {}), n = o.count, L = this.lists, news = (a: InstancedBufferAttribute | null) => { if (!a || L.get(a) === a.version) return; L.set(a, a.version); const r = a.updateRanges.length && !all ? a.updateRanges.map((q) => [Math.floor(q.start / a.itemSize), Math.ceil((q.start + q.count) / a.itemSize)]) : [[0, n]]; a.clearUpdateRanges(); return r }
     if (!C) { C = this.copies = new Copies(gpu); C.parts.push({ mesh: o, forms: [{ geo: g, off: 0 }] }); const gone = () => { C!.end(); this.copies = undefined; this.lists.clear(); this.shown = 0; o.removeEventListener('dispose', gone) }; o.addEventListener('dispose', gone); this.off = gone } const f = C.parts[0].forms[0]; if (f.geo !== g) { f.geo = g; all = true }
-    if (!g.boundingSphere) g.computeBoundingSphere(); const s = g.boundingSphere!; if (!s.equals(C.ball)) { C.ball.copy(s); all = true } if (!(e[0] === w[0] && e[5] === w[5] && e[10] === w[10] && e[12] === w[3] && e[13] === w[7] && e[14] === w[11] && e[1] === w[4] && e[4] === w[1])) { w.set([e[0], e[4], e[8], e[12], e[1], e[5], e[9], e[13], e[2], e[6], e[10], e[14]]); all = true }
-    if (all || C.room < n) { C.reserve(M.count); L.clear() } if (own.length) C.rows(own.length); for (let i = n; i < this.shown; i++) C.drop(i); if (n > this.shown) L.clear(); this.shown = n; const A = M.array, one = isOne(e), P = o.paint
+    if (!g.boundingSphere) g.computeBoundingSphere(); const s = _s.copy(g.boundingSphere!); if (gpu.wear(m)!.stirs) s.radius *= 1.25; if (!s.equals(C.ball)) { C.ball.copy(s); if (!g.boundingBox) g.computeBoundingBox(); C.box.copy(g.boundingBox!).expandByScalar(s.radius - g.boundingSphere!.radius); all = true } if (!(e[0] === w[0] && e[5] === w[5] && e[10] === w[10] && e[12] === w[3] && e[13] === w[7] && e[14] === w[11] && e[1] === w[4] && e[4] === w[1])) { w.set([e[0], e[4], e[8], e[12], e[1], e[5], e[9], e[13], e[2], e[6], e[10], e[14]]); all = true }
+    if (all || C.room < n) { C.reserve(M.count); L.clear() } if (own.length) C.rows(...Object.entries(o.perCopy!).map(([name, a]): [string, number] => [name, a.itemSize])); for (let i = n; i < this.shown; i++) C.drop(i); if (n > this.shown) L.clear(); this.shown = n; const A = M.array, one = isOne(e), P = o.paint
     for (const [a, b] of news(M) ?? []) for (let i = a; i < Math.min(b, n); i++) if (one) C.set(i, A, i * 16); else C.set(i, times(e, A.subarray(i * 16, i * 16 + 16), _w)); if (K) for (const [a, b] of news(K) ?? []) for (let i = a; i < Math.min(b, n); i++) C.color(i, K.array[i * 3], K.array[i * 3 + 1], K.array[i * 3 + 2])
     own.forEach((l, k) => { const z = l.itemSize, d = l.array; for (const [a, b] of news(l) ?? []) for (let i = a; i < Math.min(b, n); i++) C!.row(i, k, d[i * z], z > 1 ? d[i * z + 1] : 0, z > 2 ? d[i * z + 2] : 0, z > 3 ? d[i * z + 3] : 0) })
     if (P || this.painted) { const q = [P?.tint?.x ?? 0, P?.tint?.y ?? 0, P?.tint?.z ?? 0, P?.tint?.w ?? 0, P?.flash?.x ?? 0, P?.flash?.y ?? 0, P?.flash?.z ?? 0, P?.flash?.w ?? 0, P?.fill ?? 0]; if (all || q.some((x, i) => Math.fround(x) !== this.paint[i])) { this.paint.set(q); for (let i = 0; i < n; i++) C.put(i, 16, ...q) } this.painted = q.some((x) => x !== 0) } return C
@@ -101,7 +101,7 @@ class Thing {
   /** Stops listening to the batch it stands for. */ off?: () => void
   drop() { this.off?.(); this.off = undefined; if (this.slot >= 0) this.gpu.unslot(this.slot, this.n); if (this.bones >= 0) { this.gpu.boneDone(this.bones, this.boneCount); const s = (this.o as any).skeleton; if (s?._on?.at === this.bones) s._on = undefined } this.slot = this.bones = -1; this.was.fill(NaN); this.recs = []; delete (this.o as any)._thing }
 }
-const _now: Stream[] = [], _pre = new Matrix4(), _w = new Float64Array(16), _i = new Float64Array(16), _s = new Sphere(), _c = new Vector3(), ONE = new Matrix4().elements, LONE = new InstancedBufferAttribute(new Float32Array(ONE), 16)
+const _now: Stream[] = [], _pre = new Matrix4(), _w = new Float64Array(16), _i = new Float64Array(16), _s = new Sphere(), _b = new Box3(), _c = new Vector3(), ONE = new Matrix4().elements, LONE = new InstancedBufferAttribute(new Float32Array(ONE), 16)
 const isOne = (e: ArrayLike<number>) => { for (let i = 0; i < 16; i++) if (e[i] !== ONE[i]) return false; return true }
 const same = (a: M4, b: M4) => { const x = a.elements, y = b.elements; for (let i = 0; i < 16; i++) if (x[i] !== y[i]) return false; return true }
 /** a × b for matrices whose last row is 0 0 0 1. */
@@ -141,9 +141,9 @@ export class Drawer {
   private apart(t: Thing) { const o = t.o as any; return !t.extra.length && !o.isPoints && !o.geometry.isInstancedBufferGeometry }
   /** What kind of wearer a thing is for a shader. */
   private wearer(t: Thing, shape: Shape, g: BufferGeometry): Wearer {
-    const o = t.o as any, A = g.attributes, partly = o.paint?.there !== undefined, shaded = !o.isMesh || o.receiveShadow, own = t.copies && o.perCopy as Record<string, InstancedBufferAttribute> | undefined, copies = t.extra.length > 0, key = `${shape.stamp}${o.instanceColor ? 'c' : ''}${partly ? 'p' : ''}${shaded ? '' : 's'}${copies ? 'l' : ''}`; if (t.wearOf === key) return t.wear; t.wearOf = key; const c = A.color
+    const o = t.o as any, A = g.attributes, partly = o.paint?.there !== undefined, shaded = !o.isMesh || o.receiveShadow, own = t.copies?.names.length ? t.copies.names : undefined, copies = t.extra.length > 0, key = `${shape.stamp}${o.instanceColor ? 'c' : ''}${partly ? 'p' : ''}${shaded ? '' : 's'}${copies ? 'l' : ''}`; if (t.wearOf === key) return t.wear; t.wearOf = key; const c = A.color
     const flags = { NORMAL: !!A.normal, UV: !!A.uv, COLOR: c ? c.itemSize === 4 ? 4 : 3 : 0, COLOR_TYPE: c?.itemSize === 4 ? 'vec4f' : 'vec3f', SKIN: !!o.isSkinnedMesh, MANY: !!(g as any).isInstancedBufferGeometry, COPIES: copies, COPY_COLOR: copies && !!o.instanceColor, SWAY: !!A.gSway, POINTS: !!o.isPoints, SPRITE: !!o.isSprite, BATCH: this.apart(t), PARTLY: partly, NO_SHADE: !shaded } as any
-    return t.wear = { key: Object.values(flags).map(Number).join('') + (c ? c.itemSize : '') + (own ? Object.keys(own).join() : ''), flags, rows: own && Object.entries(own).map(([name, a]) => [name, a.itemSize]) }
+    return t.wear = { key: Object.values(flags).map(Number).join('') + (c ? c.itemSize : '') + (own ? own.join() : ''), flags, rows: own }
   }
   private rec(t: Thing, m: Material, group: number, way: Way, on: On, cull?: GPUCullMode, step = 0, form?: BufferGeometry): Rec | undefined {
     const { gpu } = this, o = t.o as any, dress = gpu.wear(m); if (!dress) return; const low = way === 'shadow' ? this.shades?.get(o) : undefined, geo = form ?? low ?? o.geometry, shape = gpu.shapes.use(geo, !!o.isBatchedMesh); let r: Rec | undefined; for (const x of t.recs) if (x.m === m && x.group === group && x.way === way && x.on === on.id && x.swap === !!low && x.cull === cull && x.step === step) { r = x; break }
@@ -188,7 +188,7 @@ export class Drawer {
       if (o.isBatchedMesh) { if (goes(t, ms, way)) { const f = this.flock(t, o, sight, way); if (f.runs.length) { this.seen++; this.tell(o, way, sight); this.add(t, ms, -1, way, on, f.near) } } continue }
       const C = o.isThrong ? t.copies : o.isInstancedMesh ? t.many(o, t.late) : undefined; if (C) {
         if (Array.isArray(ms) || !goes(t, ms, way)) continue; const c = C.choose(sight, way === 'shadow', o.isInstancedMesh && !o.frustumCulled && !gpu.wear(ms)?.simple); if (c.hi < c.lo) continue; this.seen++; this.tell(o, way, sight)
-        for (let v = c.lo; v <= c.hi; v++) { const f = C.steps[v][t.part]; if (f && (c.card || c.many[v])) this.add(t, ms, -1, way, on, c.near[v], 0, v, f, c) } continue
+        const { steps } = C.grades[+(way === 'shadow')]; for (let v = c.lo; v <= c.hi; v++) { const f = steps[v][t.part]; if (f && (c.card || c.many[v])) this.add(t, ms, -1, way, on, c.near[v], 0, v, f, c) } continue
       }
       const b = t.bound(), c = b?.center, fall = b && sight.falls ? sight.fall(c!.x, c!.y, c!.z, b.radius) : 0; if (b && (fall < 0 || !sight.falls && !sight.sees(c!.x, c!.y, c!.z, b.radius))) continue; const may = b ? sight.may(sight.lens ? c!.distanceTo(at) - b.radius : fall) : sight.lens ? 0 : sight.loose; if (b && b.radius < may * SPECK) continue; this.tell(o, way, sight); if (none(o)) continue; this.seen++
       const far = b ? (b.center.x - at.x) * dir.x + (b.center.y - at.y) * dir.y + (b.center.z - at.z) * dir.z - (way === 'late' ? 0 : b.radius) : 0
@@ -225,7 +225,7 @@ export class Drawer {
     const S = !back && sight.loose && !Array.isArray(o.material) ? gpu.wear(o.material)?.simple : undefined, shape = S && gpu.shapes.use(o.geometry, true); rungs.length = 0
     for (let i = 0; i < info.length; i++) {
       const q = info[i]; if (!q.active || !q.visible) continue; const a = i * 4, r = B[a + 3], fall = sight.falls ? sight.fall(B[a], B[a + 1], B[a + 2], r) : 0; if (cull && (fall < 0 || !sight.falls && !sight.sees(B[a], B[a + 1], B[a + 2], r))) continue; const dx = B[a] - at.x, dy = B[a + 1] - at.y, dz = B[a + 2] - at.z, may = sight.may(sight.lens ? Math.sqrt(dx * dx + dy * dy + dz * dz) - r : fall); if (r < may * SPECK) continue
-      const g = q.geometryIndex, L = shape ? rungs[g] !== undefined ? rungs[g] : rungs[g] = gpu.shapes.rungs(o.geometry, shape, g, G[g].start, G[g].count, S!, G[g].count / 3, false, true) ?? null : null; V[i] = L ? version(L.off, may / Z[i]) : 0
+      const g = q.geometryIndex, L = shape ? rungs[g] !== undefined ? rungs[g] : rungs[g] = gpu.shapes.rungs(o.geometry, shape, g, G[g].start, G[g].count, G[g].count / 3, { textured: S!.textured, whole: true, dark: way === 'shadow' }) ?? null : null; V[i] = L ? version(L.off, may / Z[i]) : 0
       const far = way === 'shadow' ? 0 : Math.max(0, dx * dir.x + dy * dir.y + dz * dir.z - r); if (far < near) near = far; K[n++] = Math.floor(far * 8) * MANY + i
     }
     f.near = near; if (!n) return f; if (way !== 'shadow') K.subarray(0, n).sort(); let first = gpu.copyRoom(n); const list = gpu.copies, what = (j: number) => { const i = K[j] % MANY; return info[i].geometryIndex * 8 + V[i] }, tell = (w: number, from: number, n: number) => runs.push(w >> 3, w & 7, from, n)
@@ -235,27 +235,38 @@ export class Drawer {
     for (let j = 0; j < n; j++) list[C[what(j)]++] = t.slot + K[j] % MANY
     for (let j = 0; j < runs.length; j += 4) C[runs[j] * 8 + runs[j + 1]] = 0; return f
   }
+  /** Which stretch of its list of corners a thing draws: where it begins, and how long it is. */
+  private span(r: Rec): [number, number] {
+    const g = r.geo, R = r.swap ? null : g.drawRange, G = r.group >= 0 ? g.groups[r.group] : undefined, k = r.wire ? 2 : 1, total = r.wire ? r.wire.count : r.shape.count; let from = (R?.start ?? 0) * k, to = Math.min(total, R ? (R.start + R.count) * k : total)
+    if (G) { from = Math.max(from, G.start * k); to = Math.min(to, (G.start + G.count) * k) } return [from, to - from]
+  }
+  /** The simpler versions of a single thing. Nothing if there are none yet, or if it has to stay as it is. */
+  private simpler(r: Rec, sight: Sight, from: number, n: number, many: number): Rungs | undefined {
+    const o = r.of.o as any, g = r.geo, R = r.swap ? null : g.drawRange, S = sight.loose && o.isMesh && !r.wire && r.way !== 'late' && r.way !== 'skin' && !(g as any).isInstancedBufferGeometry && (!R || R.start === 0 && R.count === Infinity) ? r.dress.simple : null
+    return S ? this.gpu.shapes.rungs(g, r.shape, r.group, from, n, n / 3 * many, { textured: S.textured, ground: !!o.userData.ground, dark: r.way === 'shadow' }) : undefined
+  }
   /** Records them. few: only a triangle of each. */
   draw(pass: GPURenderPassEncoder, list: Rec[], sight: Sight, group0: GPUBindGroup, eye: number, few = false) {
     const { gpu } = this, count = gpu.count; let pipe: GPURenderPipeline | null = null, dress: GPUBindGroup | null = null, ix: GPUBuffer | undefined; const vb: (GPUBuffer | null)[] = [], vo: number[] = []; pass.setBindGroup(0, group0, [eye]); if (gpu.common) pass.setBindGroup(2, gpu.common.use(this.root))
-    const wear = (b: GPUBuffer | undefined, f: GPUIndexFormat) => { if (b && b !== ix) pass.setIndexBuffer(ix = b, f) }
+    const wear = (b: GPUBuffer | undefined, f: GPUIndexFormat) => { if (b && b !== ix) pass.setIndexBuffer(ix = b, f) }, veiled = !few && gpu.chooser.hides(sight) && list[0]?.way === 'solid', sifted = (i: number, at: number) => { const { picked } = gpu.chooser.answers; pass.setVertexBuffer(i, vb[i] = picked, vo[i] = at) }
     for (const r of list) {
-      const p = r.pipe.made; if (!p) { if (!r.pipe.dead && r.way === 'solid') count.waits++; continue } const t = r.of, o = t.o as any; t.freshen(); if (p !== pipe) { pass.setPipeline(pipe = p); if (r.dress.m.stencilWrite) pass.setStencilReference(r.dress.m.stencilRef) } if (!r.free && r.dress.group !== dress) pass.setBindGroup(1, dress = r.dress.group)
+      const p = r.pipe.made, t = r.of, o = t.o as any; if (!p) { if (!r.pipe.dead && r.way === 'solid') count.waits++; if (!r.choice && !o.isBatchedMesh) { const [from, n] = this.span(r); if (n > 0) this.simpler(r, sight, from, n, 1) /* there is time to make them while it waits */ } continue } t.freshen(); if (p !== pipe) { pass.setPipeline(pipe = p); if (r.dress.m.stencilWrite) pass.setStencilReference(r.dress.m.stencilRef) } if (!r.free && r.dress.group !== dress) pass.setBindGroup(1, dress = r.dress.group)
       for (let i = 0; i < r.vb.length; i++) { const b = r.vb[i]; if (b === null) { const C = r.choice, listed = !!C || o.isBatchedMesh, at = C?.card ? (C.list + (r.step - C.lo) * C.room) * 4 : r.apart ? 0 : t.slot * 4, c = C?.card ? gpu.chooser.answers.picked : listed ? gpu.copiesOn : gpu.shapes.counter(gpu.things.length / OBJ); if (vb[i] !== c || vo[i] !== at) pass.setVertexBuffer(i, vb[i] = c, vo[i] = at, r.apart ? c.size - at : 4) } else if (vb[i] !== b || vo[i] !== r.vs[i]) pass.setVertexBuffer(i, vb[i] = b, vo[i] = r.vs[i]) }
-      const s = r.shape, index = r.wire?.buffer ?? s.index, format = r.wire ? 'uint32' : s.indexFormat
+      const slotAt = r.vb.indexOf(null), s = r.shape, index = r.wire?.buffer ?? s.index, format = r.wire ? 'uint32' : s.indexFormat
       if (few) { wear(index, format); if (index) pass.drawIndexed(Math.min(3, r.wire ? r.wire.count : s.count)); else pass.draw(o.isPoints ? 4 : Math.min(3, s.count)); continue }
       const C = r.choice, F = r.form; if (C && F) {
-        const L = F.rungs, v = r.step; if (L) wear(s.thin, s.thinFormat); else wear(index, format); count.calls++; count.triangles += F.tris * C.about[v]
+        const L = F.rungs, v = r.step; if (L) wear(s.thin, s.thinFormat); else wear(index, format); count.calls++; count.triangles += F.tris * C.about[v] * (C.card ? gpu.chooser.share : 1)
         if (C.card) { const at = (C.args + ((v - C.lo) * t.copies!.parts.length + t.part) * 5) * 4; if (index) pass.drawIndexedIndirect(gpu.chooser.answers.args, at); else pass.drawIndirect(gpu.chooser.answers.args, at); continue }
         const from = L ? L.base + L.at[F.v][0] : 0; if (index) pass.drawIndexed(F.tris * 3, C.many[v], from, 0, C.first[v]); else pass.draw(F.tris * 3, C.many[v], from, C.first[v]); continue
       }
       if (o.isBatchedMesh) {
         const { runs, rungs } = this.flock(t, o, sight, r.way); for (let j = 0; j < runs.length; j += 4) {
           const q = o._geometryInfo[runs[j]], v = runs[j + 1], L = v ? rungs[runs[j]]! : null, from = L ? L.base + L.at[v][0] : q.start, n = L ? L.at[v][1] - L.at[v][0] : q.count, many = runs[j + 3]; if (L) wear(s.thin, s.thinFormat); else wear(index, format)
-          if (index) pass.drawIndexed(n, many, from, 0, runs[j + 2]); else pass.draw(n, many, from, runs[j + 2]); count.triangles += n / 3 * many; count.pieces++ } if (runs.length) count.calls++ /* its pieces share everything, so that each costs next to nothing more */; continue
+          count.triangles += n / 3 * many; count.pieces++; if (n * many > HEAVY && r.way === 'solid') gpu.chooser.need(); if (veiled && index && n * many > HEAVY && slotAt >= 0) { o.getBoundingSphereAt(runs[j], _s); _s.radius += t.reach; o.getBoundingBoxAt(runs[j], _b).expandByScalar(t.reach); const a = gpu.chooser.sift(sight, gpu.copies, runs[j + 2], many, _s, _b, false, n, from); if (a) { sifted(slotAt, a[1]); pass.drawIndexedIndirect(gpu.chooser.answers.args, a[0]); continue } }
+          if (slotAt >= 0 && vb[slotAt] !== gpu.copiesOn) pass.setVertexBuffer(slotAt, vb[slotAt] = gpu.copiesOn, vo[slotAt] = 0); if (index) pass.drawIndexed(n, many, from, 0, runs[j + 2]); else pass.draw(n, many, from, runs[j + 2]) } if (runs.length) count.calls++ /* its pieces share everything, so that each costs next to nothing more */; continue
       }
       const by = (o.geometry as DrawnBy).drawnBy; if (by && index) { wear(index, format); pass.drawIndexedIndirect(by.buffer, by.at); count.calls++; count.triangles += s.count / 3 * by.about; continue }
-      const g = r.geo, R = r.swap ? null : g.drawRange, G = r.group >= 0 ? g.groups[r.group] : undefined, k = r.wire ? 2 : 1, total = r.wire ? r.wire.count : s.count; let from = (R?.start ?? 0) * k, to = Math.min(total, R ? (R.start + R.count) * k : total); if (G) { from = Math.max(from, G.start * k); to = Math.min(to, (G.start + G.count) * k) } const n = to - from; if (n <= 0) continue
+      const g = r.geo, [from, n] = this.span(r); if (n <= 0) continue
       const many = o.isInstancedMesh ? o.count : (g as any).isInstancedBufferGeometry ? manyOf(g as any) : 1; if (many <= 0) continue; const first = r.apart ? t.slot : r.vb.includes(null) || many > 1 || (g as any).isInstancedBufferGeometry ? 0 : t.slot, down = r.way === 'shadow' && !sight.lens ? sight.dir : null
       const balls = (g as Strewn).balls; if (balls && index) { // neighbours in the list are neighbours in the world, so they come in a few runs; a small gap is drawn along
         wear(index, format); const { rise } = g as Strewn; let some = false; for (let i = 0, a = -1, b = 0; i <= many; i++) {
@@ -264,14 +275,16 @@ export class Drawer {
         } if (some) count.calls++
         continue
       }
-      const S = sight.loose && o.isMesh && !r.wire && r.way !== 'late' && r.way !== 'skin' && !(g as any).isInstancedBufferGeometry && (!R || R.start === 0 && R.count === Infinity) ? r.dress.simple : null, L = S && gpu.shapes.rungs(g, s, r.group, from, n, S, n / 3 * many, !!o.userData.ground)
+      const L = this.simpler(r, sight, from, n, many)
       if (L && L.at[0].length > 2) { // squares, of which each is in sight or not, and as fine as it lies there
         const B = t.round(L), rise = down && L.rise && upright(o.matrixWorld.elements) ? L.rise : null, last = L.at[0].length - 1; let some = false; for (let q = 0, a = 0, was = -1; q <= last; q++) {
           const k = q * 4, x = B[k], y = B[k + 1], z = B[k + 2], v = q < last && sight.sees(x, y, z, B[k + 3]) && !(rise && sunny(rise, k, down!)) ? version(L.off, sight.may(sight.lens ? Math.hypot(x - sight.at.x, y - sight.at.y, z - sight.at.z) - B[k + 3] : 0) / t.size) : -1; if (v === was) continue
           if (was >= 0) { const A = L.at[was], c = A[q] - A[a]; if (was) wear(s.thin, s.thinFormat); else wear(index, format); pass.drawIndexed(c, many, (was ? L.base : L.from) + A[a], 0, first); count.pieces++; count.triangles += c / 3 * many; some = true } a = q; was = v
         } if (some) count.calls++; continue
       }
-      const v = L ? version(L.off, r.may) : 0; if (L && v) { const [a, b] = L.at[v]; wear(s.thin, s.thinFormat); pass.drawIndexed(b - a, many, L.base + a, 0, first); count.calls++; count.triangles += (b - a) / 3 * many; continue }
+      const v = L ? version(L.off, r.may) : 0; let at = from, much = n; if (L && v) { const [a, b] = L.at[v]; at = L.base + a; much = b - a }
+      if (much > HEAVY && r.way === 'solid') gpu.chooser.need(); if (veiled && r.apart && much > HEAVY && (v || index) && slotAt >= 0) { const b = t.bound(); if (b) { ONE_SLOT[0] = t.slot; if (o.isSkinnedMesh) b.getBoundingBox(_b); else { if (!g.boundingBox) g.computeBoundingBox(); _b.copy(g.boundingBox!).applyMatrix4(o.matrixWorld); if (r.dress.stirs) _b.expandByScalar(b.radius * 0.25) } const a = gpu.chooser.sift(sight, ONE_SLOT, 0, 1, b, _b, true, much, at); if (a) { if (v) wear(s.thin, s.thinFormat); else wear(index, format); sifted(slotAt, a[1]); pass.drawIndexedIndirect(gpu.chooser.answers.args, a[0]); count.calls++; count.triangles += much / 3 * gpu.chooser.share; continue } } }
+      if (v) { wear(s.thin, s.thinFormat); pass.drawIndexed(much, many, at, 0, first); count.calls++; count.triangles += much / 3 * many; continue }
       wear(index, format); if (o.isPoints) pass.draw(4, n, 0, from); else if (index) pass.drawIndexed(n, many, from, 0, first); else pass.draw(n, many, from, first); count.calls++; count.triangles += o.isMesh ? n / 3 * many : 0
     }
     count.things += list.length
@@ -288,6 +301,8 @@ export const writes = (m: Material) => m.depthWrite && m.depthTest
 /** Does all of a piece of ground lie in the sun, whatever stands before it? Then none of its own shadow is missed: what a hill shades is found behind its other side, which does not. down: the way the light goes. */
 const sunny = (rise: Float32Array, k: number, down: Vector3) => Math.max(-rise[k] * down.x, -rise[k + 1] * down.x) + Math.max(-rise[k + 2] * down.z, -rise[k + 3] * down.z) < -down.y - 0.02
 const upright = (e: ArrayLike<number>) => e[0] === 1 && e[5] === 1 && e[10] === 1
+/** So many corners are worth asking whether anybody sees them. */
+const HEAVY = 2400, ONE_SLOT = new Uint32Array(1)
 /** More copies than one batch can have. */
 const MANY = 2 ** 21
 const NOWHERE = new Sight()
