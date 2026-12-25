@@ -11255,7 +11255,7 @@
     {
      "name": "cast",
      "sig": "cast(name: string, at?: any, power?: number): Promise<void>",
-     "doc": "Uses one of g.abilities, aimed at a place, a thing or a tag, and wound up so far, 0 to 1."
+     "doc": "Uses one of g.abilities: aimed, wound up so far (0 to 1)."
     },
     {
      "name": "click",
@@ -11335,12 +11335,12 @@
     {
      "name": "look",
      "sig": "look(yaw: any, pitch?: number)",
-     "doc": "Turns the view: yaw, pitch in radians, or something to look at. Where the camera stays as it is, from above or the side, the hero turns and aims there."
+     "doc": "Turns the view: yaw, pitch in radians, or something to look at. From above or the side the hero turns and aims there."
     },
     {
      "name": "mash",
      "sig": "mash(seconds?: number, seed?: number): Promise<void>",
-     "doc": "Presses everything at random, like an impatient player; the same way every time."
+     "doc": "Presses everything at random, the same way every time."
     },
     {
      "name": "menus",
@@ -11435,7 +11435,7 @@
     {
      "name": "until",
      "sig": "until(fn: () => any, timeout?: number, what?: string): Promise<boolean>",
-     "doc": "Lets time pass until fn() is true; fails after timeout seconds of game time."
+     "doc": "Lets time pass until fn() is true; fails after timeout seconds."
     },
     {
      "name": "use",
