@@ -12134,6 +12134,11 @@
      "doc": ""
     },
     {
+     "name": "common",
+     "sig": "common: boolean",
+     "doc": ""
+    },
+    {
      "name": "copy",
      "sig": "copy(from: this): this",
      "doc": "Copies the values of the given material to this instance."
@@ -28174,6 +28179,11 @@
     },
     "flags": {
      "type": "Flags",
+     "optional": true,
+     "doc": ""
+    },
+    "common": {
+     "type": "boolean",
      "optional": true,
      "doc": ""
     },

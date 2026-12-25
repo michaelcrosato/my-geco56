@@ -64,17 +64,20 @@ const LIGHT = /* wgsl */`#include cells, maths, open, lamps
 #endif
 /// Slow swirls in the air, about 0.5 on average.
 fn swirl(p: vec3f) -> f32 { return textureSampleLevel(swirls, swirlsS, p, 0).r; }
-/// How thick a bank of fog is at a place, 0..1.
-fn bankAt(i: i32, at: vec3f) -> f32 {
+/// Swirls of three sizes in fog, 0..1.2; the largest bends the others.
+fn billow(p: vec3f, flow: vec3f) -> f32 { let bend = swirl(p * 0.45 + 0.11) - 0.5; return clamp((swirl(p + bend * 0.7) * 0.55 + swirl(p * 2.3 + flow * 0.9 + bend) * 0.3 + swirl(p * 5.1 + flow * 1.7) * 0.15 - 0.5) * 2.3 + 0.5, 0.0, 1.2); }
+/// How thick a bank of fog is at a place, 0..1; and how much light its billows catch there: more on the side of the sun than behind.
+fn bankAt(i: i32, at: vec3f) -> vec2f {
   let mid = m.bank[i]; let half = m.bank[i + 1]; let flow = m.bank[i + 3]; var q = at - mid.xyz; let high = 1.0 - (half.y - q.y) / half.w; if (mid.w == 3.0) { q = q - vec3f(g.wind.x, 0, g.wind.y) * (g.wind.z * 0.18 * half.w * high * high); }
-  let u = abs(q) / half.xyz; if (max(u.x, max(u.y, u.z)) >= 1.0) { return 0.0; } var body: f32;
-  let p = at * flow.w + flow.xyz; let bend = swirl(p * 0.45 + 0.11) - 0.5; let n = clamp((swirl(p + bend * 0.7) * 0.55 + swirl(p * 2.3 + flow.xyz * 0.9 + bend) * 0.3 + swirl(p * 5.1 + flow.xyz * 1.7) * 0.15 - 0.5) * 2.3 + 0.5, 0.0, 1.2); // swirls of three sizes; the largest bends the others
+  let u = abs(q) / half.xyz; if (max(u.x, max(u.y, u.z)) >= 1.0) { return vec2f(0, 1); } var body: f32;
+  let p = at * flow.w + flow.xyz; let n = billow(p, flow.xyz);
   if (mid.w == 1.0) { body = saturate((1.0 - length(u)) * 2.2); }
   else { let w = u.xz / select(1.0, 0.35 + 0.65 * saturate(high), mid.w == 3.0); let r = w * w; body = select(smoothstep(1.0, 0.45, sqrt(sqrt(dot(r, r)))), 1.0, mid.w == 2.0) * smoothstep(1.0, 0.25, high / (0.55 + 0.9 * n)); }
 #if LEVEL
   if (mid.w == 2.0) { let plan = lvAt(at.xz, lvStorey(at.y)); body *= step(0.25, plan.a) * smoothstep(0.0, 0.12, plan.r); }
 #endif
-  return smoothstep(0.1, 0.62, body * (0.25 + 1.5 * n));
+  let thick = smoothstep(0.1, 0.62, body * (0.25 + 1.5 * n)); if (thick <= 0.0) { return vec2f(0, 1); }
+  return vec2f(thick, clamp(1.0 + (n - billow(p + normalize(g.sunDir + vec3f(0, 0.7, 0)) * 0.14, flow.xyz)) * 1.1, 0.5, 1.6));
 }
 /// What a bank leaves of the light on its way through it to a place: of the sun, and of the sky above.
 fn bankShade(i: i32, at: vec3f) -> vec2f {
@@ -93,7 +96,7 @@ fn shaft(to: f32) -> f32 { return (0.2 + 0.4 * to * to + 0.9 * pow(to, 9.0)) * 0
   if (max3(g.sunColor) > 0.0) {
     // Between trees and behind windows, where the sun shines into shade, the air is damp or dusty as well. Under the open sky, where all is lit, as much light would be a veil over the land.
     let sun = textureLoad(sunny, id, 0).xy; shade = 1.0 - sun.x; let to = max(c, 0.0);
-    direct = g.sunColor * (m.power.x * (sun.x * (0.12 + 0.35 * to * to + 0.9 * pow(to, 9.0)) * (thin * 0.3 + dust.x * 0.5) + sun.y * shaft(to) * mix(1.0, 0.5, openAt(at)) * (0.4 + 0.6 * wisps))); beam = g.sunColor * (sun.x * (0.17 + 0.3 * pow(to, 6.0)));
+    direct = g.sunColor * (m.power.x * (sun.x * (0.12 + 0.35 * to * to + 0.9 * pow(to, 9.0)) * (thin * 0.3 + dust.x * 0.5) + sun.y * shaft(to) * mix(1.0, 0.5, openAt(at)) * (0.4 + 0.6 * wisps) * min(m.dust.x * 1100.0, 1.0))); beam = g.sunColor * (sun.x * (0.17 + 0.3 * pow(to, 6.0)));
   }
   let wet = clamp(g.rain + (g.fog.x + g.fogMix.z * 0.5) * 60.0, 0.0, 1.0); var lamps = vec3f(0); let near = lampCount(vec4f(q.xy * g.size, 0, 1), ahead); let deep = 0.693 / (g.air.z * n.z) * (ahead - g.air.x + 1.0 / g.air.y); let cell = 0.06 + 0.3 * pow2(ahead * m.wide) + 0.25 * deep * deep; // a lamp within a cell is as bright as the cell is large, or it would flicker
   for (var i = 0u; i < near.y; i++) {
@@ -117,9 +120,9 @@ fn shaft(to: f32) -> f32 { return (0.2 + 0.4 * to * to + 0.9 * pow(to, 9.0)) * 0
     textureStore(now, id, sound(vec4f(g.sunColor * m.sea.rgb * ((1.0 - shade) * smoothstep(0.5, 0.78, waves) * (0.5 + 0.5 * max(c, 0.0)) * 0.05 * exp(-up * 0.12 - far * 0.09)) + lamps * m.sea.rgb * 0.02, 0))); return;
   }
   // What dust and haze throw on. Haze already has the light of an open sky in it: in the shade it loses what would come from the sun.
-  var give = (direct + lamps * ((thin * 0.6 + dust.y + g.rain * 0.012 * openAt(at)) * m.power.y) - haze.rgb * (thin * shade * m.power.z)) * sees;
+  var give = (direct + lamps * ((thin * 0.6 + dust.y + g.rain * 0.022 * openAt(at)) * m.power.y) - haze.rgb * (thin * shade * m.power.z)) * sees;
   var thick = 0.0; var tint = vec3f(0); var glow = vec3f(0);
-  for (var i = 0; i < i32(m.many); i++) { let k = i * ${BANK}; let b = bankAt(k, at) * m.bank[k + 2].w; if (b > 0.0) { let left = bankShade(k, at); thick += b; tint += m.bank[k + 2].rgb * b; glow += m.bank[k + 2].rgb * (beam * left.x + around * left.y) * b; } }
+  for (var i = 0; i < i32(m.many); i++) { let k = i * ${BANK}; let bank = bankAt(k, at); let b = bank.x * m.bank[k + 2].w; if (b > 0.0) { let left = bankShade(k, at) * bank.y; thick += b; tint += m.bank[k + 2].rgb * b; glow += m.bank[k + 2].rgb * (beam * left.x + around * left.y) * b; } }
   if (m.murk.x > 0.0) { let b = m.murk.x * smoothstep(0.42, 0.74, swirl(at * vec3f(0.013, 0.05, 0.013) + m.flow * 0.12) * 0.7 + swirl(at * vec3f(0.047, 0.12, 0.047) + m.flow * 0.3) * 0.3) * exp(-max(up, 0.0) * m.murk.y); thick += b; give += haze.rgb * (b * (1.0 - 0.5 * shade)) * sees; }
   if (m.many > 0.0 && max3(tint) > 0.0) { let see = skyAt(at, vec3f(0, 1, 0)); give += mix(glow * (0.35 + 0.65 * see) + tint * lamps * 0.09, tint * haze.rgb, haze.a); }
   textureStore(now, id, sound(vec4f(give, thick)));

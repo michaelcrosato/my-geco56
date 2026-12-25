@@ -1,4 +1,4 @@
-// The soft light that hangs in the air around lamps, larger where the air is thick. Where the air itself shows light (render/air.ts) only the glare right around the lamp is left of it, and all of it farther off than the air is lit.
+// The soft light that hangs in the air around lamps, larger where the air is thick. Where the air itself shows light (render/air.ts) only the glare right around the lamp is left of it, more of it in the rain, and all of it farther off than the air is lit.
 import { AdditiveBlending, Float32BufferAttribute, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, type Color, type Vector3 } from 'three'
 import { Shader } from '../gpu/shader'
 
@@ -12,7 +12,7 @@ export class Halos {
 struct In { position: vec3f, at: vec4f, tint: vec3f }
 struct Vary { q: vec2f, color: vec3f, far: f32 }
 @vertex fn corner(in: In) -> Vary {
-  let e = g.view * vec4f(in.at.xyz, 1); let thick = clamp((g.fog.x + g.fogMix.z * 0.5) * 90.0, 0.0, 1.0); var own = 1.0; if (g.air.w > 0.0) { own = mix(0.4, 1.0, smoothstep(0.9, 1.0, airDeep(-e.z))); } let r = in.at.w * (1.0 + 1.5 * thick) * own; var v: Vary; v.q = in.position.xy; v.far = -e.z;
+  let e = g.view * vec4f(in.at.xyz, 1); let thick = clamp((g.fog.x + g.fogMix.z * 0.5) * 90.0, 0.0, 1.0); var own = 1.0; if (g.air.w > 0.0) { own = mix(0.4 + 0.3 * g.rain, 1.0, smoothstep(0.9, 1.0, airDeep(-e.z))); } let r = in.at.w * (1.0 + 1.5 * thick) * own; var v: Vary; v.q = in.position.xy; v.far = -e.z;
   v.color = in.tint * (0.55 + 0.9 * thick) * own * (1.0 - 0.8 * airAmount(in.at.xyz, g.eye)) * smoothstep(0.3, 1.5, v.far); v.clip = g.proj * (e + vec4f(in.position.xy * r, 0, 0)); return v;
 }
 @fragment fn paint(v: Vary) -> @location(0) vec4f { let r = length(v.q); let z = behindDepth(screenUv(v.clip)); var a = max(0.0, 1.0 - r); a = a * a * (0.22 + 0.78 * exp(-r * 7.0)); return vec4f(v.color * a * smoothstep(-0.9, 0.35, z - v.far), 1); }` }))

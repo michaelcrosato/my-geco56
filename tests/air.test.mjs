@@ -31,7 +31,7 @@ test('smoke comes, stays and goes; a bank moves, changes and ends; a level has f
 })
 test('mistakes about fog say how to mend them', async () => {
   const s = await play(`g.sky()`), wrong = async (o) => s.eval((g, o) => { try { g.mist(o); return 'it was fine' } catch (e) { return e.message } }, o)
-  assert.match(await wrong({ size: [1, 1, 1] }), /needs a place[\s\S]*at: \[0, 8\]/); assert.match(await wrong({ at: [0, 0], size: [3, 1, 3], r: 2 }), /size and r/); assert.match(await wrong({ at: [0, 0], size: [3, 0, 3] }), /three lengths/); assert.match(await wrong({ at: [0, 0], thickness: 2 }), /thickness/); assert.match(await wrong({ at: [0, 0], pos: [1, 1] }), /pos/); await s.close()
+  assert.match(await wrong({ size: [1, 1, 1] }), /"at" is missing[\s\S]*rests on the ground/); assert.match(await wrong({ at: [0, 0], size: [3, 1, 3], r: 2 }), /size and r/); assert.match(await wrong({ at: [0, 0], size: [3, 0, 3] }), /three lengths/); assert.match(await wrong({ at: [0, 0], thickness: 2 }), /thickness/); assert.match(await wrong({ at: [0, 0], pos: [1, 1] }), /pos/); await s.close()
 })
 test('every shader of the air is sound, in rooms and outside, and is ready before the scene is shown', async () => {
   for (const place of [`g.sky({ time: 'golden' }); g.plane({ size: 50, mat: 'olive' })`, `g.level('#####\\n#.*.#\\n#...#\\n#####', { style: 'asylum' })`]) {

@@ -95,6 +95,9 @@ export class Mist {
 const MOST = 260
 /** Soft clouds in the places of the banks, for devices whose air shows no light. */
 const PUFFS = /* wgsl */`#include globals, maths, open, sun, lamps, air, behind
+#if LEVEL
+#include shade
+#endif
 struct In { position: vec3f, spot: vec4f, look: vec4f, more: vec2f }
 struct Vary { q: vec2f, color: vec4f, far: f32, @flat seed: f32, @flat edge: f32 }
 @vertex fn corner(in: In) -> Vary {
@@ -103,6 +106,9 @@ struct Vary { q: vec2f, color: vec4f, far: f32, @flat seed: f32, @flat edge: f32
   var light = (textureSampleLevel(envMap, soft, vec3f(0, 1, 0), g.env.y).rgb + textureSampleLevel(envMap, soft, vec3f(0, -1, 0), g.env.y).rgb) * (0.5 * g.env.x) + (g.hemiSky + g.hemiGround) * (0.5 / PI); light = light * (0.35 + 0.65 * skyAt(at, vec3f(0, 1, 0))) + g.sunColor * (sunPlain(at, far) * cloudAt(at.xz) * 0.18);
   let c = g.viewProj * vec4f(at, 1); let near = lampCount(vec4f(clamp((c.xy / max(c.w, 1e-3) * vec2f(0.5, -0.5) + 0.5) * g.size, vec2f(0), g.size - 1.0), 0, 1), far);
   for (var i = 0u; i < near.y; i++) { let l = lampAt(near.x + i); let to = l.at - at; let d = length(to); if ((l.range > 0.0 && d >= l.range) || any(at < l.lo) || any(at > l.hi)) { continue; } light += l.color * (0.09 * fall(sqrt(d * d + size * size * 0.3 + 0.3), l.range, l.decay) * select(1.0, smoothstep(l.outer - 0.1, mix(l.outer, 1.0, 0.5), dot(to / max(d, 1e-3), l.dir)), l.kind > 0.5)); }
+#if LEVEL
+  if (lv.here > 0.5) { var all: vec3f; var sun = 0.0; let beams = lvInAir(at, normalize(at - g.eye), 0.5, size * size * 0.3, &all, &sun); light = all + beams * 0.09 + lv.sunColor * (sun * 0.18); }
+#endif
   let haze = hazeAt(at, g.eye); v.color = vec4f(mix(in.look.rgb * light, haze.rgb, haze.a), in.look.a * smoothstep(0.3, 0.8 + size, far)); v.q = in.position.xy; v.far = far; v.seed = in.more.x; v.edge = 0.25 + size * 0.45; v.clip = g.viewProj * vec4f(w, 1); return v;
 }
 @fragment fn paint(v: Vary) -> @location(0) vec4f {
@@ -114,14 +120,14 @@ class Puffs {
   constructor() {
     const g = new InstancedBufferGeometry(), r = new Rng('puffs'); for (let i = 0; i < this.dice.length; i++) this.dice[i] = r.next(); g.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3])
     for (const [k, n] of [['spot', 4], ['look', 4], ['more', 2]] as const) g.setAttribute(k, new InstancedBufferAttribute(new Float32Array(MOST * n), n)); g.instanceCount = 0
-    this.mesh = new Mesh(g, new Shader({ name: 'mist', code: PUFFS, transparent: true, depthWrite: false, depthTest: false, side: 2, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneMinusSrcAlphaFactor })); this.mesh.frustumCulled = false; this.mesh.renderOrder = 45; this.mesh.name = 'mist'; this.mesh.userData.noCollide = true
+    this.mesh = new Mesh(g, new Shader({ name: 'mist', code: PUFFS, common: true, transparent: true, depthWrite: false, depthTest: false, side: 2, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneMinusSrcAlphaFactor })); this.mesh.frustumCulled = false; this.mesh.renderOrder = 45; this.mesh.name = 'mist'; this.mesh.userData.noCollide = true
   }
   frame(banks: Mist[], eye: Vector3, time: number, most: number) {
     const { list, dice } = this; list.length = 0; const wrap = (x: number) => x - Math.floor(x)
     for (const m of banks) {
-      const b = m._bank, S = m.size, wide = b.half.x * 2, long = b.half.z * 2, thick = b.thick / COVERS; if (thick < 0.02) continue; const up = m._kind === 'rises', round = m._kind === 'round', floor = m._spots, size = floor ? 1.7 : clamp(Math.min(wide, long) * (round ? 0.42 : 0.36), 0.35, 2.8), n = floor ? 0 : Math.ceil(clamp(wide * long / (size * size) * (round ? 1.6 : 0.9), 5, 26))
-      const put = (x: number, y: number, z: number, size: number, tall: number, a: number, seed: number) => { const d = (x - eye.x) ** 2 + (y - eye.y) ** 2 + (z - eye.z) ** 2; list.push({ d, n: [x, y, z, size, m.color.r, m.color.g, m.color.b, clamp(a * (1 - Math.exp(-thick * 0.62)), 0, 0.92), seed, tall] }) }
-      if (floor) for (let i = 0; i < floor.length; i++) { const p = floor[i], d = (p.x - eye.x) ** 2 + (p.z - eye.z) ** 2; if (d > 400) continue; const k = i % MOST * 3, t = time * m.drift * 0.25; put(p.x + Math.sin(t + dice[k] * 6.28) * 0.7, p.y + S.y * 0.45, p.z + Math.cos(t * 0.8 + dice[k + 1] * 6.28) * 0.7, size, clamp(S.y / size * 0.75, 0.2, 1), 1 - d / 400, dice[k + 2]) }
+      const b = m._bank, S = m.size, wide = b.half.x * 2, long = b.half.z * 2, thick = b.thick / COVERS; if (thick < 0.02) continue; const up = m._kind === 'rises', round = m._kind === 'round', floor = m._spots, size = floor ? 1.8 : clamp(Math.min(wide, long) * (round ? 0.42 : 0.36), 0.35, 2.8), n = floor ? 0 : Math.ceil(clamp(wide * long / (size * size) * (round ? 1.6 : 0.9), 5, 26))
+      const put = (x: number, y: number, z: number, size: number, tall: number, a: number, seed: number) => { const d = (x - eye.x) ** 2 + (y - eye.y) ** 2 + (z - eye.z) ** 2; list.push({ d, n: [x, y, z, size, m.color.r, m.color.g, m.color.b, clamp(a * (1 - Math.exp(-thick * (floor ? 1.1 : 0.62) /* one looks along a floor, through more of it */)), 0, 0.92), seed, tall] }) }
+      if (floor) for (let i = 0; i < floor.length * 2; i++) { const p = floor[i >> 1], d = (p.x - eye.x) ** 2 + (p.z - eye.z) ** 2; if (d > 400) continue; const k = i % MOST * 3, t = time * m.drift * 0.25; put(p.x + Math.sin(t + dice[k] * 6.28) * 0.9, p.y + S.y * 0.45, p.z + Math.cos(t * 0.8 + dice[k + 1] * 6.28) * 0.9, size, clamp(S.y / size * 0.75, 0.2, 1), 1 - d / 400, dice[k + 2]) }
       for (let i = 0; i < n; i++) {
         const k = (i * 37 + Math.floor(m._seed)) % MOST * 3, a = dice[k], c = dice[k + 1], e = dice[k + 2], t = time * m.drift
         if (up) { const f = wrap(e + time * m.rise / S.y), w = 0.35 + 0.65 * f; put(m.pos.x + (a - 0.5) * wide * w * 0.7, m.pos.y + f * S.y, m.pos.z + (c - 0.5) * long * w * 0.7, size * (0.5 + 0.9 * f), 1, smooth(0, 0.12, f) * (1 - f) * 1.2, e); continue }
@@ -141,7 +147,7 @@ export class Mists {
   constructor(readonly g: Game) {}
   add(m: Mist): Mist { this.list.push(m); return m }
   make(o: MistOptions): Mist {
-    check(o, 'MistOptions', 'g.mist'); if (!o || o.at === undefined) fail('g.mist() needs a place.', 'Say where its foot is: g.mist({ at: [0, 8], size: [12, 1.5, 8] }).'); if (o.size && o.r !== undefined) fail('g.mist() was given size and r.', 'size is a bank that lies on the ground, r a round cloud: give one of them.')
+    check(o, 'MistOptions', 'g.mist'); if (o.size && o.r !== undefined) fail('g.mist() was given size and r.', 'size is a bank that lies on the ground, r a round cloud: give one of them.')
     if (o.size && !(Array.isArray(o.size) && o.size.length === 3 && o.size.every((n) => n > 0))) fail(`g.mist(): size is ${JSON.stringify(o.size)}.`, 'Give three lengths in metres, wide, high and long: size: [12, 1.5, 8].')
     const { g } = this, at = toVec(o.at, new Vector3(), (x, z) => g.groundAt(x, z), 'g.mist at'), flat = Array.isArray(o.at) && o.at.length === 2, land = flat && !o.r && !o.rise && !!g.terrainHeight?.(at.x, at.z)
     if (this.list.length > 200) fail('There are more than 200 banks of mist.', 'Give those that come again and again an end, seconds: 6, or keep one and move its pos.')
