@@ -42,22 +42,24 @@ const q = new Float32Array(16), LEVEL = new Float32Array([0, 0, 0, 1])
 function euler(v: Float32Array, k: number, o: number) { const a = v[k * 3] / 2, b = v[k * 3 + 1] / 2, c = v[k * 3 + 2] / 2, x = Math.sin(a), y = Math.sin(b), z = Math.sin(c), X = Math.cos(a), Y = Math.cos(b), Z = Math.cos(c); q[o] = x * Y * Z + X * y * z; q[o + 1] = X * y * Z - x * Y * z; q[o + 2] = X * Y * z - x * y * Z; q[o + 3] = X * Y * Z + x * y * z }
 /** Lays a posture over a pose. alone: over nobody, so what it leaves out is at rest. */
 export function strike(p: Pose, s: Posture, alone: boolean) {
-  const { v, set, part } = s, { G, P } = p, { size, hip } = p.build; if (part < 1e-3 && !alone) return; const x = p.hip.x, y = p.hip.y, z = p.hip.z; if (part < 1) under.set(p.q); if (alone) { for (let i = 0; i < p.q.length; i += 4) p.q.set(LEVEL, i); p.hip.x = hip.x; p.hip.y = hip.y; p.hip.z = hip.z } if (set[HIPS]) { p.hip.x = hip.x + v[0]; p.hip.y = hip.y + v[1]; p.hip.z = hip.z + v[2] } p.stand()
+  const { v, set, part } = s, { G, P } = p, { size, hip } = p.build; if (part < 1e-3 && !alone) return; const x = p.hip.x, y = p.hip.y, z = p.hip.z; if (part < 1) under.set(p.q)
+  if (alone) { p.q.fill(0); for (let i = 3; i < p.q.length; i += 4) p.q[i] = 1; p.hip.x = hip.x; p.hip.y = hip.y; p.hip.z = hip.z } if (set[HIPS]) { p.hip.x = hip.x + v[0]; p.hip.y = hip.y + v[1]; p.hip.z = hip.z + v[2] } p.stand()
   if (set[BODY] || set[CHEST] || set[HEAD]) {
-    if (set[BODY]) euler(v, BODY, 0); else q.set(G.subarray(0, 4), 0); if (set[CHEST]) euler(v, CHEST, 4); else if (set[BODY]) q.copyWithin(4, 0, 4); else q.set(G.subarray(B.chest * 4, B.chest * 4 + 4), 4); if (set[HEAD]) euler(v, HEAD, 8); else if (set[CHEST] || set[BODY]) q.copyWithin(8, 4, 8); else q.set(G.subarray(B.head * 4, B.head * 4 + 4), 8)
-    G.set(q.subarray(0, 4), 0); if (set[BODY] || set[CHEST]) { blend(q, 0, q, 1, 0.34, G, B.spine); blend(q, 0, q, 1, 0.67, G, B.middle); G.set(q.subarray(4, 8), B.chest * 4) } blend(q, 1, q, 2, 0.5, G, B.neck); G.set(q.subarray(8, 12), B.head * 4); p.settle(SPINE); p.stand()
+    if (set[BODY]) euler(v, BODY, 0); else four(G, 0, q, 0); if (set[CHEST]) euler(v, CHEST, 4); else if (set[BODY]) four(q, 0, q, 1); else four(G, B.chest, q, 1); if (set[HEAD]) euler(v, HEAD, 8); else if (set[CHEST] || set[BODY]) four(q, 1, q, 2); else four(G, B.head, q, 2)
+    four(q, 0, G, 0); if (set[BODY] || set[CHEST]) { blend(q, 0, q, 1, 0.34, G, B.spine); blend(q, 0, q, 1, 0.67, G, B.middle); four(q, 1, G, B.chest) } blend(q, 1, q, 2, 0.5, G, B.neck); four(q, 2, G, B.head); p.settle(SPINE); p.stand()
   }
   for (let k = 0; k < 2; k++) {
     const arm = k ? B.armR : B.armL, thigh = k ? B.thighR : B.thighL, aside = k ? -1 : 1, by = set[HAND + k], sh = arm * 3, hand = arm + 2
     if (by || set[ARM + k]) {
       let x = v[(HAND + k) * 3], y = v[(HAND + k) * 3 + 1], z = v[(HAND + k) * 3 + 2]; if (!by) { const o = (ARM + k) * 3, l = k ? size.handR : size.handL; turned(G, B.chest, v[o] * l, v[o + 1] * l, v[o + 2] * l); x = P[sh] + _v[0]; y = P[sh + 1] + _v[1]; z = P[sh + 2] + _v[2] }
-      const e = (ELBOW + k) * 3, own = set[ELBOW + k]; reach(p, arm, x, y, z, own ? v[e] : aside * 0.5, own ? v[e + 1] : -1, own ? v[e + 2] : -0.3, true); for (let j = 0; j < 4; j++) G[hand * 4 + j] = G[(arm + 1) * 4 + j]
+      const e = (ELBOW + k) * 3, own = set[ELBOW + k]; reach(p, arm, x, y, z, own ? v[e] : aside * 0.5, own ? v[e + 1] : -1, own ? v[e + 2] : -0.3, true); four(G, arm + 1, G, hand)
     }
-    if (set[FOOT + k]) { const o = (FOOT + k) * 3, e = (KNEE + k) * 3, foot = thigh + 2, own = set[KNEE + k]; if (!own) turned(G, 0, 0, 0, 1); reach(p, thigh, v[o], v[o + 1] + p.build.ankle, v[o + 2], own ? v[e] : _v[0], own ? v[e + 1] : _v[1], own ? v[e + 2] : _v[2], true); if (!set[SOLE + k]) for (let j = 0; j < 4; j++) G[foot * 4 + j] = LEVEL[j] }
-    if (set[SOLE + k]) { euler(v, SOLE + k, 12); G.set(q.subarray(12, 16), (thigh + 2) * 4) } if (set[FOOT + k] || set[SOLE + k]) G.copyWithin((thigh + 3) * 4, (thigh + 2) * 4, (thigh + 2) * 4 + 4)
+    if (set[FOOT + k]) { const o = (FOOT + k) * 3, e = (KNEE + k) * 3, foot = thigh + 2, own = set[KNEE + k]; if (!own) turned(G, 0, 0, 0, 1); reach(p, thigh, v[o], v[o + 1] + p.build.ankle, v[o + 2], own ? v[e] : _v[0], own ? v[e + 1] : _v[1], own ? v[e + 2] : _v[2], true); if (!set[SOLE + k]) four(LEVEL, 0, G, foot) }
+    if (set[SOLE + k]) { euler(v, SOLE + k, 12); four(q, 3, G, thigh + 2) } if (set[FOOT + k] || set[SOLE + k]) four(G, thigh + 2, G, thigh + 3)
   }
   p.settle(ALL); if (part < 1) { for (const i of ALL) blend(under, i, p.q, i, part, p.q, i); p.hip.x = x + (p.hip.x - x) * part; p.hip.y = y + (p.hip.y - y) * part; p.hip.z = z + (p.hip.z - z) * part }
 }
+const four = (a: Float32Array, i: number, b: Float32Array, j: number) => { i *= 4; j *= 4; const x = a[i], y = a[i + 1], z = a[i + 2], w = a[i + 3]; b[j] = x; b[j + 1] = y; b[j + 2] = z; b[j + 3] = w }
 const under = new Float32Array(88), SPINE = [0, 1, 2, 3, 4, 5], ALL = Array.from({ length: 22 }, (_, i) => i), _v = new Float32Array(3)
 function turned(G: Float32Array, i: number, x: number, y: number, z: number) { const o = i * 4, a = G[o], b = G[o + 1], c = G[o + 2], w = G[o + 3], tx = 2 * (b * z - c * y), ty = 2 * (c * x - a * z), tz = 2 * (a * y - b * x); _v[0] = x + w * tx + b * tz - c * ty; _v[1] = y + w * ty + c * tx - a * tz; _v[2] = z + w * tz + a * ty - b * tx }
 
@@ -67,7 +69,7 @@ export const STANCES: Record<string, Stance> = {
   /** Leans back against his own speed: hips low and behind, one leg stretched ahead, the free arm out. */
   skid: (s, b) => { s.hips(0, -0.17 * b.hip, -0.2 * b.hip).body(-0.28, 0.5, 0.04).chest(-0.02, 0.3).head(0.12); s.footL(0.45 * b.wide, 0.02, 0.44 * b.hip).soleL(-0.16, 0.35).footR(-0.75 * b.wide, 0, -0.02 * b.hip).soleR(0.02, -0.55).kneeR(-0.7, 0, 1); s.armL(0.4, -0.5, 0.5).elbowL(0.6, -1, 0).armR(-0.85, 0.02, -0.25).elbowR(-0.3, -1, -0.4) },
   /** The legs reach for the ground as soon as it is near, one of them ahead, the further the faster he comes. The poser lays it over every flight that ends on his feet. */
-  ready: (s, b, c) => { const v = Math.min(8, Math.hypot(c.vel.x, c.vel.z)); s.share(c.landing ? smooth(1.1 - c.landing.t / 0.17) : 0); s.footL(0.55 * b.wide, 0.05 * b.hip, (0.07 + 0.045 * v) * b.hip).soleL(-0.1 - 0.02 * v).footR(-0.55 * b.wide, 0.03 * b.hip, (0.012 * v - 0.07) * b.hip).soleR(0.3) },
+  ready: (s, b, c) => { const v = Math.min(8, Math.sqrt(c.vel.x * c.vel.x + c.vel.z * c.vel.z)); s.share(c.landing ? smooth(1.1 - c.landing.t / 0.17) : 0); s.footL(0.55 * b.wide, 0.05 * b.hip, (0.07 + 0.045 * v) * b.hip).soleL(-0.1 - 0.02 * v).footR(-0.55 * b.wide, 0.03 * b.hip, (0.012 * v - 0.07) * b.hip).soleR(0.3) },
   // ---- in the air ----
   /** Rolled up, hands at his shins. */
   tuck: (s, b) => { s.hips(0, 0.04 * b.hip, -0.12 * b.hip).body(0.15).chest(0.9).head(1.1); s.handL(1.05 * b.wide, 0.84 * b.hip, 0.36 * b.hip).handR(-1.05 * b.wide, 0.84 * b.hip, 0.36 * b.hip).elbowL(1, -0.2, -0.3).elbowR(-1, -0.2, -0.3); s.footL(0.6 * b.wide, 0.66 * b.hip, 0.06 * b.hip).soleL(0.8).kneeL(0.25, 1, 0.8).footR(-0.6 * b.wide, 0.62 * b.hip, 0.04 * b.hip).soleR(0.9).kneeR(-0.25, 1, 0.8) },

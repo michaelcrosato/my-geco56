@@ -18,7 +18,7 @@ test('a pose of 22 bones is the pose that today\'s animator makes of the same cl
   for (const h of s.g.state.all) {
     const L = h._look, A = h.anim, { body, pose } = L, V = h.pos.constructor, root = h.pivot, at = (b) => root.worldToLocal(b.getWorldPosition(new V())); h._ob.position.set(0, 0, 0); h._ob.quaternion.identity()
     for (const clip of ['walk', 'roll', 'attack', 'climb', 'throw']) for (const x of [0, 0.31, 0.77]) {
-      const b = h._clip(clip), t = L.table(clip); A.actions.length = 0; A.base = [{ clip: { ...b, speed: 0, loop: false, phase: -1, name: '' }, w: 1 }]; A.idleT = x * b.dur; A.pose(); h._ob.updateMatrixWorld(true); const was = body.bones.map((o) => ({ p: at(o), q: o.getWorldQuaternion(o.quaternion.clone()) }))
+      const b = h._clip(clip), t = L.clips.get(clip); A.actions.length = 0; A.base = [{ clip: { ...b, speed: 0, loop: false, phase: -1, name: '' }, w: 1 }]; A.idleT = x * b.dur; A.pose(); h._ob.updateMatrixWorld(true); const was = body.bones.map((o) => ({ p: at(o), q: o.getWorldQuaternion(o.quaternion.clone()) }))
       L.record(t, x); body.write(pose); h._ob.updateMatrixWorld(true); body.bones.forEach((o, i) => { turn = Math.max(turn, o.getWorldQuaternion(o.quaternion.clone()).angleTo(was[i].q) * 57.3); off = Math.max(off, at(o).distanceTo(was[i].p), at(o).distanceTo(new V(...place(pose.P, i)))) })
     }
   }
@@ -31,7 +31,7 @@ test('ways of going: at every speed, for every size and in every direction a foo
   for (const h of s.g.state.all) {
     const L = h._look, { body, pose: p } = L, k = Math.sqrt(body.size.hip / 0.932), size = body.size.hip / 0.932
     for (const way of [0, 45, 90, 135, 180, -90]) for (let v = 0.3; v <= 8.4; v += way ? 1.35 : 0.27) {
-      const legs = new K.Legs(body, (n) => L.table(n)), V = v * k, pace = K.stepsAt(V, h.height), long = V * 2 / pace, a = way / 57.3, F = 120, X = [[], []], Z = [[], []], hips = [], poses = [], tag = `${h.modelName} at ${V.toFixed(2)} m/s, ${way} degrees`; legs.lay(p, V, V, pace, 0, a)
+      const legs = new K.Legs(body, (n) => L.clips.get(n)), V = v * k, pace = K.stepsAt(V, h.height), long = V * 2 / pace, a = way / 57.3, F = 120, X = [[], []], Z = [[], []], hips = [], poses = [], tag = `${h.modelName} at ${V.toFixed(2)} m/s, ${way} degrees`; legs.lay(p, V, V, pace, 0, a)
       for (let f = 0; f < F; f++) { legs.lay(p, V, V, pace, f / F, a); p.stand(); const { P } = p; hips.push(P[1]); for (const q of [B.thighL, B.thighR]) note('knee', angle(P, q), tag); [B.toeL, B.toeR].forEach((t, q) => { const r = (f / F + q / 2) % 1; if (r < legs.go.stand) { X[q].push(P[t * 3] + Math.sin(a) * long * r); Z[q].push(P[t * 3 + 2] + Math.cos(a) * long * r) } note('under', body.toe - P[t * 3 + 1], tag) }); poses.push(Float32Array.from(P)) }
       for (const q of [0, 1]) note('drift', Math.hypot(span(X[q]), span(Z[q])) / size, tag); note('bob', span(hips) / size, tag)
       // From one picture to the next no joint goes faster than a sprinter's foot does, and the round closes.

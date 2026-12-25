@@ -25,7 +25,7 @@ export const UP: readonly number[] = [-1, 0, 1, 2, 3, 4, 3, 6, 7, 8, 3, 10, 11, 
 /** The last bone that hangs on each. */
 export const LAST: readonly number[] = [21, 13, 13, 13, 5, 5, 9, 9, 9, 9, 13, 13, 13, 13, 17, 17, 17, 17, 21, 21, 21, 21]
 export const PARTS: Record<Region, readonly number[]> = { legs: [0, 14, 15, 16, 17, 18, 19, 20, 21], trunk: [1, 2, 3], armL: [6, 7, 8, 9], armR: [10, 11, 12, 13], head: [4, 5] }
-const N = 22, _q = new Quaternion(), _v = new Vector3()
+const N = 22, _q = new Quaternion(), _v = new Vector3(), _w = new Vector3(), _m = new Matrix4()
 
 // ---- turns on flat arrays: bone i of one, bone j of another, into bone o of a third, which may be one of both ----
 /** First b, then a. */
@@ -51,20 +51,23 @@ export class Build {
   readonly bones: readonly (Object3D | undefined)[]
   /** Each joint from the one it hangs on, in metres. */ readonly off = new Float32Array(N * 3)
   readonly hip = new Vector3(); readonly size: BodyPose['size']; /** How high the balls of the feet are when he stands, and the ankles. */ readonly toe: number; readonly ankle: number
+  /** Bodies of the same build have the same one. */ readonly kind: string
   /** Metres that 1 in a table is worth for the hips of this body: clips tell tenths of a millimetre for one of the family's own size. */ readonly unit: number
   /** How each bone is turned at rest, and the turn of what carries it, undone. */ private readonly rest = new Float32Array(N * 4); private readonly undo = new Float32Array(N * 4)
   /** From metres to the numbers of what carries the hips. */ private readonly into = new Matrix4()
   constructor(rig: Rig, find: (bone: number) => Object3D | undefined, root: Object3D, round: number) {
-    const own: Record<string, string> = rig.info?.bones ?? {}, at = ROLES.map(() => new Vector3()), inv = new Matrix4(), turn = new Quaternion(); root.updateWorldMatrix(true, true); inv.copy(root.matrixWorld).invert(); root.getWorldQuaternion(turn).invert()
+    const own: Record<string, string> = rig.info?.bones ?? {}, at = ROLES.map(() => new Vector3())
+    // Worked out from the root on, not from the world: so it is the same to the bit for all who have this model, wherever they are made.
+    const within = (o: Object3D | null) => { _m.identity(); for (; o && o !== root; o = o.parent) { o.updateMatrix(); _m.premultiply(o.matrix) } return _m }
     this.bones = ROLES.map((r) => find(rig.index.get(own[r]) ?? rig.bones[r] ?? -1))
     this.bones.forEach((b, i) => {
       if (!b) { this.rest[i * 4 + 3] = this.undo[i * 4 + 3] = 1; if (i) at[i].copy(at[UP[i]]); return }
-      b.getWorldPosition(at[i]).applyMatrix4(inv); b.getWorldQuaternion(_q).premultiply(turn).toArray(this.rest, i * 4); b.parent!.getWorldQuaternion(_q).premultiply(turn).invert().toArray(this.undo, i * 4); if (i) at[i].clone().sub(at[UP[i]]).toArray(this.off, i * 3)
+      within(b.parent).decompose(_v, _q, _w); _q.invert().toArray(this.undo, i * 4); within(b).decompose(at[i], _q, _w); _q.toArray(this.rest, i * 4); if (i) _v.copy(at[i]).sub(at[UP[i]]).toArray(this.off, i * 3)
     })
-    this.hip.copy(at[0]); this.into.copy(this.bones[0]?.parent?.matrixWorld ?? root.matrixWorld).invert().multiply(root.matrixWorld)
+    this.hip.copy(at[0]); this.into.copy(within(this.bones[0]?.parent ?? null)).invert()
     this.toe = at[B.toeL].y; this.ankle = at[B.footL].y; let high = rig.info?.hips ?? 0; if (!high) { const p = new Vector3(), line: number[] = []; for (let i = rig.index.get(own.hips) ?? rig.bones.hips; i >= 0; i = rig.parent[i]) line.push(i); for (const i of line) p.applyQuaternion(_q.fromArray(rig.restQ, i * 4)).add(_v.fromArray(rig.restP, i * 3)); high = p.applyQuaternion(rig.baseQ).add(rig.baseP).y } this.unit = 1e-4 * this.hip.y / (high || 1)
     const far = (a: number, b: number, c: number) => at[a].distanceTo(at[b]) + at[b].distanceTo(at[c]), leg = (a: number) => far(a, a + 1, a + 2)
-    this.size = { handL: leg(B.armL), handR: leg(B.armR), footL: leg(B.thighL), footR: leg(B.thighR), hip: this.hip.y, shoulder: at[B.armL].y, wide: Math.abs(at[B.armL].x), round }
+    this.size = { handL: leg(B.armL), handR: leg(B.armR), footL: leg(B.thighL), footR: leg(B.thighR), hip: this.hip.y, shoulder: at[B.armL].y, wide: Math.abs(at[B.armL].x), round }; this.kind = [...this.off, this.hip.y].join()
   }
   /** Is there everything that this kind of pose needs? */
   get whole() { return [B.hips, B.chest, B.head, B.armL, B.forearmL, B.handL, B.armR, B.forearmR, B.handR, B.thighL, B.calfL, B.footL, B.thighR, B.calfR, B.footR].every((i) => this.bones[i]) }

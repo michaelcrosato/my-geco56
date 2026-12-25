@@ -20,7 +20,7 @@ const hold = (v: number, most: number) => v < -most ? -most : v > most ? most : 
 export class Join {
   /** What is left of the difference, and its speed: a turn for each bone, and the place of the hips. */ private readonly x = new Float32Array(N * 3 + 3); private readonly v = new Float32Array(N * 3 + 3)
   /** How fast it dies in each part; 0 when nothing is left. */ private readonly rate = new Float32Array(REGIONS.length)
-  /** What was shown on the last frame and on the one before it, and how long that took. */ private last: Pose; private older: Pose; private took = 0; private shown = 0
+  /** What was shown on the last frame and on the one before it, and how long that took. */ private last: Pose; private older: Pose; private took = 0; private shown = 0; /** Places of what was shown and of the source are worked out for this frame. */ private stood = false
   constructor(body: Build) { this.last = new Pose(body); this.older = new Pose(body) }
   /** Nothing has been shown yet, or it was forgotten. */ get fresh() { return !this.shown }
   /** Metres a second that the joins add to the fastest joint now. */ get speed() { let s = 0; for (let i = 0; i < N * 3; i += 3) s = Math.max(s, Math.abs(this.v[i]) + Math.abs(this.v[i + 1]) + Math.abs(this.v[i + 2])); return s }
@@ -29,11 +29,11 @@ export class Join {
    * seconds: until the difference is gone, else .2 for each metre the furthest joint of the part has to go. Call it before apply().
    */
   cut(parts: readonly Region[], now: Pose, was: Pose, dt: number, seconds?: number) {
-    const { last, older, x, v } = this; if (!this.shown || !parts.length) return; if (seconds === undefined) { last.stand(); was.stand() }
+    const { last, older, x, v } = this; if (!this.shown || !parts.length) return; if (!this.stood) { last.stand(); was.stand(); this.stood = true }
     for (const part of parts) {
       let far = 0; const bones = PARTS[part]
       for (const i of bones) {
-        gap(last.q, was.q, i, _x); const o = i * 3; x[o] = _x[0]; x[o + 1] = _x[1]; x[o + 2] = _x[2]; if (seconds === undefined) far = Math.max(far, Math.hypot(last.P[o] - was.P[o], last.P[o + 1] - was.P[o + 1], last.P[o + 2] - was.P[o + 2]))
+        gap(last.q, was.q, i, _x); const o = i * 3; x[o] = _x[0]; x[o + 1] = _x[1]; x[o + 2] = _x[2]; if (seconds === undefined) { const a = last.P[o] - was.P[o], b = last.P[o + 1] - was.P[o + 1], c = last.P[o + 2] - was.P[o + 2]; far = Math.max(far, Math.sqrt(a * a + b * b + c * c)) }
         if (this.shown > 1 && dt > 0) { gap(last.q, older.q, i, _x); gap(now.q, was.q, i, _w); for (let j = 0; j < 3; j++) v[o + j] = hold(_x[j] / this.took - _w[j] / dt, SPIN) } else v[o] = v[o + 1] = v[o + 2] = 0
       }
       if (part === 'legs') { const o = N * 3, L = last.hip, W = was.hip, O = older.hip, H = now.hip, go = this.shown > 1 && dt > 0; x[o] = L.x - W.x; x[o + 1] = L.y - W.y; x[o + 2] = L.z - W.z; v[o] = go ? hold((L.x - O.x) / this.took - (H.x - W.x) / dt, DRIFT) : 0; v[o + 1] = go ? hold((L.y - O.y) / this.took - (H.y - W.y) / dt, DRIFT) : 0; v[o + 2] = go ? hold((L.z - O.z) / this.took - (H.z - W.z) / dt, DRIFT) : 0 }
@@ -53,7 +53,7 @@ export class Join {
       }
       if (left < 2e-4) this.rate[r] = 0
     }
-    const o = this.older; this.older = this.last; this.last = o.copy(p); this.took = dt; this.shown = Math.min(2, this.shown + 1)
+    const o = this.older; this.older = this.last; this.last = o.copy(p); this.took = dt; this.shown = Math.min(2, this.shown + 1); this.stood = false
   }
   clear() { this.shown = 0; this.rate.fill(0); this.x.fill(0); this.v.fill(0) }
 }
