@@ -7,11 +7,11 @@ import type { Pick } from './shell'
 import type { Shot } from './studio'
 import type { Ui } from './ui'
 import { clamp } from '../core/math'
-import { div, esc } from './ui'
+import { cls, div, esc } from './ui'
 import { legible } from './tint'
 
 export const COLORS = ['#ff5a4e', '#3f9bff', '#ffc53a', '#49cf73', '#b678ff', '#ff8fd0', '#5fe0e0', '#ff9a3f']
-export const bars = (s?: Record<string, number>) => s ? `<div class="stats">${Object.entries(s).map(([k, v]) => `<div><span>${esc(k)}</span><i></i><u style="--v:${clamp(v).toFixed(2)}"></u></div>`).join('')}</div>` : ''
+export const bars = (s?: Record<string, number>) => s ? `<div class="geco-stats">${Object.entries(s).map(([k, v]) => `<div><span>${esc(k)}</span><i></i><u style="--v:${clamp(v).toFixed(2)}"></u></div>`).join('')}</div>` : ''
 
 /** What a seat shows. */
 export interface SeatView {
@@ -26,10 +26,10 @@ export class SeatCard {
   show(v: SeatView) {
     const said = JSON.stringify([v.who, v.head, v.rows, v.lit, v.tail, v.ready, v.eye, v.out, v.fixed, v.kind, v.even, this.ui.plain]); if (said === this.said) return; this.said = said
     const { ui, el } = this, it = v.item, shut = v.rows.some((r) => r.shut), why = it?.locked, arrow = (d: number, r: number) => v.fixed ? '' : `<button type="button" data-d="${d}" data-r="${r}" tabindex="-1">${ui.icon(d < 0 ? 'chevron_left' : 'chevron_right')}</button>`
-    const pic = this.who === v.who ? el.querySelector<HTMLElement>('.pic') : null; this.who = v.who; el.className = `ui-seat ${v.kind === 'person' ? '' : v.kind} ${v.ready ? 'ready' : ''} ${shut ? 'shut' : ''} ${v.eye ? 'eye' : ''}`
-    el.innerHTML = `<b><span>${esc(v.head)}</span>${v.out ? `<button type="button" class="off" data-out tabindex="-1" aria-label="${esc(ui.shell.word('back'))}">${ui.icon('close')}</button>` : ''}</b>`
-    if (pic) el.appendChild(pic); else { this.shot?.stop(); this.shot = undefined; const f = div(`pic ${it?.model || it?.image ? 'stage' : ''}`, it?.model || it?.image ? '' : ui.icon(it?.icon ?? v.icon)); el.appendChild(f); if (it?.model) { this.shot = ui.studio.show(f, it.model, true); this.shot.spin = true } else if (it?.image) ui.studio.picture(f, it.image) }
-    el.insertAdjacentHTML('beforeend', `${v.rows.map((r, i) => `<div class="pick ${v.lit === i ? 'lit' : ''}">${arrow(-1, i)}<span>${r.shut ? ui.icon('lock') : ''}${esc(r.label)}</span>${arrow(1, i)}</div>`).join('')}${typeof why === 'string' ? `<p class="why">${ui.rich(why)}</p>` : it?.text ? `<p>${ui.rich(it.text)}</p>` : v.even?.[0] ? '<p class="none"></p>' : ''}${v.kind !== 'empty' ? bars(it?.stats) : ''}<div class="tail">${v.tail || (v.even?.[1] ? '&nbsp;' : '')}</div>`)
+    const pic = this.who === v.who ? el.querySelector<HTMLElement>('.ui-pic') : null; this.who = v.who; el.className = `ui-seat ${cls(v.kind !== 'person' && v.kind)} ${v.ready ? 'ui-ready' : ''} ${shut ? 'ui-shut' : ''} ${v.eye ? 'ui-eye' : ''}`
+    el.innerHTML = `<b><span>${esc(v.head)}</span>${v.out ? `<button type="button" class="ui-off" data-out tabindex="-1" aria-label="${esc(ui.shell.word('back'))}">${ui.icon('close')}</button>` : ''}</b>`
+    if (pic) el.appendChild(pic); else { this.shot?.stop(); this.shot = undefined; const f = div(`ui-pic ${it?.model || it?.image ? 'ui-stage' : ''}`, it?.model || it?.image ? '' : ui.icon(it?.icon ?? v.icon)); el.appendChild(f); if (it?.model) { this.shot = ui.studio.show(f, it.model, true); this.shot.spin = true } else if (it?.image) ui.studio.picture(f, it.image) }
+    el.insertAdjacentHTML('beforeend', `${v.rows.map((r, i) => `<div class="geco-pick ${v.lit === i ? 'ui-lit' : ''}">${arrow(-1, i)}<span>${r.shut ? ui.icon('lock') : ''}${esc(r.label)}</span>${arrow(1, i)}</div>`).join('')}${typeof why === 'string' ? `<p class="ui-why">${ui.rich(why)}</p>` : it?.text ? `<p>${ui.rich(it.text)}</p>` : v.even?.[0] ? '<p class="ui-none"></p>' : ''}${v.kind !== 'empty' ? bars(it?.stats) : ''}<div class="ui-tail">${v.tail || (v.even?.[1] ? '&nbsp;' : '')}</div>`)
   }
   stop() { this.shot?.stop() }
 }
@@ -40,13 +40,13 @@ export class Strip {
   show(list: Item[], owners: string[][], lit: number) {
     const { ui } = this
     if (list !== this.list) {
-      this.list = list; this.el.textContent = ''; const words = !list.some((x) => x.model || x.image || x.icon); this.el.classList.toggle('words', words); this.mugs = list.map((it, i) => {
-        const b = div('mug', `<span class="face"></span>${it.locked ? ui.icon('lock', 'bolt') : ''}<i></i>`, 'button') as HTMLButtonElement; b.type = 'button'; b.tabIndex = -1; b.title = it.label; b.setAttribute('aria-label', it.label); const f = b.firstElementChild as HTMLElement
-        if (it.model) ui.studio.portrait(f, it.model); else if (it.image) { ui.studio.picture(f, it.image); f.classList.add('seen') } else f.innerHTML = it.icon ? ui.icon(it.icon) : `<span>${esc(words ? it.label : it.label.slice(0, 2))}</span>`
+      this.list = list; this.el.textContent = ''; const words = !list.some((x) => x.model || x.image || x.icon); this.el.classList.toggle('ui-words', words); this.mugs = list.map((it, i) => {
+        const b = div('ui-mug', `<span class="ui-face"></span>${it.locked ? ui.icon('lock', 'ui-bolt') : ''}<i></i>`, 'button') as HTMLButtonElement; b.type = 'button'; b.tabIndex = -1; b.title = it.label; b.setAttribute('aria-label', it.label); const f = b.firstElementChild as HTMLElement
+        if (it.model) ui.studio.portrait(f, it.model); else if (it.image) { ui.studio.picture(f, it.image); f.classList.add('ui-seen') } else f.innerHTML = it.icon ? ui.icon(it.icon) : `<span>${esc(words ? it.label : it.label.slice(0, 2))}</span>`
         b.addEventListener('click', (e) => { e.stopPropagation(); this.pick(i) }); this.el.appendChild(b); return b
       })
     }
-    this.mugs.forEach((b, i) => { const o = owners[i] ?? []; b.classList.toggle('lit', i === lit); b.classList.toggle('has', o.length > 0); b.classList.toggle('shut', !!list[i].locked); if (o[0]) b.style.setProperty('--c', o[0]); else b.style.removeProperty('--c'); const dots = o.map((c) => `<u style="background:${c}"></u>`).join(''), at = b.lastElementChild!; if (at.innerHTML !== dots) at.innerHTML = dots })
+    this.mugs.forEach((b, i) => { const o = owners[i] ?? []; b.classList.toggle('ui-lit', i === lit); b.classList.toggle('ui-has', o.length > 0); b.classList.toggle('ui-shut', !!list[i].locked); if (o[0]) b.style.setProperty('--c', o[0]); else b.style.removeProperty('--c'); const dots = o.map((c) => `<u style="background:${c}"></u>`).join(''), at = b.lastElementChild!; if (at.innerHTML !== dots) at.innerHTML = dots })
     const m = this.mugs[lit], box = this.el; if (m && box.scrollWidth > box.clientWidth + 2) box.scrollLeft = m.offsetLeft - (box.clientWidth - m.offsetWidth) / 2
     if (m && box.scrollHeight > box.clientHeight + 2) box.scrollTop = m.offsetTop - (box.clientHeight - m.offsetHeight) / 2
   }
@@ -57,7 +57,7 @@ export interface LobbyOptions { max: number; min: number; bots: boolean; picks: 
 
 /** Everyone joins with their own device, chooses, and says when they are ready. The first one there also sets the rules. Gives a function that runs on every frame. */
 export function lobby(ui: Ui, o: LobbyOptions, go: () => void): (dt: number) => void {
-  const { g } = ui, S = ui.shell, I = g.inputs, D = I.devices, keys = Object.keys(o.picks), people: Person[] = [], solo = o.max === 1, el = div(`ui-screen ui-pickscreen ui-lobby ${solo ? 'solo' : ''} ${o.max > 4 ? 'lots' : ''} ${keys.length ? '' : 'bare'}`), under = ui.nav.top?.el.closest('.ui-screen'), layer: Layer = { el, at: null }
+  const { g } = ui, S = ui.shell, I = g.inputs, D = I.devices, keys = Object.keys(o.picks), people: Person[] = [], solo = o.max === 1, el = div(`ui-screen ui-pickscreen ui-lobby ${solo ? 'ui-solo' : ''} ${o.max > 4 ? 'ui-lots' : ''} ${keys.length ? '' : 'ui-bare'}`), under = ui.nav.top?.el.closest('.ui-screen'), layer: Layer = { el, at: null }
   el.dataset.layer = ''; let soon = 0, open = true, ticks = (_dt: number) => {}
   const item = (k: string, n: number) => o.picks[k].items[n], rivals: Record<string, number>[] = [], kept = (g.save.$rivals ?? []) as Record<string, string>[]; let bots = o.bots ? o.max : 0; if (o.bots && typeof g.save.$bots === 'number') bots = clamp(g.save.$bots, o.min, o.max)
   // Whom the strip shows and changes: a seat, and in the zones below the seats what is lit there.
@@ -93,7 +93,7 @@ export function lobby(ui: Ui, o: LobbyOptions, go: () => void): (dt: number) => 
   // One person at a keyboard has all of it. J lets a second one in: the first keeps W A S D, the other gets the arrow keys.
   const share = () => { const t = typists(); if (!t.length) { join({ hand: 'keyboard', id: 'keys' }); return } if (t.length > 1 || people.length >= o.max) return; t[0].from = { hand: 'keyboard', id: `keys:${half}` }; join({ hand: 'keyboard', id: `keys:${half === 'left' ? 'right' : 'left'}` }) }
   const touches = () => { const id = ['touch', 'touch:2'].find((x) => !people.some((p) => p.from.id === x)); if (id) join({ hand: 'touch', id }) }
-  const close = () => { if (!open) return; open = false; stop?.(); ticks = () => {}; for (const c of cards) c.stop(); ui.nav.close(layer); under?.classList.remove('under'); el.classList.add('out'); ui.later(0.16, () => el.remove()) }
+  const close = () => { if (!open) return; open = false; stop?.(); ticks = () => {}; for (const c of cards) c.stop(); ui.nav.close(layer); under?.classList.remove('ui-under'); el.classList.add('ui-out'); ui.later(0.16, () => el.remove()) }
   const leave = (p: Person) => { ui.sound('ui_back'); if (p.ready) { p.ready = false; soon = 0; draw(); return } if (people.length < 2) { close(); g.paused = false; return } people.splice(people.indexOf(p), 1); eye = 0; const t = typists(); if (t.length === 1 && t[0].from.hand === 'keyboard') t[0].from = { hand: 'keyboard', id: 'keys' }; claim(); draw() }
   const start = () => { if (barred(people)) return; if (total() < o.min) { ui.nav.refuse(rules); return } settle(); close(); seat(ui, people.map((p) => ({ from: p.from, pick: p.pick })), rivals.slice(0, cpus()), o.picks); go() }
   const ready = (p: Person) => { if (barred([p])) return; if (people.length === 1) { start(); return } p.ready = true; ui.sound('ui_ok'); if (people.every((x) => x.ready)) soon = 0.9; draw() }
@@ -108,16 +108,16 @@ export function lobby(ui: Ui, o: LobbyOptions, go: () => void): (dt: number) => 
     // A finger on a seat nobody sits in is somebody who wants to play.
     else if (ui.nav.hand === 'touch' && D.touchable) touches(); else if (cpu) { eye = i; draw() } else if (o.bots) { bots = i + 1; ui.sound('ui_move'); draw() }
   }
-  const back = S.button(S.word('back'), 'back', () => { close(); g.paused = false }, 'sub ui-backbtn'), pills = div('pills'), begin = S.button(S.word('start'), 'play', () => start(), 'main'); back.dataset.f = 'back'; rules.append(back, pills, begin)
-  if (o.bots) pills.append(S.pill({ label: S.word('cpus'), pick: { list: Array.from({ length: o.max }, (_, n) => [n, String(n)] as [any, string]), get: () => cpus(), set: (n) => { bots = Math.max(o.min, people.length + n); if (eye >= total()) eye = 0; g.save.$bots = bots; draw() }, shut: (n) => people.length + n > o.max || people.length + n < o.min } }))
-  for (const r of S.rules().slice(0, o.max > 1 ? 4 : 5)) pills.append(S.pill(r)); rules.classList.toggle('many', pills.children.length > 4); const body = strip && solo ? div('ui-side') : undefined
+  const back = S.button(S.word('back'), 'back', () => { close(); g.paused = false }, 'ui-minor ui-backbtn'), pills = div('ui-pills'), begin = S.button(S.word('start'), 'play', () => start(), 'ui-main'); back.dataset.f = 'back'; rules.append(back, pills, begin)
+  if (o.bots) pills.append(S.pill({ label: S.word('cpus'), pick: Array.from({ length: o.max }, (_, n) => ({ id: n, label: String(n), locked: () => people.length + n > o.max || people.length + n < o.min })), get: () => cpus(), set: (n: number) => { bots = Math.max(o.min, people.length + n); if (eye >= total()) eye = 0; g.save.$bots = bots; draw() } }))
+  for (const r of S.rules().slice(0, o.max > 1 ? 4 : 5)) pills.append(S.pill(r)); rules.classList.toggle('ui-many', pills.children.length > 4); const body = strip && solo ? div('ui-side') : undefined
   if (body) { const n = o.picks[keys[0]].items.length; strip!.el.style.setProperty('--mug', `calc(var(--u)*${n < 5 ? 150 : n < 7 ? 122 : n < 13 ? 92 : n < 21 ? 74 : 62}*${ui.short ? 0.62 : ui.tall ? 0.68 : 1})`); body.append(strip!.el); row.append(body) } el.append(row); if (strip && !body) el.append(strip.el); el.append(rules)
   /** Which button says that they are ready. */
-  const okKey = (f: From) => { const k = f.id === 'keys:left' ? 'Space' : f.id === 'keys:right' ? 'J' : f.id.startsWith('keys') ? 'Enter' : '', b = f.hand === 'touch' ? ui.icon('touch') : k ? `<kbd class="g-key">${k}</kbd>` : f.hand === 'gamepad' ? '<b class="g-pad a xbox">A</b>' : ''; return b && ` ${b}${esc(S.word('ready'))}` }
+  const okKey = (f: From) => { const k = f.id === 'keys:left' ? 'Space' : f.id === 'keys:right' ? 'J' : f.id.startsWith('keys') ? 'Enter' : '', b = f.hand === 'touch' ? ui.icon('touch') : k ? `<kbd class="geco-key">${k}</kbd>` : f.hand === 'gamepad' ? '<b class="geco-pad ui-xbox geco-a">A</b>' : ''; return b && ` ${b}${esc(S.word('ready'))}` }
   const hands = (f: From) => f.id === 'keys:right' ? `${ui.icon('keyboard')}${esc(S.word('arrows'))}` : f.id === 'keys:left' ? `${ui.icon('keyboard')}W A S D` : f.hand === 'gamepad' ? `${ui.icon('gamepad')}${+f.id.slice(4) + 1}` : f.hand === 'touch' && people.filter((x) => x.from.hand === 'touch').length > 1 ? `${ui.icon('touch')}${esc(S.word(f.id === 'touch' ? ui.tall ? 'below' : 'lefthalf' : ui.tall ? 'above' : 'righthalf'))}` : ''
-  const how = () => ui.nav.hand === 'touch' && D.touchable ? `${ui.icon('touch')}${esc(S.word('tapjoin'))}` : `${typists().length < 2 ? '<kbd class="g-key">J</kbd>' : ''}<b class="g-pad a xbox">A</b>${esc(S.word('join'))}`
+  const how = () => ui.nav.hand === 'touch' && D.touchable ? `${ui.icon('touch')}${esc(S.word('tapjoin'))}` : `${typists().length < 2 ? '<kbd class="geco-key">J</kbd>' : ''}<b class="geco-pad ui-xbox geco-a">A</b>${esc(S.word('join'))}`
   /** Words of a setting that do not fit are written smaller, not cut; cards that are too full go without their description. */
-  const snug = () => { el.classList.remove('tight'); if (cards.some((c) => c.el.scrollHeight > c.el.clientHeight + 3)) el.classList.add('tight'); for (const e of el.querySelectorAll<HTMLElement>('.ui-rules .ui-pick>span,.ui-rules .pill>b,.ui-seat>.pick>span,.ui-seat>.tail')) { e.style.fontSize = ''; const k = e.clientWidth / Math.max(1, e.scrollWidth); if (k < 0.995) e.style.fontSize = `${(parseFloat(getComputedStyle(e).fontSize) * Math.max(0.62, k * 0.97)).toFixed(1)}px` } }
+  const snug = () => { el.classList.remove('ui-tight'); if (cards.some((c) => c.el.scrollHeight > c.el.clientHeight + 3)) el.classList.add('ui-tight'); for (const e of el.querySelectorAll<HTMLElement>('.ui-rules .ui-pick>span,.ui-rules .ui-pill>b,.ui-seat>.geco-pick>span,.ui-seat>.ui-tail')) { e.style.fontSize = ''; const k = e.clientWidth / Math.max(1, e.scrollWidth); if (k < 0.995) e.style.fontSize = `${(parseFloat(getComputedStyle(e).fontSize) * Math.max(0.62, k * 0.97)).toFixed(1)}px` } }
   const draw = () => {
     settle(); const n = total(), next = people.length < o.max ? people.length : -1; if (eye >= n) eye = 0
     const views = cards.map((_c, i): SeatView => {
@@ -125,11 +125,11 @@ export function lobby(ui: Ui, o: LobbyOptions, go: () => void): (dt: number) => 
       return { who: `${p ? 'p' : cpu ? 'c' : 'e'}|${it?.id ?? p?.from.hand ?? ''}`, head: cpu ? S.word('computer') : solo ? '' : p ? `${S.word('player')} ${i + 1}` : o.bots || i ? `${S.word('player')} ${i + 1}` : '', kind: p ? 'person' : cpu ? 'cpu' : 'empty', item: it, icon: p ? { gamepad: 'gamepad', touch: 'touch', keyboard: 'keyboard', mouse: 'mouse' }[p.from.hand] : cpu ? 'robot' : 'plus', rows: pick ? keys.map((k) => ({ label: item(k, pick[k]).label, shut: !!item(k, pick[k]).locked })) : [], lit: lit ?? (cpu && zone === 'cpu' && eye === i ? 0 : undefined), eye: eye === i && n > 1 && keys.length > 0, ready: !!p?.ready, out: !!p && i > 0, tail: p ? p.ready ? `${ui.icon('check')}${esc(S.word('ready'))}` : `${hands(p.from)}${people.length > 1 ? okKey(p.from) : ''}` : i === next ? how() : '' }
     }), sat = views.filter((v) => v.kind !== 'empty'), even: [boolean, boolean] = [sat.some((v) => !!v.item?.text), sat.some((v) => !!v.tail)]; cards.forEach((c, i) => c.show(solo || views[i].kind === 'empty' ? views[i] : { ...views[i], even }))
     if (strip && keys.length) { const p = people[eye], k = keys[p?.row ?? 0], list = o.picks[k].items, own: string[][] = []; people.forEach((x, i) => (own[x.pick[k]] ??= []).push(COLORS[i % 8])); for (let i = 0; i < cpus(); i++) (own[rivals[i][k]] ??= []).push(COLORS[(i + people.length) % 8]); strip.show(list, own, p ? seen(p, k) : rivals[eye - people.length]?.[k] ?? -1) }
-    for (const x of pills.children) (x as any).draw?.(); el.classList.toggle('alone', people.length === 1 && !solo); el.classList.toggle('rules', zone === 'rules'); const n2 = people.length < 2; begin.classList.toggle('dim', !n2 && !people.every((x) => x.ready)); ui.flow(el); snug()
+    for (const x of pills.children) (x as any)._sync?.(); el.classList.toggle('ui-alone', people.length === 1 && !solo); el.classList.toggle('geco-rules', zone === 'rules'); const n2 = people.length < 2; begin.classList.toggle('ui-dim', !n2 && !people.every((x) => x.ready)); ui.flow(el); snug()
   }
 
   // ---- buttons ----
-  const below = () => [...pills.children as any as HTMLElement[], begin], light = (e: HTMLElement | null) => { if (e) ui.nav.focus(e, true); else { layer.at?.classList.remove('on'); layer.at = null } }
+  const below = () => [...pills.children as any as HTMLElement[], begin], light = (e: HTMLElement | null) => { if (e) ui.nav.focus(e, true); else { layer.at?.classList.remove('ui-on'); layer.at = null } }
   const to = (z: typeof zone) => { zone = z; ui.sound('ui_move'); if (z === 'rules') light(begin); else { light(null); eye = z === 'cpu' ? people.length : 0 } draw() }
   layer.press = (m: Move, from: From) => {
     if (from.key === 'KeyJ' && from.hand === 'keyboard') { const right = people.find((x) => x.from.id === 'keys:right'); /* the key that let them in also says that they are ready */ if (!right) share(); else if (right.ready) { right.ready = false; soon = 0; ui.sound('ui_back'); draw() } else ready(right); return true } if (m === 'other') return true
@@ -145,7 +145,7 @@ export function lobby(ui: Ui, o: LobbyOptions, go: () => void): (dt: number) => 
     else if (m === 'ok') ready(p)
     return true
   }
-  layer.back = () => { close(); g.paused = false }; ui.put(el); under?.classList.add('under'); ui.nav.open(layer, begin); light(null); if (!keys.length) { zone = 'rules'; light(begin) } S.hints()
+  layer.back = () => { close(); g.paused = false }; ui.put(el); under?.classList.add('ui-under'); ui.nav.open(layer, begin); light(null); if (!keys.length) { zone = 'rules'; light(begin) } S.hints()
   const stop: (() => void) | undefined = I.joining((c) => c.id.startsWith('keys:') && typists().length ? share() : join({ id: c.id.startsWith('keys') ? 'keys' : c.id, hand: c.id.startsWith('pad') ? 'gamepad' : c.id.startsWith('keys') ? 'keyboard' : 'touch' }))
   // Whoever pressed Play is in.
   const f = o.first; join(f.hand === 'mouse' ? { hand: 'mouse', id: 'keys' } : f.id.startsWith('keys') ? { hand: 'keyboard', id: 'keys' } : f); ticks = (dt) => { if (soon > 0 && (soon -= dt) <= 0) start() }

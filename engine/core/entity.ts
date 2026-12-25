@@ -60,7 +60,7 @@ export interface HurtOptions {
   /** Takes health without a flinch, a flash or a sound, as fire and poison do. */
   soft?: boolean
 }
-export type EntityEvent = 'incoming' | 'beaten' | 'touch' | 'untouch' | 'impact' | 'hurt' | 'heal' | 'death' | 'remove' | 'land' | 'jump' | 'step' | 'interact' | 'click' | (string & {})
+export type EntityEvent = 'pause' | 'unpause' | 'incoming' | 'beaten' | 'touch' | 'untouch' | 'impact' | 'hurt' | 'heal' | 'death' | 'remove' | 'land' | 'jump' | 'step' | 'interact' | 'click' | (string & {})
 
 /** Events people often expect under another name. Events of your own may be called anything else. */
 const EVENT_ALSO: Record<string, string> = { dead: 'death', die: 'death', died: 'death', dying: 'death', kill: 'death', killed: 'death', destroyed: 'remove', destroy: 'remove', removed: 'remove', hit: 'hurt', damage: 'hurt', damaged: 'hurt', hitted: 'hurt', collide: 'touch', collision: 'touch', collisionstart: 'touch', contact: 'touch', overlap: 'touch', trigger: 'touch', enter: 'touch', touchend: 'untouch', leave: 'untouch', tap: 'click', press: 'click', landed: 'land', jumped: 'jump', use: 'interact', used: 'interact', healed: 'heal' }

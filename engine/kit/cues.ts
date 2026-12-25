@@ -68,7 +68,7 @@ export function showBlows(g: Game, dt: number) {
   for (const p of g.players) {
     const v = views.get(p); if (!v || !p.local || p.bot) continue; v.side *= Math.exp(-7 * dt); v.nod *= Math.exp(-8 * dt); for (const a of v.arcs) a.t += dt; v.arcs = v.arcs.filter((a) => a.t < a.life && (a.hit || a.by?.alive)); if (v.arcs.length > SHOWN) v.arcs.splice(0, v.arcs.length - SHOWN)
     if (!v.arcs.length && !v.was.some(Boolean)) continue; const r = g.render.views[g.render.rigs.indexOf(p.camera)] ?? { x: 0, y: 0, w: 1, h: 1 }, part = r.w <= 1.0001, W = (part ? g.root.clientWidth : 1) * r.w, H = (part ? g.root.clientHeight : 1) * r.h
-    if (!v.el) { v.el = document.createElement('div'); v.el.className = 'g-blows'; v.el.innerHTML = `<i></i>${'<b></b>'.repeat(SHOWN)}`; v.marks = [...v.el.querySelectorAll('b')] } if (!v.el.isConnected) g.root.append(v.el)
+    if (!v.el) { v.el = document.createElement('div'); v.el.className = 'geco-blows'; v.el.innerHTML = `<i></i>${'<b></b>'.repeat(SHOWN)}`; v.marks = [...v.el.querySelectorAll('b')] } if (!v.el.isConnected) g.root.append(v.el)
     const S = v.el.style, box = `${W}|${H}`; S.left = `${part ? r.x * g.root.clientWidth : r.x}px`; S.top = `${part ? r.y * g.root.clientHeight : r.y}px`; if (v.el.dataset.box !== box) { v.el.dataset.box = box; S.width = `${W}px`; S.height = `${H}px` }
     const show = g.over || !level(p) || g.filming ? 0 : 1; let round = 0
     for (let n = 0; n < SHOWN; n++) {

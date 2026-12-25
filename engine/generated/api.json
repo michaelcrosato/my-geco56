@@ -4595,6 +4595,27 @@
     }
    ]
   },
+  "From": {
+   "file": "engine/ui/nav.ts",
+   "doc": "Where a press came from. id is 'keys', 'keys:left', 'keys:right', 'pad:0', 'touch' or 'touch:2', as the input module names them.",
+   "members": [
+    {
+     "name": "hand",
+     "sig": "hand: Hand",
+     "doc": ""
+    },
+    {
+     "name": "id",
+     "sig": "id: string",
+     "doc": ""
+    },
+    {
+     "name": "key",
+     "sig": "key: string",
+     "doc": "The key, where it means nothing in menus. 'alt' is the button for a second choice: X."
+    }
+   ]
+  },
   "Game": {
    "file": "engine/game.ts",
    "doc": "The whole game, passed to every scene as g.",
@@ -5232,7 +5253,7 @@
     {
      "name": "option",
      "sig": "option(id: string): any",
-     "doc": "The player's choice for one of menu.options.",
+     "doc": "The player's choice for one of menu.options, or for a row of menu.settings that has an id.",
      "file": "engine/ui/ui.ts"
     },
     {
@@ -5255,8 +5276,8 @@
     },
     {
      "name": "pause",
-     "sig": "pause()",
-     "doc": "Opens the pause menu. Escape, Start and the touch button do this by themselves.",
+     "sig": "pause(player?: Player)",
+     "doc": "Opens the pause menu. Escape, P, Start and the touch button do this by themselves. g.on('pause', (player) => …) hears who asked, g.on('unpause', () => …) when it goes on.",
      "file": "engine/ui/ui.ts"
     },
     {
@@ -6907,7 +6928,7 @@
     {
      "name": "menu",
      "sig": "menu(fn: MenuFn | null, o?: InputMenuOptions): () => void",
-     "doc": "Opens a menu for every kind of device. Until you call the function it gives back, the game gets no input and the mouse is free, and fn hears 'up' 'down' 'left' 'right' 'ok' 'back' 'start' 'prev' 'next' 'alt' from keys and controllers, with the player and the device. Mouse and touch use the page as usual. With inside, the buttons in that element are chosen and pressed for you, and fn only hears the rest. With player, only that player is in the menu."
+     "doc": "Opens a menu for every kind of device. Until you call the function it gives back, the game gets no input and the mouse is free, and fn hears 'up' 'down' 'left' 'right' 'ok' 'back' 'start' 'prev' 'next' 'alt' from keys and controllers, with the player and the device. Mouse and touch use the page as usual. With inside, the buttons in that element are chosen and pressed for you, and fn only hears the rest; g.ui.nav.over does the same and more. With player, only that player is in the menu."
     },
     {
      "name": "most",
@@ -8068,6 +8089,27 @@
     }
    ]
   },
+  "MenuNav": {
+   "file": "engine/ui/nav.ts",
+   "doc": "Moves through menus: g.ui.nav.",
+   "members": [
+    {
+     "name": "focus",
+     "sig": "focus(el: HTMLElement, quiet?: boolean)",
+     "doc": "Lights something in an open menu, or in HTML given to over."
+    },
+    {
+     "name": "hand",
+     "sig": "hand: Hand",
+     "doc": "The kind of device used last: 'keyboard', 'gamepad', 'touch' or 'mouse'."
+    },
+    {
+     "name": "over",
+     "sig": "over(el: HTMLElement, o?: OverOptions): () => void",
+     "doc": "Moves through HTML of your own with every device, as through the engine's menus: its buttons, links and fields are lit one after the other (class ui-on) by arrows, W A S D, sticks and direction pads, pressed by Enter, Space and the bottom button, and left and right move a range or a select. An element with data-f can be lit as well and gets a 'pick' event. Meanwhile the game hears no controls; g.paused is yours. Gives a function that ends it: const close = g.ui.nav.over(el, { back: () => { close(); el.remove() } })."
+    }
+   ]
+  },
   "Mount": {
    "file": "engine/kit/flight/mounts.ts",
    "doc": "A turret or a weak spot on a hull.",
@@ -8425,6 +8467,22 @@
      "name": "why",
      "sig": "why: string",
      "doc": "Why the last attempt failed or the room closed, in words for the player."
+    }
+   ]
+  },
+  "OpenSheet": {
+   "file": "engine/ui/rows.ts",
+   "doc": "What g.ui.sheet gives: await it for the id of the row that was chosen, or null when they went back.",
+   "members": [
+    {
+     "name": "close",
+     "sig": "close()",
+     "doc": "Ends it as if they had gone back."
+    },
+    {
+     "name": "redraw",
+     "sig": "redraw()",
+     "doc": "Asks for its rows again and draws them. It does so by itself after every change on it."
     }
    ]
   },
@@ -13309,6 +13367,11 @@
      "doc": "Sizes everything for this display."
     },
     {
+     "name": "nav",
+     "sig": "nav: MenuNav",
+     "doc": "Goes through menus with every device. g.ui.nav.over(el) does so with HTML of your own."
+    },
+    {
      "name": "onFit",
      "sig": "onFit(fn: () => void): () => void",
      "doc": "Runs fn now and whenever the size of the display changes, until the returned function is called."
@@ -13334,9 +13397,19 @@
      "doc": "Puts a screen over the others. What the game opens while it is paused waits under the pause menu; own says that the pause menu opened it."
     },
     {
+     "name": "redraw",
+     "sig": "redraw()",
+     "doc": "Writes every open menu anew, in the words of now."
+    },
+    {
      "name": "rich",
      "sig": "rich(text: string, p?: Player): string",
      "doc": "Turns *stars* into emphasis, [jump] into the button for that action, and :coin: into an icon. Everything else is shown as it is written."
+    },
+    {
+     "name": "sheet",
+     "sig": "sheet(o: SheetOptions): OpenSheet",
+     "doc": "A screen made of rows, for every device: sliders, choices, switches, buttons, keys, words. Await it for the id of the row that was chosen, or null when they went back: const id = await g.ui.sheet({ title: 'Garage', rows: [{ label: 'Grip', slide: [5, 1, 9], set: (v) => { car.grip = v } }, { id: 'drive', label: 'Drive' }] })."
     },
     {
      "name": "short",
@@ -13375,8 +13448,8 @@
     },
     {
      "name": "under",
-     "sig": "under(own?: boolean): HTMLElement",
-     "doc": "The screen that one put now will lie over."
+     "sig": "under(own?: boolean, player?: Player): HTMLElement",
+     "doc": "The screen that one put now will lie over. What is only for one player lies over their own, not over the others'."
     },
     {
      "name": "w",
@@ -16688,9 +16761,9 @@
    "doc": "",
    "props": {
     "id": {
-     "type": "string",
+     "type": "string | number",
      "optional": false,
-     "doc": "What g.option gives."
+     "doc": "Your name for it: what g.option gives, or set hears."
     },
     "label": {
      "type": "string",
@@ -19673,7 +19746,7 @@
     "menu": {
      "type": "false | ShellOptions",
      "optional": true,
-     "doc": "The title screen: modes, levels, choices, extra help. false starts straight in the play scene, without a title or pause menu."
+     "doc": "The title screen: modes, levels, choices, extra help, and rows of your own in the settings and the pause menu. false: none of it, for games with menus of their own. Then Escape, P, Start, the pause button and the back button of phones are yours, and g.on('pause', (player) => …) tells who asked."
     },
     "waits": {
      "type": "boolean",
@@ -19691,9 +19764,9 @@
      "doc": "Asks phone players to turn their phone this way. Default 'any'."
     },
     "controls": {
-     "type": "string[] | ControlsOptions",
+     "type": "false | string[] | ControlsOptions",
      "optional": true,
-     "doc": "What the player can do. Names such as jump, attack, interact, fire, dash need no more than true: { jump: true }, or a list: ['jump', 'attack']."
+     "doc": "What the player can do. Names such as jump, attack, interact, fire, dash need no more than true: { jump: true }, or a list: ['jump', 'attack']. false: the game reads keys, mouse, fingers and controllers itself, and the engine listens to none of them while no screen of its own is open; open the pause menu with g.pause()."
     },
     "players": {
      "type": "number | PlayersOptions",
@@ -22407,6 +22480,36 @@
     }
    }
   },
+  "OverOptions": {
+   "doc": "",
+   "props": {
+    "back": {
+     "type": "() => void",
+     "optional": true,
+     "doc": "What Back does: Escape, the right button of a controller. Without it that opens the pause menu, as in play."
+    },
+    "start": {
+     "type": "string | HTMLElement",
+     "optional": true,
+     "doc": "What is lit at first: an element in it, or a selector. Default: the first button."
+    },
+    "player": {
+     "type": "Player",
+     "optional": true,
+     "doc": "Only this player moves it, while the others play on."
+    },
+    "press": {
+     "type": "(key: MenuKey, player?: Player) => boolean | void",
+     "optional": true,
+     "doc": "Hears every press first: 'up' 'down' 'left' 'right' 'ok' 'back' 'start' 'prev' 'next' 'alt'. Return true to keep it."
+    },
+    "quiet": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "True: none of the engine's sounds."
+    }
+   }
+  },
   "PadOptions": {
    "doc": "",
    "props": {
@@ -24812,6 +24915,106 @@
     }
    }
   },
+  "RowOptions": {
+   "doc": "",
+   "props": {
+    "id": {
+     "type": "string",
+     "optional": true,
+     "doc": "Your name for it: what g.ui.sheet gives back when it is chosen, and in menu.settings what g.option reads. Default: the label."
+    },
+    "label": {
+     "type": "string",
+     "optional": true,
+     "doc": "What stands on it."
+    },
+    "note": {
+     "type": "string | ((save: any) => string)",
+     "optional": true,
+     "doc": "A line under the label, or () => a line about how things stand now."
+    },
+    "icon": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "slide": {
+     "type": "[value: number, least: number, most: number, step?: number]",
+     "optional": true,
+     "doc": "A slider: [value, least, most], and a fourth number for the step. Steps are round numbers by default."
+    },
+    "pick": {
+     "type": "(string | number | ChoiceOptions)[]",
+     "optional": true,
+     "doc": "One of several: ['Low', 'High'], [1, 2, 4], or with options: [{ id, label, locked }]."
+    },
+    "toggle": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "A switch: true for on."
+    },
+    "keys": {
+     "type": "string",
+     "optional": true,
+     "doc": "The action whose key or button is changed here: 'jump'."
+    },
+    "run": {
+     "type": "(g: Game) => any",
+     "optional": true,
+     "doc": "Runs when it is chosen. The screen stays; g.menu, g.ask and g.ui.sheet open over it."
+    },
+    "text": {
+     "type": "string | ((save: any) => string)",
+     "optional": true,
+     "doc": "Words to read, or () => words that change. *word* stands out, [jump] shows the button. With a label that is their heading. On a row with an id or something to do it is the line under the label, as note."
+    },
+    "value": {
+     "type": "string | number",
+     "optional": true,
+     "doc": "What is chosen in pick at first. Default: the first."
+    },
+    "get": {
+     "type": "(g: Game) => any",
+     "optional": true,
+     "doc": "Reads the value from your code, again and again while the screen is open: () => T.speed. Without it the row remembers what the player set."
+    },
+    "set": {
+     "type": "(value: any, g: Game) => any",
+     "optional": true,
+     "doc": "Runs at every change: (v) => { T.speed = v }."
+    },
+    "format": {
+     "type": "(n: number) => string",
+     "optional": true,
+     "doc": "Turns the number of a slider into text: (n) => `${n} km/h`. Default: the number, or percent from 0 to 1."
+    },
+    "reset": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Shows that it was changed, and puts back with one press what it was at first."
+    },
+    "locked": {
+     "type": "string | boolean | ((save: any) => boolean | string)",
+     "optional": true,
+     "doc": "True while it cannot be used, or better a text that says why: stars < 9 && 'Needs 9 stars'. Or (save) => either."
+    },
+    "hidden": {
+     "type": "(save: any) => boolean",
+     "optional": true,
+     "doc": "Return true to leave it out. Gets g.save."
+    },
+    "group": {
+     "type": "string",
+     "optional": true,
+     "doc": "Heading for this row and those after it. In menu.settings also 'game', 'sound', 'controls' or 'picture', to stand with the built-in ones."
+    },
+    "light": {
+     "type": "(g: Game) => void",
+     "optional": true,
+     "doc": "Runs when it is lit, to show something in the scene: () => { car.data.look = 'red' }."
+    }
+   }
+  },
   "RunOptions": {
    "doc": "",
    "props": {
@@ -25553,6 +25756,61 @@
     }
    }
   },
+  "SheetOptions": {
+   "doc": "",
+   "props": {
+    "title": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "text": {
+     "type": "string",
+     "optional": true,
+     "doc": "A line under the title."
+    },
+    "rows": {
+     "type": "Rows | (() => Rows)",
+     "optional": true,
+     "doc": "What stands on it: words, or with options. False leaves one out. As a function it is asked again after every change: () => [ … ]."
+    },
+    "tabs": {
+     "type": "Record<string, Rows | (() => Rows)>",
+     "optional": true,
+     "doc": "Several pages by name instead: { Engine: [ … ], Paint: () => [ … ] }. Shoulder buttons, Q and E turn them."
+    },
+    "at": {
+     "type": "'left' | 'right' | 'center'",
+     "optional": true,
+     "doc": "At a side the scene stays clear and moves over, for a garage or a wardrobe; upright it is below. Default 'center'."
+    },
+    "cancel": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Can be left without choosing; the result is then null. Default true."
+    },
+    "start": {
+     "type": "string",
+     "optional": true,
+     "doc": "The id of the row that is lit at first."
+    },
+    "player": {
+     "type": "Player",
+     "optional": true,
+     "doc": "Only this player, in their part of the screen, while the others play on."
+    },
+    "live": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "The world goes on meanwhile. Default false: the game waits."
+    },
+    "veil": {
+     "type": "number",
+     "optional": true,
+     "doc": "How much the scene behind is darkened and blurred: 0 leaves it clear, 1 all but hides it. Default 0.5, with live or at a side 0."
+    }
+   }
+  },
   "ShellOptions": {
    "doc": "",
    "props": {
@@ -25574,7 +25832,17 @@
     "options": {
      "type": "Record<string, SettingOptions | (string | ChoiceOptions)[]>",
      "optional": true,
-     "doc": "Your own settings, shown first: { difficulty: ['Easy', 'Normal', 'Hard'] }, or with options: { difficulty: { label, choices, value: 'Normal' } }. Read them with g.option('difficulty')."
+     "doc": "The rules of a round, in the settings and in the lobby: { difficulty: ['Easy', 'Normal', 'Hard'] }, or with options: { difficulty: { label, choices, value: 'Normal' } }. Read them with g.option('difficulty')."
+    },
+    "settings": {
+     "type": "Rows",
+     "optional": true,
+     "doc": "Your own rows on the settings page: [{ id: 'hum', label: 'Engine hum', group: 'sound', slide: [0.8, 0, 1] }]. What has an id is kept and read with g.option('hum'); get and set reach into your code instead."
+    },
+    "pause": {
+     "type": "Rows",
+     "optional": true,
+     "doc": "Your own buttons in the pause menu: [{ label: 'Field guide', icon: 'book', run: (g) => guide(g) }]. What they open lies over it. Words, { text: () => 'Day 3' }, stand above them."
     },
     "picks": {
      "type": "Record<string, PickOptions | (string | MenuItemOptions)[]>",
@@ -27372,7 +27640,7 @@
     "run": {
      "type": "(g: Game) => any",
      "optional": false,
-     "doc": "Runs when it is chosen. g.menu, g.shop, g.say, g.ask and g.report open over the title, g.save can be read and written, g.go starts a scene."
+     "doc": "Runs when it is chosen. g.ui.sheet, g.menu, g.shop, g.say, g.ask and g.report open over the title, g.save can be read and written, g.go starts a scene."
     }
    }
   },
@@ -29695,7 +29963,7 @@
    "doc": ""
   },
   "EntityEvent": {
-   "is": "'incoming' | 'beaten' | 'touch' | 'untouch' | 'impact' | 'hurt' | 'heal' | 'death' | 'remove' | 'land' | 'jump' | 'step' | 'interact' | 'click' | (string & {})",
+   "is": "'pause' | 'unpause' | 'incoming' | 'beaten' | 'touch' | 'untouch' | 'impact' | 'hurt' | 'heal' | 'death' | 'remove' | 'land' | 'jump' | 'step' | 'interact' | 'click' | (string & {})",
    "doc": ""
   },
   "Expression": {
@@ -29736,6 +30004,10 @@
   },
   "GunKind": {
    "is": "'melee' | 'sniper' | 'flame' | 'laser' | 'pistol' | 'revolver' | 'smg' | 'rifle' | 'shotgun' | 'launcher' | 'plasma' | 'crossbow'",
+   "doc": ""
+  },
+  "Hand": {
+   "is": "'mouse' | 'touch' | 'keyboard' | 'gamepad'",
    "doc": ""
   },
   "HazardKind": {
@@ -29791,8 +30063,8 @@
    "doc": "A colour, a library material name, options, or your own three.js material."
   },
   "MenuFn": {
-   "is": "(key: MenuKey, player: Player, device: Controller) => void",
-   "doc": ""
+   "is": "(key: MenuKey, player: Player, device: Controller, again: boolean) => void",
+   "doc": "again: the key or stick is only held."
   },
   "MenuKey": {
    "is": "'back' | 'left' | 'right' | 'up' | 'down' | 'ok' | 'start' | 'prev' | 'next' | 'alt'",
@@ -29815,7 +30087,7 @@
    "doc": ""
   },
   "NetNews": {
-   "is": "'in' | 'out' | 'left' | 'join' | 'start' | 'change' | 'leave' | 'wait' | 'host' | 'stop' | 'live' | 'differ' | 'over'",
+   "is": "'in' | 'out' | 'left' | 'start' | 'join' | 'change' | 'leave' | 'wait' | 'host' | 'stop' | 'live' | 'differ' | 'over'",
    "doc": "News: 'change' something to show, 'in' and 'out' the room, 'join' and 'leave' the game, 'wait' for the next scene, 'host' has changed, 'start', 'stop', 'live' after catching up, 'differ', 'over' with a reason in g.net.why, 'left'."
   },
   "NetStatus": {
@@ -29853,6 +30125,10 @@
   "RoomKind": {
    "is": "'none' | 'auto' | 'hall' | 'cave' | 'room' | 'outdoor' | 'cathedral' | 'tunnel'",
    "doc": ""
+  },
+  "Rows": {
+   "is": "(RowOptions | string | false | null)[]",
+   "doc": "Rows as a game writes them: with options, or only words. What is false is left out: [a, stars > 3 && b]."
   },
   "SceneFn": {
    "is": "(g: Game, params: any) => void | ((dt: number) => void) | SceneHooks | Promise<void | SceneHooks | ((dt: number) => void)> | Generator<string | number | void, any, any> | AsyncGenerator<string | number | void, any, any>",
@@ -30047,6 +30323,10 @@
   "clockText": {
    "sig": "clockText: (s: number) => string",
    "doc": "83.4 → 1:23.40"
+  },
+  "cls": {
+   "sig": "cls: (word?: string | false) => string",
+   "doc": "The class for a word that comes from elsewhere: 'good' is ui-good. Every class of the engine begins with ui- or geco-, so that no rule of ours or of a game's hits the other's elements."
   },
   "commander": {
    "sig": "commander(r: BattleRules, careless?: boolean): BattleOrder | null",

@@ -37,7 +37,7 @@ test('play names what is wrong before it starts: types, a missing file, broken J
 test('a level started by a script counts like one from the menu', async () => {
   const s = await open(make(LEVELS, DATA)); const out = await run(s, `await t.start('play', { level: 'one', pace: 'Fast' }); t.move(0, 1); await t.until(() => g.over, 20); await t.wait(2); t.equal(g.save.$won.one.stars, 2); t.equal(g.option('pace'), 'Fast')
     await t.click('Next'); await t.wait(1); t.equal(g.state.far, 6); await t.start('title'); await t.wait(0.3); await t.click('Play'); await t.wait(0.3)
-    t.log(document.querySelectorAll('.ui-card.off').length)`); assert.deepEqual(out, ['0'], 'the second level is open'); await s.close()
+    t.log(document.querySelectorAll('.ui-card.ui-off').length)`); assert.deepEqual(out, ['0'], 'the second level is open'); await s.close()
 })
 test('a scene that loads something of its own is ready when the script goes on; one that waits for game time holds nobody up', async () => {
   const s = await open(make(`import { game } from 'geco'\ngame({ title: 'Loads', async play(g) { await createImageBitmap(new ImageData(4, 4)); await new Promise((r) => requestAnimationFrame(r)); g.state.there = 1 }, scenes: { async slow(g) { g.state.a = 1; await g.wait(2); g.state.b = 1 } } })\n`))
@@ -58,7 +58,7 @@ test('the audit: lists that scroll are fine, cut touch labels and faint texts ar
   const s = await open(make(`import { game } from 'geco'\ngame({ title: 'Looks', controls: { jump: { label: 'Dash through' }, dash: { label: 'Transmogrification' } }, play(g) { g.plane({ size: [40, 0, 40], mat: '#ffffff' })
     const p = document.createElement('div'); p.style.cssText = 'position:absolute;left:300px;top:40px;width:200px;height:60px;overflow:auto;font-size:16px;background:#fff;color:#000;z-index:9'; p.innerHTML = Array.from({ length: 30 }, (_, i) => '<p>Line ' + i + '</p>').join(''); g.root.append(p)
     const q = (text, css) => { const e = document.createElement('div'); e.textContent = text; e.style.cssText = 'position:absolute;left:300px;font-size:18px;z-index:9;background:#fff;' + css; g.root.append(e) }
-    q('Hardly there', 'top:120px;color:#ddd'); q('Clear', 'top:150px;color:#222'); q('Outlined', 'top:180px;color:#fff;text-shadow:0 0 3px #000'); q('Locked', 'top:210px;color:#ddd'); g.root.lastElementChild.className = 'off' } })\n`), { device: 'phone' })
+    q('Hardly there', 'top:120px;color:#ddd'); q('Clear', 'top:150px;color:#222'); q('Outlined', 'top:180px;color:#fff;text-shadow:0 0 3px #000'); q('Locked', 'top:210px;color:#ddd'); g.root.lastElementChild.className = 'ui-off' } })\n`), { device: 'phone' })
   await run(s, 'await t.wait(0.5)'); const a = await s.page.evaluate(() => window.__gecoAudit()), f = await faint(s.page); assert.deepEqual(a.out.filter((x) => /Line/.test(x)), []); assert.ok(a.out.some((x) => /Transmogrification.*touch button|touch button.*Transmogrification/.test(x)), a.out.join('\n')); assert.ok(!a.out.some((x) => /Dash through/.test(x)))
   assert.deepEqual(f.map((x) => x.text), ['Hardly there']); assert.equal(await s.page.evaluate(() => getComputedStyle([...document.querySelectorAll('#geco div')].find((e) => e.textContent === 'Clear')).color), 'rgb(34, 34, 34)', 'the texts are back'); await s.close()
 })

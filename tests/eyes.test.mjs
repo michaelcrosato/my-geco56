@@ -14,7 +14,7 @@ test('hands close round every kind of gun', async () => {
     assert.ok(r.on && r.fine, k); assert.ok(r.bent > 0.6, `${k}: the fingers stay open (${r.bent})`); assert.equal(r.left, k !== 'melee', `${k}: left hand`)
   }
 })
-const look = (g) => { const p = g.render.pipeline.post; return { post: [p.vignette, p.saturation, p.rush, p.fringe, p.exposure], edges: [...document.querySelectorAll('.g-dread i')].map((x) => +x.style.opacity) } }
+const look = (g) => { const p = g.render.pipeline.post; return { post: [p.vignette, p.saturation, p.rush, p.fringe, p.exposure], edges: [...document.querySelectorAll('.geco-dread i')].map((x) => +x.style.opacity) } }
 const same = (a, b, what) => a.forEach((x, i) => assert.ok(Math.abs(x - b[i]) < 0.01, `${what}: ${x} and not ${b[i]}`))
 test('pain and dread show, and leave nothing behind after healing, dying and starting again', async () => {
   const s = await play(ROOM, { config }); await s.run(0.3); const was = await s.eval(look)
@@ -35,10 +35,10 @@ test('a battery runs down, a locker hides, a killer is named', async () => {
 test('a paper is read, put away and kept in the journal', async () => {
   const s = await play(ROOM, { config, page: { width: 1000, height: 640 } }); await s.run(0.2)
   await s.eval((g) => { g.state.done = false; g.read({ title: 'Ward 6', look: 'report', date: '14 March 1987, 02:40', stamp: 'CONFIDENTIAL', stained: true, by: 'Dr. E. Harrow', text: 'The patient in bed four stopped breathing at 01:10. At 01:25 he asked for *water*.\n\nHe hears everything. The lockers hold, if you keep still.' }).then(() => { g.state.done = true }) })
-  await s.page.waitForSelector('.ui-paper .txt'); const px = await s.eval(() => parseFloat(getComputedStyle(document.querySelector('.ui-paper .txt')).fontSize)); assert.ok(px >= 18, `${px}px`)
+  await s.page.waitForSelector('.ui-paper .ui-txt'); const px = await s.eval(() => parseFloat(getComputedStyle(document.querySelector('.ui-paper .ui-txt')).fontSize)); assert.ok(px >= 18, `${px}px`)
   if (process.env.SHOT) { await s.page.waitForTimeout(700); await s.page.screenshot({ path: process.env.SHOT }) }
   assert.equal(await s.eval((g) => g.state.done), false); await s.page.keyboard.press('Escape'); await s.run(0.5); assert.equal(await s.eval((g) => g.state.done), true)
-  await s.eval((g) => { g.journal() }); await s.page.waitForSelector('.ui-journal .list > *'); assert.match(await s.eval(() => document.querySelector('.ui-journal .list').textContent), /Ward 6/)
+  await s.eval((g) => { g.journal() }); await s.page.waitForSelector('.ui-journal .ui-list > *'); assert.match(await s.eval(() => document.querySelector('.ui-journal .ui-list').textContent), /Ward 6/)
 })
 
 /** Share of the picture that hands and what they hold cover, and whether an arm ends in it. */
@@ -60,11 +60,11 @@ test('hands leave the picture to the place, on every screen, and never end in it
 })
 test('a blow is heard and pointed at before it lands, and the hit shows on its side', async () => {
   const s = await play(`${ROOM} hero.hp = hero.maxHp = 1000; g.state.log = []; g.state.it = g.character('zombie_m', { pos: [0, -1.6], hp: 50, team: 'foe', name: 'Bed Four', brain: { kind: 'melee', damage: 20, fov: 6.3, relentless: true } }); g.on('windup', (e, i) => g.state.log.push(['before', g.time, i.seconds])); hero.on('hurt', () => g.state.log.push(['hurt', g.time]))`, { config })
-  const until = async (what) => { for (let i = 0; i < 200; i++) { if (await s.eval((g, w) => g.state.log.some((x) => x[0] === w), what)) return; await s.run(0.05) } assert.fail(`no ${what}`) }, seen = () => s.eval(() => [...document.querySelectorAll('.g-blows b')].filter((p) => +p.style.opacity > 0.02).map((p) => { const r = p.getBoundingClientRect(); return [p.style.color, r.y + r.height / 2 > innerHeight * 0.7] }))
+  const until = async (what) => { for (let i = 0; i < 200; i++) { if (await s.eval((g, w) => g.state.log.some((x) => x[0] === w), what)) return; await s.run(0.05) } assert.fail(`no ${what}`) }, seen = () => s.eval(() => [...document.querySelectorAll('.geco-blows b')].filter((p) => +p.style.opacity > 0.02).map((p) => { const r = p.getBoundingClientRect(); return [p.style.color, r.y + r.height / 2 > innerHeight * 0.7] }))
   await until('before'); await s.run(0.25); let arcs = await seen(); assert.ok(arcs.length && arcs.every((a) => a[1]), `an arc below, for what is behind: ${JSON.stringify(arcs)}`); assert.ok(await s.eval((g) => g.audio.log.some((x) => x.name === 'moan' && x.volume > 0.5)), 'heard behind')
   await until('hurt'); await s.run(0.05); const red = await seen(); assert.ok(red.some((a) => a[1] && a[0] !== arcs[0][0]), 'a red arc'); const log = await s.eval((g) => g.state.log); assert.ok(log[0][2] >= 0.5, `warned ${log[0][2]} s`)
   const hits = async (sec) => { const n = () => s.eval((g) => g.state.log.filter((x) => x[0] === 'hurt').length), a = await n(); await s.run(sec); return await n() - a }; assert.equal(await hits(0.75), 0, 'a moment of mercy')
-  await s.eval((g) => { g.state.it.remove(); g.state.hero.safe = 0; g.state.hero.hurt(20) }); await s.run(0.05); assert.ok(await s.eval(() => +document.querySelector('.g-blows i').style.opacity > 0.2), 'a rule of the game: all round'); await s.run(3); assert.equal((await seen()).length, 0)
+  await s.eval((g) => { g.state.it.remove(); g.state.hero.safe = 0; g.state.hero.hurt(20) }); await s.run(0.05); assert.ok(await s.eval(() => +document.querySelector('.geco-blows i').style.opacity > 0.2), 'a rule of the game: all round'); await s.run(3); assert.equal((await seen()).length, 0)
 })
 test('a shut door holds a hunter up, not a player', async () => {
   const s = await play(`${ROOM} hero.safe = 1e9; g.box({ pos: [-5.6, 1.5, 4], size: [10, 3, 0.3] }); g.box({ pos: [5.6, 1.5, 4], size: [10, 3, 0.3] }); const d = g.state.door = g.door({ at: [0, 4], look: 'steel' }); g.state.beats = 0; d.on('beat', () => g.state.beats++); d.on('open', () => { g.state.opened = g.time }); const z = g.state.z = g.character('real_husk', { pos: [0, 7], hp: 50, team: 'foe', brain: { kind: 'melee' } }); z.brain.senses.tell(hero)`, { config })
@@ -78,14 +78,14 @@ test('the difficulty changes blows and ears', async () => {
 })
 test('signs make themselves small in the middle and near, keep off the hands, and only one is large', async () => {
   const s = await play(`${ROOM} hero.arm('pistol'); g.hud.marker([0, 14], { label: 'Exit', distance: true }); g.hud.marker([6, 9], { icon: 'key' }); g.hud.marker([0.3, -1, 5], { icon: 'star', height: 0 })`, { config, page: { width: 1000, height: 600 } }); await s.run(1)
-  const marks = () => s.eval(() => [...document.querySelectorAll('.w-mark')].filter((m) => m.style.visibility !== 'hidden').map((m) => { const r = m.querySelector('.dot').getBoundingClientRect(); return { w: r.width, y: r.bottom, o: +(m.style.opacity || 1) } })), a = await marks()
+  const marks = () => s.eval(() => [...document.querySelectorAll('.ui-mark')].filter((m) => m.style.visibility !== 'hidden').map((m) => { const r = m.querySelector('.ui-dot').getBoundingClientRect(); return { w: r.width, y: r.bottom, o: +(m.style.opacity || 1) } })), a = await marks()
   assert.equal(a.length, 3); assert.ok(a[0].o < 0.6, `in the middle ${a[0].o}`); assert.ok(a.every((m) => m.y < 400), 'above the hands'); assert.equal(a.filter((m) => m.w > 22).length, 1, JSON.stringify(a)); await s.eval((g) => { g.state.hero.pos.set(0, 0, 12.6) }); await s.run(0.5); assert.ok((await marks())[0].o < 0.1, 'there already')
 })
 test('papers are written in packed fonts on one sheet of their own', async () => {
   const s = await play(ROOM + ` if (g.time < 0) void g.read({ text: '' })`, { config, page: { width: 900, height: 600 } }); await s.run(0.2)
   for (const [look, font] of Object.entries({ letter: 'Caveat', note: 'Caveat', photo: 'Caveat', report: 'Special Elite', newspaper: 'Playfair Display', screen: 'VT323' })) {
-    await s.eval((g, look) => { void g.read({ look, title: 'Über Zoë', text: 'Ça va, señor? Größe: 3,5 m.', image: look === 'photo' ? 'data:image/gif;base64,R0lGODlhAQABAAAAACw=' : undefined }) }, look); await s.page.waitForSelector('.ui-paper .txt')
-    const r = await s.eval((_g, font) => { const t = document.querySelector('.ui-paper .txt'), c = document.querySelector('.ui-paper canvas'), l = document.querySelector('.leaf'); return [getComputedStyle(t).fontFamily.replace(/"/g, '').startsWith(font), [...document.fonts].some((f) => f.family.replace(/"/g, '') === font && f.status === 'loaded'), !c || Math.abs(c.width / c.height - l.offsetWidth / l.offsetHeight) < 0.02, parseFloat(getComputedStyle(t).fontSize) >= 17] }, font); assert.deepEqual(r, [true, true, true, true], look); await s.page.keyboard.press('Escape'); await s.run(0.4)
+    await s.eval((g, look) => { void g.read({ look, title: 'Über Zoë', text: 'Ça va, señor? Größe: 3,5 m.', image: look === 'photo' ? 'data:image/gif;base64,R0lGODlhAQABAAAAACw=' : undefined }) }, look); await s.page.waitForSelector('.ui-paper .ui-txt')
+    const r = await s.eval((_g, font) => { const t = document.querySelector('.ui-paper .ui-txt'), c = document.querySelector('.ui-paper canvas'), l = document.querySelector('.ui-leaf'); return [getComputedStyle(t).fontFamily.replace(/"/g, '').startsWith(font), [...document.fonts].some((f) => f.family.replace(/"/g, '') === font && f.status === 'loaded'), !c || Math.abs(c.width / c.height - l.offsetWidth / l.offsetHeight) < 0.02, parseFloat(getComputedStyle(t).fontSize) >= 17] }, font); assert.deepEqual(r, [true, true, true, true], look); await s.page.keyboard.press('Escape'); await s.run(0.4)
   }
 })
 test('taking the mouse does not throw the view at the ceiling', async () => {

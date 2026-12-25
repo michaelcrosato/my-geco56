@@ -42,18 +42,18 @@ game({ title: 'Own', plugins: [wind, mute], scenes: { shop(g) { g.camera.look([0
   const late = new THREE.Mesh(new THREE.SphereGeometry(0.5), new THREE.MeshBasicMaterial({ color: 'lime' })); late.position.set(0, 3, 0); g.render.pipeline.late.add(late)
   const red = new THREE.Scene(); red.background = new THREE.Color('red')
   Object.assign(window, { out: { names, meshes: names.length / 4, gust: g.gust(3), panic: g.box({ pos: [0, 5, 3], size: 0.5 }).panic, match: (g as any).match() }, red: () => { g.render.setEnvironment(red, 1); return g.scene.environment },
-    ask() { const p = g.ui.panel('<button class="ui-btn main" data-f>Left</button>', { title: 'Choose' }); p.el.querySelector('[data-f]')!.addEventListener('pick', () => { p.close(); g.go('shop') }) } })
+    ask() { const p = g.ui.panel('<button class="ui-btn ui-main" data-f>Left</button>', { title: 'Choose' }); p.el.querySelector('[data-f]')!.addEventListener('pick', () => { p.close(); g.go('shop') }) } })
 } })`)
   await s.run(1); assert.deepEqual(await s.errors(true), [])
   const r = await s.eval(() => window.out); assert.deepEqual([r.gust, r.panic, r.match, r.meshes], [6, 7, 'mine', 2]); assert.deepEqual([...new Set(r.names)].sort(), ['color', 'gMat', 'normal', 'position'])
   assert.ok(await s.eval(async (g) => { const e = window.red(); await window.__geco.run(1); return g.scene.environment === e }), 'the own surroundings stay')
-  await s.eval(() => window.ask()); await s.run(0.2); assert.ok(await s.eval((g) => g.paused && g.ui.busy)); await s.page.evaluate(() => document.querySelector('.ui [data-f].main').click()); await s.run(1.5)
+  await s.eval(() => window.ask()); await s.run(0.2); assert.ok(await s.eval((g) => g.paused && g.ui.busy)); await s.page.evaluate(() => document.querySelector('.ui-root [data-f].ui-main').click()); await s.run(1.5)
   assert.deepEqual(await s.eval((g) => [g.sceneName, g.over]), ['shop', false]); assert.deepEqual(await s.errors(true), []); await s.close()
 })
 test('a button in the HUD answers a finger and a mouse, and the game does not hear it', async () => {
   for (const device of ['phone', 'desktop']) {
     const s = await play(`let n = 0, fired = 0; g.hud.html('own', '<button data-f>Drink</button>', { at: 'top' }).querySelector('[data-f]')!.addEventListener('pick', () => { n++ }); g.update(() => { if (g.input.pressed('fire')) fired++ }); (window as any).out = () => [n, fired]`, { config: 'controls: { look: true, fire: true }', device })
-    await s.run(0.5); const at = await s.page.evaluate(() => { const r = document.querySelector('.h-html button').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2] }); if (device === 'phone') await s.page.touchscreen.tap(...at); else await s.page.mouse.click(...at)
+    await s.run(0.5); const at = await s.page.evaluate(() => { const r = document.querySelector('.ui-html button').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2] }); if (device === 'phone') await s.page.touchscreen.tap(...at); else await s.page.mouse.click(...at)
     await s.run(0.2); assert.deepEqual(await s.eval(() => window.out()), [1, 0], device); assert.deepEqual(await s.errors(true), []); await s.close()
   }
 })

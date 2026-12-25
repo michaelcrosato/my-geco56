@@ -17,7 +17,7 @@ game({ title: 'Kettle: A Test', controls: ['attack', 'block', 'interact', 'jump'
   } })
 `
 const title = { tool: { scene: undefined, attract: true } }
-const now = (s) => s.eval((g) => ({ scene: g.sceneName, clip: g.attract.now, time: g.attract.time, hp: g.player.entity?.hp, strip: document.querySelector('.ui-show')?.innerText ?? '', goal: !!document.querySelector('.h-goal'), hint: !!document.querySelector('.h-hint'), top: g.ui.nav.top?.el.className ?? '', last: window.seen.at(-1), rounds: window.seen.length }))
+const now = (s) => s.eval((g) => ({ scene: g.sceneName, clip: g.attract.now, time: g.attract.time, hp: g.player.entity?.hp, strip: document.querySelector('.ui-attract')?.innerText ?? '', goal: !!document.querySelector('.ui-goal'), hint: !!document.querySelector('.ui-hint'), top: g.ui.nav.top?.el.className ?? '', last: window.seen.at(-1), rounds: window.seen.length }))
 /** Lets it run until something holds, in small steps. */
 const until = async (s, test, seconds = 20) => { for (let t = 0; t < seconds; t += 0.25) { const n = await now(s); if (test(n)) return n; await s.run(0.25) } assert.fail(`never came: ${test}\n${JSON.stringify(await now(s))}`) }
 

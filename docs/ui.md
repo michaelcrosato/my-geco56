@@ -1,4 +1,4 @@
-# Interface: title, display, menus, dialogue
+# Interface: display, themes, dialogue, shops
 > A title over the live game, settings, pause and end panels come by themselves. You add `g.hud`, `g.say`, `g.menu`, `g.report`, `g.win`.
 
 ```ts
@@ -9,24 +9,12 @@ g.hud.hint('[jump] twice to glide')                         // a lesson: goes on
 g.win({ stars: 3, stats: { Coins: 40 }, best: { Time: g.time } })   // or g.lose({ text })
 ```
 
-## The title
+## The title, settings, pause
 ```ts
 game({ title: 'Hollowmere: The Last Lamplighter', tagline: 'One night.', look: 'storybook',
   menu: { levels: 12, inOrder: true, options: { difficulty: ['Easy', 'Hard'] }, howto: 'Press [dash] to slip past a blow.' }, play(g, { level }) { } })
 ```
-| menu | |
-|---|---|
-| `levels` | how many, names, or `[{ id, label, facts?, scene?, params? }]` → `params.level`. Stars and records are kept |
-| `modes` | `['Story', 'Endless']` or `[{ id, label, text, icon, scene?, params?, alone? }]` → `params.mode`; `alone`: one person, no lobby, no computers |
-| `options` | your own settings; read `g.option('difficulty')` |
-| `picks` | what each player chooses first: `{ hero: { label, items: [{ id, label, text, model, stats, locked }] } }` → `player.data.hero`. |
-| `items` | your own title buttons: `[{ id: 'coats', label: 'Paint box', icon: 'palette', run: (g) => g.shop({ … }) }]` |
-| `howto` | what it is about, then what is good to know. Moves, goal and finds have cards already; a sentence with `[dash]` goes on that button's card. Own cards: `{ title, icon, text }` |
-| `credits` `words` | extra lines; instead of the built-in ones: `{ play: 'Spielen' }` |
-
-**Cards know the save**: `text`, `note`, `locked` and `facts` may be functions: `locked: (save) => save.gems >= 5 ? false : 'Find 5 gems'`. `best: { Time: 24.6 }` in `g.win` keeps the record and shows it there; `g.best('Time')` reads it.
-
-`players: { max: 4, bots: true }`: Play opens a lobby with seats, faces and your `options`. Behind the title `g.demo` is true; left alone it plays clips: `attract`.
+Levels, modes, a lobby, own buttons, sliders and switches, whole screens of rows, menus all of your own: `./geco docs menus`.
 
 ## Themes
 The look picks one; `theme: 'candy'` another (`clean storybook cinematic comic candy craft neon horror noir western scifi soft pixel tech`); `theme: { base: 'scifi', accent: '#2f8f6b', paper: '#10231f', title: 'bangers' }` makes one your own (`./geco find font`).
@@ -61,4 +49,4 @@ The game waits (`live: true`: it goes on). `items: ['North', 'South']` will do. 
 ## Mind
 - `hint`, `goal`, `warning` may be called on every step, `popup`, `toast` not.
 - `12u` in your CSS grows with the screen.
-- `g.ui.panel(html, { title })`: your HTML; what has `data-f` can be chosen and sends `'pick'`. `theme: { css }` adds rules. `menu: false`: no title.
+- `g.ui.panel(html, { title })`: your HTML; what has `data-f` can be chosen and sends `'pick'`. `theme: { css }` adds rules.

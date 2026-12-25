@@ -38,8 +38,8 @@ export interface PlayersOptions {
 }
 declare module '../game' {
   interface GameConfig {
-    /** What the player can do. Names such as jump, attack, interact, fire, dash need no more than true: { jump: true }, or a list: ['jump', 'attack']. */
-    controls?: ControlsOptions | string[]
+    /** What the player can do. Names such as jump, attack, interact, fire, dash need no more than true: { jump: true }, or a list: ['jump', 'attack']. false: the game reads keys, mouse, fingers and controllers itself, and the engine listens to none of them while no screen of its own is open; open the pause menu with g.pause(). */
+    controls?: ControlsOptions | string[] | false
     /** One player if left out. */
     players?: number | PlayersOptions
   }
@@ -254,7 +254,7 @@ export class Inputs {
   /** @internal writes moments finer than a step into the bytes of a player at this machine */ fine?: (p: Player, v: DataView) => void
   private buffers: Uint8Array[] = []; private wanted: Record<string, any>; private firstId = 0
   constructor(readonly g: Game) {
-    const c = g.config.controls, o: ControlsOptions = this.wanted = Array.isArray(c) ? Object.fromEntries(c.map((n) => [n, true])) : check(c, 'ControlsOptions', 'game({ controls })') ?? {}
+    const c = g.config.controls, o: ControlsOptions = this.wanted = c === false ? { move: false, look: false } : Array.isArray(c) ? Object.fromEntries(c.map((n) => [n, true])) : check(c, 'ControlsOptions', 'game({ controls })') ?? {}
     this.usesPointer = !!o.pointer; this.taps = !!o.tapToWalk; if (this.taps && this.usesPointer) warn('controls: tapToWalk and pointer are both on.', 'With pointer every tap is yours. Leave it out: tapToWalk keeps the stick and walks by tap.'); this.usesMove = !!(o.move ?? !o.pointer); this.level = o.move === 'sideways'; this.usesLook = o.look ?? !o.pointer; this.mayLook = o.look !== false
     for (const k of Object.keys(SETTINGS) as (keyof ControlSettings)[]) Object.defineProperty(this.settings, k, {
       enumerable: true, get: () => g.save.$controls?.[k] ?? (k === 'rumble' ? g.save.$rumble : undefined) ?? SETTINGS[k],
@@ -266,7 +266,7 @@ export class Inputs {
     this.devices = new Devices(g, this)
   }
   private resolve() {
-    const mine: Bindings | undefined = this.g.save.$controls; this.actions = resolveActions(this.wanted, { move: this.usesMove, pointer: this.usesPointer, taps: this.taps }, mine)
+    const mine: Bindings | undefined = this.g.save.$controls; this.actions = resolveActions(this.wanted, { move: this.usesMove, pointer: this.usesPointer, taps: this.taps, free: this.g.config.menu === false }, mine)
     this.actions.forEach((a, i) => this.index.set(a.name, i))
   }
   /** Changes who plays. Usually the lobby does this. */
@@ -290,9 +290,12 @@ export class Inputs {
   /**
    * Opens a menu for every kind of device. Until you call the function it gives back, the game gets no input and the mouse is free, and fn hears
    * 'up' 'down' 'left' 'right' 'ok' 'back' 'start' 'prev' 'next' 'alt' from keys and controllers, with the player and the device. Mouse and touch use the page as usual.
-   * With inside, the buttons in that element are chosen and pressed for you, and fn only hears the rest. With player, only that player is in the menu.
+   * With inside, the buttons in that element are chosen and pressed for you, and fn only hears the rest; g.ui.nav.over does the same and more. With player, only that player is in the menu.
    */
-  menu(fn: MenuFn | null, o: InputMenuOptions = {}): () => void { return this.devices.menus.add({ fn: fn ?? undefined, ...check(o, 'InputMenuOptions', 'g.inputs.menu') }) }
+  menu(fn: MenuFn | null, o: InputMenuOptions = {}): () => void {
+    const { inside, player } = check(o, 'InputMenuOptions', 'g.inputs.menu'), hear: MenuFn = fn ?? (() => { /* it only keeps the controls */ })
+    return inside ? this.g.ui.nav.rest(inside, player, (key, p, id, again) => hear(key, p, this.devices.controller(id), again)) : this.devices.menus.add({ fn: hear, player })
+  }
   /** For a lobby: calls fn when someone presses a button on a device nobody has claimed, with { id, kind, name }. One person has the whole keyboard; J lets a second one in on its other half. Give them a place with join(device). Returns a function that stops it. */
   joining(fn: (device: Controller) => void) { return this.devices.joining(fn) }
   /** Gives a device to a player: the one you name, or the first without one of their own, or a new one. Undefined when everyone has a place already. */

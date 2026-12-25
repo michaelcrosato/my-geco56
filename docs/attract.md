@@ -51,7 +51,7 @@ The same calls work in scripts and tests (`./geco docs testing`).
 - `g.attract.now` is its name, or `''`. Leave out what only a player needs: `if (!g.attract.now) await intro()`.
 - Any key, button, finger or movement of the mouse ends it, and does nothing else.
 
-The scene *behind* the title is something else: there `g.demo` is true (`./geco docs ui`).
+The scene *behind* the title is something else: there `g.demo` is true (`./geco docs menus`).
 
 ## Looking at it, filming it
 ```
