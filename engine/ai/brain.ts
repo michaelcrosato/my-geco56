@@ -7,6 +7,9 @@ import { angleTo, clamp, dampAngle, toVec, yawOf, type Place } from '../core/mat
 import type { Ai } from './ai'
 import { armsLength } from './space'
 import { Senses, type Alert } from './sense'
+import type { Alarm } from './alarm'
+import { minds } from './moth'
+import { takes, type Stop, type StopOptions } from './watch'
 import { act, gaze, knock, level, lunge, radiusOf, wear } from './body'
 import { attackOf, isShot, perform, type Attack, type AttackOptions } from './attacks'
 import type { Telegraph, TelegraphOptions } from '../fx/decals'
@@ -64,8 +67,8 @@ export interface BrainOptions {
   home?: Place
   /** Metres it may stray from home before it gives up a chase. Default no limit. */
   leash?: number
-  /** Its round while it is calm. */
-  patrol?: Place[]
+  /** Its round while it is calm: places, or { at, wait: 3, look: [x, z] } for a stop of its own. */
+  patrol?: (Place | StopOptions)[]
   /** Metres it strolls about while it is calm. 0 stands still. */
   roam?: number
   /** Seconds it takes to be sure of somebody at middle distance. Raise it for sneaking games. Default 0.35. */
@@ -80,6 +83,16 @@ export interface BrainOptions {
   cone?: boolean
   /** Shows ? over its head when it grows suspicious and ! when it has seen somebody. */
   signs?: boolean
+  /** Light and shadow matter to its eyes: it sees people in the sun or under a lamp from further away than those in the dark, crouching and standing still help, running does not, and floors and rain change how far steps are heard. Numbers: docs stealth. Default false; g.guard switches it on. */
+  shadows?: boolean
+  /** What light does to it. 'seek': flares, fires and lamps draw it, whoever carries a torch is hunted. 'flee': it keeps to the dark, runs from a beam and stops at the edge of lit ground. 'freeze': it cannot move while light falls on it, and moonlight is not enough. */
+  light?: 'seek' | 'flee' | 'freeze'
+  /** Shares an alarm (g.alarm) with all who do: one calls, the nearest three come, then they search, then they are careful for a while. A name makes another alarm. Default false; g.guard: true. */
+  alarm?: boolean | string
+  /** What [interact] does to it from behind while it has noticed nothing: 'sleep' or 'kill'. Default false; g.guard: 'sleep'. */
+  takedown?: 'sleep' | 'kill' | false
+  /** Seconds it lies there after a takedown, unless another guard wakes it. Default 45. */
+  sleeps?: number
   /** Metres at which its shout brings others of its team. Default 12, 0 keeps quiet. */
   calls?: number
   /** Jumps over gaps up to this wide, in metres. true is 3. */
@@ -116,7 +129,7 @@ export interface BrainOptions {
   tick?: (b: Brain, dt: number) => void
 }
 /** Settings of a behaviour after defaults. */
-export type Full = Required<Pick<BrainOptions, 'sight' | 'fov' | 'hearing' | 'range' | 'cooldown' | 'damage' | 'push' | 'aggression' | 'windup' | 'notice' | 'memory' | 'calls' | 'roam'>> & BrainOptions
+export type Full = Required<Pick<BrainOptions, 'sight' | 'fov' | 'hearing' | 'range' | 'cooldown' | 'damage' | 'push' | 'aggression' | 'windup' | 'notice' | 'memory' | 'calls' | 'roam'>> & Omit<BrainOptions, 'patrol'> & { patrol?: Place[] }
 export interface KindDef { about: string; set: Partial<BrainOptions>; start?: string; /** Harms nobody by itself. */ peaceful?: boolean; /** Keeps the way it was made to look. */ keeps?: boolean; states: Record<string, BrainState>; init?: (b: Brain) => void }
 
 const BEASTS = /^real_(gaunt|screamer|crawler|hound|husk|frozen|drowned|brute|wraith|mannequin|waif|stilt|pall|yoke)|zombie/
@@ -135,6 +148,8 @@ export class Brain {
   /** @internal */ act: { until: number; hit: number; done: boolean; run: () => void } | null = null
   /** @internal */ ringAngle = 0; ringSince = -1; seen = false
   /** The marked attacks it has. */ private arts: ReturnType<typeof attackOf>[]; private next = -1; private lastArt = -1
+  /** The alarm it shares. */ alarm?: Alarm; /** @internal its round */ stops: Stop[] = []; /** @internal made by g.guard: it minds doors, bodies and lamps */ keen = false
+  /** Seconds it will still lie asleep; 0 is awake. */ asleep = 0; private zed?: { stop(seconds?: number): void }
   /** @internal the attack under way: marks and waits end with it */ run: { marks: Telegraph[]; at: number } | null = null
   constructor(readonly ai: Ai, readonly e: Entity, readonly o: Full, private states: Record<string, BrainState>, readonly def: KindDef) {
     const g = this.g = ai.g; this.kind = o.kind ?? 'custom'; this.skill = clamp(o.skill ?? ai.skill); toVec(o.home ?? e, this.home, (x, z) => g.groundAt(x, z)); this.homeYaw = e.yaw
@@ -237,34 +252,54 @@ export class Brain {
   done() { this.ai.release(this) }
   /** Runs something later, unless the brain dies first. */ after(seconds: number, fn: () => void) { this.g.after(seconds, () => { if (this.on) fn() }) }
   /** Cannot act for some seconds. */ daze(seconds: number) { this.dazed = Math.max(this.dazed, seconds) }
+  /** Puts it to sleep: it lies there, sees and hears nothing, until the time is over, somebody hurts it or another guard wakes it. For darts and gas of your own: g.shoot({ damage: 0, hit: (e) => e?.brain?.sleep(40) }). */
+  sleep(seconds = 45) {
+    const e = this.e as any; if (!this.on || !e.alive || this.asleep > 0) { this.asleep = Math.max(this.asleep, this.asleep > 0 ? seconds : 0); return }
+    this.cancel(); this.act = null; this.done(); this.senses.set('calm'); this.asleep = seconds; this.mem.mate = this.mem.nook = this.mem.odd = undefined; e._legs?.stop(); e.vel.x = e.vel.z = 0; if (e.move) e.move({ x: 0, z: 0 }); if ('rooted' in e) e.rooted = Math.max(e.rooted, seconds)
+    if (e.charge) act(e, 'sleep'); else if (e.can?.('knockdown')) e.play('knockdown', { hold: true, fade: 0.1 }); else if (e.can?.('die')) e.play('die', { hold: true, fade: 0.1 }); gaze(e); this.g.after(1, () => { if (this.asleep > 0) this.zed = this.g.fx?.('sleep', e) }); this.ai.watch.add('body', e, e.pos); e.emit('sleep', seconds)
+  }
+  /** Wakes it. by: who does. */
+  wake(by?: Entity) {
+    const e = this.e as any; if (!(this.asleep > 0)) return; this.asleep = 0; this.zed?.stop(0.3); this.zed = undefined; this.ai.watch.drop(e); if (!e.alive) return
+    if ('rooted' in e) e.rooted = 1.1; if (e.charge) e.stop?.('sleep'); else { e.stop?.(0.15); if (e.can?.('get_up')) e.play('get_up', { seconds: 1.2, fade: 0.1 }) } this.daze(1.2); this.alarm?.warn(e.pos); this.senses.wonder('body', this.last.copy(e.pos).addScaledVector(e.forward, 4)); e.emit('wake', by)
+  }
+  /** Takes it down from behind, as [interact] does. False when it knows that somebody is there or they do not stand behind it: then it turns round. */
+  takedown(who: Entity): boolean { return takes(this, who) }
 
   // ---- inside ----
   private mood(now: Alert) {
     const e = this.e, o = this.o, T = this.target; this.look = wear(e, now, !!this.def.peaceful, this.look); gaze(e, now === 'calm' ? undefined : T && now === 'alert' ? T : this.last); e.emit('alert', now); if (o.onAlert) guard(`${e.label} onAlert`, () => o.onAlert!(now, this))
-    if (now === 'alert') { this.cool('attack', (0.75 - 0.5 * this.skill) * (this.watched ? 1 : 1.5)); if (T) { e.emit('see', T); if (o.onSee) guard(`${e.label} onSee`, () => o.onSee!(T, this)) } if (o.calls && T) this.ai.shout(this, T, o.calls) }
+    if (now === 'alert') { this.cool('attack', (0.75 - 0.5 * this.skill) * (this.watched ? 1 : 1.5)); if (T) { e.emit('see', T); if (o.onSee) guard(`${e.label} onSee`, () => o.onSee!(T, this)) } if (T) { if (this.alarm) this.call(T); else if (o.calls) this.ai.shout(this, T, o.calls) } }
     if (now === 'lost') { e.emit('lose', T); if (o.onLose) guard(`${e.label} onLose`, () => o.onLose!(T, this)) }
+  }
+  /** It tells the others, which takes a moment: whoever takes it down before that has silenced it. */
+  private call(T: Entity) {
+    const A = this.alarm!; if (A.level === 'alert') { A.raise(T.pos, T); return } if (!(this.e as any).gun) this.play('point', { upper: 0.9, seconds: 0.8 })
+    this.after(A.level === 'calm' ? 0.9 : 0.4, () => { if (this.level === 'alert' && !(this.asleep > 0) && this.able && T.alive) { A.raise(this.last, T); if (this.o.calls) this.ai.shout(this, T, this.o.calls) } })
   }
   private look?: string; private arms?: any
   private hurt(i: any) {
-    if (!this.on) return; const by = i.from as Entity | undefined; if (by && (by as any).player && this.led) this.senses.shut = !this.ai.pace.roused(this); this.dazed = Math.max(this.dazed, i.soft ? 0 : Math.min(0.35, 0.1 + i.amount / Math.max(1, this.e.maxHp)) * (this.kind === 'boss' ? 0 : 1)); this.mem.hurtAt = this.g.time
+    if (!this.on) return; if (this.asleep > 0 && !i.soft) this.wake(i.from); const by = i.from as Entity | undefined; if (by && (by as any).player && this.led) this.senses.shut = !this.ai.pace.roused(this); this.dazed = Math.max(this.dazed, i.soft ? 0 : Math.min(0.35, 0.1 + i.amount / Math.max(1, this.e.maxHp)) * (this.kind === 'boss' ? 0 : 1)); this.mem.hurtAt = this.g.time
     if (!i.soft && this.kind !== 'boss' && i.amount >= (this.o.poise ?? 0.25) * this.e.maxHp && this.e.hp > 0) {
       if (this.run) { this.cancel(); this.daze(0.45) } else if (this.act && !this.act.done) { this.act = null; const T = (this.e as any)._fightT; if (T) T.broke++; if ((this.e as any).rooted !== undefined) (this.e as any).rooted = 0.45; this.daze(0.5); this.cool('attack', 0.7) } // the blow it was drawing back for does not come
     }
-    if (by?.alive && by !== this.e && by.maxHp + (this.hostile(by) ? 1 : 0) > 0 && !(by.team && by.team === this.e.team)) { if (!this.sees || this.e.dist(by) < this.dist) this.senses.tell(by) } else if (this.level === 'calm' && i.dir) { this.last.copy(this.e.pos).addScaledVector(i.dir, -8); this.senses.set('suspicious') }
+    if (by?.alive && by !== this.e && by.maxHp + (this.hostile(by) ? 1 : 0) > 0 && !(by.team && by.team === this.e.team)) { if (!this.sees || this.e.dist(by) < this.dist) this.senses.tell(by, true, 'blow') } else if (this.level === 'calm' && i.dir) { this.last.copy(this.e.pos).addScaledVector(i.dir, -8); this.senses.set('suspicious') }
   }
   /** @internal */ tick(dt: number) {
     const e = this.e; if (!this.on || !e.alive || e.parent) return
+    if (this.asleep > 0) { this.asleep -= dt; if (this.asleep <= 0) { this.asleep = 1e-3; this.wake() } return } if (this.alarm) this.senses.wary = this.alarm.wary
     const led = this.led; this.senses.shut = led && !this.ai.pace.awake(this) || this.g.time < this.ai.truce; this.senses.tick(dt); if (this.dazed > 0) this.dazed -= dt; this.t += dt; if ((this.g.clock.tick + e.id) % 40 === 0) this.look = wear(e, this.level, !!this.def.peaceful, this.look)
     if ((e as any).gun) this.arms = level(e, this.level === 'alert' && !this.def.peaceful || !!this.act, this.arms)
     if (this.act) { const a = this.act; if (!a.done && this.g.time >= a.hit) { a.done = true; guard(`${e.label} attack`, a.run) } if (this.g.time >= a.until) this.act = null }
     if (this.waits.length) { const due = this.waits.filter((w) => w.at <= this.g.time + 1e-9); if (due.length) { this.waits = this.waits.filter((w) => !due.includes(w)); for (const w of due) w.go() } }
     if (this.arts.length && this.kind !== 'boss' && !this.act && this.level === 'alert' && this.target && (this.next < 0 || (this.g.clock.tick + e.id) % 90 === 0)) this.choose()
     if (this.o.tick) guard(`${e.label} brain`, () => this.o.tick!(this, dt)); if (!this.on) return
+    if (this.o.light && !(this.dazed > 0) && minds(this, dt)) return
     if (led && this.ai.pace.steer(this, dt)) return
     const s = this.states[this.state], fn = typeof s === 'function' ? s : s?.tick; if (!fn) return
     let to: unknown; try { to = fn(this, dt) } catch (x) { guard(`state "${this.state}" of ${e.label}`, () => { throw x }) } if (typeof to === 'string' && to !== this.state && this.on) this.go(to)
   }
   /** Stops thinking for good. The entity stays. */
-  end() { if (!this.on) return; if (this.run) this.cancel(); this.on = false; this.waits = []; this.ai.drop(this); if (this.e.alive) { this.e._legs?.stop(); gaze(this.e); wear(this.e, 'calm', true, this.look) } }
+  end() { if (!this.on) return; if (this.run) this.cancel(); this.zed?.stop(0.3); this.on = false; this.waits = []; this.ai.drop(this); if (this.e.alive) { this.e._legs?.stop(); gaze(this.e); wear(this.e, 'calm', true, this.look) } }
 }
 const _v = new Vector3()

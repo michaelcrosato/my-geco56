@@ -1,18 +1,18 @@
 // Pictures of what the minds know: what they see and feel, for players, and the map, ways and views, for debugging.
-import { BufferGeometry, CapsuleGeometry, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Mesh, MeshBasicMaterial, ShaderMaterial, SphereGeometry, TorusGeometry, Vector3 } from 'three'
+import { BufferGeometry, CapsuleGeometry, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Mesh, MeshBasicMaterial, SphereGeometry, TorusGeometry, Vector3 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Game } from '../game'
 import type { Entity } from '../core/entity'
 import { check } from '../core/errors'
-import { toColor, type Tint } from '../core/math'
+import { Shader } from '../gpu/shader'
 import type { Ai } from './ai'
 import type { Brain } from './brain'
-import type { Alert } from './sense'
+import { byLight, type Alert } from './sense'
 import type { Rect } from './nav'
 import { N } from './solids'
 
 const SLICES = 48, STEPS = 6, TINT: Record<Alert, Color> = { calm: new Color('#e8f4ff'), suspicious: new Color('#ffc62e'), alert: new Color('#ff3b26'), lost: new Color('#b78cff') }
-/** What a brain sees, laid on the ground: cut off where walls stand in the way, and filling up while it grows sure of somebody. */
+/** What a brain sees, laid on the ground: cut off where walls stand in the way, and filling up while it grows sure of somebody. Of those who see by light the inner part is what they see in the dark as well. */
 export class Cones {
   private of = new Map<Brain, { mesh: Mesh; far: Float32Array; at: number }>()
   constructor(readonly ai: Ai) {}
@@ -21,41 +21,47 @@ export class Cones {
     for (const b of this.ai.brains) {
       if (!b.o.cone || !b.e.alive) continue
       let q = this.of.get(b); if (!q) { this.of.set(b, q = { mesh: this.make(), far: new Float32Array(SLICES + 1).fill(b.o.sight), at: b.e.id % 4 }); g.render.pipeline.late.add(q.mesh) }
-      const e = b.e, o = e._ob, foot = o.position.y - (e._legs?.foot ?? 0), eye = foot + 1.1, x0 = o.position.x, z0 = o.position.z, half = Math.min(Math.PI, b.o.fov / 2), S = b.o.sight, d = o.getWorldDirection(_w), yaw = Math.atan2(d.x, d.z)
+      const e = b.e, o = e._ob, foot = o.position.y - (e._legs?.foot ?? 0), eye = foot + 1.1, x0 = o.position.x, z0 = o.position.z, half = Math.min(Math.PI, b.o.fov / 2), S = b.o.sight, d = o.getWorldDirection(_w), yaw = Math.atan2(d.x, d.z) + b.senses.turned
       // A few lines of sight each frame, so that many watchers stay cheap. Never while the world is changing under the rules' feet.
       if (!g.physics.dirty) for (let n = 0; n < 12; n++) { const i = q.at = (q.at + 1) % (SLICES + 1), a = yaw - half + i / SLICES * half * 2, h = g.physics.ray([x0, eye, z0], { x: Math.sin(a), y: 0, z: Math.cos(a) }, { max: S, ignore: e, tag: '\u0000none' }), f = h ? h.dist : S; q.far[i] = f }
       const p = q.mesh.geometry.attributes.position as Float32BufferAttribute, uv = q.mesh.geometry.attributes.uv as Float32BufferAttribute, T = g.terrainHeight; let n = 0
       for (let i = 0; i <= SLICES; i++) { const a = yaw - half + i / SLICES * half * 2, x = Math.sin(a), z = Math.cos(a), f = q.far[i]; for (let k = 0; k <= STEPS; k++) { const r = f * k / STEPS, X = x0 + x * r, Z = z0 + z * r; uv.setXY(n, r / S, i / SLICES); p.setXYZ(n++, X, (T ? T(X, Z) : foot) + 0.06, Z) } }
-      p.needsUpdate = uv.needsUpdate = true; const u = (q.mesh.material as ShaderMaterial).uniforms; u.uColor.value.lerp(TINT[b.level], 1 - Math.exp(-9 * dt)); u.uSure.value = b.level === 'alert' ? 0 : Math.max(0, b.senses.sure); u.uAll.value = b.level === 'alert' ? 0.75 : 1; q.mesh.visible = e.visible
+      p.needsUpdate = uv.needsUpdate = true; const u = (q.mesh.material as Shader).uniforms; u.uNear.value = b.o.shadows ? byLight(0.05) : 0; u.uColor.value.lerp(TINT[b.level], 1 - Math.exp(-9 * dt)); u.uSure.value = b.level === 'alert' ? 0 : Math.max(0, b.senses.sure); u.uAll.value = b.level === 'alert' ? 0.75 : 1; q.mesh.visible = e.visible && !(b.asleep > 0)
     }
   }
   private make() {
     const geo = new BufferGeometry(), n = (SLICES + 1) * (STEPS + 1), idx: number[] = []; geo.setAttribute('position', new Float32BufferAttribute(new Float32Array(n * 3), 3)); geo.setAttribute('uv', new Float32BufferAttribute(new Float32Array(n * 2), 2))
     for (let i = 0; i < SLICES; i++) for (let k = 0; k < STEPS; k++) { const a = i * (STEPS + 1) + k, b = a + STEPS + 1; idx.push(a, a + 1, b, a + 1, b + 1, b) } geo.setIndex(idx)
-    const m = new Mesh(geo, new ShaderMaterial({ transparent: true, depthWrite: false, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, uniforms: { uColor: { value: TINT.calm.clone() }, uSure: { value: 0 }, uAll: { value: 1 } },
-      vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }',
-      fragmentShader: /* glsl */`varying vec2 vUv; uniform vec3 uColor; uniform float uSure, uAll;
-        void main() { float r = vUv.x, s = min( vUv.y, 1.0 - vUv.y ) * r, side = 1.0 - smoothstep( 0.0, 0.012, s ), rim = smoothstep( 0.975, 0.995, r ), fill = ( 0.26 - 0.17 * r ), sure = ( 1.0 - smoothstep( uSure - 0.01, uSure + 0.01, r ) ) * step( 0.01, uSure );
-          float a = ( fill + 0.3 * side * ( 1.0 - r * 0.6 ) + 0.28 * rim + 0.24 * sure ) * smoothstep( 0.02, 0.06, r ) * uAll; gl_FragColor = vec4( mix( uColor, vec3( 1.0, 0.62, 0.1 ), sure * 0.6 ) * 1.25, a ); }` }))
+    const m = new Mesh(geo, new Shader({ name: 'sight', transparent: true, depthWrite: false, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, uniforms: { uColor: { value: TINT.calm.clone() }, uSure: { value: 0 }, uAll: { value: 1 }, uNear: { value: 0 } }, code: /* wgsl */`
+#include globals
+struct In { position: vec3f, uv: vec2f }
+struct Vary { q: vec2f }
+@vertex fn corner(in: In) -> Vary { var v: Vary; v.q = in.uv; v.clip = g.viewProj * vec4f(in.position, 1); return v; }
+@fragment fn paint(v: Vary) -> @location(0) vec4f {
+  let r = v.q.x; let s = min(v.q.y, 1.0 - v.q.y) * r; let side = 1.0 - smoothstep(0.0, 0.012, s); let rim = smoothstep(0.975, 0.995, r); let sure = (1.0 - smoothstep(m.uSure - 0.01, m.uSure + 0.01, r)) * step(0.01, m.uSure);
+  let far = smoothstep(m.uNear - 0.006, m.uNear + 0.006, r) * step(0.01, m.uNear); let fill = (0.26 - 0.17 * r) * (1.0 - 0.45 * far); let edge = (1.0 - smoothstep(0.0, 0.008, abs(r - m.uNear))) * step(0.01, m.uNear);
+  let a = (fill + 0.3 * side * (1.0 - r * 0.6) + 0.28 * rim + 0.24 * sure + 0.12 * edge) * smoothstep(0.02, 0.06, r) * m.uAll; return vec4f(mix(m.uColor, vec3f(1.0, 0.62, 0.1), sure * 0.6) * 1.25, a);
+}` }))
     m.frustumCulled = false; m.renderOrder = 3; m.name = 'sight'; return m
   }
   clear() { for (const q of this.of.values()) { q.mesh.removeFromParent(); q.mesh.geometry.dispose() } this.of.clear() }
 }
 const _w = new Vector3()
 
-/** A question mark while somebody wonders, an exclamation mark when they have seen you. */
+/** A question mark while somebody wonders, an exclamation mark when they have seen you. Over those who see by light it shows how sure they are: it comes small and pale, grows, and turns red. */
 export class Signs {
-  private of = new Map<Brain, { mesh: Mesh; level: Alert; at: number }>(); private geo?: { ask: BufferGeometry; cry: BufferGeometry }
+  private of = new Map<Brain, { mesh: Mesh; level: Alert | 'dawns'; at: number }>(); private geo?: { ask: BufferGeometry; cry: BufferGeometry }
   constructor(readonly ai: Ai) {}
   frame(dt: number) {
     const g = this.ai.g, cam = g.camera.three; for (const [b, q] of this.of) if (!b.on || !b.o.signs) { q.mesh.removeFromParent(); this.of.delete(b) }
     for (const b of this.ai.brains) {
       if (!b.o.signs || !b.e.alive) continue
       let q = this.of.get(b); if (!q) { const m = new Mesh(undefined, new MeshBasicMaterial({ fog: false })); m.name = 'sign'; m.visible = false; g.scene.add(m); this.of.set(b, q = { mesh: m, level: 'calm', at: 0 }) } if (!q.mesh.parent) g.scene.add(q.mesh)
-      if (b.level !== q.level) { q.level = b.level; q.at = 0; const G = this.geo ??= glyphs(); q.mesh.geometry = b.level === 'alert' ? G.cry : G.ask; (q.mesh.material as MeshBasicMaterial).color.copy(TINT[b.level]).multiplyScalar(1.5) }
-      q.at += dt; const on = q.level !== 'calm' && !(q.level === 'alert' && q.at > 1.5) && b.e.visible; q.mesh.visible = on; if (!on) continue
+      const sure = b.o.shadows ? Math.max(0, b.senses.sure) : 0, now = b.level === 'calm' && sure > 0.05 ? 'dawns' : b.level, tint = (q.mesh.material as MeshBasicMaterial).color
+      if (now !== q.level) { const goes = q.level === 'dawns' && now === 'suspicious'; q.level = now; if (!goes) q.at = 0; const G = this.geo ??= glyphs(); q.mesh.geometry = now === 'alert' ? G.cry : G.ask; tint.copy(TINT[now === 'dawns' ? 'calm' : now]).multiplyScalar(1.5) }
+      q.at += dt; const on = q.level !== 'calm' && !(q.level === 'alert' && q.at > 1.5) && b.e.visible && !(b.asleep > 0); q.mesh.visible = on; if (!on) continue; if (b.o.shadows && now !== 'alert' && now !== 'lost') tint.copy(TINT.calm).lerp(TINT.suspicious, Math.min(1, sure * 3)).lerp(TINT.alert, Math.max(0, sure - 0.4) * 1.4).multiplyScalar(1.5)
       const o = b.e._ob, top = (b.e._legs ? b.e._legs.h - b.e._legs.foot : (b.e as any).height ?? 1.7) + 0.42, t = Math.min(1, q.at * 5.5), pop = t < 1 ? 1 + 2.7 * (t - 1) ** 3 + 1.7 * (t - 1) ** 2 : 1, gone = q.level === 'alert' ? Math.min(1, (1.5 - q.at) * 7) : 1
-      q.mesh.position.set(o.position.x, o.position.y + top + Math.sin(q.at * 3) * 0.03, o.position.z); q.mesh.scale.setScalar(Math.max(0.001, pop * gone) * Math.max(0.85, q.mesh.position.distanceTo(cam.position) / 17)); q.mesh.quaternion.copy(cam.quaternion)
+      q.mesh.position.set(o.position.x, o.position.y + top + Math.sin(q.at * 3) * 0.03, o.position.z); q.mesh.scale.setScalar(Math.max(0.001, pop * gone) * (now === 'dawns' ? 0.45 + 1.6 * Math.min(0.3, sure) : 1) * Math.max(0.85, q.mesh.position.distanceTo(cam.position) / 17)); q.mesh.quaternion.copy(cam.quaternion)
     }
   }
   clear() { for (const q of this.of.values()) q.mesh.removeFromParent(); this.of.clear() }

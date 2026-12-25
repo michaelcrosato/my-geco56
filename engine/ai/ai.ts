@@ -7,7 +7,9 @@ import { check, fail, guard, suggest, warn } from '../core/errors'
 import { angleTo, toVec, yawOf, type Place, type Tint } from '../core/math'
 import { Nav, type NavPathOptions } from './nav'
 import { Crowd, giveLegs, Legs } from './legs'
-import { noise } from './sense'
+import { noise, openness, type Notice } from './sense'
+import { Alarm } from './alarm'
+import { open, stopsOf, WATCH, Watch } from './watch'
 import { Brain, type BrainKind, type BrainOptions, type BrainState, type Full, type KindDef } from './brain'
 import { KINDS as FEET } from './kinds'
 import { Ring, shoot, strike } from './fight'
@@ -24,7 +26,10 @@ export { Legs, Trip } from './legs'
 export type { ChaseOptions, CircleOptions, FleeOptions, GoOptions, PatrolOptions, WanderOptions } from './legs'
 export { Brain } from './brain'
 export type { BossAttack, BossPhaseOptions, BrainKind, BrainOptions, BrainState } from './brain'
-export type { Alert, Senses } from './sense'
+export type { Alert, Notice, Senses } from './sense'
+export { Alarm } from './alarm'
+export type { AlarmLevel } from './alarm'
+export type { StopOptions } from './watch'
 export type { AttackKind, AttackOptions } from './attacks'
 import type { Telegraph } from '../fx/decals'
 export type { NavShowOptions } from './show'
@@ -43,6 +48,12 @@ export class Ai {
   /** @internal every mark on the ground that has not landed yet */ readonly dangers: Telegraph[] = []; /** @internal waves and spawners at work */ readonly coming: object[] = []
   private rings = new Map<Entity, Ring>(); private lists = new Map<string, { at: number; list: Entity[] }>(); private level?: number
   constructor(readonly g: Game) { this.nav = new Nav(g); this.crowd = new Crowd(g, this.nav); giveLegs((e) => this.legs(e)); this.cones = new Cones(this); this.signs = new Signs(this); this.show = new Show(this); this.nav.show = (v = true) => this.show.set(v); installWaves(g, this); this.bots = installBots(g, this) }
+  /** @internal what guards may stumble on */ readonly watch = new Watch(this); /** @internal */ readonly alarms = new Map<string, Alarm>()
+  /** @internal */ alarm(name = ''): Alarm { let a = this.alarms.get(name); if (!a) this.alarms.set(name, a = new Alarm(this.g, name)); return a }
+  private eyes = new Map<Entity, { now: number; next: number; by?: Entity; then?: Entity }>()
+  /** @internal One of them sees somebody that well. Everybody looks once in six steps; the best of them counts. */
+  seen(t: Entity, view: number, by: Entity) { let s = this.eyes.get(t); if (!s) this.eyes.set(t, s = { now: 0, next: 0 }); if (view > s.next) { s.next = view; s.then = by } }
+  /** @internal */ seenBy(t: Entity) { return this.eyes.get(t) }
   legs(e: Entity): Legs { return e._legs ?? new Legs(this.g, this.nav, this.crowd, e) }
 
   /** How good computer opponents are, 0..1. From the player's difficulty option, else 0.5. Set it to change them all; new brains use it. */
@@ -84,8 +95,8 @@ export class Ai {
   mark(at: Place, r: number, seconds: number, color?: Tint): Telegraph { return this.g.telegraph({ at, size: r, seconds, ...(color === undefined ? {} : { color }) }) }
   /** How many may attack the same target at once. Default by skill, 1 to 3. */ most?: number
   /** @internal */ frame(dt: number) { this.cones.frame(dt); this.signs.frame(dt); this.show.frame() }
-  noise(at: Place, loud: number, by?: Entity) { if (loud >= 24 && (by as any)?.player && !(by as any).player.bot) this.pace.stir(3); return noise(this.g, this.brains, at, loud, by) }
-  /** @internal */ drop(b: Brain) { const i = this.brains.indexOf(b); if (i >= 0) this.brains.splice(i, 1); this.release(b) }
+  noise(at: Place, loud: number, by?: Entity, what: Notice = 'noise', only?: (b: Brain) => boolean) { if (loud >= 24 && (by as any)?.player && !(by as any).player.bot) this.pace.stir(3); return noise(this.g, only ? this.brains.filter(only) : this.brains, at, loud, by, what) }
+  /** @internal */ drop(b: Brain) { const i = this.brains.indexOf(b); if (i >= 0) this.brains.splice(i, 1); this.release(b); const l = b.alarm?.guards, k = l?.indexOf(b) ?? -1; if (k >= 0) l!.splice(k, 1) }
 
   /** Gives an entity a mind. */
   brain(e: Entity, what: BrainKind | BrainOptions | ((b: Brain, dt: number) => unknown), more?: BrainOptions): Brain {
@@ -96,20 +107,27 @@ export class Ai {
     if (!o.kind && !o.states && o.attacks) o = { ...o, kind: 'melee' } // who has attacks fights
     if (!o.kind && !o.states) fail('g.brain() was not told how to behave.', `Pass one of: ${Object.keys(KINDS).join(', ')}, or { states: { … } }, or a function that runs on every step.`)
     const def = KINDS[o.kind ?? 'custom'] ?? FEET.custom, full = { ...BASE, ...def.set } as Full; for (const k in o) if ((o as any)[k] !== undefined) (full as any)[k] = (o as any)[k]
+    const stops = o.patrol ? stopsOf(this.g, o.patrol) : []; if (stops.length) full.patrol = stops.map((s) => s.at); if (o.light === 'seek') { full.shadows = o.shadows ?? true; full.memory = o.memory ?? 2.5 }
     if (e.brain) e.brain.end(); const L = wheels && (o.leader ?? (o.kind === 'wingman' ? this.g.players.find((p) => p.entity?.alive)?.entity : undefined)); if (L && !e.team) e.team = L.team ??= 'us'; if (!def.peaceful) e.team ??= 'enemy'
     const legs = o.kind === 'turret' || wheels ? undefined : this.legs(e)
     if (legs) { if (full.speed) { if (legs.walker) setRun(e, full.speed); legs.speed = full.speed; legs.walkSpeed = full.speed * 0.45 } if (full.jump) { const n = full.jump === true ? 3 : full.jump; legs.can = { ...legs.can, jump: n } } if (full.fly) legs.fly = full.fly; if (full.swim) { legs.dive = full.swim === true ? 0.4 : full.swim; if (!(this.g as any).water?.height) warn(`${e.label} was told to swim, but there is no water.`, 'Make some first: g.water({ level: 0 }).') } if (legs.floating) wings(e, legs.dive > 0) }
     // Everything faces +Z until told otherwise. Somebody who is here to fight should not start with their back to the player.
     if (!def.peaceful && !def.keeps && e.yaw === 0 && !o.patrol) { const p = this.g.players.map((q) => q.entity).filter((x): x is Entity => !!x && x.alive && x !== e).sort((x, y) => x.dist(e) - y.dist(e))[0]; if (p && !wheels) e.face(p) }
     const states: Record<string, BrainState> = { ...(o.kind && !wheels ? FEET.custom.states : {}), ...def.states, ...o.states }, b = new Brain(this, e, full, states, def), start = o.start ?? (o.kind ? def.start ?? 'idle' : Object.keys(o.states!)[0])
-    b.asked = o; b.arena = this.sending; e.brain = b; this.brains.push(b); def.init?.(b); if (!states[start]) fail(`g.brain(): start is "${start}", but there is no such state.`, suggest(start, Object.keys(states))); b.go(start); return b
+    b.asked = o; b.stops = stops; if (o.alarm) { b.alarm = this.alarm(o.alarm === true ? '' : o.alarm); b.alarm.guards.push(b) } b.arena = this.sending; e.brain = b; this.brains.push(b); def.init?.(b); if (!states[start]) fail(`g.brain(): start is "${start}", but there is no such state.`, suggest(start, Object.keys(states))); b.go(start); return b
+  }
+  /** Makes a guard who is there to be crept past. */
+  guard(e: Entity, o: BrainOptions = {}): Brain {
+    const b = this.brain(e, { kind: 'guard', shadows: true, signs: true, alarm: true, notice: 1, takedown: 'sleep', ...o, states: { ...WATCH, ...o.states } }), { g } = this; b.keen = true
+    if (b.o.takedown && g.use && g.inputs?.index?.has('interact')) g.use(e, { label: 'Take down', r: 1.7, prefer: 2, when: (w) => open(b, w), run: (w) => { b.takedown(w) } }); return b
   }
   /** @internal until then nobody notices anybody */ truce = -1
   /** @internal somebody came back to life: who hunts whom is asked anew, after some seconds in which nobody notices anybody */ calm(seconds: number) { this.lists.clear(); this.truce = this.g.time + seconds }
   /** @internal */ taps?: Taps
   /** @internal */ tick(dt: number) {
     this.nav.tick(); this.taps?.before(); const g = this.g, L = this.crowd.legs, D = this.dangers; for (let i = D.length - 1; i >= 0; i--) if (D[i].cancelled || g.time >= D[i].until + D[i]._stay) D.splice(i, 1)
-    this.bots.tick(dt); this.pace.tick(dt); for (const b of [...this.brains]) b.tick(dt)
+    if (g.clock.tick % 6 === 0) for (const [t, s] of this.eyes) { if (!t.alive) { this.eyes.delete(t); continue } s.now = s.next; s.by = s.then; s.next = 0; s.then = undefined }
+    this.bots.tick(dt); this.pace.tick(dt); this.watch.tick(); for (const a of this.alarms.values()) a.tick(dt); for (const b of [...this.brains]) b.tick(dt)
     if (g.clock.tick % 60 === 0) { for (let i = L.length - 1; i >= 0; i--) if (!g.entities.includes(L[i].e)) { L[i].end(); L.splice(i, 1) } for (const t of [...this.rings.keys()]) if (!t.alive) this.rings.delete(t) }
     if (!L.length) { this.taps?.after(dt); return }
     // In a horde each one plans its steps less often; between plans it keeps its speed.
@@ -117,7 +135,7 @@ export class Ai {
     for (let i = 0; i < L.length; i++) { const l = L[i]; if (n > 1 && !l.pilot && (g.clock.tick + l.e.id) % n) continue; try { l.tick(l.pilot ? dt : dt * n) } catch (e) { guard(`${l.e.label} walking`, () => { throw e }) } }
     this.taps?.after(dt)
   }
-  reset() { this.truce = -1; this.nav.reset(); this.crowd.legs.length = 0; for (const b of this.brains) b.on = false; this.brains.length = 0; this.pace.reset(); this.rings.clear(); this.lists.clear(); this.level = undefined; this.dangers.length = this.coming.length = 0; this.most = undefined; this.cones.clear(); this.signs.clear(); this.show.clear(); this.bots.reset(); this.taps?.reset() }
+  reset() { this.alarms.clear(); this.eyes.clear(); this.watch.reset(); this.truce = -1; this.nav.reset(); this.crowd.legs.length = 0; for (const b of this.brains) b.on = false; this.brains.length = 0; this.pace.reset(); this.rings.clear(); this.lists.clear(); this.level = undefined; this.dangers.length = this.coming.length = 0; this.most = undefined; this.cones.clear(); this.signs.clear(); this.show.clear(); this.bots.reset(); this.taps?.reset() }
 }
 const FLY = ['fighter', 'bomber', 'drone', 'wingman', 'escort', 'cruiser']
 const BASE: Partial<BrainOptions> = { sight: 16, fov: 2.3, hearing: 1, range: 1.5, cooldown: 1.6, damage: 10, push: 5, aggression: 0.5, windup: 0.5, notice: 0.35, memory: 5, calls: 12, roam: 0 }
@@ -127,7 +145,12 @@ declare module '../core/entity' {
     /** Gives it a mind: 'melee', 'ranged', 'guard', 'animal', 'villager', 'boss' … or options. See: docs ai */
     brain?: BrainKind | BrainOptions
   }
-  interface Entity { /** Its mind, if it has one: e.brain.state, e.brain.target. */ brain?: Brain }
+  interface Entity {
+    /** Its mind, if it has one: e.brain.state, e.brain.target. */ brain?: Brain
+    /** How well the best of those who are after somebody sees them at this moment: 0 nobody does, 1 plainly. For displays and rules. */ readonly seen: number
+    /** How easy somebody is to see where and as they are, whoever looks: 0 not at all, 1 plain to see. Light, crouching, moving and cover. */ readonly exposure: number
+    /** How well something hides it, 0 not to 1 wholly: bushes, tall grass, smoke, a cloak. Set it: g.zone({ pos, r: 3, enter: (w) => { w.cover = 0.7 }, leave: (w) => { w.cover = 0 } }). */ cover?: number
+  }
 }
 declare module '../game' {
   interface Game {
@@ -139,6 +162,10 @@ declare module '../game' {
     path(from: Place, to: Place, o?: NavPathOptions): Vector3[] | null
     /** Gives an entity a mind: g.brain(orc, 'melee', { damage: 12 }). It sees, hears, hunts and fights by itself. */
     brain(e: Entity, what: BrainKind | BrainOptions | ((b: Brain, dt: number) => unknown), o?: BrainOptions): Brain
+    /** Makes somebody a guard for a game of sneaking: g.guard(e, { patrol: [[0, 0], [8, 0]] }). It sees by light, hears steps and doors, stops and looks about on its round, goes to see what is wrong, calls the others, opens the locker you slipped into, wakes who sleeps. Takes all of BrainOptions. */
+    guard(e: Entity, o?: BrainOptions): Brain
+    /** The alarm that guards share: .level ('calm', 'caution', 'search', 'alert'), .left, .raise(place, who), .warn(place), .calm(); g.on('alarm', (level, was) => …). */
+    readonly alarm: Alarm
     /** Makes a sound that brains can hear: loud is the distance in metres at which it carries (steps 8, a door 12, a shot 30). Walls muffle it. */
     noise(at: Place, loud?: number, by?: Entity): number
   }
@@ -147,14 +174,15 @@ let said = false
 export const aiPlugin: Plugin = {
   name: 'ai', order: -5,
   install(g) {
-    const ai = g.ai = new Ai(g); if (g.inputs?.taps) ai.taps = new Taps(ai); g.nav = ai.nav; g.path = (a, b, o) => ai.nav.path(a, b, o); g.brain = (e, what, o) => ai.brain(e, what, o)
+    const ai = g.ai = new Ai(g); if (g.inputs?.taps) ai.taps = new Taps(ai); g.nav = ai.nav; g.path = (a, b, o) => ai.nav.path(a, b, o); g.brain = (e, what, o) => ai.brain(e, what, o); g.guard = (e, o) => ai.guard(e, check(o, 'BrainOptions', 'g.guard')); Object.defineProperty(g, 'alarm', { get: () => ai.alarm(), configurable: true })
+    for (const [k, get] of Object.entries({ seen() { return (this as any).g.ai.seenBy(this)?.now ?? 0 }, exposure() { const e = this as any; return e.hiding || e.hidden === true ? 0 : Math.min(1, openness(e.g, e) / 1.25) } } as Record<string, (this: unknown) => number>)) Object.defineProperty(Entity.prototype, k, { get, configurable: true })
     g.noise = (at, loud = 10, by) => { if (at === undefined) fail('g.noise() was given no place.', 'Example: g.noise(bottle.pos, 15, hero).'); by ??= at instanceof Entity ? at : undefined; const n = ai.noise(at, loud, by); said = true; g.emit('noise', at, loud, by); said = false; return n }
     // Whatever makes an entity takes the brain option.
     for (const name of ['character', 'creature', 'model', 'prop', 'add', 'mesh', 'box', 'ball', 'cylinder', 'cone', 'capsule']) { const make = (g as any)[name]; if (typeof make === 'function') (g as any)[name] = Object.assign((...a: any[]) => { const last = a[a.length - 1]; if (!last?.brain || last instanceof Entity) return make.apply(g, a); const { brain, ...o } = last, e = make.apply(g, [...a.slice(0, -1), o]); if (e instanceof Entity) ai.brain(e, brain); return e }, make) }
   },
   // Guns and explosions tell of their noise by an event.
   sceneStart(g) { for (const [what, rest] of [['checkpoint', 8], ['resume', 20], ['paper', 8]] as const) g.on(what, (_: unknown, auto?: unknown) => { if (auto !== 'by itself') g.ai.pace.hush(rest) })
-    g.on('death', (e: Entity) => { e.data.$died = g.time })
+    g.on('death', (e: Entity) => { e.data.$died = g.time }); g.ai.watch.listen()
     g.on('noise', (at: Place, loud: number, by?: Entity) => { if (!said) g.ai.noise(at, loud, by) })
   },
   tick(g, dt) { g.ai.tick(dt); keepOff(g, dt) },
