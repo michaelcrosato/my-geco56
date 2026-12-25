@@ -214,7 +214,7 @@ export class Sky {
   ready(early = false) {
     const { g } = this, q = g.render.quality.name; if (q === this.quality) return
     this.bakery?.dispose(); this.heavens?.dispose(); this.quality = q; this.shown = this.coming = undefined; this.spaced = false; this.shade = -1; this.u.tCloudA.value = this.u.tCloudB.value = null
-    this.bakery = new Bakery(g.render.pipeline, g.render.software ? BAKES.sketch : BAKES[q] ?? BAKES.high, this.u); this.heavens = new Heavens(this.u, () => this.bakery.volume, q === 'low' ? 1400 : 2800); if (early) this.bakery.early()
+    this.bakery = new Bakery(g.render.pipeline, g.render.software ? BAKES.sketch : BAKES[q] ?? BAKES.high, this.u, (shaders, run) => g.render.soon(shaders, run)); this.heavens = new Heavens(this.u, () => this.bakery.volume, q === 'low' ? 1400 : 2800); if (early) this.bakery.early()
   }
   /** @internal Paints everything once more: the graphics card is another one. */ renew() { this.quality = '' }
   /** @internal */ frame(dt: number) {

@@ -1,8 +1,11 @@
 // The renderer itself: what a game may do with shaders, pictures and geometries, both ways of drawing, and a graphics card that goes away.
 import test from './part.mjs'
 import assert from 'node:assert/strict'
+import path from 'node:path'
 import sharp from 'sharp'
 import { play } from './harness.mjs'
+import { openGame } from '../tools/browser.mjs'
+import { buildGame, findGame, ROOT } from '../tools/build.mjs'
 import { glsl, mistake } from '../tools/wgsl.mjs'
 
 const SMALL = { sees: true, page: { width: 240, height: 135 } }
@@ -224,6 +227,13 @@ test('light brighter than white: displays that can show it get back what the fil
   for (const i of [0, 1, 2]) assert.ok(Math.abs(b.off[i] - a.at[i]) < 0.03, `switched off by the player: ${b.off[i]}, not ${a.at[i]}`)
 })
 
+test('on a card that has never seen a shader the first picture still has everybody in it, and no shader is forced through', async () => {
+  for (const name of ['dungeon', 'town']) { // each shader takes a fifth of a second: whoever is not asked for in time is missing when the curtain opens
+    const s = await openGame(await buildGame(findGame(path.join(ROOT, 'examples', name))), { sees: false, blind: true, live: true, tool: { quality: 'high', mute: true, slow: 200 } })
+    const r = await s.page.evaluate(() => { const { info } = window.__geco.g.render, all = window.__blind.asked; return { things: info.things, waits: info.waits, forced: all.filter((x) => x.forced && !/^halve/.test(x.name)).map((x) => x.name), asked: all.length } })
+    assert.ok(r.things > 10 && r.asked > 40, JSON.stringify(r)); assert.deepEqual([r.waits, r.forced], [0, []], name); assert.deepEqual((await s.problems()).filter((p) => p.level === 'error'), []); await s.close()
+  }
+})
 test('a scene that has ended is let go at once: nothing of it is held by the renderer, however often one starts again', async () => {
   const s = await play(`g.sky({ time: 'golden' }); g.plane({ size: 60, mat: 'grass_lawn' }); const all: any = g.state.all = [g.character('ranger_f', { pos: [0, 0], control: true }), g.creature('fox', { pos: [3, 2] }), g.vehicle('kart', { pos: [-4, 3] }), g.prop('barrel', { pos: [2, 5] }), g.box({ pos: [5, 1, 5], mat: 'brick_red' }), g.text3d ? g.text3d('Hello', { pos: [0, 3, 6] }) : g.ball({ pos: [0, 3, 6] })]
     g.fx('fire', [3, 0, 7]); g.hud.marker?.(all[1], {})`, { config: 'physics: true', page: { width: 320, height: 180 } })

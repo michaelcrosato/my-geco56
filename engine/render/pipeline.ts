@@ -274,7 +274,7 @@ export class Pipeline {
   /** While a picture is rehearsed no shader is forced through: what is missing is asked for, and what it would have drawn is left out. */ private rehearsing = false
   /** Draws a picture that nobody will see, to find out what it needs. All of that is asked for at once and in its order, beside the main thread of the card, where one shader after the other would hold up everything else. */
   private rehearse(draw: () => void) {
-    const { gpu } = this, was = gpu.patient; gpu.patient = false; this.rehearsing = true
+    const { gpu } = this, was = gpu.patient; gpu.patient = false; this.rehearsing = this.unseen = true // the first of its scene: all switches of the shaders turn at once
     try { draw() } finally { gpu.patient = was; this.rehearsing = false; this.unseen = this.fresh = true; for (const s of this.seens.values()) s.drop(); this.seens.clear(); this.air.drop() }
   }
   /**
