@@ -30,7 +30,7 @@ export function moth(b: Brain, dt: number): boolean {
 function seek(b: Brain, M: Mind) {
   if (b.senses.shut) return; const g = b.g, L = lightOf(g), eye = _a.copy(b.e.pos).setY(b.e.pos.y + ((b.e as any).eye ?? 1.2)).clone(), now = g.time; let best: { at: Vector3; of: object; on?: Entity } | undefined, most = 0.08
   for (const s of L.sources()) {
-    if (s.on === b.e || (M.bored.get(s.of) ?? 0) > now || s.at.distanceTo(eye) > b.o.sight * 2) continue; const foe = s.on && b.hostile(s.on), v = L.glare(s, eye) * (foe ? 1.4 : 1); if (v > most) { most = v; best = s }
+    if (s.on === b.e || (M.bored.get(s.of) ?? 0) > now || s.at.distanceTo(eye) > Math.max(24, b.o.sight * 2)) continue; const foe = s.on && b.hostile(s.on), v = L.glare(s, eye) * (foe ? 1.4 : 1); if (v > most) { most = v; best = s }
   }
   if (!best) return; const on = best.on
   if (on && b.hostile(on)) { b.senses.tell(on, true, 'light'); b.senses.seenAt = now; b.senses.last.copy(on.pos); return }

@@ -18,7 +18,7 @@ A whole game: `./geco new x --from garden`.
 
 sun 1 · shade by day, clouds 0.4 to 0.6 · dusk 0.26 · moonlight 0.15 · shade at night 0.05 · under a lamp 0.6, four metres beside it 0.4 · a dark room under 0.05 · power cut with red lamps 0.1 to 0.4 · in the beam of a torch 0.8 at 4 m, 0.3 at 20 m
 
-It counts sun and moon, hour and weather, roofs, lamps of a level and of `g.light`, fires, flares, torches, headlamps. Nothing shines through walls. Your own rules: `if (g.lit(vampire) > 0.5) vampire.hurt(1)`.
+It counts sun, moon, hour, weather, lamps and windows of a level (`night: true`), `g.light`, fires, flares, torches, headlamps. Nothing shines through walls. Your own rules: `if (g.lit(vampire) > 0.5) vampire.hurt(1)`.
 
 ## What guards notice
 Metres at which a guard with `sight: 16` sees somebody who …
