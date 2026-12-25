@@ -213,7 +213,7 @@ export class Sky {
   /** @internal Makes the parts that paint fit the current quality. */
   ready() {
     const { g } = this, q = g.render.quality.name; if (q === this.quality) return
-    this.heavens?.root.children.forEach((o) => g.render.pipeline.coming.delete(o)); this.bakery?.dispose(); this.heavens?.dispose(); this.quality = q; this.shown = this.coming = undefined; this.spaced = false; this.shade = -1; this.u.tCloudA.value = this.u.tCloudB.value = null
+    this.bakery?.dispose(); this.heavens?.dispose(); this.quality = q; this.shown = this.coming = undefined; this.spaced = false; this.shade = -1; this.u.tCloudA.value = this.u.tCloudB.value = null
     this.bakery = new Bakery(g.render.pipeline, g.render.software ? BAKES.sketch : BAKES[q] ?? BAKES.high, this.u); this.heavens = new Heavens(this.u, () => this.bakery.volume, q === 'low' ? 1400 : 2800)
   }
   /** @internal Paints everything once more: the graphics card is another one. */ renew() { this.quality = '' }
@@ -224,7 +224,7 @@ export class Sky {
     if (r.quality.name !== this.quality) { this.heavens.root.removeFromParent(); this.ready(); g.scene.add(this.heavens.root); this.extras(this.o, true); this.fresh = true }
     const all = this.fresh, moving = all || this.t < 1 || this.paintedLook !== r.lookName || Math.abs(now.hour - this.paintedHour) > 0.002; this.fresh = false
     if (all) r.pipeline.cut(); if (moving) this.paint()
-    if (all && out > 0) { void r.pipeline.foresee(this.heavens.nightly, r.rigs[0].three); if (!this.spaced) this.bakery.dusk() } // night may fall in any scene under the sky
+    if (all && out > 0 && !this.spaced) this.bakery.dusk()
     set(u.uHi, this.mood.hi); set(u.uLo, this.mood.lo); this.clouds(dt, all)
     u.uAir.value.set(this.mood.glowP, this.shown ? out * (1 - s.picture) : 0, 1.1 * Math.sqrt(this.mood.fog * Math.max(0.2, s.haze)), this.mood.night * (1 - s.picture))
     if (moving || this.coming) { this.bakery.paintAir(); PICTURES.airMap.value = this.bakery.air }

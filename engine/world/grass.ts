@@ -97,7 +97,7 @@ export class GrassField {
     return S
   }
   private add(kind: Kind, geo: InstancedBufferGeometry, cells?: InstancedBufferAttribute) {
-    const mesh = new Mesh(geo, this.material); mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.name = `${this.material.name} ${kind.lod}`; mesh.userData.noCollide = mesh.userData.noRoof = true; mesh.renderOrder = 700; this.root.add(mesh); this.rings.push({ ...kind, mesh, cells, n: 0 })
+    const mesh = new Mesh(geo, this.material); mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.name = `${this.material.name} ${kind.lod}`; mesh.userData.noCollide = mesh.userData.noRoof = true; mesh.renderOrder = 700; Object.assign(mesh, { rests: true }) /* whoever flies high sees none of it at first */; this.root.add(mesh); this.rings.push({ ...kind, mesh, cells, n: 0 })
   }
   /** WebGPU: the card fills a list of plants for each shape. */
   private sow(flags = this.beds!.sow.o.flags!, views = 1) {
