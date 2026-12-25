@@ -40,7 +40,7 @@ export interface ClipOptions {
 }
 declare module '../game' {
   interface GameConfig {
-    /** Clips that show the game on a title left alone: [{ name: 'boss', params: { level: 3 }, play: (g, bot) => bot.fight('boss') }]. Without a list: levels and modes. false: none. */
+    /** Clips shown on a title left alone: [{ name: 'boss', params: { level: 3 }, play: (g, bot) => bot.fight('boss') }]. Without a list: levels and modes. false: none. */
     attract?: ClipOptions[] | false
   }
   interface Game {

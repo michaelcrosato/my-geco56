@@ -19801,7 +19801,7 @@
     "attract": {
      "type": "false | ClipOptions[]",
      "optional": true,
-     "doc": "Clips that show the game on a title left alone: [{ name: 'boss', params: { level: 3 }, play: (g, bot) => bot.fight('boss') }]. Without a list: levels and modes. false: none."
+     "doc": "Clips shown on a title left alone: [{ name: 'boss', params: { level: 3 }, play: (g, bot) => bot.fight('boss') }]. Without a list: levels and modes. false: none."
     }
    }
   },
