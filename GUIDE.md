@@ -63,7 +63,7 @@ game({
 ```
 
 ## What to read
-One command before you write: `./geco docs models ui` plus the pages of your kind. The rest when a question comes up.
+One command before you write: `./geco docs models ui` plus the pages of your kind. The rest when questions come up.
 
 | Kind | Pages |
 |---|---|
