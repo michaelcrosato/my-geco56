@@ -8,7 +8,7 @@ import { printProblems, stopped } from './session.mjs'
 import { change, empty, faint, forget, sheets } from './sheet.mjs'
 import { devices } from './play.mjs'
 import { testFiles } from './check.mjs'
-import { codeFiles, hint, LEVELS, need, pool, prepare, rel, say, tuned } from './run.mjs'
+import { CHALLENGES, codeFiles, hint, LEVELS, need, pool, prepare, rel, say, tuned } from './run.mjs'
 
 /** What can be opened from the title. */
 const MENU = `(() => { const g = window.__geco.g, s = g.ui?.shell, o = s?.o, home = g.sceneName === 'title' && !g.config.scenes?.title && !!s, p = g.config.players, most = typeof p === 'number' ? p : p?.max ?? 1, first = o?.modes.find((m) => s.levelsOf(m).length)
@@ -54,7 +54,7 @@ export async function tour(args, flags) {
   const game = findGame(args[0]), file = flags.out ? path.resolve(String(flags.out)) : path.join(game.dir, 'dist', 'shots', 'tour.jpg'), list = devices(flags)
   if (flags.clips) { const [, b] = await Promise.all([hint(), prepare(game)]); return clips(b, list, flags, { lenient: true, ...(flags.seed ? { seed: flags.seed } : {}), ...(flags.quality ? { quality: String(flags.quality) } : {}), ...tuned(flags.tune) }) } forget(file)
   const tests = testFiles(game), [, b] = await Promise.all([hint(), prepare(game, tests.length ? { tests } : undefined)]), tool = { lenient: true, ...(flags.seed ? { seed: flags.seed } : {}), ...(flags.quality ? { quality: String(flags.quality) } : {}), ...tuned(flags.tune) }
-  const first = await need(b, { device: list[0], tool }), menu = await first.page.evaluate(MENU), levels = await first.page.evaluate(LEVELS), own = codeFiles(b).some((f) => /\bcutscene\s*\(/.test(fs.readFileSync(f, 'utf8'))) ? await first.page.evaluate(() => (window.__gecoTests ?? []).map((t) => t.o)) : [], notes = new Map(), all = []; let kept = first
+  const first = await need(b, { device: list[0], tool }), menu = await first.page.evaluate(MENU), levels = await first.page.evaluate(LEVELS), dares = await first.page.evaluate(CHALLENGES), own = codeFiles(b).some((f) => /\bcutscene\s*\(/.test(fs.readFileSync(f, 'utf8'))) ? await first.page.evaluate(() => (window.__gecoTests ?? []).map((t) => t.o)) : [], notes = new Map(), all = []; let kept = first
   if (!levels.length) levels.push({ scene: 'play', params: {} }); const begin = levels[0], brief = levels.length > 8
   const look = async (s, job, what) => { const a = await s.page.evaluate(() => window.__gecoAudit()), f = await faint(s.page), at = `${what}${list.length > 1 ? ` on ${job.device}` : ''}`; for (const x of a.out) { const [t, fix] = x.split('|'); if (!notes.has(t)) notes.set(t, `${at}: ${t}\n  Fix: ${fix}`) } for (const x of f.slice(0, 3)) if (!notes.has(x.text)) notes.set(x.text, `${at}: the text "${x.text}" can hardly be read, its contrast to what is behind it is ${x.contrast.toFixed(1)}.`) }
   const go = async (s, js, quiet) => { const r = await s.pilot(js, { limit: 60 }); if (r.error && !quiet) all.push({ level: 'error', text: stopped(r.error).join('\n') }); return !r.error }
@@ -63,13 +63,19 @@ export async function tour(args, flags) {
       if (!menu.title) return; await go(s, 'async (t) => { await t.wait(2); await t.shot("title") }'); await look(s, this, 'title')
       const open = async (js, label) => { if (await go(s, panel(js, label)) && await s.page.evaluate(() => window.__open)) { await look(s, this, label); await go(s, 'async (t, g) => { const l = g.ui.nav.top; l?.back?.(); await new Promise((r) => setTimeout(r, 250)); await t.wait(0.3) }') } }
       if (menu.modes) await open('s.play()', 'modes'); for (const l of menu.levels.slice(0, 3)) await open(`s.begin(s.o.modes.find((m) => m.id === ${JSON.stringify(l.mode ?? null)}))`, l.label)
-      if (menu.home) { await open('s.howto()', 'how to play'); await open('s.settings()', 'settings'); await open('s.credits()', 'credits') } if (menu.choose) await open(`${HAND[device] ? `nav.use('${HAND[device]}'); nav.from = { hand: '${HAND[device]}', id: '${HAND[device]}' }; ` : ''}s.seats(undefined, undefined, [])`, menu.choose)
+      if (menu.home && dares.length) await open('void g.challenges.open()', 'challenges'); if (menu.home) { await open('s.howto()', 'how to play'); await open('s.settings()', 'settings'); await open('s.credits()', 'credits') } if (menu.choose) await open(`${HAND[device] ? `nav.use('${HAND[device]}'); nav.from = { hand: '${HAND[device]}', id: '${HAND[device]}' }; ` : ''}s.seats(undefined, undefined, [])`, menu.choose)
     } },
     ...levels.map(({ scene, params }) => ({ device, tool: { scene, params }, async run(s) {
       const name = say(params) || 'play'; await go(s, `async (t) => { await t.wait(1); ${brief ? '' : `await t.shot(${JSON.stringify(`${name}: start`)})`} }`); if (!brief) await look(s, this, name)
       await go(s, `async (t, g) => { if (t.explore) { t.films = true; await t.explore({ seconds: 5 }).catch(() => {}); for (let i = 0; g.filming && i < 60; i++) await t.wait(0.5) } else await t.mash(5); await t.shot(${JSON.stringify(`${name}: after 5 s`)}) }`); await look(s, this, `${name} after 5 s`)
       if (!brief && device === list[0]) await go(s, `async (t, g) => { if (g.over) { await t.start(${JSON.stringify(scene)}, ${JSON.stringify(params)}); await t.wait(1) } if (g.sceneName !== ${JSON.stringify(scene)}) return; const all = window.__gecoAlong(); if (!all.length) return; const fov = g.camera.three.fov, css = document.head.appendChild(Object.assign(document.createElement('style'), { textContent: '#geco > :not(canvas) { visibility: hidden !important }' })); for (const [eye, at, share] of all) { t.view(eye, at); for (let i = 0; i < 12; i++) g._frame(0.1, 1, false); const c = g.camera.three; c.position.set(...eye); c.lookAt(...at); c.fov = fov; c.updateProjectionMatrix(); c.updateMatrixWorld(); g.render.draw(0); await window.__gecoShot(${JSON.stringify(name)} + ': ' + share + ' % along') } css.remove(); t.view() }`, true)
       for (const x of s.shots.filter((x) => / % along$/.test(x.label))) if (await empty(x.png)) s.shots.splice(s.shots.indexOf(x), 1)
+    } })),
+    // A challenge as somebody plays it who has pressed its card: what to do, on the way, and the end.
+    ...dares.slice(0, 1).map(({ params: { challenge: id }, seconds }) => ({ device, async run(s) {
+      const shot = (label) => `await t.shot(${JSON.stringify(`${id}: ${label}`)})`; await go(s, `async (t, g) => { g.challenges.start('${id}'); await t.wait(1); ${shot('what to do')} }`); await look(s, this, `challenge ${id}, before it starts`)
+      await go(s, `async (t, g) => { await t.until(() => g.challenge.state === 'run', 9); await t.explore({ seconds: 3 }).catch(() => {}); ${shot('after 3 s')} }`); await look(s, this, `challenge ${id}`)
+      if (seconds < 100) { await go(s, `async (t, g) => { await t.explore({ seconds: ${seconds} }).catch(() => {}); await t.until(() => g.over, ${seconds + 30}); for (let i = 0; i < 9; i++) { await t.wait(0.2); g._frame(0.25, 1, false); await new Promise((r) => setTimeout(r, 90)) } ${shot('the end')} }`); await look(s, this, `challenge ${id}, its end`) }
     } })),
     ...(menu.choose === 'players' && !HAND[device] ? [{ device, tool: { scene: begin.scene, params: { ...begin.params, players: 2 } }, async run(s) { await go(s, 'async (t) => { await t.wait(1); await t.shot("two players") }'); await look(s, this, 'two players') } }] : []),
     ...menu.others.filter((x) => !levels.some((l) => l.scene === x)).map((scene) => ({ device, scene, tool: { scene }, async run(s) { this.left = !await go(s, `async (t, g) => { await t.wait(2); await t.shot(${JSON.stringify(`scene ${scene}`)}); t.expect(g.sceneName === ${JSON.stringify(scene)}) }`, true) } })),

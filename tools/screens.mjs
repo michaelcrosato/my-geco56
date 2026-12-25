@@ -7,6 +7,7 @@ export const TITLE_SCREENS = `async (t) => { ${OPEN}
   if (g.sceneName !== 'title' || !S.home) return
   await open('how to play', () => S.howto()); await open('settings', () => S.settings()); if (g.inputs.actions.length) await open('buttons', () => S.rebind()); await open('credits', () => S.credits())
   const m = S.o.modes, first = m.find((x) => S.levelsOf(x).length); if (m.length > 3 || first) await open('modes', () => S.play()); if (first || S.o.levels.length) await open('levels', () => S.begin(first))
+  if (g.challenges?.list.length) await open('challenges', () => { void g.challenges.open() })
   for (const i of S.o.items ?? []) { if (S.leaving || g.sceneName !== 'title') break; const b = S.home?.querySelector('[data-id="' + CSS.escape(String(i.id)) + '"]'); if (b) await open(i.label, () => b.click()) } }`
 /** While somebody plays. */
 export const PLAY_SCREENS = `async (t) => { ${OPEN}

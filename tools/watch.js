@@ -1,7 +1,7 @@
 // Runs inside the page beside the pilot: watches the game while it is played, for what a critic would notice and a script would not.
 (() => {
   const G = () => window.__geco.g, r1 = (n) => +n.toFixed(1), place = (p) => `(${[p.x, p.y, p.z].map(r1).join(', ')})`, called = (e) => e.name || e.modelName || [...e.tags].find((t) => t !== 'enemy') || [...e.tags][0] || e.label
-  const seen = { floats: new Map(), wins: [], films: new Set(), first: null }
+  const seen = { floats: new Map(), wins: [], dares: [], films: new Set(), first: null }
   /** Moves with the feet on the ground. */
   const FEET = /^(idle|walk|run|sprint|back|strafe|guard|stand|talk|crouch_?walk|turn)/, OFF = /hang|climb|swim|fly|fall|jump|sit|lie|sleep|ride|drive|float|glide|dead|die/
   /** What a person or creature is doing, if its feet should be on something. */
@@ -52,6 +52,7 @@
     }
     const { win, lose, cutscene } = g; g.win = (x = {}) => { if (!g.over && !hero(g)?.$put) seen.wins.push({ card: card(g), params: { level: g.sceneParams?.level, mode: g.sceneParams?.mode }, time: r1(g.time), stars: x.stars, facts: Object.fromEntries([...Object.entries(x.best ?? {}), ...Object.entries(x.stats ?? {})].map(([k, v]) => [k, typeof v === 'object' ? JSON.stringify(v) : String(v)])) }); return win.call(g, x) }
     g.lose = (x) => { if (!g.over && seen.first && !seen.first.over) seen.first.over = r1(g.time); return lose.call(g, x) }
+    const { emit } = g; g.emit = (what, ...x) => { if (what === 'challenge' && x[0]?.cleared && !hero(g)?.$put) seen.dares.push(x[0].id); return emit.call(g, what, ...x) }
     if (cutscene) g.cutscene = (fn, x) => { if (!g.filming) g.$film = String(fn); return cutscene.call(g, fn, x) }
   }
   /** Things that would hang in the air once something breakable below them is gone. */
@@ -86,5 +87,5 @@
   /** Takes the hero out of the picture, or puts it back. */
   window.__gecoHide = (on) => { const g = G(), h = hero(g); if (!h) return; if (on) { h.$was = h.visible; h.visible = false } else h.visible = h.$was ?? true; g._frame(0, 1) }
   window.__gecoBody = body
-  window.__gecoSeen = () => ({ floats: [...seen.floats].map(([who, x]) => ({ who, ...x })), wins: seen.wins, first: seen.first, resting: resting() })
+  window.__gecoSeen = () => ({ floats: [...seen.floats].map(([who, x]) => ({ who, ...x })), wins: seen.wins, dares: seen.dares, first: seen.first, resting: resting() })
 })()

@@ -9535,8 +9535,8 @@
     },
     {
      "name": "start",
-     "sig": "start(scene?: string, params?: any): Promise<void>",
-     "doc": "Enters a scene at once, as if chosen from the menu: level and mode name entries of the menu, so stars and unlocking count; a name from menu.options sets that option, players: 2 seats a second person at this machine."
+     "sig": "start(scene?: string, params?: any): Promise<void>  or  start(scene: 'challenge', id: string, params?: any): Promise<void>",
+     "doc": "Enters a scene at once, as if chosen from the menu: level and mode name entries of the menu, so stars and unlocking count; a name from menu.options sets that option, players: 2 seats a second person at this machine. Begins one of game({ challenges }) by its id, without the words before it: its clock runs. Then t.until(() => g.over), and g.challenge tells cleared, score and time."
     },
     {
      "name": "tap",

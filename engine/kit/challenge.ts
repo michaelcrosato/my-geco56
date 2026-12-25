@@ -100,11 +100,13 @@ export class Challenges {
     const { g } = this, o = this.get(id), { ui } = g, S = ui.shell, many = !!g.challenge && (g.challenge.id === id || g.players.filter((p) => !p.bot).length > 1), go = () => { if (S.leaving) return; const p = { challenge: id }; this.screen.cue(o); if (S.acting) g.go(o.scene, p); else S.go(o.scene, p) }
     if (o.players > 1 && !S.online && !many) ui.boxes.lobby({ max: o.players, min: 1, bots: false, picks: {}, first: ui.nav.from }, go); else go()
   }
+  /** Those that as many people may play as are here just now: in a session all of them take part. */
+  private get fit() { const n = this.g.ui.shell.online ? this.g.players.filter((p) => !p.bot).length : 1; return this.list.filter((c) => c.players >= n) }
   /** Shows all of them as cards, with what clears each and the best so far. The promise ends when that screen goes. */
   open(): Promise<void> {
     if (!this.list.length) this.get('three-coins')
-    const { g } = this, S = g.ui.shell, W = this.screen, sizes = SIZES.filter((s) => this.list.some((c) => c.size === s)), at = g.challenge?.id ?? (this.list.find((c) => !this.best(c.id)?.cleared) ?? this.list[0]).id
-    const items = sizes.flatMap((s) => this.list.filter((c) => c.size === s).map((c, i): LevelItem => { const b = this.best(c.id); return { id: c.id, label: W.verb(c), note: span(c.seconds), text: c.goal, icon: c.icon, image: c.image, met: b?.cleared, best: b && this.told(c, b), group: sizes.length > 1 && !i ? W.word(s === 'moment' ? 'moments' : s === 'medium' ? 'medium_' : s) : undefined } }))
+    const { g } = this, S = g.ui.shell, W = this.screen, { fit } = this, sizes = SIZES.filter((s) => fit.some((c) => c.size === s)), at = g.challenge?.id ?? fit.find((c) => !this.best(c.id)?.cleared)?.id
+    const items = sizes.flatMap((s) => fit.filter((c) => c.size === s).map((c, i): LevelItem => { const b = this.best(c.id); return { id: c.id, label: W.verb(c), note: span(c.seconds), text: c.goal, icon: c.icon, image: c.image, met: b?.cleared, best: b && this.told(c, b), group: sizes.length > 1 && !i ? W.word(s === 'moment' ? 'moments' : s === 'medium' ? 'medium_' : s) : undefined } }))
     return new Promise((done) => { g.ui.boxes.show({ title: W.word('challenges'), items, level: true, cancel: true, at }, (id) => { if (id !== null) this.start(id); else if (g.challenge?.state === 'over' && S.hasTitle) S.quit(); done() }) })
   }
   /** The best so far, as a card says it. */
@@ -235,10 +237,10 @@ export class Challenges {
   /** Is one try better than another? Cleared before anything else; then the time counts where there is a finish line, else how much. */
   private beats(o: ChallengeInfo, a: { cleared: boolean; score: number; time: number }, b: { cleared: boolean; score: number; time: number }) { return a.cleared !== b.cleared ? a.cleared : o.kind === 'reach' && a.cleared ? a.time < b.time : a.score > b.score }
   /** The one to play after this: the next that is still open, else the next. */
-  private after(id: string) { const { list } = this, i = list.findIndex((c) => c.id === id), rest = [...list.slice(i + 1), ...list.slice(0, i)]; return rest.find((c) => !this.best(c.id)?.cleared) ?? rest[0] }
+  private after(id: string) { const list = this.fit, i = list.findIndex((c) => c.id === id), rest = [...list.slice(i + 1), ...list.slice(0, i)]; return rest.find((c) => !this.best(c.id)?.cleared) ?? rest[0] }
   private panel(c: Challenge, how: ChallengeResult['how'], was: ChallengeBest | undefined, fresh: boolean) {
     const { g } = this, S = g.ui.shell, W = this.screen, { o } = c, next = this.after(o.id), again = () => this.start(o.id), chips = o.kind === 'reach' && c.cleared ? [{ name: W.word('time'), value: `${plain(c.time)} s`, fresh: fresh && !!was }] : []
-    if (was && !fresh) chips.push({ name: S.word('best'), value: this.record(o, was), fresh: false }); else if (was && o.kind !== 'reach') chips.push({ name: S.word('best'), value: this.record(o, c), fresh: true })
+    if (was && !fresh && this.record(o, was) !== this.record(o, c)) chips.push({ name: S.word('best'), value: this.record(o, was), fresh: false }); else if (was && o.kind !== 'reach') chips.push({ name: S.word('best'), value: this.record(o, c), fresh: true })
     const more = [S.button(S.word(c.cleared ? 'again' : 'retry'), 'restart', again, c.cleared && next ? '' : 'ui-lead')]; if (next) more.splice(c.cleared ? 0 : 1, 0, S.button(S.word('next'), 'next', () => this.start(next.id), c.cleared ? 'ui-lead' : '')); more.push(S.button(W.word('allofthem'), 'list', () => { void this.open() }))
     S.showEnd(c.cleared, { title: W.word(c.cleared ? o.kind === 'most' ? 'welldone' : 'cleared' : c.score >= c.target * 0.8 ? 'close' : how === 'time' ? 'timeup' : 'missed'), tip: c.cleared ? undefined : o.tip, mood: 'proud' }, {
       body: W.result(c, chips.filter((x) => x.value)), buttons: more, sound: c.cleared ? 'levelup' : 'powerdown', back: () => { void this.open() }, press: (m, from) => { if (m !== 'other' || from.key !== 'KeyR' && from.key !== 'alt') return false; again(); return true },

@@ -24,10 +24,11 @@ const CSS = /* css */`
 .ui-cue>*{position:relative;transition:transform .26s cubic-bezier(.6,0,.9,.4)}
 .ui-cue-word{animation:ui-slam .3s cubic-bezier(.2,.9,.3,1.12) both}
 .ui-cue-goal{font:800 30t/1.2 var(--g-font);max-width:20em;text-wrap:balance;text-shadow:var(--g-lift);animation:ui-up .26s .16s var(--spring) both}
-.ui-cue-tip{font:700 19t/1.3 var(--g-font);max-width:32em;padding:7u 18u;border-radius:99u;background:rgba(var(--g-shade),.6);animation:ui-up .26s .3s var(--spring) both}.ui-cue-tip .geco-glyph{font-size:1em}
+.ui-cue-tip{font:700 19t/1.3 var(--g-font);max-width:32em;text-wrap:balance;padding:7u 18u;border-radius:99u;background:rgba(var(--g-shade),.6);animation:ui-up .26s .3s var(--spring) both}.ui-cue-tip .geco-glyph{font-size:1em}
 .ui-cue.ui-out{opacity:0}.ui-cue.ui-out::before{opacity:0}.ui-cue.ui-out>*{transform:translateY(-34vh) scale(.36)}
 .ui-short .ui-cue{gap:8u;padding-bottom:9vh}.ui-short .ui-cue-goal{font-size:23t}.ui-short .ui-cue-tip{font-size:16t;padding:4u 15u}.ui-tall .ui-cue-goal{font-size:27t}
 .ui-task{display:flex;align-items:center;justify-content:center;gap:4u 15u;max-width:min(720u,100%);padding:5u 18u 6u 14u;border-radius:calc(var(--g-round)*.6 + 7u);background:rgba(var(--g-shade),.62);--em:var(--g-hot);animation:ui-drop .24s .1s var(--spring) both;transition:background-color .15s}
+.ui-task.ui-wait,.ui-fuse.ui-wait{visibility:hidden;animation:none}
 .ui-task-time{font:var(--num,800) 32t/1 var(--g-font);min-width:1.36em;text-align:center;color:var(--g-hot)}.ui-task-time .ui-ic{font-size:.9em}
 .ui-task-goal{font:700 17t/1.16 var(--g-font);text-wrap:balance;max-width:22em}
 .ui-task-n{font:var(--num,800) 25t/1 var(--g-font);white-space:nowrap}.ui-task-n small{font:700 .58em/1 var(--g-font);opacity:.85;margin-left:.35em}
@@ -56,7 +57,7 @@ export const plain = (n: number) => (Math.floor(n * 10 + 1e-6) / 10).toLocaleStr
 export const span = (s: number) => s < 60 ? `${s} s` : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 
 export class ChallengeScreen {
-  private cued?: { el: HTMLElement; undo: () => void; at: number }; private last = ''; /** Whoever tries again has just read it. */ quick = false; private bar?: { box: HTMLElement; time: HTMLElement; n?: HTMLElement; fuse: HTMLElement; glow: HTMLElement; whole: number; count: string; late: boolean }
+  private cued?: { el: HTMLElement; undo: () => void; at: number }; private last = ''; /** Whoever tries again has just read it. */ quick = false; private bar?: { box: HTMLElement; time: HTMLElement; n?: HTMLElement; fuse: HTMLElement; glow: HTMLElement; whole: number; count: string; late: boolean; waits?: boolean }
   constructor(readonly g: Game) { if (g.config.challenges?.length) this.style() }
   /** A word of these screens, in the game's own language if it gave one. */
   word(k: string) { return this.g.ui.shell.o.words?.[k] ?? WORDS[k] }
@@ -70,6 +71,9 @@ export class ChallengeScreen {
     return target === 1 && !c.label ? undefined : { n: plain(score), rest: `/ ${plain(target)} ${this.label(c)}` }
   }
   private style() { const s = document.createElement('style'); s.id = 'geco-challenge'; s.textContent = units(CSS).replace(/\n+/g, '\n'); document.head.appendChild(s) }
+
+  /** @internal In one line, for scripts: 2 / 3 corners in 8.1 of 10 s. */
+  told(c: Challenge) { const f = this.far(c.o, c.score, c.target); return `${f ? `${f.n} ${f.rest}` : c.cleared ? 'done' : 'not done'} in ${plain(c.time)} of ${c.seconds} s` }
 
   // ---- the cue ----
   /** Large over whatever is there: it stays while the scene behind it is built, so that nobody waits and then reads. */
@@ -92,6 +96,7 @@ export class ChallengeScreen {
   /** On every frame: only what has changed is written. */
   draw(c: Challenge) {
     const b = this.bar; if (!b) return; const { ui } = this.g, { o } = c, whole = Math.ceil(c.left - 1e-4), k = clamp(c.left / c.seconds), late = c.state === 'run' && whole <= (o.size === 'moment' ? 3 : 10)
+    if (b.waits !== (c.state === 'ready')) { b.waits = c.state === 'ready'; b.box.classList.toggle('ui-wait', b.waits); b.fuse.classList.toggle('ui-wait', b.waits) } // the cue leads to them
     if (c.state !== 'over') {
       const [bar, spark] = b.fuse.children as unknown as HTMLElement[]; bar.style.transform = `scaleX(${k.toFixed(4)})`; spark.style.transform = `translateX(${(k * ui.w).toFixed(1)}px)`
       if (whole !== b.whole) {

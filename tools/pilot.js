@@ -13,8 +13,8 @@
     get hero() { return this.p.entity }
     /** The hands that play: those of engine/play/bot.ts, which clips of attract mode play with as well. Here every wait lets the game run, and the view turns at once. */
     get bot() { const p = this.p; let b = this.bots.get(p); if (!b) { b = new window.__gecoBot.Bot(G(), p, async (s) => { if (G().ui?.busy) await sleep(5); await run(s, false) }); b.quick = true; this.bots.set(p, b) } b.films = this.films; return b }
-    /** Enters a scene at once, as if chosen from the menu: params.level and params.mode name entries of menu.levels and menu.modes, a name from menu.options sets that option, players: 2 seats a second person. */
-    async start(scene = 'play', params = {}) { await window.__gecoStart(scene, params); this.bots.clear(); this.who = 0; await run(1 / 60) }
+    /** Enters a scene at once, as if chosen from the menu, or a challenge by its id, whose clock then runs: start('challenge', 'three-coins'). params.level and params.mode name entries of menu.levels and menu.modes, a name from menu.options sets that option, players: 2 seats a second person. */
+    async start(scene = 'play', params = {}, more) { if (scene === 'challenge' && typeof params === 'string') await window.__gecoStart(G().challenges.get(params).scene, { ...more, challenge: params }); else await window.__gecoStart(scene, params); this.bots.clear(); this.who = 0; await run(1 / 60) }
     // What a script awaits is either one of these methods, or something of the game itself (await g.camera.portrait(boss)). In the second case nobody would let time pass: then it passes by itself, step by step.
     busy = 0; on() { this.busy++ } off() { if (!--this.busy) this.free?.() }
     /** Some steps, also while a menu or a conversation holds the game still. */
@@ -75,7 +75,7 @@
   // Remembers where in the script the last call was made: an error that comes from the game's own code later does not know.
   const METHODS = Object.getOwnPropertyNames(Pilot.prototype).filter((k) => !['constructor', 'on', 'off', 'beat', 'alongside'].includes(k) && typeof Object.getOwnPropertyDescriptor(Pilot.prototype, k).value === 'function')
   for (const k of METHODS) { const f = Pilot.prototype[k]; Pilot.prototype[k] = function (...a) { if (!this.inside) { const e = {}; Error.captureStackTrace?.(e); this.at = e; this.inside = true; try { const r = f.apply(this, a); if (typeof r?.then !== 'function') return r; this.on(); return r.finally(() => this.off()) } finally { this.inside = false } } return f.apply(this, a) } }
-  window.__gecoStart = async (scene, params = {}) => { const g = G(); g.paused = false; for (const p of g.players) if (!p.bot) p.input.free(); await g._enter(scene, g.ui?.shell?.chosen?.(scene, params) ?? params); document.querySelector('.ui-wipe')?.replaceChildren() /* pictures do not wait for the curtain */ }
+  window.__gecoStart = async (scene, params = {}) => { const g = G(); g.paused = false; for (const p of g.players) if (!p.bot) p.input.free(); await g._enter(scene, params.challenge === undefined ? g.ui?.shell?.chosen?.(scene, params) ?? params : params); document.querySelector('.ui-wipe')?.replaceChildren() /* pictures do not wait for the curtain */ }
   window.__gecoPilot = async (body, arg) => {
     const t = new Pilot(); if (arg !== undefined) t.arg = arg
     // The script's own pauses in real time: nothing happens in the game meanwhile, so that it plays out the same way every time.
