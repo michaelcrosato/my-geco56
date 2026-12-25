@@ -275,7 +275,7 @@ test('light brighter than white: displays that can show it get back what the fil
 test('on a card that has never seen a shader the first picture still has everybody in it, and no shader is forced through', async () => {
   for (const name of ['dungeon', 'town']) { // each shader takes a fifth of a second: whoever is not asked for in time is missing when the curtain opens
     const s = await openGame(await buildGame(findGame(path.join(ROOT, 'examples', name))), { sees: false, blind: true, live: true, tool: { quality: 'high', mute: true, slow: 200 } })
-    const r = await s.page.evaluate(() => { const { info } = window.__geco.g.render, all = window.__blind.asked; return { things: info.things, waits: info.waits, forced: all.filter((x) => x.forced && !/^halve/.test(x.name)).map((x) => x.name), asked: all.length } })
+    const r = await s.page.evaluate(() => { const { first, asked: all } = window.__blind; return { things: first.things, waits: first.waits, forced: all.filter((x) => x.forced && !/^halve/.test(x.name)).map((x) => x.name), asked: all.length } })
     assert.ok(r.things > 10 && r.asked > 40, JSON.stringify(r)); assert.deepEqual([r.waits, r.forced], [0, []], name); assert.deepEqual((await s.problems()).filter((p) => p.level === 'error'), []); await s.close()
   }
 })

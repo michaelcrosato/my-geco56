@@ -3,6 +3,7 @@
 // Only the pixels are missing: what is read back is black. The shaders are kept for the tools, which check them without a card (wgsl.mjs).
 (() => {
   const nothing = () => {}, soon = async () => {}, thing = (x) => ({ label: '', destroy: nothing, ...x }), shaders = new Set()
+  addEventListener('geco-ready', () => { window.__blind.first = window.__geco?.g?.render?.info }, true) // what the picture had in it when the curtain opened
   window.__blind = { /** Every pipeline that was asked for: its name, when, whether it was forced through or made beside the main thread, and when it was there. */ asked: [], /** Shaders since the last time. */ shaders: () => { const all = [...shaders]; shaders.clear(); return all } }
   // What an ordinary device offers.
   const limits = {
