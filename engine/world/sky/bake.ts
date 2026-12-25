@@ -98,7 +98,7 @@ fn paint(uv: vec2f, px: vec2f) -> vec4f {
       this.pipeline.paint(this.march, this.raw!, { only: [x * tile, y * tile, tile, tile] })
     }
     if (j.at < n * n) return false
-    const m = this.smoothFx.uniforms; m.tMap.value = this.raw!; m.uTexel.value.set(1 / clouds, 1 / clouds); this.pipeline.paint(this.smoothFx, j.to); this.pipeline.gpu.pictures.halve(j.to.tex); this.job = undefined; return true
+    const m = this.smoothFx.uniforms; m.tMap.value = this.raw!; m.uTexel.value.set(1 / clouds, 1 / clouds); this.pipeline.paint(this.smoothFx, j.to); this.pipeline.gpu.pictures.halve(j.to.tex); this.job = undefined; m.tMap.value = null; this.raw!.dispose(); this.raw = undefined /* 32 MB, until clouds are painted again */; return true
   }
   private shadeMap?: Sheet; private spaceMap?: Sheet
   /** The shadows clouds throw on the land. */

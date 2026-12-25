@@ -19,6 +19,7 @@ export const OBJ = 28
 export const LAMPS = 16
 const EYES = 96
 export interface Pipe { made: GPURenderPipeline | null; asked?: Promise<void>; /** It has a mistake and never draws: one faulty pipeline in a recording and the card throws the whole picture away. */ dead?: boolean }
+const NONE: Pipe = { made: null }
 /** The pictures of bind group 0 that change with what is being drawn. Left out, a blank stands in. */
 export interface Shared { sunMap?: GPUTextureView; lampMap?: GPUTextureView; sceneColor?: GPUTextureView; sceneDepth?: GPUTextureView }
 
@@ -27,7 +28,13 @@ export class Gpu {
   /** Counts recordings. */ frame = 1
   /** Draw calls, triangles and passes of the last picture. */ readonly count = { calls: 0, triangles: 0, passes: 0, things: 0 }; readonly shown = { calls: 0, triangles: 0, passes: 0, things: 0 }
   /** Shaders are waited for: while a tool holds the time, or a scene is made ready. In play a thing appears as soon as its shader is there, and nothing stands still. */ patient = false
-  /** Do shaders know soft edges of sun shadows? Only the finer qualities have them, and they are a third of what a card has to translate. */ soft = false
+  /**
+   * Switches for #if that hold for all shaders at once, so that none carries what nobody needs right now: half the text means half the time to translate it, and fewer things to work out for every pixel. Pipeline.turn changes them.
+   * SOFT: soft edges of sun shadows (the finer qualities). SUN: there is one. COVER: snow or water lies about. CONES: lamps that shine one way, and their shadows. ROOF: something keeps the sky off some places.
+   * LV_CUT: a level is cut open from above; a shader that may leave pixels out keeps many cards from skipping what is hidden behind other things. LV_SUN: the sun shines in at its windows. LV_AGE: it is worn or mouldy.
+   */
+  readonly turns = { SOFT: false, SUN: true, COVER: false, CONES: false, ROOF: false, LV_CUT: false, LV_SUN: false, LV_AGE: false }
+  /** The same as a key. */ get turned() { const t = this.turns, r = this.common ? 1 : 0; return +t.SOFT | +t.SUN << 1 | +t.COVER << 2 | +t.CONES << 3 | +t.ROOF << 4 | (+t.LV_CUT & r) << 5 | (+t.LV_SUN & r) << 6 | (+t.LV_AGE & r) << 7 }
   /** Seconds since the scene began, as the renderer says, and the shaders of materials that were first asked for later than a second into it: on a player's machine such a thing shows up a moment late. */ clockNow = 0; readonly late = new Map<string, number>(); /** @internal what is asked for now is meant for later */ foreseen = false
   /** Milliseconds the card needed for the last picture it told us about; 0 where it cannot say. */ time = 0
   encoder!: GPUCommandEncoder; private layouts = new Map<string, GPUBindGroupLayout>(); private programs = new Map<string, Program>(); private pipes = new Map<string, Pipe>(); private dresses = new Map<Material, Dress>(); private pipeLayouts = new Map<string, GPUPipelineLayout>()
@@ -149,7 +156,7 @@ export class Gpu {
   private pipeLayout(own: GPUBindGroupLayout, common?: GPUBindGroupLayout) { const key = `${this.id(own)} ${common ? this.id(common) : ''}`; let l = this.pipeLayouts.get(key); if (!l) this.pipeLayouts.set(key, l = this.device.createPipelineLayout({ bindGroupLayouts: common ? [this.layout0, own, common] : [this.layout0, own] })); return l }
   /** What draws a program on a kind of target: made once. */
   pipe(p: Program, own: GPUBindGroupLayout, layout: Layout, state: ReturnType<Dress['state']>, topology: GPUPrimitiveTopology, mirrored: boolean, on: { formats: GPUTextureFormat[]; depthFormat?: GPUTextureFormat; samples: number }, way: Way): Pipe {
-    const key = `${p.id}|${layout.key}|${state.key}|${topology}${mirrored ? '-' : ''}|${on.formats.join()}|${on.depthFormat}|${on.samples}`; let x = this.pipes.get(key); if (x && (x.made || x.dead || !this.patient)) return x
+    const key = `${p.id}|${layout.key}|${state.key}|${topology}${mirrored ? '-' : ''}|${on.formats.join()}|${on.depthFormat}|${on.samples}`; let x = this.pipes.get(key); if (x && (x.made || x.dead || !this.patient)) return x; if (this.dry) { this.told.add(key); return NONE }
     const depth = on.depthFormat, st = depth?.includes('stencil') ? state.stencil : undefined, flat = !topology.startsWith('triangle'), d: GPURenderPipelineDescriptor = {
       label: `${p.name} (${way})`, layout: this.pipeLayout(own, p.common?.layout), vertex: { module: p.module, entryPoint: p.vertex, buffers: layout.buffers }, primitive: { topology, frontFace: mirrored ? 'cw' : 'ccw', cullMode: flat ? 'none' : state.cull }, multisample: { count: on.samples },
       ...(depth ? { depthStencil: { format: depth, depthWriteEnabled: state.depthWrite, depthCompare: state.depth, depthBias: flat ? 0 : Math.round(state.bias[0]), depthBiasSlopeScale: flat ? 0 : state.bias[1], ...(st ? { stencilFront: st.face, stencilBack: st.face, stencilReadMask: st.read, stencilWriteMask: st.write } : {}) } } : {}),
@@ -158,9 +165,10 @@ export class Gpu {
     const bad = (it: Pipe, message: string) => { it.made = null; it.dead = true; if (!/is invalid due to a previous error|Invalid ShaderModule/i.test(message)) report(new Error(`The shader of "${p.name}" does not fit what it is drawn with: ${message}`)) } // what is wrong in its text is told by compile()
     const now = (it: Pipe) => { this.device.pushErrorScope?.('validation'); it.made = this.device.createRenderPipeline(d); void this.device.popErrorScope?.()?.then((e) => { if (e) bad(it, e.message) }, () => {}); return it }
     if (x) return now(x) // it was asked for in the background, and now somebody waits for it
-    if (this.clockNow > 1 && way !== 'shadow' && !this.foreseen && !this.late.has(p.name)) this.late.set(p.name, this.clockNow); x = { made: null }; this.pipes.set(key, x); const it = x
+    if (this.clockNow > 1 && way !== 'shadow' && !this.foreseen && !this.told.has(key)) { const what = `${p.name}${way === 'late' ? ', see-through' : ''}${mirrored ? ', mirrored' : ''}${on.samples > 1 ? '' : ', one sample'}`; if (!this.late.has(what)) this.late.set(what, this.clockNow) } x = { made: null }; this.pipes.set(key, x); const it = x
     if (this.patient) return now(it); it.asked = this.device.createRenderPipelineAsync(d).then((r) => { it.made = r }, (e) => bad(it, e.message)); return it
   }
+  /** @internal Nothing is translated, only written down: a player's loading screen would have made it ready. */ dry = false; private readonly told = new Set<string>()
   /** @internal Work that comes before the next thing drawn: see work.ts. */ readonly todo: ((pass: GPUComputePassEncoder) => void)[] = []; /** @internal Its shaders on their way. */ readonly asked = new Set<Promise<void>>()
   /** Shaders that are still being translated. */
   pending() { const all: Promise<void>[] = [...this.asked]; for (const p of this.pipes.values()) if (!p.made && !p.dead && p.asked) all.push(p.asked); return all }

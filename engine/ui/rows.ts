@@ -86,10 +86,10 @@ const VALUES = ['slide', 'pick', 'toggle'] as const, KINDS = [...VALUES, 'keys',
 export const kindOf = (r: Row): Kind => KINDS.find((k) => r[k] !== undefined) ?? (r.text !== undefined && r.id === undefined ? 'words' : r.label !== undefined || r.icon ? 'choice' : 'group')
 const nameOf = (r: Row) => r.id ?? r.label ?? r.keys ?? ''
 const decimals = (n: number) => { const s = String(Math.abs(n)), e = /e-(\d+)$/.exec(s); return e ? +e[1] : s.split('.')[1]?.length ?? 0 }
-/** Steps that suit a range: round numbers, about twenty of them, such that the first value can be reached again. */
-export function stepOf(value: number, least: number, most: number): number {
+/** Steps that suit a range: round numbers, about so many of them, such that the first value can be reached again. */
+export function stepOf(value: number, least: number, most: number, many = 20): number {
   const wide = most - least, unit = 10 ** -Math.max(decimals(value), decimals(least), decimals(most)), fits = (s: number) => Math.abs((value - least) / s - Math.round((value - least) / s)) < 1e-6
-  for (let e = Math.ceil(Math.log10(wide / 20)); e > -9; e--) for (const m of [5, 2, 1]) { const s = +`${m}e${e}`; if (s <= wide / 20 * 1.0001 && fits(s)) return unit === 1 && wide >= 5 ? Math.max(1, s) : s }
+  for (let e = Math.ceil(Math.log10(wide / many)); e > -9; e--) for (const m of [5, 2, 1]) { const s = +`${m}e${e}`; if (s <= wide / many * 1.0001 && fits(s)) return unit === 1 && wide >= 5 ? Math.max(1, s) : s }
   return unit
 }
 /** Where a value stands on its slider, 0..1, and back. A factor, such as 0.3 to 3, has 1 near the middle. */
@@ -175,11 +175,15 @@ export class RowList {
     for (const el of tight) el.classList.add('ui-two')
   }
   private split() {
-    const { box, parts, ui } = this, panel = box.closest<HTMLElement>('.ui-panel') ?? box, lit = this.o.layer().at, one = () => { panel.classList.remove('ui-broad'); box.classList.remove('ui-twin'); box.append(...parts) }
-    one(); const n = this.views.length; if (this.o.narrow || ui.tall || n < 6 || box.scrollHeight <= box.clientHeight + 2) return
-    // About the same height on both sides; a single long group is cut in the middle.
-    const long = parts.length > 1 ? parts : [parts[0], div('ui-section')], cols = [div('ui-col'), div('ui-col')]; if (parts.length === 1) { const list = [...parts[0].children]; long[1].append(...list.slice(Math.ceil(list.length / 2))); this.parts = long }
-    const all = long.reduce((k, p) => k + p.childElementCount, 0); let k = 0; for (const p of long) { cols[k + p.childElementCount / 2 > all / 2 ? 1 : 0].append(p); k += p.childElementCount } panel.classList.add('ui-broad'); box.classList.add('ui-twin'); box.append(...cols); if (lit?.isConnected) this.ui.nav.focus(lit, true)
+    // What went on in the second column belongs to its group again.
+    const { box, ui } = this, parts = this.parts = this.parts.filter((p, i, l) => { if (p.dataset.rest === undefined) return true; l[i - 1].append(...p.querySelectorAll(':scope>:not(.ui-group)')); p.remove(); return false }), panel = box.closest<HTMLElement>('.ui-panel') ?? box, lit = this.o.layer().at
+    panel.classList.remove('ui-broad'); box.classList.remove('ui-twin'); box.append(...parts); if (this.o.narrow || ui.tall || this.views.length < 6 || box.scrollHeight <= box.clientHeight + 2) return
+    // About the same height on both sides. Where that is far off, a long group is cut and goes on in the second column.
+    const size = (p: HTMLElement) => p.childElementCount, all = parts.reduce((n, p) => n + size(p), 0), cols = [div('ui-col'), div('ui-col')]; let k = 0, at = parts.findIndex((p) => (k += size(p)) - size(p) / 2 > all / 2); if (at < 0) at = parts.length
+    const left = parts.slice(0, at).reduce((n, p) => n + size(p), 0); if (Math.abs(left - all / 2) > 2 || parts.length === 1) {
+      k = 0; const i = parts.findIndex((p) => (k += size(p)) > all / 2), long = parts[i], keep = Math.ceil(all / 2) - (k - size(long)); if (size(long) > 6 && keep > 2 && size(long) - keep > 1) { const rest = div('ui-section'), head = long.querySelector(':scope>.ui-group'); rest.dataset.rest = ''; rest.append(...[...long.children].slice(keep)); if (head) rest.prepend(head.cloneNode(true)); parts.splice(i + 1, 0, rest); at = i + 1 }
+    }
+    cols[0].append(...parts.slice(0, at)); cols[1].append(...parts.slice(at)); panel.classList.add('ui-broad'); box.classList.add('ui-twin'); box.append(...cols); if (lit?.isConnected) this.ui.nav.focus(lit, true)
   }
   private view(r: Row): View {
     const { ui, S } = this, kind = kindOf(r), v: View = { r, kind, el: div(''), draw: () => {} }

@@ -126,7 +126,7 @@ test('a script drives with the buttons of a person, in a race and on any track, 
       await t.start('free'); const from = t.hero.near.t; await t.drive({ skill: 0.6, until: () => t.hero.near.t > 0.3 && t.hero.near.t < 0.6 }); t.log(from > 0.9, t.hero.near.dist < 3)
       await t.start('two', { players: 2 }); await t.wait(9); t.log(g.state.v.speed > 12)`)
     assert.equal(r.error, undefined, JSON.stringify(r.error)); assert.deepEqual(r.lines, ['false true true 5 true true true', 'true true', 'true'])
-    assert.match((await run('await t.start("free"); await t.drive()')).error.message, /no g\.race.*seconds: 20/); assert.match((await run('await t.drive({ speed: 3 })')).error.message, /no option "speed"/); assert.match((await run('await t.drive({ skill: 4, seconds: 1 })')).error.message, /From 0 to 1/)
+    assert.match((await run('await t.start("free"); await t.drive()')).error.message, /no g\.race[\s\S]*seconds: 20/); assert.match((await run('await t.drive({ speed: 3 })')).error.message, /no option "speed"/); assert.match((await run('await t.drive({ skill: 4, seconds: 1 })')).error.message, /From 0 to 1/)
   } finally { await s.close(); fs.rmSync(dir, { recursive: true, force: true }) }
 })
 

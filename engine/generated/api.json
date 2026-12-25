@@ -438,6 +438,47 @@
     }
    ]
   },
+  "Attract": {
+   "file": "engine/ui/attract.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "clips",
+     "sig": "clips: string[]",
+     "doc": "The names of all clips."
+    },
+    {
+     "name": "loop",
+     "sig": "loop()",
+     "doc": "Plays all clips, one after the other, until somebody touches something. The title does so by itself; a menu of your own calls it."
+    },
+    {
+     "name": "now",
+     "sig": "now: string",
+     "doc": "The clip that is playing, by name, or ''. A game leaves out in it what only a player needs: if (!g.attract.now) await intro()."
+    },
+    {
+     "name": "play",
+     "sig": "play(name: string): Promise<void>",
+     "doc": "Plays one clip from its beginning, whatever is on the screen. The promise ends with the clip."
+    },
+    {
+     "name": "seconds",
+     "sig": "seconds: number",
+     "doc": "How long it is."
+    },
+    {
+     "name": "stop",
+     "sig": "stop()",
+     "doc": "Ends what is playing and goes to the title."
+    },
+    {
+     "name": "time",
+     "sig": "time: number",
+     "doc": "Seconds of it that were shown so far."
+    }
+   ]
+  },
   "Audio": {
    "file": "engine/audio/audio.ts",
    "doc": "Everything about sound that is not simply playing one.",
@@ -607,6 +648,27 @@
      "name": "why",
      "sig": "why(x: Place): string",
      "doc": "Why there is no way: the locked door in between, if that is it."
+    }
+   ]
+  },
+  "Axes": {
+   "file": "engine/core/hub.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "x",
+     "sig": "x: number",
+     "doc": ""
+    },
+    {
+     "name": "y",
+     "sig": "y: number",
+     "doc": ""
+    },
+    {
+     "name": "z",
+     "sig": "z: number",
+     "doc": ""
     }
    ]
   },
@@ -1821,6 +1883,107 @@
      "name": "twist",
      "sig": "twist(x: number, y: number, z: number)",
      "doc": "Adds spin in radians per second."
+    }
+   ]
+  },
+  "Bot": {
+   "file": "engine/play/bot.ts",
+   "doc": "Plays for one player, with that player's own buttons.",
+   "members": [
+    {
+     "name": "answer",
+     "sig": "answer(): boolean",
+     "doc": "Answers whatever has the buttons just now: reads on, opens a lock, chooses something new each time, and leaves a menu it has seen often enough. False when nothing asks."
+    },
+    {
+     "name": "command",
+     "sig": "command(o?: CommandOptions): Promise<Commanded>",
+     "doc": "Plays a game of building seen from above: a tower defence, a town. explore() does this by itself where there is nobody to steer."
+    },
+    {
+     "name": "drive",
+     "sig": "drive(o?: DrivingOptions): Promise<RaceReport>",
+     "doc": "Drives a vehicle along its track, in a race or without one, as well as somebody of that skill: bot.drive({ skill: 0.4 }). To the finish, for some seconds, or until something is true. Gives how the race went: the place, near (the share of it with somebody within 30 m), swaps, hits and more."
+    },
+    {
+     "name": "explore",
+     "sig": "explore(o?: ExploreOptions): Promise<Explored | Commanded>",
+     "doc": "Plays with sense: fights whom it can reach, takes what lies about, uses each thing once, answers menus, visits the rooms, looks for the way on. Stops when the round is over, when nothing is left to do, or when it got where it should."
+    },
+    {
+     "name": "fight",
+     "sig": "fight(who?: Entity | string, o?: AutopilotOptions): Promise<boolean>",
+     "doc": "Fights somebody, or the nearest one with a tag that can be reached. True once they are beaten, false when the hero died first. Fails at once with the reason when nobody can be reached."
+    },
+    {
+     "name": "films",
+     "sig": "films: boolean",
+     "doc": "Watches cutscenes to their end instead of holding a button to skip them."
+    },
+    {
+     "name": "foe",
+     "sig": "foe: Entity",
+     "doc": "Whom it fights just now."
+    },
+    {
+     "name": "goTo",
+     "sig": "goTo(to: Place | string, o?: AutopilotOptions): Promise<void>",
+     "doc": "Walks, drives or flies to a place, an entity or the nearest thing with a tag, around what is in the way. Fails with the reason when there is no way."
+    },
+    {
+     "name": "hero",
+     "sig": "hero: Entity",
+     "doc": "Whom it steers."
+    },
+    {
+     "name": "hold",
+     "sig": "hold(...actions: string[])",
+     "doc": "Holds actions down, also on the way somewhere, until release()."
+    },
+    {
+     "name": "jump",
+     "sig": "jump(seconds?: number): Promise<void>",
+     "doc": "Jumps. Held longer it goes higher, where the game has that."
+    },
+    {
+     "name": "look",
+     "sig": "look(to: Place | string | number, pitch?: number): Promise<void>",
+     "doc": "Turns the view to a place, an entity, the nearest thing with a tag, or to yaw and pitch in radians."
+    },
+    {
+     "name": "move",
+     "sig": "move(x?: number, y?: number)",
+     "doc": "Pushes the stick: x to the right, y forward, as the camera sees it."
+    },
+    {
+     "name": "player",
+     "sig": "player: Player",
+     "doc": ""
+    },
+    {
+     "name": "press",
+     "sig": "press(...actions: string[])",
+     "doc": "Presses actions for one step: bot.press('dash')."
+    },
+    {
+     "name": "release",
+     "sig": "release(...actions: string[])",
+     "doc": "Lets go of these, or of everything."
+    },
+    {
+     "name": "until",
+     "sig": "until(test: () => unknown, timeout?: number, what?: string): Promise<void>",
+     "doc": "Lets time pass until test() is true. Fails after timeout seconds."
+    },
+    {
+     "name": "use",
+     "sig": "use(what: Entity | string, action?: string): Promise<void>",
+     "doc": "Goes up to a thing, or the nearest one with a tag, looks at it and uses it. What takes a while is held that long."
+    },
+    {
+     "name": "wait",
+     "sig": "wait(seconds?: number): Promise<void>",
+     "doc": "Lets some seconds of the game pass."
     }
    ]
   },
@@ -3122,6 +3285,27 @@
     }
    ]
   },
+  "Commanded": {
+   "file": "engine/play/command.ts",
+   "doc": "How it went for a bot that commanded: end is 'won', 'lost' or 'time'. The rest is there where the game has it.",
+   "members": [
+    {
+     "name": "clumsy",
+     "sig": "clumsy: boolean",
+     "doc": ""
+    },
+    {
+     "name": "end",
+     "sig": "end: string",
+     "doc": ""
+    },
+    {
+     "name": "seconds",
+     "sig": "seconds: number",
+     "doc": ""
+    }
+   ]
+  },
   "Common": {
    "file": "engine/gpu/common.ts",
    "doc": "",
@@ -3178,9 +3362,24 @@
      "doc": "Touch: stick on the right, buttons on the left."
     },
     {
+     "name": "light",
+     "sig": "light: boolean",
+     "doc": "A DualSense may light up, and its triggers push back. In 52in1 its own settings say so."
+    },
+    {
+     "name": "mic",
+     "sig": "mic: boolean",
+     "doc": "The game may listen how loud it is at the microphone."
+    },
+    {
+     "name": "motion",
+     "sig": "motion: number",
+     "doc": "How much turning a DualSense turns the view, or steers when driving: 0 not at all, 1 as far as the hand, up to 3."
+    },
+    {
      "name": "rumble",
-     "sig": "rumble: boolean",
-     "doc": "Controllers and phones may shake."
+     "sig": "rumble: number",
+     "doc": "How strongly controllers shake, 0 to 1. Phones shake above 0."
     },
     {
      "name": "sensitivity",
@@ -3188,9 +3387,19 @@
      "doc": "1 is normal, 2 turns twice as fast."
     },
     {
+     "name": "signs",
+     "sig": "signs: 'auto' | PadFamily",
+     "doc": "Whose signs stand for the buttons of a controller: 'auto' for its own, 'playstation', 'xbox' or 'nintendo'."
+    },
+    {
      "name": "touchSize",
      "sig": "touchSize: number",
      "doc": "Touch: 0.7 to 1.5 times the normal size."
+    },
+    {
+     "name": "triggers",
+     "sig": "triggers: boolean",
+     "doc": ""
     }
    ]
   },
@@ -3702,6 +3911,123 @@
      "name": "w",
      "sig": "w: number",
      "doc": "Half its width and length, in metres."
+    }
+   ]
+  },
+  "Dev": {
+   "file": "engine/ui/dev.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "auto",
+     "sig": "auto: boolean",
+     "doc": "The computer presses the first player's buttons."
+    },
+    {
+     "name": "bare",
+     "sig": "bare: boolean",
+     "doc": "Hides all that is drawn over the picture."
+    },
+    {
+     "name": "camera",
+     "sig": "camera: boolean",
+     "doc": "The camera stands free: W A S D and the mouse, two sticks or two fingers fly it."
+    },
+    {
+     "name": "close",
+     "sig": "close()",
+     "doc": "Takes the page away, and the game goes on."
+    },
+    {
+     "name": "end",
+     "sig": "end(won: boolean, o?: EndOptions)",
+     "doc": "Ends the round as won or lost, also where nobody can lose."
+    },
+    {
+     "name": "god",
+     "sig": "god: boolean",
+     "doc": "No damage: nobody hurts the people who play, and g.lose() does nothing."
+    },
+    {
+     "name": "meter",
+     "sig": "meter: boolean",
+     "doc": "Shows at the top of the screen what a picture costs."
+    },
+    {
+     "name": "numbers",
+     "sig": "numbers: { [k: string]: { least?: number; most?: number; now: TuneValue; first: TuneValue; }; }",
+     "doc": "Every number of tune() by name: { run: { now: 7, first: 5.2, least: 3, most: 9 } }."
+    },
+    {
+     "name": "offered",
+     "sig": "offered: boolean",
+     "doc": "Is it in the pause menu as well? Where there are numbers to turn, where the game says so, and with ?dev in the address."
+    },
+    {
+     "name": "onehit",
+     "sig": "onehit: boolean",
+     "doc": "One hit wins: whoever is hurt by a player falls at once."
+    },
+    {
+     "name": "open",
+     "sig": "open()",
+     "doc": "Opens the page beside the scene, as the button in the pause menu and F2 do: for a menu of your own."
+    },
+    {
+     "name": "reset",
+     "sig": "reset(name?: string)",
+     "doc": "Puts a number back to what the source says, or all of them."
+    },
+    {
+     "name": "seed",
+     "sig": "seed: string | number",
+     "doc": "Every new scene plays out with this seed. undefined: with another one each time."
+    },
+    {
+     "name": "set",
+     "sig": "set(name: string | Record<string, TuneValue>, value?: TuneValue)",
+     "doc": "Turns a number of tune(), as its slider does: g.dev.set('run', 7), or several at once: g.dev.set({ run: 7, 'guard.sight': 14 })."
+    },
+    {
+     "name": "shapes",
+     "sig": "shapes: boolean",
+     "doc": "Draws the shapes that physics goes by: what stands still blue, what moves orange, what only notices green."
+    },
+    {
+     "name": "speed",
+     "sig": "speed: number",
+     "doc": "How fast time goes: 1 as usual, 0.1 slow motion, 4 four times as fast."
+    },
+    {
+     "name": "step",
+     "sig": "step(n?: number): Promise<void>",
+     "doc": "Lets steps of the game pass while it stands still, and shows where they led."
+    },
+    {
+     "name": "text",
+     "sig": "text: string",
+     "doc": "What was changed, as text for the source."
+    },
+    {
+     "name": "touched",
+     "sig": "touched: boolean",
+     "doc": "Was anything of this round done with changed numbers or tools? Then no record is kept. A list of your own leaves it out as well: if (!g.dev.touched) …"
+    }
+   ]
+  },
+  "DevPlace": {
+   "file": "engine/ui/dev.ts",
+   "doc": "Somewhere to go: a level, a mode, a scene, a challenge.",
+   "members": [
+    {
+     "name": "go",
+     "sig": "go()",
+     "doc": ""
+    },
+    {
+     "name": "label",
+     "sig": "label: string",
+     "doc": ""
     }
    ]
   },
@@ -4372,6 +4698,37 @@
     }
    ]
   },
+  "Explored": {
+   "file": "engine/play/bot.ts",
+   "doc": "How it went for a bot that explored.",
+   "members": [
+    {
+     "name": "end",
+     "sig": "end: string",
+     "doc": "'won', 'lost', 'stuck', 'time', or what it was to get to."
+    },
+    {
+     "name": "foes",
+     "sig": "foes: Record<string, Foes>",
+     "doc": "By the name of the enemy."
+    },
+    {
+     "name": "killedBy",
+     "sig": "killedBy: string",
+     "doc": "What hurt it last, when it lost."
+    },
+    {
+     "name": "seconds",
+     "sig": "seconds: number",
+     "doc": ""
+    },
+    {
+     "name": "stuckAt",
+     "sig": "stuckAt: string",
+     "doc": "Where it was and why it could not go on."
+    }
+   ]
+  },
   "Fate": {
    "file": "engine/kit/town/fate.ts",
    "doc": "Events and goals of one town. Everything it keeps is plain data.",
@@ -4480,6 +4837,37 @@
     {
      "name": "remove",
      "sig": "remove()",
+     "doc": ""
+    }
+   ]
+  },
+  "Foes": {
+   "file": "engine/play/bot.ts",
+   "doc": "What one kind of enemy did to a bot that explored: how many it met and beat, seconds of fighting, health lost on both sides.",
+   "members": [
+    {
+     "name": "beaten",
+     "sig": "beaten: number",
+     "doc": ""
+    },
+    {
+     "name": "dealt",
+     "sig": "dealt: number",
+     "doc": ""
+    },
+    {
+     "name": "met",
+     "sig": "met: number",
+     "doc": ""
+    },
+    {
+     "name": "seconds",
+     "sig": "seconds: number",
+     "doc": ""
+    },
+    {
+     "name": "taken",
+     "sig": "taken: number",
      "doc": ""
     }
    ]
@@ -4609,6 +4997,12 @@
      "sig": "asteroids(o?: AsteroidOptions): { rocks: [number, number, number, number][]; remove(): void }",
      "doc": "A field of solid rocks to fly between: g.asteroids({ count: 150, size: [500, 120, 500] }). Computer pilots steer round them. Returns { rocks: [x, y, z, r][], remove }.",
      "file": "engine/kit/flight/rocks.ts"
+    },
+    {
+     "name": "attract",
+     "sig": "attract: Attract",
+     "doc": "Attract mode: clips that show the game on the title and for films. g.attract.now is the name of the one that is playing, or ''.",
+     "file": "engine/ui/attract.ts"
     },
     {
      "name": "audio",
@@ -4849,6 +5243,12 @@
      "sig": "demo: boolean",
      "doc": "True while the play scene runs as the moving backdrop of the title screen: nobody is playing.",
      "file": "engine/ui/ui.ts"
+    },
+    {
+     "name": "dev",
+     "sig": "dev: Dev",
+     "doc": "Tools to try the game with, for people (page Developer, F2), scripts and tests: g.dev.god = true, g.dev.set('run', 7).",
+     "file": "engine/ui/dev.ts"
     },
     {
      "name": "device",
@@ -5937,11 +6337,6 @@
      "doc": "Room for a thing, or for so many side by side."
     },
     {
-     "name": "soft",
-     "sig": "soft: boolean",
-     "doc": "Do shaders know soft edges of sun shadows? Only the finer qualities have them, and they are a third of what a card has to translate."
-    },
-    {
      "name": "start",
      "sig": "start()",
      "doc": "Begins on the card's device: at first, and again when the old one was lost and another took its place. Then whatever only the card had is gone. Geometries, pictures of materials and shaders are sent when they are next needed."
@@ -5960,6 +6355,16 @@
      "name": "touched",
      "sig": "touched(slot: number, n?: number)",
      "doc": "Says that so many things from here on have changed."
+    },
+    {
+     "name": "turned",
+     "sig": "turned: number",
+     "doc": "The same as a key."
+    },
+    {
+     "name": "turns",
+     "sig": "turns: { SOFT: boolean; SUN: boolean; COVER: boolean; CONES: boolean; ROOF: boolean; LV_CUT: boolean; LV_SUN: boolean; LV_AGE: boolean; }",
+     "doc": "Switches for #if that hold for all shaders at once, so that none carries what nobody needs right now: half the text means half the time to translate it, and fewer things to work out for every pixel. Pipeline.turn changes them. SOFT: soft edges of sun shadows (the finer qualities). SUN: there is one. COVER: snow or water lies about. CONES: lamps that shine one way, and their shadows. ROOF: something keeps the sky off some places. LV_CUT: a level is cut open from above; a shader that may leave pixels out keeps many cards from skipping what is hidden behind other things. LV_SUN: the sun shines in at its windows. LV_AGE: it is worn or mouldy."
     },
     {
      "name": "unslot",
@@ -6893,8 +7298,8 @@
     },
     {
      "name": "options",
-     "sig": "options(player?: Player): { id: keyof ControlSettings; label: string; min?: number; max?: number; step?: number }[]",
-     "doc": "The settings worth showing for the device in use: sliders have min, max and step. Read and write g.inputs.settings[id]."
+     "sig": "options(player?: Player): { id: keyof ControlSettings; label: string; min?: number; max?: number; step?: number; choices?: { id: string; label: string }[] }[]",
+     "doc": "The settings worth showing for the device in use: sliders have min, max and step, others choices; the rest are on or off. Read and write g.inputs.settings[id]."
     },
     {
      "name": "rebind",
@@ -8499,6 +8904,108 @@
     }
    ]
   },
+  "PadExtras": {
+   "file": "engine/input/pads.ts",
+   "doc": "What a controller can do beyond its buttons: g.player.pad. Every call is safe on every device.",
+   "members": [
+    {
+     "name": "connect",
+     "sig": "connect(): Promise<boolean>",
+     "doc": "Asks the player to let this page use the light, triggers, motion and pad of their DualSense. Browsers allow the question only right after a click or a key. The settings have a row for it already; true when it worked."
+    },
+    {
+     "name": "has",
+     "sig": "has: PadParts",
+     "doc": "What is there just now, and allowed: { rumble, light, triggers, tilt, touch, speaker, mic }. Nothing needs to be asked before it is used; it is for words such as 'Shout to call the dog'."
+    },
+    {
+     "name": "lean",
+     "sig": "lean: { x: number; y: number; }",
+     "doc": "How it is held, as if it were a stick: x to the right, y away from you, -1 to 1 for 35 degrees. y counts from how it was held when the scene first asked."
+    },
+    {
+     "name": "light",
+     "sig": "light(color: Tint | null)",
+     "doc": "The colour of its light, for as long as the scene lasts: an alarm, a team, how much is loaded. null gives it back to the engine, which shows the player's colour and blinks red when little health is left."
+    },
+    {
+     "name": "mic",
+     "sig": "mic: number",
+     "doc": "How loud it is at the microphone, 0 to 1: a whisper is about 0.2, a shout 0.8. The first time a game asks, its settings get a switch for it; until the player allows it this is 0."
+    },
+    {
+     "name": "player",
+     "sig": "player: Player",
+     "doc": ""
+    },
+    {
+     "name": "rumble",
+     "sig": "rumble(low?: number, high?: number, seconds?: number)",
+     "doc": "Shakes it: low is the slow, heavy motor, high the quick, fine one, each 0 to 1. Phones only know how long."
+    },
+    {
+     "name": "speaker",
+     "sig": "speaker(sound: string | RecipeOptions, o?: PadSoundOptions): Sound",
+     "doc": "Plays a sound out of the controller itself: a radio call, a telephone, a reload. Where it has no speaker the sound plays with all the others."
+    },
+    {
+     "name": "tilt",
+     "sig": "tilt: Axes",
+     "doc": "How fast it is being turned, in radians a second: x tips its front up (+), y turns it left (+), z rolls it left (+). Only this machine knows it: good for looks and for your own aiming, not for rules that others or a replay have to follow."
+    },
+    {
+     "name": "touch",
+     "sig": "touch: readonly Finger[]",
+     "doc": "Fingers on its pad, two at most: [{ id, x, y }], 0 to 1 from the top left. Swipes and a press on it are easier as buttons: controls: { dash: { pad: ['b', 'swipe_left'] } }."
+    },
+    {
+     "name": "trigger",
+     "sig": "trigger(side: Side | 'both', o: TriggerOptions | null)",
+     "doc": "Makes a trigger push back, until the scene ends: pad.trigger('right', { kind: 'weapon', from: 0.3, to: 0.6, force: 0.8 }). null gives it back to the engine, which knows guns, pedals and bows; { force: 0 } lets it go loose."
+    }
+   ]
+  },
+  "PadParts": {
+   "file": "engine/input/pads.ts",
+   "doc": "What the controller in somebody's hands has and may use just now.",
+   "members": [
+    {
+     "name": "light",
+     "sig": "light: boolean",
+     "doc": ""
+    },
+    {
+     "name": "mic",
+     "sig": "mic: boolean",
+     "doc": ""
+    },
+    {
+     "name": "rumble",
+     "sig": "rumble: boolean",
+     "doc": ""
+    },
+    {
+     "name": "speaker",
+     "sig": "speaker: boolean",
+     "doc": ""
+    },
+    {
+     "name": "tilt",
+     "sig": "tilt: boolean",
+     "doc": ""
+    },
+    {
+     "name": "touch",
+     "sig": "touch: boolean",
+     "doc": ""
+    },
+    {
+     "name": "triggers",
+     "sig": "triggers: boolean",
+     "doc": ""
+    }
+   ]
+  },
   "Paint": {
    "file": "engine/gpu/draw.ts",
    "doc": "What a thing wears besides its material: another colour, a flash, light of its own. Several meshes may share one. Put it on a mesh as mesh.paint.",
@@ -8937,6 +9444,11 @@
      "doc": ""
     },
     {
+     "name": "jump",
+     "sig": "jump(seconds?: number): Promise<void>",
+     "doc": "Jumps; held longer it goes higher where the game has that."
+    },
+    {
      "name": "log",
      "sig": "log(...values: any[])",
      "doc": ""
@@ -9189,6 +9701,11 @@
      "doc": "The light whose shadows cut beams into the air, and how much dust there is to show them (per metre)."
     },
     {
+     "name": "turn",
+     "sig": "turn(k: keyof Gpu['turns'], on: boolean)",
+     "doc": "Turns a switch of all shaders (see gpu.turns), from the next picture on, or as soon as they are translated: until then everything is drawn as before."
+    },
+    {
      "name": "warm",
      "sig": "warm(scene: Scene, view: View, told?: (done: number) => void, most?: number): Promise<void>",
      "doc": "Translates the shaders of everything that is there, all at the same time, while the loading screen still moves."
@@ -9290,6 +9807,11 @@
      "name": "name",
      "sig": "name: string",
      "doc": ""
+    },
+    {
+     "name": "pad",
+     "sig": "pad: PadExtras",
+     "doc": "What their controller can do beyond its buttons: light, triggers that push back, motion, a pad for fingers, a speaker. All of it is safe to use on any device."
     },
     {
      "name": "score",
@@ -11192,6 +11714,11 @@
      "name": "level",
      "sig": "level: 'easy' | 'normal' | 'hard'",
      "doc": ""
+    },
+    {
+     "name": "most",
+     "sig": "most: number",
+     "doc": "Lives at the start."
     },
     {
      "name": "n",
@@ -14848,7 +15375,7 @@
     "pad": {
      "type": "PadButton | PadButton[]",
      "optional": true,
-     "doc": "Controller button, by its place on an Xbox controller: 'a' is the bottom one on every controller. One, or a list."
+     "doc": "Controller button, by its place on an Xbox controller: 'a' is the bottom one on every controller. One, or a list. In a list also what only a DualSense has: 'touchpad' (pressing it), 'swipe_left', 'swipe_right', 'swipe_up', 'swipe_down' and 'shake'."
     },
     "key": {
      "type": "string | string[]",
@@ -17201,6 +17728,61 @@
     }
    }
   },
+  "ClipOptions": {
+   "doc": "",
+   "props": {
+    "name": {
+     "type": "string",
+     "optional": false,
+     "doc": "Its name, for window.attract.play('first boss') and ./geco tour my-game --clips."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "How long it is shown. Default 12."
+    },
+    "params": {
+     "type": "Record<string, unknown>",
+     "optional": true,
+     "doc": "What to play, as a card of the menu says it: { level: 3 }, a mode, values for menu.options and menu.picks, players: 2 for two people at one machine. The scene gets it."
+    },
+    "scene": {
+     "type": "string",
+     "optional": true,
+     "doc": "Scene to play. Default 'play'."
+    },
+    "skip": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds at the beginning that nobody sees: they pass while it loads."
+    },
+    "play": {
+     "type": "(g: Game, bot: Bot, ...others: Bot[]) => unknown",
+     "optional": true,
+     "doc": "What the player does: play: (g, bot) => bot.fight('boss'). Return the promise, or write async and await each step. It begins when the scene stands, skip included. When it is done, and without it, the computer plays by itself. With several people everybody gets a bot: (g, one, two) => …"
+    },
+    "shots": {
+     "type": "ClipShot[]",
+     "optional": true,
+     "doc": "Cameras, one after the other: ['play', 'side', 'front'], or with seconds and whom to film: ['play', ['front', 3, 'boss']]. Those without seconds share the rest. Default: the player's own view."
+    },
+    "caption": {
+     "type": "string",
+     "optional": true,
+     "doc": "One line about it at the bottom of the picture. *word* stands out."
+    },
+    "save": {
+     "type": "Record<string, unknown>",
+     "optional": true,
+     "doc": "What g.save holds in it, besides the game's own starting values: { chapter: 3 }. Default: as for somebody who plays for the first time."
+    },
+    "seed": {
+     "type": "string | number",
+     "optional": true,
+     "doc": "The same seed plays out the same way. Default: its name."
+    }
+   }
+  },
   "CodeOptions": {
    "doc": "",
    "props": {
@@ -17238,6 +17820,31 @@
      "type": "Player",
      "optional": true,
      "doc": "Who is asked, when several play."
+    }
+   }
+  },
+  "CommandOptions": {
+   "doc": "",
+   "props": {
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds of game time. Default 900, for a town 5400."
+    },
+    "clumsy": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Builds at random, slowly, and seldom upgrades."
+    },
+    "casual": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Builds what it can pay near the road without much thought, and raises something now and then."
+    },
+    "until": {
+     "type": "string | (() => unknown)",
+     "optional": true,
+     "doc": "A scene or a test: it stops there."
     }
    }
   },
@@ -18594,6 +19201,26 @@
     }
    }
   },
+  "DrivingOptions": {
+   "doc": "",
+   "props": {
+    "skill": {
+     "type": "number",
+     "optional": true,
+     "doc": "0..1: 0.4 is somebody's first evening, 0.75 knows the game, 1 is as good as it gets. Default 0.75."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Drives for so long. Default: to the finish of the race."
+    },
+    "until": {
+     "type": "string | (() => unknown)",
+     "optional": true,
+     "doc": "Or until something is true: a test, an event of g, another scene."
+    }
+   }
+  },
   "DungeonOptions": {
    "doc": "",
    "props": {
@@ -19031,6 +19658,21 @@
      "type": "boolean",
      "optional": true,
      "doc": "False leaves out its light."
+    }
+   }
+  },
+  "ExploreOptions": {
+   "doc": "",
+   "props": {
+    "until": {
+     "type": "string | (() => unknown)",
+     "optional": true,
+     "doc": "A scene, an event or a tag it should get to, or a test: it stops there."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds of game time. Default 300."
     }
    }
   },
@@ -20067,6 +20709,21 @@
      "optional": true,
      "doc": "Fine changes to the look's picture, e.g. { bloom: 0.8 }."
     },
+    "music": {
+     "type": "string | Pick<MusicOptions, keyof MusicOptions> | Record<string, string | MusicOptions | null>",
+     "optional": true,
+     "doc": "Music for every scene: a track from the library ('./geco find music'), { style: 'dungeon' } to have it composed, or one for each scene: { title: 'x', play: { style: 'western' } }."
+    },
+    "sounds": {
+     "type": "Record<string, string | string[] | RecipeOptions | null>",
+     "optional": true,
+     "doc": "Your own sounds by name, also in place of the engine's: { jump: 'bounce', zap: { like: 'laser', freq: 500 }, land: null }."
+    },
+    "cast": {
+     "type": "Record<string, VoiceName | VoiceKind | (string & {}) | CastOptions>",
+     "optional": true,
+     "doc": "Who speaks with which recorded voice, by the name, model or tag of the speaker: { Mira: 'nova', 'Old Tom': { voice: 'george', as: 'radio', pace: 0.9 } }. The build records their lines (docs: story)."
+    },
     "fair": {
      "type": "boolean | FairOptions",
      "optional": true,
@@ -20112,21 +20769,6 @@
      "optional": true,
      "doc": "One player if left out."
     },
-    "music": {
-     "type": "string | Pick<MusicOptions, keyof MusicOptions> | Record<string, string | MusicOptions | null>",
-     "optional": true,
-     "doc": "Music for every scene: a track from the library ('./geco find music'), { style: 'dungeon' } to have it composed, or one for each scene: { title: 'x', play: { style: 'western' } }."
-    },
-    "sounds": {
-     "type": "Record<string, string | string[] | RecipeOptions | null>",
-     "optional": true,
-     "doc": "Your own sounds by name, also in place of the engine's: { jump: 'bounce', zap: { like: 'laser', freq: 500 }, land: null }."
-    },
-    "cast": {
-     "type": "Record<string, VoiceName | VoiceKind | (string & {}) | CastOptions>",
-     "optional": true,
-     "doc": "Who speaks with which recorded voice, by the name, model or tag of the speaker: { Mira: 'nova', 'Old Tom': { voice: 'george', as: 'radio', pace: 0.9 } }. The build records their lines (docs: story)."
-    },
     "town": {
      "type": "true | TownOptions",
      "optional": true,
@@ -20136,6 +20778,16 @@
      "type": "boolean | RhythmConfig",
      "optional": true,
      "doc": "Makes it a rhythm game: buttons for the lanes, a list of songs, four levels and the timing test come by themselves. true, or { songs, lanes, look, power, health, levels }."
+    },
+    "dev": {
+     "type": "boolean | Record<string, RowOptions | ((g: Game) => unknown)>",
+     "optional": true,
+     "doc": "Rows of your own on the page Developer, beside its sliders and tools (docs: dev): { 'Skip this fight': (g) => … }. true: the page without any; false: no such page."
+    },
+    "attract": {
+     "type": "false | ClipOptions[]",
+     "optional": true,
+     "doc": "Clips shown on a title left alone: [{ name: 'boss', params: { level: 3 }, play: (g, bot) => bot.fight('boss') }]. Without a list: levels and modes. false: none."
     }
    }
   },
@@ -22944,6 +23596,21 @@
     }
    }
   },
+  "PadSoundOptions": {
+   "doc": "",
+   "props": {
+    "volume": {
+     "type": "number",
+     "optional": true,
+     "doc": "1 is as loud as that sound should be."
+    },
+    "pitch": {
+     "type": "number",
+     "optional": true,
+     "doc": "2 is an octave higher and twice as quick, 0.5 an octave lower."
+    }
+   }
+  },
   "PageOptions": {
    "doc": "",
    "props": {
@@ -25099,7 +25766,7 @@
      "doc": "Leaves out this many of the very last seconds, when nothing more happened. Default 0."
     },
     "camera": {
-     "type": "'low' | 'high' | Place | 'front'",
+     "type": "'front' | 'low' | 'high' | Place",
      "optional": true,
      "doc": "Where it is seen from: 'low' beside them near the ground, 'high' from above, 'front' in their way, or a place that looks at them. Default 'low', on the side with a free view."
     },
@@ -28027,6 +28694,11 @@
      "optional": true,
      "doc": ""
     },
+    "tune": {
+     "type": "Record<string, string | number | boolean>",
+     "optional": true,
+     "doc": "Numbers of the game's tune() for this test: { run: 7, 'guard.sight': 14 }."
+    },
     "quality": {
      "type": "'low' | 'high' | 'medium' | 'ultra'",
      "optional": true,
@@ -29171,6 +29843,36 @@
      "type": "string",
      "optional": true,
      "doc": ""
+    }
+   }
+  },
+  "TriggerOptions": {
+   "doc": "",
+   "props": {
+    "kind": {
+     "type": "'resist' | 'weapon' | 'vibrate'",
+     "optional": true,
+     "doc": "'resist' pushes back from `from` on, as a brake or a bowstring; 'weapon' gives way at `to`, as a gun does; 'vibrate' buzzes from `from` on. Default 'resist'."
+    },
+    "from": {
+     "type": "number",
+     "optional": true,
+     "doc": "Where it begins, 0 let go to 1 pulled through. Default 0.2."
+    },
+    "to": {
+     "type": "number",
+     "optional": true,
+     "doc": "For 'weapon': where it gives way. Default 0.3 further on."
+    },
+    "force": {
+     "type": "number",
+     "optional": true,
+     "doc": "How hard, 0 to 1. Default 0.5."
+    },
+    "rate": {
+     "type": "number",
+     "optional": true,
+     "doc": "For 'vibrate': how often a second, 1 to 255. Default 30."
     }
    }
   },
@@ -30465,7 +31167,7 @@
    "doc": ""
   },
   "BattleElement": {
-   "is": "'poison' | 'ice' | 'wind' | 'dark' | 'fire' | 'holy' | 'shock'",
+   "is": "'poison' | 'dark' | 'ice' | 'wind' | 'fire' | 'holy' | 'shock'",
    "doc": ""
   },
   "BattlePlace": {
@@ -30541,16 +31243,24 @@
    "doc": ""
   },
   "Bus": {
-   "is": "'sfx' | 'ui' | 'voice' | 'ambience' | 'music' | 'outside' | 'aside'",
+   "is": "'sfx' | 'ui' | 'voice' | 'ambience' | 'music' | 'outside' | 'aside' | 'pad'",
    "doc": ""
   },
   "CameraMode": {
-   "is": "'third' | 'first' | 'top' | 'iso' | 'side' | 'chase' | 'orbit' | 'group' | 'rail' | 'fixed' | 'free'",
+   "is": "'side' | 'third' | 'first' | 'top' | 'iso' | 'chase' | 'orbit' | 'group' | 'rail' | 'fixed' | 'free'",
    "doc": ""
   },
   "CellKind": {
    "is": "'wall' | 'pillar' | 'pool' | 'hole' | 'arch' | 'void' | 'mass' | 'floor' | 'door' | 'window' | 'stairs'",
    "doc": "'hole' is the open space above stairs, 'mass' a wall that fills its whole cell: part of a building nobody can enter."
+  },
+  "ClipShot": {
+   "is": "ClipView | [view: ClipView, seconds: number, of?: string]",
+   "doc": "A camera of a clip: its view, or [view, seconds], or [view, seconds, whom it films: a tag]."
+  },
+  "ClipView": {
+   "is": "'play' | 'front' | 'side' | 'behind' | 'low' | 'high' | 'turn' | 'stand' | 'face'",
+   "doc": "'play' is the player's own view. The others film from outside: 'front' ahead of them, 'side' beside them, 'behind', 'low' from the ground up, 'high' from far above, 'turn' round them, 'stand' from one spot that they pass, 'face' close up."
   },
   "CourseStyle": {
    "is": "'scifi' | 'metal' | 'wood' | 'stone' | 'ice' | 'toy' | 'grass'",
@@ -30581,7 +31291,7 @@
    "doc": ""
   },
   "Doing": {
-   "is": "'rail' | 'wall' | 'glide' | 'pound' | 'slide' | 'rope' | 'swim' | 'walk' | 'dash' | 'fall' | 'stand' | 'run' | 'crouch' | 'jump' | 'hang' | 'pull' | 'climb' | 'zip' | 'dead'",
+   "is": "'stand' | 'rail' | 'wall' | 'glide' | 'pound' | 'slide' | 'rope' | 'swim' | 'walk' | 'dash' | 'fall' | 'run' | 'crouch' | 'jump' | 'hang' | 'pull' | 'climb' | 'zip' | 'dead'",
    "doc": "What a hero is doing now."
   },
   "DoorLook": {
@@ -30697,7 +31407,7 @@
    "doc": "What a letter in the map stands for: a function, a model's name, 'mark' to only remember the place, or a model with options."
   },
   "LevelStyle": {
-   "is": "'scifi' | 'village' | 'city' | 'office' | 'manor' | 'asylum' | 'bunker' | 'outpost' | 'plant' | 'dungeon' | 'castle' | 'crypt' | 'cave' | 'temple' | 'sewer' | 'mine' | 'house' | 'tavern' | 'station' | 'lab' | 'spaceship' | 'warehouse' | 'school' | 'hospital' | 'blocks' | 'platformer' | 'toy'",
+   "is": "'scifi' | 'village' | 'city' | 'dungeon' | 'office' | 'manor' | 'asylum' | 'bunker' | 'outpost' | 'plant' | 'castle' | 'crypt' | 'cave' | 'temple' | 'sewer' | 'mine' | 'house' | 'tavern' | 'station' | 'lab' | 'spaceship' | 'warehouse' | 'school' | 'hospital' | 'blocks' | 'platformer' | 'toy'",
    "doc": ""
   },
   "LookName": {
@@ -30749,7 +31459,15 @@
    "doc": ""
   },
   "PadButton": {
-   "is": "'back' | 'left' | 'right' | 'a' | 'b' | 'x' | 'y' | 'lb' | 'rb' | 'lt' | 'rt' | 'up' | 'down' | 'l3' | 'r3' | 'select'",
+   "is": "'back' | 'left' | 'right' | 'a' | 'b' | 'x' | 'y' | 'lb' | 'rb' | 'lt' | 'rt' | 'up' | 'down' | 'l3' | 'r3' | 'select' | 'touchpad' | 'swipe_left' | 'swipe_right' | 'swipe_up' | 'swipe_down' | 'shake'",
+   "doc": ""
+  },
+  "PadExtra": {
+   "is": "'touchpad' | 'swipe_left' | 'swipe_right' | 'swipe_up' | 'swipe_down' | 'shake'",
+   "doc": "What only a DualSense has: a press on its pad, a swipe over it, and shaking it."
+  },
+  "PadFamily": {
+   "is": "'xbox' | 'playstation' | 'nintendo'",
    "doc": ""
   },
   "PickupShape": {
@@ -30786,6 +31504,10 @@
   },
   "Season": {
    "is": "'spring' | 'summer' | 'autumn' | 'winter'",
+   "doc": ""
+  },
+  "Side": {
+   "is": "'left' | 'right'",
    "doc": ""
   },
   "Skill": {
@@ -30847,6 +31569,10 @@
   "TrackStyle": {
    "is": "'candy' | 'neon' | 'city' | 'desert' | 'snow' | 'ice' | 'castle' | 'toy' | 'lava' | 'asphalt' | 'dirt' | 'beach' | 'jungle' | 'space' | 'rainbow'",
    "doc": ""
+  },
+  "TuneValue": {
+   "is": "number | boolean | string",
+   "doc": "What a number, a switch or a choice may be."
   },
   "Tuning": {
    "is": "Required<TuningOptions>",
@@ -31117,6 +31843,10 @@
   "trackOf": {
    "sig": "trackOf: (g: Game) => Track",
    "doc": "The track of this scene, if there is one: vehicles made later drive on it by themselves."
+  },
+  "tune": {
+   "sig": "tune(table: T): Tuned<T>",
+   "doc": "Numbers that can be turned while the game runs: const T = tune({ run: 5.2, gravity: [27, 10, 50, 1, 'Feel'] }), in any file, before or after game(). Read T.run where it is needed, each time anew: then a slider on the page Developer of the pause menu works at once, and ./geco play --tune run=7 as well. The value alone is enough; [value, least, most, step, group] says how far it goes. true or false makes a switch, ['Rain', 'Snow'] a choice, a table in the table a group (T.guard.sight). Everything else in it stays as it is."
   },
   "vec": {
    "sig": "vec: (x?: number, y?: number, z?: number) => Vector3",

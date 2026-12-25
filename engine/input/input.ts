@@ -9,9 +9,14 @@ import { Devices, KINDS, type Controller } from './devices'
 import type { MenuFn } from './menu'
 import type { TouchButtonOptions } from './touch'
 import { bindingHtml, glyph, help, type HelpRow } from './glyphs'
+import type { PadFamily } from './gamepad'
+import { PadExtras } from './pads'
+import { hubSettings } from '../core/hub'
 
 export type { ActionOptions, PadButton, Controller, HelpRow, TouchButtonOptions }
 export type { MenuKey } from './menu'
+export type { Finger, PadParts, PadSoundOptions, TriggerOptions } from './pads'
+export { PadExtras } from './pads'
 export type InputDevice = 'keyboard' | 'gamepad' | 'touch' | 'bot' | 'online'
 export interface ControlsOptions {
   /** Set false if the game has no moving about: no stick on touch, and W A S D are free. 'sideways': only left and right, so touch gets a two-way pad and hints show A D. A 'side' camera does the last by itself. */
@@ -152,6 +157,8 @@ export class Input {
     if (o.dir !== undefined) f.dir = o.dir ? new Vector3(o.dir.x, 0, o.dir.z) : new Vector3()
     if (o.yaw !== undefined) f.yaw = o.yaw
     if (o.pitch !== undefined) f.pitch = o.pitch
+    // Whoever looks somewhere sees it: the view of a person at this machine turns along.
+    if (this.player.local && !this.player.bot) { const c = this.player.camera; if (c?.mode === 'third' || c?.mode === 'first') { if (o.yaw !== undefined) c.yaw = o.yaw; if (o.pitch !== undefined) c.pitch = o.pitch } }
     if (o.hold) { for (const n of o.hold) this.bit(n, 'set'); f.hold = new Set(o.hold) }
     for (const n of o.press ?? []) { this.bit(n, 'set'); f.press.add(n) }
     if (o.point !== undefined) { f.point = toVec(o.point, f.point, (x, z) => this.g.groundAt(x, z), 'input.set point'); f.over = o.point instanceof Entity ? o.point : undefined }
@@ -205,13 +212,15 @@ export class Player {
   /** Played by the computer: set think to say how. */ bot = false
   /** What they play with just now. */ device: InputDevice = 'keyboard'
   readonly input: Input
+  /** What their controller can do beyond its buttons: light, triggers that push back, motion, a pad for fingers, a speaker. All of it is safe to use on any device. */
+  readonly pad: PadExtras
   /** What they control. g.character with control sets this. */ entity?: Entity
   score = 0
   /** Your own values. Kept from scene to scene. */ data: Record<string, any> = {}
   /** Runs at the start of every step for a computer player: look around, then call player.input.set({ … }). */
   think?: (p: Player, dt: number) => void
   /** @internal which screen shows them */ view = 0
-  constructor(readonly g: Game, readonly index: number) { this.name = `Player ${index + 1}`; this.color = COLORS[index % COLORS.length]; this.input = new Input(g, this) }
+  constructor(readonly g: Game, readonly index: number) { this.name = `Player ${index + 1}`; this.color = COLORS[index % COLORS.length]; this.input = new Input(g, this); this.pad = new PadExtras(g, this) }
   private blind?: { of: CameraRig; rig: CameraRig }
   /** Their camera. Whoever has no view on this screen, such as a computer player or somebody online, gets one that nobody looks through. */
   get camera(): CameraRig {
@@ -227,12 +236,16 @@ export class Player {
 export interface ControlSettings {
   /** 1 is normal, 2 turns twice as fast. */ sensitivity: number
   /** Moving up looks down. */ invert: boolean
-  /** Controllers and phones may shake. */ rumble: boolean
+  /** How strongly controllers shake, 0 to 1. Phones shake above 0. */ rumble: number
+  /** Whose signs stand for the buttons of a controller: 'auto' for its own, 'playstation', 'xbox' or 'nintendo'. */ signs: 'auto' | PadFamily
+  /** How much turning a DualSense turns the view, or steers when driving: 0 not at all, 1 as far as the hand, up to 3. */ motion: number
+  /** A DualSense may light up, and its triggers push back. In 52in1 its own settings say so. */ light: boolean; triggers: boolean
+  /** The game may listen how loud it is at the microphone. */ mic: boolean
   /** Thumbs get a little help with aiming. */ assist: boolean
   /** Touch: stick on the right, buttons on the left. */ lefty: boolean
   /** Touch: 0.7 to 1.5 times the normal size. */ touchSize: number
 }
-const SETTINGS: ControlSettings = { sensitivity: 1, invert: false, rumble: true, assist: true, lefty: false, touchSize: 1 }
+const SETTINGS: ControlSettings = { sensitivity: 1, invert: false, rumble: 1, signs: 'auto', motion: 0, light: true, triggers: true, mic: false, assist: true, lefty: false, touchSize: 1 }, SIGNS = ['auto', 'playstation', 'xbox', 'nintendo']
 
 export class Inputs {
   actions: Action[] = []; readonly index = new Map<string, number>(); readonly analog: string[]
@@ -254,9 +267,11 @@ export class Inputs {
   constructor(readonly g: Game) {
     const c = g.config.controls, o: ControlsOptions = this.wanted = c === false ? { move: false, look: false } : Array.isArray(c) ? Object.fromEntries(c.map((n) => [n, true])) : check(c, 'ControlsOptions', 'game({ controls })') ?? {}
     this.usesPointer = !!o.pointer; this.taps = !!o.tapToWalk; if (this.taps && this.usesPointer) warn('controls: tapToWalk and pointer are both on.', 'With pointer every tap is yours. Leave it out: tapToWalk keeps the stick and walks by tap.'); this.usesMove = !!(o.move ?? !o.pointer); this.level = o.move === 'sideways'; this.usesLook = o.look ?? !o.pointer; this.mayLook = o.look !== false
+    // Shaking was once only on or off. Whoever has the hub aim by motion wants it where the engine has to do that itself.
+    const tidy = (k: string, v: unknown) => k === 'rumble' && typeof v === 'boolean' ? +v : v, usual = (k: keyof ControlSettings) => k === 'motion' && hubSettings()?.dualsense?.aim ? 1 : SETTINGS[k]
     for (const k of Object.keys(SETTINGS) as (keyof ControlSettings)[]) Object.defineProperty(this.settings, k, {
-      enumerable: true, get: () => g.save.$controls?.[k] ?? (k === 'rumble' ? g.save.$rumble : undefined) ?? SETTINGS[k],
-      set: (v) => { if (typeof v !== typeof SETTINGS[k] || Number.isNaN(v)) fail(`g.inputs.settings.${k} was set to ${v}.`, `It is a ${typeof SETTINGS[k]}, such as ${SETTINGS[k]}.`); (g.save.$controls ??= {})[k] = v },
+      enumerable: true, get: () => tidy(k, g.save.$controls?.[k] ?? (k === 'rumble' ? g.save.$rumble : undefined)) ?? usual(k),
+      set: (x) => { const v = tidy(k, x); if (typeof v !== typeof SETTINGS[k] || Number.isNaN(v) || k === 'signs' && !SIGNS.includes(v as string)) fail(`g.inputs.settings.${k} was set to ${v}.`, k === 'signs' ? `It is one of: ${SIGNS.join(', ')}.` : `It is a ${typeof SETTINGS[k]}, such as ${SETTINGS[k]}.`); (g.save.$controls ??= {})[k] = v; if (k === 'signs') this.devices.relabel() },
     })
     this.resolve(); this.analog = this.actions.filter((a) => a.analog).map((a) => a.name); this.aimed = this.actions.some((a) => a.aim)
     if (this.actions.length > 32) fail(`The game has ${this.actions.length} actions; 32 is the most.`, 'Combine some: one interact action can do different things in different places.')
@@ -300,12 +315,16 @@ export class Inputs {
   join(device: Controller, player?: Player): Player | undefined { return this.devices.join(device, player) }
   /** Takes a player's device back, so that someone else can have it. */
   leave(player: Player) { this.devices.leave(player) }
-  /** The settings worth showing for the device in use: sliders have min, max and step. Read and write g.inputs.settings[id]. */
-  options(player: Player = this.g.player): { id: keyof ControlSettings; label: string; min?: number; max?: number; step?: number }[] {
-    const kind = this.devices.kind(player), look = this.usesLook && this.devices.view.turned, out: any[] = []
+  /** The settings worth showing for the device in use: sliders have min, max and step, others choices; the rest are on or off. Read and write g.inputs.settings[id]. */
+  options(player: Player = this.g.player): { id: keyof ControlSettings; label: string; min?: number; max?: number; step?: number; choices?: { id: string; label: string }[] }[] {
+    const { extras } = this.devices, kind = this.devices.kind(player), look = this.usesLook && this.devices.view.turned, out: ReturnType<Inputs['options']> = [], own = kind === 'gamepad' && !hubSettings() ? player.pad.has : undefined
     if (look) out.push({ id: 'sensitivity', label: 'Look speed', min: 0.3, max: 3, step: 0.1 }, { id: 'invert', label: 'Invert up and down' })
     if (kind === 'touch' && (this.usesMove || this.actions.some((a) => a.touch))) out.push({ id: 'lefty', label: 'Left-handed' }, { id: 'touchSize', label: 'Button size', min: 0.7, max: 1.5, step: 0.1 })
-    if (kind === 'touch' && typeof navigator.vibrate === 'function' && (this.usesMove || this.actions.some((a) => a.touch)) || kind === 'gamepad') out.push({ id: 'rumble', label: 'Vibration' }); if (kind === 'touch' || kind === 'gamepad') { if (this.aimed && look) out.push({ id: 'assist', label: 'Aim help' }) }
+    if (kind === 'gamepad') out.push({ id: 'signs', label: 'Button signs', choices: [['auto', 'Automatic'], ['playstation', 'PlayStation'], ['xbox', 'Xbox'], ['nintendo', 'Nintendo']].map(([id, label]) => ({ id, label })) }, { id: 'rumble', label: 'Vibration', min: 0, max: 1, step: 0.1 })
+    if (kind === 'touch' && typeof navigator.vibrate === 'function' && (this.usesMove || this.actions.some((a) => a.touch))) out.push({ id: 'rumble', label: 'Vibration' })
+    if ((kind === 'touch' || kind === 'gamepad') && this.aimed && look) out.push({ id: 'assist', label: 'Aim help' })
+    if (own?.light) out.push({ id: 'light', label: 'Light of the controller' }); if (own?.triggers) out.push({ id: 'triggers', label: 'Triggers push back' })
+    if (extras.moves(player)) out.push({ id: 'motion', label: !look ? 'Steer by tilting' : this.devices.drives ? 'Aim and steer by tilting' : 'Aim by tilting', min: 0, max: 3, step: 0.5 })
     return out
   }
   /** Every action and what it is on now, for a screen to change it: [{ action, label, key, pad }]. key and pad are HTML. */

@@ -709,7 +709,7 @@ export class Vehicle extends Entity {
     if (rig.paint) { rig.paint.uBelt.value = (rig.paint.uBelt.value + speed * dt) % 100; rig.paint.uBrake.value = this.controls.brake > 0.1 ? 1 : 0 }
     const flame = this.boostT > 0 ? 1.25 + this._flash * 0.6 : flying ? 0.35 + this.throttle * 0.3 : 0; for (const x of rig.flames) { x.scale.z = damp(x.scale.z, flame * (0.9 + 0.2 * Math.sin(t * 61 + this.id)), 16, dt); x.visible = x.scale.z > 0.04; x.scale.x = x.scale.y = Math.min(1, 0.45 + x.scale.z * 0.6) }
     this._flash = Math.max(0, this._flash - dt * 4)
-    const blink = this.safe > 0 && this.spinT <= 0 && !rig.paint?.uShine.value; if (rig.paint && blink !== this._ghostly) { this._ghostly = blink; if (!blink) rig.paint.uFade.value = 1 } if (blink) { if (rig.paint) rig.paint.uFade.value = 0.72 + 0.28 * Math.sin(t * 26); else if (rig.mesh) rig.mesh.visible = Math.sin(t * 38) > -0.35 } else if (rig.mesh && !rig.paint) rig.mesh.visible = true
+    const blink = this.safe > 0.06 && this.spinT <= 0 && !rig.paint?.uShine.value; if (rig.paint && blink !== this._ghostly) { this._ghostly = blink; if (!blink) rig.paint.uFade.value = 1 } if (blink) { if (rig.paint) rig.paint.uFade.value = 0.72 + 0.28 * Math.sin(t * 26); else if (rig.mesh) rig.mesh.visible = Math.sin(t * 38) > -0.35 } else if (rig.mesh && !rig.paint) rig.mesh.visible = true
   }
 }
 /** The first part of a model whose name fits. */

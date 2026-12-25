@@ -4,9 +4,11 @@ import path from 'node:path'
 import sharp from 'sharp'
 import { esbuild } from './bundle.mjs'
 import { findPlace, openGame, readMap } from './browser.mjs'
-import { UsageError } from './build.mjs'
+import { ROOT, UsageError } from './build.mjs'
 import { keepUsed } from './parts.mjs'
-const pilot = ['pilot.js', 'watch.js'].map((f) => fs.readFileSync(path.join(import.meta.dirname, f), 'utf8')).join(';\n')
+let inside
+/** What goes into the page beside the game: the engine's own hands that play (engine/play/bot.ts, also for files that were built without them), the pilot and the watcher. */
+export const pilotCode = () => inside ??= esbuild({ entryPoints: [path.join(ROOT, 'engine/play/bot.ts')], bundle: true, write: false, format: 'iife', globalName: '__gecoBot', footer: { js: 'window.__gecoBot = __gecoBot' }, target: 'es2022', tsconfigRaw: '{}', logLevel: 'silent' }).then((r) => [r.outputFiles[0].text, ...['pilot.js', 'watch.js'].map((f) => fs.readFileSync(path.join(import.meta.dirname, f), 'utf8'))].join(';\n'))
 const rel = (f) => path.relative(process.cwd(), f) || '.'
 
 /** Makes a script (the inside of an async function with t and g) ready to run. name is what errors call it. */
@@ -51,7 +53,7 @@ export async function openPlay(built, o = {}) {
     const file = path.join(built.game.dir, 'assets', `${x}.jpg`), { width, height } = s.page.viewportSize(); fs.mkdirSync(path.dirname(file), { recursive: true }); await sharp(await s.page.screenshot()).resize(width, height).jpeg({ quality: 84 }).toFile(file)
     return `Saved ${rel(file)}, ${width} × ${height}. Use it as image: '${x}'.`
   })
-  await s.page.evaluate(pilot)
+  await s.page.evaluate(await pilotCode())
   /** Runs a script (from compile) or an expression that gives a function of t and g. Seconds of real time are limited; a game caught in an endless loop is given up. */
   let script; s.pilot = async (code, { limit = 90, arg } = {}) => {
     limit *= slow; let stop, kill; if (typeof code !== 'string') script = code; const own = typeof code !== 'string'

@@ -8,7 +8,7 @@ import { idle, listing, playing } from './parts.mjs'
 import { voices, voiceSummary } from './voice.mjs'
 import { hint, prepare, rel, size } from './run.mjs'
 
-const [cmd, ...rest] = process.argv.slice(2), flags = {}, args = [], SWITCHES = ['auto', 'assets', 'large', 'help', 'public', 'fast', 'engine']
+const [cmd, ...rest] = process.argv.slice(2), flags = {}, args = [], SWITCHES = ['auto', 'assets', 'large', 'help', 'public', 'fast', 'engine'], MAYBE = ['clips'] /* alone, or with a value */
 Object.assign(voices, { install: true, tell: (t) => console.log(t) }); playing.command = cmd
 process.stdout.on('error', (e) => { if (e.code === 'EPIPE') process.exit(0) }) // ./geco … | head
 for (let i = 0; i < rest.length; i++) { if (rest[i].startsWith('--')) { const [k, v] = rest[i].slice(2).split(/=(.*)/s); flags[k] = v ?? (!SWITCHES.includes(k) && rest[i + 1] !== undefined && !rest[i + 1].startsWith('--') ? rest[++i] : true) } else args.push(rest[i]) }
@@ -28,11 +28,11 @@ const COMMANDS = {
     fs.mkdirSync(path.join(dir, 'tests')); fs.writeFileSync(path.join(dir, 'tests', 'play.ts'), TEST)
     console.log(`Made ${rel(path.join(dir, 'main.ts'))}. Edit it, then: ./geco check ${name}`)
   } },
-  check: { takes: 'out scene params seed quality limit', use: 'check <game>', about: 'types, build, a run on computer and phone, problems, your tests, one sheet of pictures', async run() { await (await import('./check.mjs')).check(args, flags) } },
-  tour: { takes: 'out device seed quality', use: 'tour <game> [--device desktop,phone]', about: 'one sheet with every screen: title, modes, levels, how to play, settings, each level at its start and after 5 s, pause, win, lose', async run() { await (await import('./tour.mjs')).tour(args, flags) } },
-  play: { takes: 'out name file device each seeds seed params scene quality limit auto seconds', use: "play <game> '<script>' | a.js b.js … | --auto  [--device desktop,phone] [--each '[{\"level\":1},{\"level\":2}]' | --each levels] [--seeds 1,2,3]", about: 'plays by scripts with t and g, every script with every device, params and seed at the same time; t.shot() takes pictures, all on one sheet. --auto: the computer plays, for the balance', async run() { await (await import('./play.mjs')).play(args, flags) } },
-  shot: { takes: 'out name at view eval device each seeds seed params scene quality', use: 'shot <game> [--at 1,5,20] [--view x,y,z:x,y,z] [--eval "g.time"]', about: 'pictures at moments of an untouched run; --device, --each and --seeds as in play', async run() { await (await import('./play.mjs')).shot(args, flags) } },
-  test: { takes: 'limit engine', use: 'test <game> [name] | --engine [group …]', about: "runs the game's own tests (games/<name>/tests/*.ts); --engine: those of the engine, as npm test does", async run() {
+  check: { takes: 'out scene params seed quality limit tune', use: 'check <game>', about: 'types, build, a run on computer and phone, problems, your tests, one sheet of pictures', async run() { await (await import('./check.mjs')).check(args, flags) } },
+  tour: { takes: 'out device seed quality clips tune', use: "tour <game> [--device desktop,phone] [--clips | --clips 'first boss']", about: 'one sheet with every screen: title, modes, levels, how to play, settings, each level at its start and after 5 s, pause, win, lose. --clips: three moments of every clip of attract mode instead, or eight of those you name', async run() { await (await import('./tour.mjs')).tour(args, flags) } },
+  play: { takes: 'out name file device each seeds seed params scene quality limit auto seconds tune', use: "play <game> '<script>' | a.js b.js … | --auto  [--device desktop,phone] [--each '[{\"level\":1},{\"level\":2}]' | --each levels | --each tune.run=4,5,6] [--tune run=7,lives=1] [--seeds 1,2,3]", about: 'plays by scripts with t and g, every script with every device, params and seed at the same time; t.shot() takes pictures, all on one sheet. --auto: the computer plays, for the balance', async run() { await (await import('./play.mjs')).play(args, flags) } },
+  shot: { takes: 'out name at view eval device each seeds seed params scene quality tune', use: 'shot <game> [--at 1,5,20] [--view x,y,z:x,y,z] [--eval "g.time"]', about: 'pictures at moments of an untouched run; --device, --each and --seeds as in play', async run() { await (await import('./play.mjs')).shot(args, flags) } },
+  test: { takes: 'limit engine tune', use: 'test <game> [name] | --engine [group …]', about: "runs the game's own tests (games/<name>/tests/*.ts); --engine: those of the engine, as npm test does", async run() {
     if (flags.engine) { const { spawnSync } = await import('node:child_process'); process.exitCode = spawnSync(process.execPath, [path.join(ROOT, 'tools/test-all.mjs'), ...args], { stdio: 'inherit' }).status ?? 1; return }
     if (await (await import('./check.mjs')).test(args, flags)) process.exitCode = 1 } },
   build: { takes: 'out assets fast', use: 'build <game> --out file.html [--assets] [--fast]', about: 'writes the one HTML file to ship and proves it: opened offline on computer and phone, played with real clicks, keys, touch and a controller (--fast: only writes it). --assets: what is packed, how large it is, which word of your code brought it, and what nobody ever used', async run() {
@@ -57,7 +57,7 @@ const COMMANDS = {
 async function known(takes) {
   for (const [k, v] of Object.entries(flags)) {
     if (k !== 'large' && !takes.includes(k)) { const { closest } = await import('./words.mjs'); throw new UsageError(`./geco ${cmd} has no --${k}.`, `${closest(k, takes).slice(0, 1).map((x) => `Did you mean --${x}? `).join('')}${takes.length ? `It takes: ${takes.map((x) => '--' + x).join(' ')}.` : 'It takes no flags.'}`) }
-    if (v === true && !SWITCHES.includes(k)) throw new UsageError(`--${k} needs a value.`, 'All flags with examples: ./geco help')
+    if (v === true && !SWITCHES.includes(k) && !MAYBE.includes(k)) throw new UsageError(`--${k} needs a value.`, 'All flags with examples: ./geco help')
     if (['limit', 'seconds', 'max', 'port'].includes(k) && !(+v > 0)) throw new UsageError(`--${k} ${v} is not a number above 0.`, `Example: --${k} ${{ limit: 90, seconds: 180, max: 40, port: 8017 }[k]}`)
   }
 }

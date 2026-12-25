@@ -167,7 +167,7 @@ export class Race {
     this.things = new Things(this); this.items.hazards.push(...this.things.hazards); this.pack = new Pack(this); this.scene = { vehicles: this.racers.map((r) => r.vehicle), hazards: this.items.hazards, boxes: this.items.boxes, wants: false }
     // Cameras and screens for the people here.
     const local = this.racers.filter((r) => r.player?.local), n = Math.max(1, Math.min(4, local.length)); if (n > 1 || g.render.rigs.length > 1) g.render.split(n); local.forEach((r, i) => { r.player!.view = i; r.vehicle.view() }); if (o.hud !== false && !demo) for (const r of local) this.huds.push(new RaceHud(this, r.player!, r))
-    if (!local.length) this.watch(); if (o.ghost) this.ghost = new Ghost(this, o.ghost); T.signal(0); if (o.countdown === false || demo) { this.time = 0; this.start() } else if (o.intro !== false && !(this.people < 1)) this.show.begin(); else this.state = 'count'
+    if (!local.length) this.watch(); if (o.ghost) this.ghost = new Ghost(this, o.ghost); T.signal(0); if (o.countdown === false || demo) { this.time = 0; this.start() } else if (o.intro !== false && !g.attract?.now && !(this.people < 1)) this.show.begin(); else this.state = 'count'
     if (o.lessons !== false && !demo) for (const h of this.huds) if (h.r.vehicle.tune.charge && h.r.vehicle.tune.drift > 0 && !g.save.$drift) this.teach(h)
     if (o.lessons !== false && !demo && !g.save.$item && g.inputs.index.has('item')) for (const h of this.huds) this.hand(h)
     if (!demo) { this.answer(); if (this.people === 1) (g as any).replay?.keep?.(6) }
@@ -267,8 +267,8 @@ export class Race {
         r.wrong = v.vel.length() > 4 && v.vel.dot(T.at(n.t).dir) < -2.5 && n.cut < 0 ? r.wrong + dt : 0; if (!T.closed && r.progress > 0.995) { r.time = this.time - dt * clamp((r.progress - 0.995) / Math.max(1e-6, d)); home.push(r) }
       }
       if (n.dist > T.limit || v.pos.y < T.level(n) - 2.6) { r._wish += dt; if (r._wish > 0.9) this.bring(r) } else r._wish = 0
-      // Someone who left an online race is played on by the computer.
-      if (r.player?.bot && !r.driver) { r.driver = new Driver(v, T, { skill: 0.6, nerve: 0.4, lane: 0 }, `left/${r.index}`); v.control(false) }
+      // Someone who left an online race is played on by the computer, and in a clip of attract mode everybody is.
+      if (r.player && !r.driver && (r.player.bot || this.g.attract?.now)) { r.driver = new Driver(v, T, { skill: 0.6, nerve: 0.4, lane: 0 }, `left/${r.index}`); v.control(false); if (!r.player.bot) r.player.entity = v /* cameras go on looking at it */ }
       if (r.driver) {
         // Whoever takes it easy does so in the corners first, and hardly on a straight: that is how people are slow.
         const pace = r.player ? r.done ? 0.62 : 0.86 : r._pace; v.pace = (pace < 1 ? pace ** SLOW.top : pace) * (r.star > 0 ? 1.14 : 1); r.driver.ease = pace < 1 ? pace ** SLOW.bend : pace; scene.wants = !r.item && r.roll <= 0; const idle = r.driver.think(dt, scene); if (idle > 3.6) this.bring(r)

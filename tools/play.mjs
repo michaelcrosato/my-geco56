@@ -5,19 +5,23 @@ import { findGame, UsageError } from './build.mjs'
 import { DEVICES } from './browser.mjs'
 import { compile, lines, printProblems, stopped } from './session.mjs'
 import { forget, sheets } from './sheet.mjs'
-import { hint, json, LEVELS, need, pool, prepare, rel, say, summary } from './run.mjs'
+import { hint, json, LEVELS, need, pool, prepare, rel, say, summary, tuned, value } from './run.mjs'
 
 export function devices(flags, otherwise = 'desktop') { const l = String(flags.device ?? otherwise).split(','); for (const d of l) if (!DEVICES[d]) throw new UsageError(`There is no device "${d}".`, `Use one or more of: ${Object.keys(DEVICES).join(',')}.`); return l }
 /** Which runs the flags ask for: [{ device, seed, params, name }]. name tells a run from the others; it is empty when there is only one. */
 async function runs(built, flags) {
-  let each = [undefined]
-  if (flags.each === 'levels') { const s = await need(built, { tool: { scene: 'title', lenient: true, quality: 'low' } }); each = await s.page.evaluate(LEVELS); await s.close(); if (!each.length) throw new UsageError('--each levels: this game has no levels or modes in its menu.', `Give the params yourself: --each '[{"level":1},{"level":2}]'`) }
-  else if (flags.each) { each = json(flags.each, '--each', '[{"level":1},{"level":2}]'); if (!Array.isArray(each) || !each.length) throw new UsageError('--each needs a list, one entry for each run.', `Example: --each '[{"level":1},{"level":2}]', or --each levels for all of the menu.`); each = each.map((x) => ({ params: x && typeof x === 'object' ? x : { level: x } })) }
+  let each = [undefined]; const turn = /^tune\.([\w$.]+)(?:=(.+))?$/.exec(String(flags.each ?? ''))
+  if (turn) {
+    // Without values: the least, as it is, and the most that its slider allows.
+    let list = turn[2]?.split(',').map(value); if (!list) { const s = await need(built, { tool: { scene: 'play', lenient: true, quality: 'low' } }), all = await s.page.evaluate(() => window.__geco.g.dev.numbers), n = all[turn[1]]; await s.close(); if (!n) throw new UsageError(`--each ${flags.each}: the game has no such number.`, Object.keys(all).length ? `There are: ${Object.keys(all).join(', ')}.` : 'Write one: const T = tune({ run: 5.2 }). See: ./geco docs dev'); list = n.least === undefined ? typeof n.first === 'boolean' ? [true, false] : undefined : [...new Set([n.least, n.first, n.most])]; if (!list) throw new UsageError(`--each ${flags.each}: say which words to compare.`, `Example: --each ${flags.each}=${n.first},…`) }
+    each = list.map((v) => ({ tune: { [turn[1]]: v } }))
+  } else if (flags.each === 'levels') { const s = await need(built, { tool: { scene: 'title', lenient: true, quality: 'low' } }); each = await s.page.evaluate(LEVELS); await s.close(); if (!each.length) throw new UsageError('--each levels: this game has no levels or modes in its menu.', `Give the params yourself: --each '[{"level":1},{"level":2}]'`) }
+  else if (flags.each) { each = json(flags.each, '--each', '[{"level":1},{"level":2}]'); if (!Array.isArray(each) || !each.length) throw new UsageError('--each needs a list, one entry for each run.', `Example: --each '[{"level":1},{"level":2}]', --each levels for all of the menu, or --each tune.run=4,5,6 for a number of tune().`); each = each.map((x) => ({ params: x && typeof x === 'object' ? x : { level: x } })) }
   const base = flags.params ? json(flags.params, '--params', '{"level":3}') : undefined, seeds = flags.seeds ?? flags.seed ? String(flags.seeds ?? flags.seed).split(',').flatMap((x) => { const m = /^(\d+)-(\d+)$/.exec(x); return m && +m[2] >= +m[1] && m[2] - m[1] < 100 ? Array.from({ length: m[2] - m[1] + 1 }, (_, i) => String(+m[1] + i)) : [x] }) : [undefined], on = devices(flags), out = []
-  for (const { scene, params: e } of each.map((x) => x ?? {})) for (const seed of seeds) for (const device of on) out.push({ device, seed, scene, params: base || e ? { ...base, ...e } : undefined, name: [each.length > 1 && say(e), seeds.length > 1 && `seed ${seed}`, on.length > 1 && device].filter(Boolean).join(' · ') })
+  for (const { scene, params: e, tune } of each.map((x) => x ?? {})) for (const seed of seeds) for (const device of on) out.push({ device, seed, scene, tune, params: base || e ? { ...base, ...e } : undefined, name: [each.length > 1 && say(e ?? tune), seeds.length > 1 && `seed ${seed}`, on.length > 1 && device].filter(Boolean).join(' · ') })
   return out
 }
-const open = (b, run, flags) => need(b, { device: run.device, tool: { scene: String(flags.scene ?? run.scene ?? 'play'), lenient: true, ...(run.params ? { params: run.params } : {}), ...(run.seed !== undefined ? { seed: run.seed } : {}), ...(flags.quality ? { quality: String(flags.quality) } : {}) } })
+const open = (b, run, flags) => need(b, { device: run.device, tool: { scene: String(flags.scene ?? run.scene ?? 'play'), lenient: true, ...(run.params ? { params: run.params } : {}), ...(run.seed !== undefined ? { seed: run.seed } : {}), ...(flags.quality ? { quality: String(flags.quality) } : {}), ...tuned(flags.tune, run.tune) } })
 
 /** The scripts of a command line: files and text, in any mixture. */
 async function scripts(given, flags) {
