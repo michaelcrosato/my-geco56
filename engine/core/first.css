@@ -4,6 +4,7 @@ html,body{margin:0;height:100%;background:var(--load-edge);color:var(--load-ink)
 .geco-canvas{position:absolute;inset:0;display:block;outline:none}
 #geco-load{position:absolute;inset:0;z-index:99;overflow:hidden;background:var(--load-back);color:var(--load-ink);transition:opacity .5s}
 #geco-load em{font-style:normal;color:var(--load-bar)}
+[dir=rtl] [data-load=bar]{transform-origin:100% 0!important}
 [data-load=bar]{transform-origin:0 0;will-change:transform;transition:transform .25s ease-out}
 
 /* The screen of the engine itself: a page/load.html takes its place. */
@@ -14,7 +15,7 @@ html,body{margin:0;height:100%;background:var(--load-edge);color:var(--load-ink)
 .geco-load-bar{position:relative;width:min(23em,78vw);height:clamp(5px,1vmin,9px);margin:clamp(18px,4.4vmin,40px) 0 .7em;border-radius:9px;background:rgba(255,255,255,.16);background:color-mix(in srgb,var(--load-ink) 18%,transparent);overflow:hidden}
 .geco-load-bar b,.geco-load-bar::after{position:absolute;inset:0;border-radius:9px;background:var(--load-bar);transform:scaleX(.015)}
 .geco-load-bar::after{content:'';width:40%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.5),transparent);animation:geco-shine 1.6s linear infinite}
-.geco-load-now{display:flex;gap:.6em;width:min(23em,78vw);text-align:left;font-variant-numeric:tabular-nums}
+.geco-load-now{display:flex;gap:.6em;width:min(23em,78vw);text-align:start;font-variant-numeric:tabular-nums}
 .geco-load-now>:nth-child(2){flex:1}.geco-load-now>:first-child,.geco-load-now small{opacity:.62;font-size:1em}
 .geco-load-note{margin:.5em 0 0;min-height:1.4em;max-width:32em;font-size:.88em;opacity:.8;text-wrap:balance}
 .geco-first footer{grid-row:3;align-self:end;max-width:34em;padding:1em 0 1.5vh;font-size:clamp(14px,2.2vmin,20px);line-height:1.4;text-wrap:balance}
