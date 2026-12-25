@@ -24,7 +24,7 @@ const BASE = /* css */`
 .ui-talk.ui-upon::before{content:'';position:fixed;inset:0;z-index:-1;background:rgba(var(--g-shade),.5)}
 
 /* HTML of a game that is moved through like ours: any rule of its own on what is lit wins over this one. */
-:where(.ui-over .ui-on){outline:3u solid var(--g-accent);outline-offset:3u}
+:where(.ui-over .ui-on){outline:3u solid var(--g-accent);outline-offset:3u}:where(.ui-over){z-index:3}.ui-inside{visibility:visible}
 
 /* ---- a divided screen: what all share lies above each player's own menus ---- */
 .ui-screen,.ui-talk{z-index:2}.ui-screen.ui-part{z-index:0}.ui-reportscreen.ui-part{z-index:1}.ui-hud.ui-all{z-index:1}
@@ -227,7 +227,7 @@ const BASE = /* css */`
 .ui-screen.ui-under>*:not(.ui-veil):not(.ui-scrim):not(.ui-frame):not(.ui-motes){opacity:0!important;pointer-events:none}
 .ui-screen.ui-under{pointer-events:none}
 /* Paused: what a game has put on the screen by itself is away, like the display. */
-.ui-root.geco-paused>:not(.ui-hud,.ui-talk,.ui-screen,.ui-wipe,.ui-turn,.ui-cut),.ui-paused>[class]:not(canvas,.ui-root,.geco-lost,[class^=ui-net]),.geco-paused>:is(.ui-screen,.ui-talk):has(~.ui-pausescreen),.geco-paused>.ui-hud>:is(.ui-banner,.ui-alarm,.ui-toasts){visibility:hidden!important}
+.ui-root.geco-paused>:not(.ui-hud,.ui-talk,.ui-screen,.ui-wipe,.ui-turn,.ui-cut,.ui-inside),.ui-paused>[class]:not(canvas,.ui-root,.geco-lost,.ui-inside,[class^=ui-net]),.geco-paused>:is(.ui-screen,.ui-talk):has(~.ui-pausescreen),.geco-paused>.ui-hud>:is(.ui-banner,.ui-alarm,.ui-toasts){visibility:hidden!important}
 .ui-foot{position:relative;display:flex;justify-content:center}
 
 /* ---- players choosing side by side ---- */

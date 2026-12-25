@@ -103,11 +103,13 @@ export class MenuNav {
     check(o, 'OverOptions', 'g.ui.nav.over'); if (!el.isConnected) fail('g.ui.nav.over(): the element is not on the page yet.', 'Add it first: g.ui.el.append(el).')
     const first = typeof o.start === 'string' ? el.querySelector<HTMLElement>(o.start) ?? fail(`g.ui.nav.over(): nothing in it matches start: '${o.start}'.`, 'Give a selector of something in it, such as #play.') : o.start
     const layer: Layer = { el, at: null, any: true, quiet: o.quiet, player: o.player, back: o.back, own: this.ui.shell.inside, press: o.press && ((m, from, p) => m === 'other' && from.key !== 'alt' ? false : guard('g.ui.nav.over press', () => o.press!(m === 'other' ? 'alt' : m, p))) }
-    if (!this.ui.el.contains(el)) this.hear(el); el.classList.add('ui-over'); layer.undo = () => el.classList.remove('ui-over'); this.open(layer, first); return () => this.close(layer)
+    this.lay(layer); this.open(layer, first); return () => this.close(layer)
   }
+  /** HTML of a game becomes a screen. What was opened from the pause menu is seen over it. */
+  private lay(l: Layer) { const { classList: C } = l.el; if (!this.ui.el.contains(l.el)) this.hear(l.el); C.add('ui-over'); C.toggle('ui-inside', !!l.own); l.undo = () => C.remove('ui-over', 'ui-inside') }
   /** @internal g.inputs.menu with inside: fn hears what the buttons in there have no use for. */
   rest(el: HTMLElement, player: Player | undefined, fn: (key: MenuKey, p: Player | undefined, device: string, again: boolean) => void): () => void {
-    const layer: Layer = { el, at: null, any: true, quiet: true, player, rest: (m, from, p) => { if (m !== 'other' || from.key === 'alt') fn(m === 'other' ? 'alt' : m, p, from.id, false) } }; if (!this.ui.el.contains(el)) this.hear(el); el.classList.add('ui-over'); layer.undo = () => el.classList.remove('ui-over'); this.open(layer); return () => this.close(layer)
+    const layer: Layer = { el, at: null, any: true, quiet: true, player, own: this.ui.shell.inside, rest: (m, from, p) => { if (m !== 'other' || from.key === 'alt') fn(m === 'other' ? 'alt' : m, p, from.id, false) } }; this.lay(layer); this.open(layer); return () => this.close(layer)
   }
   /** @internal The buttons of a page that has no screen of ours, for controllers. */
   stray(m: Move) { const d = DIR[m], l = this.bare ??= { el: this.ui.g.root, at: null, any: true }; if (!d && m !== 'ok') return; if (!l.at?.isConnected || !this.items(l).includes(l.at)) { const e = this.items(l)[0]; if (e) this.lit(l, e) } else if (!d) l.at.click(); else if (!this.turn(l.at, d[0])) this.move(l, d[0], d[1], false) }
