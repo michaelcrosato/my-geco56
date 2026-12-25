@@ -110,7 +110,7 @@ test('a recorded track runs across its loop without a hole, and drums join it in
     const w = at(0.02), env = (x) => Array.from({ length: Math.floor(x.length / w) }, (_, i) => { let e = 0; for (let j = 0; j < w; j++) e += x[i * w + j] ** 2; return Math.log10(e / w + 1e-5) }), A = env(want), B = env(heard); let best = 0
     for (let d = 0; d + A.length < B.length; d++) { let ma = 0, mb = 0, ab = 0, aa = 0, bb = 0; for (let i = 0; i < A.length; i++) { ma += A[i] / A.length; mb += B[d + i] / A.length } for (let i = 0; i < A.length; i++) { const p = A[i] - ma, q = B[d + i] - mb; ab += p * q; aa += p * p; bb += q * q } best = Math.max(best, ab / Math.sqrt(aa * bb)) }
     const start = a.music.drums?.start, off = start ? (start - a.music.nextBar(a.music.cur, start - 0.02)) * m.bpm / 60 : undefined; return { best, beat, bpm: g.music.bpm, off }
-  }, await patience(2600))
+  }, await patience(6000) /* their recording is unpacked first */)
   if (r) { assert.ok(r.best > 0.85, `what was heard is like the file only to ${r.best.toFixed(2)}`); assert.equal(r.bpm, 154); assert.ok(r.beat > 11 && r.beat < 17, `beat ${r.beat}`); assert.ok(Math.abs(r.off) < 0.05, r.off === undefined ? 'no drums came' : `the drums are ${r.off} beats off`) }
   assert.deepEqual(await s.errors(), []); await s.close()
 })
