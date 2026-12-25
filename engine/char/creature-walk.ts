@@ -93,8 +93,8 @@ export interface Manner {
   /** Turns by today's numbers. Left out: to where it goes. */ turn?(): void
   landed(hard: number): void; /** It has jumped by its player's button. */ leapt?(): void; /** A foot has come down, here. */ trod?(print: Print): void; /** After a crash. */ slam?(): void
   /** Rolls by today's numbers. */ roll(): void; /** What is seen and heard of a roll that the runner does. */ rolls?(): void; /** Still recovers from a roll. */ tired?(): boolean
-  /** Is the jump button let go? */ eases(): boolean
-  /** Its player's other buttons. */ acts?(busy: boolean): void; /** Is it thrown about, so that nothing begins? */ held?(): boolean
+  /** Is the jump button let go? asked: on this very step it was told to jump. */ eases(asked: boolean): boolean
+  /** Its player's other buttons. */ acts?(busy: boolean): void; /** Is it thrown about, so that nothing begins? */ held?(): boolean; /** Goes on at a run after a leap without the stick. */ eager?: boolean
 }
 /** The ways of walkers, for the runner. */
 export function waysOf(e: Walks, own: Manner): Ways {
@@ -106,10 +106,10 @@ export function waysOf(e: Walks, own: Manner): Ways {
       if (own.turn) own.turn(); else if (!e.strafe && !(e.rooted > 0) && e.wish.lengthSq() > 0.01) b.face(e.wish.x, e.wish.z, e.turnRate)
     },
     flow(b) { e.walker!.keep(STEP, b.jumps) }, seized() { e.walker!.forget() }, bound: () => e.walker!.bound, afloat: () => e.walker!.swimming, held: () => !!own.held?.(), tired: () => !!own.tired?.(), landed: land,
-    trod: (b) => own.trod?.(b.print), roll: () => own.roll(), rolls: () => own.rolls?.(), slam: () => own.slam?.(), leapt: () => own.leapt?.(), acts: (_b, busy) => own.acts?.(busy), jolt() {},
+    eager: own.eager, trod: (b) => own.trod?.(b.print), roll: () => own.roll(), rolls: () => own.rolls?.(), slam: () => own.slam?.(), leapt: () => own.leapt?.(), acts: (_b, busy) => own.acts?.(busy), jolt() {},
     jump(b) {
       const w = e.walker!, p = b.pad; if (!e.g.inputs.index.has('jump')) return; w.held = p.down('jump'); w.boost = b.since('pound') <= 0.32 ? 1.35 : 1
-      if (p.waits('jump') && p.pressed('jump') !== tried) { tried = p.pressed('jump'); if (e.jump()) { p.eat('jump'); own.leapt?.() } } if (own.eases()) w.ease()
+      const asked = p.waits('jump') && p.pressed('jump') !== tried; if (asked) { tried = p.pressed('jump'); if (e.jump()) { p.eat('jump'); own.leapt?.() } } if (own.eases(asked)) w.ease()
     },
   }
 }

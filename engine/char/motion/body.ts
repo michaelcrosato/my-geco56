@@ -46,6 +46,7 @@ export interface Ways {
   /** Goes, falls and swims by today's numbers, for one step. */ crisp(b: Body, share: number, air: number): void
   /** Do today's numbers rule now, whatever his handling: in deep water, thrown, in a dash? */ bound(b: Body): boolean
   /** The numbers of 'flow' have moved him on this step. */ flow?(b: Body): void; /** A move has begun in which he neither walks nor falls. */ seized?(b: Body): void
+  /** Just after a leap he goes on without the stick: at a run, or at his walk. */ readonly eager?: boolean
   /** Deep water carries him. */ afloat(b: Body): boolean; /** Shares of his run in it, without and with sprint. Left out: as on foot. */ readonly swim?: readonly [number, number]
   /** Is he thrown about, so that nothing begins? Does he still recover from a roll? */ held?(b: Body): boolean; tired?(b: Body): boolean
   /** Back on the ground at this speed, after so many seconds in the air. */ landed(b: Body, hard: number, flew: number): void

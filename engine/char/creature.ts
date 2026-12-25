@@ -206,7 +206,7 @@ export class Creature extends Entity {
   private manner(): Manner {
     return {
       want: (top) => { this.walker!.want.copy(this.wish).multiplyScalar(this.made.look.plan !== 'hop' ? top : top * (this._phase < 0.3 ? 0.35 : 1.28)) }, turn: () => this.heads(STEP), landed: (hard) => this.landed(hard), slam: () => this._pose.bump(-8),
-      roll: () => this.tumbles(), rolls: () => this.play('roll', { fade: 0.03, seconds: 0.5 }), tired: () => this.tired > 0, eases: () => this.player!.input.released('jump'), acts: (busy) => this.fight(this.player!, busy), held: () => this.tumble > 0,
+      roll: () => this.tumbles(), rolls: () => this.play('roll', { fade: 0.03, seconds: 0.5 }), tired: () => this.tired > 0, eases: () => this.player!.input.released('jump'), acts: (busy) => this.fight(this.player!, busy), held: () => this.tumble > 0, eager: true,
     }
   }
   /** @internal Its rules (motion/runner.ts). */ readonly runner?: Runner

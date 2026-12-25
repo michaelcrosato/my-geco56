@@ -56,7 +56,7 @@ export class Hero extends Prop {
     this.skills = new Skills(this, o, where); this.life2 = new Lively(this.pivot, model, this.height / this.scale.y); this.on('hurt', () => this.life2.bump(-4)); this.on('jump', (how) => { if (how === 'air') this.skills.flips++ }); this.on('spring', () => this.life2.bump(4))
     if (ruled(g)) {
       this.runner = new Runner(this, waysOf(this, {
-        want: (top) => { this.walker.want.copy(this.wish).multiplyScalar(top) }, eases: () => !this.walker.held, leapt: () => this.sound('jump', 0.45), landed: (hard) => this.landed(hard), trod: (print) => this.trod(this.pacing, print),
+        want: (top) => { this.walker.want.copy(this.wish).multiplyScalar(top) }, eases: (asked) => !asked && !this.walker.held, leapt: () => this.sound('jump', 0.45), landed: (hard) => this.landed(hard), trod: (print) => this.trod(this.pacing, print),
         roll: () => this.tumbles(), rolls: () => { this.skills.flips++; this.sound('whoosh', 0.4) },
       }), o.handling); this.walker.left = (how) => this.runner!.flies(how)
     }

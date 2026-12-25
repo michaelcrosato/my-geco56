@@ -77,8 +77,8 @@ export class Runner implements Rules, Maker {
     this.sort(); b.moved = false; b.locked = c.rooted > 0 || b.flows && !!this.ways.held?.(b); this.wishes(); this.blows(); this.orders()
     const air = !m.grounded && (m.air > 0.1 || m.free > 0), held = !b.locked || S.state !== ''
     if (b.steered || b.pad.told) {
-      const free = !S.state, wet = this.ways.afloat(b), began = !S.floats && this.presses(held), busy = !free || began || S.state !== ''; if (held && !wet && b.steered && (S.state ? S.state === 'glide' : free)) this.lets(air)
-      if (this.ways.jump && !busy && (held || S.floats) && b.steered && (!b.flows || S.floats || wet)) this.ways.jump(b); if (b.steered) this.ways.acts?.(b, busy)
+      const free = !S.state, wet = this.ways.afloat(b), began = this.presses(held, free && b.steered && (held || S.floats) && (!b.flows || S.floats || wet)); if (held && !wet && b.steered && (S.state ? S.state === 'glide' : free)) this.lets(air)
+      if (b.steered) this.ways.acts?.(b, !free || began || S.state !== '')
     }
     if (!c.alive) c.wish.set(0, 0, 0); if (c.rooted > 0 && this.ways === PEOPLE) c.rooted -= STEP
     const over = b.body.tick(STEP); this.settle(now); this.live(over); this.hands(); this.clocks(); this.feet(); copy(this.at, c.pos)
@@ -103,11 +103,12 @@ export class Runner implements Rules, Maker {
   /** With the whole body, or with the hands while the legs go on. */
   private begins(x: Entry) { if ('legs' in x.m) this.puts(x); else this.to(x, true) }
 
-  /** Each press that waits, in the order of the law: the first move that is switched on, has its hands and gives no reason against it begins, and eats it. */
-  private presses(held: boolean) {
-    const { b } = this, p = b.pad; let began = false
-    for (const act of b.flows || this.c.skills.state ? PRESSES : CROUCH_FIRST) {
-      if (!p.waits(act)) continue; if (!held || !this.open(b.body, act)) { p.shuts(act); continue } let taken = false
+  /** Each press that waits, in the order of the law: the first move that is switched on, has its hands and gives no reason against it begins, and eats it. held: nothing keeps him from it; legs: those that jump by themselves may. */
+  private presses(held: boolean, legs: boolean) {
+    const { b } = this, p = b.pad, S = this.c.skills; let began = false
+    for (const act of b.flows || S.state ? PRESSES : CROUCH_FIRST) {
+      if (act === 'jump' && legs) this.ways.jump?.(b) // a walker by itself
+      if (S.floats || !p.waits(act)) continue; if (!held || !this.open(b.body, act)) { p.shuts(act); continue } let taken = false
       for (const x of this.lists.on[act][b.on]) if (!this.against(x)) { p.eat(act); this.begins(x); began = !('legs' in x.m) && !RESTS.has(x.name); taken = true; break } if (!taken) p.spare(act)
       // Crouch and jump pressed together are one wish: no crash follows.
       if (began) { if (act === 'jump') p.eat('crouch'); break }
@@ -183,9 +184,11 @@ export class Runner implements Rules, Maker {
   /** Ends what he does and begins this: his speed, his height and how tall he is are as the move says. Without a move he rests: on his feet, in the air, in the water. cut: something else came in between. bare: he is in that move already, somebody else has brought him there. */
   private to(x: Entry | undefined, cut = false, bare = false) {
     const { b, c } = this, l = b.body, was = l.x, M = b.m; x ??= this.find(this.ways.afloat(b) ? 'swim' : !M.grounded ? 'fall' : c.crouching ? 'crouch' : 'go')!; if (x === was && RESTS.has(x.name)) return
-    const S = c.skills, m = x.m, word = STATES[m.like] ? m.like : '', kept = b.kept; b.now = l; b.clung = S.state; S.state = word; was.m.end?.(b); b.noted(was.name, true); this.done(was, !cut)
+    const S = c.skills, m = x.m, word = STATES[m.like] ? m.like : '', kept = b.kept; b.now = l; b.clung = S.state; S.state = word
+    // Whoever hears of an end or a beginning may send him somewhere else at once, a trampoline as he crashes on it: then this one is off.
+    if (this.ending !== was) { this.ending = was; was.m.end?.(b); this.ending = undefined; if (l.x !== was) return } b.noted(was.name, true); this.done(was, !cut)
     for (const k of LIMBS) { kept[k] = b.holds[k]; b.holds[k] = null } l.set(x); b.noted(x.name, false); b.pad.begun(); S.rate = 0; if (word || b.clung) S.t = 0; l.side = b.phase < 0.5 ? 0 : 1
-    if (word) { M.carry.set(0, 0, 0); this.ways.seized?.(b); if (word !== 'pull') c.emit(word, word === 'glide' ? true : undefined) }
+    if (word) { M.carry.set(0, 0, 0); this.ways.seized?.(b); if (word !== 'pull') c.emit(word, word === 'glide' ? true : undefined); if (l.x !== x) return }
     if (!bare) {
       if (m.tall !== undefined) b.duck(m.tall); else if (was.m.tall !== undefined) b.duck(1)
       if (m.keep !== undefined || m.gain !== undefined || m.least !== undefined) this.bank(m)
@@ -194,8 +197,9 @@ export class Runner implements Rules, Maker {
       if (isFinite(l.seconds)) S.span = l.seconds; l.side = this.side(m); if (stanceOf(m) !== 'hold') b.grip = undefined
     }
     for (const k of LIMBS) kept[k] = null
-    if (x.name !== word && !SAID.has(x.name) && this.heard(x.name)) c.emit(x.name); if (this.heard('move')) c.emit('move', x.name, was.name)
+    if (x.name !== word && !SAID.has(x.name) && this.heard(x.name)) c.emit(x.name); if (l.x === x && this.heard('move')) c.emit('move', x.name, was.name)
   }
+  private ending?: Entry
   /** Speed is kept from move to move. What a move adds or takes it says: max(own × keep + gain, least), no more than so many sprints. */
   private bank(m: HeroMove) {
     const { b } = this, own = b.speed, want = Math.max(own * (m.keep ?? 1) + (m.gain ?? 0) * b.run, (m.least ?? 0) * b.run), s = Math.min(want, Math.max(own, DRIVE.cap[0] * b.sprint)), v = b.vel, a = b.course

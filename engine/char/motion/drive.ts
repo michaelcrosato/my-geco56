@@ -44,7 +44,7 @@ export const pushFor = (speed: number, run: number, walk: number) => speed <= 0 
 export function ask(b: Body) {
   const e = b.e, p = b.pad.push, all = p > (b.plane ? 0.95 /* up or down as well, on keys */ : RIM), s = b.pad.sprint, from = DRIVE.sprint[0], to = DRIVE.sprint[1]; let top = b.runs ? e.speed : e.walkSpeed
   if (b.ways.swim && b.ways.afloat(b)) top = e.speed * b.ways.swim[b.sprints ? 1 : 0]; else if (e.crouching) top = e.walkSpeed * 0.85
-  else if (!b.steered) { if (b.sprints) top = e.sprintSpeed } else if (p < 1e-6) top = e.walkSpeed
+  else if (!b.steered) { if (b.sprints) top = e.sprintSpeed } else if (p < 1e-6) top = !b.ways.eager ? e.walkSpeed : s > 0 ? e.sprintSpeed : e.speed
   else { const k = b.sprints ? s * (all ? 1 : clamp((p - from) / (to - from))) : 0, foot = speedOf(all ? 1 : p, e.speed, e.walkSpeed); top = k <= 0 ? foot : k >= 1 ? e.sprintSpeed : lerp(foot, e.sprintSpeed, k); if (!all) top /= p }
   b.top = top * e.pace * e._slow * (e.charging! > 0 ? 0.35 : e.blocking ? 0.45 : 1)
 }
