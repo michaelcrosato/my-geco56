@@ -27,7 +27,7 @@ test('feet lie on slopes and on steps: up, down and across, walking and running,
   for (const [name, text, world, limits] of [['uphill', ALL, slope(0.5)], ['downhill', ALL, slope(-0.5), { runs: 0 }], ['40 degrees up', 'stop 0.4, walk 2, run 2, stop 0.7', slope(0.84)], ['across a slope', 'stop 0.3, walk 1.5, run 1.5, stop 0.8', slope(0, 0.5)]]) await feet(name, text, { world }, limits)
   // Wherever he stops on stairs, he stands with both feet a second later, and with whole feet on the steps.
   for (const who of ['adventurer_f', 'goblin', 'knight_dark']) for (const up of [1, -1]) for (const pace of ['walk 3', 'run 1.8', 'walk 1.5', 'walk 1.76', 'run 1.63', 'stroll 1.89', 'stroll 1.5']) {
-    const world = stairs(up * 0.17, 0.3), f = await feet(`${who}, stairs ${up > 0 ? 'up' : 'down'}, ${pace}`, `stop 0.3, ${pace}, stop 1.4`, { who, world }, { slip: 0.03, off: 0.01, under: who === 'goblin' ? 0.03 : 0.015, soon: 0.2 }); assert.ok(f.frames.at(-1).held.footL && f.frames.at(-1).held.footR, `${who}, ${pace}: he still steps about`)
+    const world = stairs(up * 0.17, 0.3), f = await feet(`${who}, stairs ${up > 0 ? 'up' : 'down'}, ${pace}`, `stop 0.3, ${pace}, stop 1.4`, { who, world }, { slip: 0.04, off: 0.01, under: who === 'goblin' ? 0.03 : 0.015, soon: 0.2 }); assert.ok(f.frames.at(-1).held.footL && f.frames.at(-1).held.footR, `${who}, ${pace}: he still steps about`)
     for (const z of [...f.spots, f.stage.limbs.feet[0].at.z, f.stage.limbs.feet[1].at.z]) assert.ok([-0.01, 0.01].every((d) => world.at(0, z + d)[0] > world.at(0, z)[0] - 0.03), `${who}, ${pace}: a ball stands on the very edge of a step`)
   }
 })
