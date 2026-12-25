@@ -37,7 +37,7 @@ export class Room {
   clear() { this.held = []; this.turn++; this.stood++ }
   /** The free place nearest to the one that is wished for: it lies flush against one of the walls, or is the wish itself. all: everything it must keep clear of, if that is more. */
   find(area: Box, w: number, h: number, wish: Wish, walls: readonly Box[], all = walls): { x: number; y: number; far: number } | undefined {
-    const { side = 1, down = 1, up = down, gap = 8 } = wish, xs = [wish.x], ys = [wish.y]; for (const s of walls) { xs.push(s.r + gap, s.l - gap - w); ys.push(s.b + gap, s.t - gap - h) }
+    const { side = 1, down = 1, up = down, gap = 8 } = wish, xs = [Math.max(area.l, Math.min(wish.x, area.r - w))], ys = [Math.max(area.t, Math.min(wish.y, area.b - h))]; for (const s of walls) { xs.push(s.r + gap, s.l - gap - w); ys.push(s.b + gap, s.t - gap - h) }
     let best: { x: number; y: number; far: number } | undefined, least = Infinity
     for (const x of xs) {
       const dx = Math.abs(x - wish.x) * side; if (dx >= least || x < area.l - 0.5 || x + w > area.r + 0.5) continue

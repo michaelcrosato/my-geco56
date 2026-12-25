@@ -2,7 +2,28 @@
 import test from './part.mjs'
 import assert from 'node:assert/strict'
 import path from 'node:path'
+import { build } from 'esbuild'
 import { play } from './harness.mjs'
+
+// The keeper itself knows nothing of a page.
+const code = (await build({ entryPoints: [path.join(import.meta.dirname, '../engine/ui/room.ts')], bundle: true, write: false, format: 'esm' })).outputFiles[0].text, { Room, RANK, meet } = await import(`data:text/javascript,${encodeURIComponent(code)}`)
+const luck = (n) => () => (n = (n * 16807) % 2147483647) / 2147483647, AREA = { l: 0, t: 0, r: 800, b: 400 }
+const some = (rnd, n) => Array.from({ length: n }, () => { const l = rnd() * 700, t = rnd() * 340; return { l, t, r: l + 20 + rnd() * 180, b: t + 12 + rnd() * 90 } })
+test('the keeper finds the nearest free place, a row at the edge and the largest part that is free', () => {
+  const rnd = luck(7); let none = 0; for (let i = 0; i < 400; i++) {
+    const walls = some(rnd, 1 + i % 7), room = new Room(), w = 40 + rnd() * 160, h = 20 + rnd() * 70, x = rnd() * 760, y = rnd() * 380, cost = (a, b) => Math.abs(a - x) + 2 * Math.abs(b - y), p = room.find(AREA, w, h, { x, y, down: 2 }, walls), free = (l, t) => l >= 0 && t >= 0 && l + w <= 800 && t + h <= 400 && !walls.some((b) => meet({ l, t, r: l + w, b: t + h }, b, 7.4))
+    let best = Infinity; for (let a = 0; a <= 800 - w; a += 9) for (let b = 0; b <= 400 - h; b += 9) if (free(a, b)) best = Math.min(best, cost(a, b)); if (!p) { none++; assert.equal(best, Infinity, `${i}: there was a place`); continue } assert.ok(free(p.x, p.y), `${i}: ${JSON.stringify(p)}`); assert.ok(p.far <= best + 2 /* it keeps a little more air */, `${i}: ${p.far} and not ${best}`)
+    const out = room.aside(AREA, x, y, 20, 20, 30, walls); if (room.find(AREA, 40, 50, { x, y, gap: 0 }, walls)) assert.ok(!walls.some((b) => meet({ l: out.x - 20, r: out.x + 20, t: out.y - 20, b: out.y + 30 }, b, -0.6)), `${i}: ${JSON.stringify(out)}`)
+    const words = (width) => [Math.min(width, 300), 24 * Math.ceil(300 / width)], r = room.row(AREA, { from: 0, till: 300, mid: 400, most: 500, least: 90 }, walls, words); if (r) { assert.ok(!walls.some((b) => meet(r, b, 7.4)) && r.l >= 0 && r.r <= 800 && r.r - r.l <= r.width + 1, `${i}: ${JSON.stringify(r)}`); if (!walls.some((b) => b.t < 40)) assert.equal(r.t, 0) }
+    room.hold('all', RANK.part, walls, true); const f = room.free(AREA); assert.ok(!walls.some((b) => meet(b, f, -0.6)), `${i}: ${JSON.stringify(f)} is not free`); let most = 0; const xs = [0, 800, ...walls.flatMap((b) => [b.l, b.r])], ys = [0, 400, ...walls.flatMap((b) => [b.t, b.b])]
+    for (const l of xs) for (const t of ys) for (const r of xs) for (const b of ys) if (r - l > 96 && b - t > 48 && r <= 800 && b <= 400 && !walls.some((q) => meet(q, { l, t, r, b }, -0.01))) most = Math.max(most, (r - l) * (b - t)); assert.ok((f.r - f.l) * (f.b - f.t) >= most * 0.75, `${i}: ${JSON.stringify(f)} is small`)
+  }
+  assert.ok(none < 60, `${none} without a place`)
+})
+test('the keeper counts what moves, and apart from that what stays', () => {
+  const room = new Room(), a = [{ l: 10, t: 10, r: 60, b: 30 }]; room.hold('bar', RANK.part, a, true); assert.deepEqual([room.turn, room.stood], [1, 1]); room.hold('bar', RANK.part, [{ ...a[0], r: 60.4 }], true); assert.deepEqual([room.turn, room.stood], [1, 1], 'nothing to speak of')
+  room.hold('news', RANK.news, a); assert.deepEqual([room.turn, room.stood], [2, 1]); assert.equal(room.near(AREA, RANK.speech).length, 1); assert.equal(room.near(AREA, 0, 'bar').length, 1); room.hold('news', 0); room.hold('bar', 0); assert.deepEqual([room.turn, room.stood, room.near(AREA).length], [4, 2, 0]); assert.deepEqual(room.free(AREA), AREA)
+})
 
 const GAME = `g.ui.studio.portrait = () => true /* nobody looks at faces here */; g.plane({ size: 60, mat: 'olive' }); if (g.sceneParams.hunt) { const hero = g.character('ranger_f', { control: true, hp: 500 }); g.state.orc = g.character('orc', { pos: [0, 9], hp: 100, tag: 'enemy', brain: { kind: 'melee', damage: 1 } }); g.ai.truce = 0; void hero; return }
   g.players.forEach((p, i) => { const e = g.box({ pos: [i * 3, 1, 0], size: [0.6, 2, 0.6], hp: 100, body: 'none' }); p.entity = e; p.camera.follow(e, 'third') }); g.state.boss = g.box({ pos: [1, 1.5, 7], size: [1, 3, 1], hp: 300, name: 'Gorm the Tall', body: 'none' })`
