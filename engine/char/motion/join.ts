@@ -4,7 +4,7 @@
 import { PARTS, Pose, type Build, type Region } from './pose'
 
 /** How sharp a join is: seconds for each metre the furthest joint has to go, and the least and the most of them. */
-export const JOIN = { metre: 0.2, least: 0.08, most: 0.2 }
+export const JOIN = { metre: 0.2, least: 0.08, most: 0.25 }
 /** Faster than this nothing is carried on: radians and metres a second. */
 const SPIN = 15, DRIFT = 4
 /** A spring that does not swing has lost all but a fiftieth of its way after 5.83 of its own times. */

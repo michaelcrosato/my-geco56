@@ -130,7 +130,7 @@ export class Poser implements Look {
   // ---- what drives which part ----
   private find(before: Cue, now: Cue, q: Cue) {
     const { c, all } = this, m = q.body, look = m.move.look, own = !!(m.clip || look.clip || look.stance) && !(q.going && WAYS[m.name]); this.n = 0; const S = this.next(ALL); if (m.t < STEP) this.rose = Math.max(1, now.vel.y)
-    if (q.going && (!own || look.part && look.part !== 'all')) { S.kind = GOES; S.legs = this.legsFor(WAYS[m.name] ? m.name : 'go'); S.owner = S.legs; S.since = 0; S.palm = undefined } else this.stands(S)
+    if (q.going && (!own || look.part && look.part !== 'all')) { S.kind = GOES; S.legs = this.legsFor(WAYS[m.name] ? m.name : 'go'); S.owner = S.legs; S.since = 0; S.x = this.phase; S.rate = this.pace / 2 } else this.stands(S)
     if (own) this.moves(this.next(PART[look.part ?? 'all'] || (m.side ? ARM_R : ARM_L)), m, before.body, now.body, q)
     if (q.job) this.moves(this.next(PART[q.job.move.look.part ?? 'arms'] || (q.job.side ? ARM_R : ARM_L)), q.job, before.job, now.job!, q)
     for (const a of q.plays) if (!a.ending && this.n < all.length) this.plays(a, q)
@@ -168,7 +168,7 @@ export class Poser implements Look {
   }
   /** Parts whose source is not what it was, or does not go on from where it was. */
   private leaps(dt: number): number {
-    let out = 0; for (let r = 0; r < 5; r++) { const s = this.top[r], l = this.last[r]; if (s.owner !== l.owner || Math.abs(s.since - l.since) > 1 || (s.kind === GOES ? s.legs : s.table ?? s.stance) !== l.what) out |= 1 << r; else if (s.kind === PLAYS) { let d = s.x - l.x - l.rate * dt; if (s.table!.loop) d -= Math.round(d); if (Math.abs(d) * s.table!.dur > 0.12) out |= 1 << r } } return out
+    let out = 0; for (let r = 0; r < 5; r++) { const s = this.top[r], l = this.last[r]; if (s.owner !== l.owner || Math.abs(s.since - l.since) > 1 || (s.kind === GOES ? s.legs : s.table ?? s.stance) !== l.what) out |= 1 << r; else if (s.kind !== STANDS) { let d = s.x - l.x - l.rate * dt; if (s.kind === GOES || s.table!.loop) d -= Math.round(d); if (Math.abs(d) * (s.kind === GOES ? 1 : s.table!.dur) > 0.12) out |= 1 << r } } return out
   }
   private keep(r: number) { const s = this.top[r], l = this.last[r]; l.owner = s.owner; l.since = s.since; l.what = s.kind === GOES ? s.legs : s.table ?? s.stance; l.x = s.x; l.rate = s.rate; l.goes = s.goes }
 
