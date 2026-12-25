@@ -7694,8 +7694,8 @@
     },
     {
      "name": "turns",
-     "sig": "turns: { SOFT: boolean; SUN: boolean; COVER: boolean; TIDE: boolean; CONES: boolean; ROOF: boolean; LV_CUT: boolean; LV_SUN: boolean; LV_AGE: boolean; NEAR: boolean; AIR: boolean; }",
-     "doc": "Switches for #if that hold for all shaders at once, so that none carries what nobody needs right now: half the text means half the time to translate it, and fewer things to work out for every pixel. Pipeline.turn changes them. SOFT: soft edges of sun shadows (the finer qualities). SUN: there is one. COVER: snow or water lies about. TIDE: a sea or lakes that wet what stands in them. CONES: lamps that shine one way, and their shadows. ROOF: something keeps the sky off some places. AIR: light can be seen on its way through the air, and banks of fog (render/air.ts). LV_CUT: a level is cut open from above; a shader that may leave pixels out keeps many cards from skipping what is hidden behind other things. LV_SUN: the sun shines in at its windows. LV_AGE: it is worn or mouldy. NEAR: things that stand close to each other darken and light each other (render/bounce.ts)."
+     "sig": "turns: { SOFT: boolean; SUN: boolean; COVER: boolean; TIDE: boolean; CONES: boolean; ROOF: boolean; LV_CUT: boolean; LV_SUN: boolean; LV_AGE: boolean; NEAR: boolean; AIR: boolean; SHINE: boolean; }",
+     "doc": "Switches for #if that hold for all shaders at once, so that none carries what nobody needs right now: half the text means half the time to translate it, and fewer things to work out for every pixel. Pipeline.turn changes them. SOFT: soft edges of sun shadows (the finer qualities). SUN: there is one. COVER: snow or water lies about. TIDE: a sea or lakes that wet what stands in them. CONES: lamps that shine one way, and their shadows. ROOF: something keeps the sky off some places. AIR: light can be seen on its way through the air, and banks of fog (render/air.ts). LV_CUT: a level is cut open from above; a shader that may leave pixels out keeps many cards from skipping what is hidden behind other things. LV_SUN: the sun shines in at its windows. LV_AGE: it is worn or mouldy. NEAR: things that stand close to each other darken and light each other (render/bounce.ts). SHINE: what is wet or polished mirrors what stands around it (mirrored() in parts.ts)."
     },
     {
      "name": "unslot",
@@ -10327,6 +10327,22 @@
    ],
    "up": "Entity"
   },
+  "Moved": {
+   "file": "engine/render/moved.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "look",
+     "sig": "look(entities: readonly Entity[])",
+     "doc": "Before the views are drawn: who has moved since this was last asked. What jumps is not followed."
+    },
+    {
+     "name": "tell",
+     "sig": "tell(eye: Vector3, to: Vector4[])",
+     "doc": "Writes down the nearest of them for an eye: the middle and half the width, how far it came and half the height. A width of 0 ends the list."
+    }
+   ]
+  },
   "MusicPlayer": {
    "file": "engine/audio/music.ts",
    "doc": "g.music: call it to change the music, or use what is on it.",
@@ -11527,6 +11543,11 @@
      "doc": ""
     },
     {
+     "name": "ground",
+     "sig": "ground: number",
+     "doc": "Height of the ground that is looked at: what mirrors there finds its image soonest. Nothing else depends on it."
+    },
+    {
      "name": "heights",
      "sig": "heights(scene: Object3D, cam: OrthographicCamera, to: Sheet): boolean",
      "doc": "Draws how far everything lies from a camera without perspective: 0 near, 1 far. Into a sheet made of depth. False if some of it has no shaders yet: while a game runs nobody waits for them, and whoever asked comes again."
@@ -11545,6 +11566,16 @@
      "name": "late",
      "sig": "late: Scene<Object3DEventMap>",
      "doc": "Things drawn after everything solid, in a tree of their own. Their shaders may read the solid picture: behindColor(), behindDepth(). See-through materials are drawn then wherever they are."
+    },
+    {
+     "name": "mirrors",
+     "sig": "mirrors: boolean",
+     "doc": "Does what is wet or polished show the things around it (mirrored() in gpu/parts.ts), and not only the sky?"
+    },
+    {
+     "name": "moved",
+     "sig": "moved: Moved",
+     "doc": "Who has moved since the last picture."
     },
     {
      "name": "needsCopy",
@@ -12102,6 +12133,11 @@
      "name": "maxPixels",
      "sig": "maxPixels: number",
      "doc": ""
+    },
+    {
+     "name": "mirrors",
+     "sig": "mirrors: boolean",
+     "doc": "Things in the mirror of what is wet or polished."
     },
     {
      "name": "msaa",
@@ -13565,11 +13601,6 @@
      "doc": ""
     },
     {
-     "name": "broad",
-     "sig": "broad: Sheet",
-     "doc": ""
-    },
-    {
      "name": "cuts",
      "sig": "cuts: number",
      "doc": ""
@@ -13605,6 +13636,11 @@
      "doc": ""
     },
     {
+     "name": "ground",
+     "sig": "ground: Vector3",
+     "doc": "The ground as it was seen: E.ground in gpu/globals.ts."
+    },
+    {
      "name": "h",
      "sig": "h: number",
      "doc": ""
@@ -13622,7 +13658,7 @@
     {
      "name": "picture",
      "sig": "picture(made?: boolean): Sheet",
-     "doc": "Two take turns. made: the one that is written now, not that of the last picture."
+     "doc": "Two take turns. made: the one that is written now, not that of the last picture. It has some room to spare to the right of what is in it and below each of its halves."
     },
     {
      "name": "row",
@@ -28434,6 +28470,11 @@
      "type": "number",
      "optional": false,
      "doc": "Light that things throw on each other: a red carpet on a white wall, lava on the rocks beside it. 1 is true to life, 0 none, 1.5 the most. Weak devices do without."
+    },
+    "mirrors": {
+     "type": "number",
+     "optional": false,
+     "doc": "How strongly what is wet, polished or lacquered mirrors the things around it: signs in puddles, people on ice. 0 leaves only the sky or the room in it, 1 is true to life. Weak devices do without."
     },
     "rays": {
      "type": "number",
