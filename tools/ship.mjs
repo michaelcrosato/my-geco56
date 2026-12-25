@@ -52,7 +52,7 @@ async function one(built, file, device, gamepad) {
 /** Every menu of the file, clicked through once with the mouse (through.js), while the tools hold the time and nothing is drawn: a minute of clicks in some seconds. */
 async function menus(built, file) {
   const s = await openPlay({ ...built, file, parts: undefined }, { sees: false, blind: true, tool: { lenient: true, quality: 'low' } }); if (s.state !== 'ready') { await s.close(); return { error: s.state } }
-  const r = await s.pilot('async (t) => { window.__went = await t.menus({ seconds: 60 }) }', { limit: 100 }), went = s.dead ? null : await s.page.evaluate(() => window.__went); await s.close(); return r.error ? { error: r.error.message } : went
+  const most = Math.round(await patience(40000) / 1000), r = await s.pilot(`async (t) => { window.__went = await t.menus({ seconds: ${most} }) }`, { limit: most + 40 }), went = s.dead ? null : await s.page.evaluate(() => window.__went); await s.close(); return r.error ? { error: r.error.message } : went
 }
 /** Opens the file on a computer, on a phone, and on a computer with nothing but a controller, one after the other so that the frame rate is honest, and goes through its menus. Returns whether all is well. */
 export async function prove(built, file, picture) {

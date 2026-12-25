@@ -13,9 +13,12 @@
     const head = (wide ?? document.body).querySelector(wide ? 'h2,.ui-headline [aria-label],.ui-logo [aria-label]' : 'h1,h2,h3'), name = wide?.classList.contains('ui-home') ? 'the title' : wide?.classList.contains('ui-pausescreen') ? 'the pause menu' : wide?.classList.contains('ui-end') ? 'the end of a round' : (head?.getAttribute('aria-label') ?? head?.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 30)
     return { list, back, top, name: name || (list.length ? 'a screen of its own' : 'the game'), mark: `${g.sceneName} ${wide?.className.replace(/ui-(under|on|in)\b/g, '') ?? ''} ${list.map((b) => bare(b.text)).join('|')}` }
   }
+  /** What a button may ask of the browser, though nothing on the page shows it: the whole screen, a link in the clipboard, another page. */
+  let asked = 0; for (const [o, k] of [[Element.prototype, 'requestFullscreen'], [navigator.clipboard, 'writeText'], [navigator, 'share'], [window, 'open']]) { const f = o?.[k]; if (f) o[k] = function (...a) { asked++; return f.apply(this, a) } }
+  /** The last sound that is not the click of a button. */ const heard = () => { const s = G().audio?.log?.findLast((x) => !/^ui_/.test(x.name)); return s ? s.name + s.time : '' }
   /** What a game keeps between rounds may hold anything, itself as well. */ const kept = (o) => { try { return JSON.stringify(o) } catch { return Object.keys(o).join() } }
-  /** All that somebody could notice: words, what is marked, what is kept. */
-  const look = () => { const g = G(); return `${g.sceneName} ${g.ui?.nav?.layers.length} ${document.body.innerText} ${[...document.querySelectorAll('input,select')].map((e) => e.value + e.checked)} ${[...document.querySelectorAll('[aria-checked],[aria-pressed],[aria-selected],[class]')].filter((e) => !e.closest('svg,.ui-hints')).map((e) => (e.getAttribute('aria-checked') ?? e.getAttribute('aria-pressed') ?? e.getAttribute('aria-selected') ?? '') + String(e.className).replace(/\bui-(on|in|out)\b/g, '')).join()} ${kept(g.save)} ${kept(g.session)}` }
+  /** All that somebody could notice: words, what is marked, what is kept, what is heard. */
+  const look = () => { const g = G(); return `${g.sceneName} ${g.ui?.nav?.layers.length} ${document.body.innerText} ${[...document.querySelectorAll('input,select')].map((e) => e.value + e.checked)} ${[...document.querySelectorAll('[aria-checked],[aria-pressed],[aria-selected],[class]')].filter((e) => !e.closest('svg,.ui-hints')).map((e) => (e.getAttribute('aria-checked') ?? e.getAttribute('aria-pressed') ?? e.getAttribute('aria-selected') ?? '') + String(e.className).replace(/\bui-(on|in|out)\b/g, '')).join()} ${kept(g.save)} ${kept(g.session)} ${asked} ${heard()}` }
 
   /**
    * seconds: of real time at most; cards: how many of a long list are tried. Gives { pressed, screens: [names], starts, left: [what there was no time for], bad: [{ text, error }] }.
@@ -45,8 +48,9 @@
         if (!navigator.maxTouchPoints) await H().mouse(b.at[0] / innerWidth, b.at[1] / innerHeight) // what lights up under the mouse does so before
         const at = [...way, name], path = at.join(' → '), was = look(), scene = G().sceneName, n = G().clock.tick; await H().press(b.at); out.pressed++; await calm(was); const broke = errors(path)
         const next = screen(), g = G(), gone = g.sceneName !== scene || g.clock.tick < n; if (gone) { if (!g.demo) out.starts++; await run(0.6); errors(path) } else if (look() === was) { if (!broke) fault(`"${name}" on ${here.name} does nothing that one could see.`); continue }
+        /* a menu of the game's own that is gone: the round has begun */ if (!gone && !next.top && !next.list.length && next.mark !== here.mark) out.starts++
         if (next.mark !== here.mark && !gone && deep < 3) await visit(at, async () => { if (!await again()) return false; const x = screen().list.find((y) => bare(y.text) === bare(text)); if (!x?.at) return false; await H().press(x.at); await calm(); return screen().mark === next.mark }, deep + 1)
-        if (screen().mark !== here.mark && (gone || !await back(here.mark)) && !late()) { if (!gone && next.mark !== here.mark && !next.list.length && !next.back.length) fault(`${path}: there is no way back; Escape does nothing there, and no button.`); await again() }
+        if (screen().mark !== here.mark && (gone || !await back(here.mark)) && !late()) { if (!gone && next.top && next.mark !== here.mark && !next.list.length && !next.back.length) fault(`${path}: there is no way back; Escape does nothing there, and no button.`); await again() }
       }
     }
     await home(); const first = screen().mark; await visit([titled ? 'Title' : 'Start'], async () => { await home(); return screen().mark === first }, 0)
