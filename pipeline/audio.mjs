@@ -104,6 +104,7 @@ export async function needs() {
   const fx = path.join(ROOT, 'engine/fx/presets.ts'); if (fs.existsSync(fx)) for (const [, body] of fs.readFileSync(fx, 'utf8').matchAll(/^  (\w+: \{[\s\S]*?)(?=^  \w+: \{|^\})/gm)) { const w = /^\w+/.exec(body)[0], n = /\bsfx: '(\w+)'/.exec(body)?.[1]; if (n && !/^(beep|blip|pop)$/.test(n)) put(w, sfx(lib(n).length ? lib(n) : lib(ALSO[n] ?? n))) }
   const players = (s) => [...new Set(STYLES[s].parts.flatMap((p) => p.inst))].map((i) => `data:band_${i}`).filter((k) => band[k])
   for (const s of Object.keys(STYLES)) put(s, players(s))
+  for (const k of Object.keys(band)) words[`:styles+${k.slice('data:band_'.length)}`] = [k] // a game that writes arrangements of its own brings whoever plays in them
   const old = path.join(ROOT, 'engine/needs/audio.json'); fs.mkdirSync(path.dirname(old), { recursive: true }); fs.writeFileSync(old, JSON.stringify({ always: ALWAYS.filter((k) => cat[k]), words: Object.fromEntries(Object.entries(words).sort(([a], [b]) => a < b ? -1 : 1)) }) + '\n')
   console.log(Object.keys(words).length, 'words')
 }

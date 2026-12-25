@@ -13,6 +13,7 @@ import { Music, type MusicOptions, type MusicPlayer, type MusicPlayOptions } fro
 import { surfaceFrom } from './names'
 import { Song } from './songs'
 import { STYLES } from './styles'
+import { ownStyle, type MusicStyleOptions } from './own'
 import type { VoiceName } from './lines'
 import { utter, voiced, type CastOptions, type Speech, type VoiceKind, type VoiceOptions } from './voice'
 
@@ -22,6 +23,7 @@ export type { EngineKind, EngineOptions } from './engines'
 export type { VoiceKind, VoiceOptions, CastOptions, Speech } from './voice'
 export type { VoiceName, VoiceEffect } from './lines'
 export type { MusicOptions, MusicStyle, MusicPlayOptions } from './music'
+export type { MusicStyleOptions, MusicPartOptions, MusicTuneOptions } from './own'
 export { Sound } from './mixer'
 export { surfaceFrom } from './names'
 
@@ -29,6 +31,8 @@ declare module '../game' {
   interface GameConfig {
     /** Music for every scene: a track from the library ('./geco find music'), { style: 'dungeon' } to have it composed, or one for each scene: { title: 'x', play: { style: 'western' } }. */
     music?: string | Pick<MusicOptions, keyof MusicOptions> | Record<string, string | MusicOptions | null>
+    /** Arrangements of your own by name: { lane: { like: 'folk', bpm: 96, parts: […] } }, then g.music({ style: 'lane' }). */
+    styles?: Record<string, MusicStyleOptions>
     /** Your own sounds by name, also in place of the engine's: { jump: 'bounce', zap: { like: 'laser', freq: 500 }, land: null }. */
     sounds?: Record<string, string | string[] | RecipeOptions | null>
     /** Who speaks with which recorded voice, by the name, model or tag of the speaker: { Mira: 'nova', 'Old Tom': { voice: 'george', as: 'radio', pace: 0.9 } }. The build records their lines (docs: story). */
@@ -167,7 +171,7 @@ export const audioPlugin: Plugin = {
     const ctx = live ?? new OfflineAudioContext(2, 256, 44100), a = g.audio = new Audio(g, live, ctx), G = a.mixer.graph
     G.end.disconnect(); a.master = ctx.createGain(); a.master.gain.value = 0; G.end.connect(a.master).connect(ctx.destination)
     if (live) unlock(live); else warn('This browser gave the game no sound output.', 'Nothing to change in the game; it runs silently here.')
-    a.mixer.bank.custom = g.config.sounds ?? {}
+    a.mixer.bank.custom = g.config.sounds ?? {}; for (const [k, v] of Object.entries(g.config.styles ?? {})) STYLES[k] = ownStyle(k, v)
     for (const [k, v] of Object.entries(a.mixer.bank.custom)) if (v && typeof v === 'object' && !Array.isArray(v)) check(v, 'RecipeOptions', `game({ sounds: { ${k} } })`)
     for (const [k, v] of Object.entries(g.config.cast ?? {})) { const where = `game({ cast: { ${JSON.stringify(k)} } })`; if (v && typeof v === 'object') check(v, 'CastOptions', where); voiced(g, k, {}, where) }
     const m = g.config.music as any; if (m && typeof m === 'object') { if (typeof m.style === 'string') check(m, 'MusicOptions', 'game({ music })'); else for (const [scene, v] of Object.entries(m)) { if (v && typeof v === 'object') check(v, 'MusicOptions', `game({ music: { ${scene} } })`); if (!g.sceneTable()[scene] && scene !== 'title') warn(`game({ music }) names a scene "${scene}" that does not exist.`, `${suggest(scene, ['title', ...Object.keys(g.sceneTable())])} For one kind of music everywhere: music: { style: 'folk' }.`) } }
