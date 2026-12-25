@@ -33,9 +33,9 @@ function grade(vendor: string, family: string, phone: boolean, software: boolean
   if (/apple/.test(vendor)) return 'medium'
   return /adreno-[78]|immortalis|valhall|5th-gen|xclipse|rdna/.test(family + vendor) && roomy ? 'medium' : 'low'
 }
-const display = matchMedia('(dynamic-range: high)')
+const display = globalThis.matchMedia?.('(dynamic-range: high)')
 /** Can light brighter than white be shown right now? That changes when the window moves to another display. */
-export const glowing = () => !!found?.glow && (tool.glow || display.matches)
+export const glowing = () => !!found?.glow && (tool.glow || display?.matches)
 type Bytes = (name: string) => Promise<Uint8Array>
 let unpack: Bytes
 const tool: any = (globalThis as any).__GECO_TOOL ?? {}
@@ -49,7 +49,7 @@ async function webgpu(canvas: HTMLCanvasElement): Promise<Card | null> {
   const requiredLimits: Record<string, number> = {}; for (const k of LIMITS) { const v = (adapter.limits as any)[k]; if (typeof v === 'number') requiredLimits[k] = v }
   const device = await adapter.requestDevice({ label: 'geco', requiredFeatures: WANTED.filter((f) => adapter.features.has(f)), requiredLimits }), context = canvas.getContext('webgpu'); if (!context) { device.destroy(); return null }
   const { vendor = '', architecture = '', description = '' } = adapter.info ?? {}, who = `${vendor} ${architecture} ${description}`.toLowerCase(), software = /swiftshader|llvmpipe|basic render|microsoft/.test(who) || !!(adapter as any).isFallbackAdapter || !!(adapter.info as any)?.isFallbackAdapter, phone = phoneLike(), has = (f: string) => device.features.has(f as GPUFeatureName)
-  const o = { device, format: navigator.gpu.getPreferredCanvasFormat(), alphaMode: 'opaque' as const, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC }; let glow = !!(tool.glow ?? (!tool.hold && display.matches))
+  const o = { device, format: navigator.gpu.getPreferredCanvasFormat(), alphaMode: 'opaque' as const, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC }; let glow = !!(tool.glow ?? (!tool.hold && display?.matches))
   if (glow) { context.configure({ ...o, format: 'rgba16float', toneMapping: { mode: 'extended' } } as GPUCanvasConfiguration); glow = (context.getConfiguration?.() as any)?.toneMapping?.mode === 'extended' /* a browser that does not know it leaves it out */ }
   if (!glow) context.configure(o); listen(device)
   return { kind: 'webgpu', device, canvas, context, format: glow ? 'rgba16float' : o.format, glow, name: grade(vendor.toLowerCase(), architecture.toLowerCase(), phone, software), software, phone, packs: (has('texture-compression-bc') || has('texture-compression-astc') && has('texture-compression-etc2')) && !!(tool.pack ?? !software), about: `${vendor} ${architecture}`.trim() }
