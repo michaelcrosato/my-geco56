@@ -77,7 +77,7 @@ class Hand {
 export class Extras {
   private links: Link[] = []; private hands = new Map<Link, Hand>(); private pairs = new Map<Pad, Link>(); private sum = ''; private readonly hub = hubSettings(); private no = ''
   constructor(private d: Devices) {
-    if (this.hub) { if (this.hub.dualsense) this.links = [new HubLink(this.hub)]; return } const H = hid(); if (!H) return
+    if (this.hub) { if (this.hub.dualsense) this.links = [new HubLink(this.hub)]; this.hub.addEventListener('change', () => d.g.ui?.redraw()); return } const H = hid(); if (!H) return
     void H.getDevices().then((l) => { for (const x of l) void this.open(x) }, () => { /* not in this frame */ })
     H.addEventListener('connect', (e) => { void this.open((e as Event & { device: Parameters<typeof isDualSense>[0] }).device) })
     H.addEventListener('disconnect', (e) => { const i = this.links.findIndex((l) => l instanceof HidLink && l.device === (e as Event & { device: unknown }).device); if (i >= 0) { (this.links[i] as HidLink).gone(); this.links.splice(i, 1) } })
@@ -192,7 +192,7 @@ export class Extras {
   rows(p: Player): Row[] {
     const pad = this.d.padOf(p), sony = this.d.kind(p) === 'gamepad' && !!pad && /0ce6|0df2|dualsense/i.test(pad.id), { hub } = this, out: Row[] = [], S = this.d.inputs.settings
     if (sony && !this.of(pad) && (hub || hid())) out.push({ id: '$dualsense', icon: 'gamepad', label: 'Light, triggers and motion', note: () => this.no || 'The browser asks which controller it is', locked: !!hub && 'Connect it in the settings of 52in1', run: () => { void this.connect() } })
-    if (this.listens && (hub || navigator.mediaDevices)) out.push({ id: '$mic', icon: 'sound', label: 'Microphone', toggle: false, get: () => this.hears, set: (v: boolean) => { S.mic = v }, locked: !!hub && (hub.muted ? 'It is switched off at the controller' : hub.micLater ? 'Open the game again to use it' : !hub.mic && 'Allow it in the settings of 52in1, under Sound'), note: hub ? undefined : 'Only its loudness is used, and only here' })
+    if (this.listens && (hub || navigator.mediaDevices)) out.push({ id: '$mic', icon: 'sound', label: 'Microphone', toggle: false, get: () => this.hears, set: (v: boolean) => { S.mic = v }, locked: () => !!hub && (hub.muted ? 'It is switched off at the controller' : hub.micLater ? 'Open the game again to use it' : !hub.mic && 'Allow it in the settings of 52in1, under Sound'), note: hub ? undefined : 'Only its loudness is used, and only here' })
     return out
   }
 }

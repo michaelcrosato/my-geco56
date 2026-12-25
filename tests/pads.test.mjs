@@ -134,7 +134,7 @@ test('settings: signs for the buttons, how hard it shakes, and one row that asks
 /** The hub of 52in1 as a game finds it. What a game reads of the motion is counted: the hub then stops turning the stick. */
 const HUB = `
 const W2 = window as any, told: any[] = (W2.told = []); let reads = 0; W2.reads = () => { const n = reads; reads = 0; return n }
-W2.AIHubSettings = { music: 0.5, effects: 0.25, vibration: 1, mic: false, addEventListener() {}, openMicrophone: async () => { W2.listened = (W2.listened ?? 0) + 1; const c = new AudioContext(), d = c.createMediaStreamDestination(); return d.stream }, dualsense: {
+W2.AIHubSettings = { music: 0.5, effects: 0.25, vibration: 1, mic: false, addEventListener(_type: string, fn: () => void) { W2.hubChange = fn }, openMicrophone: async () => { W2.listened = (W2.listened ?? 0) + 1; const c = new AudioContext(), d = c.createMediaStreamDestination(); return d.stream }, dualsense: {
   connected: true, lightbar: true, triggers: true, motion: true, touchpad: true, speaker: true, aim: false, touches: [], get gyro() { reads++; return { x: 0, y: 30, z: 0 } }, get accel() { reads++; return { x: 0, y: 1, z: 0 } },
   light(c: any) { told.push(['light', c]) }, trigger(w: string, e: any) { told.push([w, e]) }, openSpeaker: async (ctx: any) => { W2.out = ctx.createGain(); return W2.out } } }`
 test('in 52in1 the hub holds the controller: the game asks nobody, uses what is allowed there, and leaves the motion to it', async () => {
@@ -149,7 +149,9 @@ test('in 52in1 the hub holds the controller: the game asks nobody, uses what is 
   if (await s.eval((g) => !!g.audio.live)) { assert.equal(await s.eval((g) => { g.player.pad.speaker('coin'); return g.audio.log.at(-1).bus }), 'sfx', 'with all others until it is open'); await s.page.waitForTimeout(30); await steps(s, 20); assert.equal(await s.eval((g) => { g.player.pad.speaker('coin'); return g.audio.log.at(-1).bus }), 'pad') }
   // The microphone: a row that says where to allow it, once the game has asked for it.
   const mic = async () => { await steps(s, 20); return s.eval(() => [...document.querySelectorAll('.ui-settings .ui-row')].find((r) => /Microphone/.test(r.textContent))?.textContent) }
-  await s.eval((g) => { g.ui.shell.pause(); g.ui.shell.settings() }); assert.equal(await mic(), undefined); await s.eval((g) => g.state.ask()); assert.match(await mic(), /Allow it in the settings of 52in1/); await s.page.evaluate(() => { window.AIHubSettings.mic = window.AIHubSettings.micLater = true }); assert.match(await mic(), /Open the game again/); assert.equal(await s.eval((g) => g.player.pad.mic), 0); assert.equal(await s.page.evaluate(() => window.listened), undefined, 'nobody listens before it is allowed'); await fine(s)
+  await s.eval((g) => { g.ui.shell.pause(); g.ui.shell.settings() }); assert.equal(await mic(), undefined); await s.eval((g) => g.state.ask()); assert.match(await mic(), /Allow it in the settings of 52in1/); await s.page.evaluate(() => { window.AIHubSettings.mic = window.AIHubSettings.micLater = true }); assert.match(await mic(), /Open the game again/); assert.equal(await s.eval((g) => g.player.pad.mic), 0); assert.equal(await s.page.evaluate(() => window.listened), undefined, 'nobody listens before it is allowed')
+  // Taken away in the hub's settings while the game is open: the row that says where to connect it is there at once.
+  const connect = () => s.eval(() => /Connect it in the settings of 52in1/.test(document.querySelector('.ui-settings').textContent)); assert.equal(await connect(), false); await s.page.evaluate(() => { window.AIHubSettings.dualsense.connected = false; window.hubChange() }); await steps(s, 3); assert.equal(await connect(), true); assert.equal(await s.eval((g) => g.player.pad.has.light), false); await fine(s)
 })
 
 test('without any of it: keys, other controllers and computer players can be asked for everything, and nothing happens', async () => {
