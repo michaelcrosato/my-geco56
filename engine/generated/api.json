@@ -4461,8 +4461,8 @@
     },
     {
      "name": "refuge",
-     "sig": "refuge(place: Place, soon?: number): Vector3",
-     "doc": "The middle of the nearest piece that stays, rather one with others round it."
+     "sig": "refuge(place: Place, soon?: number, care?: number, bad?: (x: number, z: number) => boolean): Vector3",
+     "doc": "The middle of a piece near by that stays, rather one with many others round it. care: how much those count, 0 only the nearest. bad: places to keep out of."
     },
     {
      "name": "restore",
@@ -4614,8 +4614,8 @@
     },
     {
      "name": "refuge",
-     "sig": "refuge(e: Entity, r: number, mid: { x: number; z: number }, soon?: number): Vector3",
-     "doc": "The nearest safe place to run to, found by looking round in wider and wider circles, first towards mid. Where there is none, the one they stand on."
+     "sig": "refuge(e: Entity, r: number, mid: { x: number; z: number }, soon?: number, care?: number): Vector3",
+     "doc": "A safe place near by to run to: on a floor of pieces one with others round it, the more care the more; elsewhere what is found by looking round in wider and wider circles, first towards mid."
     },
     {
      "name": "safe",
@@ -6297,8 +6297,8 @@
     },
     {
      "name": "refuge",
-     "sig": "refuge(at: Vector3 | Entity, soon?: number): Vector3",
-     "doc": "The nearest place on it that stays."
+     "sig": "refuge(at: Vector3 | Entity, soon?: number, care?: number, bad?: (x: number, z: number) => boolean): Vector3",
+     "doc": "A place on it near by that stays."
     }
    ],
    "up": "Entity"
@@ -7952,6 +7952,27 @@
     }
    ]
   },
+  "List": {
+   "file": "engine/gpu/work.ts",
+   "doc": "A buffer in a shader: what it is in WGSL ('array<vec4f>'), and whether the shader writes to it.",
+   "members": [
+    {
+     "name": "buffer",
+     "sig": "buffer: GPUBuffer",
+     "doc": ""
+    },
+    {
+     "name": "type",
+     "sig": "type: string",
+     "doc": ""
+    },
+    {
+     "name": "write",
+     "sig": "write: boolean",
+     "doc": ""
+    }
+   ]
+  },
   "Live": {
    "file": "engine/kit/rhythm/rules.ts",
    "doc": "A note on its way. at and end are seconds of the song at the speed it is played.",
@@ -9278,6 +9299,11 @@
      "doc": ""
     },
     {
+     "name": "dead",
+     "sig": "dead: boolean",
+     "doc": "It has a mistake and never draws: one faulty pipeline in a recording and the card throws the whole picture away."
+    },
+    {
      "name": "made",
      "sig": "made: GPURenderPipeline | null",
      "doc": ""
@@ -9302,6 +9328,11 @@
      "name": "ahead",
      "sig": "ahead(list: Shader[], on: Canvas): Promise<void>",
      "doc": "Translates shaders in the background that will paint pictures like this one, and ends when they are there: then paint() holds nobody up."
+    },
+    {
+     "name": "anew",
+     "sig": "anew: boolean",
+     "doc": "Is there no last picture of this view that anything could be taken from? Then whatever gathers over several pictures does it all in this one."
     },
     {
      "name": "backdrop",
@@ -9404,6 +9435,11 @@
      "doc": "Scale of the scene for contact darkening."
     },
     {
+     "name": "stages",
+     "sig": "stages: Record<'lit' | 'solid', ((p: Pipeline, view: View) => void)[]>",
+     "doc": "Steps of a view's picture that others add, called for every view while it is recorded. lit: its shadows and lamps are on the card, nothing is drawn yet. solid: everything solid is drawn, its depth can be read. There they run compute shaders with work(), or paint with pass()."
+    },
+    {
      "name": "sun",
      "sig": "sun: Sun",
      "doc": "The light whose shadows cut beams into the air, and how much dust there is to show them (per metre)."
@@ -9412,6 +9448,11 @@
      "name": "warm",
      "sig": "warm(scene: Scene, view: View, told?: (done: number) => void, most?: number): Promise<void>",
      "doc": "Translates the shaders of everything that is there, all at the same time, while the loading screen still moves."
+    },
+    {
+     "name": "work",
+     "sig": "work(x: Work, groups: [x: number, y?: number, z?: number], round?: number)",
+     "doc": "Runs a compute shader in the middle of a view's picture, in x times y times z groups. round: the so many-th time within this picture, for those that gather: g.frame is another number each time."
     }
    ]
   },
@@ -14527,6 +14568,78 @@
      "name": "stop",
      "sig": "stop()",
      "doc": "No more of them."
+    }
+   ]
+  },
+  "Work": {
+   "file": "engine/gpu/work.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "dispose",
+     "sig": "dispose()",
+     "doc": "Gives back the buffer of its values. The lists belong to whoever made them."
+    },
+    {
+     "name": "gpu",
+     "sig": "gpu: Gpu",
+     "doc": ""
+    },
+    {
+     "name": "o",
+     "sig": "o: WorkSpec",
+     "doc": ""
+    },
+    {
+     "name": "onto",
+     "sig": "onto: NonNullable<WorkSpec['onto']>",
+     "doc": ""
+    },
+    {
+     "name": "run",
+     "sig": "run(x: number, y?: number, z?: number)",
+     "doc": "Does it, in x times y times z groups, before the next thing is drawn, which finds what it wrote. Once per picture, however often it is asked: the last word counts, and the values are taken as they are then. Nothing happens until its shader is translated."
+    },
+    {
+     "name": "uniforms",
+     "sig": "uniforms: Uniforms",
+     "doc": ""
+    }
+   ]
+  },
+  "WorkSpec": {
+   "file": "engine/gpu/work.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "code",
+     "sig": "code: string",
+     "doc": "WGSL with one compute function, workgroup size and all. Values are read as m.name, pictures as textureSampleLevel(name, nameS, uv, 0), lists by their names, and what every shader may read as g.name."
+    },
+    {
+     "name": "flags",
+     "sig": "flags: Flags",
+     "doc": ""
+    },
+    {
+     "name": "lists",
+     "sig": "lists: Record<string, List>",
+     "doc": ""
+    },
+    {
+     "name": "name",
+     "sig": "name: string",
+     "doc": ""
+    },
+    {
+     "name": "onto",
+     "sig": "onto: Record<string, { sheet: Sheet; /** Which of its smaller copies. */ mip?: number }>",
+     "doc": "Pictures it writes with textureStore(name, place, colour): sheets made with storage: true. Another sheet of the same kind may take a place between two runs."
+    },
+    {
+     "name": "uniforms",
+     "sig": "uniforms: Uniforms",
+     "doc": ""
     }
    ]
   },

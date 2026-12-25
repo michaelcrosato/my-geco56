@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        games: ['biomes shapes starter levels', 'fx-gallery sky-gallery models walk dungeon']
+        games: ['levels dungeon', 'biomes starter models']
     env: { GECO_VOICE: 'off', GECO_GPU: card, GECO_ROOM: 'off' }
     steps:
       - uses: actions/checkout@v5
@@ -18,9 +18,9 @@ jobs:
       - run: ./setup
       - run: |
           ln -s "$PWD/node_modules" old/node_modules; [ -d .tools ] && ln -s "$PWD/.tools" old/.tools; mkdir -p out
-          node tools/bench.mjs ${{ matrix.games }} --size 1920x1080 --quality high --seconds 4 --parts 2>&1 | tee out/parts-high.txt
-          node tools/bench.mjs ${{ matrix.games }} --size 1280x720 --quality medium --seconds 3 --parts 2>&1 | tee out/parts-medium.txt
-          node tools/bench.mjs ${{ matrix.games }} --against old --size 1920x1080 --quality high --seconds 4 2>&1 | tee out/speed.txt
+          node tools/bench.mjs ${{ matrix.games }} --size 1920x1080 --quality high --seconds 4 --parts --also .github/look-parts.mjs 2>&1 | tee out/parts-high.txt
+          node tools/bench.mjs ${{ matrix.games }} --size 1280x720 --quality medium --seconds 3 --parts --also .github/look-parts.mjs 2>&1 | tee out/parts-medium.txt
+          for e in ${{ matrix.games }}; do ./geco shot $e --at 3 --quality high --out "$PWD/out/$e-new.png" > out/$e-new.txt 2>&1 || true; done
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'look-${{ strategy.job-index }}', path: out }

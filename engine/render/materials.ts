@@ -94,7 +94,7 @@ export class Materials {
   private each(e: Entity, fn: (m: any) => void) { e.object.traverse((o) => { const m = (o as Mesh).material as any; if (m) for (const x of Array.isArray(m) ? m : [m]) fn(x) }) }
   private paints = new WeakMap<Object3D, Paint & { tint: Vector4; flash: Vector4 }>()
   /** What an entity wears over its materials. All its meshes share it; no material is copied for it. */
-  paint(object: Object3D): Paint & { tint: Vector4; flash: Vector4 } { let p = this.paints.get(object); if (!p) this.paints.set(object, p = { tint: new Vector4(), flash: new Vector4(), fill: 0 }); object.traverse((o) => { if ((o as Mesh).isMesh) (o as any).paint ??= p }); return p }
+  paint(object: Object3D): Paint & { tint: Vector4; flash: Vector4 } { let p = this.paints.get(object); if (!p) this.paints.set(object, p = { tint: new Vector4(0, 0, 0, 0), flash: new Vector4(0, 0, 0, 0), fill: 0 }); object.traverse((o) => { if ((o as Mesh).isMesh) (o as any).paint ??= p }); return p }
   private dye(e: Entity, key: 'tint' | 'flash', c: Tint | null, amount: number) { const col = c === null ? null : toColor(c, _c); this.paint(e.object)[key].set(col?.r ?? 0, col?.g ?? 0, col?.b ?? 0, col ? amount : 0) }
   tint(e: Entity, c: Tint | null, amount: number) { this.dye(e, 'tint', c, amount) }
   private lit = new Map<Entity, { left: number; seconds: number; amount: number }>()
