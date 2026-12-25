@@ -74,7 +74,7 @@ interface Picture { name: string; light: Texture; back: Texture; meta: AssetMeta
 /** Everything that moves smoothly from one sky to the next. */
 interface State { w: Weather; haze: number; turn: number; tint: RGB; tinted: number; ground: RGB; stars: number; moon: number; full: number; space: number; room: number; wall: RGB; picture: number }
 
-type Clouds = CloudLook & { /** Where the wind had carried them when they were painted. */ at: Vector3; fade: number; ready: boolean }
+type Clouds = CloudLook & { /** Where the wind had carried them when they were painted. */ at: Vector3; fade: number; ready: boolean; /** Painted coarsely, for the first moments of a game. */ draft?: boolean }
 const _v = new Vector3(), _w = new Vector3(), _c = new Color(), UP = new Vector3(0, 1, 0), GRASS: RGB = [0.115, 0.15, 0.06], BREEZE = 0.93
 const set = (x: { value: Vector3 }, c: RGB) => x.value.set(c[0], c[1], c[2]), each = (f: (i: number) => number): RGB => [f(0), f(1), f(2)], rgb = (t: Tint): RGB => { toColor(t, _c); return [_c.r, _c.g, _c.b] }
 
@@ -281,17 +281,18 @@ export class Sky {
   }
   /** Keeps the picture of the clouds up to date: paints the next one bit by bit, then fades over. */
   private clouds(dt: number, all: boolean) {
-    const { u, bakery, s, offset } = this, next = this.t < 1 && this.shown ? this.b : s, w = next.w, p = this.shown, left = this.t < 1 ? (1 - this.t) * this.dur : 0
+    const { g, u, bakery, s, offset } = this, next = this.t < 1 && this.shown ? this.b : s, w = next.w, p = this.shown, left = this.t < 1 ? (1 - this.t) * this.dur : 0
     if (next.space + next.room + next.picture < 1 && !this.coming) {
-      const old = !p || Math.abs(w.clouds - p.cover) + Math.abs(w.thick - p.thick) + Math.abs(w.tall - p.tall) + Math.abs(w.high - p.high) > 0.03 || p.sun.angleTo(this.key) > 0.05 || Math.hypot(offset.x - p.at.x, offset.z - p.at.z) > 2.6
+      const old = !p || p.draft && !g.render.warming && g.time > 0.6 || Math.abs(w.clouds - p.cover) + Math.abs(w.thick - p.thick) + Math.abs(w.tall - p.tall) + Math.abs(w.high - p.high) > 0.03 || p.sun.angleTo(this.key) > 0.05 || Math.hypot(offset.x - p.at.x, offset.z - p.at.z) > 2.6
       if (old) {
         const c: Clouds = { cover: w.clouds, thick: w.thick, tall: w.tall, high: w.high, sun: this.key.clone(), shift: offset.clone(), at: offset.clone(), fade: 0, ready: false }
-        if (all || !p) { bakery.begin(this.slot, c); bakery.step(1e9); this.shown = c; this.hang(this.slot); u.uFade.value = this.slot } else { bakery.begin(this.slot ^ 1, c); this.coming = c }
+        // Whoever waits for a game gets a first draft; the real picture comes in the first seconds, bit by bit.
+        if (all || !p) { c.draft = !g.tool.hold && bakery.drafts; bakery.begin(this.slot, c, c.draft); bakery.step(1e9); this.shown = c; this.hang(this.slot); u.uFade.value = this.slot } else { bakery.begin(this.slot ^ 1, c); this.coming = c }
         if (Math.abs(this.shade - w.clouds) > 0.03) { this.shade = w.clouds; PICTURES.cloudMap.value = bakery.shade(w.clouds) }
       }
     }
     const c = this.coming
-    if (c && !c.ready) { c.ready = bakery.step(this.g.tool.hold ? 1e9 : Math.max(1, Math.ceil(bakery.tiles / Math.max(16, left * 15)))); if (c.ready) this.hang(this.slot ^ 1) }
+    if (c && !c.ready) { c.ready = bakery.step(g.tool.hold ? 1e9 : Math.max(1, Math.ceil(bakery.tiles / Math.max(16, left * 15)))); if (c.ready) this.hang(this.slot ^ 1) }
     else if (c) { c.fade = Math.min(1, c.fade + dt / clamp(left, 1.5, 30)); const k = smooth(0, 1, c.fade); u.uFade.value = this.slot ? 1 - k : k; if (c.fade >= 1) { this.slot ^= 1; this.shown = c; this.coming = undefined } }
     for (const [i, x] of [[this.slot, this.shown], [this.slot ^ 1, this.coming]] as const) if (x) (i ? u.uDriftB : u.uDriftA).value.set((x.at.x - offset.x) / 2, (x.at.z - offset.z) / 2, 1, 0)
   }

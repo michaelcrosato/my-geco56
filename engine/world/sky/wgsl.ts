@@ -40,8 +40,8 @@ fn paintClouds(c: vec4f, d: vec3f, air: vec3f) -> vec3f {
 }
 `)
 
-/** Fills one slice of a tiling block of noise: billows on waves, then billows at three sizes. */
-export const NOISE = /* wgsl */`
+/** A tiling block of noise: billows on waves, then billows at three sizes. */
+const NOISY = /* wgsl */`
 fn pcg(x: vec3u) -> vec3u { var v = x * 1664525u + 1013904223u; v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; v ^= v >> vec3u(16u); v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; return v; }
 fn chance(p: vec3i, n: i32) -> vec3f { return vec3f(pcg(vec3u((p % vec3i(n) + vec3i(n)) % vec3i(n)) + 7u)) * (1.0 / 4294967295.0); }
 fn cells(at: vec3f, n: i32) -> f32 { let p = at * f32(n); let i = vec3i(floor(p)); let f = p - vec3f(i); var d = 1.0; for (var x = -1; x <= 1; x++) { for (var y = -1; y <= 1; y++) { for (var z = -1; z <= 1; z++) { let q = vec3i(x, y, z); let r = vec3f(q) + chance(i + q, n) - f; d = min(d, dot(r, r)); } } } return 1.0 - sqrt(d); }
@@ -50,10 +50,14 @@ fn waves(at: vec3f, n: i32) -> f32 {
   let p = at * f32(n); let i = vec3i(floor(p)); let f = p - vec3f(i); let u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
   return mix(mix(mix(slope(i, f, vec3i(0, 0, 0), n), slope(i, f, vec3i(1, 0, 0), n), u.x), mix(slope(i, f, vec3i(0, 1, 0), n), slope(i, f, vec3i(1, 1, 0), n), u.x), u.y), mix(mix(slope(i, f, vec3i(0, 0, 1), n), slope(i, f, vec3i(1, 0, 1), n), u.x), mix(slope(i, f, vec3i(0, 1, 1), n), slope(i, f, vec3i(1, 1, 1), n), u.x), u.y), u.z);
 }
-fn paint(uv: vec2f, px: vec2f) -> vec4f {
-  let p = vec3f(uv, m.uZ); var c = vec4f(0); var w = 0.0; var n = 4; for (var i = 0; i < 4; i++) { c[i] = cells(p, n); w += waves(p, n) * 4.0 / f32(n); n *= 2; }
+fn noiseAt(p: vec3f) -> vec4f {
+  var c = vec4f(0); var w = 0.0; var n = 4; for (var i = 0; i < 4; i++) { c[i] = cells(p, n); w += waves(p, n) * 4.0 / f32(n); n *= 2; }
   return vec4f(clamp(0.5 + w * 0.62, 0.0, 1.0), c.x * 0.625 + c.y * 0.25 + c.z * 0.125, c.y * 0.625 + c.z * 0.25 + c.w * 0.125, c.z * 0.65 + c.w * 0.35);
 }`
+/** Fills one slice of it. */
+export const NOISE = `${NOISY}\nfn paint(uv: vec2f, px: vec2f) -> vec4f { return noiseAt(vec3f(uv, m.uZ)); }`
+/** Fills all of it in one go. */
+export const NOISE_BLOCK = `${NOISY}\n@compute @workgroup_size(4, 4, 4) fn run(@builtin(global_invocation_id) id: vec3u) { textureStore(block, id, noiseAt((vec3f(id) + 0.5) / f32(textureDimensions(block).x))); }`
 
 /** Marches through the clouds once for every direction. uSteps: through the clouds, towards the sun. uCloud: cover, thickness, tallness, thin high cloud. uMore: flatness, noise lod bias, softness. */
 export const MARCH = /* wgsl */`#include cloud_map

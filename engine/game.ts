@@ -257,7 +257,8 @@ export class Game {
   /** @internal The first pictures of a scene take longest: textures are on their way to the card, shaders run for the first time. They are drawn while the curtain still hides them, until three in a row took about the same, or for half a second. */
   async _calm() {
     let was = 0, good = 0, t = performance.now(); const end = t + 500, queue = this.render?.gpu?.device?.queue
-    while (good < 3 && t < end && !document.hidden) {
+    // What the browser has kept from the last visit is there in this time, too: all that may show in the next seconds.
+    while ((good < 3 || this.render?.gpu.pending(true).length) && t < end && !document.hidden) {
       this._frame(1e-3, 1); await new Promise((r) => { setTimeout(r, 150); void queue?.onSubmittedWorkDone().then(() => requestAnimationFrame(r), r) })
       const now = performance.now(), took = now - t; good = was && took < was * 1.3 + 3 ? good + 1 : 0; was = took; t = now
     }
