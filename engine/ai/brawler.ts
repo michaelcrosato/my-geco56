@@ -97,7 +97,7 @@ export function brawl(a: Autopilot, o: BotOptions, dt: number, mem: Partial<Mind
     }
   } else if (blow && m.rest <= 0 && mine && grounded && seen < 2.9 + near * 0.4 && d > near * 0.7) {
     // A dash carries it as far as it goes: only where there is floor behind the other one, unless it forgets to look.
-    const long = 3.4 + 1.2 * k, room = firm(x + dx / d * long, z + dz / d * long, 0.3) && firm(x + dx / d * 2.2, z + dz / d * 2.2, 0.3) || d < near + 0.5 && over && firm(x + dx / d * 2.2, z + dz / d * 2.2, 0.3) || dice((1 - k) ** 3 * 0.25), inside = ol < tl + 0.4 || tl < 1.6 || over; if (room && (inside || dice((1 - k) * 0.4))) { m.rest = 2.4 - k + g.range(0, 0.8); struck.set(T, { by: e, t: now }); go(aim.x, aim.z, ['dash']); return }
+    const long = 3.4 + 1.2 * k, room = firm(x + dx / d * long, z + dz / d * long, 0.3) && firm(x + dx / d * 2.2, z + dz / d * 2.2, 0.3) || d < near + 0.5 && over && firm(x + dx / d * 2.2, z + dz / d * 2.2, 0.3) || dice((1 - k) ** 3 * 0.25), inside = ol < tl + 0.4 || tl < 1.6 || over; if (room && (inside || dice((1 - k) * 0.4))) { m.rest = 3.3 - 1.2 * k + g.range(0, 1.1); struck.set(T, { by: e, t: now }); go(aim.x, aim.z, ['dash']); return }
   }
   if (has('jump') && T.pos.y > y + 0.6 && d < 3 && grounded && dice(0.12)) { go(dx, dz, ['jump'], ['jump']); return }
   // Round to the inside, so that a push goes outwards.
@@ -105,7 +105,7 @@ export function brawl(a: Autopilot, o: BotOptions, dt: number, mem: Partial<Mind
   const wx = gx - x, wz = gz - z, w = Math.hypot(wx, wz); if (w < 0.35) roam(); else steer(wx * Math.cos(turn * 0.6) + wz * Math.sin(turn * 0.6), wz * Math.cos(turn * 0.6) - wx * Math.sin(turn * 0.6))
 
   // ---- small helpers that need all of the above ----
-  function middle() { if (o.middle) return toVec(o.middle, _mid); const f = F.floors[0]; if (f) return _mid.copy(f.pos); _mid.set(0, 0, 0); let n = 0; for (const p of g.players) if (p.entity?.alive) { _mid.add(p.entity.pos); n++ } return n ? _mid.divideScalar(n) : _mid }
+  function middle() { if (o.middle) return toVec(o.middle, _mid); const f = F.nearest(e.pos); if (f) return _mid.copy(f.pos); _mid.set(0, 0, 0); let n = 0; for (const p of g.players) if (p.entity?.alive) { _mid.add(p.entity.pos); n++ } return n ? _mid.divideScalar(n) : _mid }
   function refuge() { const c = middle(); if (!o.safe) return F.refuge(e, R, c, 1 + 0.5 * k); for (const r of [0, 1.2, 2.4, 3.6, 5, 7, 9]) for (let j = 0; j < (r ? 12 : 1); j++) { const q = Math.atan2(c.x - x, c.z - z) + (j % 2 ? 1 : -1) * Math.ceil(j / 2) * TAU / 12, X = x + Math.sin(q) * r, Z = z + Math.cos(q) * r; if (o.safe(X, Z, 1.5) && !hot(X, Z, 1)) return new Vector3(X, y, Z) } return c.clone() }
   function foe(r: number) { return all.find((q) => q.alive && e.dist(q) < r + radiusOf(q)) }
   function blowOf() { return o.strike && has(o.strike) ? o.strike : BLOWS.find(has) }

@@ -1,11 +1,11 @@
 // The floor a round is fought on: who has left it, who pushed them, and the ring of light that closes in when nobody wants to end it.
-import { Box3, CylinderGeometry, DoubleSide, Mesh, RingGeometry, Vector3 } from 'three'
+import { Box3, CylinderGeometry, DoubleSide, Mesh, RingGeometry, ShaderMaterial, Vector3 } from 'three'
 import type { Game } from '../../game'
 import { Entity } from '../../core/entity'
 import { clamp, damp, toVec, type Place } from '../../core/math'
 import type { Player } from '../../input/input'
 import { radiusOf } from '../../ai/body'
-import { Shader } from '../../gpu/shader'
+import { GLOBALS } from '../../render/chunks'
 import { Floor } from '../floor'
 
 export interface MatchArenaOptions {
@@ -20,19 +20,11 @@ export interface MatchArenaOptions {
 }
 const _b = new Box3(), _v = new Vector3()
 /** Flames that lick upwards, and the lost ground behind them, glowing. */
-const fire = (floor: boolean) => new Shader({ name: 'closing ring', transparent: true, depthWrite: false, side: DoubleSide, flags: { FLOOR: floor }, uniforms: { r: { value: 1 }, far: { value: 10 } }, code: /* wgsl */`#include object, noise
-struct In { position: vec3f, uv: vec2f, slot: u32 }
-struct Vary { q: vec2f, p: vec3f }
-@vertex fn corner(in: In) -> Vary { let o = thing(in.slot); var v: Vary; v.q = in.uv; v.p = in.position; v.clip = g.viewProj * vec4f(place(o, in.position), 1); return v; }
-@fragment fn paint(v: Vary) -> @location(0) vec4f {
-#if FLOOR
-  let d = (length(v.p.xz) - 1.0) * m.r; let e = exp(-d * 5.0); let s = 0.5 + 0.5 * sin(d * 5.0 + g.time * 5.0);
-  return vec4f(mix(vec3f(0.75, 0.05, 0.03), vec3f(2.4, 1.1, 0.25), e), saturate((0.42 + 0.14 * s) * smoothstep(m.far + 0.4, m.far - 0.6, d + m.r) + e * step(d + m.r, m.far + 0.6)));
-#else
-  let y = v.q.y; let a = v.q.x * m.r * 6.28; let k = noise2(vec2f(a * 1.4, y * 2.2 - g.time * 2.6)) * 0.6 + noise2(vec2f(a * 3.4, y * 5.0 - g.time * 4.4)) * 0.4; let f = smoothstep(y * 1.15, y * 1.15 + 0.35, k + (1.0 - y) * 0.28) * (1.0 - y);
-  return vec4f(mix(vec3f(1.5, 0.16, 0.03), vec3f(2.6, 1.5, 0.35), f * f), clamp(f * 1.5, 0.0, 0.95));
-#endif
-}` })
+const fire = (floor: boolean) => new ShaderMaterial({ name: 'closing ring', transparent: true, depthWrite: false, side: DoubleSide, uniforms: { gTime: GLOBALS.gTime, r: { value: 1 }, far: { value: 10 } },
+  vertexShader: 'varying vec2 q; varying vec3 p; void main() { q = uv; p = position; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }',
+  fragmentShader: floor ? 'varying vec3 p; uniform float gTime, r, far; void main() { float d = ( length( p.xz ) - 1.0 ) * r, s = 0.5 + 0.5 * sin( d * 5.0 + gTime * 5.0 ); float e = exp( - d * 5.0 ); gl_FragColor = vec4( mix( vec3( 0.75, 0.05, 0.03 ), vec3( 2.4, 1.1, 0.25 ), e ), clamp( ( 0.42 + 0.14 * s ) * smoothstep( far + 0.4, far - 0.6, d + r ) + e * step( d + r, far + 0.6 ), 0.0, 1.0 ) ); }'
+    : `varying vec2 q; uniform float gTime, r; float h( vec2 x ) { return fract( sin( dot( x, vec2( 127.1, 311.7 ) ) ) * 43758.5 ); } float n( vec2 x ) { vec2 i = floor( x ), f = fract( x ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( h( i ), h( i + vec2( 1, 0 ) ), f.x ), mix( h( i + vec2( 0, 1 ) ), h( i + vec2( 1, 1 ) ), f.x ), f.y ); }
+      void main() { float a = q.x * r * 6.28, k = n( vec2( a * 1.4, q.y * 2.2 - gTime * 2.6 ) ) * 0.6 + n( vec2( a * 3.4, q.y * 5.0 - gTime * 4.4 ) ) * 0.4, f = smoothstep( q.y * 1.15, q.y * 1.15 + 0.35, k + ( 1.0 - q.y ) * 0.28 ) * ( 1.0 - q.y ); gl_FragColor = vec4( mix( vec3( 1.5, 0.16, 0.03 ), vec3( 2.6, 1.5, 0.35 ), f * f ), clamp( f * 1.5, 0.0, 0.95 ) ); }` })
 
 export class Arena {
   /** The middle of the floor. */ readonly at = new Vector3()
@@ -55,7 +47,7 @@ export class Arena {
   /** Has it seen what they stand on? */ get known() { return this.floors.length + this.began.length > 0 }
   private bounds() { _b.makeEmpty(); for (const e of this.floors) if (e.alive) { const o = e.object; o.updateMatrixWorld(true); _b.expandByObject(o) } return _b }
   /** Is a place over the floor, or within a step of it? */
-  private over(x: number, z: number, spare: number) { const s = this.shape, dx = Math.abs(x - this.at.x), dz = Math.abs(z - this.at.z), F = this.own; if (F) return Math.hypot(dx, dz) < F.r + spare; if (s) return s.r !== undefined ? Math.hypot(dx, dz) < s.r + spare : dx < s.w! + spare && dz < s.d! + spare; const b = this.bounds(); return x > b.min.x - spare && x < b.max.x + spare && z > b.min.z - spare && z < b.max.z + spare }
+  private over(x: number, z: number, spare: number) { const s = this.shape, dx = Math.abs(x - this.at.x), dz = Math.abs(z - this.at.z), F = this.own; if (F) return Math.hypot(dx, dz) < F.widest + spare; if (s) return s.r !== undefined ? Math.hypot(dx, dz) < s.r + spare : dx < s.w! + spare && dz < s.d! + spare; const b = this.bounds(); return x > b.min.x - spare && x < b.max.x + spare && z > b.min.z - spare && z < b.max.z + spare }
   /** Who touches whom, for the question who pushed them. */
   watch() {
     const l = this.g.players, now = this.g.time; for (let i = 0; i < l.length; i++) { const a = l[i].entity; if (!a?.alive) continue; for (let k = i + 1; k < l.length; k++) { const b = l[k].entity; if (!b?.alive) continue; const d = radiusOf(a) + radiusOf(b) + 0.3, dx = a.pos.x - b.pos.x, dz = a.pos.z - b.pos.z; if (dx * dx + dz * dz < d * d && Math.abs(a.pos.y - b.pos.y) < 2) { this.blame(l[i], l[k], now); this.blame(l[k], l[i], now) } } }
@@ -86,7 +78,7 @@ export class Arena {
   }
   /** True once the ring cannot get any smaller. */
   get closed() { return this.ring <= 1.11 }
-  private draw() { const m = this.wall, f = this.floor; if (!m || !f) return; m.position.copy(this.at); m.scale.set(this.ring, clamp(this.ring * 0.3, 1.5, 3), this.ring); f.position.copy(this.at).y += 0.13; f.scale.setScalar(this.ring); for (const x of [m, f]) (x.material as Shader).uniforms.r.value = this.ring; (f.material as Shader).uniforms.far.value = this.reach }
+  private draw() { const m = this.wall, f = this.floor; if (!m || !f) return; m.position.copy(this.at); m.scale.set(this.ring, clamp(this.ring * 0.3, 1.5, 3), this.ring); f.position.copy(this.at).y += 0.13; f.scale.setScalar(this.ring); for (const x of [m, f]) (x.material as ShaderMaterial).uniforms.r.value = this.ring; (f.material as ShaderMaterial).uniforms.far.value = this.reach }
   /** The lost ground glows as far as there is ground: what lies around the arena keeps its colours. */ private get reach() { const s = this.shape; return s?.w ? Math.max(s.w, s.d!) : this.r }
-  private open() { this.ring = Infinity; this.speed = 0; for (const x of [this.wall, this.floor]) if (x) { x.removeFromParent(); x.geometry.dispose(); (x.material as Shader).dispose() } this.wall = this.floor = undefined }
+  private open() { this.ring = Infinity; this.speed = 0; for (const x of [this.wall, this.floor]) if (x) { x.removeFromParent(); x.geometry.dispose(); (x.material as ShaderMaterial).dispose() } this.wall = this.floor = undefined }
 }

@@ -3,7 +3,7 @@ import { Vector3 } from 'three'
 import type { Game, Plugin } from '../game'
 import { Entity } from '../core/entity'
 import type { Player } from '../input/input'
-import { check, fail, guard } from '../core/errors'
+import { check, fail, guard, report } from '../core/errors'
 import { damp, yawOf, type Place } from '../core/math'
 import { Arena, type MatchArenaOptions } from './match/arena'
 import { Spirit, type OutKind } from './match/spirit'
@@ -55,7 +55,7 @@ export interface MatchOptions {
   done?: (winner: Player | undefined, match: Match) => void
 }
 /** What is said of somebody whom a danger of the arena sent home. */
-const HURLED: Record<string, string> = { sweeper: 'swept away', hammer: 'hammered out', spinner: 'spun out', cannon: 'shot out', fan: 'blown away', ring: 'shaken off' }
+const HURLED: Record<string, string> = { sweeper: 'swept away', hammer: 'hammered out', spinner: 'spun out', cannon: 'shot out', fan: 'blown away', laser: 'zapped', ring: 'shaken off' }
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 
 const CSS = `.ui-mt-news{position:absolute;left:50%;bottom:calc(7% + var(--g-bottom,0px));transform:translateX(-50%);display:flex;align-items:center;gap:calc(9*var(--k));padding:calc(6*var(--k)) calc(18*var(--k)) calc(6*var(--k)) calc(7*var(--k));border-radius:99px;background:#10131bd9;color:#fff;font:800 calc(22*var(--k))/1 var(--g-title,system-ui);white-space:nowrap;pointer-events:none;transition:opacity .25s;animation:ui-mt-up .25s both}.ui-mt-news.ui-up{bottom:auto;top:24%}.ui-mt-news.ui-out{opacity:0}.ui-mt-news i{width:calc(42*var(--k));height:calc(42*var(--k));border-radius:50%;overflow:hidden;background:var(--c)}.ui-mt-news canvas,.ui-mt-news img,.ui-mt-snap canvas{width:100%;height:100%;display:block}.ui-mt-news em{font-style:normal;opacity:.75;font-size:.8em}.ui-mt-news b{color:#ffd95a;margin-left:calc(6*var(--k))}.ui-mt-snap{position:absolute;left:0;top:0;width:128px;height:128px;opacity:0;pointer-events:none}
@@ -184,7 +184,7 @@ export class Match {
     const { g, o } = this, to = o.to ?? 3
     for (;;) {
       this.n++; this.time = 0; this.got.clear(); this.ended = null; this.lateAt = this.shut = -1; this.two = false; this.alone = 0; this.first = this.lost = undefined; this.struck.clear(); for (const s of this.spirits.values()) s.end(); this.spirits.clear()
-      this.hurled.clear(); footingOf(g).mend(); o.round(this.n, this); this.hold(true); g.emit('round', this.n); this.arena.survey(); this.ins = new Set(this.left); this.guests?.begin(); this.board(); this.portraits()
+      this.hurled.clear(); footingOf(g).mend(); try { o.round(this.n, this) } catch (e) { report(e, `round ${this.n} of g.match`) } this.hold(true); g.emit('round', this.n); this.arena.survey(); this.ins = new Set(this.left); this.guests?.begin(); this.board(); this.portraits()
       // Bets that came true, and whoever stood out longest, begin with a little luck.
       for (const p of this.lucky) if (p.entity) { p.entity.safe = Math.max(p.entity.safe, 6); g.fx?.('levelup', p.entity) } this.lucky.clear()
       const c = o.countdown ?? 3
