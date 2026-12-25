@@ -47,7 +47,7 @@ struct Out { @location(0) color: vec4f, @location(1) slope: vec4f }
 const high = (quality: { name: string }, grown: boolean) => (quality.name === 'low' ? 128 : 256) / (grown ? 2 : 1)
 /** From so many metres on a tree of this radius that grew here is no higher in the picture than its photo. (Seen through a lens of 60 degrees in a picture 1080 pixels high: see offAt() in render/stand.ts.) */
 export const flatFrom = (quality: { name: string; rough: [number, number] }, radius: number) => radius * 2048 / high(quality, true) * quality.rough[0]
-interface Flat { sheets: Sheet[]; part: CrowdPart; /** Takes its photos; false if some shader was not there yet. */ take: (loose: boolean) => boolean; taken: boolean }
+interface Flat { sheets: Sheet[]; part: CrowdPart; /** Takes its photos; false if some shader was not there yet. */ take: (loose: boolean) => boolean; taken: boolean; /** Is the shader there as well that shows them? */ shown: boolean }
 const known = new Map<string, Flat>()
 
 /** The part a crowd draws for the farthest copies of a tree. leaves: the pictures on it, if it grew in flora.ts. */
@@ -64,10 +64,12 @@ export function flatPicture(g: Game, name: string, parts: CrowdPart[], leaves?: 
     if (all) for (const s of sheets) gpu.pictures.halve(s.tex); for (const x of scene.children) ((x as Mesh).material as Material).dispose(); depth.dispose(); return all
   }
   const geo = new BufferGeometry(); geo.setAttribute('position', new BufferAttribute(new Float32Array([-R, -H, 0, R, -H, 0, R, H, 0, -R, H, 0]), 3)); geo.setAttribute('normal', new BufferAttribute(new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]), 3)); geo.setAttribute('uv', new BufferAttribute(new Float32Array([0, 1, 1, 1, 1, 0, 0, 0]), 2)); geo.setIndex([0, 1, 2, 0, 2, 3]); geo.computeBoundingSphere(); geo.computeBoundingBox()
-  const f: Flat = { sheets, take, taken: false, part: { geo, material: picture(sheets, half, R, !!leaves), ready: () => f.taken } }; known.set(name, f); sheets[0].again = () => { f.taken = false }; if (g.tool.hold) f.taken = take(false); return { ...f.part, geo: geo.clone() }
+  const f: Flat = { sheets, take, taken: false, shown: false, part: { geo, material: picture(sheets, half, R, !!leaves), ready: () => f.shown } }; known.set(name, f); sheets[0].again = () => { f.taken = f.shown = false }; if (g.tool.hold) f.taken = f.shown = take(false); return { ...f.part, geo: geo.clone() }
 }
 /** @internal Takes the photos of one more kind of tree, if there is one without. */
-export function develop() { for (const f of known.values()) if (!f.taken) { f.taken = f.take(true); return } }
+export function develop(g: Game) {
+  for (const f of known.values()) if (!f.taken) { if (f.taken = f.take(true)) { const m = new Mesh(f.part.geo, f.part.material); m.receiveShadow = true; void g.render.pipeline.foresee([m], cam, true).then(() => { f.shown = f.taken }) } return }
+}
 /** The card turns to the eye and shows the side of the tree that is nearest to what the eye would see. Half-way between two sides one gives way to the other. half: so high its middle stands. R: how wide it is. */
 function picture([tFlat, tSlope]: Sheet[], half: number, R: number, grown: boolean) {
   const m = new MeshLambertMaterial({ side: DoubleSide, alphaTest: 0.4 }); m.name = 'far tree'; m.alphaToCoverage = true; m.userData.leaf = true

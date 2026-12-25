@@ -42,7 +42,7 @@ export class Crowd {
   lift(it: CrowdItem, y: number) { const { stand: s } = it.group; _m.fromArray(s.mat, it.index * 16); _m.elements[13] = y; s.set(it.index, _m) }
   get count() { let n = 0; for (const g of this.groups.values()) n += g.n; return n }
   /** @internal crowns that hide the player go, others come back */
-  frame(cams: PerspectiveCamera[], dt = 0) { develop(); this.veil.look(cams); const { quality } = this.g.render; for (const g of this.groups.values()) { g.reach(quality); g.stand.yield(this.veil, dt) } }
+  frame(cams: PerspectiveCamera[], dt = 0) { develop(this.g); this.veil.look(cams); const { quality } = this.g.render; for (const g of this.groups.values()) { g.reach(quality); g.stand.yield(this.veil, dt) } }
   clear() { for (const g of this.groups.values()) { g.stand.end(); for (const p of g.kind.lods.flat()) p.geo.dispose() } this.groups.clear() }
 }
 const _m = new Matrix4()
