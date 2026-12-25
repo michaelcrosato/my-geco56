@@ -371,7 +371,7 @@ export class Hud {
     const item: Goal = { el, stir: 6, want: 'top-left', hunt: left(o), more: o.value, gone: () => item.hunt?.stop(), update: (dt) => { const own = item.more ? String(this.read('goal', item.more) ?? '') : undefined, n = item.hunt?.look(dt) ?? '', t = own ?? n; if (t !== s) { item.stir = 6; this.lost = 0; if (s) b.animate?.([{ transform: 'scale(1.4)' }, { transform: 'none' }], { duration: 300 }); b.textContent = s = t } } }
     this.remove('goal'); this.put('goal', item); el.animate?.([{ opacity: 0, transform: 'translateX(-30px)' }, { opacity: 1, transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.2,.9,.3,1)' })
   }
-  /** @internal The goal in the words of now. */ reword() { const s = this.items.get('goal')?.el.querySelector('span'), b = s?.querySelector(':scope>b'); if (!s || !b || !this.task) return; s.innerHTML = this.ui.rich(this.task.text, this.player ?? undefined); s.append(b) }
+  /** @internal The goal in the words of now. */ reword() { const b = this.items.get('goal')?.el.querySelector('span>b'), s = b?.parentElement; if (!s || !this.task) return; s.innerHTML = this.ui.rich(this.task.text, this.player ?? undefined); s.append(b) }
   private task?: Task
   /** Leads to where the goal is to be done. Whoever has called g.guide() since then is not disturbed. */
   private lead(T: Task) { const { at, route, icon, color, r } = T.o; if (at === undefined || at === null || at instanceof Entity && !at.alive) { T.lead?.remove(); T.lead = undefined } else if (T.lead?.alive) T.lead.to(at, r); else T.lead = this.g.guide.goal(at, { route, icon, color, r, player: this.player ?? undefined }) }

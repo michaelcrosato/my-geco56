@@ -5,7 +5,7 @@ import { Writer, base64, hex, toBytes, toText, unbase64, unhex } from './codec'
 import { Keys, random, sha256 } from './crypto'
 import { Line, type Sim, type Wires } from './link'
 import { Meeting, newCode, roomKey, type Board, type Place } from './signal'
-import { t } from '../ui/lines'
+import { t, texts } from '../ui/lines'
 
 export interface Member {
   id: string; pub: string; name: string
@@ -28,6 +28,7 @@ export interface RoomEvents {
   /** The end: this device is out of the room. */ over(why: string): void
 }
 /** Milliseconds of silence after which someone counts as gone, normally and while they build a scene. */
+/** The same on all machines: everybody reads it in their own language. */ const NOBODY = texts([/* somebody in an online game who has given no name */ 'Guest'])
 const CALM = 6000, HOST_CALM = 2500, BUSY = 30000
 const clean = (s: any, n = 16) => String(s ?? '').replace(/[<>&"'`\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e]/g, '').trim().slice(0, n)
 
@@ -137,7 +138,7 @@ export class Room {
     else if (m.t === 'no') this.close(refusal(m))
     else if (m.t === 'bye') { if (l.peer === this.host && !this.leads) this.handover(m.next); else if (this.leads && who) { this.members = this.members.filter((x) => x !== who); this.on.left(who); this.share() } l.close(); this.lines.delete(l.peer) }
     else if (this.leads && m.t === 'hello') {
-      const known = this.member(l.peer), seats = Math.max(1, Math.min(4, m.me.seats | 0)), n: Member = { id: l.peer, pub: l.pub, name: clean(m.me.name) || 'Guest', seats, ready: !!m.me.ready, pad: !!m.me.pad || undefined, data: brought(m.me.data) }
+      const known = this.member(l.peer), seats = Math.max(1, Math.min(4, m.me.seats | 0)), n: Member = { id: l.peer, pub: l.pub, name: clean(m.me.name) || NOBODY[0], seats, ready: !!m.me.ready, pad: !!m.me.pad || undefined, data: brought(m.me.data) }
       const taken = this.here.filter((x) => x.id !== l.peer).reduce((k, x) => k + (x.pad && !this.facts.pads ? 0 : x.seats), 0)
       const no = m.version !== this.o.version ? 'version' : taken + seats > this.o.max ? 'full' : this.on.closed(n) ? 'begun' : ''
       if (no) { l.sure(json({ t: 'no', no, code: this.code, max: this.o.max })); return }

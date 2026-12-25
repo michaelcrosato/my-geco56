@@ -66,17 +66,18 @@ export function sourceOf(text: string): string { const m = roams ? plain.get(tex
 /** A text as it has to be shown now: made again if the language was changed since, a name in the letters of this language, a word that is in the list although no t stood before it. The interface sends every text through here. */
 export function shown(text: string): string {
   if (!roams) return text; const m = plain.get(text) ?? filled.get(text); if (m) return turned ? m.again() : text
-  const { names, lines } = tongue(); if (Object.hasOwn(names, text)) return String(names[text]); if (!lines || text.length > 400) return text
-  let to = words.get(text); if (to === undefined) { if (words.size > MOST) words.clear(); words.set(text, to = asLine(text)) } return to
+  const { names, lines } = tongue(); if (Object.hasOwn(names, text)) return String(names[text]); return !lines || text.length > 400 ? text : plainly(text)
 }
+/** A text in quotes, as it is said now. */
+function plainly(text: string): string { let to = words.get(text); if (to === undefined) { if (words.size > MOST) words.clear(); words.set(text, to = asLine(text)) } return to }
 /** @internal For ./geco check --lang: what has been shown so far, each text with what it is in the source, and the words that were filled into blanks without being texts themselves. as: how anything else would look in a test language. */
 export function told(): { texts: [string, string][]; words: string[]; as: (text: string) => string } {
-  const all = [...plain, ...filled], listed = [...words].filter(([k]) => shownFor(idOf(k))).map(([k, x]): [string, string] => [x, k]), known = new Set([...all, ...listed].map(([x]) => x)), loose = all.flatMap(([, m]) => m.v).filter((v): v is string => typeof v === 'string' && !known.has(v))
-  return { texts: [...all.map(([x, m]): [string, string] => [x, m.source()]), ...listed], words: [...new Set(loose)].filter((v) => !Object.hasOwn(tongue().names, v)), as: (s) => TRIALS.includes(tongue().code) ? tried(s, tongue().code) : s }
+  const all = [...plain, ...filled], known = new Set(all.map(([x]) => x)), loose = all.flatMap(([, m]) => m.v).filter((v): v is string => typeof v === 'string' && !known.has(v))
+  return { texts: all.map(([x, m]) => [x, m.source()]), words: [...new Set(loose)].filter((v) => !Object.hasOwn(tongue().names, v)), as: (s) => TRIALS.includes(tongue().code) ? tried(s, tongue().code) : s }
 }
 /** A line of the list, or what the engine calls somebody: Player 2, CPU 1, Goblin 3. Such names are the same on all machines of a round, and are written in the language of each only when they are shown. */
 function asLine(text: string): string {
-  const s = shownFor(idOf(text)); if (s) return typeof s.line === 'string' ? fill(s, s.line, () => undefined) : text
+  const id = idOf(text), s = shownFor(id); if (s) return typeof s.line === 'string' ? keep(fill(s, s.line, () => undefined), id, [], () => text, () => plainly(text)) : text
   const m = /^(\S.*) (\d{1,3})$/.exec(text); if (!m) return text; const n = +m[2]; if (m[1] === 'Player') return t`Player ${n}` /* what somebody is called who has given no name */; if (m[1] === 'CPU') return t`CPU ${n}` /* what a player is called who is played by the computer */
   const one = shown(m[1]); return one === m[1] ? text : `${one} ${inDigits(m[2])}`
 }

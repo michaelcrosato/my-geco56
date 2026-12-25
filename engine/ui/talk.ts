@@ -10,7 +10,7 @@ import { wordTimes, type LineMeta, type Voiced, type VoiceEffect, type VoiceName
 import { recorded, utter, voiced, type CastOptions, type Speech, type VoiceKind } from '../audio/voice'
 import { RANK, spots, wide } from './room'
 import { div, esc } from './ui'
-import { pieces, sourceOf } from './lines'
+import { pieces, shown, sourceOf } from './lines'
 
 export interface SayOptions {
   /** Shows a face. Default: yes for characters. A name shows that icon instead. */
@@ -116,7 +116,7 @@ export class Talk {
   }
   speak(who: Entity | string, text: string, o: SpeakOptions): Promise<void> {
     const { g } = this.ui; if (typeof text !== 'string') fail('g.speak() needs who speaks and what they say.', "Example: g.speak(guard, 'Over there!'), or g.speak('Announcer', 'Final lap!').")
-    who ??= ''; const v = voiced(g, who, o, 'g.speak') ?? this.babble(who, o); if (g.demo || v.voice === false) return g.demo ? new Promise(() => { /* nobody listens */ }) : Promise.resolve()
+    who ??= ''; text = shown(text); const v = voiced(g, who, o, 'g.speak') ?? this.babble(who, o); if (g.demo || v.voice === false) return g.demo ? new Promise(() => { /* nobody listens */ }) : Promise.resolve()
     return new Promise((done) => {
       const go = () => { const s = this.utter(who, text, v, { volume: o.volume, range: o.range }, 'g.speak'); if (!(who instanceof Entity)) this.air = s.seconds + 0.25; g.clock.after(s.seconds, () => { g.clock.woke = true; done() }) }
       if (who instanceof Entity) go(); else this.turn(go, done)
@@ -154,6 +154,7 @@ export class Talk {
   }
 
   private show(who: Entity | string, text: string, o: SayOptions, after: () => void, asks = false): Line {
+    text = shown(text)
     // Whoever speaks moves their mouth and hands, and turns to the one they speak to.
     const by: any = who instanceof Entity ? who : undefined
     if (o.seconds === undefined) this.stage.begin(by, o.player, o.camera !== false && !o.plain)
@@ -166,7 +167,7 @@ export class Talk {
     let shot: Shot | undefined
     if (!plain && o.portrait !== false && (o.portrait || (e && typeof (e as any).play === 'function'))) { const f = div('ui-face'); box.insertBefore(f, box.firstChild); if (typeof o.portrait === 'string') f.innerHTML = ui.icon(o.portrait); else if (e) shot = ui.studio.face(f, e); else f.innerHTML = ui.icon('user') }
     // In a cutscene the buttons stay with the game, which skips the scene when one is held.
-    const v = o.voice === false ? undefined : voiced(g, who, o, 'g.say') ?? (name ? this.babble(who, o) : undefined), aloud = o.spoken ?? text, rec = v?.voice ? recorded(g, v, aloud)?.[1] : undefined
+    const v = o.voice === false ? undefined : voiced(g, who, o, 'g.say') ?? (name ? this.babble(who, o) : undefined), aloud = o.spoken === undefined ? text : shown(o.spoken), rec = v?.voice ? recorded(g, v, aloud)?.[1] : undefined
     const own = sourceOf(text), l: Line = { rec, own, film, heard: 0, read: (quiet) => { if (!l.done) { this.finish(l); return } if (!quiet) ui.sound('ui_move'); l.end(); after() }, el, box, letters: [], wait: [], at: 0, t: 0, left: o.seconds === undefined ? Infinity : Math.max(o.seconds, rec ? rec.dur + 0.4 : 0), done: false, shot, layer: { el, at: null, loose: o.seconds !== undefined || film, ears: film ? () => l.read() : undefined, light: true, player: o.player && g.players.length > 1 ? o.player : undefined, press: (m) => { if (m === 'start') return false; if (m === 'ok' || m === 'back' || m === 'next' || m === 'other') l.read(); return true } }, asks, who: o.player, holds: o.seconds === undefined && ui.waits(o), end: () => { l.go?.(); l.voice?.stop?.(); shot?.stop(); this.loose.delete(l); ui.nav.close(l.layer); el.remove(); ui.room.hold(l, 0) } }
     if (o.seconds === undefined) { ui.nav.open(l.layer); this.hush(true, o.player) } else { const stop = l.end; l.end = () => { stop(); after() }; ui.swipes.note(box, () => l.end()) }
     if (plain && o.seconds !== undefined) { l.done = true } else this.split(l, text); ui.room.turn++

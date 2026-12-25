@@ -99,7 +99,7 @@ const BASE = /* css */`
 .ui-panel{position:relative;display:flex;flex-direction:column;max-width:100%;max-height:100%;min-height:0;width:560u;background:var(--g-paper);color:var(--g-ink);border-radius:calc(var(--g-round)*1.3);animation:ui-rise .28s var(--spring) both}
 .ui-panel>header{display:flex;align-items:center;gap:14u;padding:20u 26u 8u;flex:none}
 .ui-panel>header h2{flex:1}
-:where(.ui-root) h2{margin:0;font:var(--head,400) 38t/1.05 var(--g-title);letter-spacing:var(--ht,0);text-transform:var(--hc,none)}
+:where(.ui-root) h2{margin:0;font:var(--head,400) 38t/1.05 var(--g-title);letter-spacing:var(--ht,0);text-transform:var(--hc,none);text-wrap:balance}
 .ui-panel>.ui-body{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;padding:8u 26u 30u;scrollbar-width:none;font-size:17t;line-height:1.45}
 .ui-panel>.ui-body::-webkit-scrollbar{display:none}
 .ui-panel>.ui-body{-webkit-mask-image:linear-gradient(#000 calc(100% - 26u),transparent);mask-image:linear-gradient(#000 calc(100% - 26u),transparent)}

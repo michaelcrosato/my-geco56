@@ -89,7 +89,7 @@ export class Extras {
   }
   async connect(): Promise<boolean> {
     if (this.hub) return !!this.hub.dualsense?.connected; const H = hid(); if (!H) return false; this.no = ''
-    try { const l = await H.requestDevice({ filters: DUALSENSE.map((productId) => ({ vendorId: SONY, productId })) }); return (await Promise.all(l.map((x) => this.open(x)))).some((x) => x) } catch { this.no = 'The browser does not allow it on this page'; this.d.g.ui?.redraw(); return false }
+    try { const l = await H.requestDevice({ filters: DUALSENSE.map((productId) => ({ vendorId: SONY, productId })) }); return (await Promise.all(l.map((x) => this.open(x)))).some((x) => x) } catch { this.no = t`The browser does not allow it on this page` /* under a choice in the settings */; this.d.g.ui?.redraw(); return false }
   }
   /** Which controller belongs to which link: with one of each that is clear, otherwise the same buttons are down on both. */
   private pair() {

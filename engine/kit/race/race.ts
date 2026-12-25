@@ -35,7 +35,8 @@ export interface FeelOptions {
   /** Kilograms: the heavier one wins a shove. */ weight?: number
   /** How strongly it turns in a drift. */ drift?: number
   /** What a boost gives. */ boost?: number
-}import { num, shown, sourceOf, t, t as text } from '../../ui/lines'
+}
+import { num, shown, sourceOf, t, t as text, texts } from '../../ui/lines'
 import { esc } from '../../ui/ui'
 
 export interface RacerOptions extends TuningOptions {
@@ -136,12 +137,12 @@ export class Racer {
 /** Faces of the cast that are heads for helmets only, as kinds of creature. */
 const KIN: Record<string, string> = { racer: 'dog', skull: 'ghost', ace: 'penguin', bunny: 'rabbit', astro: 'monkey' }
 
-const CAST: [name: string, driver: string, style: string, color: string, accent: string, skill: number, nerve: number, tune: [number, number, number]][] = [
+const CAST: [name: string, driver: string, style: string, color: string, accent: string, skill: number, nerve: number, tune: [number, number, number]][] = texts([/* the name of a racer: spelled by its sound */
   // speed, quickness off the line and weight compared with the others
   ['Rosso', 'racer', 'classic', '#e5262b', '#ffd23f', 0.8, 0.6, [1, 1, 1]], ['Miso', 'cat', 'bolt', '#1f6fe5', '#39e6c8', 0.86, 0.45, [1.01, 0.95, 0.9]], ['Mochi', 'panda', 'bubble', '#ff7ab8', '#fff6ee', 0.6, 0.35, [0.99, 0.86, 0.85]], ['Duke', 'skull', 'hotrod', '#2a2d38', '#ff5a1f', 0.74, 0.95, [1.025, 1.15, 1.35]],
   ['Pip', 'frog', 'dune', '#ffc21a', '#e2452c', 0.64, 0.5, [0.99, 0.9, 0.95]], ['Wilbur', 'ace', 'retro', '#1f7a45', '#f3ecd2', 0.7, 0.3, [1.01, 1.05, 1.05]], ['Vix', 'fox', 'classic', '#ff7a1a', '#2b2f3a', 0.9, 0.7, [1, 0.97, 0.92]], ['Zorp', 'alien', 'bolt', '#7a35f0', '#9be34a', 0.68, 0.6, [1.015, 1.05, 0.95]],
   ['Bruno', 'bear', 'dune', '#8a5a34', '#ffd98a', 0.58, 0.85, [1.03, 1.2, 1.45]], ['Unit 9', 'robot', 'hotrod', '#9aa4b2', '#39c6ff', 0.95, 0.5, [1.01, 1.02, 1.2]], ['Hops', 'bunny', 'bubble', '#f4f6fa', '#ff5fa2', 0.62, 0.4, [0.985, 0.84, 0.8]], ['Nova', 'astro', 'retro', '#f2f3f5', '#ff8a1f', 0.82, 0.4, [1.01, 1.0, 1.0]], ['Quackers', 'duck', 'classic', '#ffe14d', '#1f8fe5', 0.52, 0.7, [0.99, 0.92, 0.9]],
-]
+])
 /** How far behind the first: +1.25 s. */ const gap = (s: number) => t`+${num(Math.max(0.01, s), 2)} s` /* so many seconds behind the first */
 /** For each difficulty: how fast and how well computer drivers go by themselves, how much the grass holds people back (1 not at all), and for how many seconds after a hit nobody aims at them again. */
 const LEVELS: Record<Difficulty, { pace: number; skill: number; grass: number; mercy: number }> = { easy: { pace: 0.83, skill: -0.28, grass: 0.55, mercy: 14 }, normal: { pace: 0.905, skill: 0, grass: 0.36, mercy: 9 }, hard: { pace: 0.965, skill: 0.18, grass: 0, mercy: 5 } }

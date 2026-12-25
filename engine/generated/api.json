@@ -16691,7 +16691,7 @@
     {
      "name": "language",
      "sig": "language(code: string)",
-     "doc": "Another language from now on, and at the next visit: 'de'. Open menus change at once, the display with the next scene. The settings and the title offer all there are."
+     "doc": "Another language from now on, and at the next visit: 'de'. What stands on the screen changes at once. The settings and the title offer all there are."
     },
     {
      "name": "later",

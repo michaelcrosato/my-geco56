@@ -49,8 +49,8 @@ export const tongue = (): Tongue => page.__gecoTongue ??= open()
 export function speak(code: string) { try { localStorage.setItem(KEPT(), code) } catch { /* for this visit only */ } page.__gecoTongue = open(code) }
 
 // ---- lines ----
-/** Marks a table of words as texts for players, with their blanks by name. The build lists them; a comment beside a word is its note. */
-export const texts = <T extends Record<string, Line> | readonly Line[]>(all: T): T => all
+/** Marks a table of words as texts for players, with their blanks by name. The build lists them; a comment beside a word is its note. Of a row the first entry is the text. */
+export const texts = <T extends Record<string, Line> | readonly (Line | readonly [string, ...unknown[]])[]>(all: T): T => all
 /** The id of a text: its first words, and a short mark of all of it. What its blanks are called does not count: the build knows that, the running game does not, and both have to come to the same. */
 export function idOf(line: Line): string {
   const text = (typeof line === 'string' ? line : Object.values(line).join('|')).replace(/\{\w+\}/g, '{}'), words = text.replace(/\{\}/g, ' ').normalize('NFD').toLowerCase().replace(/[^\x00-\x7f]/g, '').match(/[a-z0-9]+/g) ?? []
