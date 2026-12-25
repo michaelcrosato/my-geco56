@@ -63,6 +63,8 @@ await g.report({ title: 'Spring 3', next: 'Good morning', rows: [{ icon: 'carrot
 ```
 The game waits (`live: true`: it goes on). `items: ['North', 'South']` will do. Everywhere `*word*` stands out, `[jump]` and `[move]` are buttons, `:coin:` an icon.
 
+**Pictures of your own things**, for cards, bags and tickets: `<img src="${g.picture(soup)}">` of a `g.model`, a prop, a person, `'chest'`, `'panda'`, `() => mesh`: cut out, lit, taken once. `{ size: [320, 180], turn, tilt, view: 'face', move: 'wave', outline: true }`; with `name: 'soup'` it is an icon: `icon: 'soup'`, `:soup:` in texts.
+
 ## Mind
 - `hint`, `goal`, `warning` may be called on every step, `popup`, `toast` not.
 - `12u` in your CSS grows with the screen.

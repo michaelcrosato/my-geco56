@@ -30,6 +30,7 @@ game({ title: 'Switchback: Mountain Rally', controls: ['jump'],
 | `modes` | `['Story', 'Endless']` or `[{ id, label, text, icon, scene?, params?, alone? }]` → `params.mode`; `alone`: one person, no lobby, no computers |
 | `options` | rules of a round, also set in the lobby; read `g.option('difficulty')` |
 | `picks` | what each player chooses first: `{ hero: { label, items: [{ id, label, text, model, stats, locked }] } }` → `player.data.hero` |
+| `figure` | who several picks make together, on every card and in lists: `({ hero, hat }) => ({ kind: hero, hat })`, or an object |
 | `items` | your own buttons; what `run` opens lies over the title |
 | `howto` | what it is about, then what is good to know. Moves, goal and finds have cards; a sentence with `[dash]` goes on that button's card. Own cards: `{ title, icon, text }` |
 | `credits` `words` | extra lines; your own words for the built-in ones: `{ play: 'Spielen' }` |

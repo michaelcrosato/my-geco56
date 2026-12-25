@@ -26,7 +26,7 @@ g.frame(() => { t.part('flag').rotation.y = Math.sin(g.time * 2) * 0.4 })
 
 **Options** (second argument): `shade`, `fade`, `vary`, `wobble` (hand-made look), `plates` (metres between seams) and `wear` for `hull`, `shape` for collisions (`'hull'` by default, `'mesh'` to walk inside), `seed`.
 
-`tower.copy()` gives a plain three.js object, for `g.pickup({ model })`, a character's hand, or anything else. Look at your model alone: `./geco shot game --view 6,4,6:0,2,0`.
+`tower.copy()` gives a plain three.js object, for `g.pickup({ model })`, a character's hand, or anything else. `<img src="${g.picture(tower)}">` shows it on a card or a ticket (docs: ui). Look at your model alone: `./geco shot game --view 6,4,6:0,2,0`.
 
 **A fighter and a boat**, front along +Z, ready for `g.vehicle(model, { kind: 'ship' })` or `{ kind: 'boat' }` (its waterline at y = 0):
 ```ts
