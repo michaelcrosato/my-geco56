@@ -94,7 +94,7 @@ export class Game {
   sceneParams: any = {}
   /** 1 is normal speed, 0.3 is slow motion. */
   speed = 1
-  /** @internal how many times faster than real time steps run, for skipping cutscenes */ hurry = 1
+  /** @internal how many times faster than real time steps run, for skipping cutscenes */ hurry = 1; /** @internal the same, for whoever tries the game: g.dev.speed */ haste = 1; /** @internal milliseconds that the last picture took to work out, steps and drawing together */ work = 0
   /** True while the game is stopped by the pause menu. */
   paused = false
   /** True once the round has been won or lost, until the next scene. */
@@ -221,6 +221,8 @@ export class Game {
   }
   /** @internal The scene that is left takes no more steps. */
   _freeze() { if (this.next) this.next.still = true }
+  /** @internal A change of scene that has not begun yet is called off. */ _stay() { this.next = null }
+  /** @internal Set for one scene: runs once it stands, before anybody sees it. */ _ahead?: () => Promise<void>; private hidden = false
   /** @internal A change of scene that a menu, a pause or slow motion would hold up. */
   get _due() { const n = this.next; return !!n && (n.still || this.paused || performance.now() > n.due) && performance.now() > n.due - 250 }
   /** @internal */ get _leaving() { return !!this.next }
@@ -244,7 +246,10 @@ export class Game {
     this.hook('sceneStart')
     try { await this.build(make(this, params ?? {}), round, `scene "${name}"`) } catch (e) { report(e, `scene "${name}"`) }
     this.hook('sceneReady')
-    this.inTick = false; if (!first) giveBack(this.scene); if (hold) return first ? undefined : this.emit('fade', 'in', 0.45)
+    this.inTick = false; if (!first) giveBack(this.scene)
+    if (this.hidden) return // it went on by itself while nobody saw it: whoever began that shows what stands in the end
+    if (this._ahead) { const run = this._ahead; this._ahead = undefined; this.hidden = true; await run().catch((e) => report(e, `scene "${name}"`)); this.hidden = false; if (this.next) return }
+    if (hold) return first ? undefined : this.emit('fade', 'in', 0.45)
     this.save.$build = { ...typeof this.save.$build === 'object' ? this.save.$build : {}, [first ? '+' : buildKey(name, params)]: loading.built() }
     await this.render?.warm(first); if (first) return // the loading screen has its own way out
     this._frame(1 / 60, 1); await this._calm(); await loading.done(); this.emit('fade', 'in', 0.45)
@@ -417,15 +422,15 @@ async function start(g: Game) {
     requestAnimationFrame(loop)
     if (busy) return
     busy = true
-    try { await turn(Math.min(0.1, Math.max(0, (now - last) / 1000))) } catch (e) { report(e) } finally { last = now; busy = false }
+    const t0 = performance.now(); try { await turn(Math.min(0.1, Math.max(0, (now - last) / 1000))) } catch (e) { report(e) } finally { last = now; busy = false; g.work = performance.now() - t0 }
   }
   const turn = async (real: number) => {
     if (g.render?.gone) return // the card is away for a moment: time stands still
     if (g.pace) { g._frame(real, await g.pace(real)); return }
     if (g._due) { await g._follow(); acc = 0 }
     else if (!g.paused && !g._frozen) {
-      acc += real * g.speed * g.hurry
-      let n = 0; const most = 6 * g.hurry
+      const fast = g.hurry * g.haste; acc += real * g.speed * fast
+      let n = 0; const most = 6 * Math.max(1, fast)
       while (acc >= STEP && n < most) { acc -= STEP; n++; await g._tick() }
       if (n === most) acc = 0
     }

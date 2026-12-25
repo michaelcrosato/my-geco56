@@ -2,7 +2,7 @@
 
 You write `games/<name>/main.ts`. The engine brings pictures, physics, animated people and creatures, landscapes, levels, effects, sound, music, menus, saving, phones and computers with touch, keyboard and mouse or controllers, split screen and online play.
 
-**Do not read `engine/`, `tools/` or `examples/` to learn it**: 300,000 tokens of dense code, more than a whole game costs. `./geco docs` answers every question, also in plain words. Trust the parts: movement, cameras, touch controls, combat, menus and bots are tuned on every device; write your own only if your idea needs it.
+**Do not read `engine/`, `tools/` or `examples/` to learn it**: 300,000 tokens, more than a whole game costs. `./geco docs` answers every question, in plain words too. Trust the parts: movement, cameras, touch, combat, menus and bots are tuned on every device; write your own only if your idea needs it.
 
 ## Commands
 ```
@@ -84,7 +84,7 @@ One command before you write: `./geco docs models ui` plus the pages of your kin
 | farm, life, story | world characters story |
 | your own rules and hero | engine controls fx |
 
-More pages: `strategy` prices, stages, farms · `menus` settings, pause, own screens · `heroes` own model, wall jumps, rails, time trials · `flying` dogfights · `looks` art direction · `sky` time, weather · `shapes` props, lamps · `assets` own files · `nav` ways, crowds · `physics` · `audio` · `camera` · `online` · `testing` · `shaders` `compute` · `engine` view distance, own camera, CSS, plugins · `page` icon, loading, size.
+More pages: `strategy` prices, stages, farms · `menus` settings, pause, own screens · `heroes` own model, wall jumps, rails, time trials · `flying` dogfights · `looks` art direction · `sky` time, weather · `shapes` props, lamps · `assets` own files · `nav` ways, crowds · `physics` · `audio` · `camera` · `attract` clips for title and films · `pads` controllers · `online` · `testing` · `shaders` `compute` · `engine` own camera, CSS, plugins · `page` icon, loading, size.
 
 ## How it works
 - `play(g)` runs when a round starts and builds everything; the round ends with `g.win()` or `g.lose()`. More scenes: `scenes: { cave(g, params) {} }` and `g.go('cave', params)`. All timers, listeners and things of a scene vanish with it.
@@ -114,9 +114,9 @@ Any game looks decent here. That is not enough: a player must want to tell a fri
 - Collect: write whole files, and look again when ten things are repaired, not one.
 
 1. Read the pages for your kind of game in one go, no more. Decide idea, look, levels and finale before you type.
-2. Write the whole game at once in a few files, with numbers in tables at the top. `./geco check` until it says "All good".
+2. Write the whole game at once in a few files, its numbers in `tune({ run: 5.2 })`: they become sliders (page `dev`). `./geco check` until it says "All good".
 3. Look at it as somebody who paid for it: `./geco tour`, and a `play` through every level with many shots. List the fifteen weakest things in clarity, feel, looks and sound, repair them all, look again. Two or three such rounds make the difference.
 4. Tests that win and lose the whole game (`./geco docs testing`), `play --auto` for the balance.
 5. `./geco build my-game --out game.html` also proves the file, with mouse, keys, finger and controller: write no browser script for that. Done when a test wins the whole game and you would be proud of every picture: title, play, phone.
 
-Somebody who goes on with a game later reads `./geco brief my-game`: files, scenes, controls, tests and your `NOTES.md` on one page. With `--job player`, `tester` or `designer` it also tells a helper what to polish.
+Who goes on with a game later reads `./geco brief my-game`: files, scenes, controls, tests and your `NOTES.md` on one page. With `--job player`, `tester` or `designer` it also tells a helper what to polish.

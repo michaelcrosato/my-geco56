@@ -2,7 +2,7 @@
 import type { Game } from '../game'
 import type { Player } from './input'
 import type { Devices } from './devices'
-import type { Action, PadButton } from './actions'
+import { isExtra, type Action, type PadButton } from './actions'
 import type { PadFamily } from './gamepad'
 import { hasIcon, iconSvg } from '../ui/icons'
 import { fail, suggest } from '../core/errors'
@@ -54,7 +54,14 @@ const lines = (d: string, width = 2.6) => `<path d="${d}" stroke="#fff" stroke-w
 const cross = (...lit: string[]) => svg('0 0 32 32', `<path fill="${DARK}" stroke="#fff" stroke-opacity=".85" stroke-width="1.6" stroke-linejoin="round" d="M11 2h10v9h9v10h-9v9H11v-9H2V11h9z"/><path fill="#fff" d="${lit.map((x) => ARMS[x]).join('')}"/>`)
 /** The left or the right stick; with an arrow on it when it is pressed. */
 const stick = (letter: string, click = false) => { const y = click ? 20.2 : 16, r = click ? 7.8 : 8.6; return disc(`<circle cx="16" cy="${y}" r="${r}" fill="#fff"/>${click ? '<path fill="#fff" d="M16 11.2l4.6-4.7h-2.9V4.2h-3.4v2.3h-2.9z"/>' : ''}<text x="16" y="${y + 4.2}" font-size="${click ? 11.4 : 12}" font-weight="800" text-anchor="middle" fill="${INK}">${letter}</text>`) }
+/** The pad for fingers: pressed, or swiped over one way; and shaking the whole controller. */
+const PADS: Record<string, string> = {
+  touchpad: '<circle cx="16" cy="15" r="3.6" fill="#fff"/>', swipe_left: '<path fill="#fff" d="M7 15l6-5v3.4h11v3.2H13V20z"/>', swipe_right: '<path fill="#fff" d="M25 15l-6-5v3.4H8v3.2h11V20z"/>',
+  swipe_up: '<path fill="#fff" d="M16 7l5 5.6h-3.4V22h-3.2v-9.4H11z"/>', swipe_down: '<path fill="#fff" d="M16 23l5-5.6h-3.4V8h-3.2v9.4H11z"/>',
+}
 export function padChip(b: PadButton | 'start', f: PadFamily): string {
+  if (b === 'shake') return svg('0 0 32 32', `<path fill="${DARK}" stroke="#fff" stroke-opacity=".85" stroke-width="1.5" d="M11 10h10c3 0 4 7 4 11 0 3-3 3.500-5 0h-8c-2 3.500-5 3-5 0 0-4 1-11 4-11z"/>${lines('M4 9c-1.500 3-1.500 6 0 9M28 9c1.500 3 1.500 6 0 9', 2)}`)
+  if (PADS[b]) return svg('0 0 32 32', `<rect x="2" y="5" width="28" height="20" rx="5" fill="${DARK}" stroke="#fff" stroke-opacity=".85" stroke-width="1.6"/>${PADS[b]}`)
   if (b in ARMS) return cross(b)
   if (b === 'l3' || b === 'r3') return stick(b === 'l3' ? 'L' : 'R', true)
   if (b === 'start') return disc(f === 'nintendo' ? lines('M9 16h14M16 9v14', 3.4) : lines('M9 11h14M9 16h14M9 21h14'))
@@ -72,7 +79,7 @@ const EVERY = ['move', 'look', 'pause', 'ok', 'back', 'tap', 'alt', 'zoom', 'pan
 /** The chip for an action on the device a player holds, without its frame. */
 function chip(d: Devices, name: string, p: Player, tall = false): string {
   const menu = name[0] === '$'; if (menu) name = name.slice(1) // what a button does in menus, also where the game has an action of that name
-  const { kind, keys } = d.seat(p), half = keys || 'keys', fam = d.padOf(p)?.family ?? 'xbox', a = menu ? undefined : d.inputs.actions.find((x) => x.name === name)
+  const { kind, keys } = d.seat(p), half = keys || 'keys', fam = d.signs(d.padOf(p)), a = menu ? undefined : d.inputs.actions.find((x) => x.name === name)
   if (menu && TURNS[name]) return kind === 'gamepad' ? TURNS[name][1](fam) : kind === 'touch' ? '<i></i>' /* a finger needs none */ : TURNS[name][0].map((k) => key(k.length > 1 || k < 'A' || k > 'Z' ? k : d.keys.name(`Key${k}`))).join('')
   if (a) {
     if (kind === 'gamepad') return a.pads.length ? padChip(a.pads[0], fam) : ''
@@ -90,6 +97,8 @@ function chip(d: Devices, name: string, p: Player, tall = false): string {
   return { move: flat ? key(walk[1]) + key(walk[3]) : tall ? cluster(walk) : `<span class="geco-row">${walk.map(key).join('')}</span>`, look: mouse('look'), pause: key('Esc'), ok: key(half === 'left' ? 'Space' : 'Enter'), back: key('Esc'), tap: mouse('mouse0'), alt: mouse('mouse2'), zoom: mouse('wheel'), pan: mouse('drag') }[name]!
 }
 const keyChip = (d: Devices, code?: string) => !code ? '' : /^(mouse|wheel)/.test(code) ? mouse(code) : key(d.keys.name(code))
+/** A chip that stands by itself and stays as it is. */
+export const framed = (html: string) => `<span class="geco-glyph">${html}</span>`
 const inner = (html: string, label: string) => html || `<b class="geco-tap"><em>${label.slice(0, 1)}</em></b>`
 /** A chip that follows the player: it changes by itself when they pick up another device. */
 export function glyph(d: Devices, name: string, p: Player, tall = false) { return `<span class="geco-glyph" data-g="${name}" data-p="${p.index}"${tall ? ' data-tall' : ''}>${inner(chip(d, name, p, tall), name)}</span>` }
@@ -128,5 +137,5 @@ export function help(d: Devices, p: Player): HelpRow[] {
 }
 /** What a key or button is called and looks like, for the settings screen. */
 export function bindingHtml(d: Devices, a: Action, slot: 'key' | 'pad', p: Player) {
-  return slot === 'pad' ? a.pads.map((b) => padChip(b, d.padOf(p)?.family ?? 'xbox')).join(' ') : a.keys.map((c) => keyChip(d, c)).join(' ')
+  const pad = d.padOf(p); return (slot === 'pad' ? a.pads.filter((b) => !isExtra(b) || pad && (b === 'touchpad' ? pad.family === 'playstation' : d.extras.of(pad))).map((b) => padChip(b, d.signs(pad))) : a.keys.map((c) => keyChip(d, c))).map(framed).join(' ')
 }

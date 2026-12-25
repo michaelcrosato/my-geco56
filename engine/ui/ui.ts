@@ -124,7 +124,7 @@ export class Ui {
   /** The theme in use, with its colours. */
   current!: Theme; themeName: ThemeName = 'clean'
   /** One interface unit in pixels, and the size of the display in units. */
-  u = 1; w = 1280; h = 720
+  u = 1; w = 1280; h = 720; /** @internal pixels at the top that something above all else has: the developer's strip */ inset = 0
   readonly touch: boolean
   /** Longer than wide; little height, as a phone on its side; a phone, held either way. */
   tall = false; short = false; phone = false
@@ -171,7 +171,7 @@ export class Ui {
     u *= clamp(this.g.save.$text ?? 1, 0.8, 1.6); this.u = u; this.w = w; this.h = h; this.phone = phone; this.short = !tall && h / u < 520
     const s = r.style, edge = phone ? [10, 14] : [16 * u, 20 * u]
     s.setProperty('--g-u', u.toFixed(3)); s.setProperty('--g-vh', String(h)); s.setProperty('--g-min', `${phone ? 14 : Math.max(13, Math.round(Math.min(h / 45, w / (tall ? 45 : 80))))}px`); s.setProperty('--g-round', `${(this.current.round * u).toFixed(1)}px`)
-    for (const [side, m] of [['top', edge[0]], ['bottom', edge[0]], ['left', edge[1]], ['right', edge[1]]] as const) s.setProperty(`--g-${side}`, `calc(env(safe-area-inset-${side},0px) + ${m.toFixed(1)}px)`)
+    for (const [side, m] of [['top', edge[0] + this.inset], ['bottom', edge[0]], ['left', edge[1]], ['right', edge[1]]] as const) s.setProperty(`--g-${side}`, `calc(env(safe-area-inset-${side},0px) + ${m.toFixed(1)}px)`)
     this.el.classList.toggle('ui-tall', this.tall); this.el.classList.toggle('ui-short', this.short); this.el.classList.toggle('ui-phone', this.phone); this.el.classList.toggle('ui-plain', this.g.render.quality.name === 'low')
     for (const f of [...this.fit]) f(); this.flow(); for (const x of this.huds) x.dirty = true; this.shell.checkTurn()
   }
@@ -192,7 +192,7 @@ export class Ui {
   /** @internal how many of them are questions: the world stands still for them, but who speaks is heard and moves the lips */ asks = 0
   /** @internal */ get asking() { return this.asks > 0 && this.holds.size === this.asks }
   /** Does the world wait while somebody reads or answers? For one person alone, unless the game says no. */
-  waits(o: { live?: boolean; player?: Player } = {}) { const { g } = this; return !(o.live ?? g.config.waits === false) && !g.demo && !(g as any).filming && !this.shell.online && !(g.net?.status && g.net.status !== 'off') && g.players.filter((p) => !p.bot).length < 2 }
+  waits(o: { live?: boolean; player?: Player } = {}) { const { g } = this; return !(o.live ?? g.config.waits === false) && !g.demo && !(g as any).filming && !g.attract?.now && !this.shell.online && !(g.net?.status && g.net.status !== 'off') && g.players.filter((p) => !p.bot).length < 2 }
   /** Stops the game for a question. */
   ask(): () => void { const go = this.hold(); this.asks++; let on = true; return () => { if (on) { on = false; this.asks--; go() } } }
   /** @internal who stops the game just now */ readonly holds = new Set<object>(); private stood = false
@@ -291,7 +291,7 @@ export const uiPlugin: Plugin = {
     Object.defineProperty(Player.prototype, 'hud', { configurable: true, get(this: Player) { return this.g.ui.hudOf(this) } })
     ui.start()
   },
-  sceneStart(g) { g.ui.studio.forget((k) => k instanceof Entity || typeof k === 'string' && k.startsWith('p:')); g.ui.start(); g.ui.talk.clear(); g.ui.boxes.clear(); g.on('fade', (way: 'in' | 'out', seconds: number, card?: CardOptions) => g.ui.shell.wipe(way, seconds, card)); g.on('split', () => g.ui.divide()); g.on('filming', () => g.ui.gate()); g.on('usable', (p: Player, u: { label: string; action: string; hold?: number; got?: () => number } | null) => { if (p.local && !p.bot && !g.ui.touch) p.hud.prompt(u?.label ?? null, u?.action, u?.hold ? u.got ?? (() => p.input.held(u.action) / u.hold!) : undefined) }); g.on('death', (e: Entity) => { const p = g.players.find((x) => x.entity === e && !x.bot); if (p) g.ui.shell.old(g.players.some((x) => !x.bot && x.entity?.alive) ? p : undefined) }); g.on('resume', () => g.ui.shell.old()); g.on('hurt', (e: Entity, i: any) => { if (i?.amount > 0 && !i.soft) for (const p of g.players) if (p.entity === e && p.local && !p.bot) g.ui.shell.startle(p) }); g.on('look', () => { if (!g.config.theme) g.ui.theme(g.render.look.ui as ThemeName) }); g.ui.shell.sceneStart() },
+  sceneStart(g) { g.ui.studio.forget((k) => k instanceof Entity || typeof k === 'string' && k.startsWith('p:')); g.ui.start(); g.ui.talk.clear(); g.ui.boxes.clear(); g.on('fade', (way: 'in' | 'out', seconds: number, card?: CardOptions) => g.ui.shell.wipe(way, seconds, card)); g.on('split', () => g.ui.divide()); g.on('filming', () => g.ui.gate()); g.on('usable', (p: Player, u: { label: string; action: string; hold?: number; got?: () => number } | null) => { if (p.local && !p.bot && !g.ui.touch && !g.attract?.now) p.hud.prompt(u?.label ?? null, u?.action, u?.hold ? u.got ?? (() => p.input.held(u.action) / u.hold!) : undefined) }); g.on('death', (e: Entity) => { const p = g.players.find((x) => x.entity === e && !x.bot); if (p) g.ui.shell.old(g.players.some((x) => !x.bot && x.entity?.alive) ? p : undefined) }); g.on('resume', () => g.ui.shell.old()); g.on('hurt', (e: Entity, i: any) => { if (i?.amount > 0 && !i.soft) for (const p of g.players) if (p.entity === e && p.local && !p.bot) g.ui.shell.startle(p) }); g.on('look', () => { if (!g.config.theme) g.ui.theme(g.render.look.ui as ThemeName) }); g.ui.shell.sceneStart() },
   sceneReady(g) { g.ui.divide(); g.ui.shell.sceneReady() },
   tick(g, dt) { g.ui.shell.stepping = true; g.ui.nav.tick(); g.ui.talk.tick(dt); g.ui.boxes.tick(); if (!g.demo) for (const h of g.ui.huds) h.tick(dt) },
   frame(g, dt) { g.ui.frame(dt); (g.ui.captions ??= new Captions(g)).frame(dt) },

@@ -1,13 +1,14 @@
 // ./geco tour: every screen of a game on one sheet. It learns from the game's own menu options what there is to see.
 import fs from 'node:fs'
 import path from 'node:path'
-import { findGame } from './build.mjs'
+import { findGame, UsageError } from './build.mjs'
+import { DEVICES } from './browser.mjs'
 import { loadingShots } from './page.mjs'
 import { printProblems, stopped } from './session.mjs'
 import { change, empty, faint, forget, sheets } from './sheet.mjs'
 import { devices } from './play.mjs'
 import { testFiles } from './check.mjs'
-import { codeFiles, hint, LEVELS, need, pool, prepare, rel, say } from './run.mjs'
+import { codeFiles, hint, LEVELS, need, pool, prepare, rel, say, tuned } from './run.mjs'
 
 /** What can be opened from the title. */
 const MENU = `(() => { const g = window.__geco.g, s = g.ui?.shell, o = s?.o, home = g.sceneName === 'title' && !g.config.scenes?.title && !!s, p = g.config.players, most = typeof p === 'number' ? p : p?.max ?? 1, first = o?.modes.find((m) => s.levelsOf(m).length)
@@ -17,9 +18,42 @@ const HAND = { phone: 'touch', portrait: 'touch', tablet: 'touch' }
 /** Opens a screen of the title, gives its animation time, takes the picture, goes back. */
 const panel = (open, label) => `async (t, g) => { const s = g.ui.shell, nav = g.ui.nav, n = nav.layers.length; ${open}; for (let i = 0; i < 8; i++) { await new Promise((r) => setTimeout(r, 90)); await t.wait(0.1); g._frame(0.1, 1, false) } if (nav.layers.length > n) { await t.shot(${JSON.stringify(label)}); window.__open = true } else window.__open = false }`
 
+/**
+ * Plays a clip of attract mode in a page that openPlay opened, and takes pictures at these parts of it, 0 to 1. Gives { ended: seconds, won } when it was over before its time.
+ */
+export async function filmClip(s, name, parts, label = (sec) => `${name}: ${sec.toFixed(1)} s`) {
+  const r = await s.pilot(`async (t, g) => {
+    const A = g.attract, name = ${JSON.stringify(name)}; let over = false, bad; const on = () => A.now === name && A.time > 0; if (A.now) { A.stop(); for (let i = 0; i < 40 && A.now; i++) await t.wait(0.1) }
+    A.play(name).then(() => { over = true }, (e) => { bad = e }); for (let i = 0; i < 100 && !on() && !over && !bad; i++) await t.wait(0.05); if (bad) throw bad; const out = window.__clip = { seconds: A.seconds, ended: null, won: null }
+    for (const p of ${JSON.stringify(parts)}) { const at = Math.max(0.6, p * out.seconds) /* the picture before has gone by then */; while (!over && on() && A.time < at) { await t.wait(Math.min(0.2, Math.max(1 / 60, at - A.time))); if (g.over && out.ended === null && on()) { out.ended = A.time; out.won = g.won } } if (!on()) break; await t.shot(String(A.time)) } }`, { limit: 120 })
+  for (const x of s.shots) if (/^[\d.]+$/.test(x.label)) x.label = label(+x.label); return r.error ? { error: stopped(r.error).join('\n') } : s.page.evaluate(() => window.__clip)
+}
+/** ./geco tour my-game --clips: the clips that show the game on the title and in films, each in one row. */
+async function clips(b, on, flags, tool) {
+  const file = flags.out ? path.resolve(String(flags.out)) : path.join(b.game.dir, 'dist', 'shots', 'clips.jpg'), wanted = typeof flags.clips === 'string' ? flags.clips.split(',').map((x) => x.trim()) : undefined, problems = [], notes = new Map(), idle = new Map(on.map((d) => [d, []])), note = (at, text) => { if (!notes.has(text)) notes.set(text, `${at}: ${text}`) }
+  const open = async (device) => idle.get(device).pop() ?? need(b, { device, tool: { ...tool, scene: undefined } }), first = await open(on[0]), all = await first.page.evaluate(() => window.attract?.clips ?? []); idle.get(on[0]).push(first); for (const d of on) forget(on.length > 1 ? file.replace(/(\.\w+)$/, `-${d}$1`) : file)
+  const odd = wanted?.find((x) => !all.includes(x)); if (odd !== undefined || !all.length) { await first.close(); throw new UsageError(all.length ? `There is no clip "${odd}".` : 'This game has no clips.', all.length ? `Clips: ${all.join(', ')}.` : "Add some: game({ attract: [{ name: 'first boss', params: { level: 3 }, play: (g, bot) => bot.fight('boss') }] }). See: ./geco docs attract") }
+  const parts = wanted ? [0.02, 0.15, 0.29, 0.43, 0.57, 0.71, 0.85, 0.97] : [0.1, 0.5, 0.9], some = wanted ?? all.slice(0, 9), jobs = on.flatMap((device) => some.map((name) => ({ device, name }))); if (!wanted && all.length > some.length) console.log(`${all.length} clips, the first ${some.length} are on the sheet. Others: --clips '${all.slice(some.length, some.length + 2).join(',')}'`)
+  const done = await pool(jobs, async ({ device, name }) => {
+    const s = await open(device), from = s.shots.length, had = (await s.problems()).length, at = `clip '${name}'${on.length > 1 ? ` on ${device}` : ''}`, r = await filmClip(s, name, parts), shots = s.shots.slice(from)
+    if (r.error) problems.push({ level: 'error', text: `${at} ${r.error}` }); else {
+      for (const x of (await s.page.evaluate(() => window.__gecoAudit())).out) { const [t, fix] = x.split('|'); note(at, `${t}\n  Fix: ${fix}`) } for (const x of (await faint(s.page)).slice(0, 2)) note(at, `the text "${x.text}" can hardly be read, its contrast to what is behind it is ${x.contrast.toFixed(1)}.`)
+      if (r.ended !== null && r.ended + 2.6 < r.seconds * 0.85) note(at, `the round is ${r.won ? 'won' : 'lost'} after ${r.ended.toFixed(0)} of ${r.seconds} s, and the clip ends there.\n  Fix: write seconds: ${Math.ceil(r.ended + 2)}, or begin earlier: a smaller skip.`)
+      for (const [i, x] of shots.entries()) if (await empty(x.png)) note(at, `there is next to nothing in the picture at ${x.label.split(': ').pop()}.\n  Fix: another camera, another skip, or bot.look(…).`); else if (i && await change(shots[i - 1].png, x.png) < 0.012) { note(at, `hardly anything moves around ${x.label.split(': ').pop()}.\n  Fix: give the bot something to do in play: (g, bot) => …, or another skip.`); break }
+    }
+    problems.push(...(await s.problems()).slice(had)); idle.get(device).push(s); return shots
+  })
+  for (const l of idle.values()) for (const s of l) await s.close(); if (printProblems(problems)) process.exitCode = 1; for (const n of [...notes.values()].slice(0, 12)) console.log('note: ' + n)
+  for (const d of on) {
+    const shots = done.flatMap((x, i) => jobs[i].device === d ? x : []), tall = DEVICES[d].height > DEVICES[d].width, rows = some.length, across = wanted ? tall ? 8 : 4 : parts.length * (tall ? Math.min(3, rows) : rows > 5 ? 2 : 1)
+    for (const f of shots.length ? await sheets(shots, on.length > 1 ? file.replace(/(\.\w+)$/, `-${d}$1`) : file, { columns: across }) : []) console.log(`${rel(f)}   (look at it)`)
+  }
+}
+
 export async function tour(args, flags) {
-  const game = findGame(args[0]), file = flags.out ? path.resolve(String(flags.out)) : path.join(game.dir, 'dist', 'shots', 'tour.jpg'), list = devices(flags); forget(file)
-  const tests = testFiles(game), [, b] = await Promise.all([hint(), prepare(game, tests.length ? { tests } : undefined)]), tool = { lenient: true, ...(flags.seed ? { seed: flags.seed } : {}), ...(flags.quality ? { quality: String(flags.quality) } : {}) }
+  const game = findGame(args[0]), file = flags.out ? path.resolve(String(flags.out)) : path.join(game.dir, 'dist', 'shots', 'tour.jpg'), list = devices(flags)
+  if (flags.clips) { const [, b] = await Promise.all([hint(), prepare(game)]); return clips(b, list, flags, { lenient: true, ...(flags.seed ? { seed: flags.seed } : {}), ...(flags.quality ? { quality: String(flags.quality) } : {}), ...tuned(flags.tune) }) } forget(file)
+  const tests = testFiles(game), [, b] = await Promise.all([hint(), prepare(game, tests.length ? { tests } : undefined)]), tool = { lenient: true, ...(flags.seed ? { seed: flags.seed } : {}), ...(flags.quality ? { quality: String(flags.quality) } : {}), ...tuned(flags.tune) }
   const first = await need(b, { device: list[0], tool }), menu = await first.page.evaluate(MENU), levels = await first.page.evaluate(LEVELS), own = codeFiles(b).some((f) => /\bcutscene\s*\(/.test(fs.readFileSync(f, 'utf8'))) ? await first.page.evaluate(() => (window.__gecoTests ?? []).map((t) => t.o)) : [], notes = new Map(), all = []; let kept = first
   if (!levels.length) levels.push({ scene: 'play', params: {} }); const begin = levels[0], brief = levels.length > 8
   const look = async (s, job, what) => { const a = await s.page.evaluate(() => window.__gecoAudit()), f = await faint(s.page), at = `${what}${list.length > 1 ? ` on ${job.device}` : ''}`; for (const x of a.out) { const [t, fix] = x.split('|'); if (!notes.has(t)) notes.set(t, `${at}: ${t}\n  Fix: ${fix}`) } for (const x of f.slice(0, 3)) if (!notes.has(x.text)) notes.set(x.text, `${at}: the text "${x.text}" can hardly be read, its contrast to what is behind it is ${x.contrast.toFixed(1)}.`) }

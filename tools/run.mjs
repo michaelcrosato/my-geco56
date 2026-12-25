@@ -13,6 +13,15 @@ export { size }
 export const rel = (f) => path.relative(process.cwd(), f) || '.'
 export const json = (text, flag, example) => { try { return JSON.parse(text) } catch { throw new UsageError(`${flag} is not JSON: ${String(text).slice(0, 80)}`, `Example: ${flag} '${example}'`) } }
 
+/** 'false' becomes false, '7' a number, anything else stays a word. */
+export const value = (s) => s === 'true' || s === 'false' ? s === 'true' : s.trim() && !Number.isNaN(+s) ? +s : s.trim()
+/** --tune run=7,weather=Rain: numbers of the game's tune() for this run. Gives what openPlay takes, or nothing. */
+export function tuned(flag, more) {
+  if (flag === undefined && !more) return {}; const out = {}, bad = (what) => new UsageError(what, 'Write name=value, several with commas: --tune run=7,guard.sight=14,fog=false. ./geco brief <game> lists the names.')
+  if (flag === true) throw bad('--tune needs a name and a value.'); for (const part of String(flag ?? '').split(',').filter(Boolean)) { const m = /^\s*([\w$.]+)\s*=(.+)$/.exec(part); if (!m) throw bad(`--tune does not understand "${part}".`); out[m[1]] = value(m[2]) }
+  return { tune: { ...out, ...more } }
+}
+
 /** Tells why pictures take a while where the processor has to draw them. */
 export const hint = async () => { if ((await browser()).gpu === 'software') console.log('No graphics card was found, so the processor draws: each picture takes seconds and is in low quality. With --quality high it looks as it does for most players, and takes three times as long.') }
 export const typeErrors = (types, max) => { if (!types.length) return; console.log(`${types.length} type error${types.length > 1 ? 's' : ''}${types.length > max ? `, the first ${max}` : ''}:`); for (const e of types.slice(0, max)) console.log(e) }
@@ -47,9 +56,6 @@ export async function summary(s, brief = false) {
   return `${a.played.toFixed(1)} s played${a.over ? `, ${a.won ? 'won' : 'lost'}` : ''}. In "${a.scene}"${Math.abs(a.played - a.time) > 1 ? ` for ${a.time.toFixed(1)} s` : ''}: ${a.entities} entities, ${a.calls} draw calls, ${(a.tris / 1000).toFixed(0)}k triangles${a.hero ? `, player at ${a.hero.join(', ')}${a.hp ? `, ${a.hp}` : ''}` : ''}.`
 }
 /** Every level of the game's menu and every mode that has none, as the menu would start them: [{ scene, params }]. */
-export const LEVELS = `(() => {
-  const s = window.__geco.g.ui?.shell, o = s?.o; if (!o) return []; const run = (m, l) => ({ scene: l?.scene ?? m?.scene ?? 'play', params: { ...(m ? { mode: m.id } : {}), ...(l ? { level: l.id } : {}) } })
-  const shared = o.modes.find((m) => m.levels === undefined); return [...(shared || !o.modes.length ? o.levels.map((l) => ({ scene: run(shared, l).scene, params: { level: l.id } })) : []), ...o.modes.flatMap((m) => m.levels ? m.levels.map((l) => run(m, l)) : s.levelsOf(m).length ? [] : [run(m)])]
-})()`
+export const LEVELS = `(window.__geco.g.ui?.shell?.rounds?.() ?? []).map(({ scene, params }) => ({ scene, params }))`
 /** The code a game is written in: what its first file leads to, also outside its folder. */
 export const codeFiles = (b) => b.files.filter((f) => /\.[tj]sx?$/.test(f))

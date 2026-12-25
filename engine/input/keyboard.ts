@@ -51,7 +51,7 @@ export class Keyboard {
     on(window, 'mousedown', (e) => this.button(e, true)); on(window, 'mouseup', (e) => this.button(e, false))
     on(window, 'mousemove', (e) => this.moved(e)); on(document, 'mouseleave', () => { this.inside = false })
     on(window, 'wheel', (e) => this.wheel(e)); on(d.g.root, 'contextmenu', (e) => { if (!typing(e.target)) e.preventDefault() })
-    on(window, 'blur', () => { this.on.release(); this.dx = this.dy = 0; this.inside = false })
+    on(window, 'blur', (e) => { if (e.target !== window) return /* the light went from one row of a menu to the next */; this.on.release(); this.dx = this.dy = 0; this.inside = false })
     on(document, 'pointerlockchange', (e) => {
       // Letting go on purpose, for a menu or another device, is nobody else's business.
       if (this.letting) e.stopImmediatePropagation()
