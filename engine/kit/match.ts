@@ -13,6 +13,9 @@ import { Guests } from './match/guests'
 import { blow, shove, type BlowOptions, type ShoveOptions } from './match/blow'
 import { footingOf } from '../ai/footing'
 import type { ReplayOptions } from './replay'
+import { splitTitle } from '../ui/letters'
+import { styles } from '../ui/mirror'
+import { num, shown, t } from '../ui/lines'
 import { away, type Owned } from './owned'
 import { field, fighter, likeness } from './match/heat'
 import type { Figure } from './figure'
@@ -64,15 +67,19 @@ export interface MatchOptions {
   done?: (winner: Player | undefined, match: Match) => void
 }
 /** What is said of somebody whom a danger of the arena sent home. */
-const HURLED: Record<string, string> = { sweeper: 'swept away', hammer: 'hammered out', spinner: 'spun out', cannon: 'shot out', fan: 'blown away', laser: 'zapped', ring: 'shaken off' }
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
+const HURLED: Record<string, (who?: string) => string> = {
+  sweeper: (x) => x ? t`${x} is swept away` /* by a turning beam */ : t`You are swept away`, hammer: (x) => x ? t`${x} is hammered out` /* a swinging hammer threw them out of the ring */ : t`You are hammered out`, spinner: (x) => x ? t`${x} is spun out` /* a turning disc threw them out of the ring */ : t`You are spun out`,
+  cannon: (x) => x ? t`${x} is shot out` /* a cannonball threw them out of the ring */ : t`You are shot out`, fan: (x) => x ? t`${x} is blown away` /* by a wind machine */ : t`You are blown away`, laser: (x) => x ? t`${x} is zapped` /* by a beam of light */ : t`You are zapped`, ring: (x) => x ? t`${x} is shaken off` /* the floor shook */ : t`You are shaken off`,
+}
+const esc = (s: string) => shown(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 
-const CSS = `.ui-mt-news{position:absolute;left:50%;bottom:calc(7% + var(--g-bottom,0px));transform:translateX(-50%);display:flex;align-items:center;gap:calc(9*var(--k));padding:calc(6*var(--k)) calc(18*var(--k)) calc(6*var(--k)) calc(7*var(--k));border-radius:99px;background:#10131bd9;color:#fff;font:800 calc(22*var(--k))/1 var(--g-title,system-ui);white-space:nowrap;pointer-events:none;transition:opacity .25s;animation:ui-mt-up .25s both}.ui-mt-news.ui-up{bottom:auto;top:24%}.ui-mt-news.ui-out{opacity:0}.ui-mt-news i{width:calc(42*var(--k));height:calc(42*var(--k));border-radius:50%;overflow:hidden;background:var(--c)}.ui-mt-news canvas,.ui-mt-news img,.ui-mt-snap canvas{width:100%;height:100%;display:block}.ui-mt-news em{font-style:normal;opacity:.75;font-size:.8em}.ui-mt-news b{color:#ffd95a;margin-left:calc(6*var(--k))}.ui-mt-snap{position:absolute;left:0;top:0;width:128px;height:128px;opacity:0;pointer-events:none}
+const CSS = `/*world*/.ui-mt-news{left:50%;transform:translateX(-50%)}/*page*/.ui-mt-news{direction:ltr;position:absolute;bottom:calc(7% + var(--g-bottom,0px));display:flex;align-items:center;gap:calc(9*var(--k));padding:calc(6*var(--k)) calc(18*var(--k)) calc(6*var(--k)) calc(7*var(--k));border-radius:99px;background:#10131bd9;color:#fff;font:800 calc(22*var(--k))/1 var(--g-title,system-ui);white-space:nowrap;pointer-events:none;transition:opacity .25s;animation:ui-mt-up .25s both}.ui-mt-news.ui-up{bottom:auto;top:24%}.ui-mt-news.ui-out{opacity:0}.ui-mt-news i{width:calc(42*var(--k));height:calc(42*var(--k));border-radius:50%;overflow:hidden;background:var(--c)}.ui-mt-news canvas,.ui-mt-news img,.ui-mt-snap canvas{width:100%;height:100%;display:block}.ui-mt-news em{font-style:normal;opacity:.75;font-size:.8em}.ui-mt-news b{color:#ffd95a;margin-left:calc(6*var(--k))}/*world*/.ui-mt-snap{position:absolute;left:0;top:0;width:128px;height:128px;opacity:0;pointer-events:none}/*page*/
 
 .ui-mt-hp{position:absolute;left:1.9em;right:.1em;bottom:-.02em;height:.24em;border-radius:9px;background:#000a;overflow:hidden}.ui-mt-hp i{display:block;height:100%;width:100%;border-radius:9px;background:#7be36a;transition:width .25s}
-.ui-mt-card{position:absolute;left:0;right:0;top:12%;display:flex;flex-direction:column;align-items:center;gap:calc(9*var(--k));pointer-events:none;text-align:center;animation:ui-mt-pop .22s cubic-bezier(.2,.9,.3,1.1) both}.ui-mt-card.ui-out{transition:opacity .13s,transform .13s;opacity:0;transform:translateY(-14%)}.ui-mt-card p{margin:0;max-width:86%;padding:calc(7*var(--k)) calc(18*var(--k));border-radius:99px;background:#10131bd9;color:#fff;font:700 calc(22*var(--k))/1.15 var(--g-font,system-ui)}.ui-mt-card small{font:800 calc(20*var(--k))/1 var(--g-title,system-ui);letter-spacing:.12em;text-transform:uppercase;color:#fff;text-shadow:0 2px 5px #000c}
-.ui-mt-go{position:absolute;right:calc(18*var(--k) + var(--g-right,0px));bottom:calc(16*var(--k) + var(--g-bottom,0px));padding:calc(8*var(--k)) calc(14*var(--k));border-radius:99px;background:#10131bd9;color:#fff;font:700 calc(17*var(--k))/1 var(--g-font,system-ui);pointer-events:none}@keyframes ui-mt-up{from{opacity:0;transform:translate(-50%,60%)}to{opacity:1;transform:translate(-50%,0)}}@keyframes ui-mt-in{from{transform:translateY(calc(18*var(--k)));opacity:0}to{transform:none;opacity:1}}@keyframes ui-mt-pop{from{transform:scale(1.7);opacity:0}to{transform:none;opacity:1}}`
-const style = () => { if (document.getElementById('geco-match')) return; const s = document.createElement('style'); s.id = 'geco-match'; s.textContent = CSS; document.head.appendChild(s) }
+.ui-mt-card{direction:ltr;position:absolute;left:0;right:0;top:12%;display:flex;flex-direction:column;align-items:center;gap:calc(9*var(--k));pointer-events:none;text-align:center;animation:ui-mt-pop .22s cubic-bezier(.2,.9,.3,1.1) both}.ui-mt-card.ui-out{transition:opacity .13s,transform .13s;opacity:0;transform:translateY(-14%)}.ui-mt-card p{margin:0;max-width:86%;padding:calc(7*var(--k)) calc(18*var(--k));border-radius:99px;background:#10131bd9;color:#fff;font:700 calc(22*var(--k))/1.15 var(--g-font,system-ui)}.ui-mt-card small{font:800 calc(20*var(--k))/1 var(--g-title,system-ui);letter-spacing:.12em;text-transform:uppercase;color:#fff;text-shadow:0 2px 5px #000c}
+.ui-mt-go{position:absolute;right:calc(18*var(--k) + var(--g-right,0px));bottom:calc(16*var(--k) + var(--g-bottom,0px));padding:calc(8*var(--k)) calc(14*var(--k));border-radius:99px;background:#10131bd9;color:#fff;font:700 calc(17*var(--k))/1 var(--g-font,system-ui);pointer-events:none}/*world*/@keyframes ui-mt-up{from{opacity:0;transform:translate(-50%,60%)}to{opacity:1;transform:translate(-50%,0)}}/*page*/@keyframes ui-mt-in{from{transform:translateY(calc(18*var(--k)));opacity:0}to{transform:none;opacity:1}}@keyframes ui-mt-pop{from{transform:scale(1.7);opacity:0}to{transform:none;opacity:1}}`
+/** Where the names go in a sentence. */ const BY = '\ue000', THEM = '\ue001'
+const style = () => styles('geco-match', CSS)
 
 /** A match in progress. */
 export class Match {
@@ -149,7 +156,7 @@ export class Match {
     if (this.strict && this.ins.size > 1 && A.ring > 1e6 && g.players.some((p) => !p.bot) && [...this.ins].every((p) => p.bot)) { this.alone += dt; if (this.alone > 6) { A.close(9); g.sfx?.('alarm', { volume: 0.35 }) } }
     if (this.time >= (o.seconds ?? 75) && this.lateAt < 0 && (o.seconds || o.still !== false)) {
       this.lateAt = this.time; const top = [...g.players].sort((a, b) => this.points(b) - this.points(a)), lead = this.points(top[0]) > this.points(top[1] ?? top[0]) || top.length === 1
-      if (!o.late && (lead || o.still === false)) this.end(lead ? top[0] : undefined); else { g.hud?.banner('Sudden death!', undefined, 1.6); g.sfx?.('alarm', { volume: 0.5 }); g.music?.mood?.(1); if (o.late) o.late(this); else A.close() }
+      if (!o.late && (lead || o.still === false)) this.end(lead ? top[0] : undefined); else { g.hud?.banner(t`Sudden death!` /* large: time is up, and whoever falls now has lost */, undefined, 1.6); g.sfx?.('alarm', { volume: 0.5 }); g.music?.mood?.(1); if (o.late) o.late(this); else A.close() }
     }
     if (o.late && this.lateAt >= 0 && this.time - this.lateAt > 25 && A.ring > 1e6 && o.still !== false) A.close(12)
     if (A.closed) { if (this.shut < 0) this.shut = this.time; else if (this.time - this.shut > 4) { const l = this.left, dist = (p: Player) => p.entity?.dist(A.at) ?? 1e9; this.end([...l].sort((a, b) => this.points(b) - this.points(a) || this.knocks(b) - this.knocks(a) || dist(a) - dist(b))[0]) } }
@@ -169,7 +176,7 @@ export class Match {
   /** Whoever is new comes back once or twice: a bubble carries them to where they began, and nobody can touch them for a moment. */
   private rescue(p: Player, e: any) {
     const { g } = this, A = this.arena
-    g.fx?.('vanish', e.pos); this.fetch(e, this.spots.get(p), 2.5); e.safe = Math.max(e.safe, 2.6); g.fx?.('shield', e, { seconds: 2.4 }); g.sfx?.('powerup', { at: e, volume: 0.8 }); g.hud?.popup(e, 'Saved!', { color: p.color }); g.emit('saved', p, A.culprit(p))
+    g.fx?.('vanish', e.pos); this.fetch(e, this.spots.get(p), 2.5); e.safe = Math.max(e.safe, 2.6); g.fx?.('shield', e, { seconds: 2.4 }); g.sfx?.('powerup', { at: e, volume: 0.8 }); g.hud?.popup(e, t`Saved!` /* over somebody who fell and is brought back */, { color: p.color }); g.emit('saved', p, A.culprit(p))
   }
   private gone(p: Player) {
     const { g, o } = this, by = this.arena.culprit(p), at = p.entity?.pos; this.first ??= p; this.outside.push(p); if (p.entity) this.lost = { p, e: p.entity, by, t: Math.max(this.struck.get(p) ?? -9, this.arena.since(p) ?? -9), here: p.entity.pos.y > this.arena.at.y - 0.6 }; if (by) this.kos.set(by, this.knocks(by) + 1); g.emit('out', p, by); this.board()
@@ -178,8 +185,10 @@ export class Match {
   }
   /** One line below the fight: who sent whom home. */
   private news(p: Player, by?: Player) {
-    const { g } = this, ui = (g as any).ui; if (!ui || g.demo /* the fight behind the menu keeps quiet */) return; style(); this.told?.remove(); const e = this.told = document.createElement('div'), k = this.k; e.className = `ui-mt-news ${g.root.clientHeight > g.root.clientWidth ? 'ui-up' : ''}`; e.dataset.solid = 'passing'; e.style.setProperty('--k', `${k}px`); const who = (q: Player) => `<i style="--c:${esc(q.color)}"></i><span>${esc(q === p && by && this.you(q) ? 'you' : this.call(q))}</span>`, left = this.left.length, h = this.hurled.get(p), way = h && g.time - h.t < 3.5 && (!by || h.t > (this.arena.since(p) ?? -9)) ? HURLED[h.by] : undefined; if (way) by = undefined
-    e.innerHTML = `${by ? `${who(by)}<em>${this.you(by) ? 'knock' : 'knocks'} out</em>${who(p)}` : `${who(p)}<em>${this.you(p) ? 'are' : 'is'} ${way ?? 'out'}</em>`}${left === 2 && g.players.length > 2 ? '<b>Final two!</b>' : ''}`; g.root.insertBefore(e, ui.el); this.full = Math.max(1, e.offsetWidth); this.settle(e); const f = e.querySelectorAll('i'); (by ? [by, p] : [p]).forEach((q, i) => this.face(f[i], q)); g.after(2.6, () => { e.classList.add('ui-out'); g.after(0.3, () => e.remove()) })
+    const { g } = this, ui = (g as any).ui; if (!ui || g.demo /* the fight behind the menu keeps quiet */) return; style(); this.told?.remove(); const e = this.told = document.createElement('div'), k = this.k; e.className = `ui-mt-news ${g.root.clientHeight > g.root.clientWidth ? 'ui-up' : ''}`; e.dataset.solid = 'passing'; e.style.setProperty('--k', `${k}px`); const face = (q: Player) => `<i data-n="${q.index}" style="--c:${esc(q.color)}"></i>`, who = (q: Player) => `${face(q)}<span>${esc(this.call(q))}</span>`, left = this.left.length, h = this.hurled.get(p), way = h && g.time - h.t < 3.5 && (!by || h.t > (this.arena.since(p) ?? -9)) ? HURLED[h.by] : undefined; if (way) by = undefined
+    // Names stand in the sentence with their faces, wherever a language puts them.
+    const say = by ? this.you(by) ? t`You knock out ${THEM}` /* out of the ring, or out of the round */ : this.you(p) ? t`${BY} knocks you out` : t`${BY} knocks out ${THEM}` : this.you(p) ? way ? way() : t`You are out` /* for this round */ : way ? way(THEM) : t`${THEM} is out` /* for this round */, own = by && this.you(by) ? by : this.you(p) ? p : undefined
+    e.innerHTML = `${own ? face(own) : ''}${say.replace(/[\u2068\u2069]/g, '').split(/([\ue000\ue001])/).map((x) => x === BY ? who(by!) : x === THEM ? who(p) : x.trim() && `<em>${esc(x.trim())}</em>`).join('')}${left === 2 && g.players.length > 2 ? `<b>${esc(t`Final two!` /* only two are left in the round */)}</b>` : ''}`; g.root.insertBefore(e, ui.el); this.full = Math.max(1, e.offsetWidth); this.settle(e); for (const i of e.querySelectorAll<HTMLElement>('i[data-n]')) this.face(i, g.players[+i.dataset.n!]); g.after(2.6, () => { e.classList.add('ui-out'); g.after(0.3, () => e.remove()) })
   }
   private told?: HTMLElement; /** Its width with letters of full size, and when the display last changed under it. */ private full = 1; private lay = -1
   /** It stands at the bottom, between the buttons if they leave it room, else above them and above whoever speaks, also if they come later; on an upright phone below what is at the top. */
@@ -196,7 +205,7 @@ export class Match {
   }
   /** Whoever plays alone against the computer is you. */
   private you(p: Player) { return !p.bot && p.local && /^(Player|CPU) \d+$/.test(p.name) && this.g.players.every((q) => q === p || q.bot) }
-  private call(p: Player) { return this.you(p) ? 'You' : p.name }
+  private call(p: Player) { return this.you(p) ? t`You` /* the player, in a list of names */ : p.name }
   /** Everybody's portrait, taken once at the start of a round. */
   private portraits() {
     const ui = (this.g as any).ui; if (!ui?.studio) return; style(); for (const p of this.g.players) { const who = (this.heat?.of(p)?.face ?? p.entity) as any; if (this.faces.has(p) || !who?._ob) continue; const box = document.createElement('div'); box.className = 'ui-mt-snap'; this.g.root.appendChild(box); guard('match faces', () => { ui.studio.face(box, who).spin = false }); const at = this.g.time; const stop = this.g.frame(() => { const c = box.querySelector('canvas'), i = box.querySelector('img'); if (i?.complete && i.naturalWidth) this.faces.set(p, i.src); else if (c && this.g.time - at > 0.5) this.faces.set(p, c); else if (this.g.time - at < 4) return; box.remove(); stop?.() }) as any }
@@ -208,7 +217,7 @@ export class Match {
   /** The one place for lettering between rounds: a new card takes the place of the old one. */
   private card(title?: string, text = '', small = '') {
     const { g } = this, ui = (g as any).ui; if (this.put) { const old = this.put; if (title === undefined) { old.classList.add('ui-out'); g.after(0.14, () => old.remove()) } else old.remove(); this.put = undefined; ui?.room.hold('round', 0) } if (title === undefined || !ui || g.demo) return; style()
-    const e = this.put = document.createElement('div'), W = g.root.clientWidth, H = g.root.clientHeight; e.className = 'ui-mt-card'; e.style.setProperty('--k', `${this.k}px`); if (small) { const s = document.createElement('small'); s.textContent = small; e.appendChild(s) }
+    const e = this.put = document.createElement('div'), W = g.root.clientWidth, H = g.root.clientHeight; e.className = 'ui-mt-card'; e.style.setProperty('--k', `${this.k}px`); if (small) { const s = document.createElement('small'); s.textContent = shown(small); e.appendChild(s) }
     e.appendChild(ui.shell.letters(title, Math.min(W * 0.8, 760 * this.k), Math.min(H * 0.17, 118 * this.k), { rows: 2, align: 'center', arc: 0 }, false).el); if (text) { const p = document.createElement('p'); p.innerHTML = ui.rich(text); e.appendChild(p) } g.root.insertBefore(e, ui.el); this.sat = -1; this.seat()
   }
   private sat = -1
@@ -236,12 +245,12 @@ export class Match {
       for (const p of this.lucky) if (p.entity) { p.entity.safe = Math.max(p.entity.safe, 6); g.fx?.('levelup', p.entity) } this.lucky.clear()
       const c = g.challenge ? 0 : o.countdown ?? 3
       if (c > 0) {
-        const name = typeof o.label === 'function' ? o.label(this.n) : undefined, [title, text] = Array.isArray(name) ? name : [name, ''], what = `${typeof o.label === 'string' ? o.label : 'Round'} ${this.n}${rounds ? ` of ${rounds}` : ''}`, stake = this.stake(to) ?? ''
+        const name = typeof o.label === 'function' ? o.label(this.n) : undefined, [title, text] = Array.isArray(name) ? name : [name, ''], what = typeof o.label === 'string' ? `${shown(o.label)} ${num(this.n)}${rounds ? ` / ${num(rounds)}` : ''}` : rounds ? t`Round ${this.n} of ${rounds}` : t`Round ${this.n}`, stake = this.stake(to) ?? ''
         const A = this.arena, news = !heat && (this.n === 1 || !!title && title !== this.ground.title || Math.hypot(A.at.x - this.ground.x, A.at.z - this.ground.z) > 1.5 || Math.abs(A.r - this.ground.r) > 1.5); this.ground = { title, x: A.at.x, z: A.at.z, r: heat ? 0 : A.r }
         if (news) g.after(0.12, () => this.sweep()); this.card(title ?? what, text || stake, title ? stake && text ? `${what} · ${stake}` : what : ''); if (this.n > 1) g.sfx?.('countdown', { pitch: 1 }); await this.beat(news || heat || text ? 1.7 : 1.2)
         if (heat) this.card(); else {
-          if (this.n === 1) for (let i = c; i > 0; i--) { this.card(String(i)); g.sfx?.('countdown', { pitch: 1 }); await g.wait(0.7) }
-          this.card('Go!'); g.sfx?.('go'); g.after(0.6, () => { if (this.running) this.card() })
+          if (this.n === 1) for (let i = c; i > 0; i--) { this.card(num(i)); g.sfx?.('countdown', { pitch: 1 }); await g.wait(0.7) }
+          this.card(t`Go!` /* the round begins */); g.sfx?.('go'); g.after(0.6, () => { if (this.running) this.card() })
         }
       }
       if (heat) { heat.go(); await g.until(() => heat.state === 'run') } // it has lights of its own, and a flying start for whoever watches them
@@ -256,7 +265,7 @@ export class Match {
       if (e?.alive && this.strict && e.pos.y < this.arena.at.y - 0.6) this.fetch(e, this.spots.get(by!))
       if (e?.alive) { if (!over) g.fx?.('confetti', e, { scale: 0.8 }); if (e.can?.('cheer')) void e.play('cheer') }
       if (over && (!o.places || o.done)) { await g.wait(0.4); this.finish(this.standing()[0]); return }
-      this.told?.remove(); g.hud?.standings(by ? o.team ? `${this.side(by)} takes it!` : this.you(by) ? 'You take it!' : `${by.name} takes it!` : 'A draw!', this.table(true), { seconds: 0 }); this.shown = true; await this.beat(over ? 3 : 1.9, 0.5); this.shown = false; g.hud?.standings(null); await g.wait(0.15); if (over) { this.finish(this.standing()[0]); return }
+      this.told?.remove(); g.hud?.standings(by ? o.team ? t`${this.side(by)} takes it!` /* the round */ : this.you(by) ? t`You take it!` /* the round */ : t`${by.name} takes it!` /* the round */ : t`A draw!`, this.table(true), { seconds: 0 }); this.shown = true; await this.beat(over ? 3 : 1.9, 0.5); this.shown = false; g.hud?.standings(null); await g.wait(0.15); if (over) { this.finish(this.standing()[0]); return }
     }
   }
   /** The picture makes room: beside the table for the winner, below the lettering for those who stand far back. */
@@ -281,7 +290,7 @@ export class Match {
   /** Everybody as they stand in the match: what counts, then rounds won, then the last round. */
   private standing() { return [...this.g.players].sort((a, b) => this.score(b) - this.score(a) || this.wins(b) - this.wins(a) || this.order.indexOf(a) - this.order.indexOf(b)) }
   /** What is at stake: somebody needs one more. */
-  private stake(to: number) { if (this.o.rounds || this.o.places || to < 2) return; const l = this.g.players.filter((p) => this.wins(p) === to - 1); return l.length === 1 ? `${this.o.team ? this.side(l[0]) : this.call(l[0])}: match point` : l.length > 1 ? 'Match point' : undefined }
+  private stake(to: number) { if (this.o.rounds || this.o.places || to < 2) return; const l = this.g.players.filter((p) => this.wins(p) === to - 1); return l.length === 1 ? !this.o.team && this.you(l[0]) ? t`Your match point` /* one more round, and you have won everything */ : t`${this.o.team ? this.side(l[0]) : l[0].name}: match point` /* one more round, and they have won everything */ : l.length > 1 ? t`Match point` /* whoever wins this round has won everything */ : undefined }
   /** Where the last round was: another place is shown first. */ private ground: { title?: string; x: number; z: number; r: number } = { x: 0, z: 0, r: 0 }
   /** The first look at the arena: round it and down to the players. */
   private sweep() {
@@ -292,8 +301,8 @@ export class Match {
   }
   private finish(w: Player) {
     const { g, o } = this; this.winner = w; g.emit('matchover', w); if (o.done) { o.done(w, this); return }
-    if (o.places && !g.demo && !g.attract?.now) { g.ceremony({ name: String(g.config.title ?? '').split(':')[0] || undefined, standings: this.standing().map((p) => ({ name: this.call(p), who: this.who(p), points: this.score(p), color: p.color, player: p.local && !p.bot })) }); return }
-    const e: any = w.entity, title = `${o.team ? this.side(w) : this.call(w)} ${o.team || this.you(w) ? 'win' : 'wins'}!`, scores = this.table(false)
+    if (o.places && !g.demo && !g.attract?.now) { g.ceremony({ name: splitTitle(String(g.config.title ?? ''))[0] || undefined, standings: this.standing().map((p) => ({ name: this.call(p), who: this.who(p), points: this.score(p), color: p.color, player: p.local && !p.bot })) }); return }
+    const e: any = w.entity, title = o.team ? t`${this.side(w)} win!` /* a team, very large */ : this.you(w) ? t`You win!` /* very large */ : t`${w.name} wins!` /* a player, very large */, scores = this.table(false)
     if (e) { const A = this.arena.at; if (e.dist(A) > 1.5) e.face?.([A.x, e.pos.y, A.z]); this.circle(e); g.fx?.('fireworks', e); g.fx?.('confetti', e, { scale: 1.4 }); if (e.can?.('dance')) void e.play('dance', { loop: true }); else if (e.can?.('cheer')) void e.play('cheer', { loop: true }) }
     const mine = g.players.filter((p) => p.local && !p.bot), won = mine.length !== 1 || (o.team ? this.side(mine[0]) === this.side(w) : mine[0] === w); g.after(1.2, () => won ? g.win({ title, scores, delay: 0.8 }) : g.lose({ title, scores, delay: 0.8 }))
   }
@@ -305,7 +314,7 @@ export class Match {
   /** Who has won how often, and what the last round has changed. */
   private table(fresh: boolean) {
     const { g } = this, all = g.players.map((p) => ({ p, score: this.score(p), gain: this.gains.get(this.side(p)) ?? 0 })), place = (l: number[], x: number) => l.filter((y) => y > x).length + 1, now = all.map((x) => x.score), before = all.map((x) => x.score - x.gain)
-    return all.map(({ p, score, gain }, i) => ({ name: this.call(p), player: p, score, color: p.color, text: [this.o.team ? this.side(p) : '', this.knocks(p) ? `${this.knocks(p)} KO` : ''].filter(Boolean).join(' · '), place: place(now, score), ...(fresh ? { gain, was: place(before, before[i]) } : { was: place(now, score) }) }))
+    return all.map(({ p, score, gain }, i) => ({ name: this.call(p), player: p, score, color: p.color, text: [this.o.team ? shown(this.side(p)) : '', this.knocks(p) ? t`${this.knocks(p)} KO` /* how many they have knocked out */ : ''].filter(Boolean).join(' · '), place: place(now, score), ...(fresh ? { gain, was: place(before, before[i]) } : { was: place(now, score) }) }))
   }
   /** Once blows cost health, everybody's stands below their name. */ private wounds = false
   private health() {

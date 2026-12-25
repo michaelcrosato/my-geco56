@@ -5,7 +5,7 @@ import { findGame, UsageError } from './build.mjs'
 import { browser, DEVICES } from './browser.mjs'
 import { compile, lines, printProblems, stopped } from './session.mjs'
 import { forget, sheets } from './sheet.mjs'
-import { CHALLENGES, again, hint, json, LEVELS, need, opening, pool, prepare, rel, say, shotsOf, summary, tuned, value } from './run.mjs'
+import { CHALLENGES, again, hint, json, LEVELS, need, opening, pool, prepare, rel, say, sheetOf, summary, tuned, value } from './run.mjs'
 
 export function devices(flags, otherwise = 'desktop') { const l = String(flags.device ?? otherwise).split(','); for (const d of l) if (!DEVICES[d]) throw new UsageError(`There is no device "${d}".`, `Use one or more of: ${Object.keys(DEVICES).join(',')}.`); return l }
 /** Which runs the flags ask for: [{ device, seed, params, name }]. name tells a run from the others; it is empty when there is only one. */
@@ -23,7 +23,7 @@ async function runs(built, flags) {
   return out
 }
 /** Without a scene a game begins with its first one: its title, or play where it has menus of its own. */
-const open = (b, run, flags, scene = String(flags.scene ?? run.scene ?? 'play')) => need(b, { ...opening(flags), sees: !run.blind, device: run.device, tool: { ...(scene === 'title' ? {} : { scene }), lenient: true, ...(run.params ? { params: run.params } : {}), ...(run.seed !== undefined ? { seed: run.seed } : {}), ...(flags.quality ? { quality: String(flags.quality) } : {}), ...tuned(flags.tune, run.tune) } })
+const open = (b, run, flags, scene = String(flags.scene ?? run.scene ?? 'play')) => need(b, { ...opening(flags, b), sees: !run.blind, device: run.device, tool: { ...(scene === 'title' ? {} : { scene }), lenient: true, ...(run.params ? { params: run.params } : {}), ...(run.seed !== undefined ? { seed: run.seed } : {}), ...(flags.quality ? { quality: String(flags.quality) } : {}), ...tuned(flags.tune, run.tune) } })
 
 /** The scripts of a command line: files and text, in any mixture. */
 async function scripts(given, flags) {
@@ -34,7 +34,7 @@ async function scripts(given, flags) {
 }
 
 export async function play(args, flags) {
-  const game = findGame(args[0]), file = flags.out ? path.resolve(String(flags.out)) : path.join(shotsOf(game), `${flags.name ?? 'play'}.jpg`); forget(file)
+  const game = findGame(args[0]), file = sheetOf(game, flags, flags.name ?? 'play'); forget(file)
   const list = await scripts(args.slice(1), flags); if (!list.length && !flags.auto) throw new UsageError('There is no script.', `Example: ./geco play ${args[0]} 't.move(0, 1); await t.wait(2); await t.shot("running")'   Or let the computer play: ./geco play ${args[0]} --auto   Methods: ./geco docs testing`)
   const [, b] = await Promise.all([hint(), prepare(game)]), limit = +(flags.limit ?? 90), ways = await runs(b, flags); if (flags.auto) return auto(b, ways, list[0], flags, file)
   // Where the processor draws, a script that asks for no picture is played without drawing: most of the time would go into what nobody looks at.
@@ -152,7 +152,7 @@ export function balance(found) {
 
 /** ./geco shot: pictures at moments of an untouched run. */
 export async function shot(args, flags) {
-  const game = findGame(args[0]), file = flags.out ? path.resolve(String(flags.out)) : path.join(shotsOf(game), `${flags.name ?? 'shot'}.jpg`); forget(file)
+  const game = findGame(args[0]), file = sheetOf(game, flags, flags.name ?? 'shot'); forget(file)
   const times = String(flags.at ?? '2').split(',').map(Number); if (times.some((t) => !(t >= 0))) throw new UsageError(`--at ${flags.at} is no list of seconds.`, 'Example: --at 1,8,20')
   const view = flags.view ? String(flags.view).split(':').map((v) => v.split(',').map(Number)) : undefined; if (view?.flat().some(Number.isNaN)) throw new UsageError(`--view ${flags.view} is no place.`, 'Give where the camera stands and what it looks at: --view 0,20,18:0,0,0')
   const [, b] = await Promise.all([hint(), prepare(game)]), jobs = await runs(b, flags)

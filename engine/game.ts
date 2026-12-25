@@ -11,6 +11,7 @@ import { openCard } from './gpu/card'
 import type { BodyOptions } from './physics/physics'
 import type { PropOptions, Steered } from './world/props'
 import type { Hero } from './char/hero'
+import { shown, sourceOf } from './ui/lines'
 
 /**
  * A part of the engine, or one of your own. Every feature is one of these:
@@ -116,7 +117,7 @@ export class Game {
   constructor(readonly config: GameConfig, root: HTMLElement) {
     this.root = root
     this.assets = new Assets(this)
-    this.save = makeSave(config.title, config.save ?? {})
+    this.save = makeSave(sourceOf(config.title), config.save ?? {})
     setReportClock(() => this.clock.time)
   }
 
@@ -220,7 +221,7 @@ export class Game {
     if (this._opening) { this._opening = false; loading.under(false); return } // there is no picture yet that could fade
     if (this.sceneName && fade > 0) { this.emit('fade', 'out', fade, card); if (!this.tool.hold) loading.expect(this.save.$build?.[buildKey(name, params)], fade) }
   }
-  /** @internal The title's menu is there before its picture: see early(). */ _opening = false
+  /** @internal The title's menu is there before its picture: see early(). */ _opening = false; /** @internal Only the menu moves just now, nothing else has taken its place: nobody leads the camera round what stands behind it. */ _bare = false
   /** @internal The scene that is left takes no more steps. */
   _freeze() { if (this.next) this.next.still = true }
   /** @internal A change of scene that has not begun yet is called off. */ _stay() { this.next = null }
@@ -264,7 +265,7 @@ export class Game {
   private async early(on: () => boolean) {
     await new Promise((r) => setTimeout(r, 500)); const shell = (this as any).ui?.shell; if (!on() || !shell?.home?.isConnected || !loading.under(true)) return
     this._opening = true; mark('menu'); shell.ui.el.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 400, easing: 'ease-out' }); const live = this.plugins.filter((p) => p.frame && ['input', 'net', 'audio', 'ui'].includes(p.name)); let last = performance.now()
-    while (this._opening) { await new Promise((r) => requestAnimationFrame(r)); const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now; if (this._opening) for (const p of live) guard(`${p.name} frame`, () => p.frame!(this, dt, 1)) }
+    while (this._opening) { await new Promise((r) => requestAnimationFrame(r)); const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now; if (!this._opening) break; this._bare = true; for (const p of live) guard(`${p.name} frame`, () => p.frame!(this, dt, 1)); this._bare = false }
   }
   /** @internal The first pictures of a scene take longest: textures are on their way to the card, shaders run for the first time. They are drawn while the curtain still hides them: the first is waited for, then more, until three in a row took about the same, or for half a second. */
   async _calm() {
@@ -400,7 +401,7 @@ export function game(config: GameConfig) {
     if (!config.play && !config.scenes?.play && !(config as any).town) fail('game() has no play scene.', "Add play(g) { … }, the scene that starts when the player presses Play.")
   } catch (e) { fatal(e); return undefined as any as Game }
   const g = current = new Game(config, root)
-  document.title = config.title
+  document.title = shown(config.title)
   // Random numbers in game rules come from the seed; in drawing code from a separate source.
   Math.random = () => g._inTick ? g.rng.next() : fxRng.next()
   start(g).catch(fatal)

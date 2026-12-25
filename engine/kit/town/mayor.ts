@@ -1,6 +1,7 @@
 // A mayor who plays by the same orders as people do: careful, or careless. Builds the town behind the title, and tells whether the numbers fit.
 import { S, WATER } from './ground'
 import type { TownSim, TownHouse } from './sim'
+import { sourceOf } from '../../ui/lines'
 
 let probe = -1; const vain = new WeakMap<TownSim, Map<string, number>>()
 /** Does one sensible thing (or, careless, something) and says what. Nothing to do or no money: ''. */
@@ -22,7 +23,7 @@ export function rule(t: TownSim, careless = false, rnd: () => number = () => t.r
     let V = vain.get(t); if (!V) vain.set(t, V = new Map()); if (!pays(kind) || (V.get(kind) ?? -9) > t.days - 2) return ''; let best: { s: ReturnType<TownSim['fit']>; v: number } | undefined; const reach = 24; for (let r = Math.max(1, hall!.r - reach); r < Math.min(t.n - 1, hall!.r + reach); r++) for (let c = Math.max(1, hall!.c - reach); c < Math.min(t.n - 1, hall!.c + reach); c++) { if (t.ground.flags[t.i(c, r)] & 7 || t.on[t.i(c, r)] || t.way[t.i(c, r)]) continue; const d = Math.hypot(c - hall!.c, r - hall!.r); if (best && -d * 1.2 + 14 < best.v) continue; const s = t.fit(kind, c, r); if (s.why) continue; let v = -d * 1.2 + (t.doors(s).length ? 4 : 0) + Math.min(1, t.yield({ ...s, id: -1, kind, up: 1 } as any)) * 10; if (K[kind].joy! < 0) for (const h of homes) if (away(s, h) < 4) v -= 3; if (!best || v > best.v) best = { s, v } }
     if (!best) return ''; const s = best.s; if (t.doors(s).length) return build(kind, s.c, s.r); let way: [number, number][] | undefined; const tries: [number, number][] = []; for (let x = -1; x <= s.w; x++) for (let z = -1; z <= s.d; z++) if ((x < 0 || x >= s.w) !== (z < 0 || z >= s.d) && !t.why('road', s.c + x, s.r + z) && !(t.ground.flags[t.i(s.c + x, s.r + z)] & WATER)) tries.push([s.c + x, s.r + z])
     tries.sort((a, b) => Math.hypot(a[0] - hall!.c, a[1] - hall!.r) - Math.hypot(b[0] - hall!.c, b[1] - hall!.r)); let from: [number, number] | undefined, d = 1e9; if (!tries.length) return ''; for (let i = 0; i < t.way.length; i++) if (t.way[i] === 1 && t.net(i) === t.net(t.doors(hall!)[0] ?? 0)) { const c = i % t.n, r = (i - c) / t.n, e = Math.abs(c - tries[0][0]) + Math.abs(r - tries[0][1]); if (e < d) { d = e; from = [c, r] } } if (!from) return ''; way = t.trace('road', from, tries[0]); { const beside = way.findIndex(([c, r]) => (c >= s.c - 1 && c <= s.c + s.w && r >= s.r && r < s.r + s.d) || (r >= s.r - 1 && r <= s.r + s.d && c >= s.c && c < s.c + s.w)); if (beside >= 0) way = way.slice(0, beside + 1) }
-    if (way.some(([c, r]) => !t.isRoad(c, r) && /way|steep|water|ends/i.test(t.fit('road', c, r).why))) { V.set(kind, t.days); return '' }
+    if (way.some(([c, r]) => !t.isRoad(c, r) && /way|steep|water|ends/i.test(sourceOf(t.fit('road', c, r).why)))) { V.set(kind, t.days); return '' }
     if (way.length * t.price('road') * 1.4 + t.price(kind) > t.money) return 'wait'; t.order({ do: 'build', kind: 'road', cells: way }); const done = build(kind, s.c, s.r); if (!done) V.set(kind, t.days); return done || 'road'
   }
   const roomFor = (kind: string, worth: (s: any) => number) => { const p = places(kind, worth); if (p) return build(kind, p.c, p.r); return street() || far(kind) }, calm = (s: any, r: number) => { let v = 0; for (const h of homes) if (away(s, h) < r) v -= 2; return v - near(s) * 0.3 }

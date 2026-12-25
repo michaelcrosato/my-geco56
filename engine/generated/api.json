@@ -6049,6 +6049,42 @@
     }
    ]
   },
+  "Forms": {
+   "file": "engine/core/tongue.ts",
+   "doc": "A text in the forms that a number asks for, named as Intl.PluralRules names them. zero is for exactly none, in any language.",
+   "members": [
+    {
+     "name": "few",
+     "sig": "few: string",
+     "doc": ""
+    },
+    {
+     "name": "many",
+     "sig": "many: string",
+     "doc": ""
+    },
+    {
+     "name": "one",
+     "sig": "one: string",
+     "doc": ""
+    },
+    {
+     "name": "other",
+     "sig": "other: string",
+     "doc": ""
+    },
+    {
+     "name": "two",
+     "sig": "two: string",
+     "doc": ""
+    },
+    {
+     "name": "zero",
+     "sig": "zero: string",
+     "doc": ""
+    }
+   ]
+  },
   "Fray": {
    "file": "engine/kit/fray.ts",
    "doc": "The blows of one siege.",
@@ -12376,6 +12412,11 @@
      "doc": "Smooths edges in the finished picture as well."
     },
     {
+     "name": "swell",
+     "sig": "swell: [number, number]",
+     "doc": "Waves that the card works out by itself (world/swell.ts): points along a side of a square of them, and how many squares. 0: painted ripples."
+    },
+    {
      "name": "taps",
      "sig": "taps: number",
      "doc": "Samples for the edge of a sun shadow; above 6 it softens with the distance from what casts it, else four looks at it are enough."
@@ -16604,6 +16645,37 @@
     }
    ]
   },
+  "Translate": {
+   "file": "engine/ui/lines.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "lang",
+     "sig": "lang: string",
+     "doc": "The code of the player's language: 'en', 'pt-BR'."
+    },
+    {
+     "name": "list",
+     "sig": "list(things: string[], how?: 'and' | 'or'): string",
+     "doc": "Several things in a row: t.list(['Ada', 'Bo', 'Cy']) is 'Ada, Bo, and Cy', with 'or' as the second argument 'Ada, Bo, or Cy'."
+    },
+    {
+     "name": "n",
+     "sig": "n(count: number, forms: Forms, blanks?: Record<string, Blank>): string",
+     "doc": "A text that counts something, in the forms the number asks for: t.n(coins, { zero: 'No coins', one: '{count} coin', other: '{count} coins' }). More blanks as a third argument."
+    },
+    {
+     "name": "num",
+     "sig": "num(n: number, digits?: number): string",
+     "doc": "A number as it is written in the player's language, with so many digits behind the point if you say so. In a blank it happens by itself."
+    },
+    {
+     "name": "rtl",
+     "sig": "rtl: boolean",
+     "doc": "It runs from right to left."
+    }
+   ]
+  },
   "Trial": {
    "file": "engine/kit/battle/trial.ts",
    "doc": "",
@@ -16821,6 +16893,11 @@
      "name": "icon",
      "sig": "icon(name: string, cls?: string): string",
      "doc": ""
+    },
+    {
+     "name": "language",
+     "sig": "language(code: string)",
+     "doc": "Another language from now on, and at the next visit: 'de'. What stands on the screen changes at once. The settings and the title offer all there are."
     },
     {
      "name": "later",
@@ -17469,6 +17546,11 @@
      "doc": ""
     },
     {
+     "name": "open",
+     "sig": "open: boolean",
+     "doc": "It has no rim of its own and goes on to the horizon."
+    },
+    {
      "name": "remove",
      "sig": "remove()",
      "doc": ""
@@ -17487,6 +17569,11 @@
      "name": "tint",
      "sig": "tint: string",
      "doc": "Its colour where it is shallow."
+    },
+    {
+     "name": "waves",
+     "sig": "waves: number",
+     "doc": "How high its waves are, in metres. A storm comes up with g.tween(sea, { waves: 1.5 }, 30). Make a sea with the highest waves it will have: how long they are follows from that."
     }
    ]
   },
@@ -19856,6 +19943,26 @@
      "type": "boolean",
      "optional": true,
      "doc": "Default true."
+    }
+   }
+  },
+  "BriefOptions": {
+   "doc": "",
+   "props": {
+    "text": {
+     "type": "string",
+     "optional": true,
+     "doc": "What somebody has to know who translates the game without having seen it: the tone, who the player is (a man, a woman, chosen), how people talk to each other, what is a joke."
+    },
+    "names": {
+     "type": "string[]",
+     "optional": true,
+     "doc": "Names that stay as they are, beside those the build finds: ['Vex', 'Meridian']."
+    },
+    "wordPlay": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "True for a game that is played with the words themselves: a quiz, a crossword. It stays in its language."
     }
    }
   },
@@ -24145,6 +24252,16 @@
      "optional": true,
      "doc": "Any number or text. The same seed plays out the same way. Default: a new one each time."
     },
+    "lines": {
+     "type": "Record<string, string | LineOptions | Forms>",
+     "optional": true,
+     "doc": "Texts under ids of your own: { 'guard.greet': 'Nobody gets past me, {player}.' }, read with t('guard.greet', { player }). Others only need a t before the backtick (docs: words)."
+    },
+    "brief": {
+     "type": "string | BriefOptions",
+     "optional": true,
+     "doc": "What a translator has to know: the tone, who the player is, what is a joke."
+    },
     "page": {
      "type": "PageOptions",
      "optional": true,
@@ -26398,7 +26515,7 @@
     "align": {
      "type": "'left' | 'center'",
      "optional": true,
-     "doc": ""
+     "doc": "left: where a line begins, which is on the right for Arabic and Hebrew."
     }
    }
   },
@@ -26689,6 +26806,26 @@
      "type": "[[number, number, number], [number, number, number]]",
      "optional": true,
      "doc": "The room its light stays in, as two opposite corners [x, y, z]: nothing shines through the walls."
+    }
+   }
+  },
+  "LineOptions": {
+   "doc": "",
+   "props": {
+    "text": {
+     "type": "string | Forms",
+     "optional": false,
+     "doc": "The text, or its forms for a number: { one: '{count} life left', other: '{count} lives left' }."
+    },
+    "note": {
+     "type": "string",
+     "optional": true,
+     "doc": "For whoever translates it: what it is, or who says it to whom. 'A button', 'The guard at the gate, gruff'."
+    },
+    "max": {
+     "type": "number",
+     "optional": true,
+     "doc": "Room for so many letters, where it is tight."
     }
    }
   },
@@ -35670,6 +35807,11 @@
      "optional": true,
      "doc": "Height of the water, or false for none. Default: what suits the biome, at height 0."
     },
+    "waves": {
+     "type": "number",
+     "optional": true,
+     "doc": "Height of the waves of that water in metres: 0.2 a calm bay, 0.5 a sea, 1.5 a storm. Default: what suits the biome."
+    },
     "time": {
      "type": "string | number",
      "optional": true,
@@ -35872,6 +36014,10 @@
   "BitName": {
    "is": "'metal' | 'glass' | 'coin' | 'shell' | 'leaf' | 'rock' | 'splinter' | 'ice' | 'gem' | 'bone' | 'petal' | 'feather' | 'paper'",
    "doc": ""
+  },
+  "Blank": {
+   "is": "string | number | bigint",
+   "doc": "What can stand in a blank."
   },
   "BoardBiome": {
    "is": "'desert' | 'snow' | 'autumn' | 'jungle' | 'swamp' | 'meadow' | 'cherry' | 'volcano' | 'graveyard'",
@@ -36473,7 +36619,7 @@
   },
   "esc": {
    "sig": "esc: (s: any) => string",
-   "doc": ""
+   "doc": "A text as HTML, in the player's language: every text of the interface goes through here."
   },
   "fail": {
    "sig": "fail(what: string, fix: string): never",
@@ -36586,6 +36732,10 @@
   "surfaceNets": {
    "sig": "surfaceNets(nx: number, ny: number, nz: number, lo: Vector3, size: number, f: (x: number, y: number, z: number) => number): BufferGeometry",
    "doc": "Meshes the zero surface of a distance function with smooth, even quads."
+  },
+  "t": {
+   "sig": "t: Translate",
+   "doc": "A text for players, so that it can be translated."
   },
   "titleOf": {
    "sig": "titleOf: (style?: string) => string",

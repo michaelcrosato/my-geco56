@@ -3,6 +3,7 @@ import { compose, readChord, voicing, type Note, type Song as Score } from './co
 import { loudness, swung } from './band'
 import { hz } from './dsp'
 import { STYLES, STYLE_ALSO, type PartDef, type Style } from './styles'
+import { sourceOf, t } from '../ui/lines'
 
 export interface SongOptions {
   /** What it is called. One of the engine's own twelve needs nothing else: { name: 'Neon Harbour' }. */
@@ -115,18 +116,18 @@ export function recorded(o: SongOptions, track: string, f: Heartbeat, title?: st
 
 /** The engine's own album: every song with its name, place and colours. */
 export const ALBUM: (SongOptions & { name: string; style: string; place: string; by: string; colors: [string, string, string] })[] = [
-  { name: 'Tin Parade', style: 'puzzle', seed: 54, place: 'The toymaker\'s window', by: 'The Wind-Ups', colors: ['#ffcf4a', '#ff7a6b', '#2b2148'] },
-  { name: 'Barley Moon', style: 'folk', seed: 23, place: 'A barn after the harvest', by: 'Hob & Daughters', colors: ['#ffb14a', '#8fd16a', '#2a1c14'] },
-  { name: 'Neon Harbour', style: 'synthwave', seed: 33, place: 'The docks at midnight', by: 'Velvet Circuit', colors: ['#ff4fa3', '#37e0ff', '#150f38'] },
-  { name: 'Rooftop Rain', style: 'lofi', seed: 20, place: 'Above the sleeping town', by: 'Miss Pigeon', colors: ['#8fb8ff', '#ffc58a', '#1c2238'] },
-  { name: 'Cartridge Kid', style: 'chiptune', seed: 11, place: 'Inside an arcade machine', by: 'Eight Bit Betty', colors: ['#5dff8a', '#ffe14a', '#0d1b2e'] },
-  { name: 'Alley Cat Strut', style: 'jazz', seed: 57, place: 'Behind the Blue Lamp Club', by: 'The Whisker Trio', colors: ['#5aa9ff', '#ffbf5a', '#11152b'] },
-  { name: 'Salt and Thunder', style: 'pirate', seed: 50, place: 'A deck in high seas', by: 'The Bilge Choir', colors: ['#3fd6c8', '#ffd07a', '#0c2233'] },
-  { name: 'Paper Lanterns', style: 'eastern', seed: 28, place: 'The lake of wishes', by: 'Crane & Reed', colors: ['#ff8a4a', '#ffd9a0', '#24122b'] },
-  { name: 'Hot Gravy', style: 'funk', seed: 35, place: 'Saturday at the Gold Room', by: 'Big Onion', colors: ['#ff9a2e', '#c45bff', '#2a0f2e'] },
-  { name: 'First Snow', style: 'winter', seed: 21, place: 'The skating pond', by: 'North Window', colors: ['#a8e4ff', '#ff8fb0', '#14243f'] },
-  { name: 'Night Express', style: 'techno', seed: 42, place: 'Carriage nine, 180 miles an hour', by: 'Signal Red', colors: ['#38f0ff', '#ff3d5e', '#080d1f'] },
-  { name: 'The Iron Wyrm', style: 'heavymetal', seed: 27, place: 'The mouth of the volcano', by: 'Anvilheart', colors: ['#ff4a2e', '#ffc23a', '#1c0a0a'] },
+  { name: t`Tin Parade` /* a song */, style: 'puzzle', seed: 54, place: t`The toymaker's window` /* where a song plays */, by: 'The Wind-Ups', colors: ['#ffcf4a', '#ff7a6b', '#2b2148'] },
+  { name: t`Barley Moon` /* a song */, style: 'folk', seed: 23, place: t`A barn after the harvest` /* where a song plays */, by: 'Hob & Daughters', colors: ['#ffb14a', '#8fd16a', '#2a1c14'] },
+  { name: t`Neon Harbour` /* a song */, style: 'synthwave', seed: 33, place: t`The docks at midnight` /* where a song plays */, by: 'Velvet Circuit', colors: ['#ff4fa3', '#37e0ff', '#150f38'] },
+  { name: t`Rooftop Rain` /* a song */, style: 'lofi', seed: 20, place: t`Above the sleeping town` /* where a song plays */, by: 'Miss Pigeon', colors: ['#8fb8ff', '#ffc58a', '#1c2238'] },
+  { name: t`Cartridge Kid` /* a song */, style: 'chiptune', seed: 11, place: t`Inside an arcade machine` /* where a song plays */, by: 'Eight Bit Betty', colors: ['#5dff8a', '#ffe14a', '#0d1b2e'] },
+  { name: t`Alley Cat Strut` /* a song */, style: 'jazz', seed: 57, place: t`Behind the Blue Lamp Club` /* where a song plays */, by: 'The Whisker Trio', colors: ['#5aa9ff', '#ffbf5a', '#11152b'] },
+  { name: t`Salt and Thunder` /* a song */, style: 'pirate', seed: 50, place: t`A deck in high seas` /* where a song plays */, by: 'The Bilge Choir', colors: ['#3fd6c8', '#ffd07a', '#0c2233'] },
+  { name: t`Paper Lanterns` /* a song */, style: 'eastern', seed: 28, place: t`The lake of wishes` /* where a song plays */, by: 'Crane & Reed', colors: ['#ff8a4a', '#ffd9a0', '#24122b'] },
+  { name: t`Hot Gravy` /* a song */, style: 'funk', seed: 35, place: t`Saturday at the Gold Room` /* where a song plays */, by: 'Big Onion', colors: ['#ff9a2e', '#c45bff', '#2a0f2e'] },
+  { name: t`First Snow` /* a song */, style: 'winter', seed: 21, place: t`The skating pond` /* where a song plays */, by: 'North Window', colors: ['#a8e4ff', '#ff8fb0', '#14243f'] },
+  { name: t`Night Express` /* a song */, style: 'techno', seed: 42, place: t`Carriage nine, 180 miles an hour` /* where a song plays */, by: 'Signal Red', colors: ['#38f0ff', '#ff3d5e', '#080d1f'] },
+  { name: t`The Iron Wyrm` /* a song */, style: 'heavymetal', seed: 27, place: t`The mouth of the volcano` /* where a song plays */, by: 'Anvilheart', colors: ['#ff4a2e', '#ffc23a', '#1c0a0a'] },
 ]
-export const idOf = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '')
+export const idOf = (name: string) => sourceOf(name).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '')
 export const styleOf = (s: string) => STYLES[s] ? s : STYLE_ALSO[s]

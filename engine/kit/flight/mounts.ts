@@ -7,6 +7,7 @@ import { clamp } from '../../core/math'
 import { finishSculpt, Maker, Sculpture } from '../../render/sculpt'
 import { Vehicle } from '../vehicle'
 import { hostile, middle, sizeOf } from './arms'
+import { t } from '../../ui/lines'
 
 export interface MountOptions {
   /** 'turret' turns and shoots by itself, 'weak' is a spot that hurts the whole hull when it goes. Default 'turret'. */
@@ -48,7 +49,7 @@ export class Mount extends Entity {
   private o: MountOptions; private under: boolean; private gun?: Object3D; private cool: number; private left = 0; private pick = 0; private yaw_ = 0; private pitch_ = 0; private side = 1; private bursts = 0; private err = new Vector3()
   constructor(hull: Entity, o: MountOptions) {
     const g = hull.g, kind = o.kind ?? 'turret', r = o.r ?? (kind === 'weak' ? 3 : 1.6), holder = new Object3D(), color = o.color ?? (kind === 'weak' ? '#ffb23a' : '#ff4a5e'), ob = o.model instanceof Sculpture ? o.model.copy() : o.model ?? shape(g, kind, String(color)); if (!o.model) ob.scale.setScalar(r); holder.add(ob)
-    super(g, { hp: o.hp ?? (kind === 'weak' ? 100 : 40), team: hull.team, name: o.name ?? (kind === 'weak' ? 'Weak spot' : 'Turret'), tag: ['mount', kind] }, holder)
+    super(g, { hp: o.hp ?? (kind === 'weak' ? 100 : 40), team: hull.team, name: o.name ?? (kind === 'weak' ? t`Weak spot` /* a part of a large ship that has to be hit */ : t`Turret` /* a gun on a large ship */), tag: ['mount', kind] }, holder)
     this.hull = hull; this.kind = kind; this.r = r; this.o = o; this.spot.fromArray(o.at ?? [0, 0, 0]); this.under = this.spot.y < (hull instanceof Vehicle ? hull.mid.y : 0); this.gun = ob.getObjectByName('gun'); this.cool = g.range(0.5, 2); this.sit(); this._snap(); hull.on('death', () => { if (this.alive) this.remove() }); hull.on('remove', () => { if (this.alive) this.remove() })
   }
   /** @internal */ _struck(from: Vector3, dir: Vector3, dist: number, r: number) { const R = this.r * 1.15 + r, t = _a.copy(this.pos).sub(from).dot(dir), c = clamp(t, 0, dist), d2 = _a.addScaledVector(dir, -c).lengthSq(); return d2 > R * R ? -1 : Math.max(1e-3, t - Math.sqrt(Math.max(0, R * R - d2)) * 0.9) }

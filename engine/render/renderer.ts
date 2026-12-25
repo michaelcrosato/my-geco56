@@ -19,6 +19,7 @@ import { CameraRig } from './camera'
 import { Halos } from './halos'
 import { cone, CONES, placeCone, Sun, type ConeShadow } from './sun'
 import { Surroundings } from './surroundings'
+import { t } from '../ui/lines'
 
 export type LookName = 'natural' | 'storybook' | 'cinematic' | 'toon' | 'candy' | 'diorama' | 'neon' | 'horror' | 'noir' | 'dusty' | 'frost' | 'scifi' | 'dream' | 'clay' | 'retro' | 'blueprint'
 export interface LightOptions {
@@ -108,8 +109,8 @@ export class Render {
   /** Drivers crash, laptops change to their other card, and phones take the memory of pages that nobody looks at. The game stands still, asks for a card again, sends it what it needs and goes on. */
   private async repair(why: string) {
     const { g } = this; this.gone = true; this.taken = false; warn(`The graphics card was lost (${why || 'no reason given'}). The game asks for it again.`, 'If that happens often, it is usually too much memory: fewer or smaller textures.')
-    const sign = document.createElement('div'); sign.className = 'geco-lost'; sign.style.cssText = 'position:absolute;inset:0;display:grid;place-items:center;background:#0008;color:#fff;font:500 18px system-ui,sans-serif;opacity:0;transition:opacity .3s 1s;z-index:9'; sign.textContent = 'The picture stopped. It comes back in a moment.'; g.root.append(sign); void sign.offsetWidth; sign.style.opacity = '1'
-    this.pipeline.rest(); if (!await reopen()) { sign.innerHTML = '<div style="text-align:center"><p>The graphics card did not come back.</p><button style="font:inherit;padding:10px 24px;border:0;border-radius:99px">Load the game again</button></div>'; sign.querySelector('button')!.onclick = () => location.reload()
+    const sign = document.createElement('div'); sign.className = 'geco-lost'; sign.style.cssText = 'position:absolute;inset:0;display:grid;place-items:center;background:#0008;color:#fff;font:500 18px system-ui,sans-serif;opacity:0;transition:opacity .3s 1s;z-index:9'; sign.textContent = t`The picture stopped. It comes back in a moment.`; g.root.append(sign); void sign.offsetWidth; sign.style.opacity = '1'
+    this.pipeline.rest(); if (!await reopen()) { sign.innerHTML = `<div style="text-align:center"><p>${t`The graphics card did not come back.`}</p><button style="font:inherit;padding:10px 24px;border:0;border-radius:99px">${t`Load the game again`}</button></div>`; sign.querySelector('button')!.onclick = () => location.reload()
       while (!await reopen(5)) await new Promise((r) => setTimeout(r, 5000)) } // a browser that has seen two crashes gives a page no card for some minutes: then the game goes on all the same
     this.gpu.start(); this.watch(); this.setQuality(g.tool.quality ?? g.save.$quality ?? this.gpu.card.name); await g.assets.resend(); this.gpu.pictures.repaint(); g.hook('card'); this.gone = false; sign.remove(); g.emit('card')
   }
@@ -125,7 +126,7 @@ export class Render {
   private full!: Quality
   /** Quality, less what a device that cannot keep up gives up for a sharp picture: finer shadows and light in the air first, then their reach, contact shadows and blur. */
   private afford() {
-    const f = this.full, n = this.lean, q = this.pipeline.quality = n ? { ...f, taps: Math.min(f.taps, n > 1 ? 4 : 6), shadow: Math.max(512, f.shadow >> n), shadowFar: f.shadowFar * (n > 1 ? 0.7 : 1), rays: f.rays && n < 1, bounce: f.bounce && n < 1, mirrors: f.mirrors && n < 1, air: n > 1 ? [0, 0] : n ? [Math.min(f.air[0], 5184), Math.min(f.air[1], 48)] : f.air, ao: f.ao && n < 2, dof: f.dof && n < 2 } : f
+    const f = this.full, n = this.lean, q = this.pipeline.quality = n ? { ...f, taps: Math.min(f.taps, n > 1 ? 4 : 6), shadow: Math.max(512, f.shadow >> n), shadowFar: f.shadowFar * (n > 1 ? 0.7 : 1), rays: f.rays && n < 1, bounce: f.bounce && n < 1, mirrors: f.mirrors && n < 1, air: n > 1 ? [0, 0] : n ? [Math.min(f.air[0], 5184), Math.min(f.air[1], 48)] : f.air, swell: n > 1 ? [0, 0] : n ? [Math.min(f.swell[0], 128), Math.min(f.swell[1], 2)] : f.swell, ao: f.ao && n < 2, dof: f.dof && n < 2 } : f
     this.fitSun(); this.sun.count = q.parts; this.sun.far = this.reach || q.shadowFar; this.resize()
   }
   /** Puts every number of the picture back to what the look says, with changes on top. */

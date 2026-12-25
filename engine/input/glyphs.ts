@@ -7,6 +7,7 @@ import type { PadFamily } from './gamepad'
 import { hasIcon, iconSvg } from '../ui/icons'
 import { fail, suggest } from '../core/errors'
 import { ICONS } from './icons'
+import { shown, t } from '../ui/lines'
 
 const INK = '#1a202c', DARK = '#232a36'
 const svg = (box: string, body: string, cls = '') => `<svg viewBox="${box}"${cls && ` class="${cls}"`} aria-hidden="true">${body}</svg>`
@@ -80,10 +81,11 @@ const EVERY = ['move', 'look', 'pause', 'ok', 'back', 'tap', 'alt', 'zoom', 'pan
 function chip(d: Devices, name: string, p: Player, tall = false): string {
   const menu = name[0] === '$'; if (menu) name = name.slice(1) // what a button does in menus, also where the game has an action of that name
   const { kind, keys } = d.seat(p), half = keys || 'keys', fam = d.signs(d.padOf(p)), a = menu ? undefined : d.inputs.actions.find((x) => x.name === name)
+  if (menu && t.rtl) name = { prev: 'next', next: 'prev' }[name] ?? name // there the page before lies on the right
   if (menu && TURNS[name]) return kind === 'gamepad' ? TURNS[name][1](fam) : kind === 'touch' ? '<i></i>' /* a finger needs none */ : TURNS[name][0].map((k) => key(k.length > 1 || k < 'A' || k > 'Z' ? k : d.keys.name(`Key${k}`))).join('')
   if (a) {
     if (kind === 'gamepad') return a.pads.length ? padChip(a.pads[0], fam) : ''
-    if (kind === 'touch') return a.touch === 'stick' && d.inputs.usesMove ? finger('move') : a.touch ? `<b class="geco-tap">${iconHtml(d.g, a.icon, !a.ownIcon) ?? `<em>${a.label[0]}</em>`}</b>` : finger('tap')
+    if (kind === 'touch') return a.touch === 'stick' && d.inputs.usesMove ? finger('move') : a.touch ? `<b class="geco-tap">${iconHtml(d.g, a.icon, !a.ownIcon) ?? `<em>${safe(shown(a.label)[0])}</em>`}</b>` : finger('tap')
     const typed = a[half].find((c) => !c.startsWith('mouse')); return keyChip(d, d.mouseIdle && typed ? typed : a[half][0])
   }
   if (!EVERY.includes(name)) fail(`g.glyph('${name}'): the game has no action called "${name}".`, `${suggest(name, [...d.inputs.index.keys(), ...EVERY])} Add it in game({ controls: { ${name}: true } }).`)
@@ -94,7 +96,7 @@ function chip(d: Devices, name: string, p: Player, tall = false): string {
   if (kind === 'touch') return { move: flat ? SIDES : finger('move'), look: finger('swipe'), pause: finger('pause'), ok: finger('tap'), back: finger('back'), tap: finger('tap'), alt: finger('tap', 'hold'), zoom: pinch, pan: finger('swipe') }[name]!
   // The keys they walk with: the ones used last, or the ones the game left free.
   const { up, left, down, right } = d.keys.walk, n = half === 'right' || (half !== 'left' && (d.keys.arrows && left?.[1] || !left?.[0])) ? 1 : 0, walk = [up, left, down, right].map((k, i) => d.keys.name(k?.[n] /* a game that is only pointed at has no keys to walk */ || ['KeyW', 'KeyA', 'KeyS', 'KeyD'][i]))
-  return { move: flat ? key(walk[1]) + key(walk[3]) : tall ? cluster(walk) : `<span class="geco-row">${walk.map(key).join('')}</span>`, look: mouse('look'), pause: key('Esc'), ok: key(half === 'left' ? 'Space' : 'Enter'), back: key('Esc'), tap: mouse('mouse0'), alt: mouse('mouse2'), zoom: mouse('wheel'), pan: mouse('drag') }[name]!
+  return { move: flat ? key(walk[1]) + key(walk[3]) : tall ? cluster(walk) : `<span class="geco-row">${walk.map(key).join('')}</span>`, look: mouse('look'), pause: key(d.keys.name('Escape')), ok: key(d.keys.name(half === 'left' ? 'Space' : 'Enter')), back: key(d.keys.name('Escape')), tap: mouse('mouse0'), alt: mouse('mouse2'), zoom: mouse('wheel'), pan: mouse('drag') }[name]!
 }
 const keyChip = (d: Devices, code?: string) => !code ? '' : /^(mouse|wheel)/.test(code) ? mouse(code) : key(d.keys.name(code))
 /** A chip that stands by itself and stays as it is. */
@@ -118,22 +120,23 @@ export interface HelpRow {
 }
 export function help(d: Devices, p: Player): HelpRow[] {
   const { usesMove, usesPointer, usesLook, aimed, actions, settings } = d.inputs, { kind, keys } = d.seat(p), cam = p.camera, turns = d.view.turns(p), touch = kind === 'touch', drives = d.drives && usesMove
-  const rows: HelpRow[] = [], [left, right] = settings.lefty ? ['right', 'left'] : ['left', 'right'], add = (action: string, label: string, how?: string) => { rows.push({ action, label, glyph: glyph(d, action, p, true), how: touch ? how : undefined }) }
+  const rows: HelpRow[] = [], { lefty } = settings, add = (action: string, label: string, how?: string) => { rows.push({ action, label, glyph: glyph(d, action, p, true), how: touch ? how : undefined }) }
   // Under a thumb a vehicle holds the pedal itself, unless it flies or was told not to. The title does not know it yet.
   const v = p.entity as any, alone = v?.flies ? false : v?.automatic ?? true
-  if (usesMove) add('move', drives ? 'Steer' : 'Move', !drives ? `Drag on the ${left} side` : alone ? `It drives by itself: slide on the ${left} side to steer, pull back to brake` : `Hold the ${left} side to drive, slide to steer, pull back to brake`)
-  if (d.inputs.taps) add('tap', 'Walk there', 'Tap the ground')
+  if (usesMove) add('move', drives ? t`Steer` /* what the keys or the stick do: in a vehicle */ : t`Move` /* what the keys or the stick do: walk about */, !drives ? lefty ? t`Drag on the right side` /* with a finger, on a phone */ : t`Drag on the left side` /* with a finger, on a phone */
+    : alone ? lefty ? t`It drives by itself: slide on the right side to steer, pull back to brake` : t`It drives by itself: slide on the left side to steer, pull back to brake` : lefty ? t`Hold the right side to drive, slide to steer, pull back to brake` : t`Hold the left side to drive, slide to steer, pull back to brake`)
+  if (d.inputs.taps) add('tap', t`Walk there` /* what a click or a tap on the ground does */, t`Tap the ground`)
   if (usesPointer) {
-    add('tap', 'Select', 'Tap')
-    if (cam?.o.pan || turns) add('pan', cam.o.pan ? 'Move the view' : 'Turn the view', 'Drag')
-    if (cam?.o.zoom) add('zoom', 'Zoom', 'Pinch')
-  } else if (usesLook && (turns || (aimed && d.view.aims(p))) && (kind !== 'keyboard' || keys === 'keys')) add('look', turns ? 'Look' : 'Aim', `Drag on the ${right} side`)
+    add('tap', t`Select` /* what a click or a tap on a thing does */, t`Tap` /* with a finger */)
+    if (cam?.o.pan || turns) add('pan', cam.o.pan ? t`Move the view` : t`Turn the view`, t`Drag` /* with a finger */)
+    if (cam?.o.zoom) add('zoom', t`Zoom` /* what the mouse wheel does: nearer and farther */, t`Pinch` /* with two fingers */)
+  } else if (usesLook && (turns || (aimed && d.view.aims(p))) && (kind !== 'keyboard' || keys === 'keys')) add('look', turns ? t`Look` /* what the mouse or the right stick does: turns the view */ : t`Aim` /* what the mouse or the right stick does */, lefty ? t`Drag on the left side` : t`Drag on the right side`)
   for (const a of actions) {
     // What the stick does by itself is not worth a line.
     if (touch && (!a.touch || (drives && a.touch === 'stick' && (a.name === 'gas' || a.name === 'brake')))) continue
-    add(a.name, a.label, a.touch === 'stick' && usesMove ? 'Push the stick all the way' : undefined)
+    add(a.name, a.label, a.touch === 'stick' && usesMove ? t`Push the stick all the way` : undefined)
   }
-  add('pause', 'Pause'); return rows
+  add('pause', t`Pause` /* what the key does: the game stands still */); return rows
 }
 /** What a key or button is called and looks like, for the settings screen. */
 export function bindingHtml(d: Devices, a: Action, slot: 'key' | 'pad', p: Player) {

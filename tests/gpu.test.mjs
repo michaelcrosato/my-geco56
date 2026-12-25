@@ -273,11 +273,20 @@ test('light brighter than white: displays that can show it get back what the fil
 })
 
 test('on a card that has never seen a shader the first picture still has everybody in it, and no shader is forced through', async () => {
-  for (const name of ['dungeon', 'town']) { // each shader takes a fifth of a second: whoever is not asked for in time is missing when the curtain opens
-    const s = await openGame(await buildGame(findGame(path.join(ROOT, 'examples', name))), { sees: false, blind: true, live: true, tool: { quality: 'high', mute: true, slow: 200 } })
+  for (const [name, slow] of [['dungeon', 200], ['town', 200], ['sea', 450]]) { // each shader takes a fifth of a second: whoever is not asked for in time is missing when the curtain opens; or so long that the title's menu comes before its picture
+    const s = await openGame(await buildGame(findGame(path.join(ROOT, 'examples', name))), { sees: false, blind: true, live: true, tool: { quality: 'high', mute: true, slow } })
     const r = await s.page.evaluate(() => { const { first, asked: all } = window.__blind; return { things: first.things, waits: first.waits, forced: all.filter((x) => x.forced && !/^halve/.test(x.name)).map((x) => x.name), asked: all.length } })
     assert.ok(r.things > 10 && r.asked > 40, JSON.stringify(r)); assert.deepEqual([r.waits, r.forced], [0, []], name); assert.deepEqual((await s.problems()).filter((p) => p.level === 'error'), []); await s.close()
   }
+})
+test('nothing is drawn with what has been thrown away: copies that grow in number are renewed in the picture and in its shadows, and a shader that comes late is not tried out on somebody who has gone', async () => {
+  const s = await play(`g.sky({ time: 10 }); g.plane({ size: 40 }); g.camera.look([0, 2, -6], [0, 0, 4]); const S = g.state as any, many = (at: number, n: number) => { const m = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ name: 'copies ' + at, flatShading: at > 0 }), n); for (let i = 0; i < n; i++) m.setMatrixAt(i, new THREE.Matrix4().makeTranslation(i - n / 2, at * 2, 6)); m.castShadow = true; g.scene.add(m); return m }; S.a = many(0, 6); S.b = many(1, 6); S.more = () => new THREE.InstancedBufferAttribute(new Float32Array(16 * 40), 16)`, { live: true, blind: true, tool: { slow: 400, mute: true, quality: 'high' } })
+  const all = await s.page.evaluate(async () => {
+    const S = __geco.g.state, there = () => __blind.asked.filter((x) => /copies/.test(x.name)), { g } = __geco, wait = (ms) => new Promise((r) => setTimeout(r, ms)); const C = g.state.c = S.a.clone(); C.material = S.a.material.clone(); C.material.name = 'copies late'; C.material.roughness = 0.3; C.material.vertexColors = true; C.geometry = S.a.geometry.clone(); C.geometry.setAttribute('color', C.geometry.attributes.normal.clone())
+    g.scene.add(C); for (let i = 0; i < 100 && !there().some((x) => /late/.test(x.name)); i++) await wait(10) // its shader is asked for, and takes a while
+    C.removeFromParent(); C.dispose(); S.b.instanceMatrix = S.more(); S.b.count = 40; S.b.visible = false; await wait(1500); S.b.visible = true; await wait(300); for (let i = 0; i < 4; i++) { const M = S.a.instanceMatrix; M.array = new Float32Array(16 * (10 + i)).fill(1); M.count = S.a.count = 10 + i; M.needsUpdate = true; S.a.position.y += 0.2 /* it moves, so its shadow is drawn anew */; await wait(150) } return there().length
+  })
+  assert.ok(all >= 2, `${all} shaders`); assert.deepEqual(await s.errors(), []); await s.close()
 })
 test('a scene that has ended is let go at once: nothing of it is held by the renderer, however often one starts again', async () => {
   const s = await play(`g.sky({ time: 'golden' }); g.plane({ size: 60, mat: 'grass_lawn' }); const all: any = g.state.all = [g.character('ranger_f', { pos: [0, 0], control: true }), g.creature('fox', { pos: [3, 2] }), g.vehicle('kart', { pos: [-4, 3] }), g.prop('barrel', { pos: [2, 5] }), g.box({ pos: [5, 1, 5], mat: 'brick_red' }), g.text3d ? g.text3d('Hello', { pos: [0, 3, 6] }) : g.ball({ pos: [0, 3, 6] })]

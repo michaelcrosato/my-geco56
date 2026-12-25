@@ -10,6 +10,7 @@ import { plain, readConfig } from './config.mjs'
 import { heard, may, namesIn, place } from './names.mjs'
 import { block, pageOf } from './page.mjs'
 import { like, reason } from './parts.mjs'
+import { speaks, textsOf } from './lines.mjs'
 import { recordGame } from './voice.mjs'
 import { closest } from './words.mjs'
 
@@ -159,9 +160,11 @@ export async function buildGame(game, { minify = true, write = true, tests } = {
   const NAMER = /(=\s*\((\w+|\$),\s*\w+\)\s*=>\s*)([\w$]+\(\2,\s*"name",\s*\{)/, bundle = out.outputFiles.find((f) => f.path.endsWith('.js')).text; if (!NAMER.test(bundle)) throw new Error('esbuild changed: its helper for names was not found.')
   const js = bundle.replace(NAMER, (_, head, it, call) => `${head}${it}.prototype===void 0?${it}:${call}`), map = out.outputFiles.find((f) => f.path.endsWith('.map')).text
   const code = new Promise((done, bad) => zlib.gzip(js, { level: 9 }, (e, b) => e ? bad(e) : done(b))); code.catch(() => {})
-  const page = await pageOf(game, config, catalog); warnings.push(...page.warnings)
   const only = Array.isArray(config.assets) ? undefined : config.assets?.only, { chosen, missing, icons, why } = chooseAssets(words, catalog, { only: only?.filter((x) => x[0] !== '!' && ![...own.keys()].some(like(x))) }), res = { game, why, words, chosen, own }
   for (const [k, w] of missing) if (w === 'only') { const near = closest(k.replace(/^\w+:/, ''), catalog.kinds.flatMap((kind) => catalog.names(kind))); warnings.push(`assets: { only } names "${k}", which the library does not have.${near.length ? ` Did you mean ${near.map((n) => `"${n}"`).join(' or ')}?` : ''}`) } else { why.set(k, w); warnings.push(`The library has no ${k}, needed by ${reason(res, k)}.`) }
+  // A game that lets itself be translated lists what it says, and may offer languages.
+  const texts = speaks(game.dir, files, config) ? await textsOf(game, { files, config, words, sounds: [...[...chosen.keys(), ...own.keys()].filter((k) => k.startsWith('sfx:')).map((k) => k.slice(4)), ...Object.keys(config.sounds ?? {})], catalog }) : undefined; if (texts) { icons.add('globe'); warnings.push(...texts.warnings) }
+  const page = await pageOf(game, config, catalog, texts?.html); warnings.push(...page.warnings)
   const voice = await recordGame(files); if (voice) warnings.push(...voice.warnings)
   // Recordings that are songs of a rhythm game: their beats are looked for once.
   if (['.song', '.rhythm', ':rhythm'].some((c) => words.calls.has(c))) {
@@ -194,7 +197,7 @@ ${told(later, bytes, PIECE)}
 ${page.end}
 <script>__gecoLoad.got(${bytes},true)</script></body></html>
 `
-  Object.assign(res, { html, warnings, config, page, cwd: process.cwd(), code: packed.length, parts, sizes: parts.map((p) => [p.label, p.bytes]).sort((a, b) => b[1] - a[1]), files, lineOffset: 0, ms: Math.round(performance.now() - t0), voice, /** Is a file one of the game's own? */ mine: (f) => files.includes(f) || f.startsWith(game.dir + path.sep) })
+  Object.assign(res, { html, warnings, config, page, cwd: process.cwd(), code: packed.length, parts, sizes: parts.map((p) => [p.label, p.bytes]).sort((a, b) => b[1] - a[1]), files, lineOffset: 0, ms: Math.round(performance.now() - t0), voice, texts, /** Is a file one of the game's own? */ mine: (f) => files.includes(f) || f.startsWith(game.dir + path.sep) })
   if (write) {
     const id = `${game.name}-${createHash('sha1').update(game.dir).digest('hex').slice(0, 8)}${tests ? '.test' : ''}`, dir = tests ? path.join(ROOT, '.cache', 'test-builds') : path.join(game.dir, 'dist'); fs.mkdirSync(dir, { recursive: true }); res.file = path.join(dir, `${tests ? id : game.name}.html`); whole(res.file, html)
     // Maps for the lines in error messages: eight megabytes each. Those of a test's game go when it goes.

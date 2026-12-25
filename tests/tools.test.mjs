@@ -88,7 +88,7 @@ test('the audit: lists that scroll are fine, cut touch labels and faint texts ar
 })
 test('a driver that crashes again and again takes the card from no other game', async () => {
   const b = await browser(), c = await b.newBrowserCDPSession(), p = await b.newPage(); await p.goto(pathToFileURL(path.join(ROOT, 'tools', 'blind.js')).href) // the browser of a player gives none after the second crash
-  const ask = () => p.evaluate(async () => !!await (await navigator.gpu.requestAdapter())?.requestDevice()), told = [await ask()]
+  const ask = () => p.evaluate(async () => { for (const until = performance.now() + 9000; performance.now() < until;) { if (await (await navigator.gpu.requestAdapter().catch(() => null))?.requestDevice().catch(() => null)) return true; await new Promise((r) => setTimeout(r, 300)) } return false }) /* a driver that starts again takes its time, and a game waits for it as well */, told = [await ask()]
   for (let i = 0; i < 3; i++) { process.kill((await c.send('SystemInfo.getProcessInfo')).processInfo.find((x) => x.type === 'GPU').id, 'SIGABRT'); await new Promise((r) => setTimeout(r, 1500)); told.push(await ask()) }
   assert.deepEqual(told, [true, true, true, true]); await p.close()
 })

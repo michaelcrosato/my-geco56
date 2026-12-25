@@ -6,6 +6,8 @@ import { clamp, damp, toColor } from '../../core/math'
 import type { Paint } from '../../gpu/draw'
 import { GLOBALS } from '../../gpu/globals'
 import { Shader } from '../../gpu/shader'
+import { styles } from '../../ui/mirror'
+import { shown, t } from '../../ui/lines'
 
 const _p = new Vector3(), _c = new Color(), _q = new Quaternion(), UP = new Vector3(0, 1, 0)
 /** A bright ring with a dark edge, so that it is seen on any ground, a notch where they look, and a soft shade in it that lifts them off a bright floor. Its colour and strength are the tint of whatever wears it. */
@@ -39,10 +41,10 @@ export class Marks {
   /** Names hang over people only: whoever has none is played by the computer. */
   private tag(m: Mark, on: boolean, people: number) {
     const { g } = this, e = m.p.entity as any; if (!on) { m.tag?.classList.remove('ui-on'); return } if (!this.tags) { css(); this.tags = document.createElement('div'); this.tags.className = 'ui-mt-tags'; g.root.insertBefore(this.tags, (g as any).ui?.el ?? null) }
-    const online = (g.net?.status ?? 'off') !== 'off', said = people < 2 ? '' : online ? m.p.name.slice(0, 12) : `P${m.p.index + 1}`; if (!m.tag) { m.tag = document.createElement('div'); this.tags.appendChild(m.tag) } if (m.said !== said + m.p.color || !m.tag.firstChild) { m.said = said + m.p.color; m.tag.innerHTML = said ? '<b></b><i></i>' : '<i></i>'; m.tag.style.setProperty('--c', m.p.color); if (said) m.tag.firstElementChild!.textContent = said }
+    const online = (g.net?.status ?? 'off') !== 'off', said = people < 2 ? '' : online ? shown(m.p.name).slice(0, 12) : t`P${m.p.index + 1}` /* player 1, player 2: very short, over their heads */; if (!m.tag) { m.tag = document.createElement('div'); this.tags.appendChild(m.tag) } if (m.said !== said + m.p.color || !m.tag.firstChild) { m.said = said + m.p.color; m.tag.innerHTML = said ? '<b></b><i></i>' : '<i></i>'; m.tag.style.setProperty('--c', m.p.color); if (said) m.tag.firstElementChild!.textContent = said }
     const cam = g.render.rigs[0].three; _p.copy(e._ob.position); _p.y += m.tall * 1.16 + 0.12; _p.project(cam); const fine = _p.z < 1 && Math.abs(_p.x) < 1.1 && Math.abs(_p.y) < 1.2, W = g.root.clientWidth, H = g.root.clientHeight; m.tag.classList.toggle('ui-on', fine)
     if (fine) m.tag.style.transform = `translate(${((_p.x + 1) / 2 * W).toFixed(1)}px,${Math.max(20, (1 - _p.y) / 2 * H).toFixed(1)}px) translate(-50%,-100%)`
   }
   end() { this.tags?.remove(); for (const m of this.list.values()) m.ring.removeFromParent(); this.list.clear(); this.geo.dispose(); this.look.dispose(); for (const v of GLOBALS.gClear.value) v.w = 0 }
 }
-const css = () => { if (document.getElementById('geco-marks')) return; const s = document.createElement('style'); s.id = 'geco-marks'; s.textContent = `.ui-mt-tags{--k:max(calc(1px*var(--g-u,1)),.8px);position:absolute;inset:0;overflow:hidden;pointer-events:none;transition:opacity .2s}.ui-mt-tags>div{position:absolute;left:0;top:0;opacity:0;display:flex;flex-direction:column;align-items:center;will-change:transform;filter:drop-shadow(0 calc(1.5*var(--k)) calc(1*var(--k)) #0009)}.ui-mt-tags>.ui-on{opacity:1}.ui-mt-tags b{padding:calc(4*var(--k)) calc(9*var(--k));border-radius:99px;background:var(--c);color:#fff;font:800 calc(17*var(--k))/1 var(--g-font,system-ui);text-shadow:0 1px 2px #000a}.ui-mt-tags i{margin-top:-1px;border:calc(9*var(--k)) solid transparent;border-top:calc(11*var(--k)) solid var(--c);border-bottom:0}`; document.head.appendChild(s) }
+const css = () => styles('geco-marks', `/*world*/.ui-mt-tags{--k:max(calc(1px*var(--g-u,1)),.8px);position:absolute;inset:0;overflow:hidden;pointer-events:none;transition:opacity .2s}.ui-mt-tags>div{position:absolute;left:0;top:0;opacity:0;display:flex;flex-direction:column;align-items:center;will-change:transform;filter:drop-shadow(0 calc(1.5*var(--k)) calc(1*var(--k)) #0009)}.ui-mt-tags>.ui-on{opacity:1}.ui-mt-tags b{padding:calc(4*var(--k)) calc(9*var(--k));border-radius:99px;background:var(--c);color:#fff;font:800 calc(17*var(--k))/1 var(--g-font,system-ui);text-shadow:0 1px 2px #000a}.ui-mt-tags i{margin-top:-1px;border:calc(9*var(--k)) solid transparent;border-top:calc(11*var(--k)) solid var(--c);border-bottom:0}`)
