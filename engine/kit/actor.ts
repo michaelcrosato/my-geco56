@@ -61,6 +61,8 @@ export interface ActorOptions extends EntityOptions {
   pose?: string
   /** Hums like this kind of motor, by its speed. */
   sound?: EngineKind
+  /** Says that step remembers nothing but me.n and me.data, and changes nobody else. In a round of 52in1 with one world for all it then answers its own player at once, not when the host has heard of it. */
+  ahead?: boolean
   /** Tracks, dust, snow or a wake behind it, by what it goes over, as vehicles have them. Default true for what me.settle() keeps on the ground. */
   tracks?: boolean
 }
@@ -233,6 +235,7 @@ export class Actor extends Entity {
     if (p && this.steers) { if (!this.automatic) return p.input; if (!this.eased) { const i = p.input, stop = () => g.inputs.index.has('brake') && i.down('brake') || i.move.y < -0.6, e = this.eased = Object.create(i) as Input; e.down = (a) => a === 'gas' ? !stop() : i.down(a); e.value = (a) => a === 'gas' ? +!stop() : i.value(a) } return this.eased }
     bytes.fill(0); hands.set({ yaw: this.yaw }); hands._force(view); hands._apply(view); return hands
   }
+  /** @internal Its step is code of the game that may remember things elsewhere, so it runs once for every step of the world and never ahead of it. */ get _blind() { return !!this.rules && !this.asked.ahead }
   /** @internal its rules run, and what they did to its place or its speed is handed to the physics */
   _move(dt: number) {
     const { pos, vel, was, own, sent, hand, g } = this; if (this.boosting > 0) this.boosting = Math.max(0, this.boosting - dt); if (this.spinning > 0) this.spinning = Math.max(0, this.spinning - dt); if (this.calm > 0) this.calm -= dt; this.airTime = this.grounded ? 0 : this.airTime + dt; this.inside += dt

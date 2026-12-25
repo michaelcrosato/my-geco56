@@ -45,7 +45,7 @@ export class Hub {
   /** 'parallel', 'ghost', 'shared-world' or 'moments' while 52in1 plays a round with this page, else undefined. */ get mode(): HubMode | undefined { return this.info?.mode }
   /** How a shared world is played: 'co-op', 'versus' or 'other'. */ get play(): HubHow | undefined { return this.info?.play ?? undefined }
   /** @internal */ info?: HubInfo; /** @internal */ readonly client = (globalThis as { AIHub?: HubClient }).AIHub
-  /** Play has begun, the result is on its way, and the round is over for everybody. */ private began = false; private told = false; private ended = false
+  /** Play has begun, the result is on its way, and the round is over for everybody. */ private began = false; private told = false; private ended = false; /** 52in1 has heard that somebody plays. */ private played = false
   private table?: HubTable; private round?: HubRoundOptions & { word: string }; private ghosts?: Ghosts; private world?: World; /** When each of them was seen alive for the last time. */ private readonly lived = new Map<Player, number>()
   constructor(readonly g: Game) {}
   private word(k: string) { return this.g.ui.shell.o.words?.[k] ?? WORDS[k] }
@@ -59,8 +59,8 @@ export class Hub {
   /** One world for all, run in step on every machine. */ private get shared() { return this.mode === 'shared-world' }
   /** All parts are there: the table is read, and the round takes the place of the title. */
   set() {
-    const { g, info, client: c } = this, o = g.config.hub, S = g.ui.shell, P = g.config.players, D = typeof P === 'object' ? P : {}; for (const k in WORDS) S.vocabulary.add(k)
-    if (o) this.table = hubOf(o, { title: g.config.title, tagline: g.config.tagline, players: P, controls: g.config.controls as Record<string, unknown>, page: g.config.page, scenes: Object.keys(g.sceneTable()), challenges: g.challenges.list }); if (!info || !c || !this.table) return
+    const { g, info, client: c } = this, o = g.config.hub, S = g.ui.shell, P = g.config.players, D = typeof P === 'object' ? P : {}; for (const k in WORDS) S.vocabulary.add(k); if (!info || !c || !o) return
+    this.table = hubOf(o, { title: g.config.title, tagline: g.config.tagline, players: P, controls: g.config.controls as Record<string, unknown>, page: g.config.page, scenes: Object.keys(g.sceneTable()), challenges: g.challenges.list })
     S.hosted = true; g.root.addEventListener('geco-ready', () => c.ready(), { once: true }); const done = (r: ChallengeResult, said?: EndOptions) => this.over(r, said)
     if (info.mode === 'moments') { if (!g.challenges.list.some((x) => x.id === info.moment)) { c.fail(`There is no challenge ${info.moment}.`); return } void g.challenges.stage({ id: info.moment!, seed: info.seed, done }); return }
     const r = this.round = roundOf(this.table, this.shared ? info.play ?? this.table.online.find((w) => w.how)!.word : info.mode), { kind = 'reach', seconds = Infinity } = r, dice = c.rng('params')
@@ -78,10 +78,11 @@ export class Hub {
   sceneEnd() { this.ghosts?.sceneEnd(); this.lived.clear() }
   tick() { if (this.info) for (const p of this.g.players) if (p.entity?.alive !== false) this.lived.set(p, this.g.time) }
   frame() {
-    const { g, client: c, info } = this; if (!info || !c || this.ended) return
-    if (!this.began && c.time() >= 0) { this.began = true; if (!this.world) g.challenges.go(); dispatchEvent(new Event('52in1:playing')) }
-    this.ghosts?.frame(); this.world?.frame()
+    const { g, client: c, info } = this; if (!this.played && g.config.hub && this.underWay) { this.played = true; dispatchEvent(new Event('52in1:playing')) } if (!info || !c || this.ended) return
+    if (!this.began && c.time() >= 0) { this.began = true; if (!this.world) g.challenges.go() } this.ghosts?.frame(); this.world?.frame()
   }
+  /** Does somebody play by now? Not on the title, in a clip, a film or a talk, nor before the light turns green. */
+  private get underWay() { const { g } = this; return !!g.sceneName && g.sceneName !== 'title' && !g.demo && !g.attract.now && !g.paused && !g.filming && !g._still && !g.ui.busy && (g.race?.now?.state ?? 'run') === 'run' }
 
   // ---- how far they are ----
   /** What somebody has so far, higher is better, and the words for it on the board of 52in1. */
@@ -103,7 +104,7 @@ export class Hub {
   private over(r: ChallengeResult, said?: EndOptions) {
     const { g, client: c, info } = this; if (!c || !info || this.told) return; this.told = true; const at = least(c.time()), more = this.shown(said), hold = g.challenge?.kind === 'hold'
     if (info.mode === 'moments') { const sign = r.label || 'done'; c.result({ ...(r.won === undefined ? {} : { won: r.won }), time: at, score: hold && !r.won ? Math.min(r.target - 0.1, Math.round(at / 100) / 10) : r.score, target: r.target, label: sign, ...more }); return }
-    if (this.world) { if (info.isHost) c.finish({ ...this.standings(r, said), ...(more.stats ? { stats: Object.fromEntries(c.players.map((p) => [p.id, more.stats])) } : {}) }); return }
+    if (this.world) { if (info.isHost) c.finish({ ...this.standings(r, said), ...(more.stats && !info.server ? { stats: { [info.me!]: more.stats } } : {}) }); return } // what the panel of this device would say is about its own player
     // First home is ahead, unless the game keeps a record of which more is better.
     const best = Object.keys(said?.best ?? {}), timed = r.won === true && !hold && (!best.length || best.some(lessIsBetter)); c.result(timed ? { time: at, ...more } : { score: r.score, ...more }); if (info.players.length > 1) this.wait()
   }
@@ -113,8 +114,8 @@ export class Hub {
   private standings(r: ChallengeResult, said?: EndOptions) {
     const { g } = this, here = new Set(this.client!.players.map((p) => p.id)), all = g.players.flatMap((p) => { const id = this.world!.idOf(p); return id !== undefined && here.has(id) ? [{ p, id }] : [] }), ids = all.map((x) => x.id)
     if (this.play === 'co-op') { const n = this.far(all[0]?.p ?? g.player).score; return { standings: [ids], won: r.won ?? r.cleared, ...(n ? { scores: Object.fromEntries(ids.map((id) => [id, n])) } : {}) } }
-    const race = g.race?.now?.results ?? [], rows = said?.scores ?? [], row = (p: Player) => rows.find((x) => x === p || (x as { player?: Player }).player === p || x.name === p.name), by = (f: (p: Player) => number | undefined) => { const l = all.map(({ p }) => f(p)); return l.every((n) => typeof n === 'number' && Number.isFinite(n)) && (new Set(l).size > 1 || l.length < 2) ? l as number[] : undefined }
-    const score = by((p) => { const x = row(p)?.score; return typeof x === 'number' ? x : undefined }) ?? by((p) => this.far(p).score), worth = by((p) => { const x = race.find((q) => q.racer.player === p || q.name === p.name); return x && -x.place }) ?? by((p) => { const x = row(p) as { place?: number } | undefined; return x?.place && -x.place }) ?? score ?? by((p) => this.lived.get(p) ?? 0) ?? all.map(() => 0)
+    const race = g.race?.now?.results ?? [], rows = said?.scores ?? [], row = (p: Player) => rows.find((x) => x === p || (x as { player?: Player }).player === p || x.name === p.name), by = (f: (p: Player) => number | undefined) => { const l = all.map(({ p }) => f(p)); return l.every((n) => typeof n === 'number' && Number.isFinite(n)) && l.some((n) => n !== 0) ? l as number[] : undefined }
+    const score = by((p) => { const x = row(p)?.score; return typeof x === 'number' ? x : undefined }) ?? by((p) => this.far(p).score), worth = by((p) => { const x = race.find((q) => q.racer.player === p || q.name === p.name); return x && -x.place }) ?? by((p) => { const x = row(p) as { place?: number } | undefined; return x?.place && -x.place }) ?? score ?? all.map(({ p }) => this.lived.get(p) ?? 0)
     const order = [...new Set(worth)].sort((a, b) => b - a); return { standings: order.map((n) => all.filter((_, i) => worth[i] === n).map((x) => x.id)), ...(score ? { scores: Object.fromEntries(all.map((x, i) => [x.id, Math.round(score[i] * 100) / 100])) } : {}) }
   }
   /** Home before the others: a plate says so, and the world goes on behind it. */

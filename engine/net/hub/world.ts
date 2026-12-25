@@ -34,7 +34,7 @@ export class World implements Company {
   /** The scene is made on every machine from what all of them know, before anything has come from anybody. */
   open(round: ChallengeInfo) {
     const { g, c, info } = this, { net } = g, P = g.config.players, places = typeof P === 'number' ? P : P?.max ?? 1, seats: Seat[] = info.players.map((p) => ({ peer: String(p.id), sub: 0, name: p.name.slice(0, 16), color: p.color, bot: false }))
-    const A = this.leads ? undefined : this.ahead = new Ahead(g), s: Session = this.session = net.sessionIn(this, undefined, { begins: () => c.time() >= 0, first: () => g.challenges.go(), pressed: (seq, f) => A?.press(seq, f), stepped: () => A?.follow(s.used) }); if (typeof P === 'object' && P.bots) for (let n = 1; seats.length < places; n++) seats.push({ peer: '', sub: 0, name: `CPU ${n}`, bot: true })
+    const A = this.leads || (globalThis as any).__noAhead ? undefined : this.ahead = new Ahead(g), s: Session = this.session = net.sessionIn(this, undefined, { begins: () => c.time() >= 0, first: () => g.challenges.go(), pressed: (seq, f) => A?.press(seq, f), stepped: () => A?.follow(s.used) }); if (typeof P === 'object' && P.bots) for (let n = 1; seats.length < places; n++) seats.push({ peer: '', sub: 0, name: `CPU ${n}`, bot: true })
     s.h.rules.outfit(seats, info.seed); s.stand({ name: round.scene, params: { challenge: round.id }, seed: info.seed, seats })
     c.on('message', (d, from) => { if (typeof d === 'string') s.data(String(from), unbase64(d)) }); this.timer = setInterval(() => s.beat(), 8)
     c.on('leave', ({ id }) => { const m = this.member(String(id)); if (!m) return; this.members = this.members.filter((x) => x !== m); this.lines.delete(m.id); if (this.leads) s.left(m) })

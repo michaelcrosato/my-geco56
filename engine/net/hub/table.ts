@@ -3,7 +3,7 @@
 import type { Game } from '../../game'
 import type { Player } from '../../input/input'
 import type { ChallengeInfo, ChallengeKind } from '../../kit/challenge/table'
-import { check, fail, suggest, warn } from '../../core/errors'
+import { check, fail, suggest } from '../../core/errors'
 import { byWeight, resolveActions, type Action, type PadButton } from '../../input/actions'
 
 export const GENRES = ['Action', 'Adventure', 'Fighting', 'Flight', 'Horror', 'Kids & Learning', 'Life Sim', 'Platformer', 'Puzzle', 'Racing', 'RPG', 'Shooter', 'Simulation', 'Sports', 'Stealth', 'Strategy', 'Graphics', 'Tech Demo'] as const
@@ -76,7 +76,7 @@ export interface HubWay { where: HubMode | Local; how?: HubHow; seats: [least: n
 
 /** What the table needs to know of the rest of game({ … }). */
 export interface About { title: string; tagline?: string; players?: number | { min?: number; max?: number; bots?: boolean }; controls?: Record<string, unknown> | false; page?: { about?: string; color?: string; icon?: string }; scenes: string[]; challenges: ChallengeInfo[]; /** What of a DualSense it uses, for the tools. */ uses?: string[] }
-export interface HubTable { o: HubOptions; ways: HubWay[]; online: HubWay[]; /** Played in sessions. */ session: boolean; tags: string[] }
+export interface HubTable { o: HubOptions; ways: HubWay[]; online: HubWay[]; /** Played in sessions. */ session: boolean; tags: string[]; /** What is allowed and surely not meant, for whoever builds the game. */ notes: string[] }
 
 const span = ([a, b]: [number, number]) => a === b ? `${a}` : `${a}-${b}`, named = (w: HubWay) => `${w.where}${w.how ? ` ${w.how}` : ''} ${span(w.seats)}`
 const list = (s = '') => s.split(',').map((x) => x.trim()).filter(Boolean)
@@ -97,12 +97,12 @@ function wayOf(entry: string, a: About): HubWay {
 export function hubOf(o: HubOptions, a: About): HubTable {
   check(o, 'HubOptions', 'game({ hub })'); const kind = o.type ?? 'Game', game = kind === 'Game'
   if (game === SHOWN.includes(o.genre)) fail(`hub.genre is '${o.genre}'.`, game ? `For a game one of: ${GENRES.filter((g) => !SHOWN.includes(g)).join(', ')}.` : `For a tech demo or a tool one of: ${SHOWN.join(', ')}.`)
-  const ways: HubWay[] = []; for (const e of o.play ?? (game ? ['parallel'] : [])) { const w = wayOf(e, a); if (ways.some((x) => x.where === w.where && x.how === w.how)) fail(`hub.play names '${w.where}${w.how ? ` ${w.how}` : ''}' twice.`, `Once, for all it can be: '${named(w)}'.`); ways.push(w) }
+  const notes: string[] = [], ways: HubWay[] = []; for (const e of o.play ?? (game ? ['parallel'] : [])) { const w = wayOf(e, a); if (ways.some((x) => x.where === w.where && x.how === w.how)) fail(`hub.play names '${w.where}${w.how ? ` ${w.how}` : ''}' twice.`, `Once, for all it can be: '${named(w)}'.`); ways.push(w) }
   // Little games of their own come by themselves; the hub deals moments three at a time, and wants five to choose from.
   const moments = a.challenges.filter((c) => c.size === 'moment').length, longer = a.challenges.length - moments
   if (ways.some((w) => w.where === 'moments') && !a.challenges.length) fail("hub.play names 'moments', but the game has no challenges.", 'Add them, and leave the entry out: it comes by itself. ./geco docs challenges')
   if (game && a.challenges.length && (moments >= 5 || longer) && !ways.some((w) => w.where === 'moments')) ways.push({ where: 'moments', seats: [1, 4], online: true, word: 'moments' })
-  if (game && moments && moments < 5) warn(`52in1 deals moments only from games with at least five, and this one has ${moments}.`, `Add ${5 - moments} more challenges of 3 to 15 seconds, each with something else to do.`)
+  if (game && moments && moments < 5) notes.push(`52in1 deals moments only from games with at least five, and this one has ${moments}.\n  Fix: Add ${5 - moments} more challenges of 3 to 15 seconds, each with something else to do.`)
   const online = ways.filter((w) => w.online); if (!game && online.length) fail(`hub.play is ${JSON.stringify(o.play)}, but hub.type is '${kind}'.`, 'Only games are played in sessions: leave play out, or type.')
   for (const [k, r] of [['', o], ...Object.entries(o.rounds ?? {})] as [string, HubRoundOptions][]) {
     const at = k ? `rounds.${k}` : ''; if (k && !online.some((w) => w.word === k)) fail(`hub.rounds has '${k}', but hub.play has no such way.`, `Ways: ${online.map((w) => `'${named(w)}'`).join(', ') || 'none'}.`); if (k) check(r, 'HubRoundOptions', `game({ hub }).${at}`)
@@ -117,7 +117,7 @@ export function hubOf(o: HubOptions, a: About): HubTable {
   for (const t of [...own, ...off]) if (!TAGS.includes(t)) fail(`hub.tags: 52in1 has no tag '${t}'.`, `${suggest(t, TAGS)} All of them: ${TAGS.join(', ')}.`);
   const follow = [!own.some((t) => /^2/.test(t)) && '3d', a.controls !== false && 'touch', a.controls !== false && 'gamepad', ways.some((w) => w.where === 'ghost') && 'race', has('co-op') && 'co-op', has('versus') && 'versus'].filter((t): t is string => !!t)
   for (const t of ['race', 'co-op', 'versus']) if (own.includes(t) && !follow.includes(t)) fail(`hub.tags says '${t}', but hub.play has no such way.`, t === 'race' ? "Add 'ghost', or leave the tag out." : `Add for example 'split-screen ${t} 2', or leave the tag out: it comes by itself.`)
-  return { o, ways, online, session: online.length > 0, tags: [...new Set([...own, ...follow])].filter((t) => !off.includes(t)) }
+  return { o, ways, online, session: online.length > 0, notes, tags: [...new Set([...own, ...follow])].filter((t) => !off.includes(t)) }
 }
 
 // ---- the round ----
@@ -153,7 +153,7 @@ export function headOf(t: HubTable, a: About): { title: string; tags: [name: str
   out.push(['hub:play-start', '1'])
   out.push(['hub:session', t.session ? '1' : '0']); const together = ways.filter((w) => w.where !== 'parallel' && w.where !== 'moments')
   if (together.length) out.push(['hub:players', span([Math.min(least, ...together.map((w) => w.seats[0])), Math.max(...together.map((w) => w.seats[1]))])]); if (ways.length) out.push(['hub:multiplayer', ways.map(named).join(', ')])
-  if (most > 1 && !ways.some((w) => !w.online)) warn(`The title offers the game to ${most} players at one machine, but hub.play does not say how they play there.`, `Name it, so that people find it: play: [${[...(o.play ?? ['parallel']), 'split-screen versus 2'].map((x) => `'${x}'`).join(', ')}]. Same-screen and hot-seat are the others.`)
+  if (most > 1 && !ways.some((w) => !w.online)) t.notes.push(`The title offers the game to ${most} players at one machine, but hub.play does not say how they play there.\n  Fix: Name it, so that people find it: play: [${[...(o.play ?? ['parallel']), 'split-screen versus 2'].map((x) => `'${x}'`).join(', ')}]. Same-screen and hot-seat are the others.`)
   if (!t.session) return { title: tagline ? `${name} — ${tagline}` : name, tags: out, missing }
   const card = (r: HubRoundOptions) => ({ goal: r.goal!, howto: r.howto ?? cut(o.controls ?? controlsOf(a.controls, 80), 80), minutes: r.minutes ?? (r.seconds ? Math.max(0.5, Math.round(r.seconds / 30) / 2) : undefined) }), main = card(o)
   out.push(['hub:session-players', span([Math.min(...online.map((w) => w.seats[0])), Math.max(...online.map((w) => w.seats[1]))])], ['hub:session-mode', online[0].where], ['hub:session-goal', main.goal], ['hub:session-howto', main.howto]); if (main.minutes) out.push(['hub:session-minutes', `${main.minutes}`])

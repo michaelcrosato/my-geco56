@@ -65,7 +65,7 @@ export class Net {
 
   constructor(readonly g: Game) {
     const p = g.config.players, o = typeof p === 'object' ? p : {}, t = g.tool.net ?? {}, near = (globalThis as any).__GECO_RELAY
-    const round = g.hub.mode === 'shared-world'; this.enabled = !!o.online || round; this.late = o.late !== false; this.own = g.save; this.sim = t.sim
+    this.enabled = !!o.online || g.hub.mode === 'shared-world' || !!g.tool.net && !!g.config.hub?.play?.some((w) => w.startsWith('shared-world')) /* ./geco net tries what 52in1 will play */; this.late = o.late !== false; this.own = g.save; this.sim = t.sim
     if (o.online && !((o.max ?? 1) > 1)) fail('players.online needs places for more than one player.', 'Say how many can play: players: { max: 4, online: true }.')
     // A game that was opened from a relay in the same network uses that one.
     this.where = t.where ?? ['tabs', ...(near ? [near] : o.relay ? [o.relay].flat() : ['public'])]; this.ice = t.ice ?? [...STUN, ...(o.ice as any ?? [])]

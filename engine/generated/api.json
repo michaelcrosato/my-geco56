@@ -18085,6 +18085,11 @@
      "optional": true,
      "doc": "Hums like this kind of motor, by its speed."
     },
+    "ahead": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Says that step remembers nothing but me.n and me.data, and changes nobody else. In a round of 52in1 with one world for all it then answers its own player at once, not when the host has heard of it."
+    },
     "tracks": {
      "type": "boolean",
      "optional": true,
