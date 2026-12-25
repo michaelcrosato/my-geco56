@@ -99,10 +99,10 @@ export class Dress {
     this.known = m.version; m.addEventListener('dispose', this.gone)
   }
   /** @internal nobody asks for it any more */ leave() { this.m.removeEventListener('dispose', this.gone) }
-  private gone = () => { this.leave(); for (const b of [this.buffer, this.old?.buffer]) if (b) this.gpu.pictures.later(b); this.gpu.forget(this) }
-  private old?: { stamp: number; m: Material; group: GPUBindGroup; again(): void; buffer: GPUBuffer; pics: Dress['pics']; within?: Common }; /** What the scene had in common when it was made. */ private within?: Common
+  private gone = () => { this.leave(); for (const b of [this.buffer, ...this.olds.map((o) => o.buffer)]) if (b) this.gpu.pictures.later(b); this.gpu.forget(this) }
+  /** What it was before, three times back: it may change again before the shaders of the last change are there. */ private readonly olds: { stamp: number; m: Material; group: GPUBindGroup; again(): void; buffer: GPUBuffer; pics: Dress['pics']; within?: Common }[] = []; /** What the scene had in common when it was made. */ private within?: Common
   /** @internal As it was when it had this stamp, if the scene is the same and none of its pictures has gone. Whoever wore it goes on like that until the shaders of the changed material are there. */
-  before(stamp: number): Dress | undefined { const o = this.old; return o?.stamp === stamp && o.within === this.common && o.pics.every((p) => this.gpu.picture(p.u.value, p.type).stamp === p.stamp) ? o as unknown as Dress : undefined }
+  before(stamp: number): Dress | undefined { const o = this.olds.find((x) => x.stamp === stamp); return o && o.within === this.common && o.pics.every((p) => this.gpu.picture(p.u.value, p.type).stamp === p.stamp) ? o as unknown as Dress : undefined }
   /** The state that may be changed without telling anybody, as one number. */
   private sign(): number {
     const m = this.m as any; let s = m.side * 8 + m.blending; const b = (v: unknown) => { s = s * 2 + (v ? 1 : 0) }
@@ -119,7 +119,7 @@ export class Dress {
     return this
   }
   private rebuild() {
-    if (this.buffer) { if (this.old) this.gpu.pictures.later(this.old.buffer); this.old = { stamp: this.stamp, m: this.m, group: this.group, again() {}, buffer: this.buffer, pics: this.pics, within: this.within } } this.within = this.common
+    if (this.buffer) { this.olds.push({ stamp: this.stamp, m: this.m, group: this.group, again() {}, buffer: this.buffer, pics: this.pics, within: this.within }); if (this.olds.length > 3) this.gpu.pictures.later(this.olds.shift()!.buffer) } this.within = this.common
     const { gpu } = this, m = this.m as any, hooks: Hook[] = this.own ? [] : m.hooks ?? [], where = `The shader of "${m.name || m.type}"`; this.stamp = gpu.next(); this.programs.clear(); this.late = m.transparent || !!m.userData.late
     if (!this.own) for (const k in UNSEEN) if (Array.isArray(m[k]) ? m[k].length : m[k]) warn(`The material "${m.name || m.type}" has ${k}, which is not drawn.`, UNSEEN[k])
     this.lists = this.own || hooks.some((h) => /\bim[0-3]\b|\binstanceColor\b/.test(Object.values(h).filter((x) => typeof x === 'string').join('\n')))

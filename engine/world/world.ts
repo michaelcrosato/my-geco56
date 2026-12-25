@@ -1,6 +1,6 @@
 // g.world({ biome: 'meadow' }) makes a landscape: land, ground, water, plants, landmarks, light and air. The parts are
 // in the files beside this one; this one holds the options, the World object and what a game calls.
-import { Color, Frustum, Matrix4, Object3D, Vector3 } from 'three'
+import { Color, Frustum, Matrix4, Object3D, Vector3, Sphere } from 'three'
 import { GROUPS } from '../physics/physics'
 import type { Game, Plugin } from '../game'
 import { Entity } from '../core/entity'
@@ -53,6 +53,8 @@ export interface WorldOptions {
   hills?: number
   /** Height of the water, or false for none. Default: what suits the biome, at height 0. */
   water?: number | false
+  /** Height of the waves of that water in metres: 0.2 a calm bay, 0.5 a sea, 1.5 a storm. Default: what suits the biome. */
+  waves?: number
   /** Time of day, passed to g.sky. Default: what suits the biome. */
   time?: string | number
   /** Passed to g.sky. Default: what suits the biome. */
@@ -170,7 +172,7 @@ class World extends Scenery {
     terrain.finish(); ground.paintMap(); lap('finish', timing)
     this.root.add(horizon(g, land, ground, { wood: b.wood, leaf: b.leaf, erode: b.erode, snow: b.peaks })); lap('horizon', timing)
     this.sow(o.details ?? 1)
-    if (level !== null && b.water !== 'ice') { this.sea = new Water(g, { level, kind: b.water, waves: b.waves, ...b.tone }, terrain); waters.push(this.tide = this.sea); if (b.water !== 'lava') ground.wet(this.sea.look.waves); if (land.river) this.sea.course(land.river, land.o.river!.width) }
+    if (level !== null && b.water !== 'ice') { this.sea = new Water(g, { level, kind: b.water, ...b.tone, waves: o.waves ?? b.waves }, terrain); waters.push(this.tide = this.sea); if (land.river) this.sea.course(land.river, land.o.river!.width); const wide = land.o.river?.width ?? 0, wet = [...land.lakes.map((l) => ({ x: l.x, z: l.z, r: l.r * 1.4 })), ...(land.river ?? []).filter((_, i) => i % 4 === 0).map((p) => ({ x: p.x, z: p.z, r: wide * 2 + 12 }))]; if (wet.length) this.sea.places = wet }
     if (b.water === 'ice') for (const l of land.lakes) if (l.shore) waters.push(new Water(g, { kind: 'ice', level: level!, area: { at: [l.x, 0, l.z], r: l.r } }, terrain, { shore: l.shore }))
     b.extra?.(this); this.fence(); lap('water', timing)
     this.shine(); if (o.sky !== false) this.light(o)
@@ -310,7 +312,7 @@ class World extends Scenery {
   pour(o: WaterOptions): Water {
     const kind = o.kind ?? (o.path ? 'river' : 'lake'), own = (kind === 'lake' || kind === 'river') && this.def.water !== 'ocean' && o.color === undefined && o.deep === undefined ? { ...this.def.tone, ...o } : o
     if (o.dig === false) return new Water(this.g, own, this.terrain)
-    const w = o.path ? this.brook(own) : o.area ? this.pond(own) : this.tide = this.flood(own); if (kind !== 'lava') this.ground.wet(w.look.waves); return w
+    const w = o.path ? this.brook(own) : o.area ? this.pond(own) : this.tide = this.flood(own); return w
   }
   private pond(o: WaterOptions): Water {
     const { g, terrain, plants } = this, a = o.area!, p = toVec(a.at, new Vector3(), undefined, 'g.water area'), half = a.size ? [a.size[0] / 2, a.size[1] / 2] as [number, number] : null, r = half ? Math.sqrt(half[0] * half[1]) : a.r ?? 8, at = `[${Math.round(p.x)}, ${Math.round(p.z)}]`
@@ -371,7 +373,7 @@ class World extends Scenery {
   get map(): WorldMap { this.settle(); this.g.render.settle(true); if (!this.mapped) { this.mapped = true; this.image = mapImage(this, this.image) } return this.image! }
   /** @internal */ frame(eyes: Vector3[], alpha: number) {
     if (this.g.clock.tick % 16 === 0 && this.glowing !== `${waters.filter((w) => w.alive && w.look.hot && w.terrain === this.terrain).length}/${this.plants.embers.length}`) this.shine(); if (this.plants.embers.length) this.kindle().frame(this.nearest?.color ?? WHITE, (this.nearest?.power ?? 0) * 0.9)
-    this.settle(); const q = this.g.render.quality.name; this.terrain.frame(eyes, q === 'low' ? 28 : q === 'medium' ? 36 : 46); this.ground.uniforms.uSeaTime.value = this.g.time - (1 - alpha) / 60; if (this.tide) this.ground.uniforms.uTide.value.set(this.levels, this.tide.level)
+    this.settle(); const q = this.g.render.quality.name; this.terrain.frame(eyes, q === 'low' ? 28 : q === 'medium' ? 36 : 46); this.ground.uniforms.uSeaTime.value = this.g.time - (1 - alpha) / 60; if (this.tide) this.ground.uniforms.uTide.value.set(this.levels, this.tide.level); { let high = -1, own = false; for (const w of waters) if (w.alive && w.terrain === this.terrain && w.kind !== 'lava' && w.kind !== 'ice') { high = Math.max(high, w.waves); own ||= w.lights } if (high >= 0) this.ground.wet(high, own) }
     if (q !== this.quality) { this.quality = q; for (const f of this.fields.splice(0)) f.dispose(); this.sow(1); this.shine() }
   }
   dispose() { const audio = (this.g as any).audio; if (audio?.surface === this.underfoot) audio.surface = undefined; this.lamp?.remove(); this.terrain.uniforms.tShine.value?.dispose(); for (const f of this.fields) f.dispose(); this.plants.dispose(); this.ground.dispose(); this.terrain.dispose(); this.root.traverse((o: any) => { if (o.isMesh) o.geometry?.dispose() }) }
@@ -422,7 +424,7 @@ declare module '../game' {
   }
 }
 let live: World | undefined, opened: World | undefined, loose: Scenery | undefined; const waters: Water[] = [], fields: GrassField[] = [], eyes: Vector3[] = []; let ripples: Ripples | undefined
-const _v = new Vector3(), half = new WeakMap<Entity, number>()
+const _v = new Vector3(), _s = new Sphere(), half = new WeakMap<Entity, number>()
 
 export const worldPlugin: Plugin = {
   name: 'world', order: 0,
@@ -443,8 +445,8 @@ export const worldPlugin: Plugin = {
   frame(g, dt, alpha) {
     if (!live && !loose && !waters.length && !fields.length) return
     const sea = waters.find((w) => w.alive && w.wets); GLOBALS.gTide.value.set(sea?.level ?? 0, sea ? 0.1 + sea.look.waves * 0.3 : 0, 0, 0)
-    const cams = watch(g); press(g); live?.frame(eyes, alpha); (live ?? loose)?.plants.crowd.frame(cams, dt)
-    if (waters.length) { ripples ??= new Ripples(g); ripples.frame(waters, dt); for (const w of waters) w.frame(alpha, ripples) }
+    const open = waters.find((w) => w.alive && w.open && w.kind === 'ocean'); if (open) skyline(g, open.level); const cams = watch(g); press(g); live?.frame(eyes, alpha); (live ?? loose)?.plants.crowd.frame(cams, dt)
+    if (waters.length) { ripples ??= new Ripples(g); ripples.frame(waters, dt); const sees = (x: number, y: number, z: number, r: number) => { _s.center.set(x, y, z); _s.radius = r; return cams.some((_, i) => F[i].intersectsSphere(_s)) }; for (const w of waters) w.frame(alpha, ripples, sees) }
   },
   /** Grass is chosen plant by plant, so it waits until the cameras have moved for the last time. */
   draw(g) { if (!live?.fields.length && !fields.length) return; const cams = watch(g); trail(g.render.gpu)?.press(); if (live) for (const f of live.fields) f.frame(cams, F); for (const f of fields) f.frame(cams, F) },
@@ -452,6 +454,11 @@ export const worldPlugin: Plugin = {
   sceneEnd(g) { g.terrainHeight = undefined; live?.dispose(); loose?.plants.dispose(); for (const w of waters) w.remove(); for (const f of fields) f.dispose(); live = loose = opened = undefined; waters.length = fields.length = 0; ripples?.clear(); GLOBALS.gTide.value.y = 0; for (const p of GLOBALS.gPush.value) p.w = 0 },
 }
 
+/** An open sea goes on to the horizon, whatever the height it is seen from. Haze closes the world where the camera sees no further, so it has to stand back for that, and what lies on the sea must not end before it. */
+function skyline(g: Game, level: number) {
+  const { rigs } = g.render; for (const { three: c } of rigs) if (c.far === 1200) { c.far = 3000; c.updateProjectionMatrix() }
+  GLOBALS.gFogMix.value.y = rigs[0].three.far * 0.96 * (1 + Math.max(0, rigs[0].three.position.y - level) / 40)
+}
 /** The cameras of this picture, with where they stand (eyes) and what they see (F). */
 function watch(g: Game) {
   const r = g.render, cams = r.rigs.map((x) => x.three); eyes.length = 0
