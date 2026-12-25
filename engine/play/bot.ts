@@ -108,7 +108,7 @@ export class Bot {
   /** Answers whatever has the buttons just now: reads on, opens a lock, chooses something new each time, and leaves a menu it has seen often enough. False when nothing asks. */
   answer(): boolean {
     const { nav } = this.g.ui, l = nav.top as Layer & { solve?(): void } | undefined; if (!l || l.loose && !l.ears) return false; if (l.ears) l.ears(); else if (l.solve) l.solve() /* a code: whoever plays has read it */; else {
-      const key = (l.el.textContent ?? '').slice(0, 60), n = this.asked.get(key) ?? 0, items = [...l.el.querySelectorAll<HTMLButtonElement>('[data-f]')].filter((x) => !x.disabled && x.getAttribute('aria-disabled') !== 'true' && x.getClientRects().length); this.asked.set(key, n + 1)
+      const key = (l.el.textContent ?? '').slice(0, 60), n = this.asked.get(key) ?? 0, items = [...l.el.querySelectorAll<HTMLElement>('[data-f]')].filter((x) => !x.classList.contains('ui-off') && x.getClientRects().length); this.asked.set(key, n + 1)
       if (n < 3 && items.length) items[n % items.length].click(); else nav.press('back', { hand: nav.hand, id: 'keys' }); if (n > 12) items.at(-1)?.click()
     } return true
   }
