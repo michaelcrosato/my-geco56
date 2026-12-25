@@ -49,7 +49,7 @@ export class Poser implements Look {
   readonly clips: Repertoire; readonly body: Build; readonly pose: Pose; readonly join: Join; readonly springs = new Springs(); readonly limbs: Limbs
   /** Whoever has no such body, or no clips for it (four legs, toys, realistic creatures with nerves of their own), is drawn as before. */ private readonly old?: ShowToday
   private readonly was: Pose; private readonly hands: Hands; private readonly posture = new Posture(); private readonly under = new Float32Array(4)
-  /** The record at the moment that is drawn, and how many seconds that is before the end of its step. */ private readonly at = new Note([]); private late = 0; private phase = 0; private pace = 2; private v = 0; private way = 0; /** The speed by whose rows he goes, and whether he went on the last frame. */ private like = 0; private went_ = false
+  /** The record at the moment that is drawn, and how many seconds that is before the end of its step. */ private readonly at = new Note([]); private late = 0; private phase = 0; private pace = 2; private v = 0; private way = 0; /** The speed by whose rows he goes, now and by the end of the step before. */ private like = 0; private liked = 0
   /** Going or standing, his move, the work of his hands, and what is played over them. */ private readonly all = [0, 1, 2, 3, 4].map(() => new Source()); private n = 0; private readonly top: Source[] = []
   /** What drove each part on the last frame. */ private readonly last = REGIONS.map(() => ({ owner: null as unknown, since: 0, what: null as unknown, x: 0, rate: 0, goes: 0 }))
   private readonly ways = new Map<string, Legs>(); private readonly named: unknown[] = []
@@ -75,10 +75,12 @@ export class Poser implements Look {
   }
   count(dt: number) {
     if (this.old) { this.old.count(dt); return } const { c, from } = this; if (!c._ice) this.age += dt
-    const x = c.pos.x - from.x, y = c.pos.y - from.y, z = c.pos.z - from.z, flat = Math.sqrt(x * x + z * z); from.copy(c.pos); this.went = flat + Math.abs(y) > 1 ? 0 : c.cues.now.on === 'hold' && Math.abs(y) > flat ? y : flat; this.gone += this.went; this.rose = this.rise(c.cues.before, c.cues.now)
+    const x = c.pos.x - from.x, y = c.pos.y - from.y, z = c.pos.z - from.z, flat = Math.sqrt(x * x + z * z); from.copy(c.pos); this.went = flat + Math.abs(y) > 1 ? 0 : c.cues.now.on === 'hold' && Math.abs(y) > flat ? y : flat; this.gone += this.went; const { before, now } = c.cues; this.rose = this.rise(before, now); this.liked = this.gather(before, now)
   }
   /** Metres a second upwards with which the move of a record began. */
-  private rise(b: Cue, n: Cue) { return n.body.name !== b.body.name || n.body.t < b.body.t ? Math.max(1, n.vel.y) : this.rose }
+  private rise(b: Cue, n: Cue) { return begins(b, n) ? Math.max(1, n.vel.y) : this.rose }
+  /** The speed whose steps he takes: who gathers speed for a run runs from the first step on, with short steps, and who stops from a run does not tiptoe at the end of it. */
+  private gather(b: Cue, n: Cue) { const v = Math.sqrt(n.vel.x * n.vel.x + n.vel.z * n.vel.z), to = Math.max(v, n.asked), was = this.liked; return !b.going || !n.going ? to : was < to ? Math.min(to, was + 0.5) : Math.max(to, was - (n.asked > 0.3 ? 0.43 : 0.13)) }
   place(dt: number) {
     if (this.old) { this.old.place(dt); return } const { c } = this, P = c.pivot
     if (c.lifted > 9 || this.perch_) { const p = this.perch_ ??= new Perch(c, () => c.height, () => c.radius, () => c._reach), a = c.anim.actions.find((x) => !x.ending && x.upper < 0.5); p.update(dt, c.lifted > 9 && !c.skills.state && c.alive, a?.clip.name.replace(/^.*[/:]/, '')); c._ob.position.add(p.off); if (p.turn) c._ob.quaternion.multiply(_q.setFromAxisAngle(UP, p.turn)); if (!c.lifted && !p.off.lengthSq()) this.perch_ = undefined }
@@ -91,7 +93,7 @@ export class Poser implements Look {
     if (now.still && now.tick !== this.still) { this.still = now.tick; this.snap() }
     // Seconds of the game, not of the screen: in slow motion his joins and springs are slow too.
     const t = (now.tick + alpha) * STEP; if (this.drawn >= 0) dt = clamp(t - this.drawn, 0, 0.1); this.drawn = t; if (dt < 1e-6) { if (!this.join.fresh) return; dt = STEP }
-    const { c, pose: p, was, join, springs, limbs, body } = this, q = this.moment(before, now, alpha); this.gather(q, dt); this.find(before, now, q)
+    const { c, pose: p, was, join, springs, limbs, body } = this, q = this.moment(before, now, alpha); this.find(before, now, q)
     const turned = this.lay(p, q, 0), leapt = this.leaps(dt) | (turned ? this.all[0].mine : 0)
     if (leapt && !join.fresh) { this.lay(was, q, dt); for (let r = 0; r < 5; r++) if (leapt >> r & 1) { const s = this.top[r], l = this.last[r]; join.cut(ONE[r], p, was, dt, s.comes || l.goes || undefined) } } for (let r = 0; r < 5; r++) this.keep(r)
     join.apply(p, dt); p.stand(); c.pivot.updateWorldMatrix(true, false); c.pivot.matrixWorld.toArray(p.at)
@@ -122,12 +124,12 @@ export class Poser implements Look {
     q.tick = n.tick; q.still = n.still; q.on = n.on; q.going = n.going; q.steps = n.steps; between(q.pos, b.pos, n.pos, k); between(q.vel, b.vel, n.vel, k); between(q.push, b.push, n.push, k); q.yaw = b.yaw + angleTo(b.yaw, n.yaw) * k; q.turn = lerp(b.turn, n.turn, k); q.asked = lerp(b.asked, n.asked, k); q.tall = lerp(b.tall, n.tall, k)
     q.floor.host = n.floor.host; copy(q.floor.out, n.floor.out); between(q.floor.push, b.floor.push, n.floor.push, k); q.floor.grade = lerp(b.floor.grade, n.floor.grade, k); q.plays = n.plays; q.holds = n.holds; q.look = n.look
     const L = n.landing; if (L) { q.landing = q.end; q.end.t = L.t + late; q.end.y = L.y; q.end.speed = L.speed } else q.landing = null
+    // A leap begins with all of its speed: nothing of him is on the way from standing to that.
+    if (begins(b, n)) q.vel.y = n.vel.y; const like = this.gather(b, n); this.like = b.going && n.going ? lerp(this.liked, like, k) : like
     this.earlier(q.body, n.body); q.job = n.job && this.earlier(q.hands, n.job); const v = this.v = Math.sqrt(q.vel.x * q.vel.x + q.vel.z * q.vel.z); this.way = v > 0.2 ? wrapAngle(yawOf(q.vel.x, q.vel.z) - q.yaw) : 0
     // How fast his feet go round is told by the rules. Where they set the round anew it is worked out.
     const own = stepsAt(v, c.height), d = b.going && n.going ? (n.phase - b.phase + 1) % 1 * 120 : 0; this.pace = d > own * 0.5 && d < own * 2 ? d : own; q.phase = this.phase = (n.phase - late * this.pace / 2 + 1) % 1; return q
   }
-  /** Who gathers speed for a run runs from the first step on, with short steps, and who stops from a run does not tiptoe at the end of it. */
-  private gather(q: Cue, dt: number) { const to = Math.max(this.v, q.asked); this.like = !q.going || !this.went_ ? to : this.like < to ? Math.min(to, this.like + 30 * dt) : Math.max(to, this.like - (q.asked > 0.3 ? 26 : 8) * dt); this.went_ = q.going }
   private earlier(to: Showing, s: Showing) { show(to, s.name, s.move, Math.max(0, s.t - this.late), s.seconds, s.side); to.clip = s.clip; to.loop = s.loop; return to }
 
   // ---- what drives which part ----
@@ -213,13 +215,15 @@ export class Poser implements Look {
   /** Where a bone is by the record alone, without joins, springs and holds: the same on every machine, whoever draws him and how often. */
   plain(now: Cue, bone: string, out: Vector3): Vector3 {
     const { c } = this, i = this.old ? -1 : this.body.bones.findIndex((b) => b?.name === bone); if (i < 0) { const b = c.anim.bones[c.rig.index.get(bone) ?? -1]; return b ? b.getWorldPosition(out) : out.copy(c.pos) }
-    // Nothing that frames have left behind may count here: neither how fast he seemed to go nor whether he was seen walking or running.
-    const { was: p, like } = this; this.find(c.cues.before, now, this.moment(c.cues.before, now, 1)); const L = this.all[0].legs, gait = L?.gait ?? 0; if (L) L.gait = 0; this.like = Math.max(this.v, now.asked); this.lay(p, this.at, 0); this.like = like; if (L) L.gait = gait
+    // Nothing that frames have left behind may count here: not whether he was seen walking or running.
+    const p = this.was; this.find(c.cues.before, now, this.moment(c.cues.before, now, 1)); const L = this.all[0].legs, gait = L?.gait ?? 0; if (L) L.gait = 0; this.lay(p, this.at, 0); if (L) L.gait = gait
     p.stand(); return out.fromArray(p.P, i * 3).applyAxisAngle(UP, now.yaw).multiply(c.scale).add(_v.set(now.pos.x, now.pos.y, now.pos.z))
   }
 }
 /** The trunk as balls about its joints, and the limbs with their sides: how thick each is, in heights of the hips. */
 const AIMS = [B.spine, B.chest, B.head], TOES = [[B.toeL, 'footL'], [B.toeR, 'footR']] as const, BALLS = [[B.hips, 0.11], [B.middle, 0.1], [B.chest, 0.1]] as const, LIMBS = [[B.armL, 0.035, 1], [B.armR, 0.035, -1], [B.thighL, 0.075, 0.5], [B.thighR, 0.075, -0.5]] as const
+/** Has another move begun with this record, or the same one anew? */
+const begins = (b: Cue, n: Cue) => n.body.name !== b.body.name || n.body.t < b.body.t
 const between = (to: V3, a: V3, b: V3, k: number) => { to.x = a.x + (b.x - a.x) * k; to.y = a.y + (b.y - a.y) * k; to.z = a.z + (b.z - a.z) * k }
 const _v = new Vector3(), _w = new Vector3(), _q = new Quaternion(), _r = new Quaternion(), UP = new Vector3(0, 1, 0), AXES = { x: new Vector3(1, 0, 0), y: UP, z: new Vector3(0, 0, 1) }, ONE: readonly (readonly Region[])[] = REGIONS.map((r) => [r]), PART: Record<string, number> = { all: ALL, arms: ARM_L | ARM_R, legs: LEGS, head: HEAD }
 /** The ways to the camera of the eighteen nearest on this frame, nearest first, and up to where the last one gave everything, and a good deal. */

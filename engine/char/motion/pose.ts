@@ -143,16 +143,21 @@ export function bear(p: Pose, under: ArrayLike<number>) {
   const { q } = p; _s[0] = _a[0] = q[0]; _s[1] = _a[1] = q[1]; _s[2] = _a[2] = q[2]; _s[3] = _a[3] = q[3]; for (let j = 0; j < 4; j++) _c[j] = under[j]
   for (let i = 1; i < 4; i++) { mul(_a, 0, q, i, _a, 0); mul(_c, 0, q, i, _c, 0); blend(_a, 0, _c, 0, i / 3, _t, 0); from(_s, 0, _t, 0, q, i); _s.set(_t) }
 }
+/** The four pictures around a moment, and how much each counts: a curve through all of them, without a kink, so that a clip of 30 pictures a second goes evenly at 144 and in slow motion. */
+const four = new Int32Array(4), much = new Float64Array(4)
+function around(T: Table, x: number, w: number) {
+  const n = T.frames - 1, at = (x < 0 ? 0 : x > 1 ? 1 : x) * n, f = Math.min(n - 1, at | 0), u = at - f, v = u * u, c = v * u
+  four[0] = f > 0 ? f - 1 : T.loop ? n - 1 : 0; four[1] = f; four[2] = f + 1; four[3] = f + 2 <= n ? f + 2 : T.loop ? 1 : n; much[0] = (v - 0.5 * (c + u)) * w; much[1] = (1.5 * c - 2.5 * v + 1) * w; much[2] = (2 * v - 1.5 * c + 0.5 * u) * w; much[3] = 0.5 * (c - v) * w
+}
 /** Adds a share of a clip to the turns of some bones. x: how far through it, 0..1. The first one replaces what is there; norm() them after the last. */
 export function sample(T: Table, x: number, w: number, q: Float32Array, bones: readonly number[], first: boolean) {
-  const at = (x < 0 ? 0 : x > 1 ? 1 : x) * (T.frames - 1), f = Math.min(T.frames - 2, at | 0), u = (at - f) / 32767, v = 1 / 32767 - u, S = T.q, A = f * N * 4
+  around(T, x, w / 32767); const S = T.q, A = four[0] * N * 4, B_ = four[1] * N * 4, C = four[2] * N * 4, D = four[3] * N * 4, a = much[0], b = much[1], c = much[2], d = much[3]
   for (let k = 0; k < bones.length; k++) {
-    const o = bones[k] * 4, a = A + o, b = a + N * 4; let X = S[a] * v + S[b] * u, Y = S[a + 1] * v + S[b + 1] * u, Z = S[a + 2] * v + S[b + 2] * u, W = S[a + 3] * v + S[b + 3] * u; const s = first || q[o] * X + q[o + 1] * Y + q[o + 2] * Z + q[o + 3] * W >= 0 ? w : -w
-    X *= s; Y *= s; Z *= s; W *= s; if (first) { q[o] = X; q[o + 1] = Y; q[o + 2] = Z; q[o + 3] = W } else { q[o] += X; q[o + 1] += Y; q[o + 2] += Z; q[o + 3] += W }
+    const o = bones[k] * 4, i = A + o, j = B_ + o, l = C + o, m = D + o, X = S[i] * a + S[j] * b + S[l] * c + S[m] * d, Y = S[i + 1] * a + S[j + 1] * b + S[l + 1] * c + S[m + 1] * d, Z = S[i + 2] * a + S[j + 2] * b + S[l + 2] * c + S[m + 2] * d, W = S[i + 3] * a + S[j + 3] * b + S[l + 3] * c + S[m + 3] * d
+    if (first) { q[o] = X; q[o + 1] = Y; q[o + 2] = Z; q[o + 3] = W } else { const s = q[o] * X + q[o + 1] * Y + q[o + 2] * Z + q[o + 3] * W < 0 ? -1 : 1; q[o] += X * s; q[o + 1] += Y * s; q[o + 2] += Z * s; q[o + 3] += W * s }
   }
 }
 /** The same for the place of the hips. w: the share, times what a number of the table is worth on this body (Build.unit). */
 export function sampleHip(T: Table, x: number, w: number, hip: V3, first: boolean) {
-  const at = (x < 0 ? 0 : x > 1 ? 1 : x) * (T.frames - 1), f = Math.min(T.frames - 2, at | 0), u = (at - f) * w, v = w - u, H = T.hip, a = f * 3, X = H[a] * v + H[a + 3] * u, Y = H[a + 1] * v + H[a + 4] * u, Z = H[a + 2] * v + H[a + 5] * u
-  if (first) { hip.x = X; hip.y = Y; hip.z = Z } else { hip.x += X; hip.y += Y; hip.z += Z }
+  around(T, x, w); if (first) hip.x = hip.y = hip.z = 0; for (let k = 0; k < 4; k++) { const f = four[k] * 3, m = much[k]; hip.x += T.hip[f] * m; hip.y += T.hip[f + 1] * m; hip.z += T.hip[f + 2] * m }
 }
