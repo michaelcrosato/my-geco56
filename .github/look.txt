@@ -1,1 +1,1 @@
-3: switches for all shaders, softer shadows for less
+4: the same, put together properly
