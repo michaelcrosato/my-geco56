@@ -36,6 +36,12 @@ Geco is a 3D game engine whose users are AI agents, almost always Claude Opus. A
 - Compute, storage buffers and indirect draws are fine where `g.render.gpu.card.kind === 'webgpu'`; without them the same thing must still be drawn, plainer.
 - In play a shader is translated in the background and its thing appears when it is there: whatever may show up later in a scene should be in it from the start. `g.render.info.late` names those that were not.
 
+## The page and how it starts
+- One file, in the order in which it is needed (`tools/build.mjs`, `tools/page.mjs`): head · `#geco` with the loading screen · its program · list of assets · code · fonts, models, pictures · sounds · `page/end.html`. Small scripts in between tell `__gecoLoad.got(bytes)` how much is here. The engine runs while the rest is still arriving, and a game begins before its sounds have come: get a part with `await g.assets.bytes(kind, name)`, never by looking for its element. For the tools (`hold`) everything is there first.
+- The first page is a program of its own (`engine/core/first.ts` and `first.css`, words in `words.ts`): it runs in browsers in which the engine does not, so nothing of the engine may be imported there. `Board` (`board.ts`) shows steps, words and percent on whatever has `data-load`, there and between two scenes. While a scene is built the page stands still: what has to move then must be an animation of `transform` or `opacity` that the browser had drawn once before.
+- Whoever wants something in the head uses `Head` (`add`, `meta`, `first`): the later of two tags of one name takes the place of the earlier. What a game says in `game({ … })` is known to the build from `readConfig(entry)` in `tools/config.mjs`, which runs its files with stand-ins for all they import; `plain(value)` gives what can be written down.
+- `tools/parts.mjs` knows why each asset is packed and what nobody ever used: commands leave a list of it in `.cache/used`. A new method of `g` goes into `engine/needs/physics.json`: under `air` if it never makes anything solid.
+
 ## Style
 Compact, readable TypeScript in the style of the existing files: 2 spaces, no semicolons, single quotes, short names, comments only where the code cannot say it. No dead code, no TODOs, no placeholder features. Public JSDoc in plain words.
 Do not commit; the integrator commits.
