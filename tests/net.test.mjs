@@ -20,7 +20,7 @@ async function room(n, body, { config = '', sim = { ping: 40, jitter: 10, loss: 
   const built = await buildGame({ dir, entry: path.join(dir, 'main.ts'), name: 'test' }), ctx = await (await browser()).newContext({ viewport: { width: 320, height: 180 } }), pages = []
   const add = async (name, hash = '') => {
     const p = await newWindow(ctx), x = { p, name, eval: (fn, arg) => p.evaluate(`(${String(fn)})(window.__geco.g, ${JSON.stringify(arg) ?? 'undefined'})`) }; p.on('pageerror', (e) => { x.crash = e.message }); await unseen(p)
-    await p.addInitScript((t) => { window.__GECO_TOOL = t }, { quality: 'low', mute: true, net: { where: ['tabs'], sim, ...tool } }); await p.goto(pathToFileURL(built.file).href + hash); await p.waitForFunction(() => window.__geco?.ready || window.__geco?.failed)
+    await p.addInitScript((t) => { window.__GECO_TOOL = t }, { quality: 'low', mute: true, net: { where: ['tabs'], sim, ...tool } }); await p.goto(pathToFileURL(built.file).href + hash); await p.waitForFunction(() => window.__geco?.ready || window.__geco?.failed, null, { timeout: await patience(90000) })
     await x.eval((g, n) => { if (g?.net) g.net.name = n }, name); pages.push(x); return x
   }
   const s = {

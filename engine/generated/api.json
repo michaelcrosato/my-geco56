@@ -2280,6 +2280,11 @@
      "doc": "Widens the view for a moment."
     },
     {
+     "name": "rival",
+     "sig": "rival: Entity",
+     "doc": ""
+    },
+    {
      "name": "roll",
      "sig": "roll: number",
      "doc": "Radians the view leans to one side."
