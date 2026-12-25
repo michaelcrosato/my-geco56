@@ -599,7 +599,7 @@ fn metAlong(at: vec3f, dir: vec3f, flat: vec3f, half: f32, free: f32) -> Met {
     let all = vec2f(textureDimensions(sceneColor)); let p = root + way * u; let f0 = mix(k0, k1, u) - 1.0 / textureSampleLevel(sceneColor, soft, clamp(p, vec2f(0.5), size - 0.51) / all, 0).a;
     let f1 = mix(k0, k1, u + one) - 1.0 / textureSampleLevel(sceneColor, soft, clamp(p + way * one, vec2f(0.5), size - 0.51) / all, 0).a; let on = f0 / max(f0 - f1, 1e-9); if (abs(on) < 2.0) { u += on * one; }
   }
-  let q = u / b.w; met.run = till * q / max((1.0 - u) * k0 + select(q, 0.0, away), 1e-6); let p = root + way * min(select(u, look, look >= 0.0), end); let x = clamp(p.x, 1.0, size.x - 1.0); met.sure *= exp(-abs(p.x - x) * 5.0 / size.x); met.at = vec2f(x, p.y) + 0.25; met.step = way * one; return met;
+  let q = u / b.w; met.run = till * q / max((1.0 - u) * k0 + select(q, 0.0, away), 1e-6); let p = root + way * min(select(u, look, look >= 0.0), end); let x = clamp(p.x, 1.0, size.x - 1.0); let off = (p.x - x) / aside.x; met.sure *= max(1.0 - off * off, 0.0); met.at = vec2f(x, p.y) + 0.25; met.step = way * one; return met;
 }
 /// Who has moved since the last picture (render/moved.ts) and holds this place, or stands in the way of a ray from it: a number, the nearest first; -1 if nobody.
 fn whoMoved(at: vec3f, dir: vec3f) -> i32 {
