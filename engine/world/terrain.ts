@@ -203,5 +203,3 @@ fn terrainAt(q: vec2f, s: f32) -> vec3f {
   return vec3f(gridX(q.x), h, gridX(q.y));
 }
 `)
-/** While modules move to WebGPU: the old name, for those whose shaders are not translated yet. The last of them takes this away. */
-export const GRID_GLSL = ''
