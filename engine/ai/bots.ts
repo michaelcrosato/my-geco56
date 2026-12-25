@@ -12,6 +12,7 @@ import type { Trip } from './legs'
 import type { Telegraph } from '../fx/decals'
 import { heft, jumpOf, radiusOf, runOf } from './body'
 import { brawl } from './brawler'
+import { Creep } from './sneak'
 
 export interface AutopilotOptions {
   /** Close enough, in metres. Default 0.7. */
@@ -20,6 +21,8 @@ export interface AutopilotOptions {
   timeout?: number
   /** goTo: beats whoever attacks on the way before it goes on. */
   fight?: boolean
+  /** goTo: creeps there past guards. It takes a dark way, crouches, and waits while somebody looks. */
+  sneak?: boolean
 }
 export type BotKind = 'fighter' | 'shooter' | 'collector' | 'runner' | 'brawler' | 'follower'
 export interface BotOptions {
@@ -115,8 +118,10 @@ export class Autopilot {
   /** Walks to a place or a thing, around obstacles, up stairs, jumping where it must. Fails with the reason when it cannot. */
   goTo(to: Place, o: AutopilotOptions = {}): Promise<void> {
     check(o, 'AutopilotOptions', 'autopilot.goTo'); const use = to instanceof Entity ? (this.g as any)._usable?.find((u: any) => u.e === to) : undefined, near = o.near ?? (use ? Math.min(1.5, (use.o.r ?? 2.2) * 0.7) /* near enough to use it: it may lie on a table */ : 0.7), name = to instanceof Entity ? to.label : `(${toVec(to, new Vector3(), (x, z) => this.g.groundAt(x, z)).toArray().map((n) => +n.toFixed(1)).join(', ')})`; let trip: Trip | null = null, tries = 0, wait = 0, best = Infinity
+    const creep = o.sneak ? new Creep(this, to, near) : null
     return this.begin((dt) => {
       const e = this.e, t = this.task!; if (!e.alive) return t.done(false, 'the character died on the way')
+      if (creep) { const r = creep.tick(dt); if (r) { t.done(r === 'there', 'there is no way to it'); if (r === 'there' && this.has('crouch')) this.hold(['crouch']); /* it stays low */ return } this.see(dt); return }
       if (this.dodge()) { this.dodged = true; return } if (o.fight) { const foe = this.nuisance(); if (foe) { this.fight(foe, dt); this.dodged = true; return } } if (this.dodged) { this.dodged = false; this.hold([]); this.player.input.set({ dir: { x: 0, z: 0 } }); trip = null }
       if (this.driving(e, to)) { if (e.dist(to, !!e.flies) <= Math.max(near, e.flies ? 14 : 2.5) + (to instanceof Entity ? (to as any).half?.length?.() ?? 0 : 0)) t.done(true); return }
       const d = Math.hypot(toVec(to, _v, (x, z) => this.g.groundAt(x, z)).x - e.pos.x, _v.z - e.pos.z); if (d <= near && Math.abs(_v.y - e.pos.y) < 2.2 && !(use && walled(this.g, e, to as Entity))) return t.done(true)
@@ -154,7 +159,7 @@ export class Autopilot {
   }
   /** Turns the view along the way, as a person would. */
   private see(dt: number) { this.turnT -= dt; if (this.g.inputs.usesLook) this.turnTo(undefined, 0.06, dt) }
-  private hold(list: string[]) { if (list.join() !== this.hands.join()) { this.hands = list; this.player.input.set({ hold: list }) } }
+  /** @internal */ hold(list: string[]) { if (list.join() !== this.hands.join()) { this.hands = list; this.player.input.set({ hold: list }) } }
   private tap(a: string) { this.player.input.set({ press: [a] }) }
   /** Cars and boats: steers with the wheel. */
   private driving(e: any, to: Place): boolean {

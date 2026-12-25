@@ -81,6 +81,7 @@ import { inputPlugin } from './input/input'
 import { skyPlugin } from './world/sky'
 import { worldPlugin } from './world/world'
 import { levelPlugin } from './world/level'
+import { litPlugin } from './world/lit'
 import { Character, characterPlugin } from './char/character'
 import { Creature, creaturePlugin } from './char/creature'
 import { Hero, heroPlugin } from './char/hero'
@@ -92,6 +93,7 @@ import { floorPlugin } from './kit/floor'
 import { perilPlugin } from './kit/perils'
 import { shooterPlugin } from './kit/shooter'
 import { dreadPlugin } from './kit/dread'
+import { eyePlugin } from './kit/eye'
 import { papersPlugin } from './kit/papers'
 import { hidePlugin } from './kit/hide'
 import { devicesPlugin } from './kit/devices'
@@ -115,4 +117,4 @@ import { devPlugin } from './ui/dev'
 
 callsStay(Entity, Prop, Character, Creature, Hero, Vehicle, CameraRig)
 // Install order. Each plugin's own order decides when its step and frame hooks run. Attract mode comes first, because it hears of every key and finger before anybody else.
-builtinPlugins(attractPlugin, townPlugin, pulsePlugin, physicsPlugin, renderPlugin, batchPlugin, materialsPlugin, propsPlugin, sculptPlugin, inputPlugin, skyPlugin, worldPlugin, levelPlugin, characterPlugin, creaturePlugin, heroPlugin, aiPlugin, combatPlugin, fallsPlugin, gripPlugin, floorPlugin, perilPlugin, shooterPlugin, dreadPlugin, hidePlugin, devicesPlugin, papersPlugin, vehiclePlugin, flightPlugin, racingPlugin, defensePlugin, gridPlugin, storyPlugin, matchPlugin, battlePlugin, rhythmPlugin, fxPlugin, audioPlugin, uiPlugin, netPlugin, replayPlugin, devPlugin)
+builtinPlugins(attractPlugin, townPlugin, pulsePlugin, physicsPlugin, renderPlugin, batchPlugin, materialsPlugin, propsPlugin, sculptPlugin, inputPlugin, skyPlugin, worldPlugin, levelPlugin, litPlugin, characterPlugin, creaturePlugin, heroPlugin, aiPlugin, combatPlugin, fallsPlugin, gripPlugin, floorPlugin, perilPlugin, shooterPlugin, dreadPlugin, hidePlugin, devicesPlugin, papersPlugin, vehiclePlugin, flightPlugin, racingPlugin, defensePlugin, gridPlugin, storyPlugin, matchPlugin, battlePlugin, rhythmPlugin, fxPlugin, audioPlugin, uiPlugin, eyePlugin, netPlugin, replayPlugin, devPlugin)

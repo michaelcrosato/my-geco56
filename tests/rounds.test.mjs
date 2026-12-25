@@ -17,6 +17,10 @@ game({ title: 'Rounds', controls: { move: true, pointer: true, confirm: true, ca
     const h = g.hide({ at: l.at(1, 3) }); g.paper({ at: l.at(3, 3), title: 'A', text: 'Hello ' + g.time }); g.pickup({ shape: 'battery', pos: l.at(3, 2) }); g.pickup({ shape: 'medkit', pos: l.at(2, 3) }); g.pickup({ shape: 'coin', pos: l.at(3, 1) })
     g.character('real_mannequin', { pos: l.at(6, 2) }).statue(); g.replay.keep(3); g.dread(0.5, 'cold'); g.after(0.3, () => { hero.hurt(20); g._usable.find((u: any) => u.e === h.entity).o.run(hero, h.entity) }); g.after(0.9, () => { void g.replay({ of: hero, seconds: 0.5 }) })
   },
+  watch(g: any) {
+    g.plane({ size: 40 }); g.sky({ time: 'night' }); g.light({ pos: [0, 4, 5] }); g.character('toy_rogue_hooded', { pos: [0, 5], control: true, hp: 100 }); g.hide({ at: [6, 6], rot: 3 }); g.hud.eye()
+    for (const x of [-4, 0, 4]) g.guard(g.character('toy_guard', { pos: [x, 0], hp: 40, tag: 'enemy' }), { cone: true, patrol: [[x, 0], [x, 6]] }); g.after(0.6, () => g.ai.brains[0].sleep(9)); g.after(0.9, () => g.alarm.raise([0, 5], g.player.entity))
+  },
   board(g: any) {
     const board = g.board({ size: [24, 16], paths: [ROAD], plots: 7 }); g.state.gold = 900; const b = g.builder({ kinds: { archer: {}, cannon: {}, frost: {} } }), s = g.siege({ waves: ['14 grunt', '6 slime', '4 brute'] }); ['archer', 'cannon', 'frost'].forEach((k, i) => b.build(board.plots[i + 2], k, undefined, true))
     const r = s.ride(), a = s.giant({ waves: [] }), t = s.train({ every: 0 }); s.storm({ waves: [] }); g.after(0.3, () => s.call()); g.after(1, () => { a.now(); t.now(); r.take(b.built[0]) })
@@ -35,7 +39,7 @@ game({ title: 'Rounds', controls: { move: true, pointer: true, confirm: true, ca
 test('six rounds of every kit leave as much behind as one: nothing', async () => {
   const s = await play(KITS, { tool: { scene: 'ward' } })
   const round = (name) => s.eval(async (g, name) => { g.over = false; g.go(name, {}, 0); await __geco.run(1.7); const m = g.render.info; let nodes = 0; g.scene.traverse(() => nodes++); return { geometries: m.shapes, textures: m.pictures, entities: g.entities.length, nodes, bodies: g.physics.world.bodies.len(), lamps: g.render.lamps.length, page: document.querySelectorAll('*').length } }, name)
-  const most = (a) => Object.fromEntries(Object.keys(a[0]).map((k) => [k, Math.max(...a.map((x) => x[k]))])), names = ['ward', 'board', 'track', 'ring', 'arena', 'yard'], bad = []
+  const most = (a) => Object.fromEntries(Object.keys(a[0]).map((k) => [k, Math.max(...a.map((x) => x[k]))])), names = ['ward', 'watch', 'board', 'track', 'ring', 'arena', 'yard'], bad = []
   for (const name of names) { const r = []; for (let i = 0; i < 7; i++) r.push(await round(name)); const first = most(r.slice(1, 4)), last = most(r.slice(4)); for (const k in last) if (last[k] > first[k] + (k === 'nodes' || k === 'entities' || k === 'page' ? 6 : 0)) bad.push(`${name}: ${k} ${r.map((x) => x[k]).join(' ')}`) }
   assert.deepEqual(bad, []); assert.deepEqual(await s.errors(), []); await s.close()
 })

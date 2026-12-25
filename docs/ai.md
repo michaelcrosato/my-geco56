@@ -31,7 +31,7 @@ g.brain(orc, { kind: 'melee', damage: 12, attacks: ['cone', 'charge', { kind: 'r
 **Events** on the entity: `alert` (calm, suspicious, alert, lost) · `see` `lose` `hear` · `windup` ({ seconds, name, at, r }) then `attack` · `crash` `mend` `greet` `scared` `phase` `summon` `broken` (an attack was called off). **Now**: `e.brain.target`, `.sees`, `.dist`, `.level`, `.state`.
 **Noise**: running, shots and `g.noise(place, 15, hero)` are heard; walls muffle; `crouch` is nearly silent.
 
-**Stealth**: `{ kind: 'guard', patrol: [[-8, -7], [8, -7]], sight: 10, notice: 1.2, cone: true, signs: true }`.
+**Stealth**: `g.guard(e, { patrol: [[-8, -7], [8, -7]] })` sees by light and shares an alarm; `light: 'seek' | 'flee' | 'freeze'` on any mind: docs stealth.
 **In the look horror** whoever has no gun comes in its turn, with calm between: `hunts: false` or `relentless: true` ends that (docs horror).
 
 ## A boss
