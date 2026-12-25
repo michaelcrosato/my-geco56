@@ -14,6 +14,7 @@ import { Streaks, type Streak } from './shots'
 import { Character } from '../char/character'
 import { installStatus, leave, type Leaves } from './status'
 import { openAt } from '../ai/body'
+import { sourceOf, t } from '../ui/lines'
 export { Power, type AfflictOptions, type ModOptions, type PowerOptions, type StatusName } from './status'
 
 // ---- melee ----
@@ -301,7 +302,7 @@ declare module '../game' {
 function aside(w: any, u: Usable, d: number) {
   let b = (u.e.data.$bulk ?? bulks.get(u.e)) as [number, number] | undefined; if (!b) { const x = new Box3().setFromObject(u.e._true()), s = x.isEmpty() ? new Vector3() : x.getSize(new Vector3()); bulks.set(u.e, b = u.e.actor ? [(u.e as any).height * 0.6, 0.4] : x.isEmpty() ? [0, 0.2] : [(x.min.y + x.max.y) / 2 - u.e.pos.y, Math.max(0.05, Math.min(1.2, Math.max(s.y, Math.min(s.x, s.z)) / 2))]) }
   const eye = w.eyes as Vector3, to = _to.copy(u.e.pos).setY(u.e.pos.y + b[0]).sub(eye), far = Math.max(0.2, to.length()), a = Math.acos(clamp(to.dot(w.aim) / far, -1, 1))
-  return Math.max(0, a - Math.atan(b[1] / far) - 0.12) * 2.4 + a * 0.3 + d * 0.5 + (/^(read|note|look at)\b/i.test(u.o.label ?? '') ? 0.2 : 0)
+  return Math.max(0, a - Math.atan(b[1] / far) - 0.12) * 2.4 + a * 0.3 + d * 0.5 + (/^(read|note|look at)\b/i.test(sourceOf(u.o.label ?? '')) ? 0.2 : 0)
 }
 const bulks = new WeakMap<Entity, [number, number]>(), _to = new Vector3()
 /** How far somebody stands from a thing they could use: from its middle, or from the side of something big. */
@@ -400,7 +401,7 @@ export const combatPlugin: Plugin = {
       e.data.pickup = true; if (!float) glint(g, e, 0.12)
       const take = (w: any) => { if (kit) { kit.give(g, w, o.amount ?? kit.amount); w.player?.hud?.toast(kit.say, { icon: kit.icon, kind: 'good' }) } if (o.sfx !== false) g.sfx?.(o.sfx ?? (o.shape === 'coin' || !o.shape && !o.model ? 'coin' : float ? 'pickup' : 'pickup_key'), { at: w }); if (o.fx !== false && (float || o.fx)) g.fx?.(o.fx ?? 'pickup', e.pos, { color: color ?? SHAPE_COLOR[o.shape ?? 'coin'], sfx: false }); o.get?.(w, e); e.emit('taken', w); if (o.respawn) { away = o.respawn; e.visible = false } else e.remove(); }
       // What lies in the dark is also taken by hand, from as far as one reaches.
-      if (!float && g.inputs.index.has('interact') && by === 'player') g.use(e, { label: 'Take', r: 2, when: (w) => e.visible && (!kit || kit.wants(g, w)), run: take })
+      if (!float && g.inputs.index.has('interact') && by === 'player') g.use(e, { label: t`Take` /* button: a thing that lies there, max 14 */, r: 2, when: (w) => e.visible && (!kit || kit.wants(g, w)), run: take })
       const from = o.toss === undefined ? null : toVec(o.toss, new Vector3(), (x, z) => g.groundAt(x, z), 'g.pickup toss'), T = from ? 0.38 + Math.min(0.3, from.distanceTo(e.pos) * 0.07) : 0, land = e.pos.clone(); let up = 0; if (from) { from.y += 0.6; e.pos.copy(from); e._snap() }
       const live = (dt: number) => {
         if (!g.entities.includes(e)) return
@@ -468,9 +469,9 @@ export const combatPlugin: Plugin = {
     // Which thing would the button use? The nearest one in front.
     for (const p of g.players) {
       const w: any = p.entity; if (!w?.alive) continue; let best: Usable | undefined, bs = Infinity; const seated = !!w.rider /* the wheel is theirs, so the car is what they steer */ || w.parent?.rider === w
-      if (w.hiding) { if (p.data.$use !== OUT_OF) { p.data.$use = OUT_OF; g.emit('usable', p, { entity: w.hiding, label: 'Get out', action: 'interact', hiding: true }) } continue }
+      if (w.hiding) { if (p.data.$use !== OUT_OF) { p.data.$use = OUT_OF; g.emit('usable', p, { entity: w.hiding, label: t`Get out` /* button: of a locker, from under a bed, max 14 */, action: 'interact', hiding: true }) } continue }
       for (const u of usable) { if (u.done || !u.e.alive || seated && !u.o.riding || (u.o.when && !u.o.when(w))) continue; const d = gapTo(w, u.e); if (d > (u.o.r ?? 2.2) || Math.abs(u.e.pos.y - w.pos.y) > 2.4 || walled(g, w, u.e)) continue; const s = (p.input.view === 'first' ? aside(w, u, d) - (p.data.$use === u ? 0.08 : 0) : d - (w.forward.dot(w.dirTo(u.e)) > 0.2 ? 1 : 0) - (u.o.prefer ?? (u.e.actor ? 1 : 0))) - (p.data.$want === u.e ? 9 : 0); if (s < bs) { bs = s; best = u } }
-      const was = p.data.$use as Usable | undefined; if (best !== was) { p.data.$use = best; g.emit('usable', p, best ? { entity: best.e, label: best.o.label ?? 'Use', action: best.o.action ?? 'interact', hold: best.o.hold, got: best.o.hold ? () => ringOf(best, p) : undefined } : null) }
+      const was = p.data.$use as Usable | undefined; if (best !== was) { p.data.$use = best; g.emit('usable', p, best ? { entity: best.e, label: best.o.label ?? t`Use` /* button: something in the world, max 14 */, action: best.o.action ?? 'interact', hold: best.o.hold, got: best.o.hold ? () => ringOf(best, p) : undefined } : null) }
       if (!best) continue; const a = best.o.action ?? 'interact'; p.input._own = true; if (p.data.$let) { if (p.input.down(a)) p.data.$let = g.time; if (g.time - p.data.$let < 0.3) { p.input._own = false; continue } p.data.$let = 0 } const lacks = best.o.needs?.(w); if (lacks) { if (p.input.pressed(a, 0.15)) refuse(g, p, best.e, lacks); p.input._own = false; continue } const go = best.o.hold ? ring(g, p, best, a, best.o.hold, dt) : p.input.pressed(a, 0.15); p.input._own = false
       if (go) { if (best.o.once) best.done = true; w.face?.(best.e); if (!w.busy && w.can?.('interact')) w.play('interact', { upper: 0.9, speed: 1.5 }); g.sfx?.('use', { at: best.e }); if (w instanceof Character) (w as any).reach(best.e, /door|gate|open|push/i.test(`${best.o.label ?? ''} ${best.e.name ?? ''}`) ? 'push' : 'take'); best.o.run(w, best.e); best.e.emit('interact', w) }
     }

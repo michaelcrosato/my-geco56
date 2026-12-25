@@ -5,6 +5,7 @@ import { Entity } from '../../core/entity'
 import { check, fail, pickNamed } from '../../core/errors'
 import { clamp, type Tint } from '../../core/math'
 import { Vehicle } from '../vehicle'
+import { t } from '../../ui/lines'
 
 export type ArmsKind = 'pulse' | 'cannon' | 'beam' | 'rocket' | 'missile' | 'bomb'
 export interface ArmsOptions {
@@ -51,12 +52,12 @@ export interface ArmsOptions {
 }
 type Full = Required<Omit<ArmsOptions, 'model' | 'hit' | 'barrels' | 'name'>> & ArmsOptions
 const ARMS: Record<ArmsKind, Omit<Full, 'kind'>> = {
-  pulse: { name: 'Pulse', damage: 9, rate: 7, speed: 460, range: 480, spread: 0.003, blast: 0, ammo: Infinity, refill: 0, heat: 0, charge: 0, lock: 0, homing: 0, assist: 0.05, color: '#4fd0ff', r: 0.13, sfx: 'laser' },
-  cannon: { name: 'Cannon', damage: 5, rate: 15, speed: 560, range: 440, spread: 0.007, blast: 0, ammo: Infinity, refill: 0, heat: 0.019, charge: 0, lock: 0, homing: 0, assist: 0.05, color: '#ffc26a', r: 0.07, sfx: 'smg' },
-  beam: { name: 'Beam', damage: 45, rate: 0.8, speed: 0, range: 900, spread: 0, blast: 0, ammo: Infinity, refill: 0, heat: 0, charge: 0.6, lock: 0, homing: 0, assist: 0.03, color: '#c58bff', r: 0.3, sfx: 'laser_big' },
-  rocket: { name: 'Rockets', damage: 34, rate: 3, speed: 210, range: 500, spread: 0.012, blast: 9, ammo: 16, refill: 3, heat: 0, charge: 0, lock: 0, homing: 0, assist: 0.05, color: '#ffa04a', r: 0.2, sfx: 'rocket' },
-  missile: { name: 'Missiles', damage: 55, rate: 2.5, speed: 150, range: 650, spread: 0, blast: 7, ammo: 4, refill: 7, heat: 0, charge: 0, lock: 1, homing: 1.9, assist: 0, color: '#ffb070', r: 0.2, sfx: 'rocket' },
-  bomb: { name: 'Bombs', damage: 120, rate: 1.5, speed: 1, range: 900, spread: 0, blast: 16, ammo: 4, refill: 9, heat: 0, charge: 0, lock: 0, homing: 0, assist: 0, color: '#ff8a3a', r: 0.35, sfx: 'whoosh' },
+  pulse: { name: t`Pulse` /* a weapon of a ship or a plane, max 12 */, damage: 9, rate: 7, speed: 460, range: 480, spread: 0.003, blast: 0, ammo: Infinity, refill: 0, heat: 0, charge: 0, lock: 0, homing: 0, assist: 0.05, color: '#4fd0ff', r: 0.13, sfx: 'laser' },
+  cannon: { name: t`Cannon` /* a weapon of a ship or a plane, max 12 */, damage: 5, rate: 15, speed: 560, range: 440, spread: 0.007, blast: 0, ammo: Infinity, refill: 0, heat: 0.019, charge: 0, lock: 0, homing: 0, assist: 0.05, color: '#ffc26a', r: 0.07, sfx: 'smg' },
+  beam: { name: t`Beam` /* a weapon of a ship or a plane, max 12 */, damage: 45, rate: 0.8, speed: 0, range: 900, spread: 0, blast: 0, ammo: Infinity, refill: 0, heat: 0, charge: 0.6, lock: 0, homing: 0, assist: 0.03, color: '#c58bff', r: 0.3, sfx: 'laser_big' },
+  rocket: { name: t`Rockets` /* a weapon of a ship or a plane, max 12 */, damage: 34, rate: 3, speed: 210, range: 500, spread: 0.012, blast: 9, ammo: 16, refill: 3, heat: 0, charge: 0, lock: 0, homing: 0, assist: 0.05, color: '#ffa04a', r: 0.2, sfx: 'rocket' },
+  missile: { name: t`Missiles` /* a weapon of a ship or a plane, max 12 */, damage: 55, rate: 2.5, speed: 150, range: 650, spread: 0, blast: 7, ammo: 4, refill: 7, heat: 0, charge: 0, lock: 1, homing: 1.9, assist: 0, color: '#ffb070', r: 0.2, sfx: 'rocket' },
+  bomb: { name: t`Bombs` /* a weapon of a ship or a plane, max 12 */, damage: 120, rate: 1.5, speed: 1, range: 900, spread: 0, blast: 16, ammo: 4, refill: 9, heat: 0, charge: 0, lock: 0, homing: 0, assist: 0, color: '#ff8a3a', r: 0.35, sfx: 'whoosh' },
 }
 const _a = new Vector3(), _b = new Vector3(), _d = new Vector3(), UP = new Vector3(0, 1, 0)
 

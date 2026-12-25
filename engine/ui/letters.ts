@@ -1,5 +1,6 @@
 // Big lettering for titles: breaks a title into lines as a logo designer would, fits it to the space, and stacks layers of the same letters
-// (outline, depth, fill, shine) so every theme can paint its own style with plain CSS.
+// (outline, depth, fill, shine) so every theme can paint its own style with plain CSS. Words whose letters join, or are built of parts, stay whole.
+import { capitals } from './lines'
 export interface LetterOptions {
   /** Stacked copies of the text, back to front. */ layers: number
   /** Font as CSS writes it, with a size of 100px: "800 100px 'Outfit'". */ font: string
@@ -12,9 +13,10 @@ export interface LetterOptions {
   /** Turns each letter a little, in degrees. */ jitter?: number
   upper?: boolean
   /** Sizes are multiples of this many pixels, for pixel fonts. */ snap?: number
-  align?: 'center' | 'left'
+  /** left: where a line begins, which is on the right for Arabic and Hebrew. */ align?: 'center' | 'left'
 }
 const SMALL = new Set(['of', 'the', 'and', 'a', 'an', 'to', 'in', 'on', 'for', 'vs', '&', 'at', 'by', 'or', 'de', 'la', 'le', 'du', 'der', 'die', 'das', 'und', 'von'])
+const small = (w: Word) => SMALL.has(w.text.toLowerCase())
 let ctx: CanvasRenderingContext2D | null = null
 const widths = new Map<string, number>()
 function width(font: string, s: string) {
@@ -22,18 +24,28 @@ function width(font: string, s: string) {
   if (w === undefined) { ctx ??= document.createElement('canvas').getContext('2d')!; ctx.font = font; w = ctx.measureText(s).width / 100; widths.set(k, w) }
   return w
 }
+/** A letter that cannot stand alone: anything but Latin, Greek, Cyrillic and the characters of China, Japan and Korea. */ const WHOLE = /[^\P{L}\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u
+/** As tall as they are wide, from below the line to above the capitals. */ const SQUARE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u
+/** Written without spaces between words. */ const DENSE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u, FROM_RIGHT = /[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}]/u
+const cut = (s: string, granularity: 'word' | 'grapheme') => Intl.Segmenter ? [...new Intl.Segmenter(undefined, { granularity }).segment(s)].map((x) => x.segment) : [...s]
+/** A word, and whether a space stands before it. */ interface Word { text: string; gap: boolean }
+/** Where a text may be broken: at its spaces, or between words that have none. Punctuation stays with the word before it. */
+function wordsOf(text: string): Word[] {
+  const out: Word[] = []; for (const w of text.trim().split(/\s+/)) if (!DENSE.test(w)) out.push({ text: w, gap: true }); else cut(w, 'word').forEach((s, i) => { if (i && !/[\p{L}\p{N}]/u.test(s)) out[out.length - 1].text += s; else out.push({ text: s, gap: !i }) }); return out
+}
 interface Glyph { c: string; x: number; w: number; size: number }
 interface Line { glyphs: Glyph[]; w: number }
-function setLine(words: string[], o: LetterOptions): Line {
-  const glyphs: Glyph[] = [], track = o.track ?? 0, gap = Math.max(0.27, width(o.font, ' ') * 0.95); let x = 0
+function setLine(words: Word[], o: LetterOptions): Line {
+  const glyphs: Glyph[] = [], gap = Math.max(0.27, width(o.font, ' ') * 0.95); let x = 0
   words.forEach((word, n) => {
-    const size = o.small && words.length > 1 && SMALL.has(word.toLowerCase()) ? 0.56 : 1, text = [...word]
-    if (n) x += gap + track
+    const size = o.small && words.length > 1 && small(word) ? 0.56 : 1, whole = WHOLE.test(word.text), text = whole ? [word.text] : cut(word.text, 'grapheme'), track = whole || DENSE.test(word.text) ? 0 : o.track ?? 0
+    if (n && word.gap) x += gap + track
     text.forEach((c, i) => {
       if (i) x += (width(o.font, text[i - 1] + c) - width(o.font, text[i - 1]) - width(o.font, c)) * size
       const w = width(o.font, c) * size; glyphs.push({ c, x, w, size }); x += w + (i < text.length - 1 ? track : 0)
     })
   })
+  if (words.some((w) => FROM_RIGHT.test(w.text))) for (const g of glyphs) g.x = x - g.x - g.w
   return { glyphs, w: Math.max(0.1, x) }
 }
 /** Every way to split n words into k lines. */
@@ -41,16 +53,16 @@ function* splits(n: number, k: number, from = 0): Generator<number[]> { if (k ==
 
 /** Builds the lettering at the largest size that fits. Returns the element, its size, and the type size of its largest line. */
 export function lettering(text: string, maxW: number, maxH: number, o: LetterOptions) {
-  const words = (o.upper ? text.toUpperCase() : text).trim().split(/\s+/).slice(0, 14), lead = o.lead ?? 0.95, fill = o.lines !== 'even'
+  text = text.replace(/[\u2060\u2066-\u2069]/g, ''); const said = o.upper ? capitals(text) : text, words = wordsOf(said).slice(0, 14), lead = Math.max(o.lead ?? 0.95, WHOLE.test(said) ? 1.25 : SQUARE.test(said) ? 1.14 : /\p{M}/u.test(said.normalize('NFD')) ? 1.08 : 0) /* marks above and below need room */, fill = o.lines !== 'even'
   let best: { lines: Line[]; sizes: number[]; score: number; h: number } | null = null
-  for (let k = 1; k <= Math.min(words.length, o.rows ?? 3); k++) for (const cut of splits(words.length, k)) {
-    const lines = cut.map((end, i) => setLine(words.slice(i ? cut[i - 1] : 0, end), o)), longest = Math.max(...lines.map((l) => l.w)), base = maxW / longest
+  for (let k = 1; k <= Math.min(words.length, o.rows ?? 3); k++) for (const ends of splits(words.length, k)) {
+    const lines = ends.map((end, i) => setLine(words.slice(i ? ends[i - 1] : 0, end), o)), longest = Math.max(...lines.map((l) => l.w)), base = maxW / longest
     // Short lines may grow until they are as wide as the longest one, within reason.
     let sizes = lines.map((l) => fill ? Math.min(maxW / l.w, base * 1.75) : base)
-    const last = lines[k - 1].glyphs.some((q) => /[gjpqyQ,]/.test(q.c)) ? 0.16 : 0, tall = sizes.reduce((s, v) => s + v * lead, 0) + (o.arc ?? 0) * sizes[0] + last * sizes[k - 1], shrink = Math.min(1, maxH / tall); sizes = sizes.map((s) => { const v = s * shrink; return o.snap ? Math.max(o.snap, Math.floor(v / o.snap) * o.snap) : v })
+    const last = lines[k - 1].glyphs.some((q) => /[gjpqyQ,ç]/.test(q.c) || WHOLE.test(q.c) || SQUARE.test(q.c)) ? 0.16 : 0, tall = sizes.reduce((s, v) => s + v * lead, 0) + (o.arc ?? 0) * sizes[0] + last * sizes[k - 1], shrink = Math.min(1, maxH / tall); sizes = sizes.map((s) => { const v = s * shrink; return o.snap ? Math.max(o.snap, Math.floor(v / o.snap) * o.snap) : v })
     // Prefer big letters, even lines and fewer of them; never leave a short joining word alone on a line.
     const least = Math.min(...sizes), widest = Math.max(...lines.map((l, i) => l.w * sizes[i])), even = lines.reduce((s, l, i) => s + l.w * sizes[i] / widest, 0) / k
-    const lonely = cut.some((end, i) => end - (i ? cut[i - 1] : 0) === 1 && SMALL.has(words[end - 1].toLowerCase())) || (k > 1 && cut.slice(0, -1).some((end) => SMALL.has(words[end - 1].toLowerCase()) && !o.small)) ? 0.7 : 1
+    const lonely = ends.some((end, i) => end - (i ? ends[i - 1] : 0) === 1 && small(words[end - 1])) || (k > 1 && ends.slice(0, -1).some((end) => small(words[end - 1]) && !o.small)) ? 0.7 : 1
     const score = Math.sqrt(least * Math.max(...sizes)) * (0.55 + 0.45 * even) * lonely * (1 - 0.04 * (k - 1))
     if (!best || score > best.score) best = { lines, sizes, score, h: tall * shrink }
   }
@@ -72,4 +84,4 @@ export function lettering(text: string, maxW: number, maxH: number, o: LetterOpt
   return { el, w, h, size: Math.max(...sizes), lines: lines.length }
 }
 /** Splits "Hollowmere: The Last Lamplighter" into a main title and a second line. */
-export function splitTitle(t: string): [string, string] { const m = /^(.{2,}?)\s*(?::|\s[–—-])\s+(.{2,})$/.exec(t); return m ? [m[1], m[2]] : [t, ''] }
+export function splitTitle(t: string): [string, string] { const m = /^(.{2,}?)(?:\s*:\s+|\s*：\s*|\s+[–—-]\s+)(.{2,})$/.exec(t); return m ? [m[1], m[2]] : [t, ''] }

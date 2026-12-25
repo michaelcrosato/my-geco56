@@ -28,7 +28,7 @@ export const GRAVE_CSS = /* css */`
 .ui-grave .ui-bar{opacity:.78}
 .ui-grave .ui-mark{color:var(--bone);font-weight:500;font-size:12t}
 .ui-grave .ui-mark .ui-dot{width:32u;height:32u;font-size:16u;background:rgba(5,5,5,.42);color:var(--bone);box-shadow:inset 0 0 0 1px var(--bone2)}
-.ui-grave .ui-mark .ui-ptr{inset:-9u}.ui-grave .ui-mark .ui-ptr::after{border-width:5u;border-left-width:7u;border-left-color:var(--bone);border-right:0;margin-top:-5u;opacity:.8}
+.ui-grave .ui-mark .ui-ptr{inset:-9u}/*world*/.ui-grave .ui-mark .ui-ptr::after{border-width:5u;border-left-width:7u;border-left-color:var(--bone);border-right:0;margin-top:-5u;opacity:.8}/*page*/
 .ui-grave .ui-toast{font-size:14.5t;font-weight:500;padding:6u 14u 6u 10u;border-radius:0;box-shadow:none}.ui-grave .ui-toast .ui-ic{font-size:16u}
 .ui-grave .ui-sub{background:rgba(4,4,4,.36);color:#ddd4c2;font-weight:500;font-size:18t;padding:5u 13u;border-radius:0}.ui-grave .ui-sub b{color:#bfa98a;font-weight:600}
 .ui-grave .ui-phone .ui-sub{font-size:16px}
@@ -38,7 +38,7 @@ export const GRAVE_CSS = /* css */`
 .ui-prompt .ui-ring{position:relative;display:inline-flex}.ui-prompt .ui-ring::after{content:'';position:absolute;inset:-5u;border-radius:50%;background:conic-gradient(var(--g-hot) calc(var(--k,0)*360deg),rgba(255,255,255,.2) 0);-webkit-mask-image:radial-gradient(closest-side,transparent calc(100% - 3.5u),#000 calc(100% - 3u));mask-image:radial-gradient(closest-side,transparent calc(100% - 3.5u),#000 calc(100% - 3u))}
 .ui-prompt.ui-holds{gap:13u;padding-left:13u}.ui-prompt .ui-hw{opacity:.75}.ui-grave .ui-prompt .ui-ring::after{background:conic-gradient(#e9dfc9 calc(var(--k,0)*360deg),rgba(207,198,180,.2) 0)}
 .ui-caps{position:absolute;pointer-events:none;width:max-content}
-.ui-caps i{display:inline-block;font:500 14t/1.2 var(--g-font);letter-spacing:.03em;color:var(--bone,#e8e4da);text-shadow:0 0 4u #000,0 1u 2u #000,0 0 14u #000}.ui-caps[data-at=left] i::before{content:'\\2039\\a0'}.ui-caps[data-at=right] i::after{content:'\\a0\\203a'}
+.ui-caps i{display:inline-block;font:500 14t/1.2 var(--g-font);letter-spacing:.03em;color:var(--bone,#e8e4da);text-shadow:0 0 4u #000,0 1u 2u #000,0 0 14u #000}/* the arrow points into the world, whichever way one writes *//*world*/.ui-caps i{direction:ltr}/*page*/.ui-caps span{unicode-bidi:plaintext}.ui-caps[data-at=left] i::before{content:'\\2039\\a0'}.ui-caps[data-at=right] i::after{content:'\\a0\\203a'}
 .ui-phone .ui-caps i{font-size:15px}.ui-phone .ui-prompt,.ui-phone .ui-hint,.ui-grave .ui-phone .ui-hint,.ui-grave .ui-phone .ui-prompt{font-size:15.5px}
 /* the end, by its mood */
 .ui-end.ui-slow{align-items:center;justify-content:flex-end;padding:0 8vw calc(max(var(--g-bottom),11%) + 1.6vh)}.ui-end.ui-slow>.ui-hints{z-index:2;animation:ui-fade 1.2s ease-out 3.6s both}.ui-end.ui-slow .ui-res{width:min(84vw,900u);max-height:84%;gap:16u}

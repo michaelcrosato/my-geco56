@@ -5,6 +5,7 @@ import { Writer, base64, hex, toBytes, toText, unbase64, unhex } from './codec'
 import { Keys, random, sha256 } from './crypto'
 import { Line, type Sim, type Wires } from './link'
 import { Meeting, newCode, roomKey, type Board, type Place } from './signal'
+import { t, texts } from '../ui/lines'
 
 export interface Member {
   id: string; pub: string; name: string
@@ -19,7 +20,7 @@ export interface RoomSetup { where: Place[]; ice: RTCIceServer[]; sim?: Sim; max
 export interface RoomEvents {
   /** Something to show has changed. */ change(): void
   /** Bytes from a member; the first byte is above 0. */ data(from: string, d: Uint8Array, sure: boolean): void
-  /** Host only: why nobody can come in now, or ''. */ closed(m: Member): string
+  /** Host only: nobody can come in now. */ closed(m: Member): boolean
   /** Host only: someone came in, or came back. */ joined(m: Member, hello: any): void
   /** Host only: someone left, or has not been heard for a while. */ left(m: Member): void
   /** Someone else leads now: old was the host before. */ led(old: string): void
@@ -27,12 +28,15 @@ export interface RoomEvents {
   /** The end: this device is out of the room. */ over(why: string): void
 }
 /** Milliseconds of silence after which someone counts as gone, normally and while they build a scene. */
+/** The same on all machines: everybody reads it in their own language. */ const NOBODY = texts([/* somebody in an online game who has given no name */ 'Guest'])
 const CALM = 6000, HOST_CALM = 2500, BUSY = 30000
 const clean = (s: any, n = 16) => String(s ?? '').replace(/[<>&"'`\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e]/g, '').trim().slice(0, n)
 
 /** Values of a guest, if they are few enough. */
 const brought = (d: any): Record<string, any>[] | undefined => Array.isArray(d) && d.length <= 4 && JSON.stringify(d).length < 8000 ? d.map((x) => x && typeof x === 'object' ? x : {}) : undefined
 
+/** Why somebody was not let in: the room says it in a word, and the machine that hears it in the language of whoever sits there. */
+const refusal = ({ no, code, max }: { no: string; code: string; max: number }) => no === 'version' ? t`This is another version of the game than the one in room ${code}. Everyone must open the same file or the same link.` : no === 'full' ? t.n(max, { one: 'Room {code} is full: {count} can play.', other: 'Room {code} is full: {count} can play.' }, { code }) : t`The game in room ${code} has started, and lets nobody in until it is over.`
 export class Room {
   readonly me: Member
   code = ''; host = ''
@@ -68,13 +72,13 @@ export class Room {
     const t0 = performance.now(); let found = 0
     while (this.status === 'connecting') {
       await nap(60); const now = performance.now(); if (!found && this.greeted) found = now
-      if (!found && now - t0 > 11000) return this.close(`Nobody has opened a room called ${code}. Check the letters. The person who opened it must keep the game open.`)
-      if (found && now - found > 22000) return this.close('The room is there, but your two networks do not let you connect. Try another network, such as a phone hotspot.')
+      if (!found && now - t0 > 11000) return this.close(t`Nobody has opened a room called ${code}. Check the letters. The person who opened it must keep the game open.`)
+      if (found && now - found > 22000) return this.close(t`The room is there, but your two networks do not let you connect. Try another network, such as a phone hotspot.`)
     }
   }
   private enter(code: string) { this.code = code; this.secret = roomKey(this.game, code); this.open() }
   private open() { this.meeting ??= new Meeting(this.secret.key, this.secret.topic, this.me.id, this.o.where, (from, b, board) => this.note(from, b, board)) }
-  private async reached() { const t0 = performance.now(); while (!this.meeting?.ready) { if (this.status === 'closed') return; if (performance.now() - t0 > 12000) return this.close('No way to the other players. Check that this device is online; some school and office networks block games.'); await nap(40) } }
+  private async reached() { const t0 = performance.now(); while (!this.meeting?.ready) { if (this.status === 'closed') return; if (performance.now() - t0 > 12000) return this.close(t`No way to the other players. Check that this device is online; some school and office networks block games.`); await nap(40) } }
   private shout(m: any, to = '', board?: Board) { this.meeting?.send(to, mark(0, toBytes(JSON.stringify(m))), board) }
   /** Knocks at every board that is up, again every one and a half seconds. */
   private knock(now: number) { for (const b of this.meeting?.boards ?? []) if (b.ready && now - (this.knocked.get(b) ?? -1e9) > 1500) { this.knocked.set(b, now); this.shout({ k: 'join', pub: this.me.pub, lost: this.lostAt > 0 }, '', b) } }
@@ -131,13 +135,13 @@ export class Room {
     else if (m.t === 'lost') { const h = this.lines.get(this.host); if (this.leads) this.share(); else if (m.host === this.host) { if (this.lostAt || !h || performance.now() - h.heard > HOST_CALM) this.agreed.add(l.peer); else l.sure(json({ t: 'heard' })) } }
     else if (m.t === 'heard') this.denied = performance.now()
     else if (m.t === 'room') { if (m.term > this.term || m.term === this.term && l.peer === this.host) this.follow(m); else if (this.leads) this.share() }
-    else if (m.t === 'no') this.close(m.why)
+    else if (m.t === 'no') this.close(refusal(m))
     else if (m.t === 'bye') { if (l.peer === this.host && !this.leads) this.handover(m.next); else if (this.leads && who) { this.members = this.members.filter((x) => x !== who); this.on.left(who); this.share() } l.close(); this.lines.delete(l.peer) }
     else if (this.leads && m.t === 'hello') {
-      const known = this.member(l.peer), seats = Math.max(1, Math.min(4, m.me.seats | 0)), n: Member = { id: l.peer, pub: l.pub, name: clean(m.me.name) || 'Guest', seats, ready: !!m.me.ready, pad: !!m.me.pad || undefined, data: brought(m.me.data) }
+      const known = this.member(l.peer), seats = Math.max(1, Math.min(4, m.me.seats | 0)), n: Member = { id: l.peer, pub: l.pub, name: clean(m.me.name) || NOBODY[0], seats, ready: !!m.me.ready, pad: !!m.me.pad || undefined, data: brought(m.me.data) }
       const taken = this.here.filter((x) => x.id !== l.peer).reduce((k, x) => k + (x.pad && !this.facts.pads ? 0 : x.seats), 0)
-      const why = m.version !== this.o.version ? `This is another version of the game than the one in room ${this.code}. Everyone must open the same file or the same link.` : taken + seats > this.o.max ? `Room ${this.code} is full: ${this.o.max} can play.` : this.on.closed(n)
-      if (why) { l.sure(json({ t: 'no', why })); return }
+      const no = m.version !== this.o.version ? 'version' : taken + seats > this.o.max ? 'full' : this.on.closed(n) ? 'begun' : ''
+      if (no) { l.sure(json({ t: 'no', no, code: this.code, max: this.o.max })); return }
       if (known) Object.assign(known, n, { away: undefined }); else this.members.push(n)
       this.share(); this.on.joined(this.member(l.peer)!, m)
     } else if (this.leads && who && m.t === 'me') { if (m.name !== undefined) who.name = clean(m.name) || who.name; if (m.seats) who.seats = Math.max(1, Math.min(4, m.seats | 0)); if (m.ready !== undefined) who.ready = !!m.ready; if (m.data) who.data = brought(m.data); this.share() }
@@ -179,7 +183,7 @@ export class Room {
     }
     if (!this.lostAt) { this.lostAt = now; this.status = 'lost'; h?.drop(); this.open(); this.on.change() }
     this.knock(now); const waited = now - this.lostAt
-    const next = this.members.find((m) => m.id !== this.host && !m.away && !m.pad && !this.skipped.has(m.id)); if (!next || this.me.pad) { if (waited > 40000) this.close('The connection to the room is lost.'); return }
+    const next = this.members.find((m) => m.id !== this.host && !m.away && !m.pad && !this.skipped.has(m.id)); if (!next || this.me.pad) { if (waited > 40000) this.close(t`The connection to the room is lost.`); return }
     if (next.id === this.me.id) {
       const others = this.here.filter((m) => m.id !== this.me.id && m.id !== this.host && !m.pad && now - (this.lines.get(m.id)?.heard ?? -1e9) < HOST_CALM)
       if (now - this.denied > 2500 && (others.length ? waited > 400 && others.every((m) => this.agreed.has(m.id)) : waited > 6000)) this.lead()

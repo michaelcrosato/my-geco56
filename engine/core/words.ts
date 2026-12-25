@@ -1,3 +1,5 @@
+import { texts } from './tongue'
+
 /** Other words for the loading screen and for what stands between two scenes. */
 export interface LoadingWordOptions {
   /** While the file comes in. Default 'Reading the file'. */
@@ -39,14 +41,14 @@ export interface LoadingWordOptions {
   /** Told on a second try with smaller pictures. */
   lean?: string
 }
-export const WORDS: Required<LoadingWordOptions> = {
-  read: 'Reading the file', mb: '{done} of {all} MB', unpack: 'Unpacking', build: 'Building', light: 'Light and shaders',
+export const WORDS: Required<LoadingWordOptions> = texts({ /* on the loading screen */
+  read: 'Reading the file', mb: '{done} of {all} MB' /* how much of the file is here */, unpack: 'Unpacking' /* on the loading screen: what is being done now */, build: 'Building' /* on the loading screen: what is being done now */, light: 'Light and shaders',
   world: 'Growing the land', level: 'Building the rooms', town: 'Building the houses', track: 'Laying the track',
-  slow: 'The connection is slow. About {seconds} seconds to go.', still: 'Nothing is coming in at the moment. Is there still a connection?',
-  failed: 'This game could not start', again: 'Try again', detail: 'What went wrong',
+  slow: 'The connection is slow. About {seconds} s to go.', still: 'Nothing is coming in at the moment. Is there still a connection?',
+  failed: 'This game could not start', again: 'Try again' /* button */, detail: 'What went wrong',
   no3d: 'This browser cannot draw 3D pictures, or they are switched off. Open the game in an up-to-date Chrome, Edge, Firefox or Safari, and switch on hardware acceleration in its settings.',
   memory: 'There is not enough memory for it. Close other tabs and programs, then try again.',
   broken: 'Part of the file did not arrive. Load the page again, or download the file once more.',
   old: 'This browser is too old for it. Update the browser, or open the game in another one.',
   lean: 'The last start stopped halfway. This one makes do with smaller pictures.',
-}
+})

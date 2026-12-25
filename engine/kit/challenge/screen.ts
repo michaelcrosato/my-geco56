@@ -6,16 +6,28 @@ import type { ChallengeInfo, ChallengeVerb } from './table'
 import { clamp } from '../../core/math'
 import { units } from '../../ui/style'
 import { div, esc } from '../../ui/ui'
+import { styles } from '../../ui/mirror'
+import { clock, num, percent, say, shown, t, texts } from '../../ui/lines'
 
 /** What the screens say. menu.words can change all of it, the verbs as do_drift. */
-const SAYS = {
-  challenges: 'Challenges', allofthem: 'All challenges', moments: 'Moments', short: 'Short', medium_: 'Medium', long: 'Long', cleared: 'Cleared!', missed: 'Missed!', timeup: 'Time is up!', close: 'So close!', welldone: 'Well done!', seconds: 'seconds', ofway: 'of the way', percentway: 'percent of the way', done: 'done', time: 'Time',
-}
+const SAYS = texts({
+  challenges: 'Challenges', // little games of a few seconds or minutes
+  allofthem: 'All challenges', moments: 'Moments', // a heading: those of a few seconds
+  short: 'Short', // a heading: short ones
+  medium_: 'Medium', // a heading: those of medium length
+  long: 'Long', // a heading: long ones
+  cleared: 'Cleared!', missed: 'Missed!', timeup: 'Time is up!', close: 'So close!', welldone: 'Well done!', // at the end, large
+  seconds: 'seconds', // what is counted, behind a number
+  ofway: '{far} of the way', // how far somebody got: 64% of the way
+  percentway: 'percent of the way', // what is counted, behind a number
+  done: 'done', // behind a number: 2 of 3 done
+  time: 'Time',
+})
 /** The verbs as a cue: read at a glance, a moment before one has to do it. */
-const CUES: Record<ChallengeVerb, string> = {
+const CUES: Record<ChallengeVerb, string> = texts({ /* one word that says what to do now, very large, max 12 */
   aim: 'Aim!', balance: 'Balance!', block: 'Block!', build: 'Build!', catch: 'Catch!', climb: 'Climb!', collect: 'Collect!', defeat: 'Fight!', defend: 'Defend!', destroy: 'Destroy!', dodge: 'Dodge!', drift: 'Drift!', escape: 'Escape!', find: 'Find it!', fly: 'Fly!',
   hide: 'Hide!', hit: 'Hit!', jump: 'Jump!', land: 'Land!', park: 'Park!', race: 'Race!', reach: 'Get there!', score: 'Score!', shoot: 'Shoot!', sneak: 'Sneak!', solve: 'Solve it!', steer: 'Steer!', stop: 'Stop!', survive: 'Survive!', throw: 'Throw!',
-}
+})
 export const WORDS: Record<string, string> = { ...SAYS, ...Object.fromEntries(Object.entries(CUES).map(([k, v]) => [`do_${k}`, v])) }
 
 const CSS = /* css */`
@@ -55,28 +67,31 @@ const CSS = /* css */`
 @keyframes ui-fill{from{width:0}}
 `
 /** 3, 41.5 or 1,200. */
-export const plain = (n: number) => (Math.floor(n * 10 + 1e-6) / 10).toLocaleString('en')
+export const plain = (n: number) => num(Math.floor(n * 10 + 1e-6) / 10)
 /** How much time there is: 10 s, 2:30. */
-export const span = (s: number) => s < 60 ? `${s} s` : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
+export const span = (s: number) => s < 60 ? t`${s} s` /* seconds */ : clock(s)
+
+interface Far { n: string; pre: string; rest: string }
+export const inOne = (f: Far) => [f.pre, f.n, f.rest].filter(Boolean).join(' ')
 
 export class ChallengeScreen {
   private cued?: { el: HTMLElement; undo: () => void; at: number }; private last = ''; /** Whoever tries again has just read it. */ quick = false; private bar?: { box: HTMLElement; time: HTMLElement; n?: HTMLElement; fuse: HTMLElement; glow: HTMLElement; whole: number; count: string; late: boolean; waits?: boolean }
   constructor(readonly g: Game) { if (g.config.challenges?.length) this.style() }
   /** A word of these screens, in the game's own language if it gave one. */
-  word(k: string) { return this.g.ui.shell.o.words?.[k] ?? WORDS[k] }
+  word(k: string) { const own = this.g.ui.shell.o.words?.[k]; return own === undefined ? say(WORDS[k]) : shown(own) }
   /** What somebody does, as a name: Drift. */
   verb(c: ChallengeInfo) { return this.word(`do_${c.verb}`).replace(/\s*[!！¡]/g, '') }
   /** What the score counts, as 52in1 writes it beside the number. */
-  label(c: ChallengeInfo) { return c.label || this.word(c.kind === 'hold' ? 'seconds' : c.to !== undefined ? 'percentway' : 'done') }
-  /** The score as one reads it: "2 / 3 corners", "64% of the way", "43 coins". Nothing where there is only one thing to do. The number comes alone, to be written large. */
-  far(c: ChallengeInfo, score: number, target = c.target): { n: string; rest: string } | undefined {
-    if (c.to !== undefined) return { n: `${Math.floor(score)}%`, rest: this.word('ofway') }; if (c.kind === 'most') return { n: plain(score), rest: this.label(c) }
-    return target === 1 && !c.label ? undefined : { n: plain(score), rest: `/ ${plain(target)} ${this.label(c)}` }
+  label(c: ChallengeInfo) { return c.label ? shown(c.label) : this.word(c.kind === 'hold' ? 'seconds' : c.to !== undefined ? 'percentway' : 'done') }
+  /** The score as one reads it: "2 / 3 corners", "64% of the way", "43 coins". Nothing where there is only one thing to do. The number comes alone, to be written large, and before and behind it what a language puts there. */
+  far(c: ChallengeInfo, score: number, target = c.target): Far | undefined {
+    if (c.to !== undefined) { const [a, b] = this.word('ofway').split('{far}'); return { n: percent(Math.floor(score) / 100), pre: b === undefined ? '' : a.trim(), rest: (b ?? a).trim() } } if (c.kind === 'most') return { n: plain(score), pre: '', rest: this.label(c) }
+    return target === 1 && !c.label ? undefined : { n: plain(score), pre: '', rest: `/ ${plain(target)} ${this.label(c)}` }
   }
-  private style() { const s = document.createElement('style'); s.id = 'geco-challenge'; s.textContent = units(CSS).replace(/\n+/g, '\n'); document.head.appendChild(s) }
+  private style() { styles('geco-challenge', units(CSS).replace(/\n+/g, '\n')) }
 
   /** @internal In one line, for scripts: 2 / 3 corners in 8.1 of 10 s. */
-  told(c: Challenge) { const f = this.far(c.o, c.score, c.target); return `${f ? `${f.n} ${f.rest}` : c.cleared ? 'done' : 'not done'} in ${plain(c.time)} of ${c.seconds} s` }
+  told(c: Challenge) { const f = this.far(c.o, c.score, c.target); return `${f ? inOne(f) : c.cleared ? 'done' : 'not done'} in ${plain(c.time)} of ${c.seconds} s` }
 
   // ---- the cue ----
   /** Large over whatever is there: it stays while the scene behind it is built, so that nobody waits and then reads. */
@@ -101,9 +116,9 @@ export class ChallengeScreen {
     const b = this.bar; if (!b) return; const { ui } = this.g, { o } = c, whole = Math.ceil(c.left - 1e-4), k = clamp(c.left / c.seconds), late = c.state === 'run' && whole <= (o.size === 'moment' ? 3 : 10)
     if (b.waits !== (c.state === 'ready')) { b.waits = c.state === 'ready'; b.box.classList.toggle('ui-wait', b.waits); b.fuse.classList.toggle('ui-wait', b.waits) } // the cue leads to them
     if (c.state !== 'over') {
-      const [bar, spark] = b.fuse.children as unknown as HTMLElement[]; bar.style.transform = `scaleX(${k.toFixed(4)})`; spark.style.transform = `translateX(${(k * ui.w).toFixed(1)}px)`
+      const [bar, spark] = b.fuse.children as unknown as HTMLElement[]; bar.style.transform = `scaleX(${k.toFixed(4)})`; spark.style.transform = `translateX(${(t.rtl ? -k : k) * ui.w}px)`
       if (whole !== b.whole) {
-        b.time.textContent = whole >= 60 && c.seconds > 60 ? span(whole) : String(whole)
+        b.time.textContent = whole >= 60 && c.seconds > 60 ? span(whole) : num(whole)
         // A moment ticks from its first second on, a longer one towards its end.
         if (c.state === 'run' && whole > 0 && (o.size === 'moment' || late)) { ui.sound('tick', { pitch: late ? 1.5 : 1, volume: late ? 1 : 0.5 }); if (late) { b.glow.animate?.([{ opacity: 0.5 }, { opacity: 0 }], { duration: 780, easing: 'ease-out' }); b.time.animate?.([{ transform: 'scale(1.5)' }, { transform: 'none' }], { duration: 360, easing: 'ease-out' }); this.shake(0.25, 0.07) } } b.whole = whole
       }
@@ -123,6 +138,6 @@ export class ChallengeScreen {
   result(c: Challenge, chips: { name: string; value: string; fresh?: boolean }[], record = false): HTMLElement {
     const { ui } = this.g, S = ui.shell, { o } = c, most = o.kind === 'most', all = most ? Math.max(c.target * 1.25, c.score) : c.target, far = this.far(o, c.score, c.target)
     const stats = chips.map((x) => `<div class="ui-stat ui-best ${x.fresh ? 'ui-fresh' : ''}"><b>${esc(x.value)}</b><span>${esc(x.name)}</span><i>${x.fresh ? `${ui.icon('star')}${esc(S.word('record'))}` : ''}</i></div>`).join('')
-    return div('ui-far', `${far ? `<div class="ui-far-n"><b>${esc(far.n)}</b>${esc(far.rest)}</div><div class="ui-far-bar" style="--c:var(--g-${c.cleared ? 'good' : 'hot'})"><i style="--k:${clamp(c.score / all).toFixed(3)}"></i>${most ? `<u style="--k:${(c.target / all).toFixed(3)}"><b>${esc(plain(c.target))}</b></u>` : ''}</div>` : ''}${record ? `<span class="ui-far-new">${ui.icon('star')}${esc(S.word('record'))}</span>` : ''}${stats ? `<div class="ui-stats">${stats}</div>` : ''}`)
+    return div('ui-far', `${far ? `<div class="ui-far-n">${esc(far.pre)}<b>${esc(far.n)}</b>${esc(far.rest)}</div><div class="ui-far-bar" style="--c:var(--g-${c.cleared ? 'good' : 'hot'})"><i style="--k:${clamp(c.score / all).toFixed(3)}"></i>${most ? `<u style="--k:${(c.target / all).toFixed(3)}"><b>${esc(plain(c.target))}</b></u>` : ''}</div>` : ''}${record ? `<span class="ui-far-new">${ui.icon('star')}${esc(S.word('record'))}</span>` : ''}${stats ? `<div class="ui-stats">${stats}</div>` : ''}`)
   }
 }

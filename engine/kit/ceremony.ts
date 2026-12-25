@@ -10,9 +10,11 @@ import { Furniture, scrap } from '../world/track/furniture'
 import { landmark, type LandmarkKind } from '../world/track/landmarks'
 import { STYLES } from '../world/track/style'
 import { figure, lives, type Figure } from './figure'
-import { esc, ordinal, styled } from './race/hud'
+import { inPlace, styled } from './race/hud'
 import { mount, type RacerOptions, type Standing } from './race/race'
 import { Vehicle } from './vehicle'
+import { esc } from '../ui/ui'
+import { shown as inWords, t as text } from '../ui/lines'
 
 /** Somebody who takes part in a ceremony. What a cup gives fits as it is. */
 export interface HonourOptions {
@@ -71,7 +73,7 @@ interface Guest { e: Entity; s: HonourOptions; x: number; y: number; z: number; 
 function podium(g: Game, p: Params) {
   // One picture, whatever the game showed before.
   styled(); if (g.render.rigs.length > 1) g.render.split(1); for (const q of g.players) q.view = 0
-  const list = (p.standings ?? []).map((s, i) => ({ ...s, place: s.place ?? i + 1 })) as (HonourOptions & Partial<Standing> & { place: number })[], F = new Furniture(g, { ...STYLES.asphalt, trim: TRIM }), rng = new Rng('podium'); g.scene.add(F.root); g.onEnd(() => scrap(F.root)); const name = p.name ?? 'Final'
+  const list = (p.standings ?? []).map((s, i) => ({ ...s, place: s.place ?? i + 1 })) as (HonourOptions & Partial<Standing> & { place: number })[], F = new Furniture(g, { ...STYLES.asphalt, trim: TRIM }), rng = new Rng('podium'); g.scene.add(F.root); g.onEnd(() => scrap(F.root)); const name = inWords(p.name ?? text`Final`) /* the last of several rounds */
   let land: { clear(at: [number, number], r: number): unknown } | undefined; if (typeof p.around === 'function') guard('g.ceremony around', () => (p.around as (g: Game) => void)(g)); else land = g.world({ biome: 'meadow', size: 150, seed: 4, time: 'golden', paths: false, landmarks: false, flat: [{ at: [0, 0], r: 26 }], ...p.around } as WorldOptions); const base = g.groundAt(0, 0)
 
   // ---- who is there ----
@@ -119,9 +121,9 @@ function podium(g: Game, p: Params) {
     t += dt; if (t > 0.8 && t < total && g.players.some((q) => !q.bot && [...g.inputs.index.keys()].some((n) => q.input.pressed(n)))) t = Math.max(t, total) // seen enough
     const n = Math.min(first, Math.floor((t - 0.4) / EACH)); while (shown < n) {
       const i = first - ++shown, q = top[i], at = q.s.place!; q.e._ob.visible = true; q.e.pos.y = q.y + (q.v ? 1.3 : 2.6); q.e._snap(); if (q.v) { q.v.vel.y = -3 } else void g.tween(q.e.pos, { y: q.y }, 0.38, { ease: 'in' }).then(() => { g.fx('land', [q.x, q.y, 0], { scale: 1.3 }) }); g.after(0.4, () => glad(q, i ? 'cheer' : 'dance'))
-      g.camera.look([q.x * 1.22 - 1.5 * k, q.y + 1.45 * k + 0.1, 6.3 * k + 0.6], [q.x, q.y + 0.62 * k + (q.v ? 0 : 0.35), 0], 46); say(`${at}${ordinal(at)}${q.s.points === undefined ? '' : ` · ${q.s.points} points`}`, q.s.name); g.sfx(i ? 'applause' : 'cheer', { volume: i ? 0.5 : 0.9 }); if (!i) { cheer(); (g as any).music?.stinger?.('win'); g.fx('fireworks', [0, base + 7, -6]) }
+      g.camera.look([q.x * 1.22 - 1.5 * k, q.y + 1.45 * k + 0.1, 6.3 * k + 0.6], [q.x, q.y + 0.62 * k + (q.v ? 0 : 0.35), 0], 46); say(q.s.points === undefined ? inPlace(at) : `${inPlace(at)} · ${text.n(q.s.points, { one: '{count} point', other: '{count} points' })}`, inWords(q.s.name)); g.sfx(i ? 'applause' : 'cheer', { volume: i ? 0.5 : 0.9 }); if (!i) { cheer(); (g as any).music?.stinger?.('win'); g.fx('fireworks', [0, base + 7, -6]) }
     }
-    if (t < total || over) return; over = true; const won = list.filter((s) => s.place === list[0].place); say(name, won.length > 1 ? `${won.map((s) => s.name).join(' and ')} share it!` : `${list[0].name} wins!`)
+    if (t < total || over) return; over = true; const won = list.filter((s) => s.place === list[0].place); say(name, won.length > 1 ? text`${text.list(won.map((s) => inWords(s.name)))} share it!` /* they have the same number of points: the first place */ : text`${list[0].name} wins!`)
     g.camera.follow([0, base + 1.5 * k + 0.4, 0], { mode: 'orbit', distance: wide, pitch: 0.13, yaw: Math.PI - 0.5, spin: 0.1, fov: 46 }); cheer(); g.every(1.3, cheer); g.every(3.4, () => g.fx('fireworks', [g.range(-6, 6), base + 8, -8])); top.forEach((q, i) => { if (q.v) g.after(i * 0.28, () => g.every(i ? 1.7 : 1.15, () => { q.v!.jump(i ? 2.6 : 3.4); if (g.chance(0.3)) q.v!.emit('honk') })) })
     g.after(3.4, () => end())
   })
@@ -130,8 +132,8 @@ function podium(g: Game, p: Params) {
   /** The last panel: about whoever sits here. Its button starts the game again, not this scene. */
   const end = () => {
     const here = list.filter((s) => s.player), me = here[0]; film(false); if (p.done) { sign.remove(); g.sceneName = p.again; g.sceneParams = p.params; p.done(); return } if (!me) return; sign.remove(); g.sceneName = p.again; g.sceneParams = p.params
-    const scores = list.map((s) => ({ name: s.name, color: s.color, place: s.place, score: s.points, me: s.player, portrait: guests.find((q) => q.s === s)?.e })), nth = `${me.place}${ordinal(me.place)}`
-    if (here.length > 1) g.win({ title: here[1].place === me.place ? 'A draw!' : `${me.name} wins!`, text: name, scores } as any); else if (me.place <= Math.min(3, Math.max(1, list.length - 1))) g.win({ title: me.place === 1 ? 'Champion!' : `${nth} in the ${name}`, scores, stars: 4 - me.place } as any); else g.lose({ title: `${nth} in the ${name}`, text: list.length > 3 ? 'The top three stand on the podium.' : undefined, scores } as any)
+    const scores = list.map((s) => ({ name: s.name, color: s.color, place: s.place, score: s.points, me: s.player, portrait: guests.find((q) => q.s === s)?.e })), nth = inPlace(me.place)
+    if (here.length > 1) g.win({ title: here[1].place === me.place ? text`A draw!` : text`${me.name} wins!`, text: name, scores } as any); else if (me.place <= Math.min(3, Math.max(1, list.length - 1))) g.win({ title: me.place === 1 ? text`Champion!` /* won the cup */ : text`${nth} in the ${name}` /* came 3rd in the Sunny Cup */, scores, stars: 4 - me.place } as any); else g.lose({ title: text`${nth} in the ${name}`, text: list.length > 3 ? text`The top three stand on the podium.` : undefined, scores } as any)
   }
 }
 /** A golden cup with two handles. */

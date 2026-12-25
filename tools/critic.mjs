@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { findPlace, readMap } from './browser.mjs'
 import { ROOT } from './build.mjs'
+import { place as at, stringsIn } from './names.mjs'
 
 const list = (l, n = 3, name = (x) => x) => `${l.slice(0, n).map(name).join(', ')}${l.length > n ? ` and ${l.length - n} more` : ''}`, safe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 /** The game's code without its comments: [[file, text], …]. */
@@ -43,6 +44,16 @@ export function lateThings(found, code) {
   const all = new Map(), text = code.map(([, t]) => t).join('\n'), named = (n) => new RegExp(`['"\`]${safe(n)}['"\`]`).test(text); for (const l of found.flatMap((f) => f.late)) if (l.scene !== 'title' && l.of && named(l.of) && !(all.get(l.name)?.at <= l.at)) all.set(l.name, l)
   const l = [...all.values()].sort((a, b) => a.at - b.at); if (!l.length) return []
   return [[`${l.length === 1 ? 'Something is' : `${l.length} things are`} drawn for the first time in the middle of play, and a player sees ${l.length === 1 ? 'it' : 'them'} a moment late: ${list(l, 4, (x) => `"${x.of}" (${x.name}) at ${Math.round(x.at)} s`)}.`, 'Make it ready while the scene is built: g.prepare(() => { … what makes it … }), or let one of each stand there from the start.']]
+}
+
+// ---- in another language ----
+/** What stayed as it was while the game was played in another language, with the place in the code where it stands. files: the game's code. */
+export function strange(found, files) {
+  const plain = (s) => s.replace(/<[^>]*>/g, ' ').replace(/\*|\[\w+\]|:\w+:/g, '').replace(/\s+/g, ' ').trim(), pieces = files.flatMap((f) => stringsIn(fs.readFileSync(f, 'utf8')).map((x) => ({ s: plain(x.s), f, at: x.at })).filter((x) => /\p{L}{2}/u.test(x.s)))
+  const all = [...new Map(found.flatMap((f) => f.strange ?? []).map((x) => [x.text, x])).values()].map((x) => ({ ...x, hit: pieces.filter((p) => p.s.includes(x.text) || p.s.length > 2 && x.text.includes(p.s)).sort((a, b) => Math.min(b.s.length, x.text.length) - Math.min(a.s.length, x.text.length))[0] })), out = [], cut = (s) => s.length > 50 ? s.slice(0, 48) + ' …' : s
+  const mine = all.filter((x) => x.hit), loose = all.filter((x) => !x.hit); if (mine.length) out.push([`${mine.length === 1 ? 'One text has' : `${mine.length} texts have`} no t, and would stay as ${mine.length === 1 ? 'it is' : 'they are'} in every language: ${list(mine, 12, (x) => `${at([x.hit.f, x.hit.at])} "${cut(x.text)}"`)}.`, 'Put them behind a t, also within your own HTML: `<b>${t`Score`}</b>`. What belongs to no language, such as a code or the name of a machine, stands in an element with translate="no".'])
+  if (loose.length) out.push([`${list(loose, 6, (x) => `"${cut(x.text)}"`)} ${loose.length === 1 ? 'is' : 'are'} on the screen and in no text of the code${loose.length === 1 ? ': it is' : ': they are'} put together, or made of an id.`, 'Give what they stand for a label: { id: \'timeLimit\', label: t`Time limit` }, and write whole sentences behind one t. Names of people and places that stay as they are go into brief: { names: [\'Vex\'] }.'])
+  return out
 }
 
 // ---- goals ----

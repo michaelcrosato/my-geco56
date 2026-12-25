@@ -9,6 +9,7 @@ import type { Ui } from './ui'
 import { check, fail, guard, suggest, warn } from '../core/errors'
 import { clamp } from '../core/math'
 import { div, esc } from './ui'
+import { num, percent, sourceOf, t } from './lines'
 
 export interface RowOptions {
   /** Your name for it: what g.ui.sheet gives back when it is chosen, and in menu.settings what g.option reads. Default: the label. */
@@ -84,7 +85,7 @@ interface Choice extends Omit<ChoiceOptions, 'id'> { id: any; label: string }
 type Kind = 'slide' | 'pick' | 'toggle' | 'keys' | 'run' | 'words' | 'choice' | 'group'
 const VALUES = ['slide', 'pick', 'toggle'] as const, KINDS = [...VALUES, 'keys', 'run'] as const
 export const kindOf = (r: Row): Kind => KINDS.find((k) => r[k] !== undefined) ?? (r.text !== undefined && r.id === undefined ? 'words' : r.label !== undefined || r.icon ? 'choice' : 'group')
-const nameOf = (r: Row) => r.id ?? r.label ?? r.keys ?? ''
+const nameOf = (r: Row) => r.id ?? (r.label === undefined ? r.keys ?? '' : sourceOf(r.label))
 const decimals = (n: number) => { const s = String(Math.abs(n)), e = /e-(\d+)$/.exec(s); return e ? +e[1] : s.split('.')[1]?.length ?? 0 }
 /** Steps that suit a range: round numbers, about so many of them, such that the first value can be reached again. */
 export function stepOf(value: number, least: number, most: number, many = 20): number {
@@ -113,7 +114,7 @@ export function rowsOf(g: Game, list: Rows, where: string, keeps = false): Row[]
     if (kind === 'keys' && !g.inputs.index.has(r.keys!)) fail(`${at}: the game has no action called "${r.keys}".`, suggest(r.keys!, g.inputs.index.keys()))
     if (!kind && r.label === undefined && r.text === undefined && r.group === undefined) fail(`${at} has nothing on it.`, "Give it a label and what it does: { label: 'Speed', slide: [5, 1, 9], set: (v) => { T.speed = v } }.")
     if (kind && kind !== 'keys' && r.label === undefined && !r.icon) fail(`${at} has ${kind}, but no label.`, `Say what it is: { label: 'Speed', ${kind}: … }.`)
-    const pick = r.pick?.map((c): Choice => typeof c === 'object' ? { ...check(c, 'ChoiceOptions', `${at} → pick`), label: c.label ?? String(c.id) } : { id: c, label: String(c) })
+    const pick = r.pick?.map((c): Choice => typeof c === 'object' ? { ...check(c, 'ChoiceOptions', `${at} → pick`), label: c.label ?? String(c.id) } : { id: typeof c === 'string' ? sourceOf(c) : c, label: String(c) })
     if (pick && !pick.length) fail(`${at} "${name}": there is nothing to pick from.`, "Example: pick: ['Low', 'High'].")
     if (pick && r.value !== undefined && !pick.some((c) => c.id === r.value)) fail(`${at} "${name}": value is ${JSON.stringify(r.value)}, which is not one of its choices.`, `Choices: ${pick.map((c) => c.id).join(', ')}.`)
     if (VALUES.some((k) => k === kind) && !r.set && !(keeps && r.id)) warn(`${at} "${name}" can be changed, but nobody hears of it.`, keeps ? `Give it an id and read it with g.option('…'), or set: (v) => { … }.` : 'Say what it changes: set: (v) => { T.speed = v }.')
@@ -171,7 +172,7 @@ export class RowList {
   /** Where a label and what belongs to it do not fit side by side, as with large text or long words, they stand below each other. */
   private tuck() {
     const rows = this.views.filter((v) => v.el.matches('.ui-row')).map((v) => v.el), pad = rows[0] ? parseFloat(getComputedStyle(rows[0]).paddingRight) : 0; for (const el of rows) el.classList.remove('ui-two')
-    const tight = rows.filter((el) => { const ic = el.querySelector<HTMLElement>(':scope>.ui-ic'), b = el.querySelector<HTMLElement>(':scope>b')!, right = Math.max(...[...el.querySelectorAll('.ui-value,.ui-pick,.ui-switch,.ui-k')].map((e) => e.getBoundingClientRect().right)); return right > el.getBoundingClientRect().right - pad + 1.5 || !!ic && b.offsetTop >= ic.offsetTop + ic.offsetHeight })
+    const tight = rows.filter((el) => { const ic = el.querySelector<HTMLElement>(':scope>.ui-ic'), b = el.querySelector<HTMLElement>(':scope>b')!, box = el.getBoundingClientRect(), ends = [...el.querySelectorAll('.ui-value,.ui-pick,.ui-switch,.ui-k')].map((e) => e.getBoundingClientRect()); return ends.some((e) => t.rtl ? e.left < box.left + pad - 1.5 : e.right > box.right - pad + 1.5) || !!ic && b.offsetTop >= ic.offsetTop + ic.offsetHeight })
     for (const el of tight) el.classList.add('ui-two')
   }
   private split() {
@@ -209,14 +210,14 @@ export class RowList {
     if (undo) el.append(undo); const mark = () => { const c = changed(); if (undo && c !== el.classList.contains('ui-changed')) { el.classList.toggle('ui-changed', c); if (this.o.layer().at === el) S.hints() } }
     if (v.kind === 'slide') {
       const box = div('ui-slide', `<div class="ui-pips">${'<i></i>'.repeat(10)}</div><span class="ui-value"></span>`), pips = box.firstElementChild as HTMLElement, dots = [...pips.children] as HTMLElement[], value = box.lastElementChild as HTMLElement, range = r0.slide!, [, least, most] = range, axis = scale(range as number[])
-      const step = range[3] ?? stepOf(range[0], least, most), digits = Math.max(decimals(step), decimals(least)), part = least === 0 && most === 1, text = (n: number) => v.r.format ? String(guard(`the row "${nameOf(r0)}", format`, () => v.r.format!(n))) : part ? `${Math.round(n * 100)}%` : n.toFixed(digits)
+      const step = range[3] ?? stepOf(range[0], least, most), digits = Math.max(decimals(step), decimals(least)), part = least === 0 && most === 1, text = (n: number) => v.r.format ? String(guard(`the row "${nameOf(r0)}", format`, () => v.r.format!(n))) : part ? percent(n) : num(n, digits)
       const round = (n: number) => +clamp(least + Math.round((n - least) / step) * step, least, most).toFixed(digits + 2), now = () => +this.read(v.r); v.wide = Math.max(...[least, most, range[0]].map((n) => text(n).length)) * 0.6
       const set = (n: number) => { const to = round(n), k = axis.at(to); if (to === now()) return false; this.write(v.r, to); ui.sound('ui_move', { pitch: 0.8 + k * 0.45 }); return true }; let was = ''
       if (r0.reset) { const home = div('ui-norm', '', 'u'); home.style.setProperty('--at', axis.at(range[0]).toFixed(3)); pips.append(home) } // where it stood at first
       const draw = () => { mark(); const n = now(), t = text(n), k = axis.at(n) * 10, key = `${t}|${k.toFixed(2)}`; if (key === was) return; was = key; value.textContent = t; dots.forEach((p, i) => { const f = clamp(k - i); p.classList.toggle('ui-y', f > 0.99); p.style.opacity = f > 0.01 && f <= 0.99 ? String((0.22 + f * 0.7).toFixed(2)) : '' }); el.setAttribute('aria-valuenow', String(n)); el.setAttribute('aria-valuetext', t) }
       el.setAttribute('role', 'slider'); el.setAttribute('aria-valuemin', String(least)); el.setAttribute('aria-valuemax', String(most)); if (r0.label) el.setAttribute('aria-label', r0.label); el.classList.add('ui-slides')
       // A mouse sets it at once. A finger may want to scroll the list: it sets it when it goes sideways, or when it taps.
-      let id = -1, x0 = 0, sure = false; const to = (e: PointerEvent) => { const a = dots[0].getBoundingClientRect().left, b = dots[9].getBoundingClientRect().right; if (!this.why(v.r)) set(axis.to((e.clientX - a) / (b - a))) }, over = () => { id = -1; this.dragging = false; this.sync() }
+      let id = -1, x0 = 0, sure = false; const to = (e: PointerEvent) => { const [first, last] = t.rtl ? ['right', 'left'] as const : ['left', 'right'] as const, a = dots[0].getBoundingClientRect()[first], b = dots[9].getBoundingClientRect()[last]; if (!this.why(v.r)) set(axis.to((e.clientX - a) / (b - a))) }, over = () => { id = -1; this.dragging = false; this.sync() }
       pips.addEventListener('pointerdown', (e) => { id = e.pointerId; x0 = e.clientX; sure = e.pointerType === 'mouse'; ui.nav.focus(el, true); if (sure) { this.dragging = true; pips.setPointerCapture?.(id); to(e) } })
       pips.addEventListener('pointermove', (e) => { if (e.pointerId !== id) return; if (!sure && Math.abs(e.clientX - x0) > SURE) { sure = this.dragging = true; pips.setPointerCapture?.(id) } if (sure) to(e) })
       pips.addEventListener('pointerup', (e) => { if (e.pointerId === id) { if (!sure) to(e); over() } }); pips.addEventListener('pointercancel', (e) => { if (e.pointerId === id) over() }); pips.addEventListener('click', (e) => e.stopPropagation()); el.append(box)
@@ -254,6 +255,7 @@ export class RowList {
     if (left > (n ? b.height * 0.4 : 40 * this.ui.u)) { box.scrollBy({ top: d * Math.min(left, b.height * 0.6), behavior: 'smooth' }); return true }
     const to = near ?? (again ? undefined : lit[d > 0 ? 0 : lit.length - 1]); if (to && to !== l.at) this.ui.nav.focus(to); return true
   }
+  /** All of it anew: the words have changed. */ anew() { this.said = ''; this.sync() }
   /** Values that change by themselves are read a few times a second. */
   frame(dt: number) { if ((this.wait -= dt) > 0) return; this.wait = 0.2; this.sync(false) }
 }

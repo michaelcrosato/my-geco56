@@ -13,6 +13,7 @@ import { plain, Sheet } from './mesh'
 import { poolOf, type PoolSlot } from './pool'
 import { curve } from './shell'
 import type { Surfaces } from './surface'
+import { t } from '../../ui/lines'
 
 export type DoorLook = 'wall' | 'wood' | 'planks' | 'panel' | 'office' | 'glass' | 'bars' | 'steel' | 'stone' | 'scifi' | 'scifi_white' | 'shutter' | 'rusty' | 'blast' | 'manor'
 export interface DoorOptions {
@@ -65,7 +66,7 @@ export class Door extends Entity {
     }
     const R = g.physics.R; this.body = new Body(g.physics, this, { body: 'static' }, [R.ColliderDesc.cuboid(w / 2, h / 2, thick / 2 + 0.02).setTranslation(0, h / 2, 0)]); this.data.surface = /wood|planks|panel|office/.test(look) ? 'wood' : look === 'stone' ? 'stone' : 'metal'
     this.deep = thick; if (look === 'wall') { this.stay = true; this.seconds = o.seconds ?? 1.6 } if (o.lock) { this.locked = true; this.key = o.lock }
-    if (!this.auto && g.use && g.inputs?.index?.has('interact')) g.use(this, { label: 'Open', run: (who: Entity) => { this.want ? this.close() : this.open(who) } }); else this.on('interact', (who) => { this.open(who) })
+    if (!this.auto && g.use && g.inputs?.index?.has('interact')) g.use(this, { label: t`Open` /* button: a door, max 14 */, run: (who: Entity) => { this.want ? this.close() : this.open(who) } }); else this.on('interact', (who) => { this.open(who) })
     this.move()
   }
   get isOpen() { return this.t > 0.5 }

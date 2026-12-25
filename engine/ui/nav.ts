@@ -4,6 +4,7 @@ import type { Player } from '../input/input'
 import type { Ui } from './ui'
 import { Ears } from '../input/devices'
 import { check, fail, guard } from '../core/errors'
+import { t } from './lines'
 
 export type Move = 'up' | 'down' | 'left' | 'right' | 'ok' | 'back' | 'start' | 'prev' | 'next' | 'other'
 export type Hand = 'keyboard' | 'gamepad' | 'touch' | 'mouse'
@@ -39,6 +40,7 @@ export interface Layer {
   /** Can be interrupted by the pause menu. */ light?: boolean
   /** The interface's own: the pause menu and all that is opened from it, which lie over what the game opens. */ own?: boolean
   /** Hears any key, click or controller button while the game has them too: lines spoken in a cutscene. Goes with loose. */ ears?: () => void
+  /** Left and right are those of the picture in it, whichever way one reads: a ring of choices, a map. */ eye?: boolean
   /** Chosen from by scripts that press actions. */ picks?: boolean
   /** Seconds in which nothing can be chosen yet. */ calm?: number
   /** Takes it away without an answer: the life it belongs to is over. */ drop?: () => void
@@ -46,6 +48,7 @@ export interface Layer {
   /** @internal the step it was opened on */ born?: number
 }
 const DIR: Partial<Record<Move, [number, number]>> = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }
+const AROUND: Partial<Record<Move, Move>> = { left: 'right', right: 'left', prev: 'next', next: 'prev' }
 /** What can be used on a page that is not the engine's. */
 const FIELDS = '[data-f],button,a[href],input,select,textarea,[role=button],[tabindex]'
 
@@ -162,7 +165,7 @@ export class MenuNav {
   }
   /** Left and right on a field of a page: a range moves, a select chooses. */
   private turn(el: HTMLElement, dx: number) {
-    if (!dx) return false; const tell = () => { for (const t of ['input', 'change']) el.dispatchEvent(new Event(t, { bubbles: true })) }
+    if (!dx) return false; if (getComputedStyle(el).direction === 'rtl') dx = -dx; const tell = () => { for (const t of ['input', 'change']) el.dispatchEvent(new Event(t, { bubbles: true })) }
     if (el instanceof HTMLInputElement && el.type === 'range') { if (dx > 0) el.stepUp(); else el.stepDown(); tell(); return true }
     if (el instanceof HTMLSelectElement) { const n = el.options.length; if (n) { el.selectedIndex = (el.selectedIndex + dx + n) % n; tell() } return true } return false
   }
@@ -177,8 +180,9 @@ export class MenuNav {
     const d = DIR[m]; if (l.calm! > 0 && !d) return
     // The pause button works over whatever the game shows, and so does Back where there is no way back.
     if (!repeat && !l.own && !l.light && !l.rest && (m === 'start' || m === 'back' && !l.back) && !this.ui.g.demo && !this.ui.g.over) { shell.pause(p); return }
-    if (l.press?.(m, from, p, repeat)) return
-    if (d) { const used = l.at && ((l.at as any)._adjust?.(d[0], d[1], repeat) || l.any && this.turn(l.at, d[0])); if (used) { if (used !== 'quiet' && !l.quiet) this.ui.sound('ui_move'); return } this.move(l, d[0], d[1], repeat); return }
+    // What is written from right to left begins on the right: there the key on the left goes on, not back. Only to what stands beside it a press goes by the eye.
+    const around = t.rtl && !l.any && !l.eye; if (around) m = AROUND[m] ?? m; const dx = d && (around ? 0 - d[0] : d[0]); if (l.press?.(m, from, p, repeat)) return
+    if (d) { const used = l.at && ((l.at as any)._adjust?.(dx, d[1], repeat) || l.any && this.turn(l.at, dx!)); if (used) { if (used !== 'quiet' && !l.quiet) this.ui.sound('ui_move'); return } this.move(l, d[0], d[1], repeat); return }
     if (repeat) return
     if (m === 'ok') { if (l.at) this.activate(l.at) }
     else if ((m === 'back' || m === 'start') && l.back) { if (!l.quiet) this.ui.sound('ui_back'); l.back() }

@@ -6,6 +6,7 @@ import { Entity } from '../core/entity'
 import { check, fail, report } from '../core/errors'
 import type { Tint } from '../core/math'
 import { installPoints, pointsReady, pointsStart, pointsTick, pointsWon } from './point'
+import { styles } from '../ui/mirror'
 
 export interface ShatterOptions {
   /** About how many pieces. Default 10. */ pieces?: number
@@ -29,11 +30,13 @@ declare module '../game' {
     shatter(e: Entity, o?: ShatterOptions): void
   }
 }
+/** The black bars of a film, and the button that skips it. */
+const CSS = '.geco-bars{direction:ltr;position:absolute;inset:0;pointer-events:none;z-index:19;overflow:hidden}.ui-open>.geco-bars button{display:none}.geco-bars i{position:absolute;left:0;right:0;height:11%;background:#000;transition:transform .5s ease}.geco-bars i:nth-of-type(1){top:0;transform:translateY(-101%)}.geco-bars i:nth-of-type(2){bottom:0;transform:translateY(101%)}.geco-bars[data-on] i{transform:none}.geco-bars button{--k:0;position:absolute;right:max(3%,env(safe-area-inset-right,0px));bottom:calc(5.5% - 1.2em);height:2.4em;padding:0 1.1em;border:0;border-radius:9em;font:700 max(13px,calc(15px*var(--g-u,1)))/1 var(--g-font,system-ui);color:#fff;background:linear-gradient(90deg,var(--g-accent,#fff),var(--g-accent,#fff)) no-repeat,rgba(255,255,255,.16);background-position:0 100%;background-size:calc(var(--k)*100%) 100%;visibility:hidden;opacity:0;transition:opacity .3s,visibility .3s;cursor:pointer}.geco-bars button::after{content:"";position:absolute;inset:-14px -20px}.geco-bars[data-hint] button{visibility:visible;opacity:1;pointer-events:auto}.geco-bars[data-go] button{color:var(--g-accent-ink,#111)}'
 export const storyPlugin: Plugin = {
   name: 'story', order: -20,
   install(g) {
     g.filming = false; installPoints(g)
-    const bars = document.createElement('div'); bars.className = 'geco-bars'; bars.innerHTML = '<style>.geco-bars{position:absolute;inset:0;pointer-events:none;z-index:19;overflow:hidden}.ui-open>.geco-bars button{display:none}.geco-bars i{position:absolute;left:0;right:0;height:11%;background:#000;transition:transform .5s ease}.geco-bars i:nth-of-type(1){top:0;transform:translateY(-101%)}.geco-bars i:nth-of-type(2){bottom:0;transform:translateY(101%)}.geco-bars[data-on] i{transform:none}.geco-bars button{--k:0;position:absolute;right:max(3%,env(safe-area-inset-right,0px));bottom:calc(5.5% - 1.2em);height:2.4em;padding:0 1.1em;border:0;border-radius:9em;font:700 max(13px,calc(15px*var(--g-u,1)))/1 var(--g-font,system-ui);color:#fff;background:linear-gradient(90deg,var(--g-accent,#fff),var(--g-accent,#fff)) 0 100%/calc(var(--k)*100%) 100% no-repeat,rgba(255,255,255,.16);visibility:hidden;opacity:0;transition:opacity .3s,visibility .3s;cursor:pointer}.geco-bars button::after{content:"";position:absolute;inset:-14px -20px}.geco-bars[data-hint] button{visibility:visible;opacity:1;pointer-events:auto}.geco-bars[data-go] button{color:var(--g-accent-ink,#111)}</style><i></i><i></i><button type="button" tabindex="-1"></button>'
+    const bars = document.createElement('div'); bars.className = 'geco-bars'; styles('geco-bars', CSS); bars.innerHTML = '<i></i><i></i><button type="button" tabindex="-1"></button>'
     g.root.append(bars); const label = bars.querySelector('button')!
     // The button stands for a finger that is held long enough, so that everybody's machine hears of it when playing online.
     let tapped = false; const lift = () => { if (tapped) { tapped = false; g.inputs.devices.seat(g.player).point.release(false) } }; label.addEventListener('click', () => { const p = g.players.find((x) => x.local && !x.bot); if (g.filming && p) { tapped = true; g.inputs.devices.seat(p).point.press(0.5, 0.5) } })

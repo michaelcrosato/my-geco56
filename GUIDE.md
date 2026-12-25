@@ -86,7 +86,7 @@ Before you write: `./geco docs models ui` plus the pages of your kind. The rest 
 | farm, life, story | world characters story |
 | your own rules | actors engine controls |
 
-More pages: `abilities` cooldowns, power-ups · `missions` jobs, lessons · `menus` settings, own screens · `heroes` own model, wall jumps · `looks` art direction, fog · `sky` time, weather · `shapes` props, lamps, mirrors · `assets` own files · `nav` ways, crowds · `physics` · `audio` · `camera` · `attract` title clips · `challenges` minigames · `pads` controllers · `online` · `testing` · `shaders` `compute` · `engine` CSS, plugins · `page` icon, size.
+More pages: `abilities` cooldowns, power-ups · `missions` jobs, lessons · `menus` settings, own screens · `heroes` own model, wall jumps · `looks` art direction, fog · `sky` time, weather · `shapes` props, lamps, mirrors · `assets` own files · `nav` ways, crowds · `physics` · `audio` · `camera` · `attract` title clips · `challenges` minigames · `pads` controllers · `online` · `testing` · `shaders` `compute` · `engine` CSS, plugins · `page` icon, size · `words` languages.
 
 ## How it works
 - `play(g)` runs when a round starts and builds everything; the round ends with `g.win()` or `g.lose()`. More scenes: `scenes: { cave(g, params) {} }` and `g.go('cave', params)`. All timers, listeners and things of a scene vanish with it.
