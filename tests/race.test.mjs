@@ -51,6 +51,13 @@ test('catchup none leaves everybody to themselves; a game names the rivals; driv
   assert.ok(r.rivals.includes('Nemesis') && r.rivals.length === 2, r.rivals.join()); assert.ok(r.none[0] < 0.08 && r.none[1] === 0, `without help only moods differ: ${r.none}`); assert.ok(r.mild[0] > 0.2 && r.mild[1] < 0, `mild: ${r.mild}`); assert.ok(r.strong[0] > r.mild[0], `strong: ${r.strong}`); assert.ok(r.back[0] > 0.02 && r.back[0] < 0.05 && r.back[1] < 0.002, `whoever is left behind by everybody gets a little wind at their back: ${r.back}`); await clean(s)
 })
 
+test('behind the title nobody plays: the field stays together and overtakes all the same', async () => {
+  const s = await play(`import { game, vehicleControls } from 'geco'
+    game({ title: 'Backdrop', controls: vehicleControls('kart', { item: true }), play(g) { g.session.r = g.race({ track: g.track(${toy}) }) } })`, { ...small, tool: { scene: 'title' } })
+  const r = await s.eval(async (g) => { const r = g.session.r; let swaps = 0, was = '', far = 0; for (let i = 0; i < 50 * 60; i++) { await window.__geco.tick(1); const now = r.order.map((x) => x.index).join(); if (i > 600 && now !== was) swaps++; was = now; if (i > 600) far = Math.max(far, r.gap(r.order.at(-1), r.order[0])) } return { demo: g.demo, people: r.people, swaps, far, laps: r.order[0].progress } })
+  assert.deepEqual([r.demo, r.people], [true, 0]); assert.ok(r.laps > 2, `${r.laps} laps`); assert.ok(r.swaps > 8, `${r.swaps} changes`); assert.ok(r.far < 220, `${r.far.toFixed(0)} m from the first to the last`); await clean(s)
+})
+
 test('shortcuts, pads and ramps open and shut by a rule of the game: with a barrier, on the map, and drivers count on it', async () => {
   const s = await play(`import { game, vehicleControls } from 'geco'
     game({ title: 'Ways', controls: vehicleControls('kart'), play(g, p) { const base = { style: 'castle', seed: 7, width: 14, scenery: 0, dodge: 0 } as const, S = g.session, open = () => !!S.open; g.state.r = g.race({ track: g.track(p.cut ? { ...base, shortcuts: [{ ...p.cut, open }], pads: [{ t: 0.12, open }], ramps: [{ t: 0.3, open }] } : { ...base, shortcuts: 1 }), racers: p.cut ? 6 : 1, laps: 2, countdown: false, items: false, catchup: 'none' }) } })`, small)
