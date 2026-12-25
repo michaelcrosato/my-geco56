@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        games: ['live flight kart climb dogfight', 'firefox flight kart']
+        games: ['others firefox arena town flight towers']
         mac: ['macos-26']
     env: { GECO_VOICE: 'off', GECO_GPU: card, GECO_ROOM: 'off' }
     steps:
@@ -20,9 +20,8 @@ jobs:
       - run: |
           ln -s "$PWD/node_modules" old/node_modules; [ -d .tools ] && ln -s "$PWD/.tools" old/.tools; mkdir -p out
           case '${{ matrix.games }}' in 'shaders shapes') node .github/look-shaders.mjs old:shapes new:shapes new:kart 2>&1 | tee out/shaders.txt; exit 0;; 'shaders starter') node .github/look-shaders.mjs old:starter new:starter new:dungeon 2>&1 | tee out/shaders.txt; exit 0;; esac
+          case '${{ matrix.games }}' in others*) node tools/others.mjs $(echo '${{ matrix.games }}' | cut -d' ' -f2-) --out out 2>&1 | tee out/others.txt; exit 0;; esac
           case '${{ matrix.games }}' in live*) node .github/look-live.mjs $(echo '${{ matrix.games }}' | cut -d' ' -f2-) 2>&1 | tee out/live.txt; exit 0;; esac
-          case '${{ matrix.games }}' in firefox*) node .github/look-safari.mjs --firefox out $(echo '${{ matrix.games }}' | cut -d' ' -f2-) 2>&1 | tee out/firefox.txt; rm -f out/*.html; exit 0;; esac
-          case '${{ matrix.games }}' in safari*) node .github/look-safari.mjs out $(echo '${{ matrix.games }}' | cut -d' ' -f2-) 2>&1 | tee out/safari.txt; rm -f out/*.html; exit 0;; esac
           case '${{ matrix.games }}' in sets*) for e in old .; do node .github/look-sets.mjs $e out $(echo '${{ matrix.games }}' | cut -d' ' -f2-) 2>&1 | tee -a out/sets.txt; done; exit 0;; esac
           case '${{ matrix.games }}' in pairs*) for e in $(echo '${{ matrix.games }}' | cut -d' ' -f2-); do (cd old && ./geco shot $e --at 2,9 --quality high --large --out "$GITHUB_WORKSPACE/out/$e-old.jpg") > out/$e-old.txt 2>&1 || true; ./geco shot $e --at 2,9 --quality high --large --out "$PWD/out/$e-new.jpg" > out/$e-new.txt 2>&1 || true; done; exit 0;; esac
           if [ '${{ matrix.games }}' = steps ]; then node .github/look-steps.mjs shapes starter dungeon 2>&1 | tee out/steps.txt; exit 0; fi
