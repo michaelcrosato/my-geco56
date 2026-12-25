@@ -73,8 +73,8 @@ export class Pack {
           c.want = c.side * c.far
         } else { const x = ahead - c.rank - 0.5; c.want = step * (x + 0.12 * x * Math.abs(x)); if (!w) { if ((c.next -= dt) <= 0) { c.next = rng.range(8, 16); c.far = rng.range(-18, 18) } c.want += c.far } /* nobody plays: they overtake each other all the same */ }
         // Whoever comes up from behind is not seen, and whoever is far ahead only from afar: there they may do more than beside the person.
-        const lead = (r.progress - at) * len, err = c.want - lead - (w ? clamp(quick(r) - quick(w), -9, 9) * 1.3 : 0) /* where both will be in a moment */, unseen = err > 0 ? smooth(12, 45, -lead) : smooth(25, 90, lead), reach = strong ? REACH.strong : lerp(c.rival ? REACH.rival : REACH.rest, err > 0 ? REACH.unseen : REACH.afar, unseen), pull = reach * Math.tanh(err / REACH.soft) * end + (F.edge - 0.06 * over) * (1 - end)
-        r.driver.push = clamp(err / 25, -1, 1) * end; const pace = clamp(((w ? m.flow : m.form) * (1 + pull + c.mood) / c.worth) ** (1 / K), (c.rival ? 0.5 : F.lo) * (err < 0 ? 1 - 0.2 * unseen : 1), F.hi + (c.rival ? 0.06 : 0) + (err > 0 ? 0.07 * unseen * end : 0)); r._pace += clamp(pace - r._pace, -0.18 * dt, 0.24 * dt)
+        const lead = (r.progress - at) * len, err = c.want - lead - (w ? clamp(quick(r) - quick(w), -9, 9) * 1.3 : 0) /* where both will be in a moment */, unseen = err > 0 ? smooth(12, 45, -lead) : smooth(25, 70, lead), reach = strong ? REACH.strong : lerp(c.rival ? REACH.rival : REACH.rest, err > 0 ? REACH.unseen : REACH.afar, unseen), pull = reach * Math.tanh(err / REACH.soft) * end + (F.edge - 0.06 * over) * (1 - end)
+        r.driver.push = clamp(err / 25, -1, 1) * end; const pace = clamp(((w ? m.flow : m.form) * (1 + pull + c.mood) / c.worth) ** (1 / K), (c.rival ? 0.5 : F.lo) * (err < 0 ? 1 - (c.rival ? 0.4 : 0.2) * unseen : 1), F.hi + (c.rival ? 0.06 : 0) + (err > 0 ? 0.07 * unseen * end : 0)); r._pace += clamp(pace - r._pace, -0.18 * dt, 0.24 * dt)
       }
     }
   }
