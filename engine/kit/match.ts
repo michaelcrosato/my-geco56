@@ -167,7 +167,7 @@ export class Match {
   /** The large words stand below whatever the game has at the top, such as a clock. */
   private seat() {
     const { g, put } = this, room = (g as any).ui?.room; if (!put || !room || this.sat === room.turn) return; const W = g.root.clientWidth, H = g.root.clientHeight, all = { l: 0, t: 0, r: W, b: H }, w = Math.max(...[...put.children].map((e) => (e as HTMLElement).offsetWidth)), h = put.offsetHeight, l = (W - w) / 2, t = H * (H > W ? 0.19 : 0.12)
-    const y = room.find(all, w, h, { x: l, y: t, side: 1e3 }, room.near(all, RANK.news))?.y ?? t; put.style.top = `${y}px`; room.hold('round', RANK.title, [{ l, t: y, r: l + w, b: y + h }]); this.sat = room.turn
+    const y = room.find(all, w, h, { x: l, y: t, side: Infinity }, room.near(all, RANK.news))?.y ?? t; put.style.top = `${y}px`; room.hold('round', RANK.title, [{ l, t: y, r: l + w, b: y + h }]); this.sat = room.turn
   }
   private get k() { const { g } = this; return Math.min(parseFloat(getComputedStyle(g.root).getPropertyValue('--g-u')) || 1, g.root.clientWidth / 460) }
   /** The blow that ended it, once more. */
