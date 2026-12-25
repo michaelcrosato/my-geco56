@@ -199,7 +199,7 @@ export class Game {
   on(event: EntityEvent, ...rest: any[]): () => void {
     const fn = rest.pop()
     if (typeof fn !== 'function') fail(`g.on('${event}', …) was given no function.`, `Example: g.on('touch', 'player', 'coin', (player, coin) => …).`)
-    if (rest.length) misheard(event, 'g.on')
+    if (rest.length) misheard(event, 'g.on', rest.length > 1)
     const l = { a: rest[0], b: rest[1], fn }
     let list = this.listeners.get(event); if (!list) this.listeners.set(event, list = []); list.push(l); if (this.installing) this.stays.add(l)
     return () => { const now = this.listeners.get(event), i = now?.indexOf(l) ?? -1; if (i >= 0) now!.splice(i, 1) }
