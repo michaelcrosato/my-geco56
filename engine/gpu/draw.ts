@@ -1,6 +1,6 @@
 // From a tree of three.js objects to draw calls. Every thing that can be drawn has a place in one big buffer; what does not move costs nothing there.
 // For each eye the things in sight are picked, put in order and recorded, with as few changes between two calls as possible.
-import { BatchedMesh, DoubleSide, InstancedBufferAttribute, Matrix4, Object3D, Sphere, Vector3, Vector4, type BufferGeometry, type Camera, type InstancedMesh, type Light, type Material, type Matrix4 as M4, type Mesh, type Skeleton, type SkinnedMesh } from 'three'
+import { BatchedMesh, DoubleSide, InstancedBufferAttribute, Matrix4, Mesh, Object3D, Sphere, Vector3, Vector4, type BufferGeometry, type Camera, type InstancedMesh, type Light, type Material, type Matrix4 as M4, type Skeleton, type SkinnedMesh } from 'three'
 import { guard, warn } from '../core/errors'
 import type { EyeValues } from './globals'
 import { OBJ, type Canvas, type Gpu, type Pipe } from './gpu'
@@ -11,7 +11,9 @@ import { layoutOf, type Shape, type Stream } from './shapes'
 export interface Paint { tint?: Vector4; flash?: Vector4; fill?: number; color?: Vector4; there?: number }
 /** What a copy in a BatchedMesh may have of its own, by its number: mesh.each = [{ paint }, …]. bones: where its numbers begin in the list of all bones (gpu.boneRoom); shaders read that as o.more.y. reach: how many metres its shader may move it out of its shape. */
 export interface Copy { paint?: Paint; bones?: number; reach?: number }
-interface Rec { m: Material; group: number; way: Way; on: number; dress: Dress; ds: number; shape: Shape; ss: number; wear: string; pipe: Pipe; vb: (GPUBuffer | null)[]; vs: number[]; order: number; partly: boolean; wire?: { buffer: GPUBuffer; count: number }; far: number; of: Thing; swap: boolean; /** Only this side of it is left out, whatever its material says. */ cull?: GPUCullMode }
+interface Rec { m: Material; group: number; way: Way; on: number; dress: Dress; ds: number; shape: Shape; ss: number; wear: string; pipe: Pipe; vb: (GPUBuffer | null)[]; vs: number[]; order: number; partly: boolean; shaded: boolean; wire?: { buffer: GPUBuffer; count: number }; far: number; of: Thing; swap: boolean; /** Only this side of it is left out, whatever its material says. */ cull?: GPUCullMode }
+/** three.js keeps shadows off a mesh until it is told to let them fall on it, and most who make one of their own forget that. Here they fall on every mesh, unless somebody says receiveShadow = false. What three.js itself writes there while the object is made, before it is a mesh, does not count. */
+Object.defineProperty(Mesh.prototype, 'receiveShadow', { configurable: true, get(this: any) { return !this._unshaded }, set(this: any, on: boolean) { if (this.isMesh) this._unshaded = !on } })
 /** The copies of a batch that an eye sees. runs: of which shape, where their numbers begin in the list of the card, how many. */
 interface Flock { frame: number; sight?: Sight; back: boolean; /** Metres to the nearest. */ near: number; runs: number[] }
 let made = 0
@@ -125,20 +127,20 @@ export class Drawer {
 
   /** What kind of wearer a thing is for a shader. */
   private wearer(t: Thing, shape: Shape): Wearer {
-    const o = t.o as any, g = o.geometry as BufferGeometry, A = g.attributes, partly = o.paint?.there !== undefined, key = `${shape.stamp}${o.instanceColor ? 'c' : ''}${partly ? 'p' : ''}`; if (t.wearOf === key) return t.wear; t.wearOf = key; const c = A.color, copies = t.extra.length > 0
-    const flags = { NORMAL: !!A.normal, UV: !!A.uv, COLOR: c ? c.itemSize === 4 ? 4 : 3 : 0, COLOR_TYPE: c?.itemSize === 4 ? 'vec4f' : 'vec3f', SKIN: !!o.isSkinnedMesh, MANY: !!(g as any).isInstancedBufferGeometry, COPIES: copies, COPY_COLOR: copies && !!o.instanceColor, SWAY: !!A.gSway, POINTS: !!o.isPoints, SPRITE: !!o.isSprite, BATCH: !!o.isBatchedMesh, PARTLY: partly } as any
+    const o = t.o as any, g = o.geometry as BufferGeometry, A = g.attributes, partly = o.paint?.there !== undefined, shaded = !o.isMesh || o.receiveShadow, key = `${shape.stamp}${o.instanceColor ? 'c' : ''}${partly ? 'p' : ''}${shaded ? '' : 's'}`; if (t.wearOf === key) return t.wear; t.wearOf = key; const c = A.color, copies = t.extra.length > 0
+    const flags = { NORMAL: !!A.normal, UV: !!A.uv, COLOR: c ? c.itemSize === 4 ? 4 : 3 : 0, COLOR_TYPE: c?.itemSize === 4 ? 'vec4f' : 'vec3f', SKIN: !!o.isSkinnedMesh, MANY: !!(g as any).isInstancedBufferGeometry, COPIES: copies, COPY_COLOR: copies && !!o.instanceColor, SWAY: !!A.gSway, POINTS: !!o.isPoints, SPRITE: !!o.isSprite, BATCH: !!o.isBatchedMesh, PARTLY: partly, NO_SHADE: !shaded } as any
     return t.wear = { key: Object.values(flags).map(Number).join('') + (c ? c.itemSize : ''), flags }
   }
   private rec(t: Thing, m: Material, group: number, way: Way, on: On, cull?: GPUCullMode): Rec | undefined {
     const { gpu } = this, o = t.o as any, dress = gpu.wear(m); if (!dress) return; const low = way === 'shadow' ? this.shades?.get(o) : undefined, geo = low ?? o.geometry, shape = gpu.shapes.use(geo); let r: Rec | undefined; for (const x of t.recs) if (x.m === m && x.group === group && x.way === way && x.on === on.id && x.swap === !!low && x.cull === cull) { r = x; break }
     // One of a kind that is drawn in batches is a batch of one, for the same shader: whoever takes it out of its batch (a chest that opens, a tile that turns red) sees no gap.
     if (o.isInstancedMesh) { shape.copied = true; this.copies(t, o) } else if (t.extra.length || shape.copied && !t.recs.length && o.isMesh && !o.isSkinnedMesh && !o.isBatchedMesh && !geo.isInstancedBufferGeometry) { const one = gpu.shapes.own('im', LONE).stream; if (t.extra[0] !== one) { t.extra = [one]; t.wearOf = '' } }
-    const mirrored = insideOut(o), partly = o.paint?.there !== undefined
-    if (r && (r.pipe.made || !gpu.patient) && r.ds === dress.stamp && r.ss === shape.stamp && r.shape === shape && r.partly === partly && t.mirrored === mirrored && r.vb.length) { for (let i = 0; i < t.extra.length; i++) if (t.extra[i] !== t.streams[i]) { r.ds = -1; break } if (r.ds === dress.stamp) return r }
+    const mirrored = insideOut(o), partly = o.paint?.there !== undefined, shaded = o.receiveShadow as boolean
+    if (r && (r.pipe.made || !gpu.patient) && r.ds === dress.stamp && r.ss === shape.stamp && r.shape === shape && r.partly === partly && r.shaded === shaded && t.mirrored === mirrored && r.vb.length) { for (let i = 0; i < t.extra.length; i++) if (t.extra[i] !== t.streams[i]) { r.ds = -1; break } if (r.ds === dress.stamp) return r }
     const w = this.wearer(t, shape), p = dress.program(w, way, on.samples), streams = t.extra.length ? [...shape.streams, ...t.extra] : shape.streams, layout = layoutOf(streams, p.attrs, `"${o.name || m.name || m.type}"`, !!o.isPoints, !!o.isBatchedMesh), wire = (m as any).wireframe && o.isMesh ? gpu.shapes.wires(geo) : undefined
     const pipe = gpu.pipe(p, dress.layout, layout, dress.state(way, cull), wire || o.isLineSegments ? 'line-list' : o.isLine ? 'line-strip' : o.isPoints ? 'triangle-strip' : 'triangle-list', mirrored, on, way); if (!this.orders.has(pipe)) this.orders.set(pipe, ++made)
     if (r && !pipe.made && r.pipe.made && r.ds === dress.stamp && r.shape === shape && r.ss === shape.stamp) return r // only what it wears is new, such as holes: it goes on as it was until the shader is there
-    t.mirrored = mirrored; const next: Rec = { m, group, way, on: on.id, dress, ds: dress.stamp, shape, ss: shape.stamp, wear: w.key, pipe, vb: layout.from.map((i) => i < 0 ? null : streams[i].buffer), vs: layout.from.map((i) => i < 0 ? 0 : streams[i].start), order: this.orders.get(pipe)!, partly, wire, far: 0, of: t, swap: !!low, cull }; t.streams = [...t.extra]
+    t.mirrored = mirrored; const next: Rec = { m, group, way, on: on.id, dress, ds: dress.stamp, shape, ss: shape.stamp, wear: w.key, pipe, vb: layout.from.map((i) => i < 0 ? null : streams[i].buffer), vs: layout.from.map((i) => i < 0 ? 0 : streams[i].start), order: this.orders.get(pipe)!, partly, shaded, wire, far: 0, of: t, swap: !!low, cull }; t.streams = [...t.extra]
     if (r) t.recs[t.recs.indexOf(r)] = next; else t.recs.push(next); return next
   }
   /** The matrices and colours of the copies of an InstancedMesh, and what else it brings for each of them: mesh.perCopy = { aFade: attribute }. Meshes may share these lists. */

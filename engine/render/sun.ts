@@ -69,8 +69,20 @@ export class Sun extends Object3D {
     for (let i = this.taken; i < SUN_PARTS; i++) this.parts[i].age = 1e9; return draw
   }
 }
+/** A light other than the sun that throws a shadow, as this picture's map of it sees the world. */
+export interface ConeShadow { screen: Matrix4; map: Matrix4; sight: Sight }
+export const cone = (): ConeShadow => ({ screen: new Matrix4(), map: new Matrix4(), sight: new Sight() })
+/** So many of them at once. */
+export const CONES = 4
 /** The world as a cone light sees it. */
-export function placeCone(at: Vector3, dir: Vector3, angle: number, range: number, screen: Matrix4, map: Matrix4, sight: Sight) {
+export function placeCone(at: Vector3, dir: Vector3, angle: number, range: number, { screen, map, sight }: ConeShadow) {
   _up.set(0, 1, 0); if (Math.abs(dir.y) > 0.99) _up.set(0, 0, 1); _turn.lookAt(_v.set(0, 0, 0), dir, _up); _view.copy(_turn).setPosition(at).invert()
   const n = 0.08, f = Math.max(1, range), k = 1 / Math.tan(Math.min(1.5, angle * 1.02)); _proj.set(k, 0, 0, 0, 0, k, 0, 0, 0, 0, -f / (f - n), -f * n / (f - n), 0, 0, -1, 0); screen.multiplyMatrices(_proj, _view); map.multiplyMatrices(TO_MAP, screen); sight.from(screen); sight.mask = ALL; sight.at.copy(at); sight.dir.copy(dir)
+}
+/** The world as a light sees it that shines one way from everywhere: what lies in the box of its shadow camera. */
+export function placeBox(at: Vector3, dir: Vector3, box: OrthographicCamera, { screen, map, sight }: ConeShadow) {
+  _turn.lookAt(_v.set(0, 0, 0), dir, _up.set(0, 1, 0)); _view.copy(_turn).setPosition(at).invert()
+  const { zoom, near: n } = box, w = (box.right - box.left) / zoom, h = (box.top - box.bottom) / zoom, deep = box.far - n, near = 0.03 + 0.002 * Math.max(w, h) // so many metres nearer to the light a place is looked up, two pixels of its map
+  const k = (0.00032 + Math.sqrt(1.024e-7 + 0.0064 * near / deep)) * deep / near / 2; _proj.set(2 / w, 0, 0, -(box.right + box.left) / w, 0, 2 / h, 0, -(box.top + box.bottom) / h, 0, 0, -1 / deep, -n / deep, 0, 0, 0, 1).multiplyScalar(k) // times k it is the same picture, and lampShade(), which was made for cones, takes just those metres off
+  screen.multiplyMatrices(_proj, _view); map.multiplyMatrices(TO_MAP, screen); sight.from(screen); sight.mask = ALL; sight.at.copy(at); sight.dir.copy(dir)
 }
