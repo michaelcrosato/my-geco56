@@ -113,6 +113,7 @@ test('sent from outside: it stands where the title would, waits, starts when tol
 test('the examples: each of their challenges is made once by a script with the buttons of a player', async () => {
   for (const name of ['course', 'kart', 'arena', 'towers']) {
     const game = findGame(name), built = await buildGame(game, { tests: testFiles(game).filter((f) => path.basename(f) === 'challenges.ts') }), s = await openPlay(built, { sees: false, tool: { quality: 'low', scene: 'play', lenient: true } }), list = await s.page.evaluate(() => window.__gecoTests.map((t) => t.name)); assert.ok(list.length > 2)
-    for (const [i, what] of list.entries()) { const r = await s.pilot(`window.__gecoTests[${i}].fn`, { limit: 240 }); assert.equal(r.error?.message, undefined, `${name}: ${what}`) } await s.close()
+    await s.page.evaluate(() => window.__gecoWatch()); for (const [i, what] of list.entries()) { const r = await s.pilot(`window.__gecoTests[${i}].fn`, { limit: 240 }); assert.equal(r.error?.message, undefined, `${name}: ${what}`) }
+    assert.deepEqual(await s.page.evaluate(() => { const { dares } = window.__gecoSeen(); return window.__geco.g.challenges.list.map((c) => c.id).filter((id) => !dares.includes(id)) }), [], `${name}: nobody has made these`); await s.close()
   }
 })
