@@ -4630,7 +4630,7 @@
     },
     {
      "name": "cutscene",
-     "sig": "cutscene(script: () => Promise<void> | void, o?: { skip?: boolean; bars?: boolean }): Promise<void>",
+     "sig": "cutscene(script: () => Promise<void> | void, o?: CutsceneOptions): Promise<void>",
      "doc": "Plays a scripted scene: black bars, no controls, no HUD. The player can skip it by holding any button or a finger, or with the Skip button on phones; the scene then runs 14 times faster to its end. Use camera.shot, g.say and g.wait inside: await g.cutscene(async () => { … }).",
      "file": "engine/kit/story.ts"
     },
@@ -10465,7 +10465,7 @@
     {
      "name": "card",
      "sig": "card: Pic",
-     "doc": ""
+     "doc": "Gone once it is disposed of: whoever still wears it then sees an empty picture."
     },
     {
      "name": "dispose",
@@ -17621,6 +17621,26 @@
     }
    }
   },
+  "CutsceneOptions": {
+   "doc": "",
+   "props": {
+    "skip": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Whether it can be skipped. Default true."
+    },
+    "bars": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "The black bars. Default true."
+    },
+    "once": {
+     "type": "string",
+     "optional": true,
+     "doc": "A name: with it the scene plays only the first time. Whoever tries again after a defeat, or goes on from a checkpoint behind it, is spared it; the script does not run then, so put nothing into it that the game needs. Quitting to the title starts anew."
+    }
+   }
+  },
   "DanceOptions": {
    "doc": "",
    "props": {
@@ -21378,6 +21398,11 @@
      "type": "boolean",
      "optional": true,
      "doc": "Computer players take it easy on whoever is new or has just lost twice, and never come two at a time; the first falls of a newcomer are forgiven. Sharp ones (skill over 0.75) do not. Default true."
+    },
+    "strikes": {
+     "type": "string[]",
+     "optional": true,
+     "doc": "Actions of your own that hurt or push, so that gentle computer players hold them back as well: ['slap', 'bump']. Known by themselves: attack, heavy, shove, push, dash, kick, punch, fire, shoot, throw, special, grab, slam."
     },
     "team": {
      "type": "(p: Player) => string",
