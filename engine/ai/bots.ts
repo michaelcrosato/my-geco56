@@ -24,7 +24,7 @@ export interface AutopilotOptions {
 const hunted = new WeakMap<Entity, { by: Entity; t: number }>()
 /** Metres added to somebody's distance: the less sharp they are, the more computer players leave people alone at first, and the less they gang up. */
 const manners = (x: Entity, me: Entity, k: number, age: number, now: number) => { const h = hunted.get(x), p = (x as any).player as { bot: boolean } | undefined; return (p && !p.bot ? (1 - k) * (age < 6 ? 9 : 2.5) : 0) + (h && h.by !== me && h.by.alive && now - h.t < 1.5 ? 5 * (1 - 0.6 * k) : 0) }
-export type BotKind = 'fighter' | 'shooter' | 'collector' | 'runner' | 'brawler' | 'follower'
+export type BotKind = 'fighter' | 'shooter' | 'collector' | 'runner' | 'brawler' | 'follower' | 'racer'
 export interface BotOptions {
   /** 0 clumsy to 1 sharp. Default from the player's difficulty option, else 0.5. */
   skill?: number
@@ -189,7 +189,7 @@ export class Autopilot {
 type Think = (a: Autopilot, o: BotOptions, dt: number, mem: Record<string, any>) => void
 const foes = (a: Autopilot, o: BotOptions): Entity[] => { const g = a.g, e = a.e; if (o.foe) return g.all(o.foe).filter((x) => x !== e); const rivals = g.players.map((p) => p.entity).filter((x): x is Entity => !!x && x !== e && x.alive && !(e.team && x.team === e.team)); const other = g.entities.filter((x) => x.alive && x !== e && x.maxHp > 0 && ((x.team && x.team !== e.team) || x.is('enemy')) && !rivals.includes(x)); return other.length ? other.concat(e.team ? rivals : []) : rivals }
 const nearest = (a: Autopilot, list: Entity[]) => { let best: Entity | undefined, d = Infinity; for (const x of list) { const q = a.e.dist(x) + Math.abs(x.pos.y - a.e.pos.y); if (q < d) { d = q; best = x } } return best }
-const BOTS: Record<BotKind, Think> = {
+const BOTS: Partial<Record<BotKind, Think>> & Pick<Record<BotKind, Think>, 'fighter' | 'collector'> = {
   fighter(a, o, dt, m) { if (a.g.clock.tick % 30 === 0 || !m.foe?.alive) { const l = foes(a, o); m.foe = l.length > 1 ? a.reach(l) ?? nearest(a, l) : l[0] } if (m.foe) a.fight(m.foe, dt); else BOTS.collector(a, o, dt, m) },
   shooter(a, o, dt, m) { BOTS.fighter(a, o, dt, m) },
   collector(a, o, dt, m) {
@@ -224,9 +224,11 @@ const BOTS: Record<BotKind, Think> = {
     if (g.inputs.index.has('jump') && T.pos.y > e.pos.y + 0.6 && d < 3 && e.grounded !== false && g.chance(0.05)) i.set({ press: ['jump'] })
   },
 }
+/** @internal A kit brings a kind of its own. */
+export const teach = (kind: BotKind, think: Think) => { BOTS[kind] = think }
 declare module '../game' {
   interface Game {
-    /** Lets the computer play a player: g.bot(g.players[1], 'fighter'). Kinds: fighter, shooter, collector, runner, brawler, follower; or your own function, which calls p.input.set({ … }). */
+    /** Lets the computer play a player: g.bot(g.players[1], 'fighter'). Kinds: fighter, shooter, collector, runner, brawler, follower, racer; or your own function, which calls p.input.set({ … }). */
     bot(player: Player, how: BotKind | ((p: Player, pilot: Autopilot, dt: number) => void), o?: BotOptions): Autopilot
     /** Plays for a person, for tests: await g.autopilot().goTo(door); .attack(enemy); .use(chest). It presses the player's own buttons. */
     autopilot(player?: Player): Autopilot
@@ -239,7 +241,7 @@ export function installBots(g: Game, ai: Ai) {
     if (!p?.input) fail('g.bot() needs a player first.', "Example: g.bot(g.players[1], 'fighter'). Ask for more players with game({ players: { max: 4, bots: true } }).")
     check(o, 'BotOptions', 'g.bot'); const a = of(p); if (typeof how === 'string' && !BOTS[how]) fail(`g.bot(): there is no kind "${how}".`, `${suggest(how, Object.keys(BOTS))} Or pass a function (player, pilot, dt) => { … }.`)
     a.skill = o.skill ?? ai.skill; const mem = {}; p.bot = true; p.device = 'bot'
-    p.think = (_p, dt) => { if (!p.entity?.alive) return; guard(`bot of ${p.name}`, () => typeof how === 'function' ? how(p, a, dt) : BOTS[how](a, o, dt, mem)) }; return a
+    p.think = (_p, dt) => { if (!p.entity?.alive) return; guard(`bot of ${p.name}`, () => typeof how === 'function' ? how(p, a, dt) : BOTS[how]!(a, o, dt, mem)) }; return a
   }
   return { tick(dt: number) { for (const a of pilots.values()) a.tick(dt) }, reset() { for (const a of pilots.values()) (a as any).task = null; pilots.clear() } }
 }
