@@ -53,6 +53,11 @@ Geco is a 3D game engine whose users are AI agents, almost always Claude Opus. A
 - `ui.lane = true` while a race or a match is on: messages are small and come one at a time.
 - `tests/crowd.test.mjs` fills the display to the brim on every device; new parts of it belong into `window.__gecoCrowd` in `tools/pilot.js`.
 
+## What somebody did, and who races
+- There is one form for what somebody did: `Recording` (`engine/kit/record.ts`), place, turn and a few numbers, twenty times a second, as text a few letters each. Ghosts of races and of `g.run`, films (`film.ts`) and pictures of people far away all read it through a `Shade` (`shade.ts`). That copies anybody and is no entity: it takes no number, no dice and no step, so one machine may show it and another not. Only replays of the last seconds (`replay.ts`) keep every bone instead. For sending while it goes on: `run.more(0.3)` here, `far.take(text)` there, `g.ghost(far, { late: 0.25 })` to look at.
+- A race talks to whoever takes part in the words of a `Vehicle`: an `Actor` knows them, `race/craft.ts` teaches them to those with legs. `racer.vehicle` is what speaks, `racer.who` the entity: sounds, faces and cameras take that one. A `Course` answers what a `Track` answers (`Way` in `race/course.ts`).
+- What there is to tell of a race waits in `race._news` until all gates, laps and places of the step are right, and only then goes out.
+
 ## Style
 Compact, readable TypeScript in the style of the existing files: 2 spaces, no semicolons, single quotes, short names, comments only where the code cannot say it. No dead code, no TODOs, no placeholder features. Public JSDoc in plain words.
 Do not commit; the integrator commits.

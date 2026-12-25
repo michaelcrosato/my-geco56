@@ -95,11 +95,11 @@ export class Actor extends Entity {
   /** Half its size, in metres. */ readonly half = new Vector3(0.5, 0.5, 0.5)
   /** The creature it is, if it was made of one: it walks as fast as it is moved, and play('wave') works. */ readonly who?: Entity
   /** Where it is on the way of a race. */ readonly near: TrackNear = { t: 0, side: 0, dist: 0, i: 0, cut: -1 }
-  /** @internal words of a vehicle that a race knows it by */ readonly kind = 'actor'; readonly look: { color?: string } = {}; _hint = -1; through = 0; readonly charge = 0; readonly _rev = 0; readonly _accF = 0
+  /** @internal words of a vehicle that a race knows it by */ readonly kind = 'actor'; /** @internal */ readonly look: { color?: string } = {}; /** @internal */ through = 0; /** @internal */ readonly charge = 0; /** @internal */ readonly drifting = 0; /** @internal */ readonly level = 0; /** @internal */ readonly nitro = 0; _hint = -1; readonly _rev = 0; readonly _accF = 0
   /** @internal where its two tracks run */ readonly rig: { wheels: { x: number; z: number; r: number; drop: number }[]; exhausts: Vector3[]; head?: undefined } = { wheels: [], exhausts: [] }
   /** What it goes over: 'water', 'snow', 'grass', 'road' …, as me.settle() or me.under() found it last. */ surface = 'road'
   /** @internal what computer drivers ask for, or a person presses */ readonly controls = { gas: 0, brake: 0, steer: 0, drift: false, boost: false, pitch: 0, lift: 0 }
-  /** @internal */ readonly drifting = 0; readonly level = 0; readonly nitro = 0; steer = 0; _show?: ActorOptions['frame']
+  /** @internal */ steer = 0; _show?: ActorOptions['frame']
   private rules?: ActorOptions['step']; private hands: Input; private rest: Input; private eased?: Input; private auto: boolean | 'touch'; private asked: ActorOptions
   private h = 0; private p = 0; private l = 0; private made = new Quaternion(); private body3 = new Object3D(); private mid = new Vector3()
   private own = new Vector3(); private sent = new Vector3(); private was = new Vector3(); private hand = [false, false, false]; private hit?: Entity; private calm = 0; private put = false

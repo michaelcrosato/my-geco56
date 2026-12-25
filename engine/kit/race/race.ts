@@ -10,7 +10,6 @@ import { titleOf, type Track, type TrackOptions } from '../../world/track'
 import { Vehicle, type Tuning, type TuningOptions, type VehicleKind } from '../vehicle'
 import { figure, lives, type Figure } from '../figure'
 import { Recording } from '../record'
-import { Shade } from '../shade'
 import { DRIVERS } from '../garage/driver'
 import { Course, type Gate, type GateOptions } from './course'
 import { craftOf, Foot, whoOf } from './craft'
@@ -170,6 +169,7 @@ export class Race {
   /** Seconds since the start; below 0 during the countdown. */ time = -GO
   /** 'grid' while the opening shows the track and the field, 'count', 'run', and 'over' once the results stand. */ state: 'grid' | 'count' | 'run' | 'over' = 'grid'
   /** Results, once it is over. */ results: RaceResult[] = []
+  /** The way of the person at this device from the start to the finish, as a recording: g.replay({ of: race.run }). */ run?: Recording
   /** @internal */ readonly root = new Object3D(); readonly huds: RaceHud[] = []
   readonly difficulty: Difficulty; /** @internal how fast computer drivers go when nobody sets the pace */ readonly pace: number; private pack: Pack; private things: Things; private gates?: Gates; /** @internal */ readonly scene: { vehicles: Vehicle[]; hazards: Hazard[]; boxes: Items['boxes']; wants: boolean }; private rng: Rng; private count = 4; /** Who has found the pedal, and when the others were last told where it is. */ private told = new Set<RaceHud>(); private asked = new Map<RaceHud, number>(); private overT = 0; private lateT = 0; private ghost?: Ghost; /** @internal told once everybody is where they belong */ readonly _news: (() => void)[] = []
   constructor(readonly g: Game, readonly o: RaceOptions) {
@@ -195,7 +195,7 @@ export class Race {
       v.on('bump', ({ other }: any) => { const x: Racer | undefined = other?.data.racer; if (r.star > 0 && x) this.strike(x, { by: r, kind: 'star', toss: 3 }) }); this.racers.push(r)
     })
     // Only now it is known how large they are, and how fast: the course bends to that, and they line up again.
-    if (C) { const { speed, turn } = this.racers[0].vehicle.tune; C.fit(Math.max(...this.racers.map((r) => r.vehicle.half.x)), Math.max(...this.racers.map((r) => r.vehicle.half.z)), speed, turn); this.gates = new Gates(this, C, o.posts, o.penalty ?? 2); for (const r of this.racers) { this.stand(r, C.grid(r.index)); this.gates.enter(r) } }
+    if (C) { const { speed, turn } = this.racers[0].vehicle.tune; C.fit(Math.max(...this.racers.map((r) => r.vehicle.half.x)), Math.max(...this.racers.map((r) => r.vehicle.half.z)), speed, turn); C.tidy(this.racers.length); this.gates = new Gates(this, C, o.posts, o.penalty ?? 2); for (const r of this.racers) { this.stand(r, C.grid(r.index)); this.gates.enter(r) } }
     this.people = this.racers.filter((r) => r.player).length; this.show = new Show(this); this.order = [...this.racers]; const want = o.items === undefined ? kind === 'kart' && !C : !!o.items; this.items = new Items(this, want ? typeof o.items === 'object' ? o.items : {} : { only: ['boost'] }); if (!want) { this.items.boxes.length = 0; for (const c of [...this.root.children]) this.root.remove(c) }
     this.things = new Things(this); this.items.hazards.push(...this.things.hazards); this.pack = new Pack(this); this.scene = { vehicles: this.racers.map((r) => r.vehicle), hazards: this.items.hazards, boxes: this.items.boxes, wants: false }
     // Cameras and screens for the people here.
@@ -307,7 +307,7 @@ export class Race {
     // First everybody is where they belong, then it is told: whoever hears of a gate, a lap or a finish finds the next gate and all places as they are now.
     if (home.length) { home.sort((a, b) => a.time - b.time || a.index - b.index); for (const r of home) r.done = true } this.sort(); for (const f of this._news.splice(0)) f(); for (const r of home) this.finish(r)
     if (this.time > 1.2 && this.time < 30 && this.o.lessons !== false && this.g.inputs.index.has('gas')) for (const h of this.huds) { const v = h.r.vehicle; if (!this.told.has(h) && (v.controls.gas > 0.3 || v.speed > 6)) this.told.add(h); if (this.told.has(h) || this.time - (this.asked.get(h) ?? -9) < 6) continue; this.asked.set(h, this.time); ((h.player as any).hud ?? (this.g as any).hud)?.hint?.('Hold [gas] to drive', { seconds: 5, done: () => this.told.has(h) }) }
-    this.items.tick(dt); this.things.tick(dt); for (const d of [...this.dangers]) if (!d.tick(dt)) this.dangers.splice(this.dangers.indexOf(d), 1); this.ghost?.tick()
+    this.items.tick(dt); this.things.tick(dt); for (const d of [...this.dangers]) if (!d.tick(dt)) this.dangers.splice(this.dangers.indexOf(d), 1); if (!this.run && this.of()?.player!.local) this.run = this.g.record(this.of()!.who); this.ghost?.tick()
     // Nobody waits for ever: once only people are still out there, they have a while left.
     if (this.state === 'run') { let late = 0, bots = false; for (const r of racers) if (!r.done) { late++; bots ||= !r.player } if (late && !bots && late < racers.length) { const was = Math.ceil(LAST - this.lateT); this.lateT += dt; const left = Math.ceil(LAST - this.lateT); if (left !== was && (left % 10 === 0 || left < 6)) for (const h of this.huds) if (!h.r.done) h.call(`${left} s left`, 0.95); if (left <= 0) this.end() } }
     if (this.state === 'run') { const all = racers.every((r) => r.done); if (racers.every((r) => r.done || !r.player) && (all || racers.some((r) => r.player))) { if (this.show.showing) return; this.overT += dt; if (this.overT > 6 || all && this.overT > 2.6) this.end() } }
@@ -329,7 +329,7 @@ export class Race {
     this._news.push(() => { if (r.done || r._home) return; const { lap } = r, last = lap === this.laps; this.g.emit('lap', r, lap); const h = this.huds.find((x) => x.r === r); if (h) { h.call(last ? 'Final lap!' : `Lap ${lap}  ·  ${clock(t)}`, 2, false, last ? 4 : 3); this.sound(last ? 'lap_final' : 'lap', r.vehicle) } })
   }
   /** How far on somebody counts as: what they owe for missed gates puts them back, as far as they would have got in that time. */
-  private rank(r: Racer) { return r.progress - (r._home ? Math.max(0, r.time - this.time) : r._owes) * r.vehicle.tune.speed * 0.8 / this.track.length }
+  private rank(r: Racer) { const lap = r.vehicle.tune.speed * 0.8 / this.track.length; return r._home ? this.laps - Math.max(0, r.time - this.time) * lap : r.progress - r._owes * lap }
   private sort() { placed(this.order.sort((a, b) => a.done !== b.done ? a.done ? -1 : 1 : a.done ? a.time - b.time || a.index - b.index : this.rank(b) - this.rank(a) || a.index - b.index)) }
   /** Whoever scrapes along a wall, turns in circles, drives the wrong way or behind a barrier gets nowhere, and after a moment is put back on the road, rolling. */
   private guard(r: Racer, dt: number) {
@@ -346,7 +346,7 @@ export class Race {
   bring(r: Racer) { if (this.gates) { this.gates.bring(r); return } r._wish = r._away = 0; const T = this.track, v = r.vehicle, was = ((r.progress % 1) + 1) % 1, t = T.footing(was); if (t !== was) r.progress += (t - was + 1.5) % 1 - 0.5; v.reset(T.at(T.closed ? t : clamp(r.progress), 0).pos.setY(T.at(t).pos.y + 0.05), undefined); const a = T.at(t); v.yaw = Math.atan2(a.dir.x, a.dir.z); T.nearest(v.pos, Math.floor(t * T.line.n), v.near); v._hint = v.near.i; r._t = v.near.t; v.vel.set(a.dir.x, 0, a.dir.z).multiplyScalar(v.tune.speed * 0.5); v.through = 1.6; v._snap(); this.g.emit('rescue', r) }
   private finish(r: Racer) {
     r.lap = this.laps; r.item = null; r.roll = 0; r.shield = 0; const at = r.place; this.g.emit('finish', r, at)
-    if (r.player) { const h = this.huds.find((x) => x.r === r); h?.big(`${at}<sup style="font-size:.45em">${ordinal(at)}</sup>`, false, 1.5); if (this.people === 1 && r.player.local && !this.show.filming) (this.g as any).slowmo?.(0.4, 0.8); this.sound(at <= 3 ? 'finish_win' : 'finish', r.vehicle); if (at === 1) this.party(); this.photo(r, h); this.ghost?.keep(r); r.driver = new Driver(r.vehicle, this.track, { skill: 0.7, nerve: 0, lane: 0 }, `after/${r.index}`); r.vehicle.player = undefined; if ((r.player.local || this.people === 1) && !this.show.filming) this.show.honour(r) }
+    if (r.player) { const h = this.huds.find((x) => x.r === r); h?.big(`${at}<sup style="font-size:.45em">${ordinal(at)}</sup>`, false, 1.5); if (this.people === 1 && r.player.local && !this.show.filming) (this.g as any).slowmo?.(0.4, 0.8); this.sound(at <= 3 ? 'finish_win' : 'finish', r.vehicle); if (at === 1) this.party(); this.photo(r, h); if (r === this.of()) this.run?.stop(); this.ghost?.keep(r); r.driver = new Driver(r.vehicle, this.track, { skill: 0.7, nerve: 0, lane: 0 }, `after/${r.index}`); r.vehicle.player = undefined; if ((r.player.local || this.people === 1) && !this.show.filming) this.show.honour(r) }
   }
   /** Told a moment later, when whoever comes next is home as well: from the times the table will show. */
   private photo(r: Racer, h?: RaceHud) {
@@ -383,17 +383,11 @@ const SOUNDS: Record<string, string> = { photo: 'switch', item_box: 'pickup', it
 
 /** The best run so far, gone once more by a see-through copy of what the person here has now. */
 class Ghost {
-  private run?: Recording; private key: string; private best?: number
-  constructor(readonly race: Race, name: string) {
-    const { g } = race, me = race.of(), b = g.save[this.key = `ghost:${name}:${race.laps}`]; if (!me) return
-    if (typeof b?.run === 'string') guard(`the ghost ${name}`, () => { const old = new Recording(b.run); this.best = b.time; new Shade(g, old, { like: me.who, time: () => race.state === 'grid' ? -1 : race.time + (g.alpha - 1) / 60 }) })
-  }
-  /** Writing begins with the race, so that both clocks are one. */
-  tick() { const { race } = this, me = race.of(); if (me && !this.run && race.state === 'run') { this.run = race.g.record(me.who) } }
-  keep(r: Racer) {
-    const { race } = this; if (r !== race.of() || !this.run) return; const crossed = r.time - r._owes; this.run.stop(); if (this.best !== undefined && r.time >= this.best) return
-    race.g.save[this.key] = { time: r.time, run: this.run.text() }; if (this.best !== undefined) race.huds[0]?.call('New record!', 3); void crossed
-  }
+  private key: string; private best?: number; private old?: Recording
+  constructor(readonly race: Race, name: string) { const b = race.g.save[this.key = `ghost:${name}:${race.laps}`]; if (typeof b?.run === 'string') guard(`the ghost ${name}`, () => { this.old = new Recording(b.run); this.best = b.time }) }
+  /** It comes a moment after the start: until then whoever sits on what it copies has not sat down yet. */
+  tick() { const { race, old } = this, { g } = race, me = race.of(); if (!old || !me || race.time < 0.3) return; this.old = undefined; g.ghost(old, { like: me.who, time: () => race.time + (g.alpha - 1) / 60 }) }
+  keep(r: Racer) { const { race } = this, { run, g } = race; if (r !== race.of() || !run || this.best !== undefined && r.time >= this.best) return; g.save[this.key] = { time: r.time, run: run.text() }; if (this.best !== undefined) race.huds[0]?.call('New record!', 3) }
 }
 
 /** What it takes to bring a racer back in another scene: everything but what belonged to this one. */

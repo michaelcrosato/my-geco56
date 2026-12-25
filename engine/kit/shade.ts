@@ -78,7 +78,7 @@ export class Shade {
   constructor(readonly g: Game, readonly run: Recording, readonly o: ShadeOptions = {}) {
     const like = o.like ?? run.who ?? fail('g.ghost() does not know what it looks like: the recording comes from a text.', "Say whose copy it is: g.ghost(text, { like: sled }), { like: 'crab' } or { like: model }.")
     // Somebody made only to be copied leaves no trace in the rules: another machine may not make them.
-    if (like instanceof Entity) this.copy = copyOf(g, like); else { const dice = g.rng.state; this.copy = unnumbered(() => { const n = g.entities.length, c = copyOf(g, figure(g, like, 'g.ghost like', { pos: [0, -900, 0] })); for (const q of g.entities.slice(n)) g._remove(q, true); return c }); g.rng.state = dice }
+    const dice = g.rng.state; this.copy = like instanceof Entity ? copyOf(g, like) : unnumbered(() => { const n = g.entities.length, c = copyOf(g, figure(g, like, 'g.ghost like', { pos: [0, -900, 0] })); for (const q of g.entities.slice(n)) g._remove(q, true); return c }); g.rng.state = dice
     this.born = g.time; this.object.name = 'ghost'; this.object.add(this.copy.root); if (o.color !== false) this.fade(toColor(o.color ?? '#8fdcff', new Color())); this.object.visible = false; g.scene.add(this.object); void g.render.pipeline.foresee([this.object], g.camera.three)
   }
   /** All of it becomes glass of one colour. */

@@ -77,11 +77,6 @@
      "doc": "Can it do this move?"
     },
     {
-     "name": "charge",
-     "sig": "charge: 0",
-     "doc": ""
-    },
-    {
      "name": "control",
      "sig": "control(p: Player | boolean, camera?: CameraMode | CameraOptions | false): this",
      "doc": "Hands it to a player (true for the one at this device), or takes it away (false)."
@@ -137,16 +132,6 @@
      "doc": "Lets its rider off beside it, back under their player's control. Returns who it was."
     },
     {
-     "name": "level",
-     "sig": "level: 0",
-     "doc": ""
-    },
-    {
-     "name": "look",
-     "sig": "look: { color?: string }",
-     "doc": ""
-    },
-    {
      "name": "lookBack",
      "sig": "lookBack: boolean",
      "doc": "The camera looks backwards while this is true."
@@ -165,11 +150,6 @@
      "name": "near",
      "sig": "near: TrackNear",
      "doc": "Where it is on the way of a race."
-    },
-    {
-     "name": "nitro",
-     "sig": "nitro: 0",
-     "doc": ""
     },
     {
      "name": "pace",
@@ -232,11 +212,6 @@
      "doc": ""
     },
     {
-     "name": "steer",
-     "sig": "steer: number",
-     "doc": ""
-    },
-    {
      "name": "steers",
      "sig": "steers: boolean",
      "doc": "Set false to stop the player's buttons from reaching it."
@@ -245,11 +220,6 @@
      "name": "surface",
      "sig": "surface: string",
      "doc": "What it goes over: 'water', 'snow', 'grass', 'road' …, as me.settle() or me.under() found it last."
-    },
-    {
-     "name": "through",
-     "sig": "through: number",
-     "doc": ""
     },
     {
      "name": "top",
@@ -3960,6 +3930,11 @@
      "name": "survey",
      "sig": "survey()",
      "doc": "Looks once at what the game has put there: where the line runs into something it is led round, and everywhere it is noted how much room there is beside it. Before the first step of a race, when everything stands."
+    },
+    {
+     "name": "tidy",
+     "sig": "tidy(n: number)",
+     "doc": "Plants make room for the gates, and for so many who line up."
     },
     {
      "name": "title",
@@ -11477,6 +11452,11 @@
      "name": "results",
      "sig": "results: RaceResult[]",
      "doc": "Results, once it is over."
+    },
+    {
+     "name": "run",
+     "sig": "run: Recording",
+     "doc": "The way of the person at this device from the start to the finish, as a recording: g.replay({ of: race.run })."
     },
     {
      "name": "start",

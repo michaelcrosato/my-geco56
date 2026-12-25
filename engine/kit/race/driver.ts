@@ -94,7 +94,7 @@ export class Driver {
   private go(speed: number, limit: number, gas: number, brake: number, dt: number) {
     const { v, aim } = this, c = v.controls, top = v.tune.speed * Math.min(1, v.pace); if (speed > top * 1.03 && limit > top) gas = Math.min(gas, 0.5)
     // Stuck: a few steps back and to one side.
-    if (this.backT > 0) { this.backT -= dt; this.mood = 'back up'; aim.copy(v.pos).addScaledVector(v.forward, -8).addScaledVector(v.up, 0); aim.x += v.forward.z * (v.id % 2 ? 6 : -6); aim.z -= v.forward.x * (v.id % 2 ? 6 : -6); gas = 1; brake = 0 }
+    if (this.backT > 0) { this.backT -= dt; this.mood = 'back up'; const f = v.forward, side = v.id % 2 ? 6 : -6; aim.copy(v.pos).addScaledVector(f, -8); aim.x += f.z * side; aim.z -= f.x * side; gas = 1; brake = 0 }
     c.gas = gas; c.brake = brake; c.steer = clamp(-angleTo(v.yaw, yawOf(aim.x - v.pos.x, aim.z - v.pos.z)) * 2, -1, 1); if (this.hands) follow(v, aim, brake > 0.2 ? -brake : gas)
   }
   /** Sees a trap on the road, or misses it. Decided once for each. */

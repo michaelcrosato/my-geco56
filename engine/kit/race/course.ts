@@ -66,6 +66,10 @@ export class Course implements Way {
   }
   /** Bends the way to those who go it: half their width and length, their top speed, and how fast they turn. */
   fit(size: number, long: number, speed: number, turn: number) { this.size = size; this.long = long; this.stiff = clamp(speed / turn, 6, 50); this.lay() }
+  /** Plants make room for the gates, and for so many who line up. */
+  tidy(n: number) {
+    const land = (this.g as any).land; if (!land || this.ground === 'air') return; for (const q of this.gates) land.clear([q.pos.x, q.pos.z], q.width / 2 + 1.5); const a = this.gates[0], far = this.grid(n - 1).pos.distanceTo(a.pos) + 8; for (let m = 0; m < far; m += 6) land.clear([a.pos.x - a.dir.x * m, a.pos.z - a.dir.z * m], a.width / 2 + 1)
+  }
   /** What stands or lies there for a race, in the style of the place. */
   get furniture() { if (!this.items) { this.items = new Furniture(this.g, this.style); this.root.add(this.items.root) } return this.items }
   get style() { return STYLES[this.styleName] } get length() { return this.line.length }
