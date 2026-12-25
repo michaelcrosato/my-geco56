@@ -10,7 +10,7 @@ import { plain } from '../kit/challenge/screen'
 import { lessIsBetter, type EndOptions } from '../ui/shell'
 import { Ghosts } from './hub/ghosts'
 import { World } from './hub/world'
-import { drawn, hubOf, roundOf, type HubHow, type HubMode, type HubOptions, type HubRoundOptions, type HubTable } from './hub/table'
+import { drawn, hubOf, roundOf, type About, type HubHow, type HubMode, type HubOptions, type HubRoundOptions, type HubTable } from './hub/table'
 
 export type { HubGenre, HubHow, HubMode, HubOptions, HubPlay, HubRoundOptions } from './hub/table'
 
@@ -60,7 +60,7 @@ export class Hub {
   /** All parts are there: the table is read, and the round takes the place of the title. */
   set() {
     const { g, info, client: c } = this, o = g.config.hub, S = g.ui.shell, P = g.config.players, D = typeof P === 'object' ? P : {}; for (const k in WORDS) S.vocabulary.add(k); if (!info || !c || !o) return
-    this.table = hubOf(o, { title: g.config.title, tagline: g.config.tagline, players: P, controls: g.config.controls as Record<string, unknown>, page: g.config.page, scenes: Object.keys(g.sceneTable()), challenges: g.challenges.list })
+    this.table = hubOf(o, { title: g.config.title, tagline: g.config.tagline, players: P, controls: g.config.controls as About['controls'], page: g.config.page, scenes: Object.keys(g.sceneTable()), challenges: g.challenges.list })
     S.hosted = true; g.root.addEventListener('geco-ready', () => c.ready(), { once: true }); const done = (r: ChallengeResult, said?: EndOptions) => this.over(r, said)
     if (info.mode === 'moments') { if (!g.challenges.list.some((x) => x.id === info.moment)) { c.fail(`There is no challenge ${info.moment}.`); return } void g.challenges.stage({ id: info.moment!, seed: info.seed, done }); return }
     const r = this.round = roundOf(this.table, this.shared ? info.play ?? this.table.online.find((w) => w.how)!.word : info.mode), { kind = 'reach', seconds = Infinity } = r, dice = c.rng('params')

@@ -76,7 +76,7 @@ export interface HubOptions extends HubRoundOptions {
 export interface HubWay { where: HubMode | Local; how?: HubHow; seats: [least: number, most: number]; online: boolean; word: string }
 
 /** What the table needs to know of the rest of game({ … }). */
-export interface About { title: string; tagline?: string; players?: number | { min?: number; max?: number; bots?: boolean }; controls?: Record<string, unknown> | false; page?: { about?: string; color?: string; icon?: string }; scenes: string[]; challenges: ChallengeInfo[]; /** What of a DualSense it uses, for the tools. */ uses?: string[] }
+export interface About { title: string; tagline?: string; players?: number | { min?: number; max?: number; bots?: boolean }; controls?: Record<string, unknown> | string[] | false; page?: { about?: string; color?: string; icon?: string }; scenes: string[]; challenges: ChallengeInfo[]; /** What of a DualSense it uses, for the tools. */ uses?: string[] }
 export interface HubTable { o: HubOptions; ways: HubWay[]; online: HubWay[]; /** Played in sessions. */ session: boolean; tags: string[]; /** What is allowed and surely not meant, for whoever builds the game. */ notes: string[] }
 
 const span = ([a, b]: [number, number]) => a === b ? `${a}` : `${a}-${b}`, named = (w: HubWay) => `${w.where}${w.how ? ` ${w.how}` : ''} ${span(w.seats)}`
@@ -136,8 +136,8 @@ const KEYS: Record<string, string> = { mouse0: 'Click', mouse1: 'Mouse wheel', m
 /** What one does with a button whose label is a thing. */
 const DOES: Record<string, string> = { heavy: 'hit hard', light: 'switch the light', item: 'use the item', special: 'use the special', journal: 'open the journal', map: 'open the map', inventory: 'open the bag', view: 'change the view', camera: 'change the view', lookback: 'look back', honk: 'honk', grenade: 'throw a grenade', bomb: 'throw a bomb', up: 'go up', down: 'go down', next: 'choose the next', prev: 'choose the last', hint: 'get a hint', confirm: 'choose', cancel: 'go back', taunt: 'taunt', nitro: 'boost', boost: 'boost', inspect: 'look at it' }
 /** The controls of a game in one line, keys first: 'WASD or left stick to move; Space or Cross to jump'. several: it is also played by more than one at one machine. */
-export function controlsOf(controls: Record<string, unknown> | false = {}, most = 160, several = false): string {
-  if (!controls) return ''; let acts: Action[] = []; try { acts = resolveActions(controls, { move: controls.move !== false, pointer: !!controls.pointer }) } catch { /* the game itself will say what is wrong with them */ }
+export function controlsOf(wanted: About['controls'] = {}, most = 160, several = false): string {
+  if (!wanted) return ''; const controls: Record<string, unknown> = Array.isArray(wanted) ? Object.fromEntries(wanted.map((n) => [n, true])) : wanted; let acts: Action[] = []; try { acts = resolveActions(controls, { move: controls.move !== false, pointer: !!controls.pointer }) } catch { /* the game itself will say what is wrong with them */ }
   const key = (a: Action) => a.keys.map((k) => KEYS[k] ?? k.replace(/^(Key|Digit)/, ''))[0], pad = (a: Action) => a.pads.map((b) => PADS[b]).find(Boolean), drives = acts.some((a) => a.name === 'gas')
   const said = [controls.move === false ? controls.pointer ? 'Mouse or touch to point' : '' : drives ? 'WASD, or left stick and R2, to drive' : 'WASD or left stick to move', several && controls.move !== false ? `arrows to ${drives ? 'drive' : 'move'} for a second player at the keyboard` : '', ...byWeight(acts).filter((a) => !drives || a.name !== 'gas' && a.name !== 'brake').map((a) => `${[key(a), pad(a)].filter(Boolean).join(' or ')} to ${DOES[a.name] ?? a.label.toLowerCase()}`)].filter(Boolean)
   let out = ''; for (const s of said) { const next = out ? `${out}; ${s}` : s; if (next.length <= most) out = next } return out

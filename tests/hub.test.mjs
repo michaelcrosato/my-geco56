@@ -21,6 +21,9 @@ test('the table becomes the tags of 52in1', async () => {
   assert.equal(t['hub:multiplayer'], 'parallel 1-4, ghost 2-4, shared-world versus 2-4, split-screen versus 2'); assert.equal(t['hub:session'], '1'); assert.equal(t['hub:session-mode'], 'parallel'); assert.equal(t['hub:session-players'], '1-4'); assert.equal(t['hub:players'], '1-4')
   assert.equal(t['hub:tags'], 'vehicles, 3d, gamepad, race, versus'); assert.equal(t['hub:session-goal-versus'], 'Push the others into the ditch'); assert.equal(t['hub:session-minutes'], '4'); assert.equal(t.description, 'Old cars in deep mud.')
   assert.match(t['hub:session-howto'], /^WASD or left stick to move; Space or Cross to jump/); assert.ok(t['hub:session-howto'].length <= 80 && t['hub:controls'].length <= 160)
+  assert.equal((await tagsOf({}, { controls: ['jump', 'dash'], players: 1 }))['hub:controls'], 'WASD or left stick to move; Space or Cross to jump; Shift or Circle to dash')
+  const kart = await made('sets', `import { game, vehicleControls } from 'geco'\ngame({ title: 'Mud', players: 2, controls: vehicleControls('kart', { honk: true }), hub: { genre: 'Racing', goal: 'Be home first', about: 'Mud.', model: 'Claude Opus 5.6', play: ['parallel', 'split-screen versus 2'] }, play(g) { void g } })`)
+  assert.match(Object.fromEntries(kart.page.hub.tags)['hub:controls'], /^WASD, or left stick and R2, to drive; arrows to drive for a second player at the keyboard; Space or R1 to drift/)
   const alone = await tagsOf({ play: [] }, { players: 1 }); assert.equal(alone['hub:session'], '0'); assert.equal(alone['hub:multiplayer'], undefined)
 })
 test('challenges join by themselves', async () => {
@@ -101,7 +104,7 @@ game({
   title: 'Foreseen', tagline: 'Where one is going to be', controls: { jump: true, dash: true, attack: true, roll: true, sprint: true, fire: true },
   play(g, { kind }) {
     g.plane({ size: 200, mat: 'olive' }); for (let i = 0; i < 12; i++) g.box({ pos: [Math.sin(i * 0.9) * (6 + i % 3 * 3), 0.6, Math.cos(i * 0.9) * (6 + i % 3 * 3)], rot: i, size: [3, 1.2, 1], mat: 'gray' })
-    const p = g.player, at = { pos: [0, 0], control: p }, own = { r: 0.4, h: 1.6, pos: [0, 0.8, 0] }, e = p.entity = kind === 'character' ? g.character('knight_m', { ...at, fight: true }) : kind === 'gun' ? g.character('knight_m', at) : kind === 'creature' ? g.creature('pig', at) : kind === 'ball' ? g.creature('pig', { ...at, physics: 'ball', mass: 60 }) : kind === 'kart' ? g.vehicle('kart', at) : g.capsule({ ...own, ...(kind === 'loose' ? { body: 'dynamic', upright: true, mass: 60 } : { body: 'kinematic' }) })
+    const p = g.player, at = { pos: [0, 0], control: p }, own = { r: 0.4, h: 1.6, pos: [0, 0.8, 0] }, e = p.entity = kind === 'character' ? g.character('knight_m', { ...at, fight: true }) : kind === 'gun' ? g.character('knight_m', at) : kind === 'creature' ? g.creature('pig', at) : kind === 'ball' ? g.creature('pig', { ...at, physics: 'ball', mass: 60 }) : kind === 'kart' ? g.vehicle('kart', at) : kind === 'actor' ? g.actor('fox', { ...at, speed: 14, ahead: true, step(dt, i, me) { me.settle(dt); me.n.way = (me.n.way ?? 0) - i.move.x * 1.6 * dt; me.yaw = me.n.way; me.go(me.speed + ((i.move.y > 0 ? me.top : 0) - me.speed) * 0.8 * dt, 5) } }) : g.capsule({ ...own, ...(kind === 'loose' ? { body: 'dynamic', upright: true, mass: 60 } : { body: 'kinematic' }) })
     if (kind === 'gun') e.arm('rifle'); if (kind === 'moved') g.update((dt) => { e.pos.addScaledVector(p.input.dir, 6 * dt) }); if (kind === 'loose') g.update(() => { for (const k of ['x', 'z']) e.vel[k] += (p.input.dir[k] * 6 - e.vel[k]) * 0.15 })
     if (!g.$line) { const tick = g._tick.bind(g); g._tick = async () => { await tick(); g.emit('stepped') }; g.$line = { A: new Ahead(g), way: [], seq: 0 } }
     const L = g.$line, { A, way } = L, first = L.seq, off = g.state.off = [], tips = new Map(), dice = (k) => { const x = Math.sin(k * 127.1 + 3) * 43758.5453; return x - Math.floor(x) }
@@ -114,7 +117,7 @@ game({
 })`
 test('where a hero is going to be is known half a second before the world gets there', async () => {
   const { openGame } = await import('../tools/browser.mjs'), s = await openGame(await made('foreseen', FORESEEN), { sees: false, tool: { quality: 'low', scene: 'title' } }); try {
-    for (const [kind, half, most] of [['character', 0.001, 0.02], ['gun', 0.001, 0.02], ['creature', 0.001, 0.02], ['kart', 0.01, 0.1], ['moved', 0.001, 0.02], ['ball', 0.03, 0.6], ['loose', 0.05, 0.6]]) {
+    for (const [kind, half, most] of [['character', 0.001, 0.02], ['gun', 0.001, 0.02], ['creature', 0.001, 0.02], ['kart', 0.01, 0.1], ['actor', 0.001, 0.05], ['moved', 0.001, 0.02], ['ball', 0.01, 0.2], ['loose', 0.02, 0.6]]) {
       await s.page.evaluate((kind) => { __geco.g.go('play', { kind }, 0) }, kind); await s.page.evaluate(() => __geco.run(9)); const { off, traces } = await s.page.evaluate(() => __geco.g.state), l = off.slice(-420).sort((a, b) => a - b), at = (k) => l[Math.floor(l.length * k)]
       assert.equal(l.length, 420, kind); assert.ok(at(0.5) < half && at(0.97) < most, `${kind}: ${at(0.5).toFixed(3)} m off in the middle, ${at(0.97).toFixed(3)} m at most`); assert.ok(!traces, `${kind} leaves traces in the world`)
     }
@@ -130,7 +133,7 @@ test('a loose body worked out by hand stays with the physics library', async () 
     const d = R.RigidBodyDesc.dynamic().setTranslation(0, 2, 0); if (locked) d.lockRotations(); const rb = world.createRigidBody(d), c = world.createCollider(shape.setFriction(rubs).setRestitution(bounce), rb), way = [], off = [], v = new Vector3(); c.setMass(60); world.step()
     const dice = (n) => { const x = Math.sin(n * 127.1 + 3) * 43758.5453; return x - Math.floor(x) }, legs = (v, n) => { const a = dice(Math.floor(n / 24)) * 6.28; v.x += (Math.sin(a) * 6 - v.x) * 0.15; v.z += (Math.cos(a) * 6 - v.z) * 0.15; if (n % 72 === 5) v.y = 7 }
     for (let n = 0; n < 900; n++) {
-      if (n % 13 === 0) { const e = { pos: new Vector3().copy(rb.translation()), vel: new Vector3().copy(rb.linvel()), quat: new Quaternion().copy(rb.rotation()) }, spin = new Vector3().copy(rb.angvel()); for (let i = 0; i < 26; i++) { legs(e.vel, n + i); carry({ R, world, gravity: 25 }, e, rb, [c], spin) } way.push([n + 26, e.pos]) }
+      if (n % 13 === 0) { const e = { pos: new Vector3().copy(rb.translation()), vel: new Vector3().copy(rb.linvel()), quat: new Quaternion().copy(rb.rotation()) }, spin = new Vector3().copy(rb.angvel()); for (let i = 0; i < 26; i++) { legs(e.vel, n + i); carry({ R, world, gravity: 25, owners: new Map() }, e, rb, [c], spin) } way.push([n + 26, e.pos]) }
       legs(v.copy(rb.linvel()), n); rb.setLinvel(v, true); world.step(); for (const [m, p] of way) if (m === n + 1) off.push(p.distanceTo(rb.translation()))
     }
     off.sort((a, b) => a - b); assert.ok(off[off.length >> 1] < 0.03 && off[Math.floor(off.length * 0.9)] < 0.12, `${name}: ${off[off.length >> 1].toFixed(3)} m off in the middle, ${off[Math.floor(off.length * 0.9)].toFixed(3)} m for one in ten`); world.free()
