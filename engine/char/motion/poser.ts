@@ -3,8 +3,7 @@
 // moment between two steps that is drawn. Where one of them has leapt, a join carries the motion on (join.ts); then springs, then the hips,
 // feet and hands on what they hold (limbs.ts); then the bones, once. Nothing here is a rule, and nothing leads back to one.
 import { Quaternion, Vector3, type Object3D } from 'three'
-import type { Entity } from '../../core/entity'
-import { angleTo, clamp, lerp, wrapAngle, yawOf } from '../../core/math'
+import { angleTo, clamp, damp, lerp, wrapAngle, yawOf } from '../../core/math'
 import { STEP } from '../../core/time'
 import type { Action, Rig } from '../anim'
 import type { Character } from '../character'
@@ -18,7 +17,7 @@ import { Join } from './join'
 import { gripOn } from './knobs'
 import { Limbs } from './limbs'
 import type { LimbName, MoveLook, Palm, V3 } from './move'
-import { B, bear, Build, norm, PARTS, Pose, reach, sample, sampleHip, type Region } from './pose'
+import { B, bear, Build, flatten, norm, PARTS, Pose, reach, sample, sampleHip, type Region } from './pose'
 import { ShowToday } from './show-today'
 import { Springs } from './springs'
 import { Hands, Posture, STANCES, strike } from './stances'
@@ -50,13 +49,13 @@ export class Poser implements Look {
   readonly body: Build; readonly pose: Pose; readonly join: Join; readonly springs = new Springs(); readonly limbs: Limbs
   /** Whoever has no such body, or no clips for it (four legs, toys, realistic creatures with nerves of their own), is drawn as before. */ private readonly old?: ShowToday
   private readonly was: Pose; private readonly hands: Hands; private readonly posture = new Posture(); private readonly under = new Float32Array(4)
-  /** The record at the moment that is drawn. */ private readonly at = new Note([]); private phase = 0; private pace = 2; private v = 0; private way = 0
+  /** The record at the moment that is drawn. */ private readonly at = new Note([]); private phase = 0; private pace = 2; private v = 0; private way = 0; /** The speed by whose rows he goes, and whether he went on the last frame. */ private like = 0; private went_ = false
   /** Going or standing, his move, the work of his hands, and what is played over them. */ private readonly all = [0, 1, 2, 3, 4].map(() => new Source()); private n = 0; private readonly top: Source[] = []
   /** What drove each part on the last frame. */ private readonly last = REGIONS.map(() => ({ owner: null as unknown, since: 0, what: null as unknown, x: 0, rate: 0, goes: 0 }))
   private readonly ways = new Map<string, Legs>(); private readonly named: unknown[] = []
   /** Seconds he has been there and metres he has gone, counted in steps: what turns round by itself goes by them. */ private age = 0; private gone = 0; private went = 0; private readonly from = new Vector3()
-  /** Speed upwards at which his flight began. */ private rose = 0; private still = -1; private perch_?: Perch
-  /** How far the hips are behind his heading, in radians, and how fast; that heading, and what he stood on. */ private lag = 0; private lagV = 0; private yaw = 0; private floor = 0; private stood?: Entity
+  /** Speed upwards at which his flight began. */ private rose = 0; private still = -1; /** When he was drawn last, in seconds of the game. */ private drawn = -1; private perch_?: Perch
+  /** Radians that he aims down. */ private pitch = 0
 
   constructor(readonly c: Character) {
     const { anim, rig } = c; this.body = new Build(rig, (i) => anim.bones[i], c.pivot, c.radius); this.pose = new Pose(this.body); this.was = new Pose(this.body); this.join = new Join(this.body); this.hands = new Hands(FINGERS, (n) => { const i = rig.index.get(n); return i === undefined ? undefined : anim.bones[i] }, c.pivot)
@@ -83,32 +82,31 @@ export class Poser implements Look {
     if (c.lifted > 9 || this.perch_) { const p = this.perch_ ??= new Perch(c, () => c.height, () => c.radius, () => c._reach), a = c.anim.actions.find((x) => !x.ending && x.upper < 0.5); p.update(dt, c.lifted > 9 && !c.skills.state && c.alive, a?.clip.name.replace(/^.*[/:]/, '')); c._ob.position.add(p.off); if (p.turn) c._ob.quaternion.multiply(_q.setFromAxisAngle(UP, p.turn)); if (!c.lifted && !p.off.lengthSq()) this.perch_ = undefined }
     P.rotation.set(0, 0, 0); P.scale.setScalar(1); P.position.x = P.position.z = 0
   }
-  snap() { if (this.old) return; this.join.clear(); this.springs.clear(); this.limbs.clear() }
+  snap() { if (this.old) return; this.drawn = -1; this.join.clear(); this.springs.clear(); this.limbs.clear() }
 
   frame(before: Cue, now: Cue, alpha: number, dt: number, care: Care) {
     if (this.old) { this.old.frame(before, now, alpha, dt); return }
     if (now.still && now.tick !== this.still) { this.still = now.tick; this.snap() }
-    const { c, pose: p, was, join, springs, limbs, body } = this, q = this.moment(before, now, alpha); this.find(before, now, q)
+    // Seconds of the game, not of the screen: in slow motion his joins and springs are slow too.
+    const t = (now.tick + alpha) * STEP; if (this.drawn >= 0) dt = clamp(t - this.drawn, 0, 0.1); this.drawn = t; if (dt < 1e-6) { if (!this.join.fresh) return; dt = STEP }
+    const { c, pose: p, was, join, springs, limbs, body } = this, q = this.moment(before, now, alpha); this.gather(q, dt); this.find(before, now, q)
     const turned = this.lay(p, q, 0), leapt = this.leaps(dt) | (turned ? this.all[0].mine : 0)
     if (leapt && !join.fresh) { this.lay(was, q, dt); for (let r = 0; r < 5; r++) if (leapt >> r & 1) { const s = this.top[r], l = this.last[r]; join.cut(ONE[r], p, was, dt, s.comes || l.goes || undefined) } } for (let r = 0; r < 5; r++) this.keep(r)
-    join.apply(p, dt); p.stand(); this.trail(p, q, dt); c.pivot.updateWorldMatrix(true, false); c.pivot.matrixWorld.toArray(p.at)
-    springs.apply(p, now, dt, care); limbs.solve(p, now, dt, care, alpha); if (care < 2) this.clear(p, q); body.write(p); if (care < 1) { this.palm(0, dt); this.palm(1, dt) }
+    join.apply(p, dt); p.stand(); c.pivot.updateWorldMatrix(true, false); c.pivot.matrixWorld.toArray(p.at)
+    springs.apply(p, now, dt, care); this.aim(p, dt); limbs.solve(p, now, dt, care, alpha); if (care < 2) this.clear(p, q); body.write(p); if (care < 1) { this.palm(0, dt); this.palm(1, dt) }
     for (const [i, turn] of c.anim.extra) c.anim.bones[i].quaternion.premultiply(turn)
     const S = this.seen, L = limbs.all; S.leap = join.speed; Object.assign(S, limbs.seen); S.held.handL = L.handL.held; S.held.handR = L.handR.held; S.held.footL = L.footL.held; S.held.footR = L.footR.held
   }
 
-  /** The rules turn him at once. His hips come after, the chest with them and before them, and the head is nearly there already. What the floor under him turns is no turn of his. */
-  private trail(p: Pose, q: Cue, dt: number) {
-    const { c } = this, on = q.floor.host, floor = on ? yawIn(on._ob.quaternion) : 0, yaw = yawIn(c._ob.quaternion), by = on === this.stood ? angleTo(this.floor, floor) : 0
-    if (this.join.settled) this.lag = clamp(this.lag + angleTo(this.yaw, yaw) - by, -BEHIND, BEHIND); else this.lag = this.lagV = 0
-    this.yaw = yaw; this.floor = floor; this.stood = on; const y = 1.678 / 0.06, e = Math.exp(-y * dt), k = this.lagV + this.lag * y; this.lag = e * (this.lag + k * dt); this.lagV = e * (this.lagV - k * y * dt)
-    const a = -this.lag * (1 - 0.7 * clamp(this.v / 2.5)); if (Math.abs(a) < 1e-3 || q.on !== 'ground') return
-    for (let i = 0; i < 6; i++) { const t = i ? -a * (c.strafe ? AIMS : TURNS)[i] : a, s = Math.sin(t / 2), w = Math.cos(t / 2); if (i) p.turn(i, 0, s, 0, w); else { const { P } = p, x = P[0], z = P[2], C = Math.cos(a), S = Math.sin(a), dx = x * C + z * S - x, dz = z * C - x * S - z; p.turn(0, 0, s, 0, w); for (let j = 0; j < P.length; j += 3) { P[j] += dx; P[j + 2] += dz } } }
+  /** Who aims over his shoulder bends up and down with the view. */
+  private aim(p: Pose, dt: number) {
+    const { c } = this, to = c.strafe && c.player && !this.at.look ? clamp(c.player.input.pitch, -0.9, 0.9) : 0; this.pitch = damp(this.pitch, to, 10, dt); if (Math.abs(this.pitch) < 1e-3) return
+    for (const i of AIMS) { const a = this.pitch / 6; p.turn(i, Math.sin(a), 0, 0, Math.cos(a)) }
   }
-
   /** Where he rolls, dives or lies, nothing of him is under the floor: his trunk is lifted, then hands, elbows, feet and knees come up onto it. In the air the floor is that on which he will come down. */
   private clear(p: Pose, q: Cue) {
-    const { G, P } = p, h = this.body.size.hip, floor = q.on === 'air' ? q.landing ? q.landing.y - q.pos.y : -9 : q.on === 'ground' || q.on === 'down' ? 0 : -9; if (floor < -h || Math.min(P[10], P[16] - 0.1 * h) > floor + 0.5 * h) return
+    const { G, P } = p, h = this.body.size.hip; if (q.on === 'ground') { const n = q.floor.out, c = Math.cos(q.yaw), s = Math.sin(q.yaw); for (const [i, f] of TOES) { flatten(G, i, n.x * c - n.z * s, n.y, n.x * s + n.z * c, this.limbs.all[f].held ? 0 : (P[i * 3 + 1] - this.body.toe) / (0.1 * h)) } }
+    const floor = q.on === 'air' ? q.landing ? q.landing.y - q.pos.y : -9 : q.on === 'ground' || q.on === 'down' ? 0 : -9; if (floor < -h || Math.min(P[10], P[16] - 0.1 * h) > floor + 0.5 * h) return
     let up = 0; for (const [i, r] of BALLS) up = Math.max(up, floor + r * h - P[i * 3 + 1]); up = Math.max(up, floor + 0.1 * h - P[16] - 0.09 * h * (1 - 2 * (G[20] * G[20] + G[22] * G[22]))); if (up > 0) for (let i = 1; i < P.length; i += 3) P[i] += up
     for (const [a, r, aside] of LIMBS) {
       const j = (a + 1) * 3, e = (a + 2) * 3, low = floor + r * h, short = low - P[e + 1], sag = floor + 0.05 * h - P[j + 1]; if (short <= 0 && sag <= 0) continue
@@ -125,6 +123,8 @@ export class Poser implements Look {
     // How fast his feet go round is told by the rules. Where they set the round anew it is worked out.
     const own = stepsAt(v, c.height), d = b.going && n.going ? (n.phase - b.phase + 1) % 1 * 120 : 0; this.pace = d > own * 0.5 && d < own * 2 ? d : own; q.phase = this.phase = (n.phase - late * this.pace / 2 + 1) % 1; return q
   }
+  /** Who gathers speed for a run runs from the first step on, with short steps, and who stops from a run does not tiptoe at the end of it. */
+  private gather(q: Cue, dt: number) { const to = Math.max(this.v, q.asked); this.like = !q.going || !this.went_ ? to : this.like < to ? Math.min(to, this.like + 30 * dt) : Math.max(to, this.like - (q.asked > 0.3 ? 26 : 8) * dt); this.went_ = q.going }
   private earlier(to: Showing, s: Showing, late: number) { show(to, s.name, s.move, Math.max(0, s.t - late), s.seconds, s.side); to.clip = s.clip; to.loop = s.loop; return to }
 
   // ---- what drives which part ----
@@ -177,7 +177,7 @@ export class Poser implements Look {
   private lay(p: Pose, q: Cue, ago: number): boolean {
     let turned = false; for (let i = 0; i < this.n; i++) {
       const s = this.all[i], M = s.mine; if (!M) continue
-      if (s.kind === GOES) { turned = s.legs!.lay(p, this.v, this.pace, (this.phase - ago * this.pace / 2 + 1) % 1, this.way, !!(M & UPPER)); continue }
+      if (s.kind === GOES) { turned = s.legs!.lay(p, this.v, this.like, this.pace, (this.phase - ago * this.pace / 2 + 1) % 1, this.way, !!(M & UPPER)); continue }
       if (s.table) this.clip(p, s, M, ago); if (s.stance) { STANCES[s.stance](this.posture.begin(s.mirrored), p.size, q, s.u); strike(p, this.posture, !s.table && M === ALL) }
       if (M & LEGS && s.look) this.tilt(p, s, q, ago)
     } return turned
@@ -204,13 +204,11 @@ export class Poser implements Look {
   /** Where a bone is by the record alone, without joins, springs and holds: the same on every machine, whoever draws him and how often. */
   plain(now: Cue, bone: string, out: Vector3): Vector3 {
     const { c } = this, i = this.old ? -1 : this.body.bones.findIndex((b) => b?.name === bone); if (i < 0) { const b = c.anim.bones[c.rig.index.get(bone) ?? -1]; return b ? b.getWorldPosition(out) : out.copy(c.pos) }
-    const p = this.was; this.find(now, now, this.moment(now, now, 1)); this.lay(p, this.at, 0); p.stand(); return out.fromArray(p.P, i * 3).applyAxisAngle(UP, now.yaw).multiply(c.scale).add(_v.set(now.pos.x, now.pos.y, now.pos.z))
+    const p = this.was; const { like } = this; this.find(now, now, this.moment(now, now, 1)); this.like = Math.max(this.v, now.asked); this.lay(p, this.at, 0); this.like = like; p.stand(); return out.fromArray(p.P, i * 3).applyAxisAngle(UP, now.yaw).multiply(c.scale).add(_v.set(now.pos.x, now.pos.y, now.pos.z))
   }
 }
-/** How far the hips may be behind, and what spine, chest, neck and head make up for of that: when he goes about, and when he aims. */
-const BEHIND = 1.05, TURNS = [0, 0.11, 0.12, 0.12, 0.17, 0.18], AIMS = [0, 0.33, 0.33, 0.34, 0, 0], yawIn = (q: Quaternion) => Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y))
 /** The trunk as balls about its joints, and the limbs with their sides: how thick each is, in heights of the hips. */
-const BALLS = [[B.hips, 0.11], [B.middle, 0.1], [B.chest, 0.1]] as const, LIMBS = [[B.armL, 0.035, 1], [B.armR, 0.035, -1], [B.thighL, 0.075, 0.5], [B.thighR, 0.075, -0.5]] as const
+const AIMS = [B.spine, B.chest, B.head], TOES = [[B.toeL, 'footL'], [B.toeR, 'footR']] as const, BALLS = [[B.hips, 0.11], [B.middle, 0.1], [B.chest, 0.1]] as const, LIMBS = [[B.armL, 0.035, 1], [B.armR, 0.035, -1], [B.thighL, 0.075, 0.5], [B.thighR, 0.075, -0.5]] as const
 const _v = new Vector3(), _w = new Vector3(), _q = new Quaternion(), _r = new Quaternion(), UP = new Vector3(0, 1, 0), AXES = { x: new Vector3(1, 0, 0), y: UP, z: new Vector3(0, 0, 1) }, ONE: readonly (readonly Region[])[] = REGIONS.map((r) => [r]), PART: Record<string, number> = { all: ALL, arms: ARM_L | ARM_R, legs: LEGS, head: HEAD }
 /** Who is drawn with how much care: far is the way to the camera in body heights, weak a device that has to save. */
 export const careFor = (c: Character, far: number, weak: boolean): Care => {

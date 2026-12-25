@@ -106,18 +106,27 @@ function hang(G: Float32Array, P: Float32Array, off: Float32Array, i: number) {
 }
 
 /**
- * Two bones, a and the one after it, bend so that joint c comes to a place in the space of the model: a hand, a foot. The bend stays in the
- * plane in which it was; a limb that is straight, or that is to be bent so (always), bends to the side of (bx, by, bz). c keeps its turn.
- * Returns how many metres were missing.
+ * Two bones, a and the one after it, bend so that joint c comes to a place in the space of the model: a hand, a foot. The whole triangle turns
+ * with the line from its first joint to its last, so that a knee stays on its side; a limb that is straight, or that is to be bent so (always),
+ * bends to the side of (bx, by, bz). c keeps its turn. Returns how many metres were missing.
  */
 export function reach(p: BodyPose & { build: Build }, a: number, x: number, y: number, z: number, bx: number, by: number, bz: number, always = false): number {
   const { G, P } = p, { off } = p.build, b = a + 1, c = a + 2, A = a * 3, M = b * 3, C = c * 3, l1 = Math.sqrt(off[M] * off[M] + off[M + 1] * off[M + 1] + off[M + 2] * off[M + 2]), l2 = Math.sqrt(off[C] * off[C] + off[C + 1] * off[C + 1] + off[C + 2] * off[C + 2])
   let dx = x - P[A], dy = y - P[A + 1], dz = z - P[A + 2]; const far = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6, d = Math.min(Math.max(far, Math.abs(l1 - l2) + 0.02), (l1 + l2) * 0.992); dx /= far; dy /= far; dz /= far
-  // Out of the line to the place, to the side on which the middle joint is.
-  let kx = P[M] - P[A], ky = P[M + 1] - P[A + 1], kz = P[M + 2] - P[A + 2]; const u = kx * dx + ky * dy + kz * dz, v = bx * dx + by * dy + bz * dz; let px = kx - dx * u, py = ky - dy * u, pz = kz - dz * u; const own = Math.sqrt(px * px + py * py + pz * pz), k = always ? 0 : Math.min(1, own / (0.06 * l1)), ex = bx - dx * v, ey = by - dy * v, ez = bz - dz * v
-  px = px * k + ex * (1 - k); py = py * k + ey * (1 - k); pz = pz * k + ez * (1 - k); const l = Math.sqrt(px * px + py * py + pz * pz) || 1, cos = Math.min(1, Math.max(-1, (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d))), sin = Math.sqrt(1 - cos * cos) / l
+  const kx = P[M] - P[A], ky = P[M + 1] - P[A + 1], kz = P[M + 2] - P[A + 2]; let px = bx, py = by, pz = bz
+  if (!always) {
+    // The side on which the middle joint was, turned along with the line; near a straight limb more and more the side that is asked for.
+    let ex = P[C] - P[A], ey = P[C + 1] - P[A + 1], ez = P[C + 2] - P[A + 2]; const e = 1 / (Math.sqrt(ex * ex + ey * ey + ez * ez) || 1); ex *= e; ey *= e; ez *= e; const u = kx * ex + ky * ey + kz * ez; let sx = kx - ex * u, sy = ky - ey * u, sz = kz - ez * u; const v = bx * ex + by * ey + bz * ez, r = Math.max(0, 1 - Math.sqrt(sx * sx + sy * sy + sz * sz) / (0.08 * l1)) * 0.08 * l1
+    sx += (bx - ex * v) * r; sy += (by - ey * v) * r; sz += (bz - ez * v) * r; arc(ex, ey, ez, dx, dy, dz); const X = _t[0], Y = _t[1], Z = _t[2], W = _t[3], tx = 2 * (Y * sz - Z * sy), ty = 2 * (Z * sx - X * sz), tz = 2 * (X * sy - Y * sx); px = sx + W * tx + Y * tz - Z * ty; py = sy + W * ty + Z * tx - X * tz; pz = sz + W * tz + X * ty - Y * tx
+  }
+  const v = px * dx + py * dy + pz * dz; px -= dx * v; py -= dy * v; pz -= dz * v; const cos = Math.min(1, Math.max(-1, (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d))), sin = Math.sqrt(1 - cos * cos) / (Math.sqrt(px * px + py * py + pz * pz) || 1)
   arc(kx / l1, ky / l1, kz / l1, dx * cos + px * sin, dy * cos + py * sin, dz * cos + pz * sin); mul(_t, 0, G, a, G, a); mul(_t, 0, G, b, G, b); hang(G, P, off, b); hang(G, P, off, c)
   const nx = P[A] + dx * d - P[M], ny = P[A + 1] + dy * d - P[M + 1], nz = P[A + 2] + dz * d - P[M + 2], n = 1 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1); arc((P[C] - P[M]) / l2, (P[C + 1] - P[M + 1]) / l2, (P[C + 2] - P[M + 2]) / l2, nx * n, ny * n, nz * n); mul(_t, 0, G, b, G, b); hang(G, P, off, c); return Math.max(0, far - d)
+}
+/** Toes that point into the ground, whose way out is (nx, ny, nz), are bent up onto it. room: how high their joint is over it, in lengths of the toes. */
+export function flatten(G: Float32Array, i: number, nx: number, ny: number, nz: number, room: number) {
+  const o = i * 4, x = G[o], y = G[o + 1], z = G[o + 2], w = G[o + 3], fx = 2 * (x * z + w * y), fy = 2 * (y * z - w * x), fz = 1 - 2 * (x * x + y * y), into = fx * nx + fy * ny + fz * nz, t = -into - Math.max(0, room); if (t <= 0) return
+  let bx = fx + nx * t, by = fy + ny * t, bz = fz + nz * t; const l = 1 / Math.sqrt(bx * bx + by * by + bz * bz); bx *= l; by *= l; bz *= l; arc(fx, fy, fz, bx, by, bz); mul(_t, 0, G, i, G, i)
 }
 /** Turns a bone, in the space of the model, by the shortest turn that takes a into b. They are as long as each other. */
 export function swing(G: Float32Array, i: number, ax: number, ay: number, az: number, bx: number, by: number, bz: number) { const l = 1 / (Math.sqrt((ax * ax + ay * ay + az * az) * (bx * bx + by * by + bz * bz)) || 1), k = Math.sqrt(l); arc(ax * k, ay * k, az * k, bx * k, by * k, bz * k); mul(_t, 0, G, i, G, i) }

@@ -3,7 +3,7 @@
 // that its feet come down and leave when the row says, and its steps are made as long as they have to be, the way he really goes. So a foot
 // that is down stands still on level ground by the pose alone, for a crowd in the distance too; limbs.ts holds it on everything else.
 import type { Table } from './clips'
-import { B, bear, norm, swing, PARTS, Pose, reach, sample, sampleHip, type Build } from './pose'
+import { B, bear, flatten, norm, swing, PARTS, Pose, reach, sample, sampleHip, type Build } from './pose'
 
 export interface Gait {
   /** m/s at which it stands for itself, for somebody 1.78 m tall; between two rows both mix, except where a row begins. */ at: number
@@ -63,11 +63,11 @@ export class Legs {
   constructor(readonly body: Build, get: (clip: string) => Table | null, rows = GAITS) { for (const row of rows) { const legs = [row.legs].flat().map(get).filter((t): t is Table => !!t); if (legs.length) this.rows.push({ row, legs, arms: row.arms ? get(row.arms) : null }) } }
   get any() { return this.rows.length > 0 }
   /**
-   * Lays going over a pose: the turns of all bones, and where the hips are. v: m/s. pace: steps a second. way: radians from ahead to where he goes, to his left.
-   * upper: trunk, arms and head as well. True when this does not follow from the last time: he changed from walking to running, or turned about under his chest.
+   * Lays going over a pose: the turns of all bones, and where the hips are. v: m/s. like: the speed whose rows he shows, which is that of a run while he gathers
+   * speed for one. pace: steps a second. way: radians from ahead to where he goes, to his left. upper: trunk, arms and head as well. True when this does not follow from the last time: he changed from walking to running, or turned about under his chest.
    */
-  lay(p: Pose, v: number, pace: number, phase: number, way: number, upper = true): boolean {
-    const { rows, body, go } = this, size = body.size.hip / 0.932, s = v / Math.sqrt(size), was = this.first * 2 + +this.back; let first = this.first
+  lay(p: Pose, v: number, like: number, pace: number, phase: number, way: number, upper = true): boolean {
+    const { rows, body, go } = this, size = body.size.hip / 0.932, s = like / Math.sqrt(size), was = this.first * 2 + +this.back; let first = this.first
     for (let i = first + 1; i < rows.length; i++) { const c = rows[i].row.change; if (c && s > c[0]) first = i } for (let c; (c = rows[first].row.change) && s < c[1];) { first--; while (first > 0 && !rows[first].row.change) first-- } this.first = first
     if (Math.abs(way) > (this.back ? 1.48 : 1.66)) { this.back = true; way -= Math.sign(way) * Math.PI } else this.back = false
     let i = first; while (i + 1 < rows.length && !rows[i + 1].row.change && rows[i + 1].row.at < s) i++; const a = rows[i], b = rows[i + 1] && !rows[i + 1].row.change ? rows[i + 1] : a, m = a === b ? 0 : clamp((s - a.row.at) / (b.row.at - a.row.at), 0, 1), mix = (x: number, y: number) => x + (y - x) * m
@@ -97,12 +97,10 @@ export class Legs {
       const dx = want[o] - P[A], dy = P[A + 1] - want[o + 1], dz = want[o + 2] - P[A + 2], over = dy - Math.sqrt(Math.max(0.05 * leg * leg, 0.965 * leg * leg - dx * dx - dz * dz)); sink = Math.max(sink, (over + Math.sqrt(over * over + 2e-4)) / 2 * (t < stand ? 1 : Math.max(ramp((t - 0.88) / 0.12), ramp(1 - (t - stand) / 0.08))))
     }
     p.hip.y -= sink; for (let i = 1; i < P.length; i += 3) P[i] -= sink
-    for (let k = 0; k < 2; k++) { const thigh = k ? B.thighR : B.thighL, F = (thigh + 2) * 3, T = F + 3, o = k * 6; reach(p, thigh, want[o], want[o + 1], want[o + 2], fx, 0, fz); P[T] = P[F] - want[o + 3]; P[T + 1] = P[F + 1] - want[o + 4]; P[T + 2] = P[F + 2] - want[o + 5]; if (P[T + 1] < toe + 0.05) level(G, thigh + 3, (toe + 0.05 - P[T + 1]) / 0.05) } p.settle(PARTS.legs)
+    for (let k = 0; k < 2; k++) { const thigh = k ? B.thighR : B.thighL, F = (thigh + 2) * 3, T = F + 3, o = k * 6; reach(p, thigh, want[o], want[o + 1], want[o + 2], fx, 0, fz); P[T] = P[F] - want[o + 3]; P[T + 1] = P[F + 1] - want[o + 4]; P[T + 2] = P[F + 2] - want[o + 5]; flatten(G, thigh + 3, 0, 1, 0, (P[T + 1] - toe) / (0.1 * size.hip)) } p.settle(PARTS.legs)
   }
 }
 const want = new Float64Array(12)
 const HIPS = [0], UPPER = [...PARTS.trunk, ...PARTS.head, ...PARTS.armL, ...PARTS.armR]
-/** While the ball of a foot is on the ground its toes do not dig into it. */
-function level(G: Float32Array, i: number, k: number) { const o = i * 4, x = G[o], y = G[o + 1], z = G[o + 2], w = G[o + 3], ahead = 2 * (y * z - w * x); if (ahead < 0) { const fx = 2 * (x * z + w * y), fz = 1 - 2 * (x * x + y * y), flat = Math.sqrt(fx * fx + fz * fz) || 1; tip(G, i, fz / flat, -fx / flat, Math.asin(ahead < -1 ? -1 : ahead) * Math.min(1, k)) } }
 /** Turns a bone by an angle about a level axis. */
 function tip(G: Float32Array, i: number, x: number, z: number, a: number) { const o = i * 4, s = Math.sin(a / 2), w = Math.cos(a / 2), ax = x * s, az = z * s, bx = G[o], by = G[o + 1], bz = G[o + 2], bw = G[o + 3]; G[o] = w * bx + ax * bw - az * by; G[o + 1] = w * by - ax * bz + az * bx; G[o + 2] = w * bz + ax * by + az * bw; G[o + 3] = w * bw - ax * bx - az * bz }
