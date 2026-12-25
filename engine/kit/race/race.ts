@@ -1,5 +1,5 @@
 // A race from the grid to the results: countdown, start boost, places, laps, items, drivers, ghosts and cups.
-import { Color, Group, Mesh, MeshBasicMaterial, Object3D, Vector3 } from 'three'
+import { type BufferGeometry, Color, Group, Mesh, MeshBasicMaterial, Object3D, Vector3 } from 'three'
 import type { Game } from '../../game'
 import type { Entity } from '../../core/entity'
 import { check, fail, guard, pickNamed, warn } from '../../core/errors'
@@ -171,7 +171,7 @@ export class Race {
     if (o.lessons !== false && !demo) for (const h of this.huds) if (h.r.vehicle.tune.charge && h.r.vehicle.tune.drift > 0 && !g.save.$drift) this.teach(h)
     if (o.lessons !== false && !demo && !g.save.$item && g.inputs.index.has('item')) for (const h of this.huds) this.hand(h)
     if (!demo) { this.answer(); if (this.people === 1) (g as any).replay?.keep?.(6) }
-    g.onEnd(() => this.items._free())
+    g.onEnd(() => { this.items._free(); for (const x of this.shapes.values()) x.dispose() })
   }
 
   // ---- questions ----
@@ -191,7 +191,9 @@ export class Race {
     const v = r.vehicle; if (r.done || r.star > 0) return false; if (r.shield > 0) { r.shield = 0; v.safe = Math.max(v.safe, 0.8); this.burst('charge', v, '#5ff5df', 24); this.sound('item_break', v); return false }
     if (!v.spinOut(o.seconds ?? 1.15, { from: o.by?.vehicle, toss: o.toss })) return false; if (r.item && this.rng.chance(0.5)) r.item = null; r._calm = LEVELS[this.difficulty].mercy; this.g.emit('strike', r, o.by, o.kind); return true
   }
-  private dangers: Danger[] = []; private made = 0
+  private dangers: Danger[] = []; private made = 0; private shapes = new Map<string, BufferGeometry>()
+  /** @internal What a danger looks like is made once in each race, however often it comes. */
+  shape(name: string, make: () => BufferGeometry) { let x = this.shapes.get(name); if (!x) this.shapes.set(name, x = make()); return x }
   /**
    * A danger on the road, announced by a mark, seen and avoided by computer drivers: race.hazard({ t: 0.3 }) drops a rock there, race.hazard({ ahead: race.of() }) just where somebody will be, race.hazard({ t: 0.6, from: 'ground', every: 5 }) bursts out of the road again and again,
    * race.hazard({ t: 0.4, model: 'crab', path: 'across', r: 1.6 }) walks from edge to edge. remove() takes it away.
