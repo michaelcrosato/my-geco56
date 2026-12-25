@@ -10,13 +10,13 @@ import { change, faint, forget, light, sheets, stand } from './sheet.mjs'
 import { typecheck } from './typecheck.mjs'
 import { voiceSummary } from './voice.mjs'
 import { PLAY_SCREENS, TITLE_SCREENS } from './screens.mjs'
-import { codeFiles, hint, json, need, pool, prepare, rel, typeErrors } from './run.mjs'
+import { codeFiles, hint, json, need, pool, prepare, rel, tuned, typeErrors } from './run.mjs'
 
 export const testFiles = (game) => { const dir = path.join(game.dir, 'tests'); return fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => /\.(ts|js|mjs)$/.test(f)).sort().map((f) => path.join(dir, f)) : [] }
 /** A test that gives itself health, things or a place near the end says nothing about how fast the game can be won. */
 const HELPED = /\.pos\s*(=[^=]|\.(set|copy|add|[xyz]\s*[-+]?=[^=]))|\.hp\s*=[^=]|\bstate(\.\w+|\[[^\]]*\])+\s*([-+*/]?=[^=]|\+\+|--)|\.win\(/
 /** What a test may say about itself. */
-const OWN = ['device', 'seed', 'scene', 'params', 'quality', 'limit']
+const OWN = ['device', 'seed', 'scene', 'params', 'tune', 'quality', 'limit']
 
 /** ./geco test. Returns how many failed. */
 export async function test(args, flags) {
@@ -25,7 +25,7 @@ export async function test(args, flags) {
 async function runTests(game, files, b, flags, only) {
   if (!files.length) throw new UsageError(`${game.name} has no tests.`, `Write ${rel(path.join(game.dir, 'tests', 'play.ts'))}:\n    import { test } from 'geco/test'\n    test('can be won', async (t, g) => { await t.goTo('exit'); t.expect(g.won) })\n  Methods: ./geco docs testing`)
   const file = path.join(game.dir, 'dist', 'shots', 'test.jpg'); forget(file)
-  const begin = (o = {}) => { const wrong = Object.keys(o).find((k) => !OWN.includes(k)); if (wrong) throw new UsageError(`A test has the option "${wrong}", which does not exist.`, `Options: ${OWN.join(', ')}. Example: test('…', fn, { device: 'phone' }).`); if (o.device && !DEVICES[o.device]) throw new UsageError(`A test asks for the device "${o.device}".`, `Use one of: ${Object.keys(DEVICES).join(', ')}.`); return need(b, { device: o.device ?? 'desktop', tool: { scene: o.scene ?? 'play', quality: o.quality ?? 'low', ...(o.seed !== undefined ? { seed: o.seed } : {}), ...(o.params ? { params: o.params } : {}) } }) }
+  const begin = (o = {}) => { const wrong = Object.keys(o).find((k) => !OWN.includes(k)); if (wrong) throw new UsageError(`A test has the option "${wrong}", which does not exist.`, `Options: ${OWN.join(', ')}. Example: test('…', fn, { device: 'phone' }).`); if (o.device && !DEVICES[o.device]) throw new UsageError(`A test asks for the device "${o.device}".`, `Use one of: ${Object.keys(DEVICES).join(', ')}.`); return need(b, { device: o.device ?? 'desktop', tool: { scene: o.scene ?? 'play', quality: o.quality ?? 'low', ...(o.seed !== undefined ? { seed: o.seed } : {}), ...(o.params ? { params: o.params } : {}), ...tuned(flags.tune, o.tune) } }) }
   // The page that lists the tests also plays the first one.
   let first = await begin(); const list = await first.page.evaluate(() => (window.__gecoTests ?? []).map((t, i) => ({ name: t.name, o: t.o, i, src: String(t.fn) }))), pick = list.filter((t) => !only || t.name.toLowerCase().includes(String(only).toLowerCase()))
   if (!pick.length) { const p = await first.problems(); await first.close(); printProblems(p); throw new UsageError(list.length ? `No test is called "${only}".` : 'The test files hold no tests.', list.length ? `Tests: ${list.map((t) => t.name).join(' | ')}` : "Each file calls test('what holds', async (t, g) => { … }), with test from 'geco/test'.") }
@@ -69,7 +69,7 @@ export async function check(args, flags) {
   const shots = [], all = [], audits = [], note = (what, fix) => notes.push(fix ? `${what}\n  Fix: ${fix}` : what), scene = String(flags.scene ?? 'play')
   const audit = async (s, label, when, more = {}) => { audits.push([label, when, { ...await s.page.evaluate(() => window.__gecoAudit()), faint: await faint(s.page), stand: when === 'title' ? null : await stand(s.page), ...more }]) }
   const visit = async ([device, secs, label], started) => {
-    const s = await need(b, { device, tool: { lenient: true, ...(flags.seed ? { seed: flags.seed } : {}), ...(flags.quality ? { quality: String(flags.quality) } : {}) } }); started?.()
+    const s = await need(b, { device, tool: { lenient: true, ...(flags.seed ? { seed: flags.seed } : {}), ...(flags.quality ? { quality: String(flags.quality) } : {}), ...tuned(flags.tune) } }); started?.()
     if (device === 'desktop') { const l = await s.page.evaluate(unknownOf, namedIn(codeFiles(b))); if (l.length) { const names = told(l, loadCatalog(), await s.page.evaluate(() => window.__geco.g.fx?.names?.() ?? [])); process.exitCode = 1; console.log(`Unknown names, ${names.length}:\n${names.slice(0, 20).join('\n')}\n  Search: ./geco find old lantern, wolf howl`) } }
     await s.page.evaluate(() => window.__gecoWatch()); const step = async (js) => { const r = await s.pilot(js, { limit: 60 }); if (r.error) throw Object.assign(new UsageError(`On the ${label}, ${stopped(r.error).slice(1).join('\n').trim()}`, 'Correct this first.'), { told: true }) }
     const name = await s.page.evaluate(() => window.__geco.g.sceneName); await step('async (t) => { await t.wait(1) }'); if (name !== 'play') { await s.shoot(`${label} title`); await audit(s, label, 'title'); await step(TITLE_SCREENS) }

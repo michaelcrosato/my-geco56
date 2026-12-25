@@ -348,7 +348,7 @@ export class Shell {
     ui.nav.open(layer, lit === undefined ? undefined : nav.querySelector<HTMLElement>(`[data-id="${CSS.escape(lit)}"]`)); this.hints()
   }
   private modes() { return this.o.modes.filter((m) => !m.hidden || !guard('menu.modes hidden', () => m.hidden!(this.kept))) }
-  private levelsOf(m?: Mode): Level[] { return m?.levels === false ? [] : m?.levels ?? this.o.levels }
+  /** @internal */ levelsOf(m?: Mode): Level[] { return m?.levels === false ? [] : m?.levels ?? this.o.levels }
   /** @internal Every level of the menu and every mode that has none, as the menu would start them: for the tools and for attract mode. */
   rounds(): { scene: string; params: Record<string, string | number>; label: string }[] {
     const { modes, levels } = this.o, run = (m?: Mode, l?: Level) => ({ scene: l?.scene ?? m?.scene ?? 'play', params: { ...(m ? { mode: m.id } : {}), ...(l ? { level: l.id } : {}) }, label: l?.label || m?.label || '' }), shared = modes.find((m) => m.levels === undefined)
@@ -507,7 +507,7 @@ export class Shell {
   settings() {
     const { g, ui } = this, S = g.save, w = (k: Word) => this.word(k), set = (k: string, v: any) => { S[k] = v; g.emit('setting', k, v) }, part = (k: string, first = 1) => ({ slide: [first, 0, 1, 0.1] as [number, number, number, number], get: () => S[k] ?? first, set: (v: number) => set(k, v) })
     // The input module knows what is worth changing for the device in use, and keeps it.
-    const I = g.inputs, icons: Record<string, string> = { sensitivity: 'sensitivity', invert: 'invert', rumble: 'vibrate', touchSize: 'zoom', lefty: 'hand', assist: 'crosshair', signs: 'gamepad', light: 'light', triggers: 'gauge', motion: 'move' }
+    const I = g.inputs, icons: Record<string, string> = { sensitivity: 'sensitivity', invert: 'invert', rumble: 'vibrate', touchSize: 'zoom', lefty: 'hand', assist: 'crosshair', signs: 'gamepad', light: 'lightbulb', triggers: 'gauge', motion: 'move' }
     const qualities: Word[] = ['auto', 'low', 'medium', 'high', 'ultra'], sizes: [number, Word][] = [[0.88, 'small'], [1, 'normal'], [1.2, 'large'], [1.4, 'huge']]
     const own: Record<typeof PAGES[number], () => (Row | false)[]> = {
       game: () => this.rules(),
@@ -679,7 +679,7 @@ export class Shell {
   // ---- hints and turning the phone ----
   hints() {
     const ui = this.ui, l = ui.nav?.top, h = ui.nav?.hand; if (!l || l.loose || l.player || h === 'touch' || h === 'mouse' || !l.el.classList.contains('ui-screen')) { this.hint.remove(); return }
-    const at = l.at as any, says: [string, Word][] = [at?._adjust ? ['$turn', 'change'] : ['$ok', 'select']]; if (at?.classList.contains('ui-changed')) says.push(['$undo', 'undo']); if (l.back) says.push(['$back', 'back'])
+    const at = l.at as any, says: [string, Word][] = at?._adjust ? [['$turn', 'change']] : at || l.el.querySelector('[data-f]') ? [['$ok', 'select']] : []; if (at?.classList.contains('ui-changed')) says.push(['$undo', 'undo']); if (l.back) says.push(['$back', 'back'])
     this.hint.innerHTML = says.map(([k, x]) => `<span>${ui.glyph(k)} ${esc(this.word(x))}</span>`).join(''); const head = l.el.matches('.ui-at-left,.ui-at-right') ? null : l.el.querySelector(':scope>.ui-panel>header'), into = head ?? l.el; if (this.hint.parentElement !== into) if (head) head.insertBefore(this.hint, head.querySelector('.ui-x')); else into.appendChild(this.hint)
     const r = this.redo; if (r && r.hand !== h) { this.redo = undefined; if (r.el === l.el) r.fn() }
   }

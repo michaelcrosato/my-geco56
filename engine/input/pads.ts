@@ -2,8 +2,8 @@
 // A DualSense has all of it, others at least shake. What is not there does nothing, quietly, so a game asks no questions first; and a game that asks for nothing still gets the
 // light in the colour of its player and triggers that feel like what they do.
 import type { RecipeOptions, Sound } from '../audio/audio'
-import { check, fail, suggest } from '../core/errors'
-import { hubSettings, type Three } from '../core/hub'
+import { check, fail } from '../core/errors'
+import { hubSettings, type Axes } from '../core/hub'
 import { clamp, toColor, type Tint } from '../core/math'
 import type { Game } from '../game'
 import type { Row } from '../ui/rows'
@@ -22,7 +22,7 @@ export interface PadSoundOptions {
 type Side = 'left' | 'right'
 /** What the controller in somebody's hands has and may use just now. */
 export interface PadParts { rumble: boolean; light: boolean; triggers: boolean; tilt: boolean; touch: boolean; speaker: boolean; mic: boolean }
-const RAD = Math.PI / 180, STILL: Three = { x: 0, y: 0, z: 0 }
+const RAD = Math.PI / 180, STILL: Axes = { x: 0, y: 0, z: 0 }
 /** Degrees a second: slower turns move no aim. */ const DEAD = 1.5
 
 /** What a controller can do beyond its buttons: g.player.pad. Every call is safe on every device. */
@@ -40,11 +40,11 @@ export class PadExtras {
   /** Makes a trigger push back, until the scene ends: pad.trigger('right', { kind: 'weapon', from: 0.3, to: 0.6, force: 0.8 }). null gives it back to the engine, which knows guns, pedals and bows; { force: 0 } lets it go loose. */
   trigger(side: Side | 'both', o: TriggerOptions | null) {
     if (side !== 'left' && side !== 'right' && side !== 'both') fail(`player.pad.trigger('${side}'): there is no such trigger.`, "Use 'left', 'right' or 'both'.")
-    const t = o && check(o, 'TriggerOptions', `player.pad.trigger('${side}')`); if (t?.kind && !['resist', 'weapon', 'vibrate'].includes(t.kind)) fail(`player.pad.trigger: there is no kind "${t.kind}".`, suggest(t.kind, ['resist', 'weapon', 'vibrate']))
+    const t = o && check(o, 'TriggerOptions', `player.pad.trigger('${side}')`)
     for (const s of side === 'both' ? ['left', 'right'] as const : [side]) this.own[s] = t ? { ...t } : undefined
   }
   /** How fast it is being turned, in radians a second: x tips its front up (+), y turns it left (+), z rolls it left (+). Only this machine knows it: good for looks and for your own aiming, not for rules that others or a replay have to follow. */
-  get tilt(): Three { const l = this.link; if (!l?.may('tilt')) return STILL; const { x, y, z } = this.x.turned(l); return { x: x * RAD, y: y * RAD, z: z * RAD } }
+  get tilt(): Axes { const l = this.link; if (!l?.may('tilt')) return STILL; const { x, y, z } = this.x.turned(l); return { x: x * RAD, y: y * RAD, z: z * RAD } }
   /** How it is held, as if it were a stick: x to the right, y away from you, -1 to 1 for 35 degrees. y counts from how it was held when the scene first asked. */
   get lean() { const l = this.link; return l?.may('tilt') ? this.x.held(l) : { x: 0, y: 0 } }
   /** Fingers on its pad, two at most: [{ id, x, y }], 0 to 1 from the top left. Swipes and a press on it are easier as buttons: controls: { dash: { pad: ['b', 'swipe_left'] } }. */
@@ -192,7 +192,7 @@ export class Extras {
   rows(p: Player): Row[] {
     const pad = this.d.padOf(p), sony = this.d.kind(p) === 'gamepad' && !!pad && /0ce6|0df2|dualsense/i.test(pad.id), { hub } = this, out: Row[] = [], S = this.d.inputs.settings
     if (sony && !this.of(pad) && (hub || hid())) out.push({ id: '$dualsense', icon: 'gamepad', label: 'Light, triggers and motion', note: () => this.no || 'The browser asks which controller it is', locked: !!hub && 'Connect it in the settings of 52in1', run: () => { void this.connect() } })
-    if (this.listens && (hub || navigator.mediaDevices)) out.push({ id: '$mic', icon: 'chat', label: 'Microphone', toggle: false, get: () => this.hears, set: (v: boolean) => { S.mic = v }, locked: !!hub && (hub.muted ? 'It is switched off at the controller' : hub.micLater ? 'Open the game again to use it' : !hub.mic && 'Allow it in the settings of 52in1, under Sound'), note: hub ? undefined : 'Only its loudness is used, and only here' })
+    if (this.listens && (hub || navigator.mediaDevices)) out.push({ id: '$mic', icon: 'sound', label: 'Microphone', toggle: false, get: () => this.hears, set: (v: boolean) => { S.mic = v }, locked: !!hub && (hub.muted ? 'It is switched off at the controller' : hub.micLater ? 'Open the game again to use it' : !hub.mic && 'Allow it in the settings of 52in1, under Sound'), note: hub ? undefined : 'Only its loudness is used, and only here' })
     return out
   }
 }

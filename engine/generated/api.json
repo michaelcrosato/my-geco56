@@ -651,6 +651,27 @@
     }
    ]
   },
+  "Axes": {
+   "file": "engine/core/hub.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "x",
+     "sig": "x: number",
+     "doc": ""
+    },
+    {
+     "name": "y",
+     "sig": "y: number",
+     "doc": ""
+    },
+    {
+     "name": "z",
+     "sig": "z: number",
+     "doc": ""
+    }
+   ]
+  },
   "Battle": {
    "file": "engine/kit/battle/fight.ts",
    "doc": "",
@@ -3785,7 +3806,7 @@
     {
      "name": "offered",
      "sig": "offered: boolean",
-     "doc": "Is the page in the pause menu?"
+     "doc": "Is it in the pause menu as well? Where there are numbers to turn, where the game says so, and with ?dev in the address."
     },
     {
      "name": "onehit",
@@ -5049,7 +5070,7 @@
     {
      "name": "dev",
      "sig": "dev: Dev",
-     "doc": "Tools to try the game with, for people (page Developer in the pause menu, F2), scripts and tests: g.dev.god = true, g.dev.set('run', 7).",
+     "doc": "Tools to try the game with, for people (page Developer, F2), scripts and tests: g.dev.god = true, g.dev.set('run', 7).",
      "file": "engine/ui/dev.ts"
     },
     {
@@ -8651,6 +8672,108 @@
      "name": "redraw",
      "sig": "redraw()",
      "doc": "Asks for its rows again and draws them. It does so by itself after every change on it."
+    }
+   ]
+  },
+  "PadExtras": {
+   "file": "engine/input/pads.ts",
+   "doc": "What a controller can do beyond its buttons: g.player.pad. Every call is safe on every device.",
+   "members": [
+    {
+     "name": "connect",
+     "sig": "connect(): Promise<boolean>",
+     "doc": "Asks the player to let this page use the light, triggers, motion and pad of their DualSense. Browsers allow the question only right after a click or a key. The settings have a row for it already; true when it worked."
+    },
+    {
+     "name": "has",
+     "sig": "has: PadParts",
+     "doc": "What is there just now, and allowed: { rumble, light, triggers, tilt, touch, speaker, mic }. Nothing needs to be asked before it is used; it is for words such as 'Shout to call the dog'."
+    },
+    {
+     "name": "lean",
+     "sig": "lean: { x: number; y: number; }",
+     "doc": "How it is held, as if it were a stick: x to the right, y away from you, -1 to 1 for 35 degrees. y counts from how it was held when the scene first asked."
+    },
+    {
+     "name": "light",
+     "sig": "light(color: Tint | null)",
+     "doc": "The colour of its light, for as long as the scene lasts: an alarm, a team, how much is loaded. null gives it back to the engine, which shows the player's colour and blinks red when little health is left."
+    },
+    {
+     "name": "mic",
+     "sig": "mic: number",
+     "doc": "How loud it is at the microphone, 0 to 1: a whisper is about 0.2, a shout 0.8. The first time a game asks, its settings get a switch for it; until the player allows it this is 0."
+    },
+    {
+     "name": "player",
+     "sig": "player: Player",
+     "doc": ""
+    },
+    {
+     "name": "rumble",
+     "sig": "rumble(low?: number, high?: number, seconds?: number)",
+     "doc": "Shakes it: low is the slow, heavy motor, high the quick, fine one, each 0 to 1. Phones only know how long."
+    },
+    {
+     "name": "speaker",
+     "sig": "speaker(sound: string | RecipeOptions, o?: PadSoundOptions): Sound",
+     "doc": "Plays a sound out of the controller itself: a radio call, a telephone, a reload. Where it has no speaker the sound plays with all the others."
+    },
+    {
+     "name": "tilt",
+     "sig": "tilt: Axes",
+     "doc": "How fast it is being turned, in radians a second: x tips its front up (+), y turns it left (+), z rolls it left (+). Only this machine knows it: good for looks and for your own aiming, not for rules that others or a replay have to follow."
+    },
+    {
+     "name": "touch",
+     "sig": "touch: readonly Finger[]",
+     "doc": "Fingers on its pad, two at most: [{ id, x, y }], 0 to 1 from the top left. Swipes and a press on it are easier as buttons: controls: { dash: { pad: ['b', 'swipe_left'] } }."
+    },
+    {
+     "name": "trigger",
+     "sig": "trigger(side: Side | 'both', o: TriggerOptions | null)",
+     "doc": "Makes a trigger push back, until the scene ends: pad.trigger('right', { kind: 'weapon', from: 0.3, to: 0.6, force: 0.8 }). null gives it back to the engine, which knows guns, pedals and bows; { force: 0 } lets it go loose."
+    }
+   ]
+  },
+  "PadParts": {
+   "file": "engine/input/pads.ts",
+   "doc": "What the controller in somebody's hands has and may use just now.",
+   "members": [
+    {
+     "name": "light",
+     "sig": "light: boolean",
+     "doc": ""
+    },
+    {
+     "name": "mic",
+     "sig": "mic: boolean",
+     "doc": ""
+    },
+    {
+     "name": "rumble",
+     "sig": "rumble: boolean",
+     "doc": ""
+    },
+    {
+     "name": "speaker",
+     "sig": "speaker: boolean",
+     "doc": ""
+    },
+    {
+     "name": "tilt",
+     "sig": "tilt: boolean",
+     "doc": ""
+    },
+    {
+     "name": "touch",
+     "sig": "touch: boolean",
+     "doc": ""
+    },
+    {
+     "name": "triggers",
+     "sig": "triggers: boolean",
+     "doc": ""
     }
    ]
   },
@@ -19990,7 +20113,7 @@
     "dev": {
      "type": "boolean | Record<string, RowOptions | ((g: Game) => unknown)>",
      "optional": true,
-     "doc": "What the page Developer in the pause menu has besides tune() and its own tools: { 'Skip this fight': (g) => … }, or rows as in menu.settings. true: only the tools; false: no such page."
+     "doc": "Rows of your own on the page Developer, beside its sliders and tools (docs: dev): { 'Skip this fight': (g) => … }. true: the page without any; false: no such page."
     },
     "attract": {
      "type": "false | ClipOptions[]",
@@ -27616,6 +27739,11 @@
      "optional": true,
      "doc": ""
     },
+    "tune": {
+     "type": "Record<string, string | number | boolean>",
+     "optional": true,
+     "doc": "Numbers of the game's tune() for this test: { run: 7, 'guard.sight': 14 }."
+    },
     "quality": {
      "type": "'low' | 'high' | 'medium' | 'ultra'",
      "optional": true,
@@ -30383,6 +30511,10 @@
   },
   "Season": {
    "is": "'spring' | 'summer' | 'autumn' | 'winter'",
+   "doc": ""
+  },
+  "Side": {
+   "is": "'left' | 'right'",
    "doc": ""
   },
   "Skill": {

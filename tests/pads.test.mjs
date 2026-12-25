@@ -83,7 +83,7 @@ test('a DualSense: its light shows the player and that it hurts, triggers follow
   await s.eval((g) => { g.player.pad.light(null); g.player.pad.trigger('both', null) }); await steps(s, 3); now = await sent(s); assert.equal(last(now, 'rgb', 'flag1', 4), accent); assert.equal(last(now, 'right', 'flag0', 4), NONE)
   // Switched off in the settings, and pulled out.
   await s.eval((g) => { g.inputs.settings.light = false; g.inputs.settings.triggers = false }); await steps(s, 2); now = await sent(s); assert.equal(last(now, 'rgb', 'flag1', 4), '0000ff'); await s.page.evaluate(() => { window.hid.dispatchEvent(Object.assign(new Event('disconnect'), { device: window.devices[0] })) }); await steps(s, 3); assert.equal(await s.eval((g) => g.player.pad.has.light), false)
-  for (const [code, says] of [[(g) => g.player.pad.trigger('top', null), /no such trigger/], [(g) => g.player.pad.trigger('left', { kind: 'gun' }), /no kind "gun"/], [(g) => g.player.pad.trigger('left', { strength: 1 }), /strength/], [(g) => g.player.pad.rumble(-1), /rumble/]]) await assert.rejects(s.eval(code), says)
+  for (const [code, says] of [[(g) => g.player.pad.trigger('top', null), /no such trigger/], [(g) => g.player.pad.trigger('left', { kind: 'gun' }), /"kind" cannot be "gun"[\s\S]*resist, weapon, vibrate/], [(g) => g.player.pad.trigger('left', { strength: 1 }), /strength/], [(g) => g.player.pad.rumble(-1), /rumble/]]) await assert.rejects(s.eval(code), says)
   await fine(s)
 })
 

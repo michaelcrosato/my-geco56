@@ -84,7 +84,7 @@ One command before you write: `./geco docs models ui` plus the pages of your kin
 | farm, life, story | world characters story |
 | your own rules and hero | engine controls fx |
 
-More pages: `strategy` prices, stages, farms · `menus` settings, pause, own screens · `heroes` own model, wall jumps, rails, time trials · `flying` dogfights · `looks` art direction · `sky` time, weather · `shapes` props, lamps · `assets` own files · `nav` ways, crowds · `physics` · `audio` · `camera` · `attract` clips for title and films · `testing` · `shaders` · `engine` view distance, own camera, CSS, plugins · `page` icon, loading, size.
+More pages: `strategy` prices, stages, farms · `menus` settings, pause, own screens · `heroes` own model, wall jumps, rails, time trials · `flying` dogfights · `looks` art direction · `sky` time, weather · `shapes` props, lamps · `assets` own files · `nav` ways, crowds · `physics` · `audio` · `camera` · `attract` clips for title and films · `pads` controllers · `testing` · `shaders` · `engine` view distance, own camera, CSS, plugins · `page` icon, loading, size.
 
 ## How it works
 - `play(g)` runs when a round starts and builds everything; the round ends with `g.win()` or `g.lose()`. More scenes: `scenes: { cave(g, params) {} }` and `g.go('cave', params)`. All timers, listeners and things of a scene vanish with it.
@@ -109,12 +109,12 @@ Any game looks decent here. That is not enough: a player must want to tell a fri
 7. **Reasons to come back**: levels with stars, difficulty, records, unlocks, a second player.
 
 ## How to work
-**Every call sends your whole conversation again.** The first version costs about a tenth of a game, the calls after it the rest. Plan 30 calls: 4 to read and search, 6 to write, 15 to look and repair, 5 to prove and ship. (The same game made with 35 and with 52 calls: judges found both equally good.)
+**Every call sends your whole conversation again.** The first version costs about a tenth of a game, the calls after it the rest. Plan 30 calls: 4 to read and search, 6 to write, 15 to look and repair, 5 to prove and ship.
 - One command does many things: several pages, several searches, several plays. Read its picture in the same message: they run in order.
 - Collect: write whole files, and look again when ten things are repaired, not one.
 
 1. Read the pages for your kind of game in one go, no more. Decide idea, look, levels and finale before you type.
-2. Write the whole game at once in a few files, with numbers in tables at the top. `./geco check` until it says "All good".
+2. Write the whole game at once in a few files, its numbers in `tune({ run: 5.2 })`: they become sliders (page `dev`). `./geco check` until it says "All good".
 3. Look at it as somebody who paid for it: `./geco tour`, and a `play` through every level with many shots. List the fifteen weakest things in clarity, feel, looks and sound, repair them all, look again. Two or three such rounds make the difference.
 4. Tests that win and lose the whole game (`./geco docs testing`), `play --auto` for the balance.
 5. `./geco build my-game --out game.html` also proves the file, with mouse, keys, finger and controller: write no browser script for that. Done when a test wins the whole game and you would be proud of every picture: title, play, phone.

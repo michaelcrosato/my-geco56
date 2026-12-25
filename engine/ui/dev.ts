@@ -17,11 +17,11 @@ import { div, esc } from './ui'
 
 declare module '../game' {
   interface GameConfig {
-    /** What the page Developer in the pause menu has besides tune() and its own tools: { 'Skip this fight': (g) => … }, or rows as in menu.settings. true: only the tools; false: no such page. */
+    /** Rows of your own on the page Developer, beside its sliders and tools (docs: dev): { 'Skip this fight': (g) => … }. true: the page without any; false: no such page. */
     dev?: Record<string, ((g: Game) => unknown) | RowOptions> | boolean
   }
   interface Game {
-    /** Tools to try the game with, for people (page Developer in the pause menu, F2), scripts and tests: g.dev.god = true, g.dev.set('run', 7). */
+    /** Tools to try the game with, for people (page Developer, F2), scripts and tests: g.dev.god = true, g.dev.set('run', 7). */
     dev: Dev
   }
 }
@@ -31,16 +31,17 @@ export interface Place { label: string; go(): void }
 const SAYS = {
   dev: 'Developer', numbers: 'Numbers', tools: 'Tools', changed: '{n} changed', putback: 'Put all of them back', nothing: 'Nothing is changed', copy: 'Copy what was changed', copied: 'It is on the clipboard: put it into the source.', bycopy: 'Copy it from here and put it into the source.',
   begun: 'Read when the scene began: begin again to see it', loaded: 'Read only while the game loads', unread: 'Nothing has read it yet', hosted: 'The host turns it', shipped: 'As in the source while this counts', again2: 'Begin this scene again',
-  own: 'This game', time: 'Time', runs: 'Let the game go on', runskeys: 'Play with W A S D, turn numbers with the arrows', runspad: 'Play with the sticks, turn numbers with the direction pad', runstouch: 'Play on the left while the page stays', pace: 'Speed', onestep: 'One step', stepat: 'Step {n}, {t} s',
-  round: 'This round', god: 'No damage', onehit: 'One hit wins', plays: 'The computer plays', goto: 'Go to', winnow: 'Win now', losenow: 'Lose now', dice: 'Same dice every time', seed: 'Seed {n}', wouldlose: 'Lost here, if it counted',
+  own: 'This game', time: 'Time', runs: 'Let the game go on', runskeys: 'Play with W A S D, turn numbers with the arrows', runspad: 'Play with the sticks, turn numbers with the direction pad', runstouch: 'Play beside the page while it stays', pace: 'Speed', onestep: 'One step', stepat: 'Step {n}, {t} s',
+  round: 'This round', god: 'No damage', onehit: 'One hit wins', plays: 'The computer plays', goto: 'Go to', level: 'Level', winnow: 'Win now', losenow: 'Lose now', dice: 'Same dice every time', seed: 'Seed {n}', wouldlose: 'Lost here, if it counted',
   sight: 'What one sees', flies: 'Fly with the camera', landed: 'Give the camera back', bare: 'Hide the display', shapes: 'Shapes of physics', cost: 'What a picture costs', offline: 'Not while playing with others', uncounted: 'Played with the developer\u2019s tools: no record is kept.',
-  flykeys: 'W A S D fly · Q E down and up · Drag to look · Wheel for speed · Esc back', flypad: 'Sticks fly and look · {zoom} down and up · {back} back', flytouch: 'Left: fly · Right: look · Tap here to go back',
+  flykeys: 'W A S D fly · Q E down and up · Drag to look · Wheel for speed', flypad: 'Sticks fly and look · {zoom} down and up', flytouch: 'Left: fly · Right: look · Tap here to go back',
 }
 type Says = keyof typeof SAYS
 /** The tools that make a round easier: with one of them on nothing counts. */
 interface Tools { god: boolean; onehit: boolean; auto: boolean; speed: number; camera: boolean; bare: boolean; shapes: boolean; meter: boolean; seed?: number | string }
 const NONE = { god: false, onehit: false, auto: false, speed: 1, camera: false, bare: false, shapes: false, meter: false } satisfies Tools
 /** Numbers up to this many stand on one page; more get a page for each group. */ const ONE = 14
+/** The address of the page asks for the tools. */ const ASKED = /[?&]dev\b/.test(globalThis.location?.search ?? '')
 
 export class Dev {
   /** @internal Places that other parts of the engine know of, beside levels, modes and scenes. */ readonly places: (() => Place[])[] = []
@@ -87,8 +88,9 @@ export class Dev {
   get touched(): boolean { return this.marked || this.easier || !this.shut && Object.keys(tuning.differs).length > 0 }
   /** @internal */ get uncounted() { return this.word('uncounted') }
   private get easier() { const { god, onehit, auto, speed, seed } = this.on; return this.free && (god || onehit || auto || speed !== 1 || seed !== undefined) }
-  /** Is the page in the pause menu? */
-  get offered() { const d = this.g.config.dev; return !this.shut && (/[?&]dev\b/.test(location.search) || d !== false && (!!d || tuning.dials.size > 0)) }
+  /** May the page be opened? F2 does it in every game that does not say dev: false. */ private get able() { return !this.shut && (this.g.config.dev !== false || ASKED) }
+  /** Is it in the pause menu as well? Where there are numbers to turn, where the game says so, and with ?dev in the address. */
+  get offered() { return this.able && (ASKED || !!this.g.config.dev || tuning.dials.size > 0) }
   private shut = false
   private get online() { return !!this.g.net?.session?.on }
   /** Tools that reach into the rules: not where others play along. */ private get free() { return !this.shut && !this.online }
@@ -124,13 +126,13 @@ export class Dev {
   private takeoff() {
     const { g } = this, { ui } = g, rig = g.render.rigs[0], { eye } = this; if (this.flying || !rig) return
     if (!rig.director) { const d = rig.three.getWorldDirection(new Vector3()); eye.p.copy(rig.three.position); eye.yaw = Math.atan2(d.x, d.z); eye.pitch = -Math.asin(clamp(d.y, -1, 1)); const { fov } = rig.three; rig.director = (cam, aim) => { cam.position.copy(eye.p); aim.set(Math.sin(eye.yaw) * Math.cos(eye.pitch), -Math.sin(eye.pitch), Math.cos(eye.yaw) * Math.cos(eye.pitch)).add(eye.p); return fov }; g.render.whole = true }
-    const { hand } = ui.nav, say = esc(this.word(hand === 'gamepad' ? 'flypad' : hand === 'touch' ? 'flytouch' : 'flykeys')).replace('{zoom}', () => ui.glyph('zoom')).replace('{back}', () => ui.glyph('$back'))
-    const el = div('ui-screen ui-live ui-fly', `<div class="ui-flyhint" data-f="back" data-off>${say}</div>`); el.dataset.layer = ''; ui.put(el, true); this.fingers.clear()
+    const { hand } = ui.nav, say = esc(this.word(hand === 'gamepad' ? 'flypad' : hand === 'touch' ? 'flytouch' : 'flykeys')).replace('{zoom}', () => ui.glyph('zoom')), touch = hand === 'touch'
+    const el = div('ui-screen ui-live ui-fly', `<div class="ui-flyhint"${touch ? ' data-f="back"' : ''}>${say}</div>`); el.dataset.layer = ''; ui.put(el, true); this.fingers.clear()
     const drag = (e: PointerEvent, f: { x: number; y: number }) => { const k = e.pointerType === 'mouse' ? 0.004 : 0.006; eye.yaw -= (e.clientX - f.x) * k; eye.pitch = clamp(eye.pitch + (e.clientY - f.y) * k, -1.5, 1.5) }
     el.addEventListener('pointerdown', (e) => { if ((e.target as Element).closest('[data-f]')) return; el.setPointerCapture?.(e.pointerId); this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, left: e.pointerType !== 'mouse' && e.clientX < ui.w / 2 }) })
     el.addEventListener('pointermove', (e) => { const f = this.fingers.get(e.pointerId); if (!f) return; if (!f.left) drag(e, f); f.x = e.clientX; f.y = e.clientY }); for (const t of ['pointerup', 'pointercancel']) el.addEventListener(t, (e) => { this.fingers.delete((e as PointerEvent).pointerId) })
     el.addEventListener('wheel', (e) => { eye.speed = clamp(eye.speed * Math.exp(-e.deltaY / 500), 0.5, 200) }, { passive: true })
-    const layer: Layer = { el, at: null, own: true, back: () => { const { runs } = this; this.land(); this.show(runs) }, press: (m) => m !== 'back' && m !== 'start' && !(m === 'ok' && hand === 'touch') }; el.querySelector('[data-f]')!.addEventListener('pick', () => layer.back!())
+    const layer: Layer = { el, at: null, own: true, back: () => { const { runs } = this; this.land(); this.show(runs) }, press: (m) => m !== 'back' && m !== 'start' && !(m === 'ok' && touch) }; el.querySelector('[data-f]')?.addEventListener('pick', () => layer.back!())
     ui.nav.open(layer); this.flying = { layer, el, done: () => { ui.nav.close(layer); el.remove() } }
   }
   /** Whoever flew it does no longer. all: the game has it back; otherwise it stays where it is. */
@@ -167,7 +169,7 @@ export class Dev {
   /** In words, the most important first. bad: that needs looking at. */
   private costs(): { say: string; bad?: boolean }[] {
     const i = this.g.render.info, l = [...this.times.subarray(0, Math.min(120, this.n))], mean = l.reduce((a, b) => a + b, 0) / (l.length || 1), worst = Math.max(0, ...l), ms = (v: number) => `${v < 10 ? v.toFixed(1) : Math.round(v)} ms`
-    return [{ say: `${mean ? Math.round(1000 / mean) : 0} fps`, bad: mean > 21 }, { say: `worst ${ms(worst)}`, bad: worst > 40 }, { say: `script ${ms(this.work)}`, bad: this.work > 9 }, ...(i.ms ? [{ say: `card ${ms(i.ms)}`, bad: i.ms > 14 }] : []), { say: `${i.calls} calls`, bad: i.calls > 400 }, { say: `${i.triangles < 1e6 ? `${Math.round(i.triangles / 1000)}k` : `${(i.triangles / 1e6).toFixed(1)}M`} triangles`, bad: i.triangles > 2.5e6 }, { say: `${Math.round(i.mb)} MB` }, ...(this.lag ? [{ say: `button ${ms(this.lag)}`, bad: this.lag > 60 }] : []), ...(i.late.length ? [{ say: `${i.late.length} late shaders`, bad: true }] : []), { say: this.g.render.quality.name }]
+    return [{ say: `${mean ? Math.round(1000 / mean) : 0} fps`, bad: mean > 21 }, { say: `worst ${ms(worst)}`, bad: worst > 40 }, { say: `script ${ms(this.work)}`, bad: this.work > 9 }, ...(i.ms ? [{ say: `card ${ms(i.ms)}`, bad: i.ms > 14 }] : []), { say: `${i.calls} calls`, bad: i.calls > 400 }, { say: `${i.triangles < 1e6 ? `${Math.round(i.triangles / 1000)}k` : `${(i.triangles / 1e6).toFixed(1)}M`} triangles`, bad: i.triangles > 2.5e6 }, { say: `${Math.round(i.mb)} MB` }, ...(this.lag ? [{ say: `button ${ms(this.lag)}`, bad: this.lag > 60 }] : []), ...(i.late.length ? [{ say: `${i.late.length} shader${i.late.length > 1 ? 's' : ''} made late`, bad: true }] : []), { say: this.g.render.quality.name }]
   }
   /** Puts the strip up or takes it away; what else is at the top makes room for it. */
   private gauge() {
@@ -175,7 +177,7 @@ export class Dev {
     if (this.strip) return; const el = div('ui-meter', '<canvas width="120" height="24"></canvas><div></div>'); el.dataset.layer = 'meter'; ui.el.append(el); this.strip = { el, graph: el.firstElementChild as HTMLCanvasElement, text: el.lastElementChild as HTMLElement, high: 0 }; this.wait = 0
   }
   private write() {
-    const s = this.strip!, { ui } = this.g, c = s.graph.getContext('2d')!, html = this.costs().map((x) => `<span${x.bad ? ' class="ui-bad"' : ''}>${esc(x.say)}</span>`).join(''); s.text.innerHTML = html
+    const s = this.strip!, { ui } = this.g, c = s.graph.getContext('2d')!, html = this.costs().slice(0, ui.tall ? 6 : 20).map((x) => `<span${x.bad ? ' class="ui-bad"' : ''}>${esc(x.say)}</span>`).join(''); s.text.innerHTML = html
     c.clearRect(0, 0, 120, 24); for (let i = 0; i < 120; i++) { const t = this.times[(this.n + i) % 120], h = Math.min(24, t * 0.6); c.fillStyle = t > 34 ? '#ff6a5a' : t > 18 ? '#ffd45a' : '#7dffa0'; c.fillRect(i, 24 - h, 1, h) }
     const high = s.el.offsetHeight; if (high !== s.high) { s.high = high; ui.inset = high; ui.measure() }
   }
@@ -216,7 +218,7 @@ export class Dev {
   private noteOf(d: Dial) { if (tuning.value(d) === d.first || d.read & WHEN.play) return; return this.word(d.read & WHEN.build ? 'begun' : d.read & WHEN.load ? 'loaded' : 'unread') }
   private ends(): Row[] {
     const none = () => !tuning.changed.length && this.word('nothing'), hosted = this.online && !this.g.net.host
-    return [{ group: '', id: '$again', label: this.word('again2'), icon: 'restart', locked: () => this.online && this.word('offline'), run: () => this.again() }, { id: '$back', label: this.word('putback'), icon: 'back', locked: () => hosted ? this.word('hosted') : none(), run: () => this.reset() }, { id: '$copy', label: this.word('copy'), icon: 'text', locked: none, run: () => this.copy() }]
+    return [{ group: '', id: '$again', label: this.word('again2'), icon: 'restart', locked: () => this.online && this.word('offline'), run: () => this.again() }, { id: '$back', label: this.word('putback'), icon: 'back', locked: () => hosted ? this.word('hosted') : none(), run: () => this.reset() }, { id: '$copy', label: this.word('copy'), icon: 'copy', locked: none, run: () => this.copy() }]
   }
   private again() { const { g } = this; this.reopen = true; this.close(); g.ui.shell.go(g.sceneName, g.sceneParams) }
   private tools(): Row[] {
@@ -224,33 +226,34 @@ export class Dev {
     const spots = this.spots(), head = (l: Row[], k: Says) => l.map((r, i) => i ? r : { ...r, group: this.word(k) })
     return [
       ...head(this.own, 'own'),
-      ...head([{ id: '$runs', label: this.word('runs'), icon: 'play', note: () => this.word(hand === 'gamepad' ? 'runspad' : hand === 'touch' ? 'runstouch' : 'runskeys'), toggle: false, locked: () => this.online && this.word('offline'), get: () => this.runs, set: (v) => this.run(v) }, { id: 'speed', label: this.word('pace'), icon: 'next', slide: [1, 0.1, 4, 0.05], reset: true, locked: far, format: (n) => `${n}×`, get: () => this.speed, set: (v) => { this.speed = v } },
-        { id: '$step', label: this.word('onestep'), icon: 'chevron_right', note: () => this.say('stepat', { n: g.clock.tick, t: g.time.toFixed(2) }), locked: far, run: () => { this.run(false); void this.step() } }], 'time'),
+      ...head([{ id: '$runs', label: this.word('runs'), icon: 'play', note: () => this.word(hand === 'gamepad' ? 'runspad' : hand === 'touch' ? 'runstouch' : 'runskeys'), toggle: false, locked: () => this.online && this.word('offline'), get: () => this.runs, set: (v) => this.run(v) }, { id: 'speed', label: this.word('pace'), icon: 'timer', slide: [1, 0.1, 4, 0.05], reset: true, locked: far, format: (n) => `${n}×`, get: () => this.speed, set: (v) => { this.speed = v } },
+        { id: '$step', label: this.word('onestep'), icon: 'next', note: () => this.say('stepat', { n: g.clock.tick, t: g.time.toFixed(2) }), locked: far, run: () => { this.run(false); void this.step() } }], 'time'),
       ...head([flip('god', 'god', 'heart'), flip('onehit', 'onehit', 'star'), flip('plays', 'auto', 'robot'), ...(spots.length > 1 ? [{ id: '$goto', label: this.word('goto'), icon: 'flag', locked: far, run: () => g.ui.shell.choices(this.word('goto'), spots.map((s, i) => ({ id: i, label: s.label })), undefined, (i) => { this.close(); spots[i].go() }) }] : []),
-        ...(g.over ? [] : [{ id: '$win', label: this.word('winnow'), icon: 'check', locked: far, run: () => this.end(true) }, { id: '$lose', label: this.word('losenow'), icon: 'close', locked: far, run: () => this.end(false) }]), { id: '$dice', label: this.word('dice'), icon: 'lock', toggle: false, locked: far, note: () => this.say('seed', { n: g.seed }), get: () => this.seed !== undefined, set: (v) => { this.seed = v ? g.seed : undefined } }], 'round'),
-      ...head([{ id: '$fly', label: this.word('flies'), icon: 'move', run: () => { const { runs } = this; this.close(); this.runs = runs; this.stand(!runs && !this.online); this.camera = true } }, ...(this.camera ? [{ id: '$land', label: this.word('landed'), icon: 'back', run: () => { this.camera = false } }] : []), show('bare', 'bare', 'text'), show('shapes', 'shapes', 'options'), { ...show('cost', 'meter', 'quality'), note: () => this.costs().slice(0, 6).map((x) => x.say).join(' · ') }], 'sight'),
+        ...(g.over ? [] : [{ id: '$win', label: this.word('winnow'), icon: 'check', locked: far, run: () => this.end(true) }, { id: '$lose', label: this.word('losenow'), icon: 'close', locked: far, run: () => this.end(false) }]), { id: '$dice', label: this.word('dice'), icon: 'dice_five', toggle: false, locked: far, note: () => this.say('seed', { n: g.seed }), get: () => this.seed !== undefined, set: (v) => { this.seed = v ? g.seed : undefined } }], 'round'),
+      ...head([{ id: '$fly', label: this.word('flies'), icon: 'video', run: () => { const { runs } = this; this.close(); this.runs = runs; this.stand(!runs && !this.online); this.camera = true } }, ...(this.camera ? [{ id: '$land', label: this.word('landed'), icon: 'back', run: () => { this.camera = false } }] : []), show('bare', 'bare', 'eye_slash'), show('shapes', 'shapes', 'bounding_box'), { ...show('cost', 'meter', 'gauge'), note: () => this.costs().slice(0, 6).map((x) => x.say).join(' · ') }], 'sight'),
     ]
   }
-  /** Every level, mode and scene that can be begun, open or not. */
+  /** Every mode, level and scene that can be begun, open or not. */
   private spots(): Place[] {
-    const { g } = this, S = g.ui.shell, M = S.o.modes, rounds = g.config.menu === false ? [] : S.rounds(), own = this.places.flatMap((f) => f()), rest = Object.keys(g.sceneTable()).filter((k) => k !== 'title' && !rounds.some((r) => r.scene === k))
-    return [...own, ...rounds.map(({ scene, params, label }) => ({ label: [M.find((m) => m.id === params.mode)?.label, params.level !== undefined ? label || `${params.level}` : ''].filter((x, i, l) => x && l.indexOf(x) === i).join(' · '), go: () => S.go(scene, S.chosen(scene, { ...params })) })), ...rest.map((k) => ({ label: nice(k), go: () => S.go(k) }))]
+    const { g } = this, S = g.ui.shell, { modes, levels } = S.o, name = (l: { id: string | number; label?: string }) => l.label || (/^\d+$/.test(String(l.id)) ? `${this.word('level')} ${l.id}` : nice(String(l.id)))
+    const all = (modes.length ? modes : [undefined]).flatMap((m) => { const list = S.levelsOf(m); return (list.length ? list : [undefined]).flatMap((l) => l || m ? [{ m, l }] : []) }), scenes = Object.keys(g.config.scenes ?? {}).filter((k) => k !== 'title' && !all.some(({ m, l }) => (l?.scene ?? m?.scene) === k)); if (!all.length && scenes.length && !scenes.includes('play')) scenes.unshift('play')
+    return [...this.places.flatMap((f) => f()), ...all.map(({ m, l }) => { const scene = l?.scene ?? m?.scene ?? 'play'; return { label: [m && name(m), l && name(l)].filter(Boolean).join(' · '), go: () => S.go(scene, S.chosen(scene, { ...(m && { mode: m.id }), ...(l && { level: l.id }) })) } }), ...scenes.map((k) => ({ label: nice(k), go: () => S.go(k) }))]
   }
   private copy() {
-    const { ui } = this.g, text = `// ${this.g.config.title}: numbers that were turned\n${this.text}\n`, s = ui.shell.sheet(this.word('copy'), `<p>${esc(this.word('bycopy'))}</p><textarea class="ui-copy" readonly spellcheck="false" rows="${Math.min(14, text.split('\n').length + 1)}">${esc(text)}</textarea>`), area = s.body.querySelector('textarea')!
+    const { ui } = this.g, text = `// ${this.g.config.title}: numbers that were turned\n${this.text}\n`, s = ui.shell.sheet(this.word('numbers'), `<p>${esc(this.word('bycopy'))}</p><textarea class="ui-copy" readonly spellcheck="false" rows="${Math.min(14, text.split('\n').length + 1)}">${esc(text)}</textarea>`), area = s.body.querySelector('textarea')!
     area.focus(); area.select(); navigator.clipboard?.writeText(text).then(() => { s.body.querySelector('p')!.textContent = this.word('copied') }, () => { /* not allowed here: it stands there to be copied by hand */ })
   }
 
   // ---- hooks ----
   /** @internal */ install() {
     const { g } = this, { ui, net, save, tool } = g, dev = g.config.dev, S = ui.shell, self = this; if (Object.keys(S.o.words ?? {}).some((k) => /^dev/.test(k))) for (const k of Object.keys(SAYS)) S.vocabulary.add(k === 'dev' ? k : `dev_${k}`)
-    if (dev && typeof dev === 'object') this.own = rowsOf(g, Object.entries(dev).map(([label, x]) => { if (typeof x === 'function') return { label, icon: 'star', run: x }; const o = check(x, 'RowOptions', `game({ dev }) → ${label}`); return { ...o, label: o.label ?? label } }), 'game({ dev })')
+    if (dev && typeof dev === 'object') this.own = rowsOf(g, Object.entries(dev).map(([label, x]) => { if (typeof x === 'function') return { label, icon: 'star', run: x }; const o = check(x, 'RowOptions', `game({ dev }) → ${label}`); return { ...o, label: o.label ?? label } }), 'game({ dev })').map((r) => ({ ...r, ...(r.run && { run: (x) => { this.mark(); return r.run!(x) } }), ...(r.set && { set: (v, x) => { this.mark(); return r.set!(v, x) } }) }))
     tuning.keep(save.$tune); tuning.heard = (d) => { const all = tuning.changed; if (all.length) g.save.$tune = Object.fromEntries(all.map((x) => [x.path, [x.now, x.first]])); else delete g.save.$tune; if (this.g.sceneName && !this.g.demo) this.mark(); if (!this.online) g.emit('tune', d.path, d.now) }
     for (const [k, v] of Object.entries(tool.tune ?? {})) tuning.set(k, v as TuneValue, '--tune', true); if (save.$meter && !tool.hold) this.on.meter = true
     S.halts.push({ id: 'dev', get label() { return self.word('dev') }, icon: 'options', order: 35, hidden: () => !this.offered, note: () => this.state, run: () => { ui.later(0, () => this.open()) } })
     net?.share('tune', () => tuning.differs, (v) => tuning.lend(v)); net?.watch((what) => { if (what === 'stop') tuning.lend(this.shut ? {} : undefined); if (what === 'start') { this.close(); this.apply() } })
     const { lose } = g; g.lose = (o) => { if (!this.god || this.sure || g.demo) { lose(o); return } if (g.time - this.toldAt > 4) { this.toldAt = g.time; g.hud.toast(this.word('wouldlose'), { kind: 'warn' }) } }
-    addEventListener('keydown', (e) => { if (e.code === 'F2' && !e.repeat && this.offered) { e.preventDefault(); if (this.page) this.close(); else this.open() } if (!e.repeat && this.meter) this.pressed ||= e.timeStamp }, { capture: true }); addEventListener('pointerdown', (e) => { if (this.meter) this.pressed ||= e.timeStamp }, { capture: true, passive: true })
+    addEventListener('keydown', (e) => { if (e.code === 'F2' && !e.repeat && this.able) { e.preventDefault(); if (this.page) this.close(); else this.open() } if (!e.repeat && this.meter) this.pressed ||= e.timeStamp }, { capture: true }); document.addEventListener('visibilitychange', () => { this.shown = 0 }); addEventListener('pointerdown', (e) => { if (this.meter) this.pressed ||= e.timeStamp }, { capture: true, passive: true })
   }
   /** @internal */ sceneStart() {
     const { g } = this; tuning.scene++; tuning.when = WHEN.build; for (const d of tuning.dials.values()) d.read &= WHEN.load

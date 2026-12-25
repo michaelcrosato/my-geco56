@@ -1,6 +1,6 @@
 // Two ways to what a DualSense has beyond its buttons. In 52in1 the hub holds the controller and passes on what the player allows; elsewhere the page may open it through WebHID,
 // once the player has said yes. What its reports hold, and where, is known from Linux (hid-playstation), and the effects of its triggers from work by Nielk1 (MIT).
-import type { HubSettings, Three } from '../core/hub'
+import type { HubSettings, Axes } from '../core/hub'
 import { clamp } from '../core/math'
 
 export interface TriggerOptions {
@@ -21,15 +21,15 @@ export type Extra = 'light' | 'triggers' | 'tilt' | 'touch' | 'speaker'
 export interface Link {
   /** It is there. */ readonly on: boolean
   /** Does it have this, and may the game use it? */ may(what: Extra): boolean
-  /** How it turns, in degrees a second: x tips its front up (+), y turns it left (+), z rolls it left (+). */ readonly turn: Three
-  /** What holds it up, in g: lying still 0, 1, 0; x grows as it rolls left, z as it tips away from you. */ readonly pull: Three
+  /** How it turns, in degrees a second: x tips its front up (+), y turns it left (+), z rolls it left (+). */ readonly turn: Axes
+  /** What holds it up, in g: lying still 0, 1, 0; x grows as it rolls left, z as it tips away from you. */ readonly pull: Axes
   readonly fingers: Finger[]
   /** The buttons that are down, as the Gamepad API counts them, one bit each. */ readonly buttons?: number
   /** null gives the light back. */ light(color: string | null): void
   trigger(side: 'left' | 'right', o: TriggerOptions | null): void
   speaker(ctx: BaseAudioContext): Promise<AudioNode | null>
 }
-const REST: Three = { x: 0, y: 0, z: 0 }, UP: Three = { x: 0, y: 1, z: 0 }
+const REST: Axes = { x: 0, y: 0, z: 0 }, UP: Axes = { x: 0, y: 1, z: 0 }
 
 // ---- 52in1 ----
 const FLAG = { light: 'lightbar', triggers: 'triggers', tilt: 'motion', touch: 'touchpad', speaker: 'speaker' } as const
@@ -51,7 +51,7 @@ const full = (o: TriggerOptions) => { const from = clamp(o.from ?? 0.2); return 
 
 // ---- reports ----
 /** What a report says. */
-export interface Sense { turn: Three; pull: Three; fingers: Finger[]; buttons: number; /** Something is plugged into it: headphones. */ phones: boolean }
+export interface Sense { turn: Axes; pull: Axes; fingers: Finger[]; buttons: number; /** Something is plugged into it: headphones. */ phones: boolean }
 /** Vendor and products: the DualSense and the DualSense Edge. */
 export const SONY = 0x054c, DUALSENSE = [0x0ce6, 0x0df2]
 /** Bits a report has for its buttons, in the order of the Gamepad API: [byte, bit]. The direction pad is a number instead. */

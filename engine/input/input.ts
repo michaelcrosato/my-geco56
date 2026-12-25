@@ -15,7 +15,8 @@ import { hubSettings } from '../core/hub'
 
 export type { ActionOptions, PadButton, Controller, HelpRow, TouchButtonOptions }
 export type { MenuKey } from './menu'
-export type { Finger, PadExtras, PadParts, PadSoundOptions, TriggerOptions } from './pads'
+export type { Finger, PadParts, PadSoundOptions, TriggerOptions } from './pads'
+export { PadExtras } from './pads'
 export type InputDevice = 'keyboard' | 'gamepad' | 'touch' | 'bot' | 'online'
 export interface ControlsOptions {
   /** Set false if the game has no moving about: no stick on touch, and W A S D are free. 'sideways': only left and right, so touch gets a two-way pad and hints show A D. A 'side' camera does the last by itself. */
