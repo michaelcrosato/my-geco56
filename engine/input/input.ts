@@ -138,6 +138,10 @@ export class Input {
   }
   /** Held now? */
   down(action: string) { return (this._now >>> this.bit(action, 'down') & 1) === 1 }
+  /** @internal Any button at all on this step? Whoever wants to go on presses what they like: that makes none of them a button of the game's. */
+  _any(but?: { has(name: string): boolean }) { const on = this._now & ~this._was; if (on) for (const [name, i] of this.g.inputs.index) if (on >>> i & 1 && !but?.has(name)) return true; return false }
+  /** @internal down(), asked by the engine: that makes it no button of the game's. */
+  _does(action: string) { const was = this._own; this._own = true; try { return this.down(action) } finally { this._own = was } }
   /** Pressed on this step? With within, also true if it was pressed up to that many seconds ago and not used yet: good for jumps pressed a little early. */
   pressed(action: string, within = 0) {
     const i = this.bit(action, 'pressed'); if (!within) return ((this._now & ~this._was) >>> i & 1) === 1

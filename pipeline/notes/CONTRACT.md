@@ -152,7 +152,7 @@ Every class name of the engine begins with `ui-` or `geco-`, also small ones suc
 - **From outside** (52in1): `await g.challenges.stage({ id, seed, done })`, before the first scene in place of the title or at any time, sets one up without cue, panel and record, and ends when it stands; `go()` starts its clock, `stop()` calls time, `done(result)` comes once and always. `g.challenge.score` is how far they are.
 
 ### Which buttons a phone shows (engine/input/touch.ts, `idleOf`)
-- What nobody can use just now is not there: buttons of the wheel on foot, of the feet at the wheel, a gun's without a gun. What the game itself asks for always is (`input._asked`). So a kit that reads a button in its own tick sets `input._own` meanwhile; the `_move` of an entity runs with it already, and `g.actor` hands it back for the game's own `step`.
+- What nobody can use just now is not there: buttons of the wheel on foot, of the feet at the wheel, a gun's without a gun. What the game itself asks for always is (`input._asked`). So a kit that reads a button in its own tick sets `input._own` meanwhile, or calls `input._does(name)`, and `input._any()` for "any button goes on"; the `_move` of an entity runs with it already, and `g.actor` hands it back for the game's own `step`.
 
 ### Controllers (engine/input/gamepad.ts, pads.ts, dualsense.ts, core/hub.ts)
 - `PAD` numbers the buttons as the Gamepad API does; after the sixteen that all have come those of a DualSense (`PAD_EXTRAS`). Swipes and shaking are made into buttons by `Extras.feed`, so rules see them through actions like any other.

@@ -478,7 +478,7 @@ export class Hud {
     const top = this.lessons.filter((x) => !x.early && !x.quiet).pop()
     for (const l of [...this.lessons]) {
       if (l.early) continue
-      for (const n of l.acts) if (!l.used.has(n)) for (const p of this.player ? [this.player] : this.g.players) { if (p.bot) continue; const i = p.input; if (n === 'move' ? i.dir.lengthSq() > 0.1 && (l.went += dt) > 0.35 : n === 'look' ? Math.abs(i.look.x) + Math.abs(i.look.y) > 1e-4 && (l.went += dt) > 0.35 : i.down(n)) l.used.add(n) }
+      for (const n of l.acts) if (!l.used.has(n)) for (const p of this.player ? [this.player] : this.g.players) { if (p.bot) continue; const i = p.input; if (n === 'move' ? i.dir.lengthSq() > 0.1 && (l.went += dt) > 0.35 : n === 'look' ? Math.abs(i.look.x) + Math.abs(i.look.y) > 1e-4 && (l.went += dt) > 0.35 : i._does(n)) l.used.add(n) }
       // Its time only runs while it can be read, but what is done meanwhile is done.
       const seen = l === top || !!l.quiet; if (seen) l.t += dt; const { done, seconds } = l.o, did = done ? !!guard('g.hud.hint done', done) : l.acts.length > 0 && l.used.size === new Set(l.acts).size
       const over = did ? !seen || l.t > (done ? 0.7 : 1.6) : !done && !l.acts.length && l.t > (seconds ?? Math.min(12, 2.4 + sourceOf(l.text).length / 15 /* the same on every machine of a round, whatever language it shows */))

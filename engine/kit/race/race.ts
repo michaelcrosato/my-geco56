@@ -273,7 +273,7 @@ export class Race {
   /** @internal */ picture(d: { art?: string; icon?: string; label: string }) { return d.art ?? (d.icon ? iconSvg(this.g, d.icon, '100%') : `<b style="position:static;background:none;color:inherit">${d.label[0]}</b>`) }
 
   /** Is somebody here pressing a button, or a finger on the screen? */
-  anyPress() { for (const p of this.g.players) { if (p.bot) continue; if (p.input.pointer?.pressed) return true; for (const n of this.g.inputs.index.keys()) if (p.input.pressed(n)) return true } return false }
+  anyPress() { for (const p of this.g.players) { if (p.bot) continue; if (p.input.pointer?.pressed || p.input._any()) return true } return false }
   /** Waits some seconds, or until somebody has had enough and presses a button. */
   async pause(seconds: number) { const t = this.g.time; let gone = false; this.g.onEnd(() => { gone = true }); await this.g.until(() => gone || this.g.time - t > seconds || this.g.time - t > 0.9 && this.anyPress()); return !gone }
   /** @internal the results are over: buttons and display come back */ curtain() { (this.g as any).filming = false; this.g.emit('filming', false) }

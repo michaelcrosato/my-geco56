@@ -118,7 +118,7 @@ function podium(g: Game, p: Params) {
   const cheer = () => { for (const x of [-W * 1.7, W * 1.7]) g.fx('confetti', [x, base + 3, 1], { scale: 1.8 }) }, first = top.length - 1, EACH = 1.9, total = 0.4 + (first + 1) * EACH; const wide = 9 * k + 2.4; let shown = -1, t = 0, over = false
   // Third, second, first: each drops in with a word and a view of their own, then all of them are glad together.
   g.update((dt) => {
-    t += dt; if (t > 0.8 && t < total && g.players.some((q) => !q.bot && [...g.inputs.index.keys()].some((n) => q.input.pressed(n)))) t = Math.max(t, total) // seen enough
+    t += dt; if (t > 0.8 && t < total && g.players.some((q) => !q.bot && q.input._any())) t = Math.max(t, total) // seen enough
     const n = Math.min(first, Math.floor((t - 0.4) / EACH)); while (shown < n) {
       const i = first - ++shown, q = top[i], at = q.s.place!; q.e._ob.visible = true; q.e.pos.y = q.y + (q.v ? 1.3 : 2.6); q.e._snap(); if (q.v) { q.v.vel.y = -3 } else void g.tween(q.e.pos, { y: q.y }, 0.38, { ease: 'in' }).then(() => { g.fx('land', [q.x, q.y, 0], { scale: 1.3 }) }); g.after(0.4, () => glad(q, i ? 'cheer' : 'dance'))
       g.camera.look([q.x * 1.22 - 1.5 * k, q.y + 1.45 * k + 0.1, 6.3 * k + 0.6], [q.x, q.y + 0.62 * k + (q.v ? 0 : 0.35), 0], 46); say(q.s.points === undefined ? inPlace(at) : `${inPlace(at)} · ${text.n(q.s.points, { one: '{count} point', other: '{count} points' })}`, inWords(q.s.name)); g.sfx(i ? 'applause' : 'cheer', { volume: i ? 0.5 : 0.9 }); if (!i) { cheer(); (g as any).music?.stinger?.('win'); g.fx('fireworks', [0, base + 7, -6]) }
