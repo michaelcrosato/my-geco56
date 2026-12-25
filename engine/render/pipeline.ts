@@ -221,8 +221,8 @@ export class Pipeline {
 
   /** Tools do not make shaders ready, they wait for each. So that they do not call late what a player's loading screen would have made ready, it is only written down here. */
   private foretell(T: Targets, scene: Object3D, cam: Camera) { const { gpu } = this; gpu.dry = true; try { this.askAll(T, scene, cam) } finally { gpu.dry = false } }
-  /** Asks for the shaders of all there is, as things are drawn now. */
-  private askAll(T: Targets, scene: Object3D, cam: Camera) { this.drawer.gather(scene, false, cam, true, true); this.drawer.gather(this.late, true, cam, false, true); this.drawer.ready(this.drawer.on(T.solid), this.drawer.on({ ...face(T.color), depthFormat: T.depth.made }), this.drawer.on(T.onDepth), [SUN, ...(this.cones.length ? ['depth32float' as const] : [])]) }
+  /** Asks for the shaders of all there is, as things are drawn now, and for the one that bent air and glass need first. */
+  private askAll(T: Targets, scene: Object3D, cam: Camera) { this.pipeOf(this.fx('copy'), face(T.copy)); this.drawer.gather(scene, false, cam, true, true); this.drawer.gather(this.late, true, cam, false, true); this.drawer.ready(this.drawer.on(T.solid), this.drawer.on({ ...face(T.color), depthFormat: T.depth.made }), this.drawer.on(T.onDepth), [SUN, ...(this.cones.length ? ['depth32float' as const] : [])]) }
   /** @internal Is there a three.js light of the game's own that shines one way? */ aimed = false
   private goal: Partial<Gpu['turns']> = {}; private turning = false
   /** Turns a switch of all shaders (see gpu.turns), from the next picture on, or as soon as they are translated: until then everything is drawn as before. */
