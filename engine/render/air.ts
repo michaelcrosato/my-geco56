@@ -106,7 +106,7 @@ fn shaft(to: f32) -> f32 { return (0.36 + 0.36 * to * to + 0.8 * pow(to, 9.0)) *
   if (shines) {
     // Between trees and behind windows, where the sun shines into shade, the air is damp or dusty as well. Under the open sky, where all is lit, as much light would be a veil over the land.
     shade = 1.0 - sun.x; let to = max(c, 0.0);
-    direct = g.sunColor * (m.power.x * (sun.x * (0.12 + 0.35 * to * to + 0.9 * pow(to, 9.0)) * (thin * 0.3 + dust.x * 0.5) + sun.y * shaft(to) * mix(1.0, 0.5, open) * (0.7 + 0.3 * wisps) * min(m.dust.x * 1100.0, 1.0))); beam = g.sunColor * (sun.x * (0.17 + 0.3 * pow(to, 6.0)));
+    direct = g.sunColor * (m.power.w * sun.x * (0.12 + 0.35 * to * to + 0.9 * pow(to, 9.0)) * (thin * 0.3 + dust.x * 0.5) + m.power.x * sun.y * shaft(to) * mix(1.0, 0.5, open) * (0.7 + 0.3 * wisps) * min(m.dust.x * 1100.0, 1.0)); beam = g.sunColor * (sun.x * (0.17 + 0.3 * pow(to, 6.0)));
   }
   let wet = clamp(g.rain + (g.fog.x + g.fogMix.z * 0.5) * 60.0, 0.0, 1.0); var lamps = vec3f(0); let near = lampCount(vec4f(q.xy * g.size, 0, 1), ahead); let deep = 0.693 / (g.air.z * n.z) * (ahead - g.air.x + 1.0 / g.air.y); let cell = 0.06 + 0.3 * pow2(ahead * m.wide) + 0.25 * deep * deep; // a lamp within a cell is as bright as the cell is large, or it would flicker
   for (var i = 0u; i < near.y; i++) {
@@ -186,7 +186,7 @@ class Grid {
 export class Air {
   /** Banks of fog in the scene. */ readonly banks: Bank[] = []
   /** Fog in drifts all over the land: how thick, and how fast it thins out with height. */ readonly murk = new Vector2(0, 0.25)
-  /** How much of the sun, of lamps, and of the haze in the shade dust throws on or takes away: set by eye, against pictures of what it took the place of. */ readonly power = new Vector3(0.36, 0.2, 0.25)
+  /** How much dust throws on of the sun in the shade, of lamps, of the sun in the open; and how much haze the shade takes away (z): set by eye, against pictures of what it took the place of. */ readonly power = new Vector4(0.36, 0.2, 0.25, 0.36)
   /** Dust that lamps shine through, per metre. */ dust = DUST
   /** The water that an eye is under: its colour, and the height of its surface in w. */ sea?: Vector4
   /** Where dust and swirls have been carried by the wind. */ private readonly flow = new Vector3()
@@ -198,7 +198,7 @@ export class Air {
   private work() {
     const { gpu } = this.p, level = !!gpu.common, key = level ? 'level' : ''; let w = this.works.get(key); if (w) return w; const some = { value: [...this.grids.values()][0]?.now ?? null as any, as: 'block' as const }, onto = { sheet: this.blank() }
     const old = { value: new Vector4() }, turn = { value: 0 }, sun = new Work(gpu, { name: 'sun in the air', code: SUN, onto: { sunny: { ...onto } }, uniforms: { was: { ...some }, old, turn, fresh: { value: 0.06 }, wide: { value: 8 } } })
-    const light = new Work(gpu, { name: `light in the air${level ? ' of rooms' : ''}`, code: LIGHT, common: level, flags: { LEVEL: level, CONES: 1 }, onto: { now: { ...onto } }, uniforms: { sunny: { ...some }, turn, each: { value: new Vector2(1, 0) }, dust: { value: new Vector2() }, wide: { value: 0 }, many: { value: 0 }, power: { value: new Vector3() }, murk: { value: this.murk }, flow: { value: this.flow }, sea: { value: DRY }, bank: { value: this.bank }, swirls: { value: this.noise ??= swirls(), as: 'block' } } })
+    const light = new Work(gpu, { name: `light in the air${level ? ' of rooms' : ''}`, code: LIGHT, common: level, flags: { LEVEL: level, CONES: 1 }, onto: { now: { ...onto } }, uniforms: { sunny: { ...some }, turn, each: { value: new Vector2(1, 0) }, dust: { value: new Vector2() }, wide: { value: 0 }, many: { value: 0 }, power: { value: new Vector4() }, murk: { value: this.murk }, flow: { value: this.flow }, sea: { value: DRY }, bank: { value: this.bank }, swirls: { value: this.noise ??= swirls(), as: 'block' } } })
     const sum = new Work(gpu, { name: 'light up to a place', code: SUM, onto: { kept: { ...onto }, upto: { ...onto } }, uniforms: { now: { ...some }, was: { ...some }, old, fresh: { value: 0.1 }, each: light.uniforms.each } })
     this.works.set(key, w = { sun, light, sum }); return w
   }
