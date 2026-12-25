@@ -29,7 +29,8 @@ game({
     g.platform({ at: [11, 9, 29], size: [5, 5], style: 'metal' }); save([12.6, 9, 30.4], -Math.PI / 2); g.hazard('saw', { at: [11, 9, 27.4], move: [[11, 9, 30.6]], seconds: 1.8 }); g.hazard('laser', { at: [9, 9, 29], rot: Math.PI / 2, size: 4.6 }); coin([11, 9.8, 29])
     g.stairs({ from: [6.4, 9, 29], to: [-1, 12, 29], width: 3, style: 'wood', rails: true }); g.platform({ at: [7.6, 9, 29], size: [2.2, 3], style: 'wood' }); coin([4, 11, 29], [1, 12.2, 29])
     g.island({ at: [-6, 12, 29], r: 5.4 }); g.hazard('roller', { at: [-3.6, 12, 29], rot: Math.PI / 2, size: 4 }); g.hazard('fire', { at: [-7, 12, 26.4] }); g.fence([[-9, 12, 25], [-10.6, 12, 29], [-9, 12, 33]], 'picket')
-    const hero = g.character('toy_knight', { pos: [0, 0, -3], tall: 1.5, control: true, camera: 'third', hp: 3, jumps: 2, jump: 1.8 }); g.checkpoint([0, 0, -3], 0)
+    // Steps three metres wide want somebody who is there at once and stops at once; by himself he would gather speed and carry it on in the air.
+    const hero = g.character('toy_knight', { pos: [0, 0, -3], tall: 1.5, control: true, camera: 'third', hp: 3, jumps: 2, jump: 1.8, handling: 'crisp' }); g.checkpoint([0, 0, -3], 0)
     g.update(() => { if (hero.pos.y < -9) hero.hurt(1, { kind: 'fall', force: true }), hero.alive && g.respawn(hero) }); hero.on('death', () => g.after(1.2, () => g.respawn(hero)))
     g.pickup({ shape: 'star', pos: [-8, 13, 29], scale: 2, r: 1.4, get: () => g.win({ stats: { Coins: s.coins, Time: `${Math.round(g.time)} s` }, stars: s.coins > 11 ? 3 : s.coins > 7 ? 2 : 1 }) })
     g.hud.bar('health', hero); g.hud.count('coins', { value: () => s.coins, icon: 'coin' })
