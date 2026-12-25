@@ -35,7 +35,7 @@ struct Vary { q: vec2f, @flat hue: vec4f, long: f32 }
     if (!L.length) { if (this.mesh) this.mesh.geometry.instanceCount = 0; return } if (L.length > this.room) this.grow(L.length)
     const A = this.a.array as Float32Array, B = this.b.array as Float32Array, C = this.c.array as Float32Array
     for (const s of L) {
-      const v = s.vel, speed = v.length() || 1, k = s._jump ? 1 : alpha, x = s._p0.x + (s.pos.x - s._p0.x) * k, y = s._p0.y + (s.pos.y - s._p0.y) * k, z = s._p0.z + (s.pos.z - s._p0.z) * k, len = Math.min(s._long, speed * Math.max(0, s.age - (1 - k) / 60)) / speed, o = n++ * 4
+      const v = s.vel, speed = v.length() || 1, k = s._jump ? 1 : alpha, { x, y, z } = s._ob.position, len = Math.min(s._long, speed * Math.max(0, s.age - (1 - k) / 60)) / speed, o = n++ * 4
       A[o] = x; A[o + 1] = y; A[o + 2] = z; A[o + 3] = s._thick * s.scale.x; B[o] = x - v.x * len; B[o + 1] = y - v.y * len; B[o + 2] = z - v.z * len; C[o] = s._glow.r; C[o + 1] = s._glow.g; C[o + 2] = s._glow.b; C[o + 3] = s.visible ? 1 : 0
     }
     const m = this.mesh!, r = this.g.render; if (m.parent !== this.g.scene) this.g.scene.add(m); m.geometry.instanceCount = n; m.material.uniforms.uPixel.value = 2 * Math.tan(r.rigs[0].three.fov * Math.PI / 360) / Math.max(200, r.height)
