@@ -6834,6 +6834,11 @@
      "doc": "Says that so many things from here on have changed."
     },
     {
+     "name": "turnOver",
+     "sig": "turnOver()",
+     "doc": "A new scene begins: materials that only the one before wore are let go as soon as this one has shown what it wears."
+    },
+    {
      "name": "turned",
      "sig": "turned: number",
      "doc": "The same as a key."
