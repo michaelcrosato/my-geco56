@@ -63,9 +63,11 @@ const FILM = `async ({ at }) => {
 /**
  * Plays one round in the harness, with its poor network unless told otherwise: { pass, checks, log, smooth, errors, shots }. Time is held (held.js) unless live is set: then a busy machine
  * changes nothing of what comes out. film: seconds of play to take a picture of, with everybody's screen on it. tell: an expression that every copy works out at the end; the answers are told.
+ * langs: what the players read, one after the other.
  */
-export async function round(ctx, port, { way, n, more }, { net = {}, live = false, film, time = 240000, tell } = {}) {
+export async function round(ctx, port, { way, n, more }, { net = {}, live = false, film, time = 240000, tell, langs = [] } = {}) {
   const { newWindow, unseen, patience } = await import('./browser.mjs'), page = await newWindow(ctx), errors = [], shots = []; if (!film) await unseen(page); if (!live) await page.addInitScript({ path: path.join(import.meta.dirname, 'held.js') })
+  if (langs.length) await page.addInitScript((langs) => { const i = window === top ? -1 : [...top.document.querySelectorAll('iframe')].findIndex((f) => f.contentWindow === window); if (i >= 0) { const u = new URL(location.href); u.searchParams.set('lang', langs[i % langs.length]); history.replaceState(null, '', u) } }, langs)
   page.on('pageerror', (e) => errors.push(e.stack ?? e.message)); page.on('console', (m) => { if (m.type() === 'error' && !/favicon|404/.test(m.text())) errors.push(m.text()) }); await page.setViewportSize({ width: film && n > 1 ? 1880 : 1280, height: film && n > 2 ? 1080 : 760 })
   const q = new URLSearchParams({ game: 'game.html', auto: '1', latency: 150, jitter: 50, loss: 5, upload: 3, players: n, mode: way.where, ...(way.how ? { how: way.how } : {}), ...more, ...net })
   try {
@@ -82,16 +84,17 @@ function moves(smooth) {
 }
 /** The command ./geco hub: every round, one after the other, each with its verdict. */
 export async function hub(game, flags = {}) {
-  const { browser, roomy, mapStack } = await import('./browser.mjs'), { prepare, rel, shotsOf } = await import('./run.mjs'), b = await prepare(game), t = game.html ? undefined : b.page.hub; for (const w of b.warnings) console.log('warning: ' + w)
+  const { browser, roomy, mapStack } = await import('./browser.mjs'), { language, prepare, rel, shotsOf } = await import('./run.mjs'), b = await prepare(game), t = game.html ? undefined : b.page.hub; for (const w of b.warnings) console.log('warning: ' + w)
   if (!t) throw new UsageError(`${game.name} says nothing of 52in1.`, "Add it: game({ hub: { genre: 'Racing', goal: 'Cross the line first', play: ['parallel', 'ghost 2-4'] } }). ./geco docs 52in1")
   if (!t.table.session) throw new UsageError(`${game.name} is not played in sessions of 52in1: hub.play is empty.`, "Name a way: play: ['parallel'].")
   const sizes = t.tags.filter(([k]) => /^hub:(moment|short|medium|long)$/.test(k)).map(([k]) => k.slice(4)); let rounds = roundsOf(t.table, sizes, { mode: flags.mode, players: flags.players, run: flags.run }); if (!rounds.length) throw new UsageError('No round is played like that.', `Ways: ${t.table.online.map((w) => w.word).join(', ')}, at ${t.table.online.map((w) => w.seats.join('-')).join(', ')} players.`)
+  const langs = flags.lang ? String(flags.lang).split(',') : []; for (const lang of langs) language({ lang }, b)
   const film = flags.shots ? (flags.shots === true ? [-1, 2, 5] : String(flags.shots).split(',').map(Number)) : undefined; if (film?.some(Number.isNaN)) throw new UsageError(`--shots ${flags.shots} are no seconds.`, 'Seconds of play, below 0 while everybody waits for the start: --shots -1,2,5'); if (film) rounds = t.table.online.map((w) => rounds.filter((r) => r.way === w && r.more.scenario !== 'every' && r.n === Math.min(2, w.seats[1]))[0]).filter(Boolean)
   const ctx = await roomy(await browser(), 1, b.file) /* all of them share one page, and so one processor */, { server, port } = await serve(b.file), shots = []; let bad = 0
   console.log(`${game.name} in the harness of 52in1: ${rounds.length} round${rounds.length > 1 ? 's' : ''}${flags.clean ? '' : ', messages take 100 to 200 ms and one in twenty is lost'}.`)
   try {
     for (const r of rounds) {
-      const t0 = Date.now(), tries = []; let x; do { x = await round(ctx, port, r, { net: flags.clean ? { latency: 20, jitter: 5, loss: 0 } : {}, live: !!flags.real, film }); tries.push(moves(x.smooth)) } while (!x.pass && !x.apart && tries.length < 3 && x.checks.every((c) => c.pass || c.held === false || CHANCE.test(c.name)))
+      const t0 = Date.now(), tries = []; let x; do { x = await round(ctx, port, r, { net: flags.clean ? { latency: 20, jitter: 5, loss: 0 } : {}, live: !!flags.real, film, langs }); tries.push(moves(x.smooth)) } while (!x.pass && !x.apart && tries.length < 3 && x.checks.every((c) => c.pass || c.held === false || CHANCE.test(c.name)))
       const wrong = x.checks.filter((c) => !c.pass && c.held !== false), notes = x.checks.filter((c) => !c.pass && c.held === false), blind = x.checks.filter((c) => /was not measured/.test(c.name)), how = tries.at(-1); shots.push(...x.shots)
       const fine = x.pass && !x.apart; console.log(`${fine ? 'pass' : 'FAIL'}  ${nameOf(r)}  (${x.checks.length} checks, ${Math.round((Date.now() - t0) / 1000)} s)${how ? `\n      ${how}` : ''}`); if (!fine) bad++; if (tries.length > 1) console.log(`      Played ${tries.length} times, for the harness presses keys by chance. Before: ${tries.slice(0, -1).map((t) => t.replace(/^the others /, '')).join('; ')}`)
       if (x.apart) console.log(`      ✗ after ${(x.apart / 60).toFixed(0)} s the world was not the same on all machines any more, and was played again from its beginning: a jolt for whoever plays.\n        Something in the rules differs between machines. ./geco net ${game.name} says what, and where.`)

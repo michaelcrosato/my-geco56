@@ -39,7 +39,7 @@ test('every mistake in the table says how to mend it', async () => {
   ]) await assert.rejects(headFor({ ...GAME, ...more, hub: { ...HUB, ...hub } }), (e) => { assert.match(e.message, says); assert.match(e.message, /Fix: \S/); return true }, JSON.stringify(hub))
 })
 
-const COINS = `import { game } from 'geco'
+const COINS = `import { game, t } from 'geco'
 game({
   title: 'Coin Meadow', tagline: 'Ten coins', controls: ['jump'], players: { max: 4 }, page: { about: 'Robots race for coins.', color: '#d98a2b' },
   hub: { genre: 'Platformer', goal: 'Take all ten coins first', play: ['parallel', 'ghost 2-4', 'shared-world versus 2-4', 'same-screen versus 2-4'], label: 'coins', model: 'Claude Opus 5.6', effort: 'high', harness: 'Claude Code', rounds: { versus: { kind: 'most', seconds: 90, goal: 'Take the most coins' } } },
@@ -48,7 +48,7 @@ game({
     { id: 'pole', verb: 'reach', seconds: 8, goal: 'Get to the pole', to: [0, 0, 12] }, { id: 'jump', verb: 'jump', seconds: 7, goal: 'Jump twice', score: (g) => g.state.jumps, target: 2, label: 'jumps' }, { id: 'all', verb: 'collect', seconds: 60, goal: 'Take all ten', of: 'coin', target: 10, label: 'coins' },
   ],
   play(g) {
-    g.plane({ size: 60, mat: 'olive' }); g.state.jumps = 0; const wall = g.box({ pos: [7, 1, 7], size: [5, 2, 1], mat: 'gray' }), lift = g.box({ pos: [-8, 0.2, 5], size: [4, 0.4, 4], body: 'kinematic', mat: 'tan' }); lift.update = () => { lift.pos.x = -8 + Math.sin(g.time) * 2 }; void wall
+    g.hud.html('tip', t\`Take every coin\`); g.plane({ size: 60, mat: 'olive' }); g.state.jumps = 0; const wall = g.box({ pos: [7, 1, 7], size: [5, 2, 1], mat: 'gray' }), lift = g.box({ pos: [-8, 0.2, 5], size: [4, 0.4, 4], body: 'kinematic', mat: 'tan' }); lift.update = () => { lift.pos.x = -8 + Math.sin(g.time) * 2 }; void wall
     for (const p of g.players) { const e = g.creature('robot', { pos: [p.index * 3 - 4, 0, -2], control: p, color: p.color }); e.on('jump', () => { g.state.jumps++ }) }
     for (let i = 0; i < 10; i++) { const a = g.range(0, 6.28), r = g.range(3, 13); g.pickup({ shape: 'coin', tag: 'coin', pos: [Math.sin(a) * r, Math.cos(a) * r], get: (who) => { if (!who.player) return; who.player.score++; if (g.hub.mode !== 'shared-world' && g.player.score === 10) g.win() } }) }
   },
@@ -78,8 +78,9 @@ test('parallel: two play for themselves, the first who leaves ends nothing, and 
 })
 test('ghost: three see each other move smoothly', async () => { const x = await plays(await game(), { mode: 'ghost', players: 3 }); assert.ok(worst(x, (p) => p.still) < 0.05); assert.ok(worst(x, (p) => p.jumps) < 0.5); assert.ok(worst(x, (p) => p.lag - p.network) < 220) })
 test('challenges: every one opens by its name and gives a result that adds up', async () => { await plays(await game(), { mode: 'moments', run: 'every' }) })
-test('one world for three, run by the second of them: everybody moves smoothly, and oneself at once', async () => {
-  const x = await plays(await game(), { mode: 'versus', run: 'host' }); assert.ok(worst(x, (p) => p.still) < 0.08); assert.ok(worst(x, (p) => p.jumps) < 0.8); for (const p of x.smooth.pictures.filter((p) => p.judged && p.viewer === 'p1')) assert.ok(p.lag > 50, `${p.owner} sees itself move ${Math.round(p.lag)} ms before the host does`)
+test('one world for three, run by the second of them: everybody moves smoothly, and oneself at once, whatever language they read', async () => {
+  const x = await plays(await game(), { mode: 'versus', run: 'host' }, { langs: ['en', 'en-XA', 'ar-XB'], tell: `[document.documentElement.lang, document.querySelector('.ui-html').textContent]` })
+  assert.deepEqual(x.told.map((l) => l[0]), ['en', 'en-XA', 'ar-XB']); assert.equal(x.told[0][1], 'Take every coin'); assert.match(x.told[1][1], /^\[.*\]$/); assert.notEqual(x.told[2][1], x.told[0][1]); assert.ok(worst(x, (p) => p.still) < 0.08); assert.ok(worst(x, (p) => p.jumps) < 0.8); for (const p of x.smooth.pictures.filter((p) => p.judged && p.viewer === 'p1')) assert.ok(p.lag > 50, `${p.owner} sees itself move ${Math.round(p.lag)} ms before the host does`)
 })
 test('one world, run by a copy that nobody plays on', async () => { await plays(await game(), { mode: 'versus', run: 'server' }) })
 

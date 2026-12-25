@@ -25,7 +25,7 @@ export function tuned(flag, more) {
 /** Languages made of the game's own, to try it in them. */
 const TRIALS = { 'en-XA': 'accents, a third longer', 'zh-XC': 'Chinese characters', 'ar-XB': 'right to left' }
 /** --lang de, or ar-XB: the address says it, as it does on a hub. */
-function language(flags, b) {
+export function language(flags, b) {
   const { lang } = flags; if (lang === undefined) return ''; const own = b?.texts ? [b.texts.list.language, ...Object.keys(b.texts.more)] : []
   if (!TRIALS[lang] && !own.includes(lang) && !b?.finished) throw new UsageError(`The game does not speak "${lang}".`, `${own.length > 1 ? `It speaks ${own.join(', ')}. ` : ''}To try it: ${Object.entries(TRIALS).map(([k, v]) => `--lang ${k} (${v})`).join(', ')}. A translation goes into translations/de.json in its folder: ./geco docs words`)
   return `lang=${encodeURIComponent(lang)}`
