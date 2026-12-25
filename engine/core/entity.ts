@@ -160,7 +160,7 @@ export class Entity {
   }
 
   // ---- distances ----
-  /** Where it is in the world, also while it rides in a car or is carried: pos is counted from what carries it then. A copy: write to pos to move it. */
+  /** Where it is in the world, also when carried: pos counts from its carrier then. A copy. */
   get place(): Vector3 { const v = this.pos.clone(); for (let p = this.parent; p; p = p.parent) v.multiply(p.scale).applyQuaternion(p.quat).add(p.pos); return v }
   /** Metres to a place, ignoring height unless full is true. */
   dist(target: Place, full = false) { toVec(target, _v); const p = this.parent ? this.place : this.pos; return full ? _v.distanceTo(p) : Math.hypot(_v.x - p.x, _v.z - p.z) }
@@ -222,9 +222,9 @@ export class Entity {
   /** Gives its surface another colour: light, shade, texture and night stay as they are. Pass null to undo. */
   tint(c: Tint | null, amount = 1) { this._hue = c === null ? undefined : [c, amount]; this._dye(c, amount); return this }
   /** @internal */ _dye(c: Tint | null, amount: number) { this.g._tint(this, c, amount) }
-  /** Lights it up in a colour for a moment, over light and shade, as when something is hit. Infinity holds it, null ends it. */
+  /** Lights it up for a moment, as when it is hit. Infinity holds it, null ends it. */
   flash(c: Tint | null = '#ffffff', amount = 0.85, seconds = 0.12) { this.g._flash(this, c, amount, seconds); return this }
-  /** How old and neglected it looks: 0 new, 0.5 weathered, 1 a ruin. Bleached and flaking paint, streaks, dirt, moss, rust on metal. */
+  /** How old and neglected it looks: 0 new, 0.5 weathered, 1 a ruin with flaking paint, dirt, moss, rust. */
   wear(amount: number) { this.g._wear(this, amount); return this }
   /** Shows or hides it. */
   get visible() { return this._ob.visible }

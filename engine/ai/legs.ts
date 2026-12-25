@@ -441,7 +441,7 @@ export class Legs {
   }
   /** Plain entities: moves them along the ground, lets them fall, and keeps them out of walls. */
   private carry(dt: number) {
-    const e = this.e, v = e.vel, st = e._slow < 1 ? { x: this.steer.x * e._slow, z: this.steer.z * e._slow } : this.steer, p = e.pos
+    const e = this.e, v = e.vel, st = e._slow !== 1 ? { x: this.steer.x * e._slow, z: this.steer.z * e._slow } : this.steer, p = e.pos
     if (e.body?.kind === 'dynamic') { const a = 1 - Math.exp(-10 * dt); if (this.moving || this.order) { v.x += (st.x - v.x) * a; v.z += (st.z - v.z) * a } if (!this.turn(dt, 10) && this.moving) e.yaw = dampAngle(e.yaw, yawOf(v.x, v.z), 9, dt); return }
     // Whatever changed its speed since the last step was a push.
     this.shove.x += v.x - this.set.x; this.shove.z += v.z - this.set.z; if (v.y - this.set.y > 0.5) this.vy = v.y - this.set.y
@@ -467,7 +467,7 @@ export class Legs {
   private gone = { x: 0, z: 0 }
   /** Things that fly or swim: steer freely, keep their height or depth, rise over what is in the way. */
   private hover(dt: number) {
-    const e = this.e, x = e as any, p = e.pos, v = e.vel, a = 1 - Math.exp(-3.2 * dt), st = e._slow < 1 && !this.walker ? { x: this.steer.x * e._slow, z: this.steer.z * e._slow } : this.steer, s = Math.hypot(st.x, st.z)
+    const e = this.e, x = e as any, p = e.pos, v = e.vel, a = 1 - Math.exp(-3.2 * dt), st = e._slow !== 1 && !this.walker ? { x: this.steer.x * e._slow, z: this.steer.z * e._slow } : this.steer, s = Math.hypot(st.x, st.z)
     if ((this.g.clock.tick + e.id) % 6 === 0) { const ground = this.g.physics.ground(p.x, p.z, p.y + 0.5, e)?.y ?? this.g.groundAt(p.x, p.z), hit = s > 0.3 && !this.dive ? this.g.physics.ray([p.x, p.y, p.z], { x: st.x, y: 0, z: st.z }, { max: 1.5 + s * 0.7, ignore: e, tag: '\u0000none' }) : undefined; this.base = ground; this.flyV = hit ? 1 : Math.max(0, this.flyV - 0.25) }
     // Below the surface, and never on top of a rock.
     const top = this.dive ? (this.g as any).water?.height?.(p.x, p.z) ?? -Infinity : 0, high = this.dive ? (isFinite(top) ? top - this.dive - this.h * 0.5 : p.y) - this.base : this.fly + this.lower
@@ -488,7 +488,7 @@ const ZERO = new Vector3(), DOWN = { x: 0, y: -1, z: 0 }
 
 declare module '../core/entity' {
   interface Entity {
-    /** Goes to a place or up to a thing, around whatever is in the way. Await it: true when it got there, false when it could not. */
+    /** Goes to a place or up to a thing, around what is in the way. Await it: true when it got there. */
     goTo(to: Place, o?: GoOptions): Trip
     /** Keeps after something that moves until you say otherwise. */
     chase(target: Entity, o?: ChaseOptions): Trip

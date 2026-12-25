@@ -66,6 +66,14 @@ Geco is a 3D game engine whose users are AI agents, almost always Claude Opus. A
 - `ui.lane = true` while a race or a match is on: messages are small and come one at a time.
 - `tests/crowd.test.mjs` fills the display to the brim on every device; new parts of it belong into `window.__gecoCrowd` in `tools/pilot.js`.
 
+## Abilities, marks, factors
+- `engine/kit/ability.ts` holds the rules, `ability/aim.ts` where a mark stands, `ability/bot.ts` what a computer player does, `ability/display.ts` everything that is seen and heard. The last one only looks: a rule never asks it.
+- While somebody aims, `seat.aims` (engine/input/devices.ts) tells the devices: a click, Enter or the bottom button says go, the right button, Escape or the button beside it never mind, and these presses reach nothing else. Fingers and the right stick pull a mark (`seat.pulls`). All of it travels in byte 37 of a frame (8 the pointer sets a mark, 16 go, 32 never mind), so aiming is the same on every machine. A finger that pulls a mark to the rim takes a view that turns along (`seat.swing`), and over the shoulder the camera steps aside as in a duel.
+- Seconds of aiming and winding up are those of whoever holds the button: `dt / g.speed`. Time goes slower only for somebody alone at the game, through `g._lag`, never by writing `g.speed`.
+- `e._slow` is what cold, frost and all factors make of its speed: whatever moves a body multiplies by it, and it may be above 1. Damage goes through `incoming`. `kit/choose.ts` `engage(p, by)` keeps rings, pickers and the camera of a siege still meanwhile.
+- A computer player thinks first (`p.think`), then `g.inputs.helps` presses its abilities. A kit that presses buttons of its own names them in `p.data.$hands`, and says `p.data.$calm = g.time` while nobody is to be struck.
+- `Round`, `dress` and `cue` in engine/input/touch.ts draw a round button wherever one is needed. Another sound for no: `g.ui.sound('ui_error')`, which every theme has.
+
 ## What somebody did, and who races
 - There is one form for what somebody did: `Recording` (`engine/kit/record.ts`), place, turn and a few numbers, twenty times a second, as text a few letters each. Ghosts of races and of `g.run`, films (`film.ts`) and pictures of people far away all read it through a `Shade` (`shade.ts`). That copies anybody and is no entity: it takes no number, no dice and no step, so one machine may show it and another not. Only replays of the last seconds (`replay.ts`) keep every bone instead. For sending while it goes on: `run.more(0.3)` here, `far.take(text)` there, `g.ghost(far, { late: 0.25 })` to look at.
 - A race talks to whoever takes part in the words of a `Vehicle`: an `Actor` knows them, `race/craft.ts` teaches them to those with legs. `racer.vehicle` is what speaks, `racer.who` the entity: sounds, faces and cameras take that one. A `Course` answers what a `Track` answers (`Way` in `race/course.ts`).

@@ -35,7 +35,11 @@ export async function command(bot: Bot, o: CommandOptions = {}): Promise<Command
   const sees = new Map<string, number>(), cover = (p: { x: number; z: number }, r: number) => { const key = `${p.x.toFixed(1)}/${p.z.toFixed(1)}/${r}`; let n = sees.get(key); if (n === undefined) { n = 0; for (const w of g.sieges?.[0]?.roads ?? g.boards?.[0]?.routes ?? []) for (let d = 0; d < w.length; d += 0.4) { const q = w.at(d).pos; if (Math.hypot(q.x - p.x, q.z - p.z) <= r) n += 0.4 } sees.set(key, n) } return n }
   for (;;) {
     if (g.time < was - 0.001) sees.clear(); was = g.time; if (g.over) return out(g.won ? 'won' : 'lost'); if (until && (typeof until === 'function' ? until() : g.sceneName === until)) return out(typeof until === 'function' ? 'until' : until); if (spent >= most) return out('time'); await bot.wait(0.25); spent += 0.25
-    const W = war(); if (g.ui?.busy && !W) { if (bot.quick) bot.answer(); continue } if ((wait -= 0.25) > 0) continue; if (W) { wait = W.lead() ? 0.4 : 0; continue }
+    const W = war(); if (g.ui?.busy && !W) { if (bot.quick) bot.answer(); continue }
+    // The power of the castle for many at once, or for one who is nearly through.
+    const siege = g.sieges?.[0]; if (siege?.o.power && siege.rest <= 0 && siege.foes.length && (siege.foes.length > 5 || siege.foes.some((f) => f._route && f.along > f._route.r.length * 0.75)) && (!clumsy || rnd() < 0.1)) { siege.power(); continue }
+    const wish = g.abilities.wish(player, clumsy ? 0.2 : casual ? 0.5 : 0.9); if (wish && (!clumsy || rnd() < 0.1)) { const t = g.time; await bot.cast(wish.name, wish.at, wish.power).catch(() => { /* the ground was no good, or it was all over meanwhile */ }); spent += g.time - t; continue }
+    if ((wait -= 0.25) > 0) continue; if (W) { wait = W.lead() ? 0.4 : 0; continue }
     wait = clumsy ? 8 + rnd() * 9 : casual ? 3 + rnd() * 5 : 1; const B = g.builders?.[0]; if (!clumsy) B?.built.find((b) => b.data.$held)?.data.$held() // something huge holds a tower: push it off
     if (!B) { const P = g._pickers?.[0], l = P?.list() ?? []; if (l.length) P.choose(player, any(l)); continue } if (!B.enabled) continue
     const on = B.o.on ?? 'plot', board = typeof on === 'object' && 'cells' in on ? on : undefined, sites = ((typeof on === 'string' ? g.all(on) : board?.cells ?? on) as Site[]).filter((s) => !B.on(s) && (!board?.o.can || board.o.can(s as never))), gold: number = g.state[B.purse], kinds = Object.values(B.kinds), S = g.sieges?.[0]

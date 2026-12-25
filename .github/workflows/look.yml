@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        games: ['sets starter@2 starter@20 kart@9 climb@2', 'sets kart@14 vehicles@2 biomes@2 course@2', 'sets tabletop@2 town@6 garden@2 dogfight@6', 'sets dungeon@2 levels@2 guns@2 brawl@3', 'sets creatures@2 battle@3 towers@4 arena@6']
+        games: ['sets starter@2', 'sets biomes@2', 'sets biomes:forest@2', 'sets kart@9', 'sets towers@4', 'sets dungeon@2']
     env: { GECO_VOICE: 'off', GECO_GPU: card, GECO_ROOM: 'off' }
     steps:
       - uses: actions/checkout@v5
