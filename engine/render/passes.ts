@@ -87,8 +87,8 @@ fn paint(uv: vec2f, px: vec2f) -> vec4f {
   /** Where ink lines would be. Its smaller copies tell how crowded they are, so ink does not clot in leaves and far detail. */
   ink: () => effect('ink', /* wgsl */`#include eyespace
 fn paint(uv: vec2f, px: vec2f) -> vec4f { return vec4f(smoothstep(0.012, 0.05, bendAt(uv, m.step)), 0, 0, 1); }`, { step: v2() }),
-  grade: () => effect('grade', GRADE, { tMap: pic(), tBloom: pic(), tRays: pic(), tLum: pic(), tDof: pic(), tInk: pic(), tBeams: pic(), tPart: pic(), part0: v4(), beamStep: v2(), sunlight: v3(), back: v3(), res: v2(), time: u(0), uA: v4(), uB: v4(), uC: v4(), uD: v4(), shadows: v3(), highlights: v3(), ink: v4(), flash: v4(), tone: u(0), eyes: v2(), on: v4() }),
-  smooth: () => effect('smooth', SMOOTH, { tMap: pic(), step: v2(), time: u(0), grainy: u(0) }),
+  grade: () => effect('grade', GRADE, { tMap: pic(), tBloom: pic(), tRays: pic(), tLum: pic(), tDof: pic(), tInk: pic(), tBeams: pic(), tPart: pic(), part0: v4(), beamStep: v2(), sunlight: v3(), back: v3(), res: v2(), time: u(0), uA: v4(), uB: v4(), uC: v4(), uD: v4(), shadows: v3(), highlights: v3(), ink: v4(), flash: v4(), tone: u(0), eyes: v2(), on: v4(), peak: u(1) }),
+  smooth: () => effect('smooth', SMOOTH, { tMap: pic(), step: v2(), time: u(0), grainy: u(0), peak: u(1) }),
 }
 export { Matrix4 }
 
@@ -137,7 +137,7 @@ fn paint(uv: vec2f, px: vec2f) -> vec4f {
   if (back > 0.0) { var haze = g.fogColor + 1e-4; haze = mix(vec3f(1), haze / bright(haze), 0.55) * mean * 1.15; let l = bright(col); back *= 1.0 - 0.72 * smoothstep(1.6, 6.0, l / mean); col = mix(mix(col, vec3f(l), back * 0.6), haze * (0.75 + 0.25 * l / (l + mean)), back * 0.62); } // the backdrop: less colour, less contrast, towards the haze; fire and lamps keep theirs
   let vg = smoothstep(1.02, 0.2, length(c * vec2f(mix(1.0, asp, 0.35), 1)) * 1.15); col *= ex; col *= 1.0 - min(m.uC.z * 1.3, 0.96) * (1.0 - vg * vg) * mix(0.35, 1.0, smoothstep(0.0, 0.3, bright(col))); // the edges of the picture dim what is lit there more than what is dark anyway
   col *= vec3f(1.0 + m.uB.x * 0.12, 1.0 - abs(m.uB.x) * 0.01 - m.uB.y * 0.07, 1.0 - m.uB.x * 0.14);
-  if (m.tone < 0.5) { col = film(col); } else if (m.tone < 1.5) { col = agx(col); } else if (m.tone < 2.5) { col = neutral(col); } else if (m.tone < 3.5) { col = punch(col); }
+  let heat = max3(col); if (m.tone < 0.5) { col = film(col); } else if (m.tone < 1.5) { col = agx(col); } else if (m.tone < 2.5) { col = neutral(col); } else if (m.tone < 3.5) { col = punch(col); }
   col = pow(clamp(col, vec3f(0), vec3f(1)), vec3f(1.0 / 2.2));
   let l = bright(col); col = mix(vec3f(l), col, m.uA.w * (1.0 - m.eyes.x * (1.0 - smoothstep(0.04, 0.5, max3(col))))); if (m.uA.z > 1.0) { col = clamp(col, vec3f(0), vec3f(1)); col = mix(0.5 * pow(2.0 * col, vec3f(m.uA.z)), 1.0 - 0.5 * pow(2.0 - 2.0 * col, vec3f(m.uA.z)), step(vec3f(0.5), col)); } else { col = (col - 0.5) * m.uA.z + 0.5; } // a curve: a straight line would cut off all that is dark
   let st = mix(m.shadows, m.highlights, smoothstep(0.1, 0.85, l)); let soften = mix(2.0 * col * st + col * col * (1.0 - 2.0 * st), sqrt(max(col, vec3f(0))) * (2.0 * st - 1.0) + 2.0 * col * (1.0 - st), step(vec3f(0.5), st)); col = mix(col, soften, m.uB.z * 2.0);
@@ -146,7 +146,8 @@ fn paint(uv: vec2f, px: vec2f) -> vec4f {
   col = mix(col, m.flash.rgb, m.flash.a * mix(1.0, smoothstep(0.0, 0.5, length(c)), 0.55));
   let gn = grain(px, m.res.y, m.time); col += gn * m.uC.w * (1.0 - 0.6 * l) * (0.3 + 0.7 * smoothstep(0.0, 0.2, l));
   if (m.uD.w > 1.0) { col = floor(col * m.uD.w + 0.5 + (dots(floor(q * m.res)) - 0.5) * 0.7) / m.uD.w; } else { col += gn / 255.0; }
-  return vec4f(clamp(col, vec3f(0), vec3f(1)), 1);
+  if (m.peak > 1.0) { col = clamp(col, vec3f(0), vec3f(1)) * pow(1.0 + (m.peak - 1.0) * (1.0 - exp(-0.5 * max(0.0, log2(max(heat, 1e-4) / 1.6)))), 1.0 / 2.2); } // a display that can show it gets back what the film curve has rolled off: how much brighter than white the sun, fire and lamps are
+  return vec4f(clamp(col, vec3f(0), vec3f(m.peak)), 1);
 }`
 /** Smooths the stairs along edges in the finished picture (after FXAA 3.11 by Timothy Lottes): finds which way an edge runs, walks along it to both ends and moves the pixel by as much as the line has climbed there. */
 const SMOOTH = /* wgsl */`#include grain
@@ -165,6 +166,6 @@ fn paint(uv: vec2f, px: vec2f) -> vec4f {
     var lone = clamp(abs((2.0 * (N + S + E + W) + NE + SW + NW + SE) / 12.0 - M) / range, 0.0, 1.0); lone = smoothstep(0.0, 1.0, lone); off = max(off, lone * lone * 0.6); // single bright or dark pixels
     if (lies) { q.y += off * side; } else { q.x += off * side; } col = textureSampleLevel(tMap, tMapS, q, 0).rgb;
   }
-  if (m.grainy > 0.0) { let l = lm(col); col = clamp(col + grain(px, 1.0 / m.step.y, m.time) * m.grainy * (1.0 - 0.6 * l) * (0.3 + 0.7 * smoothstep(0.0, 0.2, l)), vec3f(0), vec3f(1)); }
+  if (m.grainy > 0.0) { let l = lm(col); col = clamp(col + grain(px, 1.0 / m.step.y, m.time) * m.grainy * (1.0 - 0.6 * l) * (0.3 + 0.7 * smoothstep(0.0, 0.2, l)), vec3f(0), vec3f(m.peak)); }
   return vec4f(col, 1);
 }`

@@ -12,6 +12,7 @@ export interface PlayerSettings extends ControlSettings {
   /** Sounds are written on the screen as well. */ captions: boolean
   /** How much the graphics card has to do. 'auto' suits the device. */ quality: 'auto' | 'low' | 'medium' | 'high' | 'ultra'
   /** The whole picture, -1 darker to 1 brighter. */ brightness: number
+  /** The sun, fire and lamps shine brighter than white where the display can show it. */ hdr: boolean
   /** How much the camera shakes, 0 to 1. */ shake: number
   /** Size of all texts: 1 is normal, 1.4 huge. */ textSize: number
 }
@@ -21,7 +22,7 @@ const OURS: Record<Exclude<keyof PlayerSettings, keyof ControlSettings>, Spec> =
   volume: part('$sound'), music: part('$music'), effects: part('$sfx'), voices: part('$voice', (g) => g.save.$sfx ?? 1),
   captions: { key: '$captions', first: (g) => g.render?.lookName === 'horror' },
   quality: { key: '$quality', first: () => 'auto', words: ['auto', 'low', 'medium', 'high', 'ultra'], then: (g, v) => { if (v === 'auto') delete g.save.$quality; g.render?.setQuality(v === 'auto' ? machine().name : v); g.ui?.measure() } },
-  brightness: { key: '$bright', first: () => 0, range: [-1, 1] }, shake: part('$shake'), textSize: { key: '$text', first: () => 1, range: [0.8, 1.6], then: (g) => g.ui?.measure() },
+  brightness: { key: '$bright', first: () => 0, range: [-1, 1] }, hdr: { key: '$hdr', first: () => true }, shake: part('$shake'), textSize: { key: '$text', first: () => 1, range: [0.8, 1.6], then: (g) => g.ui?.measure() },
 }
 /** Every one can be read and written; what is written takes effect at once, is kept on this device, and is told: g.on('setting', (name, value) => …). */
 export function playerSettings(g: Game): PlayerSettings {

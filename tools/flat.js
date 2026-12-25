@@ -19,10 +19,12 @@
     }
     show() {
       const { tex, o } = this; if (!tex || !o) return; if (this.many > 1) { this.again = true; return } // two on their way are enough: the page is behind, and only the last one counts
-      const { width, height } = tex, { device } = o, row = Math.ceil(width / 64) * 256, size = row * height, b = this.free.pop() ?? device.createBuffer({ label: 'to the page', size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }), e = device.createCommandEncoder({ label: 'to the page' })
+      const { width, height } = tex, { device } = o, wide = tex.format === 'rgba16float' /* brighter than white: a page cannot show that here */, row = Math.ceil(width * (wide ? 8 : 4) / 256) * 256, size = row * height, b = this.free.pop() ?? device.createBuffer({ label: 'to the page', size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }), e = device.createCommandEncoder({ label: 'to the page' })
       e.copyTextureToBuffer({ texture: tex }, { buffer: b, bytesPerRow: row }, [width, height]); device.queue.submit([e.finish()]); this.many++
       const p = b.mapAsync(GPUMapMode.READ).then(() => {
-        const from = new Uint32Array(b.getMappedRange()), im = new ImageData(width, height), to = new Uint32Array(im.data.buffer), step = row / 4; for (let y = 0; y < height; y++) for (let x = 0, a = y * step, z = y * width; x < width; x++) to[z + x] = from[a + x] | 0xff000000
+        const all = b.getMappedRange(), im = new ImageData(width, height), to = new Uint32Array(im.data.buffer), step = row / 4, from = wide ? undefined : new Uint32Array(all)
+        if (wide) { const half = new Uint16Array(all), eight = (h) => h & 0x8000 ? 0 : Math.min(255, Math.round(255 * 2 ** ((h >> 10) - 15) * (1 + (h & 1023) / 1024))); for (let y = 0; y < height; y++) for (let x = 0, a = y * row / 2, z = y * width * 4; x < width * 4; x++) im.data[z + x] = (x & 3) === 3 ? 255 : eight(half[a + x]) }
+        else for (let y = 0; y < height; y++) for (let x = 0, a = y * step, z = y * width; x < width; x++) to[z + x] = from[a + x] | 0xff000000
         b.unmap(); if (this.canvas.width === width && this.canvas.height === height) this.on.putImageData(im, 0, 0)
         if (this.tex === tex) this.free.push(b); else b.destroy()
       }, () => b.destroy()).finally(() => { this.many--; under.delete(p); if (this.again) { this.again = false; this.show() } }); under.add(p)
