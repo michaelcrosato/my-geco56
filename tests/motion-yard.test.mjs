@@ -140,6 +140,6 @@ test('behind the title she plays by herself, and whoever presses Play has the bu
 })
 
 test('a phone can draw it: fewer than 120 draws and 300,000 triangles wherever one stands', async () => {
-  const s = await open({ device: 'phone' }), r = await s.eval(async (g) => { const y = g.state.yard, out = []; for (const id of ['', ...g.state.T.ALL.map((x) => x.id)]) { y.begin(y.start(id)); for (const turn of [0, 2.1, 4.2]) { g.player.camera.yaw = y.start(id).yaw + turn; await window.__geco.tick(20); window.__geco.draw(); const { calls, triangles } = g.render.gl.info.render; out.push([id, turn, calls, triangles]) } } return out })
+  const s = await open({ device: 'phone' }), r = await s.eval(async (g) => { const y = g.state.yard, out = []; for (const id of ['', ...g.state.T.ALL.map((x) => x.id)]) { y.begin(y.start(id)); for (const turn of [0, 2.1, 4.2]) { g.player.camera.yaw = y.start(id).yaw + turn; await window.__geco.tick(20); window.__geco.draw(); const { calls, triangles } = g.render.info; out.push([id, turn, calls, triangles]) } } return out })
   for (const [id, turn, calls, tris] of r) assert.ok(calls < 120 && tris < 300_000, `${id || 'home'}, turned ${turn}: ${calls} draws, ${tris} triangles`); await fine(s)
 })
