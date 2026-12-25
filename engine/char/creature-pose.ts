@@ -3,7 +3,7 @@
 import { clamp, fxRng, smooth } from '../core/math'
 import type { Chain, Look, Rig } from './creature-grow'
 import { GAPE } from './creature-grow'
-import { PARAMS, SLOT, WIDTH } from './creature-draw'
+import { PARAMS, SLOT } from './creature-draw'
 import { CH, CHANNELS, EYES, FACES, sample, type Face, type Move } from './creature-moves'
 
 const { x: X, y: Y, z: Z, p: P, w: W, r: R, s: S, k: K, bx: BX, by: BY, bz: BZ, bp: BP, bw: BW, br: BR, cp: CP, cw: CW, cr: CR, hy: HY, hz: HZ, hp: HP, hw: HW, hr: HR, lp: LP, lr: LR, lw: LW, le: LE, rp: RP, rr: RR, rw: RW, re: RE, Ly: LY, Lz: LZ, Lp: LPT, Ry: RY, Rz: RZ, Rp: RPT, Iy: IY, Iz: IZ, Jy: JY, Jz: JZ, e: E, t: T, tw: TW, wf: WF, wo: WO, bb: BB, m: M, sm: SM, eo: EO, es: ES, et: ET, pu: PU, gx: GX, gy: GY } = CH
@@ -270,8 +270,8 @@ export class Pose {
     const lid = 1 - Math.max(0, this.look0.lids), blink = this.blink < 1 ? Math.abs(this.blink * 2 - 1) : 1, open = clamp(1 + c[EO] + f.eo, 0, 1.12) * lid * blink; o.look[0] = this.look.x; o.look[1] = this.look.y; o.look[2] = open; o.look[3] = open * (1 - f.wink)
     o.lids[0] = clamp(c[ET] + f.et + (this.look0.lids < 0 ? -this.look0.lids : 0), -1.3, 1.3); o.lids[1] = clamp(c[ES] + f.es); o.lids[2] = clamp(1 + c[PU] + f.pu, 0.3, 1.4); o.lids[3] = Math.max(0, eyes); o.blush = f.blush
   }
-  /** Copies the pose into the creature's row. */
-  send(data: Float32Array, row: number) { data.set(this.out, (row * WIDTH + PARAMS) * 4); const o = this.paint, a = row * WIDTH * 4; data.set(o.look, a + SLOT.look * 4); data.set(o.lids, a + SLOT.lids * 4); data[a + SLOT.jaw * 4] = o.open; data[a + SLOT.jaw * 4 + 1] = o.smile }
+  /** Copies the pose to where what is known of the creature begins. */
+  send(data: Float32Array, at: number) { const o = this.paint, a = at * 4; data.set(this.out, a + PARAMS * 4); data.set(o.look, a + SLOT.look * 4); data.set(o.lids, a + SLOT.lids * 4); data[a + SLOT.jaw * 4] = o.open; data[a + SLOT.jaw * 4 + 1] = o.smile }
 }
 
 // ---- turning things, on flat arrays ----
