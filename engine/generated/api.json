@@ -2572,6 +2572,11 @@
      "doc": ""
     },
     {
+     "name": "rect",
+     "sig": "rect: [number, number, number, number]",
+     "doc": "Only this part of it: from the left, from the top, width, height."
+    },
+    {
      "name": "samples",
      "sig": "samples: number",
      "doc": ""
@@ -3227,11 +3232,6 @@
      "doc": "Where the eyes are."
     },
     {
-     "name": "flash",
-     "sig": "flash(c?: Tint | null, amount?: number, seconds?: number): this",
-     "doc": "Lights it up in a colour for a moment, over light and shade, as when something is hit. Infinity holds it, null ends it."
-    },
-    {
      "name": "grounded",
      "sig": "grounded: boolean",
      "doc": "Is it on the ground?"
@@ -3679,6 +3679,11 @@
    "file": "engine/gpu/shader.ts",
    "doc": "A material on the card.",
    "members": [
+    {
+     "name": "again",
+     "sig": "again()",
+     "doc": "One of its pictures is another one since it was brought up to date for this picture of the game."
+    },
     {
      "name": "gpu",
      "sig": "gpu: Gpu",
@@ -8271,7 +8276,7 @@
   },
   "Paint": {
    "file": "engine/gpu/draw.ts",
-   "doc": "What a thing wears besides its material: another colour, a flash, light of its own. Several meshes may share one. Put it on a mesh as mesh.paint.",
+   "doc": "What a thing wears besides its material: another colour, a flash, light of its own. Several meshes may share one. Put it on a mesh as mesh.paint. there: how much of it is there, 0 to 1, as a fine grid of holes; say 1 from the start, so that its shader is ready when it goes.",
    "members": [
     {
      "name": "color",
@@ -8286,6 +8291,11 @@
     {
      "name": "flash",
      "sig": "flash: Vector4",
+     "doc": ""
+    },
+    {
+     "name": "there",
+     "sig": "there: number",
      "doc": ""
     },
     {
@@ -8925,8 +8935,8 @@
     },
     {
      "name": "render",
-     "sig": "render(scene: Scene, view: View, dt: number, sunVisible: number, out?: RenderTarget | null, first?: boolean)",
-     "doc": "Draws a view onto the screen, or into a target."
+     "sig": "render(scene: Scene, view: View, dt: number, sunVisible: number, out?: Canvas | null, first?: boolean)",
+     "doc": "Draws a view onto the screen, or on something else: a portrait, with all that the look does to a picture, but without what the game itself adds to it."
     },
     {
      "name": "room",
