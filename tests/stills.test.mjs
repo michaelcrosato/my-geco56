@@ -1,0 +1,52 @@
+// Pictures of a game's own things: g.picture, and figures that several choices make together.
+import test from './part.mjs'
+import assert from 'node:assert/strict'
+import { play } from './harness.mjs'
+
+/** Reads pictures by their address: how large they are, which share of each is free, and where what is seen begins and ends. */
+const LOOK = `window.looked = async (src) => { const im = new Image(); im.src = src; await im.decode(); const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; const x = c.getContext('2d'); x.drawImage(im, 0, 0); const d = x.getImageData(0, 0, c.width, c.height).data; let l = 1, r = 0, t = 1, b = 0, free = 0; const sum = [0, 0, 0]; let n = 0
+  for (let y = 0; y < c.height; y++) for (let q = 0; q < c.width; q++) { const i = (y * c.width + q) * 4; if (d[i + 3] < 20) free++; else { l = Math.min(l, q / c.width); r = Math.max(r, (q + 1) / c.width); t = Math.min(t, y / c.height); b = Math.max(b, (y + 1) / c.height) } if (d[i + 3] > 240) { n++; for (let k = 0; k < 3; k++) sum[k] += d[i + k] } } return { w: c.width, h: c.height, free: free / c.width / c.height, box: [l, t, r, b], corner: d[3], color: sum.map((s) => Math.round(s / Math.max(1, n))) } }`
+const SOUP = `const soup = g.model((m) => { m.paint('#b5532e', 'gloss'); m.lathe([[0.1, 0], [0.5, 0.05], [0.62, 0.35], [0.5, 0.2]]); m.paint('#5fa03c'); m.ball(0.2).at(0, 0.3) })`
+
+test('a model, a thing of the library, somebody and a creature: cut out, as large as it goes, each taken once', async () => {
+  for (const tool of [{}, { webgl: true }]) {
+    const s = await play(`${SOUP}; const hero = g.character('ranger_f', { control: true, pos: [3, 1], rot: 2 }), P = (of: any, o?: any) => g.picture(of, { size: 96, ...o })
+      const all = { soup: P(soup), red: P(() => new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: '#d02020' }))), chest: P('chest'), hero: P(hero), wave: P('knight_m', { move: 'wave' }), panda: P('panda'), own: P({ kind: 'fox', color: 'teal', hat: 'crown' }), face: P('knight_m', { view: 'face' }), wide: P(soup, { size: [160, 64], background: '#2040c0', outline: true }), shade: P(soup, { shadow: true }) }
+      Object.assign(g.state, { soup, hero, all, again: () => [P(soup) === P(soup), P('chest', {}) === P('chest'), P({ kind: 'fox', color: 'teal', hat: 'crown' }) === P({ kind: 'fox', color: 'teal', hat: 'crown' })] })
+      g.hud.html('tray', '<div style="width:300px;height:60px">' + Object.entries(all).map(([k, src]) => '<img id="p-' + k + '" src="' + src + '" width="30">').join('') + '</div>')`, { sees: true, config: "assets: ['chest', 'knight_m', 'panda', 'fox']", tool: { quality: 'medium', ...tool } })
+    await s.run(0.2); assert.deepEqual(await s.errors(), []); await s.page.evaluate(LOOK); const all = await s.eval(async () => Object.fromEntries(await Promise.all([...document.querySelectorAll('[id^=p-]')].map(async (e) => [e.id.slice(2), await looked(e.src)]))))
+    for (const [k, p] of Object.entries(all)) {
+      const say = `${tool.webgl ? 'WebGL2' : 'WebGPU'} ${k}: ${JSON.stringify(p)}`; assert.deepEqual([p.w, p.h], k === 'wide' ? [160, 64] : [96, 96], say); if (k === 'wide') { assert.equal(p.corner, 255, say); continue }
+      if (k !== 'face') { assert.equal(p.corner, 0, say); assert.ok(p.free > 0.15 && p.free < 0.93, say); const [l, t, r, b] = p.box; if (k !== 'shade') { assert.ok(Math.max(r - l, b - t) > 0.84 && l > 0.02 && t > 0.02 && r < 0.98 && b < 0.98, say); assert.ok(Math.abs(l + r - 1) < 0.05 && Math.abs(t + b - 1) < 0.05, `in the middle: ${say}`) } }
+    }
+    const [r, gr, b] = all.red.color; assert.ok(r > 130 && gr < 70 && b < 70, JSON.stringify(all.red)); const teal = all.own.color; assert.ok(teal[1] > teal[0], `it wears its colour: ${teal}`)
+    assert.deepEqual(await s.eval((g) => g.state.again()), [true, true, true]); assert.equal(await s.eval((g) => g.entities.length), 1 + await s.eval((g) => g.entities.filter((e) => e !== g.state.hero).length), 'nothing of it stands in the world')
+    // Somebody has changed: the same picture is taken once more, and takes the place of the first.
+    const was = await s.eval(() => document.querySelector('#p-soup').src); await s.eval((g) => { g.picture(g.state.soup, { size: 96, again: true }) }); await s.run(0.1); assert.ok((await s.eval(() => document.querySelector('#p-soup').src)).startsWith('data:image/webp'), was.slice(0, 40)); assert.deepEqual(await s.errors(), []); await s.close()
+  }
+})
+
+test('texts, counters and buttons show a picture by its name, and an address that was written down too early becomes the picture', async () => {
+  const s = await play(`${SOUP}; g.state.early = g.picture(soup, { name: 'soup' }); g.hud.goal('Bring *Ann* some :soup:'); g.hud.count('soups', { icon: 'soup', value: () => 3 }); g.hud.toast('One more :soup:'); g.hud.html('row', '<div style="width:80px;height:40px">' + g.ui.icon('soup') + '</div>')
+    const el = document.createElement('div'); el.id = 'late'; el.style.background = 'url("' + g.state.early + '") center/contain'; g.root.append(el)`, { live: true, blind: true, tool: { slow: 150 }, config: "controls: ['jump']" })
+  assert.match(await s.eval((g) => g.state.early), /^data:image\/svg/, 'its shaders are still on their way, and the game goes on')
+  await s.page.waitForFunction(() => !document.querySelector('[src*="geco-still-"],[style*="geco-still-"]') && document.querySelectorAll('.ui-still').length > 2, null, { timeout: 60000 }); assert.match(await s.eval(() => document.querySelector('#late').style.backgroundImage), /data:image\/webp/)
+  // The game kept the first address, and puts it onto the page long after.
+  assert.match(await s.eval(async (g) => { const im = new Image(); im.src = g.state.early; g.root.append(im); const d = document.createElement('div'); d.innerHTML = `<i style='background-image:url("${g.state.early}")'></i>`; g.root.append(d); await new Promise((r) => setTimeout(r, 50)); return im.src.slice(0, 15) + d.firstChild.style.backgroundImage.slice(0, 20) }), /^data:image\/webp.*data:image\/web/); assert.deepEqual(await s.errors(true), []); await s.close()
+})
+
+test('mistakes with pictures say what to do', async () => {
+  const s = await play(`${SOUP}; const w = (f: () => any) => { try { f() } catch (e: any) { return e.message } return 'fine' }; g.state.all = [w(() => g.picture(undefined as any)), w(() => g.picture(soup, { size: 4 })), w(() => g.picture(soup, { name: 'hot soup' })), w(() => g.picture('knight_m', { move: 'flutter' })), w(() => g.picture('knihgt_m')), w(() => g.picture({ kind: 'fox', hatt: 'crown' } as any)), w(() => g.picture((() => 7) as any))]
+    for (let i = 0; i < 45; i++) g.picture(() => new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial()), { size: 16 })`, { config: "assets: ['knight_m']" })
+  const all = await s.eval((g) => g.state.all); [/needs something to take a picture of/, /no size for a picture/, /hot_soup/, /no move 'flutter'[^]*geco find move/, /knihgt_m[^]*knight_m/, /hatt[^]*hat/, /is no model/].forEach((re, i) => { assert.match(all[i], re); assert.match(all[i], /Fix: /) })
+  assert.ok((await s.errors(true)).some((t) => /40 new functions/.test(t) && /name: 'card_3'/.test(t)), 'pictures that are made anew every time'); await s.close()
+})
+
+test('a figure that several choices make together stands on the card, in the strip and in every list', async () => {
+  const s = await play(`import { game } from 'geco'
+game({ title: 'Dress up', controls: ['jump'], players: { max: 4, bots: true }, menu: { picks: { animal: { items: ['fox', 'panda', 'frog'], same: true }, hat: { items: ['crown', 'wizard', 'none'], same: true } }, figure: ({ animal, hat }) => ({ kind: animal, hat }) }, play(g) { g.plane({ size: 20 }); g.state.who = () => g.players.map((p) => JSON.stringify(g.ui.shell.chosenBy(p)?.model)) } })`, { sees: true, tool: { scene: 'title', quality: 'low' } })
+  await s.run(0.3); await s.eval((g) => { g.ui.shell.play() }); await s.run(0.3); const seen = () => s.eval(async (g) => { for (let i = 0; i < 4; i++) __geco.draw(0.1); await g.ui.studio.stills.done(); return { cards: [...document.querySelectorAll('.ui-seat .ui-pic img')].map((e) => e.src), strip: [...document.querySelectorAll('.ui-mug img')].map((e) => e.src) } })
+  const a = await seen(); assert.equal(a.cards.length, 4); assert.equal(a.strip.length, 3); assert.equal(new Set(a.strip).size, 3)
+  await s.eval(() => { document.querySelectorAll('.ui-seat')[0].querySelector('[data-d="1"][data-r="1"]').click() }); const b = await seen(); assert.notEqual(b.cards[0], a.cards[0], 'another hat, another picture'); assert.notEqual(b.strip[1], a.strip[1], 'every animal of the strip tries on the hat'); assert.equal(b.cards[1], a.cards[1])
+  await s.eval(() => { [...document.querySelectorAll('.ui-lobby .ui-btn')].find((e) => /start/i.test(e.textContent)).click() }); await s.run(1.5); const who = await s.eval((g) => g.state.who()); assert.equal(who[0], JSON.stringify({ kind: 'fox', hat: 'wizard' })); assert.equal(who.length, 4); assert.deepEqual(await s.errors(), []); await s.close()
+})

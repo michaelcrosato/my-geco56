@@ -127,6 +127,8 @@ export interface ShellOptions {
   pause?: Rows
   /** Things each player chooses before the game starts, by name: { car: { label: 'Choose your car', items: [...] } }. Read them as player.data.car. */
   picks?: Record<string, PickOptions | (MenuItemOptions | string)[]>
+  /** Who stands on a player's card, if several of picks make them together: ({ hero, hat }) => person(hero, hat), an object, a g.model, or the name of a model or creature. Lists and results show this face too. */
+  figure?: (choice: Record<string, string>, g: Game) => any
   /** What it is about and what is good to know, for How to play. Moves, goal and finds have their cards already; a sentence with [jump] goes on the card of that button. *word* stands out. Cards of your own: { title: 'Shield', icon: 'shield', text: 'Holds one hit' }. */
   howto?: string | (string | HowtoCardOptions)[]
   /** Your own buttons on the title: [{ id: 'coats', label: 'Paint box', icon: 'palette', run: (g) => g.shop({ keep: 'coat', items: COATS }) }]. */
@@ -260,8 +262,20 @@ export class Shell {
     const { players } = this.g, had = new Set(players.filter((p) => !p.bot).map((p) => p.name)); let n = 0
     for (const p of players) if (p.bot) { n++; const it = this.chosenBy(p); if (!it?.model && !it?.image) continue; const own = sourceOf(it.label); let name = own; for (let i = 2; had.has(name); i++) name = `${own} ${i}`; had.add(name); if (/^CPU \d+$/.test(p.name) || p.data.$named === p.name) p.data.$named = p.name = name }
   }
-  /** What a player took from the first of menu.picks that shows somebody. */
-  chosenBy(p: Player): Item | undefined { let plain: Item | undefined; for (const [k, c] of Object.entries(this.o.picks)) { const it = c.items.find((x) => x.id === p.data[k]); if (it?.model || it?.image) return it; plain ??= it } return plain }
+  private figures = new Map<string, Item['model']>()
+  /** What menu.figure makes of a choice. The same choice has the same figure. */
+  figureOf(choice: Record<string, string>): Item['model'] {
+    const make = this.o.figure; if (!make) return; const key = Object.keys(this.o.picks).map((k) => choice[k]).join('|'); if (!this.figures.has(key)) { const m = guard('menu.figure', () => this.real(() => make({ ...choice }, this.g))); this.figures.set(key, m instanceof Entity || m?.isObject3D ? () => m : m) } return this.figures.get(key)
+  }
+  private worn = new WeakMap<Item[], Map<string, Item[]>>()
+  /** What there is to choose of one kind. If menu.figure makes somebody of it, each shows itself together with the rest that is chosen. */
+  shownWith(k: string, items: Item[], choice: Record<string, string>): Item[] {
+    if (!this.o.figure || items.some((i) => i.model || i.image || i.icon)) return items; const key = Object.keys(this.o.picks).filter((x) => x !== k).map((x) => choice[x]).join('|'); let all = this.worn.get(items); if (!all) this.worn.set(items, all = new Map())
+    let l = all.get(key); if (!l) all.set(key, l = items.map((i) => ({ ...i, model: this.figureOf({ ...choice, [k]: i.id }) }))); return l
+  }
+  /** What a player took from the first of menu.picks that shows somebody, or what all of it makes together. */
+  chosenBy(p: Player): Item | undefined { const whole = this.chosen1(p), model = whole && this.figureOf(p.data as Record<string, string>); return model ? { ...whole, model } : whole }
+  private chosen1(p: Player): Item | undefined { let plain: Item | undefined; for (const [k, c] of Object.entries(this.o.picks)) { const it = c.items.find((x) => x.id === p.data[k]); if (it?.model || it?.image) return it; plain ??= it } return plain }
   ready(list: Item[]): Item[] { return list.map((i) => ({ ...i, text: this.live(i.text), note: this.live(i.note), locked: this.live(i.locked) })) }
   setOption(id: string, v: any) { this.g.save.$options = { ...this.g.save.$options, [id]: v }; this.g.emit('option', id, v) }
 

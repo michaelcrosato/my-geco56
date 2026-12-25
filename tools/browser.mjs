@@ -18,7 +18,7 @@ export const DEVICES = {
   tablet: { width: 1024, height: 768, touch: true, dpr: 1 },
 }
 // GECO_GPU=software draws with the processor even where there is a graphics card, to see what a machine without one sees; GECO_GPU=card takes nothing less than a card.
-const FORCED = process.env.GECO_GPU === 'software', cacheFile = path.join(ROOT, '.cache', FORCED ? 'browser3-software.json' : 'browser3.json')
+const FORCED = process.env.GECO_GPU === 'software', cacheFile = path.join(ROOT, '.cache', FORCED ? 'browser4-software.json' : 'browser4.json')
 function candidates() {
   const list = []
   if (process.env.GECO_BROWSER) list.push(process.env.GECO_BROWSER)
@@ -37,8 +37,9 @@ const BASE = [`--disable-features=${OFF}`, '--disable-gpu-watchdog', '--disable-
 /** Is there a graphics card to look for? Linux has a file for each. */
 const card = () => { if (FORCED || process.platform !== 'linux') return !FORCED; try { return ['/dev/nvidia0', '/dev/dxg', '/dev/mali0', '/dev/kgsl-3d0'].some((f) => fs.existsSync(f)) || fs.readdirSync('/dev/dri').some((f) => f.startsWith('renderD')) } catch { return false } }
 const CARD = process.platform === 'linux' ? [['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-angle=vulkan', '--disable-vulkan-surface', '--ignore-gpu-blocklist'], ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--ignore-gpu-blocklist']] : [['--enable-unsafe-webgpu', '--ignore-gpu-blocklist']]
-// Every Chromium brings SwiftShader along, which draws with the processor.
-const SOFT = ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-webgpu-adapter=swiftshader', '--use-vulkan=swiftshader', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
+// Every Chromium brings SwiftShader along, which draws with the processor. The page and the canvases that textures are painted on are left to the browser's own painter: it is seven times as fast as
+// drawing them by way of such a driver, and one of them gives a whole triangle a single colour wherever something is laid over something else by multiply, overlay or soft light.
+const SOFT = ['--disable-gpu-rasterization', '--disable-accelerated-2d-canvas', '--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-webgpu-adapter=swiftshader', '--use-vulkan=swiftshader', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
 
 // The last and slowest step of Chrome's compiler makes code that runs for minutes a little faster. Pages of tools live for seconds: without it one opens with a fifth less work, and a minute of play costs no more.
 let brief = ['--js-flags=--no-turbofan']
@@ -65,7 +66,7 @@ async function finished() {
   const wait = (ms) => new Promise((r) => setTimeout(r, ms)), first = (p, ms) => Promise.race([p.catch(() => {}), wait(ms)]), R = window.__geco?.g?.render
   for (let tries = 0; tries < 4; tries++) {
     if (R?.gone) { for (let i = 0; R.gone && i < 1500; i++) await wait(100); if (!R.gone) window.__geco.draw() }
-    if (window.__flat) return window.__flat(); const device = R?.gpu?.device, queue = device?.queue; if (!queue?.onSubmittedWorkDone) return
+    await window.__geco?.g?.ui?.studio?.stills.done(); if (window.__flat) return window.__flat(); const device = R?.gpu?.device, queue = device?.queue; if (!queue?.onSubmittedWorkDone) return
     // The very first picture on a machine that has never seen the engine's shaders can take half a minute. A card may be lost over it, and that is told a moment later.
     await first(queue.onSubmittedWorkDone(), 120000); await first(new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))), 3000); if (!R.gone && R.gpu.device === device) return
   }

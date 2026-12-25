@@ -299,7 +299,8 @@ test('nothing is drawn with what has been thrown away: copies that grow in numbe
 })
 test('where shaders are translated in the way of the picture, those that nobody needs yet leave it room: the game runs, and they come all the same', async () => {
   const s = await openGame(await buildGame(findGame(path.join(ROOT, 'examples', 'shapes'))), { sees: false, blind: true, live: true, tool: { quality: 'high', mute: true, slow: 150, blocks: true, scene: 'play' } })
-  const r = await s.page.evaluate(async () => { // eight seconds of play: how much of it stands still, and how many shaders come meanwhile?
+  const r = await s.page.evaluate(async () => { // eight seconds of play, once all is there that the first pictures need: how much of it stands still, and how many shaders come meanwhile?
+    const { gpu } = __geco.g.render; for (let i = 0; i < 400 && gpu.pending().length; i++) await new Promise((f) => setTimeout(f, 50))
     const from = performance.now(), had = __blind.asked.length; let last = from, still = 0, n = 0; await new Promise((done) => { const f = (t0) => { const t = performance.now(), gap = t - last; last = t; n++; if (gap > 90) still += gap; if (t - from < 8000) requestAnimationFrame(f); else done() }; requestAnimationFrame(f) }); return { still: still / 8000, pictures: n, came: __blind.asked.length - had }
   }); assert.ok(r.came > 4 && r.still < 0.32, JSON.stringify(r)); assert.deepEqual((await s.problems()).filter((p) => p.level === 'error'), []); await s.close()
 })
