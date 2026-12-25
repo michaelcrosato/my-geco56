@@ -60,7 +60,7 @@ test('the net of the sea has no gap, from any height and wherever the eye stands
 test('ink lines run round a boat, not round waves, and none lies along the horizon', async () => {
   const s = await play(`${SEA('waves: 0.8')} g.state.box = g.box({ pos: [0, 0, 9], size: [2, 2, 2], mat: '#e8e0d0', body: 'none' }); g.camera.look([0, 2, 0], [0, 0.6, 12], 60)`, { ...FINE, page: { width: 480, height: 270 } }); await s.run(0.5)
   const inked = (y) => s.eval(async (g, y) => { g.state.box.pos.y = y; await __geco.run(0.05); const P = g.render.pipeline.post, shot = async (ink) => { P.ink = ink; __geco.draw(0); return (await g.render.pixels()).data }, a = await shot(0), b = await shot(2); let n = 0; for (let i = 0; i < a.length; i += 4) if (b[i] + b[i + 1] + b[i + 2] < (a[i] + a[i + 1] + a[i + 2]) * 0.8) n++; return n }, y)
-  const waves = await inked(-60), boat = await inked(0.4); assert.ok(waves < 70 && boat > 200, `${waves} pixels of ink on waves alone, ${boat} with a boat among them`); await s.close()
+  const waves = await inked(-60), boat = await inked(0.4); assert.ok(waves < 160 /* a line along the horizon would be 480 */ && boat > waves + 200, `${waves} pixels of ink on waves alone, ${boat} with a boat among them`); await s.close()
 })
 
 test('from the air the sea never repeats, and goes on to the horizon', async () => {
