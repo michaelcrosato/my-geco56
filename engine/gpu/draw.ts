@@ -9,6 +9,8 @@ import { layoutOf, type Shape, type Stream } from './shapes'
 
 /** What a thing wears besides its material: another colour, a flash, light of its own. Several meshes may share one. Put it on a mesh as mesh.paint. */
 export interface Paint { tint?: Vector4; flash?: Vector4; fill?: number; color?: Vector4 }
+/** What a copy in a BatchedMesh may have of its own, by its number: mesh.each = [{ paint }, …]. bones: where its numbers begin in the list of all bones (gpu.boneRoom); shaders read that as o.more.y. reach: how many metres its shader may move it out of its shape. */
+export interface Copy { paint?: Paint; bones?: number; reach?: number }
 interface Rec { m: Material; group: number; way: Way; on: number; dress: Dress; ds: number; shape: Shape; ss: number; wear: string; pipe: Pipe; vb: (GPUBuffer | null)[]; vs: number[]; order: number; wire?: { buffer: GPUBuffer; count: number }; far: number; of: Thing; swap: boolean }
 /** The copies of a batch that an eye sees. runs: of which shape, where their numbers begin in the list of the card, how many. */
 interface Flock { frame: number; sight?: Sight; back: boolean; /** Metres to the nearest. */ near: number; runs: number[] }
@@ -54,15 +56,16 @@ class Thing {
   /** Every copy in a batch is a thing of its own, all side by side. */
   private batch(o: any) {
     const { gpu } = this, most = o._maxInstanceCount as number, info = o._instanceInfo as { visible: boolean; active: boolean; geometryIndex: number }[]; if (this.slot < 0 || this.n !== most) { if (this.slot >= 0) gpu.unslot(this.slot, this.n); this.n = most; this.slot = gpu.slot(most); this.balls = new Float32Array(most * 4); this.mv = -1 }
-    const M = o._matricesTexture, C = o._colorsTexture, e = o.matrixWorld.elements, w = this.was, still = e[0] === w[0] && e[5] === w[5] && e[10] === w[10] && e[12] === w[3] && e[13] === w[7] && e[14] === w[11] && e[1] === w[4] && e[4] === w[1]; if (this.mv === M.version && this.cv === (C?.version ?? 0) && this.gn === info.length && still) return
+    const M = o._matricesTexture, C = o._colorsTexture, each = o.each as (Copy | undefined)[] | undefined, e = o.matrixWorld.elements, w = this.was, still = e[0] === w[0] && e[5] === w[5] && e[10] === w[10] && e[12] === w[3] && e[13] === w[7] && e[14] === w[11] && e[1] === w[4] && e[4] === w[1]; if (this.mv === M.version && this.cv === (C?.version ?? 0) && this.gn === info.length && still && !each) return
     this.mv = M.version; this.cv = C?.version ?? 0; this.gn = info.length; w.set([e[0], e[4], e[8], e[12], e[1], e[5], e[9], e[13], e[2], e[6], e[10], e[14]]); const src = M.image.data as Float32Array, col = C?.image.data as Float32Array | undefined, d = gpu.things, one = isOne(e), balls = this.balls!
     for (let i = 0; i < info.length; i++) {
       if (!info[i].active) continue; const s = i * 16; let q: ArrayLike<number> = src, k = s; if (!one) { q = times(e, src.subarray(s, s + 16), _w); k = 0 } const a = (this.slot + i) * OBJ
       d[a] = q[k]; d[a + 1] = q[k + 4]; d[a + 2] = q[k + 8]; d[a + 3] = q[k + 12]; d[a + 4] = q[k + 1]; d[a + 5] = q[k + 5]; d[a + 6] = q[k + 9]; d[a + 7] = q[k + 13]; d[a + 8] = q[k + 2]; d[a + 9] = q[k + 6]; d[a + 10] = q[k + 10]; d[a + 11] = q[k + 14]
       if (col) { const c = i * 4; d[a + 12] = col[c]; d[a + 13] = col[c + 1]; d[a + 14] = col[c + 2]; d[a + 15] = col[c + 3] } else d.fill(1, a + 12, a + 16); d.fill(0, a + 16, a + 27); d[a + 26] = i; d[a + 27] = 1
+      const own = each?.[i], P = own?.paint, T = P?.tint, F = P?.flash; if (own?.bones) d[a + 25] = own.bones; if (T) { d[a + 16] = T.x; d[a + 17] = T.y; d[a + 18] = T.z; d[a + 19] = T.w } if (F) { d[a + 20] = F.x; d[a + 21] = F.y; d[a + 22] = F.z; d[a + 23] = F.w } if (P?.fill) d[a + 24] = P.fill
       const g = o._geometryInfo[info[i].geometryIndex]; if (!g.boundingSphere) o.getBoundingSphereAt(info[i].geometryIndex, _s); const b = g.boundingSphere ?? _s, x = b.center.x, y = b.center.y, z = b.center.z
       balls[i * 4] = q[k] * x + q[k + 4] * y + q[k + 8] * z + q[k + 12]; balls[i * 4 + 1] = q[k + 1] * x + q[k + 5] * y + q[k + 9] * z + q[k + 13]; balls[i * 4 + 2] = q[k + 2] * x + q[k + 6] * y + q[k + 10] * z + q[k + 14]
-      balls[i * 4 + 3] = b.radius * Math.sqrt(Math.max(q[k] ** 2 + q[k + 1] ** 2 + q[k + 2] ** 2, q[k + 4] ** 2 + q[k + 5] ** 2 + q[k + 6] ** 2, q[k + 8] ** 2 + q[k + 9] ** 2 + q[k + 10] ** 2))
+      balls[i * 4 + 3] = b.radius * Math.sqrt(Math.max(q[k] ** 2 + q[k + 1] ** 2 + q[k + 2] ** 2, q[k + 4] ** 2 + q[k + 5] ** 2 + q[k + 6] ** 2, q[k + 8] ** 2 + q[k + 9] ** 2 + q[k + 10] ** 2)) + (own?.reach ?? 0)
     }
     gpu.touched(this.slot, info.length)
   }
