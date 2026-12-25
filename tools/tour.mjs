@@ -25,7 +25,7 @@ export async function filmClip(s, name, parts, label = (sec) => `${name}: ${sec.
   const r = await s.pilot(`async (t, g) => {
     const A = g.attract, name = ${JSON.stringify(name)}; let over = false, bad; const on = () => A.now === name && A.time > 0; if (A.now) { A.stop(); for (let i = 0; i < 40 && A.now; i++) await t.wait(0.1) }
     A.play(name).then(() => { over = true }, (e) => { bad = e }); for (let i = 0; i < 100 && !on() && !over && !bad; i++) await t.wait(0.05); if (bad) throw bad; const out = window.__clip = { seconds: A.seconds, ended: null, won: null }
-    for (const p of ${JSON.stringify(parts)}) { while (!over && on() && A.time < p * out.seconds) await t.wait(Math.min(0.2, Math.max(1 / 60, p * out.seconds - A.time))); if (g.over && out.ended === null) { out.ended = A.time; out.won = g.won } if (!on()) break; await t.shot(String(A.time)) } }`, { limit: 120 })
+    for (const p of ${JSON.stringify(parts)}) { const at = Math.max(0.6, p * out.seconds) /* the picture before has gone by then */; while (!over && on() && A.time < at) { await t.wait(Math.min(0.2, Math.max(1 / 60, at - A.time))); if (g.over && out.ended === null && on()) { out.ended = A.time; out.won = g.won } } if (!on()) break; await t.shot(String(A.time)) } }`, { limit: 120 })
   for (const x of s.shots) if (/^[\d.]+$/.test(x.label)) x.label = label(+x.label); return r.error ? { error: stopped(r.error).join('\n') } : s.page.evaluate(() => window.__clip)
 }
 /** ./geco tour my-game --clips: the clips that show the game on the title and in films, each in one row. */
@@ -38,7 +38,7 @@ async function clips(b, on, flags, tool) {
     const s = await open(device), from = s.shots.length, had = (await s.problems()).length, at = `clip '${name}'${on.length > 1 ? ` on ${device}` : ''}`, r = await filmClip(s, name, parts), shots = s.shots.slice(from)
     if (r.error) problems.push({ level: 'error', text: `${at} ${r.error}` }); else {
       for (const x of (await s.page.evaluate(() => window.__gecoAudit())).out) { const [t, fix] = x.split('|'); note(at, `${t}\n  Fix: ${fix}`) } for (const x of (await faint(s.page)).slice(0, 2)) note(at, `the text "${x.text}" can hardly be read, its contrast to what is behind it is ${x.contrast.toFixed(1)}.`)
-      if (r.ended !== null && r.ended < r.seconds * 0.7) note(at, `the round is ${r.won ? 'won' : 'lost'} after ${r.ended.toFixed(0)} of ${r.seconds} s, and the clip ends there.\n  Fix: write seconds: ${Math.ceil(r.ended + 2)}, or begin earlier: a smaller skip.`)
+      if (r.ended !== null && r.ended + 2.6 < r.seconds * 0.85) note(at, `the round is ${r.won ? 'won' : 'lost'} after ${r.ended.toFixed(0)} of ${r.seconds} s, and the clip ends there.\n  Fix: write seconds: ${Math.ceil(r.ended + 2)}, or begin earlier: a smaller skip.`)
       for (const [i, x] of shots.entries()) if (await empty(x.png)) note(at, `there is next to nothing in the picture at ${x.label.split(': ').pop()}.\n  Fix: another camera, another skip, or bot.look(…).`); else if (i && await change(shots[i - 1].png, x.png) < 0.012) { note(at, `hardly anything moves around ${x.label.split(': ').pop()}.\n  Fix: give the bot something to do in play: (g, bot) => …, or another skip.`); break }
     }
     problems.push(...(await s.problems()).slice(had)); idle.get(device).push(s); return shots
