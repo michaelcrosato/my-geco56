@@ -83,7 +83,7 @@ export interface Row extends Omit<RowOptions, 'pick'> { pick?: Choice[]; /** It 
 interface Choice extends Omit<ChoiceOptions, 'id'> { id: any; label: string }
 type Kind = 'slide' | 'pick' | 'toggle' | 'keys' | 'run' | 'words' | 'choice' | 'group'
 const VALUES = ['slide', 'pick', 'toggle'] as const, KINDS = [...VALUES, 'keys', 'run'] as const
-const kindOf = (r: Row): Kind => KINDS.find((k) => r[k] !== undefined) ?? (r.text !== undefined && r.id === undefined ? 'words' : r.label !== undefined || r.icon ? 'choice' : 'group')
+export const kindOf = (r: Row): Kind => KINDS.find((k) => r[k] !== undefined) ?? (r.text !== undefined && r.id === undefined ? 'words' : r.label !== undefined || r.icon ? 'choice' : 'group')
 const nameOf = (r: Row) => r.id ?? r.label ?? r.keys ?? ''
 const decimals = (n: number) => { const s = String(Math.abs(n)), e = /e-(\d+)$/.exec(s); return e ? +e[1] : s.split('.')[1]?.length ?? 0 }
 /** Steps that suit a range: round numbers, about twenty of them, such that the first value can be reached again. */

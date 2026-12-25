@@ -25271,7 +25271,7 @@
     "pause": {
      "type": "Rows",
      "optional": true,
-     "doc": "Your own buttons in the pause menu: [{ label: 'Field guide', icon: 'book', run: (g) => guide(g) }]. What they open lies over it."
+     "doc": "Your own buttons in the pause menu: [{ label: 'Field guide', icon: 'book', run: (g) => guide(g) }]. What they open lies over it. Words, { text: () => 'Day 3' }, stand above them."
     },
     "picks": {
      "type": "Record<string, PickOptions | (string | MenuItemOptions)[]>",

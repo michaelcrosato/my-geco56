@@ -17,7 +17,7 @@ import { curtain } from '../core/loading'
 import { iconAuthors } from './icons'
 import { lettering, splitTitle, type LetterOptions } from './letters'
 import { Confetti, MoteField } from './motes'
-import { RowList, rowsOf, type OpenSheet, type Row, type RowOptions, type Rows, type SheetOptions } from './rows'
+import { kindOf, RowList, rowsOf, type OpenSheet, type Row, type RowOptions, type Rows, type SheetOptions } from './rows'
 import type { StandingOptions } from './standings'
 import { Tally } from './tally'
 import { div, esc } from './ui'
@@ -123,7 +123,7 @@ export interface ShellOptions {
   options?: Record<string, SettingOptions | (string | ChoiceOptions)[]>
   /** Your own rows on the settings page: [{ id: 'hum', label: 'Engine hum', group: 'sound', slide: [0.8, 0, 1] }]. What has an id is kept and read with g.option('hum'); get and set reach into your code instead. */
   settings?: Rows
-  /** Your own buttons in the pause menu: [{ label: 'Field guide', icon: 'book', run: (g) => guide(g) }]. What they open lies over it. */
+  /** Your own buttons in the pause menu: [{ label: 'Field guide', icon: 'book', run: (g) => guide(g) }]. What they open lies over it. Words, { text: () => 'Day 3' }, stand above them. */
   pause?: Rows
   /** Things each player chooses before the game starts, by name: { car: { label: 'Choose your car', items: [...] } }. Read them as player.data.car. */
   picks?: Record<string, PickOptions | (MenuItemOptions | string)[]>
@@ -528,7 +528,7 @@ export class Shell {
   /** What the pause menu offers. */
   private offers(): Row[] {
     const { g } = this, w = (k: Word) => this.word(k), all: (Row & { order: number })[] = [
-      { id: 'resume', label: w('resume'), icon: 'play', main: true, order: 0, run: () => this.resume() }, { id: 'how', label: w('how'), icon: 'help', order: 30, run: () => { this.howto() } }, { id: 'settings', label: w('settings'), icon: 'gear', order: 40, run: () => { this.settings() } }, ...this.o.pause.map((r) => ({ ...r, order: 20 })), ...this.halts.flatMap(({ order, ...r }) => rowsOf(g, [r], 'shell.halts').map((x) => ({ ...x, order }))),
+      { id: 'resume', label: w('resume'), icon: 'play', main: true, order: 0, run: () => this.resume() }, { id: 'how', label: w('how'), icon: 'help', order: 30, run: () => { this.howto() } }, { id: 'settings', label: w('settings'), icon: 'gear', order: 40, run: () => { this.settings() } }, ...this.o.pause.map((r) => ({ ...r, order: kindOf(r) === 'words' ? -1 : 20 })), ...this.halts.flatMap(({ order, ...r }) => rowsOf(g, [r], 'shell.halts').map((x) => ({ ...x, order }))),
     ]
     if (!this.online) all.push({ id: 'restart', label: w('restart'), icon: 'restart', order: 10, run: () => this.sure('restart', () => this.go(g.sceneName, g.sceneParams)) }); if (this.hasTitle) all.push({ id: 'quit', label: w('quit'), icon: 'exit', order: 90, run: () => this.online ? this.quit() : this.sure('quit', () => this.quit()) })
     return all.sort((a, b) => a.order - b.order)
