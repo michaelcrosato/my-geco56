@@ -506,7 +506,7 @@ export class Hud {
       toasts.classList.toggle('ui-none', !r); if (r) { fit(r.width); S.transition = room.has(news) ? '' : 'none'; put(toasts, r.l, r.t) } room.hold(news, RANK.news, r ? [r] : []); sat(1, toasts, list)
     } else if (!some) { room.hold(news, RANK.news); this.sat[1] = '' }
     const b = this.lettering; if (!b) { room.hold(title, RANK.title); return }
-    const under = walls(RANK.title, title), hero = this.heroBox(), from = Math.max(area.t + H * (ui.short ? 0.16 : 0.24), base), wish = (w: number) => ({ x: mid - w / 2, y: from, side: 1e3, gap }), sizes = b.size ? [b.size] : (b.stays ? [0.78] : [0.78, 0.55, 0.36]).map((k) => k * W); let p: { y: number } | undefined, w = 0, h = 0
+    const under = walls(RANK.title, title), hero = this.heroBox(), from = Math.max(area.t + H * (ui.short ? 0.16 : 0.24), base), wish = (w: number) => ({ x: mid - w / 2, y: from, side: Infinity, gap }), sizes = b.size ? [b.size] : (b.stays ? [0.78] : [0.78, 0.55, 0.36]).map((k) => k * W); let p: { y: number } | undefined, w = 0, h = 0
     for (const size of sizes) { if (b.size !== size) { b.el.querySelector(':scope>.ui-tl')?.remove(); b.el.prepend(b.letters(size, H * (size < W * 0.6 ? 0.15 : 0.2))); b.size = size } w = 0; for (const c of b.el.children) w = Math.max(w, (c as HTMLElement).offsetWidth * 1.05 /* outlines */); h = b.el.offsetHeight; p = room.find(area, w, h, wish(w), hero ? [...under, hero] : under); if (p && p.y + h < area.t + H * 0.86) break; p = undefined }
     // It never lies on the hero or on the display: then it is a line at once. Only where the game stands still for it, it may.
     if (!p && !b.stays) { b.brief(); return } p ??= room.find(area, w, h, wish(w), under) ?? { y: from }; b.el.style.top = `${(p.y - area.t).toFixed(0)}px`; room.hold(title, RANK.title, [{ l: mid - w / 2, t: p.y, r: mid + w / 2, b: p.y + h }])
@@ -716,11 +716,11 @@ export class Hud {
       p.t += dt; const k = p.t / p.life; if (k >= 1) { p.live = false; p.el.style.display = 'none'; continue }
       const s = this.project(p.at.x, p.at.y, p.at.z); if (s.w < 0 || s.x < -0.06 * W || s.x > 1.06 * W || s.y < -0.06 * H || s.y > 1.06 * H) { p.el.style.opacity = '0'; continue }
       const up = 1 - (1 - Math.min(1, k * 1.5)) ** 3, grow = k < 0.12 ? 0.4 + k / 0.12 * 0.95 : k < 0.24 ? 1.35 - (k - 0.12) / 0.12 * 0.35 : 1, jolt = p.crit && k < 0.4 ? Math.sin(k * 90) * 3 * u : 0, x0 = s.x + p.dx * up * u, y0 = s.y + p.dy * up * u
-      // Whoever had to move stays on that side and comes back slowly. Where there is no room it gets smaller, and in the end it stays away.
+      // Whoever had to move stays on that side and comes back slowly. Where there is no room near by it gets smaller, and in the end it stays away: far off nobody knows what it is about.
       const keep = p.t > dt * 1.5 ? Math.exp(-5 * dt) : 0, all = set.length < 14 ? [...walls, ...set.map((q) => ({ l: q.x - q.w * q.size, t: q.y - q.h * q.size * 0.9, r: q.x + q.w * q.size, b: q.y + q.h * q.size * 0.9 }))] : walls
       const fits = () => {
         const hx = p.w * p.size, hy = p.h * p.size, l = clamp(x0 + p.ax * keep, Math.min(hx + 4 * u, W / 2), Math.max(W - hx - 4 * u, W / 2)) - hx, t = clamp(y0 + p.ay * keep, hy + 4 * u, H - hy - 4 * u) - hy, at = { l, t, r: l + 2 * hx, b: t + 2 * hy }
-        const free = all.some((b) => meet(b, at)) ? room.find(this.whole, 2 * hx, 2 * hy, { x: l, y: t, side: 1.6, down: 1.3, up: 1, gap: 0 }, all.filter((b) => meet(b, at, 130 * u)), all) : { x: l, y: t }; if (free) { p.x = free.x + hx; p.y = free.y + hy } return !!free
+        const free = all.some((b) => meet(b, at)) ? room.find(this.whole, 2 * hx, 2 * hy, { x: l, y: t, side: 1.6, down: 1.3, up: 1, gap: 0 }, all.filter((b) => meet(b, at, 130 * u)), all) : { x: l, y: t, far: 0 }, near = !!free && free.far < 200 * u; if (near) { p.x = free.x + hx; p.y = free.y + hy } return near
       }
       let fit = fits(); while (!fit && p.size > 0.8) { p.size *= 0.8; fit = fits() } if (!fit) { p.el.style.opacity = '0'; continue }
       // It jumps up larger than it will be, and stays on the screen with that too.
