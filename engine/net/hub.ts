@@ -39,9 +39,8 @@ declare module '../game' {
 
 /** What stands on the screen for whoever is home before the others. menu.words can change it. */
 const WORDS: Record<string, string> = texts({
-  hubdone: 'You are done!', // in a round over the internet: the player is home before the others
-  hubwait: 'The others are still playing.',
-  hublap: 'Lap {lap} of {laps}', // how far somebody is in a race, max 24
+  hubdone: 'You are done!' /* in a round over the internet: the player is home before the others */, hubwait: 'The others are still playing.',
+  hublap: 'Lap {lap} of {laps}' /* how far somebody is in a race, max 24 */,
 })
 /** The name of a round among the challenges, which all have words for names. */
 const ROUND = '52in1', least = (ms: number) => Math.max(1, Math.round(ms))
