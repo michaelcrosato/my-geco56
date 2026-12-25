@@ -32,9 +32,10 @@ export class Gpu {
    * Switches for #if that hold for all shaders at once, so that none carries what nobody needs right now: half the text means half the time to translate it, and fewer things to work out for every pixel. Pipeline.turn changes them.
    * SOFT: soft edges of sun shadows (the finer qualities). SUN: there is one. COVER: snow or water lies about. CONES: lamps that shine one way, and their shadows. ROOF: something keeps the sky off some places.
    * LV_CUT: a level is cut open from above; a shader that may leave pixels out keeps many cards from skipping what is hidden behind other things. LV_SUN: the sun shines in at its windows. LV_AGE: it is worn or mouldy.
+   * NEAR: things that stand close to each other darken and light each other (render/bounce.ts).
    */
-  readonly turns = { SOFT: false, SUN: true, COVER: false, CONES: false, ROOF: false, LV_CUT: false, LV_SUN: false, LV_AGE: false }
-  /** The same as a key. */ get turned() { const t = this.turns, r = this.common ? 1 : 0; return +t.SOFT | +t.SUN << 1 | +t.COVER << 2 | +t.CONES << 3 | +t.ROOF << 4 | (+t.LV_CUT & r) << 5 | (+t.LV_SUN & r) << 6 | (+t.LV_AGE & r) << 7 }
+  readonly turns = { SOFT: false, SUN: true, COVER: false, CONES: false, ROOF: false, LV_CUT: false, LV_SUN: false, LV_AGE: false, NEAR: false }
+  /** The same as a key. */ get turned() { const t = this.turns, r = this.common ? 1 : 0; return +t.SOFT | +t.SUN << 1 | +t.COVER << 2 | +t.CONES << 3 | +t.ROOF << 4 | (+t.LV_CUT & r) << 5 | (+t.LV_SUN & r) << 6 | (+t.LV_AGE & r) << 7 | +t.NEAR << 9 }
   /** Seconds since the scene began, as the renderer says, and the shaders of materials that were first asked for later than a second into it: on a player's machine such a thing shows up a moment late. */ clockNow = 0; readonly late = new Map<string, number>(); /** @internal what is asked for now is meant for later */ foreseen = false
   /** Milliseconds the card needed for the last picture it told us about; 0 where it cannot say. */ time = 0
   encoder!: GPUCommandEncoder; private layouts = new Map<string, GPUBindGroupLayout>(); private programs = new Map<string, Program>(); private pipes = new Map<string, Pipe>(); private dresses = new Map<Material, Dress>(); private pipeLayouts = new Map<string, GPUPipelineLayout>()
@@ -56,7 +57,7 @@ export class Gpu {
     const V = GPUShaderStage.VERTEX, F = GPUShaderStage.FRAGMENT, C = GPUShaderStage.COMPUTE, gl = card.kind === 'webgl2', tex = (binding: number, viewDimension: GPUTextureViewDimension, sampleType: GPUTextureSampleType = 'float') => ({ binding, visibility: V | F | C, texture: { viewDimension, sampleType } })
     this.layout0 = d.createBindGroupLayout({ label: 'globals', entries: [
       { binding: 0, visibility: V | F | C, buffer: { hasDynamicOffset: true, minBindingSize: this.eyeBlock.size * 4 } }, { binding: 1, visibility: V | F, buffer: { type: 'read-only-storage' } }, { binding: 2, visibility: V, buffer: { type: 'read-only-storage' } }, { binding: 3, visibility: V | F | C, buffer: { type: gl ? 'uniform' : 'read-only-storage' } }, ...(gl ? [] : [{ binding: 4, visibility: V | F | C, buffer: { type: 'read-only-storage' as const } }]),
-      tex(5, '2d-array', 'depth'), { binding: 6, visibility: V | F | C, sampler: { type: 'comparison' } }, tex(7, '2d-array', 'depth'), tex(8, 'cube'), { binding: 10, visibility: V | F | C, sampler: {} }, { binding: 11, visibility: V | F | C, sampler: {} }, { binding: 17, visibility: V | F | C, sampler: { type: 'non-filtering' } }, tex(12, '2d'), tex(13, '2d'), tex(14, '2d'), tex(15, '2d'), tex(16, '2d', 'depth'),
+      tex(5, '2d-array', 'depth'), { binding: 6, visibility: V | F | C, sampler: { type: 'comparison' } }, tex(7, '2d-array', 'depth'), tex(8, 'cube'), { binding: 10, visibility: V | F | C, sampler: {} }, { binding: 11, visibility: V | F | C, sampler: {} }, { binding: 17, visibility: V | F | C, sampler: { type: 'non-filtering' } }, tex(12, '2d'), tex(13, '2d'), tex(14, '2d'), tex(15, '2d'), tex(16, '2d', 'unfilterable-float') /* depth, or numbers that say the same */,
     ] })
     this.thingsOn = this.bonesOn = this.copiesOn = this.lampList = this.lampGrid = undefined as any; this.grow(this.things.length / OBJ); this.growBones(this.bones.length / 4); this.growCopies(this.copies.length); this.lamps(new Float32Array(24), new Uint32Array(16)); if (this.common) { const { scene, uniforms, flags } = this.common; this.common = new Common(this, scene, uniforms, flags) }
     if (d.features.has('timestamp-query')) try { this.queries = { set: d.createQuerySet({ type: 'timestamp', count: 2 }), out: d.createBuffer({ size: 16, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC }), read: d.createBuffer({ size: 16, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }), busy: false } } catch { /* it cannot say */ }
@@ -147,11 +148,15 @@ export class Gpu {
   /** @internal */ forget(d: Dress) { this.dresses.delete(d.m) }
 
   // ---- shaders ----
-  /** Translates a finished WGSL text, once however often it is asked for. common: the shader reads what the scene has in common. */
+  /** Hands a finished WGSL text to the card, and tells of the mistakes it finds there. */
+  module(name: string, text: string, where: string): GPUShaderModule {
+    const module = this.device.createShaderModule({ label: name, code: text })
+    void module.getCompilationInfo?.().then((i) => { const bad = i.messages.filter((x) => x.type === 'error'); if (!bad.length) return; const lines = text.split('\n'); report(new Error(`${where} has a mistake.\n${bad.slice(0, 4).map((x) => `  ${x.message.split('\n').slice(0, 2).join(' ').slice(0, 300)}\n    line ${x.lineNum}: ${(lines[x.lineNum - 1] ?? '').trim().slice(0, 200)}`).join('\n')}\n  Fix: correct the WGSL of that line. ./geco docs shaders shows how it differs from GLSL.`)) })
+    return module
+  }
+  /** Translates it, once however often it is asked for. common: the shader reads what the scene has in common. */
   compile(name: string, text: string, where: string, common?: Common): Program {
-    let p = this.programs.get(text); if (p) return p; const r = readProgram(name, text, where), module = this.device.createShaderModule({ label: name, code: r.text }); p = { ...r, id: this.next(), module, common }; this.programs.set(text, p)
-    void module.getCompilationInfo?.().then((i) => { const bad = i.messages.filter((x) => x.type === 'error'); if (!bad.length) return; const lines = r.text.split('\n'); report(new Error(`${where} has a mistake.\n${bad.slice(0, 4).map((x) => `  ${x.message.split('\n').slice(0, 2).join(' ').slice(0, 300)}\n    line ${x.lineNum}: ${(lines[x.lineNum - 1] ?? '').trim().slice(0, 200)}`).join('\n')}\n  Fix: correct the WGSL of that line. ./geco docs shaders shows how it differs from GLSL.`)) })
-    return p
+    let p = this.programs.get(text); if (p) return p; const r = readProgram(name, text, where); p = { ...r, id: this.next(), module: this.module(name, r.text, where), common }; this.programs.set(text, p); return p
   }
   private pipeLayout(own: GPUBindGroupLayout, common?: GPUBindGroupLayout) { const key = `${this.id(own)} ${common ? this.id(common) : ''}`; let l = this.pipeLayouts.get(key); if (!l) this.pipeLayouts.set(key, l = this.device.createPipelineLayout({ bindGroupLayouts: common ? [this.layout0, own, common] : [this.layout0, own] })); return l }
   /** What draws a program on a kind of target: made once. */

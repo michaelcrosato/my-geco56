@@ -39,7 +39,7 @@ export const eyeValues = () => ({
   /** The world as the maps of the sun's shadow see it, and where each ends: -, end, where it begins to give way to the next. */ sunMat: { value: Array.from({ length: 4 }, () => new Matrix4()) }, sunCas: { value: Array.from({ length: 4 }, () => new Vector4(0, -1)) }, /** How many maps there are, where shadows end altogether and where they begin to fade. */ sunParts: { value: new Vector4(0, -1) }, lampMat: { value: Array.from({ length: 4 }, () => new Matrix4()) },
   eye: { value: new Vector3() }, /** 1 for a lens, 0 for a view without perspective. */ persp: { value: 1 }, look: { value: new Vector3(0, 0, -1) }, sunShade: { value: 1 },
   /** Turns depth into metres: see metres(). */ lens: { value: new Vector4(0, 0, 0, 0) }, nearFar: { value: new Vector2(0.1, 1000) }, /** Pixels of the picture, and one over them. */ size: { value: new Vector2(1, 1) }, texel: { value: new Vector2(1, 1) },
-  /** How many lamps there are, are they sorted into cells, where this eye's cells begin. */ lamps: { value: new Vector4(0, 0, 0, 0) }, /** Cells per pixel, and how depth becomes a layer. */ lampCells: { value: new Vector4(0, 0, 0, 0) }, /** Counts pictures. */ frame: { value: 0 }, /** viewProj as it was in the last picture of this view, and 1 where that is of no use: the first one, after a cut, in another size. */ before: { value: new Matrix4() }, fresh: { value: 1 }, /** 1 while shadows are drawn. */ casting: { value: 0 },
+  /** How many lamps there are, are they sorted into cells, where this eye's cells begin. */ lamps: { value: new Vector4(0, 0, 0, 0) }, /** Cells per pixel, and how depth becomes a layer. */ lampCells: { value: new Vector4(0, 0, 0, 0) }, /** Counts the pictures of this view. */ frame: { value: 0 }, /** viewProj as it was in the last picture of this view, and 1 where that is of no use: the first one, after a cut, in another size. */ before: { value: new Matrix4() }, fresh: { value: 1 }, /** 1 where what the last picture found out about things near by may be used: see nearAt(). */ seen: { value: 0 }, /** 1 while shadows are drawn. */ casting: { value: 0 },
 })
 export type EyeValues = ReturnType<typeof eyeValues>
 
@@ -61,9 +61,5 @@ ${globalsBlock().wgsl}
 @group(0) @binding(17) var hard: sampler;
 @group(0) @binding(12) var airMap: texture_2d<f32>; @group(0) @binding(13) var cloudMap: texture_2d<f32>; @group(0) @binding(14) var roofMap: texture_2d<f32>;
 @group(0) @binding(15) var sceneColor: texture_2d<f32>;
-#if GL
 @group(0) @binding(16) var sceneDepth: texture_2d<f32>;
-#else
-@group(0) @binding(16) var sceneDepth: texture_depth_2d;
-#endif
 `)

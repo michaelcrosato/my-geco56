@@ -212,7 +212,7 @@ struct Out { @location(0) color: vec4f, @builtin(sample_mask) mask: u32 }
 #endif
   }
 #endif
-  let tint = tintOf(v.id); let flash = flashOf(v.id); let more = moreOf(v.id); var mostly = 1.0;
+  let tint = tintOf(v.id); let flash = flashOf(v.id); let more = moreOf(v.id);
 #if LIT
   if (tint.a > 0.0) { s.albedo = mix(s.albedo, tinted(s.albedo, tint.rgb), tint.a); }
 #if PEOPLE
@@ -225,7 +225,7 @@ struct Out { @location(0) color: vec4f, @builtin(sample_mask) mask: u32 }
   s = covered(s, spot, vec3f($KEEP_SNOW, $KEEP_WET, $KEEP_FLAT));
 #endif
   //!ready
-  var color = shade(s, spot, &mostly);
+  var color = shade(s, spot);
   //!lit
   { // a rim of light, and people keep a bright edge in the dark
     var edge = g.style.y; var light = g.rim;
@@ -237,6 +237,9 @@ struct Out { @location(0) color: vec4f, @builtin(sample_mask) mask: u32 }
   color += s.albedo * more.x;
 #else
   var color = s.albedo + s.glow;
+#if NEAR
+  color *= dimmed(nearAt(v.at, 2.0 * fwidth(spot.depth)).a);
+#endif
   //!lit
   color = mix(color, tinted(color, tint.rgb), tint.a);
 #endif
@@ -257,7 +260,7 @@ struct Out { @location(0) color: vec4f, @builtin(sample_mask) mask: u32 }
 #endif
   //!end
 #if OPAQUE
-  let out = vec4f(color, 0.3 + 0.7 * mostly); // alpha: how much contact darkening may take away
+  let out = vec4f(color, 1);
 #else
   let out = vec4f(color, s.alpha);
 #endif

@@ -5,7 +5,7 @@ import { report } from '../core/errors'
 import { eyeValues } from './globals'
 import type { Gpu } from './gpu'
 import type { Sheet } from './pictures'
-import { apart, Block, everything, kindOf, KINDS, lent, resolve, type Field, type Flags, type Uniforms } from './wgsl'
+import { apart, Block, everything, kindOf, KINDS, lent, resolve, type Field, type Flags, type Uniform, type Uniforms } from './wgsl'
 
 /** A buffer in a shader: what it is in WGSL ('array<vec4f>'), and whether the shader writes to it. */
 export interface List { buffer: GPUBuffer; type: string; write?: boolean }
@@ -17,7 +17,7 @@ export interface WorkSpec {
 }
 const EYE = eyeValues()
 export class Work {
-  readonly uniforms: Uniforms; readonly onto: NonNullable<WorkSpec['onto']>; private readonly lists: Record<string, List>; private block: Block; private buffer: GPUBuffer; private pics: { u: { value: any }; type: string; stamp: number; soft: boolean }[]; private layout: GPUBindGroupLayout; private groups0 = new Map<string, GPUBindGroup>(); private pipe: GPUComputePipeline | null = null; /** What it was asked for and has not done yet. */ private groups?: [number, number, number]
+  readonly uniforms: Uniforms; readonly onto: NonNullable<WorkSpec['onto']>; private readonly lists: Record<string, List>; private block: Block; private buffer: GPUBuffer; private pics: { u: Uniform; type: string; stamp: number; soft: boolean }[]; private layout: GPUBindGroupLayout; private groups0 = new Map<string, GPUBindGroup>(); private pipe: GPUComputePipeline | null = null; /** What it was asked for and has not done yet. */ private groups?: [number, number, number]
   constructor(readonly gpu: Gpu, readonly o: WorkSpec) {
     const u = this.uniforms = o.uniforms ?? {}, lists = this.lists = o.lists ?? {}, onto = this.onto = o.onto ?? {}, { device } = gpu, where = `The shader of "${o.name}"`, all = everything(o.code), named = (k: string) => new RegExp(`\\b${k}\\b`).test(all), visibility = GPUShaderStage.COMPUTE, values: Field[] = [], decl: string[] = [], entries: GPUBindGroupLayoutEntry[] = [{ binding: 0, visibility, buffer: {} }]; let at = 1
     const place = (what: string, e: Omit<GPUBindGroupLayoutEntry, 'binding' | 'visibility'>) => { decl.push(`@group(1) @binding(${at}) ${what};`); entries.push({ binding: at++, visibility, ...e }) }; this.pics = []
@@ -28,7 +28,7 @@ export class Work {
     for (const [name, x] of Object.entries(onto)) { const viewDimension = x.sheet.card.dim, format = x.sheet.made; place(`var ${name}: texture_storage_${viewDimension.replace('-', '_')}<${format}, write>`, { storageTexture: { access: 'write-only', format, viewDimension } }) }
     for (const [name, l] of Object.entries(lists)) place(`var<storage, ${l.write ? 'read_write' : 'read'}> ${name}: ${l.type}`, { buffer: { type: l.write ? 'storage' : 'read-only-storage' } })
     this.block = new Block('Values', values); this.buffer = device.createBuffer({ label: o.name, size: this.block.size * 4, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }); this.layout = gpu.layout(entries)
-    const code = resolve(apart({ code: o.code }, new Set(lent(o.code)), '_own').code, { ...o.flags }, where), d: GPUComputePipelineDescriptor = { label: o.name, layout: device.createPipelineLayout({ bindGroupLayouts: [gpu.layout0, this.layout] }), compute: { module: device.createShaderModule({ label: o.name, code: `${this.block.wgsl}\n@group(1) @binding(0) var<uniform> m: Values;\n${decl.join('\n')}\n${code}` }) } }
+    const code = resolve(apart({ code: o.code }, new Set(lent(o.code)), '_own').code, { ...o.flags }, where), d: GPUComputePipelineDescriptor = { label: o.name, layout: device.createPipelineLayout({ bindGroupLayouts: [gpu.layout0, this.layout] }), compute: { module: gpu.module(o.name, `${this.block.wgsl}\n@group(1) @binding(0) var<uniform> m: Values;\n${decl.join('\n')}\n${code}`, where) } }
     if (gpu.patient) this.pipe = device.createComputePipeline(d); else { const asked = device.createComputePipelineAsync(d).then((p) => { this.pipe = p }, (e) => report(new Error(`${where} has a mistake: ${e.message}`))).finally(() => gpu.asked.delete(asked)); gpu.asked.add(asked) }
   }
   /** Does it, in x times y times z groups, before the next thing is drawn, which finds what it wrote. Once per picture, however often it is asked: the last word counts, and the values are taken as they are then. Nothing happens until its shader is translated. */
@@ -38,8 +38,8 @@ export class Work {
   /** @internal Records it. Its values are those of the last run in a picture; what differs from run to run belongs into the eye. */
   now(pass: GPUComputePassEncoder, shared: GPUBindGroup, eye: number, x: number, y = 1, z = 1) {
     const { gpu, o } = this; if (this.block.fill(this.uniforms)) gpu.device.queue.writeBuffer(this.buffer, 0, this.block.data)
-    let key = ''; for (const p of this.pics) key += (p.stamp = gpu.picture(p.u.value, p.type).stamp) + ' '; for (const s of Object.values(this.onto)) key += `${s.sheet.card.stamp}/${s.mip ?? 0} `
-    let group = this.groups0.get(key); if (!group) { let at = 1; const entries: GPUBindGroupEntry[] = [{ binding: 0, resource: { buffer: this.buffer } }]; for (const p of this.pics) { const pic = gpu.picture(p.u.value, p.type); entries.push({ binding: at++, resource: pic.view }); if (p.soft) entries.push({ binding: at++, resource: pic.sampler }) } for (const { sheet, mip = 0 } of Object.values(this.onto)) entries.push({ binding: at++, resource: sheet.tex.createView({ dimension: sheet.card.dim, baseMipLevel: mip, mipLevelCount: 1 }) }); for (const l of Object.values(this.lists)) entries.push({ binding: at++, resource: { buffer: l.buffer } }); if (this.groups0.size > 7) this.groups0.clear(); this.groups0.set(key, group = gpu.device.createBindGroup({ label: o.name, layout: this.layout, entries })) }
+    let key = ''; for (const p of this.pics) key += `${p.stamp = gpu.picture(p.u.value, p.type).stamp}/${p.u.mip ?? ''} `; for (const s of Object.values(this.onto)) key += `${s.sheet.card.stamp}/${s.mip ?? 0} `
+    let group = this.groups0.get(key); if (!group) { let at = 1; const entries: GPUBindGroupEntry[] = [{ binding: 0, resource: { buffer: this.buffer } }]; for (const p of this.pics) { const pic = gpu.picture(p.u.value, p.type); entries.push({ binding: at++, resource: p.u.mip === undefined ? pic.view : pic.tex.createView({ dimension: pic.dim, baseMipLevel: p.u.mip, mipLevelCount: 1 }) }); if (p.soft) entries.push({ binding: at++, resource: pic.sampler }) } for (const { sheet, mip = 0 } of Object.values(this.onto)) entries.push({ binding: at++, resource: sheet.tex.createView({ dimension: sheet.card.dim, baseMipLevel: mip, mipLevelCount: 1 }) }); for (const l of Object.values(this.lists)) entries.push({ binding: at++, resource: { buffer: l.buffer } }); if (this.groups0.size > 31) this.groups0.clear(); this.groups0.set(key, group = gpu.device.createBindGroup({ label: o.name, layout: this.layout, entries })) }
     pass.setPipeline(this.pipe!); pass.setBindGroup(0, shared, [eye]); pass.setBindGroup(1, group); pass.dispatchWorkgroups(x, y, z)
   }
   /** Gives back the buffer of its values. The lists belong to whoever made them. */
