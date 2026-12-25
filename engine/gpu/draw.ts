@@ -75,7 +75,8 @@ class Thing {
     if (o.isSkinnedMesh) { if (o.boundingSphere) return b.copy(o.boundingSphere).applyMatrix4(o.matrixWorld); if (!g.boundingSphere) g.computeBoundingSphere(); const s = o.skeleton as Skeleton, one = s.bones[0]; b.copy(g.boundingSphere!); b.radius *= 1.6; return one ? b.applyMatrix4(o.bindMatrix).applyMatrix4(s.boneInverses[0]).applyMatrix4(one.matrixWorld) : b.applyMatrix4(o.matrixWorld) }
     let s: Sphere | null = o.boundingSphere ?? null; if (!s && o.isInstancedMesh) { o.computeBoundingSphere(); s = o.boundingSphere } if (!s) { if (!g.boundingSphere) g.computeBoundingSphere(); s = g.boundingSphere } return b.copy(s!).applyMatrix4(o.matrixWorld)
   }
-  drop() { if (this.slot >= 0) this.gpu.unslot(this.slot, this.n); if (this.bones >= 0) { this.gpu.boneDone(this.bones, this.boneCount); const s = (this.o as any).skeleton; if (s?._on?.at === this.bones) s._on = undefined } this.slot = this.bones = -1; this.was.fill(NaN); this.recs = []; delete (this.o as any)._thing }
+  /** Stops listening to the batch it stands for. */ off?: () => void
+  drop() { this.off?.(); this.off = undefined; if (this.slot >= 0) this.gpu.unslot(this.slot, this.n); if (this.bones >= 0) { this.gpu.boneDone(this.bones, this.boneCount); const s = (this.o as any).skeleton; if (s?._on?.at === this.bones) s._on = undefined } this.slot = this.bones = -1; this.was.fill(NaN); this.recs = []; delete (this.o as any)._thing }
 }
 const _now: Stream[] = [], _pre = new Matrix4(), _w = new Float64Array(16), _i = new Float64Array(16), _s = new Sphere(), _c = new Vector3(), ONE = new Matrix4().elements
 const isOne = (e: ArrayLike<number>) => { for (let i = 0; i < 16; i++) if (e[i] !== ONE[i]) return false; return true }
@@ -108,6 +109,8 @@ export class Drawer {
   /** Things that have a simpler shape in shadows. */ shades?: Map<Mesh, BufferGeometry>
   /** How many things were in sight last. */ seen = 0; private root!: Object3D
   constructor(readonly gpu: Gpu) {}
+  /** A new scene begins: everything in the one before is let go at once, not only when nobody has seen it for a while. What stays is found again. */
+  leave() { for (const t of this.all) t.drop(); this.all.clear(); this.things.length = this.lights.length = this.list.length = 0; (this as any).root = undefined }
   /** Walks through a tree. late: all in it is drawn after what is solid. all: the levels of detail that are not shown now as well, for making things ready. */
   gather(root: Object3D, late = false, eye?: Camera, fresh = true, all = false) {
     if (fresh) { this.root = root; this.things.length = 0; this.lights.length = 0 } const { gpu, things, lights } = this, now = gpu.frame
@@ -142,12 +145,12 @@ export class Drawer {
   private copies(t: Thing, o: InstancedMesh & { perCopy?: Record<string, InstancedBufferAttribute> }) {
     const S = this.gpu.shapes, now = _now, was = t.extra; now.length = 0; now.push(S.own('im', o.instanceMatrix).stream); if (o.instanceColor) now.push(S.own('instanceColor', o.instanceColor).stream); for (const k in o.perCopy) now.push(S.own(k, o.perCopy[k]).stream)
     let same = now.length === was.length; for (let i = 0; same && i < was.length; i++) same = now[i] === was[i]; if (same) return
-    if (!was.length) o.addEventListener('dispose', () => { for (const a of [o.instanceMatrix, o.instanceColor, ...Object.values(o.perCopy ?? {})]) if (a) S.forget(a); t.extra = [] }); t.extra = [...now]; t.wearOf = ''
+    if (!was.length) { t.off?.(); const gone = () => { for (const a of [o.instanceMatrix, o.instanceColor, ...Object.values(o.perCopy ?? {})]) if (a) S.forget(a); t.extra = [] }; o.addEventListener('dispose', gone); t.off = () => o.removeEventListener('dispose', gone) } t.extra = [...now]; t.wearOf = ''
   }
   /** Asks for the shaders of all that is there, in sight or not. */
   ready(solid: On, late: On, skin: On, shadows: GPUTextureFormat[]) {
     const dark = shadows.map((f) => this.on({ ...DEPTH, depthFormat: f }))
-    for (const t of this.things) for (const [i, m] of (Array.isArray((t.o as any).material) ? (t.o as any).material : [(t.o as any).material]).entries()) { if (!m) continue; const g = Array.isArray((t.o as any).material) ? i : -1, after = t.late || m.transparent || !!m.userData.late; this.rec(t, m, g, after ? 'late' : 'solid', after ? late : solid); if (goes(t, m, 'skin')) this.rec(t, m, g, 'skin', skin); if (t.o.castShadow && (!after || m.userData.casts)) for (const d of dark) this.rec(t, m, g, 'shadow', d); if (m.userData.glass) this.rec(t, m.userData.glass, g, 'shadow', this.on(DEPTH)); if (this.shapes.has(t.o)) this.rec(t, m, g, 'shadow', this.on(DEPTH)) }
+    for (const t of this.things) for (const [i, m] of (Array.isArray((t.o as any).material) ? (t.o as any).material : [(t.o as any).material]).entries()) { if (!m) continue; const g = Array.isArray((t.o as any).material) ? i : -1, after = t.late || m.transparent || !!m.userData.late; this.rec(t, m, g, after ? 'late' : 'solid', after ? late : solid); if (goes(t, m, 'skin')) this.rec(t, m, g, 'skin', skin); if (t.o.castShadow && goes(t, m, 'shadow')) for (const d of dark) this.rec(t, m, g, 'shadow', d); if (m.userData.glass) this.rec(t, m.userData.glass, g, 'shadow', this.on(DEPTH)); if (this.shapes.has(t.o)) this.rec(t, m, g, 'shadow', this.on(DEPTH)) }
   }
   /** Whatever throws its shadow and is in here has its shape drawn for whoever wants its outline: see near(). */ readonly shapes = new Set<Object3D>()
   /** What draws the depth, and nothing else, of bodies one looks through (material.userData.glass), and of those in shapes. */
@@ -215,8 +218,8 @@ export class Drawer {
 }
 /** Do its front sides turn the other way round, as in a mirror? A skin goes where its bones are: a left hand may be a right one whose bones are mirrored. */
 const insideOut = (o: any) => !o.isInstancedMesh && !o.isBatchedMesh && (o.isSkinnedMesh ? (o.bindMode === 'attached' ? o.bindMatrix : o.matrixWorld).determinant() * o.skeleton.bones[0].matrixWorld.determinant() * o.skeleton.boneInverses[0].determinant() : o.matrixWorld.determinant()) < 0
-/** Is it drawn this way? */
-const goes = (t: Thing, m: Material, way: Way) => { const late = t.late || m.transparent || !!m.userData.late; return m.visible && (way === 'shadow' ? !late || !!m.userData.casts : way === 'skin' ? late && !!m.userData.skin : late === (way === 'late')) }
+/** Is it drawn this way? What one looks through throws a shadow if its mesh was told to (g.add() and models leave glass without); the panes of something solid let the light in. */
+const goes = (t: Thing, m: Material, way: Way) => { const late = t.late || m.transparent || !!m.userData.late; return m.visible && (way === 'shadow' ? !late || !!m.userData.casts || !t.late && t.o.castShadow && !Array.isArray((t.o as any).material) : way === 'skin' ? late && !!m.userData.skin : late === (way === 'late')) }
 /** More copies than one batch can have. */
 const MANY = 2 ** 21
 const NOTHING = Object3D.prototype.onBeforeRender, /** What three.js does there for its own renderer. */ SORTING = BatchedMesh.prototype.onBeforeRender

@@ -38,10 +38,12 @@ export interface AssetMeta {
 export interface ModelData { name: string; root: Object3D; clips: AnimationClip[]; meta: AssetMeta }
 
 const te = new TextDecoder()
+/** Is all of an element here? Then the next script of the file stands behind it. What else may be there by then, a game has hung into the page. */
+const ended = (el: Element) => { for (let e = el.nextElementSibling as HTMLScriptElement | null; e; e = e.nextElementSibling as HTMLScriptElement | null) if (e.tagName === 'SCRIPT' && (e.type.startsWith('geco/') || e.text.startsWith('__gecoLoad.got('))) return true; return false }
 /** The elements that carry a part: a long one is cut into pieces, with small scripts between them. Nothing if some are still to come. */
 function pieces(el: HTMLElement, whole: boolean): HTMLElement[] | undefined {
   const all = [el]; let n = Number(el.dataset.more ?? 0), e: Element | null = el; while (n > 0 && (e = e.nextElementSibling)) if ((e as HTMLScriptElement).type === 'geco/more') { all.push(e as HTMLElement); n-- }
-  return n || !whole && !all[all.length - 1].nextSibling ? undefined : all // it is all there as soon as something stands behind it
+  return n || !whole && !ended(all[all.length - 1]) ? undefined : all
 }
 function unbase64(s: string): Uint8Array {
   const f = (Uint8Array as any).fromBase64; if (f) return f.call(Uint8Array, s)

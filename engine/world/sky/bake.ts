@@ -4,7 +4,7 @@ import type { Sheet } from '../../gpu/pictures'
 import type { Shader } from '../../gpu/shader'
 import type { Flags } from '../../gpu/wgsl'
 import { effect } from '../../render/passes'
-import type { Pipeline } from '../../render/pipeline'
+import { face, type Pipeline } from '../../render/pipeline'
 import { GAS, type SpaceLook } from './space'
 import { GALAXY, MARCH, NOISE, SHADE, SMOOTH } from './wgsl'
 
@@ -105,10 +105,13 @@ fn paint(uv: vec2f, px: vec2f) -> vec4f {
   shade(cover: number): Sheet {
     const P = this.pipeline.gpu.pictures, t = this.shadeMap ??= P.sheet('cloud shadows', 256, 256, 'rgba8unorm', { mips: 9, repeat: true, aniso: 4 }), x = this.shadeFx; x.uniforms.tNoise.value = this.needNoise(); x.uniforms.uCover.value = cover; this.pipeline.paint(x, t); P.halve(t.tex); return t
   }
+  private gas(seed: Vector3, gas: Vector3[], deep?: SpaceLook, star = seed) { return effect('space', deep ? GAS : GALAXY, { tNoise: u<any>(this.needNoise()), uSide: u(0), uSeed: u(seed), uGas1: u(gas[0]), uGas2: u(gas[1]), uGas3: u(gas[2]), uDense: u(0), uStar: u(star), uLook: u(new Vector4(deep?.density, deep?.dust, deep?.glow, 0)) }, { flags: { STEPS: this.size.gas } }) }
+  /** Has the shader translated that paints a clear night, so that nobody waits for it at dusk. */
+  dusk() { const o = new Vector3(), x = this.gas(o, [o, o, o]); void this.pipeline.ahead([x], face(this.air)).then(() => x.dispose()) }
   /** What lies behind the air: the thin veils of a clear night, or the thick gas of deep space when it is given a look. */
   space(seed: Vector3, gas: [Vector3, Vector3, Vector3], deep?: SpaceLook, star = new Vector3(0, 1, 0)): Sheet {
     const P = this.pipeline.gpu.pictures, n = this.size.space, t = this.spaceMap ??= P.sheet('space', n, n, HDR, { layers: 6, dim: 'cube', mips: smaller(n) })
-    const x = effect('space', deep ? GAS : GALAXY, { tNoise: u<any>(this.needNoise()), uSide: u(0), uSeed: u(seed), uGas1: u(gas[0]), uGas2: u(gas[1]), uGas3: u(gas[2]), uDense: u(0), uStar: u(star), uLook: u(new Vector4(deep?.density, deep?.dust, deep?.glow, 0)) }, { flags: { STEPS: this.size.gas } })
+    const x = this.gas(seed, gas, deep, star)
     for (let f = 0; f < 6; f++) { x.uniforms.uSide.value = f; this.pipeline.paint(x, t, { side: f }) } x.dispose(); P.halve(t.tex); return t
   }
   paintAir() { this.pipeline.paint(this.airFx, this.air) }

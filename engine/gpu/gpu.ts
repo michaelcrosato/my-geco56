@@ -32,9 +32,10 @@ export class Gpu {
    * Switches for #if that hold for all shaders at once, so that none carries what nobody needs right now: half the text means half the time to translate it, and fewer things to work out for every pixel. Pipeline.turn changes them.
    * SOFT: soft edges of sun shadows (the finer qualities). SUN: there is one. COVER: snow or water lies about. TIDE: a sea or lakes that wet what stands in them. CONES: lamps that shine one way, and their shadows. ROOF: something keeps the sky off some places.
    * LV_CUT: a level is cut open from above; a shader that may leave pixels out keeps many cards from skipping what is hidden behind other things. LV_SUN: the sun shines in at its windows. LV_AGE: it is worn or mouldy.
+   * NEAR: things that stand close to each other darken and light each other (render/bounce.ts).
    */
-  readonly turns = { SOFT: false, SUN: true, COVER: false, TIDE: false, CONES: false, ROOF: false, LV_CUT: false, LV_SUN: false, LV_AGE: false }
-  /** The same as a key. */ get turned() { const t = this.turns, r = this.common ? 1 : 0; return +t.SOFT | +t.SUN << 1 | +t.COVER << 2 | +t.CONES << 3 | +t.ROOF << 4 | (+t.LV_CUT & r) << 5 | (+t.LV_SUN & r) << 6 | (+t.LV_AGE & r) << 7 | +t.TIDE << 8 }
+  readonly turns = { SOFT: false, SUN: true, COVER: false, TIDE: false, CONES: false, ROOF: false, LV_CUT: false, LV_SUN: false, LV_AGE: false, NEAR: false }
+  /** The same as a key. */ get turned() { const t = this.turns, r = this.common ? 1 : 0; return +t.SOFT | +t.SUN << 1 | +t.COVER << 2 | +t.CONES << 3 | +t.ROOF << 4 | (+t.LV_CUT & r) << 5 | (+t.LV_SUN & r) << 6 | (+t.LV_AGE & r) << 7 | +t.TIDE << 8 | +t.NEAR << 9 }
   /** Seconds since the scene began, as the renderer says, and the shaders of materials that were first asked for later than a second into it: on a player's machine such a thing shows up a moment late. */ clockNow = 0; readonly late = new Map<string, number>(); /** @internal what is asked for now is meant for later */ foreseen = false
   /** Milliseconds the card needed for the last picture it told us about; 0 where it cannot say. */ time = 0
   encoder!: GPUCommandEncoder; private layouts = new Map<string, GPUBindGroupLayout>(); private programs = new Map<string, Program>(); private pipes = new Map<string, Pipe>(); private dresses = new Map<Material, Dress>(); private pipeLayouts = new Map<string, GPUPipelineLayout>()
@@ -71,7 +72,7 @@ export class Gpu {
   /** Hands it over. */
   submit() {
     this.send(); const q = this.queries, ask = q && this.timed && !q.busy; if (ask) { this.encoder.resolveQuerySet(q.set, 0, 2, q.out, 0); this.encoder.copyBufferToBuffer(q.out, 0, q.read, 0, 16) }
-    this.device.queue.submit([this.encoder.finish()]); this.pictures.sweep(); Object.assign(this.shown, this.count); if (this.frame % 240 === 0) this.tidy()
+    this.device.queue.submit([this.encoder.finish()]); this.pictures.sweep(); Object.assign(this.shown, this.count); if (this.frame % 240 === 0 || this.frame === this.before + 120) this.tidy()
     if (ask) { q.busy = true; q.read.mapAsync(GPUMapMode.READ).then(() => { const [a, b] = new BigUint64Array(q.read.getMappedRange()); const t = Number(b - a) / 1e6; q.read.unmap(); q.busy = false; if (t > 0 && t < 1000) this.time = t }, () => { q.busy = false }) }
   }
   /** Pictures that the card has been given and has not finished. */ waiting = 0
@@ -147,11 +148,14 @@ export class Gpu {
   /** @internal */ forget(d: Dress) { this.dresses.delete(d.m) }
 
   // ---- shaders ----
+  /** Reports what the browser finds wrong in a shader, with its lines. */
+  proofread(module: GPUShaderModule, text: string, where: string) {
+    void module.getCompilationInfo?.().then((i) => { const bad = i.messages.filter((x) => x.type === 'error'); if (!bad.length) return; const lines = text.split('\n'); report(new Error(`${where} has a mistake.\n${bad.slice(0, 4).map((x) => `  ${x.message.split('\n').slice(0, 2).join(' ').slice(0, 300)}\n    line ${x.lineNum}: ${(lines[x.lineNum - 1] ?? '').trim().slice(0, 200)}`).join('\n')}\n  Fix: correct the WGSL of that line. ./geco docs shaders shows how it differs from GLSL.`)) }, () => {} /* the card is gone */)
+  }
   /** Translates a finished WGSL text, once however often it is asked for. common: the shader reads what the scene has in common. */
   compile(name: string, text: string, where: string, common?: Common): Program {
     let p = this.programs.get(text); if (p) return p; const r = readProgram(name, text, where), module = this.device.createShaderModule({ label: name, code: r.text }); p = { ...r, id: this.next(), module, common }; this.programs.set(text, p)
-    void module.getCompilationInfo?.().then((i) => { const bad = i.messages.filter((x) => x.type === 'error'); if (!bad.length) return; const lines = r.text.split('\n'); report(new Error(`${where} has a mistake.\n${bad.slice(0, 4).map((x) => `  ${x.message.split('\n').slice(0, 2).join(' ').slice(0, 300)}\n    line ${x.lineNum}: ${(lines[x.lineNum - 1] ?? '').trim().slice(0, 200)}`).join('\n')}\n  Fix: correct the WGSL of that line. ./geco docs shaders shows how it differs from GLSL.`)) }, () => {} /* the card is gone */)
-    return p
+    this.proofread(module, r.text, where); return p
   }
   private pipeLayout(own: GPUBindGroupLayout, common?: GPUBindGroupLayout) { const key = `${this.id(own)} ${common ? this.id(common) : ''}`; let l = this.pipeLayouts.get(key); if (!l) this.pipeLayouts.set(key, l = this.device.createPipelineLayout({ bindGroupLayouts: common ? [this.layout0, own, common] : [this.layout0, own] })); return l }
   /** What draws a program on a kind of target: made once. */
@@ -182,8 +186,11 @@ export class Gpu {
       timestampWrites: o.first ? this.clock(false) : o.last ? this.clock(true) : undefined,
     }); return pass
   }
+  private before = -1e9
+  /** A new scene begins: materials that only the one before wore are let go as soon as this one has shown what it wears. */
+  turnOver() { this.before = this.frame }
   /** Lets go of materials that nobody has worn for a while. */
-  private tidy() { for (const [m, d] of this.dresses) if (this.frame - (d as any).frame > 2400) { m.dispatchEvent({ type: 'dispose' } as any) } }
+  private tidy() { for (const [m, d] of this.dresses) if (this.frame - (d as any).frame > 2400 || (d as any).frame <= this.before) { m.dispatchEvent({ type: 'dispose' } as any) } }
 }
 export type { Canvas, Layout, Shape, Stream, Wearer, BufferGeometry, Object3D }
 export { fail, Matrix4 }

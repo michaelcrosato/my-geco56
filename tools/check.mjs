@@ -33,14 +33,14 @@ async function runTests(game, files, b, flags, only) {
   for (const t of list) t.helped = HELPED.test(t.src)
   let failed = 0; const told = new Set(), done = await pool(pick, async (t, i) => {
     const t1 = Date.now(), s = i === plain ? first : await begin(t.o); await s.page.evaluate(() => window.__gecoWatch()); const r = await s.pilot(`window.__gecoTests[${t.i}].fn`, { limit: +(flags.limit ?? t.o.limit ?? 150) }), time = await s.played(), problems = (await s.problems()).filter((p) => p.level === 'error')
-    if (r.error) await s.shoot('failed here'); const x = { wins: s.dead || t.helped ? [] : await s.page.evaluate(() => window.__gecoSeen().wins).catch(() => []), t, r, time, problems, out: lines(r, s, 25), shots: s.shots.map((k) => ({ ...k, label: `${t.name}: ${k.label}` })), ms: Date.now() - t1 }; await s.close(); return x
+    if (r.error) await s.shoot('failed here'); const seen = s.dead ? undefined : await s.page.evaluate(() => window.__gecoSeen()).catch(() => undefined), x = { wins: t.helped ? [] : seen?.wins ?? [], ways: seen?.ways, t, r, time, problems, out: lines(r, s, 25), shots: s.shots.map((k) => ({ ...k, label: `${t.name}: ${k.label}` })), ms: Date.now() - t1 }; await s.close(); return x
   }, ({ t, r, problems, time, out, ms }) => {
     const bad = r.error || problems.length; if (bad) failed++; console.log(`${bad ? 'FAIL' : 'ok  '} ${t.name}  (${time.toFixed(0)} s of play in ${(ms / 1000).toFixed(1)} s)`)
     const fresh = out.filter((l) => !told.has(l)); for (const l of out) told.add(l) // what several tests say is said once
     for (const l of [...fresh, ...(r.error ? stopped(r.error) : []), ...problems.slice(0, 4).flatMap((p) => `ERROR: ${p.text}`.split('\n'))]) console.log('     ' + l)
   })
   console.log(`${pick.length - failed} of ${pick.length} tests passed, ${done.reduce((a, d) => a + d.time, 0).toFixed(0)} s of play in ${((Date.now() - t0) / 1000).toFixed(0)} s.`)
-  for (const n of easyStars(done.flatMap((d) => d.wins))) console.log('note: ' + n)
+  for (const n of [...easyStars(done.flatMap((d) => d.wins)), ...signs(done.map((d) => d.ways))]) console.log('note: ' + n)
   const shots = done.flatMap((d) => d.shots); for (const f of shots.length ? await sheets(shots, file) : []) console.log(rel(f)); return failed
 }
 const seconds = (t) => { const m = /(?:(\d+):)?(\d+(?:\.\d+)?)/.exec(t ?? ''); return m ? (+m[1] || 0) * 60 + +m[2] : 0 }, clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
@@ -51,6 +51,19 @@ export function easyStars(wins) {
     const id = [w.params?.mode, w.params?.level].filter((x) => x !== undefined).join(' ') || 'the game', time = seconds(own[1]), star = seconds(said); if (time > 1 && star > 1 && !(best.get(id)?.time <= time)) best.set(id, { time, star })
   }
   const easy = [...best].filter(([, b]) => b.star > b.time * 1.6); return easy.length ? [`The star time asks for nothing: ${easy.map(([id, b]) => `${id} ${clock(b.star)}, though a test wins in ${clock(b.time)}`).join('; ')}.\n  Fix: give the star at 1.3 to 1.5 times the best run: ${easy.map(([id, b]) => `${id} ${clock(b.time * 1.4)}`).join(', ')}.`] : []
+}
+
+/** Are players told where to go, and rightly? ways: what the pages saw, one for each game that was played. */
+export function signs(ways) {
+  const all = ways.filter(Boolean), bare = new Map(), out = []; for (const w of all) for (const [text, s] of w.bare) bare.set(text, Math.max(bare.get(text) ?? 0, s))
+  const none = [...bare].filter(([, s]) => s >= 10).map(([t]) => `"${t.replace(/\*/g, '')}"`); if (none.length) out.push(`${none.length > 1 ? 'The goals' : 'The goal'} ${none.slice(0, 3).join(', ')} stood there for 10 s, and nothing showed where.\n  Fix: Say where: g.hud.goal('Talk to the miller', { at: miller }), or what it is about: { of: 'key' }. If to find it is the game: { at: null }.`)
+  for (const { led } of all) {
+    const sum = (k) => led.reduce((n, w) => n + w[k], 0), run = sum('run'), back = sum('back'); if (run < 10 || back < run * 0.65) continue
+    // A sign that is set where the player just is, and from then on only gets further away, shows what lies behind them.
+    const late = led.filter((w) => w.min < 9 && w.last > w.min + 8 && w.last > w.first), share = `for ${back.toFixed(0)} of the ${run.toFixed(0)} s in which the player ran`, name = (late[0] ?? led[0]).name
+    if (late.length) out.push(`The sign to ${name} lay behind ${share}, and they had been there before.\n  Fix: Does it still show the last place? Lead to the next one once the state has changed: g.guide(next). A loop cannot get it wrong: for (const gate of gates) { m.goal('…', { at: gate }); await m.near(gate, 6) }.`)
+    else if (led[0].away) out.push(`The sign to ${name} lay behind ${share}: at the start they look the other way.\n  Fix: Let them look towards it when they begin, rot: Math.atan2(dx, dz), or put it ahead of them.`); break
+  } return out
 }
 
 /** What works in other engines and breaks here: pausing, bots, replays and online play all count in the game's own time. */
@@ -100,6 +113,7 @@ export async function check(args, flags) {
   if (tiny.length) { const h = tiny.at(-1), most = Math.max(...tiny.map((x) => x.least / x.size)); note(`${tiny[0].name} takes only ${[...new Set(tiny.map((x) => `${(x.size * 100).toFixed(0)}%`))].join(' and ')} of the picture's height in normal play (${tiny.map((x) => x.label).join(', ')}); faces and moves are lost below ${tiny.map((x) => `${x.least * 100}%`).join(' and ')}.`, h.mode === 'free' || h.mode === 'fixed' ? `Bring your camera about ${(most * 1.3).toFixed(1)} times closer.` : `g.camera.follow(hero, { mode: '${h.mode}', distance: ${(h.away / most / 1.25).toFixed(0)} }) instead of ${h.away.toFixed(0)} m, or make the hero taller.`) }
   { const l = audits.filter((x) => x[2].stand?.stands !== undefined).map(([label, when, x]) => [label, when, x.stand]).sort((a, b) => a[2].stands - b[2].stands), low = l.filter((x) => x[2].stands < 13); if (l[0]?.[2].stands < 9 || low.length > l.length / 2) note(`${l[0][2].name} can hardly be told from what is behind (on the ${l[0][0]}, ${l[0][1]}: a difference of ${l[0][2].stands.toFixed(0)}; 25 reads well).`, 'Give the hero colours that the place does not have, light the ground, or calm the background: post: { backdrop: 0.6 }.') }
   const hung = new Map(seenAll.flatMap((v) => [...v.seen.floats.map((f) => [f.who, `${f.who} hangs in the air at ${f.at} while it plays "${f.move}"${f.gap ? `, ${f.gap} m over the ground` : ', with nothing below'} (${f.time} s).|Put something under it, set pos.y to the ground there (g.groundAt(x, z)), or give it a move of the air: flies, 'jump', 'hang'.`]), ...v.seen.resting.map((r) => [r.what + r.at, `${r.what} at ${r.at} stays in the air when ${r.on} below it is broken.|Give it a second support, or let it fall: ${r.on}.on('death', () => …) with body: 'dynamic'.`])])); for (const x of [...hung.values()].slice(0, 4)) note(...x.split('|'))
+  for (const n of signs(seenAll.map((v) => v.seen.ways))) notes.push(n)
   const f = idle.first ?? { bad: [] }, slow = [f.hurt && `is hurt after ${f.hurt.time.toFixed(0)} s${f.hurt.by ? ` (${f.hurt.by})` : ''}`, f.over && `has lost after ${f.over.toFixed(0)} s`, ...f.bad.map((x) => `reads "${x.text}" after ${x.time.toFixed(0)} s`)].filter(Boolean)
   if (f.over && f.over < 15 || f.hurt && f.hurt.time < 5) note(`A player who only looks around ${slow.slice(0, 2).join(' and ')}.`, 'Let nothing hurt, end or run out before the first lesson has been done once: start waves and clocks from it.')
   const none = { calls: 0, tris: 0, entities: 0, ms: 0 }, most = (l) => audits.filter((x) => x[0] === l && x[1] === 'play').map((x) => x[2]).reduce((m, a) => a.calls > m.calls ? a : m, none), desk = most('computer'), pocket = most('phone')

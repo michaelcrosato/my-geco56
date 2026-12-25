@@ -125,7 +125,7 @@ export class Render {
   private full!: Quality
   /** Quality, less what a device that cannot keep up gives up for a sharp picture: finer shadows first, then their reach, contact shadows and blur. */
   private afford() {
-    const f = this.full, n = this.lean, q = this.pipeline.quality = n ? { ...f, taps: Math.min(f.taps, n > 1 ? 4 : 6), shadow: Math.max(512, f.shadow >> n), shadowFar: f.shadowFar * (n > 1 ? 0.7 : 1), rays: f.rays && n < 1, ao: f.ao && n < 2, dof: f.dof && n < 2 } : f
+    const f = this.full, n = this.lean, q = this.pipeline.quality = n ? { ...f, taps: Math.min(f.taps, n > 1 ? 4 : 6), shadow: Math.max(512, f.shadow >> n), shadowFar: f.shadowFar * (n > 1 ? 0.7 : 1), rays: f.rays && n < 1, bounce: f.bounce && n < 1, ao: f.ao && n < 2, dof: f.dof && n < 2 } : f
     this.fitSun(); this.sun.count = q.parts; this.sun.far = this.reach || q.shadowFar; this.resize()
   }
   /** Puts every number of the picture back to what the look says, with changes on top. */
@@ -146,7 +146,7 @@ export class Render {
     // Less than a pixel for each pixel of the page shows as stairs next to the sharp text: small screens never get less, whatever has to be saved elsewhere.
     this.least = Math.min(1, own); this.tight = !this.software && w * h <= SMALL && pr <= this.least + 1e-3; if (this.tight || this.software && w * h <= 3.7e5) pr = Math.max(pr, this.least)
     // A device that cannot keep up must not get a second set of pictures to draw on beside the first.
-    const now = [pr, w, h, q.msaa, q.ao].join(); if (now !== this.sized) { this.sized = now; this.pipeline.drop(); this.canvas.width = Math.max(1, Math.floor(w * pr)); this.canvas.height = Math.max(1, Math.floor(h * pr)) }
+    const now = [pr, w, h, q.msaa].join(); if (now !== this.sized) { this.sized = now; this.pipeline.drop(); this.canvas.width = Math.max(1, Math.floor(w * pr)); this.canvas.height = Math.max(1, Math.floor(h * pr)) }
     this.pipeline.across = w; this.canvas.style.width = '100%'; this.canvas.style.height = '100%'
     this.g.emit('resize', w, h)
   }
@@ -165,7 +165,7 @@ export class Render {
   /** @internal puts the engine's own lights into a fresh scene */
   prepare() {
     const s = this.g.scene; s.background = null; s.fog = null; s.environment = null; s.environmentIntensity = 1; this.around.from(null)
-    this.gpu.clockNow = 0 /* what is painted while the scene is built does not come late */; this.lamps.length = 0; this.last = {}; this.pipeline.unseen = true; this.shades.clear(); this.pipeline.late.clear(); this.pipeline.late.add(this.halos.mesh); this.pipeline.needsCopy = this.pipeline.after.length = 0; this.pipeline.coming.clear(); this.pipeline.cut()
+    this.gpu.clockNow = 0 /* what is painted while the scene is built does not come late */; this.lamps.length = 0; this.last = {}; this.pipeline.unseen = true; this.shades.clear(); this.pipeline.late.clear(); this.pipeline.late.add(this.halos.mesh); this.pipeline.needsCopy = this.pipeline.after.length = 0; this.pipeline.coming.clear(); this.pipeline.cut(); this.pipeline.leave(); this.gpu.turnOver()
     this.sun.position.set(0.5, 1, 0.35); this.sun.intensity = 0; this.sun.castShadow = true; this.hemi.intensity = 0; this.size = 1; this.reach = 0; this.sunPower = 0; this.ambient = 1
     s.add(this.sun)
     this.repaint(this.g.config.post) // what a scene did to the picture ends with it
@@ -240,7 +240,7 @@ export class Render {
   /** Tells all shaders what there is in the scene: what it lacks they leave out. What goes away may come back in a moment, as the light does between sunset and moonrise. */
   private switches() {
     const G = GLOBALS, now = G.gTime.value, need = (k: keyof Gpu['turns'], on: boolean) => { if (on) this.last[k] = now; this.pipeline.turn(k, on || now - (this.last[k] ?? -9) < 3) }, sun = G.gSunColor.value, { common } = this.gpu, L = common?.uniforms as any
-    need('SUN', sun.x + sun.y + sun.z > 0); need('COVER', G.gCover.value.x + G.gCover.value.y > 0); need('TIDE', G.gTide.value.y > 0); need('ROOF', G.gShade.value.x * G.gShade.value.y > 0); need('CONES', this.pipeline.aimed || this.lamps.some((l) => l.cone > 0)); if (L) { need('LV_SUN', L.sun.value.w > 0.5); need('LV_AGE', L.wear.value.x + L.wear.value.y > 0); this.pipeline.turn('LV_CUT', L.cut.value.x > 0.5) }
+    need('SUN', sun.x + sun.y + sun.z > 0); need('COVER', G.gCover.value.x + G.gCover.value.y > 0); need('TIDE', G.gTide.value.y > 0); need('ROOF', G.gShade.value.x * G.gShade.value.y > 0); need('CONES', this.pipeline.aimed || this.lamps.some((l) => l.cone > 0)); { const P = this.pipeline, Q = P.quality; this.pipeline.turn('NEAR', Q.ao && this.gpu.card.kind === 'webgpu' && (P.post.ao > 0 || Q.bounce && P.post.bounce > 0)) } if (L) { need('LV_SUN', L.sun.value.w > 0.5); need('LV_AGE', L.wear.value.x + L.wear.value.y > 0); this.pipeline.turn('LV_CUT', L.cut.value.x > 0.5) }
   }
   /** @internal */ draw(dt: number, now = !!this.g.tool.hold) {
     // The card is behind: one more picture would only make all of them later, and the hands of the player with them.

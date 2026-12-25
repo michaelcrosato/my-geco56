@@ -327,7 +327,7 @@ export class Vehicle extends Entity {
   /** How far the nose points away from where it is going, in radians. */
   get slip() { axes(this.quat); const f = this.vel.dot(F), r = this.vel.dot(R); return Math.hypot(f, r) < 1.5 ? 0 : Math.atan2(r, Math.abs(f)) }
   /** Tells it what to do until told otherwise. Computer drivers and tests use this; players do it through their input. */
-  drive(o: DriveOptions) { check(o, 'DriveOptions', 'vehicle.drive'); const c = this.controls; for (const k in o) if ((o as any)[k] !== undefined) (c as any)[k] = typeof (c as any)[k] === 'boolean' ? !!(o as any)[k] : clamp((o as any)[k], -1, 1); this.skip = 0; return this }
+  drive(o: DriveOptions) { check(o, 'DriveOptions', 'vehicle.drive'); this.parked = false; const c = this.controls; for (const k in o) if ((o as any)[k] !== undefined) (c as any)[k] = typeof (c as any)[k] === 'boolean' ? !!(o as any)[k] : clamp((o as any)[k], -1, 1); this.skip = 0; return this }
   /** A burst of speed: seconds long, power is the extra speed (0.3 is 30 % more). */
   boost(seconds = 1, power = this.tune.boost) {
     if (this.boostT <= 0) { axes(this.quat); const f = this.vel.dot(F), kick = Math.min(this.tune.speed * 0.16, Math.max(0, this.tune.speed * (1 + power) - f)); if (f > -1) this.vel.addScaledVector(F, kick) }
@@ -367,9 +367,10 @@ export class Vehicle extends Entity {
     else this.pos.y = this.g.groundAt(this.pos.x, this.pos.z)
     this.yaw = y; this.vel.set(0, 0, 0); this.corr = 0; this.boostT = this.spinT = 0; this.endDrift(false); this.grounded = false; this.normal.set(0, 1, 0); this.stuck = 0; this.pos.y += 1.2; this.safe = Math.max(this.safe, 1.6); if (!at) this.through = Math.max(this.through, 1.6); this._snap(); this.emit('reset'); return this
   }
+  /** Somebody has got out of it: the brake holds, and does not put it into reverse. */ private parked = false
   /** Puts someone in the seat. If a player steers them, that player now drives, and the interact button lets them out again. Pass a player to say who drives, or false for nobody. */
   enter(who: Entity, player?: Player | boolean) {
-    this.leave(); this.rider = who; this.inside = 0; this.g.materials.paint(who._ob).there = 1; const s = this.rig.seat, x = who as any, p = player ?? this.g.players.find((q) => q.entity === who)
+    this.leave(); this.rider = who; this.inside = 0; this.parked = false; this.g.materials.paint(who._ob).there = 1; const s = this.rig.seat, x = who as any, p = player ?? this.g.players.find((q) => q.entity === who)
     if (this.rig.driver) this.rig.driver.visible = false
     // Big heads and long backs are fitted under the roof: how much of it stands above the hips.
     const hips = this.rig.pose === 'board' ? undefined : named(who._ob, /hips|pelvis/i), tall = hips ? (x.height ?? 1.8) - (hips.getWorldPosition(A).y - who._ob.getWorldPosition(B).y) : 0
@@ -385,12 +386,12 @@ export class Vehicle extends Entity {
     this.rider = undefined; const i = this.children.indexOf(who); if (i >= 0) this.children.splice(i, 1); if (this.rig.driver) this.rig.driver.visible = true
     who.parent = undefined; delete x._move; who._ob.scale.divideScalar(this.fit); this.hips = undefined; who.body?.rb.setEnabled(true); who.pos.copy(this.local(this.half.x + 0.7, 0.1, 0)); who.yaw = this.yaw; this.g.scene.add(who._ob); who._snap(); guard('vehicle rider', () => x.stop?.(this.rig.pose))
     if (p) { this.control(false); if (typeof x.possess === 'function') x.possess(p); else { p.entity = who; if (p.local && !p.bot) p.camera.follow(who) } }
-    this.controls.brake = 1; this.emit('exit', who); return who
+    this.controls.brake = 1; this.parked = true; this.emit('exit', who); return who
   }
   /** Hands the controls to a player (true for the one at this device), or takes them away (false). */
   control(p: Player | boolean, camera?: CameraMode | CameraOptions | false) {
     const old = this.player; this.player = p === true ? this.g.player : p || undefined; if (old && old !== this.player && old.entity === this) old.entity = undefined
-    if (this.player) { this.player.entity = this; if (camera !== false && this.player.local && !this.player.bot) this.view(camera) } else Object.assign(this.controls, { gas: 0, brake: 0, steer: 0, drift: false, boost: false, pitch: 0, lift: 0, roll: 0 })
+    if (this.player) { this.parked = false; this.player.entity = this; if (camera !== false && this.player.local && !this.player.bot) this.view(camera) } else Object.assign(this.controls, { gas: 0, brake: 0, steer: 0, drift: false, boost: false, pitch: 0, lift: 0, roll: 0 })
     return this
   }
   /** Points its player's camera at it. */
@@ -527,9 +528,9 @@ export class Vehicle extends Entity {
         const f1 = f * Math.cos(a) - r * Math.sin(a), r1 = r * Math.cos(a) + f * Math.sin(a), hold2 = T.grip * hold * (this.bumped > 0 ? 0.22 : 1) * (this.settle > 0 ? 0.6 : 1) * (lost && !this.held ? 0.12 : 1)
         r = r1 * Math.exp(-hold2 * dt); const t1 = Math.hypot(f1, r1), t2 = Math.hypot(f1, r); f = f1 * (t2 > 0.5 ? lerp(1, t1 / t2, 0.62) : 1); v = Math.abs(f)
         if (brake > 0 && f > 0.4) f = Math.max(0, f - T.brake * brake * lerp(0.4, 1, hold) * dt)
-        else if (brake > 0.05 && gas < 0.1 && !this.held) f = Math.max(-T.speed * 0.32, f - pull * 0.55 * brake * dt)
+        else if (brake > 0.05 && gas < 0.1 && !this.held && !this.parked) f = Math.max(-T.speed * 0.32, f - pull * 0.55 * brake * dt)
         else if (gas > 0) { if (f < top) f += pull * gas * (f < 0 ? 1.6 : 1 - (f / top) ** 2) * dt } else f -= Math.sign(f) * Math.min(Math.abs(f), (1.1 + 0.3 * Math.abs(f)) * (lost ? 1.6 : 1) * dt)
-        if (this.held) f = damp(f, 0, 12, dt)
+        if (this.held || this.parked && Math.abs(f) < 1.5) f = damp(f, 0, 12, dt)
       }
       if (f > top) f = damp(f, top, rough < 0.9 ? 2.4 : boosting ? 1 : 1.5, dt)
       f -= grav * F.y * T.slope * dt; if (T.slope > 0.5) r -= grav * R.y * T.slope * 0.4 * dt

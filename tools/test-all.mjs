@@ -9,7 +9,7 @@ import { fits } from './room.mjs'
 const ROOT = path.resolve(import.meta.dirname, '..'), t0 = Date.now(), given = process.argv.slice(2), take = (name, n) => { const i = given.indexOf(name); return i < 0 ? [] : given.splice(i, n) }
 const [part, parts] = (take('--shard', 2)[1] ?? '1/1').split('/').map(Number), log = take('--log', 1).length > 0, only = given
 /** Seconds each group takes on four cores without a graphics card; anything else counts as five. */
-const COST = { runs: 305, sky: 245, critic: 240, light: 240, draw: 230, tools: 210, net: 190, rooms: 155, level: 150, fx: 135, dark: 130, strategy: 125, look: 115, town: 110, deeds: 100, attract: 90, input: 85, hero: 80, creature: 80, pace: 75, vehicle: 70, world: 70, race: 70, combat: 65, ui: 65, crowd: 60, panels: 60, rhythm: 50, docs: 50, fair: 45, rounds: 45, flight: 40, ai: 40, eyes: 35, audio: 35, versus: 35, screens: 35, flesh: 30, battle: 30, woods: 25, water: 25, character: 20, story: 19, voice: 19, core: 16, motors: 14, point: 14, cast: 13, 'engine-page': 8 }
+const COST = { runs: 305, sky: 245, critic: 240, light: 240, draw: 230, tools: 210, net: 190, rooms: 155, level: 150, fx: 135, dark: 130, strategy: 125, look: 115, town: 110, deeds: 100, attract: 90, input: 85, hero: 80, creature: 80, pace: 75, vehicle: 70, world: 70, race: 70, combat: 65, ui: 65, crowd: 60, panels: 60, rhythm: 50, docs: 50, fair: 45, rounds: 45, mission: 45, guide: 45, flight: 40, ai: 40, eyes: 35, audio: 35, versus: 35, screens: 35, flesh: 30, aims: 30, battle: 30, woods: 25, water: 25, character: 20, lessons: 20, story: 19, voice: 19, core: 16, motors: 14, point: 14, cast: 13, 'engine-page': 8 }
 /** Groups that play in real time. With few cores to go round they run by themselves, after the others. */
 const QUIET = /^(net|audio|input)$/
 
@@ -19,7 +19,7 @@ if (gpu === 'software') console.log('No graphics card here: the processor draws 
 const running = new Set(), stop = (p) => { try { process.kill(process.platform === 'win32' ? p.pid : -p.pid, 'SIGKILL') } catch { p.kill('SIGKILL') } }
 for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, () => { for (const p of running) stop(p); process.exit(130) })
 /** A group that says nothing for so many seconds waits for something that never comes: every test tells when it is over. It is stopped then, with all that belongs to it, and shows what it had said. How long it takes in all says nothing: some machines are slow. */
-const SILENCE = 300
+const SILENCE = 600
 const run = ({ name, args, env }) => new Promise((res) => {
   const t = Date.now(), p = spawn(process.execPath, args, { cwd: ROOT, detached: process.platform !== 'win32', env: { ...process.env, ...env, FORCE_COLOR: '0' } }); let out = '', end
   const hear = (d) => { out += d; clearTimeout(end); end = setTimeout(() => { out += `\n✖ stopped: it had said nothing for ${SILENCE} seconds, so something it waits for never happens\n`; stop(p) }, SILENCE * 1000) }; hear(''); running.add(p); p.stdout.on('data', hear); p.stderr.on('data', hear)

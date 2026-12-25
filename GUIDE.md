@@ -40,7 +40,7 @@ game({
     for (const at of places) {
       g.pickup({ model: 'low_mushroom_red', pos: at, get: () => {
         s.found++; g.hud.toast(`Mushroom ${s.found} of ${NEED}`, { icon: 'mushroom', kind: 'good' })
-        if (s.found === NEED) g.hud.goal('Cook the *soup*')
+        if (s.found === NEED) g.hud.goal('Cook the *soup*', { at: kettle })
       } })
       for (let i = 0; i < 2; i++) g.character(i ? 'orc' : 'goblin', { pos: world.random({ near: at, r: 5 }), hp: i ? 45 : 25, tag: 'enemy', brain: { kind: 'melee', damage: i ? 14 : 8, roam: 5, leash: 25, signs: true } })
     }
@@ -75,7 +75,7 @@ Before you write: `./geco docs models ui` plus the pages of your kind. The rest 
 | platformer, mascots | heroes creatures fx |
 | party, versus, arena | match arenas creatures |
 | racing | vehicles racing tracks |
-| races without a road | gates actors |
+| races, no road | gates actors |
 | music, dance, rhythm | rhythm audio |
 | flying, space | flying sky models |
 | tower defence | defense boards |
@@ -86,7 +86,7 @@ Before you write: `./geco docs models ui` plus the pages of your kind. The rest 
 | farm, life, story | world characters story |
 | your own rules | actors engine controls |
 
-More pages: `strategy` prices, stages, farms · `menus` settings, pause, own screens · `heroes` own model, wall jumps, rails · `looks` art direction · `sky` time, weather · `shapes` props, lamps · `assets` own files · `nav` ways, crowds · `physics` · `audio` · `camera` · `attract` clips for the title · `pads` controllers · `online` · `testing` · `shaders` `compute` · `engine` own camera, CSS, plugins · `page` icon, loading, size.
+More pages: `missions` jobs, the way, lessons · `strategy` prices, stages, farms · `menus` settings, pause, own screens · `heroes` own model, wall jumps, rails · `looks` art direction · `sky` time, weather · `shapes` props, lamps · `assets` own files · `nav` ways, crowds · `physics` · `audio` · `camera` · `attract` clips for the title · `pads` controllers · `online` · `testing` · `shaders` `compute` · `engine` CSS, plugins · `page` icon, loading, size.
 
 ## How it works
 - `play(g)` runs when a round starts and builds everything; the round ends with `g.win()` or `g.lose()`. More scenes: `scenes: { cave(g, params) {} }` and `g.go('cave', params)`. All timers, listeners and things of a scene vanish with it.
@@ -95,7 +95,7 @@ More pages: `strategy` prices, stages, farms · `menus` settings, pause, own scr
 - **Time**: `g.update(dt)` for rules (always 60 a second), `g.frame` for looks. `g.after(2, fn)`, `g.every(1, fn)`, `await g.wait(1)`, `g.tween(door.pos, { y: 3 }, 0.6)`. Never `setTimeout` or `Date.now`.
 - **State**: `g.state` this round, `g.session` this visit, `g.save` for good. Not in variables outside `play`: they survive a restart.
 - **Real voices**: `voice: 'nova'` on a character, or `cast: { Mira: 'nova', Radio: { voice: 'fenrir', as: 'radio' } }` in `game()`, and the build records every line they say in `g.say` (box) and `g.speak` (only heard). Twenty voices: **story**.
-- **On the screen**: teach with `g.hud.hint('[jump] twice to glide')`, mark targets with `g.hud.goal('Wind the keys', { of: 'key' })`, end a day or a wave with `g.report`, keep records with `g.win({ best: { Time: g.time } })`. `theme: { accent, paper }` recolours all of it. From above, `controls: { tapToWalk: true }` adds walking by tap.
+- **On the screen**: teach with `g.hud.hint('[jump] twice to glide')`, say where to go with `g.hud.goal('Find Mira', { at: mira })`, end a day or a wave with `g.report`, keep records with `g.win({ best: { Time: g.time } })`. `theme: { accent, paper }` recolours all of it. From above, `controls: { tapToWalk: true }` adds walking by tap.
 - **Library names pack themselves** when they stand in quotes in your code. Names put together while running go into `assets: ['tree_*']`.
 - **More files**: `import { THREE, type Game } from 'geco'` and `export function town(g: Game) { … }`. Never write `as any`, not for tables of levels either: then one check names every wrong option in all files, with the right ones. So do not look option lists up in advance; guess.
 - What your own code moves: `g.actor`. Any part can be bypassed: `g.scene`, `THREE` (page `engine`).
@@ -121,4 +121,4 @@ Any game looks decent here. That is not enough: a player must want to tell a fri
 4. Tests that win and lose the whole game (`./geco docs testing`), `play --auto` for the balance.
 5. `./geco build my-game --out game.html` also proves the file, with mouse, keys, finger and controller: write no browser script for that. Done when a test wins the whole game and you would be proud of every picture: title, play, phone.
 
-Who goes on with a game later reads `./geco brief my-game`: files, scenes, controls, tests and your `NOTES.md` on one page. With `--job player`, `tester` or `designer` it tells a helper what to polish.
+Who goes on with a game later reads `./geco brief my-game`: files, scenes, controls, tests and your `NOTES.md` on one page. With `--job tester` it tells a helper what to do.

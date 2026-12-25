@@ -124,9 +124,9 @@ export class Game {
   /** Seconds since the scene started, in game time. */
   get time() { return this.clock.time }
   /** Runs fn once, some seconds from now. */
-  after(seconds: number, fn: () => void): Handle { return this.clock.after(seconds, fn) }
+  after(seconds: number, fn: () => void): Handle { return this.clock.after(seconds, fn, true) }
   /** Runs fn again and again, every so many seconds. */
-  every(seconds: number, fn: () => void): Handle { return this.clock.every(seconds, fn) }
+  every(seconds: number, fn: () => void): Handle { return this.clock.every(seconds, fn, true) }
   /** For async code: await g.wait(1). */
   wait(seconds: number) { return this.clock.wait(seconds) }
   /** For async code: await g.until(() => door.open). */
@@ -185,8 +185,8 @@ export class Game {
   count(tag: string) { return this.all(tag).length }
   /** Living entities with a tag within a distance, nearest first. */
   near(at: Place, radius: number, tag: string, except?: any): any[] {
-    const p = toVec(at, new Vector3()), r2 = radius * radius
-    return this.all(tag).filter((e) => e !== except && e.pos.distanceToSquared(p) <= r2).sort((a, b) => a.pos.distanceToSquared(p) - b.pos.distanceToSquared(p))
+    const p = toVec(at, new Vector3()), r2 = radius * radius, far = (e: any) => (e.parent ? e.place : e.pos).distanceToSquared(p)
+    return this.all(tag).filter((e) => e !== except && far(e) <= r2).sort((a, b) => far(a) - far(b))
   }
   /** The nearest living entity with a tag, within a distance. */
   nearest(at: Place, tag: string, radius = Infinity, except?: any): any | undefined { return this.near(at, radius, tag, except)[0] }
@@ -325,6 +325,11 @@ export class Game {
   /** @internal */ _add(e: Entity) {
     this.entities.push(e); this._retag(e); this.scene.add(e._ob)
     if (this.entities.length === 3000) warn('There are 3000 entities.', 'Use g.scatter() for scenery, and e.remove() or life for bullets and debris.')
+  }
+  /** @internal Everything that goes on by itself: loops, listeners, timers, what can be used, each with what ends it and whom it belongs to, if to somebody. Two such lists tell what has begun in between. A loop of the engine's own says for whom it runs: fn.of = e. */
+  *_going(): Generator<[object, () => void, Entity?]> {
+    for (const l of [this.updates, this.frames, this.ends, ...this.listeners.values(), (this as any)._usable ?? []] as { of?: Entity; e?: Entity }[][]) for (const x of l) yield [x, () => { const i = l.indexOf(x); if (i >= 0) l.splice(i, 1) }, x.of ?? x.e]
+    yield* this.clock.going()
   }
   /** @internal Makes something; if that fails half-way, nothing of it stays behind. */
   _make<T>(fn: () => T): T { const n = this.entities.length; try { return fn() } catch (e) { for (const x of this.entities.slice(n)) try { this._remove(x, true) } catch { /* half made, so parts of it may be missing: what matters is why it was not made */ } throw e } }

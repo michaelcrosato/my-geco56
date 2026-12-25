@@ -3,6 +3,7 @@ import { Mesh, Object3D, Vector3 } from 'three'
 import type { Game } from '../../game'
 import type { Entity } from '../../core/entity'
 import { clamp, damp, toColor, type Tint } from '../../core/math'
+import { hook } from '../../gpu/shader'
 import type { Player } from '../../input/input'
 import { atDetail, egg, paintMaterial, Shop } from '../garage/bodyshop'
 import type { Match } from '../match'
@@ -13,11 +14,13 @@ const _d = new Vector3(), NOT = new Set(['pause', 'look', 'move'])
 /** How far it reaches, how hard it blows, how long it rests, how long it warns. */
 const KINDS = { cloud: { r: 2.1, push: 7.5, lift: 2.6, rest: 3.4, warn: 0.6, h: 4.2, speed: 8 }, ghost: { r: 1.7, push: 5.5, lift: 1.2, rest: 2.6, warn: 0.4, h: 0.7, speed: 7 } }
 
+/** Its belly, which has the colour of its player, never lies in the shadow of the rest: it looks for shade outside of itself. */
+const CLEAR = { name: 'clear', surface: 'spot.shadeAt += g.sunDir * 2.5;' }
 /** Coats of those who came back into the game, for the next who are out: a shader goes with the last coat that wears it, and would be made again in every round. */
 const coats = new WeakMap<Game, ReturnType<typeof paintMaterial>[]>()
 function coat(g: Game, color: Tint) {
   let l = coats.get(g); if (!l) { coats.set(g, l = []); const all = l; g.onEnd(() => { for (const m of all) m.dispose(); coats.delete(g) }) }
-  const m = l.pop() ?? paintMaterial(g, color, '#ffffff', { plain: true }); toColor(color, m.userData.uPaint.value); m.opacity = 1; m.transparent = false; m.depthWrite = true; return m
+  const m = l.pop() ?? hook(paintMaterial(g, color, '#ffffff', { plain: true }), CLEAR); toColor(color, m.userData.uPaint.value); m.opacity = 1; m.transparent = false; m.depthWrite = true; return m
 }
 function bodyOf(g: Game, kind: OutKind, color: Tint) {
   const b = new Object3D(), mat = coat(g, color), geo = atDetail(0.8, () => { const s = new Shop(), soft = kind === 'cloud' ? 'white' : 'paint'; if (kind === 'cloud') { for (const [x, y, z, r] of [[0, 0.1, 0, 0.62], [-0.62, -0.05, 0, 0.44], [0.62, -0.05, 0, 0.46], [-0.28, 0.3, -0.12, 0.44], [0.34, 0.34, -0.1, 0.4], [0, -0.1, 0.24, 0.5]] as const) s.put(egg(r, r * 0.86, r, { seg: 16 }), soft, { at: [x, y, z] }); s.put(egg(1.02, 0.12, 0.6, { seg: 18 }), 'paint', { at: [0, -0.36, 0] }) } else { s.put(egg(0.44, 0.62, 0.42, { seg: 18 }), soft, { at: [0, 0.35, 0] }); for (const [x, z] of [[0.24, 0], [-0.24, 0], [0, 0.22], [0, -0.22]]) s.put(egg(0.17, 0.24, 0.17, { seg: 10 }), soft, { at: [x, -0.18, z] }) } const y = kind === 'cloud' ? 0.16 : 0.5, z = kind === 'cloud' ? 0.66 : 0.36; s.put(egg(0.1, 0.14, 0.05), 'eye', { at: [0.18, y, z], mirror: true }); s.put(egg(0.05, 0.075, 0.03), 'pupil', { at: [0.17, y, z + 0.045], mirror: true }); const x = s.geometry(); x.deleteAttribute('skinIndex'); x.deleteAttribute('skinWeight'); return x }), mesh = new Mesh(geo, mat)

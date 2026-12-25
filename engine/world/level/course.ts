@@ -119,12 +119,13 @@ export function makePlatform(g: Game, o: PlatformOptions): Platform {
 function runBelt(g: Game, e: Platform, [vx, vz]: [number, number], w: number, d: number) {
   const speed = Math.hypot(vx, vz); if (!(speed > 0)) return; e.data.belt = { x: vx, z: vz }; const ux = vx / speed, uz = vz / speed, len = Math.abs(ux) * w + Math.abs(uz) * d, wide = Math.min(1.1, (Math.abs(uz) * w + Math.abs(ux) * d) * 0.7), n = Math.max(1, Math.round(len / 0.8)), geo = new BufferGeometry(), pos = new Float32Array(n * 18), nor = new Float32Array(n * 18), idx: number[] = []; for (let i = 0; i < n * 6; i++) nor[i * 3 + 1] = 1
   for (let i = 0; i < n; i++) { const b = i * 6; idx.push(b, b + 1, b + 3, b, b + 3, b + 2, b + 4, b + 1, b + 3, b + 4, b + 3, b + 5) } geo.setIndex(idx); geo.setAttribute('position', new Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new Float32BufferAttribute(nor, 3)); const mat = (g.materials.get({ color: '#ffd23f', glow: '#ffb81f', power: 0.5, rough: 0.5 } as any, 'g.platform belt') as any).clone(); mat.side = 2; const m = new Mesh(geo, mat); m.receiveShadow = true; m.frustumCulled = false; g.scene.add(m)
-  g.frame(() => {
+  const show = () => {
     m.visible = e.alive && e.visible; if (!m.visible) return; m.position.copy(e._ob.position); m.quaternion.copy(e._ob.quaternion); const p = geo.attributes.position.array as Float32Array, sx = uz * wide / 2, sz = -ux * wide / 2, t = (g.time * speed / len) % (1 / n), a = 0.3
     for (let i = 0; i < n; i++) { const c = (i / n + t - 0.5) * len, k = i * 18, cl = (v: number) => clamp(v, -len / 2 + 0.02, len / 2 - 0.02), put = (o: number, along: number, s: number) => { p[k + o * 3] = ux * cl(along) + sx * s; p[k + o * 3 + 1] = 0.012; p[k + o * 3 + 2] = uz * cl(along) + sz * s }; put(0, c, -1); put(1, c + a, 0); put(2, c + 0.17, -1); put(3, c + a + 0.17, 0); put(4, c, 1); put(5, c + 0.17, 1) }
     geo.attributes.position.needsUpdate = true
-  })
-  g.update((dt) => { if (!e.alive) return; for (const x of g.entities) if (x.body?.kind === 'dynamic' && !(x as any).mover /* those have legs */ && g.physics.isTouching(x, e)) { x.vel.x += clamp(vx - x.vel.x, -12 * dt, 12 * dt); x.vel.z += clamp(vz - x.vel.z, -12 * dt, 12 * dt) } })
+  }
+  const push = (dt: number) => { if (!e.alive) return; for (const x of g.entities) if (x.body?.kind === 'dynamic' && !(x as any).mover /* those have legs */ && g.physics.isTouching(x, e)) { x.vel.x += clamp(vx - x.vel.x, -12 * dt, 12 * dt); x.vel.z += clamp(vz - x.vel.z, -12 * dt, 12 * dt) } }
+  show.of = push.of = e; g.frame(show); g.update(push)
 }
 
 // ---- islands ----

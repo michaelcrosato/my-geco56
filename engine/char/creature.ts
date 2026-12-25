@@ -251,7 +251,7 @@ export class Creature extends Entity {
   /** Goes limp and tumbles, then gets up. */
   ragdoll(seconds = 1.2) { return this.launch({ x: this.vel.x, y: Math.max(this.vel.y, 2.5), z: this.vel.z }, seconds) }
   /** Cannot act for some seconds, seeing stars. */
-  stun(seconds = 1) { if (!this.alive) return this; this.emit('stun', seconds); for (const a of [...this.acts]) if (a.play.move.name !== 'dizzy') this.end(a, false); this.rooted = Math.max(this.rooted, seconds); this.ready = Math.max(this.ready, this.g.time + seconds); this.blocking = false; this.play('dizzy'); const a = this.acts[this.acts.length - 1]; this.expression('dizzy', seconds); (this.g as any).fx?.('dizzy', this, { on: this, seconds }); this.g.after(seconds, () => { if (this.acts.includes(a)) this.end(a, false) }); return this }
+  stun(seconds = 1) { if (!this.alive) return this; this.emit('stun', seconds); for (const a of [...this.acts]) if (a.play.move.name !== 'dizzy') this.end(a, false); this.rooted = Math.max(this.rooted, seconds); this.ready = Math.max(this.ready, this.g.time + seconds); this.blocking = false; this.play('dizzy'); const a = this.acts[this.acts.length - 1]; this.expression('dizzy', seconds); (this.g as any).fx?.('dizzy', this, { on: this, seconds }); this.g.clock.after(seconds, () => { if (this.acts.includes(a)) this.end(a, false) }); return this }
   /** Grows or shrinks to a new height in metres, for power-ups and curses. Its weight, reach and jump follow. */
   resize(tall: number, seconds = 0.35) {
     if (!(tall > 0.02 && tall < 200)) fail(`${this.label}.resize(${tall}) is not possible.`, 'Pass its new height in metres: creature.resize(3).')
@@ -378,7 +378,7 @@ export class Creature extends Entity {
   /** Shows a feeling with face and body for a moment: 'cheer', 'sad', 'angry', 'love', 'laugh', 'scared', 'surprised' …. */
   emote(name: string, seconds = 1.6) {
     const face = { cheer: 'joy', laugh: 'joy', dance: 'joy', wave: 'happy', clap: 'happy', cry: 'sad', roar: 'furious' }[name] ?? name, known = this.can(name); if (!(face in FACES) && !known) fail(`${this.label}.emote('${name}'): there is no such feeling.`, suggest(name, [...Object.keys(FACES), ...this.moves])); if (face in FACES) this.expression(face, seconds)
-    if (known) { this.play(name); const a = this.acts[this.acts.length - 1]; this.g.after(seconds, () => { if (this.acts.includes(a)) this.end(a, false) }) } return this
+    if (known) { this.play(name); const a = this.acts[this.acts.length - 1]; this.g.clock.after(seconds, () => { if (this.acts.includes(a)) this.end(a, false) }) } return this
   }
   /** Moves its mouth for some seconds, as if talking. level tells how far it is open, 0 to 1. */
   talk(seconds = 1.5, level?: () => number) { this._pose.talking = seconds; this._pose.level = level; return this }

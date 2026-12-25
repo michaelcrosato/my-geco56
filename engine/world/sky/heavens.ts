@@ -95,7 +95,7 @@ export class Heavens {
   constructor(readonly sky: SkyUniforms, readonly noise: () => Sheet, stars = 2600) {
     const tri = new BufferGeometry(); tri.setAttribute('position', new Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)); this.quad.setAttribute('position', new Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); this.quad.setIndex([0, 1, 2, 0, 2, 3])
     this.dome = new Mesh(tri, new Shader({ name: 'sky', depthWrite: false, uniforms: { ...sky, ...this.own }, code: /* wgsl */`
-#include clouds, air
+#include clouds, air, before
 struct In { position: vec3f }
 struct Vary { d: vec3f }
 @vertex fn corner(in: In) -> Vary { let p = in.position.xy; var v: Vary; v.clip = vec4f(p, 0, 1); v.d = (g.toWorld * vec4f((p.x + g.proj[2][0]) / g.proj[0][0], (p.y + g.proj[2][1]) / g.proj[1][1], -1, 0)).xyz; return v; }
@@ -110,6 +110,9 @@ struct Vary { d: vec3f }
   if (m.uAir.y > 0.0) { let c = cloudsAt(d, 0.0) * smoothstep(-0.03, 0.0, d.y) * m.uAir.y; col = col * (1.0 - c.a) + paintClouds(c, d, air); }
   if (d.y < 0.0) { col = mix(col, mix(air * vec3f(0.86, 0.89, 0.93), col, m.uMode.x), smoothstep(0.0, -0.5, d.y) * (1.0 - m.uMode.y)); }
   if (m.uDisc.w > 0.0) { col = mix(col, textureSampleLevel(airMap, soft, airUv(vec3f(d.x, max(d.y, 0.0), d.z)), 0).rgb, 1.0 - exp(-m.uDisc.w / (max(d.y, 0.0) + 0.05))); }
+#if NEAR
+  col *= throughGaps(v.d);
+#endif
   return vec4f(col, 1);
 }` }))
     this.dome.name = 'sky'; this.dome.frustumCulled = false; this.dome.renderOrder = 900
@@ -136,10 +139,13 @@ struct Vary { q: vec2f, color: vec3f }
     for (const w of this.worlds) w.dispose()
     this.worlds = list.map((o, i) => { const w = new World(o, this.own, this.sky, this.noise(), this.quad), y = o.yaw ?? -0.55 + i * 0.95, p = o.pitch ?? 0.32 + i * 0.12; w.dir.set(Math.sin(y) * Math.cos(p), Math.sin(p), Math.cos(y) * Math.cos(p)); w.mesh.renderOrder = 903 + i; this.root.add(w.mesh); return w })
   }
+  private rise() { const m = new World({ kind: 'moon', size: 0.066 }, this.own, this.sky, this.noise(), this.quad); m.mesh.visible = false; this.root.add(m.mesh); return m }
+  /** What a day hides and a night shows, so that its shaders can be there before. */
+  get nightly() { return [this.stars, (this.moon ??= this.rise()).mesh] }
   /** Sets how bright other worlds are, and where their light comes from. */
   frame(sun: Vector3, moonDir: Vector3, night: number, space: number, room: number, moon: { size: number; full: number; show: number }) {
     for (const w of this.worlds) { const x = w.mesh.material.uniforms; x.uSun2.value.copy(space > 0.5 || sun.y > -0.1 ? sun : moonDir); x.uShow.value.set((0.55 + 0.45 * Math.max(night, space)) * (1 - room), Math.max(night, space) * (1 - room), 1, 0); w.mesh.visible = room < 1 }
-    if (moon.show > 0.01 && !this.moon) { this.moon = new World({ kind: 'moon', size: 0.066 }, this.own, this.sky, this.noise(), this.quad); this.root.add(this.moon.mesh) }
+    if (moon.show > 0.01) this.moon ??= this.rise()
     if (this.moon) {
       const m = this.moon, x = m.mesh.material.uniforms; m.mesh.visible = moon.show > 0.01 && moonDir.y > -0.05; if (!m.mesh.visible) return
       // The lit side turns away from the viewer as the moon wanes.

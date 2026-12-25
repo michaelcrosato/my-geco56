@@ -1,6 +1,9 @@
 // What players see while playing: bars, counters, goals, markers, a map. Every element is written to only when its value changes.
 import { Box3, Matrix4, Vector3 } from 'three'
+import type { Game } from '../game'
 import type { Player } from '../input/input'
+import type { Guide, GuideTarget } from '../kit/guide'
+import type { Bot } from '../play/bot'
 import type { StandingOptions } from './standings'
 import type { Ui } from './ui'
 import { Entity } from '../core/entity'
@@ -65,6 +68,8 @@ export interface HudTextOptions {
   color?: string
 }
 export interface HudTimerOptions {
+  /** Words before it, or a function that says them at any time. */
+  label?: string | (() => string)
   /** Counts down from this many seconds. Without it, it counts up from now. */
   from?: number
   /** Or shows your own number of seconds. */
@@ -165,17 +170,33 @@ export interface HudHintOptions {
   done?: () => boolean
   /** Goes away after this long, done or not. Default: when it is done, at the latest after 12; who awaits it goes on waiting until it is done. */
   seconds?: number
+  /** Waits unseen until this is true: () => hero.dist(gap) < 5. Several may wait at the same time. */
+  when?: () => unknown
+  /** A name: whoever has done it once is not taught it again, also on another day. */
+  once?: string
+  /** Small words behind it: '2 / 5'. */
+  note?: string
   icon?: string
 }
 export interface HudGoalOptions {
-  /** What it is about: a tag, a list of entities or a list of places. What is left gets a sign, the nearest one also from the edge of the screen, and the goal counts them. */
-  of: string | (Entity | Place)[]
-  /** Is this one done? (key) => key.data.wound. Default: it is gone. */
+  /** Where it is to be done: a thing, somebody, a place, a tag for the nearest one, or a function that says so at any time. g.guide leads there until the goal is another. null: to find it is the game. */
+  at?: GuideTarget | null
+  /** What it is about, if that is several: a tag, a list of entities or a list of places. What is left gets a sign, the nearest one also from the edge of the screen, and the goal counts them. */
+  of?: string | (Entity | Place)[]
+  /** With of: is this one done? (key) => key.data.wound. Default: it is gone. */
   done?: (thing: any) => unknown
-  /** Icon of the signs. Default 'arrow_down'. */
+  /** How far it is, behind the words: () => `${n} / 3`. */
+  value?: () => string | number
+  /** With at: arrows on the ground along the way there. Default: for whoever drives, where there are roads. */
+  route?: boolean
+  /** With at: so near, in metres, one is there. As large is the ring on the ground. */
+  r?: number
+  /** Icon of the signs. Default 'arrow_down', with at 'flag'. */
   icon?: string
   /** Colour of the signs, #rrggbb. Default the accent colour. */
   color?: string
+  /** How the computer does it, in tests, clips and for g.bot, where going there, fighting or using it is not enough: (g, bot) => bot.jump(). */
+  play?: (g: Game, bot: Bot) => unknown
 }
 export interface HudWarningOptions {
   icon?: string
@@ -193,18 +214,22 @@ export interface HudCrosshairOptions {
   /** How far it opens, 0 to 1: () => gun.spread. */
   spread?: () => number
 }
-interface Item { el: HTMLElement; /** Seconds it stays when it need not; undefined: always there. */ stir?: number; quiet?: boolean; /** Decides on the plate once it is drawn. */ plate?: boolean; html?: boolean; /** Its own box is empty, but things are drawn from it: where they are. */ odd?: string; /** Where it was asked to stand, and where it does. */ want?: HudAnchor; at?: Spot; /** Comes and goes with every step: no part of what the display covers for good. */ passes?: boolean; update?: (dt: number) => void; hidden?: boolean; gone?: () => void }
+interface Item { el: HTMLElement; /** Seconds it stays when it need not; undefined: always there. */ stir?: number; quiet?: boolean; /** Decides on the plate once it is drawn. */ plate?: boolean; html?: boolean; /** Its own box is empty, but things are drawn from it: where they are. */ odd?: string; /** Where it was asked to stand, and where it does. */ want?: HudAnchor; at?: Spot; /** Comes and goes with every step: no part of what the display covers for good. */ passes?: boolean; /** A map: whom it shows, by tag. */ tags?: string[]; update?: (dt: number) => void; hidden?: boolean; gone?: () => void }
 interface Pop { el: HTMLElement; span: HTMLElement; t: number; life: number; at: Vector3; dx: number; dy: number; size: number; crit: boolean; live: boolean; key: string; on: Entity | null; n: number; first: number; /** Half its size, where it is just now, and how far it had to move aside. */ w: number; h: number; x: number; y: number; ax: number; ay: number }
-interface Mark { el: HTMLElement; ptr: HTMLElement; far: HTMLElement | null; text: string; to: Entity | Vector3; o: HudMarkerOptions; h: number; edge: boolean | null; turn: number; shown: boolean; alive: boolean; x: number; y: number; /** Behind big lettering. */ lost?: boolean; /** Out of view, and how far away. */ out?: boolean; d?: number; faint?: boolean; /** Its words stand above it: the arrow points down. */ up?: boolean; /** Size and strength it is drawn with. */ k?: number; f?: number }
-interface Lesson { /** Shown long enough: it only waits to be done. */ quiet?: boolean; /** Where a finger has sent it away. */ away?: Set<Hud>; text: string; o: HudHintOptions; acts: string[]; used: Set<string>; went: number; t: number; end: () => void; told: Promise<void> }
+/** A sign that a game has set: in a divided picture there is one in every part, and they change with it. */ interface Sign { to: Entity | Place | (() => Entity | Place | null | undefined); o: HudMarkerOptions; pins: Mark[] }
+interface Mark { el: HTMLElement; ptr: HTMLElement; far: HTMLElement | null; text: string; /** Says in every picture what it is for now. */ ask?: () => Entity | Place | null | undefined; /** Nothing: it is for nothing just now. */ to?: Entity | Vector3; /** Where that is. */ at: Vector3; o: HudMarkerOptions; h: number; edge: boolean | null; turn: number; shown: boolean; alive: boolean; x: number; y: number; /** Behind big lettering. */ lost?: boolean; /** Out of view, and how far away. */ out?: boolean; d?: number; faint?: boolean; /** Its words stand above it: the arrow points down. */ up?: boolean; /** Size and strength it is drawn with. */ k?: number; f?: number }
+interface Lesson { /** Its time has not come yet. */ early?: boolean; /** Shown long enough: it only waits to be done. */ quiet?: boolean; /** Where a finger has sent it away. */ away?: Set<Hud>; text: string; o: HudHintOptions; acts: string[]; used: Set<string>; went: number; t: number; end: () => void; told: Promise<void> }
 /** A message that passes. rank: 1 news, 2 what happened to me, 3 a wave, a place, a lap, 4 what decides a race. */ interface Note { el: HTMLElement; rank: number; left: number; seen: number; wait: number }
 interface Life { faint?: boolean; el: HTMLElement; bar: HTMLElement; trail: HTMLElement; e: Entity; o: HudHealthOptions; h: number; was: number; now: number; late: number; hold: number; show: number; on: boolean; a: string; b: string }
 /** stays: large to its end. brief: becomes a line. size: how wide its letters may be. */ interface Lettering { el: HTMLElement; letters: (most: number, high: number) => HTMLElement; stays: boolean; brief: () => void; size?: number }
+interface Hunt { o: HudGoalOptions; stop(): void; look(dt: number): string }
+interface Goal extends Item { more?: () => string | number; hunt?: Hunt }
 type Spot = HudAnchor | 'goal'
 const SIDE: Record<Spot, string> = { 'top-left': 'tl', top: 't', 'top-right': 'tr', left: 'l', right: 'r', 'bottom-left': 'bl', bottom: 'b', 'bottom-right': 'br', center: 'c', goal: 'goal' }
 const CORNERS: HudAnchor[] = ['top-left', 'top-right', 'bottom-left', 'bottom-right']
 const _v = new Vector3(), _m = new Matrix4(), _box = new Box3(), _p = { x: 0, y: 0, w: 1 }, _at = { x: 0, y: 0 }
-/** The signs of goals, which rest with their goal. */ const SIGNS = new WeakSet<object>()
+/** @internal The signs of goals, which rest with their goal. */ export const SIGNS = new WeakSet<object>()
+/** What is to be done: as the game gave it, also where the display does not show it, as in a clip. */ interface Task { text: string; o: HudGoalOptions; lead?: Guide }
 const call = <T>(v: T | (() => T)): T => typeof v === 'function' ? (v as () => T)() : v
 
 /** The heads-up display of one player, or of everybody. */
@@ -212,7 +237,7 @@ export class Hud {
   /** Covers this player's part of the screen. */
   readonly el = div('ui-hud')
   /** @internal its size or contents changed */ dirty = true; /** @internal its part of the picture, in pixels of all of it */ area: Box = { l: 0, t: 0, r: 1, b: 1 }
-  private world = div('ui-world'); private stacks = new Map<Spot, HTMLElement>(); private items = new Map<string, Item>(); private toasts = div('ui-toasts'); private marks: Mark[] = []; private lives = new Map<Entity, Life>(); private pops: Pop[] = []; private banners: (() => void)[] = []; private banned = false; private lessons: Lesson[] = []; private asked = new Map<string, number>()
+  private world = div('ui-world'); private stacks = new Map<Spot, HTMLElement>(); private items = new Map<string, Item>(); private toasts = div('ui-toasts'); private marks: Mark[] = []; private signs: Sign[] = []; private lives = new Map<Entity, Life>(); private pops: Pop[] = []; private banners: (() => void)[] = []; private banned = false; private lessons: Lesson[] = []; private asked = new Map<string, number>()
   /** What it says goes by these names with the keeper of space: the warning, the messages, big lettering. */ private words = [{}, {}, {}] as const; private busyTill = 0; private now = 0; private check = 0; /** Whose health stands in the big bar. */ private chief?: Entity
   private pv = new Matrix4(); private aimEl?: HTMLElement; private watch: ResizeObserver; private spare: Life[] = []
   constructor(readonly ui: Ui, readonly player: Player | null) {
@@ -247,9 +272,10 @@ export class Hud {
     for (const p of this.player ? [this.player] : g.players) { const e = p.entity as any; if (!e?.alive || !p.local || p.bot) continue; if (e.aiming > 0.3 || g.time - (e.data.$hurtAt ?? -99) < 3 || (g.ai?.brains ?? []).some((b) => b.on && b.e.alive && b.level === 'alert' && b.target === e && !b.def?.peaceful && b.e.dist(e) < (e.arms ? 500 : 26))) this.tense = 2.5 }
     const { busy } = this, one = busy || this.small; this.toasts.classList.toggle('ui-brief', busy); if (one !== this.one) { this.one = one; this.pick() }
   }
+  /** @internal The goal rests with its signs: a calm picture shows it only for a while. */ get rests() { return this.hushed }
   /** Which camera it belongs to. */ private get view() { return this.player ? Math.min(this.player.view, this.g.render.rigs.length - 1) : 0 }
-  /** Whoever speaks to everybody in a divided picture is heard in each part of it. */
-  private each(): Hud[] { const g = this.g; return !this.player && g.render.rigs.length > 1 ? g.players.filter((p) => p.local && !p.bot).slice(0, g.render.rigs.length).map((p) => p.hud) : [this] }
+  /** @internal Whoever speaks to everybody in a divided picture is heard in each part of it. */
+  each(): Hud[] { const g = this.g; return !this.player && g.render.rigs.length > 1 ? g.players.filter((p) => p.local && !p.bot).slice(0, g.render.rigs.length).map((p) => p.hud) : [this] }
 
   // ---- places ----
   /**
@@ -322,31 +348,50 @@ export class Hud {
   }
   /** A clock: counts up, or down with from. Taking it away, or starting it again, also calls off what it would have done. */
   timer(id: string, o: HudTimerOptions | number = {}): HTMLElement {
-    if (typeof o === 'number') o = { from: o }; check(o, 'HudTimerOptions', `g.hud.timer('${id}')`); const { g } = this, t0 = g.time, end = o.from !== undefined && o.done && !g.demo ? g.after(o.from, o.done) : undefined, el = div('ui-it ui-timer', `${this.ui.icon(o.icon)}<span></span>`), v = el.lastElementChild as HTMLElement; let s = '', tick = -1, late = false
+    if (typeof o === 'number') o = { from: o }; check(o, 'HudTimerOptions', `g.hud.timer('${id}')`); const { g } = this, t0 = g.time, end = o.from !== undefined && o.done && !g.demo ? g.after(o.from, o.done) : undefined, el = div('ui-it ui-timer', `${this.ui.icon(o.icon)}${o.label ? '<small class="ui-lab"></small>' : ''}<span></span>`), v = el.lastElementChild as HTMLElement, word = el.querySelector('small'); let s = '', w = '', tick = -1, late = false
     return this.put(id, { el, want: o.at ?? 'top', gone: () => end?.cancel(), update: () => {
+      if (word) { const l = typeof o.label === 'function' ? this.read(id, o.label) : o.label!; if (l !== w) { word.textContent = w = l; word.hidden = !l } }
       const down = o.from !== undefined, t = Math.max(0, o.value ? this.read(id, o.value) : down ? o.from! - (g.time - t0) : g.time - t0), whole = down ? Math.ceil(t) : Math.floor(t), last = down && t <= (o.warn ?? 10) && t > 0
-      const x = `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`; if (x !== s) v.textContent = s = x; if (last !== late) el.classList.toggle('ui-late', late = last); if (last && whole !== tick) { tick = whole; this.ui.sound('tick'); if (whole <= 5 && !this.g.over) this.warning(String(whole), { seconds: 0.96 }) }
+      const x = `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`; if (x !== s) v.textContent = s = x; if (last !== late) el.classList.toggle('ui-late', late = last); if (last && whole !== tick) { tick = whole; this.ui.sound('tick'); if (whole <= 5 && !this.g.over) this.warning(String(whole), { seconds: 1.05 /* until the next: else messages that wait would flash in between */ }) }
     } })
   }
-  /** What the player should do now, with progress if you like: g.hud.goal('Relight the beacons', () => `${n} / 3`). Or tell it what it is about, and it marks what is left, points there and counts: g.hud.goal('Wind the keys', { of: 'key', done: (k) => k.data.wound }). Pass null when there is nothing to do. */
+  /**
+   * What there is to do. Say where, and g.guide leads there: g.hud.goal('Talk to the miller', { at: miller }). Or what it is about, and it marks and counts what is left: { of: 'key', done: (k) => k.data.wound }. A function shows your own progress: () => `${n} / 3`. null ends it.
+   */
   goal(text: string | null, value?: (() => string | number) | HudGoalOptions): void {
-    if (value && typeof value !== 'function') { check(value, 'HudGoalOptions', 'g.hud.goal'); if (typeof value.of !== 'string' && !Array.isArray(value.of)) fail('g.hud.goal() was not told what it is about.', "Give a tag or a list: g.hud.goal('Wind the keys', { of: 'key', done: (k) => k.data.wound }).") }
-    const old = this.items.get('goal'), left = (o: HudGoalOptions) => this.leftOf(o); if (old && (old as any).say === text) { const it = old as any, about = value && typeof value !== 'function' ? value : undefined; it.more = about ? undefined : value; if (about && it.hunt) it.hunt.o = about; else { it.hunt?.stop(); it.hunt = about && left(about) } return }
+    const o: HudGoalOptions = typeof value === 'function' ? { value } : check(value, 'HudGoalOptions', 'g.hud.goal') ?? {}, left = (o: HudGoalOptions) => o.of === undefined ? undefined : this.leftOf(o)
+    if (o.of !== undefined && typeof o.of !== 'string' && !Array.isArray(o.of)) fail('g.hud.goal() was not told what it is about.', "Give a tag or a list: g.hud.goal('Wind the keys', { of: 'key', done: (k) => k.data.wound }).")
+    if ('at' in o && o.at === undefined) fail(`g.hud.goal(${JSON.stringify(text)}, { at }): at is undefined.`, 'Make the thing first and give it then. null says that the player has to find it.')
+    const T = this.task, same = T?.text === text, old = this.items.get('goal') as Goal | undefined; if (same) T!.o = o; else { T?.lead?.remove(); this.task = text ? { text, o } : undefined } if (this.task) this.lead(this.task)
+    if (same && old) { old.more = o.value; if (o.of !== undefined && old.hunt) old.hunt.o = o; else { old.hunt?.stop(); old.hunt = left(o) } return }
     if (old) { old.el.classList.add('ui-done'); old.el.querySelector('.ui-ic')!.innerHTML = this.ui.icon('check'); this.items.delete('goal'); old.gone?.(); this.ui.later(1.1, () => { old.el.remove(); this.dirty = true }) }
     this.lost = 0; if (!text || this.g.attract?.now) return
     const el = div('ui-it ui-goal', `${this.ui.icon('flag')}<span>${this.ui.rich(text, this.player ?? undefined)}<b></b></span>`), b = el.querySelector('b')!; let s = ''
-    const item: Item & { say: string; more?: () => string | number; hunt?: ReturnType<typeof left> } = { el, stir: 6, want: 'top-left', say: text, hunt: value && typeof value !== 'function' ? left(value) : undefined, more: typeof value === 'function' ? value : undefined, gone: () => item.hunt?.stop(), update: (dt) => { const t = item.hunt ? item.hunt.look(dt) : item.more ? String(this.read('goal', item.more) ?? '') : ''; if (t !== s) { item.stir = 6; this.lost = 0; if (s) b.animate?.([{ transform: 'scale(1.4)' }, { transform: 'none' }], { duration: 300 }); b.textContent = s = t } } }
+    const item: Goal = { el, stir: 6, want: 'top-left', hunt: left(o), more: o.value, gone: () => item.hunt?.stop(), update: (dt) => { const own = item.more ? String(this.read('goal', item.more) ?? '') : undefined, n = item.hunt?.look(dt) ?? '', t = own ?? n; if (t !== s) { item.stir = 6; this.lost = 0; if (s) b.animate?.([{ transform: 'scale(1.4)' }, { transform: 'none' }], { duration: 300 }); b.textContent = s = t } } }
     this.remove('goal'); this.put('goal', item); el.animate?.([{ opacity: 0, transform: 'translateX(-30px)' }, { opacity: 1, transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.2,.9,.3,1)' })
+  }
+  private task?: Task
+  /** Leads to where the goal is to be done. Whoever has called g.guide() since then is not disturbed. */
+  private lead(T: Task) { const { at, route, icon, color, r } = T.o; if (at === undefined || at === null || at instanceof Entity && !at.alive) { T.lead?.remove(); T.lead = undefined } else if (T.lead?.alive) T.lead.to(at, r); else T.lead = this.g.guide.goal(at, { route, icon, color, r, player: this.player ?? undefined }) }
+  /** @internal Takes the goal away without a tick: it was not reached. */
+  unset() { this.task?.lead?.remove(); this.task = undefined; this.remove('goal') }
+  /** @internal Does anything show where the goal is: a sign, a guide, a map with what it is about? Or need nothing show it? For the tools. */
+  get leads(): boolean { const T = this.task, { g } = this; return !T || T.o.at !== undefined || T.o.of !== undefined || !!g.guide.of(this.player ?? g.player) || g.ui.huds.some((h) => h.marks.some((m) => m.alive && m.to) || [...h.items.values()].some((i) => i.tags?.some((t) => t !== 'enemy' && g.count(t) > 0))) }
+  /** @internal The goal as it was given, for whoever puts another in its place for a while. */ get given(): { text: string; o: HudGoalOptions } | undefined { return this.task && { text: this.task.text, o: this.task.o } }
+  /** @internal What of the goal is still to be done, and how, for whoever plays by himself. */
+  get wanted(): { text: string; things: (Entity | Place)[]; o: HudGoalOptions } | undefined {
+    const T = this.task; if (!T) return; const { of, done, at } = T.o, open = (x: Entity | Place) => !(x instanceof Entity && !x.alive) && !(done && this.read('goal', () => done(x))), to = at && T.lead?.at(this.player ?? this.g.player)
+    return { text: T.text, o: T.o, things: to ? [to] : of === undefined ? [] : (typeof of === 'string' ? this.g.all(of) as Entity[] : of).filter(open) }
   }
 
   /** Follows the things a goal is about: who is left, their signs, and how many are done. */
-  private leftOf(o: HudGoalOptions) {
+  private leftOf(o: HudGoalOptions): Hunt {
     const { g } = this, known: (Entity | Place)[] = [], signs = new Map<Entity | Place, { sign: { remove(): void }; o: HudMarkerOptions }>(), at = new Vector3(); let wait = 0, said = '', had = -1
-    const far = (x: Entity | Place) => { const eye = g.render.rigs[this.view].three.position; let least = Infinity; if (x instanceof Entity) at.copy(x._ob.position); else toVec(x, at, (a, b) => g.groundAt(a, b), 'g.hud.goal of'); for (const p of this.player ? [this.player] : g.players) if (p === g.player || p.local && !p.bot) least = Math.min(least, at.distanceToSquared(p.entity?._ob.position ?? eye)); return least }
+    const far = (x: Entity | Place) => { const eye = g.render.rigs[this.view].three.position; let least = Infinity; if (x instanceof Entity) at.copy(seenAt(x)); else toVec(x, at, (a, b) => g.groundAt(a, b), 'g.hud.goal of'); for (const p of this.player ? [this.player] : g.players) if (p === g.player || p.local && !p.bot) least = Math.min(least, at.distanceToSquared(p.entity?._ob.position ?? eye)); return least }
     // Lists are often written anew on every step: the same place is still the same one.
     const same = (a: any, b: any) => a === b || (Array.isArray(a) && Array.isArray(b) ? a.length === b.length && a.every((v, i) => v === b[i]) : !!a?.isVector3 && !!b?.isVector3 && a.equals(b)); let tag: unknown, none = 0
     const hunt = { o, stop: () => { for (const s of signs.values()) s.sign.remove(); signs.clear() }, look: (dt: number) => {
-      if ((wait -= dt) > 0) return said; wait = 0.12; const { of, done, icon = 'arrow_down', color } = hunt.o
+      if ((wait -= dt) > 0) return said; wait = 0.12; const { of = [], done, icon = 'arrow_down', color } = hunt.o
       if (typeof of === 'string') { if (tag !== of) { tag = of; known.length = none = 0 } if (!known.length && none >= 0 && (none += 0.12) > 5) { none = -1; warn(`g.hud.goal() is about "${of}", but nothing with that tag has been there for 5 seconds.`, suggest(of, [...(g as any).byTag.keys()]) || `Give the things tag: '${of}', or a list: { of: [door, [4, 12]] }.`) } for (const e of g.all(of)) if (!known.includes(e)) known.push(e) } else { const now = of.map((x) => known.find((k) => same(k, x)) ?? x); known.length = 0; known.push(...now) }
       const open = known.filter((x) => !(done ? this.read('goal', () => done(x)) : x instanceof Entity && !x.alive) && !(x instanceof Entity && !x.alive)), near = open.map((x) => ({ x, d: far(x) })).sort((a, b) => a.d - b.d).slice(0, 6)
       for (const [x, s] of signs) if (!near.some((n) => n.x === x)) { s.sign.remove(); signs.delete(x); if (!open.includes(x) && x instanceof Entity && x.alive) this.popup(x, '', { icon: 'check', color: this.ui.current.good, size: 1.5 }) }
@@ -355,11 +400,11 @@ export class Hud {
     } }; return hunt
   }
 
-  /** @internal the goal as it can be written down, for a checkpoint */ get quest(): { text: string; of?: string | number[][] } | undefined {
-    const it = this.items.get('goal') as any, o = it?.hunt?.o as HudGoalOptions | undefined; if (!it?.say) return; if (!o || o.done) return { text: it.say }
-    if (typeof o.of === 'string') return { text: it.say, of: o.of }; return o.of.some((x) => x instanceof Entity) ? { text: it.say } : { text: it.say, of: o.of.map((x) => toVec(x, new Vector3(), (a, b) => this.g.groundAt(a, b)).toArray()) }
+  /** @internal the goal as it can be written down, for a checkpoint */ get quest(): { text: string; of?: string | number[][]; at?: string | number[] } | undefined {
+    const T = this.items.has('goal') ? this.task : undefined; if (!T) return; const { text, o: { of, done, at } } = T, flat = (x: Entity | Place) => toVec(x, new Vector3(), (a, b) => this.g.groundAt(a, b)).toArray(), list = Array.isArray(at) && typeof at[0] !== 'number'
+    return { text, ...(typeof of === 'string' && !done ? { of } : Array.isArray(of) && !done && !of.some((x) => x instanceof Entity) ? { of: of.map(flat) } : {}), ...(typeof at === 'string' ? { at } : at && typeof at === 'object' && !list && !(at instanceof Entity) ? { at: flat(at as Place) } : {}) }
   }
-  /** @internal what the player should do, for How to play */ get aim(): string | undefined { return (this.items.get('goal') as any)?.say }
+  /** @internal what the player should do, for How to play */ get aim(): string | undefined { return this.items.has('goal') ? this.task?.text : undefined }
 
   // ---- messages ----
   private line: Note[] = []; /** Those of them that can be seen. */ private on: Note[] = []; private muted = 0
@@ -368,6 +413,7 @@ export class Hud {
   /** @internal Nothing is said for some seconds: something large stands there. */ mute(seconds: number) { this.muted = seconds; this.pick() }
   /** @internal rank: 1 news, 2 what happened to me, 3 laps, 4 what decides the race */
   say(html: string, o: { rank?: number; seconds?: number; kind?: string; cls?: string } = {}): HTMLElement { const el = div(o.cls ?? `ui-toast ${cls(o.kind)}`, html); this.queue(el, o.rank ?? 1, o.seconds ?? 2.2); return el }
+  /** @internal Takes back a line of a banner that is over before it was read. */ unsay(title: string) { for (const n of this.line.filter((n) => n.el.matches('.ui-strip') && n.el.firstElementChild?.textContent === title)) this.drop(n); this.pick() }
   private queue(el: HTMLElement, rank: number, seconds: number) {
     this.toasts.insertBefore(el, this.line.find((x) => x.rank < rank && rank > 2)?.el ?? null); this.ui.flow(el); const n: Note = { el, rank, left: seconds, seen: 0, wait: 0 }; this.line.push(n); this.ui.swipes.note(el, () => { this.drop(n); this.pick() })
     // At leisure the newest is read at once. In a hurry they wait for each other: see run().
@@ -395,26 +441,28 @@ export class Hud {
     if (turn || !this.on.length && this.line.length && !shut || this.one && this.on[0]?.seen > 1.1 && this.line.length > 1) this.pick()
   }
   /**
-   * Teaches while playing: one strip with one lesson, gone once it is done. g.hud.hint('[jump] twice to fly') goes when jump has been used; g.hud.hint('Wake the bell', { done: () => bell.data.awake }) when you say so.
-   * A new one comes before an older one, which returns if it is still to be done; the same text again changes nothing, so it may be called on every step. Await it to go on when it is done, or when another took its place. null takes all away.
+   * Teaches while playing: one line with one lesson, gone once it is done. g.hud.hint('[jump] twice to fly') goes when jump has been used; { done: () => bell.data.awake } when you say so; { when: () => hero.dist(gap) < 5, once: 'fly' } waits for its moment.
+   * A new one comes before an older one, which returns after it. Await it to go on when it is done, or another took its place. null ends all. Several in a row: g.lessons.
    */
   hint(text: string | null, o: HudHintOptions = {}): Promise<void> {
     check(o, 'HudHintOptions', 'g.hud.hint'); const { g } = this; if (g.demo) return new Promise(() => { /* nobody learns anything behind the title */ }); if (g.attract?.now) return g.wait(0.1) // and in a clip the computer knows already
     if (!text) { for (const l of this.lessons.splice(0)) l.end(); this.teach(); return Promise.resolve() }
     // Called on every step while a player stands somewhere: what they have learned does not come back until they return.
-    const last = this.asked.get(text), old = this.lessons.find((l) => l.text === text); this.asked.set(text, g.time); if (old) { old.o = o; return old.told } if (last !== undefined && g.time - last < 0.5) return Promise.resolve()
+    const last = this.asked.get(text), old = this.lessons.find((l) => l.text === text); this.asked.set(text, g.time); if (old) { old.o = o; return old.told } if (last !== undefined && g.time - last < 0.5 || o.once && knows(g, o.once)) return Promise.resolve()
     const acts = [...text.matchAll(/\[(\w+)\]/g)].map((m) => m[1]).filter((n) => n === 'move' || n === 'look' || g.inputs.index.has(n)); let end!: () => void; const told = new Promise<void>((r) => { end = () => { g.clock.woke = true; r() } })
     for (const [, n] of text.matchAll(/\[(\w+)\]/g)) if (!acts.includes(n)) warn(`g.hud.hint(${JSON.stringify(text)}): the game has no button called "${n}".`, suggest(n, ['move', 'look', ...g.inputs.index.keys()]))
     // One without an end of its own only stays until the next. Whoever waits for it goes on.
-    const keep = this.lessons.filter((l) => l.o.done || l.acts.length).slice(-3); for (const l of this.lessons) if (!keep.includes(l)) l.end(); this.lessons = keep; keep.push({ text, o, acts, used: new Set(), went: 0, t: 0, end, told }); this.teach(); return told
+    const wait = this.lessons.filter((l) => l.early), keep = [...wait, ...this.lessons.filter((l) => !l.early && (l.o.done || l.acts.length)).slice(-3)]; for (const l of this.lessons) if (!keep.includes(l)) l.end(); this.lessons = keep; keep.push({ early: !!o.when, text, o, acts, used: new Set(), went: 0, t: 0, end, told }); this.teach(); return told
   }
-  /** @internal the picture was divided, or is whole again */ divided() { this.dirty = true; this.teach() }
+  /** @internal Shows a lesson once more that has gone after a while without being done. False: there is none. */
+  remind(text: string): boolean { const l = this.lessons.find((x) => x.text === text); if (!l) return false; if (l.quiet || l.away) { l.quiet = l.away = undefined; l.t = 0; this.teach() } return true }
+  /** @internal the picture was divided, or is whole again */ divided() { this.dirty = true; this.teach(); for (const s of this.signs) this.stick(s) }
   /** Shows the lesson of now, never more than one. What everybody shall learn is counted here and shown in each part of a divided picture. */
   private teach() {
     if (!this.player && this.each()[0] !== this) { this.remove('$hint'); for (const h of this.each()) h.teach(); return }
-    const top = (l: Lesson[]) => l.filter((x) => !x.quiet && !x.away?.has(this)).pop(), l = top(this.lessons) ?? (this.player && this.g.render.rigs.length > 1 ? top(this.ui.huds[0].lessons) : undefined), old = this.items.get('$hint') as any; if (old?.lesson === l) return
+    const top = (l: Lesson[]) => l.filter((x) => !x.early && !x.quiet && !x.away?.has(this)).pop(), l = top(this.lessons) ?? (this.player && this.g.render.rigs.length > 1 ? top(this.ui.huds[0].lessons) : undefined), old = this.items.get('$hint') as any; if (old?.lesson === l) return
     if (!l) { if (old) { old.lesson = null; old.el.classList.add('ui-out'); this.later(0.25, () => { if (this.items.get('$hint') === old) this.remove('$hint') }) } return }
-    const el = div('ui-it ui-hint', `${this.ui.icon(l.o.icon)}<span>${this.ui.rich(l.text, this.player ?? undefined)}</span>`); this.put('$hint', { el, lesson: l } as any); this.toasts.insertBefore(el, this.toasts.firstChild); this.ui.swipes.note(el, () => { (l.away ??= new Set()).add(this); this.remove('$hint'); this.teach() }); this.pick()
+    const el = div('ui-it ui-hint', `${this.ui.icon(l.o.icon)}<span>${this.ui.rich(l.text, this.player ?? undefined)}</span>${l.o.note ? `<small>${esc(l.o.note)}</small>` : ''}`); this.put('$hint', { el, lesson: l } as any); this.toasts.insertBefore(el, this.toasts.firstChild); this.ui.swipes.note(el, () => { (l.away ??= new Set()).add(this); this.remove('$hint'); this.teach() }); this.pick()
   }
   /** Takes the lesson that is over off the display; a moment longer if it can be seen that it was done. */
   private learnt(l: Lesson, done: boolean) {
@@ -422,15 +470,18 @@ export class Hud {
   }
   /** @internal lessons end in game time, so that rules may wait for them */
   tick(dt: number) {
-    if (!this.lessons.length || this.ui.talk.busy && !this.ui.shell.online) return; const top = this.lessons.filter((x) => !x.quiet).pop()
+    if (!this.lessons.length || this.ui.talk.busy && !this.ui.shell.online) return
+    for (const l of this.lessons.filter((x) => x.early && !!guard('g.hud.hint when', x.o.when!))) { l.early = false; this.lessons.splice(this.lessons.indexOf(l), 1); this.lessons.push(l); this.teach() }
+    const top = this.lessons.filter((x) => !x.early && !x.quiet).pop()
     for (const l of [...this.lessons]) {
+      if (l.early) continue
       for (const n of l.acts) if (!l.used.has(n)) for (const p of this.player ? [this.player] : this.g.players) { if (p.bot) continue; const i = p.input; if (n === 'move' ? i.dir.lengthSq() > 0.1 && (l.went += dt) > 0.35 : n === 'look' ? Math.abs(i.look.x) + Math.abs(i.look.y) > 1e-4 && (l.went += dt) > 0.35 : i.down(n)) l.used.add(n) }
       // Its time only runs while it can be read, but what is done meanwhile is done.
       const seen = l === top || !!l.quiet; if (seen) l.t += dt; const { done, seconds } = l.o, did = done ? !!guard('g.hud.hint done', done) : l.acts.length > 0 && l.used.size === new Set(l.acts).size
       const over = did ? !seen || l.t > (done ? 0.7 : 1.6) : !done && !l.acts.length && l.t > (seconds ?? Math.min(12, 2.4 + l.text.length / 15))
       // Nobody reads the same line for a whole lap: it goes, and what waits for it to be done goes on waiting.
       if (!over && !(seconds && l.t > seconds)) { if (!l.quiet && !seconds && l.t > 12) { l.quiet = true; this.teach() } continue }
-      this.lessons.splice(this.lessons.indexOf(l), 1); l.end(); this.learnt(l, did)
+      if (did && l.o.once) learn(this.g, l.o.once); this.lessons.splice(this.lessons.indexOf(l), 1); l.end(); this.learnt(l, did)
     }
   }
   private alarm?: { el: HTMLElement; text: string; until: number }
@@ -566,6 +617,9 @@ export class Hud {
   /** Takes an element away for good. */
   remove(id: string): void { const i = this.items.get(id); if (!i) return; i.gone?.(); i.el.remove(); this.items.delete(id); this.dirty = true }
 
+  /** @internal What a game has put there, bars, clocks, signs and more, each with what takes it away. The goal and what comes and goes by itself is not among it. */
+  *shown(): Generator<[object, () => void]> { for (const [id, i] of this.items) if (id[0] !== '$' && id !== 'goal' && id !== 'prompt') yield [i, () => { if (this.items.get(id) === i) this.remove(id) }]; for (const s of this.signs) if (!SIGNS.has(s.o)) yield [s, () => this.pull(s)] }
+  /** @internal Takes away what an element belongs to. */ away(el: Element) { for (const [id, i] of this.items) if (i.el === el) { this.remove(id); return true } return false }
   /** Do the words in an element stand on a background of their own, or is it a drawing? */
   private backed(el: HTMLElement): boolean | undefined {
     const all = el.getBoundingClientRect(); if (all.width < 2 || all.height < 2) return
@@ -580,12 +634,25 @@ export class Hud {
   }
 
   // ---- things in the world ----
-  /** A sign over a thing or a place, which waits at the edge of the screen while that is out of view. Gives back { remove() }. */
-  marker(to: Entity | Place, o: HudMarkerOptions = {}): { remove(): void } {
-    check(o, 'HudMarkerOptions', 'g.hud.marker'); const all = this.each(); if (all[0] !== this) { const m = all.map((h) => h.marker(to, o)); return { remove: () => { for (const x of m) x.remove() } } }
+  /** A sign over a thing, a place or what a function says, which waits at the edge of the screen while that is out of view. To show where to go: g.guide. */
+  marker(to: Entity | Place | (() => Entity | Place | null | undefined), o: HudMarkerOptions = {}): { remove(): void } {
+    check(o, 'HudMarkerOptions', 'g.hud.marker'); if (typeof to !== 'function' && !(to instanceof Entity)) to = toVec(to, new Vector3(), (x, z) => this.g.groundAt(x, z), 'g.hud.marker'); const s: Sign = { to, o, pins: [] }; this.signs.push(s); this.stick(s)
+    return { remove: () => this.pull(s) }
+  }
+  private pull(s: Sign) { this.signs = this.signs.filter((x) => x !== s); for (const m of s.pins) m.alive = false }
+  /** Puts up a sign, in a divided picture one in every part. */
+  private stick(s: Sign) { for (const m of s.pins) m.alive = false; s.pins = this.each().map((h) => h.pin(s.to, s.o)) }
+  private pin(to: Sign['to'], o: HudMarkerOptions): Mark {
     const el = div('ui-pin ui-mark', `<div class="ui-dot">${this.ui.icon(o.icon ?? 'flag')}<span class="ui-ptr"></span></div>${o.label ? `<span class="ui-nm">${esc(o.label)}</span>` : ''}${o.distance ? '<span class="ui-far"></span>' : ''}`); el.style.setProperty('--c', o.color ?? 'var(--g-accent)'); el.style.setProperty('--ci', inkOn(o.color, this.ui)); el.style.visibility = 'hidden'; this.world.appendChild(el)
-    const m: Mark = { el, ptr: el.querySelector('.ui-ptr')!, far: el.querySelector('.ui-far'), text: '', to: to instanceof Entity ? to : toVec(to, new Vector3(), (x, z) => this.g.groundAt(x, z), 'g.hud.marker'), o, h: o.height ?? (to instanceof Entity ? tallness(to) + 0.5 : 1.2), edge: null, turn: 9, shown: false, alive: true, x: 0, y: 0 }
-    this.marks.push(m); return { remove: () => { m.alive = false } }
+    const m: Mark = { el, ptr: el.querySelector('.ui-ptr')!, far: el.querySelector('.ui-far'), text: '', ...(typeof to === 'function' ? { ask: to } : { to: to as Entity | Vector3 }), at: new Vector3(), o, h: this.over(to as Entity, o), edge: null, turn: 9, shown: false, alive: true, x: 0, y: 0 }
+    this.marks.push(m); return m
+  }
+  /** How high above its place a sign stands. */
+  private over(to: unknown, o: HudMarkerOptions) { return o.height ?? (to instanceof Entity ? tallness(to) + 0.5 : 1.2) }
+  /** Finds out where a sign is now, and for what. */
+  private find(m: Mark) {
+    if (m.ask) { const t = this.read('marker', m.ask) as Entity | Place | null | undefined, now = t instanceof Entity ? t.alive ? t : undefined : t ? toVec(t, m.to instanceof Vector3 ? m.to : new Vector3(), (x, z) => this.g.groundAt(x, z), 'g.hud.marker') : undefined; if (now !== m.to) { m.to = now; m.h = this.over(now, m.o) } }
+    if (m.to) m.at.copy(m.to instanceof Entity ? seenAt(m.to) : m.to)
   }
   /** A small health bar that floats over someone. Comes by itself when they are hurt. */
   health(e: Entity, o: HudHealthOptions = {}): void {
@@ -598,7 +665,7 @@ export class Hud {
   popup(at: Entity | Place, text: string | number, o: HudPopupOptions = {}): void {
     if (this.g.demo) return; check(o, 'HudPopupOptions', 'g.hud.popup'); const all = this.each(); if (all[0] !== this) { for (const h of all) h.popup(at, text, o); return }
     // The same words over the same thing are one message that stays, not a pile. Numbers are blows: a few of them may fly side by side.
-    const key = `${o.icon ?? ''}|${text}`, on = at instanceof Entity ? at : null; if (on) { _v.copy(on._ob.position); _v.y += tallness(on) * 0.85 } else toVec(at as Place, _v, undefined, 'g.hud.popup')
+    const key = `${o.icon ?? ''}|${text}`, on = at instanceof Entity ? at : null; if (on) { _v.copy(seenAt(on)); _v.y += tallness(on) * 0.85 } else toVec(at as Place, _v, undefined, 'g.hud.popup')
     let same: Pop | undefined, many = 0; for (const x of this.pops) if (x.live && x.key === key && x.on === on && (on || x.at.distanceToSquared(_v) < 0.4)) { many++; if (!same || x.t < same.t) same = x }
     if (same && (/^[-+−]?\d/.test(String(text)) ? many > 3 : same.t < 0.62)) {
       if (this.now - same.first > 1) { same.first = this.now; same.n = 0 } if (++same.n === 15) warn(`g.hud.popup('${text}') was called ${same.n} times within a second on the same thing.`, 'Call it on the change, not on every step.')
@@ -613,7 +680,7 @@ export class Hud {
   minimap(o: HudMinimapOptions = {}): HTMLElement {
     check(o, 'HudMinimapOptions', 'g.hud.minimap'); const { g, ui } = this, size = o.size ?? (ui.short || ui.tall ? 100 : 132), el = div(`ui-it ui-map ${o.shape === 'square' ? 'ui-square' : ''}`, '<canvas></canvas>'), c = el.firstElementChild as HTMLCanvasElement, x = c.getContext('2d')!; el.style.setProperty('--d', String(size)); const range = o.range ?? 40, paths = new Map<string, { p: Path2D; w: number }>(); let wait = 0
     const list = Object.entries(o.icons ?? { enemy: ui.current.bad }).map(([tag, v]) => ({ tag, size: 1, edge: false, color: '#ffffff', ...(typeof v === 'string' ? { color: v } : v) })), pathOf = (n: string) => { let p = paths.get(n); if (!p) { const s = ui.icon(n), d = / d="([^"]+)"/.exec(s)?.[1] ?? '', w = +(/viewBox="0 0 (\d+)/.exec(s)?.[1] ?? 512); paths.set(n, p = { p: new Path2D(d), w }) } return p }
-    return this.put('minimap', { el, want: o.at ?? 'top-right', update: (dt) => {
+    return this.put('minimap', { el, want: o.at ?? 'top-right', tags: list.map((b) => b.tag), update: (dt) => {
       if ((wait -= dt) > 0) return; wait = 0.032
       const u = this.u, dpr = Math.min(2, devicePixelRatio || 1), n = Math.round(size * u * dpr); if (c.width !== n) c.width = c.height = n
       const p = this.player ?? g.player, me = p?.entity, rig = g.render.rigs[p?.view ?? 0] ?? g.render.rigs[0], cx = me ? me._ob.position.x : rig.three.position.x, cz = me ? me._ob.position.z : rig.three.position.z, dir = rig.three.getWorldDirection(_v), yaw = o.north ? 0 : Math.atan2(dir.x, dir.z) + Math.PI, k = n / 2 / range, co = Math.cos(yaw), si = Math.sin(yaw), R = n / 2
@@ -626,8 +693,10 @@ export class Hud {
         let sx = ((px - cx) * co - (pz - cz) * si) * k, sy = ((px - cx) * si + (pz - cz) * co) * k; const rim = R - 7 * dpr * u, far = o.shape === 'square' ? Math.max(Math.abs(sx), Math.abs(sy)) : Math.hypot(sx, sy); if (far > rim) { if (!b.edge) { if (far > R + 6) return } else { sx *= rim / far; sy *= rim / far } }
         const s = (b.icon ? 8 : 3.6) * b.size * dpr * u; if (b.icon) { const q = pathOf(b.icon), z = s * 2 / q.w; x.save(); x.translate(sx - s, sy - s); x.scale(z, z); x.lineWidth = 3 * dpr / z; x.strokeStyle = 'rgba(0,0,0,.7)'; x.lineJoin = 'round'; x.stroke(q.p); x.fillStyle = b.color; x.fill(q.p); x.restore() } else { x.beginPath(); x.arc(sx, sy, s, 0, 6.29); x.fillStyle = b.color; x.fill(); x.lineWidth = 1.4 * dpr; x.strokeStyle = 'rgba(0,0,0,.6)'; x.stroke() }
       }
-      for (const b of list) for (const e of g.all(b.tag)) if (e !== me && e._ob.visible) blip(e._ob.position.x, e._ob.position.z, b)
-      for (const m of this.marks) if (m.alive) { const q = m.to instanceof Entity ? m.to._ob.position : m.to; blip(q.x, q.z, { tag: '', size: 1, edge: true, color: solid(ui, m.o.color), icon: m.o.icon }) }
+      // The way there, as the arrows on the ground show it.
+      const guide = p && g.guide.of(p), way = guide?.way(p) ?? []; if (way.length > 1) { x.beginPath(); way.forEach((q, i) => { const sx = ((q.x - cx) * co - (q.z - cz) * si) * k, sy = ((q.x - cx) * si + (q.z - cz) * co) * k; if (i) x.lineTo(sx, sy); else x.moveTo(sx, sy) }); x.lineJoin = x.lineCap = 'round'; for (const [w, c] of [[6, 'rgba(0,0,0,.6)'], [3.2, solid(ui, guide!.o.color)]] as const) { x.lineWidth = w * dpr * u; x.strokeStyle = c; x.stroke() } }
+      for (const b of list) for (const e of g.all(b.tag)) if (e !== me && e._ob.visible) { const q = seenAt(e); blip(q.x, q.z, b) }
+      for (const m of this.marks) if (m.alive && m.to) blip(m.at.x, m.at.z, { tag: '', size: 1, edge: true, color: solid(ui, m.o.color), icon: m.o.icon })
       for (const q of g.players) if (q !== p && q.entity?.alive) blip(q.entity._ob.position.x, q.entity._ob.position.z, { tag: '', size: 1.25, edge: false, color: q.color })
       const face = me ? me.yaw : Math.atan2(dir.x, dir.z), a = -face + yaw + Math.PI, s = 6.4 * dpr * u; x.save(); x.translate(0, 0); x.rotate(a); x.beginPath(); x.moveTo(0, -s * 1.15); x.lineTo(s * 0.8, s * 0.85); x.lineTo(0, s * 0.42); x.lineTo(-s * 0.8, s * 0.85); x.closePath(); x.fillStyle = this.player ? this.player.color : '#fff'; x.fill(); x.lineWidth = 1.6 * dpr; x.strokeStyle = 'rgba(0,0,0,.75)'; x.stroke(); x.restore()
     } })
@@ -661,12 +730,14 @@ export class Hud {
     // Seen at eye level a sign is a guest in the picture: one is large, and it makes itself small in the middle and near what it shows. In first person it also keeps off the hands.
     const { walls, titles } = this, mode = g.render.rigs[this.view].mode, eyes = mode === 'first', level = eyes || mode === 'third', mine = (this.player ?? g.player)?.entity as any, busy = eyes && mine?._fp?.on && (mine.gun || g.torches?.has(mine)), foot = this.H * (busy ? 0.6 : 1); let lead: Mark | undefined, best = Infinity
     if (level) for (const m of this.marks) { const d = (m.d ?? 1e6) * (m.o.edge && !m.o.label ? 0.3 : 1); if (m.shown && d < best) { best = d; lead = m } }
+    for (const m of this.marks) if (m.alive) this.find(m)
     for (let i = this.marks.length - 1; i >= 0; i--) {
       const m = this.marks[i], e = m.to instanceof Entity ? m.to : null; if (!m.alive || (e && !e.alive)) { m.el.remove(); this.marks.splice(i, 1); continue }
-      const q = e ? e._ob.position : m.to as Vector3, p = this.project(q.x, q.y + m.h, q.z), pad = 46 * u, me = (this.player ?? g.player)?.entity, d = me ? Math.hypot(q.x - me._ob.position.x, q.z - me._ob.position.z) : Math.hypot(q.x - eye.x, q.z - eye.z); let { x, y } = p, out = p.w < 0 || x < pad || x > this.W - pad || y < pad || y > Math.min(foot, this.H - pad)
+      if (!m.to) { m.out = false; m.d = undefined; if (m.shown) { m.shown = false; m.el.style.visibility = 'hidden' } continue }
+      const q = m.at, p = this.project(q.x, q.y + m.h, q.z), pad = 46 * u, me = (this.player ?? g.player)?.entity, d = me ? Math.hypot(q.x - me._ob.position.x, q.z - me._ob.position.z) : Math.hypot(q.x - eye.x, q.z - eye.z); let { x, y } = p, out = p.w < 0 || x < pad || x > this.W - pad || y < pad || y > Math.min(foot, this.H - pad)
       let see = !(out && m.o.edge === false) && !(m.o.near && d < m.o.near)
       // Signs for the same place are one sign: the newest.
-      if (see) for (let j = this.marks.length - 1; j > i; j--) { const n = this.marks[j]; if (!n.shown) continue; const z = n.to instanceof Entity ? n.to._ob.position : n.to as Vector3; if (n.to === m.to || (z.x - q.x) ** 2 + (z.y - q.y) ** 2 + (z.z - q.z) ** 2 < 2) { see = false; break } }
+      if (see) for (let j = this.marks.length - 1; j > i; j--) { const n = this.marks[j]; if (n.shown && (n.to === m.to || n.at.distanceToSquared(q) < 2)) { see = false; break } }
       // Only the nearest wait at the edge: more of them point nowhere.
       m.out = out && see; m.d = d; if (m.out) { let nearer = 0; for (const n of this.marks) if (n !== m && n.out && (n.d! < d || n.d === d && n.edge)) nearer++; if (nearer >= (this.ui.phone ? 2 : 4)) see = false }
       if (this.hushed && SIGNS.has(m.o)) see = false
@@ -690,7 +761,7 @@ export class Hud {
     }
     // Where everybody stands: a name does not lie on somebody else.
     const bodies = this.bodies; let bn = 0; for (const [, l] of this.lives) if (l.o.name) { bn = -1; break } if (bn < 0 || this.marks.some((m) => m.o.label && m.to instanceof Entity)) {
-      bn = 0; const put = (e: Entity) => { for (let i = 0; i < bn; i++) if (bodies[i].e === e) return; const q = e._ob.position, tall = tallness(e), a = this.project(q.x, q.y + tall, q.z), y = a.y, x = a.x; if (a.w < 0) return; const b = this.project(q.x, q.y, q.z).y, half = Math.max(6 * u, (b - y) * 0.3), s = bodies[bn] ??= { e, l: 0, t: 0, r: 0, b: 0 }; s.e = e; s.l = x - half; s.r = x + half; s.t = y; s.b = b; bn++ }
+      bn = 0; const put = (e: Entity) => { for (let i = 0; i < bn; i++) if (bodies[i].e === e) return; const q = seenAt(e), tall = tallness(e), a = this.project(q.x, q.y + tall, q.z), y = a.y, x = a.x; if (a.w < 0) return; const b = this.project(q.x, q.y, q.z).y, half = Math.max(6 * u, (b - y) * 0.3), s = bodies[bn] ??= { e, l: 0, t: 0, r: 0, b: 0 }; s.e = e; s.l = x - half; s.r = x + half; s.t = y; s.b = b; bn++ }
       for (const p of g.players) if (p.entity?.alive) put(p.entity); for (const e of this.lives.keys()) if (e.alive) put(e)
     } else bn = 0
     const covers = (own: Entity, x: number, t: number, b: number, half: number) => { for (let i = 0; i < bn; i++) { const s = bodies[i]; if (s.e !== own && s.l < x + half && s.r > x - half && s.t < b && s.b > t) return true } return false }
@@ -698,7 +769,7 @@ export class Hud {
     for (const [e, l] of this.lives) {
       if (!e.alive && l.show <= 0 || !e._ob.parent && l.now <= 0.01) { this.lives.delete(e); if (l.o.name) l.el.remove(); else { l.el.style.visibility = 'hidden'; l.on = false; this.spare.push(l) } continue }
       const k = e.maxHp > 0 ? clamp(e.hp / e.maxHp) : 0; if (k !== l.was) { if (k < l.was) l.hold = 0.35; l.was = k; l.show = e.alive ? 3.5 : 0.7 } l.show -= dt
-      const q = e._ob.position, p = this.project(q.x, q.y + l.h, q.z), dist = Math.hypot(q.x - eye.x, q.y - eye.y, q.z - eye.z), y = p.y - 8 * u, see = (l.show > 0 || !!l.o.always) && p.w > 0 && dist < 60 && p.x > -60 && p.x < this.W + 60 && p.y > -30 && p.y < this.H + 30 && !this.chiefly(e) && !walls.some((b) => p.x > b.l - 22 * u && p.x < b.r + 22 * u && y > b.t - 6 * u && y < b.b + 6 * u); if (see !== l.on) l.el.style.visibility = (l.on = see) ? '' : 'hidden'; if (!see) continue
+      const q = seenAt(e), p = this.project(q.x, q.y + l.h, q.z), dist = Math.hypot(q.x - eye.x, q.y - eye.y, q.z - eye.z), y = p.y - 8 * u, see = (l.show > 0 || !!l.o.always) && p.w > 0 && dist < 60 && p.x > -60 && p.x < this.W + 60 && p.y > -30 && p.y < this.H + 30 && !this.chiefly(e) && !walls.some((b) => p.x > b.l - 22 * u && p.x < b.r + 22 * u && y > b.t - 6 * u && y < b.b + 6 * u); if (see !== l.on) l.el.style.visibility = (l.on = see) ? '' : 'hidden'; if (!see) continue
       l.now = damp(l.now, k, 20, dt); if (l.hold > 0) l.hold -= dt; else l.late = Math.max(l.now, l.late - dt * 1.3); if (l.late < l.now) l.late = l.now
       const a = `translateX(${((l.now - 1) * 100).toFixed(0)}%)`, b = `translateX(${((l.late - 1) * 100).toFixed(0)}%)`; if (a !== l.a) l.bar.style.transform = l.a = a; if (b !== l.b) l.trail.style.transform = l.b = b
       l.el.style.transform = `translate3d(${p.x.toFixed(1)}px,${y.toFixed(1)}px,0) scale(${clamp(zoom / dist / 60 / u, 0.55, 1.15).toFixed(2)})`
@@ -766,10 +837,15 @@ export class Hud {
     if (room < most && room > 200 * u) { const beside = fit(room + faded); if (beside.reach <= best.reach + 4) best = beside; else fit(most) }
     s.style.transform = `translate(${(best.x - (right ? faded : 0) - area.l).toFixed(0)}px,${(best.y - area.t).toFixed(0)}px)`; return { l: best.x, t: best.y, r: best.x + best.w, b: best.y + best.h }
   }
-  /** @internal */ dispose() { this.g.root.classList.remove('ui-boarded'); this.watch.disconnect(); for (const a of this.el.getAnimations?.({ subtree: true }) ?? []) a.cancel() /* one that never began would hold the whole round */; for (const who of [this, this.world, this.toasts, ...this.words]) this.ui.room.hold(who, 0); this.el.remove(); this.items.clear(); this.marks = []; this.lives.clear(); this.pops = []; this.timed = []; this.lessons = []; this.line = []; this.on = []; this.lettering = undefined }
+  /** @internal */ dispose() { this.g.root.classList.remove('ui-boarded'); this.watch.disconnect(); for (const a of this.el.getAnimations?.({ subtree: true }) ?? []) a.cancel() /* one that never began would hold the whole round */; for (const who of [this, this.world, this.toasts, ...this.words]) this.ui.room.hold(who, 0); this.el.remove(); this.items.clear(); this.marks = []; this.signs = []; this.task = undefined; this.lives.clear(); this.pops = []; this.timed = []; this.lessons = []; this.line = []; this.on = []; this.lettering = undefined }
 }
+/** Where something is seen, also what rides or is carried. */
+const _seen = new Vector3(); export const seenAt = (e: Entity): Vector3 => e.parent ? e._ob.getWorldPosition(_seen) : e._ob.position
+/** What somebody has learnt once and for all: names, kept on this device. */
+export const knows = (g: Game, name: string): boolean => (g.save.$taught as string[] | undefined)?.includes(name) ?? false
+export const learn = (g: Game, name: string) => { if (!knows(g, name)) g.save.$taught = [...g.save.$taught ?? [], name] }
 /** How tall something is, from its model. */
-function tallness(e: Entity): number { const own = (e as any).tall ?? (e as any).height; if (typeof own === 'number' && own > 0) return own; const size = e.g.assets.meta('model', e.name)?.size; if (size) return size[1] * e.scale.y; const b = _box.setFromObject(e._ob); return Number.isFinite(b.max.y) ? Math.max(0.3, b.max.y - e._ob.position.y) : 1.6 * e.scale.y }
+export function tallness(e: Entity): number { const own = (e as any).tall ?? (e as any).height; if (typeof own === 'number' && own > 0) return own; const size = e.g.assets.meta('model', e.name)?.size; if (size) return size[1] * e.scale.y; const b = _box.setFromObject(e._ob); return Number.isFinite(b.max.y) ? Math.max(0.3, b.max.y - e._ob.position.y) : 1.6 * e.scale.y }
 /** Dark or white, whichever is read better on a colour the game chose. */
 const inkOn = (c: string | undefined, ui: Ui) => !c || !/^#([\da-f]{3}){1,2}$/i.test(c) ? 'var(--g-accent-ink)' : contrast('#ffffff', c) >= 2.6 ? '#fff' : '#20242c'
 const solid = (ui: Ui, c?: string) => !c || c.startsWith('var') ? ui.current.accent : c
