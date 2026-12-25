@@ -1,6 +1,6 @@
 // For tests of limbs and springs: people of the library and their recorded moves as plain arrays, a walker who obeys the numbers of
 // drive.ts on whatever ground a test makes up, and what an animator would see of him, in numbers. No page and no browser: seconds.
-//   const k = await kit(), film = k.walk({ who: 'goblin', ground: k.stairs(0.17, 0.3) }, 'stop 0.3, run 1, left+walk 0.5, stop 0.6', { fps: 144 })
+//   const f = await film('stop 0.3, run 1, left+walk 0.5, stop 0.6', { who: 'goblin', world: stairs(0.17, 0.3), fps: 144 }), { slip, under } = judge(f)
 import fs from 'node:fs'
 import path from 'node:path'
 import { build } from 'esbuild'
@@ -118,16 +118,16 @@ class Walker {
     if (this.going) { const half = this.phase * 2 | 0; this.phase += stepsAt(this.v, this.leg) / 2 * dt; if ((this.phase * 2 | 0) !== half) this.steps++; this.phase %= 1 } this.asked = want; this.tell()
   }
   tell() {
-    const q = this.cues.next(this, false), f = this.floor, move = { of: 'go', say: '', like: this.air ? 'jump' : 'walk', look: this.look ?? {} }; if (this.g.clock.tick > 1) q.still = false
+    const q = this.cues.next(this, false), f = this.floor, move = { of: 'go', say: '', like: this.air ? 'jump' : 'walk', look: this.look ?? {} }
     q.on = this.path ? 'hold' : this.air ? 'air' : 'ground'; q.going = this.going; q.phase = this.phase; q.steps = this.steps; q.asked = this.asked ?? 0; this.M.copy(q.floor.out, { x: f.n[0], y: f.n[1], z: f.n[2] }); q.floor.host = f.host; this.M.show(q.body, this.air ? 'jump' : 'go', move, 0, Infinity, 0); for (const k in q.holds) q.holds[k] = this.holds[k] ?? null
   }
 }
 /** The share of the round at which each foot comes down in a clip, and what speed keeps it still: the ball within 3.5 cm of its lowest and going back. */
 const steps = new Map()
 function marks(c, b) {
-  if (steps.has(c)) return steps.get(c); const G = new Float32Array(N * 4), P = new Float32Array(N * 3), pose = { q: new Float32Array(N * 4), hip: [0, 0, 0] }, F = c.frames - 1, r = []
+  const key = `${b.name}/${c.name}`; if (steps.has(key)) return steps.get(key); const G = new Float32Array(N * 4), P = new Float32Array(N * 3), pose = { q: new Float32Array(N * 4), hip: [0, 0, 0] }, F = c.frames - 1, r = []
   for (const s of 'lr') { const y = [], z = []; for (let f = 0; f < F; f++) { mix(c, f / 60, 1, pose, true, b.rest.P[1]); stand(b, pose, G, P); y.push(P[I['ball_' + s] * 3 + 1]); z.push(P[I['ball_' + s] * 3 + 2]) } const lo = Math.min(...y), up = lo + 0.04 * b.rest.P[1], is = y.map((h, i) => h < up && z[(i + 1) % F] < z[(i + F - 1) % F]); let best = [0, 0]; for (let a = 0; a < F; a++) if (is[a] && !is[(a + F - 1) % F]) { let k = 0; while (k < F && is[(a + k) % F]) k++; if (k > best[1]) best = [a, k] } const [a, k] = best; r.push([a / F, (z[a] - z[(a + k - 1) % F]) / Math.max(1, k - 1) * 60]) }
-  if (c.name === 'sprint') { r[0] = [0.115, 8.7]; r[1] = [0.615, 8.7] } const m = { on: r[0][0], half: ((r[1][0] - r[0][0]) % 1 + 1) % 1, round: (r[0][1] + r[1][1]) / 2 * c.dur }; steps.set(c, m); return m
+  if (c.name === 'sprint') { r[0] = [0.115, 8.7]; r[1] = [0.615, 8.7] } const m = { on: r[0][0], half: ((r[1][0] - r[0][0]) % 1 + 1) % 1, round: (r[0][1] + r[1][1]) / 2 * c.dur }; steps.set(key, m); return m
 }
 /** Rows of a toy's gaits: speed, clip, share of the round that a foot is down. */
 const TOYS = [{ at: 0.9, legs: 'walk' }, { at: 4.5, legs: 'run' }]
@@ -156,6 +156,8 @@ class Figure {
     const yaw = w.was.yaw + (w.yaw - w.was.yaw) * alpha, at = w.ob; at.position.lerpVectors(w.was.pos, w.pos, alpha); at.position.y += lerp(w.was.lift, w.lift, alpha); at.quaternion.setFromAxisAngle({ x: 0, y: 1, z: 0 }, yaw); at.scale.setScalar(b.fit); at.updateMatrix(); pose.at.set(at.matrix.elements); return pose
   }
 }
+/** How deep a place is in the ground: the shortest way out, up or along. */
+const within = (world, x, y, z) => { const up = world.at(x, z)[0] - y; if (up <= 0) return 0; for (const d of [0.005, 0.01, 0.015, 0.02, 0.03, 0.05, 0.08]) if (d < up && (world.at(x, z + d)[0] <= y || world.at(x, z - d)[0] <= y)) return d; return up }
 /**
  * Plays a script and gives back every picture: { t, v, at, yaw, on, held, P (joints in the world), src (as the pose had them), feet: [place on the
  * ground's own space x z, height over it] }. hands(t, walker) may set holds; each(frame, stage) looks at whatever else a test wants. path: { clip, go(t), at(t) }
@@ -168,9 +170,9 @@ export async function film(text, { who = 'adventurer_f', world = level(), fps = 
   const shoot = (alpha, sec, t) => {
     world.host?.draw(alpha); for (const h of things) h.draw(alpha); const p = F.frame(w, alpha, sec), e = p.at, place = (i) => { const [x, y, z] = p.P.subarray(i * 3, i * 3 + 3); return [e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[2] * x + e[6] * y + e[10] * z + e[14]] }, src = BONES.map((_, i) => place(i)), now = w.cues.now
     habit?.(stage, sec, t); S?.apply(p, now, sec, care); if (limbs) L.solve(p, now, sec, care, alpha); const P = BONES.map((_, i) => place(i)), h = world.host
-    const belt = h?.data.belt, over = (v) => { const q = h ? new M.THREE.Vector3(...v).sub(h._ob.position).applyQuaternion(h._ob.quaternion.clone().invert()) : { x: v[0], y: v[1], z: v[2] }; return [q.x - (belt?.x ?? 0) * t, q.z - (belt?.z ?? 0) * t, q.y - world.at(q.x, q.z)[0]] }, heels = [I.foot_l, I.foot_r].map((i) => { const g = turned([...p.G.subarray(i * 4, i * 4 + 4)], [0, -b.rest.P[i * 3 + 1], -0.36 * Math.hypot(b.off[i * 3 + 3], b.off[i * 3 + 5])]).map((v, j) => v + p.P[i * 3 + j]); return over([e[0] * g[0] + e[4] * g[1] + e[8] * g[2] + e[12], e[1] * g[0] + e[5] * g[1] + e[9] * g[2] + e[13], e[2] * g[0] + e[6] * g[1] + e[10] * g[2] + e[14]]) })
+    const belt = h?.data.belt, over = (v, sole = 0) => { const q = h ? new M.THREE.Vector3(...v).sub(h._ob.position).applyQuaternion(h._ob.quaternion.clone().invert()) : { x: v[0], y: v[1], z: v[2] }; return [q.x - (belt?.x ?? 0) * t, q.z - (belt?.z ?? 0) * t, q.y - world.at(q.x, q.z)[0], within(world, q.x, q.y - sole, q.z)] }, heels = [I.foot_l, I.foot_r].map((i) => { const g = turned([...p.G.subarray(i * 4, i * 4 + 4)], [0, -b.rest.P[i * 3 + 1], -0.36 * Math.hypot(b.off[i * 3 + 3], b.off[i * 3 + 5])]).map((v, j) => v + p.P[i * 3 + j]); return over([e[0] * g[0] + e[4] * g[1] + e[8] * g[2] + e[12], e[1] * g[0] + e[5] * g[1] + e[9] * g[2] + e[13], e[2] * g[0] + e[6] * g[1] + e[10] * g[2] + e[14]]) })
     const tip = (i, v) => { const [x, y, z] = turned([...p.G.subarray(i * 4, i * 4 + 4)], v).map((q, j) => q + p.P[i * 3 + j]); return [e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[2] * x + e[6] * y + e[10] * z + e[14]] }, long = b.rest.P[1] * 0.18
-    const f = { fingers: [[I.hand_l, 1], [I.hand_r, -1]].map(([i, q]) => [tip(i, [q * long, 0, 0]), tip(i, [q * long * 0.5, -long * 0.3, 0])]), t, v: w.v, phase: now.phase, on: now.on === 'ground', going: now.going, at: [e[12], e[13], e[14]], yaw: w.yaw, held: { ...Object.fromEntries(Object.entries(L.all).map(([k, l]) => [k, l.held])) }, P, src, feet: [I.ball_l, I.ball_r].map((i) => over(P[i])), heels, seen: { ...L.seen }, G: Float32Array.from(p.G) }; each?.(f, stage); out.push(f)
+    const f = { fingers: [[I.hand_l, 1], [I.hand_r, -1]].map(([i, q]) => [tip(i, [q * long, 0, 0]), tip(i, [q * long * 0.5, -long * 0.3, 0])]), t, v: w.v, phase: now.phase, on: now.on === 'ground', going: now.going, at: [e[12], e[13], e[14]], yaw: w.yaw, held: { ...Object.fromEntries(Object.entries(L.all).map(([k, l]) => [k, l.held])) }, P, src, feet: [I.ball_l, I.ball_r].map((i) => over(P[i], b.rest.P[I.ball_l * 3 + 1] * b.fit)), heels, seen: { ...L.seen }, G: Float32Array.from(p.G) }; each?.(f, stage); out.push(f)
   }
   let acc = 0, t = 0; shoot(1, 1 / fps, 0); for (const part of parse(text)) { let left = Math.round(part.seconds * 60), first = true; if (!left) { w.way = part.way ?? w.way; continue } while (left > 0) { acc += 1 / fps; while (acc >= dt - 1e-9 && left > 0) { hands?.(t, w, stage); for (const h of things) h.step(t + dt); w.step(first ? part : { ...part, jump: false }); first = false; acc -= dt; t += dt; left-- } acc = Math.max(0, acc); shoot(acc / dt, 1 / fps, t + acc) } }
   return { frames: out, fps, body: b, rays, stage }
@@ -183,7 +185,7 @@ export function hand({ figure, limbs }, right) {
 /** What an animator would see, in metres, seconds, radians: see seen() in motion-kit.mjs. A foot is down while its ball is within 1.5 cm of how it stands. off: how far its ball goes from its place while the limbs say that they hold it and it is on the ground, not in the air over a heel that is down. */
 export function judge({ frames, fps, body: b }) {
   const k = b.fit, sole = b.rest.P[I.ball_l * 3 + 1] * k, slips = [], jumps = [], knees = [], accel = []; let under = 0, off = 0
-  for (const s of [0, 1]) { let from = null, slid = 0, when = 0, held = null; for (const f of [...frames, null]) { const p = f?.feet[s], is = f?.on && p[2] < sole + 0.015 * k; if (f?.on) under = Math.max(under, sole - p[2], -f.heels[s][2]); if (is) { from ??= p; when ||= f.t; const d = Math.hypot(p[0] - from[0], p[1] - from[1]); if (d > slid) { slid = d } } else if (from) { slips.push({ slid, at: when, foot: 'LR'[s] }); from = null; slid = 0; when = 0 } if (f?.held[s ? 'footR' : 'footL'] && p[2] < sole + 0.005 * k) { held ??= p; off = Math.max(off, Math.hypot(p[0] - held[0], p[1] - held[1])) } else held = null } }
+  for (const s of [0, 1]) { let from = null, slid = 0, when = 0, held = null; for (const f of [...frames, null]) { const p = f?.feet[s], is = f?.on && p[2] < sole + 0.015 * k; if (f?.on) under = Math.max(under, p[3], f.heels[s][3]); if (is) { from ??= p; when ||= f.t; const d = Math.hypot(p[0] - from[0], p[1] - from[1]); if (d > slid) { slid = d } } else if (from) { slips.push({ slid, at: when, foot: 'LR'[s] }); from = null; slid = 0; when = 0 } if (f?.held[s ? 'footR' : 'footL'] && p[2] < sole + 0.005 * k) { held ??= p; off = Math.max(off, Math.hypot(p[0] - held[0], p[1] - held[1])) } else held = null } }
   for (let i = 2; i < frames.length; i++) { const A = frames[i].P, B0 = frames[i - 1].P, C = frames[i - 2].P; for (let j = 0; j < N; j++) { accel.push([Math.hypot(...[0, 1, 2].map((q) => A[j][q] - 2 * B0[j][q] + C[j][q])) * fps * fps, j, frames[i].t]); } for (const j of [I.foot_l, I.foot_r, I.hand_l, I.hand_r]) jumps.push(Math.hypot(...[0, 1, 2].map((q) => (A[j][q] - A[0][q]) - (B0[j][q] - B0[0][q]))) * fps) }
   for (const f of frames) for (const h of [I.thigh_l, I.thigh_r]) { const v = (a, c) => f.P[a].map((x, q) => x - f.P[c][q]), a = v(h, h + 1), c = v(h + 2, h + 1); knees.push(Math.acos(clamp(a.reduce((s, x, q) => s + x * c[q], 0) / Math.hypot(...a) / Math.hypot(...c), -1, 1)) * 57.3) }
   const share = (l, x) => { const s = [...l].sort((a, c) => a - c); return s[Math.min(s.length - 1, Math.floor(s.length * x))] ?? 0 }, hips = frames.filter((f) => f.on).map((f) => f.P[0][1] - f.at[1]); accel.sort((a, c) => c[0] - a[0])
