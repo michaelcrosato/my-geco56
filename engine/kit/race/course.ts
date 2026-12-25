@@ -157,9 +157,9 @@ export class Course implements Way {
   }
   /** Between two gates there is room for many lanes side by side. */ readonly lanes = 2.4; /** Shows the lamps of the countdown. */ lights?: (n: number, color?: string) => void; signal(n: number, color?: string) { this.lights?.(n, color) }
   level() { return -1e9 } behind() { return false } covered() { return false } footing(t: number) { return t } cutAt(): TrackSpot { return this.at(0) }
-  /** Starting place number i, from 0 at the front: two by two behind the first gate. */
+  /** Starting place number i, from 0 at the front: two by two behind the first gate, and in the air with room to spread out. */
   grid(i: number): { pos: Vector3; yaw: number; t: number } {
-    const q = this.gates[0], room = Math.max(3, this.long * 2.6 + 1), back = 3 + this.long * 1.6 + Math.floor(i / 2) * room + (i % 2) * room / 2, side = (i % 2 ? 1 : -1) * Math.min(q.width / 2 - this.size - 0.4, this.size * 2 + 1.2), pos = q.pos.clone().addScaledVector(q.dir, -back).addScaledVector(q.right, side)
+    const q = this.gates[0], room = this.ground === 'air' ? this.long * 5 + 4 : Math.max(3, this.long * 2.6 + 1), back = 3 + this.long * 1.6 + Math.floor(i / 2) * room + (i % 2) * room / 2, side = (i % 2 ? 1 : -1) * Math.min(q.width / 2 - this.size - 0.4, this.size * 2 + 1.2), pos = q.pos.clone().addScaledVector(q.dir, -back).addScaledVector(q.right, side)
     if (this.ground === 'ground') pos.y = this.g.groundAt(pos.x, pos.z); return { pos, yaw: q.yaw, t: this.closed ? 1 - back / this.length : Math.max(0, q.t - back / this.length) }
   }
   /** The way round as [x, z] pairs, for maps. */

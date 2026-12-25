@@ -40,7 +40,7 @@ export class Foot {
   }
   _idle(dt: number) { this.stuck = !this.held && this.spinning <= 0 && this.speed < 0.6 && this.controls.gas > 0.3 ? this.stuck + dt : 0; return this.stuck }
 }
-const UP = new Vector3(0, 1, 0), _d = new Vector3(), _w = wish()
+const UP = new Vector3(0, 1, 0), _d = new Vector3(), _f = new Vector3(), _w = wish(), /** Seconds that takes. */ LAG = 0.22
 
 /** What a race may be run with. Everything else is told what to do instead. */
 export function craftOf(e: Entity, where: string): Vehicle {
@@ -50,11 +50,13 @@ export function craftOf(e: Entity, where: string): Vehicle {
 /** Who that is, as an entity: what sounds, sparks and cameras go by. */
 export const whoOf = (v: Vehicle): Entity => (v as unknown) instanceof Foot ? (v as unknown as Foot).who : v
 
+/** What flies goes on for a moment the way it went, wherever its nose points by now: the way to a place from where that will have carried it. */
+export const wayTo = (v: Vehicle, to: Vector3, out: Vector3) => { const f = _f.copy(v.forward), along = v.vel.dot(f); return out.copy(to).sub(v.center).addScaledVector(v.vel, -LAG).addScaledVector(f, along * LAG) }
 /** A computer driver has made up its mind where to go: whatever does not drive like a car is told in its own way. gas below 0 brakes. */
 export function follow(v: Vehicle, to: Vector3, gas: number) {
   const x = v as unknown; if (x instanceof Actor) { x.drive(x._press(to, gas)); return }
   if (x instanceof Foot) { _d.copy(to).sub(x.pos).setY(0); const d = _d.length(); if (d > 0.05) _d.multiplyScalar(clamp(gas) / d); x.controls.gas = clamp(gas); x.who.move({ x: _d.x, z: _d.z }, true); return }
-  if (v.flies) { _w.dir.copy(to).sub(v.center).normalize(); steerClear(v, _w.dir); _w.gas = clamp(gas); v.steerBy = 'look'; obey(v, _w) }
+  if (v.flies) { wayTo(v, to, _w.dir).normalize(); steerClear(v, _w.dir); _w.gas = clamp(gas); v.steerBy = 'look'; obey(v, _w) }
 }
 /** The same for a person whose buttons are pressed: undefined for what is driven with wheel and pedals. */
 export function press(v: Vehicle, to: Vector3, gas: number): InputSetOptions | undefined {

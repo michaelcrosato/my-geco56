@@ -6,7 +6,7 @@ import { Vector3 } from 'three'
 import { clamp, lerp, Rng, smooth } from '../../core/math'
 import type { Player } from '../../input/input'
 import type { Vehicle } from '../vehicle'
-import { free, press } from './craft'
+import { free, press, wayTo } from './craft'
 import { Driver, type Scene } from './driver'
 import type { Race, Racer } from './race'
 
@@ -29,6 +29,7 @@ export interface RaceReport {
 interface Hands { steer: number; gas: boolean; brake: boolean; drift: boolean; boost: boolean; /** For what has no wheel: where to go, and how hard. */ to: Vector3; go: number }
 const HUMAN = { late: 0.02, lag: 0.14, lagPow: 1.2, often: 0.34, oftenPow: 1.5, long: 0.6 }
 type Lapse = 'wide' | 'lift' | 'away' | 'brake'
+const _way = new Vector3()
 
 export class Pilot {
   readonly driver: Driver; readonly racer?: Racer; readonly skill: number
@@ -59,7 +60,7 @@ export class Pilot {
     this.late.push(now); const wait = Math.round((HUMAN.late + HUMAN.lag * clumsy ** HUMAN.lagPow) / dt); while (this.late.length > wait + 1) this.late.shift(); const h = this.late[0], hold: string[] = []
     for (const [k, on] of [['gas', h.gas], ['brake', h.brake], ['drift', h.drift], ['boost', h.boost]] as const) if (on && has.has(k)) hold.push(k)
     // On foot, in the air and in a craft of the game's own the hands do something else: they go for a place.
-    if (free(v)) { if (this.lapse === 'wide') h.to.x += this.by * 8, h.to.z += this.by * 8; if (v.flies && !press(v, h.to, 1)) { const from = v.center, speed = v.vel.length(); h.to.sub(from).setLength(h.go > 0.5 ? speed * 1.6 + 20 : speed * 0.8).add(from); /* near a place it would slow down */ v._buttons(h.to, false, skill, dt); return } const i = press(v, h.to, this.lapse === 'lift' ? 0 : h.go); if (i) player.input.set({ ...i, press: this.item(dt) }); return }
+    if (free(v)) { if (this.lapse === 'wide') h.to.x += this.by * 8, h.to.z += this.by * 8; if (v.flies && !press(v, h.to, 1)) { const speed = v.vel.length(); wayTo(v, h.to, _way).setLength(h.go > 0.5 ? speed * 1.6 + 20 : speed * 0.8); h.to.copy(v.center).add(_way); /* near a place it would slow down */ v._buttons(h.to, false, skill, dt); return } const i = press(v, h.to, this.lapse === 'lift' ? 0 : h.go); if (i) player.input.set({ ...i, press: this.item(dt) }); return }
     // The game bends the stick a little towards its middle: the hand knows that.
     player.input.set({ move: [Math.sign(h.steer) * Math.abs(h.steer) ** 0.8, has.has('gas') ? 0 : h.brake ? -1 : h.gas ? 1 : 0], hold, press: this.item(dt) })
   }
