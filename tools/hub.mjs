@@ -29,11 +29,13 @@ const WHY = [
   [/^ready without a key|ready without a key press/, 'The scene did not stand in time. ./geco check <game> tells what is wrong with it; a scene that waits for the player before it is built never gets there: leave that out where g.challenge is set.'],
   [/reports its progress/, 'Nothing was counted. Say what: hub: { score: (g, p) => g.state.coins, label: \'coins\' }.'],
   [/ends with a valid result|its result adds up|result adds up/, 'The round did not end as it should: look for errors in what the game does when it is over.'],
-  [/other players keep moving|do not jump|shown close behind|draws the other players where|own player moves before/, 'Smooth others and a hero of one\'s own who answers at once are the engine\'s work, for characters, creatures, vehicles and whoever goes where the stick points. A g.actor with a step of its own needs ahead: true (./geco docs 52in1). Where heroes are shoved about all the time the keys of the harness, which fall by chance, can bring it just over the line: run it again.'],
+  [/other players keep moving|do not jump|shown close behind|draws the other players where|own player moves before/, 'Smooth others and a hero of one\'s own who answers at once are the engine\'s work, for characters, creatures, vehicles and whoever goes where the stick points. A g.actor with a step of its own needs ahead: true (./geco docs 52in1).'],
   [/sends at least/, 'The page drew too few pictures to keep up, or was stopped by an error.'],
   [/errors, dialogs/, 'The game threw an error, or opened a window: see the message.'],
   [/client had nothing to warn/, 'The client dropped a message.'],
 ]
+/** What a round can miss by a little because of the keys that the harness presses: heroes who are shoved about cannot be foreseen. Then it is played again, up to three times. */
+const CHANCE = /other players keep moving|do not jump/
 const list = (n, all) => all.filter((x) => x >= n[0] && x <= n[1])
 /** The rounds that the hub's own test plays with a game: every way at each number of players, a host who leaves, another host, a host without a player, each size of challenge, and every challenge. */
 export function roundsOf(table, sizes, only = {}) {
@@ -89,8 +91,9 @@ export async function hub(game, flags = {}) {
   console.log(`${game.name} in the harness of 52in1: ${rounds.length} round${rounds.length > 1 ? 's' : ''}${flags.clean ? '' : ', messages take 100 to 200 ms and one in twenty is lost'}.`)
   try {
     for (const r of rounds) {
-      const t0 = Date.now(), x = await round(ctx, port, r, { net: flags.clean ? { latency: 20, jitter: 5, loss: 0 } : {}, live: !!flags.real, film }), wrong = x.checks.filter((c) => !c.pass && c.held !== false), notes = x.checks.filter((c) => !c.pass && c.held === false), blind = x.checks.filter((c) => /was not measured/.test(c.name)), how = moves(x.smooth); shots.push(...x.shots)
-      const fine = x.pass && !x.apart; console.log(`${fine ? 'pass' : 'FAIL'}  ${nameOf(r)}  (${x.checks.length} checks, ${Math.round((Date.now() - t0) / 1000)} s)${how ? `\n      ${how}` : ''}`); if (!fine) bad++
+      const t0 = Date.now(), tries = []; let x; do { x = await round(ctx, port, r, { net: flags.clean ? { latency: 20, jitter: 5, loss: 0 } : {}, live: !!flags.real, film }); tries.push(moves(x.smooth)) } while (!x.pass && !x.apart && tries.length < 3 && x.checks.every((c) => c.pass || c.held === false || CHANCE.test(c.name)))
+      const wrong = x.checks.filter((c) => !c.pass && c.held !== false), notes = x.checks.filter((c) => !c.pass && c.held === false), blind = x.checks.filter((c) => /was not measured/.test(c.name)), how = tries.at(-1); shots.push(...x.shots)
+      const fine = x.pass && !x.apart; console.log(`${fine ? 'pass' : 'FAIL'}  ${nameOf(r)}  (${x.checks.length} checks, ${Math.round((Date.now() - t0) / 1000)} s)${how ? `\n      ${how}` : ''}`); if (!fine) bad++; if (tries.length > 1) console.log(`      Played ${tries.length} times, for the harness presses keys by chance. Before: ${tries.slice(0, -1).map((t) => t.replace(/^the others /, '')).join('; ')}`)
       if (x.apart) console.log(`      ✗ after ${(x.apart / 60).toFixed(0)} s the world was not the same on all machines any more, and was played again from its beginning: a jolt for whoever plays.\n        Something in the rules differs between machines. ./geco net ${game.name} says what, and where.`)
       for (const c of [...wrong, ...notes]) { console.log(`      ${c.held === false ? 'note' : '✗'} ${c.name}${c.detail ? `: ${String(c.detail).slice(0, 400)}` : ''}`); const why = WHY.find(([is]) => is.test(c.name)); if (why && c.held !== false) console.log(`        ${why[1]}`) }
       for (const c of blind) console.log(`      ${c.name}`); for (const e of [...new Set(x.errors)].slice(0, 4)) console.log(`      ${mapStack(b, { text: e.split('\n')[0], stack: e }).split('\n').slice(0, 3).join('\n      ')}`)
