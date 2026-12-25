@@ -18,7 +18,7 @@ function feel(m: { ground?: Entity; normal: Vector3; grip: number }, e: Entity, 
   m.ground = on ? h!.entity : undefined; if (on) { m.normal.lerp(h!.normal, 0.35).normalize(); m.grip = gripAt(e.g, m.ground, e.pos); if (gap < 0 && e.body?.kind !== 'dynamic') e.pos.y = h!.y } return on
 }
 
-export interface WalkSetup { radius: number; height: number; /** Kilograms. */ mass: number; /** Metres above the ground, for those that fly. */ hover: number; ball: boolean; bounce?: number; step?: number }
+export interface WalkSetup { radius: number; height: number; /** Kilograms. */ mass: number; /** Metres above the ground, for those that fly. */ hover: number; /** Stays in the water. The others go over it. */ dives?: boolean; ball: boolean; bounce?: number; step?: number }
 interface Legs extends Entity { jumpHeight: number; jumps: number; player?: unknown }
 /** Turns wishes into speed: where to go, when to jump, how to dash. */
 export class Walker {
@@ -92,7 +92,7 @@ export class Walker {
   }
   private smooth = false; private stuck = false
   private fly(dt: number) {
-    const { e, o, mover: m } = this, v = e.vel, floor = e.g.terrainHeight?.(e.pos.x, e.pos.z) ?? e.g.physics.ground(e.pos.x, e.pos.z, e.pos.y + o.height, e)?.y, want = floor === undefined ? e.pos.y : floor + o.hover
-    v.y += (clamp((want - e.pos.y) * 5, -5, 5) - v.y) * (1 - Math.exp(-7 * dt)); m.free = dt; m.move(dt)
+    const { e, o, mover: m } = this, { g, pos: p, vel: v } = e, sea: number | undefined = o.dives ? undefined : (g as any).water?.height?.(p.x, p.z), floor = Math.max(g.terrainHeight?.(p.x, p.z) ?? g.physics.ground(p.x, p.z, p.y + o.height, e)?.y ?? -Infinity, sea ?? -Infinity), want = Number.isFinite(floor) ? floor + o.hover : p.y
+    v.y += (clamp((want - p.y) * 5, -5, 5) - v.y) * (1 - Math.exp(-7 * dt)); m.free = dt; m.move(dt)
   }
 }
