@@ -300,7 +300,7 @@ export class Game {
     if (this.entities.length === 3000) warn('There are 3000 entities.', 'Use g.scatter() for scenery, and e.remove() or life for bullets and debris.')
   }
   /** @internal Makes something; if that fails half-way, nothing of it stays behind. */
-  _make<T>(fn: () => T): T { const n = this.entities.length; try { return fn() } catch (e) { for (const x of this.entities.slice(n)) this._remove(x, true); throw e } }
+  _make<T>(fn: () => T): T { const n = this.entities.length; try { return fn() } catch (e) { for (const x of this.entities.slice(n)) try { this._remove(x, true) } catch { /* half made, so parts of it may be missing: what matters is why it was not made */ } throw e } }
   /** @internal */ _retag(e: Entity) {
     for (const [t, s] of this.byTag) if (!e.tags.has(t)) s.delete(e)
     for (const t of e.tags) { let s = this.byTag.get(t); if (!s) this.byTag.set(t, s = new Set()); s.add(e) }
