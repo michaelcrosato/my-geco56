@@ -17,8 +17,8 @@ const LOOKS = new RegExp(`^engine/(${[
 ].join('|')})`)
 /** In the motion system a file is either a look or a rule: whatever LOOKS does not name there is one, with every function in it. */
 const MOTION = /^engine\/char\/motion\//, isLook = (file) => MOTION.test(file) && LOOKS.test(file), isRule = (file) => MOTION.test(file) && !LOOKS.test(file)
-/** What only rules do: calls by name, and values of bodies and games that a look may read and never write. */
-const DOES = /^(emit|hurt|heal|die|push|play|stop|strike|stun|jumpUp|dash|move|jump|leap|jolt|step|tell|remove|revive|attach|addTag|removeTag|possess|after|every|tween|wait|setRot|face)$/
+/** What only rules do: calls by name (the dice of the game among them), and values of bodies and games that a look may read and never write. */
+const DOES = /^(emit|hurt|heal|die|push|play|stop|strike|stun|jumpUp|dash|move|jump|leap|jolt|step|tell|remove|revive|attach|addTag|removeTag|possess|after|every|tween|wait|setRot|face|range|int|chance|pick|shuffle)$/
 const BODIES = /^engine\/(game|core\/(entity|time)|physics\/physics|char\/(character|creature|creature-walk|hero|skills|controller|nerves|anim|motion\/(cue|halves)))[.]ts$/, OWNED = /^(pos|vel|quat|scale|wish|wallNormal|normal|carry)$/
 const CHANGES = /^(set|setX|setY|setZ|setScalar|copy|add|addScalar|addVectors|addScaledVector|sub|subVectors|multiply|multiplyScalar|divide|divideScalar|lerp|lerpVectors|normalize|negate|applyQuaternion|applyMatrix4|clampLength|fromArray|premultiply|slerp|slerpQuaternions|setFromAxisAngle|identity|invert|push|splice|pop|shift)$/
 /** Places that rules come to and that may look all the same, and why: a file with a function in it (and what it reads, if only that is harmless), or with * for all of it. */
@@ -54,7 +54,7 @@ const PICTURE_EVENTS = /^(view|device|controls|controller|resize|quality|pause|r
 function own(ts, n, file) {
   if (ts.isPropertyAccessExpression(n)) {
     const k = n.name.text, of = n.expression.getText(), up = n.parent
-    if (isRule(file) && /^(bones|pivot|matrices|seen|levels|extra|far|perch|_look)$/.test(k)) return 'drawn:' + k
+    if (isRule(file) && /^(bones|pivot|matrices|seen|levels|extra|far|perch|alpha|_look)$/.test(k)) return 'drawn:' + k
     if (/^(yaw|pitch|mode|forward|three|pos|target|right)$/.test(k) && /(\bcamera|\brig|\bcam|rigs\[[^\]]*\])\??$/.test(of) && !(ts.isBinaryExpression(up) && up.left === n && up.operatorToken.kind === ts.SyntaxKind.EqualsToken)) return 'camera.' + k
     if (k === 'quality' && /render$/.test(of)) return /^\.name === 'low' && !g\.net\?\.enabled/.test(n.getSourceFile().text.slice(n.getEnd(), n.getEnd() + 50)) ? undefined /* online all are alike */ : 'quality'
     if (/^(width|height)$/.test(k) && /render$/.test(of)) return 'render.' + k
@@ -66,6 +66,7 @@ function own(ts, n, file) {
     if (/^(position|quaternion)$/.test(k) && /(\b_ob|\bobject)$/.test(of)) return 'drawn:' + k
   }
   if (ts.isIdentifier(n) && /^(innerWidth|innerHeight|devicePixelRatio)$/.test(n.text) && !ts.isPropertyAccessExpression(n.parent)) return n.text
+  if (isRule(file) && ts.isIdentifier(n) && n.text === 'fxRng') return 'fxRng'
 }
 
 /** Everything found. edit may change the text of a file before it is read: a test shows with it that a fault would be seen. */
@@ -82,6 +83,7 @@ export async function scan(edit) {
     if (!isLook(file)) return; const theirs = (n) => ck.getSymbolAtLocation(n.name)?.declarations?.some((d) => BODIES.test(at(d))), where = (n) => { while (n && !ts.isFunctionLike(n)) n = n.parent; return n ? nameOf(n) || where(n.parent) : '' }
     const see = (n) => {
       if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression)) { const f = n.expression, of = f.expression; if (DOES.test(f.name.text) && theirs(f)) note(n, 'does:' + f.name.text, where(n), file); else if (CHANGES.test(f.name.text) && ts.isPropertyAccessExpression(of) && (OWNED.test(of.name.text) || of.name.text === 'actions') && theirs(of)) note(n, `writes:${of.name.text}`, where(n), file) }
+      if (ts.isPropertyAccessExpression(n) && n.name.text === 'rng' && theirs(n)) note(n, 'does:rng', where(n), file)
       let to = ts.isBinaryExpression(n) && n.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && n.operatorToken.kind <= ts.SyntaxKind.LastAssignment ? n.left : (ts.isPrefixUnaryExpression(n) || ts.isPostfixUnaryExpression(n)) && /^(\+\+|--)$/.test(ts.tokenToString(n.operator)) ? n.operand : undefined
       if (to && ts.isPropertyAccessExpression(to)) { if (/\bmodel[.]visible$/.test(to.getText())) note(n, 'writes:model.visible', where(n), file); if (ts.isPropertyAccessExpression(to.expression) && OWNED.test(to.expression.name.text)) to = to.expression; if (theirs(to) && !/^engine\/char\/anim[.]ts$/.test(at(ck.getSymbolAtLocation(to.name).declarations[0]))) note(n, 'writes:' + to.name.text, where(n), file) }
       ts.forEachChild(n, see)
@@ -126,7 +128,8 @@ export async function scan(edit) {
   return out
 }
 /** What is wrong with a place, and what to do about it. */
-export const said = ({ what }) => /^(does|writes):/.test(what) ? `a look ${what.replace(/^does:(.*)/, 'calls $1()').replace(':', ' ')}. Looks run in frames, on every machine at other moments: what moves somebody, or what a game can hear, belongs into a rule, and comes to the look by the cue`
+export const said = ({ what }) => /^does:(rng|range|int|chance|pick|shuffle)$/.test(what) ? `a look throws the dice of the game (${what.slice(5)}), and then they fall differently for the rules on every machine. A look has fxRng`
+  : /^(does|writes):/.test(what) ? `a look ${what.replace(/^does:(.*)/, 'calls $1()').replace(':', ' ')}. Looks run in frames, on every machine at other moments: what moves somebody, or what a game can hear, belongs into a rule, and comes to the look by the cue`
   : /^look:/.test(what) ? `a rule goes to the look (${what.slice(5)}). Rules know nothing of the picture: write into the cue what it needs, and keep what both need in a file of the rules` : `a rule reads ${what}. A rule has p.input.yaw, pitch and view, g.time, e.pos and e._true()`
 /** Those that nobody has looked at, and entries of the list that lead nowhere any more. */
 export function strange(found) {
