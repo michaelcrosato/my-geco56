@@ -1,5 +1,6 @@
 // From the scene to the picture, in one recording: shadows → everything solid, lit with what the last picture found out about things near each other → that found out anew → water, glass and effects → glow, light shafts, focus → grade.
 import { Color, DataTexture, Matrix4, RedFormat, RepeatWrapping, Scene, UnsignedByteType, Vector2, Vector3, type BufferGeometry, type Camera, type Light, type Mesh, type Object3D, type OrthographicCamera, type PerspectiveCamera, type RenderTarget, type Texture } from 'three'
+import { mark } from '../core/loading'
 import { glowing } from '../gpu/card'
 import { Drawer, Sight, writes } from '../gpu/draw'
 import { eyeValues, GLOBALS, type EyeValues } from '../gpu/globals'
@@ -292,8 +293,8 @@ export class Pipeline {
    */
   async warm(draw: () => void, scene: Scene, view: View, told?: (done: number) => void, most = 15000) {
     const { gpu } = this, until = performance.now() + most, within = (l: Promise<unknown>[], ms: number) => Promise.race([Promise.all(l), new Promise((r) => setTimeout(r, Math.max(0, ms)))])
-    this.rehearse(draw); const first = gpu.pending(); let done = 0; for (const p of first) void p.then(() => told?.(++done / first.length))
-    this.others(scene, view); await within(first, until - performance.now()); await within(gpu.pending(true), 350 /* what the browser has kept from the last visit is there in no time */)
+    this.rehearse(draw); const first = gpu.pending(); mark('rehearsed'); let done = 0; for (const p of first) void p.then(() => told?.(++done / first.length))
+    this.others(scene, view); await within(first, until - performance.now()); mark('first shaders'); await within(gpu.pending(true), 350 /* what the browser has kept from the last visit is there in no time */)
   }
   private behind: (() => void)[] | null = []
   /** @internal Asks for shaders that no first picture needs, behind those that it does need. */ later(ask: () => void) { if (this.behind && !this.gpu.patient) this.behind.push(ask); else ask() }
@@ -333,7 +334,7 @@ export class Pipeline {
   }
   /** Draws a scene of its own into a target: a portrait, a map from above, a picture for a far-off tree. No effects; the light is what the scene brings along and what is given here. */
   picture(scene: Object3D, cam: Camera, to: RenderTarget | Canvas, o: { clear?: [number, number, number, number] | null; keep?: boolean; layer?: number; level?: number; rect?: [number, number, number, number]; shines?: Shine[]; want?: (o: Object3D) => boolean } = {}) {
-    const { gpu, casting: C, sight } = this, on = (to as RenderTarget).isRenderTarget ? gpu.pictures.target(to as RenderTarget, o.layer, o.level) : to as Canvas, rect = o.rect ?? on.rect, [, , w, h] = rect ?? [0, 0, on.w, on.h], was = gpu.patient; gpu.patient = true; let lent = false; if (this.unseen) this.turnAll(scene, cam)
+    const { gpu, casting: C, sight } = this, on = (to as RenderTarget).isRenderTarget ? gpu.pictures.target(to as RenderTarget, o.layer, o.level) : to as Canvas, rect = o.rect ?? on.rect, [, , w, h] = rect ?? [0, 0, on.w, on.h], was = gpu.patient; gpu.patient = !this.rehearsing; let lent = false; if (this.unseen) this.turnAll(scene, cam)
     try {
       gpu.begin(); scene.updateMatrixWorld(); cam.updateMatrixWorld(); const D = this.drawer; D.gather(scene, false, cam); lookThrough(C, cam, w, h); C.casting.value = 0; C.air.value.w = 0; C.sunParts.value.set(0, -1, 0, 0); sight.from(C.viewProj.value); sight.mask = cam.layers.mask; sight.eye = cam; sight.at.copy(C.eye.value); sight.dir.copy(C.look.value)
       this.lights.take(D.lights as Light[]); const shines = [...o.shines ?? [], ...this.lights.own], cones = shines.some((s) => !!s.dir); if (cones && !gpu.turns.CONES) { gpu.turns.CONES = true; lent = true } this.lights.sort(shines, cam, w, h, Math.min(64, gpu.mostLamps), C); gpu.lamps(this.lights.list.subarray(0, Math.max(1, this.lights.n) * 24) as Float32Array<ArrayBuffer>, (C.lamps.value.y ? this.lights.grid : NONE) as Uint32Array<ArrayBuffer>)

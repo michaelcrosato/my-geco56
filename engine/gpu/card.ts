@@ -67,5 +67,5 @@ export async function reopen(seconds = 15): Promise<boolean> {
 /** Mistakes that only the card sees are reported like any other. The same one again and again is told once. */
 function listen(device: GPUDevice) {
   const told = new Set<string>()
-  device.onuncapturederror = (e) => { e.preventDefault?.(); const text = e.error.message; if (/is invalid due to a previous error|Error while parsing WGSL/.test(text)) return /* its cause is told already */; const key = text.replace(/\d+/g, '#').slice(0, 160); if (told.has(key) || told.size > 12) return; told.add(key); report(new Error(`The graphics card refused something: ${text.trim()}\n  Fix: it names the shader, picture or buffer it means. If that is one of yours, correct it; if not, it is a mistake of the engine.`)) }
+  device.onuncapturederror = (e) => { e.preventDefault?.(); const text = e.error.message; if (/is invalid due to a previous error|Error while parsing WGSL/.test(text) || cardGone(e.error)) return /* its cause is told already */; const key = text.replace(/\d+/g, '#').slice(0, 160); if (told.has(key) || told.size > 12) return; told.add(key); report(new Error(`The graphics card refused something: ${text.trim()}\n  Fix: it names the shader, picture or buffer it means. If that is one of yours, correct it; if not, it is a mistake of the engine.`)) }
 }

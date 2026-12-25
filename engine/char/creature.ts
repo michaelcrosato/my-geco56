@@ -597,6 +597,7 @@ declare module '../game' {
 }
 export const creaturePlugin: Plugin = {
   name: 'creature', order: 6,
+  card() { pictures.clear() /* those of the last moment are empty */ },
   install(g) { g.herd = new Herd(g); g.herd.sit = (kind, o) => new Sitter(g, resolve(kind, {}), o); g.creature = (spec, o = {}) => {
     if (typeof spec === 'string') { if (!(spec in KINDS)) unknown(spec) } else if (spec && typeof spec === 'object') check(spec, 'CreatureLookOptions', 'g.creature'); else fail('g.creature() needs a kind or a description first.', "Example: g.creature('panda', { pos: [0, 3] }).")
     check(o, 'CreatureOptions', typeof spec === 'string' ? `g.creature('${spec}')` : 'g.creature'); return g._make(() => new Creature(g, spec, o))

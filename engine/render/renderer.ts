@@ -5,7 +5,7 @@ import { Sight } from '../gpu/draw'
 import type { Canvas, Sheet } from '../gpu/pictures'
 import type { Shader } from '../gpu/shader'
 import type { Uniforms } from '../gpu/wgsl'
-import { loading } from '../core/loading'
+import { loading, mark } from '../core/loading'
 import type { Game, Plugin } from '../game'
 import { Entity } from '../core/entity'
 import { guard, check, fail, pickNamed, warn } from '../core/errors'
@@ -154,14 +154,14 @@ export class Render {
   /** Picture pixels per page pixel. */ get density() { return this.canvas.width / Math.max(1, this.width) }
   /** One map for the sun on a weak device, where the eye is far from what throws the shadows. Without the second one there is room for more pixels in it. */
   private fitSun() { const q = this.pipeline.quality; this.sun.size = q.shadow * (this.sun.single ? 1.5 : 1) }
-  /** Work that draws something once and can wait until its shaders are there: pictures painted while a scene is built, or what a room reflects. In the order in which it was asked for. */ private due: { there: () => boolean; run: () => void }[] = []
+  /** Work that draws something once and can wait until its shaders are there: pictures painted while a scene is built, or what a room reflects. In the order in which it was asked for. */ private due: { there: () => boolean; run: () => void; /** It draws the scene itself. */ scene: boolean }[] = []
   /**
    * @internal Paints something once. If its shaders are not there nobody waits for them: it is done as soon as they are, after everything that was asked for before it, and before a new scene is shown.
    * With null instead of shaders it draws the scene itself, and waits until that is ready. Tools wait for every shader, so there it is done at once.
    */
   soon(shaders: [Shader, Canvas][] | null, run: () => void) {
     const { pipeline } = this, there = () => shaders ? pipeline.there(...shaders) : !this.warming
-    if (shaders && (this.g.tool.hold || this.gone || there() && !this.due.length)) run(); else this.due.push({ there, run })
+    if (shaders && (this.g.tool.hold || this.gone || there() && !this.due.length)) run(); else this.due.push({ there, run, scene: !shaders })
   }
   /** @internal A scene is made ready and nothing of it has been shown. */ warming = false
   /** all: also what still has to wait for its shaders. */
@@ -170,9 +170,9 @@ export class Render {
   async warm(first = false) {
     if (this.software) { this.pipeline.release(); return } this.warming = true; const most = first ? 15000 : 6000
     try {
-      this.resize(); await Promise.race([Promise.all(this.gpu.pending()), new Promise((r) => setTimeout(r, most))]) // what paints the sky was asked for long ago
+      this.resize(); await Promise.race([Promise.all(this.gpu.pending()), new Promise((r) => setTimeout(r, most))]) /* what paints the sky was asked for long ago */; mark('painters')
       this.g._frame(1 / 60, 1, false) /* the sky, the plants and the lamps take their places */; this.settle(); this.last = {}; const cam = this.rigs[0].three; cam.updateMatrixWorld()
-      await this.pipeline.warm(() => this.draw(0, true), this.g.scene, { camera: cam, x: 0, y: 0, w: this.width, h: this.height } as View, loading.shaded, most)
+      await this.pipeline.warm(() => { this.draw(0, true); for (const d of this.due) if (d.scene) guard('render', d.run) /* it is done once more when all is there */ }, this.g.scene, { camera: cam, x: 0, y: 0, w: this.width, h: this.height } as View, loading.shaded, most)
     } catch { /* then they are translated when first drawn */ } finally { this.warming = false; this.settle() }
   }
   /** @internal puts the engine's own lights into a fresh scene */

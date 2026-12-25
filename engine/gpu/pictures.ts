@@ -68,7 +68,7 @@ export class Pictures {
   /** Things are thrown away only after what was drawn with them is on its way. */
   later(x: { destroy(): void }) { this.trash.push(x); for (const l of this.coming.values()) for (let i = l.length; i--;) if (l[i].tex === x) l.splice(i, 1) }
   sweep() { for (const x of this.trash.splice(0)) x.destroy(); if (this.loose.length) this.pack1() }
-  /** A player waits for the first picture of a game, not for the shader that packs its textures: until that is there they lie on the card as they came, up to so many bytes. */ calm = false
+  /** A player waits for the first picture of a game, not for the shader that packs its textures: until that is there they lie on the card as they came, up to so many bytes. */ calm = 0
   private loose: { t: Texture; raw: GPUTexture; kind: Kind; srgb: boolean; dim: GPUTextureViewDimension }[] = []; private spare = 0
   /** Packs one of them, once in every picture. */
   private pack1() {
@@ -100,7 +100,7 @@ export class Pictures {
     if (w > most || h > most) { warn(`The picture "${t.name}" is ${w} by ${h} pixels, more than this graphics card takes (${most}).`, 'Make it smaller.'); return old }
     const gone = () => { t.removeEventListener('dispose', gone); const q = this.held.get(t); if (q) { this.drop(q); this.held.delete(t) } }, kind = many && !x.isDataTexture ? this.worth(t, first, w, h) : undefined
     if (kind) {
-      const srgb = format.endsWith('srgb'), raw = this.make({ label: t.name || 'picture', size: [w, h], format: 'rgba8unorm', mipLevelCount: levels, viewFormats: srgb ? ['rgba8unorm-srgb'] : [], usage: USAGE() }, dim); this.pour(raw, t, first, 0); const as = srgb ? 'rgba8unorm-srgb' : 'rgba8unorm', size = sizeOf(raw), calm = this.calm && !this.packer!.there(kind) && this.spare + size < 1.5e8
+      const srgb = format.endsWith('srgb'), raw = this.make({ label: t.name || 'picture', size: [w, h], format: 'rgba8unorm', mipLevelCount: levels, viewFormats: srgb ? ['rgba8unorm-srgb'] : [], usage: USAGE() }, dim); this.pour(raw, t, first, 0); const as = srgb ? 'rgba8unorm-srgb' : 'rgba8unorm', size = sizeOf(raw), calm = this.spare + size < this.calm && !this.packer!.there(kind)
       if (calm) { this.loose.push({ t, raw, kind, srgb, dim }); this.spare += size } this.halve(raw, undefined, as, calm); const tex = calm ? raw : this.packer!.pack(raw, kind, srgb, dim)!; if (!calm) this.later(raw)
       if (old) this.drop(old); else t.addEventListener('dispose', gone); this.tally(tex); const p = this.pic(tex, t, dim, t.version, calm ? as : undefined); this.held.set(t, p); t.onUpdate?.(t); return p
     }

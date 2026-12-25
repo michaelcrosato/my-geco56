@@ -67,7 +67,7 @@ export class Gates {
     const { race, course: C, things } = this, { g } = race; if (this.known < 0) this.known = Math.max(0, ...g.entities.map((e) => e.id)); if (g.clock.tick % 12) return; const here = new Set<Entity>()
     for (const e of g.entities) {
       const b = e.body; if (!b || e.parent || !e.alive || b.kind === 'static' && e.id <= this.known || race.racers.some((r) => r.who === e) || !b.colliders.some((c) => c.isEnabled() && !c.isSensor())) continue
-      let h = things.get(e); if (!h) { _box.setFromObject(e._ob); const r = (e as any).radius ?? (_box.isEmpty() ? 0.5 : Math.max(_box.max.x - _box.min.x, _box.max.z - _box.min.z) / 2); h = { x: 0, z: 0, r, s: 0, side: 0, plain: true } }
+      let h = things.get(e); if (!h) { _box.setFromObject(e._true()); const r = (e as any).radius ?? (_box.isEmpty() ? 0.5 : Math.max(_box.max.x - _box.min.x, _box.max.z - _box.min.z) / 2); h = { x: 0, z: 0, r, s: 0, side: 0, plain: true } }
       C.nearest(e.pos, -1, _n); if (_n.dist > h.r + 4 || Math.abs(e.pos.y - C.line.y[_n.i]) > h.r + 5) continue; const L = C.line, k = _n.i; here.add(e); h.x = e.pos.x; h.z = e.pos.z; h.s = _n.t * C.length; h.side = _n.side; h.v = e.vel.z * L.dx[k] - e.vel.x * L.dz[k]; if (Math.abs(h.v) < 0.3) h.v = undefined; if (!things.has(e)) { things.set(e, h); list.push(h) }
     }
     for (const [e, h] of things) if (!here.has(e)) { things.delete(e); const i = list.indexOf(h); if (i >= 0) list.splice(i, 1) }
