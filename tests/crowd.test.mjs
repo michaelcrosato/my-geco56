@@ -111,7 +111,7 @@ test('a goal takes the width there is on an upright phone, and numbers on thin b
 
 test('a box is as wide as its words, and no line breaks anew for that, whatever buttons stand in it', async () => {
   const s = await on(ONE), bad = await s.eval((g) => {
-    const out = [], e = document.createElement('div'); e.className = 'ui-hint'; g.ui.huds[0].el.append(e)
+    const out = [], e = document.createElement('div'); e.className = 'ui-hint'; e.style.animation = 'none'; g.ui.huds[0].el.append(e)
     for (const text of ['Raise your shield with [block] just before a blow lands', 'Press [jump] twice to glide over the gap', '[roll] to dodge, [attack] to strike back at once']) for (let w = 190; w < 640; w += 9) {
       e.innerHTML = `<span>${g.ui.rich(text)}</span>`; e.style.width = ''; e.style.maxWidth = `${w}px`; const h = e.offsetHeight; g.ui.snug(e); const r = document.createRange(); r.selectNodeContents(e.firstChild); const css = getComputedStyle(e), all = [...r.getClientRects()], air = e.clientWidth - parseFloat(css.paddingLeft) * 2 - (Math.max(...all.map((x) => x.right)) - Math.min(...all.map((x) => x.left)))
       if (e.offsetHeight > h) out.push(`${text} in ${w}: ${h} to ${e.offsetHeight} high`); if (e.offsetWidth > w + 1) out.push(`${text} in ${w}: ${e.offsetWidth} wide`); if (air > 24) out.push(`${text} in ${w}: ${air.toFixed(0)} px of air`)
