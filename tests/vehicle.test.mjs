@@ -72,7 +72,7 @@ for (const [name, track, race] of [
 ]) test(`computer drivers finish on ${name}`, async () => {
   const s = await play(`g.state.r = g.race({ track: g.track({ ...${track}, scenery: 0 }), countdown: false, hud: false, ...${race} } as any)`, small), r = await finish(s, 150)
   assert.equal(r.done, r.all, `${r.done} of ${r.all} finished in ${r.time.toFixed(0)} s`); assert.equal(r.fell, 0, 'fell through the road'); assert.ok(r.rescues <= 1, `${r.rescues} had to be rescued`); assert.ok(r.up > 0.3, `tipped to ${r.up}`)
-  assert.deepEqual(r.places, Array.from({ length: r.all }, (_, i) => i + 1)); assert.deepEqual(r.times, [...r.times].sort((a, b) => a - b)); await clean(s)
+  assert.ok(r.places.every((p, i) => p === i + 1 || p === r.places[i - 1] /* who cannot be told apart shares a place */), `places ${r.places}`); assert.deepEqual(r.times, [...r.times].sort((a, b) => a - b)); await clean(s)
 })
 
 test('fast cars hold the road at 60 m/s and more', async () => {

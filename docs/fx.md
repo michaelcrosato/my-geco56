@@ -18,7 +18,7 @@ Options: `scale` `color` (all other colours follow) `dir` `on` `to` `amount` `se
 | Hits | hit hit_slash hit_blunt hit_crit blow blow_big hit_magic hit_spark hit_wall block parry sparks blood goo swing |
 | Realistic bodies | wound_dark wound_ice wound_ash wound_dust pool thud |
 | Guns, engines | muzzle gun_smoke shell hit_laser∞ boost∞ jet∞ exhaust∞ skid∞ |
-| Ground | dust land step dash debris dig |
+| Ground | dust land step dash debris dig crumbs |
 | Water | splash spray ripple drip bubbles∞ wake∞ fountain∞ |
 | Air around | leaves∞ petals∞ snow∞ motes∞ fireflies∞ mist∞ wind∞ feathers |
 | Joy | confetti fireworks coins gems sparkle stars hearts notes∞ |

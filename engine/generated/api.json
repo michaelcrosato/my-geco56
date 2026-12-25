@@ -3106,6 +3106,11 @@
      "doc": ""
     },
     {
+     "name": "rect",
+     "sig": "rect: [number, number, number, number]",
+     "doc": "Only this part of it: from the left, from the top, width, height."
+    },
+    {
      "name": "samples",
      "sig": "samples: number",
      "doc": ""
@@ -3807,11 +3812,6 @@
      "doc": "Where the eyes are."
     },
     {
-     "name": "flash",
-     "sig": "flash(c?: Tint | null, amount?: number, seconds?: number): this",
-     "doc": "Lights it up in a colour for a moment, over light and shade, as when something is hit. Infinity holds it, null ends it."
-    },
-    {
      "name": "grounded",
      "sig": "grounded: boolean",
      "doc": "Is it on the ground?"
@@ -4463,6 +4463,11 @@
    "file": "engine/gpu/shader.ts",
    "doc": "A material on the card.",
    "members": [
+    {
+     "name": "again",
+     "sig": "again()",
+     "doc": "One of its pictures is another one since it was brought up to date for this picture of the game."
+    },
     {
      "name": "gpu",
      "sig": "gpu: Gpu",
@@ -10519,8 +10524,8 @@
     },
     {
      "name": "render",
-     "sig": "render(scene: Scene, view: View, dt: number, sunVisible: number, out?: RenderTarget | null, first?: boolean)",
-     "doc": "Draws a view onto the screen, or into a target."
+     "sig": "render(scene: Scene, view: View, dt: number, sunVisible: number, out?: Canvas | null, first?: boolean)",
+     "doc": "Draws a view onto the screen, or on something else: a portrait, with all that the look does to a picture, but without what the game itself adds to it."
     },
     {
      "name": "room",
@@ -22436,6 +22441,26 @@
     }
    }
   },
+  "GateOptions": {
+   "doc": "",
+   "props": {
+    "at": {
+     "type": "Place",
+     "optional": false,
+     "doc": "Its middle: [x, z] rests on the ground or the water, [x, y, z] hangs in the air."
+    },
+    "width": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres from post to post. Default: the width of the race."
+    },
+    "yaw": {
+     "type": "number",
+     "optional": true,
+     "doc": "Which way it is gone through, in radians: 0 is along +Z. Default: from the gate before it to the one after it."
+    }
+   }
+  },
   "GenerateOptions": {
    "doc": "",
    "props": {
@@ -34014,6 +34039,10 @@
    "sig": "clamp: (v: number, lo?: number, hi?: number) => number",
    "doc": ""
   },
+  "climb": {
+   "sig": "climb(L: Line, p: { x: number; z: number }, i: number): number",
+   "doc": "Walks from a sample to the nearest one."
+  },
   "clockText": {
    "sig": "clockText: (s: number) => string",
    "doc": "83.4 → 1:23.40"
@@ -34118,6 +34147,10 @@
    "sig": "part(name: string, code: string): void",
    "doc": "Adds a part to the library that shaders can #include. A part may include others; each is taken once, before whoever needs it."
   },
+  "project": {
+   "sig": "project(L: Line, p: { x: number; z: number }, i: number, out: TrackNear): void",
+   "doc": "Exact place beside sample i."
+  },
   "remap": {
    "sig": "remap: (v: number, a: number, b: number, c?: number, d?: number) => number",
    "doc": ""
@@ -34137,6 +34170,10 @@
   "smooth": {
    "sig": "smooth: (a: number, b: number, v: number) => number",
    "doc": ""
+  },
+  "spot": {
+   "sig": "spot(L: Line, t: number, side: number): TrackSpot",
+   "doc": "Interpolates a line at t, side metres to the right."
   },
   "surfaceFrom": {
    "sig": "surfaceFrom(words: string): string",

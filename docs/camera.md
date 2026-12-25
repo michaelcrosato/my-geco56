@@ -19,6 +19,7 @@ g.camera.look([12, 8, 12], [0, 1, 0], 40)                                    // 
 | fixed | security cameras | stays, turns to the target |
 
 - **Feel**: `g.camera.shake(0.4)`, `punch(8)` widens for a moment, `kick(0.02)` recoil, `lock(enemy)` keeps both in view, `cut()` jumps instead of gliding, `lag` how tightly it follows.
+- **Seen from above or from the side** heroes and bosses (`tag: 'boss'`) stand out by themselves: a soft edge of light where the ground is as dark as they are, and behind a wall their player sees them as a pale shape. No rings or lamps needed for that.
 - **Parts of a level**: `g.camera.hint({ at: [40, 3, 0], r: 8, distance: 20, look: gate, share: 0.4 })` changes the view while the hero is there: `distance height pitch yaw fov`, or towards something. It glides there and back.
 - **Changing**: `follow` with another mode glides over (`blend: 0.7` seconds, 0 cuts).
 - **Cutscenes**: `await g.camera.shot(from, to, lookFrom, lookTo, seconds)` (docs: story). An entrance: `await g.camera.portrait(boss, { seconds: 3 })` films a face, or the whole of anything big, from a free place in front of it, without walls or ceilings between.
