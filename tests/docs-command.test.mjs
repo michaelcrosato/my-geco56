@@ -44,7 +44,7 @@ const ASKED = {
   blackout: ['power: 0'], 'turn off the lights': ['power: 0'], spectators: ["'cloud'"], elimination: ["'cloud'"], 'obstacles on the road': ['dodge'], chicane: ['dodge'], 'a guard in a horror game': ['hunts'],
   // sneaking
   stealth: ['g.guard(', 'g.lit('], sneak: ['AutopilotOptions.sneak', 'g.guard'], shadow: ['BrainOptions.shadows'], alarm: ['raise(', 'level'], patrol: ['BrainOptions.patrol', 'g.guard'], guard: ['g.guard(', 'GuardOptions:'], takedown: ['Brain.takedown', 'docs stealth'], visibility: ['docs stealth', 'exposure'],
-  'g.lit': ['0 dark to 1 bright'], 'light level': ['g.lit'], 'how do guards call for help': ['alarm'], 'a monster that is afraid of light': ['light'], 'g.hud.eye': ['HudAnchor'], 'g.guard': ['GuardOptions:', 'takedown', 'Gives back Brain'], 'how do I sneak past a guard': ['g.guard'],
+  'g.lit': ['0 dark to 1 bright'], 'light level': ['g.lit'], 'how do guards call for help': ['alarm'], 'a monster that is afraid of light': ['light'], 'g.hud.eye': ['docs stealth'], 'g.guard': ['GuardOptions:', 'takedown', 'Gives back Brain'], 'how do I sneak past a guard': ['g.guard'],
   // the page around the game
   'loading screen': ['load.html'], favicon: ['PageOptions.icon'], 'head tags': ['head.html'], 'meta tags': ['PageOptions.meta'], 'splash screen': ['load.html'], 'why is my file so big': ['--assets'], 'my level takes too long to build': ['yield'], 'how do I show a card between levels': ['card: {'], 'a script before the engine': ['docs page'], PageOptions: ['PageOptions:', 'icon?'], LoadingOptions: ['tips?'], CardOptions: ['seconds?'], 'game().physics': ['starts sooner'],
 }

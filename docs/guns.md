@@ -34,7 +34,7 @@ They match the character; `arms: { sleeve, glove, skin }` or `hero.sleeves({…}
 
 ## Hurt and afraid
 - Low health shows by itself; `game({ pain: false })` turns it off.
-- `g.dread(0..1, 'fear' | 'poison' | 'cold')` stays until you change it. `game({ dread: true })` lets fear and music follow whoever hunts, by themselves.
+- `g.dread(0..1, 'fear' | 'poison' | 'cold')` stays until you change it. `game({ dread: true })`: it follows the hunters.
 - The end screen names who has a `name`; else `g.lose({ by: 'the cold', tip: '…' })`.
 
 ## Papers

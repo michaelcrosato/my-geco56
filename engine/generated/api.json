@@ -7051,8 +7051,8 @@
     },
     {
      "name": "eye",
-     "sig": "eye(at?: HudAnchor | false)",
-     "doc": "A sign for games of sneaking: g.hud.eye(). The eye opens as far as one can be seen (light, crouching, moving, cover), its ring fills while somebody grows sure and then shows the clock of the alarm, waves beside it say that one was heard, and arcs point to whoever has noticed something. Each player gets their own. at: 'bottom' by default; false takes it away."
+     "sig": "eye(on?: boolean)",
+     "doc": "How well one is seen: docs stealth."
     },
     {
      "name": "free",
@@ -7132,7 +7132,7 @@
     {
      "name": "standings",
      "sig": "standings(title: string | null, scores?: (Player | StandingOptions)[], o?: { /** Default 4. 0 stays until the next one or null. */ seconds?: number; /** A line below the list: 'Press a button to go on'. */ note?: string })",
-     "doc": "Who stands where, beside the scene that goes on: faces, places, scores, and what has changed since the last list. g.hud.standings('After round 2', g.players), or with { name, score, text, color, portrait }. It leaves after some seconds, with null, or when the next one comes. g.report({ scores }) waits for the players instead, g.win({ scores }) ends the round."
+     "doc": "Who stands where, while the scene goes on: faces, places, scores, and what has changed. g.hud.standings('After round 2', g.players), or with { name, score, text, color, portrait }. It leaves after some seconds, or with null. g.report({ scores }) waits for the players instead, g.win({ scores }) ends the round."
     },
     {
      "name": "text",

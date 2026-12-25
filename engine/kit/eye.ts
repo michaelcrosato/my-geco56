@@ -6,12 +6,12 @@ import type { Entity } from '../core/entity'
 import { angleTo, clamp, damp, yawOf } from '../core/math'
 import type { AlarmLevel } from '../ai/alarm'
 import type { Brain } from '../ai/brain'
-import { Hud, type HudAnchor } from '../ui/hud'
+import { Hud } from '../ui/hud'
 
 declare module '../ui/hud' {
   interface Hud {
-    /** A sign for games of sneaking: g.hud.eye(). The eye opens as far as one can be seen (light, crouching, moving, cover), its ring fills while somebody grows sure and then shows the clock of the alarm, waves beside it say that one was heard, and arcs point to whoever has noticed something. Each player gets their own. at: 'bottom' by default; false takes it away. */
-    eye(at?: HudAnchor | false): void
+    /** How well one is seen: docs stealth. */
+    eye(on?: boolean): void
   }
 }
 const MOST = 4, ROUND = 2 * Math.PI * 27, HUE = { calm: '#eef4ff', dawns: '#ffcf4a', seen: '#ff4a34' }, STAGE: Record<AlarmLevel, string> = { calm: '', caution: '#ffd75a', search: '#ff9a3a', alert: '#ff4a34' }
@@ -21,8 +21,8 @@ const signs = new WeakMap<Game, Sign[]>(), _v = new Vector3()
 
 /** Whose eye it is. */
 const owner = (g: Game, s: Sign) => ((s.hud.player ?? g.player)?.entity) as (Entity & { hiding?: Entity }) | undefined
-function make(hud: Hud, at: HudAnchor): Sign {
-  const el = hud.html('$eye', '<svg class="geco-eye" viewBox="0 0 64 64" fill="none"><circle cx="32" cy="32" r="27" stroke="#0009" stroke-width="5"/><circle cx="32" cy="32" r="27" stroke-width="4" transform="rotate(-90 32 32)"/><path stroke-width="3.4"/><circle cx="32" cy="32" r="6" stroke="none"/><path d="M57 22a14 14 0 0 1 0 20M63 17a22 22 0 0 1 0 30" stroke="#ffcf4a" stroke-width="3"/></svg>', { at, plate: false }), arcs = document.createElement('div'); arcs.className = 'geco-arcs'
+function make(hud: Hud): Sign {
+  const el = hud.html('$eye', '<svg class="geco-eye" viewBox="0 0 64 64" fill="none"><circle cx="32" cy="32" r="27" stroke="#0009" stroke-width="5"/><circle cx="32" cy="32" r="27" stroke-width="4" transform="rotate(-90 32 32)"/><path stroke-width="3.4"/><circle cx="32" cy="32" r="6" stroke="none"/><path d="M57 22a14 14 0 0 1 0 20M63 17a22 22 0 0 1 0 30" stroke="#ffcf4a" stroke-width="3"/></svg>', { at: 'bottom', plate: false }), arcs = document.createElement('div'); arcs.className = 'geco-arcs'
   arcs.innerHTML = '<svg viewBox="-46 -23 92 46"><path d="M-38 12Q0 -18 38 12Q0 -4 -38 12Z"/><path d="M0 -20l7 9h-14z"/></svg>'.repeat(MOST); hud.el.append(arcs); return { hud, svg: el.querySelector('svg')!, arcs, bows: [...arcs.querySelectorAll('svg')], open: 0, sure: 0, lit: 0, ear: 0, drawn: {}, by: new Map() }
 }
 const drop = (s: Sign) => { s.hud.remove('$eye'); s.arcs.remove() }
@@ -31,9 +31,9 @@ export const eyePlugin: Plugin = {
   name: 'eye', order: 81,
   install(g) {
     const style = document.createElement('style'); style.textContent = CSS; g.root.append(style); signs.set(g, [])
-    Hud.prototype.eye = function (this: Hud, at: HudAnchor | false = 'bottom') {
+    Hud.prototype.eye = function (this: Hud, on = true) {
       const all = signs.get(g)!, mine = !this.player && g.render.rigs.length > 1 ? g.players.filter((p) => p.local && !p.bot).slice(0, g.render.rigs.length).map((p) => p.hud) : [this]
-      for (const h of mine) { const i = all.findIndex((s) => s.hud === h); if (i >= 0) drop(all.splice(i, 1)[0]); if (at !== false) all.push(make(h, at)) }
+      for (const h of mine) { const i = all.findIndex((s) => s.hud === h); if (i >= 0) drop(all.splice(i, 1)[0]); if (on) all.push(make(h)) }
     }
   },
   sceneStart(g) { const seen = (e: Entity, i: { what: string; by?: Entity }) => { if (/step|noise|door/.test(i?.what)) for (const s of signs.get(g)!) if (i.by && owner(g, s) === i.by) s.ear = 1.6; void e }; g.on('notice', seen) },
