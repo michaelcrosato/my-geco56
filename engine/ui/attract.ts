@@ -40,7 +40,7 @@ export interface ClipOptions {
 }
 declare module '../game' {
   interface GameConfig {
-    /** Clips that show the game after ten quiet seconds on the title: [{ name: 'first boss', params: { level: 3 }, play: (g, bot) => bot.fight('boss') }]. Without a list: the levels and modes of the menu. false: none. */
+    /** Clips that show the game on a title left alone: [{ name: 'boss', params: { level: 3 }, play: (g, bot) => bot.fight('boss') }]. Without a list: levels and modes. false: none. */
     attract?: ClipOptions[] | false
   }
   interface Game {

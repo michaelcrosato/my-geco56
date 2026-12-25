@@ -38,7 +38,7 @@ export interface PlayersOptions {
 }
 declare module '../game' {
   interface GameConfig {
-    /** What the player can do. Names such as jump, attack, interact, fire, dash need no more than true: { jump: true }, or a list: ['jump', 'attack']. false: the game reads keys, mouse, fingers and controllers itself, and the engine listens to none of them while no screen of its own is open; open the pause menu with g.pause(). */
+    /** What the player can do. Names such as jump, attack, interact, fire, dash need no more than true: { jump: true }, or a list: ['jump', 'attack']. false: the game reads its devices itself, and the engine listens only while a screen of its own is open. */
     controls?: ControlsOptions | string[] | false
     /** One player if left out. */
     players?: number | PlayersOptions
