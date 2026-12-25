@@ -36,7 +36,6 @@ export const bakeArray = (g: Game, s: BakeSpec & { layers: number; each?: (i: nu
 function paint(g: Game, s: BakeSpec, layers: number, each?: (i: number, u: Uniforms) => void, done?: (u: Uniforms) => void) {
   const { w, h = w } = s, { pipeline, gpu } = g.render, u: Uniforms = layers ? { ...s.uniforms, uLayer: { value: 0 } } : s.uniforms ?? {}
   const to = gpu.pictures.sheet(s.name, w, h, s.format ?? 'rgba8unorm', { layers: layers || 1, dim: layers ? '2d-array' : '2d', mips: s.mips ? Math.floor(Math.log2(Math.max(w, h))) + 1 : 1, repeat: s.repeat, aniso: s.aniso })
-  if (!s.code) return to // while modules move to WebGPU: theirs is not translated yet
   to.again = () => {
     const fx = effect(s.name, s.code, u, { flags: s.flags }); for (let i = 0; i < (layers || 1); i++) { if (layers) u.uLayer.value = i; each?.(i, u); pipeline.paint(fx, to, { side: i }) }
     if (s.mips) gpu.pictures.halve(to.tex); fx.dispose(); done?.(u)
@@ -61,7 +60,3 @@ fn dusted(c: vec3f, up: f32, grain: f32) -> vec3f {
   return mix(c * mix(vec3f(1), mix(vec3f(0.8), sqrt(max(c, vec3f(0))), 0.25), g.cover.y), vec3f(0.84, 0.89, 0.96) * (0.82 + 0.25 * grain), s);
 }
 `)
-
-/** While modules move to WebGPU: the old names, for those whose shaders are not translated yet. The last of them takes this away. */
-export const NOISE_GLSL = ''
-export class Pass { constructor(_g: Game, _frag: string, readonly uniforms: Record<string, { value: any }>) {} run(_to: unknown) {} dispose() {} }

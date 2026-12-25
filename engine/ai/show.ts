@@ -1,10 +1,11 @@
 // Pictures of what the minds know: what they see and feel, for players, and the map, ways and views, for debugging.
-import { BufferGeometry, CapsuleGeometry, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Mesh, MeshBasicMaterial, ShaderMaterial, SphereGeometry, TorusGeometry, Vector3 } from 'three'
+import { BufferGeometry, CapsuleGeometry, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Mesh, MeshBasicMaterial, SphereGeometry, TorusGeometry, Vector3 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Game } from '../game'
 import type { Entity } from '../core/entity'
 import { check } from '../core/errors'
 import { toColor, type Tint } from '../core/math'
+import { Shader } from '../gpu/shader'
 import type { Ai } from './ai'
 import type { Brain } from './brain'
 import type { Alert } from './sense'
@@ -14,7 +15,7 @@ import { N } from './solids'
 const SLICES = 48, STEPS = 6, TINT: Record<Alert, Color> = { calm: new Color('#e8f4ff'), suspicious: new Color('#ffc62e'), alert: new Color('#ff3b26'), lost: new Color('#b78cff') }
 /** What a brain sees, laid on the ground: cut off where walls stand in the way, and filling up while it grows sure of somebody. */
 export class Cones {
-  private of = new Map<Brain, { mesh: Mesh; far: Float32Array; at: number }>()
+  private of = new Map<Brain, { mesh: Mesh<BufferGeometry, Shader>; far: Float32Array; at: number }>()
   constructor(readonly ai: Ai) {}
   frame(dt: number) {
     const g = this.ai.g; for (const b of this.of.keys()) if (!b.on || !b.o.cone) { const q = this.of.get(b)!; q.mesh.removeFromParent(); q.mesh.geometry.dispose(); this.of.delete(b) }
@@ -26,17 +27,20 @@ export class Cones {
       if (!g.physics.dirty) for (let n = 0; n < 12; n++) { const i = q.at = (q.at + 1) % (SLICES + 1), a = yaw - half + i / SLICES * half * 2, h = g.physics.ray([x0, eye, z0], { x: Math.sin(a), y: 0, z: Math.cos(a) }, { max: S, ignore: e, tag: '\u0000none' }), f = h ? h.dist : S; q.far[i] = f }
       const p = q.mesh.geometry.attributes.position as Float32BufferAttribute, uv = q.mesh.geometry.attributes.uv as Float32BufferAttribute, T = g.terrainHeight; let n = 0
       for (let i = 0; i <= SLICES; i++) { const a = yaw - half + i / SLICES * half * 2, x = Math.sin(a), z = Math.cos(a), f = q.far[i]; for (let k = 0; k <= STEPS; k++) { const r = f * k / STEPS, X = x0 + x * r, Z = z0 + z * r; uv.setXY(n, r / S, i / SLICES); p.setXYZ(n++, X, (T ? T(X, Z) : foot) + 0.06, Z) } }
-      p.needsUpdate = uv.needsUpdate = true; const u = (q.mesh.material as ShaderMaterial).uniforms; u.uColor.value.lerp(TINT[b.level], 1 - Math.exp(-9 * dt)); u.uSure.value = b.level === 'alert' ? 0 : Math.max(0, b.senses.sure); u.uAll.value = b.level === 'alert' ? 0.75 : 1; q.mesh.visible = e.visible
+      p.needsUpdate = uv.needsUpdate = true; const u = q.mesh.material.uniforms; u.uColor.value.lerp(TINT[b.level], 1 - Math.exp(-9 * dt)); u.uSure.value = b.level === 'alert' ? 0 : Math.max(0, b.senses.sure); u.uAll.value = b.level === 'alert' ? 0.75 : 1; q.mesh.visible = e.visible
     }
   }
   private make() {
     const geo = new BufferGeometry(), n = (SLICES + 1) * (STEPS + 1), idx: number[] = []; geo.setAttribute('position', new Float32BufferAttribute(new Float32Array(n * 3), 3)); geo.setAttribute('uv', new Float32BufferAttribute(new Float32Array(n * 2), 2))
     for (let i = 0; i < SLICES; i++) for (let k = 0; k < STEPS; k++) { const a = i * (STEPS + 1) + k, b = a + STEPS + 1; idx.push(a, a + 1, b, a + 1, b + 1, b) } geo.setIndex(idx)
-    const m = new Mesh(geo, new ShaderMaterial({ transparent: true, depthWrite: false, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, uniforms: { uColor: { value: TINT.calm.clone() }, uSure: { value: 0 }, uAll: { value: 1 } },
-      vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }',
-      fragmentShader: /* glsl */`varying vec2 vUv; uniform vec3 uColor; uniform float uSure, uAll;
-        void main() { float r = vUv.x, s = min( vUv.y, 1.0 - vUv.y ) * r, side = 1.0 - smoothstep( 0.0, 0.012, s ), rim = smoothstep( 0.975, 0.995, r ), fill = ( 0.26 - 0.17 * r ), sure = ( 1.0 - smoothstep( uSure - 0.01, uSure + 0.01, r ) ) * step( 0.01, uSure );
-          float a = ( fill + 0.3 * side * ( 1.0 - r * 0.6 ) + 0.28 * rim + 0.24 * sure ) * smoothstep( 0.02, 0.06, r ) * uAll; gl_FragColor = vec4( mix( uColor, vec3( 1.0, 0.62, 0.1 ), sure * 0.6 ) * 1.25, a ); }` }))
+    const m = new Mesh(geo, new Shader({ name: 'sight', transparent: true, depthWrite: false, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, uniforms: { uColor: { value: TINT.calm.clone() }, uSure: { value: 0 }, uAll: { value: 1 } }, code: /* wgsl */`#include globals
+struct In { position: vec3f, uv: vec2f }
+struct Vary { uv: vec2f }
+@vertex fn corner(in: In) -> Vary { var v: Vary; v.uv = in.uv; v.clip = g.viewProj * vec4f(in.position, 1); return v; }
+@fragment fn paint(v: Vary) -> @location(0) vec4f {
+  let r = v.uv.x; let side = 1.0 - smoothstep(0.0, 0.012, min(v.uv.y, 1.0 - v.uv.y) * r); let rim = smoothstep(0.975, 0.995, r); let sure = (1.0 - smoothstep(m.uSure - 0.01, m.uSure + 0.01, r)) * step(0.01, m.uSure);
+  return vec4f(mix(m.uColor, vec3f(1, 0.62, 0.1), sure * 0.6) * 1.25, (0.26 - 0.17 * r + 0.3 * side * (1.0 - r * 0.6) + 0.28 * rim + 0.24 * sure) * smoothstep(0.02, 0.06, r) * m.uAll);
+}` }))
     m.frustumCulled = false; m.renderOrder = 3; m.name = 'sight'; return m
   }
   clear() { for (const q of this.of.values()) { q.mesh.removeFromParent(); q.mesh.geometry.dispose() } this.of.clear() }

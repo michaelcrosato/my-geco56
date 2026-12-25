@@ -237,7 +237,7 @@ export class Render {
   /** Tells all shaders what there is in the scene: what it lacks they leave out. What goes away may come back in a moment, as the light does between sunset and moonrise. */
   private switches() {
     const G = GLOBALS, now = G.gTime.value, need = (k: keyof Gpu['turns'], on: boolean) => { if (on) this.last[k] = now; this.pipeline.turn(k, on || now - (this.last[k] ?? -9) < 3) }, sun = G.gSunColor.value, { common } = this.gpu, L = common?.uniforms as any
-    need('SUN', sun.x + sun.y + sun.z > 0); need('COVER', G.gCover.value.x + G.gCover.value.y > 0); need('ROOF', G.gShade.value.x * G.gShade.value.y > 0); need('CONES', this.pipeline.aimed || this.lamps.some((l) => l.cone > 0)); if (L) { need('LV_SUN', L.sun.value.w > 0.5); need('LV_AGE', L.wear.value.x + L.wear.value.y > 0); this.pipeline.turn('LV_CUT', L.cut.value.x > 0.5) }
+    need('SUN', sun.x + sun.y + sun.z > 0); need('COVER', G.gCover.value.x + G.gCover.value.y > 0); need('TIDE', G.gTide.value.y > 0); need('ROOF', G.gShade.value.x * G.gShade.value.y > 0); need('CONES', this.pipeline.aimed || this.lamps.some((l) => l.cone > 0)); if (L) { need('LV_SUN', L.sun.value.w > 0.5); need('LV_AGE', L.wear.value.x + L.wear.value.y > 0); this.pipeline.turn('LV_CUT', L.cut.value.x > 0.5) }
   }
   /** @internal */ draw(dt: number, now = !!this.g.tool.hold) {
     // The card is behind: one more picture would only make all of them later, and the hands of the player with them.

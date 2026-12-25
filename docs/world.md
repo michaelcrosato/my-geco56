@@ -31,7 +31,7 @@ world.flatten([30, 20], 9)                           // level and bare, returns 
 world.path([[0, 0], [15, 12], [30, 20]], { width: 3 })
 world.clear([10, 5], 4)                              // no plants here
 ```
-Sites and roads you know belong in `g.world({ flat: [{ at: [30, 20], r: 9 }], paths: [[[0, 0], [30, 20]]] })`; trees then grow around them. 
+Sites and roads you know belong in `g.world({ flat: [{ at: [30, 20], r: 9 }], paths: [[[0, 0], [30, 20]]] })`; trees then grow around them.
 
 Questions: `g.groundAt(x, z)`, `world.normal`, `world.slope` (rise per metre; people walk up to about 1), `world.surface(x, z)` → `'grass' 'path' 'rock' 'sand' 'water' …`, `world.inside(x, z)`.
 
@@ -43,19 +43,19 @@ Crowns before the player fade, and for an `'iso'`, `'top'` or `'side'` camera th
 - low `bush bush_flower bush_dry hedge fern fern_big banana monstera agave heather reeds lily saguaro barrel_cactus shroom_red shroom_glow giant_shroom bulbs coil pod`
 - stone and wood `rock rock_big rock_tall rock_flat slab cliff spire stones crystal crystal_giant log stump`
 
-They are scenery. With `tag` each becomes an entity, to chop: `g.scatter('oak', { count: 20, tag: 'tree', hp: 30 })`.
+They are scenery; with `tag` each is an entity, to chop: `g.scatter('oak', { count: 20, tag: 'tree', hp: 30 })`.
 `g.grass({ at, r, kind: 'grass' | 'wheat' | 'daisy' | 'flower' | 'tulip' | 'lavender' | 'bell' | 'reed' | 'clover' })` grows a patch on any floor.
 
 ## Water
 ```ts
-g.water({ area: { at: [10, 25], r: 7 } })                    // a pool digs its own bed, with shore, stones, reeds
-g.water({ path: [[-30, 10], [0, 14], [30, 8]], width: 4 })   // a stream runs downhill in a bed of its own
-g.water({ path: [[0, 14, -20], [0, 13, 0], [1, 2, 2]] })     // your own heights; steep parts are waterfalls
-g.water({ level: 0, kind: 'ocean', waves: 0.8 })             // floods all land below that height
+g.water({ area: { at: [10, 25], r: 7 } })                    // a pool digs its bed, with shore, stones, reeds
+g.water({ path: [[-30, 10], [0, 14], [30, 8]], width: 4 })   // a stream runs downhill
+g.water({ path: [[0, 14, -20], [0, 13, 0], [1, 2, 2]] })     // your own heights; steep parts fall
+g.water({ level: 0, kind: 'ocean', waves: 0.8 })             // floods all below that height
 ```
-Leave out a pool's `level`: it fits the land. Make water before what stands beside it. `depth` and `plants: false` change the bed; `dig: false` with a `level` fills a basin you built.
+Leave out a pool's `level`: it fits the land. Make water before what stands beside it. `depth` and `plants: false` change the bed; `dig: false` with a `level` fills a basin you built. `level` may change in play: `world.sea.level` is the tide.
 
-Kinds: `lake river ocean swamp toxic slime lava ice`; ice carries people, lava lights its banks. `color`, `deep` and `clear` (metres you can see) change it. `g.water.height(x, z)` is the surface with its waves (`-Infinity` where dry), `g.water.depth(x, z)` how deep it is. Dynamic bodies float, unless tagged `'sinks'`. Falling in is an event; that is how lava burns:
+Kinds: `lake river ocean swamp toxic slime lava ice`; ice carries people, lava lights its banks. `color`, `deep` and `clear` (metres you can see) change it. `g.water.height(x, z)` is the surface with its waves (`-Infinity` where dry), `g.water.depth(x, z)` its depth. Dynamic bodies float, unless tagged `'sinks'`. Falling in is an event; so lava burns:
 ```ts
 g.on('splash', 'player', (hero, { kind, speed }) => { if (kind === 'lava') hero.hurt(1000) })
 ```
