@@ -46,7 +46,7 @@ const CSS = /* css */`
 .ui-far-bar{position:relative;width:100%;height:17u;border-radius:99u;background:rgba(var(--g-shade),.72);box-shadow:0 0 0 2u rgba(255,255,255,.28)}
 .ui-far-bar i{position:absolute;left:0;top:0;bottom:0;width:calc(var(--k)*100%);min-width:17u;border-radius:inherit;background:linear-gradient(180deg,rgba(255,255,255,.38),rgba(255,255,255,0) 50%,rgba(0,0,0,.16)),var(--c);animation:ui-fill .55s .12s cubic-bezier(.2,.7,.3,1) both}
 .ui-far-bar u{position:absolute;left:calc(var(--k)*100%);top:-7u;bottom:-7u;width:4u;margin-left:-2u;border-radius:3u;background:#fff;box-shadow:0 1u 4u rgba(0,0,0,.6)}
-.ui-far-bar u b{position:absolute;top:100%;left:50%;transform:translateX(-50%);font:700 15t/1.35 var(--g-font);color:var(--g-hud);text-shadow:var(--g-lift)}.ui-far-bar:has(u){margin-bottom:15u}
+.ui-far-bar u b{position:absolute;top:100%;left:50%;transform:translateX(-50%);font:700 15t/1.35 var(--g-font);color:var(--g-hud);text-shadow:var(--g-lift)}.ui-far-bar:has(u){margin-bottom:22u}
 .ui-far-new{display:flex;align-items:center;gap:6u;font:800 19t/1 var(--g-font);color:var(--g-hot);text-shadow:var(--g-lift);animation:ui-slam .3s .75s both}
 .ui-far .ui-stats{gap:9u}.ui-short .ui-far{gap:7u}.ui-short .ui-far-n{font-size:17t}.ui-short .ui-far-n b{font-size:40t}.ui-short .ui-far-bar{height:12u}:is(.ui-crowd,.ui-snug) .ui-far-n b{font-size:34t}
 .ui-cards>.ui-group{flex:0 0 100%;margin:8u 0 -4u;text-align:center;color:var(--g-hud);text-shadow:var(--g-lift);opacity:.95}.ui-cards.geco-strip>.ui-group{flex:none;writing-mode:vertical-rl;transform:rotate(180deg);margin:0 -4u;align-self:center}
