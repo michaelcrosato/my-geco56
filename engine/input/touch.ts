@@ -47,7 +47,7 @@ export function placeButtons(list: { big: boolean; quiet: boolean }[], o: TouchR
   return { buttons: out, stick, unit: u }
 }
 
-interface Finger { id: number; role: 'stick' | 'look' | 'aim' | 'button' | 'point' | 'done'; /** The folded button this finger is over. */ over?: Button; x0: number; y0: number; x: number; y: number; t: number; far: boolean; b?: Button }
+interface Finger { id: number; role: 'stick' | 'look' | 'aim' | 'button' | 'point' | 'done'; /** The folded button this finger is over. */ over?: Button; x0: number; y0: number; x: number; y: number; t: number; far: boolean; /** Pictures in which it lay still. */ still?: number; b?: Button }
 /** At most five buttons stand around the thumb and two above the stick; what is needed less often is folded behind one more. */
 const needed = (a: { name?: string }) => /^(light|torch|shoot|fire|attack|interact|use|reload)$/.test(a.name ?? '')
 export function foldButtons<T extends { quiet: boolean; name?: string }>(all: T[]): { shown: T[]; folded: T[]; /** Where the button that opens the fold stands: among the loud ones or the quiet ones. */ more?: 'loud' | 'quiet' } {
@@ -342,8 +342,8 @@ export class Touch {
     const use = this.offered && this.buttons.find((b) => b.a.name === this.offered); if (use && this.got) { const k = this.got(), s = k.toFixed(2); if (use.el.dataset.k !== s) { use.el.dataset.k = s; use.el.style.setProperty('--k', s); use.el.classList.toggle('ui-part', k > 0.01) } }
     for (const f of this.fingers.values()) {
       if (f.role === 'aim' || (f.role === 'button' && f.b!.a.aim)) { const s = d.seat(p!); if (f.far && s.aimUntil) s.aimUntil = now + 250 }
-      // A finger held still is the second mouse button.
-      if (f.role === 'point' && !this.filming && !f.far && !this.pinch && now - f.t > 480) { f.role = 'done'; const s = d.seat(p!).point; s.release(false); s.alt(); d.keys.on.pulse('mouse2'); this.tick(18) }
+      // A finger held still is the second mouse button. Seen lying still in several pictures, that is: after a hitch the word that it has moved may still be on its way.
+      if (f.role === 'point' && !this.filming && !f.far && !this.pinch && (f.still = (f.still ?? 0) + 1) > 3 && now - f.t > 480) { f.role = 'done'; const s = d.seat(p!).point; s.release(false); s.alt(); d.keys.on.pulse('mouse2'); this.tick(18) }
     }
   }
 }
