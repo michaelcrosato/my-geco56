@@ -7,11 +7,12 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Game, Plugin } from '../game'
 import type { Player } from '../input/input'
 import { Entity, type Hurt } from '../core/entity'
-import { check, fail } from '../core/errors'
+import { check, fail, warn } from '../core/errors'
 import { woundOf } from '../char/throats'
 import { angleTo, clamp, toColor, toVec, yawOf, type Place, type Tint } from '../core/math'
 import { Streaks, type Streak } from './shots'
 import { Character } from '../char/character'
+import { heldObject, type Held } from '../char/held'
 import { installStatus, leave, type Leaves } from './status'
 import { openAt } from '../ai/body'
 export { Power, type AfflictOptions, type ModOptions, type PowerOptions, type StatusName } from './status'
@@ -101,7 +102,7 @@ export interface ShootOptions {
   pos?: Place
   /** Which way it flies. */
   dir?: { x: number; y: number; z: number }
-  /** Fly towards this place or entity instead of dir. Leads moving targets when lead is set. */
+  /** Fly towards this place or entity instead of dir; with gravity it is thrown in an arc that comes down there. Leads moving targets when lead is set. */
   at?: Place
   /** Aim ahead of a moving target. */
   lead?: boolean
@@ -111,14 +112,14 @@ export interface ShootOptions {
   range?: number
   /** Default 10. */
   damage?: number
-  /** Pull of gravity: 0 flies straight, 1 falls like a stone. */
+  /** Pull of gravity, as a factor: 0 flies straight, 1 falls like a stone. For flasks, bombs and arrows. */
   gravity?: number
   /** Half its thickness in metres. Default 0.12. */
   r?: number
   /** Knock-back, in metres per second. Default 3. */
   push?: number
-  /** Library model that flies. Leave out for a glowing bolt. */
-  model?: string
+  /** What flies: a library model, or one of your own from g.model, with its tip along +Z. Leave out for a glowing bolt. */
+  model?: Held
   scale?: number
   /** Colour of the bolt and its trail. */
   color?: Tint
@@ -202,8 +203,8 @@ function strikeAlong(g: Game, pos: Vector3, dir: Vector3, dist: number, r: numbe
 // ---- things to pick up and use ----
 export interface PickupOptions {
   pos?: Place
-  /** Library model, or your own three.js object. */
-  model?: string | Object3D
+  /** Library model, one of your own from g.model, or a three.js object. */
+  model?: Held
   /** A shape instead of a model: 'coin', 'gem', 'heart', 'star', 'orb', 'key', 'crystal'. 'battery' (for the torch), 'medkit' (40 health) and 'ammo' (6 rounds for the gun in hand) do their work by themselves and stay there while nobody needs them. */
   shape?: PickupShape
   /** How much of a battery (0 to 1), health or rounds is in it. */
@@ -289,8 +290,8 @@ declare module '../game' {
     pickup(o: PickupOptions): Entity
     /** Scatters things around a place that then fly to the player: g.loot(enemy, { coin: 5, heart: 1 }, (what) => { if (what === 'coin') g.state.gold++ }). Names are shapes of g.pickup or library models. */
     loot(at: Place, what: Partial<Record<PickupShape | (string & {}), number>>, get: (what: string, who: any) => void, o?: LootOptions): void
-    /** Lets people use a thing with a button; the prompt appears by itself: g.use(chest, { label: 'Open', run: (who) => … }). */
-    use(e: Entity | LevelThing, o: UseOptions): void
+    /** Lets people use a thing with a button; the prompt appears by itself: g.use(chest, { label: 'Open', run: (who) => … }). remove() of what it gives back takes the offer away again. */
+    use(e: Entity | LevelThing, o: UseOptions): { remove(): void }
     /** A place that notices who comes and goes. */
     zone(o: ZoneOptions): Entity
     /** Puts a character back at the last g.checkpoint with full health. */
@@ -311,6 +312,11 @@ export function gapTo(w: Entity, e: Entity) {
 }
 /** Realistic people and creatures bleed; stars and rings are for the others. */
 /** What comes out of realistic bodies: blood, ice, ash or the plaster of a doll. */
+/** Turns the way to a place into the way to throw something there, by the lower of the two arcs that end in it, and gives back how fast: harder than asked where that would not get so far. */
+function lob(to: Vector3, speed: number, pull: number): number {
+  const x = Math.hypot(to.x, to.z), { y } = to; if (x < 0.05) return speed
+  const v = Math.max(speed, Math.sqrt(pull * (y + Math.hypot(x, y))) * 1.0001), v2 = v * v, rise = (v2 - Math.sqrt(Math.max(0, v2 * v2 - pull * (pull * x * x + 2 * y * v2)))) / (pull * x); to.set(to.x / x, rise, to.z / x); return v
+}
 const bleeds = (e: any) => { const n = String(e?.modelName ?? ''); return /^real_/.test(n) ? woundOf(n, !!e.nerves?.beast) : undefined }
 /** Is a hittable b? */
 const foe = (a: Entity, b: Entity, tag?: string) => b.alive && b !== a && b.maxHp > 0 && (tag ? b.is(tag) : !(a.team && a.team === b.team) && !(a.is('player') && b.is('player') && !a.team))
@@ -372,8 +378,8 @@ export const combatPlugin: Plugin = {
 
     g.shoot = (o) => {
       check(o, 'ShootOptions', 'g.shoot'); const f = o.from as Character | undefined, start = o.pos !== undefined ? toVec(o.pos, new Vector3(), (x, z) => g.groundAt(x, z)) : f?.actor ? f.eyes.setY(f.pos.y + f.height * 0.68).addScaledVector(f.forward, f.radius + 0.25) : o.from ? toVec(o.from).setY(o.from.pos.y + 1) : fail('g.shoot() does not know where to start.', 'Give it from: an entity, or pos: a place.')
-      const dir = new Vector3(), speed = o.speed ?? 28
-      if (o.at !== undefined) { const t: any = o.at; toVec(o.at, dir); if (t.pos) dir.y += (t.height ?? 1) * 0.55; if (o.lead && t.vel && isFinite(speed) && speed > 0) dir.addScaledVector(t.vel, dir.distanceTo(start!) / speed); dir.sub(start!); if (o.gravity && isFinite(speed) && speed > 0) { const flat = Math.hypot(dir.x, dir.z), time = flat / speed; dir.y += 0.5 * g.physics.gravity * o.gravity * time * time } }
+      const dir = new Vector3(); let speed = o.speed ?? 28; if (o.gravity! > 4) warn(`g.shoot: gravity: ${o.gravity} pulls ${o.gravity} times as hard as usual.`, 'It is a factor: 1 falls like a stone.')
+      if (o.at !== undefined) { const t: any = o.at; toVec(o.at, dir); if (t.pos) dir.y += (t.height ?? 1) * 0.55; if (o.lead && t.vel && isFinite(speed) && speed > 0) dir.addScaledVector(t.vel, dir.distanceTo(start!) / speed); dir.sub(start!); if (o.gravity! > 0 && isFinite(speed) && speed > 0) speed = lob(dir, speed, g.physics.gravity * o.gravity!) }
       else if (o.dir) dir.set(o.dir.x, o.dir.y ?? 0, o.dir.z)
       else if (f?.actor && f.player && !f.player.bot && f.strafe) { // Aim at what the middle of the screen shows, not past it.
         const far = g.physics.ray(f.eyes, f.aim, { max: 120, ignore: [f] }); dir.copy(far ? far.point : _w.copy(f.eyes).addScaledVector(f.aim, 120)).sub(start!)
@@ -386,7 +392,7 @@ export const combatPlugin: Plugin = {
         for (;;) { const h = strikeAlong(g, start!, dir, far, o.r ?? 0.05, o, skip, ign); if (!h) break; end = h.point; if (h.entity && !h.solid) { const safe = h.entity.safe > 0, did = h.entity.hurt(o.damage ?? 10, { from: f, point: h.point, kind: o.kind ?? 'shot' }); if (o.afflict && !safe && (did > 0 || o.damage === 0)) leave(h.entity, o.afflict, f); if (!h.entity._struck) h.entity.push(new Vector3(dir.x, 0.1, dir.z).multiplyScalar(o.push ?? 3)); o.hit?.(h.entity, h.point, undefined); if (o.fx !== false) g.fx?.(o.fx ?? bleeds(h.entity) ?? 'hit_spark', h.point, { dir: h.normal }); skip.add(h.entity); ign.push(h.entity); if (left-- > 0) continue } else { o.hit?.(h.entity, h.point, undefined); if (o.fx !== false) { g.fx?.(o.fx ?? 'hit_wall', h.point, { dir: h.normal }); if (!o.fx && !h.entity) g.emit('bullet', h.point, h.normal) } } break }
         if (o.trail !== false) (g as any).beam?.(start!, end, { color: o.color ?? '#ffe9b0', width: 0.03, seconds: 0.07 }); if (o.blast) (g as any).explode?.(end, { r: o.blast, damage: o.damage ?? 30, from: f }); return
       }
-      const ob = new Object3D(); const curved = !!(o.homing || o.gravity || o.bounces); if (o.model) { const m = g.assets.model(o.model, 'g.shoot model').root.clone(true); if (o.scale) m.scale.setScalar(o.scale); ob.add(m) }
+      const ob = new Object3D(); const curved = !!(o.homing || o.gravity || o.bounces); if (o.model) { const m = typeof o.model === 'string' ? g.assets.model(o.model, 'g.shoot model').root.clone(true) : heldObject(o.model, 'g.shoot model').clone(true); if (o.scale) m.scale.setScalar(o.scale); ob.add(m) }
       const s = new Shot(g, o, start!, dir.multiplyScalar(speed), ob)
       if (!o.model) { ob.removeFromParent(); const r = (o.r ?? 0.12) * (o.scale ?? 1); s._thick = r; s._long = o.length ?? (curved || o.trail === false ? r * 4 : clamp(speed * 0.045, r * 5, 14)); toColor(o.color ?? '#ffb347', s._glow); streaks.get(g)!.list.push(s as Streak) }
       if (o.trail !== false && (o.model || curved)) (g as any).trail?.(s, { color: o.color ?? (o.model ? '#ffffff' : '#ffb347'), width: (o.r ?? 0.12) * 1.4, seconds: 0.18 }); return s
@@ -394,7 +400,7 @@ export const combatPlugin: Plugin = {
 
     g.pickup = (o) => {
       check(o, 'PickupOptions', 'g.pickup'); const ob = new Object3D(), color = o.color, kit = o.shape && !o.model ? SUPPLIES[o.shape] : undefined, float = o.float ?? !/^(horror|noir)$/.test(g.render?.lookName ?? '')
-      if (o.model) { const m = typeof o.model === 'string' ? g.assets.model(o.model, 'g.pickup model').root.clone(true) : o.model; ob.add(m) } else ob.add(kit ? supply(o.shape!) : gem(g, o.shape ?? 'coin', color))
+      if (o.model) { const m = typeof o.model === 'string' ? g.assets.model(o.model, 'g.pickup model').root.clone(true) : heldObject(o.model, 'g.pickup model'); ob.add(m) } else ob.add(kit ? supply(o.shape!) : gem(g, o.shape ?? 'coin', color))
       const pos = toVec(o.pos ?? [0, 0], new Vector3(), (x, z) => g.groundAt(x, z), 'g.pickup pos'), shape = !o.model && !kit, base = (float ? pos : lay(g, pos)).y + (float ? shape ? 0.75 : kit ? 0.5 : 0.15 : o.shape === 'key' ? 0.03 : shape ? 0.2 : 0), holder = new Object3D(); holder.add(ob); ob.scale.setScalar((o.scale ?? 1) * (!float && o.shape === 'key' ? 0.42 : 1)); if (!float && o.shape === 'key') ob.rotation.x = -Math.PI / 2; if (!float) ob.rotation.y = (pos.x * 7 + pos.z * 3) % 6
       const e = new Entity(g, { pos: [pos.x, base, pos.z], tag: o.tag ?? 'pickup', life: o.life }, holder), r = o.r ?? (float ? 1 : 0.5), by = o.by ?? 'player', phase = (pos.x * 7 + pos.z * 3) % 6; let away = 0
       e.data.pickup = true; if (!float) glint(g, e, 0.12)
@@ -426,7 +432,7 @@ export const combatPlugin: Plugin = {
       })
     }
     const usable: Usable[] = (this as any).usable = []; (g as any)._usable = usable
-    g.use = (e, o) => { check(o, 'UseOptions', 'g.use'); if (e instanceof LevelThing) e = e.entity; if (!(e instanceof Entity)) fail('g.use() needs an entity first.', "Example: g.use(g.prop('chest', { pos: [4, 2] }), { label: 'Open', run: (who) => … })."); if (!g.inputs.index.has(o.action ?? 'interact')) fail(`g.use() needs the "${o.action ?? 'interact'}" action, which this game does not have.`, `Add it: game({ controls: { ${o.action ?? 'interact'}: true, … } }).`); usable.push({ e, o, done: false }) }
+    g.use = (e, o) => { check(o, 'UseOptions', 'g.use'); if (e instanceof LevelThing) e = e.entity; if (!(e instanceof Entity)) fail('g.use() needs an entity first.', "Example: g.use(g.prop('chest', { pos: [4, 2] }), { label: 'Open', run: (who) => … })."); if (!g.inputs.index.has(o.action ?? 'interact')) fail(`g.use() needs the "${o.action ?? 'interact'}" action, which this game does not have.`, `Add it: game({ controls: { ${o.action ?? 'interact'}: true, … } }).`); const one = { e, o, done: false }; usable.push(one); return { remove() { const i = usable.indexOf(one); if (i >= 0) usable.splice(i, 1) } } }
     g.zone = (o) => {
       check(o, 'ZoneOptions', 'g.zone'); const e = new Entity(g, { pos: o.pos, tag: o.tag, data: { $zone: o.by ?? 'player' } }), inside = new Set<Entity>(), by = o.by ?? 'player', s = o.size, r = o.r ?? (s ? 0 : 2)
       const watch = (dt: number) => {

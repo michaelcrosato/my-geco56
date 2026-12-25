@@ -24,10 +24,11 @@ import { openAt } from '../ai/body'
 import { Skills, type HeroOptions } from './skills'
 import { Veil } from './veil'
 import { Perch } from './perch'
+import { heldObject, isHeld, type Held, type HeldOptions } from './held'
 export { KINDS, type CreatureKind, type CreatureLookOptions, type CreatureColorsOptions, type CreatureSizesOptions } from './creature-kinds'
 export type { MoveDef } from './creature-moves'
 
-export interface CreatureHoldOptions { /** In its right hand: a library model such as 'sword_bronze'. */ right?: string; /** In its left hand, such as a shield. */ left?: string; /** On its back. */ back?: string; /** On its head. For hats that grow with it see hat. */ head?: string }
+export interface CreatureHoldOptions { /** In its right hand: a library model such as 'sword_bronze', one of your own from g.model, or a three.js object. */ right?: Held; /** In its left hand, such as a shield. */ left?: Held; /** On its back. */ back?: Held; /** On its head. For hats that grow with it see hat. */ head?: Held }
 export interface CreatureOptions extends EntityOptions, HeroOptions, CreatureLookOptions {
   /** Metres from its feet to the top of its head. Every kind has a natural size. */
   tall?: number
@@ -45,8 +46,8 @@ export interface CreatureOptions extends EntityOptions, HeroOptions, CreatureLoo
   control?: boolean | Player
   /** Attack, heavy and block do something when a player presses them. Default true. */
   fight?: boolean
-  /** Library models to carry: a name for the right hand, or { right, left, back, head }. */
-  hold?: string | CreatureHoldOptions
+  /** What to carry: a library model or one of your own for the right hand, or { right, left, back, head }. */
+  hold?: Held | CreatureHoldOptions
   /** 'walk' keeps to the ground and slides along walls. 'ball' has weight and momentum and bounces off others, for bumping games. 'none' is a model you move yourself. */
   physics?: 'walk' | 'ball' | 'none'
   /** Kilograms. Heavier ones are harder to push. */
@@ -197,7 +198,7 @@ export class Creature extends Entity {
     if (this.walker && this.walker.o.hover > 0 && this._rests) { this.pos.y += this.walker.o.hover; this._snap() }
     if (ball) this.on('impact', (i: { other?: Entity; speed: number }) => { if (i.speed < 1.5) return; this._pose.bump(-Math.min(7, i.speed)); this._pose.flick(1.5); if (!i.other) return; this.walker!.knock(clamp(i.speed * 0.07, 0.12, 0.7)); if (i.speed > 5 && !this.acting) this.play('hit') })
     this.on('hurt', (i: Hurt) => this.flinch(i)); this.lastYaw = this.yaw
-    if (hold) for (const [k, v] of Object.entries(typeof hold === 'string' ? { right: hold } : check(hold, 'CreatureHoldOptions', 'g.creature hold'))) if (v) this.hold(k, v)
+    if (hold) for (const [k, v] of Object.entries(isHeld(hold) ? { right: hold } : check(hold, 'CreatureHoldOptions', 'g.creature hold'))) if (v) this.hold(k, v)
     if (control) this.possess(control === true ? g.player : control, camera)
   }
   /** Grows its body, or takes one that was grown before. */
@@ -400,10 +401,10 @@ export class Creature extends Entity {
   /** What it holds in a place, as a three.js object. */
   holding(slot: string): Object3D | undefined { return this.sockets.get(slot === 'head' ? 'hat' : slot)?.children[0] }
   /**
-   * Puts a library model, an entity or a three.js object in its hand, on its 'back' or on its 'head': creature.hold('right', 'sword_bronze'). Pass nothing to empty it.
+   * Puts a library model, one of your own from g.model, an entity or a three.js object in its hand, on its 'back' or on its 'head': creature.hold('right', 'sword_bronze'). Pass nothing to empty it.
    * Library models are sized to fit it. Returns the three.js object, which you may move and turn.
    */
-  hold(slot: 'right' | 'left' | 'back' | 'head' | (string & {}), what?: string | Object3D | Entity | null, o: { scale?: number; rot?: [number, number, number]; pos?: [number, number, number] } = {}): Object3D | undefined {
+  hold(slot: 'right' | 'left' | 'back' | 'head' | (string & {}), what?: Held | Entity | null, o: HeldOptions = {}): Object3D | undefined {
     const s = this.socket(slot === 'head' ? 'hat' : slot), old = s.userData.entity as Entity | undefined, e = what instanceof Entity ? what : undefined; let ob: Object3D | undefined, k = o.scale ?? 1
     if (typeof what === 'string') {
       // The origin of a held model is its grip; blades point up and guns ahead of a fist that is held out.
@@ -411,7 +412,7 @@ export class Creature extends Entity {
       ob = new Object3D(); ob.add(mesh); ob.userData.model = ob.name = what; // Small things grow, so that they show in such a big fist.
       k *= Math.max(clamp(this.height / 1.45, 0.3, 4), Math.min(3, (m?.type === 'weapon' ? 0.34 : 0.24) * this.height / Math.max(0.05, ...m?.size ?? [1]))); ob.traverse((x) => { if ((x as Mesh).isMesh) x.castShadow = true })
       if (m?.hold === 'shield' && slot !== 'back') mesh.quaternion.copy(this.turned(slot)).invert().multiply(_q.setFromAxisAngle(_up, side * 0.7)); else if (/^(gun|long)$/.test(m?.hold) && slot !== 'back') mesh.rotation.x = Math.PI / 2 - (this.plant.rig.sockets[slot]?.turn?.[0] ?? 0); else if (slot === 'back') { mesh.rotation.set(0, m?.hold === 'shield' ? Math.PI : 0, m?.hold === 'shield' ? 0 : 2.15); if (m?.hold !== 'shield') mesh.position.set(-0.34, 0.42, -0.06) }
-    } else if (what) ob = e ? e.object : what as Object3D
+    } else if (what) ob = e ? e.object : heldObject(what as Exclude<Held, string>, `${this.label}.hold('${slot}')`)
     s.clear(); s.userData.entity = e; if (old?.alive && old !== e) { old.parent = undefined; const i = this.children.indexOf(old); if (i >= 0) this.children.splice(i, 1); this.g.scene.add(old._ob); const h = this.height; old.pos.copy(this.local(slot === 'left' ? h * 0.35 : slot === 'right' ? -h * 0.35 : 0, slot === 'head' ? h : h * 0.45, slot === 'back' ? -h * 0.3 : slot === 'head' ? 0 : h * 0.2)) /* not where the hand is drawn: that differs from machine to machine */; old._snap() }
     if (!ob) return undefined
     if (e) { if (e.parent !== this) { e.parent = this; this.children.push(e) } e.body?.remove(); e.body = undefined; e.pos.fromArray(o.pos ?? [0, 0, 0]); e.setRot(o.rot ?? 0); e.scale.multiplyScalar(k); e._snap(); e._place(1) }
