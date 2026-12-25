@@ -65,8 +65,9 @@ export class Pictures {
   /** A new picture. seen: how shaders look at it; WebGL2 has to know that from the start. */
   make(d: GPUTextureDescriptor, seen: GPUTextureViewDimension): GPUTexture { return this.device.createTexture(this.standIn ? { ...d, textureBindingViewDimension: seen } as GPUTextureDescriptor : d) }
   private tally(t: GPUTexture, k = 1) { this.count += k; this.bytes += k * sizeOf(t) }
+  /** What has been thrown away: whoever still knows it from before must not draw with it. */ readonly gone = new WeakSet<object>()
   /** Things are thrown away only after what was drawn with them is on its way. */
-  later(x: { destroy(): void }) { this.trash.push(x); for (const l of this.coming.values()) for (let i = l.length; i--;) if (l[i].tex === x) l.splice(i, 1) }
+  later(x: { destroy(): void }) { this.gone.add(x); this.trash.push(x); for (const l of this.coming.values()) for (let i = l.length; i--;) if (l[i].tex === x) l.splice(i, 1) }
   sweep() { for (const x of this.trash.splice(0)) x.destroy(); if (this.loose.length) this.pack1() }
   /** A player waits for the first picture of a game, not for the shader that packs its textures: until that is there they lie on the card as they came, up to so many bytes. */ calm = 0
   private loose: { t: Texture; raw: GPUTexture; kind: Kind; srgb: boolean; dim: GPUTextureViewDimension }[] = []; private spare = 0

@@ -51,12 +51,12 @@ export const POST_DEFAULTS: PostSettings = {
   bloom: 0.35, bloomFrom: 0.9, peak: 2.2, ao: 1, aoRadius: 0.9, bounce: 1, mirrors: 1, rays: 0.5, vignette: 0.2, grain: 0.016, fringe: 0, sharpen: 0.25, ink: 0, inkColor: [0.05, 0.04, 0.08], dof: 0, focus: 10, focusRange: 6, backdrop: -1, rush: 0, pixel: 0, palette: 0, flash: [0, 0, 0, 0],
 }
 /** What a device can afford. */
-export interface Quality { name: string; scale: number; maxPixels: number; /** Samples per pixel: 0 or 4. */ msaa: number; /** Smooths edges in the finished picture as well. */ smooth: boolean; ao: boolean; /** Light from thing to thing: needs ao. */ bounce: boolean; /** Things in the mirror of what is wet or polished. */ mirrors: boolean; rays: boolean; /** Light in the air: columns of cells before the eye, and layers. 0: none, but beams and halos that know nothing of what stands in them. */ air: [number, number]; bloom: boolean; dof: boolean; shadow: number; shadowFar: number; /** How many maps the sun's shadow has. */ parts: number; /** Samples for the edge of a sun shadow; above 6 it softens with the distance from what casts it, else four looks at it are enough. */ taps: number; /** Lamps in sight at once. */ lights: number; grass: number; view: number; anisotropy: number }
+export interface Quality { name: string; scale: number; maxPixels: number; /** Samples per pixel: 0 or 4. */ msaa: number; /** Smooths edges in the finished picture as well. */ smooth: boolean; ao: boolean; /** Light from thing to thing: needs ao. */ bounce: boolean; /** Things in the mirror of what is wet or polished. */ mirrors: boolean; rays: boolean; /** Light in the air: columns of cells before the eye, and layers. 0: none, but beams and halos that know nothing of what stands in them. */ air: [number, number]; /** Waves that the card works out by itself (world/swell.ts): points along a side of a square of them, and how many squares. 0: painted ripples. */ swell: [number, number]; bloom: boolean; dof: boolean; shadow: number; shadowFar: number; /** How many maps the sun's shadow has. */ parts: number; /** Samples for the edge of a sun shadow; above 6 it softens with the distance from what casts it, else four looks at it are enough. */ taps: number; /** Lamps in sight at once. */ lights: number; grass: number; view: number; anisotropy: number }
 export const QUALITIES: Record<string, Quality> = {
-  low: { name: 'low', scale: 0.8, maxPixels: 1.25e6, msaa: 0, smooth: true, ao: false, bounce: false, mirrors: false, rays: false, air: [0, 0], bloom: true, dof: false, shadow: 1024, shadowFar: 50, parts: 2, taps: 4, lights: 12, grass: 0.25, view: 0.6, anisotropy: 1 },
-  medium: { name: 'medium', scale: 1, maxPixels: 1.6e6, msaa: 4, smooth: true, ao: false, bounce: false, mirrors: false, rays: false, air: [5184, 48], bloom: true, dof: true, shadow: 1536, shadowFar: 90, parts: 3, taps: 4, lights: 32, grass: 0.5, view: 0.8, anisotropy: 4 },
-  high: { name: 'high', scale: 1, maxPixels: 3.7e6, msaa: 4, smooth: true, ao: true, bounce: true, mirrors: true, rays: true, air: [14400, 64], bloom: true, dof: true, shadow: 2048, shadowFar: 160, parts: 3, taps: 16, lights: 96, grass: 1, view: 1, anisotropy: 8 },
-  ultra: { name: 'ultra', scale: 1, maxPixels: 8.3e6, msaa: 4, smooth: true, ao: true, bounce: true, mirrors: true, rays: true, air: [32400, 96], bloom: true, dof: true, shadow: 3072, shadowFar: 260, parts: 4, taps: 24, lights: 200, grass: 1.4, view: 1.3, anisotropy: 16 },
+  low: { name: 'low', scale: 0.8, maxPixels: 1.25e6, msaa: 0, smooth: true, ao: false, bounce: false, mirrors: false, rays: false, air: [0, 0], swell: [0, 0], bloom: true, dof: false, shadow: 1024, shadowFar: 50, parts: 2, taps: 4, lights: 12, grass: 0.25, view: 0.6, anisotropy: 1 },
+  medium: { name: 'medium', scale: 1, maxPixels: 1.6e6, msaa: 4, smooth: true, ao: false, bounce: false, mirrors: false, rays: false, air: [5184, 48], swell: [128, 2], bloom: true, dof: true, shadow: 1536, shadowFar: 90, parts: 3, taps: 4, lights: 32, grass: 0.5, view: 0.8, anisotropy: 4 },
+  high: { name: 'high', scale: 1, maxPixels: 3.7e6, msaa: 4, smooth: true, ao: true, bounce: true, mirrors: true, rays: true, air: [14400, 64], swell: [256, 3], bloom: true, dof: true, shadow: 2048, shadowFar: 160, parts: 3, taps: 16, lights: 96, grass: 1, view: 1, anisotropy: 8 },
+  ultra: { name: 'ultra', scale: 1, maxPixels: 8.3e6, msaa: 4, smooth: true, ao: true, bounce: true, mirrors: true, rays: true, air: [32400, 96], swell: [256, 3], bloom: true, dof: true, shadow: 3072, shadowFar: 260, parts: 4, taps: 24, lights: 200, grass: 1.4, view: 1.3, anisotropy: 16 },
 }
 export interface View { camera: PerspectiveCamera | OrthographicCamera; x: number; y: number; w: number; h: number }
 
@@ -130,9 +130,10 @@ export class Pipeline {
   async ahead(list: Shader[], on: Canvas) { const { gpu } = this, was = gpu.patient; let all: Pipe[] = []; gpu.patient = false; try { all = list.map((x) => this.pipeOf(x, on)) } finally { gpu.patient = was } await Promise.all(all.map((p) => p.asked)) }
   /** Runs a shader over a whole target, as part of the recording that is open. For pictures made outside a frame. */
   pass(x: Shader, on: Canvas, o: { clear?: boolean; rect?: [number, number, number, number]; /** Only these pixels of it. */ only?: [number, number, number, number] } = {}) { this.group = this.gpu.group0({}, true); this.at0 = this.gpu.eye(this.casting); this.run(x, on, o) }
+  /** The eye of the round that ran last: all shaders of a round share it, for there is only room for so many eyes in a recording. */ private readonly bout = { round: 0, of: 0, frame: 0, at: 0 }
   /** Runs a compute shader in the middle of a view's picture, in x times y times z groups. round: the so many-th time within this picture, for those that gather: g.frame is another number each time. */
   work(x: Work, groups: [x: number, y?: number, z?: number], round = 0) {
-    if (!x.ready) return; const { gpu, eyes: { frame } } = this; let at = this.at0; if (round) { const was = frame.value; frame.value = was + round * 1024; at = this.sendEye(); frame.value = was }
+    if (!x.ready) return; const { gpu, eyes: { frame }, bout: B } = this; let at = this.at0; if (round) { if (B.round !== round || B.of !== at || B.frame !== gpu.frame) { const was = frame.value; frame.value = was + round * 1024; Object.assign(B, { round, of: at, frame: gpu.frame, at: this.sendEye() }); frame.value = was } at = B.at }
     const fresh = gpu.fresh(x); if (fresh) gpu.split(); const pass = gpu.encoder.beginComputePass({ label: x.o.name }); if (x.o.common) pass.setBindGroup(2, gpu.common!.use(this.scene!)); x.now(pass, this.group, at, ...groups); pass.end(); if (fresh) gpu.split()
   }
   /** Is there no last picture of this view that anything could be taken from? Then whatever gathers over several pictures does it all in this one. */ get anew() { return this.eyes.fresh.value > 0 }
@@ -203,7 +204,7 @@ export class Pipeline {
     // From here on the alpha says how much of the solid scene still shows. Effects cover it, and ink lines and the faded backdrop with it.
     const blank = P.ink > 0 || this.backdrop > 0; if (blank) this.run(this.fx('blank'), face(T.color))
     // 3. water, glass, particles
-    const on: Canvas = { ...face(T.color), depth: T.depth.faces[0] && T.depthFace, depthFormat: T.depth.made }, late = drawer.pick('late', this.sight, drawer.on(on)), covered = late.length > 0
+    const on: Canvas = { ...face(T.color), depth: T.depth.faces[0] && T.depthFace, depthFormat: T.depth.made }, late = drawer.pick('late', this.sight, drawer.on(on)), covered = late.length > 0; let firm = T.depth /* what ink lines take for solid */
     if (covered) {
       // what lies behind: the picture that was just kept for the next one, or a copy
       if (!taken && this.needsCopy > 0) { const x = this.fx('copy'); x.uniforms.tMap.value = T.color; this.run(x, face(T.copy)) }
@@ -211,7 +212,7 @@ export class Pipeline {
       drawer.near(late, this.sight).forEach((list, i) => { if (!list.length) return; const to = T.needNear(i), u = i ? SHAPES : GLASS; this.nearest(list, to); if (u.value !== to) { u.value = to; for (const r of late) if ((r.m as Shader).uniforms?.glassDepth === u) r.dress.again() } })
       const g0 = this.group, behind: Shared = { ...maps, sceneDepth: T.depth.card.view, sceneColor: shown?.card.view }; this.group = gpu.group0(behind); if (!out) for (const f of this.stages.late) f(this, view); this.group = g0
       // Shaders read the depth of the solid scene, and nobody can write to what is being read: what is seen through and hides what lies behind it gets a depth of its own. From then on that one counts: focus, beams, ink lines and the backdrop go by such surfaces too.
-      const deep = late.some((r) => writes(r.m)) ? T.needDeep() : undefined; if (deep) this.run(this.second(T), deep.on, { depth: true })
+      const wet = P.ink > 0 && late.some((r) => r.m.userData.skin), deep = wet || late.some((r) => writes(r.m)) ? T.needDeep() : undefined; if (deep) { this.run(this.second(T), deep.on, { depth: true }); if (!wet) firm = deep.sheet }
       const pass = gpu.pass(deep ? { ...on, depth: deep.on.depth } : on, { label: 'late', clear: null, depth: deep ? 'load' : 'read' }); drawer.draw(pass, late, this.sight, gpu.group0(behind, false, 'late'), at); pass.end(); if (deep) this.group = gpu.group0({ ...maps, sceneDepth: deep.sheet.card.view })
       // Water is seen through and yet a surface: focus, beams, ink lines and the backdrop go by it, not by what lies under it. Its material says so: userData.skin.
       if (blank || Q.dof && P.dof > 0 || Q.rays && P.rays > 0 && sunVisible > 0) { const skins = drawer.pick('skin', this.sight, drawer.on(T.onDepth)); if (skins.length) { const pass = gpu.pass(deep?.on ?? T.onDepth, { label: 'skins', depth: 'load' }); drawer.draw(pass, skins, this.sight, gpu.group0(maps, false, 'skin'), at); pass.end() } }
@@ -242,7 +243,7 @@ export class Pipeline {
     // 6. focus
     const dof = Q.dof && P.dof > 0 && persp; if (dof) { const x = this.fx('dof'); x.uniforms.tMap.value = src; x.uniforms.focus.value.set(P.focus, P.focusRange, P.dof); x.uniforms.aspect.value = w / h; this.run(x, face(T.needDof())); F.tDof.value = T.needDof() }
     // 7. ink
-    const ink = persp ? P.ink * Math.max(1, h / 1080) : 0; if (ink > 0) { const t = T.needInk(), x = this.fx('ink'); x.uniforms.step.value.set(ink / w, ink / h); this.run(x, { ...face(t), colors: [t.faces[0]] }); gpu.pictures.halve(t.tex, gpu.encoder); F.tInk.value = t }
+    const ink = persp ? P.ink * Math.max(1, h / 1080) : 0; if (ink > 0) { const t = T.needInk(), x = this.fx('ink'); x.uniforms.step.value.set(ink / w, ink / h); x.uniforms.tSolid.value = firm; this.run(x, { ...face(t), colors: [t.faces[0]] }); gpu.pictures.halve(t.tex, gpu.encoder); F.tInk.value = t }
     // 8. the grade
     F.tMap.value = src; F.res.value.set(w, h); F.time.value = GLOBALS.gTime.value % 100
     const L = this.room > 0 ? this.lamplight : undefined, k = this.room, num = (n: 'saturation' | 'warmth' | 'split') => L?.to[n] !== undefined && P[n] === L.from[n] ? P[n] + (L.to[n]! - P[n]) * k : P[n], col = (n: 'shadows' | 'highlights', v: Vector3) => { v.fromArray(P[n]); if (L?.to[n] && P[n].every((x, i) => x === L.from[n][i])) v.lerp(_tint.fromArray(L.to[n]!), k) }
@@ -379,7 +380,7 @@ class Targets {
   needDeep() { if (!this.deep) { const sheet = this.sheet('depth, seen through', this.w, this.h, this.depth.made); this.deep = { sheet, on: { ...this.onDepth, depth: sheet.tex.createView() } } } return this.deep }
   needNear(i: number) { return this.nears[i] ??= this.sheet('near bodies', this.w, this.h, 'depth32float') }
   needDof() { return this.dof ??= this.sheet('focus', this.a, this.b, HDR) }
-  needInk() { return this.ink ??= this.sheet('ink', this.a, this.b, 'r8unorm', { mips: Math.floor(Math.log2(Math.max(this.a, this.b))) + 1 }) }
+  needInk() { return this.ink ??= this.sheet('ink', this.a, this.b, 'rg8unorm', { mips: Math.floor(Math.log2(Math.max(this.a, this.b))) + 1 }) }
   dispose() { for (const s of this.all) s.dispose() }
 }
 /** A small tiling random texture, for shaders. */

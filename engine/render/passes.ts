@@ -19,10 +19,10 @@ part('eyespace', /* wgsl */`
 /// A place on the screen that lies z metres ahead, as the eye sees it: x right, y up, looking along -z.
 fn eyeAt(uv: vec2f, z: f32) -> vec3f { return vec3f(vec2f(uv.x * 2.0 - 1.0 + g.proj[2][0], 1.0 - uv.y * 2.0 + g.proj[2][1]) / vec2f(g.proj[0][0], g.proj[1][1]) * z, -z); }
 fn isSky(z: f32) -> bool { return z > g.nearFar.y * 0.98; }
-/// How sharply the depth bends at a place, as a share of its distance: 0 on flat ground, large at the rim of a thing.
+/// How sharply the depth bends at a place: 0 on whatever is flat, however it lies, large at the rim of a thing. Over the picture of a flat thing one over the distance changes evenly, the distance itself does not: that would draw a line where a floor runs to the horizon.
 fn bendAt(q: vec2f, t: vec2f) -> f32 {
-  let z = behindDepth(q); let d = vec4f(behindDepth(q + vec2f(t.x, 0)), behindDepth(q - vec2f(t.x, 0)), behindDepth(q + vec2f(0, t.y)), behindDepth(q - vec2f(0, t.y)));
-  return select(0.0, (abs(d.x + d.y - 2.0 * z) + abs(d.z + d.w - 2.0 * z)) / z, !isSky(min(z, min(min(d.x, d.y), min(d.z, d.w)))));
+  let z = behindDepth(q); let d = vec4f(behindDepth(q + vec2f(t.x, 0)), behindDepth(q - vec2f(t.x, 0)), behindDepth(q + vec2f(0, t.y)), behindDepth(q - vec2f(0, t.y))); let n = 1.0 / d;
+  return select(0.0, (abs(n.x + n.y - 2.0 / z) + abs(n.z + n.w - 2.0 / z)) * z, !isSky(min(z, min(min(d.x, d.y), min(d.z, d.w)))));
 }
 `)
 part('grain', /* wgsl */`
@@ -89,7 +89,18 @@ fn paint(uv: vec2f, px: vec2f) -> vec4f {
 }`, { tMap: pic(), focus: v3(), aspect: u(1) }),
   /** Where ink lines would be. Its smaller copies tell how crowded they are, so ink does not clot in leaves and far detail. */
   ink: () => effect('ink', /* wgsl */`#include eyespace
-fn paint(uv: vec2f, px: vec2f) -> vec4f { return vec4f(smoothstep(0.012, 0.05, bendAt(uv, m.step)), 0, 0, 1); }`, { step: v2() }),
+/// Water lies over what is solid here.
+fn wet(uv: vec2f) -> bool { let at = vec2i(clamp(uv, vec2f(0), vec2f(0.99999)) * vec2f(textureDimensions(tSolid)));
+#if GL
+  return metres(textureLoad(tSolid, at, 0).r) > behindDepth(uv) * 1.0001;
+#else
+  return metres(textureLoad(tSolid, at, 0)) > behindDepth(uv) * 1.0001;
+#endif
+}
+fn paint(uv: vec2f, px: vec2f) -> vec4f {
+  let x = vec2f(m.step.x, 0); let y = vec2f(0, m.step.y); let waves = wet(uv) && wet(uv + x) && wet(uv - x) && wet(uv + y) && wet(uv - y); // between water and water there is no rim, however it bends
+  return select(vec4f(smoothstep(0.012, 0.05, bendAt(uv, m.step)), 0, 0, 1), vec4f(0, 1, 0, 1), waves);
+}`, { step: v2(), tSolid: pic() }),
   grade: () => effect('grade', GRADE, { tMap: pic(), tBloom: pic(), tRays: pic(), tLum: pic(), tDof: pic(), tInk: pic(), tBeams: pic(), tPart: pic(), part0: v4(), beamStep: v2(), sunlight: v3(), back: v3(), res: v2(), time: u(0), uA: v4(), uB: v4(), uC: v4(), uD: v4(), shadows: v3(), highlights: v3(), ink: v4(), flash: v4(), tone: u(0), eyes: v2(), on: v4(), peak: u(1) }),
   smooth: () => effect('smooth', SMOOTH, { tMap: pic(), step: v2(), time: u(0), grainy: u(0), peak: u(1) }),
 }
@@ -122,7 +133,7 @@ fn paint(uv: vec2f, px: vec2f) -> vec4f {
   else { col = seen(q); }
   if (m.uD.y + back > 0.0) { let t = (1.0 + back * 1.4) / m.res; let a = at(q + vec2f(t.x, 0)).rgb; let b = at(q - vec2f(t.x, 0)).rgb; let d = at(q + vec2f(0, t.y)).rgb; let e = at(q - vec2f(0, t.y)).rgb; let av = (a + b + d + e) * 0.25; let lo = min(min(a, b), min(d, e)); let hi = max(max(a, b), max(d, e)); col = mix(clamp(col + (col - av) * m.uD.y, min(lo, col), max(hi, col)), col * 0.2 + av * 0.8, min(1.0, back * 1.6)); }
   if (m.ink.w > 0.0) {
-    let k = bendAt(q, m.ink.w / m.res); let crowd = textureSampleLevel(tInk, tInkS, q, m.on.w).r; let edge = smoothstep(0.012, 0.05, k) * max(smoothstep(0.42, 0.2, crowd), smoothstep(0.35, 0.9, k));
+    let k = bendAt(q, m.ink.w / m.res); let crowd = max(textureSampleLevel(tInk, tInkS, q, m.on.w).r, textureSampleLevel(tInk, tInkS, q, 0).g); let edge = smoothstep(0.012, 0.05, k) * max(smoothstep(0.42, 0.2, crowd), smoothstep(0.35, 0.9, k));
     let far = airAmount((g.toWorld * vec4f(eyeAt(q, z), 1)).xyz, g.eye); col = mix(col, m.ink.rgb, edge * (1.0 - far) * 0.92 * mix(1.0, at(q).a, m.on.y));
   }
   if (m.sunlight.r > 0.0) { var s = 0.0; var w = 0.0; for (var i = 0; i < 4; i++) { let t = textureSampleLevel(tBeams, tBeamsS, q + (vec2f(f32(i & 1), f32(i >> 1)) - 0.5) * m.beamStep, 0).rg; let k = 1e-3 + exp(-abs(t.g - z) / (0.05 * z + 0.05)); s += t.r * k; w += k; } col += m.sunlight * s / w; }

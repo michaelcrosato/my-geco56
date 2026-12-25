@@ -13214,6 +13214,11 @@
      "doc": "Smooths edges in the finished picture as well."
     },
     {
+     "name": "swell",
+     "sig": "swell: [number, number]",
+     "doc": "Waves that the card works out by itself (world/swell.ts): points along a side of a square of them, and how many squares. 0: painted ripples."
+    },
+    {
      "name": "taps",
      "sig": "taps: number",
      "doc": "Samples for the edge of a sun shadow; above 6 it softens with the distance from what casts it, else four looks at it are enough."
@@ -18481,6 +18486,11 @@
      "doc": ""
     },
     {
+     "name": "open",
+     "sig": "open: boolean",
+     "doc": "It has no rim of its own and goes on to the horizon."
+    },
+    {
      "name": "remove",
      "sig": "remove()",
      "doc": ""
@@ -18499,6 +18509,11 @@
      "name": "tint",
      "sig": "tint: string",
      "doc": "Its colour where it is shallow."
+    },
+    {
+     "name": "waves",
+     "sig": "waves: number",
+     "doc": "How high its waves are, in metres. A storm comes up with g.tween(sea, { waves: 1.5 }, 30). Make a sea with the highest waves it will have: how long they are follows from that."
     }
    ]
   },
@@ -36881,6 +36896,11 @@
      "type": "number | false",
      "optional": true,
      "doc": "Height of the water, or false for none. Default: what suits the biome, at height 0."
+    },
+    "waves": {
+     "type": "number",
+     "optional": true,
+     "doc": "Height of the waves of that water in metres: 0.2 a calm bay, 0.5 a sea, 1.5 a storm. Default: what suits the biome."
     },
     "time": {
      "type": "string | number",
