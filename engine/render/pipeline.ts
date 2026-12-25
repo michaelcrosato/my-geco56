@@ -5,6 +5,7 @@ import { eyeValues, GLOBALS, type EyeValues } from '../gpu/globals'
 import type { Canvas, Gpu } from '../gpu/gpu'
 import type { Sheet } from '../gpu/pictures'
 import type { Shader } from '../gpu/shader'
+import type { Work } from '../gpu/work'
 import type { Layout } from '../gpu/shapes'
 import { Lights, type Shine } from './lights'
 import { PASSES } from './passes'
@@ -73,6 +74,11 @@ export class Pipeline {
   /** While modules move to WebGPU: values that old shaders ask for. */ readonly lateUniforms: any = { tScene: { value: null }, tDepth: { value: null }, uRes: { value: new Vector2() }, uNearFar: { value: new Vector2() } }
   /** Effects of a game's own over the finished picture, one after the other: effect('scan', 'fn paint(uv: vec2f, px: vec2f) -> vec4f { … }', { tMap: { value: null } }). tMap is the picture so far. */
   readonly after: Shader[] = []
+  /**
+   * Steps of a view's picture that others add, called for every view while it is recorded. lit: its shadows and lamps are on the card, nothing is drawn yet. solid: everything solid is drawn, its depth can be read.
+   * There they run compute shaders with work(), or paint with pass().
+   */
+  readonly stages: Record<'lit' | 'solid', ((p: Pipeline, view: View) => void)[]> = { lit: [], solid: [] }
   /** Set by water and glass that need the picture behind them. */
   needsCopy = 0
   /** The light whose shadows cut beams into the air, and how much dust there is to show them (per metre). */
@@ -101,6 +107,19 @@ export class Pipeline {
   async ahead(list: Shader[], on: Canvas) { const { gpu } = this, was = gpu.patient; gpu.patient = false; try { for (const x of list) this.pipeOf(x, on) } finally { gpu.patient = was } await Promise.all(gpu.pending()) }
   /** Runs a shader over a whole target, as part of the recording that is open. For pictures made outside a frame. */
   pass(x: Shader, on: Canvas, o: { clear?: boolean; rect?: [number, number, number, number]; /** Only these pixels of it. */ only?: [number, number, number, number] } = {}) { this.group = this.gpu.group0({}, true); this.at0 = this.gpu.eye(this.casting); this.run(x, on, o) }
+  /** Runs a compute shader in the middle of a view's picture, in x times y times z groups. round: the so many-th time within this picture, for those that gather: g.frame is another number each time. */
+  work(x: Work, groups: [x: number, y?: number, z?: number], round = 0) {
+    if (!x.ready) return; const { gpu, eyes: { frame } } = this; let at = this.at0; if (round) { const was = frame.value; frame.value = was + round * 1024; at = gpu.eye(this.eyes); frame.value = was }
+    const pass = gpu.encoder.beginComputePass({ label: x.o.name }); x.now(pass, this.group, at, ...groups); pass.end()
+  }
+  /** Is there no last picture of this view that anything could be taken from? Then whatever gathers over several pictures does it all in this one. */ get anew() { return this.eyes.fresh.value > 0 }
+  /** @internal Seconds the game has played: tools let it play on without drawing. */ now = 0
+  private pasts = new WeakMap<Camera, { seen: Matrix4; at: Vector3; dir: Vector3; w: number; h: number; time: number; cuts: number }>(); private cuts = 0
+  /** Tells an eye what it saw last. Tools draw one picture after minutes without any, cameras jump, windows change: then it starts anew. */
+  private recall(cam: Camera, E: EyeValues, w: number, h: number) {
+    const time = this.now, p = this.pasts.get(cam), far = 25 * Math.max(1, this.size), ok = p && p.cuts === this.cuts && p.w === w && p.h === h && time >= p.time && time - p.time < 0.15 && p.at.distanceTo(E.eye.value) < far && p.dir.dot(E.look.value) > 0.5
+    E.fresh.value = ok ? 0 : 1; E.before.value.copy(ok ? p.seen : E.viewProj.value); if (p) { p.seen.copy(E.viewProj.value); p.at.copy(E.eye.value); p.dir.copy(E.look.value); Object.assign(p, { w, h, time, cuts: this.cuts }) } else this.pasts.set(cam, { seen: E.viewProj.value.clone(), at: E.eye.value.clone(), dir: E.look.value.clone(), w, h, time, cuts: this.cuts })
+  }
   /** The same as a recording of its own: a picture that is painted once. side: of a cube; slice: of a block. */
   paint(x: Shader, to: Sheet, o: { side?: number; mip?: number; slice?: number; only?: [number, number, number, number]; clear?: boolean } = {}) { this.gpu.begin(); const mip = o.mip ?? 0, layers = to.tex.dimension === '3d' ? 1 : to.tex.depthOrArrayLayers; this.pass(x, { ...face(to, mip * layers + (o.side ?? 0)), w: Math.max(1, to.w >> mip), h: Math.max(1, to.h >> mip), slice: o.slice }, o); this.gpu.submit() }
   /** The maps of the sun and of cone lights. */
@@ -123,16 +142,17 @@ export class Pipeline {
   /** Draws a view onto the screen, or into a target. */
   render(scene: Scene, view: View, dt: number, sunVisible: number, out: RenderTarget | null = null, first = true) {
     const { gpu, post: P, quality: Q, drawer, eyes: E } = this, cam = view.camera, px = P.pixel > 0 ? P.pixel : 1, pr = gpu.card.canvas.width / Math.max(1, this.across), W = Math.max(2, Math.round(view.w * pr)), H = Math.max(2, Math.round(view.h * pr)), w = Math.max(2, Math.round(W / px)), h = Math.max(2, Math.round(H / px)), T = this.targets(w, h), persp = !!(cam as PerspectiveCamera).isPerspectiveCamera
-    gpu.begin(); scene.updateMatrixWorld(); this.late.updateMatrixWorld(); cam.updateMatrixWorld(); drawer.gather(scene, false, cam); drawer.gather(this.late, true, cam, false); lookThrough(E, cam, w, h); E.frame.value = gpu.frame % 1024; this.sight.from(E.viewProj.value); this.sight.mask = cam.layers.mask; this.sight.eye = cam; this.sight.at.copy(E.eye.value); this.sight.dir.copy(E.look.value)
+    gpu.begin(); scene.updateMatrixWorld(); this.late.updateMatrixWorld(); cam.updateMatrixWorld(); drawer.gather(scene, false, cam); drawer.gather(this.late, true, cam, false); lookThrough(E, cam, w, h); this.recall(cam, E, w, h); E.frame.value = gpu.frame % 1024; this.sight.from(E.viewProj.value); this.sight.mask = cam.layers.mask; this.sight.eye = cam; this.sight.at.copy(E.eye.value); this.sight.dir.copy(E.look.value)
     this.shadows(scene, cam)
     this.lights.take(drawer.lights as Light[]); this.lights.sort(this.lights.own.length ? [...this.shines, ...this.lights.own] : this.shines, cam, w, h, Math.min(Q.lights, gpu.mostLamps), E); gpu.lamps(this.lights.list.subarray(0, Math.max(1, this.lights.n) * 24) as Float32Array<ArrayBuffer>, (E.lamps.value.y ? this.lights.grid : NONE) as Uint32Array<ArrayBuffer>)
     if (this.lights.sky.lengthSq() + this.lights.ground.lengthSq() > 0) { GLOBALS.gHemiSky.value.add(this.lights.sky); GLOBALS.gHemiGround.value.add(this.lights.ground) }
     const at = this.at0 = gpu.eye(E), maps = { sunMap: this.sunMap?.card.view, lampMap: this.coneMap?.card.view }; if (this.lights.sky.lengthSq() + this.lights.ground.lengthSq() > 0) { GLOBALS.gHemiSky.value.sub(this.lights.sky); GLOBALS.gHemiGround.value.sub(this.lights.ground) }
+    if (this.stages.lit.length) { this.group = gpu.group0(maps); for (const f of this.stages.lit) f(this, view) }
     // 1. everything solid
     const bg = scene.background as any, back = bg?.isColor ? _c.copy(bg) : _c.set(0, 0, 0), solid = drawer.pick('solid', this.sight, drawer.on(T.solid))
     { const pass = gpu.pass(T.solid, { label: 'solid', clear: [back.r, back.g, back.b, 1], noResolve: T.byHand, keepFine: T.byHand, first: gpu.count.passes === 0 }); drawer.draw(pass, solid, this.sight, gpu.group0(maps), at); pass.end() }
     // from here on the depth and the picture behind can be read
-    this.group = gpu.group0(maps); if (T.fineDepth) { const x = this.fx('depth'); x.uniforms.fine.value = T.fineDepth; this.run(x, T.onDepth, { depth: true }) } this.group = gpu.group0({ ...maps, sceneDepth: T.depth.card.view })
+    this.group = gpu.group0(maps); if (T.fineDepth) { const x = this.fx('depth'); x.uniforms.fine.value = T.fineDepth; this.run(x, T.onDepth, { depth: true }) } this.group = gpu.group0({ ...maps, sceneDepth: T.depth.card.view }); for (const f of this.stages.solid) f(this, view)
     // 2. contact shadows
     const blank = P.ink > 0 || this.backdrop > 0, ao = Q.ao && P.ao > 0 && persp && T.ao.length > 0
     if (ao) {
@@ -192,7 +212,7 @@ export class Pipeline {
   /** Width of the page's picture in page pixels. */ across = 1
   private get smooths() { const P = this.post; return this.quality.smooth && !(P.pixel > 1) && !(P.palette > 1) }
   /** Forget brightness adaptation, for a hard cut. */
-  cut() { this.fresh = true }
+  cut() { this.fresh = true; this.cuts++ }
 
   /** Translates the shaders of everything that is there, all at the same time, while the loading screen still moves. */
   async warm(scene: Scene, view: View, told?: (done: number) => void, most = 15000) {

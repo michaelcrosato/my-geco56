@@ -55,6 +55,7 @@ export * from './net/net'
 export { GLOBALS, PICTURES } from './gpu/globals'
 export { hook, Shader, type Hook, type ShaderOptions } from './gpu/shader'
 export { part } from './gpu/wgsl'
+export { Work, type WorkSpec, type List } from './gpu/work'
 export { effect } from './render/passes'
 
 import { builtinPlugins } from './game'
