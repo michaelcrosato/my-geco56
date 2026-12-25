@@ -130,6 +130,12 @@ test('a lesson that was done while another message stood there does not come bac
   await s.eval((g) => { g.input.set({ press: ['roll'] }) }); await s.run(0.3); await s.eval((g) => { g.state.bell = true }); await s.run(2); assert.equal(await text(), ''); await fine(s)
 })
 
+test('letters are not called cut because a round font says it is taller than it is', async () => {
+  const s = await on(ONE); await s.eval((g) => { g.ui.theme('candy'); g.hud.standings('Round 1', [{ name: 'Panda', score: 3, text: '1 KO' }, { name: 'Octopus', score: 1 }]); return document.fonts.ready.then(() => 1) }); await s.run(0.8)
+  const [tall, size] = await s.eval(() => { const e = document.querySelector('.ui-board .ui-nm'), r = document.createRange(); r.selectNodeContents(e); return [r.getClientRects()[0].height, parseFloat(getComputedStyle(e).fontSize)] }); assert.ok(tall > size * 1.4, `${tall} px for letters of ${size}: this font shows nothing`)
+  assert.deepEqual((await lies(s)).filter((x) => /cut/.test(x)), []); await fine(s)
+})
+
 test('the critic names what the keeper cannot help with: HTML that says nothing of itself, letters that are cut, words above each other', async () => {
   const s = await on(ONE), out = () => s.eval(() => window.__gecoAudit().out), put = (id, css, text) => s.eval((g, [id, css, text]) => { const e = document.createElement('div'); e.id = id; e.className = 'own'; e.textContent = text; e.style.cssText = `position:absolute;font-size:20px;color:#fff;background:#123;${css}`; g.root.append(e) }, [id, css, text])
   await s.eval((g) => { g.hud.goal('Make the boat ready') }); await s.run(0.3); assert.deepEqual(await out(), []); await put('steam', 'left:20px;top:10px;width:200px;height:60px', 'Steam 80 %'); await s.run(0.3)
