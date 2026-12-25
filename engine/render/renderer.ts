@@ -108,7 +108,8 @@ export class Render {
   private async repair(why: string) {
     const { g } = this; this.gone = true; this.taken = false; warn(`The graphics card was lost (${why || 'no reason given'}). The game asks for it again.`, 'If that happens often, it is usually too much memory: fewer or smaller textures.')
     const sign = document.createElement('div'); sign.className = 'geco-lost'; sign.style.cssText = 'position:absolute;inset:0;display:grid;place-items:center;background:#0008;color:#fff;font:500 18px system-ui,sans-serif;opacity:0;transition:opacity .3s 1s;z-index:9'; sign.textContent = 'The picture stopped. It comes back in a moment.'; g.root.append(sign); void sign.offsetWidth; sign.style.opacity = '1'
-    this.pipeline.rest(); if (!await reopen()) { sign.innerHTML = '<div style="text-align:center"><p>The graphics card did not come back.</p><button style="font:inherit;padding:10px 24px;border:0;border-radius:99px">Load the game again</button></div>'; sign.querySelector('button')!.onclick = () => location.reload(); return }
+    this.pipeline.rest(); if (!await reopen()) { sign.innerHTML = '<div style="text-align:center"><p>The graphics card did not come back.</p><button style="font:inherit;padding:10px 24px;border:0;border-radius:99px">Load the game again</button></div>'; sign.querySelector('button')!.onclick = () => location.reload()
+      while (!await reopen(5)) await new Promise((r) => setTimeout(r, 5000)) } // a browser that has seen two crashes gives a page no card for some minutes: then the game goes on all the same
     this.gpu.start(); this.watch(); this.setQuality(g.tool.quality ?? g.save.$quality ?? this.gpu.card.name); await g.assets.resend(); this.gpu.pictures.repaint(); g.hook('card'); this.gone = false; sign.remove(); g.emit('card')
   }
   /** @internal Takes the card away, as a crash would, and resolves when the game has another one: for tests. */
@@ -163,7 +164,7 @@ export class Render {
   /** @internal puts the engine's own lights into a fresh scene */
   prepare() {
     const s = this.g.scene; s.background = null; s.fog = null; s.environment = null; s.environmentIntensity = 1; this.around.from(null)
-    this.lamps.length = 0; this.last = {}; this.pipeline.unseen = true; this.shades.clear(); this.pipeline.late.clear(); this.pipeline.late.add(this.halos.mesh, this.halos.shade); this.pipeline.needsCopy = this.pipeline.after.length = 0; this.pipeline.cut()
+    this.lamps.length = 0; this.last = {}; this.pipeline.unseen = true; this.shades.clear(); this.pipeline.late.clear(); this.pipeline.late.add(this.halos.mesh); this.pipeline.needsCopy = this.pipeline.after.length = 0; this.pipeline.cut()
     this.sun.position.set(0.5, 1, 0.35); this.sun.intensity = 0; this.sun.castShadow = true; this.hemi.intensity = 0; this.size = 1; this.reach = 0; this.sunPower = 0; this.ambient = 1
     s.add(this.sun)
     this.repaint(this.g.config.post) // what a scene did to the picture ends with it
@@ -195,8 +196,8 @@ export class Render {
   over(name: string, code: string, uniforms: Uniforms = {}): Shader { const x = effect(name, code, { tMap: { value: null }, ...uniforms }); this.pipeline.after.push(x); return x }
   /** Lights and reflects the world with a picture of its surroundings: a scene to photograph, or a panorama. */
   setEnvironment(source: Texture | Scene | null, intensity = 1, at?: Vector3) { this.around.from(source, at); if (source) this.ambient = intensity }
-  /** @internal Lets everything mirror what is seen from a place in the scene just now. The picture belongs to whoever asks. */
-  mirrorFrom(at: Vector3) { return this.around.take(this.g.scene, at, this.pipeline.shines.map((s) => ({ ...s, shade: -1 } /* whose shadow maps are not drawn yet */))) }
+  /** @internal Lets everything mirror what is seen from a place in the scene just now, or in another scene. The picture belongs to whoever asks. */
+  mirrorFrom(at: Vector3, scene = this.g.scene) { return this.around.take(scene, at, scene === this.g.scene ? this.pipeline.shines.map((s) => ({ ...s, shade: -1 } /* whose shadow maps are not drawn yet */)) : []) }
   addLamp(o: LightOptions): Lamp {
     const l = new Lamp(); if (o.on) l.on = o.on
     if (o.pos) toVec(o.pos, l.pos, o.on ? undefined : (x, z) => this.g.groundAt(x, z) + 2, 'light pos'); else if (o.on) l.pos.set(0, 1.5, 0)
@@ -230,8 +231,7 @@ export class Render {
     this.updateLamps(dt)
     const R = this.rects(); this.rigs.forEach((r, i) => { r.three.aspect = R[i][2] / R[i][3]; r.update(dt) })
     const small = this.rigs.some((r) => r.play > 0) // seen from above or from the side
-    if (small) for (const p of this.g.players) { const e = p.entity as any; if (e?.alive && e.visible && !e.parent) this.halos.back(e._ob.position, e.height ?? 1.4, 0.34) } if (this.rigs[0].mode === 'group' && Array.isArray(this.rigs[0].target)) for (const e of this.rigs[0].target as any[]) if (e.alive && e.visible && !e.player) this.halos.back(e._ob.position, e.height ?? 1.4, 0.34)
-    this.halos.backed(); GLOBALS.gStyle.value.w = damp(GLOBALS.gStyle.value.w, small ? this.g.boards?.length ? 2.8 : 1.7 : 1, 5, dt)
+    GLOBALS.gStyle.value.w = damp(GLOBALS.gStyle.value.w, small ? this.g.boards?.length ? 2.8 : 1.7 : 1, 5, dt)
   }
   private last: Partial<Record<keyof Gpu['turns'], number>> = {}
   /** Tells all shaders what there is in the scene: what it lacks they leave out. What goes away may come back in a moment, as the light does between sunset and moonrise. */

@@ -55,11 +55,11 @@ async function alone(fn) {
 let made = 0
 /**
  * Waits until there is room for so many more games, keeps their places, and gives back what frees them again.
- * mb is the size of the built file: a big game takes more. hands: the processor draws them, so only so many go at once as it has cores for. Nobody waits for ever: after `most` seconds it goes ahead if that is not plainly foolish.
+ * mb is the size of the built file: a big game takes more. hands: the processor draws them, so only so many go at once as it has cores for. more: GB that each takes on top, for its driver. Nobody waits for ever: after `most` seconds it goes ahead if that is not plainly foolish.
  */
-export async function room({ games = 1, mb = 5, most = 240, hands = false, say = (t) => console.error(t) } = {}) {
+export async function room({ games = 1, mb = 5, most = 240, hands = false, more = 0, say = (t) => console.error(t) } = {}) {
   if (process.env.GECO_ROOM === 'off') return () => {}
-  const need = { ram: games * (0.45 + mb * 0.04), card: games * (0.2 + mb * 0.03) }, t0 = Date.now(), file = path.join(DIR, `${process.pid}-${++made}.json`); let told = false, m, all
+  const need = { ram: games * (0.45 + mb * 0.04 + more), card: games * (0.2 + mb * 0.03) }, t0 = Date.now(), file = path.join(DIR, `${process.pid}-${++made}.json`); let told = false, m, all
   try { fs.mkdirSync(DIR, { recursive: true, mode: 0o700 }) } catch { return () => {} }
   for (;;) {
     const got = await alone(async () => {

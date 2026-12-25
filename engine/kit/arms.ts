@@ -92,10 +92,10 @@ export class Arm {
     const m = this.body!, ix = m.geometry.index!, p = m.geometry.attributes.position, to = new Matrix4(); this.root.updateMatrixWorld(true); to.multiplyMatrices(this.bones.hand.matrixWorld, _m.copy(this.palm).invert()).invert(); const pts: Vector3[] = []
     for (let i = 0; i < p.count; i++) pts.push(m.applyBoneTransform(i, new Vector3().fromBufferAttribute(p, i)).applyMatrix4(m.matrixWorld).applyMatrix4(to)); const out = new Float32Array(ix.count * 3); for (let i = 0; i < ix.count; i++) pts[ix.getX(i)].toArray(out, i * 3); return out
   }
-  /** Light that is always on them, so that they never vanish entirely in the dark. */
-  fill(x: number) { this.root.traverse((n) => { const m = (n as Mesh).material as MeshStandardMaterial | undefined; if (m) (m.userData.gFill ??= { value: 0 }).value = x }) }
   dispose() { this.root.removeFromParent(); this.root.traverse((n) => { const m = n as SkinnedMesh; if (m.isSkinnedMesh) { m.skeleton.dispose(); m.geometry.dispose(); (m.material as MeshStandardMaterial).dispose() } }) }
 }
+/** Light that is always on the hands and on what they hold, so that they never vanish entirely in the dark. */
+export const keepLit = (o: Object3D, least: number) => o.traverse((n) => { if ((n as Mesh).isMesh) (n as any).paint = { fill: least, least } })
 /** Is a ball in touch with any of these triangles? */
 function hits(t: Float32Array, near: number[], p: Vector3, r: number) {
   for (const i of near) {

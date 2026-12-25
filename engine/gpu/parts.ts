@@ -244,10 +244,12 @@ fn lampLight(l: Lamp, at: vec3f, n: vec3f, dir: ptr<function, vec3f>) -> vec3f {
 
 part('ambient', /* wgsl */`
 #include globals, maths
+/// Where a direction lies in the picture of the surroundings, which may have been turned.
+fn envDir(d: vec3f) -> vec3f { return d + vec3f(d.x * g.env.w - d.z * g.env.z, 0, d.z * g.env.w + d.x * g.env.z); }
 /// Light from all around on a surface that faces n.
-fn ambient(n: vec3f) -> vec3f { return mix(g.hemiGround, g.hemiSky, n.y * 0.5 + 0.5) / PI + textureSampleLevel(envMap, soft, n, g.env.y).rgb * g.env.x; }
+fn ambient(n: vec3f) -> vec3f { return mix(g.hemiGround, g.hemiSky, n.y * 0.5 + 0.5) / PI + textureSampleLevel(envMap, soft, envDir(n), g.env.y).rgb * g.env.x; }
 /// The surroundings as a mirror shows them, blurred as much as it is rough.
-fn mirror(d: vec3f, rough: f32) -> vec3f { return textureSampleLevel(envMap, soft, d, rough * (2.0 - rough) * g.env.y).rgb * g.env.x; }
+fn mirror(d: vec3f, rough: f32) -> vec3f { return textureSampleLevel(envMap, soft, envDir(d), rough * (2.0 - rough) * g.env.y).rgb * g.env.x; }
 `)
 part('shade', /* wgsl */`
 #include globals, maths, air, open, sun, lamps, ambient
@@ -314,6 +316,9 @@ fn lightFrom(s: Surface, p: Spot, dir: vec3f, color: vec3f, f0: vec3f, dull: ptr
 }
 /// What is left of light from all around in a crease. Light surfaces throw it back and forth in there, so they darken less.
 fn creased(open: f32, c: vec3f) -> vec3f { let x = ((open * (2.0404 * c - 0.3324) - 4.7951 * c + 0.6417) * open + 2.7552 * c + 0.6903) * open; return max(vec3f(open), x); }
+/// What that light was made of when shade() was asked last, for hooks at //!lit: scattered and thrown back by the surface, from lamps and sun (dull, shiny) and from all around (given, gleam).
+struct Parts { dull: vec3f, shiny: vec3f, given: vec3f, gleam: vec3f }
+var<private> parts: Parts;
 /// The darkness where things touch is a little warmer than grey.
 fn dimmed(a: f32) -> vec3f { return mix(vec3f(a), pow(vec3f(a), vec3f(0.86, 0.96, 0.92)), 0.7); }
 /// The light that leaves a surface towards the eye.
@@ -366,9 +371,9 @@ fn shade(surface: Surface, p: Spot) -> vec3f {
     let hid = saturate(pow(nv + s.ao, exp2(-16.0 * s.rough - 1.0)) - 1.0 + s.ao); let body = s.albedo * (1.0 - s.metal);
     gleam = max(mirror(glance(p.view, s.normal, s.rough), s.rough) * tone * dim + lent, vec3f(0)) * thrown(f0, back) * s.env * creased(hid, f0); given = around * body * (1.0 - thrown(vec3f(0.04), back).x) * creased(s.ao, body);
   }
-  if (s.coat > 0.0) { let cv = saturate(dot(p.flat, p.view)); let k = dfg(s.coatRough, cv); let f = 0.04 * k.x + k.y; let c = mirror(glance(p.view, p.flat, s.coatRough), s.coatRough) * tone * f * s.env; let keep = 1.0 - s.coat * (0.04 + 0.96 * pow5(1.0 - cv)); dull *= keep; given *= keep; gleam = gleam * keep + c * s.coat; }
+  if (s.coat > 0.0) { let cv = saturate(dot(p.flat, p.view)); let k = dfg(s.coatRough, cv); let f = 0.04 * k.x + k.y; let c = mirror(glance(p.view, p.flat, s.coatRough), s.coatRough) * tone * dim * f * s.env; let keep = 1.0 - s.coat * (0.04 + 0.96 * pow5(1.0 - cv)); dull *= keep; given *= keep; gleam = gleam * keep + c * s.coat; }
   if (s.sheen > 0.0) { given += around * s.sheen * pow(1.0 - nv, 3.0) * s.ao; }
-  var out = dull + shiny + given + gleam + s.glow;
+  parts = Parts(dull, shiny, given, gleam); var out = dull + shiny + given + gleam + s.glow;
 #if LEVEL
   out = lvShow(room, out);
 #endif
@@ -470,4 +475,19 @@ fn screenUv(clip: vec4f) -> vec2f { return clip.xy * g.texel; }
 fn behindPlace(clip: vec4f, at: vec3f) -> vec3f { let z = behindDepth(screenUv(clip)); let far = dot(at - g.eye, g.look); return select(at + g.look * (z - far), g.eye + (at - g.eye) * (z / far), g.persp > 0.5); }
 /// For a flat mark on the ground, drawn without a depth test: how many metres that place stands out from it. n: where the mark faces. Feet and walls cover it, bumps of the ground do not.
 fn standsOut(clip: vec4f, at: vec3f, n: vec3f) -> f32 { return dot(behindPlace(clip, at) - at, n); }
+`)
+
+// ---- bodies one looks through, and outlines ----
+part('glass', /* wgsl */`
+#include behind
+/// How near such a body is at a pixel, from 0 near to 1 far; 1 where there is none. Wants uniforms: { glassDepth: GLASS } or SHAPES (render/pipeline.ts).
+fn glassAt(px: vec2i) -> f32 { let at = clamp(px, vec2i(0), vec2i(textureDimensions(glassDepth)) - 1);
+#if GL
+  return textureLoad(glassDepth, at, 0).r;
+#else
+  return textureLoad(glassDepth, at, 0);
+#endif
+}
+/// Is this the side of it that faces the eye? Whatever else is there would show through: an arm behind the chest, a shirt under a coat.
+fn outermost(clip: vec4f) -> bool { return clip.z >= 1.0 - glassAt(vec2i(clip.xy)) - 1e-6; }
 `)

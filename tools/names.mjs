@@ -26,11 +26,14 @@ export function stringsIn(code) {
 }
 
 const none = [], S = (...k) => new Set(k), NEEDS = S('needs'), SOUND = S('sfx', 'needs'), MODEL = S('model'), SURFACE = S('material', 'texture'), EITHER = S('material', 'texture', 'model')
+/** Whoever sits in a vehicle, and whoever stands on a podium: somebody of the library, unless a kind of creature has that name. */
+const DRIVER = S('model'), GUEST = S('model')
+let creatures; const isCreature = (w) => (creatures ??= new Set([...JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '../engine/generated/api.json'), 'utf8')).types.CreatureKind.is.matchAll(/'(\w+)'/g)].map((m) => m[1]))).has(w)
 /** What a word may stand for, by the option it is given to … */
 const KEYS = {
-  weather: S('needs', 'weather'), biome: S('ambience', 'needs'), kind: S('needs', 'model'), style: NEEDS, look: NEEDS, theme: NEEDS, looks: NEEDS, fly: none, motes: none, surface: none, time: none, shape: none, body: none, driver: none, edge: none, mode: NEEDS, camera: NEEDS, pick: none, by: none, from: none, foe: none, on: none, use: none,
+  weather: S('needs', 'weather'), biome: S('ambience', 'needs'), kind: S('needs', 'model'), style: NEEDS, look: NEEDS, theme: NEEDS, looks: NEEDS, fly: none, motes: none, surface: none, time: none, shape: none, body: none, driver: DRIVER, edge: none, mode: NEEDS, camera: NEEDS, pick: none, by: none, from: none, foe: none, on: none, use: none,
   tag: none, tags: none, name: MODEL, title: S('font'), tagline: none, id: MODEL, type: MODEL, label: none, text: none, team: none, ease: none, event: none, action: none, howto: none, state: none, key: none, pad: none, touch: none, at: none, align: none, facing: none, lock: none, credits: none, words: none, description: none, desc: none, hint: none, line: none, say: none, story: none, lore: none, note: none, message: none, msg: none, goal: none, intro: none, ending: none,
-  voice: none, as: none, cast: none, lines: none, spoken: none, who: none, speaker: none, controls: none, items: S('icon', 'model', 'sfx', 'texture'), modes: none, levels: none, options: none, choices: none, combo: none, phases: none, pattern: none, legend: none, patrol: none, races: NEEDS, only: none,
+  voice: none, as: none, cast: none, lines: none, spoken: none, who: GUEST, speaker: none, controls: none, items: S('icon', 'model', 'sfx', 'texture'), modes: none, levels: none, options: none, choices: none, combo: none, phases: none, pattern: none, legend: none, patrol: none, races: NEEDS, only: none,
   icon: S('icon'), icons: S('icon'), sfx: SOUND, sound: SOUND, music: S('music', 'needs'), track: S('music'), ambience: S('ambience', 'sfx', 'needs'), mat: SURFACE, base: S('material', 'texture', 'model', 'fonts'), ground: EITHER, path: EITHER, cliff: EITHER, shore: EITHER, road: EITHER, wall: EITHER, floor: EITHER, roof: EITHER, model: MODEL, hold: MODEL, right: MODEL, left: MODEL, back: MODEL, font: S('font'), hdri: S('hdri'), image: S('texture'), portrait: S('texture'),
 }
 /** … or by the function it is passed to. Functions that are not listed may take anything. */
@@ -55,9 +58,10 @@ export function namesIn(files, known = () => false) {
   // bandit_m and rock_1 can only be library names, wherever they stand
   const add = (w, role, at) => { if (at && (!words.at.has(w) || role !== none && !sure.has(w))) { words.at.set(w, at); if (role !== none) sure.add(w) } for (const k of role ?? []) if (k === 'ambience' || k === 'sfx') words.heard.add(w); else if (k === 'weather') words.weather.add(w)
     if (role !== ANY && /^[a-z]+(_[a-z\d]+)+$/.test(w)) role = ANY; words.add(w); if (role === ANY) words.roles.set(w, ANY); else if (words.roles.get(w) !== ANY) { const r = words.roles.get(w) ?? new Set(); for (const k of role) r.add(k); words.roles.set(w, r) } }
+  const stage = files.some((f) => /\.ceremony\(/.test(fs.readFileSync(f, 'utf8'))) // elsewhere who is somebody's name
   for (const f of files) for (const { s, before, at } of stringsIn(fs.readFileSync(f, 'utf8'))) {
     if (!s || s.length > 400) continue
-    add(s, roleOf(before), [f, at])
+    const role = roleOf(before); add(s, role === GUEST && !stage || (role === GUEST || role === DRIVER) && isCreature(s) ? none : role, [f, at])
     // Lists in one string: '4 bandit_m, 2 orc' and 'oak birch rock'. A sentence is not a list.
     if (/[\s,]/.test(s) && /^[\w*/:,\s-]+$/.test(s)) { const parts = s.split(/[\s,]+/).filter(Boolean), real = parts.filter((w) => !/^\d+$/.test(w)); if (/^\s*\d+\s+\w+(\s*,\s*\d+\s+\w+)*\s*$/.test(s) || real.every((w) => w.includes('*') || known(w))) for (const w of real) add(w, ANY, [f, at]) }
   }
