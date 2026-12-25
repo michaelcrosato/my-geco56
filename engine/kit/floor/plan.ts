@@ -43,20 +43,20 @@ export function cut(o: PlanOptions): Plan {
   if (!cuts.length) fail('g.floor has no pieces.', `Make r (${o.r}) larger than pieces (${wide}) and hole (${hole}).`); return { cuts, moulds, r }
 }
 
-/** The flat top of all pieces that are there, and a wall wherever one ends: one shape without seams, or balls that land where two pieces meet would be thrown aside. */
+/** One storey: the flat top of all pieces that are there, and a wall wherever one ends: one shape without seams, or balls that land where two pieces meet would be thrown aside. */
 export class Slab {
   readonly points: Float32Array; private tops: Uint32Array[]; private rims: { a: number; b: number; next: number }[][]; private n: number
   /** For every piece those that touch it. */ readonly next: number[][]
-  constructor(cuts: Cut[], h: number, readonly layers: number, gap: number) {
+  constructor(cuts: Cut[], h: number) {
     const ids = new Map<string, number>(), xz: number[] = [], id = ([x, z]: [number, number]) => { const X = Math.round(x * 1e4) / 1e4 + 0, Z = Math.round(z * 1e4) / 1e4 + 0, k = `${X},${Z}`; let i = ids.get(k); if (i === undefined) { ids.set(k, i = xz.length / 2); xz.push(X, Z) } return i }
     const loops = cuts.map((c) => c.poly.map(id)); this.tops = cuts.map((c, k) => Uint32Array.from(ShapeUtils.triangulateShape(c.poly.map(([x, z]) => new Vector2(x, z)), []).flatMap((t) => { const [a, b, d] = t.map((i) => loops[k][i]), s = (xz[b * 2] - xz[a * 2]) * (xz[d * 2 + 1] - xz[a * 2 + 1]) - (xz[b * 2 + 1] - xz[a * 2 + 1]) * (xz[d * 2] - xz[a * 2]); return Math.abs(s) < 1e-9 ? [] : s < 0 ? [a, b, d] : [a, d, b] })))
     const sides = new Map<string, number>(); loops.forEach((l, k) => l.forEach((a, i) => { const b = l[(i + 1) % l.length]; if (a !== b) sides.set(`${a}>${b}`, k) })); this.rims = loops.map((l) => l.flatMap((a, i) => { const b = l[(i + 1) % l.length]; return a === b ? [] : [{ a, b, next: sides.get(`${b}>${a}`) ?? -1 }] }))
-    this.next = this.rims.map((r, k) => [...new Set(r.map((e) => e.next))].filter((q) => q >= 0 && q !== k)); this.n = xz.length / 2; this.points = new Float32Array(this.n * 2 * layers * 3); for (let l = 0; l < layers; l++) for (let j = 0; j < 2; j++) for (let i = 0; i < this.n; i++) { const o = ((l * 2 + j) * this.n + i) * 3; this.points[o] = xz[i * 2]; this.points[o + 1] = -l * gap - j * h; this.points[o + 2] = xz[i * 2 + 1] }
+    this.next = this.rims.map((r, k) => [...new Set(r.map((e) => e.next))].filter((q) => q >= 0 && q !== k)); this.n = xz.length / 2; this.points = new Float32Array(this.n * 6); for (let i = 0; i < this.n * 2; i++) { const k = i % this.n; this.points[i * 3] = xz[k * 2]; this.points[i * 3 + 1] = i < this.n ? 0 : -h; this.points[i * 3 + 2] = xz[k * 2 + 1] }
   }
-  /** Its triangles now. there: is this piece of this storey solid? */
-  faces(there: (piece: number, layer: number) => boolean): Uint32Array {
+  /** Its triangles now. there: is this piece solid? */
+  faces(there: (piece: number) => boolean): Uint32Array {
     const out: number[] = [], { n, tops, rims } = this
-    for (let l = 0; l < this.layers; l++) { const o = l * 2 * n, low = o + n; for (let k = 0; k < tops.length; k++) if (there(k, l)) { const t = tops[k]; for (let i = 0; i < t.length; i++) out.push(t[i] + o); for (const { a, b, next } of rims[k]) if (next !== k && (next < 0 || !there(next, l))) out.push(b + o, a + o, a + low, b + o, a + low, b + low) } }
+    for (let k = 0; k < tops.length; k++) if (there(k)) { out.push(...tops[k]); for (const { a, b, next } of rims[k]) if (next !== k && (next < 0 || !there(next))) out.push(b, a, a + n, b, a + n, b + n) }
     return Uint32Array.from(out)
   }
 }

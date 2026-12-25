@@ -1,4 +1,4 @@
-// What an arena throws at people: arms that sweep over the floor, a hammer from the sky, a top that whirls across, cannons, fans.
+// What an arena throws at people: arms that sweep over the floor, a hammer from the sky, a top that whirls across, cannons, fans, a beam that wanders.
 // Each announces itself, begins again with every round of a match, and tells computer players when it comes. Where it is is settled in steps; frames only show it.
 import { Object3D, Quaternion, Vector3 } from 'three'
 import type { Game, Plugin } from '../game'
@@ -12,11 +12,11 @@ import { footingOf, type Ground, type Threat } from '../ai/footing'
 import { Floor } from './floor'
 import { Ring } from './ring'
 
-export type PerilKind = 'sweeper' | 'hammer' | 'spinner' | 'cannon' | 'fan'
+export type PerilKind = 'sweeper' | 'hammer' | 'spinner' | 'cannon' | 'fan' | 'laser'
 export interface PerilOptions {
-  /** Where it stands. Default: sweepers and spinners in the middle of the floor, cannons and fans beside it. A hammer stands nowhere. */
+  /** Where it stands. Default: sweepers and spinners in the middle of the floor made last, cannons, fans and lasers beside it. A hammer stands nowhere. */
   at?: Place
-  /** Cannons and fans: on which side of the floor they stand, as an angle; 0 is the side towards +Z. With at: which way they look. */
+  /** Cannons, fans and lasers: on which side of the floor they stand, as an angle; 0 is the side towards +Z. With at: which way they look. */
   rot?: number
   /** Metres. Sweeper: how far its arms reach (default to the edge). Hammer: how wide its blow is (1.9). Spinner: its radius (0.9). Cannon: that of its ball (0.5). Fan: half the width of its stream (2.2). */
   r?: number
@@ -24,9 +24,11 @@ export interface PerilOptions {
   arms?: number
   /** Sweeper: one more arm at this height, in metres, that turns the other way and catches whoever jumps at the wrong moment. */
   high?: number
-  /** Sweeper: radians per second (1). Spinner and cannon: metres per second (9 and 13). */
+  /** Sweeper: turns the other way every so many seconds, with a bell. Default: never. */
+  flips?: number
+  /** Sweeper and laser: radians per second (1 and 0.7). Spinner and cannon: metres per second (9 and 13). */
   speed?: number
-  /** Seconds from one blow, run, shot or gust to the next. Hammer and spinner 4, cannon 3.5, fan 6. */
+  /** Seconds from one blow, run, shot, gust or beam to the next. Hammer and spinner 4, cannon 3.5, laser 5, fan 6. */
   every?: number
   /** Seconds it is announced. About 1. */
   warn?: number
@@ -80,8 +82,8 @@ export abstract class Peril extends Rigged implements Threat {
   protected goal(): Vector3 {
     const { g, o, site } = this, a = o.aim ?? 'people'; if (a instanceof Entity) return a.pos.clone(); if (typeof a === 'object') return toVec(a, new Vector3(), (x, z) => g.groundAt(x, z), `g.hazard('${this.kind}') aim`)
     if (a !== 'people' && a !== 'anywhere') fail(`g.hazard('${this.kind}'): aim is "${String(a)}".`, "Use 'people', 'anywhere', an entity or a place.")
-    const l = a === 'people' ? g.all(o.by ?? 'player').filter((e) => Math.abs(e.pos.y - site.middle.y) < 3) : []; if (l.length) return g.pick(l).pos.clone(); if (site.floor instanceof Floor) return site.floor.random()
-    const w = g.range(0, TAU), d = site.reach * Math.sqrt(g.rng.next()) * 0.85; return new Vector3(site.middle.x + Math.sin(w) * d, site.middle.y, site.middle.z + Math.cos(w) * d)
+    const { middle: m, reach } = site, l = a === 'people' ? g.all(o.by ?? 'player').filter((e) => Math.abs(e.pos.y - m.y) < 3 && Math.hypot(e.pos.x - m.x, e.pos.z - m.z) < reach + 3) : []; if (l.length) return g.pick(l).pos.clone(); if (site.floor instanceof Floor) return site.floor.random()
+    const w = g.range(0, TAU), d = reach * Math.sqrt(g.rng.next()) * 0.85; return new Vector3(m.x + Math.sin(w) * d, m.y, m.z + Math.cos(w) * d)
   }
   /** Marks what is about to be struck. */
   protected mark(shape: 'circle' | 'line', at: Vector3, size: number | [number, number], seconds: number, dir?: Vector3): Telegraph | undefined { return this.g.telegraph?.({ shape, at: [at.x, at.y + 0.02, at.z], size, seconds, color: this.o.color ?? RED, ...(dir ? { dir: [at.x + dir.x, at.y, at.z + dir.z] } : {}) }) }
@@ -107,13 +109,14 @@ class Sweeper extends Peril {
     const high = o.high ? [build((m) => { m.paint(BLUE, 'plastic'); m.cylinder(0.3, 0.4, { bevel: 0.1 }).at(0, o.high!, 0); arm(m, 0.4, long, o.high!, BLUE, 0.13) })] : []
     super(g, 'sweeper', o, site, at, yaw, `${n},${long},${o.high}`, [post, low, ...high]); this.n = n; this.long = long; if (site.floor) this.own.copy(this.pos).sub(site.floor.pos).applyQuaternion(_q.copy(site.floor.quat).invert()); this.again()
   }
-  protected again() { this.a = this.was = Math.PI; this.w = 0; this.up = 0; this.way = 1 }
+  protected again() { this.a = this.was = Math.PI; this.w = 0; this.up = 0; this.way = 1; this.bell = this.o.flips ?? Infinity } private bell = Infinity
   /** Radians per second it turns now. */ get turning() { return this.w }
   /** Slows down, and turns the other way. */ flip() { this.way = -this.way; this.say('bell', this, 0.5, 1.3) }
   protected step(on: boolean) {
     const { site, o } = this, f = site.floor, s = Math.sign(this.w) || 1; this.was = this.a
     if (f) { this.pos.copy(this.own).applyQuaternion(f.quat).add(f.pos); this.quat.copy(f.quat); this._yaw = null } // its post stands in the floor, whichever way that leans and turns
     if (on && this.t < STEP * 1.5) this.say('horn', this, 0.4, 1.2); this.up = clamp(this.up + (on ? 0.9 : footingOf(this.g).live() ? 0 : -0.9) * STEP)
+    if (on && this.t > this.bell) { this.bell = this.t + this.o.flips! / Math.sqrt(this.quick); this.flip() }
     // It rises first, and gathers speed.
     const want = on && this.t > 0.9 ? this.way * (o.speed ?? 1) * this.quick : 0; this.w += clamp(want - this.w, -1.1 * STEP, 1.1 * STEP); this.a = wrapAngle(this.a + this.w * STEP); if (!on || this.up < 1) return
     if ((this.beat -= Math.abs(this.w) * STEP) < 0) { this.beat = TAU / this.n / 2; this.say('whoosh', this, clamp(Math.abs(this.w) * 0.22, 0.1, 0.5), 0.7 + Math.abs(this.w) * 0.12) }
@@ -137,7 +140,7 @@ class Sweeper extends Peril {
   /** Close to the post an arm takes longer to pass than anybody stays in the air. */
   hot(x: number, y: number, z: number) { const w = Math.abs(this.w); return this.up > 0.5 && w > 0.2 && Math.abs(y - this.pos.y) < 2 && Math.hypot(x - this.pos.x, z - this.pos.z) < Math.min(this.long * 0.45, 2.3 / w) }
   _place(alpha: number) {
-    if (this.moving) { const [post, low, high] = this.moving, a = this.was + angleTo(this.was, this.a) * alpha, k = smooth(0, 1, this.up); low.rotation.y = a; if (high) high.rotation.y = -a * 0.8; for (const p of this.moving) { p.position.y = (k - 1) * ((this.o.high ?? 0.6) + 1.2); p.visible = k > 0.01 } void post }
+    if (this.moving) { const [, low, high] = this.moving, a = this.was + angleTo(this.was, this.a) * alpha, k = smooth(0, 1, this.up); low.rotation.y = a; if (high) high.rotation.y = -a * 0.8; for (const p of this.moving) { p.position.y = (k - 1) * ((this.o.high ?? 0.6) + 1.2); p.visible = k > 0.01 } }
     super._place(alpha)
   }
 }
@@ -173,7 +176,7 @@ class Hammer extends Peril {
     for (const [e, done] of this.victims(0.4)) { const x = e.pos.x - to.x, z = e.pos.z - to.z, d = Math.hypot(x, z); if (d > r + (e.radius ?? 0.4) * 0.5 || Math.abs(e.pos.y - to.y) > 1.8) continue; done(); this.throws(e, d > 0.1 ? x / d : Math.sin(back), d > 0.1 ? z / d : Math.cos(back), 1, 6.5) }
     if (o.breaks !== false && site.floor instanceof Floor) site.floor.stamp(to, r * 0.95, 1.1)
     g.fx?.('land', to, { scale: r * 1.5, sfx: false }); this.say('hit_heavy', to, 1.2, 0.55); this.say('land', to, 1, 0.5); g.shake?.(0.38, to); this.emit('land', to)
-    if (o.wave !== false) new Ring(g, to.clone(), { r: site.reach * 1.4, speed: 8.5, power: clamp((o.power ?? 1) * 0.45), jump: true, by: o.by ?? 'player', color: o.color ?? '#ffb347' })
+    if (o.wave !== false) new Ring(g, to.clone(), { r: site.reach * 1.4, speed: 9, power: clamp((o.power ?? 1) * 0.45), jump: true, by: o.by ?? 'player', color: o.color ?? '#ffb347' })
   }
   hot(x: number, y: number, z: number, r: number, soon: number) { return this.phase === 'aim' && this.left < soon + 0.6 && Math.abs(y - this.to.y) < 2.5 && Math.hypot(x - this.to.x, z - this.to.z) < this.wide + r + 0.15 }
   _place(alpha: number) {
@@ -286,17 +289,60 @@ class Fan extends Peril {
   wind(x: number, y: number, z: number) { return (this.blows || this.strong > 0.1) && this.inside(x, y, z) ? { x: this.ahead.x * this.speed, z: this.ahead.z * this.speed } : undefined }
   _place(alpha: number) { if (this.moving) this.moving[1].rotation.z = this.whirl; super._place(alpha) }
 }
+/** A lamp beside the floor. A thin line shows from which side it comes; then the beam wanders across at the height of a shin: jump over it. */
+class Laser extends Peril {
+  private phase: 'wait' | 'aim' | 'cut' = 'wait'; private left = 0; private a = 0; private was = 0; private way = 1; private hum = 0; private look = 0; private readonly wide: number; private readonly far: number
+  static at = beside
+  constructor(g: Game, o: PerilOptions, site: Site, at: Vector3, yaw: number) {
+    const hue = o.color ?? '#ff2f6d'
+    super(g, 'laser', o, site, at, yaw, '', [
+      build((m) => { stand(m); m.paint(DARK, 'metal'); m.cylinder(0.55, 0.14, { bevel: 0.05 }).at(0, 0.07, 0) }),
+      build((m) => {
+        m.paint(STEEL, 'metal'); lying(m, 0.3, 1, { bevel: 0.09 }).at(0, LOW, -0.18); m.paint(DARK, 'metal'); for (const z of [-0.5, -0.32, -0.14]) lying(m, 0.36, 0.07, { bevel: 0.02 }).at(0, LOW, z); lying(m, 0.36, 0.2, { bevel: 0.05 }).at(0, LOW, 0.3); m.paint(hue, 'glow'); m.ball(0.22).scale(1, 1, 0.6).at(0, LOW, 0.4)
+      }),
+      build((m) => { m.paint(hue, 'neon'); lying(m, 0.075, 1, { sides: 10, bevel: 0 }).at(0, LOW, 0.5) }), // a metre of beam, drawn out as far as it goes
+    ]); this.far = Math.hypot(at.x - site.middle.x, at.z - site.middle.z); this.wide = Math.asin(clamp((site.reach + 0.4) / this.far, 0.2, 0.98)); this.again()
+  }
+  protected again() { this.phase = 'wait'; this.left = 0.5; this.a = this.was = 0; this.way = 1 }
+  private get pace() { return (this.o.speed ?? 0.7) * this.quick }
+  protected step(on: boolean) {
+    const { g, o, pos: p, site, way } = this; this.was = this.a; if (!on) { if (this.phase !== 'wait') this.again(); return } this.left -= STEP
+    if (this.phase === 'wait') { if (this.left > 0) return; this.phase = 'aim'; this.left = (o.warn ?? 1.1) / Math.sqrt(this.quick); this.way = g.rng.next() < 0.5 ? 1 : -1; this.a = this.was = -this.way * this.wide; this.say('charge', this, 0.6, 1.3); return }
+    if (this.phase === 'aim') { if (this.left <= 0) { this.phase = 'cut'; this.hum = 0; this.say('laser', this, 1.1, 0.7) } return }
+    this.a += way * this.pace * STEP; if ((this.hum -= STEP) < 0) { this.hum = 0.22; this.say('plasma', this, 0.18, 0.6) }
+    if (this.a * way > this.wide) { this.again(); this.left = Math.max(0.5, (o.every ?? 5) / this.quick - (o.warn ?? 1.1)); return }
+    const w = this.yaw + this.a, s = Math.sin(w), c = Math.cos(w); for (const [e, done] of this.victims()) {
+      const x = e.pos.x - p.x, z = e.pos.z - p.z, y = e.pos.y - site.middle.y; if (x * s + z * c < 0.4 || Math.abs(x * c - z * s) > (e.radius ?? 0.4) + 0.08 || y > LOW + 0.08 || y + (e.height ?? 1.4) < LOW - 0.08) continue
+      done(); g.fx?.('hit_laser', [e.pos.x, p.y + LOW, e.pos.z], { scale: 1.4 }); this.throws(e, c * way + s * 0.35, c * 0.35 - s * way, 0.55, 4, 7)
+    }
+  }
+  sweep(x: number, y: number, z: number, r: number) {
+    if (this.phase === 'wait' || Math.abs(y - this.site.middle.y) > 1.6) return Infinity; const dx = x - this.pos.x, dz = z - this.pos.z, off = wrapAngle(yawOf(dx, dz) - this.yaw), wide = (r + 0.08) / Math.max(0.6, Math.hypot(dx, dz)), ahead = (off - this.a) * this.way
+    return ahead < -wide || Math.abs(off) > this.wide + wide ? Infinity : Math.max(0, ahead - wide) / this.pace + (this.phase === 'aim' ? this.left : 0)
+  }
+  against(x: number, z: number) { const w = yawOf(x - this.pos.x, z - this.pos.z); return { x: -Math.cos(w) * this.way, z: Math.sin(w) * this.way } }
+  /** Next to the lamp it stays longer than anybody is in the air. */
+  hot(x: number, y: number, z: number) { return this.phase !== 'wait' && Math.abs(y - this.site.middle.y) < 2 && Math.hypot(x - this.pos.x, z - this.pos.z) < 2.6 }
+  /** Metres from the lamp to where the floor ends that way. */
+  private reach(a: number) { const R = this.site.reach + 0.6, D = this.far, side = D * Math.sin(a); return D * Math.cos(a) + Math.sqrt(Math.max(0, R * R - side * side)) }
+  _place(alpha: number) {
+    if (this.moving) {
+      const [, head, beam] = this.moving, lit = this.phase !== 'wait', a = this.was + (this.a - this.was) * alpha, thin = this.phase === 'aim' ? 0.2 + 0.1 * Math.sin(this.g.time * 38) : 0.9 + 0.12 * Math.sin(this.g.time * 61); this.look = lit && this.phase === 'cut' ? a : this.look + (a - this.look) * 0.16
+      head.rotation.y = this.look; beam.visible = lit; beam.rotation.y = a; beam.position.y = LOW * (1 - thin); beam.scale.set(thin, thin, this.reach(a))
+    } super._place(alpha)
+  }
+}
 function beside(s: Site, rot: number) { const d = s.reach + 1.9; return new Vector3(s.middle.x + Math.sin(rot) * d, s.middle.y, s.middle.z + Math.cos(rot) * d) }
-const KINDS = { sweeper: Sweeper, hammer: Hammer, spinner: Spinner, cannon: Cannon, fan: Fan }
+const KINDS = { sweeper: Sweeper, hammer: Hammer, spinner: Spinner, cannon: Cannon, fan: Fan, laser: Laser }
 
-/** The floor it belongs to; where there is none, how far the ground reaches from where it stands or from the middle of the scene. */
+/** The floor it stands at, or the one made last; where there is none, how far the ground reaches from where it stands or from the middle of the scene. */
 function siteOf(g: Game, at: Vector3 | undefined, reach?: number): Site {
-  const near = footingOf(g).floors.filter((f) => !at || Math.hypot(at.x - f.pos.x, at.z - f.pos.z) < f.r + 5 && Math.abs(at.y - f.pos.y) < 4)[0]; if (near) return { middle: near.pos, reach: near.r, floor: near }
+  const near = footingOf(g).floors.filter((f) => !at || Math.hypot(at.x - f.pos.x, at.z - f.pos.z) < f.r + 5 && Math.abs(at.y - f.pos.y) < 4).at(-1); if (near) return { middle: near.pos, reach: near.r, floor: near }
   const m = at?.clone() ?? new Vector3(0, g.groundAt(0, 0), 0); let sum = 0; for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; let d = 0; while (d < 14) { const h = g.physics.ground(m.x + Math.sin(a) * (d + 0.5), m.z + Math.cos(a) * (d + 0.5), m.y + 1); if (!h || h.y < m.y - 1) break; d += 0.5 } sum += d / 8 } return { middle: m, reach: Math.max(3, sum || reach || 8) }
 }
 declare module '../game' {
   interface Game {
-    /** A danger for an arena, announced each time and known to computer players: 'sweeper' (jump over it), 'hammer', 'spinner', 'cannon' or 'fan'. It finds the floor by itself: g.hazard('sweeper', { arms: 2 }). It throws people and takes no health unless you give damage. */
+    /** A danger for an arena, announced each time and known to computer players: 'sweeper' and 'laser' (jump over them), 'hammer', 'spinner', 'cannon' or 'fan'. It finds the floor by itself: g.hazard('sweeper', { arms: 2 }). It throws people and takes no health unless you give damage. */
     hazard(kind: PerilKind, o?: PerilOptions): Peril
   }
 }
@@ -304,8 +350,8 @@ export const perilPlugin: Plugin = {
   name: 'perils', order: -6,
   install(g) {
     const traps = g.hazard; g.hazard = ((kind: PerilKind, o: any = {}) => {
-      const K = KINDS[kind]; if (!K) { if (typeof kind === 'string' && !TRAPS.includes(kind)) fail(`g.hazard(): there is no hazard called "${kind}".`, suggest(kind, [...Object.keys(KINDS), ...TRAPS])); return traps(kind as any, o) }
-      check(o, 'PerilOptions', `g.hazard('${kind}')`); const at = o.at !== undefined ? toVec(o.at, new Vector3(), (x, z) => g.groundAt(x, z), `g.hazard('${kind}') at`) : undefined, side = kind === 'cannon' || kind === 'fan', site = siteOf(g, side && at ? undefined : at, o.r), rot = o.rot ?? 0
+      const K = kind === 'laser' && o?.at !== undefined ? undefined : KINDS[kind] /* a laser with a place of its own is the gate that stands in ways and doors */; if (!K) { if (typeof kind === 'string' && !TRAPS.includes(kind)) fail(`g.hazard(): there is no hazard called "${kind}".`, suggest(kind, [...Object.keys(KINDS), ...TRAPS])); return traps(kind as any, o) }
+      check(o, 'PerilOptions', `g.hazard('${kind}')`); const at = o.at !== undefined ? toVec(o.at, new Vector3(), (x, z) => g.groundAt(x, z), `g.hazard('${kind}') at`) : undefined, side = kind === 'cannon' || kind === 'fan' || kind === 'laser', site = siteOf(g, side && at ? undefined : at, o.r), rot = o.rot ?? 0
       return g._make(() => new K(g, o, site, at ?? K.at(site, rot).clone(), side ? at ? o.rot ?? yawOf(site.middle.x - at.x, site.middle.z - at.z) : rot + Math.PI : rot))
     }) as Game['hazard']
   },

@@ -30,6 +30,8 @@ export class Footing {
   tick(dt: number) { if (this.live()) this.time += dt; for (const l of [this.floors, this.perils] as { alive: boolean }[][]) for (let i = l.length - 1; i >= 0; i--) if (!l[i].alive) l.splice(i, 1) }
   /** A new round: everything as it was at first. */
   mend() { this.time = 0; for (const f of this.floors) f.mend(); for (const p of this.perils) p.mend?.() }
+  /** The floor of pieces whose middle is nearest. */
+  nearest(at: Vector3) { let best: Ground | undefined, d = Infinity; for (const f of this.floors) { const q = f.pos.distanceToSquared(at); if (q < d) { d = q; best = f } } return best }
   /** Is there something to stand on, a step up or down included, and will it be there in so many seconds? */
   firm(x: number, y: number, z: number, soon = 0, who?: Entity): boolean {
     const h = this.g.physics.ground(x, z, y + 1, who); if (!h || h.y < y - 2.2) return false; const f = h.entity && this.floors.find((q) => q === h.entity); return !f || f.firm(x, h.y, z, soon)
@@ -46,7 +48,7 @@ export class Footing {
   /** The nearest safe place to run to, found by looking round in wider and wider circles, first towards mid. Where there is none, the one they stand on. */
   refuge(e: Entity, r: number, mid: { x: number; z: number }, soon = 1.4): Vector3 {
     const { x, y, z } = e.pos, a0 = Math.atan2(mid.x - x, mid.z - z); for (const d of [0, 1.1, 2, 3, 4.2, 5.6, 7.2, 9]) for (const w of d ? WAYS : [0]) { const s = Math.sin(a0 + w), c = Math.cos(a0 + w), X = x + s * d, Z = z + c * d; if (this.safe(X, y, Z, r, soon, e) && this.firm(X + s * 0.6, y, Z + c * 0.6, 0.6, e)) return _v.set(X, y, Z).clone() }
-    const f = this.floors[0]; return f ? f.refuge(e, soon) : new Vector3(mid.x, y, mid.z)
+    const f = this.nearest(e.pos); return f ? f.refuge(e, soon) : new Vector3(mid.x, y, mid.z)
   }
 }
 const all = new WeakMap<Game, Footing>()

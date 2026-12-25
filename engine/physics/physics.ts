@@ -99,8 +99,8 @@ export class Body {
       const c = physics.world.createCollider(s, this.rb); this.colliders.push(c); physics.owners.set(c.handle, this.e)
     }
   }
-  /** @internal Takes other shapes in place of its own, for what loses pieces while others stand on it. */
-  _reshape(shapes: RAPIER.ColliderDesc[]) { const { physics: P, colliders: l } = this; for (const c of l) { P.owners.delete(c.handle); P.world.removeCollider(c, true) } l.length = 0; this.dress(shapes); P.dirty = true }
+  /** @internal Takes a shape in place of one it had, for what loses pieces while others stand on it. */
+  _swap(old?: RAPIER.Collider, shape?: RAPIER.ColliderDesc): RAPIER.Collider | undefined { const { physics: P, colliders: l } = this; P.dirty = true; if (old) { P.owners.delete(old.handle); P.world.removeCollider(old, true); l.splice(l.indexOf(old), 1) } if (!shape) return; this.dress([shape]); return l[l.length - 1] }
   /** @internal */ _keep() { this._pos.copy(this.e.pos); this._vel.copy(this.e.vel); this._quat.copy(this.e.quat); this._spin.copy(this.spin) }
   /** Pushes a dynamic body with an instant kick (kg·m/s), at a point if given. */
   impulse(v: Vector3, at?: Vector3) { this._flush(); at ? this.rb.applyImpulseAtPoint(v, at, true) : this.rb.applyImpulse(v, true); this._read() }

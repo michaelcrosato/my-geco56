@@ -2,6 +2,7 @@
 import { BufferGeometry, Color, Float32BufferAttribute, Matrix4, Mesh, Object3D, Quaternion, Vector3 } from 'three'
 import type { Game } from '../../game'
 import { Entity, type EntityOptions } from '../../core/entity'
+import { footingOf } from '../../ai/footing'
 import { fail, pickNamed } from '../../core/errors'
 import { clamp, noise2, Rng, toColor, toVec, type Place, type Tint } from '../../core/math'
 import { Body } from '../../physics/physics'
@@ -234,13 +235,23 @@ export class Hazard extends Rigged {
     this.t = (o.phase ?? 0) * (cycle || o.seconds || T.seconds || 1); this.pts = [this.pos.clone(), ...(o.move ?? []).map((p) => toVec(p, new Vector3(), (x, z) => g.groundAt(x, z), 'g.hazard move'))]; this.len = this.pts.reduce((a, p, i) => a + (i ? p.distanceTo(this.pts[i - 1]) : 0), 0); this.walk = this.len * (o.phase ?? 0)
     if (kind === 'fire') { this.glow = new Glow(g); for (let i = 0; i < 5; i++) this.glow.flame(this.pos.x, this.pos.y + 0.25 + i * s * 0.17, this.pos.z, 0.42 + i * 0.1, new Color('#ff7a28')); this.glow.halo(this.pos.x, this.pos.y + s * 0.45, this.pos.z, s * 0.9, new Color('#ff8a3c'), 1); const box = new Object3D(); g.scene.add(box); this.glow.finish(box); this.data.box = box }
     if (kind === 'crusher') { const R = g.physics.R; this.body = new Body(g.physics, this, { body: 'kinematic' }, [R.ColliderDesc.cuboid(s / 2, s * 0.45, s / 2).setTranslation(0, 20, 0)]) }
-    this.update = (dt) => this.run(dt); this.run(0)
+    this.update = (dt) => this.run(dt); this.run(0); footingOf(g).perils.push(this)
   }
   private cycle(T: Trap) { const on = this.o.on ?? T.on ?? 0, off = this.o.off ?? T.off ?? 0; return off > 0 ? on + off : 0 }
+  /** How far it is out at a time of its own, 0 to 1. */
+  private stage(t: number) { const T = TRAPS[this.kind], cycle = this.cycle(T); if (!cycle) return 1; const on = this.o.on ?? T.on!, q = t % cycle, w = T.warn ?? 0, off = cycle - on; return this.kind === 'crusher' ? (q < off ? 1 - clamp(q / Math.min(off * 0.7, 1.1)) : clamp((q - off) / 0.13) ** 2) : q < off ? (q < 0.25 ? 1 - q / 0.25 : off - q < w ? 0.18 * Math.min(1, (w - off + q) / 0.1) : 0) : clamp((q - off) / 0.09) }
+  private get pace() { return this.len / Math.max(0.2, this.o.seconds ?? this.len / 3) }
+  /** The place so many metres along its way. */
+  private spot(a: number, out: Vector3) { for (let i = 1; i < this.pts.length; i++) { const l = this.pts[i].distanceTo(this.pts[i - 1]); if (a <= l || i === this.pts.length - 1) return out.lerpVectors(this.pts[i - 1], this.pts[i], l ? clamp(a / l) : 0); a -= l } return out.copy(this.pos) }
+  /** Will it catch somebody here, now or within so many seconds? Computer players ask, and keep away. */
+  hot(x: number, y: number, z: number, r: number, soon: number) {
+    if (!this.armed) return false; const T = TRAPS[this.kind], { o, len } = this, s = o.size ?? T.size; _q.copy(this.quat).invert()
+    for (const q of [0, soon / 2, soon]) { let a = this.walk + this.way * this.pace * q; a = a > len ? 2 * len - a : Math.abs(a); const at = this.spot(a, _v), t = this.t + q; _v.set(x - at.x, y - at.y, z - at.z).applyQuaternion(_q); if (T.reach(_v, 1.5, r + 0.25, this.stage(t), t, s, o) < 0.1) return true } return false
+  }
   private run(dt: number) {
     const T = TRAPS[this.kind], { o, g } = this, s = o.size ?? T.size; if (!this.armed) { this.out = Math.max(0, this.out - dt * 4); T.pose(this.parts, this.out, this.t, s, o); this.burn(); return } this.t += dt; const cycle = this.cycle(T), was = this.out
-    if (cycle) { const on = o.on ?? T.on!, q = this.t % cycle, w = T.warn ?? 0, off = cycle - on; this.out = this.kind === 'crusher' ? (q < off ? 1 - clamp(q / Math.min(off * 0.7, 1.1)) : clamp((q - off) / 0.13) ** 2) : q < off ? (q < 0.25 ? 1 - q / 0.25 : off - q < w ? 0.18 * Math.min(1, (w - off + q) / 0.1) : 0) : clamp((q - off) / 0.09); if (was < 0.5 && this.out >= 0.5 && dt) { (g as any).sfx?.(({ crusher: 'impact_stone', fire: 'flame', laser: 'laser' } as any)[this.kind] ?? 'impact_metal', { at: this, volume: 0.6 }); if (this.kind === 'crusher') (g as any).camera?.shake?.(0.12) } } else this.out = 1
-    if (this.len) { const V = this.len / Math.max(0.2, o.seconds ?? this.len / 3); this.walk += this.way * V * dt; if (this.walk > this.len) { this.walk = this.len; this.way = -1 } else if (this.walk < 0) { this.walk = 0; this.way = 1 } let a = this.walk; for (let i = 1; i < this.pts.length; i++) { const l = this.pts[i].distanceTo(this.pts[i - 1]); if (a <= l || i === this.pts.length - 1) { this.pos.lerpVectors(this.pts[i - 1], this.pts[i], l ? clamp(a / l) : 0); break } a -= l } }
+    if (cycle) { this.out = this.stage(this.t); if (was < 0.5 && this.out >= 0.5 && dt) { (g as any).sfx?.(({ crusher: 'impact_stone', fire: 'flame', laser: 'laser' } as any)[this.kind] ?? 'impact_metal', { at: this, volume: 0.6 }); if (this.kind === 'crusher') (g as any).camera?.shake?.(0.12) } } else this.out = 1
+    if (this.len) { this.walk += this.way * this.pace * dt; if (this.walk > this.len) { this.walk = this.len; this.way = -1 } else if (this.walk < 0) { this.walk = 0; this.way = 1 } this.spot(this.walk, this.pos) }
     T.pose(this.parts, this.out, this.t, s, o); if (this.kind === 'crusher') { const c = this.body!.colliders[0]; c.setTranslationWrtParent({ x: 0, y: 0.05 + (1 - this.out) * 3 + s * 0.45, z: 0 }); g.physics.dirty = true } this.burn()
     for (const e of people(g, o.by ?? 'player')) {
       if (Math.abs(e.pos.x - this.pos.x) > 14 || Math.abs(e.pos.z - this.pos.z) > 14 || e.safe > 0) continue; _v.copy(e.pos).sub(this.pos).applyQuaternion(_q.copy(this.quat).invert()); if (T.reach(_v, e.height ?? 1.7, e.radius ?? 0.35, this.out, this.t, s, o) > 0) continue

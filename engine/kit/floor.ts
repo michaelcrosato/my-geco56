@@ -1,5 +1,6 @@
 // Floors for games in which the ground goes: hexagons, squares or slices that warn, shake, fall and come back; that lean to the heavy side, turn, and hold feet well or badly.
 // The rules stand on one exact flat shape without seams, whatever the pieces look like (floor/plan.ts cuts them, floor/look.ts draws them).
+import type { Collider } from '@dimforge/rapier3d-compat'
 import { Object3D, Quaternion, Vector3 } from 'three'
 import type { Game, Plugin } from '../game'
 import { Entity } from '../core/entity'
@@ -92,32 +93,35 @@ export class FloorPiece {
   /** @internal The number of its place, the same in every storey. */ get place() { return this.i % (this.floor.pieces.length / this.floor.layers) }
 }
 export type FloorPick = FloorPiece | FloorPiece[] | Place | ((p: FloorPiece) => boolean)
-const UP = new Vector3(0, 1, 0), _v = new Vector3(), _n = new Vector3(), _q = new Quaternion(), _t = new Quaternion(), BACK = 0.5, HOLD = 0.8
+const UP = new Vector3(0, 1, 0), _v = new Vector3(), _n = new Vector3(), _q = new Quaternion(), _t = new Quaternion(), BACK = 0.5, HOLD = 0.8, /** Metres per second it carries people downhill for each radian it leans. */ DOWN = 8
 
 /** A floor of pieces. */
 export class Floor extends Entity implements Ground {
   /** All pieces, storey after storey, each from the middle outwards. */ readonly pieces: FloorPiece[] = []
-  /** Metres from the middle to the edge. */ readonly r: number; readonly layers: number; /** Metres between storeys. */ readonly gap: number; /** Metres thick. */ readonly h: number
+  /** Metres from the middle to the edge. */ readonly r: number; /** The same for its lowest storey. */ readonly widest: number; readonly layers: number; /** Metres between storeys. */ readonly gap: number; /** Metres thick. */ readonly h: number
   /** How far it leans at most, in radians. */ lean: number; /** Radians per second it turns. Change it whenever you like: it gets there softly. */ spin: number
   /** false: nothing goes by itself or under feet. */ crumbling = true
-  readonly crumble: FloorCrumbleOptions; private slab: Slab; private look?: FloorLook; private n: number; private changed = false; private turning: number; private angle = 0; private tilt = { x: 0, z: 0, u: 0, w: 0 }; private next = 0; private pause = 0; private grid = new Map<number, number[]>(); private cell: number; private outline: [number, number][][]; private load: any[] = []; private drag = { x: 0, z: 0 }
+  readonly crumble: FloorCrumbleOptions; private slab: Slab; private look?: FloorLook; private n: number; private changed: boolean[] = []; /** What each storey is for the physics. */ private flat: (Collider | undefined)[] = []; private turning: number; private angle = 0; private tilt = { x: 0, z: 0, u: 0, w: 0 }; private next = 0; private pause = 0; private grid = new Map<number, number[]>(); private cell: number; private outline: [number, number][][]; private load: any[] = []; private drag = { x: 0, z: 0 }
   constructor(g: Game, readonly o: FloorOptions) {
     const shape = o.shape ?? (o.map ? 'squares' : 'hexagons'), wide = o.pieces ?? 1.6, r = o.r ?? 9, layers = Math.round(o.layers ?? 1), style = o.style ?? 'toy', base = pickNamed(STYLES, style, 'style', 'g.floor'); pickNamed({ hexagons: 1, squares: 1, slices: 1, disc: 1 }, shape, 'shape', 'g.floor')
     if (!(wide > 0.3)) fail(`g.floor: pieces is ${o.pieces}.`, 'It is how wide one piece is, in metres: 1.6. For fewer pieces make them larger.'); if (!(r > wide * 0.5) || o.size && !(Math.min(...o.size) > 0.3)) fail(`g.floor: ${o.size ? `size is [${o.size}]` : `r is ${o.r}`}.`, 'Give metres: r: 9, or size: [16, 10].'); if ((o.hole ?? 0) >= r) fail(`g.floor: hole (${o.hole}) is not smaller than r (${r}).`, 'hole is where the floor begins, r where it ends: { r: 9, hole: 4 }.'); if (o.map && o.shape && shape !== 'squares') fail(`g.floor: a map is made of squares, not ${o.shape}.`, 'Leave shape out.'); if (!(layers >= 1 && layers <= 6)) fail(`g.floor: layers is ${o.layers}.`, 'Give 1 to 6 storeys.')
     super(g, { pos: o.at !== undefined ? toVec(o.at, new Vector3(), () => 0, 'g.floor at') : [0, 0, 0], tag: ['floor', ...(typeof o.tag === 'string' ? [o.tag] : o.tag ?? [])], name: 'floor' }, new Object3D())
     const more = layers > 1 && !o.map ? o.wider ?? wide : 0, plan = cut({ shape, r: r + more * (layers - 1), size: o.size && [o.size[0] + more * 2 * (layers - 1), o.size[1] + more * 2 * (layers - 1)], hole: o.hole ?? 0, wide, map: o.map }); plan.cuts.sort((a, b) => a.ring - b.ring || a.x * a.x + a.z * a.z - b.x * b.x - b.z * b.z || a.z - b.z || a.x - b.x)
-    this.r = o.map || o.size && !more ? plan.r : o.size ? Math.hypot(...o.size) / 2 : r; this.layers = layers; this.gap = o.gap ?? 5; this.h = o.h ?? 0.7; this.lean = o.lean ?? 0; this.spin = this.turning = o.spin ?? 0; this.n = plan.cuts.length; this.outline = plan.cuts.map((c) => c.poly); this.cell = wide * 0.75
+    this.r = o.map || o.size && !more ? plan.r : o.size ? Math.hypot(...o.size) / 2 : r; this.widest = this.r + more * (layers - 1); this.layers = layers; this.gap = o.gap ?? 5; this.h = o.h ?? 0.7; this.lean = o.lean ?? 0; this.spin = this.turning = o.spin ?? 0; this.n = plan.cuts.length; this.outline = plan.cuts.map((c) => c.poly); this.cell = wide * 0.75
     const c = this.crumble = o.crumble === true ? { after: HOLD } : o.crumble ? { ...check(o.crumble, 'FloorCrumbleOptions', 'g.floor → crumble') } : {}; if (o.crumble && c.after === undefined && c.every === undefined && c.wear === undefined) c.after = HOLD; this.pause = c.every ?? 0; this.next = this.pause * 1.6; this.crumbling = !!o.crumble
     for (let l = 0; l < layers; l++) for (const [k, q] of plan.cuts.entries()) {
       const own = q.letter && q.letter !== '#' && q.letter !== '.' ? o.cells?.[q.letter] ?? fail(`g.floor: the map has "${q.letter}", which means nothing yet.`, `Say what it is: cells: { ${/^[A-Za-z_$]/.test(q.letter) ? q.letter : `'${q.letter}'`}: { grip: 0.1 } }. Built in: # or . is a piece, a space nothing.`) : {}
       if (own !== q && !l) check(own, 'FloorCellOptions', `g.floor → cells.${q.letter}`); const p = new FloorPiece(this, l * this.n + k, q.x, q.z, l, q.ring, q.letter, own), far = more * l, slack = wide * 0.4; if (more && (o.size ? Math.abs(q.x) > o.size[0] / 2 + far - slack || Math.abs(q.z) > o.size[1] / 2 + far - slack : Math.hypot(q.x, q.z) > r + far - slack * 0.9)) { p.none = true; p.state = 'gone' } this.pieces.push(p); if (own.style) pickNamed(STYLES, own.style, 'style', `g.floor → cells.${q.letter}`)
     }
     plan.cuts.forEach((q, k) => { const X = q.poly.map((p) => p[0]), Z = q.poly.map((p) => p[1]), s = this.cell; for (let i = Math.floor(Math.min(...X) / s); i <= Math.floor(Math.max(...X) / s); i++) for (let j = Math.floor(Math.min(...Z) / s); j <= Math.floor(Math.max(...Z) / s); j++) { const id = i * 4096 + j, list = this.grid.get(id); list ? list.push(k) : this.grid.set(id, [k]) } })
-    const grip = o.grip ?? base.grip ?? 1, rough = this.pieces.some((p) => p.o.grip !== undefined); this.slab = new Slab(plan.cuts, this.h, layers, this.gap); this.body = new Body(g.physics, this, { body: 'kinematic', friction: 0.7 * Math.min(1, grip) }, this.solid())
+    const grip = o.grip ?? base.grip ?? 1, rough = this.pieces.some((p) => p.o.grip !== undefined); this.slab = new Slab(plan.cuts, this.h); this.body = new Body(g.physics, this, { body: 'kinematic', friction: 0.7 * Math.min(1, grip) }, []); this.changed = Array(layers).fill(true); this.shape()
     this.data.surface = base.sound; if (rough) this.data.grip = (x: number, z: number) => this.under(this._in(_v.set(x, this.pos.y, z)), 1e9)?.o.grip ?? grip; else if (grip !== 1) this.data.grip = grip; if (this.lean) this.data.belt = this.drag
     this.look = new FloorLook(this, plan, style, o); this.update = (dt) => this.run(dt)
   }
-  private solid() { const R = this.g.physics.R, f = this.slab.faces((k, l) => this.pieces[l * this.n + k].solid); return f.length ? [R.ColliderDesc.trimesh(this.slab.points, f, R.TriMeshFlags.FIX_INTERNAL_EDGES)] : [] }
+  /** Makes anew what has changed: one shape for each storey. */
+  private shape() {
+    const { changed, flat, slab, n } = this, R = this.g.physics.R; for (let l = 0; l < this.layers; l++) if (changed[l]) { changed[l] = false; const f = slab.faces((k) => this.pieces[l * n + k].solid); flat[l] = this.body!._swap(flat[l], f.length ? R.ColliderDesc.trimesh(slab.points, f, R.TriMeshFlags.FIX_INTERNAL_EDGES).setTranslation(0, -l * this.gap, 0) : undefined) }
+  }
 
   // ---- places ----
   /** @internal from the world into the floor's own metres */ _in(v: Vector3) { return v.sub(this.pos).applyQuaternion(_q.copy(this.quat).invert()) }
@@ -140,8 +144,11 @@ export class Floor extends Entity implements Ground {
     toVec(place, _v, () => this.pos.y, 'floor.refuge'); this._in(_v); const { x, y, z } = _v, layer = Math.max(0, Math.min(this.layers - 1, Math.ceil((-y - 0.7) / this.gap))); let best = this.pieces[layer * this.n], cost = Infinity
     for (let k = 0; k < this.n; k++) { const p = this.pieces[layer * this.n + k]; if (!this.stays(p, soon)) continue; let round = 0; for (const q of this.slab.next[k]) if (this.stays(this.pieces[layer * this.n + q], soon)) round++; const c = Math.hypot(p.x - x, p.z - z) + Math.max(0, 4 - round) * 0.9 + Math.hypot(p.x, p.z) * 0.08; if (c < cost) { cost = c; best = p } } return best.pos
   }
-  /** A place on a piece that stays for a while, a step or two away from any edge: for what falls from the sky. */
-  random(): Vector3 { const l = this.pieces.filter((p) => !p.layer && this.stays(p, 3)), inner = l.filter((p) => { const next = this.slab.next[p.place]; return next.length > 2 && next.every((q) => this.stays(this.pieces[q], 3)) }), p = (inner.length ? inner : l.length ? l : this.pieces)[this.g.int(0, (inner.length || l.length || this.pieces.length) - 1)]; return p.pos }
+  /** A place on a piece that stays for a while, a step or two away from any edge, on the storey where most people are: for what falls from the sky. */
+  random(): Vector3 {
+    const n = Array(this.layers).fill(0); for (const e of this.layers > 1 ? this.g.all('player') : []) { const k = Math.max(0, Math.ceil((this.pos.y - e.pos.y - 0.7) / this.gap)); if (k < this.layers) n[k]++ } const layer = n.indexOf(Math.max(...n))
+    const l = this.pieces.filter((p) => p.layer === layer && this.stays(p, 3)), inner = l.filter((p) => { const next = this.slab.next[p.place]; return next.length > 2 && next.every((q) => this.stays(this.pieces[layer * this.n + q], 3)) }), of = inner.length ? inner : l.length ? l : this.pieces; return of[this.g.int(0, of.length - 1)].pos
+  }
 
   // ---- what becomes of the pieces ----
   private picked(what: FloorPick, who: string): FloorPiece[] { if (typeof what === 'function') return this.pieces.filter(what); if (what instanceof FloorPiece) return [what]; if (Array.isArray(what) && (what.length === 0 || what[0] instanceof FloorPiece)) return what as FloorPiece[]; const p = this.at(what as Place); if (!p && what === undefined) fail(`floor.${who}() was not told which pieces.`, `Give a piece, a list, a place or a question: floor.${who}((p) => p.ring > 3).`); return p ? [p] : [] }
@@ -154,7 +161,7 @@ export class Floor extends Entity implements Ground {
   /** Brings pieces back, all of them if none are named. */
   restore(what?: FloorPick) { for (const p of what === undefined ? this.pieces : this.picked(what, 'restore')) { if (p.none) continue; p.wear = 0; if (p.state === 'gone') { p.state = 'coming'; p.left = BACK } else if (p.state === 'shaking') { p.state = 'firm'; p.left = Infinity } } }
   /** Whole again at once, as at the start of a round. A match does that by itself. */
-  mend() { for (const p of this.pieces) { if (p.none) continue; if (!p.solid) { this.changed = true; this.look?.came(p) } p.state = 'firm'; p.left = Infinity; p.wear = 0 } this.pause = this.crumble.every ?? 0; this.next = this.pause * 1.6; const t = this.tilt; t.x = t.z = t.u = t.w = 0; this.drag.x = this.drag.z = 0; if (this.lean) this.stand(); this.shape() }
+  mend() { for (const p of this.pieces) { if (p.none) continue; if (!p.solid) { this.changed[p.layer] = true; this.look?.came(p) } p.state = 'firm'; p.left = Infinity; p.wear = 0 } this.pause = this.crumble.every ?? 0; this.next = this.pause * 1.6; const t = this.tilt; t.x = t.z = t.u = t.w = 0; this.drag.x = this.drag.z = 0; if (this.lean) this.stand(); this.shape() }
   private warn(p: FloorPiece, seconds: number, back?: number) { if (p.state !== 'firm' || p.o.stays) return; p.state = 'shaking'; p.left = Math.max(0, seconds); p.back = back ?? this.crumble.back ?? 0; this.look?.warned(p); this.emit('crumble', p) }
   private wearDown(p: FloorPiece, by: number, warn: number) { const was = Math.floor(p.wear * 3); p.wear = Math.min(1, p.wear + by); if (p.wear >= 1) this.warn(p, warn); else if (Math.floor(p.wear * 3) > was) this.look?.cracked(p) }
   /** The next one that goes by itself. */
@@ -162,7 +169,6 @@ export class Floor extends Entity implements Ground {
     const c = this.crumble, l = this.pieces.filter((p) => p.state === 'firm' && !p.o.stays), all = this.pieces.reduce((n, p) => n + (p.none ? 0 : 1), 0); if (l.length <= (c.keep ?? Math.max(3, Math.round(all * 0.1)))) return
     if (c.from === 'anywhere') return this.g.pick(l); const far = (p: FloorPiece) => Math.hypot(p.x, p.z) - p.layer * 1e3; l.sort((a, b) => c.from === 'middle' ? far(a) - far(b) || a.i - b.i : far(b) - far(a) || a.i - b.i); return l[this.g.int(0, Math.min(l.length, Math.max(4, Math.round(this.n / 9))) - 1)]
   }
-  private shape() { if (!this.changed) return; this.changed = false; this.body!._reshape(this.solid()) }
   /** How it stands: turned, and leaning. */
   private stand() { const t = this.tilt; this.quat.setFromAxisAngle(UP, this.angle); if (t.x || t.z) this.quat.premultiply(_t.setFromUnitVectors(UP, _n.set(t.x, 1, t.z).normalize())); this._yaw = null }
   private run(dt: number) {
@@ -174,9 +180,9 @@ export class Floor extends Entity implements Ground {
     }
     for (const p of this.pieces) if (p.state !== 'firm' && !p.none) {
       if (p.state === 'shaking' && !live) { p.state = 'firm'; p.left = Infinity; continue } // nobody is to vanish once a round is over
-      p.left -= dt; if (p.state === 'shaking' && p.left <= 0) { p.state = 'gone'; p.left = p.back || Infinity; p.wear = 0; this.changed = true; this.look?.fell(p); this.emit('fall', p) }
+      p.left -= dt; if (p.state === 'shaking' && p.left <= 0) { p.state = 'gone'; p.left = p.back || Infinity; p.wear = 0; this.changed[p.layer] = true; this.look?.fell(p); this.emit('fall', p) }
       else if (p.state === 'gone' && p.left <= BACK) p.state = 'coming'
-      else if (p.state === 'coming' && p.left <= 0 && !this.taken(p)) { p.state = 'firm'; p.left = Infinity; this.changed = true; this.emit('back', p) }
+      else if (p.state === 'coming' && p.left <= 0 && !this.taken(p)) { p.state = 'firm'; p.left = Infinity; this.changed[p.layer] = true; this.emit('back', p) }
     } this.shape()
   }
   /** Somebody is just where the piece wants to be. */
@@ -184,7 +190,7 @@ export class Floor extends Entity implements Ground {
   /** Towards the weight on it, like a tray on a finger. What stands on it is drawn downhill. */
   private tip(dt: number) {
     const t = this.tilt; let x = 0, z = 0, w = 0; for (const e of this.load) { const k = clamp(e.weight ?? 1, 0.3, 4); x += (e.pos.x - this.pos.x) * k; z += (e.pos.z - this.pos.z) * k; w += k } const k = this.lean * 1.5 / (this.r * Math.max(1.2, w)); x *= k; z *= k; const l = Math.hypot(x, z); if (l > this.lean) { x *= this.lean / l; z *= this.lean / l }
-    t.u += ((x - t.x) * 7 - t.u * 3.4) * dt; t.w += ((z - t.z) * 7 - t.w * 3.4) * dt; t.x += t.u * dt; t.z += t.w * dt; this.drag.x = t.x * 9; this.drag.z = t.z * 9
+    t.u += ((x - t.x) * 7 - t.u * 3.4) * dt; t.w += ((z - t.z) * 7 - t.w * 3.4) * dt; t.x += t.u * dt; t.z += t.w * dt; this.drag.x = t.x * DOWN; this.drag.z = t.z * DOWN
   }
   /** @internal */ _dispose() { this.look?.dispose(); this.look = undefined }
 }

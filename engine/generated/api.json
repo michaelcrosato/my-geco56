@@ -4457,7 +4457,7 @@
     {
      "name": "random",
      "sig": "random(): Vector3",
-     "doc": "A place on a piece that stays for a while, a step or two away from any edge: for what falls from the sky."
+     "doc": "A place on a piece that stays for a while, a step or two away from any edge, on the storey where most people are: for what falls from the sky."
     },
     {
      "name": "refuge",
@@ -4478,6 +4478,11 @@
      "name": "stamp",
      "sig": "stamp(place: Place, r?: number, power?: number)",
      "doc": "Something heavy comes down at a place: pieces within r crack, and those right under it go at once. power 1 breaks what it hits."
+    },
+    {
+     "name": "widest",
+     "sig": "widest: number",
+     "doc": "The same for its lowest storey."
     }
    ],
    "up": "Entity"
@@ -4555,6 +4560,82 @@
      "name": "z",
      "sig": "z: number",
      "doc": ""
+    }
+   ]
+  },
+  "Footing": {
+   "file": "engine/ai/footing.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "firm",
+     "sig": "firm(x: number, y: number, z: number, soon?: number, who?: Entity): boolean",
+     "doc": "Is there something to stand on, a step up or down included, and will it be there in so many seconds?"
+    },
+    {
+     "name": "floors",
+     "sig": "floors: Ground[]",
+     "doc": ""
+    },
+    {
+     "name": "hot",
+     "sig": "hot(x: number, y: number, z: number, r: number, soon: number): boolean",
+     "doc": "Will whoever stays here be struck soon?"
+    },
+    {
+     "name": "live",
+     "sig": "live: () => boolean",
+     "doc": "Does play go on? A match says no while it counts down and after a round: then nothing falls and nobody is struck."
+    },
+    {
+     "name": "mend",
+     "sig": "mend()",
+     "doc": "A new round: everything as it was at first."
+    },
+    {
+     "name": "nearest",
+     "sig": "nearest(at: Vector3): Ground",
+     "doc": "The floor of pieces whose middle is nearest."
+    },
+    {
+     "name": "next",
+     "sig": "next: Threat",
+     "doc": "What that is."
+    },
+    {
+     "name": "perils",
+     "sig": "perils: Threat[]",
+     "doc": ""
+    },
+    {
+     "name": "refuge",
+     "sig": "refuge(e: Entity, r: number, mid: { x: number; z: number }, soon?: number): Vector3",
+     "doc": "The nearest safe place to run to, found by looking round in wider and wider circles, first towards mid. Where there is none, the one they stand on."
+    },
+    {
+     "name": "safe",
+     "sig": "safe(x: number, y: number, z: number, r: number, soon: number, who?: Entity): boolean",
+     "doc": "Both at once: firm, and nothing about to land there."
+    },
+    {
+     "name": "sweep",
+     "sig": "sweep(x: number, y: number, z: number, r: number): number",
+     "doc": "Seconds until one has to be in the air here."
+    },
+    {
+     "name": "tick",
+     "sig": "tick(dt: number)",
+     "doc": ""
+    },
+    {
+     "name": "time",
+     "sig": "time: number",
+     "doc": "Seconds of play in this round."
+    },
+    {
+     "name": "wind",
+     "sig": "wind(x: number, y: number, z: number, out: Vector3): Vector3",
+     "doc": "What blows here."
     }
    ]
   },
@@ -5053,7 +5134,7 @@
     {
      "name": "hazard",
      "sig": "hazard(kind: HazardKind, o: HazardOptions): Hazard  or  hazard(kind: PerilKind, o?: PerilOptions): Peril",
-     "doc": "A trap: 'spikes', 'saw', 'crusher', 'blade', 'roller', 'fire' or 'laser'. A danger for an arena, announced each time and known to computer players: 'sweeper' (jump over it), 'hammer', 'spinner', 'cannon' or 'fan'. It finds the floor by itself: g.hazard('sweeper', { arms: 2 }). It throws people and takes no health unless you give damage.",
+     "doc": "A trap: 'spikes', 'saw', 'crusher', 'blade', 'roller', 'fire' or 'laser'. A danger for an arena, announced each time and known to computer players: 'sweeper' and 'laser' (jump over them), 'hammer', 'spinner', 'cannon' or 'fan'. It finds the floor by itself: g.hazard('sweeper', { arms: 2 }). It throws people and takes no health unless you give damage.",
      "file": "engine/world/level.ts"
     },
     {
@@ -6180,6 +6261,38 @@
     }
    ]
   },
+  "Ground": {
+   "file": "engine/ai/footing.ts",
+   "doc": "A floor that can say what will become of it.",
+   "members": [
+    {
+     "name": "firm",
+     "sig": "firm(x: number, y: number, z: number, soon: number): boolean",
+     "doc": "Is it there, at this height, and will it still be in so many seconds?"
+    },
+    {
+     "name": "lowest",
+     "sig": "lowest: number",
+     "doc": "Height of its lowest storey."
+    },
+    {
+     "name": "mend",
+     "sig": "mend()",
+     "doc": "Whole again, at once."
+    },
+    {
+     "name": "r",
+     "sig": "r: number",
+     "doc": "Metres from its middle to the edge."
+    },
+    {
+     "name": "refuge",
+     "sig": "refuge(at: Vector3 | Entity, soon?: number): Vector3",
+     "doc": "The nearest place on it that stays."
+    }
+   ],
+   "up": "Entity"
+  },
   "Gun": {
    "file": "engine/kit/shooter.ts",
    "doc": "A gun in somebody's hands.",
@@ -6270,6 +6383,11 @@
      "name": "armed",
      "sig": "armed: boolean",
      "doc": "Turns it on and off."
+    },
+    {
+     "name": "hot",
+     "sig": "hot(x: number, y: number, z: number, r: number, soon: number): boolean",
+     "doc": "Will it catch somebody here, now or within so many seconds? Computer players ask, and keep away."
     },
     {
      "name": "kind",
@@ -12166,6 +12284,42 @@
     }
    ]
   },
+  "Threat": {
+   "file": "engine/ai/footing.ts",
+   "doc": "Something that comes at whoever stands there.",
+   "members": [
+    {
+     "name": "against",
+     "sig": "against(x: number, z: number): { x: number; z: number }",
+     "doc": "The way it comes from, seen from there: who jumps towards it is over it sooner."
+    },
+    {
+     "name": "alive",
+     "sig": "alive: boolean",
+     "doc": ""
+    },
+    {
+     "name": "hot",
+     "sig": "hot(x: number, y: number, z: number, r: number, soon: number): boolean",
+     "doc": "Will a body as wide as r be struck at this place within so many seconds, if it stays? For what one has to keep out of."
+    },
+    {
+     "name": "mend",
+     "sig": "mend()",
+     "doc": "Back to its beginning, for another round."
+    },
+    {
+     "name": "sweep",
+     "sig": "sweep(x: number, y: number, z: number, r: number): number",
+     "doc": "Seconds until something low comes through here, over which one has to jump. Infinity: never."
+    },
+    {
+     "name": "wind",
+     "sig": "wind(x: number, y: number, z: number): { x: number; z: number }",
+     "doc": "Pushes whoever stands here, in metres per second squared."
+    }
+   ]
+  },
   "Torch": {
    "file": "engine/kit/torch.ts",
    "doc": "",
@@ -12736,6 +12890,11 @@
     {
      "name": "good",
      "sig": "good(g: string): string",
+     "doc": ""
+    },
+    {
+     "name": "ground",
+     "sig": "ground: Ground",
      "doc": ""
     },
     {
@@ -23084,12 +23243,12 @@
     "at": {
      "type": "Place",
      "optional": true,
-     "doc": "Where it stands. Default: sweepers and spinners in the middle of the floor, cannons and fans beside it. A hammer stands nowhere."
+     "doc": "Where it stands. Default: sweepers and spinners in the middle of the floor made last, cannons, fans and lasers beside it. A hammer stands nowhere."
     },
     "rot": {
      "type": "number",
      "optional": true,
-     "doc": "Cannons and fans: on which side of the floor they stand, as an angle; 0 is the side towards +Z. With at: which way they look."
+     "doc": "Cannons, fans and lasers: on which side of the floor they stand, as an angle; 0 is the side towards +Z. With at: which way they look."
     },
     "r": {
      "type": "number",
@@ -23106,15 +23265,20 @@
      "optional": true,
      "doc": "Sweeper: one more arm at this height, in metres, that turns the other way and catches whoever jumps at the wrong moment."
     },
+    "flips": {
+     "type": "number",
+     "optional": true,
+     "doc": "Sweeper: turns the other way every so many seconds, with a bell. Default: never."
+    },
     "speed": {
      "type": "number",
      "optional": true,
-     "doc": "Sweeper: radians per second (1). Spinner and cannon: metres per second (9 and 13)."
+     "doc": "Sweeper and laser: radians per second (1 and 0.7). Spinner and cannon: metres per second (9 and 13)."
     },
     "every": {
      "type": "number",
      "optional": true,
-     "doc": "Seconds from one blow, run, shot or gust to the next. Hammer and spinner 4, cannon 3.5, fan 6."
+     "doc": "Seconds from one blow, run, shot, gust or beam to the next. Hammer and spinner 4, cannon 3.5, laser 5, fan 6."
     },
     "warn": {
      "type": "number",
@@ -30735,7 +30899,7 @@
    "doc": ""
   },
   "PerilKind": {
-   "is": "'fan' | 'cannon' | 'sweeper' | 'hammer' | 'spinner'",
+   "is": "'fan' | 'laser' | 'cannon' | 'sweeper' | 'hammer' | 'spinner'",
    "doc": ""
   },
   "PickupShape": {
@@ -31015,6 +31179,10 @@
   "foeThinks": {
    "sig": "foeThinks: (r: BattleRules, u: BattleUnit) => BattleOrder | null",
    "doc": "What a foe does on its turn."
+  },
+  "footingOf": {
+   "sig": "footingOf: (g: Game) => Footing",
+   "doc": ""
   },
   "forgetTrack": {
    "sig": "forgetTrack(g: Game): void",
