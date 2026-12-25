@@ -66,7 +66,7 @@ const HOME: Start = { id: '', pos: [0, 0, -9], yaw: 0 }
 
 export function yard(g: Game, stations: readonly Station[]): Place {
   const track = along(), clear: Plot[] = [PLACES.green, [-6.5, -19.6, 13, 5.4], [-20.8, 24.4, 9.6, 4.6], ...stations.map(placeOf).filter((p) => p !== undefined)]
-  // Short grass on the green, along the track and where stations stand; everywhere else the meadow grows.
+  // Short grass on the green, before the raft and the steps, along the track and where stations stand; everywhere else the meadow grows.
   const mown = (x: number, z: number) => { let d = 99; for (const p of track) d = Math.min(d, Math.hypot(p.x - x, p.z - z) - 2.7); for (const p of clear) d = Math.min(d, beyond(p, x, z) - 0.4); for (const s of stations) d = Math.min(d, Math.hypot(s.at[0] + s.from[0] - x, s.at[1] + s.from[1] - z) - 3); return d }
   // The trodden way from the green to the gate, and on to the town.
   const way = (x: number, z: number) => Math.abs(x + 14.5 + Math.sin(z / 6) * 0.5 + Math.max(0, z - 40) * 0.17) - 1.05 + Math.max(0, 11 - z) * 9 + Math.max(0, z - 70) * 9
