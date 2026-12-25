@@ -15,7 +15,7 @@ const LOOKS = new RegExp(`^engine/(${[
 ].join('|')})`)
 /** Places that rules come to and that may look all the same, and why: a file with a function in it (and what it reads, if only that is harmless), or with * for all of it. */
 export const MAY = {
-  'game.ts _calm': 'draws the first pictures behind the curtain; no step runs meanwhile', 'game.ts prepare': 'makes shaders ready ahead; nothing in the world changes', 'game.ts go': 'fades by the clock on the wall when the game stands still; online the steps decide', 'game.ts run': 'only tools call it', 'game.ts settle': 'only for tools: waits for files',
+  'game.ts _calm': 'draws the first pictures behind the curtain; no step runs meanwhile', 'game.ts early': 'moves the menu before the first picture; no step runs meanwhile', 'game.ts prepare': 'makes shaders ready ahead; nothing in the world changes', 'game.ts go': 'fades by the clock on the wall when the game stands still; online the steps decide', 'game.ts run': 'only tools call it', 'game.ts settle': 'only for tools: waits for files',
   // people
   'char/character.ts new': 'measures the model before anything moves', 'char/character.ts hands': 'measures a pose of its own', 'char/character.ts part': 'the place of a hand, for effects', 'char/character.ts possess': 'the view it has just been given, alike everywhere',
   'char/anim.ts new': 'measures the skeleton at rest', 'char/creature-draw.ts ahead': 'makes shaders ready ahead', 'char/hero.ts *': 'measures the model before anything moves', 'char/lively.ts new': 'measures the model before anything moves', 'char/skills.ts new': 'an option of the game, no camera', 'physics/physics.ts shapesOf': 'the shape of a model, measured from its own middle',
