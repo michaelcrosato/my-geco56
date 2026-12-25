@@ -49,7 +49,7 @@ fn lampsOn(at: vec3f, size: f32, clip: vec4f, depth: f32, ways: ptr<function, ma
   var sum = vec3f(0); var all = mat3x3f(); let px = clamp((clip.xy / max(clip.w, 1e-3) * vec2f(0.5, -0.5) + 0.5) * g.size, vec2f(0), g.size - 1.0); let near = lampCount(vec4f(px, 0, 1), depth);
   for (var i = 0u; i < near.y; i++) {
     let l = lampAt(near.x + i); let v = l.at - at; let d2 = dot(v, v); if ((l.range > 0.0 && d2 >= l.range * l.range) || any(at < l.lo) || any(at > l.hi)) { continue; } let to = v / (sqrt(d2) + 1e-4); var k = fall(sqrt(d2 + 0.5 + size * size * 0.15), l.range, l.decay);
-    if (l.kind > 1.5) { k *= torch(to, l.dir, l.outer); } else if (l.kind > 0.5) { k *= smoothstep(l.outer, l.inner, dot(to, l.dir)); } if (k <= 0.0) { continue; }
+    let c0 = dot(to, l.dir); if (l.kind > 0.5 && c0 <= l.outer) { continue; } if (l.kind > 1.5) { k *= torch(to, l.dir, c0, l.inner); } else if (l.kind > 0.5) { k *= smoothstep(l.outer, l.inner, c0); } if (k <= 0.0) { continue; }
     let c = l.color * (k * lampShade(l, at, vec3f(0))); sum += c; all += mat3x3f(to * c.r, to * c.g, to * c.b);
   }
   let k = 1.0 / (PI + max3(sum) * 0.12); *ways = all * k; return sum * k;
