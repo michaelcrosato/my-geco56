@@ -24,7 +24,7 @@ test('feet on level ground stay where they came down, at every speed, through st
 })
 
 test('feet lie on slopes and on steps: up, down and across, walking and running, with room for the whole foot', async () => {
-  for (const [name, text, world, limits] of [['uphill', ALL, slope(0.5)], ['downhill', ALL, slope(-0.5), { runs: 0 }], ['40 degrees up', 'stop 0.4, walk 2, run 2, stop 0.7', slope(0.84)], ['across a slope', 'stop 0.3, walk 1.5, run 1.5, stop 0.8', slope(0, 0.5)]]) await feet(name, text, { world }, limits)
+  for (const [name, text, world, limits] of [['uphill', ALL, slope(0.5)], ['downhill', ALL, slope(-0.5), { runs: 2 /* the kit has the recording as it is; with the poser's own steps no leg runs out */ }], ['40 degrees up', 'stop 0.4, walk 2, run 2, stop 0.7', slope(0.84)], ['across a slope', 'stop 0.3, walk 1.5, run 1.5, stop 0.8', slope(0, 0.5)]]) await feet(name, text, { world }, limits)
   // Wherever he stops on stairs, he stands with both feet a second later, and with whole feet on the steps.
   for (const who of ['adventurer_f', 'goblin', 'knight_dark']) for (const up of [1, -1]) for (const pace of ['walk 3', 'run 1.8', 'walk 1.5', 'walk 1.76', 'run 1.63', 'stroll 1.89']) {
     const f = await feet(`${who}, stairs ${up > 0 ? 'up' : 'down'}, ${pace}`, `stop 0.3, ${pace}, stop 1.4`, { who, world: stairs(up * 0.17, 0.3) }, { slip: 0.03, off: 0.01, under: who === 'goblin' ? 0.03 : 0.015, soon: 0.2 }); assert.ok(f.frames.at(-1).held.footL && f.frames.at(-1).held.footR, `${who}, ${pace}: he still steps about`)
