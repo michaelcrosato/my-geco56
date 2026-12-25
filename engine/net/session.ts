@@ -1,6 +1,7 @@
 // Lockstep. Every machine runs the same steps from the same input, so only input travels. The host puts everybody's input in
 // order, one bundle per step. The bundles since the scene began are kept: playing them again is how someone joins late,
 // comes back, or gets back in step.
+import type { SceneChangeOptions } from '../core/loading'
 import type { Game } from '../game'
 import { HZ, STEP } from '../core/time'
 import { FRAME_BYTES, type Player } from '../input/input'
@@ -20,7 +21,7 @@ export interface Seat {
 /** All that is needed to build a scene the same way everywhere. at is the number of its first step. */
 export interface SceneStart { name: string; params: any; seed: number | string; at: number; session: any; save: any; shared: Record<string, any>; seats: Seat[] }
 /** Something that happens on the same step on every machine, besides input. */
-type Order = { o: 'join'; i: number; seat: Seat } | { o: 'wait'; seat: Seat } | { o: 'leave'; i: number } | { o: 'unwait'; peer: string } | { o: 'tell'; i: number; k: string; d: any } | { o: 'go'; name: string; params: any; fade: number }
+type Order = { o: 'join'; i: number; seat: Seat } | { o: 'wait'; seat: Seat } | { o: 'leave'; i: number } | { o: 'unwait'; peer: string } | { o: 'tell'; i: number; k: string; d: any } | { o: 'go'; name: string; params: any; how: SceneChangeOptions | number }
 export interface Rules {
   max: number; bots: boolean
   /** What becomes of a leaver's character. */ leave: 'bot' | 'remove'
@@ -31,7 +32,7 @@ export interface Rules {
 export interface SessionHooks {
   g: Game; room: Room; rules: Rules
   /** The player's own saved values. */ own: Record<string, any>
-  /** The game's own g.go. */ go(name: string, params: any, fade: number): void
+  /** The game's own g.go. */ go(name: string, params: any, o: SceneChangeOptions | number): void
   event(kind: 'start' | 'stop' | 'live' | 'join' | 'leave' | 'wait' | 'differ', p?: Player): void
 }
 // Kinds of packets.
@@ -266,7 +267,7 @@ export class Session {
       s.gone = s.bot = true; this.place(p, s); if (!p.think && this.standIn) (g as any).bot?.(p, ...this.standIn); if (this.h.rules.leave === 'remove' && p.entity) { p.entity.remove(); p.entity = undefined }
       for (const [id, a] of this.open) if (a.who === o.i) this.answer(id, undefined)
       g.emit('leave', p); this.h.event('leave', p)
-    } else if (o.o === 'go') this.h.go(o.name, o.params, o.fade)
+    } else if (o.o === 'go') this.h.go(o.name, o.params, o.how)
     else if (o.k === '$answer') this.answer(o.d.id, o.d.a)
     else g.emit(o.k, g.players[o.i], o.d)
   }

@@ -110,7 +110,7 @@ async function open(built, { device = 'desktop', tool = {}, page: size, query = 
   /** Is it the game's own code that runs, and not the engine's on its behalf? */ let ownTurn = false
   const whereStuck = async (also, stop = true) => {
     const at = await new Promise((r) => { asks = r; setTimeout(() => r(null), 4000).unref(); spy.send('Debugger.pause').catch(() => {}) }); asks = undefined; if (!at) return ''
-    const other = also && at.callFrames.map((c) => also(files.get(c.location.scriptId) ?? '', c.location)).find(Boolean), m = built.map && readMap(built.map, true), frames = m ? at.callFrames.map((c) => findPlace(m, c.location.lineNumber - built.lineOffset, c.location.columnNumber + 1)).filter(Boolean).map(([file, line]) => [path.resolve(built.cwd, file), line]) : [], own = frames.find(([file]) => file.startsWith(built.game.dir)); ownTurn = !!own && frames[0] === own
+    const other = also && at.callFrames.map((c) => also(files.get(c.location.scriptId) ?? '', c.location)).find(Boolean), m = built.map && readMap(built.map, true), frames = m ? at.callFrames.map((c) => findPlace(m, c.location.lineNumber - built.lineOffset, c.location.columnNumber + 1)).filter(Boolean).map(([file, line]) => [path.resolve(built.cwd, file), line]) : [], own = frames.find(([file]) => built.mine(file)); ownTurn = !!own && frames[0] === own
     if (stop) spy.send('Runtime.terminateExecution').catch(() => {}); spy.send('Debugger.resume').catch(() => {}); return own ? `${path.relative(process.cwd(), own[0])}:${own[1]}  ${fs.readFileSync(own[0], 'utf8').split('\n')[own[1] - 1]?.trim().slice(0, 140)}` : other ?? ''
   }
   const started = page.waitForFunction(() => window.__geco && (window.__geco.ready || window.__geco.failed) ? (window.__geco.failed ? 'failed' : 'ready') : 0, null, { timeout: await patience(120000) }).then((h) => h.jsonValue()).catch((e) => { if (/closed|crashed/i.test(e.message)) throw e; return '' })
@@ -153,6 +153,6 @@ export function mapStack(built, r) {
   if (!r.stack || !built.map) return cured(r.text)
   const m = readMap(built.map, true), found = []
   for (const at of r.stack.matchAll(/\.html[^:\s]*:(\d+):(\d+)\)?$/gm)) { const p = findPlace(m, +at[1] - 1 - built.lineOffset, +at[2]); if (p) found.push([path.resolve(built.cwd, p[0]), p[1], p[2]]) }
-  const own = found.filter(([f]) => f.startsWith(built.game.dir)), show = own.length ? own.slice(0, 3) : found.slice(0, 2)
+  const own = found.filter(([f]) => built.mine(f)), show = own.length ? own.slice(0, 3) : found.slice(0, 2)
   return show.length ? `${cured(r.text)}\n  At: ${show.map(([f, l, c]) => `${path.relative(process.cwd(), f)}:${l}:${c}`).join('  <  ')}` : cured(r.text)
 }

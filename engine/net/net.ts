@@ -1,3 +1,4 @@
+import type { SceneChangeOptions } from '../core/loading'
 import type { Game, Plugin } from '../game'
 import type { Player } from '../input/input'
 import { resetIds } from '../core/entity'
@@ -69,7 +70,7 @@ export class Net {
     // A game that was opened from a relay in the same network uses that one.
     this.where = t.where ?? ['tabs', ...(near ? [near] : o.relay ? [o.relay].flat() : ['public'])]; this.ice = t.ice ?? [...STUN, ...(o.ice as any ?? [])]
     this.rules = { max: o.max ?? 1, bots: !!o.bots, leave: o.leave ?? 'bot', shared: new Map(), keep: t.keep, outfit: (seats, seed) => this.outfit(seats, seed) }
-    this.go = g.go.bind(g); g.go = (name, params = {}, fade = 0.35) => this.goOnline(name, params, fade)
+    this.go = g.go.bind(g); g.go = (name, params = {}, o = {}) => this.goOnline(name, params, o)
     // A scene that was given no seed gets one that all machines share.
     const enter = g._enter.bind(g); g._enter = (name, params) => {
       if (!this.session?.on) return enter(name, params)
@@ -245,11 +246,11 @@ export class Net {
   fingerprint() { return fingerprint(this.g) }
 
   /** g.go called by a rule happens on every machine anyway. Called by a button, it has to be passed on. */
-  private goOnline(name: string, params: any, fade: number) {
-    const s = this.session; if (!s?.on || this.g._inTick || !this.g.sceneTable()[name]) return this.go(name, params, fade)
+  private goOnline(name: string, params: any, o: SceneChangeOptions | number) {
+    const s = this.session; if (!s?.on || this.g._inTick || !this.g.sceneTable()[name]) return this.go(name, params, o)
     // "Quit to title" while the game is running is for this device alone; after the round it takes everyone back to the lobby.
-    if (name === 'title' && !this.g.over) { this.leave(); return this.go(name, params, fade) }
-    s.order({ o: 'go', name, params: plain(params, 'params') ?? {}, fade })
+    if (name === 'title' && !this.g.over) { this.leave(); return this.go(name, params, o) }
+    s.order({ o: 'go', name, params: plain(params, 'params') ?? {}, how: plain(o, 'g.go') })
   }
   /** @internal */ _tick() { if (this.session?.on) this.session.tick(); else for (const f of this.later.splice(0)) f() }
 }

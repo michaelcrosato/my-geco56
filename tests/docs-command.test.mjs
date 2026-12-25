@@ -34,6 +34,8 @@ const ASKED = {
   'how do I make a jump pad': ['g.spring'], 'How do I make the floor slippery': ['friction'], 'how do I build a maze': ['g.dungeon:'], elevator: ['g.platform:'], 'grappling hook': ['g.rope'], 'teleport the player': ['Entity.pos'], 'How do I translate the game': ['words'], 'How do I detect that two things touch': ["g.on('touch'"], 'an enemy that shoots at me': ['`ranged`'],
   'What happens when the player falls off the map?': ["'fell'"], 'how do I save the high score': ['g.win'], 'make the game harder over time': ['skill'], 'how do I test my game': ['docs testing'], 'day night cycle': ['SkyOptions.cycle'], 'how do I end the level when all enemies are dead': ["g.count('enemy')"], 'make it rain': ['weather'],
   blackout: ['power: 0'], 'turn off the lights': ['power: 0'], spectators: ["'cloud'"], elimination: ["'cloud'"], 'obstacles on the road': ['dodge'], chicane: ['dodge'], 'a guard in a horror game': ['hunts'],
+  // the page around the game
+  'loading screen': ['load.html'], favicon: ['PageOptions.icon'], 'head tags': ['head.html'], 'meta tags': ['PageOptions.meta'], 'splash screen': ['load.html'], 'why is my file so big': ['--assets'], 'my level takes too long to build': ['yield'], 'how do I show a card between levels': ['card: {'], 'a script before the engine': ['docs page'], PageOptions: ['PageOptions:', 'icon?'], LoadingOptions: ['tips?'], CardOptions: ['seconds?'], 'game().physics': ['starts sooner'],
 }
 test('every question of the trials has its answer', () => {
   const bad = []
