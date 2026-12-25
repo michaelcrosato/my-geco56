@@ -149,12 +149,14 @@ export class Match {
   /** One line below the fight: who sent whom home. */
   private news(p: Player, by?: Player) {
     const { g } = this, ui = (g as any).ui; if (!ui || g.demo /* the fight behind the menu keeps quiet */) return; style(); this.told?.remove(); const e = this.told = document.createElement('div'), k = this.k; e.className = `ui-mt-news ${g.root.clientHeight > g.root.clientWidth ? 'ui-up' : ''}`; e.dataset.solid = 'passing'; e.style.setProperty('--k', `${k}px`); const who = (q: Player) => `<i style="--c:${esc(q.color)}"></i><span>${esc(q === p && by && this.you(q) ? 'you' : this.call(q))}</span>`, left = this.left.length, h = this.hurled.get(p), way = h && g.time - h.t < 3.5 && (!by || h.t > (this.arena.since(p) ?? -9)) ? HURLED[h.by] : undefined; if (way) by = undefined
-    e.innerHTML = `${by ? `${who(by)}<em>${this.you(by) ? 'knock' : 'knocks'} out</em>${who(p)}` : `${who(p)}<em>${this.you(p) ? 'are' : 'is'} ${way ?? 'out'}</em>`}${left === 2 && g.players.length > 2 ? '<b>Final two!</b>' : ''}`; g.root.insertBefore(e, ui.el); const fit = g.root.clientWidth * 0.94 / Math.max(1, e.offsetWidth); if (fit < 1) e.style.setProperty('--k', `${k * fit}px`)
-    // Clear of the buttons that stand there: above them, or below what stands at the top of an upright phone.
-    { const w = e.offsetWidth, l = (g.root.clientWidth - w) / 2, t = e.offsetTop, b = t + e.offsetHeight, shut = (ui.room as Room).near({ l, t, r: l + w, b }, RANK.part, 'guests'); if (shut.length) e.style.translate = `0 ${e.classList.contains('ui-up') ? Math.max(...shut.map((s) => s.b)) + 8 * k - t : Math.min(...shut.map((s) => s.t)) - 8 * k - b}px` }
-    const f = e.querySelectorAll('i'); (by ? [by, p] : [p]).forEach((q, i) => this.face(f[i], q)); g.after(2.6, () => { e.classList.add('ui-out'); g.after(0.3, () => e.remove()) })
+    e.innerHTML = `${by ? `${who(by)}<em>${this.you(by) ? 'knock' : 'knocks'} out</em>${who(p)}` : `${who(p)}<em>${this.you(p) ? 'are' : 'is'} ${way ?? 'out'}</em>`}${left === 2 && g.players.length > 2 ? '<b>Final two!</b>' : ''}`; g.root.insertBefore(e, ui.el); const fit = g.root.clientWidth * 0.94 / Math.max(1, e.offsetWidth); if (fit < 1) e.style.setProperty('--k', `${k * fit}px`); this.raise(e); const f = e.querySelectorAll('i'); (by ? [by, p] : [p]).forEach((q, i) => this.face(f[i], q)); g.after(2.6, () => { e.classList.add('ui-out'); g.after(0.3, () => e.remove()) })
   }
-  private told?: HTMLElement
+  private told?: HTMLElement; /** When the display last changed under it. */ private lay = -1
+  /** Clear of the buttons that stand there, also of those that come later: above them, or below what stands at the top of an upright phone. */
+  private raise(e: HTMLElement) {
+    const { g, k } = this, room = (g as any).ui.room as Room; this.lay = room.turn; const w = e.offsetWidth, l = (g.root.clientWidth - w) / 2, t = e.offsetTop, b = t + e.offsetHeight, shut = room.near({ l, t, r: l + w, b }, RANK.part, 'guests')
+    e.style.translate = shut.length ? `0 ${e.classList.contains('ui-up') ? Math.max(...shut.map((s) => s.b)) + 8 * k - t : Math.min(...shut.map((s) => s.t)) - 8 * k - b}px` : ''
+  }
   /** A face as it looks while they are still about: kept, because whoever is out has no body left to photograph. */
   private face(el: HTMLElement, p: Player) {
     const ui = (this.g as any).ui, old = this.faces.get(p); if (old) { const c = document.createElement('canvas'); c.width = c.height = old.width; c.getContext('2d')!.drawImage(old, 0, 0); el.appendChild(c); return }
@@ -180,7 +182,7 @@ export class Match {
   private sat = -1
   /** The large words stand below whatever the game has at the top, such as a clock. */
   private seat() {
-    const { g, put } = this, room = (g as any).ui?.room; if (!put || !room || this.sat === room.turn) return; const W = g.root.clientWidth, H = g.root.clientHeight, all = { l: 0, t: 0, r: W, b: H }, w = Math.max(...[...put.children].map((e) => (e as HTMLElement).offsetWidth)), h = put.offsetHeight, l = (W - w) / 2, t = H * (H > W ? 0.19 : 0.12)
+    const { g, put, told } = this, room = (g as any).ui?.room; if (told?.isConnected && room && this.lay !== room.turn) this.raise(told); if (!put || !room || this.sat === room.turn) return; const W = g.root.clientWidth, H = g.root.clientHeight, all = { l: 0, t: 0, r: W, b: H }, w = Math.max(...[...put.children].map((e) => (e as HTMLElement).offsetWidth)), h = put.offsetHeight, l = (W - w) / 2, t = H * (H > W ? 0.19 : 0.12)
     const y = room.find(all, w, h, { x: l, y: t, side: Infinity }, room.near(all, RANK.news))?.y ?? t; put.style.top = `${y}px`; room.hold('round', RANK.title, [{ l, t: y, r: l + w, b: y + h }]); this.sat = room.turn
   }
   private get k() { const { g } = this; return Math.min(parseFloat(getComputedStyle(g.root).getPropertyValue('--g-u')) || 1, g.root.clientWidth / 460) }
