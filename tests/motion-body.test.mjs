@@ -3,6 +3,10 @@
 import test from './part.mjs'
 import assert from 'node:assert/strict'
 import { bare } from '../tools/bare.mjs'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { spawnSync } from 'node:child_process'
 import { film } from '../tools/strip.mjs'
 
 const CLIPS = ['idle_calm', 'walk_cautious', 'walk_relaxed', 'walk', 'walk_happy', 'rifle_run', 'run_woman', 'run', 'sprint', 'crouch', 'crouch_walk', 'jump', 'jump_ninja', 'fall', 'freefall', 'land', 'roll', 'attack', 'wave', 'throw', 'climb', 'backflip', 'die', 'sit_idle']
@@ -89,4 +93,55 @@ test('at any number of pictures a second, and in slow motion, he is in the same 
   for (const name of ['30', '144', 'slow']) { const d = []; for (const x of films[name]) { const y = films[60].find((y) => Math.abs(y.t - x.t) < 1e-4); if (y) x.joints.forEach((p, i) => d.push(far(p, y.joints[i]))) } assert.ok(d.length > 300, `${name}: ${d.length} joints compared`); off[name] = [share(d, 0.95), most(d)] }
   const cm = (x) => (x * 100).toFixed(1), say = `off from 60 pictures a second, 95 of 100 joints and the worst, cm: ${Object.entries(off).map(([k, v]) => `${k} ${v.map(cm)}`).join('; ')}. Unevenness of hips and joints, in 100: ${Object.entries(uneven).map(([k, v]) => `${k} ${v.map(cm)}`).join('; ')}`; console.log(say)
   for (const k in off) assert.ok(off[k][0] < (k === '30' ? 0.1 : 0.06) && off[k][1] < 0.3, say); for (const k in uneven) assert.ok(uneven[k][0] < 0.01 && uneven[k][1] < (k === '144' || k === 'slow' ? 0.45 : 0.75), say)
+})
+
+test('where a hand is by the rules alone is the same whoever draws him and how often: drawn, not drawn, at 144 pictures a second', async () => {
+  const KEYS = 'wait 0.1, walk 0.5, run 0.4, use 0.2, jump 0.3, until land, crouch+stroll 0.4, attack 0.3, stop 0.2', runs = {}
+  for (const [name, o] of Object.entries({ 60: { fps: 60 }, none: { fps: 60, none: true }, 144: { fps: 144 } })) {
+    const s = await lawn(), list = []; s.g.update(() => { for (const n of ['right', 'left', 'head', 'foot_l']) list.push(s.h.part(n).toArray().join()) }); if (o.none) for (const c of s.all) c._look.frame = () => {}; await film(s, KEYS, o); runs[name] = list; assert.deepEqual(s.errors(), []); await s.close()
+  }
+  assert.ok(runs.none.length > 500 && new Set(runs.none).size > 400); for (const k of ['60', '144']) { const i = runs[k].findIndex((x, i) => x !== runs.none[i]); assert.equal(i, -1, `${k}: step ${i >> 2} has ${runs[k][i]} for ${runs.none[i]}`) }
+})
+
+test('poses by hand fit a woman, a goblin and a knight: hands and feet are where they say, soles over the ground, elbows and knees bent their own way, and the mirror turns left into right', async () => {
+  const s = await lawn(), { B, STANCES, Posture, strike, Note } = globalThis.__body, other = (i) => i < 6 ? i : i < 10 ? i + 4 : i < 14 ? i - 4 : i < 18 ? i + 4 : i - 4
+  for (const h of s.all) for (const name in STANCES) for (const beat of name === 'pound' ? ['turn', 'drop'] : ['']) for (const u of [0, 0.4, 1]) {
+    const { pose: p, body } = h._look, { size } = body, q = new Note([]), what = `${h.modelName}, ${name}${beat && ':' + beat} at ${u}`; q.body.beat = beat; q.body.t = u; q.vel.y = 6 - 12 * u; q.landing = { t: 0.02, y: 0, speed: 6 }
+    const lay = (mirrored) => { const o = new Posture().begin(mirrored); STANCES[name](o, size, q, u); strike(p, o, true); p.stand(); return [o, Float32Array.from(p.P), Float32Array.from(p.G)] }, [twin, M] = lay(true), [o, P, G] = lay(false)
+    for (let i = 0; i < 22; i++) { assert.ok([0, 1, 2].every((j) => Number.isFinite(P[i * 3 + j])) && Math.abs(Math.hypot(...G.subarray(i * 4, i * 4 + 4)) - 1) < 1e-3, what); const m = place(M, other(i)); assert.ok(far([-m[0], m[1], m[2]], place(P, i)) < 2e-3, `${what}: joint ${i} in the mirror is ${(far([-m[0], m[1], m[2]], place(P, i)) * 100).toFixed(1)} cm off`) } assert.equal(twin.part, o.part)
+    // Hands are fields 4 and 5 of a posture, feet 8 and 9: a limb is there, or stretched towards it.
+    for (const [k, a, up] of [[4, B.armL, 0], [5, B.armR, 0], [8, B.thighL, body.ankle], [9, B.thighR, body.ankle]]) if (o.set[k]) { const to = [o.v[k * 3], o.v[k * 3 + 1] + up, o.v[k * 3 + 2]], A = place(P, a), E = place(P, a + 2), long = far(A, place(P, a + 1)) + far(place(P, a + 1), E), off = far(E, to); assert.ok(off < 0.012 || far(A, to) > long * 0.99 && off < 0.35 * size.hip, `${what}: limb ${k} is ${(off * 100).toFixed(1)} cm from its place`) }
+    if (/skid|rail|push/.test(name)) for (const i of [B.toeL, B.toeR]) assert.ok(P[i * 3 + 1] > body.toe - 0.035 * size.hip, `${what}: a foot is ${((body.toe - P[i * 3 + 1]) * 100).toFixed(1)} cm under the ground`)
+  }
+  assert.deepEqual(s.errors(), []); await s.close()
+})
+
+test('each part of the body shows one thing: his legs go on under the work of a hand, a clip of play() lies over both, and a walk of a game\'s own stands for all walking', async () => {
+  const s = await lawn(), { h, L } = s, { B } = globalThis.__body, go = stage(h), turns = (from, to) => Float32Array.from(L.pose.q.subarray(from * 4, to * 4 + 4)), off = (a, b) => most([...a].map((x, i) => Math.abs(x - b[i]))); L.limbs.solve = L.springs.apply = () => {}
+  const after = (job, plays = []) => { L.snap(); const { frame } = L; L.frame = (b, n, ...r) => { n.job = job; n.plays = plays; return frame.call(L, b, n, ...r) }; go({ ...DOES.run, move: { ...DOES.run.move }, phase: 0.2 }, 30); L.frame = frame; return [turns(B.thighL, 21), turns(B.armR, B.handR), turns(B.armL, B.handL), turns(1, 3)] }
+  const alone = after(), hand = { move: move({ clip: 'throw', part: 'arm' }), name: 'throw', t: 0.3, seconds: 1, beat: '', u: 0.3, side: 1, loop: false }, busy = after(hand), T = L.clips.get('throw'); assert.ok(off(alone[0], busy[0]) < 1e-3, 'legs go on'); assert.ok(off(alone[2], busy[2]) < 1e-3, 'the other arm swings on'); assert.ok(off(alone[1], busy[1]) > 0.2, 'the hand works')
+  const waves = { clip: { name: 'universal/wave' }, t: 0.5, speed: 1, upper: 1, loop: false, ending: false, fadeIn: 0.1, fadeOut: 0.18 }, over = after(hand, [waves]); assert.ok(off(alone[0], over[0]) < 1e-3, 'legs go on under both'); assert.ok(off(busy[1], over[1]) > 0.1 && off(alone[2], over[2]) > 0.02, 'both arms belong to play()'); assert.ok(T)
+  const legs = (v) => { L.snap(); go({ name: 'go', move: move({}), v }, 2); return L.all[0].legs.rows.map((r) => r.legs.map((l) => l.T.name.split('/').pop()).join('+')) }; assert.equal(legs(1).length, 7); h.opts.moves = { walk: 'walk_happy' }; assert.deepEqual(legs(1), ['walk_happy', 'rifle_run', 'run+run_woman', 'sprint']); h.opts.moves = { walk: 'walk_happy', run: 'sprint' }; assert.deepEqual(legs(4), ['walk_happy', 'sprint', 'sprint']); h.opts.moves = undefined; assert.equal(legs(1).length, 7)
+  assert.deepEqual(s.errors(), []); await s.close()
+})
+
+test('care goes to the played one, the six nearest and twelve more; a device that has to save gives everybody else less', async () => {
+  const s = await lawn(), { careFor } = globalThis.__body, crowd = Array.from({ length: 40 }, (_, i) => ({ id: i + 1, player: i === 20 ? {} : undefined })), way = (i) => i === 20 ? 50 : 1 + (i * 7 % 40) * 0.42, frame = (weak) => crowd.map((c, i) => careFor(c, way(i), weak)), count = (l) => [0, 1, 2, 3].map((k) => l.filter((x) => x === k).length)
+  frame(false); const l = frame(false); assert.equal(l[20], 0, 'whom somebody plays, however far'); assert.deepEqual(count(l), [7, 12, 21, 0]); for (const [i, a] of l.entries()) for (const [j, b] of l.entries()) if (i !== 20 && j !== 20 && way(i) < way(j)) assert.ok(a <= b, 'nearer is not less')
+  assert.deepEqual(count(frame(true)), [1, 6, 12, 21]); const few = crowd.slice(0, 4), out = () => few.map((c, i) => careFor(c, [2, 10, 22, 40][i], false)); out(); assert.deepEqual(out(), [0, 1, 2, 3]); await s.close()
+})
+
+test('what a frame costs, against a fixed sum of work: everything for one, less for those further away', async () => {
+  const s = await lawn(), { h, L } = s, A = new Float32Array(4096), units = [], { mul } = globalThis.__body, costs = {}; for (let i = 0; i < A.length; i++) A[i] = Math.sin(i)
+  const unit = () => { const t = performance.now(); for (let r = 0; r < 4; r++) for (let i = 0; i < 1022; i++) mul(A, i, A, i + 1, A, 1023); units.push(performance.now() - t) }, least = (l) => l.sort((a, b) => a - b)[l.length >> 4]
+  for (const care of [0, 1, 2, 3]) { const l = costs[care] = []; for (let k = 0; k < 260; k++) { s.g.player.input.set({ dir: { x: Math.sin(k / 40), z: Math.cos(k / 40) }, hold: [], press: [] }); await s.api.tick(1); h._place(1); unit(); const t = performance.now(); for (let f = 1; f <= 16; f++) L.frame(h.cues.before, h.cues.now, f / 16, 1 / 960, care); if (k > 100) l.push((performance.now() - t) / 16) } }
+  const one = least(units), got = [0, 1, 2, 3].map((c) => least(costs[c]) / one), say = `a frame costs ${got.map((x) => x.toFixed(2)).join(', ')} units of ${(one * 1000).toFixed(0)} us (4088 products of turns)`; console.log(say); assert.ok(got[0] < 2.6 && got[1] < 2.6 && got[2] < 0.6 && got[3] < 0.6, say); await s.close()
+})
+
+test('a strip shows a move in seconds, without a browser, and says in numbers what an animator would find fault with', () => {
+  const at = path.join(os.tmpdir(), `strip-${process.pid}`), run = (...a) => { const p = spawnSync(process.execPath, ['tools/strip.mjs', ...a], { cwd: path.join(import.meta.dirname, '..'), encoding: 'utf8' }); return p.stdout + p.stderr }
+  try {
+    const out = run('adventurer_f', 'run 0.3, jump 0.2', '--every', '6', '--out', `${at}-a.png`); assert.match(out, /hands and feet against the hips, m\/s: [\d.]+/); assert.match(out, /a foot that is held slips [\d.]+ cm/); assert.ok(fs.statSync(`${at}-a.png`).size > 20000)
+    assert.match(run('goblin', '--gaits', '1.4,5.5', '--count', '4', '--out', `${at}-b.png`), /5\.5 m\/s, .* drift [\d.]+ cm, hips \d+ cm/); assert.match(run('goblin', '--stance', 'no_such'), /There is no stance "no_such"\.[^]*skid/); assert.match(run('goblin', 'walk 1, dance 2'), /"dance 2" is no part of a script/)
+  } finally { for (const x of 'ab') fs.rmSync(`${at}-${x}.png`, { force: true }) }
 })

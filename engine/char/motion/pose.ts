@@ -74,7 +74,8 @@ export class Build {
   /** Writes a pose into the bones, by its turns in the space of the model. */
   write(p: Pose) {
     const { q } = p; p.settle(ALL)
-    for (let i = 0; i < N; i++) { const b = this.bones[i]; if (!b) continue; mul(this.undo, i, q, i, _t, 0); mul(_t, 0, this.rest, i, _t, 0); b.quaternion.set(_t[0], _t[1], _t[2], _t[3]) }
+    // Straight into the numbers of each turn: else three.js would work out the three angles of every bone as well, and nobody reads those.
+    for (let i = 0; i < N; i++) { const b = this.bones[i]; if (!b) continue; mul(this.undo, i, q, i, _t, 0); mul(_t, 0, this.rest, i, _t, 0); const t = b.quaternion as unknown as { _x: number; _y: number; _z: number; _w: number }; t._x = _t[0]; t._y = _t[1]; t._z = _t[2]; t._w = _t[3] }
     this.bones[0]!.position.set(p.P[0], p.P[1], p.P[2]).applyMatrix4(this.into)
   }
 }
