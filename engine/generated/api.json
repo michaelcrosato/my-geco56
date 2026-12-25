@@ -6754,7 +6754,7 @@
     {
      "name": "early",
      "sig": "early()",
-     "doc": "Asks for the shaders that every game's pictures go through on their way to the card: those that make them smaller, and those that pack them."
+     "doc": "Asks for the shaders that make the smaller copies of every game's pictures. From now on nobody waits for those that pack them, either."
     },
     {
      "name": "encoder",
@@ -10791,8 +10791,8 @@
     },
     {
      "name": "warm",
-     "sig": "warm(draw: () => void, scene: Scene, view: View, told?: (done: number) => void, most?: number, all?: boolean): Promise<void>",
-     "doc": "Makes a scene ready while the loading screen still moves. A card that has never seen a game needs up to a quarter of a second for each shader, however short: so only those of the first picture are waited for, most seconds at the longest. Whatever else may show at some moment is asked for behind them, and all but the hastiest players find it there. all: wait for everything, as tools do."
+     "sig": "warm(draw: () => void, scene: Scene, view: View, told?: (done: number) => void, most?: number): Promise<void>",
+     "doc": "Makes a scene ready while the loading screen still moves. A card that has never seen a game needs up to a quarter of a second for each shader, however short: so only those of the first picture are waited for, most seconds at the longest. Whatever else may show at some moment is asked for behind them, and all but the hastiest players find it there."
     },
     {
      "name": "work",
