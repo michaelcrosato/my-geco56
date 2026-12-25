@@ -1,12 +1,11 @@
 import test from './part.mjs'
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
+import { pilotCode } from '../tools/session.mjs'
 import { play } from './harness.mjs'
 
 const FLOOR = `g.plane({ size: [90, 0, 90], mat: 'olive' })\n`, near = (a, b, by = 0.05) => assert.ok(Math.abs(a - b) <= by, `${a} is not about ${b}`)
 /** Runs a script with the pilot, as ./geco play does. */
-const PILOT = fs.readFileSync(new URL('../tools/pilot.js', import.meta.url), 'utf8')
-const pilot = (s, fn, arg) => s.page.evaluate(PILOT).then(() => s.page.evaluate(async ([code, arg]) => { let out; const r = await window.__gecoPilot(async (t, g) => { out = await (0, eval)(`(${code})`)(t, g, arg) }); if (r.error) throw new Error(r.error.message); return out }, [String(fn), arg]))
+const pilot = (s, fn, arg) => pilotCode().then((code) => s.page.evaluate(code)).then(() => s.page.evaluate(async ([code, arg]) => { let out; const r = await window.__gecoPilot(async (t, g) => { out = await (0, eval)(`(${code})`)(t, g, arg) }); if (r.error) throw new Error(r.error.message); return out }, [String(fn), arg]))
 
 test('strike: hit runs after the harm, also when it is 0, and not for whoever is safe or was missed', async () => {
   const s = await play(FLOOR + `

@@ -123,8 +123,9 @@ export class CameraRig {
   private trauma = 0; private kickV = new Vector3(); private kickP = 0; private punchFov = 0; private t = 0; private idle = 0; private bob = 0; private lead = new Vector3()
   private hints: { o: CameraHintOptions; at: Vector3; k: number }[] = []; private level = 0; private look1 = 0; /** Where it looks for room when it is squeezed: radians higher, radians round. */ private over = 0; private up = 0; private round = 0; private hunt = 0; private was = 0; private swing = 0; private from?: { p: Vector3; q: Quaternion; t: number; s: number; at: Vector3; fov: number }; private track?: { points: Vector3[]; step: number; length: number; s: number }
   private film?: { start: number; dur: number; a: Vector3; b: Vector3; la: Place; lb: Place; /** Metres above the feet it looks at, and degrees. */ up?: number; fov?: number; /** Goes along with somebody, from where they stood. */ on?: Entity; x?: number; z?: number }
+  /** @internal Films from outside instead of the game's own view, as the clips of attract mode do: places the camera and what it looks at on every frame, and gives its degrees. */ director?: (cam: PerspectiveCamera, aim: Vector3, dt: number) => number
   /** Is a cutscene shot running? */
-  get inShot() { return !!this.film }
+  get inShot() { return !!this.film || !!this.director }
   constructor(readonly g: Game) { this.three.position.set(0, 6, -12); this.three.lookAt(0, 0, 0) }
 
   /**
@@ -273,6 +274,7 @@ export class CameraRig {
       cam.position.lerpVectors(f.a, f.b, k); if (f.on) { cam.position.x += f.on._ob.position.x - f.x!; cam.position.z += f.on._ob.position.z - f.z! } this.aim.lerpVectors(look(f.la, _a), look(f.lb, _b), k); cam.lookAt(this.aim); this.focus = cam.position.distanceTo(this.aim)
       this.finish(dt, f.fov ?? 42); return
     }
+    if (this.director) { const wide = this.director(cam, this.aim, dt); cam.lookAt(this.aim); this.focus = cam.position.distanceTo(this.aim); this.finish(dt, wide); this.fresh = false; return }
     if (cam.near === 0.05 && this.mode !== 'first') cam.near = 0.1; if (this.mode === 'free') { this.finish(dt, cam.fov); return }
     if (this.mode === 'chase' && this.target instanceof Entity) { this.chase(dt, this.target as Entity & ChaseTarget, fov); return }
     // A craft with a view of its own places the eye itself, and says how much wider it wants to see.
