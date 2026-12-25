@@ -78,7 +78,7 @@ fn look(i: vec2i, size: vec2i, p: vec3f, n: vec3f) -> vec4f {
   // the light that was thought to come from where these things stand, by the picture of the sky or by the soft light of a room
   let wn = (g.toWorld * vec4f(n, 0)).xyz; var thought = vec3f(0); var own = vec3f(0); var sky = 1.0;
 #if LEVEL
-  let room = lvFrom(at, wn, toward / max(length(toward), 1e-4)); sky = 1.0 - room.a; thought = room.rgb * shut; own = lvFrom(at, wn, wn).rgb;
+  let room = lvFrom(at, wn, toward / max(length(toward), 1e-4)); sky = 1.0 - room.a; thought = room.rgb * shut * 0.8; own = lvFrom(at, wn, wn).rgb; // the soft light of a room was worked out ray by ray: no more of it is taken off than is found here in its place, or rooms would get darker
 #endif
   if (sky > 0.0) { let top = ambient(vec3f(0, 1, 0)); let bottom = ambient(vec3f(0, -1, 0)); let see = skyAt(at, wn) * sky; thought += (0.5 * (top + bottom) * shut + 0.75 * (top - bottom) * toward.y) * see; own += ambient(wn) * see; }
   net = light - max(thought - own * (1.0 - left), vec3f(0)) * min(much, 1.0);

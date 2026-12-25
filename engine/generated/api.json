@@ -10198,6 +10198,11 @@
      "doc": "How strongly this view's backdrop fades, worked out from post.backdrop and the camera."
     },
     {
+     "name": "bounces",
+     "sig": "bounces: boolean",
+     "doc": "Does light go from thing to thing here (bounce.ts)? Then whoever helps out with a lamp of their own for light that is thrown back may take most of it away."
+    },
+    {
      "name": "bright",
      "sig": "bright: number",
      "doc": "What the player has set the brightness to, -1 to 1: lifts or lowers what is dark, white stays white."
@@ -13515,7 +13520,7 @@
     {
      "name": "bounce",
      "sig": "bounce: Lamp",
-     "doc": "Light thrown back by whatever it shines on."
+     "doc": "Light thrown back by whatever it shines on: little of it where the picture itself finds that out (render/bounce.ts)."
     },
     {
      "name": "charge",
