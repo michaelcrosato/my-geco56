@@ -39,24 +39,39 @@ ${RELIEF_LAY}
 #elif MAP
   { let t = textureSample(map, mapS, uv); c *= t.rgb; s.alpha *= t.a; }
 #endif
-  if (m.repaint > 0.0) { let k = m.repaint * max(smoothstep(-0.01, 0.05, c.g - c.r), 0.9 - 0.55 * smoothstep(0.64, 0.86, lvNoise(vec2f(v.at.x + v.at.z, v.at.y) * 1.3 + 3.0))); c = mix(c, (0.62 + 1.5 * dot(c, vec3f(0.2, 0.6, 0.2))) * 0.8 * m.color, k); } // most of its paint holds
+#if REPAINT
+  { let k = max(smoothstep(-0.01, 0.05, c.g - c.r), 0.9 - 0.55 * smoothstep(0.64, 0.86, lvNoise(vec2f(v.at.x + v.at.z, v.at.y) * 1.3 + 3.0))); c = mix(c, (0.62 + 1.5 * dot(c, vec3f(0.2, 0.6, 0.2))) * 0.8 * m.color, k); } // most of its paint holds
+#endif
   let flank = max(abs(wall.x), abs(wall.z)) > 0.98; let q = select(select(vec2f(v.at.x + v.at.z, v.at.y), vec2f(dot(v.at.xz, vec2f(wall.z, -wall.x)) + floor(dot(v.at.xz, wall.xz) * 0.83 + 0.37) * 7.9 + floor(wall.x * 2.0 + wall.z + 0.5) * 23.7, v.at.y), flank), v.at.xz, up > 0.5); // no two walls alike
-  let big = lvNoise(q * 0.23 + 7.3) * 0.6 + lvNoise(q * 0.71) * 0.4; let fine = lvNoise(q * 3.1); var low = 0.0; var edge = 1.0; var worn = select(0.75, 0.4, up > 0.5); var peel = 0.0; var wet = 0.0;
+  var low = 0.0; var edge = 1.0; var worn = select(0.75, 0.4, up > 0.5); var peel = 0.0; var wet = 0.0;
+#if AGED
+  let big = lvNoise(q * 0.23 + 7.3) * 0.6 + lvNoise(q * 0.71) * 0.4; let fine = lvNoise(q * 3.1);
 #if LEVEL
   let storey = lvStorey(v.at.y); let high = v.at.y - lvFloor(storey); let ahead = v.at.xz + wall.xz * 0.3; let plan = lvAt(ahead, storey); let tall = select(lv.much.w, plan.a - 1.0, plan.a > 1.0);
   low = select(1.0 - smoothstep(0.0, 1.3, high + (big - 0.5) * 1.4), 0.0, up > 0.5); edge = 1.0 - smoothstep(0.0, select(0.35, 0.9, up > 0.5), plan.r + (fine - 0.5) * 0.35);
-  if (m.peel.w > 0.0) { // paint goes where water, hands and years get at it: some stretches of the ceiling line and the foot, one corner, the edges of doors
+#if PEEL
+  { // paint goes where water, hands and years get at it: some stretches of the ceiling line and the foot, one corner, the edges of doors
     if (up > 0.5) { worn = (1.0 - smoothstep(0.1, 0.9, lvAt(v.at.xz, storey).r)) * smoothstep(0.5, 0.62, lvNoise(q * 0.45 + 5.0)); }
     else { let at = q.x / 2.3; worn = max(max((1.0 - smoothstep(0.1, 1.0, tall - high)) * lvSome(at, 3.0, 0.5), (1.0 - smoothstep(0.0, 0.6, high)) * lvSome(at, 19.0, 0.52)), max((1.0 - smoothstep(0.1, 0.66, lvAt(v.at.xz + wall.xz * 0.7, storey).r)) * lvSome(at, 41.0, 0.56), smoothstep(-0.13, -0.04, lvAt(v.at.xz - wall.xz * 0.15, storey).r) * 0.75)); }
   }
 #endif
+#endif
+#endif
+#if GRIME
   c *= 1.0 + m.grime.y * (big - 0.5) * 0.9; let dirt = m.grime.x * saturate(max(low, edge * 0.8) * (0.55 + 0.6 * fine) + max(big - 0.62, 0.0) * 1.2); c = mix(c, c * vec3f(0.0963, 0.0702, 0.0426), dirt * 0.8);
-  if (m.grime.w > 0.0) { let k = m.grime.w * smoothstep(0.42, 0.72, big * 0.7 + max(low, edge) * 0.45 + fine * 0.18); c = mix(c, vec3f(0.09, 0.135, 0.035) * (0.6 + 0.9 * fine), k * 0.8); }
-  if (m.peel.w > 0.0) {
+#endif
+#if MOSS
+  { let k = m.grime.w * smoothstep(0.42, 0.72, big * 0.7 + max(low, edge) * 0.45 + fine * 0.18); c = mix(c, vec3f(0.09, 0.135, 0.035) * (0.6 + 0.9 * fine), k * 0.8); }
+#endif
+#if PEEL
+  {
     let pq = q + (vec2f(lvNoise(q * 9.0), lvNoise(q * 9.0 + 31.0)) - 0.5) * 0.09; let n = lvNoise(pq * 1.9 + 13.0) * 0.5 + lvNoise(pq * 5.3) * 0.3 + lvNoise(pq * 15.0) * 0.14 + lvNoise(pq * 40.0) * 0.06; let t = 1.0 - m.peel.w * (0.14 + 0.72 * worn); let w = 0.028 + fwidth(n); peel = smoothstep(t - w, t + w, n);
     let under = mix(c * 0.66, m.peel.rgb * (0.7 + 0.35 * fine + 0.2 * lvNoise(q * 24.0)), 0.45) * (1.0 - 0.18 * smoothstep(t + 0.06, t, n)); c = mix(c * (1.0 - 0.1 * worn), under, peel * 0.9);
   }
-  if (m.grime.z > 0.0 && up > 0.5) { wet = m.grime.z * smoothstep(0.5, 0.56, big * 0.86 + (1.0 - fine) * 0.1 + edge * 0.05); } c *= 1.0 - 0.45 * wet;
+#endif
+#if WET
+  if (up > 0.5) { wet = m.grime.z * smoothstep(0.5, 0.56, big * 0.86 + (1.0 - fine) * 0.1 + edge * 0.05); } c *= 1.0 - 0.45 * wet;
+#endif
 #if RELIEF
 ${RELIEF_AGE}
   s.albedo = c * mix(vec3f(1), v.color.rgb, mask) * (0.93 + 0.14 * lie.tone) * (1.0 - 0.85 * lie.seam);
@@ -65,7 +80,10 @@ ${RELIEF_NORMAL}
 #else
   s.albedo = c * v.color.rgb;
 #endif
-  s.rough = mix(mix(s.rough, 0.95, peel), 0.06, wet); s.normal = normalize(mix(s.normal, flat, wet * 0.94)); if (m.peel.w > 0.0) { s.normal = raised(s.normal, flat, ax, ay, vec2f(dpdx(peel), dpdy(peel) * UP) * -0.0035); }
+  s.rough = mix(mix(s.rough, 0.95, peel), 0.06, wet); s.normal = normalize(mix(s.normal, flat, wet * 0.94));
+#if PEEL
+  s.normal = raised(s.normal, flat, ax, ay, vec2f(dpdx(peel), dpdy(peel) * UP) * -0.0035);
+#endif
 #if FACADE && LEVEL && MAP // each window has its own light, by the place of its facade in the world
   if (lv.more.w > 0.02) {
     let g1 = (uv - m.panes.zw) * m.panes.xy + 0.5; let id = floor(g1); let f = abs(g1 - id - 0.5); let house = floor(dot(v.at.xz, abs(facing.xz)) * 0.5 + 0.21); let on = lvHash(id + house * 7.3); let k = lvHash(id.yx + house * 3.1 + 11.0);
@@ -105,12 +123,14 @@ export class Surfaces {
     if (s.both) m.side = 2
     if (s.cut) m.alphaTest = 0.5
     const win = s.windows, near = !s.solid && !win && !s.cut && s.map && (RELIEF[s.map] || s.plate || s.runs || s.frost || s.hands) && m.normalMap ? RELIEF[s.map] ?? {} : undefined; if (!(s.grime || s.tone || s.wet || s.moss || s.peel || s.repaint || s.solid || win || near)) return m
+    // Only what this surface has gets into its shader.
+    const has = { GRIME: s.grime || s.tone, MOSS: s.moss, WET: s.wet, PEEL: s.peel, REPAINT: s.repaint, RUNS: near && s.runs, FROST: near && s.frost, HANDS: near && s.hands, PAINTED: near?.paint, PLATES: near && (near.tiles || s.plate), MIXED: near && !near.tiles && !s.plate && LOOSE.test(s.map!), AGED: s.grime || s.tone || s.moss || s.wet || s.peel || near && (s.runs || s.frost || s.hands) }; for (const [k, v] of Object.entries(has)) if (v) flags[k] = 1
     if (near) {
-      const k = this.tile(s), n = near.tiles, deep = m.roughnessMap && !m.metalness; Object.assign(flags, { RELIEF: 1, OWN_ORM: 1, OWN_NMAP: 1 }); if (deep) flags.DEEP = 1
+      const k = this.tile(s), n = near.tiles, deep = m.roughnessMap && !m.metalness && near.deep; Object.assign(flags, { RELIEF: 1, OWN_ORM: 1, OWN_NMAP: 1 }); if (deep) flags.DEEP = 1
       u.plate = { value: n ? new Vector4(1 / n, 1 / n, 0, near.again ?? n) : s.plate ? new Vector4(s.plate[0] / k, s.plate[1] / k, s.plate[2] ?? 0, 0) : new Vector4(0, LOOSE.test(s.map!) ? 1 : 0, 0, 0) }; u.scan = { value: new Vector4(near.from?.[0] ?? 0, near.from?.[1] ?? 0, deep ? near.deep ?? 0 : 0, k) }; u.paint = { value: new Vector4(...(near.paint ?? [0, 0, 0, 0])) }; u.keep = { value: new Vector3(s.runs ?? 0, s.frost ?? 0, s.hands ?? 0) }; u.fine = this.fine
     }
     if (win) { flags.FACADE = 1; u.panes = { value: new Vector4(...win.slice(0, 4)) }; u.pane = { value: new Vector2(win[4], win[5]) } }
-    const un = toColor(s.under ?? '#a39a88', new Color()); u.repaint = { value: s.repaint ? 1 : 0 }; u.peel = { value: new Vector4(un.r, un.g, un.b, s.peel ?? 0) }; u.grime = { value: new Vector4(s.grime ?? 0, s.tone ?? 0, s.wet ?? 0, s.moss ?? 0) }
+    const un = toColor(s.under ?? '#a39a88', new Color()); u.peel = { value: new Vector4(un.r, un.g, un.b, s.peel ?? 0) }; u.grime = { value: new Vector4(s.grime ?? 0, s.tone ?? 0, s.wet ?? 0, s.moss ?? 0) }
     return hook(m, { ...SURFACE, uniforms: u, flags })
   }
 }

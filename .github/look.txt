@@ -1,1 +1,1 @@
-3: switches for all shaders, softer shadows for less
+5: surfaces of rooms carry only what they have, levels of detail made ready, 16-bit shadows
