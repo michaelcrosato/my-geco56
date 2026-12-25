@@ -35514,7 +35514,7 @@
   },
   "part": {
    "sig": "part(name: string, code: string): void",
-   "doc": "Adds a part to the library that shaders can #include. A part may include others; each is taken once, before whoever needs it."
+   "doc": "Adds a part to the library that shaders can #include. A part may include others; each is taken once."
   },
   "project": {
    "sig": "project(L: Line, p: { x: number; z: number }, i: number, out: TrackNear): void",
