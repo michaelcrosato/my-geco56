@@ -12,7 +12,7 @@
   function make() {
     const RATE = 1000 / 60, raf = window.requestAnimationFrame.bind(window), H = {
       now: 0, day: Date.now(), /** Pictures so far, and the real milliseconds spent on them. */ pictures: 0, spent: 0, real, /** What has to be over before time goes on: asked after every picture. */ after: null, /** false: games work out their pictures, but do not draw them. */ draws: true,
-      /** Waits until what the games have drawn is on the page. */ async shown() { for (const w of games()) await w.__geco?.g.render?.gpu?.device.queue.onSubmittedWorkDone(); for (let i = 0; i < 3; i++) await new Promise((r) => raf(r)) },
+      /** Waits until what the games have drawn is on the page, and until all shaders are there that it asked for. */ async shown() { const end = real() + 20000; for (const w of games()) { const gpu = w.__geco?.g.render?.gpu; await gpu?.device.queue.onSubmittedWorkDone(); while (gpu?.pending().length && real() < end) await new Promise((r) => raf(r)) } for (let i = 0; i < 3; i++) await new Promise((r) => raf(r)) },
     }
     let timers = [], pictures = [], n = 0, next = RATE, wall = real(), loads = true
     const put = (x) => { let i = timers.length; while (i && (timers[i - 1].at > x.at || timers[i - 1].at === x.at && timers[i - 1].n > x.n)) i--; timers.splice(i, 0, x) }

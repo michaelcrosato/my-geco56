@@ -56,7 +56,7 @@ export async function serve(html) {
 /** For a round that somebody wants to see: on which seconds of play, and with nothing drawn in between. */
 const FILM = `async ({ at }) => {
   const H = window.__held, left = [...at]; let drawn = 0; const time = () => { try { return document.querySelector('iframe')?.contentWindow.AIHub?.time() ?? -Infinity } catch { return -Infinity } }
-  H.after = async () => { const all = [...document.querySelectorAll('iframe')]; if (!all.length || !all.every((f) => f.contentWindow.__geco?.ready)) return; H.draws = false; if (!left.length || time() < left[0] * 1000) return; if (++drawn < 3) { H.draws = true; return } drawn = 0; await H.shown(); await window.__hubSeen(left.shift()) }
+  H.after = async () => { const all = [...document.querySelectorAll('iframe')]; if (!all.length || !all.every((f) => f.contentWindow.__geco?.ready)) return; H.draws = false; if (!left.length || time() < left[0] * 1000) return; if (++drawn < 6) { H.draws = true; if (drawn === 3) await H.shown() /* and with the shaders of all that is new */; return } drawn = 0; await H.shown(); await window.__hubSeen(left.shift()) }
 }`
 /**
  * Plays one round in the harness, with its poor network unless told otherwise: { pass, checks, log, smooth, errors, shots }. Time is held (held.js) unless live is set: then a busy machine
