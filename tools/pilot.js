@@ -142,7 +142,8 @@
 
   // ---- looking for things a player would complain about ----
   const seen = (e) => { const s = getComputedStyle(e); return s.visibility !== 'hidden' && s.display !== 'none' && +s.opacity > 0.05 && e.getClientRects().length > 0 }
-  /** Letters as high as they are drawn, in pixels. */ const tall = (e) => parseFloat(getComputedStyle(e).fontSize) * (e.getBoundingClientRect().width / (e.offsetWidth || 1) || 1)
+  /** Letters as high as they are drawn, in pixels. offsetWidth is a whole number: only what it cannot explain is a scale. */
+  const tall = (e) => { const w = e.getBoundingClientRect().width, o = e.offsetWidth; return parseFloat(getComputedStyle(e).fontSize) * (!w || !o || Math.abs(w - o) < 0.6 ? 1 : w / o) }
   /** The lines of words that an element has itself. Many fonts ask for much more height than their letters fill: that is left out. */
   const inked = (e) => { const range = document.createRange(), f = tall(e); return [...e.childNodes].filter((n) => n.nodeType === 3 && n.textContent.trim()).flatMap((n) => { range.selectNodeContents(n); return [...range.getClientRects()] }).filter((r) => r.width > 0).map((r) => { const d = Math.max(0, (r.height - f) / 2); return { left: r.left, right: r.right, top: r.top + d, bottom: r.bottom - d } }) }
   /** Where the words of an element stand, not the box that holds them: a number in the middle of a large button leaves the rest of it free. */
@@ -155,7 +156,7 @@
     for (const x of leaves) {
       if (/undefined|NaN|\[object|null\b/.test(x.t)) out.push(`The screen says "${x.t}".|A value shown to the player is missing or wrong.`)
       if (!x.r.cut && (x.r.right > W + 4 || x.r.left < -4 || x.r.bottom > H + 4 || x.r.top < -4)) { if (!x.e.closest('[data-off]')) out.push(`The text "${x.t}" runs off the screen.|Use a shorter text, or place it with g.hud, which keeps clear of the edges.`) }
-      if (x.f < (W < 1000 ? 10.5 : 11.5) && !x.e.closest('[data-touch]')) out.push(`The text "${x.t}" is only ${x.f.toFixed(0)} px high.|Players will not be able to read it; use the hud's own sizes.`)
+      if (tall(x.e) < (W < 1000 ? 10.5 : 11.5) && !x.e.closest('[data-touch]')) out.push(`The text "${x.t}" is only ${x.f.toFixed(0)} px high.|Players will not be able to read it; use the hud's own sizes.`)
     }
     for (let i = 0; i < leaves.length; i++) for (let j = i + 1; j < leaves.length; j++) { const a = leaves[i], b = leaves[j]; if (a.e.contains(b.e) || b.e.contains(a.e) || a.e.parentElement === b.e.parentElement && [a, b].every((x) => getComputedStyle(x.e).display === 'inline') /* words that flow on over several lines */ || a.e.closest('[data-world]') || b.e.closest('[data-world]')) continue; const w = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left), h = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top); if (w > 6 && h > 5 && w * h > 0.25 * Math.min(a.r.width * a.r.height, b.r.width * b.r.height)) { const za = a.e.closest('[data-layer]'), zb = b.e.closest('[data-layer]'); if (za === zb) out.push(`The texts "${a.t}" and "${b.t}" lie on top of each other.|Give them different places (at: 'top-left', …) or let g.hud stack them.`) } }
     const touch = g.inputs?.touchRects?.() ?? []; const big = [...g.root.querySelectorAll('.ui-tl')].filter(seen).map((e) => ({ e, r: e.getBoundingClientRect(), t: e.getAttribute('aria-label') ?? '' })) // large lettering, letter by letter
