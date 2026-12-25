@@ -19,8 +19,9 @@ test('a game that nobody looks at does and counts the same as one that is drawn'
   assert.deepEqual(out[1].at, out[0].at)
 })
 test('the listener hears a shader that is wrong', async () => {
-  const s = await play(`g.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.ShaderMaterial({ fragmentShader: 'void main() { gl_FragColor = nonsense; }' })), { pos: [0, 1, 0] })`, { sees: true, page: { width: 240, height: 135 } })
-  await s.page.screenshot(); assert.match(s.complaints.join('\n'), /nonsense/); await s.close()
+  const s = await play(`g.add(new THREE.Mesh(new THREE.BoxGeometry(), new Shader({ name: 'odd', code: '#include globals\\nstruct In { position: vec3f }\\n@vertex fn corner(in: In) -> @builtin(position) vec4f { return g.viewProj * vec4f(in.position, 1); }\\n@fragment fn paint() -> @location(0) vec4f { return vec4f(nonsense); }' })), { pos: [0, 1, 0] })`, { sees: true, page: { width: 240, height: 135 }, imports: 'Shader' })
+  let said = ''; for (let i = 0; i < 40 && !/nonsense/.test(said); i++) { await s.run(0.1); await s.page.waitForTimeout(100); said = [...await s.errors(true), ...s.complaints].join('\n') } // a real card tells about it when it has got to it
+  assert.match(said, /nonsense/); await s.close()
 })
 for (const [biome, look, quality, weather] of [['island', 'natural', 'high', 'rain'], ['swamp', 'toon', 'low', 'storm'], ['snow', 'storybook', 'medium', 'snow']]) test(`a landscape with ${weather}, plants, water, people, animals and a kart draws (${biome}, ${look}, ${quality})`, async () => {
   await fine(biome, `g.sky({ weather: '${weather}', time: 17 }); g.world({ biome: '${biome}', size: 120, seed: 3 }); ${CAST}`, [[[0, 6, -10], [0, 1, 5]], [[0, 30, 0], [0, 0, 40]]], { config: `look: '${look}'`, tool: { quality } })
@@ -37,6 +38,28 @@ test('arenas draw: floors of every style that warn and fall, every danger, rings
     for (const k of ['sweeper', 'hammer', 'spinner', 'cannon', 'fan', 'laser'] as const) g.hazard(k, { starts: 0, warn: 0.1, every: 0.3 }); (['ice', 'oil', 'water', 'mud', 'glue'] as const).forEach((k, i) => g.puddle(k, { at: [i * 2 - 4, 0, 0], r: 0.9 })); g.shockwave([0, 0, 0], { r: 9, power: 0.5 }); g.character('toy_knight', { pos: [0, 0.05, 1], tag: 'player' })`, [[[0, 17, -8], [0, 0, 8]], [[0, 4, -5], [0, 0, 2]], [[-6, 3, 14], [0, 0, 20]]])
 })
 test('a race track draws', async () => { for (const style of ['neon', 'ice']) await fine(style, `g.sky({ time: 21 }); g.track({ seed: 4, style: '${style}' }); ${CAST}`, [[[0, 40, -60], [0, 0, 0]], [[0, 3, 0], [30, 1, 30]]]) })
+test('songs, towns, battles and matches draw, with every mark and light they have', async () => {
+  const s = await play(`import { game } from 'geco'
+game({ title: 'Kits', look: 'neon', rhythm: { lanes: 4 }, town: true, controls: { pointer: true, confirm: true, cancel: true }, players: { max: 4, bots: true }, assets: ['toy_knight'], play() {}, scenes: {
+  song(g, { look }) { const r = g.rhythm({ look, song: 'Neon Harbour', level: 'hard', part: 'chorus' }) as any; g.after(0.2, () => { for (let i = 0; i < 4; i++) r.boards[0].burst(i, i); r.boards[0].miss(1, true); r.tracks[0].power = 5; r.tracks[0].down[2] = true }) },
+  town(g, { family }) { const T = g.town({ family, land: family === 'village' ? 'snow' : undefined, season: 'winter', people: 30, hud: false, music: false, keep: false }) as any; T.map('joy'); T.view.land.u.uGrid.value = 1; T.view.land.u.uRing.value.set(0, 0, 5, 1); const h = T.sim.houses[1]; if (h) h.up = 0.5 },
+  battle(g, { place, hex }) { const b = g.battle({ place, hex, seed: 5, heroes: ['knight'], foes: '1 raider', music: false }) as any; g.after(0.1, () => b.stage.region('warn', [0, 1, 2], { color: '#ff3a2a', stripes: true, pulse: true })) },
+  match(g) { g.sky(); g.cylinder({ pos: [0, -1, 0], r: 8, h: 2 }); const m = g.match({ countdown: 0, arena: { at: [0, 0, 0], r: 8 }, round(_n, m) { m.place([[-2, 0], [2, 0], [0, 2], [0, -2]], (p, at) => { p.think = () => {}; return g.character('toy_knight', { pos: at, control: p, camera: false }) }) } }); g.after(0.3, () => m.arena.close(20)); g.camera.look([0, 8, -9], [0, 0, 0]) },
+} })`, { sees: true, page: { width: 320, height: 180 }, tool: { quality: 'high' } })
+  for (const [name, p] of [...['road', 'ring', 'fall'].map((look) => ['song', { look }]), ...['village', 'city', 'colony'].map((family) => ['town', { family }]), ['battle', { place: 'roofs' }], ['battle', { place: 'station', hex: true }], ['match', {}]]) {
+    await s.eval(async (g, [name, p]) => { await g._enter(name, p); await __geco.run(0.6) }, [name, p]); await s.page.screenshot(); assert.deepEqual([...await s.errors(), ...s.complaints.filter((c) => /shader|wgsl|GPU|WebG/i.test(c))], [], `${name} ${JSON.stringify(p)}`)
+  } await s.close()
+})
+test('what stands on a mark covers it, bumps of the ground do not, and soot on soot does not get black', async () => {
+  const s = await play(`g.sky({ time: 'noon', weather: 'clear' }); g.plane({ size: 40, mat: '#9a9a9a' }); g.render.pipeline.post.grain = 0; g.camera.look([0, 6, -0.01], [0, 0, 0], 40); while (g.players.length > 1) g.players.pop()
+    g.box({ pos: [0.93, 0.02, 0], size: [0.5, 0.04, 0.5], mat: '#9a9a9a', body: 'none', shadow: false }); g.box({ pos: [-0.93, 0.2, 0], size: [0.5, 0.4, 0.5], mat: '#9a9a9a', body: 'none', shadow: false })
+    const me = g.add(new THREE.Object3D(), { pos: [0, 0, 0] }) as any; me.height = 2.15; me.hp = me.maxHp = 1; g.match({ countdown: 0, still: false, arena: { at: [0, 0, 0], r: 9 }, round() { g.player.entity = me } })`, { sees: true, page: { width: 200, height: 200 }, config: `players: { max: 2, bots: true }` })
+  await s.run(1.2); const at = (x, z) => s.eval(async (g, [x, z]) => { const { w, h, data } = await g.render.pixels(), q = g.render.toScreen(new (g.camera.three.position.constructor)(x, 0, z)), i = (Math.round(q.y / g.render.height * h) * w + Math.round(q.x / g.render.width * w)) * 4; return [...data.slice(i, i + 3)] }, [x, z]), grey = (c) => Math.max(...c) - Math.min(...c)
+  const free = await at(0, -0.93), low = await at(0.93, 0), high = await at(-0.93, 0); assert.ok(grey(free) > 60 && grey(low) > 60, `the ring is seen on the ground (${free}) and on a slab of four centimetres (${low})`); assert.ok(grey(high) < 25, `but not on a box (${high})`)
+  const was = (await at(1.6, 1.6))[1]; await s.eval((g) => { g.decal('scorch', [1.6, -1.6], { size: 1, rot: 1 }); for (let i = 0; i < 8; i++) g.decal('scorch', [1.6, 1.6], { size: 1, rot: 1 }) }); await s.run(1); const one = (await at(1.6, -1.6))[1], all = (await at(1.6, 1.6))[1]
+  assert.ok(one < was * 0.85 && all <= one + 3 && all > was * 0.55, `${was} before, ${one} after a fire, ${all} after eight`) // a third of the light is 0.6 of the number
+  assert.deepEqual(await s.errors(), []); await s.close()
+})
 test('a level seen from above draws everything in it: the hero behind walls, unlit things, effects, marks', async () => {
   const s = await play(`const l = g.level(['#########', '#...#...#', '#...+...#', '#...#...#', '#########'], { style: 'cave' }); const h = g.character('toy_knight', { pos: l.at(2, 2), control: true, camera: 'top', tag: 'h' }); g.character('orc', { pos: l.at(6, 2), tag: 'enemy', brain: { attacks: ['ring'] } }); g.creature('slime', { pos: l.at(2, 3) })
     const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: '#fff' })); m.position.copy(l.at(3, 1)); g.scene.add(m); g.fx('fire', l.at(1, 1)); g.ghost?.(h); h.wear?.(0.2)`, { sees: true, page: { width: 320, height: 200 } })

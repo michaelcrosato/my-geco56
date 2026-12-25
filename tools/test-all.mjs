@@ -18,8 +18,13 @@ const cores = os.availableParallelism(), idle = Math.max(0, cores - os.loadavg()
 if (gpu === 'software') console.log('No graphics card here: the processor draws for the tests that look at pictures, and nothing is drawn for the others.')
 const running = new Set(), stop = (p) => { try { process.kill(process.platform === 'win32' ? p.pid : -p.pid, 'SIGKILL') } catch { p.kill('SIGKILL') } }
 for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, () => { for (const p of running) stop(p); process.exit(130) })
-/** A group that takes much longer than it should waits for something that never comes: it is stopped, with all that belongs to it, and shows what it had said. */
-const run = ({ name, args, env, cost = 60 }) => new Promise((res) => { const t = Date.now(), p = spawn(process.execPath, args, { cwd: ROOT, detached: process.platform !== 'win32', env: { ...process.env, ...env, FORCE_COLOR: '0' } }), limit = Math.max(480, cost * 3), end = setTimeout(() => { out += `\n✖ stopped after ${limit.toFixed(0)} seconds: something it waits for never happens\n`; stop(p) }, limit * 1000); let out = ''; running.add(p); p.stdout.on('data', (d) => { out += d }); p.stderr.on('data', (d) => { out += d }); p.on('close', (code) => { clearTimeout(end); running.delete(p); const ok = code === 0; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}  (${((Date.now() - t) / 1000).toFixed(1)} s)`); if (log || !ok) console.log(out.split('\n').filter((l) => l && !(log ? /^ℹ/ : /^ℹ|^✔/).test(l)).slice(0, log ? undefined : 60).map((l) => '     ' + l).join('\n')); res(ok) }) })
+/** A group that says nothing for so many seconds waits for something that never comes: every test tells when it is over. It is stopped then, with all that belongs to it, and shows what it had said. How long it takes in all says nothing: some machines are slow. */
+const SILENCE = 300
+const run = ({ name, args, env }) => new Promise((res) => {
+  const t = Date.now(), p = spawn(process.execPath, args, { cwd: ROOT, detached: process.platform !== 'win32', env: { ...process.env, ...env, FORCE_COLOR: '0' } }); let out = '', end
+  const hear = (d) => { out += d; clearTimeout(end); end = setTimeout(() => { out += `\n✖ stopped: it had said nothing for ${SILENCE} seconds, so something it waits for never happens\n`; stop(p) }, SILENCE * 1000) }; hear(''); running.add(p); p.stdout.on('data', hear); p.stderr.on('data', hear)
+  p.on('close', (code) => { clearTimeout(end); running.delete(p); const ok = code === 0; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}  (${((Date.now() - t) / 1000).toFixed(1)} s)`); if (log || !ok) console.log(out.split('\n').filter((l) => l && !(log ? /^ℹ/ : /^ℹ|^✔/).test(l)).slice(0, log ? undefined : 60).map((l) => '     ' + l).join('\n')); res(ok) })
+})
 const files = fs.readdirSync(path.join(ROOT, 'tests')).filter((f) => f.endsWith('.test.mjs') && (!only.length || only.some((o) => f.includes(o)))).sort()
 /** No more parts than tests: one without any would open its browser and never end. */
 const count = (f) => fs.readFileSync(path.join(ROOT, 'tests', f), 'utf8').match(/^test\(/gm)?.length ?? 1
