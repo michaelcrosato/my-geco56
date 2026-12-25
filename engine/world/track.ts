@@ -474,18 +474,18 @@ export class Track {
 }
 const _n: TrackNear = { t: 0, side: 0, dist: 0, i: 0, cut: -1 }
 /** Interpolates a line at t, side metres to the right. */
-function spot(L: Line, t: number, side: number): TrackSpot {
+export function spot(L: Line, t: number, side: number): TrackSpot {
   const f = t * (L.closed ? L.n : L.n - 1), i = Math.min(L.n - 1, Math.floor(f)), j = L.closed ? (i + 1) % L.n : Math.min(L.n - 1, i + 1), q = f - i, m = (a: Float64Array) => lerp(a[i], a[j], q), dir = new Vector3(m(L.dx), m(L.rise), m(L.dz)).normalize(), bank = m(L.bank), flat = new Vector3(-dir.z, 0, dir.x).normalize(), right = flat.multiplyScalar(Math.cos(bank)); right.y = -Math.sin(bank); const up = new Vector3().crossVectors(right, dir).normalize()
   return { pos: new Vector3(m(L.x), m(L.y), m(L.z)).addScaledVector(right, side), dir, right, up, width: m(L.half) * 2, bank }
 }
 /** Walks from a sample to the nearest one. */
-function climb(L: Line, p: { x: number; z: number }, i: number): number {
+export function climb(L: Line, p: { x: number; z: number }, i: number): number {
   const d = (k: number) => (L.x[k] - p.x) ** 2 + (L.z[k] - p.z) ** 2, w = (k: number) => L.closed ? (k + L.n) % L.n : Math.max(0, Math.min(L.n - 1, k)); i = w(i); let b = d(i)
   for (let s = 0; s < 14; s++) { const a = w(i + 1), c = w(i - 1), da = d(a), dc = d(c); if (da < b && da <= dc) { i = a; b = da } else if (dc < b) { i = c; b = dc } else break } return i
 }
 function scan(L: Line, p: { x: number; y: number; z: number }, flat = false): number { let i = 0, b = Infinity; const v = flat ? 0 : 5; for (let k = 0; k < L.n; k++) { const d = (L.x[k] - p.x) ** 2 + (L.z[k] - p.z) ** 2 + (L.y[k] - p.y) ** 2 * v; if (d < b) { b = d; i = k } } return i }
 /** Exact place beside sample i. */
-function project(L: Line, p: { x: number; z: number }, i: number, out: TrackNear) {
+export function project(L: Line, p: { x: number; z: number }, i: number, out: TrackNear) {
   const f = (p.x - L.x[i]) * L.dx[i] + (p.z - L.z[i]) * L.dz[i], s = clamp(f / L.step, -0.75, 0.75); let k = i + s; if (L.closed && k < 0) k += L.n; k = Math.max(0, k); const q = L.closed ? (i + (s < 0 ? -1 : 1) + L.n) % L.n : Math.max(0, Math.min(L.n - 1, i + (s < 0 ? -1 : 1))), a = Math.abs(s), dx = lerp(L.dx[i], L.dx[q], a), dz = lerp(L.dz[i], L.dz[q], a), x = lerp(L.x[i], L.x[q], a), z = lerp(L.z[i], L.z[q], a), l = Math.hypot(dx, dz) || 1
   out.i = i; out.t = k / (L.closed ? L.n : L.n - 1); out.side = ((p.x - x) * -dz + (p.z - z) * dx) / l
 }

@@ -13,7 +13,7 @@ const _a = new Vector3(), _b = new Vector3()
 /** A camera beside the road: metres along, how many before it, where. */ interface Cut { s: number; n: number; at: Vector3 }
 export class Show {
   /** Seconds since the race was called; the countdown comes when it is over. */ t = 0
-  private el?: HTMLElement; private shots: number[] = []; private photo?: { r: Racer; t: number; done: boolean }; private cut = new Map<Racer, Cut>()
+  private el?: HTMLElement; private shots: number[] = []; private faces: [HTMLElement, Racer][] = []; private photo?: { r: Racer; t: number; done: boolean }; private cut = new Map<Racer, Cut>()
   constructor(readonly race: Race) {}
   // ---- before the start ----
   begin() {
@@ -21,11 +21,12 @@ export class Show {
     // Worth seeing from the air: a jump or something to dodge first, then a place far from the start.
     const first = (T.ramps[0]?.s ?? (T.dodges[0]?.t ?? 0.3) * len) / len, away = (x: number) => Math.min(x, 1 - x); this.shots = [away(first) > 0.12 ? first : 0.32, 0.62]
     e.innerHTML = `<div class="ui-rc-title"><small>${esc(race.o.cup ? `${race.o.cup.o.name ?? 'Cup'} · Race ${race.o.cup.index + 1} of ${race.o.cup.o.races.length}` : 'Race')}</small><b>${esc(race.name)}</b><small>${T.closed ? `${race.laps} ${race.laps === 1 ? 'lap' : 'laps'}` : ''}</small></div><div class="ui-rc-line">${race.racers.map((r) => `<div class="${r.player ? 'ui-me' : ''}" style="--c:${esc(r.color)}"><i></i><span>${esc(r.name)}</span></div>`).join('')}</div>`
-    const cells = [...e.querySelectorAll('.ui-rc-line>div')]; race.racers.forEach((r, i) => race.face(cells[i].querySelector('i')!, r)); (g as any).filming = true; g.emit('filming', true)
+    const cells = [...e.querySelectorAll('.ui-rc-line>div')]; this.faces = race.racers.map((r, i) => [cells[i].querySelector('i')!, r]); (g as any).filming = true; g.emit('filming', true)
   }
   /** One step of the opening. True when it is over, or somebody has seen enough. */
   open(dt: number): boolean {
-    this.t += dt; if (this.t < INTRO && !(this.t > 0.6 && this.race.anyPress())) return false
+    // Faces are taken during the flight, one at a time: while the scene is built nobody can be drawn yet.
+    this.t += dt; if (this.t > 0.4) { const x = this.faces.shift(); if (x) this.race.face(...x) } if (this.t < INTRO && !(this.t > 0.6 && this.race.anyPress())) return false
     this.end(); return true
   }
   private views = 1
@@ -44,16 +45,19 @@ export class Show {
     const { race } = this, { track: T, g } = race; if (this.el && race.state === 'grid') { for (const rig of this.rigs()) this.fly(rig); return }
     if (this.photo && this.photo.r.player?.local) { const a = T.at(0), s = T.widthAt(0) / 2 + 1.6, rig = this.photo.r.player.camera; _a.copy(a.pos).addScaledVector(a.right, s).addScaledVector(a.dir, 4.5); _a.y += 1.25; _b.copy(a.pos).addScaledVector(a.dir, -1.5); _b.y += 0.7; rig.look(_a, _b, 50) }
     // The lap of honour, as television shows it: from cameras beside the road, each until they are past it.
-    for (const [r, c] of this.cut) { const rig = r.player?.camera; if (!rig || (g as any).replay?.playing) continue; const v = r.vehicle, s = v.near.t * T.length, past = c.s < 0 ? 99 : race.gapS(c.s / T.length, v.near.t); if (past > 16 || past < -75) { c.n++; c.s = (s + 34) % T.length; this.stand(c); rig.cut() } _b.copy(v._ob.position); _b.y += 0.6; const d = c.at.distanceTo(_b); rig.look(c.at, _b, clamp(Math.atan2(5.2, d) * 114.6, 17, 58)) }
+    for (const [r, c] of this.cut) { const rig = r.player?.camera; if (!rig || (g as any).replay?.playing) continue; const v = r.vehicle, s = v.near.t * T.length, past = c.s < 0 ? 99 : race.gapS(c.s / T.length, v.near.t), rest = r.driver?.rest; if (rest ? c.s < 0 : past > 16 || past < -75) { c.n++; c.s = (s + 34) % T.length; this.stand(c, rest); rig.cut() } _b.copy(v._ob.position); _b.y += 0.6; const d = c.at.distanceTo(_b); rig.look(c.at, _b, clamp(Math.atan2(5.2, d) * 114.6, 17, 58)) }
   }
-  /** A place for a camera beside the road: outside of the bend, now low, now high, and never inside a hill. */
-  private stand(c: Cut) { const { track: T, g } = this.race, t = c.s / T.length, a = T.at(t), bend = T.line.bend[Math.floor(t * T.line.n) % T.line.n], side = Math.abs(bend) > 1 / 120 ? -Math.sign(bend) : c.n % 2 ? 1 : -1, roof = T.covered(c.s, 8), out = roof ? a.width / 2 - 0.4 : a.width / 2 + 2; c.at.copy(a.pos).addScaledVector(a.right, side * out); c.at.y = Math.max(c.at.y, roof ? -1e9 : g.terrainHeight?.(c.at.x, c.at.z) ?? -1e9) + (roof ? 1.6 : [1.1, 3.6, 1.7][c.n % 3]) }
-  /** Beside the line, looking back at those who come: where the finish is seen from. */
-  private line() { const T = this.race.track, a = T.at(0), p = a.pos.clone().addScaledVector(a.right, T.widthAt(0) / 2 + 1.4).addScaledVector(a.dir, 7.5); p.y = Math.max(p.y, this.race.g.terrainHeight?.(p.x, p.z) ?? -1e9) + 1.3; return p }
+  /** A place for a camera beside the road: outside of the bend, now low, now high, and never inside a hill. Where they come to rest it stands in front of them, and looks over the rows before. */
+  private stand(c: Cut, rest?: { s: number; side: number }) {
+    const { track: T, g } = this.race; if (rest) { const a = T.along(rest.s, rest.side + 2.5); c.at.copy(a.pos).addScaledVector(a.dir, 10); c.at.y = Math.max(c.at.y, g.terrainHeight?.(c.at.x, c.at.z) ?? -1e9) + 3.2; return }
+    const t = c.s / T.length, a = T.at(t), bend = T.line.bend[Math.floor(t * T.line.n) % T.line.n], side = Math.abs(bend) > 1 / 120 ? -Math.sign(bend) : c.n % 2 ? 1 : -1, roof = T.covered(c.s, 8), out = roof ? a.width / 2 - 0.4 : a.width / 2 + 2; c.at.copy(a.pos).addScaledVector(a.right, side * out); c.at.y = Math.max(c.at.y, roof ? -1e9 : g.terrainHeight?.(c.at.x, c.at.z) ?? -1e9) + (roof ? 1.6 : [1.1, 3.6, 1.7][c.n % 3])
+  }
+  /** Beside the line, looking back at those who come: where the finish is seen from. In the air a good way behind the ring, so that they come through it. */
+  private line() { const { track: T, goal, course } = this.race, sky = course?.ground === 'air', a = T.at(goal), p = a.pos.clone().addScaledVector(a.right, sky ? 7 : T.widthAt(goal) / 2 + 1.4).addScaledVector(a.dir, sky ? 38 : 7.5); p.y = Math.max(p.y, this.race.g.terrainHeight?.(p.x, p.z) ?? -1e9) + 1.3; return p }
   /** The finish once more, slowly, from beside the line, and then the lap of honour. */
   private async again(r: Racer) {
     const { race } = this, g = race.g as any, since = g.time; if (race.people !== 1 || !r.player || !g.replay?.keeps && !g.replay?.keep || g.demo) return; await g.wait(1.7); if (race.state !== 'run') return
-    const near = race.racers.filter((x) => x !== r).sort((a, b) => Math.abs(race.gap(r, a)) - Math.abs(race.gap(r, b)))[0], me = race.huds.find((h) => h.r === r); me?.quiet(true); this.again_ = true; try { await g.replay({ of: near && Math.abs(race.gap(r, near)) < 25 ? [r.vehicle, near.vehicle] : r.vehicle, seconds: 3.1, at: g.time - since, slow: 0.35, camera: this.line() }) } finally { this.again_ = false; me?.quiet(false); r.player?.camera.cut() }
+    const near = race.racers.filter((x) => x !== r).sort((a, b) => Math.abs(race.gap(r, a)) - Math.abs(race.gap(r, b)))[0], me = race.huds.find((h) => h.r === r); me?.quiet(true); this.again_ = true; try { await g.replay({ of: near && Math.abs(race.gap(r, near)) < 25 ? [r.who, near.who] : r.who, seconds: 3.1, at: g.time - since, slow: 0.35, camera: this.line() }) } finally { this.again_ = false; me?.quiet(false); r.player?.camera.cut() }
   }
   private again_ = false; /** @internal the finish is being shown once more: the table waits */ get showing() { return this.again_ }
   private rigs(): CameraRig[] { return this.race.g.render.rigs }

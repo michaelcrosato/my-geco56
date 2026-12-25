@@ -1,5 +1,5 @@
 # Racing
-> `g.race({ track: g.track({ style: 'beach' }) })` is a whole kart race: eight karts with drivers, countdown, items, places, laps, map, results. The person starts at the back. The road: `./geco docs tracks`.
+> `g.race({ track: g.track({ style: 'beach' }) })` is a whole kart race: eight karts, countdown, items, places, laps, map, results. The person starts at the back. The road: `./geco docs tracks`. No road, over water, snow or through the air: `./geco docs gates`.
 
 ```ts
 import { game, vehicleControls } from 'geco'
@@ -13,7 +13,7 @@ game({
   },
 })
 ```
-The cup shows tables, goes on by itself and ends on a podium. A race alone ends in the win panel, or in `done: (results) => …` with `{ place, name, time, best, points, player }`.
+The cup shows tables and ends on a podium. A race alone ends in the win panel, or in `done: (results) => …` with `{ place, name, time, best, points, player }`.
 
 | option | |
 |---|---|
@@ -50,7 +50,7 @@ g.race({ track: g.track(), racers: [...CAST, {}, {}, { player: true, driver: 'fo
 ## Dangers
 ```ts
 race.hazard({ t: 0.3 })                                             // a mark on the road, then a rock falls on it and stays 2.5 s
-race.hazard({ ahead: race.of(), r: 2 })                             // just where somebody will be
+race.hazard({ ahead: race.of(), r: 2 })                             // where somebody will be
 race.hazard({ t: 0.6, side: 2, from: 'ground', every: 5 })          // bursts out of the road, again and again
 race.hazard({ t: 0.4, model: { kind: 'crab' }, path: 'across', r: 1.6 }) // walks from edge to edge until remove()
 race.sweep({ by: racer }); race.sweep({ t: 0.5, speed: -20 })       // rolls along the road: jump over it, or past it at the edge
@@ -66,7 +66,7 @@ g.race({ track, items: { add: {
 ```
 
 ## The podium
-`g.ceremony({ name: 'Harbour Cup', standings: [{ name: 'Ada', who: 'crab', points: 30, player: true }, …] })` ends a cup, a match, a whole game. `who` takes what `driver` takes. "Again" starts the scene it was called from. One picture, also after a split screen. `around: { biome: 'beach' }` or a function builds another place, `trophy` another cup, `done` replaces the panel.
+`g.ceremony({ name: 'Harbour Cup', standings: [{ name: 'Ada', who: 'crab', points: 30, player: true }, …] })` ends a cup, a match, a whole game. `who` takes what `driver` takes. "Again" starts the scene it was called from. `around: { biome: 'beach' }` or a function builds another place, `trophy` another cup, `done` replaces the panel.
 
 ## Is it close?
 `await t.drive({ skill: 0.4 })` presses the player's own buttons to the finish and tells `{ place, near, lead, swaps, hits … }`: 0.4 is a beginner, 0.75 knows the game, 1 is an expert. `./geco play my-game --auto` runs all three on every difficulty and says what does not fit.
