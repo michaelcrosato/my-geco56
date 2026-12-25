@@ -5,6 +5,7 @@ export interface Pilot {
   /** Which player the script steers. 0 is the first, 1 the second. */ who: number
   /** What --each gave this run: { level: 2 }. */ arg: any
   /** Enters a scene at once, as if chosen from the menu: level and mode name entries of the menu, so stars and unlocking count; a name from menu.options sets that option, players: 2 seats a second person at this machine. */ start(scene?: string, params?: any): Promise<void>
+  /** Begins one of game({ challenges }) by its id, without the words before it: its clock runs. Then t.until(() => g.over), and g.challenge tells cleared, score and time. */ start(scene: 'challenge', id: string, params?: any): Promise<void>
   wait(seconds?: number): Promise<void>
   /** Presses everything at random, like an impatient player; the same way every time. */ mash(seconds?: number, seed?: number): Promise<void>
   /** Lets time pass until fn() is true; fails after timeout seconds of game time. */ until(fn: () => any, timeout?: number, what?: string): Promise<boolean>
@@ -15,7 +16,7 @@ export interface Pilot {
   /** Jumps; held longer it goes higher where the game has that. */ jump(seconds?: number): Promise<void>
   /** Walks to a tag, an entity or a place, around obstacles. */ goTo(to: any, o?: { near?: number; timeout?: number }): Promise<void>
   /** Plays with sense by itself: fights, takes, uses, finds the way; in games of building it is command(). */ explore(o?: { until?: string | (() => any); seconds?: number }): Promise<any>
-  /** Plays the mission that is on, or the one of this name as soon as it begins, to its end: await t.mission('Night delivery'). True when it was done, false when it failed; stops with the reason when the computer does not know how to go on. */ mission(name?: string, seconds?: number): Promise<boolean>
+  /** Plays the mission that is on, or the next one of this name, to its end. True when it was done, false when it failed; stops when the computer does not know how to go on. */ mission(name?: string, seconds?: number): Promise<boolean>
   /** Plays a game of building seen from above, g.builder and g.siege, carefully, casually or clumsily. */ command(o?: { clumsy?: boolean; casual?: boolean; seconds?: number; until?: string | (() => any) }): Promise<{ end: string; seconds: number; wave?: number; waves?: number; lives?: number; of?: number; built?: number; gold?: number; killedBy?: string; foes?: any }>
   /** Drives with the player's own buttons, in a race or along a track, as well as somebody of that skill: 0.4 is a beginner, 0.75 knows the game, 1 is an expert. To the finish, for some seconds, or until something is true (a scene, an event or a test). Gives how the race went. */ drive(o?: { skill?: number; seconds?: number; until?: string | (() => any) }): Promise<RaceReport>
   /** Fights the nearest thing with a tag. True when it is gone, false when the hero died first. */ fight(tag?: any, o?: { timeout?: number }): Promise<boolean>
@@ -36,7 +37,7 @@ export interface Pilot {
   /** Moves the camera for the next pictures; view() gives it back. */ view(from?: any, at?: any, fov?: number): void
   shot(label?: string): Promise<void>
   /** Saves the picture without the display as assets/<name>.jpg of the game, for level cards: image: 'name'. */ picture(name: string, o?: { size?: [number, number] }): Promise<void>
-  /** Puts on the display what may stand there at once (goal, timer, boss, hint, toast, say, prompt, popup, or those you name), over what is there. It stays: do it last. */ crowd(...kinds: ('goal' | 'timer' | 'boss' | 'hint' | 'toast' | 'say' | 'prompt' | 'popup')[]): Promise<boolean>
+  /** Puts all on the display that may stand there at once, or what you name, over what is there. It stays: do it last. */ crowd(...kinds: ('goal' | 'timer' | 'boss' | 'hint' | 'toast' | 'say' | 'prompt' | 'popup')[]): Promise<boolean>
   /** What lies on what, on the display, under the thumbs and among your own HTML, and letters that are cut. Empty when all is well. */ overlaps(): string[]
   log(...values: any[]): void
   expect(value: any, message?: string): void; equal(a: any, b: any, message?: string): void; near(a: number, b: number, by?: number, message?: string): void

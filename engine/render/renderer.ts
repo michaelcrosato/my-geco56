@@ -5,7 +5,7 @@ import { Sight } from '../gpu/draw'
 import type { Canvas, Sheet } from '../gpu/pictures'
 import type { Shader } from '../gpu/shader'
 import type { Uniforms } from '../gpu/wgsl'
-import { loading } from '../core/loading'
+import { loading, mark } from '../core/loading'
 import type { Game, Plugin } from '../game'
 import { Entity } from '../core/entity'
 import { guard, check, fail, pickNamed, warn } from '../core/errors'
@@ -81,9 +81,9 @@ export class Render {
   views: View[] = []
   /** True when there is no graphics card and the processor draws. */
   software = false
-  /** What the last picture cost: draw calls (a batch of many pieces counts as one), triangles, things and passes; shaders, pictures and shapes that are on the graphics card, late: names of shaders first needed in the middle of play, the megabytes of the pictures, and the milliseconds the card worked on it (0 where it does not say). */
+  /** What the last picture cost: draw calls (a batch of many pieces counts as one), triangles, things and passes, and how many solid things in sight still wait for their shaders; shaders, pictures and shapes that are on the graphics card, late: names of shaders first needed in the middle of play, the megabytes of the pictures, and the milliseconds the card worked on it (0 where it does not say). */
   get info() { const { gpu, cost } = this; return { ...cost, triangles: Math.round(cost.triangles), shaders: gpu.shaders, pictures: gpu.pictures.count, shapes: gpu.shapes.kept, late: [...gpu.late.keys()], mb: Math.round(gpu.pictures.bytes / 1e5) / 10, ms: gpu.time } }
-  private cost = { calls: 0, triangles: 0, things: 0, passes: 0 }; private asked: ((x: Promise<Uint8Array>) => void)[] = []
+  private cost = { calls: 0, triangles: 0, things: 0, passes: 0, waits: 0 }; private asked: ((x: Promise<Uint8Array>) => void)[] = []
   /** The picture as numbers: red, green, blue and alpha of every pixel, row by row from the top. It is drawn anew for that, and the numbers arrive a moment later. */
   async pixels(): Promise<{ w: number; h: number; data: Uint8Array }> {
     const p = new Promise<Uint8Array>((done) => this.asked.push(done)); if (this.g.tool.hold) this.draw(0); const { width: w, height: h } = this.canvas, data = await p
@@ -125,7 +125,7 @@ export class Render {
   private full!: Quality
   /** Quality, less what a device that cannot keep up gives up for a sharp picture: finer shadows and light in the air first, then their reach, contact shadows and blur. */
   private afford() {
-    const f = this.full, n = this.lean, q = this.pipeline.quality = n ? { ...f, taps: Math.min(f.taps, n > 1 ? 4 : 6), shadow: Math.max(512, f.shadow >> n), shadowFar: f.shadowFar * (n > 1 ? 0.7 : 1), rays: f.rays && n < 1, bounce: f.bounce && n < 1, air: n > 1 ? [0, 0] : n ? [Math.min(f.air[0], 5184), Math.min(f.air[1], 48)] : f.air, ao: f.ao && n < 2, dof: f.dof && n < 2 } : f
+    const f = this.full, n = this.lean, q = this.pipeline.quality = n ? { ...f, taps: Math.min(f.taps, n > 1 ? 4 : 6), shadow: Math.max(512, f.shadow >> n), shadowFar: f.shadowFar * (n > 1 ? 0.7 : 1), rays: f.rays && n < 1, bounce: f.bounce && n < 1, mirrors: f.mirrors && n < 1, air: n > 1 ? [0, 0] : n ? [Math.min(f.air[0], 5184), Math.min(f.air[1], 48)] : f.air, ao: f.ao && n < 2, dof: f.dof && n < 2 } : f
     this.fitSun(); this.sun.count = q.parts; this.sun.far = this.reach || q.shadowFar; this.resize()
   }
   /** Puts every number of the picture back to what the look says, with changes on top. */
@@ -154,25 +154,25 @@ export class Render {
   /** Picture pixels per page pixel. */ get density() { return this.canvas.width / Math.max(1, this.width) }
   /** One map for the sun on a weak device, where the eye is far from what throws the shadows. Without the second one there is room for more pixels in it. */
   private fitSun() { const q = this.pipeline.quality; this.sun.size = q.shadow * (this.sun.single ? 1.5 : 1) }
-  /** Work that draws something once and can wait until its shaders are there: pictures painted while a scene is built, or what a room reflects. In the order in which it was asked for. */ private due: { there: () => boolean; run: () => void }[] = []
+  /** Work that draws something once and can wait until its shaders are there: pictures painted while a scene is built, or what a room reflects. In the order in which it was asked for. */ private due: { there: () => boolean; run: () => void; /** It draws the scene itself. */ scene: boolean }[] = []
   /**
    * @internal Paints something once. If its shaders are not there nobody waits for them: it is done as soon as they are, after everything that was asked for before it, and before a new scene is shown.
    * With null instead of shaders it draws the scene itself, and waits until that is ready. Tools wait for every shader, so there it is done at once.
    */
   soon(shaders: [Shader, Canvas][] | null, run: () => void) {
     const { pipeline } = this, there = () => shaders ? pipeline.there(...shaders) : !this.warming
-    if (shaders && (this.g.tool.hold || this.gone || there() && !this.due.length)) run(); else this.due.push({ there, run })
+    if (shaders && (this.g.tool.hold || this.gone || there() && !this.due.length)) run(); else this.due.push({ there, run, scene: !shaders })
   }
   /** @internal A scene is made ready and nothing of it has been shown. */ warming = false
   /** all: also what still has to wait for its shaders. */
   settle(all = false) { while (this.due.length && (all || this.due[0].there())) guard('render', this.due.shift()!.run) }
-  /** @internal gets the shaders of the scene ready before it is shown */
+  /** @internal Gets the shaders of a scene ready before it is shown. For players only: tools wait for each shader where it is needed. */
   async warm(first = false) {
-    const hold = !!this.g.tool.hold, most = hold ? 180000 : first ? 15000 : 6000; if (this.software && !hold) { this.pipeline.release(); return } this.warming = true
+    if (this.software) { this.pipeline.release(); return } this.warming = true; const most = first ? 15000 : 6000
     try {
-      this.resize(); await Promise.race([Promise.all(this.gpu.pending()), new Promise((r) => setTimeout(r, most))]) // what paints the sky was asked for long ago
-      this.g._frame(1 / 60, 1, false) /* the sky, the plants and the lamps take their places */; this.settle(); this.last = {}; const cam = this.rigs[0].three; cam.updateMatrixWorld()
-      await this.pipeline.warm(() => this.draw(0, true), this.g.scene, { camera: cam, x: 0, y: 0, w: this.width, h: this.height } as View, loading.shaded, most, hold)
+      this.resize(); await Promise.race([Promise.all(this.gpu.pending()), new Promise((r) => setTimeout(r, most))]) /* what paints the sky was asked for long ago */; mark('painters')
+      this.g._frame(1 / 60, 1, false) /* the sky, the plants, the lamps and the cameras take their places */; this.g._frame(1 / 60, 1, false) /* and only now rooms and people know who can see them */; this.settle(); this.last = {}; const cam = this.rigs[0].three; cam.updateMatrixWorld()
+      await this.pipeline.warm(() => { this.draw(0, true); for (const d of this.due) if (d.scene) guard('render', d.run) /* it is done once more when all is there */ }, this.g.scene, { camera: cam, x: 0, y: 0, w: this.width, h: this.height } as View, loading.shaded, most)
     } catch { /* then they are translated when first drawn */ } finally { this.warming = false; this.settle() }
   }
   /** @internal puts the engine's own lights into a fresh scene */
@@ -253,7 +253,7 @@ export class Render {
   /** Tells all shaders what there is in the scene: what it lacks they leave out. What goes away may come back in a moment, as the light does between sunset and moonrise. */
   private switches() {
     const G = GLOBALS, now = G.gTime.value, need = (k: keyof Gpu['turns'], on: boolean) => { if (on) this.last[k] = now; this.pipeline.turn(k, on || now - (this.last[k] ?? -9) < 3) }, sun = G.gSunColor.value, { common } = this.gpu, L = common?.uniforms as any
-    need('SUN', sun.x + sun.y + sun.z > 0); need('COVER', G.gCover.value.x + G.gCover.value.y > 0); need('TIDE', G.gTide.value.y > 0); need('ROOF', G.gShade.value.y > 0); this.pipeline.turn('AIR', this.pipeline.air.wanted); need('CONES', this.pipeline.aimed || this.lamps.some((l) => l.cone > 0)); { const P = this.pipeline, Q = P.quality; this.pipeline.turn('NEAR', Q.ao && this.gpu.card.kind === 'webgpu' && (P.post.ao > 0 || Q.bounce && P.post.bounce > 0)) } if (L) { need('LV_SUN', L.sun.value.w > 0.5); need('LV_AGE', L.wear.value.x + L.wear.value.y > 0); this.pipeline.turn('LV_CUT', L.cut.value.x > 0.5) }
+    need('SUN', sun.x + sun.y + sun.z > 0); need('COVER', G.gCover.value.x + G.gCover.value.y > 0); need('TIDE', G.gTide.value.y > 0); need('ROOF', G.gShade.value.y > 0); this.pipeline.turn('AIR', this.pipeline.air.wanted); need('CONES', this.pipeline.aimed || this.lamps.some((l) => l.cone > 0)); { const P = this.pipeline, Q = P.quality, native = this.gpu.card.kind === 'webgpu'; this.pipeline.turn('NEAR', Q.ao && native && (P.post.ao > 0 || Q.bounce && P.post.bounce > 0)); this.pipeline.turn('SHINE', this.full.mirrors && native && P.post.mirrors > 0) } if (L) { need('LV_SUN', L.sun.value.w > 0.5); need('LV_AGE', L.wear.value.x + L.wear.value.y > 0); this.pipeline.turn('LV_CUT', L.cut.value.x > 0.5) }
   }
   /** @internal */ draw(dt: number, now = !!this.g.tool.hold) {
     // The card is behind: one more picture would only make all of them later, and the hands of the player with them.
@@ -263,17 +263,19 @@ export class Render {
     this.switches()
     const { pipeline } = this; pipeline.bright = clamp(+(this.g.save.$bright ?? 0) || 0, -1, 1); pipeline.glow = this.g.save.$hdr ?? true
     const post = pipeline.post, fog = GLOBALS.gFog.value, start = fog.w
-    pipeline.lazy = !this.g.tool.hold && (this.whole || this.rigs.length === 1); const cost = this.cost = { calls: 0, triangles: 0, things: 0, passes: 0 }, views = this.whole ? [[0, 0, this.width, this.height]] : this.rects(); views.forEach(([x, y, w, h], i) => {
+    if (this.gpu.turns.NEAR || this.gpu.turns.SHINE) pipeline.moved.look(this.g.entities)
+    pipeline.lazy = !this.g.tool.hold && (this.whole || this.rigs.length === 1); const cost = this.cost = { calls: 0, triangles: 0, things: 0, passes: 0, waits: 0 }, views = this.whole ? [[0, 0, this.width, this.height]] : this.rects(); views.forEach(([x, y, w, h], i) => {
       const rig = this.rigs[i], cam = rig.three; this.g.emit('view', rig) // show or hide what only one player may see
       if (cam instanceof PerspectiveCamera && Math.abs(cam.aspect - w / h) > 1e-4) cam.aspect = w / h
       const single = this.quality.name === 'low' && /top|iso|side|chase|group/.test(rig.mode); if (single !== this.sun.single) { this.sun.single = single; this.fitSun() }
       cam.updateProjectionMatrix(); cam.updateMatrixWorld(); GLOBALS.gGap.value.copy(rig.gap)
       { const first = rig.mode === 'first', on = first || rig.mode === 'third' ? 3.4 * post.eyes : 0, hero = (this.g.players[i] as any)?.entity ?? this.g.player; GLOBALS.gEyeLight.value.set(on * 0.78, on * 0.87, on * 0.95, on ? first ? 6.5 : 7.5 : 0); if (first || !hero?._ob) GLOBALS.gEyeLightAt.value.copy(cam.position); else GLOBALS.gEyeLightAt.value.copy(hero._ob.position).y += (hero.height ?? 1.7) * 0.8 }
+      { const T = [rig.target].flat()[0], who: any = T instanceof Entity ? T : (this.g.players[i] as any)?.entity; if (who?._ob) { if (who.grounded !== false) pipeline.ground = who._ob.position.y } else pipeline.ground = T instanceof Vector3 ? T.y : this.g.terrainHeight?.(cam.position.x, cam.position.z) ?? 0 }
       const back = pipeline.backdrop = post.backdrop >= 0 ? post.backdrop : Math.max(rig.mode === 'side' ? 0.5 : 0, pipeline.quality.dof ? 0 : Math.min(0.9, post.dof * 1.2))
       if (post.dof > 0 || back > 0) post.focus = rig.focus; this.sun.focus = rig.focus
       // A long lens far away, as in views from above, shows things as large as a near one: the air before them counts as little.
       fog.w = Math.max(rig.play, start + Math.min(rig.focus, 200) * 0.9 * Math.max(0, 1 - Math.tan(cam.fov * Math.PI / 360) / 0.57735)) // and there is none before the last of those who play
-      pipeline.render(this.g.scene, { camera: cam, x, y, w, h }, dt, this.sun.intensity > 0.2 ? Math.min(1, this.sun.intensity / 2) : 0, null, i === 0); const s = this.gpu.shown; cost.calls += s.calls; cost.triangles += s.triangles; cost.things += s.things; cost.passes += s.passes
+      pipeline.render(this.g.scene, { camera: cam, x, y, w, h }, dt, this.sun.intensity > 0.2 ? Math.min(1, this.sun.intensity / 2) : 0, null, i === 0); const s = this.gpu.shown; cost.calls += s.calls; cost.triangles += s.triangles; cost.things += s.things; cost.passes += s.passes; cost.waits += s.waits
     }); fog.w = start
     if (!now) this.gpu.sent()
     if (this.asked.length) { const p = this.gpu.pictures.read(this.gpu.card.context.getCurrentTexture()); for (const f of this.asked.splice(0)) f(p) }

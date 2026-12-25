@@ -76,7 +76,7 @@ export function brawl(a: Autopilot, o: BotOptions, dt: number, mem: Partial<Mind
   if (going || lands) {
     const key = going && F.floors.map((f: any) => f.at?.([x, y, z])).find(Boolean); if (key && !noticed(key, 0)) { press([]); return } if (going && k < 0.55 && dice((1 - k) * 0.05)) { m.panic = now + 0.22; go(g.range(-1, 1), g.range(-1, 1)); return }
     if (now - m.toT > 0.2) { m.to = refuge(); m.toT = now } const to = m.to!, dx = to.x - x, dz = to.z - z, d = Math.hypot(dx, dz) || 1, gap = d > 1.3 && !firm(x + dx / d * 0.95, z + dz / d * 0.95, 0.1), /* the sharp ones leap from piece to piece: what they fly over stays */ leap = going && !lands && d > 0.9 && (v.x * dx + v.z * dz) / d > (e.speed ?? 5) * 0.7 && dice(0.35 * k) && [2.3, 2.9, 3.5].every((q) => firm(x + dx / d * q, z + dz / d * q, 0.9)), near = foe(R + 1.4)
-    m.wound = 0; go(dx - v.x * 0.2 * k, dz - v.z * 0.2 * k /* so as not to run past it */, (gap || leap) && has('jump') && grounded && now - m.hopped > 0.5 ? (m.hopped = now, m.land = leap ? { x: x + dx / d * 2.9, z: z + dz / d * 2.9 } : { x: to.x, z: to.z }, ['jump']) : near && m.rest <= 0 && blowOf() !== 'dash' && dice(0.3 * k) ? strikeNow() : [], has('jump') && now - m.hopped < 0.3 ? ['jump'] : []); return
+    m.wound = 0; go(dx - v.x * 0.2 * k, dz - v.z * 0.2 * k /* so as not to run past it */, (gap || leap) && has('jump') && grounded && now - m.hopped > 0.5 ? (m.hopped = now, m.land = leap ? { x: x + dx / d * 2.9, z: z + dz / d * 2.9 } : { x: to.x, z: to.z }, ['jump']) : near && m.rest <= 0 && (blowOf() ?? 'dash') !== 'dash' && dice(0.3 * k) ? strikeNow() : [], has('jump') && now - m.hopped < 0.3 ? ['jump'] : []); return
   }
 
   // ---- whom, and what ----

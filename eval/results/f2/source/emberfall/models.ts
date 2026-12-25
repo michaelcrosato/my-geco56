@@ -1,4 +1,4 @@
-import { THREE, type Game } from 'geco'
+import { Shader, THREE, type Game } from 'geco'
 const S1 = '#948d86', S2 = '#77716e', S3 = '#5b5759'
 
 export function makeModels(g: Game) {
@@ -104,9 +104,12 @@ export function mount(e: any, bone: RegExp, obj: THREE.Object3D, up = 0, fore = 
 
 /** A pillar of light that is seen across the whole valley. */
 export function pillar(g: Game, x: number, y: number, z: number, color: string, r = 1.6, h = 150) {
-  const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { c: { value: new THREE.Color(color) }, a: { value: 0 }, t: { value: 0 } },
-    vertexShader: 'varying vec2 v; varying vec3 n; varying vec3 w; void main(){ v=uv; vec4 p=modelViewMatrix*vec4(position,1.); n=normalize(normalMatrix*normal); w=normalize(-p.xyz); gl_Position=projectionMatrix*p; }',
-    fragmentShader: 'varying vec2 v; varying vec3 n; varying vec3 w; uniform vec3 c; uniform float a,t; void main(){ float f=pow(abs(dot(n,w)),2.2); float s=.8+.2*sin(v.y*46.-t*5.+v.x*12.); gl_FragColor=vec4(c*2.2,f*s*a*pow(1.-v.y,1.3)); }' })
+  const mat = new Shader({ name: 'pillar', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { c: { value: new THREE.Color(color) }, a: { value: 0 }, t: { value: 0 } }, code: /* wgsl */`
+#include object
+struct In { position: vec3f, normal: vec3f, uv: vec2f, slot: u32 }
+struct Vary { uv: vec2f, at: vec3f, n: vec3f }
+@vertex fn corner(in: In) -> Vary { let o = thing(in.slot); var v: Vary; v.uv = in.uv; v.at = place(o, in.position); v.n = face(o, in.normal); v.clip = g.viewProj * vec4f(v.at, 1); return v; }
+@fragment fn paint(v: Vary) -> @location(0) vec4f { let f = pow(abs(dot(normalize(v.n), normalize(g.eye - v.at))), 2.2); let s = 0.8 + 0.2 * sin(v.uv.y * 46.0 - m.t * 5.0 + v.uv.x * 12.0); return vec4f(m.c * 2.2, f * s * m.a * pow(1.0 - v.uv.y, 1.3)); }` })
   const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r * 1.8, r, h, 24, 1, true), mat); mesh.position.set(x, y + h / 2, z); mesh.frustumCulled = false; mesh.userData.noRoof = true; g.scene.add(mesh)
   return { mesh, set: (a: number) => { mat.uniforms.a.value = a; mesh.visible = a > 0.01 }, get a() { return mat.uniforms.a.value as number }, set a(v: number) { mat.uniforms.a.value = v; mesh.visible = v > 0.01 }, tick: (t: number) => { mat.uniforms.t.value = t } }
 }
@@ -115,14 +118,21 @@ const FLAME = new THREE.PlaneGeometry(1, 1, 1, 6).translate(0, 0.5, 0)
 /** The fires that matter are drawn by the game itself: one quad each that turns to the eye, bright from any distance, on every device. */
 export function blaze(g: Game, x: number, y: number, z: number, size: number) {
   const u = { t: { value: 0 }, k: { value: 0 }, s: { value: (x * 7.3 + z * 3.1) % 10 } }
-  const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: u,
-    vertexShader: 'varying vec2 v; uniform float t,s; void main(){ v=uv; vec3 c=(modelMatrix*vec4(0.,0.,0.,1.)).xyz; float sx=length(modelMatrix[0].xyz), sy=length(modelMatrix[1].xyz); vec3 e=cameraPosition-c; vec2 r=normalize(vec2(e.z,-e.x)); float w=sin(t*2.3+s+uv.y*3.)*uv.y*uv.y*.09; vec3 p=c+vec3(r.x,0.,r.y)*(position.x+w)*sx+vec3(0.,position.y*sy,0.); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }',
-    fragmentShader: `varying vec2 v; uniform float t,k,s;
-float h(vec2 p){ p=fract(p*vec2(.1031,.1137)); p+=dot(p,p.yx+33.33); return fract((p.x+p.y)*p.x); }
-float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y); }
-float fire(vec2 p,float q,float w){ p.x+=(n(vec2(p.x*3.+q,p.y*3.-t*2.6))-.5)*.42*p.y; float b=n(vec2(p.x*5.+q,p.y*2.4-t*3.1))*.62+n(vec2(p.x*11.-q,p.y*5.-t*5.2))*.38; float shape=1.-abs(p.x)/(w*(1.-p.y*.72)*smoothstep(-.12,.16,p.y)+.001); return clamp(shape,0.,1.)*1.5+b*1.25-.72-p.y*1.12; }
-void main(){ vec2 p=vec2(v.x-.5,v.y); float a=fire(p,s,.42), c=fire(p*vec2(1.25,1.45),s+4.,.34); float o=smoothstep(.02,.16,a), m=smoothstep(.12,.5,a), i=smoothstep(.12,.55,c);
-  vec3 col=mix(vec3(.95,.13,.015),vec3(1.7,.55,.06),m); col=mix(col,vec3(2.9,1.75,.55),i); float edge=smoothstep(0.,.05,v.x)*smoothstep(1.,.95,v.x)*smoothstep(1.,.9,v.y); float al=o*edge*k; gl_FragColor=vec4(col*al*1.35,al*.72); }` })
+  const mat = new Shader({ name: 'blaze', transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: u, code: /* wgsl */`
+#include object
+struct In { position: vec3f, uv: vec2f, slot: u32 }
+struct Vary { uv: vec2f }
+@vertex fn corner(in: In) -> Vary {
+  let o = thing(in.slot); var v: Vary; v.uv = in.uv; let c = place(o, vec3f(0)); let sx = length(vec3f(o.a.x, o.b.x, o.c.x)); let sy = length(vec3f(o.a.y, o.b.y, o.c.y)); let e = g.eye - c; let r = normalize(vec2f(e.z, -e.x));
+  let w = sin(m.t * 2.3 + m.s + in.uv.y * 3.0) * in.uv.y * in.uv.y * 0.09; v.clip = g.viewProj * vec4f(c + vec3f(r.x, 0, r.y) * (in.position.x + w) * sx + vec3f(0, in.position.y * sy, 0), 1); return v;
+}
+fn h(x: vec2f) -> f32 { var p = fract(x * vec2f(0.1031, 0.1137)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+fn n(p: vec2f) -> f32 { let i = floor(p); var f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2f(1, 0)), f.x), mix(h(i + vec2f(0, 1)), h(i + 1.0), f.x), f.y); }
+fn fire(x: vec2f, q: f32, w: f32) -> f32 { var p = x; p.x += (n(vec2f(p.x * 3.0 + q, p.y * 3.0 - m.t * 2.6)) - 0.5) * 0.42 * p.y; let b = n(vec2f(p.x * 5.0 + q, p.y * 2.4 - m.t * 3.1)) * 0.62 + n(vec2f(p.x * 11.0 - q, p.y * 5.0 - m.t * 5.2)) * 0.38; let shape = 1.0 - abs(p.x) / (w * (1.0 - p.y * 0.72) * smoothstep(-0.12, 0.16, p.y) + 0.001); return clamp(shape, 0.0, 1.0) * 1.5 + b * 1.25 - 0.72 - p.y * 1.12; }
+@fragment fn paint(v: Vary) -> @location(0) vec4f {
+  let p = vec2f(v.uv.x - 0.5, v.uv.y); let a = fire(p, m.s, 0.42); let c = fire(p * vec2f(1.25, 1.45), m.s + 4.0, 0.34); let o = smoothstep(0.02, 0.16, a); let q = smoothstep(0.12, 0.5, a); let i = smoothstep(0.12, 0.55, c);
+  var col = mix(vec3f(0.95, 0.13, 0.015), vec3f(1.7, 0.55, 0.06), q); col = mix(col, vec3f(2.9, 1.75, 0.55), i); let edge = smoothstep(0.0, 0.05, v.uv.x) * smoothstep(1.0, 0.95, v.uv.x) * smoothstep(1.0, 0.9, v.uv.y); let al = o * edge * m.k; return vec4f(col * al * 1.35, al * 0.72);
+}` })
   const mesh = new THREE.Mesh(FLAME, mat); mesh.position.set(x, y, z); mesh.scale.set(size * 1.4, size * 1.4, 1); mesh.frustumCulled = false; mesh.renderOrder = 50; mesh.userData.noRoof = true; g.scene.add(mesh)
   g.tween(u.k, { value: 1 }, 0.5); let on = true; g.frame(() => { if (on) u.t.value = g.time + u.s.value })
   return { stop() { on = false; g.tween(u.k, { value: 0 }, 0.35); g.after(0.4, () => { mesh.removeFromParent(); mat.dispose() }) } }

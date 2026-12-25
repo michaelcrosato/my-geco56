@@ -58,6 +58,8 @@ type Word = keyof typeof WORDS
 /** Calls of g that can take long, and what they say while they work. */
 const LONG: Record<string, Word> = { world: 'world', level: 'level', dungeon: 'level', city: 'town', village: 'town', town: 'town', track: 'track' }
 const first = (): First | undefined => (globalThis as any).__gecoLoad
+/** Notes when a part of the start was done, for whoever measures it: performance.getEntriesByType('mark'), names that begin with 'geco'. */
+export const mark = (what: string) => { performance.mark?.(`geco ${what}`) }
 /** Resolves when the browser has drawn what was changed; hidden pages do not draw, and wait for nothing. */
 const drawn = () => new Promise<void>((done) => { const c = new MessageChannel(); c.port1.onmessage = () => done(); requestAnimationFrame(() => c.port2.postMessage(0)); setTimeout(done, 120) })
 

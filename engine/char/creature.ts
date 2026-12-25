@@ -193,7 +193,7 @@ export class Creature extends Entity {
     super(g, standing({ pos, rot, scale, tag, name, voice, hp, team, data, update, touch, hurt, death, life }))
     this.look0 = look; this.own = moves; this.wide = radius; this.turnRate = turn; this.become(made, tall); if (!this.name) this.name = this.made.kind === 'own' ? 'creature' : this.made.kind; if (attack) this.made.attack = moveName(attack, moves)!
     const root = Math.sqrt(this.height), fast = 4.6 * root * this.made.speed * (this.made.look.plan === 'crawl' ? 0.8 : 1); this.speed = speed ?? fast; this.walkSpeed = walk ?? this.speed * 0.42; this.sprintSpeed = sprint ?? this.speed * 1.5; this.jumpHeight = jump ?? 1.1 * root; this.jumps = jumps ?? 1; this.strafe = !!strafe; this.fights = fight ?? true; this.stay = corpse ?? 1.7
-    const kg = mass ?? clamp(55 * this.height ** 2 * (this.made.look.sizes.width ?? 1), 4, 900), ball = physics === 'ball'; this.weight = kg / 70; if (physics !== 'none') this.walker = new Walker(this, { radius: this.radius, height: Math.max(this.radius * 2.02, this.height), hover: hover ?? this.made.hover * this.height, ball, mass: kg, bounce, step }); this.skills = new Skills(this, { control, camera, skills, plane, dashes }, `g.creature('${typeof spec === 'string' ? spec : 'own'}')`)
+    const kg = mass ?? clamp(55 * this.height ** 2 * (this.made.look.sizes.width ?? 1), 4, 900), ball = physics === 'ball'; this.weight = kg / 70; if (physics !== 'none') this.walker = new Walker(this, { radius: this.radius, height: Math.max(this.radius * 2.02, this.height), hover: hover ?? this.made.hover * this.height, dives: this.made.look.plan === 'swim', ball, mass: kg, bounce, step }); this.skills = new Skills(this, { control, camera, skills, plane, dashes }, `g.creature('${typeof spec === 'string' ? spec : 'own'}')`)
     if (this.walker && this.walker.o.hover > 0 && this._rests) { this.pos.y += this.walker.o.hover; this._snap() }
     if (ball) this.on('impact', (i: { other?: Entity; speed: number }) => { if (i.speed < 1.5) return; this._pose.bump(-Math.min(7, i.speed)); this._pose.flick(1.5); if (!i.other) return; this.walker!.knock(clamp(i.speed * 0.07, 0.12, 0.7)); if (i.speed > 5 && !this.acting) this.play('hit') })
     this.on('hurt', (i: Hurt) => this.flinch(i)); this.lastYaw = this.yaw
@@ -597,6 +597,7 @@ declare module '../game' {
 }
 export const creaturePlugin: Plugin = {
   name: 'creature', order: 6,
+  card() { pictures.clear() /* those of the last moment are empty */ },
   install(g) { g.herd = new Herd(g); g.herd.sit = (kind, o) => new Sitter(g, resolve(kind, {}), o); g.creature = (spec, o = {}) => {
     if (typeof spec === 'string') { if (!(spec in KINDS)) unknown(spec) } else if (spec && typeof spec === 'object') check(spec, 'CreatureLookOptions', 'g.creature'); else fail('g.creature() needs a kind or a description first.', "Example: g.creature('panda', { pos: [0, 3] }).")
     check(o, 'CreatureOptions', typeof spec === 'string' ? `g.creature('${spec}')` : 'g.creature'); return g._make(() => new Creature(g, spec, o))

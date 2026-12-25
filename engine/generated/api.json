@@ -58,6 +58,223 @@
    ],
    "up": "AbilityOptions"
   },
+  "Actor": {
+   "file": "engine/kit/actor.ts",
+   "doc": "Made with g.actor(): an entity like any other, moved by your own rules.",
+   "members": [
+    {
+     "name": "airTime",
+     "sig": "airTime: number",
+     "doc": "Seconds since it left the ground, as me.under() finds it. The camera goes by it."
+    },
+    {
+     "name": "automatic",
+     "sig": "automatic: boolean",
+     "doc": "Does it hold the gas by itself?"
+    },
+    {
+     "name": "boost",
+     "sig": "boost(seconds?: number, power?: number): this",
+     "doc": "A burst of speed, through me.top: seconds long, power is the extra speed (0.3 is 30 % more)."
+    },
+    {
+     "name": "boosting",
+     "sig": "boosting: number",
+     "doc": "Seconds a boost still lasts, and seconds it still spins after a blow."
+    },
+    {
+     "name": "can",
+     "sig": "can(move: string): boolean",
+     "doc": "Can it do this move?"
+    },
+    {
+     "name": "control",
+     "sig": "control(p: Player | boolean, camera?: CameraMode | CameraOptions | false): this",
+     "doc": "Hands it to a player (true for the one at this device), or takes it away (false)."
+    },
+    {
+     "name": "drive",
+     "sig": "drive(o: InputSetOptions): this",
+     "doc": "Presses its controls by code, until told otherwise, while no person steers it: me.drive({ move: [0.4, 1], hold: ['gas'] })."
+    },
+    {
+     "name": "enter",
+     "sig": "enter(who: Entity, player?: Player | false): this",
+     "doc": "Puts somebody on it: boat.enter(hero). If a player steers them, that player now steers this, and the interact button lets them off again. false as player: they only ride along."
+    },
+    {
+     "name": "flies",
+     "sig": "flies: boolean",
+     "doc": ""
+    },
+    {
+     "name": "floats",
+     "sig": "floats: boolean",
+     "doc": ""
+    },
+    {
+     "name": "go",
+     "sig": "go(speed: number, grip?: number): this",
+     "doc": "Goes ahead at this speed, whichever way it is turned now: me.go(v). With a grip it slides through its bends: me.go(v, 5) lets what goes aside fade by 5 a second; 2 is ice, 12 rails."
+    },
+    {
+     "name": "grounded",
+     "sig": "grounded: boolean",
+     "doc": ""
+    },
+    {
+     "name": "half",
+     "sig": "half: Vector3",
+     "doc": "Half its size, in metres."
+    },
+    {
+     "name": "held",
+     "sig": "held: boolean",
+     "doc": "Its steps get no buttons, and it stays where it is, as before a race."
+    },
+    {
+     "name": "input",
+     "sig": "input: Input",
+     "doc": "What its step reads: the buttons of whoever steers it. At rest while it is held or spins."
+    },
+    {
+     "name": "kmh",
+     "sig": "kmh: number",
+     "doc": ""
+    },
+    {
+     "name": "leave",
+     "sig": "leave(): Entity",
+     "doc": "Lets its rider off beside it, back under their player's control. Returns who it was."
+    },
+    {
+     "name": "lookBack",
+     "sig": "lookBack: boolean",
+     "doc": "The camera looks backwards while this is true."
+    },
+    {
+     "name": "model",
+     "sig": "model: Object3D",
+     "doc": "What is seen of it. Move or turn it inside the actor as you like."
+    },
+    {
+     "name": "n",
+     "sig": "n: Record<string, number>",
+     "doc": "Its own numbers. Recordings, ghosts and replays keep them."
+    },
+    {
+     "name": "near",
+     "sig": "near: TrackNear",
+     "doc": "Where it is on the way of a race."
+    },
+    {
+     "name": "pace",
+     "sig": "pace: number",
+     "doc": "What a race makes of its top speed: part of me.top."
+    },
+    {
+     "name": "part",
+     "sig": "part(name: string): Object3D",
+     "doc": "A part of its model by name: me.part('flap').rotation.x = 0.3."
+    },
+    {
+     "name": "pitch",
+     "sig": "pitch: number",
+     "doc": "Nose up, in radians."
+    },
+    {
+     "name": "play",
+     "sig": "play(move: string, o?: any): Promise<unknown>",
+     "doc": "Plays a move, if it was made of a creature: me.play('wave')."
+    },
+    {
+     "name": "player",
+     "sig": "player: Player",
+     "doc": "Who steers it."
+    },
+    {
+     "name": "reset",
+     "sig": "reset(at?: Place, yaw?: number): this",
+     "doc": "Puts it somewhere, at rest: me.reset([0, 5], 0). Tells 'reset', for what your own rules have to forget."
+    },
+    {
+     "name": "rider",
+     "sig": "rider: Entity",
+     "doc": "Who sits on it."
+    },
+    {
+     "name": "roll",
+     "sig": "roll: number",
+     "doc": "Lean to the right, in radians."
+    },
+    {
+     "name": "settle",
+     "sig": "settle(dt: number, gravity?: number): Under",
+     "doc": "Keeps it on the ground or the water, for crafts that lie on them: height, pitch and roll follow what is below, over a crest it takes off, and gravity brings it back ('land' tells how hard). Gives the same as me.under(). Your step then only turns it and says how fast: me.go(v). gravity: metres per second squared, default 20."
+    },
+    {
+     "name": "speed",
+     "sig": "speed: number",
+     "doc": "Metres per second straight ahead, below 0 backwards. Hills do not count: it is the speed over the ground, unless it flies."
+    },
+    {
+     "name": "spinOut",
+     "sig": "spinOut(seconds?: number, o?: { from?: Entity; keep?: number; toss?: number }): boolean",
+     "doc": "Loses control for a moment, as when something hits it: it spins, and its step gets no buttons. Returns whether it worked."
+    },
+    {
+     "name": "spinning",
+     "sig": "spinning: number",
+     "doc": ""
+    },
+    {
+     "name": "steers",
+     "sig": "steers: boolean",
+     "doc": "Set false to stop the player's buttons from reaching it."
+    },
+    {
+     "name": "surface",
+     "sig": "surface: string",
+     "doc": "What it goes over: 'water', 'snow', 'grass', 'road' …, as me.settle() or me.under() found it last."
+    },
+    {
+     "name": "top",
+     "sig": "top: number",
+     "doc": "The top speed it should have just now: tune.speed with what a boost, a race or cold makes of it. Read it in your step in place of a number of your own."
+    },
+    {
+     "name": "tune",
+     "sig": "tune: { speed: number; turn: number; accel: number; brake: number; circle: number; drift: number; nitro: number; boost: number; charge: number }",
+     "doc": "What the camera, sounds and computer drivers go by: its top speed, and how fast it turns."
+    },
+    {
+     "name": "under",
+     "sig": "under(): Under",
+     "doc": "What lies under it, measured at its bow, its stern and both sides: { y, pitch, roll, gap, kind, deep }. A craft that lies on the ground or the water: me.pos.y = f.y; me.pitch = f.pitch; me.roll = f.roll."
+    },
+    {
+     "name": "view",
+     "sig": "view(camera?: CameraMode | CameraOptions): this",
+     "doc": "Points its player's camera at it."
+    },
+    {
+     "name": "wheel",
+     "sig": "wheel: boolean",
+     "doc": "Turned by left and right, as cars are, or going where the stick points."
+    },
+    {
+     "name": "who",
+     "sig": "who: Entity",
+     "doc": "The creature it is, if it was made of one: it walks as fast as it is moved, and play('wave') works."
+    },
+    {
+     "name": "yaw",
+     "sig": "yaw: number",
+     "doc": "Heading in radians. 0 looks along +Z."
+    }
+   ],
+   "up": "Entity"
+  },
   "Ai": {
    "file": "engine/ai/ai.ts",
    "doc": "Everything that thinks in the current scene.",
@@ -1990,7 +2207,7 @@
     {
      "name": "drive",
      "sig": "drive(o?: DrivingOptions): Promise<RaceReport>",
-     "doc": "Drives a vehicle along its track, in a race or without one, as well as somebody of that skill: bot.drive({ skill: 0.4 }). To the finish, for some seconds, or until something is true. Gives how the race went: the place, near (the share of it with somebody within 30 m), swaps, hits and more."
+     "doc": "Goes a race to its end, whatever one races with, or drives a vehicle along its track without a race, as well as somebody of that skill: bot.drive({ skill: 0.4 }). To the finish, for some seconds, or until something is true. Gives how the race went: the place, near (the share of it with somebody within 30 m), swaps, hits and more."
     },
     {
      "name": "explore",
@@ -2972,6 +3189,242 @@
     }
    ]
   },
+  "Challenge": {
+   "file": "engine/kit/challenge.ts",
+   "doc": "A challenge that is being played: g.challenge.",
+   "members": [
+    {
+     "name": "cleared",
+     "sig": "cleared: boolean",
+     "doc": "Once it is over: does it count as cleared?"
+    },
+    {
+     "name": "goal",
+     "sig": "goal: string",
+     "doc": ""
+    },
+    {
+     "name": "id",
+     "sig": "id: string",
+     "doc": ""
+    },
+    {
+     "name": "kind",
+     "sig": "kind: ChallengeKind",
+     "doc": ""
+    },
+    {
+     "name": "left",
+     "sig": "left: number",
+     "doc": "Seconds that are left."
+    },
+    {
+     "name": "o",
+     "sig": "o: ChallengeInfo",
+     "doc": "Everything the table says about it, defaults too."
+    },
+    {
+     "name": "score",
+     "sig": "score: number",
+     "doc": "The furthest anybody got so far, from 0."
+    },
+    {
+     "name": "seconds",
+     "sig": "seconds: number",
+     "doc": "How long it lasts."
+    },
+    {
+     "name": "state",
+     "sig": "state: 'ready' | 'run' | 'over'",
+     "doc": "'ready' while the world stands and one reads what to do, 'run' while the clock runs, 'over' once it is decided."
+    },
+    {
+     "name": "target",
+     "sig": "target: number",
+     "doc": "The score that clears it."
+    },
+    {
+     "name": "time",
+     "sig": "time: number",
+     "doc": "Seconds on its clock."
+    },
+    {
+     "name": "verb",
+     "sig": "verb: ChallengeVerb",
+     "doc": ""
+    },
+    {
+     "name": "won",
+     "sig": "won: boolean",
+     "doc": "Once it is over: was the goal reached? Never set for 'most', which has no finish line."
+    }
+   ]
+  },
+  "ChallengeBest": {
+   "file": "engine/kit/challenge.ts",
+   "doc": "The best of all tries.",
+   "members": [
+    {
+     "name": "cleared",
+     "sig": "cleared: boolean",
+     "doc": ""
+    },
+    {
+     "name": "n",
+     "sig": "n: number",
+     "doc": "How often it was played to its end."
+    },
+    {
+     "name": "score",
+     "sig": "score: number",
+     "doc": ""
+    },
+    {
+     "name": "target",
+     "sig": "target: number",
+     "doc": "What it took to clear it then."
+    },
+    {
+     "name": "time",
+     "sig": "time: number",
+     "doc": ""
+    }
+   ]
+  },
+  "ChallengeInfo": {
+   "file": "engine/kit/challenge/table.ts",
+   "doc": "A challenge with every default written out.",
+   "members": [
+    {
+     "name": "bots",
+     "sig": "bots: number",
+     "doc": "Computer players beside them. Default 0."
+    },
+    {
+     "name": "icon",
+     "sig": "icon: string",
+     "doc": "Its sign in the list. Default: one for the verb."
+    },
+    {
+     "name": "kind",
+     "sig": "kind: ChallengeKind",
+     "doc": "'reach' (default): get it done in time, and it ends that moment. 'hold': keep going until the time is over. 'most': as much as one can, without a finish line."
+    },
+    {
+     "name": "label",
+     "sig": "label: string",
+     "doc": "What the score counts, in a word or two: 'corners'."
+    },
+    {
+     "name": "params",
+     "sig": "params: Record<string, unknown>",
+     "doc": "What the scene gets. A level or mode of the menu, and values for menu.options and menu.picks, count as if chosen there."
+    },
+    {
+     "name": "players",
+     "sig": "players: number",
+     "doc": "How many people may play it together at one machine. What all of them do is one score. Default 1."
+    },
+    {
+     "name": "scene",
+     "sig": "scene: string",
+     "doc": "Scene to play. Default 'play'."
+    },
+    {
+     "name": "seconds",
+     "sig": "seconds: number",
+     "doc": "How long it lasts. Default: 10 for a moment, else the most its size allows."
+    },
+    {
+     "name": "size",
+     "sig": "size: ChallengeSize",
+     "doc": "'moment': 3 to 15 seconds. 'short', 'medium' and 'long': up to 2½, 5 and 10 minutes. Default: the one that seconds fits into, else 'moment'."
+    },
+    {
+     "name": "target",
+     "sig": "target: number",
+     "doc": "The score that clears it. Default 1; with of, all there are at the start; with to, 100. For 'most': what a good first try makes. 'hold' has none, its seconds are the target."
+    }
+   ],
+   "up": "ChallengeOptions"
+  },
+  "ChallengeResult": {
+   "file": "engine/kit/challenge.ts",
+   "doc": "What came of a challenge: g.on('challenge', (r) => …). The words are those of 52in1.",
+   "members": [
+    {
+     "name": "cleared",
+     "sig": "cleared: boolean",
+     "doc": "Does it count as cleared? For 'most': was the target met?"
+    },
+    {
+     "name": "how",
+     "sig": "how: 'target' | 'time' | 'win' | 'lose' | 'lost' | 'death'",
+     "doc": "What ended it: the target was met, the time was over, the game said g.win or g.lose, its lost was true, or everybody who plays had died."
+    },
+    {
+     "name": "id",
+     "sig": "id: string",
+     "doc": ""
+    },
+    {
+     "name": "label",
+     "sig": "label: string",
+     "doc": "What the score counts."
+    },
+    {
+     "name": "score",
+     "sig": "score: number",
+     "doc": "The furthest they got, from 0. In 'reach' and 'hold' it equals the target exactly when that was reached."
+    },
+    {
+     "name": "target",
+     "sig": "target: number",
+     "doc": ""
+    },
+    {
+     "name": "time",
+     "sig": "time: number",
+     "doc": "Seconds on its clock when it ended."
+    },
+    {
+     "name": "won",
+     "sig": "won: boolean",
+     "doc": "Was the goal reached? Left out for 'most', which has no finish line."
+    }
+   ]
+  },
+  "Challenges": {
+   "file": "engine/kit/challenge.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "best",
+     "sig": "best(id: string): ChallengeBest",
+     "doc": "The best of all tries, or undefined for one that was never played to its end."
+    },
+    {
+     "name": "get",
+     "sig": "get(id: string): ChallengeInfo",
+     "doc": "One of them by its id."
+    },
+    {
+     "name": "list",
+     "sig": "list: ChallengeInfo[]",
+     "doc": "All of them, with every default written out."
+    },
+    {
+     "name": "open",
+     "sig": "open(): Promise<void>",
+     "doc": "Shows all of them as cards, with what clears each and the best so far. The promise ends when that screen goes."
+    },
+    {
+     "name": "start",
+     "sig": "start(id: string)",
+     "doc": "Begins one, as its card does. Where several people may play it together they take their places first."
+    }
+   ]
+  },
   "Character": {
    "file": "engine/char/character.ts",
    "doc": "Somebody with a skeleton: walks, runs, jumps, fights, talks.",
@@ -3553,6 +4006,227 @@
      "name": "triggers",
      "sig": "triggers: boolean",
      "doc": ""
+    }
+   ]
+  },
+  "Course": {
+   "file": "engine/kit/race/course.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "along",
+     "sig": "along(metres: number, side?: number): TrackSpot",
+     "doc": "The same, by metres along."
+    },
+    {
+     "name": "at",
+     "sig": "at(t: number, side?: number): TrackSpot",
+     "doc": "The place at t (0 at the first gate, 1 once around), some metres to the right."
+    },
+    {
+     "name": "behind",
+     "sig": "behind(): boolean",
+     "doc": "Is somebody on the wrong side of a barrier, where no way leads back?"
+    },
+    {
+     "name": "bend",
+     "sig": "bend: Float64Array",
+     "doc": "How hard the way bends at each sample. It is the quickest one already, so best is 0."
+    },
+    {
+     "name": "best",
+     "sig": "best: Float64Array",
+     "doc": "How far right of the middle the fastest way round lies, at each sample, and how hard that line bends (right above 0)."
+    },
+    {
+     "name": "boxes",
+     "sig": "boxes: any[]",
+     "doc": "Rows of item boxes: the place of each box."
+    },
+    {
+     "name": "closed",
+     "sig": "closed: boolean",
+     "doc": ""
+    },
+    {
+     "name": "covered",
+     "sig": "covered(): boolean",
+     "doc": "Is this sample inside a tunnel?"
+    },
+    {
+     "name": "crowds",
+     "sig": "crowds: Vector3[]",
+     "doc": "Where people stand and watch."
+    },
+    {
+     "name": "cutAt",
+     "sig": "cutAt(): TrackSpot",
+     "doc": "A place on a shortcut: its number, how far through it (0..1), metres right of its middle."
+    },
+    {
+     "name": "cuts",
+     "sig": "cuts: any[]",
+     "doc": "Shortcuts, and whether each is open."
+    },
+    {
+     "name": "dodges",
+     "sig": "dodges: any[]",
+     "doc": "Things to steer round, which g.race puts there."
+    },
+    {
+     "name": "fit",
+     "sig": "fit(size: number, long: number, speed: number, turn: number)",
+     "doc": "Bends the way to those who go it: half their width and length, their top speed, and how fast they turn."
+    },
+    {
+     "name": "floor",
+     "sig": "floor: number",
+     "doc": "Anything below this height has fallen off."
+    },
+    {
+     "name": "footing",
+     "sig": "footing(t: number): number",
+     "doc": "The same place along the track, or, where the road is missing, the first one behind the gap."
+    },
+    {
+     "name": "furniture",
+     "sig": "furniture: Furniture",
+     "doc": "What stands or lies there for a race, in the style of the place."
+    },
+    {
+     "name": "gaps",
+     "sig": "gaps: any[]",
+     "doc": ""
+    },
+    {
+     "name": "gate",
+     "sig": "gate(i: number): Gate",
+     "doc": "The gate with this number, counted on round the ring."
+    },
+    {
+     "name": "gates",
+     "sig": "gates: Gate[]",
+     "doc": "The gates, in the order in which they are passed."
+    },
+    {
+     "name": "grid",
+     "sig": "grid(i: number): { pos: Vector3; yaw: number; t: number }",
+     "doc": "Starting place number i, from 0 at the front: two by two behind the first gate, and in the air with room to spread out."
+    },
+    {
+     "name": "ground",
+     "sig": "ground: Ground",
+     "doc": ""
+    },
+    {
+     "name": "lanes",
+     "sig": "lanes: 2.4",
+     "doc": "Between two gates there is room for many lanes side by side."
+    },
+    {
+     "name": "length",
+     "sig": "length: number",
+     "doc": "Metres around."
+    },
+    {
+     "name": "level",
+     "sig": "level(): number",
+     "doc": "Height of the road where something is."
+    },
+    {
+     "name": "lights",
+     "sig": "lights: (n: number, color?: string) => void",
+     "doc": "Shows the lamps of the countdown."
+    },
+    {
+     "name": "limit",
+     "sig": "limit: 130",
+     "doc": "Metres beside the way at which somebody is brought back."
+    },
+    {
+     "name": "line",
+     "sig": "line: Line",
+     "doc": "Samples of the way, two metres apart: place, direction, bend, and how much room there is to both sides."
+    },
+    {
+     "name": "nearest",
+     "sig": "nearest(p: { x: number; y: number; z: number }, hint?: number, out?: TrackNear, from?: number, to?: number): TrackNear",
+     "doc": "Where a place is along the way. Pass the last result's i as the hint, and with from and to only that stretch counts: from gate to gate, whatever else runs past."
+    },
+    {
+     "name": "outline",
+     "sig": "outline: [number, number][]",
+     "doc": "The way round as [x, z] pairs, for maps."
+    },
+    {
+     "name": "pads",
+     "sig": "pads: any[]",
+     "doc": "Boost pads and ramps, for your own rules: place along (metres), side, half width, half length."
+    },
+    {
+     "name": "part",
+     "sig": "part: number",
+     "doc": "When in that step it was, 0..1."
+    },
+    {
+     "name": "passed",
+     "sig": "passed(q: Gate, a: Vector3, b: Vector3, both?: boolean): number",
+     "doc": "Did somebody who went from a to b in one step go through a gate? 1 between its posts, -1 past it, 0 neither. both: from the other side as well."
+    },
+    {
+     "name": "ramps",
+     "sig": "ramps: any[]",
+     "doc": ""
+    },
+    {
+     "name": "root",
+     "sig": "root: Object3D<Object3DEventMap>",
+     "doc": ""
+    },
+    {
+     "name": "signal",
+     "sig": "signal(n: number, color?: string)",
+     "doc": "Lights over the start line: how many are lit, in a colour."
+    },
+    {
+     "name": "styleName",
+     "sig": "styleName: 'beach' | 'space' | 'snow' | 'dirt'",
+     "doc": ""
+    },
+    {
+     "name": "survey",
+     "sig": "survey()",
+     "doc": "Looks once at what the game has put there: where the line runs into something it is led round, and everywhere it is noted how much room there is beside it. Before the first step of a race, when everything stands."
+    },
+    {
+     "name": "tidy",
+     "sig": "tidy(n: number)",
+     "doc": "Plants make room for the gates, and for so many who line up."
+    },
+    {
+     "name": "title",
+     "sig": "title: string",
+     "doc": "What it is called unless the race says something else."
+    },
+    {
+     "name": "tunnels",
+     "sig": "tunnels: any[]",
+     "doc": "Covered stretches, in metres along."
+    },
+    {
+     "name": "width",
+     "sig": "width: number",
+     "doc": ""
+    },
+    {
+     "name": "widthAt",
+     "sig": "widthAt(t: number): number",
+     "doc": "Metres one may go to both sides there, together."
+    },
+    {
+     "name": "zones",
+     "sig": "zones: any[]",
+     "doc": "Patches of another surface, and places where the road is missing: metres along, and how long."
     }
    ]
   },
@@ -4891,6 +5565,47 @@
     }
    ]
   },
+  "Entrant": {
+   "file": "engine/kit/race/race.ts",
+   "doc": "Somebody who wants to take part: what craft is told.",
+   "members": [
+    {
+     "name": "color",
+     "sig": "color: string",
+     "doc": "Their colour, #rrggbb."
+    },
+    {
+     "name": "index",
+     "sig": "index: number",
+     "doc": "From 0, the first in the row."
+    },
+    {
+     "name": "kind",
+     "sig": "kind: CreatureKind",
+     "doc": "Who they are, for a rider or a runner: a kind of creature, or whatever the racer's driver says."
+    },
+    {
+     "name": "name",
+     "sig": "name: string",
+     "doc": ""
+    },
+    {
+     "name": "player",
+     "sig": "player: Player",
+     "doc": "The person who steers it. Nobody for computer drivers."
+    },
+    {
+     "name": "pos",
+     "sig": "pos: [number, number, number]",
+     "doc": "Where they start, and which way they look."
+    },
+    {
+     "name": "yaw",
+     "sig": "yaw: number",
+     "doc": ""
+    }
+   ]
+  },
   "Explored": {
    "file": "engine/play/bot.ts",
    "doc": "How it went for a bot that explored.",
@@ -5434,6 +6149,12 @@
      "file": "engine/kit/ability.ts"
     },
     {
+     "name": "actor",
+     "sig": "actor(look: Figure, o?: ActorOptions): Actor",
+     "doc": "Something that your own code moves, known to everything else: g.actor(model, { control: true, step(dt, input, me) { me.vel.z = 9 } }). Walls stop it, the camera follows, computer players steer it; races, ghosts, replays and online play take it as it is.",
+     "file": "engine/kit/actor.ts"
+    },
+    {
      "name": "add",
      "sig": "add(object: Object3D, o: PropOptions & Steered): Hero  or  add(object: Object3D, o?: EntityOptions & BodyOptions & { /** Throws a shadow. Default true. 'drop' adds a soft round one straight below. */ shadow?: boolean | 'drop' }): Entity",
      "doc": "Puts your own three.js object in the world as an entity, with a body if you ask for one. What is solid and lit throws a shadow, unless you say shadow: false or have set castShadow on some of it yourself.",
@@ -5650,6 +6371,18 @@
      "file": "engine/kit/ceremony.ts"
     },
     {
+     "name": "challenge",
+     "sig": "challenge: Challenge",
+     "doc": "The challenge that is being played, else undefined. Leave out in it what only the whole game needs: if (!g.challenge) await intro().",
+     "file": "engine/kit/challenge.ts"
+    },
+    {
+     "name": "challenges",
+     "sig": "challenges: Challenges",
+     "doc": "All challenges: g.challenges.open() shows them, g.challenges.start('three-coins') begins one, as your own menu may.",
+     "file": "engine/kit/challenge.ts"
+    },
+    {
      "name": "chance",
      "sig": "chance(p: number): boolean",
      "doc": "True with probability p (0..1).",
@@ -5855,9 +6588,9 @@
     },
     {
      "name": "ghost",
-     "sig": "ghost(e: Entity, o?: GhostOptions)",
-     "doc": "Leaves pale copies of a thing behind it, for dashes and blinks: g.ghost(hero, { color: 'cyan', count: 5 }).",
-     "file": "engine/fx/fx.ts"
+     "sig": "ghost(run: Recording | string, o?: ShadeOptions): Shade  or  ghost(e: Entity, o?: GhostOptions)",
+     "doc": "Shows a recording as a see-through figure that goes the same way again and touches nothing: g.ghost(g.save.best, { like: sled, time: () => race.time }). Leaves pale copies of a thing behind it, for dashes and blinks: g.ghost(hero, { color: 'cyan', count: 5 }).",
+     "file": "engine/kit/record.ts"
     },
     {
      "name": "glyph",
@@ -6261,7 +6994,7 @@
     {
      "name": "race",
      "sig": "race(o?: RaceOptions): Race",
-     "doc": "Starts a race: g.race({ track }) puts eight karts on the grid, counts down and runs it to the results. People take the last places of the grid. g.race.now is the one that is on.",
+     "doc": "Starts a race: g.race({ track }) puts eight karts on the grid, counts down and runs it to the results. People take the last places of the grid. g.race({ gates: [[0, 40], [60, 80], [20, 120]] }) is one without a road, over water, snow or grass or through the air. g.race.now is the one that is on.",
      "more": "RaceCall",
      "file": "engine/kit/racing.ts"
     },
@@ -6294,6 +7027,13 @@
      "sig": "read(o: ReadOptions): Promise<void>",
      "doc": "Shows a sheet of paper, a screen or a photograph to read, and goes on when it is put away: await g.read({ title: 'Ward 6', look: 'report', text: '…', stamp: 'CONFIDENTIAL' }). It is kept in the journal; the game stands still meanwhile, online it goes on.",
      "file": "engine/kit/papers.ts"
+    },
+    {
+     "name": "record",
+     "sig": "record(who: Entity, o?: RecordOptions): Recording",
+     "doc": "Writes down where something goes from now on, twenty times a second, until stop() or until it is gone: const run = g.record(sled), later g.save.best = run.text(). For ghosts (g.ghost), replays (g.replay) and pictures of players far away.",
+     "more": "RecordCall",
+     "file": "engine/kit/record.ts"
     },
     {
      "name": "render",
@@ -6726,6 +7466,47 @@
     }
    ]
   },
+  "Gate": {
+   "file": "engine/kit/race/course.ts",
+   "doc": "One gate of a course.",
+   "members": [
+    {
+     "name": "dir",
+     "sig": "dir: Vector3",
+     "doc": ""
+    },
+    {
+     "name": "i",
+     "sig": "i: number",
+     "doc": "Its number, from 0 at the start line."
+    },
+    {
+     "name": "pos",
+     "sig": "pos: Vector3",
+     "doc": "Its middle."
+    },
+    {
+     "name": "right",
+     "sig": "right: Vector3",
+     "doc": ""
+    },
+    {
+     "name": "t",
+     "sig": "t: number",
+     "doc": "Where along the way round it lies, 0..1."
+    },
+    {
+     "name": "width",
+     "sig": "width: number",
+     "doc": ""
+    },
+    {
+     "name": "yaw",
+     "sig": "yaw: number",
+     "doc": "Which way it is gone through."
+    }
+   ]
+  },
   "Gpu": {
    "file": "engine/gpu/gpu.ts",
    "doc": "",
@@ -6782,8 +7563,8 @@
     },
     {
      "name": "count",
-     "sig": "count: { calls: number; pieces: number; triangles: number; passes: number; things: number; }",
-     "doc": "Draw calls (a batch counts as one; pieces: the shapes in them), triangles and passes of the last picture."
+     "sig": "count: { calls: number; pieces: number; triangles: number; passes: number; things: number; waits: number; }",
+     "doc": "Draw calls (a batch counts as one; pieces: the shapes in them), triangles and passes of the last picture; waits: solid things in sight that were left out, because their shaders are not there yet."
     },
     {
      "name": "device",
@@ -6798,7 +7579,7 @@
     {
      "name": "early",
      "sig": "early()",
-     "doc": "Asks for the shaders that every game's pictures go through on their way to the card: those that make them smaller, and those that pack them."
+     "doc": "Asks for the shaders that make the smaller copies of every game's pictures. From now on nobody waits for those that pack them, either."
     },
     {
      "name": "encoder",
@@ -6917,7 +7698,7 @@
     },
     {
      "name": "shown",
-     "sig": "shown: { calls: number; pieces: number; triangles: number; passes: number; things: number; }",
+     "sig": "shown: { calls: number; pieces: number; triangles: number; passes: number; things: number; waits: number; }",
      "doc": ""
     },
     {
@@ -6957,8 +7738,8 @@
     },
     {
      "name": "turns",
-     "sig": "turns: { SOFT: boolean; SUN: boolean; COVER: boolean; TIDE: boolean; CONES: boolean; ROOF: boolean; LV_CUT: boolean; LV_SUN: boolean; LV_AGE: boolean; NEAR: boolean; AIR: boolean; }",
-     "doc": "Switches for #if that hold for all shaders at once, so that none carries what nobody needs right now: half the text means half the time to translate it, and fewer things to work out for every pixel. Pipeline.turn changes them. SOFT: soft edges of sun shadows (the finer qualities). SUN: there is one. COVER: snow or water lies about. TIDE: a sea or lakes that wet what stands in them. CONES: lamps that shine one way, and their shadows. ROOF: something keeps the sky off some places. AIR: light can be seen on its way through the air, and banks of fog (render/air.ts). LV_CUT: a level is cut open from above; a shader that may leave pixels out keeps many cards from skipping what is hidden behind other things. LV_SUN: the sun shines in at its windows. LV_AGE: it is worn or mouldy. NEAR: things that stand close to each other darken and light each other (render/bounce.ts)."
+     "sig": "turns: { SOFT: boolean; SUN: boolean; COVER: boolean; TIDE: boolean; CONES: boolean; ROOF: boolean; LV_CUT: boolean; LV_SUN: boolean; LV_AGE: boolean; NEAR: boolean; AIR: boolean; SHINE: boolean; }",
+     "doc": "Switches for #if that hold for all shaders at once, so that none carries what nobody needs right now: half the text means half the time to translate it, and fewer things to work out for every pixel. Pipeline.turn changes them. SOFT: soft edges of sun shadows (the finer qualities). SUN: there is one. COVER: snow or water lies about. TIDE: a sea or lakes that wet what stands in them. CONES: lamps that shine one way, and their shadows. ROOF: something keeps the sky off some places. AIR: light can be seen on its way through the air, and banks of fog (render/air.ts). LV_CUT: a level is cut open from above; a shader that may leave pixels out keeps many cards from skipping what is hidden behind other things. LV_SUN: the sun shines in at its windows. LV_AGE: it is worn or mouldy. NEAR: things that stand close to each other darken and light each other (render/bounce.ts). SHINE: what is wet or polished mirrors what stands around it (mirrored() in parts.ts)."
     },
     {
      "name": "unslot",
@@ -9481,6 +10262,57 @@
     }
    ]
   },
+  "Moment": {
+   "file": "engine/kit/record.ts",
+   "doc": "One moment of a recording.",
+   "members": [
+    {
+     "name": "n",
+     "sig": "n: Record<string, number>",
+     "doc": "Its own numbers, by name."
+    },
+    {
+     "name": "pitch",
+     "sig": "pitch: number",
+     "doc": ""
+    },
+    {
+     "name": "pos",
+     "sig": "pos: Vector3",
+     "doc": ""
+    },
+    {
+     "name": "quat",
+     "sig": "quat: Quaternion",
+     "doc": ""
+    },
+    {
+     "name": "roll",
+     "sig": "roll: number",
+     "doc": ""
+    },
+    {
+     "name": "t",
+     "sig": "t: number",
+     "doc": "Seconds since it began."
+    },
+    {
+     "name": "vel",
+     "sig": "vel: Vector3",
+     "doc": "Metres per second."
+    },
+    {
+     "name": "visible",
+     "sig": "visible: boolean",
+     "doc": "Was it to be seen?"
+    },
+    {
+     "name": "yaw",
+     "sig": "yaw: number",
+     "doc": "Heading, nose up and lean to the right, in radians."
+    }
+   ]
+  },
   "Mould": {
    "file": "engine/kit/floor/look.ts",
    "doc": "What a function that draws pieces is told about the one it draws.",
@@ -9543,6 +10375,22 @@
     }
    ],
    "up": "Entity"
+  },
+  "Moved": {
+   "file": "engine/render/moved.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "look",
+     "sig": "look(entities: readonly Entity[])",
+     "doc": "Before the views are drawn: who has moved since this was last asked. What jumps is not followed."
+    },
+    {
+     "name": "tell",
+     "sig": "tell(eye: Vector3, to: Vector4[])",
+     "doc": "Writes down the nearest of them for an eye: the middle and half the width, how far it came and half the height. A width of 0 ends the list."
+    }
+   ]
   },
   "MusicPlayer": {
    "file": "engine/audio/music.ts",
@@ -10422,7 +11270,7 @@
     {
      "name": "crowd",
      "sig": "crowd(...kinds: ('goal' | 'timer' | 'boss' | 'hint' | 'toast' | 'say' | 'prompt' | 'popup')[]): Promise<boolean>",
-     "doc": "Puts on the display what may stand there at once (goal, timer, boss, hint, toast, say, prompt, popup, or those you name), over what is there. It stays: do it last."
+     "doc": "Puts all on the display that may stand there at once, or what you name, over what is there. It stays: do it last."
     },
     {
      "name": "drag",
@@ -10502,7 +11350,7 @@
     {
      "name": "mission",
      "sig": "mission(name?: string, seconds?: number): Promise<boolean>",
-     "doc": "Plays the mission that is on, or the one of this name as soon as it begins, to its end: await t.mission('Night delivery'). True when it was done, false when it failed; stops with the reason when the computer does not know how to go on."
+     "doc": "Plays the mission that is on, or the next one of this name, to its end. True when it was done, false when it failed; stops when the computer does not know how to go on."
     },
     {
      "name": "mouse",
@@ -10571,8 +11419,8 @@
     },
     {
      "name": "start",
-     "sig": "start(scene?: string, params?: any): Promise<void>",
-     "doc": "Enters a scene at once, as if chosen from the menu: level and mode name entries of the menu, so stars and unlocking count; a name from menu.options sets that option, players: 2 seats a second person at this machine."
+     "sig": "start(scene?: string, params?: any): Promise<void>  or  start(scene: 'challenge', id: string, params?: any): Promise<void>",
+     "doc": "Enters a scene at once, as if chosen from the menu: level and mode name entries of the menu, so stars and unlocking count; a name from menu.options sets that option, players: 2 seats a second person at this machine. Begins one of game({ challenges }) by its id, without the words before it: its clock runs. Then t.until(() => g.over), and g.challenge tells cleared, score and time."
     },
     {
      "name": "tap",
@@ -10749,6 +11597,11 @@
      "doc": ""
     },
     {
+     "name": "ground",
+     "sig": "ground: number",
+     "doc": "Height of the ground that is looked at: what mirrors there finds its image soonest. Nothing else depends on it."
+    },
+    {
      "name": "heights",
      "sig": "heights(scene: Object3D, cam: OrthographicCamera, to: Sheet): boolean",
      "doc": "Draws how far everything lies from a camera without perspective: 0 near, 1 far. Into a sheet made of depth. False if some of it has no shaders yet: while a game runs nobody waits for them, and whoever asked comes again."
@@ -10767,6 +11620,16 @@
      "name": "late",
      "sig": "late: Scene<Object3DEventMap>",
      "doc": "Things drawn after everything solid, in a tree of their own. Their shaders may read the solid picture: behindColor(), behindDepth(). See-through materials are drawn then wherever they are."
+    },
+    {
+     "name": "mirrors",
+     "sig": "mirrors: boolean",
+     "doc": "Does what is wet or polished show the things around it (mirrored() in gpu/parts.ts), and not only the sky?"
+    },
+    {
+     "name": "moved",
+     "sig": "moved: Moved",
+     "doc": "Who has moved since the last picture."
     },
     {
      "name": "needsCopy",
@@ -10839,14 +11702,19 @@
      "doc": "The light whose shadows cut beams into the air, and how much dust there is to show them (per metre)."
     },
     {
+     "name": "together",
+     "sig": "together(paint: () => void)",
+     "doc": "Hands several pictures that are painted once to the card in one go. Each shader has one set of values in it: whoever paints with others needs a shader of its own for each."
+    },
+    {
      "name": "turn",
      "sig": "turn(k: keyof Gpu['turns'], on: boolean)",
      "doc": "Turns a switch of all shaders (see gpu.turns), from the next picture on, or as soon as they are translated: until then everything is drawn as before."
     },
     {
      "name": "warm",
-     "sig": "warm(draw: () => void, scene: Scene, view: View, told?: (done: number) => void, most?: number, all?: boolean): Promise<void>",
-     "doc": "Makes a scene ready while the loading screen still moves. A card that has never seen a game needs up to a quarter of a second for each shader, however short: so only those of the first picture are waited for, most seconds at the longest. Whatever else may show at some moment is asked for behind them, and all but the hastiest players find it there. all: wait for everything, as tools do."
+     "sig": "warm(draw: () => void, scene: Scene, view: View, told?: (done: number) => void, most?: number): Promise<void>",
+     "doc": "Makes a scene ready while the loading screen still moves. A card that has never seen a game needs up to a quarter of a second for each shader, however short: so only those of the first picture are waited for, most seconds at the longest. Whatever else may show at some moment is asked for behind them, and all but the hastiest players find it there."
     },
     {
      "name": "work",
@@ -11264,6 +12132,11 @@
      "doc": ""
     },
     {
+     "name": "free",
+     "sig": "free: boolean",
+     "doc": "It asks nothing of the material: see DARK."
+    },
+    {
      "name": "id",
      "sig": "id: number",
      "doc": ""
@@ -11433,6 +12306,11 @@
      "doc": ""
     },
     {
+     "name": "mirrors",
+     "sig": "mirrors: boolean",
+     "doc": "Things in the mirror of what is wet or polished."
+    },
+    {
      "name": "msaa",
      "sig": "msaa: number",
      "doc": "Samples per pixel: 0 or 4."
@@ -11496,7 +12374,12 @@
     {
      "name": "bring",
      "sig": "bring(r: Racer)",
-     "doc": "Puts a racer back on the road."
+     "doc": "Puts a racer back on the road, or at the gate they passed last."
+    },
+    {
+     "name": "course",
+     "sig": "course: Course",
+     "doc": "The course, in a race between gates."
     },
     {
      "name": "difficulty",
@@ -11507,6 +12390,11 @@
      "name": "gap",
      "sig": "gap(a: Racer, b: Racer): number",
      "doc": "Metres from one racer to another along the track: above 0 when b is in front."
+    },
+    {
+     "name": "goal",
+     "sig": "goal: number",
+     "doc": "Where the finish is along the way, 0..1."
     },
     {
      "name": "hazard",
@@ -11554,6 +12442,11 @@
      "doc": "Results, once it is over."
     },
     {
+     "name": "run",
+     "sig": "run: Recording",
+     "doc": "The way of the person at this device from the start to the finish, as a recording: g.replay({ of: race.run })."
+    },
+    {
      "name": "start",
      "sig": "start()",
      "doc": "Everybody off, now."
@@ -11581,7 +12474,7 @@
     {
      "name": "track",
      "sig": "track: Track",
-     "doc": ""
+     "doc": "The track, or the course of gates in its place: it answers the same questions."
     }
    ]
   },
@@ -11738,6 +12631,16 @@
      "doc": "Crossed the line for the last time."
     },
     {
+     "name": "face",
+     "sig": "face: Entity",
+     "doc": "Whose face stands for them: whoever sits on it, or it is themselves."
+    },
+    {
+     "name": "gate",
+     "sig": "gate: Gate",
+     "doc": "The gate that is next, and how many were missed. A race on a track has none."
+    },
+    {
      "name": "heldFor",
      "sig": "heldFor: number",
      "doc": ""
@@ -11765,6 +12668,11 @@
     {
      "name": "left",
      "sig": "left: number",
+     "doc": ""
+    },
+    {
+     "name": "missed",
+     "sig": "missed: number",
      "doc": ""
     },
     {
@@ -11816,6 +12724,11 @@
      "name": "vehicle",
      "sig": "vehicle: Vehicle",
      "doc": ""
+    },
+    {
+     "name": "who",
+     "sig": "who: Entity",
+     "doc": "Themselves, as an entity: the vehicle, the craft, or whoever runs."
     },
     {
      "name": "wrong",
@@ -11873,6 +12786,78 @@
      "name": "r",
      "sig": "r: number",
      "doc": "Half its width in metres."
+    }
+   ]
+  },
+  "RecordCall": {
+   "file": "engine/kit/record.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "read",
+     "sig": "read(text: string): Recording",
+     "doc": "A recording from the text that run.text() gave: g.record.read(g.save.best)."
+    }
+   ]
+  },
+  "Recording": {
+   "file": "engine/kit/record.ts",
+   "doc": "Where somebody went. run.at(3.5) is any moment of it, run.text() all of it as a short text for g.save or a message, g.record.read(text) the way back.",
+   "members": [
+    {
+     "name": "at",
+     "sig": "at(t: number, out?: Moment): Moment",
+     "doc": "Where it was t seconds after it began. Between two entries it moves on a smooth curve. Pass the last result as out to use it again."
+    },
+    {
+     "name": "more",
+     "sig": "more(again?: number): string",
+     "doc": "What has come since the last time you asked, for sending it to others while it goes on: they add it with take(). On a line that loses messages say again: 0.3, and the last 0.3 seconds go along once more. Empty when there is nothing new."
+    },
+    {
+     "name": "names",
+     "sig": "names: string[]",
+     "doc": "Names of the numbers that go along."
+    },
+    {
+     "name": "on",
+     "sig": "on: boolean",
+     "doc": "Is it still being written?"
+    },
+    {
+     "name": "seconds",
+     "sig": "seconds: number",
+     "doc": "How long it is, in seconds."
+    },
+    {
+     "name": "start",
+     "sig": "start: number",
+     "doc": "Where it begins: above 0 once its oldest part has gone."
+    },
+    {
+     "name": "stop",
+     "sig": "stop(): this",
+     "doc": "Ends it. The last moment stays."
+    },
+    {
+     "name": "take",
+     "sig": "take(text: string): this",
+     "doc": "Adds what more() gave on another machine, or all of a text. What it has already is left out, and what got lost on the way is filled in."
+    },
+    {
+     "name": "text",
+     "sig": "text(): string",
+     "doc": "All of it as a short text: letters, digits and signs that need no care in JSON, in an address or in a page."
+    },
+    {
+     "name": "toJSON",
+     "sig": "toJSON(): string",
+     "doc": "Kept in g.save as it is, it becomes its text."
+    },
+    {
+     "name": "who",
+     "sig": "who: Entity",
+     "doc": "Whom it is about, while they are here."
     }
    ]
   },
@@ -11973,8 +12958,8 @@
     },
     {
      "name": "info",
-     "sig": "info: { triangles: number; shaders: number; pictures: number; shapes: number; late: string[]; mb: number; ms: number; calls: number; things: number; passes: number; }",
-     "doc": "What the last picture cost: draw calls (a batch of many pieces counts as one), triangles, things and passes; shaders, pictures and shapes that are on the graphics card, late: names of shaders first needed in the middle of play, the megabytes of the pictures, and the milliseconds the card worked on it (0 where it does not say)."
+     "sig": "info: { triangles: number; shaders: number; pictures: number; shapes: number; late: string[]; mb: number; ms: number; calls: number; things: number; passes: number; waits: number; }",
+     "doc": "What the last picture cost: draw calls (a batch of many pieces counts as one), triangles, things and passes, and how many solid things in sight still wait for their shaders; shaders, pictures and shapes that are on the graphics card, late: names of shaders first needed in the middle of play, the megabytes of the pictures, and the milliseconds the card worked on it (0 where it does not say)."
     },
     {
      "name": "lamps",
@@ -12116,6 +13101,11 @@
      "name": "playing",
      "sig": "playing: boolean",
      "doc": "True while one is shown."
+    },
+    {
+     "name": "stop",
+     "sig": "stop()",
+     "doc": "Ends what is being shown."
     }
    ]
   },
@@ -12782,11 +13772,6 @@
      "doc": ""
     },
     {
-     "name": "broad",
-     "sig": "broad: Sheet",
-     "doc": ""
-    },
-    {
      "name": "cuts",
      "sig": "cuts: number",
      "doc": ""
@@ -12822,6 +13807,11 @@
      "doc": ""
     },
     {
+     "name": "ground",
+     "sig": "ground: Vector3",
+     "doc": "The ground as it was seen: E.ground in gpu/globals.ts."
+    },
+    {
      "name": "h",
      "sig": "h: number",
      "doc": ""
@@ -12839,7 +13829,7 @@
     {
      "name": "picture",
      "sig": "picture(made?: boolean): Sheet",
-     "doc": "Two take turns. made: the one that is written now, not that of the last picture."
+     "doc": "Two take turns. made: the one that is written now, not that of the last picture. It has some room to spare to the right of what is in it and below each of its halves."
     },
     {
      "name": "row",
@@ -12864,6 +13854,102 @@
     {
      "name": "w",
      "sig": "w: number",
+     "doc": ""
+    }
+   ]
+  },
+  "Shade": {
+   "file": "engine/kit/shade.ts",
+   "doc": "Goes the way of a recording: g.ghost(text, { like: sled }). now tells where it is, remove() takes it away.",
+   "members": [
+    {
+     "name": "alive",
+     "sig": "alive: true",
+     "doc": ""
+    },
+    {
+     "name": "is",
+     "sig": "is(_tag: string): boolean",
+     "doc": ""
+    },
+    {
+     "name": "n",
+     "sig": "n: Record<string, number>",
+     "doc": ""
+    },
+    {
+     "name": "now",
+     "sig": "now: Moment",
+     "doc": "Where it is now."
+    },
+    {
+     "name": "o",
+     "sig": "o: ShadeOptions",
+     "doc": ""
+    },
+    {
+     "name": "object",
+     "sig": "object: Object3D<Object3DEventMap>",
+     "doc": "What is drawn."
+    },
+    {
+     "name": "part",
+     "sig": "part(name: string): Object3D",
+     "doc": "A part of its model by name."
+    },
+    {
+     "name": "pitch",
+     "sig": "pitch: number",
+     "doc": ""
+    },
+    {
+     "name": "pos",
+     "sig": "pos: Vector3",
+     "doc": ""
+    },
+    {
+     "name": "quat",
+     "sig": "quat: Quaternion",
+     "doc": ""
+    },
+    {
+     "name": "remove",
+     "sig": "remove()",
+     "doc": "Takes it away."
+    },
+    {
+     "name": "roll",
+     "sig": "roll: number",
+     "doc": ""
+    },
+    {
+     "name": "run",
+     "sig": "run: Recording",
+     "doc": ""
+    },
+    {
+     "name": "speed",
+     "sig": "speed: number",
+     "doc": "Forward speed in metres per second."
+    },
+    {
+     "name": "time",
+     "sig": "time: number",
+     "doc": "Seconds of the recording it has reached."
+    },
+    {
+     "name": "vel",
+     "sig": "vel: Vector3",
+     "doc": ""
+    },
+    {
+     "name": "visible",
+     "sig": "visible: boolean",
+     "doc": ""
+    },
+    {
+     "name": "yaw",
+     "sig": "yaw: number",
      "doc": ""
     }
    ]
@@ -13129,6 +14215,57 @@
     }
    ],
    "up": "Entity"
+  },
+  "Shown": {
+   "file": "engine/kit/actor.ts",
+   "doc": "What a frame function sees: the actor itself, or its ghost with what was written down.",
+   "members": [
+    {
+     "name": "n",
+     "sig": "n: Record<string, number>",
+     "doc": "Its own numbers."
+    },
+    {
+     "name": "part",
+     "sig": "part(name: string): Object3D",
+     "doc": "A part of its model by name."
+    },
+    {
+     "name": "pitch",
+     "sig": "pitch: number",
+     "doc": ""
+    },
+    {
+     "name": "pos",
+     "sig": "pos: Vector3",
+     "doc": ""
+    },
+    {
+     "name": "quat",
+     "sig": "quat: Quaternion",
+     "doc": ""
+    },
+    {
+     "name": "roll",
+     "sig": "roll: number",
+     "doc": ""
+    },
+    {
+     "name": "speed",
+     "sig": "speed: number",
+     "doc": "Metres per second straight ahead."
+    },
+    {
+     "name": "vel",
+     "sig": "vel: Vector3",
+     "doc": ""
+    },
+    {
+     "name": "yaw",
+     "sig": "yaw: number",
+     "doc": ""
+    }
+   ]
   },
   "Siege": {
    "file": "engine/kit/siege.ts",
@@ -13860,6 +14997,11 @@
      "name": "style",
      "sig": "style: string",
      "doc": ""
+    },
+    {
+     "name": "who",
+     "sig": "who: Figure",
+     "doc": "Who stands on the podium in their place, if they race with no vehicle of the engine."
     }
    ]
   },
@@ -15743,7 +16885,43 @@
     {
      "name": "waits",
      "sig": "waits(o?: { live?: boolean; player?: Player }): boolean",
-     "doc": "Does the world wait while somebody reads or answers? For one person alone, unless the game says no."
+     "doc": "Does the world wait while somebody reads or answers? For one person alone, unless the game says no, and not against the clock of a challenge."
+    }
+   ]
+  },
+  "Under": {
+   "file": "engine/kit/actor.ts",
+   "doc": "What lies under an actor.",
+   "members": [
+    {
+     "name": "deep",
+     "sig": "deep: number",
+     "doc": "Metres of water, 0 on land."
+    },
+    {
+     "name": "gap",
+     "sig": "gap: number",
+     "doc": "Metres from there up to the actor. Below 0 it is in it."
+    },
+    {
+     "name": "kind",
+     "sig": "kind: string",
+     "doc": "'water', 'snow', 'grass', 'road' …"
+    },
+    {
+     "name": "pitch",
+     "sig": "pitch: number",
+     "doc": "How it rises ahead and leans to the right: what me.pitch and me.roll should be to lie on it."
+    },
+    {
+     "name": "roll",
+     "sig": "roll: number",
+     "doc": ""
+    },
+    {
+     "name": "y",
+     "sig": "y: number",
+     "doc": "Height of the ground, or of the water over it. -Infinity where there is neither."
     }
    ]
   },
@@ -16229,6 +17407,11 @@
      "name": "light",
      "sig": "light: Color",
      "doc": "Colour of the light it gives."
+    },
+    {
+     "name": "line",
+     "sig": "line: Course",
+     "doc": ""
     },
     {
      "name": "material",
@@ -16873,7 +18056,7 @@
      "doc": "The move it is played with: 'attack', 'bow_shoot', 'cast' … Default suits the parts."
     },
     "shot": {
-     "type": "'none' | 'stone' | 'bolt' | 'arrow' | 'orb' | 'beam' | 'bomb' | 'bullet'",
+     "type": "'bomb' | 'none' | 'stone' | 'bolt' | 'arrow' | 'orb' | 'beam' | 'bullet'",
      "optional": true,
      "doc": "What flies: 'arrow', 'bolt', 'bullet', 'orb', 'stone', 'bomb', 'beam', 'none'."
     },
@@ -16951,6 +18134,202 @@
      "type": "[string | string[], string | string[]]",
      "optional": true,
      "doc": "Keys when two people share the keyboard: those of the left one, those of the right one. Default: free keys on each half."
+    }
+   }
+  },
+  "ActorOptions": {
+   "doc": "",
+   "props": {
+    "step": {
+     "type": "(dt: number, input: Input, me: Actor) => void",
+     "optional": true,
+     "doc": "Its rules, on every step: (dt, input, me) => { … }. Write me.vel and it is moved, or move me.pos yourself; me.yaw, me.pitch and me.roll turn it. input holds the buttons of whoever steers: a person, the computer, somebody online."
+    },
+    "frame": {
+     "type": "(dt: number, me: Shown) => void",
+     "optional": true,
+     "doc": "How it looks, once a picture: (dt, me) => { me.part('ski').rotation.y = me.n.steer }. Ghosts and replays run it too, so read only me.n, me.vel, me.speed and the way it is turned."
+    },
+    "numbers": {
+     "type": "Record<string, number>",
+     "optional": true,
+     "doc": "A few numbers of its own, kept in me.n and written down in recordings: { steer: 0, charge: 0 }."
+    },
+    "control": {
+     "type": "boolean | Player",
+     "optional": true,
+     "doc": "Who steers it: true for the person at this device, or a Player. Left out, nobody does until a race, me.control(player) or me.drive({ … }) says so."
+    },
+    "camera": {
+     "type": "false | CameraOptions | CameraMode",
+     "optional": true,
+     "doc": "How the player's camera follows. Default 'chase', from a distance that suits its size. false leaves the camera alone."
+    },
+    "speed": {
+     "type": "number",
+     "optional": true,
+     "doc": "Its top speed in metres per second: camera, sound and computer drivers go by it, and me.top. Default: the fastest it has been."
+    },
+    "turn": {
+     "type": "number",
+     "optional": true,
+     "doc": "Radians per second it can turn, for computer drivers. Default: what they find out while they drive."
+    },
+    "wheel": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "true: left and right turn it, and gas or the stick pushed ahead drives it on. false: it goes where the stick points. Default true, unless its camera looks from above or from the side."
+    },
+    "auto": {
+     "type": "boolean | 'touch'",
+     "optional": true,
+     "doc": "Holds the action 'gas' by itself. Default 'touch': only for players on a touch screen."
+    },
+    "solid": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Walls, rocks and others stop it, and tell 'bump'. Default true."
+    },
+    "r": {
+     "type": "number",
+     "optional": true,
+     "doc": "Makes it a ball of this radius for that, in metres. Default a box as large as the model."
+    },
+    "weight": {
+     "type": "number",
+     "optional": true,
+     "doc": "Kilograms: the heavier one wins a shove. Default 250."
+    },
+    "floats": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "It belongs on water: shores stop it, and computer drivers keep to it. Default: true if it begins on water."
+    },
+    "flies": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "It belongs in the air: gates count by their height as well, and pilots steer up and down."
+    },
+    "rider": {
+     "type": "Figure",
+     "optional": true,
+     "doc": "Somebody on it: a kind of creature ('crab'), { kind: 'crab', color: 'teal' }, a character of the library, or an entity."
+    },
+    "seat": {
+     "type": "[number, number, number]",
+     "optional": true,
+     "doc": "Where a rider sits, [x, y, z] in its own metres. Default: the part of the model called 'seat', or on top."
+    },
+    "pose": {
+     "type": "string",
+     "optional": true,
+     "doc": "How a rider sits: 'ride', 'drive', 'sit', 'board' or any other move. Default 'ride'."
+    },
+    "sound": {
+     "type": "EngineKind",
+     "optional": true,
+     "doc": "Hums like this kind of motor, by its speed."
+    },
+    "tracks": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Tracks, dust, snow or a wake behind it, by what it goes over, as vehicles have them. Default true for what me.settle() keeps on the ground."
+    },
+    "pos": {
+     "type": "Place",
+     "optional": true,
+     "doc": "[x, y, z], or [x, z] to rest it on the ground. Models and characters stand on this point; plain shapes are centred on it. Left out: characters, creatures, vehicles and library props rest on the ground at the origin, shapes and models of your own sit at 0, 0, 0.",
+     "from": "EntityOptions"
+    },
+    "rot": {
+     "type": "number | [number, number, number]",
+     "optional": true,
+     "doc": "Turn around the up axis in radians, or [x, y, z] in radians. Use deg(90) for degrees.",
+     "from": "EntityOptions"
+    },
+    "scale": {
+     "type": "number | [number, number, number]",
+     "optional": true,
+     "doc": "One number, or [x, y, z].",
+     "from": "EntityOptions"
+    },
+    "tag": {
+     "type": "string | string[]",
+     "optional": true,
+     "doc": "Names to find it by: g.all('enemy'). One name or a list.",
+     "from": "EntityOptions"
+    },
+    "name": {
+     "type": "string",
+     "optional": true,
+     "doc": "Shown to players, in prompts and boss bars.",
+     "from": "EntityOptions"
+    },
+    "voice": {
+     "type": "VoiceName | VoiceKind | (string & {}) | CastOptions | false",
+     "optional": true,
+     "doc": "How it speaks: a recorded voice by first name ('nova', 'george' …), or { voice, as, pace, pitch } (docs: story).",
+     "from": "EntityOptions"
+    },
+    "hp": {
+     "type": "number",
+     "optional": true,
+     "doc": "Health. Things with health can be hurt and die.",
+     "from": "EntityOptions"
+    },
+    "lasts": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "No blow kills it: it stays at 1 health and tells 'beaten' once. For a boss who has something to say at the end, and for training dummies. e.die() still ends it.",
+     "from": "EntityOptions"
+    },
+    "team": {
+     "type": "string",
+     "optional": true,
+     "doc": "Things on the same team do not hurt each other.",
+     "from": "EntityOptions"
+    },
+    "data": {
+     "type": "Record<string, any>",
+     "optional": true,
+     "doc": "Your own values, reachable as entity.data.",
+     "from": "EntityOptions"
+    },
+    "update": {
+     "type": "(dt: number, self: any) => void",
+     "optional": true,
+     "doc": "Runs on every step (60 per second) while it is alive.",
+     "from": "EntityOptions"
+    },
+    "touch": {
+     "type": "(other: any, self: any) => void",
+     "optional": true,
+     "doc": "Another entity began touching this one.",
+     "from": "EntityOptions"
+    },
+    "hurt": {
+     "type": "(info: Hurt, self: any) => void",
+     "optional": true,
+     "doc": "It lost health.",
+     "from": "EntityOptions"
+    },
+    "death": {
+     "type": "(info: Hurt, self: any) => void",
+     "optional": true,
+     "doc": "Its health ran out. Runs once, just before it is removed or falls.",
+     "from": "EntityOptions"
+    },
+    "life": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds until it removes itself.",
+     "from": "EntityOptions"
+    },
+    "brain": {
+     "type": "BrainKind | BrainOptions",
+     "optional": true,
+     "doc": "Gives it a mind: 'melee', 'ranged', 'guard', 'animal', 'villager', 'boss' … or options. See: docs ai",
+     "from": "EntityOptions"
     }
    }
   },
@@ -19070,6 +20449,126 @@
     }
    }
   },
+  "ChallengeOptions": {
+   "doc": "",
+   "props": {
+    "id": {
+     "type": "string",
+     "optional": false,
+     "doc": "Its name: small letters, digits and hyphens, at most 24. Scripts begin it by this name, its record is kept under it, and all luck in it comes from it: the same for everybody."
+    },
+    "verb": {
+     "type": "ChallengeVerb",
+     "optional": false,
+     "doc": "What the player does, in one word. It stands large on the picture before the clock starts."
+    },
+    "goal": {
+     "type": "string",
+     "optional": false,
+     "doc": "What clears it, in 60 letters at most: 'Drift through three corners'."
+    },
+    "kind": {
+     "type": "ChallengeKind",
+     "optional": true,
+     "doc": "'reach' (default): get it done in time, and it ends that moment. 'hold': keep going until the time is over. 'most': as much as one can, without a finish line."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "How long it lasts. Default: 10 for a moment, else the most its size allows."
+    },
+    "size": {
+     "type": "ChallengeSize",
+     "optional": true,
+     "doc": "'moment': 3 to 15 seconds. 'short', 'medium' and 'long': up to 2½, 5 and 10 minutes. Default: the one that seconds fits into, else 'moment'."
+    },
+    "target": {
+     "type": "number",
+     "optional": true,
+     "doc": "The score that clears it. Default 1; with of, all there are at the start; with to, 100. For 'most': what a good first try makes. 'hold' has none, its seconds are the target."
+    },
+    "label": {
+     "type": "string",
+     "optional": true,
+     "doc": "What the score counts, in a word or two: 'corners'."
+    },
+    "start": {
+     "type": "(g: Game) => unknown",
+     "optional": true,
+     "doc": "Sets it up once the scene stands, before anybody sees it: puts things in place, takes away what does not belong to it."
+    },
+    "score": {
+     "type": "(g: Game) => number",
+     "optional": true,
+     "doc": "The score so far, from 0: (g) => g.state.corners. What counts is the most it ever was, also for whoever does not make it."
+    },
+    "of": {
+     "type": "string",
+     "optional": true,
+     "doc": "In place of score: counts the things with this tag that are taken, broken or beaten, and marks those that are left."
+    },
+    "to": {
+     "type": "string | Place",
+     "optional": true,
+     "doc": "In place of score: a tag or a place to get to, which is marked. The score is how much of the way is done, in percent."
+    },
+    "lost": {
+     "type": "(g: Game) => boolean",
+     "optional": true,
+     "doc": "True once it is lost: (g) => gate.hp <= 0. g.lose(), and the death of everybody who plays, lose it by themselves."
+    },
+    "at": {
+     "type": "Place",
+     "optional": true,
+     "doc": "Where the player begins. Default: where the scene puts them."
+    },
+    "yaw": {
+     "type": "number",
+     "optional": true,
+     "doc": "Which way they look then, in radians."
+    },
+    "scene": {
+     "type": "string",
+     "optional": true,
+     "doc": "Scene to play. Default 'play'."
+    },
+    "params": {
+     "type": "Record<string, unknown>",
+     "optional": true,
+     "doc": "What the scene gets. A level or mode of the menu, and values for menu.options and menu.picks, count as if chosen there."
+    },
+    "save": {
+     "type": "Record<string, unknown>",
+     "optional": true,
+     "doc": "What g.save holds in it, besides the game's own starting values. What the player has collected so far does not count here."
+    },
+    "tip": {
+     "type": "string",
+     "optional": true,
+     "doc": "Advice, with the buttons it takes: 'Hold [drift] into the bend'. Below the goal at the start, and again after a miss."
+    },
+    "icon": {
+     "type": "string",
+     "optional": true,
+     "doc": "Its sign in the list. Default: one for the verb."
+    },
+    "image": {
+     "type": "string",
+     "optional": true,
+     "doc": "Library texture, or a picture of the game's own, in place of the sign."
+    },
+    "players": {
+     "type": "number",
+     "optional": true,
+     "doc": "How many people may play it together at one machine. What all of them do is one score. Default 1."
+    },
+    "bots": {
+     "type": "number",
+     "optional": true,
+     "doc": "Computer players beside them. Default 0."
+    }
+   }
+  },
   "CharacterOptions": {
    "doc": "",
    "props": {
@@ -19689,12 +21188,12 @@
      "doc": "Start from this kind."
     },
     "body": {
-     "type": "'round' | 'tall' | 'pear' | 'long' | 'cube' | 'drop' | 'berry'",
+     "type": "'long' | 'round' | 'tall' | 'pear' | 'cube' | 'drop' | 'berry'",
      "optional": true,
      "doc": "Form of the body."
     },
     "plan": {
-     "type": "'biped' | 'quadruped' | 'float' | 'hop' | 'fly' | 'swim' | 'crawl'",
+     "type": "'fly' | 'biped' | 'quadruped' | 'float' | 'hop' | 'swim' | 'crawl'",
      "optional": true,
      "doc": "How it stands and gets about."
     },
@@ -19709,7 +21208,7 @@
      "doc": ""
     },
     "arms": {
-     "type": "'none' | 'long' | 'claw' | 'stub' | 'normal' | 'flipper' | 'twig'",
+     "type": "'long' | 'none' | 'claw' | 'stub' | 'normal' | 'flipper' | 'twig'",
      "optional": true,
      "doc": ""
     },
@@ -19724,7 +21223,7 @@
      "doc": "Length of the neck, 0 to 2."
     },
     "snout": {
-     "type": "'none' | 'pig' | 'long' | 'muzzle' | 'short' | 'trunk' | 'jaws' | 'beak' | 'bill' | 'hook'",
+     "type": "'short' | 'long' | 'none' | 'pig' | 'muzzle' | 'trunk' | 'jaws' | 'beak' | 'bill' | 'hook'",
      "optional": true,
      "doc": ""
     },
@@ -19734,7 +21233,7 @@
      "doc": ""
     },
     "ears": {
-     "type": "'none' | 'pig' | 'cat' | 'cow' | 'fox' | 'elephant' | 'mouse' | 'monkey' | 'horse' | 'round' | 'long' | 'fluffy' | 'floppy'",
+     "type": "'long' | 'none' | 'pig' | 'cat' | 'cow' | 'fox' | 'elephant' | 'mouse' | 'monkey' | 'horse' | 'round' | 'fluffy' | 'floppy'",
      "optional": true,
      "doc": ""
     },
@@ -20090,13 +21589,13 @@
      "from": "CreatureLookOptions"
     },
     "body": {
-     "type": "'round' | 'tall' | 'pear' | 'long' | 'cube' | 'drop' | 'berry'",
+     "type": "'long' | 'round' | 'tall' | 'pear' | 'cube' | 'drop' | 'berry'",
      "optional": true,
      "doc": "Form of the body.",
      "from": "CreatureLookOptions"
     },
     "plan": {
-     "type": "'biped' | 'quadruped' | 'float' | 'hop' | 'fly' | 'swim' | 'crawl'",
+     "type": "'fly' | 'biped' | 'quadruped' | 'float' | 'hop' | 'swim' | 'crawl'",
      "optional": true,
      "doc": "How it stands and gets about.",
      "from": "CreatureLookOptions"
@@ -20114,7 +21613,7 @@
      "from": "CreatureLookOptions"
     },
     "arms": {
-     "type": "'none' | 'long' | 'claw' | 'stub' | 'normal' | 'flipper' | 'twig'",
+     "type": "'long' | 'none' | 'claw' | 'stub' | 'normal' | 'flipper' | 'twig'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
@@ -20132,7 +21631,7 @@
      "from": "CreatureLookOptions"
     },
     "snout": {
-     "type": "'none' | 'pig' | 'long' | 'muzzle' | 'short' | 'trunk' | 'jaws' | 'beak' | 'bill' | 'hook'",
+     "type": "'short' | 'long' | 'none' | 'pig' | 'muzzle' | 'trunk' | 'jaws' | 'beak' | 'bill' | 'hook'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
@@ -20144,7 +21643,7 @@
      "from": "CreatureLookOptions"
     },
     "ears": {
-     "type": "'none' | 'pig' | 'cat' | 'cow' | 'fox' | 'elephant' | 'mouse' | 'monkey' | 'horse' | 'round' | 'long' | 'fluffy' | 'floppy'",
+     "type": "'long' | 'none' | 'pig' | 'cat' | 'cow' | 'fox' | 'elephant' | 'mouse' | 'monkey' | 'horse' | 'round' | 'fluffy' | 'floppy'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
@@ -22696,6 +24195,11 @@
      "optional": true,
      "doc": ""
     },
+    "challenges": {
+     "type": "ChallengeOptions[]",
+     "optional": true,
+     "doc": "Little games of their own out of the parts of this one, each with a goal and a clock: [{ id: 'three-coins', verb: 'collect', goal: 'Collect three coins', of: 'coin', target: 3, label: 'coins' }]. The title offers them by itself."
+    },
     "rhythm": {
      "type": "boolean | RhythmConfig",
      "optional": true,
@@ -22730,6 +24234,26 @@
      "type": "boolean",
      "optional": true,
      "doc": "A ramp before it, as wide as the road. Default true."
+    }
+   }
+  },
+  "GateOptions": {
+   "doc": "",
+   "props": {
+    "at": {
+     "type": "Place",
+     "optional": false,
+     "doc": "Its middle: [x, z] rests on the ground or the water, [x, y, z] hangs in the air."
+    },
+    "width": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres from post to post. Default: the width of the race."
+    },
+    "yaw": {
+     "type": "number",
+     "optional": true,
+     "doc": "Which way it is gone through, in radians: 0 is along +Z. Default: from the gate before it to the one after it."
     }
    }
   },
@@ -27079,13 +28603,13 @@
      "from": "CreatureLookOptions"
     },
     "body": {
-     "type": "'round' | 'tall' | 'pear' | 'long' | 'cube' | 'drop' | 'berry'",
+     "type": "'long' | 'round' | 'tall' | 'pear' | 'cube' | 'drop' | 'berry'",
      "optional": true,
      "doc": "Form of the body.",
      "from": "CreatureLookOptions"
     },
     "plan": {
-     "type": "'biped' | 'quadruped' | 'float' | 'hop' | 'fly' | 'swim' | 'crawl'",
+     "type": "'fly' | 'biped' | 'quadruped' | 'float' | 'hop' | 'swim' | 'crawl'",
      "optional": true,
      "doc": "How it stands and gets about.",
      "from": "CreatureLookOptions"
@@ -27103,7 +28627,7 @@
      "from": "CreatureLookOptions"
     },
     "arms": {
-     "type": "'none' | 'long' | 'claw' | 'stub' | 'normal' | 'flipper' | 'twig'",
+     "type": "'long' | 'none' | 'claw' | 'stub' | 'normal' | 'flipper' | 'twig'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
@@ -27121,7 +28645,7 @@
      "from": "CreatureLookOptions"
     },
     "snout": {
-     "type": "'none' | 'pig' | 'long' | 'muzzle' | 'short' | 'trunk' | 'jaws' | 'beak' | 'bill' | 'hook'",
+     "type": "'short' | 'long' | 'none' | 'pig' | 'muzzle' | 'trunk' | 'jaws' | 'beak' | 'bill' | 'hook'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
@@ -27133,7 +28657,7 @@
      "from": "CreatureLookOptions"
     },
     "ears": {
-     "type": "'none' | 'pig' | 'cat' | 'cow' | 'fox' | 'elephant' | 'mouse' | 'monkey' | 'horse' | 'round' | 'long' | 'fluffy' | 'floppy'",
+     "type": "'long' | 'none' | 'pig' | 'cat' | 'cow' | 'fox' | 'elephant' | 'mouse' | 'monkey' | 'horse' | 'round' | 'fluffy' | 'floppy'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
@@ -27374,6 +28898,11 @@
      "type": "number",
      "optional": false,
      "doc": "Light that things throw on each other: a red carpet on a white wall, lava on the rocks beside it. 1 is true to life, 0 none, 1.5 the most. Weak devices do without."
+    },
+    "mirrors": {
+     "type": "number",
+     "optional": false,
+     "doc": "How strongly what is wet, polished or lacquered mirrors the things around it: signs in puddles, people on ice. 0 leaves only the sky or the room in it, 1 is true to life. Weak devices do without."
     },
     "rays": {
      "type": "number",
@@ -27910,6 +29439,36 @@
      "optional": true,
      "doc": "Made with g.track(). Default: a new one that suits the kind."
     },
+    "gates": {
+     "type": "(Place | GateOptions)[]",
+     "optional": true,
+     "doc": "Without a road: the places to pass, in order, the first is the start line. [x, z] rests on the ground or the water, [x, y, z] hangs in the air: gates: [[0, 40], [60, 80], { at: [120, 20], width: 9 }]."
+    },
+    "width": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres from post to post of a gate. Default 14."
+    },
+    "closed": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "true: from the last gate back to the first, for laps. false: the race ends at the last gate. Default true."
+    },
+    "penalty": {
+     "type": "number | 'back'",
+     "optional": true,
+     "doc": "What a missed gate costs: seconds, on top of those that leaving it out has saved, or 'back': it has to be passed. Default 2."
+    },
+    "posts": {
+     "type": "GateLook",
+     "optional": true,
+     "doc": "What marks the gates: 'buoys', 'poles', 'rings', or your own g.model, which then stands on both sides. false: nothing, you show them yourself. Default: what suits water, land or air."
+    },
+    "craft": {
+     "type": "(who: Entrant) => Entity",
+     "optional": true,
+     "doc": "What each of them races with, in place of a vehicle: craft: (who) => g.actor(sled, { step, rider: who.kind }), or g.creature(who.kind, { pos: who.pos }) for a race on foot."
+    },
     "laps": {
      "type": "number",
      "optional": true,
@@ -27928,7 +29487,7 @@
     "kind": {
      "type": "VehicleKind",
      "optional": true,
-     "doc": "What everybody drives. Default 'kart'."
+     "doc": "What everybody drives. Default 'kart', between gates a 'boat', a 'buggy' or a 'plane', as the place is."
     },
     "difficulty": {
      "type": "Difficulty",
@@ -28031,9 +29590,9 @@
      "doc": "A library model instead of a built one."
     },
     "vehicle": {
-     "type": "Vehicle",
+     "type": "Entity",
      "optional": true,
-     "doc": "Or a vehicle you made yourself."
+     "doc": "Or a vehicle you made yourself, or anything else that can race: a g.actor, a character, a creature."
     },
     "player": {
      "type": "boolean | Player",
@@ -28523,6 +30082,21 @@
     }
    }
   },
+  "RecordOptions": {
+   "doc": "",
+   "props": {
+    "numbers": {
+     "type": "string[] | ((e: any) => Record<string, number>)",
+     "optional": true,
+     "doc": "A few numbers of its own that go along, for ghosts and replays to show: names of what it has or keeps in data (['steer', 'nitro']), or a function that gives them: (e) => ({ steer: e.steer }). Default: all the numbers of an actor."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds it keeps. What is older goes. Default 900."
+    }
+   }
+  },
   "RegionOptions": {
    "doc": "",
    "props": {
@@ -28599,17 +30173,22 @@
     "seconds": {
      "type": "number",
      "optional": true,
-     "doc": "How many of the last seconds. Default 2.5."
+     "doc": "How many of the last seconds. Default 2.5, of a recording all it has."
     },
     "slow": {
      "type": "number",
      "optional": true,
-     "doc": "Speed at the moment that counts: 0.4 is less than half. Default 0.4. The rest runs up to twice as fast as that."
+     "doc": "Speed at the moment that counts: 0.4 is less than half. Default 0.4. The rest runs up to twice as fast as that. A recording runs at 1 all the time, unless you say otherwise."
     },
     "of": {
-     "type": "Entity | Entity[]",
+     "type": "string | Entity | Entity[] | Recording | (string | Recording)[]",
      "optional": true,
-     "doc": "Whom it is about: the scorer and the ball, the two who fought. The first counts most. Default: whatever moved fastest."
+     "doc": "Whom it is about: the scorer and the ball, the two who fought. The first counts most. Default: whatever moved fastest. Or what g.record wrote, one or several, or its text: that is shown as a film of the whole way, and behind the panel of g.win it goes on for ever."
+    },
+    "like": {
+     "type": "Figure | Figure[]",
+     "optional": true,
+     "doc": "Who goes the way of a recording that came as a text: an entity to copy, a kind of creature, a model. One for each of several."
     },
     "at": {
      "type": "number",
@@ -28622,19 +30201,19 @@
      "doc": "Leaves out this many of the very last seconds, when nothing more happened. Default 0."
     },
     "camera": {
-     "type": "'front' | 'low' | 'high' | Place",
+     "type": "Place | 'front' | 'low' | 'high' | 'film'",
      "optional": true,
-     "doc": "Where it is seen from: 'low' beside them near the ground, 'high' from above, 'front' in their way, or a place that looks at them. Default 'low', on the side with a free view."
+     "doc": "Where it is seen from: 'low' beside them near the ground, 'high' from above, 'front' in their way, or a place that looks at them. Default 'low', on the side with a free view. Of a recording 'film': cameras that change every few seconds."
     },
     "label": {
      "type": "string | false",
      "optional": true,
-     "doc": "The small mark in the corner, or false. Default 'Replay'."
+     "doc": "The small mark in the corner, or false. Default 'Replay', for a recording false."
     },
     "skip": {
      "type": "boolean",
      "optional": true,
-     "doc": "Any button ends it, once more than half of the people who play have pressed one. Default true."
+     "doc": "Any button ends it, once more than half of the people who play have pressed one. Default true, for a recording false."
     }
    }
   },
@@ -29440,6 +31019,36 @@
      "type": "number",
      "optional": true,
      "doc": "0..10. When too much is playing, the lowest go first."
+    }
+   }
+  },
+  "ShadeOptions": {
+   "doc": "",
+   "props": {
+    "like": {
+     "type": "Figure",
+     "optional": true,
+     "doc": "What it looks like: an entity to copy, a kind of creature, a library name, a g.model. Default: whoever was recorded, while they are here."
+    },
+    "color": {
+     "type": "false | Tint",
+     "optional": true,
+     "doc": "Its colour, seen through. Default a light blue. false: solid, in the colours of the one it copies."
+    },
+    "time": {
+     "type": "() => number",
+     "optional": true,
+     "doc": "The clock it goes by, in seconds of the recording: () => race.time. Default: one of its own, from now on."
+    },
+    "loop": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Begins again at its end. Default false: there it fades."
+    },
+    "late": {
+     "type": "number",
+     "optional": true,
+     "doc": "For a recording that is still growing, as of somebody far away: it is shown this many seconds behind the newest entry, so that it moves smoothly though messages come unevenly. 0.2 suits most lines."
     }
    }
   },
@@ -31097,7 +32706,7 @@
    "doc": "",
    "props": {
     "formation": {
-     "type": "'ring' | 'line' | 'column' | 'wedge' | 'block'",
+     "type": "'block' | 'ring' | 'line' | 'column' | 'wedge'",
      "optional": true,
      "doc": "How they stand: side by side, one behind the other, in a wedge, in a block, or in a ring. Default 'block'."
     },
@@ -31667,7 +33276,7 @@
      "doc": "Numbers of the game's tune() for this test: { run: 7, 'guard.sight': 14 }."
     },
     "quality": {
-     "type": "'low' | 'high' | 'medium' | 'ultra'",
+     "type": "'medium' | 'low' | 'high' | 'ultra'",
      "optional": true,
      "doc": ""
     },
@@ -34121,7 +35730,7 @@
  },
  "types": {
   "Aim": {
-   "is": "'boss' | 'escort' | 'last' | 'break' | 'beat' | 'reach' | 'protect' | 'hold'",
+   "is": "'reach' | 'hold' | 'boss' | 'escort' | 'last' | 'break' | 'beat' | 'protect'",
    "doc": ""
   },
   "AlarmLevel": {
@@ -34133,7 +35742,7 @@
    "doc": "calm, suspicious (it noticed something and looks), alert (it knows and acts), lost (it knew, and searches)."
   },
   "ArmsKind": {
-   "is": "'pulse' | 'cannon' | 'beam' | 'rocket' | 'missile' | 'bomb'",
+   "is": "'bomb' | 'pulse' | 'cannon' | 'beam' | 'rocket' | 'missile'",
    "doc": ""
   },
   "AssetKind": {
@@ -34193,7 +35802,7 @@
    "doc": ""
   },
   "BoardSight": {
-   "is": "'village' | 'skull' | 'castle' | 'stones' | 'crypt' | 'temple' | 'mine' | 'volcano' | 'farm' | 'mill' | 'woodcutters' | 'camp' | 'market' | 'shrine' | 'graves' | 'harbour' | 'pumpkins' | 'pagoda' | 'fir' | 'pyramid' | 'caravan' | 'bones' | 'hut' | 'igloo'",
+   "is": "'village' | 'castle' | 'skull' | 'stones' | 'crypt' | 'temple' | 'mine' | 'volcano' | 'farm' | 'mill' | 'woodcutters' | 'camp' | 'market' | 'shrine' | 'graves' | 'harbour' | 'pumpkins' | 'pagoda' | 'fir' | 'pyramid' | 'caravan' | 'bones' | 'hut' | 'igloo'",
    "doc": ""
   },
   "BoardStyle": {
@@ -34240,6 +35849,18 @@
    "is": "'wall' | 'pillar' | 'pool' | 'hole' | 'arch' | 'door' | 'void' | 'mass' | 'floor' | 'window' | 'stairs'",
    "doc": "'hole' is the open space above stairs, 'mass' a wall that fills its whole cell: part of a building nobody can enter."
   },
+  "ChallengeKind": {
+   "is": "'reach' | 'hold' | 'most'",
+   "doc": ""
+  },
+  "ChallengeSize": {
+   "is": "'moment' | 'short' | 'medium' | 'long'",
+   "doc": ""
+  },
+  "ChallengeVerb": {
+   "is": "'build' | 'dodge' | 'drift' | 'escape' | 'throw' | 'aim' | 'balance' | 'block' | 'catch' | 'climb' | 'collect' | 'defeat' | 'defend' | 'destroy' | 'find' | 'fly' | 'hide' | 'hit' | 'jump' | 'land' | 'park' | 'race' | 'reach' | 'score' | 'shoot' | 'sneak' | 'solve' | 'steer' | 'stop' | 'survive'",
+   "doc": ""
+  },
   "ClipShot": {
    "is": "ClipView | [view: ClipView, seconds: number, of?: string]",
    "doc": "A camera of a clip: its view, or [view, seconds], or [view, seconds, whom it films: a tag]."
@@ -34261,7 +35882,7 @@
    "doc": ""
   },
   "DecalName": {
-   "is": "'rays' | 'heart' | 'square' | 'ring' | 'burst' | 'circle' | 'paw' | 'claw' | 'glow' | 'halo' | 'wave' | 'swirl' | 'flake' | 'star' | 'plus' | 'skull' | 'arrow' | 'rune' | 'hex' | 'crack' | 'scorch' | 'splat' | 'pool' | 'blob' | 'foot' | 'hole' | 'target'",
+   "is": "'rays' | 'heart' | 'star' | 'target' | 'square' | 'ring' | 'burst' | 'circle' | 'paw' | 'claw' | 'glow' | 'halo' | 'wave' | 'swirl' | 'flake' | 'plus' | 'skull' | 'arrow' | 'rune' | 'hex' | 'crack' | 'scorch' | 'splat' | 'pool' | 'blob' | 'foot' | 'hole'",
    "doc": ""
   },
   "DeviceKind": {
@@ -34277,7 +35898,7 @@
    "doc": ""
   },
   "Doing": {
-   "is": "'stand' | 'rail' | 'wall' | 'glide' | 'pound' | 'slide' | 'rope' | 'swim' | 'walk' | 'dash' | 'fall' | 'run' | 'crouch' | 'jump' | 'hang' | 'pull' | 'climb' | 'zip' | 'dead'",
+   "is": "'climb' | 'jump' | 'stand' | 'rail' | 'wall' | 'glide' | 'pound' | 'slide' | 'rope' | 'swim' | 'walk' | 'dash' | 'fall' | 'run' | 'crouch' | 'hang' | 'pull' | 'zip' | 'dead'",
    "doc": "What a hero is doing now."
   },
   "DoorLook": {
@@ -34297,7 +35918,7 @@
    "doc": ""
   },
   "EngineKind": {
-   "is": "'kart' | 'car' | 'truck' | 'bike' | 'hover' | 'tank' | 'boat' | 'heli' | 'spaceship' | 'jet' | 'sport' | 'prop' | 'electric'",
+   "is": "'car' | 'kart' | 'sport' | 'truck' | 'bike' | 'boat' | 'tank' | 'prop' | 'heli' | 'jet' | 'hover' | 'electric' | 'spaceship'",
    "doc": ""
   },
   "EntityEvent": {
@@ -34345,16 +35966,24 @@
    "doc": "A value over a particle's life: one number, evenly spaced numbers [start, …, end], or [[when 0..1, value], …]."
   },
   "FxName": {
-   "is": "'frost' | 'snow' | 'slam' | 'charge' | 'burn' | 'poison' | 'freeze' | 'alert' | 'muzzle' | 'puff' | 'shell' | 'feathers' | 'drip' | 'splash' | 'crack' | 'pool' | 'lightning' | 'smoke' | 'wind' | 'swing' | 'pulse' | 'sleep' | 'block' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'emp' | 'fire' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'embers' | 'steam' | 'exhaust' | 'boost' | 'jet' | 'dust' | 'land' | 'step' | 'skid' | 'dash' | 'debris' | 'dig' | 'hit' | 'hit_slash' | 'hit_blunt' | 'blow' | 'blow_big' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'wound_dark' | 'wound_ice' | 'wound_ash' | 'wound_dust' | 'thud' | 'goo' | 'hit_spark' | 'parry' | 'gun_smoke' | 'hit_laser' | 'spray' | 'ripple' | 'bubbles' | 'wake' | 'fountain' | 'leaves' | 'petals' | 'motes' | 'fireflies' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'shield' | 'portal' | 'teleport' | 'summon' | 'magic' | 'holy' | 'vortex' | 'dizzy' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
+   "is": "'frost' | 'snow' | 'shield' | 'block' | 'hit' | 'land' | 'slam' | 'charge' | 'burn' | 'poison' | 'freeze' | 'alert' | 'muzzle' | 'puff' | 'shell' | 'feathers' | 'drip' | 'splash' | 'crack' | 'pool' | 'lightning' | 'smoke' | 'wind' | 'swing' | 'jet' | 'pulse' | 'sleep' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'emp' | 'fire' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'embers' | 'steam' | 'exhaust' | 'boost' | 'dust' | 'step' | 'skid' | 'dash' | 'debris' | 'dig' | 'hit_slash' | 'hit_blunt' | 'blow' | 'blow_big' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'wound_dark' | 'wound_ice' | 'wound_ash' | 'wound_dust' | 'thud' | 'goo' | 'hit_spark' | 'parry' | 'gun_smoke' | 'hit_laser' | 'spray' | 'ripple' | 'bubbles' | 'wake' | 'fountain' | 'leaves' | 'petals' | 'motes' | 'fireflies' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'portal' | 'teleport' | 'summon' | 'magic' | 'holy' | 'vortex' | 'dizzy' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
    "doc": ""
   },
   "FxRange": {
    "is": "number | [number, number]",
    "doc": "One number, or [lowest, highest] for a random one in between."
   },
+  "GateLook": {
+   "is": "'buoys' | 'poles' | 'rings' | Sculpture | Object3D | false",
+   "doc": "What can mark a gate."
+  },
   "GrassKind": {
    "is": "'bell' | 'flower' | 'grass' | 'wheat' | 'reed' | 'daisy' | 'tulip' | 'lavender' | 'clover' | 'sprout'",
    "doc": ""
+  },
+  "Ground": {
+   "is": "'water' | 'ground' | 'air'",
+   "doc": "What the way leads over."
   },
   "GuideTarget": {
    "is": "Entity | Place | string | (Entity | Place)[] | (() => Entity | Place | (Entity | Place)[] | null)",
@@ -34409,7 +36038,7 @@
    "doc": "What a letter in the map stands for: a function, a model's name, 'mark' to only remember the place, or a model with options."
   },
   "LevelStyle": {
-   "is": "'scifi' | 'village' | 'city' | 'dungeon' | 'blocks' | 'castle' | 'toy' | 'office' | 'manor' | 'asylum' | 'bunker' | 'outpost' | 'plant' | 'crypt' | 'cave' | 'temple' | 'sewer' | 'mine' | 'house' | 'tavern' | 'station' | 'lab' | 'spaceship' | 'warehouse' | 'school' | 'hospital' | 'platformer'",
+   "is": "'scifi' | 'village' | 'city' | 'castle' | 'dungeon' | 'blocks' | 'toy' | 'spaceship' | 'office' | 'manor' | 'asylum' | 'bunker' | 'outpost' | 'plant' | 'crypt' | 'cave' | 'temple' | 'sewer' | 'mine' | 'house' | 'tavern' | 'station' | 'lab' | 'warehouse' | 'school' | 'hospital' | 'platformer'",
    "doc": ""
   },
   "LookName": {
@@ -34449,7 +36078,7 @@
    "doc": ""
   },
   "NetNews": {
-   "is": "'in' | 'out' | 'left' | 'start' | 'join' | 'change' | 'leave' | 'wait' | 'host' | 'stop' | 'live' | 'differ' | 'over'",
+   "is": "'in' | 'out' | 'stop' | 'left' | 'start' | 'join' | 'change' | 'leave' | 'wait' | 'host' | 'live' | 'differ' | 'over'",
    "doc": "News: 'change' something to show, 'in' and 'out' the room, 'join' and 'leave' the game, 'wait' for the next scene, 'host' has changed, 'start', 'stop', 'live' after catching up, 'differ', 'over' with a reason in g.net.why, 'left'."
   },
   "NetStatus": {
@@ -34485,7 +36114,7 @@
    "doc": ""
   },
   "PickupShape": {
-   "is": "'key' | 'heart' | 'coin' | 'star' | 'orb' | 'gem' | 'crystal' | 'battery' | 'medkit' | 'ammo'",
+   "is": "'key' | 'heart' | 'star' | 'coin' | 'orb' | 'gem' | 'crystal' | 'battery' | 'medkit' | 'ammo'",
    "doc": ""
   },
   "Place": {
@@ -34545,7 +36174,7 @@
    "doc": ""
   },
   "SpriteName": {
-   "is": "'rays' | 'heart' | 'ball' | 'square' | 'ring' | 'burst' | 'drop' | 'paw' | 'claw' | 'dot' | 'glow' | 'puff' | 'wisp' | 'splash' | 'spark' | 'glint' | 'flare' | 'pillar' | 'wave' | 'slash' | 'arc' | 'cut' | 'bolt' | 'swirl' | 'flame' | 'bubble' | 'flake' | 'star' | 'plus' | 'note' | 'skull' | 'zed' | 'arrow' | 'bang' | 'what' | 'rune' | 'shard' | 'hex' | 'crack' | 'scorch' | 'splat' | 'pool' | 'blob' | 'foot' | 'hole'",
+   "is": "'rays' | 'heart' | 'star' | 'ball' | 'square' | 'ring' | 'burst' | 'drop' | 'paw' | 'claw' | 'dot' | 'glow' | 'puff' | 'wisp' | 'splash' | 'spark' | 'glint' | 'flare' | 'pillar' | 'wave' | 'slash' | 'arc' | 'cut' | 'bolt' | 'swirl' | 'flame' | 'bubble' | 'flake' | 'plus' | 'note' | 'skull' | 'zed' | 'arrow' | 'bang' | 'what' | 'rune' | 'shard' | 'hex' | 'crack' | 'scorch' | 'splat' | 'pool' | 'blob' | 'foot' | 'hole'",
    "doc": ""
   },
   "StatusName": {
@@ -34589,7 +36218,7 @@
    "doc": ""
   },
   "TrackStyle": {
-   "is": "'candy' | 'neon' | 'city' | 'desert' | 'snow' | 'ice' | 'asphalt' | 'dirt' | 'beach' | 'jungle' | 'castle' | 'lava' | 'toy' | 'space' | 'rainbow'",
+   "is": "'candy' | 'neon' | 'city' | 'desert' | 'snow' | 'castle' | 'ice' | 'asphalt' | 'dirt' | 'beach' | 'jungle' | 'lava' | 'toy' | 'space' | 'rainbow'",
    "doc": ""
   },
   "TuneValue": {
@@ -34613,7 +36242,7 @@
    "doc": ""
   },
   "VehicleKind": {
-   "is": "'kart' | 'car' | 'racer' | 'truck' | 'buggy' | 'bike' | 'hover' | 'board' | 'tank' | 'boat' | 'plane' | 'heli' | 'ship'",
+   "is": "'car' | 'kart' | 'truck' | 'bike' | 'boat' | 'tank' | 'heli' | 'hover' | 'racer' | 'buggy' | 'board' | 'plane' | 'ship'",
    "doc": ""
   },
   "VoiceEffect": {
@@ -34722,6 +36351,10 @@
    "sig": "clamp: (v: number, lo?: number, hi?: number) => number",
    "doc": ""
   },
+  "climb": {
+   "sig": "climb(L: Line, p: { x: number; z: number }, i: number): number",
+   "doc": "Walks from a sample to the nearest one."
+  },
   "clockText": {
    "sig": "clockText: (s: number) => string",
    "doc": "83.4 → 1:23.40"
@@ -34828,7 +36461,11 @@
   },
   "part": {
    "sig": "part(name: string, code: string): void",
-   "doc": "Adds a part to the library that shaders can #include. A part may include others; each is taken once, before whoever needs it."
+   "doc": "Adds a part to the library that shaders can #include. A part may include others; each is taken once."
+  },
+  "project": {
+   "sig": "project(L: Line, p: { x: number; z: number }, i: number, out: TrackNear): void",
+   "doc": "Exact place beside sample i."
   },
   "remap": {
    "sig": "remap: (v: number, a: number, b: number, c?: number, d?: number) => number",
@@ -34849,6 +36486,14 @@
   "smooth": {
    "sig": "smooth: (a: number, b: number, v: number) => number",
    "doc": ""
+  },
+  "soilAt": {
+   "sig": "soilAt: (g: Game, surface: string) => SurfaceDef",
+   "doc": "What flies up from there: a path through snow is trodden snow."
+  },
+  "spot": {
+   "sig": "spot(L: Line, t: number, side: number): TrackSpot",
+   "doc": "Interpolates a line at t, side metres to the right."
   },
   "surfaceFrom": {
    "sig": "surfaceFrom(words: string): string",

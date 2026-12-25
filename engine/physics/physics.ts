@@ -175,8 +175,8 @@ export class Physics {
     if (!this.dirty || !this.g._inTick && !this.g.tool.hold) return
     for (const b of this.fresh) b._flush()
     this.dirty = false
-    const t = this.world.timestep; this.world.timestep = 0; this.world.step(this.events); this.world.timestep = t
-    this.events.drainCollisionEvents((a, b, started) => { if (started || !this.over(a, b)) this.early.push([a, b, started]) })
+    // Twice: when something was moved by hand, one step of no length makes the library lose sight of much that stands still. After the second it sees everything again (0.21).
+    const t = this.world.timestep; this.world.timestep = 0; for (let i = 0; i < 2; i++) { this.world.step(this.events); this.events.drainCollisionEvents((a, b, started) => { if (started || !this.over(a, b)) this.early.push([a, b, started]) }) } this.world.timestep = t
   }
   /** Touches that began in flush(), told with those of the next step. */ private early: [number, number, boolean][] = []
   /** Forgets one that is over before anybody was told of it: something was made in one place and then put in another. */

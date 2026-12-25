@@ -28,8 +28,8 @@
       const head = (el.querySelector('h2')?.textContent ?? el.querySelector('.ui-words')?.textContent ?? el.textContent).trim().replace(/\s+/g, ' ').slice(0, 50), paper = el.classList.contains('ui-paper'); this.still = undefined
       throw new Error(`${paper ? 'The paper' : 'The screen'} "${head}" is open and holds the game: nothing goes on before it is ${paper ? 'read: await t.read()' : `answered: ${el.classList.contains('ui-talk') || g.ui.talk?.now ? 'await t.read()' : "await t.click('…')"}`}.`)
     }
-    /** Enters a scene at once, as if chosen from the menu: params.level and params.mode name entries of menu.levels and menu.modes, a name from menu.options sets that option, players: 2 seats a second person. */
-    async start(scene = 'play', params = {}) { await window.__gecoStart(scene, params); this.bots.clear(); this.who = 0; await run(1 / 60) }
+    /** Enters a scene at once, as if chosen from the menu, or a challenge by its id, whose clock then runs: start('challenge', 'three-coins'). params.level and params.mode name entries of menu.levels and menu.modes, a name from menu.options sets that option, players: 2 seats a second person. */
+    async start(scene = 'play', params = {}, more) { if (scene === 'challenge' && typeof params === 'string') await window.__gecoStart(G().challenges.get(params).scene, { ...more, challenge: params }); else await window.__gecoStart(scene, params); this.bots.clear(); this.who = 0; await run(1 / 60) }
     // ---- what a person has in the hands: real events, for menus and controls of the game's own ----
     /** Presses a key of the real keyboard by its place: 'KeyJ', 'Space', 'Escape', 'ShiftLeft+KeyW'. For so many seconds of the game; true leaves it down, false lets it go. */
     async key(code, seconds) { await H().key(code, seconds) }
@@ -129,7 +129,7 @@
   window.__gecoStart = async (scene, params = {}) => {
     const g = G(), S = g.ui?.shell; g.net?.leave?.() /* a room for others that is still open */; g.paused = false; for (const p of g.players) if (!p.bot) p.input.free()
     if (scene === 'title' && !g.sceneTable().title) scene = 'play' // a game with menus of its own begins there
-    if (seated > 1 && params.players === undefined) params = { ...params, players: Math.max(1, g.inputs.least) }; seated = params.players ?? 0; const what = S?.chosen?.(scene, params) ?? params
+    if (seated > 1 && params.players === undefined) params = { ...params, players: Math.max(1, g.inputs.least) }; seated = params.players ?? 0; const what = params.challenge === undefined ? S?.chosen?.(scene, params) ?? params : params
     if (!REAL) await g._enter(scene, what); else { const { state } = g; g.go(scene, what, { fade: 0 }); while (g.state === state || g._leaving || !(g.time > 0)) { if (window.__geco.halt) throw new Error(window.__geco.halt); await frame() } }
     document.querySelector('.ui-wipe')?.replaceChildren() /* pictures do not wait for the curtain */
   }
@@ -203,7 +203,8 @@
       if (!x.r.cut && (x.r.right > W + 4 || x.r.left < -4 || x.r.bottom > H + 4 || x.r.top < -4)) { if (!x.e.closest('[data-off]')) out.push(`The text "${x.t}" runs off the screen.|Use a shorter text, or place it with g.hud, which keeps clear of the edges.`) }
       if (tall(x.e) < (W < 1000 ? 10.2 : 11.2) && !x.e.closest('[data-touch]')) out.push(`The text "${x.t}" is only ${tall(x.e).toFixed(1)} px high.|Players will not be able to read it; use the hud's own sizes.`)
     }
-    for (let i = 0; i < leaves.length; i++) for (let j = i + 1; j < leaves.length; j++) { const a = leaves[i], b = leaves[j]; if (a.e.contains(b.e) || b.e.contains(a.e) || a.e.parentElement === b.e.parentElement && [a, b].every((x) => getComputedStyle(x.e).display === 'inline') /* words that flow on over several lines */ || a.e.closest('[data-world]') || b.e.closest('[data-world]')) continue; const w = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left), h = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top); if (w > 6 && h > 5 && w * h > 0.25 * Math.min(a.r.width * a.r.height, b.r.width * b.r.height)) { const za = a.e.closest('[data-layer]'), zb = b.e.closest('[data-layer]'); if (za === zb) out.push(`The texts "${a.t}" and "${b.t}" lie on top of each other.|Give them different places (at: 'top-left', …) or let g.hud stack them.`) } }
+    const top = g.ui?.nav?.top, sheet = top && !top.loose ? top.el : null // what is open covers what lies behind it
+    for (let i = 0; i < leaves.length; i++) for (let j = i + 1; j < leaves.length; j++) { const a = leaves[i], b = leaves[j]; if (sheet && sheet.contains(a.e) !== sheet.contains(b.e) || a.e.contains(b.e) || b.e.contains(a.e) || a.e.parentElement === b.e.parentElement && [a, b].every((x) => getComputedStyle(x.e).display === 'inline') /* words that flow on over several lines */ || a.e.closest('[data-world]') || b.e.closest('[data-world]')) continue; const w = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left), h = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top); if (w > 6 && h > 5 && w * h > 0.25 * Math.min(a.r.width * a.r.height, b.r.width * b.r.height)) { const za = a.e.closest('[data-layer]'), zb = b.e.closest('[data-layer]'); if (za === zb) out.push(`The texts "${a.t}" and "${b.t}" lie on top of each other.|Give them different places (at: 'top-left', …) or let g.hud stack them.`) } }
     const touch = thumbs(); const big = [...g.root.querySelectorAll('.ui-tl')].filter(seen).map((e) => ({ e, r: e.getBoundingClientRect(), t: e.getAttribute('aria-label') ?? '' })) // large lettering, letter by letter
     for (const r of touch) for (const x of [...leaves, ...big]) if (!x.e.closest('[data-touch],.ui-screen') && x.r.left < r.x + r.w && x.r.right > r.x && x.r.top < r.y + r.h && x.r.bottom > r.y && x.r.width < W * 0.8) out.push(`The text "${x.t}" lies under a touch control.|Move it to another corner.`)
     // The buttons under the thumb show the first word of a long name.

@@ -1,5 +1,5 @@
 // The tide: low water opens the shortcut, high water floods it and sends surf over the road that carries whoever rides it.
-import { THREE, GLOBAL_PARS, globalUniforms, type Game } from 'geco'
+import { Shader, THREE, type Game } from 'geco'
 import { TIDE, type Course } from './data'
 
 const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x)), ease = (x: number) => x * x * (3 - 2 * x)
@@ -7,7 +7,7 @@ const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x)), ease = (
 export class Tide {
   /** 0 low water, 1 high water. */ k: number
   /** Where it is going, and seconds until it turns again. */ to: 'low' | 'high'; left = TIDE.hold
-  readonly water: any; private lanes: { mesh: THREE.Mesh; mat: THREE.ShaderMaterial; pads: any[] }[] = []; private riding = false; private gates: { open: any[]; shut: any[] } = { open: [], shut: [] }; private wasOpen?: boolean; private warned = false
+  readonly water: any; private lanes: { mesh: THREE.Mesh; mat: Shader; pads: any[] }[] = []; private riding = false; private gates: { open: any[]; shut: any[] } = { open: [], shut: [] }; private wasOpen?: boolean; private warned = false
   running = false
   constructor(readonly g: Game, readonly track: any, readonly c: Course, water: any) {
     this.water = water; this.base = water?.level ?? 0; this.to = c.first; this.k = c.first === 'low' ? 0 : 1; this.left = c.start; this.apply()
@@ -52,23 +52,18 @@ export class Tide {
     for (let i = 0; i <= n; i++) for (let c = 0; c <= 6; c++) { const a = T.along(s0 + (i / n) * long, side + (c / 6 * 2 - 1) * w), y = 0.075 + 0.05 * Math.sin(c / 6 * Math.PI); pos.push(a.pos.x + a.up.x * y, a.pos.y + a.up.y * y, a.pos.z + a.up.z * y); uv.push(c / 6, i / n) }
     for (let i = 0; i < n; i++) for (let c = 0; c < 6; c++) { const a = i * 7 + c, b = a + 7; idx.push(a, a + 1, b, a + 1, b + 1, b) }
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals()
-    const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { ...globalUniforms(), on: { value: 0 }, a: { value: new THREE.Color(this.c.surfLook[0]) }, b: { value: new THREE.Color(this.c.surfLook[1]) }, hot: { value: this.c.id === 'coral' ? 1 : 2.2 } },
-      vertexShader: 'varying vec2 q; varying vec3 wp; void main(){ q = uv; vec4 w = modelMatrix * vec4(position,1.); wp = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
-      fragmentShader: `${GLOBAL_PARS}
-        varying vec2 q; varying vec3 wp; uniform float on; uniform float hot; uniform vec3 a; uniform vec3 b;
-        void main(){
-          float x = q.x * 2. - 1., v = q.y * 26. - gTime * 9.;
-          float wob = sin(v * .9 + q.x * 5.) * .06 + sin(v * 1.7 - q.x * 9.) * .04;
-          float edge = smoothstep(1., .82 + wob, abs(x));
-          float foam = smoothstep(.62 + wob, .86, abs(x)) * edge;
-          float ch = fract((v + abs(x) * 2.6) / 4.2), arrow = smoothstep(.0, .06, ch) * smoothstep(.34, .26, ch) * smoothstep(.8, .7, abs(x));
-          float streak = smoothstep(.55, 1., sin(q.x * 34. + sin(v * .6) * 2.) * .5 + .5) * .35;
-          float ends = smoothstep(0., .08, q.y) * smoothstep(1., .86, q.y);
-          vec3 c = mix(a * hot, b * hot, clamp(foam * .9 + arrow * .95 + streak * .4, 0., 1.));
-          float al = edge * ends * on * (.62 + foam * .35 + arrow * .33);
-          vec4 air = gecoAir(wp, cameraPosition); c = mix(c, air.rgb, air.a);
-          gl_FragColor = vec4(c, al);
-        }` })
+    const mat = new Shader({ name: 'surf', transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { on: { value: 0 }, a: { value: new THREE.Color(this.c.surfLook[0]) }, b: { value: new THREE.Color(this.c.surfLook[1]) }, hot: { value: this.c.id === 'coral' ? 1 : 2.2 } }, code: /* wgsl */`
+#include object, air
+struct In { position: vec3f, uv: vec2f, slot: u32 }
+struct Vary { q: vec2f, at: vec3f }
+@vertex fn corner(in: In) -> Vary { let o = thing(in.slot); var v: Vary; v.q = in.uv; v.at = place(o, in.position); v.clip = g.viewProj * vec4f(v.at, 1); return v; }
+@fragment fn paint(v: Vary) -> @location(0) vec4f {
+  let q = v.q; let x = q.x * 2.0 - 1.0; let y = q.y * 26.0 - g.time * 9.0; let wob = sin(y * 0.9 + q.x * 5.0) * 0.06 + sin(y * 1.7 - q.x * 9.0) * 0.04;
+  let edge = smoothstep(1.0, 0.82 + wob, abs(x)); let foam = smoothstep(0.62 + wob, 0.86, abs(x)) * edge;
+  let ch = fract((y + abs(x) * 2.6) / 4.2); let arrow = smoothstep(0.0, 0.06, ch) * smoothstep(0.34, 0.26, ch) * smoothstep(0.8, 0.7, abs(x));
+  let streak = smoothstep(0.55, 1.0, sin(q.x * 34.0 + sin(y * 0.6) * 2.0) * 0.5 + 0.5) * 0.35; let ends = smoothstep(0.0, 0.08, q.y) * smoothstep(1.0, 0.86, q.y);
+  return vec4f(through(mix(m.a * m.hot, m.b * m.hot, clamp(foam * 0.9 + arrow * 0.95 + streak * 0.4, 0.0, 1.0)), v.at), edge * ends * m.on * (0.62 + foam * 0.35 + arrow * 0.33));
+}` })
     const mesh = new THREE.Mesh(geo, mat); mesh.renderOrder = 3; mesh.userData.noCollide = true; mesh.name = 'surf'; this.g.scene.add(mesh); this.g.onEnd(() => { geo.dispose(); mat.dispose() })
     this.lanes.push({ mesh, mat, pads: [4, 13, 22].map((d) => { const s = (s0 + d) % T.length; return { s, side, w: w, l: 8, pos: T.along(s, side).pos } }) })
   }

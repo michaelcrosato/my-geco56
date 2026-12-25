@@ -5,7 +5,7 @@ import { Entity } from '../core/entity'
 import type { Player } from '../input/input'
 import { check, fail, guard, report } from '../core/errors'
 import { damp, yawOf, type Place } from '../core/math'
-import { RANK } from '../ui/room'
+import { RANK, type Room } from '../ui/room'
 import { Arena, type MatchArenaOptions } from './match/arena'
 import { Spirit, spiritsReady, type OutKind } from './match/spirit'
 import { Marks } from './match/marks'
@@ -149,7 +149,10 @@ export class Match {
   /** One line below the fight: who sent whom home. */
   private news(p: Player, by?: Player) {
     const { g } = this, ui = (g as any).ui; if (!ui || g.demo /* the fight behind the menu keeps quiet */) return; style(); this.told?.remove(); const e = this.told = document.createElement('div'), k = this.k; e.className = `ui-mt-news ${g.root.clientHeight > g.root.clientWidth ? 'ui-up' : ''}`; e.dataset.solid = 'passing'; e.style.setProperty('--k', `${k}px`); const who = (q: Player) => `<i style="--c:${esc(q.color)}"></i><span>${esc(q === p && by && this.you(q) ? 'you' : this.call(q))}</span>`, left = this.left.length, h = this.hurled.get(p), way = h && g.time - h.t < 3.5 && (!by || h.t > (this.arena.since(p) ?? -9)) ? HURLED[h.by] : undefined; if (way) by = undefined
-    e.innerHTML = `${by ? `${who(by)}<em>${this.you(by) ? 'knock' : 'knocks'} out</em>${who(p)}` : `${who(p)}<em>${this.you(p) ? 'are' : 'is'} ${way ?? 'out'}</em>`}${left === 2 && g.players.length > 2 ? '<b>Final two!</b>' : ''}`; g.root.insertBefore(e, ui.el); const fit = g.root.clientWidth * 0.94 / Math.max(1, e.offsetWidth); if (fit < 1) e.style.setProperty('--k', `${k * fit}px`); const f = e.querySelectorAll('i'); (by ? [by, p] : [p]).forEach((q, i) => this.face(f[i], q)); g.after(2.6, () => { e.classList.add('ui-out'); g.after(0.3, () => e.remove()) })
+    e.innerHTML = `${by ? `${who(by)}<em>${this.you(by) ? 'knock' : 'knocks'} out</em>${who(p)}` : `${who(p)}<em>${this.you(p) ? 'are' : 'is'} ${way ?? 'out'}</em>`}${left === 2 && g.players.length > 2 ? '<b>Final two!</b>' : ''}`; g.root.insertBefore(e, ui.el); const fit = g.root.clientWidth * 0.94 / Math.max(1, e.offsetWidth); if (fit < 1) e.style.setProperty('--k', `${k * fit}px`)
+    // Clear of the buttons that stand there: above them, or below what stands at the top of an upright phone.
+    { const w = e.offsetWidth, l = (g.root.clientWidth - w) / 2, t = e.offsetTop, b = t + e.offsetHeight, shut = (ui.room as Room).near({ l, t, r: l + w, b }, RANK.part, 'guests'); if (shut.length) e.style.translate = `0 ${e.classList.contains('ui-up') ? Math.max(...shut.map((s) => s.b)) + 8 * k - t : Math.min(...shut.map((s) => s.t)) - 8 * k - b}px` }
+    const f = e.querySelectorAll('i'); (by ? [by, p] : [p]).forEach((q, i) => this.face(f[i], q)); g.after(2.6, () => { e.classList.add('ui-out'); g.after(0.3, () => e.remove()) })
   }
   private told?: HTMLElement
   /** A face as it looks while they are still about: kept, because whoever is out has no body left to photograph. */
@@ -195,7 +198,7 @@ export class Match {
       this.hurled.clear(); footingOf(g).mend(); try { o.round(this.n, this) } catch (e) { report(e, `round ${this.n} of g.match`) } this.hold(true); g.emit('round', this.n); this.arena.survey(); this.ins = new Set(this.left); this.guests?.begin(); this.board(); this.portraits()
       // Bets that came true, and whoever stood out longest, begin with a little luck.
       for (const p of this.lucky) if (p.entity) { p.entity.safe = Math.max(p.entity.safe, 6); g.fx?.('levelup', p.entity) } this.lucky.clear()
-      const c = o.countdown ?? 3
+      const c = g.challenge ? 0 : o.countdown ?? 3
       if (c > 0) {
         const name = typeof o.label === 'function' ? o.label(this.n) : undefined, [title, text] = Array.isArray(name) ? name : [name, ''], what = `${typeof o.label === 'string' ? o.label : 'Round'} ${this.n}${o.rounds ? ` of ${o.rounds}` : ''}`, stake = this.stake(to) ?? ''
         const A = this.arena, news = this.n === 1 || !!title && title !== this.ground.title || Math.hypot(A.at.x - this.ground.x, A.at.z - this.ground.z) > 1.5 || Math.abs(A.r - this.ground.r) > 1.5; this.ground = { title, x: A.at.x, z: A.at.z, r: A.r }
@@ -208,6 +211,7 @@ export class Match {
       await g.until(() => this.ended); this.running = false; if (g.ui) g.ui.lane = false; this.outAt = g.time; this.hold(true); this.card(); this.arena.stop()
       const by = this.ended!.by; this.last = by; if (by) this.won.set(this.side(by), this.wins(by) + 1); for (const p of g.players) p.score = this.wins(p); for (const [p, s] of this.spirits) if (s.choice && s.choice === by) this.lucky.add(p); this.guests?.over(this.first, by); this.board(); g.emit('roundover', by, this.n)
       const best = Math.max(0, ...this.won.values()), over = o.rounds ? this.n >= o.rounds && [...this.won.values()].filter((v) => v === best).length < 2 : best >= to
+      if (over && g.challenge) { const w = [...g.players].sort((a, b) => this.wins(b) - this.wins(a))[0]; (g.players.some((p) => !p.bot && this.side(p) === this.side(w)) ? g.win : g.lose)(); return }
       const e: any = by?.entity; if (e?.alive) e.safe = 99; g.slowmo?.(0.3, 0.7); await g.wait((this.lost as { here: boolean } | undefined)?.here ? 0.95 : 0.5) /* whoever was struck down is still falling */; await this.again(over)
       // Whoever won with their last step over the edge is fetched back.
       if (e?.alive && this.strict && e.pos.y < this.arena.at.y - 0.6) this.fetch(e, this.spots.get(by!))

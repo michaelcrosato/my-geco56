@@ -69,5 +69,7 @@ export async function summary(s, brief = false) {
 }
 /** Every level of the game's menu and every mode that has none, as the menu would start them: [{ scene, params }]. */
 export const LEVELS = `(window.__geco.g.ui?.shell?.rounds?.() ?? []).map(({ scene, params }) => ({ scene, params }))`
+/** Every challenge of the game, in the same way. */
+export const CHALLENGES = `(window.__geco.g.challenges?.list ?? []).map(({ id, scene, seconds }) => ({ scene, params: { challenge: id }, seconds }))`
 /** The code a game is written in: what its first file leads to, also outside its folder. */
 export const codeFiles = (b) => b.files.filter((f) => /\.[tj]sx?$/.test(f))

@@ -293,6 +293,9 @@ part('shade', /* wgsl */`
 #if NEAR
 #include before
 #endif
+#if SHINE
+#include mirrors
+#endif
 #if LEVEL
 #include level
 #endif
@@ -419,13 +422,26 @@ fn shade(surface: Surface, p: Spot) -> vec3f {
     let l = nearAt(p.at, 2.0 * fwidth(p.depth)); let direct = dimmed(mix(1.0, l.a, deep)); dull *= direct; shiny *= direct; left = dimmed(l.a); around = max(around * left + l.rgb, around * left * 0.3); lent = l.rgb * smoothstep(0.2, 0.7, s.rough);
   }
 #endif
+#if SHINE // of a lacquered thing the lacquer mirrors
+  let found = mirrored(p.at, p.view, select(s.normal, p.flat, s.coat > 0.0), p.flat, select(select(s.rough, s.coatRough, s.coat > 0.0), 1.0, s.matt > 0.5), left.g, px);
+#endif
   var given = vec3f(0); var gleam = vec3f(0);
   if (s.matt > 0.5) { given = around * s.albedo * s.ao; }
   else {
     let hid = saturate(pow(nv + s.ao, exp2(-16.0 * s.rough - 1.0)) - 1.0 + s.ao); let body = s.albedo * (1.0 - s.metal);
-    gleam = max(seenIn(p.view, s.normal, s.rough) * tone * left + lent, vec3f(0)) * thrown(f0, back) * s.env * creased(hid, f0); given = around * body * (1.0 - thrown(vec3f(0.04), back).x) * creased(s.ao, body);
+    var seen = seenIn(p.view, s.normal, s.rough) * tone * left;
+#if SHINE
+    if (s.coat <= 0.0) { seen = mix(seen, vec3f(0), found.a) + found.rgb; }
+#endif
+    gleam = max(seen + lent, vec3f(0)) * thrown(f0, back) * s.env * creased(hid, f0); given = around * body * (1.0 - thrown(vec3f(0.04), back).x) * creased(s.ao, body);
   }
-  if (s.coat > 0.0) { let cv = saturate(dot(p.flat, p.view)); let k = dfg(s.coatRough, cv); let f = 0.04 * k.x + k.y; let c = seenIn(p.view, p.flat, s.coatRough) * tone * left * f * s.env; let keep = 1.0 - s.coat * (0.04 + 0.96 * pow5(1.0 - cv)); dull *= keep; given *= keep; gleam = gleam * keep + c * s.coat; }
+  if (s.coat > 0.0) {
+    let cv = saturate(dot(p.flat, p.view)); let k = dfg(s.coatRough, cv); let f = 0.04 * k.x + k.y; var c = seenIn(p.view, p.flat, s.coatRough) * tone * left;
+#if SHINE
+    c = mix(c, vec3f(0), found.a) + found.rgb;
+#endif
+    let keep = 1.0 - s.coat * (0.04 + 0.96 * pow5(1.0 - cv)); dull *= keep; given *= keep; gleam = gleam * keep + c * (f * s.env * s.coat);
+  }
   if (s.sheen > 0.0) { given += around * s.sheen * pow(1.0 - nv, 3.0) * s.ao; }
   parts = Parts(dull, shiny, given, gleam, left); var out = dull + shiny + given + gleam + s.glow;
 #if LEVEL
@@ -480,28 +496,36 @@ part('before', /* wgsl */`
 fn beforeAt(at: vec3f) -> vec3f { let c = g.before * vec4f(at, 1); let p = c.xyz / max(c.w, 1e-6); if (g.fresh > 0.5 || c.w <= 0.0 || any(abs(p.xy) > vec2f(1))) { return vec3f(0, 0, -1); } return vec3f(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5, p.z); }
 #if !GL
 // What follows reads what the view has kept (render/seen.ts). It is there while solid things are drawn, and in the stage 'lit'.
+/// How many small pixels the last picture has, each for 2 by 2 of this one. They fill the upper half of sceneColor, but for some room to spare where there is nothing.
+fn smallSize() -> vec2f { return max(floor(g.size * 0.5), vec2f(1)); }
 /// The solid scene of the last picture at a place on the screen (0..1): its light, and how many metres ahead it was.
-fn colorBefore(uv: vec2f) -> vec3f { let size = vec2f(textureDimensions(sceneColor)); return textureSampleLevel(sceneColor, soft, clamp(uv * vec2f(1, 0.5), 0.5 / size, vec2f(1, 0.5) - 0.5 / size), 0).rgb; }
-fn depthBefore(uv: vec2f) -> f32 { return textureLoad(sceneColor, vec2i(clamp(uv, vec2f(0), vec2f(0.99999)) * vec2f(textureDimensions(sceneColor)) * vec2f(1, 0.5)), 0).a; }
+fn colorBefore(uv: vec2f) -> vec3f { let size = smallSize(); return textureSampleLevel(sceneColor, soft, clamp(uv * size, vec2f(0.5), size - 0.5) / vec2f(textureDimensions(sceneColor)), 0).rgb; }
+fn depthBefore(uv: vec2f) -> f32 { return textureLoad(sceneColor, vec2i(clamp(uv, vec2f(0), vec2f(0.99999)) * smallSize()), 0).a; }
+/// One over the distance of the ground at a small pixel of the last picture, 0 from the horizon up.
+fn groundThere(p: vec2f) -> f32 { return max(dot(g.ground, vec3f(p, 1)), 0.0); }
 /// A direction towards the eye as one whole number, as a single float holds it without loss, and back.
 fn wayOf(n: vec3f) -> f32 { let q = round(clamp(n.xy, vec2f(-1), vec2f(1)) * 2047.0 + 2047.0); return q.x + q.y * 4096.0; }
 fn facing(way: f32) -> vec3f { let y = floor(way / 4096.0); let q = vec2f(way - y * 4096.0, y) / 2047.0 - 1.0; return vec3f(q, sqrt(max(0.0, 1.0 - dot(q, q)))); }
+/// Where what is at a place now was in the last picture: whoever moves takes the ground right around them along, and the darkness on it (render/moved.ts).
+fn wasAt(at: vec3f) -> vec3f {
+  var by = vec3f(0); var most = 0.0; for (var i = 0; i < 8; i++) { let c = g.moved[i * 2]; if (c.w <= 0.0) { break; } let d = g.moved[i * 2 + 1]; let q = (at - c.xyz) / (vec3f(c.w, d.w, c.w) + 0.7 * g.soft.w); let k = 1.0 - smoothstep(0.6, 1.0, dot(q, q)); if (k > most) { most = k; by = d.xyz * k; } } return at - by;
+}
 /// What things near by do to the light at a place (render/bounce.ts): the light they send there, less what was thought to come from where they stand (rgb), and how much they leave of the light from all around (a; nearFound() before it is made stronger, nearAt() after).
 /// loose: by how many metres its depth changes from pixel to pixel. fits: 0 where the last picture showed something else.
 fn nearFound(at: vec3f, loose: f32, fits: ptr<function, f32>) -> vec4f {
-  *fits = 0.0; let c = g.before * vec4f(at, 1); if (g.seen <= 0.0 || c.w <= 0.0) { return vec4f(0, 0, 0, 1); }
-  let all = vec2f(textureDimensions(sceneColor)); let size = all * vec2f(1, 0.5); let q = clamp((vec2f(c.x, -c.y) / c.w * 0.25 + 0.25) * g.size - 0.25, vec2f(0.5), size - 0.5); let off = abs(textureGather(3, sceneColor, soft, q / all) - c.w) / (0.02 * c.w + 0.03 * g.soft.w + loose);
+  *fits = 0.0; if (g.seen <= 0.0) { return vec4f(0, 0, 0, 1); } let c = g.before * vec4f(wasAt(at), 1); if (c.w <= 0.0) { return vec4f(0, 0, 0, 1); }
+  let all = vec2f(textureDimensions(sceneColor)); let q = clamp((vec2f(c.x, -c.y) / c.w * 0.25 + 0.25) * g.size - 0.25, vec2f(0.5), smallSize() - 0.51); let off = abs(textureGather(3, sceneColor, soft, q / all) - c.w) / (0.02 * c.w + 0.03 * g.soft.w + loose);
   let side = min(off.xy, off.wz); var u = q; if (max(max(off.x, off.y), max(off.z, off.w)) > 1.0) { let right = side.y < side.x; u = floor(q - 0.5) + 0.5 + vec2f(select(0.0, 1.0, right), select(0.0, 1.0, select(off.x < off.w, off.y < off.z, right))); } // at the rim of a thing: the one pixel that lies as far away as this place
-  *fits = saturate(2.0 - min(side.x, side.y)); return textureSampleLevel(sceneColor, soft, (u + vec2f(0, size.y)) / all, 0);
+  *fits = saturate(2.0 - min(side.x, side.y)); return textureSampleLevel(sceneColor, soft, u / all + vec2f(0, 0.5), 0);
 }
 /// The same for what is drawn: where something moved out of the way, whatever lies beside it at the same distance says what it may be like.
 fn nearAt(at: vec3f, loose: f32) -> vec4f {
   var fits = 0.0; var l = nearFound(at, loose, &fits);
 #if !WIND
   if (g.seen > 0.0 && fits < 0.5) {
-    let c = g.before * vec4f(at, 1); let size = vec2i(textureDimensions(sceneColor)) / vec2i(1, 2); let q = vec2i((vec2f(c.x, -c.y) / max(c.w, 1e-3) * 0.25 + 0.25) * g.size); var least = 1e9; var u = q;
+    let c = g.before * vec4f(wasAt(at), 1); let size = vec2i(smallSize()); let q = vec2i((vec2f(c.x, -c.y) / max(c.w, 1e-3) * 0.25 + 0.25) * g.size); var least = 1e9; var u = q;
     for (var k = 0; k < 8; k++) { let far = select(5, 13, k > 3); let t = clamp(q + select(vec2i(0, far), vec2i(far, 0), (k & 2) == 0) * select(1, -1, (k & 1) == 0), vec2i(0), size - 1); let off = abs(textureLoad(sceneColor, t, 0).a - c.w); if (off < least) { least = off; u = t; } }
-    let other = saturate(2.0 - least / (0.05 * c.w + 0.1 * g.soft.w + 4.0 * loose)); if (other > fits) { fits = other; l = textureLoad(sceneColor, u + vec2i(0, size.y), 0); }
+    let other = saturate(2.0 - least / (0.05 * c.w + 0.1 * g.soft.w + 4.0 * loose)); if (other > fits) { fits = other; l = textureLoad(sceneColor, u + vec2i(0, i32(textureDimensions(sceneColor).y) / 2), 0); }
   }
 #endif
   return vec4f(l.rgb * fits, pow(l.a, max(g.seen, 1e-3))); // blades of grass and leaves hardly ever find their own pixel: they are as dark as what stands around them
@@ -509,13 +533,104 @@ fn nearAt(at: vec3f, loose: f32) -> vec4f {
 /// For what lies behind everything, such as the sky: how much of its light comes through in one direction. Between leaves that stand close together it is as dark as they are, or a crown before a bright sky would look like frost.
 /// Leaves are told from walls and people by how much they are apart in depth from pixel to pixel. ray: the way from the eye to one metre ahead.
 fn throughGaps(ray: vec3f) -> f32 {
-  if (g.seen <= 0.0) { return 1.0; } let all = vec2f(textureDimensions(sceneColor)); let size = all * vec2f(1, 0.5); let sky = g.nearFar.y * 0.98; var z = g.nearFar.y; var q = vec2f(0); var far = vec4f(0);
+  if (g.seen <= 0.0) { return 1.0; } let all = vec2f(textureDimensions(sceneColor)); let size = smallSize(); let sky = g.nearFar.y * 0.98; var z = g.nearFar.y; var q = vec2f(0); var far = vec4f(0);
   for (var k = 0; k < 2; k++) { // what stood before that part of the sky in the last picture, and whether it still does
-    let c = g.before * vec4f(g.eye + ray * z, 1); if (c.w <= 0.0) { return 1.0; } q = clamp((vec2f(c.x, -c.y) / c.w * 0.25 + 0.25) * g.size - 0.25, vec2f(0.5), size - 0.5);
+    let c = g.before * vec4f(g.eye + ray * z, 1); if (c.w <= 0.0) { return 1.0; } q = clamp((vec2f(c.x, -c.y) / c.w * 0.25 + 0.25) * g.size - 0.25, vec2f(0.5), size - 0.51);
     far = textureGather(3, sceneColor, soft, q / all); z = min(min(far.x, far.y), min(far.z, far.w)); if (z > sky) { return 1.0; }
   }
-  let there = far <= vec4f(sky); let apart = select(vec4f(0), far - z, there); let dark = select(vec4f(1), textureGather(3, sceneColor, soft, (q + vec2f(0, size.y)) / all), there);
+  let there = far <= vec4f(sky); let apart = select(vec4f(0), far - z, there); let dark = select(vec4f(1), textureGather(3, sceneColor, soft, q / all + vec2f(0, 0.5)), there);
   return mix(1.0, pow(dot(dark, vec4f(0.25)), g.seen), saturate(max(max(apart.x, apart.y), max(apart.z, apart.w)) / (0.015 * z)));
+}
+#endif
+`)
+
+// ---- mirrors ----
+part('mirrors', /* wgsl */`
+#include globals, maths, air, before
+#if GL
+fn mirrored(at: vec3f, view: vec3f, n: vec3f, flat: vec3f, rough: f32, open: f32, px: vec2f) -> vec4f { return vec4f(0); }
+#else
+/// The light in the last picture around a small pixel, over a square of 2^level of them, and how much of that square is not sky (a). rgb is multiplied by it.
+fn squareSeen(at: vec2f, level: f32) -> vec4f {
+  let all = vec2f(textureDimensions(sceneColor)); let size = smallSize(); let p = clamp(at, vec2f(0.5), size - 0.51); let l = clamp(level, 0.0, 5.0); let side = exp2(l); let there = saturate((size - p) / side + 0.5);
+  let c = textureSampleLevel(sceneColor, soft, min(p, vec2f(all.x, all.y * 0.5 - exp2(ceil(l)) * 0.5)) / all, max(l, 1.0)) / max(there.x * there.y, 0.25); if (l >= 1.0) { return c; }
+  return mix(vec4f(textureSampleLevel(sceneColor, soft, p / all, 0).rgb, 1), c, l);
+}
+/// One over the distance of what lies around a small pixel, 0 for the sky.
+fn nearnessSeen(at: vec2f) -> f32 { let z = textureSampleLevel(sceneColor, soft, clamp(at, vec2f(0.5), smallSize() - 0.51) / vec2f(textureDimensions(sceneColor)), 0).a; return select(1.0 / z, 0.0, z > g.nearFar.y * 0.98); }
+/// What a ray meets: where on the last picture (small pixels), after how many metres, how sure that is, how many pixels beyond the rim it was guessed to lie, and one pixel along its way.
+struct Met { at: vec2f, run: f32, sure: f32, over: f32, step: vec2f }
+/// Follows a ray that leaves a surface (which faces flat) through the last picture. half: half the height of what it stands for, as an angle: the image in a rough mirror is made of many rays, of which only a few are
+/// followed, so each is as thick as its share. free: 0 where things stand so close to the place it leaves that nothing should be guessed.
+/// On the screen it is a straight line, along which one over the distance changes evenly. Rooms of all sizes know the nearest and the farthest thing in them, and by how much something in them stands nearer
+/// than the ground (render/seen.ts): so the ray crosses empty floor in strides that double, and feels its way where things are near.
+/// Where it runs beside the picture, as it does where the eye has just turned to, things are taken to be much like those at its rim.
+fn metAlong(at: vec3f, dir: vec3f, flat: vec3f, half: f32, free: f32) -> Met {
+  var met = Met(vec2f(0), 0.0, 0.0, 0.0, vec2f(0)); let a = g.before * vec4f(at, 1); let d = g.before * vec4f(dir, 0); if (a.w < 0.02) { return met; }
+  let away = d.w > 1e-3; let till = select(min(40.0 * g.soft.w, 0.9 * a.w / max(-d.w, 1e-3)), 1.0, away); let b = select(a + d * till, d, away); // it ends infinitely far away, or short of the eye
+  let k0 = 1.0 / a.w; let k1 = select(1.0 / b.w, 0.0, away); let falls = 1.0 / max(k0 - k1, 1e-9); let root = (vec2f(a.x, -a.y) * k0 * 0.25 + 0.25) * g.size - 0.25; var way = (vec2f(b.x, -b.y) / b.w * 0.25 + 0.25) * g.size - 0.25 - root; way = select(way, vec2f(1e-3), abs(way) < vec2f(1e-3));
+  let size = smallSize(); let one = 1.0 / max(max(abs(way.x), abs(way.y)), 1.0); let aside = vec2f(0.12 * size.x, 0); let r0 = (-aside - root) / way; let r1 = (size + aside - root) / way; let lo = min(r0, r1); let hi = max(r0, r1);
+  let end = min(min(hi.x, hi.y), 1.0); var u = max(max(lo.x, lo.y), 0.0) + 1.5 * one; if (u >= end) { return met; }
+  // how thick it is, at u = 1: along its way, and as one over the distance to either side. But it does not dip into the surface that it leaves, which goes on to a horizon of its own
+  let h = g.before * vec4f(dir - flat * dot(dir, flat), 0); let rim = dot((vec2f(h.x, -h.y) / max(h.w, 1e-6) * 0.25 + 0.25) * g.size - 0.25 - root, way) / dot(way, way); let thick = select(0.0, half * g.proj[1][1] * g.size.y * 0.25 / b.w * one, away);
+  let rise = thick * (k0 - k1); let sink = select(min(rise, 0.7 * max(k0 / rim - k0 + k1, 0.0)), rise, h.w <= 0.0 || rim <= 0.0);
+  let below = i32(textureDimensions(sceneColor).y) / 2; let per = 1.0 / way; let air = 0.25 * g.soft.w; var l = 1; var wait = 0; var hidden = 0.0; var gone = 0.0; var meets = 9.0; var look = -1.0;
+  for (var i = 0; i < 32; i++) {
+    let p = root + way * u; let x = clamp(p.x, 1.0, size.x - 1.0); let s = f32(1 << u32(l)); let room = select(vec2f(1), vec2f(0.5, 2) * s, l > 0); let c = floor(vec2f(x, p.y) / room); var out = ((c + step(vec2f(0), way)) * room - root) * per;
+    if (x != p.x) { out.x = (x - root.x) * per.x; if (out.x <= u) { out.x = 9.0; } } let next = min(min(out.x, out.y) + 0.02 * one, end); // beside the picture: until it comes in, if it does
+    let q = vec2i(c); let t = textureLoad(sceneColor, select(q, vec2i(q.x >> 1u, ((q.y << 1u) | (q.x & 1)) + (below >> u32(l))), l > 0), l); var lies = t.rgb; // how much nearer than the ground, the farthest, the nearest
+    if (l == 0) { lies = vec3f(select(1.0 / t.a, 0.0, t.a > g.nearFar.y * 0.98)) - vec3f(groundThere(c + 0.5), 0, 0); }
+    let k = vec2f(mix(k0, k1, u), mix(k0, k1, next)); let low = k - sink * vec2f(u, next); let high = max(k.x + rise * u, k.y + rise * next);
+    if (lies.x < min(low.x - groundThere(p), low.y - groundThere(root + way * next)) + 1e-6 || min(low.x, low.y) > lies.z) { hidden = 0.0; u = next; if (wait > 0) { wait--; } else { l = min(l + 1, 5); } } // before all there is in this room
+    else if (high * (1.04 + air * lies.y) < lies.y) { // behind it all: what it meets there is hidden
+      if (hidden == 0.0) { // what was seen beside this thing goes on behind it, one may guess: a wall behind a beam, a ceiling behind a lamp
+        hidden = lies.y; gone = max(u - 0.6 * one, 0.0); let z = textureLoad(sceneColor, vec2i(clamp(root + way * gone, vec2f(0.5), size - 0.51)), 0).a; meets = select(9.0, (k0 - 1.0 / z) * falls, away && z < g.nearFar.y * 0.98); if (meets < u) { meets = 9.0; }
+      } else if (lies.y * (1.2 + 2.0 * air * hidden) < hidden) { if (l > 0) { l--; continue; } met.sure = 0.8 * free; met.over = 4.0; break; } // it comes out from behind one thing and is behind another: that it has met on the way
+      if (meets <= next) { met.sure = 0.9 * free; u = meets; look = gone; break; } u = next; l = min(l + 1, 5);
+    } else {
+      let first = (k0 - lies.z) * falls; let last = (k0 - lies.y) * falls; let reach = thick * u; let small = l == 0 || room.y * one <= reach; // no closer than its own thickness
+      if (small && high * (1.04 + air * lies.z) < lies.z) { u = next; } // it passes behind the nearest, and there is more
+      else if (small || (away && last - first < max(1.5 * one, reach) && last > u - one)) { met.sure = 1.0; if (away) { u = clamp(first, u - reach, next + reach); } break; }
+      else { l--; wait = 1; if (away) { u = clamp((k0 - lies.z) / (k0 - k1 + sink), u, next); } } // nothing is nearer than the nearest
+    }
+    if (u >= end) { // it leaves the picture above or below. What stands at the rim goes on beyond it, one may guess, for a while
+      if (end < 1.0 && away && hidden == 0.0) {
+        let kr = nearnessSeen(root + way * end); let there = (k0 - kr) * falls;
+        if (kr > 0.0 && there < 1.0 && there > end) { met.over = (there - end) / one; met.sure = free * exp(-met.over * 4.0 / size.y); u = there; }
+      } break;
+    }
+  }
+  if (away && met.sure == 1.0 && thick * u < one) { // what it has met is flat there, most likely: two looks tell where it goes through
+    let f0 = mix(k0, k1, u) - nearnessSeen(root + way * u); let f1 = mix(k0, k1, u + one) - nearnessSeen(root + way * (u + one)); let on = f0 / max(f0 - f1, 1e-9); if (abs(on) < 2.0) { u += on * one; }
+  }
+  let q = u / b.w; met.run = till * q / max((1.0 - u) * k0 + select(q, 0.0, away), 1e-6); let p = root + way * min(select(u, look, look >= 0.0), end); let x = clamp(p.x, 1.0, size.x - 1.0); let off = (p.x - x) / aside.x; met.sure *= max(1.0 - off * off, 0.0); met.at = vec2f(x, p.y) + 0.25; met.step = way * one; return met;
+}
+/// Who has moved since the last picture (render/moved.ts) and holds this place, or stands in the way of a ray from it: a number, the nearest first; -1 if nobody.
+fn whoMoved(at: vec3f, dir: vec3f) -> i32 {
+  var who = -1; var near = 1e9; for (var i = 0; i < 8; i++) { let c = g.moved[i * 2]; if (c.w <= 0.0) { break; } let k = 1.0 / vec3f(c.w, g.moved[i * 2 + 1].w, c.w); let p = (at - c.xyz) * k; let d = dir * k; let t = max(-dot(p, d) / dot(d, d), 0.0); let q = p + d * t; if (dot(q, q) < 1.0 && t < near) { near = t; who = i; } } return who;
+}
+/// What is seen in a surface that faces n, as far as the last picture shows it: its light times the share of the mirror image that it fills (rgb), and that share (a). flat: where the surface faces without its dents.
+/// The rougher the surface, the more an image is drawn out towards the eye, as lamps are on a wet road. Four neighbours look at other parts of that and share what they find.
+fn mirrored(at: vec3f, view: vec3f, n: vec3f, flat: vec3f, rough: f32, open: f32, px: vec2f) -> vec4f {
+  let nx = dpdx(n); let ny = dpdy(n); let rougher = pow(min(pow4(rough) + 0.5 * (dot(nx, nx) + dot(ny, ny)), max(pow4(rough), 0.026)), 0.25); // dents finer than a pixel blur what they show
+  var m = vec4f(0); let q = px % 2.0; let share = smoothstep(0.045, 0.08, rougher); let fine = (1.0 - smoothstep(0.38, 0.52, rough)) * g.mirrors;
+  if (fine > 0.0) {
+    let nv = saturate(dot(n, view)); let a = rougher * rougher * share; let outer = q.x == q.y; let tall = a * select(1.15, 3.0, outer); let lean = a * select(0.26, 1.13, outer) * select(-1.0, 1.0, q.x > 0.5);
+    var dir = reflect(-view, normalize(n + normalize(view - n * nv + vec3f(1e-4, 0, 0)) * lean)); let up = dot(dir, flat); dir = normalize(dir + flat * (max(abs(up), 0.02) - up)); // never into the surface itself
+    // Somebody who moves is looked for where they were in the last picture, with this ray moved there too; after that comes what stands still, without them
+    let who = whoMoved(at, dir); var root = at; var past = 0.0; var met = Met(); var k = vec3f(1); var old = vec3f(0); if (who >= 0) { let c = g.moved[who * 2]; let by = g.moved[who * 2 + 1]; k = 1.0 / vec3f(c.w, by.w, c.w); old = c.xyz - by.xyz; root -= by.xyz; }
+    for (var i = select(1, 0, who >= 0); i < 2; i++) {
+      met = metAlong(root, dir, flat, tall * 0.5, smoothstep(0.45, 0.85, open)); let p = (root + dir * met.run - old) * k; let them = who >= 0 && dot(p, p) < 1.2; if (i == 0) { if (them && met.sure > 0.0) { break; } root = at; let o = (at - old) * k; let d = dir * k; let e = dot(o, d); let f = dot(o, o) - 1.0; if (f < 0.0) { past = (sqrt(e * e - dot(d, d) * f) - e) / dot(d, d); root += dir * past; } } else if (them) { met.sure = 0.0; }
+    }
+    if (met.sure > 0.0) {
+      let hit = root + dir * met.run; let scale = (met.run + past) / max((g.before * vec4f(hit, 1)).w, 0.05) * g.proj[1][1] * g.size.y * 0.25; let wide = max(a * 1.2 * nv * scale, 1.0); let high = tall * scale;
+      // some looks up and down where it arrives, a little to the left and to the right in turns: what is drawn out as high as a lamp's light on a wet road is not as wide
+      let looks = select(clamp(ceil(high / wide), 2.0, 8.0), 1.0, high < 1.2); let apart = high / looks; let level = log2(max(max(wide, apart) * select(0.6, 1.0, looks < 1.5) + met.over * 0.25, 1.0)); let beside = vec2f(-met.step.y, met.step.x) * wide * 0.4;
+      for (var i = 0.5; i < looks; i += 1.0) { m += squareSeen(met.at + met.step * (apart * i - high * 0.5) + beside * select(-1.0, 1.0, fract(i * 0.5) < 0.5) * select(1.0, 0.0, looks < 1.5), level); } m /= looks;
+      let haze = airAt(hit, g.eye); let clear = min((1.0 - airAmount(hit, at)) / max(1.0 - haze.a, 0.02), 6.0); m = vec4f(max(m.rgb * clear + haze.rgb * m.a * (1.0 - clear), vec3f(0)), m.a) * (met.sure * fine); // the air between that thing and this surface, not between it and the eye
+    }
+  }
+  let x = m - dpdxFine(m) * (q.x - 0.5); return mix(m, x - dpdyFine(x) * (q.y - 0.5), share);
 }
 #endif
 `)
@@ -526,7 +641,7 @@ part('behind', /* wgsl */`
 /// Metres straight ahead to what a depth says.
 fn metres(d: f32) -> f32 { return select(g.lens.z + d * g.lens.w, g.lens.x / (d + g.lens.y), g.lens.x != 0.0); }
 /// The solid picture behind a place on the screen (0..1), and how far away it is.
-fn behindColor(uv: vec2f) -> vec3f { return textureSampleLevel(sceneColor, soft, uv, 0).rgb; }
+fn behindColor(uv: vec2f) -> vec3f { return textureSampleLevel(sceneColor, soft, min(max(uv, vec2f(0)) * g.part.xy, g.part.zw), 0).rgb; }
 fn behindDepth(uv: vec2f) -> f32 { let at = vec2i(clamp(uv, vec2f(0), vec2f(0.99999)) * vec2f(textureDimensions(sceneDepth)));
 #if GL
   return metres(textureLoad(sceneDepth, at, 0).r);

@@ -365,7 +365,7 @@ export class Hud {
     const T = this.task, same = T?.text === text, old = this.items.get('goal') as Goal | undefined; if (same) T!.o = o; else { T?.lead?.remove(); this.task = text ? { text, o } : undefined } if (this.task) this.lead(this.task)
     if (same && old) { old.more = o.value; if (o.of !== undefined && old.hunt) old.hunt.o = o; else { old.hunt?.stop(); old.hunt = left(o) } return }
     if (old) { old.el.classList.add('ui-done'); old.el.querySelector('.ui-ic')!.innerHTML = this.ui.icon('check'); this.items.delete('goal'); old.gone?.(); this.ui.later(1.1, () => { old.el.remove(); this.dirty = true }) }
-    this.lost = 0; if (!text || this.g.attract?.now) return
+    this.lost = 0; if (!text || this.g.attract?.now || this.g.challenge) return // a clip has none, and a challenge one of its own
     const el = div('ui-it ui-goal', `${this.ui.icon('flag')}<span>${this.ui.rich(text, this.player ?? undefined)}<b></b></span>`), b = el.querySelector('b')!; let s = ''
     const item: Goal = { el, stir: 6, want: 'top-left', hunt: left(o), more: o.value, gone: () => item.hunt?.stop(), update: (dt) => { const own = item.more ? String(this.read('goal', item.more) ?? '') : undefined, n = item.hunt?.look(dt) ?? '', t = own ?? n; if (t !== s) { item.stir = 6; this.lost = 0; if (s) b.animate?.([{ transform: 'scale(1.4)' }, { transform: 'none' }], { duration: 300 }); b.textContent = s = t } } }
     this.remove('goal'); this.put('goal', item); el.animate?.([{ opacity: 0, transform: 'translateX(-30px)' }, { opacity: 1, transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.2,.9,.3,1)' })
@@ -384,15 +384,15 @@ export class Hud {
     return { text: T.text, o: T.o, things: to ? [to] : of === undefined ? [] : (typeof of === 'string' ? this.g.all(of) as Entity[] : of).filter(open) }
   }
 
-  /** Follows the things a goal is about: who is left, their signs, and how many are done. */
-  private leftOf(o: HudGoalOptions): Hunt {
+  /** @internal Follows the things a goal is about: who is left, their signs, and how many are done. */
+  leftOf(o: HudGoalOptions, whose = 'g.hud.goal()'): Hunt {
     const { g } = this, known: (Entity | Place)[] = [], signs = new Map<Entity | Place, { sign: { remove(): void }; o: HudMarkerOptions }>(), at = new Vector3(); let wait = 0, said = '', had = -1
     const far = (x: Entity | Place) => { const eye = g.render.rigs[this.view].three.position; let least = Infinity; if (x instanceof Entity) at.copy(seenAt(x)); else toVec(x, at, (a, b) => g.groundAt(a, b), 'g.hud.goal of'); for (const p of this.player ? [this.player] : g.players) if (p === g.player || p.local && !p.bot) least = Math.min(least, at.distanceToSquared(p.entity?._ob.position ?? eye)); return least }
     // Lists are often written anew on every step: the same place is still the same one.
     const same = (a: any, b: any) => a === b || (Array.isArray(a) && Array.isArray(b) ? a.length === b.length && a.every((v, i) => v === b[i]) : !!a?.isVector3 && !!b?.isVector3 && a.equals(b)); let tag: unknown, none = 0
     const hunt = { o, stop: () => { for (const s of signs.values()) s.sign.remove(); signs.clear() }, look: (dt: number) => {
       if ((wait -= dt) > 0) return said; wait = 0.12; const { of = [], done, icon = 'arrow_down', color } = hunt.o
-      if (typeof of === 'string') { if (tag !== of) { tag = of; known.length = none = 0 } if (!known.length && none >= 0 && (none += 0.12) > 5) { none = -1; warn(`g.hud.goal() is about "${of}", but nothing with that tag has been there for 5 seconds.`, suggest(of, [...(g as any).byTag.keys()]) || `Give the things tag: '${of}', or a list: { of: [door, [4, 12]] }.`) } for (const e of g.all(of)) if (!known.includes(e)) known.push(e) } else { const now = of.map((x) => known.find((k) => same(k, x)) ?? x); known.length = 0; known.push(...now) }
+      if (typeof of === 'string') { if (tag !== of) { tag = of; known.length = none = 0 } if (!known.length && none >= 0 && (none += 0.12) > 5) { none = -1; warn(`${whose} is about "${of}", but nothing with that tag has been there for 5 seconds.`, suggest(of, [...(g as any).byTag.keys()]) || `Give the things tag: '${of}', or a list: { of: [door, [4, 12]] }.`) } for (const e of g.all(of)) if (!known.includes(e)) known.push(e) } else { const now = of.map((x) => known.find((k) => same(k, x)) ?? x); known.length = 0; known.push(...now) }
       const open = known.filter((x) => !(done ? this.read('goal', () => done(x)) : x instanceof Entity && !x.alive) && !(x instanceof Entity && !x.alive)), near = open.map((x) => ({ x, d: far(x) })).sort((a, b) => a.d - b.d).slice(0, 6)
       for (const [x, s] of signs) if (!near.some((n) => n.x === x)) { s.sign.remove(); signs.delete(x); if (!open.includes(x) && x instanceof Entity && x.alive) this.popup(x, '', { icon: 'check', color: this.ui.current.good, size: 1.5 }) }
       near.forEach(({ x }, i) => { let s = signs.get(x); if (!s) { const so: HudMarkerOptions = { icon, color }; SIGNS.add(so); signs.set(x, s = { o: so, sign: this.marker(x as Entity, so) }) } s.o.edge = !i })
@@ -446,7 +446,7 @@ export class Hud {
    * A new one comes before an older one, which returns after it. Await it to go on when it is done, or another took its place. null ends all. Several in a row: g.lessons.
    */
   hint(text: string | null, o: HudHintOptions = {}): Promise<void> {
-    check(o, 'HudHintOptions', 'g.hud.hint'); const { g } = this; if (g.demo) return new Promise(() => { /* nobody learns anything behind the title */ }); if (g.attract?.now) return g.wait(0.1) // and in a clip the computer knows already
+    check(o, 'HudHintOptions', 'g.hud.hint'); const { g } = this; if (g.demo) return new Promise(() => { /* nobody learns anything behind the title */ }); if (g.attract?.now || g.challenge) return g.wait(0.1) // in a clip the computer knows already, and a challenge says what there is to do
     if (!text) { for (const l of this.lessons.splice(0)) l.end(); this.teach(); return Promise.resolve() }
     // Called on every step while a player stands somewhere: what they have learned does not come back until they return.
     const last = this.asked.get(text), old = this.lessons.find((l) => l.text === text); this.asked.set(text, g.time); if (old) { old.o = o; return old.told } if (last !== undefined && g.time - last < 0.5 || o.once && knows(g, o.once)) return Promise.resolve()
@@ -493,12 +493,12 @@ export class Hud {
   }
   /** A short message at the top that goes away by itself. */
   toast(text: string, o: HudToastOptions = {}): void {
-    check(o, 'HudToastOptions', 'g.hud.toast'); if (this.g.demo || this.halves((h) => h.toast(text, o))) return; const { one } = this
+    check(o, 'HudToastOptions', 'g.hud.toast'); if (this.g.demo || this.g.challenge?.state === 'ready' || this.halves((h) => h.toast(text, o))) return; const { one } = this
     const icon = o.icon ?? { good: 'check', warn: 'warning', bad: 'warning', info: undefined }[o.kind ?? 'info']; this.queue(div(`ui-toast ${cls(o.kind)}`, `${this.ui.icon(icon)}<span>${this.ui.rich(text, this.player ?? undefined)}</span>`), o.kind === 'bad' || o.kind === 'warn' ? 2 : 1, one ? Math.min(2.4, o.seconds ?? 2.2) : o.seconds ?? 2.8)
   }
   /** Big lettering across the picture: g.hud.banner('Wave 3', 'Fliers incoming'). It soon becomes a line at the top, in a fight, race or hunt at once; { hold: true } stops the game for it instead. Several wait for each other. Await it to go on after. */
   banner(title: string, text = '', o: HudBannerOptions | number = {}): Promise<void> {
-    const { g, ui } = this; if (g.demo) return new Promise(() => { /* the title has lettering of its own */ })
+    const { g, ui } = this; if (g.demo) return new Promise(() => { /* the title has lettering of its own */ }); if (g.challenge?.state === 'ready') return g.wait(0.1) // and so has a challenge before it starts
     const { seconds = 2.2, hold = false } = typeof o === 'number' ? { seconds: o } : check(o, 'HudBannerOptions', 'g.hud.banner'), stop = hold && !ui.shell.online; let told!: () => void
     // Who waits for it does so in game time, which is the same on every machine.
     const read = stop ? new Promise<void>((r) => { told = r }) : g.wait((this.busyTill = Math.max(g.time, this.busyTill) + seconds) - g.time)

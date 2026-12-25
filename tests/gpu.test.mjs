@@ -1,8 +1,11 @@
 // The renderer itself: what a game may do with shaders, pictures and geometries, both ways of drawing, and a graphics card that goes away.
 import test from './part.mjs'
 import assert from 'node:assert/strict'
+import path from 'node:path'
 import sharp from 'sharp'
 import { play } from './harness.mjs'
+import { openGame } from '../tools/browser.mjs'
+import { buildGame, findGame, ROOT } from '../tools/build.mjs'
 import { glsl, mistake } from '../tools/wgsl.mjs'
 
 const SMALL = { sees: true, page: { width: 240, height: 135 } }
@@ -52,8 +55,11 @@ for (const webgl of [false, true]) test(`the picture comes back when the graphic
   const seen = async () => (await sharp(await s.page.screenshot()).stats()).channels.slice(0, 3).map((c) => c.mean), before = await seen(); await s.eval((g) => { void g.render.lose() }); const after = await seen(); assert.ok(before.every((v, i) => v > 20 && Math.abs(v - after[i]) < 2), `${before} before, ${after} after`); await s.close()
 })
 test('pictures packed on the card take a quarter of the room and look the same', async () => {
-  const out = []; for (const pack of [false, true]) { const s = await play(`${STILL}; g.sky({ time: 'afternoon' }); g.plane({ size: 30, mat: 'brick_old' }); void g.assets`, { ...SMALL, tool: { pack } }); await s.run(0.1); out.push({ ...await looks(s), at: await s.eval((g) => { const P = g.render.gpu.pictures, t = g.assets.texture('brick_old/color'), p = P.use(t).tex; return { format: p.format, bytes: P.bytes, side: p.width } }) }); assert.deepEqual([...await s.errors(true), ...s.complaints], []); await s.close() }
+  const code = `${STILL}; g.render.pipeline.post.auto = 0; g.sky({ time: 'noon', clouds: 0, wind: 0 }); g.plane({ size: 30, mat: 'brick_old' })`, out = []; for (const pack of [false, true]) { const s = await play(code, { ...SMALL, tool: { pack } }); await s.run(0.1); out.push({ ...await looks(s), at: await s.eval((g) => { const P = g.render.gpu.pictures, t = g.assets.texture('brick_old/color'), p = P.use(t).tex; return { format: p.format, bytes: P.bytes, side: p.width } }) }); assert.deepEqual([...await s.errors(true), ...s.complaints], []); await s.close() }
   const [a, b] = out; assert.match(b.at.format, /^(bc7|astc)/); assert.equal(a.at.format, 'rgba8unorm-srgb'); assert.ok(b.at.side >= a.at.side, 'at least as sharp'); assert.ok(apart(a, b) < 3, `apart ${apart(a, b)}`)
+  // Who plays does not wait for the packer: at first the textures lie there as they came, and are packed while the game runs.
+  const s = await play(code, { ...SMALL, live: true, tool: { pack: true } }); await s.page.waitForFunction(() => { const P = window.__geco?.g?.render?.gpu.pictures; return P && !P.loose.length && /^(bc7|astc)/.test(P.use(window.__geco.g.assets.texture('brick_old/color')).tex.format) }, null, { timeout: 60000 }); await s.page.waitForTimeout(300)
+  const c = await looks(s); assert.ok(apart(b, c) < 4, `apart ${apart(b, c)}`); assert.deepEqual([...await s.errors(true), ...s.complaints], []); await s.close()
 })
 test('geometries of every kind are drawn: whole numbers, shared buffers, parts, copies in one batch, points, lines, and corners that move', async () => {
   const s = await play(`${STILL}; g.sky.set({ time: 'noon' }, 0); const flat = (color: string) => new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }), quad = [-0.4, 0, 0, 0.4, 0, 0, 0.4, 0.8, 0, -0.4, 0.8, 0], ix = [0, 1, 2, 0, 2, 3], put = (o: THREE.Object3D, x: number, y: number) => { o.position.set(x, y, 0); g.scene.add(o); return o }
@@ -221,6 +227,13 @@ test('light brighter than white: displays that can show it get back what the fil
   for (const i of [0, 1, 2]) assert.ok(Math.abs(b.off[i] - a.at[i]) < 0.03, `switched off by the player: ${b.off[i]}, not ${a.at[i]}`)
 })
 
+test('on a card that has never seen a shader the first picture still has everybody in it, and no shader is forced through', async () => {
+  for (const name of ['dungeon', 'town']) { // each shader takes a fifth of a second: whoever is not asked for in time is missing when the curtain opens
+    const s = await openGame(await buildGame(findGame(path.join(ROOT, 'examples', name))), { sees: false, blind: true, live: true, tool: { quality: 'high', mute: true, slow: 200 } })
+    const r = await s.page.evaluate(() => { const { info } = window.__geco.g.render, all = window.__blind.asked; return { things: info.things, waits: info.waits, forced: all.filter((x) => x.forced && !/^halve/.test(x.name)).map((x) => x.name), asked: all.length } })
+    assert.ok(r.things > 10 && r.asked > 40, JSON.stringify(r)); assert.deepEqual([r.waits, r.forced], [0, []], name); assert.deepEqual((await s.problems()).filter((p) => p.level === 'error'), []); await s.close()
+  }
+})
 test('a scene that has ended is let go at once: nothing of it is held by the renderer, however often one starts again', async () => {
   const s = await play(`g.sky({ time: 'golden' }); g.plane({ size: 60, mat: 'grass_lawn' }); const all: any = g.state.all = [g.character('ranger_f', { pos: [0, 0], control: true }), g.creature('fox', { pos: [3, 2] }), g.vehicle('kart', { pos: [-4, 3] }), g.prop('barrel', { pos: [2, 5] }), g.box({ pos: [5, 1, 5], mat: 'brick_red' }), g.text3d ? g.text3d('Hello', { pos: [0, 3, 6] }) : g.ball({ pos: [0, 3, 6] })]
     g.fx('fire', [3, 0, 7]); g.hud.marker?.(all[1], {})`, { config: 'physics: true', page: { width: 320, height: 180 } })
@@ -228,5 +241,5 @@ test('a scene that has ended is let go at once: nothing of it is held by the ren
   const again = (n) => s.eval(async (g, n) => { for (let i = 0; i < n; i++) { await g.go('play', {}); for (let k = 0; k < 130; k++) { await window.__geco.tick(1); window.__geco.draw() } } }, n)
   await s.run(0.5); await s.eval((g) => { window.__old = g.state.all.flatMap((e) => { const l = [e]; e.object?.traverse?.((o) => { l.push(o); if (o.isSkinnedMesh) l.push(o.skeleton) }); return l }).map((x) => [x.constructor.name + ' ' + (x.name ?? ''), new WeakRef(x)]) })
   await again(1); await clean(); assert.deepEqual(await s.page.evaluate(() => [window.__old.length > 20, window.__old.filter(([, r]) => r.deref()).map(([n]) => n)]), [true, []], 'nobody holds them')
-  await again(1); const a = await clean(); await again(6); const b = await clean(); assert.ok(b - a < 2.5, `${a.toFixed(1)} MB, after six more rounds ${b.toFixed(1)}`); assert.deepEqual(await s.errors(), []); await s.close()
+  await again(8) /* until then the browser still learns to run the code faster, which takes memory as well */; const a = await clean(); await again(6); const b = await clean(); assert.ok(b - a < 1.5, `${a.toFixed(1)} MB, after six more rounds ${b.toFixed(1)}`); assert.deepEqual(await s.errors(), []); await s.close()
 })

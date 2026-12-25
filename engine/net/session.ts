@@ -105,16 +105,18 @@ export class Session {
   start(name: string, params: any) {
     const seats: Seat[] = []
     for (const m of this.room.here) if (!m.pad) for (let sub = 0; sub < m.seats && seats.length < this.h.rules.max; sub++) seats.push(this.seatFor(m, sub))
-    const seed = crypto.getRandomValues(new Uint32Array(1))[0]; this.fill(seats, seed); this.guests.clear(); this.orders = []; this.rate = 1; this.gather = 0; this.termFrom = this.step + 1; this.log = new Log(this.step + 1)
+    const seed = crypto.getRandomValues(new Uint32Array(1))[0]; this.fill(seats, seed, params); this.guests.clear(); this.orders = []; this.rate = 1; this.gather = 0; this.termFrom = this.step + 1; this.log = new Log(this.step + 1)
     const s: SceneStart = { name, params: plain(params, 'params') ?? {}, seed, at: this.step + 1, session: plain(this.g.session, 'g.session') ?? {}, save: saved(this.h.own), shared: this.sharedNow(), seats }
     for (const m of this.others) this.invite(m, s)
     this.begin(s)
   }
   private seatFor(m: Member, sub: number): Seat { return { peer: m.id, sub, name: sub ? `${m.name} ${sub + 1}` : m.name, bot: false, data: copy(m.data?.[sub]) } }
-  private fill(seats: Seat[], seed: number) {
-    if (this.h.rules.bots) for (let n = 1; seats.length < this.h.rules.max; n++) if (!seats.some((s) => s.name === `CPU ${n}`)) seats.push({ peer: '', sub: 0, name: `CPU ${n}`, bot: true, data: copy(this.room.facts.bots?.[n - 1]) })
+  /** Computer players take the empty places; in a challenge only as many as belong to it. */
+  private fill(seats: Seat[], seed: number, params?: any) {
+    const { bots, max } = this.h.rules, dare = this.dare(params), most = dare ? Math.min(max, seats.length + dare.bots) : bots ? max : 0; for (let n = 1; seats.length < most; n++) if (!seats.some((s) => s.name === `CPU ${n}`)) seats.push({ peer: '', sub: 0, name: `CPU ${n}`, bot: true, data: copy(this.room.facts.bots?.[n - 1]) })
     this.h.rules.outfit(seats, seed)
   }
+  private dare(params: any) { return this.g.challenges?.list.find((c) => c.id === params?.challenge) }
   private sharedNow() { return Object.fromEntries([...this.h.rules.shared].map(([k, x]) => [k, plain(x.get(), k)])) }
   /** Host: sends one member the scene, and which places are or will be theirs. What happened in it so far follows. */
   private invite(m: Member, s: SceneStart, places: number[] = []) { this.guests.set(m.id, new Guest(m.seats, s.at - 1, this.room.term)); this.room.send(m.id, new Writer().u8(SCENE).num(this.room.term).json(s).json(places).done(), true) }
@@ -143,9 +145,9 @@ export class Session {
       // The rules changed the scene, on the same step everywhere. Computer players keep their places, and those of people who left;
       // whoever waited gets one of these.
       this.room.busy()
-      let seats: Seat[] = this.seats.map((x, i) => ({ ...x, data: plain(Object.fromEntries(Object.entries(g.players[i]?.data ?? {}).filter(([k]) => k[0] !== '$' /* the engine's own, about things of the scene that ends */)), 'player.data') })); if (!this.h.rules.bots) seats = seats.filter((x) => !x.gone)
+      let seats: Seat[] = this.seats.map((x, i) => ({ ...x, data: plain(Object.fromEntries(Object.entries(g.players[i]?.data ?? {}).filter(([k]) => k[0] !== '$' /* the engine's own, about things of the scene that ends */)), 'player.data') })); if (this.dare(g.sceneParams)) seats = seats.filter((x) => !x.bot); else if (!this.h.rules.bots) seats = seats.filter((x) => !x.gone)
       for (const w of this.waiting) { const i = [(x: Seat) => x.bot && !x.peer, (x: Seat) => !!x.gone].map((f) => seats.findIndex(f)).find((k) => k >= 0); if (i !== undefined) seats[i] = { ...w, data: { ...seats[i].data, ...w.data } }; else if (seats.length < this.h.rules.max) seats.push(w) }
-      this.waiting = []; this.fill(seats, this.step); this.seats = seats; this.places = []
+      this.waiting = []; this.fill(seats, this.step, g.sceneParams); this.seats = seats; this.places = []
       this.scene = { name: g.sceneName, params: plain(g.sceneParams, 'params') ?? {}, seed: g.seed, at: this.step + 1, session: plain(g.session, 'g.session') ?? {}, save: saved(g.save), shared: this.sharedNow(), seats: copy(seats) }
       if (this.leads) this.hold(8000)
     }

@@ -141,12 +141,12 @@ export class Bot {
   }
 
   /**
-   * Drives a vehicle along its track, in a race or without one, as well as somebody of that skill: bot.drive({ skill: 0.4 }). To the finish, for some seconds, or until something is true.
+   * Goes a race to its end, whatever one races with, or drives a vehicle along its track without a race, as well as somebody of that skill: bot.drive({ skill: 0.4 }). To the finish, for some seconds, or until something is true.
    * Gives how the race went: the place, near (the share of it with somebody within 30 m), swaps, hits and more.
    */
   async drive(o: DrivingOptions = {}): Promise<RaceReport | undefined> {
     const odd = Object.keys(o).find((k) => !['skill', 'seconds', 'until'].includes(k)); if (odd) fail(`drive() has no option "${odd}": it takes skill (0 to 1), seconds and until (a scene, an event or a test).`, 'Example: drive({ skill: 0.4 }).')
-    const { g, player } = this, { skill, seconds, until } = o, race = g.race.now, v = this.hero as Entity & { track?: unknown; controls?: unknown }, start = g.sceneName; if (!v.controls || !v.track) fail(`drive(): ${v.label} is no vehicle on a track.`, 'Everywhere else goTo(place) goes there.')
+    const { g, player } = this, { skill, seconds, until } = o, race = g.race.now, v = this.hero as Entity & { track?: unknown; controls?: unknown }, start = g.sceneName; if (!race?.of(player) && (!v.controls || !v.track)) fail(`drive(): ${v.label} is in no race and on no track.`, 'Everywhere else goTo(place) goes there.')
     if (!race && seconds === undefined && until === undefined) fail('drive(): this game has no g.race, so nobody knows when it is over.', 'Say how long: drive({ seconds: 20 }).')
     const me = race?.of(player), pilot = g.race.drive(skill === undefined ? {} : { skill }, player), over = () => me?.done || g.over || g.sceneName !== start || (typeof until === 'function' ? until() : heard); let heard = false; if (typeof until === 'string') g.on(until, () => { heard = true })
     try { for (let t = 0; !over() && !(seconds !== undefined && t >= seconds - 1e-6); t += 0.1) { if (t > 600) fail(`drive(): not home after ten minutes: lap ${me?.lap} of ${race?.laps}, place ${me?.place}.`, 'Look at where it hangs: shot().'); await this.pass(0.1) } } finally { if (seconds === undefined || me?.done) pilot.rest() }
@@ -261,9 +261,12 @@ export class Bot {
       // What the game asks for comes before everything that only lies about, but not before whoever is near and means harm.
       const ask = this.asks(tried), errand = () => { goal = this.errand(ask!, use, rival, (n) => tries.set(ask!.key, tried(ask!.key) + n)) }; if (ask && wheel && tried(ask.key) < 4) { errand(); continue }
       const low = h.maxHp > 0 && h.hp < h.maxHp * 0.5, items = g.entities.filter((e) => e.alive && e.visible && (e.is('pickup') || e.is('key') || e.data.pickup || e.data.key)), quick = low && pick(items, 2, 9); if (quick) { to(quick, quick.label, quick, 8, { near: 0.15, thing: quick, fights: false, arrive: async () => { tries.set(quick, tried(quick) + 1) } }); continue }
-      const enemies = arms ? g.entities.filter(rival) : [] /* nothing to fight with: it goes about its errands */, foe = pick(enemies, 3, 12); if (foe) { const q: Goal = goal = { what: foe, foe, name: kind(foe), t: 0, most: 45 }; this.foe = foe; a.attack(foe, { timeout: 60 }).then(...ends(q)); continue }
+      // A challenge says itself what is wanted.
+      const dare = g.challenge?.state === 'run' ? g.challenge.o : undefined, wanted = dare?.of ? g.all(dare.of) as Entity[] : [], there = typeof dare?.to === 'string' ? g.nearest(h.pos, dare.to) as Entity | undefined : dare?.to
+      if (dare && there !== undefined && tried(dare) < 3) { to(dare, 'the goal', there, 90, { near: 0.5, fights: false, arrive: async () => { tries.set(dare, tried(dare) + 1) } }); continue }
+      const enemies = arms ? g.entities.filter(rival) : [] /* nothing to fight with: it goes about its errands */, foe = pick(enemies.filter((e) => wanted.includes(e)), 3) ?? pick(enemies, 3, 12); if (foe) { const q: Goal = goal = { what: foe, foe, name: kind(foe), t: 0, most: 45 }; this.foe = foe; a.attack(foe, { timeout: 60 }).then(...ends(q)); continue }
       if (ask && tried(ask.key) < 4) { errand(); continue }
-      const item = pick(items, 2, 16) ?? pick(items.filter((e) => e.is('key') || e.data.key), 3); if (item) { const hand = use.some((u) => u.e === item); to(item, item.label, item, 14, { near: hand ? 1.4 : 0.15, thing: item, arrive: async () => { if (hand) { await this.look(item); await this.pass(0.1); this.press('interact'); await this.pass(0.3) } tries.set(item, tried(item) + 1); news++ } }); continue }
+      const item = pick(wanted.filter((e) => !rival(e)), 3) ?? pick(items, 2, 16) ?? pick(items.filter((e) => e.is('key') || e.data.key), 3); if (item) { const hand = use.some((u) => u.e === item); to(item, item.label, item, 14, { near: hand ? 1.4 : 0.15, thing: item, arrive: async () => { if (hand) { await this.look(item); await this.pass(0.1); this.press('interact'); await this.pass(0.3) } tries.set(item, tried(item) + 1); news++ } }); continue }
       const ready = use.filter((u) => !u.done && u.e.alive && !u.$used && (!u.o.when || u.o.when(h)) && !u.o.needs?.(h) && !u.e.is('hideout') && !u.e.data.$inside), byE = new Map(ready.map((u) => [u.e, u])), thing = pick([...byE.keys()], 2); if (thing) {
         const u = byE.get(thing)!; to(thing, `${u.o.label ?? 'Use'} (${thing.label})`, thing, 30, { near: Math.min(1.5, (u.o.r ?? 2.2) * 0.7), arrive: async () => { await this.look(thing); await this.handle(u); u.$used = round + 1; news++; tries.set(thing, tried(thing) + 0.5) } }); continue
       }

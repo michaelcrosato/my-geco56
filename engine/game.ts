@@ -5,7 +5,7 @@ import { check, fail, guard, report, reports, setReportClock, suggest, warn, leg
 import { Rng, fxRng, toVec, type Place, type Tint } from './core/math'
 import { Assets } from './core/assets'
 import { makeSave } from './core/save'
-import { loading, type SceneChangeOptions } from './core/loading'
+import { loading, mark, type SceneChangeOptions } from './core/loading'
 import { giveBack } from './render/spent'
 import { openCard } from './gpu/card'
 import type { BodyOptions } from './physics/physics'
@@ -226,6 +226,7 @@ export class Game {
   /** @internal A change of scene that a menu, a pause or slow motion would hold up. */
   get _due() { const n = this.next; return !!n && (n.still || this.paused || performance.now() > n.due) && performance.now() > n.due - 250 }
   /** @internal */ get _leaving() { return !!this.next }
+  /** @internal For so many steps the world stands, and only the network, the controls and the challenge go on, which waits like that for its start. */ _still = 0
   /** @internal */ get _frozen() { return !!this.next?.still }
   /** @internal */ async _follow() { const n = this.next!; this.next = null; this.paused = false; await this._enter(n.name, n.params) }
   /** Starts the current scene again from the beginning. */
@@ -249,7 +250,7 @@ export class Game {
     this.inTick = false; if (!first) giveBack(this.scene)
     if (this.hidden) return // it went on by itself while nobody saw it: whoever began that shows what stands in the end
     if (this._ahead) { const run = this._ahead; this._ahead = undefined; this.hidden = true; await run().catch((e) => report(e, `scene "${name}"`)); this.hidden = false; if (this.next) return }
-    if (hold) return first ? undefined : this.emit('fade', 'in', 0.45)
+    mark('built'); if (hold) return first ? undefined : this.emit('fade', 'in', 0.45)
     this.save.$build = { ...typeof this.save.$build === 'object' ? this.save.$build : {}, [first ? '+' : buildKey(name, params)]: loading.built() }
     await this.render?.warm(first); if (first) return // the loading screen has its own way out
     this._frame(1 / 60, 1); await this._calm(); await loading.done(); this.emit('fade', 'in', 0.45)
@@ -257,7 +258,8 @@ export class Game {
   /** @internal The first pictures of a scene take longest: textures are on their way to the card, shaders run for the first time. They are drawn while the curtain still hides them, until three in a row took about the same, or for half a second. */
   async _calm() {
     let was = 0, good = 0, t = performance.now(); const end = t + 500, queue = this.render?.gpu?.device?.queue
-    while (good < 3 && t < end && !document.hidden) {
+    // What the browser has kept from the last visit is there in this time, too: all that may show in the next seconds.
+    while ((good < 3 || this.render?.gpu.pending(true).length) && t < end && !document.hidden) {
       this._frame(1e-3, 1); await new Promise((r) => { setTimeout(r, 150); void queue?.onSubmittedWorkDone().then(() => requestAnimationFrame(r), r) })
       const now = performance.now(), took = now - t; good = was && took < was * 1.3 + 3 ? good + 1 : 0; was = took; t = now
     }
@@ -291,6 +293,7 @@ export class Game {
   /** @internal one step of the game */
   async _tick() {
     if (this.next?.still) { await this._follow(); return } const dt = STEP
+    if (this._still > 0) { await this.stand(); return }
     this.inTick = true
     this.hook('tick', dt)
     this.clock.advance(dt)
@@ -310,6 +313,11 @@ export class Game {
     if (this.clock.woke) { this.clock.woke = false; for (let i = 0; i < 24; i++) await null }
     this.inTick = false
     if (this.next && this.clock.time >= this.next.at) await this._follow()
+  }
+  /** A step in which the world stands. */
+  private async stand() {
+    this._still--; this.inTick = true; for (const p of this.byOrder!) if (STANDING.has(p.name) && p.tick) guard(`${p.name} tick`, () => p.tick!(this, STEP))
+    for (const e of this.entities) e._keep(); this.inTick = false; if (this.next && (this.next.at -= STEP) <= this.clock.time) await this._follow()
   }
   /** @internal movement for entities without their own controller */
   _step(e: Entity, dt: number) { const x = e as any; if (x._route && !x._move) return; if (x._move) guard(`${e.label} move`, () => x._move(dt)); else if (!e.body || e.body.kind === 'kinematic') e.pos.addScaledVector(e.vel, dt) }
@@ -359,7 +367,7 @@ export class Game {
 /** What the command-line tools set before the page loads. */
 export interface ToolOptions { hold?: boolean; seed?: number | string; scene?: string; params?: any; quality?: string; mute?: boolean; device?: string; [k: string]: any }
 
-const realRandom = Math.random
+const realRandom = Math.random, STANDING = new Set(['net', 'challenge', 'input'])
 /** Under which name it is kept how long a scene took to build. */
 const buildKey = (name: string, params: any) => params?.level === undefined ? name : `${name} ${params.level}`
 const defaults: Plugin[] = []
@@ -392,10 +400,10 @@ async function start(g: Game) {
   for (const p of defaults) { g.plugins.push(over.get(p.name) ?? p); over.delete(p.name) }
   g.plugins.push(...over.values())
   if (g.tool.hold) await g.assets.all() // scripts begin with everything there; players need not wait for the sounds
-  const card = await openCard((name) => g.assets.bytes('data', name)); if (card.kind === 'webgpu') void g.assets.skip('data:wgsl')
+  const card = await openCard((name) => g.assets.bytes('data', name)); if (card.kind === 'webgpu') void g.assets.skip('data:wgsl'); mark('card')
   if (loading.lean && !g.tool.quality) { card.name = 'low'; if (g.save.$quality !== 'low') delete g.save.$quality } // better a plain picture than the same end again
-  await g.assets.load(); if (!g.tool.hold) await loading.open(g.save.$build?.['+'])
-  g.installing = true; for (const p of g.plugins) await p.install?.(g); g.installing = false
+  await g.assets.load(); mark('unpacked'); if (!g.tool.hold) await loading.open(g.save.$build?.['+'])
+  g.installing = true; for (const p of g.plugins) await p.install?.(g); g.installing = false; mark('installed')
   if (!g.tool.hold) loading.tell(g)
   await g.assets.painted(g.render?.gpu); g.assets.begin()
   /** Seconds that were played and not shown yet. */ let owed = 0
@@ -418,7 +426,7 @@ async function start(g: Game) {
   }
   const first = g.tool.scene ?? (g.builtin.title ? 'title' : 'play'), params = g.tool.params ?? {}
   await g._enter(first, g.tool.scene ? (g as any).ui?.shell?.chosen?.(first, params) ?? params : params)
-  g._frame(1 / 60, 1); if (!g.tool.hold) await g._calm(); loading.shaded(1); void loading.done()
+  g._frame(1 / 60, 1); if (!g.tool.hold) await g._calm(); mark('calm'); loading.shaded(1); void loading.done()
   api.ready = true
   g.root.dispatchEvent(new CustomEvent('geco-ready'))
   if (g.tool.hold) return

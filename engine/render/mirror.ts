@@ -1,6 +1,6 @@
 // The shore in the mirror of still water. Every pixel of the solid picture is thrown to where the water shows it, all of them at once, by the card itself: so a whole lake costs as much as
 // a puddle, and what comes out is a picture like any other: with smaller copies of itself, so that rough water blurs it instead of breaking it into sparks.
-// Needs WebGPU; without it each pixel of the water looks for itself, where the device can.
+// For devices of the middle; the best follow a ray for every pixel instead (mirrored() in gpu/parts.ts), which shows ripples better. Needs WebGPU: without it each pixel of the water looks for itself, where the device can.
 import { Vector3 } from 'three'
 import type { Sheet } from '../gpu/pictures'
 import { Work } from '../gpu/work'
