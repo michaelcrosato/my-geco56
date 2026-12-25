@@ -19,10 +19,10 @@ const PUSH = { sprint: 1, run: 1, walk: 0.5 }
 
 /** Along the wall with the left hand on it, under the beams, up the hill, down the chute and off its lip, and home along the fence with the right hand on it. */
 export const LAP: readonly Leg[] = [
-  { to: [11, -14.9], near: 2.4 }, { to: [29, -14.9], near: 2 }, { to: [34.4, -11.5] },
+  { to: [12, -14.5] }, { to: [15.6, -15.16], near: 0.6 }, { to: [25.5, -15.16], near: 0.6 }, { to: [29.6, -14.5] }, { to: [34.4, -11.5] },
   { to: [35, -3], press: [{ key: 'crouch', at: [35, -8], before: 2.9, hold: 0.6 }] }, { to: [35, 19], near: 2.6 }, { to: [14, 21.2], near: 2.4 }, { to: [-13, 24.4], near: 1.4 },
   { to: [-24.5, 24.4], push: 'run' }, { to: [-28.6, 22.6], near: 1.2 }, { to: [-29, 14], near: 1 }, { to: [-29, 6.4], near: 1, press: [{ key: 'jump', at: [-29, 6.4], before: 1.5, hold: 0.3 }] }, { to: [-29, -10], near: 2 },
-  { to: [-23.5, -13], near: 2 }, { to: [-8.4, -12.9], near: 1.6 }, { to: [0, -9], near: 1 },
+  { to: [-23.5, -12.8] }, { to: [-8.4, -12.8] }, { to: [0, -9], near: 1 },
 ]
 /** On the lawn, for the title: she walks, runs and throws herself about, round and round. */
 export const LAWN: readonly Leg[] = [

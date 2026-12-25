@@ -14,15 +14,16 @@ const open = async (o = {}) => {
   const s = await play(main, { files, ...o }); await s.eval(() => {
     window.hud = () => [...window.__geco.g.root.querySelectorAll('.h-it')].map((e) => e.textContent).join(' | ')
     window.watch = async (script, limit = 40) => {
-      const { g } = window.__geco, out = { moves: [], on: [], top: -9, fast: 0, still: 0, way: 0, bells: 0 }, off = g.on('bell', () => { out.bells++ }), t0 = g.clock.tick; let over = false, rest = 0, was; script.then(() => { over = true })
+      const { g } = window.__geco, out = { moves: [], on: [], path: [], top: -9, fast: 0, still: 0, way: 0, bells: 0 }, off = g.on('bell', () => { out.bells++ }), t0 = g.clock.tick; let over = false, rest = 0, was; script.then(() => { over = true })
       while (!over && g.clock.tick - t0 < limit * 60) {
         await window.__geco.tick(1); const h = g.player.entity, v = Math.hypot(h.vel.x, h.vel.z), name = h.motion?.name ?? h.doing, on = h.mover?.ground?.name; if (out.moves.at(-1) !== name) out.moves.push(name); if (on && !out.on.includes(on)) out.on.push(on)
-        out.top = Math.max(out.top, h.pos.y); out.fast = Math.max(out.fast, v); rest = v < 1 && g.clock.tick - t0 > 20 ? rest + 1 / 60 : 0; out.still = Math.max(out.still, rest); if (was) out.way += Math.hypot(h.pos.x - was.x, h.pos.z - was.z); was = h.pos.clone(); out.end = h.pos.toArray()
+        out.top = Math.max(out.top, h.pos.y); out.fast = Math.max(out.fast, v); rest = v < 1 && g.clock.tick - t0 > 20 ? rest + 1 / 60 : 0; out.still = Math.max(out.still, rest); if (was) out.way += Math.hypot(h.pos.x - was.x, h.pos.z - was.z); was = h.pos.clone(); out.end = h.pos.toArray(); out.path.push(out.end)
       }
       off(); return { ...out, over, seconds: (g.clock.tick - t0) / 60 }
     }
   }); return s
 }
+const told = ({ path: _, ...r }) => JSON.stringify(r)
 const fine = async (s) => { assert.deepEqual(await s.errors(true), []); await s.close() }
 
 test('nothing overlaps, every station stands in its place, its address leads to it, and its card names only moves and buttons there are', async () => {
@@ -48,10 +49,10 @@ test('presses in words mean the same here as in the tests of the engine', async 
 
 test('every station does what it shows', async () => {
   const s = await open(), see = (id) => s.eval((g, id) => window.watch(g.state.yard.show(id)), id), did = (r, ...names) => { for (const n of names) assert.ok(r.moves.includes(n), `no ${n} in ${r.moves}`); assert.ok(r.over) }
-  const all = await s.eval((g) => g.state.T.ALL.map((x) => x.id)), r = {}; for (const id of all) { r[id] = await see(id); assert.ok(r[id].over && r[id].way > 5, `${id}: ${JSON.stringify(r[id])}`) }
-  did(r.ring, 'jump', 'roll'); assert.ok(r.ring.fast > 8.1); assert.ok(r.trail.way > 14 && r.trail.moves.join() === 'go' && r.trail.still < 0.6 && r.trail.end[2] < -14.4, JSON.stringify(r.trail))
+  const all = await s.eval((g) => g.state.T.ALL.map((x) => x.id)), r = {}; for (const id of all) { r[id] = await see(id); assert.ok(r[id].over && r[id].way > 5, `${id}: ${told(r[id])}`) }
+  did(r.ring, 'jump', 'roll'); assert.ok(r.ring.fast > 8.1); assert.ok(r.trail.way > 14 && r.trail.moves.join() === 'go' && r.trail.still < 0.6 && r.trail.end[2] < -14.4, told(r.trail))
   assert.ok(r.drops.top > 2.69 && r.drops.top < 3.1); did(r.beams, 'slide'); assert.ok(r.beams.end[2] > -5, 'under all three beams'); assert.ok(r.stairs.top > 1.3 && r.stairs.moves.join() === 'go' && r.slopes.top > 1.3 && r.slopes.moves.join() === 'go')
-  assert.ok(r.hill.top > 4 && r.hill.end[1] < 0.3 && r.hill.end[2] < 8, JSON.stringify(r.hill)); assert.equal(r.lip.bells, 1, 'the bell'); assert.ok(r.raft.on.includes('raft') && r.raft.end[2] < -31.2, JSON.stringify(r.raft))
+  assert.ok(r.hill.top > 4 && r.hill.end[1] < 0.3 && r.hill.end[2] < 8, told(r.hill)); assert.equal(r.lip.bells, 1, 'the bell'); assert.ok(r.raft.on.includes('raft') && r.raft.end[2] < -31.2, told(r.raft))
   // The bell is for those who jump off the lip: walking past it is not enough.
   const past = await s.eval(async (g) => { const { drive, keys } = g.state.T, h = g.player.entity; h.pos.set(-29, 0, 2); h._snap(); return window.watch(drive(g, keys('back+run 1, jump 0.3, until land, stop 0.2'))) }); assert.equal(past.bells, 0)
   // While he looks at the target he keeps his face to it, and the camera does so too; a second press ends it.
@@ -74,8 +75,10 @@ test('the heights of sizes.ts are true for the body the yard is built for', asyn
 
 test('the lap: once round without a stop, and back, and every body can run it', async () => {
   const s = await open(), lap = (back) => s.eval((g, back) => window.watch(g.state.yard.lap(back), 45), back), there = await lap(false), back = await lap(true)
-  for (const [r, how] of [[there, 'there'], [back, 'back']]) { assert.ok(r.over && r.seconds <= 30, `${how}: ${r.seconds} s`); assert.ok(r.still <= 0.25, `${how}: still for ${r.still} s`); assert.ok(r.way > 160 && r.top > 4 && r.moves.includes('slide'), JSON.stringify(r)) } assert.equal(there.bells, 1, 'the bell over the lip')
-  for (const [i, name] of (await s.eval((g) => g.state.T.BODIES.map(([n]) => n))).entries()) { if (!i) continue; await s.eval(async (g) => { g.player.input.set({ press: ['body'] }); await window.__geco.tick(5) }); assert.equal(await s.eval((g) => g.state.body), i); const r = await lap(false); assert.ok(r.over && r.still < 0.4, `${name}: ${JSON.stringify(r)}`) }
+  for (const [r, how] of [[there, 'there'], [back, 'back']]) { assert.ok(r.over && r.seconds <= 30, `${how}: ${r.seconds} s`); assert.ok(r.still <= 0.25, `${how}: still for ${r.still} s`); assert.ok(r.way > 160 && r.top > 4 && r.moves.includes('slide'), told(r)) } assert.equal(there.bells, 1, 'the bell over the lip')
+  // Near enough for a hand on the long wall on the way out, and on the fence on the way home.
+  const beside = (r, x0, x1, gap) => { const l = r.path.filter(([x, , z]) => x > x0 && x < x1 && z < -11).map(([, , z]) => gap(z)); return l.filter((d) => d > 0.34 && d < 0.62).length / l.length }; for (const r of [there, back]) { const wall = beside(r, 15, 26, (z) => z + 15.64), fence = beside(r, -21, -10, (z) => -12.28 - z); assert.ok(wall > 0.8 && fence > 0.9, `a hand reaches the wall for ${wall}, the fence for ${fence} of the way`) }
+  for (const [i, name] of (await s.eval((g) => g.state.T.BODIES.map(([n]) => n))).entries()) { if (!i) continue; await s.eval(async (g) => { g.player.input.set({ press: ['body'] }); await window.__geco.tick(5) }); assert.equal(await s.eval((g) => g.state.body), i); const r = await lap(false); assert.ok(r.over && r.still < 0.4, `${name}: ${told(r)}`) }
   await fine(s)
 })
 
@@ -98,7 +101,7 @@ test('the same lap with a controller and with two thumbs', async () => {
         }
         await window.__geco.tick(1); if (n % 6 === 0) window.__geco.draw(); rest = Math.hypot(h.vel.x, h.vel.z) < 1 && n > 20 ? rest + 1 / 60 : 0; out.still = Math.max(out.still, rest); out.top = Math.max(out.top, h.pos.y); out.slid ||= h.motion.name === 'slide'
       } off(); return { ...out, seconds: n / 60, device: g.player.device, end: h.pos.toArray() }
-    }, by); assert.ok(r.over && r.seconds < 32 && r.still <= 0.25 && r.top > 4 && r.slid && r.bells === 1, `${by}: ${JSON.stringify(r)}`); assert.equal(r.device, by === 'pad' ? 'gamepad' : 'touch'); await fine(s)
+    }, by); assert.ok(r.over && r.seconds < 32 && r.still <= 0.25 && r.top > 4 && r.slid && r.bells === 1, `${by}: ${told(r)}`); assert.equal(r.device, by === 'pad' ? 'gamepad' : 'touch'); await fine(s)
   }
 })
 

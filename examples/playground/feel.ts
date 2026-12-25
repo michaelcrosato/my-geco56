@@ -31,7 +31,7 @@ export function feel(g: Game) {
   const kept: Record<string, number> = { ...g.save[KEY] }, tell = () => { out.textContent = code() || 'Nothing is changed. What you change stands here as code.' }
   sheet.body.style.display = 'block'; let last = ''
   for (const n of all) {
-    const row = document.createElement('div'), top = n.first ? Math.abs(n.first) * 3 : 1, unit = 10 ** Math.floor(Math.log10(Math.abs(n.first) || 0.1) - 1) * (Math.abs(n.first) >= 1 ? 5 : 2), head = `${n.table}.${n.key}`; row.className = 'ui-row'; row.dataset.f = ''; row.tabIndex = -1
+    const row = document.createElement('div'), top = n.first ? Math.abs(n.first) * 3 : 1, unit = 10 ** Math.floor(Math.log10(Math.abs(n.first) || 0.1) - 1) * (Math.abs(n.first) >= 1 ? 5 : 2), head = `${n.table}.${n.key}`; row.className = 'ui-row'; row.dataset.f = ''; row.tabIndex = -1; row.style.paddingBlock = '.45em'
     row.innerHTML = `<b>${last === head ? '' : n.words}<small>${head}${n.at && ` ${n.at}`}</small></b><span style="position:relative;flex:0 0 38%;height:1.5em;border-radius:9em;background:currentColor;opacity:.25"></span><i style="position:absolute;right:calc(12*var(--g-u,1px) + 4.2em);height:.9em;border-radius:9em;background:var(--g-accent-dark,#d90);pointer-events:none"></i><output style="flex:0 0 3.4em;text-align:right;font-variant-numeric:tabular-nums"></output>`; last = head
     const bar = row.children[1] as HTMLElement, fill = row.children[2] as HTMLElement, value = row.children[3] as HTMLElement
     const draw = () => { const v = n.get(), b = bar.getBoundingClientRect(), r = row.getBoundingClientRect(); value.textContent = String(v); value.style.fontWeight = v === n.first ? '500' : '800'; fill.style.right = 'auto'; fill.style.left = `${b.left - r.left + 4}px`; fill.style.width = `${Math.max(0.03, Math.min(1, v / top)) * (b.width - 8)}px` }
@@ -39,6 +39,6 @@ export function feel(g: Game) {
     const drag = (e: PointerEvent) => { const b = bar.getBoundingClientRect(); put((e.clientX - b.left) / b.width * top) }; bar.addEventListener('pointerdown', (e) => { bar.setPointerCapture(e.pointerId); drag(e) }); bar.addEventListener('pointermove', (e) => { if (e.buttons) drag(e) }); bar.addEventListener('click', (e) => e.stopPropagation())
     Object.assign(row, { _adjust: (dx: number) => { if (!dx) return false; put(n.get() + dx * unit); return true } }); row.addEventListener('pick', () => { put(n.first) }); sheet.body.append(row); draw()
   }
-  tell(); const copy = document.createElement('button'); copy.className = 'ui-btn main'; copy.dataset.f = ''; copy.textContent = 'Copy as code'; copy.addEventListener('pick', () => { void navigator.clipboard?.writeText(code()); console.info(code()) }); sheet.body.prepend(out, copy)
+  tell(); const copy = document.createElement('button'); copy.className = 'ui-btn main'; copy.style.margin = '.7em 0'; copy.dataset.f = ''; copy.textContent = 'Copy as code'; copy.addEventListener('pick', () => { void navigator.clipboard?.writeText(code()); console.info(code()) }); sheet.body.prepend(out, copy)
   g.ui.nav.focus(sheet.body.querySelector<HTMLElement>('.ui-row')!, true)
 }

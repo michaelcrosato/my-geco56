@@ -17,9 +17,10 @@ type Tool = keyof typeof TOOLS
 const SPEEDS = [1, 0.5, 0.25, 0.1], names = Object.keys(TOOLS) as Tool[]
 
 export function tools(g: Game, place: Place) {
-  const spots = place.stations.map((s) => place.start(s.id)); let speed = 1, still = false, steps = 0, pressed = '', since = 0, mark = place.start(), show: ReturnType<typeof skeleton> | undefined
+  const spots = place.stations.map((s) => place.start(s.id)); let speed = 1, health = 1, still = false, steps = 0, pressed = '', since = 0, mark = place.start(), show: ReturnType<typeof skeleton> | undefined
   const me = () => g.player.entity as Body, skills = () => (me() as unknown as { skills: Record<string, unknown> }).skills, sets: Record<string, boolean> = {}, pace = (v: number) => { speed = g.speed = v; if (still) { still = false; g.pace = undefined } }, bones = (on: boolean) => { if (on === !!show) return; show?.remove(); show = on ? skeleton(g, place) : undefined }
-  const change = (i: number) => { const old = me(), { pos, yaw } = old, cam = g.player.camera, look = cam.yaw; g.state.body = i; old.remove(); another(g, { pos: [pos.x, pos.y, pos.z], rot: yaw, control: true, skills: true }); Object.assign(skills(), sets); cam.yaw = look; cam.cut(); if (show) { bones(false); bones(true) } }
+  const wound = (v: number) => { health = v; if (v < 1 || me().maxHp) { me().maxHp = 100; me().hp = 100 * v } }
+  const change = (i: number) => { const old = me(), { pos, yaw } = old, cam = g.player.camera, look = cam.yaw; g.state.body = i; old.remove(); another(g, { pos: [pos.x, pos.y, pos.z], rot: yaw, control: true, skills: true }); Object.assign(skills(), sets); wound(health); cam.yaw = look; cam.cut(); if (show) { bones(false); bones(true) } }
   recall(g.save.feel); g.onEnd(() => { g.pace = undefined })
 
   // One step: the first press stops the world, each further press lets it go on for a sixtieth of a second, held for eight a second.
@@ -44,7 +45,7 @@ export function tools(g: Game, place: Place) {
 
   // The same in the settings. They stay open for the whole visit, so they ask for whoever plays now.
   const rows = g.ui.shell.more; rows.length = 0; if (g.demo) return; const yes: [boolean, string][] = [[true, 'On'], [false, 'Off']]
-  rows.push({ icon: 'user', label: 'Body', pick: { list: BODIES.map(([name], i) => [i, name]), get: () => g.state.body ?? 0, set: change } }, { icon: 'turtle', label: 'Speed', pick: { list: SPEEDS.map((s) => [s, s === 1 ? 'Normal' : `× ${s}`]), get: () => speed, set: pace } }, { icon: 'skeleton', label: 'Skeleton', text: 'Bones, holds, and why a move does not start', pick: { list: yes, get: () => !!show, set: bones } },
-    ...(Object.keys(WORDS) as Word[]).filter((w) => w in skills()).map((w) => ({ icon: 'person_simple_run', label: `Moves: ${w}`, text: WORDS[w], pick: { list: yes, get: () => !!skills()[w], set: (v: boolean) => { skills()[w] = sets[w] = v } } })),
-    { icon: 'steps', label: 'Step by step', text: 'The world waits, each press is a sixtieth of a second', go: () => { g.resume(); freeze() } }, { icon: 'restart', label: 'Start again here', go: () => { place.begin(mark); g.resume() } }, { icon: 'sliders', label: 'Feel', text: 'The numbers of walking, turning and jumping', go: () => feel(g) })
+  rows.push({ icon: 'user', label: 'Body', pick: { list: BODIES.map(([name], i) => [i, name]), get: () => g.state.body ?? 0, set: change } }, { icon: 'turtle', label: 'Speed', pick: { list: SPEEDS.map((s) => [s, s === 1 ? 'Normal' : `× ${s}`]), get: () => speed, set: pace } }, { icon: 'heart', label: 'Health', pick: { list: [[1, 'Full'], [0.4, 'Hurt'], [0.12, 'Hardly alive']], get: () => health, set: wound } }, { icon: 'skeleton', label: 'Skeleton', text: 'Bones, holds, reasons', pick: { list: yes, get: () => !!show, set: bones } },
+    ...(Object.keys(WORDS) as Word[]).filter((w) => skills()[w]).map((w) => ({ icon: 'person_simple_run', label: `Moves: ${w}`, pick: { list: yes, get: () => !!skills()[w], set: (v: boolean) => { skills()[w] = sets[w] = v } } })),
+    { icon: 'steps', label: 'Step by step', text: 'Each press is 1/60 s', go: () => { g.resume(); freeze() } }, { icon: 'restart', label: 'Start again here', go: () => { place.begin(mark); g.resume() } }, { icon: 'sliders', label: 'Feel', text: 'All its numbers, as sliders', go: () => feel(g) })
 }
