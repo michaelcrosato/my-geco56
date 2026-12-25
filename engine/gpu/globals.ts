@@ -15,7 +15,7 @@ export const GLOBALS = {
   /** Thin air is bluer and darker than thick air: what the first metres of haze are multiplied by. */ gFogNear: v3(0.5, 0.74, 1),
   /** Most the air may cover, distance where it closes, density of the low mist, how fast that thins out with height */ gFogMix: v4(1, 1150, 0, 0.25),
   /** direction x, z, strength, gust speed */ gWind: v4(0.8, 0.6, 1, 1),
-  /** Up to four moving things that bend grass: x, y, z, radius. */ gPush: { value: [new Vector4(), new Vector4(), new Vector4(), new Vector4()] },
+  /** Up to four moving things that bend grass: x, y, z, radius. */ gPush: { value: [new Vector4(0, 0, 0, 0), new Vector4(0, 0, 0, 0), new Vector4(0, 0, 0, 0), new Vector4(0, 0, 0, 0)] },
   /** snow cover, wetness, cloud shadow strength, cloud scale */ gCover: v4(0, 0, 0, 0.004), gCloudShift: { value: new Vector2() },
   /** The square of the world that the roof map shows: middle x and z, one over its width, height of its zero. */ gRoofBox: v4(),
   /** Is there a roof map (0 or 1), and how much a roof darkens. */ gShade: { value: new Vector2(0, 0.7) },
@@ -24,7 +24,7 @@ export const GLOBALS = {
   gRim: v3(1, 1, 1),
   /** Sun shadows: samples per pixel, how fast they soften with distance from what casts them, widest edge in metres, size of the scene (1 for people, 0.2 for a table) */ gSoft: v4(12, 0.045, 0.7, 1),
   /** People and creatures between the eye and the hero of this view open there: the middle of the hero, and how wide a gap (0: none). */ gGap: v4(),
-  /** Fighters who must stay in sight: middle and size (0: nobody). Effects between them and the eye thin out. */ gClear: { value: Array.from({ length: 8 }, () => new Vector4()) },
+  /** Fighters who must stay in sight: middle and size (0: nobody). Effects between them and the eye thin out. */ gClear: { value: Array.from({ length: 8 }, () => new Vector4(0, 0, 0, 0)) },
   /** How bright a thing must be to look white: 1 by day, less at night. */ gWhite: { value: 1 },
   /** Light from the sky and from the ground, where no picture of the surroundings gives it. */ gHemiSky: v3(), gHemiGround: v3(),
   /** How strongly the surroundings light things, and the last step of their blur. */ gEnv: v4(1, 5),
@@ -38,8 +38,8 @@ export const eyeValues = () => ({
   /** From the world to the screen, with the depth turned round: 1 near, 0 far. */ viewProj: { value: new Matrix4() }, /** From the world to the eye. */ view: { value: new Matrix4() }, proj: { value: new Matrix4() }, /** From the eye to the world. */ toWorld: { value: new Matrix4() }, /** From the screen to the eye. */ unproj: { value: new Matrix4() },
   /** The world as the maps of the sun's shadow see it, and where each ends: -, end, where it begins to give way to the next. */ sunMat: { value: Array.from({ length: 4 }, () => new Matrix4()) }, sunCas: { value: Array.from({ length: 4 }, () => new Vector4(0, -1)) }, /** How many maps there are, where shadows end altogether and where they begin to fade. */ sunParts: { value: new Vector4(0, -1) }, lampMat: { value: Array.from({ length: 4 }, () => new Matrix4()) },
   eye: { value: new Vector3() }, /** 1 for a lens, 0 for a view without perspective. */ persp: { value: 1 }, look: { value: new Vector3(0, 0, -1) }, sunShade: { value: 1 },
-  /** Turns depth into metres: see metres(). */ lens: { value: new Vector4() }, nearFar: { value: new Vector2(0.1, 1000) }, /** Pixels of the picture, and one over them. */ size: { value: new Vector2(1, 1) }, texel: { value: new Vector2(1, 1) },
-  /** How many lamps there are, are they sorted into cells, where this eye's cells begin. */ lamps: { value: new Vector4() }, /** Cells per pixel, and how depth becomes a layer. */ lampCells: { value: new Vector4() }, /** Counts pictures. */ frame: { value: 0 }, /** viewProj as it was in the last picture of this view, and 1 where that is of no use: the first one, after a cut, in another size. */ before: { value: new Matrix4() }, fresh: { value: 1 }, /** 1 while shadows are drawn. */ casting: { value: 0 },
+  /** Turns depth into metres: see metres(). */ lens: { value: new Vector4(0, 0, 0, 0) }, nearFar: { value: new Vector2(0.1, 1000) }, /** Pixels of the picture, and one over them. */ size: { value: new Vector2(1, 1) }, texel: { value: new Vector2(1, 1) },
+  /** How many lamps there are, are they sorted into cells, where this eye's cells begin. */ lamps: { value: new Vector4(0, 0, 0, 0) }, /** Cells per pixel, and how depth becomes a layer. */ lampCells: { value: new Vector4(0, 0, 0, 0) }, /** Counts pictures. */ frame: { value: 0 }, /** viewProj as it was in the last picture of this view, and 1 where that is of no use: the first one, after a cut, in another size. */ before: { value: new Matrix4() }, fresh: { value: 1 }, /** 1 while shadows are drawn. */ casting: { value: 0 },
 })
 export type EyeValues = ReturnType<typeof eyeValues>
 
