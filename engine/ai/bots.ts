@@ -163,7 +163,7 @@ export class Autopilot {
   private tap(a: string) { this.player.input.set({ press: [a] }) }
   /** Cars and boats: steers with the wheel. */
   private driving(e: any, to: Place): boolean {
-    if (typeof e.drive !== 'function') return false; if (e.flies && !(e.kind === 'plane' && e.grounded)) { e._buttons(to instanceof Entity ? to : toVec(to, _v, () => e.pos.y), false, this.skill, 1 / 60); return true } const p = toVec(to, _v), i = this.player.input, a = Math.atan2(p.x - e.pos.x, p.z - e.pos.z) - e.yaw, off = Math.atan2(Math.sin(a), Math.cos(a)), d = e.dist(p), back = Math.abs(off) > 2 && d < 14
+    if (typeof e.drive !== 'function') return false; if (e._press) { const at = toVec(to, new Vector3(), () => e.pos.y), d = e.dist(at, !!e.flies), v = Math.hypot(e.vel.x, e.vel.z); this.player.input.set(e._press(at, d < 12 && v > Math.max(4, d) ? 0 : 1)); return true } if (e.flies && !(e.kind === 'plane' && e.grounded)) { e._buttons(to instanceof Entity ? to : toVec(to, _v, () => e.pos.y), false, this.skill, 1 / 60); return true } const p = toVec(to, _v), i = this.player.input, a = Math.atan2(p.x - e.pos.x, p.z - e.pos.z) - e.yaw, off = Math.atan2(Math.sin(a), Math.cos(a)), d = e.dist(p), back = Math.abs(off) > 2 && d < 14
     const steer = clamp(-off * 2, -1, 1), slow = d < 12 && Math.hypot(e.vel.x, e.vel.z) > Math.max(5, d)
     const go = back ? this.first('brake') : slow ? undefined : this.first('gas'); i.set({ move: [back ? -steer : steer, back ? -1 : slow ? 0 : 1], hold: go ? [go] : [] }); return true
   }

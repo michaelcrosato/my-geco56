@@ -11,7 +11,9 @@ import { Sculpture } from '../render/sculpt'
 import { KINDS } from '../char/creature-kinds'
 import type { CameraMode, CameraOptions } from '../render/camera'
 import type { Engine, EngineKind } from '../audio/engines'
+import type { TrackNear } from '../world/track'
 import { figure, lives, type Figure } from './figure'
+import { SURFACES, type Vehicle } from './vehicle'
 
 /** What a frame function sees: the actor itself, or its ghost with what was written down. */
 export interface Shown {
@@ -57,6 +59,8 @@ export interface ActorOptions extends EntityOptions {
   pose?: string
   /** Hums like this kind of motor, by its speed. */
   sound?: EngineKind
+  /** Tracks, dust, snow or a wake behind it, by what it goes over, as vehicles have them. Default true for what me.settle() keeps on the ground. */
+  tracks?: boolean
 }
 /** What lies under an actor. */
 export interface Under {
@@ -77,7 +81,7 @@ const nobody = () => ({ index: -1, name: '', local: false, bot: true, device: 'b
 export class Actor extends Entity {
   /** What is seen of it. Move or turn it inside the actor as you like. */ readonly model: Object3D
   /** Its own numbers. Recordings, ghosts and replays keep them. */ readonly n: Record<string, number>
-  /** What the camera, sounds and computer drivers go by: its top speed, and how fast it turns. */ readonly tune: { speed: number; turn: number; accel: number; brake: number; circle: number; drift: number; nitro: number }
+  /** What the camera, sounds and computer drivers go by: its top speed, and how fast it turns. */ readonly tune: { speed: number; turn: number; accel: number; brake: number; circle: number; drift: number; nitro: number; boost: number; charge: number }
   /** Who steers it. */ player?: Player
   /** Set false to stop the player's buttons from reaching it. */ steers = true
   /** Turned by left and right, as cars are, or going where the stick points. */ readonly wheel: boolean
@@ -90,12 +94,16 @@ export class Actor extends Entity {
   /** Who sits on it. */ rider?: Entity
   /** Half its size, in metres. */ readonly half = new Vector3(0.5, 0.5, 0.5)
   /** The creature it is, if it was made of one: it walks as fast as it is moved, and play('wave') works. */ readonly who?: Entity
-  /** @internal what computer drivers ask for */ readonly controls = { gas: 0, brake: 0, steer: 0, drift: false, boost: false, pitch: 0, lift: 0 }
+  /** Where it is on the way of a race. */ readonly near: TrackNear = { t: 0, side: 0, dist: 0, i: 0, cut: -1 }
+  /** @internal words of a vehicle that a race knows it by */ readonly kind = 'actor'; readonly look: { color?: string } = {}; _hint = -1; through = 0; readonly charge = 0; readonly _rev = 0; readonly _accF = 0
+  /** @internal where its two tracks run */ readonly rig: { wheels: { x: number; z: number; r: number; drop: number }[]; exhausts: Vector3[]; head?: undefined } = { wheels: [], exhausts: [] }
+  /** What it goes over: 'water', 'snow', 'grass', 'road' …, as me.settle() or me.under() found it last. */ surface = 'road'
+  /** @internal what computer drivers ask for, or a person presses */ readonly controls = { gas: 0, brake: 0, steer: 0, drift: false, boost: false, pitch: 0, lift: 0 }
   /** @internal */ readonly drifting = 0; readonly level = 0; readonly nitro = 0; steer = 0; _show?: ActorOptions['frame']
   private rules?: ActorOptions['step']; private hands: Input; private rest: Input; private eased?: Input; private auto: boolean | 'touch'; private asked: ActorOptions
   private h = 0; private p = 0; private l = 0; private made = new Quaternion(); private body3 = new Object3D(); private mid = new Vector3()
   private own = new Vector3(); private sent = new Vector3(); private was = new Vector3(); private hand = [false, false, false]; private hit?: Entity; private calm = 0; private put = false
-  private power = 0; private spun = 1; private stuck = 0; private inside = 0; private yawWas = 0; private learns: boolean; private learnsTurn: boolean; private motor?: Engine; private seat = new Object3D(); private lost = false
+  private power = 0; private spun = 1; private stuck = 0; private inside = 0; private yawWas = 0; private learns: boolean; private learnsTurn: boolean; private motor?: Engine; private seat = new Object3D(); private lost = false; private floor = NaN; private flown = 0; private trace?: Vehicle
 
   constructor(g: Game, of: Figure, o: ActorOptions) {
     const { rot, ...rest } = o; super(g, standing(rest), new Object3D()); this.asked = o; this.rules = o.step; this._show = o.frame; this.n = { ...o.numbers }; for (const k in this.n) if (!Number.isFinite(this.n[k])) fail(`g.actor: numbers.${k} is ${this.n[k]}.`, 'Give each its value at the start: numbers: { charge: 0 }. Words and lists belong in data.')
@@ -110,10 +118,10 @@ export class Actor extends Entity {
     this.model = seen; if (!this.who) { this.body3.add(seen); seen.traverse((x: any) => { if (x.isMesh) { x.castShadow = !x.material?.transparent; x.receiveShadow = true } }) } this._ob.add(this.body3)
     const w = this.who as any; if (w) this.half.set(w.radius ?? 0.4, (w.height ?? 1) / 2, w.radius ?? 0.4), this.mid.set(0, this.half.y, 0); else { _box.setFromObject(seen); if (!_box.isEmpty()) { _box.getSize(this.half).multiplyScalar(0.5); _box.getCenter(this.mid) } } this.half.multiply(this.scale); this.mid.multiply(this.scale)
     this.floats = o.floats ?? (!o.flies && this.deep(this.pos.x, this.pos.z) > 0.4)
-    this.learns = o.speed === undefined; this.learnsTurn = o.turn === undefined; if (o.speed !== undefined && !(o.speed > 0)) fail(`g.actor: speed is ${o.speed}.`, 'Its top speed in metres per second, such as 25.'); const speed = o.speed ?? 12; this.tune = { speed, turn: o.turn ?? 1.4, accel: 2.5, brake: speed * 0.8, circle: 0, drift: 0, nitro: 0 }
+    this.learns = o.speed === undefined; this.learnsTurn = o.turn === undefined; if (o.speed !== undefined && !(o.speed > 0)) fail(`g.actor: speed is ${o.speed}.`, 'Its top speed in metres per second, such as 25.'); const speed = o.speed ?? 12; this.tune = { speed, turn: o.turn ?? 1.4, accel: 2.5, brake: speed * 0.8, circle: 0, drift: 0, nitro: 0, boost: 0.35, charge: 0 }
     if (rot !== undefined) { this.setRot(rot); this._turned = true } this.turned(); this.yawWas = this.yaw; if (o.solid !== false && g.config.physics !== false) this.harden(o); this._snap()
     this.on('impact', (i: { other?: Entity }) => { this.hit = i.other }); actorsOf(g).push(this); this.input = this.rest
-    if (o.rider !== undefined) { const r = figure(g, o.rider, 'g.actor rider', { pos: [this.pos.x, this.pos.y, this.pos.z] }); this.enter(r, false) }
+    if (o.rider !== undefined) { const r = figure(g, o.rider, 'g.actor rider', { pos: [this.pos.x, this.pos.y, this.pos.z], tall: clamp(this.half.z * 1.05, 0.7, 1.7) }); this.enter(r, false) }
     if (o.control) this.control(o.control, o.camera)
   }
   /** Gives it something that walls can stop: a box with round edges a little above its feet, or a ball. */
@@ -148,9 +156,23 @@ export class Actor extends Entity {
     const { g, pos, half } = this, s = Math.sin(this.yaw), c = Math.cos(this.yaw), l = Math.max(0.2, half.z * 0.85), w = Math.max(0.15, half.x * 0.85), top = pos.y + Math.max(1.2, half.y * 2), kinds: (Entity | undefined)[] = []
     const at = (x: number, z: number) => { const h = g.physics.world ? g.physics.ground(x, z, top, this) : undefined; kinds.push(h?.entity); return Math.max(h?.y ?? g.terrainHeight?.(x, z) ?? -Infinity, g.water?.height?.(x, z) ?? -Infinity) }
     const mid = at(pos.x, pos.z), bow = at(pos.x + s * l, pos.z + c * l), stern = at(pos.x - s * l, pos.z - c * l), left = at(pos.x + c * w, pos.z - s * w), right = at(pos.x - c * w, pos.z + s * w), ok = Number.isFinite(mid + bow + stern + left + right), y = ok ? (mid * 2 + bow + stern + left + right) / 6 : mid
-    const gap = pos.y - y, deep = this.deep(pos.x, pos.z); this.grounded = gap < 0.35
-    return { y, gap, deep, pitch: ok ? Math.atan2(bow - stern, l * 2) : 0, roll: ok ? Math.atan2(left - right, w * 2) : 0, kind: deep > 0.1 ? 'water' : (kinds[0]?.data.surface as string) ?? g.surfaceAt?.(pos.x, pos.z) ?? 'road' }
+    const gap = pos.y - y, deep = this.deep(pos.x, pos.z), kind = this.surface = deep > 0.1 ? 'water' : (kinds[0]?.data.surface as string) ?? g.surfaceAt?.(pos.x, pos.z) ?? 'road'; this.grounded = gap < 0.35
+    return { y, gap, deep, pitch: ok ? Math.atan2(bow - stern, l * 2) : 0, roll: ok ? Math.atan2(left - right, w * 2) : 0, kind }
   }
+
+  /**
+   * Keeps it on the ground or the water, for crafts that lie on them: height, pitch and roll follow what is below, over a crest it takes off, and gravity brings it back ('land' tells how hard).
+   * Gives the same as me.under(). Your step then only turns it and writes me.vel.x and me.vel.z. gravity: metres per second squared, default 20.
+   */
+  settle(dt: number, gravity = 20): Under {
+    this.lies = true; const f = this.under(), { pos, vel } = this; if (this.held || !Number.isFinite(f.y)) { if (!this.held) vel.y -= gravity * dt; else if (Number.isFinite(f.y)) { pos.y = f.y; this.pitch = f.pitch; this.roll = f.roll } this.floor = f.y; return f }
+    vel.y -= gravity * dt; const wet = f.deep > 0.1, fast = Math.hypot(vel.x, vel.z), next = pos.y + vel.y * dt, on = next <= f.y + (this.flown > 0 ? 0 : 0.03 + fast * 0.004), rise = Number.isFinite(this.floor) ? clamp((f.y - this.floor) / dt, -30, 30) : 0; this.floor = f.y
+    if (!on) { this.flown += dt; const k = 1 - Math.exp(-1.5 * dt); this.pitch += (Math.atan2(vel.y, Math.max(6, fast)) - this.pitch) * k; this.roll -= this.roll * k; return f }
+    if (this.flown > 0.25) this.emit('land', { speed: Math.max(0, rise - vel.y) }); this.flown = 0; const k = wet ? 1 - Math.exp(-9 * dt) : 1, lean = 1 - Math.exp(-(wet ? 6 : 14) * dt); pos.y += (f.y - pos.y) * (pos.y > f.y - 0.6 ? k : 1); vel.y = rise; this.pitch += wrapAngle(f.pitch - this.pitch) * lean; this.roll += wrapAngle(f.roll - this.roll) * lean; return f
+  }
+
+  private lies = false
+  /** @internal how far aside it slides, in radians */ get slip() { return Math.hypot(this.vel.x, this.vel.z) < 2 ? 0 : clamp(wrapAngle(yawOf(this.vel.x, this.vel.z) - this.yaw), -1.2, 1.2) }
 
   // ---- what others do with it ----
   /** Hands it to a player (true for the one at this device), or takes it away (false). */
@@ -167,10 +189,11 @@ export class Actor extends Entity {
   drive(o: InputSetOptions) { this.hands.set(o); return this }
   /** A burst of speed, through me.top: seconds long, power is the extra speed (0.3 is 30 % more). */
   boost(seconds = 1, power = 0.35) { this.power = this.boosting > 0 ? Math.max(this.power, power) : power; this.boosting = Math.max(this.boosting, seconds); this.emit('boost', { seconds, power }); return this }
+  /** @internal */ override get label() { const t = [...this.tags].find((x) => x !== 'sinks'); return `${this.constructor.name} "${this.name || t || '#' + this.id}"` }
   /** Loses control for a moment, as when something hits it: it spins, and its step gets no buttons. Returns whether it worked. */
   spinOut(seconds = 1.1, o: { from?: Entity; keep?: number; toss?: number } = {}) { if (this.safe > 0 || this.spinning > 0 || !this.alive) return false; this.spinning = this.spun = seconds; this.boosting = 0; this.vel.multiplyScalar(o.keep ?? 0.35); if (o.toss) this.vel.y += o.toss; this.safe = seconds + 1.2; this.emit('spinout', { from: o.from }); return true }
   /** Puts it somewhere, at rest: me.reset([0, 5], 0). Tells 'reset', for what your own rules have to forget. */
-  reset(at: Place = this.pos, yaw = this.yaw) { toVec(at, this.pos, (x, z) => this.g.groundAt(x, z), `${this.label}.reset`); this.turnTo(yaw, 0, 0); this.yawWas = yaw; this.vel.set(0, 0, 0); this.hand.fill(false); this.boosting = this.spinning = this.stuck = 0; this.safe = Math.max(this.safe, 1.2); this._snap(); this.emit('reset'); return this }
+  reset(at: Place = this.pos, yaw = this.yaw) { toVec(at, this.pos, (x, z) => this.g.groundAt(x, z), `${this.label}.reset`); this.turnTo(yaw, 0, 0); this.yawWas = yaw; this.vel.set(0, 0, 0); this.hand.fill(false); this.boosting = this.spinning = this.stuck = this.flown = 0; this.floor = NaN; this.safe = Math.max(this.safe, 1.2); this._snap(); this.emit('reset'); return this }
   /** A part of its model by name: me.part('flap').rotation.x = 0.3. */
   part(name: string): Object3D { const names: string[] = [], p = this.model.getObjectByName(name); if (p) return p; this.model.traverse((x) => { if (x.name) names.push(x.name) }); return fail(`${this.label} has no part called "${name}".`, `Its parts: ${[...new Set(names)].join(', ') || 'none'}. In a model they are made with m.part(name, hinge, () => { … }).`) }
   /** Plays a move, if it was made of a creature: me.play('wave'). */
@@ -194,18 +217,22 @@ export class Actor extends Entity {
   }
 
   // ---- one step ----
+  /** What its person asks for, in the words of a vehicle: races and computer players go by it. */
+  private pressed(i: Input) { const { controls: c } = this, has = this.g.inputs.index; c.steer = i.move.x; c.gas = has.has('gas') ? i.value('gas') : this.wheel ? Math.max(0, i.move.y) : Math.min(1, Math.hypot(i.move.x, i.move.y)); c.brake = has.has('brake') ? i.value('brake') : this.wheel ? Math.max(0, -i.move.y) : 0 }
+  /** Does it hold the gas by itself? */ get automatic() { return this.g.inputs.index.has('gas') && (this.auto === true || this.auto === 'touch' && this.player?.device === 'touch') }
   /** The buttons that count just now. */
   private listen(): Input {
     const { g, player: p, hands, rest } = this; if (this.held || this.spinning > 0) { rest.yaw = this.yaw; return rest }
-    if (p && this.steers) { const gas = this.auto && g.inputs.index.has('gas') && (this.auto === true || p.device === 'touch'); if (!gas) return p.input; if (!this.eased) { const i = p.input, stop = () => g.inputs.index.has('brake') && i.down('brake') || i.move.y < -0.6, e = this.eased = Object.create(i) as Input; e.down = (a) => a === 'gas' ? !stop() : i.down(a); e.value = (a) => a === 'gas' ? +!stop() : i.value(a) } return this.eased }
+    if (p && this.steers) { if (!this.automatic) return p.input; if (!this.eased) { const i = p.input, stop = () => g.inputs.index.has('brake') && i.down('brake') || i.move.y < -0.6, e = this.eased = Object.create(i) as Input; e.down = (a) => a === 'gas' ? !stop() : i.down(a); e.value = (a) => a === 'gas' ? +!stop() : i.value(a) } return this.eased }
     bytes.fill(0); hands.set({ yaw: this.yaw }); hands._force(view); hands._apply(view); return hands
   }
   /** @internal its rules run, and what they did to its place or its speed is handed to the physics */
   _move(dt: number) {
     const { pos, vel, was, own, sent, hand, g } = this; if (this.boosting > 0) this.boosting = Math.max(0, this.boosting - dt); if (this.spinning > 0) this.spinning = Math.max(0, this.spinning - dt); if (this.calm > 0) this.calm -= dt; this.airTime = this.grounded ? 0 : this.airTime + dt; this.inside += dt
-    const input = this.input = this.listen(), before = _b.copy(vel), P = this.player; was.copy(pos); this.lookBack = !!P && g.inputs.index.has('lookback') && P.input.down('lookback'); if (this.rider && P && this.inside > 0.4 && g.inputs.index.has('interact') && !this.asked.rider && P.input.pressed('interact', 0.05)) { this.leave(); return }
+    const input = this.input = this.listen(), before = _b.copy(vel), P = this.player; was.copy(pos); this.lookBack = !!P && g.inputs.index.has('lookback') && P.input.down('lookback'); if (P) this.pressed(P.input)
+    if (this.rider && P && this.inside > 0.4 && g.inputs.index.has('interact') && !this.asked.rider && P.input.pressed('interact', 0.05)) { this.leave(); return }
     if (this.rules) guard(`${this.label} step`, () => this.rules!(dt, input, this)); this.steer = input.move.x; if (Number.isNaN(pos.x + pos.y + pos.z + vel.x + vel.y + vel.z)) { pos.copy(was); vel.set(0, 0, 0); warn(`${this.label}: its step made its place or its speed NaN.`, 'A calculation in step went wrong, often undefined + number or 0 / 0. It was put back.') }
-    if (this.held) { pos.x = was.x; pos.z = was.z; vel.x = vel.z = 0 }
+    if (this.held) { pos.x = was.x; pos.z = was.z; vel.x = vel.z = 0; if (this.flies) { pos.y = was.y; vel.y = 0 } }
     // It goes as fast as the game says, or as far as the game has moved it: each way by itself. Whoever moves it by hand and stops doing so has stopped it.
     for (let i = 0; i < 3; i++) { const k = AXES[i], by = pos[k] !== was[k], wrote = vel[k] !== before[k]; if (!by && hand[i] && !wrote) vel[k] = 0; sent[k] = by ? (pos[k] - was[k]) / dt : vel[k]; own[k] = by && !wrote ? sent[k] : vel[k]; hand[i] = by }
     this.put = sent.length() > 60 + this.tune.speed * 4; if (this.put) { sent.set(0, 0, 0); own.copy(vel); hand.fill(false); this._snap() } else if (this.floats && !this.held) this.shore(dt)
@@ -213,7 +240,7 @@ export class Actor extends Entity {
     // What it is made of walks along. How well it turns is seen while it does.
     if (this.who) { const s = Math.sin(-this.yaw), c = Math.cos(-this.yaw); this.who.vel.set(own.x * c + own.z * s, own.y, -own.x * s + own.z * c) }
     if (this.learns) { const T = this.tune; T.speed = Math.max(T.speed, Math.hypot(own.x, own.z) / Math.max(1, this.pace * (this.boosting > 0 ? 1 + this.power : 1))); T.brake = T.speed * 0.8 } const turn = Math.abs(wrapAngle(this.yaw - this.yawWas)) / dt; this.yawWas = this.yaw; if (this.learnsTurn && Math.abs(this.steer) > 0.5 && own.lengthSq() > 9 && turn < 9) this.tune.turn = clamp(damp(this.tune.turn, turn / Math.abs(this.steer), 1.5, dt), 0.3, 5)
-    if (!this.lost && own.y < -9 && !this.flies && pos.y < (g.terrainHeight?.(pos.x, pos.z) ?? -Infinity) - 4) { this.lost = true; warn(`${this.label} has fallen through the ground.`, 'Your step decides how high it is: const f = me.under(); if (me.pos.y <= f.y) { me.pos.y = f.y; me.vel.y = 0 }.') }
+    if (!this.lost && own.y < -9 && !this.flies && pos.y < (g.terrainHeight?.(pos.x, pos.z) ?? -Infinity) - 4) { this.lost = true; warn(`${this.label} has fallen through the ground.`, 'Your step decides how high it is. me.settle(dt) keeps it on the ground and the water: call it first.') }
   }
   /** Out of its water it does not go: what would carry it ashore is turned along the shore. */
   private shore(dt: number) {
@@ -227,16 +254,25 @@ export class Actor extends Entity {
   }
   /** @internal seconds it has been going nowhere though it is told to */
   _idle(dt: number) { this.stuck = !this.held && this.spinning <= 0 && this.vel.lengthSq() < 4 && Math.max(this.controls.gas, this.controls.brake) > 0.3 ? this.stuck + dt : 0; return this.stuck }
-  /** @internal what a hand presses to have it go to a place: along the wheel, or straight there with the stick */
+  /** @internal what a hand presses to have it go to a place: along the wheel, or straight there with the stick. Half the gas is gas half the time. */
   _press(to: Vector3, gas = 1): InputSetOptions {
-    const { pos, g } = this, dx = to.x - pos.x, dz = to.z - pos.z, flat = Math.hypot(dx, dz), off = wrapAngle(yawOf(dx, dz) - this.yaw), up = this.flies ? clamp((Math.atan2(to.y - pos.y, flat) - this.pitch) * 2.5, -1, 1) : 0, has = (a: string) => g.inputs.index.has(a), hold = gas > 0.3 && has('gas') ? ['gas'] : gas < -0.3 && has('brake') ? ['brake'] : []
+    const { pos, vel, g } = this, dx = to.x - pos.x, dz = to.z - pos.z, flat = Math.hypot(dx, dz), v = Math.hypot(vel.x, vel.z), off = wrapAngle(yawOf(dx, dz) - this.yaw), up = this.flies ? clamp((Math.atan2(to.y - pos.y, flat) - this.pitch) * 2.5, -1, 1) : 0, has = (a: string) => g.inputs.index.has(a)
+    // Too near to turn towards it at this speed: slower first.
+    if (this.wheel && gas > 0 && Math.abs(off) > 1 && v > 3 && flat < 2 * v / this.tune.turn) gas = 0
+    if (gas > 0 && gas < 0.95 && has('gas')) gas = g.clock.tick % 12 < gas * 12 ? 1 : 0; const hold = gas > 0.3 && has('gas') ? ['gas'] : gas < -0.3 && has('brake') ? ['brake'] : []
     if (!this.wheel) return { dir: flat > 0.05 ? { x: dx / flat * clamp(gas), z: dz / flat * clamp(gas) } : { x: 0, z: 0 }, hold }
     return { move: [clamp(-off * 2, -1, 1), this.flies ? up : has('gas') ? 0 : clamp(gas, -1, 1)], hold }
   }
   // ---- pictures ----
   /** @internal */ _frame(dt: number) {
     if (this.spinning > 0) this.body3.rotation.y = (1 - this.spinning / this.spun) * Math.PI * 2 * Math.max(1, Math.round(this.spun * 1.7)); else if (this.body3.rotation.y) this.body3.rotation.y = 0
-    if (this._show) guard(`${this.label} frame`, () => this._show!(dt, this)); const kind = this.asked.sound; if (!kind || typeof this.g.audio?.engine !== 'function') return
+    if (this._show) guard(`${this.label} frame`, () => this._show!(dt, this))
+    // What lies on the ground leaves the tracks of a vehicle, on water the wake of a boat.
+    if (this.lies && this.asked.tracks !== false && this.visible) {
+      if (!this.trace) { const { half: h, scale: s } = this; for (const m of [1, -1]) this.rig.wheels.push({ x: m * h.x * 0.8 / s.x, z: -h.z * 0.55 / s.z, r: Math.min(0.3, h.x * 0.24), drop: 0 }); this.trace = Object.create(this, { kind: { get: () => this.surface === 'water' ? 'boat' : 'buggy' } }) as Vehicle }
+      (this.g as any)._wheelFx.emit(this.trace, dt, SURFACES[this.surface] ?? SURFACES.road)
+    }
+    const kind = this.asked.sound; if (!kind || typeof this.g.audio?.engine !== 'function') return
     this.motor ??= this.g.audio.engine(kind, { at: this, volume: this.player ? 0.4 : 0.16, pitch: 0.95 + (this.id * 37 % 11) * 0.011 }); const i = this.input, load = !i ? 0 : clamp(Math.max(i.move.y, this.g.inputs.index.has('gas') ? i.value('gas') : 0)); this.motor.set(clamp(Math.abs(this.speed) / this.tune.speed, 0, 1.1), load)
   }
   /** @internal */ _dispose() { this.motor?.stop(0.3); this.motor = undefined; const l = actorsOf(this.g), i = l.indexOf(this); if (i >= 0) l.splice(i, 1) }
@@ -253,6 +289,7 @@ declare module '../game' {
 export const actorPlugin: Plugin = {
   name: 'actor', order: 6,
   install(g) { g.actor = (look, o = {}) => { if (look === undefined || look === null) fail('g.actor() needs something to look at first.', 'Example: g.actor(g.model((m) => { … }), { control: true, step(dt, input, me) { … } }).'); check(o, 'ActorOptions', 'g.actor'); return g._make(() => new Actor(g, look, o)) } },
+  sceneReady(g) { if (actorsOf(g).some((a) => !a.flies && !a.who)) (g as any)._wheelFx.ready() },
   postTick(g) { for (const a of actorsOf(g)) a._after() },
   frame(g, dt) { if (!g.paused) for (const a of actorsOf(g)) a._frame(dt) },
   sceneEnd(g) { for (const a of [...actorsOf(g)]) a._dispose(); actorsOf(g).length = 0 },
