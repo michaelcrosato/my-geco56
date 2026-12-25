@@ -40,6 +40,7 @@ export const eyeValues = () => ({
   eye: { value: new Vector3() }, /** 1 for a lens, 0 for a view without perspective. */ persp: { value: 1 }, look: { value: new Vector3(0, 0, -1) }, sunShade: { value: 1 },
   /** Turns depth into metres: see metres(). */ lens: { value: new Vector4(0, 0, 0, 0) }, nearFar: { value: new Vector2(0.1, 1000) }, /** Pixels of the picture, and one over them. */ size: { value: new Vector2(1, 1) }, texel: { value: new Vector2(1, 1) },
   /** How many lamps there are, are they sorted into cells, where this eye's cells begin. */ lamps: { value: new Vector4(0, 0, 0, 0) }, /** Cells per pixel, and how depth becomes a layer. */ lampCells: { value: new Vector4(0, 0, 0, 0) }, /** Counts pictures. */ frame: { value: 0 }, /** viewProj as it was in the last picture of this view, and 1 where that is of no use: the first one, after a cut, in another size. */ before: { value: new Matrix4() }, fresh: { value: 1 }, /** 1 while shadows are drawn. */ casting: { value: 0 },
+  /** The grid of light in the air (render/air.ts): metres ahead at which it begins, how close its layers lie there, how much farther apart each is than the one before, and 1 where there is one. */ air: { value: new Vector4(0, 1, 1, 0) },
 })
 export type EyeValues = ReturnType<typeof eyeValues>
 
@@ -65,5 +66,8 @@ ${globalsBlock().wgsl}
 @group(0) @binding(16) var sceneDepth: texture_2d<f32>;
 #else
 @group(0) @binding(16) var sceneDepth: texture_depth_2d;
+#endif
+#if AIR
+@group(0) @binding(18) var airGrid: texture_3d<f32>;
 #endif
 `)

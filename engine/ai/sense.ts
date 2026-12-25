@@ -29,14 +29,15 @@ export class Senses {
 
   /** Seconds since it last saw the target. */
   get unseen() { return this.g.time - this.seenAt }
-  /** Could it see this entity now? Looks at distance, angle and what stands between. */
+  /** Could it see this entity now? Looks at distance, angle, fog and what stands between. */
   canSee(t: any, range = this.s.sight): boolean {
     const e = this.e, dx = t.pos.x - e.pos.x, dz = t.pos.z - e.pos.z, d = Math.hypot(dx, dz); if (this.shut || d > range || t.alive === false || t.hidden === true || t.hiding) return false
     const off = Math.abs(angleTo(e.yaw, yawOf(dx, dz))), half = this.level === 'alert' ? Math.PI : this.s.fov / 2, close = 1.3 + (t.crouching ? 0 : 0.7)
     if (d > close && (off > half * 1.35 || (off > half && d > range * 0.45))) return false
     // Its chest first, then its head: half hidden behind a crate is still seen.
-    const P = this.g.physics; eyes(e, _a); eyes(t, _b); const h = _b.y - t.pos.y
-    _v.set(_b.x, t.pos.y + h * 0.6, _b.z); return P.clear(_a, _v, NOBODY) || P.clear(_a, _b, NOBODY)
+    const P = this.g.physics; eyes(e, _a); eyes(t, _b); const h = _b.y - t.pos.y; _v.set(_b.x, t.pos.y + h * 0.6, _b.z)
+    // Through fog it sees as much less far as less gets through.
+    if (d > range * this.g.mist.clear(_a, _v)) return false; return P.clear(_a, _v, NOBODY) || P.clear(_a, _b, NOBODY)
   }
   set(l: Alert) { if (l === this.level) return; const was = this.level; this.level = l; this.since = this.g.time; if (l === 'calm') { this.target = undefined; this.sure = 0; this.heard = undefined } this.change(l, was) }
   /** Learns where somebody is, from a blow, a shout or a touch. */

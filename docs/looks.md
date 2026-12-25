@@ -27,6 +27,20 @@
 - **What makes a picture good**: one strong light direction (`g.sky({ time: 'golden' })`), a clear subject in front of a calmer background, two or three main colours plus one accent for what matters (enemies, goals, pickups), something moving everywhere (grass, water, flags, dust), and variety in the size of things.
 - Judge pictures small, as on the check sheet: can you tell the player, the danger and the goal apart at once?
 
+## Light in the air, and fog
+Dust, haze and rain show light on its way: the sun between trees and in church windows, a torch with the shadow of whoever crosses it, the glow round a street lamp. It is there by itself, and simpler on weak devices. `post: { rays: 1 }` is strong, 0.5 normal, 0 none.
+
+`g.mist` puts a bank of fog somewhere. It takes the light of the place, and lamps cut beams into it:
+```ts
+g.mist({ at: [0, 12], size: [14, 1.4, 10] })                                  // over a swamp: wide, high, long
+g.mist({ at: [3, 1.1, 4], size: [1, 3, 1], rise: 1.4, density: 0.8 })         // steam out of a broken pipe
+g.mist({ at: hero.pos, r: 3, density: 2.5, color: '#c8ccd0', seconds: 9 })    // a smoke bomb
+const m = g.mist({ at: [0, 0], size: [20, 1, 20], density: 0 }); g.tween(m, { density: 1 }, 5); m.pos.x += 2; m.remove(3)
+```
+`g.level(map, { mist: 0.3 })` fills all its floors, `level.mist` changes it; `g.sky({ weather: 'fog' })` lets fog drift over the land.
+
+**It hides people.** Density 1 lets nothing be seen through four metres of it. Guards, foes and computer players see less far through it, `g.canSee` is false where it is too thick, and whoever crouches in a low bank is gone. Your own rules ask `g.mist.at(place)` (how thick, 0 outside) and `g.mist.clear(from, to)` (1 plain sight … 0). The same on every machine and at every quality.
+
 **Dark places**: `look: 'horror'` or `'cinematic'` with `g.level(map, { style: 'asylum' })` and four more real styles (page `levels`). They can be read by themselves: do not raise `exposure`, do not add lamps to see by.
 - Rooms differ by where light comes from, how hard it is and what it leaves dark: one lamp over an operating table, tubes in a laundry, a desk lamp in an office. Lead the way through contrasts; never two alike in a row.
 - Strong lamps draw cones in dusty air; the air takes the colour of the room one stands in.

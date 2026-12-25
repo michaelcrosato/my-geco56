@@ -134,7 +134,7 @@ fn crosshair(v: Vary, p: vec2f) -> vec4f {
   let px = v.clip.xy; let e = solidAt(px); let at = (g.toWorld * vec4f(e, 1)).xyz; let q = turnBack(v.turned, at - v.at.xyz); let high = abs(q.y) / v.at.w; let u = q.xz / v.shape.xy; if (-e.z > g.nearFar.y * 0.98 || high > 1.0 || abs(u.x) > 1.0 || abs(u.y) > 1.0) { discard; }
   // which way the surface faces, from its neighbours on the screen: only what looks towards the mark is marked
   let a = solidAt(px + vec2f(1, 0)) - e; let b = e - solidAt(px - vec2f(1, 0)); let c = e - solidAt(px + vec2f(0, 1)); let d = solidAt(px - vec2f(0, 1)) - e; let n = turnBack(v.turned, (g.toWorld * vec4f(normalize(cross(select(b, a, abs(a.z) < abs(b.z)), select(d, c, abs(c.z) < abs(d.z)))), 0)).xyz);
-  let glow = v.more.w; var k = v.dye.a * smoothstep(1.0, 0.55, high) * mix(select(0.0, 0.25, glow > 0.0), 1.0, smoothstep(0.15, 0.6, n.y)); if (g.fog.x > 0.0) { k *= 1.0 - airAmount(at, g.eye); }
+  let glow = v.more.w; var k = v.dye.a * smoothstep(1.0, 0.55, high) * mix(select(0.0, 0.25, glow > 0.0), 1.0, smoothstep(0.15, 0.6, n.y)); if (airThere()) { k *= airLeft(at); }
   let p = vec2f(-u.x, u.y); let r = length(p); let kind = i32(v.shape.z + 0.5); var o: vec4f;
   if (kind >= 1 && kind <= 4) { let long = kind >= 3; o = warning(v, vec2f(p.x * v.shape.x, select(p.y, u.y + 1.0, long) * v.shape.y), kind, select(v.shape.x, v.shape.y * 2.0, long)); }
   else if (kind == 5) { o = magic(v, p); } else if (kind == 6) { o = crosshair(v, p); }

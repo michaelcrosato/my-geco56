@@ -106,9 +106,34 @@ fn airAmount(at: vec3f, eye: vec3f) -> f32 {
   return min(max(1.0 - exp(-path), smoothstep(0.7, 1.0, len / g.fogMix.y) * step(1e-7, g.fog.x)), g.fogMix.x);
 }
 /// The colour of that air and how much it covers.
-fn airAt(at: vec3f, eye: vec3f) -> vec4f { let a = airAmount(at, eye); return vec4f(airColor(normalize(at - eye)) * mix(g.fogNear, vec3f(1), a), a); }
+fn hazeAt(at: vec3f, eye: vec3f) -> vec4f { let a = airAmount(at, eye); return vec4f(airColor(normalize(at - eye)) * mix(g.fogNear, vec3f(1), a), a); }
+/// Which layer of the grid of light lies that many metres ahead: 0 at its beginning, 1 at its end.
+fn airDeep(far: f32) -> f32 { return log2(max(far - g.air.x, 0.0) * g.air.y + 1.0) * g.air.z; }
+/// What sun, lamps and banks of fog add to the air on the way to a place, and the share of all behind it that they let through (render/air.ts).
+fn airLit(at: vec3f) -> vec4f {
+#if AIR
+  if (g.air.w > 0.0) {
+    let c = g.viewProj * vec4f(at, 1); let n = f32(textureDimensions(airGrid).z); let deep = airDeep(c.w); if (deep <= 0.0) { return vec4f(0, 0, 0, 1); } // a layer holds all light up to its far side
+    let l = textureSampleLevel(airGrid, soft, vec3f(c.x / c.w * 0.5 + 0.5, 0.5 - c.y / c.w * 0.5, deep - 0.5 / n), 0); return mix(vec4f(0, 0, 0, 1), l, min(deep * n, 1.0));
+  }
+#endif
+  return vec4f(0, 0, 0, 1);
+}
+/// The same for the sky behind all things, at a pixel.
+fn airBeyond(clip: vec4f) -> vec4f {
+#if AIR
+  if (g.air.w > 0.0) { return textureSampleLevel(airGrid, soft, vec3f(clip.xy * g.texel, 1), 0); }
+#endif
+  return vec4f(0, 0, 0, 1);
+}
+/// Is there anything in the air that could be seen?
+fn airThere() -> bool { return g.fog.x + g.air.w > 0.0; }
+/// Everything between a place and the eye, haze and light: its colour and how much it covers. For what mixes it in by itself.
+fn airAt(at: vec3f, eye: vec3f) -> vec4f { let a = hazeAt(at, eye); let l = airLit(at); let all = max(1.0 - (1.0 - a.a) * l.a, 1e-4); return vec4f(max(a.rgb * a.a * l.a + l.rgb, vec3f(0)) / all, all); }
+/// How much of a light of its own gets through to the eye.
+fn airLeft(at: vec3f) -> f32 { return (1.0 - airAmount(at, g.eye)) * airLit(at).a; }
 /// A colour seen through the air.
-fn through(color: vec3f, at: vec3f) -> vec3f { let a = airAt(at, g.eye); return mix(color, a.rgb, a.a); }
+fn through(color: vec3f, at: vec3f) -> vec3f { let a = hazeAt(at, g.eye); let l = airLit(at); return max(mix(color, a.rgb, a.a) * l.a + l.rgb, vec3f(0)); }
 `)
 
 // ---- roofs, clouds, wind ----
@@ -227,6 +252,8 @@ fn lampShade(l: Lamp, at: vec3f, n: vec3f) -> f32 {
   let t = 1.0 / vec2f(textureDimensions(lampMap)); let z = p.z - (0.02 + 0.004 * q.w) * 0.08 / (q.w * q.w); var s = 0.0; // some centimetres nearer to the lamp, more where the pixels of its map are larger, so that nothing shades itself
   for (var i = 0; i < 4; i++) { s += textureSampleCompareLevel(lampMap, sunS, p.xy + (vec2f(f32(i & 1), f32(i >> 1)) - 0.5) * t * 1.5, k, z); } return s * 0.25;
 }
+/// What dust throws on of light that comes from one side, as a share of what it would if it threw it evenly all around. c: 1 looking straight at the lamp, -1 looking the way it shines.
+fn thrownOn(c: f32) -> f32 { return 0.84 / pow(1.16 - 0.8 * c, 1.5); }
 /// The light of a lamp at a place: its colour times strength. dir gets the way to the lamp.
 fn lampLight(l: Lamp, at: vec3f, n: vec3f, dir: ptr<function, vec3f>) -> vec3f {
   let v = l.at - at; let d = length(v); *dir = v / max(d, 1e-5); if ((d >= l.range && l.range > 0.0) || any(at < l.lo) || any(at > l.hi)) { return vec3f(0); }

@@ -21,7 +21,7 @@ const EYES = 96
 export interface Pipe { made: GPURenderPipeline | null; asked?: Promise<void>; /** It has a mistake and never draws: one faulty pipeline in a recording and the card throws the whole picture away. */ dead?: boolean }
 const NONE: Pipe = { made: null }
 /** The pictures of bind group 0 that change with what is being drawn. Left out, a blank stands in. */
-export interface Shared { sunMap?: GPUTextureView; lampMap?: GPUTextureView; sceneColor?: GPUTextureView; sceneDepth?: GPUTextureView }
+export interface Shared { sunMap?: GPUTextureView; lampMap?: GPUTextureView; sceneColor?: GPUTextureView; sceneDepth?: GPUTextureView; airGrid?: GPUTextureView }
 
 export class Gpu {
   device!: GPUDevice; readonly pictures: Pictures; readonly shapes: Shapes; /** How many lamps a picture can have at all. */ mostLamps = 0
@@ -31,10 +31,11 @@ export class Gpu {
   /**
    * Switches for #if that hold for all shaders at once, so that none carries what nobody needs right now: half the text means half the time to translate it, and fewer things to work out for every pixel. Pipeline.turn changes them.
    * SOFT: soft edges of sun shadows (the finer qualities). SUN: there is one. COVER: snow or water lies about. CONES: lamps that shine one way, and their shadows. ROOF: something keeps the sky off some places.
+   * AIR: light can be seen on its way through the air, and banks of fog (render/air.ts).
    * LV_CUT: a level is cut open from above; a shader that may leave pixels out keeps many cards from skipping what is hidden behind other things. LV_SUN: the sun shines in at its windows. LV_AGE: it is worn or mouldy.
    */
-  readonly turns = { SOFT: false, SUN: true, COVER: false, CONES: false, ROOF: false, LV_CUT: false, LV_SUN: false, LV_AGE: false }
-  /** The same as a key. */ get turned() { const t = this.turns, r = this.common ? 1 : 0; return +t.SOFT | +t.SUN << 1 | +t.COVER << 2 | +t.CONES << 3 | +t.ROOF << 4 | (+t.LV_CUT & r) << 5 | (+t.LV_SUN & r) << 6 | (+t.LV_AGE & r) << 7 }
+  readonly turns = { SOFT: false, SUN: true, COVER: false, CONES: false, ROOF: false, LV_CUT: false, LV_SUN: false, LV_AGE: false, AIR: false }
+  /** The same as a key. */ get turned() { const t = this.turns, r = this.common ? 1 : 0; return +t.SOFT | +t.SUN << 1 | +t.COVER << 2 | +t.CONES << 3 | +t.ROOF << 4 | (+t.LV_CUT & r) << 5 | (+t.LV_SUN & r) << 6 | (+t.LV_AGE & r) << 7 | +t.AIR << 8 }
   /** Seconds since the scene began, as the renderer says, and the shaders of materials that were first asked for later than a second into it: on a player's machine such a thing shows up a moment late. */ clockNow = 0; readonly late = new Map<string, number>(); /** @internal what is asked for now is meant for later */ foreseen = false
   /** Milliseconds the card needed for the last picture it told us about; 0 where it cannot say. */ time = 0
   encoder!: GPUCommandEncoder; private layouts = new Map<string, GPUBindGroupLayout>(); private programs = new Map<string, Program>(); private pipes = new Map<string, Pipe>(); private dresses = new Map<Material, Dress>(); private pipeLayouts = new Map<string, GPUPipelineLayout>()
@@ -44,7 +45,11 @@ export class Gpu {
   /** @internal numbers of the copies that this picture shows of its batches: every draw call takes a stretch of them */ copies = new Uint32Array(4096); copiesOn!: GPUBuffer; private copied = 0
   lampList!: GPUBuffer; lampGrid!: GPUBuffer
   /** What the whole scene tells everything lit in it: a level that lights whoever stands inside. */ common?: Common
-  layout0!: GPUBindGroupLayout; private groups0 = new Map<string, GPUBindGroup>(); private blanks = new Map<string, Pic>(); private viewIds = new WeakMap<object, number>()
+  /**
+   * What the engine gives a shader beside its own things: to effects over the whole picture and to compute shaders; and to things in a scene (thingLayouts). Solid ones and their shadows cannot see the picture they
+   * are drawn into, so they do not get it: Chrome allows a shader no more than 16 pictures in all, and a rich ground in a level needs most of them for itself.
+   */
+  layout0!: GPUBindGroupLayout; private thingLayouts!: Record<Way, GPUBindGroupLayout>; private groups0 = new Map<string, GPUBindGroup>(); private blanks = new Map<string, Pic>(); private viewIds = new WeakMap<object, number>()
   private queries?: { set: GPUQuerySet; out: GPUBuffer; read: GPUBuffer; busy: boolean }; private timed = false
   constructor(readonly card: Card) { this.pictures = new Pictures(card.device, card.kind === 'webgl2'); this.shapes = new Shapes(card.device, (x) => this.pictures.later(x)); this.start() }
   /** Begins on the card's device: at first, and again when the old one was lost and another took its place. Then whatever only the card had is gone. Geometries, pictures of materials and shaders are sent when they are next needed. */
@@ -54,10 +59,11 @@ export class Gpu {
     this.pictures.packer = card.packs ? new Packer(d, this.pictures) : undefined
     this.eyeStep = Math.ceil(this.eyeBlock.size * 4 / align) * align; this.eyes = d.createBuffer({ label: 'eyes', size: this.eyeStep * EYES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST })
     const V = GPUShaderStage.VERTEX, F = GPUShaderStage.FRAGMENT, C = GPUShaderStage.COMPUTE, gl = card.kind === 'webgl2', tex = (binding: number, viewDimension: GPUTextureViewDimension, sampleType: GPUTextureSampleType = 'float') => ({ binding, visibility: V | F | C, texture: { viewDimension, sampleType } })
-    this.layout0 = d.createBindGroupLayout({ label: 'globals', entries: [
+    const entries: GPUBindGroupLayoutEntry[] = [
       { binding: 0, visibility: V | F | C, buffer: { hasDynamicOffset: true, minBindingSize: this.eyeBlock.size * 4 } }, { binding: 1, visibility: V | F, buffer: { type: 'read-only-storage' } }, { binding: 2, visibility: V, buffer: { type: 'read-only-storage' } }, { binding: 3, visibility: V | F | C, buffer: { type: gl ? 'uniform' : 'read-only-storage' } }, ...(gl ? [] : [{ binding: 4, visibility: V | F | C, buffer: { type: 'read-only-storage' as const } }]),
       tex(5, '2d-array', 'depth'), { binding: 6, visibility: V | F | C, sampler: { type: 'comparison' } }, tex(7, '2d-array', 'depth'), tex(8, 'cube'), { binding: 10, visibility: V | F | C, sampler: {} }, { binding: 11, visibility: V | F | C, sampler: {} }, { binding: 17, visibility: V | F | C, sampler: { type: 'non-filtering' } }, tex(12, '2d'), tex(13, '2d'), tex(14, '2d'), tex(15, '2d'), tex(16, '2d', 'depth'),
-    ] })
+    ], air = gl ? [] : [tex(18, '3d')], solid = d.createBindGroupLayout({ label: 'globals of solid things', entries: [...entries.filter((e) => e.binding !== 15 && e.binding !== 16), ...air] })
+    this.layout0 = d.createBindGroupLayout({ label: 'globals', entries }); this.thingLayouts = { solid, shadow: solid, late: d.createBindGroupLayout({ label: 'globals of late things', entries: [...entries, ...air] }) }
     this.thingsOn = this.bonesOn = this.copiesOn = this.lampList = this.lampGrid = undefined as any; this.grow(this.things.length / OBJ); this.growBones(this.bones.length / 4); this.growCopies(this.copies.length); this.lamps(new Float32Array(24), new Uint32Array(16)); if (this.common) { const { scene, uniforms, flags } = this.common; this.common = new Common(this, scene, uniforms, flags) }
     if (d.features.has('timestamp-query')) try { this.queries = { set: d.createQuerySet({ type: 'timestamp', count: 2 }), out: d.createBuffer({ size: 16, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC }), read: d.createBuffer({ size: 16, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }), busy: false } } catch { /* it cannot say */ }
   }
@@ -121,13 +127,15 @@ export class Gpu {
 
   // ---- what shaders are given ----
   private id(o: object) { let n = this.viewIds.get(o); if (!n) this.viewIds.set(o, n = this.next()); return n }
-  /** Bind group 0. */
-  group0(s: Shared = {}, /** None of the pictures of the world: while one of them may be what is painted. */ blind = false): GPUBindGroup {
+  /** Bind group 0. way: for things that are drawn that way; for effects and compute shaders without. */
+  group0(s: Shared = {}, /** None of the pictures of the world: while one of them may be what is painted. */ blind = false, way?: Way): GPUBindGroup {
     const P = blind ? NOTHING : PICTURES, pic = { env: this.picture(P.envMap.value, 'texture_cube<f32>'), air: this.picture(P.airMap.value), cloud: this.picture(P.cloudMap.value), roof: this.picture(P.roofMap.value) }
-    const views = [s.sunMap ?? this.blank('texture_depth_2d_array').view, s.lampMap ?? this.blank('texture_depth_2d_array').view, pic.env.view, pic.air.view, pic.cloud.view, pic.roof.view, s.sceneColor ?? this.blank('texture_2d<f32>').view, s.sceneDepth ?? this.blank('texture_depth_2d').view], key = views.map((v) => this.id(v)).join()
-    let g = this.groups0.get(key); if (g) return g; if (this.groups0.size > 24) this.groups0.clear()
+    const views: Record<number, GPUTextureView> = { 5: s.sunMap ?? this.blank('texture_depth_2d_array').view, 7: s.lampMap ?? this.blank('texture_depth_2d_array').view, 8: pic.env.view, 12: pic.air.view, 13: pic.cloud.view, 14: pic.roof.view }, layout = way ? this.thingLayouts[way] : this.layout0
+    if (!way || way === 'late') { views[15] = s.sceneColor ?? this.blank('texture_2d<f32>').view; views[16] = s.sceneDepth ?? this.blank('texture_depth_2d').view } if (way && this.card.kind === 'webgpu') views[18] = s.airGrid ?? this.blank('texture_3d<f32>').view
+    const key = this.id(layout) + ' ' + Object.values(views).map((v) => this.id(v)).join()
+    let g = this.groups0.get(key); if (g) return g; if (this.groups0.size > 48) this.groups0.clear()
     const gl = this.card.kind === 'webgl2', smp = (wrap: number) => this.pictures.sampler({ wrapS: wrap, wrapT: wrap, wrapR: wrap, magFilter: 1006, minFilter: 1008 }), buffers: GPUBindGroupEntry[] = [this.thingsOn, this.bonesOn, this.lampList, ...(gl ? [] : [this.lampGrid])].map((buffer, i) => ({ binding: 1 + i, resource: { buffer } }))
-    g = this.device.createBindGroup({ label: 'globals', layout: this.layout0, entries: [{ binding: 0, resource: { buffer: this.eyes, size: this.eyeBlock.size * 4 } }, ...buffers, { binding: 5, resource: views[0] }, { binding: 6, resource: this.pictures.sampler({ wrapS: 1001, wrapT: 1001, magFilter: 1006, minFilter: 1006, compareFunction: 515 }) }, { binding: 7, resource: views[1] }, { binding: 8, resource: views[2] }, { binding: 10, resource: smp(1001) }, { binding: 11, resource: smp(1000) }, { binding: 17, resource: this.pictures.sampler({ wrapS: 1001, wrapT: 1001, magFilter: 1003, minFilter: 1003 }) }, ...views.slice(3).map((resource, i) => ({ binding: 12 + i, resource }))] })
+    g = this.device.createBindGroup({ label: 'globals', layout, entries: [{ binding: 0, resource: { buffer: this.eyes, size: this.eyeBlock.size * 4 } }, ...buffers, { binding: 6, resource: this.pictures.sampler({ wrapS: 1001, wrapT: 1001, magFilter: 1006, minFilter: 1006, compareFunction: 515 }) }, { binding: 10, resource: smp(1001) }, { binding: 11, resource: smp(1000) }, { binding: 17, resource: this.pictures.sampler({ wrapS: 1001, wrapT: 1001, magFilter: 1003, minFilter: 1003 }) }, ...Object.entries(views).map(([k, resource]) => ({ binding: +k, resource }))] })
     this.groups0.set(key, g); return g
   }
   /** A picture on the card, or a blank of the kind the shader expects while it is not there. */
@@ -150,15 +158,18 @@ export class Gpu {
   /** Translates a finished WGSL text, once however often it is asked for. common: the shader reads what the scene has in common. */
   compile(name: string, text: string, where: string, common?: Common): Program {
     let p = this.programs.get(text); if (p) return p; const r = readProgram(name, text, where), module = this.device.createShaderModule({ label: name, code: r.text }); p = { ...r, id: this.next(), module, common }; this.programs.set(text, p)
-    void module.getCompilationInfo?.().then((i) => { const bad = i.messages.filter((x) => x.type === 'error'); if (!bad.length) return; const lines = r.text.split('\n'); report(new Error(`${where} has a mistake.\n${bad.slice(0, 4).map((x) => `  ${x.message.split('\n').slice(0, 2).join(' ').slice(0, 300)}\n    line ${x.lineNum}: ${(lines[x.lineNum - 1] ?? '').trim().slice(0, 200)}`).join('\n')}\n  Fix: correct the WGSL of that line. ./geco docs shaders shows how it differs from GLSL.`)) })
-    return p
+    this.proofread(module, r.text, where); return p
   }
-  private pipeLayout(own: GPUBindGroupLayout, common?: GPUBindGroupLayout) { const key = `${this.id(own)} ${common ? this.id(common) : ''}`; let l = this.pipeLayouts.get(key); if (!l) this.pipeLayouts.set(key, l = this.device.createPipelineLayout({ bindGroupLayouts: common ? [this.layout0, own, common] : [this.layout0, own] })); return l }
-  /** What draws a program on a kind of target: made once. */
-  pipe(p: Program, own: GPUBindGroupLayout, layout: Layout, state: ReturnType<Dress['state']>, topology: GPUPrimitiveTopology, mirrored: boolean, on: { formats: GPUTextureFormat[]; depthFormat?: GPUTextureFormat; samples: number }, way: Way): Pipe {
-    const key = `${p.id}|${layout.key}|${state.key}|${topology}${mirrored ? '-' : ''}|${on.formats.join()}|${on.depthFormat}|${on.samples}`; let x = this.pipes.get(key); if (x && (x.made || x.dead || !this.patient)) return x; if (this.dry) { this.told.add(key); return NONE }
+  /** Reports what the browser finds wrong in a shader, with its lines. */
+  proofread(module: GPUShaderModule, text: string, where: string) {
+    void module.getCompilationInfo?.().then((i) => { const bad = i.messages.filter((x) => x.type === 'error'); if (!bad.length) return; const lines = text.split('\n'); report(new Error(`${where} has a mistake.\n${bad.slice(0, 4).map((x) => `  ${x.message.split('\n').slice(0, 2).join(' ').slice(0, 300)}\n    line ${x.lineNum}: ${(lines[x.lineNum - 1] ?? '').trim().slice(0, 200)}`).join('\n')}\n  Fix: correct the WGSL of that line. ./geco docs shaders shows how it differs from GLSL.`)) })
+  }
+  private pipeLayout(first: GPUBindGroupLayout, own: GPUBindGroupLayout, common?: GPUBindGroupLayout) { const key = `${this.id(first)} ${this.id(own)} ${common ? this.id(common) : ''}`; let l = this.pipeLayouts.get(key); if (!l) this.pipeLayouts.set(key, l = this.device.createPipelineLayout({ bindGroupLayouts: common ? [first, own, common] : [first, own] })); return l }
+  /** What draws a program on a kind of target: made once. way 'over': an effect over the whole picture. */
+  pipe(p: Program, own: GPUBindGroupLayout, layout: Layout, state: ReturnType<Dress['state']>, topology: GPUPrimitiveTopology, mirrored: boolean, on: { formats: GPUTextureFormat[]; depthFormat?: GPUTextureFormat; samples: number }, way: Way | 'over'): Pipe {
+    const first = way === 'over' ? this.layout0 : this.thingLayouts[way], key = `${p.id}|${this.id(first)}|${layout.key}|${state.key}|${topology}${mirrored ? '-' : ''}|${on.formats.join()}|${on.depthFormat}|${on.samples}`; let x = this.pipes.get(key); if (x && (x.made || x.dead || !this.patient)) return x; if (this.dry) { this.told.add(key); return NONE }
     const depth = on.depthFormat, st = depth?.includes('stencil') ? state.stencil : undefined, flat = !topology.startsWith('triangle'), d: GPURenderPipelineDescriptor = {
-      label: `${p.name} (${way})`, layout: this.pipeLayout(own, p.common?.layout), vertex: { module: p.module, entryPoint: p.vertex, buffers: layout.buffers }, primitive: { topology, frontFace: mirrored ? 'cw' : 'ccw', cullMode: flat ? 'none' : state.cull }, multisample: { count: on.samples },
+      label: `${p.name} (${way})`, layout: this.pipeLayout(first, own, p.common?.layout), vertex: { module: p.module, entryPoint: p.vertex, buffers: layout.buffers }, primitive: { topology, frontFace: mirrored ? 'cw' : 'ccw', cullMode: flat ? 'none' : state.cull }, multisample: { count: on.samples },
       ...(depth ? { depthStencil: { format: depth, depthWriteEnabled: state.depthWrite, depthCompare: state.depth, depthBias: flat ? 0 : Math.round(state.bias[0]), depthBiasSlopeScale: flat ? 0 : state.bias[1], ...(st ? { stencilFront: st.face, stencilBack: st.face, stencilReadMask: st.read, stencilWriteMask: st.write } : {}) } } : {}),
       ...(p.fragment ? { fragment: { module: p.module, entryPoint: p.fragment, targets: on.formats.map((format) => ({ format, blend: state.blend, writeMask: state.write })) } } : {}),
     }

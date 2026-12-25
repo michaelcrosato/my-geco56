@@ -250,7 +250,7 @@ struct Out { @location(0) color: vec4f, @builtin(sample_mask) mask: u32 }
   }
 #if !NO_AIR
 #if ADD
-  color *= 1.0 - airAmount(v.at, g.eye);
+  color *= airLeft(v.at);
 #else
   color = through(color, v.at);
 #endif
