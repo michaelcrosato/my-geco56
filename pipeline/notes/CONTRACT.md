@@ -80,3 +80,17 @@ Every class name of the engine begins with `ui-` or `geco-`, also small ones suc
 - A screen of another kind is a `Layer` given to `ui.nav.open`: `el`, `back`, `press`; `redraw` writes it anew when the words change (`g.ui.redraw()`), `own` ones lie over the pause menu, `player` ones in that player's part.
 - `ui.swipes.note(el, away)` lets a finger send something away.
 - Events: `pause` with the player who asked, also with `menu: false`; `unpause`; `option` (id, value) from a game's rows and rules, `setting` (name, value) from ours.
+
+### Numbers, tools and what counts (engine/core/tune.ts, ui/dev.ts)
+- `tuning` holds every number of `tune()`; a number is read through `tuning.value`, so `tuning.lend({ … })` puts the numbers of somebody else in place of this machine's, and `lend({})` those of the source. Online the host's differing numbers travel with every scene (`net.share`) and single changes as the event `$tune`, on the same step for all.
+- **Whatever counts for others calls `g.dev.fair(true)`** before its scene begins and `g.dev.fair(false)` when it is over: numbers of the source, no tool, no page. A list of records asks `g.dev.touched`; the engine's own (`$won`, `$best`) do so in `shell.end`.
+- `g.dev.places.push(() => [{ label, go }])` adds what can be begun to *Go to*: challenges, tracks, songs.
+- `g.haste` is the speed of the tools, beside `g.speed` (the game's) and `g.hurry`; `g.work` the milliseconds of script of the last picture.
+- A screen beside the running game: `ui.nav.share(layer, true)`. It then hears only arrows, Enter, Escape, Page Up and Down and Backspace, or the direction pad, Start and Select of a controller; all else stays with the game. `list({ free: true })` neither stops the game nor lets it go: whoever opens it says so with `ui.hold()`.
+- Something that lies at the top edge above everything else says how high it is: `ui.inset = 20; ui.measure()`.
+
+### Controllers (engine/input/gamepad.ts, pads.ts, dualsense.ts, core/hub.ts)
+- `PAD` numbers the buttons as the Gamepad API does; after the sixteen that all have come those of a DualSense (`PAD_EXTRAS`). Swipes and shaking are made into buttons by `Extras.feed`, so rules see them through actions like any other.
+- A `Link` is one way to a DualSense: `HidLink` (WebHID, reports by `encode` and `decode`) or `HubLink` (52in1). `Extras` finds out which belongs to which gamepad, and tells it every frame what light and triggers should be; only changes are sent.
+- In 52in1 nothing opens a device or asks for the microphone, and `gyro` and `accel` are read only where something needs them, for from then on the hub leaves the stick alone. `hubSettings()` is all there is of it for other parts; the mixer multiplies its volumes in.
+- `devices.signs(pad)` says whose signs to draw; nothing reads `pad.family` for that.

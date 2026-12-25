@@ -13,6 +13,8 @@ class Fn { constructor(node, scope) { this.node = node; this.scope = scope } }
 /** Somebody or something in the world, with the options it was made with. */
 class Who { constructor(model, opts, scope) { this.model = model; this.opts = opts; this.scope = scope } }
 class Mod { constructor(file) { this.file = file } }
+/** What tune() gives back: of a list only the first value counts, tables in it are groups. */
+class Tuned { constructor(table) { this.table = table } }
 /** Calls of the game that give or do something else than make a thing. */
 const LOOK = /^(find|all|near|nearest|count|pick|shuffle|say|speak|ask|menu|wait|until|tween|option|int|range|chance|after|every|update|frame|on|emit|go|win|lose|use|music|sfx|fx|cutscene|onEnd|shake|flash|camera|sky)$/
 const TEXTS = ['text', 'say', 'line', 'lines', 'spoken'], NAMES = ['who', 'by', 'name', 'speaker', 'from', 'actor', 'character']
@@ -154,7 +156,7 @@ class Reader {
   /** The value of a property, undefined if it has none. */
   prop(o, name, world) {
     if (o === ANY || o == null) return [[ANY, world]]
-    if (o instanceof Mod) return this.exported(o.file, name, null, world)
+    if (o instanceof Mod) return this.exported(o.file, name, null, world); if (o instanceof Tuned) return this.prop(o.table, name, world).flatMap(([v, w]) => v instanceof Arr ? this.item(v, 0, w) : [[v instanceof Obj ? new Tuned(v) : v, w]])
     if (o instanceof Who) return name === 'name' ? this.named(o, world).map((n) => [n ?? ANY, world]) : name === 'data' && o.opts ? this.prop(o.opts, 'data', world) : [[ANY, world]]
     if (o instanceof Arr || typeof o === 'string') { if (name === 'length') return o instanceof Arr ? [[o.parts.some((p) => p.node && ts.isSpreadElement(p.node)) ? ANY : o.parts.length, world]] : [[o.length, world]]; return /^\d+$/.test(name) ? this.item(o, +name, world) : [[ANY, world]] }
     return o instanceof Obj ? this.once(o, name, [[ANY, world]], () => this.own(o, name, world)) : [[ANY, world]]
@@ -232,7 +234,7 @@ class Reader {
   }
   call(n, scope, world) {
     const c = bare(n.expression), args = n.arguments, first = () => args[0] ? this.ev(args[0], scope, world) : [[undefined, world]]
-    if (ts.isIdentifier(c)) { if (/^(String|Number|structuredClone)$/.test(c.text) && !this.find(c)) return first().map(([v, w]) => [v === ANY || v && typeof v === 'object' ? v === ANY || c.text !== 'structuredClone' ? ANY : v : c.text === 'String' ? String(v) : c.text === 'Number' ? Number(v) : v, w]); return this.ident(c, scope, world).flatMap(([f, w]) => f instanceof Fn ? this.invoke(f, args, scope, w) : [[ANY, w]]) }
+    if (ts.isIdentifier(c)) { const d = this.find(c); if (c.text === 'tune' && (!d || ts.isImportSpecifier(d))) return first().map(([v, w]) => [v instanceof Obj ? new Tuned(v) : ANY, w]); if (/^(String|Number|structuredClone)$/.test(c.text) && !d) return first().map(([v, w]) => [v === ANY || v && typeof v === 'object' ? v === ANY || c.text !== 'structuredClone' ? ANY : v : c.text === 'String' ? String(v) : c.text === 'Number' ? Number(v) : v, w]); return this.ident(c, scope, world).flatMap(([f, w]) => f instanceof Fn ? this.invoke(f, args, scope, w) : [[ANY, w]]) }
     if (!ts.isPropertyAccessExpression(c)) return [[ANY, world]]
     const m = c.name.text, on = bare(c.expression)
     if (isGame(on)) {

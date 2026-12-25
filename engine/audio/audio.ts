@@ -1,6 +1,7 @@
 import type { Game, Plugin } from '../game'
 import { Entity } from '../core/entity'
 import { check, fail, suggest, warn } from '../core/errors'
+import { hubSettings } from '../core/hub'
 import { clamp } from '../core/math'
 import { LOOKS } from '../render/looks'
 import { Ambience } from './ambience'
@@ -93,10 +94,11 @@ export class Audio {
 
   /** @internal */ frame(dt: number) {
     const { g, mixer } = this, G = mixer.graph, now = this.ctx.currentTime, s = g.save, lvl = (v: any) => v === undefined || v === true ? 1 : v === false ? 0 : clamp(+v) ** 1.6
-    const all = g.tool.mute ? 0 : lvl(s.$sound), mus = lvl(s.$music), sfx = lvl(s.$sfx), say = lvl(s.$voice ?? s.$sfx)
+    // In 52in1 the player has set the volume of music and of all else for every game there: the game's own is times that.
+    const hub = hubSettings(), rest = hub?.effects ?? 1, all = g.tool.mute ? 0 : lvl(s.$sound), mus = lvl(s.$music) * (hub?.music ?? 1), sfx = lvl(s.$sfx) * rest, say = lvl(s.$voice ?? s.$sfx) * rest
     if (all !== this.vol[0]) { G.out.gain.setTargetAtTime(1, now, 0.03); this.master.gain.setTargetAtTime(all, now, 0.03); this.vol[0] = all }
     if (mus !== this.vol[1]) G.bus.music.gain.setTargetAtTime(mus, now, 0.05), this.vol[1] = mus
-    if (sfx !== this.vol[2]) { for (const b of ['sfx', 'ui', 'ambience'] as Bus[]) G.bus[b].gain.setTargetAtTime(sfx, now, 0.03); this.vol[2] = sfx }
+    if (sfx !== this.vol[2]) { for (const b of ['sfx', 'ui', 'ambience', 'pad'] as Bus[]) G.bus[b].gain.setTargetAtTime(sfx, now, 0.03); this.vol[2] = sfx }
     if (say !== this.vol[3]) { for (const b of ['voice', 'aside'] as Bus[]) G.bus[b].gain.setTargetAtTime(say, now, 0.03); this.vol[3] = say }
     const still = mixer.held; if (still !== this.wasPaused) { this.wasPaused = still; G.worldGain.gain.setTargetAtTime(still ? 0 : 1, now, 0.06); this.filters(0.08) }
     const slow = g.speed < 0.75; if (slow !== this.wasSlow) { this.wasSlow = slow; this.filters(0.12) }
