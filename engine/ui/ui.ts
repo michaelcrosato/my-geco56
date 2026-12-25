@@ -228,10 +228,11 @@ export class Ui {
   /** Where an element is, in pixels of the game's picture. */
   boxOf(e: Element): Box { const { x, y } = this.origin, r = e.getBoundingClientRect(); return { l: r.left - x, t: r.top - y, r: r.right - x, b: r.bottom - y } }
   /** @internal where that picture lies on the page */ get origin() { const r = this.g.root.getBoundingClientRect(); return { x: r.left, y: r.top } }
-  /** @internal Lines of even length leave air beside them: the box goes with the words. */
-  snug(el: HTMLElement) {
-    el.style.width = ''; const s = document.createRange(); s.selectNodeContents(el); let l = Infinity, r = -Infinity; for (const q of s.getClientRects()) if (q.width) { l = Math.min(l, q.left); r = Math.max(r, q.right) }
-    const css = getComputedStyle(el), k = el.getBoundingClientRect().width / (el.offsetWidth || 1) || 1 /* it may still be growing */, spare = el.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight) - (r - l) / k; if (spare > 6 && l < r) el.style.width = `${Math.ceil(el.offsetWidth - spare + 1)}px`
+  /** @internal Lines of even length leave air beside them: the box goes with the words. Returns how wide it has to be for its longest word. */
+  snug(el: HTMLElement): number {
+    el.style.width = ''; const s = document.createRange(), words = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), all = [...el.querySelectorAll('svg,kbd,img,canvas')].map((e) => e.getBoundingClientRect()); while (words.nextNode()) { s.selectNode(words.currentNode); all.push(...s.getClientRects()) }
+    let l = Infinity, r = -Infinity; for (const q of all) if (q.width) { l = Math.min(l, q.left); r = Math.max(r, q.right) }
+    const css = getComputedStyle(el), k = el.getBoundingClientRect().width / (el.offsetWidth || 1) || 1 /* it may still be growing */, spare = el.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight) - (r - l) / k; if (spare > 6 && l < r) el.style.width = `${Math.ceil(el.offsetWidth - spare + 1)}px`; return l < r ? el.offsetWidth - Math.min(0, spare + 1) : 0
   }
   private glance = 0; private stood = -1; private seated = -1; private seating = false
   /** @internal Looks for what nobody tells about: buttons under the thumbs, and HTML that is marked data-solid (data-solid="passing": it goes again, and no camera moves for it). */

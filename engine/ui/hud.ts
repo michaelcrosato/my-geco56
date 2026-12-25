@@ -493,11 +493,12 @@ export class Hud {
     const later = ui.huds.slice(ui.huds.indexOf(this) + 1).flatMap((h) => [...h.words]), away = el.matches('.ui-away') ? ['hands', 'pause', 'own', 'guests', ...ui.huds.flatMap((h) => [h, h.world])] : [], walls = (rank: number, me: object) => room.near(area, rank, me, ...later, ...away), put = (e: HTMLElement, x: number, y: number) => { e.style.left = `${(x - area.l).toFixed(0)}px`; e.style.top = `${(y - area.t).toFixed(0)}px` }
     room.hold(this.toasts, RANK.part, this.board ? [ui.boxOf(this.board)] : [])
     const till = area.t + H * 0.6, A = this.alarm?.el; if (A) {
-      const r = room.row(this.safe, { from: this.one ? base : Math.max(base, area.t + H * 0.15), till, mid, most: W * 0.86, least: 110 * u, gap }, walls(RANK.alarm, alarm), (w) => { A.style.maxWidth = `${w}px`; return [A.offsetWidth, A.offsetHeight] }); if (r) A.style.maxWidth = `${r.width}px`; const w = A.offsetWidth, at = r ?? { l: mid - w / 2, t: area.t + H * 0.22, r: mid + w / 2, b: area.t + H * 0.22 + A.offsetHeight }; put(A, at.l, at.t); room.hold(alarm, RANK.alarm, [at])
+      const size = (w: number): [number, number] => { A.style.maxWidth = `${w}px`; return [Math.max(ui.snug(A), A.offsetWidth), A.offsetHeight] }
+      const r = room.row(this.safe, { from: this.one ? base : Math.max(base, area.t + H * 0.15), till, mid, most: W * 0.86, least: 110 * u, gap }, walls(RANK.alarm, alarm), size); size(r?.width ?? W * 0.86); const w = A.offsetWidth, at = r ?? { l: mid - w / 2, t: area.t + H * 0.22, r: mid + w / 2, b: area.t + H * 0.22 + A.offsetHeight }; put(A, at.l, at.t); room.hold(alarm, RANK.alarm, [at])
     } else room.hold(alarm, RANK.alarm)
     if ([...toasts.children].some((c) => !c.matches('.ui-hide,.ui-out'))) {
       // In one line below what stands at the top, or in two beside it: wherever they take less of the picture. Where there is no such place they say less, and wait if there is none for that either.
-      const S = toasts.style, most = Math.min(620 * u, wide(this.safe)), fit = (width: number): [number, number] => { S.setProperty('--mw', `${width}px`); for (const c of toasts.children) if (!c.matches('.ui-hide')) ui.snug(c as HTMLElement); return [toasts.offsetWidth, toasts.offsetHeight] }
+      const S = toasts.style, most = Math.min(620 * u, wide(this.safe)), fit = (width: number): [number, number] => { S.setProperty('--mw', `${width}px`); let w = 0; for (const c of toasts.children) if (!c.matches('.ui-hide')) w = Math.max(w, ui.snug(c as HTMLElement)); return [Math.max(w, toasts.offsetWidth), toasts.offsetHeight] }
       const list = walls(RANK.news, news), seek = (low: number) => room.row(this.safe, { from: base, till: low, mid, most, least: 190 * u, gap }, list, fit); toasts.classList.remove('ui-lean', 'ui-none'); let r = seek(till); if (!r) { toasts.classList.add('ui-lean'); r = seek(area.t + H * 0.85) }
       toasts.classList.toggle('ui-none', !r); if (r) { fit(r.width); S.transition = room.has(news) ? '' : 'none'; put(toasts, r.l, r.t) } room.hold(news, RANK.news, r ? [r] : [])
     } else room.hold(news, RANK.news)
@@ -706,16 +707,21 @@ export class Hud {
   /** @internal another size of the screen, or other letters */ anew() { this.dirty = true; this.sizes.clear(); for (const p of this.pops) p.w = 0 }
   /** Words that jump up stay on the screen and beside messages and the display. Where several start at one place the older ones climb. */
   private fly(dt: number) {
-    const { u, W, H } = this, { room } = this.ui, signs = this.marks.filter((m) => m.shown && m.edge).map((m) => ({ l: m.x - 22 * u, t: m.y - (m.up ? 36 : 22) * u, r: m.x + 22 * u, b: m.y + (m.up ? 22 : 36) * u })), walls = this.titles.length || signs.length ? [...this.walls, ...this.titles, ...signs] : this.walls, live = this.pops.filter((p) => p.live).sort((a, b) => a.t - b.t)
+    const { u, W, H } = this, { room } = this.ui, signs = this.marks.filter((m) => m.shown).map((m) => { const say = (m.o.label && !m.edge ? 16 : 0) + (m.far && m.text ? 15 : 0); return { l: m.x - 22 * u, t: m.y - (22 + (m.up ? say : 0)) * u, r: m.x + 22 * u, b: m.y + (22 + (m.up ? 0 : say)) * u } }), walls = this.titles.length || signs.length ? [...this.walls, ...this.titles, ...signs] : this.walls, live = this.pops.filter((p) => p.live).sort((a, b) => a.t - b.t)
     for (const p of live) if (!p.w) { const key = p.span.innerHTML.replace(/\d/g, '0'); let s = this.sizes.get(key); if (!s) { if (this.sizes.size > 300) this.sizes.clear(); this.sizes.set(key, s = [p.span.offsetWidth / 2 + 5 * u, p.span.offsetHeight / 2 + 2 * u]) } [p.w, p.h] = s }
     const set: Pop[] = []; for (const p of live) {
       p.t += dt; const k = p.t / p.life; if (k >= 1) { p.live = false; p.el.style.display = 'none'; continue }
       const s = this.project(p.at.x, p.at.y, p.at.z); if (s.w < 0 || s.x < -0.06 * W || s.x > 1.06 * W || s.y < -0.06 * H || s.y > 1.06 * H) { p.el.style.opacity = '0'; continue }
-      const up = 1 - (1 - Math.min(1, k * 1.5)) ** 3, grow = k < 0.12 ? 0.4 + k / 0.12 * 0.95 : k < 0.24 ? 1.35 - (k - 0.12) / 0.12 * 0.35 : 1, jolt = p.crit && k < 0.4 ? Math.sin(k * 90) * 3 * u : 0, hx = p.w * p.size, hy = p.h * p.size, x0 = s.x + p.dx * up * u, y0 = s.y + p.dy * up * u
-      // Whoever had to move stays on that side and comes back slowly.
-      const keep = p.t > dt * 1.5 ? Math.exp(-5 * dt) : 0, at = { l: clamp(x0 + p.ax * keep, Math.min(hx + 4 * u, W / 2), Math.max(W - hx - 4 * u, W / 2)) - hx, t: clamp(y0 + p.ay * keep, hy + 4 * u, H - hy - 4 * u) - hy, r: 0, b: 0 }; at.r = at.l + 2 * hx; at.b = at.t + 2 * hy
-      const all = set.length < 14 ? [...walls, ...set.map((q) => ({ l: q.x - q.w * q.size, t: q.y - q.h * q.size * 0.9, r: q.x + q.w * q.size, b: q.y + q.h * q.size * 0.9 }))] : walls, free = all.some((b) => meet(b, at)) ? room.find(this.whole, 2 * hx, 2 * hy, { x: at.l, y: at.t, side: 1.6, down: 1.3, up: 1, gap: 0 }, all.filter((b) => meet(b, at, 130 * u)), all) : undefined
-      p.ax = (free?.x ?? at.l) + hx - x0; p.ay = (free?.y ?? at.t) + hy - y0; p.x = clamp(x0 + p.ax, Math.min(hx, W / 2), Math.max(W - hx, W / 2)); p.y = clamp(y0 + p.ay, hy, H - hy); set.push(p)
+      const up = 1 - (1 - Math.min(1, k * 1.5)) ** 3, grow = k < 0.12 ? 0.4 + k / 0.12 * 0.95 : k < 0.24 ? 1.35 - (k - 0.12) / 0.12 * 0.35 : 1, jolt = p.crit && k < 0.4 ? Math.sin(k * 90) * 3 * u : 0, x0 = s.x + p.dx * up * u, y0 = s.y + p.dy * up * u
+      // Whoever had to move stays on that side and comes back slowly. Where there is no room it gets smaller, and in the end it stays away.
+      const keep = p.t > dt * 1.5 ? Math.exp(-5 * dt) : 0, all = set.length < 14 ? [...walls, ...set.map((q) => ({ l: q.x - q.w * q.size, t: q.y - q.h * q.size * 0.9, r: q.x + q.w * q.size, b: q.y + q.h * q.size * 0.9 }))] : walls
+      const fits = () => {
+        const hx = p.w * p.size, hy = p.h * p.size, l = clamp(x0 + p.ax * keep, Math.min(hx + 4 * u, W / 2), Math.max(W - hx - 4 * u, W / 2)) - hx, t = clamp(y0 + p.ay * keep, hy + 4 * u, H - hy - 4 * u) - hy, at = { l, t, r: l + 2 * hx, b: t + 2 * hy }
+        const free = all.some((b) => meet(b, at)) ? room.find(this.whole, 2 * hx, 2 * hy, { x: l, y: t, side: 1.6, down: 1.3, up: 1, gap: 0 }, all.filter((b) => meet(b, at, 130 * u)), all) : { x: l, y: t }; if (free) { p.x = free.x + hx; p.y = free.y + hy } return !!free
+      }
+      let fit = fits(); while (!fit && p.size > 0.8) { p.size *= 0.8; fit = fits() } if (!fit) { p.el.style.opacity = '0'; continue }
+      // It jumps up larger than it will be, and stays on the screen with that too.
+      const hx = p.w * p.size * Math.max(1, grow), hy = p.h * p.size * Math.max(1, grow); p.ax = p.x - x0; p.ay = p.y - y0; p.x = clamp(p.x, Math.min(hx, W / 2), Math.max(W - hx, W / 2)); p.y = clamp(p.y, hy, H - hy); set.push(p)
       p.el.style.transform = `translate3d(${(p.x + jolt).toFixed(1)}px,${p.y.toFixed(1)}px,0) scale(${(grow * p.size).toFixed(2)})`; p.el.style.opacity = k > 0.65 ? ((1 - k) / 0.35).toFixed(2) : '1'
     }
   }

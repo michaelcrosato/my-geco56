@@ -144,8 +144,10 @@ export class Talk {
     const { ui } = this, { room, g } = ui; if (this.now) room.hold(this.now, RANK.speech, [ui.boxOf(this.now.box)])
     for (const l of this.loose) {
       if (!l.el.isConnected) continue; const { area, safe } = l.who && g.render.rigs.length > 1 ? l.who.hud : ui.huds[0], u = ui.u, gap = 8 * u, mid = (area.l + area.r) / 2, film = !!(g as any).filming, low = film ? area.b - (area.b - area.t) * 0.11 - 10 * u : safe.b, S = l.el.style, list = film ? [] : room.near(area, RANK.speech, l)
-      const size = (width: number): [number, number] => { S.setProperty('--mw', `${width}px`); ui.snug(l.box); return [l.box.offsetWidth, l.box.offsetHeight] }, most = Math.min(parseFloat(getComputedStyle(l.box).fontSize) * 40, wide(safe))
-      let r = room.row({ l: safe.l, t: area.t, r: safe.r, b: low }, { from: low, up: true, till: area.t + (area.b - area.t) * 0.3, mid, most, least: 200 * u, aside: 0.5, gap }, list, size); if (r) size(r.width); else { const [w, h] = size(Math.floor(most)); r = { width: most, l: mid - w / 2, t: low - h, r: mid + w / 2, b: low } }
+      const size = (width: number): [number, number] => { S.setProperty('--mw', `${width}px`); return [Math.max(ui.snug(l.box), l.box.offsetWidth), l.box.offsetHeight] }, most = Math.min(parseFloat(getComputedStyle(l.box).fontSize) * 40, wide(safe))
+      // Where there is no room it speaks in smaller letters, and then covers a warning rather than what lies under a thumb.
+      const lean = (on: boolean) => l.box.classList.toggle('ui-lean', on), seek = (least: number, walls = list) => room.row({ l: safe.l, t: area.t, r: safe.r, b: low }, { from: low, up: true, till: area.t + (area.b - area.t) * 0.3, mid, most, least: least * u, aside: 0.5, gap }, walls, size); lean(false); let r = seek(200)
+      if (!r) { lean(true); r = seek(150) ?? seek(150, room.near(area, RANK.part)) } if (r) size(r.width); else { const [w, h] = size(Math.floor(most)); r = { width: most, l: mid - w / 2, t: low - h, r: mid + w / 2, b: low } }
       S.left = `${r.l.toFixed(0)}px`; S.top = `${r.t.toFixed(0)}px`; room.hold(l, RANK.speech, [r])
     }
   }
