@@ -436,7 +436,7 @@ let count = 0
 export const sculptPlugin: Plugin = {
   name: 'sculpt',
   install(g) {
-    g.model = (make, o = {}) => { check(o, 'SculptOptions', 'g.model'); if (typeof make !== 'function') fail('g.model() needs a function that builds the model.', "Example: g.model((m) => { m.paint('#c84'); m.box(1, 2, 1).at(0, 1) })."); const m = new Maker(o.seed ?? 1); make(m)
+    g.model = (make, o = {}) => { check(o, 'SculptOptions', 'g.model'); if (typeof make === 'string') fail(`g.model('${make}'): g.model draws a model of your own.`, `One of the library is placed by its name: g.prop('${make}', { pos: [4, 2] }).`); if (typeof make !== 'function') fail('g.model() needs a function that builds the model.', "Example: g.model((m) => { m.paint('#c84'); m.box(1, 2, 1).at(0, 1) })."); const m = new Maker(o.seed ?? 1); make(m)
       const size = measure(m, o.wobble), rays = { low: 8, medium: 12, high: 20, ultra: 28 }[g.render.quality.name] ?? 14, name = nameOf(m, o, rays), old = before.get(name)?.pop(), l = made.get(name); let b = old?.whole ? old : undefined; if (!b) waiting.push(b = new Block(() => finishSculpt(m, o, rays, size)))
       if (l) { if (l.length < KEEP) l.push(b) } else if (made.size < KEEP) made.set(name, [b]); return new Sculpture(g, b, o, `sculpt${count++}`) }
     Prop.prototype.part = function (this: Prop, name: string) { let f: Object3D | undefined; const names: string[] = []; this.object.traverse((x) => { if (x.name === name) f ??= x; if (x.name) names.push(x.name) }); return f ?? fail(`${this.label} has no part called "${name}".`, `Its parts: ${[...new Set(names)].join(', ') || 'none'}.`) }
