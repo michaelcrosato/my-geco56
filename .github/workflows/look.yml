@@ -9,8 +9,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        games: ['firefox shapes starter', 'firefox kart dungeon']
-        mac: ['macos-15', 'macos-26']
+        games: ['firefox kart town', 'firefox arena climb biomes', 'firefox flight garden towers']
+        mac: ['macos-26']
     env: { GECO_VOICE: 'off', GECO_GPU: card, GECO_ROOM: 'off' }
     steps:
       - uses: actions/checkout@v5
