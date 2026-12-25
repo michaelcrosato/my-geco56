@@ -8,6 +8,7 @@ import { Brain, type KindDef } from '../../ai/brain'
 import type { Alert } from '../../ai/sense'
 import { Vehicle, waterOf } from '../vehicle'
 import { gunWay, hostile, middle, sizeOf } from './arms'
+import { t } from '../../ui/lines'
 
 const _a = new Vector3(), _b = new Vector3(), _c = new Vector3(), _d = new Vector3(), _l = new Vector3(), UP = new Vector3(0, 1, 0)
 
@@ -141,7 +142,7 @@ export const PILOTS: Record<string, KindDef> = {
       const v = V(b), m = M(b), T = scan(b, v.pos, b.o.sight), w = m.wish; if (!T) return 'patrol'; middle(T, _c).addScaledVector(T.vel, 0.35); const d = _d.copy(_c).sub(v.pos), far = d.length(), q = b.g.time * 1.7 + m.duel.seed; w.dir.copy(d).normalize(); _l.set(Math.sin(q * 1.3), Math.cos(q * 1.7), Math.sin(q * 0.9 + 2)); w.dir.addScaledVector(_l, clamp(far / 340, 0.03, 0.6)); w.gas = far < 140 && v.forward.dot(d) < far * 0.5 ? 0.35 : 1; w.boost = far < 120 && b.skill > 0.5; w.fire = w.missile = false; go(b, T)
       if (middle(T, _c).distanceTo(v.pos) < sizeOf(T) * (T instanceof Vehicle && T.big ? 0 : 0.8) + sizeOf(v) + 3 || T instanceof Vehicle && T.big && b.g.physics.ray(v.center, v.forward, { max: sizeOf(v) + 6, ignore: v })?.entity === T) { if (!(T instanceof Vehicle && T.rolling > 0)) { T.hurt(b.o.damage, { from: v, kind: 'blast', point: v.center }); v.die({ amount: 0, kind: 'burst' }) } }
     } } },
-  bomber: { about: 'goes for the biggest thing, lets go of its load, and leaves for another round', set: { sight: 3000, damage: undefined }, start: 'run', init: start((plane: boolean) => plane ? [{ kind: 'bomb', ammo: 2, refill: 7, damage: 70 }] : [{ kind: 'missile', name: 'Torpedoes', ammo: 2, refill: 8, damage: 70, blast: 12, speed: 85, homing: 0.7, r: 0.6, lock: 0.5, color: '#ff5a7a' }]), states: {
+  bomber: { about: 'goes for the biggest thing, lets go of its load, and leaves for another round', set: { sight: 3000, damage: undefined }, start: 'run', init: start((plane: boolean) => plane ? [{ kind: 'bomb', ammo: 2, refill: 7, damage: 70 }] : [{ kind: 'missile', name: t`Torpedoes` /* a weapon, max 12 */, ammo: 2, refill: 8, damage: 70, blast: 12, speed: 85, homing: 0.7, r: 0.6, lock: 0.5, color: '#ff5a7a' }]), states: {
     run(b) {
       const v = V(b), m = M(b), T = scan(b, v.pos, b.o.sight, (e) => -sizeOf(e) * 40), w = m.wish; w.boost = w.fire = w.missile = false; if (!T) return cruise(b); const P = middle(T, _c), d = P.distanceTo(v.pos), a = v.arms[0], bomb = a?.o.kind === 'bomb'; if (bomb) P.y += 60 + sizeOf(T); w.dir.copy(P).sub(v.pos).normalize(); w.gas = 0.75; go(b, T); if (!a || a.loaded < 1) return 'away'
       if (bomb) { const h = Math.max(1, v.pos.y - T.pos.y), t = Math.sqrt(2 * h / (b.g.physics.gravity * 0.9)); if (Math.hypot(T.pos.x + T.vel.x * t - v.pos.x - v.vel.x * t, T.pos.z + T.vel.z * t - v.pos.z - v.vel.z * t) < 9 + sizeOf(T) * 0.6) a.fire() } else if (d < a.o.range * 0.75 && v.lock >= 1 && b.every('load', 1.6)) a.fire(T)

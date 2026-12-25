@@ -7,6 +7,7 @@ import type { Player } from '../../input/input'
 import { atDetail, egg, paintMaterial, Shop } from '../garage/bodyshop'
 import type { Match } from '../match'
 import type { Arena } from './arena'
+import { t } from '../../ui/lines'
 
 export type OutKind = 'cloud' | 'ghost' | 'bet'
 const _d = new Vector3(), NOT = new Set(['pause', 'look', 'move'])
@@ -24,10 +25,10 @@ export class Spirit {
   private body?: Object3D; private pos = new Vector3(); private vel = new Vector3(); private rest = 1.2; private warn = 0; private target?: Entity; private pickAt = 0; /** Whom they bet on. */ choice?: Player; private mark?: { remove(): void }; private t = 0; private thin = 1; /** Clouds drift off when the round is over: nothing stands before the winner. */ private gone = 1; private wide = 0.01
   constructor(readonly m: Match, readonly p: Player, readonly kind: OutKind, from: Vector3, readonly arena: Arena) {
     const g = m.g as any, local = p.local && !p.bot, hud = p.hud ?? g.hud; this.pos.copy(from); const act = this.actions(g)[0]
-    if (kind === 'bet') { if (local) hud?.hint?.('Who will win? Choose with [move]', { seconds: 5, icon: 'star' }); this.turn(0); return }
+    if (kind === 'bet') { if (local) hud?.hint?.(t`Who will win? Choose with [move]`, { seconds: 5, icon: 'star' }); this.turn(0); return }
     const b = this.body = new Object3D(), mat = coat(g, p.color), geo = atDetail(0.8, () => { const s = new Shop(), soft = kind === 'cloud' ? 'white' : 'paint'; if (kind === 'cloud') { for (const [x, y, z, r] of [[0, 0.1, 0, 0.62], [-0.62, -0.05, 0, 0.44], [0.62, -0.05, 0, 0.46], [-0.28, 0.3, -0.12, 0.44], [0.34, 0.34, -0.1, 0.4], [0, -0.1, 0.24, 0.5]] as const) s.put(egg(r, r * 0.86, r, { seg: 16 }), soft, { at: [x, y, z] }); s.put(egg(1.02, 0.12, 0.6, { seg: 18 }), 'paint', { at: [0, -0.36, 0] }) } else { s.put(egg(0.44, 0.62, 0.42, { seg: 18 }), soft, { at: [0, 0.35, 0] }); for (const [x, z] of [[0.24, 0], [-0.24, 0], [0, 0.22], [0, -0.22]]) s.put(egg(0.17, 0.24, 0.17, { seg: 10 }), soft, { at: [x, -0.18, z] }) } const y = kind === 'cloud' ? 0.16 : 0.5, z = kind === 'cloud' ? 0.66 : 0.36; s.put(egg(0.1, 0.14, 0.05), 'eye', { at: [0.18, y, z], mirror: true }); s.put(egg(0.05, 0.075, 0.03), 'pupil', { at: [0.17, y, z + 0.045], mirror: true }); const x = s.geometry(); x.deleteAttribute('skinIndex'); x.deleteAttribute('skinWeight'); return x }), mesh = new Mesh(geo, mat)
     mesh.castShadow = true; mesh.userData.noCollide = true; if (kind === 'ghost') { mat.transparent = true; mat.opacity = 0.62 } b.add(mesh); b.scale.setScalar(0.01); g.scene.add(b); g.fx?.('vanish', this.pos)
-    if (local) hud?.hint?.(kind === 'cloud' ? `You are a cloud now: [move] to drift${act ? `, [${act}] to blow` : ''}` : `You are a ghost now: [move] to haunt${act ? `, [${act}] to spook` : ''}`, { seconds: 5 })
+    if (local) hud?.hint?.(kind === 'cloud' ? act ? t`You are a cloud now: [move] to drift, ${`[${act}]`} to blow` /* a button stands in the blank */ : t`You are a cloud now: [move] to drift` : act ? t`You are a ghost now: [move] to haunt, ${`[${act}]`} to spook` /* a button stands in the blank */ : t`You are a ghost now: [move] to haunt`, { seconds: 5 })
   }
   private actions(g: Game) { return ['dash', 'attack', 'fire', 'jump', ...g.inputs.index.keys()].filter((n, i, l) => g.inputs.index.has(n) && !NOT.has(n) && l.indexOf(n) === i) }
   /** The next one still in, for the bet. */

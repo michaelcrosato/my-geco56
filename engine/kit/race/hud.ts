@@ -1,6 +1,9 @@
 // What a racer sees: place, lap, time, item, map, countdown and calls. One set for each player on this device.
 import type { Player } from '../../input/input'
 import type { Race, Racer } from './race'
+import { styles } from '../../ui/mirror'
+import { inDigits, num, say, t, texts } from '../../ui/lines'
+import { esc } from '../../ui/ui'
 
 const CSS = `
 .ui-rc{font-family:var(--g-title,'Arial Black',system-ui,sans-serif);color:#fff;line-height:1;--k:var(--u,calc(var(--g-u,1)*var(--part,1)*1px));text-shadow:0 calc(2*var(--k)) 0 #0008,0 0 calc(8*var(--k)) #0006;font-weight:800;pointer-events:none}
@@ -10,7 +13,7 @@ const CSS = `
 .ui-rc-item{width:calc(98*var(--k));height:calc(98*var(--k));border-radius:calc(26*var(--k));background:#12151dcc;border:calc(4*var(--k)) solid #ffffffe0;box-shadow:0 calc(4*var(--k)) calc(14*var(--k)) #0007;display:grid;place-items:center;position:relative;transition:background .2s,transform .2s}.ui-rc-item>i{width:80%;height:80%;display:grid;place-items:center;font-size:calc(60*var(--k));filter:drop-shadow(0 calc(2*var(--k)) 0 #0006)}.ui-rc-item.ui-empty{opacity:.38}.ui-rc-item.ui-roll>i{animation:ui-rc-roll .14s linear infinite}.ui-rc-item.ui-got{animation:ui-rc-hop .35s}.ui-rc-item b{position:absolute;right:calc(-8*var(--k));bottom:calc(-8*var(--k));background:#fff;color:#14161c;text-shadow:none;border-radius:99px;font-size:calc(21*var(--k));min-width:calc(31*var(--k));height:calc(31*var(--k));display:grid;place-items:center}
 .ui-rc-row{display:flex;align-items:center;gap:calc(16*var(--k))}
 .ui-rc-map{width:calc(172*var(--k)*var(--m,1));height:calc(172*var(--k)*var(--m,1));display:block;margin-left:auto;margin-top:calc(10*var(--k)*var(--m,1));overflow:visible}.ui-rc-narrow .ui-rc-call span,.ui-rc-narrow .ui-strip b{font-size:calc(19*var(--g-u,1)*1px)!important}.ui-rc-narrow .ui-strip span,.ui-rc-narrow .ui-toast,.ui-rc-narrow .ui-hint{font-size:calc(14*var(--g-u,1)*1px)!important;padding:calc(4*var(--g-u,1)*1px) calc(12*var(--g-u,1)*1px)!important}
-.ui-rc-big{position:absolute;left:0;right:0;top:7%;height:30%;display:grid;place-items:center;pointer-events:none;z-index:4}.ui-rc-big span{font-size:min(calc(150*var(--k)),calc(.3*var(--h,600px)));-webkit-text-stroke:calc(5*var(--k)) #14161c;paint-order:stroke fill;animation:ui-rc-count var(--s,.9s) both cubic-bezier(.2,1.6,.4,1)}.ui-rc-big.ui-go span{color:#7dff6a}
+.ui-rc-big{position:absolute;left:0;right:0;top:7%;height:30%;display:grid;place-items:center;pointer-events:none;z-index:4}.ui-rc-big span{font-size:min(calc(150*var(--k)),calc(.3*var(--h,600px)));-webkit-text-stroke:calc(5*var(--k)) #14161c;paint-order:stroke fill;animation:ui-rc-count var(--s,.9s) both cubic-bezier(.2,1.6,.4,1)}.ui-rc-big.ui-go span{color:#7dff6a}.ui-rc-big sup{font-size:.45em}
 .ui-rc-call{color:#fff;word-spacing:.16em}.ui-rc-call span{font:var(--head,800) calc(27*var(--g-u,1)*1px)/1.1 var(--g-title)!important;letter-spacing:var(--ht,0)}.ui-rc-call.ui-bad span{color:#ffb0a4}.ui-short .ui-rc-call span{font-size:calc(21*var(--g-u,1)*1px)!important}
 .ui-rc-mug{width:1.9em;height:1.9em;margin:-.35em 0 -.35em -.5em;flex:none;border-radius:50%;overflow:hidden;background:var(--c,#fff);display:grid;place-items:center;font-style:normal}.ui-rc-mug canvas,.ui-rc-mug img{width:100%;height:100%;display:block}
 .ui-rc-speed{text-align:right;font-size:calc(42*var(--k));font-variant-numeric:tabular-nums}.ui-rc-speed small{font-size:.38em;opacity:.8;margin-left:.2em}.ui-rc-nitro{height:calc(9*var(--k));width:calc(150*var(--k));border-radius:99px;background:#0007;border:calc(2*var(--k)) solid #fff9;margin-top:calc(4*var(--k));overflow:hidden;margin-left:auto}.ui-rc-nitro i{display:block;height:100%;background:linear-gradient(90deg,#2ad0ff,#9dfcff)}
@@ -20,24 +23,27 @@ const CSS = `
 @keyframes ui-rc-slide{from{transform:translateX(-7%);opacity:0}to{transform:none;opacity:1}}@keyframes ui-rc-fade{from{opacity:0}to{opacity:1}}@keyframes ui-rc-run{from{background-position:100% 0}to{background-position:-50% 0}}
 @keyframes ui-rc-hop{0%{transform:scale(1)}40%{transform:scale(1.35)}100%{transform:scale(1)}}@keyframes ui-rc-roll{from{transform:translateY(-22%)}to{transform:translateY(22%)}}@keyframes ui-rc-count{0%{transform:scale(2.4);opacity:0}35%{transform:scale(1);opacity:1}80%{opacity:1}100%{transform:scale(.8);opacity:0}}@keyframes ui-rc-in{from{transform:translateY(calc(14*var(--k)));opacity:0}to{transform:none;opacity:1}}@keyframes ui-rc-blink{from{opacity:.35}to{opacity:1}}`
 const PLACE = ['#ffd23f', '#e3e9f2', '#ff9d5c', '#ffffff']
-export const ordinal = (n: number) => n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'
+const PLACES = texts(['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th', '10th', '11th', '12th'] /* the place in a race, very large, max 5 */)
+/** The place in a race, as every language writes it: 3rd. */
+export const inPlace = (n: number) => PLACES[n - 1] ? say(PLACES[n - 1]) : num(n)
+/** The same large, with what belongs to the number small beside it. */
+const place = (n: number) => { const [, a, b] = /^([\p{N}]+)(.*)$/u.exec(inPlace(n)) ?? ['', inPlace(n), '']; return `<b>${esc(a)}</b><sup>${esc(b)}</sup>` }
 /** 1:23.45 */
-export const clock = (s: number) => !Number.isFinite(s) ? '–' : `${Math.floor(s / 60)}:${(s % 60).toFixed(2).padStart(5, '0')}`
-export const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
+export const clock = (s: number) => !Number.isFinite(s) ? '–' : inDigits(`${Math.floor(s / 60)}:${(s % 60).toFixed(2).padStart(5, '0')}`)
 
 export class RaceHud {
   private el: Record<string, HTMLElement> = {}; private dots: SVGElement[] = []; private last: Record<string, any> = {}; private box: HTMLElement; private map?: { x: number; z: number; k: number }; private rolled = ''
   constructor(readonly race: Race, readonly player: Player, readonly r: Racer) {
-    const g = race.g, d = document; if (!d.getElementById('geco-race')) { const s = d.createElement('style'); s.id = 'geco-race'; s.textContent = CSS; d.head.appendChild(s) }
+    const g = race.g, d = document; styles('geco-race', CSS)
     if ((g as any).ui) (g as any).ui.lane = true
     // Large things lie over this player's part of the screen; the rest sits where the interface puts it.
     this.box = d.createElement('div'); this.box.className = 'ui-rc'; this.box.style.cssText = 'position:absolute;overflow:hidden;pointer-events:none;isolation:isolate'; g.root.insertBefore(this.box, (g as any).ui?.el ?? null); g.onEnd(() => this.box.remove())
     const put = (id: string, html: string, at: string) => { const hud = (player as any).hud ?? (g as any).hud; if (hud?.html) return hud.html(id, html, { at, plate: false }) as HTMLElement; const e = d.createElement('div'), c: Record<string, string> = { 'top-left': 'left:18px;top:16px', 'top-right': 'right:18px;top:16px;text-align:right', 'bottom-right': 'right:20px;bottom:18px' }; e.innerHTML = html; e.style.cssText = `position:absolute;${c[at]}`; this.box.appendChild(e); return e }
     const items = race.items.boxes.length ? '<div class="ui-rc-item ui-empty"><i></i></div>' : ''
-    const left = put('race', `<div class="ui-rc ui-rc-row">${items}<div><div class="ui-rc-place"${race.racers.length < 2 ? ' style="display:none"' : ''}><b>1</b><sup>st</sup></div><div class="ui-rc-lap"><small>Lap</small><span>1/${race.laps}</span></div></div></div>`, 'top-left')
-    const right = put('race-time', `<div class="ui-rc"><div class="ui-rc-time"><span>0:00.00</span><small></small></div>${this.drawMap()}</div>`, 'top-right'); const q = (e: HTMLElement, s: string) => e.querySelector(s) as HTMLElement
+    const left = put('race', `<div class="ui-rc ui-rc-row">${items}<div><div class="ui-rc-place"${race.racers.length < 2 ? ' style="display:none"' : ''}>${place(1)}</div><div class="ui-rc-lap"><small>${esc(t`Lap` /* before 2/3, max 8 */)}</small><span></span></div></div></div>`, 'top-left')
+    const right = put('race-time', `<div class="ui-rc"><div class="ui-rc-time"><span></span><small></small></div>${this.drawMap()}</div>`, 'top-right'); const q = (e: HTMLElement, s: string) => e.querySelector(s) as HTMLElement
     Object.assign(this.el, { left, right, item: q(left, '.ui-rc-item'), place: q(left, '.ui-rc-place'), lap: q(left, '.ui-rc-lap span'), time: q(right, '.ui-rc-time span'), best: q(right, '.ui-rc-time small'), map: q(right, '.ui-rc-map') }); this.dots = [...right.querySelectorAll('.ui-rc-map g')] as any
-    if (r.vehicle.kind !== 'kart' && r.vehicle.kind !== 'board') { const s = put('race-speed', `<div class="ui-rc ui-rc-speed"><span>0</span><small>km/h</small>${r.vehicle.tune.nitro ? '<div class="ui-rc-nitro"><i></i></div>' : ''}</div>`, 'bottom-right'); this.el.fast = s; this.el.speed = q(s, 'span'); this.el.nitro = q(s, '.ui-rc-nitro i') }
+    if (r.vehicle.kind !== 'kart' && r.vehicle.kind !== 'board') { const s = put('race-speed', `<div class="ui-rc ui-rc-speed"><span>0</span><small>${esc(t`km/h`)}</small>${r.vehicle.tune.nitro ? '<div class="ui-rc-nitro"><i></i></div>' : ''}</div>`, 'bottom-right'); this.el.fast = s; this.el.speed = q(s, 'span'); this.el.nitro = q(s, '.ui-rc-nitro i') }
   }
   private drawMap() {
     const p = this.race.track.outline; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const [x, z] of p) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z) } const k = 100 / Math.max(x1 - x0, z1 - z0, 1); this.map = { x: (x0 + x1) / 2, z: (z0 + z1) / 2, k }; const at = ([x, z]: number[]) => `${(-(x - this.map!.x) * k).toFixed(1)} ${(-(z - this.map!.z) * k).toFixed(1)}`, d = `M${p.map(at).join('L')}${this.race.track.closed ? 'Z' : ''}`
@@ -45,8 +51,8 @@ export class RaceHud {
     return `<svg class="ui-rc-map" viewBox="-58 -58 116 116"><path d="${d}" fill="none" stroke="#10131b" stroke-opacity=".75" stroke-width="11" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="#fff" stroke-width="6" stroke-linejoin="round"/><path d="M${at(a)}L${at(b)}" stroke="#ff4a3d" stroke-width="3"/>${this.race.racers.map((r) => `<g><circle r="${r === this.r ? 6.5 : 4.6}" fill="${r.color}" stroke="${r === this.r ? '#fff' : '#10131b'}" stroke-width="${r === this.r ? 2.6 : 1.6}"/></g>`).join('')}</svg>`
   }
   private set(key: string, v: any, fn: () => void) { if (this.last[key] !== v) { this.last[key] = v; fn() } }
-  /** A big word over the road: the countdown, the place at the end. Nothing else is said meanwhile. */
-  big(text: string, go = false, seconds = 0.9) { const e = this.el.big ??= this.box.appendChild(document.createElement('div')); e.className = `ui-rc-big${go ? ' ui-go' : ''}`; e.style.setProperty('--s', `${seconds}s`); e.innerHTML = `<span>${text}</span>`; this.hud?.mute?.(seconds) }
+  /** A big word over the road, the countdown or, as a number, the place at the end. Nothing else is said meanwhile. */
+  big(text: string | number, go = false, seconds = 0.9) { const e = this.el.big ??= this.box.appendChild(document.createElement('div')); e.className = `ui-rc-big${go ? ' ui-go' : ''}`; e.style.setProperty('--s', `${seconds}s`); e.innerHTML = `<span>${typeof text === 'number' ? place(text) : esc(text)}</span>`; this.hud?.mute?.(seconds) }
   /** One line at the top, where all messages come, one at a time: 3 for a lap or a good start, 4 for what decides the race. */
   call(text: string, seconds = 2, bad = false, rank = 3) { if (this.told) return; this.hud?.say?.(`<span>${esc(text)}</span>`, { cls: `ui-strip ui-rc-call${bad ? ' ui-bad' : ''}`, seconds, rank }) }
   private get hud() { return (this.player as any).hud ?? (this.race.g as any).hud }
@@ -66,15 +72,15 @@ export class RaceHud {
   hide() { this.clear(); this.hud?.mute?.(0); for (const id of ['race', 'race-time', 'race-speed']) ((this.player as any).hud ?? (this.race.g as any).hud)?.remove?.(id); this.box.remove() }
   frame() {
     const { race, r, el } = this, g = race.g, v = r.vehicle, [x, y, w, h] = g.render.rects()[Math.min(this.player.view, g.render.rigs.length - 1)] ?? [0, 0, g.render.width, g.render.height]; this.set('rect', `${x},${y},${w},${h}`, () => { this.box.style.left = x + 'px'; this.box.style.bottom = y + 'px'; this.box.style.width = w + 'px'; this.box.style.height = h + 'px'; this.box.style.setProperty('--h', h + 'px'); const slim = w < h * 1.25; el.map?.style.setProperty('--m', slim ? '0.58' : h < 520 ? '0.72' : '1'); this.hud?.el?.classList.toggle('ui-rc-narrow', slim); const u = parseFloat(getComputedStyle(g.root).getPropertyValue('--g-u')) || 1; this.box.style.setProperty('--part', String(Math.min(1, Math.max(0.5, Math.min(w / 760, h / 430) / u)))) })
-    this.set('place', r.place, () => { el.place.innerHTML = `<b>${r.place}</b><sup>${ordinal(r.place)}</sup>`; el.place.style.color = PLACE[Math.min(3, r.place - 1)]; el.place.classList.remove('ui-hop'); void el.place.offsetWidth; el.place.classList.add('ui-hop') })
-    this.set('lap', Math.min(race.laps, Math.max(1, r.lap)), () => { el.lap.textContent = `${Math.min(race.laps, Math.max(1, r.lap))}/${race.laps}` }); const t = r.done ? r.time : Math.max(0, race.time); this.set('time', Math.floor(t * 30), () => { el.time.textContent = clock(t) }); this.set('best', r.best, () => { el.best.textContent = Number.isFinite(r.best) ? `Best ${clock(r.best)}` : '' })
+    this.set('place', r.place, () => { el.place.innerHTML = place(r.place); el.place.style.color = PLACE[Math.min(3, r.place - 1)]; el.place.classList.remove('ui-hop'); void el.place.offsetWidth; el.place.classList.add('ui-hop') })
+    this.set('lap', Math.min(race.laps, Math.max(1, r.lap)), () => { el.lap.textContent = `${num(Math.min(race.laps, Math.max(1, r.lap)))}/${num(race.laps)}` }); const now = r.done ? r.time : Math.max(0, race.time); this.set('time', Math.floor(now * 30), () => { el.time.textContent = clock(now) }); this.set('best', r.best, () => { el.best.textContent = Number.isFinite(r.best) ? t`Best ${clock(r.best)}` /* the best lap */ : '' })
     if (el.item) {
       if (r.roll > 0) { const names = Object.keys(race.items.defs), n = names[Math.floor(g.time * 11) % names.length]; if (n !== this.rolled) { this.rolled = n; const d = race.items.defs[n]; el.item.className = 'ui-rc-item ui-roll'; (el.item.firstChild as HTMLElement).innerHTML = race.picture(d); el.item.style.background = '#12151dcc' } this.last.item = '' }
-      else this.set('item', `${r.item}${r.left}`, () => { const d = r.item ? race.items.defs[r.item] : undefined; el.item.className = `ui-rc-item ${d ? 'ui-got' : 'ui-empty'}`; el.item.innerHTML = `<i>${d ? race.picture(d) : ''}</i>${d && r.left > 1 ? `<b>${r.left}</b>` : ''}`; el.item.style.background = d ? `${d.color}` : '#12151dcc'; this.rolled = '' })
+      else this.set('item', `${r.item}${r.left}`, () => { const d = r.item ? race.items.defs[r.item] : undefined; el.item.className = `ui-rc-item ${d ? 'ui-got' : 'ui-empty'}`; el.item.innerHTML = `<i>${d ? race.picture(d) : ''}</i>${d && r.left > 1 ? `<b>${num(r.left)}</b>` : ''}`; el.item.style.background = d ? `${d.color}` : '#12151dcc'; this.rolled = '' })
     }
     const m = this.map!; race.racers.forEach((o, i) => { const p = o.vehicle._ob.position; this.dots[i]?.setAttribute('transform', `translate(${(-(p.x - m.x) * m.k).toFixed(1)} ${(-(p.z - m.z) * m.k).toFixed(1)})`) })
-    if (el.speed) this.set('speed', v.kmh, () => { el.speed.textContent = String(v.kmh) }); if (el.nitro) this.set('nitro', Math.round(v.nitro * 50), () => { el.nitro.style.width = `${v.nitro * 100}%` })
+    if (el.speed) this.set('speed', v.kmh, () => { el.speed.textContent = num(v.kmh) }); if (el.nitro) this.set('nitro', Math.round(v.nitro * 50), () => { el.nitro.style.width = `${v.nitro * 100}%` })
     this.set('film', race.state === 'grid' || race.state === 'over' || race.show.filming || race.show.showing, () => { for (const x of [el.left, el.right, el.fast]) if (x) { x.style.transition = 'opacity .25s'; x.style.opacity = this.last.film ? '0' : '1' } })
-    if (r.wrong > 0.9 && !r.done) ((this.player as any).hud ?? (g as any).hud)?.warning?.('Wrong way!')
+    if (r.wrong > 0.9 && !r.done) ((this.player as any).hud ?? (g as any).hud)?.warning?.(t`Wrong way!` /* somebody drives against the race */)
   }
 }

@@ -9,15 +9,16 @@ import type { Character } from '../char/character'
 import { ringOf } from './combat'
 import { glints } from './supplies'
 import { askCode, codeOf, online } from './code'
+import { t } from '../ui/lines'
 
 interface Kind { /** Width, height, depth. */ size: [number, number, number]; /** Hangs on the wall this high, measured to its middle. */ hung?: number; label: string; hold?: number; /** Heard while it is worked, and how often. */ works?: [string, number, number]; done: [string, number]; /** Metres at which it is heard when it is done. */ noise: number }
 const KINDS = {
-  safe: { size: [0.62, 0.84, 0.56], label: 'Open the safe', done: ['door_unlock_open', 0.8], noise: 5 },
-  keypad: { size: [0.16, 0.24, 0.05], hung: 1.35, label: 'Enter the code', done: ['beep_double', 1], noise: 3 },
-  lever: { size: [0.24, 0.42, 0.14], hung: 1.25, label: 'Pull the lever', hold: 0.7, done: ['switch_lever_1', 0.75], noise: 10 },
-  valve: { size: [0.62, 1.5, 0.34], label: 'Turn the valve', hold: 4, works: ['gate_metal', 0.8, 0.55], done: ['impact_metal', 0.6], noise: 12 },
-  fusebox: { size: [0.5, 0.72, 0.17], hung: 1.4, label: 'Switch on the power', hold: 1.2, done: ['switch_lever_2', 0.7], noise: 8 },
-  generator: { size: [1.1, 0.9, 0.7], label: 'Start the generator', hold: 4, works: ['lever_rifle_cycle_1', 0.55, 0.7], done: ['car_start', 0.8], noise: 30 },
+  safe: { size: [0.62, 0.84, 0.56], label: t`Open the safe`, done: ['door_unlock_open', 0.8], noise: 5 },
+  keypad: { size: [0.16, 0.24, 0.05], hung: 1.35, label: t`Enter the code`, done: ['beep_double', 1], noise: 3 },
+  lever: { size: [0.24, 0.42, 0.14], hung: 1.25, label: t`Pull the lever`, hold: 0.7, done: ['switch_lever_1', 0.75], noise: 10 },
+  valve: { size: [0.62, 1.5, 0.34], label: t`Turn the valve`, hold: 4, works: ['gate_metal', 0.8, 0.55], done: ['impact_metal', 0.6], noise: 12 },
+  fusebox: { size: [0.5, 0.72, 0.17], hung: 1.4, label: t`Switch on the power`, hold: 1.2, done: ['switch_lever_2', 0.7], noise: 8 },
+  generator: { size: [1.1, 0.9, 0.7], label: t`Start the generator`, hold: 4, works: ['lever_rifle_cycle_1', 0.55, 0.7], done: ['car_start', 0.8], noise: 30 },
 } satisfies Record<string, Kind> as unknown as Record<DeviceKind, Kind>
 export type DeviceKind = 'safe' | 'keypad' | 'lever' | 'valve' | 'fusebox' | 'generator'
 export interface DeviceOptions {

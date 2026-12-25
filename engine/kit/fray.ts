@@ -7,6 +7,7 @@ import type { Built } from './builder'
 import type { TurretOptions } from './defense'
 import type { TowerName } from './towers'
 import { clamp, fxRng, type Place } from '../core/math'
+import { t, t as text } from '../ui/lines'
 
 // ---- voices ----
 type R = RecipeOptions
@@ -68,8 +69,8 @@ export function lob(g: Game, from: Vector3, foe: any, seconds: number, high: num
 const element = (kind = '') => /blast|explo/.test(kind) ? 'blast' : /frost|ice|cold/.test(kind) ? 'frost' : /fire|burn/.test(kind) ? 'fire' : /lightning|zap|electric/.test(kind) ? 'lightning' : /magic|holy/.test(kind) ? 'magic' : /pierce|bolt/.test(kind) ? 'pierce' : 'shot'
 export interface Together { /** What it is called over the foe. */ name: string; color: string; /** Times the damage. */ times: number }
 /** Chilled and then hit hard, chilled and then struck by lightning, burning and then blown up, burning and then struck by magic. */
-export const TOGETHER: Record<string, Together> = { 'slow/blast': { name: 'Shatter', color: '#bff0ff', times: 1.4 }, 'slow/pierce': { name: 'Shatter', color: '#bff0ff', times: 1.3 }, 'slow/lightning': { name: 'Conduct', color: '#ffe96a', times: 1.3 }, 'burn/blast': { name: 'Flashfire', color: '#ffa24a', times: 1.25 }, 'burn/magic': { name: 'Meltdown', color: '#ff8ae0', times: 1.3 } }
-export const STREAKS = ['Triple', 'Rampage', 'Avalanche', 'Unstoppable']
+export const TOGETHER: Record<string, Together> = { 'slow/blast': { name: t`Shatter` /* a word over a foe that was frozen and then struck hard */, color: '#bff0ff', times: 1.4 }, 'slow/pierce': { name: t`Shatter`, color: '#bff0ff', times: 1.3 }, 'slow/lightning': { name: t`Conduct` /* a word over a foe that was wet or frozen when lightning struck */, color: '#ffe96a', times: 1.3 }, 'burn/blast': { name: t`Flashfire` /* a word over a foe that burned and then was blown up */, color: '#ffa24a', times: 1.25 }, 'burn/magic': { name: t`Meltdown` /* a word over a foe that burned and then was struck by magic */, color: '#ff8ae0', times: 1.3 } }
+export const STREAKS = [t`Triple` /* three foes fell one right after the other */, t`Rampage` /* five foes fell one right after the other */, t`Avalanche` /* eight foes fell one right after the other */, t`Unstoppable` /* twelve foes fell one right after the other */]
 const LEAST = [3, 5, 8, 12], WITHIN = 1.7
 type Fall = { e: Entity; how: string; t: number; seconds: number; dir: Vector3; turn: number; y: number }
 const _q = new Quaternion(), _axis = new Vector3()
@@ -84,14 +85,14 @@ export class Fray {
   meet(e: Entity, boss: boolean) {
     const g = this.g
     e.on('incoming', (i: Hurt) => { if (i.soft || !(i.amount > 0)) return; const el = element(i.kind), on = e.afflicted('slow') || e.afflicted('freeze') ? 'slow' : e.afflicted('burn') ? 'burn' : '', t = TOGETHER[`${on}/${el}`]; if (!t) return; i.amount *= t.times; if (this.names === false) return; this.joined++
-      if (t.name === 'Flashfire') for (const x of g.near(e, 1.5, 'enemy') as Entity[]) if (x !== e) x.afflict('burn', { seconds: 1.6, damage: 4 }); const now = g.time; if (now - (this.said.get(t.name) ?? -9) < 1.3 || now - (this.said.get('row') ?? -9) < 0.5) return; this.said.set(t.name, now); g.hud.popup(e, t.name, { color: t.color, size: 0.9 }); voice(g, 'together', e, { gap: 0.4 }); spark(g, 'pulse', e, 0.24, t.color) })
+      if (on === 'burn' && el === 'blast') for (const x of g.near(e, 1.5, 'enemy') as Entity[]) if (x !== e) x.afflict('burn', { seconds: 1.6, damage: 4 }); const now = g.time; if (now - (this.said.get(t.name) ?? -9) < 1.3 || now - (this.said.get('row') ?? -9) < 0.5) return; this.said.set(t.name, now); g.hud.popup(e, t.name, { color: t.color, size: 0.9 }); voice(g, 'together', e, { gap: 0.4 }); spark(g, 'pulse', e, 0.24, t.color) })
     // A blow worth a fifth of its health stops it for a moment; blasts throw it back.
     e.on('hurt', (i: Hurt) => { if (i.soft || boss || !e.alive || g.time < (e._reel ?? -1) + 0.7 || i.amount < e.maxHp * 0.2) return; e._reel = g.time + 0.28; if (element(i.kind) === 'blast') e.along = Math.max(0, e.along - 0.22) })
     e.on('death', (i: Hurt) => { this.fall(e, i, boss); this.count(e) })
   }
   private count(e: Entity) {
     const g = this.g, now = g.time; this.row = now - this.at <= WITHIN ? this.row + 1 : 1; this.at = now; this.best = Math.max(this.best, this.row); const k = LEAST.indexOf(this.row); if (k < 0 || g.demo || this.names === false || !this.names[k]) return
-    const n = this.row; this.pay(n, e.pos); this.said.set('row', now); g.hud.popup([e.pos.x, e.pos.y + ((e as any).height ?? 1) + 0.6, e.pos.z], `${this.names[k]}! +${n}`, { color: '#ffd84a', crit: true, size: 1.1 + k * 0.12 }); voice(g, 'streak', e, { pitch: 1 + k * 0.12, gap: 0 }); g.fx('stars', e.pos, { scale: 0.6 + k * 0.15, sfx: false }); g.emit('streak', n)
+    const n = this.row; this.pay(n, e.pos); this.said.set('row', now); g.hud.popup([e.pos.x, e.pos.y + ((e as any).height ?? 1) + 0.6, e.pos.z], text`${this.names[k]}! +${n}` /* Triple! and so many coins for it */, { color: '#ffd84a', crit: true, size: 1.1 + k * 0.12 }); voice(g, 'streak', e, { pitch: 1 + k * 0.12, gap: 0 }); g.fx('stars', e.pos, { scale: 0.6 + k * 0.15, sfx: false }); g.emit('streak', n)
   }
   /** Everybody goes down by what hit them last. Only looks. */
   private fall(e: Entity, i: Hurt, boss: boolean) {

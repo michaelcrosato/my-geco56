@@ -7,6 +7,7 @@ import { clamp, toVec, type Place, type Tint } from '../core/math'
 import { finishSculpt, Maker } from '../render/sculpt'
 import { Drawn } from '../world/level/pool'
 import { gearOf, type Climbable, type Track } from './skills'
+import { t } from '../ui/lines'
 
 let serial = 0
 const _v = new Vector3(), tags = (t: string | string[] | undefined, own: string) => [own, ...(typeof t === 'string' ? [t] : t ?? [])]
@@ -177,7 +178,7 @@ export function makeCarry(g: Game, e: Entity, o: CarryOptions) {
   if (!(e instanceof Entity)) fail('g.carry() needs an entity first.', "Example: g.carry(g.prop('barrel', { pos: [2, 0], body: 'dynamic' }), { damage: 20 }).")
   if (e.body?.kind !== 'dynamic') fail(`g.carry(): ${e.label} is not loose, so it cannot fall or fly.`, "Make it with body: 'dynamic'.")
   let flies = 0; e.on('touch', (x) => { if (o.damage && g.time < flies && x?.maxHp > 0 && x !== e.data.$by) { x.hurt(o.damage, { from: e.data.$by, push: 5, kind: 'thrown' }); flies = 0 } })
-  g.use(e, { label: o.label ?? 'Lift', when: (who) => !loadsOf(g).some((l) => l.who === who || l.e === e), run: (who) => { lift(g, e, who, o); o.lift?.(who, e) } }); e.on('$thrown', () => { flies = g.time + 1.6; o.thrown?.(e.data.$by, e) })
+  g.use(e, { label: o.label ?? t`Lift` /* button: a box or a barrel, max 14 */, when: (who) => !loadsOf(g).some((l) => l.who === who || l.e === e), run: (who) => { lift(g, e, who, o); o.lift?.(who, e) } }); e.on('$thrown', () => { flies = g.time + 1.6; o.thrown?.(e.data.$by, e) })
 }
 function lift(g: Game, e: Entity, who: any, o: CarryOptions) {
   const b = e.body!, box = b.colliders[0]?.shape as any, size = box?.halfExtents ? Math.max(box.halfExtents.x, box.halfExtents.y) : box?.radius ?? 0.35; for (const c of b.colliders) c.setEnabled(false); g.physics.dirty = true; who.pace *= o.pace ?? 0.8; loadsOf(g).push({ e, who, o, t: 0, size, told: false, was: o.pace ?? 0.8 }); e.data.$by = who; g.sfx?.('pickup', { at: e, volume: 0.4 }); if (who.can?.('carry')) who.play('carry', { upper: true, loop: true }); who.bump?.(-3); who.emit('lift', e)
@@ -186,7 +187,7 @@ function lift(g: Game, e: Entity, who: any, o: CarryOptions) {
 export function stepLoads(g: Game, dt: number) {
   const list = loadsOf(g); for (let i = list.length - 1; i >= 0; i--) {
     const l = list[i], { e, who: w } = l; l.t += dt; const p = w.player, front = !!w.can?.('carry'), gone = !w.alive || !e.alive || w.parent, go = !gone && l.t > 0.15 && p && !p.data.$use && g.inputs.index.has('interact') && p.input.pressed('interact', 0.15)
-    if (p && !l.told && l.t > 0.05 && !p.data.$use) { l.told = true; g.emit('usable', p, { entity: e, label: l.o.throw === 0 ? 'Put down' : 'Throw', action: 'interact' }) }
+    if (p && !l.told && l.t > 0.05 && !p.data.$use) { l.told = true; g.emit('usable', p, { entity: e, label: l.o.throw === 0 ? t`Put down` /* button: what somebody carries, max 14 */ : t`Throw` /* button: what somebody carries, max 14 */, action: 'interact' }) }
     const f = _v.set(Math.sin(w.yaw), 0, Math.cos(w.yaw)), k = Math.min(1, l.t / 0.16)
     if (!gone && !go) { const r = front ? w.radius + l.size * 0.9 : 0, y = front ? w.height * 0.52 : w.height + l.size + 0.05 + (w.mover?.lift ?? 0); e.pos.set(e.pos.x + (w.pos.x + f.x * r - e.pos.x) * k, e.pos.y + (w.pos.y + y - e.pos.y) * k, e.pos.z + (w.pos.z + f.z * r - e.pos.z) * k); e.yaw = w.yaw; e.vel.set(0, 0, 0); e.body?.spin.set(0, 0, 0); continue }
     list.splice(i, 1); w.pace /= l.was; if (front) w.stop?.(undefined); if (p) g.emit('usable', p, null); if (!e.alive) continue

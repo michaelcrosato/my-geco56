@@ -13,6 +13,7 @@ import type { Picker, WheelItem } from './choose'
 import { lean } from '../world/hamlet'
 import { arsenal } from './fray'
 import { STEPS, TOWERS, towerModel, type TowerName, type TowerPreset } from './towers'
+import { num, percent, t as text } from '../ui/lines'
 
 export type BuildModel = string | Sculpture | (() => any)
 export interface BuildStageOptions {
@@ -97,13 +98,13 @@ export class Builder {
   /** Is there enough money? */ afford(cost: number) { return this.g.state[this.purse] >= cost }
   /** Price of the next step of a building, or undefined at the top. */ next(b: Built) { return this.kinds[b.kind].stages[b.stage]?.cost }
   /** Why this cannot be built here now, or ''. Money is not looked at. */
-  refuses(site: any, id: string, p: Player = this.g.player): string { const k = this.kinds[id], no = k.o.needs?.(); if (no) return no; const c = this.o.can?.(site, id, p); return typeof c === 'string' ? c : c === false ? 'Not here' : '' }
+  refuses(site: any, id: string, p: Player = this.g.player): string { const k = this.kinds[id], no = k.o.needs?.(); if (no) return no; const c = this.o.can?.(site, id, p); return typeof c === 'string' ? c : c === false ? text`Not here` /* nothing can be built on this place */ : '' }
   private spot(site: any, out: Vector3) { if (site instanceof Entity) return out.copy(site.pos).setY(site.pos.y + (site.data.top ?? 0)); return out.copy(site.pos ?? toVec(site as Place, _v)) }
   /** @internal its model, for pictures */ face(id: string) { const k = this.kinds[id]; return wheelModel(k.stages[0].make) as any }
   /** What counts about a stage in two or three numbers, beside those of the next one. */
   private facts(a: Stage, b?: Stage): WheelItem['facts'] {
-    const t = a.turret, u = b?.turret, n = (x: number) => x >= 10 ? Math.round(x) : +x.toFixed(1), out: NonNullable<WheelItem['facts']> = [], add = (w: string, x?: number, y?: number, unit = '') => { if (x !== undefined && x > 0) out.push({ label: w, now: n(x) + unit, ...(y !== undefined && n(y) !== n(x) ? { next: n(y) + unit } : {}) }) }
-    if (t?.damage) add('Damage a second', t.damage * (t.rate ?? 1), u?.damage && u.damage * (u.rate ?? 1)); add('Reach', t?.range ?? a.helps?.[0], u?.range ?? b?.helps?.[0], ' m'); if (a.earns) add('Coins a minute', a.earns[0] * 60 / a.earns[1], b?.earns && b.earns[0] * 60 / b.earns[1]); if (a.helps) add('Neighbours faster by', (a.helps[1] - 1) * 100, b?.helps && (b.helps[1] - 1) * 100, ' %'); return out
+    const t = a.turret, u = b?.turret, n = (x: number) => x >= 10 ? Math.round(x) : +x.toFixed(1), out: NonNullable<WheelItem['facts']> = [], add = (label: string, x?: number, y?: number, say = (n: number) => num(n)) => { if (x !== undefined && x > 0) out.push({ label, now: say(n(x)), ...(y !== undefined && n(y) !== n(x) ? { next: say(n(y)) } : {}) }) }
+    if (t?.damage) add(text`Damage a second` /* of a tower; a number follows */, t.damage * (t.rate ?? 1), u?.damage && u.damage * (u.rate ?? 1)); add(text`Reach` /* how far a tower shoots */, t?.range ?? a.helps?.[0], u?.range ?? b?.helps?.[0], (metres) => text`${metres} m`); if (a.earns) add(text`Coins a minute` /* a number follows */, a.earns[0] * 60 / a.earns[1], b?.earns && b.earns[0] * 60 / b.earns[1]); if (a.helps) add(text`Neighbours faster by` /* the towers beside this one; a percentage follows */, a.helps[1] - 1, b?.helps && b.helps[1] - 1, percent); return out
   }
   /** Opens the ring for a plot, a cell or a building. The picker does this by itself. */
   async open(site: any, player?: Player): Promise<Built | undefined> {
@@ -113,11 +114,11 @@ export class Builder {
       return id ? this.build(site, id, p) : undefined
     }
     const k = this.kinds[b.kind], now = k.stages[b.stage - 1], next = k.stages[b.stage], back = this.worth(b), items: WheelItem[] = []
-    if (next) items.push({ id: 'up', label: 'Upgrade', title: `${k.label} ${ROMAN[b.stage + 1] ?? b.stage + 1}`, text: next.text, facts: this.facts(now, next), model: wheelModel(next.make), ghost: false, cost: next.cost, off: b.ready ? undefined : 'Still building', reach: next.turret?.range ?? next.helps?.[0] })
-    if (b.gun && !k.o.turret?.pick) items.push({ id: 'aim', label: 'Target', text: `Aims at the ${AIM[b.gun.o.pick]}. Choose to change.`, icon: 'crosshair', reach: now.turret?.range })
-    const more = this.extras.map((f) => f(b)).filter((x) => !!x); items.push(...more.map((x) => x.item)); if (this.o.refund !== false) items.push({ id: 'sell', label: 'Sell', text: `Gives back ${back}.`, icon: 'coin', color: '#ffcf3f', cost: `+${back}`, hold: true }); if (!items.length) return b
+    if (next) items.push({ id: 'up', label: text`Upgrade` /* button: makes this tower stronger, max 14 */, title: `${k.label} ${ROMAN[b.stage + 1] ?? b.stage + 1}`, text: next.text, facts: this.facts(now, next), model: wheelModel(next.make), ghost: false, cost: next.cost, off: b.ready ? undefined : text`Still building` /* it is not finished yet */, reach: next.turret?.range ?? next.helps?.[0] })
+    if (b.gun && !k.o.turret?.pick) items.push({ id: 'aim', label: text`Target` /* button: whom the tower shoots at first, max 14 */, text: AIM[b.gun.o.pick][0], icon: 'crosshair', reach: now.turret?.range })
+    const more = this.extras.map((f) => f(b)).filter((x) => !!x); items.push(...more.map((x) => x.item)); if (this.o.refund !== false) items.push({ id: 'sell', label: text`Sell` /* button, max 14 */, text: text`Gives back ${back}.` /* so many coins */, icon: 'coin', color: '#ffcf3f', cost: `+${num(back)}`, hold: true }); if (!items.length) return b
     const id = await g.wheel(b, items, { money, coin, player: p, reach: now.turret?.range ?? now.helps?.[0], title: `${k.label} ${k.stages.length > 1 ? ROMAN[b.stage] ?? b.stage : ''}`, facts: this.facts(now) }); if (!b.alive) return
-    const own = more.find((x) => x.item.id === id); if (own) own.run(p); else if (id === 'up') this.upgrade(b, p); else if (id === 'sell') this.sell(b, p); else if (id === 'aim') { const order = Object.keys(AIM) as (keyof typeof AIM)[]; b.gun!.o.pick = order[(order.indexOf(b.gun!.o.pick) + 1) % order.length]; g.hud.popup(b, `The ${AIM[b.gun!.o.pick]}`) } return b
+    const own = more.find((x) => x.item.id === id); if (own) own.run(p); else if (id === 'up') this.upgrade(b, p); else if (id === 'sell') this.sell(b, p); else if (id === 'aim') { const order = Object.keys(AIM) as (keyof typeof AIM)[]; b.gun!.o.pick = order[(order.indexOf(b.gun!.o.pick) + 1) % order.length]; g.hud.popup(b, AIM[b.gun!.o.pick][1]) } return b
   }
   /** Builds something and pays for it. Gives the building, or undefined if there is no room or money. */
   build(site: any, id: string, player?: Player, free = false): Built | undefined {
@@ -166,7 +167,10 @@ export class Builder {
     this.coins?.frame(dt)
   }
 }
-const AIM = { first: 'first in line', near: 'nearest', strong: 'strongest', weak: 'weakest' } as const
+const AIM = {
+  first: [text`Aims at the first in line. Choose to change.` /* a tower, at its foes */, text`The first in line` /* of the foes: a tower aims at it from now on */], near: [text`Aims at the nearest. Choose to change.` /* a tower, at its foes */, text`The nearest` /* of the foes: a tower aims at it from now on */],
+  strong: [text`Aims at the strongest. Choose to change.` /* a tower, at its foes */, text`The strongest` /* of the foes: a tower aims at it from now on */], weak: [text`Aims at the weakest. Choose to change.` /* a tower, at its foes */, text`The weakest` /* of the foes: a tower aims at it from now on */],
+}
 /** Your own numbers for the first stage carry over to the later ones in proportion. */
 const scaled = (own: Partial<TurretOptions>, one: Partial<TurretOptions>, now: Partial<TurretOptions>) => { const out: any = { ...own }; for (const k of ['range', 'rate', 'damage'] as const) if (own[k] !== undefined && one[k]) out[k] = own[k]! * now[k]! / one[k]!; return out }
 const made = new WeakMap<Game, { scene: string; map: Map<string, Sculpture> }>()

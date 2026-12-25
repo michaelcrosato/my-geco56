@@ -7,6 +7,7 @@ import { openCampaign, type Campaign, type CampaignOptions } from './battle/camp
 import { openEncounter, type Encounter, type EncounterOptions } from './battle/encounter'
 import { tryOnce } from './battle/trial'
 import { openTurns, type Turns, type TurnsOptions } from './battle/turns'
+import { t } from '../ui/lines'
 
 export { Battle } from './battle/fight'
 export type { BattleOptions, BattleResult } from './battle/fight'
@@ -41,7 +42,7 @@ declare module '../game' {
 /** The controls a battle needs, for game({ controls: battleControls() }). Add your own: battleControls({ map: true }). */
 export function battleControls(more: Record<string, any> = {}): any {
   const key = (label: string, key: string, pad: string | string[], icon?: string) => ({ label, key, pad, touch: false, ...(icon ? { icon } : {}) })
-  return { pointer: true, confirm: { touch: false }, cancel: { touch: false }, next: key('Next fighter', 'Tab', 'rb'), skill: key('Next ability', 'R', 'x', 'sword'), undo: key('Take back', 'Z', 'lb', 'undo'), endturn: key('End turn', 'E', 'y', 'hourglass'), turnview: key('Turn the view', 'C', 'rt', 'rotate'), speed: key('Faster', 'F', 'lt'), danger: key('Show danger', 'T', 'select', 'warning'), ...Object.fromEntries([1, 2, 3, 4, 5].map((n) => [`use${n}`, key(`Ability ${n}`, `${n}`, [])])), ...more }
+  return { pointer: true, confirm: { touch: false }, cancel: { touch: false }, next: key(t`Next fighter` /* a control, max 16 */, 'Tab', 'rb'), skill: key(t`Next ability` /* a control, max 16 */, 'R', 'x', 'sword'), undo: key(t`Take back` /* a control, max 16 */, 'Z', 'lb', 'undo'), endturn: key(t`End turn` /* a control, max 16 */, 'E', 'y', 'hourglass'), turnview: key(t`Turn the view` /* a control, max 16 */, 'C', 'rt', 'rotate'), speed: key(t`Faster` /* a control, max 16 */, 'F', 'lt'), danger: key(t`Show danger` /* a control, max 16 */, 'T', 'select', 'warning'), ...Object.fromEntries([1, 2, 3, 4, 5].map((n) => [`use${n}`, key(t`Ability ${n}` /* a control */, `${n}`, [])])), ...more }
 }
 export const battlePlugin: Plugin = {
   name: 'battle', order: 4,

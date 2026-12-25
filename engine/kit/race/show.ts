@@ -3,7 +3,8 @@ import { Vector3 } from 'three'
 import { clamp, lerp, smooth } from '../../core/math'
 import type { CameraRig } from '../../render/camera'
 import type { Race, Racer } from './race'
-import { esc } from './hud'
+import { esc } from '../../ui/ui'
+import { shown, t } from '../../ui/lines'
 
 /** Seconds of flight over the track, and along the grid. */
 const FLY = 3.2, LINE = 2.7
@@ -20,7 +21,7 @@ export class Show {
     const { race } = this, { g, track: T } = race; this.views = g.render.rigs.length; if (this.views > 1) g.render.split(1); const len = T.length, e = this.el = document.createElement('div'); e.className = 'ui-rc ui-rc-show'; g.root.insertBefore(e, (g as any).ui?.el ?? null); g.onEnd(() => e.remove())
     // Worth seeing from the air: a jump or something to dodge first, then a place far from the start.
     const first = (T.ramps[0]?.s ?? (T.dodges[0]?.t ?? 0.3) * len) / len, away = (x: number) => Math.min(x, 1 - x); this.shots = [away(first) > 0.12 ? first : 0.32, 0.62]
-    e.innerHTML = `<div class="ui-rc-title"><small>${esc(race.o.cup ? `${race.o.cup.o.name ?? 'Cup'} · Race ${race.o.cup.index + 1} of ${race.o.cup.o.races.length}` : 'Race')}</small><b>${esc(race.name)}</b><small>${T.closed ? `${race.laps} ${race.laps === 1 ? 'lap' : 'laps'}` : ''}</small></div><div class="ui-rc-line">${race.racers.map((r) => `<div class="${r.player ? 'ui-me' : ''}" style="--c:${esc(r.color)}"><i></i><span>${esc(r.name)}</span></div>`).join('')}</div>`
+    e.innerHTML = `<div class="ui-rc-title"><small>${esc(race.o.cup ? `${shown(race.o.cup.o.name ?? t`Cup`)} · ${t`Race ${race.o.cup.index + 1} of ${race.o.cup.o.races.length}`}` : t`Race` /* over the name of the track */)}</small><b>${esc(race.name)}</b><small>${T.closed ? esc(t.n(race.laps, { one: '{count} lap', other: '{count} laps' })) : ''}</small></div><div class="ui-rc-line">${race.racers.map((r) => `<div class="${r.player ? 'ui-me' : ''}" style="--c:${esc(r.color)}"><i></i><span>${esc(r.name)}</span></div>`).join('')}</div>`
     const cells = [...e.querySelectorAll('.ui-rc-line>div')]; race.racers.forEach((r, i) => race.face(cells[i].querySelector('i')!, r)); (g as any).filming = true; g.emit('filming', true)
   }
   /** One step of the opening. True when it is over, or somebody has seen enough. */

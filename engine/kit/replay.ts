@@ -7,6 +7,8 @@ import { check, fail, warn } from '../core/errors'
 import { STEP } from '../core/time'
 import { angleTo, clamp, damp, toVec, type Place } from '../core/math'
 import { PARAMS, WIDTH, type Grown } from '../char/creature-draw'
+import { styles } from '../ui/mirror'
+import { shown, t } from '../ui/lines'
 
 export interface ReplayOptions {
   /** How many of the last seconds. Default 2.5. */
@@ -118,12 +120,12 @@ export class Recorder {
   }
   private index(t: number): [number, number] { const { n } = this; let i = this.i; while (i > Math.max(0, this.i - n + 2) && this.times[i % n] > t) i--; const a = this.times[i % n], b = this.times[Math.min(i + 1, this.i) % n]; return [i, b > a ? clamp((t - a) / (b - a)) : 0] }
   private where(t: Track, at: number, out: Vector3) { const [i, k] = this.index(at); return t.place(i, k, out) }
-  private get skip() { return `${(this.g as any).ui?.shell.word('skip') ?? 'Skip'} ›` }
+  private get skip() { return `${(this.g as any).ui?.shell.word('skip') ?? ''} ${t.rtl ? '‹' : '›'}` }
   /** Chooses whom to look at, and from where. Looks only. */
   private stage() {
     const s = this.show!, { g } = this, all = [...this.tracks.values()], asked = s.o.of === undefined ? [] : [s.o.of].flat(); s.who = asked.map((e) => this.tracks.get(e)).filter((t): t is Track => !!t)
     const run = (t: Track, a = s.from, b = s.to) => this.where(t, a, _a).distanceTo(this.where(t, b, _d)); if (!s.who.length) s.who = all.sort((a, b) => run(b) - run(a)).slice(0, 2); const A = s.who[0]; if (!A) return; g.render.whole = true; g.fx?.system.clear(); g.root.classList.add('geco-replay')
-    if (s.o.label !== false) { style(); const el = this.el = document.createElement('div'); el.className = 'geco-rp'; el.innerHTML = `<b><i></i></b>${s.o.skip === false ? '' : '<u></u>'}`; el.firstElementChild!.append(s.o.label ?? 'Replay'); const u = el.querySelector('u'); if (u) u.textContent = this.skip; g.root.appendChild(el) }
+    if (s.o.label !== false) { style(); const el = this.el = document.createElement('div'); el.className = 'geco-rp'; el.innerHTML = `<b><i></i></b>${s.o.skip === false ? '' : '<u></u>'}`; el.firstElementChild!.append(s.o.label === undefined ? t`Replay` /* over a picture: the last moments once more, slowly */ : shown(String(s.o.label))); const u = el.querySelector('u'); if (u) u.textContent = this.skip; g.root.appendChild(el) }
     g.sfx?.('whoosh', { volume: 0.5, pitch: 0.7 }); (g as any).audio?.duck((s.to - s.from) / s.slow, 0.45)
     const rig = g.render.rigs[0].three, tall = Math.max(...s.who.map((t) => t.tall)), aspect = g.render.width / Math.max(1, g.render.height); s.fov = aspect < 1 ? 52 : 36; const half = Math.tan(s.fov * Math.PI / 360) * Math.min(1, aspect); rig.getWorldDirection(_d); const now = Math.atan2(_d.x, _d.z)
     let wide = 0; for (const t of [s.mark - 0.15, s.mark, s.mark + 0.15]) for (const x of s.who) wide = Math.max(wide, this.where(x, t, _a).distanceTo(this.where(A, t, _p))); s.dist = clamp((Math.min(wide, tall * 3) * 0.45 + tall * 0.78) / half, tall * 2.2, 26)
@@ -179,7 +181,7 @@ export class Recorder {
   }
 }
 const CSS = `.geco-replay .ui-cut{display:none}.geco-replay .ui-hud,.geco-replay .geco-touch,.geco-replay .ui-world,.geco-replay .ui-mt-tags{opacity:0!important;transition:none;pointer-events:none!important}.geco-replay .ui-hud *,.geco-replay .geco-touch *{pointer-events:none!important}.geco-rp{--k:max(calc(1px*var(--g-u,1)),.86px);position:absolute;inset:0;z-index:18;pointer-events:none;animation:geco-rp .32s ease-out;color:#fff;font:800 calc(24*var(--k))/1 var(--g-title,system-ui)}.geco-rp::before,.geco-rp::after{content:'';position:absolute;left:0;right:0;height:7%;background:#05060a}.geco-rp::before{top:0}.geco-rp::after{bottom:0}.geco-rp b{position:absolute;left:calc(26*var(--k) + var(--g-left,0px));top:calc(7% + 16*var(--k));display:flex;align-items:center;gap:calc(9*var(--k));padding:calc(8*var(--k)) calc(15*var(--k));border-radius:99px;background:#0b0d14b8;font-weight:800}.geco-rp i{width:.6em;height:.6em;border-radius:50%;background:#ff3b30;animation:geco-rpd 1s infinite}.geco-rp u{position:absolute;right:calc(26*var(--k) + var(--g-right,0px));bottom:calc(7% + 16*var(--k));padding:calc(7*var(--k)) calc(13*var(--k));border-radius:99px;background:#0b0d14b8;text-decoration:none;font:700 calc(17*var(--k))/1 var(--g-font,system-ui)}@keyframes geco-rp{from{background:#fff}to{background:#fff0}}@keyframes geco-rpd{50%{opacity:.25}}`
-const style = () => { if (document.getElementById('geco-replay')) return; const s = document.createElement('style'); s.id = 'geco-replay'; s.textContent = CSS; document.head.appendChild(s) }
+const style = () => styles('geco-replay', CSS)
 
 declare module '../game' {
   interface Game {

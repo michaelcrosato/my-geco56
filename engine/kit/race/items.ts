@@ -10,6 +10,7 @@ import type { Vehicle } from '../vehicle'
 import type { TrackNear } from '../../world/track'
 import type { Hazard } from './driver'
 import type { Race, Racer } from './race'
+import { t } from '../../ui/lines'
 
 /** One item. Give your own to g.race({ items: { add: { … } } }). */
 export interface ItemOptions {
@@ -58,16 +59,16 @@ type Def = Required<Pick<ItemOptions, 'label' | 'color' | 'odds' | 'uses' | 'use
 const around = (race: Race, r: Racer, from: number, to: number, wide = 99) => race.racers.some((o) => { if (o === r || o.done) return false; const d = race.gap(r, o); return d > from && d < to && Math.abs(o.vehicle.near.side - r.vehicle.near.side) < wide })
 const straight = (race: Race, r: Racer) => Math.abs(race.track.bend[(r.vehicle.near.i + 8) % race.track.line.n]) < 1 / 90
 export const ITEMS: Record<string, Def> = {
-  boost: { label: 'Boost', text: 'A burst of speed', color: '#ff7a1a', odds: [1, 1.3, 1.1], uses: 1, use: (_, r) => { r.vehicle.boost(1.5, 0.42) }, when: straight },
-  triple: { label: 'Triple boost', text: 'Three bursts of speed', color: '#ff5a1f', odds: [0, 0.8, 1.6], uses: 3, use: (_, r) => { r.vehicle.boost(1.2, 0.38) }, when: (race, r) => r.vehicle.boosting <= 0.1 && straight(race, r) },
-  shot: { label: 'Disc', text: 'Flies straight and bounces off walls', color: '#1f7fe5', odds: [1.1, 1.2, 0.7], uses: 1, use: (race, r) => race.items.shoot(r, 'shot'), when: (race, r) => around(race, r, 4, 30, 2.4) && straight(race, r) || r.place === 1 && r.heldFor > 5 },
-  homing: { label: 'Seeker', text: 'Finds the racer ahead', color: '#e8322c', odds: [0.5, 1.4, 1.1], uses: 1, use: (race, r) => race.items.shoot(r, 'homing'), when: (race, r) => r.place > 1 ? around(race, r, 6, 70) : r.heldFor > 5 },
-  trap: { label: 'Goo', text: 'Leave it behind you', color: '#8a3ffc', odds: [2, 0.8, 0.2], uses: 1, use: (race, r) => race.items.drop(r), when: (race, r) => around(race, r, -16, -3) || r.heldFor > 9 },
-  shield: { label: 'Shield', text: 'Holds one hit', color: '#12b59f', odds: [1.7, 0.8, 0.4], uses: 1, use: (_, r) => { r.shield = 9 }, when: (race, r) => around(race, r, -25, -2) || r.heldFor > 7 },
-  star: { label: 'Star', text: 'Fast, and nothing hurts you', color: '#ffb800', odds: [0, 0.35, 1.3], uses: 1, use: (_, r) => { r.star = 7 } },
-  lightning: { label: 'Lightning', text: 'Spins everybody ahead', color: '#e0a800', odds: [0, 0.12, 0.8], uses: 1, use: (race, r) => race.items.lightning(r), when: (_, r) => r.place > 2 },
-  bomb: { label: 'Bomb', text: 'Thrown over those ahead', color: '#3a4152', odds: [0.4, 0.9, 0.8], uses: 1, use: (race, r) => race.items.throwBomb(r), when: (race, r) => around(race, r, 9, 26, 5) },
-  swap: { label: 'Switch', text: 'Change places with the one ahead', color: '#e0559a', odds: [0, 0.6, 0.7], uses: 1, use: (race, r) => race.items.swap(r), when: (race, r) => around(race, r, 12, 200) },
+  boost: { label: t`Boost`, text: t`A burst of speed`, color: '#ff7a1a', odds: [1, 1.3, 1.1], uses: 1, use: (_, r) => { r.vehicle.boost(1.5, 0.42) }, when: straight },
+  triple: { label: t`Triple boost`, text: t`Three bursts of speed`, color: '#ff5a1f', odds: [0, 0.8, 1.6], uses: 3, use: (_, r) => { r.vehicle.boost(1.2, 0.38) }, when: (race, r) => r.vehicle.boosting <= 0.1 && straight(race, r) },
+  shot: { label: t`Disc`, text: t`Flies straight and bounces off walls`, color: '#1f7fe5', odds: [1.1, 1.2, 0.7], uses: 1, use: (race, r) => race.items.shoot(r, 'shot'), when: (race, r) => around(race, r, 4, 30, 2.4) && straight(race, r) || r.place === 1 && r.heldFor > 5 },
+  homing: { label: t`Seeker`, text: t`Finds the racer ahead`, color: '#e8322c', odds: [0.5, 1.4, 1.1], uses: 1, use: (race, r) => race.items.shoot(r, 'homing'), when: (race, r) => r.place > 1 ? around(race, r, 6, 70) : r.heldFor > 5 },
+  trap: { label: t`Goo`, text: t`Leave it behind you`, color: '#8a3ffc', odds: [2, 0.8, 0.2], uses: 1, use: (race, r) => race.items.drop(r), when: (race, r) => around(race, r, -16, -3) || r.heldFor > 9 },
+  shield: { label: t`Shield`, text: t`Holds one hit`, color: '#12b59f', odds: [1.7, 0.8, 0.4], uses: 1, use: (_, r) => { r.shield = 9 }, when: (race, r) => around(race, r, -25, -2) || r.heldFor > 7 },
+  star: { label: t`Star`, text: t`Fast, and nothing hurts you`, color: '#ffb800', odds: [0, 0.35, 1.3], uses: 1, use: (_, r) => { r.star = 7 } },
+  lightning: { label: t`Lightning`, text: t`Spins everybody ahead`, color: '#e0a800', odds: [0, 0.12, 0.8], uses: 1, use: (race, r) => race.items.lightning(r), when: (_, r) => r.place > 2 },
+  bomb: { label: t`Bomb`, text: t`Thrown over those ahead`, color: '#3a4152', odds: [0.4, 0.9, 0.8], uses: 1, use: (race, r) => race.items.throwBomb(r), when: (race, r) => around(race, r, 9, 26, 5) },
+  swap: { label: t`Switch`, text: t`Change places with the one ahead`, color: '#e0559a', odds: [0, 0.6, 0.7], uses: 1, use: (race, r) => race.items.swap(r), when: (race, r) => around(race, r, 12, 200) },
 }
 
 interface Flying { e: Entity; kind: 'shot' | 'homing' | 'bomb'; by: Racer; near: TrackNear; age: number; bounces: number; target?: Racer; spin: Object3D }

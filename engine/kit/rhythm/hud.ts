@@ -1,6 +1,8 @@
 // What stands on the picture while a song plays: points, streak, power, the word for each hit, names of the keys, how far the song is.
 import type { Game } from '../../game'
 import type { Judgement, Track } from './rules'
+import { styles } from '../../ui/mirror'
+import { num, percent, shown, t as text } from '../../ui/lines'
 
 const CSS = `.ui-rh{position:absolute;inset:0;pointer-events:none;font-family:var(--g-font);color:#fff;--k:calc(var(--g-u,1)*1px);overflow:hidden;transition:opacity .35s}.ui-rh.ui-off{opacity:0}
 .ui-rh-side{position:absolute;display:flex;flex-direction:column;align-items:center;gap:calc(5*var(--k));width:calc(190*var(--k));text-shadow:0 1px 6px #000a}.ui-rh-side.geco-rowed{flex-direction:row;width:auto;gap:calc(10*var(--k))}
@@ -17,14 +19,14 @@ const CSS = `.ui-rh{position:absolute;inset:0;pointer-events:none;font-family:va
 .ui-rh-top{position:absolute;left:50%;top:calc(12*var(--k) + var(--g-top,0px));transform:translateX(-50%);width:min(calc(380*var(--k)),44%);text-align:center;font-weight:700;font-size:calc(15*var(--k));text-shadow:0 1px 5px #000b}.ui-rh-bar{position:relative;height:calc(7*var(--k));margin-top:calc(6*var(--k));border-radius:9em;background:#fff2;overflow:hidden;display:flex;gap:2px}.ui-rh-bar>i{height:100%;background:#fff3}.ui-rh-bar>u{position:absolute;left:0;top:0;bottom:0;width:100%;transform-origin:0 0;background:var(--a);border-radius:9em}
 .ui-rh-big{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);text-align:center;font:800 calc(84*var(--k))/1 var(--g-title);text-shadow:0 calc(4*var(--k)) calc(26*var(--k)) #000c;white-space:nowrap}.ui-rh-big small{display:block;margin-top:.35em;font:700 calc(21*var(--k))/1.3 var(--g-font);opacity:.85}.ui-rh-big.ui-in{animation:ui-rh-in .9s both}@keyframes ui-rh-in{0%{transform:translate(-50%,-50%) scale(1.5);opacity:0}25%{transform:translate(-50%,-50%);opacity:1}75%{opacity:1}100%{opacity:0}}.ui-rh-big.ui-stay{animation:ui-rh-stay 2.3s both}@keyframes ui-rh-stay{0%{opacity:0;transform:translate(-50%,-40%)}14%{opacity:1;transform:translate(-50%,-50%)}82%{opacity:1}100%{opacity:0}}`
 const COLOR: Record<Judgement, string> = { perfect: '#ffe27a', great: '#7af0c0', good: '#9cc8ff', miss: '#ff6b78' }
-const SAY: Record<Judgement, string> = { perfect: 'Perfect', great: 'Great', good: 'Good', miss: 'Miss' }
+const SAY: Record<Judgement, string> = { perfect: text`Perfect` /* how well a note was hit, max 10 */, great: text`Great` /* how well a note was hit, max 10 */, good: text`Good` /* how well a note was hit, max 10 */, miss: text`Miss` /* a note was not hit, max 10 */ }
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 const el = (cls: string, html = '') => { const e = document.createElement('div'); e.className = cls; e.innerHTML = html; return e }
 interface Side { box: HTMLElement; ring: HTMLElement; mult: HTMLElement; num: HTMLElement; streak: HTMLElement; acc: HTMLElement; hp?: HTMLElement; say: HTMLElement; word: HTMLElement; run: HTMLElement; keys: HTMLElement[]; pads: HTMLElement[]; shown: string; score: number }
 export class RhythmHud {
   readonly el = el('ui-rh'); private sides: Side[]; private bar: HTMLElement; private big?: HTMLElement; private keysFor = 9
   constructor(readonly g: Game, readonly tracks: Track[], readonly names: (string | undefined)[], colors: string[], title: string, sections: [number, string][], readonly power: boolean) {
-    if (!document.getElementById('geco-rhythm')) { const s = document.createElement('style'); s.id = 'geco-rhythm'; s.textContent = CSS; document.head.appendChild(s) }
+    styles('geco-rhythm', CSS)
     const top = el('ui-rh-top', `<span>${esc(title)}</span><div class="ui-rh-bar" style="--a:${colors[0]}">${sections.map(([w]) => `<i style="flex:${w}"></i>`).join('')}<u></u></div>`); this.bar = top.querySelector('u')!; this.el.appendChild(top)
     this.sides = tracks.map((t, i) => {
       const box = el('ui-rh-side', `${names[i] ? `<div class="ui-rh-row"><span>${esc(names[i]!)}</span></div>` : ''}<div class="ui-rh-pow ${power ? '' : 'ui-none'}" data-player="${i}"><b>×1</b><small></small></div><div><div class="ui-rh-num">0</div><div class="ui-rh-row"><span class="ui-ac"></span><span class="ui-st"></span></div></div>${t.mortal ? '<div class="ui-rh-hp"><i></i></div>' : ''}`), say = el('ui-rh-say', '<b></b><i></i>'), q = <T extends HTMLElement>(s: string) => box.querySelector<T>(s)!
@@ -33,7 +35,7 @@ export class RhythmHud {
     }); const ui = (g as any).ui?.el as HTMLElement | undefined; if (ui) g.root.insertBefore(this.el, ui); else g.root.appendChild(this.el)
   }
   /** The word for a hit, with early or late where that would help. */
-  judge(i: number, how: Judgement, off: number, word = '') { const s = this.sides[i], w = this.tracks[i].windows; s.word.textContent = word || SAY[how]; s.say.style.setProperty('--c', COLOR[how]); s.run.textContent = how !== 'miss' && Math.abs(off) > w[0] ? off < 0 ? 'early' : 'late' : this.tracks[i].streak >= 5 ? String(this.tracks[i].streak) : ''; s.say.classList.remove('geco-pop'); void s.say.offsetWidth; s.say.classList.add('geco-pop') }
+  judge(i: number, how: Judgement, off: number, word = '') { const s = this.sides[i], w = this.tracks[i].windows; s.word.textContent = shown(word || SAY[how]); s.say.style.setProperty('--c', COLOR[how]); s.run.textContent = how !== 'miss' && Math.abs(off) > w[0] ? off < 0 ? text`early` /* a note was hit too early, max 8 */ : text`late` /* a note was hit too late, max 8 */ : this.tracks[i].streak >= 5 ? num(this.tracks[i].streak) : ''; s.say.classList.remove('geco-pop'); void s.say.offsetWidth; s.say.classList.add('geco-pop') }
   /** Large words in the middle: the count-in, a streak, a part of the song. */
   shout(text: string, under = '', stay = false) { this.big?.remove(); const b = this.big = el(`ui-rh-big ${stay ? 'ui-stay' : 'ui-in'}`, `${esc(text)}${under ? `<small>${esc(under)}</small>` : ''}`); b.style.fontSize = `min(calc(84*var(--k)), ${(this.g.root.clientWidth * 1.4 / Math.max(5, text.length)).toFixed(0)}px)`; this.el.appendChild(b); this.g.after(stay ? 2.4 : 1, () => b.remove()) }
   /** spots: where each lane is hit, in page pixels of the game; zones: what belongs to a finger there. */
@@ -43,12 +45,12 @@ export class RhythmHud {
     s.box.style.right = row && n > 1 && i && !tall ? `${14 * u}px` : ''; s.box.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; s.say.style.left = `${mid.x}px`; s.say.style.top = `${mid.y}px`; s.keys.forEach((k, l) => { k.style.left = `${spots[l].x}px`; k.style.top = `${spots[l].y}px` }); s.pads.forEach((p, l) => { const z = zones?.[l]; p.style.display = z ? '' : 'none'; if (z) { p.style.left = `${z[0] + 3}px`; p.style.width = `${z[1] - z[0] - 6}px`; p.style.height = `${H - spots[l].y + 60 * u}px`; p.style.setProperty('--c', colors[l]) } })
   }
   /** What the keys of each player are called. */
-  label(i: number, names: string[]) { this.sides[i].keys.forEach((k, l) => { k.innerHTML = names[l] ?? ''; k.style.display = names[l] ? '' : 'none' }); const small = this.sides[i].ring.querySelector('small')!; small.innerHTML = names.at(-1) || 'Power' }
+  label(i: number, names: string[]) { this.sides[i].keys.forEach((k, l) => { k.innerHTML = names[l] ?? ''; k.style.display = names[l] ? '' : 'none' }); const small = this.sides[i].ring.querySelector('small')!; small.innerHTML = names.at(-1) || esc(text`Power`) }
   frame(dt: number, done: number, count: boolean) {
     this.bar.style.transform = `scaleX(${Math.max(0, Math.min(1, done)).toFixed(4)})`; if (!count) this.keysFor -= dt; const fade = this.keysFor > 0 ? '1' : '0.28'
     this.sides.forEach((s, i) => {
       const t = this.tracks[i]; s.score += (t.score - s.score) * Math.min(1, dt * 14); if (Math.abs(t.score - s.score) < 1) s.score = t.score; const say = `${Math.round(s.score)}|${t.multiplier}|${t.streak}|${Math.round(t.accuracy * 1000)}|${t.charge.toFixed(3)}|${t.power > 0}|${t.health.toFixed(2)}|${fade}`
-      t.down.forEach((on, l) => s.pads[l].classList.toggle('ui-on', on)); if (say === s.shown) return; s.shown = say; s.num.textContent = Math.round(s.score).toLocaleString('en'); s.mult.textContent = `×${t.multiplier}`; s.streak.textContent = t.streak > 1 ? `${t.streak} in a row` : ''; s.acc.textContent = `${(t.accuracy * 100).toFixed(0)}%`; s.ring.style.setProperty('--p', t.charge.toFixed(3)); s.ring.classList.toggle('ui-full', this.power && t.charge >= 0.5 && !(t.power > 0)); s.ring.classList.toggle('ui-lit', t.power > 0); if (s.hp) { (s.hp.firstChild as HTMLElement).style.transform = `scaleX(${t.health.toFixed(3)})`; s.hp.classList.toggle('ui-low', t.health < 0.3) } for (const k of s.keys) k.style.opacity = fade
+      t.down.forEach((on, l) => s.pads[l].classList.toggle('ui-on', on)); if (say === s.shown) return; s.shown = say; s.num.textContent = num(Math.round(s.score)); s.mult.textContent = `×${num(t.multiplier)}`; s.streak.textContent = t.streak > 1 ? text`${t.streak} in a row` : ''; s.acc.textContent = percent(t.accuracy); s.ring.style.setProperty('--p', t.charge.toFixed(3)); s.ring.classList.toggle('ui-full', this.power && t.charge >= 0.5 && !(t.power > 0)); s.ring.classList.toggle('ui-lit', t.power > 0); if (s.hp) { (s.hp.firstChild as HTMLElement).style.transform = `scaleX(${t.health.toFixed(3)})`; s.hp.classList.toggle('ui-low', t.health < 0.3) } for (const k of s.keys) k.style.opacity = fade
     })
   }
   hide() { this.el.classList.add('ui-off') }
