@@ -12,10 +12,10 @@ const l = g.level(`
   ############`, {
   style: 'castle', // in quotes: the build packs it
   legend: { S: (at) => hero.pos.copy(at), E: { model: 'orc', hp: 30, tag: 'enemy' }, G: { door: 'gold' } },
-  rooms: { L: 'library' }, // what a room is for
+  rooms: { L: 'library' },
 })
 ```
-**Letters**: `#` wall, `.` floor, `+` door, `:` archway, `=` window, `~` water, `^ v < >` stairs up that way (out, on the top storey), `o` pillar, `*` lamp, `%` hidden door, `_` second floor (carpet, grass), space nothing. Others need a legend entry: `(at, cell) =>`, a model name, `{ model, …options }`, `{ door: 'key name' }`, `'mark'`. Storeys: an array of maps, lowest first. Best: rooms of 2 to 5 cells.
+**Letters**: `#` wall, `.` floor, `+` door, `:` arch, `=` window, `~` water, `^ v < >` stairs up that way (out, on the top storey), `o` pillar, `*` lamp, `%` hidden door, `_` second floor (carpet, grass), space nothing. Others need a legend entry: `(at, cell) =>`, a model name, `{ model, …options }`, `{ door: 'key name' }`, `'mark'`. Storeys: an array of maps, lowest first. Best: rooms of 2 to 5 cells.
 
 | style | cell, height | rooms |
 |---|---|---|
@@ -47,7 +47,7 @@ const l = g.level(`
 const radio = l.thing('radio', { room: 'A' }) // or { near: hero }
 g.use(radio, { label: 'Take', run: () => radio.take() })
 ```
-`l.things`: `name room pos yaw size top` (height of its upper side) `front lamp holds object`.
+`l.things`: `name room pos yaw size top` (its upper side) `front lamp holds object`.
 
 **Options**: `dress` 0 to 2 (furniture), `night`, `wall`, `floor`, `roof`, `door: 'scifi'`, `liquid: 'lava' | 'acid' | 'slime' | 'pit'` (lava and acid burn), `ceiling: false`, `cell`, `tall`, `at`, `seed`.
 
