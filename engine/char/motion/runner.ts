@@ -192,7 +192,7 @@ export class Runner implements Rules, Maker {
     for (const k of LIMBS) { kept[k] = b.holds[k]; b.holds[k] = null } l.set(x); b.noted(x.name, false); b.pad.begun(); S.rate = 0; if (word || b.clung) S.t = 0; l.side = b.phase < 0.5 ? 0 : 1
     if (word) { M.carry.set(0, 0, 0); this.ways.seized?.(b); if (word !== 'pull') c.emit(word, word === 'glide' ? true : undefined); if (l.x !== x) return }
     if (!bare) {
-      if (m.tall !== undefined) b.duck(m.tall); else if (was.m.tall !== undefined) b.duck(1)
+      if (m.tall !== undefined) b.duck(m.tall); else if (was.m.tall !== undefined && !(b.flows && c.crouching)) b.duck(1) // with crouch held he stays down
       if (m.keep !== undefined || m.gain !== undefined || m.least !== undefined) this.bank(m)
       b.how = HOW[x.name] ?? x.name; if (m.rise) { b.leap(m.rise); this.ways.leapt?.(b) } m.begin?.(b); if (l.x !== x) return; if (m.tap) b.rising = true
       if (m.air !== undefined && M.grounded && c.vel.y > 0.5) { M.grounded = false; M.free = 0.12; b.off = 1 }
