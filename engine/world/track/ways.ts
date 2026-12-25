@@ -55,7 +55,7 @@ const POOL = /* wgsl */`
 #elif KIND == 2
   // Oil: black and wet, with the colours of a thin film in veins that change with the eye.
   let t = n0.r * 3.0 + n1.r * 1.1 + (1.0 - saturate(dot(spot.view, flat))) * 1.2; let film = 0.5 + 0.5 * cos(6.2832 * (t * vec3f(1.0, 1.16, 1.36) + vec3f(0.0, 0.33, 0.62))); let vein = smoothstep(0.42, 0.62, n1.a) * smoothstep(0.86, 0.66, n1.a);
-  s.albedo = mix(vec3f(0.012, 0.011, 0.014), film * 0.42, vein * 0.8); s.metal = 0.25 + vein * 0.6; s.rough = 0.07 + n2.r * 0.06; high = n0.r * 0.6 + n1.r * 0.25; steep = 0.03; s.alpha = smoothstep(0.0, soft + 0.02, rim) * 0.97;
+  s.albedo = mix(vec3f(0.008, 0.007, 0.01), film * film * 0.34, vein * 0.85); s.rough = 0.12 + n2.r * 0.08; s.env *= 0.4 /* black from any side, and no second puddle of water */; high = n0.r * 0.6 + n1.r * 0.25; steep = 0.03; s.alpha = smoothstep(0.0, soft + 0.02, rim) * 0.97;
 #else
   // Water: a puddle that shivers, and a wet edge around it.
   let t = g.time * 0.05; high = lie(q * 0.32 + vec2f(t, t * 0.6)).r + lie(q * 0.55 - vec2f(t * 0.8, t)).a * 0.6; steep = 0.035 * smoothstep(0.0, 0.5, rim);
