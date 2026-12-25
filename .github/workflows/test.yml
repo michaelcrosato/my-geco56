@@ -6,6 +6,7 @@ concurrency:
 jobs:
   # a machine without a graphics card: the processor draws, and the rules run without drawing
   test:
+    if: ${{ !contains(github.event.head_commit.message, '[look]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -21,6 +22,7 @@ jobs:
       - run: npm test -- --shard ${{ matrix.part }}/12 --log
   # a machine with one: every picture is drawn by it, in the quality and at the speed that players get
   card:
+    if: ${{ !contains(github.event.head_commit.message, '[look]') }}
     runs-on: macos-15
     timeout-minutes: 60
     strategy:

@@ -114,7 +114,7 @@ export class Recorder {
   }
   stop(seen: boolean) {
     const s = this.show; if (!s) return; this.giveBack(); this.show = undefined; const { g } = this, herd = (g as any).herd; for (const t of this.tracks.values()) { if (t.ghost >= 0) herd.leave(t.ghost, t.beast ?? { users: 1 }); t.ghost = -1 }
-    this.el?.remove(); this.el = undefined; g.render.whole = false; g.root.classList.remove('geco-replay'); g.fx?.system.clear(); for (const r of g.render.rigs) r.cut(); this.forget(); s.done(seen)
+    this.el?.remove(); this.el = undefined; g.render.whole = false; g.root.classList.remove('geco-replay'); g.fx?.system.clear(); for (const r of g.render.rigs) r.cut(); this.forget(); g.clock.woke = true /* whoever waited goes on within this step, on every machine */; s.done(seen)
   }
   private index(t: number): [number, number] { const { n } = this; let i = this.i; while (i > Math.max(0, this.i - n + 2) && this.times[i % n] > t) i--; const a = this.times[i % n], b = this.times[Math.min(i + 1, this.i) % n]; return [i, b > a ? clamp((t - a) / (b - a)) : 0] }
   private where(t: Track, at: number, out: Vector3) { const [i, k] = this.index(at); return t.place(i, k, out) }
