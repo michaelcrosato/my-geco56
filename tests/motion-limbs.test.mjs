@@ -68,6 +68,12 @@ test('a hand is on its place from the beat on, to a millimetre, wherever that is
   const r = await hold('adventurer_f', { handL: { at: V(0.2, 1.3, 1.6), out: V(0, 0, -1) } }); assert.ok(r.off > 0.5 && !r.held); assert.ok(judge(r.film).off < 0.005); const e = r.film.frames.findLast((f) => f.t < 1.15); assert.ok(far(e.P[I.hand_l], e.src[I.hand_l]) < 0.05, 'and it does not let go')
 })
 
+test('the middle of a palm is where the model holds things, however its bones are turned and sized', async () => {
+  const { THREE, palmsOf } = await motion(), root = new THREE.Object3D(), d = [new THREE.Vector3(0.1, -0.03, 0.01), new THREE.Vector3(-0.1, -0.03, 0.01)], sockets = {}; root.position.set(3, 1, 0); root.rotation.y = 1; root.scale.setScalar(2)
+  const [L, R] = d.map((v, i) => { const b = new THREE.Object3D(); b.position.set(i ? -0.6 : 0.6, 1.4, 0); b.rotation.set(0.3, 0.5 + i, 0.2); b.scale.setScalar(0.01); root.add(b); sockets[i ? 'right' : 'left'] = { bone: 'LR'[i], pos: v.clone().applyQuaternion(b.quaternion.clone().invert()).multiplyScalar(100).toArray() }; return b }), find = (n) => ({ L, R })[n]
+  palmsOf(root, sockets, [L, R], find).forEach((p, i) => assert.ok(d[i].distanceTo(p) < 1e-6, `${p.x}, ${p.y}, ${p.z}`)); assert.equal(palmsOf(root, {}, [L, R], find), undefined)
+})
+
 test('a hand trails along a wall for thirty metres at every speed, and round the corner of a house without going into it', async () => {
   for (const [who, pace, rough] of [['adventurer_f', 'jog 9.4'], ['adventurer_f', 'run 5.6'], ['adventurer_f', 'sprint 3.8'], ['adventurer_f', 'run 3', 0.02], ['goblin', 'run 3'], ['knight_dark', 'run 3'], ['toy_knight', 'run 3']]) {
     const b = body(who), k = size(who), gap = b.rest.P[I.upperarm_l * 3] * b.fit + 0.36 * k, face = (z) => gap + (rough ?? 0) * Math.sin(z * 9), g = { kind: 'plane', palm: 'flat', at: V(gap, 1.17 * k, 0), out: V(-1, 0, 0) }; let n = 0, good = 0, wrist = 0

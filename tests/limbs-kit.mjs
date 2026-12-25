@@ -64,7 +64,7 @@ let engine
 /** limbs.ts and springs.ts as they are, and what they need, for Node. */
 export async function motion() {
   if (engine) return engine; const file = path.join(ROOT, '.cache', 'tests', `limbs-${process.pid}.mjs`); fs.mkdirSync(path.dirname(file), { recursive: true })
-  await build({ stdin: { contents: `export * as THREE from 'three'; export { Limbs, B, gripDrawn, wayDrawn } from './limbs'; export { Springs } from './springs'; export { Cues, copy, show } from './cue'; export { stepsAt, DRIVE } from './drive'; export { GAITS } from './gaits'`, resolveDir: path.join(ROOT, 'engine/char/motion'), loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: file, logLevel: 'error' })
+  await build({ stdin: { contents: `export * as THREE from 'three'; export { Limbs, B, gripDrawn, wayDrawn, palmsOf } from './limbs'; export { Springs } from './springs'; export { Cues, copy, show } from './cue'; export { stepsAt, DRIVE } from './drive'; export { GAITS } from './gaits'`, resolveDir: path.join(ROOT, 'engine/char/motion'), loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: file, logLevel: 'error' })
   try { return engine = await import(file) } finally { fs.rmSync(file) }
 }
 
