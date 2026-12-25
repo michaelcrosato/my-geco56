@@ -7,6 +7,7 @@ import type { Telegraph } from '../fx/decals'
 import type { Autopilot, BotOptions } from './bots'
 import { radiusOf } from './body'
 import { footingOf } from './footing'
+import { casterOf } from '../kit/ability'
 
 /** Who was last picked by whom, and struck at last, so that not all go for the same one at once. */
 const hunted = new WeakMap<Entity, { by: Entity; t: number }>(), struck = new WeakMap<Entity, { by: Entity; t: number }>()
@@ -28,6 +29,8 @@ export function brawl(a: Autopilot, o: BotOptions, dt: number, mem: Partial<Mind
   const g = a.g, e = a.e, k = a.skill, i = a.player.input, F = footingOf(g), { x, y, z } = e.pos as Vector3, v = e.vel as Vector3, R = radiusOf(e), now = g.time, has = (n: string) => g.inputs.index.has(n), dice = (p: number) => g.rng.next() < p
   const m = (mem.age === undefined ? Object.assign(mem, { age: 0, beat: 0, side: 1, think: 0, rest: g.range(1.2, 2.8 - k * 0.6), wound: 0, want: 0.5, err: 0, errT: 0, hopped: -9, seen: new Map(), toT: -9, fell: -9, duck: 0, dir: { x: 0, z: 0 }, hold: [], panic: 0 }) : mem) as Mind
   const press = (list: string[]) => i.set({ dir: m.dir, hold: m.hold, press: list }), go = (dx: number, dz: number, list: string[] = [], hold: string[] = []) => { const l = Math.hypot(dx, dz), s = l > 1e-3 ? Math.min(1, l * 3) / l : 0; m.dir = { x: dx * s, z: dz * s }; m.hold = hold; press(list) }
+  // One of g.abilities on the button that throws: it is wound up for as long as that takes, and waited for.
+  const own = casterOf(a.player)?.list; a.player.data.$hands = [blowOf(), 'dash', 'jump']
   m.age += dt; m.rest -= dt; if (!F.live()) { m.wound = 0; go(0, 0); return }
   const grounded = e.grounded !== false, speed = Math.hypot(v.x, v.z), firm = (X: number, Z: number, soon: number) => o.safe ? o.safe(X, Z, soon) : F.firm(X, y, Z, soon, e)
   // What is about to land, once it has been noticed: late, or not at all, by those who are clumsy.
@@ -73,7 +76,7 @@ export function brawl(a: Autopilot, o: BotOptions, dt: number, mem: Partial<Mind
   if (going || lands) {
     const key = going && F.floors.map((f: any) => f.at?.([x, y, z])).find(Boolean); if (key && !noticed(key, 0)) { press([]); return } if (going && k < 0.55 && dice((1 - k) * 0.05)) { m.panic = now + 0.22; go(g.range(-1, 1), g.range(-1, 1)); return }
     if (now - m.toT > 0.2) { m.to = refuge(); m.toT = now } const to = m.to!, dx = to.x - x, dz = to.z - z, d = Math.hypot(dx, dz) || 1, gap = d > 1.3 && !firm(x + dx / d * 0.95, z + dz / d * 0.95, 0.1), /* the sharp ones leap from piece to piece: what they fly over stays */ leap = going && !lands && d > 0.9 && (v.x * dx + v.z * dz) / d > (e.speed ?? 5) * 0.7 && dice(0.35 * k) && [2.3, 2.9, 3.5].every((q) => firm(x + dx / d * q, z + dz / d * q, 0.9)), near = foe(R + 1.4)
-    m.wound = 0; go(dx - v.x * 0.2 * k, dz - v.z * 0.2 * k /* so as not to run past it */, (gap || leap) && has('jump') && grounded && now - m.hopped > 0.5 ? (m.hopped = now, m.land = leap ? { x: x + dx / d * 2.9, z: z + dz / d * 2.9 } : { x: to.x, z: to.z }, ['jump']) : near && m.rest <= 0 && blowOf() !== 'dash' && dice(0.3 * k) ? strikeNow() : [], has('jump') && now - m.hopped < 0.3 ? ['jump'] : []); return
+    m.wound = 0; go(dx - v.x * 0.2 * k, dz - v.z * 0.2 * k /* so as not to run past it */, (gap || leap) && has('jump') && grounded && now - m.hopped > 0.5 ? (m.hopped = now, m.land = leap ? { x: x + dx / d * 2.9, z: z + dz / d * 2.9 } : { x: to.x, z: to.z }, ['jump']) : near && m.rest <= 0 && (blowOf() ?? 'dash') !== 'dash' && dice(0.3 * k) ? strikeNow() : [], has('jump') && now - m.hopped < 0.3 ? ['jump'] : []); return
   }
 
   // ---- whom, and what ----
@@ -98,7 +101,7 @@ export function brawl(a: Autopilot, o: BotOptions, dt: number, mem: Partial<Mind
   if (blow && blow !== 'dash') {
     if (m.wound > 0 || m.rest <= 0 && mine && grounded && seen < reach + (o.charge === 0 ? 0 : 0.7) + (dice((1 - k) * 0.12) ? 0.9 : 0)) {
       // Winds up on the way, lets go when it will tell: sooner if that sends them over the edge.
-      const full = o.charge ?? 0.55, ready = m.wound >= full * (over ? Math.min(m.want, 0.5) : m.want); if (m.wound > 0 && (ready && seen < reach || m.wound > full + 0.6)) { m.wound = 0; m.rest = 0.45 + (1 - k) * 0.9 + g.range(0, 0.3); struck.set(T, { by: e, t: now }); go(aim.x, aim.z); return }
+      const full = o.charge ?? own?.get(blow)?.o.charge ?? 0.55, ready = m.wound >= full * (over ? Math.min(m.want, 0.5) : m.want); if (m.wound > 0 && (ready && seen < reach || m.wound > full + 0.6)) { m.wound = 0; m.rest = 0.45 + (1 - k) * 0.9 + g.range(0, 0.3); struck.set(T, { by: e, t: now }); go(aim.x, aim.z); return }
       const first = m.wound <= 0; m.wound += m.beat; steer(dx, dz, first ? [blow] : [], [blow]); return
     }
   } else if (blow && m.rest <= 0 && mine && grounded && seen < 2.9 + near * 0.4 && d > near * 0.7) {
@@ -114,7 +117,7 @@ export function brawl(a: Autopilot, o: BotOptions, dt: number, mem: Partial<Mind
   function middle() { if (o.middle) return toVec(o.middle, _mid); const f = F.nearest(e.pos); if (f) return _mid.copy(f.pos); _mid.set(0, 0, 0); let n = 0; for (const p of g.players) if (p.entity?.alive) { _mid.add(p.entity.pos); n++ } return n ? _mid.divideScalar(n) : _mid }
   function refuge() { const c = middle(); if (!o.safe) return F.refuge(e, R, c, 1 + 0.5 * k, k); for (const r of [0, 1.2, 2.4, 3.6, 5, 7, 9]) for (let j = 0; j < (r ? 12 : 1); j++) { const q = Math.atan2(c.x - x, c.z - z) + (j % 2 ? 1 : -1) * Math.ceil(j / 2) * TAU / 12, X = x + Math.sin(q) * r, Z = z + Math.cos(q) * r; if (o.safe(X, Z, 1.5) && !hot(X, Z, 1)) return new Vector3(X, y, Z) } return c.clone() }
   function foe(r: number) { return all.find((q) => q.alive && e.dist(q) < r + radiusOf(q)) }
-  function blowOf() { return o.strike && has(o.strike) ? o.strike : BLOWS.find(has) }
+  function blowOf() { return o.strike && has(o.strike) ? o.strike : BLOWS.find((n) => has(n) && own?.get(n)?.ready !== false) }
   function strikeNow() { m.rest = 0.8 + (1 - k); return [blowOf()!] }
   /** Nothing to do: it does not stand about, but looks for a better place. */
   function roam() { let r = m.roam; if (!r || now > r.t || Math.hypot(r.x - x, r.z - z) < 0.5 || !firm(r.x, r.z, 1)) { const q = g.range(0, TAU), l = g.range(1.5, 3.5), c = middle(); r = m.roam = { x: x * 0.6 + c.x * 0.4 + Math.sin(q) * l, z: z * 0.6 + c.z * 0.4 + Math.cos(q) * l, t: now + g.range(0.8, 1.8) } } steer(r.x - x, r.z - z) }

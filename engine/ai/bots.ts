@@ -187,6 +187,7 @@ export class Autopilot {
   }
   /** One step of fighting somebody, with whatever the game's controls offer. */
   fight(T: any, dt: number) {
+    this.player.data.$fights = this.g.time; this.player.data.$hands = HANDS
     if (this.e.flies && this.e.arms?.length) { this.e._buttons(T, true, this.skill, dt); return }
     if (this.dodge()) return
     const e = this.e, l = this.legs, k = this.skill, gun = this.first('fire', 'shoot', 'throw'), blade = this.first('attack', 'heavy', 'kick', 'shove', 'push'), size = radiusOf(e) + radiusOf(T), high = Math.abs(T.pos.y - e.pos.y), d = e.dist(T) - size + (high > 1.3 ? high * 2 : 0), sees = this.g.physics.clear([e.pos.x, e.pos.y + (e.eye ?? 1.5), e.pos.z], [T.pos.x, T.pos.y + (T.height ?? 1) * 0.6, T.pos.z]) && this.g.mist.clear(e, T) > LEAST
@@ -214,6 +215,9 @@ export class Autopilot {
     const t = this.task; if (!t) return; if (this.g.time > t.until) return t.done(false); guard('autopilot', () => t.tick(dt))
   }
 }
+
+/** Buttons that a fight presses by itself. Whatever else g.abilities gives, kit/ability/bot.ts uses. */
+const HANDS = ['fire', 'shoot', 'throw', 'attack', 'heavy', 'kick', 'shove', 'push', 'block', 'aim', 'reload', 'sprint', 'jump', 'roll', 'dash', 'dodge', 'evade']
 
 // ---- computer players for common kinds of game ----
 type Think = (a: Autopilot, o: BotOptions, dt: number, mem: Record<string, any>) => void

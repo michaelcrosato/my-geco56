@@ -218,8 +218,8 @@ export class Vehicle extends Entity {
   draft = 0
   /** The camera looks backwards while this is true. */
   lookBack = false
-  /** Multiplies top speed and pull, for handicaps, items and terrain of your own. */
-  pace = 1; power = 1
+  /** Multiplies top speed, and how hard it accelerates, for handicaps, items and terrain of your own. For a while: car.mod() and car.power(). */
+  pace = 1; pull = 1
   /** Steering as the wheels show it, -1..1. */
   steer = 0
   /** Where a turret points, in world radians. Set by the player's view, or by aimAt(). */
@@ -251,7 +251,7 @@ export class Vehicle extends Entity {
     for (const c of COLUMNS) if (o[c] !== undefined) (this.tune as any)[c] = o[c]
     if (!(this.tune.accel > 0) || !(this.tune.speed > 0)) fail(`g.vehicle: speed and accel must be above 0 (got ${this.tune.speed} and ${this.tune.accel}).`, 'speed is metres per second, accel is the seconds it takes to get there: { speed: 30, accel: 2.5 }.')
     if (o.cruise !== undefined && !(o.cruise >= 0 && o.cruise <= 1)) fail(`g.vehicle: cruise is ${o.cruise}.`, 'It is the share of its speed that it keeps by itself, 0 to 1.'); if (o.shield! < 0) fail(`g.vehicle: shield is ${o.shield}.`, 'It counts like hp: shield: 60.')
-    this.power = o.power ?? 1; this.auto = o.auto ?? 'touch'; this.steerBy = o.steerBy ?? (kind === 'plane' ? 'stick' : 'look'); this.cruise = o.cruise ?? 0; this.shield = this.maxShield = o.shield ?? 0; this.invert = !!o.invert; this._fx = o.effects !== false
+    this.pull = o.power ?? 1; this.auto = o.auto ?? 'touch'; this.steerBy = o.steerBy ?? (kind === 'plane' ? 'stick' : 'look'); this.cruise = o.cruise ?? 0; this.shield = this.maxShield = o.shield ?? 0; this.invert = !!o.invert; this._fx = o.effects !== false
     this.setModel(model)
     this.aimYaw = this.yaw; this.tags.add('vehicle'); g._retag(this)
     const list = vehiclesOf(g); list.push(this); this.on('remove', () => { const i = list.indexOf(this); if (i >= 0) list.splice(i, 1); this._free() })
@@ -497,7 +497,7 @@ export class Vehicle extends Entity {
     else { vel.y -= grav * dt; N.copy(Y).addScaledVector(F, clamp(-vel.y * 0.012, -0.25, 0.3)).normalize(); tilt(this.quat, N, 1 - Math.exp(-2.4 * dt)); axes(this.quat); f = vel.dot(F); r = vel.dot(R); n = vel.dot(U) }
     const boosting = this.boostT > 0, rough = boosting || this.kind === 'boat' ? 1 : lerp(S.speed, 1, T.offroad), hold = lerp(S.grip, 1, T.offroad * 0.4), small = this.shrinkT > 0 ? 0.62 : 1
     // A graze costs little. Whoever lets a wall lead them round a bend is held back like on gravel.
-    const top = T.speed * this.pace * rough * small * lerp(1, 0.55, smooth(0.25, 0.7, this.led)) * (boosting ? 1 + this.boostP : 1), pull = 1.83 * T.speed * this.power / T.accel * (boosting ? 2.4 : 1) * lerp(0.55, 1, hold)
+    const top = T.speed * this.pace * this._slow * rough * small * lerp(1, 0.55, smooth(0.25, 0.7, this.led)) * (boosting ? 1 + this.boostP : 1), pull = 1.83 * T.speed * this.pull / T.accel * (boosting ? 2.4 : 1) * lerp(0.55, 1, hold)
     const raw = lost ? 0 : c.steer, quick = Math.abs(raw) > Math.abs(this.steer) && raw * this.steer >= 0 ? 7.5 : 12; this.steer += clamp(raw - this.steer, -quick * dt, quick * dt)
     const gas = lost || this.dazed > 0 ? 0 : c.gas, brake = this.held ? 1 : lost ? 0 : c.brake, f0 = f
 
@@ -578,8 +578,8 @@ export class Vehicle extends Entity {
     const look = this.steerBy === 'look' && !lost, off = wrapAngle(this.aimYaw - this.yaw), drift = this.glide(dt, c.drift && !lost), hard = drift ? 1.55 : 1
     const steer = lost ? 0.4 : look ? clamp(-off * 1.7, -1, 1) : c.steer; this.steer += clamp(steer - this.steer, -5 * dt, 5 * dt)
     this.throttle = clamp(this.throttle + (c.gas - c.brake * 1.4) * dt * 0.9 + (c.gas || c.brake ? 0 : (0.62 - this.throttle) * 0.5 * dt), 0.3, 1)
-    const boosting = this.boostT > 0, top = T.speed * this.pace * (boosting ? 1 + this.boostP : this.throttle); let f = vel.dot(F)
-    f += clamp(top - f, -T.brake * 0.5, 1.83 * T.speed / T.accel * this.power * (boosting ? 2 : 1)) * dt * 0.8 - 20 * F.y * T.slope * dt; f = Math.max(f, T.speed * 0.2)
+    const boosting = this.boostT > 0, top = T.speed * this.pace * this._slow * (boosting ? 1 + this.boostP : this.throttle); let f = vel.dot(F)
+    f += clamp(top - f, -T.brake * 0.5, 1.83 * T.speed / T.accel * this.pull * (boosting ? 2 : 1)) * dt * 0.8 - 20 * F.y * T.slope * dt; f = Math.max(f, T.speed * 0.2)
     const bank = Math.atan2(R.y, U.y), want = -this.steer * 1.12, rollRate = clamp(wrapAngle(want - bank) * 4.2, -3.6, 3.6), idle = Math.abs(c.pitch) < 0.05 && !lost
     const nose = Math.asin(clamp(F.y, -1, 1)); let pitch = lost ? -0.8 : look ? clamp((clamp(-this.aimPitch, -1.25, 1.25) - nose) * 3.4, -1.5, 1.5) * hard : c.pitch * 1.35 * hard; if (idle && !look) pitch = clamp(-nose * 1.1, -0.7, 0.7); if (f < T.speed * 0.3) pitch = Math.min(pitch, -0.7)
     pitch += Math.abs(Math.sin(bank)) * 0.12 * (idle ? 1 : 0); this._accR = this.steer * 6
@@ -599,7 +599,7 @@ export class Vehicle extends Entity {
   private hoverfly(dt: number) {
     const T = this.tune, c = this.controls, vel = this.vel, lost = this.spinT > 0 || this.held; tilt(this.quat, Y, 1 - Math.exp(-6 * dt)); axes(this.quat)
     this.steer += clamp((lost ? 0 : c.steer) - this.steer, -5 * dt, 5 * dt); this.yawRate = damp(this.yawRate, -this.steer * T.turn, 5, dt); spin(this.quat, Y, this.yawRate * dt); axes(this.quat)
-    const top = T.speed * this.pace * (this.boostT > 0 ? 1 + this.boostP : 1), go = clamp(c.pitch + c.gas - c.brake, -0.5, 1) * (lost ? 0 : 1), k = 1 - Math.exp(-3 / T.accel * dt), up = lost ? 0 : c.lift, before = vel.dot(F)
+    const top = T.speed * this.pace * this._slow * (this.boostT > 0 ? 1 + this.boostP : 1), go = clamp(c.pitch + c.gas - c.brake, -0.5, 1) * (lost ? 0 : 1), k = 1 - Math.exp(-3 / T.accel * dt), up = lost ? 0 : c.lift, before = vel.dot(F)
     const y = lerp(vel.y, up * (up > 0 ? 11 : 9), 1 - Math.exp(-2.6 * dt)); vel.lerp(A.copy(F).multiplyScalar(go * top), k); vel.y = y
     const d = this.probe(dt, 0, 0), low = !Number.isNaN(d) && d + vel.y * -dt >= -0.02; if (low && vel.y <= 0) { vel.multiplyScalar(0.9); vel.y = Math.max(0, d / dt * 0.2); this.airTime = 0; this.grounded = true } else { this.airTime += dt; this.grounded = false }
     this._accF = damp(this._accF, (vel.dot(F) - before) / dt * 0.8 + vel.dot(F) * 0.32, 6, dt); this._accR = damp(this._accR, -this.yawRate * vel.dot(F) * 0.6, 6, dt)
@@ -607,7 +607,7 @@ export class Vehicle extends Entity {
   /** A spaceship: flies any way, and the computer on board kills the drift. */
   private space(dt: number) {
     const T = this.tune, c = this.controls, vel = this.vel, lost = this.spinT > 0 || this.held; axes(this.quat)
-    const top = T.speed * this.pace * (this.boostT > 0 ? 1 + this.boostP : 1), drift = this.glide(dt, c.drift && !lost), agile = drift ? 1.5 : 1; let side = 0, go = 0
+    const top = T.speed * this.pace * this._slow * (this.boostT > 0 ? 1 + this.boostP : 1), drift = this.glide(dt, c.drift && !lost), agile = drift ? 1.5 : 1; let side = 0, go = 0
     if (this.steerBy === 'look') {
       const err = wrapAngle(this.aimYaw - this.yaw), rate = clamp(err * 5, -T.turn * 1.5 * agile, T.turn * 1.5 * agile), nose = -Math.asin(clamp(F.y, -1, 1)), dive = clamp((clamp(this.aimPitch, -1.35, 1.35) - nose) * 5, -T.turn * 1.3 * agile, T.turn * 1.3 * agile)
       if (!lost) { this.yawRate = damp(this.yawRate, rate, 10, dt); spin(this.quat, Y, this.yawRate * dt); axes(this.quat); spin(this.quat, R, -dive * dt); tiltLevel(this.quat, dt); axes(this.quat) }
