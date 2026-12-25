@@ -1,7 +1,7 @@
 // A game's own colours reach every part of every theme, and everything stays readable.
 import test from './part.mjs'
 import assert from 'node:assert/strict'
-import { build } from 'esbuild'
+import { esbuild as build } from '../tools/bundle.mjs'
 import { ROOT } from '../tools/build.mjs'
 import { play } from './harness.mjs'
 

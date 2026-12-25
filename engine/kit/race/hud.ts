@@ -49,7 +49,7 @@ export class RaceHud {
   /** A big word over the road: the countdown, the place at the end. Nothing else is said meanwhile. */
   big(text: string, go = false, seconds = 0.9) { const e = this.el.big ??= this.box.appendChild(document.createElement('div')); e.className = `ui-rc-big${go ? ' ui-go' : ''}`; e.style.setProperty('--s', `${seconds}s`); e.innerHTML = `<span class="ui-rc-word">${text}</span>`; this.hud?.mute?.(seconds)
     // Below whatever a game has at the top, such as a clock of its own.
-    const ui = this.race.g.ui, { room } = ui ?? {}; if (room) { const all = ui.boxOf(this.box), H = tall(all), s = e.firstElementChild as HTMLElement, w = s.offsetWidth, h = s.offsetHeight, l = (all.l + all.r - w) / 2, t = all.t + H * 0.22 - h / 2, y = room.find(all, w, h, { x: l, y: t, side: 1e3 }, room.near(all, RANK.news, this.box))?.y ?? t; e.style.transform = `translateY(${(y - t).toFixed(0)}px)`; room.hold(this.box, RANK.title, [{ l, t: y, r: l + w, b: y + h }]); this.gone?.(); this.gone = ui.later(seconds, () => room.hold(this.box, 0)) }
+    const ui = this.race.g.ui, { room } = ui ?? {}; if (room) { const all = ui.boxOf(this.box), H = tall(all), s = e.firstElementChild as HTMLElement, w = s.offsetWidth, h = s.offsetHeight, l = (all.l + all.r - w) / 2, t = all.t + H * 0.22 - h / 2, y = room.find(all, w, h, { x: l, y: t, side: Infinity }, room.near(all, RANK.news, this.box))?.y ?? t; e.style.transform = `translateY(${(y - t).toFixed(0)}px)`; room.hold(this.box, RANK.title, [{ l, t: y, r: l + w, b: y + h }]); this.gone?.(); this.gone = ui.later(seconds, () => room.hold(this.box, 0)) }
   }
   private gone?: () => void
   /** One line at the top, where all messages come, one at a time: 3 for a lap or a good start, 4 for what decides the race. */
