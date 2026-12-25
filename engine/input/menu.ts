@@ -7,7 +7,7 @@ import { guard } from '../core/errors'
 export type MenuKey = 'up' | 'down' | 'left' | 'right' | 'ok' | 'back' | 'start' | 'prev' | 'next' | 'alt'
 /** again: the key or stick is only held. */
 export type MenuFn = (key: MenuKey, player: Player | undefined, device: Controller, again: boolean) => void
-interface Menu { fn: MenuFn; player?: Player }
+interface Menu { fn: MenuFn; player?: Player; /** The game goes on beside it and keeps its buttons: it only has the arrows, Enter and Escape, or the direction pad. */ beside?: boolean }
 
 const KEYS: Record<MenuKey, string> = { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', ok: 'Enter', back: 'Escape', start: 'Escape', prev: 'PageUp', next: 'PageDown', alt: 'KeyX' }
 
@@ -16,7 +16,9 @@ export class Menus {
   constructor(private d: Devices) {}
   get open() { return this.list.length > 0 }
   /** Is this player in a menu? Without a player: is everybody? */
-  holds(p?: Player) { return this.list.some((m) => !m.player || m.player === p) }
+  holds(p?: Player) { return this.list.some((m) => !m.beside && (!m.player || m.player === p)) }
+  /** Has this player nothing but a menu beside the game? */
+  beside(p?: Player) { return !this.holds(p) && this.list.some((m) => m.beside && (!m.player || m.player === p)) }
   add(m: Menu) {
     this.list.push(m); this.d.heed(); this.d.keys.unlock()
     return () => { const i = this.list.indexOf(m); if (i < 0) return; this.list.splice(i, 1); this.d.settle(); this.d.heed() }

@@ -13,6 +13,15 @@ export { size }
 export const rel = (f) => path.relative(process.cwd(), f) || '.'
 export const json = (text, flag, example) => { try { return JSON.parse(text) } catch { throw new UsageError(`${flag} is not JSON: ${String(text).slice(0, 80)}`, `Example: ${flag} '${example}'`) } }
 
+/** 'false' becomes false, '7' a number, anything else stays a word. */
+export const value = (s) => s === 'true' || s === 'false' ? s === 'true' : s.trim() && !Number.isNaN(+s) ? +s : s.trim()
+/** --tune run=7,weather=Rain: numbers of the game's tune() for this run. Gives what openPlay takes, or nothing. */
+export function tuned(flag, more) {
+  if (flag === undefined && !more) return {}; const out = {}, bad = (what) => new UsageError(what, 'Write name=value, several with commas: --tune run=7,guard.sight=14,fog=false. ./geco brief <game> lists the names.')
+  if (flag === true) throw bad('--tune needs a name and a value.'); for (const part of String(flag ?? '').split(',').filter(Boolean)) { const m = /^\s*([\w$.]+)\s*=(.+)$/.exec(part); if (!m) throw bad(`--tune does not understand "${part}".`); out[m[1]] = value(m[2]) }
+  return { tune: { ...out, ...more } }
+}
+
 /** Tells why pictures take a while where the processor has to draw them. */
 export const hint = async () => { if ((await browser()).gpu === 'software') console.log('No graphics card was found, so the processor draws: each picture takes seconds and is in low quality. With --quality high it looks as it does for most players, and takes three times as long.') }
 export const typeErrors = (types, max) => { if (!types.length) return; console.log(`${types.length} type error${types.length > 1 ? 's' : ''}${types.length > max ? `, the first ${max}` : ''}:`); for (const e of types.slice(0, max)) console.log(e) }
