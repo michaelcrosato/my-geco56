@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        games: ['sets sea?view=boat&sky=noon@6 sea?view=boat&sky=golden@6 sea?view=boat&sky=moon@6 sea?view=boat&sky=storm@6', 'sets sea?view=beach&sky=noon@6 sea?view=beach&sky=golden@6 sea?view=beach&sky=moon@6 sea?view=beach&sky=storm@6', 'sets sea?view=cliff&sky=noon@6 sea?view=cliff&sky=golden@6 sea?view=cliff&sky=moon@6 sea?view=cliff&sky=storm@6', 'sets sea?view=plane&sky=noon@6 sea?view=plane&sky=golden@6 sea?view=plane&sky=moon@6 sea?view=plane&sky=storm@6', 'sets vehicles@6 biomes:island@2 biomes:beach@2 climb@2']
+        games: ['sets sea?view=boat&sky=noon@6 sea?view=boat&sky=golden@6 sea?view=boat&sky=moon@6 sea?view=boat&sky=storm@6', 'sets sea?view=beach&sky=noon@6 sea?view=beach&sky=golden@6 sea?view=beach&sky=moon@6 sea?view=beach&sky=storm@6', 'sets sea?view=cliff&sky=noon@6 sea?view=cliff&sky=golden@6 sea?view=cliff&sky=moon@6 sea?view=cliff&sky=storm@6', 'sets sea?view=plane&sky=noon@6 sea?view=plane&sky=golden@6 sea?view=plane&sky=moon@6 sea?view=plane&sky=storm@6', 'others firefox sea town towers']
         mac: ['macos-26']
     env: { GECO_VOICE: 'off', GECO_GPU: card, GECO_ROOM: 'off' }
     steps:

@@ -30,7 +30,8 @@ fn bell(k: vec2i, i: u32) -> vec2f {
 fn high(k: vec2f, i: u32) -> f32 {
   let s = m.square[i]; let l = length(k); let x = log2(l); let share = smoothstep(s.y - 0.3, s.y + 0.3, x) * (1.0 - smoothstep(s.z - 0.3, s.z + 0.3, x)); if (share <= 0.0) { return 0.0; }
   let longest = m.wind.w / l; let young = exp(-1.25 * longest * longest) * (1.0 + 2.0 * exp(-pow2((1.0 / longest - 1.0) * 3.0))); let narrow = min(1.4 + 6.0 * longest, 9.0);
-  let to = 0.5 * sqrt((narrow + 0.25) / PI) * pow(0.5 + 0.5 * dot(k / l, m.wind.xy), narrow); return sqrt(share * young * to * s.w) / (l * l) * PI / s.x;
+  // Straight against the wind this is nothing, or by the last digit of a rounding less than that, of which there is no power: one such wave would leave no number in the whole square.
+  let to = 0.5 * sqrt((narrow + 0.25) / PI) * pow(saturate(0.5 + 0.5 * dot(k / l, m.wind.xy)), narrow); return sqrt(share * young * to * s.w) / (l * l) * PI / s.x;
 }
 /// Height, slopes along x and z, and how far the water is drawn together there, all four as two complex numbers whose sum over all waves is made of real ones.
 @compute @workgroup_size(8, 8) fn stir(@builtin(global_invocation_id) id: vec3u) {
