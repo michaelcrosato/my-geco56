@@ -120,7 +120,7 @@ export const fxPlugin: Plugin = {
     g.on('view', (rig: CameraRig) => { const cam = rig.three; cam.updateMatrixWorld(); sys.particles.view(cam); decals.view(cam); ribbons.mesh.visible = ribbons.busy; bends.mesh.visible = bends.busy })
   },
   /** All of them take their places, seen or not, while the scene is made ready: so their shaders are there before the first shot. */
-  sceneReady(g) { sys.bits.ready(); ghosts.ready(); for (const m of [bends.mesh, ...[...decals.groups.values()].map((x) => x.mesh), ribbons.mesh, sys.particles.mesh]) { m.visible = true; g.render.pipeline.late.add(m) } },
+  sceneReady(g) { sys.bits.ready(); ghosts.ready(); for (const m of [bends.mesh, ...[...decals.groups.values()].flatMap((x) => x.meshes), ribbons.mesh, sys.particles.mesh]) { m.visible = true; g.render.pipeline.late.add(m) } },
   tick() { screen.tick() },
   frame(g, dt) {
     if (opening) { opening = false; sys.warmUp() }

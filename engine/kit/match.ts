@@ -7,7 +7,7 @@ import { check, fail, guard, report } from '../core/errors'
 import { damp, yawOf, type Place } from '../core/math'
 import { RANK } from '../ui/room'
 import { Arena, type MatchArenaOptions } from './match/arena'
-import { Spirit, type OutKind } from './match/spirit'
+import { Spirit, spiritsReady, type OutKind } from './match/spirit'
 import { Marks } from './match/marks'
 import { Guests } from './match/guests'
 import { blow, shove, type BlowOptions, type ShoveOptions } from './match/blow'
@@ -77,13 +77,14 @@ export class Match {
   private got = new Map<Player, number>(); private won = new Map<string, number>(); private kos = new Map<Player, number>(); private spirits = new Map<Player, Spirit>(); private spots = new Map<Player, Place>(); private lucky = new Set<Player>(); private ended: { by?: Player } | null = null; private lateAt = -1; private shut = -1; private ins = new Set<Player>(); private two = false; private alone = 0
   constructor(readonly g: Game, readonly o: MatchOptions) {
     if (o.arena && !(o.arena instanceof Entity)) check(o.arena, 'MatchArenaOptions', 'g.match → arena'); if (o.out && !['cloud', 'ghost', 'bet'].includes(o.out)) fail(`g.match: out is "${o.out}".`, "Use 'cloud', 'ghost', 'bet' or false.")
-    this.arena = new Arena(g, o.arena || undefined); if (o.marks !== false) this.marks = new Marks(g, (p) => !this.running || this.o.still === false || this.ins.has(p)); if (o.gentle !== false) this.guests = new Guests(g, () => this.time, o.strikes); if (o.replay !== false) g.replay?.keep(4.5); footingOf(g).live = () => this.running // floors and dangers rest between rounds
+    this.arena = new Arena(g, o.arena || undefined); if (o.marks !== false) this.marks = new Marks(g, (p) => !this.running || this.o.still === false || this.ins.has(p)); if (o.gentle !== false) this.guests = new Guests(g, () => this.time, o.strikes); if (o.replay !== false) g.replay?.keep(4.5); if (this.outs) spiritsReady(g, this.outs); footingOf(g).live = () => this.running // floors and dangers rest between rounds
     g.update((dt) => this.tick(dt)); g.frame((dt: number) => { for (const s of this.spirits.values()) s.frame(dt); this.marks?.frame(dt, true); this.room(dt); this.seat(); if (this.wounds) this.health() }); g.onEnd(() => { this.told?.remove(); this.put?.remove(); this.marks?.end(); for (const s of this.spirits.values()) s.end() }); g.on('blow', (e: Entity, by?: Entity) => { const p = (e as any)?.player, q = (by as any)?.player; if (p && q) { this.arena.blame(p, q); this.struck.set(p, g.time) } }); g.on('hurt', (e: any, h?: { from?: any; amount: number }) => { const p = e?.player as Player | undefined, q = (h?.from?.player ?? h?.from?.owner?.player) as Player | undefined; if (p && h!.amount > 0 && !this.wounds) { this.wounds = true; this.board() } if (p && q && p !== q && h!.amount > 0) { this.arena.blame(p, q); this.struck.set(p, g.time) } })
     g.on('struck', (e: any, by: string) => { const p = e?.player as Player | undefined; if (p) { this.hurled.set(p, { by, t: g.time }); this.struck.set(p, g.time) } })
     this.board(); g.after(0, () => void this.play())
   }
   /** Which danger of the arena threw somebody, and when. */ private hurled = new Map<Player, { by: string; t: number }>()
   private marks?: Marks; private guests?: Guests; /** When somebody was last struck, and who went out first and last. */ private struck = new Map<Player, number>(); private first?: Player; private lost?: { p: Player; e: Entity; by?: Player; t: number; /** Struck down where they stood, not over the edge. */ here: boolean }; private put?: HTMLElement
+  private get outs() { return this.o.out ?? (this.g.players.length > 2 ? 'cloud' : false) }
   private side(p: Player) { return this.o.team?.(p) ?? 'p' + p.index }
   /** Rounds won by a player, or by their team. */ wins(p: Player) { return this.won.get(this.side(p)) ?? 0 }
   /** Points a player has in this round. */ points(p: Player) { return this.got.get(p) ?? 0 }
@@ -143,7 +144,7 @@ export class Match {
   private gone(p: Player) {
     const { g, o } = this, by = this.arena.culprit(p), at = p.entity?.pos; this.first ??= p; if (p.entity) this.lost = { p, e: p.entity, by, t: Math.max(this.struck.get(p) ?? -9, this.arena.since(p) ?? -9), here: p.entity.pos.y > this.arena.at.y - 0.6 }; if (by) this.kos.set(by, this.knocks(by) + 1); g.emit('out', p, by); this.board()
     this.news(p, by); g.sfx?.('powerdown', { volume: 0.6 }); g.shake?.(0.3); if (p.local && !p.bot) p.input.rumble(0.9, 0.35)
-    const kind = o.out ?? (g.players.length > 2 ? 'cloud' : false); if (kind && this.left.length > 1) { const A = this.arena, from = A.at.clone().setY(A.at.y + 2); if (at) { from.x += Math.max(-A.r, Math.min(A.r, at.x - A.at.x)) * 0.9; from.z += Math.max(-A.r, Math.min(A.r, at.z - A.at.z)) * 0.9 } this.spirits.set(p, new Spirit(this, p, kind, from, A)) }
+    const kind = this.outs; if (kind && this.left.length > 1) { const A = this.arena, from = A.at.clone().setY(A.at.y + 2); if (at) { from.x += Math.max(-A.r, Math.min(A.r, at.x - A.at.x)) * 0.9; from.z += Math.max(-A.r, Math.min(A.r, at.z - A.at.z)) * 0.9 } this.spirits.set(p, new Spirit(this, p, kind, from, A)) }
   }
   /** One line below the fight: who sent whom home. */
   private news(p: Player, by?: Player) {
