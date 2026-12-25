@@ -119,6 +119,15 @@ test('what leaves its batch goes on with the shader of the batch, so that it is 
   const s = await play(`g.sky(); for (let i = 0; i < 4; i++) { g.prop('barrel', { pos: [i - 2, 0], tag: 'barrel' }); g.box({ pos: [i - 2, 2.5, 0], size: 0.6, mat: 'gold', tag: 'box' }) } g.camera.look([0, 2, -6], [0, 1.2, 0])`); await s.run(1.5)
   const [was, now] = await s.eval(async (g) => { const was = g.render.info; g.find('barrel').tint('#ff0000', 0.8); g.find('box').object.rotation.y = 0.5; await __geco.run(0.1); return [was, g.render.info] }); assert.equal(now.shaders, was.shaders); assert.deepEqual(now.late, []); assert.ok(now.calls > was.calls); assert.deepEqual(await s.errors(true), []); await s.close()
 })
+test('a material that is changed in play has its new shader ready for whoever rests in it; who is in sight goes on as before until it is there', async () => {
+  const s = await play(`g.sky({ time: 'noon' }); g.camera.look([0, 2, -6], [0, 1, 0], 50); g.state.all = ['one', 'two', 'awake'].map((name, i) => { const m = Object.assign(new THREE.MeshStandardMaterial({ color: '#cc4433' }), { name }), b = Object.assign(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), m), { visible: i > 1, rests: true }); b.position.set(i * 1.5 - 1.5, 1, 0); g.scene.add(b); return b })
+    g.state.change = (i: number) => hook(g.state.all[i].material, { name: 'dim', surface: 's.albedo *= 0.' + (5 + i) + ';' })`, { imports: 'hook' }), late = () => s.eval((g) => g.render.info.late)
+  await s.run(1.5); for (const [i, patient] of [true, false].entries()) { // as tools draw, and as players see it
+    await s.eval((g, [i, patient]) => { g.render.gpu.patient = patient; g.state.change(i) }, [i, patient]); await s.run(0.1); await s.eval((g, i) => { g.state.all[i].visible = true }, i); await s.run(0.1); assert.deepEqual(await late(), [])
+  }
+  const [was, now] = await s.eval(async (g) => { const d = g.render.gpu.device, real = d.createRenderPipelineAsync.bind(d), was = g.render.info.calls; d.createRenderPipelineAsync = async (x) => { await new Promise((r) => setTimeout(r, 400)); return real(x) }; g.state.change(2); await __geco.run(0.05); return [was, g.render.info.calls] })
+  assert.ok(was > 3 && now === was, `${was} draw calls, ${now} while the card is busy with the new shader`); assert.match((await late()).join(), /^awake(, one sample)?$/, 'and yet it is told'); assert.deepEqual(await s.errors(true), []); await s.close()
+})
 for (const webgl of [false, true]) test(`a batch that gets another shape in play shows it, and goes on with the shader it has (${webgl ? 'WebGL2' : 'WebGPU'})`, async () => {
   const s = await play(`${STILL}; const b = new THREE.BatchedMesh(2, 100, 200, new THREE.MeshBasicMaterial({ vertexColors: true, side: 2, fog: false })), square = (c: number[]) => { const q = new THREE.PlaneGeometry(1, 1); q.setAttribute('color', new THREE.Float32BufferAttribute([...c, ...c, ...c, ...c], 3)); return q }
     g.state.put = (c: number[], x: number) => { b.setMatrixAt(b.addInstance(b.addGeometry(square(c))), new THREE.Matrix4().setPosition(x, 1, 0)) }; g.state.put([1, 0, 0], 2.05); g.scene.add(b)`, { ...SMALL, tool: { webgl } })
