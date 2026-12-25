@@ -30,7 +30,7 @@ export class Lights {
     seen.sort((a, b) => a[0] - b[0]); seen.length = Math.min(seen.length, most); this.n = seen.length; if (this.list.length < this.n * EACH) this.list = new Float32Array(this.n * EACH * 2); const L = this.list
     seen.forEach(([, s], i) => {
       const a = i * EACH, b = s.box; L[a] = s.at.x; L[a + 1] = s.at.y; L[a + 2] = s.at.z; L[a + 3] = s.range; L[a + 4] = s.color.r * s.power; L[a + 5] = s.color.g * s.power; L[a + 6] = s.color.b * s.power; L[a + 7] = s.decay
-      if (s.dir) { L[a + 8] = -s.dir.x; L[a + 9] = -s.dir.y; L[a + 10] = -s.dir.z; L[a + 11] = Math.cos(s.outer ?? 0.5); L[a + 15] = Math.cos(Math.min(s.inner ?? 0, (s.outer ?? 0.5) - 1e-3)) }
+      if (s.dir) { L[a + 8] = -s.dir.x; L[a + 9] = -s.dir.y; L[a + 10] = -s.dir.z; L[a + 11] = Math.cos(s.outer ?? 0.5); L[a + 15] = s.torch ? 1 / (s.outer ?? 0.5) : Math.cos(Math.min(s.inner ?? 0, (s.outer ?? 0.5) - 1e-3)) }
       L[a + 12] = b ? b.min.x : -1e9; L[a + 13] = b ? b.min.y : -1e9; L[a + 14] = b ? b.min.z : -1e9; L[a + 16] = b ? b.max.x : 1e9; L[a + 17] = b ? b.max.y : 1e9; L[a + 18] = b ? b.max.z : 1e9; L[a + 19] = s.dir ? s.torch ? 2 : 1 : 0; L[a + 20] = s.shade ?? -1
     })
     const many = this.n > FEW, A = Z / Math.log2(FAR / NEAR); E.lamps.value.set(this.n, many ? 1 : 0, 0, 0); E.lampCells.value.set(X / w, Y / h, A, -A * Math.log2(NEAR)); if (!many) return
