@@ -5,7 +5,7 @@ import type { Game } from '../../game'
 import { check, fail, warn } from '../../core/errors'
 import { clamp, lerp, toVec, yawOf, type Place } from '../../core/math'
 import { GROUPS } from '../../physics/physics'
-import { climb, project, spot, type TrackNear, type TrackSpot } from '../../world/track'
+import { climb, project, spot, type Track, type TrackNear, type TrackSpot } from '../../world/track'
 import { Furniture } from '../../world/track/furniture'
 import { blur, curve, even, type Line, type XYZ } from '../../world/track/line'
 import { STYLES } from '../../world/track/style'
@@ -34,7 +34,10 @@ const STEP = 2, LOOK = 2.5, FAR = 30, NO_TURN = { x: 0, y: 0, z: 0, w: 1 }
 /** Height of the water at a place, if there is any. */
 const sea = (g: Game) => (x: number, z: number): number => g.water?.height?.(x, z) ?? -Infinity
 
-export class Course {
+/** What a race, its drivers and its cameras ask of the way it follows: a track answers all of it, and so does a course. */
+export type Way = Pick<Track, 'line' | 'best' | 'bend' | 'length' | 'closed' | 'at' | 'along' | 'widthAt' | 'nearest' | 'grid' | 'outline' | 'title' | 'limit' | 'floor' | 'level' | 'footing' | 'behind' | 'signal' | 'covered' | 'tunnels' | 'crowds' | 'boxes' | 'dodges' | 'pads' | 'ramps' | 'zones' | 'gaps' | 'cuts' | 'cutAt' | 'width' | 'style' | 'styleName' | 'furniture'> & { /** How far apart the lanes of drivers lie, compared with a road. */ readonly lanes?: number }
+
+export class Course implements Way {
   /** The gates, in the order in which they are passed. */ readonly gates: Gate[]
   /** Samples of the way, two metres apart: place, direction, bend, and how much room there is to both sides. */ line!: Line
   /** How hard the way bends at each sample. It is the quickest one already, so best is 0. */ bend!: Float64Array; best!: Float64Array
@@ -42,13 +45,13 @@ export class Course {
   // What a track may have and a course has not.
   readonly pads: any[] = []; readonly ramps: any[] = []; readonly cuts: any[] = []; readonly gaps: any[] = []; readonly zones: any[] = []; readonly dodges: any[] = []; readonly boxes: any[] = []; readonly tunnels: any[] = []; readonly crowds: Vector3[] = []
   /** Metres beside the way at which somebody is brought back. */ readonly limit = 130; floor = -60
-  readonly root = new Object3D(); readonly styleName: string; private items?: Furniture; private size: number; private stiff: number; private via: XYZ[][]; private sure = false
+  readonly root = new Object3D(); readonly styleName: 'beach' | 'space' | 'snow' | 'dirt'; private items?: Furniture; private size = 1.2; private long = 2; private stiff = 16; private via: XYZ[][]; private sure = false
   /** What it is called unless the race says something else. */ title = 'Open Water'
 
-  constructor(readonly g: Game, list: (Place | GateOptions)[], o: { width?: number; closed?: boolean; /** Metres from the middle of a craft to its side, and its top speed. */ size?: number; speed?: number }) {
+  constructor(readonly g: Game, list: (Place | GateOptions)[], o: { width?: number; closed?: boolean }) {
     if (!Array.isArray(list) || list.length < 2) fail(`g.race → gates: ${Array.isArray(list) ? list.length : 'no'} gates are not enough.`, 'Give at least two places in the order in which they are passed, the first is the start line: gates: [[0, 40], [60, 80], [20, 120]].')
     const closed = this.closed = o.closed !== false, width = this.width = o.width ?? 14, all = list.map((x, i): GateOptions => { const own = !Array.isArray(x) && typeof (x as any)?.at === 'object', q = own ? check(x as GateOptions, 'GateOptions', `g.race → gates[${i}]`) : { at: x as Place }; if (!((q.width ?? width) >= 2)) fail(`g.race → gates[${i}]: width is ${q.width ?? width}.`, 'Metres from post to post, such as 14.'); return q })
-    if (closed && list.length < 3) fail('g.race → gates: a ring needs at least three gates.', 'Add one, or say closed: false for a way from the first gate to the last.'); this.size = o.size ?? 1.2; this.stiff = clamp((o.speed ?? 20) * 0.8, 9, 45)
+    if (closed && list.length < 3) fail('g.race → gates: a ring needs at least three gates.', 'Add one, or say closed: false for a way from the first gate to the last.')
     // Over water, over ground, or through the air: where most of its gates are.
     const water = sea(g), land = (x: number, z: number) => g.terrainHeight?.(x, z) ?? g.groundAt(x, z), pos = all.map((q, i) => { const flat = Array.isArray(q.at) && q.at.length === 2, p = toVec(q.at, new Vector3(), land, `g.race → gates[${i}]`), w = water(p.x, p.z); if (flat && w > p.y) p.y = w; return { p, wet: w > land(p.x, p.z) + 0.3 && p.y < w + 3, high: !flat && p.y > Math.max(land(p.x, p.z), w) + 3 } })
     const most = (k: 'wet' | 'high') => pos.filter((q) => q[k]).length > pos.length / 2; this.ground = most('high') ? 'air' : most('wet') ? 'water' : 'ground'; const n = pos.length
@@ -61,9 +64,11 @@ export class Course {
     this.styleName = this.ground === 'water' ? 'beach' : this.ground === 'air' ? 'space' : g.surfaceAt?.(pos[0].p.x, pos[0].p.z) === 'snow' ? 'snow' : 'dirt'; this.title = this.ground === 'water' ? 'Open Water' : this.ground === 'air' ? 'Open Sky' : this.styleName === 'snow' ? 'White Run' : 'Open Country'
     this.via = this.gates.map(() => []); this.lay(); this.floor = Math.min(...this.gates.map((q) => q.pos.y)) - 60; this.root.name = 'course'; g.scene.add(this.root)
   }
+  /** Bends the way to those who go it: half their width and length, their top speed, and how fast they turn. */
+  fit(size: number, long: number, speed: number, turn: number) { this.size = size; this.long = long; this.stiff = clamp(speed / turn, 6, 50); this.lay() }
   /** What stands or lies there for a race, in the style of the place. */
   get furniture() { if (!this.items) { this.items = new Furniture(this.g, this.style); this.root.add(this.items.root) } return this.items }
-  get style() { return STYLES[this.styleName as 'beach'] } get length() { return this.line.length }
+  get style() { return STYLES[this.styleName] } get length() { return this.line.length }
 
   // ---- the line ----
   /** A springy rod through all gates and round what the survey has found: straight where the field lines up, elsewhere bent as little as it can be. A good rider goes along it. */
@@ -125,10 +130,11 @@ export class Course {
   // ---- gates ----
   /** The gate with this number, counted on round the ring. */
   gate(i: number): Gate { const n = this.gates.length; return this.gates[(i % n + n) % n] }
-  /** Did somebody who went from a to b in one step go through a gate? 1 between its posts, -1 past it, 0 neither. */
-  passed(q: Gate, a: Vector3, b: Vector3): number {
-    const { pos: p, dir: d, right: r } = q, before = (a.x - p.x) * d.x + (a.z - p.z) * d.z, after = (b.x - p.x) * d.x + (b.z - p.z) * d.z; if (before >= 0 || after < 0) return 0
-    const k = before / (before - after), x = lerp(a.x, b.x, k) - p.x, z = lerp(a.z, b.z, k) - p.z, side = Math.abs(x * r.x + z * r.z), up = Math.abs(lerp(a.y, b.y, k) - p.y); if (this.ground === 'air' ? Math.hypot(side, up) <= q.width / 2 : side <= q.width / 2 && up < 14) return 1
+  /** When in that step it was, 0..1. */ part = 0
+  /** Did somebody who went from a to b in one step go through a gate? 1 between its posts, -1 past it, 0 neither. both: from the other side as well. */
+  passed(q: Gate, a: Vector3, b: Vector3, both = false): number {
+    const { pos: p, dir: d, right: r } = q, before = (a.x - p.x) * d.x + (a.z - p.z) * d.z, after = (b.x - p.x) * d.x + (b.z - p.z) * d.z; if (!(before < 0 && after >= 0 || both && before >= 0 && after < 0)) return 0
+    const k = this.part = before / (before - after), x = lerp(a.x, b.x, k) - p.x, z = lerp(a.z, b.z, k) - p.z, side = Math.abs(x * r.x + z * r.z), up = Math.abs(lerp(a.y, b.y, k) - p.y); if (this.ground === 'air' ? Math.hypot(side, up) <= q.width / 2 : side <= q.width / 2 && up < 14) return 1; if (before >= 0) return 0
     return side < Math.max(45, q.width * 2.5) ? -1 : 0
   }
 
@@ -142,13 +148,14 @@ export class Course {
   /** Where a place is along the way. Pass the last result's i as the hint, and with from and to only that stretch counts: from gate to gate, whatever else runs past. */
   nearest(p: { x: number; y: number; z: number }, hint = -1, out: TrackNear = { t: 0, side: 0, dist: 0, i: 0, cut: -1 }, from = 0, to = 1): TrackNear {
     const L = this.line, all = to - from >= 0.999; let i = hint >= 0 && all ? climb(L, p, hint) : -1
-    if (i < 0 || (L.x[i] - p.x) ** 2 + (L.z[i] - p.z) ** 2 > 900) { let b = Infinity; const a = all ? 0 : Math.floor(from * L.n), e = all ? L.n - 1 : Math.ceil(to * L.n); for (let q = a; q <= e; q++) { const k = this.closed ? q % L.n : Math.min(q, L.n - 1), d = (L.x[k] - p.x) ** 2 + (L.z[k] - p.z) ** 2 + (L.y[k] - p.y) ** 2 * (this.ground === 'air' ? 1 : 0); if (d < b) { b = d; i = k } } }
+    if (i < 0 || (L.x[i] - p.x) ** 2 + (L.z[i] - p.z) ** 2 > 900) { let b = Infinity; const a = all ? 0 : Math.floor(from * L.n), e = all ? L.n - 1 : Math.ceil(to * L.n); for (let q = a; q <= e; q++) { const k = this.closed ? (q % L.n + L.n) % L.n : clamp(q, 0, L.n - 1), d = (L.x[k] - p.x) ** 2 + (L.z[k] - p.z) ** 2 + (L.y[k] - p.y) ** 2 * (this.ground === 'air' ? 1 : 0); if (d < b) { b = d; i = k } } }
     project(L, p, i, out); if (out.t >= 1) out.t = this.closed ? 0 : 1; out.cut = -1; out.dist = Math.max(0, Math.abs(out.side) - L.half[out.i]); return out
   }
-  level() { return -1e9 } surfaceAt() { return 'road' } zoneAt() { return undefined } gapAt() { return undefined } behind() { return false } covered() { return false } footing(t: number) { return t } signal() {} dress() {} tick() {}
+  /** Between two gates there is room for many lanes side by side. */ readonly lanes = 2.4; /** Shows the lamps of the countdown. */ lights?: (n: number, color?: string) => void; signal(n: number, color?: string) { this.lights?.(n, color) }
+  level() { return -1e9 } behind() { return false } covered() { return false } footing(t: number) { return t } cutAt(): TrackSpot { return this.at(0) }
   /** Starting place number i, from 0 at the front: two by two behind the first gate. */
   grid(i: number): { pos: Vector3; yaw: number; t: number } {
-    const q = this.gates[0], room = Math.max(5, this.size * 4.2), back = 6 + this.size + Math.floor(i / 2) * room + (i % 2) * room / 2, side = (i % 2 ? 1 : -1) * Math.min(q.width * 0.24, this.size * 3 + 1.5), pos = q.pos.clone().addScaledVector(q.dir, -back).addScaledVector(q.right, side)
+    const q = this.gates[0], room = Math.max(3, this.long * 2.6 + 1), back = 3 + this.long * 1.6 + Math.floor(i / 2) * room + (i % 2) * room / 2, side = (i % 2 ? 1 : -1) * Math.min(q.width / 2 - this.size - 0.4, this.size * 2 + 1.2), pos = q.pos.clone().addScaledVector(q.dir, -back).addScaledVector(q.right, side)
     if (this.ground === 'ground') pos.y = this.g.groundAt(pos.x, pos.z); return { pos, yaw: q.yaw, t: this.closed ? 1 - back / this.length : Math.max(0, q.t - back / this.length) }
   }
   /** The way round as [x, z] pairs, for maps. */

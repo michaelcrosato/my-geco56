@@ -53,7 +53,7 @@ export class Show {
   /** The finish once more, slowly, from beside the line, and then the lap of honour. */
   private async again(r: Racer) {
     const { race } = this, g = race.g as any, since = g.time; if (race.people !== 1 || !r.player || !g.replay?.keeps && !g.replay?.keep || g.demo) return; await g.wait(1.7); if (race.state !== 'run') return
-    const near = race.racers.filter((x) => x !== r).sort((a, b) => Math.abs(race.gap(r, a)) - Math.abs(race.gap(r, b)))[0], me = race.huds.find((h) => h.r === r); me?.quiet(true); this.again_ = true; try { await g.replay({ of: near && Math.abs(race.gap(r, near)) < 25 ? [r.vehicle, near.vehicle] : r.vehicle, seconds: 3.1, at: g.time - since, slow: 0.35, camera: this.line() }) } finally { this.again_ = false; me?.quiet(false); r.player?.camera.cut() }
+    const near = race.racers.filter((x) => x !== r).sort((a, b) => Math.abs(race.gap(r, a)) - Math.abs(race.gap(r, b)))[0], me = race.huds.find((h) => h.r === r); me?.quiet(true); this.again_ = true; try { await g.replay({ of: near && Math.abs(race.gap(r, near)) < 25 ? [r.who, near.who] : r.who, seconds: 3.1, at: g.time - since, slow: 0.35, camera: this.line() }) } finally { this.again_ = false; me?.quiet(false); r.player?.camera.cut() }
   }
   private again_ = false; /** @internal the finish is being shown once more: the table waits */ get showing() { return this.again_ }
   private rigs(): CameraRig[] { return this.race.g.render.rigs }

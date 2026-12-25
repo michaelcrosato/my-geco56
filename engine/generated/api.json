@@ -57,6 +57,11 @@
      "doc": "Seconds since it left the ground, as me.under() finds it. The camera goes by it."
     },
     {
+     "name": "automatic",
+     "sig": "automatic: boolean",
+     "doc": "Does it hold the gas by itself?"
+    },
+    {
      "name": "boost",
      "sig": "boost(seconds?: number, power?: number): this",
      "doc": "A burst of speed, through me.top: seconds long, power is the extra speed (0.3 is 30 % more)."
@@ -70,6 +75,11 @@
      "name": "can",
      "sig": "can(move: string): boolean",
      "doc": "Can it do this move?"
+    },
+    {
+     "name": "charge",
+     "sig": "charge: 0",
+     "doc": ""
     },
     {
      "name": "control",
@@ -132,6 +142,11 @@
      "doc": ""
     },
     {
+     "name": "look",
+     "sig": "look: { color?: string }",
+     "doc": ""
+    },
+    {
      "name": "lookBack",
      "sig": "lookBack: boolean",
      "doc": "The camera looks backwards while this is true."
@@ -145,6 +160,11 @@
      "name": "n",
      "sig": "n: Record<string, number>",
      "doc": "Its own numbers. Recordings, ghosts and replays keep them."
+    },
+    {
+     "name": "near",
+     "sig": "near: TrackNear",
+     "doc": "Where it is on the way of a race."
     },
     {
      "name": "nitro",
@@ -192,6 +212,11 @@
      "doc": "Lean to the right, in radians."
     },
     {
+     "name": "settle",
+     "sig": "settle(dt: number, gravity?: number): Under",
+     "doc": "Keeps it on the ground or the water, for crafts that lie on them: height, pitch and roll follow what is below, over a crest it takes off, and gravity brings it back ('land' tells how hard). Gives the same as me.under(). Your step then only turns it and writes me.vel.x and me.vel.z. gravity: metres per second squared, default 20."
+    },
+    {
      "name": "speed",
      "sig": "speed: number",
      "doc": "Metres per second straight ahead, below 0 backwards."
@@ -217,13 +242,23 @@
      "doc": "Set false to stop the player's buttons from reaching it."
     },
     {
+     "name": "surface",
+     "sig": "surface: string",
+     "doc": "What it goes over: 'water', 'snow', 'grass', 'road' …, as me.settle() or me.under() found it last."
+    },
+    {
+     "name": "through",
+     "sig": "through: number",
+     "doc": ""
+    },
+    {
      "name": "top",
      "sig": "top: number",
      "doc": "The top speed it should have just now: tune.speed with what a boost, a race or cold makes of it. Read it in your step in place of a number of your own."
     },
     {
      "name": "tune",
-     "sig": "tune: { speed: number; turn: number; accel: number; brake: number; circle: number; drift: number; nitro: number }",
+     "sig": "tune: { speed: number; turn: number; accel: number; brake: number; circle: number; drift: number; nitro: number; boost: number; charge: number }",
      "doc": "What the camera, sounds and computer drivers go by: its top speed, and how fast it turns."
     },
     {
@@ -2181,7 +2216,7 @@
     {
      "name": "drive",
      "sig": "drive(o?: DrivingOptions): Promise<RaceReport>",
-     "doc": "Drives a vehicle along its track, in a race or without one, as well as somebody of that skill: bot.drive({ skill: 0.4 }). To the finish, for some seconds, or until something is true. Gives how the race went: the place, near (the share of it with somebody within 30 m), swaps, hits and more."
+     "doc": "Goes a race to its end, whatever one races with, or drives a vehicle along its track without a race, as well as somebody of that skill: bot.drive({ skill: 0.4 }). To the finish, for some seconds, or until something is true. Gives how the race went: the place, near (the share of it with somebody within 30 m), swaps, hits and more."
     },
     {
      "name": "explore",
@@ -3737,6 +3772,222 @@
     }
    ]
   },
+  "Course": {
+   "file": "engine/kit/race/course.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "along",
+     "sig": "along(metres: number, side?: number): TrackSpot",
+     "doc": "The same, by metres along."
+    },
+    {
+     "name": "at",
+     "sig": "at(t: number, side?: number): TrackSpot",
+     "doc": "The place at t (0 at the first gate, 1 once around), some metres to the right."
+    },
+    {
+     "name": "behind",
+     "sig": "behind(): boolean",
+     "doc": "Is somebody on the wrong side of a barrier, where no way leads back?"
+    },
+    {
+     "name": "bend",
+     "sig": "bend: Float64Array",
+     "doc": "How hard the way bends at each sample. It is the quickest one already, so best is 0."
+    },
+    {
+     "name": "best",
+     "sig": "best: Float64Array",
+     "doc": "How far right of the middle the fastest way round lies, at each sample, and how hard that line bends (right above 0)."
+    },
+    {
+     "name": "boxes",
+     "sig": "boxes: any[]",
+     "doc": "Rows of item boxes: the place of each box."
+    },
+    {
+     "name": "closed",
+     "sig": "closed: boolean",
+     "doc": ""
+    },
+    {
+     "name": "covered",
+     "sig": "covered(): boolean",
+     "doc": "Is this sample inside a tunnel?"
+    },
+    {
+     "name": "crowds",
+     "sig": "crowds: Vector3[]",
+     "doc": "Where people stand and watch."
+    },
+    {
+     "name": "cutAt",
+     "sig": "cutAt(): TrackSpot",
+     "doc": "A place on a shortcut: its number, how far through it (0..1), metres right of its middle."
+    },
+    {
+     "name": "cuts",
+     "sig": "cuts: any[]",
+     "doc": "Shortcuts, and whether each is open."
+    },
+    {
+     "name": "dodges",
+     "sig": "dodges: any[]",
+     "doc": "Things to steer round, which g.race puts there."
+    },
+    {
+     "name": "fit",
+     "sig": "fit(size: number, long: number, speed: number, turn: number)",
+     "doc": "Bends the way to those who go it: half their width and length, their top speed, and how fast they turn."
+    },
+    {
+     "name": "floor",
+     "sig": "floor: number",
+     "doc": "Anything below this height has fallen off."
+    },
+    {
+     "name": "footing",
+     "sig": "footing(t: number): number",
+     "doc": "The same place along the track, or, where the road is missing, the first one behind the gap."
+    },
+    {
+     "name": "furniture",
+     "sig": "furniture: Furniture",
+     "doc": "What stands or lies there for a race, in the style of the place."
+    },
+    {
+     "name": "gaps",
+     "sig": "gaps: any[]",
+     "doc": ""
+    },
+    {
+     "name": "gate",
+     "sig": "gate(i: number): Gate",
+     "doc": "The gate with this number, counted on round the ring."
+    },
+    {
+     "name": "gates",
+     "sig": "gates: Gate[]",
+     "doc": "The gates, in the order in which they are passed."
+    },
+    {
+     "name": "grid",
+     "sig": "grid(i: number): { pos: Vector3; yaw: number; t: number }",
+     "doc": "Starting place number i, from 0 at the front: two by two behind the first gate."
+    },
+    {
+     "name": "ground",
+     "sig": "ground: Ground",
+     "doc": ""
+    },
+    {
+     "name": "lanes",
+     "sig": "lanes: 2.4",
+     "doc": "Between two gates there is room for many lanes side by side."
+    },
+    {
+     "name": "length",
+     "sig": "length: number",
+     "doc": "Metres around."
+    },
+    {
+     "name": "level",
+     "sig": "level(): number",
+     "doc": "Height of the road where something is."
+    },
+    {
+     "name": "lights",
+     "sig": "lights: (n: number, color?: string) => void",
+     "doc": "Shows the lamps of the countdown."
+    },
+    {
+     "name": "limit",
+     "sig": "limit: 130",
+     "doc": "Metres beside the way at which somebody is brought back."
+    },
+    {
+     "name": "line",
+     "sig": "line: Line",
+     "doc": "Samples of the way, two metres apart: place, direction, bend, and how much room there is to both sides."
+    },
+    {
+     "name": "nearest",
+     "sig": "nearest(p: { x: number; y: number; z: number }, hint?: number, out?: TrackNear, from?: number, to?: number): TrackNear",
+     "doc": "Where a place is along the way. Pass the last result's i as the hint, and with from and to only that stretch counts: from gate to gate, whatever else runs past."
+    },
+    {
+     "name": "outline",
+     "sig": "outline: [number, number][]",
+     "doc": "The way round as [x, z] pairs, for maps."
+    },
+    {
+     "name": "pads",
+     "sig": "pads: any[]",
+     "doc": "Boost pads and ramps, for your own rules: place along (metres), side, half width, half length."
+    },
+    {
+     "name": "part",
+     "sig": "part: number",
+     "doc": "When in that step it was, 0..1."
+    },
+    {
+     "name": "passed",
+     "sig": "passed(q: Gate, a: Vector3, b: Vector3, both?: boolean): number",
+     "doc": "Did somebody who went from a to b in one step go through a gate? 1 between its posts, -1 past it, 0 neither. both: from the other side as well."
+    },
+    {
+     "name": "ramps",
+     "sig": "ramps: any[]",
+     "doc": ""
+    },
+    {
+     "name": "root",
+     "sig": "root: Object3D<Object3DEventMap>",
+     "doc": ""
+    },
+    {
+     "name": "signal",
+     "sig": "signal(n: number, color?: string)",
+     "doc": "Lights over the start line: how many are lit, in a colour."
+    },
+    {
+     "name": "styleName",
+     "sig": "styleName: 'beach' | 'space' | 'snow' | 'dirt'",
+     "doc": ""
+    },
+    {
+     "name": "survey",
+     "sig": "survey()",
+     "doc": "Looks once at what the game has put there: where the line runs into something it is led round, and everywhere it is noted how much room there is beside it. Before the first step of a race, when everything stands."
+    },
+    {
+     "name": "title",
+     "sig": "title: string",
+     "doc": "What it is called unless the race says something else."
+    },
+    {
+     "name": "tunnels",
+     "sig": "tunnels: any[]",
+     "doc": "Covered stretches, in metres along."
+    },
+    {
+     "name": "width",
+     "sig": "width: number",
+     "doc": ""
+    },
+    {
+     "name": "widthAt",
+     "sig": "widthAt(t: number): number",
+     "doc": "Metres one may go to both sides there, together."
+    },
+    {
+     "name": "zones",
+     "sig": "zones: any[]",
+     "doc": "Patches of another surface, and places where the road is missing: metres along, and how long."
+    }
+   ]
+  },
   "Creature": {
    "file": "engine/char/creature.ts",
    "doc": "A living thing. Everything an entity can do, and it walks, jumps, plays moves, looks at things and shows how it feels.",
@@ -5047,6 +5298,47 @@
     }
    ]
   },
+  "Entrant": {
+   "file": "engine/kit/race/race.ts",
+   "doc": "Somebody who wants to take part: what craft is told.",
+   "members": [
+    {
+     "name": "color",
+     "sig": "color: string",
+     "doc": "Their colour, #rrggbb."
+    },
+    {
+     "name": "index",
+     "sig": "index: number",
+     "doc": "From 0, the first in the row."
+    },
+    {
+     "name": "kind",
+     "sig": "kind: Figure",
+     "doc": "Who they are, for a rider or a runner: what the racer's driver says, else a kind of creature."
+    },
+    {
+     "name": "name",
+     "sig": "name: string",
+     "doc": ""
+    },
+    {
+     "name": "player",
+     "sig": "player: Player",
+     "doc": "The person who steers it. Nobody for computer drivers."
+    },
+    {
+     "name": "pos",
+     "sig": "pos: [number, number, number]",
+     "doc": "Where they start, and which way they look."
+    },
+    {
+     "name": "yaw",
+     "sig": "yaw: number",
+     "doc": ""
+    }
+   ]
+  },
   "Explored": {
    "file": "engine/play/bot.ts",
    "doc": "How it went for a bot that explored.",
@@ -6004,9 +6296,9 @@
     },
     {
      "name": "ghost",
-     "sig": "ghost(e: Entity, o?: GhostOptions)  or  ghost(run: Recording | string, o?: ShadeOptions): Shade",
-     "doc": "Leaves pale copies of a thing behind it, for dashes and blinks: g.ghost(hero, { color: 'cyan', count: 5 }). Shows a recording as a see-through figure that goes the same way again and touches nothing: g.ghost(g.save.best, { like: sled, time: () => race.time }).",
-     "file": "engine/fx/fx.ts"
+     "sig": "ghost(run: Recording | string, o?: ShadeOptions): Shade  or  ghost(e: Entity, o?: GhostOptions)",
+     "doc": "Shows a recording as a see-through figure that goes the same way again and touches nothing: g.ghost(g.save.best, { like: sled, time: () => race.time }). Leaves pale copies of a thing behind it, for dashes and blinks: g.ghost(hero, { color: 'cyan', count: 5 }).",
+     "file": "engine/kit/record.ts"
     },
     {
      "name": "glyph",
@@ -6377,7 +6669,7 @@
     {
      "name": "race",
      "sig": "race: RaceCall",
-     "doc": "Starts a race: g.race({ track }) puts eight karts on the grid, counts down and runs it to the results. People take the last places of the grid. g.race.now is the one that is on.",
+     "doc": "Starts a race: g.race({ track }) puts eight karts on the grid, counts down and runs it to the results. People take the last places of the grid. g.race({ gates: [[0, 40], [60, 80], [20, 120]] }) is one without a road, over water, snow or grass or through the air. g.race.now is the one that is on.",
      "file": "engine/kit/racing.ts"
     },
     {
@@ -6835,6 +7127,47 @@
      "sig": "zone(o: ZoneOptions): Entity",
      "doc": "A place that notices who comes and goes.",
      "file": "engine/kit/combat.ts"
+    }
+   ]
+  },
+  "Gate": {
+   "file": "engine/kit/race/course.ts",
+   "doc": "One gate of a course.",
+   "members": [
+    {
+     "name": "dir",
+     "sig": "dir: Vector3",
+     "doc": ""
+    },
+    {
+     "name": "i",
+     "sig": "i: number",
+     "doc": "Its number, from 0 at the start line."
+    },
+    {
+     "name": "pos",
+     "sig": "pos: Vector3",
+     "doc": "Its middle."
+    },
+    {
+     "name": "right",
+     "sig": "right: Vector3",
+     "doc": ""
+    },
+    {
+     "name": "t",
+     "sig": "t: number",
+     "doc": "Where along the way round it lies, 0..1."
+    },
+    {
+     "name": "width",
+     "sig": "width: number",
+     "doc": ""
+    },
+    {
+     "name": "yaw",
+     "sig": "yaw: number",
+     "doc": "Which way it is gone through."
     }
    ]
   },
@@ -11083,7 +11416,12 @@
     {
      "name": "bring",
      "sig": "bring(r: Racer)",
-     "doc": "Puts a racer back on the road."
+     "doc": "Puts a racer back on the road, or at the gate they passed last."
+    },
+    {
+     "name": "course",
+     "sig": "course: Course",
+     "doc": "The course, in a race between gates."
     },
     {
      "name": "difficulty",
@@ -11168,7 +11506,7 @@
     {
      "name": "track",
      "sig": "track: Track",
-     "doc": ""
+     "doc": "The track, or the course of gates in its place: it answers the same questions."
     }
    ]
   },
@@ -11325,6 +11663,11 @@
      "doc": "Crossed the line for the last time."
     },
     {
+     "name": "gate",
+     "sig": "gate: Gate",
+     "doc": "The gate that is next, and how many were missed. A race on a track has none."
+    },
+    {
      "name": "heldFor",
      "sig": "heldFor: number",
      "doc": ""
@@ -11352,6 +11695,11 @@
     {
      "name": "left",
      "sig": "left: number",
+     "doc": ""
+    },
+    {
+     "name": "missed",
+     "sig": "missed: number",
      "doc": ""
     },
     {
@@ -11403,6 +11751,11 @@
      "name": "vehicle",
      "sig": "vehicle: Vehicle",
      "doc": ""
+    },
+    {
+     "name": "who",
+     "sig": "who: Entity",
+     "doc": "Themselves, as an entity: the vehicle, the craft, or whoever runs."
     },
     {
      "name": "wrong",
@@ -11775,6 +12128,11 @@
      "name": "playing",
      "sig": "playing: boolean",
      "doc": "True while one is shown."
+    },
+    {
+     "name": "stop",
+     "sig": "stop()",
+     "doc": "Ends what is being shown."
     }
    ]
   },
@@ -12393,6 +12751,16 @@
    "file": "engine/kit/shade.ts",
    "doc": "Goes the way of a recording: g.ghost(text, { like: sled }). now tells where it is, remove() takes it away.",
    "members": [
+    {
+     "name": "alive",
+     "sig": "alive: true",
+     "doc": ""
+    },
+    {
+     "name": "is",
+     "sig": "is(_tag: string): boolean",
+     "doc": ""
+    },
     {
      "name": "n",
      "sig": "n: Record<string, number>",
@@ -15915,6 +16283,11 @@
      "doc": "Colour of the light it gives."
     },
     {
+     "name": "line",
+     "sig": "line: Course",
+     "doc": ""
+    },
+    {
      "name": "material",
      "sig": "material: Shader",
      "doc": ""
@@ -16492,7 +16865,7 @@
      "doc": "Puts a thing there: 'crate', 'barrel', 'boulder' …"
     },
     "lay": {
-     "type": "'ice' | 'smoke' | 'water' | 'oil' | 'fire'",
+     "type": "'ice' | 'smoke' | 'oil' | 'water' | 'fire'",
      "optional": true,
      "doc": "What the ground becomes: 'fire', 'smoke', 'ice', 'oil', 'water'."
     },
@@ -16720,6 +17093,11 @@
      "type": "EngineKind",
      "optional": true,
      "doc": "Hums like this kind of motor, by its speed."
+    },
+    "tracks": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Tracks, dust, snow or a wake behind it, by what it goes over, as vehicles have them. Default true for what me.settle() keeps on the ground."
     },
     "pos": {
      "type": "Place",
@@ -24060,7 +24438,7 @@
      "doc": "Radius in metres. Default 5."
     },
     "style": {
-     "type": "'snow' | 'stone' | 'toy' | 'lava' | 'sand' | 'grass'",
+     "type": "'snow' | 'stone' | 'lava' | 'toy' | 'sand' | 'grass'",
      "optional": true,
      "doc": "'grass', 'sand', 'snow', 'stone', 'toy' or 'lava' rock. Default 'grass'."
     },
@@ -24460,7 +24838,7 @@
      "doc": "Amount of furniture and clutter: 0 none, 1 normal, 2 crammed."
     },
     "liquid": {
-     "type": "'slime' | 'water' | 'acid' | 'lava' | 'pit'",
+     "type": "'slime' | 'lava' | 'water' | 'acid' | 'pit'",
      "optional": true,
      "doc": "What fills the places marked ~: 'water', 'slime', 'acid', 'lava' or 'pit'. The style decides unless you do. Acid and lava burn."
     },
@@ -27210,6 +27588,36 @@
      "optional": true,
      "doc": "Made with g.track(). Default: a new one that suits the kind."
     },
+    "gates": {
+     "type": "(Place | GateOptions)[]",
+     "optional": true,
+     "doc": "Without a road: the places to pass, in order, the first is the start line. [x, z] rests on the ground or the water, [x, y, z] hangs in the air: gates: [[0, 40], [60, 80], { at: [120, 20], width: 9 }]."
+    },
+    "width": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres from post to post of a gate. Default 14."
+    },
+    "closed": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "true: from the last gate back to the first, for laps. false: the race ends at the last gate. Default true."
+    },
+    "penalty": {
+     "type": "number | 'back'",
+     "optional": true,
+     "doc": "What a missed gate costs: seconds, on top of those that leaving it out has saved, or 'back': it has to be passed. Default 2."
+    },
+    "posts": {
+     "type": "GateLook",
+     "optional": true,
+     "doc": "What marks the gates: 'buoys', 'poles', 'rings', or your own g.model, which then stands on both sides. false: nothing, you show them yourself. Default: what suits water, land or air."
+    },
+    "craft": {
+     "type": "(who: Entrant) => Entity",
+     "optional": true,
+     "doc": "What each of them races with, in place of a vehicle: craft: (who) => g.actor(sled, { step, rider: who.kind }), or g.creature(who.kind, { pos: who.pos }) for a race on foot."
+    },
     "laps": {
      "type": "number",
      "optional": true,
@@ -27228,7 +27636,7 @@
     "kind": {
      "type": "VehicleKind",
      "optional": true,
-     "doc": "What everybody drives. Default 'kart'."
+     "doc": "What everybody drives. Default 'kart', between gates a 'boat', a 'buggy' or a 'plane', as the place is."
     },
     "difficulty": {
      "type": "Difficulty",
@@ -27331,9 +27739,9 @@
      "doc": "A library model instead of a built one."
     },
     "vehicle": {
-     "type": "Vehicle",
+     "type": "Entity",
      "optional": true,
-     "doc": "Or a vehicle you made yourself."
+     "doc": "Or a vehicle you made yourself, or anything else that can race: a g.actor, a character, a creature."
     },
     "player": {
      "type": "boolean | Player",
@@ -27914,17 +28322,22 @@
     "seconds": {
      "type": "number",
      "optional": true,
-     "doc": "How many of the last seconds. Default 2.5."
+     "doc": "How many of the last seconds. Default 2.5, of a recording all it has."
     },
     "slow": {
      "type": "number",
      "optional": true,
-     "doc": "Speed at the moment that counts: 0.4 is less than half. Default 0.4. The rest runs up to twice as fast as that."
+     "doc": "Speed at the moment that counts: 0.4 is less than half. Default 0.4. The rest runs up to twice as fast as that. A recording runs at 1 all the time, unless you say otherwise."
     },
     "of": {
-     "type": "Entity | Entity[]",
+     "type": "string | Entity | Entity[] | Recording | (string | Recording)[]",
      "optional": true,
-     "doc": "Whom it is about: the scorer and the ball, the two who fought. The first counts most. Default: whatever moved fastest."
+     "doc": "Whom it is about: the scorer and the ball, the two who fought. The first counts most. Default: whatever moved fastest. Or what g.record wrote, one or several, or its text: that is shown as a film of the whole way, and behind the panel of g.win it goes on for ever."
+    },
+    "like": {
+     "type": "Figure | Figure[]",
+     "optional": true,
+     "doc": "Who goes the way of a recording that came as a text: an entity to copy, a kind of creature, a model. One for each of several."
     },
     "at": {
      "type": "number",
@@ -27937,19 +28350,19 @@
      "doc": "Leaves out this many of the very last seconds, when nothing more happened. Default 0."
     },
     "camera": {
-     "type": "'front' | 'low' | 'high' | Place",
+     "type": "'front' | 'low' | 'high' | Place | 'film'",
      "optional": true,
-     "doc": "Where it is seen from: 'low' beside them near the ground, 'high' from above, 'front' in their way, or a place that looks at them. Default 'low', on the side with a free view."
+     "doc": "Where it is seen from: 'low' beside them near the ground, 'high' from above, 'front' in their way, or a place that looks at them. Default 'low', on the side with a free view. Of a recording 'film': cameras that change every few seconds."
     },
     "label": {
      "type": "string | false",
      "optional": true,
-     "doc": "The small mark in the corner, or false. Default 'Replay'."
+     "doc": "The small mark in the corner, or false. Default 'Replay', for a recording false."
     },
     "skip": {
      "type": "boolean",
      "optional": true,
-     "doc": "Any button ends it, once more than half of the people who play have pressed one. Default true."
+     "doc": "Any button ends it, once more than half of the people who play have pressed one. Default true, for a recording false."
     }
    }
   },
@@ -33502,7 +33915,7 @@
    "doc": ""
   },
   "BiomeName": {
-   "is": "'alien' | 'island' | 'desert' | 'snow' | 'autumn' | 'mushroom' | 'crystal' | 'beach' | 'jungle' | 'moon' | 'swamp' | 'meadow' | 'cherry' | 'volcano' | 'graveyard' | 'forest' | 'pinewood' | 'canyon' | 'savanna' | 'tundra' | 'farmland' | 'wasteland'",
+   "is": "'alien' | 'island' | 'desert' | 'snow' | 'autumn' | 'mushroom' | 'beach' | 'jungle' | 'crystal' | 'moon' | 'swamp' | 'meadow' | 'cherry' | 'volcano' | 'graveyard' | 'forest' | 'pinewood' | 'canyon' | 'savanna' | 'tundra' | 'farmland' | 'wasteland'",
    "doc": ""
   },
   "BitName": {
@@ -33518,7 +33931,7 @@
    "doc": ""
   },
   "BoardSight": {
-   "is": "'village' | 'skull' | 'castle' | 'crypt' | 'temple' | 'mine' | 'stones' | 'volcano' | 'farm' | 'mill' | 'woodcutters' | 'camp' | 'market' | 'shrine' | 'graves' | 'harbour' | 'pumpkins' | 'pagoda' | 'fir' | 'pyramid' | 'caravan' | 'bones' | 'hut' | 'igloo'",
+   "is": "'village' | 'skull' | 'castle' | 'stones' | 'crypt' | 'temple' | 'mine' | 'volcano' | 'farm' | 'mill' | 'woodcutters' | 'camp' | 'market' | 'shrine' | 'graves' | 'harbour' | 'pumpkins' | 'pagoda' | 'fir' | 'pyramid' | 'caravan' | 'bones' | 'hut' | 'igloo'",
    "doc": ""
   },
   "BoardStyle": {
@@ -33622,7 +34035,7 @@
    "doc": ""
   },
   "EngineKind": {
-   "is": "'spaceship' | 'kart' | 'car' | 'truck' | 'bike' | 'hover' | 'tank' | 'boat' | 'heli' | 'jet' | 'sport' | 'prop' | 'electric'",
+   "is": "'kart' | 'car' | 'truck' | 'bike' | 'hover' | 'tank' | 'boat' | 'heli' | 'sport' | 'prop' | 'jet' | 'electric' | 'spaceship'",
    "doc": ""
   },
   "EntityEvent": {
@@ -33670,16 +34083,24 @@
    "doc": "A value over a particle's life: one number, evenly spaced numbers [start, …, end], or [[when 0..1, value], …]."
   },
   "FxName": {
-   "is": "'frost' | 'snow' | 'slam' | 'charge' | 'burn' | 'poison' | 'freeze' | 'alert' | 'muzzle' | 'puff' | 'shell' | 'feathers' | 'drip' | 'splash' | 'crack' | 'pool' | 'lightning' | 'smoke' | 'wind' | 'swing' | 'sleep' | 'pulse' | 'block' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'emp' | 'fire' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'embers' | 'steam' | 'exhaust' | 'boost' | 'jet' | 'dust' | 'land' | 'step' | 'skid' | 'dash' | 'debris' | 'dig' | 'hit' | 'hit_slash' | 'hit_blunt' | 'blow' | 'blow_big' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'wound_dark' | 'wound_ice' | 'wound_ash' | 'wound_dust' | 'thud' | 'goo' | 'hit_spark' | 'parry' | 'gun_smoke' | 'hit_laser' | 'spray' | 'ripple' | 'bubbles' | 'wake' | 'fountain' | 'leaves' | 'petals' | 'motes' | 'fireflies' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'shield' | 'portal' | 'teleport' | 'summon' | 'magic' | 'holy' | 'vortex' | 'dizzy' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
+   "is": "'frost' | 'snow' | 'slam' | 'charge' | 'burn' | 'poison' | 'freeze' | 'alert' | 'muzzle' | 'puff' | 'shell' | 'feathers' | 'drip' | 'splash' | 'crack' | 'pool' | 'lightning' | 'smoke' | 'wind' | 'swing' | 'pulse' | 'jet' | 'sleep' | 'block' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'emp' | 'fire' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'embers' | 'steam' | 'exhaust' | 'boost' | 'dust' | 'land' | 'step' | 'skid' | 'dash' | 'debris' | 'dig' | 'hit' | 'hit_slash' | 'hit_blunt' | 'blow' | 'blow_big' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'wound_dark' | 'wound_ice' | 'wound_ash' | 'wound_dust' | 'thud' | 'goo' | 'hit_spark' | 'parry' | 'gun_smoke' | 'hit_laser' | 'spray' | 'ripple' | 'bubbles' | 'wake' | 'fountain' | 'leaves' | 'petals' | 'motes' | 'fireflies' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'shield' | 'portal' | 'teleport' | 'summon' | 'magic' | 'holy' | 'vortex' | 'dizzy' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
    "doc": ""
   },
   "FxRange": {
    "is": "number | [number, number]",
    "doc": "One number, or [lowest, highest] for a random one in between."
   },
+  "GateLook": {
+   "is": "'buoys' | 'poles' | 'rings' | Sculpture | Object3D | false",
+   "doc": "What can mark a gate."
+  },
   "GrassKind": {
    "is": "'bell' | 'flower' | 'grass' | 'wheat' | 'reed' | 'daisy' | 'tulip' | 'lavender' | 'clover' | 'sprout'",
    "doc": ""
+  },
+  "Ground": {
+   "is": "'water' | 'ground' | 'air'",
+   "doc": "What the way leads over."
   },
   "GunKind": {
    "is": "'melee' | 'sniper' | 'flame' | 'laser' | 'pistol' | 'revolver' | 'smg' | 'rifle' | 'shotgun' | 'launcher' | 'plasma' | 'crossbow'",
@@ -33718,7 +34139,7 @@
    "doc": ""
   },
   "Landmark": {
-   "is": "'skull' | 'crypt' | 'temple' | 'stones' | 'volcano' | 'pumpkins' | 'pagoda' | 'fir' | 'pyramid' | 'caravan' | 'bones' | 'hut' | 'igloo'",
+   "is": "'skull' | 'stones' | 'crypt' | 'temple' | 'volcano' | 'pumpkins' | 'pagoda' | 'fir' | 'pyramid' | 'caravan' | 'bones' | 'hut' | 'igloo'",
    "doc": ""
   },
   "Leaves": {
@@ -33730,7 +34151,7 @@
    "doc": "What a letter in the map stands for: a function, a model's name, 'mark' to only remember the place, or a model with options."
   },
   "LevelStyle": {
-   "is": "'scifi' | 'village' | 'city' | 'dungeon' | 'office' | 'manor' | 'asylum' | 'bunker' | 'outpost' | 'plant' | 'castle' | 'crypt' | 'cave' | 'temple' | 'sewer' | 'mine' | 'house' | 'tavern' | 'station' | 'lab' | 'spaceship' | 'warehouse' | 'school' | 'hospital' | 'blocks' | 'platformer' | 'toy'",
+   "is": "'scifi' | 'village' | 'city' | 'dungeon' | 'blocks' | 'castle' | 'toy' | 'spaceship' | 'office' | 'manor' | 'asylum' | 'bunker' | 'outpost' | 'plant' | 'crypt' | 'cave' | 'temple' | 'sewer' | 'mine' | 'house' | 'tavern' | 'station' | 'lab' | 'warehouse' | 'school' | 'hospital' | 'platformer'",
    "doc": ""
   },
   "LookName": {
@@ -33814,7 +34235,7 @@
    "doc": ""
   },
   "PuddleKind": {
-   "is": "'ice' | 'water' | 'mud' | 'oil' | 'glue'",
+   "is": "'ice' | 'mud' | 'oil' | 'water' | 'glue'",
    "doc": ""
   },
   "RhythmLevel": {
@@ -33874,7 +34295,7 @@
    "doc": "Something with legs: control says who steers it."
   },
   "Surface": {
-   "is": "'snow' | 'rock' | 'ice' | 'water' | 'dirt' | 'mud' | 'leaves' | 'sand' | 'grass' | 'path' | 'gravel'",
+   "is": "'snow' | 'rock' | 'ice' | 'dirt' | 'mud' | 'water' | 'leaves' | 'sand' | 'grass' | 'path' | 'gravel'",
    "doc": ""
   },
   "ThemeName": {
@@ -33906,7 +34327,7 @@
    "doc": ""
   },
   "TrackStyle": {
-   "is": "'candy' | 'neon' | 'city' | 'desert' | 'snow' | 'ice' | 'castle' | 'toy' | 'lava' | 'asphalt' | 'dirt' | 'beach' | 'jungle' | 'space' | 'rainbow'",
+   "is": "'candy' | 'neon' | 'city' | 'desert' | 'snow' | 'ice' | 'asphalt' | 'dirt' | 'beach' | 'jungle' | 'castle' | 'lava' | 'toy' | 'space' | 'rainbow'",
    "doc": ""
   },
   "TuneValue": {
@@ -33966,7 +34387,7 @@
    "doc": ""
   },
   "ZoneKind": {
-   "is": "'ice' | 'water' | 'mud' | 'oil'",
+   "is": "'ice' | 'mud' | 'oil' | 'water'",
    "doc": ""
   }
  },

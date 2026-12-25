@@ -3,7 +3,7 @@
 // Nobody is moved: a driver who should be further ahead drives a little harder, takes chances and uses what it holds, one who is too far away lets it go.
 // On the last stretch everybody drives as well as they can.
 import { clamp, damp, lerp, Rng, smooth } from '../../core/math'
-import type { Track } from '../../world/track'
+import type { Way } from './course'
 import type { Tuning } from '../vehicle'
 import type { Race, Racer } from './race'
 
@@ -26,7 +26,7 @@ const REACH = { row: 15, rival: 0.07, rest: 0.085, unseen: 0.14, afar: 0.18, str
 const K = 0.6
 
 /** The speed a good driver holds at every sample of a track, in metres per second. */
-export function parSpeeds(track: Track, T: Tuning): Float64Array {
+export function parSpeeds(track: Way, T: Tuning): Float64Array {
   const L = track.line, n = L.n, out = new Float64Array(n), pull = 1.83 * T.speed / T.accel, next = (i: number) => track.closed ? (i + n) % n : clamp(i, 0, n - 1); for (let i = 0; i < n; i++) out[i] = Math.min(T.speed, T.turn * Math.max(0.9, T.drift) * 1.05 / Math.max(1e-4, Math.abs(track.bend[i])))
   for (let k = 2 * n; k >= 0; k--) { const i = next(k % n), j = next(i + 1); out[i] = Math.min(out[i], Math.sqrt(out[j] ** 2 + T.brake * L.step)) }
   for (let k = 0; k < 2 * n; k++) { const i = next(k % n), j = next(i - 1), v = Math.max(4, out[j]); out[i] = Math.min(out[i], Math.sqrt(v * v + 2 * pull * Math.max(0, 1 - (v / T.speed) ** 2) * L.step) + 0.05) } return out
@@ -42,19 +42,25 @@ interface Mate {
 interface Mark { who?: Racer; /** How well they drive, over half a minute, and how fast they get on just now, hits and all. */ form: number; flow: number; /** Wind at the back of whoever is far behind everybody. */ wind: number; crew: Mate[]; row: number }
 
 export class Pack {
-  readonly par: Float64Array; readonly marks: Mark[]; private rng: Rng
+  par: Float64Array; readonly marks: Mark[]; private rng: Rng; private from = 0; /** Metres a second that somebody has kept up for a moment. */ private fast = 0; private runs = new Map<Racer, number>()
   constructor(readonly race: Race) {
-    const { racers, track } = race; this.rng = new Rng(`pack/${race.g.seed}`); this.par = parSpeeds(track, racers[0].vehicle.tune); const F = FIELD[race.difficulty], people = racers.filter((r) => r.player), marks: Mark[] = this.marks = (people.length ? people : [undefined]).map((who) => ({ who, form: F.top - 0.06, flow: F.top - 0.08, wind: 0, crew: [], row: 0 }))
+    const { racers, track } = race; this.rng = new Rng(`pack/${race.g.seed}`); this.par = parSpeeds(track, racers[0].vehicle.tune); this.from = racers[0].vehicle.tune.speed; const F = FIELD[race.difficulty], people = racers.filter((r) => r.player), marks: Mark[] = this.marks = (people.length ? people : [undefined]).map((who) => ({ who, form: F.top - 0.06, flow: F.top - 0.08, wind: 0, crew: [], row: 0 }))
     const by = racers.filter((r) => !r.player).sort((a, b) => b.driver!.traits.skill - a.driver!.traits.skill || a.index - b.index); by.forEach((r, k) => { marks[k % marks.length].crew.push({ r, rival: false, rank: 0, side: 1, far: 8, next: 0, worth: 1, mood: 0, dull: 0, want: 0 }) })
     // Rivals are good drivers, but not the best: there is somebody to chase together. In a cup they are those who are nearest in points.
     const table = race.o.cup?.standings ?? [], points = (r?: Racer) => table.find((s) => s.name === r?.name)?.points ?? 0
     for (const m of marks) { const n = m.crew.length, want = !m.who ? 0 : n > 8 ? 3 : n > 4 ? 2 : n > 1 ? 1 : n, own = m.crew.filter((c) => c.r.rival), rest = [...m.crew.slice(1), ...m.crew.slice(0, 1)]; if (table.length) rest.sort((a, b) => Math.abs(points(a.r) - points(m.who)) - Math.abs(points(b.r) - points(m.who))); for (const c of [...own, ...rest]) if (m.crew.filter((x) => x.rival).length < want) c.rival = true; m.crew.filter((c) => !c.rival).forEach((c, i) => { c.rank = i; m.row = i + 1 }); m.crew.filter((c) => c.rival).forEach((c, i) => { c.side = i % 2 ? -1 : 1; c.next = this.rng.range(14, 22) + i * 6 }) }
     for (const r of racers) r.rival = marks.some((m) => m.crew.some((c) => c.r === r && c.rival))
   }
+  /** Off the road nobody can say beforehand how fast it goes: waves, snow and a game's own rules have their say. What the fastest get on by is the measure for all. */
+  private gauge(dt: number) {
+    const { race } = this, L = race.track.line, T = race.racers[0].vehicle.tune; for (const r of race.racers) { const { vel, near, pace, spinning, boosting } = r.vehicle, v = spinning > 0 || boosting > 0 ? 0 : (vel.x * L.dx[near.i] + vel.z * L.dz[near.i]) / Math.min(1, pace), was = this.runs.get(r) ?? 0; this.runs.set(r, damp(was, v, 1.2, dt)); this.fast = Math.max(this.fast, was) }
+    this.fast *= 1 - 0.004 * dt; const speed = race.time < 4 ? T.speed : clamp(this.fast, T.speed * 0.3, T.speed * 1.3); if (Math.abs(speed / this.from - 1) > 0.04) { this.from = speed; this.par = parSpeeds(race.track, { ...T, speed }) }
+  }
   /** @internal */ wind(r: Racer) { return this.marks.find((m) => m.who === r)?.wind ?? 0 }
   /** Those who stay close to a person all race long. */
   rivals(who?: Racer): Racer[] { return (this.marks.find((m) => m.who === who) ?? this.marks[0]).crew.filter((c) => c.rival).map((c) => c.r) }
   tick(dt: number) {
+    if (this.race.course) this.gauge(dt)
     const { race, par, rng } = this, { time, laps } = race, T = race.track, len = T.length, F = FIELD[race.difficulty], how = race.o.catchup ?? 'mild', strong = how === 'strong'
     const quick = (r: Racer) => { const { vel, near } = r.vehicle; return vel.x * T.line.dx[near.i] + vel.z * T.line.dz[near.i] }, along = (r: Racer) => quick(r) / par[r.vehicle.near.i], free = (r: Racer) => r.vehicle.spinning <= 0 && r.vehicle.safe <= 0 && r.star <= 0 && time > 4
     for (const m of this.marks) {
