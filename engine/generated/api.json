@@ -6705,8 +6705,8 @@
     },
     {
      "name": "turns",
-     "sig": "turns: { SOFT: boolean; SUN: boolean; COVER: boolean; CONES: boolean; ROOF: boolean; LV_CUT: boolean; LV_SUN: boolean; LV_AGE: boolean; }",
-     "doc": "Switches for #if that hold for all shaders at once, so that none carries what nobody needs right now: half the text means half the time to translate it, and fewer things to work out for every pixel. Pipeline.turn changes them. SOFT: soft edges of sun shadows (the finer qualities). SUN: there is one. COVER: snow or water lies about. CONES: lamps that shine one way, and their shadows. ROOF: something keeps the sky off some places. LV_CUT: a level is cut open from above; a shader that may leave pixels out keeps many cards from skipping what is hidden behind other things. LV_SUN: the sun shines in at its windows. LV_AGE: it is worn or mouldy."
+     "sig": "turns: { SOFT: boolean; SUN: boolean; COVER: boolean; TIDE: boolean; CONES: boolean; ROOF: boolean; LV_CUT: boolean; LV_SUN: boolean; LV_AGE: boolean; }",
+     "doc": "Switches for #if that hold for all shaders at once, so that none carries what nobody needs right now: half the text means half the time to translate it, and fewer things to work out for every pixel. Pipeline.turn changes them. SOFT: soft edges of sun shadows (the finer qualities). SUN: there is one. COVER: snow or water lies about. TIDE: a sea or lakes that wet what stands in them. CONES: lamps that shine one way, and their shadows. ROOF: something keeps the sky off some places. LV_CUT: a level is cut open from above; a shader that may leave pixels out keeps many cards from skipping what is hidden behind other things. LV_SUN: the sun shines in at its windows. LV_AGE: it is worn or mouldy."
     },
     {
      "name": "unslot",
@@ -10149,8 +10149,8 @@
     },
     {
      "name": "stages",
-     "sig": "stages: Record<'lit' | 'solid', ((p: Pipeline, view: View) => void)[]>",
-     "doc": "Steps of a view's picture that others add, called for every view while it is recorded. lit: its shadows and lamps are on the card, nothing is drawn yet. solid: everything solid is drawn, its depth can be read. There they run compute shaders with work(), or paint with pass()."
+     "sig": "stages: Record<'lit' | 'solid' | 'late', ((p: Pipeline, view: View) => void)[]>",
+     "doc": "Steps of a view's picture that others add, called for every view while it is recorded. lit: its shadows and lamps are on the card, nothing is drawn yet. solid: everything solid is drawn, its depth can be read. late: what is seen through comes next, if there is any; where needsCopy says so, the picture of all that is solid can be read too. There they run compute shaders with work(), or paint with pass()."
     },
     {
      "name": "sun",
@@ -13063,6 +13063,11 @@
      "doc": ""
     },
     {
+     "name": "soak",
+     "sig": "soak(x0: number, z0: number, x1: number, z1: number, was: number, now: number, reaches: (x: number, z: number) => boolean)",
+     "doc": "Water that lay at one height within a square lies at another now. Land that is lower, but where it does not reach, stays dry to the eye."
+    },
+    {
      "name": "step",
      "sig": "step: number",
      "doc": ""
@@ -15124,12 +15129,12 @@
     },
     {
      "name": "material",
-     "sig": "material: ShaderMaterial",
+     "sig": "material: Shader",
      "doc": ""
     },
     {
      "name": "mesh",
-     "sig": "mesh: Mesh",
+     "sig": "mesh: Mesh<BufferGeometry, Shader>",
      "doc": ""
     },
     {
@@ -20950,6 +20955,11 @@
      "type": "number",
      "optional": true,
      "doc": "Metres it is drawn closer to the camera than it is."
+    },
+    "away": {
+     "type": "number",
+     "optional": true,
+     "doc": "Instead of near: it fades for an eye that is nearer than this many metres, so that spray never fills the picture."
     },
     "clear": {
      "type": "number",
@@ -32197,7 +32207,7 @@
    "doc": "A value over a particle's life: one number, evenly spaced numbers [start, …, end], or [[when 0..1, value], …]."
   },
   "FxName": {
-   "is": "'frost' | 'snow' | 'slam' | 'charge' | 'burn' | 'poison' | 'freeze' | 'alert' | 'muzzle' | 'puff' | 'shell' | 'feathers' | 'drip' | 'splash' | 'crack' | 'pool' | 'lightning' | 'smoke' | 'wind' | 'swing' | 'sleep' | 'pulse' | 'block' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'emp' | 'fire' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'embers' | 'steam' | 'exhaust' | 'boost' | 'jet' | 'dust' | 'land' | 'step' | 'skid' | 'dash' | 'debris' | 'dig' | 'hit' | 'hit_slash' | 'hit_blunt' | 'blow' | 'blow_big' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'wound_dark' | 'wound_ice' | 'wound_ash' | 'wound_dust' | 'thud' | 'goo' | 'hit_spark' | 'parry' | 'gun_smoke' | 'hit_laser' | 'ripple' | 'bubbles' | 'wake' | 'fountain' | 'leaves' | 'petals' | 'motes' | 'fireflies' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'shield' | 'portal' | 'teleport' | 'summon' | 'magic' | 'holy' | 'vortex' | 'dizzy' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
+   "is": "'frost' | 'snow' | 'slam' | 'charge' | 'burn' | 'poison' | 'freeze' | 'alert' | 'muzzle' | 'puff' | 'shell' | 'feathers' | 'drip' | 'splash' | 'crack' | 'pool' | 'lightning' | 'smoke' | 'wind' | 'swing' | 'sleep' | 'pulse' | 'block' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'emp' | 'fire' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'embers' | 'steam' | 'exhaust' | 'boost' | 'jet' | 'dust' | 'land' | 'step' | 'skid' | 'dash' | 'debris' | 'dig' | 'hit' | 'hit_slash' | 'hit_blunt' | 'blow' | 'blow_big' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'wound_dark' | 'wound_ice' | 'wound_ash' | 'wound_dust' | 'thud' | 'goo' | 'hit_spark' | 'parry' | 'gun_smoke' | 'hit_laser' | 'spray' | 'ripple' | 'bubbles' | 'wake' | 'fountain' | 'leaves' | 'petals' | 'motes' | 'fireflies' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'shield' | 'portal' | 'teleport' | 'summon' | 'magic' | 'holy' | 'vortex' | 'dizzy' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
    "doc": ""
   },
   "FxRange": {
@@ -32481,8 +32491,8 @@
    "doc": ""
   },
   "Way": {
-   "is": "'solid' | 'late' | 'shadow'",
-   "doc": "Which way a thing is drawn."
+   "is": "'skin' | 'solid' | 'late' | 'shadow'",
+   "doc": "Which way a thing is drawn. skin: only its depth, once more after all that is late: see Pipeline.render()."
   },
   "WeatherName": {
    "is": "'snow' | 'dust' | 'clear' | 'fair' | 'cloudy' | 'overcast' | 'fog' | 'rain' | 'storm' | 'blizzard' | 'ash'",

@@ -54,8 +54,8 @@ export class Shader extends Material {
   override copy(from: this): this { super.copy(from); this.code = from.code; this.flags = { ...from.flags }; this.uniforms = Object.fromEntries(Object.entries(from.uniforms).map(([k, u]) => [k, { value: u.value?.clone && !u.value.isTexture ? u.value.clone() : Array.isArray(u.value) ? u.value.map((x: any) => x?.clone?.() ?? x) : u.value }])); return this }
 }
 
-/** Which way a thing is drawn. */
-export type Way = 'solid' | 'late' | 'shadow'
+/** Which way a thing is drawn. skin: only its depth, once more after all that is late: see Pipeline.render(). */
+export type Way = 'solid' | 'late' | 'shadow' | 'skin'
 /** What kind of thing wears a material, as far as its shader cares. */
 export interface Wearer { key: string; flags: Flags }
 export interface Program { id: number; name: string; text: string; module: GPUShaderModule; attrs: Attr[]; vertex: string; fragment: string; /** It reads what the scene has in common. */ common?: Common }
@@ -137,9 +137,9 @@ export class Dress {
   }
   /** The shaders for one kind of wearer. */
   program(w: Wearer, way: Way, samples: number): Program {
-    const { gpu } = this, key = `${w.key}|${way === 'shadow' ? 's' : (samples > 1 ? 'm' : 'o') + gpu.turned}`; let p = this.programs.get(key); if (p) return p
-    const m = this.m as any, common = way === 'shadow' ? undefined : this.common, where = `The shader of "${m.name || m.type}"`, f: Flags = { ...w.flags, ...this.flags, ...common?.flags, GL: gpu.card.kind === 'webgl2', ...gpu.turns, SOFT: gpu.turns.SOFT && gpu.card.kind !== 'webgl2', UP: '-1.0', SHADOW: way === 'shadow', FINE: samples > 1 }
-    if (!this.own) { const a2c = m.alphaToCoverage && (samples > 1 || way === 'shadow'); f.A2C = a2c; f.CUT = !a2c && (m.alphaTest > 0 || m.alphaToCoverage); if (!w.flags.COLOR || !(m.vertexColors || f.COLORS)) f.COLOR = 0; if (!f.MAP && !f.ALPHAMAP && !f.CUTS) f.CUT = f.A2C = 0; if (!w.flags.SWAY) f.WIND = 0; if (w.flags.SKIN && f.PEOPLE === undefined) f.PEOPLE = 1; const [snow, wet, flat] = f.PEOPLE ? ['0.65', '0.7', '0.5'] : f.WIND ? ['0.72', '0.35', '0.0'] : ['1.0', '1.0', '0.0']; f.KEEP_SNOW ??= snow; f.KEEP_WET ??= wet; f.KEEP_FLAT ??= flat }
+    const { gpu } = this, bare = way === 'shadow' || way === 'skin', key = `${w.key}|${bare ? 's' : (samples > 1 ? 'm' : 'o') + gpu.turned}`; let p = this.programs.get(key); if (p) return p
+    const m = this.m as any, common = bare ? undefined : this.common, where = `The shader of "${m.name || m.type}"`, f: Flags = { ...w.flags, ...this.flags, ...common?.flags, GL: gpu.card.kind === 'webgl2', ...gpu.turns, SOFT: gpu.turns.SOFT && gpu.card.kind !== 'webgl2', UP: '-1.0', SHADOW: bare, FINE: samples > 1 }
+    if (!this.own) { const a2c = m.alphaToCoverage && (samples > 1 || bare); f.A2C = a2c; f.CUT = !a2c && (m.alphaTest > 0 || m.alphaToCoverage); if (!w.flags.COLOR || !(m.vertexColors || f.COLORS)) f.COLOR = 0; if (!f.MAP && !f.ALPHAMAP && !f.CUTS) f.CUT = f.A2C = 0; if (!w.flags.SWAY) f.WIND = 0; if (w.flags.SKIN && f.PEOPLE === undefined) f.PEOPLE = 1; const [snow, wet, flat] = f.PEOPLE ? ['0.65', '0.7', '0.5'] : f.WIND ? ['0.72', '0.35', '0.0'] : ['1.0', '1.0', '0.0']; f.KEEP_SNOW ??= snow; f.KEEP_WET ??= wet; f.KEEP_FLAT ??= flat }
     let code = this.own ? apart({ code: m.code as string }, new Set(lent(m.code)), '_own').code : SURFACE
     if (!this.own) {
       const given: Hook[] = m.hooks ?? [], taken = new Set([...lent(SURFACE), ...given.flatMap((h) => lent(h.defs ?? ''))]), hooks = given.map((h, i) => apart(h, taken, `_${i}`))
@@ -149,7 +149,7 @@ export class Dress {
   /** How the card mixes, tests and writes, for a kind of target. */
   state(way: Way): { key: string; blend?: GPUBlendState; write: number; depthWrite: boolean; depth: GPUCompareFunction; cull: GPUCullMode; bias: [number, number]; stencil?: { face: GPUStencilFaceState; read: number; write: number; ref: number } } {
     const m = this.m as any
-    if (way === 'shadow') return { key: 's', write: 0, depthWrite: true, depth: 'less-equal', cull: 'none', bias: [0, 0] }
+    if (way === 'shadow' || way === 'skin') return { key: way, write: 0, depthWrite: true, depth: way === 'skin' ? 'greater-equal' : 'less-equal', cull: 'none', bias: [0, 0] }
     const blend = blendOf(m), stencil = m.stencilWrite ? { face: { compare: STENCIL[m.stencilFunc] ?? 'always', failOp: OPS[m.stencilFail] ?? 'keep', depthFailOp: OPS[m.stencilZFail] ?? 'keep', passOp: OPS[m.stencilZPass] ?? 'keep' } as GPUStencilFaceState, read: m.stencilFuncMask, write: m.stencilWriteMask, ref: m.stencilRef } : undefined
     const s = { blend, write: m.colorWrite ? 15 : 0, depthWrite: m.depthWrite && m.depthTest && way !== 'late', depth: m.depthTest ? TURNED[m.depthFunc] ?? 'greater-equal' : 'always' as GPUCompareFunction, cull: (m.side === FrontSide ? 'back' : m.side === BackSide ? 'front' : 'none') as GPUCullMode, bias: m.polygonOffset ? [-m.polygonOffsetUnits * 48, -m.polygonOffsetFactor] as [number, number] : [0, 0] as [number, number], stencil }
     return { ...s, key: JSON.stringify([blend, s.write, s.depthWrite, s.depth, s.cull, s.bias, stencil]) }
