@@ -105,6 +105,15 @@ test('no game in this repository brings GLSL, which nothing draws any more', () 
   const at = path.join(import.meta.dirname, '..'), games = ['examples', 'eval/results'].flatMap((d) => fs.readdirSync(path.join(at, d), { recursive: true }).filter((f) => f.endsWith('.ts') && !/(^|\/)(dist|node_modules)\//.test(f)).map((f) => path.join(d, f))); assert.ok(games.some((f) => f.includes('turbo-tides')))
   assert.deepEqual(games.filter((f) => /ShaderMaterial|onBeforeCompile|ShaderChunk|gl_FragColor/.test(fs.readFileSync(path.join(at, f), 'utf8'))), [])
 })
+test('no power is asked of less than nothing: a normal that is a hair too long leaves a number behind, in shaders of the engine and of games', async () => {
+  const s = await play(`g.camera.look([0, 0, -3], [0, 0, 0]); g.render.pipeline.post.grain = 0; g.add(new THREE.Mesh(new THREE.BoxGeometry(9, 9, 1), new Shader({ name: 'rim', code: \`#include object
+struct In { position: vec3f, slot: u32 }
+struct Vary { n: vec3f }
+@vertex fn corner(in: In) -> Vary { var v: Vary; v.clip = g.viewProj * vec4f(place(thing(in.slot), in.position), 1); v.n = vec3f(0, 0, 1.0000005); return v; }
+@fragment fn paint(v: Vary) -> @location(0) vec4f { let a = pow(1.0 - v.n.z, 3.0); let b = pow(sin(3.14159 * pow(1.0 - v.n.z, max(2.0, 1.0))), 0.8); return vec4f(vec3f(0.2, 0.6, 0.2) + a + b, 1); }\` })), { pos: [0, 0, 1] })`, { imports: 'Shader', sees: true, page: { width: 64, height: 64 } })
+  await s.run(0.2); assert.deepEqual(await s.errors(true), []); const [r, green, b] = await s.eval(async (g) => { __geco.draw(); const { w, data } = await g.render.pixels(); return [...data.subarray((32 * w + 32) * 4, (32 * w + 32) * 4 + 3)] }); assert.ok(green > r + 30 && green > b + 30, `${[r, green, b]}`); await s.close()
+  const t = await play(`g.sky({ time: 9 }); g.world({ biome: 'beach', size: 80 }); g.fx('fire', [0, 1, 4])`, { blind: true, tool: { quality: 'high' } }), bare = await t.page.evaluate(() => __blind.shaders().flatMap((x) => [...x.matchAll(/(?<![\w.])pow\((?!abs\()/g)].map((m) => x.slice(m.index, m.index + 60)))); assert.deepEqual(bare.slice(0, 5), []); await t.close()
+})
 test('shaders that a game brings can be said in GLSL too, and wrong ones are found without a card', async () => {
   assert.equal(await mistake('@fragment fn a() -> @location(0) vec4f { return vec4f(1); }'), undefined); const bad = await mistake('@fragment fn a() -> @location(0) vec4f {\n  return vec4f(b);\n}'); assert.deepEqual([bad.line, /`?b`?/.test(bad.why)], [2, true])
   assert.match(await glsl('@group(0) @binding(0) var t: texture_2d<f32>; @group(0) @binding(1) var s: sampler;\n@fragment fn a(@location(0) uv: vec2f) -> @location(0) vec4f { return textureSample(t, s, uv); }', 'a', true), /^t _group_0_binding_0_fs 0 0 0 1\n[\s\S]*#version 300 es/m)
