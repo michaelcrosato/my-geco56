@@ -46,11 +46,11 @@ test('boats float, planes and helicopters fly, ships go where they look, riders 
     const st = g.state; st.boat = g.vehicle('boat', { pos: [700, 3, 0] }); st.plane = g.vehicle('plane', { pos: [0, 60, 0] }); st.heli = g.vehicle('heli', { pos: [40, 20, 0] }); st.ship = g.vehicle('ship', { pos: [-40, 30, 0] }); st.car = g.vehicle('car', { pos: [0, 0, 50] }); st.man = g.box({ size: [0.5, 1.7, 0.5], pos: [3, 0.9, 50], body: 'dynamic', name: 'man' })`, small)
   const r = await s.eval(async (g) => {
     const st = g.state, T = (n) => window.__geco.tick(n); st.boat.drive({ gas: 1 }); st.plane.drive({ gas: 1 }); st.heli.drive({ gas: 1, lift: 1 }); st.ship.drive({ gas: 1 }); st.ship.aimYaw = 1.2; st.ship.aimPitch = -0.3; st.car.enter(st.man); await T(240)
-    const inside = st.man.object.getWorldPosition(new g.scene.position.constructor()).distanceTo(st.car.pos), out = st.car.leave(), at = out.pos.distanceTo(st.car.pos); await T(30)
-    return { boat: [st.boat.speed, st.boat.pos.y], plane: [st.plane.speed, st.plane.pos.y, st.plane.up.y], heli: [st.heli.pos.y, st.heli.speed], ship: [st.ship.yaw, st.ship.speed, st.ship.pos.y], inside, at, stands: st.man.pos.y, rider: st.car.rider === undefined }
+    const inside = st.man.object.getWorldPosition(new g.scene.position.constructor()).distanceTo(st.car.pos), out = st.car.leave(), at = out.pos.distanceTo(st.car.pos), left = st.car.pos.clone(); await T(30); const was = st.man.pos.y; await T(150); st.rolled = st.car.pos.distanceTo(left)
+    return { rolled: st.rolled, boat: [st.boat.speed, st.boat.pos.y], plane: [st.plane.speed, st.plane.pos.y, st.plane.up.y], heli: [st.heli.pos.y, st.heli.speed], ship: [st.ship.yaw, st.ship.speed, st.ship.pos.y], inside, at, stands: was, rider: st.car.rider === undefined }
   })
   assert.ok(r.boat[0] > 20 && Math.abs(r.boat[1] - 3) < 0.6, `boat ${r.boat}`); assert.ok(r.plane[0] > 45 && Math.abs(r.plane[1] - 60) < 14 && r.plane[2] > 0.95, `plane ${r.plane}`); assert.ok(r.heli[0] > 40 && r.heli[1] > 20, `heli ${r.heli}`)
-  assert.ok(Math.abs(r.ship[0] - 1.2) < 0.1 && r.ship[1] > 50 && r.ship[2] > 60, `ship ${r.ship}`); assert.ok(r.inside < 1.5 && r.at < 3 && r.rider && r.stands > 0.5 && r.stands < 1.3, `rider ${JSON.stringify(r)}`); await clean(s)
+  assert.ok(Math.abs(r.ship[0] - 1.2) < 0.1 && r.ship[1] > 50 && r.ship[2] > 60, `ship ${r.ship}`); assert.ok(r.inside < 1.5 && r.at < 3 && r.rider && r.stands > 0.5 && r.stands < 1.3, `rider ${JSON.stringify(r)}`); assert.ok(r.rolled < 0.3, `a car somebody got out of rolled ${r.rolled} m`); await clean(s)
 })
 
 test('tracks know every place on them', async () => {
