@@ -4,9 +4,10 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync, spawn } from 'node:child_process'
+import { pathToFileURL } from 'node:url'
 import sharp from 'sharp'
 import { buildGame, findGame, ROOT } from '../tools/build.mjs'
-import { closeBrowser } from '../tools/browser.mjs'
+import { browser, closeBrowser } from '../tools/browser.mjs'
 import { compile, openPlay } from '../tools/session.mjs'
 import { balance, field } from '../tools/play.mjs'
 import { faint, sheets } from '../tools/sheet.mjs'
@@ -84,6 +85,12 @@ test('the audit: lists that scroll are fine, cut touch labels and faint texts ar
     q('Hardly there', 'top:120px;color:#ddd'); q('Clear', 'top:150px;color:#222'); q('Outlined', 'top:180px;color:#fff;text-shadow:0 0 3px #000'); q('Locked', 'top:210px;color:#ddd'); g.root.lastElementChild.className = 'ui-off' } })\n`), { device: 'phone' })
   await run(s, 'await t.wait(0.5)'); const a = await s.page.evaluate(() => window.__gecoAudit()), f = await faint(s.page); assert.deepEqual(a.out.filter((x) => /Line/.test(x)), []); assert.ok(a.out.some((x) => /Transmogrification.*touch button|touch button.*Transmogrification/.test(x)), a.out.join('\n')); assert.ok(!a.out.some((x) => /Dash through/.test(x)))
   assert.deepEqual(f.map((x) => x.text), ['Hardly there']); assert.equal(await s.page.evaluate(() => getComputedStyle([...document.querySelectorAll('#geco div')].find((e) => e.textContent === 'Clear')).color), 'rgb(34, 34, 34)', 'the texts are back'); await s.close()
+})
+test('a driver that crashes again and again takes the card from no other game', async () => {
+  const b = await browser(), c = await b.newBrowserCDPSession(), p = await b.newPage(); await p.goto(pathToFileURL(path.join(ROOT, 'tools', 'blind.js')).href) // the browser of a player gives none after the second crash
+  const ask = () => p.evaluate(async () => !!await (await navigator.gpu.requestAdapter())?.requestDevice()), told = [await ask()]
+  for (let i = 0; i < 3; i++) { process.kill((await c.send('SystemInfo.getProcessInfo')).processInfo.find((x) => x.type === 'GPU').id, 'SIGABRT'); await new Promise((r) => setTimeout(r, 1500)); told.push(await ask()) }
+  assert.deepEqual(told, [true, true, true, true]); await p.close()
 })
 test('t.picture saves a card for the menus', async () => {
   const dir = make(LEVELS, DATA), s = await open(dir); const out = await run(s, `await t.wait(0.2); await t.picture('card_one', { size: [320, 180] }); await t.wait(0.1)`); assert.match(out[0], /image: 'card_one'/); const m = await sharp(path.join(dir, 'assets/card_one.jpg')).metadata(); assert.deepEqual([m.width, m.height], [320, 180]); assert.equal(s.page.viewportSize().width, 1280); await s.close()
