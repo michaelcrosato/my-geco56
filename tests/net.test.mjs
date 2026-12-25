@@ -20,7 +20,7 @@ async function room(n, body, { config = '', sim = { ping: 40, jitter: 10, loss: 
   const built = await buildGame({ dir, entry: path.join(dir, 'main.ts'), name: 'test' }), ctx = await (await browser()).newContext({ viewport: { width: 320, height: 180 } }), pages = []
   const add = async (name, hash = '') => {
     const p = await newWindow(ctx), x = { p, name, eval: (fn, arg) => p.evaluate(`(${String(fn)})(window.__geco.g, ${JSON.stringify(arg) ?? 'undefined'})`) }; p.on('pageerror', (e) => { x.crash = e.message }); await unseen(p)
-    await p.addInitScript((t) => { window.__GECO_TOOL = t }, { quality: 'low', mute: true, net: { where: ['tabs'], sim, ...tool } }); await p.goto(pathToFileURL(built.file).href + hash, { waitUntil: 'commit' }); await p.waitForFunction(() => window.__geco?.ready || window.__geco?.failed)
+    await p.addInitScript((t) => { window.__GECO_TOOL = t }, { quality: 'low', mute: true, net: { where: ['tabs'], sim, ...tool } }); await p.goto(pathToFileURL(built.file).href + hash, { waitUntil: 'commit' }); await p.waitForFunction(() => window.__geco?.ready || window.__geco?.failed, null, { timeout: await patience(30000) })
     await x.eval((g, n) => { if (g?.net) g.net.name = n }, name); pages.push(x); return x
   }
   const s = {
@@ -200,7 +200,7 @@ test('values that cannot travel are named', async () => {
 })
 test('a game without online play says how to add it', async () => {
   const dir = path.join(ROOT, '.cache', 'tests', `net-${process.pid}-off`); fs.mkdirSync(dir, { recursive: true }); dirs.push(dir); fs.writeFileSync(path.join(dir, 'main.ts'), `import { game } from 'geco'\ngame({ title: 'Alone', play(g) { const two = g.players.length + 1; g.state.roots = [Math.pow(two, 0.5), two ** 0.5, Math.sin(two)]; g.on('hello', (p, x) => { g.state.got = [p.name, x] }) } })\n`)
-  const built = await buildGame({ dir, entry: path.join(dir, 'main.ts'), name: 'test' }), p = await (await browser()).newPage(); await unseen(p); await p.goto(pathToFileURL(built.file).href, { waitUntil: 'commit' }); await p.waitForFunction(() => window.__geco?.ready)
+  const built = await buildGame({ dir, entry: path.join(dir, 'main.ts'), name: 'test' }), p = await (await browser()).newPage(); await unseen(p); await p.goto(pathToFileURL(built.file).href, { waitUntil: 'commit' }); await p.waitForFunction(() => window.__geco?.ready, null, { timeout: await patience(30000) })
   assert.equal(await p.evaluate(() => window.__geco.g.net.create().catch((e) => e.message)), 'This game is not set up for online play.\n  Fix: Add it: game({ players: { max: 4, online: true } }).')
   await p.evaluate(() => window.__geco.g.net.send('hello', [1])); await p.waitForFunction(() => window.__geco.g.state.got); assert.deepEqual(await p.evaluate(() => window.__geco.g.state.got), ['Player 1', [1]]); assert.equal(await p.evaluate(() => String(Math.sin).includes('native')), true)
   assert.deepEqual(await p.evaluate(async () => { const { g } = window.__geco; await g._enter('play', {}); return [...g.state.roots, window.__geco.reports.length] }), [Math.SQRT2, Math.SQRT2, Math.sin(2), 0]); await p.close() // with the browser's own functions
