@@ -152,11 +152,11 @@ export class Match {
     e.innerHTML = `${by ? `${who(by)}<em>${this.you(by) ? 'knock' : 'knocks'} out</em>${who(p)}` : `${who(p)}<em>${this.you(p) ? 'are' : 'is'} ${way ?? 'out'}</em>`}${left === 2 && g.players.length > 2 ? '<b>Final two!</b>' : ''}`; g.root.insertBefore(e, ui.el); this.full = Math.max(1, e.offsetWidth); this.settle(e); const f = e.querySelectorAll('i'); (by ? [by, p] : [p]).forEach((q, i) => this.face(f[i], q)); g.after(2.6, () => { e.classList.add('ui-out'); g.after(0.3, () => e.remove()) })
   }
   private told?: HTMLElement; /** Its width with letters of full size, and when the display last changed under it. */ private full = 1; private lay = -1
-  /** It stands at the bottom, between the buttons if they leave it room, else above them, also above those that come later; on an upright phone below what is at the top. */
+  /** It stands at the bottom, between the buttons if they leave it room, else above them and above whoever speaks, also if they come later; on an upright phone below what is at the top. */
   private settle(e: HTMLElement) {
     const { g, k, full } = this, room = (g as any).ui.room as Room, W = g.root.clientWidth, H = g.root.clientHeight, all = { l: 0, t: 0, r: W, b: H }, up = !e.classList.contains('ui-up'), rim = parseFloat(getComputedStyle(g.root).getPropertyValue('--g-bottom')) || 0
     const size = (width: number): [number, number] => { e.style.setProperty('--k', `${k * Math.min(1, width / full)}px`); return [e.offsetWidth, e.offsetHeight] }
-    const at = room.row(all, { from: up ? H * 0.93 - rim : H * 0.24, up, till: H * 0.5, mid: W / 2, most: W * 0.94, least: Math.min(W * 0.94, full) * 0.7, aside: 1 }, room.near(all, RANK.part, 'guests'), size)
+    const at = room.row(all, { from: up ? H * 0.93 - rim : H * 0.24, up, till: H * 0.5, mid: W / 2, most: W * 0.94, least: Math.min(W * 0.94, full) * 0.7, aside: 1 }, room.near(all, RANK.speech, 'guests'), size)
     size(at?.width ?? W * 0.94); e.style.left = at ? `${(at.l + at.r) / 2}px` : ''; e.style[up ? 'bottom' : 'top'] = at ? `${up ? H - at.b : at.t}px` : ''; this.lay = room.turn
   }
   /** A face as it looks while they are still about: kept, because whoever is out has no body left to photograph. */
