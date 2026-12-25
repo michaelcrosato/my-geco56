@@ -56,8 +56,14 @@ export const MOVES = [
   // ---- the undead ----
   ['zombie_idle', 'b', 'Zombie_Idle_Loop', { loop: 1, face: 'dead' }], ['zombie_walk', 'b', 'Zombie_Walk_Fwd_Loop', { loop: 1, go: 1.05, face: 'dead' }], ['zombie_run', 'm', 'zombie-run', { loop: 1, close: 1, go: 'walk', face: 'rage' }], ['zombie_walk2', 'm', 'zombie-walk-3', { loop: 1, close: 1, go: 'walk', face: 'dead', tags: 'arms out' }], ['zombie_attack', 'b', 'Zombie_Scratch', { hit: 'swing', face: 'rage', tags: 'claw' }], ['zombie_rise', 'm', 'zombie-rise', { rate: 1.3, face: 'dead', tags: 'grave spawn' }], ['zombie_crawl', 'm', 'zombie-idle-2', { loop: 1, close: 1, face: 'dead', tags: 'crouched beast' }], ['roar', 'm', 'zombie-yell', { cut: [0.2, 3.4], rate: 1.35, face: 'rage', tags: 'scream boss' }],
 ]
-/** The small set every game with such a person gets. */
-export const BASE = ['idle', 'walk', 'run', 'sprint', 'back', 'strafe_left', 'strafe_right', 'back_walk', 'strafe_left_walk', 'strafe_right_walk', 'jump', 'fall', 'land', 'hit', 'hit_big', 'die']
+/** What every game with such a person gets without a word in its code: all that the motion system shows (engine/char/motion/sets). In one piece they add 200 KB to a game, a file for each would add 880. */
+export const BASE = `idle walk run sprint back strafe_left strafe_right back_walk strafe_left_walk strafe_right_walk jump fall land hit hit_big die
+  idle_calm walk_cautious walk_relaxed walk_happy walk_hurt walk_balance rifle_run run_woman crouch crouch_walk stalk fours_walk crawl
+  freefall land_hero roll dodge dodge_left dodge_right jump_ninja tumble jump_run backflip slide slide_loop
+  ledge_hang ledge_up climb_up wall_run climb climb_idle climb_pipe climb_wall rope_swing rope_hang glide swim swim_crawl swim_idle hover
+  interact push_button open_chest pickup_table pickup carry throw push pull shield_dash block sit sit_idle stand_up sit_ground sleep get_up kneel work lean drive ride
+  eat drink walk_phone chop dig fish_cast fish_idle fish_reel harvest plant talk nod shake_head wave yes no point bow think confused cheer clap
+  hit_head knockdown fall_back fall_face fall_heap fall_knees fall_side fall_sit`.split(/\s+/)
 /** Every shared move name the engine knows. */
 export const SHARED = 'idle idle_alert walk run sprint back strafe_left strafe_right crouch crouch_walk crawl jump fall land roll dodge slide climb climb_up swim swim_idle push carry attack attack2 attack3 heavy spin stab punch punch2 kick block block_hit parry dash_attack throw aim shoot reload rifle_aim rifle_shoot rifle_reload bow_aim bow_draw bow_shoot cast cast_big cast_loop summon hit hit_big knockdown get_up stun die die2 talk wave yes no cheer clap dance dance2 sit sit_idle stand_up sleep drink eat point salute bow laugh cry think angry scared phone guard lean interact pickup chop mine dig hammer fish_cast fish_idle fish_reel water plant harvest work push_button drive zombie_idle zombie_walk zombie_attack roar'.split(' ')
 /** Where faces look on average, in degrees above the horizon: the recordings look at the floor, which reads as sad from the front. */
