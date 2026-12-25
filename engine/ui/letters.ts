@@ -25,6 +25,7 @@ function width(font: string, s: string) {
   return w
 }
 /** A letter that cannot stand alone: anything but Latin, Greek, Cyrillic and the characters of China, Japan and Korea. */ const WHOLE = /[^\P{L}\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u
+/** As tall as they are wide, from below the line to above the capitals. */ const SQUARE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u
 /** Written without spaces between words. */ const DENSE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u, FROM_RIGHT = /[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}]/u
 const cut = (s: string, granularity: 'word' | 'grapheme') => Intl.Segmenter ? [...new Intl.Segmenter(undefined, { granularity }).segment(s)].map((x) => x.segment) : [...s]
 /** A word, and whether a space stands before it. */ interface Word { text: string; gap: boolean }
@@ -52,13 +53,13 @@ function* splits(n: number, k: number, from = 0): Generator<number[]> { if (k ==
 
 /** Builds the lettering at the largest size that fits. Returns the element, its size, and the type size of its largest line. */
 export function lettering(text: string, maxW: number, maxH: number, o: LetterOptions) {
-  text = text.replace(/[\u2060\u2066-\u2069]/g, ''); const said = o.upper ? capitals(text) : text, words = wordsOf(said).slice(0, 14), lead = Math.max(o.lead ?? 0.95, WHOLE.test(said) ? 1.25 : /\p{M}/u.test(said.normalize('NFD')) ? 1.08 : 0) /* marks above and below need room */, fill = o.lines !== 'even'
+  text = text.replace(/[\u2060\u2066-\u2069]/g, ''); const said = o.upper ? capitals(text) : text, words = wordsOf(said).slice(0, 14), lead = Math.max(o.lead ?? 0.95, WHOLE.test(said) ? 1.25 : SQUARE.test(said) ? 1.14 : /\p{M}/u.test(said.normalize('NFD')) ? 1.08 : 0) /* marks above and below need room */, fill = o.lines !== 'even'
   let best: { lines: Line[]; sizes: number[]; score: number; h: number } | null = null
   for (let k = 1; k <= Math.min(words.length, o.rows ?? 3); k++) for (const ends of splits(words.length, k)) {
     const lines = ends.map((end, i) => setLine(words.slice(i ? ends[i - 1] : 0, end), o)), longest = Math.max(...lines.map((l) => l.w)), base = maxW / longest
     // Short lines may grow until they are as wide as the longest one, within reason.
     let sizes = lines.map((l) => fill ? Math.min(maxW / l.w, base * 1.75) : base)
-    const last = lines[k - 1].glyphs.some((q) => /[gjpqyQ,ç]/.test(q.c) || WHOLE.test(q.c)) ? 0.16 : 0, tall = sizes.reduce((s, v) => s + v * lead, 0) + (o.arc ?? 0) * sizes[0] + last * sizes[k - 1], shrink = Math.min(1, maxH / tall); sizes = sizes.map((s) => { const v = s * shrink; return o.snap ? Math.max(o.snap, Math.floor(v / o.snap) * o.snap) : v })
+    const last = lines[k - 1].glyphs.some((q) => /[gjpqyQ,ç]/.test(q.c) || WHOLE.test(q.c) || SQUARE.test(q.c)) ? 0.16 : 0, tall = sizes.reduce((s, v) => s + v * lead, 0) + (o.arc ?? 0) * sizes[0] + last * sizes[k - 1], shrink = Math.min(1, maxH / tall); sizes = sizes.map((s) => { const v = s * shrink; return o.snap ? Math.max(o.snap, Math.floor(v / o.snap) * o.snap) : v })
     // Prefer big letters, even lines and fewer of them; never leave a short joining word alone on a line.
     const least = Math.min(...sizes), widest = Math.max(...lines.map((l, i) => l.w * sizes[i])), even = lines.reduce((s, l, i) => s + l.w * sizes[i] / widest, 0) / k
     const lonely = ends.some((end, i) => end - (i ? ends[i - 1] : 0) === 1 && small(words[end - 1])) || (k > 1 && ends.slice(0, -1).some((end) => small(words[end - 1]) && !o.small)) ? 0.7 : 1
