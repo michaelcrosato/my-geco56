@@ -3,7 +3,7 @@
 //  - whatever it meets within some metres sends it the light that it shows itself: a red carpet warms the wall, lava and signs shine on what is near, a white figure gets green feet on a meadow.
 //    What the sky, or the soft light of a room, was thought to send from there is taken off for it, so that nothing gets brighter just because it is surrounded.
 // Neighbours look along other lines and share what they find, and so do pictures. The next picture is lit with it: shade() asks nearAt(), so a surface's own colour, metal and dents all count.
-// How strong it is was measured against a room of one red and one green wall worked out ray by ray: about five sixths of what light would do that has bounced many times off all that is in the picture.
+// How strong it is was measured against a room of one red and one green wall worked out ray by ray: about four fifths of what light would do that has bounced many times off all that is in the picture.
 // What lies outside the picture or is hidden in it gives nothing.
 import { clamp } from '../core/math'
 import type { Shared } from '../gpu/gpu'
@@ -36,11 +36,10 @@ fn unlike(p: vec2u, turn: u32) -> vec2f {
 struct Half { up: f32 /* how far the surface leans to this side, as a sine */, on: f32 /* and towards the eye, as a cosine */, rim: f32 /* cosine of the angle where the surface itself begins */, all: f32 /* light from all around that falls in here */ }
 /// The part of that light that comes from between the eye and an angle.
 fn upTo(h: Half, c: f32) -> f32 { let x = abs(c); let r = sqrt(max(1.0 - x, 0.0)); let s = r * (1.0 + (0.4587 - 0.0445 * x) * x); let a = r * (1.5707963 - 0.156583 * x); return select(0.5 * (h.on * s * s + h.up * (select(PI - a, a, c >= 0.0) - c * s)), h.all, c <= h.rim); }
-@compute @workgroup_size(8, 8) fn gather(@builtin(global_invocation_id) id: vec3u) {
-  let size = vec2i(textureDimensions(depth)); let i = vec2i(id.xy); if (any(i >= size)) { return; }
-  let here = textureLoad(depth, i, 0).rg; let z = here.r; let perMetre = 0.25 * g.proj[1][1] * g.size.y / z; let close = m.close * (1.0 + min(2.0, z * 0.02)); let near = min(close * perMetre, 90.0); if (here.g < 0.0 || near < 1.5) { textureStore(raw, i, vec4f(0, 0, 0, 1)); return; }
-  small(); let p = smallAt(i, z); let v = normalize(-p); let n = facing(here.g);
-  let turn = u32(picturesSo() + roundNow()); let luck = unlike(id.xy, turn); let chance = dots(vec2f(i) + f32(turn & 63u) * 5.588);
+/// What the pixel at p, which faces n, finds along one line: light that comes from there less what was thought to come (rgb), and how much of the light from all around still gets here (a).
+fn look(i: vec2i, size: vec2i, p: vec3f, n: vec3f) -> vec4f {
+  let z = -p.z; let perMetre = 0.25 * g.proj[1][1] * g.size.y / z; let close = m.close * (1.0 + min(2.0, z * 0.02)); let near = min(close * perMetre, 90.0); if (near < 1.5) { return vec4f(0, 0, 0, 1); }
+  let v = normalize(-p); let turn = u32(picturesSo() + roundNow()); let luck = unlike(vec2u(i), turn); let chance = dots(vec2f(i) + f32(turn & 63u) * 5.588);
 #if LIGHT
   let most = max(near, min(m.reach * perMetre, 1.2 * f32(size.y))); var light = vec3f(0); var shut = 0.0; var toward = vec3f(0);
 #else
@@ -84,15 +83,35 @@ fn upTo(h: Half, c: f32) -> f32 { let x = abs(c); let r = sqrt(max(1.0 - x, 0.0)
   if (sky > 0.0) { let top = ambient(vec3f(0, 1, 0)); let bottom = ambient(vec3f(0, -1, 0)); let see = skyAt(at, wn) * sky; thought += (0.5 * (top + bottom) * shut + 0.75 * (top - bottom) * toward.y) * see; own += ambient(wn) * see; }
   net = light - max(thought - own * (1.0 - left), vec3f(0)) * min(much, 1.0);
 #endif
-  textureStore(raw, i, vec4f(net - max(lum(net), 0.0) * (1.0 - left), open)); // where things touch it stays as dark as it is, and only takes on colour
+  return vec4f(net - max(lum(net), 0.0) * (1.0 - left), open); // where things touch it stays as dark as it is, and only takes on colour
+}
+#if LIGHT
+var<workgroup> tell: array<vec3f, 64>;
+#endif
+@compute @workgroup_size(8, 8) fn gather(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_index) one: u32, @builtin(workgroup_id) tile: vec3u) {
+  let size = vec2i(textureDimensions(depth)); let i = vec2i(id.xy); var told = vec3f(0); small();
+  if (all(i < size)) {
+    let here = textureLoad(depth, i, 0).rg; var f = vec4f(0, 0, 0, 1);
+    if (here.g >= 0.0) {
+      let p = smallAt(i, here.r); let n = facing(here.g); f = sound(look(i, size, p, n));
+#if LIGHT
+      let nv = max(dot(n, normalize(-p)), 0.05); var fits = 0.0; let was = nearFound((g.toWorld * vec4f(p, 1)).xyz, 2.0 * smallPer.x * here.r * sqrt(1.0 - nv * nv) / nv, &fits); if (fits > 0.5) { let d = lum(f.rgb - was.rgb); told = vec3f(d, d * d, 1); }
+#endif
+    }
+    textureStore(raw, i, f);
+  }
+#if LIGHT
+  // is there other light here than in the last picture? One pixel cannot know, with so few looks; the 64 of a square can: by how much it is more or less, and how far they are apart by chance
+  tell[one] = told; workgroupBarrier(); if (one == 0u) { var sum = vec3f(0); for (var k = 0u; k < 64u; k++) { sum += tell[k]; } sum /= max(sum.z, 1.0); textureStore(news, tile.xy, vec4f(sum.x, sqrt(max(sum.y - sum.x * sum.x, 0.0)), 0, 0)); }
+#endif
 }`
 
 /** Neighbours that lie on the same surface share what they found: light with 36 of them, darkness, which is finer, with 16. Then the last picture's result counts as much as it still fits. */
 const SETTLE = /* wgsl */`#include small, before
-var<workgroup> found: array<vec4f, 196>; var<workgroup> lies: array<f32, 196>; var<workgroup> tell: array<vec2f, 72>;
+var<workgroup> found: array<vec4f, 196>; var<workgroup> lies: array<f32, 196>;
 @compute @workgroup_size(8, 8) fn settle(@builtin(workgroup_id) tile: vec3u, @builtin(local_invocation_index) one: u32, @builtin(local_invocation_id) l: vec3u, @builtin(global_invocation_id) id: vec3u) {
-  let size = vec2i(textureDimensions(depth)); let first = vec2i(tile.xy) * 8 - 3; var part = vec2f(0); for (var j = one; j < 196u; j += 64u) { let q = clamp(first + vec2i(i32(j % 14u), i32(j / 14u)), vec2i(0), size - 1); let f = sound(textureLoad(raw, q, 0)); let l = lum(f.rgb); found[j] = f; lies[j] = textureLoad(depth, q, 0).r; part += vec2f(l, l * l); }
-  tell[one] = part; workgroupBarrier(); if (one < 8u) { part = vec2f(0); for (var k = 0u; k < 8u; k++) { part += tell[one * 8u + k]; } tell[64u + one] = part; } workgroupBarrier(); part = vec2f(0); for (var k = 64u; k < 72u; k++) { part += tell[k]; } let chance = sqrt(max(part.y / 196.0 - part.x * part.x / 38416.0, 0.0));
+  let size = vec2i(textureDimensions(depth)); let first = vec2i(tile.xy) * 8 - 3; for (var j = one; j < 196u; j += 64u) { let q = clamp(first + vec2i(i32(j % 14u), i32(j / 14u)), vec2i(0), size - 1); found[j] = textureLoad(raw, q, 0); lies[j] = textureLoad(depth, q, 0).r; }
+  workgroupBarrier();
   let i = vec2i(id.xy); if (any(i >= size)) { return; } let to = i + vec2i(0, size.y); let c = i32(l.y + 3u) * 14 + i32(l.x + 3u); let z = lies[c]; if (isSky(z)) { textureStore(picture, to, vec4f(0, 0, 0, 1)); return; }
   let dx = vec2f(z - lies[c - 1], lies[c + 1] - z); let dy = vec2f(z - lies[c - 14], lies[c + 14] - z); let slope = vec2f(select(dx.y, dx.x, abs(dx.x) < abs(dx.y)), select(dy.y, dy.x, abs(dy.x) < abs(dy.y)));
   var sum = vec4f(0); var sq = vec4f(0); var w = vec4f(0); let strict = 1.0 / (0.012 * z + 0.01);
@@ -100,40 +119,51 @@ var<workgroup> found: array<vec4f, 196>; var<workgroup> lies: array<f32, 196>; v
     let j = c + y * 14 + x; let e = vec2f(f32(abs(x)), f32(abs(y))); let near = saturate(vec2f(2.5) - e); let k = exp(-abs(lies[j] - z - dot(slope, vec2f(f32(x), f32(y)))) * strict) * vec4f(vec3f(select(1.0, 0.5, e.x > 2.5) * select(1.0, 0.5, e.y > 2.5)), near.x * near.y);
     let f = found[j]; sum += f * k; sq += f * f * k; w += k;
   } }
-  // a small bright thing is met by few looks, and now and then by none of these 36: how much chance there is in it is only seen from more of them
-  let now = sum / w; let differ = max(sqrt(max(sq / w - now * now, vec4f(0))), vec4f(vec3f(chance), 0)); let slack = abs(now) * 0.02 + 1e-4; var fits = 0.0; small(); let loose = 2.0 * (abs(slope.x) + abs(slope.y)); var was = nearFound((g.toWorld * vec4f(smallAt(i, z), 1)).xyz, loose, &fits);
+  // a small bright thing is met by few looks, and now and then by none of these 36: how much chance there is in it, and whether it has changed, is seen from more of them
+  let now = sum / w; var differ = sqrt(max(sq / w - now * now, vec4f(0)));
+#if LIGHT
+  let told = textureSampleLevel(news, newsS, (vec2f(i) + 0.5) / (8.0 * vec2f(textureDimensions(news))), 0).rg; differ = max(differ, vec4f(vec3f(told.y), 0));
+#endif
+  let slack = abs(now) * 0.02 + 1e-4; var fits = 0.0; small(); let loose = 2.0 * (abs(slope.x) + abs(slope.y)); var was = nearFound((g.toWorld * vec4f(smallAt(i, z), 1)).xyz, loose, &fits);
+#if LIGHT
   { // the light of the last picture comes from four neighbours as well: so it goes on spreading over a surface until it is smooth, while darkness stays where it is
     var sum4 = vec4f(was.rgb, 1) * fits; for (var k = 0; k < 4; k++) {
       let e = select(vec2i(2, 1), vec2i(-1, 2), (k & 1) == 1) * select(1, -1, k > 1); let zn = lies[c + e.y * 14 + e.x]; if (abs(zn - z - dot(slope, vec2f(e))) * strict > 0.7) { continue; }
       var f = 0.0; let l4 = nearFound((g.toWorld * vec4f(smallAt(i + e, zn), 1)).xyz, loose, &f); sum4 += vec4f(l4.rgb, 1) * f;
     } was = vec4f(sum4.rgb / max(sum4.a, 1e-3), was.a);
   }
-  let round = roundNow(); var share = m.share * vec4f(1, 1, 1, 2); share = mix(share, max(share, vec4f(0.5)), smoothstep(vec4f(1.5), vec4f(4), abs(now - was) / (differ * 0.3 + slack))); if (round > 0) { share = vec4f(1.0 / f32(round + 1)); } // chance alone moves a mean but little: more than that, and something has moved
+#endif
+  let round = roundNow(); var share = m.share * vec4f(1, 1, 1, 2); share = mix(share, max(share, vec4f(0.5)), smoothstep(vec4f(1.5), vec4f(4), abs(now - was) / (differ * 0.3 + slack))); // chance alone moves a mean but little: more than that, and something has moved
+#if LIGHT
+  share = max(share, vec4f(vec3f(0.5 * smoothstep(1.5, 4.0, abs(told.x) / (told.y * 0.125 + 0.03 * abs(lum(was.rgb)) + 1e-4))), 0));
+#endif
+  if (round > 0) { share = vec4f(1.0 / f32(round + 1)); }
   textureStore(picture, to, mix(now, clamp(was, now - differ * 1.25 - slack, now + differ * 1.25 + slack), fits * (1.0 - share)));
 }`
 
 /** Rounds of looking around in a picture that stands alone: an odd number, so that the last one lands where the next picture looks. */
 const ROUNDS = 5
+/** What every pixel finds by itself, and what each square of 8 by 8 of them has to tell. */
+export interface Finds { around: Sheet; news: Sheet }
 export class Bounce {
   private readonly made = new Map<string, Work>(); private readonly u = { depth: { value: null as any }, picture: { value: null as any }, broad: { value: null as any }, close: { value: 1 }, reach: { value: 6 }, dark: { value: 1.4 }, power: { value: 1 }, thick: { value: 0.3 }, top: { value: 12 } }
-  private readonly s = { depth: { value: null as any }, raw: { value: null as any }, share: { value: 0.1 } }
+  private readonly s = { depth: { value: null as any }, raw: { value: null as any }, news: { value: null as any }, share: { value: 0.1 } }
   constructor(readonly p: Pipeline) {}
   private good?: Work
   private work(name: string, make: () => Work) { let w = this.made.get(name); if (!w) this.made.set(name, w = make()); return w }
-  /** @internal Has its shaders translated, before they are needed. raw: a sheet for what every pixel finds by itself. */
-  ask(seen: Seen, raw: Sheet): [Work, Work] {
-    const { u, s, p } = this, { gpu, quality: Q, post: P } = p, first = seen.picture(true), light = Q.bounce && P.bounce > 0, flags: Flags = { WAYS: Q.taps > 16 ? 2 : 1, CLOSE: 5, WIDE: 3, LIGHT: light, LEVEL: !!gpu.common }; u.depth.value = s.depth.value = seen.depth; u.picture.value = first; u.broad.value = seen.broad; s.raw.value = raw
-    const gather = this.work(Object.values(flags).join(), () => new Work(gpu, { name: 'near things', code: GATHER, common: !!gpu.common, uniforms: u, onto: { raw: { sheet: raw } }, flags })), settle = this.work('settle', () => new Work(gpu, { name: 'near things, settled', code: SETTLE, uniforms: s, onto: { picture: { sheet: first } } }))
+  /** @internal Has its shaders translated, before they are needed. */
+  ask(seen: Seen, on: Finds): [Work, Work] {
+    const { u, s, p } = this, { gpu, quality: Q, post: P } = p, first = seen.picture(true), light = Q.bounce && P.bounce > 0, flags: Flags = { WAYS: Q.taps > 16 ? 2 : 1, CLOSE: 5, WIDE: 3, LIGHT: light, LEVEL: !!gpu.common }; u.depth.value = s.depth.value = seen.depth; u.picture.value = first; u.broad.value = seen.broad; s.raw.value = on.around; s.news.value = on.news
+    const gather = this.work(Object.values(flags).join(), () => new Work(gpu, { name: 'near things', code: GATHER, common: !!gpu.common, uniforms: u, onto: { raw: { sheet: on.around }, ...(light ? { news: { sheet: on.news } } : {}) }, flags })), settle = this.work(`settled ${light}`, () => new Work(gpu, { name: 'near things, settled', code: SETTLE, uniforms: s, onto: { picture: { sheet: first } }, flags: { LIGHT: light } }))
     if (gather.ready) this.good = gather; return [gather.ready ? gather : this.good ?? gather, settle] // while another kind of it is being translated the last one goes on
   }
   /** Looks around in what the keeper has just taken. alone: there is no last picture, so all is gathered now. False while the shaders are not there yet. */
-  run(seen: Seen, raw: Sheet, maps: Shared, alone: boolean) {
-    const [gather, settle] = this.ask(seen, raw); if (!gather.ready || !settle.ready) return false
+  run(seen: Seen, on: Finds, maps: Shared, alone: boolean) {
+    const [gather, settle] = this.ask(seen, on); if (!gather.ready || !settle.ready) return false
     const { p, u, s } = this, { post: P, eyes: E } = p, size = Math.max(0.12, p.size), first = seen.picture(true), other = seen.picture(), n = squares(...seen.small)
-    u.close.value = P.aoRadius * size; u.reach.value = 6 * size; u.dark.value = p.contact; u.power.value = 1.15 * clamp(P.bounce, 0, 1.5); u.thick.value = 0.25 * size; s.share.value = Math.max(1 / Math.min(32, 10 + seen.still), 1 / (seen.row + ROUNDS)); gather.onto.raw.sheet = raw
+    u.close.value = P.aoRadius * size; u.reach.value = 6 * size; u.dark.value = p.contact; u.power.value = 1.25 * clamp(P.bounce, 0, 1.5); u.thick.value = 0.25 * size; s.share.value = Math.max(1 / Math.min(32, 10 + seen.still), 1 / (seen.row + ROUNDS)); gather.onto.raw.sheet = on.around; if (gather.onto.news) gather.onto.news.sheet = on.news
     for (let r = 0; r < (alone ? ROUNDS : 1); r++) {
-      const [to, was] = r % 2 ? [other, first] : [first, other]; if (r) E.seen.value = p.contact; p.with(maps); p.work(gather, n, r)
-      settle.onto.picture.sheet = to; p.with({ ...maps, sceneColor: was.card.view }); p.work(settle, n, r)
+      const [to, was] = r % 2 ? [other, first] : [first, other]; if (r) E.seen.value = p.contact; p.with({ ...maps, sceneColor: was.card.view }); p.work(gather, n, r); settle.onto.picture.sheet = to; p.work(settle, n, r)
     } return true
   }
 }

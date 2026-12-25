@@ -116,7 +116,7 @@ export class Pipeline {
   pass(x: Shader, on: Canvas, o: { clear?: boolean; rect?: [number, number, number, number]; /** Only these pixels of it. */ only?: [number, number, number, number] } = {}) { this.group = this.gpu.group0({}, true); this.at0 = this.gpu.eye(this.casting); this.run(x, on, o) }
   /** Runs a compute shader in the middle of a view's picture, in x times y times z groups. round: the so many-th time within this picture, for those that gather: g.frame is another number each time. */
   work(x: Work, groups: [x: number, y?: number, z?: number], round = 0) {
-    if (!x.ready) return; const { gpu, eyes: { frame } } = this; let at = this.at0; if (round) { const was = frame.value; frame.value = was + round * 1024; at = this.look1(); frame.value = was }
+    if (!x.ready) return; const { gpu, eyes: { frame } } = this; let at = this.at0; if (round) { const was = frame.value; frame.value = was + round * 1024; at = this.sendEye(); frame.value = was }
     const pass = gpu.encoder.beginComputePass({ label: x.o.name }); if (x.o.common) pass.setBindGroup(2, gpu.common!.use(this.scene)); x.now(pass, this.group, at, ...groups); pass.end()
   }
   /** Is there no last picture of this view that anything could be taken from? Then whatever gathers over several pictures does it all in this one. */ get anew() { return this.eyes.fresh.value > 0 }
@@ -151,7 +151,7 @@ export class Pipeline {
   /** @internal Which pictures of the scene the shaders that run next may read. */ with(s: Shared) { this.group = this.gpu.group0(s) }
   /** @internal How strongly things that touch darken each other, as a power of the light that is left; never 0. */ get contact() { return Math.max(1e-3, this.post.ao * 1.4) }
   /** Puts this view's eye on the card. Lights from all around that the scene brings along count for as long as that takes. */
-  private look1() { const { sky, ground } = this.lights, H = GLOBALS.gHemiSky.value, G = GLOBALS.gHemiGround.value; H.add(sky); G.add(ground); const at = this.gpu.eye(this.eyes); H.sub(sky); G.sub(ground); return at }
+  private sendEye() { const { sky, ground } = this.lights, H = GLOBALS.gHemiSky.value, G = GLOBALS.gHemiGround.value; H.add(sky); G.add(ground); const at = this.gpu.eye(this.eyes); H.sub(sky); G.sub(ground); return at }
   /** Draws a view onto the screen, or on something else: a portrait, with all that the look does to a picture, but without what the game itself adds to it. */
   render(scene: Scene, view: View, dt: number, sunVisible: number, out: Canvas | null = null, first = true) {
     this.scene = scene; if (!out || this.unseen) this.turnAll(scene, view.camera); const { gpu, post: P, quality: Q, drawer, eyes: E } = this, cam = view.camera, px = P.pixel > 0 ? P.pixel : 1, pr = gpu.card.canvas.width / Math.max(1, this.across), W = Math.max(2, Math.round(view.w * pr)), H = Math.max(2, Math.round(view.h * pr)), w = Math.max(2, Math.round(W / px)), h = Math.max(2, Math.round(H / px)), T = this.targets(w, h), persp = !!(cam as PerspectiveCamera).isPerspectiveCamera
@@ -159,7 +159,7 @@ export class Pipeline {
     gpu.begin(); scene.updateMatrixWorld(); this.late.updateMatrixWorld(); cam.updateMatrixWorld(); if (this.unseen && gpu.patient && !out) this.foretell(T, scene, cam); if (!out) this.unseen = false; drawer.gather(scene, false, cam); drawer.gather(this.late, true, cam, false); lookThrough(E, cam, w, h); const past = this.recall(cam, E, w, h, !!out); this.sight.from(E.viewProj.value); this.sight.mask = cam.layers.mask; this.sight.eye = cam; this.sight.at.copy(E.eye.value); this.sight.dir.copy(E.look.value)
     this.shadows(scene, cam)
     this.lights.take(drawer.lights as Light[]); this.aimed = this.lights.own.some((s) => !!s.dir); this.lights.sort(this.lights.own.length ? [...this.shines, ...this.lights.own] : this.shines, cam, w, h, Math.min(Q.lights, gpu.mostLamps), E); gpu.lamps(this.lights.list.subarray(0, Math.max(1, this.lights.n) * 24) as Float32Array<ArrayBuffer>, (E.lamps.value.y ? this.lights.grid : NONE) as Uint32Array<ArrayBuffer>)
-    const near = gpu.turns.NEAR && persp, maps = { sunMap: this.sunMap?.card.view, lampMap: this.coneMap?.card.view }, last = () => past.kept ? { ...maps, sceneColor: past.picture().card.view } : maps; E.seen.value = near && past.kept ? this.contact : 0; let at = this.at0 = this.look1()
+    const near = gpu.turns.NEAR && persp, maps = { sunMap: this.sunMap?.card.view, lampMap: this.coneMap?.card.view }, last = () => past.kept ? { ...maps, sceneColor: past.picture().card.view } : maps; E.seen.value = near && past.kept ? this.contact : 0; let at = this.at0 = this.sendEye()
     if (this.stages.lit.length && !out) { this.with(last()); for (const f of this.stages.lit) f(this, view) }
     // 1. everything solid
     const bg = scene.background as any, back = bg?.isColor ? _c.copy(bg) : _c.set(0, 0, 0), solid = drawer.pick('solid', this.sight, drawer.on(T.solid)), here = { ...maps, sceneDepth: T.depth.card.view }
@@ -169,8 +169,8 @@ export class Pipeline {
     if (gpu.card.kind === 'webgpu' && (near || this.keeps.picture > 0)) {
       const K = this.keeper ??= new Keeper(this), B = this.bounce ??= new Bounce(this); let again = near && !past.kept ? gpu.patient && !gpu.card.software ? 3 : 1 : 0
       for (let anew = again > 0; ; again--) {
-        if (anew) { E.seen.value = 0; this.at0 = this.look1() } this.with(here); if (K.take(past, T.color, anew) && (!near || B.run(past, T.around, here, anew))) past.next(); else break
-        if (!again) break; E.seen.value = this.contact; at = this.at0 = this.look1(); paint(); anew = gpu.patient
+        if (anew) { E.seen.value = 0; this.at0 = this.sendEye() } this.with(here); if (K.take(past, T.color, anew) && (!near || B.run(past, T, here, anew))) past.next(); else break
+        if (!again) break; E.seen.value = this.contact; at = this.at0 = this.sendEye(); paint(); anew = gpu.patient
       }
     }
     this.with(here); if (this.keeps.deep && gpu.card.kind === 'webgpu') (this.keeper ??= new Keeper(this)).deepen(past); if (!out) for (const f of this.stages.solid) f(this, view)
@@ -180,7 +180,7 @@ export class Pipeline {
     const on: Canvas = { ...face(T.color), depth: T.depth.faces[0] && T.depthFace, depthFormat: T.depth.made }, late = drawer.pick('late', this.sight, drawer.on(on)), covered = late.length > 0
     if (covered) {
       if (this.needsCopy > 0) { const x = this.fx('copy'); x.uniforms.tMap.value = T.color; this.run(x, face(T.copy)) }
-      if (E.seen.value) { E.seen.value = 0; at = this.at0 = this.look1() } // from here on these pictures are others
+      if (E.seen.value) { E.seen.value = 0; at = this.at0 = this.sendEye() } // from here on these pictures are others
       drawer.near(late, this.sight).forEach((list, i) => { if (!list.length) return; const to = T.needNear(i), u = i ? SHAPES : GLASS; this.nearest(list, to); if (u.value !== to) { u.value = to; for (const r of late) if ((r.m as Shader).uniforms?.glassDepth === u) r.dress.again() } })
       const g0 = this.group, behind = this.group = gpu.group0({ ...maps, sceneDepth: T.depth.card.view, sceneColor: T.copy.card.view }); if (!out) for (const f of this.stages.late) f(this, view); this.group = g0
       const pass = gpu.pass(on, { label: 'late', clear: null, depth: 'read' }); drawer.draw(pass, late, this.sight, behind, at); pass.end()
@@ -258,7 +258,7 @@ export class Pipeline {
     const { gpu } = this, was = gpu.patient; gpu.patient = false; this.turnAll(scene, view.camera)
     try {
       const pr = gpu.card.canvas.width / Math.max(1, this.across), px = Math.max(1, this.post.pixel), T = this.targets(Math.max(2, Math.round(view.w * pr / px)), Math.max(2, Math.round(view.h * pr / px))); gpu.begin(); scene.updateMatrixWorld()
-      this.askAll(T, scene, view.camera); gpu.submit(); if (gpu.turns.NEAR) { const s = new Seen(gpu); s.w = T.w; s.h = T.h; (this.keeper ??= new Keeper(this)).ask(s, T.color); (this.bounce ??= new Bounce(this)).ask(s, T.around); this.seens.get(view.camera)?.drop(); this.seens.set(view.camera, s) }
+      this.askAll(T, scene, view.camera); gpu.submit(); if (gpu.turns.NEAR) { const s = new Seen(gpu); s.w = T.w; s.h = T.h; (this.keeper ??= new Keeper(this)).ask(s, T.color); (this.bounce ??= new Bounce(this)).ask(s, T); this.seens.get(view.camera)?.drop(); this.seens.set(view.camera, s) }
       const all = gpu.pending(); let done = 0; for (const p of all) void p.then(() => told?.(++done / all.length)); await Promise.race([Promise.all(all), new Promise((r) => setTimeout(r, most))])
     } finally { gpu.patient = was }
   }
@@ -300,7 +300,7 @@ export const face = (s: Sheet, i = 0): Canvas => ({ w: s.w, h: s.h, colors: [s.f
 
 class Targets {
   /** The solid scene as the card draws it. */ solid: Canvas; fine?: Sheet; fineDepth?: Sheet; color: Sheet; depth: Sheet; depthFace: GPUTextureView; onDepth: Canvas
-  copy: Sheet; private near?: Sheet; beams: Sheet[] = []; bloom: Sheet[] = []; glow: Sheet[] = []; rays: Sheet[] = []; private all: Sheet[] = []
+  copy: Sheet; private near?: Sheet; private told?: Sheet; beams: Sheet[] = []; bloom: Sheet[] = []; glow: Sheet[] = []; rays: Sheet[] = []; private all: Sheet[] = []
   constructor(private gpu: Gpu, readonly w: number, readonly h: number, q: Quality) {
     const half = (x: number, k: number) => Math.max(1, Math.round(x / k)), hdr = (name: string, a: number, b: number) => this.sheet(name, a, b, HDR), stencil = stencilled(gpu)
     this.color = hdr('scene', w, h); this.depth = this.sheet('depth', w, h, stencil); this.depthFace = this.depth.tex.createView(); this.onDepth = { w, h, colors: [], fine: [], depth: this.depthFace, formats: [], depthFormat: stencil, samples: 1 }
@@ -309,7 +309,8 @@ class Targets {
     this.copy = hdr('behind', half(w, 2), half(h, 2)); if (q.rays) { this.beams = [0, 1].map(() => this.sheet('beams', half(w, 2), half(h, 2), 'rg16float')); this.rays = [0, 1].map(() => hdr('rays', half(w, 4), half(h, 4))) }
     for (let i = 0, a = half(w, 2), b = half(h, 2); i < 6 && Math.min(a, b) > 3; i++, a = half(a, 2), b = half(b, 2)) { this.bloom.push(hdr('half', a, b)); this.glow.push(hdr('glow', a, b)) }
   }
-  /** What every second pixel finds around it, before neighbours share it. */ get around() { return this.near ??= this.sheet('around', Math.max(1, this.w >> 1), Math.max(1, this.h >> 1), HDR, { storage: true }) }
+  /** What every second pixel finds around it, before neighbours share it, and what each square of 8 by 8 of these has to tell: see bounce.ts. */ get around() { return this.near ??= this.sheet('around', Math.max(1, this.w >> 1), Math.max(1, this.h >> 1), HDR, { storage: true }) }
+  get news() { return this.told ??= this.sheet('news of light', Math.ceil(this.around.w / 8), Math.ceil(this.around.h / 8), HDR, { storage: true }) }
   private sheet(name: string, w: number, h: number, f: GPUTextureFormat, o: { samples?: 1 | 4; mips?: number; storage?: boolean } = {}) { const s = this.gpu.pictures.sheet(name, w, h, f, o); this.all.push(s); return s }
   private ink?: Sheet; private lasts: Sheet[] = []; private dof?: Sheet; private nears: Sheet[] = []
   /** The finished picture, before its edges are smoothed. */
