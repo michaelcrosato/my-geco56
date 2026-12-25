@@ -74,7 +74,6 @@ export class Pipeline {
   quality: Quality = QUALITIES.high
   /** Things drawn after everything solid, in a tree of their own. Their shaders may read the solid picture: behindColor(), behindDepth(). See-through materials are drawn then wherever they are. */
   readonly late = new Scene()
-  /** While modules move to WebGPU: values that old shaders ask for. */ readonly lateUniforms: any = { tScene: { value: null }, tDepth: { value: null }, uRes: { value: new Vector2() }, uNearFar: { value: new Vector2() } }
   /** Effects of a game's own over the finished picture, one after the other: effect('scan', 'fn paint(uv: vec2f, px: vec2f) -> vec4f { … }', { tMap: { value: null } }). tMap is the picture so far. */
   readonly after: Shader[] = []
   /**
