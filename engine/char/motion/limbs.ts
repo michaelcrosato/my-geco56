@@ -188,7 +188,7 @@ export class Limbs {
     knee.set(off[i + 3], off[i + 4], off[i + 5]).applyQuaternion(_q.fromArray(G, b * 4)); const l = _b.set(off[i + 6], off[i + 7], off[i + 8]).applyQuaternion(_r.fromArray(G, b * 4 + 4)).add(knee).normalize()
     const front = _c.copy(AHEAD).applyQuaternion(_q); front.addScaledVector(l, -front.dot(l)).normalize(); knee.addScaledVector(l, -knee.dot(l)); knee.addScaledVector(front, 0.015 * this.leg - Math.min(0, knee.dot(front))).applyQuaternion(_q.setFromUnitVectors(l, line)); knee.addScaledVector(line, -knee.dot(line))
     turn.fromArray(G, f.first * 4 + 8); f.high = P[i + 10] * s; f.low = Math.min(f.high - this.sole * s, (P[i + 7] + _a.copy(this.heel).applyQuaternion(turn).y) * s)
-    turn.premultiply(this.turn); _a.copy(AHEAD).applyQuaternion(turn); f.head = flat(_a.x, _a.z) > 0.2 ? Math.atan2(_a.x, _a.z) : this.yaw
+    turn.premultiply(this.turn); /* By its side, which stays level when its heel is up behind him and its toes point back. */ _a.set(1, 0, 0).applyQuaternion(turn); f.head = flat(_a.x, _a.z) > 0.3 ? Math.atan2(-_a.z, _a.x) : this.yaw
   }
   /** Where a foot goes on this frame: with the pose, or on its place. */
   private plan(f: Foot, p: BodyPose, now: Cue, dt: number, mode: number) {
