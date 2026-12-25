@@ -182,11 +182,11 @@ export class Ground {
       ...terrain.uniforms, tNoise: { value: worldNoise(g) }, tGroundA: { value: a }, tGroundB: { value: b }, tColor: { value: this.tColor },
       uTiles: { value: tile }, /** Roughness of each layer as a whole. */ uDry: { value: L.map((l) => low ? 0.92 : l?.rough ?? (WET[l?.paint ?? 'turf'] ?? [0.9, 0.9]).reduce((p, q) => (p + q) / 2)) }, uGlow: { value: L.map((l) => l?.glow ?? 0) }, uAccent: { value: L.map((l) => col(l?.accent ?? '#000')) }, uHas: { value: L.map((l) => l ? 1 : 0) },
       uCliff: { value: new Vector4(cl[0], cl[1], spec.shore ?? 0.9, 0) }, uTop: { value: new Vector4(top[0], top[1], 0, spec.bands ?? 0) }, uTintA: { value: col(tints[0]) }, uTintB: { value: col(tints[1]) }, uLevel: { value: level },
-      uGrassFar: { value: new Vector4(gr.x, gr.y, gr.z, spec.grass ? 1 : 0) }, uFade: { value: new Vector4(26, 80, 0, 0) }, uCaustic: { value: new Vector4(0, 0, 0, 0) }, uSeaTime: { value: 0 },
+      uGrassFar: { value: new Vector4(gr.x, gr.y, gr.z, spec.grass ? 1 : 0) }, uFade: { value: new Vector4(26, 80, 0, 0) }, uCaustic: { value: new Vector4(0, 0, 0, 0) }, uSeaTime: { value: 0 }, /** The height of the sea when the land was made, and now. */ uTide: { value: new Vector2(level, level) },
     }
     this.material = new MeshStandardMaterial({ roughness: 1, metalness: 0 }); this.material.name = 'ground'
     hook(this.material, {
-      name: 'ground', uniforms: this.uniforms, flags: { LEAN: low }, attrs: 'iPatch: vec3f', vary: 'ij: vec2f', defs: SOIL, vertex: 'v.ij = in.iPatch.xy + in.position.xz * in.iPatch.z; p = terrainAt(v.ij, in.iPatch.z);',
+      name: 'ground', uniforms: this.uniforms, flags: { LEAN: low, OWN_SHORE: 1 }, attrs: 'iPatch: vec3f', vary: 'ij: vec2f', defs: SOIL, vertex: 'v.ij = in.iPatch.xy + in.position.xz * in.iPatch.z; p = terrainAt(v.ij, in.iPatch.z);',
       surface: 'let soil = soilAt(v.at, v.ij); s.albedo = soil.color; s.glow = soil.glow; s.rough = soil.rough; s.ao = soil.ao; s.normal = soil.n; spot.flat = soil.flat;',
     })
   }
@@ -253,7 +253,7 @@ fn soilAt(at: vec3f, ij: vec2f) -> Soil {
     // Under grass the ground is dark, and further off it takes the colour of the grass itself.
     r.color = mix((a * k.x + b * k.y + c * k.z) * bigTint(s, nm.z) * (1.0 - 0.45 * far.a * (1.0 - smoothstep(m.uFade.z, m.uFade.w, dist))), far.rgb, fade); r.rough = mix(look.x, r.rough, fade); r.ao = mix(look.y, 1.0, fade); r.n = normalize(N + (A.n * k.x + B.n * k.y + C.n * k.z) * (min(1.0 - fade * 0.8, near) * 1.1));
   }
-  let deep = nm.w - at.y; // the water beside this place
+  let deep = select(nm.w, m.uTide.y, abs(nm.w - m.uTide.x) < 0.02 + abs(m.uTide.x) * 0.002) - at.y; // the water beside this place, as high as it stands now
   if (m.uCaustic.x > 0.0 && deep > -m.uCaustic.y - 0.4 && nm.w > -900.0) {
     let damp = deep + (s.b.r - 0.5) * 0.22; let soaked = smoothstep(-m.uCaustic.y - 0.03, 0.02 - m.uCaustic.y * 0.6, damp); r.color *= mix(1.0, 0.78, smoothstep(-m.uCaustic.y - 0.34, -m.uCaustic.y - 0.06, damp)) * mix(1.0, 0.6, soaked); r.rough = mix(r.rough, 0.3, soaked * (1.0 - 0.5 * fade));
     if (deep > 0.0) { let q = at.xz * 0.11; let k = textureSample(tNoise, tNoiseS, q + m.uSeaTime * vec2f(0.013, 0.009)).b + textureSample(tNoise, tNoiseS, q * 1.37 - m.uSeaTime * vec2f(0.011, -0.012) + 0.31).b; r.color *= 1.0 + pow(clamp(1.0 - k * 0.9, 0.0, 1.0), 3.0) * 2.0 * smoothstep(0.1, 0.9, deep) * exp(-deep * 0.3); }

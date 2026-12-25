@@ -30,15 +30,17 @@ function swift() {
   const kind = process.env.CHROMIUM_WEBGL_RENDERER, own = process.env.GECO_SWIFTSHADER, lib = own ?? (/^swiftshader-[\w-]+$/.test(kind) ? `/opt/${kind}/${NAME}` : ''); if (!lib || lib === 'off' || !fs.existsSync(lib)) return
   const has = ` ${/^flags\s*:(.*)$/m.exec(info())?.[1] ?? ''} `; return own || ['avx2', 'bmi2', 'f16c', 'movbe', 'abm'].every((x) => has.includes(` ${x} `)) ? lib : undefined // it is made for processors of the last ten years
 }
-/** Ways to start this browser so that the processor draws, the quickest first: the program, what its environment needs, and whether its pictures have to be laid onto the page by hand (flat.js). */
+/** Mesa's driver on this machine, or nothing. */
+export const mesa = () => { const own = process.env.GECO_LAVAPIPE, f = own ?? MESA.find((f) => fs.existsSync(f)); return process.platform === 'linux' && f && f !== 'off' && fs.existsSync(f) ? f : '' }
+/** Ways to start this browser so that the processor draws, the quickest first: the program, what its environment needs, whether it keeps what it has translated, and whether its pictures have to be laid onto the page by hand (flat.js). */
 export function drivers(exe) {
   const out = [], usual = path.join(path.dirname(exe), NAME); if (process.platform !== 'linux') return [{ exe }]
-  const version = path.basename(path.dirname(path.dirname(exe))), fast = swift(), mesa = process.env.GECO_LAVAPIPE ?? MESA.find((f) => fs.existsSync(f)), cc = mesa && mesa !== 'off' && fs.existsSync(mesa) && ['cc', 'gcc', 'clang'].find((c) => { try { execFileSync(c, ['--version'], { stdio: 'ignore' }); return true } catch { return false } })
+  const version = path.basename(path.dirname(path.dirname(exe))), fast = swift(), lib = mesa(), cc = lib && ['cc', 'gcc', 'clang'].find((c) => { try { execFileSync(c, ['--version'], { stdio: 'ignore' }); return true } catch { return false } })
   if (cc) {
-    const made = folder(exe, `browser-${version}-${short(mesa + fs.readFileSync(SHIM, 'utf8'))}`, (dir, webgl) => { execFileSync(cc, ['-shared', '-fPIC', '-O2', `-DLAVAPIPE="${mesa}"`, '-o', path.join(dir, NAME), SHIM, '-ldl'], { stdio: 'ignore' }); webgl(fast ?? usual) })
+    const made = folder(exe, `browser-${version}-${short(lib + fs.readFileSync(SHIM, 'utf8'))}`, (dir, webgl) => { execFileSync(cc, ['-shared', '-fPIC', '-O2', `-DLAVAPIPE="${lib}"`, '-o', path.join(dir, NAME), SHIM, '-ldl'], { stdio: 'ignore' }); webgl(fast ?? usual) })
     // What was translated holds for one kind of processor, and a disk can move to another machine.
     const cpu = ['cpu family', 'model', 'stepping'].map((k) => new RegExp(`^${k}\\s*: (\\d+)`, 'm').exec(info())?.[1]).join('-'), kept = path.join(process.env.XDG_CACHE_HOME ?? path.join(os.homedir(), '.cache'), 'geco-shaders', cpu)
-    if (made) try { fs.mkdirSync(kept, { recursive: true }); out.push({ exe: made, flat: true, env: { MESA_SHADER_CACHE_DIR: kept, MESA_SHADER_CACHE_MAX_SIZE: '1G', LP_NUM_THREADS: String(Math.max(1, Math.min(4, os.availableParallelism() >> 1))), GALLIVM_PERF: 'no_aos_sampling,no_lod_ellipse' /* pictures are filtered as exactly as elsewhere */ } }) } catch { /* nowhere to keep them */ }
+    if (made) try { fs.mkdirSync(kept, { recursive: true }); out.push({ exe: made, flat: true, keeps: true, env: { MESA_SHADER_CACHE_DIR: kept, MESA_SHADER_CACHE_MAX_SIZE: '1G', LP_NUM_THREADS: String(Math.max(1, Math.min(4, os.availableParallelism() >> 1))), GALLIVM_PERF: 'no_aos_sampling,no_lod_ellipse' /* pictures are filtered as exactly as elsewhere */ } }) } catch { /* nowhere to keep them */ }
   }
   if (fast) { const made = folder(exe, `browser-${version}-${short(fast)}`, (dir, webgl) => { fs.symlinkSync(fast, path.join(dir, NAME)); webgl(fast) }); if (made) out.push({ exe: made }) }
   return [...out, { exe }]
@@ -56,3 +58,5 @@ export const proof = async () => {
   await back.mapAsync(GPUMapMode.READ); const all = new Uint8Array(back.getMappedRange()), n = new Uint32Array(all.buffer, 256 * N, N), near = (x, y) => Math.abs(x - y) < 2; let right = n.every((v, i) => v === i * 8)
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const i = y * 256 + x * 4; right &&= near(all[i], (x + 0.5) / N * 255) && near(all[i + 1], (y + 0.5) / N * 255) && near(all[i + 2], 51) && all[i + 3] === 255 } d.destroy(); return right
 }
+/** What would make games start sooner here, for a machine that has no driver that keeps its shaders. */
+export const advice = () => process.platform === 'linux' && process.env.GECO_LAVAPIPE !== 'off' ? `Games would start in a fifth of the time with a driver that keeps its shaders. On Ubuntu or Debian: sudo apt-get install mesa-vulkan-drivers gcc` : ''

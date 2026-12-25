@@ -8,7 +8,7 @@ import { ROOT, UsageError } from './build.mjs'
 import { loadCatalog } from './catalog.mjs'
 import { answer } from './instead.mjs'
 import { room } from './room.mjs'
-import { drivers, proof } from './soft.mjs'
+import { drivers, mesa, proof } from './soft.mjs'
 import { mistake } from './wgsl.mjs'
 
 export const DEVICES = {
@@ -36,12 +36,12 @@ const CARD = process.platform === 'linux' ? [['--enable-unsafe-webgpu', '--enabl
 const SOFT = ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-webgpu-adapter=swiftshader', '--use-vulkan=swiftshader', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
 
 let shared
-/** Starts (once) the best browser on this machine. Its gpu is the name of the graphics card, or 'software'. */
+/** Starts (once) the best browser on this machine. Its gpu is the name of the graphics card, or 'software'; keeps: its shaders are kept for the next start. */
 export const browser = () => shared ??= launch()
 /** On Linux with systemd the browser gets a memory group of its own (boxed.sh). */
 let boxed = process.platform === 'linux' && process.env.GECO_ROOM !== 'off' && !!process.env.XDG_RUNTIME_DIR && fs.existsSync(path.join(process.env.XDG_RUNTIME_DIR, 'systemd', 'private')) && ['/usr/bin/systemd-run', '/bin/systemd-run'].some((f) => fs.existsSync(f))
 async function start(x) {
-  const env = { ...process.env, ...x.env }, o = { args: [...BASE, ...x.args], headless: true, env }, own = (b) => { b.gpu = x.gpu; if (x.flat) flat(b); return b }
+  const env = { ...process.env, ...x.env }, o = { args: [...BASE, ...x.args], headless: true, env }, own = (b) => { b.gpu = x.gpu; b.keeps = x.keeps; if (x.flat) flat(b); return b }
   if (boxed) try { return own(await chromium.launch({ ...o, executablePath: path.join(import.meta.dirname, 'boxed.sh'), env: { ...env, GECO_BOXED: x.exe } })) } catch { boxed = false }
   return own(await chromium.launch({ ...o, executablePath: x.exe }))
 }
@@ -54,13 +54,13 @@ function flat(b) {
 }
 async function launch() {
   const own = !!process.env.GECO_BROWSER; let saved, last = ''; try { saved = JSON.parse(fs.readFileSync(cacheFile, 'utf8')) } catch { /* first run */ }
-  if (saved && fs.existsSync(saved.exe) && !own && !(saved.gpu === 'software' && process.env.GECO_GPU === 'card')) try { return await start(saved) } catch { /* look again */ }
+  if (saved && fs.existsSync(saved.exe) && !own && !(saved.gpu === 'software' && (process.env.GECO_GPU === 'card' || saved.mesa !== mesa()))) try { return await start(saved) } catch { /* look again */ }
   const exes = candidates()
   for (const ways of [card() ? CARD : [], process.env.GECO_GPU === 'card' ? [] : [SOFT]]) for (const exe of exes) for (const args of ways) for (const x of args !== SOFT || own ? [{ exe }] : drivers(exe)) { let b; try {
     b = await start({ ...x, args }); const p = await b.newPage(); await p.goto(pathToFileURL(path.join(import.meta.dirname, 'blind.js')).href) // only a page of its own sees WebGPU, not an empty one
     const name = await p.evaluate(async () => { const a = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' }).catch(() => null), i = a?.info; return i ? i.isFallbackAdapter ? 'software' : [i.vendor, i.architecture, i.description].filter(Boolean).join(' ') || 'graphics card' : '' }), soft = /software|swiftshader|llvmpipe/i.test(name)
     const good = name && !(soft && args !== SOFT) && (!x.flat || await Promise.race([p.evaluate(proof).catch(() => false), new Promise((r) => setTimeout(() => r(false), 20000 * busy()).unref())])); await p.close(); if (!good) { await b.close(); continue }
-    b.gpu = soft ? 'software' : name; if (!own) { fs.mkdirSync(path.dirname(cacheFile), { recursive: true }); fs.writeFileSync(cacheFile, JSON.stringify({ ...x, args, gpu: b.gpu })) } return b
+    b.gpu = soft ? 'software' : name; if (!own) { fs.mkdirSync(path.dirname(cacheFile), { recursive: true }); fs.writeFileSync(cacheFile, JSON.stringify({ ...x, args, gpu: b.gpu, mesa: soft ? mesa() : undefined })) } return b
   } catch (e) { last = String(e).split('\n')[0]; await b?.close().catch(() => {}) } }
   if (exes.length && !last && process.env.GECO_GPU === 'card') throw new UsageError('No browser here reaches a graphics card.', 'Leave out GECO_GPU=card: then the processor draws.')
   throw new UsageError(exes.length ? `A browser was found but did not start: ${last}` : 'No browser was found.', 'Run ./setup once; it installs one.')

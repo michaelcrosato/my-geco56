@@ -70,4 +70,4 @@ g.building({ style: 'village', size: [14, 10], floors: 2, enterable: true, at: [
 const a = g.arena({ shape: 'round', r: 16, style: 'temple', gates: 3, cover: 5 }) // a.gates[0].open(), a.random()
 ```
 
-**Courses**: `g.island({ at, r, style })`, `g.platform({ at, move: [[…]], seconds, size, style, spin, falls, waits, through, belt })` carries people (ladders, ropes: heroes), `g.spring({ at, height })`, `g.bridge(a, b, { style: 'rope' })`, `g.stairs({ from, to })`, `g.fence(points, 'picket')`, `g.hazard('spikes' | 'saw' | 'crusher' | 'blade' | 'roller' | 'fire' | 'laser', { at, on, off, phase, move })`.
+**Courses**: `g.island({ at, r, style })`, `g.platform({ at, move: [[…]], seconds, size, style, spin, falls, waits, through, belt, grip })` carries people (ladders, ropes: heroes), `g.spring({ at, height })`, `g.bridge(a, b, { style: 'rope' })`, `g.stairs({ from, to })`, `g.fence(points, 'picket')`, `g.hazard('spikes' | 'saw' | 'crusher' | 'blade' | 'roller' | 'fire' | 'laser', { at, on, off, phase, move })`. Floors that fall, sweepers, ice and mud: docs arenas.

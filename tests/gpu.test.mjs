@@ -1,6 +1,7 @@
 // The renderer itself: what a game may do with shaders, pictures and geometries, both ways of drawing, and a graphics card that goes away.
 import test from './part.mjs'
 import assert from 'node:assert/strict'
+import sharp from 'sharp'
 import { play } from './harness.mjs'
 import { glsl, mistake } from '../tools/wgsl.mjs'
 
@@ -144,4 +145,20 @@ test('a level of detail that is not shown yet is made ready too, and is not call
     g.state.other = () => { const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: 'blue' })); m.position.set(2, 1, 0); g.scene.add(m) }`, { ...SMALL })
   const shown = () => s.eval((g) => g.state.l.children.map((x) => x.visible)); await s.run(1.5); assert.deepEqual(await shown(), [false, true]); await s.eval((g) => g.camera.look([0, 2, -5], [0, 1, 0], 50)); await s.run(0.2); assert.deepEqual(await shown(), [true, false]); assert.deepEqual(await s.eval((g) => g.render.info.late), [])
   await s.eval((g) => g.state.other()); await s.run(0.2); assert.equal((await s.eval((g) => g.render.info.late)).length, 1, 'what nobody could know is still told'); assert.deepEqual(await s.errors(true), []); await s.close()
+})
+test('the page shows the picture that was drawn, whatever draws it and after a change of size', async () => {
+  const s = await play(`g.sky(); g.plane({ size: 30, mat: 'olive' }); g.box({ pos: [0, 1], mat: 'red' }); g.camera.look([3, 3, 6], [0, 1, 0])`, { sees: true, page: { width: 320, height: 180 } }); await s.page.addStyleTag({ content: '#geco > :not(canvas) { visibility: hidden !important }' })
+  /** The mean colour of 8 × 6 fields. */ const fields = (d, w, h, n) => Array.from({ length: 48 }, (_, i) => { const sum = [0, 0, 0]; let k = 0; for (let y = Math.floor((i >> 3) * h / 6); y < Math.floor(((i >> 3) + 1) * h / 6); y++) for (let x = Math.floor((i & 7) * w / 8); x < Math.floor(((i & 7) + 1) * w / 8); x++, k++) for (let c = 0; c < 3; c++) sum[c] += d[(y * w + x) * n + c]; return sum.map((v) => v / k) })
+  for (const size of [{ width: 320, height: 180 }, { width: 240, height: 200 }]) {
+    await s.page.setViewportSize(size); await s.run(0.2); const { w, h, text } = await s.eval(async (g) => { const { w, h, data } = await g.render.pixels(); let text = ''; for (let i = 0; i < data.length; i += 8192) text += String.fromCharCode(...data.subarray(i, i + 8192)); return { w, h, text: btoa(text) } }); assert.ok(Math.abs(w / h - size.width / size.height) < 0.02, `${w} × ${h}`)
+    const shown = await sharp(await s.page.screenshot()).removeAlpha().raw().toBuffer({ resolveWithObject: true }), a = fields(Buffer.from(text, 'base64'), w, h, 4), b = fields(shown.data, shown.info.width, shown.info.height, shown.info.channels), off = Math.max(...a.flatMap((x, i) => x.map((v, c) => Math.abs(v - b[i][c])))); assert.ok(off < 4, `a field differs by ${off.toFixed(1)}`)
+  }
+  assert.deepEqual(await s.errors(), []); await s.close()
+})
+test('effects that rest are made ready too, at the start and when a switch of all shaders turns: the first blow is seen at once', async () => {
+  const s = await play(`g.sky({ time: 'noon' }); g.plane({ size: 40, mat: '#808080' }); const h = g.character('knight_m', { pos: [0, 0] }); g.camera.look([0, 3, -9], [0, 1, 0], 55); g.state.lamp = () => g.light({ pos: [2, 4, 0], cone: 0.6, toward: [2, 0, 0] })
+    g.state.bang = () => { g.explode([2, 0, 2]); g.shockwave([0, 0, 1]); g.trail(h); g.fx('hit', h); g.decal('crack', [1, 0]) }`), late = () => s.eval((g) => g.render.info.late)
+  await s.eval((g) => { g.render.gpu.patient = false }); await s.run(1.5); await s.eval((g) => g.state.bang()); await s.run(2.5); assert.deepEqual(await late(), [])
+  await s.eval((g) => g.state.lamp()); for (let i = 0; i < 200 && !await s.eval((g) => g.render.gpu.turns.CONES); i++) { await s.run(0.05); await new Promise((r) => setTimeout(r, 20)) } assert.ok(await s.eval((g) => g.render.gpu.turns.CONES), 'the switch has turned')
+  await s.eval((g) => g.state.bang()); await s.run(1); assert.deepEqual(await late(), []); assert.deepEqual(await s.errors(true), []); await s.close()
 })

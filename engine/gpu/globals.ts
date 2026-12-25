@@ -17,6 +17,7 @@ export const GLOBALS = {
   /** direction x, z, strength, gust speed */ gWind: v4(0.8, 0.6, 1, 1),
   /** Up to four moving things that bend grass: x, y, z, radius. */ gPush: { value: [new Vector4(0, 0, 0, 0), new Vector4(0, 0, 0, 0), new Vector4(0, 0, 0, 0), new Vector4(0, 0, 0, 0)] },
   /** snow cover, wetness, cloud shadow strength, cloud scale */ gCover: v4(0, 0, 0, 0.004), gCloudShift: { value: new Vector2() },
+  /** Height of the sea, or of the lakes and rivers that all lie as high, and how far above it things get wet (0: there is none). */ gTide: v4(),
   /** The square of the world that the roof map shows: middle x and z, one over its width, height of its zero. */ gRoofBox: v4(),
   /** Is there a roof map (0 or 1), and how much a roof darkens. */ gShade: { value: new Vector2(0, 0.7) },
   /** How hard it rains right now, for ripples. */ gRain: { value: 0 },

@@ -11,6 +11,7 @@ import type { Ai } from './ai'
 import type { Trip } from './legs'
 import type { Telegraph } from '../fx/decals'
 import { heft, jumpOf, radiusOf, runOf } from './body'
+import { brawl } from './brawler'
 import { Creep } from './sneak'
 
 export interface AutopilotOptions {
@@ -23,22 +24,28 @@ export interface AutopilotOptions {
   /** goTo: creeps there past guards. It takes a dark way, crouches, and waits while somebody looks. */
   sneak?: boolean
 }
-/** Who was last picked by which computer player in a brawl. */
-const hunted = new WeakMap<Entity, { by: Entity; t: number }>()
-/** Metres added to somebody's distance: the less sharp they are, the more computer players leave people alone at first, and the less they gang up. */
-const manners = (x: Entity, me: Entity, k: number, age: number, now: number) => { const h = hunted.get(x), p = (x as any).player as { bot: boolean } | undefined; return (p && !p.bot ? (1 - k) * (age < 6 ? 9 : 2.5) : 0) + (h && h.by !== me && h.by.alive && now - h.t < 1.5 ? 5 * (1 - 0.6 * k) : 0) }
 export type BotKind = 'fighter' | 'shooter' | 'collector' | 'runner' | 'brawler' | 'follower' | 'racer'
 export interface BotOptions {
   /** 0 clumsy to 1 sharp. Default from the player's difficulty option, else 0.5. */
   skill?: number
   /** Whom it goes for: a tag. Default everybody it can hurt. */
   foe?: string
-  /** What a collector picks up: a tag. Default 'pickup'. */
-  collect?: string
+  /** What a collector or a brawler picks up: a tag. Default 'pickup'. For brawlers also a function that says what a thing is worth to them: 1 is worth a few steps, 0 nothing, 3 a long way. */
+  collect?: string | ((thing: Entity) => number)
   /** Which way a runner runs: [x, z]. Default ahead, [0, 1]. */
   dir?: [number, number]
-  /** For a brawler: the middle of the arena, which it stays close to. Default the middle of the players. */
+  /** For a brawler: the middle of the arena, which it stays close to. Default the middle of the floor or of the players. */
   middle?: Place
+  /** Brawlers know g.floor, g.hazard, rings and marks on the ground by themselves. For rules of your own: does the ground hold at x, z, and will it in so many seconds? */
+  safe?: (x: number, z: number, soon: number) => boolean
+  /** Places of your own that a brawler keeps out of. */
+  avoid?: (x: number, z: number) => boolean
+  /** Seconds until something of your own comes through x, z over which a brawler has to jump. Infinity: nothing does. */
+  sweep?: (x: number, z: number) => number
+  /** The action with which a brawler strikes, if it is one of your own. Default the first of attack, shove, push, bump, slap, heavy, punch, kick, dash that the game has. It is held and let go. */
+  strike?: string
+  /** Seconds after which that blow is wound up fully. Default 0.55. 0: it strikes at once, when pressed. */
+  charge?: number
 }
 type Task = { done: (ok: boolean, why?: string) => void; tick: (dt: number) => void; until: number }
 const _v = new Vector3(), _w = new Vector3()
@@ -198,7 +205,7 @@ const BOTS: Partial<Record<BotKind, Think>> & Pick<Record<BotKind, Think>, 'figh
   fighter(a, o, dt, m) { if (a.g.clock.tick % 30 === 0 || !m.foe?.alive) { const l = foes(a, o); m.foe = l.length > 1 ? a.reach(l) ?? nearest(a, l) : l[0] } if (m.foe) a.fight(m.foe, dt); else BOTS.collector(a, o, dt, m) },
   shooter(a, o, dt, m) { BOTS.fighter(a, o, dt, m) },
   collector(a, o, dt, m) {
-    const g = a.g, tag = o.collect ?? 'pickup'; if (!m.item?.alive || m.item.visible === false || a.legs.short) { const skip = a.legs.short ? m.item : undefined; m.item = nearest(a, g.all(tag).filter((x) => x !== skip && x.visible !== false)) }
+    const g = a.g, tag = typeof o.collect === 'string' ? o.collect : 'pickup'; if (!m.item?.alive || m.item.visible === false || a.legs.short) { const skip = a.legs.short ? m.item : undefined; m.item = nearest(a, g.all(tag).filter((x) => x !== skip && x.visible !== false)) }
     if (m.item) a.legs.goTo(m.item, { near: 0.25 }); else a.legs.wander(12, { walk: false, rest: [0.2, 1] }); if (g.inputs.usesLook) a.turnTo(undefined, 0.06, dt)
   },
   follower(a, _o, dt) { const p = a.g.players.find((q) => q !== a.player && !q.bot && q.entity?.alive); if (p) a.legs.chase(p.entity!, { near: 2.6 }); else a.legs.wander(8); if (a.g.inputs.usesLook) a.turnTo(undefined, 0.06, dt) },
@@ -210,24 +217,7 @@ const BOTS: Partial<Record<BotKind, Think>> & Pick<Record<BotKind, Think>, 'figh
     if (high || (low && !g.inputs.index.has('jump'))) { if (!m.side) { const left = wall(1.4, 0.5, far + 3), right = wall(-1.4, 0.5, far + 3); side = m.side = left && !right ? -1 : right && !left ? 1 : (left?.dist ?? 99) > (right?.dist ?? 99) ? 1 : -1 } } else if (!wall(-(m.side ?? 0) * 0.6, 0.4, far + 1)) side = m.side = 0
     const jump = g.inputs.index.has('jump') && e.grounded !== false && !high && ((low && low.dist < far) || hole(far * 0.75)); a.player.input.set({ dir: { x: dx * (side ? 0.6 : 1) + dz * side * 0.8, z: dz * (side ? 0.6 : 1) - dx * side * 0.8 }, press: jump ? ['jump'] : [], hold: jump || (m.air = e.grounded === false && e.vel.y > 0) ? ['jump'] : [] })
   },
-  // On a platform: come from the middle, push outwards, and never stand near the edge.
-  brawler(a, o, dt, m) {
-    const g = a.g, e = a.e, k = a.skill, i = a.player.input, all = foes(a, o).filter((x) => x.pos.y > e.pos.y - 3), P = g.physics; m.next = (m.next ?? 0) - dt; m.age = (m.age ?? 0) + dt
-    const mid = o.middle ? toVec(o.middle, _w) : _w.set(0, 0, 0); if (!o.middle) { const who = g.players.map((p) => p.entity).filter((x) => x?.alive) as Entity[]; for (const x of who) mid.addScaledVector(x.pos, 1 / who.length) }
-    const ground = (x: number, z: number) => { const h = P.ground(x, z, e.pos.y + 1, e); return !!h && h.y > e.pos.y - 2.5 }, out = _v.set(e.pos.x - mid.x, 0, e.pos.z - mid.z), v = Math.hypot(e.vel.x, e.vel.z), look = 0.9 + v * 0.3, sx = e.vel.x / (v || 1), sz = e.vel.z / (v || 1)
-    if (!ground(e.pos.x, e.pos.z)) { i.set({ dir: { x: -out.x, z: -out.z }, press: g.time - (m.jump ?? -9) > 0.3 && e.vel.y < 0 && g.inputs.index.has('jump') ? (m.jump = g.time, ['jump']) : [], hold: ['jump'].filter((n) => g.inputs.index.has(n)) }); return } // off the edge: back, and jump again if it can
-    if (v > 1 && !ground(e.pos.x + sx * look, e.pos.z + sz * look)) { i.set({ dir: { x: -out.x, z: -out.z }, hold: [] }); return }
-    if (m.next <= 0 || !m.foe?.alive) { m.next = 0.8 + (1 - k); const best = all.map((x) => [a.e.dist(x) - Math.hypot(x.pos.x - mid.x, x.pos.z - mid.z) * 0.6 * k + g.range(0, 2) + manners(x, e, k, m.age, g.time), x] as const).sort((p, q) => p[0] - q[0])[0]; m.foe = best?.[1]; if (m.foe) hunted.set(m.foe, { by: e, t: g.time }); const item = nearest(a, g.all(o.collect ?? 'pickup').filter((x) => x.visible !== false)); m.item = item && e.dist(item) < 7 && g.chance(0.5 + 0.3 * k) ? item : undefined }
-    if (m.item?.alive) { i.set({ dir: e.dirTo(m.item), hold: [] }); return } const T = m.foe as Entity | undefined; if (!T) { i.set({ dir: { x: -out.x * 0.3, z: -out.z * 0.3 }, hold: [] }); return }
-    // With the edge at one's back and somebody coming, the first thing is to get round them and away from it.
-    const ol = Math.hypot(out.x, out.z) || 1, ox = out.x / ol, oz = out.z / ol; if (m.next > 0.75 + (1 - k)) m.wary = g.chance(0.45 + 0.5 * k); if (m.wary && ol > 2 && !ground(e.pos.x + ox * 2.6, e.pos.z + oz * 2.6)) { let near: Entity | undefined; for (const x of all) if (e.dist(x) < 4.2 && (x.pos.x - mid.x) * ox + (x.pos.z - mid.z) * oz < ol && (!near || e.dist(x) < e.dist(near))) near = x; if (near) { const side = (near.pos.x - e.pos.x) * -oz + (near.pos.z - e.pos.z) * ox > 0 ? -1 : 1; i.set({ dir: _v.set(-ox - oz * side * 1.1, 0, -oz + ox * side * 1.1).normalize(), hold: [] }); m.charge = 0; return } }
-    // Line up so that a push sends them over the edge, not across the arena.
-    const tx = T.pos.x - mid.x, tz = T.pos.z - mid.z, tl = Math.hypot(tx, tz) || 1, gx = T.pos.x - tx / tl * 1.5, gz = T.pos.z - tz / tl * 1.5, d = e.dist(T), inside = Math.hypot(e.pos.x - mid.x, e.pos.z - mid.z) < tl - 0.3 || tl < 1.5, shove = ['attack', 'shove', 'push', 'heavy', 'dash', 'kick'].find((n) => g.inputs.index.has(n))
-    const dir = inside || g.rng.next() > k ? e.dirTo(T) : _v.set(gx - e.pos.x, 0, gz - e.pos.z).normalize(); i.set({ dir })
-    // A dash carries as far as it goes: only where there is floor left behind the other one, or when somebody clumsy forgets to look.
-    const to = shove === 'dash' ? e.dirTo(T) : null, room = !to || ground(e.pos.x + to.x * 3.6, e.pos.z + to.z * 3.6) || d < 1.5 && ground(e.pos.x + to.x * 2.2, e.pos.z + to.z * 2.2) || k < 0.3 && g.chance(0.02); m.rest = (m.rest ?? 1) - dt; if (shove === 'dash') { if (room && m.rest <= 0 && d < 2.6 && (inside || k < 0.4)) { m.rest = 2.6 - k + g.range(0, 0.8); i.set({ press: ['dash'] }) } } else if (shove && d < 2.6 && (inside || k < 0.4)) { m.charge = (m.charge ?? 0) + dt; if (m.charge < 0.25 + 0.35 * k) i.set({ hold: [shove], press: m.charge <= dt ? [shove] : [] }); else { i.set({ hold: [] }); if (m.charge > 0.9 + (1 - k)) m.charge = 0 } } else if (m.charge) { m.charge = 0; i.set({ hold: [] }) }
-    if (g.inputs.index.has('jump') && T.pos.y > e.pos.y + 0.6 && d < 3 && e.grounded !== false && g.chance(0.05)) i.set({ press: ['jump'] })
-  },
+  brawler(a, o, dt, m) { brawl(a, o, dt, m, foes(a, o)) },
 }
 /** @internal A kit brings a kind of its own. */
 export const teach = (kind: BotKind, think: Think) => { BOTS[kind] = think }
