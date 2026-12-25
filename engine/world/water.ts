@@ -304,11 +304,13 @@ fn faceBehind(uv: vec2f, z: f32) -> vec3f {
   let lens = vec2f(2, -2) / vec2f(g.proj[0][0], g.proj[1][1]); let e = vec2f(select(a.x, a.y, abs(a.y) < abs(a.x)), select(b.x, b.y, abs(b.y) < abs(b.x))) / (g.texel * lens);
   return normalize((g.toWorld * vec4f(e, dot(e, (uv - 0.5) * lens + g.proj[2].xy / vec2f(g.proj[0][0], g.proj[1][1])) - w, 0)).xyz);
 }
+#if BED
 /// Does a slope go on uphill for so many metres as it is where one sees it? The bevelled edge of a step does not.
 fn goesOn(on: vec3f, uphill: vec2f, far: f32, tilt: f32) -> bool {
   let way = uphill * (far / max(length(uphill), 1e-4)); let end = on + vec3f(way.x, far * tilt, way.y); let c = g.viewProj * vec4f(end, 1); let e = vec2f(c.x, -c.y) / c.w * 0.5 + 0.5; let z = dot(end - g.eye, g.look); let there = behindDepth(e);
   return any(e != saturate(e)) || select(end.y + g.look.y * (there - z), g.eye.y + (end.y - g.eye.y) * there / z, g.persp > 0.5) > on.y + far * tilt * 0.6;
 }
+#endif
 #endif
 /// Small ripples at a place: their slope, and the lace of foam. small: how much smaller than on a lake.
 fn ripple(q: vec2f, small: f32) -> vec3f {
