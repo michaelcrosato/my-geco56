@@ -1,15 +1,18 @@
 // The clock of a run, its split times, and the ghost of the best one: for time trials of any game. Kept in the save of this machine
 // and only for looks, so it is safe while playing online.
-import { Color, Mesh, NormalBlending, Object3D, ShaderMaterial, SkinnedMesh, Vector3 } from 'three'
+import { Color, Object3D, Vector3, Vector4, type Mesh } from 'three'
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js'
 import type { Game } from '../game'
 import { Entity } from '../core/entity'
 import { fail } from '../core/errors'
 import { angleTo, clamp, toColor, type Tint } from '../core/math'
+import { Shader } from '../gpu/shader'
 import { Animator } from './anim'
 import { Character, POSES } from './character'
 import { Creature } from './creature'
 import { Hero } from './hero'
+import { seeThrough } from './merge'
+import { GLASS } from '../render/pipeline'
 import { Lively } from './lively'
 
 export interface RunOptions {
@@ -67,26 +70,30 @@ export class Run {
   }
 }
 
-const glass = (color: Tint) => {
-  const uniforms = { uColor: { value: toColor(color, new Color()) }, uFade: { value: 0 } }, vertexShader = '#include <common>\n#include <skinning_pars_vertex>\nvarying vec3 vN, vV; void main() {\n#include <beginnormal_vertex>\n#include <skinbase_vertex>\n#include <skinnormal_vertex>\n#include <begin_vertex>\n#include <skinning_vertex>\nvec4 p = modelViewMatrix * vec4( transformed, 1.0 ); vN = normalMatrix * objectNormal; vV = -p.xyz; gl_Position = projectionMatrix * p; }'
-  const solid = new ShaderMaterial({ name: 'ghost-depth', uniforms, vertexShader, fragmentShader: 'void main() { gl_FragColor = vec4( 0.0 ); }', colorWrite: false, depthWrite: true, transparent: true })
-  const skin = new ShaderMaterial({ name: 'ghost-run', uniforms, vertexShader, fragmentShader: 'uniform vec3 uColor; uniform float uFade; varying vec3 vN, vV; void main() { float n = abs( dot( normalize( vN ), normalize( vV ) ) ), rim = pow( 1.0 - n, 1.6 ), near = smoothstep( 0.8, 2.6, length( vV ) ); gl_FragColor = vec4( mix( uColor, vec3( 1.0 ), rim * 0.45 ), ( 0.24 + rim * 0.62 ) * uFade * near ); }', transparent: true, depthWrite: false, blending: NormalBlending }); return { solid, skin, uniforms }
-}
+/** What the runner is made of: brightest at its rim, and gone where it would fill the picture. Its colour and how much of it is there are the tint of what wears it. */
+const RUNNER = seeThrough(new Shader({ name: 'ghost of a run', transparent: true, depthWrite: false, uniforms: { glassDepth: GLASS }, code: /* wgsl */`
+#include body, glass
+struct Vary { at: vec3f, n: vec3f, @flat look: vec4f }
+@vertex fn corner(in: In) -> Vary { let o = thing(in.slot); let b = bodyAt(in, o); return Vary(g.viewProj * vec4f(b.at, 1), b.at, b.n, o.tint); }
+@fragment fn paint(v: Vary) -> @location(0) vec4f {
+  if (!outermost(v.clip)) { discard; } let to = g.eye - v.at; let far = length(to); let rim = pow(1.0 - abs(dot(normalize(v.n), to / far)), 1.6);
+  return vec4f(mix(v.look.rgb, vec3f(1), rim * 0.45), (0.24 + rim * 0.62) * v.look.a * smoothstep(0.8, 2.6, far));
+}` }))
 /** The see-through runner. It is a picture only: no entity, no body. */
 class Shade {
-  private root = new Object3D(); private mats: ReturnType<typeof glass>; private anim?: Animator; private lively?: Lively; private pivot = new Object3D(); private mix = new Map<string, number>(); private yaw = 0; private top: number
+  private root = new Object3D(); private look: Vector4; private anim?: Animator; private lively?: Lively; private pivot = new Object3D(); private mix = new Map<string, number>(); private yaw = 0; private top: number
   constructor(readonly g: Game, readonly who: Entity, color: Tint) {
-    this.mats = glass(color); let model: Object3D; const w = who as any; this.top = w.speed ?? 6
+    const { r, g: green, b } = toColor(color, new Color()), look = this.look = new Vector4(r, green, b, 0); let model: Object3D; const w = who as any; this.top = w.speed ?? 6
     if (who instanceof Character) { model = cloneSkinned(who.model); const drop: Object3D[] = []; model.traverse((x) => { if (x.name === 'shade' || x.name === 'hidden' || /^level[1-9]/.test(x.name)) drop.push(x) }); for (const x of drop) x.removeFromParent(); model.position.y = 0; this.anim = new Animator(who.rig, model) }
-    else if (who instanceof Creature) { const still = who.still(this.mats.skin); still.position.set(0, 0, 0); still.quaternion.identity(); model = new Object3D(); model.add(still); this.lively = new Lively(this.pivot, model, who.height) }
+    else if (who instanceof Creature) { const still = who.still(RUNNER); still.position.set(0, 0, 0); still.quaternion.identity(); model = new Object3D(); model.add(still); this.lively = new Lively(this.pivot, model, who.height) }
     else if (who instanceof Hero) { model = who.model.clone(true); const drop: Object3D[] = []; model.traverse((x) => { if (x.name === 'hidden') drop.push(x) }); for (const x of drop) x.removeFromParent(); this.pivot.scale.copy(who.scale); this.lively = new Lively(this.pivot, model, who.height / who.scale.y) }
     else { model = who.object.clone(true); model.position.set(0, 0, 0); model.quaternion.identity() }
     const all: Mesh[] = []; model.traverse((x) => { x.visible = true; if ((x as Mesh).isMesh) all.push(x as Mesh) })
-    for (const m of all) { m.material = this.mats.skin; m.renderOrder = 41; m.castShadow = m.receiveShadow = false; m.frustumCulled = false; m.layers.set(0); const s = (m as any).isSkinnedMesh ? new SkinnedMesh(m.geometry, this.mats.solid) : new Mesh(m.geometry, this.mats.solid); if ((m as any).isSkinnedMesh) { (s as unknown as SkinnedMesh).bind((m as SkinnedMesh).skeleton, (m as SkinnedMesh).bindMatrix); m.parent!.add(s); s.position.copy(m.position); s.quaternion.copy(m.quaternion); s.scale.copy(m.scale) } else m.add(s); s.renderOrder = 40; s.frustumCulled = false }
-    this.pivot.add(model); this.root.add(this.pivot); this.root.name = 'ghost of the best run'; g.scene.add(this.root)
+    for (const m of all) { m.material = RUNNER; m.renderOrder = 40; m.castShadow = m.receiveShadow = m.frustumCulled = false; m.layers.set(0); (m as any).paint = { tint: look } }
+    this.pivot.add(model); this.root.add(this.pivot); this.root.name = 'ghost of the best run'; g.scene.add(this.root); void g.render.pipeline.foresee([this.root], g.camera.three)
   }
   show(dt: number, x: number, y: number, z: number, yaw: number, vx: number, vy: number, vz: number, doing: string, on: boolean) {
-    const u = this.mats.uniforms.uFade, w = this.who.pos, near = clamp((Math.hypot(w.x - x, w.y - y, w.z - z) - 0.4) / 1.4, 0.12, 1); u.value += ((on ? near : 0) - u.value) * (1 - Math.exp(-7 * dt)); this.root.visible = u.value > 0.01; if (!this.root.visible) return
+    const u = this.look, w = this.who.pos, near = clamp((Math.hypot(w.x - x, w.y - y, w.z - z) - 0.4) / 1.4, 0.12, 1); u.w += ((on ? near : 0) - u.w) * (1 - Math.exp(-7 * dt)); this.root.visible = u.w > 0.01; if (!this.root.visible) return
     this.root.position.set(x, y, z); this.root.rotation.y = this.yaw = yaw; const s = Math.hypot(vx, vz)
     if (this.lively) this.lively.update(dt, { vx, vy, vz, yaw, grounded: ['stand', 'walk', 'run', 'crouch', 'slide', 'rail'].includes(doing), doing, top: this.top, tilt: 0, rate: vy, flips: 0 })
     if (this.anim) {
@@ -95,7 +102,7 @@ class Shade {
       const run = c._clip(name); this.anim.advance(dt, run && run.speed ? clamp(s / run.speed, 0.5, 1.9) / run.dur : 0); this.anim.pose()
     }
   }
-  remove() { this.root.removeFromParent(); this.mats.skin.dispose(); this.mats.solid.dispose() }
+  remove() { this.root.removeFromParent() }
 }
 const runs = new WeakMap<Game, Run[]>()
 export const runsOf = (g: Game) => { let l = runs.get(g); if (!l) runs.set(g, l = []); return l }
