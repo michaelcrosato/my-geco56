@@ -28,7 +28,6 @@ const KNOCKS: Record<string, (power: number, ahead: number, aside: number, speed
   rise: (p, _a, _s, _v, o) => { o.down = 0.12 * p; o.bend = 0.12 * p },
   // A blow takes the chest along, turns the side away that it meets, and buckles the knees a little.
   hit: (p, a, s, _v, o) => { const k = Math.min(0.5, 0.14 + 0.9 * p); o.bend = a * k; o.aside = s * k; o.twist = 0.7 * s * k + 0.2 * k; o.down = 0.12 * k; o.arms = 0.6 * k },
-  stop: (p, _a, _s, _v, o) => { o.bend = 0.05 * p; o.down = 0.006 * p },
   brace: (p, a, s, _v, o) => { o.bend = -a * p; o.aside = -s * p; o.down = 0.1 * p; o.arms = p },
 }
 
@@ -37,7 +36,7 @@ export class Springs {
   /** Where the six are, how fast they go, where head and arms have them, a moment later, and what is drawn of them. */ private readonly x = row(six()); private readonly v = row(six()); private readonly late = row(six()); private readonly drawn = row(six())
   private readonly kick = six(); private readonly kicks = row(six()); private heard = -1
   /** Radians he leans ahead and to his left. */ private ahead = 0; private side = 0
-  /** Fastest since he began to brake, and whether his chest has been carried on already. */ private top = 0; private carried = false; private readonly floor = new Vector3()
+  /** Fastest since he began to brake, and his speed on the last frame. */ private top = 0; private paced = 0; private readonly floor = new Vector3()
   /** Radians his hips are behind his heading, and how fast that changes. */ private behind = 0; private turning = 0; private yaw = NaN; private host: unknown = null; private hostYaw = 0
   /** Bones of the spine that this body has. */ private spine: number[] = []
   private look = 0; private pitch = 0; private breath = fxRng.next() * 6.283; private effort = 0
@@ -48,7 +47,7 @@ export class Springs {
     KNOCKS[kind]?.(power, (from.x * s + from.z * c) * far2, (from.x * c - from.z * s) * far2, Math.abs(from.y), o); row(o, this.kicks); for (let i = 0; i < N; i++) this.v[i] += this.kicks[i] / PEAK
   }
   /** Where the six are. */ get six(): Six { const x = this.x; return { bend: x[BEND], aside: x[ASIDE], twist: x[TWIST], down: x[DOWN], tuck: x[TUCK], arms: x[ARMS] } }
-  clear() { this.x.fill(0); this.v.fill(0); this.late.fill(0); this.ahead = this.side = this.top = this.behind = this.turning = this.look = this.pitch = this.effort = 0; this.carried = false; this.yaw = NaN; this.heard = -1; this.floor.set(0, 0, 0) }
+  clear() { this.x.fill(0); this.v.fill(0); this.late.fill(0); this.ahead = this.side = this.top = this.behind = this.turning = this.look = this.pitch = this.effort = 0; this.yaw = NaN; this.heard = -1; this.floor.set(0, 0, 0) }
 
   /** Before the limbs. */
   apply(p: BodyPose, now: Cue, dt: number, care: Care) {
@@ -83,11 +82,13 @@ export class Springs {
   }
   /** Leaning into what pushes him, and the chest that goes on when he stops. */
   private weigh(now: Cue, pace: number, stands: boolean, dt: number) {
-    const s = Math.sin(this.yaw), c = Math.cos(this.yaw), f = now.floor.push, ax = now.push.x + f.x, az = now.push.z + f.z, ahead = ax * s + az * c, aside = ax * c - az * s, k = 1 - Math.exp(-10 * dt)
-    this.ahead += ((stands ? clamp(Math.atan(ahead / 20), -0.21, 0.297) : 0) - this.ahead) * k; this.side += ((stands ? clamp(Math.atan(aside / 20), -0.35, 0.35) : 0) - this.side) * k
+    const s = Math.sin(this.yaw), c = Math.cos(this.yaw), f = now.floor.push, ax = now.push.x + f.x, az = now.push.z + f.z, ahead = ax * s + az * c, aside = ax * c - az * s, k = 1 - Math.exp(-10 * dt), to = stands ? clamp(Math.atan(ahead / 20), -0.21, 0.297) : 0
+    // He comes up again faster than he leans back.
+    this.ahead += (to - this.ahead) * (this.ahead < Math.min(0, to) ? 1 - Math.exp(-16 * dt) : k); this.side += ((stands ? clamp(Math.atan(aside / 20), -0.35, 0.35) : 0) - this.side) * k
     // A floor that starts or stops under him takes the feet first.
     const jx = f.x - this.floor.x, jz = f.z - this.floor.z, jerk = flat(jx, jz); if (jerk > 3) this.push('brace', Math.min(0.3, 0.015 * jerk), _v.set(jx, 0, jz)); this.floor.set(f.x, 0, f.z)
-    if (!stands || now.asked > pace - 0.3 && pace > 0.3) { this.top = pace; this.carried = false } else if (pace > this.top) this.top = pace; else if (!this.carried && this.top > 2 && pace < 0.4 * this.top) { this.carried = true; this.push('stop', this.top, _v.set(0, 0, 0)) }
+    // His feet stop, his chest goes on: from the last two fifths of the braking, so that it is furthest when he stands.
+    if (!stands || now.asked > pace - 0.3 && pace > 0.3 || pace > this.top) this.top = pace; else if (this.top > 2) { const lost = Math.min(this.paced, 0.4 * this.top) - pace; if (lost > 0) { this.v[BEND] += 0.18 * lost / PEAK; this.v[DOWN] += 0.018 * lost / PEAK } } this.paced = pace
   }
   /** Radians the chest is lifted by a breath: deeper and quicker after twelve seconds of running. */
   private breathe(pace: number, tall: number, dt: number) { this.effort = damp(this.effort, clamp((pace / (6 * Math.sqrt(tall))) ** 2), 1 / 6, dt); this.breath = (this.breath + (1.6 + 2.4 * this.effort) * dt) % 6.2831853; return -(0.012 + 0.03 * this.effort) * Math.sin(this.breath) }
