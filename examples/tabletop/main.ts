@@ -5,6 +5,8 @@ const PRICE = { home: 40, farm: 30, mill: 70, well: 25 }
 game({
   title: 'Millbrook', tagline: 'Room for twenty before the evening.', look: 'storybook',
   controls: { pointer: true, confirm: true, cancel: true }, players: { max: 2 },
+  page: { about: 'Build a little town on a grid. Homes bring coins, farms feed them, mills help the farms: make room for twenty people.', icon: 'windmill', color: '#5b8f4e' },
+  hub: { genre: 'Strategy', tags: 'cozy, tycoon', goal: 'Make room for twenty people first', play: ['parallel', 'same-screen co-op 2'], score: (g) => g.state.people, label: 'people', minutes: 5, model: 'Claude Opus 5.6', effort: 'high', harness: 'Claude Code' },
   menu: { howto: 'Homes bring coins, more beside a well. Farms beside a home double what it brings. Mills help every farm around.' },
   play(g) {
     const GOAL = 20, s = g.state as { coins: number; people: number }; s.coins = 160; s.people = 0

@@ -14,6 +14,8 @@ game({
   title: 'Crumble', tagline: 'Four friends, one cake', look: 'candy',
   controls: { dash: { label: 'Shove', touch: 'big' }, jump: true },
   players: { min: 1, max: 4, bots: true, online: true },
+  page: { about: 'Up to four animals shove each other off arenas that fall apart under them. The last one standing takes the round.', icon: 'cake', color: '#e0709a' },
+  hub: { genre: 'Action', tags: 'arcade, party, physics', goal: 'Win three rounds: stay on while the others fall', play: ['shared-world versus 2-4', 'parallel', 'same-screen versus 2-4'], label: 'rounds', minutes: 4, model: 'Claude Opus 5.6', effort: 'high', harness: 'Claude Code' },
   menu: { picks: { animal: { label: 'Animal', items: KINDS.map((id) => ({ id, model: id })) } }, howto: '[dash] into the others to shove them off. [jump] over whatever comes along the floor. Whoever is out blows from a cloud.' },
   challenges: [
     { id: 'one-off', verb: 'hit', seconds: 15, goal: 'Shove somebody off the cake', bots: 3, score: (g) => g.state.match.knocks(g.player), tip: '[dash] into them near the edge' },
@@ -28,7 +30,7 @@ game({
     const lamp = g.light({ pos: [0, 15, 0], toward: [0, 5, 0], cone: 1.3, power: 3, range: 30, color: '#ffe6bd' })
     let floor: Floor
     const match = g.state.match = g.match({
-      to: g.challenge ? 1 : 3, seconds: 50, label: (n) => { const a = ARENAS[(n - 1) % 3]; return [a.name, a.text] },
+      to: g.challenge && !g.challenge.round ? 1 : 3, seconds: 50, label: (n) => { const a = ARENAS[(n - 1) % 3]; return [a.name, a.text] },
       round(n, m) {
         const a = ARENAS[(n - 1) % 3], d = a.floor.r! * 0.45; for (const e of [...g.all('floor'), ...g.all('hazard'), ...g.all('pickup')]) e.remove()
         g.sky.set({ time: a.time }, 1.5); lamp.enabled = a.time === 'night'; floor = g.floor(a.floor); const y = floor.pos.y; for (const [kind, o] of n > 3 ? a.dangers : a.dangers.slice(0, -1)) g.hazard(kind, o)

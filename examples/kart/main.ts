@@ -19,6 +19,8 @@ game({
   controls: vehicleControls('kart', { item: true, honk: true }),
   players: { min: 1, max: 4, split: true },
   music: { play: { style: 'synthwave' } },
+  page: { about: 'Eight karts on three circuits. Drift for a boost, throw what you find, and be home first.', icon: 'flag_checkered', color: '#e2542f' },
+  hub: { genre: 'Racing', tags: 'arcade, vehicles, party', goal: 'Three laps: cross the line first', play: ['ghost 2-4', 'parallel', 'shared-world versus 2-4', 'split-screen versus 2-4'], params: { circuit: [0, 1, 2] }, minutes: 3, source: 'Mario Kart 64', model: 'Claude Opus 5.6', effort: 'high', harness: 'Claude Code' },
   challenges: [
     { id: 'boost', verb: 'drift', seconds: 12, goal: 'Get two boosts out of drifts', target: 2, label: 'boosts', tip: 'Hold [drift] into the bend, let go when sparks fly', params: { racers: 1 }, start: (g) => roll(g, 0.2), score: (g) => g.state.boosts },
     { id: 'pass-three', verb: 'race', seconds: 15, goal: 'Overtake three karts', target: 3, label: 'karts', score: (g) => g.state.passed },
