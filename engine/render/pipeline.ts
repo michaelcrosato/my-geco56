@@ -88,8 +88,7 @@ export class Pipeline {
   /** @internal What the solid scene is drawn on. Whoever draws it on something else of the same make needs no other shaders. */
   get canvas(): Pick<Canvas, 'formats' | 'depthFormat' | 'samples'> { const many = this.quality.msaa > 0; return { formats: [HDR], depthFormat: many ? 'depth32float' : stencilled(this.gpu), samples: many ? 4 : 1 } }
   /** Shapes that some meshes have instead while shadows are drawn. */ set shades(m: Map<Mesh, BufferGeometry>) { this.drawer.shades = m }
-  /** @internal Frees all pictures it draws on: from now on they have another size. Shaders that wore one let go of it: some are not given a new one at once, such as the grade its ink when the look has none any more. */
-  drop() { for (const s of this.sets.values()) s.dispose(); this.sets.clear(); for (const x of this.made.values()) for (const u of Object.values(x.uniforms)) if (u.value?.isSheet && !this.meter.includes(u.value)) u.value = null }
+  /** @internal Frees all pictures it draws on: from now on they have another size. */ drop() { for (const s of this.sets.values()) s.dispose(); this.sets.clear() }
   private targets(w: number, h: number): Targets { const key = `${w}x${h}x${this.quality.msaa}x${this.quality.ao}`; let t = this.sets.get(key); if (!t) { if (this.sets.size > 3) this.drop(); this.sets.set(key, t = new Targets(this.gpu, w, h, this.quality)) } return t }
   /** What runs a shader over a whole target. */
   private pipeOf(x: Shader, on: Canvas, depth = false) { const { gpu } = this, d = gpu.dress(x); return gpu.pipe(d.program(NOBODY, 'solid', on.samples), d.layout, BARE, d.state('solid'), 'triangle-list', false, depth ? on : { ...on, depthFormat: undefined }, 'solid') }
