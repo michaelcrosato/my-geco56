@@ -65,7 +65,7 @@ test('kinds of your own: stages, numbers in proportion, refusals, income, a grid
   for (const [code, says] of [[`g.builder({ kinds: { archr: {} } })`, /archr has no model.*like/s], [`g.builder({ kinds: { a: { like: 'canon' as any } } })`, /cannon/], [`${BOARD} g.siege({ waves: ['8 grunts'] })`, /grunt/], [`g.siege()`, /no road/], [`${BOARD} g.siege({ foes: { x: { hp: 3 } } })`, /no look/], [`g.board({ size: [2, 2] })`, /out of range/], [`g.board({ biome: 'medow' as any })`, /meadow/], [`g.scatter('oak', { count: 2 }); g.board()`, /first/]]) { const e = await play(code, { config: CONTROLS }); assert.match((await e.errors()).join('\n'), says, code); await e.close() }
 })
 test('foes are grown before they come, once each; faces share one shader', async () => {
-  const s = await play(`${BOARD} g.builder({ kinds: { archer: {} } }); g.siege({ lives: 99, waves: ['3 grunt', '3 runner, 2 bat', '2 slime'] })`, { config: CONTROLS }); await s.run(0.1)
+  const s = await play(`${BOARD} g.builder({ kinds: { archer: {} } }); g.siege({ lives: 99, waves: ['3 grunt', '3 runner, 2 bat', '2 slime'] })`, { config: CONTROLS }); await s.eval(() => { performance.now = () => 0 }) /* after each piece it rests by the clock: on a busy machine for too long */; await s.run(0.1)
   // Every new shape is a new geometry, and those are counted.
   const r = await s.eval(async (g) => {
     const s = g.sieges[0], probe = g.box({ pos: [0, 40], body: 'none' }).object.geometry?.constructor ?? g.herd.mesh.geometry.constructor, mark = () => new probe().id, come = (k) => { const a = mark(); for (let i = 0; i < 12; i++) s.spawn(k); return mark() - a - 1 }, out = { grunt: come('grunt') }
