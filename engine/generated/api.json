@@ -4579,6 +4579,11 @@
      "doc": "Your own values."
     },
     {
+     "name": "deaths",
+     "sig": "deaths: number",
+     "doc": "How often it has died: more than once if it was brought back."
+    },
+    {
      "name": "die",
      "sig": "die(info?: Hurt)",
      "doc": "Ends its life: runs death handlers, then removes it. Characters fall first."
