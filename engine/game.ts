@@ -5,7 +5,7 @@ import { check, fail, guard, report, reports, setReportClock, suggest, warn, leg
 import { Rng, fxRng, toVec, type Place, type Tint } from './core/math'
 import { Assets } from './core/assets'
 import { makeSave } from './core/save'
-import { loading, type SceneChangeOptions } from './core/loading'
+import { loading, mark, type SceneChangeOptions } from './core/loading'
 import { giveBack } from './render/spent'
 import { openCard } from './gpu/card'
 import type { BodyOptions } from './physics/physics'
@@ -249,7 +249,7 @@ export class Game {
     this.inTick = false; if (!first) giveBack(this.scene)
     if (this.hidden) return // it went on by itself while nobody saw it: whoever began that shows what stands in the end
     if (this._ahead) { const run = this._ahead; this._ahead = undefined; this.hidden = true; await run().catch((e) => report(e, `scene "${name}"`)); this.hidden = false; if (this.next) return }
-    if (hold) return first ? undefined : this.emit('fade', 'in', 0.45)
+    mark('built'); if (hold) return first ? undefined : this.emit('fade', 'in', 0.45)
     this.save.$build = { ...typeof this.save.$build === 'object' ? this.save.$build : {}, [first ? '+' : buildKey(name, params)]: loading.built() }
     await this.render?.warm(first); if (first) return // the loading screen has its own way out
     this._frame(1 / 60, 1); await this._calm(); await loading.done(); this.emit('fade', 'in', 0.45)
@@ -392,10 +392,10 @@ async function start(g: Game) {
   for (const p of defaults) { g.plugins.push(over.get(p.name) ?? p); over.delete(p.name) }
   g.plugins.push(...over.values())
   if (g.tool.hold) await g.assets.all() // scripts begin with everything there; players need not wait for the sounds
-  const card = await openCard((name) => g.assets.bytes('data', name)); if (card.kind === 'webgpu') void g.assets.skip('data:wgsl')
+  const card = await openCard((name) => g.assets.bytes('data', name)); if (card.kind === 'webgpu') void g.assets.skip('data:wgsl'); mark('card')
   if (loading.lean && !g.tool.quality) { card.name = 'low'; if (g.save.$quality !== 'low') delete g.save.$quality } // better a plain picture than the same end again
-  await g.assets.load(); if (!g.tool.hold) await loading.open(g.save.$build?.['+'])
-  g.installing = true; for (const p of g.plugins) await p.install?.(g); g.installing = false
+  await g.assets.load(); mark('unpacked'); if (!g.tool.hold) await loading.open(g.save.$build?.['+'])
+  g.installing = true; for (const p of g.plugins) await p.install?.(g); g.installing = false; mark('installed')
   if (!g.tool.hold) loading.tell(g)
   await g.assets.painted(g.render?.gpu); g.assets.begin()
   /** Seconds that were played and not shown yet. */ let owed = 0
@@ -418,7 +418,7 @@ async function start(g: Game) {
   }
   const first = g.tool.scene ?? (g.builtin.title ? 'title' : 'play'), params = g.tool.params ?? {}
   await g._enter(first, g.tool.scene ? (g as any).ui?.shell?.chosen?.(first, params) ?? params : params)
-  g._frame(1 / 60, 1); if (!g.tool.hold) await g._calm(); loading.shaded(1); void loading.done()
+  g._frame(1 / 60, 1); if (!g.tool.hold) await g._calm(); mark('calm'); loading.shaded(1); void loading.done()
   api.ready = true
   g.root.dispatchEvent(new CustomEvent('geco-ready'))
   if (g.tool.hold) return

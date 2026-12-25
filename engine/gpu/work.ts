@@ -6,7 +6,7 @@ import { eyeValues } from './globals'
 import { cardGone } from './card'
 import type { Gpu } from './gpu'
 import type { Sheet } from './pictures'
-import { apart, Block, everything, kindOf, KINDS, lent, resolve, type Field, type Flags, type Uniform, type Uniforms } from './wgsl'
+import { apart, Block, everything, finish, kindOf, KINDS, lent, type Field, type Flags, type Uniform, type Uniforms } from './wgsl'
 
 /** A buffer in a shader: what it is in WGSL ('array<vec4f>'), and whether the shader writes to it. */
 export interface List { buffer: GPUBuffer; type: string; write?: boolean }
@@ -30,7 +30,7 @@ export class Work {
     for (const [name, x] of Object.entries(onto)) { const viewDimension = x.sheet.card.dim, format = x.sheet.made; place(`var ${name}: texture_storage_${viewDimension.replace('-', '_')}<${format}, write>`, { storageTexture: { access: 'write-only', format, viewDimension } }) }
     for (const [name, l] of Object.entries(lists)) place(`var<storage, ${l.write ? 'read_write' : 'read'}> ${name}: ${l.type}`, { buffer: { type: l.write ? 'storage' : 'read-only-storage' } })
     this.block = new Block('Values', values); this.buffer = device.createBuffer({ label: o.name, size: this.block.size * 4, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }); this.layout = gpu.layout(entries)
-    const code = resolve(apart({ code: o.code }, new Set(lent(o.code)), '_own').code, { ...o.flags }, where), text = `diagnostic(off, derivative_uniformity);\n${this.block.wgsl}\n@group(1) @binding(0) var<uniform> m: Values;\n${decl.join('\n')}\n${code}`, module = device.createShaderModule({ label: o.name, code: text }), layout = device.createPipelineLayout({ bindGroupLayouts: [gpu.layout0, this.layout, ...(o.common ? [gpu.common!.layout] : [])] }), d: GPUComputePipelineDescriptor = { label: o.name, layout, compute: { module } }
+    const text = finish(`diagnostic(off, derivative_uniformity);\n${this.block.wgsl}\n@group(1) @binding(0) var<uniform> m: Values;\n${decl.join('\n')}\n${apart({ code: o.code }, new Set(lent(o.code)), '_own').code}`, { ...o.flags }, where), module = device.createShaderModule({ label: o.name, code: text }), layout = device.createPipelineLayout({ bindGroupLayouts: [gpu.layout0, this.layout, ...(o.common ? [gpu.common!.layout] : [])] }), d: GPUComputePipelineDescriptor = { label: o.name, layout, compute: { module } }
     // One that has a mistake never runs: a faulty shader in a recording, and the card throws the whole picture away.
     gpu.proofread(module, text, where); const bad = (why: string) => { this.pipe = null; if (!/is invalid due to a previous error|Invalid ShaderModule/i.test(why)) report(new Error(`${where} cannot run: ${why}`)) }
     if (gpu.patient) { device.pushErrorScope?.('validation'); this.pipe = device.createComputePipeline(d); void device.popErrorScope?.()?.then((e) => { if (e) bad(e.message) }, () => {}) } else { const asked = device.createComputePipelineAsync(d).then((p) => { this.pipe = p }, (e) => { if (!cardGone(e)) bad(e.message) }).finally(() => gpu.asked.delete(asked)); gpu.asked.add(asked) }

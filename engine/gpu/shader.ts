@@ -5,7 +5,7 @@ import type { Common } from './common'
 import type { Gpu } from './gpu'
 import type { Pic } from './pictures'
 import { DARK, SURFACE } from './surface'
-import { apart, Block, everything, KINDS, kindOf, lent, number, resolve, type Attr, type Field, type Flags, type Uniforms } from './wgsl'
+import { apart, Block, everything, finish, KINDS, kindOf, lent, number, resolve, type Attr, type Field, type Flags, type Uniforms } from './wgsl'
 
 /**
  * WGSL that changes how a built-in material looks or moves. Each piece is some lines that run at one place and may use the names given there.
@@ -146,14 +146,14 @@ export class Dress {
     if (!this.own) {
       const given: Hook[] = m.hooks ?? [], taken = new Set([...lent(SURFACE), ...given.flatMap((h) => lent(h.defs ?? ''))]), hooks = given.map((h, i) => apart(h, taken, `_${i}`))
       const all = (k: keyof Hook, wrap = true) => hooks.map((h) => h[k] ? wrap ? `  { // ${h.name}\n${h[k]}\n  }` : h[k] as string : '').join('\n'); code = code.replace(/^\s*\/\/!(\w+)$/gm, (_, k) => k === 'material' ? this.decl : ['attrs', 'vary', 'defs', 'vertex', 'world', 'before', 'surface', 'worn', 'ready', 'lit', 'end', 'holes'].includes(k) ? all(k, !['attrs', 'vary', 'defs'].includes(k)) : '') } else code = code.includes('//!material') ? code.replace('//!material', () => this.decl) : `${this.decl}\n${code}`
-    let text = `${this.own ? 'diagnostic(off, derivative_uniformity);\n' : ''}${resolve(code, f, where)}`; if (gpu.turns.AIR && text.indexOf('airGrid') === text.lastIndexOf('airGrid')) text = text.replace(/^.*var airGrid.*\n/m, '') /* it never looks at the air: then it is the same shader with it and without */
+    const text = finish(`${this.own ? 'diagnostic(off, derivative_uniformity);\n' : ''}${code}`, f, where)
     p = gpu.compile(m.name || m.type, text, where, common); this.programs.set(key, p); return p
   }
   /** What draws nothing but the depth of a thing, if its material neither moves corners nor cuts holes: one shader for all of these. */
   private dark(f: Flags, where: string): Program | undefined {
     if (this.own || f.CUT || f.A2C || f.CUTS || f.POINTS || f.SPRITE || f.MANY) return; const has = (code: string | undefined, sets: RegExp) => !!code && sets.test(resolve(code, f, where))
     if (((this.m as any).hooks as Hook[] | undefined)?.some((h) => has(h.vertex, /(?<![\w.])p\s*(\.\w+|\[[^\]]*\])?\s*[-+*\/]?=(?!=)|&p\b/) || has(h.world, /(?<![\w.])w\s*(\.\w+|\[[^\]]*\])?\s*[-+*\/]?=(?!=)|&w\b/))) return
-    const own: Flags = { GL: f.GL, SKIN: f.SKIN, COPIES: f.COPIES, BATCH: f.BATCH, WIND: f.WIND, BEND: f.WIND ? f.BEND : 0 }, p = this.gpu.compile('shape', resolve(DARK, own, where), where); p.free = true; return p
+    const own: Flags = { GL: f.GL, SKIN: f.SKIN, COPIES: f.COPIES, BATCH: f.BATCH, WIND: f.WIND, BEND: f.WIND ? f.BEND : 0 }, p = this.gpu.compile('shape', finish(DARK, own, where), where); p.free = true; return p
   }
   /** How the card mixes, tests and writes, for a kind of target. only: which side to leave out, whatever the material says. */
   state(way: Way, only?: GPUCullMode): { key: string; blend?: GPUBlendState; write: number; depthWrite: boolean; depth: GPUCompareFunction; cull: GPUCullMode; bias: [number, number]; stencil?: { face: GPUStencilFaceState; read: number; write: number; ref: number } } {

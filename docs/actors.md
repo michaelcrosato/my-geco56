@@ -47,7 +47,7 @@ Calls: `boost(1, 0.4)`, `spinOut()`, `reset([0, 5], 0)`, `drive({ move: [0.4, 1]
 ## Recordings
 ```ts
 const run = g.record(hero, { numbers: (e) => ({ hp: e.hp }) })   // where anybody goes, 20 times a second, until run.stop()
-g.save.best = run.text()                                         // about 5 KB a minute
+g.save.best = run.text()                                         // a short text
 const ghost = g.ghost(g.save.best, { like: hero, time: () => clock })  // goes the same way again, touches nothing
 await g.replay({ of: run, seconds: 20 })                         // as a film; behind the panel of g.win it goes on for ever
 run.at(3.5)                                                      // { pos, quat, vel, yaw, n, visible } at any moment

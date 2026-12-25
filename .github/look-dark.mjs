@@ -1,18 +1,17 @@
-// For a while only: now and then the first picture of a game is dark on a real card. This repeats that moment and keeps what it finds.
+// For a while only: now and then a game hangs on a real card when several start side by side. This repeats that moment, says how far each came, and when one stands still it asks the system what its processes are doing.
 import fs from 'node:fs'
-import sharp from 'sharp'
+import { execFileSync } from 'node:child_process'
 const { play } = await import('../tests/harness.mjs'), text = fs.readFileSync('tests/rooms.test.mjs', 'utf8'), { KINDS, level } = new Function(text.slice(text.indexOf('const MAP'), text.indexOf('\n', text.indexOf('const level = '))) + '\nreturn { KINDS, level }')()
-fs.mkdirSync('out', { recursive: true }); const mean = async (png) => { const { data } = await sharp(png).removeAlpha().raw().toBuffer({ resolveWithObject: true }); return data.reduce((a, b) => a + b, 0) / data.length }
-const code = level('plant', KINDS.plant)
-const once = async (i, more) => {
-  const s = await play(code, { config: "look: 'horror'", sees: true, page: { width: 320, height: 180 }, tool: { quality: more ? 'ultra' : 'low' } }); await s.run(0.3)
-  await s.eval((g) => { const r = g.state.l.rooms.find((r) => r.theme === 'roofyard'); g.camera.look([r.center.x, 4.6, r.center.z], [r.center.x + 1, 6.4, r.center.z], 50); g.render.pipeline.cut?.() }); await s.run(0.5)
-  const a = await s.page.screenshot(), m = await mean(a); let r = `${i} ${more ? 'ultra' : 'low'}: ${m.toFixed(1)}`
-  if (m < 12) {
-    const state = await s.page.evaluate(async () => { const g = __geco.g, R = g.render, px = await (async () => { const { data } = await R.pixels(); let n = 0; for (let i = 0; i < data.length; i += 4) n += data[i] + data[i + 1] + data[i + 2]; return n / data.length * 4 / 3 })()
-      return { canvas: px, gone: R.gone, time: g.time, info: R.info, meter: 0, over: [...document.querySelectorAll('#geco > *, .ui-root > *')].map((e) => { const c = getComputedStyle(e); return `${e.nodeName}.${e.className} op ${c.opacity} bg ${c.backgroundColor} ${c.visibility} ${c.display}` }).slice(0, 40), animations: document.getAnimations().map((a) => `${a.effect?.target?.className} ${a.playState} ${a.currentTime}`).slice(0, 20), reports: __geco.reports.map((x) => x.text).slice(0, 4) } })
-    const b = await s.page.screenshot(), again = await mean(b); fs.writeFileSync(`out/dark-${i}-a.png`, a); fs.writeFileSync(`out/dark-${i}-b.png`, b); r += ` DARK, a moment later ${again.toFixed(1)}\n${JSON.stringify(state, null, 1)}`
-  }
-  console.log(r); await s.close(); return m
+fs.mkdirSync('out', { recursive: true }); const t0 = Date.now(), at = new Map(), say = (i, what) => { at.set(i, [what, Date.now()]); console.log(`${((Date.now() - t0) / 1000).toFixed(1).padStart(7)} s  ${i}: ${what}`) }
+const code = level('plant', KINDS.plant), sh = (c, ...a) => { try { return execFileSync(c, a, { encoding: 'utf8', timeout: 60000, maxBuffer: 5e7 }) } catch (e) { return String(e.stdout || e.message) } }
+const once = async (i) => {
+  say(i, 'opens'); const s = await play(code, { config: "look: 'horror'", sees: true, page: { width: 320, height: 180 }, tool: { quality: 'low' } }); say(i, 'is there'); await s.run(0.3); say(i, 'has played')
+  await s.eval((g) => { const r = g.state.l.rooms.find((r) => r.theme === 'roofyard'); g.camera.look([r.center.x, 4.6, r.center.z], [r.center.x + 1, 6.4, r.center.z], 50); g.render.pipeline.cut?.() }); await s.run(0.5); say(i, 'has looked'); await s.page.screenshot(); say(i, 'has its picture'); await s.close(); say(i, 'done')
 }
-const until = Date.now() + (+process.argv[2] || 20) * 60e3; let i = 0, dark = 0; while (Date.now() < until && dark < 6) { const many = +process.argv[3] || (i % 2 ? 3 : 1), l = await Promise.all(Array.from({ length: many }, () => once(i++, i % 6 === 5))); dark += l.filter((m) => m < 12).length } console.log(`${i} starts, ${dark} dark`); process.exit(0)
+let seen = 0; const watch = setInterval(() => {
+  const stuck = [...at].filter(([, [w, t]]) => w !== 'done' && Date.now() - t > 75000); if (!stuck.length || seen > 1) return; seen++; console.log(`== still for 75 s: ${stuck.map(([i, [w]]) => `${i} after "${w}"`).join(', ')}`)
+  const ps = sh('ps', '-axo', 'pid,ppid,%cpu,etime,command').split('\n').filter((l) => /chrome|MTLCompiler/i.test(l) && !/ps -axo/.test(l)); console.log(ps.map((l) => l.slice(0, 200)).join('\n'))
+  for (const l of ps.filter((l) => /type=gpu-process|type=renderer|MTLCompiler/.test(l)).slice(0, 6)) { const pid = l.trim().split(/\s+/)[0], out = `out/sample-${seen}-${pid}.txt`; sh('sudo', 'sample', pid, '3', '-file', `${process.cwd()}/${out}`); sh('sudo', 'chmod', '644', out) }
+  if (seen > 1) setTimeout(() => process.exit(0), 5000)
+}, 5000)
+const until = Date.now() + 12 * 60e3; let i = 0; while (Date.now() < until) { const many = i % 2 ? 3 : 1; await Promise.all(Array.from({ length: many }, () => once(i++))) } clearInterval(watch); console.log(`${i} starts, none hung`); process.exit(0)
