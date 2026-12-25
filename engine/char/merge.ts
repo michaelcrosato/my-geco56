@@ -1,6 +1,9 @@
-import { AddEquation, BufferAttribute, BufferGeometry, Color, type ColorRepresentation, CustomBlending, GreaterDepth, Material, Matrix4, Mesh, MeshBasicMaterial, NotEqualStencilFunc, OneFactor, OneMinusSrcAlphaFactor, ReplaceStencilOp, SrcAlphaFactor, ZeroFactor, Object3D, SkinnedMesh, Vector3 } from 'three'
+import { BufferAttribute, BufferGeometry, Color, DoubleSide, type ColorRepresentation, Material, Matrix4, Mesh, MeshBasicMaterial, Object3D, SkinnedMesh, Vector3, Vector4 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-const cache = new Map<string, BufferGeometry>(), _v = new Vector3()
+import { Shader } from '../gpu/shader'
+import { GLASS } from '../render/pipeline'
+import { part } from '../gpu/wgsl'
+const cache = new Map<string, BufferGeometry>(), _v = new Vector3(), _c = new Color()
 /** Joins the skinned meshes of a character that share a material into one, so it costs one draw call instead of nine. key names the model and the parts shown. */
 export function mergeSkinned(root: Object3D, key: string): boolean {
   const all: SkinnedMesh[] = []; root.traverse((o) => { const m = o as SkinnedMesh; if (m.isSkinnedMesh && m.visible) all.push(m) })
@@ -67,19 +70,61 @@ export function shadowBody(box: Object3D, key: string): SkinnedMesh | null {
   return m
 }
 
-/** Paints where something solid stands before a body, and nowhere else. Veil says how strongly. */
-export function hiddenMaterial() { const mat = new MeshBasicMaterial({ opacity: 0, depthFunc: GreaterDepth, depthWrite: false, fog: false, stencilWrite: true, stencilRef: 1, stencilFunc: NotEqualStencilFunc, stencilZPass: ReplaceStencilOp, blending: CustomBlending, blendEquation: AddEquation, blendSrc: SrcAlphaFactor, blendDst: OneMinusSrcAlphaFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor }); mat.name = 'hidden'; return mat }
-/** The same for models without a skeleton: gives every mesh in it a twin that shows only behind walls. Returns the twins, which share a material. */
-export function hiddenTwins(root: Object3D): Mesh[] {
-  const mat = hiddenMaterial(), out: Mesh[] = [], all: Mesh[] = []; root.traverse((x) => { const m = x as Mesh; if (m.isMesh && !(m as any).isSkinnedMesh && !(m.material as Material).transparent) all.push(m) })
-  for (const m of all) { m.renderOrder = 2; const t = new Mesh(m.geometry, mat); t.name = 'hidden'; t.renderOrder = 1; t.userData.noCollide = t.userData.noRoof = true; m.add(t); out.push(t) } return out
+part('body', /* wgsl */`
+#include limbs
+struct In {
+  position: vec3f,
+#if NORMAL
+  normal: vec3f,
+#endif
+#if SKIN || BATCH
+  skinIndex: vec4u,
+  skinWeight: vec4f,
+#endif
+  slot: u32,
 }
+struct Body { at: vec3f, n: vec3f }
+/// Where a corner of a body is in the world and where it faces, whatever moves it: the bones of a character, those of a creature, or nothing.
+fn bodyAt(in: In, o: Obj) -> Body {
+#if NORMAL
+  let n = in.normal;
+#else
+  let n = vec3f(0, 1, 0);
+#endif
+#if BATCH
+  let l = limb(u32(o.more.y), in.skinIndex, in.skinWeight); return Body(place(o, moved(l, in.position)), face(o, turned(l, n)));
+#elif SKIN
+  let q = vec4f(in.position, 1); var a = vec4f(0); var b = vec4f(0); var c = vec4f(0); for (var i = 0; i < 4; i++) { let k = u32(o.more.y) + in.skinIndex[i] * 3u; let t = in.skinWeight[i]; a += bone(k) * t; b += bone(k + 1u) * t; c += bone(k + 2u) * t; }
+  return Body(vec3f(dot(a, q), dot(b, q), dot(c, q)), vec3f(dot(a.xyz, n), dot(b.xyz, n), dot(c.xyz, n)));
+#else
+  return Body(place(o, in.position), face(o, n));
+#endif
+}
+`)
+const DEPTH = new Shader({ name: 'depth of a body', code: `#include body\nstruct Vary {}\n@vertex fn corner(in: In) -> Vary { return Vary(g.viewProj * vec4f(bodyAt(in, thing(in.slot)).at, 1)); }` })
+/** For the material of bodies one looks through: only their nearest side is seen, be it the inside of a sleeve, and not the far arm through the chest. Their shader asks outermost(v.clip). */
+export function seeThrough(m: Shader): Shader { m.userData.glass = DEPTH; m.side = DoubleSide; return m }
 /**
- * The same plain body once more, drawn only where something solid stands before it: from above, walls and doorways would swallow the
- * hero. It is drawn after the world and before the body itself (render orders 1 and 2), so that the body never shines through itself.
+ * A body behind something solid, as a pale shape with a clear outline: from above, walls and doorways would swallow the hero. It is there only where something stands before the body, and the body
+ * never shines through itself. What it wears as mesh.paint.tint is its colour and how strongly it shows.
  */
-export function hiddenBody(shade: SkinnedMesh): SkinnedMesh {
-  const m = new SkinnedMesh(shade.geometry, hiddenMaterial()); m.name = 'hidden'; m.bind(shade.skeleton, new Matrix4()); m.frustumCulled = false; m.renderOrder = 1; m.userData.noRoof = m.userData.noCollide = true; return m
+export const HIDDEN = seeThrough(new Shader({ name: 'hidden', transparent: true, depthWrite: false, depthTest: false, uniforms: { glassDepth: GLASS }, code: /* wgsl */`
+#include body, glass, maths
+struct Vary { @flat look: vec4f }
+@vertex fn corner(in: In) -> Vary { let o = thing(in.slot); return Vary(g.viewProj * vec4f(bodyAt(in, o).at, 1), o.tint); }
+@fragment fn paint(v: Vary) -> @location(0) vec4f {
+  if (!outermost(v.clip) || behindDepth(screenUv(v.clip)) > metres(v.clip.z) - 0.05) { discard; }
+  let wide = max(1.0, g.size.y / 600.0); var bare = 0.0; for (var i = 0; i < 8; i++) { let a = f32(i) * PI / 4.0; bare += step(1.0, glassAt(vec2i(v.clip.xy + vec2f(cos(a), sin(a)) * wide))); }
+  return vec4f(v.look.rgb, min(1.0, v.look.a * (0.8 + 2.2 * smoothstep(0.0, 4.0, bare))));
+}` }))
+/** Such a twin of a mesh. */
+export function hiddenTwin(m: Mesh | SkinnedMesh): Mesh {
+  let t: Mesh; if ('skeleton' in m) { const s = new SkinnedMesh(m.geometry, HIDDEN); s.bind(m.skeleton, m.bindMatrix); t = s } else t = new Mesh(m.geometry, HIDDEN)
+  t.name = 'hidden'; t.renderOrder = -1; t.frustumCulled = false; t.userData.noRoof = t.userData.noCollide = true; (t as any).paint = { tint: new Vector4() }; return t
 }
-/** Shows such bodies this strongly, or not at all. */
-export function showHidden(list: Mesh[], k: number, color: ColorRepresentation) { for (const t of list) t.visible = k > 0; if (k > 0 && list[0]) { const m = list[0].material as MeshBasicMaterial; m.opacity = k; m.color.set(color) } }
+/** For models without a skeleton: every mesh gets one. */
+export function hiddenTwins(root: Object3D): Mesh[] { const all: Mesh[] = []; root.traverse((x) => { const m = x as Mesh; if (m.isMesh && !(m as any).isSkinnedMesh && !(m.material as Material).transparent) all.push(m) }); return all.map((m) => { const t = hiddenTwin(m); m.add(t); return t }) }
+/** For characters: one for the plain body that casts their shadow. */
+export const hiddenBody = (shade: SkinnedMesh) => hiddenTwin(shade) as SkinnedMesh
+/** Shows them this strongly, or not at all. */
+export function showHidden(list: Mesh[], k: number, color: ColorRepresentation) { _c.set(color); for (const t of list) { t.visible = k > 0; ((t as any).paint.tint as Vector4).set(_c.r, _c.g, _c.b, k) } }
