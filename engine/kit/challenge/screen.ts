@@ -46,6 +46,8 @@ const CSS = /* css */`
 .ui-far-bar{position:relative;width:100%;height:17u;border-radius:99u;background:rgba(var(--g-shade),.72);box-shadow:0 0 0 2u rgba(255,255,255,.28)}
 .ui-far-bar i{position:absolute;left:0;top:0;bottom:0;width:calc(var(--k)*100%);min-width:17u;border-radius:inherit;background:linear-gradient(180deg,rgba(255,255,255,.38),rgba(255,255,255,0) 50%,rgba(0,0,0,.16)),var(--c);animation:ui-fill .55s .12s cubic-bezier(.2,.7,.3,1) both}
 .ui-far-bar u{position:absolute;left:calc(var(--k)*100%);top:-7u;bottom:-7u;width:4u;margin-left:-2u;border-radius:3u;background:#fff;box-shadow:0 1u 4u rgba(0,0,0,.6)}
+.ui-far-bar u b{position:absolute;top:100%;left:50%;transform:translateX(-50%);font:700 15t/1.35 var(--g-font);color:var(--g-hud);text-shadow:var(--g-lift)}.ui-far-bar:has(u){margin-bottom:15u}
+.ui-far-new{display:flex;align-items:center;gap:6u;font:800 19t/1 var(--g-font);color:var(--g-hot);text-shadow:var(--g-lift);animation:ui-slam .3s .75s both}
 .ui-far .ui-stats{gap:9u}.ui-short .ui-far{gap:7u}.ui-short .ui-far-n{font-size:17t}.ui-short .ui-far-n b{font-size:40t}.ui-short .ui-far-bar{height:12u}:is(.ui-crowd,.ui-snug) .ui-far-n b{font-size:34t}
 .ui-cards>.ui-group{flex:0 0 100%;margin:8u 0 -4u;text-align:center;color:var(--g-hud);text-shadow:var(--g-lift);opacity:.95}.ui-cards.geco-strip>.ui-group{flex:none;writing-mode:vertical-rl;transform:rotate(180deg);margin:0 -4u;align-self:center}
 .ui-card .ui-bolt.ui-met{color:var(--g-fine)}.ui-card.ui-on .ui-bolt.ui-met{color:inherit}
@@ -101,7 +103,7 @@ export class ChallengeScreen {
     if (c.state !== 'over') {
       const [bar, spark] = b.fuse.children as unknown as HTMLElement[]; bar.style.transform = `scaleX(${k.toFixed(4)})`; spark.style.transform = `translateX(${(k * ui.w).toFixed(1)}px)`
       if (whole !== b.whole) {
-        b.time.textContent = c.seconds > 60 ? span(whole) : String(whole)
+        b.time.textContent = whole >= 60 && c.seconds > 60 ? span(whole) : String(whole)
         // A moment ticks from its first second on, a longer one towards its end.
         if (c.state === 'run' && whole > 0 && (o.size === 'moment' || late)) { ui.sound('tick', { pitch: late ? 1.5 : 1, volume: late ? 1 : 0.5 }); if (late) { b.glow.animate?.([{ opacity: 0.5 }, { opacity: 0 }], { duration: 780, easing: 'ease-out' }); b.time.animate?.([{ transform: 'scale(1.5)' }, { transform: 'none' }], { duration: 360, easing: 'ease-out' }); this.shake(0.25, 0.07) } } b.whole = whole
       }
@@ -118,9 +120,9 @@ export class ChallengeScreen {
   end() { this.bar?.fuse.remove(); this.bar?.glow.remove(); this.bar = undefined }
 
   /** How far one got, for the panel at the end: the number, a bar with the mark to reach, and beside it what counts of the time and the best so far. */
-  result(c: Challenge, chips: { name: string; value: string; fresh?: boolean }[]): HTMLElement {
+  result(c: Challenge, chips: { name: string; value: string; fresh?: boolean }[], record = false): HTMLElement {
     const { ui } = this.g, S = ui.shell, { o } = c, most = o.kind === 'most', all = most ? Math.max(c.target * 1.25, c.score) : c.target, far = this.far(o, c.score, c.target)
     const stats = chips.map((x) => `<div class="ui-stat ui-best ${x.fresh ? 'ui-fresh' : ''}"><b>${esc(x.value)}</b><span>${esc(x.name)}</span><i>${x.fresh ? `${ui.icon('star')}${esc(S.word('record'))}` : ''}</i></div>`).join('')
-    return div('ui-far', `${far ? `<div class="ui-far-n"><b>${esc(far.n)}</b>${esc(far.rest)}</div><div class="ui-far-bar" style="--c:var(--g-${c.cleared ? 'good' : 'hot'})"><i style="--k:${clamp(c.score / all).toFixed(3)}"></i>${most ? `<u style="--k:${(c.target / all).toFixed(3)}"></u>` : ''}</div>` : ''}${stats ? `<div class="ui-stats">${stats}</div>` : ''}`)
+    return div('ui-far', `${far ? `<div class="ui-far-n"><b>${esc(far.n)}</b>${esc(far.rest)}</div><div class="ui-far-bar" style="--c:var(--g-${c.cleared ? 'good' : 'hot'})"><i style="--k:${clamp(c.score / all).toFixed(3)}"></i>${most ? `<u style="--k:${(c.target / all).toFixed(3)}"><b>${esc(plain(c.target))}</b></u>` : ''}</div>` : ''}${record ? `<span class="ui-far-new">${ui.icon('star')}${esc(S.word('record'))}</span>` : ''}${stats ? `<div class="ui-stats">${stats}</div>` : ''}`)
   }
 }

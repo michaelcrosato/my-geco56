@@ -243,10 +243,10 @@ export class Challenges {
   private after(id: string) { const list = this.fit, i = list.findIndex((c) => c.id === id), rest = [...list.slice(i + 1), ...list.slice(0, i)]; return rest.find((c) => !this.best(c.id)?.cleared) ?? rest[0] }
   private panel(c: Challenge, how: ChallengeResult['how'], was: ChallengeBest | undefined, fresh: boolean) {
     const { g } = this, S = g.ui.shell, W = this.screen, { o } = c, next = this.after(o.id), again = () => this.start(o.id), chips = o.kind === 'reach' && c.cleared ? [{ name: W.word('time'), value: `${plain(c.time)} s`, fresh: fresh && !!was?.cleared }] : []
-    if (was && !fresh && this.record(o, was) !== this.record(o, c)) chips.push({ name: S.word('best'), value: this.record(o, was), fresh: false }); else if (was && o.kind !== 'reach') chips.push({ name: S.word('best'), value: this.record(o, c), fresh: true })
+    if (was && !fresh && this.record(o, was) !== this.record(o, c)) chips.push({ name: S.word('best'), value: this.record(o, was), fresh: false })
     const more = [S.button(S.word(c.cleared ? 'again' : 'retry'), 'restart', again, c.cleared && next ? '' : 'ui-lead')]; if (next) more.splice(c.cleared ? 0 : 1, 0, S.button(S.word('next'), 'next', () => this.start(next.id), c.cleared ? 'ui-lead' : '')); more.push(S.button(W.word('allofthem'), 'list', () => { void this.open() }))
     S.showEnd(c.cleared, { title: W.word(c.cleared ? o.kind === 'most' ? 'welldone' : 'cleared' : c.score >= c.target * 0.8 ? 'close' : how === 'time' ? 'timeup' : 'missed'), tip: c.cleared ? undefined : o.tip, mood: 'proud' }, {
-      body: W.result(c, chips.filter((x) => x.value)), buttons: more, sound: c.cleared ? 'levelup' : 'powerdown', back: () => { void this.open() }, press: (m, from) => { if (m !== 'other' || from.key !== 'KeyR' && from.key !== 'alt') return false; again(); return true },
+      body: W.result(c, chips.filter((x) => x.value), !!was && fresh && o.kind !== 'reach'), buttons: more, sound: c.cleared ? 'levelup' : 'powerdown', back: () => { void this.open() }, press: (m, from) => { if (m !== 'other' || from.key !== 'KeyR' && from.key !== 'alt') return false; again(); return true },
     })
   }
   /** @internal */ frame(dt: number) { const c = this.now; if (!c) return; this.signs?.look(dt); this.screen.draw(c) }
