@@ -177,6 +177,7 @@ export class Pipeline {
     const on: Canvas = { ...face(T.color), depth: T.depth.faces[0] && T.depthFace, depthFormat: T.depth.made }, late = drawer.pick('late', this.sight, drawer.on(on)), covered = late.length > 0
     if (covered) {
       if (this.needsCopy > 0) { const x = this.fx('copy'); x.uniforms.tMap.value = T.color; this.run(x, face(T.copy)) }
+      if (E.seen.value) { E.seen.value = 0; at = this.at0 = this.look1() } // from here on these pictures are others
       const g0 = this.group, behind = this.group = gpu.group0({ ...maps, sceneDepth: T.depth.card.view, sceneColor: T.copy.card.view }); for (const f of this.stages.late) f(this, view); this.group = g0
       const pass = gpu.pass(on, { label: 'late', clear: null, depth: 'read' }); drawer.draw(pass, late, this.sight, behind, at); pass.end()
       // Water is seen through and yet a surface: focus, beams, ink lines and the backdrop go by it, not by what lies under it. Its material says so: userData.skin.

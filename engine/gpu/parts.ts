@@ -419,6 +419,7 @@ part('before', /* wgsl */`
 #include globals
 /// Where a place was in the last picture of this view: 0..1 from the top left, and its depth. Depth -1: it was not in sight, or there is no last picture.
 fn beforeAt(at: vec3f) -> vec3f { let c = g.before * vec4f(at, 1); let p = c.xyz / max(c.w, 1e-6); if (g.fresh > 0.5 || c.w <= 0.0 || any(abs(p.xy) > vec2f(1))) { return vec3f(0, 0, -1); } return vec3f(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5, p.z); }
+#if !GL
 // What follows reads what the view has kept (render/seen.ts). It is there while solid things are drawn, and in the stage 'lit'.
 /// The solid scene of the last picture at a place on the screen (0..1): its light, and how many metres ahead it was.
 fn colorBefore(uv: vec2f) -> vec3f { let size = vec2f(textureDimensions(sceneColor)); return textureSampleLevel(sceneColor, soft, clamp(uv * vec2f(1, 0.5), 0.5 / size, vec2f(1, 0.5) - 0.5 / size), 0).rgb; }
@@ -436,13 +437,17 @@ fn nearFound(at: vec3f, loose: f32, fits: ptr<function, f32>) -> vec4f {
 }
 /// The same for what is drawn: where something moved out of the way, whatever lies beside it at the same distance says what it may be like.
 fn nearAt(at: vec3f, loose: f32) -> vec4f {
-  var fits = 0.0; var l = nearFound(at, loose, &fits); if (g.seen > 0.0 && fits < 0.5) {
+  var fits = 0.0; var l = nearFound(at, loose, &fits);
+#if !WIND
+  if (g.seen > 0.0 && fits < 0.5) {
     let c = g.before * vec4f(at, 1); let size = vec2i(textureDimensions(sceneDepth)); let q = vec2i((vec2f(c.x, -c.y) / max(c.w, 1e-3) * 0.25 + 0.25) * g.size); var least = 1e9; var u = q;
     for (var k = 0; k < 8; k++) { let far = select(5, 13, k > 3); let t = clamp(q + select(vec2i(0, far), vec2i(far, 0), (k & 2) == 0) * select(1, -1, (k & 1) == 0), vec2i(0), size - 1); let off = abs(textureLoad(sceneDepth, t, 0).r - c.w); if (off < least) { least = off; u = t; } }
     let other = saturate(2.0 - least / (0.05 * c.w + 0.1 * g.soft.w + 4.0 * loose)); if (other > fits) { fits = other; l = textureLoad(sceneColor, u + vec2i(0, size.y), 0); }
   }
+#endif
   return vec4f(l.rgb * fits, pow(l.a, max(g.seen, 1e-3))); // blades of grass and leaves hardly ever find their own pixel: they are as dark as what stands around them
 }
+#endif
 `)
 
 // ---- what lies behind, for water, glass and effects ----
