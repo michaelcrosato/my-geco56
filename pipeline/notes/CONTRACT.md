@@ -37,6 +37,7 @@ Geco is a 3D game engine whose users are AI agents, almost always Claude Opus. A
 - What a place tells everything that is lit in it lies in one bind group: `gpu.common = new Common(gpu, scene, values, { LEVEL: 1 })`, declared for shaders by a part that begins with `bindings()`. The light of levels works that way (`engine/world/level/wgsl.ts`); other scenes pay nothing for it.
 - Copies of one shape in a `BatchedMesh` are one draw call, near ones first, so thousands of pieces of a level cost as many calls as they have shapes in sight. A shader finds its copy with `in.slot`, as for everything else.
 - In play a shader is translated in the background and its thing appears when it is there: whatever may show up later in a scene should be in it from the start. `g.render.info.late` names those that were not.
+- Water is drawn after everything solid and leaves no depth, so what is behind it can be read. Things like it say `material.userData.skin = true`: once all is drawn, their depth is added for ink lines, beams, focus and the backdrop. What stands beside water is found by a compute shader for a whole view at once (`engine/render/mirror.ts`); WebGL2 walks along rays, on its best quality only.
 
 ## Style
 Compact, readable TypeScript in the style of the existing files: 2 spaces, no semicolons, single quotes, short names, comments only where the code cannot say it. No dead code, no TODOs, no placeholder features. Public JSDoc in plain words.

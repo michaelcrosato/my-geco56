@@ -30,11 +30,11 @@ export class Gpu {
   /** Shaders are waited for: while a tool holds the time, or a scene is made ready. In play a thing appears as soon as its shader is there, and nothing stands still. */ patient = false
   /**
    * Switches for #if that hold for all shaders at once, so that none carries what nobody needs right now: half the text means half the time to translate it, and fewer things to work out for every pixel. Pipeline.turn changes them.
-   * SOFT: soft edges of sun shadows (the finer qualities). SUN: there is one. COVER: snow or water lies about. CONES: lamps that shine one way, and their shadows. ROOF: something keeps the sky off some places.
+   * SOFT: soft edges of sun shadows (the finer qualities). SUN: there is one. COVER: snow or water lies about. TIDE: a sea or lakes that wet what stands in them. CONES: lamps that shine one way, and their shadows. ROOF: something keeps the sky off some places.
    * LV_CUT: a level is cut open from above; a shader that may leave pixels out keeps many cards from skipping what is hidden behind other things. LV_SUN: the sun shines in at its windows. LV_AGE: it is worn or mouldy.
    */
-  readonly turns = { SOFT: false, SUN: true, COVER: false, CONES: false, ROOF: false, LV_CUT: false, LV_SUN: false, LV_AGE: false }
-  /** The same as a key. */ get turned() { const t = this.turns, r = this.common ? 1 : 0; return +t.SOFT | +t.SUN << 1 | +t.COVER << 2 | +t.CONES << 3 | +t.ROOF << 4 | (+t.LV_CUT & r) << 5 | (+t.LV_SUN & r) << 6 | (+t.LV_AGE & r) << 7 }
+  readonly turns = { SOFT: false, SUN: true, COVER: false, TIDE: false, CONES: false, ROOF: false, LV_CUT: false, LV_SUN: false, LV_AGE: false }
+  /** The same as a key. */ get turned() { const t = this.turns, r = this.common ? 1 : 0; return +t.SOFT | +t.SUN << 1 | +t.COVER << 2 | +t.CONES << 3 | +t.ROOF << 4 | (+t.LV_CUT & r) << 5 | (+t.LV_SUN & r) << 6 | (+t.LV_AGE & r) << 7 | +t.TIDE << 8 }
   /** Seconds since the scene began, as the renderer says, and the shaders of materials that were first asked for later than a second into it: on a player's machine such a thing shows up a moment late. */ clockNow = 0; readonly late = new Map<string, number>(); /** @internal what is asked for now is meant for later */ foreseen = false
   /** Milliseconds the card needed for the last picture it told us about; 0 where it cannot say. */ time = 0
   encoder!: GPUCommandEncoder; private layouts = new Map<string, GPUBindGroupLayout>(); private programs = new Map<string, Program>(); private pipes = new Map<string, Pipe>(); private dresses = new Map<Material, Dress>(); private pipeLayouts = new Map<string, GPUPipelineLayout>()

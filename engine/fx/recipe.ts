@@ -112,6 +112,8 @@ export interface FxLayerOptions {
   crisp?: number
   /** Metres it is drawn closer to the camera than it is. */
   near?: number
+  /** Instead of near: it fades for an eye that is nearer than this many metres, so that spray never fills the picture. */
+  away?: number
   /** For drops and splashes: 1 is clear as water, 0 thick as paint. */
   clear?: number
   /** What it leaves behind while it flies: another layer, with a rate. */
@@ -233,7 +235,7 @@ export function compile(o: FxLayerOptions, main: Color, to: Color | null, bench:
       color, shape, layer: book?.layer ?? LAYER[(orb ? 'glow' : name) as SpriteName], layers: book?.layers ?? S.n, frames: book ? book.loops ? Math.max(0.01, book.loops * (range(o.life, 1)[0] + range(o.life, 1)[1]) / 2) : 1 : 0, turn,
       lit: cloudy ? o.lit ?? (glows && !fire ? 0 : 1) : 0, add: o.add ?? (orb ? 0.5 : cloudy && !glows ? 0 : S.add ?? 0.15), depth: o.soft === 0 || (o.soft === undefined && turn === Turn.flat) ? 999 : o.soft ?? (airy ? 0.3 : S.cut > 0.25 ? 0.05 : 0.2), orb,
       cut: S.cut, soft: S.soft, noise: o.rough ?? (airy && !book ? 0.35 : 0), noiseScale: 0.55, driftX: 0, driftY: -(o.drift ?? 0), warp, crisp: o.crisp ?? (S.hazy && !orb ? -1 : 0),
-      stretch: o.stretch ?? (turn === Turn.along ? 0.035 : 0), aspect: o.tall ?? book?.tall ?? 1, bias: o.near ?? (turn === Turn.flat ? 0.04 : 0), wipe: wipe ? 1 : 0,
+      stretch: o.stretch ?? (turn === Turn.along ? 0.035 : 0), aspect: o.tall ?? book?.tall ?? 1, bias: o.away ? -o.away : o.near ?? (turn === Turn.flat ? 0.04 : 0), wipe: wipe ? 1 : 0,
       core: [core.r, core.g, core.b, fire ? 3.4 : cloudy && !glows ? 0 : S.icon ? (o.core !== undefined ? 0.5 : 0) : o.core !== undefined ? 1.1 : cloudy ? 0.2 : S.cut > 0.25 ? 0.4 : 0.7], deep: [deep.r, deep.g, deep.b], flip: turn === Turn.face && cloudy ? 1 : 0, anchor: turn === Turn.up ? 0.5 : name === 'flame' && turn === Turn.along ? 0.44 : 0, wet: book ? (book.kind === 2 ? 3 : 0) : S.icon || (bench.cartoon && name === 'burst') ? 2 : cloudy && !airy && name !== 'shard' ? 1 : 0, clear: o.clear ?? 0, shine: cloudy ? 0 : o.lit ?? 0, box,
     }, motion))
   }

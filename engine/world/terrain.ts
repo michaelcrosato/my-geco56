@@ -93,6 +93,11 @@ export class Terrain {
     for (const [k, [d, s]] of best) fn(k, d, s, this.xs[k % N], this.xs[(k / N) | 0])
   }
 
+  /** Water that lay at one height within a square lies at another now. Land that is lower, but where it does not reach, stays dry to the eye. */
+  soak(x0: number, z0: number, x1: number, z1: number, was: number, now: number, reaches: (x: number, z: number) => boolean) {
+    const { N, h, sea, normals } = this, old = Math.fround(was); let a = N, b = 0; this.each(x0, z0, x1, z1, (k, x, z) => { if (sea[k] !== old) return; sea[k] = now; normals[k * 4 + 3] = DataUtils.toHalfFloat(h[k] < now && !reaches(x, z) ? -1000 : now); const j = (k / N) | 0; if (j < a) a = j; if (j > b) b = j })
+    if (b >= a) { this.tNormal.addUpdateRange(a * N * 4, (b - a + 1) * N * 4); this.tNormal.needsUpdate = true }
+  }
   /** Rounds the heights and builds the collider from them: enough for the game's rules. */
   collide() {
     const { N, M, cells: n, h } = this, R = this.g.physics.R, w = this.g.physics.world, H = new Float32Array((n + 1) * (n + 1))
@@ -123,7 +128,7 @@ export class Terrain {
       const w = 4, i0 = i > w ? w : i, i1 = i < T - w ? w : T - i, j0 = j > w ? w : j, j1 = j < T - w ? w : T - j, curve = (h[k - i0] + h[k + i1] + h[k - j0 * N] + h[k + j1 * N]) * 0.25 - h[k]
       out[k * 4] = half(-gx * q); out[k * 4 + 1] = half(-gz * q); out[k * 4 + 2] = half(clamp(curve / (xs[i + i1] - xs[i - i0]) * 2.2, -1, 1)); out[k * 4 + 3] = half(this.sea[k])
     }
-    this.tHeight.needsUpdate = this.tNormal.needsUpdate = this.tMask.needsUpdate = true; this.stale = true; this.measure()
+    this.tNormal.clearUpdateRanges(); this.tHeight.needsUpdate = this.tNormal.needsUpdate = this.tMask.needsUpdate = true; this.stale = true; this.measure()
   }
   private measure() {
     const { T, N, h } = this; this.spans = []
