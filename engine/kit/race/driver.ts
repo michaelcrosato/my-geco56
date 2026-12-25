@@ -3,7 +3,7 @@ import { Vector3 } from 'three'
 import { angleTo, clamp, damp, lerp, Rng, smooth, yawOf } from '../../core/math'
 import type { Vehicle } from '../vehicle'
 import type { Track, TrackSpot } from '../../world/track'
-import type { Way } from './course'
+import type { Gate, Way } from './course'
 import { follow, free } from './craft'
 
 export interface DriverTraits {
@@ -74,6 +74,11 @@ export class Driver {
     const to = goal ?? track.along(s + look, this.side), { aim } = this, over = track.closed ? 0 : s + look - len; aim.copy(to.pos)
     // Past its end a way goes on straight ahead, but nobody goes far. What flies goes round above it.
     if (over > 0) { aim.addScaledVector(to.dir, over); if (v.flies && s > len - 2) { const h = yawOf(v.vel.x, v.vel.z) + 0.35; aim.set(v.pos.x + Math.sin(h) * 100, to.pos.y + 12, v.pos.z + Math.cos(h) * 100) } }
+    // Whoever is fast looks far beyond the next gate: the straight way there has to lead between its posts all the same.
+    const q = (v.data.racer as { gate?: Gate } | undefined)?.gate, before = q ? (v.pos.x - q.pos.x) * q.dir.x + (v.pos.z - q.pos.z) * q.dir.z : 0, behind = q ? (aim.x - q.pos.x) * q.dir.x + (aim.z - q.pos.z) * q.dir.z : 0; if (q && before < -1 && behind > 0) {
+      const { pos: p, right: r } = q, k = before / (before - behind), at = (f: 'x' | 'y' | 'z') => lerp(v.pos[f], aim[f], k) - p[f], beside = at('x') * r.x + at('z') * r.z, up = v.flies ? at('y') : 0, off = Math.hypot(beside, up), room = Math.max(0.5, q.width / 2 - edge - 0.5), f = room / off
+      if (off > room) aim.set(p.x + r.x * beside * f, v.flies ? p.y + up * f : lerp(v.pos.y, aim.y, k), p.z + r.z * beside * f).sub(v.pos).divideScalar(k).add(v.pos)
+    }
     const dx = aim.x - v.pos.x, dz = aim.z - v.pos.z, dist = Math.hypot(dx, dz) || 1, go = speed > 4 ? yawOf(v.vel.x, v.vel.z) : v.yaw, err = -angleTo(go, yawOf(dx, dz)), curve = 2 * Math.sin(clamp(err, -1.5, 1.5)) / dist
     // How fast the road ahead allows: tightest place within braking distance, for tyres or for a drift.
     const canDrift = T.drift > 0 && skill > 0.18 && !leap, most = slick * T.turn * (canDrift ? lerp(0.85, 1.18, skill) * Math.max(0.8, T.drift) : 0.8); const ease = clamp(this.ease, 0.45, 1.1); let limit = Infinity; for (let m = 0; m < 14 + speed * 1.1; m += 3) { const b = Math.abs(bend(m)) * lerp(1.12, 0.97, skill); if (b > 1 / 120) limit = Math.min(limit, Math.sqrt((most * ease / b) ** 2 + 2 * T.brake * 0.5 * m)) }
