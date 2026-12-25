@@ -61,7 +61,7 @@
       // Of several to choose from, the one that is chosen already does nothing: it does once another is.
       for (const { one, name, row } of doubt) {
         const other = stays.find((x) => x.row === row || x.row.className === row.className)?.one, is = async (x) => { const b = (screen().mark === here.mark || await again()) && find(x); return !!b?.at && await press(b, name) }
-        if (!other || late() || !await is(other) || !await is(one)) fault(`"${name}" on ${here.name} does nothing that one could see.`)
+        if (late()) { out.left.push(`"${name}" on ${here.name}`); continue } if (!other || !await is(other) || !await is(one)) fault(`"${name}" on ${here.name} does nothing that one could see.`)
       }
     }
     await home(); const first = screen().mark; await visit([titled ? 'Title' : 'Start'], async () => { await home(); return screen().mark === first }, 0)
@@ -69,6 +69,6 @@
     const g0 = G(), engine = g0.config.menu !== false; if (engine && !late()) for (const [name, go] of [['Pause', async () => { await run(0.5); await H().key('Escape', 0.05) }], ['Won', async () => { G().win({ stars: 2 }); await run(5) }], ['Lost', async () => { G().lose(); await run(5) }]]) {
       const open = async () => { await window.__gecoStart('play', {}); await calm(); await go(); await calm(); const { top } = screen(); return !!top }; if (late()) { out.left.push(name); continue } if (!await open()) { errors(name); continue } errors(name); const { mark } = screen(); await visit([name], async () => await open() && screen().mark === mark, 1)
     }
-    await H().free(); return { ...out, screens: [...new Set(out.screens)], left: [...new Set(out.left)], seconds: (performance.now() - t0) / 1000 }
+    await H().free(); return { ...out, screens: [...new Set(out.screens)], left: [...new Set(out.left)], bad: out.bad.sort((a, b) => +b.error - +a.error), seconds: (performance.now() - t0) / 1000 }
   }
 })()
