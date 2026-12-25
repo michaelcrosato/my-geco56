@@ -12,7 +12,7 @@ import { Ghosts } from './hub/ghosts'
 import { World } from './hub/world'
 import { drawn, hubOf, roundOf, type HubHow, type HubMode, type HubOptions, type HubRoundOptions, type HubTable } from './hub/table'
 
-export type { HubHow, HubMode, HubOptions, HubPlay, HubRoundOptions } from './hub/table'
+export type { HubGenre, HubHow, HubMode, HubOptions, HubPlay, HubRoundOptions } from './hub/table'
 
 /** What 52in1 tells about the round. */
 export interface HubInfo { me: number | null; players: { id: number; name: string; color: string }[]; host: number; isHost: boolean; /** Runs the world for the others, and nobody plays here. */ server?: boolean; mode: HubMode; play?: HubHow | null; limitMs: number; seed: number; moment?: string | null }

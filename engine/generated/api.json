@@ -25034,7 +25034,7 @@
      "doc": "'Game' (default), 'Tech demo' or 'Tool'. Only games are played together."
     },
     "genre": {
-     "type": "typeof GENRES[number]",
+     "type": "HubGenre",
      "optional": false,
      "doc": "The shelf it stands on: 'Racing', 'Puzzle', 'Sports'."
     },
@@ -35721,6 +35721,10 @@
   },
   "Horizon": {
    "is": "'plain' | 'sea' | 'peaks' | 'hills' | 'mesas' | 'dunes' | 'islands' | 'spires' | 'craters'",
+   "doc": ""
+  },
+  "HubGenre": {
+   "is": "'Action' | 'Adventure' | 'Fighting' | 'Flight' | 'Horror' | 'Kids & Learning' | 'Life Sim' | 'Platformer' | 'Puzzle' | 'Racing' | 'RPG' | 'Shooter' | 'Simulation' | 'Sports' | 'Stealth' | 'Strategy' | 'Graphics' | 'Tech Demo'",
    "doc": ""
   },
   "HubMode": {

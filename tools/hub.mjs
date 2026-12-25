@@ -29,7 +29,7 @@ const WHY = [
   [/^ready without a key|ready without a key press/, 'The scene did not stand in time. ./geco check <game> tells what is wrong with it; a scene that waits for the player before it is built never gets there: leave that out where g.challenge is set.'],
   [/reports its progress/, 'Nothing was counted. Say what: hub: { score: (g, p) => g.state.coins, label: \'coins\' }.'],
   [/ends with a valid result|its result adds up|result adds up/, 'The round did not end as it should: look for errors in what the game does when it is over.'],
-  [/other players keep moving|do not jump|shown close behind|draws the other players where|own player moves before/, 'How the others move is the engine\'s work. In a shared world a game that moves its hero by itself, in place of g.character, g.creature or g.vehicle, gives up what the engine does for it. If the machine was busy, run it again alone.'],
+  [/other players keep moving|do not jump|shown close behind|draws the other players where|own player moves before/, 'Smooth others and a hero of one\'s own who answers at once are the engine\'s work, for characters, creatures, vehicles and whoever goes where the stick points. A g.actor with a step of its own needs ahead: true (./geco docs 52in1). Where heroes are shoved about all the time the keys of the harness, which fall by chance, can bring it just over the line: run it again.'],
   [/sends at least/, 'The page drew too few pictures to keep up, or was stopped by an error.'],
   [/errors, dialogs/, 'The game threw an error, or opened a window: see the message.'],
   [/client had nothing to warn/, 'The client dropped a message.'],
@@ -60,17 +60,17 @@ const FILM = `async ({ at }) => {
 }`
 /**
  * Plays one round in the harness, with its poor network unless told otherwise: { pass, checks, log, smooth, errors, shots }. Time is held (held.js) unless live is set: then a busy machine
- * changes nothing of what comes out. film: seconds of play to take a picture of, with everybody's screen on it.
+ * changes nothing of what comes out. film: seconds of play to take a picture of, with everybody's screen on it. tell: an expression that every copy works out at the end; the answers are told.
  */
-export async function round(ctx, port, { way, n, more }, { net = {}, live = false, film, time = 240000 } = {}) {
+export async function round(ctx, port, { way, n, more }, { net = {}, live = false, film, time = 240000, tell } = {}) {
   const { newWindow, unseen, patience } = await import('./browser.mjs'), page = await newWindow(ctx), errors = [], shots = []; if (!film) await unseen(page); if (!live) await page.addInitScript({ path: path.join(import.meta.dirname, 'held.js') })
   page.on('pageerror', (e) => errors.push(e.stack ?? e.message)); page.on('console', (m) => { if (m.type() === 'error' && !/favicon|404/.test(m.text())) errors.push(m.text()) }); await page.setViewportSize({ width: film && n > 1 ? 1880 : 1280, height: film && n > 2 ? 1080 : 760 })
   const q = new URLSearchParams({ game: 'game.html', auto: '1', latency: 150, jitter: 50, loss: 5, upload: 3, players: n, mode: way.where, ...(way.how ? { how: way.how } : {}), ...more, ...net })
   try {
     if (film) await page.exposeFunction('__hubSeen', async (at) => { shots.push({ png: await page.screenshot(), label: `${nameOf({ way, n, more })}: ${at} s` }) })
     await page.goto(`http://127.0.0.1:${port}/harness.html?${q}`); if (film) await page.evaluate(`(${FILM})(${JSON.stringify({ at: film })})`); await page.waitForFunction(() => document.body.dataset.complete === 'true', null, { timeout: await patience(time), polling: 500 })
-    const apart = way.where === 'shared-world' ? (await Promise.all(page.frames().slice(1).map((f) => f.evaluate(() => window.__geco?.g.net.session?.differ?.step ?? 0).catch(() => 0)))).filter(Boolean) : []
-    return { ...await page.evaluate(() => ({ pass: window.__hubCheck.pass, checks: window.__hubCheck.checks, log: window.__hubCheck.log ?? [], smooth: window.__hubCheck.smooth ?? null })), errors, shots, /** The step after which the worlds of the machines were not the same any more. */ apart: apart.length ? Math.min(...apart) : 0 }
+    const all = page.frames().slice(1), apart = way.where === 'shared-world' ? (await Promise.all(all.map((f) => f.evaluate(() => window.__geco?.g.net.session?.differ?.step ?? 0).catch(() => 0)))).filter(Boolean) : [], told = tell ? await Promise.all(all.map((f) => f.evaluate(tell))) : []
+    return { ...await page.evaluate(() => ({ pass: window.__hubCheck.pass, checks: window.__hubCheck.checks, log: window.__hubCheck.log ?? [], smooth: window.__hubCheck.smooth ?? null })), errors, shots, told, /** The step after which the worlds of the machines were not the same any more. */ apart: apart.length ? Math.min(...apart) : 0 }
   } catch (e) { const got = await page.evaluate(() => ({ checks: window.__hubCheck?.checks ?? [], log: window.__hubCheck?.log ?? [] })).catch(() => ({ checks: [], log: [] })); return { pass: false, ...got, checks: [...got.checks, { name: 'the round came to its end', pass: false, detail: String(e.message).split('\n')[0] }], errors, shots } } finally { await page.close().catch(() => {}) }
 }
 /** How the others move on everybody's screen, and how long before the others somebody sees themselves move: the worst of a round, in words. */

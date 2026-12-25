@@ -8,8 +8,9 @@ import { gearOf } from '../../char/skills'
 import { unnumbered, type Entity } from '../../core/entity'
 import { angleTo } from '../../core/math'
 import { STEP } from '../../core/time'
-import type { Body } from '../../physics/physics'
+import { Body } from '../../physics/physics'
 import { Habit } from './habit'
+import { carry } from './loose'
 import { Memory, type Page } from './memory'
 
 /** A hero as far as it matters here: a character, a creature, a vehicle, or something the game moves by itself. */
@@ -46,13 +47,13 @@ function placeOf(e: Hero): Place {
 export class Ahead {
   /** How it goes, for ./geco hub: inputs that are under way, how often it began again or was moved along, and the metres it was off at most. */ readonly stats = { ahead: 0, steps: 0, again: 0, nudged: 0, most: 0 }
   private e?: Hero; private mem?: Memory; private sure?: Page[]; private then?: Page[]; private steps: Step[] = []; private last?: Step; private begun = -99; /** What is left of the last correction. */ private readonly off = new Vector3()
-  private habit = new Habit(); private on = false; private drawing = false; private real?: Body; private hollow?: Body; private after?: (dt: number) => void; private away?: () => void; private told: Step[] = []; private used = 0; /** Number of the last thing that was there. */ private newest = 0
+  private habit = new Habit(); private on = false; private drawing = false; private real?: Body; private hollow?: Body; /** How a loose hero turns. */ private readonly turn = new Vector3(); private after?: (dt: number) => void; private away?: () => void; private told: Step[] = []; private used = 0; /** Number of the last thing that was there. */ private newest = 0
   constructor(readonly g: Game) {
     const step = g._step.bind(g), fight = g._fight, arms = g._arms, frame = g._frame.bind(g); g._step = (e, dt) => this.once(e, () => step(e, dt)); g._fight = (e, dt) => this.once(e, () => fight(e, dt)); g._arms = (p, c, dt) => this.once(c, () => arms(p, c, dt)); g._frame = (dt, alpha, draw) => this.show(dt, () => frame(dt, alpha, draw))
   }
   /** The world comes later to what was seen and heard already: there the hero's steps are silent, but for what nobody has foreseen and for what the game itself makes of them. */
   private once(e: Entity, fn: () => void) {
-    if (e !== this.e || !this.then) { fn(); return } const { g } = this; let loud = mute(g, SHOWS)
+    const { g } = this; if (e !== this.e || !this.then || g._alone) { fn(); return } let loud = mute(g, SHOWS)
     g._echo = (event, who, shows, run) => { if (shows && who === e && this.told.some((s) => Math.abs(s.seq - this.used) < LATE && s.told!.has(event))) return; loud(); try { run() } finally { loud = mute(g, SHOWS) } }; try { fn() } finally { loud(); g._echo = undefined }
   }
 
@@ -62,9 +63,10 @@ export class Ahead {
   /** Somebody else is the hero now. */
   private meet(e?: Hero) {
     this.away?.(); this.e = e; this.sure = this.then = this.last = this.mem = this.hollow = this.away = undefined; this.off.set(0, 0, 0); this.habit = new Habit(); this.on = false; if (!e) return
-    const { g } = this, place = e._place, after = this.after = e._after, { body } = e; this.told = []; this.mem = new Memory(g, [e, g.player.input, ...(e._blind === false ? [e.data] : []), ...gearOf(g).climb.flatMap((c) => c.swing ? [c.swing] : [])])
-    if (body) this.hollow = Object.create(body, Object.fromEntries(([['colliders', []], ['impulse', NOTHING], ['force', NOTHING], ['twist', NOTHING]] as const).map(([k, value]) => [k, { value }])))
-    e._place = (alpha) => { place.call(e, alpha); if (this.drawing) e._ob.position.add(this.off) }; if (after) e._after = (dt) => this.once(e, () => after.call(e, dt)); this.away = () => { delete (e as Partial<Hero>)._place; delete e._after }
+    const { g } = this, place = e._place, after = this.after = e._after, { body } = e; this.told = []; this.mem = new Memory(g, [e, g.player.input, this.turn, ...(e._blind === false ? [e.data] : []), ...gearOf(g).climb.flatMap((c) => c.swing ? [c.swing] : [])])
+    if (body) this.hollow = Object.create(body, Object.fromEntries(Object.entries({ colliders: [], spin: this.turn, impulse: (v: Vector3) => { e.vel.addScaledVector(v, 1 / body.mass) }, force: (v: Vector3) => { e.vel.addScaledVector(v, STEP / body.mass) } }).map(([k, value]) => [k, { value }])))
+    e._place = (alpha) => { place.call(e, alpha); if (this.drawing) e._ob.position.add(this.off) }; if (after) e._after = (dt) => this.once(e, () => after.call(e, dt)); if (body) body._flush = () => { this.habit.asked.copy(e.vel); for (const [f] of body._push) this.habit.asked.addScaledVector(f, STEP / body.mass); Body.prototype._flush.call(body) }
+    this.away = () => { delete (e as Partial<Hero>)._place; delete e._after; delete (body as Partial<Body> | undefined)?._flush }
   }
   /** May it be played on? Not whoever is carried, led by the game, or hangs on something that swings and rolls with them; and of those whom the game itself moves only who goes where the stick points. */
   private fits(e: Hero) {
@@ -73,10 +75,10 @@ export class Ahead {
   }
   /** The world has taken a step, and has used our inputs up to that number by now. */
   follow(used: number) {
-    const { g, stats } = this, p = g.player, e = (p.local && !p.bot ? p.entity : undefined) as Hero | undefined; if (e !== this.e) this.meet(e); this.used = used
+    const { g, stats } = this, p = g.player, e = (p.local && !p.bot ? p.entity : undefined) as Hero | undefined; if (e !== this.e) this.meet(e); this.used = used; this.told = this.told.filter((s) => s.seq > used - LATE)
     for (const s of this.steps) if (s.seq === used) this.last = s; this.steps = this.steps.filter((s) => s.seq > used); const M = this.mem; if (!e || !M) return
     if (!e._move || e._blind) this.habit.see(e, p.input.dir); if (!this.fits(e)) { if (this.then) this.leave(e, M); return }
-    const sure = this.sure = M.take(), now = placeOf(e), was = this.last?.there; stats.steps++; stats.ahead = this.steps.length
+    if (e.body) this.turn.copy(e.body.spin); const sure = this.sure = M.take(), now = placeOf(e), was = this.last?.there; stats.steps++; stats.ahead = this.steps.length
     const by = _d.subVectors(now.pos, was?.pos ?? now.pos), far = was && was.on === now.on ? by.length() : Infinity, age = g.clock.tick - this.begun, alike = far < NUDGE && was!.how === now.how && was!.vel.distanceTo(now.vel) < 0.05 + far * 3 && Math.abs(angleTo(was!.yaw, now.yaw)) < 0.02 + far
     if (this.then && (alike ? age < LONG : far < FAR && age < REST)) {
       M.give(this.then); if (alike && far > SAME) { e.pos.add(by); e._p0.add(by); this.off.sub(by); for (const s of this.steps) s.there?.pos.add(by); was!.pos.copy(now.pos); stats.nudged++ }
@@ -101,23 +103,14 @@ export class Ahead {
   /** One input more, on top of what it is now; n: so many steps after the world. */
   private run(s: Step, n: number) {
     const { g, at } = this, e = this.e!, who: Entity = e, p = g.player; this.now = s; g.clock.time = at.time + n * STEP; g.clock.tick = at.tick + n; e._keep(); e.age += STEP; if (e.safe > 0) e.safe -= STEP; p.input._apply(new DataView(s.f.buffer, s.f.byteOffset))
-    if (e._move && !e._blind) { if (who instanceof Character) { g._fight(who, STEP); g._arms(p, who, STEP); for (const x of who.guns ?? []) x.tick(STEP) } e._move(STEP) } else this.habit.go(e, p.input.dir); if (this.real?.kind === 'dynamic') this.carry(e, this.real); if (!e._blind) this.after?.call(e, STEP); s.there = placeOf(e); if (s.told) { this.told.push(s); while (this.told[0].seq < this.used - LATE) this.told.shift() }
+    if (e._move && !e._blind) { if (who instanceof Character) { g._fight(who, STEP); g._arms(p, who, STEP); for (const x of who.guns ?? []) x.tick(STEP) } e._move(STEP) } else this.habit.go(e, p.input.dir); if (this.real?.kind === 'dynamic') { for (const { o, hard } of carry(g.physics, e, this.real.rb, this.real.colliders, this.turn)) if (hard > 1.5) e._met?.({ other: g.physics.owners.get(o.handle), speed: hard }); e._yaw = null } if (!e._blind) this.after?.call(e, STEP); s.there = placeOf(e)
   }
   private at = { time: 0, tick: 0 }; private now?: Step
   /** Does it so that nothing but the hero notices: nobody hears of it or is hurt by it, no dice fall, no timer is set, nothing new stays. loud: for the first time, so it is heard and sends up its dust. */
   private aside(loud: boolean, fn: () => void) {
     const { g } = this, e = this.e!, c = g.clock, m = e.mover, dice = g.rng.state, forget = c.mark(), n = g.entities.length, skip = m?.ignore, { time, tick } = this.at = { time: c.time, tick: c.tick }, back = mute(g, loud ? REACHES : [...REACHES, ...SHOWS])
-    this.real = e.body; if (this.hollow) e.body = this.hollow; g._alone = true; g._echo = (event, _, shows, run) => { if (loud && shows) { (this.now!.told ??= new Set()).add(event); run() } }; if (m) m.ignore = (o) => skip?.(o) || o.body?.kind === 'dynamic' && o.body.mass < m.strength // what it would shove is not shoved twice
+    this.real = e.body; if (this.hollow) e.body = this.hollow; g._alone = true; g._echo = (event, _, shows, run) => { if (!loud || !shows) return; const s = this.now!; if (!s.told) { s.told = new Set(); this.told.push(s) } s.told.add(event); run() }; if (m) m.ignore = (o) => skip?.(o) || o.body?.kind === 'dynamic' && o.body.mass < m.strength // what it would shove is not shoved twice
     try { unnumbered(fn) } finally { back(); g._alone = false; g._echo = undefined; e.body = this.real; if (m) m.ignore = skip; c.time = time; c.tick = tick; forget(); g.rng.state = dice; for (const x of g.entities.slice(n)) g._remove(x, true) }
-  }
-  /** What the physics library does for a loose body in the world is done by hand: it falls, slides along what is in the way, and shoves what is loose: the heavier, the less that gives way. Whoever stands on legs of their own holds their ground, and goes only as fast as they do anyway. */
-  private carry(e: Hero, { rb, mass, colliders: [c] }: Body) {
-    const P = this.g.physics, { R, world } = P, v = e.vel, met = new Set<number>(); if (!c) return; v.y -= P.gravity * rb.gravityScale() * STEP; v.multiplyScalar(1 / (1 + rb.linearDamping() * STEP))
-    let left = STEP; for (let k = 0; k < 4 && left > 1e-5; k++) {
-      const from = _v.copy(c.translationWrtParent() as Vector3 ?? _v.set(0, 0, 0)).applyQuaternion(e.quat).add(e.pos), h = world.castShape(from, e.quat, v, c.shape, 0.005, left, false, R.QueryFilterFlags.EXCLUDE_SENSORS, undefined, undefined, rb, (o) => !met.has(o.handle)); if (!h) break
-      const go = Math.max(0, h.time_of_impact), n = _d.copy(h.normal1 as Vector3), o = P.owners.get(h.collider.handle), loose = o?.body?.kind === 'dynamic', into = v.dot(n) - (loose ? o!.vel.dot(n) : 0); e.pos.addScaledVector(v, go); left -= go; if (into >= 0) break
-      if (loose) met.add(h.collider.handle); v.addScaledVector(n, -into * (loose && !o!.actor ? o!.body!.mass / (o!.body!.mass + mass) : 1))
-    } e.pos.addScaledVector(v, left)
   }
 
   // ---- what is seen ----

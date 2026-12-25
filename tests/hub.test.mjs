@@ -68,7 +68,10 @@ async function plays(b, only, o) {
   try { const x = await round(ctx, port, r, o); assert.ok(x.pass, x.checks.filter((c) => !c.pass).map((c) => `${c.name}: ${c.detail}`).join('\n') + '\n' + x.log.slice(-30).join('\n')); assert.deepEqual(x.errors.filter((e) => !/pointer-lock/.test(e)), []); assert.equal(x.apart, 0, 'the worlds are not the same any more'); return x } finally { server.close(); await ctx.close() }
 }
 const worst = (x, f) => Math.max(...x.smooth.pictures.filter((p) => p.judged).map(f))
-test('parallel: two play for themselves, and the first who leaves ends nothing', async () => { await plays(await game(), { mode: 'parallel', run: 'host-leave' }) })
+test('parallel: two play for themselves, the first who leaves ends nothing, and once it is over nothing moves, is heard or answers', async () => {
+  const { told } = await plays(await game(), { mode: 'parallel', run: 'host-leave' }, { tell: `new Promise((r) => { const { g } = window.__geco, { tick } = g.clock; window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW', key: 'w' })); setTimeout(() => r([g.clock.tick - tick, g.input.move.y, g.audio.ctx?.state === 'running' && !g.audio.hushed]), 400) })` })
+  assert.ok(told.length); for (const x of told) assert.deepEqual(x, [0, 0, false])
+})
 test('ghost: three see each other move smoothly', async () => { const x = await plays(await game(), { mode: 'ghost', players: 3 }); assert.ok(worst(x, (p) => p.still) < 0.05); assert.ok(worst(x, (p) => p.jumps) < 0.5); assert.ok(worst(x, (p) => p.lag - p.network) < 220) })
 test('challenges: every one opens by its name and gives a result that adds up', async () => { await plays(await game(), { mode: 'moments', run: 'every' }) })
 test('one world for three, run by the second of them: everybody moves smoothly, and oneself at once', async () => {
@@ -76,11 +79,68 @@ test('one world for three, run by the second of them: everybody moves smoothly, 
 })
 test('one world, run by a copy that nobody plays on', async () => { await plays(await game(), { mode: 'versus', run: 'server' }) })
 
+const VOLLEY = `import { game } from 'geco'
+game({
+  title: 'Volley', tagline: 'Two rifles', controls: { fire: { key: 'Space' } }, players: { max: 2 }, page: { about: 'Two riflemen.' }, hub: { genre: 'Shooter', goal: 'Hit the other', play: ['shared-world versus 2'], kind: 'most', seconds: 60, model: 'Claude Opus 5.6' },
+  play(g) {
+    g.plane({ size: 80, mat: 'olive' }); const n = g.session.n = { fired: [0, 0], shown: [0, 0] }, fx = g.fx, near = (at) => g.players.map((p) => p.entity).sort((a, b) => a.pos.distanceTo(at) - b.pos.distanceTo(at))[0].player.index
+    g.fx = Object.assign((name, at, o) => { if (name === 'muzzle') n.shown[near(at)]++; return fx(name, at, o) }, fx); g.on('fire', (c) => { n.fired[c.player.index]++ })
+    for (const p of g.players) { const h = g.character('knight_m', { pos: [p.index * 24 - 12, 0], control: p, hp: 1000, speed: 2 }); h.arm('rifle'); h.on('hurt', (i) => { if (i.from?.player) i.from.player.score++ }) }
+  },
+})`
+test('a shot of one\'s own is seen at once and only once, and the rules hear of it when the world gets there', async () => {
+  const { told: [host, guest] } = await plays(await made('volley', VOLLEY), { mode: 'versus', run: 'round' }, { tell: 'window.__geco.g.session.n' }); assert.ok(host.fired[1] > 4, JSON.stringify([host, guest]))
+  for (const i of [0, 1]) { assert.ok(Math.abs(guest.fired[i] - host.fired[i]) <= 4, JSON.stringify([host, guest])); assert.ok(Math.abs(guest.shown[i] - guest.fired[i]) <= 4, JSON.stringify([host, guest])); assert.equal(host.shown[i], host.fired[i]) }
+})
+
+// As over a poor line the world gets the buttons 26 steps late, and Ahead at once. Where that has the hero then has to be where the world gets to in the end.
+const FORESEEN = `import { game, vec } from 'geco'
+import { Ahead } from ${JSON.stringify(path.join(ROOT, 'engine/net/hub/ahead'))}
+const LATE = 26
+game({
+  title: 'Foreseen', tagline: 'Where one is going to be', controls: { jump: true, dash: true, attack: true, roll: true, sprint: true, fire: true },
+  play(g, { kind }) {
+    g.plane({ size: 200, mat: 'olive' }); for (let i = 0; i < 12; i++) g.box({ pos: [Math.sin(i * 0.9) * (6 + i % 3 * 3), 0.6, Math.cos(i * 0.9) * (6 + i % 3 * 3)], rot: i, size: [3, 1.2, 1], mat: 'gray' })
+    const p = g.player, at = { pos: [0, 0], control: p }, own = { r: 0.4, h: 1.6, pos: [0, 0.8, 0] }, e = p.entity = kind === 'character' ? g.character('knight_m', { ...at, fight: true }) : kind === 'gun' ? g.character('knight_m', at) : kind === 'creature' ? g.creature('pig', at) : kind === 'ball' ? g.creature('pig', { ...at, physics: 'ball', mass: 60 }) : kind === 'kart' ? g.vehicle('kart', at) : g.capsule({ ...own, ...(kind === 'loose' ? { body: 'dynamic', upright: true, mass: 60 } : { body: 'kinematic' }) })
+    if (kind === 'gun') e.arm('rifle'); if (kind === 'moved') g.update((dt) => { e.pos.addScaledVector(p.input.dir, 6 * dt) }); if (kind === 'loose') g.update(() => { for (const k of ['x', 'z']) e.vel[k] += (p.input.dir[k] * 6 - e.vel[k]) * 0.15 })
+    if (!g.$line) { const tick = g._tick.bind(g); g._tick = async () => { await tick(); g.emit('stepped') }; g.$line = { A: new Ahead(g), way: [], seq: 0 } }
+    const L = g.$line, { A, way } = L, first = L.seq, off = g.state.off = [], tips = new Map(), dice = (k) => { const x = Math.sin(k * 127.1 + 3) * 43758.5453; return x - Math.floor(x) }
+    g.inputs.source = (local) => {
+      const n = L.seq - first, k = Math.floor(n / 24), a = dice(k) * 6.28, go = dice(k + 0.5) > 0.2 ? 1 : 0; p.input.set({ dir: vec(Math.sin(a) * go, 0, Math.cos(a) * go), press: n % 24 === 5 ? [['jump', 'dash', 'attack', 'roll'][Math.floor(dice(k + 0.7) * 4)]] : [], hold: k % 3 ? [] : ['fire', 'sprint'] })
+      const f = g.inputs.sample(p, new Uint8Array(40)); A.press(++L.seq, f); way.push(f); return [way.length > LATE ? way.shift() : new Uint8Array(40)]
+    }
+    g.on('stepped', () => { const used = Math.max(0, L.seq - LATE), then = tips.get(used), before = g.rng.state.toString() + g.entities.length; if (then) off.push(then.distanceTo(e.pos)); A.follow(used); const s = A.steps.at(-1); if (s?.there) { const w = s.there.pos.clone(); if (s.there.on) w.add(s.there.on.pos); tips.set(s.seq, w) } if (before !== g.rng.state.toString() + g.entities.length) g.state.traces = true })
+  },
+})`
+test('where a hero is going to be is known half a second before the world gets there', async () => {
+  const { openGame } = await import('../tools/browser.mjs'), s = await openGame(await made('foreseen', FORESEEN), { sees: false, tool: { quality: 'low', scene: 'title' } }); try {
+    for (const [kind, half, most] of [['character', 0.001, 0.02], ['gun', 0.001, 0.02], ['creature', 0.001, 0.02], ['kart', 0.01, 0.1], ['moved', 0.001, 0.02], ['ball', 0.03, 0.6], ['loose', 0.05, 0.6]]) {
+      await s.page.evaluate((kind) => { __geco.g.go('play', { kind }, 0) }, kind); await s.page.evaluate(() => __geco.run(9)); const { off, traces } = await s.page.evaluate(() => __geco.g.state), l = off.slice(-420).sort((a, b) => a - b), at = (k) => l[Math.floor(l.length * k)]
+      assert.equal(l.length, 420, kind); assert.ok(at(0.5) < half && at(0.97) < most, `${kind}: ${at(0.5).toFixed(3)} m off in the middle, ${at(0.97).toFixed(3)} m at most`); assert.ok(!traces, `${kind} leaves traces in the world`)
+    }
+  } finally { await s.close() }
+})
+/** A module of the engine that needs no page. */
+const module = async (code) => import('data:text/javascript;base64,' + Buffer.from((await esbuild({ stdin: { contents: code, resolveDir: path.join(ROOT, 'engine/net/hub'), loader: 'ts' }, bundle: true, write: false, format: 'esm', logLevel: 'silent' })).outputFiles[0].contents).toString('base64'))
+test('a loose body worked out by hand stays with the physics library', async () => {
+  const { carry, Vector3, Quaternion } = await module("export { carry } from './loose'; export { Vector3, Quaternion } from 'three'"), { default: R } = await import('@dimforge/rapier3d-compat'), C = R.ColliderDesc; await R.init()
+  for (const [name, shape, locked, rubs, bounce] of [['a ball that stands', C.ball(0.5), true, 0, 0.55], ['a marble', C.ball(0.5), false, 0.7, 0.1], ['a capsule', C.capsule(0.4, 0.4), true, 0.7, 0.1], ['a box', C.cuboid(0.4, 0.5, 0.4), true, 0.3, 0.1]]) {
+    const world = new R.World({ x: 0, y: -25, z: 0 }), add = (d, p, tip = 0, turn = 0) => world.createCollider(d.setTranslation(...p).setRotation(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), turn).multiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), tip))).setFriction(0.7).setRestitution(0.1))
+    add(C.cuboid(60, 0.1, 60), [0, -0.1, 0]); for (let i = 0; i < 24; i++) add(C.cuboid(1.5, 0.6, 0.5), [Math.sin(i * 0.9) * (4 + i % 4 * 3), 0.6, Math.cos(i * 0.9) * (4 + i % 4 * 3)], i % 3 ? 0 : 0.35, i)
+    const d = R.RigidBodyDesc.dynamic().setTranslation(0, 2, 0); if (locked) d.lockRotations(); const rb = world.createRigidBody(d), c = world.createCollider(shape.setFriction(rubs).setRestitution(bounce), rb), way = [], off = [], v = new Vector3(); c.setMass(60); world.step()
+    const dice = (n) => { const x = Math.sin(n * 127.1 + 3) * 43758.5453; return x - Math.floor(x) }, legs = (v, n) => { const a = dice(Math.floor(n / 24)) * 6.28; v.x += (Math.sin(a) * 6 - v.x) * 0.15; v.z += (Math.cos(a) * 6 - v.z) * 0.15; if (n % 72 === 5) v.y = 7 }
+    for (let n = 0; n < 900; n++) {
+      if (n % 13 === 0) { const e = { pos: new Vector3().copy(rb.translation()), vel: new Vector3().copy(rb.linvel()), quat: new Quaternion().copy(rb.rotation()) }, spin = new Vector3().copy(rb.angvel()); for (let i = 0; i < 26; i++) { legs(e.vel, n + i); carry({ R, world, gravity: 25 }, e, rb, [c], spin) } way.push([n + 26, e.pos]) }
+      legs(v.copy(rb.linvel()), n); rb.setLinvel(v, true); world.step(); for (const [m, p] of way) if (m === n + 1) off.push(p.distanceTo(rb.translation()))
+    }
+    off.sort((a, b) => a - b); assert.ok(off[off.length >> 1] < 0.03 && off[Math.floor(off.length * 0.9)] < 0.12, `${name}: ${off[off.length >> 1].toFixed(3)} m off in the middle, ${off[Math.floor(off.length * 0.9)].toFixed(3)} m for one in ten`); world.free()
+  }
+})
 test('how somebody answers to the stick is found out by watching', async () => {
-  const code = (await esbuild({ stdin: { contents: "export { Habit } from './habit'; export { Vector3 } from 'three'", resolveDir: path.join(ROOT, 'engine/net/hub'), loader: 'ts' }, bundle: true, write: false, format: 'esm', logLevel: 'silent' })).outputFiles[0].text, { Habit, Vector3 } = await import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'))
+  const { Habit, Vector3 } = await module("export { Habit } from './habit'; export { Vector3 } from 'three'")
   for (const [name, rule] of Object.entries({ 'a speed that is set': (v, d) => d * 6, 'one that is led there': (v, d) => v + (d * 7 - v) * 0.15, 'a push against a drag': (v, d) => (v + d * 0.5) * 0.96 })) {
-    const h = new Habit(), e = { pos: new Vector3(), vel: new Vector3(), _p0: new Vector3(), _v0: new Vector3() }, v = { x: 0, z: 0 }, dir = new Vector3(), step = (o, v) => { v.x = rule(v.x, dir.x); v.z = rule(v.z, dir.z); o.x += v.x / 60; o.z += v.z / 60 }
-    for (let i = 0; i < 240; i++) { const a = Math.floor(i / 25) * 1.9; dir.set(i % 50 < 40 ? Math.sin(a) : 0, 0, i % 50 < 40 ? Math.cos(a) : 0); e._p0.copy(e.pos); step(e.pos, v); h.see(e, dir) }
+    const h = new Habit(), e = { pos: new Vector3(), vel: new Vector3() }, v = { x: 0, z: 0 }, dir = new Vector3(), step = (o, v) => { v.x = rule(v.x, dir.x); v.z = rule(v.z, dir.z); o.x += v.x / 60; o.z += v.z / 60 }
+    for (let i = 0; i < 240; i++) { const a = Math.floor(i / 25) * 1.9; dir.set(i % 50 < 40 ? Math.sin(a) : 0, 0, i % 50 < 40 ? Math.cos(a) : 0); step(e.pos, v); h.see(e, dir) }
     assert.ok(h.sure > 0.8, `${name}: ${h.sure}`); const ahead = { pos: e.pos.clone(), vel: e.vel }, w = { ...v }; h.begin(); for (let i = 0; i < 30; i++) { dir.set(Math.sin(i / 9), 0, Math.cos(i / 9)); step(e.pos, w); h.go(ahead, dir) } assert.ok(ahead.pos.distanceTo(e.pos) < 0.05, `${name}: ${ahead.pos.distanceTo(e.pos).toFixed(3)} m off after half a second`)
   }
 })

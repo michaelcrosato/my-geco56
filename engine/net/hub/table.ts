@@ -6,9 +6,10 @@ import type { ChallengeInfo, ChallengeKind } from '../../kit/challenge/table'
 import { check, fail, suggest } from '../../core/errors'
 import { byWeight, resolveActions, type Action, type PadButton } from '../../input/actions'
 
-export const GENRES = ['Action', 'Adventure', 'Fighting', 'Flight', 'Horror', 'Kids & Learning', 'Life Sim', 'Platformer', 'Puzzle', 'Racing', 'RPG', 'Shooter', 'Simulation', 'Sports', 'Stealth', 'Strategy', 'Graphics', 'Tech Demo'] as const
+export type HubGenre = 'Action' | 'Adventure' | 'Fighting' | 'Flight' | 'Horror' | 'Kids & Learning' | 'Life Sim' | 'Platformer' | 'Puzzle' | 'Racing' | 'RPG' | 'Shooter' | 'Simulation' | 'Sports' | 'Stealth' | 'Strategy' | 'Graphics' | 'Tech Demo'
+const GENRES: HubGenre[] = ['Action', 'Adventure', 'Fighting', 'Flight', 'Horror', 'Kids & Learning', 'Life Sim', 'Platformer', 'Puzzle', 'Racing', 'RPG', 'Shooter', 'Simulation', 'Sports', 'Stealth', 'Strategy', 'Graphics', 'Tech Demo']
 /** Genres of what is not a game. */
-const SHOWN = ['Graphics', 'Tech Demo']
+const SHOWN: HubGenre[] = ['Graphics', 'Tech Demo']
 const TAGS = ['2.5d', '2d', '3d', 'action-rpg', 'arcade', 'boss fights', 'co-op', 'combat', 'comedy', 'cozy', 'crime', 'demolition', 'dungeon crawler', 'educational', 'exploration', 'fantasy', 'first-person', 'gamepad', 'isometric', 'loot', 'low-poly', 'military', 'music', 'open world', 'party', 'physics', 'pixel art', 'procedural', 'race', 'rail-shooter', 'retro', 'sandbox', 'sci-fi', 'side-scrolling', 'space', 'stealth', 'story', 'third-person', 'top-down', 'touch', 'turn-based', 'tycoon', 'vehicles', 'versus', 'vr']
 export type HubMode = 'parallel' | 'ghost' | 'shared-world' | 'moments'
 export type HubHow = 'co-op' | 'versus' | 'other'
@@ -43,7 +44,7 @@ export interface HubOptions extends HubRoundOptions {
   /** 'Game' (default), 'Tech demo' or 'Tool'. Only games are played together. */
   type?: 'Game' | 'Tech demo' | 'Tool'
   /** The shelf it stands on: 'Racing', 'Puzzle', 'Sports'. */
-  genre: typeof GENRES[number]
+  genre: HubGenre
   /** Tags of 52in1 that fit: 'arcade, vehicles'. 3d, touch, gamepad, race, co-op and versus come by themselves; with ! in front one stays out: '!touch'. */
   tags?: string
   /** One or two plain sentences, 200 letters at most. Default: page.about. */
@@ -134,11 +135,11 @@ const PADS: Partial<Record<PadButton, string>> = { a: 'Cross', b: 'Circle', x: '
 const KEYS: Record<string, string> = { mouse0: 'Click', mouse1: 'Mouse wheel', mouse2: 'Right click', wheelup: 'Mouse wheel', wheeldown: 'Mouse wheel', ShiftLeft: 'Shift', ShiftRight: 'Right shift', ControlLeft: 'Ctrl', ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right' }
 /** What one does with a button whose label is a thing. */
 const DOES: Record<string, string> = { heavy: 'hit hard', light: 'switch the light', item: 'use the item', special: 'use the special', journal: 'open the journal', map: 'open the map', inventory: 'open the bag', view: 'change the view', camera: 'change the view', lookback: 'look back', honk: 'honk', grenade: 'throw a grenade', bomb: 'throw a bomb', up: 'go up', down: 'go down', next: 'choose the next', prev: 'choose the last', hint: 'get a hint', confirm: 'choose', cancel: 'go back', taunt: 'taunt', nitro: 'boost', boost: 'boost', inspect: 'look at it' }
-/** The controls of a game in one line, keys first: 'WASD or left stick to move; Space or Cross to jump'. */
-export function controlsOf(controls: Record<string, unknown> | false = {}, most = 160): string {
+/** The controls of a game in one line, keys first: 'WASD or left stick to move; Space or Cross to jump'. several: it is also played by more than one at one machine. */
+export function controlsOf(controls: Record<string, unknown> | false = {}, most = 160, several = false): string {
   if (!controls) return ''; let acts: Action[] = []; try { acts = resolveActions(controls, { move: controls.move !== false, pointer: !!controls.pointer }) } catch { /* the game itself will say what is wrong with them */ }
   const key = (a: Action) => a.keys.map((k) => KEYS[k] ?? k.replace(/^(Key|Digit)/, ''))[0], pad = (a: Action) => a.pads.map((b) => PADS[b]).find(Boolean), drives = acts.some((a) => a.name === 'gas')
-  const said = [controls.move === false ? controls.pointer ? 'Mouse or touch to point' : '' : drives ? 'WASD, or left stick and R2, to drive' : 'WASD or left stick to move', ...byWeight(acts).filter((a) => !drives || a.name !== 'gas' && a.name !== 'brake').map((a) => `${[key(a), pad(a)].filter(Boolean).join(' or ')} to ${DOES[a.name] ?? a.label.toLowerCase()}`)].filter(Boolean)
+  const said = [controls.move === false ? controls.pointer ? 'Mouse or touch to point' : '' : drives ? 'WASD, or left stick and R2, to drive' : 'WASD or left stick to move', several && controls.move !== false ? `arrows to ${drives ? 'drive' : 'move'} for a second player at the keyboard` : '', ...byWeight(acts).filter((a) => !drives || a.name !== 'gas' && a.name !== 'brake').map((a) => `${[key(a), pad(a)].filter(Boolean).join(' or ')} to ${DOES[a.name] ?? a.label.toLowerCase()}`)].filter(Boolean)
   let out = ''; for (const s of said) { const next = out ? `${out}; ${s}` : s; if (next.length <= most) out = next } return out
 }
 
@@ -147,7 +148,7 @@ export function controlsOf(controls: Record<string, unknown> | false = {}, most 
 const ENDS = /\s*[—–]\s*|\s+[·•|]\s+|\s*:\s+|\s+[-‒]\s+|\s+\/\s+/
 /** Every tag of a game, in the order they are read. missing: what a finished game must still say. */
 export function headOf(t: HubTable, a: About): { title: string; tags: [name: string, value: string | string[]][]; missing: string[] } {
-  const { o, ways, online } = t, { title: name, tagline = '' } = a, about = o.about ?? a.page?.about ?? '', most = typeof a.players === 'number' ? a.players : a.players?.max ?? 1, least = typeof a.players === 'object' ? a.players.min ?? 1 : 1, controls = o.controls ?? controlsOf(a.controls)
+  const { o, ways, online } = t, { title: name, tagline = '' } = a, about = o.about ?? a.page?.about ?? '', most = typeof a.players === 'number' ? a.players : a.players?.max ?? 1, least = typeof a.players === 'object' ? a.players.min ?? 1 : 1, controls = o.controls ?? controlsOf(a.controls, 160, ways.some((w) => !w.online))
   short(name, 40, 'the title of the game', 'Say the rest in tagline.'); short(tagline, 60, 'the tagline', 'One line under the name.'); short(about, 200, 'about', 'One or two plain sentences.')
   const missing = [!about && "about: one or two plain sentences on what one does in it", !o.model && "model: the model that wrote the game, by the name its maker gives it, such as 'Claude Opus 5.5'"].filter((x): x is string => !!x), out: [string, string | string[]][] = []
   if (about) out.push(['description', about]); if (o.color) out.push(['theme-color', o.color]); if (ENDS.test(name) || ENDS.test(tagline)) out.push(['hub:name', name], ...(tagline ? [['hub:tagline', tagline] as [string, string]] : []))
