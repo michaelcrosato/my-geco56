@@ -91,6 +91,16 @@ class Foot extends Limb {
   constructor(name: LimbName, readonly first: number, readonly side: 0 | 1) { super(name) }
   clear() { this.mode = FREE; this.age = -1; this.held = this.stood = this.asks = this.told = this.early = this.gone = false; this.rest.clear(); this.off.set(0, 0, 0); this.twist = this.hover = this.due = this.far = this.room = this.moved = this.picked = 0 }
 }
+class Hand extends Limb {
+  /** In the model, on this frame: the place, which way the thing faces there and which way it runs. */ readonly at = new Vector3(); readonly out = new Vector3(); readonly along = new Vector3()
+  /** Share of the way, eased. */ share = 0
+  /** Wrist in the model: as it was drawn, its speed, and where the pose had it. */ readonly wrist = new Vector3(); readonly speed = new Vector3(); readonly asked = new Vector3(); readonly pace = new Vector3()
+  /** What it is off the pose since it let go or took hold anew: place, and turn. */ readonly rest = new Rest(); readonly turn = new Quaternion(); age = -1
+  /** What it held on the last frame, and how it was turned. */ had: Grip | null = null; readonly drawn = new Quaternion(); /** What of it is on the place, from the wrist and at rest. */ readonly felt = new Vector3(); /** What it found most at ease: turned on its place, tipped up on its fingers, elbow swung aside, in radians; and on a wall that he goes along metres ahead and up. */ readonly ease = [0, 0, 0, 0, 0]; /** Which way the thing faces, in the model. */ readonly face = new Vector3()
+  /** Metres it lacks to its place, and seconds since it does. Too long: it has let go until it can reach again. */ lack = 0; short = 0; lost = false
+  constructor(name: LimbName, readonly first: number, readonly side: 1 | -1, /** Middle of a closed hand from the wrist, at rest. */ readonly palm: Vector3) { super(name) }
+  clear() { this.held = this.lost = false; this.had = null; this.age = -1; this.share = this.lack = this.short = 0; this.ease.fill(0); this.rest.clear(); this.turn.identity() }
+}
 /** Height of a plane at x, z. */
 const level = (p: V3, n: V3, x: number, z: number) => p.y - (n.x * (x - p.x) + n.z * (z - p.z)) / Math.max(0.3, n.y)
 /** Share of a round that a foot is down at v m/s. */
@@ -105,7 +115,7 @@ const _way = grip(), _axis = new Vector3(), _hip = new Vector3(), _ankle = new V
 export class Limbs {
   readonly all: Record<LimbName, Limb>
   /** What the last frame came to, in metres: how far a foot that is down has slid, how deep a sole is under the ground, what a hand lacks to its hold. */ readonly seen = { slip: 0, under: 0, short: 0 }
-  private readonly feet: readonly [Foot, Foot]
+  private readonly feet: readonly [Foot, Foot]; private readonly hands: readonly [Hand, Hand]; /** Turn of the chest towards what hands hold, as axis times radians. */ private readonly help = new Vector3()
   /** The model in the world, and back; its place, turn, heading and size there; and the size of its legs against the flagship's. */
   private readonly m = new Matrix4(); private readonly undo = new Matrix4(); private readonly at = new Vector3(); private readonly turn = new Quaternion(); private yaw = 0; private s = 1; private k = 1
   /** Where in his round he is drawn, rounds a second, and the share of it that a foot is down. */ private phase = 0; private pace = 0; private stand = 1
@@ -115,14 +125,16 @@ export class Limbs {
   /** Learned from the last footfall, in the model: how far aside the ball comes down, and how far ahead of half the way that a foot stands. */ private wide: number; private fore: number
   /** Lengths of the bones, of a leg and of a foot from heel to ball; the ball over the ground at rest; the heel from the ankle. */
   private readonly len: Float32Array; private readonly leg: number; private readonly foot: number; private readonly sole: number; private readonly heel: Vector3
-  constructor(private readonly body: Measures, private readonly below: Below) {
+  /** palms: the middle of each closed hand from its wrist, at rest. Without it they are guessed from the forearm. */
+  constructor(private readonly body: Measures, private readonly below: Below, palms?: readonly [V3, V3]) {
     const { off, hip } = body, ankle = hip.y + off[B.thighL * 3 + 1] + off[B.thighL * 3 + 4] + off[B.footL * 3 + 1], toe = Math.hypot(off[B.toeL * 3], off[B.toeL * 3 + 2])
     this.len = Float32Array.from({ length: 22 }, (_, i) => i ? Math.hypot(off[i * 3], off[i * 3 + 1], off[i * 3 + 2]) : 0); this.leg = this.len[B.footL] + this.len[B.footL - 1]; this.sole = ankle + off[B.toeL * 3 + 1]; this.heel = new Vector3(0, -ankle, -0.36 * toe); this.foot = 1.36 * toe
     this.wide = Math.abs(off[B.thighL * 3]); this.fore = 0.15 * this.leg
-    this.feet = [new Foot('footL', B.thighL, 0), new Foot('footR', B.thighR, 1)]; this.all = { handL: new Limb('handL'), handR: new Limb('handR'), footL: this.feet[0], footR: this.feet[1] }
+    this.feet = [new Foot('footL', B.thighL, 0), new Foot('footR', B.thighR, 1)]; const palm = (i: 0 | 1) => { const g = palms?.[i], f = this.len[B.handL]; return g ? new Vector3(g.x, g.y, g.z) : new Vector3(i ? -0.36 * f : 0.36 * f, -0.14 * f, 0) }
+    this.hands = [new Hand('handL', B.armL, 1, palm(0)), new Hand('handR', B.armR, -1, palm(1))]; this.all = { handL: this.hands[0], handR: this.hands[1], footL: this.feet[0], footR: this.feet[1] }
   }
   /** Forgets where everything was. */
-  clear() { for (const f of this.feet) f.clear(); this.low = 0; this.tick = -1; this.blank = true }
+  clear() { for (const f of this.feet) f.clear(); for (const h of this.hands) h.clear(); this.help.set(0, 0, 0); this.low = 0; this.tick = -1; this.blank = true }
 
   /** Lowers the hips once for all four, then heel, reach, wrist. alpha: how far the picture is between the step before and this one. */
   solve(p: BodyPose, now: Cue, dt: number, care: Care, alpha = 1) {
@@ -135,7 +147,8 @@ export class Limbs {
     // Who stands and has turned or been pushed steps after, one foot at a time, first the one that is further off.
     if (mode === STAND && L.held && R.held && Math.max(L.far, R.far) > 1) { const f = R.far > L.far ? R : L; f.mode = STEP; f.held = f.asks = f.told = false; f.since = 0; f.last = 0.2 + 0.1 * clamp(f.far / 6) }
     for (const f of feet) this.plan(f, p, now, dt, mode === STAND && f.mode === STEP ? STEP : mode)
-    this.sink(p, dt, mode); this.seen.slip = this.seen.under = 0; for (const f of feet) this.bend(f, p, dt)
+    for (const h of this.hands) this.aim(h, p, now, dt); this.sink(p, dt, mode); this.seen.slip = this.seen.under = this.seen.short = 0; for (const f of feet) this.bend(f, p, dt)
+    this.lean(p, dt); for (const h of this.hands) this.grasp(h, p, dt)
   }
 
   // ---- feet ----
@@ -252,6 +265,11 @@ export class Limbs {
       _hip.fromArray(P, f.first * 3); by(_ankle.copy(f.ankle), this.undo, true); this.balls(f, _ball); const long = this.reachOf(f); raise(_ball, _ankle, _hip, long, f.held ? mode === GAIT ? 0.6 : 0.06 : 0.3)
       const x = _hip.x - _ankle.x, z = _hip.z - _ankle.z, d = _hip.y - _ankle.y - Math.sqrt(Math.max(0, long * long - x * x - z * z)); if (d > 0 && x * x + z * z < long * long * 0.8) need = Math.max(need, d); if (Math.abs(f.at.y - level(this.at, f.up, f.at.x, f.at.z)) > 0.03 * k) most = 0.24
     }
+    for (const h of this.hands) if (h.share > 0) {
+      // Down to what is low and out of reach of a stretched arm: a bend of the knees, not while he runs.
+      const y = P[h.first * 3 + 1] - h.at.y, x = P[h.first * 3] - h.at.x, z = P[h.first * 3 + 2] - h.at.z, long = 1.05 * (this.len[h.first + 1] + this.len[h.first + 2]) + Math.abs(h.palm.x); if (y < 0.5 * long || mode === GAIT) continue
+      const d = (y - Math.sqrt(Math.max(0, long * long - x * x - z * z))) * h.share; if (d > 0 && x * x + z * z < long * long) { need = Math.max(need, d); most = 0.45 }
+    }
     need = Math.min(need * s, most * k); const next = damp(this.low, need, need > this.low ? 25 : 10, dt); this.low += clamp(next - this.low, -1.5 * dt, 1.5 * dt); if (this.low < 1e-5) { this.low = 0; return }
     const y = this.low / s; for (let i = 0; i < B.thighL; i++) P[i * 3 + 1] -= y; P[B.thighL * 3 + 1] -= y; P[B.thighR * 3 + 1] -= y
   }
@@ -263,24 +281,116 @@ export class Limbs {
   private bend(f: Foot, p: BodyPose, dt: number) {
     const { G, P } = p, { off } = this.body, { s } = this, i = f.first, a = i + 2, b = i + 3; _hip.fromArray(P, i * 3); by(_ankle.copy(f.ankle), this.undo, true); this.balls(f, _ball)
     const turn = _t.copy(this.turn).invert(), foot = _s.copy(turn).multiply(f.turn), up = raise(_ball, _ankle, _hip, this.reachOf(f), f.held ? 1.05 : 0.3); if (up) foot.premultiply(_q.setFromAxisAngle(_axis, up))
-    const lack = this.reach(p, i, _ankle, f.line, f.knee, _side.copy(f.knee).applyAxisAngle(UP, f.held ? 0.4 * f.twist : 0)); foot.toArray(G, a * 4)
+    this.fold(i, _hip, _ankle, f.line, f.knee, _side.copy(f.knee).applyAxisAngle(UP, f.held ? 0.4 * f.twist : 0), 1); this.set(p, i); foot.toArray(G, a * 4)
     _a.set(off[b * 3], off[b * 3 + 1], off[b * 3 + 2]).applyQuaternion(foot); for (let j = 0; j < 3; j++) P[b * 3 + j] = P[a * 3 + j] + _a.getComponent(j)
     _q.copy(turn).multiply(f.over).multiply(this.turn).multiply(_r.fromArray(G, b * 4)).toArray(G, b * 4)
     by(_b.fromArray(P, b * 3), this.m, true); f.speed.copy(_b).sub(f.ball).divideScalar(dt); f.ball.copy(_b)
     if (f.held) { _c.copy(f.at).addScaledVector(f.up, this.sole * s); if (_a.copy(AHEAD).applyQuaternion(f.turn).dot(f.up) <= 0) this.seen.slip = Math.max(this.seen.slip, Math.hypot(_b.x - _c.x, _b.z - _c.z)) }
-    void lack
   }
   /**
-   * Two bones from joint i meet a place. line and side: the way from their first to their last joint before, and on which side of it the one
-   * between them was; then: on which side it should be now. Returns the metres that are missing.
+   * Two bones from joint i, which is at H, meet a place. line and side: the way from their first to their last joint before, and on which side of it the
+   * one between them was; then: on which side it should be now, share: how much of the way round to that. Finds the joint between them (_mid), their end
+   * (_end) and the turn of the whole (_all). Returns the metres that are missing.
    */
-  private reach(p: BodyPose, i: number, to: Vector3, line: Vector3, side: Vector3, then: Vector3) {
-    const { G, P } = p, { off } = this.body, l1 = this.len[i + 1], l2 = this.len[i + 2], H = _u.fromArray(P, i * 3), d = _w.copy(to).sub(H), far = d.length() || 1e-6, D = clamp(far, Math.abs(l1 - l2) + 0.02, (l1 + l2) * 0.999); d.divideScalar(far)
+  private fold(i: number, H: Vector3, to: Vector3, line: Vector3, side: Vector3, then: Vector3, share: number) {
+    const l1 = this.len[i + 1], l2 = this.len[i + 2], d = _w.copy(to).sub(H), far = d.length() || 1e-6, D = clamp(far, Math.abs(l1 - l2) + 0.02, (l1 + l2) * 0.999); d.divideScalar(far)
     // The whole triangle turns: first the line, then about it, so that the middle joint comes to its side. So bones keep their roll against the bend.
-    const M = _q.setFromUnitVectors(line, d), was = _c.copy(side).applyQuaternion(M).normalize(), now = _d.copy(then).addScaledVector(d, -then.dot(d)); if (now.lengthSq() < 1e-8) now.copy(was); now.normalize(); M.premultiply(_r.setFromAxisAngle(d, Math.atan2(_e.crossVectors(was, now).dot(d), was.dot(now))))
-    const cos = clamp((l1 * l1 + D * D - l2 * l2) / (2 * l1 * D), -1, 1), K = _f.copy(d).multiplyScalar(cos * l1).addScaledVector(now, Math.sqrt(1 - cos * cos) * l1), E = d.multiplyScalar(D)
-    for (let j = 0; j < 2; j++) { const o = (i + j) * 4, n = (i + j + 1) * 3, g = _r.fromArray(G, o).premultiply(M), b = _e.set(off[n], off[n + 1], off[n + 2]).applyQuaternion(g).normalize(); if (j) _a.copy(E).sub(K).normalize(); else _a.copy(K).normalize(); g.premultiply(_n0.setFromUnitVectors(b, _a)).toArray(G, o) }
-    K.add(H).toArray(P, i * 3 + 3); E.add(H).toArray(P, i * 3 + 6); return far - D
+    const M = _all.setFromUnitVectors(line, d), was = _c.copy(side).applyQuaternion(M).normalize(), now = _d.copy(then).addScaledVector(d, -then.dot(d)), round = now.lengthSq() < 1e-8 ? 0 : share * Math.atan2(_e.crossVectors(was, now).dot(d), was.dot(now)); now.copy(was).applyAxisAngle(d, round); M.premultiply(_r.setFromAxisAngle(d, round))
+    const cos = clamp((l1 * l1 + D * D - l2 * l2) / (2 * l1 * D), -1, 1); _mid.copy(H).addScaledVector(d, cos * l1).addScaledVector(now, Math.sqrt(1 - cos * cos) * l1); _end.copy(H).addScaledVector(d, D); return far - D
+  }
+  /** Turns the two bones from joint i as fold() found it. */
+  private set({ G, P }: BodyPose, i: number) {
+    const { off } = this.body; for (let j = 0; j < 2; j++) { const o = (i + j) * 4, n = (i + j + 1) * 3, g = _r.fromArray(G, o).premultiply(_all), b = _e.set(off[n], off[n + 1], off[n + 2]).applyQuaternion(g).normalize(); if (j) _a.copy(_end).sub(_mid).normalize(); else _a.copy(_mid).sub(_u.fromArray(P, i * 3)).normalize(); g.premultiply(_q.setFromUnitVectors(b, _a)).toArray(G, o) }
+    _mid.toArray(P, i * 3 + 3); _end.toArray(P, i * 3 + 6)
+  }
+
+  // ---- hands ----
+  /** Where a hand is or goes: the place it holds, on this frame, in the model. */
+  private aim(h: Hand, p: BodyPose, now: Cue, dt: number) {
+    h.heed(now.holds[h.name], now, dt); const g = h.grip, L = this.len[h.first + 1] + this.len[h.first + 2]; if (!g) { h.share = 0; h.lost = h.held = false; return }
+    const m = drawn(g); out(g, m, _c.set(g.out.x, g.out.y, g.out.z), false).normalize()
+    if (g.kind === 'plane') {
+      // He goes along it: seen from his middle, so that the hand slides with him. Which way it faces is eased, for corners and rough walls.
+      if (h.had === g) _c.copy(h.out.lerp(_c, 1 - Math.exp(-12 * dt)).normalize()); else h.out.copy(_c)
+      _b.set(_c.x, 0, _c.z).normalize(); _a.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)); _a.addScaledVector(_b, -_a.dot(_b)); if (_a.lengthSq() < 0.04) _a.set(Math.cos(this.yaw) * h.side, 0, -Math.sin(this.yaw) * h.side); _a.normalize()
+      // Ahead means ahead of its shoulder, which leans on before his feet and swings as he runs.
+      by(_d.fromArray(p.P, h.first * 3), this.m, true).sub(this.at); h.at.copy(this.at).addScaledVector(_b, -g.at.x).addScaledVector(_a, g.at.z + _d.dot(_a)); h.at.y += g.at.y; h.along.copy(_a)
+    } else {
+      out(g, m, h.at.set(g.at.x, g.at.y, g.at.z), true); h.out.copy(_c); if (g.along) out(g, m, h.along.set(g.along.x, g.along.y, g.along.z), false).normalize(); else h.along.crossVectors(UP, _c); if (h.along.lengthSq() < 0.01) h.along.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw)); h.along.normalize()
+      if (g.kind === 'line') h.at.addScaledVector(h.along, by(_a.fromArray(p.P, h.first * 3 + 6), this.m, true).sub(h.at).dot(h.along))
+    }
+    const x = h.way > 0 ? clamp(h.t / h.way) : 1; h.share = x * x * (3 - 2 * x); _out.copy(h.out); by(h.at, this.undo, true); by(_out, this.undo, false).normalize(); by(h.along, this.undo, false).normalize(); if (g.kind !== 'plane') h.out.copy(_out); h.face.copy(_out)
+    // Out of reach for too long: it has let go, until the place comes near again.
+    if (h.lost && _a.fromArray(p.P, h.first * 3).distanceTo(h.at) < 0.95 * L + Math.abs(h.palm.x)) { h.lost = false; h.t = 0 } if (h.lost) h.share = 0
+  }
+  /** The chest goes with hands that do not reach their place: up to 20 degrees, the head keeps looking where it did. */
+  private lean(p: BodyPose, dt: number) {
+    const { P } = p, to = _x.set(0, 0, 0), c = _c.fromArray(P, B.middle * 3); let all = 0
+    for (const h of this.hands) if (h.share > 0) { const S = _a.fromArray(P, h.first * 3), d = _b.copy(h.at).sub(S), far = d.length(), lack = far - 0.94 * (this.len[h.first + 1] + this.len[h.first + 2]) - Math.abs(h.palm.x); S.sub(c); all += S.lengthSq(); if (lack > 0) to.add(S.cross(d).multiplyScalar(lack * h.share / far)) }
+    if (all) to.divideScalar(all).clampLength(0, 0.35); this.help.lerp(to, 1 - Math.exp(-14 * dt)); const angle = this.help.length(); if (angle < 1e-4) return; const axis = _d.copy(this.help).divideScalar(angle)
+    let n = 0; for (let i = B.spine; i <= B.chest; i++) if (this.len[i] > 1e-4) n++; for (let i = B.spine; i <= B.chest; i++) if (this.len[i] > 1e-4) turn(p, i, B.handR, _q.setFromAxisAngle(axis, angle / n), _a.fromArray(P, i * 3)); turn(p, B.neck, B.head, _q.setFromAxisAngle(axis, -0.6 * angle), _a.fromArray(P, B.neck * 3))
+  }
+  /** Collarbone, arm, wrist: first the way there on an arc clear of the chest, then exactly on its place. */
+  private grasp(h: Hand, p: BodyPose, dt: number) {
+    const { G, P } = p, i = h.first, g = h.lost ? null : h.grip, W = _wrist.fromArray(P, i * 3 + 6); if (h.age > 0) h.pace.copy(W).sub(h.asked).divideScalar(dt); h.asked.copy(W)
+    // Another hold, or none: from there on what it is off the pose dies away, in place and turn.
+    if (h.had !== g) { h.had = g; if (h.age >= 0) { h.rest.x.copy(h.wrist).sub(W); h.turn.copy(h.drawn).multiply(_q.fromArray(G, i * 4 + 8).invert()); h.age = 0 } }
+    else if (h.age === 1) h.rest.v.copy(h.speed).sub(h.pace).clampLength(0, 8); if (h.age > 0) { const half = 0.4 * h.home; h.rest.fade(dt, half); h.turn.slerp(_q.identity(), 1 - Math.exp(-0.69 * dt / half)) } h.age = Math.max(1, h.age + 1)
+    const free = !g || h.share <= 0; if (free && h.rest.x.lengthSq() < 1e-7) { h.wrist.copy(W); h.speed.copy(h.pace); h.drawn.fromArray(G, i * 4 + 8); h.held = false; h.lack = 0; return }
+    const from = _from.copy(W).add(h.rest.x), to = _ankle.copy(from), S = _hip.fromArray(P, i * 3), L = this.len[i + 1] + this.len[i + 2], pole = this.elbow(p, h), k = free ? 0 : h.share
+    _hand.copy(h.turn).multiply(_q.fromArray(G, i * 4 + 8)); if (this.len[i - 1] > 1e-4 && !free) this.collar(p, i, _x.copy(from).lerp(h.at, k), L + Math.abs(h.palm.x) * k)
+    const line = _line.copy(W).sub(S).normalize(), side = _side.fromArray(P, i * 3 + 3).sub(S).addScaledVector(_a.set(0, 0, -1).applyQuaternion(_q.fromArray(G, i * 4)), 0.02 * L); line.copy(_x.fromArray(P, i * 3 + 6).sub(S.fromArray(P, i * 3))).normalize(); side.addScaledVector(line, -side.dot(line))
+    if (!free) { this.settle(h, g!.palm, S, pole, dt); to.copy(_wristTo); if (k < 1) { to.lerpVectors(from, to, k); this.around(p, h, to, 4 * k * (1 - k)) } }
+    const lack = this.fold(i, S, to, line, side, pole, k)
+    this.set(p, i)
+    // The turn of the hand, half of its twist against the forearm goes to that: there is no other bone for it.
+    const f = _f.copy(_end).sub(_mid).normalize(), fore = _q.fromArray(G, i * 4 + 4), hand = free ? _hand : _hand.slerp(_s, smooth(0, 0.9, k)), rel = _r.copy(hand).multiply(_t.copy(fore).invert()); let twist = 2 * Math.atan2(rel.x * f.x + rel.y * f.y + rel.z * f.z, rel.w); twist = wrapAngle(twist); fore.premultiply(_r.setFromAxisAngle(f, 0.5 * twist * (free ? clamp(h.rest.x.length() * 20) : k))).toArray(G, i * 4 + 4); hand.toArray(G, i * 4 + 8)
+    W.fromArray(P, i * 3 + 6); h.speed.copy(W).sub(h.wrist).divideScalar(dt); h.wrist.copy(W); h.drawn.copy(hand); const nearer = lack * this.s < h.lack - 0.1 * dt; h.lack = lack * this.s
+    h.short = free || k < 1 || h.lack < 0.015 ? 0 : nearer ? h.short : h.short + dt; if (h.short > 0.2) { h.lost = true; h.short = 0 } h.held = !free && k >= 1 && h.lack < 0.015; if (!free && k >= 1) this.seen.short = Math.max(this.seen.short, h.lack)
+  }
+  /** The collarbone goes with an arm that does not reach a place: up to 20 degrees. */
+  private collar(p: BodyPose, i: number, to: Vector3, long: number) { const J = _w.fromArray(p.P, i * 3 - 3), up = raise(J, _u.fromArray(p.P, i * 3), to, 0.965 * long, 0.35); if (up) turn(p, i - 1, i + 2, _q.setFromAxisAngle(_axis, up), J) }
+  /** Where an elbow goes with its hand, in the model: out when the arm is up, down and out when it is ahead, back when it hangs. */
+  private elbow(p: BodyPose, h: Hand) { const d = _a.copy(h.held ? h.at : h.wrist).sub(_b.fromArray(p.P, h.first * 3)).normalize().applyQuaternion(_r.fromArray(p.G, B.chest * 4).invert()), up = Math.max(0, d.y), low = Math.max(0, -d.y); return _pole.set(h.side * (0.5 + 0.55 * up), -0.9 * (1 - up), -0.3 - 0.65 * low * low).applyQuaternion(_r.invert()) }
+  /** Keeps a wrist on its way clear of the chest. */
+  private around(p: BodyPose, h: Hand, v: Vector3, share: number) {
+    const a = _a.fromArray(p.P, 0), b = _b.fromArray(p.P, B.neck * 3).sub(a), t = clamp(_c.copy(v).sub(a).dot(b) / b.lengthSq()), d = _c.copy(v).sub(a.addScaledVector(b, t)), r = d.length(), least = 0.3 * this.leg / 0.876; if (r >= least) return
+    d.z += 0.6 * least; v.addScaledVector(d.normalize(), (least - r) * share)
+  }
+  /**
+   * A hand finds by itself how it lies most at ease: it may turn on its place (about a bar, or flat on a wall), tip up on its fingers, and swing its elbow. From picture to
+   * picture it goes a little towards less strain, so it never jumps. Whatever it finds, the wrist follows from it, so the place is met exactly. Leaves the turn of the hand
+   * in _s, the wrist in _wristTo and the way of the elbow in pole.
+   */
+  private settle(h: Hand, palm: Grip['palm'], S: Vector3, pole: Vector3, dt: number) {
+    const n = h.face, { side, ease } = h, round = palm === 'bar' || palm === 'hook'; _pole0.copy(pole)
+    // Two ways in which the fingers may point, and all between: up and across. Round a bar the thumb goes along it, inwards, up or ahead.
+    if (round) { const T = _t0.copy(h.along); if (T.y * 1.2 - T.x * side + T.z * 0.3 < 0) T.negate(); _f1.copy(n).negate().addScaledVector(T, n.dot(T)).normalize(); _f0.crossVectors(T, _f1).normalize(); if (_f0.y < 0) _f0.negate() }
+    else { _f0.copy(h.at).sub(S).setY(0).multiplyScalar(0.8).add(UP); _f0.addScaledVector(n, -_f0.dot(n)).normalize(); _f1.crossVectors(_f0, n).multiplyScalar(side) }
+    if (palm === 'clip') { _s.copy(_hand); h.felt.copy(h.palm); _wristTo.copy(h.at).sub(_c.copy(h.felt).applyQuaternion(_s)); return }
+    const first = h.t <= dt * 1.5, plane = h.grip!.kind === 'plane', most = first ? 0.35 : 4 * dt; if (first) ease.fill(0); let was = this.strain(h, palm, S)
+    for (let r = first ? 8 : 1; r > 0; r--) {
+      for (let j = 0; j < 5; j++) { _slope[j] = 0; if (j === 1 && round || palm === 'fist' && j < 2 || j > 2 && !plane) continue; const d = j > 2 ? 0.005 : 0.02; ease[j] += d; _slope[j] = (this.strain(h, palm, S) - was) / d; ease[j] -= d }
+      for (let j = 0; j < 5; j++) ease[j] = clamp(ease[j] + (j > 2 ? clamp(-0.02 * _slope[j], -0.25 * most, 0.25 * most) : clamp(-0.18 * _slope[j], -most, most)), palm === 'hook' && !j ? -0.2 : LEAST[j], palm === 'hook' && !j ? 1.7 : MOST[j]); was = this.strain(h, palm, S)
+    }
+    if (plane) h.at.addScaledVector(h.along, ease[3]).addScaledVector(UP, ease[4])
+    // From how it is at rest, fingers out and palm down, to that.
+    _m.makeBasis(_fingers, _inner, _d.crossVectors(_fingers, _inner)); _s.setFromRotationMatrix(_m); _m.makeBasis(_e.set(side, 0, 0), _u.set(0, -1, 0), _d.set(0, 0, -side)); _s.multiply(_r.setFromRotationMatrix(_m).invert()); if (palm === 'loose') { _s.slerp(_hand, 0.5); _wristTo.copy(h.at).sub(_c.copy(h.felt).applyQuaternion(_s)) } pole.copy(_elbowTo)
+  }
+  /** How ill at ease an arm is that lies in that way, by its wrist first of all. Leaves fingers, palm, wrist and elbow of it. */
+  private strain(h: Hand, palm: Grip['palm'], S: Vector3) {
+    const [spin, tip, swing, ahead, up] = h.ease, n = h.face, c = Math.cos(spin), s = Math.sin(spin), F = _fingers.copy(_f0).multiplyScalar(c).addScaledVector(_f1, s), N = _inner, i = h.first, l1 = this.len[i + 1], l2 = this.len[i + 2]; let x = Math.abs(h.palm.x), y = -h.palm.y, cost = 0
+    if (palm === 'bar' || palm === 'hook') { N.crossVectors(F, _t0).multiplyScalar(h.side); if (palm === 'hook') { x *= lerp(1.45, 0.9, clamp(spin / 1.5)); y *= 0.5 } else cost += 0.05 * spin * spin }
+    else if (palm === 'fist') { F.copy(n).negate(); N.copy(UP).negate().addScaledVector(F, F.y).normalize(); x *= 1.1; y = 0 }
+    else { const k = clamp(tip / 0.4); N.copy(n).negate(); _v.copy(F); F.multiplyScalar(Math.cos(tip)).addScaledVector(N, Math.sin(tip)); N.multiplyScalar(Math.cos(tip)).addScaledVector(_v, -Math.sin(tip)); x *= 0.95 + 0.9 * k; y *= 0.5 - 0.3 * k; cost += 0.08 * spin * spin + 0.8 * tip * tip }
+    h.felt.set(x * h.side, -y, 0); const W = _wristTo.copy(h.at).addScaledVector(h.along, ahead).addScaledVector(UP, up).addScaledVector(F, -x).addScaledVector(N, -y), d = _v.copy(W).sub(S), far = d.length() || 1e-6, D = clamp(far, Math.abs(l1 - l2) + 0.02, (l1 + l2) * 0.999); d.divideScalar(far)
+    const p = _elbowTo.copy(_pole0).addScaledVector(d, -_pole0.dot(d)).normalize().applyAxisAngle(d, swing), cos = clamp((l1 * l1 + D * D - l2 * l2) / (2 * l1 * D), -1, 1), sin = Math.sqrt(1 - cos * cos)
+    // The forearm goes from the elbow to the wrist.
+    const fx = d.x * (D - cos * l1) - p.x * sin * l1, fy = d.y * (D - cos * l1) - p.y * sin * l1, fz = d.z * (D - cos * l1) - p.z * sin * l1, bend = Math.acos(clamp((F.x * fx + F.y * fy + F.z * fz) / l2, -1, 1)), over = Math.max(0, bend - 1.05), much = Math.max(0, bend - 1.3), lack = Math.max(0, far - 0.99 * (l1 + l2)) / (l1 + l2)
+    return cost + 12 * (ahead * ahead + up * up) + 0.35 * swing * swing + 1.5 * over * over + 6 * much * much + 40 * lack * lack
   }
 }
-const _n0 = new Quaternion()
+const LEAST = [-2.4, 0, -1.2, -0.25, -0.25], MOST = [2.4, 1, 1.2, 0.25, 0.25], _slope = [0, 0, 0, 0, 0]
+/** Turns the bones from a to b, a limb with all that hangs on it, about a place. */
+function turn({ G, P }: BodyPose, a: number, b: number, q: Quaternion, at: Vector3) { for (let i = a; i <= b; i++) { _h.fromArray(P, i * 3).sub(at).applyQuaternion(q).add(at).toArray(P, i * 3); _t.fromArray(G, i * 4).premultiply(q).toArray(G, i * 4) } }
+const _all = new Quaternion(), _mid = new Vector3(), _end = new Vector3(), _f0 = new Vector3(), _f1 = new Vector3(), _t0 = new Vector3(), _v = new Vector3(), _fingers = new Vector3(), _inner = new Vector3(), _wristTo = new Vector3(), _elbowTo = new Vector3(), _pole0 = new Vector3(), _wrist = new Vector3(), _from = new Vector3(), _line = new Vector3(), _pole = new Vector3(), _out = new Vector3(), _hand = new Quaternion()
