@@ -7553,6 +7553,11 @@
      "doc": "Counts recordings."
     },
     {
+     "name": "fresh",
+     "sig": "fresh(x: { used?: boolean }): boolean",
+     "doc": "Is a shader used for the first time now? Some cards only finish it then, and work on that for up to half a second. A recording with many new ones would keep such a card so long that the system takes it away from the browser. So each of them comes in a recording of its own: a pass that is one shader is split off, things draw on a scrap first (Drawer.touch())."
+    },
+    {
      "name": "group0",
      "sig": "group0(s?: Shared, blind?: boolean, way?: Way): GPUBindGroup",
      "doc": "Bind group 0. way: for things that are drawn that way; for effects and compute shaders without."
@@ -7638,6 +7643,11 @@
      "doc": "Reports what the browser finds wrong in a shader, with its lines."
     },
     {
+     "name": "scrap",
+     "sig": "scrap(on: { formats: GPUTextureFormat[]; depthFormat?: GPUTextureFormat; samples: number }): GPURenderPassDescriptor",
+     "doc": "A scrap of canvas like a target, to try a shader on."
+    },
+    {
      "name": "send",
      "sig": "send()",
      "doc": "Writes what has changed of things and bones since the last time."
@@ -7661,6 +7671,11 @@
      "name": "slot",
      "sig": "slot(n?: number): number",
      "doc": "Room for a thing, or for so many side by side."
+    },
+    {
+     "name": "split",
+     "sig": "split()",
+     "doc": "Hands over what is recorded so far and goes on with a new recording."
     },
     {
      "name": "start",
