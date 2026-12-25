@@ -68,6 +68,15 @@ const visit = (wants: string[], flags: Flags, where: string, take: (r: Made) => 
 /** Resolves #include, #if and $NAME in some lines. */
 export function resolve(code: string, flags: Flags, where: string): string { const wants: string[] = [], own = settle(code, flags, where, wants), all: string[] = []; visit(wants, flags, where, (r) => all.push(r.text)); return [...all, own].join('\n') }
 /**
+ * A power of less than nothing is no number, and by the last digit of a rounding one gets there all the time: 1.0 - n.z of a normal that is a hair too long. On some cards such a point stays, on others it spreads over the whole
+ * picture. So the base of every power is taken without its sign, for cards do that for nothing. The innermost comes first: they may stand in each other.
+ */
+export function powers(text: string): string {
+  for (const m of [...text.matchAll(/(?<![\w.])pow\(/g)].reverse()) {
+    const from = m.index + 4; let deep = 0; for (let i = from; i < text.length; i++) { const c = text[i]; if (c === '(' || c === '[') deep++; else if (c === ')' || c === ']') { if (!deep--) break } else if (c === ',' && !deep) { text = `${text.slice(0, from)}abs(${text.slice(from, i)})${text.slice(i)}`; break } }
+  } return text
+}
+/**
  * The finished text of a shader, with nothing in it that is never reached from where the card begins. The browser reads every shader anew at every start of a game, one after the other and longer
  * than one would think; and shaders that differ only in what they do not use become the same.
  */
@@ -75,7 +84,7 @@ export function finish(code: string, flags: Flags, where: string): string {
   const wants: string[] = [], own = takeApart(settle(code, flags, where, wants)), all: Piece[] = [], by = new Map<string, Piece[]>(); visit(wants, flags, where, (r) => { all.push(...r.pieces) }); all.push(...own)
   for (const p of all) if (p.name) { const l = by.get(p.name); if (l) l.push(p); else by.set(p.name, [p]) }
   const reached = new Set<Piece>(), next = all.filter((p) => p.start || !p.name); for (let p; (p = next.pop());) { if (reached.has(p)) continue; reached.add(p); for (const w of p.words) { const l = by.get(w); if (l) for (const q of l) if (!reached.has(q)) next.push(q) } }
-  const first = all.filter((p) => !p.name && reached.has(p)) /* directives come before all else */; return [...first, ...all.filter((p) => p.name && reached.has(p))].map((p) => p.text).join('\n')
+  const first = all.filter((p) => !p.name && reached.has(p)) /* directives come before all else */; return powers([...first, ...all.filter((p) => p.name && reached.has(p))].map((p) => p.text).join('\n'))
 }
 
 /** A shader's text together with every part it includes, whatever the switches say: for finding out which names it uses. */

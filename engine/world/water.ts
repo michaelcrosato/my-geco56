@@ -635,7 +635,7 @@ fn reflected(at: vec3f, way: vec3f, dist: f32, px: vec2f) -> vec4f {
   let lean = vec2f(dot(N.xz, g.toWorld[0].xz) * V.y, dot(N.xz, V.xz) / max(length(V.xz), 0.05)) * vec2f(g.proj[0][0], g.proj[1][1]) * 0.85; var shown = vec4f(0);
   for (var i = 0; i < 3; i++) { shown += textureSample(tMirror, tMirrorS, suv + lean * (0.55 + 0.45 * f32(i))); } mir = mix(mir, shown.rgb / max(shown.a, 1e-3), shown.a / 3.0);
 #endif
-  let scatter = sqrt(lost); let F = (0.02 + 0.98 * pow(1.0 - max(dot(N, V), 0.02), 5.0 * exp(-2.69 * scatter)) / (1.0 + 22.7 * scatter * sqrt(scatter))) * m.uClear.y; col = mix(col, mir, F); show *= 1.0 - F; // after Bruneton
+  let scatter = sqrt(lost); let F = (0.02 + 0.98 * pow(saturate(1.0 - max(dot(N, V), 0.02)), 5.0 * exp(-2.69 * scatter)) / (1.0 + 22.7 * scatter * sqrt(scatter))) * m.uClear.y; col = mix(col, mir, F); show *= 1.0 - F; // after Bruneton
   var spark = vec3f(0);
 #if SUN
   spark = g.sunColor * (lit * step(0.0, g.sunDir.y) * min(sparkle(-N.xz / max(N.y, 0.1), lost, V), 9.0));

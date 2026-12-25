@@ -105,6 +105,15 @@ test('no game in this repository brings GLSL, which nothing draws any more', () 
   const at = path.join(import.meta.dirname, '..'), games = ['examples', 'eval/results'].flatMap((d) => fs.readdirSync(path.join(at, d), { recursive: true }).filter((f) => f.endsWith('.ts') && !/(^|\/)(dist|node_modules)\//.test(f)).map((f) => path.join(d, f))); assert.ok(games.some((f) => f.includes('turbo-tides')))
   assert.deepEqual(games.filter((f) => /ShaderMaterial|onBeforeCompile|ShaderChunk|gl_FragColor/.test(fs.readFileSync(path.join(at, f), 'utf8'))), [])
 })
+test('no power is asked of less than nothing: a normal that is a hair too long leaves a number behind, in shaders of the engine and of games', async () => {
+  const s = await play(`g.camera.look([0, 0, -3], [0, 0, 0]); g.render.pipeline.post.grain = 0; g.add(new THREE.Mesh(new THREE.BoxGeometry(9, 9, 1), new Shader({ name: 'rim', code: \`#include object
+struct In { position: vec3f, slot: u32 }
+struct Vary { n: vec3f }
+@vertex fn corner(in: In) -> Vary { var v: Vary; v.clip = g.viewProj * vec4f(place(thing(in.slot), in.position), 1); v.n = vec3f(0, 0, 1.0000005); return v; }
+@fragment fn paint(v: Vary) -> @location(0) vec4f { let a = pow(1.0 - v.n.z, 3.0); let b = pow(sin(3.14159 * pow(1.0 - v.n.z, max(2.0, 1.0))), 0.8); return vec4f(vec3f(0.2, 0.6, 0.2) + a + b, 1); }\` })), { pos: [0, 0, 1] })`, { imports: 'Shader', sees: true, page: { width: 64, height: 64 } })
+  await s.run(0.2); assert.deepEqual(await s.errors(true), []); const [r, green, b] = await s.eval(async (g) => { __geco.draw(); const { w, data } = await g.render.pixels(); return [...data.subarray((32 * w + 32) * 4, (32 * w + 32) * 4 + 3)] }); assert.ok(green > r + 30 && green > b + 30, `${[r, green, b]}`); await s.close()
+  const t = await play(`g.sky({ time: 9 }); g.world({ biome: 'beach', size: 80 }); g.fx('fire', [0, 1, 4])`, { blind: true, tool: { quality: 'high' } }), bare = await t.page.evaluate(() => __blind.shaders().flatMap((x) => [...x.matchAll(/(?<![\w.])pow\((?!abs\()/g)].map((m) => x.slice(m.index, m.index + 60)))); assert.deepEqual(bare.slice(0, 5), []); await t.close()
+})
 test('shaders that a game brings can be said in GLSL too, and wrong ones are found without a card', async () => {
   assert.equal(await mistake('@fragment fn a() -> @location(0) vec4f { return vec4f(1); }'), undefined); const bad = await mistake('@fragment fn a() -> @location(0) vec4f {\n  return vec4f(b);\n}'); assert.deepEqual([bad.line, /`?b`?/.test(bad.why)], [2, true])
   assert.match(await glsl('@group(0) @binding(0) var t: texture_2d<f32>; @group(0) @binding(1) var s: sampler;\n@fragment fn a(@location(0) uv: vec2f) -> @location(0) vec4f { return textureSample(t, s, uv); }', 'a', true), /^t _group_0_binding_0_fs 0 0 0 1\n[\s\S]*#version 300 es/m)
@@ -287,6 +296,12 @@ test('nothing is drawn with what has been thrown away: copies that grow in numbe
     C.removeFromParent(); C.dispose(); S.b.instanceMatrix = S.more(); S.b.count = 40; S.b.visible = false; await wait(1500); S.b.visible = true; await wait(300); for (let i = 0; i < 4; i++) { const M = S.a.instanceMatrix; M.array = new Float32Array(16 * (10 + i)).fill(1); M.count = S.a.count = 10 + i; M.needsUpdate = true; S.a.position.y += 0.2 /* it moves, so its shadow is drawn anew */; await wait(150) } return there().length
   })
   assert.ok(all >= 2, `${all} shaders`); assert.deepEqual(await s.errors(), []); await s.close()
+})
+test('where shaders are translated in the way of the picture, those that nobody needs yet leave it room: the game runs, and they come all the same', async () => {
+  const s = await openGame(await buildGame(findGame(path.join(ROOT, 'examples', 'shapes'))), { sees: false, blind: true, live: true, tool: { quality: 'high', mute: true, slow: 150, blocks: true, scene: 'play' } })
+  const r = await s.page.evaluate(async () => { // eight seconds of play: how much of it stands still, and how many shaders come meanwhile?
+    const from = performance.now(), had = __blind.asked.length; let last = from, still = 0, n = 0; await new Promise((done) => { const f = (t0) => { const t = performance.now(), gap = t - last; last = t; n++; if (gap > 90) still += gap; if (t - from < 8000) requestAnimationFrame(f); else done() }; requestAnimationFrame(f) }); return { still: still / 8000, pictures: n, came: __blind.asked.length - had }
+  }); assert.ok(r.came > 4 && r.still < 0.32, JSON.stringify(r)); assert.deepEqual((await s.problems()).filter((p) => p.level === 'error'), []); await s.close()
 })
 test('a scene that has ended is let go at once: nothing of it is held by the renderer, however often one starts again', async () => {
   const s = await play(`g.sky({ time: 'golden' }); g.plane({ size: 60, mat: 'grass_lawn' }); const all: any = g.state.all = [g.character('ranger_f', { pos: [0, 0], control: true }), g.creature('fox', { pos: [3, 2] }), g.vehicle('kart', { pos: [-4, 3] }), g.prop('barrel', { pos: [2, 5] }), g.box({ pos: [5, 1, 5], mat: 'brick_red' }), g.text3d ? g.text3d('Hello', { pos: [0, 3, 6] }) : g.ball({ pos: [0, 3, 6] })]
