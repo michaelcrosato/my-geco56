@@ -2080,6 +2080,28 @@
     }
    ]
   },
+  "Branch": {
+   "file": "engine/world/track.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "from",
+     "sig": "from: number",
+     "doc": ""
+    },
+    {
+     "name": "gain",
+     "sig": "gain: number",
+     "doc": "Metres it saves, what its surface costs taken off."
+    },
+    {
+     "name": "to",
+     "sig": "to: number",
+     "doc": ""
+    }
+   ],
+   "up": "Way"
+  },
   "Builder": {
    "file": "engine/kit/builder.ts",
    "doc": "Everything about building in one scene.",
@@ -3509,6 +3531,88 @@
     }
    ]
   },
+  "Danger": {
+   "file": "engine/kit/race/hazards.ts",
+   "doc": "One danger on the road.",
+   "members": [
+    {
+     "name": "e",
+     "sig": "e: Entity",
+     "doc": "What is seen of it."
+    },
+    {
+     "name": "frame",
+     "sig": "frame(_dt: number)",
+     "doc": ""
+    },
+    {
+     "name": "gone",
+     "sig": "gone: boolean",
+     "doc": "It has been taken away."
+    },
+    {
+     "name": "live",
+     "sig": "live: boolean",
+     "doc": "It can hit somebody now."
+    },
+    {
+     "name": "pos",
+     "sig": "pos: Vector3",
+     "doc": ""
+    },
+    {
+     "name": "r",
+     "sig": "r: number",
+     "doc": ""
+    },
+    {
+     "name": "race",
+     "sig": "race: Race",
+     "doc": ""
+    },
+    {
+     "name": "remove",
+     "sig": "remove()",
+     "doc": "Takes it away."
+    },
+    {
+     "name": "side",
+     "sig": "side: number",
+     "doc": ""
+    },
+    {
+     "name": "t",
+     "sig": "t: number",
+     "doc": "Where along the track, 0..1, and metres right of the middle."
+    },
+    {
+     "name": "tall",
+     "sig": "tall: number",
+     "doc": ""
+    },
+    {
+     "name": "tick",
+     "sig": "tick(_dt: number): boolean",
+     "doc": ""
+    }
+   ]
+  },
+  "DangerPlace": {
+   "file": "engine/kit/race/hazards.ts",
+   "doc": "Where a danger is, some seconds after it came. What is left out stays as it was.",
+   "members": [
+    {
+     "name": "side",
+     "sig": "side: number",
+     "doc": "Metres right of the middle."
+    },
+    {
+     "name": "t",
+     "sig": "t: number",
+     "doc": "Along the track, 0..1."
+    }
+   ]
+  },
   "Decal": {
    "file": "engine/fx/decals.ts",
    "doc": "A mark you can move, change or take away.",
@@ -4534,7 +4638,7 @@
     {
      "name": "bot",
      "sig": "bot(player: Player, how: BotKind | ((p: Player, pilot: Autopilot, dt: number) => void), o?: BotOptions): Autopilot",
-     "doc": "Lets the computer play a player: g.bot(g.players[1], 'fighter'). Kinds: fighter, shooter, collector, runner, brawler, follower; or your own function, which calls p.input.set({ … }).",
+     "doc": "Lets the computer play a player: g.bot(g.players[1], 'fighter'). Kinds: fighter, shooter, collector, runner, brawler, follower, racer; or your own function, which calls p.input.set({ … }).",
      "file": "engine/ai/bots.ts"
     },
     {
@@ -4596,6 +4700,12 @@
      "sig": "carry(e: Entity, o?: CarryOptions)",
      "doc": "Makes a loose thing one that can be lifted with interact, carried and thrown.",
      "file": "engine/char/hero.ts"
+    },
+    {
+     "name": "ceremony",
+     "sig": "ceremony(o: CeremonyOptions)",
+     "doc": "The podium, for a cup, a match or a whole game: g.ceremony({ name: 'Harbour Cup', standings: [{ name: 'Ada', who: 'crab', points: 30, player: true }, …] }). A scene of its own: third, second and first drop in, the others clap, then the last panel, whose \"Again\" starts the scene it was called from.",
+     "file": "engine/kit/ceremony.ts"
     },
     {
      "name": "chance",
@@ -5145,8 +5255,8 @@
     },
     {
      "name": "race",
-     "sig": "race(o?: RaceOptions): Race",
-     "doc": "Starts a race: g.race({ track }) puts eight karts on the grid, counts down and runs it to the results. People take the last places of the grid.",
+     "sig": "race: RaceCall",
+     "doc": "Starts a race: g.race({ track }) puts eight karts on the grid, counts down and runs it to the results. People take the last places of the grid. g.race.now is the one that is on.",
      "file": "engine/kit/racing.ts"
     },
     {
@@ -8663,6 +8773,11 @@
      "doc": ""
     },
     {
+     "name": "drive",
+     "sig": "drive(o?: { skill?: number; seconds?: number; until?: string | (() => any) }): Promise<RaceReport>",
+     "doc": "Drives with the player's own buttons, in a race or along a track, as well as somebody of that skill: 0.4 is a beginner, 0.75 knows the game, 1 is an expert. To the finish, for some seconds, or until something is true (a scene, an event or a test). Gives how the race went."
+    },
+    {
      "name": "equal",
      "sig": "equal(a: any, b: any, message?: string)",
      "doc": ""
@@ -9355,6 +9470,11 @@
      "doc": "Metres from one racer to another along the track: above 0 when b is in front."
     },
     {
+     "name": "hazard",
+     "sig": "hazard(o: RoadHazardOptions): Danger",
+     "doc": "A danger on the road, announced by a mark, seen and avoided by computer drivers: race.hazard({ t: 0.3 }) drops a rock there, race.hazard({ ahead: race.of() }) just where somebody will be, race.hazard({ t: 0.6, from: 'ground', every: 5 }) bursts out of the road again and again, race.hazard({ t: 0.4, model: 'crab', path: 'across', r: 1.6 }) walks from edge to edge. remove() takes it away."
+    },
+    {
      "name": "laps",
      "sig": "laps: number",
      "doc": ""
@@ -9410,6 +9530,11 @@
      "doc": "Hits a racer: they spin unless protected. Returns whether it worked. Your own items can call it."
     },
     {
+     "name": "sweep",
+     "sig": "sweep(o: SweepOptions): Danger",
+     "doc": "Something that rolls along the road and spins whoever does not jump over it or steer past: race.sweep({ by: racer }) from somebody, race.sweep({ t: 0.5, speed: -20 }) towards everybody."
+    },
+    {
      "name": "time",
      "sig": "time: number",
      "doc": "Seconds since the start; below 0 during the countdown."
@@ -9418,6 +9543,93 @@
      "name": "track",
      "sig": "track: Track",
      "doc": ""
+    }
+   ]
+  },
+  "RaceCall": {
+   "file": "engine/kit/racing.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "drive",
+     "sig": "drive(o?: PilotOptions, player?: Player): Pilot",
+     "doc": "Lets the computer press a person's own buttons, in a race or on any track: g.race.drive({ skill: 0.4 }) is somebody's first evening, 0.75 knows the game, 1 is an expert. For tests, films and to find out whether a race is close; in a script it is t.drive(). rest() lets go of the wheel, report tells how the race goes."
+    },
+    {
+     "name": "now",
+     "sig": "now: Race",
+     "doc": "The race of this scene, if there is one."
+    }
+   ]
+  },
+  "RaceReport": {
+   "file": "engine/kit/race/pilot.ts",
+   "doc": "How a race went for one racer, in numbers.",
+   "members": [
+    {
+     "name": "boosts",
+     "sig": "boosts: number",
+     "doc": ""
+    },
+    {
+     "name": "cuts",
+     "sig": "cuts: number",
+     "doc": ""
+    },
+    {
+     "name": "done",
+     "sig": "done: boolean",
+     "doc": ""
+    },
+    {
+     "name": "hits",
+     "sig": "hits: number",
+     "doc": "Hits taken, boosts of any kind, shortcuts taken, times put back on the road."
+    },
+    {
+     "name": "late",
+     "sig": "late: number",
+     "doc": ""
+    },
+    {
+     "name": "lead",
+     "sig": "lead: number",
+     "doc": "Share of the race in front."
+    },
+    {
+     "name": "near",
+     "sig": "near: number",
+     "doc": "Share of the race with somebody within 30 m: below 0.75 it is lonely."
+    },
+    {
+     "name": "of",
+     "sig": "of: number",
+     "doc": ""
+    },
+    {
+     "name": "place",
+     "sig": "place: number",
+     "doc": "Place now, or in the end, and how many took part."
+    },
+    {
+     "name": "rescues",
+     "sig": "rescues: number",
+     "doc": ""
+    },
+    {
+     "name": "spread",
+     "sig": "spread: number",
+     "doc": "Metres from the first to the last, on average."
+    },
+    {
+     "name": "swaps",
+     "sig": "swaps: number",
+     "doc": "How often the place changed for a second and longer, and how often in the last third."
+    },
+    {
+     "name": "time",
+     "sig": "time: number",
+     "doc": "Seconds at the line, or driven so far."
     }
    ]
   },
@@ -9535,6 +9747,11 @@
      "name": "progress",
      "sig": "progress: number",
      "doc": "Laps done as a number: 1.25 is a quarter into the second lap."
+    },
+    {
+     "name": "rival",
+     "sig": "rival: boolean",
+     "doc": "One of the two or three who stay close to a person all race long."
     },
     {
      "name": "roll",
@@ -11438,14 +11655,19 @@
      "doc": ""
     },
     {
+     "name": "racer",
+     "sig": "racer: RacerOptions",
+     "doc": "What they race with, for the next race and the podium."
+    },
+    {
+     "name": "seat",
+     "sig": "seat: number",
+     "doc": "Which player, or -1."
+    },
+    {
      "name": "style",
      "sig": "style: string",
      "doc": ""
-    },
-    {
-     "name": "who",
-     "sig": "who: number",
-     "doc": "Which player, or -1."
     }
    ]
   },
@@ -12687,6 +12909,11 @@
      "doc": "A place on a shortcut: its number, how far through it (0..1), metres right of its middle."
     },
     {
+     "name": "cuts",
+     "sig": "cuts: Branch[]",
+     "doc": "Shortcuts, and whether each is open."
+    },
+    {
      "name": "dodges",
      "sig": "dodges: TrackDodge[]",
      "doc": "Things to steer round, which g.race puts there."
@@ -12697,9 +12924,24 @@
      "doc": "Anything below this height has fallen off."
     },
     {
+     "name": "footing",
+     "sig": "footing(t: number): number",
+     "doc": "The same place along the track, or, where the road is missing, the first one behind the gap."
+    },
+    {
      "name": "furniture",
      "sig": "furniture: Furniture",
      "doc": "Everything drawn beside the road."
+    },
+    {
+     "name": "gapAt",
+     "sig": "gapAt(s: number, by?: number): { s: number; l: number; }",
+     "doc": "Is the road missing there, metres along?"
+    },
+    {
+     "name": "gaps",
+     "sig": "gaps: { s: number; l: number }[]",
+     "doc": ""
     },
     {
      "name": "grid",
@@ -12738,12 +12980,12 @@
     },
     {
      "name": "pads",
-     "sig": "pads: { s: number; side: number; w: number; l: number; pos: Vector3 }[]",
+     "sig": "pads: { s: number; side: number; w: number; l: number; pos: Vector3; open?: boolean; rule?: boolean }[]",
      "doc": "Boost pads and ramps, for your own rules: place along (metres), side, half width, half length."
     },
     {
      "name": "ramps",
-     "sig": "ramps: { s: number; side: number; w: number; l: number; h: number; pos: Vector3 }[]",
+     "sig": "ramps: { s: number; side: number; w: number; l: number; h: number; pos: Vector3; open?: boolean; rule?: boolean }[]",
      "doc": ""
     },
     {
@@ -12785,6 +13027,16 @@
      "name": "widthAt",
      "sig": "widthAt(t: number): number",
      "doc": "Metres from edge to edge at t."
+    },
+    {
+     "name": "zoneAt",
+     "sig": "zoneAt(s: number, side: number): { s: number; l: number; side: number; w: number; kind: ZoneKind; }",
+     "doc": "The patch at a place: metres along, metres right of the middle."
+    },
+    {
+     "name": "zones",
+     "sig": "zones: { s: number; l: number; side: number; w: number; kind: ZoneKind }[]",
+     "doc": "Patches of another surface, and places where the road is missing: metres along, and how long."
     }
    ]
   },
@@ -14231,7 +14483,7 @@
      "doc": "Puts a thing there: 'crate', 'barrel', 'boulder' …"
     },
     "lay": {
-     "type": "'ice' | 'smoke' | 'water' | 'fire' | 'oil'",
+     "type": "'ice' | 'smoke' | 'water' | 'oil' | 'fire'",
      "optional": true,
      "doc": "What the ground becomes: 'fire', 'smoke', 'ice', 'oil', 'water'."
     },
@@ -16243,6 +16495,41 @@
      "type": "string[]",
      "optional": true,
      "doc": "Texts your code puts together while running, so that they are recorded too: ['Wave {1-9}', '{Red|Blue} wins!']."
+    }
+   }
+  },
+  "CeremonyOptions": {
+   "doc": "",
+   "props": {
+    "standings": {
+     "type": "(Standing | HonourOptions)[]",
+     "optional": false,
+     "doc": "Who came where, the best first."
+    },
+    "name": {
+     "type": "string",
+     "optional": true,
+     "doc": "What it was about: over the names, and in the last panel."
+    },
+    "who": {
+     "type": "(one: HonourOptions, index: number) => Figure",
+     "optional": true,
+     "doc": "Who stands on the steps, for all at once: (one) => CAST[one.name]. Default: what each entry says in who or racer."
+    },
+    "around": {
+     "type": "WorldOptions | ((g: Game) => void)",
+     "optional": true,
+     "doc": "Where it takes place: options for g.world, or a function that builds the place around [0, 0], which is seen from +Z. Default a meadow in the evening."
+    },
+    "trophy": {
+     "type": "false | Figure",
+     "optional": true,
+     "doc": "What is won. Default a golden cup, false none."
+    },
+    "done": {
+     "type": "() => void",
+     "optional": true,
+     "doc": "Runs at the end instead of the usual panel."
     }
    }
   },
@@ -18499,6 +18786,51 @@
     }
    }
   },
+  "FeelOptions": {
+   "doc": "Factors on how a kind of vehicle drives: 1 leaves it as it is. A few per cent are felt, ten decide a race.",
+   "props": {
+    "speed": {
+     "type": "number",
+     "optional": true,
+     "doc": "Top speed."
+    },
+    "accel": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds to get there: 0.9 is quicker off the line."
+    },
+    "brake": {
+     "type": "number",
+     "optional": true,
+     "doc": "How hard it brakes."
+    },
+    "turn": {
+     "type": "number",
+     "optional": true,
+     "doc": "How fast it turns."
+    },
+    "grip": {
+     "type": "number",
+     "optional": true,
+     "doc": "How firmly the tyres hold."
+    },
+    "weight": {
+     "type": "number",
+     "optional": true,
+     "doc": "Kilograms: the heavier one wins a shove."
+    },
+    "drift": {
+     "type": "number",
+     "optional": true,
+     "doc": "How strongly it turns in a drift."
+    },
+    "boost": {
+     "type": "number",
+     "optional": true,
+     "doc": "What a boost gives."
+    }
+   }
+  },
   "FenceOptions": {
    "doc": "",
    "props": {
@@ -18916,6 +19248,31 @@
      "type": "(self: any) => void",
      "optional": true,
      "doc": "Runs when it reaches the end."
+    }
+   }
+  },
+  "FreeOptions": {
+   "doc": "A place that belongs to your game: arches, stands, trees and towers keep away.",
+   "props": {
+    "t": {
+     "type": "number",
+     "optional": true,
+     "doc": "Where: along the track (0..1) and metres right of its middle."
+    },
+    "side": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "at": {
+     "type": "Place",
+     "optional": true,
+     "doc": "Or a place in the world."
+    },
+    "r": {
+     "type": "number",
+     "optional": false,
+     "doc": "Metres around it."
     }
    }
   },
@@ -19506,6 +19863,26 @@
      "type": "boolean | RhythmConfig",
      "optional": true,
      "doc": "Makes it a rhythm game: buttons for the lanes, a list of songs, four levels and the timing test come by themselves. true, or { songs, lanes, look, power, health, levels }."
+    }
+   }
+  },
+  "GapOptions": {
+   "doc": "A stretch without a road, to be jumped.",
+   "props": {
+    "t": {
+     "type": "number",
+     "optional": false,
+     "doc": "Where the road ends, 0..1."
+    },
+    "length": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres. Default 8. A kart at full speed flies 14 to 17."
+    },
+    "ramp": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "A ramp before it, as wide as the road. Default true."
     }
    }
   },
@@ -20151,6 +20528,46 @@
      "type": "number",
      "optional": true,
      "doc": "How far its disc is tipped, in radians. Default 0.2: seen almost from the edge."
+    }
+   }
+  },
+  "HonourOptions": {
+   "doc": "Somebody who takes part in a ceremony. What a cup gives fits as it is.",
+   "props": {
+    "name": {
+     "type": "string",
+     "optional": false,
+     "doc": ""
+    },
+    "place": {
+     "type": "number",
+     "optional": true,
+     "doc": "1 is first. Default: by the order of the list; those with the same place share it."
+    },
+    "points": {
+     "type": "number",
+     "optional": true,
+     "doc": "Shown beside the place."
+    },
+    "color": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "player": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Somebody who sits at this machine: the last panel is about them."
+    },
+    "who": {
+     "type": "Figure",
+     "optional": true,
+     "doc": "Who stands there: a kind of creature ('crab'), { kind: 'crab', color: 'teal' }, a character of the library, a g.model, an entity or a function that gives one."
+    },
+    "racer": {
+     "type": "RacerOptions",
+     "optional": true,
+     "doc": "Or what they race with, as in g.race({ racers }): then they come with it."
     }
    }
   },
@@ -22246,6 +22663,11 @@
      "type": "number",
      "optional": true,
      "doc": ""
+    },
+    "open": {
+     "type": "() => boolean",
+     "optional": true,
+     "doc": "Works only while this is true: open: () => g.state.power. A pad goes dark meanwhile, a ramp sinks into the road."
     }
    }
   },
@@ -22402,6 +22824,36 @@
      "optional": true,
      "doc": "The world goes on while it is read. Default: it waits for somebody who plays alone.",
      "from": "ReadOptions"
+    }
+   }
+  },
+  "PatchOptions": {
+   "doc": "A patch on the road that drives differently.",
+   "props": {
+    "t": {
+     "type": "number",
+     "optional": false,
+     "doc": "Where it begins, 0..1."
+    },
+    "length": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres along the road. Default 22."
+    },
+    "side": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres right of the middle. Default 0."
+    },
+    "width": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres across. Default 60 % of the road."
+    },
+    "kind": {
+     "type": "ZoneKind",
+     "optional": true,
+     "doc": "'ice' and 'oil' let the tyres slide, 'mud' and 'water' hold them back. Default 'ice'."
     }
    }
   },
@@ -22612,6 +23064,16 @@
      "type": "Place",
      "optional": true,
      "doc": "Is thrown from this place in an arc and lands at pos, as out of a chest. It can be taken once it has landed."
+    }
+   }
+  },
+  "PilotOptions": {
+   "doc": "",
+   "props": {
+    "skill": {
+     "type": "number",
+     "optional": true,
+     "doc": "0..1: 0.4 is somebody's first evening, 0.75 knows the game, 1 is as good as it gets. Default 0.75."
     }
    }
   },
@@ -23680,7 +24142,7 @@
     "catchup": {
      "type": "'none' | 'strong' | 'mild'",
      "optional": true,
-     "doc": "How much whoever is behind is helped and whoever is in front held back. Default 'mild': up to 6 % of speed on easy, 4.5 on normal, 2.5 on hard, half of it in the last lap. 'none': everybody drives as well as they can. 'strong': close until the end, whatever happens."
+     "doc": "How the field stays together. Default 'mild': two rivals run within 20 m of each person, the better somebody drives the more of the others they leave behind, and on the last stretch everybody is on their own. 'none': everybody drives their own race. 'strong': close to the line, whatever happens."
     },
     "name": {
      "type": "string",
@@ -23750,12 +24212,17 @@
     "style": {
      "type": "string",
      "optional": true,
-     "doc": "Shape of the built vehicle, and who sits in it (docs: vehicles)."
+     "doc": "Shape of the built vehicle (docs: vehicles)."
     },
     "driver": {
-     "type": "string | boolean",
+     "type": "boolean | Figure",
      "optional": true,
-     "doc": ""
+     "doc": "Who sits in it: a built-in driver ('racer', 'robot' …), or anybody of your own: a kind of creature ('crab'), { kind: 'crab', color: 'teal', hat: 'crown' }, a character of the library, an entity, or a function that gives one."
+    },
+    "feel": {
+     "type": "FeelOptions",
+     "optional": true,
+     "doc": "How it drives, as factors: feel: { speed: 1.02, turn: 0.96, weight: 1.4 }."
     },
     "number": {
      "type": "string | number",
@@ -23786,6 +24253,11 @@
      "type": "number",
      "optional": true,
      "doc": ""
+    },
+    "rival": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Stays close to the person all race long, now in front, now behind. Default: two of the better ones are chosen."
     },
     "speed": {
      "type": "number",
@@ -23950,6 +24422,12 @@
      "type": "number",
      "optional": true,
      "doc": "",
+     "from": "PadOptions"
+    },
+    "open": {
+     "type": "() => boolean",
+     "optional": true,
+     "doc": "Works only while this is true: open: () => g.state.power. A pad goes dark meanwhile, a ramp sinks into the road.",
      "from": "PadOptions"
     }
    }
@@ -24546,6 +25024,91 @@
      "type": "string",
      "optional": true,
      "doc": ""
+    }
+   }
+  },
+  "RoadHazardOptions": {
+   "doc": "",
+   "props": {
+    "t": {
+     "type": "number",
+     "optional": true,
+     "doc": "Where along the track, 0..1."
+    },
+    "ahead": {
+     "type": "Racer",
+     "optional": true,
+     "doc": "Or in front of somebody: just where they will be when it comes, so that they have to steer."
+    },
+    "side": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres right of the middle. Default: anywhere on the road."
+    },
+    "r": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres from its middle to its edge. Default 1.4."
+    },
+    "from": {
+     "type": "'sky' | 'ground' | 'there'",
+     "optional": true,
+     "doc": "How it comes: 'sky' falls onto its mark, 'ground' bursts out of the road, 'there' simply stands or goes about. Default 'sky', with a path 'there'."
+    },
+    "warn": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds a mark on the road warns of it. Default 1.5, and none for what is simply there."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds it stays. Default 2.5; what is simply there stays until remove()."
+    },
+    "every": {
+     "type": "number",
+     "optional": true,
+     "doc": "Comes again and again: seconds from one time to the next."
+    },
+    "path": {
+     "type": "'across' | ((seconds: number) => DangerPlace)",
+     "optional": true,
+     "doc": "Where it goes: 'across' from edge to edge and back, or your own way by the seconds since it came: (s) => ({ side: Math.sin(s) * 4 })."
+    },
+    "speed": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres a second for 'across'. Default 3."
+    },
+    "model": {
+     "type": "Figure",
+     "optional": true,
+     "doc": "What it looks like: a kind of creature ('crab'), { kind: 'crab', color: 'teal' }, a library name, a g.model, an entity, or a function that gives one. Default: something that suits the track."
+    },
+    "color": {
+     "type": "string",
+     "optional": true,
+     "doc": "Colour of its mark on the road, and of the ready-made look."
+    },
+    "tall": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres it is high: whoever flies over that is safe."
+    },
+    "toss": {
+     "type": "number",
+     "optional": true,
+     "doc": "Upward speed of whoever is hit. Default 4."
+    },
+    "hit": {
+     "type": "(racer: Racer) => void",
+     "optional": true,
+     "doc": "What becomes of whoever it hits, instead of spinning them: (racer) => racer.vehicle.shrink(3)."
+    },
+    "name": {
+     "type": "string",
+     "optional": true,
+     "doc": "Its name in g.on('strike', (racer, by, name) => …). Default 'hazard' or 'sweep'."
     }
    }
   },
@@ -25837,6 +26400,11 @@
      "type": "TrackStyle",
      "optional": true,
      "doc": "Surface. Default 'dirt'."
+    },
+    "open": {
+     "type": "() => boolean",
+     "optional": true,
+     "doc": "Can be driven only while this is true: open: () => tide.low. Lamps and a barrier at its mouth and the map show it, and computer drivers count on it."
     }
    }
   },
@@ -27043,6 +27611,71 @@
     }
    }
   },
+  "SweepOptions": {
+   "doc": "",
+   "props": {
+    "by": {
+     "type": "Racer",
+     "optional": true,
+     "doc": "Who sends it: it starts just in front of them and spares them."
+    },
+    "t": {
+     "type": "number",
+     "optional": true,
+     "doc": "Or where it starts, 0..1."
+    },
+    "speed": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres a second along the road. Below 0 it comes towards everybody. Default 38."
+    },
+    "length": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres it goes. Default 110."
+    },
+    "width": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres across. Default the road less 3.4, so that there is a way past."
+    },
+    "side": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres right of the middle. Default: at one of the edges."
+    },
+    "model": {
+     "type": "Figure",
+     "optional": true,
+     "doc": "What it looks like: a kind of creature ('crab'), { kind: 'crab', color: 'teal' }, a library name, a g.model, an entity, or a function that gives one. Default: something that suits the track."
+    },
+    "color": {
+     "type": "string",
+     "optional": true,
+     "doc": "Colour of its mark on the road, and of the ready-made look."
+    },
+    "tall": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres it is high: whoever flies over that is safe."
+    },
+    "toss": {
+     "type": "number",
+     "optional": true,
+     "doc": "Upward speed of whoever is hit. Default 4."
+    },
+    "hit": {
+     "type": "(racer: Racer) => void",
+     "optional": true,
+     "doc": "What becomes of whoever it hits, instead of spinning them: (racer) => racer.vehicle.shrink(3)."
+    },
+    "name": {
+     "type": "string",
+     "optional": true,
+     "doc": "Its name in g.on('strike', (racer, by, name) => …). Default 'hazard' or 'sweep'."
+    }
+   }
+  },
   "TelegraphOptions": {
    "doc": "",
    "props": {
@@ -28121,6 +28754,16 @@
      "optional": true,
      "doc": "Narrow ways that cut a bend: how many to find by itself, or where they leave and join."
     },
+    "zones": {
+     "type": "PatchOptions[]",
+     "optional": true,
+     "doc": "Patches of ice, mud, oil or water on the road: [{ t: 0.3, kind: 'mud', side: 3 }]. Drivers steer round them or slow down."
+    },
+    "gaps": {
+     "type": "number | (number | GapOptions)[]",
+     "optional": true,
+     "doc": "Places where the road is missing, with a ramp before each: how many, or where. Whoever falls in is set down behind it."
+    },
     "tunnels": {
      "type": "number",
      "optional": true,
@@ -28135,6 +28778,11 @@
      "type": "number",
      "optional": true,
      "doc": "Arch, stands, people at the rail, gates, landmarks, things that fly, swim and roll beside the road: 0 none, 1 normal."
+    },
+    "free": {
+     "type": "FreeOptions[]",
+     "optional": true,
+     "doc": "Places the scenery keeps away from: [{ t: 0.3, side: 24, r: 12 }]. It keeps off by itself from everything your play function has put into the world."
     },
     "ground": {
      "type": "boolean",
@@ -29604,7 +30252,7 @@
    "doc": "One of a boss's attacks: the name of a built-in one, or your own. It may be async: use b.wait(seconds) to let time pass."
   },
   "BotKind": {
-   "is": "'fighter' | 'runner' | 'shooter' | 'collector' | 'brawler' | 'follower'",
+   "is": "'fighter' | 'racer' | 'runner' | 'shooter' | 'collector' | 'brawler' | 'follower'",
    "doc": ""
   },
   "BrainKind": {
@@ -29698,6 +30346,10 @@
   "Facts": {
    "is": "Record<string, string | number | ((save: any) => string | number)>",
    "doc": "Short rows on a card, by name: { Star: '0:48', Jewels: (save) => `${save.jewels ?? 0} / 3` }."
+  },
+  "Figure": {
+   "is": "string | CreatureLookOptions | Sculpture | Object3D | Entity | (() => any)",
+   "doc": "A kind of creature ('crab'), a description of one ({ kind: 'crab', color: 'teal', hat: 'crown' }), a person or model of the library, something made with g.model, a three.js object, an entity, or a function that gives one of these."
   },
   "Flags": {
    "is": "Record<string, boolean | number | string>",
@@ -29888,7 +30540,7 @@
    "doc": "Something with legs: control says who steers it."
   },
   "Surface": {
-   "is": "'snow' | 'rock' | 'ice' | 'water' | 'dirt' | 'leaves' | 'sand' | 'grass' | 'path' | 'mud' | 'gravel'",
+   "is": "'snow' | 'rock' | 'ice' | 'water' | 'dirt' | 'mud' | 'leaves' | 'sand' | 'grass' | 'path' | 'gravel'",
    "doc": ""
   },
   "ThemeName": {
@@ -29973,6 +30625,10 @@
   },
   "XZ": {
    "is": "[number, number]",
+   "doc": ""
+  },
+  "ZoneKind": {
+   "is": "'ice' | 'water' | 'mud' | 'oil'",
    "doc": ""
   }
  },
