@@ -63,10 +63,10 @@ export interface Program { id: number; name: string; text: string; module: GPUSh
 const WHITE = new Color(1, 1, 1), ref = (get: () => any) => ({ get value() { return get() } })
 /** The values of a built-in material under the names its shader knows them by. */
 function valuesOf(m: any): Uniforms {
-  const glow = new Vector3(), one = new Vector2(1, 1), still = new Matrix3(), half = new Vector2(0.5, 0.5), k = (x: unknown, or: number) => typeof x === 'number' ? x : or
+  const glow = new Vector3(), one = new Vector2(1, 1), still = new Matrix3(), k = (x: unknown, or: number) => typeof x === 'number' ? x : or
   return {
     color: ref(() => m.color ?? WHITE), opacity: ref(() => m.opacity), glow: ref(() => { const e = m.emissive, p = k(m.emissiveIntensity, 1); return e ? glow.set(e.r * p, e.g * p, e.b * p) : glow }), rough: ref(() => k(m.roughness, 1)), metal: ref(() => k(m.metalness, 0)), bump: ref(() => m.normalScale ?? one), cut: ref(() => m.alphaTest),
-    aoPower: ref(() => k(m.aoMapIntensity, 1)), coat: ref(() => k(m.clearcoat, 0)), coatRough: ref(() => k(m.clearcoatRoughness, 0)), envPower: ref(() => k(m.envMapIntensity, 1)), sheen: ref(() => k(m.sheen, 0)), size: ref(() => k(m.size, 1)), shrink: ref(() => m.sizeAttenuation ? 1 : 0), spin: ref(() => k(m.rotation, 0)), middle: ref(() => half), uvMat: ref(() => { const t = m.map as Texture | null; if (!t) return still; if (t.matrixAutoUpdate) t.updateMatrix(); return t.matrix }),
+    aoPower: ref(() => k(m.aoMapIntensity, 1)), coat: ref(() => k(m.clearcoat, 0)), coatRough: ref(() => k(m.clearcoatRoughness, 0)), envPower: ref(() => k(m.envMapIntensity, 1)), sheen: ref(() => k(m.sheen, 0)), size: ref(() => k(m.size, 1)), shrink: ref(() => m.sizeAttenuation ? 1 : 0), spin: ref(() => k(m.rotation, 0)), uvMat: ref(() => { const t = m.map as Texture | null; if (!t) return still; if (t.matrixAutoUpdate) t.updateMatrix(); return t.matrix }),
   }
 }
 /** Smooth enough in some places to mirror things, as far as anybody knows: userData.rough is the mean of its picture of roughness. What has none shares one shader with all that are like it, polished or not. */
@@ -84,15 +84,19 @@ const UNSEEN: Record<string, string> = {
 export class Dress {
   /** Another number whenever its shaders or how it is drawn have changed. */ stamp = 0
   readonly own: boolean; private readonly lit: boolean; private common?: Common; group!: GPUBindGroup; layout!: GPUBindGroupLayout; /** Drawn after all that is solid. */ late = false
+  /** @internal The version of its material for which all who rest in it have shaders. */ known: number; /** @internal How often it was another one: see Gpu.changed(). */ changes = 0
   private sig = NaN; private version = -1; private frame = -1; private block!: Block; private buffer?: GPUBuffer; private values: Uniforms = {}; private pics: { name: string; u: { value: any }; stamp: number; type: string; soft: boolean }[] = []; private decl = ''; private flags: Flags = {}; private programs = new Map<string, Program>()
   constructor(readonly m: Material, readonly gpu: Gpu) {
     const x = m as any; this.own = !!x.isShader; this.lit = LIT.test(m.type) || !!x.common
     if (!this.own && !KNOWN.test(m.type)) fail(`The material "${m.name || m.type}" (${m.type}) cannot be drawn: this engine draws with WebGPU, whose shaders are written in WGSL.`, 'Use MeshStandardMaterial and its relatives, change one with hook(material, { surface: `s.glow = …;` }), or write your own with new Shader({ name, code }). See: ./geco docs shaders')
     if (Object.hasOwn(m, 'onBeforeCompile')) report(new Error(`The material "${m.name || m.type}" has onBeforeCompile, which only WebGL knew.\n  Fix: write the change in WGSL: hook(material, { surface: \`s.albedo *= 0.5;\` }). See: ./geco docs shaders`))
-    m.addEventListener('dispose', this.gone)
+    this.known = m.version; m.addEventListener('dispose', this.gone)
   }
   /** @internal nobody asks for it any more */ leave() { this.m.removeEventListener('dispose', this.gone) }
-  private gone = () => { this.leave(); if (this.buffer) this.gpu.pictures.later(this.buffer); this.gpu.forget(this) }
+  private gone = () => { this.leave(); for (const b of [this.buffer, this.old?.buffer]) if (b) this.gpu.pictures.later(b); this.gpu.forget(this) }
+  private old?: { stamp: number; m: Material; group: GPUBindGroup; again(): void; buffer: GPUBuffer; pics: Dress['pics']; within?: Common }; /** What the scene had in common when it was made. */ private within?: Common
+  /** @internal As it was when it had this stamp, if the scene is the same and none of its pictures has gone. Whoever wore it goes on like that until the shaders of the changed material are there. */
+  before(stamp: number): Dress | undefined { const o = this.old; return o?.stamp === stamp && o.within === this.common && o.pics.every((p) => this.gpu.picture(p.u.value, p.type).stamp === p.stamp) ? o as unknown as Dress : undefined }
   /** The state that may be changed without telling anybody, as one number. */
   private sign(): number {
     const m = this.m as any; let s = m.side * 8 + m.blending; const b = (v: unknown) => { s = s * 2 + (v ? 1 : 0) }
@@ -109,10 +113,12 @@ export class Dress {
     return this
   }
   private rebuild() {
+    if (this.buffer) { if (this.old) this.gpu.pictures.later(this.old.buffer); this.old = { stamp: this.stamp, m: this.m, group: this.group, again() {}, buffer: this.buffer, pics: this.pics, within: this.within } } this.within = this.common
     const { gpu } = this, m = this.m as any, hooks: Hook[] = this.own ? [] : m.hooks ?? [], where = `The shader of "${m.name || m.type}"`; this.stamp = gpu.next(); this.programs.clear(); this.late = m.transparent || !!m.userData.late
     if (!this.own) for (const k in UNSEEN) if (Array.isArray(m[k]) ? m[k].length : m[k]) warn(`The material "${m.name || m.type}" has ${k}, which is not drawn.`, UNSEEN[k])
     const given: Uniforms = {}, code = everything(this.own ? m.code as string : hooks.map((h) => Object.values(h).filter((x) => typeof x === 'string').join('\n')).join('\n')); if (this.own) Object.assign(given, m.uniforms)
     else for (const h of hooks) for (const [k, u] of Object.entries(h.uniforms ?? {})) { if (given[k] && given[k] !== u) fail(`${where}: two hooks bring a value called "${k}".`, 'Give one of them another name.'); given[k] = u }
+    const taken = [...hooks.map((h) => h.flags), this.own && m.flags].flatMap((x) => Object.keys(x || {})).find((k) => k in gpu.turns); if (taken) fail(`${where}: ${taken} is a switch that the engine turns for all shaders.`, 'Give your flag another name.')
     const values: Uniforms = this.own ? {} : valuesOf(m), pics: Uniforms = {}, f: Flags = this.flags = { ...(this.own ? m.flags : {}) }
     if (!this.own) {
       Object.assign(f, { LIT: LIT.test(m.type), MATT: DULL.test(m.type) ? '1.0' : '0.0', FACETS: !!m.flatShading, BOTH: m.side === DoubleSide, OPAQUE: !m.transparent, ADD: m.blending === AdditiveBlending, NO_AIR: m.fog === false })
@@ -123,7 +129,7 @@ export class Dress {
     }
     for (const [k, u] of Object.entries(given)) { const kind = kindOf(u.value, k, where); if (kind) values[k] = u; else if (new RegExp(`\\b${k}\\b`).test(code)) pics[k] = u }
     this.values = values; this.block = new Block('Values', Object.entries(values).map(([k, u]): Field => ({ name: k, ...kindOf(u.value, k, where)! })))
-    if (this.buffer) gpu.pictures.later(this.buffer); this.buffer = gpu.device.createBuffer({ label: m.name || m.type, size: this.block.size * 4, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }); this.block.fill(values); gpu.device.queue.writeBuffer(this.buffer, 0, this.block.data)
+    this.buffer = gpu.device.createBuffer({ label: m.name || m.type, size: this.block.size * 4, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }); this.block.fill(values); gpu.device.queue.writeBuffer(this.buffer, 0, this.block.data)
     // Every picture gets its place and, where the code asks for it by name, its sampler.
     let at = 1; const lines = [this.block.wgsl, '@group(1) @binding(0) var<uniform> m: Values;'], entries: GPUBindGroupLayoutEntry[] = [{ binding: 0, visibility: BOTH_STAGES, buffer: {} }]
     this.pics = Object.entries(pics).map(([name, u]) => {

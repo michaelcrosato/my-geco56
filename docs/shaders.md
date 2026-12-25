@@ -45,7 +45,7 @@ Each piece is some lines that may use these names.
 | `vary`, `attrs`, `defs` | `'heat: f32'` handed from corners to pixels as `v.heat`; an attribute read as `in.heat`; functions |
 | `holes` | lines that set `s.alpha` for shadows, with `flags: { CUTS: 1 }` |
 
-Several hooks on one material add up. Materials that share a hook object share its shader.
+Several hooks on one material add up. Materials that share a hook object share its shader. Long shaders may be files: `import glow from './glow.wgsl'`.
 
 ## Library: `#include a, b`
 `maths` wrap (GLSL's mod), lum, turn, dots · `noise` hash21, noise2, noise3, fbm2(p, layers), fbm3 · `object` thing, place, aim, face · `air` airAt, airAmount, through(color, at) · `open` openAt (0 under a roof), cloudAt · `wind` windAt, pushAt · `sun` sunPlain(at, depth) · `lamps` lampCount, lampAt, lampLight · `shade` ambient(n), mirror(dir, rough) · `mirrors` mirrored(at, view, n, n, rough, 1, px): light, share · `behind` behindColor(uv), behindDepth(uv), screenUv(v.clip), behindPlace(v.clip, v.at) (the place seen behind this pixel), standsOut(v.clip, v.at, up) (how many metres it stands above a mark on the ground).

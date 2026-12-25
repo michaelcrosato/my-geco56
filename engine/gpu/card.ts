@@ -40,9 +40,14 @@ type Bytes = (name: string) => Promise<Uint8Array>
 let unpack: Bytes
 const tool: any = (globalThis as any).__GECO_TOOL ?? {}
 async function open(bytes: Bytes): Promise<Card> {
-  unpack = bytes; const canvas = document.createElement('canvas'), plain = tool.webgl || new URLSearchParams(location.search).has('webgl'); let first: Card | null = null
-  if (!plain && navigator.gpu) try { first = await webgpu(canvas) } catch (e) { warn(`WebGPU is there but did not start (${(e as Error).message}).`, 'The game is drawn with WebGL2 instead.') }
-  return found = first ?? await webgl(navigator.gpu ? document.createElement('canvas') : canvas) ?? fail('This browser cannot draw 3D graphics: it has neither WebGPU nor WebGL2, or they are switched off.', 'Open the game in an up-to-date Chrome, Edge, Firefox or Safari, and turn on hardware acceleration.')
+  unpack = bytes; const plain = tool.webgl || new URLSearchParams(location.search).has('webgl'), until = performance.now() + 7000
+  for (;;) {
+    const canvas = document.createElement('canvas'); let first: Card | null = null
+    if (!plain && navigator.gpu) try { first = await webgpu(canvas) } catch (e) { warn(`WebGPU is there but did not start (${(e as Error).message}).`, 'The game is drawn with WebGL2 instead.') }
+    first ??= await webgl(navigator.gpu ? document.createElement('canvas') : canvas); if (first) return found = first
+    if (!navigator.gpu || performance.now() > until) break; await new Promise((r) => setTimeout(r, 500)) // the system may have taken the card away a moment ago: then the browser has none for some seconds
+  }
+  return fail('This browser cannot draw 3D graphics: it has neither WebGPU nor WebGL2, or they are switched off.', 'Open the game in an up-to-date Chrome, Edge, Firefox or Safari, and turn on hardware acceleration.')
 }
 async function webgpu(canvas: HTMLCanvasElement): Promise<Card | null> {
   const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }).catch(() => null); if (!adapter) return null

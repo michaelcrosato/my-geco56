@@ -561,16 +561,16 @@ export class Sitter {
   settle(turn: number) { this.pose.still = true; for (let i = 0; i < 40; i++) this.live(1 / 30, turn) }
   /** Draws it as it is now, w by h pixels, seen from so far round. */
   draw(pane: Pane, w: number, h: number, turn: number) {
-    const { g, id, grown, cam, made: { look, colors }, pose, rig: R, o: { view = 'face', background } } = this, { herd, render: r } = g, P = r.pipeline, { post } = P, B = herd.booth, Q = pose.root, furry = this.coat && herd.furry, still = B.back.material.color
+    const { g, id, grown, cam, made: { look, colors }, pose, rig: R, o: { view = 'face', background } } = this, { herd, render: r } = g, P = r.pipeline, { post } = P, B = herd.booth, Q = pose.root, furry = this.coat && herd.furry, still = B.back
     pose.send(r.gpu.bones, herd.at(id)); if (furry) herd.set(id, SLOT.extra, 0, this.coat); herd.touched(id, grown); herd.place(id, _m.compose(_p.set(Q.x, Q.y, Q.z), _q.set(Q.qx, Q.qy, Q.qz, Q.qw), _s.set(Q.sx, Q.sy, Q.sz)), false); B.body.begin(); B.body.copy1(id, grown.ids[0], _m); B.body.end(); B.fur.begin(); if (furry) herd.coat(id, grown.ids[0], _m, B.fur); B.fur.end()
     if (background !== undefined) toColor(background, still); else still.copy(shift(colors.main, 0.1, 0.55, 0.5).lerp(new Color('#ffffff'), 0.25))
     const face = view === 'face' && look.plan !== 'swim', mid = face ? (R.face.mid[1] + (look.head === 'none' ? 0.02 : 0)) : R.top * 0.57 /* ears and tufts stand above the head */, tall = face ? (look.head === 'none' ? R.top * 1.12 : R.top - R.face.mid[1]) * (look.head === 'none' ? 1 : 3.1) : R.top * 1.58, away = Math.max(tall, face ? 0 : R.wide * 3 * Math.max(1, h / w)) / 2 / Math.tan(0.192), z = face ? R.face.mid[2] : 0
     cam.aspect = w / h; cam.updateProjectionMatrix(); cam.position.set(Math.sin(-turn) * away, mid + tall * 0.12, z + Math.cos(turn) * away); cam.lookAt(0, mid, z); cam.updateMatrixWorld()
     // The sun comes round to the front for a moment, and everything that belongs to the place and not to the light steps aside.
-    const { sun } = r, was = { sun: sun.position.clone(), power: sun.intensity, post: { ...post }, shines: P.shines, cones: P.cones, patient: r.gpu.patient }; Object.assign(post, { auto: 0, dof: 0, rays: 0, vignette: 0.08, flash: [0, 0, 0, 0], rush: 0, grain: 0 }); sun.position.set(-0.55, 0.75, 0.75); sun.intensity = clamp(sun.intensity, 1.4, 3); P.shines = []; P.cones = []; P.late.visible = false; r.gpu.patient = true
-    const dir = _a.copy(sun.position).normalize(), c = _c.copy(sun.color).multiplyScalar(sun.intensity), back = lend({ gSunDir: dir.toArray(), gSunColor: c.toArray(), gFog: [0, 0.02, 0, 0], gEyeLight: [0, 0, 0, 0], gGap: [0, 0, 0, 0] })
+    const { sun } = r, was = { sun: sun.position.clone(), power: sun.intensity, post: { ...post }, shines: P.shines, cones: P.cones, backdrop: P.backdrop, patient: r.gpu.patient }; Object.assign(post, { auto: 0, dof: 0, rays: 0, vignette: 0.08, flash: [0, 0, 0, 0], rush: 0, grain: 0 }); sun.position.set(-0.55, 0.75, 0.75); sun.intensity = clamp(sun.intensity, 1.4, 3); P.shines = []; P.cones = []; P.backdrop = 0; P.late.visible = false; r.gpu.patient = true
+    const dir = _a.copy(sun.position).normalize(), c = _c.copy(sun.color).multiplyScalar(sun.intensity), back = lend({ gSunDir: dir.toArray(), gSunColor: c.toArray(), gFog: [0, 0.02, 0, 0], gFogMix: [1, 1150, 0, 0.25], gEyeLight: [0, 0, 0, 0], gGap: [0, 0, 0, 0] })
     try { pane.draw(w, h, (on) => { const [, , a, b] = on.rect ?? [0, 0, on.w, on.h]; P.render(B.scene, { camera: cam, x: 0, y: 0, w: a / r.density, h: b / r.density }, 0.016, 0, on) }) }
-    finally { back(); Object.assign(post, was.post); sun.position.copy(was.sun); sun.intensity = was.power; P.shines = was.shines; P.cones = was.cones; P.late.visible = true; r.gpu.patient = was.patient }
+    finally { back(); Object.assign(post, was.post); sun.position.copy(was.sun); sun.intensity = was.power; P.shines = was.shines; P.cones = was.cones; P.backdrop = was.backdrop; P.late.visible = true; r.gpu.patient = was.patient }
   }
   leave() { this.g.herd.leave(this.id, this.grown) }
 }

@@ -10,7 +10,7 @@ export class Tide {
   readonly water: any; private lanes: { mesh: THREE.Mesh; mat: Shader; pads: any[] }[] = []; private riding = false; private gates: { open: any[]; shut: any[] } = { open: [], shut: [] }; private wasOpen?: boolean; private warned = false
   running = false
   constructor(readonly g: Game, readonly track: any, readonly c: Course, water: any) {
-    this.water = water; this.base = water?.level ?? 0; this.to = c.first; this.k = c.first === 'low' ? 0 : 1; this.left = c.start; this.apply()
+    this.water = water; this.to = c.first; this.k = c.first === 'low' ? 0 : 1; this.left = c.start; this.apply()
     for (const s of c.surf) this.lane(s.t, s.side)
     this.gate()
   }
@@ -19,9 +19,7 @@ export class Tide {
   get moving() { return this.k !== (this.to === 'low' ? 0 : 1) }
   /** Turns the tide now. */
   turn() { this.to = this.to === 'low' ? 'high' : 'low'; this.left = TIDE.hold + TIDE.move; this.warned = false; this.g.emit('tide', this.to) }
-  private base = 0; private apply() { const w = this.water; if (!w) return; w.level = this.level; if (this.c.id !== 'cinder') return
-    // The sea follows its level by itself; a pool is built at one height, so its surface is moved.
-    const by = this.level - this.base; if (Math.abs(by) < 1e-4) return; this.base = this.level; const p = w.mesh.geometry.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + by); p.needsUpdate = true }
+  private apply() { if (this.water) this.water.level = this.level }
   tick(dt: number, race: any) {
     const g = this.g, goal = this.to === 'low' ? 0 : 1
     if (this.running) { this.left -= dt; if (this.left < TIDE.warn && !this.warned) { this.warned = true; g.emit('tidewarn', this.to === 'low' ? 'high' : 'low') } if (this.left <= 0) this.turn() }

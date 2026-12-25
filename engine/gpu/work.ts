@@ -36,7 +36,7 @@ export class Work {
     if (gpu.patient) { device.pushErrorScope?.('validation'); this.pipe = device.createComputePipeline(d); void device.popErrorScope?.()?.then((e) => { if (e) bad(e.message) }, () => {}) } else { const asked = device.createComputePipelineAsync(d).then((p) => { this.pipe = p }, (e) => { if (!cardGone(e)) bad(e.message) }).finally(() => gpu.asked.delete(asked)); gpu.asked.add(asked) }
   }
   /** Does it, in x times y times z groups, before the next thing is drawn, which finds what it wrote. Once per picture, however often it is asked: the last word counts, and the values are taken as they are then. Nothing happens until its shader is translated. */
-  run(x: number, y = 1, z = 1) { if (!this.pipe) return; if (!this.groups) this.gpu.todo.push((pass) => this.into(pass, ...this.groups!)); this.groups = [x, y, z] }
+  run(x: number, y = 1, z = 1) { if (!this.pipe) return; if (!this.groups) this.gpu.todo.push(Object.assign((pass: GPUComputePassEncoder) => this.into(pass, ...this.groups!), { of: this })); this.groups = [x, y, z] } /** @internal see Gpu.fresh() */ used?: boolean
   private into(pass: GPUComputePassEncoder, x: number, y: number, z: number) { this.groups = undefined; this.now(pass, this.gpu.group0({}, true), this.gpu.eye(EYE), x, y, z) }
   /** @internal Is its shader translated? */ get ready() { return !!this.pipe }
   /** @internal Records it. Its values are those of the last run in a picture; what differs from run to run belongs into the eye. */

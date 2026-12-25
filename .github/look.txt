@@ -1,1 +1,1 @@
-three at once, and what the parts cost 15:23
+each shader draws alone first; what are the milliseconds worth 16:01

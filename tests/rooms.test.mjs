@@ -53,6 +53,15 @@ test('a room has what the game asks for, one can stand before it, and what lies 
   for (const f of r.found) { assert.ok(f.theme, `${f.n} stands in another room`); assert.ok(f.free && f.gap < 1.3, `one can stand before ${f.n}: ${f.gap.toFixed(2)} m`) }
   assert.ok(r.on.length > 25, `${r.on.length} things lie on others`); for (const t of r.on) assert.ok(t.y > 0.1 && t.y <= t.h + 0.02 && t.out < 0.02, `${t.n} on ${t.b}: ${JSON.stringify(t)}`); await s.close()
 })
+test('nothing hangs in anything else on a wall, and no picture comes twice into a room', async () => {
+  const s = await play(`const FLAT = /picture|portrait|poster|postcards|clock|(white|black|notice_|wall_)board|first_aid|payphone|screen_wall|kitchen_wall|wall_(number|sign|plan|hooks|dial|switch)/; g.state.styles = ['house', 'office', 'school', 'hospital', 'lab', 'manor']
+    g.state.walls = (style, seed) => { const l = g.level(\`${MAP.replace(/[A-Z]/g, '.')}\`, { style, seed }), bad = []; let n = 0
+      for (const r of l.rooms) { const on = l.things.filter((t) => t.room === r && !t.base && FLAT.test(t.name)).map((t) => ({ name: t.name, box: new THREE.Box3().setFromObject(l.lift(t)) })); n += on.length
+        on.forEach((a, i) => { for (const b of on.slice(i + 1)) { if (a.box.intersectsBox(b.box)) bad.push(r.theme + ': ' + a.name + ' in ' + b.name); if (r.kind === 'room' && a.name === b.name && /picture|portrait|poster|postcards/.test(a.name)) bad.push(r.theme + ': ' + a.name + ' twice') } }) }
+      const each = n / l.rooms.length; l.remove(); return { bad, each } }`)
+  for (const style of await s.eval((g) => g.state.styles)) for (const seed of [1, 2, 3]) { const r = await s.eval((g, [style, seed]) => g.state.walls(style, seed), [style, seed]); assert.deepEqual(r.bad, [], `${style}, seed ${seed}`); assert.ok(r.each > 3, `${style}, seed ${seed}: ${r.each.toFixed(1)} things on the walls of a room`) }
+  assert.deepEqual(await s.errors(), []); await s.close()
+})
 test('a thing is found by a word, used, lifted out and taken away; wrong names are told what there is', async () => {
   const s = await play(HAS('bunker', { A: ['real_generator', 'real_radio_field'] }) + `; const h = g.character('ranger_f', { pos: l.find('S')[0], control: true }); g.state.h = h; g.use(l.thing('radio', { room: 'A' }), { label: 'Listen', run: () => { g.state.heard = true } })`, { config: "controls: ['interact']" }); await s.run(0.1)
   const r = await s.eval((g) => { const l = g.state.l, gen = l.thing('generator', { room: 'A' }), desk = l.thing('radio', { room: 'A' }).base, n = l.things.length, held = desk.holds.length, lamp = desk.holds.find((t) => t.lamp)?.lamp, at = desk.pos.clone(), o = gen.object; const near = l.thing('lamp', { near: l.find('B')[0] }); desk.take(); return { gone: n - l.things.length, held, off: !lamp || !lamp.on, free: l.free(at, 0.2), own: o.parent === g.scene, near: near.name, at: at.toArray() } })

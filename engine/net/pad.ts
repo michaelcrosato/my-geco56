@@ -94,10 +94,11 @@ export function runPad(net: Net, setup: RoomSetup) {
   Object.defineProperty(g.tool, 'scene', { value: 'pad', configurable: true, enumerable: false })
   const follow = () => { if (look) g.camera.follow([0, 0, 0], { mode: 'third', collide: false }); else g.camera.look([0, 2, -5], [0, 0, 0]) }
   g.inputs.source = (local) => {
-    const t = performance.now(); if (room?.status !== 'open') return local
-    mine.push(local[0].slice()); seq++; while (mine.length > 240) mine.shift(); /* four seconds: a phone that stutters must not lose a press */ const gap = room.lines.get(room.host)?.gap ?? 0; if (t - sentAt < gap) return local
+    const t = performance.now(), open = room?.status === 'open'; if (!open && !seq) return local; mine.push(local[0].slice()); seq++; while (mine.length > 240) mine.shift() /* four seconds: a phone that stutters, or whose line is down for a moment, must not lose a press */
+    if (!open) return local; const gap = room.lines.get(room.host)?.gap ?? 0; if (t - sentAt < gap) return local
     sentAt = t; while (mine.length > 1 && seq - mine.length < got) mine.shift(); const w = new Writer(256).u8(INPUT).num(seq - mine.length + 1).num(mine.length); let was: Uint8Array = new Uint8Array(FRAME_BYTES); for (const f of mine) { putChange(w, was, f); was = f } room.send(room.host, w.done(), false); return local
   }
+  net.phone = () => `${room?.status} by ${room?.lines.get(room.host)?.kind}, ${seq} steps told, ${got} heard, ${mine.length} kept`
   const start = () => {
     room = new Room(`${g.config.title}/pads`, { id: newId(), name: net.name, seats: 1, pad: true }, setup, {
       change: say, hello: () => ({}), closed: () => '', joined() {}, left() {}, led() {},
