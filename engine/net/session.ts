@@ -202,7 +202,7 @@ export class Session {
   }
   /** Names of those whose machines are still building the scene; the game starts when all are ready. */
   get waitingFor(): string[] {
-    if (!this.on || !this.scene || this.step >= this.scene.at) return []
+    if (!this.on || !this.scene || this.step >= this.scene.at || this.h.begins /* they all wait for the same moment */) return []
     return this.leads ? this.others.filter((m) => this.guests.get(m.id)?.ready === false).map((m) => m.name) : this.entering || this.starting ? [] : [this.room.member(this.room.host)?.name ?? '']
   }
   /** How the game last had the computer play for somebody, for those who leave. */ standIn?: [any, any]
