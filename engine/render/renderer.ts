@@ -176,7 +176,9 @@ export class Render {
     while (this.rigs.length < n) this.rigs.push(new CameraRig(this.g))
     this.rigs.length = n; this.g.emit('split', n)
   }
-  /** @internal For a while all of the display shows what the first camera sees: a replay for everybody. */ whole = false
+  private one = false
+  /** @internal For a while all of the display shows what the first camera sees, without lines between views: a replay for everybody. */
+  get whole() { return this.one } set whole(v: boolean) { this.one = v; this.g.root.classList.toggle('geco-whole', v) }
   /** Rectangles for each screen, in page pixels from the bottom left. */
   rects(): [number, number, number, number][] {
     const w = this.width, h = this.height, n = this.rigs.length
