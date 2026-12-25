@@ -34,6 +34,10 @@ test('a thing of its own rules belongs to the player: camera, walls, bumps, trac
   // A computer player drives it with the same buttons, round what stands there.
   await at((g) => { g.player.input.free(); g.state.sled.reset([0, 0], 0) }); const there = await s.eval(async (g) => { let ok; g.autopilot().goTo([-40, -30], { near: 3, timeout: 30 }).then(() => { ok = true }, (e) => { ok = String(e) }); await __geco.run(14); return [ok, g.state.sled.pos.x, g.state.sled.pos.z] }); assert.equal(there[0], true, `${there}`); await clean(s)
 })
+test('the computer gets past what it has run into, also with rules nobody told it and without a way back', async () => {
+  const s = await play(`${SLED} g.plane({ size: 300 }); g.box({ pos: [0.4, 1, 12], size: [6, 3, 1] }); g.state.sled = g.actor(model, { control: true, speed: 12, numbers: { steer: 0 }, step })`, { ...small, config: KEYS })
+  const out = await s.eval(async (g) => { let ok; g.autopilot().goTo([0, 34], { near: 3, timeout: 30 }).then(() => { ok = true }, (e) => { ok = String(e) }); await __geco.run(16); const p = g.state.sled.pos; return [ok, p.x, p.z] }); assert.equal(out[0], true, `${out}`); await clean(s)
+})
 test('one moves by speed or by place, each way for itself; others push it, a boost and a blow count', async () => {
   const s = await play(`${SLED} g.plane({ size: 300 }); const a = g.state.a = g.actor(model, { pos: [0, 0], step(dt, input, me) { me.vel.x = 4; me.pos.y = 1 + Math.sin(g.time * 3) * 0.5 } }), b = g.state.b = g.actor(model, { pos: [40, 0], solid: false, step(dt, input, me) { me.pos.z += 6 * dt } })
     const c = g.state.c = g.actor(model, { pos: [-40, 0], numbers: { steer: 0 }, speed: 10, step }), d = g.state.d = g.actor('crab', { pos: [-60, 0], step(dt, input, me) { me.vel.z = 2 } }); c.drive({ hold: ['gas'] })`, { ...small, config: KEYS })
