@@ -75,7 +75,7 @@ const _v = new Vector3(), _w = new Vector3()
 const FOOT = { gap: 2.3, from: 1.8, to: 24, w: 0.44, l: 0.5 }, ROAD = { gap: 7, from: 6, to: 80, w: 1.25, l: 2.3 }
 /** What one view shows: whoever looks through it, to where they are led, and the way there. */
 class Lead {
-  guide?: Guide; to?: Entity | Vector3; way: Vector3[] = []; private look?: GuideLook; private sign?: { remove(): void }; private k = 0; private wait = 0; private ask = 0; private arrows: GroundMark[] = []; private set: GroundMark[] = []; private at = new Vector3(); private drives = false
+  guide?: Guide; to?: Entity | Vector3; way: Vector3[] = []; private look?: GuideLook; private sign?: { remove(): void }; private k = 0; private wait = 0; private ask = 0; private arrows: GroundMark[] = []; private set: GroundMark[] = []; private at = new Vector3(); private drives = false; /** ?noui: a picture without any signs. */ private readonly bare = document.documentElement.classList.contains('geco-noui')
   constructor(readonly g: Game, readonly view: number) {}
   /** The people who look through this view. */
   get who(): Player[] { const { g } = this, n = g.render.rigs.length, l = g.players.filter((p) => p.local && !p.bot && (n === 1 || p.view === this.view)); return l.length ? l : [g.player] }
@@ -85,7 +85,7 @@ class Lead {
     if (!G) return; const me = (who.find((p) => p.entity?.alive) ?? who[0]).entity, mine = me && root(me)
     if ((this.wait -= dt) <= 0) { this.wait = G.asks ? 0 : 0.12; this.choose(G, mine) } const to = this.to, { look } = this; if (!look) return
     // What one steers or carries oneself needs no sign.
-    const own = to instanceof Entity && mine && root(to) === mine, off = !to || own || g.over || !!(g as any).filming || G.quest && this.hud.rests, spot = to && (to instanceof Entity ? seenAt(to) : to); if (spot) this.at.copy(spot)
+    const own = to instanceof Entity && mine && root(to) === mine, off = !to || own || g.over || this.bare || !!(g as any).filming || G.quest && this.hud.rests, spot = to && (to instanceof Entity ? seenAt(to) : to); if (spot) this.at.copy(spot)
     const r = to ? G.reach(to) : 1, from = mine?._ob.position, d = from && to ? Math.hypot(this.at.x - from.x, this.at.z - from.z) : Infinity, there = d < r && Math.abs(this.at.y - from!.y) < 3.5
     this.k = off ? damp(this.k, 0, 12, dt) : damp(this.k, there ? 0.3 : 1, 6, dt); look.k.value = this.k; if (!to || this.k < 0.01) { this.way = []; look.lay([]); return }
     const thing = to instanceof Entity, high = thing ? tallness(to) + 0.35 : 0; look.foot.copy(this.at).y += high; look.r.value = thing ? 0.4 : clamp(r * 0.24, 0.55, 1.3); look.tall.value = thing ? 5 : 8; look.beam = G.o.beam ?? g.render.lookName !== 'horror'

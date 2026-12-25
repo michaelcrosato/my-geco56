@@ -372,7 +372,7 @@ export class Hud {
   }
   private task?: Task
   /** Leads to where the goal is to be done. Whoever has called g.guide() since then is not disturbed. */
-  private lead(T: Task) { const { at, route, icon, color, r } = T.o; if (at === undefined || at === null) { T.lead?.remove(); T.lead = undefined } else if (T.lead) T.lead.to(at, r); else T.lead = this.g.guide.goal(at, { route, icon, color, r, player: this.player ?? undefined }) }
+  private lead(T: Task) { const { at, route, icon, color, r } = T.o; if (at === undefined || at === null || at instanceof Entity && !at.alive) { T.lead?.remove(); T.lead = undefined } else if (T.lead?.alive) T.lead.to(at, r); else T.lead = this.g.guide.goal(at, { route, icon, color, r, player: this.player ?? undefined }) }
   /** @internal Takes the goal away without a tick: it was not reached. */
   unset() { this.task?.lead?.remove(); this.task = undefined; this.remove('goal') }
   /** @internal Does anything show where the goal is: a sign, a guide, a map with what it is about? Or need nothing show it? For the tools. */
