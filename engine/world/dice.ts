@@ -1,4 +1,4 @@
-// Chance for shaders, read from a table: four numbers for every whole place. A look into it costs a tenth of working them out, and a board asks dozens of times for every pixel.
+// Chance for shaders. Soft hills are read from a table: a look into it gives four landscapes at once, costs less than working out one of them, and its smaller copies keep far ones quiet. Single numbers come from a few whole multiplications.
 import { DataTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping } from 'three'
 import { Rng } from '../core/math'
 import { part } from '../gpu/wgsl'
@@ -11,9 +11,9 @@ export function dice(): DataTexture {
   t.wrapS = t.wrapT = RepeatWrapping; t.magFilter = LinearFilter; t.minFilter = LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t
 }
 part('dice', /* wgsl */`
-/// Four numbers for a whole place, 0..1. They repeat after ${N}.
-fn dice(at: vec2f) -> vec4f { return textureLoad(tDice, vec2i(at) & vec2i(${N - 1}), 0); }
-/// Soft hills between those numbers: four landscapes at once.
+/// Four numbers for a whole place, 0..1.
+fn dice(at: vec2f) -> vec4f { let q = vec2u(vec2i(at)) * vec2u(1597334673u, 3812015801u); var n = (q.x ^ q.y) * 1597334673u; n ^= n >> 15u; n *= 2246822519u; n ^= n >> 13u; return vec4f((vec4u(n) >> vec4u(0, 8, 16, 24)) & vec4u(255)) / 255.0; }
+/// Soft hills: four landscapes at once. They repeat after ${N}.
 fn hills(p: vec2f) -> vec4f { let i = floor(p); let f = p - i; return textureSample(tDice, tDiceS, (i + f * f * (3.0 - 2.0 * f) + 0.5) / ${N}.0); }
 /// Stones strewn over a grid: how far to the middle of the nearest, how much further to that of the second, and two numbers of the nearest.
 fn strewn(p: vec2f) -> vec4f {
