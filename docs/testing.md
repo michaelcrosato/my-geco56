@@ -27,7 +27,7 @@ await t.fight('enemy'); t.view([0, 12, 10], t.hero.pos); await t.shot('after the
 ```
 - **Time** passes in `await t.wait(s)`, `await t.until(() => cond, timeout)`, and while you await the game: `await g.camera.portrait(boss)`.
 - **Buttons**: `press('jump', …)` one step, `hold` / `release`, `move(x, y)` the stick, `look(yaw, pitch | entity)`.
-- **Errands**: `await goTo(tag | entity | place)`, `await fight(tag)` (false: the hero died), `await use(tag)`, `await solve()` a safe, `await read()` a conversation or paper to its end or to a question, `await read(0, 'Later')` answers two; `t.hero` is the player's character.
+- **Errands**: `await goTo(tag | entity | place)`, `await fight(tag)` (false: the hero died), `await cast('slam', tag)` an ability, `await use(tag)`, `await solve()` a safe, `await read()` a conversation or paper to its end or to a question, `await read(0, 'Later')` answers two; `t.hero` is the player's character.
 - **Screen**: `await click('Settings')` any button by its text, `await tap(tag | place | x, y)`, `await drag(x0, y0, x1, y1)`, 0..1 across the screen.
 - **Real hands** test menus and controls of your own with keys, controllers, fingers: `await key('KeyJ', 0.2)`, `await pad(0).press('cross')`, `pad(1).move(0, 1)`, `await touch(0.2, 0.8, 0.5)`, `await mouse(0.5, 0.5, 0.1)`, for seconds of the game; `true` holds on, `false` lets go. `await menus()` presses every button once. With `controls: false`, `menu: false` or own listeners random play has these hands too.
 - **Scenes**: `await t.start('play', { level: 3, difficulty: 'Hard' })` as if chosen in the menu: winning unlocks the next level. `t.start('title')`; `{ players: 2 }` seats two, `t.who = 1` steers the second.
