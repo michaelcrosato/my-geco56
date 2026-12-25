@@ -1,5 +1,5 @@
 # Words: texts that can be translated, plural forms, languages
-> A `t` before the backtick of what players read: ``t`Mushroom ${found} of ${all}` ``. The build lists every text, the engine's menus too, in the page, and whoever translates it touches no code. A game without a `t` has none of this and pays nothing.
+> A `t` before the backtick of what players read: ``t`Mushroom ${found} of ${all}` ``. The build lists every text, the engine's menus too, in the page, and whoever translates touches no code. A game without a `t` has none of this and pays nothing.
 
 ```ts
 import { game, t } from 'geco'
@@ -26,18 +26,18 @@ game({
 - **Whole sentences**, with names and numbers in the blanks: other languages put them elsewhere. Never ``t`You have ` + n``.
 - **What is counted** has plural forms: `t.n(n, { one: '{count} coin', other: '{count} coins' }, { more: 'blanks' })`. `zero` is for exactly none. Two counted things are two texts.
 - **Buttons** are `[jump]`, icons `:coin:`, *word* between stars stands out, `\n` begins a new line. No HTML inside; put the text into your HTML.
-- **Notes for translators**: a `/* comment */` right behind a text, or at the start of a table of texts. `max 12` in it is the room it has. Very short texts need one: "Fire" may be a thing or an order. Use plain words and no puns.
-- Numbers in blanks are written as the language does, 12,500 or 12.500. By hand: `t.num(12500)`, `t.num(3.5, 1)`, `t.list(['Ada', 'Bo'])`.
+- **Notes for translators**: a `/* comment */` right behind a text, or at the start of a table of texts. `max 12` in it is the room it has. Short ones need one: "Fire" may be a thing or an order. Use plain words and no puns.
+- Numbers in blanks are written as the language does, 12,500 or 12.500; a year or a code goes in as text, `${String(year)}`. By hand: `t.num(3.5, 1)`, `t.list(['Ada', 'Bo'])`.
 - Texts in quotes in the usual places (`title`, `label`, `text`, `hint`, `g.say`, `g.hud.toast` …) are listed without a `t`, once the game uses one somewhere. Those with `${}`, and all in HTML or on a canvas of your own, need it.
 - **Names** in quotes (`name: 'Hoot'`, the `cast`) stay names: elsewhere they are only spelled in other letters. A name made of words has a `t`: ``name: t`The Captain` ``.
-- `lines: { id: text }` gives ids of your own, read with `t('id', { blanks })`. The text itself is the key of all others.
+- `lines: { id: text }` gives ids of your own, read with `t('id', { blanks })`, or in HTML of `page/` with `data-line="id"`.
 
 ## Trying it
 ```
 ./geco check my-game --lang en-XA    accents, a third longer, in brackets: what has none has no t (with file and line), a missing ] was cut
 ./geco tour my-game --lang zh-XC,ar-XB --device desktop,phone    Chinese characters; right to left
 ```
-All three are made of your own texts. `play` and `shot` take `--lang` too.
+All three are made of your texts. `play` and `shot` take it too.
 
 ## Translations
 `./geco build my-game --words` writes `dist/words.json`: all texts by id, with notes, widths, names and your `brief`. A translation is a file beside `main.ts`, such as `translations/ru.json`:

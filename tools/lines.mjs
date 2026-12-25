@@ -20,7 +20,7 @@ export const LANGUAGES = 'en zh-Hans hi es-419 ar fr bn pt-BR ru id ja de ko zh-
 
 // ---- found in the code ----
 /** Where players read what stands there: options, and calls with the places of their texts. */
-const SHOWN = /^(label|text|title|tagline|howto|note|tips?|caption|goal|hint|say|told|locked|off|needs|stamp|sign|credits|choices|modes|levels|intro|ending)$/, KEYED = /^(stats|best|facts)$/
+const SHOWN = /^(label|text|tagline|howto|note|tips?|caption|goal|hint|say|told|stamp|credits|choices|modes|levels)$/, MAYBE = /^(title|locked|off|needs|sign|intro|ending)$/ /* also names of fonts, goods or rooms: those are written small */, KEYED = /^(stats|best|facts)$/
 const CALLS = { toast: [0], goal: [0], hint: [0], prompt: [0], warning: [0], standings: [0], mission: [0], banner: [0, 1], ask: [0, 1], fail: [0, 1], text: [1], popup: [1], say: [1, 2, 3, 4, 5, 6], speak: [1], limit: [1], pay: [1], use: [1] }
 const spoken = (s) => /\p{L}{2}|^\p{L}$/u.test(s) && (/^[^\p{Ll}]/u.test(s) || /\s/.test(s)), bare = (s) => s.replace(/\{\w+\}|\[\w+\]|:[a-z]\w*:/gi, ' ')
 /** What a short text is, by where it stands: one or two words could be anything. */
@@ -84,17 +84,17 @@ export async function textsIn(files, ours) {
       if (c) { const w = /^ (\p{L}+)/u.exec(c[2])[1]; fault(n, `t\`${short(line)}\` counts something, and has only one form for all numbers.`, `Give it those the number asks for: t.n(${c[1].getText()}, { one: '… {count} ${w.replace(/ies$/, 'y').replace(/s$/, '')} …', other: '… {count} ${w} …' }).`) } had.delete(n); add(n, line, { key })
     }
     /** What is shown at a place, whoever chooses it: 'a', x ? 'a' : 'b', () => 'a', ['a', 'b']. */
-    const shown = (n) => {
-      if (!n || !game) return; if (ts.isParenthesizedExpression(n) || ts.isAsExpression(n)) return shown(n.expression); const s = quoted(ts, n); if (s !== undefined) { if (spoken(s)) add(n, s, { plain: true }); return }
-      if (ts.isConditionalExpression(n)) { shown(n.whenTrue); shown(n.whenFalse) } else if (ts.isArrayLiteralExpression(n)) n.elements.forEach(shown); else if (ts.isArrowFunction(n) && !ts.isBlock(n.body)) shown(n.body)
-      else if (ts.isBinaryExpression(n)) { const k = n.operatorToken.kind; if (k === ts.SyntaxKind.PlusToken) { if (/(['"`])[^'"`]*[a-z]{2}[^'"`]* [^'"`]*\1/i.test(n.getText())) fault(n, `${short(n.getText())} is put together from pieces, and cannot be translated.`, 'Write the whole sentence behind one t: t`You have ${n} lives`.') } else if (/^(\?\?|\|\||&&)$/.test(n.operatorToken.getText())) { shown(n.left); shown(n.right) } }
+    const shown = (n, sure = true) => {
+      if (!n || !game) return; if (ts.isParenthesizedExpression(n) || ts.isAsExpression(n)) return shown(n.expression, sure); const s = quoted(ts, n); if (s !== undefined) { if (sure ? /\p{L}/u.test(bare(s)) : spoken(s)) add(n, s, { plain: true }); return }
+      if (ts.isConditionalExpression(n)) { shown(n.whenTrue, sure); shown(n.whenFalse, sure) } else if (ts.isArrayLiteralExpression(n)) n.elements.forEach((e) => shown(e, sure)); else if (ts.isArrowFunction(n) && !ts.isBlock(n.body)) shown(n.body, sure)
+      else if (ts.isBinaryExpression(n)) { const k = n.operatorToken.kind; if (k === ts.SyntaxKind.PlusToken) { if (/(['"`])[^'"`]*[a-z]{2}[^'"`]* [^'"`]*\1/i.test(n.getText())) fault(n, `${short(n.getText())} is put together from pieces, and cannot be translated.`, 'Write the whole sentence behind one t: t`You have ${n} lives`.') } else if (/^(\?\?|\|\||&&)$/.test(n.operatorToken.getText())) { shown(n.left, sure); shown(n.right, sure) } }
       else if (ts.isTemplateExpression(n)) { const { said, line } = whole(n); if (/\p{L}*[aeiouy]\p{L}*/iu.test(bare(said.join(' ').replace(/<[^>]*>/g, ' ')).replace(/(^|\s)\p{L}(?=\s|$)/gu, ' '))) fault(n, `\`${short(line)}\` has no t, and can only be shown as it is.`, 'Put a t before the backtick.') }
     }
     const table = (n) => { for (const p of !n ? [] : ts.isObjectLiteralExpression(n) ? n.properties : ts.isArrayLiteralExpression(n) ? n.elements : []) { const v = ts.isPropertyAssignment(p) ? p.initializer : p, line = quoted(ts, v) ?? formsOf(ts, v); if (line !== undefined) add(v, line, ts.isPropertyAssignment(p) ? { key: p.name.text } : {}) } }
     const visit = (n) => {
       if (ts.isTaggedTemplateExpression(n) && isT(n.tag)) template(n)
       else if (ts.isPropertyAssignment(n) && game) {
-        const k = n.name.text, v = n.initializer; if (SHOWN.test(k ?? '')) shown(v); if (k === 'name' && /^\p{Lu}/u.test(quoted(ts, v) ?? '')) names.add(quoted(ts, v))
+        const k = n.name.text, v = n.initializer; if (SHOWN.test(k ?? '') || MAYBE.test(k ?? '')) shown(v, SHOWN.test(k)); if (k === 'name' && /^\p{Lu}/u.test(quoted(ts, v) ?? '')) names.add(quoted(ts, v))
         if (KEYED.test(k ?? '') && ts.isObjectLiteralExpression(v)) for (const p of v.properties) if (p.name?.text && spoken(p.name.text)) add(p.name, p.name.text, { plain: true }); if (k === 'words' && ts.isObjectLiteralExpression(v)) for (const p of v.properties) shown(p.initializer); if (k === 'cast' && ts.isObjectLiteralExpression(v)) for (const p of v.properties) if (p.name?.text) names.add(p.name.text)
         if (k === 'options' && ts.isObjectLiteralExpression(v)) for (const p of v.properties) if (ts.isPropertyAssignment(p)) { if (ts.isArrayLiteralExpression(p.initializer)) shown(p.initializer); if (!/\blabel\b/.test(p.initializer.getText())) add(p.name, nice(p.name.text ?? ''), { plain: true, note: 'a choice in the settings' }) }
       } else if (ts.isYieldExpression(n)) shown(n.expression)
@@ -145,11 +145,12 @@ export async function textsOf(game, { files, config, words, sounds, icon }) {
   }
   for (const x of found.texts) { const id = idOf(x.line); if (!from.has(id)) from.set(id, x); put(id, x.line, x) } const mine = Object.keys(lines).length
   for (const x of found.faults) if (x.wrong) warnings.push(`${place([x.file, x.at])}: ${x.what}\n  Fix: ${x.fix}`)
-  for (const { id, file, at } of found.asked) if (!Object.hasOwn(config.lines ?? {}, id)) { const near = closest(id, Object.keys(config.lines ?? {}))[0]; warnings.push(`${place([file, at])}: t('${id}') has no text.\n  Fix: ${near ? `Did you mean '${near}'? ` : ''}Add it to game({ lines: { '${id}': '…' } }), or put the text itself behind the t: t\`…\`.`) }
+  const own = path.join(game.dir, 'page'); for (const f of fs.existsSync(own) ? fs.readdirSync(own).filter((f) => f.endsWith('.html')) : []) for (const m of fs.readFileSync(path.join(own, f), 'utf8').matchAll(/\bdata-line=["']([^"']+)/g)) found.asked.push({ id: m[1], file: path.join(own, f), at: m.index })
+  for (const { id, file, at } of found.asked) if (!Object.hasOwn(config.lines ?? {}, id)) { const near = closest(id, Object.keys(config.lines ?? {}))[0]; warnings.push(`${place([file, at])}: there is no text with the id '${id}'.\n  Fix: ${near ? `Did you mean '${near}'? ` : ''}Add it to game({ lines: { '${id}': '…' } }), or put the text itself behind the t: t\`…\`.`) }
   for (const [id, x] of ofEngine(files, words, sounds)) if (!Object.hasOwn(lines, id)) put('geco.' + id, x.line, x)
   for (const [id, m] of Object.entries(max)) { const w = Math.max(...Object.values(typeof lines[id] === 'string' ? [lines[id]] : lines[id]).map(width)), x = from.get(id); if (w > m && !id.startsWith('geco.')) warnings.push(`${x ? place([x.file, x.at]) + ': ' : ''}"${short(String(lines[id].other ?? lines[id]))}" is ${w} letters wide, and its note says that there is room for ${m}.`) }
-  const own = typeof config.brief === 'object' ? config.brief : { text: config.brief }, about = own.text ?? [config.title && `A game called ${config.title}.`, config.tagline, config.page?.about].filter(Boolean).join(' ')
-  const list = { version: 1, language, lines, notes, max, names: [...new Set([...found.names, ...own.names ?? []])], brief: about, ...(own.wordPlay ? { wordPlay: true } : {}) }, { more, status } = await translations(game, list, warnings)
+  const told = typeof config.brief === 'object' ? config.brief : { text: config.brief }, about = told.text ?? [config.title && `A game called ${config.title}.`, config.tagline, config.page?.about].filter(Boolean).join(' ')
+  const list = { version: 1, language, lines, notes, max, names: [...new Set([...found.names, ...told.names ?? []])], brief: about, ...(told.wordPlay ? { wordPlay: true } : {}) }, { more, status } = await translations(game, list, warnings)
   const html = `<script type="application/json" id="game-lines">${block(list)}</script>\n<script type="application/json" id="game-translations">${block(more)}</script>`
   return { html, list, more, status, mine, faults: found.faults.filter((x) => !x.wrong), warnings }
 }
