@@ -29,8 +29,8 @@ struct Vary { at: vec3f, n: vec3f }
 ```
 
 ## Values
-- **Yours**: `uniforms: { heat: { value: 1 } }`. Numbers, vectors, colours and lists are read as `m.heat`, textures as `textureSample(name, nameS, uv)`. A texture that comes later and is not flat: `{ value: null, as: 'cube' }` (`block`, `layers`, `depth`).
-- **The engine's**: `g.time g.eye g.look g.sunDir g.sunColor g.wind g.rain g.cover` (snow, wetness), `g.viewProj g.view g.proj g.size g.texel`. Depth runs from 1 near to 0 far: ask `behindDepth` for metres.
+- **Yours**: `uniforms: { heat: { value: 1 } }`. Numbers, vectors, colours and lists are `m.heat`, textures `textureSample(name, nameS, uv)`. A texture that comes later and is not flat: `{ value: null, as: 'cube' }` (`block`, `layers`, `depth`).
+- **The engine's**: `g.time g.eye g.look g.sunDir g.sunColor g.wind g.rain g.cover` (snow, wetness), `g.viewProj g.view g.proj g.size g.texel`. Depth is 1 near and 0 far: `behindDepth` gives metres.
 - **Switches**: `flags: { STEPS: 8, FINE: 1 }` gives `$STEPS` in the text and lines `#if FINE` … `#else` … `#endif`.
 
 ## Places of a hook
@@ -52,10 +52,10 @@ Hooks on one material add up; materials that share a hook share its shader. Long
 
 ## Coming from GLSL
 - `let` stays, `var` changes. `select(no, yes, condition)` for `? :`. `atan2(y, x)`, `inverseSqrt`, `dpdx`. Fractions need a point: `2.0 * x`, `f32(i)`.
-- No writing to several letters at once: `p = vec3f(q, p.z)`. `&&` with `||` wants brackets.
+- Never write several letters at once: `p = vec3f(q, p.z)`. `&&` with `||` wants brackets.
 - `textureSample` only in pixels, outside branches; elsewhere `textureSampleLevel(t, tS, uv, 0)`.
 - `target`, `from`, `move`, `self`, `use`, `final` … are taken as names.
-- y on the screen and `uv` run from the top.
+- y on screen and `uv` run from the top.
 
 ## Good to know
 - `THREE.ShaderMaterial` and `onBeforeCompile` are GLSL and are not drawn; neither are transmission, bump and displacement maps, morph targets (a warning names them). The rest of three.js works: materials, `InstancedMesh`, `BatchedMesh`, `CanvasTexture`, `DataTexture`, `Points`, `Sprite`.
