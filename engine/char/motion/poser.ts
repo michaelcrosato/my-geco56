@@ -16,7 +16,7 @@ import type { Care, Look } from './halves'
 import { Join } from './join'
 import { gripOn } from './knobs'
 import { Limbs } from './limbs'
-import type { LimbName, MoveLook, Palm, V3 } from './move'
+import { allMoves, type LimbName, type MoveLook, type Palm, type V3 } from './move'
 import { B, bear, Build, flatten, norm, PARTS, Pose, reach, sample, sampleHip, type Region } from './pose'
 import { ShowToday } from './show-today'
 import { Springs } from './springs'
@@ -52,7 +52,7 @@ export class Poser implements Look {
   /** The record at the moment that is drawn, and how many seconds that is before the end of its step. */ private readonly at = new Note([]); private late = 0; private phase = 0; private pace = 2; private v = 0; private way = 0; /** The speed by whose rows he goes, now and by the end of the step before. */ private like = 0; private liked = 0
   /** Going or standing, his move, the work of his hands, and what is played over them. */ private readonly all = [0, 1, 2, 3, 4].map(() => new Source()); private n = 0; private readonly top: Source[] = []
   /** What drove each part on the last frame. */ private readonly last = REGIONS.map(() => ({ owner: null as unknown, since: 0, what: null as unknown, x: 0, rate: 0, goes: 0 }))
-  private readonly ways = new Map<string, Legs>(); private readonly named: unknown[] = []
+  private readonly ways = new Map<string, Legs>(); private readonly named: unknown[] = []; /** Clips to be unpacked. */ private readonly soon: string[] = []
   /** Seconds he has been there and metres he has gone, counted in steps: what turns round by itself goes by them. */ private age = 0; private gone = 0; private went = 0; private readonly from = new Vector3()
   /** Speed upwards at which his move began, counted in steps too. */ private rose = 1; /** That of what is drawn. */ private up = 1; private still = -1; /** When he was drawn last, in seconds of the game. */ private drawn = 0; private perch_?: Perch
   /** Radians that he aims down. */ private pitch = 0
@@ -74,10 +74,13 @@ export class Poser implements Look {
   begin() {
     if (this.old) { this.old.begin(); return } const { anim, rig } = this.c
     // Whoever measured a pose before has left the other bones where that had them.
-    anim.bones.forEach((b, i) => b.quaternion.fromArray(rig.restQ, i * 4)); this.from.copy(this.c.pos); const { before, now } = this.c.cues; this.frame(before, now, 1, 0, 0); this.snap()
+    anim.bones.forEach((b, i) => b.quaternion.fromArray(rig.restQ, i * 4)); this.from.copy(this.c.pos); this.legsFor('go')
+    // Clips are unpacked when somebody asks for them. Those of the one who is played are asked for before he needs them, one in a step, so that no first jump makes the picture wait.
+    if (this.c.player) for (const m of allMoves().values()) if (typeof m.look.clip === 'string' && !this.soon.includes(m.look.clip)) this.soon.push(m.look.clip)
+    const { before, now } = this.c.cues; this.frame(before, now, 1, 0, 0); this.snap()
   }
   count(dt: number) {
-    if (this.old) { this.old.count(dt); return } const { c, from } = this; if (!c._ice) this.age += dt
+    if (this.old) { this.old.count(dt); return } const { c, from } = this; if (!c._ice) this.age += dt; if (this.soon.length) this.clips.get(this.soon.pop()!, true)
     const x = c.pos.x - from.x, y = c.pos.y - from.y, z = c.pos.z - from.z, flat = Math.sqrt(x * x + z * z); from.copy(c.pos); this.went = flat + Math.abs(y) > 1 ? 0 : c.cues.now.on === 'hold' && Math.abs(y) > flat ? y : flat; this.gone += this.went; const { before, now } = c.cues; this.rose = this.rise(before, now); this.liked = this.gather(before, now)
   }
   /** Metres a second upwards with which the move of a record began. */
