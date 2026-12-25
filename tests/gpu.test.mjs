@@ -187,3 +187,13 @@ test('light brighter than white: displays that can show it get back what the fil
   assert.ok(a.at[0] <= 1 && a.at[0] > 0.9 && b.at[0] > 1.2 && b.at[0] < 1.45, `the lamp: ${a.at[0]} and ${b.at[0]}`); for (const i of [1, 2]) assert.ok(Math.abs(a.at[i] - b.at[i]) < 0.02 && a.at[i] < 0.95, `what is only lit: ${a.at[i]} and ${b.at[i]}`)
   for (const i of [0, 1, 2]) assert.ok(Math.abs(b.off[i] - a.at[i]) < 0.03, `switched off by the player: ${b.off[i]}, not ${a.at[i]}`)
 })
+
+test('a scene that has ended is let go at once: nothing of it is held by the renderer, however often one starts again', async () => {
+  const s = await play(`g.sky({ time: 'golden' }); g.plane({ size: 60, mat: 'grass_lawn' }); const all: any = g.state.all = [g.character('ranger_f', { pos: [0, 0], control: true }), g.creature('fox', { pos: [3, 2] }), g.vehicle('kart', { pos: [-4, 3] }), g.prop('barrel', { pos: [2, 5] }), g.box({ pos: [5, 1, 5], mat: 'brick_red' }), g.text3d ? g.text3d('Hello', { pos: [0, 3, 6] }) : g.ball({ pos: [0, 3, 6] })]
+    g.fx('fire', [3, 0, 7]); g.hud.marker?.(all[1], {})`, { config: 'physics: true', page: { width: 320, height: 180 } })
+  const cdp = await s.page.context().newCDPSession(s.page), clean = async () => { for (let i = 0; i < 3; i++) await cdp.send('HeapProfiler.collectGarbage'); return (await cdp.send('Runtime.getHeapUsage')).usedSize / 1e6 }
+  const again = (n) => s.eval(async (g, n) => { for (let i = 0; i < n; i++) { await g.go('play', {}); for (let k = 0; k < 130; k++) { await window.__geco.tick(1); window.__geco.draw() } } }, n)
+  await s.run(0.5); await s.eval((g) => { window.__old = g.state.all.flatMap((e) => { const l = [e]; e.object?.traverse?.((o) => { l.push(o); if (o.isSkinnedMesh) l.push(o.skeleton) }); return l }).map((x) => [x.constructor.name + ' ' + (x.name ?? ''), new WeakRef(x)]) })
+  await again(1); await clean(); assert.deepEqual(await s.page.evaluate(() => [window.__old.length > 20, window.__old.filter(([, r]) => r.deref()).map(([n]) => n)]), [true, []], 'nobody holds them')
+  await again(1); const a = await clean(); await again(6); const b = await clean(); assert.ok(b - a < 2.5, `${a.toFixed(1)} MB, after six more rounds ${b.toFixed(1)}`); assert.deepEqual(await s.errors(), []); await s.close()
+})
