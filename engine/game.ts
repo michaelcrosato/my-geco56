@@ -246,7 +246,7 @@ export class Game {
     this.hook('sceneStart')
     try { await this.build(make(this, params ?? {}), round, `scene "${name}"`) } catch (e) { report(e, `scene "${name}"`) }
     this.hook('sceneReady')
-    this.inTick = false; if (!first) giveBack(this.scene)
+    this.inTick = false; if (!first) giveBack(this.scene, this.render?.pipeline)
     if (this.hidden) return // it went on by itself while nobody saw it: whoever began that shows what stands in the end
     if (this._ahead) { const run = this._ahead; this._ahead = undefined; this.hidden = true; await run().catch((e) => report(e, `scene "${name}"`)); this.hidden = false; if (this.next) return }
     if (hold) return first ? undefined : this.emit('fade', 'in', 0.45)

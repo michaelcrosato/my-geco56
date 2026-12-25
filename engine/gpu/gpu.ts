@@ -163,6 +163,9 @@ export class Gpu {
   }
   /** Lets go of materials that nobody has worn for a while. */
   private tidy() { for (const [m, d] of this.dresses) if (this.frame - (d as any).frame > 2400) { m.dispatchEvent({ type: 'dispose' } as any) } }
+  private since = 0
+  /** @internal Another scene begins: materials that the last one never wore go at once. Short rounds, one after the other, would pile them up. */
+  round() { for (const [m, d] of this.dresses) if ((d as any).frame < this.since) m.dispatchEvent({ type: 'dispose' } as any); this.since = this.frame }
 }
 export type { Canvas, Layout, Shape, Stream, Wearer, BufferGeometry, Object3D }
 export { fail, Matrix4 }

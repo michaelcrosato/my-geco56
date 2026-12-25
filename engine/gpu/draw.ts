@@ -136,6 +136,8 @@ export class Drawer {
     const dark = shadows.map((f) => this.on({ w: 1, h: 1, colors: [], fine: [], formats: [], depthFormat: f, samples: 1 }))
     for (const t of this.things) for (const [i, m] of (Array.isArray((t.o as any).material) ? (t.o as any).material : [(t.o as any).material]).entries()) { if (!m) continue; const g = Array.isArray((t.o as any).material) ? i : -1, after = t.late || m.transparent || !!m.userData.late; this.rec(t, m, g, after ? 'late' : 'solid', after ? late : solid); if (t.o.castShadow && (!after || m.userData.casts)) for (const d of dark) this.rec(t, m, g, 'shadow', d) }
   }
+  /** @internal Another scene has taken the place of the last one: nothing of that is drawn again. */
+  leave() { for (const t of this.all) t.drop(); this.all.clear() }
   private list: Rec[] = []
   /** Everything of one way that an eye sees, in the order in which it is best drawn. */
   pick(way: Way, sight: Sight, on: On, want?: (o: Object3D) => boolean, all = false): Rec[] {

@@ -52,3 +52,8 @@ test('a fire burns in the second round as in the first, also when the round brin
   const round = async () => { await s.run(0.3); await s.eval((g) => { g.state.light() }); await s.run(1.2); return burns() }, first = await round(); assert.ok(first > 150, `${first} bright points in a million in the first round`)
   await s.eval((g) => { g.go('play', { more: true }) }); await s.run(0.5); const second = await round(); assert.ok(second > first * 0.5, `${second} bright points in a million in the second round, ${first} in the first`); assert.deepEqual(await s.errors(), []); await s.close()
 })
+test('rounds of a second, one after the other: what the old ones drew and wore does not wait for its time to be forgotten', async () => {
+  const s = await play(KITS, { tool: { scene: 'yard' } }), r = []
+  for (let i = 0; i < 7; i++) r.push(await s.eval(async (g) => { g.over = false; g.go('yard', {}, 0); await __geco.run(1); const { drawer } = g.render.pipeline; return { things: drawer.all.size, materials: g.render.gpu.dresses.size } }))
+  for (const k of ['things', 'materials']) assert.ok(r[6][k] <= Math.max(r[2][k], r[3][k]) + 2, `${k}: ${r.map((x) => x[k]).join(' ')}`); await s.close()
+})
