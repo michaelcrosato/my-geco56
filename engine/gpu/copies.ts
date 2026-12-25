@@ -1,7 +1,7 @@
 // Copies of a shape by the thousand: trees, tiles, props, houses. Each is a thing of its own in the list of all things, so what stands still costs nothing there. Which of them an eye or the sun sees, and which
 // version of its shape each gets, the card finds out by itself: one compute shader looks at all copies for all eyes of a picture at once, and writes down whom to draw (CHOOSE). The processor does the same where
 // there is no WebGPU, where there are only a few of them, and until that shader is there (choose()): both have the same shape, change both.
-import { Box3, Mesh, Sphere, Vector3, type BufferGeometry, type Material } from 'three'
+import { Box3, Mesh, Sphere, Vector3, type BufferGeometry, type Intersection, type Material, type Raycaster } from 'three'
 import { widest, version, SPECK, type Sight } from './sight'
 import { OBJ, type Gpu } from './gpu'
 import type { Sheet } from './pictures'
@@ -33,10 +33,20 @@ const GROUP = 32, /** Where fewer than so many come into question the processor 
 export interface Choice { frame: number; sight?: Sight; shadow: boolean; lo: number; hi: number; near: Float64Array; first: Uint32Array; many: Uint32Array; card: boolean; args: number; list: number; room: number; /** Copies that may be in sight, by step. */ about: Float64Array; /** Which step those of a step take: another one than their own where that saves a draw call. */ to: Uint8Array }
 
 /** What stands in a scene for copies: one for each material of their model. Made by copies.show(). */
-export class Throng extends Mesh { readonly isThrong = true; constructor(readonly copies: Copies, readonly part: number, geo: BufferGeometry, material: Material) { super(geo, material); this.frustumCulled = this.matrixAutoUpdate = false; Object.assign(this, { rests: true }) } }
+export class Throng extends Mesh {
+  readonly isThrong = true
+  constructor(readonly copies: Copies, readonly part: number, geo: BufferGeometry, material: Material) { super(geo, material); this.frustumCulled = this.matrixAutoUpdate = false; Object.assign(this, { rests: true }) }
+  /** A ray of three.js meets every copy by itself, as with an InstancedMesh. */
+  raycast(ray: Raycaster, hits: Intersection[]) {
+    const { copies: C, geometry } = this, d = C.gpu.things, B = C.balls, one = new Mesh(geometry, this.material), mine: Intersection[] = []; for (let i = 0; i < C.n; i++) {
+      const b = i * 4, a = (C.slot + i) * OBJ; if (!C.sizes[i] || !ray.ray.intersectsSphere(_s.set(_v.set(B[b], B[b + 1], B[b + 2]), B[b + 3]))) continue
+      one.matrixWorld.set(d[a], d[a + 1], d[a + 2], d[a + 3], d[a + 4], d[a + 5], d[a + 6], d[a + 7], d[a + 8], d[a + 9], d[a + 10], d[a + 11], 0, 0, 0, 1); one.raycast(ray, mine); for (const h of mine.splice(0)) hits.push({ ...h, object: this, instanceId: i })
+    }
+  }
+}
 /** More groups than there ever are. */
 const MANY = 2 ** 20
-let packed = new Float64Array(1024), row = new Float64Array(64), parts = new Float32Array(64), falls = new Float32Array(64); const _b = new Box3(), _v = new Vector3()
+let packed = new Float64Array(1024), row = new Float64Array(64), parts = new Float32Array(64), falls = new Float32Array(64); const _b = new Box3(), _s = new Sphere(), _v = new Vector3()
 export class Copies {
   /** Where they begin in the list of all things, and how many there is room for. */ slot = -1; room = 0; /** One more than the highest number of a copy. */ n = 0
   readonly parts: Part[] = []; /** A ball round the shape, by which every copy is judged. Say it before the first copy comes. */ readonly ball = new Sphere(); /** And a box, which tells more closely whether something hides it. */ readonly box = new Box3();
