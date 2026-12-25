@@ -20,7 +20,7 @@ game({
   menu: { picks: { animal: { label: 'Animal', items: KINDS.map((id) => ({ id, model: id })) } }, howto: '[dash] into the others to shove them off. Hold it first, and they fly. [jump] over whatever comes along the floor. Whoever is out blows from a cloud.' },
   challenges: [
     { id: 'one-off', verb: 'hit', seconds: 15, goal: 'Shove somebody off the cake', bots: 3, score: (g) => g.state.match.knocks(g.player), tip: '[dash] into them near the edge' },
-    { id: 'stay-on', verb: 'balance', kind: 'hold', seconds: 10, goal: 'Stay on the cake', bots: 3 },
+    { id: 'stay-on', verb: 'balance', kind: 'hold', seconds: 8, goal: 'Stay on the cake', bots: 3 },
     { id: 'duel', verb: 'survive', seconds: 45, goal: 'Win a duel: stay on the cake longer', bots: 1 },
     { id: 'together', verb: 'defeat', seconds: 45, goal: 'Both of you: get the others off the cake', players: 2, bots: 2, target: 2, label: 'off', score: (g) => g.players.filter((p) => p.bot && !p.entity?.alive).length },
   ],
