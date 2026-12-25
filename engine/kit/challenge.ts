@@ -79,7 +79,7 @@ export class Challenges {
   /** @internal */ readonly screen: ChallengeScreen
   /** @internal The one that is being played: g.challenge. */ now?: Challenge
   /** What the scene that is being entered belongs to, and whether that begins with it. */ private next?: { c: Challenge; fresh: boolean }
-  private kept?: Kept; private staged?: Stage & { stands: () => void }; /** The round that somebody outside has sent, for as long as the page stands. */ private sent?: Stage; /** Steps until the clock starts. */ private wait = 0; /** What the scene opens with is passing, unseen. */ private passing = false
+  private kept?: Kept; private staged?: Stage & { stands: () => void }; /** What somebody outside has sent: one of the list until it is over, a round of the whole game for as long as the page stands. */ private sent?: Stage; /** Steps until the clock starts. */ private wait = 0; /** What the scene opens with is passing, unseen. */ private passing = false
   /** What is counted: those with the tag, how many of them were gone in the scenes before, and how many are by now. */ private things = new Set<Entity>(); private gone = 0; private signs?: { look(dt: number): string; stop(): void }
   /** How far it was to the place at the start, and for how long nobody has been alive. */ private way = 0; private down = 0; private taken = 0; /** What a round had come to when its scene began anew. */ private had = 0
   constructor(readonly g: Game) {
@@ -237,7 +237,7 @@ export class Challenges {
   private finish(won: boolean, how: ChallengeResult['how']) {
     const { g } = this, c = this.now!, { o } = c, S = g.ui.shell, most = o.kind === 'most'; c.state = 'over'; g._still = 0; if (!c.round && !most) c.score = won ? c.target : Math.min(c.score, c.target - 0.1); if (!most) c.won = won; c.cleared = most ? c.score >= c.target : won
     S.old(undefined, true); if (g._leaving) { g._stay(); g.emit('fade', 'in', 0.2) } /* the door behind which nothing counts any more stays shut */ g.over = true; g.won = c.cleared; for (const p of g.players) if (p.entity) p.entity.safe = 1e9; g.emit(c.cleared ? 'win' : 'lose', {})
-    const r: ChallengeResult = { id: o.id, ...(most ? {} : { won }), cleared: c.cleared, score: c.score, target: c.target, label: this.screen.label(o), time: c.time, how }; g.emit('challenge', r); this.signs?.stop(); this.signs = undefined; this.screen.close(c.cleared); if (c.stage) { c.stage.done(r, c.said); return } if (g.attract.now) return
+    const r: ChallengeResult = { id: o.id, ...(most ? {} : { won }), cleared: c.cleared, score: c.score, target: c.target, label: this.screen.label(o), time: c.time, how }; g.emit('challenge', r); this.signs?.stop(); this.signs = undefined; this.screen.close(c.cleared); if (c.stage) { if (!c.round) this.sent = undefined; c.stage.done(r, c.said); return } if (g.attract.now) return
     const was = this.best(o.id), fresh = !was || this.beats(o, r, was); if (!g.dev.touched) g.save.$challenges = { ...g.save.$challenges, [o.id]: { ...(fresh ? { cleared: c.cleared, score: c.score, target: c.target, time: c.time } : was), n: (was?.n ?? 0) + 1 } }
     if (!S.online) g.slowmo(0.35, 0.45); g.after(0.45, () => this.panel(c, how, was, fresh))
   }
