@@ -69,6 +69,11 @@ export function shown(text: string): string {
   const { names, lines } = tongue(); if (Object.hasOwn(names, text)) return String(names[text]); if (!lines || text.length > 400) return text
   let to = words.get(text); if (to === undefined) { if (words.size > MOST) words.clear(); words.set(text, to = asLine(text)) } return to
 }
+/** @internal For ./geco check --lang: what has been shown so far, each text with what it is in the source, and the words that were filled into blanks without being texts themselves. */
+export function told(): { texts: [string, string][]; words: string[] } {
+  const all = [...plain, ...filled], listed = [...words].filter(([k]) => shownFor(idOf(k))).map(([k, x]): [string, string] => [x, k]), known = new Set([...all, ...listed].map(([x]) => x)), loose = all.flatMap(([, m]) => m.v).filter((v): v is string => typeof v === 'string' && !known.has(v))
+  return { texts: [...all.map(([x, m]): [string, string] => [x, m.source()]), ...listed], words: [...new Set(loose)].filter((v) => !Object.hasOwn(tongue().names, v)) }
+}
 /** A line of the list, or what the engine calls somebody: Player 2, CPU 1, Goblin 3. Such names are the same on all machines of a round, and are written in the language of each only when they are shown. */
 function asLine(text: string): string {
   const s = shownFor(idOf(text)); if (s) return typeof s.line === 'string' ? fill(s, s.line, () => undefined) : text

@@ -24,7 +24,7 @@ import { report, type ReportOptions } from './tally'
 import { Talk, type SayOptions, type SpeakOptions, type AskOptions } from './talk'
 import { THEMES, bright, dark, fadeTo, light, onPaper, type Theme, type ThemeName } from './themes'
 import { contrast, hex, legible, recolour, rgbOf } from './tint'
-import { change, givenLines, shown, t } from './lines'
+import { change, givenLines, shown, t, told } from './lines'
 import { directed, restyle } from './mirror'
 import { TRIALS, tongue } from '../core/tongue'
 
@@ -174,6 +174,7 @@ export class Ui {
     const { all } = tongue(); if (!all.includes(code) && !TRIALS.includes(code)) fail(`g.ui.language('${code}'): the game does not speak it.`, `It speaks: ${all.join(', ')}. Another one goes into translations/${code}.json in the game's folder: ./geco docs words`)
     if (code === t.lang) return; change(code); this.paint(); restyle(); document.title = shown(this.g.config.title); this.g.inputs.devices.relabel(true); this.g.emit('language', code); this.redraw(); this.measure()
   }
+  /** @internal what has been said in another language than that of the source */ get told() { return told() }
   /** @internal sounds in words */ captions?: Captions
   /** Dark and realistic: nothing of the interface may shine. */ grave = false
   /** Sizes everything for this display. */

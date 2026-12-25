@@ -22,13 +22,25 @@ export function tuned(flag, more) {
   return { tune: { ...out, ...more } }
 }
 
-/** What --size 1024x600, --query '?noui' and --real say about how a page is opened. */
-export function opening(flags) {
+/** Languages made of the game's own, to try it in them. */
+const TRIALS = { 'en-XA': 'accents, a third longer', 'zh-XC': 'Chinese characters', 'ar-XB': 'right to left' }
+/** --lang de, or ar-XB: the address says it, as it does on a hub. */
+function language(flags, b) {
+  const { lang } = flags; if (lang === undefined) return ''; const own = b?.texts ? [b.texts.list.language, ...Object.keys(b.texts.more)] : []
+  if (!TRIALS[lang] && !own.includes(lang) && !b?.finished) throw new UsageError(`The game does not speak "${lang}".`, `${own.length > 1 ? `It speaks ${own.join(', ')}. ` : ''}To try it: ${Object.entries(TRIALS).map(([k, v]) => `--lang ${k} (${v})`).join(', ')}. A translation goes into translations/de.json in its folder: ./geco docs words`)
+  return `lang=${encodeURIComponent(lang)}`
+}
+/** What --size 1024x600, --query '?noui', --lang and --real say about how a page is opened. */
+export function opening(flags, b) {
   const m = flags.size === undefined ? undefined : /^(\d{2,5})\s*[x×,]\s*(\d{2,5})$/i.exec(String(flags.size)); if (m === null) throw new UsageError(`--size ${flags.size} is no size.`, 'Width and height in pixels: --size 1024x600')
-  return { ...(m ? { page: { width: +m[1], height: +m[2] } } : {}), ...(flags.query === undefined ? {} : { query: String(flags.query).replace(/^(?![?#])/, '?') }), ...(flags.real ? { live: true } : {}) }
+  const [, asked, at] = /^\??([^#]*)(#.*)?$/.exec(String(flags.query ?? '')), all = [asked, language(flags, b)].filter(Boolean).join('&'), query = all || at ? { query: `${all && '?' + all}${at ?? ''}` } : {}
+  return { ...(m ? { page: { width: +m[1], height: +m[2] } } : {}), ...query, ...(flags.real ? { live: true } : {}) }
 }
 /** Where the pictures of a game go: into its folder, or beside a finished file. */
 export const shotsOf = (game) => game.html ? path.join(game.dir, `${game.name}-shots`) : path.join(game.dir, 'dist', 'shots')
+
+/** The sheet of a command: where --out says, else beside the others, with the language in its name. */
+export const sheetOf = (game, flags, name) => flags.out ? path.resolve(String(flags.out)) : path.join(shotsOf(game), `${name}${flags.lang ? '-' + flags.lang : ''}.jpg`)
 
 /** Tells why pictures take a while where the processor has to draw them. */
 export const hint = async () => { if ((await browser()).gpu === 'software') console.log('No graphics card was found, so the processor draws: each picture takes seconds and is in low quality. With --quality high it looks as it does for most players, and takes three times as long.') }

@@ -6,13 +6,14 @@ import { loadCatalog } from './catalog.mjs'
 import { namedIn, told, unknownOf } from './strangers.mjs'
 import { DEVICES } from './browser.mjs'
 import { lines, openPlay, printProblems, stopped } from './session.mjs'
+import { place } from './names.mjs'
 import { change, faint, forget, light, sheets, stand } from './sheet.mjs'
 import { typecheck } from './typecheck.mjs'
 import { voiceSummary } from './voice.mjs'
 import { tryAll, verdict } from './dares.mjs'
 import { PLAY_SCREENS, TITLE_SCREENS } from './screens.mjs'
-import { codeFiles, hint, json, need, opening, pool, prepare, rel, shotsOf, tuned, typeErrors } from './run.mjs'
-import { bareCode, goals, grows, idleThings, lateThings, ownHands, playRounds, sounds } from './critic.mjs'
+import { codeFiles, hint, json, need, opening, pool, prepare, rel, sheetOf, shotsOf, tuned, typeErrors } from './run.mjs'
+import { bareCode, goals, grows, idleThings, lateThings, ownHands, playRounds, sounds, strange } from './critic.mjs'
 
 export const testFiles = (game) => { const dir = path.join(game.dir, 'tests'); return !game.html && fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => /\.(ts|js|mjs)$/.test(f)).sort().map((f) => path.join(dir, f)) : [] }
 /** A test that gives itself health, things or a place near the end says nothing about how fast the game can be won. */
@@ -82,13 +83,13 @@ export function brieflyOnce(notes) {
 }
 /** ./geco check: everything at once. */
 export async function check(args, flags) {
-  const game = findGame(args[0]), t0 = Date.now(), notes = [], file = flags.out ? path.resolve(String(flags.out)) : path.join(shotsOf(game), 'check.jpg'), files = testFiles(game), params = flags.params ? json(flags.params, '--params', '{"level":3}') : {}; forget(file)
+  const game = findGame(args[0]), t0 = Date.now(), notes = [], file = sheetOf(game, flags, 'check'), files = testFiles(game), params = flags.params ? json(flags.params, '--params', '{"level":3}') : {}; forget(file)
   const testing = files.length ? buildGame(game, { tests: files }).catch((e) => e) : undefined, [types, b] = await Promise.all([game.html ? [] : typecheck(game), buildGame(game), hint()]); typeErrors(types, 12)
   for (const w of b.warnings) notes.push(w)
   let hands = ownHands(b); const found = [], shots = [], all = [], audits = [], note = (what, fix) => { if (!(b.finished || hands) || !/never calls g\.win|There is no music/.test(what) && !(b.config?.controls === false && /uses its own listeners/.test(what))) notes.push(fix ? `${what}\n  Fix: ${fix}` : what) }, scene = String(flags.scene ?? 'play')
   const audit = async (s, label, when, more = {}) => { audits.push([label, when, { ...await s.page.evaluate(() => window.__gecoAudit()), faint: await faint(s.page), stand: when === 'title' ? null : await stand(s.page), ...more }]) }
   const visit = async ([device, secs, label], started) => {
-    const s = await need(b, { ...opening(flags), device, tool: { lenient: true, ...(flags.seed ? { seed: flags.seed } : {}), ...(flags.quality ? { quality: String(flags.quality) } : {}), ...tuned(flags.tune) } }); started?.()
+    const s = await need(b, { ...opening(flags, b), device, tool: { lenient: true, ...(flags.seed ? { seed: flags.seed } : {}), ...(flags.quality ? { quality: String(flags.quality) } : {}), ...tuned(flags.tune) } }); started?.()
     if (device === 'desktop') { const l = await s.page.evaluate(unknownOf, namedIn(codeFiles(b))); if (l.length) { const names = told(l, loadCatalog(), await s.page.evaluate(() => window.__geco.g.fx?.names?.() ?? [])); process.exitCode = 1; console.log(`Unknown names, ${names.length}:\n${names.slice(0, 20).join('\n')}\n  Search: ./geco find old lantern, wolf howl`) } }
     await s.page.evaluate((own) => { window.__gecoWatch(); window.__gecoCritic(); const { controls, menu } = window.__geco.g.config; return window.__gecoOwn = own ?? (controls === false || menu === false ? { why: controls === false ? 'controls: false' : 'menu: false', codes: [] } : null) }, hands).then((h) => { hands = h ?? undefined }); const step = async (js) => { const r = await s.pilot(js, { limit: 60 }); if (r.error) throw Object.assign(new UsageError(`On the ${label}, ${stopped(r.error).slice(1).join('\n').trim()}`, 'Correct this first.'), { told: true }) }
     const name = await s.page.evaluate(() => window.__geco.g.sceneName); await step('async (t) => { await t.wait(1) }'); if (name !== 'play') { await s.shoot(`${label} title`); await audit(s, label, 'title'); await step(TITLE_SCREENS) }
@@ -108,7 +109,7 @@ export async function check(args, flags) {
   const FULL = / lies on | is cut: | column of single words/, own = codeFiles(b).map((f) => fs.readFileSync(f, 'utf8')).join('\n'), kinds = /\bhud\b|\.(race|cup|match|siege|battle|encounter|rhythm|story|checkpoint|pickup|use)\s*\(/.test(own) ? undefined : /\.say\s*\(/.test(own) ? ['say'] : null // a game that draws a display of its own only shows what it uses
   /** Somebody who puts the phone down for a minute. */
   const lazy = async () => { // and who then plays round after round on it, to see what each leaves behind
-    const s = await need(b, { ...opening(flags), device: b.config?.orientation === 'landscape' ? 'phone' : 'portrait', sees: false, tool: { lenient: true, quality: 'low', scene, params, ...(flags.seed ? { seed: flags.seed } : {}) } }); await s.page.evaluate((own) => { window.__gecoWatch({ idle: true }); window.__gecoOwn = own }, hands); await s.pilot('async (t) => { await t.wait(60) }', { limit: 60 })
+    const s = await need(b, { ...opening(flags, b), device: b.config?.orientation === 'landscape' ? 'phone' : 'portrait', sees: false, tool: { lenient: true, quality: 'low', scene, params, ...(flags.seed ? { seed: flags.seed } : {}) } }); await s.page.evaluate((own) => { window.__gecoWatch({ idle: true }); window.__gecoOwn = own }, hands); await s.pilot('async (t) => { await t.wait(60) }', { limit: 60 })
     const x = { played: await s.played(), first: await s.page.evaluate(() => window.__gecoSeen().first) }; await s.page.evaluate(() => window.__gecoCritic()); x.rounds = (await playRounds(s, scene, params)).out; if (!s.dead) found.push({ ...await s.page.evaluate(() => window.__gecoFound()), label: 'upright phone' }); x.problems = await s.problems(); await s.close(); return x
   }
   // The computer goes first: a game that does not start there says so once, not three times.
@@ -139,6 +140,8 @@ export async function check(args, flags) {
   }
   { const x = seenAll.find((v) => v.seen.alone)?.seen.alone; if (x && !code.some(([, t]) => /\.(grid|battle|encounter|campaign|siege|town|match|rhythm)\s*\(/.test(t))) note(`The camera follows ${x}, but nothing belongs to the player: signs, sounds, tests and computer players cannot know what is theirs.`, 'Make what your own code moves with g.actor(model, { control: true, step(dt, input, me) { … } }), or say whose it is: g.player.entity = thing. See: ./geco docs actors') }
   if (!code.some(([, t]) => /\b(win|lose|race|cup|match|siege|rhythm|battle|campaign|encounter)\s*\(/.test(t))) note('The game never calls g.win() or g.lose().', 'Give it an ending; the engine shows the result and offers to play again.')
+  // Played in another language: what stayed as it was, and what cannot be translated as it stands.
+  if (flags.lang && !b.finished) { if (!b.texts) note('No text of this game can be translated yet.', "import { game, t } from 'geco', and a t before the backtick of every text that players read: g.hud.toast(t`Mushroom ${n} of ${NEED}`). See: ./geco docs words"); else for (const n of [...b.texts.faults.map((x) => [`${place([x.file, x.at])}: ${x.what}`, x.fix]), ...strange(found, codeFiles(b))]) note(...n) }
   const errors = printProblems(all); for (const n of brieflyOnce(notes)) console.log('note: ' + n)
   if (hands) console.log(`Played with real keys, mouse and fingers, because of ${hands.why}. In scripts: t.key('KeyJ'), t.pad(0), t.touch(x, y), t.click('…').`)
   console.log(rel(b.file)); console.log(`Played ${seenAll.reduce((a, v) => a + v.played, 0).toFixed(0)} s in all. On the computer: ${desk.entities} entities, ${desk.ms?.toFixed(2)} ms per step, ${desk.calls} draw calls, ${(desk.tris / 1000).toFixed(0)}k triangles; on a phone ${pocket.calls} and ${(pocket.tris / 1000).toFixed(0)}k.${slow.length ? ` Who does nothing for a minute ${slow.join(', ')}.` : ''}`); if (b.voice?.lines) console.log(voiceSummary(b.voice))

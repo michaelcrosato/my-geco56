@@ -2,7 +2,7 @@
 // reached, sounds that nobody hears, things that appear a moment late, goals without a way to them, what is offered and does nothing. critic.mjs makes sentences of it.
 (() => {
   const G = () => window.__geco.g, r1 = (n) => +n.toFixed(1), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), called = (e) => e.name || e.modelName || [...e.tags][0] || e.label
-  const found = { sounds: new Map(), late: new Map(), asked: new Set(), options: new Set(), words: new Map(), goals: new Map(), ears: new Set() }
+  const found = { sounds: new Map(), late: new Map(), asked: new Set(), options: new Set(), words: new Map(), goals: new Map(), ears: new Set(), strange: new Map() }
 
   // ---- sounds ----
   /** How loud a recording is at its loudest, and how many seconds of silence come before it. swells: it grows, as a howl does, and nobody misses its beginning. */
@@ -38,29 +38,41 @@
     if (it) found.goals.set(q.text, { of: [...it.tags].find((t) => t.length > 3 && words.includes(t.toLowerCase())), who: called(it), far: Math.round(it.dist(h)) })
   }
 
+  // ---- in another language ----
+  /** Texts as they stand on the screen: without what nobody sees, cut where a button or an icon stands in them. */
+  const bare = (s) => s.replace(/[\u2060\u2066-\u2069]/g, '').replace(/\*/g, '').replace(/\[\w+\]|:\w+:|\n/g, '\0').replace(/[ \u00a0\t]+/g, ' ').trim(), painted = new Set(); let named
+  /** While the game speaks another language than its source: what is on the screen, or painted into a picture, and has come through no t. No translation would ever reach it. */
+  const strangers = window.__gecoStrangers = () => {
+    const g = G(), T = window.__gecoTongue, all = g.ui?.told; if (!all || T.code === T.own) return; const known = all.texts.map(([x]) => bare(x)).join('\0'), has = (s) => /\p{L}{2}/u.test(s) && !known.includes(s)
+    if (!named) { try { named = JSON.parse(document.getElementById('game-lines').textContent).names } catch { named = [] /* the page lists none */ } } const names = [...named, ...g.players.map((p) => p.name)].filter(Boolean).sort((a, b) => b.length - a.length), told = (s, how) => { if (!has(s) || found.strange.has(s)) return; let left = s; for (const n of names) left = left.split(n).join(' '); if (has(left)) found.strange.set(s, { text: s, how }) }
+    for (const s of all.words) told(bare(s), 'blank'); for (const s of painted) told(bare(s), 'painted')
+    const walk = document.createTreeWalker(g.root, NodeFilter.SHOW_TEXT); while (walk.nextNode()) { const n = walk.currentNode, e = n.parentElement, s = bare(n.data); if (has(s) && !e.closest('script,style,svg,.ui-dev,.ui-credits,[translate=no],.ui-tl') && e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden') told(s, 'shown') }
+  }
+  const paint = () => { for (const C of [window.CanvasRenderingContext2D, window.OffscreenCanvasRenderingContext2D]) for (const k of C ? ['fillText', 'strokeText'] : []) { const f = C.prototype[k]; C.prototype[k] = function (s, ...a) { if (String(s).length > 2) painted.add(String(s)); return f.call(this, s, ...a) } } }
+
   /** Events that somebody listens to on g or on a thing. An object of the game's own may have an on() as well: that is none of ours. */
   const hears = (g) => { for (const o of [g, ...g.entities]) for (const k of (o.listeners ?? o.handlers)?.keys() ?? []) found.ears.add(k) }
 
   // ---- words over words ----
   /** Looks at the words of the page as they are now; a clock that counts is one case, not sixty. What is wrong with them for a moment only, while something slides in or out, does not count. */
   window.__gecoLook = async (state) => {
-    const same = (x) => x.replace(/\d+/g, '#'), wrong = () => window.__gecoAudit().out.filter((x) => !x.startsWith("The player's character")), first = wrong().filter((x) => !found.words.has(same(x))); if (!first.length) return
+    strangers(); const same = (x) => x.replace(/\d+/g, '#'), wrong = () => window.__gecoAudit().out.filter((x) => !x.startsWith("The player's character")), first = wrong().filter((x) => !found.words.has(same(x))); if (!first.length) return
     for (const a of document.getAnimations()) try { a.finish() } catch { /* one without an end */ } await sleep(40); await window.__gecoRun(0.3); const again = new Set(wrong()); for (const x of first) if (again.has(x)) found.words.set(same(x), { text: x, state })
   }
 
   window.__gecoCritic = () => {
-    const g = G(); if (g.$judged) return; g.$judged = true; listen(g); let n = 0; const tick = g._tick.bind(g)
-    g._tick = async () => { await tick(); if (++n % 12) return; lately(g); if (n % 60 === 0) { quest(g); hears(g) } }
+    const g = G(); if (g.$judged) return; g.$judged = true; listen(g); paint(); let n = 0; const tick = g._tick.bind(g)
+    g._tick = async () => { await tick(); if (++n % 12) return; lately(g); if (n % 60 === 0) { quest(g); hears(g); strangers() } }
     // Who asks for an action, and for a choice of the menu? The engine's own parts count as well.
     const I = Object.getPrototypeOf(g.player.input), bit = I.bit; I.bit = function (name, where) { if (where !== 'set') found.asked.add(name); return bit.call(this, name, where) }
     const option = g.option; if (option) g.option = (id) => { found.options.add(id); return option(id) }
   }
   /** What was found so far, as plain data. */
   window.__gecoFound = () => {
-    const g = G(); if (!g.$judged) return null; lately(g); hears(g); const S = g.ui?.shell?.o
+    const g = G(); if (!g.$judged) return null; lately(g); hears(g); strangers(); const S = g.ui?.shell?.o
     return {
       sounds: [...found.sounds].map(([name, { def, ...x }]) => ({ name, ...x, loops: !!def?.loops, takes: (def?.takes ?? []).map((t) => ({ key: t.key, ...measure(t) })).filter((t) => t.top !== undefined) })), late: [...found.late.values()], goals: [...found.goals].map(([text, x]) => ({ text, ...x })),
-      actions: g.inputs.actions.map((a) => a.name).filter((a) => !found.asked.has(a)), options: Object.keys(S?.options ?? {}).filter((k) => !found.options.has(k)), picks: Object.keys(S?.picks ?? {}), numbers: g.dev?.unread ?? [], ears: [...found.ears], words: [...found.words.values()],
+      actions: g.inputs.actions.map((a) => a.name).filter((a) => !found.asked.has(a)), options: Object.keys(S?.options ?? {}).filter((k) => !found.options.has(k)), picks: Object.keys(S?.picks ?? {}), numbers: g.dev?.unread ?? [], ears: [...found.ears], words: [...found.words.values()], strange: [...found.strange.values()],
     }
   }
 

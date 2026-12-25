@@ -8,7 +8,7 @@ import { printProblems, stopped } from './session.mjs'
 import { change, empty, faint, forget, sheets } from './sheet.mjs'
 import { devices } from './play.mjs'
 import { testFiles } from './check.mjs'
-import { CHALLENGES, codeFiles, hint, LEVELS, need, opening, pool, prepare, rel, say, shotsOf, tuned } from './run.mjs'
+import { CHALLENGES, codeFiles, hint, LEVELS, need, opening, pool, prepare, rel, say, sheetOf, shotsOf, tuned } from './run.mjs'
 
 /** What can be opened from the title. */
 const MENU = `(() => { const g = window.__geco.g, s = g.ui?.shell, o = s?.o, home = g.sceneName === 'title' && !g.config.scenes?.title && !!s, p = g.config.players, most = typeof p === 'number' ? p : p?.max ?? 1, first = o?.modes.find((m) => s.levelsOf(m).length)
@@ -51,10 +51,11 @@ async function clips(b, on, flags, tool) {
 }
 
 export async function tour(args, flags) {
-  const game = findGame(args[0]), file = flags.out ? path.resolve(String(flags.out)) : path.join(shotsOf(game), 'tour.jpg'), list = devices(flags)
+  if (/,/.test(flags.lang)) { for (const lang of flags.lang.split(',')) await tour(args, { ...flags, lang, ...(flags.out ? { out: String(flags.out).replace(/(\.\w+)$/, `-${lang}$1`) } : {}) }); return }
+  const game = findGame(args[0]), file = sheetOf(game, flags, 'tour'), list = devices(flags)
   if (flags.clips) { const [, b] = await Promise.all([hint(), prepare(game)]); return clips(b, list, flags, { lenient: true, ...(flags.seed ? { seed: flags.seed } : {}), ...(flags.quality ? { quality: String(flags.quality) } : {}), ...tuned(flags.tune) }) } forget(file)
   const tests = testFiles(game), [, b] = await Promise.all([hint(), prepare(game, tests.length ? { tests } : undefined)]), tool = { lenient: true, ...(flags.seed ? { seed: flags.seed } : {}), ...(flags.quality ? { quality: String(flags.quality) } : {}), ...tuned(flags.tune) }
-  const first = await need(b, { ...opening(flags), device: list[0], tool }), menu = await first.page.evaluate(MENU), levels = await first.page.evaluate(LEVELS), dares = await first.page.evaluate(CHALLENGES), own = codeFiles(b).some((f) => /\bcutscene\s*\(/.test(fs.readFileSync(f, 'utf8'))) ? await first.page.evaluate(() => (window.__gecoTests ?? []).map((t) => t.o)) : [], notes = new Map(), all = []; let kept = first
+  const first = await need(b, { ...opening(flags, b), device: list[0], tool }), menu = await first.page.evaluate(MENU), levels = await first.page.evaluate(LEVELS), dares = await first.page.evaluate(CHALLENGES), own = codeFiles(b).some((f) => /\bcutscene\s*\(/.test(fs.readFileSync(f, 'utf8'))) ? await first.page.evaluate(() => (window.__gecoTests ?? []).map((t) => t.o)) : [], notes = new Map(), all = []; let kept = first
   if (!levels.length) levels.push({ scene: 'play', params: {} }); const begin = levels[0], brief = levels.length > 8
   const look = async (s, job, what) => { const a = await s.page.evaluate(() => window.__gecoAudit()), f = await faint(s.page), at = `${what}${list.length > 1 ? ` on ${job.device}` : ''}`; for (const x of a.out) { const [t, fix] = x.split('|'); if (!notes.has(t)) notes.set(t, `${at}: ${t}\n  Fix: ${fix}`) } for (const x of f.slice(0, 3)) if (!notes.has(x.text)) notes.set(x.text, `${at}: the text "${x.text}" can hardly be read, its contrast to what is behind it is ${x.contrast.toFixed(1)}.`) }
   const go = async (s, js, quiet) => { const r = await s.pilot(js, { limit: 60 }); if (r.error && !quiet) all.push({ level: 'error', text: stopped(r.error).join('\n') }); return !r.error }
@@ -87,7 +88,7 @@ export async function tour(args, flags) {
     } })),
   ])
   const done = await pool(jobs, async (job) => {
-    const s = kept && job === jobs[0] ? kept : await need(b, { ...opening(flags), device: job.device, tool: { ...tool, ...job.tool } }); kept = undefined; await s.page.evaluate(() => window.__gecoWatch({ films: true })); await job.run(s)
+    const s = kept && job === jobs[0] ? kept : await need(b, { ...opening(flags, b), device: job.device, tool: { ...tool, ...job.tool } }); kept = undefined; await s.page.evaluate(() => window.__gecoWatch({ films: true })); await job.run(s)
     const p = await s.problems(), x = { shots: s.shots, films: s.films, problems: p }; await s.close(); return x
   })
   // The game's own tests reach what nobody finds in five seconds: every other cutscene, up to the last one.
@@ -96,7 +97,7 @@ export async function tour(args, flags) {
   const bad = []; done.forEach((d, i) => { const j = jobs[i]; if (j.scene && (j.left || d.problems.some((p) => p.level === 'error'))) { if (!bad.includes(j.scene)) bad.push(j.scene); d.shots = [] } else all.push(...d.problems) })
   // Scenes that only lead to one that is there already show nothing new.
   for (const [i, d] of done.entries()) if (jobs[i].scene && d.shots.length) for (const [k, o] of done.entries()) if (jobs[k].device === jobs[i].device && jobs[k].tool?.params && o.shots.length && await change(o.shots[0].png, d.shots[0].png) < 0.03) { d.shots = []; break }
-  const loads = await loadingShots(b, list); for (const x of loads) for (const t of x.bad) if (!notes.has(t)) notes.set(t, `${x.label} screen: ${t}.\n  Fix: write less, or make it smaller, with loading: { css: '.geco-first h1 { font-size: 9vmin }' } or in page/load.html.`)
+  const loads = await loadingShots(b, list, opening(flags, b).query); for (const x of loads) for (const t of x.bad) if (!notes.has(t)) notes.set(t, `${x.label} screen: ${t}.\n  Fix: write less, or make it smaller, with loading: { css: '.geco-first h1 { font-size: 9vmin }' } or in page/load.html.`)
   const shots = [...loads, ...done.flatMap((d, i) => d.shots.map((x) => ({ ...x, label: list.length > 1 ? `${jobs[i].device} ${x.label}` : x.label })))]
   if (printProblems(all)) process.exitCode = 1; for (const n of [...notes.values()].slice(0, 12)) console.log('note: ' + n)
   if (bad.length) console.log(`Not shown: scene ${bad.join(', ')}, which need${bad.length > 1 ? '' : 's'} params or lead${bad.length > 1 ? '' : 's'} elsewhere. See one with ./geco shot ${args[0]} --scene ${bad[0]} --params '{…}'`)
