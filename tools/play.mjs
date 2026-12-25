@@ -2,7 +2,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { findGame, UsageError } from './build.mjs'
-import { DEVICES } from './browser.mjs'
+import { browser, DEVICES } from './browser.mjs'
 import { compile, lines, printProblems, stopped } from './session.mjs'
 import { forget, sheets } from './sheet.mjs'
 import { CHALLENGES, again, hint, json, LEVELS, need, opening, pool, prepare, rel, say, shotsOf, summary, tuned, value } from './run.mjs'
@@ -23,7 +23,7 @@ async function runs(built, flags) {
   return out
 }
 /** Without a scene a game begins with its first one: its title, or play where it has menus of its own. */
-const open = (b, run, flags, scene = String(flags.scene ?? run.scene ?? 'play')) => need(b, { ...opening(flags), device: run.device, tool: { ...(scene === 'title' ? {} : { scene }), lenient: true, ...(run.params ? { params: run.params } : {}), ...(run.seed !== undefined ? { seed: run.seed } : {}), ...(flags.quality ? { quality: String(flags.quality) } : {}), ...tuned(flags.tune, run.tune) } })
+const open = (b, run, flags, scene = String(flags.scene ?? run.scene ?? 'play')) => need(b, { ...opening(flags), sees: !run.blind, device: run.device, tool: { ...(scene === 'title' ? {} : { scene }), lenient: true, ...(run.params ? { params: run.params } : {}), ...(run.seed !== undefined ? { seed: run.seed } : {}), ...(flags.quality ? { quality: String(flags.quality) } : {}), ...tuned(flags.tune, run.tune) } })
 
 /** The scripts of a command line: files and text, in any mixture. */
 async function scripts(given, flags) {
@@ -37,9 +37,11 @@ export async function play(args, flags) {
   const game = findGame(args[0]), file = flags.out ? path.resolve(String(flags.out)) : path.join(shotsOf(game), `${flags.name ?? 'play'}.jpg`); forget(file)
   const list = await scripts(args.slice(1), flags); if (!list.length && !flags.auto) throw new UsageError('There is no script.', `Example: ./geco play ${args[0]} 't.move(0, 1); await t.wait(2); await t.shot("running")'   Or let the computer play: ./geco play ${args[0]} --auto   Methods: ./geco docs testing`)
   const [, b] = await Promise.all([hint(), prepare(game)]), limit = +(flags.limit ?? 90), ways = await runs(b, flags); if (flags.auto) return auto(b, ways, list[0], flags, file)
-  const jobs = list.flatMap((script) => ways.map((run) => ({ ...run, script, name: [list.length > 1 && script.name, run.name].filter(Boolean).join(' · ') }))), many = jobs.length > 1, told = new Map(); let bad = 0
+  // Where the processor draws, a script that asks for no picture is played without drawing: most of the time would go into what nobody looks at.
+  const soft = !flags.out && (await browser()).gpu === 'software', blind = (script) => soft && !/\b(shot|picture)\s*\(/.test(script.src.join('\n'))
+  const jobs = list.flatMap((script) => ways.map((run) => ({ ...run, script, blind: blind(script), name: [list.length > 1 && script.name, run.name].filter(Boolean).join(' · ') }))), many = jobs.length > 1, told = new Map(); let bad = 0
   const done = await pool(jobs, (job) => again(async () => {
-    const t0 = Date.now(), s = await open(b, job, flags), r = await s.pilot(job.script, { limit, arg: job.params }); if (r.error) await s.shoot(many ? 'stopped here' : 'where it stopped'); else if (!s.shots.length) await s.shoot(many ? '' : 'end')
+    const t0 = Date.now(), s = await open(b, job, flags), r = await s.pilot(job.script, { limit, arg: job.params }); if (job.blind); else if (r.error) await s.shoot(many ? 'stopped here' : 'where it stopped'); else if (!s.shots.length) await s.shoot(many ? '' : 'end')
     const x = { r, text: await summary(s, many), out: lines(r, s, many ? 25 : 60), problems: await s.problems(), shots: s.shots, ms: Date.now() - t0 }; await s.close(); return x
   }), ({ r, text, out, ms }, job) => {
     if (r.error) bad++; if (many) console.log(`${r.error ? 'STOP' : 'ok  '} ${job.name}  ${text}  (${(ms / 1000).toFixed(1)} s)`); const pad = many ? '     ' : ''
@@ -48,6 +50,7 @@ export async function play(args, flags) {
   })
   if (printProblems(done.flatMap((d, i) => d.problems.map((p) => ({ ...p, run: jobs[i].name }))), 8, jobs.length) || bad) process.exitCode = 1
   if (many) console.log(`${jobs.length - bad} of ${jobs.length} runs finished.`)
+  if (jobs.some((j) => j.blind)) console.log("Nothing was drawn, because the script asks for no picture: that takes a fraction of the time here. Put await t.shot('…') where you want to look.")
   const shots = done.flatMap((d, i) => d.shots.map((s) => ({ ...s, label: [jobs[i].name, s.label].filter(Boolean).join(': ') }))); for (const f of shots.length ? await sheets(shots, file) : []) console.log(rel(f))
 }
 

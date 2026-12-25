@@ -8,6 +8,7 @@ import { size } from './parts.mjs'
 import { fits } from './room.mjs'
 import { openPlay, printProblems } from './session.mjs'
 import { typecheck } from './typecheck.mjs'
+import { voices } from './voice.mjs'
 
 export { size }
 export const rel = (f) => path.relative(process.cwd(), f) || '.'
@@ -33,11 +34,13 @@ export const shotsOf = (game) => game.html ? path.join(game.dir, `${game.name}-s
 /** Tells why pictures take a while where the processor has to draw them. */
 export const hint = async () => { if ((await browser()).gpu === 'software') console.log('No graphics card was found, so the processor draws: each picture takes seconds and is in low quality. With --quality high it looks as it does for most players, and takes three times as long.') }
 export const typeErrors = (types, max) => { if (!types.length) return; console.log(`${types.length} type error${types.length > 1 ? 's' : ''}${types.length > max ? `, the first ${max}` : ''}:`); for (const e of types.slice(0, max)) console.log(e) }
-/** Builds a game and checks its types at the same time. Type errors come first: they usually explain whatever goes wrong afterwards. */
-export async function prepare(game, o) {
+/** Checks the types of a game, tells what is wrong as soon as it is known, and keeps new lines from being recorded before all is right: that takes a second for each of them. */
+export const typed = (game, max) => { const types = typecheck(game).then((t) => { typeErrors(t, max); return t }); voices.later = async () => (await types.catch(() => [])).length ? 'the types are right' : undefined; return types }
+/** Builds a game and checks its types at the same time. Type errors come first: they usually explain whatever goes wrong afterwards. ships: a file for players, in which every line is spoken. */
+export async function prepare(game, o, ships = false) {
   if (game.html) return buildGame(game)
-  const types = typecheck(game), [b, t] = await Promise.allSettled([buildGame(game, o), types]); if (b.status === 'rejected') throw b.reason
-  if (t.status === 'fulfilled') typeErrors(t.value, 3); return b.value
+  const types = typed(game, 3); if (ships) voices.later = undefined
+  const [b] = await Promise.allSettled([buildGame(game, o), types]); if (b.status === 'rejected') throw b.reason; return b.value
 }
 
 /** How many pages this machine can play at once without them slowing each other down or filling its memory. */

@@ -53,8 +53,29 @@ export const classesIn = (type) => [...type.matchAll(/\b[A-Z]\w+\b/g)].map((m) =
 const GONE = { GLOBAL_PARS: 'shaders', globalUniforms: 'shaders' }
 let given; const exported = () => given ??= [...fs.readFileSync(path.join(ROOT, 'engine/index.ts'), 'utf8').matchAll(/export\s+(?:type\s+)?\{([^}]*)\}|export\s+(?:const|function|class|type|interface)\s+(\w+)/g)].flatMap((m) => m[2] ? [m[2]] : m[1].split(',').map((x) => x.trim().split(/\s+/).at(-1)).filter(Boolean))
 let three; const threes = () => three ??= new Set(['core', 'module'].flatMap((f) => /export\s*\{([^}]*)\}\s*;?\s*$/.exec(fs.readFileSync(path.join(ROOT, `node_modules/three/build/three.${f}.js`), 'utf8'))?.[1].split(',').map((x) => x.trim().split(' ').at(-1)) ?? []))
-/** For messages: "Property 'sphere' does not exist on type 'Maker'", "n.sphere is not a function" and names that 'geco' does not have. */
-export function answer(text) {
+let tables, also
+/** Every list of options, by its name, as the check that runs with the game reads it, and the words that others use for them. */
+const schemas = () => tables ??= JSON.parse(/= (\{.*\})/.exec(fs.readFileSync(path.join(ROOT, 'engine/generated/schemas.ts'), 'utf8'))[1])
+const theirs = () => also ??= Function(`return ${/const ALSO[^=]*= (\{[\s\S]*?\n\})/.exec(fs.readFileSync(path.join(ROOT, 'engine/core/errors.ts'), 'utf8'))[1]}`)()
+/** An option that a call does not have: what it is called here, where it belongs, or what there is. */
+function option(name, type) {
+  const lists = [...type.matchAll(/\b\w+\b/g)].map((m) => m[0]).filter((n) => n in schemas()), props = Object.assign({}, ...lists.map((n) => schemas()[n].props)), names = Object.keys(props); if (!names.length) return
+  const beside = { CreatureLookOptions: ['CreatureOptions', `the second list, beside pos: g.creature({ kind: 'cat' }, { pos: [0, 3], ${name}: … })`], CreatureOptions: ['CreatureLookOptions', `the first list, with the kind: g.creature({ kind: 'cat', ${name}: … }, { pos: [0, 3] })`] }
+  for (const n of lists) if (beside[n] && schemas()[beside[n][0]]?.props[name]) return `${name} belongs to ${beside[n][1]}.`
+  const ours = (theirs()[name] ?? theirs()[name.toLowerCase()] ?? []).find((n) => names.includes(n)); if (ours) return `Here it is ${ours}${props[ours].d ? `: ${first(props[ours].d)}` : '.'}`
+  const near = closest(name, names); return near.length ? `Did you mean ${near.join(' or ')}?` : `There are: ${names.join(', ')}.`
+}
+/** What a call was given in place of what it takes: the line of code, what TypeScript says of it, and what to do. */
+const GIVEN = [
+  [/\bg\.model\(\s*['"`](\w+)/, /'string' is not assignable to parameter of type '\(m: Maker\) =>/, (m) => `g.model((m) => …) draws a model of your own. One of the library is placed by its name: g.prop('${m[1]}', { pos: [4, 2] }).`],
+  [/\.(goal|toast|hint|banner)\(/, /'\(\w*\) => \w+' is not assignable to parameter of type 'string/, (m) => m[1] === 'goal' ? 'The words are given as they are. For other words call it again, on every step if you like; what is counted goes behind them: g.hud.goal(\'Find the *keys*\', () => `${n} / 3`).' : 'It takes the words themselves. For other words call it again.'],
+  [/\bown\(/, /'void' is not assignable to parameter of type/, () => 'That call gives nothing back, so there is nothing to own. What listens, repeats or is shown goes by itself.'],
+]
+/** For messages: "Property 'sphere' does not exist on type 'Maker'", "n.sphere is not a function", options and names that there are not. src: the line of code. */
+export function answer(text, src = '') {
+  const o = /'(\w+)' does not exist in type '([^']+)'/.exec(text), named = o && option(o[1], o[2]); if (named) return named
+  for (const [call, error, fix] of GIVEN) { const m = call.exec(src); if (m && error.test(text)) return fix(m) }
+  if (/Property 'THREE' does not exist/.test(text)) return "three.js is one name of 'geco': import { THREE } from 'geco'"; if (/Property 'dt' does not exist on type 'Brain'/.test(text)) return 'A state is given it: tick: (b, dt) => …'
   const n = /no exported member (?:named )?'(\w+)'|No matching export in ".*engine\/index\.ts" for import "(\w+)"/.exec(text), name = n?.[1] ?? n?.[2]
   if (name && GONE[name]) return `The engine draws with WebGPU now: write the shader in WGSL, where #include globals brings these values. See ./geco docs ${GONE[name]}`
   if (name) { if (threes().has(name)) return `three.js is one name of 'geco': import { THREE } from 'geco', then THREE.${name}`; const l = closest(name, [...exported(), ...Object.keys(api())]); return l.length ? `Did you mean ${l.join(' or ')}?` : `See what there is: ./geco docs ${name}` }

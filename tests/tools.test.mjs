@@ -113,6 +113,18 @@ test('find: a leading word sets the kind; a reader that stops early is no error'
   assert.match((await geco('find', 'icon', 'bell,', 'bone,', 'sound', 'door', 'creak')).out, /^bell: icon bell[\s\S]*^bone: icon bone[\s\S]*^door creak: sfx door_creak/m); assert.match((await geco('find', 'icon', 'zzzz')).out, /no icon for "zzzz"/)
   const out = await new Promise((res) => { const p = spawn('bash', ['-c', `"${process.execPath}" tools/cli.mjs find wood --max 400 | head -1`], { cwd: ROOT }); let s = ''; p.stdout.on('data', (d) => { s += d }); p.stderr.on('data', (d) => { s += d }); p.on('close', () => res(s)) }); assert.equal(out.trim().split('\n').length, 1, out)
 })
+test('find: what has only a part of the word in its name is not passed off as the thing', async () => {
+  const { out } = await geco('find', 'lighthouse,', 'windmill,', 'rowing', 'boat'); assert.match(out, /^lighthouse: icon lighthouse, nothing else by that name; near it: .*low_traffic_light/m); assert.match(out, /^windmill: model windmill/m); assert.match(out, /^rowing boat: nothing by that name; near it: .*real_boat/m); assert.match((await geco('find', 'lighthouse')).out, /^Nothing goes by the name "lighthouse"[\s\S]*docs models/)
+})
+test('type errors name the right word, also of the other list, and new lines wait with their recording until there are none', async () => {
+  const dir = make(`import { game } from 'geco'\ngame({ title: 'T', cast: { Ann: 'nova' }, play(g) {\n  g.floor({ pos: [0, 1, 0] })\n  g.creature({ kind: 'fox', speed: 3 }, { pos: [0, 0] })\n  g.model('barrel').put({ pos: [1, 2] })\n  g.hud.goal(() => 'Go')\n  void g.say('Ann', 'This line is new and nobody has it.')\n} })\n`), said = (await typecheck(findGame(dir))).join('\n')
+  assert.match(said, /'pos' does not exist[^\n]*\n  Fix: Here it is at: Middle/); assert.match(said, /'speed' does not exist[^\n]*\n  Fix: speed belongs to the second list, beside pos/); assert.doesNotMatch(said, /Did you mean to write/); assert.match(said, /g\.prop\('barrel', \{ pos/); assert.match(said, /what is counted goes behind them/)
+  const { out } = await geco('play', dir, 't.log(1)'); assert.match(out, /type errors[\s\S]*1 new line is recorded as soon as the types are right/); assert.doesNotMatch(out, /Recording/)
+})
+test('a script that asks for no picture is played without drawing where the processor would have to draw, and finds people by their name', async () => {
+  const dir = make(`import { game } from 'geco'\ngame({ title: 'T', controls: ['interact'], play(g) { g.plane({ size: 40, mat: 'olive' }); g.character('ranger_f', { control: true }); const ann = g.character('villager_f_1', { name: 'Ann', pos: [0, 9] }); g.use(ann, { label: 'Talk', run: () => { g.state.met = true } }) } })\n`), soft = (await browser()).gpu === 'software'
+  const { out, code } = await geco('play', dir, "await t.use('Ann'); t.expect(g.state.met); t.log('met', t.hero.dist(g.all('player')[0]))"); assert.equal(code, 0, out); assert.match(out, /met 0/); if (soft) assert.match(out, /Nothing was drawn/); assert.match((await geco('play', dir, "await t.goTo('Bob')")).out, /nothing has that tag or name\.\n\s+Fix: Tags in use: .*Names: Ann\./)
+})
 test('two people at one machine: a script seats them and steers either', async () => {
   const s = await open(make(`import { game } from 'geco'\ngame({ title: 'Two', controls: ['jump'], players: { max: 4, bots: true, split: true }, play(g) { g.plane({ size: [40, 0, 40], mat: 'olive' }); for (const p of g.players) g.character('ranger_f', { pos: [p.index * 2, 0], control: p }) } })\n`))
   assert.equal(await s.page.evaluate(() => window.__geco.g.players[1].name), 'CPU 1')

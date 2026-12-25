@@ -62,7 +62,7 @@ export class Bot {
   /** Whom it steers. */
   get hero(): Entity { return this.player.entity ?? fail(`${this.player.name} has no character to steer.`, 'Use g.character(…, { control: true }), or set player.entity = yourEntity.') }
   private get in(): Inside { return this.g as Inside }
-  private tags() { return `Tags in use: ${[...new Set(this.g.entities.flatMap((e) => [...e.tags]))].join(', ')}.` }
+  private tags() { const { entities } = this.g, names = [...new Set(entities.map((e) => e.name).filter(Boolean))]; return `Tags in use: ${[...new Set(entities.flatMap((e) => [...e.tags]))].join(', ')}.${names.length ? ` Names: ${names.slice(0, 12).join(', ')}.` : ''}` }
 
   // ---- buttons ----
   /** Lets some seconds of the game pass. */
@@ -105,7 +105,11 @@ export class Bot {
   }
 
   // ---- errands ----
-  private nearest(tag: string, who: string): Entity { return this.g.nearest(this.hero.pos, tag, Infinity, this.player.entity) ?? fail(`${who}('${tag}'): nothing has that tag.`, this.tags()) }
+  /** The nearest thing with a tag, or somebody by the name that players read. */
+  private nearest(tag: string, who: string): Entity {
+    const { g, hero } = this, called = () => g.entities.filter((e) => e.name === tag && e.alive && e !== hero).sort((a, b) => a.dist(hero) - b.dist(hero))[0]
+    return g.nearest(hero.pos, tag, Infinity, this.player.entity) ?? called() ?? fail(`${who}('${tag}'): nothing has that tag or name.`, this.tags())
+  }
   /** Walks, drives or flies to a place, an entity or the nearest thing with a tag, around what is in the way. Fails with the reason when there is no way. */
   async goTo(to: Place | string, o: AutopilotOptions = {}) {
     const { g, player } = this, at = typeof to === 'string' ? this.nearest(to, 'goTo') : to; let done = false, bad: unknown; this.looks++

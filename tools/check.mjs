@@ -7,11 +7,10 @@ import { namedIn, told, unknownOf } from './strangers.mjs'
 import { DEVICES } from './browser.mjs'
 import { lines, openPlay, printProblems, stopped } from './session.mjs'
 import { change, faint, forget, light, sheets, stand } from './sheet.mjs'
-import { typecheck } from './typecheck.mjs'
 import { voiceSummary } from './voice.mjs'
 import { tryAll, verdict } from './dares.mjs'
 import { PLAY_SCREENS, TITLE_SCREENS } from './screens.mjs'
-import { codeFiles, hint, json, need, opening, pool, prepare, rel, shotsOf, tuned, typeErrors } from './run.mjs'
+import { codeFiles, hint, json, need, opening, pool, prepare, rel, shotsOf, tuned, typed } from './run.mjs'
 import { bareCode, goals, grows, idleThings, lateThings, ownHands, playRounds, sounds } from './critic.mjs'
 
 export const testFiles = (game) => { const dir = path.join(game.dir, 'tests'); return !game.html && fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => /\.(ts|js|mjs)$/.test(f)).sort().map((f) => path.join(dir, f)) : [] }
@@ -83,7 +82,7 @@ export function brieflyOnce(notes) {
 /** ./geco check: everything at once. */
 export async function check(args, flags) {
   const game = findGame(args[0]), t0 = Date.now(), notes = [], file = flags.out ? path.resolve(String(flags.out)) : path.join(shotsOf(game), 'check.jpg'), files = testFiles(game), params = flags.params ? json(flags.params, '--params', '{"level":3}') : {}; forget(file)
-  const testing = files.length ? buildGame(game, { tests: files }).catch((e) => e) : undefined, [types, b] = await Promise.all([game.html ? [] : typecheck(game), buildGame(game), hint()]); typeErrors(types, 12)
+  const sorts = game.html ? [] : typed(game, 12), testing = files.length ? buildGame(game, { tests: files }).catch((e) => e) : undefined, [types, b] = await Promise.all([sorts, buildGame(game), hint()])
   for (const w of b.warnings) notes.push(w)
   let hands = ownHands(b); const found = [], shots = [], all = [], audits = [], note = (what, fix) => { if (!(b.finished || hands) || !/never calls g\.win|There is no music/.test(what) && !(b.config?.controls === false && /uses its own listeners/.test(what))) notes.push(fix ? `${what}\n  Fix: ${fix}` : what) }, scene = String(flags.scene ?? 'play')
   const audit = async (s, label, when, more = {}) => { audits.push([label, when, { ...await s.page.evaluate(() => window.__gecoAudit()), faint: await faint(s.page), stand: when === 'title' ? null : await stand(s.page), ...more }]) }
