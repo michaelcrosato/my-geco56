@@ -44,7 +44,7 @@ export async function moves({ only, log = console.log } = {}) {
 const loadEyes = async () => { const { loadPieces } = await import('./people.mjs'); return (await loadPieces())['m.eyes'].geo }
 const side = (s) => ['index', 'middle', 'ring', 'pinky', 'thumb'].flatMap((f) => [1, 2, 3].map((i) => `${f}_0${i}_${s}`))
 export const RIG = {
-  base: BASE, also: ALSO, moves: Object.fromEntries(MOVES.map(([n]) => [n, n]).filter(([n]) => SHARED.includes(n)).concat(MOVES.filter(([n]) => !SHARED.includes(n)).map(([n]) => [n, n]))), hips: +UNI_HIPS.toFixed(4), tall: 1.83,
+  base: BASE, also: ALSO, moves: Object.fromEntries(MOVES.map(([n]) => [n, n]).filter(([n]) => SHARED.includes(n)).concat(MOVES.filter(([n]) => !SHARED.includes(n)).map(([n]) => [n, n]), BASE.map((n) => [n, n]) /* some are moves of creatures */)), hips: +UNI_HIPS.toFixed(4), tall: 1.83,
   upper: ['spine_01', 'spine_02', 'spine_03', 'neck_01', 'head', 'clavicle_l', 'clavicle_r', 'upperarm_l', 'upperarm_r', 'lowerarm_l', 'lowerarm_r', 'hand_l', 'hand_r', ...side('l'), ...side('r')], face: FACE, faces: Object.keys(FACES),
   bones: { root: 'root', hips: 'pelvis', spine: 'spine_01', middle: 'spine_02', chest: 'spine_03', neck: 'neck_01', head: 'head', ...Object.fromEntries([['L', 'l'], ['R', 'r']].flatMap(([S, x]) => [['shoulder' + S, 'clavicle_' + x], ['arm' + S, 'upperarm_' + x], ['forearm' + S, 'lowerarm_' + x], ['hand' + S, 'hand_' + x], ['thigh' + S, 'thigh_' + x], ['calf' + S, 'calf_' + x], ['foot' + S, 'foot_' + x], ['toe' + S, 'ball_' + x]])) }, fingers: [...side('l'), ...side('r')], legs: 2,
 }

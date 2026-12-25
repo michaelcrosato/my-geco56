@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto'
 import { addByCalls, callsIn } from './calls.mjs'
 import { ASSETS, loadCatalog } from './catalog.mjs'
 import { heard, may, namesIn } from './names.mjs'
+import { readPack, writePack } from '../pipeline/characters/pack.mjs'
 import { recordGame } from './voice.mjs'
 
 export const ROOT = path.resolve(import.meta.dirname, '..')
@@ -82,6 +83,14 @@ export function chooseAssets(words, catalog, extra = []) {
   }
   return { chosen, missing, icons }
 }
+/** The clips of people lie packed in the library, all of a family in one file. A game gets those it needs, cut out of it and in one piece again, with what the catalogue says of them. Tells which are in there. */
+export function packClips(chosen, put) {
+  const by = new Map(), done = new Set(); for (const [k, m] of chosen) if (k.startsWith('clip:')) { const [rig, name] = k.slice(5).split('/'); if (!by.has(rig)) by.set(rig, []); by.get(rig).push([name, m]) }
+  for (const [rig, list] of by) {
+    const file = path.join(ASSETS, 'clips', rig + '.pack'); if (!fs.existsSync(file)) continue; const { head, bytes } = readPack(file), lost = list.find(([n]) => !head.clips[n]); if (lost) throw new Error(`clips/${rig}.pack has no ${lost[0]}.\n  Fix: node pipeline/characters/pack.mjs ${rig}`)
+    put(`data:clips/${rig}`, writePack(rig, head.bones, list.map(([n, { f, t, b, tags, src, ...about }]) => [n, bytes(n), { ...head.clips[n], ...about }])), { t: 'pack' }); for (const [n] of list) done.add(`clip:${rig}/${n}`)
+  } return done
+}
 const TYPES = { glb: 'glb', gltf: 'glb', png: 'png', jpg: 'jpg', jpeg: 'jpg', webp: 'webp', mp3: 'mp3', ogg: 'ogg', wav: 'wav', m4a: 'm4a', woff2: 'woff2', ttf: 'ttf', json: 'json', svg: 'svg', hdr: 'hdr' }
 const KIND = { glb: 'model', gltf: 'model', png: 'texture', jpg: 'texture', jpeg: 'texture', webp: 'texture', mp3: 'sfx', ogg: 'sfx', wav: 'sfx', m4a: 'sfx', woff2: 'font', ttf: 'font', json: 'data', svg: 'data', hdr: 'hdri' }
 /** Files a game keeps in its own assets folder become assets named after the file. music/ and ambience/ inside it set the kind. */
@@ -142,8 +151,8 @@ export async function buildGame(game, { minify = true, write = true, tests } = {
     for (const [k, r] of found) { const to = own.has(k) ? own : chosen, m = to.get(k); to.set(k, { ...m, rhythm: r, bpm: m.bpm ?? r.bpm, beat: r.beat, meter: m.meter ?? r.meter, dur: m.dur ?? r.dur }) }
   }
   const parts = [], manifest = {}, sizes = []
-  const put = (key, buf, meta, label = key) => { const { abs, ...pub } = meta, z = /^(glb|json|svg|hdr|wasm|ttf|wav)$/.test(meta.t ?? ''), data = z ? zlib.gzipSync(buf, { level: 9 }) : buf; manifest[key] = pub; parts.push(`<script type="geco/asset" data-asset="${key}"${z ? ' data-z' : ''}>${data.toString('base64')}</script>`); sizes.push([label, data.length]) }
-  for (const [k, m] of chosen) if (!own.has(k)) { if (!m.f) { manifest[k] = m; continue } put(k, fs.readFileSync(path.join(ASSETS, m.f)), { ...m, t: m.t ?? path.extname(m.f).slice(1) }) }
+  const put = (key, buf, meta, label = key) => { const { abs, ...pub } = meta, z = /^(glb|json|svg|hdr|wasm|ttf|wav|pack)$/.test(meta.t ?? ''), data = z ? zlib.gzipSync(buf, { level: 9 }) : buf; manifest[key] = pub; parts.push(`<script type="geco/asset" data-asset="${key}"${z ? ' data-z' : ''}>${data.toString('base64')}</script>`); sizes.push([label, data.length]) }
+  const packed = packClips(chosen, put); for (const [k, m] of chosen) if (!own.has(k) && !packed.has(k)) { if (!m.f) { manifest[k] = m; continue } put(k, fs.readFileSync(path.join(ASSETS, m.f)), { ...m, t: m.t ?? path.extname(m.f).slice(1) }) }
   for (const [k, m] of own) put(k, fs.readFileSync(m.abs), m)
   if (voice) { for (const a of voice.assets) put(...a); manifest['data:voices'] = { inline: voice.about } }
   for (const r of new Set([...chosen.values()].map((m) => m.rig).filter((r) => r && catalog.rigs[r]))) manifest[`data:rig/${r}`] = catalog.rigs[r]
