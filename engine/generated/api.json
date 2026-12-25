@@ -6390,7 +6390,7 @@
     {
      "name": "count",
      "sig": "count: { calls: number; triangles: number; passes: number; things: number; }",
-     "doc": "Draw calls, triangles and passes of the last picture."
+     "doc": "Draw calls (a batch counts as one), triangles and passes of the last picture."
     },
     {
      "name": "device",
@@ -10869,7 +10869,7 @@
     {
      "name": "info",
      "sig": "info: { triangles: number; shaders: number; pictures: number; shapes: number; late: string[]; mb: number; ms: number; calls: number; things: number; passes: number; }",
-     "doc": "What the last picture cost: draw calls, triangles, things and passes; shaders, pictures and shapes that are on the graphics card, late: names of shaders first needed in the middle of play, the megabytes of the pictures, and the milliseconds the card worked on it (0 where it does not say)."
+     "doc": "What the last picture cost: draw calls (a batch of many pieces counts as one), triangles, things and passes; shaders, pictures and shapes that are on the graphics card, late: names of shaders first needed in the middle of play, the megabytes of the pictures, and the milliseconds the card worked on it (0 where it does not say)."
     },
     {
      "name": "lamps",

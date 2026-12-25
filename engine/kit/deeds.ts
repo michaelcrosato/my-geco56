@@ -66,17 +66,19 @@ export function deedsStart(g: Game) {
     if (last && first) { g.after(0.5, () => { g.sfx?.('gun_empty', { at: c, volume: 0.8 }) }); g.after(1.1, () => { if (g.assets.has('sfx', 'gasp')) g.sfx?.('gasp', { at: c, volume: 0.35 }) }) }
   })
   g.on('hurt', (e: Entity, i: any) => { if (real(e) && !i.soft && !i.blocked && i.amount > 0) wounded(g, e as Character, i) })
-  // Seen for the first time in the middle of a fight, a new kind of surface would hold the picture for a moment: it is made ready with the scene.
-  if (g.assets.names('model').some((n) => n.startsWith('real_'))) { const m = new Mesh(shapesOf(R).geo, rawOf(R, 'blood')); m.visible = false; m.receiveShadow = m.castShadow = false; m.userData.noCollide = true; m.name = 'wound'; g.scene.add(m) }
 }
+/** What a shot leaves behind would come a moment late, seen for the first time in the middle of a fight: it is made ready with the scene. */
+export function deedsReady(g: Game) { const R = roomOf(g), later = [...(dark(g) ? [holesOf(R)] : []), ...(g.assets.names('model').some((n) => n.startsWith('real_')) ? [new Mesh(shapesOf(R).geo, rawOf(R, 'blood'))] : [])]; if (later.length) void g.prepare(() => later) }
 const HOLES = 64, FRONT = new Vector3(0, 0, 1), _m = new Matrix4(), _q = new Quaternion()
 /** A hole stays in the wall: dark in the middle, chipped plaster round it. */
-function hole(g: Game, at: Vector3, n: Vector3) {
-  if (!dark(g)) return; const R = roomOf(g); if (!R.holes) {
+function holesOf(R: Room) {
+  if (!R.holes) {
     const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d')!; x.fillStyle = 'rgba(196,186,166,.8)'; x.beginPath(); for (let i = 0; i < 22; i++) { const a = i / 22 * 6.283, r = 17 + ((i * 7) % 5) * 2.6; x.lineTo(32 + Math.cos(a) * r, 32 + Math.sin(a) * r) } x.fill(); const f = x.createRadialGradient(32, 32, 3, 32, 32, 15); f.addColorStop(0, '#050403'); f.addColorStop(0.55, '#0c0a08'); f.addColorStop(1, 'rgba(40,32,24,0)'); x.fillStyle = f; x.fillRect(0, 0, 64, 64)
-    const h = R.holes = new InstancedMesh(new PlaneGeometry(0.115, 0.115), new MeshStandardMaterial({ map: new CanvasTexture(c), transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), HOLES); h.count = 0; h.frustumCulled = false; h.receiveShadow = true; h.userData.noCollide = true; h.name = 'bullet holes'; g.scene.add(h)
-  }
-  const h = R.holes, i = R.next++ % HOLES, s = 0.8 + fxRng.next() * 0.5; _q.setFromUnitVectors(FRONT, n); h.setMatrixAt(i, _m.compose(_v.copy(at).addScaledVector(n, 0.006), _q, _w.set(s, s, s))); h.instanceMatrix.needsUpdate = true; h.count = Math.min(HOLES, R.next)
+    const h = R.holes = new InstancedMesh(new PlaneGeometry(0.115, 0.115), new MeshStandardMaterial({ map: new CanvasTexture(c), transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), HOLES); h.count = 0; h.frustumCulled = false; h.receiveShadow = true; h.userData.noCollide = true; h.name = 'bullet holes'
+  } return R.holes
+}
+function hole(g: Game, at: Vector3, n: Vector3) {
+  if (!dark(g)) return; const R = roomOf(g), h = holesOf(R), i = R.next++ % HOLES; if (!h.parent) g.scene.add(h); const s = 0.8 + fxRng.next() * 0.5; _q.setFromUnitVectors(FRONT, n); h.setMatrixAt(i, _m.compose(_v.copy(at).addScaledVector(n, 0.006), _q, _w.set(s, s, s))); h.instanceMatrix.needsUpdate = true; h.count = Math.min(HOLES, R.next)
 }
 const shapesOf = (R: Room) => R.shapes ??= { geo: new DodecahedronGeometry(1, 1), mats: new Map() }
 const rawOf = (R: Room, of: string) => { const S = shapesOf(R), [color, glow, rough] = RAW[of]; let m = S.mats.get(of); if (!m) S.mats.set(of, m = new MeshStandardMaterial({ color, roughness: rough, metalness: 0, emissive: glow })); return m }
