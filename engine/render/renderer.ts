@@ -65,7 +65,7 @@ export interface PaintOptions {
 export class Render {
   /** The graphics card: its device, buffers and pictures. */
   readonly gpu: Gpu
-  /** While modules move to WebGPU: takes every call and does nothing. */ readonly gl: any = new Proxy({ domElement: { height: 1 }, compileAsync: () => Promise.resolve(), getRenderTarget: () => null } as any, { get: (t, k) => k in t ? t[k] : k === 'state' || k === 'info' || k === 'shadowMap' || k === 'properties' || k === 'extensions' || k === 'capabilities' || k === 'debug' ? t[k] = new Proxy({} as any, { get: () => () => undefined }) : () => undefined })
+  /** @internal */ get gl(): never { return fail('There is no g.render.gl: this engine draws with WebGPU.', 'The device is g.render.gpu.device, costs are in g.render.info. Shaders of your own: ./geco docs shaders; work for the card: ./geco docs compute.') }
   readonly pipeline: Pipeline
   readonly canvas: HTMLCanvasElement
   /** The sun or moon. */
