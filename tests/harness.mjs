@@ -1,11 +1,13 @@
 // Runs snippets of game code in the real browser, for tests.
 import fs from 'node:fs'
 import path from 'node:path'
-import { after } from 'node:test'
+import { after, afterEach, beforeEach } from 'node:test'
 import { buildGame, ROOT } from '../tools/build.mjs'
-import { browser, closeBrowser, openGame } from '../tools/browser.mjs'
-let n = 0
+import { browser, closeBrowser, closeSince, openGame } from '../tools/browser.mjs'
+let n = 0, began = 0
 const dirs = []
+// What a test has opened goes with it: a game that stays open holds its place on the machine, and every later one would have to wait for a place.
+beforeEach(() => { began = performance.now() }); afterEach(() => closeSince(began))
 after(async () => { await closeBrowser(); for (const d of dirs) fs.rmSync(d, { recursive: true, force: true }) })
 /**
  * Builds a game from the body of play(g) (or a whole main.ts when it calls game() itself), runs it, and returns the session.
