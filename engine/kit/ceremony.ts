@@ -113,7 +113,7 @@ function podium(g: Game, p: Params) {
   top.forEach((q, i) => { q.x = X[i]; q.y = floor + H[i]; q.e.yaw = riding ? 0.35 - q.x * 0.09 : -q.x * 0.08; q.e.pos.set(q.x, q.y, 0); q.e._ob.visible = false; q.e._snap(); if (q.v) q.v.vel.set(0, 0, 0) })
   rest.forEach((q, i) => { const side = i % 2 ? -1 : 1, n = i >> 1; q.x = side * (W * 2.3 + 0.3 + n * 1.3); q.z = 0.5 + (n % 2) * 0.8; q.y = Math.max(g.groundAt(q.x, q.z), Math.hypot(q.x, q.z) < 9 * k + 1.7 ? floor : -1e9); q.e.pos.set(q.x, q.y, q.z); q.e.yaw = Math.atan2(-q.x * 0.7, 3 - q.z * 0.2); q.e._snap(); g.after(0.4 + i * 0.12, () => glad(q, 'clap')) })
   const sign = document.createElement('div'); sign.className = 'ui-rc ui-rc-show'; g.root.appendChild(sign); g.onEnd(() => sign.remove()); const say = (small: string, big: string) => { sign.innerHTML = `<div class="ui-rc-title"><small>${esc(small)}</small><b>${esc(big)}</b></div>` }, film = (on: boolean) => { (g as any).filming = on; g.emit('filming', on) }; film(true)
-  const cheer = () => { for (const x of [-W * 1.7, W * 1.7]) g.fx('confetti', [x, base + 3, 1], { scale: 1.8 }) }, first = top.length - 1, EACH = 1.9, total = 0.4 + (first + 1) * EACH; let shown = -1, t = 0, over = false
+  const cheer = () => { for (const x of [-W * 1.7, W * 1.7]) g.fx('confetti', [x, base + 3, 1], { scale: 1.8 }) }, first = top.length - 1, EACH = 1.9, total = 0.4 + (first + 1) * EACH; const wide = 9 * k + 2.4; let shown = -1, t = 0, over = false
   // Third, second, first: each drops in with a word and a view of their own, then all of them are glad together.
   g.update((dt) => {
     t += dt; if (t > 0.8 && t < total && g.players.some((q) => !q.bot && [...g.inputs.index.keys()].some((n) => q.input.pressed(n)))) t = Math.max(t, total) // seen enough
@@ -122,9 +122,11 @@ function podium(g: Game, p: Params) {
       g.camera.look([q.x * 1.22 - 1.5 * k, q.y + 1.45 * k + 0.1, 6.3 * k + 0.6], [q.x, q.y + 0.62 * k + (q.v ? 0 : 0.35), 0], 46); say(`${at}${ordinal(at)}${q.s.points === undefined ? '' : ` · ${q.s.points} points`}`, q.s.name); g.sfx(i ? 'applause' : 'cheer', { volume: i ? 0.5 : 0.9 }); if (!i) { cheer(); (g as any).music?.stinger?.('win'); g.fx('fireworks', [0, base + 7, -6]) }
     }
     if (t < total || over) return; over = true; const won = list.filter((s) => s.place === list[0].place); say(name, won.length > 1 ? `${won.map((s) => s.name).join(' and ')} share it!` : `${list[0].name} wins!`)
-    g.camera.follow([0, base + 1.5 * k + 0.4, 0], { mode: 'orbit', distance: 9 * k + 2.4, pitch: 0.13, yaw: Math.PI - 0.5, spin: 0.1, fov: 46 }); cheer(); g.every(1.3, cheer); g.every(3.4, () => g.fx('fireworks', [g.range(-6, 6), base + 8, -8])); top.forEach((q, i) => { if (q.v) g.after(i * 0.28, () => g.every(i ? 1.7 : 1.15, () => { q.v!.jump(i ? 2.6 : 3.4); if (g.chance(0.3)) q.v!.emit('honk') })) })
+    g.camera.follow([0, base + 1.5 * k + 0.4, 0], { mode: 'orbit', distance: wide, pitch: 0.13, yaw: Math.PI - 0.5, spin: 0.1, fov: 46 }); cheer(); g.every(1.3, cheer); g.every(3.4, () => g.fx('fireworks', [g.range(-6, 6), base + 8, -8])); top.forEach((q, i) => { if (q.v) g.after(i * 0.28, () => g.every(i ? 1.7 : 1.15, () => { q.v!.jump(i ? 2.6 : 3.4); if (g.chance(0.3)) q.v!.emit('honk') })) })
     g.after(3.4, () => end())
   })
+  // An upright screen sees all three steps from further away.
+  g.frame(() => { if (over) g.camera.distance = wide * (g.render.height > g.render.width ? 1.55 : 1) })
   /** The last panel: about whoever sits here. Its button starts the game again, not this scene. */
   const end = () => {
     const here = list.filter((s) => s.player), me = here[0]; film(false); if (p.done) { sign.remove(); g.sceneName = p.again; g.sceneParams = p.params; p.done(); return } if (!me) return; sign.remove(); g.sceneName = p.again; g.sceneParams = p.params
