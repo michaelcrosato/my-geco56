@@ -20,6 +20,9 @@ const FIELD = {
 /** Metres between two of the row, near the person, and how much of their own speed drivers give up or find in themselves to be where they should: rivals, and the rest. */
 const REACH = { row: 15, rival: 0.07, rest: 0.085, unseen: 0.14, afar: 0.18, strong: 0.18, soft: 14 }
 
+/** Speed goes with this power of the pace: a driver at half the pace still gets on at two thirds of the speed. Measured. */
+const K = 0.6
+
 /** The speed a good driver holds at every sample of a track, in metres per second. */
 export function parSpeeds(track: Track, T: Tuning): Float64Array {
   const L = track.line, n = L.n, out = new Float64Array(n), pull = 1.83 * T.speed / T.accel, next = (i: number) => track.closed ? (i + n) % n : clamp(i, 0, n - 1); for (let i = 0; i < n; i++) out[i] = Math.min(T.speed, T.turn * Math.max(0.9, T.drift) * 1.05 / Math.max(1e-4, Math.abs(track.bend[i])))
@@ -55,22 +58,22 @@ export class Pack {
     for (const m of this.marks) {
       // How well they drive. Being hit is bad luck, not bad driving.
       const w = m.who; if (w && !w.done && time > 4) { const v = along(w); if (free(w)) m.form = damp(m.form, clamp(v, 0.3, 1.2), time < 25 ? 0.13 : 0.05, dt); const near = m.crew.reduce((d, c) => Math.min(d, Math.abs(c.r.progress - w.progress)), 1) * len; m.flow = damp(m.flow, clamp(v, 0.2, 1.3), time < 20 || near > 40 ? 0.2 : 0.09, dt)
-        const last = how !== 'none' && m.crew.every((c) => c.r.progress > w.progress); m.wind = damp(m.wind, last ? F.wind * smooth(30, 60, near) : 0, 0.8, dt) } else m.wind = 0
+        const last = how !== 'none' && m.crew.length > 0 && m.crew.every((c) => c.r.progress > w.progress); m.wind = damp(m.wind, last ? F.wind * smooth(30, 60, near) : 0, 0.8, dt) } else m.wind = 0
       const at = w ? w.progress : race.order[race.order.length >> 1].progress, q = clamp(at / laps), left = (laps - at) * len, end = w?.done ? 0 : !w ? 0.7 : strong ? 1 : smooth(90, 320, left)
       // How many of the row are still in front: all of them at the start, and some time later as many as this driving deserves. The good are through sooner.
-      const due = w ? clamp((F.top - m.form) / F.range) * m.row : m.row / 2, good = clamp(1 - due / 2), ahead = w ? lerp(m.row, due, smooth(0.01, lerp(0.62, 0.4, good), q)) : due, step = lerp(3.5, strong ? 9 : REACH.row, smooth(4, 45, time))
+      const due = w ? clamp((F.top - m.form) / F.range) * m.row : m.row / 2, good = clamp(1 - due / 2), over = w ? clamp((m.form - F.top) / 0.1) : 0, ahead = w ? lerp(m.row, due, smooth(0.01, lerp(0.62, 0.4, good), q)) : due, step = lerp(3.5, strong ? 9 : REACH.row, smooth(4, 45, time))
       for (const c of m.crew) {
-        const { r } = c; if (!r.driver || r.done) continue; if (free(r)) c.worth = damp(c.worth, clamp(along(r) / r._pace, 0.75, 1.5), 0.12, dt)
+        const { r } = c; if (!r.driver || r.done) continue; if (free(r)) c.worth = damp(c.worth, clamp(along(r) / r._pace ** K, 0.75, 1.4), 0.12, dt)
         if ((c.dull -= dt) <= 0) { c.dull = rng.range(3, 7); c.mood = rng.range(-0.015, 0.015) }
         if (how === 'none') { const f = m.row > 1 ? c.rank / (m.row - 1) : 0.4; r._pace = damp(r._pace, F.pace + (0.4 - f) * F.spread + c.mood * 1.6, 1.2, dt); r.driver.push = 0; continue }
         if (c.rival) {
           // Now in front, now behind, and closer together the nearer the end is. The better somebody drives, the more they see them in the mirror.
-          if ((c.next -= dt) <= 0) { const late = q > 0.62, other = m.crew.some((x) => x !== c && x.rival && x.side > 0), front = lerp(0.68, late ? F.front : 0.38, good) * (other ? 0.6 : 1.2); c.next = late ? rng.range(6, 11) : rng.range(11, 20); c.side = rng.next() < front ? 1 : -1; c.far = !late ? rng.range(6, 17) : c.side > 0 ? rng.range(3, 9) : rng.range(3, lerp(9, 24, good)) }
+          if ((c.next -= dt) <= 0) { const late = q > 0.62, other = m.crew.some((x) => x !== c && x.rival && x.side > 0), front = lerp(0.68, late ? F.front * (1 - over) : 0.38, good) * (other ? 0.6 : 1.2); c.next = late ? rng.range(6, 11) : rng.range(11, 20); c.side = rng.next() < front ? 1 : -1; c.far = !late ? rng.range(6, 17) : c.side > 0 ? rng.range(3, 9) : rng.range(3, lerp(9, 24, good)) }
           c.want = c.side * c.far
         } else { const x = ahead - c.rank - 0.5; c.want = step * (x + 0.12 * x * Math.abs(x)); if (!w) { if ((c.next -= dt) <= 0) { c.next = rng.range(8, 16); c.far = rng.range(-18, 18) } c.want += c.far } /* nobody plays: they overtake each other all the same */ }
         // Whoever comes up from behind is not seen, and whoever is far ahead only from afar: there they may do more than beside the person.
-        const lead = (r.progress - at) * len, err = c.want - lead - (w ? clamp(quick(r) - quick(w), -9, 9) * 1.3 : 0) /* where both will be in a moment */, unseen = err > 0 ? smooth(12, 45, -lead) : smooth(25, 90, lead), reach = strong ? REACH.strong : lerp(c.rival ? REACH.rival : REACH.rest, err > 0 ? REACH.unseen : REACH.afar, unseen), pull = reach * Math.tanh(err / REACH.soft) * end + F.edge * (1 - end)
-        r.driver.push = clamp(err / 25, -1, 1) * end; const pace = clamp((w ? m.flow : m.form) * (1 + pull + c.mood) / c.worth, (c.rival ? 0.5 : F.lo) * (err < 0 ? 1 - 0.2 * unseen : 1), F.hi + (err > 0 ? 0.07 * unseen * end : 0)); r._pace += clamp(pace - r._pace, -0.11 * dt, 0.18 * dt)
+        const lead = (r.progress - at) * len, err = c.want - lead - (w ? clamp(quick(r) - quick(w), -9, 9) * 1.3 : 0) /* where both will be in a moment */, unseen = err > 0 ? smooth(12, 45, -lead) : smooth(25, 90, lead), reach = strong ? REACH.strong : lerp(c.rival ? REACH.rival : REACH.rest, err > 0 ? REACH.unseen : REACH.afar, unseen), pull = reach * Math.tanh(err / REACH.soft) * end + (F.edge - 0.06 * over) * (1 - end)
+        r.driver.push = clamp(err / 25, -1, 1) * end; const pace = clamp(((w ? m.flow : m.form) * (1 + pull + c.mood) / c.worth) ** (1 / K), (c.rival ? 0.5 : F.lo) * (err < 0 ? 1 - 0.2 * unseen : 1), F.hi + (c.rival ? 0.06 : 0) + (err > 0 ? 0.07 * unseen * end : 0)); r._pace += clamp(pace - r._pace, -0.18 * dt, 0.24 * dt)
       }
     }
   }
