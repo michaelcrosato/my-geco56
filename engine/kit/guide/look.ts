@@ -31,11 +31,11 @@ struct Vary { @flat at: vec4f, @flat to: vec4f, @flat how: vec4f, on: vec3f }
 fn band(d: f32, w: f32) -> f32 { let a = fwidth(d) + 1e-5; return smoothstep(w + a, w - a, abs(d)); }
 @fragment fn paint(v: Vary) -> @location(0) vec4f {
   let P = behindPlace(v.clip, v.on); let n = cross(dpdx(P), dpdy(P)); let flat = smoothstep(0.35, 0.7, abs(n.y) / max(length(n), 1e-9)); let q = P - v.at.xyz; let z = dot(q.xz, v.to.xy); let x = q.x * -v.to.y + q.z * v.to.x; let y = q.y - v.how.w * z;
-  let u = abs(x) / v.to.z; let w = z / v.to.w; let c = w + u * 0.86 - 0.36; let arrow = band(c, 0.27) * band(u, 0.93); let shade = smoothstep(0.62, 0.27, abs(c)) * smoothstep(1.0, 0.86, u);
+  let u = abs(x) / v.to.z; let w = z / v.to.w; let c = w + u * 0.86 - 0.36; let arrow = band(c, 0.29) * band(u, 0.93); let shade = smoothstep(0.66, 0.29, abs(c)) * smoothstep(1.0, 0.86, u);
   let r = length(q.xz) / v.to.z; let ring = band(r - 0.93, 0.028); let wave = fract(g.time * 0.45); let run = smoothstep(0.1, 0.0, abs(r - wave * 0.93)) * (1.0 - wave) * step(r, 0.93); let wash = smoothstep(0.2, 0.93, r) * step(r, 0.93);
   let one = v.how.x > 0.5; let beat = 0.62 + 0.38 * smoothstep(0.55, 1.0, sin((v.how.z * 0.16 + g.time * 0.62) * 6.2832) * 0.5 + 0.5);
-  let bright = select(arrow * beat, max(ring, run * 0.4), one); let much = max(bright, select(shade * 0.34, wash * 0.2, one)); let on = v.how.y * m.k * flat * smoothstep(1.0, 0.7, abs(y) / v.at.w) * (1.0 - airAmount(P, g.eye)); let a = much * on; if (a < 0.004) { discard; }
-  return vec4f(mix(m.color * 0.12, mix(m.color, vec3f(1), 0.18) * g.white, bright / max(much, 1e-3)) * a, a * 0.9);
+  let bright = select(arrow * beat, max(ring, run * 0.4), one); let much = max(bright, select(shade * 0.42, wash * 0.2, one)); let on = v.how.y * m.k * flat * smoothstep(1.0, 0.7, abs(y) / v.at.w) * (1.0 - airAmount(P, g.eye)); let a = much * on; if (a < 0.004) { discard; }
+  return vec4f(mix(m.color * 0.12, mix(m.color, vec3f(1), 0.24) * g.white, bright / max(much, 1e-3)) * a, a * 0.9);
 }`
 /** One arrow or ring on the ground. */
 export interface GroundMark { x: number; y: number; z: number; /** Half its height: what lies further from the ground is not painted. */ deep: number; dx: number; dz: number; /** Half its width and length. */ w: number; l: number; kind: 0 | 1; k: number; run: number; rise: number }

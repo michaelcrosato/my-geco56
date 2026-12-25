@@ -110,9 +110,9 @@ export const lessonsPlugin: Plugin = {
       of: (p: Player) => { for (const c of running.get(g) ?? []) for (const x of c.courses) { const l = x.now; if (l && x.pupils.some((q) => q.p === p && !q.done)) return { ...l, acts: x.acts } } return undefined },
     })
     const S = g.ui.shell; S.vocabulary.add('skiplessons')
-    S.halts.push({ id: 'skiplessons', get label() { return (S.o.words as Record<string, string> | undefined)?.skiplessons ?? SKIP }, icon: 'next', order: 14, hidden: () => !running.get(g)?.length, run: () => { g.lessons.skip(); g.resume() } })
+    S.halts.push({ id: 'skiplessons', get label() { return (S.o.words as Record<string, string> | undefined)?.skiplessons ?? SKIP }, icon: 'next', order: 14, hidden: () => !running.get(g)?.length, run: () => { g.resume(); g.net.send('$skiplessons') } })
   },
-  sceneStart(g) { running.set(g, []) },
+  sceneStart(g) { running.set(g, []); g.on('$skiplessons', () => g.lessons.skip()) /* online on every machine */ },
   tick(g, dt) {
     const all = running.get(g)!; if (!all.length || g.filming) return
     for (const c of [...all]) { for (const x of c.courses) x.tick(dt); if (!c.courses.every((x) => x.over)) continue; all.splice(all.indexOf(c), 1); if (c.o.once) learn(g, c.o.once); g.clock.woke = true; c.done(true) }

@@ -39,6 +39,7 @@ export class Mission {
   /** False once it is over. */ on = true
   /** Which try this is, from 1. */ readonly tries: number
   /** @internal */ task?: { text: string; o: HudGoalOptions }; /** @internal what pay() gave in this try */ paid = 0
+  /** The goal whose ring is as large as the last near() asked for. */ private ringed?: Mission['task']
   private from: number; private bag: Owned[] = []; private rules: { test: () => unknown; why: string }[] = []; private clock?: { end: number; why: string }
   /** @internal */ constructor(readonly g: Game, /** What g.mission gave back. */ readonly run: MissionRun) { this.from = g.time; this.tries = run.tries }
   get name() { return this.run.name }
@@ -53,7 +54,7 @@ export class Mission {
   /** Goes on once somebody who plays is so near, in metres, on foot or in whatever they steer, and gives back who. Default 3. */
   async near(place: Entity | Place, r = 3, who?: Entity): Promise<Entity> {
     const { g, task } = this, at = place instanceof Entity ? place : toVec(place, new Vector3(), (x, z) => g.groundAt(x, z), `${this.at}: m.near()`); if (!(r > 0)) fail(`${this.at}: m.near() cannot be ${r} metres.`, 'Example: await m.near(pier, 6).')
-    if (task?.o.at === place && task.o.r === undefined) { task.o = { ...task.o, r }; this.run.show(true) } // the ring on the ground shows how near
+    if (task && alike(task.o.at, place) && (task.o.r === undefined || task === this.ringed)) { task.o = { ...task.o, r }; this.ringed = task; this.run.show(true) } // the ring on the ground shows how near
     let one: Entity | undefined; await this.pause(() => { const to = at instanceof Entity ? at.place : at; return one = (who ? [who] : people(g).map((x) => x.e)).find((e) => { const p = e.place; return e.alive && Math.hypot(p.x - to.x, p.z - to.z) <= r && Math.abs(p.y - to.y) < Math.max(3, r) }) }); return one!
   }
   /** Goes on once somebody has used it, and gives back who: await m.use(mira, 'Talk'), await m.use(safe, { label: 'Crack it', hold: 3 }). Its button is offered until then, as with g.use. */
@@ -122,6 +123,8 @@ export class Mission {
   /** @internal What it owns goes; unless it was done also everything else that this try has made. unseen: behind a curtain. */
   clear(done: boolean, unseen = false) { const { g } = this; for (const x of this.bag.splice(0).reverse()) away(g, x, unseen); if (!done) { for (const e of this.made.reverse()) if (!people(g).some((x) => x.e === e)) away(g, e, unseen); for (const l of this.lamps) l.remove() } this.made = []; this.lamps = [] }
 }
+/** The same thing, or the same place written twice. */
+const alike = (a: unknown, b: unknown) => a === b || Array.isArray(a) && Array.isArray(b) && a.join() === b.join()
 const _v = new Vector3(), NEVER = new Promise<never>(() => { /* nobody wakes */ })
 const displays = (g: Game): [object, () => void][] => [...g.ui.huds.flatMap((h) => [...h.shown()]), ...guides(g).map((x): [object, () => void] => [x, () => x.remove()])]
 /** Everybody who plays: the people themselves, also those who sit in something, or what they steer. */
@@ -248,8 +251,8 @@ export const missionPlugin: Plugin = {
     }
     // Who has several at a time chooses in the pause menu which one is shown.
     S.halts.push({ id: 'missions', get label() { return wordOf(g, 'missions') }, get pick() { return g.missions.list.length > 1 ? g.missions.list.map((r) => ({ id: r.id, label: r.name || wordOf(g, 'mission') })) : undefined }, get: () => g.missions.now?.id, set: (id: number) => { g.missions.list.find((r) => r.id === id)?.follow() }, order: 12, hidden: () => g.missions.list.length < 2 })
-    S.halts.push({ id: 'giveup', get label() { return wordOf(g, 'giveup') }, note: () => g.missions.now?.name, icon: 'flag', order: 13, hidden: () => !g.missions.now, run: () => { const r = g.missions.now; g.resume(); r?.quit() } })
+    S.halts.push({ id: 'giveup', get label() { return wordOf(g, 'giveup') }, note: () => g.missions.now?.name, icon: 'flag', order: 13, hidden: () => !g.missions.now, run: () => { const r = g.missions.now; g.resume(); if (r) g.net.send('$giveup', r.id) } })
   },
-  sceneStart(g) { g.missions = new Missions(g) },
+  sceneStart(g) { g.missions = new Missions(g); g.on('$giveup', (_p: Player, id: number) => { g.missions.list.find((r) => r.id === id)?.quit() }) /* online on every machine */ },
   tick(g) { g.missions.tick() },
 }

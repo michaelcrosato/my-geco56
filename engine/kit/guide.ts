@@ -45,6 +45,7 @@ export class Guide {
   way(p: Player = this.g.player): Vector3[] { return leadsOf(this.g).find((l) => l.guide === this && l.who.includes(p))?.way ?? [] }
   /** Takes it away. */
   remove() { this.alive = false }
+  /** @internal Does it lead there already, in the same way? */ leads(target: GuideTarget, o: GuideOptions): boolean { return alike(target, this.target) && [...new Set([...Object.keys(o), ...Object.keys(this.o)])].every((k) => o[k as keyof GuideOptions] === this.o[k as keyof GuideOptions]) }
   /** @internal Does a function say where to? */ get asks() { return typeof this.target === 'function' }
   /** @internal how near one is there */ reach(to: Entity | Vector3) { return this.r ?? (to instanceof Entity ? Math.max(1.4, bulk(to) + 0.9) : 2.5) }
   /** @internal everything it may lead to now */
@@ -71,7 +72,7 @@ const root = (e: Entity): Entity => { while (e.parent) e = e.parent; return e }
 const _v = new Vector3(), _w = new Vector3()
 
 /** Metres between two arrows, how near the player the first and how far away the last one lies, and half their width and length: on foot and at the wheel. */
-const FOOT = { gap: 2.3, from: 1.8, to: 24, w: 0.42, l: 0.42 }, ROAD = { gap: 6.5, from: 6, to: 78, w: 1.2, l: 1.7 }
+const FOOT = { gap: 2.3, from: 1.8, to: 24, w: 0.44, l: 0.5 }, ROAD = { gap: 7, from: 6, to: 80, w: 1.25, l: 2.3 }
 /** What one view shows: whoever looks through it, to where they are led, and the way there. */
 class Lead {
   guide?: Guide; to?: Entity | Vector3; way: Vector3[] = []; private look?: GuideLook; private sign?: { remove(): void }; private k = 0; private wait = 0; private ask = 0; private arrows: GroundMark[] = []; private set: GroundMark[] = []; private at = new Vector3(); private drives = false
@@ -87,7 +88,7 @@ class Lead {
     const own = to instanceof Entity && mine && root(to) === mine, off = !to || own || g.over || !!(g as any).filming || G.quest && this.hud.rests, spot = to && (to instanceof Entity ? seenAt(to) : to); if (spot) this.at.copy(spot)
     const r = to ? G.reach(to) : 1, from = mine?._ob.position, d = from && to ? Math.hypot(this.at.x - from.x, this.at.z - from.z) : Infinity, there = d < r && Math.abs(this.at.y - from!.y) < 3.5
     this.k = off ? damp(this.k, 0, 12, dt) : damp(this.k, there ? 0.3 : 1, 6, dt); look.k.value = this.k; if (!to || this.k < 0.01) { this.way = []; look.lay([]); return }
-    const thing = to instanceof Entity, high = thing ? tallness(to) + 0.35 : 0; look.foot.copy(this.at).y += high; look.r.value = thing ? 0.32 : clamp(r * 0.24, 0.5, 1.3); look.tall.value = thing ? 4.5 : 8; look.beam = G.o.beam ?? g.render.lookName !== 'horror'
+    const thing = to instanceof Entity, high = thing ? tallness(to) + 0.35 : 0; look.foot.copy(this.at).y += high; look.r.value = thing ? 0.4 : clamp(r * 0.24, 0.55, 1.3); look.tall.value = thing ? 5 : 8; look.beam = G.o.beam ?? g.render.lookName !== 'horror'
     const drives = mine instanceof Vehicle && !mine.flies && mine.kind !== 'boat', route = !off && !there && from && !(mine as any)?.flies && (G.o.route ?? (drives && g.roads.any(3)))
     if (!route) { this.way = []; this.arrows.length = 0 } else if ((this.ask -= dt) <= 0) { const t = performance.now(); this.find(mine!, to, d, drives); this.ask = Math.min(3, 0.4 + (performance.now() - t) / 8) }
     // Where the ring lies: on the ground below whatever it is, unless somebody carries that.
@@ -104,7 +105,7 @@ class Lead {
   }
   private change(G?: Guide) {
     this.guide = G; this.sign?.remove(); this.sign = undefined; this.to = undefined; this.wait = this.ask = 0; this.way = []; this.arrows.length = 0; if (!G) { this.look?.remove(); this.look = undefined; this.k = 0; return }
-    const { g } = this, { o } = G; this.look ??= new GuideLook(g.render.pipeline.late); this.k = 0; toColor(o.color ?? g.ui.current.accent, this.look.color); if (g.attract?.now) return // a clip shows the place, but no signs
+    const { g } = this, { o } = G; this.look ??= new GuideLook(g.render.pipeline.late); this.k = 0; const c = toColor(o.color ?? g.ui.current.accent, this.look.color); c.multiplyScalar(1 / Math.max(c.r, c.g, c.b, 0.05)) /* light of a dark colour shines all the same */; if (g.attract?.now) return // a clip shows the place, but no signs
     // Over somebody it stands above the head, at a place in the column until one is there.
     const self = this, sign = { icon: o.icon ?? 'flag', color: o.color, label: o.label, distance: true, get height() { return self.to instanceof Entity ? undefined : 2.2 }, get near() { return self.to instanceof Vector3 ? G.reach(self.to) : 0 } }; if (G.quest) SIGNS.add(sign)
     this.choose(G, this.who[0].entity && root(this.who[0].entity)); this.sign = this.hud.marker(() => self.hidden ? undefined : self.to, sign)
@@ -116,7 +117,7 @@ class Lead {
     const way = this.way = road ?? (drives || d > 160 ? [] : g.nav.path(a, to, { as: me, partial: true }) ?? []), K = drives ? ROAD : FOOT; if (way.length < 2) return
     const far = [0]; for (let i = 1; i < way.length; i++) far.push(far[i - 1] + way[i].distanceTo(way[i - 1])); const all = far[far.length - 1]; let i = 1
     const at = (s: number, out: Vector3) => { let k = i; while (k > 1 && far[k - 1] > s) k--; while (k < way.length - 1 && far[k] < s) k++; return out.lerpVectors(way[k - 1], way[k], clamp((s - far[k - 1]) / Math.max(1e-6, far[k] - far[k - 1]))) }
-    for (let s = all % K.gap + (all % K.gap < K.from * 0.5 ? K.gap : 0), n = 0; s < Math.min(all - (this.guide?.reach(to) ?? 1), K.to) && n < 16; s += K.gap, n++) {
+    for (let s = all % K.gap + (all % K.gap < K.from * 0.5 ? K.gap : 0), n = 0; s < Math.min(all - (this.guide?.reach(to) ?? 1) - K.l, K.to) && n < 16; s += K.gap, n++) {
       while (i < way.length - 1 && far[i] < s) i++; const p = at(s, new Vector3()), q = at(Math.min(all, s + K.gap * 0.4), _v), o = at(Math.max(0, s - K.gap * 0.4), _w), dx = q.x - o.x, dz = q.z - o.z, l = Math.hypot(dx, dz); if (l < 0.05) continue
       const h = g.physics.ground(p.x, p.z, p.y + 1.6), y = h && Math.abs(h.y - p.y) < 1.6 ? h.y : p.y, rise = h && h.normal.y > 0.5 ? -(h.normal.x * dx + h.normal.z * dz) / l / h.normal.y : (q.y - o.y) / l
       this.arrows.push({ x: p.x, y, z: p.z, deep: drives ? 0.6 : 0.4, dx: dx / l, dz: dz / l, w: K.w, l: K.l, kind: 0, k: 0, run: (all - s) / K.gap, rise })
@@ -126,11 +127,14 @@ class Lead {
   end() { this.change(undefined) }
 }
 
-interface Slots { all?: Guide; own: Map<Player, Guide>; leads: Lead[] }
-const states = new WeakMap<Game, Slots>(), slots = (g: Game): Slots => { let s = states.get(g); if (!s) states.set(g, s = { own: new Map(), leads: [] }); return s }
+/** on: the oldest first. The newest of those for a player leads them; when it goes the one before it does again. */
+interface Slots { on: Guide[]; leads: Lead[] }
+const states = new WeakMap<Game, Slots>(), slots = (g: Game): Slots => { let s = states.get(g); if (!s) states.set(g, s = { on: [], leads: [] }); return s }
 const leadsOf = (g: Game) => slots(g).leads
 /** @internal Those that the game has set itself. */
-export const guides = (g: Game): Guide[] => { const S = slots(g); return [S.all, ...S.own.values()].filter((x): x is Guide => !!x?.alive && !x.quest) }
+export const guides = (g: Game): Guide[] => slots(g).on.filter((x) => x.alive && !x.quest)
+/** The same thing, or the same place written anew. */
+const alike = (a: unknown, b: unknown): boolean => a === b || (Array.isArray(a) ? Array.isArray(b) && a.length === b.length && a.every((x, i) => alike(x, b[i])) : a instanceof Vector3 && b instanceof Vector3 && a.equals(b))
 
 export interface GuideCall {
   (target: null): undefined
@@ -143,7 +147,7 @@ declare module '../game' {
   interface Game {
     /**
      * Shows players where to go: a column of light over the place, a sign that waits at the edge of the screen, a mark on the map, with { route: true } arrows on the ground. g.guide(van), g.guide([40, 12]), g.guide('crate') for the nearest one, g.guide(() => next).
-     * There is one at a time: a new one takes the place of the old, g.guide(null) takes it away. It follows what moves and goes with whoever dies. g.hud.goal('…', { at: van }) does it by itself.
+     * There is one at a time: a new one takes the place of the old, g.guide(null) takes it away. It follows what moves and goes with whoever dies. g.hud.goal('…', { at: van }) does it by itself, and leads there again when yours is gone.
      */
     guide: GuideCall
   }
@@ -153,18 +157,18 @@ export const guidePlugin: Plugin = {
   install(g) {
     const lead = (target: GuideTarget | null, o: GuideOptions = {}, quest = false): Guide | undefined => {
       const S = slots(g); check(o, 'GuideOptions', 'g.guide'); if (o.r !== undefined && !(o.r > 0)) fail(`g.guide(): r is ${o.r}.`, 'Give metres above 0: so near one is there.')
-      if (target === null) { S.all?.remove(); S.all = undefined; for (const x of S.own.values()) x.remove(); S.own.clear(); return }
-      const G = new Guide(g, known(target), o, quest); if (g.demo) { G.alive = false; return G } // nobody goes anywhere behind the title
-      if (o.player) { S.own.get(o.player)?.remove(); S.own.set(o.player, G) } else { lead(null); S.all = G } return G
+      const old = S.on.filter((x) => x.alive && x.quest === quest && (!o.player || x.o.player === o.player)), last = old.at(-1); if (target === null) { for (const x of old) x.remove(); return }
+      if (last && last.o.player === o.player && last.leads(target, o)) return last // a loop may say it on every step
+      const G = new Guide(g, known(target), o, quest); if (g.demo) { G.alive = false; return G } /* nobody goes anywhere behind the title */ for (const x of old) x.remove(); S.on.push(G); return G
     }
-    const of = (p: Player) => { const S = slots(g), own = S.own.get(p); return own?.alive ? own : S.all?.alive ? S.all : undefined }
+    const of = (p: Player) => slots(g).on.filter((x) => x.alive && (!x.o.player || x.o.player === p)).at(-1)
     g.guide = Object.defineProperty(Object.assign(((t: GuideTarget | null, o?: GuideOptions) => lead(t, o)) as GuideCall, { of, goal: (t: GuideTarget, o: GuideOptions) => lead(t, Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)), true)! }), 'now', { get: () => of(g.player), enumerable: true })
   },
   sceneStart(g) {
     states.delete(g); g.on('split', () => { const S = slots(g); for (const l of S.leads) l.end(); S.leads = [] })
     g.on('view', (rig: unknown) => { const i = g.render.rigs.indexOf(rig as never); for (const l of slots(g).leads) l.show(l.view === i) })
   },
-  tick(g, dt) { const S = slots(g); S.all?.tick(dt); for (const x of S.own.values()) x.tick(dt) },
-  frame(g, dt) { const S = slots(g); if (!S.all && !S.own.size && !S.leads.length) return; const n = g.render.rigs.length; while (S.leads.length < n) S.leads.push(new Lead(g, S.leads.length)); for (const l of S.leads) l.frame(g.paused ? 0 : dt) },
+  tick(g, dt) { const S = slots(g); if (!S.on.length) return; for (const x of S.on) x.tick(dt); if (S.on.some((x) => !x.alive)) S.on = S.on.filter((x) => x.alive) },
+  frame(g, dt) { const S = slots(g); if (!S.on.length && !S.leads.length) return; const n = g.render.rigs.length; while (S.leads.length < n) S.leads.push(new Lead(g, S.leads.length)); for (const l of S.leads) l.frame(g.paused ? 0 : dt) },
   sceneEnd(g) { for (const l of slots(g).leads) l.end(); states.delete(g) },
 }
