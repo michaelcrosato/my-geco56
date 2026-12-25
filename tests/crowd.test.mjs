@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 import { play } from './harness.mjs'
 
-const GAME = `g.plane({ size: 60, mat: 'olive' }); if (g.sceneParams.hunt) { const hero = g.character('ranger_f', { control: true, hp: 500 }); g.state.orc = g.character('orc', { pos: [0, 9], hp: 100, tag: 'enemy', brain: { kind: 'melee', damage: 1 } }); g.ai.truce = 0; void hero; return }
+const GAME = `g.ui.studio.portrait = () => true /* nobody looks at faces here */; g.plane({ size: 60, mat: 'olive' }); if (g.sceneParams.hunt) { const hero = g.character('ranger_f', { control: true, hp: 500 }); g.state.orc = g.character('orc', { pos: [0, 9], hp: 100, tag: 'enemy', brain: { kind: 'melee', damage: 1 } }); g.ai.truce = 0; void hero; return }
   g.players.forEach((p, i) => { const e = g.box({ pos: [i * 3, 1, 0], size: [0.6, 2, 0.6], hp: 100, body: 'none' }); p.entity = e; p.camera.follow(e, 'third') }); g.state.boss = g.box({ pos: [1, 1.5, 7], size: [1, 3, 1], hp: 300, name: 'Gorm the Tall', body: 'none' })`
 const ONE = { width: 1280, height: 720 }, PHONE = { width: 844, height: 390 }, UPRIGHT = { width: 390, height: 844 }
 const open = {}
@@ -25,7 +25,7 @@ for (const [name, touch, views] of [
   ['a phone held both ways, and two people at one', true, [['on its side', 1, PHONE], ['a small one', 1, { width: 667, height: 375 }], ['upright', 1, UPRIGHT], ['two', 2, PHONE]]],
 ]) test(`everything at once on ${name}: goal, clock, boss, lesson, news, speech, popups and a button, in three themes`, async () => {
   const bad = []; let s; for (const [view, players, size] of views) for (const theme of ['clean', 'cinematic', 'comic']) for (const busy of [false, true]) {
-    s = await on(size, { players, touch }); const at = `${view}, ${theme}${busy ? ', busy' : ''}`, look = async (what) => { for (const x of await lies(s)) bad.push(`${at}${what}: ${x}`) }
+    s = await on(size, { players, touch }); const at = `${view}, ${theme}${busy ? ', busy' : ''}`, look = async (what) => { for (const x of await lies(s)) if (!(view === 'two' && touch && /no room for "minimap"(, "coins")? on/.test(x))) bad.push(`${at}${what}: ${x}`) } // two on one phone: the map is the first to stay away, then what they own
     await s.eval((g, [t, b]) => { g.ui.theme(t); g.hud.busy = b; g.hud.minimap(); g.hud.count('coins', { value: () => 1280, icon: 'coin' }); for (const p of g.players) p.hud.bar('health', { value: () => 62, max: 100, icon: 'heart', number: true }) }, [theme, busy]); await s.run(0.3); assert.equal(await s.eval(() => window.__gecoCrowd()), true); await look('')
     await s.eval((g) => { g.hud.banner('Harrow Hill', 'Mind the steep path at night', 6) }); await s.run(0.4); await look(', with lettering'); await s.eval((g) => { g.hud.warning('The gate is falling', { seconds: 9 }) }); await s.run(0.3); await look(', with a warning')
   }
@@ -89,4 +89,11 @@ test('a goal takes the width there is on an upright phone, and numbers on thin b
 test('a lesson that was done while another message stood there does not come back', async () => {
   const s = await on(ONE), text = () => s.eval(() => document.querySelector('.ui-hint:not(.ui-out)')?.textContent ?? ''); await s.eval((g) => { g.hud.hint('[roll] to dodge'); g.hud.hint('Wait for the bell', { done: () => g.state.bell }) }); await s.run(0.3); assert.match(await text(), /bell/)
   await s.eval((g) => { g.input.set({ press: ['roll'] }) }); await s.run(0.3); await s.eval((g) => { g.state.bell = true }); await s.run(2); assert.equal(await text(), ''); await fine(s)
+})
+
+test('the critic names what the keeper cannot help with: HTML that says nothing of itself, letters that are cut, words above each other', async () => {
+  const s = await on(ONE), out = () => s.eval(() => window.__gecoAudit().out), put = (id, css, text) => s.eval((g, [id, css, text]) => { const e = document.createElement('div'); e.id = id; e.className = 'own'; e.textContent = text; e.style.cssText = `position:absolute;font-size:20px;color:#fff;background:#123;${css}`; g.root.append(e) }, [id, css, text])
+  await s.eval((g) => { g.hud.goal('Make the boat ready') }); await s.run(0.3); assert.deepEqual(await out(), []); await put('steam', 'left:20px;top:10px;width:200px;height:60px', 'Steam 80 %'); await s.run(0.3)
+  const bare = (await out()).filter((x) => /lies on/.test(x)); assert.equal(bare.length, 1, bare.join()); assert.match(bare[0], /your HTML #steam "Steam 80 %".*\|Write data-solid on your element/i); await s.eval(() => { document.getElementById('steam').dataset.solid = '' }); await s.run(0.5); assert.deepEqual(await out(), [], 'now the display makes way')
+  await put('half', 'left:600px;top:300px;height:12px;overflow:hidden', 'Half of me'); await put('slim', 'left:700px;top:400px;width:60px', 'Bring oars, rope and lamp down'); await s.run(0.2); const l = (await out()).join('\n'); assert.match(l, /The text "Half of me" is cut/); assert.match(l, /"Bring oars, rope and lamp down" stands in a column of single words/); await fine(s)
 })

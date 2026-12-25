@@ -49,6 +49,7 @@ function own(ts, n) {
     if (/^(yaw|pitch|mode|forward|three|pos|target|right)$/.test(k) && /(\bcamera|\brig|\bcam|rigs\[[^\]]*\])\??$/.test(of) && !(ts.isBinaryExpression(up) && up.left === n && up.operatorToken.kind === ts.SyntaxKind.EqualsToken)) return 'camera.' + k
     if (k === 'quality' && /render$/.test(of)) return /^\.name === 'low' && !g\.net\?\.enabled/.test(n.getSourceFile().text.slice(n.getEnd(), n.getEnd() + 50)) ? undefined /* online all are alike */ : 'quality'
     if (/^(width|height)$/.test(k) && /render$/.test(of)) return 'render.' + k
+    if (/^(free|busy)$/.test(k) && /\bhud$/.test(of) && !(ts.isBinaryExpression(up) && up.left === n)) return 'hud.' + k
     if (k === 'now' && /^(performance|Date)$/.test(of)) return of + '.now'
     if (/^(innerWidth|innerHeight|devicePixelRatio)$/.test(k)) return k
     if (/^(getBoundingClientRect|offsetWidth|offsetHeight|clientWidth|clientHeight)$/.test(k)) return k
