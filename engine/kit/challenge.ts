@@ -196,7 +196,7 @@ export class Challenges {
   private put(o: ChallengeInfo) {
     const { g } = this, to = o.at === undefined ? undefined : toVec(o.at, new Vector3(), (x, z) => g.groundAt(x, z), 'at'); g.players.filter((p) => p.entity && !p.bot).forEach((p, i) => {
       const e = p.entity as Entity & { yaw: number }, yaw = o.yaw ?? e.yaw, car = e instanceof Vehicle, side = i ? (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (car ? 2.8 : 1) : 0, at = (to ?? e.pos).clone(); if (to) { at.x += Math.cos(yaw) * side; at.z -= Math.sin(yaw) * side }
-      if (car) (e as Vehicle).reset(at, yaw); else { e.vel.set(0, 0, 0); e.pos.copy(at); e.yaw = yaw; e._snap() } const rig = p.camera; if (rig.mode === 'third' || rig.mode === 'first') rig.yaw = yaw; rig.cut()
+      if (car) (e as Vehicle).reset(at, yaw); else { e.vel.set(0, 0, 0); e.pos.copy(at); e.yaw = yaw; e._snap(); if (to && !i) g.checkpoint(at, yaw) /* whoever falls comes back here, not to where the game begins */ } const rig = p.camera; if (rig.mode === 'third' || rig.mode === 'first') rig.yaw = yaw; rig.cut()
     })
   }
 
