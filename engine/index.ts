@@ -32,6 +32,8 @@ export * from './char/hero'
 export * from './ai/ai'
 export * from './kit/combat'
 export { Puddle, type PuddleKind, type PuddleOptions } from './kit/grip'
+export { Peril, type PerilKind, type PerilOptions } from './kit/perils'
+export { Floor, FloorPiece, type FloorCellOptions, type FloorCrumbleOptions, type FloorOptions, type FloorPick, type FloorShape, type FloorStyle, type Mould } from './kit/floor'
 export * from './kit/shooter'
 export * from './kit/vehicle'
 export * from './kit/flight'
@@ -77,6 +79,8 @@ import { aiPlugin } from './ai/ai'
 import { combatPlugin } from './kit/combat'
 import { fallsPlugin } from './kit/falls'
 import { gripPlugin } from './kit/grip'
+import { floorPlugin } from './kit/floor'
+import { perilPlugin } from './kit/perils'
 import { shooterPlugin } from './kit/shooter'
 import { dreadPlugin } from './kit/dread'
 import { papersPlugin } from './kit/papers'
@@ -100,4 +104,4 @@ import { netPlugin } from './net/net'
 
 callsStay(Entity, Prop, Character, Creature, Hero, Vehicle, CameraRig)
 // Install order. Each plugin's own order decides when its step and frame hooks run.
-builtinPlugins(townPlugin, pulsePlugin, physicsPlugin, renderPlugin, batchPlugin, materialsPlugin, propsPlugin, sculptPlugin, inputPlugin, skyPlugin, worldPlugin, levelPlugin, characterPlugin, creaturePlugin, heroPlugin, aiPlugin, combatPlugin, fallsPlugin, gripPlugin, shooterPlugin, dreadPlugin, hidePlugin, devicesPlugin, papersPlugin, vehiclePlugin, flightPlugin, racingPlugin, defensePlugin, gridPlugin, storyPlugin, matchPlugin, battlePlugin, rhythmPlugin, fxPlugin, audioPlugin, uiPlugin, netPlugin, replayPlugin)
+builtinPlugins(townPlugin, pulsePlugin, physicsPlugin, renderPlugin, batchPlugin, materialsPlugin, propsPlugin, sculptPlugin, inputPlugin, skyPlugin, worldPlugin, levelPlugin, characterPlugin, creaturePlugin, heroPlugin, aiPlugin, combatPlugin, fallsPlugin, gripPlugin, floorPlugin, perilPlugin, shooterPlugin, dreadPlugin, hidePlugin, devicesPlugin, papersPlugin, vehiclePlugin, flightPlugin, racingPlugin, defensePlugin, gridPlugin, storyPlugin, matchPlugin, battlePlugin, rhythmPlugin, fxPlugin, audioPlugin, uiPlugin, netPlugin, replayPlugin)

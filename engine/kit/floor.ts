@@ -1,0 +1,203 @@
+// Floors for games in which the ground goes: hexagons, squares or slices that warn, shake, fall and come back; that lean to the heavy side, turn, and hold feet well or badly.
+// The rules stand on one exact flat shape without seams, whatever the pieces look like (floor/plan.ts cuts them, floor/look.ts draws them).
+import { Object3D, Quaternion, Vector3 } from 'three'
+import type { Game, Plugin } from '../game'
+import { Entity } from '../core/entity'
+import { check, fail, pickNamed } from '../core/errors'
+import { clamp, toVec, type Place, type Tint } from '../core/math'
+import { Body } from '../physics/physics'
+import type { Maker } from '../render/sculpt'
+import { footingOf, forgetFooting, type Ground } from '../ai/footing'
+import { cut, Slab, type FloorShape } from './floor/plan'
+import { FloorLook, STYLES, type FloorStyle, type Mould } from './floor/look'
+export type { FloorShape } from './floor/plan'
+export type { FloorStyle, Mould } from './floor/look'
+
+export interface FloorCrumbleOptions {
+  /** Seconds a piece holds once somebody has set foot on it. Default 0.8, or never if every or wear is given. */
+  after?: number
+  /** Seconds in which feet wear a piece down, counted for somebody of ordinary weight: it cracks more and more, then falls. Heavy ones are quicker. */
+  wear?: number
+  /** Pieces also go by themselves, one every so many seconds, sooner and sooner. */
+  every?: number
+  /** Where those begin. Default 'edge'. */
+  from?: 'edge' | 'middle' | 'anywhere'
+  /** Seconds they turn red and shake first. Default 1.6. */
+  warn?: number
+  /** Seconds until a piece comes back. Default 0: it does not, before the next round of a match. */
+  back?: number
+  /** How many stay in the end when they go by themselves. Default a tenth, at least 3. */
+  keep?: number
+}
+export interface FloorCellOptions {
+  /** 1 is firm ground, 0.15 ice, 0.05 oil; above 1 it holds feet back: 1.5 mud, 2 glue. */
+  grip?: number
+  /** Another surface than the floor's. Default 'ice' where grip is low and 'glue' where it is high. */
+  style?: FloorStyle
+  color?: Tint
+  /** Never goes. */
+  stays?: boolean
+}
+export interface FloorOptions {
+  /** 'hexagons', 'squares', 'slices' (a hub and rings, cut like a cake) or 'disc', which is one piece. Default 'hexagons'. */
+  shape?: FloorShape
+  /** Middle of its top. Default [0, 0, 0]. */
+  at?: Place
+  /** Metres from the middle to the edge. Default 9. */
+  r?: number
+  /** A rectangle instead: width and depth in metres. */
+  size?: [number, number]
+  /** Metres from the middle to where it begins, for rings. */
+  hole?: number
+  /** Metres across one piece. Default 1.6. */
+  pieces?: number
+  /** Drawn with letters, one for each square piece: [' ## ', '#ii#', ' ## ']. # is a piece, a space nothing, others stand in cells. */
+  map?: string | string[]
+  /** What the letters of the map are: { i: { grip: 0.1 } }. */
+  cells?: Record<string, FloorCellOptions>
+  /** Storeys below each other: whoever falls through one lands on the next. Default 1. */
+  layers?: number
+  /** Metres from one storey to the next. Default 5. */
+  gap?: number
+  /** Metres by which each lower storey reaches further out, to catch whoever goes over the edge. Default one piece. */
+  wider?: number
+  /** Metres thick. Default 0.7. */
+  h?: number
+  /** Pieces go: under feet (true), worn down, or by themselves. */
+  crumble?: boolean | FloorCrumbleOptions
+  /** Leans towards the weight on it, this many radians at most, and carries people downhill. 0.2 is a lot. */
+  lean?: number
+  /** Turns, in radians per second, and takes everybody along. */
+  spin?: number
+  /** How firmly feet hold on it: 1 is firm ground, 0.15 ice, 2 glue. Default 1, and 0.2 for 'ice'. */
+  grip?: number
+  /** 'toy', 'wood', 'stone', 'metal', 'scifi', 'grass', 'ice' or 'glue'. Default 'toy'. */
+  style?: FloorStyle
+  /** Its colours, taken in turns. */
+  colors?: Tint[]
+  /** Pieces of your own look: draw one with the flat top at y = 0 and p.outline() round it: (m, p) => { m.paint('gold'); m.plate(p.outline(0.05), 0.4).turn(-1.57).at(0, -0.2) }. */
+  model?: (m: Maker, p: Mould) => void
+  tag?: string | string[]
+}
+/** One piece of a floor. */
+export class FloorPiece {
+  /** 'firm', 'shaking' (about to fall), 'gone' or 'coming' (back). */ state: 'firm' | 'shaking' | 'gone' | 'coming' = 'firm'
+  /** Seconds until it falls, or until it is back. */ left = Infinity
+  /** How worn it is, 0 to 1. */ wear = 0
+  /** Your own values. */ readonly data: Record<string, any> = {}
+  /** @internal */ back = 0; /** @internal its storey does not reach so far */ none = false
+  constructor(readonly floor: Floor, /** Its number in floor.pieces. */ readonly i: number, /** Its middle, in metres from the middle of the floor. */ readonly x: number, readonly z: number, /** Its storey, 0 at the top. */ readonly layer: number, /** 0 in the middle, one more for each ring. */ readonly ring: number, /** Its letter in the map. */ readonly letter: string | undefined, readonly o: FloorCellOptions) {}
+  /** The middle of its top in the world, now. */ get pos(): Vector3 { return this.floor._out(this.x, -this.layer * this.floor.gap, this.z) }
+  /** Can one stand on it? */ get solid() { return this.state === 'firm' || this.state === 'shaking' }
+  /** @internal The number of its place, the same in every storey. */ get place() { return this.i % (this.floor.pieces.length / this.floor.layers) }
+}
+export type FloorPick = FloorPiece | FloorPiece[] | Place | ((p: FloorPiece) => boolean)
+const UP = new Vector3(0, 1, 0), _v = new Vector3(), _n = new Vector3(), _q = new Quaternion(), _t = new Quaternion(), BACK = 0.5, HOLD = 0.8
+
+/** A floor of pieces. */
+export class Floor extends Entity implements Ground {
+  /** All pieces, storey after storey, each from the middle outwards. */ readonly pieces: FloorPiece[] = []
+  /** Metres from the middle to the edge. */ readonly r: number; readonly layers: number; /** Metres between storeys. */ readonly gap: number; /** Metres thick. */ readonly h: number
+  /** How far it leans at most, in radians. */ lean: number; /** Radians per second it turns. Change it whenever you like: it gets there softly. */ spin: number
+  /** false: nothing goes by itself or under feet. */ crumbling = true
+  readonly crumble: FloorCrumbleOptions; private slab: Slab; private look?: FloorLook; private n: number; private changed = false; private turning: number; private angle = 0; private tilt = { x: 0, z: 0, u: 0, w: 0 }; private next = 0; private pause = 0; private grid = new Map<number, number[]>(); private cell: number; private outline: [number, number][][]; private load: any[] = []; private drag = { x: 0, z: 0 }
+  constructor(g: Game, readonly o: FloorOptions) {
+    const shape = o.shape ?? (o.map ? 'squares' : 'hexagons'), wide = o.pieces ?? 1.6, r = o.r ?? 9, layers = Math.round(o.layers ?? 1), style = o.style ?? 'toy', base = pickNamed(STYLES, style, 'style', 'g.floor'); pickNamed({ hexagons: 1, squares: 1, slices: 1, disc: 1 }, shape, 'shape', 'g.floor')
+    if (!(wide > 0.3)) fail(`g.floor: pieces is ${o.pieces}.`, 'It is how wide one piece is, in metres: 1.6. For fewer pieces make them larger.'); if (!(r > wide * 0.5) || o.size && !(Math.min(...o.size) > 0.3)) fail(`g.floor: ${o.size ? `size is [${o.size}]` : `r is ${o.r}`}.`, 'Give metres: r: 9, or size: [16, 10].'); if ((o.hole ?? 0) >= r) fail(`g.floor: hole (${o.hole}) is not smaller than r (${r}).`, 'hole is where the floor begins, r where it ends: { r: 9, hole: 4 }.'); if (o.map && o.shape && shape !== 'squares') fail(`g.floor: a map is made of squares, not ${o.shape}.`, 'Leave shape out.'); if (!(layers >= 1 && layers <= 6)) fail(`g.floor: layers is ${o.layers}.`, 'Give 1 to 6 storeys.')
+    super(g, { pos: o.at !== undefined ? toVec(o.at, new Vector3(), () => 0, 'g.floor at') : [0, 0, 0], tag: ['floor', ...(typeof o.tag === 'string' ? [o.tag] : o.tag ?? [])], name: 'floor' }, new Object3D())
+    const more = layers > 1 && !o.map ? o.wider ?? wide : 0, plan = cut({ shape, r: r + more * (layers - 1), size: o.size && [o.size[0] + more * 2 * (layers - 1), o.size[1] + more * 2 * (layers - 1)], hole: o.hole ?? 0, wide, map: o.map }); plan.cuts.sort((a, b) => a.ring - b.ring || a.x * a.x + a.z * a.z - b.x * b.x - b.z * b.z || a.z - b.z || a.x - b.x)
+    this.r = o.map || o.size && !more ? plan.r : o.size ? Math.hypot(...o.size) / 2 : r; this.layers = layers; this.gap = o.gap ?? 5; this.h = o.h ?? 0.7; this.lean = o.lean ?? 0; this.spin = this.turning = o.spin ?? 0; this.n = plan.cuts.length; this.outline = plan.cuts.map((c) => c.poly); this.cell = wide * 0.75
+    const c = this.crumble = o.crumble === true ? { after: HOLD } : o.crumble ? { ...check(o.crumble, 'FloorCrumbleOptions', 'g.floor → crumble') } : {}; if (o.crumble && c.after === undefined && c.every === undefined && c.wear === undefined) c.after = HOLD; this.pause = c.every ?? 0; this.next = this.pause * 1.6; this.crumbling = !!o.crumble
+    for (let l = 0; l < layers; l++) for (const [k, q] of plan.cuts.entries()) {
+      const own = q.letter && q.letter !== '#' && q.letter !== '.' ? o.cells?.[q.letter] ?? fail(`g.floor: the map has "${q.letter}", which means nothing yet.`, `Say what it is: cells: { ${/^[A-Za-z_$]/.test(q.letter) ? q.letter : `'${q.letter}'`}: { grip: 0.1 } }. Built in: # or . is a piece, a space nothing.`) : {}
+      if (own !== q && !l) check(own, 'FloorCellOptions', `g.floor → cells.${q.letter}`); const p = new FloorPiece(this, l * this.n + k, q.x, q.z, l, q.ring, q.letter, own), far = more * l, slack = wide * 0.4; if (more && (o.size ? Math.abs(q.x) > o.size[0] / 2 + far - slack || Math.abs(q.z) > o.size[1] / 2 + far - slack : Math.hypot(q.x, q.z) > r + far - slack * 0.9)) { p.none = true; p.state = 'gone' } this.pieces.push(p); if (own.style) pickNamed(STYLES, own.style, 'style', `g.floor → cells.${q.letter}`)
+    }
+    plan.cuts.forEach((q, k) => { const X = q.poly.map((p) => p[0]), Z = q.poly.map((p) => p[1]), s = this.cell; for (let i = Math.floor(Math.min(...X) / s); i <= Math.floor(Math.max(...X) / s); i++) for (let j = Math.floor(Math.min(...Z) / s); j <= Math.floor(Math.max(...Z) / s); j++) { const id = i * 4096 + j, list = this.grid.get(id); list ? list.push(k) : this.grid.set(id, [k]) } })
+    const grip = o.grip ?? base.grip ?? 1, rough = this.pieces.some((p) => p.o.grip !== undefined); this.slab = new Slab(plan.cuts, this.h, layers, this.gap); this.body = new Body(g.physics, this, { body: 'kinematic', friction: 0.7 * Math.min(1, grip) }, this.solid())
+    this.data.surface = base.sound; if (rough) this.data.grip = (x: number, z: number) => this.under(this._in(_v.set(x, this.pos.y, z)), 1e9)?.o.grip ?? grip; else if (grip !== 1) this.data.grip = grip; if (this.lean) this.data.belt = this.drag
+    this.look = new FloorLook(this, plan, style, o); this.update = (dt) => this.run(dt)
+  }
+  private solid() { const R = this.g.physics.R, f = this.slab.faces((k, l) => this.pieces[l * this.n + k].solid); return f.length ? [R.ColliderDesc.trimesh(this.slab.points, f, R.TriMeshFlags.FIX_INTERNAL_EDGES)] : [] }
+
+  // ---- places ----
+  /** @internal from the world into the floor's own metres */ _in(v: Vector3) { return v.sub(this.pos).applyQuaternion(_q.copy(this.quat).invert()) }
+  /** @internal and back */ _out(x: number, y: number, z: number) { return new Vector3(x, y, z).applyQuaternion(this.quat).add(this.pos) }
+  /** The piece at a place of its own, of the highest storey that is not above it. */
+  private under(v: Vector3, reach = 0.7): FloorPiece | undefined {
+    const l = this.grid.get(Math.floor(v.x / this.cell) * 4096 + Math.floor(v.z / this.cell)); if (!l) return; const layer = Math.max(0, Math.ceil((-v.y - reach) / this.gap - 1e-6)); if (layer >= this.layers) return
+    for (const k of l) { const p = this.outline[k]; let odd = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if (p[i][1] > v.z !== p[j][1] > v.z && v.x < (p[j][0] - p[i][0]) * (v.z - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) odd = !odd; if (odd) return this.pieces[layer * this.n + k] }
+  }
+  /** The piece at a place, whether it is still there or not; of several storeys the first one below. */
+  at(place: Place): FloorPiece | undefined { const flat = Array.isArray(place) && place.length === 2; toVec(place, _v, () => this.pos.y, 'floor.at'); return this.under(this._in(_v), flat ? this.gap * 0.5 : 0.7) }
+  /** Is there floor at a place, and will it still be there in so many seconds? */
+  holds(place: Place, soon = 0) { const p = this.at(place); return !!p && this.stays(p, soon) }
+  private stays(p: FloorPiece, soon: number) { return p.state === 'firm' || p.state === 'shaking' && p.left > soon }
+  /** @internal */ firm(x: number, y: number, z: number, soon: number) { const p = this.under(this._in(_v.set(x, y, z))); return !!p && this.stays(p, soon) }
+  /** Height of its lowest storey. */ get lowest() { return this.pos.y - (this.layers - 1) * this.gap }
+  /** How many pieces are there. */ get count() { let n = 0; for (const p of this.pieces) if (p.solid) n++; return n }
+  /** The middle of the nearest piece that stays, rather one with others round it. */
+  refuge(place: Place, soon = 1.6): Vector3 {
+    toVec(place, _v, () => this.pos.y, 'floor.refuge'); this._in(_v); const { x, y, z } = _v, layer = Math.max(0, Math.min(this.layers - 1, Math.ceil((-y - 0.7) / this.gap))); let best = this.pieces[layer * this.n], cost = Infinity
+    for (let k = 0; k < this.n; k++) { const p = this.pieces[layer * this.n + k]; if (!this.stays(p, soon)) continue; let round = 0; for (const q of this.slab.next[k]) if (this.stays(this.pieces[layer * this.n + q], soon)) round++; const c = Math.hypot(p.x - x, p.z - z) + Math.max(0, 4 - round) * 0.9 + Math.hypot(p.x, p.z) * 0.08; if (c < cost) { cost = c; best = p } } return best.pos
+  }
+  /** A place on a piece that stays for a while, a step or two away from any edge: for what falls from the sky. */
+  random(): Vector3 { const l = this.pieces.filter((p) => !p.layer && this.stays(p, 3)), inner = l.filter((p) => { const next = this.slab.next[p.place]; return next.length > 2 && next.every((q) => this.stays(this.pieces[q], 3)) }), p = (inner.length ? inner : l.length ? l : this.pieces)[this.g.int(0, (inner.length || l.length || this.pieces.length) - 1)]; return p.pos }
+
+  // ---- what becomes of the pieces ----
+  private picked(what: FloorPick, who: string): FloorPiece[] { if (typeof what === 'function') return this.pieces.filter(what); if (what instanceof FloorPiece) return [what]; if (Array.isArray(what) && (what.length === 0 || what[0] instanceof FloorPiece)) return what as FloorPiece[]; const p = this.at(what as Place); if (!p && what === undefined) fail(`floor.${who}() was not told which pieces.`, `Give a piece, a list, a place or a question: floor.${who}((p) => p.ring > 3).`); return p ? [p] : [] }
+  /** Lets pieces go: they warn for a moment, then fall. floor.drop((p) => p.ring > 3, { warn: 2 }), floor.drop(hero), floor.drop(floor.pieces[7]). back: seconds until they come back. */
+  drop(what: FloorPick, o: { warn?: number; back?: number } = {}) { for (const p of this.picked(what, 'drop')) this.warn(p, o.warn ?? this.crumble.warn ?? 1.6, o.back) }
+  /** Something heavy comes down at a place: pieces within r crack, and those right under it go at once. power 1 breaks what it hits. */
+  stamp(place: Place, r = 1.4, power = 1) {
+    toVec(place, _v, () => this.pos.y, 'floor.stamp'); this._in(_v); const { x, y, z } = _v, layer = Math.max(0, Math.ceil((-y - 0.9) / this.gap)); for (const p of this.pieces) if (p.layer === layer && p.state === 'firm' && !p.o.stays) { const d = Math.hypot(p.x - x, p.z - z), k = power * (1.15 - 0.65 * d / Math.max(0.1, r)); if (d > r + this.cell * 0.35 || k <= 0) continue; this.wearDown(p, k, 0.35) }
+  }
+  /** Brings pieces back, all of them if none are named. */
+  restore(what?: FloorPick) { for (const p of what === undefined ? this.pieces : this.picked(what, 'restore')) { if (p.none) continue; p.wear = 0; if (p.state === 'gone') { p.state = 'coming'; p.left = BACK } else if (p.state === 'shaking') { p.state = 'firm'; p.left = Infinity } } }
+  /** Whole again at once, as at the start of a round. A match does that by itself. */
+  mend() { for (const p of this.pieces) { if (p.none) continue; if (!p.solid) { this.changed = true; this.look?.came(p) } p.state = 'firm'; p.left = Infinity; p.wear = 0 } this.pause = this.crumble.every ?? 0; this.next = this.pause * 1.6; const t = this.tilt; t.x = t.z = t.u = t.w = 0; this.drag.x = this.drag.z = 0; if (this.lean) this.stand(); this.shape() }
+  private warn(p: FloorPiece, seconds: number, back?: number) { if (p.state !== 'firm' || p.o.stays) return; p.state = 'shaking'; p.left = Math.max(0, seconds); p.back = back ?? this.crumble.back ?? 0; this.look?.warned(p); this.emit('crumble', p) }
+  private wearDown(p: FloorPiece, by: number, warn: number) { const was = Math.floor(p.wear * 3); p.wear = Math.min(1, p.wear + by); if (p.wear >= 1) this.warn(p, warn); else if (Math.floor(p.wear * 3) > was) this.look?.cracked(p) }
+  /** The next one that goes by itself. */
+  private choose(): FloorPiece | undefined {
+    const c = this.crumble, l = this.pieces.filter((p) => p.state === 'firm' && !p.o.stays), all = this.pieces.reduce((n, p) => n + (p.none ? 0 : 1), 0); if (l.length <= (c.keep ?? Math.max(3, Math.round(all * 0.1)))) return
+    if (c.from === 'anywhere') return this.g.pick(l); const far = (p: FloorPiece) => Math.hypot(p.x, p.z) - p.layer * 1e3; l.sort((a, b) => c.from === 'middle' ? far(a) - far(b) || a.i - b.i : far(b) - far(a) || a.i - b.i); return l[this.g.int(0, Math.min(l.length, Math.max(4, Math.round(this.n / 9))) - 1)]
+  }
+  private shape() { if (!this.changed) return; this.changed = false; this.body!._reshape(this.solid()) }
+  /** How it stands: turned, and leaning. */
+  private stand() { const t = this.tilt; this.quat.setFromAxisAngle(UP, this.angle); if (t.x || t.z) this.quat.premultiply(_t.setFromUnitVectors(UP, _n.set(t.x, 1, t.z).normalize())); this._yaw = null }
+  private run(dt: number) {
+    const F = footingOf(this.g), live = F.live(), c = this.crumble, on = this.load; on.length = 0; for (const e of this.g.entities as any[]) if (e.alive && e.mover?.ground === this && e.mover.grounded) on.push(e)
+    if (this.turning !== this.spin) this.turning += clamp(this.spin - this.turning, -1.2 * dt, 1.2 * dt); if (this.turning || this.lean) { this.angle = (this.angle + this.turning * dt) % (Math.PI * 2); if (this.lean) this.tip(dt); this.stand() }
+    if (live && this.crumbling) {
+      if (c.after !== undefined || c.wear) for (const e of on) { const p = this.under(this._in(_v.copy(e.pos))); if (!p || p.state !== 'firm') continue; if (c.after !== undefined) this.warn(p, c.after); else this.wearDown(p, dt / c.wear! * clamp(e.weight ?? 1, 0.4, 3), 0.6) }
+      if (c.every && (this.next -= dt) <= 0) { this.next = this.pause; this.pause = Math.max(c.every * 0.22, this.pause * 0.94); const p = this.choose(); if (p) this.warn(p, c.warn ?? 1.6) }
+    }
+    for (const p of this.pieces) if (p.state !== 'firm' && !p.none) {
+      if (p.state === 'shaking' && !live) { p.state = 'firm'; p.left = Infinity; continue } // nobody is to vanish once a round is over
+      p.left -= dt; if (p.state === 'shaking' && p.left <= 0) { p.state = 'gone'; p.left = p.back || Infinity; p.wear = 0; this.changed = true; this.look?.fell(p); this.emit('fall', p) }
+      else if (p.state === 'gone' && p.left <= BACK) p.state = 'coming'
+      else if (p.state === 'coming' && p.left <= 0 && !this.taken(p)) { p.state = 'firm'; p.left = Infinity; this.changed = true; this.emit('back', p) }
+    } this.shape()
+  }
+  /** Somebody is just where the piece wants to be. */
+  private taken(p: FloorPiece) { const at = p.pos; for (const e of this.g.entities as any[]) if (e.alive && e.mover && e.pos.y < at.y - 0.05 && e.pos.y > at.y - this.h - (e.height ?? 1.5) && Math.hypot(e.pos.x - at.x, e.pos.z - at.z) < this.cell + (e.radius ?? 0.4)) return true; return false }
+  /** Towards the weight on it, like a tray on a finger. What stands on it is drawn downhill. */
+  private tip(dt: number) {
+    const t = this.tilt; let x = 0, z = 0, w = 0; for (const e of this.load) { const k = clamp(e.weight ?? 1, 0.3, 4); x += (e.pos.x - this.pos.x) * k; z += (e.pos.z - this.pos.z) * k; w += k } const k = this.lean * 1.5 / (this.r * Math.max(1.2, w)); x *= k; z *= k; const l = Math.hypot(x, z); if (l > this.lean) { x *= this.lean / l; z *= this.lean / l }
+    t.u += ((x - t.x) * 7 - t.u * 3.4) * dt; t.w += ((z - t.z) * 7 - t.w * 3.4) * dt; t.x += t.u * dt; t.z += t.w * dt; this.drag.x = t.x * 9; this.drag.z = t.z * 9
+  }
+  /** @internal */ _dispose() { this.look?.dispose(); this.look = undefined }
+}
+declare module '../game' {
+  interface Game {
+    /** A floor of pieces for arenas and party games. They warn, shake, fall and come back, it may lean to the heavy side, turn and be slippery: g.floor({ r: 9, crumble: true }). Ask it floor.holds(place, soon), tell it floor.drop(pieces), floor.stamp(place, r). In a match it is whole again for every round. */
+    floor(o?: FloorOptions): Floor
+  }
+}
+export const floorPlugin: Plugin = {
+  name: 'floor', order: -5,
+  install(g) { g.floor = (o = {}) => { check(o, 'FloorOptions', 'g.floor'); return g._make(() => { const f = new Floor(g, o); footingOf(g).floors.push(f); return f }) } },
+  sceneStart(g) { if (g.fx && !g.fx.names().includes('crumbs')) g.fx.define('crumbs', { about: 'Bits that break off the underside of a floor and fall. Give its colour', color: '#d8c4a4', layers: [{ mesh: 'rock', count: 5, size: 0.075, vary: 0.6, shape: 'disc', r: 0.45, go: 'out', spread: 1, speed: [0.2, 0.9], life: [0.7, 1.1] }, { sprite: 'puff', count: 4, shape: 'ring', r: 0.42, go: 'flat', spread: 0.6, speed: [0.3, 1], drag: 2.4, gravity: 1.5, life: [0.35, 0.7], size: [0.14, 0.6], alpha: [0.55, 0], wear: [0.1, 0.8] }] }) },
+  tick(g, dt) { footingOf(g).tick(dt) },
+  sceneEnd(g) { forgetFooting(g) },
+}
