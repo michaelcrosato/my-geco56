@@ -58,7 +58,7 @@ export class Mist {
   constructor(readonly g: Game, /** @internal */ readonly _kind: Kind, o: Omit<MistOptions, 'at'> & { at: Vector3 }, /** @internal how far below its foot it goes on */ readonly _deep = 0, /** @internal for clouds on the floors of a level: places on them */ readonly _spots?: Vector3[]) {
     const [w, h, d] = o.r ? [o.r * 2, o.r * 1.7, o.r * 2] : o.size ?? [8, 1.2, 8], s = o.seconds ?? Infinity; this.pos.copy(o.at); this.size.set(w, h, d); this.density = o.density ?? 1; this.drift = o.drift ?? 0.4; this.rise = o.rise ?? 0; toColor(o.color ?? '#dfe5ea', this.color); this._seed = Math.abs(o.at.x * 7.3 + o.at.z * 13.1) % 97
     this.born = g.time; this.ends = g.time + s; this.comes = g.time < 0.1 ? 0 : Math.min(2, s * 0.15); this.goes = s < Infinity ? s * 0.45 : 1
-    this._bank = { mid: new Vector3(), half: new Vector3(), high: h, kind: KINDS[_kind], color: { r: 1, g: 1, b: 1 }, thick: g.time < 0.1 ? this.density * COVERS : 0, flow: new Vector3(this._seed * 0.31, 0, this._seed * 0.17), swirl: clamp(Math.min(w, d) * 0.45, 0.8, 7) }
+    this._bank = { mid: new Vector3(), half: new Vector3(), high: h, kind: KINDS[_kind], color: { r: 1, g: 1, b: 1 }, thick: g.time < 0.1 ? this.density * COVERS : 0, flow: new Vector3(this._seed * 0.31, 0, this._seed * 0.17), swirl: clamp(Math.min(w, d) * 0.45, 0.4, 7) }
   }
   /** How much of it is there now, 0 to 1: it comes and goes. */
   get much(): number { const { time } = this.g, in0 = this.comes ? smooth(0, this.comes, time - this.born) : 1; return this.ends === Infinity ? in0 : in0 * (1 - smooth(this.ends - this.goes, this.ends, time)) }

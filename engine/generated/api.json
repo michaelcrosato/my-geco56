@@ -133,67 +133,6 @@
     }
    ]
   },
-  "Air": {
-   "file": "engine/render/air.ts",
-   "doc": "",
-   "members": [
-    {
-     "name": "banks",
-     "sig": "banks: Bank[]",
-     "doc": "Banks of fog in the scene."
-    },
-    {
-     "name": "drift",
-     "sig": "drift(dt: number)",
-     "doc": "Once per picture: time passes for dust and fog, and views that are no longer drawn give their grids back."
-    },
-    {
-     "name": "drop",
-     "sig": "drop()",
-     "doc": "Frees everything it has on the card; it makes it anew when it is next needed."
-    },
-    {
-     "name": "fill",
-     "sig": "fill(cam: Camera): GPUTextureView",
-     "doc": "Fills it, and gives back what shaders are to look into."
-    },
-    {
-     "name": "lay",
-     "sig": "lay(E: EyeValues, cam: Camera, w: number, h: number, share: number): boolean",
-     "doc": "Lays the grid before an eye. Says no where there is none: then nothing in the air is lit."
-    },
-    {
-     "name": "murk",
-     "sig": "murk: Vector2",
-     "doc": "Fog in drifts all over the land: how thick, and how fast it thins out with height."
-    },
-    {
-     "name": "on",
-     "sig": "on: boolean",
-     "doc": "Light can be seen in the air of this picture."
-    },
-    {
-     "name": "p",
-     "sig": "p: Pipeline",
-     "doc": ""
-    },
-    {
-     "name": "power",
-     "sig": "power: Vector3",
-     "doc": "How much of the sun, of lamps, and of the haze in the shade dust throws on or takes away: set by eye, against pictures of what it took the place of."
-    },
-    {
-     "name": "ready",
-     "sig": "ready()",
-     "doc": "Asks for its shaders."
-    },
-    {
-     "name": "wanted",
-     "sig": "wanted: boolean",
-     "doc": "Can this device do it, and does the look want it?"
-    }
-   ]
-  },
   "Alarm": {
    "file": "engine/ai/alarm.ts",
    "doc": "",
@@ -9798,11 +9737,6 @@
      "name": "ahead",
      "sig": "ahead(list: Shader[], on: Canvas): Promise<void>",
      "doc": "Translates shaders in the background that will paint pictures like this one, and ends when they are there: then paint() holds nobody up."
-    },
-    {
-     "name": "air",
-     "sig": "air: Air",
-     "doc": "Light in the air, and fog."
     },
     {
      "name": "anew",

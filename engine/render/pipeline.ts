@@ -85,7 +85,7 @@ export class Pipeline {
   /** The light whose shadows cut beams into the air, and how much dust there is to show them (per metre). */
   sun?: Sun; /** How strongly this view's backdrop fades, worked out from post.backdrop and the camera. */ backdrop = 0; dust = 0.0008; /** Scale of the scene for contact darkening. */ size = 1
   /** Lamps of this picture, and the cones that throw shadows. */ shines: Shine[] = []; cones: ConeShadow[] = []
-  readonly drawer: Drawer; readonly lights = new Lights(); /** Light in the air, and fog. */ readonly air = new Air(this); /** @internal the eye of the last picture */ readonly eyes = eyeValues(); private readonly casting = eyeValues(); private readonly sight = new Sight()
+  readonly drawer: Drawer; readonly lights = new Lights(); /** @internal Light in the air, and fog: games use post.rays and g.mist. */ readonly air = new Air(this); /** @internal the eye of the last picture */ readonly eyes = eyeValues(); private readonly casting = eyeValues(); private readonly sight = new Sight()
   private sets = new Map<string, Targets>(); private made = new Map<string, Shader>(); private meter: Sheet[] = []; private meterAt = 0; private fresh = true; private at0 = 0; private group!: GPUBindGroup; private scene!: Scene
   private sunMap?: Sheet; private coneMap?: Sheet
   constructor(readonly gpu: Gpu) { this.drawer = new Drawer(gpu); for (let i = 0; i < 2; i++) this.meter.push(gpu.pictures.sheet('meter', 1, 1, HDR, { hard: true })) }

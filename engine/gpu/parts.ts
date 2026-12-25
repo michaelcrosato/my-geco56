@@ -254,6 +254,10 @@ fn lampShade(l: Lamp, at: vec3f, n: vec3f) -> f32 {
 }
 /// What dust throws on of light that comes from one side, as a share of what it would if it threw it evenly all around. c: 1 looking straight at the lamp, -1 looking the way it shines.
 fn thrownOn(c: f32) -> f32 { return 0.84 / pow(1.16 - 0.8 * c, 1.5); }
+/// What is seen in the air of a naked flame or bulb, as a share of its light: a glow right around it, larger in rain and fog. Many of them would otherwise fill a room with a bright veil.
+fn glowOf(d2: f32, range: f32) -> f32 { let r = 0.3 + 0.1 * range * (1.0 + 1.2 * clamp(g.rain + (g.fog.x + g.fogMix.z * 0.5) * 60.0, 0.0, 1.0)); return 1.0 / (1.0 + d2 / (r * r)); }
+/// What is seen of a beam: hardly anything where it is weak, or its spill would draw a veil over the dark instead of a beam into it.
+fn beamOf(light: vec3f) -> vec3f { let l = max3(light); return light * (l / (l + 4.0)); }
 /// The light of a lamp at a place: its colour times strength. dir gets the way to the lamp.
 fn lampLight(l: Lamp, at: vec3f, n: vec3f, dir: ptr<function, vec3f>) -> vec3f {
   let v = l.at - at; let d = length(v); *dir = v / max(d, 1e-5); if ((d >= l.range && l.range > 0.0) || any(at < l.lo) || any(at > l.hi)) { return vec3f(0); }

@@ -1,6 +1,6 @@
 // Light one can see on its way: beams of the sun between trees, the cone of a torch with the shadows of whoever stands in it, the glow around a lamp in the rain; and banks of fog.
 // The space before an eye is cut into cells, whose layers lie closer together near it. In every picture one compute shader works out how much light of sun and lamps arrives in each cell, what dust and haze
-// throw on of it towards the eye, and how thick a bank of fog is there (LIGHT). A second one keeps nine parts of ten of what the cell's place had in the last picture and adds up along every column, front to
+// throw on of it towards the eye, and how thick a bank of fog is there (LIGHT). A second one keeps most of what the cell's place had in the last picture and adds up along every column, front to
 // back (SUM). With one look into that sum every shader finds what the air adds up to a place and how much it lets through: airLit() in gpu/parts.ts.
 // The haze itself stays what it was, a colour by direction and distance. The grid takes away what the sun would have to give it where there is shade.
 import { Data3DTexture, LinearFilter, RedFormat, RepeatWrapping, UnsignedByteType, Vector2, Vector3, Vector4, type Camera } from 'three'
@@ -24,6 +24,8 @@ export interface Bank {
 }
 /** Layers of the grid near the eye are so many times closer together than its last ones: two to the power of this. */
 const GROWS = 6.5
+/** Dust in ordinary air, as lamps show it at night: more than the sun does by day, for a beam in the dark is worth seeing. */
+export const DUST = 0.006
 /** How many pictures are made at once where there is no last one. */
 const ROUNDS = 6
 
@@ -44,13 +46,19 @@ fn swirl(p: vec3f) -> f32 { return textureSampleLevel(swirls, swirlsS, p, 0).r; 
 /// How thick a bank of fog is at a place, 0..1.
 fn bankAt(i: i32, at: vec3f) -> f32 {
   let mid = m.bank[i]; let half = m.bank[i + 1]; let flow = m.bank[i + 3]; var q = at - mid.xyz; let high = 1.0 - (half.y - q.y) / half.w; if (mid.w == 3.0) { q = q - vec3f(g.wind.x, 0, g.wind.y) * (g.wind.z * 0.18 * half.w * high * high); }
-  let u = abs(q) / half.xyz; if (max(u.x, max(u.y, u.z)) >= 1.0) { return 0.0; } let n = swirl(at * flow.w + flow.xyz) * 0.65 + swirl(at * flow.w * 2.7 + flow.xyz * 1.9 + 0.37) * 0.35; var body: f32;
+  let u = abs(q) / half.xyz; if (max(u.x, max(u.y, u.z)) >= 1.0) { return 0.0; } var body: f32;
+  let p = at * flow.w + flow.xyz; let bend = swirl(p * 0.45 + 0.11) - 0.5; let n = clamp((swirl(p + bend * 0.7) * 0.55 + swirl(p * 2.3 + flow.xyz * 0.9 + bend) * 0.3 + swirl(p * 5.1 + flow.xyz * 1.7) * 0.15 - 0.5) * 2.3 + 0.5, 0.0, 1.2); // swirls of three sizes; the largest bends the others
   if (mid.w == 1.0) { body = saturate((1.0 - length(u)) * 2.2); }
   else { let w = u.xz / select(1.0, 0.35 + 0.65 * saturate(high), mid.w == 3.0); let r = w * w; body = select(smoothstep(1.0, 0.45, sqrt(sqrt(dot(r, r)))), 1.0, mid.w == 2.0) * smoothstep(1.0, 0.25, high / (0.55 + 0.9 * n)); }
 #if LEVEL
   if (mid.w == 2.0) { let plan = lvAt(at.xz, lvStorey(at.y)); body *= step(0.25, plan.a) * smoothstep(0.0, 0.12, plan.r); }
 #endif
   return smoothstep(0.1, 0.62, body * (0.25 + 1.5 * n));
+}
+/// What a bank leaves of the light on its way through it to a place: of the sun, and of the sky above.
+fn bankShade(i: i32, at: vec3f) -> vec2f {
+  let half = m.bank[i + 1].xyz; let q = at - m.bank[i].xyz; let thick = m.bank[i + 2].w; let to = select(vec3f(1e-4), g.sunDir, abs(g.sunDir) > vec3f(1e-4)); let way = (select(-half, half, to > vec3f(0)) - q) / to;
+  return vec2f(0.28, 0.55) + vec2f(0.72, 0.45) * exp(vec2f(-0.35 * max(min(way.x, min(way.y, way.z)), 0.0), -0.5 * (half.y - q.y)) * thick);
 }
 @compute @workgroup_size(4, 4, 4) fn light(@builtin(global_invocation_id) id: vec3u) {
   // Each cell looks at another point of itself in every picture. Its points are spread evenly over the pictures, and neighbours are never at the same point of that round.
@@ -59,32 +67,34 @@ fn bankAt(i: i32, at: vec3f) -> f32 {
   let haze = hazeAt(at, g.eye); let sees = 1.0 - haze.a; let up = at.y - g.fog.z; let wisps = 0.35 + 1.3 * swirl(at * 0.21 + m.flow);
   // haze is what covers as well; dust only shows light
   let thin = (g.fog.x * exp(clamp(-up * g.fog.y, -10.0, 1.0)) + g.fogMix.z * exp(clamp(-up * g.fogMix.w, -10.0, 1.0))) * step(g.fog.w, far); let dust = m.dust * wisps;
-  var direct = vec3f(0); var around = vec3f(0); var shade = 0.0; let c = dot(dir, g.sunDir);
+  var direct = vec3f(0); var sunny = vec3f(0); var around = vec3f(0); var shade = 0.0; let c = dot(dir, g.sunDir);
   if (max3(g.sunColor) > 0.0) {
-    let lit = sunPlain(at, ahead) * cloudAt(at.xz); shade = 1.0 - lit; let to = max(c, 0.0); direct = g.sunColor * (lit * (0.12 + 0.35 * to * to + 0.9 * pow(to, 9.0)) * m.power.x);
-    around = g.sunColor * (lit * (0.16 + 0.3 * pow(to, 6.0)));
+    // What the sun sends into shade stands out: between trees, through windows, where the air is damp or dusty as well. Under the open sky, where all is lit, the same would be a veil over the land.
+    // So it asks how much shade there is some metres around, at another place in every picture.
+    let lit = sunPlain(at, ahead) * cloudAt(at.xz); shade = 1.0 - lit; let to = max(c, 0.0); let ahead9 = 0.9 * pow(to, 9.0); let shut = (1.0 - sunPlain(at + (fract(start.zxy * 7.0 + k * vec3f(0.8191725, 0.6710436, 0.5497005)) - 0.5) * m.wide.y, ahead)) * mix(1.0, 0.5, openAt(at));
+    direct = g.sunColor * (lit * m.power.x * ((0.12 + 0.35 * to * to + ahead9) * (thin + dust.x) + (0.2 + 0.4 * to * to + ahead9) * 0.13 * shut * (0.4 + 0.6 * wisps))); sunny = g.sunColor * (lit * (0.17 + 0.3 * pow(to, 6.0)));
   }
-  var lamps = vec3f(0); let near = lampCount(vec4f(q.xy * g.size, 0, 1), ahead); let cell = ahead * m.wide; // a lamp in a cell is as bright as the cell is wide, or it would flicker
+  var lamps = vec3f(0); let near = lampCount(vec4f(q.xy * g.size, 0, 1), ahead); let deep = 0.693 / (g.air.z * n.z) * (ahead - g.air.x + 1.0 / g.air.y); let cell = 0.06 + 0.3 * pow2(ahead * m.wide.x) + 0.25 * deep * deep; // a lamp within a cell is as bright as the cell is large, or it would flicker
   for (var i = 0u; i < near.y; i++) {
-    let l = lampAt(near.x + i); let v = l.at - at; let d2 = dot(v, v); if ((l.range > 0.0 && d2 >= l.range * l.range) || any(at < l.lo) || any(at > l.hi)) { continue; } let to = v / (sqrt(d2) + 1e-4); let hand = l.kind > 1.5; let d = sqrt(d2 + 0.06 + cell * cell * 0.3); var w = 1.0;
-    if (l.kind > 0.5) { let c0 = dot(to, l.dir); if (c0 <= l.outer) { continue; } if (hand) { w = torch(to, l.dir, c0, l.inner); } else { w = smoothstep(l.outer, l.inner, c0); } if (w > 0.002) { w *= lampShade(l, at, vec3f(0)); } }
+    let l = lampAt(near.x + i); let v = l.at - at; let d2 = dot(v, v); if ((l.range > 0.0 && d2 >= l.range * l.range) || any(at < l.lo) || any(at > l.hi)) { continue; } let to = v / (sqrt(d2) + 1e-4); let hand = l.kind > 1.5; let d = sqrt(d2 + cell); let edge = 0.25 * min(cell / d2, 1.0); var w = glowOf(d2, l.range);
+    if (l.kind > 0.5) { let c0 = dot(to, l.dir); if (c0 <= l.outer - edge) { continue; } if (hand) { w = torch(to, l.dir, c0, l.inner) * 1.6; } else { w = smoothstep(l.outer - edge, l.inner, c0); } if (w > 0.002) { w *= lampShade(l, at, vec3f(0)); } }
 #if LEVEL
-    else if (l.shade < 0.0) { w = lvSees(at, to, sqrt(d2), lvStorey(at.y), 0.1, grain); }
+    else if (l.shade < 0.0) { w *= lvSees(at, to, sqrt(d2), lvStorey(at.y), 0.1, grain); }
 #endif
-    lamps += l.color * (w * fall(select(d, d + 1.2, hand), l.range, l.decay) * thrownOn(dot(to, dir)));
+    let light = l.color * (w * fall(select(d, d + 1.2, hand), l.range, l.decay)); lamps += select(light, beamOf(light), l.kind > 0.5) * thrownOn(dot(v, dir) / sqrt(d2 + cell * 2.0));
   }
 #if LEVEL
-  if (lv.here > 0.5) { var bounced: vec3f; lamps += lvInAir(at, dir, grain, &bounced); around += bounced; } else { around += (ambient(vec3f(0, 1, 0)) + ambient(vec3f(0, -1, 0))) * 0.5; }
+  if (lv.here > 0.5) { var bounced: vec3f; lamps += lvInAir(at, dir, grain, cell, &bounced); around += bounced; } else { around += (ambient(vec3f(0, 1, 0)) + ambient(vec3f(0, -1, 0))) * 0.5; }
 #else
   around += (textureSampleLevel(envMap, soft, vec3f(0, 1, 0), g.env.y).rgb + textureSampleLevel(envMap, soft, vec3f(0, -1, 0), g.env.y).rgb) * (0.5 * g.env.x) + (g.hemiSky + g.hemiGround) * (0.5 / PI);
 #endif
   lamps *= smoothstep(0.15, 1.1, far); // not right before the eye
   // What dust and haze throw on. Haze already has the light of an open sky in it: in the shade it loses what would come from the sun.
-  var give = (direct * (thin + dust) + lamps * ((thin * 0.6 + dust + g.rain * 0.012 * openAt(at)) * m.power.y) - haze.rgb * (thin * shade * m.power.z)) * sees;
-  var thick = 0.0; var tint = vec3f(0);
-  for (var i = 0; i < i32(m.many); i++) { let b = bankAt(i * ${BANK}, at) * m.bank[i * ${BANK} + 2].w; thick += b; tint += m.bank[i * ${BANK} + 2].rgb * b; }
+  var give = (direct + lamps * ((thin * 0.6 + dust.y + g.rain * 0.012 * openAt(at)) * m.power.y) - haze.rgb * (thin * shade * m.power.z)) * sees;
+  var thick = 0.0; var tint = vec3f(0); var glow = vec3f(0);
+  for (var i = 0; i < i32(m.many); i++) { let k = i * ${BANK}; let b = bankAt(k, at) * m.bank[k + 2].w; if (b > 0.0) { let left = bankShade(k, at); thick += b; tint += m.bank[k + 2].rgb * b; glow += m.bank[k + 2].rgb * (sunny * left.x + around * left.y) * b; } }
   if (m.murk.x > 0.0) { let b = m.murk.x * smoothstep(0.42, 0.74, swirl(at * vec3f(0.013, 0.05, 0.013) + m.flow * 0.12) * 0.7 + swirl(at * vec3f(0.047, 0.12, 0.047) + m.flow * 0.3) * 0.3) * exp(-max(up, 0.0) * m.murk.y); thick += b; give += haze.rgb * (b * (1.0 - 0.5 * shade)) * sees; }
-  if (m.many > 0.0 && max3(tint) > 0.0) { let see = skyAt(at, vec3f(0, 1, 0)); give += tint * mix(around * (0.35 + 0.65 * see) + lamps * 0.09, haze.rgb, haze.a); }
+  if (m.many > 0.0 && max3(tint) > 0.0) { let see = skyAt(at, vec3f(0, 1, 0)); give += mix(glow * (0.35 + 0.65 * see) + tint * lamps * 0.09, tint * haze.rgb, haze.a); }
   textureStore(now, id, sound(vec4f(give, thick)));
 }`
 
@@ -132,7 +142,8 @@ class Grid {
 export class Air {
   /** Banks of fog in the scene. */ readonly banks: Bank[] = []
   /** Fog in drifts all over the land: how thick, and how fast it thins out with height. */ readonly murk = new Vector2(0, 0.25)
-  /** How much of the sun, of lamps, and of the haze in the shade dust throws on or takes away: set by eye, against pictures of what it took the place of. */ readonly power = new Vector3(0.36, 0.16, 0.5)
+  /** How much of the sun, of lamps, and of the haze in the shade dust throws on or takes away: set by eye, against pictures of what it took the place of. */ readonly power = new Vector3(0.36, 0.2, 0.25)
+  /** Dust that lamps shine through, per metre. */ dust = DUST
   /** Light can be seen in the air of this picture. */ on = false
   /** Where dust and swirls have been carried by the wind. */ private readonly flow = new Vector3()
   private grids = new Map<Camera, Grid>(); private works = new Map<string, { light: Work; sum: Work }>(); private noise?: Data3DTexture; private readonly bank = new Float32Array(BANKS * BANK * 4)
@@ -142,8 +153,8 @@ export class Air {
   /** Its shaders, for scenes in a level and for others. */
   private work() {
     const { gpu } = this.p, level = !!gpu.common, key = level ? 'level' : ''; let w = this.works.get(key); if (w) return w; const some = { value: [...this.grids.values()][0]?.now ?? null as any, as: 'block' as const }, onto = { sheet: this.blank() }
-    const light = new Work(gpu, { name: `light in the air${level ? ' of rooms' : ''}`, code: LIGHT, common: level, flags: { LEVEL: level, SUN: 1, CONES: 1 }, onto: { now: { ...onto } }, uniforms: { turn: { value: 0 }, dust: { value: 0 }, wide: { value: 0 }, many: { value: 0 }, power: { value: new Vector3() }, murk: { value: this.murk }, flow: { value: this.flow }, bank: { value: this.bank }, swirls: { value: this.noise ??= swirls(), as: 'block' } } })
-    const sum = new Work(gpu, { name: 'light up to a place', code: SUM, onto: { kept: { ...onto }, upto: { ...onto } }, uniforms: { now: { ...some }, was: { ...some }, old: { value: new Vector4() }, fresh: { value: 0.1 } } })
+    const light = new Work(gpu, { name: `light in the air${level ? ' of rooms' : ''}`, code: LIGHT, common: level, flags: { LEVEL: level, SUN: 1, CONES: 1 }, onto: { now: { ...onto } }, uniforms: { turn: { value: 0 }, dust: { value: new Vector2() }, wide: { value: new Vector2() }, many: { value: 0 }, power: { value: new Vector3() }, murk: { value: this.murk }, flow: { value: this.flow }, bank: { value: this.bank }, swirls: { value: this.noise ??= swirls(), as: 'block' } } })
+    const sum = new Work(gpu, { name: 'light up to a place', code: SUM, onto: { kept: { ...onto }, upto: { ...onto } }, uniforms: { now: { ...some }, was: { ...some }, old: { value: new Vector4() }, fresh: { value: 0.07 } } })
     this.works.set(key, w = { light, sum }); return w
   }
   private empty?: Sheet; private blank() { return this.empty ??= this.p.gpu.pictures.sheet('no light', 1, 1, 'rgba16float', { storage: true, dim: '3d', layers: 1 }) }
@@ -168,7 +179,7 @@ export class Air {
   /** Fills it, and gives back what shaders are to look into. */
   fill(cam: Camera): GPUTextureView {
     const { p } = this, q = this.grids.get(cam)!, { light, sum } = this.work(), E = p.eyes, L = light.uniforms, S = sum.uniforms, P = p.post, groups: [number, number, number] = [q.w / 4, q.h / 4, Math.ceil(q.d / 4)]
-    L.dust.value = Math.max(0, p.dust); L.wide.value = 2 / (E.proj.value.elements[5] * q.h); L.power.value.set(this.power.x * P.rays, this.power.y * Math.min(1, P.rays * 2), this.power.z * Math.min(1, P.rays * 2)); L.many.value = this.pick(E.eye.value); L.turn.value = q.turn % 4096; light.onto.now.sheet = q.now; S.now.value = q.now; sum.onto.upto.sheet = q.upto; S.old.value.copy(q.old)
+    L.dust.value.set(Math.max(0, p.dust), p.dust > 0 ? this.dust : 0); L.wide.value.set(2 / (E.proj.value.elements[5] * q.h), 8 * Math.max(0.05, p.size)); L.power.value.set(this.power.x * P.rays, this.power.y * Math.min(1, P.rays * 2), this.power.z * Math.min(1, P.rays * 2)); L.many.value = this.pick(E.eye.value); L.turn.value = q.turn % 4096; light.onto.now.sheet = q.now; S.now.value = q.now; sum.onto.upto.sheet = q.upto; S.old.value.copy(q.old)
     const rounds = p.anew ? ROUNDS : 1; for (let i = 0; i < rounds; i++) { S.was.value = q.kept[q.turn & 1]; sum.onto.kept.sheet = q.kept[++q.turn & 1]; p.work(light, groups, i); p.work(sum, [Math.ceil(q.w / 8), Math.ceil(q.h / 8)], i) }
     q.old.copy(E.air.value); return q.upto.card.view
   }

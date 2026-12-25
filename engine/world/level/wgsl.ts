@@ -208,8 +208,8 @@ fn lvSees(p: vec3f, d: vec3f, D: f32, f: f32, size: f32, grain: f32) -> f32 {
   }
   return r * r * (3.0 - 2.0 * r);
 }
-/// Light of the level's lamps and windows at a place in the air, as much of it as is thrown on towards an eye that looks along way. around gets the light that comes from everywhere.
-fn lvInAir(at: vec3f, way: vec3f, grain: f32, around: ptr<function, vec3f>) -> vec3f {
+/// Light of the level's lamps and windows at a place in the air, as much of it as is thrown on towards an eye that looks along way. It fades a little slower than on surfaces, so that a cone can be seen down to the floor. cell: square metres that the place stands for. around gets the light that comes from everywhere.
+fn lvInAir(at: vec3f, way: vec3f, grain: f32, cell: f32, around: ptr<function, vec3f>) -> vec3f {
   var sum = vec3f(0); *around = vec3f(0); if (any(at < lv.softLo) || any(at > lv.softHi)) { return sum; } let f = lvStorey(at.y); let h = at.y - lvFloor(f); let plan = lvAt(at.xz, f); if (plan.a < 0.25 || plan.r < 0.02 || h > select(lv.much.w, plan.a - 1.0, plan.a > 1.0)) { return sum; }
   var shown = 1.0; if (lv.cut.x > 0.5) { let c = textureSampleLevel(cutMap, cutMapS, (at.xz - lv.box.xy) * lv.box.z / lv.grid.xy, 0); shown = mix(c.g, c.a, lv.cut.y) * smoothstep(1.2, 0.0, at.y - lv.cut.z - lv.cut.w); if (shown <= 0.0) { return sum; } } // seen from above: only what is left of the rooms
   { let res = lv.softSize; let q = clamp((at - lv.softLo) / (lv.softHi - lv.softLo), 0.5 / res, 1.0 - 0.5 / res); let pad = res.y + 2.0; let D = 3.0 * pad; let z = q.y * res.y + 1.0;
@@ -218,13 +218,13 @@ fn lvInAir(at: vec3f, way: vec3f, grain: f32, around: ptr<function, vec3f>) -> v
   let ids = lvList(id, row); let edge = lvList(id + 1, row); let first = row + (3 * i32(lv.data.y * lv.data.z * lv.grid.z) + wide - 1) / wide;
   for (var i = 0; i < i32(lv.much.z); i++) {
     if (ids[i] < 0.5) { break; } let e = u32(edge[i] + 0.5); let own = mix(mix(f32(e & 1u), f32((e >> 1u) & 1u), q.x), mix(f32((e >> 2u) & 1u), f32((e >> 3u) & 1u), q.x), q.y); let k = i32(ids[i] + 0.5) * 2 - 2; let a = lvList(k, first); let b = lvList(k + 1, first);
-    let hood = select(0.0, floor(-a.w / 32.0), a.w < 0.0); let v = a.xyz - at; let D = max(length(v), 0.05); let L = v / D; let win = 1.0 - pow4(min(D / (abs(a.w) - hood * 32.0), 1.0)); var power = own * win * win / (D * D + 0.4) * lv.much.x; if (a.w < 0.0) { power *= pow2(smoothstep(LV_FROM[i32(hood)], LV_FULL[i32(hood)], L.y)); } // the edge of a beam is seen where its light has nearly its full strength
+    let hood = select(0.0, floor(-a.w / 32.0), a.w < 0.0); let v = a.xyz - at; let D = max(length(v), 0.05); let L = v / D; let win = 1.0 - pow4(min(D / (abs(a.w) - hood * 32.0), 1.0)); var power = own * win * win / (D * D + 0.35 + cell) * lv.much.x; if (a.w < 0.0) { power *= pow2(smoothstep(LV_FROM[i32(hood)], LV_FULL[i32(hood)], L.y)) * min(1.0 + D * 0.4, 2.4); } else { power *= glowOf(D * D, a.w); } // the edge of a beam is seen where its light has nearly its full strength
     let flick = floor(b.w) * 0.1; if (flick > 0.0) { power *= 1.0 - flick * (0.5 + 0.28 * sin(g.time * 9.1 + f32(k) * 2.4) + 0.22 * sin(g.time * 23.7 + f32(k) * 5.1)); }
-    if (max3(b.rgb) * power < 0.01) { continue; } let size = fract(b.w) * 2.0; if (lv.more.x > 0.5) { power *= lvSees(at, L, D, f, size, grain); if (lv.more.y > 0.5) { power *= lvBodies(at, L, D, size); } } sum += b.rgb * (power * thrownOn(dot(L, way)));
+    if (max3(b.rgb) * power < 0.01) { continue; } let size = fract(b.w) * 2.0; if (lv.more.x > 0.5) { power *= lvSees(at, L, D, f, size, grain); if (lv.more.y > 0.5) { power *= lvBodies(at, L, D, size); } } let c = b.rgb * power; sum += select(c, beamOf(c), a.w < 0.0) * thrownOn(dot(v, way) / sqrt(D * D + cell * 2.0));
   }
   if (lv.sun.w > 0.5) {
     let w = lvList(id + 2, row); var sunny = 0.0; for (var i = 0; i < 4; i++) { if (w[i] < 0.5) { break; } let k = i32(w[i] + 0.5) * 2 - 2; let s = lvPane(at, lvList(k, first), lvList(k + 1, first)); if (s.x > sunny) { sunny = max(sunny, s.x * lvSees(at, lv.sun.xyz, s.y, f, 0.02, grain)); } }
-    if (sunny > 0.0) { sum += lv.sunColor * (sunny * lvBodies(at, lv.sun.xyz, 12.0, 0.1) * thrownOn(dot(lv.sun.xyz, way))); }
+    if (sunny > 0.0) { sum += beamOf(lv.sunColor * (sunny * lvBodies(at, lv.sun.xyz, 12.0, 0.1))) * thrownOn(dot(lv.sun.xyz, way)); }
   }
   return sum * shown;
 }
