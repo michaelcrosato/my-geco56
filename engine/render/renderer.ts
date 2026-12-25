@@ -178,7 +178,7 @@ export class Render {
   /** @internal puts the engine's own lights into a fresh scene */
   prepare() {
     const s = this.g.scene; s.background = null; s.fog = null; s.environment = null; s.environmentIntensity = 1; this.around.from(null)
-    this.gpu.clockNow = 0 /* what is painted while the scene is built does not come late */; this.lamps.length = 0; this.last = {}; this.pipeline.unseen = true; this.shades.clear(); this.pipeline.late.clear(); this.pipeline.late.add(this.halos.mesh); this.pipeline.needsCopy = this.pipeline.after.length = 0; this.pipeline.coming.clear(); this.pipeline.cut(); this.pipeline.leave(); this.gpu.turnOver()
+    this.better = undefined; this.gpu.clockNow = 0 /* what is painted while the scene is built does not come late */; this.lamps.length = 0; this.last = {}; this.pipeline.unseen = true; this.shades.clear(); this.pipeline.late.clear(); this.pipeline.late.add(this.halos.mesh); this.pipeline.needsCopy = this.pipeline.after.length = 0; this.pipeline.coming.clear(); this.pipeline.cut(); this.pipeline.leave(); this.gpu.turnOver()
     this.sun.position.set(0.5, 1, 0.35); this.sun.intensity = 0; this.sun.castShadow = true; this.hemi.intensity = 0; this.size = 1; this.reach = 0; this.sunPower = 0; this.ambient = 1
     s.add(this.sun)
     this.repaint(this.g.config.post) // what a scene did to the picture ends with it
@@ -212,8 +212,15 @@ export class Render {
   over(name: string, code: string, uniforms: Uniforms = {}): Shader { const x = effect(name, code, { tMap: { value: null }, ...uniforms }); this.pipeline.after.push(x); return x }
   /** Lights and reflects the world with a picture of its surroundings: a scene to photograph, or a panorama. */
   setEnvironment(source: Texture | Scene | null, intensity = 1, at?: Vector3) { this.around.from(source, at); if (source) this.ambient = intensity }
-  /** @internal Lets everything mirror what is seen from a place in the scene just now, or in another scene. The picture belongs to whoever asks. */
-  mirrorFrom(at: Vector3, scene = this.g.scene) { return this.around.take(scene, at, scene === this.g.scene ? this.pipeline.shines.map((s) => ({ ...s, shade: -1 } /* whose shadow maps are not drawn yet */)) : []) }
+  /**
+   * @internal Lets everything mirror what is seen from a place in the scene just now, or in another scene. The picture belongs to whoever asks.
+   * again: takes the picture once more. It is called when all shaders are there, if some were not: no player waits for what only a mirror shows.
+   */
+  mirrorFrom(at: Vector3, scene = this.g.scene, again?: () => void) {
+    const own = scene === this.g.scene, loose = !!again && !this.g.tool.hold, s = this.around.take(scene, at, own ? this.pipeline.shines.map((s) => ({ ...s, shade: -1 } /* whose shadow maps are not drawn yet */)) : [], loose)
+    if (loose && !this.around.whole && !this.warming) this.better = again; return s
+  }
+  private better?: () => void
   addLamp(o: LightOptions): Lamp {
     const l = new Lamp(); if (o.on) l.on = o.on
     if (o.pos) toVec(o.pos, l.pos, o.on ? undefined : (x, z) => this.g.groundAt(x, z) + 2, 'light pos'); else if (o.on) l.pos.set(0, 1.5, 0)
@@ -258,7 +265,7 @@ export class Render {
   /** @internal */ draw(dt: number, now = !!this.g.tool.hold) {
     // The card is behind: one more picture would only make all of them later, and the hands of the player with them.
     if (this.gone || !now && this.gpu.waiting > 2) { this.missed += dt; return } dt += this.missed; this.missed = 0
-    this.gpu.clockNow = this.g.time; if (this.due.length && !this.warming) this.settle()
+    this.gpu.clockNow = this.g.time; if (this.due.length && !this.warming) this.settle(); if (this.better && !this.gpu.pending(true).length) { const f = this.better; this.better = undefined; guard('render', f) }
     this.measure(dt) // before drawing: changing the size empties the canvas
     this.switches()
     const { pipeline } = this; pipeline.bright = clamp(+(this.g.save.$bright ?? 0) || 0, -1, 1); pipeline.glow = this.g.save.$hdr ?? true
