@@ -146,7 +146,7 @@ export class Pack {
   }
 }
 /**
- * How far each point moves in the wind: 0 at the root, growing with height. 1 means about 0.35 m at normal wind (GECO_WIND 0.35),
+ * How far each point moves in the wind: 0 at the root, growing with height. 1 means about 0.35 m at normal wind (sway(material, 0.35)),
  * so small plants end below 1. It depends on the position only, so leaves never leave their branch.
  */
 export function bend(geos, tip) {
