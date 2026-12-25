@@ -52,7 +52,7 @@ Any button can be wound up without this kit: `if (g.input.released('kick')) shoo
 const snow = who.power('Snowballs', { uses: 3, icon: 'snowflake' })
 if (g.input.pressed('throw') && who.power('Snowballs')?.use()) freeze(foe)
 ```
-`e.mod(name, { speed: 0.5, taken: 2, dealt: 0, seconds: 4 })` works on anybody and anything, vehicles and foes on a road too. Factors multiply; the same name replaces, `e.mod(name, null)` ends it. Burning, frost, poison: `e.afflict` (page `combat`).
+`e.mod(name, { speed: 0.5, taken: 2, dealt: 0, seconds: 4 })` works on anybody and anything, vehicles and foes on a road too. Factors multiply; the same name replaces, `e.mod(name, null)` ends it. One that is seen: `foe.power('Hex', { speed: 0.6, taken: 1.5, seconds: 4, icon: 'skull', dial: true })`. Burning, frost, poison: `e.afflict` (page `combat`).
 
 ## What happens by itself
 | | Switch |

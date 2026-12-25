@@ -12,7 +12,7 @@ import { clamp, damp, fxRng, toColor, yawOf } from '../../core/math'
 import { cue, dress, type Round, type TouchButtonOptions } from '../../input/touch'
 import { radiusOf } from '../../ai/body'
 import { seenAt, tallness } from '../../ui/hud'
-import { bearers, WANE, type Power } from '../status'
+import { bearers, playerOf, WANE, type Power } from '../status'
 import type { Aiming } from './aim'
 import type { Caster, PlayerAbility } from '../ability'
 
@@ -64,7 +64,7 @@ export class Display {
     for (const a of c.list.values()) {
       const box = div('geco-cell', `<div class="geco-btn ui-skill"></div><small>${g.ui.glyph(a.name, p)}</small>`), btn = box.firstElementChild as HTMLElement, seat = g.inputs.devices.seat(p); let out = false
       // A click is a press of its key. Pulled out of it with the mouse the mark goes along; let go back on it means never mind.
-      btn.addEventListener('pointerdown', (e) => { if (e.button) return; e.preventDefault(); e.stopPropagation(); out = false; seat.clicks.set(a.name, true) }); btn.addEventListener('pointerleave', () => { out = true }); btn.addEventListener('pointerup', () => { if (out && c.now === a) seat.off = true })
+      btn.addEventListener('pointerdown', (e) => { if (e.button) return; e.stopPropagation(); out = false; seat.clicks.set(a.name, true) }); btn.addEventListener('mousedown', (e) => e.preventDefault()) /* no text is marked; whoever prevents pointerdown hears no more of the mouse until it is let go */; btn.addEventListener('pointerleave', () => { out = true }); btn.addEventListener('pointerup', () => { if (out && c.now === a) seat.off = true })
       kit.append(box); cells.set(a.name, { a: g.inputs.actions.find((x) => x.name === a.name)!, el: btn, box, look: {}, uses: 0, html: '' })
     }
     const row = { c, hud, cells }; this.rows.set(p, row); return row
@@ -150,7 +150,7 @@ export class Display {
   private powers() {
     const { g } = this, used = new Set<string>(), views = g.render.rigs.length
     for (const e of bearers) {
-      const q = (e as any).player as Player | undefined, list = e.powers.filter((p) => p.o.dial ?? !!q); if (!list.length || !e.alive) continue
+      const q = playerOf(e), list = e.powers.filter((p) => p.o.dial ?? !!q); if (!list.length || !e.alive) continue
       // Whoever has the picture to themselves finds it on their display, everybody else over their heads.
       const own = !!q?.local && !q.bot && (views > 1 || !this.many); for (const hud of own ? [q!.hud] : g.hud.each()) {
         const key = `${e.id}|${g.ui.huds.indexOf(hud)}|${own}`; used.add(key); let b = this.bunches.get(key)

@@ -1,8 +1,8 @@
 // Abilities: aimed, wound up, with a cooldown, on every device, for two people and for the computer; factors by name on a body, and powers with a dial.
 import test from './part.mjs'
 import assert from 'node:assert/strict'
-import path from 'node:path'
 import { play } from './harness.mjs'
+import { pilotCode } from '../tools/session.mjs'
 
 const near = (a, b, by = 0.02, what = '') => assert.ok(Math.abs(a - b) <= by, `${what} ${a} is not ${b}`)
 const steps = (s, n) => s.page.evaluate((k) => window.__geco.tick(k).then(() => window.__geco.draw()), n)
@@ -144,7 +144,7 @@ for (const [name, device, views] of [
 ]) test(`a display that is full to the brim has room for buttons and dials: ${name}`, async () => {
   const s = await play(`g.ui.studio.portrait = () => true; g.plane({ size: 60 }); g.players.forEach((p, i) => { const h: any = g.box({ pos: [i * 3, 1, 0], size: [0.6, 2, 0.6], hp: 100, body: 'none' }); p.entity = h; p.camera.follow(h, 'third'); p.hud.bar('health', h)
     g.abilities(p, { slam: { every: 9, aim: true, run() {} }, dash: { every: 4, charge: 0.7, run() {} }, ward: { every: 8, stock: 2, run() {} } }).slam.use(); h.power('Chilli', { seconds: 60, icon: 'chili' }); h.power('Snow', { uses: 3, icon: 'snowflake' }) })
-    g.state.boss = g.box({ pos: [1, 1.5, 7], size: [1, 3, 1], hp: 300, body: 'none' })`, { device, config: `${CONTROLS}, players: { max: 4, split: true }, assets: ['font:*']` }), bad = []; await s.page.addScriptTag({ path: path.join(import.meta.dirname, '../tools/pilot.js') })
+    g.state.boss = g.box({ pos: [1, 1.5, 7], size: [1, 3, 1], hp: 300, body: 'none' })`, { device, config: `${CONTROLS}, players: { max: 4, split: true }, assets: ['font:*']` }), bad = []; await s.page.addScriptTag({ content: await pilotCode() })
   for (const [view, players, size] of views) {
     await s.page.setViewportSize(size); await s.page.waitForFunction((o) => window.__geco.g.render.width === o.width && window.__geco.g.render.height === o.height, size); await s.eval((g, p) => g._enter('play', g.ui.shell.chosen('play', p)), { players }); await s.run(0.5)
     for (const full of [false, true]) { if (full) await s.eval(() => window.__gecoCrowd()); await s.run(0.3); for (const x of await s.eval(() => window.__gecoAudit().out)) bad.push(`${view}${full ? ', full' : ''}: ${x}`) }

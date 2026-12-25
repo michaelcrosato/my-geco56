@@ -118,6 +118,7 @@ export const STYLE = `
 .geco-cell > .geco-btn { position: relative; width: 5.8em; height: 5.8em; pointer-events: auto; cursor: pointer }
 .geco-cell > .geco-btn:hover::after { opacity: .18 }
 .geco-kit .geco-btn > span { font-size: max(11.5px,1.05em) }
+.geco-kit .geco-btn > s { font-size: max(11.5px,1.15em) }
 .geco-cell > small { min-height: 1.9em; font-size: 1.3em; display: grid; place-items: center }
 .geco-ask { display: flex; align-items: center; gap: 1em; padding: .5em .6em .5em 1.3em; border-radius: 3em; background: rgba(12,16,26,.8); color: #fff; font-size: max(var(--g-min),calc(var(--u)*17)); font-weight: 700; text-shadow: none }
 .geco-ask > button { font: inherit; font-size: max(var(--g-min),.86em); color: #fff; border: 0; border-radius: 2em; padding: .5em 1em; background: rgba(255,255,255,.16) }

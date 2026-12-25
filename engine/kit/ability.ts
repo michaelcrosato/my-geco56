@@ -11,6 +11,7 @@ import { Aiming, aimOf, TAP, type AimOptions } from './ability/aim'
 import { against, think, wish } from './ability/bot'
 import { Display, WORDS } from './ability/display'
 import { engage } from './choose'
+import { playerOf } from './status'
 export type { AimOptions } from './ability/aim'
 
 export interface PlayerAbilityOptions {
@@ -163,7 +164,7 @@ declare module '../game' {
 }
 const casters = new Set<Caster>(), displays = new WeakMap<Game, Display>(), display = (g: Game) => displays.get(g)!
 /** @internal The abilities that a player has just now: those of the body he is in, or his own. */ export const casterOf = (p: Player): Caster | undefined => { let own: Caster | undefined; for (const c of casters) if (c.p === p) { if (c.body && c.body === p.entity) return c; if (!c.body) own = c } return own }
-const ownerOf = (g: Game, who: unknown, where: string): Player => { const x = who as any, p = who instanceof Entity ? x.player ?? g.players.find((q) => q.entity === who) : x?.input && x; return p ?? fail(`${where} needs somebody who is played, by a person or by the computer.`, 'Give it a character made with { control: true } or { control: p }, or a player: g.abilities(g.player, { … }) where nobody walks about. Enemies attack with g.brain(e, { attacks: […] }).') }
+const ownerOf = (g: Game, who: unknown, where: string): Player => { const p = who instanceof Entity ? playerOf(who) : (who as Player)?.input && who as Player; return p ?? fail(`${where} needs somebody who is played, by a person or by the computer.`, 'Give it a character made with { control: true } or { control: p }, or a player: g.abilities(g.player, { … }) where nobody walks about. Enemies attack with g.brain(e, { attacks: […] }).') }
 
 export const abilityPlugin: Plugin = {
   name: 'abilities', order: 2,

@@ -5,6 +5,7 @@ import { Entity, type Hurt } from '../core/entity'
 import { check, fail, guard, pickNamed } from '../core/errors'
 import type { Effect } from '../fx/effects'
 import type { RecipeOptions } from '../audio/dsp'
+import type { Player } from '../input/input'
 
 export type StatusName = 'burn' | 'poison' | 'slow' | 'freeze' | 'stun'
 export interface AfflictOptions {
@@ -125,7 +126,7 @@ export function installStatus(g: Game) {
     const { speed, taken, dealt } = o, mod = () => { if (speed ?? taken ?? dealt) this.mod(`$${name}`, { speed, taken, dealt }) }; if (had) { had.left = o.seconds ?? Infinity; had.uses = o.uses; mod(); return had }
     if (o.slot) for (const x of [...this._powers ?? []]) if (x.o.slot === o.slot) x.end(); const p = new Power(this, name, o); if (!this.alive) { p.on = false; return p } (this._powers ??= []).push(p); bearers.add(this); own(this); mod()
     const tall = (this as any).height ?? 1.4; if (o.color) dye(this); if (o.fx) p.fx = g.fx?.(o.fx, this, { on: this, scale: Math.max(0.6, tall / 1.8), color: o.color, sfx: false }); g.sfx?.('powerup', { at: this, volume: 0.5 }); g.fx?.('pickup', this, { color: o.color, sfx: false, scale: Math.max(0.7, tall / 1.6) })
-    const said = o.label ?? name.replace(/[_-]+/g, ' ').replace(/^./, (c) => c.toUpperCase()); if (said && (o.dial ?? !!(this as any).player)) g.hud?.popup(this, said, { color: o.color, size: 1.1 })
+    const said = o.label ?? name.replace(/[_-]+/g, ' ').replace(/^./, (c) => c.toUpperCase()); if (said && (o.dial ?? !!playerOf(this))) g.hud?.popup(this, said, { color: o.color, size: 1.1 })
     if (o.start) guard(`${this.label}.power('${name}') start`, () => o.start!(this, p)); g.emit('power', this, p); return p
   }
   Object.defineProperty(P, 'powers', { configurable: true, get(this: Entity) { return this._powers ?? NONE } })
@@ -162,7 +163,7 @@ export function installStatus(g: Game) {
         if (e._mods) for (const [k, m] of e._mods) if (now >= m.until) { e._mods.delete(k); pace(e) }
         for (const p of [...e._powers ?? []]) {
           p.left -= dt; if (p.left <= 0) { g.sfx?.(GONE, { at: e, volume: 0.6 }); p.end(); continue }
-          if (p.left < WANE && (p.tick -= dt) <= 0) { p.tick = 0.5; if (p.o.dial ?? !!(e as any).player) g.sfx?.(WANES, { at: e, volume: 0.5, pitch: 1.2 - p.left * 0.1 }) }
+          if (p.left < WANE && (p.tick -= dt) <= 0) { p.tick = 0.5; if (p.o.dial ?? !!playerOf(e)) g.sfx?.(WANES, { at: e, volume: 0.5, pitch: 1.2 - p.left * 0.1 }) }
         }
       }
     },
@@ -172,5 +173,7 @@ export function installStatus(g: Game) {
 const NONE: readonly Power[] = []
 /** Whoever has a power just now, for the dials (kit/ability/display). */
 export const bearers = new Set<Entity>()
+/** Who plays somebody: a character knows it by itself, a box that was made the player's body does not. */
+export const playerOf = (e: Entity): Player | undefined => (e as any).player ?? e.g.players.find((p) => p.entity === e)
 /** Gives somebody what a hit leaves behind. */
 export const leave = (e: Entity, l: Leaves | undefined, from?: any) => { if (!l || !e.alive) return; typeof l === 'string' ? e.afflict(l, { from }) : e.afflict(l[0], { from, ...l[1] }) }
