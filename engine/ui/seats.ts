@@ -156,6 +156,6 @@ export function lobby(ui: Ui, o: LobbyOptions, go: () => void): (dt: number) => 
 }
 /** Gives everyone their place, their device and what they chose. */
 function seat(ui: Ui, people: { from: From; pick: Record<string, number> }[], rivals: Record<string, number>[], picks: Record<string, Pick>) {
-  const { g } = ui, names = (pick: Record<string, number>) => Object.fromEntries(Object.entries(picks).map(([k, c]) => [k, c.items[pick[k]].id])); ui.shell.seated = true; g.inputs.setPlayers(people.length + rivals.length); g.save.$picks = names(people[0].pick); if (rivals.length) g.save.$rivals = rivals.map(names)
+  const { g } = ui, names = (pick: Record<string, number>) => Object.fromEntries(Object.entries(picks).map(([k, c]) => [k, c.items[pick[k]].id])); ui.shell.seated = true; g.inputs.setPlayers(people.length + rivals.length); if (Object.keys(picks).length) g.save.$picks = names(people[0].pick); if (rivals.length) g.save.$rivals = rivals.map(names)
   g.players.forEach((p: Player, i) => { const who = people[i]; p.local = true; p.bot = !who; p.name = who ? `${ui.shell.word('player')} ${i + 1}` : `CPU ${i + 1 - people.length}`; p.device = !who ? 'bot' : who.from.hand === 'mouse' ? 'keyboard' : who.from.hand; Object.assign(p.data, names(who ? who.pick : rivals[i - people.length])) }); ui.shell.nameBots()
 }

@@ -5,6 +5,7 @@ export interface Pilot {
   /** Which player the script steers. 0 is the first, 1 the second. */ who: number
   /** What --each gave this run: { level: 2 }. */ arg: any
   /** Enters a scene at once, as if chosen from the menu: level and mode name entries of the menu, so stars and unlocking count; a name from menu.options sets that option, players: 2 seats a second person at this machine. */ start(scene?: string, params?: any): Promise<void>
+  /** Begins one of game({ challenges }) by its id, without the words before it: its clock runs. Then t.until(() => g.over), and g.challenge tells cleared, score and time. */ start(scene: 'challenge', id: string, params?: any): Promise<void>
   wait(seconds?: number): Promise<void>
   /** Presses everything at random, like an impatient player; the same way every time. */ mash(seconds?: number, seed?: number): Promise<void>
   /** Lets time pass until fn() is true; fails after timeout seconds of game time. */ until(fn: () => any, timeout?: number, what?: string): Promise<boolean>

@@ -226,6 +226,7 @@ export class Game {
   /** @internal A change of scene that a menu, a pause or slow motion would hold up. */
   get _due() { const n = this.next; return !!n && (n.still || this.paused || performance.now() > n.due) && performance.now() > n.due - 250 }
   /** @internal */ get _leaving() { return !!this.next }
+  /** @internal For so many steps the world stands, and only the network, the controls and the challenge go on, which waits like that for its start. */ _still = 0
   /** @internal */ get _frozen() { return !!this.next?.still }
   /** @internal */ async _follow() { const n = this.next!; this.next = null; this.paused = false; await this._enter(n.name, n.params) }
   /** Starts the current scene again from the beginning. */
@@ -292,6 +293,7 @@ export class Game {
   /** @internal one step of the game */
   async _tick() {
     if (this.next?.still) { await this._follow(); return } const dt = STEP
+    if (this._still > 0) { await this.stand(); return }
     this.inTick = true
     this.hook('tick', dt)
     this.clock.advance(dt)
@@ -311,6 +313,11 @@ export class Game {
     if (this.clock.woke) { this.clock.woke = false; for (let i = 0; i < 24; i++) await null }
     this.inTick = false
     if (this.next && this.clock.time >= this.next.at) await this._follow()
+  }
+  /** A step in which the world stands. */
+  private async stand() {
+    this._still--; this.inTick = true; for (const p of this.byOrder!) if (STANDING.has(p.name) && p.tick) guard(`${p.name} tick`, () => p.tick!(this, STEP))
+    for (const e of this.entities) e._keep(); this.inTick = false; if (this.next && (this.next.at -= STEP) <= this.clock.time) await this._follow()
   }
   /** @internal movement for entities without their own controller */
   _step(e: Entity, dt: number) { const x = e as any; if (x._route && !x._move) return; if (x._move) guard(`${e.label} move`, () => x._move(dt)); else if (!e.body || e.body.kind === 'kinematic') e.pos.addScaledVector(e.vel, dt) }
@@ -360,7 +367,7 @@ export class Game {
 /** What the command-line tools set before the page loads. */
 export interface ToolOptions { hold?: boolean; seed?: number | string; scene?: string; params?: any; quality?: string; mute?: boolean; device?: string; [k: string]: any }
 
-const realRandom = Math.random
+const realRandom = Math.random, STANDING = new Set(['net', 'challenge', 'input'])
 /** Under which name it is kept how long a scene took to build. */
 const buildKey = (name: string, params: any) => params?.level === undefined ? name : `${name} ${params.level}`
 const defaults: Plugin[] = []
