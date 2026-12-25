@@ -9,7 +9,7 @@ import { STEP } from '../core/time'
 import { GROUPS } from '../physics/physics'
 import { PRESSED, type Nimble } from './skills'
 import { Mover } from './controller'
-import type { Body, Ways } from './motion/body'
+import type { Body, Print, Ways } from './motion/body'
 
 /** Gap the capsule keeps from the world. */
 const GAP = 0.02
@@ -91,7 +91,7 @@ export interface Walks extends Nimble { readonly walker?: Walker; jump(): boolea
 export interface Manner {
   /** Sets where the walker wants to go, with the speed that is asked for. */ want(top: number): void
   /** Turns by today's numbers. Left out: to where it goes. */ turn?(): void
-  landed(hard: number): void; /** It has jumped by its player's button. */ leapt?(): void; /** A foot has come down. */ trod?(): void; /** After a crash. */ slam?(): void
+  landed(hard: number): void; /** It has jumped by its player's button. */ leapt?(): void; /** A foot has come down, here. */ trod?(print: Print): void; /** After a crash. */ slam?(): void
   /** Rolls by today's numbers. */ roll(): void; /** What is seen and heard of a roll that the runner does. */ rolls?(): void; /** Still recovers from a roll. */ tired?(): boolean
   /** Is the jump button let go? */ eases(): boolean
   /** Its player's other buttons. */ acts?(busy: boolean): void; /** Is it thrown about, so that nothing begins? */ held?(): boolean
@@ -105,7 +105,7 @@ export function waysOf(e: Walks, own: Manner): Ways {
       if (own.turn) own.turn(); else if (!e.strafe && !(e.rooted > 0) && e.wish.lengthSq() > 0.01) b.face(e.wish.x, e.wish.z, e.turnRate)
     },
     flow(b) { e.walker!.keep(STEP, b.jumps) }, bound: () => e.walker!.bound, afloat: () => e.walker!.swimming, held: () => !!own.held?.(), tired: () => !!own.tired?.(), landed: land,
-    trod: () => own.trod?.(), roll: () => own.roll(), rolls: () => own.rolls?.(), slam: () => own.slam?.(), leapt: () => own.leapt?.(), acts: (_b, busy) => own.acts?.(busy), jolt() {},
+    trod: (b) => own.trod?.(b.print), roll: () => own.roll(), rolls: () => own.rolls?.(), slam: () => own.slam?.(), leapt: () => own.leapt?.(), acts: (_b, busy) => own.acts?.(busy), jolt() {},
     jump(b) {
       const w = e.walker!, p = b.pad; if (!e.g.inputs.index.has('jump')) return; w.held = p.down('jump'); w.boost = b.since('pound') <= 0.32 ? 1.35 : 1
       if (p.waits('jump')) { p.eat('jump'); if (e.jump()) own.leapt?.() } if (own.eases()) w.ease()

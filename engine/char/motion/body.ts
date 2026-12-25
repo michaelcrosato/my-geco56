@@ -39,6 +39,8 @@ export class Lane {
   past(from: string | number) { return typeof from === 'number' ? this.t >= from : this.i >= this.x.beats.indexOf(from) }
 }
 
+/** Where a foot came down. on('step', (surface, who, print) => …) hands it on, for tracks in snow and for those who follow them. It is filled in again with every step: copy what you keep. */
+export interface Print { /** 0 the left, 1 the right. */ foot: Side; x: number; y: number; z: number; /** The way he looks. */ yaw: number }
 /** What each kind of body has in a way of its own: people (people.ts), and those with a Walker (creature-walk.ts). */
 export interface Ways {
   /** Goes, falls and swims by today's numbers, for one step. */ crisp(b: Body, share: number, air: number): void
@@ -47,7 +49,7 @@ export interface Ways {
   /** Deep water carries him. */ afloat(b: Body): boolean; /** Shares of his run in it, without and with sprint. Left out: as on foot. */ readonly swim?: readonly [number, number]
   /** Is he thrown about, so that nothing begins? Does he still recover from a roll? */ held?(b: Body): boolean; tired?(b: Body): boolean
   /** Back on the ground at this speed, after so many seconds in the air. */ landed(b: Body, hard: number, flew: number): void
-  /** A foot has come down. */ trod(b: Body, foot: Side): void
+  /** A foot has come down: b.print. */ trod(b: Body): void
   /** A knock that is only seen. */ jolt(b: Body, kind: string, power: number, x: number, y: number, z: number): void
   /** Rolls by today's numbers. */ roll(b: Body): void
   /** What is seen of a roll, of a jump in the air, of a crash. */ rolls?(b: Body): void; again?(b: Body): void; slam?(b: Body): void
@@ -87,7 +89,7 @@ export class Body implements Moving {
   /** By the stick of a player. */ steered = false; /** With the sprint button. */ sprints = false; /** Something held him when the step began: a blow, a stun. */ locked = false; /** Orders of code: to run, not to walk. */ runs = true
   /** Gathers speed, turns in arcs, skids. Otherwise today's numbers rule. */ flows = false
   /** Its numbers: those of DRIVE, and what the game said over them. */ hand: typeof DRIVE = DRIVE
-  /** m/s with the stick pushed all the way, and with the stick as it is. */ top = 0; asked = 0
+  /** m/s with the stick pushed all the way, and with the stick as it is. */ top = 0; asked = 0; /** No faster than this where it is too low to walk. */ crawl = Infinity
 
   // ---- what is left of what he did: seconds that run out ----
   /** His hands take hold of nothing: now, and as it was before this step; what a move that ends adds to it. */ again = 0; still = 0; credit = 0
@@ -103,14 +105,15 @@ export class Body implements Moving {
   // ---- what he holds on to ----
   /** Out of the wall, where he comes from and where he goes over an edge, the way along a rail or of a dash. */ readonly out = new Vector3(); readonly from = new Vector3(); readonly to = new Vector3(); readonly along = new Vector3()
   /** What it belongs to, and where that was. */ host?: Entity; readonly hostAt = new Vector3()
-  /** Metres along it, or how high it is; seconds the stick asks for something; seconds until the next dust. */ far = 0; stick = 0; dust = 0
+  /** Metres along it, or how high it is; seconds the stick asks for something; seconds until the next dust. */ mark = 0; stick = 0; dust = 0
   /** Seconds that a pull up takes. */ span = 0; climbs?: Climbable; rail?: Track; /** What he did before this move, in today's words: 'wall', 'hang' …. */ clung = ''
   /** Limbs that hold, for the cue. */ readonly holds: Record<LimbName, Hold | null> = { handL: null, handR: null, footL: null, footR: null }
 
   /** What a move has found when it was asked, for its begin: never look for a thing twice. */ found?: unknown
+  /** What hero.do was given with the move that he makes: the bench to sit on. */ target?: Entity
 
   // ---- his feet ----
-  /** Goes on them; through two steps: 0 the left foot comes down, .5 the right; and how many have come down. */ going = false; phase = 0; steps = 0
+  /** Goes on them; through two steps: 0 the left foot comes down, .5 the right; and how many have come down. */ going = false; phase = 0; steps = 0; /** Where the last one is. */ readonly print: Print = { foot: 0, x: 0, y: 0, z: 0, yaw: 0 }
 
   // ---- what moves do ----
   /** Goes over to another move in the middle of a step. The runner says how. */ becomes: (move: string) => void = () => {}
@@ -129,13 +132,19 @@ export class Body implements Moving {
   /** Neither stands nor falls: he holds on to something. */ clings() { this.m.grounded = false; this.m.air = 0.2; this.moved = true }
   /** Goes by his speed, once a step, through Mover. */
   shift() { const { m } = this, v = this.e.vel, x = v.x, z = v.z; m.move(STEP); this.moved = true; this.met = m.wall ? -(x * m.wallNormal.x + z * m.wallNormal.z) : 0 }
-  /** Height of the mover when he stands upright, while he does not. */ private upright = 0
+  /** Height, half width and highest step of the mover when he stands upright, while he does not. */ private upright = 0; private wide = 0; private over = 0
   /** Makes himself small, or stands up again if there is room for it. Returns whether he is small. */
   duck(share: number): boolean {
-    const s = this.m.s, full = this.upright || s.height; if (share >= 1) { if (this.upright && !this.around.low()) this.stand(); return !!this.upright }
-    const to = Math.max(s.radius * 2.02, full * share); if (to > s.height + 1e-6 && this.around.low(to)) return true; this.upright = full; s.height = to; return true
+    const s = this.m.s, full = this.upright || s.height; if (this.flows) { this.fit(share); return this.small } if (share >= 1) { if (this.upright && !this.around.low()) this.stand(); return !!this.upright }
+    const to = Math.max(s.radius * 2.02, full * share); if (to > s.height + 1e-6 && this.around.low(to)) return true; this.shrinks(); s.height = to; return true
   }
-  stand() { if (this.upright) this.m.s.height = this.upright; this.upright = 0 }
+  private shrinks() { const s = this.m.s; if (this.upright) return; this.upright = s.height; this.wide = s.radius; this.over = s.step }
+  /** Takes up this share of his height, if there is room to be so tall. Down on his belly he is narrower too, and climbs lower steps. */
+  fit(share: number) {
+    const s = this.m.s; if (share >= 1 && !this.upright) return; this.shrinks(); const to = this.upright * share, r = Math.min(this.wide, to / 2.02); if (to > s.height + 1e-6 && !this.around.room(to, r)) return
+    if (share >= 1) this.stand(); else { s.height = to; s.radius = r; s.step = Math.min(this.over, to * 0.45) }
+  }
+  stand() { const s = this.m.s; if (this.upright) { s.height = this.upright; s.radius = this.wide; s.step = this.over } this.upright = 0 }
   get small() { return this.upright > 0 }
   get full() { return this.upright || this.m.s.height }
   tall(share: number) { this.duck(share) }

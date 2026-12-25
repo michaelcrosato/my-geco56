@@ -17,10 +17,15 @@ export const air: MoveSet = {
     // Today letting go of the cloth takes a step of its own.
     when: (b: Body) => b.m.air <= 0.08 ? 'he has only just left the ground' : !b.flows && b.body.name === 'glide' && !b.pad.down('jump') ? 'he lets go of the cloth' : undefined, begin: (b: Body) => { b.e.skills.span = 0.2; b.e.skills.flips++; b.vel.x = b.vel.y = b.vel.z = 0; b.e.g.sfx?.('whoosh', { at: b.e, volume: 0.5 }) },
     step: (b: Body) => {
-      const { e, m } = b, v = e.vel; if (b.t < 0.2) { v.set(0, 1.2, 0); m.free = 0.03; b.shift(); return } v.x = v.z = 0; v.y = -30; m.free = 0; b.shift(); if (b.t > 3 || m.grounded) return ''
+      const { e, m } = b, v = e.vel; if (b.t < 0.2) {
+        // While he turns he may still think better of it. Later a press waits for the ground.
+        if (b.flows && b.jumps > 0 && b.pad.waits('jump')) { b.pad.eat('jump'); return 'air_jump' }
+        v.set(0, 1.2, 0); m.free = 0.03; b.shift(); return
+      }
+      v.x = v.z = 0; v.y = -30; m.free = 0; b.shift(); if (b.t > 3 || m.grounded) return b.flows && m.grounded ? 'land_hard' : ''
     },
     end: (b: Body) => {
-      const { e, m } = b, g = e.g; if (!m.grounded || !b.moved) return; const r = 2.6 * Math.max(1, b.h / 1.6), harm = b.n.harm, on = m.ground; e.rooted = Math.max(e.rooted, 0.16); b.tell('land', 30); on?.emit('pounded', e); 
+      const { e, m } = b, g = e.g; if (!m.grounded || !b.moved) return; const r = 2.6 * Math.max(1, b.h / 1.6), harm = b.n.harm, on = m.ground; if (!b.flows) e.rooted = Math.max(e.rooted, 0.16); b.tell('land', 30); on?.emit('pounded', e); 
       g.fx?.('slam', e.pos, { scale: 0.7, sfx: false }); g.sfx?.('impact_stone', { at: e, volume: 0.8 }); e.player?.camera.shake(0.45); e.player?.input.rumble(0.8, 0.15)
       if (harm) for (const o of [...g.entities]) if (o !== e && o.alive && o.maxHp > 0 && !(e.team && o.team === e.team) && !(o.is('player') && !o.team) && Math.abs(o.pos.y - e.pos.y) < 1.2 && e.dist(o) < r + ((o as any).radius ?? 0.4)) o.hurt(harm, { from: e, push: 6, lift: 5, kind: 'pound' })
       b.ways.slam?.(b)

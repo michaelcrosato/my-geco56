@@ -435,8 +435,9 @@ export class Creature extends Entity {
   /** @internal its own flash and flinch are enough */ _afterHurt() {}
   /** @internal */ _afterDeath() {
     this.addTag('corpse'); this.stop(); this.expression('dead'); this.play('die', { fade: 0.05 }); this.wish.set(0, 0, 0); this.blocking = false; this.watched = undefined; this.solid(GROUPS.ghost)
-    this.g.after(this.stay, () => { if (!this.alive && !this.data.$stays) { this.play('vanish'); this.g.after(0.36, () => { if (!this.alive) this.remove() }) } })
+    const n = ++this.deaths, gone = () => !this.alive && n === this.deaths /* brought back and killed again, it has its time anew */; this.g.after(this.stay, () => { if (gone() && !this.data.$stays) { this.play('vanish'); this.g.after(0.36, () => { if (gone()) this.remove() }) } })
   }
+  private deaths = 0
   private solid(group: number) { if (this.walker) for (const c of this.body?.colliders ?? []) c.setCollisionGroups(group) }
   /** Brings it back to life. */
   revive(hp = this.maxHp) { this.removeTag('corpse'); this.alive = true; this.hp = hp; this.rooted = 0; this.stop(); this._pose.plays.length = 0; this.expression('neutral'); this.play('appear'); this.solid(this.walker?.o.ball ? GROUPS.body : GROUPS.character); return this }

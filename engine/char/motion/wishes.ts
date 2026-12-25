@@ -10,16 +10,20 @@ import type { Act, V3, Wishes } from './move'
 /** What the presses are called in the controls of a game, in the order in which they are looked at. */
 const KEYS: Record<Act, string> = { dash: 'dash', jump: 'jump', roll: 'roll', crouch: 'crouch', use: 'interact', attack: 'attack', world: '' }
 export const PRESSES = ['dash', 'jump', 'roll', 'crouch', 'use', 'attack'] as const satisfies readonly Act[]
+/** Where today's numbers rule and nothing holds him, a crouch comes before a jump. */
+export const CROUCH_FIRST = ['dash', 'crouch', 'jump', 'roll', 'use', 'attack'] as const satisfies readonly Act[]
 /** Today's numbers: a crouch counts on the step on which it is pressed, and a dash or a roll that is refused is gone. */
 const CRISP: Record<Act, number> = { ...HELP.early, crouch: 0 }, GONE: Partial<Record<Act, true>> = { dash: true, roll: true }
 /** Steps over which turns of the stick are counted, and how far it has to be pushed for that. */
 const ROUND = 33, RIM = 0.7, LONG_AGO = -1e9
 
+const never = (): Record<Act, number> => ({ dash: LONG_AGO, jump: LONG_AGO, roll: LONG_AGO, crouch: LONG_AGO, use: LONG_AGO, attack: LONG_AGO, world: LONG_AGO })
+
 export class Pad implements Wishes {
   push = 0; readonly way: V3 = { x: 0, y: 0, z: 1 }; sprint = 0; fresh = false
   /** The stick as the hand holds it: to the right and ahead. */ x = 0; y = 0; /** Where it points in the world, before a leap bends it. */ readonly plain = new Vector3()
   /** hero.do asks: as if everything were pressed just now. */ willing = false
-  private input?: Input; private low = false; private ducked = LONG_AGO; private readonly own: Record<Act, number> = { dash: LONG_AGO, jump: LONG_AGO, roll: LONG_AGO, crouch: LONG_AGO, use: LONG_AGO, attack: LONG_AGO, world: LONG_AGO }
+  private input?: Input; private low = false; private ducked = LONG_AGO; private readonly own = never(); private readonly shut = never()
   /** Turns of the last steps in a ring, and the angle before. */ private readonly turns = new Float64Array(ROUND); private at = 0; private last = NaN; private rested = false
   constructor(readonly b: Body) {}
 
@@ -47,7 +51,12 @@ export class Pad implements Wishes {
 
   get turn() { return wrapAngle(Math.atan2(this.way.x, this.way.z) - this.b.course) }
   get whirl() { let n = 0; for (let i = 0; i < ROUND; i++) n += this.turns[i]; return Math.abs(n) / (Math.PI * 2) }
-  waits(a: Act) { return this.willing || this.b.e.g.time - this.pressed(a) <= (this.b.flows ? HELP.early : CRISP)[a] }
+  waits(a: Act) {
+    if (this.willing) return true; const now = this.b.e.g.time, at = this.pressed(a), early = HELP.early[a]; if (!this.b.flows) return now - at <= CRISP[a]
+    // What is pressed in the middle of a move that lets nothing in waits for the moment that does.
+    return now - at <= early || now - at <= HELP.patient && at <= this.shut[a] && now - this.shut[a] <= early
+  }
+  /** His move does not let that press in now. */ shuts(a: Act) { this.shut[a] = this.b.e.g.time }
   eat(a: Act) { this.own[a] = LONG_AGO; if (a === 'crouch') this.ducked = LONG_AGO; const i = this.index(a); if (this.input && i >= 0) this.input._last[i] = LONG_AGO }
   /** Nobody took it: it waits, except where today's numbers rule. */ spare(a: Act) { if (!this.b.flows && GONE[a]) this.eat(a) }
   down(a: Act) { return this.willing || (a === 'crouch' ? this.low : !!this.input && this.has(KEYS[a]) && this.input.down(KEYS[a])) }

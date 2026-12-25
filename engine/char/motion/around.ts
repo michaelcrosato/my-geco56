@@ -1,6 +1,6 @@
 // What is near him and ahead: rays that are cast when the first move asks for them, and kept for the step. It looks ahead by time, never by
 // metres, so that whoever is fast is told in time. Nobody asks: nothing is cast. Answers are filled in again and again, never made anew.
-import { Vector3, type Vector3Like } from 'three'
+import { Matrix4, Vector3, type Vector3Like } from 'three'
 import type { Entity } from '../../core/entity'
 import { STEP } from '../../core/time'
 import { GROUPS, type Physics } from '../../physics/physics'
@@ -12,7 +12,7 @@ import { HELP } from './law'
 import type { Around, Grip, Knob, Lip, Side, Wall } from './move'
 
 const _p = new Vector3(), _d = new Vector3()
-let ray: InstanceType<Physics['R']['Ray']> | undefined
+const UPRIGHT = { x: 0, y: 0, z: 0, w: 1 }; let ray: InstanceType<Physics['R']['Ray']> | undefined, post: InstanceType<Physics['R']['Capsule']> | undefined
 interface Meeting { timeOfImpact: number; normal: Vector3Like; collider: { handle: number } }
 interface Landing { t: number; at: Vector3; out: Vector3; speed: number; host?: Entity }
 /** An edge as his hands find it: with the way he reaches for it, and how far his chest is from the wall. */
@@ -22,12 +22,15 @@ interface Told<T> { tick: number; of: number; yes: boolean; readonly is: T }
 const told = <T>(is: T): Told<T> => ({ tick: -1, of: 0, yes: false, is }), v3 = () => new Vector3(), wall = (): Wall => ({ gap: 0, at: v3(), out: v3(), host: undefined, top: 0, room: 0 })
 /** A fall worked out ahead: steps from now, height, speed upwards, and whether the button still holds him up. */
 const _f = { n: 0, y: 0, v: 0, held: false }, onward = (m: Mover) => { _f.v -= m.pull(_f.v, _f.held) * STEP; if (_f.v <= -1.7) _f.held = false; _f.y += _f.v * STEP; _f.n++ }
-/** Things that are climbed and ridden, as places for hands. */
-const knobs = new WeakMap<Entity, Knob>(), knobOf = (e: Entity) => { let k = knobs.get(e); if (!k) knobs.set(e, k = { e, matrix: () => e._true().matrixWorld.elements }); return k }
+/** Things as places for hands, where the rules have them. Latches and levers bring knobs of their own (knobs.ts). */
+const knobs = new WeakMap<Entity, Knob>(), ONE = new Vector3(1, 1, 1), _m = new Matrix4()
+function knobOf(e: Entity) {
+  let k = knobs.get(e); if (k) return k; const m = new Matrix4(); knobs.set(e, k = { e, matrix() { m.identity(); for (let x: Entity | undefined = e; x; x = x.parent) m.premultiply(_m.compose(x.pos, x.quat, ONE)); return m.elements } }); return k
+}
 
 export class Senses implements Around {
   private readonly front = told(wall()); private readonly sides = [told(wall()), told(wall())]; private readonly edge = told<Edge>({ at: v3(), out: v3(), along: v3(), y: 0, by: v3(), gap: 0 }); private readonly end = told<Landing>({ t: 0, at: v3(), out: v3(), speed: 0 })
-  private readonly fall = told({ y: 0, far: 0 }); private readonly wet = told({ depth: 0, top: 0 }); private readonly over = { tick: -1, y: 0 }; private readonly beam = { tick: -9, w: Infinity }; private next = 0; /** The landing was asked for when he had gone his way on this step already. */ private after = false; private best?: Entity; private near = 0
+  private readonly fall = told({ y: 0, far: 0 }); private readonly wet = told({ depth: 0, top: 0 }); private readonly over = { tick: -1, y: Infinity, x: 0, z: 0, low: Infinity }; private readonly beam = { tick: -9, w: Infinity }; private next = 0; /** The landing was asked for when he had gone his way on this step already. */ private after = false; private best?: Entity; private near = 0
   constructor(readonly b: Body) {}
   /** Has this been asked on this step already? */
   private known(a: Told<unknown>, of = 0) { const now = this.b.e.g.clock.tick; if (a.tick === now && a.of === of) return true; a.tick = now; a.of = of; a.yes = false; return false }
@@ -78,13 +81,34 @@ export class Senses implements Around {
     const face = this.cast(p.x, top - 0.12, p.z, -n.x, 0, -n.z, b.r + 0.35); if (!face || Math.abs(face.normal.y) > 0.3) return null; out.set(face.normal.x, 0, face.normal.z).normalize()
     k.gap = face.timeOfImpact - b.r * 0.96; k.y = k.at.y = top; k.at.x = p.x - n.x * face.timeOfImpact; k.at.z = p.z - n.z * face.timeOfImpact; k.along.x = out.z; k.along.z = -out.x; k.host = this.owner(face); a.yes = true; return k
   }
+  /** Just before him, by his own width and by time. A beam that he has seen counts until it is behind him. */
   roof() {
-    const a = this.over, now = this.b.e.g.clock.tick; if (a.tick === now) return a.y; a.tick = now; const { b } = this, p = b.e.pos, v = b.e.vel, t = HELP.ahead.roof, from = b.h * 0.25
-    return a.y = from + (this.cast(p.x + v.x * t, p.y + from, p.z + v.z * t, 0, 1, 0, b.h)?.timeOfImpact ?? Infinity)
+    const a = this.over, now = this.b.e.g.clock.tick; if (a.tick === now) return a.y; const fresh = a.tick !== now - 1; a.tick = now; const { b } = this, p = b.e.pos, s = b.speed, w = s > 0.3 ? b.course : b.pad.push > 0.2 ? Math.atan2(b.pad.way.x, b.pad.way.z) : b.yaw, dx = Math.sin(w), dz = Math.cos(w)
+    const k = b.r + 0.08 + s * HELP.ahead.roof, from = b.h * 0.24, x = p.x + dx * k, z = p.z + dz * k, h = this.cast(x, p.y + from, z, 0, 1, 0, b.h), y = !h || h.timeOfImpact < 1e-3 /* a wall */ ? Infinity : from + h.timeOfImpact
+    if (y < b.h) { a.x = x; a.z = z; a.low = p.y + y } else if (a.low < Infinity) { const ax = a.x - p.x, az = a.z - p.z, ahead = ax * dx + az * dz; if (fresh || ahead < -b.r - 0.12 || Math.abs(ax * dz - az * dx) > b.r + 0.12 || ahead > k + 0.1) a.low = Infinity }
+    return a.y = Math.min(y, a.low - p.y)
+  }
+  /** His head is about to meet the edge of a ceiling, and a little to the side there is none: that way goes to out. */
+  corner(out: Vector3): boolean {
+    // A round head slides off an edge by itself once it is out by half its width: only a smaller one in it has to get by.
+    const { b } = this, e = b.e, p = e.pos, r = b.m.s.radius * 0.6, y = p.y + b.m.s.height, up = e.vel.y * 0.12, w = b.course; if (this.clear(p.x, y, p.z, up, r)) return false
+    for (let n = 0; n < 2; n++) for (let i = 0; i < 4; i++) { const a = w + i * Math.PI / 2, k = r + n * HELP.corner; out.set(Math.sin(a), 0, Math.cos(a)); if (this.clear(p.x + out.x * k, y, p.z + out.z * k, up, r)) return true } return false
+  }
+  /** Does an upright post, so high and r wide, meet nothing solid? */
+  private clear(x: number, y: number, z: number, high: number, r: number) {
+    const e = this.b.e, P = e.g.physics, R = P.R; P.flush(); post ??= new R.Capsule(1, 1); post.radius = r; post.halfHeight = high / 2
+    return !P.world.intersectionWithShape(_p.set(x, y + high / 2, z), UPRIGHT, post, R.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.solidQuery, undefined, e.body?.rb, this.solid)
+  }
+  /** Is there nothing solid within r of a place? */
+  private free(at: Vector3, r: number) { const e = this.b.e, P = e.g.physics, R = P.R; P.flush(); const q = P.world.projectPoint(at, false, R.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.solidQuery, undefined, e.body?.rb, this.solid); return !q || !q.isInside && at.distanceToSquared(q.point as Vector3) > r * r * 0.94 }
+  /** Metres down to what is under him, 20 at most. */ deep() { return this.below(0, 0) }
+  /** Can he be so tall and so wide where he is? */
+  room(tall: number, r: number) {
+    const p = this.b.e.pos; return !this.low(tall) && this.free(_p.set(p.x, p.y + tall - r, p.z), r)
   }
   drop() {
     const a = this.fall; if (this.known(a)) return a.yes ? a.is : null; const { b } = this, w = b.course, x = Math.sin(w), z = Math.cos(w), far = b.r + b.speed * HELP.ahead.drop, deep = HELP.teeter[0], y = this.below(x * far, z * far); if (y < deep) return null
-    let lo = 0, hi = far; for (let i = 0; i < 4; i++) { const mid = (lo + hi) / 2; if (this.below(x * mid, z * mid) < deep) lo = mid; else hi = mid } a.is.y = y; a.is.far = hi; a.yes = true; return a.is
+    let lo = 0, hi = far; for (let i = 0; i < 4; i++) { const mid = (lo + hi) / 2; if (this.below(x * mid, z * mid) < deep) lo = mid; else hi = mid } a.is.y = y; a.is['far'] = hi; a.yes = true; return a.is
   }
   width() {
     // Seldom another from one step to the next: every fourth is enough.
@@ -95,15 +119,25 @@ export class Senses implements Around {
   landing(): Landing | null {
     const a = this.end, { b } = this, m = b.m, v = b.e.vel, p = b.e.pos, L = a.is, now = b.e.g.clock.tick; if (a.tick === now) { if (b.moved && !this.after) { this.after = true; L.t -= STEP } return a.yes ? L : null } this.after = b.moved
     const same = a.tick === now - 1 && Math.abs(v.y - this.next) < 0.01; a.tick = now; this.next = v.y - m.pull(v.y, b.rising) * STEP; if (m.grounded) { a.yes = false; return null }
-    if (same && (now + b.e.id) % 3) { L.t -= STEP; a.yes &&= L.t > 0; return a.yes ? L : null } a.yes = false; if (b.e.g.physics.dirty) return null
+    if (same && (now + b.e.id) % 3) { L.t -= STEP; a.yes &&= L.t > 0 } else a.yes = !b.e.g.physics.dirty && this.arc(L, 1, 0, 15); return a.yes ? L : null
+  }
+  private readonly further: Landing = { t: 0, at: v3(), out: v3(), speed: 0 }
+  /** By what share he has to be faster to come down on a top that he would just miss: 1 if he misses none. */
+  short(): number {
+    const { b } = this, L = this.further, [metres, most] = HELP.short, toes = b.r * 0.6, y = this.arc(L, 1, toes, 6) ? L.at.y : -Infinity; if (!this.arc(L, 1 + most, toes, 6) || L.at.y < y + 0.3) return 1
+    const k = Math.min(most, metres / Math.max(0.1, b.speed * L.t)); return this.arc(L, 1 + k / 2, toes, 6) && L.at.y > y + 0.3 ? 1 + k / 2 : this.arc(L, 1 + k, toes, 6) && L.at.y > y + 0.3 ? 1 + k : 1
+  }
+  /** Works out where the fall ends that he is on, with so much of his flat speed, for what is so far before his middle; along straight lines that take so many steps each. */
+  private arc(L: Landing, share: number, toes: number, steps: number): boolean {
+    const { b } = this, m = b.m, v = b.e.vel, p = b.e.pos, vx = v.x * share, vz = v.z * share, k = toes / Math.max(1e-6, Math.hypot(v.x, v.z)), x0 = p.x + v.x * k, z0 = p.z + v.z * k
     const F = _f; F.n = 0; F.y = p.y; F.v = v.y; F.held = b.rising; while (F.v > 0 && F.n < 90) onward(m)
     while (F.n < 90) {
-      const { n, y, v: f, held } = F; for (let i = 0; i < 15; i++) onward(m); const x = v.x / 4, down = y - F.y, z = v.z / 4, far = Math.hypot(x, down, z); if (far < 1e-6) return null
-      const X = p.x + v.x * n * STEP, Y = y + 0.05, Z = p.z + v.z * n * STEP, h = this.cast(X, Y, Z, x / far, -down / far, z / far, far, true); if (!h) continue; if (h.timeOfImpact < 1e-3 || h.normal.y < 0.5) return null
-      // That quarter once more, to the step on which he is there.
+      const { n, y, v: f, held } = F; for (let i = 0; i < steps; i++) onward(m); const x = vx * steps * STEP, down = y - F.y, z = vz * steps * STEP, far = Math.hypot(x, down, z); if (far < 1e-6) return false
+      const X = x0 + vx * n * STEP, Y = y + 0.05, Z = z0 + vz * n * STEP, h = this.cast(X, Y, Z, x / far, -down / far, z / far, far, true); if (!h) continue; if (h.timeOfImpact < 1e-3 || h.normal.y < 0.5) return false
+      // That line once more, to the step on which he is there.
       const k = h.timeOfImpact / far; L.at.set(X + x * k, Y - down * k, Z + z * k); F.n = n; F.y = y; F.v = f; F.held = held; do onward(m); while (F.y > L.at.y && F.n < 90)
-      L.t = F.n * STEP; L.speed = -F.v; L.out.copy(h.normal as Vector3); L.host = this.owner(h); a.yes = true; return L
-    } return null
+      L.t = F.n * STEP; L.speed = -F.v; L.out.copy(h.normal as Vector3); L.host = this.owner(h); return true
+    } return false
   }
   water() {
     const a = this.wet; if (this.known(a)) return a.yes ? a.is : null; const p = this.b.e.pos, W = (this.b.e.g as any).water; a.is.depth = W?.depth?.(p.x, p.z) ?? 0; if (!(a.is.depth > 0)) return null

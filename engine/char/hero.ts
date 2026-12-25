@@ -56,7 +56,7 @@ export class Hero extends Prop {
     this.skills = new Skills(this, o, where); this.life2 = new Lively(this.pivot, model, this.height / this.scale.y); this.on('hurt', () => this.life2.bump(-4)); this.on('jump', (how) => { if (how === 'air') this.skills.flips++ }); this.on('spring', () => this.life2.bump(4))
     if (ruled(g)) {
       this.runner = new Runner(this, waysOf(this, {
-        want: (top) => { this.walker.want.copy(this.wish).multiplyScalar(top) }, eases: () => !this.walker.held, leapt: () => this.sound('jump', 0.45), landed: (hard) => this.landed(hard), trod: () => this.trod(this.pacing),
+        want: (top) => { this.walker.want.copy(this.wish).multiplyScalar(top) }, eases: () => !this.walker.held, leapt: () => this.sound('jump', 0.45), landed: (hard) => this.landed(hard), trod: (print) => this.trod(this.pacing, print),
         roll: () => this.tumbles(), rolls: () => { this.skills.flips++; this.sound('whoosh', 0.4) },
       }), o.handling); this.walker.left = (how) => this.runner!.flies(how)
     }
@@ -110,7 +110,7 @@ export class Hero extends Prop {
     const s = this.pacing; if (this.grounded && s > 1) { this.stepped += s * dt; if (this.stepped > clamp(1 + s * 0.16, 1.1, 2.4) * Math.sqrt(this.height / 1.6)) { this.stepped = 0; this.trod(s) } }
   }
   private landed(hard: number) { if (hard <= 2.2) return; this.emit('land', hard); this.sound('land', clamp(hard / 18, 0.15, 0.8)); if (hard > 9) this.g.fx?.('land', this.pos, { scale: clamp(hard / 14, 0.5, 1.5) * this.height }) }
-  /** A foot comes down. */ private trod(s: number) { const g = this.g, on = (this.mover.ground?.data.surface as string) ?? g.surfaceAt?.(this.pos.x, this.pos.z) ?? 'stone'; this.emit('step', on); if (this.player) { this.sound('footstep_' + on, 0.3); if (s > 4) g.fx?.('step', this.pos, { amount: 0.6, scale: this.height * 0.7 }) } }
+  /** A foot comes down. */ private trod(s: number, print?: unknown) { const g = this.g, on = (this.mover.ground?.data.surface as string) ?? g.surfaceAt?.(this.pos.x, this.pos.z) ?? 'stone'; this.emit('step', on, this, print); if (this.player) { this.sound('footstep_' + on, 0.3); if (s > 4) g.fx?.('step', this.pos, { amount: 0.6, scale: this.height * 0.7 }) } }
   /** @internal */ _place(alpha: number) {
     super._place(alpha); const M = this.walker?.mover; if (!M || !this.life2) return; if (!this.parent) this._ob.position.y += M.lift; const now = this.g.time + alpha * STEP, dt = clamp(now - this.drawn, 0, 0.1); this.drawn = now
     if (this.lively > 0 && this.alive) { this.life2.update(dt, { vx: this.vel.x, vy: this.vel.y, vz: this.vel.z, yaw: this.yaw, grounded: M.grounded, doing: this.doing, top: this.speed, tilt: this.skills.tilt, rate: this.skills.rate, flips: this.skills.flips }); if (this.lively !== 1) { const p = this.pivot, k = this.lively; p.scale.lerp(_s.set(1, 1, 1), 1 - k); p.rotation.x *= k; p.rotation.z *= k; p.position.y *= k } }
@@ -118,7 +118,8 @@ export class Hero extends Prop {
     const k = this.player ? this.veil.update(dt) : 0; if (k && !this.twins) this.twins = hiddenTwins(this.model); if (this.twins) showHidden(this.twins, k, this.veil.color)
   }
   /** @internal */ _afterHurt(info: Hurt) { this.g.flashEntity?.(this, info) }
-  /** @internal */ _afterDeath() { this.addTag('corpse'); this.skills.stop(); this.wish.set(0, 0, 0); this.gone = 0; for (const c of this.body?.colliders ?? []) c.setEnabled(false); this.g.fx?.('puff', this.center, { scale: this.height }); this.g.after(4, () => { if (!this.alive && !this.data.$stays) this.remove() }) }
+  /** @internal */ _afterDeath() { this.addTag('corpse'); this.skills.stop(); this.wish.set(0, 0, 0); this.gone = 0; for (const c of this.body?.colliders ?? []) c.setEnabled(false); this.g.fx?.('puff', this.center, { scale: this.height }); const n = ++this.deaths /* brought back and killed again, it has its time anew */; this.g.after(4, () => { if (!this.alive && n === this.deaths && !this.data.$stays) this.remove() }) }
+  private deaths = 0
   /** Brings it back to life. */
   revive(hp = this.maxHp) { this.removeTag('corpse'); this.alive = true; this.hp = hp; this.rooted = 0; this.gone = 0; this.vel.set(0, 0, 0); this.life2.bump(5); for (const c of this.body?.colliders ?? []) c.setEnabled(true); return this }
 }

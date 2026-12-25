@@ -11,6 +11,9 @@ export const FREE = { dash: 0, jump: 0, roll: 0, crouch: 0, use: 0, attack: 0 }
 const aside = (b: Body) => { const { way, push } = b.pad, v = b.vel, s = b.speed; if (push < 0.2) return; v.x = way.x * s; v.z = way.z * s; if (!b.e.strafe) b.yaw = yawOf(way.x, way.z) }
 const pushed = (b: Body) => b.pad.push > 0.3
 
+/** Is he about to touch a wall that he can kick off? A press waits for it. */
+function soon(b: Body) { const [early] = HELP.wall; if (!b.e.skills.wall || b.pad.since('jump') > early - STEP) return false; const w = b.around.ahead(early); return !!w && w.gap < b.r + 0.22 + b.speed * early && w.top > b.h * 0.8 }
+
 export const go: MoveSet = {
   go: { of: 'go', like: 'walk', say: 'Push the stick: a little to tiptoe, halfway to walk, all the way to run. With [sprint] faster still.', starts: { world: 'ground' }, step: (b) => b.go(), then: { left: 'fall' }, look: {} },
   crouch: { of: 'go', like: 'crouch', say: 'Hold [crouch].', starts: { crouch: 'ground' }, step: (b) => b.go(), then: { left: 'fall' }, look: { clip: 'crouch' } },
@@ -26,7 +29,7 @@ export const go: MoveSet = {
   jump: { of: 'go', like: 'jump', say: '[jump]. Hold it to go higher.', starts: { jump: ['ground', 'air'] }, rise: 1, tap: true, air: 1,
     when: (b: Body) => !(b.e.jumpHeight > 0) ? 'he cannot jump' : b.on === 'ground' || b.off < HELP.coyote ? undefined : 'he is in the air', begin: (b: Body) => { b.jumps = b.e.jumps - 1 }, look: { clip: 'jump', by: 'rise', side: 'foot', hips: 'level' } },
   air_jump: { of: 'go', like: 'jump', say: '[jump] again in the air.', starts: { jump: 'air' }, rise: 1, tap: true, air: 1,
-    when: (b: Body) => b.jumps > 0 ? b.flows || b.pad.since('jump') < 1.5 * STEP ? undefined : 'too late' : b.e.jumps > 1 ? 'he has used up his jumps' : 'he has only one jump', begin: (b: Body) => { b.jumps--; if (!b.flows) b.ways.again?.(b) }, look: { clip: 'jump_ninja', by: 'rise', hips: 'level' } },
+    when: (b: Body) => b.jumps > 0 ? b.flows ? soon(b) ? 'a wall is near' : undefined : b.pad.since('jump') < 1.5 * STEP ? undefined : 'too late' : b.e.jumps > 1 ? 'he has used up his jumps' : 'he has only one jump', begin: (b: Body) => { b.jumps--; if (!b.flows) b.ways.again?.(b) }, look: { clip: 'jump_ninja', by: 'rise', hips: 'level' } },
   through: { of: 'go', like: 'fall', say: 'Seen from the side: pull down and [jump] on a thin floor.', starts: { jump: 'ground' }, air: 1, when: (b: Body) => b.plane && b.pad.y < -0.6 && b.pad.down('jump') && b.m.ground?.data.through !== undefined ? undefined : 'he stands on no thin floor, or does not pull down',
     begin: (b: Body) => { const m = b.m; m.drop = 0.22; m.grounded = false; m.free = 0.05; b.pos.y -= 0.03 }, look: { clip: 'fall' } },
   fall: { of: 'go', like: 'fall', say: 'Off an edge.', air: 1, look: { clip: 'fall' } },
@@ -47,7 +50,7 @@ export const go: MoveSet = {
     begin: (b: Body) => { aside(b); b.ways.rolls?.(b) }, step: (b) => b.glide(pushed(b as Body) ? 0 : 12, 0.4), then: { left: 'fall' },
     look: { clip: 'roll', cut: { over: [0.4, 0.55], foot: [0.55, 0.78], up: [0.78, 1] }, hips: 'clip', feet: 'free' } },
   // Along the ground or in the air; in side views eight ways.
-  dash: { of: 'go', like: 'dash', say: '[dash], also in the air.', starts: { dash: ['ground', 'air', 'hold'] }, beats: { go: 0.17 }, nums: { rest: 0.42 },
+  dash: { of: 'go', like: 'dash', say: '[dash], also in the air.', starts: { dash: ['ground', 'air', 'hold'] }, cut: { jump: 0.09 }, beats: { go: 0.17 }, nums: { rest: 0.42 },
     when: (b: Body) => b.cool > 0 ? 'he has just dashed' : b.on === 'air' && !b.e.skills.special && b.dashes <= 0 ? 'once until he lands' : undefined,
     begin: (b: Body) => {
       const { e, m, along: d, pad } = b, k = b.plane, w = e.wish; b.stand(); d.set(w.x, 0, w.z); if (k && (Math.abs(pad.y) > 0.4 && !m.grounded || pad.y > 0.4)) d.set(k === 'x' ? Math.sign(Math.abs(w.x) > 0.3 ? w.x : 0) : 0, Math.sign(pad.y), k === 'z' ? Math.sign(Math.abs(w.z) > 0.3 ? w.z : 0) : 0)
@@ -57,12 +60,15 @@ export const go: MoveSet = {
     },
     step: (b: Body) => {
       const { e, m, along: d } = b, v = e.vel, k = b.t / 0.17, speed = Math.max(15, e.speed * 2.7) * (k < 0.75 ? 1 : 0.8); v.copy(d).multiplyScalar(speed); if (v.y) v.y *= 0.85; m.free = 0.03; if (m.grounded && !d.y) { m.free = 0; v.y = 0 } b.shift(); if (!d.y && !m.grounded) v.y = 0
-      if (b.t < 0.17) return; const s = Math.min(speed, e.speed * 1.35); v.x = d.x * s; v.z = d.z * s; if (d.y > 0) v.y = Math.min(v.y, m.rise(e.jumpHeight) * 0.62); b.lock = 0.08; return ''
+      if (b.t < 0.17) return; slows(b, speed); return ''
     },
+    end: (b: Body) => { if (b.flows && b.t < 0.17) slows(b, b.speed) },
     look: { clip: 'dodge' } },
 }
+/** What is left of a dash when it ends, or when a jump cuts it. */
+function slows(b: Body, speed: number) { const e = b.e, v = e.vel, d = b.along, s = Math.min(speed, e.speed * 1.35); v.x = d.x * s; v.z = d.z * s; if (d.y > 0) v.y = Math.min(v.y, b.m.rise(e.jumpHeight) * 0.62); b.lock = 0.08 }
 /** Something carries him: a dash or a roll that somebody asks for from outside, and the roll of those who go by today's numbers. He goes on as he is. */
 const carried = (say: string, clip: string): HeroMove => ({ of: 'go', like: 'run', say, beats: { over: 0.55 }, cut: { world: 0 }, step: (b) => b.go(), look: { clip } })
 export const CARRIED = { roll: carried('hero.dash({ move: \'roll\' })', 'roll'), dash: carried('hero.dash()', 'dodge') }
 /** What stands in for some of these where today's numbers rule; null: nothing does. */
-export const CRISP: Record<string, HeroMove | null> = { skid: null, land_roll: null, land_hard: null, roll: { ...CARRIED.roll, say: '[roll] on the ground.', starts: { roll: 'ground' }, cut: { ...FREE, world: 0 }, when: (b: Body) => b.ways.tired?.(b) ? 'he has just rolled' : undefined, begin: (b: Body) => b.ways.roll(b) } }
+export const CRISP: Record<string, HeroMove | null> = { dash: { ...go.dash as HeroMove, cut: undefined }, skid: null, land_roll: null, land_hard: null, roll: { ...CARRIED.roll, say: '[roll] on the ground.', starts: { roll: 'ground' }, cut: { ...FREE, world: 0 }, when: (b: Body) => b.ways.tired?.(b) ? 'he has just rolled' : undefined, begin: (b: Body) => b.ways.roll(b) } }

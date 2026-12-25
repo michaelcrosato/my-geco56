@@ -11,7 +11,7 @@ const _a = new Vector3()
 /** He goes with what he hangs on. False when that is gone. */
 function along(b: Body): boolean {
   const h = b.host; if (!h) return true; if (!h.alive) return false
-  _a.copy(h.pos).sub(b.hostAt); b.pos.add(_a); b.from.add(_a); b.to.add(_a); b.far += _a.y; b.hostAt.copy(h.pos); return true
+  _a.copy(h.pos).sub(b.hostAt); b.pos.add(_a); b.from.add(_a); b.to.add(_a); b.mark += _a.y; b.hostAt.copy(h.pos); return true
 }
 /** How far the stick points away from the wall he hangs on: 1 is straight away. */
 const away = (b: Body) => b.e.wish.dot(b.out)
@@ -21,7 +21,7 @@ export const ledge: MoveSet = {
     when: (b: Body) => b.vel.y > 2 ? 'still rising' : b.again > 0 ? 'he has only just let go' : b.around.lip() ? undefined : 'no edge within reach of the hands',
     begin: (b: Body) => {
       const { e, m } = b, p = e.pos, l = b.around.lip()!, was = p.y; b.out.copy(l.out); b.host = l.host; if (l.host) b.hostAt.copy(l.host.pos)
-      p.x -= l.by.x * l.gap; p.z -= l.by.z * l.gap; p.y = l.y - b.h * e._reach; m.lift = clamp(was - p.y, -0.7, 0.7); b.far = l.y; b.stick = 0; e.vel.set(0, 0, 0); e._fresh(); b.dashes = e.skills.dashes; b.sailed = 0; b.armed = false; b.same.set(0, 0, 0)
+      p.x -= l.by.x * l.gap; p.z -= l.by.z * l.gap; p.y = l.y - b.h * e._reach; m.lift = clamp(was - p.y, -0.7, 0.7); b.mark = l.y; b.stick = 0; e.vel.set(0, 0, 0); e._fresh(); b.dashes = e.skills.dashes; b.sailed = 0; b.armed = false; b.same.set(0, 0, 0)
       b.grip = gripOn(l.host, 'line', 'hook', _a.set(p.x - b.out.x * b.r * 0.96, l.y, p.z - b.out.z * b.r * 0.96), b.out, l.along); b.hold('hands', b.grip, 0.05); e.g.sfx?.('land', { at: e, volume: 0.25 }); b.moved = true
     },
     step: (b: Body) => {
@@ -29,7 +29,7 @@ export const ledge: MoveSet = {
       if (!along(b)) return ''; e.vel.set(0, 0, 0); const S = e.skills, way = b.plane ? 0 : w.x * n.z - w.z * n.x; S.rate = 0
       if (Math.abs(way) > 0.4 && b.t > 0.15) {
         const d = Math.sign(way) * b.n.along * STEP, x = n.z * d, z = -n.x * d; p.x += x * 14; p.z += z * 14; const t = b.around.top(n, b.h * (e._reach + 0.25), 0); p.x -= x * 13; p.z -= z * 13
-        if (t === undefined || Math.abs(t - b.far) > 0.12) { p.x -= x; p.z -= z } else S.rate = Math.sign(way)
+        if (t === undefined || Math.abs(t - b.mark) > 0.12) { p.x -= x; p.z -= z } else S.rate = Math.sign(way)
       }
       b.stay(p); b.face(-n.x, -n.z, 30)
     },
@@ -38,7 +38,7 @@ export const ledge: MoveSet = {
     when: (b: Body) => b.body.name === 'hang' ? undefined : 'he does not hang on an edge',
     // Over the top of a ladder it is the same move: there the way is set already, and how long it takes.
     begin: (b: Body) => {
-      const { e, body, out: n } = b, k = b.r * 2 + 0.12; if (b.clung === 'hang') { b.from.copy(e.pos); b.to.set(e.pos.x - n.x * k, b.far + 0.01, e.pos.z - n.z * k); b.span = clamp((b.to.y - e.pos.y) * 0.24, 0.16, 0.42) } body.stretch = b.span / 0.42; if (b.clung !== 'hang') return
+      const { e, body, out: n } = b, k = b.r * 2 + 0.12; if (b.clung === 'hang') { b.from.copy(e.pos); b.to.set(e.pos.x - n.x * k, b.mark + 0.01, e.pos.z - n.z * k); b.span = clamp((b.to.y - e.pos.y) * 0.24, 0.16, 0.42) } body.stretch = b.span / 0.42; if (b.clung !== 'hang') return
       if (b.grip) b.hold('hands', b.grip, 0.05); e.emit('pull'); e.g.sfx?.('footstep_' + (b.host?.data.surface ?? 'stone'), { at: e, volume: 0.3 })
     },
     step: (b: Body) => {

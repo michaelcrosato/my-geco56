@@ -41,6 +41,7 @@ export type Word = keyof typeof WORDS
 /** Help that nobody notices. Seconds, metres and shares; with two numbers the first lets something begin and the second lets it end, so that nothing flickers. */
 export const HELP = {
   /** A press that comes too early still counts for so long. */ early: { dash: 0.12, jump: 0.13, roll: 0.15, crouch: 0.1, use: 0.3, attack: 0.22, world: 0 } as Record<Act, number>,
+  /** And one in the middle of a move that lets nothing in, a roll, a dash, a crash, for so long. */ patient: 0.35,
   /** A jump after the edge is gone. */ coyote: 0.1,
   /** The next jump of a chain after landing. */ chain: 0.2,
   /** A press at a wall before he touches it, and after he has left it. */ wall: [0.12, 0.13],

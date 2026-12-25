@@ -1,6 +1,7 @@
 // How fast he goes and how he gets there: from the stick to m/s, on the ground, in the air. Two ways of answering: 'flow' gathers speed, turns
 // in arcs and keeps what it has; 'crisp' is there at once, with the numbers from before the motion system (people.ts, creature-walk.ts).
 // The table stands here because the look and the sliders of the Playground go by it too: it is read on every step, so it may be changed while playing.
+import { Vector3 } from 'three'
 import { clamp, lerp, smooth, wrapAngle } from '../../core/math'
 import { STEP } from '../../core/time'
 import type { HandlingOptions } from '../skills'
@@ -19,7 +20,7 @@ export const DRIVE = {
   /** In the air: m/s² of the stick, m/s² lost without it, radians a second he comes round, share of the rise left by a tap. */ air: 16, drift: 3.6, round: 6, tap: 0.62,
 }
 /** Below this share of his run he turns on the spot: at once. From this push on the stick is at its rim: what travels to other machines is rounded. */
-const SPOT = 0.18, RIM = 0.985
+const SPOT = 0.18, RIM = 0.994
 /** The table with what a game says over it. */
 export function tuned(o: HandlingOptions): typeof DRIVE {
   const own: Partial<typeof DRIVE> = {}; for (const k of ['gather', 'stop', 'air'] as const) if (o[k] !== undefined) own[k] = o[k]
@@ -51,7 +52,7 @@ export function ask(b: Body) {
 // ---- going ----
 /** Goes on by the stick for one step: on the ground with a share of the speed it asks for, in the air with a share of its power. */
 export function travel(b: Body, share: number, air: number) {
-  const e = b.e, still = e.rooted > 0; share *= b.legs; b.asked = still ? 0 : b.top * Math.hypot(e.wish.x, e.wish.z)
+  const e = b.e, still = e.rooted > 0; share *= b.legs; b.asked = still ? 0 : Math.min(b.crawl, b.top * Math.hypot(e.wish.x, e.wish.z))
   // Whoever is held, thrown, strafing or afloat goes by today's numbers.
   if (!b.flows || e.strafe || still || b.ways.bound(b)) { b.ways.crisp(b, share, air); return }
   if (b.m.grounded) ground(b, share); else sky(b, air); carry(b); b.ways.flow?.(b)
@@ -80,8 +81,11 @@ function ground(b: Body, share: number) {
   if (s < goal) s = Math.min(goal, s + H.gather * k * (1.15 - 0.75 * s / goal) * dt); else s = Math.max(goal, s - (s > want && b.pad.push > 0.9 ? H.bleed : H.ease) * k * dt)
   v.x = Math.sin(way) * s - w.x * touch; v.z = Math.cos(way) * s - w.z * touch; turnTo(b, way, H.turn[0] * dt)
 }
+const _d = new Vector3()
 function sky(b: Body, air: number) {
-  const e = b.e, v = e.vel, H = b.hand, k = e.speed / 5.5, s = Math.hypot(v.x, v.z), { way, push } = b.pad
+  const e = b.e, v = e.vel, H = b.hand, k = e.speed / 5.5, { way, push } = b.pad; let s = Math.hypot(v.x, v.z)
+  // Help that nobody notices: his head is led round the corner of a ceiling, and where a jump turns down it gets the little that it lacks to reach a top.
+  if (v.y > 1.5) { if (b.around.corner(_d)) e.pos.addScaledVector(_d, 3.5 * STEP) } else if (v.y < 0 && v.y >= -b.m.pull(0, b.rising) * STEP - 1e-9 && s > 0.4 * e.speed && push > 0.5 && Math.abs(b.pad.turn) < 0.6) { const more = b.around.short(); v.x *= more; v.z *= more; s *= more }
   if (push < 0.05) { const now = Math.max(0, s - H.drift * k * STEP); if (s > 0) { v.x *= now / s; v.z *= now / s } return }
   // What he has he keeps: the stick bends it, brakes it, and adds to it only up to what it asks for.
   const a = H.air * k * air * (e.airControl ?? 0.55) / 0.55 * STEP, most = Math.max(s, b.asked); v.x += way.x * a; v.z += way.z * a; const now = Math.hypot(v.x, v.z); if (now > most) { v.x *= most / now; v.z *= most / now }
