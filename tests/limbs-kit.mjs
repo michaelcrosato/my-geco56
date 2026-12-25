@@ -153,7 +153,7 @@ class Figure {
     this.before = this.shown; this.shown = { q: Float32Array.from(pose.q), hip: [...pose.hip] }; stand(b, pose, pose.G, pose.P)
     // Steps as long as he is fast: the feet along the way he goes, the knees in proportion.
     if (own) { const x = clamp(w.v / rate / (own * b.fit), 0.1, 1.4); for (const s of 'lr') { const f = I['foot_' + s] * 3 + 2, k = I['calf_' + s] * 3 + 2, d = (pose.P[f + 3] - this.size * 0) * (x - 1); pose.P[f] += d; pose.P[f + 3] += d; pose.P[k] += 0.5 * d } }
-    const yaw = w.was.yaw + (w.yaw - w.was.yaw) * alpha, at = w.ob; at.position.lerpVectors(w.was.pos, w.pos, alpha); at.position.y += w.lift; at.quaternion.setFromAxisAngle({ x: 0, y: 1, z: 0 }, yaw); at.scale.setScalar(b.fit); at.updateMatrix(); pose.at.set(at.matrix.elements); return pose
+    const yaw = w.was.yaw + (w.yaw - w.was.yaw) * alpha, at = w.ob; at.position.lerpVectors(w.was.pos, w.pos, alpha); at.position.y += lerp(w.was.lift, w.lift, alpha); at.quaternion.setFromAxisAngle({ x: 0, y: 1, z: 0 }, yaw); at.scale.setScalar(b.fit); at.updateMatrix(); pose.at.set(at.matrix.elements); return pose
   }
 }
 /**
