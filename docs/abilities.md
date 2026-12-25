@@ -42,7 +42,7 @@ The names are actions in `controls`, with their keys, icons and words. Called ag
 | Finger | pull out of the button | let go | back onto the button |
 | Controller | hold, left stick | let go, `A` | `B` |
 
-In a script: `const at = await g.aim({ size: 3, text: 'Where shall it rain?' })`, `null` when they think better of it.
+In a script: `const at = await g.aim({ size: 3, text: 'Where shall it rain?' })`, `null` for never mind.
 
 Any button can be wound up without this kit: `if (g.input.released('kick')) shoot(g.input.charge('kick'))`.
 
@@ -52,17 +52,18 @@ Any button can be wound up without this kit: `if (g.input.released('kick')) shoo
 const snow = who.power('Snowballs', { uses: 3, icon: 'snowflake' })
 if (g.input.pressed('throw') && who.power('Snowballs')?.use()) freeze(foe)
 ```
-`e.mod(name, { speed: 0.5, taken: 2, dealt: 0, seconds: 4 })` works on anybody and anything, vehicles and foes on a road too. Factors multiply; the same name replaces, `e.mod(name, null)` ends it. One that is seen: `foe.power('Hex', { speed: 0.6, taken: 1.5, seconds: 4, icon: 'skull', dial: true })`. Burning, frost, poison: `e.afflict` (page `combat`).
+`e.mod(name, { speed: 0.5, taken: 2, dealt: 0, seconds: 4 })` works on anything, vehicles and foes on a road too. Factors multiply; the same name replaces, `e.mod(name, null)` ends it. One with a dial: `foe.power('Hex', { speed: 0.6, taken: 1.5, seconds: 4, icon: 'skull', dial: true })`. Burning, frost, poison: `e.afflict` (page `combat`).
 
 ## What happens by itself
 | | Switch |
 |---|---|
-| Large buttons under the thumb, a row with key caps on a computer; sweep, seconds, a note when it is there again | |
+| Large buttons under the thumb, a row with key caps on a computer; sweep, seconds, a note when ready | |
 | The game runs at a third while somebody alone aims | `aim: { slow: 1 }` |
 | The mark jumps to where it catches most, on a board to the road | `snap: false`, a tag, `'road'`, or `(at) => place` |
 | Walls stop the mark | `walls: false` |
 | In games made for pointing a tap keeps the mark until a click | `tap: 'go'` |
-| Winding up: slower, a pose, light, a rising note, a jolt when full; a stun or a hard blow ends it | `pace: 1`, `pose: false` or a move: `pose: 'cast_loop'` |
+| Winding up: slower, light, a rising note, a jolt when full; a stun or a hard blow ends it | `pace: 1` |
+| Aiming or winding up, people bend their knees | `pose: false`, or a move: `'cast_loop'` |
 | A power is told and shown by a dial: on the display, over the head where several share a picture | `label: false` `dial: false` |
 | Computer players use them, and heal when hurt | `bot: false`, or `bot: (me, foes) => foes.length > 2` |
 

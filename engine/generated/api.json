@@ -28499,7 +28499,7 @@
     "pose": {
      "type": "string | false",
      "optional": true,
-     "doc": "A move the body makes while it is aimed or wound up: 'cast_loop', 'bow_aim'. Default while winding up: people bend their knees and clench their fists, creatures crouch and tremble. false: nothing."
+     "doc": "A move the body makes while it is aimed or wound up: 'cast_loop', 'bow_aim'. Default: people bend their knees and clench their fists, creatures that wind up crouch and tremble. false: nothing."
     },
     "bot": {
      "type": "false | ((me: any, foes: Entity[]) => boolean | number | Place)",

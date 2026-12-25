@@ -5,7 +5,7 @@
   ]
  },
  "moves": {
-  ":charge": [
+  ".abilities": [
    "power_up",
    "crouch"
   ]

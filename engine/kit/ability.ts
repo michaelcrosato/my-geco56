@@ -39,7 +39,7 @@ export interface PlayerAbilityOptions {
   text?: string
   /** How fast one goes on foot while winding it up: 1 is as fast as ever. Default 0.6. */
   pace?: number
-  /** A move the body makes while it is aimed or wound up: 'cast_loop', 'bow_aim'. Default while winding up: people bend their knees and clench their fists, creatures crouch and tremble. false: nothing. */
+  /** A move the body makes while it is aimed or wound up: 'cast_loop', 'bow_aim'. Default: people bend their knees and clench their fists, creatures that wind up crouch and tremble. false: nothing. */
   pose?: string | false
   /** When a computer player uses it: false for never, or (me, foes) => true, a place to aim at, or how far to wind it up. Default: when it catches somebody, and what heals or shields when hurt. */
   bot?: false | ((me: any, foes: Entity[]) => boolean | number | Place | undefined)
@@ -135,7 +135,7 @@ export class Caster {
     const e = this.who as any, a = this.now; if (!e || !a) return; const beast = typeof e.charge === 'function', { pose, charge, pace = 0.6 } = a.o
     if (charge && k > 0.1) { if (!this.heavy) { this.heavy = true; e.mod('$wind', { speed: beast && pose === undefined ? pace / 0.35 /* who crouches is slow already */ : pace }) } if (beast && pose === undefined) { e.charge(k); this.rise = () => e.charge(0) } }
     // People bend their knees and clench their fists. On the way, and in the air, only the upper half of them does.
-    if (pose === false || pose === undefined && (beast || !charge || this.t < 0.12)) return; const move = pose ?? GATHER.find((m) => e.can?.(m)); if (!move || !e.play) return
+    if (pose === false || pose === undefined && (beast || this.t < 0.12)) return; const move = pose ?? GATHER.find((m) => e.can?.(m)); if (!move || !e.play) return
     const strides = !beast && (e.grounded === false || Math.hypot(e.vel.x, e.vel.z) > (this.strides ? 0.7 : 1.5)); if (move === this.posed && strides === this.strides) return
     this.rise?.(); this.posed = move; this.strides = strides; const { action } = e.play(move, { loop: true, upper: strides ? pose ? 0.9 : 0.5 : 0, fade: 0.14 }) ?? {}; this.rise = () => action && e.anim ? e.anim.stop(action, 0.12) : e.stop?.(beast ? move : 0.12)
   }

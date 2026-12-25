@@ -71,7 +71,6 @@ Geco is a 3D game engine whose users are AI agents, almost always Claude Opus. A
 - Seconds of aiming and winding up are those of whoever holds the button: `dt / g.speed`. Time goes slower only for somebody alone at the game, through `g._lag`, never by writing `g.speed`.
 - `e._slow` is what cold, frost and all factors make of its speed: whatever moves a body multiplies by it, and it may be above 1. Damage goes through `incoming`. `kit/choose.ts` `engage(p, by)` keeps rings, pickers and the camera of a siege still meanwhile.
 - A computer player thinks first (`p.think`), then `g.inputs.helps` presses its abilities. A kit that presses buttons of its own names them in `p.data.$hands`, and says `p.data.$calm = g.time` while nobody is to be struck.
-- `charge: 0.7` anywhere in a game's code (`:charge` in tools/calls.mjs) packs the moves with which people gather strength.
 - `Round`, `dress` and `cue` in engine/input/touch.ts draw a round button wherever one is needed. Another sound for no: `g.ui.sound('ui_error')`, which every theme has.
 
 ## What somebody did, and who races
