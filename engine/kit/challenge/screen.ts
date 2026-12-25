@@ -8,7 +8,7 @@ import { units } from '../../ui/style'
 import { div, esc } from '../../ui/ui'
 
 /** What the screens say. menu.words can change all of it, the verbs as do_drift. */
-export const SAYS = {
+const SAYS = {
   challenges: 'Challenges', allofthem: 'All challenges', moments: 'Moments', short: 'Short', medium_: 'Medium', long: 'Long', cleared: 'Cleared!', missed: 'Missed!', timeup: 'Time is up!', close: 'So close!', welldone: 'Well done!', seconds: 'seconds', ofway: 'of the way', percentway: 'percent of the way', done: 'done', time: 'Time',
 }
 /** The verbs as a cue: read at a glance, a moment before one has to do it. */
@@ -110,7 +110,7 @@ export class ChallengeScreen {
       if (late !== b.late) { b.late = late; b.box.classList.toggle('ui-late', late); b.fuse.classList.toggle('ui-late', late) }
     }
     const far = b.n && this.far(o, c.score, c.target), text = far ? `${far.n}|${far.rest}` : ''; if (!far || text === b.count) return
-    b.n!.innerHTML = o.kind === 'reach' && o.to === undefined ? `${far.n} / ${plain(c.target)}` : `${far.n}${o.kind === 'most' ? `<small>${esc(far.rest)}</small>` : ''}`; if (b.count && c.state !== 'ready') { b.n!.animate?.([{ transform: 'scale(1.55)' }, { transform: 'none' }], { duration: 300, easing: 'ease-out' }); if (o.kind === 'reach' && c.target <= 30) ui.sound('blip', { pitch: 1 + c.score / c.target * 0.6, volume: 0.7 }) } b.count = text
+    b.n!.innerHTML = o.kind === 'reach' && o.to === undefined ? `${far.n} / ${plain(c.target)}` : `${far.n}${o.kind === 'most' ? `<small>${esc(far.rest)}</small>` : ''}`; if (b.count && c.state !== 'ready') { b.n!.animate?.([{ transform: 'scale(1.55)' }, { transform: 'none' }], { duration: 300, easing: 'ease-out' }); if (o.kind === 'reach' && !o.of /* whose signs have a sound of their own */ && c.target <= 30) ui.sound('blip', { pitch: 1 + c.score / c.target * 0.6, volume: 0.7 }) } b.count = text
   }
   /** Whoever holds a controller feels it too. */
   private shake(strong: number, seconds: number) { if (!this.g.attract.now) for (const p of this.g.players) if (p.local && !p.bot) p.input.rumble(strong, seconds) }

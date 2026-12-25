@@ -47,7 +47,7 @@ Without `score`, `of` or `to`, `g.win()` in the scene reaches it and `g.lose()` 
 - **Death** ends it when nobody is back within 2½ seconds, in a `hold` without `lost` at once.
 - `g.restart()` and `g.go('title')` in your rules count as lost. `g.go('cave')` goes on there, on the same clock.
 
-`g.challenge` is the one being played: `id time left score target`, `state` (`'ready'`, `'run'`, `'over'`), then `cleared`. `g.on('challenge', (r) => …)` hears the end. Your menu: `g.challenges.open()`, `g.challenges.start('three-coins')`.
+`g.challenge` is the one being played: `id time left score target`, `state` (`'ready'`, `'run'`, `'over'`), then `cleared`. `g.on('challenge', (r) => …)` hears the end. From your code: `g.challenges.open()`, `.start('three-coins')`, `.best('three-coins')?.cleared`.
 
 ## Good ones
 - A moment is **one** thing, seen at a glance, and begins where it happens: `at` two steps before the bridge, the kart already rolling.
