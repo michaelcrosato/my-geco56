@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        games: ['first', 'dungeon town']
+        games: ['first', 'steps', 'slow', 'town']
     env: { GECO_VOICE: 'off', GECO_GPU: card, GECO_ROOM: 'off' }
     steps:
       - uses: actions/checkout@v5
