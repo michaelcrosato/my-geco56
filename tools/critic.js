@@ -25,9 +25,9 @@
   // ---- what appears late ----
   /** The newest thing in the scene that wears a material with this name, if it came while the game was played. What stood there from the start and was hidden, and what the engine draws by itself, is the engine's to foresee. */
   const wearer = (g, name) => {
-    const of = new Map(g.entities.map((e) => [e._ob, e])); let best; g.scene.traverse((o) => { if (!o.material || ![o.material].flat().some((m) => (m.name || m.type) === name)) return; for (let p = o; p; p = p.parent) { const e = of.get(p); if (e) { if (!best || e.age < best.age) best = e; return } } }); return best && g.time - best.age > 1 ? called(best) : undefined
+    const of = new Map(g.entities.map((e) => [e._ob, e])); let best; g.scene.traverse((o) => { if (!o.material || ![o.material].flat().some((m) => (m.name || m.type) === name)) return; for (let p = o; p; p = p.parent) { const e = of.get(p); if (e) { if (!best || e.age < best.age) best = e; return } } }); return best && g.time - best.age > 1 ? { of: called(best), at: r1(g.time - best.age) } : { at: 0 }
   }
-  const lately = (g) => { const all = g.render?.gpu?.late; if (!all || all.size === found.late.size) return; for (const [what, at] of all) if (!found.late.has(what)) { const name = what.replace(/(, (see-through|mirrored|one sample))+$/, ''); found.late.set(what, { name, at: r1(at), of: g.demo ? undefined : wearer(g, name), scene: g.sceneName }) } }
+  const lately = (g) => { const all = g.render?.gpu?.late; if (!all || all.size === found.late.size) return; for (const [what, at] of all) if (!found.late.has(what)) { const name = what.replace(/(, (see-through|mirrored|one sample))+$/, ''); found.late.set(what, { name, first: r1(at), scene: g.sceneName, ...g.demo ? {} : wearer(g, name) }) } }
 
   // ---- goals ----
   /** A goal that has stood for ten seconds and names something far away, while nothing on the screen points there. In a horror game that may be meant. */
