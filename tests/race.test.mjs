@@ -108,6 +108,12 @@ test('hundreds of things along a track are a few draw calls, and nothing that is
   }); assert.ok(r.copies > 500 && r.meshes < 45, `${r.copies} things in ${r.meshes} meshes`); assert.ok(r.flames > 0, 'it burns'); assert.deepEqual(r.late, []); await clean(s)
 })
 
+test('a road that runs into the sea is wet as high as the waves reach, wherever the sea stands', async () => {
+  const s = await play(`g.state.t = g.track({ seed: 4, style: 'beach', scenery: 0 })`, small); await s.run(0.2)
+  const r = await s.eval((g) => { const m = g.state.t.root.getObjectByName('road').material, sea = m.userData.road.rSea.value; let level = NaN; for (let x = -600; x < 600 && level !== level; x += 30) for (let z = -600; z < 600; z += 30) if (g.water.depth(x, z) > 2) { level = g.water.depth(x, z) + g.groundAt(x, z); break } return { wets: !!m.hooks[0].flags.SEA, off: Math.abs(sea.x - level), reach: sea.y } })
+  assert.ok(r.wets && r.off < 0.5 && r.reach > 0.1, JSON.stringify(r)); await clean(s)
+})
+
 test('a race on a weak phone draws what is near: rows of cones and stands on the other side of the circuit cost nothing', async () => {
   const s = await play(`g.state.r = g.race({ track: g.track({ seed: 5, style: 'beach', scenery: 0.4 }), laps: 1, racers: 8, countdown: false })`, { device: 'phone' }); await s.run(2)
   const r = await s.eval((g) => {

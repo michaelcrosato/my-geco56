@@ -59,7 +59,10 @@ test('what drives between a chase camera and its own vehicle is seen through, wh
     const cam = g.render.rigs[0].three.position, there = (o) => { const l = new Set(); o.traverse((x) => { if (x.isMesh) l.add(x.paint?.there) }); return [...l] }, look = () => { g.render.draw(0); return [g.state.own, ...g.state.all].map((v) => [...there(v.rig.chassis), ...v.rider ? there(v.rider._ob) : []]) }
     const far = look(), near = g.state.all.map((v, i) => { const x = v._ob.position.x; v._ob.position.set(cam.x, 0, cam.z + 1.5); const l = look(); v._ob.position.x = x; return l[i + 1] }); return { far, near, own: look()[0], black: g.materials.paint(g.state.own._ob).flash.w }
   })
-  for (const l of r.far) assert.ok(l.every((x) => x === 1), JSON.stringify(r.far)); for (const l of r.near) assert.ok(l.length > 1 && l.every((x) => x < 0.7 && x === l[0]), JSON.stringify(r.near)); assert.ok(r.own.every((x) => x === 1)); assert.equal(r.black, 0, 'nobody is struck'); await clean(s)
+  for (const l of r.far) assert.ok(l.every((x) => x === 1), JSON.stringify(r.far)); for (const l of r.near) assert.ok(l.length > 1 && l.every((x) => x < 0.7 && x === l[0]), JSON.stringify(r.near)); assert.ok(r.own.every((x) => x === 1)); assert.equal(r.black, 0, 'nobody is struck')
+  // In the dark each has a little light of its own, the one that the eye follows the most: red and black ones would be holes in a road of neon.
+  const [day, night] = await s.eval(async (g) => { const fill = () => { g.render.draw(0); return [g.state.own, g.state.all[0]].map((v) => g.materials.paint(v._ob).fill) }, day = fill(); g.sky.set({ time: 'night' }, 0); await window.__geco.run(0.2); return [day, fill()] })
+  assert.ok(day.every((x) => x < 0.02) && night[1] > 0.02 && night[0] > night[1] * 2, JSON.stringify([day, night])); await clean(s)
 })
 
 test('tracks know every place on them', async () => {
