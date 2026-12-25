@@ -1,1 +1,3 @@
-[["a-as-it-is", ""]]
+[["a-as-it-is", ""],
+ ["b-ao-half", "window.__aoWas = window.__geco.g.render.pipeline.post.ao, window.__geco.g.render.pipeline.post.ao = window.__aoWas * 0.5"],
+ ["c-ao-0", "window.__geco.g.render.pipeline.post.ao = 0"]]
