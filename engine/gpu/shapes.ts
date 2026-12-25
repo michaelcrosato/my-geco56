@@ -131,8 +131,10 @@ export class Shapes {
   private readonly wanted = new Set<BufferGeometry>(); private task?: { g: BufferGeometry; run: Generator<number> }
   /** What there is of a shape, or of a part of it: a group, or a shape in a batch. The first time it only notes that somebody would like to have it; drawn: how many triangles of it have just been drawn, in so many pictures. */
   rungs(g: BufferGeometry, shape: Shape, part: number, from: number, count: number, drawn: number, as: Thinned, pictures = 1): Rungs | undefined {
-    const k = shape as Kept, key = part * 2 + +!!as.dark, r = k.rungs?.get(key); if (r && r.from === from && (r.textured || !as.textured || as.dark) && !(k.wishes.size && k.wishes.has(key))) return r
-    if (worth(count)) { let w = k.wishes.get(key); if (!w) k.wishes.set(key, w = { ...as, from, count, load: 0, times: 0, last: -1 }); w.load += drawn; if (w.last !== this.frame) { w.last = this.frame; w.times += pictures } this.wanted.add(g) } return r?.from === from ? r : undefined
+    const k = shape as Kept, key = part * 2 + +!!as.dark, r = k.rungs?.get(key); if (r && r.from === from && (as.dark || (r.textured || !as.textured) && (as.facets || !r.facets)) && !(k.wishes.size && k.wishes.has(key))) return r
+    if (worth(count)) { // several materials may wear one shape: its versions have to do for the pickiest of them
+      let w = k.wishes.get(key); if (!w) k.wishes.set(key, w = { ...as, from, count, load: 0, times: 0, last: -1 }); w.textured ||= as.textured || !!r?.textured; w.facets = !!w.facets && !!as.facets && (!r || !!r.facets); w.load += drawn; if (w.last !== this.frame) { w.last = this.frame; w.times += pictures } this.wanted.add(g)
+    } return r?.from === from ? r : undefined
   }
   /**
    * Makes simpler versions of whatever costs most without them: for so many milliseconds, or until so many triangles have been looked at. Shapes whose places change all the time are left alone.
