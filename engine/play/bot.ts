@@ -129,6 +129,18 @@ export class Bot {
   }
 
   /**
+   * Uses one of g.abilities with its button: aims at somebody, a place or the nearest thing with a tag, winds it up so far, 0 to 1, and lets go. Without a place it goes where the mark goes by
+   * itself. Fails with the reason when it cannot be used, or not there.
+   */
+  async cast(name: string, at?: Entity | Place | string, power = 1) {
+    const { g, player: p } = this, i = p.input, all = g.abilities.of(p), a = all[name] ?? fail(`cast('${name}'): ${p.name} has no ability of that name.`, `${Object.keys(all).length ? `There are: ${Object.keys(all).join(', ')}` : 'Give some with g.abilities(hero, { … })'}.`), { aim, charge = 0 } = a.o
+    if (!a.ready) fail(`cast('${name}'): it is not ready${a.left > 0 ? `, but in ${a.left.toFixed(1)} s` : typeof a.may === 'string' ? `: ${a.may}` : ''}.`, `await t.until(() => g.abilities.of(g.player).${name}.ready)`)
+    const to = typeof at !== 'string' ? at : p.entity ? this.nearest(at, 'cast') : g.all(at)[0] ?? fail(`cast('${name}', '${at}'): nothing has that tag.`, this.tags()), uses = a.uses, hold = Math.max(aim ? 0.35 : 0, charge * power); if (!hold) this.press(name)
+    else { this.hold(name); for (let t = 0; t < hold; t += 0.1) { if (to) i.set({ point: to }); await this.pass(Math.min(0.1, hold - t)) } if (to) i.set({ point: to }); this.release(name) }
+    await this.pass(0.05); if (to) i.set({ point: null }); if (a.uses === uses) fail(`cast('${name}'): nothing came of it.`, `${a.why ? `It cannot go there: ${a.why}. ` : ''}Aim at a place that the ability reaches and its valid() allows, and see that nobody stuns ${p.entity?.label ?? p.name} meanwhile.`)
+  }
+
+  /**
    * Drives a vehicle along its track, in a race or without one, as well as somebody of that skill: bot.drive({ skill: 0.4 }). To the finish, for some seconds, or until something is true.
    * Gives how the race went: the place, near (the share of it with somebody within 30 m), swaps, hits and more.
    */
