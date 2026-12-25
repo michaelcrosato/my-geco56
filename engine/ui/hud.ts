@@ -716,11 +716,11 @@ export class Hud {
       p.t += dt; const k = p.t / p.life; if (k >= 1) { p.live = false; p.el.style.display = 'none'; continue }
       const s = this.project(p.at.x, p.at.y, p.at.z); if (s.w < 0 || s.x < -0.06 * W || s.x > 1.06 * W || s.y < -0.06 * H || s.y > 1.06 * H) { p.el.style.opacity = '0'; continue }
       const up = 1 - (1 - Math.min(1, k * 1.5)) ** 3, grow = k < 0.12 ? 0.4 + k / 0.12 * 0.95 : k < 0.24 ? 1.35 - (k - 0.12) / 0.12 * 0.35 : 1, jolt = p.crit && k < 0.4 ? Math.sin(k * 90) * 3 * u : 0, x0 = s.x + p.dx * up * u, y0 = s.y + p.dy * up * u
-      // Whoever had to move stays on that side and comes back slowly. Where there is no room it gets smaller, and in the end it stays away.
+      // Whoever had to move stays on that side and comes back slowly. Where there is no room near by it gets smaller, and in the end it stays away: far off nobody knows what it is about.
       const keep = p.t > dt * 1.5 ? Math.exp(-5 * dt) : 0, all = set.length < 14 ? [...walls, ...set.map((q) => ({ l: q.x - q.w * q.size, t: q.y - q.h * q.size * 0.9, r: q.x + q.w * q.size, b: q.y + q.h * q.size * 0.9 }))] : walls
       const fits = () => {
         const hx = p.w * p.size, hy = p.h * p.size, l = clamp(x0 + p.ax * keep, Math.min(hx + 4 * u, W / 2), Math.max(W - hx - 4 * u, W / 2)) - hx, t = clamp(y0 + p.ay * keep, hy + 4 * u, H - hy - 4 * u) - hy, at = { l, t, r: l + 2 * hx, b: t + 2 * hy }
-        const free = all.some((b) => meet(b, at)) ? room.find(this.whole, 2 * hx, 2 * hy, { x: l, y: t, side: 1.6, down: 1.3, up: 1, gap: 0 }, all.filter((b) => meet(b, at, 130 * u)), all) : { x: l, y: t }; if (free) { p.x = free.x + hx; p.y = free.y + hy } return !!free
+        const free = all.some((b) => meet(b, at)) ? room.find(this.whole, 2 * hx, 2 * hy, { x: l, y: t, side: 1.6, down: 1.3, up: 1, gap: 0 }, all.filter((b) => meet(b, at, 130 * u)), all) : { x: l, y: t, far: 0 }, near = !!free && free.far < 200 * u; if (near) { p.x = free.x + hx; p.y = free.y + hy } return near
       }
       let fit = fits(); while (!fit && p.size > 0.8) { p.size *= 0.8; fit = fits() } if (!fit) { p.el.style.opacity = '0'; continue }
       // It jumps up larger than it will be, and stays on the screen with that too.
