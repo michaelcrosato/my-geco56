@@ -29,7 +29,7 @@ Cartoon looks (toon, candy, clay, retro) get round, hard-edged versions by thems
 
 **Around it**
 ```ts
-g.explode(pos, { r: 5, damage: 40, push: 12, from: hero })        // effect + damage that falls off + push; returns who was hit
+g.explode(pos, { r: 5, damage: 40, push: 12, from: hero })        // effect with its scorch mark + damage that falls off + push; returns who was hit
 g.trail(arrow, { color: 'gold', width: 0.2 })                     // kinds: glow slash swing smoke tyre wind solid
 g.trail(sword, { from: [0, 0.2, 0], to: [0, 1.1, 0] })            // the arc of a blade; t.on = false pauses it. strike() does this by itself
 g.beam(tower, enemy, { kind: 'lightning' })                       // laser lightning flow tracer; seconds: 0 keeps it
