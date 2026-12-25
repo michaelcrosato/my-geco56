@@ -6,7 +6,7 @@ A minute of play takes a second or two, and every run plays out the same way. Al
 | | |
 |---|---|
 | `./geco check game` | types, crashes, broken shaders, random play on every device on one sheet, your tests; and what a critic would say, with numbers: a hero that is tiny or hard to see, feet in the air, star times that ask for nothing, what befalls a player who does nothing |
-| `./geco tour game --device desktop,phone` | every menu, level and mode at its start and after 5 s, three places along a long level (do they differ?), two players, pause, lose, win, the middle of each cutscene that play or your tests reach; notes on texts that are cut, covered or hard to read |
+| `./geco tour game --device desktop,phone` | every menu, level and mode at its start and after 5 s, three places along a long level (do they differ?), two players, pause, lose, win, the middle of each cutscene that play or your tests reach; a display that is full; notes on texts that are cut, covered or hard to read |
 | `./geco tour game --clips` | three moments of every clip that shows the game (page `attract`) |
 | `./geco play game a.js b.js --device desktop,phone,portrait` | every script on every device at the same time |
 | `./geco play game '<script>' --each '[{"level":1},{"level":2}]' --seeds 1-3` | once for each entry and seed. The scene gets the entry as params, the script as `t.arg`. `--each levels`: all levels and modes of the menu; `--each tune.run=4,5,6`: a number of the game (page `dev`) |
@@ -33,7 +33,7 @@ await t.fight('enemy'); t.view([0, 12, 10], t.hero.pos); await t.shot('after the
 - **Driving**: `await t.drive({ skill: 0.4 })` takes the player's wheel to the finish of a `g.race`, or `{ seconds: 20 }`, or `{ until: () => … }`, on any track; it tells `{ place, near, lead, swaps, hits … }`. 0.4 is a beginner, 0.75 knows the game, 1 is an expert.
 - **By itself**: `await t.mash(20)` presses everything at random. `await t.explore({ until: 'boss', seconds: 120 })` plays with sense and tells how it went: `{ end, seconds, killedBy, stuckAt, foes }`. `await t.command({ clumsy: true })` does it with `g.builder` and `g.siege`.
 - **Seeing**: `await shot('label')`, `view(from, at)`, `log(…)`. `await t.picture('card_1', { size: [512, 288] })` saves the scene without its display into the game's assets, for `image: 'card_1'` on level cards.
-- **Judging**: `expect(value, message)`, `equal(a, b)`, `near(a, b, by)`.
+- **Judging**: `expect(value, message)`, `equal(a, b)`, `near(a, b, by)`. `await crowd()` fills the display, `overlaps()` lists what lies on what.
 
 A script that stops names its line and shows a picture.
 

@@ -1987,6 +1987,32 @@
     }
    ]
   },
+  "Box": {
+   "file": "engine/ui/room.ts",
+   "doc": "Edges in pixels of the game's picture, y from the top.",
+   "members": [
+    {
+     "name": "b",
+     "sig": "b: number",
+     "doc": ""
+    },
+    {
+     "name": "l",
+     "sig": "l: number",
+     "doc": ""
+    },
+    {
+     "name": "r",
+     "sig": "r: number",
+     "doc": ""
+    },
+    {
+     "name": "t",
+     "sig": "t: number",
+     "doc": ""
+    }
+   ]
+  },
   "Brain": {
    "file": "engine/ai/brain.ts",
    "doc": "Somebody's mind. Everything a state needs is here: b.target, b.sees, b.dist, b.attack(), b.go('state').",
@@ -4913,6 +4939,32 @@
     }
    ]
   },
+  "FreeRect": {
+   "file": "engine/ui/room.ts",
+   "doc": "What nothing covers. The same pixels as in g.render.toScreen().",
+   "members": [
+    {
+     "name": "bottom",
+     "sig": "bottom: number",
+     "doc": ""
+    },
+    {
+     "name": "left",
+     "sig": "left: number",
+     "doc": ""
+    },
+    {
+     "name": "right",
+     "sig": "right: number",
+     "doc": ""
+    },
+    {
+     "name": "top",
+     "sig": "top: number",
+     "doc": ""
+    }
+   ]
+  },
   "From": {
    "file": "engine/ui/nav.ts",
    "doc": "Where a press came from. id is 'keys', 'keys:left', 'keys:right', 'pad:0', 'touch' or 'touch:2', as the input module names them.",
@@ -6951,7 +7003,7 @@
     {
      "name": "banner",
      "sig": "banner(title: string, text?: string, o?: HudBannerOptions | number): Promise<void>",
-     "doc": "Big lettering across the picture: g.hud.banner('Wave 3', 'Fliers incoming'). While somebody plays it soon becomes a strip at the top; { hold: true } stops the game for it instead. Several wait for each other. Await it to go on after it."
+     "doc": "Big lettering across the picture: g.hud.banner('Wave 3', 'Fliers incoming'). It soon becomes a line at the top, in a fight, race or hunt at once; { hold: true } stops the game for it instead. Several wait for each other. Await it to go on after."
     },
     {
      "name": "bar",
@@ -6961,7 +7013,12 @@
     {
      "name": "boss",
      "sig": "boss(e: Entity, name?: string): HTMLElement",
-     "doc": "The big bar of a boss at the top. It leaves when the boss does."
+     "doc": "The big bar of a boss at the top, instead of one over the head. It leaves when the boss does."
+    },
+    {
+     "name": "busy",
+     "sig": "busy: boolean",
+     "doc": "Messages are small, one at a time, and banners a line. By itself while somebody fights, races, aims or is hunted; g.hud.busy = true, false or () => boolean says so yourself, undefined leaves it to the engine."
     },
     {
      "name": "calm",
@@ -6982,6 +7039,11 @@
      "name": "el",
      "sig": "el: HTMLElement",
      "doc": "Covers this player's part of the screen."
+    },
+    {
+     "name": "free",
+     "sig": "free(player?: Player | null, shape?: number): FreeRect",
+     "doc": "Where the screen is free for good of bars, buttons, maps and <div data-solid>: { left, top, right, bottom } in pixels, as in g.render.toScreen(). player: in their part of a split screen. shape: width by height of what shall fit in large."
     },
     {
      "name": "goal",
@@ -9399,6 +9461,11 @@
      "doc": "Plays a game of building seen from above, g.builder and g.siege, carefully, casually or clumsily."
     },
     {
+     "name": "crowd",
+     "sig": "crowd(...kinds: ('goal' | 'timer' | 'boss' | 'hint' | 'toast' | 'say' | 'prompt' | 'popup')[]): Promise<boolean>",
+     "doc": "Puts on the display what may stand there at once (goal, timer, boss, hint, toast, say, prompt, popup, or those you name), over what is there. It stays: do it last."
+    },
+    {
      "name": "drag",
      "sig": "drag(x0: number, y0: number, x1: number, y1: number): Promise<void>",
      "doc": ""
@@ -9472,6 +9539,11 @@
      "name": "near",
      "sig": "near(a: number, b: number, by?: number, message?: string)",
      "doc": ""
+    },
+    {
+     "name": "overlaps",
+     "sig": "overlaps(): string[]",
+     "doc": "What lies on what, on the display, under the thumbs and among your own HTML, and letters that are cut. Empty when all is well."
     },
     {
      "name": "p",
@@ -14044,6 +14116,11 @@
      "name": "ask",
      "sig": "ask(): () => void",
      "doc": "Stops the game for a question."
+    },
+    {
+     "name": "boxOf",
+     "sig": "boxOf(e: Element): Box",
+     "doc": "Where an element is, in pixels of the game's picture."
     },
     {
      "name": "busy",
@@ -22179,8 +22256,18 @@
      "optional": true,
      "doc": ""
     },
-    "at": {
+    "want": {
      "type": "HudAnchor",
+     "optional": true,
+     "doc": ""
+    },
+    "at": {
+     "type": "Spot",
+     "optional": true,
+     "doc": ""
+    },
+    "passes": {
+     "type": "boolean",
      "optional": true,
      "doc": ""
     },
@@ -31520,6 +31607,10 @@
   },
   "SpaceName": {
    "is": "'frost' | 'ember' | 'lagoon' | 'orchid' | 'abyss' | 'aurora' | 'forge' | 'dusk'",
+   "doc": ""
+  },
+  "Spot": {
+   "is": "'top' | 'left' | 'right' | 'center' | 'top-left' | 'top-right' | 'bottom-left' | 'bottom' | 'bottom-right' | 'goal'",
    "doc": ""
   },
   "SpriteName": {

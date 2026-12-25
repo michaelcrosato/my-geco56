@@ -27,6 +27,8 @@ export interface Pilot {
   /** Moves the camera for the next pictures; view() gives it back. */ view(from?: any, at?: any, fov?: number): void
   shot(label?: string): Promise<void>
   /** Saves the picture without the display as assets/<name>.jpg of the game, for level cards: image: 'name'. */ picture(name: string, o?: { size?: [number, number] }): Promise<void>
+  /** Puts on the display what may stand there at once (goal, timer, boss, hint, toast, say, prompt, popup, or those you name), over what is there. It stays: do it last. */ crowd(...kinds: ('goal' | 'timer' | 'boss' | 'hint' | 'toast' | 'say' | 'prompt' | 'popup')[]): Promise<boolean>
+  /** What lies on what, on the display, under the thumbs and among your own HTML, and letters that are cut. Empty when all is well. */ overlaps(): string[]
   log(...values: any[]): void
   expect(value: any, message?: string): void; equal(a: any, b: any, message?: string): void; near(a: number, b: number, by?: number, message?: string): void
 }

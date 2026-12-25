@@ -1,6 +1,7 @@
 // What a racer sees: place, lap, time, item, map, countdown and calls. One set for each player on this device.
 import type { Player } from '../../input/input'
 import type { Race, Racer } from './race'
+import { RANK, tall } from '../../ui/room'
 
 const CSS = `
 .ui-rc{font-family:var(--g-title,'Arial Black',system-ui,sans-serif);color:#fff;line-height:1;--k:var(--u,calc(var(--g-u,1)*var(--part,1)*1px));text-shadow:0 calc(2*var(--k)) 0 #0008,0 0 calc(8*var(--k)) #0006;font-weight:800;pointer-events:none}
@@ -50,7 +51,11 @@ export class RaceHud {
   }
   private set(key: string, v: any, fn: () => void) { if (this.last[key] !== v) { this.last[key] = v; fn() } }
   /** A big word over the road: the countdown, the place at the end. Nothing else is said meanwhile. */
-  big(text: string, go = false, seconds = 0.9) { const e = this.el.big ??= this.box.appendChild(document.createElement('div')); e.className = `ui-rc-big${go ? ' ui-go' : ''}`; e.style.setProperty('--s', `${seconds}s`); e.innerHTML = `<span>${text}</span>`; this.hud?.mute?.(seconds) }
+  big(text: string, go = false, seconds = 0.9) { const e = this.el.big ??= this.box.appendChild(document.createElement('div')); e.className = `ui-rc-big${go ? ' ui-go' : ''}`; e.style.setProperty('--s', `${seconds}s`); e.innerHTML = `<span class="ui-rc-word">${text}</span>`; this.hud?.mute?.(seconds)
+    // Below whatever a game has at the top, such as a clock of its own.
+    const ui = this.race.g.ui, { room } = ui ?? {}; if (room) { const all = ui.boxOf(this.box), H = tall(all), s = e.firstElementChild as HTMLElement, w = s.offsetWidth, h = s.offsetHeight, l = (all.l + all.r - w) / 2, t = all.t + H * 0.22 - h / 2, y = room.find(all, w, h, { x: l, y: t, side: 1e3 }, room.near(all, RANK.news, this.box))?.y ?? t; e.style.transform = `translateY(${(y - t).toFixed(0)}px)`; room.hold(this.box, RANK.title, [{ l, t: y, r: l + w, b: y + h }]); this.gone?.(); this.gone = ui.later(seconds, () => room.hold(this.box, 0)) }
+  }
+  private gone?: () => void
   /** One line at the top, where all messages come, one at a time: 3 for a lap or a good start, 4 for what decides the race. */
   call(text: string, seconds = 2, bad = false, rank = 3) { if (this.told) return; this.hud?.say?.(`<span>${esc(text)}</span>`, { cls: `ui-strip ui-rc-call${bad ? ' ui-bad' : ''}`, seconds, rank }) }
   private get hud() { return (this.player as any).hud ?? (this.race.g as any).hud }
