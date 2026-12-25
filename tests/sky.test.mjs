@@ -45,7 +45,7 @@ test('every look keeps the picture readable by day and by night', async () => {
   assert.deepEqual(bad, []); await s.close()
 })
 test('the sun lights the day, the moon the night, and lamps the rooms', async () => {
-  const s = await play(SCENE, { page: small }), get = (o) => s.page.evaluate(async (o) => { const g = __geco.g; g.sky(o); await __geco.run(0.1); return [g.render.sun.intensity, g.render.sun.position.y, g.scene.environment ? g.scene.environmentIntensity : 0] }, o)
+  const s = await play(SCENE, { page: small }), get = (o) => s.page.evaluate(async (o) => { const g = __geco.g; g.sky(o); await __geco.run(0.1); return [g.render.sun.intensity, g.render.sun.position.y, g.render.ambient] }, o)
   for (const [o, least, most] of [[{ time: 12 }, 3, 6], [{ time: 17.6 }, 3, 8], [{ time: 18.5 }, 2, 7], [{ time: 22 }, 0.8, 3], [{ time: 12, weather: 'overcast' }, 0.4, 2], [{ indoor: true }, 1.5, 4], [{ indoor: '#1c1822' }, 0.1, 1], [{ space: true }, 3, 7]]) { const [sun, y, sky] = await get(o); assert.ok(sun >= least && sun <= most && y > 0.1 && sky > 0.2, `${JSON.stringify(o)}: sun ${sun}, height ${y}, sky ${sky}`) }
   await s.close()
 })

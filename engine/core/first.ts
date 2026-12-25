@@ -32,7 +32,8 @@ const page = w.__gecoLoad = {
   lean, whole: false as boolean, still: tool?.still, told: undefined as (() => void) | undefined,
   board: new Board(el, [{ words: W.read, share: 0.35 }, { words: W.unpack, share: 0.2 }, { words: W.build, share: 0.31 }, { words: W.light, share: 0.14 }], (x) => root.dispatchEvent(new CustomEvent('geco-loading', { detail: x }))),
   got(bytes: number, whole = false) {
-    here = Math.min(bytes, given.bytes); last = performance.now(); page.whole = whole; if (page.still && here > given.bytes * 0.6) return
+    if (page.still) { if (!whole) return; bytes = given.bytes * 0.6 }
+    here = Math.min(bytes, given.bytes); last = performance.now(); page.whole = whole
     if (!over) page.board.set(0, here / given.bytes, undefined, here < given.bytes ? fill(W.mb, { done: mb(here), all: mb(given.bytes) }) : ''); page.told?.()
   },
   font(family: string) { each('title', (e) => { e.style.fontFamily = `'${family}',system-ui,sans-serif` }); fit() },

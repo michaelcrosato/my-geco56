@@ -1,5 +1,5 @@
 # Going your own way
-> Everything is open: three.js, physics, sound, the page. One question, one answer, for games that leave the ready parts.
+> Everything is open: three.js, physics, sound, the page. For games that leave the ready parts.
 
 ```ts
 import { game, THREE, vec, type Game, type Plugin } from 'geco'
@@ -47,7 +47,7 @@ game({ title: 'Kites', plugins: [wind], controls: { look: true, fire: true }, pl
 - **Buttons**: `data-f` on the element, then `el.addEventListener('pick', fn)` on it (the event does not bubble). In a panel every device reaches them; in `g.hud.html` only mouse and finger, so give the rest an action for it.
 
 ## Rounds and rules
-- **What ends a round**: only `g.win()` and `g.lose()`. They open the panel and set `g.over`; steps go on behind it. Without a panel: `g.go('play', params)`. Again starts the same scene with the same params.
+- **What ends a round**: only `g.win()` and `g.lose()`, or `g.go`. How scenes begin, change and pause, and what stays: docs scenes.
 - **Without entities**: keep your state in plain arrays, step it in `g.update`, draw it in `g.frame` (`THREE.InstancedMesh` in `g.scene`), blend steps with `g.alpha`.
 - **Repeatable**: `g.range`, `g.pick`, `g.rng.next()` and `Math.random` in rules come from the seed. No `Date`, `performance.now` or `setTimeout`.
 - **Own events**: `g.emit('wave', 3)`, `g.on('wave', (n) => …)`.
