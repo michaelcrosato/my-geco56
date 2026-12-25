@@ -27,13 +27,13 @@ game({ title: 'Dark Deck', look: 'horror', controls: ['fire', 'aim', 'reload', '
 - Rounds and a dot to aim with show by themselves in dark looks; elsewhere `g.hud.crosshair('dot')`, `g.hud.count('ammo', { value: () => hero.gun.loaded, max: () => hero.gun.spare })`.
 
 ## Arms
-They match the character; `arms: { sleeve, glove, skin }` or `hero.sleeves({…})` changes them. A reach of your own: `hero.reach(door, 'push' | 'take' | 'climb')`.
+They match the character, or `arms: { sleeve, glove, skin }`, `hero.sleeves({…})`. A reach of your own: `hero.reach(door, 'push' | 'take' | 'climb')`.
 
 ## Torch
-`hero.torch({ power, range, cone, color, battery, dust })` returns `{ on, charge, toggle() }`. With `battery` (seconds) it shows a gauge, stutters below a fifth and goes out; `charge = 1` for a new one, `hero.on('torch_empty', …)`.
+`hero.torch({ power, range, cone, color, battery, dust })` returns `{ on, charge, toggle() }`. With `battery` (seconds) it has a gauge, stutters below a fifth and goes out; `charge = 1` for a new one, `hero.on('torch_empty', …)`.
 
 ## Hurt and afraid
-- Low health shows by itself; `game({ pain: false })` turns it off.
+- Low health shows by itself (`game({ pain: false })`: not).
 - `g.dread(0..1, 'fear' | 'poison' | 'cold')` stays until you change it. `game({ dread: true })`: it follows the hunters.
 - The end screen names who has a `name`; else `g.lose({ by: 'the cold', tip: '…' })`.
 

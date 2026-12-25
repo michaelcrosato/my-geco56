@@ -74,7 +74,7 @@ export class Gpu {
 
   // ---- recordings ----
   /** Starts a recording. Everything until submit() belongs to it. */
-  begin() { this.frame++; this.copied = 0; this.shapes.frame = this.frame; this.encoder = this.device.createCommandEncoder({ label: 'picture' }); this.timed = false; Object.assign(this.count, { calls: 0, pieces: 0, triangles: 0, passes: 0, things: 0, waits: 0 })
+  begin() { this.pace(); this.frame++; this.copied = 0; this.shapes.frame = this.frame; this.encoder = this.device.createCommandEncoder({ label: 'picture' }); this.timed = false; Object.assign(this.count, { calls: 0, pieces: 0, triangles: 0, passes: 0, things: 0, waits: 0 })
     let pass: GPUComputePassEncoder | undefined; const close = () => { pass?.end(); pass = undefined }; for (const f of this.todo.splice(0)) { const fresh = !!f.of && this.fresh(f.of), apart = () => { if (fresh) { close(); this.split() } }; apart(); f(pass ??= this.encoder.beginComputePass({ label: 'work' })); apart() } close()
   }
   /** Hands over what is recorded so far and goes on with a new recording. */
@@ -198,11 +198,17 @@ export class Gpu {
     if (x) return now(x) // it was asked for in the background, and now somebody waits for it
     if (this.clockNow > 1 && way !== 'shadow' && !this.foreseen && !this.told.has(key)) { const what = `${p.name}${way === 'late' ? ', see-through' : ''}${mirrored ? ', mirrored' : ''}${on.samples > 1 ? '' : ', one sample'}`; if (!this.late.has(what)) this.late.set(what, this.clockNow) } x = { made: null }; this.pipes.set(key, x); const it = x
     if (this.patient) return now(it); const { device } = this
-    it.asked = new Promise((done) => { it.start = () => { it.start = undefined; this.busy++; void device.createRenderPipelineAsync(d).then((r) => { it.made = r }, (e) => { if (!cardGone(e)) bad(it, e.message) }).then(() => { this.busy = Math.max(0, this.busy - 1); done(); this.next4() }) } })
+    it.asked = new Promise((done) => { it.start = () => { it.start = undefined; this.busy++; void device.createRenderPipelineAsync(d).then((r) => { it.made = r }, (e) => { if (!cardGone(e)) bad(it, e.message) }).then(() => { this.busy = Math.max(0, this.busy - 1); this.came = true; done(); if (this.hands > 1 || performance.now() - this.last > 1000) this.next4() /* else the next picture says how long this one kept it waiting, and when to go on */ }) } })
     if (this.idle) { this.line.push(it); this.next4() } else it.start!(); return it
   }
   /** @internal What is asked for now may be needed at some moment. Such shaders are translated a few at a time, so that one that a picture needs now does not stand behind all of them. */ idle = false; private line: Pipe[] = []; private busy = 0
-  private next4() { while (this.busy < 4 && this.line.length) this.line.shift()!.start?.() }
+  /** How many of them at once, and when the next one may begin; how far apart pictures usually are, and when the last one began. */ private hands = 4; private rest = 0; private usual = 16; private last = 0; /** Did one come since then? */ private came = false
+  private next4() { if (performance.now() >= this.rest) while (this.busy < this.hands && this.line.length) this.line.shift()!.start?.() }
+  /** Some browsers translate shaders in the way of the picture, as Firefox does, and the game would stand still for as long as there are any left. Where that is felt they come one by one, with pauses in which it runs evenly. */
+  private pace() {
+    const now = performance.now(), gap = now - this.last, worked = this.came || this.busy > 0; this.last = now; this.came = false; if (this.patient || gap > 4000) return
+    if (!worked) this.usual += (Math.min(gap, 150) - this.usual) * 0.1; else if (gap > this.usual * 2 + 40) { this.hands = 1; this.rest = now + Math.min(1500, gap * 6) } if (this.line.length) this.next4()
+  }
   /** @internal Nothing is translated, only written down: a player's loading screen would have made it ready. */ dry = false; private readonly told = new Set<string>()
   /** @internal Work that comes before the next thing drawn: see work.ts. */ readonly todo: (((pass: GPUComputePassEncoder) => void) & { of?: { used?: boolean } })[] = []; /** @internal Its shaders on their way. */ readonly asked = new Set<Promise<void>>()
   private wait(list: Promise<void>[]) { for (const p of list) { const q: Promise<void> = p.finally(() => this.asked.delete(q)); this.asked.add(q) } }

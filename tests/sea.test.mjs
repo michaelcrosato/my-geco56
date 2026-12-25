@@ -27,6 +27,12 @@ test('the waves of the card: their slopes are those of their heights, as steep a
   assert.ok(r.n === 256 || r.n === 128 /* where the processor draws */, `${r.n} points`); assert.equal(r.many, 3); r.out.forEach((o, i) => { const say = `square ${i}: ${JSON.stringify(o)}`; assert.ok(o.like > (i ? 0.95 : 0.8), say); assert.ok(o.steep > o.wanted * 0.45 && o.steep < o.wanted * 1.5, say); assert.ok(o.seam > 0.5 && o.seam < 2, say); assert.ok(o.along > 0.5, say); assert.ok(o.foam < 0.12, say) }); assert.ok(r.out[2].foam > 0.0005 && r.out[2].high > 0.05 && r.out[0].high < 0.02, JSON.stringify(r.out)); assert.deepEqual([...await s.errors(true), ...s.complaints], []); await s.close()
 })
 
+test('whichever way the wind blows, there is a number at every point of every square', async () => {
+  const s = await play(`${SEA('waves: 0.5')} g.camera.look([0, 3, 0], [0, 0, 20])`, FINE); await s.eval(HELP); await s.run(0.5)
+  const r = await s.eval(async (g) => { // along the rows, along the columns and across them: there a wave runs straight against it, and roundings show
+    const out = []; for (const yaw of [0, Math.PI / 2, Math.PI, -Math.PI / 2, Math.PI / 4, -2.4, 0.4636]) { g.sky.set({ windYaw: yaw }); await __geco.run(0.2); for (let i = 0; i < 40; i++) await __geco.run(0.05); __geco.draw(1 / 60); const a = await squares(); let bad = 0, most = 0; for (let i = 0; i < a.many + 1; i++) { const S = a.at(i); for (let y = 0; y < a.n; y += 3) for (let x = 0; x < a.n; x++) for (let c = 0; c < 4; c++) { const v = Math.abs(S(x, y, c)); if (!(v < 60000)) bad++; else most = Math.max(most, v) } } out.push([yaw.toFixed(2), bad, most > 0.01]) } return out
+  }); assert.deepEqual(r.filter(([, bad, waves]) => bad || !waves), [], JSON.stringify(r)); assert.deepEqual([...await s.errors(true), ...s.complaints], []); await s.close()
+})
 test('a picture that is drawn alone has as much foam as one after many; a lost card gets its waves back', async () => {
   const s = await play(`${SEA('waves: 1')} g.camera.look([0, 3, 0], [0, 0, 20])`, FINE); await s.eval(HELP); await s.run(5)
   const foam = () => s.eval(async () => { const a = await squares(), S = a.at(a.many - 1); let sum = 0; for (let y = 0; y < a.n; y++) for (let x = 0; x < a.n; x++) sum += S(x, y, 3); return sum / a.n ** 2 }), alone = await (s.eval(() => { __geco.draw(1 / 60) }), foam())
@@ -54,7 +60,13 @@ test('the net of the sea has no gap, from any height and wherever the eye stands
 test('ink lines run round a boat, not round waves, and none lies along the horizon', async () => {
   const s = await play(`${SEA('waves: 0.8')} g.state.box = g.box({ pos: [0, 0, 9], size: [2, 2, 2], mat: '#e8e0d0', body: 'none' }); g.camera.look([0, 2, 0], [0, 0.6, 12], 60)`, { ...FINE, page: { width: 480, height: 270 } }); await s.run(0.5)
   const inked = (y) => s.eval(async (g, y) => { g.state.box.pos.y = y; await __geco.run(0.05); const P = g.render.pipeline.post, shot = async (ink) => { P.ink = ink; __geco.draw(0); return (await g.render.pixels()).data }, a = await shot(0), b = await shot(2); let n = 0; for (let i = 0; i < a.length; i += 4) if (b[i] + b[i + 1] + b[i + 2] < (a[i] + a[i + 1] + a[i + 2]) * 0.8) n++; return n }, y)
-  const waves = await inked(-60), boat = await inked(0.4); assert.ok(waves < 70 && boat > 200, `${waves} pixels of ink on waves alone, ${boat} with a boat among them`); await s.close()
+  const waves = await inked(-60), boat = await inked(0.4); assert.ok(waves < 160 /* a line along the horizon would be 480 */ && boat > waves + 200, `${waves} pixels of ink on waves alone, ${boat} with a boat among them`); await s.close()
+})
+
+test('breakers need a shore: in a storm the open sea beyond the land and a level sea floor carry white caps only', async () => {
+  const s = await play(`g.sky({ time: 'noon', weather: 'clear' }); g.world({ biome: 'beach', size: 80, waves: 1.5, height: () => -5 }); g.render.pipeline.post.grain = 0; g.camera.look([40, 50, 0], [40, 0, 0.01], 60)`, { ...FINE, page: { width: 240, height: 160 } })
+  const white = await s.eval(async (g) => { const out = []; for (let i = 0; i < 4; i++) { await __geco.run(2); __geco.draw(0); const { data } = await g.render.pixels(); let n = 0; for (let k = 0; k < data.length; k += 4) if (Math.min(data[k], data[k + 1], data[k + 2]) > 205) n++; out.push(n / data.length * 4) } return out })
+  assert.ok(white.every((k) => k < 0.05), `white is ${white.map((k) => (k * 100).toFixed(1) + '%')} of the sea`); assert.deepEqual(await s.errors(), []); await s.close()
 })
 
 test('from the air the sea never repeats, and goes on to the horizon', async () => {

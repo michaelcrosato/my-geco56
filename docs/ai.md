@@ -22,7 +22,7 @@ The ground shows where the blow will land; whoever steps out, or has a wall betw
 ```ts
 g.brain(orc, { kind: 'melee', damage: 12, attacks: ['cone', 'charge', { kind: 'ring', r: 6, windup: 1.2, afflict: 'slow' }] })
 ```
-`cone` wide swing · `slam` heavy blow in front · `ring` wave with a safe middle · `charge` down a lane, stunned by walls · `leap` · `volley` several places in turn · `shot` aims along a line · `fan` spreads bolts · `burst` runs up and explodes.  Sizes: `./geco docs AttackOptions`. From a state: `b.use('leap')`. At most `g.ai.most` attack one target at once.
+`cone` wide swing · `slam` heavy blow in front · `ring` wave with a safe middle · `charge` down a lane, stunned by walls · `leap` · `volley` several places in turn · `shot` aims along a line · `fan` spreads bolts · `burst` runs up and explodes. Sizes: `./geco docs AttackOptions`. From a state: `b.use('leap')`. At most `g.ai.most` attack one target at once.
 
 **To show players**: `signs: true` puts ? and ! over its head, `cone: true` draws what it sees.
 **Shooting**: someone with `e.arm('rifle')` aims and fires that gun, at a third of its damage unless you set `damage`; otherwise `shot: { model: 'arrow', speed: 30 }`.
@@ -32,7 +32,7 @@ g.brain(orc, { kind: 'melee', damage: 12, attacks: ['cone', 'charge', { kind: 'r
 **Noise**: running, shots and `g.noise(place, 15, hero)` are heard; walls muffle; `crouch` is nearly silent.
 
 **Stealth**: `g.guard(e, { patrol: [[-8, -7], [8, -7]] })` sees by light and shares an alarm; `light: 'seek' | 'flee' | 'freeze'` on any mind: docs stealth.
-**In the look horror** whoever has no gun comes in its turn, with calm between: `hunts: false` or `relentless: true` ends that (docs horror).
+**In the look horror** they come in turns, with calm between; `hunts: false` or `relentless: true` ends that (docs horror).
 
 ## A boss
 ```ts
@@ -55,7 +55,7 @@ g.waves([{ enemies: '4 bandit_m' }, { enemies: '5 bandit_m, 2 hunter_m', group: 
   onWave: (n) => g.hud.banner(`Wave ${n}`), onDone: () => g.win(),
 })
 ```
-They come out of sight, or `at: [places]`; `most: 14` at once, `endless: true`. `g.spawner({ spawn: (at) => …, every: 2, most: 5, total: 20 })` brings one after another.
+They come out of sight, or `at: [places]`; `most: 14` at once, `endless: true`. `g.spawner({ spawn: (at) => …, every: 2, most: 5, total: 20 })`: one by one.
 
 ## A mind of your own
 ```ts
