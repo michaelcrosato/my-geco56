@@ -123,7 +123,7 @@
   told(Pilot.prototype, METHODS, (t) => t); told(H().Pad.prototype, ['press', 'hold', 'release', 'move', 'look', 'unplug'], (p) => p.t); told(H().Finger.prototype, ['to', 'up'], (f) => f.t)
   /** How many people the last start of a script has seated: whoever starts without saying a number has one again. */ let seated = 0
   window.__gecoStart = async (scene, params = {}) => {
-    const g = G(), S = g.ui?.shell; g.paused = false; for (const p of g.players) if (!p.bot) p.input.free()
+    const g = G(), S = g.ui?.shell; g.net?.leave?.() /* a room for others that is still open */; g.paused = false; for (const p of g.players) if (!p.bot) p.input.free()
     if (scene === 'title' && !g.sceneTable().title) scene = 'play' // a game with menus of its own begins there
     if (seated > 1 && params.players === undefined) params = { ...params, players: Math.max(1, g.inputs.least) }; seated = params.players ?? 0; const what = params.challenge === undefined ? S?.chosen?.(scene, params) ?? params : params
     if (!REAL) await g._enter(scene, what); else { const { state } = g; g.go(scene, what, { fade: 0 }); while (g.state === state || g._leaving || !(g.time > 0)) { if (window.__geco.halt) throw new Error(window.__geco.halt); await frame() } }
