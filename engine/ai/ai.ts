@@ -126,7 +126,7 @@ export class Ai {
     if (b.o.takedown && g.use && g.inputs?.index?.has('interact')) g.use(e, { label: 'Take down', r: 1.7, prefer: 2, when: (w) => open(b, w), run: (w) => { b.takedown(w) } }); return b
   }
   /** @internal until then nobody notices anybody */ truce = -1
-  /** @internal somebody came back to life: who hunts whom is asked anew, after some seconds in which nobody notices anybody */ calm(seconds: number) { this.lists.clear(); this.truce = this.g.time + seconds }
+  /** @internal somebody came back to life: who hunts whom is asked anew, after some seconds in which nobody notices anybody */ calm(seconds: number) { this.lists.clear(); this.truce = this.g.time + seconds; for (const a of this.alarms.values()) a.calm() }
   /** @internal */ taps?: Taps
   /** @internal */ tick(dt: number) {
     this.nav.tick(); this.taps?.before(); const g = this.g, L = this.crowd.legs, D = this.dangers; for (let i = D.length - 1; i >= 0; i--) if (D[i].cancelled || g.time >= D[i].until + D[i]._stay) D.splice(i, 1)

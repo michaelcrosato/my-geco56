@@ -12,21 +12,21 @@ const ROUNDS: Place[][] = [[[4.9, 1.2], [4.9, 8.4], [-4.9, 8.4], [-4.9, 1.2]], [
 /** An iron post with a lantern. One puts it out, a guard who sees that lights it again. */
 function lamp(g: Game, [x, z]: [number, number]) {
   const post = g.model((m) => { m.paint('#23272b', 'metal'); m.lathe([[0.2, 0], [0.16, 0.12], [0.06, 0.3], [0.05, 2.5], [0.12, 2.56]]); m.around(4, 0.15, () => m.box(0.025, 0.42, 0.025).at(0, 2.78)); m.lathe([[0.24, 2.98], [0.2, 3.06], [0.03, 3.24]]) }).put({ pos: [x, z], tag: 'lamp', body: 'static' })
-  const glass = g.ball({ pos: [x, 2.78, z], r: 0.13, body: 'none', mat: { color: '#ffd9a0', glow: '#ffb45a', power: 5 } }), light = g.light({ pos: [x, 2.9, z], color: '#ffc27a', power: 1.35, range: 11, shadow: true })
+  const glass = g.ball({ pos: [x, 2.78, z], r: 0.13, body: 'none', mat: { color: '#ffd9a0', glow: '#ffb45a', power: 5 } }), light = g.light({ pos: [x, 2.9, z], color: '#ffc27a', power: 1.35, range: 11 })
   g.use(post, { label: 'Put it out', when: () => light.enabled, run: () => { light.enabled = false; g.sfx('switch_lever_1', { at: post }) } }); g.frame(() => { glass.visible = light.enabled }); post.data.light = light
 }
 
 game({
   title: 'The Golden Pear', tagline: 'It ripens once in a hundred years. Tonight.', look: 'storybook', music: 'sneaking_around',
   controls: ['interact', 'crouch', 'sprint', 'throw'],
-  assets: ['tree_beech_*'], menu: { howto: 'Keep to the grass and out of the light. From behind, [interact] takes a guard down.' },
+  menu: { howto: 'Keep to the grass and out of the light. From behind, [interact] takes a guard down.' },
   play(g) {
     g.sky({ time: 'night', weather: 'clear' }); g.plane({ size: [90, 0, 90], mat: 'grass_lawn' }).data.surface = 'grass'
     for (const [x, z, w, d] of PATHS) g.box({ pos: [x, 0.01, z], size: [w, 0.06, d], mat: 'gravel' }).data.surface = 'gravel'
     g.cylinder({ pos: [0, 0.02, 4.8], r: 4.2, h: 0.08, mat: 'gravel' }).data.surface = 'gravel'
     for (const [x, z, w, d] of HEDGES) g.box({ pos: [x, 0.9, z], size: [w, 1.8, d], mat: 'hedge', round: 0.18 })
     for (const [x, z, w, d] of [[-9.2, -13.6, 15.2, 0.7], [9.2, -13.6, 15.2, 0.7], [0, 13.6, 33.6, 0.7], [-16.5, 0, 0.7, 27], [16.5, 0, 0.7, 27]]) { g.box({ pos: [x, 1.4, z], size: [w, 2.8, d], mat: 'stone_wall' }); g.box({ pos: [x, 2.88, z], size: [w + 0.24, 0.2, d + 0.24], mat: 'stone_blocks' }) }
-    for (let i = 0; i < 22; i++) { const a = i / 22 * Math.PI * 2, r = g.range(1.16, 1.5); g.prop(`tree_beech_${1 + i % 6}`, { pos: [Math.sin(a) * 19 * r, Math.cos(a) * 16.5 * r], rot: a * 5, scale: g.range(0.8, 1.15) }) }
+    for (let i = 0; i < 22; i++) { const a = i / 22 * Math.PI * 2, r = g.range(1.16, 1.5); g.prop(g.pick(['tree_beech_1', 'tree_beech_2', 'tree_beech_4']), { pos: [Math.sin(a) * 19 * r, Math.cos(a) * 16.5 * r], rot: a * 5, scale: g.range(0.8, 1.15) }) }
     for (const [x, z] of [[-15, 1.6], [15, 12], [-7.4, 12], [7.4, 12], [-3, -11.8], [3.2, -11.8], [15, -7], [-15, -9.6]]) g.prop('bush_flowers', { pos: [x, z], rot: x + z, body: 'static' })
     for (const at of LAMPS) lamp(g, at)
 
