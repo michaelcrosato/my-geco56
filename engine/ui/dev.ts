@@ -99,7 +99,7 @@ export class Dev {
   fair(on = true) { this.shut = on; if (on) { this.close(); this.marked = false } tuning.lend(on ? {} : undefined); this.apply() }
 
   private turn(o: Partial<Tools>) {
-    if (this.shut) return; if (this.online) for (const k of REACH) delete o[k]; Object.assign(this.on, o); if (this.g.sceneName && !this.g.demo && this.easier) this.marked = true; this.apply()
+    if (this.shut) return; if (this.online) for (const k of REACH) delete o[k]; const was = this.easier; Object.assign(this.on, o); if (this.g.sceneName && !this.g.demo && (was || this.easier)) this.marked = true; this.apply()
   }
   /** Brings about what is switched on. */
   private apply() {
