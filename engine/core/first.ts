@@ -12,6 +12,7 @@ export interface First {
   /** The last start on this device ended without a word, most likely because the memory was full. */ readonly lean: boolean
   /** Scripts between the parts of the file say how much of it has come; told runs then. whole: nothing more will. */ got(bytes: number, whole?: boolean): void; told?: () => void; whole: boolean
   /** Shows a title in its own font once that is there. */ font(family: string): void
+  /** Goes behind the menu of the title, and only a line goes on telling how far it is; or comes back. False for a screen of the game's own. */ under(on: boolean): boolean
   readonly still?: boolean
 }
 const w = window as any, given = w.__gecoLoad as Given, tool = w.__GECO_TOOL, root = document.getElementById('geco')!, el = document.getElementById('geco-load')!, W = { ...WORDS, ...given.words }
@@ -39,6 +40,11 @@ const page = w.__gecoLoad = {
     if (page.still) { if (!whole) return; bytes = given.bytes * 0.6 }
     here = Math.min(bytes, given.bytes); last = performance.now(); page.whole = whole
     if (!over) page.board.set(0, here / given.bytes, undefined, here < given.bytes ? line(W.mb, { done: mb(here), all: mb(given.bytes) }) : ''); page.told?.()
+  },
+  under(on: boolean) {
+    if (over || !el.classList.contains('geco-first')) return false; const bar = el.querySelector<HTMLElement>('[data-load=bar]')
+    if (on && !el.querySelector('.geco-load-line')) { const line = document.createElement('div'); line.className = 'geco-load-line'; line.innerHTML = '<b data-load="bar"></b>'; (line.firstChild as HTMLElement).style.transform = bar?.style.transform ?? ''; el.append(line) }
+    void el.offsetWidth; el.classList.toggle('geco-under', on); return true
   },
   font(family: string) { each('title', (e) => { e.style.fontFamily = `'${family}',system-ui,sans-serif` }); fit() },
 } satisfies First

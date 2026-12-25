@@ -21,6 +21,11 @@ html,body{margin:0;height:100%;background:var(--load-edge);color:var(--load-ink)
 .geco-first footer{grid-row:3;align-self:end;max-width:34em;padding:1em 0 1.5vh;font-size:clamp(14px,2.2vmin,20px);line-height:1.4;text-wrap:balance}
 .geco-first footer p{margin:0;animation:geco-tip .5s ease-out both}
 
+/* The menu of the title lies before it while the picture behind that is still being made: only a line says how far it is. */
+.geco-first main,.geco-first footer,.geco-load-line{transition:opacity .35s}
+.geco-load-line{position:absolute;left:0;right:0;bottom:0;height:3px;opacity:0}.geco-load-line b{position:absolute;inset:0;background:var(--load-bar);transform:scaleX(.015)}
+#geco-load.geco-under{z-index:1;pointer-events:none}.geco-under main,.geco-under footer{opacity:0}.geco-under .geco-load-line{opacity:1}
+
 /* It did not work out. */
 .geco-failed{display:flex!important;flex-direction:column;align-items:center;gap:14px;overflow:auto!important;box-sizing:border-box;padding:24px max(24px,env(safe-area-inset-right)) 24px max(24px,env(safe-area-inset-left));text-align:center;font:500 clamp(16px,2.4vmin,21px)/1.45 system-ui,sans-serif;user-select:text;-webkit-user-select:text;touch-action:auto}
 .geco-failed::before,.geco-failed::after{content:'';flex:1}

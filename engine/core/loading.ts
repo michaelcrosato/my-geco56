@@ -91,6 +91,10 @@ export const loading = {
   },
   /** The scene stands. Gives how it went. */
   built(): Took { const s = (performance.now() - began) / 1000, r = (v: number) => Math.round(v * 1e3) / 1e3; began = 0; usual = s; board?.begin(build + 1); return { s: r(s), at: steps.map((t) => r(t / s)), ...(said.length ? { say: said } : {}) } },
+  /** Lays the loading screen behind the menu, with nothing but a line to say how far it is, or brings it back. False if there is none, or one of the game's own. */
+  under(on: boolean): boolean { return !!first()?.under(on) },
+  /** The first scene was left before anybody saw it: the bar goes on with another one. */
+  again(before?: Took) { began = performance.now(); board?.begin(build); this.expect(before) },
   /** 0..1 of the shaders are ready. */
   shaded(p: number) { board?.set(build + 1, p) },
   /** The next scene can be seen. A card stays for its time, or until somebody presses something. */
