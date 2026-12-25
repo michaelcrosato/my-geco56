@@ -24251,7 +24251,7 @@
     "physics": {
      "type": "boolean",
      "optional": true,
-     "doc": "false leaves the physics library out, and nothing is solid or falls. The build does so by itself where it sees nothing with a body; true keeps it."
+     "doc": "false leaves the physics library out: nothing is solid or falls, and the game starts sooner. The build does so by itself where it sees nothing with a body; true keeps it."
     },
     "look": {
      "type": "LookName",
