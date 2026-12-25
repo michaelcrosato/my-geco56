@@ -93,12 +93,12 @@ export async function textsIn(files, ours) {
     const table = (n) => { for (const p of !n ? [] : ts.isObjectLiteralExpression(n) ? n.properties : ts.isArrayLiteralExpression(n) ? n.elements : []) { const v = ts.isPropertyAssignment(p) ? p.initializer : ts.isArrayLiteralExpression(p) ? p.elements[0] : p, line = quoted(ts, v) ?? formsOf(ts, v); if (line !== undefined) add(v, line, ts.isPropertyAssignment(p) ? { key: p.name.text } : {}) } }
     /** Entries of a list that have an id and no label are called after it: [{ id: 'red_panda' }], KINDS.map((id) => ({ id })). */
     const named = (n, note) => {
-      while (ts.isAsExpression(n) || ts.isParenthesizedExpression(n)) n = n.expression; const part = (o, k) => ts.isObjectLiteralExpression(o) ? o.properties.find((p) => p.name?.text === k) : undefined, called = (s, e = s) => { if (/\p{L}/u.test(s?.text ?? '')) add(e, nice(s.text), { plain: true, note }) }
-      if (ts.isArrayLiteralExpression(n)) { for (const e of n.elements) { const id = part(e, 'id'); if (id && !part(e, 'label') && quoted(ts, id.initializer) !== undefined) called(id.initializer) } return }
+      while (ts.isAsExpression(n) || ts.isParenthesizedExpression(n)) n = n.expression; const part = (o, k) => ts.isObjectLiteralExpression(o) ? o.properties.find((p) => p.name?.text === k) : undefined, take = (s) => { if (/\p{L}/u.test(s.text)) add(s, nice(s.text), { plain: true, note }) }
+      if (ts.isArrayLiteralExpression(n)) { for (const e of n.elements) { const id = part(e, 'id'); if (id && !part(e, 'label') && quoted(ts, id.initializer) !== undefined) take(id.initializer) } return }
       const make = ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && n.expression.name.text === 'map' && ts.isIdentifier(n.expression.expression) && n.arguments[0]; if (!make || !ts.isArrowFunction(make)) return
       let one = make.body; while (ts.isParenthesizedExpression(one)) one = one.expression; const id = part(one, 'id'), x = make.parameters[0]?.name.getText(); if (!id || part(one, 'label') || (ts.isShorthandPropertyAssignment(id) ? 'id' : id.initializer?.getText()) !== x) return
       const from = n.expression.expression.text, home = tree.statements.flatMap((s) => ts.isVariableStatement(s) ? [...s.declarationList.declarations] : []).find((d) => d.name.getText() === from); let l = home?.initializer; while (l && (ts.isAsExpression(l) || ts.isParenthesizedExpression(l))) l = l.expression
-      if (l && ts.isArrayLiteralExpression(l)) for (const e of l.elements) if (quoted(ts, e) !== undefined) called(e)
+      if (l && ts.isArrayLiteralExpression(l)) for (const e of l.elements) if (quoted(ts, e) !== undefined) take(e)
     }
     const visit = (n) => {
       if (ts.isTaggedTemplateExpression(n) && isT(n.tag)) template(n)
