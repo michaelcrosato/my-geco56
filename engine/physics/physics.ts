@@ -126,6 +126,7 @@ export class Body {
   remove() {
     if (!this.physics.bodies.has(this)) return; if (this.e.body === this) this.e.body = undefined // whoever has done that by hand must not trip over it when the scene ends
     for (const c of this.colliders) this.physics.owners.delete(c.handle)
+    this.colliders.length = 0 // whoever still holds the body must not reach into shapes that are gone: that stops the physics for good
     this.physics.bodies.delete(this); this.physics.fresh.delete(this); this.physics.world.removeRigidBody(this.rb); this.physics.dirty = true
   }
 }
