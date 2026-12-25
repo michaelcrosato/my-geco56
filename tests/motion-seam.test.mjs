@@ -6,7 +6,6 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { build } from 'esbuild'
 import { ROOT } from '../tools/build.mjs'
-import { play } from './harness.mjs'
 import { answer, keys, lawn, parse, seen } from './motion-kit.mjs'
 import { run, written } from './motion-runs.mjs'
 
@@ -77,5 +76,7 @@ test('the kit plays keys in words, alike at 30 and at 144 pictures a second, and
   const [slow, fast] = films; assert.deepEqual(slow.steps, fast.steps, 'the steps hang on the pictures'); assert.deepEqual(slow.events, fast.events); assert.ok(Math.abs(fast.frames.length / slow.frames.length - 4.8) < 0.1, `${fast.frames.length} and ${slow.frames.length} pictures`); assert.ok(fast.events.some((e) => e[1] === 'land') && fast.steps.some((x) => x.move === 'jump') && fast.steps.at(-1).move === 'go')
   const n = seen(fast), wait = answer(fast); console.log(`today's look: feet slide ${(n.slip * 100).toFixed(1)} cm (95 in 100), ${(n.worst * 100).toFixed(1)} at worst; soles ${(n.under * 100).toFixed(1)} cm under the ground; hands and feet at most ${n.leap.toFixed(1)} m/s against the hips (95 in 100); hips go ${(n.bob * 100).toFixed(1)} cm up and down; an answer after ${(wait * 1000).toFixed(0)} ms`)
   assert.ok(n.slips.length > 5 && n.slip >= 0 && n.worst < 1 && n.under < 0.2 && n.leap > 1 && n.leap < 30 && n.bob > 0.01 && n.bob < 0.4 && wait > 0 && wait < 0.2, JSON.stringify({ ...n, slips: n.slips.length, leaps: n.leaps.length, held: 0, wait }))
+  // On a floor that turns and rises he stands still, a step behind it: whatever is drawn between two steps, floor and feet are drawn there together.
+  const s = await lawn(`const d = g.box({ pos: [0, 0.25, 0], size: [6, 0.5, 6], body: 'kinematic' }); d.update = () => { d.yaw += 0.03; d.pos.y = 0.25 + Math.min(1, g.time / 2) }`, { hero: 'pos: [1.5, 0.5, 0]' }), ride = (await keys(s, 'wait 1', { fps: 144 })).frames.slice(20), end = ride.at(-1)
+  const jerk = Math.max(...ride.slice(1).map((f, i) => Math.hypot(...f.feet[0].map((x, k) => x - ride[i].feet[0][k])))); assert.ok(Math.hypot(end.at[0] - 1.5, end.at[2]) > 0.5 && end.at[1] > 0.9, `the floor carries him: ${end.at}`); assert.ok(jerk < 0.005, `a foot that stands goes ${jerk} m on it from one picture to the next`); assert.deepEqual(await s.errors(), []); await s.close()
 })
-void play
