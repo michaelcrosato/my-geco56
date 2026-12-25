@@ -1,7 +1,7 @@
-// Heroes and bosses stand out from what lies behind them when they are seen from above or from the side: a soft edge of light round a dark one on dark ground, a little shade behind a pale one on
-// pale ground. How much of either it takes is measured in the picture itself, by how bright the body is and what surrounds it, for every view, at any time of day. Nobody notices it as such.
+// Heroes and bosses stand out from what lies behind them when they are seen from above or from the side: a soft edge of light round them, or of shade where the ground is pale. How much of it they
+// need is measured in the picture itself: the colours of the body against those that surround it, for every view, at any time of day. Whoever stands out anyway has none, and nobody notices it as such.
 import { Box3, CustomBlending, Float32BufferAttribute, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Mesh, OneFactor, OneMinusSrcAlphaFactor, Vector3, ZeroFactor, type Object3D } from 'three'
-import type { Game } from '../game'
+import type { Game, Plugin } from '../game'
 import type { Entity } from '../core/entity'
 import { Shader } from '../gpu/shader'
 import { SHAPES } from '../render/pipeline'
@@ -12,27 +12,28 @@ const MOST = 12
 const EDGE = /* wgsl */`
 #include behind, glass, maths
 struct In { position: vec3f, body: vec4f, wide: f32 }
-/// light, dark: how much an edge of light and a shade behind it are needed, 0..1.
-struct Vary { q: vec2f, @flat far: f32, @flat light: f32, @flat dark: f32 }
+/// light, dark: how much of an edge it needs, 0..1. pale: how pale the ground is.
+struct Vary { q: vec2f, @flat far: f32, @flat light: f32, @flat dark: f32, @flat pale: f32 }
 /// Where on the screen a place is, 0..1 from the top left, and how many metres ahead.
 fn onScreen(p: vec3f) -> vec3f { let c = g.viewProj * vec4f(p, 1); return vec3f(c.x / c.w * 0.5 + 0.5, 0.5 - c.y / c.w * 0.5, dot(p - g.eye, g.look)); }
 @vertex fn corner(in: In) -> Vary {
   let tall = in.body.w; let wide = in.wide; let mid = in.body.xyz + vec3f(0, tall * 0.52, 0); let e = g.view * vec4f(mid, 1); let x = g.toWorld[0].xyz; let y = g.toWorld[1].xyz; let half = vec2f(max(tall * 0.8, wide * 1.8), max(tall * 0.95, wide * 1.8));
   var v: Vary; v.q = in.position.xy; v.far = -e.z; v.clip = g.proj * (e + vec4f(in.position.xy * half, 0, 0));
-  var own = vec2f(0); for (var i = 0; i < 5; i++) { let s = onScreen(in.body.xyz + vec3f(0, tall * (0.25 + 0.15 * f32(i)), 0)); if (abs(behindDepth(s.xy) - s.z) < wide * 2.0) { own += vec2f(lum(behindColor(s.xy)), 1); } }
-  var all = vec2f(0); for (var i = 0; i < 12; i++) { let a = f32(i) * PI / 6.0; let s = onScreen(mid + x * cos(a) * (wide + tall * 0.2) + y * sin(a) * max(tall * 0.62, wide)); if (behindDepth(s.xy) > v.far - wide) { all += vec2f(lum(behindColor(s.xy)), 1); } }
-  if (own.y < 0.5 || all.y < 0.5) { return v; } let ground = all.x / all.y; let more = log2((own.x / own.y + 0.003) / (ground + 0.003)); // so many stops the body is brighter than what surrounds it
-  v.light = smoothstep(0.14, 0.05, ground / g.white) * (1.0 - select(smoothstep(1.2, 2.6, -more), smoothstep(0.6, 1.6, more), more > 0.0)); v.dark = smoothstep(0.1, 0.3, ground / g.white); return v;
+  // Many looks, so that a floor of stones does not make it flicker: on the body in two rows, and all around it in two rings.
+  var own = vec4f(0); for (var i = 0; i < 14; i++) { let s = onScreen(in.body.xyz + vec3f(0, tall * (0.12 + 0.06 * f32(i)), 0) + x * wide * select(-0.25, 0.25, i % 2 == 0)); if (abs(behindDepth(s.xy) - s.z) < wide * 2.0) { own += vec4f(behindColor(s.xy), 1); } }
+  var all = vec4f(0); for (var i = 0; i < 24; i++) { let a = f32(i) * PI / 12.0; let s = onScreen(mid + (x * cos(a) * (wide + tall * 0.2) + y * sin(a) * max(tall * 0.62, wide)) * select(1.0, 1.4, i % 2 == 0)); if (behindDepth(s.xy) > v.far - wide) { all += vec4f(behindColor(s.xy), 1); } }
+  if (own.a < 0.5 || all.a < 0.5) { return v; } let ground = all.rgb / all.a; let least = 0.008 * g.white; let apart = length(log2((own.rgb / own.a + least) / (ground + least))); // in stops, brighter, darker or of another colour
+  v.pale = lum(ground) / g.white; let need = 1.0 - smoothstep(0.9, 2.2, apart); let turn = smoothstep(0.35, 0.45, v.pale); v.light = need * (1.0 - turn); v.dark = need * turn; return v;
 }
 @fragment fn paint(v: Vary) -> @location(0) vec4f {
-  let uv = screenUv(v.clip); let z = behindDepth(uv); let a = max(0.0, 1.0 - dot(v.q, v.q)); let shade = 0.34 * v.dark * a * a * smoothstep(1.2, 4.5, z - v.far); let px = vec2i(v.clip.xy); if (v.light <= 0.0 || glassAt(px) < 1.0) { return vec4f(0, 0, 0, shade); }
+  let uv = screenUv(v.clip); let z = behindDepth(uv); let a = max(0.0, 1.0 - dot(v.q, v.q)); let shade = 0.34 * smoothstep(0.1, 0.3, v.pale) * a * a * smoothstep(1.2, 4.5, z - v.far); let px = vec2i(v.clip.xy); if (v.light + v.dark <= 0.0 || glassAt(px) < 1.0) { return vec4f(0, 0, 0, shade); } // what lies far behind it is a little darker
   let wide = 5.0 * max(0.7, g.size.y / 900.0); var sum = 0.0; var near = 1e9; for (var i = 0; i < 16; i++) { let t = f32(i) * 2.39996; let d = glassAt(px + vec2i(round(vec2f(cos(t), sin(t)) * wide * sqrt((f32(i) + 0.5) / 16.0)))); if (d < 1.0) { sum += 0.125; near = min(near, metres(1.0 - d)); } }
-  let k = v.light * min(1.0, sum) * step(near - 0.4, z) * smoothstep(1.0, 0.8, max(abs(v.q.x), abs(v.q.y))); // nothing where something stands before the body
-  return vec4f((behindColor(uv) * 0.65 + vec3f(0.86, 0.94, 1.0) * 0.018 * g.white) * k, shade);
+  let k = min(1.0, sum) * step(near - 0.4, z) * smoothstep(1.0, 0.8, max(abs(v.q.x), abs(v.q.y))); // nothing where something stands before the body
+  return vec4f((behindColor(uv) * mix(0.9, 0.45, smoothstep(0.12, 0.22, v.pale)) + vec3f(0.86, 0.94, 1.0) * 0.02 * g.white) * k * v.light, 1.0 - (1.0 - shade) * (1.0 - 0.4 * k * v.dark));
 }`
 /** What is known of a body: all that throws its shadow is its shape, things in its hands as well. That may change. */
 interface Body { meshes: Mesh[]; wide: number; tall: number; seen: number }
-export class Outlines {
+class Outlines {
   private at = new InstancedBufferAttribute(new Float32Array(MOST * 4), 4); private wide = new InstancedBufferAttribute(new Float32Array(MOST), 1); private n = 0; private turn = 0; private held = false; private bodies = new Map<Entity, Body>()
   readonly mesh: Mesh<InstancedBufferGeometry, Shader>
   constructor(readonly g: Game) {
@@ -59,4 +60,5 @@ export class Outlines {
     if (x._row >= 0 && g.herd.mesh.getVisibleAt(x._row)) { g.herd.mesh.getMatrixAt(x._row, _m); g.herd.edges.copy1(x._row, g.herd.mesh.getGeometryIdAt(x._row), _m) }
   }
 }
-const _m = new Matrix4(), _b = new Box3(), _v = new Vector3()
+const all = new WeakMap<Game, Outlines>(), _m = new Matrix4(), _b = new Box3(), _v = new Vector3()
+export const outlinePlugin: Plugin = { name: 'outline', order: 49, install(g) { all.set(g, new Outlines(g)) }, sceneStart(g) { all.get(g)!.clear() }, frame(g) { all.get(g)!.frame() } }

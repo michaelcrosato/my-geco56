@@ -3,6 +3,7 @@
 import type { Gpu } from './gpu'
 import type { Canvas } from './pictures'
 
+/** A canvas of the page that the graphics card draws on. */
 export class Pane {
   private context?: GPUCanvasContext; private device?: GPUDevice
   constructor(readonly gpu: Gpu, readonly canvas: HTMLCanvasElement = document.createElement('canvas')) {}
