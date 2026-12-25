@@ -261,7 +261,7 @@ export class Ui {
   /** What all share steps back where it would lie on what one player reads in their part. */
   private clear() {
     const read = this.nav.layers.flatMap((l) => l.el.matches('.ui-screen.ui-part') ? [...l.el.children].filter((e) => !e.matches('.ui-veil')).map((e) => e.getBoundingClientRect()) : [])
-    for (const s of this.huds[0]?.el.querySelectorAll(':scope>.ui-at') ?? []) { const a = s.getBoundingClientRect(); s.classList.toggle('ui-behind', read.some((b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top)) }
+    for (const s of this.huds[0]?.el.querySelectorAll(':scope>.ui-at>.ui-it') ?? []) { const a = s.getBoundingClientRect(); s.classList.toggle('ui-behind', read.some((b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top)) }
   }
   /** A screen made of rows, for every device: sliders, choices, switches, buttons, keys, words. Await it for the id of the row that was chosen, or null when they went back: const id = await g.ui.sheet({ title: 'Garage', rows: [{ label: 'Grip', slide: [5, 1, 9], set: (v) => { car.grip = v } }, { id: 'drive', label: 'Drive' }] }). */
   sheet(o: SheetOptions): OpenSheet { return this.shell.rows(o) }

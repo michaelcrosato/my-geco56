@@ -378,7 +378,7 @@ const BASE = /* css */`
 /* Hidden behind menus and in cutscenes, all but messages and big lettering. */
 .ui-at,.ui-world,.ui-aim,.ui-pause{transition:opacity .2s,visibility .2s}
 .ui-hud.ui-talking .ui-world,.ui-hud.ui-talking .ui-hint,.ui-hud.ui-away .ui-hint{opacity:0;visibility:hidden}
-.ui-at.ui-behind,.ui-hud.ui-away>:not(.ui-banner):not(.ui-toasts):not(.ui-alarm):not(.ui-board),.ui-hud.ui-talking .ui-at-b,.ui-hud.ui-talking .ui-at-bl,.ui-hud.ui-talking .ui-at-br{opacity:0;visibility:hidden}
+.ui-it.ui-behind,.ui-hud.ui-away>:not(.ui-banner):not(.ui-toasts):not(.ui-alarm):not(.ui-board),.ui-hud.ui-talking .ui-at-b,.ui-hud.ui-talking .ui-at-bl,.ui-hud.ui-talking .ui-at-br{opacity:0;visibility:hidden}
 /* Behind the word Paused nothing is said. */
 .ui-root.geco-paused :is(.ui-banner,.ui-toasts,.ui-alarm,.ui-talk.ui-pass){opacity:0!important;visibility:hidden}
 .ui-root.ui-covered .ui-board,.ui-open .ui-hud.ui-away>.ui-board{opacity:0;visibility:hidden}
