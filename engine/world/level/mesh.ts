@@ -89,8 +89,8 @@ export class Stills {
   }
   /** Backs of walls are drawn too, so that what is cut through looks filled. */
   bare() { for (const d of this.drawn) if (!d.top) { const m = d.mesh.material as Material; if (m.side !== 2 && !m.transparent) { const c = m.clone(); c.userData = m.userData; c.side = 2; d.mesh.material = hook(c, BARE) } } }
-  /** Shows everything, whatever the camera sees. Used while light and reflections are taken. */
-  all(top = true) { for (const d of this.drawn) { d.mesh.visible = top || !d.top; for (const it of d.items) if (!it.shown && !it.still.gone) { it.shown = true; d.mesh.setVisibleAt(it.id, true) } } }
+  /** Shows everything, whatever the camera sees, while a picture for reflections is taken. What it gives back hides the ceilings again. */
+  all() { const hid = this.drawn.filter((d) => !d.mesh.visible); for (const d of this.drawn) { d.mesh.visible = true; for (const it of d.items) if (!it.shown && !it.still.gone) { it.shown = true; d.mesh.setVisibleAt(it.id, true) } } return () => { for (const d of hid) d.mesh.visible = false } }
   dispose() { this.root.removeFromParent(); for (const d of this.drawn) d.mesh.dispose(); this.drawn = []; for (const g of this.boxes.values()) g.dispose() }
   get calls() { return this.drawn.length }
 }

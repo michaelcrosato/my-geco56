@@ -404,8 +404,8 @@ export class Level {
     const { g } = this, r = g.render, room = [...this.rooms].sort((a, b) => b.cells.length - a.cells.length)[0]; if (!room || this.outdoors) return
     const at = new Vector3(room.center.x, room.center.y + 1.7, room.center.z); this.air(); this.aged(); this.reflections = Math.max(0.05, this.light.glow(at.x, at.y, at.z) * 1.5); LV.more.value.z = this.reflections
     const photo = () => {
-      if (this.gone) return; const cut = LV.cut.value.x, away = (g.entities as any[]).filter((e) => e.mover && e._ob.visible).map((e) => e._ob); LV.cut.value.x = 0; for (const o of away) o.visible = false; this.stills.all()
-      this.env?.dispose(); this.env = r.mirrorFrom(at); this.env.again = photo /* on another graphics card */; r.ambient = 1; this.steps = GLOBALS.gEnv.value.y; LV.cut.value.x = cut; for (const o of away) o.visible = true
+      if (this.gone) return; const cut = LV.cut.value.x, away = (g.entities as any[]).filter((e) => e.mover && e._ob.visible).map((e) => e._ob); LV.cut.value.x = 0; for (const o of away) o.visible = false; const back = this.stills.all()
+      this.env?.dispose(); this.env = r.mirrorFrom(at); this.env.again = photo /* on another graphics card */; r.ambient = 1; this.steps = GLOBALS.gEnv.value.y; LV.cut.value.x = cut; for (const o of away) o.visible = true; back()
     }
     r.due.push(photo)
   }
