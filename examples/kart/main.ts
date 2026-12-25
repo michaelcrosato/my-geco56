@@ -20,9 +20,9 @@ game({
   players: { min: 1, max: 4, split: true },
   music: { play: { style: 'synthwave' } },
   challenges: [
-    { id: 'boost', verb: 'drift', seconds: 12, goal: 'Get a boost out of a drift', tip: 'Hold [drift] into the bend, let go when sparks fly', params: { racers: 1 }, start: (g) => roll(g, 0.2), score: (g) => g.state.boosts },
+    { id: 'boost', verb: 'drift', seconds: 12, goal: 'Get two boosts out of drifts', target: 2, label: 'boosts', tip: 'Hold [drift] into the bend, let go when sparks fly', params: { racers: 1 }, start: (g) => roll(g, 0.2), score: (g) => g.state.boosts },
     { id: 'pass-three', verb: 'race', seconds: 15, goal: 'Overtake three karts', target: 3, label: 'karts', score: (g) => g.state.passed },
-    { id: 'on-the-road', verb: 'steer', kind: 'hold', seconds: 15, goal: 'Stay on the road, whatever comes', params: { racers: 1, circuit: 2 }, start: (g) => roll(g, 0.05, 24), lost: (g) => g.state.off > 0.6 },
+    { id: 'on-the-road', verb: 'steer', kind: 'hold', seconds: 15, goal: 'Full speed, and stay on the road', params: { racers: 1, circuit: 2 }, start: (g) => roll(g, 0.05, 24), lost: (g) => g.state.off > 0.6 || g.state.slow > 1.5 },
     { id: 'one-lap', verb: 'race', seconds: 75, goal: 'Come in third or better after one lap', params: { laps: 1 } },
   ],
   play(g, { laps = 3, racers, circuit = 0 }) {
@@ -30,7 +30,7 @@ game({
     const race = s.race = g.race({ track: g.track({ ...road, width: 14 }), laps, racers: racers ?? cup.racers, cup })
     // What the challenges count. Behind the title nobody drives.
     const me = race.of(); if (!me) return
-    const grid = me.place; s.boosts = s.passed = s.off = 0; me.vehicle.on('miniturbo', () => { s.boosts++ })
-    g.update((dt) => { s.passed = grid - me.place; s.off = me.vehicle.near.dist > race.track.width / 2 ? s.off + dt : 0 })
+    const grid = me.place; s.boosts = s.passed = s.off = s.slow = 0; me.vehicle.on('miniturbo', () => { s.boosts++ })
+    g.update((dt) => { s.passed = grid - me.place; s.off = me.vehicle.near.dist > race.track.width / 2 ? s.off + dt : 0; s.slow = me.vehicle.speed < 14 ? s.slow + dt : 0 })
   },
 })

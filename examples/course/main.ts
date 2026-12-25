@@ -4,11 +4,12 @@ game({
   title: 'Skyline Dash', tagline: 'Mind the gap.', look: 'candy', controls: ['jump', 'sprint'],
   // Little games out of its parts: each begins where it is played.
   challenges: [
-    { id: 'three-coins', verb: 'collect', seconds: 9, goal: 'Take three coins', of: 'coin', target: 3, label: 'coins', tip: '[jump] from step to step' },
+    { id: 'three-coins', verb: 'collect', seconds: 12, goal: 'Take three coins', of: 'coin', target: 3, label: 'coins', tip: '[jump] from step to step' },
     { id: 'blade', verb: 'dodge', seconds: 8, goal: 'Get over the bridge, past the blade', at: [15, 3, 22], yaw: Math.PI / 2, to: [30, 3, 22] },
-    { id: 'spring', verb: 'jump', seconds: 8, goal: 'Spring up to the stone block', at: [32, 3, 20.6], yaw: 0, to: [32, 9, 29.4], tip: 'The spring throws you: steer in the air' },
+    { id: 'spring', verb: 'jump', seconds: 8, goal: 'Spring up to the stone block', at: [32, 3, 20.6], yaw: 0, to: [32, 9, 29.4], tip: 'Hop onto the spring, then steer in the air' },
     { id: 'planks', verb: 'escape', seconds: 9, goal: 'Cross the planks before they fall', at: [31, 9, 30.4], yaw: -Math.PI / 2, to: [12, 9, 29] },
-    { id: 'roller', verb: 'survive', kind: 'hold', seconds: 12, goal: 'Stay on the island with the roller', at: [-3.6, 12, 31.4], yaw: Math.PI, lost: (g) => g.player.entity!.pos.y < 10, tip: '[jump] over it' },
+    { id: 'every-plank-falls', verb: 'balance', kind: 'hold', seconds: 10, goal: 'Stay up: every plank falls', at: [33, 16, 3], lost: (g) => g.player.entity!.pos.y < 14,
+      start: (g) => { for (let i = 0; i < 9; i++) g.platform({ at: [30 + i % 3 * 3, 16, Math.floor(i / 3) * 3], size: [2.4, 2.4], style: 'wood', falls: true }) } },
     { id: 'coin-run', verb: 'collect', kind: 'most', seconds: 60, target: 7, goal: 'As many coins as you can', of: 'coin', label: 'coins' },
     { id: 'whole-way', verb: 'reach', seconds: 150, goal: 'Reach the star on the far island' },
   ],

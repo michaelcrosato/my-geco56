@@ -84,7 +84,7 @@ One command before you write: `./geco docs models ui` plus the pages of your kin
 | farm, life, story | world characters story |
 | your own rules and hero | engine controls fx |
 
-More pages: `strategy` prices, stages, farms · `menus` settings, pause, own screens · `heroes` own model, wall jumps, rails, time trials · `flying` dogfights · `looks` art direction · `sky` time, weather · `shapes` props, lamps · `assets` own files · `nav` ways, crowds · `physics` · `audio` · `camera` · `attract` clips for title and films · `pads` controllers · `testing` · `shaders` · `engine` view distance, own camera, CSS, plugins · `page` icon, loading, size.
+More pages: `strategy` prices, stages, farms · `menus` settings, pause, own screens · `heroes` own model, wall jumps, rails, time trials · `flying` dogfights · `looks` art direction · `sky` time, weather · `shapes` props, lamps · `assets` own files · `nav` ways, crowds · `physics` · `audio` · `camera` · `attract` clips for title and films · `challenges` games of ten seconds · `pads` controllers · `testing` · `shaders` · `engine` view distance, own camera, CSS, plugins · `page` icon, loading, size.
 
 ## How it works
 - `play(g)` runs when a round starts and builds everything; the round ends with `g.win()` or `g.lose()`. More scenes: `scenes: { cave(g, params) {} }` and `g.go('cave', params)`. All timers, listeners and things of a scene vanish with it.
@@ -105,7 +105,7 @@ Any game looks decent here. That is not enough: a player must want to tell a fri
 3. **Every action answers**: a move, an effect, a sound, a bit of camera. Hits stop time for a moment, pickups fly to you, doors creak.
 4. **It grows.** Something new every minute or level: an enemy, a tool, a place, a twist. It teaches by playing, warns before it hurts, gets harder, and ends in a finale.
 5. **It breathes.** Things move everywhere: wind, birds, smoke, people at work, weather that turns, music that follows the danger (`g.music.mood`).
-6. **Frames, not floors.** At each important spot look at what the camera sees: a landmark ahead, something close, light from the side. Fill empty ground or make it smaller.
+6. **Frames, not floors.** Look at what the camera sees at each spot: a landmark ahead, something close, light from the side. Fill empty ground or make it smaller.
 7. **Reasons to come back**: levels with stars, difficulty, records, unlocks, a second player.
 
 ## How to work

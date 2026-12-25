@@ -80,7 +80,7 @@ export function tableOf(list: ChallengeOptions[] = []): ChallengeInfo[] {
 function entry(o: ChallengeOptions, where: string): ChallengeInfo {
   check(o, 'ChallengeOptions', where); if (!ID.test(o.id)) fail(`${where}: the id is '${o.id}'.`, `Small letters, digits and hyphens, at most 24 of them: id: '${slug(o.id)}'.`)
   const at = `The challenge '${o.id}'`, { kind = 'reach' } = o, size = o.size ?? (o.seconds === undefined ? 'moment' : SIZES.find((s) => o.seconds! <= SPANS[s][1]) ?? 'long'), [least, most, usual] = SPANS[size], seconds = o.seconds ?? usual, how = COUNTS.filter((k) => o[k] !== undefined)
-  if (!(seconds >= least && seconds <= most)) fail(`${at} lasts ${seconds} seconds.`, `${size === 'moment' ? 'A moment' : `A ${size} one`} lasts ${least} to ${most}.${o.size && seconds > most && seconds <= 600 ? ' Leave size out: it goes by the seconds.' : ''}`)
+  if (!(Number.isInteger(seconds) && seconds >= least && seconds <= most)) fail(`${at} lasts ${seconds} seconds.`, `${size === 'moment' ? 'A moment' : `A ${size} one`} lasts ${least} to ${most} whole seconds.${o.size && seconds > most && seconds <= 600 ? ' Leave size out: it goes by the seconds.' : ''}`)
   if (o.goal.replace(/[*]|\[\w+\]/g, '').length > 60) warn(`${at}: its goal has ${o.goal.length} letters: '${o.goal}'.`, 'At most 60: it is read at a glance while the clock is about to start. The buttons go into tip.')
   if (how.length > 1) fail(`${at} has ${how.join(' and ')}.`, 'One of them counts: score with a function of yours, of for things with a tag, to for a place.')
   if (kind === 'hold') {

@@ -9,9 +9,9 @@ game({
   menu: { picks: { animal: { label: 'Animal', items: KINDS.map((id) => ({ id, model: id })) } }, howto: '[dash] into the others to shove them off. Whoever is out blows from a cloud.' },
   challenges: [
     { id: 'one-off', verb: 'hit', seconds: 15, goal: 'Shove somebody off the cake', bots: 3, score: (g) => g.state.match.knocks(g.player), tip: '[dash] into them near the edge' },
-    { id: 'stay-on', verb: 'balance', kind: 'hold', seconds: 12, goal: 'Stay on the cake', bots: 3 },
+    { id: 'stay-on', verb: 'balance', kind: 'hold', seconds: 10, goal: 'Stay on the cake', bots: 3 },
     { id: 'last-one', verb: 'survive', seconds: 45, goal: 'Be the last one on the cake', bots: 3 },
-    { id: 'together', verb: 'defeat', seconds: 45, goal: 'Both of you: shove the others off', players: 2, bots: 2, target: 2, label: 'shoved off', score: (g) => g.players.reduce((n, p) => n + (p.bot ? 0 : g.state.match.knocks(p)), 0) },
+    { id: 'together', verb: 'defeat', seconds: 45, goal: 'Both of you: get the others off the cake', players: 2, bots: 2, target: 2, label: 'off', score: (g) => g.players.filter((p) => p.bot && !p.entity?.alive).length },
   ],
   play(g) {
     g.sky({ time: 'afternoon' }); g.water({ level: -5 }); g.music({ style: 'funk' })
