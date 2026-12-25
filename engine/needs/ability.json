@@ -1,0 +1,13 @@
+{
+ "iconsOf": {
+  ".power": [
+   "sparkle"
+  ]
+ },
+ "moves": {
+  ".abilities": [
+   "power_up",
+   "crouch"
+  ]
+ }
+}

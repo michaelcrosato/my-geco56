@@ -112,7 +112,7 @@ export const fxPlugin: Plugin = {
     g.trail = (what, o) => ribbons.trail(what, o); g.beam = (from, to, o) => ribbons.beam(from, to, o); g.decal = (name, at, o) => decals.add(name, at, o); g.telegraph = (o) => decals.telegraph(o ?? {}); g.ghost = ((e: Entity, o?: GhostOptions) => ghosts.ask(e, o)) as Game['ghost']
     g.shockwave = (at, o = {}) => { check(o, 'ShockwaveOptions', 'g.shockwave'); const p = toVec(at as Place, new Vector3(), (x, z) => g.groundAt(x, z), 'g.shockwave'), r = o.r ?? 5; if (o.power !== undefined || o.damage) { const seconds = o.seconds ?? r / 9; new Ring(g, p, { r, speed: r / seconds, power: o.power ?? 0.4, damage: o.damage, jump: o.jump !== false, from: o.from, by: o.by ?? 'player', color: o.color ?? '#ffb347', hit: o.hit }); g.fx('land', p, { scale: 1.6 }); if (o.bend !== 0) bends.add(p, r, seconds, (o.bend ?? 1) * 0.6); return } g.fx(o.dust === false ? 'pulse' : 'shockwave', p, { scale: r / 5, color: o.color }); if (o.bend !== 0) bends.add(p, r, o.seconds ?? 0.5, o.bend ?? 1) }
     g.explode = (at, o) => explode(g, at, o)
-    g.shake = (amount = 0.5, at) => sys.shake(amount, at ? toVec(at) : undefined); g.flash = (c, a, s) => screen.flash(c, a, s); g.slowmo = (k, s) => screen.slowmo(k, s); g.hitstop = (s) => screen.hitstop(s); g.rush = (a, s) => screen.speed(a, s)
+    g.shake = (amount = 0.5, at) => sys.shake(amount, at ? toVec(at) : undefined); g.flash = (c, a, s) => screen.flash(c, a, s); g.slowmo = (k, s) => screen.slowmo(k, s); g.hitstop = (s) => screen.hitstop(s); g._lag = (k) => screen.lag(k); g.rush = (a, s) => screen.speed(a, s)
   },
   sceneStart(g) {
     screen.reset(); opening = true

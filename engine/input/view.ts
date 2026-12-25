@@ -92,7 +92,7 @@ export class View {
       else {
         // Held against the rim, the stick turns faster and faster, so turning round does not take for ever.
         s.ramp = push > 0.96 ? Math.min(0.6, s.ramp + dt) : 0
-        if (push) { const k = dt * (1 + Math.max(0, s.ramp - 0.15) * 1.3) * s.slow; this.turn(p, rx * 3.4 * k, -ry * 2.1 * k) }
+        if (push) { const k = dt * (1 + Math.max(0, s.ramp - 0.15) * 1.3) * s.slow; this.turn(p, rx * 3.4 * k, -ry * 2.1 * k) } if (s.swing) this.turn(p, s.swing * 1.3 * dt, 0)
         this.assist(p, s, rig.three.position, dt, push > 0 || Math.hypot(lx, ly) > 0 || (s.kind === 'touch' && !!d.touchOf(p)?.busy))
       }
       this.slide(p, s, dt)
@@ -192,11 +192,29 @@ export class View {
         const c = d.g.render.toScreen(_a, p.view), l = 0.34 * s.rect.h; point.x = clamp((c.x - s.rect.x + s.aimX * l) / s.rect.w); point.y = clamp((c.y - s.rect.y - s.aimY * l) / s.rect.h)
       }
     } else point.active = on && (s.kind === 'keyboard' ? k.inside && (d.inputs.usesPointer || now - k.movedAt < 6000 || point.down) : s.kind === 'touch' ? point.down : !d.inputs.stepping)
-    point.write(v, at); if (!on) return
-    const over = look(d.g, rig, at.x, at.y, { aim: turns, slack: turns && !at.moved ? 0 : s.kind === 'touch' ? 26 : point.slack, self: d.inputs.usesPointer ? undefined : this.self(p), high: s.rect.h }, _g)
+    const { aims } = s, pull = aims && !aims.winds ? this.mark(p, s, turns, now) : undefined; s.swing = 0; point.write(v, at); if (aims) v.setUint8(37, v.getUint8(37) | (aims.winds ? 0 : 8) | (s.go ? 16 : 0) | (s.off ? 32 : 0)); s.go = s.off = false; if (!on) return
+    const over = pull ? this.out(p, s, pull) : look(d.g, rig, at.x, at.y, { aim: turns, slack: turns && !at.moved ? 0 : s.kind === 'touch' ? 26 : point.slack, self: d.inputs.usesPointer ? undefined : this.self(p), high: s.rect.h }, _g)
     s.overThing = !!over && (over.maxHp > 0 || over._has('click') || over._has('interact'))
     v.setFloat32(24, _g.x, true); v.setFloat32(28, _g.y, true); v.setFloat32(32, _g.z, true); v.setUint16(22, d.inputs.refOf(over), true)
     const put = (o: number, value: number) => { const n = Math.round(clamp(value * 200, -127, 127)); v.setInt8(o, n); return value - n / 200 }
     s.lookX = put(38, s.lookX); s.lookY = put(39, s.lookY)
+  }
+
+  // ---- setting a mark ----
+  /** Is there something that points now, a mouse, a finger or the right stick? Else the rules move the mark with the stick. Gives how far it is pulled away from somebody, if that is how it points. */
+  private mark(p: Player, s: Seat, turns: boolean, now: number): { x: number; y: number } | undefined {
+    const { d } = this, k = d.keys, { point } = s, first = p.camera.mode === 'first', from = s.pulls.get(s.aims!.own ?? '')?.from
+    if (s.kind === 'touch') { point.active = first || point.down || !!s.pull; return from && !first ? s.pull : undefined }
+    if (s.kind === 'keyboard') { point.active = s.mouse && (turns || k.inside && now - k.movedAt < 60000); return }
+    const stick = !turns && from && now < s.aimUntil ? { x: s.aimX, y: s.aimY } : undefined; point.active = first || !!stick || d.inputs.usesPointer && !d.inputs.stepping; return stick
+  }
+  /** Where a mark lies that is pulled out of somebody: all the way out is as far as it goes, or to the edge of the picture if that is nearer. */
+  private out(p: Player, s: Seat, pull: { x: number; y: number }): undefined {
+    const { g } = this.d, { from, reach } = s.pulls.get(s.aims!.own!)!, e = from!._ob.position, sn = Math.sin(p.camera.yaw), c = Math.cos(p.camera.yaw), l = Math.hypot(pull.x, pull.y) || 1, dx = (-c * pull.x + sn * pull.y) / l, dz = (sn * pull.x + c * pull.y) / l, { rect } = s
+    const seen = (d: number) => { const q = g.render.toScreen(_a.set(e.x + dx * d, e.y, e.z + dz * d), p.view); return q.front && q.x > rect.x + 34 && q.x < rect.x + rect.w - 34 && q.y > rect.y + 34 && q.y < rect.y + rect.h - 34 }
+    let far = reach; if (!seen(far) && seen(0)) { let near = 0; for (let i = 0; i < 7; i++) { const mid = (near + far) / 2; if (seen(mid)) near = mid; else far = mid } far = Math.max(near, 1) }
+    // The thumb that pulls it cannot turn the view as well, and an upright phone shows little of what lies to the side.
+    if (this.turns(p) && far < reach) { const q = g.render.toScreen(_a.set(e.x + dx * far, e.y, e.z + dz * far), p.view); if (Math.abs(q.x - rect.x - rect.w / 2) > rect.w / 2 - 48) s.swing = Math.sign(pull.x) * clamp((Math.abs(pull.x) - 0.4) / 0.6) }
+    const x = e.x + dx * far * Math.min(1, l), z = e.z + dz * far * Math.min(1, l); _g.set(x, g.physics.ground(x, z, e.y + 2.5, from)?.y ?? e.y, z)
   }
 }
