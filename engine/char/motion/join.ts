@@ -1,6 +1,9 @@
 // Motion carried over a leap: when what drives a part of the body changes, only the new move runs from then on. The difference of place and
 // speed of every joint to what was shown is kept and dies away like a spring that does not swing. So nothing is ever shown that lies
 // between two moves, a cut in the middle of a cut is as clean as the first, and a tenth of the answer to a press is on the next picture.
+import { lerp } from '../../core/math'
+import { STEP } from '../../core/time'
+import type { Cue } from './cue'
 import { PARTS, Pose, type Build, type Region } from './pose'
 
 /** How sharp a join is: seconds for each metre the furthest joint has to go, and the least and the most of them; and how many more for each metre that his hips have to be lifted, beyond a quarter: getting up is work. */
@@ -60,4 +63,30 @@ export class Join {
     const o = this.older; this.older = this.last; this.last = o.copy(p); this.took = dt; this.shown = Math.min(2, this.shown + 1); this.stood = false
   }
   clear() { this.shown = 0; this.rate.fill(0); this.x.fill(0); this.v.fill(0) }
+}
+
+/** How soon he is as high as the ground after a stair, and after the foot or the top of a ramp, 1/s. */
+const STAIR = 32, BEND = 12
+/** Metres that the ground he is on takes him up in a step of the rules. */
+const climbs = ({ floor: { out }, vel }: Cue) => -(out.x * vel.x + out.z * vel.z) / Math.max(0.3, out.y) * STEP
+/**
+ * The same for the way he goes up and down. Rules are on a stair at once, and go up a ramp from its first step on as fast as from there on;
+ * a body gets there by and by. Counted in steps and drawn between two of them like his place, else he would drop by a whole stair for one picture.
+ */
+export class Climb {
+  /** Metres that he is off his place because of stairs, and because of bends of the ground, each with its speed, and how far he went up in that step: by the end of the last step that was counted, and of the one after it. */
+  private readonly was = new Float64Array(5); private readonly is = new Float64Array(5); private tick = -1
+  constructor(private readonly tall: number) {}
+  /** A step has been written down, and another one is over. */
+  count(before: Cue, now: Cue) { this.go(before, now); this.was.set(this.is); this.tick = now.tick }
+  /** How far he is off between the last two steps. */
+  at(before: Cue, now: Cue, alpha: number) { const { was, is } = this; if (now.tick - this.tick > 1) was.fill(0); this.go(before, now); return lerp(was[0] + was[2], is[0] + is[2], alpha) }
+  private go(b: Cue, n: Cue) {
+    const { was, is } = this; if (n.still) was.fill(0); is.set(was); is[4] = NaN
+    if (!n.still && b.on === 'ground' && n.on === 'ground') {
+      const all = n.pos.y - b.pos.y, off = all - (climbs(b) + climbs(n)) / 2, stair = Math.abs(off) > 0.04 && (n.floor.host?.body?.kind ?? 'static') === 'static' ? off : 0
+      is[0] = hold(is[0] - stair, 0.45); is[4] = all - stair; if (was[4] === was[4]) is[3] -= (is[4] - was[4]) / STEP
+    }
+    for (let i = 0; i < 4; i += 2) { const w = (i ? BEND : STAIR) / Math.sqrt(this.tall), e = Math.exp(-w * STEP), q = is[i + 1] + w * is[i]; is[i] = (is[i] + q * STEP) * e; is[i + 1] = (is[i + 1] - w * q * STEP) * e }
+  }
 }

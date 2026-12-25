@@ -33,7 +33,7 @@ test('a pose of 22 bones is the pose that today\'s animator makes of the same cl
 })
 
 test('ways of going: at every speed, for every size and in every direction a foot that is down stands still by the pose alone, hips bob little, no knee locks, and nothing leaps', async () => {
-  const s = await lawn(), K = globalThis.__body, { B } = K, worst = { drift: [0], bob: [0], knee: [0], under: [0], jump: [0], next: [0] }
+  const s = await lawn(), K = globalThis.__body, { B } = K, worst = { drift: [0], bob: [0], knee: [0], under: [0], jump: [0], next: [0], kink: [0] }
   const angle = (P, a) => { const u = [0, 1, 2].map((j) => P[a * 3 + j] - P[a * 3 + 3 + j]), v = [0, 1, 2].map((j) => P[a * 3 + 6 + j] - P[a * 3 + 3 + j]); return Math.acos(Math.max(-1, u.reduce((n, x, j) => n + x * v[j], 0) / Math.hypot(...u) / Math.hypot(...v))) * 57.3 }, note = (k, v, what) => { if (v > worst[k][0]) worst[k] = [v, what] }
   for (const h of s.all) {
     const L = h._look, { body, pose: p } = L, k = Math.sqrt(body.size.hip / 0.932), size = body.size.hip / 0.932
@@ -41,6 +41,8 @@ test('ways of going: at every speed, for every size and in every direction a foo
       const legs = new K.Legs(body, (n) => L.clips.get(n)), V = v * k, pace = K.stepsAt(V, h.height), long = V * 2 / pace, a = way / 57.3, F = 120, X = [[], []], Z = [[], []], hips = [], poses = [], tag = `${h.modelName} at ${V.toFixed(2)} m/s, ${way} degrees`; legs.lay(p, V, V, pace, 0, a)
       for (let f = 0; f < F; f++) { legs.lay(p, V, V, pace, f / F, a); p.stand(); const { P } = p; hips.push(P[1]); for (const q of [B.thighL, B.thighR]) note('knee', angle(P, q), tag); [B.toeL, B.toeR].forEach((t, q) => { const r = (f / F + q / 2) % 1; if (r < legs.go.stand) { X[q].push(P[t * 3] + Math.sin(a) * long * r); Z[q].push(P[t * 3 + 2] + Math.cos(a) * long * r) } note('under', body.toe - P[t * 3 + 1], tag) }); poses.push(Float32Array.from(P)) }
       for (const q of [0, 1]) note('drift', Math.hypot(span(X[q]), span(Z[q])) / size, tag); note('bob', span(hips) / size, tag)
+      // What the speed of his hips changes by from one sixtieth of a second to the next: a foot that comes down does not stop them short.
+      const n = Math.max(1, Math.round(pace)), sixtieths = n / pace; for (let f = 0; f < F; f++) note('kink', Math.abs(hips[(f + n) % F] - 2 * hips[f] + hips[(f + F - n) % F]) / sixtieths ** 2 / size, tag)
       // From one picture to the next no joint goes faster than a sprinter's foot does, and the round closes.
       for (let f = 0; f < F; f++) for (let i = 0; i < 22; i++) note('jump', far(place(poses[f], i), place(poses[(f + 1) % F], i)) * F * pace / 2 / k, `${tag}, joint ${i}`)
       // A little faster is a little different, unless he changes from walking to running.
@@ -48,7 +50,7 @@ test('ways of going: at every speed, for every size and in every direction a foo
     }
   }
   const say = Object.entries(worst).map(([k, [v, what]]) => `${k} ${v.toFixed(3)} (${what})`).join('; '); console.log(say)
-  assert.ok(worst.drift[0] < 0.06, `a foot that is down drifts: ${say}`); assert.ok(worst.bob[0] < 0.14, `hips: ${say}`); assert.ok(worst.knee[0] < 178, `knees: ${say}`); assert.ok(worst.under[0] < 0.004, `soles: ${say}`); assert.ok(worst.jump[0] < 24, `a leap in the round: ${say}`); assert.ok(worst.next[0] < 0.03, `a leap between speeds: ${say}`)
+  assert.ok(worst.drift[0] < 0.06, `a foot that is down drifts: ${say}`); assert.ok(worst.bob[0] < 0.14, `hips: ${say}`); assert.ok(worst.knee[0] < 178, `knees: ${say}`); assert.ok(worst.under[0] < 0.004, `soles: ${say}`); assert.ok(worst.jump[0] < 24, `a leap in the round: ${say}`); assert.ok(worst.next[0] < 0.03, `a leap between speeds: ${say}`); assert.ok(worst.kink[0] < 0.045, `hips stop short: ${say}`)
   assert.deepEqual(s.errors(), []); await s.close()
 })
 
@@ -123,6 +125,21 @@ test('where the rules put him somewhere at once, or turn him about in one step, 
   const edge = (await film(s, 'wait 0.1, run 0.5, jump 0.3, until hang, stop 0.3')).frames.filter((x) => x.t > 0.7); assert.equal(h.doing, 'hang'); assert.ok(leaps(edge, root) > 0.35, 'today\'s rules put him under an edge at once'); assert.ok(leaps(edge, hips) < 0.2 && leaps(edge, hips) < 0.5 * leaps(edge, root), `his hips go ${leaps(edge, hips).toFixed(2)} m from one picture to the next`)
   h.skills.stop(); h.pos.set(20, 0, 0); h.vel.set(0, 0, 0); h._snap(); h.steers = false; await film(s, 'wait 0.6'); h.yaw = Math.PI; const ahead = (x) => { const [a, b] = [x.joints[7], x.joints[8]]; return Math.atan2(b[2] - a[2], a[0] - b[0]) }, about = (await film(s, 'wait 0.6')).frames, way = about.map(ahead), turned = way.map((a, i) => i ? Math.abs(Math.atan2(Math.sin(a - way[i - 1]), Math.cos(a - way[i - 1]))) : 0)
   assert.ok(most(turned) < 0.75, `his hips turn ${most(turned).toFixed(2)} radians from one picture to the next`); assert.ok(Math.abs(Math.abs(way.at(-1)) - Math.PI) < 0.35, `he looks the other way in the end: ${way.at(-1)}`); assert.deepEqual(s.errors(), []); await s.close()
+})
+
+test('over stairs and up a ramp hips go evenly at any number of pictures a second, and feet come down on the treads', async () => {
+  const s = await bare(`void ['adventurer_f', 'goblin', 'knight_dark']; g.plane({ size: [40, 0, 80], mat: 'olive' }); for (let i = 0; i < 16; i++) for (const z of [1.15 + i * 0.3, 12.45 - i * 0.3]) g.box({ pos: [0, 0.085 * (i + 1), z], size: [4, 0.17 * (i + 1), 0.3] }); g.box({ pos: [0, 1.36, 6.8], size: [4, 2.72, 2] }); g.ramp({ pos: [10, 2.5, 8], size: [6, 5, 10] }); g.box({ pos: [10, 2.5, 23], size: [6, 5, 20] })`, { config: `controls: ['jump', 'sprint'], assets: ${JSON.stringify([...CLIPS, 'adventurer_f', 'goblin', 'knight_dark'])}`, tool: { motion: 'look', quality: 'high' } })
+  const tread = (z) => 0.17 * Math.max(0, Math.min(16, Math.floor((z - 1) / 0.3) + 1, Math.floor((12.6 - z) / 0.3) + 1)); let jolt = 0, deep = 0, high = 0, bend = 0
+  const jolts = (y, n) => { let most = 0; for (let i = n; i + n < y.length; i++) most = Math.max(most, Math.abs(y[i + n] - 2 * y[i] + y[i - n])); return most }
+  for (const who of ['adventurer_f', 'goblin', 'knight_dark']) for (const [keys, fps] of [['run 2.4, stop 0.4', 60], ['run 1.9, stop 0.5', 144], ['walk 4.5, stop 0.5', 60]]) {
+    const h = s.g.state.hero = s.g.character(who, { pos: [0, 0.01, 0], control: true, camera: { mode: 'third', yaw: 0 } }), L = h._look, sole = L.body.toe * Math.hypot(...L.pose.at.slice(4, 7)); await s.run(0.2); const { frames } = await film(s, keys, { fps }), y = frames.map((x) => x.joints[0][1]), n = Math.round(fps / 60)
+    // What the speed of his hips changes by within a sixtieth of a second, in metres of the picture after.
+    jolt = Math.max(jolt, jolts(y, n))
+    for (const x of frames) for (const [ball, held] of [[13, x.held.footL], [14, x.held.footR]]) { const [, at, z] = x.joints[ball], over = at - sole; deep = Math.max(deep, Math.min(tread(z - 0.02), tread(z + 0.02)) - over); if (held) high = Math.max(high, over - tread(z)) }
+    s.g._remove(h, true)
+  }
+  s.g.state.hero = s.g.character('adventurer_f', { pos: [10, 0.01, -8], control: true, camera: { mode: 'third', yaw: 0 } }); await s.run(0.2); /* The view has to find him first. */ bend = jolts((await film(s, 'wait 0.3, sprint 3')).frames.slice(12).map((x) => x.joints[0][1]), 1)
+  console.log(`stairs: hips change their way by ${(jolt * 100).toFixed(1)} cm a picture at most, balls are ${(deep * 100).toFixed(1)} cm in a tread, held ones ${(high * 100).toFixed(1)} cm over it; at a sprint up a ramp ${(bend * 100).toFixed(1)}`); assert.ok(jolt < 0.05 && bend < 0.055 && deep < 0.08 && high < 0.09, 'stairs'); assert.deepEqual(s.errors(), []); await s.close()
 })
 
 test('each part of the body shows one thing: his legs go on under the work of a hand, a clip of play() lies over both, and a walk of a game\'s own stands for all walking', async () => {

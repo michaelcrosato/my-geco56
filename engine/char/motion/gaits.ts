@@ -50,6 +50,14 @@ function moment(f: Feet, stand: number, phase: number, back: boolean): number {
   for (let i = 0; i < 4; i++) { const a = (i + 3) % 4, h = at[i + 1] - at[i], g = at[a + 1] - at[a], d = (to[i + 1] - to[i]) / h, e = (to[a + 1] - to[a]) / g; rise[i] = 3 * (h + g) / ((2 * h + g) / e + (h + 2 * g) / d) } rise[4] = rise[0]
   let i = 0; while (i < 3 && phase >= at[i + 1]) i++; const h = at[i + 1] - at[i], u = (phase - at[i]) / h, v = 1 - u, x = lOn + v * v * (1 + 2 * u) * to[i] + u * u * (3 - 2 * u) * to[i + 1] + h * u * v * (v * rise[i] - u * rise[i + 1]); return wrap(back ? 1 - x : x)
 }
+/** How fast the clip goes for a leg when its foot comes down and when it leaves, in rounds of the clip a round. */
+const slope = new Float64Array(2)
+/** Where it is for one leg: that comes down and leaves with the foot of the row, whatever the other one did in the recording. So no foot leaps, even if a walk that hurries has to have both feet down for a moment. t: how far this foot is in its round. */
+function own(f: Feet, side: number, stand: number, t: number, back: boolean): number {
+  const a = f.marks[side * 2], b = f.marks[side * 2 + 1], long = wrap(b - a), air = 1 - stand, d = long / stand, e = (1 - long) / air, down = t < stand, h = down ? stand : air, u = (down ? t : t - stand) / h, v = 1 - u, i = down ? 0 : 1
+  slope[0] = 3 / ((1 + stand) / e + (1 + air) / d); slope[1] = 3 / ((1 + air) / d + (1 + stand) / e)
+  const x = (back ? 1 - b : a) + v * v * (1 + 2 * u) * (down ? 0 : long) + u * u * (3 - 2 * u) * (down ? long : 1) + h * u * v * (v * slope[i] - u * slope[1 - i]); return wrap(back ? 1 - x : x)
+}
 const ramp = (x: number) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x) }
 
 /** How far the hips turn under the chest towards the way he goes, in radians. Beyond that the steps go aside. */
@@ -86,9 +94,9 @@ export class Legs {
     const { hip } = body.size, bob = mix(a.row.bob ?? 1, b.row.bob ?? 1); let far = 0, high = 0, n = 0, u = 0, level = 0; const { on, off, come, leave } = go; for (let k = 0; k < 2; k++) on[k] = off[k] = come[k] = leave[k] = 0; go.heel = mix(a.row.heel ?? 0, b.row.heel ?? 0) * size; go.turn = clamp(way, -TWIST, TWIST); go.way = way; go.long = v * 2 / Math.max(0.2, pace)
     // A foot stays down for as long as the leg can follow: aside that is not so far.
     go.stand = Math.min(mix(a.row.stand || a.legs[0].f.stand, b.row.stand || b.legs[0].f.stand), (1.2 - 0.5 * Math.abs(Math.sin(way - go.turn))) * body.size.footL / Math.max(0.01, go.long))
-    for (let k = 0; k < 2; k++) { const r = k ? b : a, w = k ? m : 1 - m; if (w < 1e-3) continue; for (const { T, f } of r.legs) { const x = moment(f, go.stand, phase, back), g = w / r.legs.length; sample(T, x, g, p.q, PARTS.legs, !n); sampleHip(T, x, g * body.unit, p.hip, !n++); far += (f.on[0] + f.on[1] - f.off[0] - f.off[1]) / 2 / f.stand * g; high += f.high * g; level += f.hip * g
+    for (let k = 0; k < 2; k++) { const r = k ? b : a, w = k ? m : 1 - m; if (w < 1e-3) continue; for (const { T, f } of r.legs) { const x = moment(f, go.stand, phase, back), g = w / r.legs.length; sample(T, x, g, p.q, HIPS, !n); sampleHip(T, x, g * body.unit, p.hip, !n); far += (f.on[0] + f.on[1] - f.off[0] - f.off[1]) / 2 / f.stand * g; high += f.high * g; level += f.hip * g
       // Backwards a foot comes down where it left, and the other way round.
-      const i = go.stand > 0.5 ? 3 : 1, c = back ? f.leave : f.come, l = back ? f.come : f.leave, h = back ? -g : g; for (let k = 0; k < 2; k++) { on[k] += (back ? f.off[k] : f.on[k]) * g; off[k] += (back ? f.on[k] : f.off[k]) * g } come[0] += c[0] * rise[0] * h; come[1] += c[1] * rise[2] * h; leave[0] += l[0] * rise[i] * h; leave[1] += l[1] * rise[4 - i] * h
+      const c = back ? f.leave : f.come, l = back ? f.come : f.leave, h = back ? -g : g; for (let k = 0; k < 2; k++) { sample(T, own(f, k, go.stand, wrap(phase + k / 2), back), g, p.q, LEG[k], !n); on[k] += (back ? f.off[k] : f.on[k]) * g; off[k] += (back ? f.on[k] : f.off[k]) * g; come[k] += c[k] * slope[0] * h; leave[k] += l[k] * slope[1] * h } n++
     } }
     norm(p.q, PARTS.legs); p.hip.y -= high * hip; go.lift = ((level - high) * hip - p.hip.y) * (1 - bob); go.stretch = clamp(go.long / Math.max(0.05, far * hip), 0.1, 1.6); if (back) go.long *= -1; for (let k = 0; k < 2; k++) { const m = hip * go.stretch; on[k] *= m; off[k] *= m; come[k] *= m; leave[k] *= m }
     if (upper) { for (let k = 0; k < 2; k++) { const r = k ? b : a, w = k ? m : 1 - m; if (w < 1e-3) continue; for (const { T, f } of r.arms) { const x = moment(f, go.stand, phase, back), g = w / r.arms.length; sample(T, x, g, p.q, UPPER, !u); sample(T, x, g, this.under, HIPS, !u++) } } norm(p.q, UPPER); norm(this.under, HIPS) }
@@ -114,13 +122,13 @@ export class Legs {
       const now = (ax * ux + ay * uy + az * uz) / sole, need = (sole * sole + far * far - 0.96 * leg * leg) / (2 * sole * far)
       if (g < 0) { const e = need - now, c = Math.min(now + (e + Math.sqrt(e * e + 0.004)) / 2, 0.98, Math.cos(Math.max(0, Math.acos(clamp(now, -1, 1)) - 0.9))), vx = ax - ux * now * sole, vy = ay - uy * now * sole, vz = az - uz * now * sole, v = Math.sqrt(1 - c * c) / (Math.sqrt(vx * vx + vy * vy + vz * vz) || 1), nx = (ux * c + vx * v) * sole, ny = (uy * c + vy * v) * sole, nz = (uz * c + vz * v) * sole; swing(G, foot, ax, ay, az, nx, ny, nz); ax = nx; ay = ny; az = nz }
       const o = k * 6; want[o] = bx + ax; want[o + 1] = by + ay; want[o + 2] = bz + az; want[o + 3] = ax; want[o + 4] = ay; want[o + 5] = az
-      const dx = want[o] - P[A], dy = P[A + 1] - want[o + 1], dz = want[o + 2] - P[A + 2], over = dy - Math.sqrt(Math.max(0.05 * leg * leg, 0.965 * leg * leg - dx * dx - dz * dz)); sink = Math.max(sink, (over + Math.sqrt(over * over + 2e-4)) / 2 * (t < stand ? ramp(t / soft + 0.5) : Math.max(ramp((t - 1) / soft + 0.5), ramp(1 - (t - stand) / 0.08))))
+      /* Backwards it is the foot that has left which reaches far ahead. */ const r = long < 0 ? wrap(stand - t) : t, dx = want[o] - P[A], dy = P[A + 1] - want[o + 1], dz = want[o + 2] - P[A + 2], over = dy - Math.sqrt(Math.max(0.05 * leg * leg, 0.965 * leg * leg - dx * dx - dz * dz)); sink = Math.max(sink, (over + Math.sqrt(over * over + 2e-4)) / 2 * (r < stand ? ramp(r / soft + 0.5) : Math.max(ramp((r - 1) / soft + 0.5), ramp(1 - (r - stand) / 0.08))))
     }
     p.hip.y -= sink; for (let i = 1; i < P.length; i += 3) P[i] -= sink
     for (let k = 0; k < 2; k++) { const thigh = k ? B.thighR : B.thighL, F = (thigh + 2) * 3, T = F + 3, o = k * 6; reach(p, thigh, want[o], want[o + 1], want[o + 2], fx, 0, fz); P[T] = P[F] - want[o + 3]; P[T + 1] = P[F + 1] - want[o + 4]; P[T + 2] = P[F + 2] - want[o + 5]; flatten(G, thigh + 3, 0, 1, 0, (P[T + 1] - toe) / (0.1 * size.hip)) } p.settle(PARTS.legs)
   }
 }
 const want = new Float64Array(12)
-const HIPS = [0], UPPER = [...PARTS.trunk, ...PARTS.head, ...PARTS.armL, ...PARTS.armR]
+const HIPS = [0], LEG = [[14, 15, 16, 17], [18, 19, 20, 21]], UPPER = [...PARTS.trunk, ...PARTS.head, ...PARTS.armL, ...PARTS.armR]
 /** Turns a bone by an angle about a level axis. */
 function tip(G: Float32Array, i: number, x: number, z: number, a: number) { const o = i * 4, s = Math.sin(a / 2), w = Math.cos(a / 2), ax = x * s, az = z * s, bx = G[o], by = G[o + 1], bz = G[o + 2], bw = G[o + 3]; G[o] = w * bx + ax * bw - az * by; G[o + 1] = w * by - ax * bz + az * bx; G[o + 2] = w * bz + ax * by + az * bw; G[o + 3] = w * bw - ax * bx - az * bz }
