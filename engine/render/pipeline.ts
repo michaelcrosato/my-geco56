@@ -125,8 +125,8 @@ export class Pipeline {
   there(...list: [Shader, Canvas][]) { let all = true; for (const [x, on] of list) { const p = this.pipeOf(x, on); if (!p.made && !p.dead) all = false } return all }
   /** Runs a shader over a whole target. */
   private run(x: Shader, on: Canvas, o: { clear?: boolean; depth?: boolean; rect?: [number, number, number, number]; only?: [number, number, number, number]; last?: boolean } = {}) {
-    const { gpu } = this, was = gpu.patient; gpu.patient = !this.rehearsing; const p = this.pipeOf(x, on, o.depth); gpu.patient = was; if (!p.made || !on.colors.length && !o.depth /* a rehearsal shows nothing */) return
-    const pass = gpu.pass(on, { label: x.name, clear: o.clear ? [0, 0, 0, 1] : null, depth: o.depth ? 'clear' : 'none', last: o.last }), rect = o.rect ?? on.rect; if (rect) pass.setViewport(...rect, 0, 1); if (o.only) pass.setScissorRect(...o.only); pass.setPipeline(p.made!); pass.setBindGroup(0, this.group, [this.at0]); pass.setBindGroup(1, gpu.dress(x).group); pass.draw(3); pass.end()
+    const { gpu } = this, was = gpu.patient; gpu.patient = !this.rehearsing; const p = this.pipeOf(x, on, o.depth); gpu.patient = was; if (!p.made || !on.colors.length && !o.depth /* a rehearsal shows nothing */) return; const fresh = gpu.fresh(p); if (fresh) gpu.split()
+    const pass = gpu.pass(on, { label: x.name, clear: o.clear ? [0, 0, 0, 1] : null, depth: o.depth ? 'clear' : 'none', last: o.last }), rect = o.rect ?? on.rect; if (rect) pass.setViewport(...rect, 0, 1); if (o.only) pass.setScissorRect(...o.only); pass.setPipeline(p.made!); pass.setBindGroup(0, this.group, [this.at0]); pass.setBindGroup(1, gpu.dress(x).group); pass.draw(3); pass.end(); if (fresh) gpu.split()
   }
   /** Translates shaders in the background that will paint pictures like this one, and ends when they are there: then paint() holds nobody up. */
   async ahead(list: Shader[], on: Canvas) { const { gpu } = this, was = gpu.patient; let all: Pipe[] = []; gpu.patient = false; try { all = list.map((x) => this.pipeOf(x, on)) } finally { gpu.patient = was } await Promise.all(all.map((p) => p.asked)) }
@@ -135,7 +135,7 @@ export class Pipeline {
   /** Runs a compute shader in the middle of a view's picture, in x times y times z groups. round: the so many-th time within this picture, for those that gather: g.frame is another number each time. */
   work(x: Work, groups: [x: number, y?: number, z?: number], round = 0) {
     if (!x.ready) return; const { gpu, eyes: { frame } } = this; let at = this.at0; if (round) { const was = frame.value; frame.value = was + round * 1024; at = this.sendEye(); frame.value = was }
-    const pass = gpu.encoder.beginComputePass({ label: x.o.name }); if (x.o.common) pass.setBindGroup(2, gpu.common!.use(this.scene!)); x.now(pass, this.group, at, ...groups); pass.end()
+    const fresh = gpu.fresh(x); if (fresh) gpu.split(); const pass = gpu.encoder.beginComputePass({ label: x.o.name }); if (x.o.common) pass.setBindGroup(2, gpu.common!.use(this.scene!)); x.now(pass, this.group, at, ...groups); pass.end(); if (fresh) gpu.split()
   }
   /** Is there no last picture of this view that anything could be taken from? Then whatever gathers over several pictures does it all in this one. */ get anew() { return this.eyes.fresh.value > 0 }
   /** @internal Seconds the game has played: tools let it play on without drawing. */ now = 0

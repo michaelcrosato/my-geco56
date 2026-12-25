@@ -142,7 +142,7 @@ export class Drawer {
     const pipe = gpu.pipe(p, dress.layout, layout, dress.state(way, cull), wire || o.isLineSegments ? 'line-list' : o.isLine ? 'line-strip' : o.isPoints ? 'triangle-strip' : 'triangle-list', mirrored, on, way); if (!this.orders.has(pipe)) this.orders.set(pipe, ++made)
     if (r && !pipe.made && r.pipe.made && r.ds === dress.stamp && r.shape === shape && r.ss === shape.stamp) return r // only what it wears is new, such as holes: it goes on as it was until the shader is there
     t.mirrored = mirrored; const next: Rec = { m, group, way, on: on.id, dress, ds: dress.stamp, shape, ss: shape.stamp, wear: w.key, pipe, vb: layout.from.map((i) => i < 0 ? null : streams[i].buffer), vs: layout.from.map((i) => i < 0 ? 0 : streams[i].start), order: this.orders.get(pipe)!, free: !!p.free, partly, wire, far: 0, of: t, swap: !!low, cull }; t.streams = [...t.extra]
-    if (r) t.recs[t.recs.indexOf(r)] = next; else t.recs.push(next); return next
+    if (r) t.recs[t.recs.indexOf(r)] = next; else t.recs.push(next); if (pipe.asked && !pipe.tried && !gpu.idle) this.tryOut(next, on); return next
   }
   /** The matrices and colours of the copies of an InstancedMesh, and what else it brings for each of them: mesh.perCopy = { aFade: attribute }. Meshes may share these lists. */
   private copies(t: Thing, o: InstancedMesh & { perCopy?: Record<string, InstancedBufferAttribute> }) {
@@ -172,6 +172,7 @@ export class Drawer {
       const far = b ? (b.center.x - at.x) * dir.x + (b.center.y - at.y) * dir.y + (b.center.z - at.z) * dir.z - (way === 'late' ? 0 : b.radius) : 0
       if (Array.isArray(ms)) { const G = o.geometry.groups; for (let i = 0; i < G.length; i++) { const m = ms[G[i].materialIndex]; if (m) this.add(t, m, i, way, on, far) } } else if (ms) this.add(t, ms, -1, way, on, far)
     }
+    if (this.news.length) this.touch(this.news.splice(0), on)
     if (way === 'late') list.sort((a, b) => a.of.o.renderOrder - b.of.o.renderOrder || b.far - a.far || a.of.born - b.of.born)
     else if (way === 'shadow') list.sort((a, b) => a.order - b.order)
     // near things first, so that they hide what is behind them; within a distance whatever shares its shader stays together
@@ -179,7 +180,18 @@ export class Drawer {
     return list
   }
   private add(t: Thing, m: Material, group: number, way: Way, on: On, far: number) {
-    if (goes(t, m, way)) for (const c of sides(m, way)) { const r = this.rec(t, m, group, way, on, c); if (!r) return; t.freshen() /* before the pass begins: if the buffer of all things has to grow, the pass must get the new one */; r.far = far; this.list.push(r) }
+    if (goes(t, m, way)) for (const c of sides(m, way)) { const r = this.rec(t, m, group, way, on, c); if (!r) return; t.freshen() /* before the pass begins: if the buffer of all things has to grow, the pass must get the new one */; r.far = far; this.list.push(r); if (!r.pipe.used && r.pipe.made) this.news.push(r) }
+  }
+  /** Whoever waits for a shader waits until it has drawn once: only then is it finished everywhere. */
+  private tryOut(r: Rec, on: On) {
+    const { gpu } = this, { device } = gpu, { pipe } = r; pipe.tried = true
+    pipe.asked = pipe.asked!.then(() => { if (gpu.device !== device || pipe.used || !this.all.has(r.of) || r.ds !== r.dress.stamp || r.ss !== r.shape.stamp) return; this.touch([r], on); return device.queue.onSubmittedWorkDone().catch(() => {}) as Promise<void> })
+  }
+  /** What wears a shader that has not drawn yet. */ private readonly news: Rec[] = []
+  /** Has shaders draw for the first time: a little of something that wears them, on a scrap, each in a recording of its own. See Gpu.fresh(). */
+  private touch(list: Rec[], on: On) {
+    const { gpu } = this, { device, count } = gpu, was = { ...count }
+    for (const r of list) { if (!r.pipe.made || !gpu.fresh(r.pipe)) continue; const e = device.createCommandEncoder({ label: 'first use' }), pass = e.beginRenderPass(gpu.scrap(on)); this.draw(pass, [r], NOWHERE, gpu.group0({}, false, r.way), 0, true); pass.end(); device.queue.submit([e.finish()]) } Object.assign(count, was)
   }
   /** Whoever wants to know learns that a thing is about to be drawn. */
   private tell(o: any, way: Way, sight: Sight) { if (o.onBeforeRender !== NOTHING && o.onBeforeRender !== SORTING && way !== 'shadow') guard(`onBeforeRender of "${o.name || o.type}"`, () => o.onBeforeRender(this.gpu, this.root, sight.eye, o.geometry, o.material, null)) }
@@ -196,13 +208,14 @@ export class Drawer {
     for (let j = 0; j < n; j++) list[C[shape(j)]++] = t.slot + K[j] % MANY
     for (let j = 0; j < runs.length; j += 3) C[runs[j]] = 0; return f
   }
-  /** Records them. */
-  draw(pass: GPURenderPassEncoder, list: Rec[], sight: Sight, group0: GPUBindGroup, eye: number) {
+  /** Records them. few: only a triangle of each. */
+  draw(pass: GPURenderPassEncoder, list: Rec[], sight: Sight, group0: GPUBindGroup, eye: number, few = false) {
     const { gpu } = this, count = gpu.count; let pipe: GPURenderPipeline | null = null, dress: GPUBindGroup | null = null, ix: GPUBuffer | undefined; const vb: (GPUBuffer | null)[] = [], vo: number[] = []; pass.setBindGroup(0, group0, [eye]); if (gpu.common) pass.setBindGroup(2, gpu.common.use(this.root))
     for (const r of list) {
       const p = r.pipe.made; if (!p) { if (!r.pipe.dead && r.way === 'solid') count.waits++; continue } const t = r.of, o = t.o as any; t.freshen(); if (p !== pipe) { pass.setPipeline(pipe = p); if (r.dress.m.stencilWrite) pass.setStencilReference(r.dress.m.stencilRef) } if (!r.free && r.dress.group !== dress) pass.setBindGroup(1, dress = r.dress.group)
       for (let i = 0; i < r.vb.length; i++) { const b = r.vb[i]; if (b === null) { const batch = o.isBatchedMesh, at = batch ? 0 : t.slot * 4, c = batch ? gpu.copiesOn : gpu.shapes.counter(gpu.things.length / OBJ); if (vb[i] !== c || vo[i] !== at) pass.setVertexBuffer(i, vb[i] = c, vo[i] = at, batch ? c.size : 4) } else if (vb[i] !== b || vo[i] !== r.vs[i]) pass.setVertexBuffer(i, vb[i] = b, vo[i] = r.vs[i]) }
       const s = r.shape, index = r.wire?.buffer ?? s.index; if (index && index !== ix) pass.setIndexBuffer(ix = index, r.wire ? 'uint32' : s.indexFormat)
+      if (few) { if (index) pass.drawIndexed(Math.min(3, r.wire ? r.wire.count : s.count)); else pass.draw(o.isPoints ? 4 : Math.min(3, s.count)); continue }
       if (o.isBatchedMesh) { const { runs } = this.flock(t, o, sight, r.way); for (let j = 0; j < runs.length; j += 3) { const q = o._geometryInfo[runs[j]], n = runs[j + 2]; if (index) pass.drawIndexed(q.count, n, q.start, 0, runs[j + 1]); else pass.draw(q.count, n, q.start, runs[j + 1]); count.triangles += q.count / 3 * n; count.pieces++ } if (runs.length) count.calls++ /* its pieces share everything, so that each costs next to nothing more */; continue }
       const by = (o.geometry as DrawnBy).drawnBy; if (by && index) { pass.drawIndexedIndirect(by.buffer, by.at); count.calls++; count.triangles += s.count / 3 * by.about; continue }
       const g = o.geometry as BufferGeometry, R = r.swap ? null : g.drawRange, G = r.group >= 0 ? g.groups[r.group] : undefined, k = r.wire ? 2 : 1, total = r.wire ? r.wire.count : s.count; let from = (R?.start ?? 0) * k, to = Math.min(total, R ? (R.start + R.count) * k : total); if (G) { from = Math.max(from, G.start * k); to = Math.min(to, (G.start + G.count) * k) } const n = to - from; if (n <= 0) continue
@@ -229,6 +242,7 @@ const TWICE: (GPUCullMode | undefined)[] = ['front', 'back'], ONCE: typeof TWICE
 export const writes = (m: Material) => m.depthWrite && m.depthTest
 /** More copies than one batch can have. */
 const MANY = 2 ** 21
+const NOWHERE = new Sight()
 const NOTHING = Object3D.prototype.onBeforeRender, /** What three.js does there for its own renderer. */ SORTING = BatchedMesh.prototype.onBeforeRender
 const empty = (g: BufferGeometry) => { for (const _ in g.attributes) return false; return true }
 /** Is there nothing of it to draw just now? */
