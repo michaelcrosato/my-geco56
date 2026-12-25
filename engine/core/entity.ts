@@ -106,6 +106,7 @@ export class Entity {
   /** @internal For things that are neither upright nor small: how far along a line a shot of radius r meets it, -1 for not at all, 0 to let the shape of its body decide. */ _struck?(from: Vector3, dir: Vector3, dist: number, r: number): number
   /** @internal previous step, for smooth drawing between steps */
   readonly _p0 = new Vector3(); readonly _q0 = new Quaternion(); _jump = true; _yaw: number | null = null
+  /** @internal its speed before it does anything on this step: what has changed since is its own doing, the rest was done to it */ readonly _v0 = new Vector3()
   /** @internal the colour the game gave it, share of its speed that cold and frost leave it, and whether it is frozen stiff */ _hue?: [Tint, number]; _slow = 1; _ice = false
   private handlers = new Map<string, ((a: any, b: any) => void)[]>()
   /** @internal The game has said which way it looks at first. */ _turned = false
@@ -233,7 +234,7 @@ export class Entity {
   _raise(by: number) { this.pos.y += by; this._snap() }
   /** @internal jump to the current place without smoothing */
   _snap() { this._p0.copy(this.pos); this._q0.copy(this.quat); this._jump = true }
-  /** @internal */ _keep() { this._p0.copy(this.pos); this._q0.copy(this.quat); this._jump = false }
+  /** @internal */ _keep() { this._p0.copy(this.pos); this._q0.copy(this.quat); this._v0.copy(this.vel); this._jump = false }
   /** @internal draws between the last two steps */
   _place(alpha: number) {
     const ob = this._ob

@@ -77,13 +77,15 @@ export interface PlatformOptions {
   through?: boolean
   /** A conveyor belt: metres per second along x, or [x, z]. */
   belt?: number | [number, number]
+  /** How firmly feet hold on it: 1 is firm ground, 0.15 ice; above 1 it holds them back: 1.5 mud, 2 glue. */
+  grip?: number
   tag?: string | string[]
 }
 export class Platform extends Drawn {
   /** Stops and starts it. */ moving = true; private s = 0; private way = 1; private rest = 0; private shake = -1; private gone = 0; private readonly home = new Vector3(); private readonly len: number[] = [0]
   constructor(g: Game, readonly o: PlatformOptions, readonly points: Vector3[], key: string, root: () => Object3D, readonly dims: [number, number, number], private speed: number) {
     super(g, { pos: points[0], tag: ['platform', ...(typeof o.tag === 'string' ? [o.tag] : o.tag ?? [])], name: 'platform' }, key, root); for (let i = 1; i < points.length; i++) this.len.push(this.len[i - 1] + points[i].distanceTo(points[i - 1])); const L = this.len[this.len.length - 1]; if (o.phase && L) { this.s = L * clamp(o.phase); this.travel() } this.home.copy(this.pos); this._snap(); if (o.waits) this.moving = false
-    const R = g.physics.R, [w, h, d] = dims; this.body = new Body(g.physics, this, { body: points.length > 1 || o.spin || o.falls ? 'kinematic' : 'static', friction: 0.9 }, [R.ColliderDesc.cuboid(w / 2, h / 2, d / 2).setTranslation(0, -h / 2, 0)])
+    const R = g.physics.R, [w, h, d] = dims; this.body = new Body(g.physics, this, { body: points.length > 1 || o.spin || o.falls ? 'kinematic' : 'static', friction: 0.9 * Math.min(1, o.grip ?? 1), grip: o.grip }, [R.ColliderDesc.cuboid(w / 2, h / 2, d / 2).setTranslation(0, -h / 2, 0)])
     if (points.length > 1 || o.spin || o.falls) this.update = (dt) => this.run(dt)
   }
   /** Is somebody standing on it? */
@@ -121,7 +123,7 @@ function runBelt(g: Game, e: Platform, [vx, vz]: [number, number], w: number, d:
     for (let i = 0; i < n; i++) { const c = (i / n + t - 0.5) * len, k = i * 18, cl = (v: number) => clamp(v, -len / 2 + 0.02, len / 2 - 0.02), put = (o: number, along: number, s: number) => { p[k + o * 3] = ux * cl(along) + sx * s; p[k + o * 3 + 1] = 0.012; p[k + o * 3 + 2] = uz * cl(along) + sz * s }; put(0, c, -1); put(1, c + a, 0); put(2, c + 0.17, -1); put(3, c + a + 0.17, 0); put(4, c, 1); put(5, c + 0.17, 1) }
     geo.attributes.position.needsUpdate = true
   })
-  g.update((dt) => { if (!e.alive) return; for (const x of g.entities) if (x.body?.kind === 'dynamic' && g.physics.isTouching(x, e)) { x.vel.x += clamp(vx - x.vel.x, -12 * dt, 12 * dt); x.vel.z += clamp(vz - x.vel.z, -12 * dt, 12 * dt) } })
+  g.update((dt) => { if (!e.alive) return; for (const x of g.entities) if (x.body?.kind === 'dynamic' && !(x as any).mover /* those have legs */ && g.physics.isTouching(x, e)) { x.vel.x += clamp(vx - x.vel.x, -12 * dt, 12 * dt); x.vel.z += clamp(vz - x.vel.z, -12 * dt, 12 * dt) } })
 }
 
 // ---- islands ----
@@ -139,6 +141,8 @@ export interface IslandOptions {
   /** Travels to these places and back, as g.platform does. */
   move?: Place[]
   seconds?: number
+  /** How firmly feet hold on it: 1 is firm ground, 0.15 ice, 2 glue. */
+  grip?: number
   seed?: number | string
 }
 const ISLES: Record<string, { top: Surf; rock: Surf; plants: string[]; small: string[]; sound: string }> = {
@@ -154,7 +158,7 @@ export function makeIsland(g: Game, o: IslandOptions): Platform {
   const dress = o.dress ?? 1, spots: [number, number, number][] = [], place = (name: string, x: number, z: number, s: number) => { if (!g.assets.has('model', name)) return; const m = g.assets.model(name, 'g.island').root.clone(true); m.position.set(x, 0, z); m.rotation.y = rng.range(0, 6); m.scale.setScalar(s); root.add(m) }
   if (dress > 0) { if (r > 3 && look.plants.length) for (let i = 0; i < Math.round(r * r / 26 * dress); i++) { const a = rng.range(0, 6.28), q = r * rng.range(0.45, 0.74); if (spots.some(([x, z]) => Math.hypot(x - Math.sin(a) * q, z - Math.cos(a) * q) < 2.6)) continue; spots.push([Math.sin(a) * q, Math.cos(a) * q, 0.24]); place(rng.pick(look.plants), Math.sin(a) * q, Math.cos(a) * q, rng.range(0.5, 0.7)) } if (look.small.length) for (let i = 0; i < Math.round(r * 1.4 * dress); i++) { const a = rng.range(0, 6.28), q = r * rng.range(0.55, 0.88); place(rng.pick(look.small), Math.sin(a) * q, Math.cos(a) * q, rng.range(0.4, 0.75)) } }
   const e = makeFloat(g, o, `island:${seed},${r},${H},${o.style}`, root), R = g.physics.R, hull: number[] = [], low: number[] = []; for (let i = 0; i < 20; i++) { const a = i / 20 * 6.2832, q = rim(a) - 0.06; hull.push(Math.sin(a) * q, 0, Math.cos(a) * q, Math.sin(a) * (q - 0.15), -0.5, Math.cos(a) * (q - 0.15)); low.push(Math.sin(a) * q * 0.9, -0.5, Math.cos(a) * q * 0.9) } low.push(0, -0.3 - H, 0)
-  e.body = new Body(g.physics, e, { body: o.move ? 'kinematic' : 'static', friction: 0.9 }, [R.ColliderDesc.convexHull(new Float32Array(hull))!, R.ColliderDesc.convexHull(new Float32Array(low))!, ...spots.map(([x, z, q]) => R.ColliderDesc.cylinder(1.2, q).setTranslation(x, 1.2, z))]); e.data.surface = look.sound; e.data.r = r; return e
+  e.body = new Body(g.physics, e, { body: o.move ? 'kinematic' : 'static', friction: 0.9 * Math.min(1, o.grip ?? 1), grip: o.grip }, [R.ColliderDesc.convexHull(new Float32Array(hull))!, R.ColliderDesc.convexHull(new Float32Array(low))!, ...spots.map(([x, z, q]) => R.ColliderDesc.cylinder(1.2, q).setTranslation(x, 1.2, z))]); e.data.surface = look.sound; e.data.r = r; return e
 }
 function makeFloat(g: Game, o: { at: Place; move?: Place[]; seconds?: number }, key: string, root: Object3D): Platform { const up = (p: Place) => toVec(p, new Vector3(), (x, z) => g.groundAt(x, z), 'g.island at'), pts = [up(o.at), ...(o.move ?? []).map(up)], L = pts.reduce((a, p, i) => a + (i ? p.distanceTo(pts[i - 1]) : 0), 0), e = new Platform(g, { move: o.move, seconds: o.seconds }, pts, key, () => root, [0.1, 0.1, 0.1], L ? L / Math.max(0.2, o.seconds ?? L / 2) : 0); e.body!.remove(); e.name = 'island'; e.addTag('island'); return e }
 

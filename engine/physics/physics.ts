@@ -17,8 +17,10 @@ export interface BodyOptions {
   shape?: BodyShape
   /** Kilograms. Default comes from the size. */
   mass?: number
-  /** 0 is ice, 1 is rubber. Default 0.7. */
+  /** For things that lie on others or slide along them: 0 is ice, 1 is rubber. Default 0.7. What feet do on it: see grip. */
   friction?: number
+  /** How firmly feet hold on it: 1 is firm ground (default), 0.15 ice, 0.05 oil. Above 1 it holds them back: 1.5 is mud, 2 glue. */
+  grip?: number
   /** 0 does not bounce, 1 keeps all its speed. Default 0.1. */
   bounce?: number
   /** Slows movement, like thick air. Default 0.05. */
@@ -69,7 +71,7 @@ export class Body {
   mass = 0
   readonly spin = new Vector3()
   /** @internal */ _pos = new Vector3(); _vel = new Vector3(); _quat = new Quaternion(); _spin = new Vector3()
-  constructor(readonly physics: Physics, readonly e: Entity, o: BodyOptions, shapes: RAPIER.ColliderDesc[]) {
+  constructor(readonly physics: Physics, readonly e: Entity, private readonly o: BodyOptions, shapes: RAPIER.ColliderDesc[]) {
     const R = RAPIER, kind = this.kind = o.body ?? 'static', w = physics.world
     if (!SOLID && kind !== 'static') fail(`${e.label} needs a body (${kind}), and the physics library is not in this game.`, physics.g.config.physics === false ? 'Take physics: false out of game().' : 'Add physics: true to game({ … }): the build did not see that your code makes something solid.')
     const desc = kind === 'dynamic' ? R.RigidBodyDesc.dynamic() : kind === 'static' || kind === 'sensor' ? R.RigidBodyDesc.fixed() : R.RigidBodyDesc.kinematicPositionBased()
@@ -78,14 +80,7 @@ export class Body {
       desc.setLinearDamping(o.drag ?? 0.05).setAngularDamping(o.spinDrag ?? 0.3).setGravityScale(o.gravity ?? 1).setCcdEnabled(!!o.fast).setLinvel(e.vel.x, e.vel.y, e.vel.z)
       if (o.upright) desc.lockRotations()
     }
-    this.rb = w.createRigidBody(desc)
-    for (const s of shapes) {
-      s.setFriction(o.friction ?? 0.7).setRestitution(o.bounce ?? 0.1)
-      s.setCollisionGroups(kind === 'sensor' ? GROUPS.sensor : kind === 'static' ? GROUPS.world : o.ghost ? GROUPS.ghost : GROUPS.body)
-      if (kind === 'sensor') s.setSensor(true)
-      if (kind !== 'static') { s.setActiveEvents(R.ActiveEvents.COLLISION_EVENTS | (kind === 'dynamic' ? R.ActiveEvents.CONTACT_FORCE_EVENTS : 0)); s.setActiveCollisionTypes(R.ActiveCollisionTypes.DEFAULT | R.ActiveCollisionTypes.KINEMATIC_KINEMATIC | (kind === 'sensor' ? R.ActiveCollisionTypes.KINEMATIC_FIXED : 0)) }
-      const c = w.createCollider(s, this.rb); this.colliders.push(c); physics.owners.set(c.handle, e)
-    }
+    this.rb = w.createRigidBody(desc); if (o.grip !== undefined) e.data.grip = o.grip; this.dress(shapes)
     if (kind === 'dynamic') {
       const natural = this.rb.mass(), want = o.mass ?? Math.min(400, Math.max(0.2, natural * 0.25))
       if (natural > 0) for (const c of this.colliders) c.setMass(c.mass() * want / natural)
@@ -94,6 +89,18 @@ export class Body {
     }
     this._keep(); physics.bodies.add(this); physics.fresh.add(this); physics.dirty = true
   }
+  private dress(shapes: RAPIER.ColliderDesc[]) {
+    const { o, kind, physics } = this, R = RAPIER
+    for (const s of shapes) {
+      s.setFriction(o.friction ?? 0.7 * Math.min(1, o.grip ?? 1)).setRestitution(o.bounce ?? 0.1); if (o.grip !== undefined && o.grip < 1) s.setFrictionCombineRule(R.CoefficientCombineRule.Min) // what slides on ice does so whatever it is made of
+      s.setCollisionGroups(kind === 'sensor' ? GROUPS.sensor : kind === 'static' ? GROUPS.world : o.ghost ? GROUPS.ghost : GROUPS.body)
+      if (kind === 'sensor') s.setSensor(true)
+      if (kind !== 'static') { s.setActiveEvents(R.ActiveEvents.COLLISION_EVENTS | (kind === 'dynamic' ? R.ActiveEvents.CONTACT_FORCE_EVENTS : 0)); s.setActiveCollisionTypes(R.ActiveCollisionTypes.DEFAULT | R.ActiveCollisionTypes.KINEMATIC_KINEMATIC | (kind === 'sensor' ? R.ActiveCollisionTypes.KINEMATIC_FIXED : 0)) }
+      const c = physics.world.createCollider(s, this.rb); this.colliders.push(c); physics.owners.set(c.handle, this.e)
+    }
+  }
+  /** @internal Takes other shapes in place of its own, for what loses pieces while others stand on it. */
+  _reshape(shapes: RAPIER.ColliderDesc[]) { const { physics: P, colliders: l } = this; for (const c of l) { P.owners.delete(c.handle); P.world.removeCollider(c, true) } l.length = 0; this.dress(shapes); P.dirty = true }
   /** @internal */ _keep() { this._pos.copy(this.e.pos); this._vel.copy(this.e.vel); this._quat.copy(this.e.quat); this._spin.copy(this.spin) }
   /** Pushes a dynamic body with an instant kick (kg·m/s), at a point if given. */
   impulse(v: Vector3, at?: Vector3) { this._flush(); at ? this.rb.applyImpulseAtPoint(v, at, true) : this.rb.applyImpulse(v, true); this._read() }

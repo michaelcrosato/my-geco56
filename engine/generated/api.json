@@ -5144,6 +5144,12 @@
      "file": "engine/world/props.ts"
     },
     {
+     "name": "puddle",
+     "sig": "puddle(kind: PuddleKind, o: PuddleOptions): Puddle",
+     "doc": "A patch on the ground that changes how feet hold: 'ice', 'oil' and 'water' let them slide, 'mud' and 'glue' hold them back. g.puddle('ice', { at: [0, 8], r: 3 }). A whole floor: grip: 0.15 on any shape, platform or g.floor.",
+     "file": "engine/kit/grip.ts"
+    },
+    {
      "name": "race",
      "sig": "race(o?: RaceOptions): Race",
      "doc": "Starts a race: g.race({ track }) puts eight karts on the grid, counts down and runs it to the results. People take the last places of the grid.",
@@ -9238,6 +9244,52 @@
     }
    ],
    "up": "Entity"
+  },
+  "Puddle": {
+   "file": "engine/kit/grip.ts",
+   "doc": "A patch of ice, oil, water, mud or glue on any ground.",
+   "members": [
+    {
+     "name": "alive",
+     "sig": "alive: boolean",
+     "doc": ""
+    },
+    {
+     "name": "grip",
+     "sig": "grip: number",
+     "doc": "How firmly feet hold on it."
+    },
+    {
+     "name": "has",
+     "sig": "has(at: Place): boolean",
+     "doc": "Is a place on it?"
+    },
+    {
+     "name": "kind",
+     "sig": "kind: PuddleKind",
+     "doc": ""
+    },
+    {
+     "name": "o",
+     "sig": "o: PuddleOptions",
+     "doc": ""
+    },
+    {
+     "name": "pos",
+     "sig": "pos: Vector3",
+     "doc": "Its middle now."
+    },
+    {
+     "name": "r",
+     "sig": "r: number",
+     "doc": "Metres from the middle to its edge."
+    },
+    {
+     "name": "remove",
+     "sig": "remove()",
+     "doc": "Takes it away."
+    }
+   ]
   },
   "Quality": {
    "file": "engine/render/pipeline.ts",
@@ -15307,7 +15359,12 @@
     "friction": {
      "type": "number",
      "optional": true,
-     "doc": "0 is ice, 1 is rubber. Default 0.7."
+     "doc": "For things that lie on others or slide along them: 0 is ice, 1 is rubber. Default 0.7. What feet do on it: see grip."
+    },
+    "grip": {
+     "type": "number",
+     "optional": true,
+     "doc": "How firmly feet hold on it: 1 is firm ground (default), 0.15 ice, 0.05 oil. Above 1 it holds them back: 1.5 is mud, 2 glue."
     },
     "bounce": {
      "type": "number",
@@ -20797,6 +20854,11 @@
      "optional": true,
      "doc": ""
     },
+    "grip": {
+     "type": "number",
+     "optional": true,
+     "doc": "How firmly feet hold on it: 1 is firm ground, 0.15 ice, 2 glue."
+    },
     "seed": {
      "type": "string | number",
      "optional": true,
@@ -22788,6 +22850,11 @@
      "optional": true,
      "doc": "A conveyor belt: metres per second along x, or [x, z]."
     },
+    "grip": {
+     "type": "number",
+     "optional": true,
+     "doc": "How firmly feet hold on it: 1 is firm ground, 0.15 ice; above 1 it holds them back: 1.5 mud, 2 glue."
+    },
     "tag": {
      "type": "string | string[]",
      "optional": true,
@@ -23478,7 +23545,13 @@
     "friction": {
      "type": "number",
      "optional": true,
-     "doc": "0 is ice, 1 is rubber. Default 0.7.",
+     "doc": "For things that lie on others or slide along them: 0 is ice, 1 is rubber. Default 0.7. What feet do on it: see grip.",
+     "from": "BodyOptions"
+    },
+    "grip": {
+     "type": "number",
+     "optional": true,
+     "doc": "How firmly feet hold on it: 1 is firm ground (default), 0.15 ice, 0.05 oil. Above 1 it holds them back: 1.5 is mud, 2 glue.",
      "from": "BodyOptions"
     },
     "bounce": {
@@ -23606,6 +23679,46 @@
      "optional": true,
      "doc": "Highest step it walks up. Default 0.4.",
      "from": "HeroOptions"
+    }
+   }
+  },
+  "PuddleOptions": {
+   "doc": "",
+   "props": {
+    "at": {
+     "type": "Place",
+     "optional": false,
+     "doc": "Its middle. It lies on whatever is there, and goes along if that moves."
+    },
+    "r": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres from the middle to its ragged edge. Default 1.6."
+    },
+    "size": {
+     "type": "[number, number]",
+     "optional": true,
+     "doc": "A rectangle instead: width and depth in metres."
+    },
+    "rot": {
+     "type": "number",
+     "optional": true,
+     "doc": "Turns a rectangle, in radians."
+    },
+    "grip": {
+     "type": "number",
+     "optional": true,
+     "doc": "Another grip than its kind has: 1 is firm ground, 0.15 ice; above 1 it holds feet back."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds until it has dried up. Default: it stays."
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": ""
     }
    }
   },
@@ -25304,7 +25417,13 @@
     "friction": {
      "type": "number",
      "optional": true,
-     "doc": "0 is ice, 1 is rubber. Default 0.7.",
+     "doc": "For things that lie on others or slide along them: 0 is ice, 1 is rubber. Default 0.7. What feet do on it: see grip.",
+     "from": "BodyOptions"
+    },
+    "grip": {
+     "type": "number",
+     "optional": true,
+     "doc": "How firmly feet hold on it: 1 is firm ground (default), 0.15 ice, 0.05 oil. Above 1 it holds them back: 1.5 is mud, 2 glue.",
      "from": "BodyOptions"
     },
     "bounce": {
@@ -29837,6 +29956,10 @@
   },
   "PowerKind": {
    "is": "'auto' | 'shield' | 'double' | 'steal'",
+   "doc": ""
+  },
+  "PuddleKind": {
+   "is": "'ice' | 'water' | 'mud' | 'oil' | 'glue'",
    "doc": ""
   },
   "RhythmLevel": {
