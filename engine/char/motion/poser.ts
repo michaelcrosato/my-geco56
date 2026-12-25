@@ -146,8 +146,8 @@ export class Poser implements Look {
     q.tick = n.tick; q.still = n.still; q.on = n.on; q.going = n.going; q.steps = n.steps; between(q.pos, b.pos, n.pos, k); between(q.vel, b.vel, n.vel, k); between(q.push, b.push, n.push, k); q.yaw = b.yaw + angleTo(b.yaw, n.yaw) * k; q.turn = lerp(b.turn, n.turn, k); q.asked = lerp(b.asked, n.asked, k); q.tall = lerp(b.tall, n.tall, k)
     q.floor.host = n.floor.host; between(q.floor.out, b.floor.out, n.floor.out, k); between(q.floor.push, b.floor.push, n.floor.push, k); q.floor.grade = lerp(b.floor.grade, n.floor.grade, k); q.plays = n.plays; q.holds = n.holds; q.look = n.look
     const L = n.landing; if (L) { q.landing = q.end; q.end.t = L.t + late; q.end.y = L.y; q.end.speed = L.speed } else q.landing = null
-    // A leap begins with all of its speed: nothing of him is on the way from standing to that.
-    if (begins(b, n)) q.vel.y = n.vel.y; const like = this.gather(b, n); this.like = b.going && n.going ? lerp(this.liked, like, k) : like
+    // A leap begins with all of its speed, and so does the first step of a walk: nothing of him is on the way from standing to that.
+    if (begins(b, n)) q.vel.y = n.vel.y; if (n.going && !b.going) { q.vel.x = n.vel.x; q.vel.z = n.vel.z } const like = this.gather(b, n); this.like = b.going && n.going ? lerp(this.liked, like, k) : like
     this.earlier(q.body, n.body); q.job = n.job && this.earlier(q.hands, n.job); const v = this.v = Math.sqrt(q.vel.x * q.vel.x + q.vel.z * q.vel.z); this.way = v > 0.2 ? wrapAngle(yawOf(q.vel.x, q.vel.z) - q.yaw) : 0
     // How fast his feet go round is told by the rules. Where they set the round anew it is worked out.
     const own = stepsAt(v, c.height), d = b.going && n.going ? (n.phase - b.phase + 1) % 1 * 120 : 0; this.pace = d > own * 0.5 && d < own * 2 ? d : own; q.phase = this.phase = (n.phase - late * this.pace / 2 + 1) % 1; return q
