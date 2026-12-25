@@ -67,7 +67,7 @@ export class Mover {
 
   /** Moves by e.vel for one step and corrects e.pos and e.vel for what was in the way. */
   move(dt: number) {
-    const { e, s, g } = this, P = g.physics, R = P.R, w = P.world, r = s.radius, was = this.grounded, y0 = e.pos.y
+    const { e, s, g } = this, P = g.physics, R = P.R, w = P.world, r = s.radius, was = this.grounded, fresh = !was && !this.air, y0 = e.pos.y
     P.flush(); this.wall = false; if (this.free > 0) this.free -= dt; if (this.drop > 0) this.drop -= dt; if (was && this.grip !== 1) this.grasp(dt)
     const flat = this.plane, px = e.pos.x, pz = e.pos.z; if (flat) e.vel[flat === 'x' ? 'z' : 'x'] = 0
     _d.copy(e.vel).multiplyScalar(dt)
@@ -111,13 +111,20 @@ export class Mover {
         if (!hit) break
       }
     }
-    if (flat) { if (flat === 'x') e.pos.z = pz; else e.pos.x = px }
+    if (flat) { if (flat === 'x') e.pos.z = pz; else e.pos.x = px } else if (fresh && e.pos.y < y0 - 0.3 && e.vel.y > -9) this.beside(px, y0, pz, own, skip)
     this.stand(was, own, dt, skip); if (this.wall && this.grounded && !flat) this.round(dt, own, skip); else if (this.aside > 0) this.aside -= dt; this.note()
     this.air = this.grounded ? 0 : this.air + dt
     // A step up or down moves the body at once and the picture smoothly.
     if (this.grounded && was && !(plat && (plat.body?.kind ?? 'static') !== 'static')) { const dy = e.pos.y - y0 - e.vel.y * dt; if (Math.abs(dy) > 0.06) this.lift = clamp(this.lift - dy, -s.step * 1.2, s.step * 1.2) }
     this.lift *= Math.exp(-14 * dt); if (Math.abs(this.lift) < 0.002) this.lift = 0
   }
+  /** Whoever was put into a thing, a table say, is not pushed out of it through the floor: the nearest place beside it that has room and a floor as high as here, or on top of it. */
+  private beside(x: number, y: number, z: number, own: any, skip: (c: any) => boolean) {
+    const { e, s } = this, k = s.radius; for (let d = 1; d <= 12; d++) for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6, X = x + Math.sin(a) * k * d, Z = z + Math.cos(a) * k * d, floor = this.g.physics.ground(X, Z, y + s.step, e)?.y; if (floor !== undefined && Math.abs(floor - y) < s.step - 1e-3 /* there the ray began in the thing itself */ && this.fits(X, floor, Z, own, skip)) { e.pos.set(X, floor, Z); return } }
+    e.pos.set(x, this.g.physics.ground(x, z, y + s.height * 2, e)?.y ?? y, z)
+  }
+  /** Is there room for it to stand here? */
+  private fits(x: number, y: number, z: number, own: any, skip: (c: any) => boolean) { const { s, g } = this, P = g.physics, r = s.radius; for (const h of [Math.min(s.height - r, s.step + r), s.height / 2, s.height - r]) { const p = P.world.projectPoint(_c.set(x, y + h, z), false, P.R.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.walkQuery, undefined, own, skip); if (p && (p.isInside || _c.distanceToSquared(p.point as Vector3) < r * r * 0.96)) return false } return true }
   private aside = 0; private way = 0
   /** Somebody who walks straight against a post or a corner that nearly lets them by is led round it, instead of running on the spot. Never over an edge. */
   private round(dt: number, own: any, skip: (c: any) => boolean) {

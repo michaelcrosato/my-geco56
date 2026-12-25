@@ -137,11 +137,11 @@ export class Poser implements Look {
     if (q.on === 'ground') for (const [i, f] of TOES) flatten(G, i, nx, ny, nz, this.limbs.all[f].held ? 0 : (P[i * 3 + 1] - toe) / (0.1 * h))
     const floor = q.on === 'air' ? q.landing ? q.landing.y - q.pos.y : -9 : lies ? 0 : -9, sx = nx / ny, sz = nz / ny; if (floor < -h || Math.min(P[10], P[16] - 0.1 * h) > floor + 0.5 * h) return
     let up = 0; for (const [i, r] of BALLS) up = Math.max(up, below(floor, sx, sz, P, i * 3) + r * h); up = Math.max(up, below(floor, sx, sz, P, 15) + 0.1 * h - 0.09 * h * (1 - 2 * (G[20] * G[20] + G[22] * G[22]))); if (up > 0) for (let i = 1; i < P.length; i += 3) P[i] += up
-    for (const [a, r, aside] of LIMBS) {
-      const j = (a + 1) * 3, e = (a + 2) * 3, arm = a < B.thighL, short = Math.max(below(floor, sx, sz, P, e) + r * h, arm ? 0 : below(floor, sx, sz, P, e + 3) + toe /* heel up, the ball is the lowest */), sag = below(floor, sx, sz, P, j) + 0.05 * h
+    let deep = 0; for (const [a, r, aside] of LIMBS) {
+      const j = (a + 1) * 3, e = (a + 2) * 3, arm = a < B.thighL, ball = arm ? -h : below(floor, sx, sz, P, e + 3) + toe /* heel up, that is the lowest */, short = Math.max(below(floor, sx, sz, P, e) + r * h, (ball + Math.sqrt(ball * ball + 2.5e-3 * h * h)) / 2 - 0.01 * h), sag = below(floor, sx, sz, P, j) + 0.05 * h
       if (short > 0 || sag > 0) { const hx = P[a * 3], hy = P[a * 3 + 1], hz = P[a * 3 + 2]; reach(p, a, P[e], P[e + 1] + Math.max(0, short), P[e + 2], P[j] - hx + aside * Math.max(0, sag), P[j + 1] - hy + 4 * Math.max(0, sag), P[j + 2] - hz, true); if (!arm) p.hang(a + 3) }
-      flatten(G, arm ? a + 2 : a + 3, nx, ny, nz, -below(floor, sx, sz, P, arm ? e : e + 3) / ((arm ? 0.2 : 0.1) * h), arm ? Math.sign(aside) : 0)
-    }
+      flatten(G, arm ? a + 2 : a + 3, nx, ny, nz, -below(floor, sx, sz, P, arm ? e : e + 3) / ((arm ? 0.2 : 0.1) * h), arm ? Math.sign(aside) : 0); if (!arm) deep = Math.max(deep, below(floor, sx, sz, P, e + 3) + toe)
+    } if (lies) this.limbs.seen.under = deep * this.c.scale.y
   }
 
   // ---- the moment that is drawn ----
