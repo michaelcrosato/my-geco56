@@ -5312,6 +5312,12 @@
      "file": "engine/game.ts"
     },
     {
+     "name": "settings",
+     "sig": "settings: PlayerSettings",
+     "doc": "What players set for themselves on the settings page: g.settings.volume, .quality, .shake … Read it, or write it from a menu of your own: it takes effect at once and is kept. g.on('setting', (name, value) => …) hears of every change.",
+     "file": "engine/ui/ui.ts"
+    },
+    {
      "name": "sfx",
      "sig": "sfx(name: string | RecipeOptions | false, o?: SfxOptions): Sound",
      "doc": "Plays a sound: g.sfx('explosion', { at: enemy }). Names come from the library or the built-in synthesiser; a recipe object makes a new one, false plays nothing. Returns { stop(fade?), set({ volume, pitch }) }.",
@@ -9043,6 +9049,58 @@
      "doc": "Runs at the start of every step for a computer player: look around, then call player.input.set({ … })."
     }
    ]
+  },
+  "PlayerSettings": {
+   "file": "engine/ui/settings.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "brightness",
+     "sig": "brightness: number",
+     "doc": "The whole picture, -1 darker to 1 brighter."
+    },
+    {
+     "name": "captions",
+     "sig": "captions: boolean",
+     "doc": "Sounds are written on the screen as well."
+    },
+    {
+     "name": "effects",
+     "sig": "effects: number",
+     "doc": "Effects, 0 to 1."
+    },
+    {
+     "name": "music",
+     "sig": "music: number",
+     "doc": "Music, 0 to 1."
+    },
+    {
+     "name": "quality",
+     "sig": "quality: 'auto' | 'low' | 'medium' | 'high' | 'ultra'",
+     "doc": "How much the graphics card has to do. 'auto' suits the device."
+    },
+    {
+     "name": "shake",
+     "sig": "shake: number",
+     "doc": "How much the camera shakes, 0 to 1."
+    },
+    {
+     "name": "textSize",
+     "sig": "textSize: number",
+     "doc": "Size of all texts: 1 is normal, 1.4 huge."
+    },
+    {
+     "name": "voices",
+     "sig": "voices: number",
+     "doc": "Voices, 0 to 1. Follows the effects until it is set."
+    },
+    {
+     "name": "volume",
+     "sig": "volume: number",
+     "doc": "How loud everything is, 0 to 1."
+    }
+   ],
+   "up": "ControlSettings"
   },
   "Plugin": {
    "file": "engine/game.ts",
