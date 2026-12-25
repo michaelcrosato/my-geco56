@@ -1,5 +1,6 @@
 // From the scene to the picture, in one recording: shadows → everything solid → contact darkening → water, glass and effects → glow, light shafts, focus → grade.
 import { Color, DataTexture, Matrix4, RedFormat, RepeatWrapping, Scene, UnsignedByteType, Vector2, Vector3, type BufferGeometry, type Camera, type Light, type Mesh, type Object3D, type OrthographicCamera, type PerspectiveCamera, type RenderTarget, type Texture } from 'three'
+import { glowing } from '../gpu/card'
 import { Drawer, Sight } from '../gpu/draw'
 import { eyeValues, GLOBALS, type EyeValues } from '../gpu/globals'
 import type { Canvas, Gpu } from '../gpu/gpu'
@@ -25,6 +26,7 @@ export interface PostSettings {
   /** Colour pushed into shadows and highlights, and how much. */ shadows: [number, number, number]; highlights: [number, number, number]; split: number
   /** Lifts black, as faded film does, towards the colour of the shadows. */ fade: number
   bloom: number; bloomFrom: number
+  /** How many times brighter than white the sun, fire and lamps get on displays that can show it (HDR). 1 not at all. */ peak: number
   /** Contact darkening. */ ao: number; aoRadius: number
   /** Light shafts from the sun. */ rays: number
   vignette: number; grain: number; fringe: number; sharpen: number
@@ -39,7 +41,7 @@ export interface PostSettings {
 const _tint = new Vector3()
 export const POST_DEFAULTS: PostSettings = {
   exposure: 1, eyes: 1, auto: 0.4, local: 0.4, tone: 'film', contrast: 1.05, saturation: 1.06, gloom: 0, warmth: 0, tintShift: 0, shadows: [0.45, 0.5, 0.62], highlights: [0.56, 0.51, 0.44], split: 0.12, fade: 0,
-  bloom: 0.35, bloomFrom: 0.9, ao: 1, aoRadius: 0.9, rays: 0.5, vignette: 0.2, grain: 0.016, fringe: 0, sharpen: 0.25, ink: 0, inkColor: [0.05, 0.04, 0.08], dof: 0, focus: 10, focusRange: 6, backdrop: -1, rush: 0, pixel: 0, palette: 0, flash: [0, 0, 0, 0],
+  bloom: 0.35, bloomFrom: 0.9, peak: 2.2, ao: 1, aoRadius: 0.9, rays: 0.5, vignette: 0.2, grain: 0.016, fringe: 0, sharpen: 0.25, ink: 0, inkColor: [0.05, 0.04, 0.08], dof: 0, focus: 10, focusRange: 6, backdrop: -1, rush: 0, pixel: 0, palette: 0, flash: [0, 0, 0, 0],
 }
 /** What a device can afford. */
 export interface Quality { name: string; scale: number; maxPixels: number; /** Samples per pixel: 0 or 4. */ msaa: number; /** Smooths edges in the finished picture as well. */ smooth: boolean; ao: boolean; rays: boolean; bloom: boolean; dof: boolean; shadow: number; shadowFar: number; /** How many maps the sun's shadow has. */ parts: number; /** Samples for the edge of a sun shadow; above 6 it softens with the distance from what casts it, else four looks at it are enough. */ taps: number; /** Lamps in sight at once. */ lights: number; grass: number; view: number; anisotropy: number }
@@ -70,7 +72,7 @@ export class Pipeline {
   /** @internal How far the game has turned the place down, 0 to 1: the eye must not make up for that. */ dim = 1
   /** What a look grades differently by lamplight, and what it has instead under the sky; a setting that the game changed is left alone. */ lamplight?: { to: Partial<PostSettings>; from: PostSettings }
   /** 1 in a room, 0 under the sky. */ room = 0
-  /** What the player has set the brightness to, -1 to 1: lifts or lowers what is dark, white stays white. */ bright = 0
+  /** What the player has set the brightness to, -1 to 1: lifts or lowers what is dark, white stays white. */ bright = 0; /** Brighter than white (HDR), if they want it and the display can. */ glow = true
   quality: Quality = QUALITIES.high
   /** Things drawn after everything solid, in a tree of their own. Their shaders may read the solid picture: behindColor(), behindDepth(). See-through materials are drawn then wherever they are. */
   readonly late = new Scene()
@@ -209,12 +211,13 @@ export class Pipeline {
     const L = this.room > 0 ? this.lamplight : undefined, k = this.room, num = (n: 'saturation' | 'warmth' | 'split') => L?.to[n] !== undefined && P[n] === L.from[n] ? P[n] + (L.to[n]! - P[n]) * k : P[n], col = (n: 'shadows' | 'highlights', v: Vector3) => { v.fromArray(P[n]); if (L?.to[n] && P[n].every((x, i) => x === L.from[n][i])) v.lerp(_tint.fromArray(L.to[n]!), k) }
     F.uA.value.set(P.exposure * (this.dim < 1 && F.tLum.value ? Math.max(0.12, this.dim) ** P.auto : 1), P.auto * (F.tLum.value ? 1 : 0), P.contrast, num('saturation')); F.uB.value.set(num('warmth'), P.tintShift, num('split'), P.fade); F.uC.value.set(Q.bloom ? P.bloom : 0, P.rays * rays, P.vignette, P.grain); F.uD.value.set(P.fringe, px > 1 ? 0 : P.sharpen, P.rush, P.palette)
     F.eyes.value.set(P.gloom, 2 ** (this.bright > 0 ? -0.62 * this.bright : -0.32 * this.bright)); F.back.value.set(persp ? this.backdrop : 0, P.focus, P.focusRange); col('shadows', F.shadows.value); col('highlights', F.highlights.value); F.ink.value.set(...P.inkColor, ink); F.flash.value.fromArray(P.flash); F.tone.value = { film: 0, agx: 1, neutral: 2, punch: 3, none: 4 }[P.tone]; F.on.value.set(dof ? 1 : 0, covered ? 1 : 0, px > 1 ? 1 : 0, Math.max(1.5, 3.3 + Math.log2(h / 1080)))
+    const peak = F.peak.value = this.glow && !out && glowing() && !(P.palette > 1) ? Math.max(1, P.peak) : 1
     // 9. smooth edges, unless the look wants pixels. Grain comes after that.
     const to: Canvas = out ?? { w: gpu.card.canvas.width, h: gpu.card.canvas.height, colors: [gpu.card.context.getCurrentTexture().createView()], fine: [], formats: [gpu.card.format], samples: 1 }, o = { clear: first, last: true, rect: out ? out.rect : [Math.round(view.x * pr), to.h - Math.round(view.y * pr) - H, Math.min(W, to.w), Math.min(H, to.h)] as [number, number, number, number] }; if (o.rect && !out) { o.rect[0] = Math.max(0, Math.min(o.rect[0], to.w - o.rect[2])); o.rect[1] = Math.max(0, Math.min(o.rect[1], to.h - o.rect[3])) }
     const own = out ? [] : this.after.filter((x) => x.visible && this.fits(x, face(T.needLast(0)))), soft = this.smooths; if (!soft && !own.length) this.run(final, to, o)
     else {
       let t = T.needLast(0); if (soft) F.uC.value.w = 0; this.run(final, face(t)); own.forEach((x, i) => { if (x.uniforms.tMap) x.uniforms.tMap.value = t; if (!soft && i === own.length - 1) return this.run(x, to, o); this.run(x, face(t = T.needLast((i + 1) % 2))) })
-      if (soft) { const x = this.fx('smooth'); x.uniforms.tMap.value = t; x.uniforms.step.value.set(1 / w, 1 / h); x.uniforms.time.value = F.time.value; x.uniforms.grainy.value = P.grain; this.run(x, to, o) }
+      if (soft) { const x = this.fx('smooth'); x.uniforms.tMap.value = t; x.uniforms.step.value.set(1 / w, 1 / h); x.uniforms.time.value = F.time.value; x.uniforms.grainy.value = P.grain; x.uniforms.peak.value = peak; this.run(x, to, o) }
     }
     gpu.submit(); if (night) gpu.turns.SUN = false
   }
@@ -303,7 +306,7 @@ class Targets {
   private sheet(name: string, w: number, h: number, f: GPUTextureFormat, o: { samples?: 1 | 4; mips?: number } = {}) { const s = this.gpu.pictures.sheet(name, w, h, f, o); this.all.push(s); return s }
   private ink?: Sheet; private lasts: Sheet[] = []; private dof?: Sheet; private nears: Sheet[] = []
   /** The finished picture, before its edges are smoothed. */
-  needLast(i: number) { return this.lasts[i] ??= this.sheet('last', this.w, this.h, 'rgba8unorm') }
+  needLast(i: number) { return this.lasts[i] ??= this.sheet('last', this.w, this.h, this.gpu.card.glow ? HDR : 'rgba8unorm') }
   needNear(i: number) { return this.nears[i] ??= this.sheet('near bodies', this.w, this.h, 'depth32float') }
   needDof() { return this.dof ??= this.sheet('focus', this.copy.w, this.copy.h, HDR) }
   needInk() { return this.ink ??= this.sheet('ink', this.copy.w, this.copy.h, 'r8unorm', { mips: Math.floor(Math.log2(Math.max(this.copy.w, this.copy.h))) + 1 }) }
