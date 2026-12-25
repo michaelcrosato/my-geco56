@@ -9,6 +9,6 @@ async function shove(t: Pilot, id: string, params?: object) {
   t.log(id, g.challenge!.score, 'of', g.challenge!.target, 'after', g.challenge!.time.toFixed(1), 's'); return g.challenge!.cleared
 }
 test('somebody is shoved off in time', async (t) => t.expect(await shove(t, 'one-off')))
-test('the last one on the cake', async (t) => t.expect(await shove(t, 'last-one')))
+test('a duel is won', async (t) => t.expect(await shove(t, 'duel')))
 test('two at one machine shove the others off together', async (t, g) => { const made = await shove(t, 'together', { players: 2 }); t.equal(g.players.map((p) => p.bot), [false, false, true, true]); t.expect(made) })
 test('whoever keeps moving stays on the cake', async (t, g) => { await t.start('challenge', 'stay-on'); for (let i = 0; !g.over; i++) { const me = t.hero; g.player.input.set({ dir: { x: -me.pos.z / 4 - me.pos.x * 0.12, z: me.pos.x / 4 - me.pos.z * 0.12 } }); await t.wait(0.05) } t.expect(g.challenge!.cleared, `${g.challenge!.score} seconds`) })
