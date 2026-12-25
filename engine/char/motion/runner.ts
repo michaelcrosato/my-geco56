@@ -124,7 +124,7 @@ export class Runner implements Rules, Maker {
   private open(l: Lane, who: Act | 'stick' | 'hit') { const m = l.x.m, from = m.cut?.[who]; return from !== undefined ? from !== false && l.past(from) : m.open !== undefined ? l.past(m.open) : RESTS.has(l.name) || stanceOf(m) === 'air' }
   /** What is against a move now; nothing: it may begin. */
   private against(x: Entry): string | undefined {
-    const { b } = this, m = x.m, need = handsOf(m); let no: string | void = need > ('legs' in m ? b.free : b.busy ? 2 - handsOf(b.job.x.m) : 2) ? 'his hands are full' : undefined
+    const { b } = this, m = x.m, need = handsOf(m); if (!this.c.alive) return 'he is dead'; let no: string | void = need > ('legs' in m ? b.free : b.busy ? 2 - handsOf(b.job.x.m) : 2) ? 'his hands are full' : undefined
     if (!no && m.after && !b.pad.willing) { no = AFTER; for (const k in m.after) if (b.body.name === k ? b.body.t <= m.after[k][0] : b.since(k) <= m.after[k][1]) no = undefined }
     if (!no) { b.asking = x; no = m.when?.(b); b.asking = undefined } return no || undefined
   }
@@ -136,7 +136,7 @@ export class Runner implements Rules, Maker {
     if (m.grounded) { b.dashes = S.dashes; b.sailed = 0; b.armed = false; b.same.set(0, 0, 0); b.touched = now }
     if (S.state && S.state !== 'dash' && S.state !== 'pull' && c.rooted > 0.3 && c.player) this.to(undefined, true)
     if (!S.state) {
-      const low = c.crouching; if (b.flows) this.bends(); else if (low) { if (!b.duck(0.52)) c.crouching = false } else if (b.small && b.duck(1)) c.crouching = true; if (c.crouching !== low) ask(b); if (b.body.name === (c.crouching ? 'go' : 'crouch')) this.to(undefined)
+      const low = c.crouching; if (b.flows) { if (b.body.x.m.tall === undefined) this.bends() } else if (low) { if (!b.duck(0.52)) c.crouching = false } else if (b.small && b.duck(1)) c.crouching = true; if (c.crouching !== low) ask(b); if (b.body.name === (c.crouching ? 'go' : 'crouch')) this.to(undefined)
       // Just after a leap the way he goes counts more than the stick.
       if (!m.grounded && b.lock > 0 && c.player) { const f = clamp(1 - b.lock / 0.27) ** 5, k = (1 - f) / Math.max(c.speed, 0.1), w = c.wish; w.multiplyScalar(f); w.x += c.vel.x * k; w.z += c.vel.z * k; if (b.flows) b.pad.aim() }
     }
@@ -269,7 +269,7 @@ export class Runner implements Rules, Maker {
     this.sort(); const { b } = this, x = this.find(move); if (!x) return this.unknown(move); const m = x.m, l = b.body; if (l.x === x || b.job.x === x) return 'he is doing it'
     if (!this.c.skills.tells(move, m.of)) return `it is switched off: skills: ['${m.of}'] brings it`
     const S = Object.entries(m.starts ?? {}).filter(([, on]) => [on].flat().includes(b.on as never)); if (!m.starts) return 'other moves lead to it'; if (!S.length) return `it begins ${[...new Set(Object.values(m.starts).flat())].map((s) => WHERE[s!]).join(' or ')}, and he is ${WHERE[b.on]}`
-    if (!S.some(([act]) => this.open(l, act as Act))) return `${l.name} is not over yet`; const no = this.against(x); return no === AFTER ? `only right after ${Object.keys(m.after!).join(' or ')}` : no ?? ''
+    if (b.locked && !this.c.skills.state) return l.name === 'roll' || l.name === 'dash' ? `${l.name} is not over yet` : 'something holds him'; if (!S.some(([act]) => this.open(l, act as Act))) return `${l.name} is not over yet`; const no = this.against(x); return no === AFTER ? `only right after ${Object.keys(m.after!).join(' or ')}` : no ?? ''
   }
 }
 /** What he held on to is no more. */ const gone = (b: Body) => { const h = b.grip?.host, e = h && 'matrix' in h ? h.e : h; return !!e && !e.alive }
