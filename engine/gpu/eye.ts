@@ -4,7 +4,7 @@
 /** What it is painted with: places, and if there are any the way each corner faces, its place in the picture, and its colour (c numbers each). per: metres to one unit of uv. */
 export interface Paints { P: Float32Array; N?: Float32Array; U?: Float32Array; C?: Float32Array; c: number; per: number }
 /** So large the small pictures are, in pixels from the middle of the shape to its edge. */
-const SIZES = [48, 24, 12, 6, 3], /** Two shapes look the same if a patch of 3 by 3 pixels is not farther apart than this on average, and hardly any than that; white is 255. */ SAME = 2.5, WORST = 16, /** What is behind it. */ BACK = 0.45
+const SIZES = [48, 24, 12, 6, 3], /** Two shapes look the same if a patch of 3 by 3 pixels is not farther apart than this on average, and hardly any than that; white is 255. */ SAME = 3.3, WORST = 20, /** What is behind it. */ BACK = 0.45
 const unit = (v: number[]) => { const l = Math.hypot(...v); return v.map((x) => x / l) }, cross = (a: number[], b: number[]) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 /** Three ways to look along, both from the front and from behind, never straight at the sides of a box; and where the light comes from for each. */
 const WAYS = [[0.8, 0.35, 0.49], [-0.55, 0.3, 0.78], [0.13, 0.95, 0.28]].map((w) => { const z = unit(w), x = unit(cross([0.05, 1, 0.1], z)), y = cross(z, x); return { x, y, z, light: [1, -1].map((s) => unit(z.map((v, k) => v * s * 0.6 + y[k] * 0.6 + x[k] * s * 0.35))) } })

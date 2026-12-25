@@ -8,7 +8,7 @@ import { partsOf, type Part } from '../render/batch'
 import { Prop } from './props'
 import { dropPictures, flatPicture } from './far'
 import { Crowd, type CrowdItem, type CrowdKind } from './crowd'
-import { crystalMaterial, floraMaterial, rockMaterial, Shape } from './flora'
+import { crystalMaterial, floraMaterial, leafPictures, rockMaterial, Shape } from './flora'
 import { looseStone, type Ground } from './ground'
 import type { Ember } from './glow'
 import type { Land } from './land'
@@ -49,7 +49,9 @@ export class Plants {
   private kind(sp: Species, variant: number, name = ''): CrowdKind {
     if (sp.model) { const k = this.model(name); return { ...k, shadow: sp.shadow, far: sp.far ?? k.far, detail: sp.detail ?? k.detail, tinted: true } }
     const material = sp.skin === 'stone' ? this.stone : sp.skin === 'crystal' ? this.crystal : this.flora
-    const lods = [0, 1, 2].map((l) => [{ geo: this.shape(sp, variant, l), material }]); return { lods, radius: lods[0][0].geo.boundingSphere!.radius, shadow: sp.shadow, far: sp.far, detail: sp.detail, tinted: !!sp.vary, yields: !sp.skin }
+    const lods: CrowdKind['lods'] = [0, 1, 2].map((l) => [{ geo: this.shape(sp, variant, l), material }]), radius = lods[0][0].geo.boundingSphere!.radius, k: CrowdKind = { lods, radius, shadow: sp.shadow, far: sp.far, detail: sp.detail, tinted: !!sp.vary, yields: !sp.skin }
+    // From where on a tree is no higher than its photo a photo does as well: the simplest shape is only left for shadows.
+    if (name && !sp.skin && radius > 2.2) { k.mid = k.flat = radius * 16 * (sp.detail ?? 1); lods.push([flatPicture(this.g, `${name}/${variant}/${this.toy}`, lods[0], leafPictures(this.g))]) } return k
   }
   /** A library model as a crowd: its nodes flattened, its simpler versions as levels of detail. */
   model(name: string): CrowdKind {

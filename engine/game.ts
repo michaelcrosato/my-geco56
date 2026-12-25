@@ -365,7 +365,7 @@ export class Game {
     if (e.parent) { const k = e.parent.children.indexOf(e); if (k >= 0) e.parent.children.splice(k, 1) }
     e.body?.remove(); this.physics?._forget(e)
     for (const s of this.byTag.values()) s.delete(e)
-    e._ob.parent?.remove(e._ob); (e as any)._dispose?.()
+    e._ob.parent?.remove(e._ob); e._ob.parent = null; (e as any)._dispose?.()
   }
   /** @internal replaced by the materials plugin, as are the next two */ _tint(_e: Entity, _c: Tint | null, _amount: number) {}
   /** @internal */ _flash(_e: Entity, _c: Tint | null, _amount: number, _seconds: number) {}

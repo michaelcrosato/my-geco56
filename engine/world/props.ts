@@ -72,13 +72,14 @@ export class Prop extends Entity {
   /** Keeps the blades of a windmill, a fan or a saw turning, in radians per second. 0 stops them. */
   spin(speed = 1) { const s = this.how?.spin; if (!s) fail(`${this.label} has nothing that spins.`, "Turn a part yourself: g.frame((dt) => { e.part('wheel').rotation.x += dt })."); const ob = this.part(s!.part) as any, was = this._ob.userData.spin; this._ob.userData.spin = speed; if (was === undefined) this.g.frame((dt) => { ob.rotation[s!.axis] += (this._ob.userData.spin ?? 0) * dt }) ; return this }
   constructor(g: Game, o: EntityOptions, private key: string, private parts: () => Part[], private real: () => Object3D, readonly far = 400) { super(g, o, new Object3D()); this.dropShadow = (o as PropOptions).shadow === 'drop' }
-  /** @internal */ _batch() { this._place(1); this._ob.updateMatrix(); this.slot = this.g.batches.add(this.key, this.parts, this._ob.matrix, this.far, this.tree) }
+  private shown = true
+  /** @internal */ _batch() { this._place(1); this._ob.updateMatrix(); this._ob.matrixWorld.copy(this._ob.matrix); this.slot = this.g.batches.add(this.key, this.parts, this._ob.matrix, this.far, this.tree); this._aside() }
   /** Its own three.js object. Reading this takes it out of the batch, so change it freely. */
   get object(): Object3D {
-    if (this.slot) { this.g.batches.remove(this.slot); this.slot = null; for (const c of this.real().children.slice()) this._ob.add(c) }
+    if (this.slot) { this.g.batches.remove(this.slot); this.slot = null; this._back(); for (const c of this.real().children.slice()) this._ob.add(c) }
     return this._ob
   }
-  _place(alpha: number) { super._place(alpha); if (this.slot) { this._ob.updateMatrix(); if (!this._ob.visible) _m.makeScale(0, 0, 0); this.g.batches.move(this.slot, this._ob.visible ? this._ob.matrix : _m) } }
+  _place(alpha: number) { super._place(alpha); if (!this.slot || !this._moved && this.shown === this._ob.visible) return; this._ob.updateMatrix(); this._ob.matrixWorld.copy(this._ob.matrix); if (!(this.shown = this._ob.visible)) _m.makeScale(0, 0, 0); this.g.batches.move(this.slot, this.shown ? this._ob.matrix : _m) }
   /** @internal */ _dispose() { if (this.slot) { this.g.batches.remove(this.slot); this.slot = null } }
 }
 

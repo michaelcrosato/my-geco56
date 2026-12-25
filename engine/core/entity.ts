@@ -240,9 +240,13 @@ export class Entity {
   /** @internal jump to the current place without smoothing */
   _snap() { this._p0.copy(this.pos); this._q0.copy(this.quat); this._jump = true }
   /** @internal */ _keep() { this._p0.copy(this.pos); this._q0.copy(this.quat); this._v0.copy(this.vel); this._jump = false }
+  /** @internal Was it put somewhere else for this picture than for the last one? What rests costs nothing. */ _moved = true
+  /** @internal A batch draws it, so its own object is empty: nobody walks past that in the scene until something hangs on it, or until it has its shape back. */
+  _aside() { const ob = this._ob, all = this.g.scene.children; ob.matrixAutoUpdate = false; if (all[all.length - 1] !== ob) return; all.pop(); ob.addEventListener('childadded', this._back) }
+  /** @internal */ readonly _back = () => { const ob = this._ob, { scene } = this.g; ob.removeEventListener('childadded', this._back); ob.matrixAutoUpdate = true; if (ob.parent === scene && !scene.children.includes(ob)) scene.children.push(ob) }
   /** @internal draws between the last two steps */
   _place(alpha: number) {
-    const ob = this._ob
+    const ob = this._ob; this._moved = !(ob.position.equals(this.pos) && ob.quaternion.equals(this.quat) && ob.scale.equals(this.scale) && (this._jump || this._p0.equals(this.pos) && this._q0.equals(this.quat))); if (!this._moved) return
     if (this._jump || this._p0.distanceToSquared(this.pos) > 25) ob.position.copy(this.pos), ob.quaternion.copy(this.quat)
     else ob.position.lerpVectors(this._p0, this.pos, alpha), ob.quaternion.slerpQuaternions(this._q0, this.quat, alpha)
     ob.scale.copy(this.scale)

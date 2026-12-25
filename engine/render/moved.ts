@@ -13,7 +13,7 @@ export class Moved {
   /** Before the views are drawn: who has moved since this was last asked. What jumps is not followed. */
   look(entities: readonly Entity[]) {
     this.list.length = 0; for (const e of entities) {
-      if (e.parent) continue; const at = e._ob.position, w = this.was.get(e); if (!w) { this.was.set(e, at.clone()); continue }
+      if (!e._moved || e.parent) continue; const at = e._ob.position, w = this.was.get(e); if (!w) { this.was.set(e, at.clone()); continue }
       const d = w.distanceToSquared(at); if (d > 1e-5 && d < 9 && e._ob.visible) this.list.push({ e, by: at.clone().sub(w), far: 0 }); w.copy(at)
     }
   }

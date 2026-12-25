@@ -3,14 +3,15 @@ import { Matrix4, Object3D, Vector3, type BufferGeometry, type Material, type Pe
 import type { Game } from '../game'
 import { offAt, Stand } from '../render/stand'
 import { Veil } from '../render/veil'
+import { develop } from './far'
 
-export interface CrowdPart { geo: BufferGeometry; material: Material; local?: Matrix4 }
+export interface CrowdPart { geo: BufferGeometry; material: Material; local?: Matrix4; /** Can it be drawn yet? */ ready?: () => boolean }
 export interface CrowdKind {
   /** Parts for each level of detail, nearest first. */ lods: CrowdPart[][]
   /** Radius of a ball around one copy at scale 1. */ radius: number
   shadow?: boolean; /** Metres at which it disappears. */ far?: number; /** Moves the switch between levels: 2 keeps detail twice as far. */ detail?: number
   /** Each copy has its own tint. */ tinted?: boolean; /** false: never makes way for the camera, as rocks do not. */ yields?: boolean
-  /** The last level is a flat picture, seen from this many metres (at scale 1) on. */ flat?: number
+  /** The last level is a flat picture, seen from this many metres (at scale 1) on; and the one before it from so many, if not about half as many. */ flat?: number; mid?: number
 }
 /** One copy. */
 export interface CrowdItem { group: Group; index: number; alive: boolean }
@@ -19,7 +20,7 @@ class Group {
   readonly stand: Stand
   constructor(readonly crowd: Crowd, readonly name: string, readonly kind: CrowdKind) {
     // From where on a level will do: so far away its mistakes are smaller than a pixel. A smaller picture needs less, a long lens more, and weak devices are content with two pixels: Sight.loose says so.
-    const K = kind, r = K.radius, k = K.detail ?? 1, near = Math.max(9, r * 8.5) * k, mid = K.flat ? K.flat * 0.52 : Math.max(24, r * 25) * k, at = [0, near, mid, K.flat ?? 0], last = K.lods.length - 1, small = r < 1.7 && crowd.g.render.quality.view < 1 // on phones only trees and the like cast shadows
+    const K = kind, r = K.radius, k = K.detail ?? 1, near = Math.max(9, r * 8.5) * k, mid = K.mid ?? K.flat ? K.mid ?? K.flat! * 0.52 : Math.max(24, r * 25) * k, at = [0, near, mid, K.flat ?? 0], last = K.lods.length - 1, small = r < 1.7 && crowd.g.render.quality.view < 1 // on phones only trees and the like cast shadows
     this.stand = new Stand(crowd.g, crowd.root, 'crowd:' + name, [...K.lods.map((pieces, l) => ({ off: offAt(K.flat && l === last ? K.flat : at[l]), pieces, flat: !!K.flat && l === last })), { off: offAt(K.far ?? Math.max(70, r * 130)), pieces: [] }], { yields: K.yields !== false, shadow: K.shadow !== false && !small }); Object.assign(this.stand.copies, { below: 12, dim: crowd.g.render.quality.name === 'low' ? 2 : 1 })
   }
   get n() { return this.stand.count } /** Matrices of all copies. */ get mat() { return this.stand.mat } get crown() { return this.stand.crown }
@@ -40,7 +41,7 @@ export class Crowd {
   lift(it: CrowdItem, y: number) { const { stand: s } = it.group; _m.fromArray(s.mat, it.index * 16); _m.elements[13] = y; s.set(it.index, _m) }
   get count() { let n = 0; for (const g of this.groups.values()) n += g.n; return n }
   /** @internal crowns that hide the player go, others come back */
-  frame(cams: PerspectiveCamera[], dt = 0) { this.veil.look(cams); for (const g of this.groups.values()) g.stand.yield(this.veil, dt) }
+  frame(cams: PerspectiveCamera[], dt = 0) { develop(); this.veil.look(cams); for (const g of this.groups.values()) g.stand.yield(this.veil, dt) }
   clear() { for (const g of this.groups.values()) { g.stand.end(); for (const p of g.kind.lods.flat()) p.geo.dispose() } this.groups.clear() }
 }
 const _m = new Matrix4()
