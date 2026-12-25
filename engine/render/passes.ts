@@ -163,7 +163,9 @@ fn paint(uv: vec2f, px: vec2f) -> vec4f {
   if (m.uA.y > 0.0) { ex *= mix(1.0, pow(min(1.0, 0.3 / max(light.g * ex, 1e-4)), 1.0 - 0.75 * min(1.0, part * 1.6)), smoothstep(0.2, 0.05, mean)); } // in the dark the eye follows what is lit: a face in a beam is no white patch
   if (part > 0.0) { // every part of the picture is exposed a little for itself; what is as bright as this point counts most, so that no edge gets a halo
     let own = log(max(bright(col), 0.0) + 0.002); var s = 0.0; var w = 0.0; for (var x = -1; x <= 1; x++) { for (var y = -1; y <= 1; y++) { let t = textureSampleLevel(tPart, tPartS, q + vec2f(f32(x), f32(y)) * m.part0.zw * 1.6, 0).a; let k = exp(-abs(t - own) * 0.7) * f32((2 - abs(x)) * (2 - abs(y))); s += t * k; w += k; } }
-    let d = s / w + log(ex) + 2.35; ex *= exp(part * select(mix(-0.7, -2.3, smoothstep(0.3, 0.06, mean)) * (1.0 - exp(-d * 0.5)), 2.1 * (1.0 - exp(d * 0.42)), d < 0.0));
+    let d = s / w + log(ex) + 2.35;
+    let hot = max(0.0, d - 2.55) * smoothstep(0.24, 0.08, mean); // in the dark a whole wall that would burn white is held back: a torch on tiles shows tiles. A lamp is too small for that, and stone too dark
+    ex *= exp(part * select(mix(-0.7, -2.3, smoothstep(0.3, 0.06, mean)) * (1.0 - exp(-d * 0.5)), 2.1 * (1.0 - exp(d * 0.42)), d < 0.0) - 0.92 * hot);
   }
   if (back > 0.0) { var haze = g.fogColor + 1e-4; haze = mix(vec3f(1), haze / bright(haze), 0.55) * mean * 1.15; let l = bright(col); back *= 1.0 - 0.72 * smoothstep(1.6, 6.0, l / mean); col = mix(mix(col, vec3f(l), back * 0.6), haze * (0.75 + 0.25 * l / (l + mean)), back * 0.62); } // the backdrop: less colour, less contrast, towards the haze; fire and lamps keep theirs
   let vg = smoothstep(1.02, 0.2, length(c * vec2f(mix(1.0, asp, 0.35), 1)) * 1.15); col *= ex; col *= 1.0 - min(m.uC.z * 1.3, 0.96) * (1.0 - vg * vg) * mix(0.35, 1.0, smoothstep(0.0, 0.3, bright(col))); // the edges of the picture dim what is lit there more than what is dark anyway

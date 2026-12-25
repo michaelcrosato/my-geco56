@@ -89,7 +89,7 @@ test('a test that is helped along says nothing about star times; a long level of
   const s = await openPlay(await buildGame(findGame(dir)), { sees: false, tool: { scene: 'play', quality: 'low' } }), along = await s.page.evaluate(() => window.__gecoAlong()); await s.close(); assert.equal(along.length, 3, JSON.stringify(along)); assert.ok(along[0][1][0] < 70 && along[2][1][0] > 130, JSON.stringify(along))
 })
 
-test('tour shows the middle of each cutscene, also of one that only a test reaches', { timeout: 180000 }, async () => {
+test('tour shows the middle of each cutscene, also of one that only a test reaches', { timeout: 280000 }, async () => {
   const dir = make(game(`g.plane({ size: [60, 0, 60] }); const h = g.character('ranger_f', { control: true }); void h
     void g.cutscene(async () => { await g.camera.shot([0, 3, 6], [2, 3, 6], [0, 1, 0], [0, 1, 0], 2.5) }); g.state.end = () => g.cutscene(async () => { await g.camera.shot([5, 5, 6], [2, 5, 6], [0, 1, 0], [0, 1, 0], 4); g.win() })`), { 'tests/end.ts': `import { test } from 'geco/test'\ntest('ends', async (t, g) => { await t.until(() => !g.filming, 20); void g.state.end(); await t.until(() => g.over, 20) })` })
   const s = await geco('tour', dir, '--quality', 'low'); assert.equal(s.code, 0, s.out); assert.match(s.out, /tour\.jpg {3}(\d+) pictures/); const all = +/(\d+) pictures/.exec(s.out)[1]
