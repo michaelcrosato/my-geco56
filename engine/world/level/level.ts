@@ -420,7 +420,7 @@ export class Level {
       if (this.gone) return; const cut = LV.cut.value.x, away = (g.entities as any[]).filter((e) => e.mover && e._ob.visible).map((e) => e._ob); LV.cut.value.x = 0; for (const o of away) o.visible = false; if (!this.outdoors) GLOBALS.gSunColor.value.set(0, 0, 0); const back = this.stills.all()
       this.env?.dispose(); this.env = r.mirrorFrom(at); this.env.again = photo /* on another graphics card */; r.ambient = 1; this.steps = GLOBALS.gEnv.value.y; LV.cut.value.x = cut; for (const o of away) o.visible = true; back()
     }
-    r.due.push(photo)
+    r.soon(null, photo)
   }
   private breath = { color: new Color(), haze: -1 }
   /** The air of the room the eyes are in; from room to room it changes within a second. */

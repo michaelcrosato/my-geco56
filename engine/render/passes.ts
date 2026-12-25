@@ -32,10 +32,16 @@ fn grain(at: vec2f, high: f32, time: f32) -> f32 { let p = vec2u(at / max(1.0, f
 `)
 
 export const PASSES = {
-  /** The depth of one sample of every pixel, for everything that comes after the solid scene. */
+  /** The depth of one sample of every pixel, for everything that comes after the solid scene; and a second one, for what is seen through. */
   depth: () => new Shader({ name: 'depth', blending: 0, depthFunc: 1, uniforms: { fine: pic() }, code: /* wgsl */`#include screen
 //!material
-@fragment fn pixel(v: Vary) -> @builtin(frag_depth) f32 { return textureLoad(fine, vec2i(v.clip.xy), 0); }` }),
+@fragment fn pixel(v: Vary) -> @builtin(frag_depth) f32 {
+#if GL
+  return textureLoad(fine, vec2i(v.clip.xy), 0).r;
+#else
+  return textureLoad(fine, vec2i(v.clip.xy), 0);
+#endif
+}` }),
   /** Blurs along one direction without crossing the rim of things. */
   soften: () => effect('soften', /* wgsl */`
 fn paint(uv: vec2f, px: vec2f) -> vec4f {
@@ -50,14 +56,11 @@ fn s(uv: vec2f, x: f32, y: f32) -> vec3f { return min(sound(textureSampleLevel(t
 fn k(c: vec3f) -> f32 { return 1.0 / (1.0 + max3(c)); }
 fn paint(uv: vec2f, px: vec2f) -> vec4f {
   let a = s(uv, -2, 2); let b = s(uv, 0, 2); let c = s(uv, 2, 2); let d = s(uv, -2, 0); let e = s(uv, 0, 0); let f = s(uv, 2, 0); let g1 = s(uv, -2, -2); let h = s(uv, 0, -2); let i = s(uv, 2, -2); let j = s(uv, -1, 1); let l = s(uv, 1, 1); let m1 = s(uv, -1, -1); let n = s(uv, 1, -1); var r: vec3f; var mean: f32; // alpha carries the logarithm of the brightness down to the light meter
-#if FIRST
-  let q0 = (j + l + m1 + n) * 0.25; let q1 = (a + b + d + e) * 0.25; let q2 = (b + c + e + f) * 0.25; let q3 = (d + e + g1 + h) * 0.25; let q4 = (e + f + h + i) * 0.25; let w = vec4f(k(q1), k(q2), k(q3), k(q4)) * 0.125; let w0 = k(q0) * 0.5; r = (q0 * w0 + q1 * w.x + q2 * w.y + q3 * w.z + q4 * w.w) / (w0 + dot(w, vec4f(1)));
+  if (m.first > 0.5) { let q0 = (j + l + m1 + n) * 0.25; let q1 = (a + b + d + e) * 0.25; let q2 = (b + c + e + f) * 0.25; let q3 = (d + e + g1 + h) * 0.25; let q4 = (e + f + h + i) * 0.25; let w = vec4f(k(q1), k(q2), k(q3), k(q4)) * 0.125; let w0 = k(q0) * 0.5; r = (q0 * w0 + q1 * w.x + q2 * w.y + q3 * w.z + q4 * w.w) / (w0 + dot(w, vec4f(1)));
   let y = lum(q0); mean = log(select(0.0, y, y > 0.0 && y < 1e4) + 0.002); r *= smoothstep(m.from0 * 0.6, m.from0 * 1.6, max3(r)) * 0.92 + 0.08; // one pixel that is no number must not spoil the measure
-#else
-  r = e * 0.125 + (a + c + g1 + i) * 0.03125 + (b + d + f + h) * 0.0625 + (j + l + m1 + n) * 0.125; let t = m.step; mean = 0.25 * (textureSampleLevel(tMap, tMapS, uv + t, 0).a + textureSampleLevel(tMap, tMapS, uv - t, 0).a + textureSampleLevel(tMap, tMapS, uv + vec2f(t.x, -t.y), 0).a + textureSampleLevel(tMap, tMapS, uv + vec2f(-t.x, t.y), 0).a);
-#endif
+  } else { r = e * 0.125 + (a + c + g1 + i) * 0.03125 + (b + d + f + h) * 0.0625 + (j + l + m1 + n) * 0.125; let t = m.step; mean = 0.25 * (textureSampleLevel(tMap, tMapS, uv + t, 0).a + textureSampleLevel(tMap, tMapS, uv - t, 0).a + textureSampleLevel(tMap, tMapS, uv + vec2f(t.x, -t.y), 0).a + textureSampleLevel(tMap, tMapS, uv + vec2f(-t.x, t.y), 0).a); }
   return vec4f(max(r, vec3f(0)), mean);
-}`, { tMap: pic(), step: v2(), from0: u(1) }),
+}`, { tMap: pic(), step: v2(), from0: u(1), first: u(0) }),
   up: () => effect('glow', /* wgsl */`
 fn paint(uv: vec2f, px: vec2f) -> vec4f { var r = vec3f(0); for (var x = -1; x <= 1; x++) { for (var y = -1; y <= 1; y++) { r += textureSampleLevel(tMap, tMapS, uv + vec2f(f32(x), f32(y)) * m.step, 0).rgb * f32((2 - abs(x)) * (2 - abs(y))) / 16.0; } } return vec4f(textureSampleLevel(tBase, tBaseS, uv, 0).rgb + r * m.share, 1); }`, { tMap: pic(), tBase: pic(), step: v2(), share: u(0.85) }),
   /** The light meter: how bright the picture is, and its bright parts. It follows as an eye does. */

@@ -6,6 +6,7 @@ import type { Sheet } from '../gpu/pictures'
 import { hook, type Shader } from '../gpu/shader'
 import { part } from '../gpu/wgsl'
 import { effect } from '../render/passes'
+import { face } from '../render/pipeline'
 import { bakeArray, worldNoise } from './bake'
 import type { Terrain } from './terrain'
 
@@ -133,9 +134,9 @@ fn paint(uv: vec2f, px: vec2f) -> vec4f {
 }`,
   })
   // Weak devices draw the ground without its relief, so there light and shade are painted into its colours.
-  const a = !low ? colours() : bakeArray(g, {
-    name: 'ground colours with relief', w: size, layers, repeat: true, mips: true, aniso: 2, uniforms: { tA: { value: null as Sheet | null, as: 'layers' }, uSize: u(size), uBump: u(1) },
-    each: (i, u) => { if (!i) u.tA.value = colours(); u.uBump.value = toy ? 0 : (L[i] ?? none).bump ?? 1 }, done: (u) => { u.tA.value.dispose(); u.tA.value = null },
+  const plain = colours(), a = !low ? plain : bakeArray(g, {
+    name: 'ground colours with relief', w: size, layers, repeat: true, mips: true, aniso: 2, uniforms: { tA: { value: plain as Sheet | null, as: 'layers' }, uSize: u(size), uBump: u(1) },
+    each: (i, u) => { if (!i) u.tA.value ??= colours() /* on another graphics card */; u.uBump.value = toy ? 0 : (L[i] ?? none).bump ?? 1 }, done: (u) => { u.tA.value.dispose(); u.tA.value = null },
     code: /* wgsl */`#include maths
 fn H(q: vec2f) -> f32 { return textureSampleLevel(tA, tAS, q, i32(m.uLayer), 0).a; }
 fn paint(uv: vec2f, px: vec2f) -> vec4f {
@@ -191,7 +192,7 @@ export class Ground {
     })
   }
   /** Paints the picture from above again, after paths or heights changed. */
-  paintMap() { const { pipeline, gpu } = this.g.render; pipeline.paint(this.fromAbove ??= effect('ground from above', FROM_ABOVE, this.uniforms), this.tColor); gpu.pictures.halve(this.tColor.tex) }
+  paintMap() { const r = this.g.render, x = this.fromAbove ??= effect('ground from above', FROM_ABOVE, this.uniforms); r.soon([[x, face(this.tColor)]], () => { if (!this.tColor.card) return; r.pipeline.paint(x, this.tColor); r.gpu.pictures.halve(this.tColor.tex) }) }
   /** Water lies on this ground: wet banks, and light that plays on the bed. waves is how high they run up the shore. */
   wet(waves = 0) { const c = this.uniforms.uCaustic.value; c.x = 1; c.y = Math.max(c.y, 0.1 + waves * 0.3) }
   dispose() { this.a.dispose(); this.b.dispose(); this.tColor.dispose(); this.fromAbove?.dispose(); this.material.dispose() }

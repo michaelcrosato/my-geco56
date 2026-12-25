@@ -33,9 +33,9 @@
   /** A goal that has stood for ten seconds and names something far away, while nothing on the screen points there. In a horror game that may be meant. */
   let goal = { text: '', t: 0 }; const quest = (g) => {
     const q = g.player?.hud?.quest ?? g.hud?.quest, h = g.player?.entity; if (!q?.text || q.of || !h || g.demo || g.over || /horror|noir/.test(g.config.look)) { goal = { text: '', t: 0 }; return } if (q.text !== goal.text) goal = { text: q.text, t: g.time }
-    if (g.time - goal.t < 10 || found.goals.has(q.text) || /\b(find|search|look for|explore|discover|where)\b/i.test(q.text) || g.root.querySelector('.ui-mark,.ui-map')) return
+    if (g.time - goal.t < 10 || found.goals.has(q.text) || /\b(find|search|look for|explore|discover|where)\b/i.test(q.text) || h.flies || g.root.querySelector('.ui-mark,.ui-map,canvas:not(.geco-canvas)') /* signs, a map, an instrument that a kit draws */) return
     const words = q.text.toLowerCase().replace(/[*_]/g, ''), it = g.entities.find((e) => e !== h && e.alive && [e.name, ...e.tags].some((n) => n && n.length > 3 && new RegExp(`\\b${n.toLowerCase().replace(/[^\p{L}\d]+/gu, '[ _-]')}\\b`, 'u').test(words)) && !g.render.toScreen(e.pos).inside && e.dist(h) > 15)
-    if (it) found.goals.set(q.text, { of: [...it.tags].find((t) => t.length > 3 && words.includes(t.toLowerCase())) ?? [...it.tags][0], who: called(it), far: Math.round(it.dist(h)) })
+    if (it) found.goals.set(q.text, { of: [...it.tags].find((t) => t.length > 3 && words.includes(t.toLowerCase())), who: called(it), far: Math.round(it.dist(h)) })
   }
 
   /** Events that somebody listens to on g or on a thing. An object of the game's own may have an on() as well: that is none of ours. */

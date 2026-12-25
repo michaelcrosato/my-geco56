@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 import { esbuild as build } from '../tools/bundle.mjs'
 import { play } from './harness.mjs'
+import { pilotCode } from '../tools/session.mjs'
 
 // The keeper itself knows nothing of a page.
 const code = (await build({ entryPoints: [path.join(import.meta.dirname, '../engine/ui/room.ts')], bundle: true, write: false, format: 'esm' })).outputFiles[0].text, { Room, RANK, meet } = await import(`data:text/javascript,${encodeURIComponent(code)}`)
@@ -32,7 +33,7 @@ const ONE = { width: 1280, height: 720 }, PHONE = { width: 844, height: 390 }, U
 const open = {}
 /** A round that has just begun, in one page for all tests with a mouse and one for all with a finger. The pilot is there too: it knows how to fill a display and what lies on what. */
 const on = async (size, { players = 1, touch = false, ...params } = {}) => {
-  let s = open[touch]; if (!s || s.page.isClosed()) { s = open[touch] = await play(GAME, { device: touch ? 'phone' : undefined, config: `controls: ['attack', 'block', 'roll', 'jump', 'interact'], players: { max: 4, split: true }, assets: ['font:*', 'sword', 'heart', 'coin', 'flag', 'star']` }); await s.page.addScriptTag({ path: path.join(import.meta.dirname, '../tools/pilot.js') }) }
+  let s = open[touch]; if (!s || s.page.isClosed()) { s = open[touch] = await play(GAME, { device: touch ? 'phone' : undefined, config: `controls: ['attack', 'block', 'roll', 'jump', 'interact'], players: { max: 4, split: true }, assets: ['font:*', 'sword', 'heart', 'coin', 'flag', 'star']` }); await s.page.addScriptTag({ content: await pilotCode() }) }
   await s.page.setViewportSize(size); await s.page.waitForFunction((o) => window.__geco.g.render.width === o.width && window.__geco.g.render.height === o.height, size)
   await s.eval((g, p) => { g.ui.theme('clean'); document.querySelectorAll('.own').forEach((e) => e.remove()); return g._enter('play', g.ui.shell.chosen('play', p)) }, { players, ...params }); await s.run(0.5); return s
 }
