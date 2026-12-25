@@ -26,9 +26,9 @@ export class Mirror {
   private works: Work[] = []; private found?: GPUBuffer; private device?: GPUDevice; private readonly mirror = { value: new Vector3() }
   /** It asks for the height of the water in every view's picture; undefined where the water is not in sight. */
   constructor(readonly pipeline: Pipeline, readonly level: (view: View) => number | undefined) { pipeline.stages.late.push(this.take) }
-  /** Has everything it needs to mirror a picture of so many pixels. */
+  /** Has everything it needs to mirror a picture of about so many pixels: half of them each way do. It stays as it is while the size changes a little, as it does when the device cannot keep up. */
   fit(w: number, h: number) {
-    const { gpu } = this.pipeline, k = Math.max(2, Math.ceil(w / 1024)), W = Math.ceil(w / k), H = Math.ceil(h / k), { map, mirror } = this; if (map.value?.w === W && map.value.h === H && this.device === gpu.device) return
+    const { gpu } = this.pipeline, k = Math.max(2, Math.ceil(w / 1024)), W = Math.ceil(w / k), H = Math.ceil(h / k), { map, mirror } = this, was = map.value, near = (a: number, b: number) => Math.abs(Math.log2(a / b)) < 0.35; if (was && near(was.w, W) && near(was.h, H) && this.device === gpu.device) return
     this.empty(); this.device = gpu.device; const sheet = map.value = gpu.pictures.sheet('mirror', W, H, 'rgba16float', { storage: true, mips: Math.min(6, 1 + Math.floor(Math.log2(Math.max(W, H)))) }), buffer = this.found = gpu.device.createBuffer({ label: 'mirror', size: W * H * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST })
     this.works = [new Work(gpu, { name: 'mirror', code: THROW, uniforms: { mirror }, lists: { found: { buffer, type: 'array<atomic<u32>>', write: true } } }), new Work(gpu, { name: 'mirror picture', code: GATHER, uniforms: { mirror }, lists: { found: { buffer, type: 'array<u32>' } }, onto: { to: { sheet } } })]
   }
