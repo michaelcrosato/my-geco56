@@ -43,6 +43,10 @@ struct Out { @location(0) color: vec4f, @location(1) slope: vec4f }
 #endif
   return Out(vec4f(sqrt(c), 1), vec4f(vec3f(dot(n, g.toWorld[0].xyz), dot(n, g.toWorld[1].xyz), -dot(n, g.look)) * 0.5 + 0.5, 1));
 }` })
+/** So many pixels high a photo is: that of a tree which came as a model, or one that grew in flora.ts. */
+const high = (quality: { name: string }, grown: boolean) => (quality.name === 'low' ? 128 : 256) / (grown ? 2 : 1)
+/** From so many metres on a tree of this radius that grew here is no higher in the picture than its photo. (Seen through a lens of 60 degrees in a picture 1080 pixels high: see offAt() in render/stand.ts.) */
+export const flatFrom = (quality: { name: string; rough: [number, number] }, radius: number) => radius * 2048 / high(quality, true) * quality.rough[0]
 interface Flat { sheets: Sheet[]; part: CrowdPart; /** Takes its photos; false if some shader was not there yet. */ take: (loose: boolean) => boolean; taken: boolean }
 const known = new Map<string, Flat>()
 
@@ -51,7 +55,7 @@ export function flatPicture(g: Game, name: string, parts: CrowdPart[], leaves?: 
   const had = known.get(name); if (had) return { ...had.part, geo: had.part.geo.clone() }
   let R = 0.5, hi = 1; for (const p of parts) { const a = p.geo.attributes.position; for (let i = 0; i < a.count; i++) { R = Math.max(R, Math.hypot(a.getX(i), a.getZ(i))); hi = Math.max(hi, a.getY(i)) } }
   // The same frame for all of them: as high as the tree looks from above, where its width counts as well.
-  const { pipeline, gpu, quality } = g.render, half = hi / 2, H = Math.max(half, half * Math.cos(LIFT) + R * Math.sin(LIFT)), h = (quality.name === 'low' ? 128 : 256) / (leaves ? 2 : 1), w = Math.max(16, Math.min(h * 1.5, Math.round(h * R / H / 16) * 16)), mips = Math.floor(Math.log2(Math.max(w, h))) + 1
+  const { pipeline, gpu, quality } = g.render, half = hi / 2, H = Math.max(half, half * Math.cos(LIFT) + R * Math.sin(LIFT)), h = high(quality, !!leaves), w = Math.max(16, Math.min(h * 1.5, Math.round(h * R / H / 16) * 16)), mips = Math.floor(Math.log2(Math.max(w, h))) + 1
   const sheets = ['far tree', 'slopes of a far tree'].map((label) => gpu.pictures.sheet(label, w, h, 'rgba8unorm', { mips, layers: SIDES * 2 }))
   const take = (loose: boolean) => {
     const scene = new Scene(), depth = gpu.pictures.sheet('depth of a far tree', w, h, 'depth32float'); let all = true; for (const p of parts) { const x = new Mesh(p.geo, shot(p.material, leaves, !!p.geo.attributes.color)); x.frustumCulled = false; scene.add(x) }
