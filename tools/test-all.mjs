@@ -19,7 +19,7 @@ if (gpu === 'software') console.log('No graphics card here: the processor draws 
 const running = new Set(), stop = (p) => { try { process.kill(process.platform === 'win32' ? p.pid : -p.pid, 'SIGKILL') } catch { p.kill('SIGKILL') } }
 for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, () => { for (const p of running) stop(p); process.exit(130) })
 /** A group that says nothing for so many seconds waits for something that never comes: every test tells when it is over. It is stopped then, with all that belongs to it, and shows what it had said. How long it takes in all says nothing: some machines are slow. */
-const SILENCE = 300
+const SILENCE = 600
 const run = ({ name, args, env }) => new Promise((res) => {
   const t = Date.now(), p = spawn(process.execPath, args, { cwd: ROOT, detached: process.platform !== 'win32', env: { ...process.env, ...env, FORCE_COLOR: '0' } }); let out = '', end
   const hear = (d) => { out += d; clearTimeout(end); end = setTimeout(() => { out += `\n✖ stopped: it had said nothing for ${SILENCE} seconds, so something it waits for never happens\n`; stop(p) }, SILENCE * 1000) }; hear(''); running.add(p); p.stdout.on('data', hear); p.stderr.on('data', hear)

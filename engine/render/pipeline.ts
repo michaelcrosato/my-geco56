@@ -228,6 +228,7 @@ export class Pipeline {
   }
   /** Width of the page's picture in page pixels. */ across = 1
   private get smooths() { const P = this.post; return this.quality.smooth && !(P.pixel > 1) && !(P.palette > 1) }
+  /** @internal A new scene begins. */ leave() { this.drawer.leave() }
   /** Forget brightness adaptation, for a hard cut. */
   cut() { this.fresh = true; this.cuts++ }
 
