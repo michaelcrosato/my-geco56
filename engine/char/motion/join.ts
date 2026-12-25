@@ -3,8 +3,8 @@
 // between two moves, a cut in the middle of a cut is as clean as the first, and a tenth of the answer to a press is on the next picture.
 import { PARTS, Pose, type Build, type Region } from './pose'
 
-/** How sharp a join is: seconds for each metre the furthest joint has to go, and the least and the most of them. */
-export const JOIN = { metre: 0.2, least: 0.08, most: 0.25 }
+/** How sharp a join is: seconds for each metre the furthest joint has to go, and the least and the most of them; and how many more for each metre that his hips have to be lifted, beyond a quarter: getting up is work. */
+export const JOIN = { metre: 0.2, least: 0.08, most: 0.25, rise: 0.4 }
 /** Faster than this nothing is carried on: radians and metres a second. */
 const SPIN = 15, DRIFT = 4
 /** A spring that does not swing has lost all but a fiftieth of its way after 5.83 of its own times. */
@@ -21,7 +21,8 @@ export class Join {
   /** What is left of the difference, and its speed: a turn for each bone, and the place of the hips. */ private readonly x = new Float32Array(N * 3 + 3); private readonly v = new Float32Array(N * 3 + 3)
   /** How fast it dies in each part; 0 when nothing is left. */ private readonly rate = new Float32Array(REGIONS.length)
   /** What was shown on the last frame and on the one before it, and how long that took. */ private last: Pose; private older: Pose; private took = 0; private shown = 0; /** Places of what was shown and of the source are worked out for this frame. */ private stood = false
-  constructor(body: Build) { this.last = new Pose(body); this.older = new Pose(body) }
+  /** Size of the body against that of a grown person. */ private readonly tall: number
+  constructor(body: Build) { this.last = new Pose(body); this.older = new Pose(body); this.tall = body.size.hip / 0.932 }
   /** Nothing has been shown yet, or it was forgotten. */ get fresh() { return !this.shown }
   /** Metres a second that the joins add to the fastest joint now. */ get speed() { let s = 0; for (let i = 0; i < N * 3; i += 3) s = Math.max(s, Math.abs(this.v[i]) + Math.abs(this.v[i + 1]) + Math.abs(this.v[i + 2])); return s }
   /**
@@ -37,9 +38,12 @@ export class Join {
         if (this.shown > 1 && dt > 0) { gap(last.q, older.q, i, _x); gap(now.q, was.q, i, _w); for (let j = 0; j < 3; j++) v[o + j] = hold(_x[j] / this.took - _w[j] / dt, SPIN) } else v[o] = v[o + 1] = v[o + 2] = 0
       }
       if (part === 'legs') { const o = N * 3, L = last.hip, W = was.hip, O = older.hip, H = now.hip, go = this.shown > 1 && dt > 0; x[o] = L.x - W.x; x[o + 1] = L.y - W.y; x[o + 2] = L.z - W.z; v[o] = go ? hold((L.x - O.x) / this.took - (H.x - W.x) / dt, DRIFT) : 0; v[o + 1] = go ? hold((L.y - O.y) / this.took - (H.y - W.y) / dt, DRIFT) : 0; v[o + 2] = go ? hold((L.z - O.z) / this.took - (H.z - W.z) / dt, DRIFT) : 0 }
-      this.rate[REGIONS.indexOf(part)] = GONE / Math.max(0.01, seconds ?? Math.min(JOIN.most, Math.max(JOIN.least, far * JOIN.metre)))
+      const rise = part === 'legs' ? Math.max(0, (was.hip.y - last.hip.y) / this.tall - 0.25) : 0
+      this.rate[REGIONS.indexOf(part)] = GONE / Math.max(0.01, seconds ?? Math.min(JOIN.most, Math.max(JOIN.least, far * JOIN.metre)) + rise * JOIN.rise)
     }
   }
+  /** The model has leapt in the world, by so many metres in its own axes: what was shown stays where it was. Before cut(), with the legs among the parts. */
+  moved(x: number, y: number, z: number) { const a = this.last.hip, b = this.older.hip; a.x -= x; a.y -= y; a.z -= z; b.x -= x; b.y -= y; b.z -= z; this.stood = false }
   /** Lays what is left of the differences over the new source, and remembers what comes out. */
   apply(p: Pose, dt: number) {
     const { x, v } = this, q = p.q

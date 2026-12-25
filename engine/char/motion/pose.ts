@@ -127,9 +127,9 @@ export function reach(p: BodyPose & { build: Build }, a: number, x: number, y: n
   arc(kx / l1, ky / l1, kz / l1, dx * cos + px * sin, dy * cos + py * sin, dz * cos + pz * sin); mul(_t, 0, G, a, G, a); mul(_t, 0, G, b, G, b); hang(G, P, off, b); hang(G, P, off, c)
   const nx = P[A] + dx * d - P[M], ny = P[A + 1] + dy * d - P[M + 1], nz = P[A + 2] + dz * d - P[M + 2], n = 1 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1); arc((P[C] - P[M]) / l2, (P[C + 1] - P[M + 1]) / l2, (P[C + 2] - P[M + 2]) / l2, nx * n, ny * n, nz * n); mul(_t, 0, G, b, G, b); hang(G, P, off, c); return Math.max(0, far - d)
 }
-/** Toes that point into the ground, whose way out is (nx, ny, nz), are bent up onto it. room: how high their joint is over it, in lengths of the toes. */
-export function flatten(G: Float32Array, i: number, nx: number, ny: number, nz: number, room: number) {
-  const o = i * 4, x = G[o], y = G[o + 1], z = G[o + 2], w = G[o + 3], fx = 2 * (x * z + w * y), fy = 2 * (y * z - w * x), fz = 1 - 2 * (x * x + y * y), into = fx * nx + fy * ny + fz * nz, t = -into - Math.max(0, room); if (t <= 0) return
+/** Toes or fingers that point into the ground, whose way out is (nx, ny, nz), are bent up onto it. room: how high their joint is over it, in lengths of theirs. side: toes point ahead at rest (0), a left hand to the left (1), a right one to the right (-1). */
+export function flatten(G: Float32Array, i: number, nx: number, ny: number, nz: number, room: number, side = 0) {
+  const o = i * 4, x = G[o], y = G[o + 1], z = G[o + 2], w = G[o + 3], fx = side ? side * (1 - 2 * (y * y + z * z)) : 2 * (x * z + w * y), fy = side ? side * 2 * (x * y + w * z) : 2 * (y * z - w * x), fz = side ? side * 2 * (x * z - w * y) : 1 - 2 * (x * x + y * y), into = fx * nx + fy * ny + fz * nz, t = -into - Math.max(0, room); if (t <= 0) return
   let bx = fx + nx * t, by = fy + ny * t, bz = fz + nz * t; const l = 1 / Math.sqrt(bx * bx + by * by + bz * bz); bx *= l; by *= l; bz *= l; arc(fx, fy, fz, bx, by, bz); mul(_t, 0, G, i, G, i)
 }
 /** Turns a bone, in the space of the model, by the shortest turn that takes a into b. They are as long as each other. */
