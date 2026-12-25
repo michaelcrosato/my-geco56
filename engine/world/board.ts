@@ -102,7 +102,7 @@ export class Board {
   private posts() {
     const gap = this.mood.lamps, at: [number, number, number][] = []; if (!gap || this.o.plants === 0) return; const _p = { pos: new Vector3(), dir: new Vector3() }; let side = 1
     for (const r of this.routes) for (let s = gap * 0.7; s < r.length - 1.5; s += gap) for (const q of [side, -side]) { r.at(s, _p); const f = this.width / 2 + 0.28, x = _p.pos.x + _p.dir.z * f * q, z = _p.pos.z - _p.dir.x * f * q; if (this.toEdge(x, z) < 0.8 || this.toRoad(x, z) < 0.12 || this.toWater(x, z) < 0.35 || this.toLot(x, z) < 0.12 || this.lamps.some((l) => Math.hypot(l.x - x, l.y - z) < 2) || this.taken.some((t) => Math.hypot(x - t.x, z - t.z) < t.r + 0.1)) continue; const dx = -_p.dir.z * q, dz = _p.dir.x * q, y = this.height(x, z); this.still((m) => lampPost(m, this.craft, this.mood.glow), x, y, z, Math.atan2(-dz, dx)); this.taken.push({ x, z, r: 0.2 }); this.lamp(x + dx * 0.3, z + dz * 0.3, 2.3); at.push([x + dx * 0.22, y + 0.9, z + dz * 0.22]); side = -q; break }
-    halos(this, at, this.mood.glow); if (this.g.render.quality.lights > 5) for (let i = 0; i < Math.min(3, at.length); i++) { const p = at[Math.floor((i + 0.5) * at.length / 3)] ?? at[0]; this.g.light({ pos: [p[0], p[1] + 0.2, p[2]], color: this.mood.glow, power: 0.7, range: 5 }) }
+    halos(this, at, this.mood.glow); if (this.g.render.quality.lights > 5) for (let i = 0; i < Math.min(3, at.length); i++) { const p = at[Math.floor((i + 0.5) * at.length / 3)] ?? at[0]; this.g.light({ pos: [p[0], p[1] + 0.2, p[2]], color: this.mood.glow, power: 0.7, range: 5 })._looks = true }
   }
   /** Stones and roots that show where the slab was cut, and what hangs from its rim. */
   private rim() {

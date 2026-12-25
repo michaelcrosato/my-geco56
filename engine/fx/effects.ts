@@ -52,7 +52,7 @@ export class Effect {
   alive = true
   scale = 1; amount = 1
   /** @internal */ _from?: Entity; _local?: Vector3; _tails?: Trail[]; _sound?: { stop(fade?: number): void }; _on?: Entity | Object3D; _to?: any; _offset = new Vector3(); _last = new Vector3()
-  _t = 0; _until = 0; _tail = 0; _stopped = false; _born = false; _loop = false; _slot = 0; _owed: number[] = []; _lamp?: Lamp; _floor = NaN; _layers: Layer[] = []; _o: FxOptions = {}; _r!: FxRecipeOptions; _turn = false; _fade = 1; _lit = 0; _lightColor = new Color(); _body?: Shape; _again = false; _beat = 0; _next = 0; _edition = 0; _start = new Vector3(); _calls = 0
+  _t = 0; _until = 0; _tail = 0; _stopped = false; _born = false; _loop = false; _slot = 0; _owed: number[] = []; _lamp?: Lamp; _floor = NaN; _layers: Layer[] = []; _o: FxOptions = {}; _r!: FxRecipeOptions; _turn = false; _fade = 1; _lit = 0; _lightColor = new Color(); _body?: Shape; _again = false; _beat = 0; _next = 0; _edition = 0; _start = new Vector3(); _calls = 0; /** When the game asked for it, in its own time. */ _since = 0
   constructor(readonly name: string) {}
   /** Lets it end: no new particles, and what is in the air dies out. Give seconds to fade it all away in that time. */
   stop(seconds?: number) { if (this._stopped) return; this._stopped = true; this._sound?.stop(0.4); this._sound = undefined; this._until = Math.min(this._until, this._t); if (seconds !== undefined) this._fade = -Math.max(0.01, seconds) }
@@ -112,7 +112,7 @@ export class Effects {
     const r = this.recipes.get(name) ?? pickNamed(Object.fromEntries(this.recipes), name, 'effect', 'g.fx', 'All of them: ./geco docs fx. Your own: g.fx.define(name, { layers }).'); check(o, 'FxOptions', `g.fx('${name}')`)
     if (at === undefined || at === null) fail(`g.fx('${name}') was not told where.`, `Example: g.fx('${name}', enemy.pos) or g.fx('${name}', [0, 1, 5]).`)
     if (name === 'blood' && this.gentle && o.color === undefined) name = 'hit'
-    const e = new Effect(name), g = this.g; const usual = this.recipes.get(name)!.dir; if (usual) e.dir.fromArray(usual).normalize(); e._r = r; e._o = o; e.scale = o.scale ?? 1; e.amount = o.amount ?? 1; e._loop = o.loop ?? (!!r.loop && o.seconds === undefined)
+    const e = new Effect(name), g = this.g; e._since = g.time; const usual = this.recipes.get(name)!.dir; if (usual) e.dir.fromArray(usual).normalize(); e._r = r; e._o = o; e.scale = o.scale ?? 1; e.amount = o.amount ?? 1; e._loop = o.loop ?? (!!r.loop && o.seconds === undefined)
     if (at instanceof Entity && (!o.on || o.on === at)) {
       e._from = at; e.pos.copy(at.pos); if (usual && !o.dir) e.dir.applyQuaternion(at.quat); if (r.follow || r.loop || o.on) e._on = at
     } else if (o.on) {
@@ -166,7 +166,7 @@ export class Effects {
     if (e._from && !e._on && r.where !== 'feet' && r.where !== 'head') { const b = e._body!.box, wide = Math.min(b.max.x - b.min.x, b.max.z - b.min.z) * 0.5; _a.copy(g.camera.three.position).sub(e.pos); _a.y *= 0.4; const l = _a.length(); if (l > wide * 2) e.pos.addScaledVector(_a, wide * 0.95 / l); e._last.copy(e.pos) }
     for (const l of x.layers) if (l.o.tail) (e._tails ??= []).push(this.ribbons.trail(() => e.pos, { kind: l.o.tail, width: l.big * e.scale, seconds: l.life[1], power: l.powers[0] || undefined, color: l.colors[0] }))
     e._floor = this.floorAt(e.pos); const away = g.camera.three.position.distanceTo(e.pos)
-    const li = r.light; if (li && e._o.light !== false) { const l = e._lamp = g.light({ pos: [e.pos.x, e.pos.y + (li.h ?? 0.4) * e.scale, e.pos.z], color: e._o.color ?? li.color ?? r.color ?? '#ffffff', power: 0, range: (li.range ?? 8) * e.scale ** 0.6, flicker: e._loop ? 0.5 : 0 }); l._level = 1; e._lit = (li.power ?? 2) * Math.min(3, e.scale ** 0.8) }
+    const li = r.light; if (li && e._o.light !== false) { const l = e._lamp = g.light({ pos: [e.pos.x, e.pos.y + (li.h ?? 0.4) * e.scale, e.pos.z], color: e._o.color ?? li.color ?? r.color ?? '#ffffff', power: 0, range: (li.range ?? 8) * e.scale ** 0.6, flicker: e._loop ? 0.5 : 0 }); l._level = 1; l._looks = true; e._lit = (li.power ?? 2) * Math.min(3, e.scale ** 0.8) }
     const shake = e._o.shake === false ? 0 : e._o.shake ?? (r.shake || 0) * Math.min(1.6, e.scale ** 0.5); if (shake) this.shake(shake, e.pos)
     const sound = e._o.sfx === false ? undefined : e._o.sfx ?? r.sfx; if (sound && away < 90) this.sound(sound, e)
     if (r.bend) this.bends.add(e.pos, r.bend * e.scale, 0.42 * e.scale ** 0.3)

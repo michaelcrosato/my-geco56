@@ -26,7 +26,7 @@ export interface Shared { sunMap?: GPUTextureView; lampMap?: GPUTextureView; sce
 export class Gpu {
   device!: GPUDevice; readonly pictures: Pictures; readonly shapes: Shapes; /** How many lamps a picture can have at all. */ mostLamps = 0
   /** Counts recordings. */ frame = 1
-  /** Draw calls, triangles and passes of the last picture. */ readonly count = { calls: 0, triangles: 0, passes: 0, things: 0 }; readonly shown = { calls: 0, triangles: 0, passes: 0, things: 0 }
+  /** Draw calls (a batch counts as one), triangles and passes of the last picture. */ readonly count = { calls: 0, triangles: 0, passes: 0, things: 0 }; readonly shown = { calls: 0, triangles: 0, passes: 0, things: 0 }
   /** Shaders are waited for: while a tool holds the time, or a scene is made ready. In play a thing appears as soon as its shader is there, and nothing stands still. */ patient = false
   /**
    * Switches for #if that hold for all shaders at once, so that none carries what nobody needs right now: half the text means half the time to translate it, and fewer things to work out for every pixel. Pipeline.turn changes them.

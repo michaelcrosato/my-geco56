@@ -1,0 +1,32 @@
+// Put into a page before anything else where the browser draws with a driver whose pictures it cannot lay onto the page (soft.mjs). The canvas a page draws on with WebGPU becomes an ordinary one;
+// each finished picture is fetched and put there. The page notices nothing. Before a screenshot, __flat() waits for the last picture.
+(() => {
+  if (!navigator.gpu || window.__blind) return
+  const real = HTMLCanvasElement.prototype.getContext, made = new WeakMap(), under = new Set()
+  navigator.gpu.getPreferredCanvasFormat = () => 'rgba8unorm'
+  window.__flat = async () => { while (under.size) await Promise.allSettled([...under]) }
+  class Flat {
+    constructor(canvas) { this.canvas = canvas; this.on = real.call(canvas, '2d', { alpha: false }); this.free = []; this.many = 0 }
+    configure(o) { this.o = o; this.leave() }
+    unconfigure() { this.leave(); this.o = null }
+    getConfiguration() { return this.o ?? null }
+    leave() { this.tex?.destroy(); this.tex = undefined; for (const b of this.free) b.destroy(); this.free = [] }
+    getCurrentTexture() {
+      const { width, height } = this.canvas, { device, format, usage = GPUTextureUsage.RENDER_ATTACHMENT, viewFormats = [] } = this.o
+      if (this.tex?.width !== width || this.tex.height !== height) { this.leave(); this.tex = device.createTexture({ label: 'canvas', size: [width, height], format, viewFormats, usage: usage | GPUTextureUsage.COPY_SRC }) }
+      if (!this.due) { this.due = true; queueMicrotask(() => { this.due = false; this.show() }) } // a picture is handed over in the same breath as it is asked for: that is the rule for every canvas
+      return this.tex
+    }
+    show() {
+      const { tex, o } = this; if (!tex || !o) return; if (this.many > 1) { this.again = true; return } // two on their way are enough: the page is behind, and only the last one counts
+      const { width, height } = tex, { device } = o, row = Math.ceil(width / 64) * 256, size = row * height, b = this.free.pop() ?? device.createBuffer({ label: 'to the page', size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }), e = device.createCommandEncoder({ label: 'to the page' })
+      e.copyTextureToBuffer({ texture: tex }, { buffer: b, bytesPerRow: row }, [width, height]); device.queue.submit([e.finish()]); this.many++
+      const p = b.mapAsync(GPUMapMode.READ).then(() => {
+        const from = new Uint32Array(b.getMappedRange()), im = new ImageData(width, height), to = new Uint32Array(im.data.buffer), step = row / 4; for (let y = 0; y < height; y++) for (let x = 0, a = y * step, z = y * width; x < width; x++) to[z + x] = from[a + x] | 0xff000000
+        b.unmap(); if (this.canvas.width === width && this.canvas.height === height) this.on.putImageData(im, 0, 0)
+        if (this.tex === tex) this.free.push(b); else b.destroy()
+      }, () => b.destroy()).finally(() => { this.many--; under.delete(p); if (this.again) { this.again = false; this.show() } }); under.add(p)
+    }
+  }
+  HTMLCanvasElement.prototype.getContext = function (kind, ...rest) { if (kind !== 'webgpu' || window.__blind) return real.call(this, kind, ...rest); let c = made.get(this); if (!c) made.set(this, c = new Flat(this)); return c }
+})()
