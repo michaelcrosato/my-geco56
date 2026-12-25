@@ -15,6 +15,7 @@ export interface Pilot {
   /** Jumps; held longer it goes higher where the game has that. */ jump(seconds?: number): Promise<void>
   /** Walks to a tag, an entity or a place, around obstacles. */ goTo(to: any, o?: { near?: number; timeout?: number }): Promise<void>
   /** Plays with sense by itself: fights, takes, uses, finds the way; in games of building it is command(). */ explore(o?: { until?: string | (() => any); seconds?: number }): Promise<any>
+  /** Plays the mission that is on, or the one of this name as soon as it begins, to its end: await t.mission('Night delivery'). True when it was done, false when it failed; stops with the reason when the computer does not know how to go on. */ mission(name?: string, seconds?: number): Promise<boolean>
   /** Plays a game of building seen from above, g.builder and g.siege, carefully, casually or clumsily. */ command(o?: { clumsy?: boolean; casual?: boolean; seconds?: number; until?: string | (() => any) }): Promise<{ end: string; seconds: number; wave?: number; waves?: number; lives?: number; of?: number; built?: number; gold?: number; killedBy?: string; foes?: any }>
   /** Fights the nearest thing with a tag. True when it is gone, false when the hero died first. */ fight(tag?: any, o?: { timeout?: number }): Promise<boolean>
   /** Walks to a thing and uses it; what needs holding is held. */ use(tag: any, action?: string): Promise<void>
