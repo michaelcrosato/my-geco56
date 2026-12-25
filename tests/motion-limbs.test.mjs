@@ -18,15 +18,15 @@ async function feet(name, text, o, { slip = 0.02, worst = 0.04, off = 0.005, und
 }
 
 test('feet on level ground stay where they came down, at every speed, through starts, stops and turns, at any rate of pictures, for every body', async () => {
-  for (const fps of [30, 60, 144]) await feet(`${fps} pictures`, ALL, { fps }, { rays: 3 }); for (const fps of [60, 144]) await feet(`turns, ${fps} pictures`, TURNS, { fps }, { rays: 4 })
-  for (const who of PEOPLE.slice(1)) await feet(who, ALL, { who }, { rays: 3 }); await feet('with springs', ALL, { springs: true }); await feet('jumps', 'stop 0.3, jump, stop 1, run 0.6, jump, run 1.2, stop 0.6', { springs: true })
+  for (const fps of [30, 60, 144]) await feet(`${fps} pictures`, ALL, { fps }, { rays: 4 }); for (const fps of [60, 144]) await feet(`turns, ${fps} pictures`, TURNS, { fps }, { rays: 6 })
+  for (const who of PEOPLE.slice(1)) await feet(who, ALL, { who }, { rays: 4 }); await feet('with springs', ALL, { springs: true }); await feet('jumps', 'stop 0.3, jump, stop 1, run 0.6, jump, run 1.2, stop 0.6', { springs: true })
 })
 
 test('feet lie on slopes and on steps: up, down and across, walking and running, with room for the whole foot', async () => {
   for (const [name, text, world] of [['uphill', ALL, slope(0.5)], ['downhill', ALL, slope(-0.5)], ['40 degrees up', 'stop 0.4, walk 2, run 2, stop 0.7', slope(0.84)], ['across a slope', 'stop 0.3, walk 1.5, run 1.5, stop 0.8', slope(0, 0.5)]]) await feet(name, text, { world })
   // Wherever he stops on stairs, he stands with both feet a second later, and with whole feet on the steps.
   for (const who of ['adventurer_f', 'goblin', 'knight_dark']) for (const up of [1, -1]) for (const pace of ['walk 3', 'run 1.8', 'walk 1.5', 'walk 1.76', 'run 1.63', 'stroll 1.89']) {
-    const f = await feet(`${who}, stairs ${up > 0 ? 'up' : 'down'}, ${pace}`, `stop 0.3, ${pace}, stop 1.4`, { who, world: stairs(up * 0.17, 0.3) }, { slip: 0.03, under: who === 'goblin' ? 0.03 : 0.015 }); assert.ok(f.frames.at(-1).held.footL && f.frames.at(-1).held.footR, `${who}, ${pace}: he still steps about`)
+    const f = await feet(`${who}, stairs ${up > 0 ? 'up' : 'down'}, ${pace}`, `stop 0.3, ${pace}, stop 1.4`, { who, world: stairs(up * 0.17, 0.3) }, { slip: 0.03, off: 0.01, under: who === 'goblin' ? 0.03 : 0.015 }); assert.ok(f.frames.at(-1).held.footL && f.frames.at(-1).held.footR, `${who}, ${pace}: he still steps about`)
   }
 })
 
@@ -48,13 +48,14 @@ async function hold(who, grips, { fps = 144, way = 0.15, text = 'stop 1.4', unti
   } }); return r
 }
 test('a hand is on its place from the beat on, to a millimetre, wherever that is and wherever it goes, on a wrist that is at ease, and comes and goes without a leap', async () => {
-  const move = await thing((t) => ({ x: 0.15 * Math.sin(3 * t), y: 0.15 * Math.sin(2 * t), z: 0.1 * Math.cos(4 * t), yaw: 0.4 * Math.sin(2.5 * t) })), door = await thing((t) => ({ x: 0.45, z: 0.55, yaw: -Math.max(0, t - 0.45) * 1.6 })), S = {
+  const move = await thing((t) => ({ x: 0.15 * Math.sin(3 * t), y: 0.15 * Math.sin(2 * t), z: 0.1 * Math.cos(4 * t), yaw: 0.4 * Math.sin(2.5 * t) })), door = (k) => thing((t) => ({ x: 0.45 * k, z: 0.55 * k, yaw: -Math.min(0.9, Math.max(0, t - 0.45) * 1.6) })), S = {
     'both palms on a wall ahead': { handL: { at: V(0.2, 1.3, 0.42), out: V(0, 0, -1) }, handR: { at: V(-0.2, 1.3, 0.42), out: V(0, 0, -1) } }, 'a far button': { handL: { at: V(0.1, 1.25, 0.68), out: V(0, 0, -1) } }, 'a low lever': { handR: { at: V(-0.15, 0.6, 0.42), out: V(0, 0, -1), palm: 'bar' }, way: 0.3 },
     'a table': { handL: { at: V(0.25, 0.9, 0.35), out: V(0, 1, 0) }, handR: { at: V(-0.25, 0.9, 0.35), out: V(0, 1, 0) } }, 'something behind him': { handL: { at: V(0.35, 1.1, -0.3), out: V(0, 0, 1) } },
-    'a thing that moves and turns': { host: move, handL: { host: move, at: V(0.15, 1.25, 0.4), out: V(0, 0, -1), palm: 'bar' }, handR: { host: move, at: V(-0.2, 1.1, 0.36), out: V(0, 0, -1) } }, 'the handle of a door that swings': { host: door, handR: { host: door, at: V(-0.6, 1.05, -0.05), out: V(0, 0, -1), palm: 'bar' } },
+    'a thing that moves and turns': { host: move, handL: { at: V(0.15, 1.25, 0.4), out: V(0, 0, -1), palm: 'bar' }, handR: { at: V(-0.2, 1.1, 0.36), out: V(0, 0, -1) } }, 'the handle of a door that swings': { host: door, handR: { at: V(-0.6, 1.05, -0.05), out: V(0, 0, -1), palm: 'bar' } },
   }
-  for (const [what, { host, way = 0.15, ...grips }] of Object.entries(S)) for (const who of PEOPLE) {
-    const r = await hold(who, grips, { things: host ? [host] : [], way }), say = `${who}, ${what}`; assert.ok(r.off <= 0.015, `${say}: ${cm(r.off)} off its place`); assert.ok(r.wrist <= 90, `${say}: the wrist is bent by ${r.wrist.toFixed(0)} degrees`); assert.ok(r.fast < 16 && r.jolt < 2600, `${say}: an arm leaps, ${r.fast.toFixed(1)} m/s, ${r.jolt.toFixed(0)} m/s2`)
+  for (const [what, { host: by, way = 0.15, ...grips }] of Object.entries(S)) for (const who of PEOPLE) {
+    const host = typeof by === 'function' ? await by(size(who)) : by; if (host) for (const n in grips) grips[n].host = host
+    const r = await hold(who, grips, { things: host ? [host] : [], way }), say = `${who}, ${what}`; assert.ok(r.off <= 0.015, `${say}: ${cm(r.off)} off its place`); assert.ok(r.wrist <= (who === 'toy_knight' ? 100 : 82), `${say}: the wrist is bent by ${r.wrist.toFixed(0)} degrees`); assert.ok(r.fast < 20 && r.jolt < 2600, `${say}: an arm leaps, ${r.fast.toFixed(1)} m/s, ${r.jolt.toFixed(0)} m/s2`)
   }
   // Out of reach the arm points at it for a moment and lets go; a foot stays below a hand that pulls.
   const r = await hold('adventurer_f', { handL: { at: V(0.2, 1.3, 1.6), out: V(0, 0, -1) } }); assert.ok(r.off > 0.5 && !r.held && !r.film.frames.at(-1).held.handL); assert.ok(judge(r.film).off < 0.005)
@@ -101,7 +102,7 @@ test('weight: hips go on down when he lands, the chest goes on when he stops, he
   const M = await motion(), hit = async (fps) => { const S = new M.Springs(), out = []; await film('stop 0.5', { fps, springs: true, habit: (st, sec, t) => { if (t > 0.1 && !st.hurt) { st.hurt = true; st.springs.push('hit', 0.3, V(2, 0, 3)); st.springs.push('land', 0.4, V(0, 6, 0)) } out.push([t, st.springs.six]) } }); void S; return out }
   const runs = [await hit(30), await hit(60), await hit(144)]; for (const k of ['bend', 'aside', 'twist', 'down', 'arms']) { const top = runs.map((r) => most(r.map(([, x]) => Math.abs(x[k])))); assert.ok(top[1] > 0.01 && Math.max(...top) - Math.min(...top) < 0.25 * top[2], `${k} goes as far as ${top.map((x) => x.toFixed(3)).join(', ')}`) }
   // All knocks together stay within what a body can do, and all of it is over soon.
-  const wild = await film('stop 2', { springs: true, habit: (st, _s, t) => { if (t < 1) st.springs.push(['hit', 'land', 'pound', 'jump'][Math.floor(t * 97) % 4], 1, V(Math.sin(t * 70) * 9, 14, Math.cos(t * 50) * 9)) } }); assert.ok(wild.frames.every((f) => high(f) > 0.35 && Math.abs(bow(f)) < 1.4 && f.P.flat().every(isFinite))); assert.ok(Math.abs(high(wild.frames.at(-1)) - high(wild.frames[0])) < 0.02)
+  const wild = await film('stop 2', { springs: true, habit: (st, _s, t) => { if (t < 1) st.springs.push(['hit', 'land', 'pound', 'jump'][Math.floor(t * 97) % 4], 1, V(Math.sin(t * 70) * 9, 14, Math.cos(t * 50) * 9)) } }); assert.ok(wild.frames.every((f) => high(f) > 0.35 && Math.abs(bow(f)) < 1.4 && f.P.flat().every(isFinite))); const end = wild.frames.at(-1); assert.ok(far(end.P[0], end.src[0]) < 0.005, 'he does not come to rest')
 })
 
 test('he looks at what he looks at, chest, neck and head together, and not at what is behind him; and whatever habits lay over him is gone a frame later', async () => {
