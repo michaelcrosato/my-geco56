@@ -26,7 +26,7 @@ test('blow, replay, score, next round: one thing at a time, within seven seconds
       return { seconds: g.time - from, most, seen: [...seen] }
     }, [hurry, String(finish)])
   }
-  const a = await watch(false), b = await watch(true); assert.equal(a.most, 1, a.seen.join()); assert.equal(b.most, 1); assert.deepEqual(a.seen.sort(), ['.geco-rp', '.ui-mt-card:not(.ui-out)', '.ui-board:not(.ui-out)']); assert.ok(a.seconds < 7.2, `${a.seconds} s`); assert.ok(b.seconds < a.seconds * 0.6, `${b.seconds} s hurried`); assert.deepEqual(await s.errors(), [])
+  const a = await watch(false), b = await watch(true); assert.equal(a.most, 1, a.seen.join()); assert.equal(b.most, 1); assert.deepEqual(a.seen.sort(), ['.geco-rp', '.ui-board:not(.ui-out)', '.ui-mt-card:not(.ui-out)']); assert.ok(a.seconds < 7.2, `${a.seconds} s`); assert.ok(b.seconds < a.seconds * 0.6, `${b.seconds} s hurried`); assert.deepEqual(await s.errors(), [])
 })
 
 test('a floor that leans or sinks stays the arena; other ground beside it does not', async () => {
