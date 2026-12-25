@@ -77,7 +77,7 @@ export class Gpu {
   /** Hands it over. */
   submit() {
     this.send(); const q = this.queries, ask = q && this.timed && !q.busy; if (ask) { this.encoder.resolveQuerySet(q.set, 0, 2, q.out, 0); this.encoder.copyBufferToBuffer(q.out, 0, q.read, 0, 16) }
-    this.device.queue.submit([this.encoder.finish()]); this.pictures.sweep(); Object.assign(this.shown, this.count); if (this.frame % 240 === 0) this.tidy()
+    this.device.queue.submit([this.encoder.finish()]); this.pictures.sweep(); Object.assign(this.shown, this.count); if (this.frame % 240 === 0 || this.frame === this.before + 120) this.tidy()
     if (ask) { q.busy = true; q.read.mapAsync(GPUMapMode.READ).then(() => { const [a, b] = new BigUint64Array(q.read.getMappedRange()); const t = Number(b - a) / 1e6; q.read.unmap(); q.busy = false; if (t > 0 && t < 1000) this.time = t }, () => { q.busy = false }) }
   }
   /** Pictures that the card has been given and has not finished. */ waiting = 0
@@ -193,8 +193,11 @@ export class Gpu {
       timestampWrites: o.first ? this.clock(false) : o.last ? this.clock(true) : undefined,
     }); return pass
   }
+  private before = -1e9
+  /** A new scene begins: materials that only the one before wore are let go as soon as this one has shown what it wears. */
+  turnOver() { this.before = this.frame }
   /** Lets go of materials that nobody has worn for a while. */
-  private tidy() { for (const [m, d] of this.dresses) if (this.frame - (d as any).frame > 2400) { m.dispatchEvent({ type: 'dispose' } as any) } }
+  private tidy() { for (const [m, d] of this.dresses) if (this.frame - (d as any).frame > 2400 || (d as any).frame <= this.before) { m.dispatchEvent({ type: 'dispose' } as any) } }
 }
 export type { Canvas, Layout, Shape, Stream, Wearer, BufferGeometry, Object3D }
 export { fail, Matrix4 }

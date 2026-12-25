@@ -44,16 +44,22 @@ export const browser = () => shared ??= launch()
 /** On Linux with systemd the browser gets a memory group of its own (boxed.sh). */
 let boxed = process.platform === 'linux' && process.env.GECO_ROOM !== 'off' && !!process.env.XDG_RUNTIME_DIR && fs.existsSync(path.join(process.env.XDG_RUNTIME_DIR, 'systemd', 'private')) && ['/usr/bin/systemd-run', '/bin/systemd-run'].some((f) => fs.existsSync(f))
 async function start(x) {
-  const env = { ...process.env, ...x.env }, o = { args: [...BASE, ...x.args], headless: true, env }, own = (b) => { b.gpu = x.gpu; b.keeps = x.keeps; if (x.flat) flat(b); return b }
+  const env = { ...process.env, ...x.env }, o = { args: [...BASE, ...x.args], headless: true, env }, own = (b) => { b.gpu = x.gpu; b.keeps = x.keeps; patient(b, x.flat); return b }
   if (boxed) try { return own(await chromium.launch({ ...o, executablePath: path.join(import.meta.dirname, 'boxed.sh'), env: { ...env, GECO_BOXED: x.exe } })) } catch { boxed = false }
   return own(await chromium.launch({ ...o, executablePath: x.exe }))
 }
-/** The pictures of some drivers have to be laid onto the page by hand: flat.js does that in every page, and a screenshot waits for the last one. */
-function flat(b) {
+/** A screenshot waits until the last picture is finished and on the page: a busy card is seconds behind, and what it has not drawn yet would come out black. flat: the pictures of some drivers have to be laid onto the page by hand, which flat.js does. */
+function patient(b, flat) {
   const was = b.newContext.bind(b); b.newContext = async (o) => {
-    const ctx = await was(o); await ctx.addInitScript({ path: path.join(import.meta.dirname, 'flat.js') })
-    ctx.on('page', (p) => { const shot = p.screenshot.bind(p); p.screenshot = async (o) => { await p.evaluate(() => window.__flat?.()).catch(() => {}); return shot(o) } }); return ctx
+    const ctx = await was(o); if (flat) await ctx.addInitScript({ path: path.join(import.meta.dirname, 'flat.js') })
+    ctx.on('page', (p) => { const shot = p.screenshot.bind(p); p.screenshot = async (o) => { await p.evaluate(finished).catch(() => { /* a page without a game, or on its way to another */ }); return shot(o) } }); return ctx
   }
+}
+async function finished() {
+  // A driver that crashed is asked for again by the game itself; after two crashes the browser refuses for two minutes. A picture of the notice about it helps nobody.
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms)), R = window.__geco?.g?.render; if (R?.gone) { for (let i = 0; R.gone && i < 1500; i++) await wait(100); if (!R.gone) window.__geco.draw() }
+  if (window.__flat) return window.__flat(); const queue = R?.gpu?.device?.queue, first = (p, ms) => Promise.race([p, wait(ms)]); if (!queue?.onSubmittedWorkDone) return
+  await first(queue.onSubmittedWorkDone(), 20000); await first(new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))), 500)
 }
 /** GB of free memory below which the driver that keeps its shaders is not used: it takes a third of a gigabyte more for each game, and a system without memory stops whole games. */
 const SHORT = 2.5

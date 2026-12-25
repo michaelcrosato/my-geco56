@@ -12,19 +12,10 @@
 ## Environments · `hdri:<name>` (1024 × 512, for light), `hdri:<name>/backdrop` (2048 × 1024, to look at)
 A stored value v is light **x = (2^(v·A) − 1) · B** with `[A, B] = meta.hdr`, each picture its own. First row is straight up; the middle of the picture is +X and a quarter further right +Z, as three.js maps panoramas. The sun is not in the light picture: `sunDir` (at least 9° high, so shadows stay usable; `sunDisc` is where it really stands when lower), `sunColor` (linear), `sunPower` (DirectionalLight intensity), `sunSoft` 0 crisp .. 1 no visible sun. `sky`, `ground`, `horizon` are average light, linear: use `horizon` for the air colour. Skies without a landscape have a plain ground in the light picture and haze below the horizon in the backdrop. Scale: a white wall in full sun is about 1.
 
-```ts
-/** renderer.setEnvironment(unpackLight(gl, await g.assets.decodeTexture('hdri', name), meta.hdr).texture) */
-export function unpackLight(gl: WebGLRenderer, packed: Texture, hdr: [number, number]) {
-  const { width, height } = packed.image as ImageBitmap, to = new WebGLRenderTarget(width, height, { type: HalfFloatType, depthBuffer: false })
-  const quad = new Mesh(new PlaneGeometry(2, 2), new ShaderMaterial({ glslVersion: GLSL3, depthTest: false, uniforms: { t: { value: packed }, h: { value: new Vector2(...hdr) } },
-    vertexShader: 'out vec2 q; void main() { q = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }',
-    fragmentShader: 'uniform sampler2D t; uniform vec2 h; in vec2 q; out vec4 o; void main() { o = vec4( ( exp2( textureLod( t, vec2( q.x, 1.0 - q.y ), 0.0 ).rgb * h.x ) - 1.0 ) * h.y, 1.0 ); }' }))
-  gl.setRenderTarget(to); gl.render(quad, new OrthographicCamera(-1, 1, 1, -1, 0, 1)); gl.setRenderTarget(null)
-  to.texture.mapping = EquirectangularReflectionMapping; return to
-}
-// Backdrop, in the sky's shader (textureLod, or the seam shows): d is the direction looked at.
-// vec2 q = vec2( atan( d.z, d.x ) * 0.15915494 + 0.5, 0.5 - asin( clamp( d.y, -1.0, 1.0 ) ) * 0.31830989 );
-// vec3 light = ( exp2( textureLod( tBack, q, 0.0 ).rgb * uHdr.x ) - 1.0 ) * uHdr.y;
+```wgsl
+// d is the direction looked at. With level 0 said outright, or the seam shows. The engine: unfold() and pictureUv() in engine/world/sky/wgsl.ts.
+let q = vec2f(atan2(d.z, d.x) * 0.15915494 + 0.5, 0.5 - asin(clamp(d.y, -1.0, 1.0)) * 0.31830989);
+let light = (exp2(textureSampleLevel(tPicture, tPictureS, q, 0).rgb * m.hdr.x) - 1.0) * m.hdr.y;
 ```
 
 ## Flipbooks · `flipbook:<name>`

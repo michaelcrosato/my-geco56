@@ -1,4 +1,4 @@
-import { Box3, type BufferGeometry, Color, HemisphereLight, Matrix4, type Mesh, PerspectiveCamera, type Scene, type Texture, Vector3 } from 'three'
+import { Box3, type BufferGeometry, Color, DataUtils, HemisphereLight, Matrix4, type Mesh, PerspectiveCamera, type Scene, type Texture, Vector3 } from 'three'
 import { card, reopen } from '../gpu/card'
 import { Gpu } from '../gpu/gpu'
 import { Sight } from '../gpu/draw'
@@ -87,6 +87,7 @@ export class Render {
   /** The picture as numbers: red, green, blue and alpha of every pixel, row by row from the top. It is drawn anew for that, and the numbers arrive a moment later. */
   async pixels(): Promise<{ w: number; h: number; data: Uint8Array }> {
     const p = new Promise<Uint8Array>((done) => this.asked.push(done)); if (this.g.tool.hold) this.draw(0); const { width: w, height: h } = this.canvas, data = await p
+    if (this.gpu.card.glow) { const from = new Uint16Array(data.buffer, data.byteOffset, data.length / 2), to = new Uint8Array(w * h * 4); for (let i = 0; i < to.length; i++) to[i] = Math.round(255 * Math.min(1, Math.max(0, DataUtils.fromHalfFloat(from[i])))); return { w, h, data: to } }
     if (this.gpu.card.format === 'bgra8unorm') for (let i = 0; i < data.length; i += 4) { const b = data[i]; data[i] = data[i + 2]; data[i + 2] = b } return { w, h, data }
   }
   /** Average frames per second. */
@@ -164,7 +165,7 @@ export class Render {
   /** @internal puts the engine's own lights into a fresh scene */
   prepare() {
     const s = this.g.scene; s.background = null; s.fog = null; s.environment = null; s.environmentIntensity = 1; this.around.from(null)
-    this.gpu.clockNow = 0 /* what is painted while the scene is built does not come late */; this.lamps.length = 0; this.last = {}; this.pipeline.unseen = true; this.shades.clear(); this.pipeline.late.clear(); this.pipeline.late.add(this.halos.mesh); this.pipeline.needsCopy = this.pipeline.after.length = 0; this.pipeline.coming.clear(); this.pipeline.air.drop(); this.pipeline.cut()
+    this.gpu.clockNow = 0 /* what is painted while the scene is built does not come late */; this.lamps.length = 0; this.last = {}; this.pipeline.unseen = true; this.shades.clear(); this.pipeline.late.clear(); this.pipeline.late.add(this.halos.mesh); this.pipeline.needsCopy = this.pipeline.after.length = 0; this.pipeline.coming.clear(); this.pipeline.air.drop(); this.pipeline.cut(); this.pipeline.leave(); this.gpu.turnOver()
     this.sun.position.set(0.5, 1, 0.35); this.sun.intensity = 0; this.sun.castShadow = true; this.hemi.intensity = 0; this.size = 1; this.reach = 0; this.sunPower = 0; this.ambient = 1
     s.add(this.sun)
     this.repaint(this.g.config.post) // what a scene did to the picture ends with it
@@ -176,7 +177,9 @@ export class Render {
     while (this.rigs.length < n) this.rigs.push(new CameraRig(this.g))
     this.rigs.length = n; this.g.emit('split', n)
   }
-  /** @internal For a while all of the display shows what the first camera sees: a replay for everybody. */ whole = false
+  private one = false
+  /** @internal For a while all of the display shows what the first camera sees, without lines between views: a replay for everybody. */
+  get whole() { return this.one } set whole(v: boolean) { this.one = v; this.g.root.classList.toggle('geco-whole', v) }
   /** Rectangles for each screen, in page pixels from the bottom left. */
   rects(): [number, number, number, number][] {
     const w = this.width, h = this.height, n = this.rigs.length
@@ -245,7 +248,7 @@ export class Render {
     this.gpu.clockNow = this.g.time; if (this.due.length && !this.warming) this.settle()
     this.measure(dt) // before drawing: changing the size empties the canvas
     this.switches()
-    const { pipeline } = this; pipeline.bright = clamp(+(this.g.save.$bright ?? 0) || 0, -1, 1)
+    const { pipeline } = this; pipeline.bright = clamp(+(this.g.save.$bright ?? 0) || 0, -1, 1); pipeline.glow = this.g.save.$hdr ?? true
     const post = pipeline.post, fog = GLOBALS.gFog.value, start = fog.w
     pipeline.lazy = !this.g.tool.hold && (this.whole || this.rigs.length === 1); const cost = this.cost = { calls: 0, triangles: 0, things: 0, passes: 0 }, views = this.whole ? [[0, 0, this.width, this.height]] : this.rects(); views.forEach(([x, y, w, h], i) => {
       const rig = this.rigs[i], cam = rig.three; this.g.emit('view', rig) // show or hide what only one player may see

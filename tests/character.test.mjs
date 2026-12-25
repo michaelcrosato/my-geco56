@@ -41,7 +41,7 @@ test('whoever does not exist is told by name, with names that are close', async 
 })
 test('forty characters cost little', async () => {
   const s = await play(HERO + `for (let i = 0; i < 40; i++) { const c = g.character('toy_barbarian', { pos: [(i % 8) * 2 - 7, 4 + Math.floor(i / 8) * 2] }); c.update = () => c.move({ x: Math.sin(g.time + i), z: Math.cos(g.time + i) }) }`, cfg)
-  await s.run(0.5); const ms = await s.eval(async () => { const t = performance.now(); await __geco.tick(120); return (performance.now() - t) / 120 }); assert.ok(ms < 3, `${ms.toFixed(2)} ms per step`); console.log(`    40 characters: ${ms.toFixed(2)} ms per step`); await s.close()
+  await s.run(0.5); const ms = await s.cost(120); assert.ok(ms < 3, `${ms.toFixed(2)} ms per step`); console.log(`    40 characters: ${ms.toFixed(2)} ms per step`); await s.close()
 })
 test('feet stand on uneven ground', async () => {
   const s = await play(`g.ramp({ pos: [0, 1, 0], size: [6, 2, 6], mat: '#9aa' }); const c = g.character('toy_knight', { pos: [0, 1, 0], rot: Math.PI / 2, tag: 'c' }); g.camera.look([5, 3, 3], [0, 1.4, 0], 40)`, { ...cfg, tool: { quality: 'medium' } })

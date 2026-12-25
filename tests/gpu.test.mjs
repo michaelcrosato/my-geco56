@@ -24,7 +24,9 @@ for (const webgl of [false, true]) test(`the picture comes back when the graphic
   const s = await play(`g.sky({ time: 'afternoon' }); g.plane({ size: 30, mat: 'brick_old' }); ${STILL}; g.box({ pos: [0, 0.5, 0], mat: '#cc3322' })
     const t = g.render.paint('stripes', 64, 'fn paint(uv: vec2f, px: vec2f) -> vec4f { return vec4f(step(0.5, fract(uv.x * 4.0)), 0.6, 0.2, 1); }'); g.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ map: t })), { pos: [1.6, 0.5, 0] })`, { ...SMALL, tool: { webgl } })
   await s.run(0.2); const was = await looks(s); await s.eval(async (g) => { await g.render.lose(); await g.assets.settled() }); await s.run(0.1); const now = await looks(s)
-  assert.ok(was.mean > 40 && apart(was, now) < 2, `mean ${was.mean} before, ${now.mean} after, apart ${apart(was, now)}`); assert.deepEqual(await s.errors(), []); assert.equal(await s.eval(() => document.querySelectorAll('.geco-lost').length), 0); await s.close()
+  assert.ok(was.mean > 40 && apart(was, now) < 2, `mean ${was.mean} before, ${now.mean} after, apart ${apart(was, now)}`); assert.deepEqual(await s.errors(), []); assert.equal(await s.eval(() => document.querySelectorAll('.geco-lost').length), 0)
+  // Whoever takes a picture in that very moment gets the game, not the notice that the picture stopped.
+  const seen = async () => (await sharp(await s.page.screenshot()).stats()).channels.slice(0, 3).map((c) => c.mean), before = await seen(); await s.eval((g) => { void g.render.lose() }); const after = await seen(); assert.ok(before.every((v, i) => v > 20 && Math.abs(v - after[i]) < 2), `${before} before, ${after} after`); await s.close()
 })
 test('pictures packed on the card take a quarter of the room and look the same', async () => {
   const out = []; for (const pack of [false, true]) { const s = await play(`${STILL}; g.sky({ time: 'afternoon' }); g.plane({ size: 30, mat: 'brick_old' }); void g.assets`, { ...SMALL, tool: { pack } }); await s.run(0.1); out.push({ ...await looks(s), at: await s.eval((g) => { const P = g.render.gpu.pictures, t = g.assets.texture('brick_old/color'), p = P.use(t).tex; return { format: p.format, bytes: P.bytes, side: p.width } }) }); assert.deepEqual([...await s.errors(true), ...s.complaints], []); await s.close() }
@@ -170,4 +172,30 @@ test('effects that rest are made ready too, at the start and when a switch of al
   await s.eval((g) => { g.render.gpu.patient = false }); await s.run(1.5); await s.eval((g) => g.state.bang()); await s.run(2.5); assert.deepEqual(await late(), [])
   await s.eval((g) => g.state.lamp()); for (let i = 0; i < 200 && !await s.eval((g) => g.render.gpu.turns.CONES); i++) { await s.run(0.05); await new Promise((r) => setTimeout(r, 20)) } assert.ok(await s.eval((g) => g.render.gpu.turns.CONES), 'the switch has turned')
   await s.eval((g) => g.state.bang()); await s.run(1); assert.deepEqual(await late(), []); assert.deepEqual(await s.errors(true), []); await s.close()
+})
+
+test('light brighter than white: displays that can show it get back what the film curve rolls off, and nothing else changes', async () => {
+  const code = `g.sky({ time: 'night', weather: 'clear' }); g.plane({ size: 60, mat: '#8a8a8a' }); g.box({ pos: [-2, 1, 0], size: 2, mat: '#c04030' }); g.ball({ pos: [2, 1.4, 0], r: 1.2, mat: { color: '#ffd9a0', glow: '#ffd9a0', power: 14 } }); g.light({ pos: [0, 4, -5], power: 2, range: 20 }); g.camera.look([0, 2, -9], [0, 1.2, 0], 40); Object.assign(g.render.pipeline.post, { grain: 0, bloom: 0, vignette: 0, auto: 0, local: 0 })`, at = [[0.33, 0.47], [0.67, 0.5], [0.5, 0.93]] // the ball is on the left: +X
+  const seen = async (tool) => {
+    const s = await play(code, { sees: true, page: { width: 320, height: 180 }, tool: { quality: 'medium', ...tool } }); await s.run(0.3)
+    const r = await s.eval(async (g, at) => {
+      const R = g.render, raw = new Promise((r) => R.asked.push(r)); R.draw(0); const { width: w, height: h } = R.canvas, b = await raw, { glow } = R.gpu.card, half = new Uint16Array(b.buffer), num = (i) => { if (!glow) return b[i] / 255; const v = half[i]; return v & 0x8000 ? 0 : 2 ** ((v >> 10) - 15) * (1 + (v & 1023) / 1024) }
+      const plain = await R.pixels(); return { glow, at: at.map(([x, y]) => { const i = (Math.floor(y * h) * w + Math.floor(x * w)) * 4; return Math.max(num(i), num(i + 1), num(i + 2)) }), kind: plain.data.length === w * h * 4 }
+    }, at)
+    if (tool.glow) { await s.eval((g) => { g.settings.hdr = false }); await s.run(0.1); r.off = await s.eval(async (g, at) => { const { w, h, data } = await g.render.pixels(); return at.map(([x, y]) => Math.max(...data.slice((Math.floor(y * h) * w + Math.floor(x * w)) * 4).slice(0, 3)) / 255) }, at) }
+    assert.deepEqual([...await s.errors(true), ...s.complaints], []); await s.page.screenshot(); await s.close(); return r
+  }
+  const [a, b] = [await seen({}), await seen({ glow: true })]; assert.deepEqual([a.glow, b.glow, a.kind, b.kind], [false, true, true, true])
+  assert.ok(a.at[0] <= 1 && a.at[0] > 0.9 && b.at[0] > 1.2 && b.at[0] < 1.45, `the lamp: ${a.at[0]} and ${b.at[0]}`); for (const i of [1, 2]) assert.ok(Math.abs(a.at[i] - b.at[i]) < 0.02 && a.at[i] < 0.95, `what is only lit: ${a.at[i]} and ${b.at[i]}`)
+  for (const i of [0, 1, 2]) assert.ok(Math.abs(b.off[i] - a.at[i]) < 0.03, `switched off by the player: ${b.off[i]}, not ${a.at[i]}`)
+})
+
+test('a scene that has ended is let go at once: nothing of it is held by the renderer, however often one starts again', async () => {
+  const s = await play(`g.sky({ time: 'golden' }); g.plane({ size: 60, mat: 'grass_lawn' }); const all: any = g.state.all = [g.character('ranger_f', { pos: [0, 0], control: true }), g.creature('fox', { pos: [3, 2] }), g.vehicle('kart', { pos: [-4, 3] }), g.prop('barrel', { pos: [2, 5] }), g.box({ pos: [5, 1, 5], mat: 'brick_red' }), g.text3d ? g.text3d('Hello', { pos: [0, 3, 6] }) : g.ball({ pos: [0, 3, 6] })]
+    g.fx('fire', [3, 0, 7]); g.hud.marker?.(all[1], {})`, { config: 'physics: true', page: { width: 320, height: 180 } })
+  const cdp = await s.page.context().newCDPSession(s.page), clean = async () => { for (let i = 0; i < 3; i++) await cdp.send('HeapProfiler.collectGarbage'); return (await cdp.send('Runtime.getHeapUsage')).usedSize / 1e6 }
+  const again = (n) => s.eval(async (g, n) => { for (let i = 0; i < n; i++) { await g.go('play', {}); for (let k = 0; k < 130; k++) { await window.__geco.tick(1); window.__geco.draw() } } }, n)
+  await s.run(0.5); await s.eval((g) => { window.__old = g.state.all.flatMap((e) => { const l = [e]; e.object?.traverse?.((o) => { l.push(o); if (o.isSkinnedMesh) l.push(o.skeleton) }); return l }).map((x) => [x.constructor.name + ' ' + (x.name ?? ''), new WeakRef(x)]) })
+  await again(1); await clean(); assert.deepEqual(await s.page.evaluate(() => [window.__old.length > 20, window.__old.filter(([, r]) => r.deref()).map(([n]) => n)]), [true, []], 'nobody holds them')
+  await again(1); const a = await clean(); await again(6); const b = await clean(); assert.ok(b - a < 2.5, `${a.toFixed(1)} MB, after six more rounds ${b.toFixed(1)}`); assert.deepEqual(await s.errors(), []); await s.close()
 })

@@ -54,7 +54,7 @@ With all: `note` (a line below), `icon`, `group: 'Looks'` (a heading), `locked: 
 ## g.ui.sheet
 `rows: () => […]` is asked after every change. `tabs: { Engine: […], Paint: […] }` makes pages. `at: 'right'` stands beside the scene, which moves over. `live: true`: the game goes on; `player`: in their part of the screen; `cancel: false`: no way back. A sheet has `close()` and `redraw()`. Cards with pictures and prices: `g.menu`.
 
-In `settings` the groups `game` `sound` `controls` `picture` are ours; `g.on('option', (id, value) => …)` hears of your rows. Read and write ours as `g.settings.volume`, `music effects voices captions quality brightness shake textSize sensitivity invert`.
+In `settings` the groups `game` `sound` `controls` `picture` are ours; `g.on('option', (id, value) => …)` hears of your rows. Read and write ours as `g.settings.volume`, `music effects voices captions quality brightness hdr shake textSize sensitivity invert`.
 
 ## Menus all of your own
 `menu: false`: no title, pause menu or pause button; Escape, P, Start and a phone's back button are yours, and `g.on('pause', (player) => …)` says who pressed one. With `controls: false` the engine hears no device either, until a screen of its own is open.

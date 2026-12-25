@@ -6840,6 +6840,11 @@
      "doc": "Says that so many things from here on have changed."
     },
     {
+     "name": "turnOver",
+     "sig": "turnOver()",
+     "doc": "A new scene begins: materials that only the one before wore are let go as soon as this one has shown what it wears."
+    },
+    {
      "name": "turned",
      "sig": "turned: number",
      "doc": "The same as a key."
@@ -10280,6 +10285,11 @@
      "doc": ""
     },
     {
+     "name": "glow",
+     "sig": "glow: boolean",
+     "doc": "Brighter than white (HDR), if they want it and the display can."
+    },
+    {
      "name": "gpu",
      "sig": "gpu: Gpu",
      "doc": ""
@@ -10507,6 +10517,11 @@
      "name": "effects",
      "sig": "effects: number",
      "doc": "Effects, 0 to 1."
+    },
+    {
+     "name": "hdr",
+     "sig": "hdr: boolean",
+     "doc": "The sun, fire and lamps shine brighter than white where the display can show it."
     },
     {
      "name": "music",
@@ -26153,6 +26168,11 @@
      "type": "number",
      "optional": false,
      "doc": ""
+    },
+    "peak": {
+     "type": "number",
+     "optional": false,
+     "doc": "How many times brighter than white the sun, fire and lamps get on displays that can show it (HDR). 1 not at all."
     },
     "ao": {
      "type": "number",
