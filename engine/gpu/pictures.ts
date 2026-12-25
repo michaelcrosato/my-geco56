@@ -7,7 +7,7 @@ import type { Kind, Packer } from './pack'
 export interface Pic { tex: GPUTexture; view: GPUTextureView; sampler: GPUSampler; /** Its type in WGSL. */ type: string; sample: GPUTextureSampleType; dim: GPUTextureViewDimension; compare: boolean; /** Several samples per pixel. */ multi?: boolean; stamp: number }
 interface Held extends Pic { version: number; look: string }
 /** Something to draw on. */
-export interface Canvas { w: number; h: number; colors: GPUTextureView[]; /** Several samples per pixel, resolved into colors at the end of a pass. */ fine: GPUTextureView[]; depth?: GPUTextureView; formats: GPUTextureFormat[]; depthFormat?: GPUTextureFormat; samples: number; /** Which layer of a block, where colors[0] is one. */ slice?: number }
+export interface Canvas { w: number; h: number; colors: GPUTextureView[]; /** Several samples per pixel, resolved into colors at the end of a pass. */ fine: GPUTextureView[]; depth?: GPUTextureView; formats: GPUTextureFormat[]; depthFormat?: GPUTextureFormat; samples: number; /** Which layer of a block, where colors[0] is one. */ slice?: number; /** Only this part of it: from the left, from the top, width, height. */ rect?: [number, number, number, number] }
 
 const HALVE_BLOCK = /* wgsl */`
 @group(0) @binding(0) var big: texture_3d<f32>; @group(0) @binding(1) var soft: sampler;

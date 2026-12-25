@@ -62,7 +62,7 @@ function written(node) {
 const shorter = (said, node) => { const w = node && written(node); return w && (swapped || w.length < said.length) ? w : said }
 /** Parts of the engine a game may hold in its hand but never works with: no page, no list of members. */
 const INNER = /generated|char\/(creature-|anim|merge|ik|face|controller)|audio\/(dsp|instruments|band|recipes|compose|styles|names|lines)|render\/(batch|halos)|ui\/(style|themes|letters|motes|studio|shell|talk)|net\/(?!net)|input\/(?!input|pointer|glyphs|pads)|fx\/(atlas|particles|screen|ghosts|recipe)|world\/(sky|track|ground|flora|horizon|bake|patch|ripples|terrain|plants|landmarks)\/|world\/(ground|flora|horizon|bake|patch|ripples|plants|landmarks|species|crowd)\.|world\/level\/(mesh|pieces|shell|ribs|lattice|glow|light|panels|pool|surface|plans|dress|town|styles)|kit\/garage|kit\/race\/(driver|hud)|ai\/(solids|show|fight|sense)/
-const NEVER = new Set(['GecoError', 'Full', 'Goo', 'Hop', 'Take', 'Def', 'Mark', 'Link', 'KindDef', 'Emitter', 'Heard', 'Graph', 'Bank', 'Mixer', 'ModelData', 'GroundSource', 'Patch', 'Report'])
+const NEVER = new Set(['GecoError', 'Full', 'Goo', 'Hop', 'Take', 'Def', 'Mark', 'Link', 'KindDef', 'Emitter', 'Heard', 'Graph', 'Bank', 'Mixer', 'ModelData', 'GroundSource', 'Patch', 'Report', 'Sitter'])
 const mine = (d) => d && files.includes(path.resolve(d.getSourceFile().fileName))
 const at = (d) => path.relative(ROOT, d.getSourceFile().fileName)
 const inner = (d) => INNER.test(at(d).replace(/^engine\//, ''))
