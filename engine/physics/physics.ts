@@ -317,7 +317,7 @@ void _q; void _m; void _s
 
 declare module '../game' {
   interface GameConfig {
-    /** false leaves the physics library out: nothing is solid, falls, walks or drives, and the game starts sooner. The build does so by itself where nothing of the game has a body. true keeps it, for bodies that the build cannot see coming. */
+    /** false leaves the physics library out: nothing is solid or falls, and the game starts sooner. The build does so by itself where nothing has a body; true keeps it, for bodies that the build cannot see coming. */
     physics?: boolean
   }
   interface Game {
