@@ -39,9 +39,9 @@ export function sounds(found, code) {
 }
 
 // ---- things that come late ----
-/** What was first drawn in the middle of play and had to be made ready then. */
-export function lateThings(found) {
-  const all = new Map(); for (const l of found.flatMap((f) => f.late)) if (l.scene !== 'title' && !(all.get(l.name)?.at <= l.at)) all.set(l.name, l)
+/** What was first drawn in the middle of play and had to be made ready then. Only what the game has put there: a thing of it, or a material that its code names. */
+export function lateThings(found, code) {
+  const all = new Map(), named = (n) => code.some(([, t]) => new RegExp(`['"\`]${safe(n)}['"\`]`).test(t)); for (const l of found.flatMap((f) => f.late)) if (l.scene !== 'title' && (l.of || named(l.name)) && !(all.get(l.name)?.at <= l.at)) all.set(l.name, l)
   const l = [...all.values()].sort((a, b) => a.at - b.at); if (!l.length) return []
   return [[`${l.length === 1 ? 'Something is' : `${l.length} things are`} drawn for the first time in the middle of play, and a player sees ${l.length === 1 ? 'it' : 'them'} a moment late: ${list(l, 4, (x) => `${x.of ? `"${x.of}"` : 'what wears'} ${x.of ? `(${x.name})` : `"${x.name}"`} at ${Math.round(x.at)} s`)}.`, 'Make it ready while the scene is built: g.prepare(() => { … what makes it … }), or let one of each stand there from the start.']]
 }
@@ -62,8 +62,8 @@ export function idleThings(found, code, config = {}) {
   for (const k of every('options')) if (!read(k)) out.push([`The choice "${k}" in menu.options changes nothing: nobody asks for g.option('${k}').`, `Read it where it matters: if (g.option('${k}') === …). Or leave it out.`])
   for (const k of found[0]?.picks ?? []) if (!read(k) && !/\bdata\s*\[/.test(text)) out.push([`What players choose as "${k}" in menu.picks changes nothing: nobody reads player.data.${k}.`, `Use it in play: g.character(g.player.data.${k}, …).`])
   const dead = every('numbers').filter((n) => (text.match(new RegExp(`\\b${safe(n.split('.').at(-1))}\\b`, 'g')) ?? []).length < 2); if (dead.length) out.push([`Nobody reads ${list(dead, 5, (n) => `"${n}"`)} of tune(): ${dead.length > 1 ? 'their sliders do' : 'its slider does'} nothing.`, `Read T.${dead[0]} where the number is needed, or take it out.`])
-  // An event that neither the engine nor the game sends. Names that are put together while the game runs are left alone.
-  if (!/\bemit\(\s*(?!['"`][\w:-]+['"`]\s*[,)])/.test(text)) for (const m of new Map([...text.matchAll(/\.on\(\s*(['"`])([\w:-]+)\1/g)].map((m) => [m[2], m])).values()) { const n = m[2]; if (sent().has(n) || new RegExp(`emit\\(\\s*['"\`]${safe(n)}['"\`]`).test(text) || quoted(n) > (text.match(new RegExp(`\\.on\\(\\s*['"\`]${safe(n)}['"\`]`, 'g')) ?? []).length) continue; out.push([`${place(code, new RegExp(`\\.on\\(\\s*['"\`]${safe(n)}['"\`]`))} listens to "${n}", which nobody sends.`, `Send it with g.emit('${n}', …) where it happens, or listen to an event of the engine: ./geco docs EntityEvent.`]) }
+  // An event that neither the engine nor the game sends, though something of the engine is asked to tell of it. Names that are put together while the game runs are left alone.
+  if (!/\bemit\(\s*(?!['"`][\w:-]+['"`]\s*[,)])/.test(text)) for (const m of new Map([...text.matchAll(/\.on\(\s*(['"`])([\w:-]+)\1/g)].map((m) => [m[2], m])).values()) { const n = m[2]; if (!found.some((f) => f.ears.includes(n)) || sent().has(n) || new RegExp(`emit\\(\\s*['"\`]${safe(n)}['"\`]`).test(text) || quoted(n) > (text.match(new RegExp(`\\.on\\(\\s*['"\`]${safe(n)}['"\`]`, 'g')) ?? []).length) continue; out.push([`${place(code, new RegExp(`\\.on\\(\\s*['"\`]${safe(n)}['"\`]`))} listens to "${n}", which nobody sends.`, `Send it with g.emit('${n}', …) where it happens, or listen to an event of the engine: ./geco docs EntityEvent.`]) }
   return out
 }
 

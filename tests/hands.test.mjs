@@ -55,9 +55,9 @@ test('random play goes through menus of the game itself and presses the keys tha
   const s = await openPlay(b, { sees: false, tool: { quality: 'low' } }); await s.page.evaluate((o) => { window.__gecoOwn = o }, own); await run(s, 'await t.mash(8)'); const { log, far } = await s.page.evaluate(() => ({ log: window.log, far: window.__geco.g.state.hero.pos.length() })); await s.close()
   assert.ok(log.some((x) => x === 'chose Start') && log.some((x) => /^\+Key[WASD]/.test(x)) && log.some((x) => /^mouse0/.test(x)) && far > 1, `${far} ${log.join(' | ')}`)
 })
-test('a finished file is played as well, with its size, its address and in real time', { timeout: 300000 }, async () => {
+test('a finished file is played as well, with its size, its address and in real time', async () => {
   const dir = make(OWN), out = path.join(dir, 'ship', 'own.html'); assert.equal((await geco('build', dir, '--out', out, '--fast')).code, 0); fs.writeFileSync(path.join(dir, 'a.js'), "t.log(innerWidth, innerHeight, location.search, g.sceneName); await t.click('Start'); const a = performance.now(); await t.key('KeyW', 1); t.log(performance.now() - a >= 1000, g.state.hero.pos.z > 1); await t.shot('there')")
-  const r = await geco('play', out, path.join(dir, 'a.js'), '--size', '800x450', '--query', 'noui', '--real', '--quality', 'low'); assert.equal(r.code, 0, r.out); assert.match(r.out, /800 450 \?noui play\ntrue true\n/); assert.match(r.out, /pictures a second/); assert.ok(fs.existsSync(path.join(dir, 'ship', 'own-shots', 'play.jpg')), r.out); assert.match((await geco('play', out, 't.log(1)', '--size', 'big')).out, /--size big is no size/)
+  const r = await geco('play', out, path.join(dir, 'a.js'), '--size', '800x450', '--query', 'room=7', '--real', '--quality', 'low'); assert.equal(r.code, 0, r.out); assert.match(r.out, /800 450 \?room=7 play\ntrue true\n/); assert.match(r.out, /pictures a second/); assert.ok(fs.existsSync(path.join(dir, 'ship', 'own-shots', 'play.jpg')), r.out); assert.match((await geco('play', out, 't.log(1)', '--size', 'big')).out, /--size big is no size/)
 })
 const PLAY = (play, config = "controls: ['interact', 'jump']") => `import { game } from 'geco'\ngame({ title: 'Pilot', ${config}, play(g) {\n${play}\n} })\n`
 test('a camera from above stays as it is when a script looks at something or uses it; the hero turns, and the stick goes as the picture shows it', async () => {
@@ -74,4 +74,18 @@ test('of two things side by side the hand takes the one that is meant; a paper i
   assert.match(await stop(s, "await t.goTo('far')"), /The paper "Petra, driller" is open and holds the game: nothing goes on before it is read: await t\.read\(\)/)
   assert.match((await run(s, 't.log(await t.read()); t.expect(!g.ui.busy); await t.goTo("far")'))[0], /Petra, driller.*The third floor is flooded/)
   await run(s, `t.press('pause'); await t.wait(0.2); t.expect(g.paused && !!g.ui.shell.pausing); await t.click('Settings'); await t.key('Escape'); t.press('pause'); await t.wait(0.3); t.expect(!g.paused)`); assert.deepEqual((await s.problems()).map((p) => p.text), []); await s.close()
+})
+test('every menu is gone through once, and what breaks, does nothing or cannot be reached is named', async () => {
+  const s = await open(PLAY(`g.plane({ size: [40, 0, 40], mat: 'olive' }); g.character('ranger_f', { control: true })`, `controls: ['jump'], menu: { levels: ['one', { id: 'two', scene: 'cave' }], pause: [{ label: 'Field guide', run: (g) => { void g.ui.sheet({ title: 'Guide', rows: [{ label: 'Birds', run: () => { void g.ui.sheet({ title: 'Birds', rows: [{ text: 'A gull.' }] }) } }] }) } }],
+      items: [{ id: 'hats', label: 'Hats', run: async (g) => { g.save.hat = await g.menu({ title: 'Hats', items: ['Cap', 'Crown'] }) } }, { id: 'dead', label: 'Dead end', run: () => {} }, { id: 'bad', label: 'Broken', run: () => { throw new Error('no such page') } }] }, scenes: { cave(g) { g.plane({ size: [9, 0, 9] }) } }`), { tool: { scene: undefined } })
+  const [json] = await run(s, 't.log(JSON.stringify(await t.menus()))', { limit: 200 }), r = JSON.parse(json); assert.deepEqual(r.left, [], json); assert.deepEqual(r.bad.map((x) => [x.text, x.error]), [['"Dead end" on the title does nothing that one could see.', false], ['Title → Broken: menu.items \'bad\': no such page', true]], json)
+  for (const x of ['the title', 'Choose a level', 'How to play', 'Settings', 'Credits', 'Hats', 'the pause menu', 'Guide', 'Birds', 'the end of a round']) assert.ok(r.screens.includes(x), `${x} in ${r.screens.join(', ')}`); assert.ok(r.starts >= 4, json); await s.close()
+})
+test('menus of the game itself are gone through as well, also when only a press of the mouse is heard', async () => {
+  const s = await open(OWN.replace("['Start', 'Shop']", "['Start', 'Shop', 'Nothing']").replace("else if (x !== 'Sword')", "else if (x !== 'Sword' && x !== 'Nothing')"), { tool: {} }), [json] = await run(s, 't.log(JSON.stringify(await t.menus()))', { limit: 200 }), r = JSON.parse(json)
+  assert.deepEqual(r.bad.map((x) => x.text).sort(), ['"Nothing" on Own hands does nothing that one could see.', '"Sword" on Shop does nothing that one could see.'], json); assert.deepEqual([...r.screens].sort(), ['Own hands', 'Paused', 'Shop']); await s.close()
+})
+test('a page that dies ends the script with the reason, and scene and players of a script begin anew', async () => {
+  const s = await open(PLAY(`g.plane({ size: [9, 0, 9] })`, `menu: false, players: { max: 2, split: true }`)); assert.deepEqual(await run(s, `await t.start('play', { players: 2 }); t.log(g.players.length); await t.start('title'); t.log(g.players.length, g.sceneName)`), ['2', '1 play'])
+  const lost = s.pilot(await compile('await t.wait(1e5)', 'x.js')); await new Promise((r) => setTimeout(r, 500)); s.page.goto('chrome://crash').catch(() => {}); const r = await lost; assert.equal(r.crashed, true); assert.match(r.error.message, /the page died.*out of memory/); await s.close()
 })

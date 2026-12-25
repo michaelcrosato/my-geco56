@@ -2,7 +2,7 @@
 // reached, sounds that nobody hears, things that appear a moment late, goals without a way to them, what is offered and does nothing. critic.mjs makes sentences of it.
 (() => {
   const G = () => window.__geco.g, r1 = (n) => +n.toFixed(1), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), called = (e) => e.name || e.modelName || [...e.tags][0] || e.label
-  const found = { sounds: new Map(), late: new Map(), asked: new Set(), options: new Set(), words: new Map(), goals: new Map() }
+  const found = { sounds: new Map(), late: new Map(), asked: new Set(), options: new Set(), words: new Map(), goals: new Map(), ears: new Set() }
 
   // ---- sounds ----
   /** How loud a recording is at its loudest, and how many seconds pass before anybody hears it begin. */
@@ -23,11 +23,11 @@
   }
 
   // ---- what appears late ----
-  /** The newest thing in the scene that wears a material with this name. */
+  /** The newest thing in the scene that wears a material with this name. What the engine draws by itself, sparks, trails and maps, belongs to no thing. */
   const wearer = (g, name) => {
     const of = new Map(g.entities.map((e) => [e._ob, e])); let best; g.scene.traverse((o) => { if (!o.material || ![o.material].flat().some((m) => (m.name || m.type) === name)) return; for (let p = o; p; p = p.parent) { const e = of.get(p); if (e) { if (!best || e.age < best.age) best = e; return } } }); return best && called(best)
   }
-  const lately = (g) => { const all = g.render?.gpu?.late; if (!all || all.size === found.late.size) return; for (const [name, at] of all) if (!found.late.has(name)) found.late.set(name, { at: r1(at), of: g.demo ? undefined : wearer(g, name), scene: g.sceneName }) }
+  const lately = (g) => { const all = g.render?.gpu?.late; if (!all || all.size === found.late.size) return; for (const [what, at] of all) if (!found.late.has(what)) { const name = what.replace(/(, (see-through|mirrored|one sample))+$/, ''); found.late.set(what, { name, at: r1(at), of: g.demo ? undefined : wearer(g, name), scene: g.sceneName }) } }
 
   // ---- goals ----
   /** A goal that has stood for ten seconds and names something far away, while nothing on the screen points there. */
@@ -38,6 +38,9 @@
     if (it) found.goals.set(q.text, { of: [...it.tags].find((t) => t.length > 3 && words.includes(t.toLowerCase())) ?? [...it.tags][0], who: called(it), far: Math.round(it.dist(h)) })
   }
 
+  /** Events that somebody listens to on g or on a thing. An object of the game's own may have an on() as well: that is none of ours. */
+  const hears = (g) => { for (const o of [g, ...g.entities]) for (const k of (o.listeners ?? o.handlers)?.keys() ?? []) found.ears.add(k) }
+
   // ---- words over words ----
   /** Looks at the words of the page as they are now. What is wrong with them for a moment only, while something slides in or out, does not count. */
   window.__gecoLook = async (state) => {
@@ -47,17 +50,17 @@
 
   window.__gecoCritic = () => {
     const g = G(); if (g.$judged) return; g.$judged = true; listen(g); let n = 0; const tick = g._tick.bind(g)
-    g._tick = async () => { await tick(); if (++n % 12) return; lately(g); if (n % 60 === 0) quest(g) }
+    g._tick = async () => { await tick(); if (++n % 12) return; lately(g); if (n % 60 === 0) { quest(g); hears(g) } }
     // Who asks for an action, and for a choice of the menu? The engine's own parts count as well.
     const I = Object.getPrototypeOf(g.player.input), bit = I.bit; I.bit = function (name, where) { if (where !== 'set') found.asked.add(name); return bit.call(this, name, where) }
     const option = g.option; if (option) g.option = (id) => { found.options.add(id); return option(id) }
   }
   /** What was found so far, as plain data. */
   window.__gecoFound = () => {
-    const g = G(); if (!g.$judged) return null; lately(g); const S = g.ui?.shell?.o
+    const g = G(); if (!g.$judged) return null; lately(g); hears(g); const S = g.ui?.shell?.o
     return {
-      sounds: [...found.sounds].map(([name, { def, ...x }]) => ({ name, ...x, loops: !!def?.loops, takes: (def?.takes ?? []).map((t) => ({ key: t.key, ...measure(t) })).filter((t) => t.top !== undefined) })), late: [...found.late].map(([name, x]) => ({ name, ...x })), goals: [...found.goals].map(([text, x]) => ({ text, ...x })),
-      actions: g.inputs.actions.map((a) => a.name).filter((a) => !found.asked.has(a)), options: Object.keys(S?.options ?? {}).filter((k) => !found.options.has(k)), picks: Object.keys(S?.picks ?? {}), numbers: g.dev?.unread ?? [], words: [...found.words].map(([text, state]) => ({ text, state })),
+      sounds: [...found.sounds].map(([name, { def, ...x }]) => ({ name, ...x, loops: !!def?.loops, takes: (def?.takes ?? []).map((t) => ({ key: t.key, ...measure(t) })).filter((t) => t.top !== undefined) })), late: [...found.late.values()], goals: [...found.goals].map(([text, x]) => ({ text, ...x })),
+      actions: g.inputs.actions.map((a) => a.name).filter((a) => !found.asked.has(a)), options: Object.keys(S?.options ?? {}).filter((k) => !found.options.has(k)), picks: Object.keys(S?.picks ?? {}), numbers: g.dev?.unread ?? [], ears: [...found.ears], words: [...found.words].map(([text, state]) => ({ text, state })),
     }
   }
 

@@ -88,7 +88,7 @@
       const e = find(all) ?? find(H().pressable().map((b) => b.e)) ?? [...document.body.querySelectorAll('*')].reverse().find((x) => !x.childElementCount && says(x) === t && x.getClientRects().length && !x.closest('script,style'))
       if (!e) throw new Error(`click('${text}'): no such button. Buttons on screen: ${H().pressable().map((b) => b.text.slice(0, 30)).filter((x, i, l) => l.indexOf(x) === i).join(' | ') || 'none'}. This is the scene "${G().sceneName}"${G().sceneName !== 'title' && G().sceneTable().title ? `; the title is one step away: await t.start('title')` : ''}.`)
       const ours = /(^|\s)(ui|geco)-/; if (ours.test(e.getAttribute('class') ?? '') || e.parentElement?.closest('.ui-btn,.ui-card,.ui-row')) { e.click(); await sleep(30); await run(0.05); return }
-      if (!H().hit(e)) { e.scrollIntoView({ block: 'center', inline: 'center' }); await sleep(30) } const at = H().hit(e); if (!at) { const r = e.getBoundingClientRect(), over = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); throw new Error(`click('${text}'): it is there, but no player can press it: ${over ? `"${H().said(over).slice(0, 40)}" lies over it` : 'it is off the screen'}.`) }
+      if (!H().hit(e)) { e.scrollIntoView({ block: 'center', inline: 'center' }); await sleep(30) } const at = H().hit(e); if (!at) { const r = e.getBoundingClientRect(), over = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); throw new Error(`click('${text}'): it is there, but no player can press it: ${getComputedStyle(e).visibility === 'hidden' ? 'it is hidden (visibility)' : over ? `"${H().said(over).slice(0, 40)}" lies over it` : 'it is off the screen'}.`) }
       await H().press(at); await sleep(30); await run(0.05)
     }
     /** Taps or clicks the 3D world at a place, or the screen at x, y in 0..1. */
@@ -174,11 +174,13 @@
     }).filter((x) => !x.drawn && x.alpha > 0.3)
     const css = document.head.appendChild(document.createElement('style')); css.id = id; css.textContent = '#geco * { color: transparent !important; -webkit-text-fill-color: transparent !important; text-shadow: none !important; transition: none !important }'; return list
   }
-  /** Mashes buttons like an impatient player, repeatably. Whatever menu opens is left again after two seconds. Returns the milliseconds an ordinary step took: a world that is built in between does not count. */
+  /** The same small sum every time: how long it takes says how much of the machine is left for the game while others work on it as well. */
+  const sum = () => { const t = performance.now(); let x = 0; for (let i = 0; i < 3e5; i++) x += Math.sqrt(i ^ x); return performance.now() - t + (x < 0 ? 1 : 0) }
+  /** Mashes buttons like an impatient player, repeatably. Whatever menu opens is left again after two seconds. Returns the milliseconds an ordinary step took, on a machine that has nothing else to do: a world that is built in between does not count. */
   window.__gecoMonkey = async (seconds, seed = 12345) => {
     const g = G(), acts = g.inputs.actions.map((a) => a.name), p = g.player; let s = seed, held = 0; const costs = []; const rnd = () => (s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff, nav = g.ui?.nav, middle = (l) => l.sort((a, b) => a - b)[l.length >> 1] ?? 0
     // Who judges the game looks at its words every second or so, in whatever state it is.
-    let looks = 0; const judge = async () => { if (g.$judged && ++looks % 3 === 0) await window.__gecoLook(`${g.time.toFixed(0)} s into play`) }; if (window.__gecoOwn) return middle(await H().mash(seconds, rnd, window.__gecoOwn.codes, judge))
+    const sums = [], judge = async () => { if (g.$judged && sums.push(sum()) % 3 === 0) await window.__gecoLook(`${g.time.toFixed(0)} s into play`) }, took = (l) => middle(l) / (sums.length ? sums.reduce((a, x) => a + x, 0) / sums.length / Math.min(...sums) : 1); if (window.__gecoOwn) return took(await H().mash(seconds, rnd, window.__gecoOwn.codes, judge))
     const leave = () => { const l = nav?.top; if (!l) g.paused = false; else if (l.back) l.back(); else nav.press('ok', { hand: nav.hand, id: 'keys' }, false, l.player); if (nav?.top === l && l && held > 5) { nav.close(l); l.el.remove(); g.paused = false } }
     for (let t = 0, i = 0; t < seconds; t += 0.4, i++) {
       if (g.paused || (nav?.top && !nav.top.loose)) { if ((held += 0.4) > 2) leave() } else held = 0
@@ -186,6 +188,6 @@
       if (g.inputs.usesPointer) await H().press(H().spot(0.15 + rnd() * 0.7, 0.15 + rnd() * 0.7))
       const t0 = performance.now(), n = window.__geco.played; if (g.paused) g._frame(0.4, 1, false); else await run(0.4, false); const steps = (window.__geco.played - n) * 60; if (steps > 1) costs.push((performance.now() - t0) / steps); await judge()
     }
-    p.input.free(); for (let i = 0; i < 4 && held > 0 && !g.over && (g.paused || (nav?.top && !nav.top.loose)); i++) { held = 9; leave(); await run(0.1, false) } await run(1 / 60); return middle(costs)
+    p.input.free(); for (let i = 0; i < 4 && held > 0 && !g.over && (g.paused || (nav?.top && !nav.top.loose)); i++) { held = 9; leave(); await run(0.1, false) } await run(1 / 60); return took(costs)
   }
 })()
