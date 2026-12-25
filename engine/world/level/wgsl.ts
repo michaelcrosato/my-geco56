@@ -155,7 +155,7 @@ fn lvEnter(s: ptr<function, Surface>, p: Spot, px: vec2f) -> LvRoom {
   let e = at + n * 0.1; if (any(e < lv.softLo - 0.05) || any(e > lv.softHi + 0.05)) { return r; }
   let a = select(plan, min(plan, 0.5), lv.more.w >= 0.0 && at.y > lvFloor(f) + r.tall + 0.04); r.inside = a >= 0.25; r.roof = a >= 0.75; if (!r.inside) { return r; }
   r.crease = lvCreases(at, n, f, r.tall);
-#if BATCH // what stands still shows the age of the place, what moves does not
+#if BATCH && !PEOPLE // what stands still shows the age of the place, what moves does not
 #if !LV_SKY
   { let c = (*s).glow; if (c.r > 0.2 && c.r > c.b * 9.0 && c.g < c.r * 0.12) { (*s).glow *= mix(1.4, 0.05, smoothstep(0.4, 0.6, lv.wear.z)); } // red lamps are dark glass until the power fails
     else if (lv.wear.z < 1.0 && (c.g < c.r * 12.0 || c.g < c.b * 4.0) && lvAt(at.xz, f).r > -0.02) { (*s).glow *= lv.wear.z; } } // signs over the way out have a battery
@@ -185,7 +185,7 @@ fn lvLamps(r: LvRoom, s: Surface, p: Spot, f0: vec3f, dull: ptr<function, vec3f>
     let flick = floor(b.w) * 0.1; if (flick > 0.0) { power *= 1.0 - flick * (0.5 + 0.28 * sin(g.time * 9.1 + f32(k) * 2.4) + 0.22 * sin(g.time * 23.7 + f32(k) * 5.1)); }
     var color = b.rgb * power; if (max3(color) < 0.006) { continue; }
     if (lv.more.x > 0.5) { color *= lvClear(r.at, L, D, r.storey, size, r.px); } color *= mix(1.0, r.crease, 0.55); if (lv.more.y > 0.5) { color *= lvBodies(r.at, L, D, size); }
-#if !BATCH // one's own hands fill the view: in red light they would be all one sees
+#if !BATCH || PEOPLE // one's own hands fill the view: in red light they would be all one sees
     color = mix(color, vec3f(1.08, 0.98, 0.94) * dot(color, LV_GREY), 0.7 * smoothstep(1.3, 0.8, distance(p.at, g.eye)));
 #endif
     lightFrom(s, p, L, color, f0, dull, shiny);
@@ -204,7 +204,7 @@ fn lvAround(r: LvRoom, s: Surface, p: Spot, nv: f32, tone: ptr<function, vec3f>)
   var sum = mix(g.hemiGround, g.hemiSky, n.y * 0.5 + 0.5) + mix(bounced, lv.lean.rgb * l, lv.lean.a * (1.0 - 0.9 * l / (l + lv.more.z * 0.45))); // what is thrown back close to a lamp keeps its colour
   var dark = 1.0; if (s.matt < 0.5) { dark = 0.3 + 0.42 / (0.035 + 2.4 * dot(s.albedo * (1.0 - s.metal), lv.night * LV_GREY) / max(night, 1e-4)); } // dark wood and brick need more of the night light than pale walls
   sum += lv.night * roof * (dark * (0.4 + 0.6 * r.crease) * (0.62 + 0.18 * n.y + 0.38 * dot(n, vec3f(0.55, 0, 0.83))));
-#if !BATCH // whoever moves has an edge of light in the dark
+#if !BATCH || PEOPLE // whoever moves has an edge of light in the dark
   sum += lv.night * roof * 3.2 * pow2(1.0 - nv);
 #endif
   if (!r.roof) { return sum / PI + textureSampleLevel(envMap, soft, s.normal, g.env.y).rgb * g.env.x * r.crease; }

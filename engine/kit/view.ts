@@ -4,7 +4,7 @@ import type { Game } from '../game'
 import type { Character } from '../char/character'
 import type { CameraRig } from '../render/camera'
 import { clamp, fxRng, noise2, wrapAngle } from '../core/math'
-import { Arm, dress, drawn, POSE, trisOf, turned, type SleeveOptions, type Fingers, type Hold } from './arms'
+import { Arm, dress, drawn, keepLit, POSE, trisOf, turned, type SleeveOptions, type Fingers, type Hold } from './arms'
 import type { Trail } from '../fx/ribbons'
 
 /** A weight on a spring: it lags, swings through and comes to rest. */
@@ -33,7 +33,7 @@ export class FirstPerson {
   private swing = { t: 9, dir: 1, stop: 0 }; private look_ = 9; private reaching?: { t: number; at: Vector3; seconds: number; way: 'push' | 'take' | 'climb'; thing?: Object3D }; private spare?: Object3D; private homes = new Map<Object3D, Vector3>(); private trail?: Trail; private leftPos = new Vector3(); private leftQuat = new Quaternion(); private fresh = true
   constructor(readonly g: Game, readonly who: Character) { this.root.add(this.rig); this.root.name = 'first person'; this.root.scale.setScalar(NEAR) }
   /** Dresses the arms. */
-  wear(o?: SleeveOptions) { const g = this.g; if (this.right && (!o || o === this.look)) return; if (o) this.look = o; this.toy = drawn(g); const d = dress(this.who, this.look); this.right?.dispose(); this.left?.dispose(); this.right = new Arm(g, false, d, this.toy); this.left = new Arm(g, true, d, this.toy); for (const a of [this.right, this.left]) { a.fill(this.toy ? 0.22 : 0.05); this.root.add(a.root) } }
+  wear(o?: SleeveOptions) { const g = this.g; if (this.right && (!o || o === this.look)) return; if (o) this.look = o; this.toy = drawn(g); const d = dress(this.who, this.look); this.right?.dispose(); this.left?.dispose(); this.right = new Arm(g, false, d, this.toy); this.left = new Arm(g, true, d, this.toy); for (const a of [this.right, this.left]) { keepLit(a.root, this.toy ? 0.22 : 0.05); this.root.add(a.root) } }
   /** Takes something in the hands, or nothing. */
   take(held?: Held, arms?: SleeveOptions) {
     if (!this.g.assets.has('model', 'first_person_hands')) { this.rig.clear(); this.held = held; if (held) this.rig.add(held.object); return }
@@ -47,8 +47,8 @@ export class FirstPerson {
     const tris = trisOf(lamp, _m.copy(lamp.matrixWorld).invert().clone()), quat = turned([0.42, -0.91, 0], [0.52, 0.24, 0.82]), pos = new Vector3(0.007, -0.0155, -0.004) /* from below, the palm turned up: so the wrist stays straight while the beam goes ahead */; this.hold.lamp = { pos, quat, fingers: this.left!.close(this.seen(tris, pos, quat, true)) }
   }
   /** Even light on hands and what they hold, on top of what is always there. */
-  lighten(x: number) { this.root.traverse((n) => { const f = ((n as Mesh).material as any)?.userData?.gFill; if (f) f.value = (f.least ??= f.value) + x }) }
-  private own(o: Object3D, fill: number) { o.traverse((n) => { const x = n as Mesh; n.castShadow = false; n.receiveShadow = true; n.renderOrder = 5; n.frustumCulled = false; const m = x.material as any; if (m && !m.userData?.gFill) { const c = m.clone(); c.onBeforeCompile = m.onBeforeCompile; c.customProgramCacheKey = m.customProgramCacheKey; c.userData = { ...m.userData, gFill: { value: fill } }; x.material = c } }) }
+  lighten(x: number) { this.root.traverse((n) => { const p = (n as any).paint; if (p?.least !== undefined) p.fill = p.least + x }) }
+  private own(o: Object3D, fill: number) { keepLit(o, fill); o.traverse((n) => { n.castShadow = false; n.receiveShadow = true; n.renderOrder = 5; n.frustumCulled = false }) }
   /** Triangles as the palm sees them. */
   private seen(t: Float32Array, pos: Vector3, quat: Quaternion, left: boolean) { _n.compose(pos, quat, ONE).invert(); if (left) _n.premultiply(MIRROR); const o = new Float32Array(t.length); for (let i = 0; i < t.length; i += 3) _v.fromArray(t, i).applyMatrix4(_n).toArray(o, i); return o }
   private grip(h: Held, tris: Float32Array) {
