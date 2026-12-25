@@ -42,10 +42,10 @@
   const hears = (g) => { for (const o of [g, ...g.entities]) for (const k of (o.listeners ?? o.handlers)?.keys() ?? []) found.ears.add(k) }
 
   // ---- words over words ----
-  /** Looks at the words of the page as they are now. What is wrong with them for a moment only, while something slides in or out, does not count. */
+  /** Looks at the words of the page as they are now; a clock that counts is one case, not sixty. What is wrong with them for a moment only, while something slides in or out, does not count. */
   window.__gecoLook = async (state) => {
-    const wrong = () => window.__gecoAudit().out.filter((x) => !x.startsWith("The player's character")), first = wrong().filter((x) => !found.words.has(x)); if (!first.length) return
-    for (const a of document.getAnimations()) try { a.finish() } catch { /* one without an end */ } await sleep(40); await window.__gecoRun(0.3); const again = new Set(wrong()); for (const x of first) if (again.has(x)) found.words.set(x, state)
+    const same = (x) => x.replace(/\d+/g, '#'), wrong = () => window.__gecoAudit().out.filter((x) => !x.startsWith("The player's character")), first = wrong().filter((x) => !found.words.has(same(x))); if (!first.length) return
+    for (const a of document.getAnimations()) try { a.finish() } catch { /* one without an end */ } await sleep(40); await window.__gecoRun(0.3); const again = new Set(wrong()); for (const x of first) if (again.has(x)) found.words.set(same(x), { text: x, state })
   }
 
   window.__gecoCritic = () => {
@@ -60,7 +60,7 @@
     const g = G(); if (!g.$judged) return null; lately(g); hears(g); const S = g.ui?.shell?.o
     return {
       sounds: [...found.sounds].map(([name, { def, ...x }]) => ({ name, ...x, loops: !!def?.loops, takes: (def?.takes ?? []).map((t) => ({ key: t.key, ...measure(t) })).filter((t) => t.top !== undefined) })), late: [...found.late.values()], goals: [...found.goals].map(([text, x]) => ({ text, ...x })),
-      actions: g.inputs.actions.map((a) => a.name).filter((a) => !found.asked.has(a)), options: Object.keys(S?.options ?? {}).filter((k) => !found.options.has(k)), picks: Object.keys(S?.picks ?? {}), numbers: g.dev?.unread ?? [], ears: [...found.ears], words: [...found.words].map(([text, state]) => ({ text, state })),
+      actions: g.inputs.actions.map((a) => a.name).filter((a) => !found.asked.has(a)), options: Object.keys(S?.options ?? {}).filter((k) => !found.options.has(k)), picks: Object.keys(S?.picks ?? {}), numbers: g.dev?.unread ?? [], ears: [...found.ears], words: [...found.words.values()],
     }
   }
 
