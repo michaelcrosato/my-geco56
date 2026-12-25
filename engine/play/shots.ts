@@ -80,8 +80,11 @@ export class Lens {
       if (free - off * 0.1 > best + 0.02) { best = free - off * 0.1; this.spot = at.clone().addScaledVector(v, l * Math.min(1, free)) }
     }
   }
-  /** Something has been in the way for a while: it cuts to another place. */
-  private blocked(yes: boolean, dt: number) { this.hidden = yes ? this.hidden + dt : 0; if (this.hidden < 0.7) return; this.hidden = 0; this.t = 0; this.choose(); this.g.render.pipeline.cut() }
+  /** Something has been in the way for a while: it cuts to a better place, if there is one, and otherwise looks for one again later. */
+  private blocked(yes: boolean, dt: number) {
+    this.hidden = yes ? this.hidden + dt : Math.min(0, this.hidden + dt); if (this.hidden < 0.7) return; const { side, round, raise, pull, spot } = this; this.hidden = -2.5; this.choose()
+    if (!spot && this.pull < pull + 0.15) { Object.assign(this, { side, round, raise, pull }); return } this.t = 0; this.g.render.pipeline.cut()
+  }
 
   /** Places the camera and what it looks at, and gives its degrees. */
   private film(cam: PerspectiveCamera, aim: Vector3, dt: number): number {
@@ -91,7 +94,8 @@ export class Lens {
       return clamp(Math.atan(this.wide / 2 / l) * 360 / Math.PI, 16, 58)
     }
     const way = this.way + this.side * (S.way + this.round + (S.turn ?? 0) * this.t), up = S.up + this.raise, d = this.back * (1 - Math.min(0.22, (S.near ?? 0) * this.t)), v = _dir.set(Math.sin(way) * Math.cos(up), Math.sin(up), Math.cos(way) * Math.cos(up)), free = clamp(P.room(at, v, Math.min(0.2, this.tall * 0.1), d, this.of) / d, 0.05, 1)
-    this.pull = damp(this.pull, free, free < this.pull ? 12 : 1.8, dt); cam.position.copy(at).addScaledVector(v, d * this.pull); this.blocked(free < 0.3, dt)
-    const floor = g.groundAt(cam.position.x, cam.position.z); if (floor < at.y) cam.position.y = Math.max(cam.position.y, floor + Math.min(0.35, this.tall * 0.22)); return S.fov
+    this.pull = damp(this.pull, free, free < this.pull ? 12 : 1.8, dt); cam.position.copy(at).addScaledVector(v, d * this.pull); this.blocked(free < 0.62, dt)
+    const floor = g.groundAt(cam.position.x, cam.position.z); if (floor < at.y) cam.position.y = Math.max(cam.position.y, floor + Math.min(0.35, this.tall * 0.22))
+    return clamp(Math.atan(this.wide / 2 / (this.back * this.pull)) * 360 / Math.PI, S.fov, 62) // with a wall at its back it sees wider
   }
 }
