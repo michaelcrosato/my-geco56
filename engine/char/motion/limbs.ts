@@ -104,9 +104,9 @@ class Hand extends Limb {
   /** What it is off the pose since it let go or took hold anew: place, turn, and how far the elbow is round. */ readonly rest = new Rest(); readonly turn = new Quaternion(); round = 0; /** Seconds until half of that is gone. */ half = 0.05; age = -1
   /** How far the collarbone has come along, as axis times radians. */ readonly shrug = new Vector3(); /** How far round the elbow was drawn. */ swung = 0
   /** What it held on the last frame, and how it was turned. */ had: Grip | null = null; readonly drawn = new Quaternion(); /** What of it is on the place, from the wrist and at rest. */ readonly felt = new Vector3(); /** What it found most at ease: turned on its place, tipped up on its fingers, elbow swung aside, in radians; and on a wall that he goes along metres ahead and up. */ readonly ease = [0, 0, 0, 0, 0]; /** Which way the thing faces, in the model. */ readonly face = new Vector3()
-  /** It has just set out for this place. */ anew = false; /** Metres it lacks to its place, and seconds since it does. Too long: it has let go until it can reach again. */ lack = 0; short = 0; lost = false; /** Metres that the hips go along for it because all else was not enough. */ more = 0
+  /** It has just set out for this place. */ anew = false; /** Metres it lacks to its place, and seconds since it does. Too long: it has let go until it can reach again. */ lack = 0; short = 0; lost = false
   constructor(name: LimbName, readonly first: number, readonly side: 1 | -1, /** Middle of a closed hand from the wrist, at rest. */ readonly palm: Vector3) { super(name) }
-  clear() { this.held = this.lost = false; this.had = null; this.age = -1; this.share = this.lack = this.short = this.more = 0; this.round = this.swung = 0; this.ease.fill(0); this.rest.clear(); this.turn.identity(); this.shrug.set(0, 0, 0) }
+  clear() { this.held = this.lost = false; this.had = null; this.age = -1; this.share = this.lack = this.short = 0; this.round = this.swung = 0; this.ease.fill(0); this.rest.clear(); this.turn.identity(); this.shrug.set(0, 0, 0) }
 }
 /** To the nearest rung, or the nearest hold of a wall. */
 const snap = (v: Vector2, every: number, both: boolean) => { if (every) { v.x = Math.round(v.x / every) * every; if (both) v.y = Math.round(v.y / every) * every } return v }
@@ -200,7 +200,7 @@ export class Limbs {
     } f.age++
     if (mode === STEP) this.pass(f, S); else { _b.copy(S).add(f.rest.x); _b.y += this.under(f, _b, mode); this.lay(f, mode === FREE ? UP : f.lie, f.twist) } if (mode === FREE) return
     // It does not graze the ground on its way: until shortly before its turn it stays clear of it. Then it stands as soon as it is there, and the pose does not take it further.
-    const calm = flat(f.pace.x, f.pace.z) < 1 + 0.3 * flat(now.vel.x, now.vel.z), heel = _c.copy(this.heel).applyQuaternion(f.turn).multiplyScalar(s).add(f.ankle), gone = flat(_b.x - f.at.x, _b.z - f.at.z), soon = mode === STEP ? f.since > 0.6 * f.last : mode === GAIT ? turn ? f.rest.x.lengthSq() < 0.005 * k * k && (!f.gone || round < this.stand - 0.15) && (calm || round > 0.3 * this.stand) : !f.gone && calm && left < 0.07 && (gone > 0.06 * k || f.since > 0.1) : true, least = soon ? 0 : (f.gone ? 0.05 : 0.03) * Math.max(1, k) * clamp(gone / 0.025); if (f.rough || f.picked > 0 || f.gone && this.feet[1 - f.side].rough) this.pick(f, heel, least, soon, dt); let over = Math.min(_b.y - this.sole * s - this.under(f, _b, mode), heel.y - this.under(f, heel, mode)); if (over < least) { _b.y += least - over; f.ankle.y += least - over; over = least } if (mode === SLIDE) return
+    const calm = flat(f.pace.x, f.pace.z) < 1 + 0.3 * flat(now.vel.x, now.vel.z), heel = _c.copy(this.heel).applyQuaternion(f.turn).multiplyScalar(s).add(f.ankle), gone = flat(_b.x - f.at.x, _b.z - f.at.z), soon = mode === STEP ? f.since > 0.6 * f.last && flat(_b.x - S.x, _b.z - S.z) < 0.04 * k : mode === GAIT ? turn ? f.rest.x.lengthSq() < 0.005 * k * k && (!f.gone || round < this.stand - 0.15) && (calm || round > 0.3 * this.stand) : !f.gone && calm && left < 0.07 && (gone > 0.06 * k || f.since > 0.1) : true, least = soon ? 0 : (f.gone ? 0.05 : 0.03) * Math.max(1, k) * clamp(gone / 0.025); if (f.rough || f.picked > 0 || f.gone && this.feet[1 - f.side].rough) this.pick(f, heel, least, soon, dt); let over = Math.min(_b.y - this.sole * s - this.under(f, _b, mode), heel.y - this.under(f, heel, mode)); if (over < least) { _b.y += least - over; f.ankle.y += least - over; over = least } if (mode === SLIDE) return
     if (soon && (turn || over < 0.026 * k || mode === STEP && f.since >= f.last || mode === STAND && f.since > 0.3) && (f.lack < 0.04 * k || mode !== GAIT) || f.due > 0 && mode !== STEP && f.low < 0.4 * k && (mode !== GAIT || round > 0.7)) {
       if (mode === GAIT) { f.early = !turn; f.hover = clamp(f.low, -0.1 * k, 0.12 * k); this.learn(f, p, now) } this.land(f, now); if (mode !== GAIT) f.mode = STAND
     }
@@ -254,7 +254,7 @@ export class Limbs {
     const top = gripDrawn(f.next, f.to).y; wayDrawn(f.next, f.next.out, f.then)
     // On steps the whole foot needs room: a heel that would be in the step behind it goes further on, toes that would be in the next one stay back, and the ball does not stand on the very edge.
     if (f.mode === GAIT && !f.rough && !this.feet[1 - f.side].rough && Math.abs(top - y) < 0.03 * k && (!f.stood || Math.abs(top - level(f.at, f.up, at.x, at.z)) < 0.03 * k)) return
-    const long = this.foot * this.s, heel = this.edge(f, at, -long, 1), toes = heel ? 0 : this.edge(f, at, 0.4 * long, 1); let room = heel ? long + heel + 0.015 * k : toes ? toes - 0.4 * long - 0.01 * k : 0; if (!room) { const drop = this.edge(f, at, -0.3 * long, -1); if (drop) room = 0.3 * long + drop }
+    const long = this.foot * this.s, heel = this.edge(f, at, -long, 1), toes = heel ? 0 : this.edge(f, at, 0.4 * long, 1); let room = heel ? long + heel + 0.015 * k : toes ? toes - 0.4 * long - 0.01 * k : 0; if (!room) { const from = this.edge(f, at, -0.3 * long, -1), to = from ? 0 : this.edge(f, at, 0.15 * long, -1); room = from ? 0.3 * long + from : to ? to - 0.15 * long : 0 }
     if (room && Math.abs(this.over(f, at, room)) < 0.03 * k) f.room = room
   }
   private walk(at: Vector3, g: Grip) {
@@ -319,14 +319,13 @@ export class Limbs {
     const { P } = p, { s, k, len } = this, go = _x.set(0, 0, 0); let need = 0, most = 0.11, n = 0, deep = 0
     if (mode !== GAIT) for (const h of this.hands) if (h.share > 0) {
       const i = h.first, S = _a.fromArray(P, i * 3), d = _b.copy(h.goal).sub(S), far = d.length() || 1e-6, L = len[i + 1] + len[i + 2], long = L + Math.abs(h.palm.x); d.divideScalar(far)
-      const gives = 0.3 * (_c.fromArray(P, B.middle * 3).sub(S).cross(d).length() + _d.fromArray(P, i * 3 - 3).sub(S).cross(d).length()), miss = Math.max(0, far - 0.985 * long - gives)
-      // What it lacked in the end on the last frame counts too, until it lacks nothing.
-      h.more = clamp(h.more + (h.lack > 0.002 ? 20 * h.lack / s : -h.more) * dt, 0, 0.2 * this.leg); if (miss + h.more > 1e-4) { go.addScaledVector(d, (miss + h.more) * h.lead); n++ }
-      // Down to what is low and out of reach of a stretched arm: a bend of the knees.
-      const y = S.y - h.goal.y, x = flat(S.x - h.goal.x, S.z - h.goal.z); if (mode !== FREE && y > 0.5 * long && x < long) deep = Math.max(deep, (y - Math.sqrt(1.1 * long * long - x * x)) * h.lead)
+      const gives = 0.3 * (_c.fromArray(P, B.middle * 3).sub(S).cross(d).length() + _d.fromArray(P, i * 3 - 3).sub(S).cross(d).length()), all = 0.985 * long + gives; if (far <= all) continue
+      // Down to what is low his knees bend, to all else the hips go along.
+      const y = S.y - h.goal.y, x = flat(S.x - h.goal.x, S.z - h.goal.z); if (mode !== FREE && y > 0.5 * long && x < all) deep = Math.max(deep, (y - Math.sqrt(all * all - x * x)) * h.lead); else { go.addScaledVector(d, (far - all) * h.lead); n++ }
     }
-    if (n > 1) go.divideScalar(n); if (mode !== FREE) go.y = 0; this.sway.lerp(go.clampLength(0, (mode === FREE ? 0.23 : 0.125) * this.leg), 1 - Math.exp(-14 * dt)); if (this.sway.lengthSq() > 1e-7) this.shift(P, this.sway); if (Math.abs(this.sunk) > 1e-4) this.shift(P, _a.set(0, this.sunk / s, 0))
-    if (deep > 0) { need = deep; most = 0.45 }
+    // Who bends down that far sits back, so that he does not fall over his toes.
+    if (n > 1) go.divideScalar(n); if (mode !== FREE) go.y = 0; if (deep > 0) go.z -= 0.2 * deep; this.sway.lerp(go.clampLength(0, (mode === FREE ? 0.23 : 0.125) * this.leg), 1 - Math.exp(-14 * dt)); if (this.sway.lengthSq() > 1e-7) this.shift(P, this.sway); if (Math.abs(this.sunk) > 1e-4) this.shift(P, _a.set(0, this.sunk / s, 0))
+    if (deep > 0) { need = deep; most = 0.5 }
     if (mode !== FREE) for (const f of this.feet) if (f.mode !== NAMED) {
       _hip.fromArray(P, f.first * 3); by(_ankle.copy(f.ankle), this.undo, true); this.balls(f, _ball); const long = this.reachOf(f); raise(_ball, _ankle, _hip, long, f.on ? mode === GAIT ? 0.6 : 0.06 : 0.3)
       const x = _hip.x - _ankle.x, z = _hip.z - _ankle.z, d = _hip.y - _ankle.y - Math.sqrt(Math.max(0, long * long - x * x - z * z)); if (d > 0 && x * x + z * z < long * long * 0.8) need = Math.max(need, d); if (Math.abs(f.at.y - level(this.root, f.up, f.at.x, f.at.z)) > 0.03 * k) most = Math.max(most, 0.24)
@@ -415,16 +414,16 @@ export class Limbs {
   }
   /** Where a hand is or goes on this frame, in the model. */
   private aim(h: Hand, p: BodyPose, now: Cue, dt: number) {
-    h.heed(now.holds[h.name], now, dt); const g = h.grip; if (!g) { h.share = h.lead = h.more = 0; h.lost = h.held = false; return }
+    h.heed(now.holds[h.name], now, dt); const g = h.grip; if (!g) { h.share = h.lead = 0; h.lost = h.held = false; return }
     this.place(h, p, h.first, h.side, dt, h.at, h.out, h.along, h.goal); by(h.goal, this.undo, true); h.share = h.way > 0 ? smooth(0, h.way, h.t) : 1; h.lead = h.way > 0 ? smooth(0, h.way, h.t + 0.07) : 1; by(h.at, this.undo, true); by(h.face.copy(h.out), this.undo, false).normalize(); by(h.along, this.undo, false).normalize()
     // Out of reach for too long: it has let go, until the place comes near again.
     if (h.lost && _a.fromArray(p.P, h.first * 3).distanceTo(h.at) < 0.95 * (this.len[h.first + 1] + this.len[h.first + 2]) + Math.abs(h.palm.x)) { h.lost = false; h.t = 0 } if (h.lost) h.share = h.lead = 0
   }
-  /** The chest goes with hands that do not reach their place: up to 20 degrees, the head keeps looking where it did. */
+  /** The chest goes with hands that do not reach their place: up to 20 degrees, further only down to the floor when his knees are bent already. The head keeps looking where it did. */
   private lean(p: BodyPose, dt: number) {
     const { P } = p, to = _x.set(0, 0, 0), c = _c.fromArray(P, B.middle * 3); let all = 0
     for (const h of this.hands) if (h.share > 0) { const S = _a.fromArray(P, h.first * 3), d = _b.copy(h.goal).sub(S), far = d.length(), lack = far - 0.94 * (this.len[h.first + 1] + this.len[h.first + 2]) - Math.abs(h.palm.x); S.sub(c); all += S.lengthSq(); if (lack > 0) to.add(S.cross(d).multiplyScalar(lack * h.lead / far)) }
-    if (all) to.divideScalar(all).clampLength(0, 0.35); this.help.lerp(to, 1 - Math.exp(-14 * dt)); const angle = this.help.length(); if (angle < 1e-4) return; const axis = _d.copy(this.help).divideScalar(angle)
+    if (all) to.divideScalar(all).clampLength(0, 0.35 + 0.65 * smooth(0.1, 0.45, this.low / this.k)); this.help.lerp(to, 1 - Math.exp(-14 * dt)); const angle = this.help.length(); if (angle < 1e-4) return; const axis = _d.copy(this.help).divideScalar(angle)
     let n = 0; for (let i = B.spine; i <= B.chest; i++) if (this.len[i] > 1e-4) n++; for (let i = B.spine; i <= B.chest; i++) if (this.len[i] > 1e-4) turn(p, i, B.handR, _q.setFromAxisAngle(axis, angle / n), _a.fromArray(P, i * 3)); turn(p, B.neck, B.head, _q.setFromAxisAngle(axis, -0.6 * angle), _a.fromArray(P, B.neck * 3))
   }
   /** Collarbone, arm, wrist: first the way there on an arc clear of the chest, then exactly on its place. */
@@ -439,19 +438,20 @@ export class Limbs {
     const line = _line.copy(W).sub(S).normalize(), side = _side.fromArray(P, i * 3 + 3).sub(S).addScaledVector(_a.set(0, 0, -1).applyQuaternion(_q.fromArray(G, i * 4)), 0.02 * L); line.copy(_x.fromArray(P, i * 3 + 6).sub(S.fromArray(P, i * 3))).normalize(); side.addScaledVector(line, -side.dot(line))
     if (!free) { this.settle(h, g!.palm, S, pole, dt); to.copy(_wristTo); if (k < 1) { to.lerpVectors(from, to, k); this.around(p, h, to, 4 * k * (1 - k)) } }
     const lack = this.fold(i, S, to, line, side, pole, k, h.round); h.swung = _round; this.set(p, i)
-    // The turn of the hand, half of its twist against the forearm goes to that: there is no other bone for it.
-    const f = _f.copy(_end).sub(_mid).normalize(), fore = _q.fromArray(G, i * 4 + 4), hand = free ? _hand : _hand.slerp(_s, smooth(0, 0.9, k)), rel = _r.copy(hand).multiply(_t.copy(fore).invert()); let twist = 2 * Math.atan2(rel.x * f.x + rel.y * f.y + rel.z * f.z, rel.w); twist = wrapAngle(twist); fore.premultiply(_r.setFromAxisAngle(f, 0.5 * twist * (free ? clamp(h.rest.x.length() * 20) : k))).toArray(G, i * 4 + 4); hand.toArray(G, i * 4 + 8)
+    // The turn of the hand. How far that is round from where the thumb is on the inside of the elbow, half of it is seen at the wrist and half at the elbow: there is no other bone for it.
+    const f = _f.copy(_end).sub(_mid).normalize(), fore = _q.fromArray(G, i * 4 + 4), hand = free ? _hand : _hand.slerp(_s, smooth(0, 0.9, k)), rel = _r.copy(hand).multiply(_t.copy(fore).invert()), twist = 2 * Math.atan2(rel.x * f.x + rel.y * f.y + rel.z * f.z, rel.w), inner = _x.copy(S).sub(_mid), thumb = _d.copy(AHEAD).applyQuaternion(fore), has = Math.atan2(_e.crossVectors(inner.addScaledVector(f, -inner.dot(f)), thumb).dot(f), inner.dot(thumb))
+    fore.premultiply(_r.setFromAxisAngle(f, (0.5 * wrapAngle(twist + has) - has) * (free ? clamp(h.rest.x.length() * 20) : k))).toArray(G, i * 4 + 4); hand.toArray(G, i * 4 + 8)
     W.fromArray(P, i * 3 + 6); h.speed.copy(W).sub(h.wrist).divideScalar(dt); h.wrist.copy(W); h.drawn.copy(hand); const nearer = lack * this.s < h.lack - 0.1 * dt; h.lack = lack * this.s
     // What it only just misses it still stretches for; from what is far off it lets go at once.
-    h.short = free || k < 1 || h.lack < 0.015 ? 0 : nearer ? h.short : h.short + dt * (1 + 20 * Math.max(0, h.lack / this.k - 0.05)); if (h.short > 0.2) { h.lost = true; h.short = h.more = 0 } h.held = !free && k >= 1 && h.lack < 0.015; if (!free && k >= 1) this.seen.short = Math.max(this.seen.short, h.lack)
+    h.short = free || k < 1 || h.lack < 0.015 ? 0 : nearer ? h.short : h.short + dt * (1 + 20 * Math.max(0, h.lack / this.k - 0.05)); if (h.short > 0.2) { h.lost = true; h.short = 0 } h.held = !free && k >= 1 && h.lack < 0.015; if (!free && k >= 1) this.seen.short = Math.max(this.seen.short, h.lack)
   }
   /** The collarbone goes with an arm that does not reach a place: up to 20 degrees. */
   private collar(p: BodyPose, h: Hand, to: Vector3, long: number, share: number, dt: number) {
     const i = h.first, J = _w.fromArray(p.P, i * 3 - 3), up = share && raise(J, _u.fromArray(p.P, i * 3), to, 0.965 * long, 0.35); h.shrug.lerp(up ? _v.copy(_axis).multiplyScalar(up * share) : _v.set(0, 0, 0), 1 - Math.exp(-20 * dt))
     const a = h.shrug.length(); if (a > 1e-4) turn(p, i - 1, i + 2, _q.setFromAxisAngle(_d.copy(h.shrug).divideScalar(a), a), J)
   }
-  /** Where an elbow goes with its hand, in the model: out when the arm is up, down and out when it is ahead, back when it hangs. */
-  private elbow(p: BodyPose, h: Hand) { const d = _a.copy(h.wrist).lerp(h.at, h.share).sub(_b.fromArray(p.P, h.first * 3)).normalize().applyQuaternion(_r.fromArray(p.G, B.chest * 4).invert()), up = Math.max(0, d.y), low = Math.max(0, -d.y); return _pole.set(h.side * (0.5 + 0.55 * up), -0.9 * (1 - up), -0.3 - 0.65 * low * low).applyQuaternion(_r.invert()) }
+  /** Where an elbow goes when its hand is there, in the model: out when the arm is up, down and out when it is ahead, back when it hangs. */
+  private elbow(p: BodyPose, h: Hand) { const d = _a.copy(h.at).sub(_b.fromArray(p.P, h.first * 3)).normalize().applyQuaternion(_r.fromArray(p.G, B.chest * 4).invert()), up = Math.max(0, d.y), low = Math.max(0, -d.y); return _pole.set(h.side * (0.5 + 0.55 * up), -0.9 * (1 - up), -0.3 - 0.65 * low * low).applyQuaternion(_r.invert()) }
   /** Keeps a wrist on its way clear of the chest. */
   private around(p: BodyPose, h: Hand, v: Vector3, share: number) {
     const a = _a.fromArray(p.P, 0), b = _b.fromArray(p.P, B.neck * 3).sub(a), t = clamp(_c.copy(v).sub(a).dot(b) / b.lengthSq()), d = _c.copy(v).sub(a.addScaledVector(b, t)), r = d.length(), least = 0.3 * this.leg / 0.876; if (r >= least) return
@@ -468,12 +468,14 @@ export class Limbs {
     if (round) { const T = _t0.copy(h.along); if (T.y * 1.2 - T.x * side + T.z * 0.3 < 0) T.negate(); _f1.copy(n).negate().addScaledVector(T, n.dot(T)).normalize(); _f0.crossVectors(T, _f1).normalize(); if (_f0.y < 0) _f0.negate() }
     else { _f0.copy(h.at).sub(S).setY(0).multiplyScalar(0.8).add(UP); _f0.addScaledVector(n, -_f0.dot(n)).normalize(); _f1.crossVectors(_f0, n).multiplyScalar(side) }
     if (palm === 'clip') { _s.copy(_hand); h.felt.copy(h.palm); _wristTo.copy(h.at).sub(_c.copy(h.felt).applyQuaternion(_s)); return }
-    const first = h.anew, plane = h.grip!.kind === 'plane' && !(h.grip as Rungs).every, most = first ? 0.35 : (h.lack > 0.003 ? 20 : h.share < 1 || h.track.done < 1 ? 12 : 4) * dt, hook = palm === 'hook'; h.anew = false; let was = 0
+    const first = h.anew, plane = h.grip!.kind === 'plane' && !(h.grip as Rungs).every, most = first ? 0.35 : (h.lack > 0.003 ? 20 : h.share < 1 || h.track.done < 1 ? 12 : 4) * dt, hook = palm === 'hook', flat = !round && palm !== 'fist'; h.anew = false; let was = Infinity
+    // On the way there his shoulder counts from where it will be: as near as his arm is long.
+    const from = _x.copy(S); if (h.share < 1) { from.sub(h.at); from.multiplyScalar(Math.min(1, (0.97 * (this.len[h.first + 1] + this.len[h.first + 2]) + Math.abs(h.palm.x)) / (from.length() || 1))).add(h.at) }
     // Taking hold it looks round first how it could lie at all.
-    if (first) { ease.fill(0); let best = 0; was = Infinity; for (let i = -3; i <= 3; i++) { ease[0] = hook ? Math.abs(i) * 0.5 : palm === 'fist' ? 0 : 0.7 * i; const x = this.strain(h, palm, S); if (x < was) { was = x; best = ease[0] } } ease[0] = best } was = this.strain(h, palm, S)
+    if (first) { let spin = 0, tip = 0, swing = 0; ease.fill(0); for (let i = -3; i <= 3; i++) for (let j = 0; j < (flat ? 2 : 1); j++) for (let k = -1; k <= 1; k++) { ease[0] = hook ? Math.abs(i) * 0.5 : palm === 'fist' ? 0 : 0.7 * i; ease[1] = 0.6 * j; ease[2] = 0.8 * k; const x = this.strain(h, palm, from); if (x < was) { was = x; spin = ease[0]; tip = ease[1]; swing = ease[2] } } ease[0] = spin; ease[1] = tip; ease[2] = swing } was = this.strain(h, palm, from)
     for (let r = first ? 8 : 1; r > 0; r--) {
-      for (let j = 0; j < 5; j++) { _slope[j] = 0; if (j === 1 && round || palm === 'fist' && j < 2 || j > 2 && !plane) continue; const d = j > 2 ? 0.005 : 0.02; ease[j] += d; _slope[j] = (this.strain(h, palm, S) - was) / d; ease[j] -= d }
-      for (let j = 0; j < 5; j++) ease[j] = clamp(ease[j] + (j > 2 ? clamp(-0.02 * _slope[j], -0.25 * most, 0.25 * most) : clamp(-0.18 * _slope[j], -most, most)), hook && !j ? -0.2 : LEAST[j], hook && !j ? 2.5 : MOST[j]); was = this.strain(h, palm, S)
+      for (let j = 0; j < 5; j++) { _slope[j] = 0; if (j === 1 && round || palm === 'fist' && j < 2 || j > 2 && !plane) continue; const d = j > 2 ? 0.005 : 0.02; ease[j] += d; _slope[j] = (this.strain(h, palm, from) - was) / d; ease[j] -= d }
+      for (let j = 0; j < 5; j++) ease[j] = clamp(ease[j] + (j > 2 ? clamp(-0.02 * _slope[j], -0.25 * most, 0.25 * most) : clamp(-0.18 * _slope[j], -most, most)), hook && !j ? -0.2 : LEAST[j], hook && !j ? 2.5 : MOST[j]); was = this.strain(h, palm, from)
     }
     if (plane) h.at.addScaledVector(h.along, ease[3]).addScaledVector(UP, ease[4])
     // From how it is at rest, fingers out and palm down, to that.
@@ -487,12 +489,14 @@ export class Limbs {
     else { const k = clamp(tip / 0.4); N.copy(n).negate(); _v.copy(F); F.multiplyScalar(Math.cos(tip)).addScaledVector(N, Math.sin(tip)); N.multiplyScalar(Math.cos(tip)).addScaledVector(_v, -Math.sin(tip)); x *= 0.95 + 0.9 * k; y *= 0.5 - 0.3 * k; cost += 0.08 * spin * spin + 0.8 * tip * tip }
     h.felt.set(x * h.side, -y, 0); const W = _wristTo.copy(h.at).addScaledVector(h.along, ahead).addScaledVector(UP, up).addScaledVector(F, -x).addScaledVector(N, -y), d = _v.copy(W).sub(S), far = d.length() || 1e-6, D = clamp(far, Math.abs(l1 - l2) + 0.02, (l1 + l2) * 0.999); d.divideScalar(far)
     const p = _elbowTo.copy(_pole0).addScaledVector(d, -_pole0.dot(d)).normalize().applyAxisAngle(d, swing), cos = clamp((l1 * l1 + D * D - l2 * l2) / (2 * l1 * D), -1, 1), sin = Math.sqrt(1 - cos * cos)
-    // The forearm goes from the elbow to the wrist.
-    const fx = d.x * (D - cos * l1) - p.x * sin * l1, fy = d.y * (D - cos * l1) - p.y * sin * l1, fz = d.z * (D - cos * l1) - p.z * sin * l1, bend = Math.acos(clamp((F.x * fx + F.y * fy + F.z * fz) / l2, -1, 1)), over = Math.max(0, bend - 1.05), much = Math.max(0, bend - 1.3), lack = Math.max(0, far - 0.99 * (l1 + l2)) / (l1 + l2)
-    return cost + 12 * (ahead * ahead + up * up) + 0.35 * swing * swing + 1.5 * over * over + 6 * much * much + 200 * lack * lack
+    // The forearm goes from the elbow to the wrist. At ease the thumb is on the inside of the elbow; from there a forearm turns by a quarter to either side, not more.
+    const a = (D - cos * l1) / l2, b = sin * l1 / l2, f = _e.copy(d).multiplyScalar(a).addScaledVector(p, -b), inner = _u.copy(d).multiplyScalar(-b).addScaledVector(p, -a), T = _d.crossVectors(N, F).multiplyScalar(h.side), along = F.dot(f), turned = Math.acos(clamp(T.dot(inner) - T.dot(f) * F.dot(inner) / Math.max(0.05, 1 + along), -1, 1)), twist = Math.max(0, turned - 1)
+    const bend = Math.acos(clamp(along, -1, 1)), over = Math.max(0, bend - 1.05), much = Math.max(0, bend - 1.3), lack = Math.max(0, far - 0.99 * (l1 + l2)) / (l1 + l2)
+    return cost + 12 * (ahead * ahead + up * up) + 0.35 * swing * swing + 1.5 * over * over + 6 * much * much + TWIST * twist * twist + 200 * lack * lack
   }
 }
 let _round = 0
+const TWIST = 1
 const LEAST = [-2.4, 0, -1.2, -0.25, -0.25], MOST = [2.4, 1, 1.2, 0.25, 0.25], _slope = [0, 0, 0, 0, 0]
 /** Turns the bones from a to b, a limb with all that hangs on it, about a place. */
 export function turn({ G, P }: BodyPose, a: number, b: number, q: Quaternion, at: Vector3) { for (let i = a; i <= b; i++) { _h.fromArray(P, i * 3).sub(at).applyQuaternion(q).add(at).toArray(P, i * 3); _t.fromArray(G, i * 4).premultiply(q).toArray(G, i * 4) } }
