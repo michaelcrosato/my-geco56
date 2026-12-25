@@ -23,7 +23,7 @@
   const ways = { bare: new Map(), led: [] }
   const way = (g) => {
     const p = g.player, me = p?.entity, H = p?.hud?.given ? p.hud : g.hud; if (!me?.alive || !H?.marks || g.over || g.filming || /^(free|fixed)$/.test(g.camera.mode) || (g.ui?.nav?.top && !g.ui.nav.top.loose)) return
-    const dt = EVERY / 60, text = H.given?.text; if (text && !H.leads && !me.flies /* the instruments of a pilot show who is where */) ways.bare.set(text, (ways.bare.get(text) ?? 0) + dt)
+    const dt = EVERY / 60, text = H.given?.text; if (text && !H.leads && !me.flies /* the instruments of a pilot show who is where */) ways.bare.set(text, (ways.bare.get(text) ?? 0) + dt); if (window.__gecoMonkey?.on) { ways.now = undefined; return } // whoever mashes buttons goes nowhere in particular
     const here = me.place, sign = H.marks.filter((m) => m.alive && m.to && m.o.edge !== false).sort((a, b) => a.at.distanceTo(here) - b.at.distanceTo(here))[0], to = g.guide?.of(p)?.at(p), at = to ? to.place ?? to : sign?.at; if (!at) { ways.now = undefined; return }
     const thing = to?.place ? to : sign?.to?.place ? sign.to : undefined, key = thing ? `#${thing.id}` : place(at), dx = at.x - here.x, dz = at.z - here.z, d = Math.hypot(dx, dz), v = me.vel, fast = Math.hypot(v.x, v.z)
     let w = ways.now; if (w?.key !== key) { const f = thing ? called(thing) : place(at), look = p.input.yaw; w = ways.now = { key, name: f, first: d, min: d, last: d, run: 0, back: 0, began: g.time, away: d > 6 && (dx * Math.sin(look) + dz * Math.cos(look)) / d < -0.35 }; ways.led.push(w) }

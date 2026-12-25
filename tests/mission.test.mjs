@@ -20,7 +20,8 @@ test('a mission reads from top to bottom, leads there, pays, and leaves nothing 
   assert.deepEqual(await look(), { goal: 'Go to the bell', at: 'bell', r: 2.5, n: [1, 1], bar: true, log: [], money: 50, on: 1 })
   await s.eval((g) => { g.state.hero.pos.set(0, 0, 6) }); await s.run(0.2); assert.equal((await look()).goal, 'Wait'); await s.run(2)
   assert.deepEqual(await look(), { goal: 'Find the way home', at: undefined, r: undefined, n: [0, 1], bar: false, log: ['near', 'yes', false, 7, 'put right', true], money: 250, on: 0 })
-  assert.equal(await s.eval((g) => g.missions.won('The bell')), 1); assert.deepEqual(await s.errors(true), []); await s.close()
+  assert.equal(await s.eval((g) => g.missions.won('The bell')), 1)
+  await s.eval((g) => { g.mission('Own words', async (m) => { m.goal('A', { at: [9, 9] }); await m.wait(0.3) }); g.after(0.1, () => g.hud.goal('What the game says')) }); await s.run(0.6); assert.equal((await look()).goal, 'What the game says', 'what the game has put there since stays'); assert.deepEqual(await s.errors(true), []); await s.close()
 })
 test('whoever fails is asked once and begins again: at the start, with what they had, and as if the first try had never been', async () => {
   const s = await play(`${YARD} hero.arm('pistol', { ammo: 30 }); S.at = [0, 0]; S.gun = hero.gun; S.gun.loaded = 6; S.scene = g.scene.uuid; S.ticks = 0; S.tries = 0

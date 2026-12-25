@@ -174,7 +174,7 @@ export class MissionRun implements PromiseLike<boolean> {
   /** @internal One try is over. */
   finish(m: Mission, how: 'won' | 'failed' | 'left', why = '', fell = false) {
     if (!m.on || m !== this.now) return; const { g, name } = this, { retry = true, title = true } = this.o, { time } = m
-    if (this.task) { if (how === 'won') g.hud.goal(null); else g.hud.unset() } this.task = undefined; m.end(how === 'won'); g.clock.woke = true
+    this.hide(how === 'won'); m.end(how === 'won'); g.clock.woke = true
     if (how === 'won') { m.clear(true); if (name) { const all: Record<string, number> = g.save.$wonmissions ?? {}; g.save.$wonmissions = { ...all, [name]: (all[name] ?? 0) + 1 }; if (title && !this.quiet) { g.hud.say(`<b>${g.ui.rich(name)}</b><span>${g.ui.rich(this.word('done'))}</span>`, { rank: 3, seconds: 2.6, cls: 'ui-strip' }); g.sfx?.('checkpoint') } } this.close(true); return }
     this.why = why; if (how === 'left' || this.quiet) { m.clear(false); this.close(false); return }
     // What was lost in the first try and is not made anew would fail for ever.
@@ -206,8 +206,9 @@ export class MissionRun implements PromiseLike<boolean> {
 
   // ---- on the display ----
   /** @internal Shows its goal, if it is the one that is followed. again: its options have changed. */
-  show(again = false) { const { g } = this, t = this.now?.on ? this.now.task : undefined; if (g.missions.now !== this || t === this.task && !again) return; const had = this.task; this.task = t; if (t) g.hud.goal(t.text, t.o); else if (had) g.hud.goal(null) }
-  /** @internal */ hide() { if (this.task) this.g.hud.unset(); this.task = undefined }
+  show(again = false) { const { g } = this, t = this.now?.on ? this.now.task : undefined; if (g.missions.now !== this || t === this.task && !again) return; if (!t) this.hide(true); this.task = t; if (t) g.hud.goal(t.text, t.o) }
+  /** @internal Takes its goal off the display, ticked or not. What the game itself has put there since stays. */
+  hide(done = false) { const { hud } = this.g, t = this.task; this.task = undefined; if (t && hud.given?.text === t.text) if (done) hud.goal(null); else hud.unset() }
 }
 
 export class Missions {
@@ -222,7 +223,7 @@ export class Missions {
   /** @internal */ start(name: string, script: Script, o: MissionOptions): MissionRun { const r = new MissionRun(this.g, ++this.count, name, script, o); this.all.push(r); if (o.follow !== false || !this.first) this.follow(r); r.begin(); return r }
   /** @internal One is over: the newest of the others is shown, or the goal that stood there before. */
   gone(r: MissionRun) {
-    this.all = this.all.filter((x) => x !== r); this.home(); if (this.first !== r) return; this.first = undefined; const { before, g } = this, next = this.all.at(-1); if (next) { this.first = next; next.show(); return } this.before = undefined; if (before && !g.over && g.hud.given?.text !== before.text) g.hud.goal(before.text, before.o)
+    this.all = this.all.filter((x) => x !== r); this.home(); if (this.first !== r) return; this.first = undefined; const { before, g } = this, next = this.all.at(-1); if (next) { this.first = next; next.show(); return } this.before = undefined; if (before && !g.over && !g.hud.given) g.hud.goal(before.text, before.o)
   }
   /** @internal Who comes back to life stands at the start of the newest one; after the last where the game itself had said, also if it has said so since. */
   home() { const S = this.g.state, at = this.all.at(-1)?.spot; if (S.$checkpoint !== this.set) this.was = S.$checkpoint; S.$checkpoint = this.set = at ?? this.was }
