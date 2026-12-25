@@ -139,7 +139,7 @@ const BASE = /* css */`
 .ui-prose{padding:7u 12u;line-height:1.45}.ui-prose>b{display:block;font-size:18t;margin-bottom:2u}.ui-prose>b:only-child{margin:0}
 .ui-panel>.ui-txt{padding:0 26u 8u;font-size:16t;line-height:1.35;opacity:.85}.ui-panel>.ui-txt+.ui-tabs{padding-top:2u}
 .ui-tabkey{display:flex;flex:none;align-items:center;font-size:15t;opacity:.8}.ui-root:is([data-hand=mouse],[data-hand=touch]) .ui-tabkey{display:none}
-.ui-tabs{display:flex;flex:none;gap:6u;padding:2u 26u 10u;overflow-x:auto;overscroll-behavior:contain;scrollbar-width:none}.ui-tabs::-webkit-scrollbar{display:none}
+.ui-tabs{display:flex;flex:none;gap:6u;padding:2u 26u 10u}.ui-tabline{display:flex;flex:0 1 auto;min-width:0;gap:6u;overflow-x:auto;overscroll-behavior:contain;scrollbar-width:none}.ui-tabline::-webkit-scrollbar{display:none}
 .ui-tab{position:relative;flex:none;min-height:40u;padding:0 16u;border-radius:var(--g-round);font:var(--btn,700) 16t/1 var(--g-font);opacity:.7;transition:background-color .12s,color .12s,opacity .12s}.ui-tab.ui-sel{opacity:1}.ui-tab.ui-sel::after{content:'';position:absolute;left:14u;right:14u;bottom:3u;height:3.5u;border-radius:2u;background:var(--g-mark)}.ui-tab.ui-on::after{background:currentColor}.ui-tab.ui-on{opacity:1;background:var(--g-accent);color:var(--g-accent-ink)}
 /* Two columns where one would run off the screen. */
 .ui-panel.ui-broad{width:940u}.ui-body.ui-twin{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 26u;align-items:start}
@@ -148,6 +148,14 @@ const BASE = /* css */`
 .ui-stack>.ui-prose{color:var(--g-hud);text-shadow:var(--g-lift);text-align:center;font-weight:600;--em:var(--g-hot)}.ui-stack>.ui-row{background:var(--g-paper);color:var(--g-ink)}.ui-stack>.ui-row.ui-on{background:var(--g-accent);color:var(--g-accent-ink)}
 /* Beside the scene, which moves over; upright it stands below. */
 .ui-at-left{align-items:flex-start}.ui-at-right{align-items:flex-end}:is(.ui-at-left,.ui-at-right)>.ui-panel{width:min(480u,46vw)}.ui-tall :is(.ui-at-left,.ui-at-right){align-items:center;justify-content:flex-end}.ui-tall :is(.ui-at-left,.ui-at-right)>.ui-panel{width:100%;max-height:56%}
+.ui-dev>.ui-panel{width:min(452u,48vw)}.ui-dev .ui-row{min-height:43u}.ui-dev .ui-pips{--pips:.8}.ui-tall .ui-dev>.ui-panel{width:100%;max-height:52%}
+.ui-copy{display:block;width:100%;margin-top:10u;padding:12u;box-sizing:border-box;resize:none;border:0;border-radius:var(--g-round);background:rgba(128,128,128,.16);color:inherit;font:500 13t/1.5 ui-monospace,Menlo,Consolas,monospace;white-space:pre;overflow:auto;outline:none}
+/* What a picture costs: one strip above all else, and everything at the top makes room for it. */
+.ui-meter{position:absolute;left:0;right:0;top:0;z-index:7;display:flex;align-items:center;gap:10px;padding:calc(env(safe-area-inset-top,0px) + 2px) calc(env(safe-area-inset-right,0px) + 10px) 2px calc(env(safe-area-inset-left,0px) + 10px);background:#0c0f16;color:#dbe4f3;font:600 12px/17px ui-monospace,Menlo,Consolas,monospace;letter-spacing:0}
+.ui-meter canvas{flex:none;width:90px;height:18px}.ui-meter>div{display:flex;flex-wrap:wrap;gap:0 14px}.ui-meter .ui-bad{color:#ff9a8c}
+.ui-bared>:not(canvas):not(.ui-root):not(#geco-load),.ui-bared>.ui-root>:not(.ui-screen):not(.ui-turn):not(.ui-meter):not(.ui-wipe){visibility:hidden!important}
+.ui-screen.ui-fly{justify-content:flex-end;touch-action:none;cursor:grab}.ui-fly>.ui-flyhint{pointer-events:auto;cursor:pointer;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:4u 7u;max-width:94%;padding:9u 18u;border-radius:var(--g-round);background:var(--g-paper);color:var(--g-ink);font-size:15t;text-align:center}
+.ui-uncounted{opacity:.8;font-size:15t}
 .ui-tall .ui-pick{min-width:128u}.ui-tall .ui-row{gap:9u}.ui-tall .ui-row>b{line-height:1.12}
 /* Upright a slider has a line of its own, as wide as the panel. */
 .ui-tall .ui-row.ui-slides{flex-wrap:wrap;gap:0 9u;padding-top:8u}.ui-tall .ui-slides>.ui-slide{display:contents}.ui-tall .ui-slides .ui-value{order:1;margin-left:auto}.ui-tall .ui-slides .ui-pips{order:2;flex:1 0 100%;padding:7u 0 9u}.ui-tall .ui-slides>.ui-ic~.ui-slide .ui-pips{padding-left:35u;--pl:35u}.ui-tall .ui-norm{bottom:1.5u}.ui-tall .ui-slides .ui-pips{justify-content:space-between}.ui-tall .ui-slides .ui-pips i{flex:var(--grow,1) 1 auto}.ui-tall .ui-slides>.ui-undo{bottom:auto}

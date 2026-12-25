@@ -651,6 +651,27 @@
     }
    ]
   },
+  "Axes": {
+   "file": "engine/core/hub.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "x",
+     "sig": "x: number",
+     "doc": ""
+    },
+    {
+     "name": "y",
+     "sig": "y: number",
+     "doc": ""
+    },
+    {
+     "name": "z",
+     "sig": "z: number",
+     "doc": ""
+    }
+   ]
+  },
   "Battle": {
    "file": "engine/kit/battle/fight.ts",
    "doc": "",
@@ -3340,9 +3361,24 @@
      "doc": "Touch: stick on the right, buttons on the left."
     },
     {
+     "name": "light",
+     "sig": "light: boolean",
+     "doc": "A DualSense may light up, and its triggers push back. In 52in1 its own settings say so."
+    },
+    {
+     "name": "mic",
+     "sig": "mic: boolean",
+     "doc": "The game may listen how loud it is at the microphone."
+    },
+    {
+     "name": "motion",
+     "sig": "motion: number",
+     "doc": "How much turning a DualSense turns the view, or steers when driving: 0 not at all, 1 as far as the hand, up to 3."
+    },
+    {
      "name": "rumble",
-     "sig": "rumble: boolean",
-     "doc": "Controllers and phones may shake."
+     "sig": "rumble: number",
+     "doc": "How strongly controllers shake, 0 to 1. Phones shake above 0."
     },
     {
      "name": "sensitivity",
@@ -3350,9 +3386,19 @@
      "doc": "1 is normal, 2 turns twice as fast."
     },
     {
+     "name": "signs",
+     "sig": "signs: 'auto' | PadFamily",
+     "doc": "Whose signs stand for the buttons of a controller: 'auto' for its own, 'playstation', 'xbox' or 'nintendo'."
+    },
+    {
      "name": "touchSize",
      "sig": "touchSize: number",
      "doc": "Touch: 0.7 to 1.5 times the normal size."
+    },
+    {
+     "name": "triggers",
+     "sig": "triggers: boolean",
+     "doc": ""
     }
    ]
   },
@@ -3777,6 +3823,123 @@
      "name": "w",
      "sig": "w: number",
      "doc": "Half its width and length, in metres."
+    }
+   ]
+  },
+  "Dev": {
+   "file": "engine/ui/dev.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "auto",
+     "sig": "auto: boolean",
+     "doc": "The computer presses the first player's buttons."
+    },
+    {
+     "name": "bare",
+     "sig": "bare: boolean",
+     "doc": "Hides all that is drawn over the picture."
+    },
+    {
+     "name": "camera",
+     "sig": "camera: boolean",
+     "doc": "The camera stands free: W A S D and the mouse, two sticks or two fingers fly it."
+    },
+    {
+     "name": "close",
+     "sig": "close()",
+     "doc": "Takes the page away, and the game goes on."
+    },
+    {
+     "name": "end",
+     "sig": "end(won: boolean, o?: EndOptions)",
+     "doc": "Ends the round as won or lost, also where nobody can lose."
+    },
+    {
+     "name": "god",
+     "sig": "god: boolean",
+     "doc": "No damage: nobody hurts the people who play, and g.lose() does nothing."
+    },
+    {
+     "name": "meter",
+     "sig": "meter: boolean",
+     "doc": "Shows at the top of the screen what a picture costs."
+    },
+    {
+     "name": "numbers",
+     "sig": "numbers: { [k: string]: { least?: number; most?: number; now: TuneValue; first: TuneValue; }; }",
+     "doc": "Every number of tune() by name: { run: { now: 7, first: 5.2, least: 3, most: 9 } }."
+    },
+    {
+     "name": "offered",
+     "sig": "offered: boolean",
+     "doc": "Is it in the pause menu as well? Where there are numbers to turn, where the game says so, and with ?dev in the address."
+    },
+    {
+     "name": "onehit",
+     "sig": "onehit: boolean",
+     "doc": "One hit wins: whoever is hurt by a player falls at once."
+    },
+    {
+     "name": "open",
+     "sig": "open()",
+     "doc": "Opens the page beside the scene, as the button in the pause menu and F2 do: for a menu of your own."
+    },
+    {
+     "name": "reset",
+     "sig": "reset(name?: string)",
+     "doc": "Puts a number back to what the source says, or all of them."
+    },
+    {
+     "name": "seed",
+     "sig": "seed: string | number",
+     "doc": "Every new scene plays out with this seed. undefined: with another one each time."
+    },
+    {
+     "name": "set",
+     "sig": "set(name: string | Record<string, TuneValue>, value?: TuneValue)",
+     "doc": "Turns a number of tune(), as its slider does: g.dev.set('run', 7), or several at once: g.dev.set({ run: 7, 'guard.sight': 14 })."
+    },
+    {
+     "name": "shapes",
+     "sig": "shapes: boolean",
+     "doc": "Draws the shapes that physics goes by: what stands still blue, what moves orange, what only notices green."
+    },
+    {
+     "name": "speed",
+     "sig": "speed: number",
+     "doc": "How fast time goes: 1 as usual, 0.1 slow motion, 4 four times as fast."
+    },
+    {
+     "name": "step",
+     "sig": "step(n?: number): Promise<void>",
+     "doc": "Lets steps of the game pass while it stands still, and shows where they led."
+    },
+    {
+     "name": "text",
+     "sig": "text: string",
+     "doc": "What was changed, as text for the source."
+    },
+    {
+     "name": "touched",
+     "sig": "touched: boolean",
+     "doc": "Was anything of this round done with changed numbers or tools? Then no record is kept. A list of your own leaves it out as well: if (!g.dev.touched) …"
+    }
+   ]
+  },
+  "DevPlace": {
+   "file": "engine/ui/dev.ts",
+   "doc": "Somewhere to go: a level, a mode, a scene, a challenge.",
+   "members": [
+    {
+     "name": "go",
+     "sig": "go()",
+     "doc": ""
+    },
+    {
+     "name": "label",
+     "sig": "label: string",
+     "doc": ""
     }
    ]
   },
@@ -5012,6 +5175,12 @@
      "sig": "demo: boolean",
      "doc": "True while the play scene runs as the moving backdrop of the title screen: nobody is playing.",
      "file": "engine/ui/ui.ts"
+    },
+    {
+     "name": "dev",
+     "sig": "dev: Dev",
+     "doc": "Tools to try the game with, for people (page Developer, F2), scripts and tests: g.dev.god = true, g.dev.set('run', 7).",
+     "file": "engine/ui/dev.ts"
     },
     {
      "name": "device",
@@ -7071,8 +7240,8 @@
     },
     {
      "name": "options",
-     "sig": "options(player?: Player): { id: keyof ControlSettings; label: string; min?: number; max?: number; step?: number }[]",
-     "doc": "The settings worth showing for the device in use: sliders have min, max and step. Read and write g.inputs.settings[id]."
+     "sig": "options(player?: Player): { id: keyof ControlSettings; label: string; min?: number; max?: number; step?: number; choices?: { id: string; label: string }[] }[]",
+     "doc": "The settings worth showing for the device in use: sliders have min, max and step, others choices; the rest are on or off. Read and write g.inputs.settings[id]."
     },
     {
      "name": "rebind",
@@ -8677,6 +8846,108 @@
     }
    ]
   },
+  "PadExtras": {
+   "file": "engine/input/pads.ts",
+   "doc": "What a controller can do beyond its buttons: g.player.pad. Every call is safe on every device.",
+   "members": [
+    {
+     "name": "connect",
+     "sig": "connect(): Promise<boolean>",
+     "doc": "Asks the player to let this page use the light, triggers, motion and pad of their DualSense. Browsers allow the question only right after a click or a key. The settings have a row for it already; true when it worked."
+    },
+    {
+     "name": "has",
+     "sig": "has: PadParts",
+     "doc": "What is there just now, and allowed: { rumble, light, triggers, tilt, touch, speaker, mic }. Nothing needs to be asked before it is used; it is for words such as 'Shout to call the dog'."
+    },
+    {
+     "name": "lean",
+     "sig": "lean: { x: number; y: number; }",
+     "doc": "How it is held, as if it were a stick: x to the right, y away from you, -1 to 1 for 35 degrees. y counts from how it was held when the scene first asked."
+    },
+    {
+     "name": "light",
+     "sig": "light(color: Tint | null)",
+     "doc": "The colour of its light, for as long as the scene lasts: an alarm, a team, how much is loaded. null gives it back to the engine, which shows the player's colour and blinks red when little health is left."
+    },
+    {
+     "name": "mic",
+     "sig": "mic: number",
+     "doc": "How loud it is at the microphone, 0 to 1: a whisper is about 0.2, a shout 0.8. The first time a game asks, its settings get a switch for it; until the player allows it this is 0."
+    },
+    {
+     "name": "player",
+     "sig": "player: Player",
+     "doc": ""
+    },
+    {
+     "name": "rumble",
+     "sig": "rumble(low?: number, high?: number, seconds?: number)",
+     "doc": "Shakes it: low is the slow, heavy motor, high the quick, fine one, each 0 to 1. Phones only know how long."
+    },
+    {
+     "name": "speaker",
+     "sig": "speaker(sound: string | RecipeOptions, o?: PadSoundOptions): Sound",
+     "doc": "Plays a sound out of the controller itself: a radio call, a telephone, a reload. Where it has no speaker the sound plays with all the others."
+    },
+    {
+     "name": "tilt",
+     "sig": "tilt: Axes",
+     "doc": "How fast it is being turned, in radians a second: x tips its front up (+), y turns it left (+), z rolls it left (+). Only this machine knows it: good for looks and for your own aiming, not for rules that others or a replay have to follow."
+    },
+    {
+     "name": "touch",
+     "sig": "touch: readonly Finger[]",
+     "doc": "Fingers on its pad, two at most: [{ id, x, y }], 0 to 1 from the top left. Swipes and a press on it are easier as buttons: controls: { dash: { pad: ['b', 'swipe_left'] } }."
+    },
+    {
+     "name": "trigger",
+     "sig": "trigger(side: Side | 'both', o: TriggerOptions | null)",
+     "doc": "Makes a trigger push back, until the scene ends: pad.trigger('right', { kind: 'weapon', from: 0.3, to: 0.6, force: 0.8 }). null gives it back to the engine, which knows guns, pedals and bows; { force: 0 } lets it go loose."
+    }
+   ]
+  },
+  "PadParts": {
+   "file": "engine/input/pads.ts",
+   "doc": "What the controller in somebody's hands has and may use just now.",
+   "members": [
+    {
+     "name": "light",
+     "sig": "light: boolean",
+     "doc": ""
+    },
+    {
+     "name": "mic",
+     "sig": "mic: boolean",
+     "doc": ""
+    },
+    {
+     "name": "rumble",
+     "sig": "rumble: boolean",
+     "doc": ""
+    },
+    {
+     "name": "speaker",
+     "sig": "speaker: boolean",
+     "doc": ""
+    },
+    {
+     "name": "tilt",
+     "sig": "tilt: boolean",
+     "doc": ""
+    },
+    {
+     "name": "touch",
+     "sig": "touch: boolean",
+     "doc": ""
+    },
+    {
+     "name": "triggers",
+     "sig": "triggers: boolean",
+     "doc": ""
+    }
+   ]
+  },
   "Paint": {
    "file": "engine/gpu/draw.ts",
    "doc": "What a thing wears besides its material: another colour, a flash, light of its own. Several meshes may share one. Put it on a mesh as mesh.paint.",
@@ -9483,6 +9754,11 @@
      "name": "name",
      "sig": "name: string",
      "doc": ""
+    },
+    {
+     "name": "pad",
+     "sig": "pad: PadExtras",
+     "doc": "What their controller can do beyond its buttons: light, triggers that push back, motion, a pad for fingers, a speaker. All of it is safe to use on any device."
     },
     {
      "name": "score",
@@ -14914,7 +15190,7 @@
     "pad": {
      "type": "PadButton | PadButton[]",
      "optional": true,
-     "doc": "Controller button, by its place on an Xbox controller: 'a' is the bottom one on every controller. One, or a list."
+     "doc": "Controller button, by its place on an Xbox controller: 'a' is the bottom one on every controller. One, or a list. In a list also what only a DualSense has: 'touchpad' (pressing it), 'swipe_left', 'swipe_right', 'swipe_up', 'swipe_down' and 'shake'."
     },
     "key": {
      "type": "string | string[]",
@@ -20123,6 +20399,21 @@
      "optional": true,
      "doc": "Fine changes to the look's picture, e.g. { bloom: 0.8 }."
     },
+    "music": {
+     "type": "string | Pick<MusicOptions, keyof MusicOptions> | Record<string, string | MusicOptions | null>",
+     "optional": true,
+     "doc": "Music for every scene: a track from the library ('./geco find music'), { style: 'dungeon' } to have it composed, or one for each scene: { title: 'x', play: { style: 'western' } }."
+    },
+    "sounds": {
+     "type": "Record<string, string | string[] | RecipeOptions | null>",
+     "optional": true,
+     "doc": "Your own sounds by name, also in place of the engine's: { jump: 'bounce', zap: { like: 'laser', freq: 500 }, land: null }."
+    },
+    "cast": {
+     "type": "Record<string, VoiceName | VoiceKind | (string & {}) | CastOptions>",
+     "optional": true,
+     "doc": "Who speaks with which recorded voice, by the name, model or tag of the speaker: { Mira: 'nova', 'Old Tom': { voice: 'george', as: 'radio', pace: 0.9 } }. The build records their lines (docs: story)."
+    },
     "fair": {
      "type": "boolean | FairOptions",
      "optional": true,
@@ -20168,21 +20459,6 @@
      "optional": true,
      "doc": "One player if left out."
     },
-    "music": {
-     "type": "string | Pick<MusicOptions, keyof MusicOptions> | Record<string, string | MusicOptions | null>",
-     "optional": true,
-     "doc": "Music for every scene: a track from the library ('./geco find music'), { style: 'dungeon' } to have it composed, or one for each scene: { title: 'x', play: { style: 'western' } }."
-    },
-    "sounds": {
-     "type": "Record<string, string | string[] | RecipeOptions | null>",
-     "optional": true,
-     "doc": "Your own sounds by name, also in place of the engine's: { jump: 'bounce', zap: { like: 'laser', freq: 500 }, land: null }."
-    },
-    "cast": {
-     "type": "Record<string, VoiceName | VoiceKind | (string & {}) | CastOptions>",
-     "optional": true,
-     "doc": "Who speaks with which recorded voice, by the name, model or tag of the speaker: { Mira: 'nova', 'Old Tom': { voice: 'george', as: 'radio', pace: 0.9 } }. The build records their lines (docs: story)."
-    },
     "town": {
      "type": "true | TownOptions",
      "optional": true,
@@ -20192,6 +20468,11 @@
      "type": "boolean | RhythmConfig",
      "optional": true,
      "doc": "Makes it a rhythm game: buttons for the lanes, a list of songs, four levels and the timing test come by themselves. true, or { songs, lanes, look, power, health, levels }."
+    },
+    "dev": {
+     "type": "boolean | Record<string, RowOptions | ((g: Game) => unknown)>",
+     "optional": true,
+     "doc": "Rows of your own on the page Developer, beside its sliders and tools (docs: dev): { 'Skip this fight': (g) => … }. true: the page without any; false: no such page."
     },
     "attract": {
      "type": "false | ClipOptions[]",
@@ -22947,6 +23228,21 @@
      "type": "number",
      "optional": true,
      "doc": ""
+    }
+   }
+  },
+  "PadSoundOptions": {
+   "doc": "",
+   "props": {
+    "volume": {
+     "type": "number",
+     "optional": true,
+     "doc": "1 is as loud as that sound should be."
+    },
+    "pitch": {
+     "type": "number",
+     "optional": true,
+     "doc": "2 is an octave higher and twice as quick, 0.5 an octave lower."
     }
    }
   },
@@ -27822,6 +28118,11 @@
      "optional": true,
      "doc": ""
     },
+    "tune": {
+     "type": "Record<string, string | number | boolean>",
+     "optional": true,
+     "doc": "Numbers of the game's tune() for this test: { run: 7, 'guard.sight': 14 }."
+    },
     "quality": {
      "type": "'low' | 'high' | 'medium' | 'ultra'",
      "optional": true,
@@ -28951,6 +29252,36 @@
      "type": "string",
      "optional": true,
      "doc": ""
+    }
+   }
+  },
+  "TriggerOptions": {
+   "doc": "",
+   "props": {
+    "kind": {
+     "type": "'resist' | 'weapon' | 'vibrate'",
+     "optional": true,
+     "doc": "'resist' pushes back from `from` on, as a brake or a bowstring; 'weapon' gives way at `to`, as a gun does; 'vibrate' buzzes from `from` on. Default 'resist'."
+    },
+    "from": {
+     "type": "number",
+     "optional": true,
+     "doc": "Where it begins, 0 let go to 1 pulled through. Default 0.2."
+    },
+    "to": {
+     "type": "number",
+     "optional": true,
+     "doc": "For 'weapon': where it gives way. Default 0.3 further on."
+    },
+    "force": {
+     "type": "number",
+     "optional": true,
+     "doc": "How hard, 0 to 1. Default 0.5."
+    },
+    "rate": {
+     "type": "number",
+     "optional": true,
+     "doc": "For 'vibrate': how often a second, 1 to 255. Default 30."
     }
    }
   },
@@ -30245,7 +30576,7 @@
    "doc": ""
   },
   "BattleElement": {
-   "is": "'poison' | 'ice' | 'wind' | 'dark' | 'fire' | 'holy' | 'shock'",
+   "is": "'poison' | 'dark' | 'ice' | 'wind' | 'fire' | 'holy' | 'shock'",
    "doc": ""
   },
   "BattlePlace": {
@@ -30321,7 +30652,7 @@
    "doc": ""
   },
   "Bus": {
-   "is": "'sfx' | 'ui' | 'voice' | 'ambience' | 'music' | 'outside' | 'aside'",
+   "is": "'sfx' | 'ui' | 'voice' | 'ambience' | 'music' | 'outside' | 'aside' | 'pad'",
    "doc": ""
   },
   "CameraMode": {
@@ -30481,7 +30812,7 @@
    "doc": "What a letter in the map stands for: a function, a model's name, 'mark' to only remember the place, or a model with options."
   },
   "LevelStyle": {
-   "is": "'scifi' | 'village' | 'city' | 'office' | 'manor' | 'asylum' | 'bunker' | 'outpost' | 'plant' | 'dungeon' | 'castle' | 'crypt' | 'cave' | 'temple' | 'sewer' | 'mine' | 'house' | 'tavern' | 'station' | 'lab' | 'spaceship' | 'warehouse' | 'school' | 'hospital' | 'blocks' | 'platformer' | 'toy'",
+   "is": "'scifi' | 'village' | 'city' | 'dungeon' | 'office' | 'manor' | 'asylum' | 'bunker' | 'outpost' | 'plant' | 'castle' | 'crypt' | 'cave' | 'temple' | 'sewer' | 'mine' | 'house' | 'tavern' | 'station' | 'lab' | 'spaceship' | 'warehouse' | 'school' | 'hospital' | 'blocks' | 'platformer' | 'toy'",
    "doc": ""
   },
   "LookName": {
@@ -30533,7 +30864,15 @@
    "doc": ""
   },
   "PadButton": {
-   "is": "'back' | 'left' | 'right' | 'a' | 'b' | 'x' | 'y' | 'lb' | 'rb' | 'lt' | 'rt' | 'up' | 'down' | 'l3' | 'r3' | 'select'",
+   "is": "'back' | 'left' | 'right' | 'a' | 'b' | 'x' | 'y' | 'lb' | 'rb' | 'lt' | 'rt' | 'up' | 'down' | 'l3' | 'r3' | 'select' | 'touchpad' | 'swipe_left' | 'swipe_right' | 'swipe_up' | 'swipe_down' | 'shake'",
+   "doc": ""
+  },
+  "PadExtra": {
+   "is": "'touchpad' | 'swipe_left' | 'swipe_right' | 'swipe_up' | 'swipe_down' | 'shake'",
+   "doc": "What only a DualSense has: a press on its pad, a swipe over it, and shaking it."
+  },
+  "PadFamily": {
+   "is": "'xbox' | 'playstation' | 'nintendo'",
    "doc": ""
   },
   "PickupShape": {
@@ -30570,6 +30909,10 @@
   },
   "Season": {
    "is": "'spring' | 'summer' | 'autumn' | 'winter'",
+   "doc": ""
+  },
+  "Side": {
+   "is": "'left' | 'right'",
    "doc": ""
   },
   "Skill": {
@@ -30635,6 +30978,10 @@
   "TrackStyle": {
    "is": "'candy' | 'neon' | 'city' | 'desert' | 'snow' | 'ice' | 'castle' | 'toy' | 'lava' | 'asphalt' | 'dirt' | 'beach' | 'jungle' | 'space' | 'rainbow'",
    "doc": ""
+  },
+  "TuneValue": {
+   "is": "number | boolean | string",
+   "doc": "What a number, a switch or a choice may be."
   },
   "Tuning": {
    "is": "Required<TuningOptions>",
@@ -30901,6 +31248,10 @@
   "trackOf": {
    "sig": "trackOf: (g: Game) => Track",
    "doc": "The track of this scene, if there is one: vehicles made later drive on it by themselves."
+  },
+  "tune": {
+   "sig": "tune(table: T): Tuned<T>",
+   "doc": "Numbers that can be turned while the game runs: const T = tune({ run: 5.2, gravity: [27, 10, 50, 1, 'Feel'] }), in any file, before or after game(). Read T.run where it is needed, each time anew: then a slider on the page Developer of the pause menu works at once, and ./geco play --tune run=7 as well. The value alone is enough; [value, least, most, step, group] says how far it goes. true or false makes a switch, ['Rain', 'Snow'] a choice, a table in the table a group (T.guard.sight). Everything else in it stays as it is."
   },
   "vec": {
    "sig": "vec: (x?: number, y?: number, z?: number) => Vector3",

@@ -35,6 +35,7 @@ export interface TestOptions {
   device?: 'desktop' | 'phone' | 'portrait' | 'tablet'
   seed?: number | string
   /** Scene to begin in, and what it gets. Default 'play'. */ scene?: string; params?: any
+  /** Numbers of the game's tune() for this test: { run: 7, 'guard.sight': 14 }. */ tune?: Record<string, number | string | boolean>
   quality?: 'low' | 'medium' | 'high' | 'ultra'
   /** Seconds of real time until it is given up. Default 150. */ limit?: number
 }

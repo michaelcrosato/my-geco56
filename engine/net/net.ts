@@ -117,7 +117,7 @@ export class Net {
     if (!this.canPads) fail('Phones cannot be controllers here.', 'They have to open this game themselves, so it must be at a web address: put it on a web page, or use ./geco serve <game>.')
     if (!this.pads) {
       this.pads = new PadHost(this, this.setup, () => { if (this.pads && this.enabled && this.pads.phones.size > this.seats) this.seats = this.pads.phones.size; this.tell('change') }); this.takeInput()
-      const d = this.g.inputs.devices as any, rumble = d.rumble.bind(d); d.rumble = (p: Player, s: number, t: number) => { if (!this.pads?.rumble(p, s, t)) rumble(p, s, t) }; await this.pads.open()
+      const d = this.g.inputs.devices as any, rumble = d.rumble.bind(d); d.rumble = (p: Player, s: number, t: number, high?: number) => { if (!this.pads?.rumble(p, s, t)) rumble(p, s, t, high) }; await this.pads.open()
     } return this.pads.code
   }
 

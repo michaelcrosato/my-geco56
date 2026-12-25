@@ -8,7 +8,7 @@ import { cook, polish, reverberate, seamless, type RecipeOptions } from './dsp'
 import { ALSO, LIBRARY, traitsOf, type Traits } from './names'
 import { RECIPES } from './recipes'
 
-export type Bus = 'sfx' | 'ui' | 'voice' | 'ambience' | 'music' | 'outside' | 'aside'
+export type Bus = 'sfx' | 'ui' | 'voice' | 'ambience' | 'music' | 'outside' | 'aside' | /** out of a controller, once one with a speaker is connected to it */ 'pad'
 export type RoomKind = 'auto' | 'none' | 'room' | 'hall' | 'cave' | 'outdoor' | 'cathedral' | 'tunnel'
 export interface SfxOptions {
   /** Where it sounds: a place, or an entity it then follows. Without it, it is heard the same everywhere. */
@@ -67,7 +67,7 @@ export class Graph {
   room?: ConvolverNode; private kind = ''; private rooms = new Map<string, AudioBuffer>()
   constructor(readonly ctx: BaseAudioContext) {
     const c = ctx, gain = (v = 1) => { const g = c.createGain(); g.gain.value = v; return g }, low = () => { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 20000; f.Q.value = -3; return f }
-    for (const b of ['sfx', 'ui', 'voice', 'ambience', 'music', 'outside', 'aside'] as Bus[]) this.bus[b] = gain()
+    for (const b of ['sfx', 'ui', 'voice', 'ambience', 'music', 'outside', 'aside', 'pad'] as Bus[]) this.bus[b] = gain()
     const mix = gain(), glue = c.createDynamicsCompressor(), fix = gain(1 / makeup(-10, 4)), clip = c.createWaveShaper(), half = gain(0.5)
     glue.threshold.value = -10; glue.ratio.value = 4; glue.knee.value = 0; glue.attack.value = 0.003; glue.release.value = 0.18
     const curve = new Float32Array(2049); for (let i = 0; i < 2049; i++) { const x = (i - 1024) / 512, a = Math.abs(x); curve[i] = Math.sign(x) * (a < 0.75 ? a : 0.75 + 0.23 * Math.tanh((a - 0.75) / 0.23)) } clip.curve = curve

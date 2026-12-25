@@ -137,3 +137,11 @@ struct Vary { q: f32 }
   await s.run(0.2); const before = await looks(s); await s.eval((g) => g.state.wrong()); for (let i = 0; i < 3; i++) { await s.run(0.1); await new Promise((r) => setTimeout(r, 200)) } const after = await looks(s), said = (await s.errors(true)).join('\n')
   assert.ok(before.mean > 40 && apart(before, after) < 1.5, `the picture stays: mean ${before.mean} and ${after.mean}, apart ${apart(before, after)}`); assert.match(said, /shader of "wrong" has a mistake[\s\S]*nothing/); assert.match(said, /wrong too/); await s.close()
 })
+
+test('a level of detail that is not shown yet is made ready too, and is not called late', async () => {
+  const s = await play(`g.sky({ time: 'noon' }); g.plane({ size: 40, mat: '#808080' }); const l = new THREE.LOD(), fine = new THREE.BoxGeometry(1, 1, 1, 4, 4, 4), n = fine.attributes.position.count; fine.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(0.5), 3))
+    l.addLevel(new THREE.Mesh(fine, new THREE.MeshStandardMaterial({ vertexColors: true })), 0); l.addLevel(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: 'red' })), 10); l.position.set(0, 1, 0); g.scene.add(l); g.camera.look([0, 2, -20], [0, 1, 0], 50); g.state.l = l
+    g.state.other = () => { const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: 'blue' })); m.position.set(2, 1, 0); g.scene.add(m) }`, { ...SMALL })
+  const shown = () => s.eval((g) => g.state.l.children.map((x) => x.visible)); await s.run(1.5); assert.deepEqual(await shown(), [false, true]); await s.eval((g) => g.camera.look([0, 2, -5], [0, 1, 0], 50)); await s.run(0.2); assert.deepEqual(await shown(), [true, false]); assert.deepEqual(await s.eval((g) => g.render.info.late), [])
+  await s.eval((g) => g.state.other()); await s.run(0.2); assert.equal((await s.eval((g) => g.render.info.late)).length, 1, 'what nobody could know is still told'); assert.deepEqual(await s.errors(true), []); await s.close()
+})
