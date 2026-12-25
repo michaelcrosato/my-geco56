@@ -188,7 +188,7 @@ export class Drawer {
       if (o.isBatchedMesh) { if (goes(t, ms, way)) { const f = this.flock(t, o, sight, way); if (f.runs.length) { this.seen++; this.tell(o, way, sight); this.add(t, ms, -1, way, on, f.near) } } continue }
       const C = o.isThrong ? t.copies : o.isInstancedMesh ? t.many(o, t.late) : undefined; if (C) {
         if (Array.isArray(ms) || !goes(t, ms, way)) continue; const c = C.choose(sight, way === 'shadow', o.isInstancedMesh && !o.frustumCulled && !gpu.wear(ms)?.simple); if (c.hi < c.lo) continue; this.seen++; this.tell(o, way, sight)
-        const { steps } = C.grades[+(way === 'shadow')]; for (let v = c.lo; v <= c.hi; v++) { const f = steps[v][t.part]; if (f && (c.card || c.many[v])) this.add(t, ms, -1, way, on, c.near[v], 0, v, f, c) } continue
+        const { steps } = C.grades[+(way === 'shadow')]; for (let v = c.lo; v <= c.hi; v++) { const f = steps[v][t.part]; if (f && (c.card ? c.to[v] === v : c.many[v])) this.add(t, ms, -1, way, on, c.near[v], 0, v, f, c) } continue
       }
       const b = t.bound(), c = b?.center, fall = b && sight.falls ? sight.fall(c!.x, c!.y, c!.z, b.radius) : 0; if (b && (fall < 0 || !sight.falls && !sight.sees(c!.x, c!.y, c!.z, b.radius))) continue; const may = b ? sight.may(sight.lens ? c!.distanceTo(at) - b.radius : fall) : sight.lens ? 0 : sight.loose; if (b && b.radius < may * SPECK) continue; this.tell(o, way, sight); if (none(o)) continue; this.seen++
       const far = b ? (b.center.x - at.x) * dir.x + (b.center.y - at.y) * dir.y + (b.center.z - at.z) * dir.z - (way === 'late' ? 0 : b.radius) : 0

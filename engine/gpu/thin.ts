@@ -13,7 +13,7 @@ export interface Ladder { off: number[]; at: Uint32Array[]; /** A ball round eve
 export interface Wish { geo: BufferGeometry; from: number; count: number; /** Its pictures are laid on by uv: they must not slip. */ textured: boolean; /** What lies beside it must go on fitting. */ joined: boolean; /** Not to be cut into squares. */ whole: boolean; ground: boolean; /** Only its shadow is wanted. */ dark: boolean; /** What else belongs to the same thing. */ beside?: BufferGeometry[]; /** Gets the triangles of all versions but the first, and the order in which those of the first have to lie if it was cut into squares. */ done: (l: Ladder, more: Uint32Array, first?: Uint32Array) => void }
 
 /** Fewer triangles than that are not worth the trouble; more of them are cut into squares of about so many. */
-const FEW = 40, LARGE = 3000, SQUARE = 420
+const FEW = 40, LARGE = 3000, SQUARE = 420, /** So many are worked on in one go: some milliseconds on a phone. */ PART = 2400
 /** How much one unit of an attribute counts: where it is wrong by so much over some metres, it is as bad as if the shape were off by these metres. geometry.userData.counts = { aWet: 1 } says it for others, or a number for each part of one: { aPart: [255, 1] }. userData.keep: 1 for every corner that has to stay. */
 const COUNTS: Record<string, number | number[]> = { normal: 0.45, color: 1, uv: 0, gMat: 1, gSway: 0.5, aWet: 1, aSurf: 1, aPart: [255, 255, 255, 1] }, NEVER = /^(position|tangent|skinIndex|skinWeight|uv[1-9])$/, /** What only colours it. */ PAINT = /^(normal|color|uv|gMat|aWet|aSurf|aPart|aPaint|aDye)$/
 export const ready = M.ready.catch(() => {})
@@ -26,28 +26,33 @@ export function* thin(w: Wish): Generator<number> {
   const n = hi - lo + 1, all = g.attributes.position.count, P = floats(g.attributes.position as Any, lo, n), own = g.userData.counts as Record<string, number | number[]> | undefined, keep = g.userData.keep as Uint8Array | undefined, parts: { d: Float32Array; k: number; w: number | number[]; name: string }[] = []; let k = 0
   for (const [name, a] of Object.entries(g.attributes) as [string, any][]) { if (NEVER.test(name) && !own?.[name] || w.dark && PAINT.test(name) || a.isInstancedBufferAttribute || a.data?.isInstancedInterleavedBuffer || a.count !== all || name === 'uv' && !w.textured) continue; const d = floats(a, lo, n); if (name === 'color') for (let i = 0; i < d.length; i++) d[i] = Math.sqrt(Math.max(0, d[i])); parts.push({ d, k: a.itemSize, w: own?.[name] ?? COUNTS[name] ?? 8 / wide(d), name }); k += a.itemSize } yield n
   const A = new Float32Array(n * k), weights: number[] = []; let o = 0, slip = -1, per = 1; for (const p of parts) { for (let i = 0; i < n; i++) for (let q = 0; q < p.k; q++) A[i * k + o + q] = p.d[i * p.k + q]; if (p.name === 'uv') { slip = o; per = stretched(index, P, p.d) } o += p.k; for (let q = 0; q < p.k; q++) weights.push(typeof p.w === 'number' ? p.w : p.w[q]) }
-  const same = weld(index, P, A, k, n), T = w.count / 3, cuts = T > LARGE && !w.whole ? squares(index, P) : null, starts = cuts?.starts ?? Uint32Array.of(0, w.count), S = starts.length - 1, first = cuts ? pick3(index, cuts.order) : index; yield T
+  const same = weld(index, P, A, k, n), T = w.count / 3, cuts = T > LARGE && !w.whole ? squares(index, P, SQUARE) : null, starts = cuts?.starts ?? Uint32Array.of(0, w.count), S = starts.length - 1, first = cuts ? pick3(index, cuts.order) : index; yield T
   const balls = new Float32Array(S * 4), rise = w.ground ? new Float32Array(S * 4) : undefined; let r = 0; for (let s = 0; s < S; s++) { ball(first, starts[s], starts[s + 1], P, balls, s * 4); if (rise) slopes(first, starts[s], starts[s + 1], P, rise, s * 4); r = Math.max(r, balls[s * 4 + 3]) }
-  const L: Ladder = { off: [0], at: [starts], balls, rise }, now: Uint32Array[] = Array.from({ length: S }, (_, s) => same(first.subarray(starts[s], starts[s + 1]))), more: Uint32Array[] = []; let had = w.count, total = 0, off = 0
+  const L: Ladder = { off: [0], at: [starts], balls, rise }, now: Uint32Array[] = Array.from({ length: S }, (_, s) => same(first.subarray(starts[s], starts[s + 1]))), more: Uint32Array[] = []; let had = w.count, total = 0, off = 0, turn = 0
   const of = (name: string) => parts.find((p) => p.name === name)?.d, eye = w.dark || S > 1 ? null : new Eye(first, { P, N: of('normal'), U: of('uv'), C: of('color'), c: (g.attributes.color as Any | undefined)?.itemSize ?? 3, per } satisfies Paints, balls, w.beside?.map((b) => ({ P: floats(b.attributes.position as Any), ix: b.index?.array ?? Uint32Array.from({ length: b.attributes.position.count }, (_, i) => i) })))
   // Each version comes from the one before. Their mistakes point here and there, so together they grow like the sides of a triangle, not like their sum.
   for (let e = r * 0.004; e < r * 0.7 && L.off.length < 8 && had > FEW * 1.5; e *= 2) {
-    if (slip >= 0) weights[slip] = weights[slip + 1] = per / (8 * e) /* one pixel of it is as bad as one of the shape where it slips over eight */; let count = 0, worst = 0, part = 0; const next: Uint32Array[] = []; for (let s = 0; s < S; s++) { const [j, x] = simpler(now[s], P, A, k, weights, e, S > 1 || w.joined, S === 1, keep && ((v) => keep[v + lo])); next.push(j); count += j.length; worst = Math.max(worst, x); part += now[s].length / 3; if (part > 1500) { yield part; part = 0 } } yield part
+    if (slip >= 0) weights[slip] = weights[slip + 1] = per / (8 * e) /* one pixel of it is as bad as one of the shape where it slips over eight */;
+    let count = 0, worst = 0, part = 0; const next: Uint32Array[] = [], stay = keep && ((v: number) => keep[v + lo]), step = (ix: Uint32Array, edge: boolean, prune: boolean) => { const [j, x] = simpler(ix, P, A, k, weights, e, edge, prune, stay); worst = Math.max(worst, x); part += ix.length / 3; return j }
+    for (let s = 0; s < S; s++) {
+      let j: Uint32Array; if (now[s].length <= PART * 3) j = step(now[s], S > 1 || w.joined, S === 1)
+      else { const { order, starts } = squares(now[s], P, PART, turn++ % 2 ? 0.36 : 0.5), all = pick3(now[s], order), l: Uint32Array[] = []; for (let q = 0; q + 1 < starts.length; q++) { l.push(step(all.subarray(starts[q], starts[q + 1]), true, false)); yield part; part = 0 } j = join(l) } // what lies between two parts stays for the next version, for which it is cut elsewhere
+      next.push(j); count += j.length; if (part > PART) { yield part; part = 0 }
+    } yield part
     if (count > had * 0.8 || !count) continue; off = Math.hypot(off, worst); had = count; const seen = eye ? Math.max(off, r / (yield* eye.same(next[0], r / off))) : off
     while (L.off.length > 1 && L.off[L.off.length - 1] >= seen) { L.off.pop(); total = L.at.pop()![0]; more.length -= S } // this one is simpler, and as good
     L.off.push(seen); const at = new Uint32Array(S + 1); for (let s = 0; s < S; s++) { at[s] = total; total += next[s].length; now[s] = next[s]; more.push(next[s]) } at[S] = total; L.at.push(at)
   }
-  const list = new Uint32Array(total); let q = 0; for (const m of more) for (const v of m) list[q++] = v + lo; w.done(L, list, cuts ? first.map((v) => v + lo) : undefined)
+  w.done(L, join(more).map((v) => v + lo), cuts ? first.map((v) => v + lo) : undefined)
 }
 /** Is there enough of it? */
 export const worth = (corners: number) => corners / 3 >= FEW
-/** Is it so much, and to be left in one piece, that the work on it would be felt? */
-export const slow = (corners: number, whole: boolean) => whole && corners > 18000
 
 const floats = (a: Any, from = 0, count = a.count) => { const n = a.itemSize, src = (a as BufferAttribute).array; if (src instanceof Float32Array && !(a as any).isInterleavedBufferAttribute) return src.slice(from * n, (from + count) * n); const d = new Float32Array(count * n); for (let i = 0; i < count; i++) for (let k = 0; k < n; k++) d[i * n + k] = a.getComponent(from + i, k); return d }
 const wide = (d: Float32Array) => { let lo = Infinity, hi = -Infinity; for (const x of d) { if (x < lo) lo = x; if (x > hi) hi = x } return Math.max(1e-3, hi - lo) }
 const pick3 = (ix: Uint32Array, order?: Uint32Array) => { if (!order) return ix; const to = new Uint32Array(ix.length); for (let i = 0; i < order.length; i++) { const t = order[i] * 3; to[i * 3] = ix[t]; to[i * 3 + 1] = ix[t + 1]; to[i * 3 + 2] = ix[t + 2] } return to }
 
+const join = (l: Uint32Array[]) => { const all = new Uint32Array(l.reduce((n, x) => n + x.length, 0)); let q = 0; for (const x of l) { all.set(x, q); q += x.length } return all }
 /** Fewer triangles over the same corners, none farther off than e; and how far they are. Only the corners in use are handed over. */
 function simpler(ix: Uint32Array, P: Float32Array, A: Float32Array, k: number, weights: number[], e: number, border: boolean, prune: boolean, keep?: (v: number) => number): [Uint32Array, number] {
   if (ix.length < 12) return [ix, 0]; const { local, back } = compact(ix), n = back.length, p = new Float32Array(n * 3), a = new Float32Array(n * k)
@@ -69,20 +74,20 @@ function weld(index: Uint32Array, P: Float32Array, A: Float32Array, k: number, n
   return (ix: Uint32Array) => ix.map((v) => one[v])
 }
 /** Cuts triangles into squares of neighbours. */
-function squares(ix: Uint32Array, P: Float32Array) {
+function squares(ix: Uint32Array, P: Float32Array, most: number, share = 0.5) {
   const n = ix.length / 3, C = new Float32Array(n * 3); for (let t = 0; t < n; t++) for (let k = 0; k < 3; k++) C[t * 3 + k] = (P[ix[t * 3] * 3 + k] + P[ix[t * 3 + 1] * 3 + k] + P[ix[t * 3 + 2] * 3 + k]) / 3
-  const { order, starts } = cluster(C, n, SQUARE); return { order, starts: starts.map((x) => x * 3) }
+  const { order, starts } = cluster(C, n, most, share); return { order, starts: starts.map((x) => x * 3) }
 }
 /** How many metres one unit of uv covers. */
 function stretched(ix: Uint32Array, P: Float32Array, U: Float32Array) {
   let wide = 0, flat = 0; for (let i = 0; i < ix.length; i += 3) { const [a, b, c] = [ix[i], ix[i + 1], ix[i + 2]], u = P[b * 3] - P[a * 3], v = P[b * 3 + 1] - P[a * 3 + 1], w = P[b * 3 + 2] - P[a * 3 + 2], x = P[c * 3] - P[a * 3], y = P[c * 3 + 1] - P[a * 3 + 1], z = P[c * 3 + 2] - P[a * 3 + 2]; wide += Math.hypot(v * z - w * y, w * x - u * z, u * y - v * x); flat += Math.abs((U[b * 2] - U[a * 2]) * (U[c * 2 + 1] - U[a * 2 + 1]) - (U[b * 2 + 1] - U[a * 2 + 1]) * (U[c * 2] - U[a * 2])) }
   return Math.sqrt(wide / Math.max(flat, 1e-9))
 }
-/** Puts n places into an order in which neighbours come one after the other, in lists of at most so many: always cut across the longer side, about in the middle. */
-export function cluster(C: Float32Array, n: number, most: number): { order: Uint32Array; starts: Uint32Array } {
+/** Puts n places into an order in which neighbours come one after the other, in lists of at most so many: always cut across the longer side, about in the middle, or where so large a share lies on one side. */
+export function cluster(C: Float32Array, n: number, most: number, share = 0.5): { order: Uint32Array; starts: Uint32Array } {
   const order = Uint32Array.from({ length: n }, (_, i) => i), starts = [0], bins = new Uint32Array(64); const cut = (from: number, to: number) => {
     if (to - from <= most) { starts.push(to); return } const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity]; for (let i = from; i < to; i++) for (let k = 0; k < 3; k++) { const c = C[order[i] * 3 + k]; if (c < lo[k]) lo[k] = c; if (c > hi[k]) hi[k] = c }
-    const long = hi.map((x, k) => x - lo[k]), axis = long.indexOf(Math.max(...long)), per = 63.99 / (long[axis] || 1), half = (to - from) / 2; bins.fill(0); for (let i = from; i < to; i++) bins[(C[order[i] * 3 + axis] - lo[axis]) * per | 0]++
+    const long = hi.map((x, k) => x - lo[k]), axis = long.indexOf(Math.max(...long)), per = 63.99 / (long[axis] || 1), half = (to - from) * share; bins.fill(0); for (let i = from; i < to; i++) bins[(C[order[i] * 3 + axis] - lo[axis]) * per | 0]++
     let b = 0; for (let sum = bins[0]; sum < half && b < 62;) sum += bins[++b]; let i = from, j = to - 1; while (i <= j) { if ((C[order[i] * 3 + axis] - lo[axis]) * per < b + 1) i++; else { const t = order[i]; order[i] = order[j]; order[j--] = t } }
     if (i === from || i === to) i = from + to >> 1; cut(from, i); cut(i, to)
   }; if (n) cut(0, n); return { order, starts: Uint32Array.from(starts) }

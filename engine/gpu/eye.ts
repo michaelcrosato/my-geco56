@@ -14,10 +14,10 @@ export class Eye {
   private pictures = new Map<number, Float32Array>()
   /** ball: round the shape. beside: what else belongs to the same thing, and may hide some of it. */
   constructor(private ix: Uint32Array, private paints: Paints, private ball: ArrayLike<number>, private beside: { P: Float32Array; ix: ArrayLike<number> }[] = []) {}
-  /** How large another version of it may be, in pixels from the middle to the edge, before anybody sees that it is not the same. most: it need not be larger. Yields after each picture. */
+  /** How large another version of it may be, in pixels from the middle to the edge, before anybody sees that it is not the same. most: it need not be larger. Yields now and then how much it has done. */
   *same(other: Uint32Array, most: number): Generator<number, number> {
     let was = 0, last = 0; for (const s of SIZES) {
-      if (s > most * 1.5 && s > 3) continue; let a = this.pictures.get(s); if (!a) { this.pictures.set(s, a = this.paint(this.ix, s)); yield this.ix.length / 3 + 2000 } const d = this.apart(a, this.paint(other, s), s); yield other.length / 3 + 2000
+      if (s > most * 1.5 && s > 3) continue; let a = this.pictures.get(s); if (!a) this.pictures.set(s, a = yield* this.paint(this.ix, s)); const d = this.apart(a, yield* this.paint(other, s), s)
       if (d <= 1) return last ? Math.min(most, s * (last / s) ** (Math.log(1 / Math.max(d, 0.2)) / Math.log(was / Math.max(d, 0.2)))) : most; was = d; last = s
     } return 1.5 / was
   }
@@ -35,9 +35,9 @@ export class Eye {
     }
   }
   /** Six pictures one after the other: how bright each place is. */
-  private paint(ix: Uint32Array, size: number): Float32Array {
+  private *paint(ix: Uint32Array, size: number): Generator<number, Float32Array> {
     const [n, fine] = this.grid(size), all = n * n * 2, k = size * fine / this.ball[3], out = new Float32Array(all * 3).fill(BACK), { P, N, U, C, c: cs, per } = this.paints, wave = Math.PI / 3 * per * size / this.ball[3]
-    WAYS.forEach((w, q) => {
+    for (const [q, w] of WAYS.entries()) {
       deep.fill(-1e9, 0, all); who.fill(-1, 0, all); for (const o of this.beside) this.cover(o.ix, o.P, w, n, k, true); this.cover(ix, P, w, n, k, false)
       for (let i = 0; i < all; i++) {
         const t = who[i]; if (t < 0) continue; const a = ix[t], b = ix[t + 1], c = ix[t + 2], u = b1[i], v = b2[i], o = 1 - u - v, L = w.light[i < n * n ? 0 : 1]; let x: number, y: number, z: number
@@ -45,8 +45,8 @@ export class Eye {
         else { const p = P[b * 3] - P[a * 3], r = P[b * 3 + 1] - P[a * 3 + 1], s = P[b * 3 + 2] - P[a * 3 + 2], d = P[c * 3] - P[a * 3], e = P[c * 3 + 1] - P[a * 3 + 1], f = P[c * 3 + 2] - P[a * 3 + 2]; x = r * f - s * e; y = s * d - p * f; z = p * e - r * d }
         let e = 0.3 + 0.6 * Math.max(0, (x * L[0] + y * L[1] + z * L[2]) / (Math.sqrt(x * x + y * y + z * z) || 1)); if (U) e *= 0.8 + 0.2 * (Math.sin((U[a * 2] * o + U[b * 2] * u + U[c * 2] * v) * wave) + Math.sin((U[a * 2 + 1] * o + U[b * 2 + 1] * u + U[c * 2 + 1] * v) * wave))
         if (C) e *= (C[a * cs] * o + C[b * cs] * u + C[c * cs] * v) * 0.3 + (C[a * cs + 1] * o + C[b * cs + 1] * u + C[c * cs + 1] * v) * 0.5 + (C[a * cs + 2] * o + C[b * cs + 2] * u + C[c * cs + 2] * v) * 0.2; out[q * all + i] = e
-      }
-    }); return out
+      } yield ix.length / 3 + 700
+    } return out
   }
   /** How different two paintings are: up to 1 nobody sees it. */
   private apart(a: Float32Array, b: Float32Array, size: number): number {

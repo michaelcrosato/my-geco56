@@ -4,7 +4,7 @@
 import { DynamicDrawUsage, IntType, UnsignedIntType, type BufferAttribute, type BufferGeometry, type InterleavedBuffer, type InterleavedBufferAttribute } from 'three'
 import { fail } from '../core/errors'
 import { stamp } from './pictures'
-import { canThin, ready, remeasure, slow, thin, worth, type Ladder } from './thin'
+import { canThin, ready, remeasure, thin, worth, type Ladder } from './thin'
 import type { Attr } from './wgsl'
 
 type Any = BufferAttribute | InterleavedBufferAttribute
@@ -135,13 +135,12 @@ export class Shapes {
   }
   /**
    * Makes simpler versions of whatever costs most without them: for so many milliseconds, or until so many triangles have been looked at. Shapes whose places change all the time are left alone.
-   * calm: somebody plays, and what would take long in one go waits until the next scene is built.
    */
-  think(ms: number, most = Infinity, calm = false) {
+  think(ms: number, most = Infinity) {
     if (!canThin() || !this.able) return; const end = performance.now() + ms; let n = 0; while (n < most && performance.now() < end) {
       if (!this.task) {
         let best: BufferGeometry | undefined, what: [number, Asked] | undefined, load = 0; for (const g of this.wanted) {
-          const k = this.held.get(g); if (!k || !k.wishes.size) { this.wanted.delete(g); continue } if (k.load <= load || this.frame - k.quiet <= 90) continue; for (const e of k.wishes) if (!calm || !slow(e[1].count, !!e[1].whole)) { best = g; what = e; load = k.load; break }
+          const k = this.held.get(g); if (!k || !k.wishes.size) { this.wanted.delete(g); continue } if (k.load <= load || this.frame - k.quiet <= 90) continue; for (const e of k.wishes) { best = g; what = e; load = k.load; break }
         } if (!best) return; this.task = { g: best, run: this.make(best, ...what!) }
       }
       const { g, run } = this.task, r = run.next(); n += (r.value ?? 0) + 50; if (r.done && this.task?.g === g) this.task = undefined
