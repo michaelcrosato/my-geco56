@@ -190,7 +190,7 @@ export function entries<T extends { id: string | number; label?: string }>(list:
 /** Writes out every short form of game({ menu }), and checks all of it. */
 export function tidy(o: ShellOptions, g: Game): Menu {
   const at = 'game({ menu })'; check(o, 'ShellOptions', at); const pause = rowsOf(g, o.pause ?? [], `${at} → pause`)
-  for (const r of pause) if (!r.run && !r.slide && !r.pick && r.toggle === undefined) fail(`${at} → pause: "${r.label ?? ''}" does nothing.`, "Example: pause: [{ label: 'Field guide', icon: 'book', run: (g) => guide(g) }].")
+  for (const r of pause) if (!r.run && !r.slide && !r.pick && !r.keys && r.toggle === undefined && r.text === undefined) fail(`${at} → pause: "${r.label ?? ''}" does nothing.`, "Example: pause: [{ label: 'Field guide', icon: 'book', run: (g) => guide(g) }].")
   const levels = (l: ShellOptions['levels'], where: string): Level[] => typeof l === 'number' ? Array.from({ length: l }, (_, i) => ({ id: i + 1, label: '' })) : entries<LevelOptions>(l ?? [], 'LevelOptions', where)
   return {
     ...o, pause, settings: rowsOf(g, o.settings ?? [], `${at} → settings`, true), items: entries<TitleItemOptions>(o.items ?? [], 'TitleItemOptions', `${at} → items`).map((i) => { if (typeof i.run !== 'function') fail(`${at} → items → ${i.id} has nothing to run.`, "Example: { id: 'coats', label: 'Paint box', run: (g) => g.shop({ keep: 'coat', items: COATS }) }."); return i }), levels: levels(o.levels, `${at} → levels`), modes: entries<ModeOptions>(o.modes ?? [], 'ModeOptions', `${at} → modes`).map((m) => ({ ...m, levels: m.levels ? levels(m.levels, `${at} → modes → ${m.id} → levels`) : m.levels === undefined ? undefined : false })),
@@ -199,8 +199,7 @@ export function tidy(o: ShellOptions, g: Game): Menu {
   }
 }
 interface Sheet { el: HTMLElement; body: HTMLElement; layer: Layer; close: () => void }
-interface SheetLook extends Pick2 { back?: () => void; wide?: boolean; cls?: string; /** Not one of the shell's own. */ game?: boolean; /** There is no way back. */ stays?: boolean; /** Puts in what stands on it, and gives what is lit at first. */ fill?: (s: Sheet) => HTMLElement | undefined }
-type Pick2 = Omit<SheetOptions, 'title' | 'text' | 'rows' | 'tabs' | 'cancel' | 'start'>
+interface SheetLook extends Omit<SheetOptions, 'title' | 'text' | 'rows' | 'tabs' | 'cancel' | 'start'> { back?: () => void; wide?: boolean; cls?: string; /** Not one of the shell's own. */ game?: boolean; /** There is no way back. */ stays?: boolean; /** Puts in what stands on it, and gives what is lit at first. */ fill?: (s: Sheet) => HTMLElement | undefined }
 /** A button of the game's own at work, on the title or in the pause menu. */
 interface Errand { /** The screens that were open before. */ had: Set<Layer>; /** Its function has come to its end. */ ran: boolean; /** Waits that it began. */ waits: number; /** Its end is being looked at. */ asked: boolean; /** Gives back what it had borrowed. */ back: () => void }
 
@@ -284,7 +283,7 @@ export class Shell {
   within<T>(fn: () => T, where = 'a button of the menu'): T | undefined {
     const { g, ui } = this, G = g as any, title = g.demo, real = this.behind; if (this.errand || !title && !this.paused) { const out = guard(where, fn); (out as any)?.then?.(undefined, (e: unknown) => report(e, where)); return out } if (title && !real) return
     const copy = { save: G.save, session: G.session, go: G.go, sfx: G.sfx, music: G.music, wait: G.wait }, go = real?.go ?? copy.go, held = g.paused, E: Errand = this.errand = { had: new Set(ui.nav.layers), ran: false, waits: 0, asked: false, back: () => { Object.assign(G, copy); if (title && !this.leaving && g.demo) g.paused = held } }
-    Object.assign(G, real, { go: (name: string, params?: any) => { if (title) this.solo = name !== 'play'; G.go = go; this.go(name, params) } /* a button of the game's own starts a scene for whoever pressed it */, wait: (s: number) => { E.waits++; return new Promise<void>((r) => { ui.later(s, () => { E.waits--; r() }) }) } }); g.paused = true
+    Object.assign(G, real, { go: (name: string, params?: any) => { if (title) this.solo = name !== 'play'; G.go = go; this.go(name, params) } /* a button of the game's own starts a scene for whoever pressed it */, wait: (s: number) => { E.waits++; return new Promise<void>((r) => { ui.later(s, () => { E.waits--; r() }) }) } }); if (title) g.paused = true
     const out = guard(where, fn), ran = () => { E.ran = true; void this.done(E) }; if (typeof (out as any)?.then === 'function') (out as any).then(ran, (e: unknown) => { report(e, where); ran() }); else { E.ran = true; if (!this.leaving && !this.at(E)) this.finish() } return out
   }
   /** Ends it when nothing is open any more. Whoever waited for the last screen goes on first, and may open another. */

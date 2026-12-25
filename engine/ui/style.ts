@@ -145,7 +145,7 @@ const BASE = /* css */`
 .ui-panel.ui-broad{width:940u}.ui-body.ui-twin{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 26u;align-items:start}
 .ui-row.ui-two{flex-wrap:wrap;row-gap:0}.ui-row.ui-two>b{flex:1 0 calc(100% - 44u);max-width:100%;overflow-wrap:anywhere}.ui-row.ui-two>:is(.ui-pick,.ui-switch,.ui-slide,.ui-k),.ui-row.ui-two .ui-value{margin-left:auto}.ui-section+.ui-section{margin-top:12u}.ui-section>.ui-group{margin-top:2u}
 .ui-stack.ui-twin{display:grid;grid-template-columns:1fr 1fr;gap:8u 12u}.ui-pausescreen>.ui-stack.ui-twin>.ui-main{grid-column:1/-1}
-.ui-stack>.ui-row{background:var(--g-paper);color:var(--g-ink)}.ui-stack>.ui-row.ui-on{background:var(--g-accent);color:var(--g-accent-ink)}
+.ui-stack>.ui-prose{color:var(--g-hud);text-shadow:var(--g-lift);text-align:center;font-weight:600;--em:var(--g-hot)}.ui-stack>.ui-row{background:var(--g-paper);color:var(--g-ink)}.ui-stack>.ui-row.ui-on{background:var(--g-accent);color:var(--g-accent-ink)}
 /* Beside the scene, which moves over; upright it stands below. */
 .ui-at-left{align-items:flex-start}.ui-at-right{align-items:flex-end}:is(.ui-at-left,.ui-at-right)>.ui-panel{width:min(480u,46vw)}.ui-tall :is(.ui-at-left,.ui-at-right){align-items:center;justify-content:flex-end}.ui-tall :is(.ui-at-left,.ui-at-right)>.ui-panel{width:100%;max-height:56%}
 .ui-tall .ui-pick{min-width:128u}.ui-tall .ui-row{gap:9u}.ui-tall .ui-row>b{line-height:1.12}
