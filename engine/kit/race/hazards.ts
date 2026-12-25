@@ -109,7 +109,7 @@ export class RoadHazard extends Danger {
     const { race, h } = this, g = race.g, T = race.track; if (this.e?.alive) return
     if (h.model !== undefined) this.e = figure(g, h.model, 'race.hazard model', { pos: [this.pos.x, this.pos.y + up, this.pos.z], ...(typeof h.model === 'string' || !(h.model as any).tall ? { tall: this.tall * 1.15 } : {}) })
     else { const F = T.furniture, o = new Object3D(), wild = !!T.style.biome && T.styleName !== 'candy', k = wild ? this.r / 0.72 : this.r; const m = new Mesh(wild ? race.shape(`rock ${this.seed % 4}`, () => F.boulder(this.seed % 4)) : race.shape('ball', () => F.shape((s) => { s.put(egg(1, 1, 1, { seg: 20 }), T.style.glow ? 'glow' : 'paint'); for (let i = 0; i < 2; i++) s.put(lathe([[0.95, -0.14], [1.03, -0.1], [1.03, 0.1], [0.95, 0.14]], 22), 'white', { rot: [i * 1.2, i * 0.8, 0] }) })), F.mat()); m.scale.setScalar(k); m.position.y = wild ? 0 : k * 0.9; m.castShadow = true; m.userData.noCollide = true; o.add(m); this.e = g.add(o, { pos: [this.pos.x, this.pos.y + up, this.pos.z], body: 'none', tag: 'hazard' }) }
-    if (up > 0 && T.styleName === 'lava') this.tail = g.fx?.('fireball', [0, this.r, 0], { on: this.e, scale: this.r, sfx: false } as any); this.e!._snap()
+    if (up > 0 && T.styleName === 'lava') this.tail = g.fx?.('fireball', [0, this.r, 0], { on: this.e, scale: this.r, sfx: false } as any); this.e!._ob.visible = true; this.e!._snap()
   }
   /** It is there: with a blow, a burst, or just so. */
   private land() {
@@ -127,7 +127,7 @@ export class RoadHazard extends Danger {
     }
     for (const r of race.racers) { const v = r.vehicle; if (r.done || v.safe > 0 || r.star > 0 || v.pos.y - this.pos.y > this.tall || v.pos.y < this.pos.y - 2 || (v.pos.x - this.pos.x) ** 2 + (v.pos.z - this.pos.z) ** 2 > (this.r + v.half.x * 0.7) ** 2) continue; if (this.smite(r) && e && lives(e)) { const x = e as any; for (const m of ['swipe', 'stomp', 'attack']) if (x.can?.(m)) { void x.play(m); break } } }
     if (this.left > 0) return true
-    this.live = false; this.tell(false); this.jet?.stop(); this.jet = undefined; if (e && this.watched && this.from !== 'ground') race.burst('dust', e, h.color ?? '#b8b0a4', 14); if (h.every && !h.path) { if (e && e !== h.model) e.remove(); this.e = undefined; this.phase = 'rest'; this.left = Math.max(0.2, h.every - this.warn - this.stay); return true } this.remove(); return false
+    this.live = false; this.tell(false); this.jet?.stop(); this.jet = undefined; if (e && this.watched && this.from !== 'ground') race.burst('dust', e, h.color ?? '#b8b0a4', 14); if (h.every && !h.path) { if (e === h.model) { if (e) e._ob.visible = false } else e?.remove(); this.e = undefined; this.phase = 'rest'; this.left = Math.max(0.2, h.every - this.warn - this.stay); return true } this.remove(); return false
   }
   override frame() { const m = this.e && this.o.model === undefined ? this.e._ob.children[0] : undefined; if (m && this.phase === 'warn') m.rotation.set(this.age * 5, this.age * 3, 0); else if (m && this.h.path) m.rotation.set(this.roll / this.r, 0, 0) }
   override remove() { this.jet?.stop(); this.tail?.stop(); super.remove() }
