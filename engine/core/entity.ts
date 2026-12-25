@@ -70,6 +70,8 @@ export function misheard(event: string, where: string) { const to = EVENT_ALSO[S
 let nextId = 1
 /** @internal Every scene counts from 1, so that the same thing has the same number on every machine. */
 export const resetIds = () => { nextId = 1 }
+/** @internal Runs what makes things and takes them away again, and gives their numbers back: for copies that only one machine makes. */
+export const unnumbered = <T>(make: () => T): T => { const n = nextId; try { return make() } finally { nextId = n } }
 /** @internal What stands rests on the ground at the origin if it is given no place. */
 export const standing = <T extends EntityOptions>(o: T): T => o.pos === undefined ? { ...o, pos: [0, 0] } : o
 /** Anything in the world. Change pos, yaw, vel or scale at any time and the engine keeps the model and physics in step. */

@@ -47,6 +47,213 @@
    ],
    "up": "AbilityOptions"
   },
+  "Actor": {
+   "file": "engine/kit/actor.ts",
+   "doc": "Made with g.actor(): an entity like any other, moved by your own rules.",
+   "members": [
+    {
+     "name": "airTime",
+     "sig": "airTime: number",
+     "doc": "Seconds since it left the ground, as me.under() finds it. The camera goes by it."
+    },
+    {
+     "name": "boost",
+     "sig": "boost(seconds?: number, power?: number): this",
+     "doc": "A burst of speed, through me.top: seconds long, power is the extra speed (0.3 is 30 % more)."
+    },
+    {
+     "name": "boosting",
+     "sig": "boosting: number",
+     "doc": "Seconds a boost still lasts, and seconds it still spins after a blow."
+    },
+    {
+     "name": "can",
+     "sig": "can(move: string): boolean",
+     "doc": "Can it do this move?"
+    },
+    {
+     "name": "control",
+     "sig": "control(p: Player | boolean, camera?: CameraMode | CameraOptions | false): this",
+     "doc": "Hands it to a player (true for the one at this device), or takes it away (false)."
+    },
+    {
+     "name": "drive",
+     "sig": "drive(o: InputSetOptions): this",
+     "doc": "Presses its controls by code, until told otherwise, while no person steers it: me.drive({ move: [0.4, 1], hold: ['gas'] })."
+    },
+    {
+     "name": "enter",
+     "sig": "enter(who: Entity, player?: Player | false): this",
+     "doc": "Puts somebody on it: boat.enter(hero). If a player steers them, that player now steers this, and the interact button lets them off again. false as player: they only ride along."
+    },
+    {
+     "name": "flies",
+     "sig": "flies: boolean",
+     "doc": ""
+    },
+    {
+     "name": "floats",
+     "sig": "floats: boolean",
+     "doc": ""
+    },
+    {
+     "name": "grounded",
+     "sig": "grounded: boolean",
+     "doc": ""
+    },
+    {
+     "name": "half",
+     "sig": "half: Vector3",
+     "doc": "Half its size, in metres."
+    },
+    {
+     "name": "held",
+     "sig": "held: boolean",
+     "doc": "Its steps get no buttons, and it stays where it is, as before a race."
+    },
+    {
+     "name": "input",
+     "sig": "input: Input",
+     "doc": "What its step reads: the buttons of whoever steers it. At rest while it is held or spins."
+    },
+    {
+     "name": "kmh",
+     "sig": "kmh: number",
+     "doc": ""
+    },
+    {
+     "name": "leave",
+     "sig": "leave(): Entity",
+     "doc": "Lets its rider off beside it, back under their player's control. Returns who it was."
+    },
+    {
+     "name": "level",
+     "sig": "level: 0",
+     "doc": ""
+    },
+    {
+     "name": "lookBack",
+     "sig": "lookBack: boolean",
+     "doc": "The camera looks backwards while this is true."
+    },
+    {
+     "name": "model",
+     "sig": "model: Object3D",
+     "doc": "What is seen of it. Move or turn it inside the actor as you like."
+    },
+    {
+     "name": "n",
+     "sig": "n: Record<string, number>",
+     "doc": "Its own numbers. Recordings, ghosts and replays keep them."
+    },
+    {
+     "name": "nitro",
+     "sig": "nitro: 0",
+     "doc": ""
+    },
+    {
+     "name": "pace",
+     "sig": "pace: number",
+     "doc": "What a race makes of its top speed: part of me.top."
+    },
+    {
+     "name": "part",
+     "sig": "part(name: string): Object3D",
+     "doc": "A part of its model by name: me.part('flap').rotation.x = 0.3."
+    },
+    {
+     "name": "pitch",
+     "sig": "pitch: number",
+     "doc": "Nose up, in radians."
+    },
+    {
+     "name": "play",
+     "sig": "play(move: string, o?: any): Promise<unknown>",
+     "doc": "Plays a move, if it was made of a creature: me.play('wave')."
+    },
+    {
+     "name": "player",
+     "sig": "player: Player",
+     "doc": "Who steers it."
+    },
+    {
+     "name": "reset",
+     "sig": "reset(at?: Place, yaw?: number): this",
+     "doc": "Puts it somewhere, at rest: me.reset([0, 5], 0). Tells 'reset', for what your own rules have to forget."
+    },
+    {
+     "name": "rider",
+     "sig": "rider: Entity",
+     "doc": "Who sits on it."
+    },
+    {
+     "name": "roll",
+     "sig": "roll: number",
+     "doc": "Lean to the right, in radians."
+    },
+    {
+     "name": "speed",
+     "sig": "speed: number",
+     "doc": "Metres per second straight ahead, below 0 backwards."
+    },
+    {
+     "name": "spinOut",
+     "sig": "spinOut(seconds?: number, o?: { from?: Entity; keep?: number; toss?: number }): boolean",
+     "doc": "Loses control for a moment, as when something hits it: it spins, and its step gets no buttons. Returns whether it worked."
+    },
+    {
+     "name": "spinning",
+     "sig": "spinning: number",
+     "doc": ""
+    },
+    {
+     "name": "steer",
+     "sig": "steer: number",
+     "doc": ""
+    },
+    {
+     "name": "steers",
+     "sig": "steers: boolean",
+     "doc": "Set false to stop the player's buttons from reaching it."
+    },
+    {
+     "name": "top",
+     "sig": "top: number",
+     "doc": "The top speed it should have just now: tune.speed with what a boost, a race or cold makes of it. Read it in your step in place of a number of your own."
+    },
+    {
+     "name": "tune",
+     "sig": "tune: { speed: number; turn: number; accel: number; brake: number; circle: number; drift: number; nitro: number }",
+     "doc": "What the camera, sounds and computer drivers go by: its top speed, and how fast it turns."
+    },
+    {
+     "name": "under",
+     "sig": "under(): Under",
+     "doc": "What lies under it, measured at its bow, its stern and both sides: { y, pitch, roll, gap, kind, deep }. A craft that lies on the ground or the water: me.pos.y = f.y; me.pitch = f.pitch; me.roll = f.roll."
+    },
+    {
+     "name": "view",
+     "sig": "view(camera?: CameraMode | CameraOptions): this",
+     "doc": "Points its player's camera at it."
+    },
+    {
+     "name": "wheel",
+     "sig": "wheel: boolean",
+     "doc": "Turned by left and right, as cars are, or going where the stick points."
+    },
+    {
+     "name": "who",
+     "sig": "who: Entity",
+     "doc": "The creature it is, if it was made of one: it walks as fast as it is moved, and play('wave') works."
+    },
+    {
+     "name": "yaw",
+     "sig": "yaw: number",
+     "doc": "Heading in radians. 0 looks along +Z."
+    }
+   ],
+   "up": "Entity"
+  },
   "Ai": {
    "file": "engine/ai/ai.ts",
    "doc": "Everything that thinks in the current scene.",
@@ -5371,6 +5578,12 @@
    "doc": "The whole game, passed to every scene as g.",
    "members": [
     {
+     "name": "actor",
+     "sig": "actor(look: Figure, o?: ActorOptions): Actor",
+     "doc": "Something that your own code moves, known to everything else: g.actor(model, { control: true, step(dt, input, me) { me.vel.z = 9 } }). Walls stop it, the camera follows, computer players steer it; races, ghosts, replays and online play take it as it is.",
+     "file": "engine/kit/actor.ts"
+    },
+    {
      "name": "add",
      "sig": "add(object: Object3D, o: PropOptions & Steered): Hero  or  add(object: Object3D, o?: EntityOptions & BodyOptions & { /** Throws a shadow. Default true. 'drop' adds a soft round one straight below. */ shadow?: boolean | 'drop' }): Entity",
      "doc": "Puts your own three.js object in the world as an entity, with a body if you ask for one. What is solid and lit throws a shadow, unless you say shadow: false or have set castShadow on some of it yourself.",
@@ -5786,8 +5999,8 @@
     },
     {
      "name": "ghost",
-     "sig": "ghost(e: Entity, o?: GhostOptions)",
-     "doc": "Leaves pale copies of a thing behind it, for dashes and blinks: g.ghost(hero, { color: 'cyan', count: 5 }).",
+     "sig": "ghost(e: Entity, o?: GhostOptions)  or  ghost(run: Recording | string, o?: ShadeOptions): Shade",
+     "doc": "Leaves pale copies of a thing behind it, for dashes and blinks: g.ghost(hero, { color: 'cyan', count: 5 }). Shows a recording as a see-through figure that goes the same way again and touches nothing: g.ghost(g.save.best, { like: sled, time: () => race.time }).",
      "file": "engine/fx/fx.ts"
     },
     {
@@ -6191,6 +6404,12 @@
      "sig": "read(o: ReadOptions): Promise<void>",
      "doc": "Shows a sheet of paper, a screen or a photograph to read, and goes on when it is put away: await g.read({ title: 'Ward 6', look: 'report', text: '…', stamp: 'CONFIDENTIAL' }). It is kept in the journal; the game stands still meanwhile, online it goes on.",
      "file": "engine/kit/papers.ts"
+    },
+    {
+     "name": "record",
+     "sig": "record: RecordCall",
+     "doc": "Writes down where something goes from now on, twenty times a second, until stop() or until it is gone: const run = g.record(sled), later g.save.best = run.text(). For ghosts (g.ghost), replays (g.replay) and pictures of players far away.",
+     "file": "engine/kit/record.ts"
     },
     {
      "name": "render",
@@ -9042,6 +9261,57 @@
     }
    ]
   },
+  "Moment": {
+   "file": "engine/kit/record.ts",
+   "doc": "One moment of a recording.",
+   "members": [
+    {
+     "name": "n",
+     "sig": "n: Record<string, number>",
+     "doc": "Its own numbers, by name."
+    },
+    {
+     "name": "pitch",
+     "sig": "pitch: number",
+     "doc": ""
+    },
+    {
+     "name": "pos",
+     "sig": "pos: Vector3",
+     "doc": ""
+    },
+    {
+     "name": "quat",
+     "sig": "quat: Quaternion",
+     "doc": ""
+    },
+    {
+     "name": "roll",
+     "sig": "roll: number",
+     "doc": ""
+    },
+    {
+     "name": "t",
+     "sig": "t: number",
+     "doc": "Seconds since it began."
+    },
+    {
+     "name": "vel",
+     "sig": "vel: Vector3",
+     "doc": "Metres per second."
+    },
+    {
+     "name": "visible",
+     "sig": "visible: boolean",
+     "doc": "Was it to be seen?"
+    },
+    {
+     "name": "yaw",
+     "sig": "yaw: number",
+     "doc": "Heading, nose up and lean to the right, in radians."
+    }
+   ]
+  },
   "Mould": {
    "file": "engine/kit/floor/look.ts",
    "doc": "What a function that draws pieces is told about the one it draws.",
@@ -11188,6 +11458,78 @@
     }
    ]
   },
+  "RecordCall": {
+   "file": "engine/kit/record.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "read",
+     "sig": "read(text: string): Recording",
+     "doc": "A recording from the text that run.text() gave: g.record.read(g.save.best)."
+    }
+   ]
+  },
+  "Recording": {
+   "file": "engine/kit/record.ts",
+   "doc": "Where somebody went. run.at(3.5) is any moment of it, run.text() all of it as a short text for g.save or a message, g.record.read(text) the way back.",
+   "members": [
+    {
+     "name": "at",
+     "sig": "at(t: number, out?: Moment): Moment",
+     "doc": "Where it was t seconds after it began. Between two entries it moves on a smooth curve. Pass the last result as out to use it again."
+    },
+    {
+     "name": "more",
+     "sig": "more(again?: number): string",
+     "doc": "What has come since the last time you asked, for sending it to others while it goes on: they add it with take(). On a line that loses messages say again: 0.3, and the last 0.3 seconds go along once more. Empty when there is nothing new."
+    },
+    {
+     "name": "names",
+     "sig": "names: string[]",
+     "doc": "Names of the numbers that go along."
+    },
+    {
+     "name": "on",
+     "sig": "on: boolean",
+     "doc": "Is it still being written?"
+    },
+    {
+     "name": "seconds",
+     "sig": "seconds: number",
+     "doc": "How long it is, in seconds."
+    },
+    {
+     "name": "start",
+     "sig": "start: number",
+     "doc": "Where it begins: above 0 once its oldest part has gone."
+    },
+    {
+     "name": "stop",
+     "sig": "stop(): this",
+     "doc": "Ends it. The last moment stays."
+    },
+    {
+     "name": "take",
+     "sig": "take(text: string): this",
+     "doc": "Adds what more() gave on another machine, or all of a text. What it has already is left out, and what got lost on the way is filled in."
+    },
+    {
+     "name": "text",
+     "sig": "text(): string",
+     "doc": "All of it as a short text: letters, digits and signs that need no care in JSON, in an address or in a page."
+    },
+    {
+     "name": "toJSON",
+     "sig": "toJSON(): string",
+     "doc": "Kept in g.save as it is, it becomes its text."
+    },
+    {
+     "name": "who",
+     "sig": "who: Entity",
+     "doc": "Whom it is about, while they are here."
+    }
+   ]
+  },
   "Rect": {
    "file": "engine/ai/nav.ts",
    "doc": "",
@@ -12042,6 +12384,92 @@
     }
    ]
   },
+  "Shade": {
+   "file": "engine/kit/shade.ts",
+   "doc": "Goes the way of a recording: g.ghost(text, { like: sled }). now tells where it is, remove() takes it away.",
+   "members": [
+    {
+     "name": "n",
+     "sig": "n: Record<string, number>",
+     "doc": ""
+    },
+    {
+     "name": "now",
+     "sig": "now: Moment",
+     "doc": "Where it is now."
+    },
+    {
+     "name": "o",
+     "sig": "o: ShadeOptions",
+     "doc": ""
+    },
+    {
+     "name": "object",
+     "sig": "object: Object3D<Object3DEventMap>",
+     "doc": "What is drawn."
+    },
+    {
+     "name": "part",
+     "sig": "part(name: string): Object3D",
+     "doc": "A part of its model by name."
+    },
+    {
+     "name": "pitch",
+     "sig": "pitch: number",
+     "doc": ""
+    },
+    {
+     "name": "pos",
+     "sig": "pos: Vector3",
+     "doc": ""
+    },
+    {
+     "name": "quat",
+     "sig": "quat: Quaternion",
+     "doc": ""
+    },
+    {
+     "name": "remove",
+     "sig": "remove()",
+     "doc": "Takes it away."
+    },
+    {
+     "name": "roll",
+     "sig": "roll: number",
+     "doc": ""
+    },
+    {
+     "name": "run",
+     "sig": "run: Recording",
+     "doc": ""
+    },
+    {
+     "name": "speed",
+     "sig": "speed: number",
+     "doc": "Forward speed in metres per second."
+    },
+    {
+     "name": "time",
+     "sig": "time: number",
+     "doc": "Seconds of the recording it has reached."
+    },
+    {
+     "name": "vel",
+     "sig": "vel: Vector3",
+     "doc": ""
+    },
+    {
+     "name": "visible",
+     "sig": "visible: boolean",
+     "doc": ""
+    },
+    {
+     "name": "yaw",
+     "sig": "yaw: number",
+     "doc": ""
+    }
+   ]
+  },
   "Shader": {
    "file": "engine/gpu/shader.ts",
    "doc": "A material whose shader is all yours. The code is WGSL with struct In (attributes by name), struct Vary (what the corners hand on; clip is always in it), a function marked",
@@ -12293,6 +12721,57 @@
     }
    ],
    "up": "Entity"
+  },
+  "Shown": {
+   "file": "engine/kit/actor.ts",
+   "doc": "What a frame function sees: the actor itself, or its ghost with what was written down.",
+   "members": [
+    {
+     "name": "n",
+     "sig": "n: Record<string, number>",
+     "doc": "Its own numbers."
+    },
+    {
+     "name": "part",
+     "sig": "part(name: string): Object3D",
+     "doc": "A part of its model by name."
+    },
+    {
+     "name": "pitch",
+     "sig": "pitch: number",
+     "doc": ""
+    },
+    {
+     "name": "pos",
+     "sig": "pos: Vector3",
+     "doc": ""
+    },
+    {
+     "name": "quat",
+     "sig": "quat: Quaternion",
+     "doc": ""
+    },
+    {
+     "name": "roll",
+     "sig": "roll: number",
+     "doc": ""
+    },
+    {
+     "name": "speed",
+     "sig": "speed: number",
+     "doc": "Metres per second straight ahead."
+    },
+    {
+     "name": "vel",
+     "sig": "vel: Vector3",
+     "doc": ""
+    },
+    {
+     "name": "yaw",
+     "sig": "yaw: number",
+     "doc": ""
+    }
+   ]
   },
   "Siege": {
    "file": "engine/kit/siege.ts",
@@ -14911,6 +15390,42 @@
     }
    ]
   },
+  "Under": {
+   "file": "engine/kit/actor.ts",
+   "doc": "What lies under an actor.",
+   "members": [
+    {
+     "name": "deep",
+     "sig": "deep: number",
+     "doc": "Metres of water, 0 on land."
+    },
+    {
+     "name": "gap",
+     "sig": "gap: number",
+     "doc": "Metres from there up to the actor. Below 0 it is in it."
+    },
+    {
+     "name": "kind",
+     "sig": "kind: string",
+     "doc": "'water', 'snow', 'grass', 'road' …"
+    },
+    {
+     "name": "pitch",
+     "sig": "pitch: number",
+     "doc": "How it rises ahead and leans to the right: what me.pitch and me.roll should be to lie on it."
+    },
+    {
+     "name": "roll",
+     "sig": "roll: number",
+     "doc": ""
+    },
+    {
+     "name": "y",
+     "sig": "y: number",
+     "doc": "Height of the ground, or of the water over it. -Infinity where there is neither."
+    }
+   ]
+  },
   "Vehicle": {
    "file": "engine/kit/vehicle.ts",
    "doc": "Something to drive, ride, sail or fly.",
@@ -16105,6 +16620,197 @@
      "type": "[string | string[], string | string[]]",
      "optional": true,
      "doc": "Keys when two people share the keyboard: those of the left one, those of the right one. Default: free keys on each half."
+    }
+   }
+  },
+  "ActorOptions": {
+   "doc": "",
+   "props": {
+    "step": {
+     "type": "(dt: number, input: Input, me: Actor) => void",
+     "optional": true,
+     "doc": "Its rules, on every step: (dt, input, me) => { … }. Write me.vel and it is moved, or move me.pos yourself; me.yaw, me.pitch and me.roll turn it. input holds the buttons of whoever steers: a person, the computer, somebody online."
+    },
+    "frame": {
+     "type": "(dt: number, me: Shown) => void",
+     "optional": true,
+     "doc": "How it looks, once a picture: (dt, me) => { me.part('ski').rotation.y = me.n.steer }. Ghosts and replays run it too, so read only me.n, me.vel, me.speed and the way it is turned."
+    },
+    "numbers": {
+     "type": "Record<string, number>",
+     "optional": true,
+     "doc": "A few numbers of its own, kept in me.n and written down in recordings: { steer: 0, charge: 0 }."
+    },
+    "control": {
+     "type": "boolean | Player",
+     "optional": true,
+     "doc": "Who steers it: true for the person at this device, or a Player. Left out, nobody does until a race, me.control(player) or me.drive({ … }) says so."
+    },
+    "camera": {
+     "type": "false | CameraOptions | CameraMode",
+     "optional": true,
+     "doc": "How the player's camera follows. Default 'chase', from a distance that suits its size. false leaves the camera alone."
+    },
+    "speed": {
+     "type": "number",
+     "optional": true,
+     "doc": "Its top speed in metres per second: camera, sound and computer drivers go by it, and me.top. Default: the fastest it has been."
+    },
+    "turn": {
+     "type": "number",
+     "optional": true,
+     "doc": "Radians per second it can turn, for computer drivers. Default: what they find out while they drive."
+    },
+    "wheel": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "true: left and right turn it, and gas or the stick pushed ahead drives it on. false: it goes where the stick points. Default true, unless its camera looks from above or from the side."
+    },
+    "auto": {
+     "type": "boolean | 'touch'",
+     "optional": true,
+     "doc": "Holds the action 'gas' by itself. Default 'touch': only for players on a touch screen."
+    },
+    "solid": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Walls, rocks and others stop it, and tell 'bump'. Default true."
+    },
+    "r": {
+     "type": "number",
+     "optional": true,
+     "doc": "Makes it a ball of this radius for that, in metres. Default a box as large as the model."
+    },
+    "weight": {
+     "type": "number",
+     "optional": true,
+     "doc": "Kilograms: the heavier one wins a shove. Default 250."
+    },
+    "floats": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "It belongs on water: shores stop it, and computer drivers keep to it. Default: true if it begins on water."
+    },
+    "flies": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "It belongs in the air: gates count by their height as well, and pilots steer up and down."
+    },
+    "rider": {
+     "type": "Figure",
+     "optional": true,
+     "doc": "Somebody on it: a kind of creature ('crab'), { kind: 'crab', color: 'teal' }, a character of the library, or an entity."
+    },
+    "seat": {
+     "type": "[number, number, number]",
+     "optional": true,
+     "doc": "Where a rider sits, [x, y, z] in its own metres. Default: the part of the model called 'seat', or on top."
+    },
+    "pose": {
+     "type": "string",
+     "optional": true,
+     "doc": "How a rider sits: 'ride', 'drive', 'sit', 'board' or any other move. Default 'ride'."
+    },
+    "sound": {
+     "type": "EngineKind",
+     "optional": true,
+     "doc": "Hums like this kind of motor, by its speed."
+    },
+    "pos": {
+     "type": "Place",
+     "optional": true,
+     "doc": "[x, y, z], or [x, z] to rest it on the ground. Models and characters stand on this point; plain shapes are centred on it. Left out: characters, creatures, vehicles and library props rest on the ground at the origin, shapes and models of your own sit at 0, 0, 0.",
+     "from": "EntityOptions"
+    },
+    "rot": {
+     "type": "number | [number, number, number]",
+     "optional": true,
+     "doc": "Turn around the up axis in radians, or [x, y, z] in radians. Use deg(90) for degrees.",
+     "from": "EntityOptions"
+    },
+    "scale": {
+     "type": "number | [number, number, number]",
+     "optional": true,
+     "doc": "One number, or [x, y, z].",
+     "from": "EntityOptions"
+    },
+    "tag": {
+     "type": "string | string[]",
+     "optional": true,
+     "doc": "Names to find it by: g.all('enemy'). One name or a list.",
+     "from": "EntityOptions"
+    },
+    "name": {
+     "type": "string",
+     "optional": true,
+     "doc": "Shown to players, in prompts and boss bars.",
+     "from": "EntityOptions"
+    },
+    "voice": {
+     "type": "VoiceName | VoiceKind | (string & {}) | CastOptions | false",
+     "optional": true,
+     "doc": "How it speaks: a recorded voice by first name ('nova', 'george' …), or { voice, as, pace, pitch } (docs: story).",
+     "from": "EntityOptions"
+    },
+    "hp": {
+     "type": "number",
+     "optional": true,
+     "doc": "Health. Things with health can be hurt and die.",
+     "from": "EntityOptions"
+    },
+    "lasts": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "No blow kills it: it stays at 1 health and tells 'beaten' once. For a boss who has something to say at the end, and for training dummies. e.die() still ends it.",
+     "from": "EntityOptions"
+    },
+    "team": {
+     "type": "string",
+     "optional": true,
+     "doc": "Things on the same team do not hurt each other.",
+     "from": "EntityOptions"
+    },
+    "data": {
+     "type": "Record<string, any>",
+     "optional": true,
+     "doc": "Your own values, reachable as entity.data.",
+     "from": "EntityOptions"
+    },
+    "update": {
+     "type": "(dt: number, self: any) => void",
+     "optional": true,
+     "doc": "Runs on every step (60 per second) while it is alive.",
+     "from": "EntityOptions"
+    },
+    "touch": {
+     "type": "(other: any, self: any) => void",
+     "optional": true,
+     "doc": "Another entity began touching this one.",
+     "from": "EntityOptions"
+    },
+    "hurt": {
+     "type": "(info: Hurt, self: any) => void",
+     "optional": true,
+     "doc": "It lost health.",
+     "from": "EntityOptions"
+    },
+    "death": {
+     "type": "(info: Hurt, self: any) => void",
+     "optional": true,
+     "doc": "Its health ran out. Runs once, just before it is removed or falls.",
+     "from": "EntityOptions"
+    },
+    "life": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds until it removes itself.",
+     "from": "EntityOptions"
+    },
+    "brain": {
+     "type": "BrainKind | BrainOptions",
+     "optional": true,
+     "doc": "Gives it a mind: 'melee', 'ranged', 'guard', 'animal', 'villager', 'boss' … or options. See: docs ai",
+     "from": "EntityOptions"
     }
    }
   },
@@ -27092,6 +27798,21 @@
     }
    }
   },
+  "RecordOptions": {
+   "doc": "",
+   "props": {
+    "numbers": {
+     "type": "string[] | ((e: any) => Record<string, number>)",
+     "optional": true,
+     "doc": "A few numbers of its own that go along, for ghosts and replays to show: names of what it has or keeps in data (['steer', 'nitro']), or a function that gives them: (e) => ({ steer: e.steer }). Default: all the numbers of an actor."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds it keeps. What is older goes. Default 900."
+    }
+   }
+  },
   "RegionOptions": {
    "doc": "",
    "props": {
@@ -28009,6 +28730,36 @@
      "type": "number",
      "optional": true,
      "doc": "0..10. When too much is playing, the lowest go first."
+    }
+   }
+  },
+  "ShadeOptions": {
+   "doc": "",
+   "props": {
+    "like": {
+     "type": "Figure",
+     "optional": true,
+     "doc": "What it looks like: an entity to copy, a kind of creature, a library name, a g.model. Default: whoever was recorded, while they are here."
+    },
+    "color": {
+     "type": "false | Tint",
+     "optional": true,
+     "doc": "Its colour, seen through. Default a pale blue. false: solid, in the colours of the one it copies."
+    },
+    "time": {
+     "type": "() => number",
+     "optional": true,
+     "doc": "The clock it goes by, in seconds of the recording: () => race.time. Default: one of its own, from now on."
+    },
+    "loop": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Begins again at its end. Default false: there it fades."
+    },
+    "late": {
+     "type": "number",
+     "optional": true,
+     "doc": "For a recording that is still growing, as of somebody far away: it is shown this many seconds behind the newest entry, so that it moves smoothly though messages come unevenly. 0.2 suits most lines."
     }
    }
   },

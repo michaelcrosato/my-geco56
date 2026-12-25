@@ -46,11 +46,13 @@ struct Vary { at: vec3f, n: vec3f, @flat look: vec4f, @flat power: f32 }
 @fragment fn paint(v: Vary) -> @location(0) vec4f {
   let to = g.eye - v.at; let far = length(to); let rim = pow(1.0 - abs(dot(normalize(v.n), to / far)), 1.5); let a = v.look.a * smoothstep(0.15, 0.6, far) * min(0.85, (0.2 + rim * 0.34) * v.power); return vec4f(mix(v.look.rgb, vec3f(1), rim * 0.12) * a, a);
 }`
+/** What see-through copies wear. mesh.paint says how: tint is the colour and how much of it is there, flash.x its strength, flash.y how many metres behind its place it counts as lying. */
+export const pale = () => new Shader({ name: 'ghost', code: CODE, transparent: true, depthWrite: false, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor })
 const _c = new Color()
 
 export class Ghosts {
   private orders: Order[] = []; private live: Ghost[] = []; /** Copies that are not in use, by what they are copies of. */ private spare = new WeakMap<Mesh, Mesh[]>()
-  private material = new Shader({ name: 'ghost', code: CODE, transparent: true, depthWrite: false, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor })
+  private material = pale()
   constructor(readonly g: Game, readonly scene: Scene) {}
   /** Takes a note; the copy is made before the next drawing. */
   ask(e: Entity, o: GhostOptions = {}) {
