@@ -95,7 +95,7 @@ export class Lens {
     }
     const way = this.way + this.side * (S.way + this.round + (S.turn ?? 0) * this.t), up = S.up + this.raise, d = this.back * (1 - Math.min(0.22, (S.near ?? 0) * this.t)), v = _dir.set(Math.sin(way) * Math.cos(up), Math.sin(up), Math.cos(way) * Math.cos(up)), free = clamp(P.room(at, v, Math.min(0.2, this.tall * 0.1), d, this.of) / d, 0.05, 1)
     this.pull = damp(this.pull, free, free < this.pull ? 12 : 1.8, dt); cam.position.copy(at).addScaledVector(v, d * this.pull); this.blocked(free < 0.62, dt)
-    const floor = g.groundAt(cam.position.x, cam.position.z); if (floor < at.y) cam.position.y = Math.max(cam.position.y, floor + Math.min(0.35, this.tall * 0.22))
+    const { x, z } = cam.position, floor = Math.max(g.groundAt(x, z), g.water?.height?.(x, z) ?? -Infinity); if (floor < at.y) cam.position.y = Math.max(cam.position.y, floor + Math.min(0.35, this.tall * 0.22))
     return clamp(Math.atan(this.wide / 2 / (this.back * this.pull)) * 360 / Math.PI, S.fov, 62) // with a wall at its back it sees wider
   }
 }
