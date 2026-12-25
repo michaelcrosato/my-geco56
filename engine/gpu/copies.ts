@@ -16,16 +16,14 @@ export interface Part { mesh: Mesh; forms: Form[] }
 /** What a part shows at one of the steps from near to far: a form, in one of the versions that thin.ts has made of it. */
 export interface Step { geo: BufferGeometry; v: number; rungs: Rungs | null; tris: number; flat: boolean }
 /** From step to step: how far off its shapes are, what each part shows, and how many triangles that is. rungs and turn: what they were made of, and when. used: how many copies have been drawn since, in so many pictures (asks). */
-interface Grade { off: number[]; steps: (Step | null)[][]; tris: number[]; rungs: (Rungs | undefined)[]; frame: number; used: number; asks: number; turn: number; looks: number; geos: BufferGeometry[]; /** How many of its forms could be drawn. */ there: number }
-const blank = (): Grade => ({ off: [0], steps: [], tris: [], rungs: [], frame: -1, used: 0, asks: 0, turn: -1, looks: 0, geos: [], there: 0 })
+interface Grade { off: number[]; steps: (Step | null)[][]; tris: number[]; rungs: (Rungs | undefined)[]; frame: number; used: number; asks: number; turn: number; looks: number; geos: BufferGeometry[]; /** How many of its forms could be drawn. */ there: number; /** Leaves are cut out of it: their levels are other crowns, and not only coarser ones. So the shade of a tree must not change with where the eye is, however soft it falls. */ leafy: boolean }
+const blank = (): Grade => ({ off: [0], steps: [], tris: [], rungs: [], frame: -1, used: 0, asks: 0, turn: -1, looks: 0, geos: [], there: 0, leafy: false })
 /** Most steps from near to far. */
 export const STEPS = 8
 /** How much of a copy the list says is there (Obj.more.w) when only its shadow is. */
 const SHADE = 0.25
 /** So many triangles take a card about as long as one more draw call. */
 const CALLS = 2000
-/** Which leaf is where matters less in a shadow than in the picture. */
-const LEAVES = 0.25
 /** Copies that stand near each other and are looked at together. */
 const GROUP = 32, /** Where fewer than so many come into question the processor chooses: it has done so before the card has been told of them, and knows how many they are. */ FEW = 96
 
@@ -128,9 +126,9 @@ export class Copies {
     G.asks++; for (const g of G.geos) shapes.use(g); if (G.turn === shapes.turn && G.asks < 8 && G.looks > 2) return G; G.turn = shapes.turn; G.looks++; let same = G.steps.length > 0
     // What is a flat picture or nothing at all from afar goes on throwing a shadow, and that in its simplest shape.
     const parts = this.parts.map((p) => { if (!dark) return p.forms.some((f) => f.ready) ? p.forms.filter((f) => !f.ready || f.ready()) : p.forms; let end = p.forms.length; while (end > 1 && (!p.forms[end - 1].geo || p.forms[end - 1].flat)) end--; const from = Math.min(dim, end - 1); return p.forms.slice(from, end) }), all = this.parts.length > 1 ? parts.map((f) => f.find((x) => x.geo && !x.flat)?.geo) : [], there = parts.reduce((n, l) => n + l.length, 0); if (there !== G.there) { G.there = there; same = false }
-    G.geos.length = 0; parts.forEach((forms, i) => { const m = this.parts[i].mesh.material, f = forms.find((x) => x.geo && !x.flat), S = f && !Array.isArray(m) ? gpu.wear(m)?.simple : null, s = S && shapes.use(f!.geo!), L = S && s ? shapes.rungs(f!.geo!, s, -1, 0, s.count, s.count / 3 * G.used, { ...S, whole: true, dark, beside: all.filter((g, k): g is BufferGeometry => !!g && k !== i) }, G.asks) : undefined; if (s) G.geos.push(f!.geo!); if (G.rungs[i] !== L) { G.rungs[i] = L; same = false } }); G.used = G.asks = 0; if (same) return G
-    const rows = parts.map((forms, i) => { let L = G.rungs[i]; const soft = dark && gpu.wear(this.parts[i].mesh.material as Material)?.cut ? LEAVES : 1; return forms.flatMap((f, j): { off: number; step: Step | null }[] => {
-      const off = j ? f.off * soft : 0; if (!f.geo) return [{ off, step: null }]; const geo = f.geo, R = f.flat ? undefined : L, step = (v: number): Step => ({ geo, v, rungs: v ? R! : null, tris: (v ? R!.at[v][1] - R!.at[v][0] : gpu.shapes.use(geo).count) / 3, flat: !!f.flat }); if (R) L = undefined
+    G.geos.length = 0; G.leafy = false; parts.forEach((forms, i) => { const m = this.parts[i].mesh.material, f = forms.find((x) => x.geo && !x.flat), W = f && !Array.isArray(m) ? gpu.wear(m) : null, S = W?.simple, s = S && shapes.use(f!.geo!), L = S && s ? shapes.rungs(f!.geo!, s, -1, 0, s.count, s.count / 3 * G.used, { ...S, whole: true, dark, beside: all.filter((g, k): g is BufferGeometry => !!g && k !== i) }, G.asks) : undefined; G.leafy ||= !!W?.cut; if (s) G.geos.push(f!.geo!); if (G.rungs[i] !== L) { G.rungs[i] = L; same = false } }); G.used = G.asks = 0; if (same) return G
+    const rows = parts.map((forms, i) => { let L = G.rungs[i]; return forms.flatMap((f, j): { off: number; step: Step | null }[] => {
+      const off = j ? f.off : 0; if (!f.geo) return [{ off, step: null }]; const geo = f.geo, R = f.flat ? undefined : L, step = (v: number): Step => ({ geo, v, rungs: v ? R! : null, tris: (v ? R!.at[v][1] - R!.at[v][0] : gpu.shapes.use(geo).count) / 3, flat: !!f.flat }); if (R) L = undefined
       return [{ off, step: step(0) }, ...R ? R.off.slice(1).map((o, k) => ({ off: Math.hypot(off, o), step: step(k + 1) })) : []] }) })
     const at = (x: number) => rows.map((r) => { let s = r[0].step; for (const e of r) if (e.off <= x && (!s || s.flat || !e.step || e.step.flat || e.step.tris < s.tris)) s = e.step; return s }), cost = (l: (Step | null)[]) => l.reduce((n, s) => n + (s?.tris ?? 0), 0), every = [0, ...new Set(rows.flat().map((e) => e.off).filter((x) => x > 0))].sort((a, b) => a - b).map((off) => ({ off, steps: at(off) }))
     let last: (Step | null)[] | undefined; const keep = every.filter((x) => { if (last && cost(x.steps) >= cost(last) * 0.85 && x.steps.every((s, i) => !s === !last![i] && !s?.flat === !last![i]?.flat)) return false; last = x.steps; return true })
@@ -155,7 +153,7 @@ export class Copies {
     }
     const card = !byHand && asked >= FEW && !all && R.able; if (lens) row.subarray(0, some).sort() // the nearest first: they hide what stands behind them
     for (let q = 0; q < some; q++) {
-      const c = row[q] % MANY, o = c * 6, r = g[o + 3], big = g[o + 5], share = parts[c], d = falls[c], fall = lens ? 0 : d, d0 = lens ? Math.max(0, d - r) : fall, d1 = lens ? d + r : fall, ease = lens ? 0 : sight.may(fall) // whose shadow falls far is judged with its whole group
+      const c = row[q] % MANY, o = c * 6, r = g[o + 3], big = g[o + 5], share = parts[c], d = falls[c], fall = lens ? 0 : d, d0 = lens ? Math.max(0, d - r) : fall, d1 = lens ? d + r : fall, ease = lens ? 0 : G.leafy ? sight.loose : sight.may(fall) // whose shadow falls far is judged with its whole group
       const lo = all ? 0 : version(off, sight.may(d0) / big), hi = all ? 0 : version(off, sight.may(d1) / g[o + 4]), a = from[c], many = from[c + 1] - a; if (lo < C.lo) C.lo = lo; if (hi > C.hi) C.hi = hi; if (d0 < C.near[lo]) C.near[lo] = d0
       C.about[lo === hi ? lo : version(off, sight.may(d) / big)] += many * share; if (card) { if (R.jobs.length < (R.waiting + 1) * 4) R.more(); const j = R.waiting++ * 4; R.jobs[j] = this.ranks + a; R.jobs[j + 1] = many; R.how[j + 3] = ease; continue }
       const plain = lens && !all && share === 1 && lo === hi && d1 <= end && this.ball.radius * g[o + 4] >= sight.may(d1) * SPECK // all of them, and all alike
