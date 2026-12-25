@@ -87,7 +87,7 @@ class Foot extends Limb {
   // The ground that it is on or has left, and that on which it comes down next.
   here = grip(); next = grip(); /** Has it been on any? */ stood = false; /** Has a ray been cast on this swing, where, and did it meet anything? */ asks = false; readonly looked = new Vector3(); again = 0; told = false; /** It is a step up or down. */ rough = false; /** Metres it goes further, or less far, so that all of it has room there; and how much of that has been done. */ room = 0; moved = 0; /** Metres it is picked up over what is in its way. */ picked = 0
   /** Both as planes in the world, on this frame. */ readonly at = new Vector3(); readonly up = new Vector3(); readonly to = new Vector3(); readonly then = new Vector3()
-  /** The ground that counts for it on this frame: a place, and which way it faces. */ readonly mid = new Vector3(); readonly lie = new Vector3(); /** Where it left its place, seen from where he was then. */ readonly from = new Vector3(); free = true;
+  /** The ground that counts for it on this frame: a place, and which way it faces. */ readonly mid = new Vector3(); readonly lie = new Vector3(); /** Where it left its place, seen from where he was then, and how far the ground was over that. */ readonly from = new Vector3(); lag = 0; free = true;
   /** Its heading there, in the space of the ground. */ readonly toes = xyz()
   /** What it still lacks to its place when it has come down. */ readonly off = new Vector3()
   /** Seconds since it was on its place, and seconds that a small step takes. */ since = 0; last = 0.2
@@ -229,18 +229,19 @@ export class Limbs {
     if (f.on) { f.mid.copy(f.at); f.lie.copy(f.up); return } if (mode === SLIDE) { f.mid.copy(this.root); f.lie.set(floor.x, floor.y, floor.z); return }
     // Where it comes down is known from its last footfall and his speed. One ray there; another only if he goes elsewhere.
     if (mode === GAIT) { const half = this.stand / Math.max(0.5, this.pace) / 2, go = half + left; by(_a.set(this.wide * (f.side ? -1 : 1), 0, 0), this.m, true); _a.x += now.vel.x * go; _a.z += now.vel.z * go; const v = flat(now.vel.x, now.vel.z) || 1; _a.x += now.vel.x / v * this.fore * this.s; _a.z += now.vel.z / v * this.fore * this.s; _a.x += now.vel.x / v * this.ahead; _a.z += now.vel.z / v * this.ahead } else _a.copy(S)
-    if (f.gone) { f.free = true; f.mid.copy(f.at); f.lie.copy(f.up); return } const looks = u > 0.05 && (!f.asks || !f.told && f.since > f.again || this.astray(f, _a.x, _a.z) > (f.rough ? 0.05 : 0.15) * k); if (f.free) { f.free = false; if (f.stood) f.from.copy(f.at); else f.from.set(S.x, level(f.at, f.up, S.x, S.z), S.z); f.from.sub(at); f.from.y -= this.sunk } this.plane(f, now, mode, left, S); if (!looks) return
+    if (f.gone) { f.free = true; f.mid.copy(f.at); f.lie.copy(f.up); return } const looks = u > 0.05 && (!f.asks || !f.told && f.since > f.again || this.astray(f, _a.x, _a.z) > (f.rough ? 0.05 : 0.15) * k); if (f.free) { f.free = false; if (f.stood) f.from.copy(f.at); else f.from.set(S.x, level(f.at, f.up, S.x, S.z), S.z); f.from.sub(at); f.from.y -= this.sunk; f.lag = this.root.y - at.y - this.sunk } this.plane(f, now, mode, left, S); if (!looks) return
     const y = f.mid.y; this.look(f, _a, floor); this.plane(f, now, mode, left, S); f.rest.x.y += y - f.mid.y
   }
   /** What counts of both. _a: where it will come down. */
   private plane(f: Foot, now: Cue, mode: number, left: number, S: Vector3) {
-    const { k, at } = this, Y = at.y + this.sunk, floor = now.floor.out; if (f.told) { gripDrawn(f.next, f.to); wayDrawn(f.next, f.next.out, f.then); f.rough = Math.abs(level(f.to, f.then, f.at.x, f.at.z) - f.at.y) > 0.02 * k || f.then.dot(f.up) < 0.995 } else { f.then.set(floor.x, floor.y, floor.z); f.to.set(_a.x, level(this.root, floor, _a.x, _a.z), _a.z) }
-    let s = 1, y: number; const x = S.x - at.x, z = S.z - at.z, { from, to } = f
+    const { k, at } = this, floor = now.floor.out; if (f.told) { gripDrawn(f.next, f.to); wayDrawn(f.next, f.next.out, f.then); f.rough = Math.abs(level(f.to, f.then, f.at.x, f.at.z) - f.at.y) > 0.02 * k || f.then.dot(f.up) < 0.995 } else { f.then.set(floor.x, floor.y, floor.z); f.to.set(_a.x, level(this.root, floor, _a.x, _a.z), _a.z) }
+    // On a smooth slope the height is that of the ground itself, on steps that of a line through them.
+    const Y = f.rough ? at.y + this.sunk : this.root.y, Y0 = f.rough ? f.from.y : f.from.y - f.lag; let s = 1, y: number; const x = S.x - at.x, z = S.z - at.z, { from, to } = f
     if (mode === GAIT) {
       // Seen from him: he goes up himself, with the foot in the air, and it comes from where it was behind him to where it will be ahead of him. Where it is not on the straight way between them the slope counts.
       const v = flat(now.vel.x, now.vel.z), far = flat(to.x - f.at.x, to.z - f.at.z); this.steep = f.told && f.rough && v > 0.3 ? clamp((to.y - f.at.y) / Math.max(0.3 * k, far) - this.hill / v, -1, 1) : 0
       const dx = to.x - at.x - now.vel.x * left - from.x, dz = to.z - at.z - now.vel.z * left - from.z, d = dx * dx + dz * dz; s = d > 0.01 ? clamp(((x - from.x) * dx + (z - from.z) * dz) / d) : 1 - clamp(left * this.pace / (1 - this.stand))
-      f.lie.copy(f.up).lerp(f.then, smooth(0.2, 0.9, s)).normalize(); y = Y + lerp(from.y, to.y - Y - (this.hill + this.steep * v) * left, s) - (f.lie.x * (x - from.x - dx * s) + f.lie.z * (z - from.z - dz * s)) / Math.max(0.3, f.lie.y)
+      f.lie.copy(f.up).lerp(f.then, smooth(0.2, 0.9, s)).normalize(); y = Y + lerp(Y0, to.y - Y - (this.hill + this.steep * v) * left, s) - (f.lie.x * (x - from.x - dx * s) + f.lie.z * (z - from.z - dz * s)) / Math.max(0.3, f.lie.y)
     } else { if (mode === STEP) s = smooth(0, f.last, f.since); f.lie.copy(f.up).lerp(f.then, s).normalize(); y = lerp(level(f.at, f.up, S.x, S.z), level(to, f.then, S.x, S.z), s) }
     // On steps first up and then over, or over and then down.
     const step = level(f.to, f.then, S.x, S.z) - level(f.at, f.up, S.x, S.z); f.mid.set(S.x, y + 0.5 * Math.sin(Math.PI * s) * clamp(step, -0.2 * k, 0.2 * k), S.z)
