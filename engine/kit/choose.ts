@@ -8,6 +8,7 @@ import { Entity } from '../core/entity'
 import { check, fail, guard } from '../core/errors'
 import { clamp, damp, toColor, toVec, type Place, type Tint } from '../core/math'
 import { iconSvg } from '../ui/icons'
+import { around as frameOf, RANK, type Box } from '../ui/room'
 import { Sculpture } from '../render/sculpt'
 
 export interface PickerOptions {
@@ -103,7 +104,6 @@ const CSS = `.geco-wheel{position:absolute;inset:0;z-index:30;pointer-events:non
 /** Numbers side by side: now, and what they become. */
 const table = (l: NonNullable<WheelItem['facts']>) => { const dl = document.createElement('dl'); for (const f of l) { const t = document.createElement('dt'), d = document.createElement('dd'); t.textContent = f.label; if (f.next !== undefined) { const a = document.createElement('span'), b = document.createElement('mark'); a.textContent = `${f.now} → `; b.textContent = String(f.next); d.append(a, b) } else d.textContent = String(f.now); dl.append(t, d) } return dl }
 interface Bead { it: WheelItem; el: HTMLButtonElement; shot?: Shot; held: number; armed: number; why: string }
-type Box = { l: number; t: number; r: number; b: number }
 const hits = (a: Box, b: Box) => Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t))
 
 function openWheel(g: Game, at: Entity | Place, items: WheelItem[], o: WheelOptions, p: Player, done: (id: string | null) => void): () => void {
@@ -125,7 +125,7 @@ function openWheel(g: Game, at: Entity | Place, items: WheelItem[], o: WheelOpti
     reach.show(it?.reach ? spot : undefined, it?.reach, it?.color ?? '#ffffff'); if (it?.model && it.ghost !== false && !it.hold && !(it.ghost === undefined && it.off)) ghost = guard('g.wheel model', () => { const x = ghostOf(objectOf(g, it.model!)()); x.position.copy(spot); x.position.y += at instanceof Entity ? at.data.top ?? 0 : 0; g.scene.add(x); return x }) ?? undefined; write()
   }
   const write = () => { const b = beads[cur]; tip.textContent = ''; if (b) { const t = document.createElement('b'); t.textContent = b.it.title ?? b.it.label ?? b.it.id; if (b.it.cost !== undefined) { const c = document.createElement('q'); c.innerHTML = typeof b.it.cost === 'number' ? iconSvg(g, coin) : ''; c.append(String(b.it.cost)); t.append(c) } tip.append(t); if (b.it.text) tip.append(b.it.text); if (b.it.facts?.length) tip.append(table(b.it.facts)); if (b.why) { const e = document.createElement('em'); e.textContent = b.why; tip.append(e) } else if (b.it.hold) { const e = document.createElement('em'); e.textContent = 'Hold to confirm'; tip.append(e) } } else if (o.title) { const t = document.createElement('b'); t.textContent = o.title; tip.append(t); if (o.facts?.length) tip.append(table(o.facts)) } tip.classList.toggle('ui-in', !!tip.childNodes.length) }
-  const end = (id: string | null) => { if (closed) return; closed = true; ui.nav.close(layer); for (const b of beads) b.shot?.stop(); for (const f of bads) f(); el.remove(); ghost?.removeFromParent(); reach.remove(); was.remove(); done(id) }
+  const end = (id: string | null) => { if (closed) return; closed = true; ui.room.hold(el, 0); ui.nav.close(layer); for (const b of beads) b.shot?.stop(); for (const f of bads) f(); el.remove(); ghost?.removeFromParent(); reach.remove(); was.remove(); done(id) }
   const go = (k: number) => {
     const b = beads[k], late = ui.nav.hand === 'touch'; if (closed) return; if (b.why) { ui.nav.refuse(b.el); return }
     if (b.it.hold) { if (b.held >= 1) return; if (now - b.armed < 2.6 && now - b.armed > 0.25) { end(b.it.id); return } b.armed = now; tip.querySelector('em')!.textContent = late || kind() === 'keyboard' ? 'Hold, or press again' : 'Press again to confirm'; return }
@@ -149,8 +149,8 @@ function openWheel(g: Game, at: Entity | Place, items: WheelItem[], o: WheelOpti
   })
 
   const spots: [number, number][] = items.map(() => [0, 0]), mid = [0, 0]; let u = ui.u, size = 0
-  /** Where the display and the buttons are. */
-  const taken = (): Box[] => { const r0 = g.root.getBoundingClientRect(); return [...ui.el.querySelectorAll('.ui-it,.ui-pause')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 4 && r.height > 4).map((r) => ({ l: r.left - r0.left - 6, t: r.top - r0.top - 6, r: r.right - r0.left + 6, b: r.bottom - r0.top + 6 })).concat((g.inputs.touchRects() ?? []).map((t) => ({ l: t.x, t: t.y, r: t.x + t.w, b: t.y + t.h }))) }
+  /** Where the display and the buttons are. Messages make way for the ring, not the ring for them. */
+  const taken = (): Box[] => ui.room.near({ l: 0, t: 0, r: g.render.width, b: g.render.height }, RANK.part, el).map((b) => ({ l: b.l - 6, t: b.t - 6, r: b.r + 6, b: b.b + 6 }))
   let walls = taken(), age = 0, sum = ''
   const project = (x: number, y: number, z: number) => { const s = g.render.toScreen(_w.set(x, y, z), p.view); return [s.x, s.y] }
   const place = () => {
@@ -184,7 +184,7 @@ function openWheel(g: Game, at: Entity | Place, items: WheelItem[], o: WheelOpti
       const bad = (x: number, y: number) => { const q = { l: x, t: y, r: x + tw, b: y + th }; return (tw * th - hits(q, { l: edge, t: edge, r: W - edge, b: H - edge })) * 20 + spots.reduce((q0, v) => q0 + hits(q, { l: v[0] - B * 0.55, t: v[1] - B * 0.55, r: v[0] + B * 0.55, b: v[1] + B * 0.75 }), 0) * 3 + walls.reduce((q0, w) => q0 + hits(q, w), 0) * 2 + hits(q, lot) * 3 }
       let best: [number, number] = [r, midY], low = Infinity; for (const [k, q] of ([[r, midY], [l - tw, midY], [midX, t - th], [midX, b]] as [number, number][]).entries()) { const v = bad(...q) + k * 0.5; if (v < low - 0.4) { low = v; best = q } } tip.style.transform = `translate(${clamp(best[0], edge, W - tw - edge)}px,${clamp(best[1], edge, H - th - edge)}px)`
     }
-    el.style.setProperty('--b', B.toFixed(1) + 'px'); beads.forEach((b, i) => { b.el.style.transform = `translate(${spots[i][0].toFixed(1)}px,${spots[i][1].toFixed(1)}px)` })
+    el.style.setProperty('--b', B.toFixed(1) + 'px'); beads.forEach((b, i) => { b.el.style.transform = `translate(${spots[i][0].toFixed(1)}px,${spots[i][1].toFixed(1)}px)` }); ui.room.hold(el, RANK.part, [frameOf([...spots.map(([x, y]) => ({ l: x - B * 0.6, t: y - B * 0.6, r: x + B * 0.6, b: y + B * 0.8 })), ui.boxOf(tip)])])
   }
   const frame = (dt: number) => {
     if (g.over) { end(null); return }

@@ -22,7 +22,7 @@ The look picks one; `theme: 'candy'` another (`clean storybook cinematic comic c
 ## On the display (g.hud)
 Places (`at`): `top-left top top-right left right bottom-left bottom bottom-right center`.
 
-`text(id, { value: () => '…', at: 'top', size: 'small' | 'big' | 'huge' })` · `toast(text, { icon, kind: 'good' | 'warn' | 'bad' })` · `warning('Wrong way!')`, called on every step while it is true · `banner('Wave 3', 'Fliers incoming')`, big for a second, then a strip; `{ hold: true }` stops the game for a boss · `timer(id, { from: 90, done })` · `boss(entity)` · `prompt('Open', 'interact')`, `prompt(null)` · `crosshair('dot')`, `hit(kill?)` · `slots(id, { items: () => [{ icon, count, cooldown }], selected })` · `html(id, '<b>…</b>', { at })` · `hide` `show` `remove(id)`
+`text(id, { value: () => '…', at: 'top', size: 'small' | 'big' | 'huge' })` · `toast(text, { icon, kind: 'good' | 'warn' | 'bad' })` · `warning('Wrong way!')`, called on every step while it is true · `banner('Wave 3', 'Fliers incoming')`, big for a second, then a line; `{ hold: true }` stops the game for a boss · `timer(id, { from: 90, done })` · `boss(entity)` · `prompt('Open', 'interact')`, `prompt(null)` · `crosshair('dot')`, `hit(kill?)` · `slots(id, { items: () => [{ icon, count, cooldown }], selected })` · `html(id, '<b>…</b>', { at })` · `hide` `show` `remove(id)`
 
 **Calm** by itself in first person and dark looks: goal, bars and counts show for seconds when they change or Tab is held; `keep: true` keeps one there, `g.hud.calm = false` all. Touch buttons come with their use: fire with a gun, `throw` with `count('bottles')` above 0.
 
@@ -31,6 +31,23 @@ Places (`at`): `top-left top top-right left right bottom-left bottom bottom-righ
 In the world: `marker(entity | place, { icon, label, distance })` → `{ remove() }` · `health(entity)` · `popup(at, '-20', { color, crit })` · `minimap({ range, icons: { enemy: '#f44', chest: { icon: 'chest' } } })`
 
 `player.hud`: their part of a split screen, or a corner.
+
+## The display makes way
+Nothing lies on anything: who finds no room moves aside, gets smaller or waits. By itself:
+
+| | |
+|---|---|
+| in a fight, race or hunt: small messages, one at a time, banners a line | `g.hud.busy = false`, `true`, `() => cooking` |
+| one lesson at a time, gone once done | `hint(text, { done })` |
+| the big bar of a boss, none over the head | `g.hud.hide('boss')` |
+| split screen: each part is told all, shared things stand at the seam | `player.hud` |
+| a small screen leaves out what does not fit, the map first | `check` names it |
+
+```ts
+g.root.insertAdjacentHTML('beforeend', '<div data-solid style="position:absolute;right:20px;top:40%">Fuel 80 %</div>')   // your own HTML: messages keep clear
+const { left, top, right, bottom } = g.hud.free()    // what nothing covers, in pixels; free(player)
+```
+`check` fills the display and says what lies on what; tests: `await t.crowd(); t.equal(t.overlaps(), [])`.
 
 ## Asking and telling
 ```ts
