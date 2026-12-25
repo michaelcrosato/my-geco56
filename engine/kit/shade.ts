@@ -22,7 +22,7 @@ import { Vehicle } from './vehicle'
 export interface ShadeOptions {
   /** What it looks like: an entity to copy, a kind of creature, a library name, a g.model. Default: whoever was recorded, while they are here. */
   like?: Figure
-  /** Its colour, seen through. Default a pale blue. false: solid, in the colours of the one it copies. */
+  /** Its colour, seen through. Default a light blue. false: solid, in the colours of the one it copies. */
   color?: Tint | false
   /** The clock it goes by, in seconds of the recording: () => race.time. Default: one of its own, from now on. */
   time?: () => number
@@ -41,14 +41,20 @@ function plain(model: Object3D): Object3D {
 /** Somebody as they stand or sit just now. */
 const statue = (e: any): Object3D => { if (e instanceof Creature) { const m = e.still(); m.position.set(0, 0, 0); m.quaternion.identity(); return m } if (e instanceof Character) return plain(cloneSkinned(e.model)); return plain((e.slot ? e.real() : e._ob).clone(true)) }
 const bare = (o: Object3D) => { o.position.set(0, 0, 0); o.quaternion.identity(); return o }
+/** A copy of a craft with whoever sits on it, on the same part of it, so that they go along with that. */
+function crewed(model: Object3D, rider: Entity | undefined, copy: () => Object3D): Object3D {
+  const ob = rider?._ob, seat = ob?.parent; if (!rider || !ob || !seat) return copy(); seat.remove(ob); const root = copy(), at = new Object3D(); seat.add(ob); let on = model, to = root
+  for (let p: Object3D | null = seat; p && p !== model; p = p.parent) { const same = p.name && root.getObjectByName(p.name); if (same) { on = p; to = same; break } }
+  ob.updateWorldMatrix(true, false); on.updateWorldMatrix(true, false); at.matrix.copy(on.matrixWorld).invert().multiply(ob.matrixWorld).decompose(at.position, at.quaternion, at.scale); at.scale.setScalar(1); at.name = 'rider'; at.add(statue(rider)); to.add(at); return root
+}
 
 /** A copy of whoever it is, that walks, drives or flies as they do. */
 function copyOf(g: Game, e: Entity): Copy {
   const x = e as any, lively = (model: Object3D, tall: number) => { const root = new Object3D(), L = new Lively(root, model, tall); root.add(model); return { root, show: (dt: number, m: Moment) => { const doing = DOING[m.n.$doing] ?? (Math.hypot(m.vel.x, m.vel.z) < 0.3 ? 'stand' : 'run'); L.update(dt, { vx: m.vel.x, vy: m.vel.y, vz: m.vel.z, yaw: m.yaw, grounded: ['stand', 'walk', 'run', 'crouch', 'slide', 'rail'].includes(doing), doing, top: x.speed ?? 6, tilt: 0, rate: m.vel.y, flips: 0 }) } } }
-  if (e instanceof Actor) { const root = bare(e.model.clone(true)); if (e.rider) (root.getObjectByName('seat') ?? root).add(statue(e.rider)); return { root, show: (dt, _m, s) => { e._show?.(dt, s) } } }
+  if (e instanceof Actor) { const legs = e.who && copyOf(g, e.who), root = new Object3D(); root.scale.copy(e.scale); root.add(crewed(e.model, e.rider, () => legs?.root ?? e.model.clone(true))); return { root, show: (dt, m, s) => { legs?.show?.(dt, m, s); e._show?.(dt, s) } } }
   if (e instanceof Creature) return lively(statue(e), e.height)
   if (e instanceof Hero) { const c = lively(plain(e.model.clone(true)), e.height / e.scale.y), root = new Object3D(); c.root.scale.copy(e.scale); root.add(c.root); return { ...c, root } }
-  if (e instanceof Vehicle) { const L = e.look, built = !!e.rig.paint, root = built ? g.vehicleModel({ kind: e.kind, style: L.style, color: L.color, accent: L.accent, number: L.number, driver: !e.rider && L.driver ? L.driver : false }) : plain(bare(e._ob.children[0].clone(true))); if (e.rider) (root.getObjectByName('seat') ?? root).add(statue(e.rider)); return { root } }
+  if (e instanceof Vehicle) { const L = e.look, body = e._ob.children[0]; return { root: crewed(body, e.rider, () => e.rig.paint ? g.vehicleModel({ kind: e.kind, style: L.style, color: L.color, accent: L.accent, number: L.number, driver: !e.rider && L.driver ? L.driver : false }) : plain(bare(body.clone(true)))) } }
   if (!(e instanceof Character)) return { root: bare(statue(e)) }
   // People walk, run and climb with their own moves: which one follows from what they were doing.
   const model = bare(plain(cloneSkinned(e.model))), anim = new Animator(e.rig, model), mix = new Map<string, number>(), NAMES: Record<string, string> = { stand: 'idle', walk: 'walk', run: 'run', crouch: 'crouch_walk', jump: 'jump', fall: 'fall', swim: 'swim', dash: 'run', dead: 'fall' }
@@ -59,14 +65,14 @@ function copyOf(g: Game, e: Entity): Copy {
   } }
 }
 
-/** What a ghost wears: brightest at its rim, gone where it would fill the picture, and only its nearest side is seen. mesh.paint.tint is its colour and how much of it is there. */
+/** What a ghost wears: a light colour with a stronger rim, seen on snow as well as by night. It is gone where it would fill the picture, and only its nearest side is seen. mesh.paint.tint is its colour and how much of it is there. */
 const PALE = seeThrough(new Shader({ name: 'ghost of a run', transparent: true, depthWrite: false, uniforms: { glassDepth: GLASS }, code: /* wgsl */`
 #include body, glass
 struct Vary { at: vec3f, n: vec3f, @flat look: vec4f }
 @vertex fn corner(in: In) -> Vary { let o = thing(in.slot); let b = bodyAt(in, o); return Vary(g.viewProj * vec4f(b.at, 1), b.at, b.n, o.tint); }
 @fragment fn paint(v: Vary) -> @location(0) vec4f {
   if (!outermost(v.clip)) { discard; } let to = g.eye - v.at; let far = length(to); let rim = pow(1.0 - abs(dot(normalize(v.n), to / far)), 1.6);
-  return vec4f(mix(v.look.rgb, vec3f(1), rim * 0.45), (0.24 + rim * 0.62) * v.look.a * smoothstep(0.8, 2.6, far));
+  let lit = 0.72 + 0.4 * clamp(normalize(v.n).y, -0.5, 1.0); return vec4f(mix(v.look.rgb * lit, vec3f(1), rim * 0.2), (0.4 + rim * 0.5) * v.look.a * smoothstep(0.8, 2.6, far));
 }` }))
 
 /** Goes the way of a recording: g.ghost(text, { like: sled }). now tells where it is, remove() takes it away. */
@@ -74,12 +80,12 @@ export class Shade {
   /** Where it is now. */ readonly now: Moment = moment()
   /** What is drawn. */ readonly object = new Object3D()
   /** Seconds of the recording it has reached. */ time = 0
-  private copy: Copy; private tint?: Vector4; private born: number; private fresh = true; private gone = false; private parts = new Map<string, Object3D>()
+  private copy: Copy; private tint?: Vector4; private born: number; private seen = 0; private fresh = true; private gone = false; private parts = new Map<string, Object3D>()
   constructor(readonly g: Game, readonly run: Recording, readonly o: ShadeOptions = {}) {
     const like = o.like ?? run.who ?? fail('g.ghost() does not know what it looks like: the recording comes from a text.', "Say whose copy it is: g.ghost(text, { like: sled }), { like: 'crab' } or { like: model }.")
     // Somebody made only to be copied leaves no trace in the rules: another machine may not make them.
     const dice = g.rng.state; this.copy = like instanceof Entity ? copyOf(g, like) : unnumbered(() => { const n = g.entities.length, c = copyOf(g, figure(g, like, 'g.ghost like', { pos: [0, -900, 0] })); for (const q of g.entities.slice(n)) g._remove(q, true); return c }); g.rng.state = dice
-    this.born = g.time; this.object.name = 'ghost'; this.object.add(this.copy.root); if (o.color !== false) this.fade(toColor(o.color ?? '#8fdcff', new Color())); this.object.visible = false; g.scene.add(this.object); void g.render.pipeline.foresee([this.object], g.camera.three)
+    this.born = g.time; this.object.name = 'ghost'; this.object.add(this.copy.root); if (o.color !== false) this.fade(toColor(o.color ?? '#3aaeff', new Color())); this.object.visible = false; g.scene.add(this.object); void g.render.pipeline.foresee([this.object], g.camera.three)
   }
   /** All of it becomes glass of one colour. */
   private fade(c: Color) {
@@ -107,7 +113,8 @@ export class Shade {
     if (this.gone) return false; const { run, now, object: ob, o, g } = this, t = this.time = this.clock(dt), end = run.seconds, over = o.late === undefined && t > end + 0.6; run.at(t, now)
     // News is late: it goes straight on for a moment, as it went.
     if (o.late !== undefined && t > end) now.pos.addScaledVector(now.vel, Math.min(0.35, t - end))
-    const shown = run.count > 0 && now.visible && t >= run.start - 0.05 && !over; if (this.tint) { let far = 9; for (const p of g.players) if (p.local && !p.bot && p.entity) far = Math.min(far, p.entity._ob.position.distanceTo(now.pos)); this.tint.w += ((shown && t <= end + 0.05 ? clamp((far - 0.4) / 1.6, 0.15, 1) : 0) - this.tint.w) * (1 - Math.exp(-7 * dt)); ob.visible = this.tint.w > 0.01 } else ob.visible = shown
+    // It comes and goes softly, by the time that has passed: whoever takes a single picture sees it as well.
+    const shown = run.count > 0 && now.visible && t >= run.start - 0.05 && !over, went = Math.max(dt, g.time - this.seen); this.seen = g.time; if (this.tint) { let far = 9; for (const p of g.players) if (p.local && !p.bot && p.entity) far = Math.min(far, p.entity._ob.position.distanceTo(now.pos)); this.tint.w += ((shown && t <= end + 0.05 ? clamp((far - 0.4) / 1.6, 0.15, 1) : 0) - this.tint.w) * (1 - Math.exp(-7 * went)); ob.visible = this.tint.w > 0.01 } else ob.visible = shown
     if (!ob.visible) return true; ob.position.copy(now.pos); ob.quaternion.copy(now.quat); if (this.copy.show) guard('a ghost', () => this.copy.show!(dt, now, this)); this.fresh = false; return true
   }
 }
