@@ -8,7 +8,7 @@ import { station, type Station, type Yard } from '../yard'
 const RIGHT = -Math.PI / 2, LEFT = Math.PI / 2, BACK = Math.PI
 
 export const lawn: Station[] = [
-  station({ id: 'ring', at: [0, 0], from: [0, -9], post: [-4.6, -11.2], sign: 'The lawn', moves: ['go', 'skid', 'jump', 'air_jump', 'roll', 'dash', 'breath'],
+  station({ id: 'ring', at: [0, 0], from: [0, -9], post: [-4.6, -11.2], sign: 'The lawn', moves: ['go', 'roll', 'jump', 'dash', 'skid', 'air_jump', 'breath'],
     say: 'A little push and you tiptoe, a full one and you run. Hold [sprint] and throw yourself round.', show: 'creep 1.2, walk 0.8, run 0.7, sprint 0.8, back+sprint 0.9, left+sprint 0.6, jump 0.25, until land, roll, run 0.7, stop 0.6' }),
 
   station({ id: 'trail', at: [19, -17], face: LEFT, from: [-10, 1.88], post: [-9.8, 4.8], sign: 'The long wall', moves: ['trail'], show: 'sprint 2.6, stop 0.5',
@@ -30,7 +30,7 @@ export const lawn: Station[] = [
       watch(y, e)
     } }),
 
-  station({ id: 'drops', at: [-18, -3], face: RIGHT, from: [6.4, -3], post: [5.4, -5.6], sign: 'Drops', moves: ['jump', 'fall', 'land_roll', 'land_hard'], say: 'Five heights to come down from. Hold the stick as you land and you roll on; let it go and a hand goes to the ground.', show: 'run 0.2, jump 0.3, until land, jump 0.3, until land, jump 0.4, until land, left+run 0.6, until land, run 0.3, stop 0.7',
+  station({ id: 'drops', at: [-18, -3], face: RIGHT, from: [6.4, -3], post: [5.4, -5.6], sign: 'Drops', moves: ['land_roll', 'land_hard', 'fall'], say: 'Five heights to come down from, with the stick and without.', show: 'run 0.2, jump 0.3, until land, jump 0.3, until land, jump 0.4, until land, left+run 0.6, until land, run 0.3, stop 0.7',
     build(y) {
       // Five blocks round a corner, each a jump higher than the last: .7, 1.4, 2.7, 3.8 and the tower in the middle.
       const at = [[3, -3], [0, -3], [-3, -1.5], [-1.5, 3], [0, 0]] as const, size = [[3, 3], [3, 3], [3, 6], [6, 3], [3, 3]] as const
@@ -40,7 +40,7 @@ export const lawn: Station[] = [
       say(0, 4.5 + off, -3, RIGHT); say(1, 0, -4.5 - off, 0); say(2, -3, -4.5 - off, 0); say(2, -4.5 - off, -1.5, LEFT); say(3, -1.5, 4.5 + off, BACK); say(3, -4.5 - off, 3, LEFT); say(4, 1.5 + off, 0, RIGHT)
     } }),
 
-  station({ id: 'beams', at: [35, -9], from: [0, -5], sign: 'Low beams', moves: ['crouch', 'slide'], say: 'Run and press [crouch]: you slide under the low beam. Hold it to sneak through the tunnel.', show: 'sprint 0.45, crouch 0.6, wait 0.5, stop 0.5',
+  station({ id: 'beams', at: [35, -9], from: [0, -5], sign: 'Low beams', moves: ['crouch', 'slide'], say: 'Red pushes back: get under it. [crouch] ducks, and slides if you run.', show: 'sprint 0.45, crouch 0.6, wait 0.5, stop 0.5',
     build(y) {
       // Beams across the track: two to duck under, one to slide under. They push back, so they are red.
       for (const [z, h] of [[-0.3, SIZE.duck], [0.9, SIZE.duck], [2.3, SIZE.low]] as const) { for (const s of [-1, 1]) y.block('oak', [s * 1.75, (h + 0.42) / 2, z], [0.2, h + 0.42, 0.2]); y.block('push', [0, h + 0.13, z], [3.3, 0.26, 0.26], { round: 0.1 }) }

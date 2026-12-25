@@ -26,7 +26,7 @@ export const LAP: readonly Leg[] = [
 ]
 /** On the lawn, for the title: she walks, runs and throws herself about, round and round. */
 export const LAWN: readonly Leg[] = [
-  { to: [4.5, -4.5], push: 'walk' }, { to: [6.5, 2.5], push: 'run' }, { to: [1, 7], push: 'run', press: [{ key: 'jump', at: [4, 5], before: 1.2, hold: 0.25 }] }, { to: [-6, 4.5], push: 'run' }, { to: [-6.5, -2], push: 'run' }, { to: [0, 0], push: 'run', press: [{ key: 'roll', at: [-3, -1], before: 1 }] },
+  { to: [4.5, -4.5], push: 'walk' }, { to: [6.5, 2.5], push: 'run' }, { to: [1, 7], push: 'run', press: [{ key: 'jump', at: [4, 5], before: 1.2, hold: 0.25 }] }, { to: [-6, 4.5], push: 'walk' }, { to: [-6.5, -2], push: 'run' }, { to: [0, 0], push: 'run', press: [{ key: 'roll', at: [-3, -1], before: 1 }] },
   { to: [6, -1.5] }, { to: [1, -7] }, { to: [-5, -4], push: 'run', press: [{ key: 'jump', at: [-2, -5.5], before: 1.2, hold: 0.25 }] }, { to: [-4, 2], push: 'walk' }, { to: [0, 1], push: 'walk' },
 ]
 /** Runs such legs: once, from the last place back to the first, or round and round. */

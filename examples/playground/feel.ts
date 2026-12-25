@@ -26,12 +26,15 @@ export function code() {
 /** Puts in what was kept by the last visit. */
 export function recall(kept?: Record<string, number>) { for (const n of numbers()) { const v = kept?.[`${n.table}.${n.key}.${n.at}`]; if (typeof v === 'number') n.set(v) } }
 
+/** About so much, as 1, 2 or 5 and noughts. */
+const round = (x: number) => { const p = 10 ** Math.floor(Math.log10(x)), m = x / p; return p * (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) }
+
 export function feel(g: Game) {
   const sheet = g.ui.shell.sheet('Feel', '', { wide: true, cls: 'ui-settings' }), all = numbers(), out = document.createElement('pre'); out.style.cssText = 'margin:0;padding:.8em 1em;border-radius:.6em;background:#0001;white-space:pre-wrap;user-select:text;-webkit-user-select:text;font:500 .85em/1.5 ui-monospace,monospace'
   const kept: Record<string, number> = { ...g.save[KEY] }, tell = () => { out.textContent = code() || 'Nothing is changed. What you change stands here as code.' }
   sheet.body.style.display = 'block'; let last = ''
   for (const n of all) {
-    const row = document.createElement('div'), top = n.first ? Math.abs(n.first) * 3 : 1, unit = 10 ** Math.floor(Math.log10(Math.abs(n.first) || 0.1) - 1) * (Math.abs(n.first) >= 1 ? 5 : 2), head = `${n.table}.${n.key}`; row.className = 'ui-row'; row.dataset.f = ''; row.tabIndex = -1; row.style.paddingBlock = '.45em'
+    const row = document.createElement('div'), top = n.first ? Math.abs(n.first) * 3 : 1, unit = round((Math.abs(n.first) || 0.2) / 20), head = `${n.table}.${n.key}`; row.className = 'ui-row'; row.dataset.f = ''; row.tabIndex = -1; row.style.paddingBlock = '.45em'
     row.innerHTML = `<b>${last === head ? '' : n.words}<small>${head}${n.at && ` ${n.at}`}</small></b><span style="position:relative;flex:0 0 38%;height:1.5em;border-radius:9em;background:currentColor;opacity:.25"></span><i style="position:absolute;right:calc(12*var(--g-u,1px) + 4.2em);height:.9em;border-radius:9em;background:var(--g-accent-dark,#d90);pointer-events:none"></i><output style="flex:0 0 3.4em;text-align:right;font-variant-numeric:tabular-nums"></output>`; last = head
     const bar = row.children[1] as HTMLElement, fill = row.children[2] as HTMLElement, value = row.children[3] as HTMLElement
     const draw = () => { const v = n.get(), b = bar.getBoundingClientRect(), r = row.getBoundingClientRect(); value.textContent = String(v); value.style.fontWeight = v === n.first ? '500' : '800'; fill.style.right = 'auto'; fill.style.left = `${b.left - r.left + 4}px`; fill.style.width = `${Math.max(0.03, Math.min(1, v / top)) * (b.width - 8)}px` }

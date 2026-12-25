@@ -13,9 +13,13 @@ import type { Place, Station } from './yard'
 const NEAR = 6, WIDE = 1.36, TALL = 0.57
 /** 'wall_kick' → 'Wall kick' */
 const nice = (name: string) => name[0].toUpperCase() + name.slice(1).replace(/_/g, ' ')
-/** What a station says: its own line, then those of its moves with their names, and of its habits, as far as they are written. */
-export function linesOf(s: Station) {
-  const own = s.moves.map((m) => { const say = moveNamed(m)?.say, h = HABITS[m]; return say ? `*${nice(m)}*: ${say}` : typeof h === 'object' ? h.say : '' }); return [...new Set([s.say, ...own])].filter((x) => !!x) as string[]
+/**
+ * What a station says: its own line, or else that of walking, then the words of its other moves and habits as far as they are written, each
+ * with its name. At most four lines, and none about a button that this game does not have.
+ */
+export function linesOf(g: Game, s: Station) {
+  const words = s.moves.filter((m) => m !== 'go' || !s.say).map((m) => { const say = moveNamed(m)?.say, h = HABITS[m]; return say ? `*${nice(m)}*: ${say}` : typeof h === 'object' ? h.say : '' })
+  return [s.say ?? '', ...new Set(words)].filter((x) => x && [...x.matchAll(/\[(\w+)\]/g)].every(([, a]) => a === 'use' || g.inputs.index.has(a))).slice(0, 4)
 }
 
 /** Where the sign of a station stands: to the right of where he begins and two steps ahead, if it does not say so itself. */
@@ -39,7 +43,7 @@ export function signs(g: Game, place: Place, mason: Mason, letters: Letters) {
     const me = g.player.entity as Body | undefined; if (!me) return; let best = -1, d = Infinity; const fx = Math.sin(me.yaw), fz = Math.cos(me.yaw); calm = Math.max(0, Math.min(0.5, calm + (me.pacing < 2.5 ? dt : -dt)))
     // The nearest, and of two the one he looks at.
     if (calm > 0.1) spots.forEach((p, i) => { const x = p.x - me.pos.x, z = p.z - me.pos.z, far = Math.hypot(x, z), e = far - 2 * (x * fx + z * fz) / (far + 0.1); if (far < NEAR && e < d) { d = e; best = i } })
-    if (best !== shown) { shown = best; card.style.opacity = best < 0 ? '0' : '1'; card.style.transform = best < 0 ? 'translateX(-1em)' : 'none'; if (best >= 0) card.innerHTML = `<b style="font:800 1.2em var(--g-title)">${g.ui.rich(all[best].sign)}</b>${linesOf(all[best]).map((l) => `<div style="margin-top:.35em;line-height:1.35">${g.ui.rich(l.replaceAll('[use]', '[interact]'))}</div>`).join('')}` }
+    if (best !== shown) { shown = best; card.style.opacity = best < 0 ? '0' : '1'; card.style.transform = best < 0 ? 'translateX(-1em)' : 'none'; if (best >= 0) card.innerHTML = `<b style="font:800 1.2em var(--g-title)">${g.ui.rich(all[best].sign)}</b>${linesOf(g, all[best]).map((l) => `<div style="margin-top:.35em;line-height:1.35">${g.ui.rich(l.replaceAll('[use]', '[interact]'))}</div>`).join('')}` }
     // What he does just now, by its name.
     const now = me.motion?.name ?? me.doing; if (now !== last) { last = now; if (!/^(go|stand|walk|run|fall|dead|carried)$/.test(now)) { move.textContent = nice(now); move.style.opacity = '1'; until = g.time + 1 } } if (until && g.time > until) { until = 0; move.style.opacity = '0' }
   })

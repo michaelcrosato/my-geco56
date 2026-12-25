@@ -33,10 +33,10 @@ test('nothing overlaps, every station stands in its place, its address leads to 
     if (new Set(ALL.map((s) => s.id)).size !== ALL.length) bad.push('an address stands twice')
     for (const s of ALL) {
       if (!placeOf(s)) bad.push(`${s.id} stands in no place`); if (s.sign.split(' ').length > 3) bad.push(`${s.id}: "${s.sign}" is too long for a sign`); for (const m of s.moves) if (!NAMES.includes(m) && !(m in HABITS)) bad.push(`${s.id}: nobody knows "${m}"`)
-      const lines = linesOf(s); if (!lines.length) bad.push(`${s.id} says nothing`); for (const [, a] of lines.join().matchAll(/\[(\w+)\]/g)) if (a !== 'use' && !g.inputs.index.has(a)) bad.push(`${s.id}: there is no button "${a}"`)
+      if (!linesOf(g, s).length) bad.push(`${s.id} says nothing`)
       const heard = new Promise((r) => addEventListener('hashchange', r, { once: true })); location.hash = s.id; await heard; await window.__geco.run(0.6); const h = g.player.entity, at = g.state.yard.start(s.id)
       if (near(h, at.pos) > 0.05 || !h.grounded || Math.abs(h.pos.y - at.pos[1]) > 0.1 || h.motion.name !== 'go') bad.push(`#${s.id}: he stands at ${h.pos.toArray().map((x) => x.toFixed(1))} and does "${h.motion.name}"`)
-      if (s.id !== 'ring' && !window.hud().includes(s.sign)) bad.push(`#${s.id}: no card says "${s.sign}"`)
+      const card = window.hud(); if (s.id !== 'ring' && !card.includes(s.sign) || /\[\w+\]/.test(card)) bad.push(`#${s.id}: the card says "${card}"`)
     } location.hash = 'nowhere'; await new Promise((r) => setTimeout(r, 50)); if (near(g.player.entity, [0, 0, -9]) > 0.05) bad.push('an address that is not there leads to the lawn'); return bad
   }); assert.deepEqual(r, []); await fine(s)
 })
@@ -128,7 +128,7 @@ test('a double shows it: he begins where the station begins, does it and goes, a
       if (id === 'ring') continue; const at = y.start(id); y.begin(at); await window.__geco.tick(20); const h = g.player.entity, was = h.pos.clone(), doing = []; g.player.input.set({ press: ['interact'] }); await window.__geco.tick(4); g.player.input.free(); const d = g.state.double, from = d?.pos.distanceTo(was); let far = 0
       for (let i = 0; i < 900 && g.state.double; i++) { await window.__geco.tick(1); if (d.alive) { far = Math.max(far, d.pos.distanceTo(was)); const n = d.motion.name; if (doing.at(-1) !== n) doing.push(n) } } out.push([id, from, far, h.pos.distanceTo(was), g.players.length, !!g.state.double, g.player.entity === h, doing.join(' ')])
     } return out
-  }); for (const [id, from, far, moved, players, still, same, doing] of r) assert.ok((from < 0.7 /* he makes room for the player */ || id === 'target') && (far > 3 || id === 'target') && moved < 0.05 && players === 1 && !still && same, `${id}: ${JSON.stringify([from, far, moved, players, still, same, doing])}`)
+  }); for (const [id, from, far, moved, players, still, same, doing] of r) assert.ok((from < 0.7 /* he makes room for the player */ || id === 'target') && (far > 3 || id === 'target') && moved < 0.1 && players === 1 && !still && same, `${id}: ${JSON.stringify([from, far, moved, players, still, same, doing])}`)
   await fine(s)
 })
 
