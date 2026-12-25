@@ -74,6 +74,12 @@ export function patch(kind: ZoneKind, length: number, width: number, at: (along:
   mat.name = 'patch'; const m = new Mesh(geo, mat); m.renderOrder = 1; m.receiveShadow = true; m.userData.noCollide = true; m.name = 'patch'; return m
 }
 
+/** A pad that is off keeps its arrows, grey and still. */
+export const padOff = () => hook(new MeshStandardMaterial({ roughness: 0.8, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 }), {
+  name: 'pad off', vary: 'lane: vec2f', vertex: 'v.lane = uv;',
+  surface: 'let x = abs(v.lane.x - 0.5) * 2.0; let e = fwidth(v.lane.x) * 2.0 + 0.01; let run = fract(v.lane.y * 4.0 + x * 0.55); let on = max(smoothstep(0.0, 0.06, run) * (1.0 - smoothstep(0.5, 0.56, run)), smoothstep(0.86 - e, 0.86, x)); s.albedo = mix(vec3f(0.025), vec3f(0.1, 0.105, 0.115), on); s.alpha = 0.92 * (1.0 - smoothstep(0.98 - e, 0.98, x));',
+})
+
 /** Where the road ends and where it goes on: a striped beam across it and a striped post at each side, so that a gap is seen from far away. */
 export function brink(F: Furniture, width: number) {
   const n = Math.max(6, Math.round(width / 0.9)); return F.shape((s) => {

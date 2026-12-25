@@ -11,7 +11,7 @@ import { FOOT, landmark, LANDMARKS, marker, ROOM, tunnel, TUNNELS } from './trac
 import { inventPoints, lineBend, makeLine, racingLine, type GenerateOptions, type Line } from './track/line'
 import { roadMaterial } from './track/road'
 import { STYLES, type Barrier, type StyleDef, type TrackStyle } from './track/style'
-import { brink, Latch, mouth, patch, within, ZONES, type Way, type ZoneKind } from './track/ways'
+import { brink, Latch, mouth, padOff, patch, within, ZONES, type Way, type ZoneKind } from './track/ways'
 import { egg, type P3 } from '../kit/garage/bodyshop'
 
 export type { TrackStyle } from './track/style'
@@ -348,7 +348,7 @@ export class Track {
   /** Does this place belong to the game? */
   private keeps(x: number, z: number, r: number) { return this.kept.some((q) => (q.x - x) ** 2 + (q.z - z) ** 2 < (q.r + r) ** 2) }
   /** Is another stretch of the road within r metres of a place (and above or below y)? */
-  private busy(x: number, z: number, not: number, r: number, below = Infinity) { const L = this.line, far = Math.ceil(L.half[0] * 2.2 / 2); for (let i = 0; i < L.n; i += 2) { let d = Math.abs(i - not); if (this.closed) d = Math.min(d, L.n - d); if (d < far || L.y[i] > below) continue; const q = L.half[i] + r; if ((L.x[i] - x) ** 2 + (L.z[i] - z) ** 2 < q * q) return true } if (this.keeps(x, z, r)) return true; for (const c of this.cuts) for (let i = 0; i < c.line.n; i += 2) if ((c.line.x[i] - x) ** 2 + (c.line.z[i] - z) ** 2 < (c.line.half[0] + r) ** 2) return true; return false }
+  private busy(x: number, z: number, not: number, r: number, below = Infinity) { if (this.hole[not]) return true /* beside a gap there is nothing to stand on */; const L = this.line, far = Math.ceil(L.half[0] * 2.2 / 2); for (let i = 0; i < L.n; i += 2) { let d = Math.abs(i - not); if (this.closed) d = Math.min(d, L.n - d); if (d < far || L.y[i] > below) continue; const q = L.half[i] + r; if ((L.x[i] - x) ** 2 + (L.z[i] - z) ** 2 < q * q) return true } if (this.keeps(x, z, r)) return true; for (const c of this.cuts) for (let i = 0; i < c.line.n; i += 2) if ((c.line.x[i] - x) ** 2 + (c.line.z[i] - z) ** 2 < (c.line.half[0] + r) ** 2) return true; return false }
   private fence(kind: Barrier, lift: Float64Array) {
     const L = this.line, S = this.style, F = this.furniture, Q = this.g.physics.R, paint = S.trim, soft = kind === 'tyres' || kind === 'bales' || kind === 'stones' || kind === 'fence' || kind === 'none'
     for (const s of [0, 1] as const) { const m = s ? 1 : -1; for (const deck of [false, true]) for (const run of this.runs((i) => !!this.walls[s][i] && (soft ? lift[i] > 0.25 === deck : !deck))) {
@@ -396,9 +396,9 @@ export class Track {
   }
   private pad(o: PadOptions) {
     const s = o.t * this.length, side = o.side ?? 0, w = (o.width ?? 3.4) / 2, l = (o.length ?? 7) / 2, rows: P3[][] = [], uv: [number, number][][] = []; for (let r = 0; r <= 8; r++) { const a = this.along(s + (r / 8 * 2 - 1) * l), row: P3[] = [], q: [number, number][] = []; for (let c = 0; c <= 4; c++) { const p = a.pos.clone().addScaledVector(a.right, side + (c / 4 * 2 - 1) * w).addScaledVector(a.up, 0.055); row.push([p.x, p.y, p.z]); q.push([c / 4, r / 8]) } rows.push(row.reverse()); uv.push(q.reverse()) }
-    const m: Mesh = new Mesh(strip(rows, uv), this.padMat ??= padMaterial(this.style.glow ? this.style.trim[0] : '#ff6a00', this.style.glow ? this.style.trim[1] : '#ffd21f')); m.renderOrder = 2; m.userData.noCollide = true; m.name = 'pad'; this.root.add(m); const pad: Track['pads'][number] = { s, side, w, l, pos: this.along(s, side).pos, open: true }; this.pads.push(pad); this.latch(pad as Way, o.open, { show: (k) => { m.material = k > 0.5 ? this.padMat! : this.darkMat ??= new MeshStandardMaterial({ color: '#23262e', roughness: 0.75, transparent: true, opacity: 0.6, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 }) } })
+    const m: Mesh = new Mesh(strip(rows, uv), this.padMat ??= padMaterial(this.style.glow ? this.style.trim[0] : '#ff6a00', this.style.glow ? this.style.trim[1] : '#ffd21f')); m.renderOrder = 2; m.userData.noCollide = true; m.name = 'pad'; this.root.add(m); const pad: Track['pads'][number] = { s, side, w, l, pos: this.along(s, side).pos, open: true }; this.pads.push(pad); this.latch(pad as Way, o.open, { show: (k) => { m.material = k > 0.5 ? this.padMat! : this.offMat ??= padOff() } })
   }
-  private padMat?: ReturnType<typeof padMaterial>; private darkMat?: MeshStandardMaterial
+  private padMat?: ReturnType<typeof padMaterial>; private offMat?: MeshStandardMaterial
   private ramp(o: RampOptions) {
     const s = o.t * this.length, side = o.side ?? 0, w = (o.width ?? Math.min(7, this.width * 0.55)) / 2, l = o.length ?? 7.5, h = o.height ?? 1.5, N = 9, top: P3[][] = [], uv: [number, number][][] = []; const whole = new Object3D(); let mid = new Vector3(); this.root.add(whole)
     for (let r = 0; r <= N; r++) { const f = r / N, a = this.along(s + f * l), y = h * f ** 1.35 + 0.03, row: P3[] = [], q: [number, number][] = []; for (let c = 0; c <= 2; c++) { const p = a.pos.clone().addScaledVector(a.right, side + (c - 1) * w).addScaledVector(a.up, y); row.push([p.x, p.y, p.z]); q.push([c / 2, f]) } top.push(row.reverse()); uv.push(q.reverse()); if (r === 0) mid = a.pos }
