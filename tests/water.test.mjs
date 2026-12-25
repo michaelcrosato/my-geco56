@@ -44,6 +44,20 @@ test('the check says when a pool is a puddle or hangs in the air, and nothing ab
   assert.equal(await said(`g.world({ biome: 'meadow', size: 100, landmarks: false, water: false }); g.water({ area: { at: [0, 14], r: 5 } }); g.water({ area: { at: [20, 14], size: [8, 5] }, depth: 0.3 }); const y = g.groundAt(-20, 10); g.cylinder({ pos: [-20, y + 0.1, 10], r: 2.4, h: 0.2 }); for (let i = 0; i < 20; i++) { const a = i / 20 * 6.283; g.box({ pos: [-20 + Math.cos(a) * 2.1, y + 0.5, 10 + Math.sin(a) * 2.1], rot: -a, size: [0.3, 1, 0.8] }) } g.water({ level: y + 0.85, area: { at: [-20, 10], r: 2 } })`), '')
 })
 
+test('of two waters the lower one is drawn first: nobody sees the lake that goes on under the bed of a pool, and a flood covers the pool', async () => {
+  const s = await play(`g.world({ biome: 'meadow', size: 160, landmarks: false, trees: 0, height: (x, z, n) => 1.4 }); g.water({ area: { at: [0, 10], r: 7 } })`, { blind: true }), order = () => s.eval((g) => { const [lake, pool] = g.water.all; return [lake.open, pool.open, pool.level - lake.level, pool.mesh.renderOrder - lake.mesh.renderOrder].map((x) => typeof x === 'number' ? Math.sign(x) : x) })
+  await s.run(0.1); assert.deepEqual(await order(), [true, false, 1, 1]); await s.eval((g) => { g.water.all[0].level = 9 }); await s.run(0.1); assert.deepEqual(await order(), [true, false, -1, -1]); assert.deepEqual(await s.errors(), []); await s.close()
+})
+
+test('every kind of water has shaders that can be translated, in every shape and at every quality', async () => {
+  for (const quality of ['low', 'medium', 'high']) {
+    const s = await play(`g.world({ biome: 'beach', size: 120, landmarks: false, trees: 0, details: 0 }); const at = (i: number): [number, number] => [(i % 4) * 14 - 21, -14 - Math.floor(i / 4) * 14]
+      ;(['lake', 'river', 'swamp', 'toxic', 'slime', 'lava', 'ice'] as const).forEach((kind, i) => { g.water({ kind, area: { at: at(i), r: 4 } }); g.water({ kind, path: [[i * 14 - 40, 12], [i * 14 - 36, 20]], width: 3 }) })
+      g.water({ kind: 'ocean', level: 40, area: { at: [0, 0], size: [8, 6] }, dig: false }); g.water({ kind: 'lake', level: 50, area: { at: [0, 0], r: 3 }, dig: false }); g.camera.look([0, 30, -40], [0, 0, 0]); g.render.pipeline.post.ink = 1 /* then the depth of all water is drawn as well */`, { blind: true, tool: { quality } })
+    await s.run(0.2); await s.eval(() => window.__geco.draw(1 / 60)); assert.deepEqual([...await s.errors(), ...s.complaints], [], quality); await s.close()
+  }
+})
+
 test('what a game scatters wins over what grew there by itself, at a shore as in a meadow', async () => {
   const s = await play(`const w = g.world({ biome: 'meadow', landmarks: false, paths: false, water: false }); g.water({ area: { at: [0, 16], r: 7 } }); const wild = w.plants.taken.filter((t) => t.wild).length; const reeds = g.scatter('reeds', { count: 24, from: [0, 16], r: 9, avoid: [[0, 16, 6.6]], body: 'none' }), bushes = g.scatter('bush', { count: 8, area: [14, 4, 24, 14] }); const near = (t: any) => w.plants.taken.filter((u) => u !== t && u.wild && !u.tree && u.r < 1.3 && Math.hypot(u.x - t.x, u.z - t.z) < u.r + t.r * 0.8).length; g.state.r = { reeds: reeds.count, bushes: bushes.count, wild, left: w.plants.taken.filter((t) => t.wild).length, crowd: [...reeds.items, ...bushes.items].reduce((n, t) => n + near(t), 0) }`)
   await s.run(0.2); const r = await s.eval((g) => g.state.r); assert.equal(r.reeds, 24); assert.equal(r.bushes, 8); assert.equal(r.crowd, 0); assert.ok(r.left < r.wild && r.left > r.wild * 0.8, `${r.left} of ${r.wild} wild ones left`); assert.deepEqual(await s.errors(), []); await s.close()
