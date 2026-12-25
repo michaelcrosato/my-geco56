@@ -72,7 +72,7 @@ One command before you write: `./geco docs models ui` plus the pages of your kin
 | horror, detective | levels horror guns ai |
 | shooter | levels combat guns ai |
 | platformer, mascots | heroes creatures fx |
-| party, versus, arena | match creatures online |
+| party, versus, arena | match arenas creatures online |
 | racing | vehicles racing fx |
 | music, dance, rhythm | rhythm audio |
 | flying, space | flying sky models |
