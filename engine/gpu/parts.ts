@@ -466,6 +466,17 @@ fn nearAt(at: vec3f, loose: f32) -> vec4f {
 #endif
   return vec4f(l.rgb * fits, pow(l.a, max(g.seen, 1e-3))); // blades of grass and leaves hardly ever find their own pixel: they are as dark as what stands around them
 }
+/// For what lies behind everything, such as the sky: how much of its light comes through in one direction. Between leaves that stand close together it is as dark as they are, or a crown before a bright sky would look like frost.
+/// Leaves are told from walls and people by how much they are apart in depth from pixel to pixel. ray: the way from the eye to one metre ahead.
+fn throughGaps(ray: vec3f) -> f32 {
+  if (g.seen <= 0.0) { return 1.0; } let all = vec2f(textureDimensions(sceneColor)); let size = all * vec2f(1, 0.5); let sky = g.nearFar.y * 0.98; var z = g.nearFar.y; var q = vec2f(0); var far = vec4f(0);
+  for (var k = 0; k < 2; k++) { // what stood before that part of the sky in the last picture, and whether it still does
+    let c = g.before * vec4f(g.eye + ray * z, 1); if (c.w <= 0.0) { return 1.0; } q = clamp((vec2f(c.x, -c.y) / c.w * 0.25 + 0.25) * g.size - 0.25, vec2f(0.5), size - 0.5);
+    far = textureGather(3, sceneColor, soft, q / all); z = min(min(far.x, far.y), min(far.z, far.w)); if (z > sky) { return 1.0; }
+  }
+  let there = far <= vec4f(sky); let apart = select(vec4f(0), far - z, there); let dark = select(vec4f(1), textureGather(3, sceneColor, soft, (q + vec2f(0, size.y)) / all), there);
+  return mix(1.0, pow(dot(dark, vec4f(0.25)), g.seen), saturate(max(max(apart.x, apart.y), max(apart.z, apart.w)) / (0.015 * z)));
+}
 #endif
 `)
 
