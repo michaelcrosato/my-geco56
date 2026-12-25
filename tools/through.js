@@ -1,0 +1,55 @@
+// Runs inside the page: goes through every menu of a game once, with a real mouse or finger, as somebody who presses everything: the title and what it opens, the
+// cards behind it, the pause menu, the panels of winning and losing, and whatever menus a game has made itself. window.__gecoThrough().
+(() => {
+  const G = () => window.__geco.g, H = () => window.__gecoHands, run = (s) => window.__gecoRun(s), sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+  const LEAVE = /^(back|close|cancel|resume|continue|done|ok|zurück|[×x✕←])$/i, bare = (t) => t.replace(/[\d.,:%/]+/g, '#').replace(/\s+/g, ' ').trim(), brief = (t) => t.length > 34 ? t.slice(0, 33) + '…' : t
+  /** Rows of the engine's own settings do what they do in every game; only those that a game has added are pressed. */
+  const mine = () => { const o = G().ui?.shell?.o; return new Set([...o?.settings ?? [], ...o?.pause ?? []].map((r) => r.label).filter(Boolean)) }
+  /** What is open: a name for it, what can be pressed on it, and a mark by which it is known again. */
+  const screen = () => {
+    const g = G(), nav = g.ui?.nav, top = nav?.top && !nav.top.loose ? nav.top : undefined, own = mine(), wide = top && !top.any && top.el.closest('.ui-screen') ? top.el : undefined
+    const all = H().pressable().filter((b) => (wide ? wide.contains(b.e) : !b.e.closest('.geco-touch,.ui-pause')) && !b.e.matches('.ui-off,.ui-off *,.ui-row button,input,select')), back = all.filter((b) => b.e.dataset.f === 'back')
+    const list = all.filter((b) => b.e.dataset.f !== 'back' && (!b.e.closest('.ui-row,.ui-tab') || own.has(b.e.closest('.ui-row')?.querySelector('b')?.textContent.trim())))
+    const head = (wide ?? document.body).querySelector(wide ? 'h2,.ui-headline [aria-label],.ui-logo [aria-label]' : 'h1,h2,h3'), name = wide?.classList.contains('ui-home') ? 'the title' : wide?.classList.contains('ui-pausescreen') ? 'the pause menu' : wide?.classList.contains('ui-end') ? 'the end of a round' : (head?.getAttribute('aria-label') ?? head?.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 30)
+    return { list, back, top, name: name || (list.length ? 'a screen of its own' : 'the game'), mark: `${g.sceneName} ${wide?.className.replace(/ui-(under|on|in)\b/g, '') ?? ''} ${list.map((b) => bare(b.text)).join('|')}` }
+  }
+  /** All that somebody could notice: words, what is marked, what is kept. */
+  const look = () => { const g = G(); return `${g.sceneName} ${g.ui?.nav?.layers.length} ${document.body.innerText} ${[...document.querySelectorAll('input,select')].map((e) => e.value + e.checked)} ${[...document.querySelectorAll('[aria-checked],[aria-pressed],[aria-selected],[class]')].filter((e) => !e.closest('svg,.ui-hints')).map((e) => (e.getAttribute('aria-checked') ?? e.getAttribute('aria-pressed') ?? e.getAttribute('aria-selected') ?? '') + String(e.className).replace(/\bui-(on|in|out)\b/g, '')).join()} ${JSON.stringify([g.save, g.session])}` }
+
+  /**
+   * seconds: of real time at most; cards: how many of a long list are tried. Gives { pressed, screens: [names], starts, left: [what there was no time for], bad: [{ text, error }] }.
+   */
+  window.__gecoThrough = async ({ seconds = 60, cards = 6 } = {}) => {
+    const out = { pressed: 0, screens: [], starts: 0, left: [], bad: [] }, t0 = performance.now(), late = () => performance.now() - t0 > seconds * 1000 || !!window.__geco.halt, done = new Map(), R = () => window.__geco.reports, titled = !!G().sceneTable?.().title
+    let told = R().length; const fault = (text, error = false) => { if (!out.bad.some((b) => b.text === text)) out.bad.push({ text, error }) }
+    /** Errors of the game since the last time belong to what was pressed. */
+    const errors = (way) => { for (const r of R().slice(told)) if (r.level === 'error') fault(`${way}: ${r.text.split('\n')[0]}`, true); told = R().length }
+    /** Lets the page answer, and a new scene come. */
+    const calm = async (was) => { await run(0.35); await sleep(30); const g = G(); for (let i = 0; i < 20 && (g._leaving || g.ui?.shell?.leaving); i++) await run(0.2); if (was !== undefined) for (let i = 0; i < 6 && look() === was; i++) { await sleep(90); await run(0.1) } }
+    const home = async () => { await window.__gecoStart(titled ? 'title' : 'play', {}); await calm() }
+    const back = async (to) => {
+      for (let i = 0; i < 3 && screen().mark !== to; i++) { const s = screen(), b = s.back.find((x) => x.at) ?? (i ? s.list.find((x) => x.at && LEAVE.test(x.text)) : undefined); if (b) await H().press(b.at); else await H().key('Escape', 0.05); await calm() } return screen().mark === to
+    }
+    /** Presses all there is on the open screen, and on what that opens. way: how one gets here. again: comes here once more from the beginning. */
+    const visit = async (way, again, deep) => {
+      const here = screen(); if (done.has(here.mark)) return; const tried = new Set(); done.set(here.mark, tried); if (here.list.length || here.top) out.screens.push(here.name)
+      const some = here.list.length > cards * 2 ? new Set([...here.list.slice(0, cards - 1), here.list.at(-1)].map((b) => b.text)) : undefined
+      for (const { text } of here.list) {
+        const name = brief(text), key = bare(text) + text; if (tried.has(key)) continue; tried.add(key); if (some && !some.has(text)) continue; if (late()) { out.left.push(`"${name}" on ${here.name}`); continue }
+        if (screen().mark !== here.mark && !await again()) { out.left.push(`"${name}" on ${here.name}`); continue }
+        let b = screen().list.find((x) => x.text === text) ?? screen().list.find((x) => bare(x.text) === bare(text)); if (!b) continue
+        if (!b.at) { b.e.scrollIntoView({ block: 'center', inline: 'center' }); await sleep(20); b = { ...b, at: H().hit(b.e) } } if (!b.at) { const r = b.e.getBoundingClientRect(), over = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); fault(`"${name}" on ${here.name} cannot be pressed: ${over ? `"${brief(H().said(over))}" lies over it` : 'it is off the screen'}.`); continue }
+        const at = [...way, name], path = at.join(' → '), was = look(), scene = G().sceneName, n = G().clock.tick; await H().press(b.at); out.pressed++; await calm(was); errors(path)
+        const next = screen(), g = G(), gone = g.sceneName !== scene || g.clock.tick < n; if (gone) { if (!g.demo) out.starts++; await run(0.6); errors(path) } else if (look() === was) { fault(`"${name}" on ${here.name} does nothing that one could see.`); continue }
+        if (next.mark !== here.mark && !gone && deep < 3) await visit(at, async () => { if (!await again()) return false; const x = screen().list.find((y) => bare(y.text) === bare(text)); if (!x?.at) return false; await H().press(x.at); await calm(); return screen().mark === next.mark }, deep + 1)
+        if (screen().mark !== here.mark && (gone || !await back(here.mark)) && !late()) { if (!gone && next.mark !== here.mark && !next.list.length && !next.back.length) fault(`${path}: there is no way back; Escape does nothing there, and no button.`); await again() }
+      }
+    }
+    await home(); const first = screen().mark; await visit([titled ? 'Title' : 'Start'], async () => { await home(); return screen().mark === first }, 0)
+    // In a round: the pause menu, and what stands at its end.
+    const g0 = G(), engine = g0.config.menu !== false; if (engine && !late()) for (const [name, go] of [['Pause', async () => { await run(0.5); await H().key('Escape', 0.05) }], ['Won', async () => { G().win({ stars: 2 }); await run(5) }], ['Lost', async () => { G().lose(); await run(5) }]]) {
+      const open = async () => { await window.__gecoStart('play', {}); await calm(); await go(); await calm(); const { top } = screen(); return !!top }; if (late()) { out.left.push(name); continue } if (!await open()) { errors(name); continue } errors(name); const { mark } = screen(); await visit([name], async () => await open() && screen().mark === mark, 1)
+    }
+    await H().free(); return { ...out, screens: [...new Set(out.screens)], seconds: (performance.now() - t0) / 1000 }
+  }
+})()

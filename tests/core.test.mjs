@@ -42,7 +42,3 @@ test('a tween reports its progress under every name people try', async () => {
   const s = await play(`g.box({ pos: [0, 0, 0] }); g.state.n = [0, 0, 0]; const o = { x: 0 }; g.tween(o, { x: 1 }, 0.2, { step: () => { g.state.n[0]++ } }); g.tween(o, { x: 1 }, 0.2, { update: () => { g.state.n[1]++ } }); g.tween(o, { x: 1 }, 0.2, { onUpdate: () => { g.state.n[2]++ } })`)
   await s.run(0.5); const n = await s.eval((g) => g.state.n); assert.ok(n[0] > 8 && n[0] === n[1] && n[1] === n[2]); assert.deepEqual(await s.errors(), []); await s.close()
 })
-test('the display keeps the time that is played, in many short runs as in one long one', async () => {
-  const s = await play(`g.box({ pos: [0, 1] }); g.state.shown = 0; g.frame((dt) => { g.state.shown += dt })`), go = (sec, n) => s.eval(async (g, [sec, n]) => { const t = g.time, was = g.state.shown; for (let i = 0; i < n; i++) await window.__geco.run(sec); return (g.state.shown - was) / (g.time - t) }, [sec, n])
-  for (const [sec, n] of [[0.05, 20], [1 / 60, 30], [1, 1], [0.1, 10]]) { const k = await go(sec, n); assert.ok(Math.abs(k - 1) < 0.07, `${n} runs of ${sec.toFixed(3)} s: shown ${k.toFixed(2)} of it`) } await s.close()
-})

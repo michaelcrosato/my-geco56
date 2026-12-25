@@ -16,11 +16,12 @@ import { closest } from './words.mjs'
 export const ROOT = path.resolve(import.meta.dirname, '..'), TARGET = ['chrome87', 'safari15', 'firefox100']
 const ENTRIES = ['main.ts', 'main.js', 'game.ts', 'game.js', 'index.ts', 'index.js']
 
-/** Finds a game folder from a name or a path. */
+/** Finds a game folder from a name or a path. A finished file is one as well: { html }. Nothing of its code is known, but it can be played. */
 export function findGame(name) {
   if (!name) throw new UsageError('Say which game.', `Example: ./geco check my-game. Games here: ${listGames().join(', ') || 'none yet, make one with ./geco new my-game'}`)
   for (const p of [name, path.join(ROOT, 'games', name), path.join(ROOT, 'examples', name)]) {
     const abs = path.resolve(p); if (!fs.existsSync(abs)) continue
+    if (/\.html?$/i.test(abs) && fs.statSync(abs).isFile()) return { dir: path.dirname(abs), entry: abs, name: path.basename(abs).replace(/\.html?$/i, ''), html: abs }
     const dir = fs.statSync(abs).isDirectory() ? abs : path.dirname(abs), entry = fs.statSync(abs).isFile() ? path.basename(abs) : ENTRIES.find((f) => fs.existsSync(path.join(dir, f)))
     if (entry) return { dir, entry: path.join(dir, entry), name: path.basename(dir) }
   }
@@ -132,9 +133,11 @@ const LATER = (key, m) => /^(sfx|voice|ambience|music):|^data:band_/.test(key) &
 const PIECE = 2 ** 19, scripts = (kind, text) => Array.from({ length: Math.max(1, Math.ceil(text.length / PIECE)) }, (_, i, n = Math.ceil(text.length / PIECE) - 1) => `<script ${i ? 'type="geco/more"' : n > 0 ? kind.replace(' ', ` data-more="${n}" `) : kind}>${text.slice(i * PIECE, (i + 1) * PIECE)}</script>`), long = (list) => list.reduce((n, t) => n + t.length, 0)
 /** Small scripts between them tell the page how much of the file has come. */
 const told = (tags, from, every) => { const out = []; let n = from, last = from; for (const t of tags) { out.push(t); n += t.length; if (n - last > every) { last = n; out.push(`<script>__gecoLoad.got(${n})</script>`) } } return out.join('\n') }
+/** A file that is done already, as buildGame would give it. What it says about itself has to be asked of the page. */
+const finished = (game) => ({ game, file: game.html, finished: true, get html() { return fs.readFileSync(game.html, 'utf8') }, files: [], warnings: [], config: {}, cwd: process.cwd(), lineOffset: 0, mine: () => false })
 /** tests: the game's test files, bundled into the same program, so that they can import the game's own files and see the very values the running game uses. */
 export async function buildGame(game, { minify = true, write = true, tests } = {}) {
-  const t0 = performance.now(), catalog = loadCatalog(), warnings = [], own = ownAssets(game.dir)
+  if (game.html) return finished(game); const t0 = performance.now(), catalog = loadCatalog(), warnings = [], own = ownAssets(game.dir)
   // What the game says about itself, and the files it is made of. If they do not fit together, the build below tells it better.
   const about = await readConfig(game.entry).catch(() => ({ files: [game.entry], why: 'its files do not build' })), files = about.files, unknown = [], config = about.config ? plain(about.config, (at) => unknown.push(at)) : guess(fs.readFileSync(game.entry, 'utf8')), names = (k) => k.map((x) => `game({ ${x.split('.').slice(0, 2).join(': { ')}${x.includes('.') ? ' }' : ''} })`).join(' and ')
   { const lost = about.config ? unknown.filter((x) => /^(page|loading|assets|physics|title|look|theme)\b/.test(x)) : ['page', 'loading', 'assets: { only'].filter((k) => new RegExp(`^\\s*${k.replace('{', '\\{')}\\b`, 'm').test(fs.readFileSync(game.entry, 'utf8'))); if (lost.length && about.why !== 'its files do not build') warnings.push(`The build cannot tell what ${names(lost)} will be: ${about.why || 'it is worked out while the game runs'}.\n  Fix: write it down as plain texts, numbers and lists, and leave to play(g) what needs the engine or the browser.`) }

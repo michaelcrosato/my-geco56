@@ -65,6 +65,8 @@ export class Dev {
   get numbers() { return Object.fromEntries([...tuning.dials.values()].map((d) => [d.path, { now: tuning.value(d), first: d.first, ...(d.kind === 'slide' ? { least: d.least, most: d.most } : {}) }])) }
   /** What was changed, as text for the source. */
   get text() { return tuning.text() }
+  /** @internal Numbers that nobody has read so far, by name. */
+  get unread() { return [...tuning.dials.values()].filter((d) => !d.read).map((d) => d.path) }
 
   // ---- tools ----
   /** No damage: nobody hurts the people who play, and g.lose() does nothing. */
