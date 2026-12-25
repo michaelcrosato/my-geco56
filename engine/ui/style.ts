@@ -121,7 +121,8 @@ const BASE = /* css */`
 .ui-row.ui-off>*{opacity:.45}.ui-row.ui-off>b{opacity:1}.ui-row.ui-off>b>small{opacity:.9}.ui-row.ui-off{cursor:default}.ui-row.ui-off>b:not(:has(small)){opacity:.5}
 .ui-slide{display:flex;align-items:center;gap:10u;flex:none}.ui-value{min-width:var(--vw,0);text-align:right;font-weight:700;white-space:nowrap}
 /* Up and down belongs to the list, sideways to the slider. */
-.ui-pips{display:flex;gap:4u;align-items:center;padding:12u 0;touch-action:pan-y;cursor:ew-resize}
+.ui-pips{position:relative;display:flex;gap:4u;align-items:center;padding:12u 0;touch-action:pan-y;cursor:ew-resize}
+.ui-norm{position:absolute;bottom:4u;left:calc(var(--pl,0px) + var(--at)*(100% - var(--pl,0px)));width:5u;height:5u;margin-left:-2.5u;border-radius:50%;background:currentColor;opacity:.75}
 /* Themes give them their shape: --w how wide, --grow 0 where they must not be stretched. */
 .ui-pips i{width:calc(var(--w,11u)*var(--pips,1));height:20u;border-radius:3u;background:currentColor;opacity:.22;transition:opacity .1s,transform .16s var(--spring)}
 .ui-pips i.ui-y{opacity:1}.ui-short .ui-twin{--pips:.8}.ui-short .ui-twin .ui-pips{gap:2.5u}
@@ -148,7 +149,7 @@ const BASE = /* css */`
 .ui-at-left{align-items:flex-start}.ui-at-right{align-items:flex-end}:is(.ui-at-left,.ui-at-right)>.ui-panel{width:min(480u,46vw)}.ui-tall :is(.ui-at-left,.ui-at-right){align-items:center;justify-content:flex-end}.ui-tall :is(.ui-at-left,.ui-at-right)>.ui-panel{width:100%;max-height:56%}
 .ui-tall .ui-pick{min-width:128u}.ui-tall .ui-row{gap:9u}.ui-tall .ui-row>b{line-height:1.12}
 /* Upright a slider has a line of its own, as wide as the panel. */
-.ui-tall .ui-row.ui-slides{flex-wrap:wrap;gap:0 9u;padding-top:8u}.ui-tall .ui-slides>.ui-slide{display:contents}.ui-tall .ui-slides .ui-value{order:1}.ui-tall .ui-slides .ui-pips{order:2;flex:1 0 100%;padding:7u 0 9u}.ui-tall .ui-slides>.ui-ic~.ui-slide .ui-pips{padding-left:35u}.ui-tall .ui-slides .ui-pips{justify-content:space-between}.ui-tall .ui-slides .ui-pips i{flex:var(--grow,1) 1 auto}.ui-tall .ui-slides>.ui-undo{bottom:auto}
+.ui-tall .ui-row.ui-slides{flex-wrap:wrap;gap:0 9u;padding-top:8u}.ui-tall .ui-slides>.ui-slide{display:contents}.ui-tall .ui-slides .ui-value{order:1}.ui-tall .ui-slides .ui-pips{order:2;flex:1 0 100%;padding:7u 0 9u}.ui-tall .ui-slides>.ui-ic~.ui-slide .ui-pips{padding-left:35u;--pl:35u}.ui-tall .ui-norm{bottom:1.5u}.ui-tall .ui-slides .ui-pips{justify-content:space-between}.ui-tall .ui-slides .ui-pips i{flex:var(--grow,1) 1 auto}.ui-tall .ui-slides>.ui-undo{bottom:auto}
 .ui-how-lead{display:flex;gap:14u;align-items:center;padding:12u 18u;margin:0 0 6u;border-radius:var(--g-round);background:var(--g-accent);color:var(--g-accent-ink);--em:var(--g-accent-ink)}.ui-how-lead p{font-size:21t;line-height:1.3;font-weight:600;text-wrap:balance}.ui-how-lead em{text-decoration:underline;text-decoration-thickness:.09em;text-underline-offset:.16em}.ui-how-lead>.ui-ic{font-size:30u}
 .ui-how-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(188u,1fr));gap:11u}
 .ui-how-card{position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;gap:3u;padding:9u 9u 11u;border-radius:var(--g-round);background:rgba(128,128,128,.13)}
