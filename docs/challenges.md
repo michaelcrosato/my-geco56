@@ -13,10 +13,10 @@ game({
     { id: 'harvest', verb: 'collect', kind: 'most', seconds: 60, target: 6, goal: 'As many coins as you can', of: 'coin', label: 'coins' },
   ],
   async play(g, { logs }) {
-    g.sky({ time: 'morning' }); g.plane({ size: [90, 0, 90], mat: 'grass_lawn' }); g.cylinder({ pos: [0, 0, 16], r: 2, h: 7, mat: 'plaster', tag: 'mill' })
+    g.sky({ time: 'morning' }); g.plane({ size: [90, 0, 90], mat: 'grass_lawn' }); g.cylinder({ pos: [0, 0, 16], r: 2, h: 7, mat: 'plaster_white', tag: 'mill' })
     const hero = g.character('ranger_f', { pos: [0, -4], control: true, hp: 100 }); hero.on('death', () => g.lose())
     for (let i = 0; i < 12; i++) g.pickup({ shape: 'coin', pos: [g.range(-9, 9), 1, g.range(-2, 12)], tag: 'coin', get: () => g.sfx('coin') })
-    if (logs) g.every(0.7, () => { const z = hero.pos.z + g.range(-2, 2), log = g.ball({ pos: [32, 1, z], r: 0.7, mat: 'bark', body: 'dynamic', life: 4 }); log.vel.x = -14; log.on('touch', (e) => { if (e === hero) hero.hurt(20) }) })
+    if (logs) g.every(0.7, () => { const z = hero.pos.z + g.range(-2, 2), log = g.ball({ pos: [32, 1, z], r: 0.7, mat: 'bark_oak', body: 'dynamic', life: 4 }); log.vel.x = -14; log.on('touch', (e) => { if (e === hero) hero.hurt(20) }) })
     if (!g.challenge) await g.say('Old Tom', 'The mill has not turned in years.')
   },
 })
