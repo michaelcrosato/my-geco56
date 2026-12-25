@@ -30,7 +30,7 @@ export interface ChallengeResult {
 export interface ChallengeBest { cleared: boolean; score: number; /** What it took to clear it then. */ target: number; time: number; /** How often it was played to its end. */ n: number }
 declare module '../game' {
   interface GameConfig {
-    /** Little games of their own out of the parts of this one, each with a goal and a clock: [{ id: 'three-coins', verb: 'collect', goal: 'Collect three coins', of: 'coin', target: 3, label: 'coins' }]. The title offers them by itself. */
+    /** Little games out of the parts of this one, each with a goal and a clock, offered on the title: [{ id: 'three-coins', verb: 'collect', goal: 'Take three coins', of: 'coin', target: 3 }]. */
     challenges?: ChallengeOptions[]
   }
   interface Game {
