@@ -28,7 +28,7 @@ export function roadMaterial(s: StyleDef, o: { length: number; closed: boolean; 
     /** grain, roughness, wear, glow */ rP: { value: new Vector4(s.grain, s.rough, s.wear, s.glow ?? 0) }, /** length, line strength, middle strength, starting places */ rQ: { value: new Vector4(o.length, s.line ? 1 : 0, s.middle ? 1 : 0, o.closed || o.grid ? o.grid : -1) }, /** verge, melts into a landscape, painted stones along the edge, lava instead of a shoulder */ rV: { value: new Vector4(o.verge, o.feather ? 1 : 0, s.edge ? 1 : 0, s.molten ? 1 : 0) }, /** level of the sea, how high its waves run up */ rSea: { value: new Vector2(-1e4, 0.1 + (o.sea?.look.waves ?? 0) * 0.3) },
   }
   m.userData.road = u
-  return hook(m, { name: 'road', uniforms: u, flags: { PATTERN: PATTERNS.indexOf(s.pattern), RAINBOW: u.rA.value.r > 0.9, SEA: !!o.sea }, attrs: 'aRoad: vec4f, aWear: vec2f', vary: 'road: vec4f, wear: vec2f', vertex: 'v.road = in.aRoad; v.wear = in.aWear;', defs: DEFS, surface: PAINT })
+  return hook(m, { name: 'road', uniforms: u, flags: { PATTERN: PATTERNS.indexOf(s.pattern), RAINBOW: u.rA.value.r > 0.9, SEA: !!o.sea, OWN_SHORE: !!o.sea }, attrs: 'aRoad: vec4f, aWear: vec2f', vary: 'road: vec4f, wear: vec2f', vertex: 'v.road = in.aRoad; v.wear = in.aWear;', defs: DEFS, surface: PAINT })
 }
 const DEFS = /* wgsl */`
 fn band(x: f32, c: f32, w: f32, aa: f32) -> f32 { return 1.0 - smoothstep(w - aa, w + aa, abs(x - c)); }
@@ -113,7 +113,7 @@ const PAINT = /* wgsl */`
   glow += striped * kerb * beyond * 0.9;
 #endif
 #if SEA
-  // The sea wets it as it wets the beach: see soilAt in ground.ts.
+  // The sea wets it as it wets the beach, so that the two are one (see soilAt in ground.ts). OWN_SHORE keeps it from being wetted twice.
   let damp = m.rSea.x - v.at.y + (n1.r - 0.5) * 0.22; let soaked = smoothstep(-m.rSea.y - 0.03, 0.02 - m.rSea.y * 0.6, damp); road *= mix(1.0, 0.78, smoothstep(-m.rSea.y - 0.34, -m.rSea.y - 0.06, damp)) * mix(1.0, 0.6, soaked); rough = mix(rough, 0.3, soaked); steep *= 1.0 - 0.5 * soaked;
 #endif
   if (steep > 0.0) { s.normal = raised(s.normal, flat, ax, ay, vec2f(dpdxFine(high), dpdyFine(high) * $UP) * steep * (1.0 - beyond * 0.4) / (1.0 + dist * 0.05)); }
