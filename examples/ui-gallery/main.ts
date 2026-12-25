@@ -44,6 +44,14 @@ function village(g: Game) {
   for (const [e, tall] of [[hero, 1.8], [foe, 2.7], [imp, 1.2]] as const) Object.assign(e, { tall, play() { /* as characters do */ } })
   g.player.entity = hero; g.camera.follow(hero, { mode: 'third', distance: 8.5, height: 1.2, pitch: 0.3, yaw: deg(18), collide: false }); return { hero, foe, imp }
 }
+/** Every kind of row, also in the pause menu. */
+const MILL = { wind: 0.4, sails: 4, cloth: 'Linen', lamps: true }
+function mill(g: Game) {
+  return g.ui.sheet({ title: 'The mill', text: 'The miller lets nobody else touch it.', rows: () => [
+    { label: 'Wind', icon: 'gear', slide: [0.4, 0, 1], get: () => MILL.wind, set: (v) => { MILL.wind = v }, reset: true }, { label: 'Sails', slide: [4, 2, 8], get: () => MILL.sails, set: (v) => { MILL.sails = v }, format: (n) => `${n} of 8`, reset: true },
+    { label: 'Cloth', group: 'Looks', pick: ['Linen', 'Hemp', { id: 'silk', label: 'Silk', locked: 'Win the harvest' }], get: () => MILL.cloth, set: (v) => { MILL.cloth = v } }, { label: 'Lamps', toggle: true, get: () => MILL.lamps, set: (v) => { MILL.lamps = v }, note: () => MILL.lamps ? 'They burn all night' : 'It is dark in there' },
+    { keys: 'interact', group: 'Work' }, { label: 'Hire a hand', icon: 'coin', locked: MILL.sails < 6 && 'With six sails or more', run: async (g) => { if (await g.ask('Four coins a day. Shall he start?', ['Yes', 'No']) === 0) g.hud.toast('He starts at dawn') } }, { id: 'grind', label: 'Let it turn', icon: 'play' } ] })
+}
 
 game({
   title: T.title, tagline: T.tag, look: T.look, theme: start, controls: { jump: true, attack: true, roll: true, interact: true, map: true },
@@ -51,6 +59,7 @@ game({
     levels: ['Mill Pond', 'Old Quarry', 'Windy Hill', 'Salt Marsh', 'The Gate'].map((label, i) => ({ id: `l${i + 1}`, label })), inOrder: true,
     options: { difficulty: { label: 'Difficulty', choices: ['Easy', 'Normal', 'Hard'], value: 'Normal' }, blood: { label: 'Gore', value: false } },
     howto: ['Wind up the *three mills* before nightfall.', 'Press [roll] just before a blow lands to slip past it.'], credits: 'A gallery of the interface',
+    pause: [{ label: 'The mill', icon: 'gear', run: mill }], items: [{ id: 'mill', label: 'The mill', icon: 'gear', run: mill }], settings: [{ id: 'creak', label: 'Creaking sails', group: 'sound', slide: [0.6, 0, 1] }],
   },
   play(g) {
     const { hero, foe, imp } = village(g); let coins = 128, t = 0
@@ -68,6 +77,7 @@ game({
       if (what === 'toast') { g.hud.toast('Checkpoint reached', { icon: 'flag', kind: 'good' }); g.hud.toast('The bridge is out', { kind: 'warn' }) }
       if (what === 'banner') g.hud.banner('Wave 3', 'Fliers incoming')
       if (what === 'shop') void g.menu({ title: 'The Blacksmith', text: 'Take your time. The iron is still warm.', money: coins, items: [{ id: 'sword', label: 'Long sword', text: 'Two hands, twice the reach.', icon: 'sword', cost: 80, stats: { Power: 0.8, Speed: 0.4 } }, { id: 'shield', label: 'Oak shield', text: 'Stops what you see coming.', icon: 'shield', cost: 45, stats: { Power: 0.1, Speed: 0.7 } }, { id: 'potion', label: 'Red tonic', text: 'Tastes of cherries. Mostly.', icon: 'potion', cost: 15 }, { id: 'crown', label: 'Crown', text: 'Heavy.', icon: 'crown', cost: 900 }] })
+      if (what === 'rows') void mill(g)
       if (what === 'win') g.win({ title: 'Victory!', text: 'The valley sees the morning again.', stars: 2, stats: { Time: '4:12', Coins: 248, Secrets: '2 / 3' }, delay: 0 })
       if (what === 'lose') g.lose({ text: 'The last mill stands still.', stats: { Wave: 7, Kills: 41 }, delay: 0 })
       if (what === 'scores') g.win({ title: 'Red wins!', scores: [{ name: 'Player 1', score: 12, color: '#ff5a4e' }, { name: 'CPU 3', score: 9, color: '#ffc53a' }, { name: 'Player 2', score: 7, color: '#3f9bff' }, { name: 'CPU 4', score: 2, color: '#49cf73' }], delay: 0, next: { label: 'Next round' } })

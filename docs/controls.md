@@ -82,4 +82,4 @@ Five buttons stand round the thumb, two above the stick; the rest opens behind *
 
 - Walk by `dir`, not `move`.
 - Do not listen to `keydown` or `pointerdown` yourself: bots go unheard.
-- Your own overlay: `const close = g.inputs.menu(null, { inside: element })` lets every device use its buttons.
+- Your own overlay: `const close = g.ui.nav.over(element)` lets every device use its buttons (`docs menus`). `controls: false`: no listeners at all.

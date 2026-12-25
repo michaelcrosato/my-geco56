@@ -81,7 +81,7 @@ export class View {
     for (const p of d.g.players) {
       if (!p.local || p.bot) continue
       const s = d.seat(p), rig = p.camera, r = d.rectOf(p); s.rect.x = r[0]; s.rect.y = d.box.height - r[1] - r[3]; s.rect.w = r[2]; s.rect.h = r[3]
-      if (!rig || !d.playing(p)) { s.hand = null; s.zoomLeft = 0; s.fling.set(0, 0, 0); s.cursor?.classList.remove('on'); continue }
+      if (!rig || !d.playing(p)) { s.hand = null; s.zoomLeft = 0; s.fling.set(0, 0, 0); s.cursor?.classList.remove('ui-on'); continue }
       let rx = 0, ry = 0, lx = 0, ly = 0
       for (const { left, right } of s.pads) {
         if (Math.hypot(right.x, right.y) > Math.hypot(rx, ry)) rx = right.x, ry = right.y
@@ -132,7 +132,7 @@ export class View {
   /** Moves the cursor with the left stick or the direction pad; the right stick moves the view, the triggers zoom. */
   private steerCursor(p: Player, s: Seat, left: { x: number; y: number }, right: { x: number; y: number }, dt: number) {
     const d = this.d, rig = p.camera, held = s.kind === 'gamepad', show = held && !d.inputs.stepping; let { x, y } = left
-    s.cursor?.classList.toggle('on', show); if (!held) return
+    s.cursor?.classList.toggle('ui-on', show); if (!held) return
     if (rig.o.pan) { s.slideX += right.x; s.slideY += right.y } else if (right.x || right.y) this.turn(p, right.x * 2.6 * dt, -right.y * 1.7 * dt)
     for (const pad of s.pads) {
       if (!d.padWays) { const px = +d.pads.is(pad, PAD.right) - +d.pads.is(pad, PAD.left), py = +d.pads.is(pad, PAD.up) - +d.pads.is(pad, PAD.down); if (px || py) x = px * 0.6, y = py * 0.6 }
@@ -140,7 +140,7 @@ export class View {
       if (Math.abs(closer) > 0.1) { s.point.zoom += closer * dt * 9; s.zoomLeft -= closer * dt * 1.4; s.zoomX = show ? s.point.x : 0.5; s.zoomY = show ? s.point.y : 0.5 }
     }
     if (!show) return
-    if (!s.cursor) { s.cursor = d.g.root.appendChild(document.createElement('div')); s.cursor.className = 'g-cursor on'; s.cursor.style.color = p.color; s.cursor.innerHTML = `<svg viewBox="0 0 48 48">${CURSOR}</svg>` }
+    if (!s.cursor) { s.cursor = d.g.root.appendChild(document.createElement('div')); s.cursor.className = 'geco-cursor ui-on'; s.cursor.style.color = p.color; s.cursor.innerHTML = `<svg viewBox="0 0 48 48">${CURSOR}</svg>` }
     if (x || y) {
       // It slows down over things that can be chosen, and at the edge of the screen it pushes the view along.
       const k = 0.95 * s.rect.h * dt * (s.overThing ? 0.62 : 1), nx = clamp(s.point.x + x * k / s.rect.w), ny = clamp(s.point.y - y * k / s.rect.h)
@@ -148,7 +148,7 @@ export class View {
       if (nx <= 0.02 || nx >= 0.98) s.slideX += x; if (ny <= 0.02 || ny >= 0.98) s.slideY += y
     }
     s.cursor.style.transform = `translate(${s.rect.x + s.point.x * s.rect.w}px,${s.rect.y + s.point.y * s.rect.h}px)`
-    const under = this.htmlUnder(s); if (under !== s.under) { s.under?.classList.remove('g-hover'); under?.classList.add('g-hover'); s.under = under }
+    const under = this.htmlUnder(s); if (under !== s.under) { s.under?.classList.remove('geco-hover'); under?.classList.add('geco-hover'); s.under = under }
   }
   /** The button of a panel or HUD under a controller's cursor. */
   private htmlUnder(s: Seat): HTMLElement | null {
@@ -158,8 +158,8 @@ export class View {
   /** The main button of a controller went down or up while it has a cursor. */
   cursorPress(p: Player, down: boolean) {
     const s = this.d.seat(p)
-    if (down) { s.cursorFar = false; s.cursorHtml = this.htmlUnder(s); s.cursor?.classList.add('down'); if (!s.cursorHtml) s.point.press(s.point.x, s.point.y); return }
-    s.cursor?.classList.remove('down'); const el = s.cursorHtml; s.cursorHtml = null
+    if (down) { s.cursorFar = false; s.cursorHtml = this.htmlUnder(s); s.cursor?.classList.add('ui-down'); if (!s.cursorHtml) s.point.press(s.point.x, s.point.y); return }
+    s.cursor?.classList.remove('ui-down'); const el = s.cursorHtml; s.cursorHtml = null
     if (!el) { s.point.release(!s.cursorFar); return }
     if (this.htmlUnder(s) === el) { for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup']) el.dispatchEvent(new (t[0] === 'p' ? PointerEvent : MouseEvent)(t, { bubbles: true, cancelable: true })); el.click() }
   }

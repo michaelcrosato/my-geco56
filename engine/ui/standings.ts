@@ -45,18 +45,18 @@ export class Standings {
   }
   /** Fills an element with the rows. Those who moved slide from where they stood. */
   list(el: HTMLElement, scores: any[], where: string) {
-    const { ui } = this, rows = this.rows(scores, where), moves = rows.some((r) => r.was !== rows[0].was) /* not when all began side by side */, sum = rows.some((r) => r.gain !== undefined); el.className = `ui-table ${rows.length > 6 ? 'lots' : ''}`; el.textContent = ''
+    const { ui } = this, rows = this.rows(scores, where), moves = rows.some((r) => r.was !== rows[0].was) /* not when all began side by side */, sum = rows.some((r) => r.gain !== undefined); el.className = `ui-table ${rows.length > 6 ? 'ui-lots' : ''}`; el.textContent = ''
     const made = rows.map((r) => {
-      const moved = moves && r.was !== undefined && r.was !== r.place, e = div(r.me ? 'me' : '', `<i class="pl p${r.place}">${r.place}</i><span class="face"></span><span class="nm">${esc(r.name)}${r.text ? `<small>${ui.rich(r.text)}</small>` : ''}</span>${moved ? `<em class="${r.was! > r.place ? 'up' : 'dn'}">${ui.icon(r.was! > r.place ? 'arrow_up' : 'arrow_down')}${Math.abs(r.was! - r.place)}</em>` : ''}${sum ? `<u>${r.gain === undefined || r.gain === 0 ? '' : `${typeof r.gain === 'number' ? '+' : ''}${esc(r.gain)}`}</u>` : ''}<b>${esc(typeof r.score === 'number' ? r.score.toLocaleString('en') : r.score ?? '')}</b>`)
+      const moved = moves && r.was !== undefined && r.was !== r.place, e = div(r.me ? 'ui-me' : '', `<i class="ui-pl ui-p${r.place}">${r.place}</i><span class="ui-face"></span><span class="ui-nm">${esc(r.name)}${r.text ? `<small>${ui.rich(r.text)}</small>` : ''}</span>${moved ? `<em class="${r.was! > r.place ? 'ui-up' : 'ui-dn'}">${ui.icon(r.was! > r.place ? 'arrow_up' : 'arrow_down')}${Math.abs(r.was! - r.place)}</em>` : ''}${sum ? `<u>${r.gain === undefined || r.gain === 0 ? '' : `${typeof r.gain === 'number' ? '+' : ''}${esc(r.gain)}`}</u>` : ''}<b>${esc(typeof r.score === 'number' ? r.score.toLocaleString('en') : r.score ?? '')}</b>`)
       if (r.color) e.style.setProperty('--c', r.color); const from = r.portrait; if (from !== undefined && !(from instanceof Entity && !from.alive)) ui.studio.portrait(null, from, `who:${r.name}`, from instanceof Entity)
-      ui.face(e.querySelector<HTMLElement>('.face')!, from === undefined && r.who || r.name, r.color, r.name); el.appendChild(e); return e
+      ui.face(e.querySelector<HTMLElement>('.ui-face')!, from === undefined && r.who || r.name, r.color, r.name); el.appendChild(e); return e
     })
     const old = [...rows].map((r, i) => ({ i, at: r.was ?? r.place })).sort((a, b) => a.at - b.at || a.i - b.i), sound = moves && rows.some((r) => r.was !== undefined && r.was > r.place)
     const over = () => el.scrollHeight > el.clientHeight + 3
     return { /** Makes the rows as low as it takes for all of them to stand there. first: only a little, because the room around may still give way. False: some are out of sight. */ fit: (first = false) => {
-      el.classList.remove('tight', 'over'); el.style.removeProperty('--row'); if (!over()) return true; el.classList.add('tight'); if (!over()) return true; if (first) return false
+      el.classList.remove('ui-tight', 'ui-over'); el.style.removeProperty('--row'); if (!over()) return true; el.classList.add('ui-tight'); if (!over()) return true; if (first) return false
       const c = getComputedStyle(el), px = (v: string) => parseFloat(v) || 0, rest = px(c.paddingTop) + px(c.paddingBottom) + px(c.rowGap) * (rows.length - 1), n = rows.length
-      for (let i = 0; i < 3 && over(); i++) el.style.setProperty('--row', `${Math.max(22 * ui.u, Math.floor((el.clientHeight - rest) / n))}px`) /* what stands around it takes some of the room back */; el.classList.toggle('over', over()); return !over()
+      for (let i = 0; i < 3 && over(); i++) el.style.setProperty('--row', `${Math.max(22 * ui.u, Math.floor((el.clientHeight - rest) / n))}px`) /* what stands around it takes some of the room back */; el.classList.toggle('ui-over', over()); return !over()
     }, /** Up and down show the rows that are out of sight. True when there were some that way. */ scroll: (m: string) => {
       const d = m === 'up' ? -1 : m === 'down' ? 1 : 0; if (!d || (d < 0 ? el.scrollTop : el.scrollHeight - el.clientHeight - el.scrollTop) < 4) return false; el.scrollBy({ top: d * 90 * ui.u, behavior: 'smooth' }); return true
     }, slide: () => {

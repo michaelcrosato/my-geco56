@@ -69,25 +69,25 @@ export class PadHost {
 }
 
 const CSS = `
-.pad{position:absolute;inset:0;pointer-events:none;--c:#8d96ab;background:radial-gradient(90% 120% at 50% 118%,var(--c) -30%,transparent 62%),linear-gradient(#171b26,#0d1017);color:#fff;font:600 16px/1.3 var(--g-font,system-ui,sans-serif);transition:background .4s}
-.pad header{position:absolute;left:50%;top:calc(env(safe-area-inset-top,0px) + 12px);transform:translateX(-50%);display:flex;align-items:center;gap:9px;padding:8px 16px;border-radius:99px;background:#ffffff14;white-space:nowrap}.pad header i{width:12px;height:12px;border-radius:50%;background:var(--c)}
-.pad header.off i{background:#ff5a4e;animation:pad 1s infinite}@keyframes pad{50%{opacity:.2}}
-.pad-menu,.pad-stop{pointer-events:auto}.pad-menu{position:absolute;inset:0;z-index:70;display:none;grid-template-columns:1fr 1fr;align-items:center;justify-items:center;background:inherit;touch-action:none}.pad.menu .pad-menu{display:grid}
-.pad-menu button{all:unset;display:grid;place-items:center;border-radius:50%;background:#ffffff1c;box-shadow:inset 0 0 0 2px #ffffff26;cursor:pointer;-webkit-tap-highlight-color:transparent}.pad-menu button.on{background:#fff;color:#14161c;transform:scale(.95)}.pad-menu svg{width:44%;height:44%}
-.pad-way{--s:min(74px,17vmin);display:grid;grid-template-columns:repeat(3,var(--s));grid-template-rows:repeat(3,var(--s));gap:6px}.pad-way button{width:var(--s);height:var(--s);border-radius:24%}
-.pad-do{display:flex;align-items:center;gap:22px}.pad-do .ok{width:min(140px,34vmin);height:min(140px,34vmin);background:var(--c);font-size:24px}.pad-do .back{width:min(84px,20vmin);height:min(84px,20vmin)}
-.pad-stop{position:absolute;right:calc(env(safe-area-inset-right,0px) + 14px);top:calc(env(safe-area-inset-top,0px) + 12px);width:44px;height:44px;border-radius:50%;border:0;background:#ffffff1c;color:#fff;display:grid;place-items:center;z-index:30}.pad-stop svg{width:20px;height:20px}
-@media (orientation:portrait){.pad-menu{grid-template-columns:1fr;grid-template-rows:1fr 1fr}}`
+.ui-phonepad{position:absolute;inset:0;pointer-events:none;--c:#8d96ab;background:radial-gradient(90% 120% at 50% 118%,var(--c) -30%,transparent 62%),linear-gradient(#171b26,#0d1017);color:#fff;font:600 16px/1.3 var(--g-font,system-ui,sans-serif);transition:background .4s}
+.ui-phonepad header{position:absolute;left:50%;top:calc(env(safe-area-inset-top,0px) + 12px);transform:translateX(-50%);display:flex;align-items:center;gap:9px;padding:8px 16px;border-radius:99px;background:#ffffff14;white-space:nowrap}.ui-phonepad header i{width:12px;height:12px;border-radius:50%;background:var(--c)}
+.ui-phonepad header.ui-off i{background:#ff5a4e;animation:ui-pad 1s infinite}@keyframes ui-pad{50%{opacity:.2}}
+.ui-pad-menu,.ui-pad-stop{pointer-events:auto}.ui-pad-menu{position:absolute;inset:0;z-index:70;display:none;grid-template-columns:1fr 1fr;align-items:center;justify-items:center;background:inherit;touch-action:none}.ui-phonepad.ui-menu .ui-pad-menu{display:grid}
+.ui-pad-menu button{all:unset;display:grid;place-items:center;border-radius:50%;background:#ffffff1c;box-shadow:inset 0 0 0 2px #ffffff26;cursor:pointer;-webkit-tap-highlight-color:transparent}.ui-pad-menu button.ui-on{background:#fff;color:#14161c;transform:scale(.95)}.ui-pad-menu svg{width:44%;height:44%}
+.ui-pad-way{--s:min(74px,17vmin);display:grid;grid-template-columns:repeat(3,var(--s));grid-template-rows:repeat(3,var(--s));gap:6px}.ui-pad-way button{width:var(--s);height:var(--s);border-radius:24%}
+.ui-pad-do{display:flex;align-items:center;gap:22px}.ui-pad-do .ui-ok{width:min(140px,34vmin);height:min(140px,34vmin);background:var(--c);font-size:24px}.ui-pad-do .ui-back{width:min(84px,20vmin);height:min(84px,20vmin)}
+.ui-pad-stop{position:absolute;right:calc(env(safe-area-inset-right,0px) + 14px);top:calc(env(safe-area-inset-top,0px) + 12px);width:44px;height:44px;border-radius:50%;border:0;background:#ffffff1c;color:#fff;display:grid;place-items:center;z-index:30}.ui-pad-stop svg{width:20px;height:20px}
+@media (orientation:portrait){.ui-pad-menu{grid-template-columns:1fr;grid-template-rows:1fr 1fr}}`
 /** The side of the phone: a scene with nothing in it but controls. */
 export function runPad(net: Net, setup: RoomSetup) {
   const g = net.g, code = CODE.exec(location.hash)![1].toUpperCase(), el = document.createElement('div'), style = document.createElement('style'); style.textContent = CSS; document.head.append(style)
   const icon = (n: string) => iconSvg(g, n, '100%'), arrow = (r: number) => `<svg viewBox="0 0 24 24" style="transform:rotate(${r}deg)"><path fill="currentColor" d="M12 6l8 10H4z"/></svg>`
-  el.className = 'pad menu'; el.innerHTML = `<header class="off"><i></i><span>${code} …</span></header><button class="pad-stop" data-k="start" aria-label="Pause">${icon('pause')}</button><div class="pad-menu"><div class="pad-way"><i></i><button data-k="up">${arrow(0)}</button><i></i><button data-k="left">${arrow(-90)}</button><i></i><button data-k="right">${arrow(90)}</button><i></i><button data-k="down">${arrow(180)}</button><i></i></div><div class="pad-do"><button class="back" data-k="back" aria-label="Back">${icon('back')}</button><button class="ok" data-k="ok">OK</button></div></div>`
+  el.className = 'ui-phonepad ui-menu'; el.innerHTML = `<header class="ui-off"><i></i><span>${code} …</span></header><button class="ui-pad-stop" data-k="start" aria-label="Pause">${icon('pause')}</button><div class="ui-pad-menu"><div class="ui-pad-way"><i></i><button data-k="up">${arrow(0)}</button><i></i><button data-k="left">${arrow(-90)}</button><i></i><button data-k="right">${arrow(90)}</button><i></i><button data-k="down">${arrow(180)}</button><i></i></div><div class="ui-pad-do"><button class="ui-back" data-k="back" aria-label="Back">${icon('back')}</button><button class="ui-ok" data-k="ok">OK</button></div></div>`
   const head = el.querySelector('header')!, text = head.querySelector('span')!; let room!: Room, seq = 0, got = 0, look = true, sentAt = 0, name = ''; const mine: Uint8Array[] = []
-  const send = (o: any) => room.send(room.host, talk(o), true), say = () => { const ok = room.status === 'open'; head.classList.toggle('off', !ok); text.textContent = ok ? name || g.config.title : `${code} …` }
+  const send = (o: any) => room.send(room.host, talk(o), true), say = () => { const ok = room.status === 'open'; head.classList.toggle('ui-off', !ok); text.textContent = ok ? name || g.config.title : `${code} …` }
   // Arrows repeat while they are held.
-  let timer: any; const stop = () => { clearInterval(timer); el.querySelectorAll('.on').forEach((b) => b.classList.remove('on')) }
-  el.addEventListener('pointerdown', (e) => { const b = (e.target as Element).closest<HTMLElement>('[data-k]'); if (!b) return; e.preventDefault(); e.stopPropagation(); const k = b.dataset.k!; b.classList.add('on'); navigator.vibrate?.(8); send({ k }); let n = 0; clearInterval(timer); if (/up|down|left|right/.test(k)) timer = setInterval(() => { if (++n > 3) send({ k }) }, 110) }); for (const t of ['pointerup', 'pointercancel']) addEventListener(t, stop)
+  let timer: any; const stop = () => { clearInterval(timer); el.querySelectorAll('.ui-on').forEach((b) => b.classList.remove('ui-on')) }
+  el.addEventListener('pointerdown', (e) => { const b = (e.target as Element).closest<HTMLElement>('[data-k]'); if (!b) return; e.preventDefault(); e.stopPropagation(); const k = b.dataset.k!; b.classList.add('ui-on'); navigator.vibrate?.(8); send({ k }); let n = 0; clearInterval(timer); if (/up|down|left|right/.test(k)) timer = setInterval(() => { if (++n > 3) send({ k }) }, 110) }); for (const t of ['pointerup', 'pointercancel']) addEventListener(t, stop)
   addEventListener('pointerdown', () => { const n = navigator as any; n.wakeLock?.request('screen').catch(() => {}); if (!document.fullscreenElement) document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(() => (screen.orientation as any)?.lock?.('landscape')).catch(() => {}) }, { capture: true })
   g.builtin.pad = () => { document.getElementById('geco-load')?.remove(); g.render.canvas.after(el); g.render.draw = () => {}; const ui = (g as any).ui?.el; if (ui) ui.style.display = 'none'; follow() }
   // The first scene to run. Not in the list of what a tool has set, because no tool is at work here.
@@ -104,9 +104,9 @@ export function runPad(net: Net, setup: RoomSetup) {
       data: (_, d) => {
         const r = new Reader(d), kind = r.u8(); if (kind === GOT) { got = Math.max(got, r.num()); return } if (kind !== TALK) return
         const o = r.json(); if (o.shake) { navigator.vibrate?.(o.shake); return }
-        el.classList.toggle('menu', o.menu); el.style.setProperty('--c', o.color); name = o.name; if (look !== o.look) { look = o.look; follow() } say()
+        el.classList.toggle('ui-menu', o.menu); el.style.setProperty('--c', o.color); name = o.name; if (look !== o.look) { look = o.look; follow() } say()
       },
-      over: (why) => { head.classList.add('off'); text.textContent = why || code; el.classList.add('menu'); setTimeout(start, 3000) },
+      over: (why) => { head.classList.add('ui-off'); text.textContent = why || code; el.classList.add('ui-menu'); setTimeout(start, 3000) },
     }); room.join(code)
   }; start()
 }
