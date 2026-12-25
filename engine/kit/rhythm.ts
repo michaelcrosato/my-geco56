@@ -18,7 +18,7 @@ import { Board, laneColors, LOOKS, type RhythmLook } from './rhythm/look'
 import { songList } from './rhythm/menu'
 import { Ghost, Track, type Judgement, type Live, type PowerKind } from './rhythm/rules'
 import { LightStage } from './rhythm/stage'
-import { num, percent, sourceOf, t as text } from '../ui/lines'
+import { num, percent, shown, sourceOf, t as text } from '../ui/lines'
 
 export { Song } from '../audio/songs'
 export type { SongOptions, SongPart, SongNote } from '../audio/songs'
@@ -147,7 +147,7 @@ export class Round {
     })
     this.spots = [[4.4, 5.5], [-4.4, 5.5], [7.2, 8], [-7.2, 8], [4, 11], [-4, 11], [10.4, 11.5], [-10.4, 11.5], [7, 14.5], [-7, 14.5]].map(([x, z]) => [at[0] + x + (two ? Math.sign(x) * 2.2 : 0), at[2] + z])
     this.hands = new Hands(g, this.lanes, (ms) => this.over || g.paused || !this.begun || this.halted ? undefined : this.heard(ms), (x, y, t) => this.under(x, y, t))
-    if (!this.demo) { this.hud = new RhythmHud(g, this.tracks, who.map((p) => two ? p.name : undefined), colors, `${S.name} · ${NAME[this.level]}`, S.sections.map((s) => [s.beats, s.name]), !!power); this.relabel(); g.on('device', () => this.relabel()); g.on('setting', () => this.relabel()); if (!this.practice) this.hud.shout(S.name, [S.place, S.by].filter(Boolean).join(' · '), true) }
+    if (!this.demo) { this.hud = new RhythmHud(g, this.tracks, who.map((p) => two ? p.name : undefined), colors, `${shown(S.name)} · ${NAME[this.level]}`, S.sections.map((s) => [s.beats, s.name]), !!power); this.relabel(); g.on('device', () => this.relabel()); g.on('setting', () => this.relabel()); if (!this.practice) this.hud.shout(shown(S.name), [S.place, S.by].map((x) => x && shown(x)).filter(Boolean).join(' · '), true) }
     if (g.music.now) g.music(null, { fade: 0.4 }); kitOf(g).round?.leave(); kitOf(g).round = this; g.onEnd(() => this.leave())
     if (o.stage ?? !(g.terrainHeight || g.entities.length)) this.stage = new LightStage(g, S, two)
   }

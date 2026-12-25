@@ -8,7 +8,7 @@
  "lines": {
   "core/words": { "*": ["always"], "world": [".world"], "level": [".level", ".dungeon"], "town": [".city", ".village", ".town"], "track": [".track"] },
   "render/renderer": ["always"],
-  "input/actions": { "*": ["="], "gas brake drift boost honk lookback": ["vehicleControls()", "="], "fire next lock drift roll boost gas brake": ["flightControls()", "="], "confirm cancel": [":challenges", "="], "special": [".rhythm", ":rhythm", "="] },
+  "input/actions": { "*": ["="], "gas brake drift boost honk lookback": ["vehicleControls()", "="], "fire next lock drift roll boost gas brake": ["flightControls()", "="], "confirm cancel": [":challenges", "battleControls()", "="], "special": [".rhythm", ":rhythm", "="] },
   "input/devices": ["always"],
   "input/glyphs": ["always"],
   "input/input": ["always"],
@@ -20,7 +20,7 @@
    "kept continue": [".checkpoint", ".mission", ".respawn", ".town", ":town"], "modes start": [":modes", ":levels", ":picks", ":players"], "levels": [":levels", ".rhythm", ":rhythm"],
    "skip hold": [".cutscene", ".replay", ".match", ".race", ".cup", ".rhythm", ":rhythm"], "holdit": [".use", ".device", ".builder", ".siege", ".wheel"], "readon putaway": [".paper", ".read", ".journal"], "tryit": [".device", ".code"], "goon": [".report"], "keep theend": [".win"],
    "join tapjoin lefthalf righthalf above below cpus computer players arrows ready gone": [":players", ":challenges"],
-   "record best": [":best", ":challenges", ".race", ".rhythm", ".siege", ".match"], "using yours": [".shop"], "map nomap": ["g.map", "="], "journal unread": [".journal", ".paper", ".read"], "voices": [".say", ".speak", ".ask"],
+   "record best": [":best", ":challenges", ".race", ".rhythm", ".siege", ".match"], "using yours": [".shop"], "map nomap": ["g.map", "="], "journal unread": [".journal", ".paper", ".read"], "voices": [".say", ".speak", ".ask", ":cast", ":voice"],
    "anykey anybutton anywhere": [":attract", ":levels", ":challenges", ":players"]
   },
   "ui/hud": [".marker", ".goal", ".guide", ".race"],

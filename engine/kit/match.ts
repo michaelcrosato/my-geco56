@@ -255,7 +255,7 @@ export class Match {
   /** Who has won how often, and what the last round has changed. */
   private table(fresh: boolean, by?: Player) {
     const { g } = this, all = g.players.map((p) => ({ p, score: this.wins(p), gain: by && this.side(p) === this.side(by) ? 1 : 0 })), place = (l: number[], x: number) => l.filter((y) => y > x).length + 1, now = all.map((x) => x.score), before = all.map((x) => x.score - x.gain)
-    return all.map(({ p, score, gain }, i) => ({ name: this.call(p), player: p, score, color: p.color, text: [this.o.team ? this.side(p) : '', this.knocks(p) ? t`${this.knocks(p)} KO` /* how many they have knocked out */ : ''].filter(Boolean).join(' · '), place: place(now, score), ...(fresh ? { gain, was: place(before, before[i]) } : { was: place(now, score) }) }))
+    return all.map(({ p, score, gain }, i) => ({ name: this.call(p), player: p, score, color: p.color, text: [this.o.team ? shown(this.side(p)) : '', this.knocks(p) ? t`${this.knocks(p)} KO` /* how many they have knocked out */ : ''].filter(Boolean).join(' · '), place: place(now, score), ...(fresh ? { gain, was: place(before, before[i]) } : { was: place(now, score) }) }))
   }
   /** Once blows cost health, everybody's stands below their name. */ private wounds = false
   private health() {

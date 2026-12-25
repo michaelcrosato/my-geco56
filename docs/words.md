@@ -29,7 +29,7 @@ game({
 - **Notes for translators**: a `/* comment */` right behind a text, or at the start of a table of texts. `max 12` in it is the room it has. Short ones need one: "Fire" may be a thing or an order. Use plain words and no puns.
 - Numbers in blanks are written as the language does, 12,500 or 12.500; a year or a code goes in as text, `${String(year)}`. By hand: `t.num(3.5, 1)`, `t.list(['Ada', 'Bo'])`.
 - Texts in quotes in the usual places (`title`, `label`, `text`, `hint`, `g.say`, `g.hud.toast` …) are listed without a `t`, once the game uses one somewhere. Those with `${}`, and all in HTML or on a canvas of your own, need it.
-- **Names** in quotes (`name: 'Hoot'`, the `cast`) stay names: elsewhere they are only spelled in other letters. A name made of words has a `t`: ``name: t`The Captain` ``.
+- **Names** in quotes (`name: 'Hoot'`, the `cast`, who speaks) stay names: elsewhere they are only spelled in other letters. Ordinary words, such as Old man, are translated.
 - `lines: { id: text }` gives ids of your own, read with `t('id', { blanks })`, or in HTML of `page/` with `data-line="id"`.
 
 ## Trying it
