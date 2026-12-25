@@ -464,13 +464,14 @@ export const combatPlugin: Plugin = {
       if (e.maxStamina) { T.rest -= dt; if (T.rest <= 0) e.stamina = Math.min(e.maxStamina, e.stamina + (e.fight?.regain ?? 28) * dt * (e.blocking ? 0.3 : 1)) }
       const p = e.player; if (!p || !e.fight || !e.alive || !e.steers) continue
       if ((g.clock.tick + e.id) % 12 === 0) { let near = Infinity, who: any; for (const x of g.entities as any[]) { if (!foe(e, x) || Math.abs(x.pos.y - e.pos.y) > 3) continue; const d = e.dist(x) - Math.max(0, (x.height ?? 1.8) - 1.8) * 1.5 /* a giant matters from further away */; if (d < 6.5 && d < near) { near = d; who = x } } p.camera.duel = who ? 1 : 0; p.camera.rival = who }
-      const i = p.input, has = (a: string) => g.inputs.index.has(a)
+      const i = p.input, has = (a: string) => g.inputs.index.has(a); i._own = true
       if (has('lock') && i.pressed('lock')) { e.target = e.target ? undefined : lockable(g, e); p.camera.lock(e.target) }
       if (e.target && (!e.target.alive || e.dist(e.target) > 26)) { e.target = e.target.alive ? undefined : lockable(g, e); p.camera.lock(e.target) }
       if (e.target) { e.watching = e.target; if (e.rooted <= 0 && !e.sprinting && e.grounded) { e.strafe = false; const d = e.target.pos; if (e.pacing < e.walkSpeed + 0.6 || e.blocking) e.face(d, 12, dt) } } else if (e.watching instanceof Entity && !e.watching.alive) e.watching = undefined
       if (has('block')) { const on = i.down('block') && e.rooted <= 0 && e.grounded; if (on && !e.blocking) T.blockAt = g.time; e.blocking = on }
       if (has('attack') && i.pressed('attack', 0.22) && e.rooted < 0.12) { const c = e.fight.combo; T.combo = g.time - T.comboAt < 0.75 ? (T.combo + 1) % c.length : 0; if (e.strike({ cost: e.maxStamina ? 9 : 0, ...c[T.combo] })) T.comboAt = T.next }
       else if (has('heavy') && i.pressed('heavy', 0.2) && e.rooted < 0.12) e.strike(e.fight.heavy)
+      i._own = false
     }
     // Which thing would the button use? The nearest one in front.
     for (const p of g.players) {

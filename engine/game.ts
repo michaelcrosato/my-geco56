@@ -333,7 +333,7 @@ export class Game {
     for (const e of this.entities) e._keep(); this.inTick = false; if (this.next && (this.next.at -= STEP) <= this.clock.time) await this._follow()
   }
   /** @internal movement for entities without their own controller */
-  _step(e: Entity, dt: number) { const x = e as any; if (x._route && !x._move) return; if (x._move) guard(`${e.label} move`, () => x._move(dt)); else if (!e.body || e.body.kind === 'kinematic') e.pos.addScaledVector(e.vel, dt) }
+  _step(e: Entity, dt: number) { const x = e as any; if (x._route && !x._move) return; if (x._move) { const i = x.player?.input; if (i) i._own = true /* what the engine asks for is no button of the game's own */; guard(`${e.label} move`, () => x._move(dt)); if (i) i._own = false } else if (!e.body || e.body.kind === 'kinematic') e.pos.addScaledVector(e.vel, dt) }
   /** @internal */ _frame(dt: number, alpha: number, draw = true) {
     this.alpha = alpha
     for (const e of this.entities) if (!e.parent) e._place(alpha)

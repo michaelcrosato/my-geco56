@@ -136,6 +136,11 @@ test('touch: stick where the thumb lands, looking on the right, buttons at the s
   await s.page.keyboard.press('KeyW'); await steps(s, 2); assert.deepEqual(await s.eval((g) => [g.player.device, g.inputs.touchRects().length]), ['keyboard', 0]); await s.page.touchscreen.tap(600, 60); await steps(s, 2); assert.deepEqual(await s.eval((g) => [g.player.device, g.inputs.touchRects().length]), ['touch', 3]); await fine(s)
 })
 
+test('the buttons of the wheel and of the feet take turns as somebody gets in and out; what the game itself asks for stays, and so do abilities', async () => {
+  const s = await play(`g.plane({ size: 200 }); const hero = g.state.hero = g.character('ranger_f', { control: true, fight: true }), kart = g.state.kart = g.vehicle('kart', { pos: [3, 0] }); g.update(() => { if (g.input.pressed('jump')) g.state.n = 1 }); g.abilities(hero, { dash: { run: () => {} } })`, { device: 'phone', imports: 'vehicleControls', config: `controls: { ...vehicleControls('kart'), jump: true, dash: true, roll: true, attack: true, interact: true }` })
+  const there = () => s.eval((g) => g.inputs.devices.touch.buttons.map((b) => b.a.name).filter((n) => n[0] !== '$').sort().join(' ')); await s.run(1.5); const feet = await there(); await s.eval((g) => g.state.kart.enter(g.state.hero)); await s.run(1.5); const wheel = await there(); await s.eval((g) => g.state.kart.leave()); await s.run(1.5)
+  assert.equal(feet, 'attack dash interact jump roll'); assert.equal(wheel, 'dash drift interact jump'); assert.equal(await there(), feet); assert.deepEqual(await s.errors(true), []); await s.close()
+})
 test('touch buttons never overlap, stay inside the safe area and off the stick, on every screen', async () => {
   const { placeButtons } = await load('input/touch.ts'), bad = []; let n = 0
   for (const [w, h] of [[667, 375], [844, 390], [932, 430], [568, 320], [320, 568], [375, 667], [390, 844], [430, 932], [768, 1024], [1024, 768], [1366, 1024]]) for (let count = 1; count <= 12; count++) for (const quiet of [0, 1, 2, 3]) for (const bigs of [1, 2, 3]) for (const size of [0.7, 1, 1.3]) for (const lefty of [false, true]) {
