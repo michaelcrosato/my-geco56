@@ -28,7 +28,7 @@ game({ title: 'Kites', plugins: [wind], controls: { look: true, fire: true }, pl
 
 ## Light, materials, shaders
 - **What lights the scene**: sun `g.render.sun`, lamps `g.light`, and the sky as environment map. Your own surroundings: `g.render.setEnvironment(textureOrScene, 1)` after `g.sky()`; a sky that changes (`cycle`, `set`) puts its own back.
-- **three.js materials** get the engine's air, wind, tint and shadows by themselves; what you `g.add` throws a shadow unless you say `shadow: false`.
+- **three.js materials** get the engine's air, wind, tint and shadows by themselves (`mesh.receiveShadow = false` keeps shadows off); what you `g.add` throws a shadow unless you say `shadow: false`. three.js lights shine too; up to four spot or directional ones throw shadows (`castShadow`).
 - **What shows up later** (a boss, another vehicle) would come a moment late, because its shaders are made then. `g.prepare(() => { spawnBoss() })` in `play` gets it ready: all that the function makes is gone again at once. `g.render.info.late` names what came unprepared.
 - **A shader of your own**, a material changed, a picture painted by the graphics card, an effect over the screen: `./geco docs shaders`.
 - **Your material on a `g.model` shape**: `const o = ship.copy(); o.traverse((m) => { if (m instanceof THREE.Mesh) m.material = mine }); g.add(o)`. One mesh per `m.part`. Vertex attributes: `color`, and `gMat` = roughness, metal, glow.
