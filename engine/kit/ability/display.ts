@@ -33,7 +33,7 @@ interface Sight { aim: Aiming; main: Decal; reach?: Decal; feet: Map<Entity, Dec
 interface Wind { a: PlayerAbility; fx?: Effect; sound?: { stop(fade?: number): void }; full: boolean; next: number; big: number }
 /** All dials of one body on one display: in a corner of it, or over the head. */
 interface Bunch { hud: Hud; el: HTMLElement; over: boolean; dials: Map<Power, HTMLElement> }
-const NO = new Color('#ff4a35'), _v = new Vector3(), div = (cls: string, html = '', tag = 'div') => { const e = document.createElement(tag); e.className = cls; e.innerHTML = html; return e }
+const NO = new Color('#ff4a35'), _v = new Vector3(), _c = new Color(), _h = { h: 0, s: 0, l: 0 }, div = (cls: string, html = '', tag = 'div') => { const e = document.createElement(tag); e.className = cls; e.innerHTML = html; return e }
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 
 export class Display {
@@ -42,9 +42,13 @@ export class Display {
   constructor(readonly g: Game, readonly casters: ReadonlySet<Caster>, /** Those that somebody can use just now. */ readonly live: (p: Player) => Caster | undefined) {}
   private word(k: keyof typeof WORDS): string { return (this.g.ui.shell.o.words as Record<string, string> | undefined)?.[k] ?? WORDS[k] }
   /** Several people at one picture, where everybody has a colour. */ private get many() { return this.g.players.filter((p) => !p.bot).length > 1 }
+  /** Of marks and strength: that of the player, or the one with which the display points something out. Never the red of what is about to hurt. */
+  private hue(c: Caster): string { if (this.many || !c.mine) return c.p.color; const own = getComputedStyle(this.g.root).getPropertyValue('--g-hot').trim(), { h, s } = toColor(own || '#ffc34d', _c).getHSL(_h); return !own || s > 0.5 && (h < 0.05 || h > 0.93) ? '#ffc34d' : own }
 
   /** Somebody has got abilities, or more of them: the buttons under the thumbs change with it. */
-  given(c: Caster) { this.off(c.p); this.skills() }
+  given(c: Caster) {
+    this.off(c.p); this.skills(); if (c.mine) for (const { name, o: { text, label, icon } } of c.list.values()) if (text) { const a = this.g.inputs.actions.find((x) => x.name === name)!; this.g.ui.lore.set(`ability:${name}`, { title: label ?? a.label, text, icon: icon ?? a.icon }) }
+  }
   private skills() { const all = new Set<string>(); for (const c of this.casters) if (c.mine) for (const a of c.list.keys()) all.add(a); this.g.inputs.devices.skills(all) }
   clear() { for (const p of [...this.rows.keys()]) this.off(p); for (const s of this.sights.values()) this.fade(s); this.sights.clear(); for (const w of this.winds.values()) this.let(w); this.winds.clear(); this.bunches.clear(); this.asks.clear(); this.skills() }
   frame(dt: number) {
@@ -106,7 +110,7 @@ export class Display {
     const { g } = this, { aim, p } = c, { mine } = c; let s = this.sights.get(c); if (s && s.aim !== aim) { this.fade(s); this.sights.delete(c); s = undefined } if (!aim) return
     const round = aim.shape === 'circle', wide = round ? aim.r : aim.shape === 'line' ? aim.w / 2 : aim.half > 1.5 ? aim.r : aim.r * Math.sin(aim.half) + 0.1
     if (!s) {
-      const color = toColor(aim.o.color ?? (this.many || !mine ? p.color : g.ui.current.accent), new Color()), mark = (name: string, w: number, l: number) => { const d = g.decal(name, [aim.at.x, aim.at.y, aim.at.z], { seconds: 0, rot: 0, glow: 1 }); d.w = w; d.l = l; d.color.copy(color); return d }
+      const color = toColor(aim.o.color ?? this.hue(c), new Color()), mark = (name: string, w: number, l: number) => { const d = g.decal(name, [aim.at.x, aim.at.y, aim.at.z], { seconds: 0, rot: 0, glow: 1 }); d.w = w; d.l = l; d.color.copy(color); return d }
       s = { aim, main: mark(`aim_${aim.shape}`, wide, round ? aim.r : aim.r / 2), feet: new Map(), at: aim.at.clone(), yaw: yawOf(aim.way.x, aim.way.z), ok: true, color, html: '' }; s.main._a = aim.half; if (round && mine && aim.who && aim.reach < 60) { s.reach = mark('aim_reach', aim.reach, aim.reach); s.reach.opacity = 0.55 }
       this.sights.set(c, s); if (mine) { s.hud = p.hud; s.hud.float(s.pin = div('ui-pin geco-pin')); s.pin.dataset.world = s.pin.dataset.off = ''; g.sfx?.(SLOW, { bus: 'ui' }) }
     }
@@ -115,15 +119,15 @@ export class Display {
     if (round) main.pos.copy(at); else { const from = aim.who ? seenAt(aim.who) : aim.start; main.pos.set(from.x + Math.sin(s.yaw) * aim.r / 2, from.y + 0.1, from.z + Math.cos(s.yaw) * aim.r / 2); main.rot = s.yaw }
     main.pos.y += 0.25; main._deep = Math.max(1.4, aim.r * 0.4); g.fx.system.decals.settle(main); main._b = c.now?.o.charge ? c.now.charge : 0
     if (s.reach) { s.reach.pos.copy(aim.who ? seenAt(aim.who) : aim.start); s.reach.pos.y += 0.25; s.reach._deep = 2.5; g.fx.system.decals.settle(s.reach) }
-    if (aim.ok !== s.ok) { s.ok = aim.ok; if (!aim.ok && mine) p.input.rumble(0.12, 0.05) } main.color.lerp(aim.ok ? s.color : NO, 1 - Math.exp(-18 * dt))
+    if (aim.ok !== s.ok) { s.ok = aim.ok; if (!aim.ok && mine) p.input.rumble(0.12, 0.05) } main.color.lerp(aim.ok ? s.color : NO, 1 - Math.exp(-18 * dt)); const { back } = g.inputs.devices.seat(p); main.opacity = damp(main.opacity, mine && back ? 0.2 : 1, 20, dt)
     if (!mine) return
     // Whom it would strike.
-    const on = aim.ok ? aim.caught.slice(0, 12) : []; for (const [e, d] of s.feet) if (!on.includes(e)) { d.remove(0.12); s.feet.delete(e) } for (const e of on) if (!s.feet.has(e)) { const d = g.decal('halo', e, { seconds: 0, size: 2 * Math.min(1.6, radiusOf(e) + 0.4), glow: 1.4 }); d.color.copy(s.color); s.feet.set(e, d) }
+    const on = aim.ok && !back ? aim.caught.slice(0, 12) : []; for (const [e, d] of s.feet) if (!on.includes(e)) { d.remove(0.12); s.feet.delete(e) } for (const e of on) if (!s.feet.has(e)) { const d = g.decal('halo', e, { seconds: 0, size: 2 * Math.min(1.6, radiusOf(e) + 0.4), glow: 1.4 }); d.color.copy(s.color); s.feet.set(e, d) }
     if (aim.snapped !== s.had) { if (aim.snapped && aim.t > 0.05) { g.sfx?.(SNAP, { bus: 'ui' }); p.input.rumble(0.14, 0.04) } s.had = aim.snapped }
     // Beside it: how many it catches, why it cannot go there, and for whoever does it for the first times what to do.
     const icon = c.ask?.o.icon, n = on.length, new_ = (this.known.get(c.now?.name ?? '') ?? 0) < 2, tip = !new_ ? '' : aim.stays ? g.ui.glyph('tap', p) : aim.t > 0.35 ? `${p.device === 'touch' ? '' : g.ui.glyph(c.now!.name, p)} ${esc(this.word('letgo'))}` : ''
     const html = `${!aim.ok ? `<b class="ui-bad">${aim.why ? esc(aim.why) : g.ui.icon('close')}</b>` : n > 1 ? `<b>${icon ? g.ui.icon(icon) : ''}${n}</b>` : icon ? `<b>${g.ui.icon(icon)}</b>` : ''}${aim.ok && tip ? `<span>${tip}</span>` : ''}`; if (html !== s.html) s.pin!.innerHTML = s.html = html
-    const eye = s.hud!, q = g.render.toScreen(_v.copy(round ? at : aim.at).setY(at.y + 0.2), Math.min(p.view, g.render.rigs.length - 1)), down = round ? 0.35 + aim.r * 0.55 : 0.3; const foot = g.render.toScreen(_v.setY(at.y - down), Math.min(p.view, g.render.rigs.length - 1)); s.pin!.style.visibility = q.front && html ? '' : 'hidden'; s.pin!.style.transform = `translate3d(${(q.x - eye.area.l).toFixed(1)}px,${Math.min(eye.area.b - eye.area.t - 40, foot.y - eye.area.t).toFixed(1)}px,0)`
+    const eye = s.hud!, q = g.render.toScreen(_v.copy(round ? at : aim.at).setY(at.y + 0.2), Math.min(p.view, g.render.rigs.length - 1)), down = round ? 0.35 + aim.r * 0.55 : 0.3; const foot = g.render.toScreen(_v.setY(at.y - down), Math.min(p.view, g.render.rigs.length - 1)); s.pin!.style.visibility = q.front && html && !back ? '' : 'hidden'; s.pin!.style.transform = `translate3d(${(q.x - eye.area.l).toFixed(1)}px,${Math.min(eye.area.b - eye.area.t - 40, foot.y - eye.area.t).toFixed(1)}px,0)`
   }
   /** It has been done once more by hand. */ done(name: string) { this.known.set(name, (this.known.get(name) ?? 0) + 1) }
 
@@ -132,7 +136,7 @@ export class Display {
   private wind(c: Caster, dt: number) {
     const { g } = this, { who, now: a, p } = c, k = a?.o.charge ? a.charge : 0; let w = this.winds.get(c); if (w && (w.a !== a || !k)) { this.let(w); this.winds.delete(c); w = undefined } if (!a || k < 0.05) return
     if (!w) {
-      const seconds = Math.round(a.o.charge! * 20) / 20, big = who ? clamp(tallness(who) / 1.8, 0.5, 2.6) : 1; let r = this.sounds.get(seconds); if (!r) this.sounds.set(seconds, r = winding(seconds)); const color = this.many ? p.color : g.ui.current.accent
+      const seconds = Math.round(a.o.charge! * 20) / 20, big = who ? clamp(tallness(who) / 1.8, 0.5, 2.6) : 1; let r = this.sounds.get(seconds); if (!r) this.sounds.set(seconds, r = winding(seconds)); const color = this.hue(c)
       this.winds.set(c, w = { a, big, fx: who && g.fx?.('charge', who, { on: who, color, scale: 0.3 * big, sfx: false }), sound: g.sfx?.(r, { at: who, vary: 0 }), full: false, next: 0 })
     }
     if (w.fx) { w.fx.scale = w.big * (0.3 + 0.55 * k); w.fx.amount = 0.35 + 0.65 * k } if (k < 1) return

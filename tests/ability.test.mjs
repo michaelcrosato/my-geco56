@@ -1,6 +1,7 @@
 // Abilities: aimed, wound up, with a cooldown, on every device, for two people and for the computer; factors by name on a body, and powers with a dial.
 import test from './part.mjs'
 import assert from 'node:assert/strict'
+import path from 'node:path'
 import { play } from './harness.mjs'
 
 const near = (a, b, by = 0.02, what = '') => assert.ok(Math.abs(a - b) <= by, `${what} ${a} is not ${b}`)
@@ -88,7 +89,7 @@ const thumb = (s, name) => s.eval((g, n) => { const b = g.inputs.devices.touch.b
 test('a finger: pulled out of the button it aims, back on the button it means never mind, a tap strikes by itself', async () => {
   const s = await play(YARD(), { config: CONTROLS, device: 'phone' }), t = await fingers(s); await s.run(0.5); assert.equal(await s.eval(() => document.querySelectorAll('.geco-kit').length), 0, 'no row: the buttons are under the thumb')
   const [x, y, r] = await thumb(s, 'slam'); assert.ok(r > 28, 'large'); await t.down(1, x, y); await steps(s, 3); await t.up(1); await steps(s, 3); { const [[what, x, z]] = await log(s); assert.equal(what, 'slam'); near(x, 4.5, 0.6); near(z, 5.9, 0.8) }
-  await s.run(4.2); await t.down(1, x, y); await steps(s, 4); await t.move(1, x + 20, y); await t.move(1, x + 30, y); await steps(s, 12); assert.equal(await s.eval(() => document.querySelectorAll('.geco-pull.ui-on').length), 1); await t.up(1); await steps(s, 3)
+  await s.run(4.2); await t.down(1, x, y); await steps(s, 4); await t.move(1, x + 20, y); await t.move(1, x + 30, y); await steps(s, 12); assert.equal(await s.eval(() => document.querySelectorAll('.geco-pull.ui-on').length), 1); await t.up(1); await steps(s, 3); assert.equal(await s.eval(() => document.querySelectorAll('.geco-pull.ui-on').length), 0, 'the ring goes with the finger')
   // To the right as the camera sees it, not all the way: the mark lies on that side, nearer than its reach.
   { const [[, ax, az]] = await log(s), right = await s.eval((g) => { const y = g.camera.yaw; return [-Math.cos(y), Math.sin(y)] }), along = ax * right[0] + az * right[1]; assert.ok(along > 2 && along < 6, `${ax} ${az}: ${along} metres to the right`) }
   await s.run(4.2); await t.down(1, x, y); await steps(s, 4); await t.move(1, x - 60, y - 60); await steps(s, 10); await t.move(1, x - 4, y); await steps(s, 4); assert.equal(await s.eval(() => document.querySelectorAll('.geco-btn.ui-back').length), 1); await t.up(1); await steps(s, 3); assert.deepEqual(await log(s), []); assert.deepEqual(await now(s, 'slam'), [true, 0, 1])
@@ -110,7 +111,9 @@ test('a board without a hero: a click on the button keeps the mark until a click
   await s.run(0.5); const b = await s.eval(() => { const r = document.querySelector('.geco-kit .geco-btn').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] }); await m.move(...b); await m.down(); await steps(s, 2); await m.up(); await steps(s, 4); assert.equal(await s.eval((g) => !!g.inputs.devices.seat(g.player).aims?.stays), true, 'the mark stays'); assert.match(await s.eval(() => document.querySelector('.geco-kit .geco-btn').textContent), /Cancel/)
   const p = await page(s, -4, 0.7); await m.move(p[0] + 5, p[1]); await steps(s, 2); await m.move(...p); await steps(s, 12); await m.down(); await steps(s, 2); await m.up(); await steps(s, 3); { const [[, x, z]] = await log(s); near(x, -4, 0.4); near(z, 0, 0.35, 'on the road') }
   await s.run(3.1); await s.page.keyboard.press('KeyQ'); await steps(s, 10); const far = await page(s, 8.5, 2.4); await m.move(...far); await steps(s, 8); await m.down(); await steps(s, 2); await m.up(); await steps(s, 3); assert.deepEqual(await log(s), [], 'not there'); assert.match(await s.eval((g) => g.hud.el.textContent), /Too far out/)
-  await s.page.keyboard.press('KeyQ'); await steps(s, 3); assert.equal(await s.eval((g) => !!g.inputs.devices.seat(g.player).aims), false, 'pressed again: taken back'); await fine(s)
+  await s.page.keyboard.press('KeyQ'); await steps(s, 3); assert.equal(await s.eval((g) => !!g.inputs.devices.seat(g.player).aims), false, 'pressed again: taken back')
+  // Pulled out of the button with the mouse: it goes where the mouse lets go, and back on the button nowhere.
+  const pull = async (x, y) => { await m.move(...b); await m.down(); await steps(s, 8); await m.move(...p); await steps(s, 12); await m.move(x, y); await steps(s, 8); await m.up(); await steps(s, 3); return log(s) }; { const [[, x]] = await pull(...p); near(x, -4, 0.4) } await s.run(3.1); assert.deepEqual(await pull(...b), []); assert.deepEqual(await now(s, 'slam'), [true, 0, 1]); await fine(s)
 })
 
 test('g.aim asks for a place and gives it, or null', async () => {
@@ -133,6 +136,21 @@ test('computer players use what they have: they aim at where it tells, wind up, 
     g.bot(bot, 'fighter', { skill: 0.9 }); g.state.kit = g.abilities(b, { slam: { every: 3, aim: { size: 2.5, reach: 9 }, run: (at) => { log.push(['slam', +at.distanceTo(a.pos).toFixed(1)]) } }, dash: { every: 2, charge: 0.6, run: (_at, k) => { log.push(['dash', k]) } }, ward: { every: 3, run: () => { log.push(['ward', b.hp / b.maxHp]); b.heal(150) } }, never: { bot: false, run: () => { log.push(['never']) } } })`, { config: `players: { min: 1, max: 2, bots: true }, controls: { attack: true, slam: true, dash: true, ward: true, never: true }`, tool: { players: 1 } })
   assert.deepEqual(await s.eval((g) => g.players.map((p) => p.bot)), [false, true]); await s.run(14); const l = await log(s), of = (n) => l.filter((x) => x[0] === n); assert.ok(of('slam').length >= 3, `${of('slam').length} slams in 14 seconds`); assert.ok(of('slam').every((x) => x[1] < 3.4), `aimed at somebody: ${of('slam').map((x) => x[1])}`); assert.equal(of('never').length, 0); assert.equal(of('ward').length, 0, 'not while it is well')
   await s.eval((g) => { g.players[1].entity.hp = 60 }); await s.run(4); assert.ok((await log(s)).some((x) => x[0] === 'ward' && x[1] < 0.5), 'it heals when it is hurt'); await fine(s)
+})
+
+for (const [name, device, views] of [
+  ['a computer', undefined, [['one', 1, { width: 1280, height: 720 }], ['a small window', 1, { width: 900, height: 560 }], ['two', 2, { width: 1280, height: 720 }], ['four', 4, { width: 1280, height: 720 }]]],
+  ['a phone', 'phone', [['on its side', 1, { width: 844, height: 390 }], ['upright', 1, { width: 390, height: 844 }]]],
+]) test(`a display that is full to the brim has room for buttons and dials: ${name}`, async () => {
+  const s = await play(`g.ui.studio.portrait = () => true; g.plane({ size: 60 }); g.players.forEach((p, i) => { const h: any = g.box({ pos: [i * 3, 1, 0], size: [0.6, 2, 0.6], hp: 100, body: 'none' }); p.entity = h; p.camera.follow(h, 'third'); p.hud.bar('health', h)
+    g.abilities(p, { slam: { every: 9, aim: true, run() {} }, dash: { every: 4, charge: 0.7, run() {} }, ward: { every: 8, stock: 2, run() {} } }).slam.use(); h.power('Chilli', { seconds: 60, icon: 'chili' }); h.power('Snow', { uses: 3, icon: 'snowflake' }) })
+    g.state.boss = g.box({ pos: [1, 1.5, 7], size: [1, 3, 1], hp: 300, body: 'none' })`, { device, config: `${CONTROLS}, players: { max: 4, split: true }, assets: ['font:*']` }), bad = []; await s.page.addScriptTag({ path: path.join(import.meta.dirname, '../tools/pilot.js') })
+  for (const [view, players, size] of views) {
+    await s.page.setViewportSize(size); await s.page.waitForFunction((o) => window.__geco.g.render.width === o.width && window.__geco.g.render.height === o.height, size); await s.eval((g, p) => g._enter('play', g.ui.shell.chosen('play', p)), { players }); await s.run(0.5)
+    for (const full of [false, true]) { if (full) await s.eval(() => window.__gecoCrowd()); await s.run(0.3); for (const x of await s.eval(() => window.__gecoAudit().out)) bad.push(`${view}${full ? ', full' : ''}: ${x}`) }
+    const n = await s.eval(() => [document.querySelectorAll('.geco-kit').length, document.querySelectorAll('.geco-powers .geco-dial').length]); assert.deepEqual(n, [device ? 0 : players, players * 2], view)
+  }
+  assert.deepEqual(bad, []); await fine(s)
 })
 
 test('mistakes name the way out', async () => {

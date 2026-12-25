@@ -121,13 +121,17 @@ fn warning(v: Vary, p: vec2f, kind: i32, R: f32) -> vec4f {
 }
 /// A mark that a player sets: a calm rim that turns, ticks towards the middle, and light that rises in it while something is wound up. Nothing in it blinks: that is what danger does.
 fn aims(v: Vary, p: vec2f, kind: i32, R: f32) -> vec4f {
-  let w = max(0.05, R * 0.018); let r = length(p); let a = atan2(p.x, p.y); let k = v.more.y; var d = r - R; var go = r / R; var rim = 1.0; var tick = 0.0;
-  if (kind == 12) { let dash = smoothstep(0.3, 0.24, abs(fract(a * floor(R * 3.0) / (2.0 * PI) - g.time * 0.12) - 0.5)); let l = line(d + w, 0.028) * dash; return vec4f(v.dye.rgb * l, l * 0.8); }
+  let w = clamp(R * 0.018, 0.045, 0.075); let r = length(p); let a = atan2(p.x, p.y); let k = v.more.y; var d = r - R; var go = r / R; var rim = 1.0; var tick = 0.0;
+  if (kind == 12) { let dash = smoothstep(0.32, 0.27, abs(fract(a * floor(R * 5.0) / (2.0 * PI) - g.time * 0.1) - 0.5)); let l = line(d + w, 0.035) * dash; return vec4f(v.dye.rgb * l * 1.2, l * 0.85); }
   if (kind == 10) { d = max(d, r * sin(min(abs(a) - v.more.x, 1.5708))); } else if (kind == 11) { d = max(abs(p.x) - v.shape.x, max(-p.y, p.y - R)); go = p.y / R; }
   else { let q = abs(fract((a - g.time * 0.45) / (0.5 * PI)) - 0.5); rim = smoothstep(0.44, 0.425, q) + 0.35; let near = (0.5 - q) * 0.5 * PI * r; tick = inside(max(near - 0.03 - 0.03 * R, abs(d + R * 0.16) - R * 0.13)) + inside(r - max(0.05, R * 0.03)); }
-  let all = inside(d); let edge = line(d + w, w); let soft = fwidth(go); let run = select(r, p.y - abs(p.x) * 0.8, kind == 11); let wave = select(0.0, smoothstep(0.3, 0.5, abs(fract(run * 0.55 - g.time * 0.9) - 0.5)) * 0.06, kind != 9);
+  let all = inside(d); let edge = line(d + w, w); let soft = fwidth(go); let run = select(r, p.y - abs(p.x) * 0.8, kind == 11); let wave = select(0.0, smoothstep(0.3, 0.5, abs(fract(run * 0.55 - g.time * 0.9) - 0.5)) * 0.11, kind != 9);
   let wash = all * (0.05 + 0.11 * smoothstep(-R * 0.45, 0.0, d) + wave); let rise = all * smoothstep(k + soft, k, go) * step(0.01, k) * (0.14 + 0.1 * step(0.999, k)); let front = all * smoothstep(0.05 + soft, 0.0, abs(go - k)) * step(0.01, k) * step(k, 0.999);
-  let e = saturate(edge * min(rim, 1.0) + tick * 0.9); let al = clamp(e * 0.95 + wash + rise + front * 0.5, 0.0, 0.96); return vec4f(v.dye.rgb * (al * 0.9 + e * 0.75 + front * 0.6) + e * 0.16, al);
+  // A lane and a fan begin at somebody's feet, not behind them.
+  if (kind != 9) { rim *= smoothstep(0.25, 1.3, select(r, p.y, kind == 11)); }
+  let e = saturate(edge * min(rim, 1.0) + tick * 0.9); let al = clamp(e * 0.95 + wash + rise + front * 0.5, 0.0, 0.96);
+  // A breath of shade within the rim, so that it is seen on sand and snow.
+  let dark = line(d + w * 3.4, w * 1.6) * min(rim, 1.0) * 0.34 * (1.0 - e); return vec4f(v.dye.rgb * (al * 0.9 + e * 0.75 + front * 0.6) + e * 0.16, min(0.96, al + dark));
 }
 fn runes(a: f32, r: f32, n: f32, r0: f32, r1: f32, roll: f32) -> f32 { let s = a * n; let u = vec2f((fract(s) - 0.5) * 1.25 + 0.5, (r - r0) / (r1 - r0)); let c = textureSampleLevel(atlas, atlasS, u, ${LAYER.rune} + i32(wrap(floor(s) * 5.0 + roll, 6.0)), 0).a; return select(0.0, smoothstep(0.36, 0.5, c), u.y >= 0.0 && u.y <= 1.0); }
 fn magic(v: Vary, p: vec2f) -> vec4f {

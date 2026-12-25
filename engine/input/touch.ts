@@ -301,7 +301,7 @@ export class Touch {
     // Out of the fold: slide onto one and let go, or let go and tap it.
     else if (f.role === 'button' && f.b!.more) { f.b!.el.classList.remove('ui-on'); const o = f.over; if (o) { o.el.classList.remove('ui-on'); if (o.a.toggle) { o.on = !o.on; this.on.set(o.a.name, o.on) } else this.on.pulse(o.a.name); this.unfold(false) } else if (f.far) this.unfold(false) }
     else if (f.role === 'mark') { const s = d.seat(p); if (lost) s.off = true; else s.go = true }
-    else if (f.role === 'button') { const b = f.b!; if (d.seat(p).pulls.has(b.a.name)) { if (lost || f.out && !d.seat(p).pull) d.seat(p).off = true; this.pullEl.classList.remove('ui-on'); b.el.classList.remove('ui-back') } if (b.fold && this.open) this.unfold(false); if (!b.a.toggle && b.finger === f.id) this.let(b); if (b.a.aim) this.aimEl.classList.remove('ui-on') }
+    else if (f.role === 'button') { const b = f.b!; if (d.seat(p).pulls.has(b.a.name)) { if (lost || f.out && !d.seat(p).pull) d.seat(p).off = true; d.seat(p).back = false; this.pullEl.classList.remove('ui-on'); b.el.classList.remove('ui-back') } if (b.fold && this.open) this.unfold(false); if (!b.a.toggle && b.finger === f.id) this.let(b); if (b.a.aim) this.aimEl.classList.remove('ui-on') }
     else if (f.role === 'aim' || f.role === 'done') { this.aimEl.classList.remove('ui-on'); if (tap && !this.filming) point.tap(...d.view.spot(p, f.x, f.y)) }
     else if (f.role === 'look') { this.pinch = null; if (short && held < 260) point.tap(...d.view.spot(p, f.x, f.y)) }
     else if (f.role === 'point' && !this.pinch) point.release(short && held < 450)
@@ -330,7 +330,7 @@ export class Touch {
   private pull(p: Player, f: Finger, b: Button, P: Pull) {
     const s = this.d.seat(p), u = this.unit, x = f.x - f.x0, y = f.y - f.y0, l = Math.hypot(x, y) || 1, on = l < (f.out ? 20 : 13) * u, R = 72 * u, k = clamp((l - 13 * u) / (R - 13 * u)), was = !!s.pull
     if (on) s.pull = undefined; else { f.out = true; s.pull = P.from ? { x: x / l * k, y: -y / l * k } : { x: 0, y: 0 }; if (!P.from) s.point.move(...this.d.view.spot(p, f.x, f.y - 46 * u)) }
-    if (was === on && f.out) this.tick(on ? 14 : 9); b.el.classList.toggle('ui-back', on && !!f.out); const e = this.pullEl, m = Math.min(1, R / l); e.classList.toggle('ui-on', !!P.from && !on); e.style.width = e.style.height = `${2 * R}px`; e.style.transform = `translate(${f.x0 - R}px,${f.y0 - R}px)`; (e.lastElementChild as HTMLElement).style.transform = `translate(${x * m}px,${y * m}px)`
+    if (was === on && f.out) this.tick(on ? 14 : 9); b.el.classList.toggle('ui-back', s.back = on && !!f.out); const e = this.pullEl, m = Math.min(1, R / l); e.classList.toggle('ui-on', !!P.from && !on); e.style.width = e.style.height = `${2 * R}px`; e.style.transform = `translate(${f.x0 - R}px,${f.y0 - R}px)`; (e.lastElementChild as HTMLElement).style.transform = `translate(${x * m}px,${y * m}px)`
   }
   /** A finger on the picture itself: the mark is there, and once it slides a little above, where it can be seen. */
   private mark(p: Player, f: Finger) { const s = this.d.seat(p), far = Math.hypot(f.x - f.x0, f.y - f.y0); s.pull = { x: 0, y: 0 }; s.point.move(...this.d.view.spot(p, f.x, f.y - 46 * this.unit * clamp(far / (50 * this.unit)))) }

@@ -91,14 +91,14 @@ export const STYLE = `
 .geco-btn.ui-counts > span { opacity: 0 }
 .geco-btn.ui-counts > svg, .geco-btn.ui-counts > em { opacity: .22; transform: none }
 .geco-btn.ui-wait > i > img { filter: grayscale(.85) brightness(.6) }
-.geco-btn.ui-skill::before { box-shadow: inset 0 0 0 2.5px var(--g-accent,#ffc34d),0 0 .9em -.1em var(--g-accent,#ffc34d),0 .2em 1.2em rgba(0,0,0,.24) }
+.geco-btn.ui-skill::before { box-shadow: inset 0 0 0 2.5px var(--g-hot,#ffc34d),0 0 .9em -.1em var(--g-hot,#ffc34d),0 .2em 1.2em rgba(0,0,0,.24) }
 .geco-btn.ui-skill.ui-wait::before { box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.34),0 .2em 1.2em rgba(0,0,0,.2) }
 .geco-btn.ui-winds > u {
-  inset: -.6em; transform: none; background: conic-gradient(var(--g-accent,#ffc34d) calc(var(--w,0)*360deg),rgba(8,11,18,.42) 0);
+  inset: -.6em; transform: none; background: conic-gradient(var(--g-hot,#ffc34d) calc(var(--w,0)*360deg),rgba(8,11,18,.42) 0);
   -webkit-mask: radial-gradient(farthest-side,transparent calc(100% - .44em),#000 calc(100% - .38em)); mask: radial-gradient(farthest-side,transparent calc(100% - .44em),#000 calc(100% - .38em))
 }
 .geco-btn.ui-full { animation: geco-full .1s linear infinite alternate }
-.geco-btn.ui-full::before { box-shadow: inset 0 0 0 3px #fff,0 0 2.4em .3em var(--g-accent,#ffc34d) }
+.geco-btn.ui-full::before { box-shadow: inset 0 0 0 3px #fff,0 0 2.4em .3em var(--g-hot,#ffc34d) }
 @keyframes geco-full { from { transform: scale(1.05) translate(-.05em,.03em) } to { transform: scale(1.05) translate(.05em,-.03em) } }
 .geco-btn.ui-ready { animation: geco-ready .5s cubic-bezier(.2,1.5,.4,1) }
 @keyframes geco-ready { 0% { transform: scale(.86) } 45% { transform: scale(1.17); filter: brightness(1.5) } }
@@ -122,8 +122,8 @@ export const STYLE = `
 .geco-ask { display: flex; align-items: center; gap: 1em; padding: .5em .6em .5em 1.3em; border-radius: 3em; background: rgba(12,16,26,.8); color: #fff; font-size: max(var(--g-min),calc(var(--u)*17)); font-weight: 700; text-shadow: none }
 .geco-ask > button { font: inherit; font-size: max(var(--g-min),.86em); color: #fff; border: 0; border-radius: 2em; padding: .5em 1em; background: rgba(255,255,255,.16) }
 /* beside the mark, and what is left of a power */
-.geco-pin { display: grid; justify-items: center; gap: .3em; font-size: max(var(--g-min),calc(var(--u)*15)); font-weight: 800; color: #fff }
-.geco-pin > * { transform: translateX(-50%); grid-column: 1; margin-left: 0; white-space: nowrap; display: inline-flex; align-items: center; gap: .3em; padding: .2em .62em; border-radius: 1em; background: rgba(12,16,26,.74); line-height: 1.25 }
+.geco-pin { translate: -50%; display: grid; justify-items: center; gap: .3em; font-size: max(var(--g-min),calc(var(--u)*15)); font-weight: 800; color: #fff }
+.geco-pin > * { white-space: nowrap; display: inline-flex; align-items: center; gap: .3em; padding: .2em .62em; border-radius: 1em; background: rgba(12,16,26,.74); line-height: 1.25 }
 .geco-pin > .ui-bad { background: var(--g-bad,#d8402c) }
 .geco-pin > span { font-weight: 700 }
 .geco-powers { display: flex; gap: .8em; font-size: calc(var(--u)*10); color: #fff; text-shadow: none }
@@ -131,7 +131,7 @@ export const STYLE = `
 .geco-powers.ui-over > .geco-dial { translate: -50% }
 .geco-dial { position: relative; flex: none; display: grid; place-items: center; width: 4.4em; height: 4.4em; border-radius: 50%; background: radial-gradient(110% 110% at 50% 0,rgba(255,255,255,.24),transparent 60%),rgba(12,16,26,.62); animation: geco-in .36s cubic-bezier(.2,1.6,.4,1) }
 .geco-dial > u {
-  position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(var(--d,var(--g-accent,#ffc34d)) calc(var(--k,1)*360deg),rgba(8,11,18,.5) 0);
+  position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(var(--d,var(--g-hot,#ffc34d)) calc(var(--k,1)*360deg),rgba(8,11,18,.5) 0);
   -webkit-mask: radial-gradient(farthest-side,transparent calc(100% - .46em),#000 calc(100% - .4em)); mask: radial-gradient(farthest-side,transparent calc(100% - .46em),#000 calc(100% - .4em))
 }
 .geco-dial .ui-ic { font-size: 2.3em; filter: drop-shadow(0 .06em .1em rgba(0,0,0,.5)) }

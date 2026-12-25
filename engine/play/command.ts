@@ -36,6 +36,8 @@ export async function command(bot: Bot, o: CommandOptions = {}): Promise<Command
   for (;;) {
     if (g.time < was - 0.001) sees.clear(); was = g.time; if (g.over) return out(g.won ? 'won' : 'lost'); if (until && (typeof until === 'function' ? until() : g.sceneName === until)) return out(typeof until === 'function' ? 'until' : until); if (spent >= most) return out('time'); await bot.wait(0.25); spent += 0.25
     const W = war(); if (g.ui?.busy && !W) { if (bot.quick) bot.answer(); continue }
+    // The power of the castle for many at once, or for one who is nearly through.
+    const siege = g.sieges?.[0]; if (siege?.o.power && siege.rest <= 0 && siege.foes.length && (siege.foes.length > 5 || siege.foes.some((f) => f._route && f.along > f._route.r.length * 0.75)) && (!clumsy || rnd() < 0.1)) { siege.power(); continue }
     const wish = g.abilities.wish(player, clumsy ? 0.2 : casual ? 0.5 : 0.9); if (wish && (!clumsy || rnd() < 0.1)) { const t = g.time; await bot.cast(wish.name, wish.at, wish.power).catch(() => { /* the ground was no good, or it was all over meanwhile */ }); spent += g.time - t; continue }
     if ((wait -= 0.25) > 0) continue; if (W) { wait = W.lead() ? 0.4 : 0; continue }
     wait = clumsy ? 8 + rnd() * 9 : casual ? 3 + rnd() * 5 : 1; const B = g.builders?.[0]; if (!clumsy) B?.built.find((b) => b.data.$held)?.data.$held() // something huge holds a tower: push it off

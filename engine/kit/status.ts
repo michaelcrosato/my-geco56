@@ -93,7 +93,7 @@ declare module '../core/entity' {
 /** Its colour while nothing flashes: what it suffers from, or what the game gave it. */
 export function dye(e: Entity) {
   if (e._ill) for (const k of TOP) if (e._ill.has(k) && KINDS[k].hue) { const [c, a] = KINDS[k].hue!; e._dye(c, a); return }
-  const p = e._powers?.findLast((x) => x.o.color); if (p) { e._dye(p.o.color!, 0.34); return }
+  const p = e._powers?.findLast((x) => x.o.color); if (p) { e._dye(p.o.color!, 0.18); return }
   if (e._hue) e._dye(e._hue[0], e._hue[1]); else e._dye(null, 0)
 }
 /** What cold, frost and all factors make of its speed. */
