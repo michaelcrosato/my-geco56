@@ -29,7 +29,7 @@ struct In {
   im2: vec4f,
   im3: vec4f,
 #endif
-#if COPIES || BATCH
+#if COPIES || LISTED
   slot: u32,
 #endif
 #if WIND
@@ -37,7 +37,7 @@ struct In {
 #endif
 }
 @vertex fn corner(in: In, @builtin(instance_index) copy: u32) -> @builtin(position) vec4f {
-#if COPIES || BATCH
+#if COPIES || LISTED
   let o = thing(in.slot);
 #else
   let o = thing(copy);
@@ -89,7 +89,7 @@ struct In {
 #if COPY_COLOR
   instanceColor: vec3f,
 #endif
-#if COPIES || POINTS || MANY || BATCH
+#if COPIES || POINTS || MANY || LISTED
   slot: u32,
 #endif
 #if WIND
@@ -115,7 +115,7 @@ struct Vary {
 
 @vertex fn corner(in: In, @builtin(instance_index) copy: u32, @builtin(vertex_index) vertex: u32) -> Vary {
   var v: Vary;
-#if COPIES || POINTS || MANY || BATCH
+#if COPIES || POINTS || MANY || LISTED
   let id = in.slot;
 #else
   let id = copy;

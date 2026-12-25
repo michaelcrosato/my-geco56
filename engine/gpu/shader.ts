@@ -173,7 +173,7 @@ export class Dress {
   private dark(f: Flags, where: string): Program | undefined {
     if (this.own || f.CUT || f.A2C || f.CUTS || f.POINTS || f.SPRITE || f.MANY) return; const has = (code: string | undefined, sets: RegExp) => !!code && sets.test(resolve(code, f, where))
     if (((this.m as any).hooks as Hook[] | undefined)?.some((h) => has(h.vertex, MOVES.vertex) || has(h.world, MOVES.world))) return
-    const own: Flags = { GL: f.GL, SKIN: f.SKIN, COPIES: f.COPIES, BATCH: f.BATCH, WIND: f.WIND, BEND: f.WIND ? f.BEND : 0 }, p = this.gpu.compile('shape', finish(DARK, own, where), where); p.free = true; return p
+    const own: Flags = { GL: f.GL, SKIN: f.SKIN, COPIES: f.COPIES, LISTED: f.LISTED, WIND: f.WIND, BEND: f.WIND ? f.BEND : 0 }, p = this.gpu.compile('shape', finish(DARK, own, where), where); p.free = true; return p
   }
   /** How the card mixes, tests and writes, for a kind of target. only: which side to leave out, whatever the material says. */
   state(way: Way, only?: GPUCullMode): { key: string; blend?: GPUBlendState; write: number; depthWrite: boolean; depth: GPUCompareFunction; cull: GPUCullMode; bias: [number, number]; stencil?: { face: GPUStencilFaceState; read: number; write: number; ref: number } } {

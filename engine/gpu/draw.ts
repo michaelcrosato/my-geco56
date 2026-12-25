@@ -143,12 +143,12 @@ export class Drawer {
   }
   on(c: Canvas): On { const key = `${c.formats.join()}|${c.depthFormat}|${c.samples}|${this.gpu.turned}`; let o = this.ons.get(key); if (!o) this.ons.set(key, o = { id: this.ons.size + 1, formats: c.formats, depthFormat: c.depthFormat, samples: c.samples }); return o }
 
-  /** Is each copy of it a thing of its own? One that stands alone is a batch of one, for the same shader: whoever takes it out of a batch, such as a chest that opens, sees no gap. */
+  /** Is each copy of it a thing of its own, whose number stands in a list? One that stands alone has a list of one, for the same shader: whoever takes it out of a batch, such as a chest that opens, sees no gap. */
   private apart(t: Thing) { const o = t.o as any; return !t.extra.length && !o.isPoints && !o.geometry.isInstancedBufferGeometry }
   /** What kind of wearer a thing is for a shader. */
   private wearer(t: Thing, shape: Shape, g: BufferGeometry): Wearer {
     const o = t.o as any, A = g.attributes, partly = o.paint?.there !== undefined, shaded = !o.isMesh || o.receiveShadow, own = t.copies?.names.length ? t.copies.names : undefined, copies = t.extra.length > 0, key = `${shape.stamp}${o.instanceColor ? 'c' : ''}${partly ? 'p' : ''}${shaded ? '' : 's'}${copies ? 'l' : ''}`; if (t.wearOf === key) return t.wear; t.wearOf = key; const c = A.color
-    const flags = { NORMAL: !!A.normal, UV: !!A.uv, COLOR: c ? c.itemSize === 4 ? 4 : 3 : 0, COLOR_TYPE: c?.itemSize === 4 ? 'vec4f' : 'vec3f', SKIN: !!o.isSkinnedMesh, MANY: !!(g as any).isInstancedBufferGeometry, COPIES: copies, COPY_COLOR: copies && !!o.instanceColor, SWAY: !!A.gSway, POINTS: !!o.isPoints, SPRITE: !!o.isSprite, BATCH: this.apart(t), PARTLY: partly, NO_SHADE: !shaded } as any
+    const flags = { NORMAL: !!A.normal, UV: !!A.uv, COLOR: c ? c.itemSize === 4 ? 4 : 3 : 0, COLOR_TYPE: c?.itemSize === 4 ? 'vec4f' : 'vec3f', SKIN: !!o.isSkinnedMesh, MANY: !!(g as any).isInstancedBufferGeometry, COPIES: copies, COPY_COLOR: copies && !!o.instanceColor, SWAY: !!A.gSway, POINTS: !!o.isPoints, SPRITE: !!o.isSprite, BATCH: !!o.isBatchedMesh, LISTED: this.apart(t), PARTLY: partly, NO_SHADE: !shaded } as any
     return t.wear = { key: Object.values(flags).map(Number).join('') + (c ? c.itemSize : '') + (own ? own.join() : ''), flags, rows: own }
   }
   private rec(t: Thing, m: Material, group: number, way: Way, on: On, cull?: GPUCullMode, step = 0, form?: BufferGeometry): Rec | undefined {
