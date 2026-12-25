@@ -26,13 +26,17 @@ async function advice(c, sf, d) {
   const ours = async (n) => { const s = await c.getSymbolAtLocation(n); return s?.declarations.some((h) => engines(h.path)) ? s : undefined }, doc = async (s) => s ? whole(await c.getDocumentationCommentOfSymbol(s)) : ''
   // A value that does not fit is told at the name it is given to.
   const holder = [2322, 2345, 2559, 2739, 2740, 2741, 2769].includes(d.code) && way.slice(0, 4).find((n) => isPropertyAssignment(n) || isVariableDeclaration(n) || isBinaryExpression(n)), value = !holder ? here : isBinaryExpression(holder) ? holder.right : holder.initializer
-  if (value) { const words = await wordsOf(await c.getContextualType(value).catch(() => undefined)); if (words.length > 1) { const near = closest(text(value).replace(/^['"`]|['"`]$/g, ''), words); return `${near.length ? `Did you mean ${near.map((w) => `'${w}'`).join(' or ')}? ` : ''}There are: ${words.slice(0, 60).join(', ')}${words.length > 60 ? ` and ${words.length - 60} more` : ''}.` } }
+  if (value) { const words = await wordsOf(await c.getContextualType(value).catch(() => undefined)); if (words.length > 1 && !words.includes(text(value).replace(/^['"`]|['"`]$/g, ''))) { const near = closest(text(value).replace(/^['"`]|['"`]$/g, ''), words); return `${near.length ? `Did you mean ${near.map((w) => `'${w}'`).join(' or ')}? ` : ''}There are: ${words.slice(0, 60).join(', ')}${words.length > 60 ? ` and ${words.length - 60} more` : ''}.` } }
   if (d.code !== 2345 && holder && isPropertyAssignment(holder) && isObjectLiteralExpression(way[way.indexOf(holder) + 1])) {
     const t = await c.getContextualType(way[way.indexOf(holder) + 1]).catch(() => undefined), s = t && await c.getPropertyOfType(t, text(holder.name)), told = await doc(s); if (told && s.declarations.some((h) => engines(h.path))) return `${text(holder.name)}: ${told}`
   }
-  const form = async (n, sig, s) => `${text(n)}${spelt((await c.signatureToString(sig)).replace(/^<.*?>(?=\()/, '').replace(/\): (?:(?!\): ).)*$/, ')'))}. ${await doc(s)}`, member = way.find((n) => isPropertyAccessExpression(n))
+  // What goes into the call, without what comes out; of several forms all, if they are few.
+  const goesIn = (t) => { let i = t.indexOf('('), k = i, n = 0; do { n += t[k] === '(' ? 1 : t[k] === ')' ? -1 : 0; k++ } while (n && k < t.length); return t.slice(i, k) }
+  const form = async (n, sig, s) => { const all = await c.getSignaturesOfType(await c.getTypeOfSymbol(s), SignatureKind.Call), l = []; for (const x of all.length > 1 && all.length < 4 ? all : [sig]) l.push(`${text(n)}${spelt(goesIn(await c.signatureToString(x)))}`); return `${l.join('\n       or ')}. ${await doc(s)}` }, member = way.find((n) => isPropertyAccessExpression(n))
   if (d.code === 2540 || d.code === 2349) { const s = member && await ours(member); if (s) return `${text(member)} is ${d.code === 2349 ? 'a value and no call' : 'changed in place'}: ${spelt(await c.typeToString(await c.getTypeOfSymbol(s)))}. ${await doc(s)}` }
-  // g.sfx.play('jump') and g.level = 2: it is a call itself.
+  if (d.code === 2540 && member) return `It is changed in place: ${text(member)}.set(…).`
+  // hero.speed.set(3): a plain value. g.sfx.play('jump') and g.level = 2: it is a call itself.
+  const plain = d.code === 2339 && /on type '(number|string|boolean)'/.exec(d.text)?.[1], held = plain && isPropertyAccessExpression(member?.expression) && await ours(member.expression); if (held) { const told = await doc(held), name = text(member.expression); return `${name} is a ${plain}${told ? `: ${told}` : `: ${name} = …`}` }
   const call = d.code === 2339 ? member?.expression : d.code === 2322 && isBinaryExpression(holder ?? here) ? (holder ?? here).left : undefined; if (call && isPropertyAccessExpression(call)) { const s = await ours(call), [sig] = s ? await c.getSignaturesOfType(await c.getTypeOfSymbol(s), SignatureKind.Call) : []; if (sig) return `It is a call: ${await form(call, sig, s)}` }
   if (![2322, 2345, 2353, 2554, 2555, 2559, 2739, 2740, 2741, 2769].includes(d.code)) return
   // Up to the call it is in, but not out of a function that was handed to one.

@@ -18,10 +18,11 @@ const OURS = {
   Entity: {
     'position setposition getposition translate teleport setpos x y z transform': 'pos', 'rotation rotate angle heading roty setangle': 'yaw', 'setrotation euler quaternion': 'setRot', 'lookat turnto faceto looktowards faceto': 'face', 'velocity setvelocity linearvelocity getvelocity': 'vel', 'applyforce addforce applyimpulse addimpulse impulse knockback addvelocity': 'push',
     'destroy dispose delete despawn free queuefree removefromscene removefromparent': 'remove', 'kill': 'die', 'damage takedamage harm dealdamage applydamage': 'hurt', 'health hitpoints gethealth sethealth': 'hp', 'maxhealth': 'maxHp', 'distanceto distance getdistance': 'dist', 'directionto': 'dirTo', 'addeventlistener listen subscribe once addlistener': 'on', 'dispatch dispatchevent trigger fire': 'emit',
-    'hastag tagged isingroup comparetag': 'is', 'userdata getcomponent addcomponent props': 'data', 'mesh object3d node group scene': 'object', 'setcolor color settint material setmaterial': 'tint', 'setvisible show hide': 'visible', 'setscale size setsize': 'scale', 'addchild parentto attachto': 'attach', 'isdead dead isalive destroyed': 'alive', 'blink': 'flash', 'walkto moveto navigateto setdestination pathto movetowards': 'goTo', 'getforward': 'forward', 'heal2 restore': 'heal', 'onupdate tick think': 'update',
+    'hastag tagged isingroup comparetag': 'is', 'userdata getcomponent addcomponent props': 'data', 'mesh object3d node group scene': 'object', 'setcolor color settint material setmaterial': 'tint', 'setvisible show hide': 'visible', 'setscale size setsize': 'scale', 'addchild parentto attachto': 'attach', 'isdead dead isalive destroyed': 'alive', 'blink': 'flash', 'walkto moveto navigateto setdestination pathto movetowards': 'goTo', 'invincible invulnerable godmode': 'safe', 'stopall': 'stop', 'getforward': 'forward', 'heal2 restore': 'heal', 'onupdate tick think': 'update',
   },
-  Character: { 'animate playanimation setanimation playanim anim animation fadetoaction playclip': 'play', 'isgrounded onground isonfloor isonground infloor': 'grounded', 'equip holditem give wield': 'hold', 'attack swing hit punch': 'strike', 'jump': 'jumpUp', 'setspeed movespeed': 'speed', 'stopmoving halt': 'stop', 'setmood emotion': 'mood', 'crouch duck': 'crouching', 'sprint run running': 'sprinting', 'speak': 'g.speak', 'say': 'g.say' },
+  Character: { 'animate playanimation setanimation playanim anim animation fadetoaction playclip': 'play', 'isgrounded onground isonfloor isonground infloor': 'grounded', 'equip holditem give wield': 'hold', 'attack swing hit punch': 'strike', 'jump': 'jumpUp', 'setspeed movespeed': 'speed', 'stopmoving halt': 'stop', 'setmood emotion': 'mood', 'crouch duck': 'crouching', 'sprint run running': 'sprinting', 'freeze paralyze root': 'stun', 'speak': 'g.speak', 'say': 'g.say' },
   Creature: { 'animate playanimation setanimation playanim anim animation playclip': 'play', 'isgrounded onground isonfloor': 'grounded', 'equip holditem give wield': 'hold', 'attack swing hit punch': 'strike', 'setspeed movespeed': 'speed', 'stopmoving halt': 'stop', 'emotion face2 setexpression mood': 'expression' },
+  World: { 'getheight heightat groundat terrainheight': 'height', 'randompoint getrandompoint randomposition spawnpoint': 'random', 'spawnpoints randompoints getspawnpoints': 'spots', 'bounds width extent extents': 'size' },
   Piece: { 'position setposition move translate pos': 'at', 'rotate rotation rot': 'turn', 'paint material mat colour': 'color', 'size resize': 'scale' },
   Maker: { 'sphere uvsphere icosphere ellipsoid': 'ball', 'cube cuboid roundedbox': 'box', 'disc disk prism': 'cylinder', 'torus donut circle': 'ring', 'pyramid': 'cone', 'extrude skin': 'loft', 'sweep path cable': 'pipe', 'revolve spin': 'lathe', 'color colour setcolor material': 'paint', 'merge union add': 'group', 'mirror symmetric': 'both', 'repeat array': 'row', 'circular radial': 'around', 'plane slab': 'plate' },
   CameraRig: { 'lookat setposition position moveto': 'look', 'settarget track setfollow': 'follow', 'addshake screenshake': 'shake', 'setzoom zoomto': 'zoom', 'cinematic dolly flyto animateto': 'shot', 'setmode view': 'mode', 'camera object threecamera': 'three' },
@@ -36,15 +37,17 @@ const PAGES = "Let them choose with g.menu({ title: 'Shop', items: ['sword', 'po
 const SAID = {
   Game: {
     'spawn spawnat instantiate create': "People are g.character('orc', { pos: [3, 3] }), animals g.creature('dog', { pos: [3, 3] }), things g.prop('barrel', { pos: [3, 3] }).",
-    'enemy enemies monster mob foe addenemy createenemy spawnenemy': "Whoever has a mind is one: g.character('orc', { pos: [3, 3], hp: 30, tag: 'enemy', brain: 'melee' }), or g.creature('slime', { … }).",
+    'enemies monsters foes mobs coins npcs': "Everybody with a tag: g.all('enemy'), the nearest one g.nearest(hero, 'enemy'), how many g.count('enemy').", 'off removelistener removeeventlistener unsubscribe': "g.on(…) gives back what ends it: const off = g.on('touch', 'player', 'coin', take), later off().",
+    'enemy monster mob foe addenemy createenemy spawnenemy': "Whoever has a mind is one: g.character('orc', { pos: [3, 3], hp: 30, tag: 'enemy', brain: 'melee' }), or g.creature('slime', { … }).",
     'keys keyboard mouse pointer gamepad cursor': "g.input knows them all: g.input.pressed('jump'), g.input.move, g.input.pointer. The names are those in game({ controls }).",
     'collide collider collision oncollide oncollision addcollider overlapped': "g.on('touch', 'player', 'coin', (player, coin) => …) hears who meets whom, by tag or entity.",
     'gravity setgravity': 'g.physics.gravity is that of everything; gravity: 0.5 among the options of one thing is its share of it.',
     'load loadgame storage localstorage': "g.save keeps values between visits by itself: g.save.best = 12, and the next time it is there. A place to go on from: g.checkpoint('the mill').",
     'nextlevel loadlevel setlevel': "The same scene with other values: g.go('play', { level: 2 }), which reads them as g.sceneParams.level.",
     'day night timeofday settime daytime background skybox weather setweather rain fog': "g.sky({ time: 'dusk', weather: 'rain', haze: 2 }) makes it, g.sky.set({ time: 'night' }, 20) goes there softly.",
-    'button addbutton panel window dialogbox': PAGES,
+    'inventory gold money coins cash lives xp': "Values of your own go into g.state, for good into g.save. On the display: g.hud.count('gold', () => g.state.gold).", 'button addbutton panel window dialogbox': PAGES,
   },
+  Entity: { 'inventory xp experience gold money coins state status stats score': 'Values of your own go into data: hero.data.gold = 5. What belongs to the round goes into g.state, what stays for good into g.save.', 'shield armor armour': "hero.mod('armour', { taken: 0.5 }) halves what hits it." },
   Hud: { 'button panel window modal dialog': PAGES }, Ui: { 'show open menu screen dialog alert confirm button window': PAGES },
   CameraRig: { 'set setoptions offset': "g.camera.follow(hero, { mode: 'top', distance: 12 }) says how it follows, g.camera.look([0, 8, 8], [0, 0, 0]) stands somewhere." },
   Input: { 'on addeventlistener onkeydown onkeyup': "Ask on every step: g.update(() => { if (g.input.pressed('jump')) … })." },
@@ -90,7 +93,7 @@ const namesOf = (cls) => { const out = []; for (let c = cls; c && api()[c]; c = 
 export function lacking(text) {
   const [, name, type] = /Property '(\w+)' does not exist on type '([^']+)'/.exec(text) ?? [], [cls] = name ? classesIn(type) : []; if (!cls) return
   // Whoever guesses writes no wrong letters but another word: a short one that looks alike is none of it.
-  const names = namesOf(cls), near = closest(name, names, 2, () => name.length < 5 ? 0 : name.length < 8 ? 1 : 2); return near.length ? `Did you mean ${near.join(' or ')}?` : names.length < 25 ? has(cls) : `See what there is: ./geco docs ${name.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase()}`
+  const names = namesOf(cls), near = closest(name, names, 2, () => name.length < 6 ? 0 : name.length < 9 ? 1 : 2); return near.length ? `Did you mean ${near.join(' or ')}?` : names.length < 25 ? has(cls) : `See what there is: ./geco docs ${name.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase()}`
 }
 /** Options that belong somewhere else, or that nobody needs here. */
 const APART = {
@@ -116,6 +119,8 @@ function option(name, type) {
 const GIVEN = [
   [/\bg\.model\(\s*['"`](\w+)/, /'string' is not assignable to parameter of type '\(m: Maker\) =>/, (m) => `g.model((m) => …) draws a model of your own. One of the library is placed by its name: g.prop('${m[1]}', { pos: [4, 2] }).`],
   [/\.(goal|toast|hint|banner)\(/, /'\(\w*\) => \w+' is not assignable to parameter of type 'string/, (m) => m[1] === 'goal' ? 'The words are given as they are. For other words call it again, on every step if you like; what is counted goes behind them: g.hud.goal(\'Find the *keys*\', () => `${n} / 3`).' : 'It takes the words themselves. For other words call it again.'],
+  [/./, /'number\[\]' is (?:missing the following properties from|not assignable to) (?:type|parameter of type) '(?:Readonly<)?Vector3(?:Like)?>?'/, () => "A Vector3 is wanted here: vec(1, 0, 2), from 'geco'."],
+  [/\.(\w+)\.push\(/, /on type 'Set</, (m) => m[1] === 'tags' ? "addTag('red') gives it one more, is('red') asks for it." : 'It is a Set: add(x), has(x), delete(x).'],
   [/\btime\.(\w*[sS]cale)/, /does not exist on type 'number'/, () => 'g.time only counts the seconds. Slower for a moment: g.slowmo(0.3, 1). For good: g.speed = 0.5.'],
   [/\bown\(/, /'void' is not assignable to parameter of type/, () => 'That call gives nothing back, so there is nothing to own. What listens, repeats or is shown goes by itself.'],
 ]
