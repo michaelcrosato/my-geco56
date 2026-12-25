@@ -304,7 +304,12 @@ export class Limbs {
     const g = f.next; f.next = f.here; f.here = g; const m = drawn(g); out(g, m, f.at.set(g.at.x, g.at.y, g.at.z), true); out(g, m, f.up.set(g.out.x, g.out.y, g.out.z), false)
     // While it is high enough over the ground it still finds the place that has room for it.
     const high = clamp(low.y - level(f.at, f.up, low.x, low.z), 0, 0.4 * k), more = clamp(f.room, -2 * high, 2 * high); at.x += sin * more; at.z += cos * more; at.y = level(f.at, f.up, at.x, at.z); f.off.set(-sin * more, high, -cos * more)
-    f.at.copy(at); put(g.at, into(g, m, at, true)); this.head(f, m, h); f.on = f.stood = true; f.free = f.down = f.gone = false; f.lack = Infinity; f.told = f.asks = false; f.far = f.room = f.moved = f.picked = 0
+    f.at.copy(at); put(g.at, into(g, m, at, true)); this.head(f, m, h)
+    // Where the ground bends under a foot, as at the foot of a ramp, it lies on its ball and on what is under its heel.
+    if (f.up.y < 0.998 || Math.abs(level(this.root, now.floor.out, f.at.x, f.at.z) - f.at.y) > 0.01 * k) {
+      const long = this.foot * s, F = _u.set(sin, 0, cos).applyQuaternion(_r.setFromUnitVectors(UP, f.up)), H = _d.copy(f.at).addScaledVector(F, -long), y = H.y; if (this.below(H, 0.3 * k, 0.05 * k, _way)) { const up = gripDrawn(_way, _f).y - y; if (up > 0.01 * k && up < 0.6 * long) { F.copy(f.at).sub(H.setY(y + up)).normalize(); f.up.crossVectors(F, _a.crossVectors(f.up, F)).normalize(); put(g.out, into(g, m, _a.copy(f.up), false)) } }
+    }
+    f.on = f.stood = true; f.free = f.down = f.gone = false; f.lack = Infinity; f.told = f.asks = false; f.far = f.room = f.moved = f.picked = 0
   }
 
   /** Hips go with hands that arm, collarbone and chest together do not bring to their place; then they sink as far as the leg asks for that is stretched most, after its heel has given what comes easily. */
