@@ -225,7 +225,7 @@ export class Drawer {
     const S = !back && sight.loose && !Array.isArray(o.material) ? gpu.wear(o.material)?.simple : undefined, shape = S && gpu.shapes.use(o.geometry, true); rungs.length = 0
     for (let i = 0; i < info.length; i++) {
       const q = info[i]; if (!q.active || !q.visible) continue; const a = i * 4, r = B[a + 3], fall = sight.falls ? sight.fall(B[a], B[a + 1], B[a + 2], r) : 0; if (cull && (fall < 0 || !sight.falls && !sight.sees(B[a], B[a + 1], B[a + 2], r))) continue; const dx = B[a] - at.x, dy = B[a + 1] - at.y, dz = B[a + 2] - at.z, may = sight.may(sight.lens ? Math.sqrt(dx * dx + dy * dy + dz * dz) - r : fall); if (r < may * SPECK) continue
-      const g = q.geometryIndex, L = shape ? rungs[g] !== undefined ? rungs[g] : rungs[g] = gpu.shapes.rungs(o.geometry, shape, g, G[g].start, G[g].count, G[g].count / 3, { textured: S!.textured, whole: true, dark: way === 'shadow' }) ?? null : null; V[i] = L ? version(L.off, may / Z[i]) : 0
+      const g = q.geometryIndex, L = shape ? rungs[g] !== undefined ? rungs[g] : rungs[g] = gpu.shapes.rungs(o.geometry, shape, g, G[g].start, G[g].count, G[g].count / 3, { ...S!, whole: true, dark: way === 'shadow' }) ?? null : null; V[i] = L ? version(L.off, may / Z[i]) : 0
       const far = way === 'shadow' ? 0 : Math.max(0, dx * dir.x + dy * dir.y + dz * dir.z - r); if (far < near) near = far; K[n++] = Math.floor(far * 8) * MANY + i
     }
     f.near = near; if (!n) return f; if (way !== 'shadow') K.subarray(0, n).sort(); let first = gpu.copyRoom(n); const list = gpu.copies, what = (j: number) => { const i = K[j] % MANY; return info[i].geometryIndex * 8 + V[i] }, tell = (w: number, from: number, n: number) => runs.push(w >> 3, w & 7, from, n)
@@ -243,7 +243,7 @@ export class Drawer {
   /** The simpler versions of a single thing. Nothing if there are none yet, or if it has to stay as it is. */
   private simpler(r: Rec, sight: Sight, from: number, n: number, many: number): Rungs | undefined {
     const o = r.of.o as any, g = r.geo, R = r.swap ? null : g.drawRange, S = sight.loose && o.isMesh && !r.wire && r.way !== 'late' && r.way !== 'skin' && !(g as any).isInstancedBufferGeometry && (!R || R.start === 0 && R.count === Infinity) ? r.dress.simple : null
-    return S ? this.gpu.shapes.rungs(g, r.shape, r.group, from, n, n / 3 * many, { textured: S.textured, ground: !!o.userData.ground, whole: !!o.isSkinnedMesh, dark: r.way === 'shadow' }) : undefined
+    return S ? this.gpu.shapes.rungs(g, r.shape, r.group, from, n, n / 3 * many, { ...S, ground: !!o.userData.ground, whole: !!o.isSkinnedMesh, dark: r.way === 'shadow' }) : undefined
   }
   /** Records them. few: only a triangle of each. */
   draw(pass: GPURenderPassEncoder, list: Rec[], sight: Sight, group0: GPUBindGroup, eye: number, few = false) {
