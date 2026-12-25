@@ -468,14 +468,15 @@ export class Limbs {
     if (round) { const T = _t0.copy(h.along); if (T.y * 1.2 - T.x * side + T.z * 0.3 < 0) T.negate(); _f1.copy(n).negate().addScaledVector(T, n.dot(T)).normalize(); _f0.crossVectors(T, _f1).normalize(); if (_f0.y < 0) _f0.negate() }
     else { _f0.copy(h.at).sub(S).setY(0).multiplyScalar(0.8).add(UP); _f0.addScaledVector(n, -_f0.dot(n)).normalize(); _f1.crossVectors(_f0, n).multiplyScalar(side) }
     if (palm === 'clip') { _s.copy(_hand); h.felt.copy(h.palm); _wristTo.copy(h.at).sub(_c.copy(h.felt).applyQuaternion(_s)); return }
-    const first = h.anew, plane = h.grip!.kind === 'plane' && !(h.grip as Rungs).every, most = first ? 0.35 : (h.lack > 0.003 ? 20 : h.share < 1 || h.track.done < 1 ? 12 : 4) * dt, hook = palm === 'hook', flat = !round && palm !== 'fist'; h.anew = false; let was = Infinity
-    // On the way there his shoulder counts from where it will be: as near as his arm is long.
-    const from = _x.copy(S); if (h.share < 1) { from.sub(h.at); from.multiplyScalar(Math.min(1, (0.97 * (this.len[h.first + 1] + this.len[h.first + 2]) + Math.abs(h.palm.x)) / (from.length() || 1))).add(h.at) }
+    const first = h.anew, plane = h.grip!.kind === 'plane' && !(h.grip as Rungs).every, most = first ? 0.35 : (h.share < 1 || h.track.done < 1 ? 18 : 6 + 14 * clamp(h.lack / 0.03)) * dt, hook = palm === 'hook', flat = !round && palm !== 'fist'; h.anew = false; let was = Infinity
+    // On the way there his shoulder counts from where it will be: as near as his arm is long. The closer the hand is the more it counts from where it is.
+    const from = _x.copy(S); if (h.share < 1) { from.sub(h.at); from.multiplyScalar(lerp(Math.min(1, (0.97 * (this.len[h.first + 1] + this.len[h.first + 2]) + Math.abs(h.palm.x)) / (from.length() || 1)), 1, h.share * h.share)).add(h.at) }
     // Taking hold it looks round first how it could lie at all.
     if (first) { let spin = 0, tip = 0, swing = 0; ease.fill(0); for (let i = -3; i <= 3; i++) for (let j = 0; j < (flat ? 2 : 1); j++) for (let k = -1; k <= 1; k++) { ease[0] = hook ? Math.abs(i) * 0.5 : palm === 'fist' ? 0 : 0.7 * i; ease[1] = 0.6 * j; ease[2] = 0.8 * k; const x = this.strain(h, palm, from); if (x < was) { was = x; spin = ease[0]; tip = ease[1]; swing = ease[2] } } ease[0] = spin; ease[1] = tip; ease[2] = swing } was = this.strain(h, palm, from)
+    // Then each of them goes to where it has least of it, as the slope to both sides and its bend tell: so it gets there without a tremble.
     for (let r = first ? 8 : 1; r > 0; r--) {
-      for (let j = 0; j < 5; j++) { _slope[j] = 0; if (j === 1 && round || palm === 'fist' && j < 2 || j > 2 && !plane) continue; const d = j > 2 ? 0.005 : 0.02; ease[j] += d; _slope[j] = (this.strain(h, palm, from) - was) / d; ease[j] -= d }
-      for (let j = 0; j < 5; j++) ease[j] = clamp(ease[j] + (j > 2 ? clamp(-0.02 * _slope[j], -0.25 * most, 0.25 * most) : clamp(-0.18 * _slope[j], -most, most)), hook && !j ? -0.2 : LEAST[j], hook && !j ? 2.5 : MOST[j]); was = this.strain(h, palm, from)
+      for (let j = 0; j < 5; j++) { _step[j] = 0; if (j === 1 && round || palm === 'fist' && j < 2 || j > 2 && !plane) continue; const d = j > 2 ? 0.005 : 0.02, x = ease[j]; ease[j] = x + d; const a = this.strain(h, palm, from); ease[j] = x - d; const b = this.strain(h, palm, from); ease[j] = x; const far = j > 2 ? 0.25 * most : most; _step[j] = clamp(0.3 * (b - a) / d / Math.max((a + b - 2 * was) / (d * d), j > 2 ? 24 : 0.7), -far, far) }
+      for (let j = 0; j < 5; j++) ease[j] = clamp(ease[j] + _step[j], hook && !j ? -0.2 : LEAST[j], hook && !j ? 2.5 : MOST[j]); was = this.strain(h, palm, from)
     }
     if (plane) h.at.addScaledVector(h.along, ease[3]).addScaledVector(UP, ease[4])
     // From how it is at rest, fingers out and palm down, to that.
@@ -497,7 +498,7 @@ export class Limbs {
 }
 let _round = 0
 const TWIST = 1
-const LEAST = [-2.4, 0, -1.2, -0.25, -0.25], MOST = [2.4, 1, 1.2, 0.25, 0.25], _slope = [0, 0, 0, 0, 0]
+const LEAST = [-2.4, 0, -1.2, -0.25, -0.25], MOST = [2.4, 1, 1.2, 0.25, 0.25], _step = [0, 0, 0, 0, 0]
 /** Turns the bones from a to b, a limb with all that hangs on it, about a place. */
 export function turn({ G, P }: BodyPose, a: number, b: number, q: Quaternion, at: Vector3) { for (let i = a; i <= b; i++) { _h.fromArray(P, i * 3).sub(at).applyQuaternion(q).add(at).toArray(P, i * 3); _t.fromArray(G, i * 4).premultiply(q).toArray(G, i * 4) } }
 const _left = new Vector3(), _over = new Vector3(), _me = new Vector2(), _all = new Quaternion(), _mid = new Vector3(), _end = new Vector3(), _f0 = new Vector3(), _f1 = new Vector3(), _t0 = new Vector3(), _v = new Vector3(), _fingers = new Vector3(), _inner = new Vector3(), _wristTo = new Vector3(), _elbowTo = new Vector3(), _pole0 = new Vector3(), _wrist = new Vector3(), _from = new Vector3(), _line = new Vector3(), _pole = new Vector3(), _out = new Vector3(), _hand = new Quaternion()
