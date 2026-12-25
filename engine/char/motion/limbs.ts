@@ -351,7 +351,7 @@ export class Limbs {
   private bend(f: Foot, p: BodyPose, dt: number) {
     const { G, P } = p, { off } = this.body, { s } = this, i = f.first, a = i + 2, b = i + 3; _hip.fromArray(P, i * 3); by(_ankle.copy(f.ankle), this.undo, true); this.balls(f, _ball)
     // However high a step is that he runs up, his heels stay clear of his seat.
-    if (!f.on) { const d = _a.copy(_ankle).sub(_hip), far = d.length(), least = Math.min(f.long, 0.45 * this.leg); if (far < least) { d.multiplyScalar(least / (far || 1) - 1); _ankle.add(d); _ball.add(d) } }
+    if (!f.on) { const d = _a.copy(_ankle).sub(_hip), far = d.length(), least = Math.min(f.long, (f.rough ? 0.36 : 0.45) * this.leg); if (far < least) { d.multiplyScalar(least / (far || 1) - 1); _ankle.add(d); _ball.add(d) } }
     const turn = _t.copy(this.turn).invert(), foot = _s.copy(turn).multiply(f.turn), up = raise(_ball, _ankle, _hip, this.reachOf(f), f.on ? 1.05 : 0.3); if (up) foot.premultiply(_q.setFromAxisAngle(_axis, up))
     const lack = this.fold(i, _hip, _ankle, f.line, f.knee, _side.copy(f.knee).applyAxisAngle(UP, f.on ? 0.4 * f.twist : 0), 1) * s; this.set(p, i); foot.toArray(G, a * 4)
     _a.set(off[b * 3], off[b * 3 + 1], off[b * 3 + 2]).applyQuaternion(foot); for (let j = 0; j < 3; j++) P[b * 3 + j] = P[a * 3 + j] + _a.getComponent(j)
