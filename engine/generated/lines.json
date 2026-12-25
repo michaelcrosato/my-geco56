@@ -1612,6 +1612,7 @@
 "this_game_could_not.6fsl": {"line":"This game could not start","note":"on the loading screen"},
 "this_is_another_version.j7z6": {"line":"This is another version of the game than the one in room {code}. Everyone must open the same file or the same link.","of":[":players"]},
 "this_is_not_the.x98a": {"line":"This is not the code of a room. A code has four letters, and never A, E, I, L, O, Q, U or V.","of":[":players"]},
+"this_version_of_the.u124": {"line":"This version of the game does not have that round","of":[":hub"]},
 "thorns.f0e9": {"line":"Thorns","note":"in a game of music and rhythm","of":[".rhythm",":rhythm"]},
 "thorns_leave_them_alone.jvxv": {"line":"Thorns: *leave them alone*","note":"notes with thorns must not be hit","of":[".rhythm",":rhythm"]},
 "three_bursts_of_speed.wgtd": {"line":"Three bursts of speed","of":[".race",".cup"]},

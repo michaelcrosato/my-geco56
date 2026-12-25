@@ -7,7 +7,7 @@ import { guard, report } from '../core/errors'
 import type { ChallengeResult } from '../kit/challenge'
 import type { ChallengeInfo } from '../kit/challenge/table'
 import { plain, WORDS as SAID } from '../kit/challenge/screen'
-import { blanks, percent, say, shown, texts, type Blank } from '../ui/lines'
+import { blanks, percent, say, shown, t, texts, type Blank } from '../ui/lines'
 import { lessIsBetter, type EndOptions } from '../ui/shell'
 import { Ghosts } from './hub/ghosts'
 import { World } from './hub/world'
@@ -66,7 +66,7 @@ export class Hub {
     const { g, info, client: c } = this, o = g.config.hub, S = g.ui.shell, P = g.config.players, D = typeof P === 'object' ? P : {}; for (const k in WORDS) S.vocabulary.add(k); if (!info || !c || !o) return
     this.table = hubOf(o, { title: g.config.title, tagline: g.config.tagline, players: P, controls: g.config.controls as About['controls'], page: g.config.page, scenes: Object.keys(g.sceneTable()), challenges: g.challenges.list })
     S.hosted = true; g.root.addEventListener('geco-ready', () => c.ready(), { once: true }); const done = (r: ChallengeResult, said?: EndOptions) => this.over(r, said)
-    if (info.mode === 'moments') { if (!g.challenges.list.some((x) => x.id === info.moment)) { c.fail(`There is no challenge ${info.moment}.`); return } void g.challenges.stage({ id: info.moment!, seed: info.seed, done }); return }
+    if (info.mode === 'moments') { if (!g.challenges.list.some((x) => x.id === info.moment)) { c.fail(t`This version of the game does not have that round`); return } void g.challenges.stage({ id: info.moment!, seed: info.seed, done }); return }
     const r = this.round = roundOf(this.table, this.shared ? info.play ?? this.table.online.find((w) => w.how)!.word : info.mode), { kind = 'reach', seconds = Infinity } = r, dice = c.rng('params')
     const own: ChallengeInfo = { id: ROUND, verb: 'reach', goal: r.goal!, kind, size: 'long', seconds, target: kind === 'hold' ? seconds : Infinity, label: r.label ?? '', icon: 'flag', scene: r.scene ?? 'play', params: drawn(r.params, dice), start: r.start, score: () => this.far(g.player).score, players: 1, bots: D.bots ? (D.max ?? 1) - 1 : 0, round: true }
     void g.challenges.stage({ id: ROUND, own, seed: info.seed, done }); if (this.world) this.world.open(own); if (info.mode === 'ghost') this.ghosts = new Ghosts(g, c, info)
