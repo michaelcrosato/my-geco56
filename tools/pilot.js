@@ -49,6 +49,18 @@ async fight(tag = 'enemy', o = {}) {
       a.attack(foe, o).then(() => { done = true }, (e) => { bad = e }); const over = () => done || !foe.alive || !h.alive || G().over || g.time < from, from = g.time
       try { await this.until(() => { if (over()) return true; if (bad) throw bad }, o.timeout ?? 60, `beat ${foe.label}, which has ${Math.ceil(foe.hp)} of ${foe.maxHp} health left`) } finally { if (h.alive) a.stop(); this.release(); this.move(0, 0) } return !foe.alive
     }
+    /**
+     * Drives with the player's own buttons, in a race or along a track, as well as somebody of that skill: 0.4 is a beginner, 0.75 knows the game, 1 is an expert. To the finish, for some seconds, or until something is true.
+     * Gives how the race went: { place, of, time, done, near, lead, swaps, late, spread, hits, boosts, cuts, rescues }; near is the share of it with somebody within 30 m.
+     */
+    async drive(o = {}) {
+      const odd = Object.keys(o).find((k) => !['skill', 'seconds', 'until'].includes(k)); if (odd) throw new Error(`drive() has no option "${odd}". It takes skill (0..1), seconds and until (a scene, an event or a test).`)
+      const { skill, seconds, until } = o, g = G(), race = g.race.now, v = this.hero, start = g.sceneName; if (!v?.controls || !v.track) throw new Error(`drive(): ${v ? `${v.label} is no vehicle on a track` : 'nobody drives'}. For everything else there is goTo().`)
+      if (!race && seconds === undefined && until === undefined) throw new Error('drive(): this game has no g.race, so nobody knows when it is over. Say how long: await t.drive({ seconds: 20 }).')
+      const me = race?.of(this.p), pilot = g.race.drive(skill === undefined ? {} : { skill }, this.p); let heard = false; if (typeof until === 'string') g.on(until, () => { heard = true })
+      try { for (let t = 0; ; t += 0.1) { if (me?.done || g.over || g.sceneName !== start || seconds !== undefined && t >= seconds - 1e-6 || (typeof until === 'function' ? until() : heard)) break; if (t > 600) throw new Error(`drive(): not home after 10 minutes: lap ${me?.lap} of ${race?.laps}, place ${me?.place}.`); await run(0.1, false) } } finally { if (seconds === undefined || me?.done) pilot.rest() }
+      return pilot.report ? { ...pilot.report } : undefined
+    }
     /** Reads a conversation to its end and gives what was said, a list of lines. Every answer (its number from 0, or its text) is for one question; it stops at the first question without one. */
     async read(...answers) {
       const said = [], now = () => G().ui?.talk?.now, plain = (e) => (e?.textContent ?? '').replace(/\s+/g, ' ').trim(); let last, quiet = 0
@@ -91,6 +103,7 @@ async fight(tag = 'enemy', o = {}) {
         }
         if (g.rhythm?.now && !g.demo) { const R = g.rhythm.now; if (this.beats !== R) { this.beats = R; R.tracks.forEach((T, i) => { if (!g.players[i]?.bot) R.play(0.85, i) }) } continue } // a song is played through by somebody who is good, not perfect
         if (g.filming || !h) { if (g.filming && !this.films) this.press(g.inputs.index.has('interact') ? 'interact' : g.inputs.actions[0]?.name ?? 'confirm'); if ((dead += STEP) > 60) return out('stuck', { stuckAt: h ? 'a cutscene that does not end' : 'the player has no character' }); continue }
+        const racer = h.data.racer, race = racer && g.race.now; if (race && !racer.done && !race.pilots.get(this.p)?.on) g.race.drive({}, this.p); if (racer) continue // a race is driven
         if (h.hiding) { this.press('interact'); await run(1.2, false); spent += 1.2; continue }
         if (!h.alive) { goal = null; if ((dead += STEP) > 12) return out('stuck', { killedBy: lastHit, stuckAt: `${h.label} died, but the round goes on and nobody comes back` }); continue } dead = 0
         const a = g.autopilot(this.p), near = (e) => e.dist(h) + Math.abs(e.pos.y - h.pos.y) * 2, tried = (x) => tries.get(x) ?? 0, L = g._levels?.() ?? [], use = g._usable ?? []
