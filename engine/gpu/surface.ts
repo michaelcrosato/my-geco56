@@ -147,7 +147,7 @@ struct Vary {
 #if SKIN
   let B = bent(o.more.y, in.skinIndex, in.skinWeight); let q = vec4f(p, 1); var w = vec3f(dot(B.a, q), dot(B.b, q), dot(B.c, q)); var wn = vec3f(dot(B.a.xyz, n), dot(B.b.xyz, n), dot(B.c.xyz, n));
 #elif SPRITE
-  let middle = vec3f(o.a.w, o.b.w, o.c.w); let wide = vec2f(length(vec3f(o.a.x, o.b.x, o.c.x)), length(vec3f(o.a.y, o.b.y, o.c.y))); let q = turn(m.spin) * ((p.xy - (m.middle - 0.5)) * wide); var w = middle + g.toWorld[0].xyz * q.x + g.toWorld[1].xyz * q.y; var wn = -g.look;
+  let middle = vec3f(o.a.w, o.b.w, o.c.w); let wide = vec2f(length(vec3f(o.a.x, o.b.x, o.c.x)), length(vec3f(o.a.y, o.b.y, o.c.y))) * select(dot(middle - g.eye, g.look), 1.0, m.shrink > 0.5 || g.persp < 0.5); let q = turn(m.spin) * ((p.xy + 0.5 - vec2f(o.a.z, o.b.z)) * wide); var w = middle + g.toWorld[0].xyz * q.x + g.toWorld[1].xyz * q.y; var wn = -g.look;
 #else
   var w = place(o, p); var wn = face(o, n);
 #endif

@@ -33,12 +33,12 @@ function small(name: string, a: Any): GPUVertexFormat {
   if (n > 1 && (name === 'color' || name === 'skinWeight')) { let lo = Infinity, hi = -Infinity; for (let i = 0, m = a.count; i < m; i++) for (let k = 0; k < n; k++) { const v = a.getComponent(i, k); if (v < lo) lo = v; if (v > hi) hi = v } if (lo >= 0 && hi <= 1) return 'unorm16x4' }
   return (n > 1 ? `float32x${n}` : 'float32') as GPUVertexFormat
 }
-/** Writes an attribute into packed corners. */
-function write(name: string, a: Any, f: GPUVertexFormat, to: ArrayBuffer, offset: number, stride: number) {
+/** Writes an attribute into packed corners: all of it, or so many from one on. */
+function write(name: string, a: Any, f: GPUVertexFormat, to: ArrayBuffer, offset: number, stride: number, from = 0, count = a.count) {
   const n = a.itemSize, wide = /32/.test(f) ? 4 : /16/.test(f) ? 2 : 1, full = +(/x(\d)$/.exec(f)?.[1] ?? 1), scale = f.startsWith('unorm') ? wide === 2 ? 65535 : 255 : f.startsWith('snorm') ? wide === 2 ? 32767 : 127 : 0, step = stride / wide, at = offset / wide
   const T: any = f.startsWith('float') ? Float32Array : (f.startsWith('s') ? [Int8Array, Int16Array, 0, Int32Array] : [Uint8Array, Uint16Array, 0, Uint32Array])[wide - 1], d = new T(to)
   const src = (a as any).isInterleavedBufferAttribute ? undefined : (a as BufferAttribute).array, raw = src && !a.normalized && src instanceof Float32Array
-  for (let i = 0, m = a.count, o = at; i < m; i++, o += step) for (let k = 0; k < full; k++) { const v = k < n ? raw ? src[i * n + k] : a.getComponent(i, k) : k === 3 ? 1 : 0; d[o + k] = scale ? Math.round(v * scale) : v }
+  for (let i = from, m = from + count, o = at; i < m; i++, o += step) for (let k = 0; k < full; k++) { const v = k < n ? raw ? src[i * n + k] : a.getComponent(i, k) : k === 3 ? 1 : 0; d[o + k] = scale ? Math.round(v * scale) : v }
 }
 
 /** How many corners a geometry has. */
@@ -74,14 +74,20 @@ export class Shapes {
     else o.stream.fields.set(name, { format: straight && f ? f : (a.itemSize > 1 ? `float32x${a.itemSize}` : 'float32') as GPUVertexFormat, offset: together ? x.offset * of.array.BYTES_PER_ELEMENT : 0 })
     return o
   }
-  /** The buffers of a geometry, up to date. Costs next to nothing when nothing has changed. */
-  use(g: BufferGeometry): Shape {
+  /** The buffers of a geometry, up to date. Costs next to nothing when nothing has changed. batch: what is new in it is another shape, not something that moves. */
+  use(g: BufferGeometry, batch = false): Shape {
     let k = this.held.get(g); if (k && k.frame === this.frame) return k
     if (k) {
-      let same = k.ix === g.index && k.watch.length === Object.keys(g.attributes).length; for (const w of k.watch) { if (!same) break; const a = g.attributes[w.name] as any; if (a !== w.a) same = false; else { const v = a.isInterleavedBufferAttribute ? a.data.version : a.version; if (v !== w.version) if (w.own) { w.version = v; const b = w.own.stream.buffer; if (this.own(w.name, a).stream.buffer !== b) same = false } else { (a.data ?? a).usage = DynamicDrawUsage; same = false } } }
+      let same = k.ix === g.index && k.watch.length === Object.keys(g.attributes).length; for (const w of k.watch) { if (!same) break; const a = g.attributes[w.name] as any; if (a !== w.a) same = false; else { const v = a.isInterleavedBufferAttribute ? a.data.version : a.version; if (v !== w.version) if (w.own) { w.version = v; const b = w.own.stream.buffer; if (this.own(w.name, a).stream.buffer !== b) same = false } else if (batch && this.add(g, k, w.name, a)) w.version = v; else { (a.data ?? a).usage = DynamicDrawUsage; same = false } } }
       if (same) { if (g.index && g.index.version !== k.ixVersion) this.index(g, k); k.frame = this.frame; return k }
     }
     return this.build(g, k)
+  }
+  /** Writes the corners that a batch has got since it was packed to where it left room for them. All others lie as before, so nothing drawn from it needs another shader. False if the new numbers do not fit in. */
+  private add(g: BufferGeometry, k: Kept, name: string, a: BufferAttribute): boolean {
+    const s = k.streams.find((x) => x.fields.has(name))!, z = a.itemSize; if (small(name, a) !== s.fields.get(name)!.format) return false
+    for (const r of a.updateRanges.length ? a.updateRanges : [{ start: 0, count: a.count * z }]) { const from = Math.floor(r.start / z), n = Math.ceil((r.start + r.count) / z) - from, to = new ArrayBuffer(n * s.stride); for (const [x, f] of s.fields) write(x, g.attributes[x], f.format, to, f.offset, s.stride, from, n); this.put(s.buffer, s.start + from * s.stride, new Uint8Array(to)) }
+    a.clearUpdateRanges(); return true
   }
   private build(g: BufferGeometry, old?: Kept): Kept {
     if (old) this.free(old); else { this.kept++; const gone = () => { g.removeEventListener('dispose', gone); const k = this.held.get(g); if (k) { this.kept--; this.free(k); if (k.index) this.later(k.index); if (k.lines) this.later(k.lines.buffer); this.held.delete(g) } }; g.addEventListener('dispose', gone) }
