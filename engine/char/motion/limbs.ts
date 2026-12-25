@@ -500,5 +500,12 @@ let _round = 0
 const TWIST = 1
 const LEAST = [-2.4, 0, -1.2, -0.25, -0.25], MOST = [2.4, 1, 1.2, 0.25, 0.25], _step = [0, 0, 0, 0, 0]
 /** Turns the bones from a to b, a limb with all that hangs on it, about a place. */
-export function turn({ G, P }: BodyPose, a: number, b: number, q: Quaternion, at: Vector3) { for (let i = a; i <= b; i++) { _h.fromArray(P, i * 3).sub(at).applyQuaternion(q).add(at).toArray(P, i * 3); _t.fromArray(G, i * 4).premultiply(q).toArray(G, i * 4) } }
+export function turn({ G, P }: BodyPose, a: number, b: number, q: Quaternion, at: Vector3) {
+  // On plain numbers: this runs for every bone, several times in a frame.
+  const { x, y, z, w } = q, X = at.x, Y = at.y, Z = at.z
+  for (let i = a; i <= b; i++) {
+    const p = i * 3, g = i * 4, u = P[p] - X, v = P[p + 1] - Y, t = P[p + 2] - Z, k = 2 * (y * t - z * v), l = 2 * (z * u - x * t), m = 2 * (x * v - y * u), A = G[g], B = G[g + 1], C = G[g + 2], D = G[g + 3]
+    P[p] = X + u + w * k + y * m - z * l; P[p + 1] = Y + v + w * l + z * k - x * m; P[p + 2] = Z + t + w * m + x * l - y * k; G[g] = w * A + x * D + y * C - z * B; G[g + 1] = w * B - x * C + y * D + z * A; G[g + 2] = w * C + x * B - y * A + z * D; G[g + 3] = w * D - x * A - y * B - z * C
+  }
+}
 const _left = new Vector3(), _over = new Vector3(), _me = new Vector2(), _all = new Quaternion(), _mid = new Vector3(), _end = new Vector3(), _f0 = new Vector3(), _f1 = new Vector3(), _t0 = new Vector3(), _v = new Vector3(), _fingers = new Vector3(), _inner = new Vector3(), _wristTo = new Vector3(), _elbowTo = new Vector3(), _pole0 = new Vector3(), _wrist = new Vector3(), _from = new Vector3(), _line = new Vector3(), _pole = new Vector3(), _out = new Vector3(), _hand = new Quaternion()
