@@ -40,10 +40,10 @@
 
   // ---- in another language ----
   /** Texts as they stand on the screen: without what nobody sees, cut where a button or an icon stands in them. */
-  const bare = (s) => s.replace(/[\u2060\u2066-\u2069]/g, '').replace(/\*/g, '').replace(/\[\w+\]|:\w+:|\n/g, '\0').replace(/[ \u00a0\t]+/g, ' ').trim(), painted = new Set(); let named
+  const bare = (s) => s.replace(/[\u2060\u2066-\u2069]/g, '').replace(/\*/g, '').replace(/\[\w+\]|:\w+:|\n/g, '\0').replace(/[ \u00a0\t]+/g, ' ').trim(), painted = new Set(), letters = (s) => s.replace(/[\p{P}·]+/gu, '') /* a sign may be left out where a text stands alone */; let named
   /** While the game speaks another language than its source: what is on the screen, or painted into a picture, and has come through no t. No translation would ever reach it. */
   const strangers = window.__gecoStrangers = () => {
-    const g = G(), T = window.__gecoTongue, all = g.ui?.told; if (!all || T.code === T.own) return; const known = all.texts.map(([x]) => bare(x)).join('\0'), wordy = (s) => /\p{L}{2}/u.test(s), has = (s) => wordy(s) && !known.includes(s)
+    const g = G(), T = window.__gecoTongue, all = g.ui?.told; if (!all || T.code === T.own) return; const known = all.texts.map(([x]) => letters(bare(x))).join('\0'), wordy = (s) => /\p{L}{2}/u.test(s), has = (s) => wordy(s) && !known.includes(letters(s))
     if (!named) { try { named = JSON.parse(document.getElementById('game-lines').textContent).names } catch { named = [] /* the page lists none */ } } const names = [...named, ...g.players.filter((p) => p.data.$named !== p.name).map((p) => p.name) /* a bot is called after its figure, and that is a text */].filter(Boolean).sort((a, b) => b.length - a.length), told = (s, how) => { if (found.strange.has(s)) return; let left = s; for (const n of names) left = left.split(n).join(' '); if (wordy(left)) found.strange.set(s, { text: s, how }) }
     for (const s of all.words) told(bare(s), 'blank'); for (const s of [...painted].map(bare)) if (has(s)) told(s, 'painted')
     const walk = document.createTreeWalker(g.root, NodeFilter.SHOW_TEXT); while (walk.nextNode()) { const n = walk.currentNode, e = n.parentElement, s = bare(n.data); if (has(s) && !e.closest('script,style,svg,.ui-dev,.ui-credits,[translate=no],.ui-tl') && e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden') told(s, 'shown') }
