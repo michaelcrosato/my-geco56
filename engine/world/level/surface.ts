@@ -116,7 +116,7 @@ export class Surfaces {
       const lib = a.meta('material', s.map), kit = !lib && a.has('texture', s.map); if (!lib && !kit) a.need('material', s.map, 'level style')
       const [c, n, r] = lib ? ['/color', '/normal', '/orm'] : ['', '_n', '_orm']; if (s.solid) { u.solidMap = { value: T(s.map + c) }; u.solidNormal = { value: T(s.map + n) }; u.solid = { value: new Vector2(1 / this.tile(s), (lib?.bump ?? 1) * (s.bump ?? 1)) }; flags.SOLID = 1; m.roughness = s.rough ?? lib?.rough ?? 0.9 } else {
       if (!s.plain) m.map = T(s.map + c); m.normalMap = T(s.map + n); const orm = T(s.map + r), metal = s.metal ?? lib?.metal ?? 0
-      if (orm) { m.roughnessMap = m.metalnessMap = m.aoMap = orm; m.roughness = s.rough ?? 1 } m.metalness = metal; m.normalScale = new Vector2(1, 1).multiplyScalar((lib?.bump ?? 1) * (s.bump ?? 1) * (RELIEF[s.map]?.bump ?? 1)) }
+      if (orm) { m.roughnessMap = m.metalnessMap = m.aoMap = orm; m.roughness = s.rough ?? 1; m.userData.rough = lib?.rough } m.metalness = metal; m.normalScale = new Vector2(1, 1).multiplyScalar((lib?.bump ?? 1) * (s.bump ?? 1) * (RELIEF[s.map]?.bump ?? 1)) }
     }
     if (s.glow !== undefined) { toColor(s.glow, m.emissive); m.emissiveIntensity = s.power ?? 2 }
     if (s.opacity !== undefined && s.opacity < 1) { m.transparent = true; m.opacity = s.opacity; m.depthWrite = false }

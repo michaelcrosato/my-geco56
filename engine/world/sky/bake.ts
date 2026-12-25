@@ -37,7 +37,7 @@ export class Bakery {
   readonly clouds: Sheet[] = []
   readonly air: Sheet; private airFx: Shader
   private src: Sheet; /** One for each side, */ private srcFx: Shader[]; private env: Sheet[]; /** and one for each side of each step of blur: so all of them fit into one recording. */ private envFx: Shader[]; private envAt = 0; private envStep = -1; /** Steps of blur in the light of the sky. */ readonly levels: number
-  constructor(readonly pipeline: Pipeline, readonly size: BakeSize, readonly sky: SkyUniforms) {
+  constructor(readonly pipeline: Pipeline, readonly size: BakeSize, readonly sky: SkyUniforms, /** Paints as soon as these shaders are there: see Render.soon. */ private readonly soon: (shaders: [Shader, Canvas][], run: () => void) => void) {
     const P = pipeline.gpu.pictures, flags: Flags = { SPREAD: size.light > 6 ? '1.55' : '1.8', LEAP: size.steps > 150 ? '1.0' : size.steps > 80 ? '1.6' : '2.3' }
     this.march = effect('clouds', MARCH, { uSteps: u(new Vector2(size.steps, size.light)), tNoise: u<any>(null), uSunDir: u(new Vector3()), uShift: u(new Vector3()), uCloud: u(new Vector4()), uMore: u(new Vector4()) }, { flags })
     this.air = P.sheet('air', 64, 64, HDR)
@@ -127,7 +127,7 @@ fn paint(uv: vec2f, px: vec2f) -> vec4f {
   space(seed: Vector3, gas: [Vector3, Vector3, Vector3], deep?: SpaceLook, star = new Vector3(0, 1, 0)): Sheet {
     const P = this.pipeline.gpu.pictures, n = this.size.space, t = this.spaceMap ??= P.sheet('space', n, n, HDR, { layers: 6, dim: 'cube', mips: smaller(n) })
     const x = this.gas(seed, gas, deep, star)
-    for (let f = 0; f < 6; f++) { x.uniforms.uSide.value = f; this.pipeline.paint(x, t, { side: f }) } x.dispose(); P.halve(t.tex); return t
+    this.soon([[x, face(t)]], () => { if (t.card) { for (let f = 0; f < 6; f++) { x.uniforms.uSide.value = f; this.pipeline.paint(x, t, { side: f }) } P.halve(t.tex) } x.dispose() }); return t
   }
   paintAir() { this.pipeline.paint(this.airFx, this.air) }
   /** Works out the light the surroundings give, all at once or a part at a time. Returns the finished picture when it is done. */

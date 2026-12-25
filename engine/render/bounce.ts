@@ -63,7 +63,7 @@ fn look(i: vec2i, size: vec2i, p: vec3f, n: vec3f) -> vec4f {
         let lo = u32(upTo(h, front) / h.all * 32.0 + chance); let hi = min(u32(upTo(h, back) / h.all * 32.0 + chance), 32u); var bits = 0u; if (hi > lo) { bits = (0xffffffffu >> (32u - (hi - lo))) << lo; } let more = bits & ~taken; taken |= bits;
         if (more == 0u) { continue; }
         // the farther away, the larger the square it takes the colour from: a few looks have to do for all there is
-        var color: vec3f; if (d > 8.0) { let c = textureSampleLevel(broad, broadS, (vec2f(q) + 0.5) / (4.0 * vec2f(textureDimensions(broad))), log2(max(d * 0.0375, 1.0))); color = c.rgb / max(c.a, 0.02); } else { color = textureLoad(picture, q, 0).rgb; } color *= min(1.0, m.top / max(max3(color), 1e-3));
+        var color: vec3f; if (d > 8.0) { let all = vec2f(textureDimensions(picture)); let level = 2.0 + log2(clamp(d * 0.0375, 1.0, 8.0)); let c = textureSampleLevel(picture, pictureS, vec2f(f32(q.x) + 0.5, min(f32(q.y) + 0.5, all.y * 0.5 - 16.0)) / all, level); color = c.rgb / max(c.a, 0.02); } else { color = textureLoad(picture, q, 0).rgb; } color *= min(1.0, m.top / max(max3(color), 1e-3));
         let edge = vec2f(min(q, size - 1 - q)); let w = f32(countOneBits(more)) / 32.0 * pl * h.all * fades * saturate(min(edge.x, edge.y) / (0.02 * f32(size.y)));
         light += color * w * mix(0.25, 1.0, smoothstep(-0.05, 0.3, -dot(facing(hit.g), to) / len)); shut += w; toward += to * (w / len); // a thing whose lit side one cannot see from here: some light, by its colour
 #endif
@@ -112,7 +112,7 @@ var<workgroup> found: array<vec4f, 196>; var<workgroup> lies: array<f32, 196>;
 @compute @workgroup_size(8, 8) fn settle(@builtin(workgroup_id) tile: vec3u, @builtin(local_invocation_index) one: u32, @builtin(local_invocation_id) l: vec3u, @builtin(global_invocation_id) id: vec3u) {
   let size = vec2i(textureDimensions(depth)); let first = vec2i(tile.xy) * 8 - 3; for (var j = one; j < 196u; j += 64u) { let q = clamp(first + vec2i(i32(j % 14u), i32(j / 14u)), vec2i(0), size - 1); found[j] = textureLoad(raw, q, 0); lies[j] = textureLoad(depth, q, 0).r; }
   workgroupBarrier();
-  let i = vec2i(id.xy); if (any(i >= size)) { return; } let to = i + vec2i(0, size.y); let c = i32(l.y + 3u) * 14 + i32(l.x + 3u); let z = lies[c]; if (isSky(z)) { textureStore(picture, to, vec4f(0, 0, 0, 1)); return; }
+  let i = vec2i(id.xy); if (any(i >= size)) { return; } let to = i + vec2i(0, i32(textureDimensions(picture).y) / 2); let c = i32(l.y + 3u) * 14 + i32(l.x + 3u); let z = lies[c]; if (isSky(z)) { textureStore(picture, to, vec4f(0, 0, 0, 1)); return; }
   let dx = vec2f(z - lies[c - 1], lies[c + 1] - z); let dy = vec2f(z - lies[c - 14], lies[c + 14] - z); let slope = vec2f(select(dx.y, dx.x, abs(dx.x) < abs(dx.y)), select(dy.y, dy.x, abs(dy.x) < abs(dy.y)));
   var sum = vec4f(0); var sq = vec4f(0); var w = vec4f(0); let strict = 1.0 / (0.012 * z + 0.01);
   for (var y = -3; y <= 3; y++) { for (var x = -3; x <= 3; x++) { // half of the outermost ones, so that every place of the pattern counts the same
@@ -146,14 +146,14 @@ const ROUNDS = 5
 /** What every pixel finds by itself, and what each square of 8 by 8 of them has to tell. */
 export interface Finds { around: Sheet; news: Sheet }
 export class Bounce {
-  private readonly made = new Map<string, Work>(); private readonly u = { depth: { value: null as any }, picture: { value: null as any }, broad: { value: null as any }, close: { value: 1 }, reach: { value: 6 }, dark: { value: 1.4 }, power: { value: 1 }, thick: { value: 0.3 }, top: { value: 12 } }
+  private readonly made = new Map<string, Work>(); private readonly u = { depth: { value: null as any }, picture: { value: null as any }, close: { value: 1 }, reach: { value: 6 }, dark: { value: 1.4 }, power: { value: 1 }, thick: { value: 0.3 }, top: { value: 12 } }
   private readonly s = { depth: { value: null as any }, raw: { value: null as any }, news: { value: null as any }, share: { value: 0.1 } }
   constructor(readonly p: Pipeline) {}
   private good?: Work
   private work(name: string, make: () => Work) { let w = this.made.get(name); if (!w) this.made.set(name, w = make()); return w }
   /** @internal Has its shaders translated, before they are needed. */
   ask(seen: Seen, on: Finds): [Work, Work] {
-    const { u, s, p } = this, { gpu, quality: Q, post: P } = p, first = seen.picture(true), light = Q.bounce && P.bounce > 0, flags: Flags = { WAYS: Q.taps > 16 ? 2 : 1, CLOSE: 5, WIDE: 3, LIGHT: light, LEVEL: !!gpu.common }; u.depth.value = s.depth.value = seen.depth; u.picture.value = first; u.broad.value = seen.broad; s.raw.value = on.around; s.news.value = on.news
+    const { u, s, p } = this, { gpu, quality: Q, post: P } = p, first = seen.picture(true), light = Q.bounce && P.bounce > 0, flags: Flags = { WAYS: Q.taps > 16 ? 2 : 1, CLOSE: 5, WIDE: 3, LIGHT: light, LEVEL: !!gpu.common }; u.depth.value = s.depth.value = seen.depth; u.picture.value = first; s.raw.value = on.around; s.news.value = on.news
     const gather = this.work(Object.values(flags).join(), () => new Work(gpu, { name: 'near things', code: GATHER, common: !!gpu.common, uniforms: u, onto: { raw: { sheet: on.around }, ...(light ? { news: { sheet: on.news } } : {}) }, flags })), settle = this.work(`settled ${light}`, () => new Work(gpu, { name: 'near things, settled', code: SETTLE, uniforms: s, onto: { picture: { sheet: first } }, flags: { LIGHT: light } }))
     if (gather.ready) this.good = gather; return [gather.ready ? gather : this.good ?? gather, settle] // while another kind of it is being translated the last one goes on
   }
