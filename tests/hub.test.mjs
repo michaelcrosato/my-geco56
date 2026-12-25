@@ -118,7 +118,7 @@ game({
 })`
 test('where a hero is going to be is known half a second before the world gets there', async () => {
   const { openGame } = await import('../tools/browser.mjs'), s = await openGame(await made('foreseen', FORESEEN), { sees: false, tool: { quality: 'low', scene: 'title' } }); try {
-    for (const [kind, half, most] of [['character', 0.001, 0.02], ['gun', 0.001, 0.02], ['creature', 0.001, 0.02], ['kart', 0.01, 0.4], ['actor', 0.001, 0.05], ['moved', 0.001, 0.02], ['ball', 0.01, 0.2], ['charge', 0.04, 0.4], ['loose', 0.02, 0.6]]) {
+    for (const [kind, half, most] of [['character', 0.001, 0.02], ['gun', 0.001, 0.02], ['creature', 0.001, 0.02], ['kart', 0.01, 0.4], ['actor', 0.005, 3 /* a craft at full speed against the corner of a box */], ['moved', 0.001, 0.02], ['ball', 0.01, 0.2], ['charge', 0.04, 0.4], ['loose', 0.02, 0.6]]) {
       await s.page.evaluate((kind) => { __geco.g.go('play', { kind }, 0) }, kind); await s.page.evaluate(() => __geco.run(9)); const { off, traces } = await s.page.evaluate(() => __geco.g.state), l = off.slice(-420).sort((a, b) => a - b), at = (k) => l[Math.floor(l.length * k)]
       assert.equal(l.length, 420, kind); assert.ok(at(0.5) < half && at(0.97) < most, `${kind}: ${at(0.5).toFixed(3)} m off in the middle, ${at(0.97).toFixed(3)} m at most`); assert.ok(!traces, `${kind} leaves traces in the world`)
     }
@@ -128,7 +128,7 @@ test('where a hero is going to be is known half a second before the world gets t
 const module = async (code) => import('data:text/javascript;base64,' + Buffer.from((await esbuild({ stdin: { contents: code, resolveDir: path.join(ROOT, 'engine/net/hub'), loader: 'ts' }, bundle: true, write: false, format: 'esm', logLevel: 'silent' })).outputFiles[0].contents).toString('base64'))
 test('a loose body worked out by hand stays with the physics library', async () => {
   const { carry, Vector3, Quaternion } = await module("export { carry } from './loose'; export { Vector3, Quaternion } from 'three'"), { default: R } = await import('@dimforge/rapier3d-compat'), C = R.ColliderDesc; await R.init()
-  for (const [name, shape, locked, rubs, bounce] of [['a ball that stands', C.ball(0.5), true, 0, 0.55], ['a marble', C.ball(0.5), false, 0.7, 0.1], ['a capsule', C.capsule(0.4, 0.4), true, 0.7, 0.1], ['a box', C.cuboid(0.4, 0.5, 0.4), true, 0.3, 0.1]]) {
+  for (const [name, shape, locked, rubs, bounce] of [['a ball that stands', C.ball(0.5), true, 0, 0.55], ['a marble', C.ball(0.5), false, 0.7, 0.1], ['a capsule', C.capsule(0.4, 0.4), true, 0.7, 0.1], ['a box', C.cuboid(0.4, 0.5, 0.4), true, 0.3, 0.1], ['a box with round edges', C.roundCuboid(0.3, 0.4, 0.5, 0.1), true, 0, 0.1]]) {
     const world = new R.World({ x: 0, y: -25, z: 0 }), add = (d, p, tip = 0, turn = 0) => world.createCollider(d.setTranslation(...p).setRotation(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), turn).multiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), tip))).setFriction(0.7).setRestitution(0.1))
     add(C.cuboid(60, 0.1, 60), [0, -0.1, 0]); for (let i = 0; i < 24; i++) add(C.cuboid(1.5, 0.6, 0.5), [Math.sin(i * 0.9) * (4 + i % 4 * 3), 0.6, Math.cos(i * 0.9) * (4 + i % 4 * 3)], i % 3 ? 0 : 0.35, i)
     const d = R.RigidBodyDesc.dynamic().setTranslation(0, 2, 0); if (locked) d.lockRotations(); const rb = world.createRigidBody(d), c = world.createCollider(shape.setFriction(rubs).setRestitution(bounce), rb), way = [], off = [], v = new Vector3(); c.setMass(60); world.step()

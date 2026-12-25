@@ -1,7 +1,7 @@
 // What the physics library makes of one loose body on a step, worked out by hand, so that it can be played on ahead of a world that stands still meanwhile. It is done the library's own way.
 // A step is cut into parts. In each of them whatever the body touches as the step begins holds it up and rubs along it; where the body has sunk in it is let out; and once the step is over it is
 // thrown back by a share of the speed it came with. So it stays with the library to the centimetre for half a second, over edges and slopes as well (tests/hub.test.mjs measures it).
-import type { Ball, Capsule, Collider, Cuboid, RigidBody, Shape } from '@dimforge/rapier3d-compat'
+import type { Ball, Capsule, Collider, Cuboid, RigidBody, RoundCuboid, Shape } from '@dimforge/rapier3d-compat'
 import { Quaternion, Vector3 } from 'three'
 import { STEP } from '../../core/time'
 import type { Physics } from '../../physics/physics'
@@ -18,7 +18,7 @@ const mixed = (a: number, b: number, ...rules: number[]) => [(a + b) / 2, Math.m
 /** The same shape with the skin around it. */
 function skinned({ R }: Pick<Physics, 'R'>, shape: Shape) {
   const T = R.ShapeType, { x, y, z } = (shape as Cuboid).halfExtents ?? ORIGIN
-  return shape.type === T.Ball ? new R.Ball((shape as Ball).radius + SKIN) : shape.type === T.Capsule ? new R.Capsule((shape as Capsule).halfHeight, (shape as Capsule).radius + SKIN) : shape.type === T.Cuboid ? new R.RoundCuboid(x, y, z, SKIN) : shape
+  return shape.type === T.Ball ? new R.Ball((shape as Ball).radius + SKIN) : shape.type === T.Capsule ? new R.Capsule((shape as Capsule).halfHeight, (shape as Capsule).radius + SKIN) : shape.type === T.Cuboid || shape.type === T.RoundCuboid ? new R.RoundCuboid(x, y, z, ((shape as RoundCuboid).borderRadius ?? 0) + SKIN) : shape
 }
 
 /** One step of it: where it is, how fast it goes and how it turns are changed. What is loose itself gives way, the lighter the more, but stays where it is. Gives back what it met, and how hard. */
