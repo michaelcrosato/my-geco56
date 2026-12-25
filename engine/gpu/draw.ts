@@ -90,6 +90,8 @@ export class Sight {
 }
 /** A geometry whose number of copies only the card knows: five whole numbers in a buffer of usage INDIRECT, as drawIndexedIndirect takes them, written by some Work. about: at most so many, for g.render.info. */
 export type DrawnBy = BufferGeometry & { drawnBy?: { buffer: GPUBuffer; at: number; about: number } }
+/** A geometry of many copies that says where in the world each of them lies: a ball round it (x, y, z, radius). Every eye and every shadow then draws only those it sees. */
+export type Strewn = BufferGeometry & { balls?: Float32Array }
 /** Where things are drawn: what the pictures of a target are made of. */
 interface On { id: number; formats: GPUTextureFormat[]; depthFormat?: GPUTextureFormat; samples: number }
 
@@ -169,6 +171,13 @@ export class Drawer {
       const by = (o.geometry as DrawnBy).drawnBy; if (by && index) { pass.drawIndexedIndirect(by.buffer, by.at); count.calls++; count.triangles += s.count / 3 * by.about; continue }
       const g = o.geometry as BufferGeometry, R = r.swap ? null : g.drawRange, G = r.group >= 0 ? g.groups[r.group] : undefined, k = r.wire ? 2 : 1, total = r.wire ? r.wire.count : s.count; let from = (R?.start ?? 0) * k, to = Math.min(total, R ? (R.start + R.count) * k : total); if (G) { from = Math.max(from, G.start * k); to = Math.min(to, (G.start + G.count) * k) } const n = to - from; if (n <= 0) continue
       const many = o.isInstancedMesh ? o.count : (g as any).isInstancedBufferGeometry ? manyOf(g as any) : 1; if (many <= 0) continue; const first = r.vb.includes(null) || many > 1 || (g as any).isInstancedBufferGeometry ? 0 : t.slot
+      const balls = (g as Strewn).balls; if (balls && index) { // neighbours in the list are neighbours in the world, so they come in a few runs; a small gap is drawn along
+        for (let i = 0, a = -1, b = 0; i <= many; i++) {
+          const k = i * 4, seen = i < many && sight.sees(balls[k], balls[k + 1], balls[k + 2], balls[k + 3])
+          if (a >= 0 && (i === many || seen && i - b > 8)) { pass.drawIndexed(n, b - a + 1, from, 0, a); count.calls++; count.triangles += n / 3 * (b - a + 1); a = -1 } if (seen) { if (a < 0) a = i; b = i }
+        }
+        continue
+      }
       if (o.isPoints) pass.draw(4, n, 0, from); else if (index) pass.drawIndexed(n, many, from, 0, first); else pass.draw(n, many, from, first); count.calls++; count.triangles += o.isMesh ? n / 3 * many : 0
     }
     count.things += list.length
