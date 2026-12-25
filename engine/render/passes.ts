@@ -32,10 +32,16 @@ fn grain(at: vec2f, high: f32, time: f32) -> f32 { let p = vec2u(at / max(1.0, f
 `)
 
 export const PASSES = {
-  /** The depth of one sample of every pixel, for everything that comes after the solid scene. */
+  /** The depth of one sample of every pixel, for everything that comes after the solid scene; and a second one, for what is seen through. */
   depth: () => new Shader({ name: 'depth', blending: 0, depthFunc: 1, uniforms: { fine: pic() }, code: /* wgsl */`#include screen
 //!material
-@fragment fn pixel(v: Vary) -> @builtin(frag_depth) f32 { return textureLoad(fine, vec2i(v.clip.xy), 0); }` }),
+@fragment fn pixel(v: Vary) -> @builtin(frag_depth) f32 {
+#if GL
+  return textureLoad(fine, vec2i(v.clip.xy), 0).r;
+#else
+  return textureLoad(fine, vec2i(v.clip.xy), 0);
+#endif
+}` }),
   /** Blurs along one direction without crossing the rim of things. */
   soften: () => effect('soften', /* wgsl */`
 fn paint(uv: vec2f, px: vec2f) -> vec4f {

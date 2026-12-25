@@ -148,12 +148,12 @@ export class Dress {
     let text = `${this.own ? 'diagnostic(off, derivative_uniformity);\n' : ''}${resolve(code, f, where)}`; if (gpu.turns.AIR && text.indexOf('airGrid') === text.lastIndexOf('airGrid')) text = text.replace(/^.*var airGrid.*\n/m, '') /* it never looks at the air: then it is the same shader with it and without */
     p = gpu.compile(m.name || m.type, text, where, common); this.programs.set(key, p); return p
   }
-  /** How the card mixes, tests and writes, for a kind of target. */
-  state(way: Way): { key: string; blend?: GPUBlendState; write: number; depthWrite: boolean; depth: GPUCompareFunction; cull: GPUCullMode; bias: [number, number]; stencil?: { face: GPUStencilFaceState; read: number; write: number; ref: number } } {
+  /** How the card mixes, tests and writes, for a kind of target. only: which side to leave out, whatever the material says. */
+  state(way: Way, only?: GPUCullMode): { key: string; blend?: GPUBlendState; write: number; depthWrite: boolean; depth: GPUCompareFunction; cull: GPUCullMode; bias: [number, number]; stencil?: { face: GPUStencilFaceState; read: number; write: number; ref: number } } {
     const m = this.m as any
     if (way === 'shadow' || way === 'skin') return { key: way, write: 0, depthWrite: true, depth: way === 'skin' ? 'greater-equal' : 'less-equal', cull: 'none', bias: [0, 0] }
     const blend = blendOf(m), stencil = m.stencilWrite ? { face: { compare: STENCIL[m.stencilFunc] ?? 'always', failOp: OPS[m.stencilFail] ?? 'keep', depthFailOp: OPS[m.stencilZFail] ?? 'keep', passOp: OPS[m.stencilZPass] ?? 'keep' } as GPUStencilFaceState, read: m.stencilFuncMask, write: m.stencilWriteMask, ref: m.stencilRef } : undefined
-    const s = { blend, write: m.colorWrite ? 15 : 0, depthWrite: m.depthWrite && m.depthTest && way !== 'late', depth: m.depthTest ? TURNED[m.depthFunc] ?? 'greater-equal' : 'always' as GPUCompareFunction, cull: (m.side === FrontSide ? 'back' : m.side === BackSide ? 'front' : 'none') as GPUCullMode, bias: m.polygonOffset ? [-m.polygonOffsetUnits * 48, -m.polygonOffsetFactor] as [number, number] : [0, 0] as [number, number], stencil }
+    const s = { blend, write: m.colorWrite ? 15 : 0, depthWrite: m.depthWrite && m.depthTest, depth: m.depthTest ? TURNED[m.depthFunc] ?? 'greater-equal' : 'always' as GPUCompareFunction, cull: only ?? (m.side === FrontSide ? 'back' : m.side === BackSide ? 'front' : 'none') as GPUCullMode, bias: m.polygonOffset ? [-m.polygonOffsetUnits * 48, -m.polygonOffsetFactor] as [number, number] : [0, 0] as [number, number], stencil }
     return { ...s, key: JSON.stringify([blend, s.write, s.depthWrite, s.depth, s.cull, s.bias, stencil]) }
   }
 }
