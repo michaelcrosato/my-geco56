@@ -18,7 +18,7 @@ export const squares = (w: number, h: number): [number, number] => [Math.ceil(w 
 
 export class Seen {
   /** Where the eye stood, where it looked, and when. */ readonly from = new Matrix4(); readonly at = new Vector3(); readonly dir = new Vector3(); w = 0; h = 0; time = -1; cuts = -1; /** @internal the recording it was last used in */ frame = 0
-  /** Pictures in a row since the first one or the last cut. */ row = 0; /** Is there a last picture? */ kept = false
+  /** Pictures in a row since the first one or the last cut, and since the eye moved. */ row = 0; still = 0; /** Is there a last picture? */ kept = false
   private pictures: Sheet[] = []; private depths: Sheet[] = []; private squares?: Sheet; private pyramid?: Sheet; private turn = 0
   constructor(readonly gpu: Gpu) {}
   /** The width and height of what is half as wide and high. */ get small(): [number, number] { return [half(this.w), half(this.h)] }

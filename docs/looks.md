@@ -21,6 +21,7 @@
 | blueprint | white lines on blue |
 
 - **Fine changes**: `post: { bloom: 0.9, saturation: 1.1, vignette: 0.4 }` in `game()`, or `g.render.pipeline.post.bloom = 0.9` while playing; every scene starts from the look again. All numbers: `./geco docs PostSettings`.
+- **Things light each other** by themselves: a red carpet warms the wall, a white figure gets green feet on a meadow, lava, neon signs and everything else that glows shine on what stands near. `post: { bounce: 1.4 }` for more (at most 1.5), 0 for none. Weak devices leave it out: what a player must see needs a lamp.
 - **Play in front of a backdrop**: `post: { backdrop: 0.5 }` fades what lies well behind the focus: paler, greyer, softer, on every device. The `'side'` camera does it by itself, and it stands in for `dof` where a device cannot blur. 0 turns it off.
 - **One thing alone**: `e.tint('#7a8c5a', 0.6)` gives its surface another colour, `tint(null)` undoes it; `e.flash('#fff', 0.8, 0.1)` lights it up for a moment (`Infinity` holds it, `null` ends it); `e.wear(0.6)` makes it old: faded and flaking paint, streaks, dirt, moss, rust (0 new, 1 a ruin), so one model is both the wreck and the repaired house. Hits flash by themselves.
 - **Change while playing**: `g.look('horror')` for a nightmare, back with `g.look('storybook')`.

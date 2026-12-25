@@ -124,7 +124,7 @@ export class Pipeline {
   /** Tells an eye what it saw last. Tools draw one picture after minutes without any, cameras jump, windows change: then it starts anew. */
   private recall(cam: Camera, E: EyeValues, w: number, h: number) {
     const { gpu } = this, time = this.now; let p = this.seens.get(cam); if (!p) this.seens.set(cam, p = new Seen(gpu)); if (p.w !== w || p.h !== h) p.drop(); const far = 25 * Math.max(1, this.size), ok = p.cuts === this.cuts && p.w === w && p.h === h && time >= p.time && time - p.time < 0.15 && p.at.distanceTo(E.eye.value) < far && p.dir.dot(E.look.value) > 0.5
-    E.fresh.value = ok ? 0 : 1; E.before.value.copy(ok ? p.from : E.viewProj.value); p.from.copy(E.viewProj.value); p.at.copy(E.eye.value); p.dir.copy(E.look.value); Object.assign(p, { w, h, time, cuts: this.cuts, frame: gpu.frame, row: ok ? p.row + 1 : 0 }); if (!ok) p.kept = false; E.frame.value = p.row % 1024
+    E.fresh.value = ok ? 0 : 1; p.still = ok && p.from.equals(E.viewProj.value) ? p.still + 1 : 0; E.before.value.copy(ok ? p.from : E.viewProj.value); p.from.copy(E.viewProj.value); p.at.copy(E.eye.value); p.dir.copy(E.look.value); Object.assign(p, { w, h, time, cuts: this.cuts, frame: gpu.frame, row: ok ? p.row + 1 : 0 }); if (!ok) p.kept = false; E.frame.value = p.row % 1024
     if (++this.drawn % 120 === 0) for (const [c, q] of this.seens) if (gpu.frame - q.frame > 240) { q.drop(); this.seens.delete(c) } this.past = p; return p
   }
   /** The same as a recording of its own: a picture that is painted once. side: of a cube; slice: of a block. */
@@ -147,6 +147,7 @@ export class Pipeline {
   }
   /** @internal Far shadows may be a few pictures old: only one view is drawn, and time runs. */ lazy = false
   /** @internal Which pictures of the scene the shaders that run next may read. */ with(s: Shared) { this.group = this.gpu.group0(s) }
+  /** @internal How strongly things that touch darken each other, as a power of the light that is left; never 0. */ get contact() { return Math.max(1e-3, this.post.ao * 1.4) }
   /** Puts this view's eye on the card. Lights from all around that the scene brings along count for as long as that takes. */
   private look1() { const { sky, ground } = this.lights, H = GLOBALS.gHemiSky.value, G = GLOBALS.gHemiGround.value; H.add(sky); G.add(ground); const at = this.gpu.eye(this.eyes); H.sub(sky); G.sub(ground); return at }
   /** Draws a view onto the screen, or into a target. */
@@ -155,7 +156,7 @@ export class Pipeline {
     gpu.begin(); scene.updateMatrixWorld(); this.late.updateMatrixWorld(); cam.updateMatrixWorld(); if (this.unseen && gpu.patient) this.foretell(T, scene, cam); this.unseen = false; drawer.gather(scene, false, cam); drawer.gather(this.late, true, cam, false); lookThrough(E, cam, w, h); const past = this.recall(cam, E, w, h); this.sight.from(E.viewProj.value); this.sight.mask = cam.layers.mask; this.sight.eye = cam; this.sight.at.copy(E.eye.value); this.sight.dir.copy(E.look.value)
     this.shadows(scene, cam)
     this.lights.take(drawer.lights as Light[]); this.aimed = this.lights.own.some((s) => !!s.dir); this.lights.sort(this.lights.own.length ? [...this.shines, ...this.lights.own] : this.shines, cam, w, h, Math.min(Q.lights, gpu.mostLamps), E); gpu.lamps(this.lights.list.subarray(0, Math.max(1, this.lights.n) * 24) as Float32Array<ArrayBuffer>, (E.lamps.value.y ? this.lights.grid : NONE) as Uint32Array<ArrayBuffer>)
-    const near = gpu.turns.NEAR && persp, maps = { sunMap: this.sunMap?.card.view, lampMap: this.coneMap?.card.view }, last = () => past.kept ? { ...maps, sceneColor: past.picture().card.view, sceneDepth: past.depth().card.view } : maps; E.seen.value = near && past.kept ? 1 : 0; let at = this.at0 = this.look1()
+    const near = gpu.turns.NEAR && persp, maps = { sunMap: this.sunMap?.card.view, lampMap: this.coneMap?.card.view }, last = () => past.kept ? { ...maps, sceneColor: past.picture().card.view, sceneDepth: past.depth().card.view } : maps; E.seen.value = near && past.kept ? this.contact : 0; let at = this.at0 = this.look1()
     if (this.stages.lit.length) { this.with(last()); for (const f of this.stages.lit) f(this, view) }
     // 1. everything solid
     const bg = scene.background as any, back = bg?.isColor ? _c.copy(bg) : _c.set(0, 0, 0), solid = drawer.pick('solid', this.sight, drawer.on(T.solid)), here = { ...maps, sceneDepth: T.depth.card.view }
@@ -166,7 +167,7 @@ export class Pipeline {
       const K = this.keeper ??= new Keeper(this), B = this.bounce ??= new Bounce(this); let again = near && !past.kept ? gpu.patient && !gpu.card.software ? 3 : 1 : 0
       for (let anew = again > 0; ; again--) {
         if (anew) { E.seen.value = 0; this.at0 = this.look1() } this.with(here); if (K.take(past, T.color) && (!near || B.run(past, T.around, here, anew))) past.next(); else break
-        if (!again) break; E.seen.value = 1; at = this.at0 = this.look1(); paint(); anew = gpu.patient
+        if (!again) break; E.seen.value = this.contact; at = this.at0 = this.look1(); paint(); anew = gpu.patient
       }
     }
     this.with(here); if (this.keeps.deep && gpu.card.kind === 'webgpu') (this.keeper ??= new Keeper(this)).deepen(past); for (const f of this.stages.solid) f(this, view)

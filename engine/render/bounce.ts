@@ -4,6 +4,7 @@
 //    For that, what the sky or the soft light of a room was thought to send from there is taken off, so that nothing gets brighter just because it is surrounded.
 // Neighbours look in different directions and share what they find, over a few pictures as well. The next picture is lit with it: shade() asks nearAt(), so a surface's own colour, metal and dents all count.
 // A thing seen from its other side, what lies outside the picture and what is hidden in it give nothing: it is half the truth, so it stays soft.
+import { clamp } from '../core/math'
 import type { Shared } from '../gpu/gpu'
 import type { Sheet } from '../gpu/pictures'
 import { part, type Flags } from '../gpu/wgsl'
@@ -41,9 +42,10 @@ fn upTo(h: Half, c: f32) -> f32 { let x = abs(c); let r = sqrt(max(1.0 - x, 0.0)
 #else
   let most = near;
 #endif
-  let least = min(1.3, near); var open = 0.0; var whole = 0.0;
+  let least = min(1.3, near); var open = 0.0; var whole = 0.0; let nv = saturate(dot(n, v)); let tilt = n - v * dot(n, v); let steep = normalize(vec2f(tilt.x, -tilt.y) + vec2f(1e-5, 0));
   for (var s = 0; s < $WAYS; s++) {
-    let phi = (f32(s) + luck.x) * PI / $WAYS.0; let dir = vec2f(cos(phi), sin(phi)); let dv = vec3f(dir.x, -dir.y, 0); let ortho = dv - dot(dv, v) * v; let axis = normalize(cross(dv, v)); let pn = n - axis * dot(n, axis); let pl = length(pn);
+    // a surface seen from its side gets most of its light along the way it is tilted: there it looks more often, as often as light comes from there
+    let u = fract(luck.x + f32(s) / $WAYS.0); var phi = PI * u / max(nv, 1e-4); if (u > nv) { phi = asin(clamp(2.0 * (u - nv) / max(1.0 - nv, 1e-4) - 1.0, -1.0, 1.0)); } let turned = vec2f(cos(phi), sin(phi)); let dir = vec2f(steep.x * turned.x - steep.y * turned.y, steep.x * turned.y + steep.y * turned.x); let dv = vec3f(dir.x, -dir.y, 0); let ortho = dv - dot(dv, v) * v; let axis = normalize(cross(dv, v)); let pn = n - axis * dot(n, axis); let pl = length(pn);
     let on = clamp(dot(pn, v) / max(pl, 1e-4), -1.0, 1.0); let lean = select(-1.0, 1.0, dot(ortho, pn) >= 0.0) * sqrt(1.0 - on * on); let angle = select(-1.0, 1.0, lean >= 0.0) * acos(on);
     for (var side = 0; side < 2; side++) {
       let way = select(1.0, -1.0, side == 1); let go = dir * way; let h = Half(lean * way, on, -lean * way, 0.5 * (on + lean * way * (PI * 0.5 + way * angle))); whole += pl * h.all;
@@ -70,31 +72,36 @@ fn upTo(h: Half, c: f32) -> f32 { let x = abs(c); let r = sqrt(max(1.0 - x, 0.0)
       open += pl * upTo(h, clamp(rise, -1.0, 1.0));
     }
   }
-  let left = pow(clamp(open / whole, 0.0, 1.0), m.dark); var net = vec3f(0);
+  whole = max(whole, 1e-4); open = clamp(open / whole, 0.0, 1.0); let left = pow(open, m.dark); var net = vec3f(0);
 #if LIGHT
-  light *= m.power / whole; shut *= 1.0 / whole; high *= 1.0 / whole; let at = (g.toWorld * vec4f(p, 1)).xyz; let haze = airAt(at, g.eye); light = max(light - haze.rgb * (haze.a * shut * m.power), vec3f(0)) / max(1.0 - haze.a, 0.3); // what the air has laid over it does not come from there
+  shut /= whole; high /= whole; let much = min(m.power, 0.9 / max(shut, 1e-3)); light *= much / whole; // never more than nine tenths of it go on, or white rooms would glow up by themselves
+  let at = (g.toWorld * vec4f(p, 1)).xyz; let haze = airAt(at, g.eye); light = max(light - haze.rgb * (haze.a * shut * much), vec3f(0)) / max(1.0 - haze.a, 0.3); // what the air has laid over it does not come from there
 #if ROOM
-  net = light - all.rgb / max(all.a, 1e-3) * shut * m.power;
+  net = light - all.rgb / max(all.a, 1e-3) * shut * much;
 #else
   let wn = (g.toWorld * vec4f(n, 0)).xyz; let top = ambient(vec3f(0, 1, 0)); let bottom = ambient(vec3f(0, -1, 0)); let see = skyAt(at, wn);
-  net = light - max((0.5 * (top + bottom) * shut + 0.75 * (top - bottom) * high) - ambient(wn) * (1.0 - left), vec3f(0)) * see * m.power;
+  net = light - max((0.5 * (top + bottom) * shut + 0.75 * (top - bottom) * high) - ambient(wn) * (1.0 - left), vec3f(0)) * see * min(much, 1.0);
 #endif
 #endif
-  textureStore(raw, i, vec4f(net - max(lum(net), 0.0) * (1.0 - left), left)); // where things touch it stays as dark as it is, and only takes on colour
+  textureStore(raw, i, vec4f(net - max(lum(net), 0.0) * (1.0 - left), open)); // where things touch it stays as dark as it is, and only takes on colour
 }`
 
-/** Neighbours that lie on the same surface share what they found; then the last picture's result counts as much as it still fits. */
+/** Neighbours that lie on the same surface share what they found: light with 36 of them, darkness, which is finer, with 16. Then the last picture's result counts as much as it still fits. */
 const SETTLE = /* wgsl */`#include small, before
-var<workgroup> found: array<vec4f, 144>; var<workgroup> lies: array<f32, 144>;
+var<workgroup> found: array<vec4f, 196>; var<workgroup> lies: array<f32, 196>;
 @compute @workgroup_size(8, 8) fn settle(@builtin(workgroup_id) tile: vec3u, @builtin(local_invocation_index) one: u32, @builtin(local_invocation_id) l: vec3u, @builtin(global_invocation_id) id: vec3u) {
-  let size = vec2i(textureDimensions(depth)); let from2 = vec2i(tile.xy) * 8 - 2; for (var j = one; j < 144u; j += 64u) { let q = clamp(from2 + vec2i(i32(j % 12u), i32(j / 12u)), vec2i(0), size - 1); found[j] = textureLoad(raw, q, 0); lies[j] = textureLoad(depth, q, 0).r; }
+  let size = vec2i(textureDimensions(depth)); let first = vec2i(tile.xy) * 8 - 3; for (var j = one; j < 196u; j += 64u) { let q = clamp(first + vec2i(i32(j % 14u), i32(j / 14u)), vec2i(0), size - 1); found[j] = sound(textureLoad(raw, q, 0)); lies[j] = textureLoad(depth, q, 0).r; }
   workgroupBarrier();
-  let i = vec2i(id.xy); if (any(i >= size)) { return; } let to = i + vec2i(0, size.y); let c = i32(l.y + 2u) * 12 + i32(l.x + 2u); let z = lies[c]; if (isSky(z)) { textureStore(picture, to, vec4f(0, 0, 0, 1)); return; }
-  let dx = vec2f(z - lies[c - 1], lies[c + 1] - z); let dy = vec2f(z - lies[c - 12], lies[c + 12] - z); let slope = vec2f(select(dx.y, dx.x, abs(dx.x) < abs(dx.y)), select(dy.y, dy.x, abs(dy.x) < abs(dy.y)));
-  var sum = vec4f(0); var sq = vec4f(0); var w = 0.0;
-  for (var y = -2; y <= 2; y++) { for (var x = -2; x <= 2; x++) { let j = c + y * 12 + x; let k = select(1.0, 0.5, abs(x) == 2) * select(1.0, 0.5, abs(y) == 2) * exp(-abs(lies[j] - z - dot(slope, vec2f(f32(x), f32(y)))) / (0.012 * z + 0.01)); let f = found[j]; sum += f * k; sq += f * f * k; w += k; } }
-  let now = sum / w; let wide = sqrt(max(sq / w - now * now, vec4f(0))) * 1.25 + abs(now) * 0.02 + 1e-4; var fits = 0.0; small(); let was = nearFound((g.toWorld * vec4f(smallAt(i, z), 1)).xyz, 2.0 * (abs(slope.x) + abs(slope.y)), &fits);
-  let round = roundNow(); let share = select(m.share, 1.0 / f32(round + 1), round > 0); textureStore(picture, to, mix(now, clamp(was, now - wide, now + wide), fits * (1.0 - vec4f(vec3f(share), max(share, 0.3))))); // darkness follows feet at once, light may take a moment
+  let i = vec2i(id.xy); if (any(i >= size)) { return; } let to = i + vec2i(0, size.y); let c = i32(l.y + 3u) * 14 + i32(l.x + 3u); let z = lies[c]; if (isSky(z)) { textureStore(picture, to, vec4f(0, 0, 0, 1)); return; }
+  let dx = vec2f(z - lies[c - 1], lies[c + 1] - z); let dy = vec2f(z - lies[c - 14], lies[c + 14] - z); let slope = vec2f(select(dx.y, dx.x, abs(dx.x) < abs(dx.y)), select(dy.y, dy.x, abs(dy.x) < abs(dy.y)));
+  var sum = vec4f(0); var sq = vec4f(0); var w = vec4f(0); let strict = 1.0 / (0.012 * z + 0.01);
+  for (var y = -3; y <= 3; y++) { for (var x = -3; x <= 3; x++) { // half of the outermost ones, so that every place of the pattern counts the same
+    let j = c + y * 14 + x; let e = vec2f(f32(abs(x)), f32(abs(y))); let near = saturate(vec2f(2.5) - e); let k = exp(-abs(lies[j] - z - dot(slope, vec2f(f32(x), f32(y)))) * strict) * vec4f(vec3f(select(1.0, 0.5, e.x > 2.5) * select(1.0, 0.5, e.y > 2.5)), near.x * near.y);
+    let f = found[j]; sum += f * k; sq += f * f * k; w += k;
+  } }
+  let now = sum / w; let differ = sqrt(max(sq / w - now * now, vec4f(0))); let slack = abs(now) * 0.02 + 1e-4; var fits = 0.0; small(); let was = nearFound((g.toWorld * vec4f(smallAt(i, z), 1)).xyz, 2.0 * (abs(slope.x) + abs(slope.y)), &fits);
+  let round = roundNow(); var share = m.share * vec4f(1, 1, 1, 2); share = mix(share, max(share, vec4f(0.5)), smoothstep(vec4f(1.5), vec4f(4), abs(now - was) / (differ * 0.3 + slack))); if (round > 0) { share = vec4f(1.0 / f32(round + 1)); } // chance alone moves a mean but little: more than that, and something has moved
+  textureStore(picture, to, mix(now, clamp(was, now - differ * 1.25 - slack, now + differ * 1.25 + slack), fits * (1.0 - share)));
 }`
 
 /** Rounds of looking around in a picture that stands alone: an odd number, so that the last one lands where the next picture looks. */
@@ -113,9 +120,9 @@ export class Bounce {
   run(seen: Seen, raw: Sheet, maps: Shared, alone: boolean) {
     const [gather, settle] = this.ask(seen, raw); if (!gather.ready || !settle.ready) return false
     const { p, u, s } = this, { post: P, eyes: E } = p, size = Math.max(0.12, p.size), first = seen.picture(true), other = seen.picture(), n = squares(...seen.small)
-    u.close.value = P.aoRadius * size; u.reach.value = 6 * size; u.dark.value = P.ao * 1.4; u.power.value = Math.min(1.5, P.bounce); u.thick.value = 0.25 * size; s.share.value = Math.max(0.1, 1 / (seen.row + ROUNDS)); gather.onto.raw.sheet = raw
+    u.close.value = P.aoRadius * size; u.reach.value = 6 * size; u.dark.value = p.contact; u.power.value = 1.15 * clamp(P.bounce, 0, 1.5); u.thick.value = 0.25 * size; s.share.value = Math.max(1 / Math.min(32, 10 + seen.still), 1 / (seen.row + ROUNDS)); gather.onto.raw.sheet = raw
     for (let r = 0; r < (alone ? ROUNDS : 1); r++) {
-      const [to, was] = r % 2 ? [other, first] : [first, other]; if (r) E.seen.value = 1; p.with(maps); p.work(gather, n, r)
+      const [to, was] = r % 2 ? [other, first] : [first, other]; if (r) E.seen.value = p.contact; p.with(maps); p.work(gather, n, r)
       settle.onto.picture.sheet = to; p.with({ ...maps, sceneColor: was.card.view, sceneDepth: seen.depth(alone).card.view }); p.work(settle, n, r)
     } return true
   }
