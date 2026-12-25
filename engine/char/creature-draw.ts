@@ -194,11 +194,11 @@ export class Herd {
   private get gpu() { return this.g.render.gpu }
   /** Is there real fur? Where the device can afford it, unless the look draws lines or large pixels. */
   get furry() { const { quality: q, pipeline: { post } } = this.g.render; return (q.msaa >= 4 || q.name !== 'low') && !post.ink && !(post.pixel > 1) }
-  private asked = new Set<unknown>(); /** Has anybody been grown yet? */ get met() { return this.grown.size > 0 }
+  /** Has anybody been grown yet? */ get met() { return this.grown.size > 0 }
   /** Asks for the shaders of what may show up at any moment: fur up close, a player behind a wall, creatures at all. */
-  ahead(on: Batch | Twins) { if (this.asked.has(on)) return; this.asked.add(on); const { visible } = on; on.visible = true; void this.g.render.pipeline.foresee([on], this.g.camera.three); on.visible = visible }
+  ahead(on: Batch | Twins) { const P = this.g.render.pipeline; if (!P.coming.has(on)) void P.foresee([on], this.g.camera.three) }
   /** For g.prepare(): what draws the creatures that were made just now. */
-  unseen(): Batch[] { if (!this.mesh.instanceCount) return []; this.mesh.visible = true /* until the next picture looks again */; return [this.mesh] }
+  unseen(): Batch[] { return this.mesh.instanceCount ? [this.mesh] : [] }
   /** Geometry for a form, made once. */
   form(key: string, bones: number, make: () => BufferGeometry[]): Grown {
     let f = this.grown.get(key)

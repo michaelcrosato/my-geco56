@@ -240,7 +240,7 @@ export class Pipeline {
 
   /** Tools do not make shaders ready, they wait for each. So that they do not call late what a player's loading screen would have made ready, it is only written down here. */
   private foretell(T: Targets, scene: Object3D, cam: Camera) { const { gpu } = this; gpu.dry = true; try { this.askAll(T, scene, cam) } finally { gpu.dry = false } }
-  /** @internal What was foreseen while the scene was built. What all its shaders need is only known when it is there, and may change while it is played (see turn()): so these things are asked for with all others. */ readonly coming: Object3D[] = []
+  /** @internal What this scene was told to foresee. What all its shaders need is only known when it is there, and may change while it is played (see turn()): so these things are asked for with all others. */ readonly coming = new Set<Object3D>()
   /** Asks for the shaders of all there is, as things are drawn now, and for the one that bent air and glass need first. */
   private askAll(T: Targets, scene: Object3D, cam: Camera) { this.pipeOf(this.fx('copy'), face(T.copy)); this.drawer.gather(scene, false, cam, true, true); this.drawer.gather(this.late, true, cam, false, true); for (const o of this.coming) this.drawer.gather(o, false, cam, false, true); this.drawer.ready(this.drawer.on(T.solid), this.drawer.on({ ...face(T.color), depthFormat: T.depth.made }), this.drawer.on(T.onDepth), [SUN, ...(this.cones.length ? ['depth32float' as const] : [])]) }
   /** @internal Is there a three.js light of the game's own that shines one way? */ aimed = false
@@ -262,9 +262,9 @@ export class Pipeline {
       const all = gpu.pending(); let done = 0; for (const p of all) void p.then(() => told?.(++done / all.length)); await Promise.race([Promise.all(all), new Promise((r) => setTimeout(r, most))])
     } finally { gpu.patient = was }
   }
-  /** @internal Asks for the shaders and pictures of things that are not in the scene yet. */
-  async foresee(things: Object3D[], cam: Camera) {
-    for (const o of things) o.updateMatrixWorld(); if (this.unseen) { this.coming.push(...things); return } const { gpu, drawer } = this, was = gpu.patient; gpu.patient = false; gpu.foreseen = true
+  /** @internal Asks for the shaders and pictures of things that are not in the scene yet. once: they come now, as in a menu, and no switch that turns later needs to know of them. */
+  async foresee(things: Object3D[], cam: Camera, once = false) {
+    for (const o of things) { o.updateMatrixWorld(); if (!once) this.coming.add(o) } if (this.unseen && !once) return; const { gpu, drawer } = this, was = gpu.patient; gpu.patient = false; gpu.foreseen = true
     try {
       const T = this.targets(...[...this.sets.values()].map((t) => [t.w, t.h] as [number, number]).pop() ?? [2, 2]); gpu.begin(); things.forEach((o, i) => drawer.gather(o, false, cam, !i, true)); if (things.length) drawer.ready(drawer.on(T.solid), drawer.on({ ...face(T.color), depthFormat: T.depth.made }), drawer.on(T.onDepth), [SUN]); gpu.submit()
     } finally { gpu.patient = was; gpu.foreseen = false }

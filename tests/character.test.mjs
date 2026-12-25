@@ -75,3 +75,14 @@ test('people and toys fit through doors, and toy weapons fit toys of every size'
   const r = await s.eval(async (g) => { const out = []; for (const w of g.state.who) { w.pos.set(0, 0, 3); for (let i = 0; i < 90; i++) { w.move({ x: 0, z: 1 }); await __geco.tick(1) } out.push([w.modelName, w.height, w.pos.z]); w.pos.set(18, 0, 0); w.move({ x: 0, z: 0 }) } const V = g.state.big.pos.constructor, k = (c) => { const h = c.holding('right'); h.updateWorldMatrix(true, false); return h.getWorldScale(new V()).x }; return { out, k: k(g.state.small) / k(g.state.big) } })
   for (const [n, h, z] of r.out) assert.ok(z > 7, `${n}, ${h} m, got to ${z}`); for (const [n, h] of r.out.slice(0, 4)) assert.ok(h > 1.5 && h < 2, `${n} is ${h} m tall`); assert.ok(Math.abs(r.k - 0.5) < 0.02, `sword ${r.k}`); await s.close()
 })
+
+test('whoever is brought back and dies again lies there as long as after a first death', async () => {
+  const s = await play(`g.plane({ size: [80, 0, 40] }); const toy = g.model((m) => { m.paint('#ff8a3d'); m.box(0.7, 0.8, 0.5, 0.1).at(0, 0.7, 0) }), st: any = g.state, all: any[] = st.all = []; st.gone = []
+    for (const x of [0, 20]) all.push(g.character('ranger_f', { pos: [x, 0] }), g.creature('cat', { pos: [x + 4, 0] }), toy.put({ pos: [x + 8, 0], hp: 10, control: x === 0 }))
+    g.update(() => all.forEach((e, i) => { if (st.gone[i] === undefined && !g.entities.includes(e)) st.gone[i] = g.time - e.data.last }))
+    st.die = (i: number) => { all[i].data.last = g.time; all[i].die() }`, { config: 'physics: true' })
+  await s.eval((g) => { for (let i = 0; i < 6; i++) g.state.die(i) }); await s.run(0.6); await s.eval((g) => { for (let i = 0; i < 3; i++) { g.state.all[i].revive(); g.state.die(i) } }); await s.run(9)
+  const { gone, deaths } = await s.eval((g) => ({ gone: g.state.gone, deaths: g.state.all.map((e) => e.deaths) })); assert.deepEqual(deaths, [2, 2, 2, 1, 1, 1])
+  for (let i = 0; i < 3; i++) assert.ok(gone[i + 3] > 0.7 && Math.abs(gone[i] - gone[i + 3]) < 0.05, `${gone[i]} s after the second death, ${gone[i + 3]} s after the only one`)
+  await s.close()
+})
