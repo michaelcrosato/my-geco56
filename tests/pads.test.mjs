@@ -112,6 +112,12 @@ test('two DualSenses: each player has the light of their own, found by the butto
   assert.deepEqual(await s.eval((g) => g.players.map((p) => p.pad.has.light)), [true, true]); const colors = await s.eval((g) => g.players.map((p) => p.color.slice(1))); for (const i of [0, 1]) assert.equal((await sent(s, i)).filter((p) => p.flag1 & 4).at(-1).rgb, colors[i]); await fine(s)
 })
 
+test('the lobby: a second controller takes the next seat, and everybody sees the signs of their own', async () => {
+  const s = await play(FLOOR, { before: `${FAKE('nohid', 3)}; W.pads[1].id = 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)'; W.pads[2].id = 'Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)'`, config: `controls: ['jump'], players: { min: 1, max: 4 }`, tool: { scene: 'title' } }), press = async (i, k) => { await s.page.evaluate(([i, k]) => { window.pads[i].held = [k] }, [i, k]); await steps(s, 3); await s.page.evaluate((i) => { window.pads[i].held = [] }, i); await steps(s, 12) }
+  await steps(s, 60); await press(0, 0); await steps(s, 30); const seats = () => s.eval(() => [...document.querySelectorAll('.ui-lobby:not(.ui-out) .ui-seat')].filter((e) => !/ui-(empty|cpu)/.test(e.className)).map((e) => { const t = e.querySelector('.ui-tail'); return t.querySelector('path[d="M9 9l14 14M23 9L9 23"]') ? 'cross' : t.querySelector('.geco-pad')?.textContent ?? t.textContent.trim() })); assert.equal((await seats()).length, 1)
+  await press(1, 0); assert.deepEqual(await seats(), ['cross', 'A']); await press(2, 1); assert.deepEqual(await seats(), ['cross', 'A', 'A'], 'its A is on the right'); await fine(s)
+})
+
 test('settings: signs for the buttons, how hard it shakes, and one row that asks for a DualSense', async () => {
   const s = await play(FLOOR, { before: FAKE('new'), config: `controls: ['jump', 'fire']` }); await take(s); const ids = () => s.eval((g) => g.inputs.options().map((o) => o.id)); assert.deepEqual(await ids(), ['sensitivity', 'invert', 'signs', 'rumble', 'assist'])
   const chip = () => s.eval((g) => { const e = document.createElement('div'); e.innerHTML = g.glyph('jump'); return e.querySelector('path[d="M9 9l14 14M23 9L9 23"]') ? 'cross' : e.textContent }); assert.equal(await chip(), 'cross'); await s.eval((g) => { g.inputs.settings.signs = 'xbox' }); assert.equal(await chip(), 'A'); await s.eval((g) => { g.inputs.settings.signs = 'nintendo' }); assert.equal(await chip(), 'B', 'the bottom one has another letter there'); await s.eval((g) => { g.inputs.settings.signs = 'auto' })
