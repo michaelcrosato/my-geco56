@@ -1,12 +1,12 @@
 // Plants, rocks and landmarks grown from numbers: no files, any size, and all of one painterly family.
 // Everything leafy shares one material and one set of painted pictures, so a whole forest is a handful of draw calls.
-import { BufferAttribute, BufferGeometry, Color, DoubleSide, IcosahedronGeometry, MeshDepthMaterial, MeshLambertMaterial, MeshStandardMaterial, Vector4, type Material, type Texture } from 'three'
+import { BufferAttribute, BufferGeometry, Color, DoubleSide, IcosahedronGeometry, MeshLambertMaterial, MeshStandardMaterial, Vector2, type Material, type Texture } from 'three'
 import type { Game } from '../game'
 import { Rng, clamp, lerp, noise3, smooth } from '../core/math'
-import { GLOBALS, ownPaint } from '../render/chunks'
-import { bakeArray, COVER_GLSL, NOISE_GLSL } from './bake'
-import { LEAF_LIGHT } from './grass'
-import { GRID_GLSL } from './terrain'
+import { hook, type Hook } from '../gpu/shader'
+import type { Uniforms } from '../gpu/wgsl'
+import { sway } from '../render/leafy'
+import { bakeArray } from './bake'
 
 /** Painted pictures, by layer. */
 export const PIC = { round: 0, small: 1, pine: 2, frond: 3, fern: 4, strand: 5, big: 6, bark: 7, twig: 8, maple: 9, skin: 10, birch: 11, blossom: 12, ivy: 13, scale: 14, plain: 15, foliage: 16, pine2: 17 } as const
@@ -306,127 +306,176 @@ export function crystals(seed: number, o: { tall: number; n: number; r: number }
 
 // ---- pictures ----
 let pics: Texture | undefined
-/** Leaves, needles and bark, painted once: brightness in red and green, spare in blue, outline in alpha. */
-export const leafPictures = (g: Game): Texture => pics ??= bakeArray(g, {
-  w: g.render.quality.name === 'low' ? 128 : 256, layers: 18, repeat: true, mips: true, aniso: g.render.quality.anisotropy, frag: NOISE_GLSL + /* glsl */`
-uniform int uLayer; float col = 0.5, a = 0.0;
-void put( float m, float c ) { if ( m > 0.5 ) { col = c; a = 1.0; } else if ( m > 0.0 && a < 0.5 ) { col = c; a = max( a, m ); } }
-float gnoiseV( vec2 x, vec2 p ) { vec2 i = floor( x ), f = x - i, w = f * f * ( 3.0 - 2.0 * f );
-  #define GV( o ) dot( normalize( h2( mod( i + o, p ) + 200.0 ) * 2.0 - 0.9999 ), f - o )
-  return mix( mix( GV( vec2( 0, 0 ) ), GV( vec2( 1, 0 ) ), w.x ), mix( GV( vec2( 0, 1 ) ), GV( vec2( 1, 1 ) ), w.x ), w.y ) * 1.4; }
-mat2 rot( float t ) { float c = cos( t ), s = sin( t ); return mat2( c, - s, s, c ); }
-/* one leaf from its stalk at 0 to its tip at len along +y */
-void leaf( vec2 p, float len, float wid, float tone, float sharp ) { float v = p.y / len; if ( v < 0.0 || v > 1.0 ) return; float w = wid * pow( sin( 3.14159 * pow( v, sharp ) ), 0.8 ), d = abs( p.x ) - w; float m = smoothstep( 0.006, - 0.004, d ); float vein = smoothstep( 0.0, wid * 0.22, abs( p.x ) ); float half_ = p.x > 0.0 ? 0.1 : - 0.04; put( m, tone + half_ + v * 0.12 - 0.1 * ( 1.0 - vein ) - 0.25 * smoothstep( - 0.02, 0.0, d ) ); }
-void main() {
-  vec2 u = vUv, p = u * 2.0 - 1.0; float n = gfbm( u * 4.0, 4.0, 4 ), f = gfbm( u * 16.0, 16.0, 3 );
-  if ( uLayer == 0 || uLayer == 1 || uLayer == 9 || uLayer == 12 || uLayer == 13 ) {
-    int N = uLayer == 0 ? 120 : uLayer == 1 ? 190 : uLayer == 9 ? 90 : uLayer == 12 ? 190 : 70;
-    for ( int i = 0; i < N; i ++ ) { float k = float( i ), t = k / float( N ); vec2 h = h2( vec2( k, float( uLayer ) * 7.0 + 1.0 ) ), g = h2( vec2( k + 90.0, 3.0 ) ); float r = sqrt( 1.0 - t ) * 0.8, an = k * 2.39996; vec2 c = vec2( cos( an ), sin( an ) ) * r * ( 0.85 + 0.2 * h.x ) + ( h - 0.5 ) * 0.09;
-      if ( uLayer == 13 ) c = vec2( ( h.x - 0.5 ) * 0.9 * ( 1.0 - 0.4 * t ), 1.0 - 2.0 * fract( k * 0.618 ) );
-      float a0 = atan( c.x, c.y ) * 0.4 + ( g.x - 0.5 ) * 4.4, tone = 0.34 + 0.5 * t + ( g.y - 0.5 ) * 0.22; vec2 q = rot( - a0 ) * ( p - c );
-      if ( uLayer == 0 ) leaf( q + vec2( 0.0, 0.08 ), 0.235 + 0.06 * h.y, 0.07, tone, 0.85 );
-      else if ( uLayer == 1 ) leaf( q + vec2( 0.0, 0.05 ), 0.14 + 0.04 * h.y, 0.045, tone, 0.9 );
-      else if ( uLayer == 13 ) leaf( rot( 3.14 + ( g.x - 0.5 ) * 2.0 ) * ( p - c ), 0.24, 0.09, tone, 0.7 );
-      else if ( uLayer == 9 ) { float rr = length( q ), an2 = atan( q.x, q.y ), lobes = 0.055 + 0.075 * pow( abs( cos( an2 * 2.5 ) ), 1.6 ) * step( abs( an2 ), 2.9 ); put( smoothstep( 0.006, - 0.004, rr - lobes ), tone + 0.12 * cos( an2 * 5.0 ) * step( 0.03, rr ) - 0.1 * step( abs( q.x ), 0.006 ) ); }
-      else { q -= ( h2( vec2( k, 33.0 ) ) - 0.5 ) * 0.11; float rr = length( q ), an2 = atan( q.x, q.y ), pet = ( 0.044 + 0.046 * abs( cos( an2 * 2.5 ) ) ) * ( 0.8 + 0.5 * h.x ), tn = 0.56 + 0.24 * t + ( g.y - 0.5 ) * 0.26; put( smoothstep( 0.006, - 0.004, rr - pet ), rr < 0.013 ? tn - 0.14 * step( 0.5, h.y ) : tn + rr * 1.1 - 0.14 * smoothstep( pet * 0.72, pet, rr ) ); }
+/** Leaves, needles and bark, painted once: how light they are in red, their outline in green. */
+export const leafPictures = (g: Game): Texture => pics ??= bakeArray(g, { name: 'leaves', w: g.render.quality.name === 'low' ? 128 : 256, layers: 18, format: 'rg8unorm', repeat: true, mips: true, aniso: g.render.quality.anisotropy, code: /* wgsl */`#include tiles
+var<private> tone: f32 = 0.5; var<private> there: f32 = 0.0;
+/// One more stroke: it covers k of this pixel and is c light.
+fn put(k: f32, c: f32) { if (k > 0.5) { tone = c; there = 1.0; } else if (k > 0.0 && there < 0.5) { tone = c; there = max(there, k); } }
+/// One leaf from its stalk at 0 to its tip at long along +y.
+fn leaf(p: vec2f, long: f32, wide: f32, c: f32, sharp: f32) {
+  let v = p.y / long; if (v < 0.0 || v > 1.0) { return; } let d = abs(p.x) - wide * pow(sin(3.14159 * pow(v, sharp)), 0.8);
+  put(smoothstep(0.006, -0.004, d), c + select(-0.04, 0.1, p.x > 0.0) + v * 0.12 - 0.1 * (1.0 - smoothstep(0.0, wide * 0.22, abs(p.x))) - 0.25 * smoothstep(-0.02, 0.0, d));
+}
+/// Round leaves, small ones, maple, blossom and ivy: many over each other, the upper ones lighter.
+fn tuft(kind: i32, p: vec2f) {
+  let N = select(select(select(70, 90, kind == 9), 190, kind == 1 || kind == 12), 120, kind == 0);
+  for (var i = 0; i < N; i++) {
+    let k = f32(i); let t = k / f32(N); let h = h2(vec2f(k, f32(kind) * 7.0 + 1.0)); let e = h2(vec2f(k + 90.0, 3.0)); var at = vec2f(cos(k * 2.39996), sin(k * 2.39996)) * sqrt(1.0 - t) * 0.8 * (0.85 + 0.2 * h.x) + (h - 0.5) * 0.09; if (kind == 13) { at = vec2f((h.x - 0.5) * 0.9 * (1.0 - 0.4 * t), 1.0 - 2.0 * fract(k * 0.618)); }
+    let c = 0.34 + 0.5 * t + (e.y - 0.5) * 0.22; let q = turn(atan2(at.x, at.y) * 0.4 + (e.x - 0.5) * 4.4) * (p - at);
+    switch kind {
+      case 0: { leaf(q + vec2f(0, 0.08), 0.235 + 0.06 * h.y, 0.07, c, 0.85); } case 1: { leaf(q + vec2f(0, 0.05), 0.14 + 0.04 * h.y, 0.045, c, 0.9); }
+      case 9: { let r = length(q); let a = atan2(q.x, q.y); put(smoothstep(0.006, -0.004, r - 0.055 - 0.075 * pow(abs(cos(a * 2.5)), 1.6) * step(abs(a), 2.9)), c + 0.12 * cos(a * 5.0) * step(0.03, r) - 0.1 * step(abs(q.x), 0.006)); }
+      case 12: { let b = q - (h2(vec2f(k, 33.0)) - 0.5) * 0.11; let r = length(b); let petal = (0.044 + 0.046 * abs(cos(atan2(b.x, b.y) * 2.5))) * (0.8 + 0.5 * h.x); let w = 0.56 + 0.24 * t + (e.y - 0.5) * 0.26; put(smoothstep(0.006, -0.004, r - petal), select(w + r * 1.1 - 0.14 * smoothstep(petal * 0.72, petal, r), w - 0.14 * step(0.5, h.y), r < 0.013)); }
+      default: { leaf(turn(-3.14 - (e.x - 0.5) * 2.0) * (p - at), 0.24, 0.09, c, 0.7); }
     }
-    if ( uLayer == 13 ) put( smoothstep( 0.02, 0.01, abs( p.x + sin( p.y * 5.0 ) * 0.06 ) ) * step( a, 0.5 ), 0.25 );
-  } else if ( uLayer == 2 ) { /* a spruce twig: out along +y */
-    put( smoothstep( 0.03, 0.015, abs( p.x ) - 0.012 ) * step( u.y, 0.96 ), 0.2 );
-    for ( int i = 0; i < 84; i ++ ) { float k = float( i ), t = k / 84.0, s = mod( k, 2.0 ) * 2.0 - 1.0; vec2 h = h2( vec2( k, 41.0 ) ); float y0 = - 1.0 + t * 1.86, len = ( 0.95 - 0.62 * pow( abs( t * 1.5 - 0.42 ), 1.6 ) ) * ( 0.75 + 0.35 * h.x ); len = min( len, 0.96 ); vec2 q = rot( - s * ( 1.02 - 0.55 * t + ( h.y - 0.5 ) * 0.3 ) ) * ( p - vec2( 0.0, y0 ) ); float v = q.y / len; if ( v < 0.0 || v > 1.0 ) continue; float w = 0.036 * ( 1.0 - v * 0.75 ) + 0.016 * abs( sin( v * 40.0 + k ) ); put( smoothstep( 0.008, - 0.004, abs( q.x ) - w ), 0.34 + v * 0.42 + ( h.y - 0.5 ) * 0.2 + ( q.x > 0.0 ? 0.08 : 0.0 ) ); }
-  } else if ( uLayer == 3 ) { /* a palm frond along +y */
-    for ( int i = 0; i < 60; i ++ ) { float k = float( i ), t = floor( k * 0.5 ) / 30.0, s = mod( k, 2.0 ) * 2.0 - 1.0; vec2 h = h2( vec2( k, 51.0 ) ); float y0 = - 1.0 + t * 1.94, len = 0.98 * pow( sin( 3.14159 * ( 0.16 + t * 0.78 ) ), 0.5 ) * ( 0.86 + 0.16 * h.x ); vec2 q = rot( - s * ( 1.12 - 0.62 * t + ( h.y - 0.5 ) * 0.14 ) ) * ( p - vec2( 0.0, y0 ) ); leaf( q, len * 1.04, 0.05, 0.42 + 0.2 * h.y + 0.1 * t, 0.55 ); } put( smoothstep( 0.03, 0.02, abs( p.x ) ) * step( u.y, 0.97 ), 0.74 );
-  } else if ( uLayer == 4 ) { /* a fern frond along +y */
-    for ( int i = 0; i < 52; i ++ ) { float k = float( i ), t = floor( k * 0.5 ) / 26.0, s = mod( k, 2.0 ) * 2.0 - 1.0; float y0 = - 0.96 + t * 1.9, len = 0.92 * ( 1.0 - t ) * smoothstep( - 0.05, 0.22, t ) + 0.07; vec2 q = rot( - s * ( 1.3 - 0.35 * t ) ) * ( p - vec2( 0.0, y0 ) ); float v = q.y / len; if ( v < 0.0 || v > 1.0 ) continue; float w = 0.046 * ( 1.0 - v * 0.82 ) * ( 0.72 + 0.34 * abs( sin( q.y * 46.0 ) ) ); put( smoothstep( 0.008, - 0.004, abs( q.x ) - w ), 0.38 + 0.3 * v + 0.12 * step( 0.0, q.x ) + 0.1 * t ); } put( smoothstep( 0.024, 0.014, abs( p.x ) ) * step( u.y, 0.97 ), 0.3 );
-  } else if ( uLayer == 5 ) { /* hanging strands or bamboo leaves */
-    for ( int s = 0; s < 6; s ++ ) { float k = float( s ), x0 = - 0.82 + k * 0.33 + ( h1( vec2( k, 3.0 ) ) - 0.5 ) * 0.16, end = - 0.97 + 0.55 * h1( vec2( k, 8.0 ) ); float cx = x0 + sin( p.y * 3.0 + k * 2.0 ) * 0.05; if ( p.y > end ) put( smoothstep( 0.014, 0.006, abs( p.x - cx ) ), 0.3 );
-      for ( int i = 0; i < 15; i ++ ) { float y0 = 1.02 - float( i ) * 0.135 - k * 0.02, sd = mod( float( i ), 2.0 ) * 2.0 - 1.0; if ( y0 < end ) continue; vec2 q = rot( 3.14159 - sd * 0.62 ) * ( p - vec2( x0 + sin( y0 * 3.0 + k * 2.0 ) * 0.05, y0 ) ); leaf( q, 0.25, 0.034, 0.44 + 0.3 * h1( vec2( float( i ), k ) ), 0.7 ); } }
-  } else if ( uLayer == 6 ) { /* one big leaf along +y */
-    float v = u.y, w = 0.9 * pow( sin( 3.14159 * pow( clamp( v * 0.96 + 0.03, 0.0, 1.0 ), 0.72 ) ), 0.62 ); float rib = abs( fract( ( u.y - abs( p.x ) * 0.32 ) * 9.0 ) - 0.5 ) * 2.0; float cut = smoothstep( 0.72, 0.98, rib ) * smoothstep( 0.5, 0.95, abs( p.x ) / w ) * 0.3; put( smoothstep( 0.012, - 0.008, abs( p.x ) - w * ( 1.0 - cut ) ), 0.48 + ( p.x > 0.0 ? 0.09 : - 0.03 ) + 0.1 * smoothstep( 0.6, 0.95, rib ) + n * 0.16 + 0.12 * abs( p.x ) ); if ( a > 0.5 ) col = mix( col, 0.82, smoothstep( 0.035, 0.015, abs( p.x ) ) * 0.7 );
-  } else if ( uLayer == 7 ) { /* bark: long furrows that split and join */
-    a = 1.0; vec2 q = vec2( u.x * 7.0, u.y * 2.0 ) + vec2( gnoiseV( u * vec2( 3.0, 3.0 ), vec2( 3.0, 3.0 ) ) * 0.9, 0.0 ); float r1 = abs( gnoiseV( q, vec2( 7.0, 2.0 ) ) ), r2 = abs( gnoiseV( q * vec2( 2.0, 2.0 ) + 3.7, vec2( 14.0, 4.0 ) ) ), fur = smoothstep( 0.0, 0.3, r1 ) * mix( 0.72, 1.0, smoothstep( 0.0, 0.25, r2 ) ), chip = gnoiseV( vec2( u.x * 10.0, u.y * 9.0 ), vec2( 10.0, 9.0 ) ); col = 0.18 + 0.5 * fur + 0.12 * smoothstep( 0.1, 0.4, chip ) * fur + gnoiseV( vec2( u.x * 44.0, u.y * 8.0 ), vec2( 44.0, 8.0 ) ) * 0.12 + n * 0.1;
-  } else if ( uLayer == 8 ) { for ( int i = 0; i < 9; i ++ ) { float k = float( i ); vec2 h = h2( vec2( k, 61.0 ) ); vec2 q = rot( ( h.x - 0.5 ) * 2.2 ) * ( p - vec2( 0.0, - 0.95 + k * 0.14 ) ); float v = q.y / ( 0.55 + 0.6 * h.y ); if ( v > 0.0 && v < 1.0 ) put( smoothstep( 0.02, 0.008, abs( q.x + sin( q.y * 9.0 ) * 0.02 ) - 0.022 * ( 1.0 - v ) ), 0.35 + 0.3 * h.x ); }
-  } else if ( uLayer == 10 ) { a = 1.0; vec4 c = cells( u * 7.0 + n * 0.5, 7.0, 0.9 ); col = 0.62 + n * 0.22 + f * 0.1 - 0.12 * smoothstep( 0.35, 0.1, c.x ) * step( 0.7, h1( c.zw ) );
-  } else if ( uLayer == 11 ) { a = 1.0; col = 0.86 + n * 0.12 + f * 0.06; for ( int i = 0; i < 26; i ++ ) { float k = float( i ); vec2 h = h2( vec2( k, 71.0 ) ), g = h2( vec2( k, 72.0 ) ); vec2 d = abs( fract( u - h + 0.5 ) - 0.5 ); float l = 0.05 + 0.2 * g.x * g.x; float m = smoothstep( l, l * 0.6, d.x ) * smoothstep( 0.013 + 0.012 * g.y, 0.003, d.y + 0.004 * sin( u.x * 60.0 ) ); col = mix( col, 0.13, m * 0.92 ); }
-  } else if ( uLayer == 14 ) { a = 1.0; float y = u.y * 8.0, r = floor( y ), fy = y - r; float x = u.x * 4.0 + mod( r, 2.0 ) * 0.5, fx = abs( fract( x ) - 0.5 ) * 2.0; col = 0.3 + 0.45 * smoothstep( 0.0, 0.3, fy ) * ( 1.0 - 0.5 * smoothstep( 0.6, 1.0, fy ) ) + 0.12 * ( 1.0 - fx ) + f * 0.14 - 0.2 * smoothstep( 0.9, 1.0, fy );
-  } else if ( uLayer == 16 ) { /* leaves all over, no gaps */
-    a = 1.0; col = 0.34; float top = 0.0; for ( int l = 0; l < 4; l ++ ) { float sc = 7.0 + float( l ); vec2 x = u * sc + float( l ) * 3.3, i = floor( x ), fr = x - i; for ( int y = - 1; y <= 1; y ++ ) for ( int k = - 1; k <= 1; k ++ ) { vec2 c = wrap( i + vec2( k, y ), sc ), h = h2( c + float( l ) * 17.0 ); vec2 q = rot( h.x * 6.283 ) * ( fr - vec2( k, y ) - 0.5 - ( h2( c + 5.0 ) - 0.5 ) * 0.8 ); float v = q.y / 0.95 + 0.5, w = 0.27 * sqrt( max( 0.0, 1.0 - pow( abs( v * 2.0 - 1.0 ), 2.0 ) ) ); if ( abs( q.x ) < w ) col = 0.3 + 0.12 * float( l ) + 0.2 * h.y + ( q.x > 0.0 ? 0.07 : - 0.03 ) - 0.12 * smoothstep( w * 0.7, w, abs( q.x ) ); } }
-  } else if ( uLayer == 17 ) { /* a broad fan of spruce: several twigs side by side, ragged at the end */
-    for ( int b = 0; b < 7; b ++ ) { float s = ( float( b ) - 3.0 ) / 3.0, o1 = mod( float( b ) * 3.0, 7.0 ); vec2 base = vec2( s * 0.16, - 1.0 ); float ang = s * 0.62; vec2 q = rot( ang ) * ( p - base ); float L = 1.94 - abs( s ) * 0.42 - 0.16 * h1( vec2( float( b ), 9.0 ) ), v = q.y / L; if ( v < - 0.02 || v > 1.06 ) continue; put( smoothstep( 0.02, 0.01, abs( q.x ) - 0.01 ) * step( v, 0.95 ), 0.2 );
-      for ( int i = 0; i < 44; i ++ ) { float k = float( i ), t = k / 44.0, sd = mod( k, 2.0 ) * 2.0 - 1.0; vec2 h = h2( vec2( k, 41.0 + float( b ) ) ); float len = ( 0.36 - 0.2 * t ) * ( 0.8 + 0.35 * h.x ); vec2 r = rot( - sd * ( 0.95 - 0.45 * t + ( h.y - 0.5 ) * 0.3 ) ) * ( q - vec2( 0.0, t * L * 0.98 ) ); float w = r.y / len; if ( w < 0.0 || w > 1.0 ) continue; put( smoothstep( 0.008, - 0.004, abs( r.x ) - 0.026 * ( 1.0 - w * 0.7 ) ), 0.32 + 0.05 * o1 + w * 0.24 + t * 0.16 + ( h.y - 0.5 ) * 0.16 ); } }
-  } else { a = 1.0; col = 0.7 + n * 0.12 + f * 0.05; }
-  o = vec4( clamp( col, 0.02, 1.0 ), clamp( col, 0.02, 1.0 ), 0.0, a ); }`,
-})
-
-const FLORA_PARS = /* glsl */`uniform highp sampler2DArray tPic; uniform vec4 uLeaf; varying vec4 vPic; float leafTone;`
-const FLORA_MAP = /* glsl */`
-{ vec2 pd = fwidth( vPic.xy ) * float( textureSize( tPic, 0 ).x ); vec4 px = texture( tPic, vec3( vPic.xy, floor( vPic.z + 0.5 ) ) ); px.a *= 1.0 + max( 0.0, log2( max( pd.x, pd.y ) ) ) * 0.28; diffuseColor.a = px.a; if ( vPic.w > 0.9 && ( vPic.z < 1.5 || abs( vPic.z - 9.0 ) < 0.5 || abs( vPic.z - 12.0 ) < 0.5 ) ) { vec3 fc = normalize( cross( dFdx( vViewPosition ), dFdy( vViewPosition ) ) ); float rough = step( float( textureSize( tPic, 0 ).x ), 200.0 ); diffuseColor.a *= smoothstep( 0.06 + 0.16 * rough, 0.34 + 0.24 * rough, abs( dot( fc, normalize( vViewPosition ) ) ) ); } /* twigs seen from the side would be stripes, all the more where weak devices filter less */
-  if ( diffuseColor.a < 0.45 ) discard; diffuseColor.a = 1.0;
-  /* a leaf right before the lens would only be a blot; crowns in the way fade as a whole (render/veil.ts) */
-  if ( vPic.w > 0.1 ) { float see = smoothstep( 0.3, 0.9, length( vViewPosition ) ); if ( see < 1.0 && see < fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) ) discard; }
-  leafTone = px.r / 0.55; diffuseColor.rgb *= mix( leafTone, leafTone * leafTone, 0.35 ); }`
-const FLORA_COVER = /* glsl */`#include <color_fragment>
-#ifdef USE_FOG
-  { float up = dot( normalize( vNormal ), viewMatrix[ 1 ].xyz ) * ( vPic.w < 0.2 && ! gl_FrontFacing ? - 1.0 : 1.0 ); if ( abs( vPic.z - ${PIC.pine2.toFixed(1)} ) < 0.5 ) up -= 0.75 - 0.6 * vPic.y; /* branches stay green near the trunk */
-  diffuseColor.rgb = covered( diffuseColor.rgb, up, clamp( leafTone * 0.6, 0.0, 1.0 ) ); }
-#endif`
-/** The material of everything that grows. */
-export function floraMaterial(g: Game, shine = 0): { material: Material; depth: Material } {
-  const uniforms: Record<string, any> = { tPic: { value: leafPictures(g) }, uLeaf: { value: new Vector4(0.9, 0, 0, shine) } }
-  const m = new MeshLambertMaterial({ side: DoubleSide, vertexColors: true }); m.name = 'flora'; m.defines = { ...m.defines, GECO_WIND: '1.0' }
-  const vert = (s: any) => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aPic; varying vec4 vPic;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPic = aPic;').replace('#include <fog_vertex>', '#include <fog_vertex>\n#if defined( GECO_FADE ) && defined( USE_FOG )\nif ( aPic.w > 0.1 ) { vFade = aFade.x; if ( vFade < 0.004 ) gl_Position = vec4( 2.0, 2.0, 2.0, 1.0 ); }\n#endif') }
-  // Twigs would throw stripes of shadow on themselves, so they look for shade a little nearer to the sun.
-  const lift = (s: any) => { s.vertexShader = s.vertexShader.replace('#include <fog_pars_vertex>', '#include <fog_pars_vertex>\nuniform vec3 gSunDir;').replace('#include <shadowmap_vertex>', `#include <shadowmap_vertex>\n#if defined( USE_SHADOWMAP ) && NUM_SUN_LIGHT_SHADOWS > 0\nvSunShadowWorldPosition.xyz += ( gSunDir * 0.55 + normalize( shadowWorldNormal ) * 0.6 ) * mix( 0.08, min( 1.0, 0.2 * length( position ) ), aPic.w > 0.2 ? 1.0 : aPic.w > 0.1 ? 0.8 : 0.0 );\n#endif`) }
-  m.onBeforeCompile = (s: any) => {
-    Object.assign(s.uniforms, GLOBALS, uniforms, ownPaint(m)); vert(s); lift(s)
-    s.fragmentShader = s.fragmentShader.replace('#include <fog_pars_fragment>', '#include <fog_pars_fragment>\n' + FLORA_PARS + `\n#ifdef USE_FOG\n${COVER_GLSL}\n#endif`).replace('#include <map_fragment>', FLORA_MAP).replace('#include <color_fragment>', FLORA_COVER)
-      .replace('#include <lights_lambert_pars_fragment>', LEAF_LIGHT.replace(/uLeaf\.x/g, '( uLeaf.x * min( vPic.w, 1.0 ) )'))
-      .replace('float faceDirection', 'float unusedFace').replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize( vNormal ); if ( vPic.w < 0.2 && ! gl_FrontFacing ) normal = - normal; vec3 nonPerturbedNormal = normal; totalEmissiveRadiance += diffuseColor.rgb * max( 0.0, vPic.w - 1.0 ) * uLeaf.w;')
   }
-  m.customProgramCacheKey = () => 'geco-flora'
-  const d = new MeshDepthMaterial(); d.side = DoubleSide; d.defines = { GECO_WIND: '1.0' }
-  d.onBeforeCompile = (s: any) => { Object.assign(s.uniforms, { tPic: uniforms.tPic, gTime: GLOBALS.gTime, gWind: GLOBALS.gWind, gPush: GLOBALS.gPush }); vert(s); s.vertexShader = s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvDeep = mvPosition.xyz;').replace('vPic = aPic;', `vPic = aPic; transformed -= normal * ( aPic.w > 0.9 ? min( 0.45, 0.08 * length( position ) ) : aPic.w > 0.2 ? min( 1.2, 0.17 * length( position ) ) : aPic.w > 0.1 ? min( 0.6, 0.09 * length( position ) ) : 0.05 ); /* leaves, the dark heart of a crown, toy crowns and bark each stay clear of their own shadow */`).replace('#include <common>', '#include <common>\nuniform float gTime; uniform vec4 gWind; uniform vec4 gPush[4]; attribute float gSway; varying vec3 vDeep;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform highp sampler2DArray tPic; varying vec4 vPic; varying vec3 vDeep;').replace('#include <map_fragment>', 'if ( texture( tPic, vec3( vPic.xy, floor( vPic.z + 0.5 ) ) ).a < 0.45 || ( vPic.w > 0.9 && abs( normalize( cross( dFdx( vDeep ), dFdy( vDeep ) ) ).z ) < 0.4 ) ) discard;') }
-  d.customProgramCacheKey = () => 'geco-flora-depth'
-  return { material: m, depth: d }
+  if (kind == 13) { put(smoothstep(0.02, 0.01, abs(p.x + sin(p.y * 5.0) * 0.06)) * step(there, 0.5), 0.25); }
+}
+/// A spruce twig, a palm frond and a fern frond: a stalk along +y with needles or leaves on both sides.
+fn frond(kind: i32, p: vec2f, y: f32) {
+  if (kind == 2) { put(smoothstep(0.03, 0.015, abs(p.x) - 0.012) * step(y, 0.96), 0.2); }
+  for (var i = 0; i < select(select(52, 60, kind == 3), 84, kind == 2); i++) {
+    let k = f32(i); let out = f32(i & 1) * 2.0 - 1.0; let h = h2(vec2f(k, f32(kind) * 10.0 + 21.0)); let pair = f32(i / 2);
+    switch kind {
+      case 2: { let t = k / 84.0; let long = min((0.95 - 0.62 * pow(abs(t * 1.5 - 0.42), 1.6)) * (0.75 + 0.35 * h.x), 0.96); let q = turn(out * (1.02 - 0.55 * t + (h.y - 0.5) * 0.3)) * (p - vec2f(0, -1.0 + t * 1.86)); let v = q.y / long; if (v >= 0.0 && v <= 1.0) { put(smoothstep(0.008, -0.004, abs(q.x) - 0.036 * (1.0 - v * 0.75) - 0.016 * abs(sin(v * 40.0 + k))), 0.34 + v * 0.42 + (h.y - 0.5) * 0.2 + select(0.0, 0.08, q.x > 0.0)); } }
+      case 3: { let t = pair / 30.0; let long = 0.98 * pow(sin(3.14159 * (0.16 + t * 0.78)), 0.5) * (0.86 + 0.16 * h.x); leaf(turn(out * (1.12 - 0.62 * t + (h.y - 0.5) * 0.14)) * (p - vec2f(0, -1.0 + t * 1.94)), long * 1.04, 0.05, 0.42 + 0.2 * h.y + 0.1 * t, 0.55); }
+      default: { let t = pair / 26.0; let long = 0.92 * (1.0 - t) * smoothstep(-0.05, 0.22, t) + 0.07; let q = turn(out * (1.3 - 0.35 * t)) * (p - vec2f(0, -0.96 + t * 1.9)); let v = q.y / long; if (v >= 0.0 && v <= 1.0) { put(smoothstep(0.008, -0.004, abs(q.x) - 0.046 * (1.0 - v * 0.82) * (0.72 + 0.34 * abs(sin(q.y * 46.0)))), 0.38 + 0.3 * v + 0.12 * step(0.0, q.x) + 0.1 * t); } }
+    }
+  }
+  if (kind == 3) { put(smoothstep(0.03, 0.02, abs(p.x)) * step(y, 0.97), 0.74); } if (kind == 4) { put(smoothstep(0.024, 0.014, abs(p.x)) * step(y, 0.97), 0.3); }
+}
+/// Hanging strands, or bamboo leaves.
+fn strands(p: vec2f) {
+  for (var j = 0; j < 6; j++) {
+    let k = f32(j); let x = -0.82 + k * 0.33 + (h1(vec2f(k, 3.0)) - 0.5) * 0.16; let end = -0.97 + 0.55 * h1(vec2f(k, 8.0)); if (p.y > end) { put(smoothstep(0.014, 0.006, abs(p.x - x - sin(p.y * 3.0 + k * 2.0) * 0.05)), 0.3); }
+    for (var i = 0; i < 15; i++) { let y = 1.02 - f32(i) * 0.135 - k * 0.02; if (y < end) { continue; } leaf(turn((f32(i & 1) * 2.0 - 1.0) * 0.62 - 3.14159) * (p - vec2f(x + sin(y * 3.0 + k * 2.0) * 0.05, y)), 0.25, 0.034, 0.44 + 0.3 * h1(vec2f(f32(i), k)), 0.7); }
+  }
+}
+/// One big leaf along +y, with ribs and cuts between them.
+fn big(p: vec2f, y: f32, n: f32) {
+  let w = 0.9 * pow(sin(3.14159 * pow(clamp(y * 0.96 + 0.03, 0.0, 1.0), 0.72)), 0.62); let rib = abs(fract((y - abs(p.x) * 0.32) * 9.0) - 0.5) * 2.0; let cut = smoothstep(0.72, 0.98, rib) * smoothstep(0.5, 0.95, abs(p.x) / w) * 0.3;
+  put(smoothstep(0.012, -0.008, abs(p.x) - w * (1.0 - cut)), 0.48 + select(-0.03, 0.09, p.x > 0.0) + 0.1 * smoothstep(0.6, 0.95, rib) + n * 0.16 + 0.12 * abs(p.x)); if (there > 0.5) { tone = mix(tone, 0.82, smoothstep(0.035, 0.015, abs(p.x)) * 0.7); }
+}
+/// Soft hills that repeat after another number of cells along each side, for the long furrows of bark.
+fn longSlope(i: vec2f, f: vec2f, o: vec2f, p: vec2f) -> f32 { let c = i + o; return dot(normalize(h2(c - p * floor(c / p) + 200.0) * 2.0 - 0.9999), f - o); }
+fn longNoise(x: vec2f, p: vec2f) -> f32 { let i = floor(x); let f = x - i; let w = f * f * (3.0 - 2.0 * f); return mix(mix(longSlope(i, f, vec2f(0, 0), p), longSlope(i, f, vec2f(1, 0), p), w.x), mix(longSlope(i, f, vec2f(0, 1), p), longSlope(i, f, vec2f(1, 1), p), w.x), w.y) * 1.4; }
+/// Furrows that split and join.
+fn bark(u: vec2f, n: f32) {
+  let q = u * vec2f(7, 2) + vec2f(longNoise(u * 3.0, vec2f(3)) * 0.9, 0); let deep = smoothstep(0.0, 0.3, abs(longNoise(q, vec2f(7, 2)))) * mix(0.72, 1.0, smoothstep(0.0, 0.25, abs(longNoise(q * 2.0 + 3.7, vec2f(14, 4)))));
+  tone = 0.18 + 0.5 * deep + 0.12 * smoothstep(0.1, 0.4, longNoise(u * vec2f(10, 9), vec2f(10, 9))) * deep + longNoise(u * vec2f(44, 8), vec2f(44, 8)) * 0.12 + n * 0.1;
+}
+fn birch(u: vec2f, n: f32, fine: f32) {
+  tone = 0.86 + n * 0.12 + fine * 0.06; for (var i = 0; i < 26; i++) { let h = h2(vec2f(f32(i), 71.0)); let e = h2(vec2f(f32(i), 72.0)); let d = abs(fract(u - h + 0.5) - 0.5); let l = 0.05 + 0.2 * e.x * e.x; tone = mix(tone, 0.13, smoothstep(l, l * 0.6, d.x) * smoothstep(0.013 + 0.012 * e.y, 0.003, d.y + 0.004 * sin(u.x * 60.0)) * 0.92); }
+}
+/// Leaves all over, no gaps.
+fn foliage(u: vec2f) {
+  tone = 0.34; for (var l = 0; l < 4; l++) {
+    let k = f32(l); let scale = 7.0 + k; let x = u * scale + k * 3.3; let i = floor(x);
+    for (var y = -1; y <= 1; y++) { for (var j = -1; j <= 1; j++) {
+      let o = vec2f(f32(j), f32(y)); let c = wrap2(i + o, scale); let h = h2(c + k * 17.0); let q = turn(h.x * -6.283) * (x - i - o - 0.5 - (h2(c + 5.0) - 0.5) * 0.8); let v = q.y / 0.95 + 0.5; let w = 0.27 * sqrt(max(0.0, 1.0 - pow2(v * 2.0 - 1.0)));
+      if (abs(q.x) < w) { tone = 0.3 + 0.12 * k + 0.2 * h.y + select(-0.03, 0.07, q.x > 0.0) - 0.12 * smoothstep(w * 0.7, w, abs(q.x)); }
+    } }
+  }
+}
+/// A broad fan of spruce: several twigs side by side, ragged at the end.
+fn fan(p: vec2f) {
+  for (var b = 0; b < 7; b++) {
+    let x = (f32(b) - 3.0) / 3.0; let q = turn(x * -0.62) * (p - vec2f(x * 0.16, -1.0)); let long = 1.94 - abs(x) * 0.42 - 0.16 * h1(vec2f(f32(b), 9.0)); let v = q.y / long; if (v < -0.02 || v > 1.06) { continue; } put(smoothstep(0.02, 0.01, abs(q.x) - 0.01) * step(v, 0.95), 0.2);
+    for (var i = 0; i < 44; i++) {
+      let t = f32(i) / 44.0; let h = h2(vec2f(f32(i), 41.0 + f32(b))); let r = turn((f32(i & 1) * 2.0 - 1.0) * (0.95 - 0.45 * t + (h.y - 0.5) * 0.3)) * (q - vec2f(0, t * long * 0.98)); let w = r.y / ((0.36 - 0.2 * t) * (0.8 + 0.35 * h.x)); if (w < 0.0 || w > 1.0) { continue; }
+      put(smoothstep(0.008, -0.004, abs(r.x) - 0.026 * (1.0 - w * 0.7)), 0.32 + 0.05 * f32(b * 3 % 7) + w * 0.24 + t * 0.16 + (h.y - 0.5) * 0.16);
+    }
+  }
+}
+fn paint(u: vec2f, px: vec2f) -> vec4f {
+  let kind = i32(m.uLayer); let p = u * 2.0 - 1.0; let n = gfbm(u * 4.0, 4.0, 4); let fine = gfbm(u * 16.0, 16.0, 3);
+  switch kind {
+    case 0, 1, 9, 12, 13: { tuft(kind, p); } case 2, 3, 4: { frond(kind, p, u.y); } case 5: { strands(p); } case 6: { big(p, u.y, n); } case 7: { there = 1.0; bark(u, n); }
+    case 8: { for (var i = 0; i < 9; i++) { let h = h2(vec2f(f32(i), 61.0)); let q = turn((h.x - 0.5) * -2.2) * (p - vec2f(0, -0.95 + f32(i) * 0.14)); let v = q.y / (0.55 + 0.6 * h.y); if (v > 0.0 && v < 1.0) { put(smoothstep(0.02, 0.008, abs(q.x + sin(q.y * 9.0) * 0.02) - 0.022 * (1.0 - v)), 0.35 + 0.3 * h.x); } } }
+    case 10: { there = 1.0; let c = cells(u * 7.0 + n * 0.5, 7.0, 0.9); tone = 0.62 + n * 0.22 + fine * 0.1 - 0.12 * smoothstep(0.35, 0.1, c.x) * step(0.7, h1(c.zw)); } case 11: { there = 1.0; birch(u, n, fine); }
+    case 14: { there = 1.0; let y = u.y * 8.0; let r = floor(y); let up = y - r; tone = 0.3 + 0.45 * smoothstep(0.0, 0.3, up) * (1.0 - 0.5 * smoothstep(0.6, 1.0, up)) + 0.12 * (1.0 - abs(fract(u.x * 4.0 + wrap(r, 2.0) * 0.5) - 0.5) * 2.0) + fine * 0.14 - 0.2 * smoothstep(0.9, 1.0, up); }
+    case 16: { there = 1.0; foliage(u); } case 17: { fan(p); } default: { there = 1.0; tone = 0.7 + n * 0.12 + fine * 0.05; }
+  }
+  return vec4f(clamp(tone, 0.02, 1.0), there, 0, 1);
+}` })
+
+const PLANT: Hook = {
+  name: 'plants', flags: { ONE_FACE: 1, CUTS: 1 }, attrs: 'aPic: vec4f', vary: 'pic: vec4f, lift: f32', defs: '#include dusted',
+  vertex: /* wgsl */`
+    let leaf = in.aPic.w; let r = length(p); v.pic = in.aPic; v.lift = mix(0.08, min(1.0, 0.2 * r), select(select(0.0, 0.8, leaf > 0.1), 1.0, leaf > 0.2));
+#if SHADOW // leaves, the dark heart of a crown, toy crowns and bark each stay clear of their own shadow
+    p -= n * select(select(select(0.05, min(0.6, 0.09 * r), leaf > 0.1), min(1.2, 0.17 * r), leaf > 0.2), min(0.45, 0.08 * r), leaf > 0.9);
+#endif`,
+  surface: /* wgsl */`
+    let t = textureSample(tPic, tPicS, v.pic.xy, i32(v.pic.z + 0.5)); let leaf = v.pic.w; let kind = v.pic.z; let wide = f32(textureDimensions(tPic).x); let d = fwidth(v.pic.xy) * wide; var a = t.g * (1.0 + max(0.0, log2(max(d.x, d.y))) * 0.28); // far leaves are thinner in the picture than they look
+    if (leaf > 0.9 && (kind < 1.5 || abs(kind - 9.0) < 0.5 || abs(kind - 12.0) < 0.5)) { let coarse = step(wide, 200.0); a *= smoothstep(0.06 + 0.16 * coarse, 0.34 + 0.24 * coarse, abs(dot(normalize(spot.slope), spot.view))); } // twigs seen from the side would be stripes, all the more where weak devices filter less
+    let see = select(1.0, smoothstep(0.3, 0.9, length(apart)), leaf > 0.1); // a leaf right before the lens would only be a blot; crowns in the way fade as a whole (render/veil.ts)
+#if A2C
+    s.alpha = clamp((a - 0.45) / max(fwidth(a), 0.02) + 0.5, 0.0, 1.0) * see; if (s.alpha < 0.02) { discard; }
+#else
+    if (a < 0.45 || (see < 1.0 && see < dots(px))) { discard; }
+#endif
+    if (leaf < 0.2 && !front) { s.normal = -s.normal; spot.flat = s.normal; }
+    let light = t.r / 0.55; s.albedo *= mix(light, light * light, 0.35); var up = spot.flat.y; if (abs(kind - ${PIC.pine2}.0) < 0.5) { up -= 0.75 - 0.6 * v.pic.y; } // branches stay green near the trunk
+    s.albedo = dusted(s.albedo, up, clamp(light * 0.6, 0.0, 1.0)); s.glow += s.albedo * max(0.0, leaf - 1.0) * m.shine; s.leaf = max(1e-4, 0.9 * min(leaf, 1.0)); // light wraps round everything that grows, but shines only through leaves
+    spot.shadeAt += (g.sunDir * 0.55 + normalize(v.face) * 0.6) * v.lift; // twigs would throw stripes of shadow on themselves, so they look for shade a little nearer to the sun`,
+  ready: 's.through = mix(vec3f(1.05), vec3f(1.15, 1.09, 0.73), smoothstep(0.0, 0.12, s.albedo.g - s.albedo.b));',
+  holes: 'if (textureSample(tPic, tPicS, v.pic.xy, i32(v.pic.z + 0.5)).g < 0.45 || (v.pic.w > 0.9 && abs(dot(normalize(cross(dpdx(v.at), dpdy(v.at))), g.look)) < 0.4)) { discard; }',
+}
+/** The material of everything that grows. shine: how strongly glowing plants shine. */
+export function floraMaterial(g: Game, shine = 0): Material {
+  const m = new MeshLambertMaterial({ side: DoubleSide, vertexColors: true }); m.name = 'flora'; m.alphaToCoverage = true; m.userData.crown = 'in.aPic.w > 0.1'
+  return sway(hook(m, { ...PLANT, uniforms: { tPic: { value: leafPictures(g) }, shine: { value: shine } } }), 1)
+}
+
+const STONE: Hook = {
+  name: 'stone', vary: 'wear: vec3f, over: f32', defs: /* wgsl */`
+#if !LOOSE
+#include grid
+#endif
+#if GLEAM
+#include shine
+#endif
+/// A picture laid on a stone from three sides: w is how much each side counts.
+fn around(t: texture_2d_array<f32>, smp: sampler, q: vec3f, w: vec3f) -> vec4f { return textureSample(t, smp, q.zy, $LAYER) * w.x + textureSample(t, smp, q.xz + 0.3, $LAYER) * w.y + textureSample(t, smp, q.xy + 0.6, $LAYER) * w.z; }`,
+  // The colours of a stone are no colours: they say how worn it is, how sheltered, and how high on it.
+  vertex: /* wgsl */`
+    v.wear = in.color; c = o.color;
+#if COPY_COLOR
+    c *= vec4f(in.instanceColor, 1);
+#endif`,
+  world: /* wgsl */`
+#if !LOOSE
+    v.over = w.y - groundY(w.xz);
+#elif COPIES
+    v.over = w.y - in.im3.y;
+#else
+    v.over = w.y - o.b.w;
+#endif`,
+  surface: /* wgsl */`
+    let N = spot.flat; let at = v.at; let rock = m.rock; var w = pow(abs(N), vec3f(4)); w /= w.x + w.y + w.z; let q = at * rock.y; let a = around(tGroundA, tGroundAS, q, w).rgb; let noise = textureSample(tNoise, tNoiseS, at.xz * 0.21 + at.y * 0.13).g;
+    let bx = textureSample(tGroundB, tGroundBS, q.zy, $LAYER).xy * 2.0 - 1.0; let by = textureSample(tGroundB, tGroundBS, q.xz + 0.3, $LAYER).xy * 2.0 - 1.0; let bz = textureSample(tGroundB, tGroundBS, q.xy + 0.6, $LAYER).xy * 2.0 - 1.0; s.normal = normalize(N + 0.8 * (vec3f(0, bx.yx) * w.x + vec3f(by.x, 0, by.y) * w.y + vec3f(bz, 0) * w.z));
+    var c = a * a * m.rockTint * mix(0.55, 1.0, v.wear.g) * mix(0.84, 1.42, smoothstep(0.46, 0.95, v.wear.r + (noise - 0.5) * 0.2)) * (0.8 + 0.35 * v.wear.b); s.ao = v.wear.g * mix(1.0, 0.62, smoothstep(0.5, 0.0, v.over));
+#if !LOOSE
+    let cap = smoothstep(0.55, 0.86, s.normal.y * 0.5 + N.y * 0.5 + (noise - 0.5) * 0.5) * rock.x; let foot = smoothstep(0.42, 0.0, v.over + (noise - 0.5) * 0.45); c = mix(c, textureSample(tColor, tColorS, gridUv(at.xz)).rgb * (0.8 + 0.5 * noise), max(cap, foot * 0.8));
+#endif
+#if GLEAM
+    s.glow += (c + 0.012) * shineAt(gridUv(at.xz + N.xz * 0.8)) * exp(-max(0.0, v.over) * 0.7);
+#endif
+    s.albedo *= c;`,
 }
 /** Stone that belongs to its ground: painted like the cliffs, with moss, sand or snow from the ground on top. */
-export function rockMaterial(ground: { uniforms: Record<string, { value: any }>; loose?: boolean } | null, o: { color?: string; top?: number; tile?: number } = {}): Material {
+export function rockMaterial(ground: { uniforms: Uniforms; loose?: boolean } | null, o: { color?: string; top?: number; tile?: number } = {}): Material {
   const m = new MeshStandardMaterial({ roughness: 0.95, metalness: 0 }); m.name = 'stone'; if (!ground) { m.color.set(o.color ?? '#8b877d'); m.flatShading = true; return m }
-  if (ground.loose) m.defines = { ...m.defines, LOOSE: 1 }; const layer = ground.loose ? '0.0' : '2.0', own = { uRock: { value: new Vector4(o.top ?? 0.6, 1 / (o.tile ?? 3.4), 0, 0) }, uRockTint: { value: new Color(o.color ?? '#ffffff') } }
-  m.onBeforeCompile = (s: any) => {
-    Object.assign(s.uniforms, GLOBALS, ground.uniforms, own, ownPaint(m))
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n#ifndef LOOSE\n${GRID_GLSL}\n#endif\nattribute vec3 color; varying vec3 vWear; varying vec3 vAt; varying vec3 vN; varying float vOver;`)
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n{ vWear = color; mat4 im = modelMatrix;\n#ifdef USE_INSTANCING\nim = im * instanceMatrix;\n#endif\nvAt = ( im * vec4( transformed, 1.0 ) ).xyz; vN = normalize( mat3( im ) * objectNormal );\n#ifdef LOOSE\nvOver = ( im * vec4( transformed, 1.0 ) - im[ 3 ] ).y;\n#else\nvOver = vAt.y - groundY( vAt.xz );\n#endif\n}')
-    s.fragmentShader = s.fragmentShader.replace('#include <clipping_planes_pars_fragment>', `#include <clipping_planes_pars_fragment>\n#ifndef LOOSE\n${GRID_GLSL}\n#endif\nprecision highp sampler2DArray; uniform sampler2DArray tGroundA; uniform sampler2DArray tGroundB; uniform sampler2D tColor; uniform sampler2D tNoise; uniform vec4 uRock; uniform vec3 uRockTint; uniform vec3 uTintA; uniform vec3 uTintB; varying vec3 vWear; varying vec3 vAt; varying vec3 vN; varying float vOver; vec3 rockN; float rockAo;`)
-      .replace('#include <map_fragment>', /* glsl */`{
-  vec3 n0 = normalize( vN ), w = pow( abs( n0 ), vec3( 4.0 ) ); w /= w.x + w.y + w.z; vec3 q = vAt * uRock.y; vec4 a = texture( tGroundA, vec3( q.zy, ${layer} ) ) * w.x + texture( tGroundA, vec3( q.xz + 0.3, ${layer} ) ) * w.y + texture( tGroundA, vec3( q.xy + 0.6, ${layer} ) ) * w.z; vec3 c = a.rgb * a.rgb * uRockTint;
-  #ifndef GROUND_LOW
-    vec4 bx = texture( tGroundB, vec3( q.zy, ${layer} ) ), by = texture( tGroundB, vec3( q.xz + 0.3, ${layer} ) ), bz = texture( tGroundB, vec3( q.xy + 0.6, ${layer} ) ); rockN = normalize( n0 + ( vec3( 0.0, bx.y, bx.x ) * 2.0 - vec3( 0.0, 1.0, 1.0 ) ) * w.x * 0.8 + ( vec3( by.x, 0.0, by.y ) * 2.0 - vec3( 1.0, 0.0, 1.0 ) ) * w.y * 0.8 + ( vec3( bz.x, bz.y, 0.0 ) * 2.0 - vec3( 1.0, 1.0, 0.0 ) ) * w.z * 0.8 );
-  #else
-    rockN = n0;
-  #endif
-  float g1 = texture( tNoise, vAt.xz * 0.21 + vAt.y * 0.13 ).g; c *= mix( 0.55, 1.0, vWear.g ) * mix( 0.84, 1.42, smoothstep( 0.46, 0.95, vWear.r + ( g1 - 0.5 ) * 0.2 ) ) * ( 0.8 + 0.35 * vWear.b ); rockAo = vWear.g;
-  #ifdef LOOSE
-    vec4 gr = vec4( 0.0 ); float cap = 0.0, foot = 0.0;
-  #else
-    vec4 gr = texture( tColor, gridUv( vAt.xz ) ); float cap = smoothstep( 0.55, 0.86, rockN.y * 0.5 + n0.y * 0.5 + ( g1 - 0.5 ) * 0.5 ) * uRock.x, foot = smoothstep( 0.42, 0.0, vOver + ( g1 - 0.5 ) * 0.45 );
-  #endif
-  c = mix( c, gr.rgb * ( 0.8 + 0.5 * g1 ), max( cap, foot * 0.8 ) ); diffuseColor.rgb = c;
-  #if defined( GROUND_SHINE ) && ! defined( LOOSE )
-    totalEmissiveRadiance += ( c + 0.012 ) * shineAt( gridUv( vAt.xz + n0.xz * 0.8 ) ) * exp( - max( 0.0, vOver ) * 0.7 );
-  #endif
-  rockAo *= mix( 1.0, 0.62, smoothstep( 0.5, 0.0, vOver ) ); }`)
-      .replace('#include <normal_fragment_maps>', 'normal = normalize( ( viewMatrix * vec4( rockN, 0.0 ) ).xyz );').replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= rockAo; reflectedLight.indirectSpecular *= rockAo;')
-  }
-  m.customProgramCacheKey = () => 'geco-stone' + (ground.loose ? '-loose' : ''); return m
+  m.vertexColors = true; return hook(m, { ...STONE, flags: { LOOSE: !!ground.loose, LAYER: ground.loose ? 0 : 2 }, uniforms: { ...ground.uniforms, rock: { value: new Vector2(o.top ?? 0.6, 1 / (o.tile ?? 3.4)) }, rockTint: { value: new Color(o.color ?? '#ffffff') } } })
 }
 /** Clear glowing stone. */
 export function crystalMaterial(colors: [string, string, string], power = 1): Material {
-  const m = new MeshStandardMaterial({ roughness: 0.12, metalness: 0, flatShading: true }); m.name = 'crystal'; const c = colors.map((x) => ({ value: new Color(x) })), u = { uC0: c[0], uC1: c[1], uC2: c[2], uPow: { value: power } }
-  m.onBeforeCompile = (s: any) => {
-    Object.assign(s.uniforms, GLOBALS, u, ownPaint(m))
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 color; varying vec3 vCry; varying vec3 vLoc;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCry = color; vLoc = position;')
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uC0, uC1, uC2; uniform float uPow; varying vec3 vCry; varying vec3 vLoc;').replace('#include <emissivemap_fragment>', /* glsl */`{ float rimc = 1.0 - abs( dot( normalize( vViewPosition ), normal ) ); vec3 cc = mix( mix( uC0, uC1, 0.35 + 0.65 * vCry.g ), uC2, smoothstep( 0.45, 1.05, vCry.r ) * 0.75 ); float inner = 0.5 + 0.5 * sin( vLoc.y * 1.7 + vCry.g * 19.0 + sin( vLoc.x * 2.3 + vLoc.z * 1.9 + vLoc.y * 0.9 ) * 1.4 ); diffuseColor.rgb = cc * 0.45; totalEmissiveRadiance += cc * uPow * ( 0.22 + 0.55 * vCry.r * vCry.r + 0.9 * pow( rimc, 2.5 ) + 0.16 * inner ) * ( 0.9 + 0.1 * sin( gTime * 1.1 + vCry.g * 20.0 ) ); }`)
-  }
-  m.customProgramCacheKey = () => 'geco-crystal'; return m
+  const m = new MeshStandardMaterial({ roughness: 0.12, metalness: 0, flatShading: true, vertexColors: true }), [c0, c1, c2] = colors.map((x) => ({ value: new Color(x) })); m.name = 'crystal'
+  return hook(m, {
+    name: 'crystal', uniforms: { c0, c1, c2, power: { value: power } }, vary: 'cry: vec3f, own: vec3f', vertex: 'v.cry = in.color; v.own = p;',
+    surface: /* wgsl */`
+      let high = v.cry.r; let luck = v.cry.g; let p = v.own; let c = mix(mix(m.c0, m.c1, 0.35 + 0.65 * luck), m.c2, smoothstep(0.45, 1.05, high) * 0.75); let inner = 0.5 + 0.5 * sin(p.y * 1.7 + luck * 19.0 + sin(p.x * 2.3 + p.z * 1.9 + p.y * 0.9) * 1.4);
+      s.albedo = c * 0.45; s.glow += c * m.power * (0.22 + 0.55 * high * high + 0.9 * pow(1.0 - abs(dot(spot.view, s.normal)), 2.5) + 0.16 * inner) * (0.9 + 0.1 * sin(g.time * 1.1 + luck * 20.0));`,
+  })
 }

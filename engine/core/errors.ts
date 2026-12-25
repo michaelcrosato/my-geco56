@@ -93,6 +93,7 @@ const ALSO: Record<string, string[]> = {
   color: ['mat', 'tint'], colour: ['color', 'mat'], material: ['mat'], texture: ['mat', 'map'], position: ['pos', 'at'], location: ['pos', 'at'], at: ['pos'], where: ['pos', 'at'], x: ['pos'], y: ['pos'], z: ['pos'], rotation: ['rot', 'yaw'], angle: ['rot', 'yaw', 'cone'], heading: ['yaw', 'rot'],
   radius: ['r', 'range'], width: ['size'], height: ['h', 'size', 'tall'], depth: ['size'], dimensions: ['size'], length: ['h', 'size'], health: ['hp'], maxHealth: ['hp'], life: ['hp', 'seconds'], tags: ['tag'], type: ['body', 'kind', 'mode'], physics: ['body'], dynamic: ['body'], static: ['body'], rigid: ['body'], collider: ['shape'], collision: ['shape', 'body'], onHit: ['touch', 'hit'], onTouch: ['touch'], onDeath: ['death'], onUpdate: ['update'], onCollide: ['touch'], lifetime: ['life'], duration: ['seconds', 'life'], time: ['seconds'],
   intensity: ['power', 'amount'], distance: ['range', 'far'], emissive: ['glow'], roughness: ['rough'], metalness: ['metal'], restitution: ['bounce'], damping: ['drag'], weight: ['mass'], follow: ['target', 'on'], speed: ['speed', 'spin', 'pace'], pace: ['speed'], voice: ['kind'], effect: ['as'], filter: ['as'], volume: ['volume', 'gain'], name: ['title', 'label'], text: ['label', 'title'], anim: ['play'], animation: ['play'], model: ['model', 'look'], sound: ['sfx'], count: ['count', 'amount'], amount: ['count'], icon: ['icon'],
+  min: ['slide'], max: ['slide'], step: ['slide'], slider: ['slide'], options: ['pick', 'items', 'choices'], choices: ['pick', 'items'], select: ['pick'], checkbox: ['toggle'], switch: ['toggle'], checked: ['toggle'], default: ['value'], onClick: ['run', 'set'], click: ['run'], action: ['run'], onSelect: ['run'], onChange: ['set', 'change'], disabled: ['locked'], enabled: ['locked'], items: ['rows'], pages: ['tabs'], section: ['group'], title: ['label'], description: ['note', 'text'], subtitle: ['note', 'text'], side: ['at'],
 }
 const kindOf = (v: any) => v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v
 function matches(v: any, t: TypeSpec): boolean {
@@ -130,6 +131,8 @@ const literals = (t: TypeSpec): any[] => typeof t === 'string' ? [] : 'lit' in t
  * Checks an options object against the interface it is typed with, by name.
  * Unknown options, wrong types and NaN stop with a message that names the option and the fix.
  */
+/** g.creature takes two lists of options. What stands in the wrong one is told where it belongs. */
+const BESIDE: Record<string, [type: string, where: string]> = { CreatureLookOptions: ['CreatureOptions', "the second list, beside pos: g.creature({ kind: 'cat' }, { pos: [0, 3], #: … })"], CreatureOptions: ['CreatureLookOptions', "the first list, with the kind: g.creature({ kind: 'cat', #: … }, { pos: [0, 3] })"] }
 /** In check, shot and play a wrong option is reported and left out, so that one run finds them all. Everywhere else it stops the game. */
 const wrong = (what: string, fix: string) => { if ((globalThis as any).__GECO_TOOL?.lenient) report(new GecoError(what, fix)); else fail(what, fix) }
 export function check<T>(value: T, type: string, where: string): T {
@@ -144,15 +147,17 @@ export function check<T>(value: T, type: string, where: string): T {
     if (v === undefined) continue
     if (!p) {
       if (schema.open) continue
+      const pair = where.startsWith('g.creature') ? BESIDE[type] : undefined; if (pair && (SCHEMAS as Record<string, Schema>)[pair[0]]?.props[key]) { wrong(`${where}: "${key}" stands in the wrong list.`, `It belongs to ${pair[1].replace('#', key)}.`); delete (value as any)[key]; continue }
       const names = Object.keys(schema.props), also = (ALSO[key] ?? ALSO[key.toLowerCase()] ?? []).find((n) => names.includes(n))
       { wrong(`${where}: unknown option "${key}".`, also ? `Use "${also}"${schema.props[also].d ? `: ${schema.props[also].d}` : '.'}` : suggest(key, names) || `Options are: ${names.join(', ')}.`); delete (value as any)[key]; continue }
     }
     if (!matches(v, p.t)) {
       if (typeof v === 'number' && Number.isNaN(v)) { wrong(`${where}: option "${key}" is NaN.`, 'A calculation before this call went wrong, often undefined + number or 0 / 0. Log the values that feed it.'); delete (value as any)[key]; continue }
       const lits = literals(p.t).filter((x) => typeof x === 'string') as string[]
-      if (typeof v === 'string' && lits.length) { wrong(`${where}: "${key}" cannot be "${v}".`, suggest(v, lits) || `Use one of: ${lits.join(', ')}.`); delete (value as any)[key]; continue }
+      if (typeof v === 'string' && lits.length) { wrong(`${where}: "${key}" cannot be "${v}".`, (suggest(v, lits) || `Use one of: ${lits.join(', ')}.`) + (matches(1, p.t) ? ' Or give a number.' : '')); delete (value as any)[key]; continue }
       { wrong(`${where}: option "${key}" should be ${describe(p.t)}, but got ${kindOf(v)} ${short(v)}.`, p.d ? `${key}: ${p.d}` : `Pass ${describe(p.t)}.`); delete (value as any)[key]; continue }
     }
+    if (p.d && /\bradians\b(?! per)/.test(p.d)) for (const x of [v].flat()) if (Number.isInteger(x) && Math.abs(x) > 6) warn(`${where}: "${key}" is ${short(v)}, which looks like degrees.`, `Angles are in radians: deg(${x}) from 'geco', or ${+(x * Math.PI / 180).toFixed(2)}. A full turn is TAU.`)
     const ref = refIn(p.t, v)
     if (ref) check(v, ref, `${where} → ${key}`)
     else if (Array.isArray(v)) { const each = refOf(p.t); if (each) v.forEach((x, i) => { if (x && typeof x === 'object' && !Array.isArray(x)) check(x, each, `${where} → ${key}[${i}]`) }) }
@@ -165,3 +170,14 @@ function short(v: any) { try { const s = JSON.stringify(v); return s && s.length
 const LEGS = ['speed', 'walk', 'sprint', 'jump', 'jumps', 'turn', 'strafe', 'skills', 'plane', 'dashes', 'step', 'camera']
 /** Options for walking, given to something that has no legs. */
 export function legless(o: any, where: string) { if (o.control !== undefined || o.brain) return; const k = LEGS.find((n) => o[n] !== undefined); if (k) warn(`${where}: "${k}" does nothing, because this thing has no legs.`, 'Add control: true and the player steers it, or control: false and your code does, with move(dir) and jump().') }
+
+/** cat.expression = 'joy' would put a word where a call was, and nothing would ever change: that says so. Functions may still be put in their place. */
+export function callsStay(...classes: { prototype: object; name: string }[]) {
+  for (const { prototype: P } of classes) for (const [name, d] of Object.entries(Object.getOwnPropertyDescriptors(P))) {
+    const call = d.value; if (typeof call !== 'function' || name === 'constructor' || name[0] === '_' || !d.configurable) continue
+    Object.defineProperty(P, name, { configurable: true, enumerable: false, get: () => call, set(v) {
+      if (typeof v !== 'function') fail(`${this.label ?? `This ${this.constructor?.name}`}.${name} is a call, not a value.`, `Write .${name}(${typeof v === 'string' ? `'${v}'` : JSON.stringify(v) ?? ''}).`)
+      Object.defineProperty(this, name, { value: v, writable: true, configurable: true, enumerable: true })
+    } })
+  }
+}

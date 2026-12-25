@@ -1,18 +1,19 @@
 // Finds the library names in a game's code. A name counts where it can mean an asset: the word 'snow' in mat: 'snow' is a surface,
 // in weather: 'snow' it is not, and in a line of dialogue it is only a word.
 import fs from 'node:fs'
+import path from 'node:path'
 
-/** Every string in a piece of code with the code just before it. Comments are skipped; texts with ${} inside are cut at them. */
+/** Every string in a piece of code with the code just before it, and where it stands. Comments are skipped; texts with ${} inside are cut at them. */
 export function stringsIn(code) {
   const out = []; let i = 0, line = ''; const n = code.length
-  const text = (q) => { let s = ''; for (; i < n && code[i] !== q; i++) { if (code[i] === '\\') { i++; s += code[i] === 'n' ? '\n' : code[i] ?? ''; continue } if (q !== '`' && code[i] === '\n') break; if (q === '`' && code[i] === '$' && code[i + 1] === '{') { if (s) out.push({ s, before: line, cut: true }); s = ''; i += 2; walk('}'); i--; line = '`'; continue } s += code[i] } i++; return s }
+  const text = (q) => { let s = ''; for (; i < n && code[i] !== q; i++) { if (code[i] === '\\') { i++; s += code[i] === 'n' ? '\n' : code[i] ?? ''; continue } if (q !== '`' && code[i] === '\n') break; if (q === '`' && code[i] === '$' && code[i + 1] === '{') { if (s) out.push({ s, before: line, cut: true, at: i }); s = ''; i += 2; walk('}'); i--; line = '`'; continue } s += code[i] } i++; return s }
   function walk(end) {
     let depth = 0
     for (; i < n; ) {
       const c = code[i], d = code[i + 1]
       if (c === '/' && d === '/') { while (i < n && code[i] !== '\n') i++; continue }
       if (c === '/' && d === '*') { i = code.indexOf('*/', i + 2); if (i < 0) { i = n; return } i += 2; continue }
-      if (c === '"' || c === "'" || c === '`') { i++; const before = line, s = text(c); out.push({ s, before: before.slice(-70), cut: false }); line = (before + '§').slice(-90); continue }
+      if (c === '"' || c === "'" || c === '`') { const at = i++, before = line, s = text(c); out.push({ s, before: before.slice(-70), cut: false, at }); line = (before + '§').slice(-90); continue }
       if (c === '/' && /[=(,:[!&|?{};\n]\s*$/.test(line)) { // a pattern: its quotes are not strings
         let k = i + 1, set = false; for (; k < n && code[k] !== '\n'; k++) { if (code[k] === '\\') k++; else if (code[k] === '[') set = true; else if (code[k] === ']') set = false; else if (code[k] === '/' && !set) break }
         if (code[k] === '/') { i = k + 1; line += 'r'; continue }
@@ -25,11 +26,14 @@ export function stringsIn(code) {
 }
 
 const none = [], S = (...k) => new Set(k), NEEDS = S('needs'), SOUND = S('sfx', 'needs'), MODEL = S('model'), SURFACE = S('material', 'texture'), EITHER = S('material', 'texture', 'model')
+/** Whoever sits in a vehicle, and whoever stands on a podium: somebody of the library, unless a kind of creature has that name. */
+const DRIVER = S('model'), GUEST = S('model')
+let creatures; const isCreature = (w) => (creatures ??= new Set([...JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '../engine/generated/api.json'), 'utf8')).types.CreatureKind.is.matchAll(/'(\w+)'/g)].map((m) => m[1]))).has(w)
 /** What a word may stand for, by the option it is given to … */
 const KEYS = {
-  weather: S('needs', 'weather'), biome: S('ambience', 'needs'), kind: S('needs', 'model'), style: NEEDS, look: NEEDS, theme: NEEDS, looks: NEEDS, fly: none, motes: none, surface: none, time: none, shape: none, body: none, driver: none, edge: none, mode: NEEDS, camera: NEEDS, pick: none, by: none, from: none, foe: none, on: none, use: none,
+  weather: S('needs', 'weather'), biome: S('ambience', 'needs'), kind: S('needs', 'model'), style: NEEDS, look: NEEDS, theme: NEEDS, looks: NEEDS, fly: none, motes: none, surface: none, time: none, shape: none, body: none, driver: DRIVER, edge: none, mode: NEEDS, camera: NEEDS, pick: none, by: none, from: none, foe: none, on: none, use: none,
   tag: none, tags: none, name: MODEL, title: S('font'), tagline: none, id: MODEL, type: MODEL, label: none, text: none, team: none, ease: none, event: none, action: none, howto: none, state: none, key: none, pad: none, touch: none, at: none, align: none, facing: none, lock: none, credits: none, words: none, description: none, desc: none, hint: none, line: none, say: none, story: none, lore: none, note: none, message: none, msg: none, goal: none, intro: none, ending: none,
-  voice: none, as: none, cast: none, lines: none, spoken: none, who: none, speaker: none, controls: none, items: S('icon', 'model', 'sfx', 'texture'), modes: none, levels: none, options: none, choices: none, combo: none, phases: none, pattern: none, legend: none, patrol: none, races: NEEDS, only: none,
+  voice: none, as: none, cast: none, lines: none, spoken: none, who: GUEST, speaker: none, controls: none, items: S('icon', 'model', 'sfx', 'texture'), modes: none, levels: none, options: none, choices: none, combo: none, phases: none, pattern: none, legend: none, patrol: none, races: NEEDS, only: none,
   icon: S('icon'), icons: S('icon'), sfx: SOUND, sound: SOUND, music: S('music', 'needs'), track: S('music'), ambience: S('ambience', 'sfx', 'needs'), mat: SURFACE, base: S('material', 'texture', 'model', 'fonts'), ground: EITHER, path: EITHER, cliff: EITHER, shore: EITHER, road: EITHER, wall: EITHER, floor: EITHER, roof: EITHER, model: MODEL, hold: MODEL, right: MODEL, left: MODEL, back: MODEL, font: S('font'), hdri: S('hdri'), image: S('texture'), portrait: S('texture'),
 }
 /** … or by the function it is passed to. Functions that are not listed may take anything. */
@@ -46,17 +50,20 @@ function roleOf(before) {
   if ((m = /([\w$]+)\??\.?\($/.exec(b))) return Object.hasOwn(CALLS, m[1]) ? CALLS[m[1]] : ANY                   // the first thing passed to a function
   return ANY
 }
-/** The words of a game: a set of strings with the kinds each may stand for in .roles (null: any). */
+/** 'file:line' of a place in a file, as an editor opens it. */
+export const place = ([file, at]) => `${path.relative(process.cwd(), file)}:${fs.readFileSync(file, 'utf8').slice(0, at).split('\n').length}`
+/** The words of a game: a set of strings with the kinds each may stand for in .roles (null: any), the place of each in .at, and what it does not want to be packed in .off. */
 export function namesIn(files, known = () => false) {
-  const words = new Set(); words.roles = new Map(); /** Words that stand where a background sound is asked for. */ words.heard = new Set(); /** Kinds of weather. */ words.weather = new Set()
+  const words = new Set(); words.roles = new Map(); /** The first place where a word stands, better one where it can mean an asset. */ words.at = new Map(); const sure = new Set(); /** Words that stand where a background sound is asked for. */ words.heard = new Set(); /** Kinds of weather. */ words.weather = new Set()
   // bandit_m and rock_1 can only be library names, wherever they stand
-  const add = (w, role) => { for (const k of role ?? []) if (k === 'ambience' || k === 'sfx') words.heard.add(w); else if (k === 'weather') words.weather.add(w)
+  const add = (w, role, at) => { if (at && (!words.at.has(w) || role !== none && !sure.has(w))) { words.at.set(w, at); if (role !== none) sure.add(w) } for (const k of role ?? []) if (k === 'ambience' || k === 'sfx') words.heard.add(w); else if (k === 'weather') words.weather.add(w)
     if (role !== ANY && /^[a-z]+(_[a-z\d]+)+$/.test(w)) role = ANY; words.add(w); if (role === ANY) words.roles.set(w, ANY); else if (words.roles.get(w) !== ANY) { const r = words.roles.get(w) ?? new Set(); for (const k of role) r.add(k); words.roles.set(w, r) } }
-  for (const f of files) for (const { s, before } of stringsIn(fs.readFileSync(f, 'utf8'))) {
+  const stage = files.some((f) => /\.ceremony\(/.test(fs.readFileSync(f, 'utf8'))) // elsewhere who is somebody's name
+  for (const f of files) for (const { s, before, at } of stringsIn(fs.readFileSync(f, 'utf8'))) {
     if (!s || s.length > 400) continue
-    add(s, roleOf(before))
+    const role = roleOf(before); add(s, role === GUEST && !stage || (role === GUEST || role === DRIVER) && isCreature(s) ? none : role, [f, at])
     // Lists in one string: '4 bandit_m, 2 orc' and 'oak birch rock'. A sentence is not a list.
-    if (/[\s,]/.test(s) && /^[\w*/:,\s-]+$/.test(s)) { const parts = s.split(/[\s,]+/).filter(Boolean), real = parts.filter((w) => !/^\d+$/.test(w)); if (/^\s*\d+\s+\w+(\s*,\s*\d+\s+\w+)*\s*$/.test(s) || real.every((w) => w.includes('*') || known(w))) for (const w of real) add(w, ANY) }
+    if (/[\s,]/.test(s) && /^[\w*/:,\s-]+$/.test(s)) { const parts = s.split(/[\s,]+/).filter(Boolean), real = parts.filter((w) => !/^\d+$/.test(w)); if (/^\s*\d+\s+\w+(\s*,\s*\d+\s+\w+)*\s*$/.test(s) || real.every((w) => w.includes('*') || known(w))) for (const w of real) add(w, ANY, [f, at]) }
   }
   // A word in a table is a background sound only in a game that takes its places from tables: 'lava' may also be a planet.
   words.places = files.some((f) => /\b(?:biome|ambience|weather)\??\s*:\s*(?!['"`\s]|false|true|null|string|any|undefined)|\{[^{}:]*\b(?:biome|weather)\s*[,}]|\.ambience\(\s*(?!['"`)]|null)|\.world\(\s*(?![{)'"`])/.test(fs.readFileSync(f, 'utf8')))
@@ -70,8 +77,9 @@ export function namesIn(files, known = () => false) {
   if (files.some((f) => /\b(flightControls|vehicleControls)\(/.test(fs.readFileSync(f, 'utf8')))) for (const w of ['missile', 'wings', 'wind', 'scan']) add(w, S('icon'))
   // People move their hands when they speak.
   if (files.some((f) => /\.(say|speak)\(/.test(fs.readFileSync(f, 'utf8')))) add('talk', none)
-  // assets: ['!lab']: here the word only happens to be a name of the library.
-  for (const w of [...words]) if (/^!\w+$/.test(w)) for (const x of [w, w.slice(1)]) { words.delete(x); words.roles.delete(x); words.heard.delete(x); words.weather.delete(x) }
+  // assets: ['!lab']: here the word only happens to be a name of the library. '!cave*' and '!music:*' take whole families away.
+  words.off = [...words].filter((w) => /^!(\w+:)?[\w*/-]+$/.test(w)).map((w) => w.slice(1))
+  for (const w of words.off) for (const x of ['!' + w, w]) { words.delete(x); words.roles.delete(x); words.heard.delete(x); words.weather.delete(x) }
   return words
 }
 /** May this word stand for an asset of this kind? 'needs' asks for what the engine lists under the word. */

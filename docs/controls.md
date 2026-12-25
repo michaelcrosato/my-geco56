@@ -25,7 +25,7 @@ game({ title: 'Duel', controls: { attack: true, jump: true, dash: true }, play(g
 | `i.held(a)` `i.value(a)` | seconds; 0..1 for triggers |
 | `i.yaw` `i.pitch` `i.look` | where they look; how far the view turned on this step |
 | `i.pointer` | see below |
-| `i.rumble(0.6, 0.2)` | shakes the controller or phone |
+| `i.rumble(0.6, 0.2)` | shakes the controller or phone. Light, triggers that push back, motion: `pads` |
 
 ## The camera decides what looking means
 
@@ -82,4 +82,4 @@ Five buttons stand round the thumb, two above the stick; the rest opens behind *
 
 - Walk by `dir`, not `move`.
 - Do not listen to `keydown` or `pointerdown` yourself: bots go unheard.
-- Your own overlay: `const close = g.inputs.menu(null, { inside: element })` lets every device use its buttons.
+- Your own overlay: `const close = g.ui.nav.over(element)` lets every device use its buttons (`docs menus`). `controls: false`: no listeners at all; the tools then press real keys (`docs testing`).

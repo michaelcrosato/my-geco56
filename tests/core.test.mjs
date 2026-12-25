@@ -14,6 +14,10 @@ test('what is made, seen by a ray and taken away before the first step does no h
     await s.run(1.5); assert.deepEqual(await s.eval((g) => [g.state.seen, g.state.c.pos.y < 1]), [true, true], end); assert.deepEqual(await s.errors(), [], end); await s.close()
   }
 })
+test('what is made and moved is found in the same step, and what stands still is not lost', async () => {
+  const s = await play(`g.plane({ size: 200 }); g.box({ pos: [40, 0, 30], size: 2 }); g.state.lost = []; const down = (x: number, z: number) => g.physics.ray([x, 9, z], [0, -1, 0], { max: 20 })?.point.y ?? NaN; let n = 0
+    g.update(() => { const x = (++n * 7) % 20, b = g.box({ pos: [0, 1, 0], body: 'dynamic' }); b.pos.set(x, 3, -5); const seen = [down(x, -5) - 3.5, down(40, 30) - 1, down(-60, 50)]; if (!seen.every((v) => Math.abs(v) < 0.6)) g.state.lost.push(seen.join()); b.remove() })`); await s.run(1); assert.deepEqual(await s.eval((g) => g.state.lost), []); assert.deepEqual(await s.errors(), []); await s.close()
+})
 test('events, tags, timers, tweens and async code run in game time', async () => {
   const s = await play(`
     const log: string[] = (g.state.log = [])
@@ -41,4 +45,34 @@ test('[x, z] stands on top of thick ground, on the floor of a room and on a rock
 test('a tween reports its progress under every name people try', async () => {
   const s = await play(`g.box({ pos: [0, 0, 0] }); g.state.n = [0, 0, 0]; const o = { x: 0 }; g.tween(o, { x: 1 }, 0.2, { step: () => { g.state.n[0]++ } }); g.tween(o, { x: 1 }, 0.2, { update: () => { g.state.n[1]++ } }); g.tween(o, { x: 1 }, 0.2, { onUpdate: () => { g.state.n[2]++ } })`)
   await s.run(0.5); const n = await s.eval((g) => g.state.n); assert.ok(n[0] > 8 && n[0] === n[1] && n[1] === n[2]); assert.deepEqual(await s.errors(), []); await s.close()
+})
+test('a body taken out by hand does not trouble the end of the scene', async () => {
+  const s = await play(`const gate = g.box({ pos: [0, 1, 0], body: 'static' }), b = gate.body!; b.remove(); g.state.none = gate.body === undefined && b.colliders.length === 0 /* nobody who still holds it reaches into shapes that are gone */; b.remove(); gate.remove(); g.character('knight_m', { pos: [3, 0] })`)
+  await s.run(0.2); assert.equal(await s.eval((g) => g.state.none), true); await s.eval(async (g) => { await g._enter('play', {}) }); await s.run(0.5); assert.deepEqual(await s.errors(true), []); await s.close()
+})
+test('what a plugin listens to from its install on stays when the scene changes; what a scene listens to ends with it', async () => {
+  const s = await play(`import { game, type Plugin } from 'geco'
+const heard: string[] = []; (window as any).heard = heard
+const mine: Plugin = { name: 'mine', install(g) { g.on('ring', () => { heard.push('plugin') }); const off = g.on('ring', () => { heard.push('gone') }); off(); g.update(() => { (window as any).steps = ((window as any).steps ?? 0) + 1 }) } }
+game({ title: 'Stays', plugins: [mine], play(g) { g.on('ring', () => { heard.push('scene') }) } })`)
+  await s.eval(async (g) => { g.emit('ring'); await g._enter('play', {}); g.emit('ring'); window.steps = 0 }); await s.run(0.5)
+  assert.deepEqual(await s.eval(() => window.heard), ['plugin', 'scene', 'plugin', 'scene']); assert.equal(await s.eval(() => window.steps), 30); assert.deepEqual(await s.errors(true), []); await s.close()
+})
+test('a boat that has turned round can still roll', async () => {
+  const s = await play(`const boat = g.box({ pos: [0, 1, 0], size: [1, 1, 3], rot: 2.6 }); g.frame(() => { boat.object.rotation.z = 0.2 }); g.state.up = () => new THREE.Vector3(0, 1, 0).applyQuaternion(boat.object.quaternion).y; g.state.yaw = () => boat.object.rotation.y`)
+  await s.run(0.3); assert.ok(await s.eval((g) => g.state.up()) > 0.95); assert.ok(Math.abs(await s.eval((g) => g.state.yaw()) - 2.6) < 1e-3); await s.close()
+})
+test('speeds are vectors or lists, and nothing else moves a thing out of sight', async () => {
+  const s = await play(`const c = g.creature('wolf', { pos: [0, 0] }), b = g.ball({ pos: [4, 2, 0], r: 0.4, body: 'dynamic' }), t = (f: () => void) => { try { f(); return '' } catch (e: any) { return e.message } }
+    b.push([0, 5, 0]); c.launch([0, 6, 0]); g.state.v = [b.vel.y, c.vel.y]; g.state.e = [t(() => c.launch({ x: 1, y: NaN, z: 0 })), t(() => b.push(5 as any)), t(() => c.push([1, 2] as any))]`)
+  const r = await s.eval((g) => [g.state.v, g.state.e]); assert.deepEqual(r[0], [5, 6]); for (const e of r[1]) assert.match(e, /speed in three directions.*\n {2}Fix: .*\[0, 8, 0\]/); await s.run(0.5); assert.deepEqual(await s.errors(true), []); await s.close()
+})
+test('a call that is set like a value says so; a function may take its place', async () => {
+  const s = await play(`const c: any = g.creature('cat', { pos: [0, 0] }), b: any = g.box({ pos: [3, 1] }), t = (f: () => void) => { try { f(); return '' } catch (e: any) { return e.message } }
+    g.state.e = [t(() => { c.expression = 'joy' }), t(() => { b.tint = '#f00' })]; b.die = () => { g.state.own = 1 }; b.die(); c.expression('joy'); g.state.dist = b.dist([3, 1])`)
+  const r = await s.eval((g) => [g.state.e, g.state.own, g.state.dist]); assert.match(r[0][0], /expression is a call, not a value\.\n {2}Fix: Write \.expression\('joy'\)/); assert.match(r[0][1], /tint is a call/); assert.equal(r[1], 1); assert.equal(r[2], 0); assert.deepEqual(await s.errors(true), []); await s.close()
+})
+test('the display keeps the time that is played, in many short runs as in one long one', async () => {
+  const s = await play(`g.box({ pos: [0, 1] }); g.state.shown = 0; g.frame((dt) => { g.state.shown += dt })`), go = (sec, n) => s.eval(async (g, [sec, n]) => { const t = g.time, was = g.state.shown; for (let i = 0; i < n; i++) await window.__geco.run(sec); return (g.state.shown - was) / (g.time - t) }, [sec, n])
+  for (const [sec, n] of [[0.05, 20], [1 / 60, 30], [1, 1], [0.1, 10]]) { const k = await go(sec, n); assert.ok(Math.abs(k - 1) < 0.07, `${n} runs of ${sec.toFixed(3)} s: shown ${k.toFixed(2)} of it`) } await s.close()
 })

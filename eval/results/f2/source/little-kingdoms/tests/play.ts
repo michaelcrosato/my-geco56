@@ -20,7 +20,7 @@ test('Bramble is aimed with a finger that slides', async (t, g: any) => {
 test('Bramble is aimed with a stick, and cancelled', async (t, g: any) => {
   await t.start('play', { level: 'vale' }); await t.wait(1); g.sieges[0].call(); await t.wait(5); const H = lk(g).H; await t.press('hero'); await t.wait(0.2); await t.press('cancel'); await t.wait(0.1); t.expect(!H.aiming, 'cancelled'); t.equal(H.rest, 0)
   await t.press('hero'); await t.wait(0.1); t.move(1, 0); await t.wait(0.15); t.move(0, 0); await t.press('confirm'); await t.wait(1.3); t.equal(H.state, 'fight')
-}, { device: 'tv' })
+}, { device: 'desktop' })
 test('the train runs when it is signalled, and hurts', async (t, g: any) => {
   await t.start('play', { level: 'vale' }); await t.wait(1); const S = g.sieges[0]; S.call(); await t.wait(3); for (let i = 0; i < 40 && lk(g).rail.rest <= 0; i++) { await t.wait(0.5); if (S.foes.some((e: any) => e.along > 11.5)) await t.press('train') } await t.wait(8); t.expect(S.beaten > 0, 'somebody was run over')
 })

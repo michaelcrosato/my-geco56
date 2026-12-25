@@ -1,6 +1,6 @@
 import { Object3D, Quaternion, Vector3, Euler } from 'three'
 import type { Game } from '../game'
-import { clamp, dampAngle, toVec, yawOf, type Place, type Tint } from './math'
+import { clamp, dampAngle, toVec, yawOf, type Place, type Tint, toSpeed } from './math'
 import { fail, guard, warn } from './errors'
 import type { Body } from '../physics/physics'
 import type { VoiceName } from '../audio/lines'
@@ -60,7 +60,8 @@ export interface HurtOptions {
   /** Takes health without a flinch, a flash or a sound, as fire and poison do. */
   soft?: boolean
 }
-export type EntityEvent = 'incoming' | 'beaten' | 'touch' | 'untouch' | 'impact' | 'hurt' | 'heal' | 'death' | 'remove' | 'land' | 'jump' | 'step' | 'interact' | 'click' | (string & {})
+/** Any other word is fine as well, for events of your own. */
+export type EntityEvent = 'incoming' | 'beaten' | 'touch' | 'untouch' | 'impact' | 'hurt' | 'heal' | 'death' | 'remove' | 'land' | 'jump' | 'step' | 'dash' | 'strike' | 'attack' | 'stun' | 'splash' | 'interact' | 'click' | 'pause' | 'unpause' | (string & {})
 
 /** Events people often expect under another name. Events of your own may be called anything else. */
 const EVENT_ALSO: Record<string, string> = { dead: 'death', die: 'death', died: 'death', dying: 'death', kill: 'death', killed: 'death', destroyed: 'remove', destroy: 'remove', removed: 'remove', hit: 'hurt', damage: 'hurt', damaged: 'hurt', hitted: 'hurt', collide: 'touch', collision: 'touch', collisionstart: 'touch', contact: 'touch', overlap: 'touch', trigger: 'touch', enter: 'touch', touchend: 'untouch', leave: 'untouch', tap: 'click', press: 'click', landed: 'land', jumped: 'jump', use: 'interact', used: 'interact', healed: 'heal' }
@@ -69,6 +70,8 @@ export function misheard(event: string, where: string) { const to = EVENT_ALSO[S
 let nextId = 1
 /** @internal Every scene counts from 1, so that the same thing has the same number on every machine. */
 export const resetIds = () => { nextId = 1 }
+/** @internal Runs what makes things and takes them away again, and gives their numbers back: for copies that only one machine makes. */
+export const unnumbered = <T>(make: () => T): T => { const n = nextId; try { return make() } finally { nextId = n } }
 /** @internal What stands rests on the ground at the origin if it is given no place. */
 export const standing = <T extends EntityOptions>(o: T): T => o.pos === undefined ? { ...o, pos: [0, 0] } : o
 /** Anything in the world. Change pos, yaw, vel or scale at any time and the engine keeps the model and physics in step. */
@@ -90,7 +93,7 @@ export class Entity {
   /** Tells 'beaten' at 1 health instead of dying. */ lasts = false; private _beaten = false
   /** Nobody hurts their own team, and minds hunt the others. */ team?: string
   /** Your own values. */ data: Record<string, any>
-  /** False once it has died or was removed. */ alive = true
+  /** False once it has died or was removed. */ alive = true; /** How often it has died: more than once if it was brought back. */ deaths = 0
   /** @internal walks, looks and fights by itself: a character or a creature */ actor = false
   /** Seconds during which it cannot be hurt. */
   safe = 0
@@ -105,13 +108,14 @@ export class Entity {
   /** @internal For things that are neither upright nor small: how far along a line a shot of radius r meets it, -1 for not at all, 0 to let the shape of its body decide. */ _struck?(from: Vector3, dir: Vector3, dist: number, r: number): number
   /** @internal previous step, for smooth drawing between steps */
   readonly _p0 = new Vector3(); readonly _q0 = new Quaternion(); _jump = true; _yaw: number | null = null
+  /** @internal its speed before it does anything on this step: what has changed since is its own doing, the rest was done to it */ readonly _v0 = new Vector3()
   /** @internal the colour the game gave it, share of its speed that cold and frost leave it, and whether it is frozen stiff */ _hue?: [Tint, number]; _slow = 1; _ice = false
   private handlers = new Map<string, ((a: any, b: any, c?: any) => void)[]>()
   /** @internal The game has said which way it looks at first. */ _turned = false
   /** @internal Its height came from the ground, so land that is made later lifts it. */ _rests = false
 
   constructor(readonly g: Game, o: EntityOptions = {}, object?: Object3D) {
-    this._ob = object ?? new Object3D()
+    this._ob = object ?? new Object3D(); this._ob.rotation.reorder('YXZ') // so that x and z of its rotation are pitch and roll whichever way it looks
     this.name = o.name ?? ''; this.voice = o.voice
     this.data = o.data ?? {}
     if (o.pos !== undefined) { toVec(o.pos, this.pos, (x, z) => g.groundAt(x, z), 'pos'); this._rests = Array.isArray(o.pos) && o.pos.length === 2 }
@@ -156,10 +160,12 @@ export class Entity {
   }
 
   // ---- distances ----
+  /** Where it is in the world, also while it rides in a car or is carried: pos is counted from what carries it then. A copy: write to pos to move it. */
+  get place(): Vector3 { const v = this.pos.clone(); for (let p = this.parent; p; p = p.parent) v.multiply(p.scale).applyQuaternion(p.quat).add(p.pos); return v }
   /** Metres to a place, ignoring height unless full is true. */
-  dist(target: Place, full = false) { toVec(target, _v); return full ? _v.distanceTo(this.pos) : Math.hypot(_v.x - this.pos.x, _v.z - this.pos.z) }
+  dist(target: Place, full = false) { toVec(target, _v); const p = this.parent ? this.place : this.pos; return full ? _v.distanceTo(p) : Math.hypot(_v.x - p.x, _v.z - p.z) }
   /** Flat unit vector towards a place. */
-  dirTo(target: Place, full = false) { const d = toVec(target).sub(this.pos); if (!full) d.y = 0; return d.lengthSq() > 1e-10 ? d.normalize() : d.set(0, 0, 0) }
+  dirTo(target: Place, full = false) { const d = toVec(target).sub(this.parent ? this.place : this.pos); if (!full) d.y = 0; return d.lengthSq() > 1e-10 ? d.normalize() : d.set(0, 0, 0) }
   /** True when target is within the cone in front (angle is the full width, in radians). */
   sees(target: Place, range = 12, angle = 2) { return this.dist(target) <= range && this.forward.dot(this.dirTo(target)) >= Math.cos(angle / 2) }
 
@@ -176,6 +182,7 @@ export class Entity {
     this.g._emit(event, this, a)
   }
   /** @internal */ _has(event: string) { return this.handlers.has(event) }
+  /** @internal its listeners, a list for each event */ get _ears() { return this.handlers.values() }
 
   // ---- health ----
   /** Takes health away, with knock-back and effects. Returns the damage done. */
@@ -199,14 +206,14 @@ export class Entity {
   /** @internal what a hit looks like */ _afterHurt(info: Hurt) { this.g.flashEntity?.(this, info) }
   heal(amount: number) { if (!this.alive) return; this.hp = clamp(this.hp + amount, 0, this.maxHp); if (this.hp > 1) this._beaten = false; this.emit('heal', amount) }
   /** Ends its life: runs death handlers, then removes it. Characters fall first. */
-  die(info: Hurt = { amount: 0 }) { if (!this.alive) return; this.alive = false; this.emit('death', info); this._afterDeath() }
+  die(info: Hurt = { amount: 0 }) { if (!this.alive) return; this.alive = false; this.deaths++; this.emit('death', info); this._afterDeath() }
   /** @internal */ _afterDeath() { this.remove() }
-  /** Adds speed, whatever moves it. */
-  push(v: Vector3) { this.vel.add(v) }
+  /** Adds speed: e.push([0, 8, 0]). */
+  push(v: Vector3 | [number, number, number]) { this.vel.add(toSpeed(v, `${this.label}.push`, _v)) }
 
   // ---- family ----
   /** Carries another entity along with this one. */
-  attach(child: Entity, offset: [number, number, number] = [0, 0, 0]) {
+  attach<T extends Entity>(child: T, offset: [number, number, number] = [0, 0, 0]): T {
     child.parent = this; this.children.push(child); this.object.add(child.object); child.pos.fromArray(offset); child._snap(); child._ob.position.copy(child.pos); return child
   }
   addTag(...t: string[]) { for (const x of t) { this.tags.add(x); this.g._retag(this) } return this }
@@ -232,7 +239,7 @@ export class Entity {
   _raise(by: number) { this.pos.y += by; this._snap() }
   /** @internal jump to the current place without smoothing */
   _snap() { this._p0.copy(this.pos); this._q0.copy(this.quat); this._jump = true }
-  /** @internal */ _keep() { this._p0.copy(this.pos); this._q0.copy(this.quat); this._jump = false }
+  /** @internal */ _keep() { this._p0.copy(this.pos); this._q0.copy(this.quat); this._v0.copy(this.vel); this._jump = false }
   /** @internal draws between the last two steps */
   _place(alpha: number) {
     const ob = this._ob

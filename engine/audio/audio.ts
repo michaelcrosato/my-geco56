@@ -1,6 +1,7 @@
 import type { Game, Plugin } from '../game'
 import { Entity } from '../core/entity'
 import { check, fail, suggest, warn } from '../core/errors'
+import { hubSettings } from '../core/hub'
 import { clamp } from '../core/math'
 import { LOOKS } from '../render/looks'
 import { Ambience } from './ambience'
@@ -91,18 +92,21 @@ export class Audio {
   get level() { const m = this.mixer.graph.meter, x = new Float32Array(m.fftSize); m.getFloatTimeDomainData(x); let s = 0; for (const v of x) s += v * v; return 10 * Math.log10(s / x.length + 1e-12) }
   private filters(t: number) { const G = this.mixer.graph, now = this.ctx.currentTime, p = this.g.paused && !this.g.ui?.asking, k = 0.028 ** this.muffled; G.world.frequency.setTargetAtTime(20000 * k, now, t); G.tune.frequency.setTargetAtTime(20000 * Math.min(0.03 ** (this.muffled * 0.6), p ? 0.045 : this.wasSlow ? 0.14 : 1), now, t); G.tuneGain.gain.setTargetAtTime(p ? 0.6 : 1, now, t) }
 
+  private worked = 0
   /** @internal */ frame(dt: number) {
     const { g, mixer } = this, G = mixer.graph, now = this.ctx.currentTime, s = g.save, lvl = (v: any) => v === undefined || v === true ? 1 : v === false ? 0 : clamp(+v) ** 1.6
-    const all = g.tool.mute ? 0 : lvl(s.$sound), mus = lvl(s.$music), sfx = lvl(s.$sfx), say = lvl(s.$voice ?? s.$sfx)
+    // In 52in1 the player has set the volume of music and of all else for every game there: the game's own is times that.
+    const hub = hubSettings(), rest = hub?.effects ?? 1, all = g.tool.mute ? 0 : lvl(s.$sound), mus = lvl(s.$music) * (hub?.music ?? 1), sfx = lvl(s.$sfx) * rest, say = lvl(s.$voice ?? s.$sfx) * rest
     if (all !== this.vol[0]) { G.out.gain.setTargetAtTime(1, now, 0.03); this.master.gain.setTargetAtTime(all, now, 0.03); this.vol[0] = all }
-    if (mus !== this.vol[1]) G.bus.music.gain.setTargetAtTime(mus * 0.75, now, 0.05), this.vol[1] = mus
-    if (sfx !== this.vol[2]) { for (const b of ['sfx', 'ui', 'ambience'] as Bus[]) G.bus[b].gain.setTargetAtTime(sfx, now, 0.03); this.vol[2] = sfx }
-    if (say !== this.vol[3]) G.bus.voice.gain.setTargetAtTime(say, now, 0.03), this.vol[3] = say
-    const still = g.paused && !g.ui?.asking; if (still !== this.wasPaused) { this.wasPaused = still; G.worldGain.gain.setTargetAtTime(still ? 0 : 1, now, 0.06); this.filters(0.08) }
+    if (mus !== this.vol[1]) G.bus.music.gain.setTargetAtTime(mus, now, 0.05), this.vol[1] = mus
+    if (sfx !== this.vol[2]) { for (const b of ['sfx', 'ui', 'ambience', 'pad'] as Bus[]) G.bus[b].gain.setTargetAtTime(sfx, now, 0.03); this.vol[2] = sfx }
+    if (say !== this.vol[3]) { for (const b of ['voice', 'aside'] as Bus[]) G.bus[b].gain.setTargetAtTime(say, now, 0.03); this.vol[3] = say }
+    const still = mixer.held; if (still !== this.wasPaused) { this.wasPaused = still; G.worldGain.gain.setTargetAtTime(still ? 0 : 1, now, 0.06); this.filters(0.08) }
     const slow = g.speed < 0.75; if (slow !== this.wasSlow) { this.wasSlow = slow; this.filters(0.12) }
     mixer.rich = g.render.quality.name !== 'low'; const rig = g.render.rigs[0]; mixer.hrtf = /high|ultra/.test(g.render.quality.name) && rig?.mode === 'first'
     if (mixer.time > this.probeAt) { this.probeAt = mixer.time + 0.5; this.probe() }
-    mixer.update(dt); this.ambience.update(); if (mixer.bank.busy || mixer.bank.idle) mixer.bank.work(g.time < 1.5 || g.paused ? 7 : g.render.fps > 56 ? 4 : 2) /* more while there is time to spare */
+    mixer.update(dt); this.ambience.update(); // Recordings are unpacked and sounds worked out in what time can be spared: a share of it, not so much for every picture, or a machine with ten pictures a second, whose card is slow and whose processor waits, would hear them last.
+    const at = performance.now(), gone = Math.min(100, at - this.worked); this.worked = at; if (mixer.bank.busy || mixer.bank.idle) mixer.bank.work(g.time < 1.5 || g.paused ? Math.max(7, gone * 0.4) : gone * (g.render.fps > 56 ? 0.24 : 0.12))
   }
   /** @internal the volume of the player's setting, after everything */ master!: GainNode
   /** Feels its way around with a few rays to find out what kind of place this is. */

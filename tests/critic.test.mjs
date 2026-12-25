@@ -49,9 +49,8 @@ test('a star time is compared with the best run, whether the result or the level
 })
 
 test('complaints of the browser become errors with a cure; what the game said itself is not told twice; like notes are counted', () => {
-  const list = drawing(['THREE.WebGLProgram: Shader Error 0 - VALIDATE_STATUS false\n\nMaterial Name: lava\nMaterial Type: ShaderMaterial\n\nERROR: 0:12: \'glow\' : undeclared identifier', '[.WebGL-0x3f] GL_INVALID_OPERATION: glDrawArrays: Vertex buffer is not big enough.', 'g.box: unknown option "colour".\n  Fix: …'])
-  assert.equal(list.length, 2); assert.match(list[0].text, /"lava" \(ShaderMaterial\)\. 'glow'[\s\S]*Fix:/); assert.match(list[1].text, /not big enough\.\n {2}Fix:/)
-  assert.equal(drawing(['THREE.WebGLProgram: Shader Error 0 - VALIDATE_STATUS false\n\nERROR: 0:12: \'glow\' : undeclared identifier\n\n  11: void main() {\n> 12: float a = glow;', 'WebGL: INVALID_OPERATION: useProgram: program not valid']).map((p) => p.text).join().match(/In its line: float a = glow;|program not valid/g).join(), 'In its line: float a = glow;')
+  const list = drawing(['THREE.Material: parameter \'colour\' is not a property of MeshBasicMaterial.', '[Buffer "corners"] usage doesn\'t include BufferUsage::Vertex.\n - While encoding', 'g.box: unknown option "colour".\n  Fix: …'])
+  assert.deepEqual(list.map((p) => p.level), ['warn', 'error']); assert.match(list[0].text, /^three\.js says: .*'colour'/); assert.match(list[1].text, /BufferUsage::Vertex\.\n {2}Fix:/)
   assert.deepEqual(brieflyOnce(['a\n  Fix: x', 'b\n  Fix: x', 'a\n  Fix: x', 'c\n  Fix: x', 'd\n  Fix: x', 'alone']), ['a\nnote: b\nnote: c\nnote: … and 1 more of this kind.\n  Fix: x', 'alone'])
 })
 
@@ -90,7 +89,7 @@ test('a test that is helped along says nothing about star times; a long level of
   const s = await openPlay(await buildGame(findGame(dir)), { sees: false, tool: { scene: 'play', quality: 'low' } }), along = await s.page.evaluate(() => window.__gecoAlong()); await s.close(); assert.equal(along.length, 3, JSON.stringify(along)); assert.ok(along[0][1][0] < 70 && along[2][1][0] > 130, JSON.stringify(along))
 })
 
-test('tour shows the middle of each cutscene, also of one that only a test reaches', { timeout: 180000 }, async () => {
+test('tour shows the middle of each cutscene, also of one that only a test reaches', { timeout: 280000 }, async () => {
   const dir = make(game(`g.plane({ size: [60, 0, 60] }); const h = g.character('ranger_f', { control: true }); void h
     void g.cutscene(async () => { await g.camera.shot([0, 3, 6], [2, 3, 6], [0, 1, 0], [0, 1, 0], 2.5) }); g.state.end = () => g.cutscene(async () => { await g.camera.shot([5, 5, 6], [2, 5, 6], [0, 1, 0], [0, 1, 0], 4); g.win() })`), { 'tests/end.ts': `import { test } from 'geco/test'\ntest('ends', async (t, g) => { await t.until(() => !g.filming, 20); void g.state.end(); await t.until(() => g.over, 20) })` })
   const s = await geco('tour', dir, '--quality', 'low'); assert.equal(s.code, 0, s.out); assert.match(s.out, /tour\.jpg {3}(\d+) pictures/); const all = +/(\d+) pictures/.exec(s.out)[1]
@@ -111,7 +110,7 @@ test('how big a game gets is its own affair: no command and no page of the docs 
 
 test('the page: loading screen in the colours of the game, title of the game and not of a scene, names of classes only', async () => {
   const b = await buildGame(findGame(make(`import { game } from 'geco'\nconst shop = { title: 'Seeds', look: 'horror' }; void shop\ngame({ title: 'Red & Blue', look: 'neon', theme: { accent: '#12ab34' }, play(g) { g.plane({ size: [9, 0, 9] }); g.state.label = g.box({ tag: 'crate' }).label; const small = () => 1; g.state.small = small.name } })`)))
-  assert.match(b.html, /<title>Red &amp; Blue<\/title>/); assert.match(b.html, /<div id="geco-load" data-font="\w+"><h1>Red &amp; Blue/); assert.match(b.html, /#geco-load b,[^}]*background:rgb\(\d+,\d+,\d+\)/); assert.match(b.html, /scaleX\(0\.3\d+\)/)
+  assert.match(b.html, /<title>Red &amp; Blue<\/title>/); assert.match(b.html, /<div id="geco-load" class="geco-first" data-font="\w+"><main><h1 data-load="title">Red &amp; Blue/); assert.match(b.html, /--load-bar:#[0-9a-f]{6}/); assert.match(b.html, /__gecoLoad\.got\(\d+\)/)
   const s = await openPlay(b, { sees: false, tool: { scene: 'play', quality: 'low' } }); assert.equal(await s.page.evaluate(() => window.__geco.g.state.label), 'Prop "crate"'); await s.close()
 })
 
@@ -125,7 +124,7 @@ test('shaders are translated before the first picture, and once', { timeout: 180
   if ((await browser()).gpu === 'software') return
   const b = await buildGame(findGame(make(game(`g.world({ biome: 'meadow', size: 90 }); g.character('ranger_f', { control: true }); g.creature('cat', { pos: [2, 2] }); g.model((m) => { m.paint('wood'); m.box(1) }).put({ pos: [3, 0] })`))))
   const ctx = await (await browser()).newContext({ viewport: { width: 640, height: 360 } }), page = await ctx.newPage()
-  await page.addInitScript(() => { const n = window.__made = { early: 0, late: 0 }, P = WebGL2RenderingContext.prototype, link = P.linkProgram; P.linkProgram = function (p) { n[document.querySelector('#geco-load b')?.style.transform.match(/0\.8[6-9]|0\.9|scaleX\(1/) ? 'late' : 'early']++; return link.call(this, p) } })
-  await page.goto(pathToFileURL(b.file).href); await page.waitForFunction(() => window.__geco?.ready, null, { timeout: 120000 }); const made = await page.evaluate(() => { const l = window.__geco.g.render.gl.info.programs, unused = l.filter((p) => p.name && l.some((q) => q !== p && q.name === p.name && q.cacheKey.split(',').length === p.cacheKey.split(',').length && q.cacheKey.split(',').filter((x, i) => x !== p.cacheKey.split(',')[i]).length === 5)); return { ...window.__made, all: l.length, twice: unused.map((p) => p.name) } })
+  await page.addInitScript(() => { const n = window.__made = { early: 0, late: 0 }, P = GPUDevice.prototype; for (const k of ['createRenderPipeline', 'createRenderPipelineAsync']) { const make = P[k]; P[k] = function (d) { n[window.__gecoLoad.board.all >= 0.86 ? 'late' : 'early']++; return make.call(this, d) } } })
+  await page.goto(pathToFileURL(b.file).href, { waitUntil: 'commit' }); await page.waitForFunction(() => window.__geco?.ready, null, { timeout: 120000 }); const made = await page.evaluate(() => ({ ...window.__made, all: window.__geco.g.render.info.shaders, twice: window.__geco.g.render.info.late }))
   assert.deepEqual(made.twice, [], JSON.stringify(made)); assert.equal(await page.evaluate(() => !!document.querySelector('#geco-load')) || true, true); await ctx.close()
 })

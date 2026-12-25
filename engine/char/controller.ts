@@ -4,6 +4,7 @@ import type { Game } from '../game'
 import type { Entity } from '../core/entity'
 import { GROUPS } from '../physics/physics'
 import { angleTo, clamp } from '../core/math'
+import { gripAt, slowed } from '../kit/grip'
 
 export interface MoverShape { /** Half as wide as it is. */ radius: number; /** Feet to top. Less while it crouches. */ height: number; /** Highest step it walks up. */ step: number; /** Steepest slope it can stand on, in radians. */ slope: number }
 const _d = new Vector3(), _c = new Vector3(), _n = new Vector3(), RING = [[0, 0], [0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]] as const
@@ -27,38 +28,54 @@ export class Mover {
   /** Moves along one line only, as in side-scrollers. */ plane?: 'x' | 'z'
   /** Seconds in which it falls through platforms that can be jumped through. */ drop = 0
   /** Speed of what it stands on or has just jumped off: jumps from a moving platform or a belt keep it. */ readonly carry = new Vector3()
+  /** How firmly feet hold where it stands: 1 is firm ground, below that they slide, above it they stick (kit/grip.ts). */ grip = 1
+  /** What blows on it on this step, in metres per second: it is carried along, unless it leans against that. */ readonly blown = new Vector3()
+  /** @internal It dashes: its feet hardly touch the ground, whatever that is. */ sure = false
   /** @internal */ ignore?: (e: Entity) => boolean
   private cosSlope: number; private ride = { on: undefined as Entity | undefined, at: new Vector3(), yaw: 0 }
   constructor(readonly g: Game, readonly e: Entity, readonly s: MoverShape) { this.cosSlope = Math.cos(s.slope) }
 
   /** How strong gravity is for it. High jumpers fall harder, or their jumps would feel like the moon. */
   get heavy() { const j = (this.e as any).jumpHeight ?? 1.5; return 1.15 * clamp(j / (1.85 * Math.max(1, this.s.height / 1.8)), 1, 2.4) }
-  /** Speed that carries it up this many metres. */
-  rise(height: number) { return Math.sqrt(2 * this.g.physics.gravity * this.heavy * height) }
+  /** Speed that carries it up this many metres. Out of glue nobody jumps as high. */
+  rise(height: number) { return Math.sqrt(2 * this.g.physics.gravity * this.heavy * height * (this.grip > 1 && this.air < 0.12 ? slowed(this.grip) : 1)) }
   /** Gravity for one step. held: the jump is still held, which makes the top of it a little rounder. */
   fall(dt: number, held = false) { const v = this.e.vel; v.y = Math.max(this.plane ? -26 : -45, v.y - this.pull(v.y, held) * dt) }
   /** @internal m/s² downwards at this speed upwards. Whoever works out an arc ahead asks here too. */ pull(v: number, held: boolean) { return this.g.physics.gravity * this.heavy * (held && Math.abs(v) < 1.7 ? 0.6 : v < 0 ? 1.26 : 1) }
   /** May it stand on this or bump into it now? */
   private solid(o: Entity, feet: number) { const t = o.data.through; return t === undefined || (this.drop <= 0 && this.e.vel.y < 6 && feet >= o.pos.y + t - 0.14) }
 
+  /** Adds to out how far what it stands on has taken it since the last step, whether that moves by its speed, by a tween, as a belt, or because a game sets its place. Whoever stands on a turntable turns with it. */
+  ferry(dt: number, out: Vector3) {
+    const { e, ride, ground: on } = this; if (!on) return
+    if (on.alive && ride.on === on) {
+      out.x += on.pos.x - ride.at.x; out.z += on.pos.z - ride.at.z; out.y += on.pos.y - ride.at.y
+      const turn = angleTo(ride.yaw, on.yaw)
+      if (Math.abs(turn) > 1e-5 && Math.abs(turn) < 0.5) { const x = e.pos.x - on.pos.x, z = e.pos.z - on.pos.z, c = Math.cos(turn), k = Math.sin(turn); out.x += x * c + z * k - x; out.z += -x * k + z * c - z; e.yaw += turn }
+    }
+    const b = on.data.belt as { x: number; z: number } | undefined; if (b) { out.x += b.x * dt; out.z += b.z * dt }
+  }
+  /** Remembers where that is now, for the next step. */
+  note() { const on = this.ground, r = this.ride; r.on = on; if (on) { r.at.copy(on.pos); r.yaw = on.yaw } }
+  /** On ice feet find little to push with: what it changes of its speed by itself in one step is cut short, while a blow has its full effect. Mud and glue hold it back, however fast it came. */
+  private grasp(dt: number) {
+    const { e, grip, normal: n } = this, x = e as any, v = e.vel, v0 = e._v0; if (this.sure || x.burst || x.skills?.state) return
+    if (grip > 1) { const top = (x.speed ?? 5) * slowed(grip), now = Math.hypot(v.x, v.z), k = now > top ? Math.max(top, Math.hypot(v0.x, v0.z) - 45 * dt) / now : 1; if (k < 1) { v.x *= k; v.z *= k } return }
+    const dx = v.x - v0.x, dz = v.z - v0.z, l = Math.hypot(dx, dz), most = grip * 50 * dt; if (l > most) { v.x = v0.x + dx / l * most; v.z = v0.z + dz / l * most }
+    if (n.y < 0.996) { const pull = this.g.physics.gravity * n.y * dt; v.x += n.x * pull; v.z += n.z * pull }
+  }
+
   /** Moves by e.vel for one step and corrects e.pos and e.vel for what was in the way. */
   move(dt: number) {
     const { e, s, g } = this, P = g.physics, R = P.R, w = P.world, r = s.radius, was = this.grounded, y0 = e.pos.y
-    P.flush(); this.wall = false; if (this.free > 0) this.free -= dt; if (this.drop > 0) this.drop -= dt
+    P.flush(); this.wall = false; if (this.free > 0) this.free -= dt; if (this.drop > 0) this.drop -= dt; if (was && this.grip !== 1) this.grasp(dt)
     const flat = this.plane, px = e.pos.x, pz = e.pos.z; if (flat) e.vel[flat === 'x' ? 'z' : 'x'] = 0
     _d.copy(e.vel).multiplyScalar(dt)
-    const plat = was ? this.ground : undefined, ride = this.ride, x0 = _d.x, z0 = _d.z, y1 = _d.y
-    // Carried along by what it stands on, whether that moves by its speed, by a tween or because a game sets its place.
-    if (plat?.alive && ride.on === plat) {
-      _d.x += plat.pos.x - ride.at.x; _d.z += plat.pos.z - ride.at.z; _d.y += plat.pos.y - ride.at.y
-      const turn = angleTo(ride.yaw, plat.yaw)
-      if (Math.abs(turn) > 1e-5 && Math.abs(turn) < 0.5) { const x = e.pos.x - plat.pos.x, z = e.pos.z - plat.pos.z, c = Math.cos(turn), k = Math.sin(turn); _d.x += x * c + z * k - x; _d.z += -x * k + z * c - z; e.yaw += turn }
-    }
-    if (plat) {
-      const b = plat.data.belt as { x: number; z: number } | undefined; if (b) { _d.x += b.x * dt; _d.z += b.z * dt }
-      this.carry.set(_d.x - x0, _d.y - y1, _d.z - z0).divideScalar(dt); if (this.carry.lengthSq() > 400) this.carry.set(0, 0, 0)
-    } else if (was) this.carry.set(0, 0, 0)
+    const plat = was ? this.ground : undefined, x0 = _d.x, z0 = _d.z, y1 = _d.y
+    if (plat) { this.ferry(dt, _d); this.carry.set(_d.x - x0, _d.y - y1, _d.z - z0).divideScalar(dt); if (this.carry.lengthSq() > 400) this.carry.set(0, 0, 0) }
+    else if (was) this.carry.set(0, 0, 0)
     else { const k = Math.exp(-0.7 * dt); this.carry.x *= k; this.carry.z *= k; _d.x += this.carry.x * dt; _d.z += this.carry.z * dt }
+    const wind = this.blown; if (wind.x || wind.z) { _d.x += wind.x * dt; _d.z += wind.z * dt; wind.set(0, 0, 0) }
     if (flat) _d[flat === 'x' ? 'z' : 'x'] = 0
     const own = e.body?.rb, feet = e.pos.y, n = clamp(Math.ceil(_d.length() / (r * 0.45)), 1, 10); _d.divideScalar(n)
     const skip = (c: any) => { const o = P.owners.get(c.handle); return !o || (o !== e && !this.ignore?.(o) && this.solid(o, feet)) }
@@ -95,7 +112,7 @@ export class Mover {
       }
     }
     if (flat) { if (flat === 'x') e.pos.z = pz; else e.pos.x = px }
-    this.stand(was, own, dt, skip); if (this.wall && this.grounded && !flat) this.round(dt, own, skip); else if (this.aside > 0) this.aside -= dt; const on = this.ground as Entity | undefined; ride.on = on; if (on) { ride.at.copy(on.pos); ride.yaw = on.yaw }
+    this.stand(was, own, dt, skip); if (this.wall && this.grounded && !flat) this.round(dt, own, skip); else if (this.aside > 0) this.aside -= dt; this.note()
     this.air = this.grounded ? 0 : this.air + dt
     // A step up or down moves the body at once and the picture smoothly.
     if (this.grounded && was && !(plat && (plat.body?.kind ?? 'static') !== 'static')) { const dy = e.pos.y - y0 - e.vel.y * dt; if (Math.abs(dy) > 0.06) this.lift = clamp(this.lift - dy, -s.step * 1.2, s.step * 1.2) }
@@ -128,7 +145,7 @@ export class Mover {
       if (i === 0) { best = y; owner = P.owners.get(h.collider.handle); this.normal.set(h.normal.x, h.normal.y, h.normal.z); break }
       if (y > best && (!was || y - e.pos.y < s.step * 0.6)) { best = y; owner = P.owners.get(h.collider.handle); this.normal.set(0, 1, 0) }
     }
-    if (best > -Infinity) { e.pos.y = best; e.vel.y = 0; this.grounded = true; this.ground = owner }
+    if (best > -Infinity) { e.pos.y = best; e.vel.y = 0; this.grounded = true; this.ground = owner; this.grip = gripAt(g, owner, e.pos) }
     else if (steep) { const k = 18 * dt; e.vel.x += steep.x * k; e.vel.z += steep.z * k; if (e.vel.y > -6) e.vel.y = Math.min(e.vel.y, -2) }
   }
 }

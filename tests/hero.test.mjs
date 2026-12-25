@@ -55,7 +55,7 @@ test('without a player it goes where the code says, and mistakes are answered', 
 })
 test('the clock keeps the best run, its splits and its ghost, and changes nothing in the world', async () => {
   const s = await play(`g.box({ pos: [0, -0.5, 0], size: [90, 1, 90] }); const h = g.character('toy_knight', { pos: [0, 0], control: true, camera: { mode: 'third', yaw: 0 } }); g.state.h = h; const r = g.state.r = g.run(h, { name: 'test' }); g.update(() => { if (h.pos.z > 4) r.split('gate'); if (h.pos.z > 9 && !r.over) g.state.end = r.finish() })`, cfg)
-  const go = async (wait) => { await s.run(0.6); await s.eval((g) => g.player.input.set({ dir: { x: 0, z: 1 } })); await s.run(0.4); await s.eval((g, w) => g.player.input.set({ dir: { x: 0, z: w } }), wait); await s.run(0.5); await s.eval((g) => g.player.input.set({ dir: { x: 0, z: 1 } })); await s.run(2.2); return s.eval((g) => ({ end: g.state.end, splits: { ...g.state.r.splits }, ghost: g.scene.children.some((c) => c.name === 'ghost of the best run'), n: g.entities.length })) }
+  const go = async (wait) => { await s.run(0.6); await s.eval((g) => g.player.input.set({ dir: { x: 0, z: 1 } })); await s.run(0.4); await s.eval((g, w) => g.player.input.set({ dir: { x: 0, z: w } }), wait); await s.run(0.5); await s.eval((g) => g.player.input.set({ dir: { x: 0, z: 1 } })); await s.run(2.2); return s.eval((g) => ({ end: g.state.end, splits: { ...g.state.r.splits }, ghost: g.scene.children.some((c) => c.name === 'ghost'), n: g.entities.length })) }
   const a = await go(1); assert.ok(a.end.record && a.end.before === undefined && a.splits.gate > 0.5 && !a.ghost, JSON.stringify(a)); await s.eval(async (g) => { g.go('play', {}, 0); await __geco.run(0.05) })
   const b = await go(0); assert.ok(!b.end.record && b.end.gap > 0.3 && b.ghost && b.n === a.n, JSON.stringify(b)); assert.deepEqual(await s.errors(), []); await s.close()
 })
@@ -75,6 +75,14 @@ test('every kind of hero shows behind a wall when seen from above, but not behin
     assert.equal(await at('wall', 5), false, 'not at once'); assert.equal(await at('wall', 40), true, 'behind a wall'); assert.equal(await at('post', 40), false, 'not behind a post'); assert.equal(await at('low', 40), false, 'not for its feet')
     await s.eval((g) => { g.filming = true }); assert.equal(await at('wall', 40), false, 'not in a film'); await s.close()
   }
+})
+test('seen from above, dark heroes and bosses on dark ground have a soft edge of light; on bright ground they need none', async () => {
+  const edges = async (floor) => {
+    const s = await play(`g.sky({ time: 12 }); g.plane({ size: 90, mat: '${floor}' }); const dark = (tag, x, o) => g.model((m) => { m.paint('#101214'); m.cylinder(0.5, 1.5).at(0, 0.75) }).put({ pos: [x, 0], hp: 9, tag, ...o }); g.state.all = [dark('hero', -3, { control: true, camera: false }), dark('other', 0, {}), dark('boss', 3, {})]; g.camera.follow([0, 0, 0], { mode: 'top', distance: 12 })`, { sees: true, page: { width: 480, height: 270 } }); await s.run(0.5)
+    // Where the picture is brighter than without what is drawn for it, and whom of the three that is next to.
+    const r = await s.eval(async (g) => { const { late } = g.render.pipeline, lum = (d, i) => d[i] * 0.2 + d[i + 1] * 0.7 + d[i + 2] * 0.1, { w, data: a } = await g.render.pixels(); late.visible = false; const { data: b } = await g.render.pixels(), at = g.state.all.map((e) => (e.pos.clone().project(g.camera.three).x / 2 + 0.5) * w), n = [0, 0, 0]; let most = 0; for (let i = 0; i < a.length; i += 4) { const d = lum(a, i) - lum(b, i), far = at.map((x) => Math.abs(x - i / 4 % w)); most = Math.max(most, d); if (d > 5) n[far.indexOf(Math.min(...far))]++ } return { n, most, at } }); assert.deepEqual(await s.errors(), []); await s.close(); return r
+  }
+  const dark = await edges('#141618'), bright = await edges('#8fae72'); assert.ok(dark.n[0] > 60 && dark.n[2] > 60 && dark.n[1] === 0 && dark.most < 90, JSON.stringify(dark)); assert.ok(bright.n.every((n) => n < 10), JSON.stringify(bright))
 })
 test('a round shadow lies below whoever is in the air, on the first thing there, and goes when it lands', async () => {
   for (const body of Object.values(BODY)) {
@@ -133,5 +141,5 @@ test('a stunned glider falls, and nothing goes round in circles', async () => {
   await s.run(0.4); await s.eval(async (g) => { g.player.input.set({ press: ['jump'], hold: ['jump'] }); await __geco.run(0.8) }); assert.equal(await s.eval((g) => g.find('h').doing), 'glide'); await s.eval(async (g) => { g.find('h').rooted = 1; await __geco.run(0.5) }); assert.notEqual(await s.eval((g) => g.find('h').doing), 'glide'); assert.deepEqual(await s.errors(), []); await s.close()
 })
 test('things that keep turning are not taken for degrees, degrees are', async () => {
-  const s = await play(`const a = g.box({ pos: [0, 1, 0] }); g.update(() => a.setRot(g.clock.tick * 0.2))`); await s.run(6); assert.deepEqual(await s.errors(true), []); await s.eval((g) => g.box({ pos: [2, 1, 0], rot: 90 })); assert.match((await s.errors(true)).join(' '), /looks like degrees/); await s.close()
+  const s = await play(`const a = g.box({ pos: [0, 1, 0] }); g.update(() => a.setRot(g.clock.tick * 0.2))`); await s.run(6); assert.deepEqual(await s.errors(true), []); await s.eval((g) => g.box({ pos: [2, 1, 0], rot: 90 })); await s.eval((g) => { g.light({ pos: [0, 3, 0], cone: 52 }); g.light({ pos: [0, 3, 0], cone: 0.8 }) }); assert.match((await s.errors(true)).join(' '), /looks like degrees/); assert.match((await s.errors(true)).join('\n'), /g\.light: "cone" is 52, which looks like degrees\.[\s\S]*deg\(52\) from 'geco', or 0\.91/); await s.close()
 })

@@ -1,8 +1,8 @@
 // The land under a town: one drawing whose roads, yards, fields and paving are painted by distance, so that every bend stays soft and nothing has to be laid in pieces; and the water around it.
 import { BufferAttribute, BufferGeometry, Color, DataTexture, DataUtils, HalfFloatType, LinearFilter, Mesh, MeshStandardMaterial, NearestFilter, PlaneGeometry, RedFormat, RGBAFormat, UnsignedByteType, Vector2, Vector3, Vector4 } from 'three'
 import type { Game } from '../../game'
-import { GLOBALS } from '../../render/chunks'
 import { clamp, smooth, toColor } from '../../core/math'
+import { hook } from '../../gpu/shader'
 import { GLEAM, NIGHT } from './stock'
 import { S, WATER, type TownLand } from './ground'
 import type { TownFamily } from './kinds'
@@ -34,10 +34,10 @@ export class Land {
     for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) this.settle(c, r)
     const nx = this.X.length, nz = this.Z.length, pos = new Float32Array(nx * nz * 3), nor = new Float32Array(nx * nz * 3), wet = new Float32Array(nx * nz), idx: number[] = []; for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const k = (j * nx + i) * 3; pos[k] = this.X[i]; pos[k + 2] = this.Z[j]; wet[k / 3] = t.ground.dry(this.X[i], this.Z[j]) } for (let j = 0; j + 1 < nz; j++) for (let i = 0; i + 1 < nx; i++) { const a = j * nx + i, b = a + 1, c = a + nx, d = c + 1; if ((i + j) & 1) idx.push(a, c, b, b, c, d); else idx.push(a, c, d, a, d, b) }
     const geo = new BufferGeometry(); geo.setAttribute('position', new BufferAttribute(pos, 3)); geo.setAttribute('normal', new BufferAttribute(nor, 3)); geo.setAttribute('aWet', new BufferAttribute(wet, 1)); geo.setIndex(idx); const w = WAYS[family], c = (s: string) => ({ value: toColor(s, new Color()) })
-    this.u = { tWay: { value: this.wayTex }, tTint: { value: this.tintTex }, uSpan: { value: new Vector4(H, n, SPAN, w.half) }, uG1: { value: this.a }, uG2: { value: this.b }, uDry: c(skin.dry), uSand: c(skin.sand), uRock: c(skin.rock), uSoil: c(skin.soil), uW1: c(w.a), uW2: c(w.b), uW3: c(w.c), uLine: c(w.line), uCrop: { value: new Vector4(0, 0, 0, 0) }, uGrid: { value: 0 }, uTicks: GLOBALS.gTime, uDark: { value: 0 }, uRing: { value: new Vector4(0, 0, 0, 0) }, uHigh: { value: 0 }, uSnow: { value: 0 }, tGleam: GLEAM.tex }
-    this.mesh = new Mesh(geo, this.paint()); Object.assign(this.mesh, { name: 'town land', receiveShadow: true, castShadow: true }); this.mesh.userData.noRoof = this.mesh.userData.noCollide = true; g.scene.add(this.mesh); this.rise(0, 0, nx - 1, nz - 1); this.ways(0, 0, n - 1, n - 1); this.season(t.season, 0)
-    this.wu = { tDepth: { value: this.depthTex }, uShal: c(skin.water[0]), uDeep: c(skin.water[1]), uFoam: c(skin.foam), uTicks: GLOBALS.gTime, uArea: { value: new Vector3(H + 20, this.D, 0) }, uIce: { value: 0 }, uFlow: { value: new Vector2(0.4, 0.12) } }
-    const wg = new PlaneGeometry(H * 2 + 170, H * 2 + 170, 1, 1); wg.rotateX(-Math.PI / 2); this.water = new Mesh(wg, this.sea()); Object.assign(this.water, { name: 'town water', receiveShadow: true, renderOrder: 1 }); this.water.userData.noRoof = this.water.userData.noCollide = true; g.scene.add(this.water)
+    this.u = { tWay: { value: this.wayTex }, tTint: { value: this.tintTex }, uSpan: { value: new Vector4(H, n, SPAN, w.half) }, uG1: { value: this.a }, uG2: { value: this.b }, uDry: c(skin.dry), uSand: c(skin.sand), uRock: c(skin.rock), uSoil: c(skin.soil), uW1: c(w.a), uW2: c(w.b), uW3: c(w.c), uLine: c(w.line), uCrop: { value: new Vector4(0, 0, 0, 0) }, uGrid: { value: 0 }, uDark: { value: 0 }, uRing: { value: new Vector4(0, 0, 0, 0) }, uHigh: { value: 0 }, uSnow: { value: 0 }, tGleam: GLEAM.tex }
+    this.mesh = new Mesh(geo, ground(family, this.u, /candy|diorama|clay|toon|retro/.test(String((g as any).config.look ?? '')))); Object.assign(this.mesh, { name: 'town land', receiveShadow: true, castShadow: true }); this.mesh.userData.noRoof = this.mesh.userData.noCollide = true; g.scene.add(this.mesh); this.rise(0, 0, nx - 1, nz - 1); this.ways(0, 0, n - 1, n - 1); this.season(t.season, 0)
+    this.wu = { tDepth: { value: this.depthTex }, uShal: c(skin.water[0]), uDeep: c(skin.water[1]), uFoam: c(skin.foam), uArea: { value: new Vector3(H + 20, this.D, 0) }, uIce: { value: 0 }, uFlow: { value: new Vector2(0.4, 0.12) } }
+    const wg = new PlaneGeometry(H * 2 + 170, H * 2 + 170, 1, 1); wg.rotateX(-Math.PI / 2); this.water = new Mesh(wg, sea(this.wu)); Object.assign(this.water, { name: 'town water', receiveShadow: true, renderOrder: 1 }); this.water.userData.noRoof = this.water.userData.noCollide = true; g.scene.add(this.water)
     g.terrainHeight = (x, z) => this.height(x, z); g.onEnd(() => { for (const x of [geo, wg, this.wayTex, this.tintTex, this.depthTex, this.gleamTex, this.mesh.material as any, this.water.material as any]) x.dispose() })
   }
   /** Height of the ground, with the level places under houses and roads. */
@@ -83,59 +83,78 @@ export class Land {
   season(s: Season, seconds = 6) { const [a, b] = this.skin.grass[s], A = toColor(a, new Color()), B = toColor(b, new Color()); if (!seconds) { this.a.copy(A); this.b.copy(B); this.k = 1 } else { this.from = [this.a.clone(), this.b.clone(), A, B]; this.k = 0; this.pace = 1 / seconds } }
   private pace = 1
   frame(dt: number) { const f = this.from; if (f && this.k < 1) { this.k = Math.min(1, this.k + dt * this.pace); this.a.lerpColors(f[0], f[2], this.k); this.b.lerpColors(f[1], f[3], this.k) } this.u.uDark.value = NIGHT.value; this.u.uSnow.value = this.g.sky.now.white; this.water.position.y = this.t.high; this.wu.uArea.value.z = this.t.high; this.u.uHigh.value = this.t.high; const ice = this.skin.ice && this.t.season === 'winter' ? 1 : 0, I = this.wu.uIce; I.value += (ice - I.value) * Math.min(1, dt * 0.3) }
-
-  private paint() {
-    const m = new MeshStandardMaterial({ roughness: 0.95, metalness: 0 }), base = m.onBeforeCompile, u = this.u, fam = this.family, toy = /candy|diorama|clay|toon|retro/.test(String((this.g as any).config.look ?? '')); m.name = 'town ground'; m.defines = { ...m.defines, GECO_NO_COVER: '' }
-    m.onBeforeCompile = function (this: any, s: any, r: any) {
-      base.call(this, s, r); Object.assign(s.uniforms, u); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aWet; varying float vWet; varying vec3 vAt; varying vec3 vUpN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWet = aWet; vAt = position; vUpN = normal;')
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-varying float vWet; varying vec3 vAt; varying vec3 vUpN; uniform sampler2D tWay, tTint, tGleam; uniform vec4 uSpan, uCrop, uRing; uniform vec3 uG1, uG2, uDry, uSand, uRock, uSoil, uW1, uW2, uW3, uLine; uniform float uGrid, uTicks, uDark, uHigh, uSnow; float gSnow = 0.0; vec3 gGlow = vec3( 0.0 ); float gFlat = 0.0;
-float bH( vec2 p ) { p = fract( p * vec2( 0.1031, 0.1137 ) ); p += dot( p, p.yx + 33.33 ); return fract( ( p.x + p.y ) * p.x ); }
-float bN( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( bH( i ), bH( i + vec2( 1, 0 ) ), f.x ), mix( bH( i + vec2( 0, 1 ) ), bH( i + 1.0 ), f.x ), f.y ); }
-float bF( vec2 p ) { return bN( p ) * 0.5 + bN( p * 2.1 + 7.0 ) * 0.3 + bN( p * 4.3 + 3.0 ) * 0.2; }
-vec3 bE( vec2 p ) { vec2 i = floor( p ), f = fract( p ); float a = 9.0, c = 9.0, b = 0.0; for ( int x = -1; x <= 1; x++ ) for ( int y = -1; y <= 1; y++ ) { vec2 o = vec2( x, y ), q = o + 0.15 + 0.7 * vec2( bH( i + o ), bH( i + o + 17.0 ) ) - f; float d = dot( q, q ); if ( d < a ) { c = a; a = d; b = bH( i + o + 5.0 ); } else c = min( c, d ); } return vec3( sqrt( c ) - sqrt( a ), b, sqrt( a ) ); }
-float bS( float a, float v ) { float w = fwidth( v ) * 0.75 + 0.004; return smoothstep( a - w, a + w, v ); }`).replace('#include <color_fragment>', `#include <color_fragment>
-{ vec2 p = vAt.xz; float big = bF( p * 0.16 ), mid = bF( p * 0.8 + 9.0 ), fine = bF( p * 5.0 ), flock = bN( p * 17.0 ) * 0.5 + bN( p * vec2( 37.0, 47.0 ) + 3.0 ) * 0.5; vec3 col = mix( uG1 * 0.84, uG2, smoothstep( 0.24, 0.74, big * 0.62 + mid * 0.38 ) ); col *= ${toy ? '0.7 + 0.55 * flock' : '0.82 + 0.2 * fine + 0.14 * flock'};
-  col = mix( col, uDry * ( 0.85 + 0.3 * fine ), 0.55 * smoothstep( 0.6, 0.74, bF( p * 0.23 + 31.0 ) + ( flock - 0.5 ) * 0.12 ) ); col = mix( col, uG1 * vec3( 0.72, 0.82, 0.66 ), 0.4 * smoothstep( 0.58, 0.68, bF( p * 0.34 + 77.0 ) ) );
-  float tread = 0.0; float wob = ( bN( p * 1.7 ) - 0.5 ) * 0.5 + ( fine - 0.5 ) * 0.2, sand = 1.0 - bS( 0.62, vWet + wob ); col = mix( col, uSand * ( 0.9 + 0.16 * fine ), sand ); col = mix( col, uSand * vec3( 0.7, 0.74, 0.74 ), smoothstep( 0.12, -0.05, vAt.y - uHigh ) * 0.8 );
-  float slope = 1.0 - normalize( vUpN ).y; float cliff = bS( 0.115, slope + ( fine - 0.5 ) * 0.05 ) * step( 0.5, vWet ); vec3 rk = uRock * ( 0.66 + 0.4 * mid + 0.24 * bN( vec2( p.x * 0.9 + p.y * 0.6, vAt.y * 5.0 ) ) ); col = mix( col, rk, cliff );
-  vec2 q = ( p + uSpan.x ) / ( uSpan.x * 2.0 ); if ( q.x > 0.0 && q.y > 0.0 && q.x < 1.0 && q.y < 1.0 ) {
-    vec4 w = texture2D( tWay, q ); vec2 cell = q * uSpan.y, inC = abs( fract( cell ) - 0.5 ); float edge = ( bN( p * 3.3 ) - 0.5 ) * ${fam === 'village' ? '0.13 * ( 1.0 - w.b )' : fam === 'colony' ? '0.05' : '0.0'}, road = ( w.r - 0.5 ) * 2.0 * uSpan.z + edge, yard = ( w.g - 0.5 ) * 2.0 * uSpan.z + ( bN( p * 2.7 + 5.0 ) - 0.5 ) * 0.22, field = ( w.a - 0.5 ) * 2.0 * uSpan.z, land = step( 0.02, vAt.y );
-    // fields: furrows, and what the season makes of them
-    float fd = 1.0 - bS( -0.06, field ); if ( fd > 0.0 ) { float fur = 0.5 + 0.5 * sin( p.x * 15.708 ); vec3 so = mix( uSoil * 0.62, uSoil * 1.18, fur ) * ( 0.85 + 0.3 * fine ); so = mix( so, mix( uSoil, uDry, 0.6 ), uCrop.x * 0.5 ); col = mix( col, so, fd ); } col = mix( col, uG1 * 0.62, ( 1.0 - bS( 0.05, abs( field + 0.02 ) ) ) * 0.6 );
-    // yards: trodden earth that becomes paving
-    float yd = 1.0 - bS( 0.02, yard ); vec3 yc = mix( mix( uSoil, uDry, 0.55 ) * ( 0.95 + 0.3 * fine ), uW2 * ( 0.92 + 0.2 * fine ), smoothstep( 0.2, 0.7, w.b ) ); ${fam === 'village' ? '{ vec3 e = bE( p * 4.1 ); yc = mix( yc, uW3 * mix( 0.72, 0.95 + 0.25 * e.y, bS( 0.06, e.x ) ), smoothstep( 0.45, 0.8, w.b ) ); }' : ''} col = mix( col, yc, yd * ${fam === 'village' ? '0.86' : '0.95'} );
-    // roads
-    float rd = ( 1.0 - bS( 0.0, road ) ) * land; tread = max( rd * 0.8, max( yd * 0.5, fd * 0.45 * smoothstep( 0.35, 0.7, 0.5 + 0.5 * sin( p.x * 15.708 ) ) ) ); col = mix( col, col * 0.66, ( 1.0 - smoothstep( 0.0, 0.26, road ) ) * land * 0.75 ); vec3 rc;
-    ${fam === 'village' ? `{ float rut = abs( abs( road + uSpan.w ) - 0.27 ); vec3 dirt = mix( uW1 * 0.8, uW1, smoothstep( 0.0, 0.3, -road ) ) * ( 0.84 + 0.3 * fine + 0.1 * flock ); dirt *= 1.0 - 0.16 * exp( -rut * rut * 160.0 ); vec3 e = bE( p * 5.2 ); vec3 cob = mix( uLine, mix( uW2, uW3, e.y ) * ( 0.94 + 0.2 * fine + 0.1 * ( 1.0 - e.z ) ), bS( 0.1, e.x ) ); cob = mix( cob, uW2 * 1.1, bS( -0.13, road ) * 0.9 ); float g = smoothstep( 0.28, 0.5, w.b + ( e.y - 0.5 ) * 0.3 ); rc = mix( dirt, cob, g ); gFlat = g * rd; }`
-      : fam === 'city' ? `{ rc = uW1 * ( 0.9 + 0.12 * flock + 0.08 * mid ); float walk = bS( -0.21, road ); vec2 sl = abs( fract( p * 2.0 ) - 0.5 ); rc = mix( rc, vec3( 0.62, 0.6, 0.57 ) * ( 0.94 + 0.08 * flock ) * ( 1.0 - 0.14 * bS( 0.47, max( sl.x, sl.y ) ) ), walk ); rc = mix( rc, vec3( 0.8, 0.78, 0.74 ), bS( -0.235, road ) * ( 1.0 - bS( -0.185, road ) ) ); float mid0 = road + uSpan.w; rc = mix( rc, uLine, ( 1.0 - bS( 0.028, abs( mid0 ) ) ) * step( 0.5, fract( ( p.x + p.y ) * 1.0 ) ) * 0.85 ); }`
-      : `{ vec2 pl = abs( fract( p * 1.5 ) - 0.5 ); vec3 dust = uW1 * ( 0.84 + 0.3 * fine ); vec3 met = mix( uW2, uW3, bN( floor( p * 1.5 ) ) ) * ( 0.9 + 0.1 * flock ) * ( 1.0 - 0.3 * bS( 0.47, max( pl.x, pl.y ) ) ); float g = smoothstep( 0.15, 0.4, w.b ); rc = mix( dust, met, g ); float el = ( 1.0 - bS( 0.03, abs( road + 0.09 ) ) ) * ( 0.35 + 0.65 * g ); rc = mix( rc, uLine, el * 0.8 ); gGlow += uLine * el * rd * ( 0.25 + 1.1 * uDark ); gFlat = g * rd * 0.6; }`} col = mix( col, rc, rd );
-    vec4 tn = texture2D( tTint, q ); if ( tn.a > 0.003 ) { float box = 1.0 - smoothstep( 0.43, 0.47, max( inC.x, inC.y ) + 0.04 * smoothstep( 0.36, 0.5, min( inC.x, inC.y ) ) ), rim = box * smoothstep( 0.36, 0.42, max( inC.x, inC.y ) ); vec3 tc = tn.rgb * tn.rgb; col = mix( col, tc, tn.a * box * ( 0.62 + 0.38 * rim ) ); gGlow += tc * tn.a * box * ( 0.1 + 0.25 * uDark ) * ( 0.6 + 0.8 * rim ); }
-    { float gm = texture2D( tGleam, q ).r; gGlow += col * vec3( 1.0, 0.62, 0.3 ) * gm * uDark * 1.5; }
-    float gl = max( inC.x, inC.y ); col = mix( col, col * 0.8, uGrid * bS( 0.487, gl ) * land );
-    if ( uRing.z > 0.0 ) { float d = length( p - uRing.xy ) - uRing.z; float ln = 1.0 - bS( 0.06, abs( d ) ); col = mix( col, vec3( 1.0 ), ln * 0.85 * uRing.w + step( d, 0.0 ) * 0.07 * uRing.w ); gGlow += vec3( 1.0 ) * ln * 0.2 * uRing.w; } }
-  if ( uSnow > 0.01 ) { float sn = smoothstep( 0.0, 0.3, uSnow * 1.35 - 0.12 + ( mid - 0.5 ) * 0.7 + ( flock - 0.5 ) * 0.25 - tread * ( 0.75 + 0.5 * fine ) - cliff * 0.75 - smoothstep( 0.9, 0.1, vWet ) * 0.8 ); gSnow = sn; col = mix( col, vec3( 0.80, 0.85, 0.93 ) * ( 0.94 + 0.1 * big + 0.05 * flock ), sn ); gGlow *= 1.0 - 0.35 * sn; }
-  diffuseColor.rgb = col; }`).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix( roughnessFactor, 0.72, gFlat );').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += gGlow;')
-    }
-    m.customProgramCacheKey = () => `geco-townland-${fam}-${toy}`; return m
-  }
-  private sea() {
-    const m = new MeshStandardMaterial({ roughness: 0.16, metalness: 0, transparent: true }), base = m.onBeforeCompile; m.name = 'town water'; m.defines = { ...m.defines, GECO_NO_COVER: '' }; const at = this
-    m.onBeforeCompile = function (this: any, s: any, r: any) {
-      base.call(this, s, r); Object.assign(s.uniforms, at.wu); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = position;')
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-varying vec3 vAt; uniform sampler2D tDepth; uniform vec3 uShal, uDeep, uFoam, uArea; uniform vec2 uFlow; uniform float uTicks, uIce; float gIce = 0.0;
-float bH( vec2 p ) { p = fract( p * vec2( 0.1031, 0.1137 ) ); p += dot( p, p.yx + 33.33 ); return fract( ( p.x + p.y ) * p.x ); }
-float bN( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( bH( i ), bH( i + vec2( 1, 0 ) ), f.x ), mix( bH( i + vec2( 0, 1 ) ), bH( i + 1.0 ), f.x ), f.y ); }
-float gW( vec2 p ) { return bN( p * 0.9 + uTicks * vec2( 0.22, 0.13 ) ) * 0.6 + bN( p * 2.3 - uTicks * vec2( 0.31, -0.2 ) ) * 0.4; }`).replace('#include <color_fragment>', `#include <color_fragment>
-float depth = uArea.z - texture2D( tDepth, ( vAt.xz + uArea.x ) / uArea.y ).r; { vec2 p = vAt.xz; if ( max( abs( p.x ), abs( p.y ) ) > uArea.x - 0.6 ) depth = max( depth, 0.9 ); float k = smoothstep( 0.0, 1.5, depth ), n = gW( p ); vec3 col = mix( uShal, uDeep, k ); col *= 0.93 + 0.14 * bN( p * 0.12 + uTicks * 0.02 ) + 0.06 * n;
-  float lace = abs( bN( p * 1.5 + uTicks * uFlow * 0.7 ) - bN( p * 1.7 - uTicks * uFlow.yx * 0.6 + 9.0 ) ); col = mix( col, uFoam, ( 1.0 - smoothstep( 0.012, 0.05, lace ) ) * 0.26 * ( 1.0 - smoothstep( 0.2, 1.6, depth ) * 0.75 ) * ( 1.0 - 0.6 * smoothstep( 0.0, 0.3, uArea.z ) ) );
-  float beat = depth * 5.5 + n * 0.9 - uTicks * 0.55, band = smoothstep( 0.72, 0.8, fract( beat ) ) * ( 1.0 - smoothstep( 0.9, 0.97, fract( beat ) ) ); float foam = max( ( 1.0 - smoothstep( 0.035, 0.075, depth + ( n - 0.5 ) * 0.06 ) ), band * ( 1.0 - smoothstep( 0.08, 0.42, depth ) ) * 0.85 * ( 1.0 - 0.8 * smoothstep( 0.0, 0.3, uArea.z ) ) ); foam *= 1.0 - uIce; col = mix( col, uFoam, foam );
-  gIce = uIce * smoothstep( 0.62, 0.42, bN( p * 0.16 ) * 0.7 + k * 0.45 ); if ( gIce > 0.0 ) { float cr = abs( bN( p * 0.8 ) - bN( p * 0.83 + 4.0 ) ); vec3 ice = mix( vec3( 0.72, 0.86, 0.94 ), vec3( 0.95, 0.98, 1.0 ), bN( p * 0.5 + 3.0 ) ); ice = mix( ice, vec3( 0.55, 0.75, 0.88 ), ( 1.0 - smoothstep( 0.0, 0.025, cr ) ) * 0.7 ); gIce = smoothstep( 0.4, 0.55, gIce ); col = mix( col, ice, gIce ); }
-  diffuseColor = vec4( col, max( smoothstep( -0.02, 0.05, depth ) * mix( 0.62, 0.97, smoothstep( 0.0, 0.9, depth ) ), foam * smoothstep( -0.04, 0.0, depth ) ) ); }`)
-        .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n{ vec2 p = vAt.xz; float e = 0.12, a = gW( p * 1.4 ), dx = gW( ( p + vec2( e, 0.0 ) ) * 1.4 ) - a, dz = gW( ( p + vec2( 0.0, e ) ) * 1.4 ) - a; vec3 wn = normalize( vec3( -dx * 1.1, 1.0, -dz * 1.1 ) ); normal = normalize( mix( ( viewMatrix * vec4( wn, 0.0 ) ).xyz, normal, gIce ) ); }')
-        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix( roughnessFactor, 0.5, gIce );')
-    }
-    m.customProgramCacheKey = () => 'geco-townsea'; return m
-  }
 }
+
+const LAYERS = /* wgsl */`#include noise
+fn layers(p: vec2f) -> f32 { return noise2(p) * 0.5 + noise2(p * 2.1 + 7.0) * 0.3 + noise2(p * 4.3 + 3.0) * 0.2; }
+/// Stones side by side: how far from the joint, a number of each one's own, how far from its middle.
+fn stones(p: vec2f) -> vec3f {
+  let i = floor(p); let f = fract(p); var a = 9.0; var c = 9.0; var own = 0.0;
+  for (var x = -1.0; x < 1.5; x += 1.0) { for (var y = -1.0; y < 1.5; y += 1.0) { let o = i + vec2f(x, y); let q = o - i + 0.15 + 0.7 * hash22(o) - f; let d = dot(q, q); if (d < a) { c = a; a = d; own = hash21(o + 5.0); } else { c = min(c, d); } } } return vec3f(sqrt(c) - sqrt(a), own, sqrt(a));
+}
+/// 1 where a value lies above a border, one pixel wide.
+fn above(border: f32, x: f32) -> f32 { let w = fwidth(x) * 0.75 + 0.004; return smoothstep(border - w, border + w, x); }`
+/** Grass, sand and rock; and by the distances in tWay fields, yards and roads, which grow from trodden earth to paving. */
+const ground = (family: TownFamily, uniforms: Land['u'], toy: boolean) => { const m = hook(new MeshStandardMaterial({ roughness: 0.95, metalness: 0 }), {
+  name: 'town ground', uniforms, flags: { NO_COVER: 1, TOY: toy, VILLAGE: family === 'village', CITY: family === 'city' }, attrs: 'aWet: f32', vary: 'wet: f32', vertex: 'v.wet = in.aWet;', defs: LAYERS,
+  surface: /* wgsl */`
+    let p = v.at.xz; let big = layers(p * 0.16); let mid = layers(p * 0.8 + 9.0); let fine = layers(p * 5.0); let flock = noise2(p * 17.0) * 0.5 + noise2(p * vec2f(37, 47) + 3.0) * 0.5; var glow = vec3f(0); var paved = 0.0; var tread = 0.0;
+    var col = mix(m.uG1 * 0.84, m.uG2, smoothstep(0.24, 0.74, big * 0.62 + mid * 0.38));
+#if TOY
+    col *= 0.7 + 0.55 * flock;
+#else
+    col *= 0.82 + 0.2 * fine + 0.14 * flock;
+#endif
+    col = mix(col, m.uDry * (0.85 + 0.3 * fine), 0.55 * smoothstep(0.6, 0.74, layers(p * 0.23 + 31.0) + (flock - 0.5) * 0.12)); col = mix(col, m.uG1 * vec3f(0.72, 0.82, 0.66), 0.4 * smoothstep(0.58, 0.68, layers(p * 0.34 + 77.0)));
+    let sand = 1.0 - above(0.62, v.wet + (noise2(p * 1.7) - 0.5) * 0.5 + (fine - 0.5) * 0.2); col = mix(col, m.uSand * (0.9 + 0.16 * fine), sand); col = mix(col, m.uSand * vec3f(0.7, 0.74, 0.74), smoothstep(0.12, -0.05, v.at.y - m.uHigh) * 0.8);
+    let cliff = above(0.115, 1.0 - spot.flat.y + (fine - 0.5) * 0.05) * step(0.5, v.wet); col = mix(col, m.uRock * (0.66 + 0.4 * mid + 0.24 * noise2(vec2f(p.x * 0.9 + p.y * 0.6, v.at.y * 5.0))), cliff);
+    let q = p / (m.uSpan.x * 2.0) + 0.5; if (all(q == saturate(q))) {
+      let w = textureSampleLevel(tWay, tWayS, q, 0); let far = (w - 0.5) * 2.0 * m.uSpan.z; let cell = abs(fract(q * m.uSpan.y) - 0.5); let rim = max(cell.x, cell.y); let land = step(0.02, v.at.y); let furrow = 0.5 + 0.5 * sin(p.x * 15.708); var road = far.r;
+#if VILLAGE
+      road += (noise2(p * 3.3) - 0.5) * 0.13 * (1.0 - w.b);
+#elif !CITY
+      road += (noise2(p * 3.3) - 0.5) * 0.05;
+#endif
+      // fields: furrows, and what the season makes of them
+      let field = 1.0 - above(-0.06, far.a); if (field > 0.0) { let earth = mix(m.uSoil * 0.62, m.uSoil * 1.18, furrow) * (0.85 + 0.3 * fine); col = mix(col, mix(earth, mix(m.uSoil, m.uDry, 0.6), m.uCrop.x * 0.5), field); } col = mix(col, m.uG1 * 0.62, (1.0 - above(0.05, abs(far.a + 0.02))) * 0.6);
+      // yards: trodden earth that becomes paving
+      let yard = 1.0 - above(0.02, far.g + (noise2(p * 2.7 + 5.0) - 0.5) * 0.22); var court = mix(mix(m.uSoil, m.uDry, 0.55) * (0.95 + 0.3 * fine), m.uW2 * (0.92 + 0.2 * fine), smoothstep(0.2, 0.7, w.b));
+#if VILLAGE
+      { let e = stones(p * 4.1); court = mix(court, m.uW3 * mix(0.72, 0.95 + 0.25 * e.y, above(0.06, e.x)), smoothstep(0.45, 0.8, w.b)); } col = mix(col, court, yard * 0.86);
+#else
+      col = mix(col, court, yard * 0.95);
+#endif
+      // roads
+      let on = (1.0 - above(0.0, road)) * land; tread = max(on * 0.8, max(yard * 0.5, field * 0.45 * smoothstep(0.35, 0.7, furrow))); col *= 1.0 - 0.34 * (1.0 - smoothstep(0.0, 0.26, road)) * land * 0.75; var way: vec3f;
+#if VILLAGE
+      let rut = abs(abs(road + m.uSpan.w) - 0.27); let dirt = mix(m.uW1 * 0.8, m.uW1, smoothstep(0.0, 0.3, -road)) * (0.84 + 0.3 * fine + 0.1 * flock) * (1.0 - 0.16 * exp(-rut * rut * 160.0)); let e = stones(p * 5.2);
+      var cobbles = mix(m.uLine, mix(m.uW2, m.uW3, e.y) * (0.94 + 0.2 * fine + 0.1 * (1.0 - e.z)), above(0.1, e.x)); cobbles = mix(cobbles, m.uW2 * 1.1, above(-0.13, road) * 0.9); let k = smoothstep(0.28, 0.5, w.b + (e.y - 0.5) * 0.3); way = mix(dirt, cobbles, k); paved = k * on;
+#elif CITY
+      let walk = above(-0.21, road); let slab = abs(fract(p * 2.0) - 0.5); way = mix(m.uW1 * (0.9 + 0.12 * flock + 0.08 * mid), vec3f(0.62, 0.6, 0.57) * (0.94 + 0.08 * flock) * (1.0 - 0.14 * above(0.47, max(slab.x, slab.y))), walk);
+      way = mix(way, vec3f(0.8, 0.78, 0.74), above(-0.235, road) * (1.0 - above(-0.185, road))); way = mix(way, m.uLine, (1.0 - above(0.028, abs(road + m.uSpan.w))) * step(0.5, fract(p.x + p.y)) * 0.85);
+#else
+      let plate = abs(fract(p * 1.5) - 0.5); let metal = mix(m.uW2, m.uW3, noise2(floor(p * 1.5))) * (0.9 + 0.1 * flock) * (1.0 - 0.3 * above(0.47, max(plate.x, plate.y))); let k = smoothstep(0.15, 0.4, w.b); let line = (1.0 - above(0.03, abs(road + 0.09))) * (0.35 + 0.65 * k);
+      way = mix(mix(m.uW1 * (0.84 + 0.3 * fine), metal, k), m.uLine, line * 0.8); glow += m.uLine * line * on * (0.25 + 1.1 * m.uDark); paved = k * on * 0.6;
+#endif
+      col = mix(col, way, on);
+      // cells that are marked, the light of lamps, the lines between cells, and a ring round what is chosen
+      let mark = textureSampleLevel(tTint, tTintS, q, 0); if (mark.a > 0.003) { let box = 1.0 - smoothstep(0.43, 0.47, rim + 0.04 * smoothstep(0.36, 0.5, min(cell.x, cell.y))); let edge = box * smoothstep(0.36, 0.42, rim); let tint = mark.rgb * mark.rgb; col = mix(col, tint, mark.a * box * (0.62 + 0.38 * edge)); glow += tint * mark.a * box * (0.1 + 0.25 * m.uDark) * (0.6 + 0.8 * edge); }
+      glow += col * vec3f(1.0, 0.62, 0.3) * textureSampleLevel(tGleam, tGleamS, q, 0).r * m.uDark * 1.5; col *= 1.0 - 0.2 * m.uGrid * above(0.487, rim) * land;
+      if (m.uRing.z > 0.0) { let d = length(p - m.uRing.xy) - m.uRing.z; let line = 1.0 - above(0.06, abs(d)); col = mix(col, vec3f(1), (line * 0.85 + step(d, 0.0) * 0.07) * m.uRing.w); glow += line * 0.2 * m.uRing.w; }
+    }
+    if (m.uSnow > 0.01) { let snow = smoothstep(0.0, 0.3, m.uSnow * 1.35 - 0.12 + (mid - 0.5) * 0.7 + (flock - 0.5) * 0.25 - tread * (0.75 + 0.5 * fine) - cliff * 0.75 - smoothstep(0.9, 0.1, v.wet) * 0.8); col = mix(col, vec3f(0.80, 0.85, 0.93) * (0.94 + 0.1 * big + 0.05 * flock), snow); glow *= 1.0 - 0.35 * snow; }
+    s.albedo = col; s.rough = mix(s.rough, 0.72, paved); s.glow += glow;`,
+}); m.name = 'town ground'; return m }
+/** Water by its depth: clear at the edge, with foam that comes and goes, or ice. */
+const sea = (uniforms: Land['wu']) => { const m = hook(new MeshStandardMaterial({ roughness: 0.16, metalness: 0, transparent: true }), {
+  name: 'town water', uniforms, flags: { NO_COVER: 1 }, defs: /* wgsl */`#include noise
+fn wave(p: vec2f) -> f32 { return noise2(p * 0.9 + g.time * vec2f(0.22, 0.13)) * 0.6 + noise2(p * 2.3 - g.time * vec2f(0.31, -0.2)) * 0.4; }`,
+  surface: /* wgsl */`
+    let p = v.at.xz; var depth = m.uArea.z - textureSampleLevel(tDepth, tDepthS, (p + m.uArea.x) / m.uArea.y, 0).r; if (max(abs(p.x), abs(p.y)) > m.uArea.x - 0.6) { depth = max(depth, 0.9); }
+    let k = smoothstep(0.0, 1.5, depth); let n = wave(p); let still = 1.0 - smoothstep(0.0, 0.3, m.uArea.z); var col = mix(m.uShal, m.uDeep, k) * (0.93 + 0.14 * noise2(p * 0.12 + g.time * 0.02) + 0.06 * n);
+    let lace = abs(noise2(p * 1.5 + g.time * m.uFlow * 0.7) - noise2(p * 1.7 - g.time * m.uFlow.yx * 0.6 + 9.0)); col = mix(col, m.uFoam, (1.0 - smoothstep(0.012, 0.05, lace)) * 0.26 * (1.0 - smoothstep(0.2, 1.6, depth) * 0.75) * (0.4 + 0.6 * still));
+    let beat = fract(depth * 5.5 + n * 0.9 - g.time * 0.55); let band = smoothstep(0.72, 0.8, beat) * (1.0 - smoothstep(0.9, 0.97, beat)); let foam = max(1.0 - smoothstep(0.035, 0.075, depth + (n - 0.5) * 0.06), band * (1.0 - smoothstep(0.08, 0.42, depth)) * 0.85 * (0.2 + 0.8 * still)) * (1.0 - m.uIce); col = mix(col, m.uFoam, foam);
+    let frozen = m.uIce * smoothstep(0.62, 0.42, noise2(p * 0.16) * 0.7 + k * 0.45); var ice = 0.0; if (frozen > 0.0) { let crack = abs(noise2(p * 0.8) - noise2(p * 0.83 + 4.0)); ice = smoothstep(0.4, 0.55, frozen); col = mix(col, mix(mix(vec3f(0.72, 0.86, 0.94), vec3f(0.95, 0.98, 1.0), noise2(p * 0.5 + 3.0)), vec3f(0.55, 0.75, 0.88), (1.0 - smoothstep(0.0, 0.025, crack)) * 0.7), ice); }
+    s.albedo = col; s.alpha = max(smoothstep(-0.02, 0.05, depth) * mix(0.62, 0.97, smoothstep(0.0, 0.9, depth)), foam * smoothstep(-0.04, 0.0, depth)); s.rough = mix(s.rough, 0.5, ice);
+    let e = 0.12; let a = wave(p * 1.4); s.normal = normalize(mix(normalize(vec3f((a - wave((p + vec2f(e, 0)) * 1.4)) * 1.1, 1, (a - wave((p + vec2f(0, e)) * 1.4)) * 1.1)), s.normal, ice));`,
+}); m.name = 'town water'; return m }

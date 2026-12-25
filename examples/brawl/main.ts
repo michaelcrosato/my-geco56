@@ -13,12 +13,13 @@ const ROUNDS: Foe[][] = [['rattle', 'rattle', 'slime'], ['archer', 'rattle', 'bo
 function fight(g: any, spot: () => Place, hero: any, over: () => void) {
   let n = 0; const s = g.state; s.gold = 0
   const spawn = (k: Foe, at: any) => { const { model, creature, brain, ...o } = FOES[k] as any, e = model ? g.character(model, { pos: at, tag: 'enemy', brain, ...o }) : g.creature(creature, { pos: at, tag: 'enemy', brain, ...o }); g.fx('appear', at); e.data.kind = k; return e }
+  g.prepare(() => { for (const k in FOES) spawn(k as Foe, [0, 0]) }) // whoever comes later does not come a moment late
   const next = () => { if (n >= ROUNDS.length) return over(); g.hud.banner(`Round ${n + 1}`); for (const k of ROUNDS[n++]) spawn(k, spot()) }
   g.on('death', 'enemy', (e: any) => { g.loot(e, { coin: g.int(2, 5), heart: g.chance(0.35) ? 1 : 0 }, (what: string) => { if (what === 'heart') hero.heal(15); else s.gold++ }); g.after(0.05, () => { if (!g.count('enemy')) g.after(1.5, next) }) })
   g.hud.bar('health', hero); g.hud.count('gold', { value: () => s.gold, icon: 'coin' }); hero.on('death', () => g.lose({ text: 'They were many.' })); return { next, spawn }
 }
 game({
-  title: 'Six Ways to Hurt', tagline: 'Read the floor.', look: 'cinematic', controls: ['attack', 'heavy', 'block', 'roll', 'interact'],
+  title: 'Six Ways to Hurt', tagline: 'Read the floor.', look: 'cinematic', controls: ['attack', 'heavy', 'block', 'roll'],
   scenes: {
     play(g: any, p: any) {
       const l = g.level(['###########', '#.........#', '#.........#', '#..o...o..#', '#.........+', '#.........#', '#..o...o..#', '#.........#', '#.........#', '####+######'], { style: 'castle', dress: 0.4 })

@@ -1,12 +1,11 @@
 import test from './part.mjs'
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
+import { pilotCode } from '../tools/session.mjs'
 import { play } from './harness.mjs'
 
 const FLOOR = `g.plane({ size: [90, 0, 90], mat: 'olive' })\n`, near = (a, b, by = 0.05) => assert.ok(Math.abs(a - b) <= by, `${a} is not about ${b}`)
 /** Runs a script with the pilot, as ./geco play does. */
-const PILOT = fs.readFileSync(new URL('../tools/pilot.js', import.meta.url), 'utf8')
-const pilot = (s, fn, arg) => s.page.evaluate(PILOT).then(() => s.page.evaluate(async ([code, arg]) => { let out; const r = await window.__gecoPilot(async (t, g) => { out = await (0, eval)(`(${code})`)(t, g, arg) }); if (r.error) throw new Error(r.error.message); return out }, [String(fn), arg]))
+const pilot = (s, fn, arg) => pilotCode().then((code) => s.page.evaluate(code)).then(() => s.page.evaluate(async ([code, arg]) => { let out; const r = await window.__gecoPilot(async (t, g) => { out = await (0, eval)(`(${code})`)(t, g, arg) }); if (r.error) throw new Error(r.error.message); return out }, [String(fn), arg]))
 
 test('strike: hit runs after the harm, also when it is 0, and not for whoever is safe or was missed', async () => {
   const s = await play(FLOOR + `
@@ -84,4 +83,26 @@ test('something big is used from beside it, wherever its middle is', async () =>
 test('a boss that lasts is beaten, not killed, whatever hits it, and can be ended by the game', async () => {
   const s = await play(`g.plane({ size: 20 }); const b = g.character('orc', { pos: [0, 2], hp: 50, lasts: true, tag: 'boss' }); g.state.beaten = 0; b.on('beaten', () => { g.state.beaten++ }); g.on('incoming', 'boss', (e, i) => { i.amount *= 100 })`)
   const r = await s.eval(async (g) => { const b = g.find('boss'); b.hurt(10); b.hurt(10); await __geco.run(0.1); const x = [b.hp, b.alive, g.state.beaten]; b.die(); return [...x, b.alive] }); assert.deepEqual(r, [1, true, 1, false]); await s.close()
+})
+test('people are talked to before the jar beside them is lifted, and who drives is not asked to drive', async () => {
+  const s = await play(`g.plane({ size: 60 }); const hero = g.character('ranger_f', { pos: [0, 0], control: true, fight: true }), ann = g.character('knight_m', { pos: [0.9, 1.5] }), jar = g.box({ pos: [-0.4, 0.3, 1.2], size: 0.4, body: 'dynamic', mass: 3 }); g.carry(jar); g.use(ann, { label: 'Talk', run: () => { g.state.talked = true } })
+    const a = g.vehicle('car', { pos: [12, 0] }), b = g.vehicle('car', { pos: [15, 0] }); for (const c of [a, b]) g.use(c, { label: 'Drive', r: 4, run: (who: any) => c.enter(who) }); g.state.seen = [] as string[]; g.on('usable', ((_p: any, u: any) => { g.state.seen.push(u?.label ?? '-') }) as any); g.state.ride = () => a.enter(hero); g.state.hero = hero`, { config: 'controls: { move: true, interact: true, attack: true }' })
+  await s.run(0.5); assert.deepEqual(await s.eval((g) => g.state.seen), ['Talk']); await s.eval((g) => { g.state.seen.length = 0; g.state.hero.pos.set(13.5, 0, 0); g.state.ride() }); await s.run(0.8); assert.deepEqual(await s.eval((g) => g.state.seen.filter((x) => x === 'Drive')), []); assert.deepEqual(await s.errors(true), []); await s.close()
+})
+/** How much of the foe the hero covers on the screen, on average over ten seconds of a fight, seen as two boxes. */
+const COVERED = async (g, lock) => {
+  const { h, f } = g.state, cam = g.camera, V = cam.three.position.clone(); if (lock) cam.lock(f)
+  const box = (e, tall, wide) => { const at = e._ob.position, a = [9, 9, -9, -9], r = V.copy(at).sub(cam.three.position).setY(0).normalize().clone(); for (const [x, y] of [[-1, 0], [1, 0], [-1, 1], [1, 1]]) { V.set(at.x - r.z * x * wide, at.y + y * tall, at.z + r.x * x * wide).project(cam.three); a[0] = Math.min(a[0], V.x); a[1] = Math.min(a[1], V.y); a[2] = Math.max(a[2], V.x); a[3] = Math.max(a[3], V.y) } return a }
+  let sum = 0, n = 0, lost = 0
+  for (let i = 0; i < 720; i++) {
+    const t = i / 60; g.player.input.set({ move: [Math.sin(t * 0.9) * 0.4, 0.4 * Math.cos(t * 0.7)], press: i % 50 === 0 ? ['attack'] : [] }); await __geco.tick(1); g._frame(1 / 60, 1, false); if (i < 120) continue
+    const A = box(h, 1.8, 0.3), B = box(f, f.height, Math.max(f.radius, f.height * 0.2)), over = (k) => Math.max(0, Math.min(A[k + 2], B[k + 2]) - Math.max(A[k], B[k])); sum += over(0) * over(1) / ((B[2] - B[0]) * (B[3] - B[1])); n++; if (B[2] < -1 || B[0] > 1 || A[2] < -1 || A[0] > 1) lost++
+  }
+  return { covered: sum / n, lost }
+}
+test('in a fight the camera shows both: the hero hides little of a foe, whether it is locked or not', async () => {
+  for (const [tall, lock, most] of [[1.7, false, 0.06], [1.7, true, 0.13], [4, true, 0.03]]) {
+    const s = await play(`g.plane({ size: 80 }); const h = g.state.h = g.character('knight_m', { pos: [0, 0], control: true, hp: 1e5, hold: { right: 'sword_long' }, fight: true }), f = g.state.f = g.creature('imp', { pos: [0, 4], tall: ${tall}, tag: 'enemy', hp: 1e5 }); g.brain(f, { kind: 'melee', speed: 2.5 })`, { config: `controls: ['attack', 'block', 'lock']` })
+    const r = await s.eval(COVERED, lock); assert.ok(r.covered < most, `${tall} m, ${lock ? 'locked' : 'free'}: ${r.covered.toFixed(3)}`); assert.equal(r.lost, 0, 'both stay in the picture'); assert.deepEqual(await s.errors(true), []); await s.close()
+  }
 })

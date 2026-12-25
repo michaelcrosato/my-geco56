@@ -15,9 +15,9 @@ const finger = async (s) => { const cdp = await s.ctx.newCDPSession(s.page), sen
 test('a cutscene is skipped by a finger held anywhere, by a tap on its Skip button, and by any key', async () => {
   const s = await play(FILM, { device: 'phone', config: `controls: { jump: true }` }), f = await finger(s), over = () => s.eval((g) => g.state.over)
   await s.run(0.2); await s.eval((g) => g.state.film()); await s.run(0.3)
-  assert.equal(await s.eval(() => document.querySelector('.g-bars button').textContent), 'Skip')
+  assert.equal(await s.eval(() => document.querySelector('.geco-bars button').textContent), 'Skip')
   await f.down(500, 150); await s.run(0.3); assert.equal(await s.eval((g) => g.hurry), 1); await s.page.waitForTimeout(550); await s.run(0.5); assert.equal(await s.eval((g) => g.hurry), 14); await f.up(); await s.run(21); assert.ok(await over())
-  await s.eval((g) => g.state.film()); await s.run(0.6); const b = await s.eval(() => { const r = document.querySelector('.g-bars button').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2, r.height] }); assert.ok(b[2] >= 30)
+  await s.eval((g) => g.state.film()); await s.run(0.6); const b = await s.eval(() => { const r = document.querySelector('.geco-bars button').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2, r.height] }); assert.ok(b[2] >= 30)
   await f.down(b[0], b[1]); await s.run(0.05); await f.up(); await s.page.waitForTimeout(60); await s.run(1); assert.equal(await s.eval((g) => g.hurry), 14); await s.run(21); assert.ok(await over())
   await s.run(0.5); assert.equal(await s.eval((g) => g.input.pointer.down), false); assert.deepEqual(await s.errors(), []); await s.close()
   const k = await play(FILM, { config: `controls: { jump: true }` }); await k.run(0.2); await k.eval((g) => g.state.film()); await k.run(0.3)
@@ -28,7 +28,7 @@ test('the key that walked into a cutscene does not skip it, and a tap on Skip in
   await s.run(0.2); await K.down('KeyW'); await K.down('KeyJ'); await s.run(0.2); await s.eval((g) => g.state.film()); await s.run(1.5); assert.equal(await hurry(), 1)
   await K.up('KeyJ'); await K.up('KeyW'); await s.run(0.1); await K.down('KeyW'); await s.run(0.9); assert.equal(await hurry(), 14); await K.up('KeyW'); await s.close()
   const p = await play(`${FILM}; g.state.short = () => { g.state.over = false; void g.cutscene(async () => { await g.wait(1) }).then(() => { g.state.over = g.time }) }`, { device: 'phone', config: `controls: { jump: true }` }), f = await finger(p)
-  await p.run(0.2); await p.eval((g) => g.state.short()); await p.run(0.7); const b = await p.eval(() => { const r = document.querySelector('.g-bars button').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })
+  await p.run(0.2); await p.eval((g) => g.state.short()); await p.run(0.7); const b = await p.eval(() => { const r = document.querySelector('.geco-bars button').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })
   await f.down(...b); await p.run(0.03); await f.up(); await p.page.waitForTimeout(60); await p.run(1.5); assert.ok(await p.eval((g) => g.state.over)); assert.equal(await p.eval((g) => g.input.pointer.down), false); await p.close()
 })
 test('E and a tap or click anywhere read on; a question waits for an answer', async () => {
@@ -53,4 +53,8 @@ test('a scripted press opens a shop or a talk once, like a real one', async () =
 test('a film goes on by itself, with and without recorded lines', async () => {
   const s = await play(`g.plane({ size: 20 }); g.state.done = false; void (async () => { await g.cutscene(async () => { await g.say('Old Tom', 'Nobody has recorded this.'); await g.say('', 'Nor this.') }); g.state.done = true })()`)
   await s.run(12); assert.equal(await s.eval((g) => g.state.done), true); await s.close()
+})
+test('a film with a name plays once: whoever tries again is spared it', async () => {
+  const s = await play(`g.plane({ size: 60 }); const c = g.box({ pos: [0, 0.5, 5] }); g.camera.follow(c, 'orbit'); const n = g.session.films ??= []; g.cutscene(async () => { n.push('intro'); await g.camera.shot([0, 3, -4], [3, 2, 0], c, c, 0.4) }, { once: 'intro' }).then(() => { n.push(g.filming) })`)
+  await s.run(1); await s.eval((g) => { g.go('play') }); await s.run(1); assert.deepEqual(await s.eval((g) => g.session.films), ['intro', false, false], 'the second time the script does not run, and what waits for it goes on'); assert.deepEqual(await s.errors(true), []); await s.close()
 })

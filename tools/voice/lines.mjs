@@ -13,6 +13,8 @@ class Fn { constructor(node, scope) { this.node = node; this.scope = scope } }
 /** Somebody or something in the world, with the options it was made with. */
 class Who { constructor(model, opts, scope) { this.model = model; this.opts = opts; this.scope = scope } }
 class Mod { constructor(file) { this.file = file } }
+/** What tune() gives back: of a list only the first value counts, tables in it are groups. */
+class Tuned { constructor(table) { this.table = table } }
 /** Calls of the game that give or do something else than make a thing. */
 const LOOK = /^(find|all|near|nearest|count|pick|shuffle|say|speak|ask|menu|wait|until|tween|option|int|range|chance|after|every|update|frame|on|emit|go|win|lose|use|music|sfx|fx|cutscene|onEnd|shake|flash|camera|sky)$/
 const TEXTS = ['text', 'say', 'line', 'lines', 'spoken'], NAMES = ['who', 'by', 'name', 'speaker', 'from', 'actor', 'character']
@@ -25,7 +27,7 @@ const nameOf = (n) => !n ? undefined : ts.isIdentifier(n) || ts.isStringLiteralL
 
 class Reader {
   constructor(files) {
-    this.files = new Map(); this.locals = new Map(); this.sets = new Map(); this.fields = new Map(); this.calls = new Map(); this.methods = new Map(); this.passed = new Map(); this.ids = new Map(); this.byTag = new Map(); this.objects = []; this.arrays = []; this.says = []; this.made = []; this.busy = new Set(); this.steps = 0; this.frame = 0; this.depth = 0
+    this.files = new Map(); this.locals = new Map(); this.sets = new Map(); this.fields = new Map(); this.calls = new Map(); this.methods = new Map(); this.passed = new Map(); this.ids = new Map(); this.byTag = new Map(); this.objects = []; this.arrays = []; this.says = []; this.made = []; this.busy = new Set(); /** Objects that are being asked for one of their values. */ this.asked = new Set(); this.steps = 0; this.frame = 0; this.depth = 0
     for (const f of files) { const code = f.code ?? fs.readFileSync(f.path, 'utf8'), json = f.path.endsWith('.json'); this.files.set(f.path, ts.createSourceFile(f.path, json ? `export default ${code}` : code, ts.ScriptTarget.ES2022, true, json ? ts.ScriptKind.TS : undefined)) }
     for (const s of this.files.values()) this.declare(s); for (const s of this.files.values()) this.index(s)
   }
@@ -148,14 +150,18 @@ class Reader {
   makers() { return this.made.filter((n) => !LOOK.test(bare(n.expression).name.text)) }
   tags(who, world) { if (!who.opts) return []; return this.prop(who.opts, 'tag', world).flatMap(([t, w]) => t instanceof Arr ? this.items(t, w).map(([x]) => x) : [t]).filter((t) => typeof t === 'string') }
 
-  keys(o, world) { if (this.depth > 70) return []; if (o instanceof Arr) return this.items(o, world).map((_, i) => i); return o.node.properties.flatMap((p) => ts.isSpreadAssignment(p) ? this.ev(p.expression, o.scope, world).flatMap(([x, w]) => x instanceof Obj ? this.keys(x, w) : []) : nameOf(p.name) ?? []) }
+  /** { ...o } can be asked for a value that o takes from itself: the second time nobody knows. */
+  once(o, what, or, fn) { const key = `${this.id(o.node)}|${o.scope?.id ?? 0}|${what}`; if (this.asked.has(key)) return or; this.asked.add(key); try { return fn() } finally { this.asked.delete(key) } }
+  keys(o, world) { if (this.depth > 70) return []; if (o instanceof Arr) return this.items(o, world).map((_, i) => i); return this.once(o, 'keys', [], () => o.node.properties.flatMap((p) => ts.isSpreadAssignment(p) ? this.ev(p.expression, o.scope, world).flatMap(([x, w]) => x instanceof Obj ? this.keys(x, w) : []) : nameOf(p.name) ?? [])) }
   /** The value of a property, undefined if it has none. */
   prop(o, name, world) {
     if (o === ANY || o == null) return [[ANY, world]]
-    if (o instanceof Mod) return this.exported(o.file, name, null, world)
+    if (o instanceof Mod) return this.exported(o.file, name, null, world); if (o instanceof Tuned) return this.prop(o.table, name, world).flatMap(([v, w]) => v instanceof Arr ? this.item(v, 0, w) : [[v instanceof Obj ? new Tuned(v) : v, w]])
     if (o instanceof Who) return name === 'name' ? this.named(o, world).map((n) => [n ?? ANY, world]) : name === 'data' && o.opts ? this.prop(o.opts, 'data', world) : [[ANY, world]]
     if (o instanceof Arr || typeof o === 'string') { if (name === 'length') return o instanceof Arr ? [[o.parts.some((p) => p.node && ts.isSpreadElement(p.node)) ? ANY : o.parts.length, world]] : [[o.length, world]]; return /^\d+$/.test(name) ? this.item(o, +name, world) : [[ANY, world]] }
-    if (!(o instanceof Obj)) return [[ANY, world]]
+    return o instanceof Obj ? this.once(o, name, [[ANY, world]], () => this.own(o, name, world)) : [[ANY, world]]
+  }
+  own(o, name, world) {
     for (let i = o.node.properties.length - 1; i >= 0; i--) {
       const p = o.node.properties[i]
       if (ts.isSpreadAssignment(p)) { const r = this.ev(p.expression, o.scope, world).flatMap(([x, w]) => this.prop(x, name, w)); if (r.some(([v]) => v !== undefined && v !== ANY)) return r; continue }
@@ -228,7 +234,7 @@ class Reader {
   }
   call(n, scope, world) {
     const c = bare(n.expression), args = n.arguments, first = () => args[0] ? this.ev(args[0], scope, world) : [[undefined, world]]
-    if (ts.isIdentifier(c)) { if (/^(String|Number|structuredClone)$/.test(c.text) && !this.find(c)) return first().map(([v, w]) => [v === ANY || v && typeof v === 'object' ? v === ANY || c.text !== 'structuredClone' ? ANY : v : c.text === 'String' ? String(v) : c.text === 'Number' ? Number(v) : v, w]); return this.ident(c, scope, world).flatMap(([f, w]) => f instanceof Fn ? this.invoke(f, args, scope, w) : [[ANY, w]]) }
+    if (ts.isIdentifier(c)) { const d = this.find(c); if (c.text === 'tune' && (!d || ts.isImportSpecifier(d))) return first().map(([v, w]) => [v instanceof Obj ? new Tuned(v) : ANY, w]); if (/^(String|Number|structuredClone)$/.test(c.text) && !d) return first().map(([v, w]) => [v === ANY || v && typeof v === 'object' ? v === ANY || c.text !== 'structuredClone' ? ANY : v : c.text === 'String' ? String(v) : c.text === 'Number' ? Number(v) : v, w]); return this.ident(c, scope, world).flatMap(([f, w]) => f instanceof Fn ? this.invoke(f, args, scope, w) : [[ANY, w]]) }
     if (!ts.isPropertyAccessExpression(c)) return [[ANY, world]]
     const m = c.name.text, on = bare(c.expression)
     if (isGame(on)) {
@@ -305,8 +311,9 @@ export function findLines(files, people, kinds = []) {
   /** Texts of a value: one, or all of a list. 'Wave {1-10}' stands for ten. */
   const texts = (v, w) => typeof v === 'string' ? spread(v) : v instanceof Arr ? r.items(v, w).flatMap(([x, y]) => typeof x === 'string' ? spread(x) : x instanceof Obj ? TEXTS.flatMap((k) => r.prop(x, k, y).flatMap(([z]) => typeof z === 'string' ? spread(z) : [])) : []) : []
 
-  // The cast: names and their voices, given to game().
-  for (const o of r.objects) for (const p of o.properties) if (ts.isPropertyAssignment(p) && nameOf(p.name) === 'cast' && ts.isCallExpression(o.parent) && /^game$/.test(o.parent.expression.getText())) for (const [c, w] of r.ev(p.initializer, null, null)) if (c instanceof Obj) for (const name of r.keys(c, w)) for (const [v, y] of r.prop(c, name, w)) for (const [s] of specs(r, v, y)) if (s && s !== ANY) { cast.set(name, s); if (s.voice && !known.has(s.voice) && !babble.has(s.voice)) note('voice', p, { name: s.voice }) }
+  // The cast: names and their voices, given to game(), at once or by way of a name, with or without a type behind it.
+  const describes = (o) => { let p = o.parent; while (p && (ts.isParenthesizedExpression(p) || ts.isAsExpression(p) || ts.isSatisfiesExpression?.(p) || ts.isTypeAssertionExpression?.(p))) p = p.parent; return ts.isCallExpression(p) ? /^game$/.test(p.expression.getText()) : o.properties.some((q) => /^(title|play|scenes)$/.test(nameOf(q.name) ?? '')) }
+  for (const o of r.objects) for (const p of o.properties) if (ts.isPropertyAssignment(p) && nameOf(p.name) === 'cast' && describes(o)) for (const [c, w] of r.ev(p.initializer, null, null)) if (c instanceof Obj) for (const name of r.keys(c, w)) for (const [v, y] of r.prop(c, name, w)) for (const [s] of specs(r, v, y)) if (s && s !== ANY) { cast.set(name, s); if (s.voice && !known.has(s.voice) && !babble.has(s.voice)) note('voice', p, { name: s.voice }) }
   const inCast = (who, w) => { if (typeof who === 'string') { const n = who || 'narrator'; if (cast.has(n)) { spoke.add(n); return [cast.get(n)] } return [undefined] } const names = r.named(who, w), all = [...names, who.model, ...r.tags(who, w)]; for (const n of all) if (typeof n === 'string' && cast.has(n)) { spoke.add(n); return [cast.get(n)] } return [names.includes(undefined) && who.opts && !who.model ? undefined : undefined] }
   /** Who speaks with which voice: the one named in the call, the speaker's own, or the one the cast gives. */
   const voiceOf = (who, opts, w, what) => {

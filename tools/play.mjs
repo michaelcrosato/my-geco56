@@ -5,19 +5,25 @@ import { findGame, UsageError } from './build.mjs'
 import { DEVICES } from './browser.mjs'
 import { compile, lines, printProblems, stopped } from './session.mjs'
 import { forget, sheets } from './sheet.mjs'
-import { hint, json, LEVELS, need, pool, prepare, rel, say, summary } from './run.mjs'
+import { CHALLENGES, again, hint, json, LEVELS, need, opening, pool, prepare, rel, say, shotsOf, summary, tuned, value } from './run.mjs'
 
 export function devices(flags, otherwise = 'desktop') { const l = String(flags.device ?? otherwise).split(','); for (const d of l) if (!DEVICES[d]) throw new UsageError(`There is no device "${d}".`, `Use one or more of: ${Object.keys(DEVICES).join(',')}.`); return l }
 /** Which runs the flags ask for: [{ device, seed, params, name }]. name tells a run from the others; it is empty when there is only one. */
 async function runs(built, flags) {
-  let each = [undefined]
-  if (flags.each === 'levels') { const s = await need(built, { tool: { scene: 'title', lenient: true, quality: 'low' } }); each = await s.page.evaluate(LEVELS); await s.close(); if (!each.length) throw new UsageError('--each levels: this game has no levels or modes in its menu.', `Give the params yourself: --each '[{"level":1},{"level":2}]'`) }
-  else if (flags.each) { each = json(flags.each, '--each', '[{"level":1},{"level":2}]'); if (!Array.isArray(each) || !each.length) throw new UsageError('--each needs a list, one entry for each run.', `Example: --each '[{"level":1},{"level":2}]', or --each levels for all of the menu.`); each = each.map((x) => ({ params: x && typeof x === 'object' ? x : { level: x } })) }
+  let each = [undefined]; const turn = /^tune\.([\w$.]+)(?:=(.+))?$/.exec(String(flags.each ?? ''))
+  if (turn) {
+    // Without values: the least, as it is, and the most that its slider allows.
+    let list = turn[2]?.split(',').map(value); if (!list) { const s = await need(built, { tool: { scene: 'play', lenient: true, quality: 'low' } }), all = await s.page.evaluate(() => window.__geco.g.dev.numbers), n = all[turn[1]]; await s.close(); if (!n) throw new UsageError(`--each ${flags.each}: the game has no such number.`, Object.keys(all).length ? `There are: ${Object.keys(all).join(', ')}.` : 'Write one: const T = tune({ run: 5.2 }). See: ./geco docs dev'); list = n.least === undefined ? typeof n.first === 'boolean' ? [true, false] : undefined : [...new Set([n.least, n.first, n.most])]; if (!list) throw new UsageError(`--each ${flags.each}: say which words to compare.`, `Example: --each ${flags.each}=${n.first},…`) }
+    each = list.map((v) => ({ tune: { [turn[1]]: v } }))
+  } else if (flags.each === 'levels' || flags.each === 'challenges') {
+    const dares = flags.each === 'challenges', s = await need(built, { tool: { lenient: true, quality: 'low' } }); each = await s.page.evaluate(dares ? CHALLENGES : LEVELS); await s.close(); if (!each.length) throw dares ? new UsageError('--each challenges: this game has none.', 'Add some: game({ challenges: [ … ] }). See: ./geco docs challenges') : new UsageError('--each levels: this game has no levels or modes in its menu.', `Give the params yourself: --each '[{"level":1},{"level":2}]'`)
+  } else if (flags.each) { each = json(flags.each, '--each', '[{"level":1},{"level":2}]'); if (!Array.isArray(each) || !each.length) throw new UsageError('--each needs a list, one entry for each run.', `Example: --each '[{"level":1},{"level":2}]', --each levels for all of the menu, --each challenges, or --each tune.run=4,5,6 for a number of tune().`); each = each.map((x) => ({ params: x && typeof x === 'object' ? x : { level: x } })) }
   const base = flags.params ? json(flags.params, '--params', '{"level":3}') : undefined, seeds = flags.seeds ?? flags.seed ? String(flags.seeds ?? flags.seed).split(',').flatMap((x) => { const m = /^(\d+)-(\d+)$/.exec(x); return m && +m[2] >= +m[1] && m[2] - m[1] < 100 ? Array.from({ length: m[2] - m[1] + 1 }, (_, i) => String(+m[1] + i)) : [x] }) : [undefined], on = devices(flags), out = []
-  for (const { scene, params: e } of each.map((x) => x ?? {})) for (const seed of seeds) for (const device of on) out.push({ device, seed, scene, params: base || e ? { ...base, ...e } : undefined, name: [each.length > 1 && say(e), seeds.length > 1 && `seed ${seed}`, on.length > 1 && device].filter(Boolean).join(' · ') })
+  for (const { scene, params: e, tune } of each.map((x) => x ?? {})) for (const seed of seeds) for (const device of on) out.push({ device, seed, scene, tune, params: base || e ? { ...base, ...e } : undefined, name: [each.length > 1 && say(e ?? tune), seeds.length > 1 && `seed ${seed}`, on.length > 1 && device].filter(Boolean).join(' · ') })
   return out
 }
-const open = (b, run, flags) => need(b, { device: run.device, tool: { scene: String(flags.scene ?? run.scene ?? 'play'), lenient: true, ...(run.params ? { params: run.params } : {}), ...(run.seed !== undefined ? { seed: run.seed } : {}), ...(flags.quality ? { quality: String(flags.quality) } : {}) } })
+/** Without a scene a game begins with its first one: its title, or play where it has menus of its own. */
+const open = (b, run, flags, scene = String(flags.scene ?? run.scene ?? 'play')) => need(b, { ...opening(flags), device: run.device, tool: { ...(scene === 'title' ? {} : { scene }), lenient: true, ...(run.params ? { params: run.params } : {}), ...(run.seed !== undefined ? { seed: run.seed } : {}), ...(flags.quality ? { quality: String(flags.quality) } : {}), ...tuned(flags.tune, run.tune) } })
 
 /** The scripts of a command line: files and text, in any mixture. */
 async function scripts(given, flags) {
@@ -28,14 +34,14 @@ async function scripts(given, flags) {
 }
 
 export async function play(args, flags) {
-  const game = findGame(args[0]), file = flags.out ? path.resolve(String(flags.out)) : path.join(game.dir, 'dist', 'shots', `${flags.name ?? 'play'}.jpg`); forget(file)
+  const game = findGame(args[0]), file = flags.out ? path.resolve(String(flags.out)) : path.join(shotsOf(game), `${flags.name ?? 'play'}.jpg`); forget(file)
   const list = await scripts(args.slice(1), flags); if (!list.length && !flags.auto) throw new UsageError('There is no script.', `Example: ./geco play ${args[0]} 't.move(0, 1); await t.wait(2); await t.shot("running")'   Or let the computer play: ./geco play ${args[0]} --auto   Methods: ./geco docs testing`)
   const [, b] = await Promise.all([hint(), prepare(game)]), limit = +(flags.limit ?? 90), ways = await runs(b, flags); if (flags.auto) return auto(b, ways, list[0], flags, file)
   const jobs = list.flatMap((script) => ways.map((run) => ({ ...run, script, name: [list.length > 1 && script.name, run.name].filter(Boolean).join(' · ') }))), many = jobs.length > 1, told = new Map(); let bad = 0
-  const done = await pool(jobs, async (job) => {
+  const done = await pool(jobs, (job) => again(async () => {
     const t0 = Date.now(), s = await open(b, job, flags), r = await s.pilot(job.script, { limit, arg: job.params }); if (r.error) await s.shoot(many ? 'stopped here' : 'where it stopped'); else if (!s.shots.length) await s.shoot(many ? '' : 'end')
     const x = { r, text: await summary(s, many), out: lines(r, s, many ? 25 : 60), problems: await s.problems(), shots: s.shots, ms: Date.now() - t0 }; await s.close(); return x
-  }, ({ r, text, out, ms }, job) => {
+  }), ({ r, text, out, ms }, job) => {
     if (r.error) bad++; if (many) console.log(`${r.error ? 'STOP' : 'ok  '} ${job.name}  ${text}  (${(ms / 1000).toFixed(1)} s)`); const pad = many ? '     ' : ''
     const all = [...out, ...(r.error ? stopped(r.error).map((l, i) => i || many ? l : `The script ${l}`) : [])], key = all.join('\n'), was = told.get(key)
     if (was && key.length > 60) console.log(`${pad}as in ${was}`); else { told.set(key, job.name); for (const l of all) console.log(pad + l) } if (!many) console.log(text)
@@ -49,21 +55,48 @@ export async function play(args, flags) {
 async function auto(b, ways, script, flags, file) {
   const seconds = +(flags.seconds ?? 180), limit = +(flags.limit ?? 120)
   // Games of building are played by a careful, a casual and a clumsy builder, on every difficulty the menu offers.
-  const first = await open(b, ways[0], flags), board = await first.page.evaluate(() => { const g = window.__geco.g, o = g.config.menu?.options ?? {}, k = Object.keys(o).find((x) => /difficult|challenge|hardness/i.test(x)); return !g.players[0]?.entity && (g.towns?.length || g.sieges?.length || g.builders?.length || g._pickers?.length || g.battles?.length || g.campaigns?.length) ? { town: !!g.towns?.length, siege: !!g.sieges?.length, key: k, list: k ? (o[k].choices ?? []).map((x) => x.id) : [] } : null }); await first.close()
+  const first = await open(b, ways[0], flags), board = await first.page.evaluate(() => { const g = window.__geco.g, o = g.config.menu?.options ?? {}, k = Object.keys(o).find((x) => /difficult|challenge|hardness/i.test(x)); return !g.players[0]?.entity && (g.towns?.length || g.sieges?.length || g.builders?.length || g._pickers?.length || g.battles?.length || g.campaigns?.length) ? { town: !!g.towns?.length, siege: !!g.sieges?.length, key: k, list: k ? (o[k].choices ?? []).map((x) => x.id) : [] } : null }), race = board ? null : await first.page.evaluate(() => { const g = window.__geco.g, o = g.config.menu?.options ?? {}, k = Object.keys(o).find((x) => /difficult|rival/i.test(x)); return g.race?.now?.people ? { key: k, list: k ? (o[k].choices ?? []).map((x) => x.id ?? x) : [] } : null }); await first.close()
+  if (race && !ways.some((w) => w.params?.challenge) /* these have a goal of their own */) return drivers(b, ways, race, script, flags, file)
   if (board) { const set = board.key && ways.some((w) => w.params?.[board.key]) ? [] : board.list; ways = ways.flatMap((w) => (set.length ? set : [null]).flatMap((d) => (board.siege ? ['plain', 'casual', 'clumsy'] : ['plain', 'clumsy']).map((who) => ({ ...w, clumsy: who === 'clumsy', casual: who === 'casual', params: d ? { ...w.params, [board.key]: d } : w.params, name: [w.name, d, who].filter(Boolean).join(' · ') })))) }
-  const body = (run) => `async (t, g) => { ${script ? 'await window.__body(t, g); ' : ''}if (!t.explore) return; const r = await ${board ? `t.command({ seconds: ${flags.seconds ?? (board.town ? 4800 : 900)}, clumsy: ${run.clumsy}${run.casual ? ', casual: true' : ''} })` : `t.explore({ seconds: ${seconds} })`}; t.found = r; window.__found = r }`
-  const done = await pool(ways, async (run) => {
+  const body = (run) => `async (t, g) => { ${script ? 'await window.__body(t, g); ' : ''}if (!t.explore) return; const r = await ${board ? `t.command({ seconds: ${flags.seconds ?? (board.town ? 4800 : 900)}, clumsy: ${run.clumsy}${run.casual ? ', casual: true' : ''} })` : `t.explore({ seconds: ${seconds} })`}; const c = g.challenge; if (c) { for (let i = 0; c.state !== 'over' && i < c.left * 10 + 5; i++) await t.wait(0.1); r.end = c.state !== 'over' ? 'stuck' : c.cleared ? 'won' : 'lost'; r.dare = g.challenges.screen.told(c) } t.found = r; window.__found = r }`
+  const done = await pool(ways, (run) => again(async () => {
     const s = await open(b, run, flags); if (script) await s.page.evaluate(script.js); const able = await s.pilot('async (t) => { t.expect(t.explore, "none") }')
     if (able.error) { await s.close(); return { none: true } }
     const r = await s.pilot(body(run), { limit, arg: run.params }), found = s.dead ? null : await s.page.evaluate(() => window.__found ?? null); if (r.error || !/^(won|time)$/.test(found?.end)) await s.shoot(r.error ? 'stopped' : `${found.end} after ${Math.round(found.seconds)} s`)
     const x = { r, found, out: lines(r, s, 12), problems: await s.problems(), shots: s.shots }; await s.close(); return x
-  }, (x, run) => { if (x.none) return; for (const l of result(x, run.name)) console.log(l) })
+  }), (x, run) => { if (x.none) return; for (const l of result(x, run.name)) console.log(l) })
   if (done.some((d) => d.none)) throw new UsageError('This engine cannot play by itself: t.explore is missing.', "Play by script instead: ./geco play my-game 'await t.fight(\"enemy\"); t.log(t.hero.hp)' --seeds 1,2,3")
   for (const l of balance(done.map((d) => d.found).filter(Boolean))) console.log(l)
   if (printProblems(done.flatMap((d, i) => d.problems.map((p) => ({ ...p, run: ways[i].name }))), 8, ways.length) || done.some((d) => d.r.error)) process.exitCode = 1
   const shots = done.flatMap((d, i) => d.shots.map((s) => ({ ...s, label: [ways[i].name, s.label].filter(Boolean).join(': ') }))); for (const f of shots.length ? await sheets(shots, file) : []) console.log(rel(f))
 }
-const result = ({ r, found: f, out }, name) => [`${(r.error ? 'STOP' : f?.end ?? 'nothing').padEnd(5)} ${name ? name + '  ' : ''}${f?.town ? `day ${f.town.days}, ${f.town.people} people, joy ${f.town.joy}, ${f.town.money} money, goal ${f.town.goal} of ${f.town.goals}${f.town.loan ? ', took the loan' : ''}${f.killedBy ? `: ${f.killedBy}` : ''}` : f ? `${Math.round(f.seconds)} s${f.killedBy ? `, ${f.waves ? 'most got through' : 'killed by'}: ${f.killedBy}` : ''}${f.waves ? `, wave ${f.wave} of ${f.waves}, ${f.lives} of ${f.of} lives, ${f.built ?? 0} built, ${f.gold ?? 0} left over` : ''}${f.stuckAt ? `${f.end === 'time' ? ', on the way to ' : ': '}${f.stuckAt}` : ''}` : ''}`, ...(r.error ? stopped(r.error) : []).map((l) => '      ' + l), ...out.map((l) => '      ' + l)]
+/** Who drives in a race game, and what they are called. */
+const DRIVERS = [[0.4, 'beginner'], [0.75, 'good driver'], [1, 'expert']]
+/** Races are driven by three people of different skill, on every difficulty: is somebody always near, do places change, who wins? */
+async function drivers(b, ways, race, script, flags, file) {
+  const set = race.key && ways.some((w) => w.params?.[race.key]) ? [] : race.list, limit = +(flags.limit ?? 240)
+  const jobs = ways.flatMap((w) => (set.length ? set : [null]).flatMap((d) => DRIVERS.map(([skill, who]) => ({ ...w, skill, who, level: d ?? '', params: d ? { ...w.params, [race.key]: d } : w.params, name: [w.name, d, who].filter(Boolean).join(' · ') }))))
+  const done = await pool(jobs, async (run) => {
+    const s = await open(b, run, flags); if (script) await s.page.evaluate(script.js); const r = await s.pilot(`async (t, g) => { ${script ? 'await window.__body(t, g); ' : ''}window.__found = await t.drive({ skill: ${run.skill} }) }`, { limit, arg: run.params }), found = s.dead ? null : await s.page.evaluate(() => window.__found ?? null); if (r.error) await s.shoot('stopped')
+    const x = { r, found, out: lines(r, s, 12), problems: await s.problems(), shots: s.shots }; await s.close(); return x
+  }, ({ r, found: f, out }, run) => { console.log(`${(r.error ? 'STOP' : f ? `${f.place}/${f.of}` : '-').padEnd(5)} ${run.name}${f ? `  ${f.time.toFixed(1)} s, near ${Math.round(f.near * 100)}%, in front ${Math.round(f.lead * 100)}%, places changed ${f.swaps} times, ${f.late} at the end, ${f.hits} hits` : ''}`); for (const l of [...(r.error ? stopped(r.error) : []), ...out]) console.log('      ' + l) })
+  for (const l of field(done.map((d, i) => d.found && { ...d.found, level: jobs[i].level, skill: jobs[i].skill, who: jobs[i].who }).filter(Boolean))) console.log(l)
+  if (printProblems(done.flatMap((d, i) => d.problems.map((p) => ({ ...p, run: jobs[i].name }))), 8, jobs.length) || done.some((d) => d.r.error)) process.exitCode = 1
+  const shots = done.flatMap((d, i) => d.shots.map((s) => ({ ...s, label: [jobs[i].name, s.label].filter(Boolean).join(': ') }))); for (const f of shots.length ? await sheets(shots, file) : []) console.log(rel(f))
+}
+/** Is a race close for everybody, and does it matter how one drives? Gives lines that begin with Fits, Lonely, Too easy or Too hard. */
+export function field(found) {
+  if (!found.length) return []; const out = [], mean = (l, k) => l.reduce((a, f) => a + f[k], 0) / l.length, levels = [...new Set(found.map((f) => f.level))], on = (level, skill) => found.filter((f) => f.level === level && f.skill === skill), pc = (x) => `${Math.round(x * 100)}%`
+  for (const level of levels) for (const [skill, who] of DRIVERS) {
+    const l = on(level, skill); if (!l.length || l[0].of < 3) continue; const near = mean(l, 'near'), place = mean(l, 'place'), of = l[0].of, at = `on ${level || 'this difficulty'}`
+    if (near < 0.75) out.push(`Lonely: a ${who} ${at} has somebody within 30 m for only ${pc(near)} of the race. Leave catchup to the engine, or set it to 'strong'; bring at least six racers; give your own racers feel within 5 per cent of 1.`)
+    if (/hard/i.test(level) ? skill < 0.5 && place < 2 : !/easy/i.test(level) && skill < 0.5 && place < 1.5) out.push(`Too easy: a beginner wins ${at}. Are hazards, pads or shortcuts missing from what the others use?`)
+    if (skill === 1 && place > (/hard/i.test(level) ? of * 0.6 : of * 0.45)) out.push(`Too hard: even an expert comes ${place.toFixed(1)} of ${of} ${at}. Fewer things that hit only the person, or slower rivals: feel: { speed: 0.98 }.`)
+  }
+  tips.push(...out); const row = (a) => a.map((x, i) => i ? String(x).padStart(24) : String(x).padEnd(12)).join('')
+  return [...(out.length ? out : ['Fits: somebody is always near, and good driving pays.']), row(['', ...DRIVERS.map(([, who]) => who)]), ...levels.map((level) => row([level || 'race', ...DRIVERS.map(([skill]) => { const l = on(level, skill); return l.length ? `place ${mean(l, 'place').toFixed(1)}, near ${pc(mean(l, 'near'))}` : '-' })]))]
+}
+const result = ({ r, found: f, out }, name) => [`${(r.error ? 'STOP' : f?.end ?? 'nothing').padEnd(5)} ${name ? name + '  ' : ''}${f?.town ? `day ${f.town.days}, ${f.town.people} people, joy ${f.town.joy}, ${f.town.money} money, goal ${f.town.goal} of ${f.town.goals}${f.town.loan ? ', took the loan' : ''}${f.killedBy ? `: ${f.killedBy}` : ''}` : f?.dare ? f.dare : f ? `${Math.round(f.seconds)} s${f.killedBy ? `, ${f.waves ? 'most got through' : 'killed by'}: ${f.killedBy}` : ''}${f.waves ? `, wave ${f.wave} of ${f.waves}, ${f.lives} of ${f.of} lives, ${f.built ?? 0} built, ${f.gold ?? 0} left over` : ''}${f.stuckAt ? `${f.end === 'time' ? ', on the way to ' : ': '}${f.stuckAt}` : ''}` : ''}`, ...(r.error ? stopped(r.error) : []).map((l) => '      ' + l), ...out.map((l) => '      ' + l)]
 const tips = []
 /**
  * Does the difficulty of a game of building fit? The clumsy builder should win level one on Easy and Normal, the casual one with half the lives, and level two just so. Every level
@@ -116,7 +149,7 @@ export function balance(found) {
 
 /** ./geco shot: pictures at moments of an untouched run. */
 export async function shot(args, flags) {
-  const game = findGame(args[0]), file = flags.out ? path.resolve(String(flags.out)) : path.join(game.dir, 'dist', 'shots', `${flags.name ?? 'shot'}.jpg`); forget(file)
+  const game = findGame(args[0]), file = flags.out ? path.resolve(String(flags.out)) : path.join(shotsOf(game), `${flags.name ?? 'shot'}.jpg`); forget(file)
   const times = String(flags.at ?? '2').split(',').map(Number); if (times.some((t) => !(t >= 0))) throw new UsageError(`--at ${flags.at} is no list of seconds.`, 'Example: --at 1,8,20')
   const view = flags.view ? String(flags.view).split(':').map((v) => v.split(',').map(Number)) : undefined; if (view?.flat().some(Number.isNaN)) throw new UsageError(`--view ${flags.view} is no place.`, 'Give where the camera stands and what it looks at: --view 0,20,18:0,0,0')
   const [, b] = await Promise.all([hint(), prepare(game)]), jobs = await runs(b, flags)

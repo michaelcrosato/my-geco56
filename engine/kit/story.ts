@@ -15,10 +15,15 @@ export interface ShatterOptions {
   /** Seconds the pieces lie around. Default 2.5. */ seconds?: number
   /** Sound name, or false for none. Default 'break_wood'. */ sfx?: string | false
 }
+export interface CutsceneOptions {
+  /** Whether it can be skipped. Default true. */ skip?: boolean
+  /** The black bars. Default true. */ bars?: boolean
+  /** A name: with it the scene plays only the first time. Whoever tries again after a defeat, or goes on from a checkpoint behind it, is spared it; the script does not run then, so put nothing into it that the game needs. Quitting to the title starts anew. */ once?: string
+}
 declare module '../game' {
   interface Game {
     /** Plays a scripted scene: black bars, no controls, no HUD. The player can skip it by holding any button or a finger, or with the Skip button on phones; the scene then runs 14 times faster to its end. Use camera.shot, g.say and g.wait inside: await g.cutscene(async () => { … }). */
-    cutscene(script: () => Promise<void> | void, o?: { skip?: boolean; bars?: boolean }): Promise<void>
+    cutscene(script: () => Promise<void> | void, o?: CutsceneOptions): Promise<void>
     /** True while a cutscene plays. */ filming: boolean
     /** Breaks a thing into tumbling pieces and removes it. */
     shatter(e: Entity, o?: ShatterOptions): void
@@ -28,15 +33,16 @@ export const storyPlugin: Plugin = {
   name: 'story', order: -20,
   install(g) {
     g.filming = false; installPoints(g)
-    const bars = document.createElement('div'); bars.className = 'g-bars'; bars.innerHTML = '<style>.g-bars{position:absolute;inset:0;pointer-events:none;z-index:19;overflow:hidden}.ui-open>.g-bars button{display:none}.g-bars i{position:absolute;left:0;right:0;height:11%;background:#000;transition:transform .5s ease}.g-bars i:nth-of-type(1){top:0;transform:translateY(-101%)}.g-bars i:nth-of-type(2){bottom:0;transform:translateY(101%)}.g-bars[data-on] i{transform:none}.g-bars button{--k:0;position:absolute;right:max(3%,env(safe-area-inset-right,0px));bottom:calc(5.5% - 1.2em);height:2.4em;padding:0 1.1em;border:0;border-radius:9em;font:700 max(13px,calc(15px*var(--g-u,1)))/1 var(--g-font,system-ui);color:#fff;background:linear-gradient(90deg,var(--g-accent,#fff),var(--g-accent,#fff)) 0 100%/calc(var(--k)*100%) 100% no-repeat,rgba(255,255,255,.16);visibility:hidden;opacity:0;transition:opacity .3s,visibility .3s;cursor:pointer}.g-bars button::after{content:"";position:absolute;inset:-14px -20px}.g-bars[data-hint] button{visibility:visible;opacity:1;pointer-events:auto}.g-bars[data-go] button{color:var(--g-accent-ink,#111)}</style><i></i><i></i><button type="button" tabindex="-1"></button>'
+    const bars = document.createElement('div'); bars.className = 'geco-bars'; bars.innerHTML = '<style>.geco-bars{position:absolute;inset:0;pointer-events:none;z-index:19;overflow:hidden}.ui-open>.geco-bars button{display:none}.geco-bars i{position:absolute;left:0;right:0;height:11%;background:#000;transition:transform .5s ease}.geco-bars i:nth-of-type(1){top:0;transform:translateY(-101%)}.geco-bars i:nth-of-type(2){bottom:0;transform:translateY(101%)}.geco-bars[data-on] i{transform:none}.geco-bars button{--k:0;position:absolute;right:max(3%,env(safe-area-inset-right,0px));bottom:calc(5.5% - 1.2em);height:2.4em;padding:0 1.1em;border:0;border-radius:9em;font:700 max(13px,calc(15px*var(--g-u,1)))/1 var(--g-font,system-ui);color:#fff;background:linear-gradient(90deg,var(--g-accent,#fff),var(--g-accent,#fff)) 0 100%/calc(var(--k)*100%) 100% no-repeat,rgba(255,255,255,.16);visibility:hidden;opacity:0;transition:opacity .3s,visibility .3s;cursor:pointer}.geco-bars button::after{content:"";position:absolute;inset:-14px -20px}.geco-bars[data-hint] button{visibility:visible;opacity:1;pointer-events:auto}.geco-bars[data-go] button{color:var(--g-accent-ink,#111)}</style><i></i><i></i><button type="button" tabindex="-1"></button>'
     g.root.append(bars); const label = bars.querySelector('button')!
     // The button stands for a finger that is held long enough, so that everybody's machine hears of it when playing online.
     let tapped = false; const lift = () => { if (tapped) { tapped = false; g.inputs.devices.seat(g.player).point.release(false) } }; label.addEventListener('click', () => { const p = g.players.find((x) => x.local && !x.bot); if (g.filming && p) { tapped = true; g.inputs.devices.seat(p).point.press(0.5, 0.5) } })
     g.cutscene = async (script, o = {}) => {
       if (typeof script !== 'function') fail('g.cutscene() needs a function.', "Example: await g.cutscene(async () => { await g.camera.shot([0, 5, 9], [4, 3, 6], boss, boss, 3); await g.say(boss, 'You!') }).")
+      check(o, 'CutsceneOptions', 'g.cutscene'); if (o.once) { const seen: string[] = g.session.$films ??= []; if (seen.includes(o.once)) return; seen.push(o.once) }
       if (g.filming) { await script(); return }
-      g.filming = true; if (o.bars !== false) bars.dataset.on = '1'; g.emit('filming', true); const held = g.players.map((p) => { const c: any = p.entity, was = c?.steers; if (c) { c.steers = false; c.move?.({ x: 0, z: 0 }) } return [c, was] }), free = new Set<unknown>(); let press = 0
-      const word = (k: Word) => g.ui?.shell.word(k) ?? k, hint = (on: boolean) => { if (on) bars.dataset.hint = '1'; else delete bars.dataset.hint }, lone = () => g.inputs.devices.kind(g.player) === 'touch'; tapped = false; label.style.setProperty('--k', '0'); label.textContent = word(lone() ? 'skip' : 'hold'); if (o.skip !== false && lone()) hint(true)
+      g.filming = true; if (g.challenge) g.hurry = 14 /* nobody watches a film against the clock */; else if (o.bars !== false) bars.dataset.on = '1'; g.emit('filming', true); const held = g.players.map((p) => { const c: any = p.entity, was = c?.steers; if (c) { c.steers = false; c.move?.({ x: 0, z: 0 }) } return [c, was] }), free = new Set<unknown>(); let press = 0
+      const word = (k: Word) => g.ui?.shell.word(k) ?? k, hint = (on: boolean) => { if (on) bars.dataset.hint = '1'; else delete bars.dataset.hint }, lone = () => g.inputs.devices.kind(g.player) === 'touch'; tapped = false; label.style.setProperty('--k', '0'); label.textContent = word(lone() ? 'skip' : 'hold'); if (o.skip !== false && !g.challenge && lone()) hint(true)
       const stop = g.update((dt) => {
         if (o.skip === false || g.hurry > 1) return; let any = false
         // What somebody held already when it began, such as attack or sprint, counts once it was let go.
@@ -59,7 +65,7 @@ export const storyPlugin: Plugin = {
   sceneStart(g) { pointsStart(g); g.on('win', () => pointsWon(g)) },
   sceneReady(g) { pointsReady(g) },
   tick(g, dt) { pointsTick(g, dt) },
-  sceneEnd(g) { g.filming = false; g.hurry = 1; const b = g.root.querySelector('.g-bars') as HTMLElement; for (const k of ['on', 'hint', 'go']) delete b.dataset[k] },
+  sceneEnd(g) { g.filming = false; g.hurry = 1; const b = g.root.querySelector('.geco-bars') as HTMLElement; for (const k of ['on', 'hint', 'go']) delete b.dataset[k] },
 }
 /** The colour a textured mesh mostly shows, read from its palette. */
 const swatches = new Map<string, Color>()

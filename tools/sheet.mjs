@@ -45,11 +45,12 @@ export async function sheet(shots, file, o = {}) {
 }
 const part = (file, i) => i ? file.replace(/(\.\w+)?$/, `-${i + 1}$1`) : file
 /** All pictures on one sheet; more sheets (name-2.jpg …) only when one would have to be shrunk until nothing can be read. */
-export async function sheets(shots, file) {
-  const items = await measure(shots); let n = 1; while (n < 9 && Math.max(...split(items, n).map((x) => plan(x).height)) > TALL) n++
-  return Promise.all(split(shots, n).map((x, i) => sheet(x, part(file, i))))
+export async function sheets(shots, file, o = {}) {
+  const items = await measure(shots), cut = (l, n) => split(l, n, o.columns); let n = 1; while (n < 9 && Math.max(...cut(items, n).map((x) => plan(x, o).height)) > TALL) n++
+  return Promise.all(cut(shots, n).map((x, i) => sheet(x, part(file, i), o)))
 }
-const split = (list, n) => { const per = Math.ceil(list.length / n); return Array.from({ length: Math.ceil(list.length / per) }, (_, i) => list.slice(i * per, (i + 1) * per)) }
+/** Equal parts; with columns no row is torn. */
+const split = (list, n, columns = 1) => { const per = Math.ceil(list.length / n / columns) * columns; return Array.from({ length: Math.ceil(list.length / per) }, (_, i) => list.slice(i * per, (i + 1) * per)) }
 /** Takes away the pictures of an earlier run, so that nobody looks at those after a failure. */
 export function forget(file) { for (let i = 0; i < 9; i++) fs.rmSync(part(file, i), { force: true }) }
 /** Brightness facts of a picture, 0..1. */

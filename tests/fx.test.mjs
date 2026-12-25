@@ -73,9 +73,17 @@ test('five thousand particles stay within a handful of draw calls', async () => 
   const s = await play(`g.plane({ size: 60 }); g.camera.look([0, 8, -22], [0, 1, 6])`, { sees: true, tool: { quality: 'high' } })
   const r = await s.eval(async (g) => {
     const names = ['fire', 'smoke', 'aura', 'snow', 'fountain', 'portal'], P = g.fx.system.particles; for (let k = 0; P.n < 5000 && k < 200; k++) { g.fx(names[k % 6], [(k % 9) * 3 - 12, 0, Math.floor(k / 9) * 3], { amount: 2 }); if (k % 3 === 2) await __geco.run(0.4) }
-    g.fx('explosion', [0, 0, 0]); g.trail(() => [Math.sin(g.time * 5), 2, 0]); await __geco.run(0.2); const gl = g.render.gl, late = g.render.pipeline.late, draw = gl.render; let calls = 0; gl.render = function (sc, cam) { const n = gl.info.render.calls; draw.call(gl, sc, cam); if (sc === late) calls = gl.info.render.calls - n }; __geco.draw(); gl.render = draw; return { live: P.n, calls }
+    g.fx('explosion', [0, 0, 0]); g.trail(() => [Math.sin(g.time * 5), 2, 0]); await __geco.run(0.2); const late = g.render.pipeline.late, count = () => { __geco.draw(); return g.render.info.calls }, all = count(); late.visible = false; const calls = all - count(); late.visible = true; return { live: P.n, calls }
   })
   assert.ok(r.live >= 4500 && r.calls >= 2 && r.calls <= 6, JSON.stringify(r)); assert.deepEqual(s.complaints, []); await s.close()
+})
+test('smoke, fire, marks and beams are drawn with WebGL2 as with WebGPU', async () => {
+  const out = [], apart = (a, b) => a.reduce((n, x, i) => n + Math.abs(x - b[i]), 0) / a.length; for (const webgl of [false, true]) {
+    const s = await play(`g.sky({ time: 'afternoon', weather: 'clear' }); g.plane({ size: 40, mat: '#808080' }); g.camera.look([0, 2, -7], [0, 1, 0]); g.render.pipeline.post.grain = 0`, { sees: true, page: { width: 240, height: 135 }, tool: { webgl } }), look = async () => { await s.run(0.25); return s.eval(async (g) => Array.from((await g.render.pixels()).data).filter((_, i) => i % 4 < 3)) }
+    const bare = await look(); await s.eval((g) => { g.fx('smoke', [-2, 0, 0]); g.fx('fire', [2, 0, 0]); g.fx('explosion', [0, 0.5, 0]); g.decal('circle', [0, 0, -3], { size: 2, rot: 0 }); g.beam([-3, 2.4, 0], [3, 2.4, 0], { seconds: 0 }) }); const now = await look()
+    assert.ok(apart(bare, now) > 8, `with ${webgl ? 'WebGL2' : 'WebGPU'} hardly anything is seen (${apart(bare, now)})`); out.push(now); assert.deepEqual([...await s.errors(true), ...s.complaints], []); await s.close()
+  }
+  assert.ok(apart(...out) < 3, `apart ${apart(...out)}`)
 })
 test('after-images of people glow in their colour: no black holes, no glare', async () => {
   const sharp = (await import('sharp')).default, raw = async (s) => (await sharp(await s.page.screenshot()).removeAlpha().raw().toBuffer())
@@ -98,8 +106,8 @@ test('a picture for own effects is not taken for an effect', async () => {
 
 test('the first shot, chip and streak of a scene need no shader that was not made ready with it', async () => {
   const s = await play(`g.box({ pos: [0, -0.5, 0], size: [40, 1, 40], body: 'static' }); const h = g.character('ranger_f', { pos: [0, 0], control: true, camera: 'first' }); h.arm({ kind: 'pistol', ammo: 20 }); g.state.h = h; g.box({ pos: [0, 4], size: 2, body: 'static' })`, { live: true, config: `controls: ['fire']` })
-  await s.page.waitForFunction(() => window.__geco.g.time > 0.3); const late = await s.eval(async (g) => {
-    const made = () => new Set(g.render.gl.info.programs.map((p) => p.name + p.id)), was = made(); g.input.set({ press: ['fire'] }); g.fx('explosion', [2, 0.5, 4]); g.fx('coins', [1, 0.5, 4]); g.shoot({ pos: [0, 1, 1], dir: { x: 0, y: 0, z: 1 }, speed: 20 })
-    const t = g.time; await new Promise((r) => { const f = () => g.time > t + 0.6 ? r() : requestAnimationFrame(f); f() }); return [...made()].filter((x) => !was.has(x))
+  await s.page.waitForFunction(() => window.__geco?.g?.time > 0.3); const late = await s.eval(async (g) => {
+    const made = () => g.render.gpu.names(), was = made(); g.input.set({ press: ['fire'] }); g.fx('explosion', [2, 0.5, 4]); g.fx('coins', [1, 0.5, 4]); g.fx('confetti', [1, 0.5, 4]); g.telegraph({ at: [1, 3] }); g.shoot({ pos: [0, 1, 1], dir: { x: 0, y: 0, z: 1 }, speed: 20 })
+    const t = g.time; await new Promise((r) => { const f = () => g.time > t + 0.6 ? r() : requestAnimationFrame(f); f() }); return made().slice(was.length)
   }); assert.deepEqual(late, []); await s.close()
 })

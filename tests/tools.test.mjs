@@ -3,13 +3,14 @@ import test from './part.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import sharp from 'sharp'
 import { buildGame, findGame, ROOT } from '../tools/build.mjs'
 import { closeBrowser } from '../tools/browser.mjs'
 import { compile, openPlay } from '../tools/session.mjs'
-import { balance } from '../tools/play.mjs'
+import { balance, field } from '../tools/play.mjs'
 import { faint, sheets } from '../tools/sheet.mjs'
+import { typecheck } from '../tools/typecheck.mjs'
 
 const dirs = []; let n = 0
 test.after(async () => { await closeBrowser(); for (const d of dirs) fs.rmSync(d, { recursive: true, force: true }) })
@@ -28,16 +29,38 @@ game({ title: 'Three Steps', controls: ['jump'], music: 'calm', menu: { levels: 
     g.update(() => { if (hero.pos.z > p.far && !g.over) g.win({ stars: 2 }) }); hero.on('death', () => g.lose({ text: 'Gone.' })) } })
 `, DATA = { 'data.ts': 'export const GOAL = { made: Math.floor(Math.random() * 1e9) }\n' }
 
+test('the computer says whether a race is close, and whether it pays to drive well', () => {
+  const run = (level, skill, place, near) => ({ level, skill, place, near, of: 8 }), good = ['Easy', 'Normal', 'Hard'].flatMap((l, i) => [run(l, 0.4, 3 + i * 2, 0.9), run(l, 0.75, 2 + i, 0.95), run(l, 1, 1 + (i >> 1), 0.9)])
+  const fine = field(good); assert.match(fine[0], /^Fits/); assert.match(fine.at(-1), /Hard +place 7\.0, near 90%/); const bad = field([run('Normal', 0.4, 1, 0.4), run('Normal', 0.75, 1, 0.9), run('Normal', 1, 6, 0.9)]).join('\n')
+  assert.match(bad, /Lonely: a beginner on Normal has somebody within 30 m for only 40%/); assert.match(bad, /Too easy: a beginner wins on Normal/); assert.match(bad, /Too hard: even an expert comes 6\.0 of 8/); assert.deepEqual(field([]), []); assert.ok(!/Lonely/.test(field([{ ...run('', 0.4, 1, 0.1), of: 1 }]).join()), 'a time trial is no lonely race')
+})
 test('play names what is wrong before it starts: types, a missing file, broken JSON; and leaves no old picture', async () => {
   const dir = make(LEVELS.replace('hp: 10', "hp: 'ten'"), DATA), old = path.join(dir, 'dist/shots/play.jpg'); fs.mkdirSync(path.dirname(old), { recursive: true }); fs.writeFileSync(old, 'old')
   assert.match((await geco('play', dir, 'nowhere.js')).out, /There is no script file nowhere\.js/); assert.ok(!fs.existsSync(old), 'the picture of an earlier run is gone')
   assert.match((await geco('play', dir, 't.log(1)', '--each', '{level:1}')).out, /--each is not JSON[\s\S]*Example/)
   const { out } = await geco('play', dir, 't.log("ran")', '--quality', 'low'); assert.match(out, /1 type error:[\s\S]*main\.ts:4[\s\S]*ran/)
+  // A word of another engine: the type check says ours, and so does the game when the types were cast away.
+  const foreign = await geco('play', make(LEVELS.replace('const hero =', "g.playSound('pop'); (g as any).random(0, 1); const hero ="), DATA), 't.log(1)', '--quality', 'low'); assert.match(foreign.out, /Property 'playSound' does not exist[\s\S]*Fix: Here it is g\.sfx\(/); assert.match(foreign.out, /playSound is not a function[\s\S]*Fix: Here it is g\.sfx\(/)
+})
+test('levels may come from tables: nobody has to cast words and positions, and real mistakes are still found', async () => {
+  const dir = path.join(ROOT, '.cache', 'tests', `tables-${process.pid}`); fs.mkdirSync(dir, { recursive: true })
+  const look = async (play) => { fs.writeFileSync(path.join(dir, 'main.ts'), `import { game } from 'geco'
+const L = [{ biome: 'meadow', time: 'dusk', weather: 'rain', music: 'battle', style: 'dungeon', look: 'cinematic', camera: 'iso', start: [0, 4], posts: [[1, 2], [3, 4]], foe: { kind: 'cat', hat: 'cap', brain: 'melee', event: 'found' } }], part = { size: [1, 2, 3], pos: [0, 1, 0] }
+game({ title: 'T', play(g) { const l = L[g.sceneParams.n ?? 0]\n${play}\n} })\n`); return typecheck({ dir, name: 'tables' }) }
+  try {
+    assert.deepEqual(await look(`g.world({ biome: l.biome, size: 90 }); g.sky({ time: l.time, weather: l.weather }); g.music({ style: l.music }); g.look(l.look); g.level(['####', '#..#', '####'], { style: l.style }); g.box(part)
+      const h = g.character('knight_m', { pos: l.start, control: true, camera: l.camera }), e = g.creature({ kind: l.foe.kind, hat: l.foe.hat }, { pos: l.start }); g.brain(e, { kind: l.foe.brain }); g.brain(e, l.foe.brain); g.camera.follow(h, l.camera); for (const p of l.posts) g.prop('barrel', { pos: p }); g.on(l.foe.event, () => {}); g.fx('dust', l.start)`), [])
+    for (const [code, says] of [["g.creature('kat')", /kat/], ["g.box({ posn: [1, 2] })", /posn/], ["g.sky({ time: 'dask' })", /dask/], ["g.box({ pos: 'here' })", /pos/], ["g.add(l.look)", /string/]]) { const t = await look(code); assert.equal(t.length, 1, code); assert.match(t[0], says) }
+  } finally { fs.rmSync(dir, { recursive: true, force: true }) }
+})
+test('shaders and other texts may lie in files of their own: they are checked, packed and there', async () => {
+  const dir = make(`import { game, hook, THREE } from 'geco'\nimport glow from './glow.wgsl'\nimport rules from './rules.md'\ngame({ title: 'Texts', play(g) { g.state.rules = rules; g.add(new THREE.Mesh(new THREE.BoxGeometry(), hook(new THREE.MeshStandardMaterial(), { name: 'glow', surface: glow })), { pos: [0, 1, 0] }) } })\n`, { 'glow.wgsl': "// The sun's own colour.\ns.glow += vec3f(1.0, 0.8, 0.3);\n", 'rules.md': '# Rules\n' })
+  assert.deepEqual(await typecheck(findGame(dir)), []); const s = await open(dir); await run(s, `t.equal(g.state.rules, '# Rules\\n'); await t.wait(0.2)`); assert.deepEqual(await s.problems(), []); await s.close()
 })
 test('a level started by a script counts like one from the menu', async () => {
   const s = await open(make(LEVELS, DATA)); const out = await run(s, `await t.start('play', { level: 'one', pace: 'Fast' }); t.move(0, 1); await t.until(() => g.over, 20); await t.wait(2); t.equal(g.save.$won.one.stars, 2); t.equal(g.option('pace'), 'Fast')
     await t.click('Next'); await t.wait(1); t.equal(g.state.far, 6); await t.start('title'); await t.wait(0.3); await t.click('Play'); await t.wait(0.3)
-    t.log(document.querySelectorAll('.ui-card.off').length)`); assert.deepEqual(out, ['0'], 'the second level is open'); await s.close()
+    t.log(document.querySelectorAll('.ui-card.ui-off').length)`); assert.deepEqual(out, ['0'], 'the second level is open'); await s.close()
 })
 test('a scene that loads something of its own is ready when the script goes on; one that waits for game time holds nobody up', async () => {
   const s = await open(make(`import { game } from 'geco'\ngame({ title: 'Loads', async play(g) { await createImageBitmap(new ImageData(4, 4)); await new Promise((r) => requestAnimationFrame(r)); g.state.there = 1 }, scenes: { async slow(g) { g.state.a = 1; await g.wait(2); g.state.b = 1 } } })\n`))
@@ -58,7 +81,7 @@ test('the audit: lists that scroll are fine, cut touch labels and faint texts ar
   const s = await open(make(`import { game } from 'geco'\ngame({ title: 'Looks', controls: { jump: { label: 'Dash through' }, dash: { label: 'Transmogrification' } }, play(g) { g.plane({ size: [40, 0, 40], mat: '#ffffff' })
     const p = document.createElement('div'); p.style.cssText = 'position:absolute;left:300px;top:40px;width:200px;height:60px;overflow:auto;font-size:16px;background:#fff;color:#000;z-index:9'; p.innerHTML = Array.from({ length: 30 }, (_, i) => '<p>Line ' + i + '</p>').join(''); g.root.append(p)
     const q = (text, css) => { const e = document.createElement('div'); e.textContent = text; e.style.cssText = 'position:absolute;left:300px;font-size:18px;z-index:9;background:#fff;' + css; g.root.append(e) }
-    q('Hardly there', 'top:120px;color:#ddd'); q('Clear', 'top:150px;color:#222'); q('Outlined', 'top:180px;color:#fff;text-shadow:0 0 3px #000'); q('Locked', 'top:210px;color:#ddd'); g.root.lastElementChild.className = 'off' } })\n`), { device: 'phone' })
+    q('Hardly there', 'top:120px;color:#ddd'); q('Clear', 'top:150px;color:#222'); q('Outlined', 'top:180px;color:#fff;text-shadow:0 0 3px #000'); q('Locked', 'top:210px;color:#ddd'); g.root.lastElementChild.className = 'ui-off' } })\n`), { device: 'phone' })
   await run(s, 'await t.wait(0.5)'); const a = await s.page.evaluate(() => window.__gecoAudit()), f = await faint(s.page); assert.deepEqual(a.out.filter((x) => /Line/.test(x)), []); assert.ok(a.out.some((x) => /Transmogrification.*touch button|touch button.*Transmogrification/.test(x)), a.out.join('\n')); assert.ok(!a.out.some((x) => /Dash through/.test(x)))
   assert.deepEqual(f.map((x) => x.text), ['Hardly there']); assert.equal(await s.page.evaluate(() => getComputedStyle([...document.querySelectorAll('#geco div')].find((e) => e.textContent === 'Clear')).color), 'rgb(34, 34, 34)', 'the texts are back'); await s.close()
 })
@@ -97,4 +120,16 @@ test('wrong scenes, levels, options and flags are named', async () => {
   await run(s, "await t.start('play', { level: 'three', pace: 'Medium' })"); const said = (await s.problems()).map((p) => p.text).join('\n'); assert.match(said, /no level "three"[\s\S]*one, two/); assert.match(said, /option pace cannot be "Medium"[\s\S]*Slow, Fast/)
   const slow = await stop('await t.wait(0.1)\nawait t.until(() => false, 1e7)', { limit: 1 }); assert.match(slow.message, /still running after \d+ sec/); assert.match(slow.script, /^x\.js:2/); await s.close()
   assert.match((await geco('play', dir, 't.log(1)', '--devices', 'phone')).out, /no --devices[\s\S]*Did you mean --device\?/); assert.match((await geco('play', dir, 't.log(1)', '--limit', 'long')).out, /--limit long is not a number/); assert.match((await geco('tour', dir, '--device')).out, /--device needs a value/)
+})
+test('a command that is told to end does, and its browser with it: agents give their commands a time limit', { skip: process.platform === 'win32' }, async () => {
+  const p = spawn(process.execPath, ['tools/cli.mjs', 'play', make(LEVELS, DATA), 'await new Promise(() => {})', '--quality', 'low'], { cwd: ROOT, stdio: 'ignore' }), over = new Promise((r) => p.on('exit', (code, by) => r(code ?? by))), soon = (ms, x) => new Promise((r) => setTimeout(() => r(x), ms))
+  const below = () => { const all = execFileSync('ps', ['-eo', 'pid=,ppid=']).toString().trim().split('\n').map((l) => l.trim().split(/\s+/).map(Number)), own = new Set([p.pid]); for (let i = 0; i < 6; i++) for (const [a, b] of all) if (own.has(b)) own.add(a); own.delete(p.pid); return [...own] }
+  for (let i = 0; i < 900 && below().length < 5; i++) await soon(100); const kids = below(); assert.ok(kids.length >= 5, 'a browser is open'); p.kill('SIGTERM')
+  assert.equal(await Promise.race([over, soon(15000, 'still there')]), 143); await soon(1500); const left = execFileSync('ps', ['-eo', 'pid=,stat=,args=']).toString().split('\n').map((l) => l.trim()).filter((l) => kids.includes(parseInt(l)) && /chrom|headless/i.test(l) && !/^\d+\s+Z/.test(l) /* ended, but not yet cleared away */); assert.deepEqual(left, [])
+})
+test('all runs of a user see each other\'s open games, also from boxes that count their processes by themselves', async () => {
+  const { DIR, open: games } = await import('../tools/room.mjs'), file = path.join(DIR, `7-test${process.pid}-1.json`), there = () => games().some((p) => p.run === `test${process.pid}`); fs.mkdirSync(DIR, { recursive: true, mode: 0o700 }); 
+  const own = fs.mkdtempSync(path.join(ROOT, '.cache', 'tmp-')); dirs.push(own); if (process.platform !== 'win32') assert.equal(execFileSync(process.execPath, ['--input-type=module', '-e', `console.log((await import(${JSON.stringify(path.join(ROOT, 'tools/room.mjs'))})).DIR)`], { env: { ...process.env, TMPDIR: own } }).toString().trim(), DIR, 'a temp folder of its own does not hide a run')
+  fs.writeFileSync(file, JSON.stringify({ pid: 7, ns: 'another box', run: `test${process.pid}`, at: Date.now(), games: 1, ram: 1, card: 0 })); assert.ok(there(), 'it counts as long as it gives signs of life')
+  const long = new Date(Date.now() - 60000); fs.utimesSync(file, long, long); assert.ok(!there(), 'and no longer'); assert.ok(!fs.existsSync(file))
 })

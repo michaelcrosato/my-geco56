@@ -1,0 +1,31 @@
+/* The page around the picture, and the screen that is there from the first moment. Its colours come from the build: those of the game's theme. */
+html,body{margin:0;height:100%;background:var(--load-edge);color:var(--load-ink);overflow:hidden;overscroll-behavior:none;-webkit-text-size-adjust:100%}
+#geco{position:fixed;inset:0;overflow:hidden;font-family:system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+.geco-canvas{position:absolute;inset:0;display:block;outline:none}
+#geco-load{position:absolute;inset:0;z-index:99;overflow:hidden;background:var(--load-back);color:var(--load-ink);transition:opacity .5s}
+#geco-load em{font-style:normal;color:var(--load-bar)}
+[data-load=bar]{transform-origin:0 0;will-change:transform;transition:transform .25s ease-out}
+
+/* The screen of the engine itself: a page/load.html takes its place. */
+.geco-first{display:grid;grid-template-rows:minmax(0,1fr) auto minmax(min-content,1fr);justify-items:center;text-align:center;box-sizing:border-box;padding:max(16px,env(safe-area-inset-top)) max(24px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(24px,env(safe-area-inset-left))}
+.geco-first main{grid-row:2;display:grid;justify-items:center;width:100%;font-size:clamp(14px,2.3vmin,21px);line-height:1.4}
+.geco-first h1{margin:0;max-width:min(90vw,16em);font-size:clamp(30px,13vmin,120px);font-weight:var(--load-weight);line-height:1.05;text-wrap:balance}
+.geco-first .geco-logo{max-width:80vw}.geco-first .geco-logo>*{display:block;max-width:100%;max-height:38vh;margin:auto}
+.geco-load-bar{position:relative;width:min(23em,78vw);height:clamp(5px,1vmin,9px);margin:clamp(18px,4.4vmin,40px) 0 .7em;border-radius:9px;background:rgba(255,255,255,.16);background:color-mix(in srgb,var(--load-ink) 18%,transparent);overflow:hidden}
+.geco-load-bar b,.geco-load-bar::after{position:absolute;inset:0;border-radius:9px;background:var(--load-bar);transform:scaleX(.015)}
+.geco-load-bar::after{content:'';width:40%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.5),transparent);animation:geco-shine 1.6s linear infinite}
+.geco-load-now{display:flex;gap:.6em;width:min(23em,78vw);text-align:left;font-variant-numeric:tabular-nums}
+.geco-load-now>:nth-child(2){flex:1}.geco-load-now>:first-child,.geco-load-now small{opacity:.62;font-size:1em}
+.geco-load-note{margin:.5em 0 0;min-height:1.4em;max-width:32em;font-size:.88em;opacity:.8;text-wrap:balance}
+.geco-first footer{grid-row:3;align-self:end;max-width:34em;padding:1em 0 1.5vh;font-size:clamp(14px,2.2vmin,20px);line-height:1.4;text-wrap:balance}
+.geco-first footer p{margin:0;animation:geco-tip .5s ease-out both}
+
+/* It did not work out. */
+.geco-failed{display:flex!important;flex-direction:column;align-items:center;gap:14px;overflow:auto!important;box-sizing:border-box;padding:24px max(24px,env(safe-area-inset-right)) 24px max(24px,env(safe-area-inset-left));text-align:center;font:500 clamp(16px,2.4vmin,21px)/1.45 system-ui,sans-serif;user-select:text;-webkit-user-select:text;touch-action:auto}
+.geco-failed::before,.geco-failed::after{content:'';flex:1}
+.geco-failed h1,.geco-failed h2,.geco-failed p{margin:0;max-width:32em;text-wrap:balance}.geco-failed h1{font-size:1em;font-weight:600;opacity:.66}.geco-failed h2{font-size:1.6em;font-weight:750;line-height:1.15}
+.geco-failed .geco-again{margin:8px 0;padding:.7em 1.7em;border:0;border-radius:99px;background:var(--load-bar);color:var(--load-edge);font:inherit;font-weight:700;cursor:pointer}.geco-failed .geco-again:focus-visible{outline:3px solid var(--load-ink);outline-offset:3px}
+.geco-failed details{max-width:min(60ch,100%);font-size:14px;opacity:.85}.geco-failed summary{cursor:pointer;padding:.5em}.geco-failed pre{margin:.4em 0 0;white-space:pre-wrap;overflow-wrap:anywhere;text-align:left;font:13px/1.5 ui-monospace,monospace}
+@keyframes geco-shine{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
+@keyframes geco-tip{from{opacity:0;transform:translateY(.4em)}}
+@media (prefers-reduced-motion:reduce){.geco-load-bar::after,.geco-first footer p{animation:none}.geco-load-bar::after{display:none}}

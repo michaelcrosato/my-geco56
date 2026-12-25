@@ -4,12 +4,15 @@ import http from 'node:http'
 import os from 'node:os'
 import { buildGame, findGame, listGames, ROOT, UsageError } from './build.mjs'
 import { closeBrowser, DEVICES } from './browser.mjs'
+import { idle, listing, playing } from './parts.mjs'
 import { voices, voiceSummary } from './voice.mjs'
-import { hint, prepare, rel, size } from './run.mjs'
+import { hint, prepare, rel, shotsOf, size } from './run.mjs'
 
-const [cmd, ...rest] = process.argv.slice(2), flags = {}, args = [], SWITCHES = ['auto', 'assets', 'large', 'help', 'public', 'fast', 'engine']
-Object.assign(voices, { install: true, tell: (t) => console.log(t) })
+const [cmd, ...rest] = process.argv.slice(2), flags = {}, args = [], SWITCHES = ['auto', 'assets', 'large', 'help', 'public', 'fast', 'engine', 'real'], MAYBE = ['clips'] /* alone, or with a value */
+Object.assign(voices, { install: true, tell: (t) => console.log(t) }); playing.command = cmd
 process.stdout.on('error', (e) => { if (e.code === 'EPIPE') process.exit(0) }) // ./geco … | head
+// Told to end, by the time limit an agent gives a command for one, it ends. The browser's library would close its browser then and leave the command waiting for it for ever.
+for (const x of ['SIGTERM', 'SIGHUP']) process.on(x, () => { setTimeout(() => process.exit(143), 800) })
 for (let i = 0; i < rest.length; i++) { if (rest[i].startsWith('--')) { const [k, v] = rest[i].slice(2).split(/=(.*)/s); flags[k] = v ?? (!SWITCHES.includes(k) && rest[i + 1] !== undefined && !rest[i + 1].startsWith('--') ? rest[++i] : true) } else args.push(rest[i]) }
 
 /** The first test of a new game: true for any game. */
@@ -27,17 +30,18 @@ const COMMANDS = {
     fs.mkdirSync(path.join(dir, 'tests')); fs.writeFileSync(path.join(dir, 'tests', 'play.ts'), TEST)
     console.log(`Made ${rel(path.join(dir, 'main.ts'))}. Edit it, then: ./geco check ${name}`)
   } },
-  check: { takes: 'out scene params seed quality limit', use: 'check <game>', about: 'types, build, a run on computer and phone, problems, your tests, one sheet of pictures', async run() { await (await import('./check.mjs')).check(args, flags) } },
-  tour: { takes: 'out device seed quality', use: 'tour <game> [--device desktop,phone]', about: 'one sheet with every screen: title, modes, levels, how to play, settings, each level at its start and after 5 s, pause, win, lose', async run() { await (await import('./tour.mjs')).tour(args, flags) } },
-  play: { takes: 'out name file device each seeds seed params scene quality limit auto seconds', use: "play <game> '<script>' | a.js b.js … | --auto  [--device desktop,phone] [--each '[{\"level\":1},{\"level\":2}]' | --each levels] [--seeds 1,2,3]", about: 'plays by scripts with t and g, every script with every device, params and seed at the same time; t.shot() takes pictures, all on one sheet. --auto: the computer plays, for the balance', async run() { await (await import('./play.mjs')).play(args, flags) } },
-  shot: { takes: 'out name at view eval device each seeds seed params scene quality', use: 'shot <game> [--at 1,5,20] [--view x,y,z:x,y,z] [--eval "g.time"]', about: 'pictures at moments of an untouched run; --device, --each and --seeds as in play', async run() { await (await import('./play.mjs')).shot(args, flags) } },
-  test: { takes: 'limit engine', use: 'test <game> [name] | --engine [group …]', about: "runs the game's own tests (games/<name>/tests/*.ts); --engine: those of the engine, as npm test does", async run() {
+  check: { takes: 'out scene params seed quality limit tune query', use: 'check <game | file.html>', about: 'types, build, a run on computer and phone, problems, what a critic would say, your tests, one sheet of pictures', async run() { await (await import('./check.mjs')).check(args, flags) } },
+  tour: { takes: 'out device seed quality clips tune size query', use: "tour <game> [--device desktop,phone] [--clips | --clips 'first boss']", about: 'one sheet with every screen: title, modes, levels, how to play, settings, each level at its start and after 5 s, pause, win, lose. --clips: three moments of every clip of attract mode instead, or eight of those you name', async run() { await (await import('./tour.mjs')).tour(args, flags) } },
+  play: { takes: 'out name file device each seeds seed params scene quality limit auto seconds tune size query real', use: "play <game | file.html> '<script>' | a.js b.js … | --auto  [--device desktop,phone] [--each '[{\"level\":1},{\"level\":2}]' | --each levels | --each challenges | --each tune.run=4,5,6] [--tune run=7,lives=1] [--seeds 1,2,3]", about: 'plays by scripts with t and g, every script with every device, params and seed at the same time; t.shot() takes pictures, all on one sheet. --auto: the computer plays, for the balance. --size 1024x600, --query "?noui" for the address, --real: the page runs by itself and tells how evenly', async run() { await (await import('./play.mjs')).play(args, flags) } },
+  shot: { takes: 'out name at view eval device each seeds seed params scene quality tune size query', use: 'shot <game> [--at 1,5,20] [--view x,y,z:x,y,z] [--eval "g.time"]', about: 'pictures at moments of an untouched run; --device, --each and --seeds as in play', async run() { await (await import('./play.mjs')).shot(args, flags) } },
+  test: { takes: 'limit engine tune', use: 'test <game> [name] | --engine [group …]', about: "runs the game's own tests (games/<name>/tests/*.ts); --engine: those of the engine, as npm test does", async run() {
     if (flags.engine) { const { spawnSync } = await import('node:child_process'); process.exitCode = spawnSync(process.execPath, [path.join(ROOT, 'tools/test-all.mjs'), ...args], { stdio: 'inherit' }).status ?? 1; return }
     if (await (await import('./check.mjs')).test(args, flags)) process.exitCode = 1 } },
-  build: { takes: 'out assets fast', use: 'build <game> --out file.html [--assets] [--fast]', about: 'writes the one HTML file to ship and proves it: opened offline on computer and phone, played with real clicks, keys, touch and a controller (--fast: only writes it)', async run() {
-    const game = findGame(args[0]), b = await prepare(game), out = flags.out ? path.resolve(String(flags.out)) : b.file; if (flags.out) { fs.mkdirSync(path.dirname(out), { recursive: true }); fs.copyFileSync(b.file, out) }
-    console.log(`${rel(out)}  ${size(b.html.length)}  (${b.sizes.length} assets, ${b.ms} ms)`); if (flags.assets) for (const [k, n] of b.sizes) console.log(`  ${size(n).padStart(8)}  ${k}`); if (b.voice?.lines) console.log(voiceSummary(b.voice)); for (const w of b.warnings) console.log('warning:', w)
-    if (flags.out && !flags.fast && !await (await import('./ship.mjs')).prove(b, out, path.join(game.dir, 'dist', 'shots', 'build.jpg'))) process.exitCode = 1
+  build: { takes: 'out assets fast', use: 'build <game> --out file.html [--assets] [--fast]  |  build <file.html>', about: 'writes the one HTML file to ship and proves it: opened offline on computer and phone, played with real clicks, keys, touch and a controller, every menu clicked through (--fast: only writes it). Given a file it proves that one. --assets: what is packed, how large it is, which word of your code brought it, and what nobody ever used', async run() {
+    const game = findGame(args[0]); if (game.html) { if (!await (await import('./ship.mjs')).prove(await prepare(game), game.html, path.join(shotsOf(game), 'build.jpg'))) process.exitCode = 1; return }
+    const b = await prepare(game), out = flags.out ? path.resolve(String(flags.out)) : b.file; if (flags.out) { fs.mkdirSync(path.dirname(out), { recursive: true }); fs.copyFileSync(b.file, out) }
+    console.log(`${rel(out)}  ${size(b.html.length)}  (${b.sizes.length} assets, ${b.ms} ms)`); if (flags.assets) { const all = path.join(game.dir, 'dist', 'assets.txt'); fs.writeFileSync(all, listing(b, true).join('\n') + '\n'); console.log([...listing(b), `Every part on a line of its own: ${rel(all)}`].join('\n')) } if (b.voice?.lines) console.log(voiceSummary(b.voice)); for (const w of b.warnings) console.log('warning:', w); { const more = idle(b); if (more) console.log('note:', more) }
+    if (flags.out && !flags.fast && !await (await import('./ship.mjs')).prove(b, out, path.join(shotsOf(game), 'build.jpg'))) process.exitCode = 1
   } },
   find: { takes: 'kind kit style max', use: 'find [icon|sound|model|music|character|…] <words> [--style hero|toy|low|real]', about: 'searches the asset library; with commas several things at once: ./geco find old door, lantern, wolf howl · ./geco find icon bell, bone, candle', async run() { (await import('./library.mjs')).find(args.join(' '), flags) } },
   look: { takes: 'out moves', use: 'look <asset> [asset…] [--moves attack,roll] [--out file.jpg]', about: 'pictures of models, materials and moves side by side (the red post is a person, 1.8 m)', async run() { const { lookAt } = await import('./library.mjs'); if (!args.length) throw new UsageError('Say which assets.', 'Example: ./geco look barrel chest_wood ranger_f'); await hint(); console.log(rel(await lookAt(args.slice(0, 30), flags.out ? path.resolve(String(flags.out)) : path.join(ROOT, '.cache', 'look.jpg'), { moves: flags.moves ? String(flags.moves).split(',') : [] }))) } },
@@ -56,7 +60,7 @@ const COMMANDS = {
 async function known(takes) {
   for (const [k, v] of Object.entries(flags)) {
     if (k !== 'large' && !takes.includes(k)) { const { closest } = await import('./words.mjs'); throw new UsageError(`./geco ${cmd} has no --${k}.`, `${closest(k, takes).slice(0, 1).map((x) => `Did you mean --${x}? `).join('')}${takes.length ? `It takes: ${takes.map((x) => '--' + x).join(' ')}.` : 'It takes no flags.'}`) }
-    if (v === true && !SWITCHES.includes(k)) throw new UsageError(`--${k} needs a value.`, 'All flags with examples: ./geco help')
+    if (v === true && !SWITCHES.includes(k) && !MAYBE.includes(k)) throw new UsageError(`--${k} needs a value.`, 'All flags with examples: ./geco help')
     if (['limit', 'seconds', 'max', 'port'].includes(k) && !(+v > 0)) throw new UsageError(`--${k} ${v} is not a number above 0.`, `Example: --${k} ${{ limit: 90, seconds: 180, max: 40, port: 8017 }[k]}`)
   }
 }
@@ -66,6 +70,6 @@ try {
   else if (!COMMANDS[cmd]) { const { closest } = await import('./words.mjs'); throw new UsageError(`There is no command "${cmd}".`, `${closest(cmd, Object.keys(COMMANDS)).map((c) => `Did you mean ./geco ${c}? `).join('')}Commands: ${Object.keys(COMMANDS).join(', ')}.`) }
   else {
     await known(COMMANDS[cmd].takes.split(' ').filter(Boolean)); const lines = [], say = console.log, kept = ['check', 'tour', 'test'].includes(cmd) && !args[1]; if (kept) console.log = (...a) => { lines.push(a.join(' ')); say(...a) }
-    try { await COMMANDS[cmd].run() } finally { if (kept && lines.length) { console.log = say; const { keep } = await import('./brief.mjs'); try { keep(findGame(args[0]), cmd, lines) } catch { /* no such game: that has been said */ } } }
+    try { await COMMANDS[cmd].run() } finally { if (kept && lines.length) { console.log = say; const { keep } = await import('./brief.mjs'); try { const game = findGame(args[0]); if (!game.html) keep(game, cmd, lines) } catch { /* no such game: that has been said */ } } }
   }
 } catch (e) { console.error(e.name === 'UsageError' ? e.message : e.stack); process.exitCode = 1 } finally { await closeBrowser(true) }

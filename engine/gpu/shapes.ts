@@ -1,0 +1,146 @@
+// Geometry on the graphics card. Places lie in a buffer of their own, because shadows need nothing else; all that never changes about a corner goes into a second one, in few bytes. How it is written there
+// hangs on the names alone, never on the numbers: a card has to translate a shader anew for every way in which corners can lie, and what a player sees of that is a longer first start.
+// Whatever a game changes while it runs keeps a buffer to itself.
+import { DynamicDrawUsage, IntType, UnsignedIntType, type BufferAttribute, type BufferGeometry, type InterleavedBuffer, type InterleavedBufferAttribute } from 'three'
+import { fail } from '../core/errors'
+import { stamp } from './pictures'
+import type { Attr } from './wgsl'
+
+type Any = BufferAttribute | InterleavedBufferAttribute
+interface Field { format: GPUVertexFormat; offset: number }
+/** One buffer with the numbers of every corner, or of every copy. */
+export interface Stream { buffer: GPUBuffer; stride: number; step: GPUVertexStepMode; fields: Map<string, Field>; /** Where in it the first copy lies, in bytes. */ start: number }
+export interface Shape { streams: Stream[]; index?: GPUBuffer; indexFormat: GPUIndexFormat; /** Corners to draw: of the index, or of the places. */ count: number; /** Another number whenever its buffers are others. */ stamp: number; /** Is it drawn in batches? */ copied?: boolean }
+interface Kept extends Shape { frame: number; watch: { name: string; a: Any; version: number; own?: Own }[]; pack?: { ids: string; buffer: GPUBuffer }; ix: unknown; ixVersion: number; lines?: { buffer: GPUBuffer; count: number } }
+interface Own { stream: Stream; version: number; users: number; of: BufferAttribute | InterleavedBuffer; size: number }
+
+const isWhole = (name: string, a: any) => name === 'skinIndex' || a.gpuType === IntType || a.gpuType === UnsignedIntType
+/** How an attribute can be sent just as it lies in memory. Nothing if the card does not know such numbers. */
+function plain(name: string, a: Any): GPUVertexFormat | undefined {
+  const x = a as any, T = x.array ?? x.data.array, n = a.itemSize, whole = isWhole(name, x), many = n > 1 ? `x${n}` : ''
+  if (n > 4) return; if (T instanceof Float32Array) return `float32${many}` as GPUVertexFormat
+  if (T instanceof Uint32Array || T instanceof Int32Array) return whole ? `${T instanceof Uint32Array ? 'u' : 's'}int32${many}` as GPUVertexFormat : undefined
+  const wide = T instanceof Uint16Array || T instanceof Int16Array ? 16 : T instanceof Uint8Array || T instanceof Int8Array || T instanceof Uint8ClampedArray ? 8 : 0; if (!wide || (n !== 4 && !(n === 2 && wide === 16)) || !(whole || a.normalized)) return
+  const signed = T instanceof Int16Array || T instanceof Int8Array; return `${whole ? signed ? 's' : 'u' : signed ? 'sn' : 'un'}${whole ? 'int' : 'orm'}${wide}x${n}` as GPUVertexFormat
+}
+const SIZE = (f: string) => { const m = /(\d+)(?:x(\d))?$/.exec(f)!; return +m[1] / 8 * +(m[2] ?? 1) }
+/** The smallest way to write an attribute that nobody will see. */
+function small(name: string, a: Any): GPUVertexFormat {
+  const n = a.itemSize; if (isWhole(name, a)) return plain(name, a) ?? 'uint16x4'
+  if (name === 'normal' || name === 'tangent') return 'snorm16x4'
+  const p = plain(name, a); if (p && !p.startsWith('float')) return p
+  if (n === 2 && name.startsWith('uv')) return 'float32x2'
+  if (n > 1 && (name === 'color' || name === 'skinWeight')) { let lo = Infinity, hi = -Infinity; for (let i = 0, m = a.count; i < m; i++) for (let k = 0; k < n; k++) { const v = a.getComponent(i, k); if (v < lo) lo = v; if (v > hi) hi = v } if (lo >= 0 && hi <= 1) return 'unorm16x4' }
+  return (n > 1 ? `float32x${n}` : 'float32') as GPUVertexFormat
+}
+/** Writes an attribute into packed corners: all of it, or so many from one on. */
+function write(name: string, a: Any, f: GPUVertexFormat, to: ArrayBuffer, offset: number, stride: number, from = 0, count = a.count) {
+  const n = a.itemSize, wide = /32/.test(f) ? 4 : /16/.test(f) ? 2 : 1, full = +(/x(\d)$/.exec(f)?.[1] ?? 1), scale = f.startsWith('unorm') ? wide === 2 ? 65535 : 255 : f.startsWith('snorm') ? wide === 2 ? 32767 : 127 : 0, step = stride / wide, at = offset / wide
+  const T: any = f.startsWith('float') ? Float32Array : (f.startsWith('s') ? [Int8Array, Int16Array, 0, Int32Array] : [Uint8Array, Uint16Array, 0, Uint32Array])[wide - 1], d = new T(to)
+  const src = (a as any).isInterleavedBufferAttribute ? undefined : (a as BufferAttribute).array, raw = src && !a.normalized && src instanceof Float32Array
+  for (let i = from, m = from + count, o = at; i < m; i++, o += step) for (let k = 0; k < full; k++) { const v = k < n ? raw ? src[i * n + k] : a.getComponent(i, k) : k === 3 ? 1 : 0; d[o + k] = scale ? Math.round(v * scale) : v }
+}
+
+/** How many corners a geometry has. */
+const many = (g: BufferGeometry) => { const A = g.attributes; if (A.position) return A.position.count; for (const k in A) if (!(A[k] as any).isInstancedBufferAttribute && !(A[k] as any).data?.isInstancedInterleavedBuffer) return A[k].count; return 0 }
+
+export class Shapes {
+  private held = new WeakMap<BufferGeometry, Kept>(); private owns = new WeakMap<object, Own>(); /** @internal */ frame = 0
+  /** How many geometries are on the card. */ kept = 0
+  /** 0, 1, 2, 3 …: a number per copy that is the same for all copies of a thing, taken with a stride of nothing. */ private count?: GPUBuffer; private counted = 0
+  constructor(public device: GPUDevice, private later: (x: { destroy(): void }) => void) {}
+  /** Begins anew on another device: every geometry is sent when it is next drawn. */
+  start(device: GPUDevice) { this.device = device; this.held = new WeakMap(); this.owns = new WeakMap(); this.count = undefined; this.counted = this.kept = 0 }
+  private buffer(size: number, usage: number, label: string) { return this.device.createBuffer({ label, size: Math.max(16, Math.ceil(size / 4) * 4), usage: usage | GPUBufferUsage.COPY_DST }) }
+  private put(b: GPUBuffer, at: number, d: ArrayBufferView, from = 0, n = d.byteLength) {
+    const whole = Math.floor(n / 4) * 4; if (whole) this.device.queue.writeBuffer(b, at, d.buffer as ArrayBuffer, d.byteOffset + from, whole)
+    if (whole < n) { const rest = new Uint8Array(4); rest.set(new Uint8Array(d.buffer, d.byteOffset + from + whole, n - whole)); this.device.queue.writeBuffer(b, at + whole, rest) }
+  }
+  /** An attribute, or some that share a buffer already, sent as they are. An InstancedInterleavedBuffer whose onCard is a buffer that the card fills by itself (work.ts) is not sent at all; start: from which copy on it is read. */
+  own(name: string, a: Any): Own {
+    const x = a as any, mixed = !!x.isInterleavedBufferAttribute, f = plain(name, a), together = mixed && !!f && (x.data.usage === DynamicDrawUsage || x.data.version > 1 || x.data.isInstancedInterleavedBuffer) /* what never changes gets a buffer that holds nothing else */
+    const of: any = together ? x.data : a, version: number = mixed ? x.data.version : x.version, copies = !!(x.data?.isInstancedInterleavedBuffer || of.isInstancedBufferAttribute); let o = this.owns.get(of)
+    if (of.onCard) { const each = of.array.BYTES_PER_ELEMENT, stride = of.stride * each; if (!o) this.owns.set(of, o = { stream: { buffer: of.onCard, stride, step: 'instance', fields: new Map(), start: (of.start ?? 0) * stride }, version, users: 0, of, size: 0 }); o.stream.fields.set(name, { format: f!, offset: x.offset * each }); return o }
+    const wide = of.itemSize === 16 && !mixed, src: ArrayBufferView = of.array, straight = together || !mixed && (wide || !!f), stride = together ? of.stride * of.array.BYTES_PER_ELEMENT : wide ? 64 : f && !mixed ? SIZE(f) : 4 * Math.min(4, a.itemSize), size = straight ? src.byteLength : a.count * stride
+    if (!o || o.size !== size) { if (o) this.later(o.stream.buffer); const n: Own = { stream: { buffer: this.buffer(size, GPUBufferUsage.VERTEX, name), stride, step: copies ? 'instance' : 'vertex', fields: new Map(), start: 0 }, version: -1, users: o?.users ?? 0, of, size }; this.owns.set(of, o = n) }
+    if (o.version !== version) {
+      const ranges = of.updateRanges as { start: number; count: number }[] | undefined
+      if (!straight) { const b = new Float32Array(a.count * Math.min(4, a.itemSize)); write(name, a, (a.itemSize > 1 ? `float32x${a.itemSize}` : 'float32') as GPUVertexFormat, b.buffer, 0, stride); this.put(o.stream.buffer, 0, b) }
+      else if (ranges?.length && o.version >= 0) { const e = of.array.BYTES_PER_ELEMENT; for (const r of ranges) { const from = Math.floor(r.start * e / 4) * 4, to = Math.min(src.byteLength, Math.ceil((r.start + r.count) * e / 4) * 4); if (to > from) this.put(o.stream.buffer, from, src, from, to - from) } }
+      else this.put(o.stream.buffer, 0, src)
+      of.clearUpdateRanges?.(); of.onUploadCallback?.(); o.version = version
+    }
+    if (wide) for (let i = 0; i < 4; i++) o.stream.fields.set(`im${i}`, { format: 'float32x4', offset: i * 16 })
+    else o.stream.fields.set(name, { format: straight && f ? f : (a.itemSize > 1 ? `float32x${a.itemSize}` : 'float32') as GPUVertexFormat, offset: together ? x.offset * of.array.BYTES_PER_ELEMENT : 0 })
+    return o
+  }
+  /** The buffers of a geometry, up to date. Costs next to nothing when nothing has changed. batch: what is new in it is another shape, not something that moves. */
+  use(g: BufferGeometry, batch = false): Shape {
+    let k = this.held.get(g); if (k && k.frame === this.frame) return k
+    if (k) {
+      let same = k.ix === g.index && k.watch.length === Object.keys(g.attributes).length; for (const w of k.watch) { if (!same) break; const a = g.attributes[w.name] as any; if (a !== w.a) same = false; else { const v = a.isInterleavedBufferAttribute ? a.data.version : a.version; if (v !== w.version) if (w.own) { w.version = v; const b = w.own.stream.buffer; if (this.own(w.name, a).stream.buffer !== b) same = false } else if (batch && this.add(g, k, w.name, a)) w.version = v; else { (a.data ?? a).usage = DynamicDrawUsage; same = false } } }
+      if (same) { if (g.index && g.index.version !== k.ixVersion) this.index(g, k); k.frame = this.frame; return k }
+    }
+    return this.build(g, k)
+  }
+  /** Writes the corners that a batch has got since it was packed to where it left room for them. All others lie as before, so nothing drawn from it needs another shader. False if the new numbers do not fit in. */
+  private add(g: BufferGeometry, k: Kept, name: string, a: BufferAttribute): boolean {
+    const s = k.streams.find((x) => x.fields.has(name))!, z = a.itemSize; if (small(name, a) !== s.fields.get(name)!.format) return false
+    for (const r of a.updateRanges.length ? a.updateRanges : [{ start: 0, count: a.count * z }]) { const from = Math.floor(r.start / z), n = Math.ceil((r.start + r.count) / z) - from, to = new ArrayBuffer(n * s.stride); for (const [x, f] of s.fields) write(x, g.attributes[x], f.format, to, f.offset, s.stride, from, n); this.put(s.buffer, s.start + from * s.stride, new Uint8Array(to)) }
+    a.clearUpdateRanges(); return true
+  }
+  private build(g: BufferGeometry, old?: Kept): Kept {
+    if (old) this.free(old); else { this.kept++; const gone = () => { g.removeEventListener('dispose', gone); const k = this.held.get(g); if (k) { this.kept--; this.free(k); if (k.index) this.later(k.index); if (k.lines) this.later(k.lines.buffer); this.held.delete(g) } }; g.addEventListener('dispose', gone) }
+    const k: Kept = { streams: [], indexFormat: 'uint16', count: 0, stamp: stamp(), frame: this.frame, watch: [], ix: undefined, ixVersion: -1, index: old?.index, lines: undefined }; if (old?.lines) this.later(old.lines.buffer); this.held.set(g, k)
+    const n = many(g), still: [string, Any][] = [], before = (name: string) => old?.watch.find((w) => w.name === name)
+    for (const [name, a] of Object.entries(g.attributes) as [string, any][]) {
+      const of = a.isInterleavedBufferAttribute ? a.data : a, w: Kept['watch'][0] = { name, a, version: of.version }; k.watch.push(w)
+      // Places alone, and all that belongs to copies or has changed since it was first drawn; the rest is packed.
+      const was = before(name), moves = !!was && (!!was.own || was.a === a && was.version !== of.version); if (name === 'position' || of.isInstancedInterleavedBuffer || of.isInstancedBufferAttribute || of.usage === DynamicDrawUsage || moves || a.count !== n || a.itemSize > 4) { const o = w.own = this.own(name, a); if (!k.streams.includes(o.stream)) { k.streams.push(o.stream); o.users++ } } else still.push([name, a])
+    }
+    if (still.length === 1 && plain(...still[0]) === small(...still[0])) { const o = this.own(...still[0]); k.watch.find((w) => w.name === still[0][0])!.own = o; k.streams.push(o.stream); o.users++ }
+    else if (still.length) {
+      // What most shapes have lies in regions of its own, so that it lies alike in all of them, whatever else they have; the rest of it beside each other behind that.
+      const groups = [['normal'], ['uv'], ['skinIndex', 'skinWeight']].map((names) => still.filter(([x]) => names.includes(x))), rest = still.filter((x) => !groups.some((l) => l.includes(x))).sort(([a], [b]) => a < b ? -1 : 1); let size = 0
+      const regions = [...groups, rest].filter((l) => l.length).map((list) => {
+        let stride = 0; const fields = new Map<string, Field>(); for (const [name, a] of list) { const format = small(name, a); fields.set(name, { format, offset: stride }); stride += Math.max(4, Math.ceil(SIZE(format) / 4) * 4) } const start = size; size += n * stride; return { list, stride, fields, start }
+      })
+      const to = new ArrayBuffer(size); for (const r of regions) for (const [name, a] of r.list) { const f = r.fields.get(name)!; write(name, a, f.format, to, r.start + f.offset, r.stride); (a as any).onUploadCallback?.() }
+      const buffer = this.buffer(size, GPUBufferUsage.VERTEX, g.name || 'corners'); this.put(buffer, 0, new Uint8Array(to)); k.pack = { ids: '', buffer }; for (const { stride, fields, start } of regions) k.streams.push({ buffer, stride, step: 'vertex', fields, start })
+    }
+    this.index(g, k); return k
+  }
+  private index(g: BufferGeometry, k: Kept) {
+    const ix = g.index; k.ix = ix; if (!ix) { if (k.index) this.later(k.index); k.index = undefined; k.count = many(g); return }
+    const a = ix.array as any, d: Uint16Array | Uint32Array = a instanceof Uint32Array || a instanceof Uint16Array ? a : a.length && many(g) > 65535 ? new Uint32Array(a) : new Uint16Array(a), ranges = (ix as any).updateRanges as { start: number; count: number }[]
+    if (!k.index || k.index.size < d.byteLength) { if (k.index) this.later(k.index); k.index = this.buffer(d.byteLength, GPUBufferUsage.INDEX, 'index'); k.stamp = stamp(); k.ixVersion = -1 }
+    if (ranges?.length && k.ixVersion >= 0 && d === a) for (const r of ranges) { const e = d.BYTES_PER_ELEMENT, from = Math.floor(r.start * e / 4) * 4, to = Math.min(d.byteLength, Math.ceil((r.start + r.count) * e / 4) * 4); if (to > from) this.put(k.index, from, d, from, to - from) } else this.put(k.index, 0, d)
+    ;(ix as any).clearUpdateRanges?.(); (ix as any).onUploadCallback?.(); k.ixVersion = ix.version; k.indexFormat = d instanceof Uint32Array ? 'uint32' : 'uint16'; k.count = ix.count
+  }
+  private free(k: Kept) { for (const s of k.streams) { const w = k.watch.find((x) => x.own?.stream === s); if (!w) continue; const o = w.own!; if (--o.users <= 0) { this.later(o.stream.buffer); this.owns.delete(o.of) } } if (k.pack) this.later(k.pack.buffer); k.pack = undefined }
+  /** The edges of all triangles, for materials with wireframe: true. */
+  wires(g: BufferGeometry): { buffer: GPUBuffer; count: number } {
+    const k = this.use(g) as Kept; if (k.lines) return k.lines; const ix = g.index, n = ix ? ix.count : g.attributes.position.count, d = new Uint32Array(n * 2), at = (i: number) => ix ? ix.getX(i) : i
+    for (let i = 0; i + 2 < n; i += 3) d.set([at(i), at(i + 1), at(i + 1), at(i + 2), at(i + 2), at(i)], i * 2); const buffer = this.buffer(d.byteLength, GPUBufferUsage.INDEX, 'wires'); this.put(buffer, 0, d); return k.lines = { buffer, count: n * 2 }
+  }
+  /** What every copy of one thing shares: its number. Taken from here with a stride of nothing. */
+  counter(most: number): GPUBuffer {
+    if (!this.count || this.counted < most) { if (this.count) this.later(this.count); this.counted = Math.max(4096, most * 2); this.count = this.buffer(this.counted * 4, GPUBufferUsage.VERTEX, 'numbers'); this.put(this.count, 0, Uint32Array.from({ length: this.counted }, (_, i) => i)) } return this.count
+  }
+  /** Lets go of the buffer of an attribute that belongs to no geometry: the places of an InstancedMesh. */
+  forget(a: object) { const o = this.owns.get(a); if (o) { this.later(o.stream.buffer); this.owns.delete(a) } }
+}
+
+/** Which buffers a shader needs of a thing, and how it finds its attributes in them. */
+export interface Layout { key: string; buffers: GPUVertexBufferLayout[]; /** Places in the list of streams, -1 for the number of the thing. */ from: number[] }
+export function layoutOf(streams: Stream[], attrs: Attr[], where: string, dots = false, /** Every copy is a thing of its own. */ batch = false): Layout {
+  const buffers: GPUVertexBufferLayout[] = [], from: number[] = []; let key = ''
+  attrs.forEach((a, location) => {
+    if (a.name === 'slot') { from.push(-1); buffers.push({ arrayStride: batch ? 4 : 0, stepMode: 'instance', attributes: [{ shaderLocation: location, offset: 0, format: 'uint32' }] }); key += `${location}#${batch ? 'b' : ''}`; return }
+    const i = streams.findIndex((s) => s.fields.has(a.name)); if (i < 0) fail(`${where}: the shader wants the attribute "${a.name}", but the geometry has only ${[...new Set(streams.flatMap((s) => [...s.fields.keys()]))].map((x) => `"${x}"`).join(', ')}.`, `Give the geometry that attribute, or take "${a.name}" out of struct In.`)
+    const s = streams[i], f = s.fields.get(a.name)!, whole = /int/.test(f.format), wants = /^(vec\d<?)?[iu]/.test(a.type.replace(/^vec(\d)([iu])$/, 'vec$1<$2')); if (whole !== wants) fail(`${where}: the attribute "${a.name}" ${whole ? 'holds whole numbers' : 'holds fractions'}, but struct In calls it ${a.type}.`, whole ? 'Use u32 or vec4u.' : 'Use f32, vec2f, vec3f or vec4f.')
+    let b = from.indexOf(i); if (b < 0) { b = from.length; from.push(i); buffers.push({ arrayStride: s.stride, stepMode: dots ? 'instance' : s.step, attributes: [] }) }
+    ;(buffers[b].attributes as GPUVertexAttribute[]).push({ shaderLocation: location, offset: f.offset, format: f.format }); key += `${location}:${b},${s.stride},${dots ? 'd' : s.step[0]},${f.offset},${f.format};`
+  })
+  return { key, buffers, from }
+}

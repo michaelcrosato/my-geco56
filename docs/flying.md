@@ -1,5 +1,5 @@
 # Flying: dogfights, space battles, armed vehicles
-> `g.vehicle('ship', { control: true, arms: ['pulse', 'missile'], hp: 100, shield: 60 })` with `controls: flightControls('ship')`: mouse, pad or thumb point the nose, and guns, lock-on, brackets, lead mark, radar and gauges are there.
+> `g.vehicle('ship', { control: true, arms: ['pulse', 'missile'], hp: 100, shield: 60 })` with `controls: flightControls('ship')`: mouse, pad or thumb point the nose, and guns, lock-on, brackets, lead mark, radar and gauges are there. Races through rings: `./geco docs gates`.
 
 ```ts
 import { flightControls, game } from 'geco'

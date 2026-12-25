@@ -280,7 +280,7 @@ export function mesh(shape: Shape, h: number, level: number): BufferGeometry {
     v += n
   }
   const g = new BufferGeometry(), set = (name: string, a: any, n: number, unit = false) => g.setAttribute(name, new BufferAttribute(a, n, unit))
-  set('position', pos, 3); set('normal', nor, 4, true); set('aBone', bone, 4); set('aWeight', wei, 4, true); set('aPaint', pai, 4, true); set('aPart', par, 4); set('aUv', uv, 2, true); g.setIndex(new BufferAttribute(idx.subarray(0, t), 1))
+  set('position', pos, 3); set('normal', nor, 4, true); set('skinIndex', bone, 4); set('skinWeight', wei, 4, true); set('aPaint', pai, 4, true); set('aPart', par, 4, true); set('uv', uv, 2, true); g.setIndex(new BufferAttribute(idx.subarray(0, t), 1))
   const c = new Vector3(0, (y0 + y1) / 2, (z0 + z1) / 2); let r = 0; for (let i = 0; i < nv; i++) r = Math.max(r, Math.hypot(pos[i * 3], pos[i * 3 + 1] - c.y, pos[i * 3 + 2] - c.z))
   g.boundingSphere = new Sphere(c, r * 1.25); return g
 }

@@ -3,8 +3,8 @@ import { test } from 'node:test'
 import { browser, patience } from '../tools/browser.mjs'
 import { play } from './harness.mjs'
 
-/** What the library pictures of the page take: MB on the graphics card by their sizes, how many still hold their pixels in the page. */
-const TAKES = (g) => { const all = [...g.assets.textures.values()]; return { n: all.length, mb: all.reduce((n, p) => n + p.wide * p.high * (/normal$|_n$/.test(p.name) ? 2 : 4) * 4 / 3, 0) / 2 ** 20, held: all.filter((p) => p.full).map((p) => p.name), least: Math.min(...all.map((p) => Math.max(p.wide, p.high))), big: Math.max(...all.map((p) => p.image.width)) } }
+/** What the library pictures of the page take: MB on the graphics card by their sizes (a graphics card that packs them needs a byte for each pixel), how many still hold their pixels in the page. */
+const TAKES = (g) => { const all = [...g.assets.textures.values()]; return { n: all.length, mb: all.reduce((n, p) => n + p.wide * p.high * (g.render.gpu.card.packs ? 1 : /normal$|_n$/.test(p.name) ? 2 : 4) * 4 / 3, 0) / 2 ** 20, held: all.filter((p) => p.full).map((p) => p.name), least: Math.min(...all.map((p) => Math.max(p.wide, p.high))), big: Math.max(...all.map((p) => p.image.width)) } }
 const STATION = `g.level(\`
 #########
 #A..#B..#
@@ -31,7 +31,7 @@ test('a picture comes back whole for a copy, after a change of its settings and 
   const detail = (x0) => s.page.evaluate(async (x0) => { __geco.draw(); const c = document.createElement('canvas'); c.width = 60; c.height = 60; const x = c.getContext('2d'); x.drawImage(__geco.g.render.canvas, x0, 100, 60, 60, 0, 0, 60, 60); const d = x.getImageData(0, 0, 60, 60).data; let n = 0; for (let i = 0; i < d.length - 4; i += 4) n += Math.abs(d[i] - d[i + 4]); return n / 3600 }, x0)
   await s.run(0.3); const whole = await detail(95), was = await detail(212); await s.run(0.5); assert.ok(Math.abs(await detail(212) - was) < was * 0.3, 'the copy is not as sharp')
   await s.eval((g) => { g.state.t.anisotropy = 1; g.state.t.needsUpdate = true }); await s.run(0.1); assert.ok(await detail(95) > whole * 0.7, 'gone after needsUpdate')
-  await s.page.evaluate(async () => { const x = __geco.g.render.gl.getContext().getExtension('WEBGL_lose_context'); if (!x) return; x.loseContext(); await new Promise((r) => setTimeout(r, 200)); x.restoreContext(); await new Promise((r) => __geco.g.render.canvas.addEventListener('webglcontextrestored', r, { once: true })) })
+  await s.page.evaluate(() => __geco.g.render.lose())
   await s.run(0.1); assert.ok(await detail(95) > whole * 0.7, 'gone with the context'); assert.deepEqual(await s.errors(), []); await s.close()
 })
 
@@ -44,12 +44,12 @@ test('a menu card and a paper show a library picture sharp', async () => {
 test('the page carries its code packed, and starts in a browser that cannot unpack by itself', async () => {
   const s = await play(`g.box({ pos: [0, 0] })`), html = s.built.html; assert.match(html, /id="geco-code">H4sI/); assert.ok(s.built.sizes.length < 60, `${s.built.sizes.length} things of the library for a box`); await s.close()
   const ctx = await (await browser()).newContext(), page = await ctx.newPage(); await page.addInitScript(() => { delete window.DecompressionStream; delete Uint8Array.fromBase64; window.__GECO_TOOL = { hold: true, mute: true, scene: 'play', quality: 'low' } })
-  await page.goto('file://' + s.built.file); await page.waitForFunction(() => window.__geco?.ready || window.__geco?.failed, null, { timeout: await patience(30000) }); assert.equal(await page.evaluate(() => window.__geco.failed), undefined); await ctx.close()
+  await page.goto('file://' + s.built.file, { waitUntil: 'commit' }); await page.waitForFunction(() => window.__geco?.ready || window.__geco?.failed, null, { timeout: await patience(30000) }); assert.equal(await page.evaluate(() => window.__geco.failed), undefined); await ctx.close()
 })
 
 test('a device that cannot keep up draws on a smaller set of pictures instead of the old one, not beside it', async () => {
   const s = await play(`g.box({ pos: [0, 0] })`, { tool: { quality: 'medium' }, page: { width: 1280, height: 900 } }); await s.run(0.2)
-  const n = await s.eval(async (g) => { const r = g.render, out = []; for (const k of [1, 0.85, 0.72, 0.61, 0.66]) { r.scale = k; r.resize(); __geco.draw(); out.push(r.gl.info.memory.textures) } r.lean = 2; r.afford(); __geco.draw(); out.push(r.gl.info.memory.textures); return out })
+  const n = await s.eval(async (g) => { const r = g.render, out = []; for (const k of [1, 0.85, 0.72, 0.61, 0.66]) { r.scale = k; r.resize(); __geco.draw(); out.push(r.info.pictures) } r.lean = 2; r.afford(); __geco.draw(); out.push(r.info.pictures); return out })
   assert.ok(Math.max(...n) <= n[0] + 1, n.join()); assert.deepEqual(await s.errors(true), []); await s.close()
 })
 
@@ -65,7 +65,7 @@ test('Quality in the settings goes through all of its values and back to what su
 test('a clock that runs does not have the whole display measured again and again', async () => {
   const s = await play(`g.hud.html('clock', '<b style="font-size:40px"></b>', { at: 'top-right' }); g.hud.text?.('left', 'Lap 1', { at: 'top-left' })`); await s.run(0.5)
   const n = await s.eval(async (g) => {
-    const H = g.ui.huds[0], b = document.querySelector('.ui-hud b'), was = H.layout; let n = 0; H.layout = function () { n++; return was.call(this) }; const rest = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
-    for (let i = 0; i < 25; i++) { b.textContent = `0:${String(11 + i * 3).padStart(2, '0')}.${String(i * 37 % 100).padStart(2, '0')}`; await rest(); __geco.draw() } const quiet = n; b.textContent = 'A much longer line of words than any clock'; await rest(); __geco.draw(); return [quiet, n - quiet]
-  }); assert.ok(n[0] <= 6, `${n[0]} times for 25 figures`); assert.ok(n[1] >= 1, 'and yet when it needs room'); await s.close()
+    const b = document.querySelector('.ui-hud b'), E = Element.prototype, was = E.getBoundingClientRect; let n = 0; E.getBoundingClientRect = function () { if (this.closest('.ui-hud')) n++; return was.call(this) }; const rest = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+    for (let i = 0; i < 25; i++) { b.textContent = `0:${String(11 + i * 3).padStart(2, '0')}.${String(i * 37 % 100).padStart(2, '0')}`; await rest(); __geco.draw() } const quiet = n; b.textContent = 'A much longer line of words than any clock'; await rest(); __geco.draw(); await rest(); __geco.draw(); E.getBoundingClientRect = was; return [quiet, n - quiet]
+  }); assert.ok(n[0] <= 15, `${n[0]} boxes measured for 25 figures: each layout asks for about three`); assert.ok(n[1] >= 1, 'and yet when it needs room'); await s.close()
 })

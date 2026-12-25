@@ -46,11 +46,23 @@ test('boats float, planes and helicopters fly, ships go where they look, riders 
     const st = g.state; st.boat = g.vehicle('boat', { pos: [700, 3, 0] }); st.plane = g.vehicle('plane', { pos: [0, 60, 0] }); st.heli = g.vehicle('heli', { pos: [40, 20, 0] }); st.ship = g.vehicle('ship', { pos: [-40, 30, 0] }); st.car = g.vehicle('car', { pos: [0, 0, 50] }); st.man = g.box({ size: [0.5, 1.7, 0.5], pos: [3, 0.9, 50], body: 'dynamic', name: 'man' })`, small)
   const r = await s.eval(async (g) => {
     const st = g.state, T = (n) => window.__geco.tick(n); st.boat.drive({ gas: 1 }); st.plane.drive({ gas: 1 }); st.heli.drive({ gas: 1, lift: 1 }); st.ship.drive({ gas: 1 }); st.ship.aimYaw = 1.2; st.ship.aimPitch = -0.3; st.car.enter(st.man); await T(240)
-    const inside = st.man.object.getWorldPosition(new g.scene.position.constructor()).distanceTo(st.car.pos), out = st.car.leave(), at = out.pos.distanceTo(st.car.pos); await T(30)
-    return { boat: [st.boat.speed, st.boat.pos.y], plane: [st.plane.speed, st.plane.pos.y, st.plane.up.y], heli: [st.heli.pos.y, st.heli.speed], ship: [st.ship.yaw, st.ship.speed, st.ship.pos.y], inside, at, stands: st.man.pos.y, rider: st.car.rider === undefined }
+    const inside = st.man.object.getWorldPosition(new g.scene.position.constructor()).distanceTo(st.car.pos), out = st.car.leave(), at = out.pos.distanceTo(st.car.pos), left = st.car.pos.clone(); await T(30); const was = st.man.pos.y; await T(150); st.rolled = st.car.pos.distanceTo(left)
+    return { rolled: st.rolled, boat: [st.boat.speed, st.boat.pos.y], plane: [st.plane.speed, st.plane.pos.y, st.plane.up.y], heli: [st.heli.pos.y, st.heli.speed], ship: [st.ship.yaw, st.ship.speed, st.ship.pos.y], inside, at, stands: was, rider: st.car.rider === undefined }
   })
   assert.ok(r.boat[0] > 20 && Math.abs(r.boat[1] - 3) < 0.6, `boat ${r.boat}`); assert.ok(r.plane[0] > 45 && Math.abs(r.plane[1] - 60) < 14 && r.plane[2] > 0.95, `plane ${r.plane}`); assert.ok(r.heli[0] > 40 && r.heli[1] > 20, `heli ${r.heli}`)
-  assert.ok(Math.abs(r.ship[0] - 1.2) < 0.1 && r.ship[1] > 50 && r.ship[2] > 60, `ship ${r.ship}`); assert.ok(r.inside < 1.5 && r.at < 3 && r.rider && r.stands > 0.5 && r.stands < 1.3, `rider ${JSON.stringify(r)}`); await clean(s)
+  assert.ok(Math.abs(r.ship[0] - 1.2) < 0.1 && r.ship[1] > 50 && r.ship[2] > 60, `ship ${r.ship}`); assert.ok(r.inside < 1.5 && r.at < 3 && r.rider && r.stands > 0.5 && r.stands < 1.3, `rider ${JSON.stringify(r)}`); assert.ok(r.rolled < 0.3, `a car somebody got out of rolled ${r.rolled} m`); await clean(s)
+})
+
+test('what drives between a chase camera and its own vehicle is seen through, whatever it is made of and with whoever sits in it', async () => {
+  const s = await play(`${floor}\n const st = g.state; st.own = g.vehicle('kart', { pos: [0, 0] }); g.camera.follow(st.own, 'chase'); st.all = [g.vehicle('kart', { pos: [20, 0] }), g.vehicle('car', { body: 'real_sedan', pos: [30, 0] }), g.vehicle('low_car_police', { kind: 'car', pos: [40, 0] })]; for (const v of st.all) v.enter(g.character('ranger_f', { pos: [0, 9] }), false)`, small)
+  await s.run(0.5); const r = await s.eval((g) => {
+    const cam = g.render.rigs[0].three.position, there = (o) => { const l = new Set(); o.traverse((x) => { if (x.isMesh) l.add(x.paint?.there) }); return [...l] }, look = () => { g.render.draw(0); return [g.state.own, ...g.state.all].map((v) => [...there(v.rig.chassis), ...v.rider ? there(v.rider._ob) : []]) }
+    const far = look(), near = g.state.all.map((v, i) => { const x = v._ob.position.x; v._ob.position.set(cam.x, 0, cam.z + 1.5); const l = look(); v._ob.position.x = x; return l[i + 1] }); return { far, near, own: look()[0], black: g.materials.paint(g.state.own._ob).flash.w }
+  })
+  for (const l of r.far) assert.ok(l.every((x) => x === 1), JSON.stringify(r.far)); for (const l of r.near) assert.ok(l.length > 1 && l.every((x) => x < 0.7 && x === l[0]), JSON.stringify(r.near)); assert.ok(r.own.every((x) => x === 1)); assert.equal(r.black, 0, 'nobody is struck')
+  // In the dark each has a little light of its own, the one that the eye follows the most: red and black ones would be holes in a road of neon.
+  const [day, night] = await s.eval(async (g) => { const fill = () => { g.render.draw(0); return [g.state.own, g.state.all[0]].map((v) => g.materials.paint(v._ob).fill) }, day = fill(); g.sky.set({ time: 'night' }, 0); await window.__geco.run(0.2); return [day, fill()] })
+  assert.ok(day.every((x) => x < 0.02) && night[1] > 0.02 && night[0] > night[1] * 2, JSON.stringify([day, night])); await clean(s)
 })
 
 test('tracks know every place on them', async () => {
@@ -72,7 +84,7 @@ for (const [name, track, race] of [
 ]) test(`computer drivers finish on ${name}`, async () => {
   const s = await play(`g.state.r = g.race({ track: g.track({ ...${track}, scenery: 0 }), countdown: false, hud: false, ...${race} } as any)`, small), r = await finish(s, 150)
   assert.equal(r.done, r.all, `${r.done} of ${r.all} finished in ${r.time.toFixed(0)} s`); assert.equal(r.fell, 0, 'fell through the road'); assert.ok(r.rescues <= 1, `${r.rescues} had to be rescued`); assert.ok(r.up > 0.3, `tipped to ${r.up}`)
-  assert.deepEqual(r.places, Array.from({ length: r.all }, (_, i) => i + 1)); assert.deepEqual(r.times, [...r.times].sort((a, b) => a - b)); await clean(s)
+  assert.ok(r.places.every((p, i) => p === i + 1 || p === r.places[i - 1] /* who cannot be told apart shares a place */), `places ${r.places}`); assert.deepEqual(r.times, [...r.times].sort((a, b) => a - b)); await clean(s)
 })
 
 test('fast cars hold the road at 60 m/s and more', async () => {
@@ -105,7 +117,7 @@ test('all items work, shields stop a hit, and a game adds its own', async () => 
 })
 
 test('mistakes say how to fix them', async () => {
-  const s = await play(`g.state.x = 1`, small)
+  const s = await play(`g.state.x = 1`, { ...small, config: 'physics: true' })
   const said = await s.eval((g) => { const say = (f) => { try { f(); return 'no error' } catch (e) { return e.message } }; return { kind: say(() => g.vehicle('kartt')), speed: say(() => g.vehicle('kart', { speeed: 3 })), style: say(() => g.vehicleModel({ kind: 'kart', style: 'bolted' })), points: say(() => g.track({ points: [[0, 0]] })), track: say(() => g.track({ style: 'asphallt' })), laps: say(() => g.race({ track: g.track({ seed: 1, scenery: 0 }), laps: 0 })), item: say(() => g.race({ track: g.track({ seed: 1, scenery: 0 }), items: { only: ['banana'] } })), cup: say(() => g.cup({ races: [] })) } })
   assert.match(said.kind, /Did you mean "kart"/); assert.match(said.speed, /speed/); assert.match(said.style, /bolt/); assert.match(said.points, /at least 3/); assert.match(said.track, /asphalt/); assert.match(said.laps, /from 1 up/); assert.match(said.item, /add/); assert.match(said.cup, /asphalt/); await s.close()
 })

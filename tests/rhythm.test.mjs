@@ -2,7 +2,7 @@ import test from './part.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { build } from 'esbuild'
+import { esbuild as build } from '../tools/bundle.mjs'
 import { play } from './harness.mjs'
 import { patience } from '../tools/browser.mjs'
 import { ROOT } from '../tools/build.mjs'
@@ -67,6 +67,10 @@ test('presses through the input: the player hits, misses, lights the power, and 
   await s.run(16); const a = await s.eval((g) => { const T = g.rhythm.now.tracks[0]; T.charge = 0.6; g.input.set({ press: ['power'] }); return [T.counts, T.late, g.rhythm.now.time] }); assert.ok(a[0].perfect > 12 && a[0].miss === 0, JSON.stringify(a[0])); assert.ok(Math.abs(a[1]) < 0.009)
   await s.run(0.1); const w = await s.eval((g) => [g.rhythm.now.tracks[0].power, g.rhythm.now.tracks[0].multiplier, g.rhythm.now.tracks[0].charge]); assert.ok(w[0] > 0 && w[1] >= 2, String(w))
   await s.eval((g) => { g.paused = true; __geco.draw(); g.paused = false; g.state.lazy = true }); await s.run(0.1); const t = await s.eval((g) => g.rhythm.now.time); assert.ok(t < a[2] - 1, `${t} after ${a[2]}`); await s.run(9); const b = await s.eval((g) => [g.rhythm.now.tracks[0].counts, g.rhythm.now.tracks[0].streak]); assert.ok(b[0].perfect >= a[0].perfect && b[0].miss > 3 && b[1] === 0); assert.deepEqual(await s.errors(true), []); await s.close()
+})
+test('a song without power has no button for it, and plays', async () => {
+  const s = await play('g.rhythm()', { config: `rhythm: { songs: ['Neon Harbour'], power: false }` }), at = () => s.eval((g) => g.rhythm.now.time), was = await at(); await s.run(1)
+  assert.ok(await at() > was + 0.9); assert.equal(await s.eval((g) => g.inputs.index.has('power')), false); assert.deepEqual(await s.errors(true), []); await s.close()
 })
 test('two at one machine: against each other, and together with the tune and the drums', async () => {
   const s = await play('g.rhythm()', { config: G, tool: { params: { players: 2 } } }); await s.eval((g) => { g.rhythm.now.play(1, 0); g.rhythm.now.play(0.5, 1) }); await s.run(95)

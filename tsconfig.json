@@ -2,8 +2,8 @@
   "compilerOptions": {
     "target": "ES2022", "module": "ESNext", "moduleResolution": "bundler", "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "strict": true, "noImplicitAny": false, "strictNullChecks": true, "strictPropertyInitialization": false, "useDefineForClassFields": true,
-    "noEmit": true, "skipLibCheck": true, "allowJs": true, "resolveJsonModule": true, "types": [],
+    "noEmit": true, "incremental": true, "tsBuildInfoFile": ".cache/tsc/engine.known", "skipLibCheck": true, "allowJs": true, "resolveJsonModule": true, "types": [],
     "paths": { "geco": ["./engine/index.ts"], "geco/*": ["./engine/*"] }
   },
-  "include": ["engine/**/*.ts", "examples/**/*.ts", "tests/**/*.ts"], "exclude": ["node_modules", "**/dist"]
+  "include": ["engine/**/*.ts", "examples/**/*.ts", "games/**/*.ts", "tests/**/*.ts", "eval/results/*/source/**/*.ts"], "exclude": ["node_modules", "**/dist"]
 }

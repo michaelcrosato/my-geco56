@@ -43,5 +43,5 @@ test('mistakes are answered with a fix', async () => {
 })
 test('the field, its people and marks are drawn', { timeout: 180000 }, async () => {
   const s = await play(`(g as any).b = g.battle({ place: 'village', seed: 4, heroes: ['knight'], foes: '1 raider', music: false })`, { sees: true, page: { width: 480, height: 270 }, config: CONTROLS })
-  await s.run(3); const n = await s.eval((g) => { const b = g.battles[0]; return { ground: b.stage.root.children.some((m) => m.name === 'battle ground'), marks: b.stage.root.children.filter((m) => m.name === 'battle mark' && m.visible).length, tags: document.querySelectorAll('.bt-tag').length } }); assert.ok(n.ground); assert.ok(n.marks > 0); assert.equal(n.tags, 2); assert.deepEqual(await s.errors(), []); await s.close()
+  await s.run(3); const n = await s.eval((g) => { const b = g.battles[0]; return { ground: b.stage.root.children.some((m) => m.name === 'battle ground'), marks: b.stage.root.children.filter((m) => m.name === 'battle mark' && m.visible).length, tags: document.querySelectorAll('.ui-bt-tag').length } }); assert.ok(n.ground); assert.ok(n.marks > 0); assert.equal(n.tags, 2); assert.deepEqual(await s.errors(), []); await s.close()
 })

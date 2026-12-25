@@ -2,6 +2,7 @@
 // as a whole, down to the trunk and the shadow, and comes back when it is out of the way. From behind the player, bushes go as
 // well, and a trunk that stands right before him.
 import { Matrix4, Vector3, type BufferGeometry, type Material, type PerspectiveCamera } from 'three'
+import { hook } from '../gpu/shader'
 import { Entity } from '../core/entity'
 import type { Game } from '../game'
 import type { CameraRig } from './camera'
@@ -19,7 +20,7 @@ export function crownOf(parts: { geo: BufferGeometry; local?: Matrix4; material?
   for (const { geo, local } of parts) { geo.computeBoundingBox(); top = Math.max(top, _v.copy(geo.boundingBox!.max).applyMatrix4(local ?? _m.identity()).y) }
   for (const pass of [0, 1]) {
     if (pass && leaves > all * 0.2) break; if (pass) { lo = 1e9; hi = -1e9; r = 0 }
-    for (const { geo, local, material } of parts) { const p = geo.attributes.position, pic = geo.attributes.aPic, cut = cutOut(material), step = Math.max(1, Math.floor(p.count / 900)); for (let i = 0; i < p.count; i += step) { all++; const leaf = cut || pic && pic.getW(i) > 0.1; if (leaf) leaves++; _v.fromBufferAttribute(p as any, i); if (local) _v.applyMatrix4(local); if (pass ? _v.y < top * 0.45 : !leaf) continue; lo = Math.min(lo, _v.y); hi = Math.max(hi, _v.y); r = Math.max(r, Math.hypot(_v.x, _v.z)) } }
+    for (const { geo, local, material } of parts) { const p = geo.attributes.position, pic = geo.attributes.aPic, cut = !pic && cutOut(material), step = Math.max(1, Math.floor(p.count / 900)); for (let i = 0; i < p.count; i += step) { all++; const leaf = cut || pic && pic.getW(i) > 0.1; if (leaf) leaves++; _v.fromBufferAttribute(p as any, i); if (local) _v.applyMatrix4(local); if (pass ? _v.y < top * 0.45 : !leaf) continue; lo = Math.min(lo, _v.y); hi = Math.max(hi, _v.y); r = Math.max(r, Math.hypot(_v.x, _v.z)) } }
   }
   if (top < 0.9 || hi <= lo) return null; const low = top < 1.6 || r < 0.8; if (low && (!leaves || top < 1)) return null
   const base = low ? -1 : Math.min(lo + 0.25, top * 0.55); let trunk = low ? r : 0.12; if (!low) for (const { geo, local } of parts) { const p = geo.attributes.position; for (let i = 0; i < p.count; i += 3) { _v.fromBufferAttribute(p as any, i); if (local) _v.applyMatrix4(local); if (_v.y > top * 0.12 && _v.y < base) trunk = Math.max(trunk, Math.hypot(_v.x, _v.z)) } }
@@ -82,9 +83,8 @@ const ONE: Entity[] = [], NONE: Entity[] = []
 export const FADE = 0.28
 
 const ghosts = new WeakMap<Material, Material>()
-/** The same material for copies on their way out: every copy brings aFade, how much of its crown is left and the height above which that counts. */
-export function fading(m: Material, fine: boolean): Material {
-  let c = ghosts.get(m) as any; if (c) return c
-  c = m.clone(); c.userData = m.userData; c.defines = { ...(m as any).defines, GECO_FADE: 1, ...(cutOut(m) ? { GECO_LEAF: 1 } : {}) }; c.onBeforeCompile = m.onBeforeCompile; const key = m.customProgramCacheKey; c.customProgramCacheKey = () => key.call(m) + '-fade'
-  if (fine) c.alphaToCoverage = true; m.addEventListener('dispose', () => c.dispose()); ghosts.set(m, c); return c
+/** The same material for copies on their way out: every copy brings aFade, how much of its crown is left and the height above which that counts. Leaves go however low they hang. Where only some corners are leaves, userData.crown says in WGSL which. */
+export function fading(m: Material): Material {
+  let c = ghosts.get(m); if (c) return c; c = m.clone(); c.userData = m.userData; c.alphaToCoverage = true; hook(c, { name: 'veil', flags: { FADE: 1, CUTS: 1, LEAF: String(m.userData.crown ?? cutOut(m)) } })
+  m.addEventListener('dispose', () => c!.dispose()); ghosts.set(m, c); return c
 }

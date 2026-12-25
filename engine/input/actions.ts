@@ -1,10 +1,14 @@
 // What players can do, and which button does it on every device.
 import { check, fail, suggest, warn } from '../core/errors'
 
-export type PadButton = 'a' | 'b' | 'x' | 'y' | 'lb' | 'rb' | 'lt' | 'rt' | 'up' | 'down' | 'left' | 'right' | 'l3' | 'r3' | 'select' | 'back'
-export const PAD_BUTTONS: PadButton[] = ['a', 'b', 'x', 'y', 'lb', 'rb', 'lt', 'rt', 'up', 'down', 'left', 'right', 'l3', 'r3', 'select']
+export type PadButton = 'a' | 'b' | 'x' | 'y' | 'lb' | 'rb' | 'lt' | 'rt' | 'up' | 'down' | 'left' | 'right' | 'l3' | 'r3' | 'select' | 'back' | PadExtra
+/** What only a DualSense has: a press on its pad, a swipe over it, and shaking it. */
+export type PadExtra = 'touchpad' | 'swipe_left' | 'swipe_right' | 'swipe_up' | 'swipe_down' | 'shake'
+export const PAD_EXTRAS: PadExtra[] = ['touchpad', 'swipe_left', 'swipe_right', 'swipe_up', 'swipe_down', 'shake']
+export const PAD_BUTTONS: PadButton[] = ['a', 'b', 'x', 'y', 'lb', 'rb', 'lt', 'rt', 'up', 'down', 'left', 'right', 'l3', 'r3', 'select', ...PAD_EXTRAS]
+export const isExtra = (b: PadButton) => (PAD_EXTRAS as PadButton[]).includes(b)
 export interface ActionOptions {
-  /** Controller button, by its place on an Xbox controller: 'a' is the bottom one on every controller. One, or a list. */
+  /** Controller button, by its place on an Xbox controller: 'a' is the bottom one on every controller. One, or a list. In a list also what only a DualSense has: 'touchpad' (pressing it), 'swipe_left', 'swipe_right', 'swipe_up', 'swipe_down' and 'shake'. */
   pad?: PadButton | PadButton[]
   /** Key or mouse button: 'E', 'Space', 'ShiftLeft', 'ArrowUp', 'mouse0' (left), 'mouse2' (right), 'mouse1' (middle), 'wheelup', 'wheeldown'. One, or a list. */
   key?: string | string[]
@@ -133,10 +137,10 @@ const WORDS: Record<string, string> = {
   ' ': 'Space', ',': 'Comma', '.': 'Period', '/': 'Slash', ';': 'Semicolon', "'": 'Quote', '[': 'BracketLeft', ']': 'BracketRight', '\\': 'Backslash', '-': 'Minus', '=': 'Equal', '`': 'Backquote',
 }
 /** Reads 'E', 'space' or 'KeyE' into the code the browser uses. */
-export function keyCode(name: string, where: string): string {
+export function keyCode(name: string, where: string, free = false): string {
   if (CODES.has(name)) return name
   const low = String(name).toLowerCase(), short = low.length > 1 ? low.replace(/[\s_-]+/g, '') : low
-  if (/^(esc|escape|pause)$/.test(short)) fail(`${where}: Escape always opens the pause menu.`, 'Choose another key.')
+  if (/^(esc|escape|pause)$/.test(short)) { if (free) return 'Escape'; fail(`${where}: Escape always opens the pause menu.`, 'Choose another key. (With menu: false it is yours.)') }
   if (/^(meta|cmd|command|win|super|os)/.test(short)) fail(`${where}: "${name}" belongs to the operating system.`, 'Choose another key, such as ShiftLeft.')
   const hit = /^[a-z]$/.test(short) ? 'Key' + short.toUpperCase() : /^\d$/.test(short) ? 'Digit' + short : WORDS[short] ?? [...CODES].find((c) => c.toLowerCase() === short)
   return hit ?? fail(`${where}: there is no key called "${name}".`, `${suggest(name, CODES)} Letters are 'E' or 'KeyE', mouse buttons 'mouse0' (left), 'mouse1' (middle), 'mouse2' (right).`.trim())
@@ -170,16 +174,17 @@ const many = <T>(x: T | T[] | undefined): T[] => x === undefined ? [] : Array.is
 const wish = (said: string[], row = ''): Wish => { const [wanted, other = ''] = row.split('/'); return said.length ? { wanted: said, other: [], asked: true } : { wanted: list(wanted), other: list(other), asked: false } }
 
 /** Turns the controls option into a full list in which no two actions share a button, unless the game asked for that. */
-export function resolveActions(o: Record<string, any>, uses: { move: boolean; pointer: boolean; taps?: boolean }, mine: Bindings = {}): Action[] {
+export function resolveActions(o: Record<string, any>, uses: { move: boolean; pointer: boolean; taps?: boolean; /** The game has menus of its own: Escape is free. */ free?: boolean }, mine: Bindings = {}): Action[] {
   const out: Action[] = [], pads = new Map<Action, Wish>(), keys = new Map<Action, Wish>()
   for (const n of Object.keys(o)) {
     const v = o[n], where = `controls.${n}`; if (n === 'move' || n === 'look' || n === 'pointer' || n === 'tapToWalk' || v === false || v === undefined) continue
-    if (n === 'pause' || n === 'menu') { warn(`${where} is not needed.`, 'Every game has a pause menu already: Escape, Start or the pause button opens it.'); continue }
+    if (n === 'pause' || n === 'menu') { warn(`${where} is not needed.`, uses.free ? "With menu: false listen for it: g.on('pause', (player) => …) hears Escape, P and Start." : 'Every game has a pause menu already: Escape, Start or the pause button opens it.'); continue }
     const opt: ActionOptions = v === true ? {} : typeof v === 'string' ? (PAD_BUTTONS.includes(v as PadButton) ? { pad: v as PadButton } : { key: v }) : check(v, 'ActionOptions', where)
     if (typeof opt !== 'object') fail(`${where} is ${JSON.stringify(v)}.`, `Use true, a button such as 'x', a key such as 'KeyE', or { key, pad, label, icon, touch }.`)
     const [padRow, keyRow, label, icon, touch, extra = ''] = KNOWN[n] ?? [], changed = { pads: mine.pads?.[n]?.filter((b) => PAD_BUTTONS.includes(b)) ?? [], keys: mine.keys?.[n]?.filter((c) => CODES.has(c)) ?? [] }
-    const saidKeys = many(opt.key).map((x) => keyCode(x, where)), saidPads = many(opt.pad).map((b) => b === 'back' ? 'select' : b) /* the button left of Start has had many names */
+    const saidKeys = many(opt.key).map((x) => keyCode(x, where, uses.free)), saidPads = many(opt.pad).map((b) => b === 'back' ? 'select' : b) /* the button left of Start has had many names */
     for (const p of saidPads) if (!PAD_BUTTONS.includes(p)) fail(`${where}: there is no controller button "${p}".`, `Use one of: ${PAD_BUTTONS.join(', ')}. Start always opens the pause menu.`)
+    if (saidPads.length && saidPads.every(isExtra)) fail(`${where}: only a DualSense has "${saidPads[0]}".`, `Give it a button that every controller has as well: pad: ['b', '${saidPads[0]}'].`); saidPads.sort((x, y) => +isExtra(x) - +isExtra(y)) // the one that everybody has is shown
     for (const c of saidKeys) {
       if (c.startsWith('Control')) warn(`${where} uses the Ctrl key.`, 'Ctrl + W closes the browser tab, and no page can prevent it. Use KeyC or ShiftLeft.')
       if (uses.move && /^(KeyA|KeyD|ArrowLeft|ArrowRight)$/.test(c)) warn(`${where} takes ${c}, so that key no longer walks.`, 'Choose another key, or set controls: { move: false } if the game has no moving about.')

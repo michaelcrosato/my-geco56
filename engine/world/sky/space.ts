@@ -1,7 +1,10 @@
 // Deep space: clouds of gas with colours of their own, a near star, a black hole, a belt of rocks, and dust that shows how fast you fly.
-import { AdditiveBlending, BufferGeometry, Color, Float32BufferAttribute, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, Object3D, PerspectiveCamera, Points, ShaderMaterial, Vector3, type Data3DTexture, type Texture } from 'three'
+import { AdditiveBlending, BufferGeometry, Color, Float32BufferAttribute, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, Object3D, PerspectiveCamera, Vector3 } from 'three'
 import { check, fail, pickNamed } from '../../core/errors'
 import { Rng, toColor, type Tint } from '../../core/math'
+import type { Sheet } from '../../gpu/pictures'
+import { Shader } from '../../gpu/shader'
+import { dotted } from './heavens'
 
 export type SpaceName = 'ember' | 'lagoon' | 'orchid' | 'abyss' | 'aurora' | 'forge' | 'frost' | 'dusk'
 export interface StarOptions {
@@ -75,96 +78,104 @@ export function spaceLook(o: true | string | SpaceOptions, tint: Tint | undefine
   }
 }
 
-/** The far sky, painted once into a cube: gas lit from the star's side, dust in front of it, uncounted stars behind. Its colours are the ones it was given: only brightness is squeezed. */
-export const GAS_FRAG = /* glsl */`precision highp float; precision highp sampler3D; in vec2 vUv; out vec4 o; uniform sampler3D tNoise; uniform mat3 uFace; uniform vec3 uSeed, uGas1, uGas2, uGas3, uStar; uniform vec4 uLook; // density, dust, glow, 0
-float hash( vec3 p ) { p = fract( p * vec3( 443.897, 441.423, 437.195 ) ); p += dot( p, p.yzx + 19.19 ); return fract( ( p.x + p.y ) * p.z ); }
-vec4 N( vec3 p, float l ) { return textureLod( tNoise, p, l ); }
-void main() {
-  vec3 d = normalize( uFace * vec3( vUv * 2.0 - 1.0, 1.0 ) ), pole = normalize( vec3( 0.35, 0.75, 0.5 ) + ( uSeed - 0.5 ) * 0.9 );
-  float band = exp( -pow( dot( d, pole ) * 1.9, 2.0 ) ), T = 1.0, near = 0.5 + 0.5 * dot( d, uStar ); vec3 P = d * 0.52 + uSeed, sum = vec3( 0.0 );
-  vec3 w = vec3( N( P * 0.6, 0.0 ).r, N( P * 0.6 + 0.33, 0.0 ).r, N( P * 0.6 + 0.71, 0.0 ).r ) - 0.5, w2 = vec3( N( P * 2.3 + w * 0.5, 0.0 ).r, N( P * 2.3 + 0.4 + w * 0.5, 0.0 ).r, N( P * 2.3 + 0.8, 0.0 ).r ) - 0.5;
-  P += w * 0.2 + w2 * 0.05; vec3 toStar = ( uStar - d * dot( uStar, d ) ) * 0.045;
-  float cover = mix( 0.68, 0.41, uLook.x ) - band * 0.08 - near * 0.03;
-  for ( int i = 0; i < STEPS; i ++ ) {
-    float k = ( float( i ) + hash( d * 71.0 ) * 0.7 ) / float( STEPS ); vec3 p = P + d * k * 0.15;
-    vec4 a = N( p, 0.0 ), b = N( p * 2.9 + 0.17, 0.0 ), c = N( p * 8.3 + 0.43, 0.0 ), e = N( p * 21.0 + 0.7, 0.0 );
-    float n = a.r * 0.54 + b.r * 0.28 + c.r * 0.13 + e.r * 0.07 - ( 1.0 - b.b ) * 0.05, m = N( p + toStar, 0.0 ).r * 0.54 + N( ( p + toStar * 0.6 ) * 2.9 + 0.17, 0.0 ).r * 0.28 + 0.085, lit = clamp( 0.55 + ( n - m ) * 4.6, 0.06, 1.7 );
-    float dens = smoothstep( cover, cover + 0.24, n ), ridge = 1.0 - abs( 2.0 * ( b.r * 0.62 + c.r * 0.38 ) - 1.0 ), thread = pow( ridge, 11.0 ) * smoothstep( cover - 0.07, cover + 0.12, n );
-    float h = smoothstep( 0.42, 0.58, N( p * 0.8 + 0.61, 0.0 ).r * 0.7 + b.r * 0.3 ), hot = smoothstep( 0.45, 1.0, dens * lit * ( 0.55 + 0.45 * near ) ); vec3 col = mix( uGas1, uGas2, h );
-    sum += T * ( col * dens * ( 0.18 + lit * 0.95 ) + mix( col, uGas3, 0.5 ) * thread * lit * 0.85 + uGas3 * hot * 0.75 ) / float( STEPS );
-    float dust = smoothstep( 0.52, 0.68, N( p * 1.45 + 0.27, 0.0 ).r * 0.62 + b.g * 0.2 + c.g * 0.18 + dens * 0.05 ); T *= exp( -( dust * uLook.y * 11.0 + dens * 0.7 ) * ( 1.0 - k * 0.4 ) / float( STEPS ) );
+/** The far sky, painted once into a cube: gas lit from the star's side, dust in front of it, uncounted stars behind. Its colours are the ones it was given: only brightness is squeezed. uLook: density, dust, glow. */
+export const GAS = /* wgsl */`#include cube
+fn chance(x: vec3f) -> f32 { var p = fract(x * vec3f(443.897, 441.423, 437.195)); p += dot(p, p.yzx + 19.19); return fract((p.x + p.y) * p.z); }
+fn N(p: vec3f) -> vec4f { return textureSampleLevel(tNoise, tNoiseS, p, 0); }
+fn paint(uv: vec2f, px: vec2f) -> vec4f {
+  let d = cubeAt(i32(m.uSide), uv); let pole = normalize(vec3f(0.35, 0.75, 0.5) + (m.uSeed - 0.5) * 0.9); let band = exp(-pow2(dot(d, pole) * 1.9)); var T = 1.0; let near = 0.5 + 0.5 * dot(d, m.uStar); var P = d * 0.52 + m.uSeed; var sum = vec3f(0); let n0 = f32($STEPS);
+  let w = vec3f(N(P * 0.6).r, N(P * 0.6 + 0.33).r, N(P * 0.6 + 0.71).r) - 0.5; let w2 = vec3f(N(P * 2.3 + w * 0.5).r, N(P * 2.3 + 0.4 + w * 0.5).r, N(P * 2.3 + 0.8).r) - 0.5; P += w * 0.2 + w2 * 0.05; let toStar = (m.uStar - d * dot(m.uStar, d)) * 0.045; let cover = mix(0.68, 0.41, m.uLook.x) - band * 0.08 - near * 0.03;
+  for (var i = 0; i < $STEPS; i++) {
+    let k = (f32(i) + chance(d * 71.0) * 0.7) / n0; let p = P + d * k * 0.15; let a = N(p); let b = N(p * 2.9 + 0.17); let c = N(p * 8.3 + 0.43); let e = N(p * 21.0 + 0.7);
+    let n = a.r * 0.54 + b.r * 0.28 + c.r * 0.13 + e.r * 0.07 - (1.0 - b.b) * 0.05; let q = N(p + toStar).r * 0.54 + N((p + toStar * 0.6) * 2.9 + 0.17).r * 0.28 + 0.085; let lit = clamp(0.55 + (n - q) * 4.6, 0.06, 1.7);
+    let dens = smoothstep(cover, cover + 0.24, n); let ridge = 1.0 - abs(2.0 * (b.r * 0.62 + c.r * 0.38) - 1.0); let thread = pow(ridge, 11.0) * smoothstep(cover - 0.07, cover + 0.12, n);
+    let h = smoothstep(0.42, 0.58, N(p * 0.8 + 0.61).r * 0.7 + b.r * 0.3); let hot = smoothstep(0.45, 1.0, dens * lit * (0.55 + 0.45 * near)); let col = mix(m.uGas1, m.uGas2, h);
+    sum += T * (col * dens * (0.18 + lit * 0.95) + mix(col, m.uGas3, 0.5) * thread * lit * 0.85 + m.uGas3 * hot * 0.75) / n0;
+    let dust = smoothstep(0.52, 0.68, N(p * 1.45 + 0.27).r * 0.62 + b.g * 0.2 + c.g * 0.18 + dens * 0.05); T *= exp(-(dust * m.uLook.y * 11.0 + dens * 0.7) * (1.0 - k * 0.4) / n0);
   }
-  sum *= 1.5 * uLook.z * ( 0.5 + 0.8 * near * near ); float l = max( sum.r, max( sum.g, sum.b ) ); sum *= ( 0.22 + 1.1 * l ) / ( 1.0 + 1.5 * l * l ); // contrast and shoulder on brightness alone
-  float grain = 0.0; vec3 g = d * 300.0; for ( int i = 0; i < 2; i ++ ) { vec3 c = floor( g ), f = fract( g ) - 0.5; float h = hash( c + uSeed * 91.0 ); grain += step( 1.0 - 0.03 - band * 0.06, h ) * smoothstep( 0.42, 0.04, length( f ) ) * ( 0.2 + fract( h * 77.0 ) ); g *= 1.73; }
-  sum += mix( uGas1, uGas2, 0.5 ) * 0.006 + vec3( 1.0, 0.94, 0.88 ) * ( band * band * 0.012 * T + grain * ( 0.05 + band * 0.07 ) * ( 0.12 + 0.88 * T ) );
-  o = vec4( sum, 1.0 ); }`
+  sum *= 1.5 * m.uLook.z * (0.5 + 0.8 * near * near); let l = max3(sum); sum *= (0.22 + 1.1 * l) / (1.0 + 1.5 * l * l); // contrast and shoulder on brightness alone
+  var grain = 0.0; var s = d * 300.0; for (var i = 0; i < 2; i++) { let c = floor(s); let f = fract(s) - 0.5; let h = chance(c + m.uSeed * 91.0); grain += step(1.0 - 0.03 - band * 0.06, h) * smoothstep(0.42, 0.04, length(f)) * (0.2 + fract(h * 77.0)); s *= 1.73; }
+  return vec4f(sum + mix(m.uGas1, m.uGas2, 0.5) * 0.006 + vec3f(1, 0.94, 0.88) * (band * band * 0.012 * T + grain * (0.05 + band * 0.07) * (0.12 + 0.88 * T)), 1);
+}`
 
-const AT = /* glsl */`varying vec2 vQ; varying vec3 vD; uniform vec3 uDir; uniform float uSize;
-void main() { vec3 x = normalize( cross( uDir, vec3( 0.0, 1.0, 0.001 ) ) ), y = cross( x, uDir ); vQ = position.xy * REACH; vD = uDir + ( x * vQ.x + y * vQ.y ) * tan( uSize ); vec4 p = projectionMatrix * vec4( mat3( viewMatrix ) * vD, 1.0 ); gl_Position = p.w > 0.0 ? p.xyww : vec4( 2.0, 2.0, 2.0, 1.0 ); }`
+/** A square that faces the eye around a direction. */
+const AT = /* wgsl */`#include far
+struct In { position: vec3f }
+struct Vary { q: vec2f, d: vec3f }
+@vertex fn corner(in: In) -> Vary { let x = rightOf(m.uDir); let y = cross(x, m.uDir); var v: Vary; v.q = in.position.xy * $REACH; v.d = m.uDir + (x * v.q.x + y * v.q.y) * tan(m.uSize); v.clip = farAway(v.d); return v; }
+`
 const u = <T>(value: T) => ({ value })
 /** A star near enough to show its face: boiling, darker at the rim, with a crown of flares. */
-function starMesh(quad: BufferGeometry, noise: Data3DTexture, time: { value: number }, dir: Vector3, size: number, color: Color) {
-  return new Mesh(quad, new ShaderMaterial({
-    name: 'near star', transparent: true, depthWrite: false, blending: AdditiveBlending, uniforms: { tNoise: u(noise), gTime: time, uDir: u(dir), uSize: u(size / 2), uColor: u(color) }, vertexShader: AT.replace('REACH', '4.0'),
-    fragmentShader: /* glsl */`precision highp sampler3D; varying vec2 vQ; varying vec3 vD; uniform sampler3D tNoise; uniform float gTime; uniform vec3 uColor;
-void main() { float r = length( vQ ), a = atan( vQ.y, vQ.x ), px = fwidth( r ), t = gTime * 0.006; vec3 hot = mix( uColor, vec3( 1.0 ), 0.55 ), deep = uColor * uColor; vec3 col = vec3( 0.0 ); float ball = 1.0 - smoothstep( 1.0 - px * 1.5, 1.0, r );
-  if ( r < 1.0 ) { float z = sqrt( 1.0 - r * r ); vec3 n = vec3( vQ, z ); vec4 g = textureLod( tNoise, n * 0.42 + t, 0.0 ), f = textureLod( tNoise, n * 1.7 + ( g.rgb - 0.5 ) * 0.2 - t * 1.7, 0.0 ); float cell = f.g * 0.55 + f.a * 0.45, spot = smoothstep( 0.4, 0.3, g.r ), k = cell * 1.5 - 0.2 - spot * 0.55; col = mix( deep * 1.2, mix( uColor * 2.6, hot * 4.6, smoothstep( 0.45, 0.95, k ) ), clamp( k, 0.0, 1.0 ) ) * ( 0.42 + 0.58 * pow( z, 0.55 ) ); col += uColor * pow( 1.0 - z, 3.0 ) * 1.7; }
-  vec2 dr = normalize( vQ + 1e-5 ); vec4 f1 = textureLod( tNoise, vec3( dr * 0.62, r * 0.16 - t * 5.0 ), 0.0 ), f2 = textureLod( tNoise, vec3( dr * 1.9, r * 0.3 - t * 9.0 ), 0.0 ); float out_ = max( r - 1.0, 0.0 ), fl = f1.r * 0.6 + f2.r * 0.4, crown = exp( -out_ * ( 9.0 - 7.0 * smoothstep( 0.35, 0.7, fl ) ) ) * smoothstep( 0.3, 0.8, fl ) * 1.1, halo = exp( -out_ * 2.6 ) * 0.2 + exp( -out_ * 14.0 ) * 0.8;
-  col = col * ball + ( hot * crown + uColor * halo ) * ( 1.0 - ball ) * smoothstep( 4.0, 2.2, r ); gl_FragColor = vec4( col, 1.0 ); }`,
-  }))
+function starMesh(quad: BufferGeometry, noise: Sheet, dir: Vector3, size: number, color: Color) {
+  return new Mesh(quad, new Shader({
+    name: 'near star', transparent: true, depthWrite: false, blending: AdditiveBlending, uniforms: { tNoise: u(noise), uDir: u(dir), uSize: u(size / 2), uColor: u(color) }, flags: { REACH: '4.0' }, code: AT + /* wgsl */`#include maths
+fn N(p: vec3f) -> vec4f { return textureSampleLevel(tNoise, tNoiseS, p, 0); }
+@fragment fn paint(v: Vary) -> @location(0) vec4f {
+  let r = length(v.q); let px = fwidth(r); let t = g.time * 0.006; let hot = mix(m.uColor, vec3f(1), 0.55); let deep = m.uColor * m.uColor; var col = vec3f(0); let ball = 1.0 - smoothstep(1.0 - px * 1.5, 1.0, r);
+  if (r < 1.0) { let z = sqrt(1.0 - r * r); let n = vec3f(v.q, z); let a = N(n * 0.42 + t); let f = N(n * 1.7 + (a.rgb - 0.5) * 0.2 - t * 1.7); let cell = f.g * 0.55 + f.a * 0.45; let spot = smoothstep(0.4, 0.3, a.r); let k = cell * 1.5 - 0.2 - spot * 0.55; col = mix(deep * 1.2, mix(m.uColor * 2.6, hot * 4.6, smoothstep(0.45, 0.95, k)), clamp(k, 0.0, 1.0)) * (0.42 + 0.58 * pow(z, 0.55)); col += m.uColor * pow(1.0 - z, 3.0) * 1.7; }
+  let dr = normalize(v.q + 1e-5); let f1 = N(vec3f(dr * 0.62, r * 0.16 - t * 5.0)); let f2 = N(vec3f(dr * 1.9, r * 0.3 - t * 9.0)); let out = max(r - 1.0, 0.0); let fl = f1.r * 0.6 + f2.r * 0.4; let crown = exp(-out * (9.0 - 7.0 * smoothstep(0.35, 0.7, fl))) * smoothstep(0.3, 0.8, fl) * 1.1; let halo = exp(-out * 2.6) * 0.2 + exp(-out * 14.0) * 0.8;
+  return vec4f(col * ball + (hot * crown + m.uColor * halo) * (1.0 - ball) * smoothstep(4.0, 2.2, r), 1);
+}` }))
 }
 /** A black hole: rays are bent on their way, so the sky swims round it and the far side of its disc stands above it. */
-function holeMesh(quad: BufferGeometry, noise: Data3DTexture, space: { value: Texture | null }, time: { value: number }, dir: Vector3, o: NonNullable<SpaceLook['hole']>, steps: number) {
-  return new Mesh(quad, new ShaderMaterial({
-    name: 'black hole', transparent: true, depthWrite: false, uniforms: { tNoise: u(noise), tSpace: space, gTime: time, uDir: u(dir), uSize: u(o.size / 2), uColor: u(o.color), uTilt: u(o.tilt) }, defines: { STEPS: steps }, vertexShader: AT.replace('REACH', '9.0'),
-    fragmentShader: /* glsl */`precision highp sampler3D; varying vec2 vQ; varying vec3 vD; uniform sampler3D tNoise; uniform samplerCube tSpace; uniform float gTime, uTilt, uSize; uniform vec3 uDir, uColor;
-void main() { float edge = length( vQ ); if ( edge > 9.0 ) discard;
-  vec3 bx = normalize( cross( uDir, vec3( 0.0, 1.0, 0.001 ) ) ), by = cross( bx, uDir ), n = normalize( vec3( sin( 0.35 ), cos( 0.35 ) * cos( uTilt ), -sin( uTilt ) ) );
-  vec3 p = vec3( vQ * 2.6, -26.0 ), v = vec3( 0.0, 0.0, 1.0 ), light = vec3( 0.0 ); vec3 hv = cross( p, v ); float h2 = dot( hv, hv ), T = 1.0; bool gone = false; // in units of the hole's own radius; its shadow is 2.6 wide
-  for ( int i = 0; i < STEPS; i ++ ) {
-    float r2 = dot( p, p ), r = sqrt( r2 ), dt = clamp( r * 0.14, 0.04, 2.6 ); if ( r < 1.0 ) { gone = true; break; } if ( p.z > 26.0 ) break;
-    vec3 q = p + v * dt; float s0 = dot( p, n ), s1 = dot( q, n );
-    if ( s0 * s1 < 0.0 ) { vec3 c = mix( p, q, s0 / ( s0 - s1 ) ); float R = length( c ); if ( R > 2.4 && R < 13.0 ) {
-      vec3 e1 = normalize( cross( n, vec3( 0.0, 0.0, 1.0 ) ) ), e2 = cross( n, e1 ); float a = atan( dot( c, e2 ), dot( c, e1 ) ), sp = gTime * 1.1 / pow( R, 1.5 ) , ca = cos( a + sp * 2.0 ), sa = sin( a + sp * 2.0 );
-      vec4 g = textureLod( tNoise, vec3( ca * 0.11, sa * 0.11, R * 0.23 ), 0.0 ), f = textureLod( tNoise, vec3( ca * 0.3, sa * 0.3, R * 0.9 ), 0.0 ); float streak = 0.35 + 1.25 * smoothstep( 0.32, 0.72, g.r * 0.55 + f.r * 0.45 );
-      float dens = smoothstep( 2.4, 3.3, R ) * smoothstep( 13.0, 6.5, R ) * streak, dop = dot( normalize( cross( n, c ) ), vec3( 0.0, 0.0, -1.0 ) ), beam = pow( 1.0 / ( 1.0 - 0.52 * dop / sqrt( R * 0.36 ) ), 3.2 ), heat = pow( 3.2 / R, 1.35 );
-      vec3 hue = mix( uColor * uColor, mix( uColor, vec3( 1.0, 0.97, 0.92 ), clamp( heat * beam * 0.62, 0.0, 1.0 ) ), clamp( heat * 1.3, 0.0, 1.0 ) ); light += T * hue * dens * heat * beam * 2.1; T *= 1.0 - clamp( dens * 0.85, 0.0, 0.92 ); } }
-    v += -1.5 * h2 * p / ( r2 * r2 * r ) * dt; p = q;
+function holeMesh(quad: BufferGeometry, noise: Sheet, space: { value: Sheet | null }, dir: Vector3, o: NonNullable<SpaceLook['hole']>, steps: number) {
+  return new Mesh(quad, new Shader({
+    name: 'black hole', transparent: true, depthWrite: false, uniforms: { tNoise: u(noise), tSpace: space, uDir: u(dir), uSize: u(o.size / 2), uColor: u(o.color), uTilt: u(o.tilt) }, flags: { STEPS: steps, REACH: '9.0' }, code: AT + /* wgsl */`#include maths
+@fragment fn paint(v: Vary) -> @location(0) vec4f {
+  let edge = length(v.q); if (edge > 9.0) { discard; }
+  let bx = rightOf(m.uDir); let by = cross(bx, m.uDir); let n = normalize(vec3f(sin(0.35), cos(0.35) * cos(m.uTilt), -sin(m.uTilt)));
+  var p = vec3f(v.q * 2.6, -26); var way = vec3f(0, 0, 1); var light = vec3f(0); let hv = cross(p, way); let h2 = dot(hv, hv); var T = 1.0; var gone = false; // in units of the hole's own radius; its shadow is 2.6 wide
+  for (var i = 0; i < $STEPS; i++) {
+    let r2 = dot(p, p); let r = sqrt(r2); let dt = clamp(r * 0.14, 0.04, 2.6); if (r < 1.0) { gone = true; break; } if (p.z > 26.0) { break; }
+    let q = p + way * dt; let s0 = dot(p, n); let s1 = dot(q, n);
+    if (s0 * s1 < 0.0) { let c = mix(p, q, s0 / (s0 - s1)); let R = length(c); if (R > 2.4 && R < 13.0) {
+      let e1 = normalize(cross(n, vec3f(0, 0, 1))); let e2 = cross(n, e1); let a = atan2(dot(c, e2), dot(c, e1)); let sp = g.time * 1.1 / pow(R, 1.5); let ca = cos(a + sp * 2.0); let sa = sin(a + sp * 2.0);
+      let w = textureSampleLevel(tNoise, tNoiseS, vec3f(ca * 0.11, sa * 0.11, R * 0.23), 0); let f = textureSampleLevel(tNoise, tNoiseS, vec3f(ca * 0.3, sa * 0.3, R * 0.9), 0); let streak = 0.35 + 1.25 * smoothstep(0.32, 0.72, w.r * 0.55 + f.r * 0.45);
+      let dens = smoothstep(2.4, 3.3, R) * smoothstep(13.0, 6.5, R) * streak; let dop = dot(normalize(cross(n, c)), vec3f(0, 0, -1)); let beam = pow(1.0 / (1.0 - 0.52 * dop / sqrt(R * 0.36)), 3.2); let heat = pow(3.2 / R, 1.35);
+      let hue = mix(m.uColor * m.uColor, mix(m.uColor, vec3f(1, 0.97, 0.92), clamp(heat * beam * 0.62, 0.0, 1.0)), clamp(heat * 1.3, 0.0, 1.0)); light += T * hue * dens * heat * beam * 2.1; T *= 1.0 - clamp(dens * 0.85, 0.0, 0.92);
+    } }
+    way += -1.5 * h2 * p / (r2 * r2 * r) * dt; p = q;
   }
-  vec3 dir = normalize( vD ), bent = normalize( v ); vec3 sky = textureLod( tSpace, normalize( dir + ( bx * bent.x + by * bent.y ) * 1.0 + uDir * ( bent.z - 1.0 ) ), 0.0 ).rgb; // far off, the bending fades to nothing
-  gl_FragColor = vec4( ( gone ? vec3( 0.0 ) : sky * T ) + light, smoothstep( 9.0, 6.5, edge ) ); }`,
-  }))
+  let dir = normalize(v.d); let bent = normalize(way); let sky = textureSampleLevel(tSpace, tSpaceS, normalize(dir + (bx * bent.x + by * bent.y) + m.uDir * (bent.z - 1.0)), 0).rgb; // far off, the bending fades to nothing
+  return vec4f(select(sky * T, vec3f(0), gone) + light, smoothstep(9.0, 6.5, edge));
+}` }))
 }
 /** Far rocks along a great circle, thousands of them in one draw call. */
-function beltMesh(rng: Rng, sun: { value: Vector3 }, light: Color, size: { value: number }) {
+function beltMesh(quad: BufferGeometry, rng: Rng, sun: { value: Vector3 }, light: Color, size: { value: number }) {
   const pos: number[] = [], look: number[] = [], pole = new Vector3(rng.range(-0.3, 0.3), 1, rng.range(-0.35, -0.1)).normalize(), a = new Vector3(1, 0, 0).cross(pole).normalize(), b = pole.clone().cross(a), v = new Vector3()
   for (let i = 0; i < 5200; i++) { const t = rng.next() * 6.283, w = rng.bell() * 0.055 * (1 + 0.5 * Math.sin(t * 3 + 1)), big = rng.next() ** 14; v.copy(a).multiplyScalar(Math.cos(t)).addScaledVector(b, Math.sin(t)).addScaledVector(pole, w).normalize(); pos.push(v.x, v.y, v.z); look.push(0.3 + rng.next() * 0.7, 1 + big * 9, rng.next(), rng.next()) }
-  const g = new BufferGeometry(); g.setAttribute('position', new Float32BufferAttribute(pos, 3)); g.setAttribute('look', new Float32BufferAttribute(look, 4))
-  return [g, new ShaderMaterial({
-    name: 'belt', transparent: true, depthWrite: false, uniforms: { uSun: sun, uLight: u(light), uSize: size },
-    vertexShader: /* glsl */`attribute vec4 look; varying vec4 vL; varying vec3 vS; uniform vec3 uSun; uniform float uSize; void main() { vec4 q = projectionMatrix * vec4( mat3( viewMatrix ) * position, 1.0 ); gl_Position = q.xyww; gl_PointSize = uSize * ( 1.2 + look.y ); vL = look; vS = mat3( viewMatrix ) * uSun; }`,
-    fragmentShader: /* glsl */`varying vec4 vL; varying vec3 vS; uniform vec3 uLight; void main() { vec2 q = ( gl_PointCoord * 2.0 - 1.0 ) * vec2( 1.0, -1.0 ); float a = atan( q.y, q.x ), r = length( q ) * ( 1.0 + 0.2 * sin( a * 3.0 + vL.z * 9.0 ) + 0.12 * sin( a * 5.0 + vL.w * 7.0 ) ) * 1.25; if ( r > 1.0 ) discard; vec3 n = vec3( q, sqrt( max( 0.0, 1.0 - r * r ) ) ); float d = max( 0.0, dot( n, vS ) ); gl_FragColor = vec4( mix( vec3( 0.2, 0.17, 0.14 ), vec3( 0.36, 0.33, 0.3 ), vL.z ) * uLight * ( d * 1.7 + 0.09 ) * vL.x, smoothstep( 1.0, 0.8, r ) * ( vL.y > 3.0 ? 1.0 : 0.6 ) ); }`,
-  })] as const
+  return new Mesh(dotted(quad, pos, look), new Shader({ name: 'belt', transparent: true, depthWrite: false, uniforms: { uSun: sun, uLight: u(light), uSize: size }, code: /* wgsl */`#include far
+struct In { position: vec3f, at: vec3f, look: vec4f }
+struct Vary { q: vec2f, look: vec4f, sun: vec3f }
+@vertex fn corner(in: In) -> Vary { var v: Vary; let c = farAway(in.at); v.clip = c + vec4f(in.position.xy * m.uSize * (1.2 + in.look.y) * g.texel * c.w, 0, 0); v.q = in.position.xy; v.look = in.look; v.sun = (g.view * vec4f(m.uSun, 0)).xyz; return v; }
+@fragment fn paint(v: Vary) -> @location(0) vec4f {
+  let L = v.look; let a = atan2(v.q.y, v.q.x); let r = length(v.q) * (1.0 + 0.2 * sin(a * 3.0 + L.z * 9.0) + 0.12 * sin(a * 5.0 + L.w * 7.0)) * 1.25; if (r > 1.0) { discard; } let n = vec3f(v.q, sqrt(max(0.0, 1.0 - r * r))); let d = max(0.0, dot(n, v.sun));
+  return vec4f(mix(vec3f(0.2, 0.17, 0.14), vec3f(0.36, 0.33, 0.3), L.z) * m.uLight * (d * 1.7 + 0.09) * L.x, smoothstep(1.0, 0.8, r) * select(0.6, 1.0, L.y > 3.0));
+}` }))
 }
 
 /** What only space has: the near star, the black hole, the belt, and specks that show speed. */
 export class Deep {
-  readonly root = new Object3D(); readonly holeDir = new Vector3(0, 0, 1); private parts: (Mesh | Points)[] = []; private specks?: Mesh<InstancedBufferGeometry, ShaderMaterial>; private was = new Vector3(NaN, 0, 0); private flow = new Vector3()
+  readonly root = new Object3D(); readonly holeDir = new Vector3(0, 0, 1); private parts: Mesh[] = []; private specks?: Mesh<InstancedBufferGeometry, Shader>; private was = new Vector3(NaN, 0, 0); private flow = new Vector3()
   private quad?: BufferGeometry
-  set(L: SpaceLook | undefined, quad: BufferGeometry, o: { sun: Vector3; noise: () => Data3DTexture; space: { value: Texture | null }; time: { value: number }; size: { value: number }; steps: number; weak: boolean }) {
-    this.dispose(); if (!L) return; this.quad = quad; const add = (m: Mesh | Points, order: number) => { m.frustumCulled = false; m.renderOrder = order; m.userData.noCollide = true; this.parts.push(m); this.root.add(m) }
-    if (L.hole) { const h = L.hole; this.holeDir.set(Math.sin(h.yaw) * Math.cos(h.pitch), Math.sin(h.pitch), Math.cos(h.yaw) * Math.cos(h.pitch)); add(holeMesh(quad, o.noise(), o.space, o.time, this.holeDir, h, o.steps), 902) }
-    if (L.star) add(starMesh(quad, o.noise(), o.time, o.sun, L.star.size, L.star.color), 902)
-    if (L.belt) add(new Points(...beltMesh(new Rng(L.seed + '/belt'), { value: o.sun }, L.light, o.size)), 904)
+  set(L: SpaceLook | undefined, quad: BufferGeometry, o: { sun: Vector3; noise: () => Sheet; space: { value: Sheet | null }; size: { value: number }; steps: number; weak: boolean }) {
+    this.dispose(); if (!L) return; this.quad = quad; const add = (m: Mesh, order: number) => { m.frustumCulled = false; m.renderOrder = order; m.userData.noCollide = true; this.parts.push(m); this.root.add(m) }
+    if (L.hole) { const h = L.hole; this.holeDir.set(Math.sin(h.yaw) * Math.cos(h.pitch), Math.sin(h.pitch), Math.cos(h.yaw) * Math.cos(h.pitch)); add(holeMesh(quad, o.noise(), o.space, this.holeDir, h, o.steps), 902) }
+    if (L.star) add(starMesh(quad, o.noise(), o.sun, L.star.size, L.star.color), 902)
+    if (L.belt) add(beltMesh(quad, new Rng(L.seed + '/belt'), { value: o.sun }, L.light, o.size), 904)
     if (L.specks > 0) {
       const n = Math.round((o.weak ? 130 : 260) * Math.min(3, L.specks)), g = new InstancedBufferGeometry(), r = new Rng('specks'), at = new Float32Array(n * 4); for (let i = 0; i < n * 4; i++) at[i] = r.next(); g.setAttribute('position', new Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute('at', new InstancedBufferAttribute(at, 4)); g.instanceCount = n
-      const m = this.specks = new Mesh(g, new ShaderMaterial({
+      const m = this.specks = new Mesh(g, new Shader({
         name: 'space dust', transparent: true, depthWrite: false, blending: AdditiveBlending, uniforms: { uFlow: u(this.flow), uColor: u(L.gas[2].clone().lerp(new Color(1, 1, 1), 0.5)), uBox: u(150) },
         // Each speck lives in a box that repeats around the eye, drawn as a streak along the way it passes.
-        vertexShader: /* glsl */`attribute vec4 at; uniform vec3 uFlow; uniform float uBox; varying vec2 vQ; varying float vA;
-void main() { vec3 p = ( fract( at.xyz - cameraPosition / uBox ) - 0.5 ) * uBox; float d = length( p ), v = length( uFlow ); vec3 dir = v > 0.5 ? uFlow / v : vec3( 0.0, 1.0, 0.0 ), side = normalize( cross( dir, p ) + 1e-5 ); float w = 0.018 + 0.03 * at.w + d * 0.0007, len = clamp( v * 0.026, w * 2.0, 7.0 );
-  vA = smoothstep( 0.5, 0.36, d / uBox ) * smoothstep( 3.0, 9.0, d ) * ( 0.25 + 0.75 * at.w ) * smoothstep( 4.0, 45.0, v ) * 0.5; vQ = position.xy; p += dir * ( position.y - 0.5 ) * len + side * position.x * w; gl_Position = vA > 0.002 ? projectionMatrix * viewMatrix * vec4( cameraPosition + p, 1.0 ) : vec4( 2.0, 2.0, 2.0, 1.0 ); }`,
-        fragmentShader: /* glsl */`varying vec2 vQ; varying float vA; uniform vec3 uColor; void main() { gl_FragColor = vec4( uColor * vA * ( 1.0 - vQ.x * vQ.x ) * sin( vQ.y * 3.14159 ), 1.0 ); }`,
+        code: /* wgsl */`#include globals
+struct In { position: vec3f, at: vec4f }
+struct Vary { q: vec2f, a: f32 }
+@vertex fn corner(in: In) -> Vary {
+  var p = (fract(in.at.xyz - g.eye / m.uBox) - 0.5) * m.uBox; let d = length(p); let speed = length(m.uFlow); let dir = select(vec3f(0, 1, 0), m.uFlow / max(speed, 1e-3), speed > 0.5); let side = normalize(cross(dir, p) + 1e-5); let w = 0.018 + 0.03 * in.at.w + d * 0.0007; let len = clamp(speed * 0.026, w * 2.0, 7.0); var v: Vary;
+  v.a = smoothstep(0.5, 0.36, d / m.uBox) * smoothstep(3.0, 9.0, d) * (0.25 + 0.75 * in.at.w) * smoothstep(4.0, 45.0, speed) * 0.5; v.q = in.position.xy; p += dir * (in.position.y - 0.5) * len + side * in.position.x * w; v.clip = select(vec4f(2, 2, 2, 1), g.viewProj * vec4f(g.eye + p, 1), v.a > 0.002); return v;
+}
+@fragment fn paint(v: Vary) -> @location(0) vec4f { return vec4f(m.uColor * v.a * (1.0 - v.q.x * v.q.x) * sin(v.q.y * 3.14159), 1); }`,
       })); add(m, 5)
     }
   }
@@ -173,5 +184,5 @@ void main() { vec3 p = ( fract( at.xyz - cameraPosition / uBox ) - 0.5 ) * uBox;
     this.root.visible = show > 0.5; if (!this.specks) return; const p = cam.position
     if (Number.isNaN(this.was.x) || p.distanceTo(this.was) > 60 || dt <= 0) this.flow.multiplyScalar(0.9); else this.flow.lerp(p.clone().sub(this.was).divideScalar(dt), 1 - Math.exp(-12 * dt)); this.was.copy(p)
   }
-  dispose() { for (const m of this.parts) { m.removeFromParent(); (m.material as ShaderMaterial).dispose(); if (m.geometry !== this.quad) m.geometry.dispose() } this.parts = []; this.specks = undefined }
+  dispose() { for (const m of this.parts) { m.removeFromParent(); (m.material as Shader).dispose(); if (m.geometry !== this.quad) m.geometry.dispose() } this.parts = []; this.specks = undefined }
 }

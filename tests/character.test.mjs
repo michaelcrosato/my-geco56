@@ -34,9 +34,14 @@ test('fights: a combo hurts and pushes, a block stops, a parry stuns', async () 
 test('an unknown move says what is possible', async () => {
   const s = await play(HERO + `hero.play('swrod')`, cfg); assert.match((await s.errors())[0], /has no such move[\s\S]*Fix: /); await s.close()
 })
+test('whoever does not exist is told by name, with names that are close', async () => {
+  for (const [code, says] of [["g.character('knihgt_m')", /no model called "knihgt_m"[\s\S]*Did you mean[^\n]*"knight_m"/], ["g.character('zorblax', { control: true })", /no model called "zorblax"[\s\S]*\.\/geco find zorblax/], ["g.creature('kat')", /"?kat"?[\s\S]*cat/], ["g.vehicle('kart', { style: 'nope' })", /nope/]]) {
+    const s = await play(code), all = await s.errors(true); assert.match(all[0] ?? '', says, code); assert.ok(!/Cannot read|is not a function/.test(all.join()), all.join('\n')); assert.equal(await s.eval((g) => g.entities.length), 0, 'nothing of it stays'); await s.close()
+  }
+})
 test('forty characters cost little', async () => {
   const s = await play(HERO + `for (let i = 0; i < 40; i++) { const c = g.character('toy_barbarian', { pos: [(i % 8) * 2 - 7, 4 + Math.floor(i / 8) * 2] }); c.update = () => c.move({ x: Math.sin(g.time + i), z: Math.cos(g.time + i) }) }`, cfg)
-  await s.run(0.5); const ms = await s.eval(async () => { const t = performance.now(); await __geco.tick(120); return (performance.now() - t) / 120 }); assert.ok(ms < 3, `${ms.toFixed(2)} ms per step`); console.log(`    40 characters: ${ms.toFixed(2)} ms per step`); await s.close()
+  await s.run(0.5); const ms = await s.cost(120); assert.ok(ms < 3, `${ms.toFixed(2)} ms per step`); console.log(`    40 characters: ${ms.toFixed(2)} ms per step`); await s.close()
 })
 test('feet stand on uneven ground', async () => {
   const s = await play(`g.ramp({ pos: [0, 1, 0], size: [6, 2, 6], mat: '#9aa' }); const c = g.character('toy_knight', { pos: [0, 1, 0], rot: Math.PI / 2, tag: 'c' }); g.camera.look([5, 3, 3], [0, 1.4, 0], 40)`, { ...cfg, tool: { quality: 'medium' } })
@@ -69,4 +74,15 @@ test('people and toys fit through doors, and toy weapons fit toys of every size'
     for (const x of [-1.1, 1.1]) g.box({ pos: [x, 1.05, 6], size: [1, 2.1, 0.3] }); g.box({ pos: [0, 2.6, 6], size: [3.2, 1, 0.3] })`, { config: `assets: ['toy_sword_knight']` })
   const r = await s.eval(async (g) => { const out = []; for (const w of g.state.who) { w.pos.set(0, 0, 3); for (let i = 0; i < 90; i++) { w.move({ x: 0, z: 1 }); await __geco.tick(1) } out.push([w.modelName, w.height, w.pos.z]); w.pos.set(18, 0, 0); w.move({ x: 0, z: 0 }) } const V = g.state.big.pos.constructor, k = (c) => { const h = c.holding('right'); h.updateWorldMatrix(true, false); return h.getWorldScale(new V()).x }; return { out, k: k(g.state.small) / k(g.state.big) } })
   for (const [n, h, z] of r.out) assert.ok(z > 7, `${n}, ${h} m, got to ${z}`); for (const [n, h] of r.out.slice(0, 4)) assert.ok(h > 1.5 && h < 2, `${n} is ${h} m tall`); assert.ok(Math.abs(r.k - 0.5) < 0.02, `sword ${r.k}`); await s.close()
+})
+
+test('whoever is brought back and dies again lies there as long as after a first death', async () => {
+  const s = await play(`g.plane({ size: [80, 0, 40] }); const toy = g.model((m) => { m.paint('#ff8a3d'); m.box(0.7, 0.8, 0.5, 0.1).at(0, 0.7, 0) }), st: any = g.state, all: any[] = st.all = []; st.gone = []
+    for (const x of [0, 20]) all.push(g.character('ranger_f', { pos: [x, 0] }), g.creature('cat', { pos: [x + 4, 0] }), toy.put({ pos: [x + 8, 0], hp: 10, control: x === 0 }))
+    g.update(() => all.forEach((e, i) => { if (st.gone[i] === undefined && !g.entities.includes(e)) st.gone[i] = g.time - e.data.last }))
+    st.die = (i: number) => { all[i].data.last = g.time; all[i].die() }`, { config: 'physics: true' })
+  await s.eval((g) => { for (let i = 0; i < 6; i++) g.state.die(i) }); await s.run(0.6); await s.eval((g) => { for (let i = 0; i < 3; i++) { g.state.all[i].revive(); g.state.die(i) } }); await s.run(9)
+  const { gone, deaths } = await s.eval((g) => ({ gone: g.state.gone, deaths: g.state.all.map((e) => e.deaths) })); assert.deepEqual(deaths, [2, 2, 2, 1, 1, 1])
+  for (let i = 0; i < 3; i++) assert.ok(gone[i + 3] > 0.7 && Math.abs(gone[i] - gone[i + 3]) < 0.05, `${gone[i]} s after the second death, ${gone[i + 3]} s after the only one`)
+  await s.close()
 })

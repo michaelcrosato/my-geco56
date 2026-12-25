@@ -6,7 +6,7 @@ import type { Game, Plugin } from '../game'
 import { Entity } from '../core/entity'
 import { check, fail, pickNamed, suggest, warn } from '../core/errors'
 import { Rng, clamp, noise2, smooth, toVec, type Place, type Tint } from '../core/math'
-import { GLOBALS } from '../render/chunks'
+import { GLOBALS } from '../gpu/globals'
 import { BIOMES, type BiomeDef, type BiomeName, type WaterKind } from './biomes'
 import { GrassField, type GrassKind, type GrassLayer, type GroundSource } from './grass'
 import { Shape } from './flora'
@@ -15,12 +15,13 @@ import { Ground, type GroundSpec, type Surface } from './ground'
 import { lit, NearLamp, shineMap, type Ember } from './glow'
 import { horizon } from './horizon'
 import { LANDMARKS, plainStone, type Landmark } from './landmarks'
-import { Land, type Edge, type XZ } from './land'
+import { Land, type Edge, type Horizon, type XZ } from './land'
 import { mapImage, type WorldMap } from './map'
 import { patchSource } from './patch'
 import { Plants, type PlantRule, type Taken } from './plants'
 import { SPECIES } from './species'
 import { Terrain } from './terrain'
+import { trail } from './trail'
 import { REAL, REAL_NAMES, realBiome } from './real'
 import { REAL_PLACES, roadside, type RoadsideOptions } from './places'
 import { Ripples } from './ripples'
@@ -74,6 +75,8 @@ export interface WorldOptions {
   materials?: GroundOptions
   /** How the world ends. Default: what suits the biome. */
   edge?: Edge
+  /** What stands far away. Default: what suits the biome. High ones hide a low sun: for a sunrise over snow take { biome: 'snow', edge: 'none', horizon: 'plain' }, or 'sea'. */
+  horizon?: Horizon
   /** Set false for no landmarks, or name the ones you want: 'arch', 'ruin', 'giant_tree', 'stone_circle', 'temple' … */
   landmarks?: boolean | string[]
   /** Your own heights: (x, z, natural) => metres. Add to natural, or ignore it. */
@@ -145,17 +148,18 @@ class World extends Scenery {
   /** The ground's material and colours. */ readonly ground: Ground
   readonly fields: GrassField[] = []
   /** The biome's own water. */ readonly sea?: Water
+  /** Whatever fills all that lies below it: that, or a sea poured later. */ private tide?: Water
   /** Where the landmarks stand. */ readonly landmarks: Landmark[] = []
   /** Objects that belong to the landscape. */ readonly root = new Object3D()
   /** Milliseconds each part took to make. */ readonly timing: Record<string, number> = {}
-  private dirty = false; private grassAmount: number; private walls: any[] = []; private quality = ''; private image?: WorldMap; private levels: number | null; /** Made of scanned things? */ readonly real: boolean = false; /** @internal has said that somebody fell under it */ told = false
+  private dirty = false; private grassAmount: number; private walls: any[] = []; private quality = ''; private image?: WorldMap; private mapped = false; private levels: number | null; /** Made of scanned things? */ readonly real: boolean = false; /** @internal has said that somebody fell under it */ told = false
 
   constructor(readonly g: Game, o: WorldOptions) {
     const real = o.style === 'real', name = o.biome ?? (real ? 'forest' : 'meadow'), painted = pickNamed(BIOMES, name, 'biome', 'g.world'), b = real ? scanned(g, name, painted) : painted, clock = () => performance.now(); let t = clock(); const lap = (n: string, k: Record<string, number>) => { const u = clock(); k[n] = Math.round((u - t) * 10) / 10; t = u }, timing: Record<string, number> = {}
     const size = o.size ?? 200; if (!(size >= 40 && size <= 1200)) fail(`g.world(): size ${size} is out of range.`, 'Use 40 to 1200 metres; 200 is a good size to walk, 500 to drive.')
     let seed = 2166136261; for (const c of `${o.seed ?? g.seed}/${name}`) seed = Math.imul(seed ^ c.charCodeAt(0), 16777619) >>> 0
     const terrain = new Terrain(g, size), level = o.water === false ? null : typeof o.water === 'number' ? o.water : b.level, spec = o.paths ? o.paths.map((p, i) => { if (!Array.isArray(p) || p.length < 2) fail(`g.world(): paths[${i}] needs at least two points.`, 'Example: paths: [[[0, 0], [20, 10], [40, 0]]].'); return p.map((q) => { const v = toVec(q, new Vector3(), undefined, 'path'); return { x: v.x, z: v.z } }) }) : undefined
-    const land = new Land(terrain, { shape: b.shape, edge: pickNamed(EDGES, o.edge ?? b.edge, 'edge', 'g.world'), horizon: o.edge === 'water' && b.edge !== 'water' ? 'islands' : b.horizon, far: b.far, erode: b.erode, level, ice: b.water === 'ice', hills: o.hills ?? 1, seed, river: level === null ? undefined : b.river, lakes: level === null ? undefined : b.lakes, trails: o.paths === false || spec ? 0 : b.trails, trail: o.width ?? b.trail, paths: spec, flat: (o.flat ?? []).map((f) => { const v = toVec(f.at); return { x: v.x, z: v.z, r: f.r, y: f.height } }), cover: b.cover, patchy: b.patchy, dry: b.water === 'ocean' ? (b.ground.shore ?? 0.9) * 0.95 : undefined, height: o.height })
+    const land = new Land(terrain, { shape: b.shape, edge: pickNamed(EDGES, o.edge ?? b.edge, 'edge', 'g.world'), horizon: o.horizon ? pickNamed(HORIZONS, o.horizon, 'horizon', 'g.world') : o.edge === 'water' && b.edge !== 'water' ? 'islands' : b.horizon, far: b.far, erode: b.erode, level, ice: b.water === 'ice', hills: o.hills ?? 1, seed, river: level === null ? undefined : b.river, lakes: level === null ? undefined : b.lakes, trails: o.paths === false || spec ? 0 : b.trails, trail: o.width ?? b.trail, paths: spec, flat: (o.flat ?? []).map((f) => { const v = toVec(f.at); return { x: v.x, z: v.z, r: f.r, y: f.height } }), cover: b.cover, patchy: b.patchy, dry: b.water === 'ocean' ? (b.ground.shore ?? 0.9) * 0.95 : undefined, height: o.height })
     land.sculpt(); lap('land', timing); g.terrainHeight = (x, z) => terrain.height(x, z)
     const toy = o.style === 'toy', ground = new Ground(g, terrain, o.materials ? dressed(g, b.ground, o.materials) : b.ground, level ?? -1e4, toy); lap('ground', timing)
     super(new Plants(g, terrain, ground, { crystals: b.crystals, mossy: b.mossy, glow: b.glow, toy }))
@@ -166,7 +170,7 @@ class World extends Scenery {
     terrain.finish(); ground.paintMap(); lap('finish', timing)
     this.root.add(horizon(g, land, ground, { wood: b.wood, leaf: b.leaf, erode: b.erode, snow: b.peaks })); lap('horizon', timing)
     this.sow(o.details ?? 1)
-    if (level !== null && b.water !== 'ice') { this.sea = new Water(g, { level, kind: b.water, waves: b.waves, ...b.tone }, terrain); waters.push(this.sea); if (b.water !== 'lava') ground.wet(this.sea.look.waves); if (land.river) this.sea.course(land.river, land.o.river!.width) }
+    if (level !== null && b.water !== 'ice') { this.sea = new Water(g, { level, kind: b.water, waves: b.waves, ...b.tone }, terrain); waters.push(this.tide = this.sea); if (b.water !== 'lava') ground.wet(this.sea.look.waves); if (land.river) this.sea.course(land.river, land.o.river!.width) }
     if (b.water === 'ice') for (const l of land.lakes) if (l.shore) waters.push(new Water(g, { kind: 'ice', level: level!, area: { at: [l.x, 0, l.z], r: l.r } }, terrain, { shore: l.shore }))
     b.extra?.(this); this.fence(); lap('water', timing)
     this.shine(); if (o.sky !== false) this.light(o)
@@ -193,7 +197,7 @@ class World extends Scenery {
       if (o.time !== undefined || o.weather !== undefined) { delete want.hdri; if (o.weather === undefined && want.weather === 'fair') want.weather = 'clear' } else { delete want.time; if (want.weather === 'fair' || want.weather === 'clear' || want.weather === 'cloudy') delete want.weather }
     }
     const sky = (g as any).sky; if (typeof sky !== 'function') return
-    try { sky(want) } catch (e) { if (o.time !== undefined || o.weather !== undefined) throw e; sky() }
+    try { (sky.ofLand ?? sky)(want) } catch (e) { if (o.time !== undefined || o.weather !== undefined) throw e; sky() }
   }
   /** Puts landmarks at the ends of the trails, and levels the ground under them. */
   private raise(names: string[], asked: boolean) {
@@ -225,11 +229,15 @@ class World extends Scenery {
   /** Rise per metre: 0 is level, 1 is 45 degrees. People walk up to about 1. */
   slope(x: number, z: number) { this.terrain.gradient(x, z, _g); return Math.sqrt(_g.x * _g.x + _g.z * _g.z) }
   /** Height of the water, or null when the world has none. */
-  get level() { return this.levels }
+  get level() { return this.levels === null ? null : this.tide?.level ?? this.levels }
+  /** Height of the water that a place belongs to, as it stands now; -1000 where there is none near. */
+  private waterAt(x: number, z: number) { const y = this.terrain.seaAt(x, z); return this.tide && y === Math.fround(this.levels!) ? this.tide.level : y }
+  /** @internal Pools that rise or fall take the wet rim of their banks along. */
+  rise() { for (const w of waters) if (w.shore && w.terrain === this.terrain && w.level !== w.wet) { const [x0, z0, x1, z1] = w.bounds; this.terrain.soak(x0 - 7, z0 - 7, x1 + 7, z1 + 7, w.wet, w.level, (x, z) => w.covers(x, z)); w.wet = w.level } }
   /** What the ground is made of: 'grass', 'rock', 'sand', 'snow', 'path', 'water', 'mud', 'dirt', 'leaves', 'gravel' … */
   surface(x: number, z: number): Surface {
-    const t = this.terrain, L = this.ground.layers, s = this.def.ground, y = t.height(x, z), sea = t.seaAt(x, z), low = sea < -999 ? this.levels : sea, name = (l: typeof L[0], or: Surface) => l?.surface ?? or
-    if (waters.some((w) => w.alive && w.kind === 'ice' && w.shore && w.shore.edge(x, z) < 0)) return 'ice'; if (low !== null && y < low - 0.12 && this.def.water !== 'ice') return 'water'
+    const t = this.terrain, L = this.ground.layers, s = this.def.ground, y = t.height(x, z), sea = this.waterAt(x, z), low = sea < -999 ? this.levels : sea, name = (l: typeof L[0], or: Surface) => l?.surface ?? or
+    if (waters.some((w) => w.alive && w.kind === 'ice' && (w.shore ? w.shore.edge(x, z) < 0 : w.covers(x, z)))) return 'ice'; if (low !== null && y < low - 0.12 && this.def.water !== 'ice') return 'water'
     if (L[3] && t.read(1, x, z) > 0.5) return 'path'
     const cl = s.cliff ?? [0.62, 0.95]; if (this.slope(x, z) > (cl[0] + cl[1]) / 2) return name(L[2], 'rock')
     if (L[4] && low !== null && y - low < (s.shore ?? 0.9) * 0.8) return name(L[4], 'sand')
@@ -249,7 +257,7 @@ class World extends Scenery {
       let x: number, z: number; if (R < half) { const a = rng.next() * 6.283185, d = Math.sqrt(rng.next()) * R; x = c.x + Math.cos(a) * d; z = c.z + Math.sin(a) * d } else { x = (rng.next() * 2 - 1) * half; z = (rng.next() * 2 - 1) * half }
       x = Math.round(x * 256) / 256; z = Math.round(z * 256) / 256
       if (this.land.out(x, z) > -3 || (far && (x - away.x) ** 2 + (z - away.z) ** 2 < far * far) || this.slope(x, z) > 0.6 || !this.plants.free(x, z, room, o.near === undefined)) continue
-      const y = this.height(x, z), low = this.terrain.seaAt(x, z); if (o.shore ? Math.abs(y - low - 0.35) > 0.4 : y < low + 0.35) continue
+      const y = this.height(x, z), low = this.waterAt(x, z); if (o.shore ? Math.abs(y - low - 0.35) > 0.4 : y < low + 0.35) continue
       if (o.on && this.surface(x, z) !== o.on) continue
       if (out.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < apart * apart)) continue
       out.push(new Vector3(x, y, z))
@@ -302,7 +310,7 @@ class World extends Scenery {
   pour(o: WaterOptions): Water {
     const kind = o.kind ?? (o.path ? 'river' : 'lake'), own = (kind === 'lake' || kind === 'river') && this.def.water !== 'ocean' && o.color === undefined && o.deep === undefined ? { ...this.def.tone, ...o } : o
     if (o.dig === false) return new Water(this.g, own, this.terrain)
-    const w = o.path ? this.brook(own) : o.area ? this.pond(own) : this.flood(own); if (kind !== 'lava') this.ground.wet(w.look.waves); return w
+    const w = o.path ? this.brook(own) : o.area ? this.pond(own) : this.tide = this.flood(own); if (kind !== 'lava') this.ground.wet(w.look.waves); return w
   }
   private pond(o: WaterOptions): Water {
     const { g, terrain, plants } = this, a = o.area!, p = toVec(a.at, new Vector3(), undefined, 'g.water area'), half = a.size ? [a.size[0] / 2, a.size[1] / 2] as [number, number] : null, r = half ? Math.sqrt(half[0] * half[1]) : a.r ?? 8, at = `[${Math.round(p.x)}, ${Math.round(p.z)}]`
@@ -326,7 +334,7 @@ class World extends Scenery {
       const top = still(line[0]), end = still(line[line.length - 1]); if (top !== null) y[0] = Math.min(y[0], top); for (let i = 1; i < y.length; i++) y[i] = Math.min(y[i], y[i - 1]); if (end !== null) for (let i = 0; i < y.length; i++) y[i] = Math.max(y[i], end + 0.015)
       line = line.map((q, i) => ({ x: q.x, z: q.z, y: Math.round(y[i] * 256) / 256 }))
     }
-    digBed(terrain, line, w, o.depth ?? clamp(w * 0.15, 0.3, 1.2), free, [still(line[0]) !== null, still(line[line.length - 1]) !== null])
+    digBed(terrain, line, w, o.kind === 'ice' ? 0.03 : o.depth ?? clamp(w * 0.15, 0.3, 1.2), free, [still(line[0]) !== null, still(line[line.length - 1]) !== null])
     const near = (t: Taken) => { const r = w / 2 + t.r * 0.5 + (t.tree ? 0.7 : 0.1); return line.some((q) => (q.x - t.x) ** 2 + (q.z - t.z) ** 2 < r * r && this.height(q.x, q.z) < q.y) }
     plants.cut(near); for (let i = 0; i < line.length; i += 6) plants.settle(line[i].x, line[i].z, w / 2 + 16); this.touch(true)
     if (o.plants !== false) dressBed(plants, this.height, line, w, this.grows(o), new Rng(`brook/${this.seed}/${Math.round(line[0].x)}/${Math.round(line[0].z)}`))
@@ -345,7 +353,7 @@ class World extends Scenery {
   /** What grows at the water's edge here. */
   private grows(o: WaterOptions) { return !['lake', 'river', 'swamp', undefined].includes(o.kind) ? [] : this.def.bank ?? this.def.plants.filter((r) => r.up && r.up[0] < 0).flatMap((r) => r.what).filter((n) => /reed/.test(n)) }
   private mow(x: number, z: number, r: number, to: number) { const m = this.terrain.mask; this.terrain.each(x - r - 1.5, z - r - 1.5, x + r + 1.5, z + r + 1.5, (k, a, b) => { const d = Math.hypot(a - x, b - z); m[k * 4 + 3] = Math.round(m[k * 4 + 3] * smooth(r - 0.5, r + 1.5, d) + to * 255 * (1 - smooth(r - 0.5, r + 1.5, d))) }) }
-  private touch(shape: boolean) { this.dirty = true; this.image = undefined; if (shape) this.terrain.collide() }
+  private touch(shape: boolean) { this.dirty = true; this.mapped = false; if (shape) this.terrain.collide() }
   /** @internal */ settle() { if (!this.dirty) return; this.dirty = false; this.terrain.finish(); this.ground.paintMap(); this.shine() }
   private glowing = ''; private lamp?: NearLamp; private nearest?: Ember
   /** The glowing plant or crystal nearest to the player lights them, too. */
@@ -358,11 +366,12 @@ class World extends Scenery {
     u.value = shineMap(this.terrain, E, pools.map((w) => ({ has: (x, z, y) => (!!w.line || Math.abs(w.level - y) < 0.02) && w.covers(x, z), color: w.light, power: w.kind === 'lava' ? 4.2 : 0.8 })), u.value)
     lit(this.ground.material); lit(this.plants.stone); for (const f of this.fields) lit(f.material)
   }
+  /** @internal the graphics card is another one */ renew() { for (const f of this.fields) f.renew(); this.mapped = false }
   /** A picture of the world from above, for a minimap. */
-  get map(): WorldMap { this.settle(); return this.image ??= mapImage(this) }
+  get map(): WorldMap { this.settle(); this.g.render.settle(true); if (!this.mapped) { this.mapped = true; this.image = mapImage(this, this.image) } return this.image! }
   /** @internal */ frame(eyes: Vector3[], alpha: number) {
     if (this.g.clock.tick % 16 === 0 && this.glowing !== `${waters.filter((w) => w.alive && w.look.hot && w.terrain === this.terrain).length}/${this.plants.embers.length}`) this.shine(); if (this.plants.embers.length) this.kindle().frame(this.nearest?.color ?? WHITE, (this.nearest?.power ?? 0) * 0.9)
-    this.settle(); const q = this.g.render.quality.name; this.terrain.frame(eyes, q === 'low' ? 28 : q === 'medium' ? 36 : 46); this.ground.uniforms.uSeaTime.value = this.g.time - (1 - alpha) / 60
+    this.settle(); const q = this.g.render.quality.name; this.terrain.frame(eyes, q === 'low' ? 28 : q === 'medium' ? 36 : 46); this.ground.uniforms.uSeaTime.value = this.g.time - (1 - alpha) / 60; if (this.tide) this.ground.uniforms.uTide.value.set(this.levels, this.tide.level)
     if (q !== this.quality) { this.quality = q; for (const f of this.fields.splice(0)) f.dispose(); this.sow(1); this.shine() }
   }
   dispose() { const audio = (this.g as any).audio; if (audio?.surface === this.underfoot) audio.surface = undefined; this.lamp?.remove(); this.terrain.uniforms.tShine.value?.dispose(); for (const f of this.fields) f.dispose(); this.plants.dispose(); this.ground.dispose(); this.terrain.dispose(); this.root.traverse((o: any) => { if (o.isMesh) o.geometry?.dispose() }) }
@@ -378,6 +387,7 @@ function dressed(g: Game, spec: GroundSpec, m: GroundOptions): GroundSpec {
   const L = { ...spec.layers }; for (const [k, name] of [['a', m.ground], ['path', m.path], ['cliff', m.cliff], ['shore', m.shore]] as const) if (name) { const lib = g.assets.need('material', name, 'g.world materials'); L[k] = { ...(L[k] ?? L.a), mat: name, raw: true, tile: lib.tile ?? 3, bump: lib.bump ?? 1, rough: undefined } }
   return { ...spec, layers: L, ...(m.cliff ? { bands: 0 } : {}), ...(m.ground ? { grass: /grass|moss|lawn|meadow/.test(m.ground) ? g.assets.meta('material', m.ground)?.avg : undefined } : {}) }
 }
+const HORIZONS: Record<Horizon, Horizon> = { peaks: 'peaks', hills: 'hills', mesas: 'mesas', dunes: 'dunes', sea: 'sea', islands: 'islands', plain: 'plain', spires: 'spires', craters: 'craters' }
 const EDGES: Record<Edge, Edge> = { mountains: 'mountains', cliffs: 'cliffs', forest: 'forest', water: 'water', none: 'none' }
 
 /** What g.water is: a function that makes water, and questions about all the water there is. */
@@ -429,18 +439,25 @@ export const worldPlugin: Plugin = {
     installBoard(g, (plants, field) => { if (field) return void fields.push(field); if (live || loose) fail(`g.board() came after ${live ? 'g.world()' : 'g.scatter()'}.`, live ? 'A board is a landscape of its own: use one or the other.' : 'Call g.board() first; what you scatter then keeps off its roads and houses.'); loose = new Scenery(plants!) })
   },
   sceneReady(g) { overhead(g); live?.settle() },
-  tick(g, dt) { if (g.clock.tick < 30) overhead(g); if (g.tool.catalog) { if (g.clock.tick === 30) mixed(g); if (g.clock.tick % 30 === 20) sunk(g) } if (waters.length) { float(g, dt); plunge(g) } },
+  tick(g, dt) { if (g.clock.tick < 30) overhead(g); if (g.tool.catalog) { if (g.clock.tick === 30) mixed(g); if (g.clock.tick % 30 === 20) sunk(g) } if (waters.length) { live?.rise(); float(g, dt); plunge(g) } },
   frame(g, dt, alpha) {
     if (!live && !loose && !waters.length && !fields.length) return
-    const cams = g.render.rigs.map((r) => r.three); eyes.length = 0
-    g.render.rects().forEach(([, , w, h], i) => { const c = cams[i]; if (!c) return; c.aspect = w / h; c.updateProjectionMatrix(); c.updateMatrixWorld(); eyes.push(c.position); (F[i] ??= new Frustum()).setFromProjectionMatrix(PM.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)) })
-    for (const s of (g.render as any).spots ?? []) s.shadow?.camera.layers.enable(1) // plants cast their shadows from a layer of their own
-    press(g); live?.frame(eyes, alpha); (live ?? loose)?.plants.crowd.frame(cams, F, dt); if (live) for (const f of live.fields) f.frame(cams, F); for (const f of fields) f.frame(cams, F)
+    const sea = waters.find((w) => w.alive && w.wets); GLOBALS.gTide.value.set(sea?.level ?? 0, sea ? 0.1 + sea.look.waves * 0.3 : 0, 0, 0)
+    const cams = watch(g); press(g); live?.frame(eyes, alpha); (live ?? loose)?.plants.crowd.frame(cams, F, dt)
     if (waters.length) { ripples ??= new Ripples(g); ripples.frame(waters, dt); for (const w of waters) w.frame(alpha, ripples) }
   },
-  sceneEnd(g) { g.terrainHeight = undefined; live?.dispose(); loose?.plants.dispose(); for (const w of waters) w.remove(); for (const f of fields) f.dispose(); live = loose = opened = undefined; waters.length = fields.length = 0; ripples?.clear(); for (const p of GLOBALS.gPush.value) p.w = 0 },
+  /** Grass is chosen plant by plant, so it waits until the cameras have moved for the last time. */
+  draw(g) { if (!live?.fields.length && !fields.length) return; const cams = watch(g); trail(g.render.gpu)?.press(); if (live) for (const f of live.fields) f.frame(cams, F); for (const f of fields) f.frame(cams, F) },
+  card() { live?.renew(); for (const f of fields) f.renew() },
+  sceneEnd(g) { g.terrainHeight = undefined; live?.dispose(); loose?.plants.dispose(); for (const w of waters) w.remove(); for (const f of fields) f.dispose(); live = loose = opened = undefined; waters.length = fields.length = 0; ripples?.clear(); GLOBALS.gTide.value.y = 0; for (const p of GLOBALS.gPush.value) p.w = 0 },
 }
 
+/** The cameras of this picture, with where they stand (eyes) and what they see (F). */
+function watch(g: Game) {
+  const r = g.render, cams = r.rigs.map((x) => x.three); eyes.length = 0
+  ;(r.whole ? [[0, 0, r.width, r.height]] : r.rects()).forEach(([, , w, h], i) => { const c = cams[i]; if (!c) return; c.aspect = w / h; c.updateProjectionMatrix(); c.updateMatrixWorld(); eyes.push(c.position); (F[i] ??= new Frustum()).setFromProjectionMatrix(PM.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)) })
+  cams.length = eyes.length; return cams
+}
 /** Scanned people in a painted wood look like stickers: say that the wood exists scanned as well. */
 function mixed(g: Game) {
   if (!live || live.real || live.plants.toy || !REAL[live.biome] || !['horror', 'cinematic', 'noir'].includes(g.render.lookName)) return; const e = g.entities.find((x) => /^real_/.test((x as any).modelName ?? '') || /^real_/.test(x.name ?? '')); if (!e) return
@@ -458,9 +475,10 @@ function overhead(g: Game) {
 }
 /** Grass bends away from players and from characters near the camera. */
 function press(g: Game) {
-  const P = GLOBALS.gPush.value, eye = eyes[0]; let n = 0; const add = (e: any) => { if (n < 4 && e?.alive) { const p = e._ob.position; P[n++].set(p.x, p.y, p.z, clamp((e.radius ?? e.r ?? 0.4) + 0.5, 0.5, 2.4)) } }
+  const P = GLOBALS.gPush.value, eye = eyes[0], T = trail(g.render.gpu), ground = live ?? fields[0]?.source, most = T?.who.length ?? 4; let n = 0; if (T) T.n = 0
+  const add = (e: any) => { if (n >= most || !e?.alive) return; const p = e._ob.position, r = clamp((e.radius ?? e.r ?? 0.4) + 0.5, 0.5, 2.4); if (n < 4) P[n].set(p.x, p.y, p.z, r); if (T && ground && Math.abs(ground.height(p.x, p.z) - p.y) < r + 1.2) T.add(p.x, p.y, p.z, r); n++ }
   for (const p of g.players ?? []) if (p.local || n < 2) add(p.entity)
-  if (n < 4 && eye) { const near: [number, any][] = []; for (const e of g.entities) if ((e as any).mover || (e as any).grounded !== undefined || (e.body?.kind === 'dynamic' && e.vel.lengthSq() > 0.3)) { const d = e._ob.position.distanceToSquared(eye); if (d < 900 && !g.players?.some((p) => p.entity === e)) near.push([d, e]) } near.sort((a, b) => a[0] - b[0]); for (const [, e] of near) add(e) }
+  if (n < most && eye) { const near: [number, any][] = []; for (const e of g.entities) if ((e as any).mover || (e as any).grounded !== undefined || (e.body?.kind === 'dynamic' && e.vel.lengthSq() > 0.3)) { const d = e._ob.position.distanceToSquared(eye); if (d < 900 && !g.players?.some((p) => p.entity === e)) near.push([d, e]) } near.sort((a, b) => a[0] - b[0]); for (const [, e] of near) add(e) }
   for (; n < 4; n++) P[n].w = 0
 }
 const soaked = new WeakMap<Entity, boolean>()
@@ -470,12 +488,16 @@ function plunge(g: Game) {
     const walks = (e as any).mover; if (!walks && e.body?.kind !== 'dynamic' && e.body?.kind !== 'kinematic') continue
     const was = soaked.get(e), top = g.water.height(e.pos.x, e.pos.z), wet = top > e.pos.y + (was ? -0.6 : walks ? 0.2 : 0); if (wet === was) continue
     soaked.set(e, wet); if (!wet || was === undefined) continue
-    const speed = e.vel.length(), at = new Vector3(e.pos.x, top, e.pos.z); e.emit('splash', { kind: g.water.at(at.x, at.z)?.kind ?? 'lake', speed, at }); if (speed > 1.5) spray(g, at, clamp(speed * 0.13 * ((e as any).radius ?? half.get(e) ?? 0.4) / 0.4, 0.2, 2.5))
+    const speed = e.vel.length(), at = new Vector3(e.pos.x, top, e.pos.z); e.emit('splash', { kind: g.water.at(at.x, at.z)?.kind ?? 'lake', speed, at }); const r = (e as any).radius ?? half.get(e) ?? 0.4; if (speed > 1.5) spray(g, at, clamp(speed * 0.13 * r / 0.4, 0.2, 2.5), e.vel, r)
   }
 }
-function spray(g: Game, at: Vector3, power: number) {
-  const w = g.water.at(at.x, at.z); (ripples ??= new Ripples(g)).add(at.x, at.z, 0.3 + power * 0.5, Math.min(1, power))
-  try { (g as any).fx?.('splash', at, { scale: 0.4 + power * 0.7, ...(w && !['lake', 'river', 'ocean'].includes(w.kind) ? { color: w.tint } : {}) }) } catch { /* this build has no such effect */ }
+/** Water that is thrown up, never larger than somebody who jumps in. What comes in fast throws it to both sides and leaves it behind. */
+function spray(g: Game, at: Vector3, power: number, vel?: Vector3, r = 0.4) {
+  const w = g.water.at(at.x, at.z), fast = vel ? Math.hypot(vel.x, vel.z) : 0, o = { scale: Math.min(1, 0.4 + power * 0.7), ...(w && !['lake', 'river', 'ocean'].includes(w.kind) ? { color: w.tint } : {}) }; (ripples ??= new Ripples(g)).add(at.x, at.z, 0.3 + power * 0.5, Math.min(1, power))
+  try {
+    if (!vel || fast < 5) return void (g as any).fx?.('splash', at, o); const x = vel.x / fast, z = vel.z / fast
+    for (const s of [-1, 1]) (g as any).fx?.('spray', [at.x + z * r * s, at.y, at.z - x * r * s], { ...o, dir: [z * s - x * 0.4, 0.9, -x * s - z * 0.4], ...(s > 0 ? { sfx: false } : {}) })
+  } catch { /* this build has no such effect */ }
 }
 /** Loose things float: pushed up by the water they are in, slowed by it, carried by its current. */
 function float(g: Game, dt: number) {

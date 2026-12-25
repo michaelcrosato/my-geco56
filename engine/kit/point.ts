@@ -5,6 +5,7 @@ import { Entity } from '../core/entity'
 import { check, fail } from '../core/errors'
 import { toVec, type Place } from '../core/math'
 import type { Character } from '../char/character'
+import type { HudGoalOptions } from '../ui/hud'
 import type { Gun } from './shooter'
 import { angleTo, yawOf } from '../core/math'
 import { ease, fairStart } from './fair'
@@ -12,6 +13,7 @@ import { ease, fairStart } from './fair'
 export interface CheckpointOptions {
   /** Where they come back. Default: where the player stands. */ at?: Place
   /** Which way they look then, in radians. Default: the way they look now. */ yaw?: number
+  /** What foes who are still alive have when it goes on from here: 'fresh' health and the first phase of their fight (default), or what was left of them, 'hurt'. Each hears the event 'reset'. */ foes?: 'fresh' | 'hurt'
 }
 declare module '../game' {
   interface GameConfig {
@@ -26,9 +28,9 @@ declare module '../game' {
   }
 }
 interface GunNote { kind: string; name: string; loaded: number; spare: number; o: Record<string, unknown> }
-interface Who { hp: number; guns: GunNote[]; hand: number; torch?: { charge: number; on: boolean } }
+/** @internal */ export interface Who { hp: number; guns: GunNote[]; hand: number; torch?: { charge: number; on: boolean } }
 /** Everything in it is plain, so that it can be saved and sent. */
-interface Note { name: string; scene: string; params: any; seed: number | string; run: { mode?: string | number; level?: string | number }; at: [number, number, number]; yaw: number; who: Who[]; state: any; papers: unknown[]; built: string; gone: number[]; open: number[]; goal?: { text: string; of?: string | number[][] }; /** Made by the engine. */ auto?: boolean }
+interface Note { name: string; scene: string; params: any; seed: number | string; run: { mode?: string | number; level?: string | number }; at: [number, number, number]; yaw: number; who: Who[]; state: any; papers: unknown[]; /** Films seen by then. */ films?: string[]; built: string; gone: number[]; open: number[]; goal?: { text: string; of?: string | number[][]; at?: string | number[] }; /** Made by the engine. */ auto?: boolean; hurt?: boolean }
 interface Book { note?: Note; /** The guns themselves, while the round lasts. */ guns: Map<Entity, Gun[]>; wait?: { name: string; o: CheckpointOptions }; built: Entity[]; sign: string; from?: Note; read?: boolean; coming?: number; /** The last one the game made itself. */ named?: Note; /** Deaths since the last one. */ falls: number; /** The yes, no and words of g.state while everybody was alive. */ alive?: any; places: Map<Entity, [Vector3, number]>; /** When a checkpoint was last shown. */ told: number; auto: { at: number; goal: string; rooms: Set<object>; stood: Vector3 } }
 const books = new WeakMap<Game, Book>(), bookOf = (g: Game) => { let b = books.get(g); if (!b) books.set(g, b = { guns: new Map(), built: [], sign: '', falls: 0, told: -99, places: new Map(), auto: { at: 0, goal: '', rooms: new Set(), stood: new Vector3() } }); return b }
 /** Where somebody looks, alike on every machine. */
@@ -49,26 +51,30 @@ function pour(into: any, from: any) { for (const [k, x] of Object.entries(from))
 const hunted = (g: Game) => (g.ai?.brains ?? []).some((b) => b.on && b.e.alive && b.level === 'alert' && b.target?.player && !b.target.player.bot && b.e.dist(b.target) < 18)
 /** Where somebody stands; for those who hide, the place they stepped in from: nobody can come back inside a locker. */
 const standing = (e: Entity): Vector3 => (e as Character).hiding?.data.$hideout?._from.pos ?? e.pos
+/** @internal What somebody has: health, guns with their shots, the torch. Their body waits from now on, however long an end screen is read. */
+export function holdings(g: Game, c: Character): Who { const t = g.torches?.get(c); c.data.$stays = true; return { hp: c.hp, guns: (c.guns ?? []).map((x) => ({ kind: x.o.kind, name: x.name, loaded: x.loaded, spare: isFinite(x.spare) ? x.spare : -1, o: plain(x.o) })), hand: c.gun ? c.guns.indexOf(c.gun) : -1, torch: t && { charge: t.charge, on: t.on || !!c.hiding?.data.$hideout?._from.lit } } }
 function keep(g: Game, name: string, o: CheckpointOptions, auto?: 'first' | 'new' | 'time') {
   const B = bookOf(g), first = people(g)[0]?.entity as Character | undefined; if (!first) return; const at = o.at === undefined ? standing(first).clone() : toVec(o.at, new Vector3(), (x, z) => g.groundAt(x, z), 'g.checkpoint at'), S = g.ui?.shell; B.guns.clear()
-  const who = people(g).map((p): Who => { const c = p.entity as Character, t = g.torches?.get(c); c.data.$stays = true /* its body waits, however long the end screen is read */; if (c.guns?.length) B.guns.set(c, [...c.guns]); return { hp: c.hp, guns: (c.guns ?? []).map((x) => ({ kind: x.o.kind, name: x.name, loaded: x.loaded, spare: isFinite(x.spare) ? x.spare : -1, o: plain(x.o) })), hand: c.gun ? c.guns.indexOf(c.gun) : -1, torch: t && { charge: t.charge, on: t.on || !!c.hiding?.data.$hideout?._from.lit } } })
-  B.note = { name, scene: g.sceneName, params: plain(g.sceneParams ?? {}) ?? {}, seed: g.seed, run: { mode: S?.run.mode?.id, level: S?.run.level?.id }, at: [at.x, at.y, at.z], yaw: o.yaw ?? facing(first), who, state: plain(g.state) ?? {}, papers: plain((g.session as any).$papers ?? []) ?? [], built: B.sign, gone: B.built.flatMap((e, i) => e.alive ? [] : [i]), open: B.built.flatMap((e, i) => (e as any).key && (e as any).locked === false || (e as any).kind && (e as any).shelf && (e as any).done ? [i] : []), goal: g.hud?.quest, ...(auto ? { auto: true } : {}) }
+  const who = people(g).map((p): Who => { const c = p.entity as Character; if (c.guns?.length) B.guns.set(c, [...c.guns]); return holdings(g, c) })
+  B.note = { hurt: o.foes === 'hurt' || undefined, name, scene: g.sceneName, params: plain(g.sceneParams ?? {}) ?? {}, seed: g.seed, run: { mode: S?.run.mode?.id, level: S?.run.level?.id }, at: [at.x, at.y, at.z], yaw: o.yaw ?? facing(first), who, state: plain(g.state) ?? {}, papers: plain((g.session as any).$papers ?? []) ?? [], films: [...g.session.$films ?? []], built: B.sign, gone: B.built.flatMap((e, i) => e.alive ? [] : [i]), open: B.built.flatMap((e, i) => (e as any).key && (e as any).locked === false || (e as any).kind && (e as any).shelf && (e as any).done ? [i] : []), goal: g.hud?.quest, ...(auto ? { auto: true } : {}) }
   B.falls = 0; ease(g, false); B.auto.at = g.time; B.auto.stood.copy(first.pos); if (!auto) { B.named = B.note; (g.session as any).$points = true }
   g.state.$checkpoint = [at.x, at.y, at.z, B.note.yaw]; if (!g.demo && (!auto || g.config.checkpoints || (g.session as any).$points)) g.save.$point = B.note; if (auto === 'first') return /* where the game begins: nobody needs to hear of it */; if (!auto || auto === 'new' && g.time - B.told > 75) { B.told = g.time; g.hud?.toast(S?.word('kept') ?? 'Checkpoint', { icon: 'flag' }); g.sfx?.('checkpoint', { volume: 0.5 }) } g.emit('checkpoint', name, auto ? 'by itself' : undefined)
 }
-/** Gives everybody what they had: at least that, for in the same round they may have found more since. */
+/** @internal Somebody stands there again, alive and with what they had: at least that, for in the same round (same) they may have found more since. mine: the guns themselves. */
+export function restore(g: Game, c: Character, w: Who, at: { x: number; y: number; z: number }, yaw: number, same: boolean, mine?: Gun[]) {
+  c.hiding?.data.$hideout?._lift(); if (!c.alive) c.revive?.(); (c as any).cure?.(); c.hp = Math.max(Math.min(w.hp, c.maxHp), Math.ceil(c.maxHp * 2 / 3)); if (c.maxStamina) c.stamina = c.maxStamina
+  c.vel.set(0, 0, 0); c.pos.set(at.x, at.y + 0.02, at.z); c.yaw = yaw; c._snap(); c.safe = Math.max(c.safe, 3); if (c.steers === false && !g.filming) c.steers = true
+  const rig = g.players.find((p) => p.entity === c)?.camera; if (rig && (rig.mode === 'third' || rig.mode === 'first')) { rig.yaw = yaw; rig.pitch = rig.mode === 'first' ? 0 : rig.pitch } rig?.cut()
+  if (w.guns.length && c.arm) {
+    c.guns ??= []; if (same) for (const x of mine ?? []) if (!c.guns.includes(x)) c.guns.push(x)
+    const used = new Set<Gun>(); for (const n of w.guns) { let x = c.guns.find((q) => !used.has(q) && q.o.kind === n.kind && q.name === n.name); if (!x) { const { kind, ...rest } = back(n.o); x = c.arm({ ...rest, kind, ...(typeof rest.model === 'string' ? {} : { model: undefined }) }) } used.add(x); const spare = n.spare < 0 ? Infinity : n.spare; x.loaded = same ? Math.max(x.loaded, n.loaded) : n.loaded; x.spare = same ? Math.max(x.spare, spare) : spare; x.reloading = 0 }
+    const hand = c.guns[Math.max(0, w.hand)]; if (w.hand >= 0 && hand && c.gun !== hand) c.draw(hand); else c._carry()
+  }
+  if (w.torch && c.torch) { const t = g.torches.get(c) ?? c.torch(); t.charge = Math.max(same ? t.charge : 0, w.torch.charge, 0.4); if (same) t.on = t.on || w.torch.on; else t.on = w.torch.on }
+}
+/** Gives everybody what they had, side by side at one place. */
 function give(g: Game, N: Note, same: boolean) {
-  people(g).forEach((p, i) => {
-    const c = p.entity as Character, w = N.who[i] ?? N.who[0]; if (!w || !c) return; c.hiding?.data.$hideout?._lift(); if (!c.alive) c.revive?.(); (c as any).cure?.(); c.hp = Math.max(Math.min(w.hp, c.maxHp), Math.ceil(c.maxHp * 2 / 3)); if (c.maxStamina) c.stamina = c.maxStamina
-    const side = i ? (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.9 : 0; c.vel.set(0, 0, 0); c.pos.set(N.at[0] + Math.cos(N.yaw) * side, N.at[1] + 0.02, N.at[2] - Math.sin(N.yaw) * side); c.yaw = N.yaw; c._snap(); c.safe = Math.max(c.safe, 3); if (c.steers === false && !g.filming) c.steers = true
-    const rig = p.camera; if (rig && (rig.mode === 'third' || rig.mode === 'first')) { rig.yaw = N.yaw; rig.pitch = rig.mode === 'first' ? 0 : rig.pitch } rig?.cut()
-    if (w.guns.length && c.arm) {
-      const mine = bookOf(g).guns.get(c); c.guns ??= []; if (same) for (const x of mine ?? []) if (!c.guns.includes(x)) c.guns.push(x)
-      const used = new Set<Gun>(); for (const n of w.guns) { let x = c.guns.find((q) => !used.has(q) && q.o.kind === n.kind && q.name === n.name); if (!x) { const { kind, ...rest } = back(n.o); x = c.arm({ ...rest, kind, ...(typeof rest.model === 'string' ? {} : { model: undefined }) }) } used.add(x); const spare = n.spare < 0 ? Infinity : n.spare; x.loaded = same ? Math.max(x.loaded, n.loaded) : n.loaded; x.spare = same ? Math.max(x.spare, spare) : spare; x.reloading = 0 }
-      const hand = c.guns[Math.max(0, w.hand)]; if (w.hand >= 0 && hand && c.gun !== hand) c.draw(hand); else c._carry()
-    }
-    if (w.torch && c.torch) { const t = g.torches.get(c) ?? c.torch(); t.charge = Math.max(same ? t.charge : 0, w.torch.charge, 0.4); if (same) t.on = t.on || w.torch.on; else t.on = w.torch.on }
-  })
+  people(g).forEach((p, i) => { const c = p.entity as Character, w = N.who[i] ?? N.who[0]; if (!w || !c) return; const side = i ? (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.9 : 0; restore(g, c, w, { x: N.at[0] + Math.cos(N.yaw) * side, y: N.at[1], z: N.at[2] - Math.sin(N.yaw) * side }, N.yaw, same, bookOf(g).guns.get(c)) })
 }
 const flags = (g: Game) => { const o: any = {}; for (const k in g.state) if (k[0] !== '$' && (typeof (g.state as any)[k] === 'boolean' || typeof (g.state as any)[k] === 'string')) o[k] = (g.state as any)[k]; return o }
 /** What the game noted down at a death, such as "dead" or "caught", is taken back. Numbers stay: it may count its tries. */
@@ -82,9 +88,10 @@ function calm(g: Game, N: Note) {
   const at = new Vector3(...N.at), sees = (p: Vector3) => g.physics.clear(_o.copy(at).setY(at.y + 1.5), _p.copy(p).setY(p.y + 1.2), []) && (at.distanceTo(p) < 30 && Math.abs(angleTo(N.yaw, yawOf(p.x - at.x, p.z - at.z))) < 1 || at.distanceTo(p) < 14), ok = (p: Vector3) => at.distanceTo(p) >= 12 && !sees(p); 
   const put = (e: Entity, home: Vector3, yaw?: number) => {
     let to = home; if (!ok(home)) { let most = -Infinity; for (let i = 0; i < 24 && most < 100; i++) { const p = g.nav.random(i % 2 ? home : at, 14 + i * 1.5, { as: e } as any); if (!p) continue; const d = at.distanceTo(p), s = (d >= 12 ? 50 : d) + (sees(p) ? 0 : 60) - home.distanceTo(p) * 0.2; if (s > most) { most = s; to = p.clone() } } }
+    if (!N.hurt && e.maxHp > 0) { e.hp = e.maxHp; (e as any)._beaten = false; (e as any).cure?.() } e.emit('reset')
     if (to.distanceTo(e.pos) > 0.3) { e.pos.copy(to); if (yaw !== undefined) e.yaw = yaw; (e as any)._snap?.() } e.vel?.set(0, 0, 0)
   }
-  for (const b of g.ai?.brains ?? []) { if (!b.on || !b.e.alive || b.e.parent || !people(g).some((p) => b.hostile(p.entity!)) || b.def.peaceful) continue; b.cancel(); b.done(); b.senses.target = undefined; b.senses.sees = false; b.senses.sure = 0; b.senses.seenAt = -1e9; if (b.level !== 'calm') b.senses.set('calm'); b.act = null; b.e._legs?.stop(); if (b.e._legs) put(b.e, b.home.clone(), b.homeYaw) }
+  for (const b of g.ai?.brains ?? []) { if (!b.on || !b.e.alive || b.e.parent || !people(g).some((p) => b.hostile(p.entity!)) || b.def.peaceful) continue; b.cancel(); b.done(); b.senses.target = undefined; b.senses.sees = false; b.senses.sure = 0; b.senses.seenAt = -1e9; if (b.level !== 'calm') b.senses.set('calm'); b.act = null; b.e._legs?.stop(); if (!N.hurt && b.mem.phase !== undefined) { b.mem.begun = false; b.mem.step = 0 /* a boss begins his fight anew */ } if (b.e._legs) put(b.e, b.home.clone(), b.homeYaw) }
   // Creatures that the game moves itself.
   for (const e of [...g.entities] as any[]) { if (e.brain || e.player || !e.alive || e.parent || !(e.data.$bit || e.actor && (e.is('enemy') || /^(foe|enemy)$/.test(e.team ?? '')))) continue; const P = bookOf(g).places.get(e); if (e.actor || e._legs || P && P[0].distanceTo(e.pos) > 0.5) put(e, (P?.[0] ?? e.pos).clone(), P?.[1]) }
 }
@@ -110,7 +117,7 @@ export function installPoints(g: Game) {
 }
 /** @internal a scene begins, perhaps in the middle */
 export function pointsStart(g: Game) {
-  const B = bookOf(g); B.note = B.named = B.wait = B.from = B.coming = B.alive = undefined; B.falls = 0; B.told = -99; B.places.clear(); B.auto = { at: g.time, goal: '', rooms: new Set(), stood: new Vector3() }; fairStart(g); g.on('hurt', (e: Entity) => { if ((e as any).player && !(e as any).player.bot && e.hp <= 0) B.alive = flags(g) }); g.on('death', (e: Entity) => { if ((e as any).player && !(e as any).player.bot) B.falls++ }); B.read = false; B.guns.clear(); B.built = []; const P = g.sceneParams; if (P?.$from) { B.from = P.$from as Note; delete P.$from; if (!('seed' in B.from.params)) delete P.seed; pour(g.state, B.from.state); (g.session as any).$papers = back(B.from.papers) }
+  const B = bookOf(g); B.note = B.named = B.wait = B.from = B.coming = B.alive = undefined; B.falls = 0; B.told = -99; B.places.clear(); B.auto = { at: g.time, goal: '', rooms: new Set(), stood: new Vector3() }; fairStart(g); g.on('hurt', (e: Entity) => { if ((e as any).player && !(e as any).player.bot && e.hp <= 0) B.alive = flags(g) }); g.on('death', (e: Entity) => { if ((e as any).player && !(e as any).player.bot) B.falls++ }); B.read = false; B.guns.clear(); B.built = []; const P = g.sceneParams; if (P?.$from) { B.from = P.$from as Note; delete P.$from; if (!('seed' in B.from.params)) delete P.seed; pour(g.state, B.from.state); (g.session as any).$papers = back(B.from.papers); if (B.from.films) g.session.$films = [...B.from.films] }
   const S = g.ui?.shell; if (!S) return; const i = S.items.findIndex((x) => x.id === 'continue'); if (i >= 0) S.items.splice(i, 1); const N = g.save.$point as Note | undefined
   if (N && g.sceneTable()[N.scene]) S.items.push({ id: 'continue', label: S.word('continue'), icon: 'flag', note: N.name, order: -1, run: () => { const modes = S.o.modes, mode = modes.find((m) => String(m.id) === String(N.run.mode)), list = (mode?.levels || S.o.levels) as typeof S.run.list; S.run = { mode, level: list.find((l) => String(l.id) === String(N.run.level)), list }; follow(g, JSON.parse(JSON.stringify(N))) } })
 }
@@ -118,7 +125,7 @@ export function pointsStart(g: Game) {
 export function pointsReady(g: Game) {
   const B = bookOf(g), N = B.from; B.built = g.entities.filter((e) => !(e as any).player && e.life === Infinity); B.sign = `${B.built.length}|${B.built.reduce((h, e) => { for (const ch of `${e.name}${[...e.tags][0] ?? ''}`) h = (h * 31 + ch.charCodeAt(0)) | 0; return h }, 7)}`; if (!N) return
   if (B.sign === N.built) { for (const i of N.open) { const e = B.built[i] as any; if (e.shelf) e.set(true); else e.locked = false } for (const i of N.gone) { const e = B.built[i]; if (g.entities.includes(e)) g._remove(e, true) } }
-  pour(g.state, N.state); give(g, N, false); B.note = N; for (const p of people(g)) p.entity!.data.$stays = true; for (const p of people(g)) if (p.entity && (p.entity as Character).guns) B.guns.set(p.entity, [...(p.entity as Character).guns]); g.state.$checkpoint = [...N.at, N.yaw]; if (N.goal && !B.read) g.hud?.goal(N.goal.text, N.goal.of ? { of: N.goal.of as string } : undefined); g.emit('resume', N.name)
+  pour(g.state, N.state); give(g, N, false); B.note = N; for (const p of people(g)) p.entity!.data.$stays = true; for (const p of people(g)) if (p.entity && (p.entity as Character).guns) B.guns.set(p.entity, [...(p.entity as Character).guns]); g.state.$checkpoint = [...N.at, N.yaw]; if (N.goal && !B.read) { const { text, ...o } = N.goal; g.hud?.goal(text, o as HudGoalOptions) } g.emit('resume', N.name)
 }
 const follow = (g: Game, N: Note) => g.ui.shell.go(N.scene, { ...back(N.params), seed: N.seed, $from: N })
 /** @internal where "Try again" leads, if somewhere else than to the beginning */

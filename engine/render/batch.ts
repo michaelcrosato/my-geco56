@@ -1,6 +1,6 @@
 // Draws many copies of a model in a few draw calls: one instanced mesh per model part and patch of ground,
 // with simpler geometry further away.
-import { BufferGeometry, InstancedBufferAttribute, InstancedMesh, Material, Matrix4, Mesh, Object3D, Sphere, Vector3, DynamicDrawUsage, StaticDrawUsage } from 'three'
+import { InstancedBufferAttribute, InstancedMesh, Material, Matrix4, Mesh, Object3D, Sphere, Vector3, DynamicDrawUsage, StaticDrawUsage, type BufferGeometry } from 'three'
 import type { Game, Plugin } from '../game'
 import { Veil, crownOf, fading, type Crown, type Left } from './veil'
 
@@ -10,23 +10,20 @@ export interface Slot { cell: Cell | null; index: number; matrix: Matrix4; /** H
 const WHOLE: Left = { k: 1, foot: 1 }, CELL = 36, _m = new Matrix4(), _v = new Vector3()
 
 class Cell {
-  slots: Slot[] = []; meshes: InstancedMesh[] = []; cap = 0; dirty = true; center = new Vector3(); radius = 1; level = 0; shown = true
+  slots: Slot[] = []; meshes: InstancedMesh[] = []; cap = 0; dirty = true; center = new Vector3(); radius = 1; level = 0; shown = true; /** In its first frame it is there even if it is empty: so the shaders of fading crowns are ready before anybody needs them. */ fresh = true
   constructor(readonly kind: Kind, readonly key: string, readonly moving: boolean, /** Holds the trees whose crowns make way. */ readonly aside = false) {}
   grow() {
-    this.cap = Math.max(4, this.cap * 2, this.slots.length); this.fade = undefined
-    for (const m of this.meshes) { m.removeFromParent(); if (this.aside) m.geometry.dispose(); m.dispose() }
+    this.cap = Math.max(4, this.cap * 2, this.slots.length); for (const m of this.meshes) { m.removeFromParent(); m.dispose() }
+    if (this.aside) this.fade = new InstancedBufferAttribute(new Float32Array(this.cap * 2), 2)
     this.meshes = this.kind.parts.map((p) => {
-      const m = new InstancedMesh(this.geo(p), p.material as Material, this.cap); if (this.aside) { const fine = this.kind.batcher.g.render.quality.msaa > 2; (m as Mesh).material = Array.isArray(p.material) ? p.material.map((x) => fading(x, fine)) : fading(p.material, fine) }
+      const m = new InstancedMesh(this.geo(p), p.material as Material, this.cap); if (this.fade) { (m as Mesh).material = Array.isArray(p.material) ? p.material.map(fading) : fading(p.material); Object.assign(m, { perCopy: { aFade: this.fade } }) }
       m.instanceMatrix.setUsage(this.moving ? DynamicDrawUsage : StaticDrawUsage); m.castShadow = p.shadow; m.receiveShadow = true; m.matrixAutoUpdate = false; m.frustumCulled = !this.moving; m.name = 'batch:' + this.kind.name; m.userData.noCollide = true
       this.kind.batcher.root.add(m); return m
     })
     this.dirty = true
   }
-  /** The geometry for the present level; those that make way carry their fade in a copy of it. */
-  geo(p: Part) {
-    const g = p.lods[Math.min(this.level, p.lods.length - 1)]; if (!this.aside) return g
-    const o = new BufferGeometry(); for (const [n, a] of Object.entries(g.attributes)) o.setAttribute(n, a); o.setIndex(g.index); for (const x of g.groups) o.addGroup(x.start, x.count, x.materialIndex); o.boundingSphere = g.boundingSphere; o.setAttribute('aFade', this.fade ??= new InstancedBufferAttribute(new Float32Array(this.cap * 2), 2)); return o
-  }
+  /** The geometry for the present level. */
+  geo(p: Part) { return p.lods[Math.min(this.level, p.lods.length - 1)] }
   private fade?: InstancedBufferAttribute
   write() {
     this.dirty = false
@@ -56,7 +53,7 @@ export class Batcher {
   constructor(readonly g: Game) { this.root.name = 'batches'; this.root.matrixAutoUpdate = false; this.veil = new Veil(g) }
   /** Adds a copy. key names the kind; parts() is only called the first time. far is how many metres away it may still be seen. The crown of a tree fades when it hides the player. */
   add(key: string, parts: () => Part[], matrix: Matrix4, moving = false, far = 400, tree = false): Slot {
-    let k = this.kinds.get(key); if (!k) this.kinds.set(key, k = new Kind(this, key, parts(), far, tree))
+    let k = this.kinds.get(key); if (!k) { this.kinds.set(key, k = new Kind(this, key, parts(), far, tree)); if (k.crown) { const c = new Cell(k, 'aside', true, true); k.cells.set(c.key, c); c.grow() } }
     const slot: Slot = { cell: null, index: 0, matrix: matrix.clone() }; this.put(k, slot, moving); return slot
   }
   private put(k: Kind, s: Slot, moving: boolean) {
@@ -72,6 +69,8 @@ export class Batcher {
     c.dirty = true
   }
   remove(s: Slot) { const c = s.cell; if (!c) return; const last = c.slots.pop()!; if (last !== s) { c.slots[s.index] = last; last.index = s.index } s.cell = null; c.dirty = true }
+  /** @internal What has not been in a picture yet: g.prepare() gets it ready. */
+  unseen(): Object3D[] { const l: Object3D[] = []; for (const k of this.kinds.values()) for (const c of k.cells.values()) if (c.fresh) { c.write(); l.push(...c.meshes) } return l }
   /** Crowns in the way go, others come back. */
   private yield(dt: number) {
     let looked = false; for (const k of this.kinds.values()) if (k.crown) {
@@ -86,14 +85,14 @@ export class Batcher {
     const q = this.g.render.quality, eye = this.g.render.rigs[0].three.position; this.turn++; this.yield(dt)
     for (const k of this.kinds.values()) for (const c of k.cells.values()) {
       if (c.dirty) c.write()
-      if (c.moving && !c.aside || (this.turn + c.kind.name.length) % 6 !== 0) continue
+      if (c.fresh) { c.fresh = false; continue } if (c.moving && !c.aside || (this.turn + c.kind.name.length) % 6 !== 0) continue
       const d = Math.max(0, c.center.distanceTo(eye) - c.radius), size = k.radius, zoom = 60 / Math.max(10, this.g.render.rigs[0].three.fov), across = size * this.g.render.height * zoom * 0.87 / Math.max(0.1, d) // its radius on the screen
       const shown = c.slots.length > 0 && d < k.far * Math.max(1, zoom) && across > (q.view < 1 ? 2.4 : 1.4)
       if (shown !== c.shown) { c.shown = shown; for (const m of c.meshes) m.visible = shown }
       // a simpler version is drawn when it is less than about a pixel off; without that number the size decides
-      const pixel = 1.2 * d / (Math.max(400, this.g.render.gl.domElement.height) * zoom * 0.87 * q.view), lv = k.off.length ? (k.off[2] && k.off[2] < pixel ? 2 : k.off[1] < pixel ? 1 : 0) : d < size * 14 * q.view * zoom ? 0 : d < size * 38 * q.view * zoom ? 1 : 2
+      const pixel = 1.2 * d / (Math.max(400, this.g.render.canvas.height) * zoom * 0.87 * q.view), lv = k.off.length ? (k.off[2] && k.off[2] < pixel ? 2 : k.off[1] < pixel ? 1 : 0) : d < size * 14 * q.view * zoom ? 0 : d < size * 38 * q.view * zoom ? 1 : 2
       if (lv !== c.level) { c.level = lv; c.meshes.forEach((m, i) => { const p = k.parts[i]; m.geometry = c.geo(p) }) }
-      const cast = d < q.shadowFar + 10; c.meshes.forEach((m, i) => { m.castShadow = cast && k.parts[i].shadow })
+      const cast = d < this.g.render.sun.far + 10; c.meshes.forEach((m, i) => { m.castShadow = cast && k.parts[i].shadow })
     }
   }
   clear() { for (const k of this.kinds.values()) for (const c of k.cells.values()) for (const m of c.meshes) m.dispose(); this.kinds.clear(); this.root.clear() }

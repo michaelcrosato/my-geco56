@@ -88,15 +88,21 @@ export interface CityOptions {
   /** Anything g.level() takes: at, around, cars (parked), seed … */
   level?: LevelMapOptions
 }
-export interface City extends Level { /** Middle of every stretch of street, on the road. */ streets: Vector3[]; /** Middle of every park. */ parks: Vector3[]; traffic: Entity[] }
+export interface City extends Level { /** Middle of every stretch of street, on the road. */ streets: Vector3[]; /** Every street as a line in its middle, from end to end. g.roads knows the way along them. */ lines: [Vector3, Vector3][]; /** Middle of every park. */ parks: Vector3[]; traffic: Entity[] }
 export function makeCity(g: Game, make: (map: string[], o: LevelMapOptions) => Level, o: CityOptions): City {
   const seed = o.seed ?? g.seed, cell = o.level?.cell ?? STYLES.city.skin.cell, [cols, rows] = o.blocks ?? [3, 3], b = o.block ?? [21, 33]; if (!(cols >= 1 && rows >= 1 && cols * rows <= 100)) fail(`g.city: blocks is [${o.blocks}].`, 'Give 1 to 10 each way, such as [3, 3].')
   const p = cityPlan(new Rng(`${seed}/city`), { cols, rows, block: [Math.max(5, Math.round(b[0] / cell)), Math.max(5, Math.round(b[1] / cell))], parks: o.parks ?? 0.18, shops: o.shops ?? 1 }), l = make(p.rows, { seed, ...o.level, style: 'city' }) as City
+  const { xs, ys, X, Z, y } = crossings(l, p.blocks), last = <T>(a: T[]) => a.length - 1; l.lines = [...xs.map((_, i): [Vector3, Vector3] => [new Vector3(X(i), y, Z(0)), new Vector3(X(i), y, Z(last(ys)))]), ...ys.map((_, j): [Vector3, Vector3] => [new Vector3(X(0), y, Z(j)), new Vector3(X(last(xs)), y, Z(j))])]
   l.streets = p.streets.map(([x, y]) => l.at(x, y)); l.parks = p.blocks.filter((q) => q.park).map((q) => l.at(q.x + (q.w >> 1), q.y + (q.h >> 1))); l.traffic = traffic(g, l, p.blocks, o.cars ?? 6, new Rng(`${seed}/cars`)); return l
+}
+/** Where the streets between the blocks run: the middle of each on the map, and in metres. */
+function crossings(l: Level, blocks: { x: number; y: number; w: number; h: number }[]) {
+  const xs = [...new Set(blocks.flatMap((b) => [b.x - 2, b.x + b.w + 2]))].sort((a, b) => a - b), ys = [...new Set(blocks.flatMap((b) => [b.y - 2, b.y + b.h + 2]))].sort((a, b) => a - b)
+  return { xs, ys, X: (i: number) => l.origin.x + (xs[i] - l.read.cols / 2) * l.cell, Z: (j: number) => l.origin.z + (ys[j] - l.read.rows / 2) * l.cell, y: l.origin.y - (l.style.town?.kerb ?? 0) }
 }
 /** Cars that drive along the streets, turn at crossings, and wait for whoever stands in front of them. */
 function traffic(g: Game, l: Level, blocks: { x: number; y: number; w: number; h: number }[], n: number, rng: Rng): Entity[] {
-  const C = l.cell, xs = [...new Set(blocks.flatMap((b) => [b.x - 2, b.x + b.w + 2]))].sort((a, b) => a - b), ys = [...new Set(blocks.flatMap((b) => [b.y - 2, b.y + b.h + 2]))].sort((a, b) => a - b), X = (i: number) => l.origin.x + (xs[i] - l.read.cols / 2) * C, Z = (j: number) => l.origin.z + (ys[j] - l.read.rows / 2) * C, y = l.origin.y - (l.style.town?.kerb ?? 0), names = ['low_car_taxi', 'low_car_sedan_blue', 'low_car_hatchback_red', 'low_car_suv_black', 'low_car_coupe_silver', 'low_car_sedan_white', 'low_car_hatchback_yellow', 'low_car_suv_green'].filter((q) => g.assets.has('model', q)), out: Entity[] = []; if (!names.length || xs.length < 2 || ys.length < 2) return out
+  const C = l.cell, { xs, ys, X, Z, y } = crossings(l, blocks), names = ['low_car_taxi', 'low_car_sedan_blue', 'low_car_hatchback_red', 'low_car_suv_black', 'low_car_coupe_silver', 'low_car_sedan_white', 'low_car_hatchback_yellow', 'low_car_suv_green'].filter((q) => g.assets.has('model', q)), out: Entity[] = []; if (!names.length || xs.length < 2 || ys.length < 2) return out
   const D = [[0, -1], [1, 0], [0, 1], [-1, 0]], lane = C * 0.5, can = (i: number, j: number, d: number) => { const a = i + D[d][0], b = j + D[d][1]; return a >= 0 && b >= 0 && a < xs.length && b < ys.length }
   for (let k = 0; k < Math.min(n, 40); k++) {
     let i = rng.int(0, xs.length - 1), j = rng.int(0, ys.length - 1), d = rng.pick([0, 1, 2, 3].filter((q) => can(i, j, q))), t = rng.range(0.25, 0.75), v = 0; const top = rng.range(6.5, 9.5), r = new Rng(`${l.seed}/car${k}`), a = new Vector3(), b = new Vector3(), dir = new Vector3()

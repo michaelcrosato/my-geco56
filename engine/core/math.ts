@@ -34,12 +34,18 @@ export function toVec(p: Place, out = new Vector3(), ground?: (x: number, z: num
     else if (p.length === 3) out.set(p[0], p[1], p[2])
     else fail(`${where}: ${JSON.stringify(p)} is not a place.`, 'Use [x, y, z], or [x, z] to put it on the ground.')
   } else if (p && typeof p === 'object') {
-    const q: any = (p as any).pos ?? p
+    const e = p as any, q: any = e.pos ? e.parent?.pos ? e.place : e.pos : e // who rides or is carried counts pos from what carries him
     if (typeof q.x !== 'number' || typeof q.z !== 'number') fail(`${where}: that object has no x and z.`, 'Use [x, y, z], [x, z], a Vector3 or an entity.')
     out.set(q.x, q.y ?? 0, q.z)
   } else fail(`${where}: got ${String(p)}.`, 'Use [x, y, z], or [x, z] to put it on the ground.')
   if (Number.isNaN(out.x + out.y + out.z)) fail(`${where}: the position has NaN in it (${out.x}, ${out.y}, ${out.z}).`, 'A calculation before this went wrong, often undefined + number or 0 / 0.')
   return out
+}
+/** A speed, as a vector or as [x, y, z]. Anything else stops here: a number that is none makes whatever moves by it vanish without a word. */
+export function toSpeed(v: Vector3 | [number, number, number] | { x: number; y: number; z: number }, where: string, out = new Vector3()): Vector3 {
+  const q = v as any, [x, y, z] = Array.isArray(q) ? q : [q?.x, q?.y, q?.z]
+  if (![x, y, z].every(Number.isFinite)) fail(`${where}() needs a speed in three directions, it got ${v === undefined ? 'nothing' : JSON.stringify(v)}.`, 'Give metres per second as [x, y, z] or as a vector: [0, 8, 0] is straight up.')
+  return out.set(x, y, z)
 }
 export const toColor = (c: Tint, out = new Color()) => c instanceof Color ? out.copy(c) : out.set(c as any)
 
@@ -55,6 +61,8 @@ export class Rng {
     this.a = next(); this.b = next(); this.c = next(); this.d = next()
     for (let i = 0; i < 12; i++) this.next()
   }
+  /** Where the dice stand: whoever puts it back rolls the same numbers again. */
+  get state(): [number, number, number, number] { return [this.a, this.b, this.c, this.d] } set state(s) { [this.a, this.b, this.c, this.d] = s }
   /** 0 up to but not including 1. */
   next = () => {
     const t = (((this.a + this.b) | 0) + this.d) | 0

@@ -252,6 +252,10 @@ export interface UseOptions {
   hold?: number
   /** Works once only. */
   once?: boolean
+  /** Metres by which it wins over other things in reach. By itself people win by 1: a talk comes before the jar beside them. */
+  prefer?: number
+  /** Can also be used by somebody who drives or rides. Default false. */
+  riding?: boolean
   /** Return false to say it cannot be used now. */
   when?: (who: any) => boolean
   /** What is still missing, said to whoever tries: needs: () => !s.key && 'It is *locked*.' Nothing then: it works. */
@@ -293,7 +297,6 @@ declare module '../game' {
     respawn(e: any): void
   }
 }
-/** How far somebody stands from a thing they could use: from its middle, or from the side of something big. */
 /** How far a thing is from being what somebody looks at with their own eyes: the angle beside it counts most, then how near it is. Of a paper on a lever the lever comes first: it can be read at any time. */
 function aside(w: any, u: Usable, d: number) {
   let b = (u.e.data.$bulk ?? bulks.get(u.e)) as [number, number] | undefined; if (!b) { const x = new Box3().setFromObject(u.e._true()), s = x.isEmpty() ? new Vector3() : x.getSize(new Vector3()); bulks.set(u.e, b = u.e.actor ? [(u.e as any).height * 0.6, 0.4] : x.isEmpty() ? [0, 0.2] : [(x.min.y + x.max.y) / 2 - u.e.pos.y, Math.max(0.05, Math.min(1.2, Math.max(s.y, Math.min(s.x, s.z)) / 2))]) }
@@ -301,7 +304,8 @@ function aside(w: any, u: Usable, d: number) {
   return Math.max(0, a - Math.atan(b[1] / far) - 0.12) * 2.4 + a * 0.3 + d * 0.5 + (/^(read|note|look at)\b/i.test(u.o.label ?? '') ? 0.2 : 0)
 }
 const bulks = new WeakMap<Entity, [number, number]>(), _to = new Vector3()
-function gapTo(w: Entity, e: Entity) {
+/** How far somebody stands from a thing they could use: from its middle, or from the side of something big. */
+export function gapTo(w: Entity, e: Entity) {
   let d = w.dist(e) - (e.data.radius ?? 0); if (d < 1 || d > 12 || !e.body || e.actor) return d
   const at = { x: w.pos.x, y: w.pos.y + 0.9, z: w.pos.z }; for (const c of e.body.colliders) { const q = c.projectPoint(at, true); if (q) d = Math.min(d, 0.35 + (q.isInside ? 0 : Math.hypot(q.point.x - at.x, q.point.z - at.z))) } return d
 }
@@ -398,7 +402,7 @@ export const combatPlugin: Plugin = {
       // What lies in the dark is also taken by hand, from as far as one reaches.
       if (!float && g.inputs.index.has('interact') && by === 'player') g.use(e, { label: 'Take', r: 2, when: (w) => e.visible && (!kit || kit.wants(g, w)), run: take })
       const from = o.toss === undefined ? null : toVec(o.toss, new Vector3(), (x, z) => g.groundAt(x, z), 'g.pickup toss'), T = from ? 0.38 + Math.min(0.3, from.distanceTo(e.pos) * 0.07) : 0, land = e.pos.clone(); let up = 0; if (from) { from.y += 0.6; e.pos.copy(from); e._snap() }
-      g.update((dt) => {
+      const live = (dt: number) => {
         if (!g.entities.includes(e)) return
         if (from && up < T) { up = Math.min(T, up + dt); const k = up / T; e.pos.lerpVectors(from, land, k); e.pos.y += 4 * (0.9 + T) * k * (1 - k); e.yaw = up * 14; return }
         if (away > 0) { away -= dt; if (away <= 0) { e.visible = true; g.fx?.('appear', e.pos) } return }
@@ -408,7 +412,7 @@ export const combatPlugin: Plugin = {
           if (d < r + (w.radius ?? 0.4) && (!kit || kit.wants(g, w))) { take(w); return }
           if (o.magnet && d < o.magnet) { const k = 1 - Math.exp(-(9 - d / o.magnet * 6) * dt); e.pos.x += (w.pos.x - e.pos.x) * k; e.pos.z += (w.pos.z - e.pos.z) * k }
         }
-      })
+      }; live.of = e; g.update(live)
       return e
     }
 
@@ -425,12 +429,12 @@ export const combatPlugin: Plugin = {
     g.use = (e, o) => { check(o, 'UseOptions', 'g.use'); if (e instanceof LevelThing) e = e.entity; if (!(e instanceof Entity)) fail('g.use() needs an entity first.', "Example: g.use(g.prop('chest', { pos: [4, 2] }), { label: 'Open', run: (who) => … })."); if (!g.inputs.index.has(o.action ?? 'interact')) fail(`g.use() needs the "${o.action ?? 'interact'}" action, which this game does not have.`, `Add it: game({ controls: { ${o.action ?? 'interact'}: true, … } }).`); usable.push({ e, o, done: false }) }
     g.zone = (o) => {
       check(o, 'ZoneOptions', 'g.zone'); const e = new Entity(g, { pos: o.pos, tag: o.tag, data: { $zone: o.by ?? 'player' } }), inside = new Set<Entity>(), by = o.by ?? 'player', s = o.size, r = o.r ?? (s ? 0 : 2)
-      g.update((dt) => {
+      const watch = (dt: number) => {
         if (!e.alive) return
         const now = g.all(by).filter((w) => s ? Math.abs(w.pos.x - e.pos.x) <= s[0] / 2 && Math.abs(w.pos.z - e.pos.z) <= s[2] / 2 && Math.abs(w.pos.y - e.pos.y) <= s[1] : w.pos.distanceTo(e.pos) <= r)
         for (const w of now) { if (!inside.has(w)) { inside.add(w); o.enter?.(w, e); if (o.once) { e.remove(); return } } o.stay?.(w, dt) }
         for (const w of [...inside]) if (!now.includes(w)) { inside.delete(w); o.leave?.(w, e) }
-      })
+      }; watch.of = e; g.update(watch)
       return e
     }
     g.respawn = (e) => {
@@ -452,7 +456,7 @@ export const combatPlugin: Plugin = {
       const T = e._fightT; if (!T) continue
       if (e.maxStamina) { T.rest -= dt; if (T.rest <= 0) e.stamina = Math.min(e.maxStamina, e.stamina + (e.fight?.regain ?? 28) * dt * (e.blocking ? 0.3 : 1)) }
       const p = e.player; if (!p || !e.fight || !e.alive || !e.steers) continue
-      if ((g.clock.tick + e.id) % 12 === 0) p.camera.duel = g.entities.some((x) => foe(e, x) && Math.abs(x.pos.y - e.pos.y) < 3 && e.dist(x) < 6.5) ? 1 : 0
+      if ((g.clock.tick + e.id) % 12 === 0) { let near = Infinity, who: any; for (const x of g.entities as any[]) { if (!foe(e, x) || Math.abs(x.pos.y - e.pos.y) > 3) continue; const d = e.dist(x) - Math.max(0, (x.height ?? 1.8) - 1.8) * 1.5 /* a giant matters from further away */; if (d < 6.5 && d < near) { near = d; who = x } } p.camera.duel = who ? 1 : 0; p.camera.rival = who }
       const i = p.input, has = (a: string) => g.inputs.index.has(a)
       if (has('lock') && i.pressed('lock')) { e.target = e.target ? undefined : lockable(g, e); p.camera.lock(e.target) }
       if (e.target && (!e.target.alive || e.dist(e.target) > 26)) { e.target = e.target.alive ? undefined : lockable(g, e); p.camera.lock(e.target) }
@@ -463,9 +467,9 @@ export const combatPlugin: Plugin = {
     }
     // Which thing would the button use? The nearest one in front.
     for (const p of g.players) {
-      const w: any = p.entity; if (!w?.alive) continue; let best: Usable | undefined, bs = Infinity
+      const w: any = p.entity; if (!w?.alive) continue; let best: Usable | undefined, bs = Infinity; const seated = !!w.rider /* the wheel is theirs, so the car is what they steer */ || w.parent?.rider === w
       if (w.hiding) { if (p.data.$use !== OUT_OF) { p.data.$use = OUT_OF; g.emit('usable', p, { entity: w.hiding, label: 'Get out', action: 'interact', hiding: true }) } continue }
-      for (const u of usable) { if (u.done || !u.e.alive || (u.o.when && !u.o.when(w))) continue; const d = gapTo(w, u.e); if (d > (u.o.r ?? 2.2) || Math.abs(u.e.pos.y - w.pos.y) > 2.4 || walled(g, w, u.e)) continue; const s = (p.input.view === 'first' ? aside(w, u, d) - (p.data.$use === u ? 0.08 : 0) : d - (w.forward.dot(w.dirTo(u.e)) > 0.2 ? 1 : 0)) - (p.data.$want === u.e ? 9 : 0); if (s < bs) { bs = s; best = u } }
+      for (const u of usable) { if (u.done || !u.e.alive || seated && !u.o.riding || (u.o.when && !u.o.when(w))) continue; const d = gapTo(w, u.e); if (d > (u.o.r ?? 2.2) || Math.abs(u.e.pos.y - w.pos.y) > 2.4 || walled(g, w, u.e)) continue; const s = (p.input.view === 'first' ? aside(w, u, d) - (p.data.$use === u ? 0.08 : 0) : d - (w.forward.dot(w.dirTo(u.e)) > 0.2 ? 1 : 0) - (u.o.prefer ?? (u.e.actor ? 1 : 0))) - (p.data.$want === u.e ? 9 : 0); if (s < bs) { bs = s; best = u } }
       const was = p.data.$use as Usable | undefined; if (best !== was) { p.data.$use = best; g.emit('usable', p, best ? { entity: best.e, label: best.o.label ?? 'Use', action: best.o.action ?? 'interact', hold: best.o.hold, got: best.o.hold ? () => ringOf(best, p) : undefined } : null) }
       if (!best) continue; const a = best.o.action ?? 'interact'; p.input._own = true; if (p.data.$let) { if (p.input.down(a)) p.data.$let = g.time; if (g.time - p.data.$let < 0.3) { p.input._own = false; continue } p.data.$let = 0 } const lacks = best.o.needs?.(w); if (lacks) { if (p.input.pressed(a, 0.15)) refuse(g, p, best.e, lacks); p.input._own = false; continue } const go = best.o.hold ? ring(g, p, best, a, best.o.hold, dt) : p.input.pressed(a, 0.15); p.input._own = false
       if (go) { if (best.o.once) best.done = true; w.face?.(best.e); if (!w.busy && w.can?.('interact')) w.play('interact', { upper: 0.9, speed: 1.5 }); g.sfx?.('use', { at: best.e }); if (w instanceof Character) (w as any).reach(best.e, /door|gate|open|push/i.test(`${best.o.label ?? ''} ${best.e.name ?? ''}`) ? 'push' : 'take'); best.o.run(w, best.e); best.e.emit('interact', w) }

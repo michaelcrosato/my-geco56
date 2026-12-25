@@ -1,10 +1,21 @@
-// From the scene to the picture: HDR scene → ambient occlusion → water and effects → glow, light shafts, focus → grade.
-import {
-  AlwaysDepth, BufferGeometry, DataTexture, DepthStencilFormat, DepthTexture, Float32BufferAttribute, GLSL3, HalfFloatType, LinearMipmapLinearFilter, Matrix4, Mesh, MeshDepthMaterial, MultiplyBlending, NearestFilter, NoBlending, OrthographicCamera, RedFormat, RepeatWrapping, Scene, ShaderMaterial,
-  UnsignedByteType, UnsignedInt248Type, UnsignedIntType, Vector2, Vector3, Vector4, WebGLRenderTarget, type Material, type Object3D, type PerspectiveCamera, type Texture, type WebGLRenderer,
-} from 'three'
-import { AIR_GLSL, AIR_PARS, GLOBALS } from './chunks'
-import { solidTexture } from '../core/assets'
+// From the scene to the picture, in one recording: shadows → everything solid, lit with what the last picture found out about things near each other → that found out anew → water, glass and effects → glow, light shafts, focus → grade.
+import { Color, DataTexture, Matrix4, RedFormat, RepeatWrapping, Scene, UnsignedByteType, Vector2, Vector3, type BufferGeometry, type Camera, type Light, type Mesh, type Object3D, type OrthographicCamera, type PerspectiveCamera, type RenderTarget, type Texture } from 'three'
+import { mark } from '../core/loading'
+import { glowing } from '../gpu/card'
+import { Drawer, Sight, writes } from '../gpu/draw'
+import { eyeValues, GLOBALS, type EyeValues } from '../gpu/globals'
+import type { Canvas, Gpu, Pipe, Shared } from '../gpu/gpu'
+import type { Sheet } from '../gpu/pictures'
+import type { Shader } from '../gpu/shader'
+import type { Work } from '../gpu/work'
+import type { Layout } from '../gpu/shapes'
+import { Air } from './air'
+import { Bounce } from './bounce'
+import { Lights, type Shine } from './lights'
+import { PASSES } from './passes'
+import { Moved } from './moved'
+import { Keeper, Seen } from './seen'
+import { CONES, type ConeShadow, type Sun } from './sun'
 
 /** Every knob of the final picture. Looks set these; games may change any of them at any time through g.look.post. */
 export interface PostSettings {
@@ -20,8 +31,11 @@ export interface PostSettings {
   /** Colour pushed into shadows and highlights, and how much. */ shadows: [number, number, number]; highlights: [number, number, number]; split: number
   /** Lifts black, as faded film does, towards the colour of the shadows. */ fade: number
   bloom: number; bloomFrom: number
+  /** How many times brighter than white the sun, fire and lamps get on displays that can show it (HDR). 1 not at all. */ peak: number
   /** Contact darkening. */ ao: number; aoRadius: number
-  /** Light shafts from the sun. */ rays: number
+  /** Light that things throw on each other: a red carpet on a white wall, lava on the rocks beside it. 1 is true to life, 0 none, 1.5 the most. Weak devices do without. */ bounce: number
+  /** How strongly what is wet, polished or lacquered mirrors the things around it: signs in puddles, people on ice. 0 leaves only the sky or the room in it, 1 is true to life. Weak devices do without. */ mirrors: number
+  /** Light one can see on its way: shafts of the sun, beams of lamps. 0 none. */ rays: number
   vignette: number; grain: number; fringe: number; sharpen: number
   /** Dark lines around things, in pixels at 1080p. */ ink: number; inkColor: [number, number, number]
   /** Blur away from the focus distance: 0 off, 1 strong. */ dof: number; focus: number; focusRange: number
@@ -34,35 +48,37 @@ export interface PostSettings {
 const _tint = new Vector3()
 export const POST_DEFAULTS: PostSettings = {
   exposure: 1, eyes: 1, auto: 0.4, local: 0.4, tone: 'film', contrast: 1.05, saturation: 1.06, gloom: 0, warmth: 0, tintShift: 0, shadows: [0.45, 0.5, 0.62], highlights: [0.56, 0.51, 0.44], split: 0.12, fade: 0,
-  bloom: 0.35, bloomFrom: 0.9, ao: 1, aoRadius: 0.9, rays: 0.5, vignette: 0.2, grain: 0.016, fringe: 0, sharpen: 0.25, ink: 0, inkColor: [0.05, 0.04, 0.08], dof: 0, focus: 10, focusRange: 6, backdrop: -1, rush: 0, pixel: 0, palette: 0, flash: [0, 0, 0, 0],
+  bloom: 0.35, bloomFrom: 0.9, peak: 2.2, ao: 1, aoRadius: 0.9, bounce: 1, mirrors: 1, rays: 0.5, vignette: 0.2, grain: 0.016, fringe: 0, sharpen: 0.25, ink: 0, inkColor: [0.05, 0.04, 0.08], dof: 0, focus: 10, focusRange: 6, backdrop: -1, rush: 0, pixel: 0, palette: 0, flash: [0, 0, 0, 0],
 }
 /** What a device can afford. */
-export interface Quality { name: string; scale: number; maxPixels: number; msaa: number; /** Smooths edges in the finished picture as well. */ smooth: boolean; ao: boolean; rays: boolean; bloom: boolean; dof: boolean; shadow: number; shadowFar: number; /** Samples for the edge of a sun shadow; above 6 they soften with distance. */ taps: number; lights: number; grass: number; view: number; anisotropy: number }
+export interface Quality { name: string; scale: number; maxPixels: number; /** Samples per pixel: 0 or 4. */ msaa: number; /** Smooths edges in the finished picture as well. */ smooth: boolean; ao: boolean; /** Light from thing to thing: needs ao. */ bounce: boolean; /** Things in the mirror of what is wet or polished. */ mirrors: boolean; rays: boolean; /** Light in the air: columns of cells before the eye, and layers. 0: none, but beams and halos that know nothing of what stands in them. */ air: [number, number]; bloom: boolean; dof: boolean; shadow: number; shadowFar: number; /** How many maps the sun's shadow has. */ parts: number; /** Samples for the edge of a sun shadow; above 6 it softens with the distance from what casts it, else four looks at it are enough. */ taps: number; /** Lamps in sight at once. */ lights: number; grass: number; view: number; anisotropy: number }
 export const QUALITIES: Record<string, Quality> = {
-  low: { name: 'low', scale: 0.8, maxPixels: 1.25e6, msaa: 0, smooth: true, ao: false, rays: false, bloom: true, dof: false, shadow: 1024, shadowFar: 45, taps: 4, lights: 3, grass: 0.25, view: 0.6, anisotropy: 1 },
-  medium: { name: 'medium', scale: 1, maxPixels: 1.6e6, msaa: 2, smooth: true, ao: false, rays: false, bloom: true, dof: true, shadow: 1536, shadowFar: 65, taps: 6, lights: 5, grass: 0.5, view: 0.8, anisotropy: 4 },
-  high: { name: 'high', scale: 1, maxPixels: 3.7e6, msaa: 4, smooth: true, ao: true, rays: true, bloom: true, dof: true, shadow: 2048, shadowFar: 110, taps: 24, lights: 8, grass: 1, view: 1, anisotropy: 8 },
-  ultra: { name: 'ultra', scale: 1, maxPixels: 8.3e6, msaa: 4, smooth: true, ao: true, rays: true, bloom: true, dof: true, shadow: 3072, shadowFar: 150, taps: 32, lights: 12, grass: 1.4, view: 1.3, anisotropy: 16 },
+  low: { name: 'low', scale: 0.8, maxPixels: 1.25e6, msaa: 0, smooth: true, ao: false, bounce: false, mirrors: false, rays: false, air: [0, 0], bloom: true, dof: false, shadow: 1024, shadowFar: 50, parts: 2, taps: 4, lights: 12, grass: 0.25, view: 0.6, anisotropy: 1 },
+  medium: { name: 'medium', scale: 1, maxPixels: 1.6e6, msaa: 4, smooth: true, ao: false, bounce: false, mirrors: false, rays: false, air: [5184, 48], bloom: true, dof: true, shadow: 1536, shadowFar: 90, parts: 3, taps: 4, lights: 32, grass: 0.5, view: 0.8, anisotropy: 4 },
+  high: { name: 'high', scale: 1, maxPixels: 3.7e6, msaa: 4, smooth: true, ao: true, bounce: true, mirrors: true, rays: true, air: [14400, 64], bloom: true, dof: true, shadow: 2048, shadowFar: 160, parts: 3, taps: 16, lights: 96, grass: 1, view: 1, anisotropy: 8 },
+  ultra: { name: 'ultra', scale: 1, maxPixels: 8.3e6, msaa: 4, smooth: true, ao: true, bounce: true, mirrors: true, rays: true, air: [32400, 96], bloom: true, dof: true, shadow: 3072, shadowFar: 260, parts: 4, taps: 24, lights: 200, grass: 1.4, view: 1.3, anisotropy: 16 },
 }
-
-const VERT = /* glsl */`out vec2 vUv; void main() { vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }`
-const HEAD = /* glsl */`precision highp float; in vec2 vUv; out vec4 o;`
-const DEPTH = /* glsl */`
-uniform sampler2D tDepth; uniform vec4 uProj; uniform vec2 uNearFar;
-float viewZ( float d ) { return ( uNearFar.x * uNearFar.y ) / ( ( uNearFar.y - uNearFar.x ) * d - uNearFar.y ); }
-vec3 viewPos( vec2 uv, float d ) { float z = viewZ( d ); return vec3( ( uv * 2.0 - 1.0 + uProj.zw ) / uProj.xy * -z, z ); }
-`
-// How sharply the depth bends at a place, as a share of its distance: 0 on flat ground, large at the rim of a thing.
-const BEND = /* glsl */`
-float bend( vec2 q, vec2 t ) {
-  float z = -viewZ( texture( tDepth, q ).r ); vec4 d = -vec4( viewZ( texture( tDepth, q + vec2( t.x, 0 ) ).r ), viewZ( texture( tDepth, q - vec2( t.x, 0 ) ).r ), viewZ( texture( tDepth, q + vec2( 0, t.y ) ).r ), viewZ( texture( tDepth, q - vec2( 0, t.y ) ).r ) );
-  return min( z, min( min( d.x, d.y ), min( d.z, d.w ) ) ) < uNearFar.y * 0.98 ? ( abs( d.x + d.y - 2.0 * z ) + abs( d.z + d.w - 2.0 * z ) ) / z : 0.0;
-}
-`
-const mat = (name: string, frag: string, uniforms: Record<string, any>, defines: Record<string, any> = {}) => new ShaderMaterial({ name, glslVersion: GLSL3, vertexShader: VERT, fragmentShader: HEAD + frag, uniforms, defines, depthTest: false, depthWrite: false, blending: NoBlending })
-const u = <T>(value: T) => ({ value })
-
 export interface View { camera: PerspectiveCamera | OrthographicCamera; x: number; y: number; w: number; h: number }
+
+const HDR: GPUTextureFormat = 'rgba16float', BARE: Layout = { key: '', buffers: [], from: [] }, NOBODY = { key: '', flags: {} }, _p = new Matrix4(), _v = new Vector3(), _v2 = new Vector3(), _v3 = new Vector3(), _c = new Color()
+/** Fills in what an eye sees with a camera. */
+export function lookThrough(E: EyeValues, cam: Camera, w: number, h: number): Matrix4 {
+  const c = cam as PerspectiveCamera, persp = !!c.isPerspectiveCamera, { near: n, far: f } = c; _p.copy(cam.projectionMatrix); const e = _p.elements; for (let i = 0; i < 4; i++) e[i * 4 + 2] = 0.5 * (e[i * 4 + 3] - e[i * 4 + 2]) // depth runs from 1 near to 0 far: so it is fine where it has to be
+  E.proj.value.copy(_p); E.unproj.value.copy(_p).invert(); E.view.value.copy(cam.matrixWorldInverse); E.toWorld.value.copy(cam.matrixWorld); E.viewProj.value.multiplyMatrices(_p, cam.matrixWorldInverse); E.eye.value.setFromMatrixPosition(cam.matrixWorld); E.look.value.set(0, 0, -1).transformDirection(cam.matrixWorld); E.persp.value = persp ? 1 : 0
+  if (persp) E.lens.value.set(n * f / (f - n), n / (f - n), 0, 0); else E.lens.value.set(0, 0, f, n - f); E.nearFar.value.set(n, f); E.size.value.set(w, h); E.texel.value.set(1 / w, 1 / h); return E.viewProj.value
+}
+
+/** How near bodies are at every pixel, for shaders that '#include glass' with uniforms: { glassDepth: GLASS }. GLASS: of those one looks through, who show only the side that faces the eye; such a material says in userData.glass which shader draws its depth. SHAPES: of those in drawer.shapes, for their outline. */
+export const GLASS = { value: null as Sheet | null, as: 'depth' as const }, SHAPES = { value: null as Sheet | null, as: 'depth' as const }
+
+/** One over the distance of a level ground at every place of a view, as a sum of what the place says: x and y in pixels half as wide and high as its own (see groundThere() in gpu/parts.ts). Nothing where the eye is not above it. */
+function groundSeen(cam: PerspectiveCamera, w: number, h: number, height: number, to: Vector3): Vector3 {
+  const e = cam.matrixWorld.elements, p = cam.projectionMatrix.elements, up = e[13] - height, x = e[1] / p[0], y = e[5] / p[5]; if (up <= 0.02) return to.set(0, 0, 0)
+  return to.set(4 * x / w, -4 * y / h, x * (1 / w - 1 + p[8]) + y * (1 - 1 / h + p[9]) - e[9]).multiplyScalar(-1 / up)
+}
+
+/** Does an eye see the same as before, to about a hundredth of a pixel? Cameras come to rest slowly, and never quite. */
+const same = (a: Matrix4, b: Matrix4) => a.elements.every((x, i) => Math.abs(x - b.elements[i]) < 1e-4 * (1 + Math.abs(x)))
 
 /** Draws one view of the scene with every effect. */
 export class Pipeline {
@@ -70,348 +86,301 @@ export class Pipeline {
   /** @internal How far the game has turned the place down, 0 to 1: the eye must not make up for that. */ dim = 1
   /** What a look grades differently by lamplight, and what it has instead under the sky; a setting that the game changed is left alone. */ lamplight?: { to: Partial<PostSettings>; from: PostSettings }
   /** 1 in a room, 0 under the sky. */ room = 0
-  /** What the player has set the brightness to, -1 to 1: lifts or lowers what is dark, white stays white. */ bright = 0
+  /** What the player has set the brightness to, -1 to 1: lifts or lowers what is dark, white stays white. */ bright = 0; /** Brighter than white (HDR), if they want it and the display can. */ glow = true
   quality: Quality = QUALITIES.high
-  /** Things drawn after everything solid. They may read the solid picture (GLOBAL late.tScene, late.tDepth). */
+  /** Things drawn after everything solid, in a tree of their own. Their shaders may read the solid picture: behindColor(), behindDepth(). See-through materials are drawn then wherever they are. */
   readonly late = new Scene()
-  readonly lateUniforms = { tScene: u<Texture | null>(null), tDepth: u<Texture | null>(null), uRes: u(new Vector2()), uNearFar: u(new Vector2(0.1, 1000)) }
+  /** Effects of a game's own over the finished picture, one after the other: effect('scan', 'fn paint(uv: vec2f, px: vec2f) -> vec4f { … }', { tMap: { value: null } }). tMap is the picture so far. */
+  readonly after: Shader[] = []
+  /**
+   * Steps of a view's picture that others add, called for every view while it is recorded. lit: its shadows and lamps are on the card, nothing is drawn yet. solid: everything solid is drawn, its depth can be read.
+   * late: what is seen through comes next, if there is any; where needsCopy says so, the picture of all that is solid can be read too. There they run compute shaders with work(), or paint with pass().
+   */
+  readonly stages: Record<'lit' | 'solid' | 'late', ((p: Pipeline, view: View) => void)[]> = { lit: [], solid: [], late: [] }
   /** Set by water and glass that need the picture behind them. */
   needsCopy = 0
   /** The light whose shadows cut beams into the air, and how much dust there is to show them (per metre). */
-  sun?: Object3D; /** How strongly this view's backdrop fades, worked out from post.backdrop and the camera. */ backdrop = 0; dust = 0.0008; /** Scale of the scene for contact darkening. */ size = 1
-  private quad: Mesh; private cam = new OrthographicCamera(-1, 1, 1, -1, 0, 1); private holder = new Scene()
-  private sets = new Map<string, Targets>()
-  private m: Record<string, ShaderMaterial> = {}
-  private lum: WebGLRenderTarget[] = []; private lumIndex = 0; private lumFresh = true
-  private frame = 0; private white = solidTexture(255, 255, 255)
-  constructor(readonly gl: WebGLRenderer) {
-    const geo = new BufferGeometry(); geo.setAttribute('position', new Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)); geo.setAttribute('uv', new Float32BufferAttribute([0, 0, 2, 0, 0, 2], 2))
-    this.quad = new Mesh(geo); this.quad.frustumCulled = false; this.holder.add(this.quad)
-    for (let i = 0; i < 2; i++) this.lum.push(new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false, minFilter: NearestFilter, magFilter: NearestFilter }))
-    this.build()
+  sun?: Sun; /** How strongly this view's backdrop fades, worked out from post.backdrop and the camera. */ backdrop = 0; dust = 0.0008; /** Scale of the scene for contact darkening. */ size = 1; /** Height of the ground that is looked at: what mirrors there finds its image soonest. Nothing else depends on it. */ ground = 0; /** Who has moved since the last picture. */ readonly moved = new Moved()
+  /** Lamps of this picture, and the cones that throw shadows. */ shines: Shine[] = []; cones: ConeShadow[] = []
+  readonly drawer: Drawer; readonly lights = new Lights(); /** @internal Light in the air, and fog: games use post.rays and g.mist. */ readonly air = new Air(this); /** @internal the eye of the last picture */ readonly eyes = eyeValues(); private readonly casting = eyeValues(); private readonly sight = new Sight()
+  private sets = new Map<string, Targets>(); private made = new Map<string, Shader>(); private meter: Sheet[] = []; private meterAt = 0; private fresh = true; private at0 = 0; private group!: GPUBindGroup; private scene?: Scene
+  private sunMap?: Sheet; private coneMap?: Sheet; private keeper?: Keeper; private bounce?: Bounce
+  constructor(readonly gpu: Gpu) { this.drawer = new Drawer(gpu); for (let i = 0; i < 2; i++) this.meter.push(gpu.pictures.sheet('meter', 1, 1, HDR, { hard: true })) }
+  /** @internal before the card is given up: lets go of the pictures it draws on, which are made when they are next needed */ rest() { this.drop(); this.air.rest(); this.sunMap?.dispose(); this.coneMap?.dispose(); this.sunMap = this.coneMap = undefined; this.keeper = this.bounce = undefined; this.fresh = true }
+  /** One of the shaders in passes.ts. Those that run several times in one picture get one each. */
+  private fx(name: keyof typeof PASSES, i = 0): Shader { const key = name + i; let x = this.made.get(key); if (!x) this.made.set(key, x = PASSES[name]()); return x }
+  /** @internal What the solid scene is drawn on. Whoever draws it on something else of the same make needs no other shaders. */
+  get canvas(): Pick<Canvas, 'formats' | 'depthFormat' | 'samples'> { const many = this.quality.msaa > 0; return { formats: [HDR], depthFormat: many ? 'depth32float' : stencilled(this.gpu), samples: many ? 4 : 1 } }
+  /** Shapes that some meshes have instead while shadows are drawn. */ set shades(m: Map<Mesh, BufferGeometry>) { this.drawer.shades = m }
+  /** @internal Frees all pictures it draws on: from now on they have another size. */ drop() { for (const s of this.sets.values()) s.dispose(); this.sets.clear(); for (const s of this.seens.values()) s.drop(); this.seens.clear() }
+  private targets(w: number, h: number): Targets { const { msaa, rays } = this.quality, key = `${w}x${h}x${msaa}${rays}`; let t = this.sets.get(key); if (!t) { if (this.sets.size > 3) this.drop(); this.sets.set(key, t = new Targets(this.gpu, w, h, this.quality)) } return t }
+  /** What draws the depth of the scene once more. */ private second(T: Targets) { const x = this.fx('depth', 1); x.uniforms.fine.value = T.depth; return x }
+  /** What runs a shader over a whole target. */
+  private pipeOf(x: Shader, on: Canvas, depth = false) { const { gpu } = this, d = gpu.dress(x); return gpu.pipe(d.program(NOBODY, 'solid', on.samples), d.layout, BARE, d.state('solid'), 'triangle-list', false, depth ? on : { ...on, depthFormat: undefined }, 'over') }
+  /** False once a game's effect is known to have a mistake: the picture is passed on without it. */
+  private fits(x: Shader, on: Canvas) { const { gpu } = this, was = gpu.patient; gpu.patient = !this.rehearsing; const ok = !this.pipeOf(x, on).dead; gpu.patient = was; return ok }
+  /** @internal Are the shaders of something there that a picture can do without for a moment? If not they are asked for: while a game runs nobody waits for them. */
+  there(...list: [Shader, Canvas][]) { let all = true; for (const [x, on] of list) { const p = this.pipeOf(x, on); if (!p.made && !p.dead) all = false } return all }
+  /** Runs a shader over a whole target. */
+  private run(x: Shader, on: Canvas, o: { clear?: boolean; depth?: boolean; rect?: [number, number, number, number]; only?: [number, number, number, number]; last?: boolean } = {}) {
+    const { gpu } = this, was = gpu.patient; gpu.patient = !this.rehearsing; const p = this.pipeOf(x, on, o.depth); gpu.patient = was; if (!p.made || !on.colors.length && !o.depth /* a rehearsal shows nothing */) return; const fresh = gpu.fresh(p); if (fresh) gpu.split()
+    const pass = gpu.pass(on, { label: x.name, clear: o.clear ? [0, 0, 0, 1] : null, depth: o.depth ? 'clear' : 'none', last: o.last }), rect = o.rect ?? on.rect; if (rect) pass.setViewport(...rect, 0, 1); if (o.only) pass.setScissorRect(...o.only); pass.setPipeline(p.made!); pass.setBindGroup(0, this.group, [this.at0]); pass.setBindGroup(1, gpu.dress(x).group); pass.draw(3); pass.end(); if (fresh) gpu.split()
   }
-  private build() {
-    const m = this.m, depth = () => ({ tDepth: u(null), uProj: u(new Vector4()), uNearFar: u(new Vector2()) })
-    m.ao = mat('ao', /* glsl */`${DEPTH}
-uniform vec2 uTexel; uniform float uRadius; uniform float uFrame;
-#define SLICES 3
-#define STEPS 5
-vec3 normalAt( vec2 uv, vec3 p, float d ) {
-  vec2 e = uTexel; vec3 l = viewPos( uv - vec2( e.x, 0 ), texture( tDepth, uv - vec2( e.x, 0 ) ).r ), r = viewPos( uv + vec2( e.x, 0 ), texture( tDepth, uv + vec2( e.x, 0 ) ).r );
-  vec3 b = viewPos( uv - vec2( 0, e.y ), texture( tDepth, uv - vec2( 0, e.y ) ).r ), t = viewPos( uv + vec2( 0, e.y ), texture( tDepth, uv + vec2( 0, e.y ) ).r );
-  vec3 dx = abs( l.z - p.z ) < abs( r.z - p.z ) ? p - l : r - p, dy = abs( b.z - p.z ) < abs( t.z - p.z ) ? p - b : t - p;
-  return normalize( cross( dx, dy ) );
-}
-void main() {
-  float d = texture( tDepth, vUv ).r; if ( d >= 0.99999 ) { o = vec4( 1.0, 0.0, 0.0, 1.0 ); return; }
-  vec3 p = viewPos( vUv, d ), n = normalAt( vUv, p, d ), v = normalize( -p );
-  ivec2 px4 = ivec2( gl_FragCoord.xy ) & 3; float noise = float( ( ( px4.x + px4.y ) & 3 ) * 4 + px4.x ) / 16.0 + 0.03, noise2 = float( ( px4.y - px4.x ) & 3 ) * 0.25 + 0.125;
-  float rad = uRadius * ( 1.0 + min( 2.0, -p.z * 0.02 ) ); vec2 sr = 0.5 * rad * uProj.xy / -p.z; float px = sr.y / uTexel.y; if ( px < 1.5 ) { o = vec4( 1.0, -p.z, 0.0, 1.0 ); return; }
-  sr *= min( 1.0, 90.0 / px ); float vis = 0.0;
-  for ( int s = 0; s < SLICES; s ++ ) {
-    float phi = ( float( s ) + noise ) * 3.14159265 / float( SLICES ); vec2 dir = vec2( cos( phi ), sin( phi ) );
-    vec3 dv = vec3( dir, 0.0 ), ortho = dv - dot( dv, v ) * v, axis = normalize( cross( dv, v ) ), pn = n - axis * dot( n, axis );
-    float pl = length( pn ), sg = sign( dot( ortho, pn ) ), cn = clamp( dot( pn, v ) / max( pl, 1e-4 ), -1.0, 1.0 ), na = sg * acos( cn );
-    vec2 hc = vec2( -1.0 );
-    for ( int side = 0; side < 2; side ++ ) for ( int i = 0; i < STEPS; i ++ ) {
-      float t = ( float( i ) + noise2 ) / float( STEPS ); t = t * t + 0.03; vec2 q = vUv + ( side == 0 ? 1.0 : -1.0 ) * dir * sr * t;
-      if ( q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0 ) continue;
-      vec3 sp = viewPos( q, texture( tDepth, q ).r ) - p; float len = length( sp ); float fall = clamp( 1.0 - ( len - rad * 0.4 ) / ( rad * 0.6 ), 0.0, 1.0 );
-      float c = mix( -1.0, dot( sp, v ) / max( len, 1e-4 ), fall ); if ( side == 0 ) hc.x = max( hc.x, c ); else hc.y = max( hc.y, c );
+  /** Translates shaders in the background that will paint pictures like this one, and ends when they are there: then paint() holds nobody up. */
+  async ahead(list: Shader[], on: Canvas) { const { gpu } = this, was = gpu.patient; let all: Pipe[] = []; gpu.patient = false; try { all = list.map((x) => this.pipeOf(x, on)) } finally { gpu.patient = was } await Promise.all(all.map((p) => p.asked)) }
+  /** Runs a shader over a whole target, as part of the recording that is open. For pictures made outside a frame. */
+  pass(x: Shader, on: Canvas, o: { clear?: boolean; rect?: [number, number, number, number]; /** Only these pixels of it. */ only?: [number, number, number, number] } = {}) { this.group = this.gpu.group0({}, true); this.at0 = this.gpu.eye(this.casting); this.run(x, on, o) }
+  /** Runs a compute shader in the middle of a view's picture, in x times y times z groups. round: the so many-th time within this picture, for those that gather: g.frame is another number each time. */
+  work(x: Work, groups: [x: number, y?: number, z?: number], round = 0) {
+    if (!x.ready) return; const { gpu, eyes: { frame } } = this; let at = this.at0; if (round) { const was = frame.value; frame.value = was + round * 1024; at = this.sendEye(); frame.value = was }
+    const fresh = gpu.fresh(x); if (fresh) gpu.split(); const pass = gpu.encoder.beginComputePass({ label: x.o.name }); if (x.o.common) pass.setBindGroup(2, gpu.common!.use(this.scene!)); x.now(pass, this.group, at, ...groups); pass.end(); if (fresh) gpu.split()
+  }
+  /** Is there no last picture of this view that anything could be taken from? Then whatever gathers over several pictures does it all in this one. */ get anew() { return this.eyes.fresh.value > 0 }
+  /** @internal Seconds the game has played: tools let it play on without drawing. */ now = 0
+  /** What each camera's view keeps of its last picture: see seen.ts. past is that of the view which is drawn just now. */ past!: Seen; private readonly seens = new Map<Camera, Seen>(); private drawn = 0; private cuts = 0
+  /** How many ask that every view keeps its last picture (its light and its depth, half as wide and high), and the nearest and farthest depths of ever larger squares of it. */ readonly keeps = { picture: 0, deep: 0 }
+  /** Tells an eye what it saw last. Tools draw one picture after minutes without any, cameras jump, windows change, and whoever has their picture taken stands alone: then it starts anew. */
+  private recall(cam: Camera, E: EyeValues, w: number, h: number, alone: boolean) {
+    const { gpu } = this, time = this.now; let p = this.seens.get(cam); if (!p) this.seens.set(cam, p = new Seen(gpu)); if (p.w !== w || p.h !== h) p.drop(); const far = 25 * Math.max(1, this.size), ok = !alone && p.cuts === this.cuts && p.w === w && p.h === h && time >= p.time && time - p.time < 0.15 && p.at.distanceTo(E.eye.value) < far && p.dir.dot(E.look.value) > 0.5
+    E.fresh.value = ok ? 0 : 1; p.still = ok && same(p.from, E.viewProj.value) ? p.still + 1 : 0; E.before.value.copy(ok ? p.from : E.viewProj.value); p.from.copy(E.viewProj.value); p.at.copy(E.eye.value); p.dir.copy(E.look.value); Object.assign(p, { w, h, time, cuts: this.cuts, frame: gpu.frame, row: ok ? p.row + 1 : 0 }); if (!ok) p.kept = false; E.frame.value = p.row % 1024
+    if (++this.drawn % 120 === 0) for (const [c, q] of this.seens) if (gpu.frame - q.frame > 240) { q.drop(); this.seens.delete(c) } this.past = p; return p
+  }
+  private joined = false
+  /** Hands several pictures that are painted once to the card in one go. Each shader has one set of values in it: whoever paints with others needs a shader of its own for each. */
+  together(paint: () => void) { this.gpu.begin(); this.joined = true; try { paint() } finally { this.joined = false; this.gpu.submit() } }
+  /** The same as a recording of its own: a picture that is painted once. side: of a cube; slice: of a block. */
+  paint(x: Shader, to: Sheet, o: { side?: number; mip?: number; slice?: number; only?: [number, number, number, number]; clear?: boolean } = {}) { const alone = !this.joined; if (alone) this.gpu.begin(); const mip = o.mip ?? 0, layers = to.tex.dimension === '3d' ? 1 : to.tex.depthOrArrayLayers; this.pass(x, { ...face(to, mip * layers + (o.side ?? 0)), w: Math.max(1, to.w >> mip), h: Math.max(1, to.h >> mip), slice: o.slice }, o); if (alone) this.gpu.submit() }
+  /** The maps of the sun and of cone lights. */
+  private shadows(scene: Object3D, cam: Camera) {
+    const { gpu, quality: Q, drawer, sun, casting: C, eyes: E } = this, format = SUN; E.sunParts.value.set(0, -1, 0, 0)
+    const draw = (map: Sheet, layer: number, screen: Matrix4, sight: Sight) => {
+      const on: Canvas = { w: map.w, h: map.h, colors: [], fine: [], depth: map.faces[layer], formats: [], depthFormat: map.made, samples: 1 }; C.viewProj.value.copy(screen); C.eye.value.copy(sight.at); C.look.value.copy(sight.dir); C.casting.value = 1; const list = drawer.pick('shadow', sight, drawer.on(on))
+      const pass = gpu.encoder.beginRenderPass({ label: 'shadow', colorAttachments: [], depthStencilAttachment: { view: map.faces[layer], depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' }, timestampWrites: gpu.count.passes++ ? undefined : gpu.clock(false) }); drawer.draw(pass, list, sight, gpu.group0({}, false, 'shadow'), gpu.eye(C)); pass.end()
     }
-    float h1 = na + clamp( acos( clamp( hc.x, -1.0, 1.0 ) ) - na, -1.5707963, 1.5707963 ), h2 = na + clamp( -acos( clamp( hc.y, -1.0, 1.0 ) ) - na, -1.5707963, 1.5707963 );
-    float sn = sin( na ); vis += pl * 0.25 * ( ( cn + 2.0 * h1 * sn - cos( 2.0 * h1 - na ) ) + ( cn + 2.0 * h2 * sn - cos( 2.0 * h2 - na ) ) );
-  }
-  o = vec4( clamp( vis / float( SLICES ), 0.0, 1.0 ), -p.z, 0.0, 1.0 );
-}`, { ...depth(), uTexel: u(new Vector2()), uRadius: u(1), uFrame: u(0) })
-    m.aoBlur = mat('aoBlur', /* glsl */`uniform sampler2D tMap; uniform vec2 uDir;
-void main() { vec4 c = texture( tMap, vUv ); float s = c.r, w = 1.0; vec2 l = texture( tMap, vUv - uDir ).rg, r = texture( tMap, vUv + uDir ).rg; float g = abs( l.g - c.g ) < abs( r.g - c.g ) ? c.g - l.g : r.g - c.g; // follow the slope of the surface
-  for ( int i = -2; i <= 2; i ++ ) { if ( i == 0 ) continue; vec4 t = texture( tMap, vUv + uDir * float( i ) ); float k = exp( -abs( t.g - c.g - g * float( i ) ) / ( 0.012 * c.g + 0.01 ) ) * ( abs( i ) == 2 ? 0.5 : 1.0 ); s += t.r * k; w += k; } o = vec4( s / w, c.g, 0.0, 1.0 ); }`, { tMap: u(null), uDir: u(new Vector2()) })
-    m.aoMix = mat('aoMix', /* glsl */`${DEPTH} uniform sampler2D tMap; uniform sampler2D tLit; uniform float uAmount; uniform mat4 uCamWorld; uniform vec2 uTexel; ${AIR_PARS}
-${AIR_GLSL}
-void main() { float d = texture( tDepth, vUv ).r; if ( d >= 0.99999 ) { o = vec4( 1.0 ); return; } vec3 p = viewPos( vUv, d );
-  float s = 0.0, w = 0.0; for ( int x = 0; x < 2; x ++ ) for ( int y = 0; y < 2; y ++ ) { vec4 t = texture( tMap, vUv + ( vec2( x, y ) - 0.5 ) * uTexel ); float k = 1e-3 + exp( -abs( t.g + p.z ) / ( 0.03 * -p.z + 0.02 ) ); s += t.r * k; w += k; }
-  float a = s / w; vec3 cam = uCamWorld[ 3 ].xyz, wp = ( uCamWorld * vec4( p, 1.0 ) ).xyz; float air = gecoAirAmount( wp, cam );
-  a = mix( 1.0, pow( a, uAmount ), ( 1.0 - air ) * clamp( texture( tLit, vUv ).a, 0.0, 1.0 ) ); o = vec4( mix( vec3( a ), pow( vec3( a ), vec3( 0.86, 0.96, 0.92 ) ), 0.7 ), 1.0 ); }`,
-      { ...depth(), tMap: u(null), tLit: u(null), uAmount: u(1), uCamWorld: u(new Matrix4()), uTexel: u(new Vector2()) })
-    m.aoMix.blending = MultiplyBlending; m.aoMix.premultipliedAlpha = true
-    m.depth = mat('depth', /* glsl */`uniform sampler2D tDepth; void main() { gl_FragDepth = texture( tDepth, vUv ).r; o = vec4( 0.0 ); }`, { tDepth: u(null) }); m.depth.depthTest = m.depth.depthWrite = true; m.depth.depthFunc = AlwaysDepth
-    m.copy = mat('copy', /* glsl */`uniform sampler2D tMap; void main() { o = texture( tMap, vUv ); }`, { tMap: u(null) })
-    m.down = mat('down', /* glsl */`uniform sampler2D tMap; uniform vec2 uTexel; uniform float uFirst; uniform float uFrom;
-vec3 s( vec2 f ) { return min( texture( tMap, vUv + f * uTexel ).rgb, vec3( 60.0 ) ); } float k( vec3 c ) { return 1.0 / ( 1.0 + max( c.r, max( c.g, c.b ) ) ); }
-void main() { vec3 a = s( vec2( -2, 2 ) ), b = s( vec2( 0, 2 ) ), c = s( vec2( 2, 2 ) ), d = s( vec2( -2, 0 ) ), e = s( vec2( 0 ) ), f = s( vec2( 2, 0 ) ), g = s( vec2( -2, -2 ) ), h = s( vec2( 0, -2 ) ), i = s( vec2( 2, -2 ) ), j = s( vec2( -1, 1 ) ), l = s( vec2( 1, 1 ) ), m = s( vec2( -1, -1 ) ), n = s( vec2( 1, -1 ) );
-  vec3 r; float mean; /* alpha carries the logarithm of the brightness down to the light meter */
-  if ( uFirst > 0.5 ) { vec3 q0 = ( j + l + m + n ) * 0.25, q1 = ( a + b + d + e ) * 0.25, q2 = ( b + c + e + f ) * 0.25, q3 = ( d + e + g + h ) * 0.25, q4 = ( e + f + h + i ) * 0.25; vec4 w = vec4( k( q1 ), k( q2 ), k( q3 ), k( q4 ) ) * 0.125; float w0 = k( q0 ) * 0.5; r = ( q0 * w0 + q1 * w.x + q2 * w.y + q3 * w.z + q4 * w.w ) / ( w0 + dot( w, vec4( 1.0 ) ) );
-    float y = dot( q0, vec3( 0.25, 0.65, 0.1 ) ); mean = log( ( y > 0.0 && y < 1e4 ? y : 0.0 ) + 0.002 ); /* one pixel that is no number must not spoil the measure */ float br = max( r.r, max( r.g, r.b ) ); r *= smoothstep( uFrom * 0.6, uFrom * 1.6, br ) * 0.92 + 0.08; }
-  else { r = e * 0.125 + ( a + c + g + i ) * 0.03125 + ( b + d + f + h ) * 0.0625 + ( j + l + m + n ) * 0.125; mean = 0.25 * ( texture( tMap, vUv + uTexel ).a + texture( tMap, vUv - uTexel ).a + texture( tMap, vUv + vec2( uTexel.x, -uTexel.y ) ).a + texture( tMap, vUv + vec2( -uTexel.x, uTexel.y ) ).a ); }
-  o = vec4( max( r, vec3( 0.0 ) ), mean ); }`, { tMap: u(null), uTexel: u(new Vector2()), uFirst: u(0), uFrom: u(1) })
-    m.up = mat('up', /* glsl */`uniform sampler2D tMap; uniform sampler2D tBase; uniform vec2 uTexel; uniform float uMix;
-void main() { vec3 r = vec3( 0.0 ); for ( int x = -1; x <= 1; x ++ ) for ( int y = -1; y <= 1; y ++ ) r += texture( tMap, vUv + vec2( x, y ) * uTexel ).rgb * float( ( 2 - abs( x ) ) * ( 2 - abs( y ) ) ) / 16.0; o = vec4( texture( tBase, vUv ).rgb + r * uMix, 1.0 ); }`, { tMap: u(null), tBase: u(null), uTexel: u(new Vector2()), uMix: u(1) })
-    m.rayMask = mat('rayMask', /* glsl */`uniform sampler2D tMap; uniform sampler2D tDepth; uniform vec2 uSun; uniform float uAspect;
-void main() { float d = texture( tDepth, vUv ).r; vec2 q = ( vUv - uSun ) * vec2( uAspect, 1.0 ); float g = exp( -dot( q, q ) * 5.0 ); vec3 c = min( texture( tMap, vUv ).rgb, vec3( 6.0 ) ); o = vec4( d >= 0.99999 ? c * g : vec3( 0.0 ), 1.0 ); }`, { tMap: u(null), tDepth: u(null), uSun: u(new Vector2()), uAspect: u(1) })
-    m.rayBlur = mat('rayBlur', /* glsl */`uniform sampler2D tMap; uniform vec2 uSun; uniform float uStep;
-void main() { vec2 dir = ( uSun - vUv ) * uStep; float n = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ); vec3 r = vec3( 0.0 ); float w = 0.0; for ( int i = 0; i < 12; i ++ ) { float k = 1.0 - float( i ) / 14.0; r += texture( tMap, vUv + dir * ( float( i ) + n ) ).rgb * k; w += k; } o = vec4( r / w, 1.0 ); }`, { tMap: u(null), uSun: u(new Vector2()), uStep: u(0.02) })
-    // Beams of sunlight: walks from the eye into the picture and asks the shadow map, step by step, whether the air there is lit.
-    m.beams = mat('beams', /* glsl */`${DEPTH} uniform highp sampler2DShadow tSun; uniform mat4 uSunM[ 2 ]; uniform vec4 uSunC[ 2 ]; uniform vec3 gSunDir; uniform mat4 uCamWorld; uniform vec2 uDust; ${AIR_PARS}
-void main() { float d = texture( tDepth, vUv ).r; vec3 p = viewPos( vUv, min( d, 0.99999 ) ); float len = length( p ), far = min( len, uSunC[ 1 ].y * 1.1 ), perZ = -p.z / len, sum = 0.0, last = 0.0, T = 1.0; vec3 dir = ( uCamWorld * vec4( p / len, 0.0 ) ).xyz, cam = uCamWorld[ 3 ].xyz;
-  ivec2 q = ivec2( gl_FragCoord.xy ) & 3; float j = ( float( ( ( q.x + q.y ) & 3 ) * 4 + q.x ) + 0.5 ) / 16.0;
-  for ( int i = 0; i < 16; i ++ ) { float t = ( float( i ) + j ) / 16.0; t = far * t * ( 0.35 + 0.65 * t ); vec3 w = cam + dir * t; float z = t * perZ, up = w.y - gFog.z; int k = z < uSunC[ 0 ].y ? 0 : 1; vec3 s = k == 0 ? ( uSunM[ 0 ] * vec4( w, 1.0 ) ).xyz : ( uSunM[ 1 ] * vec4( w, 1.0 ) ).xyz;
-    float lit = z > uSunC[ 1 ].y || s.z > 1.0 ? 1.0 : textureLod( tSun, s, 0.0 ), dens = uDust.x + gFog.x * exp( clamp( -up * gFog.y, -10.0, 1.0 ) ) + gFogMix.z * exp( clamp( -up * gFogMix.w, -10.0, 1.0 ) ), dt = t - last; last = t; sum += lit * dens * dt * T; T *= exp( -dens * dt ); }
-  float c = max( dot( dir, gSunDir ), 0.0 ); o = vec4( sum * ( 0.12 + 0.35 * c * c + 0.9 * pow( c, 9.0 ) ) * ( d >= 0.99999 ? 0.4 : 1.0 ), -p.z, 0.0, 1.0 ); }`, { ...depth(), tSun: u(null), uSunM: u([new Matrix4(), new Matrix4()]), uSunC: u([new Vector4(), new Vector4()]), uCamWorld: u(new Matrix4()), uDust: u(new Vector2()) })
-    m.lum = mat('lum', /* glsl */`uniform sampler2D tMap; uniform sampler2D tPrev; uniform float uK;
-void main() { float s = 0.0, w = 0.0; for ( int x = 0; x < 5; x ++ ) for ( int y = 0; y < 5; y ++ ) { vec2 q = ( vec2( x, y ) + 0.5 ) / 5.0; float k = 1.2 - length( q - vec2( 0.5, 0.42 ) ); s += texture( tMap, q ).a * k; w += k; } float l = clamp( exp( s / w ), 0.004, 20.0 );
-  float p = 0.0, v = 0.0; for ( int x = 0; x < 9; x ++ ) for ( int y = 0; y < 9; y ++ ) { vec2 q = ( vec2( x, y ) + 0.5 ) / 9.0; float k = 1.0 - length( ( q - 0.5 ) * vec2( 1.3, 1.0 ) ), e = min( exp( texture( tMap, q ).a ), 0.8 ); p += e * e * e * e * k; v += k; } p = pow( p / v, 0.25 );
-  vec2 was = max( texture( tPrev, vec2( 0.5 ) ).rg, vec2( 1e-4 ) ); o = vec4( exp( mix( log( was ), log( max( vec2( l, p ), vec2( 1e-4 ) ) ), uK ) ), 0.0, 1.0 ); }`, { tMap: u(null), tPrev: u(null), uK: u(1) })
-    m.dof = mat('dof', /* glsl */`${DEPTH} uniform sampler2D tMap; uniform vec2 uTexel; uniform vec3 uFocus; uniform float uAspect;
-float coc( float d ) { float z = -viewZ( d ); return clamp( ( abs( z - uFocus.x ) - uFocus.y * 0.35 ) / ( uFocus.y + z * 0.35 ), 0.0, 1.0 ) * uFocus.z; }
-void main() { float c0 = coc( texture( tDepth, vUv ).r ); vec3 r = texture( tMap, vUv ).rgb; float w = 1.0; float a = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) * 6.28;
-  for ( int i = 1; i < 40; i ++ ) { float t = float( i ), rr = sqrt( t / 40.0 ); a += 2.39996; vec2 q = vUv + vec2( cos( a ), sin( a ) * uAspect ) * rr * 0.014; float c = coc( texture( tDepth, q ).r ); float k = smoothstep( rr - 0.15, rr + 0.05, max( c, min( c0, c + 0.35 ) ) ) + 1e-4; r += min( texture( tMap, q ).rgb, vec3( 24.0 ) ) * k; w += k; }
-  o = vec4( r / w, c0 ); }`, { ...depth(), tMap: u(null), uTexel: u(new Vector2()), uFocus: u(new Vector3(10, 6, 1)), uAspect: u(1) })
-    // Where ink lines would be. Its smaller copies tell how crowded they are, so ink does not clot in leaves and far detail.
-    m.ink = mat('ink', /* glsl */`${DEPTH}${BEND} uniform vec2 uTexel; void main() { o = vec4( smoothstep( 0.012, 0.05, bend( vUv, uTexel ) ), 0.0, 0.0, 1.0 ); }`, { ...depth(), uTexel: u(new Vector2()) })
-    // Smooths the stairs along edges in the finished picture (after FXAA 3.11 by Timothy Lottes): finds which way an edge runs, walks along it to both ends and moves the pixel by as much as the line has climbed there.
-    m.smooth = mat('smooth', SMOOTH, { tMap: u(null), uTexel: u(new Vector2()), uTime: u(0), uGrain: u(0) })
-    m.final = mat('final', FINAL, {
-      ...depth(), tMap: u(null), tBloom: u(null), tRays: u(null), tLum: u(null), tDof: u(null), tInk: u(null), tBeams: u(null), tPart: u(null), uPart: u(new Vector4()), uBeams: u(new Vector2()), uSunlight: u(new Vector3()), uBack: u(new Vector3()), uRes: u(new Vector2()), uTime: u(0),
-      uA: u(new Vector4()), uB: u(new Vector4()), uC: u(new Vector4()), uD: u(new Vector4()), uE: u(new Vector4()), uF: u(new Vector4()), uShadows: u(new Vector3()), uHighlights: u(new Vector3()), uInk: u(new Vector4()), uFlash: u(new Vector4()), uTone: u(0), uEye: u(new Vector2()), uOn: u(new Vector4()), uCamWorld: u(new Matrix4()),
-    })
-  }
-  /** @internal Frees all pictures it draws on: from now on they have another size. */ drop() { for (const s of this.sets.values()) s.dispose(); this.sets.clear() }
-  private targets(w: number, h: number): Targets {
-    const key = `${w}x${h}x${this.quality.msaa}`; let t = this.sets.get(key)
-    if (!t) { if (this.sets.size > 3) this.drop(); this.sets.set(key, t = new Targets(w, h, this.quality)) }
-    return t
-  }
-  private pass(m: ShaderMaterial, to: WebGLRenderTarget | null) { this.quad.material = m; this.gl.setRenderTarget(to); this.gl.render(this.holder, this.cam) }
-
-  private casts: Material[] = []
-  /**
-   * Translates the shaders of everything in sight while the loading screen still moves, all of them at the same time, so that the first pictures do not stutter.
-   * A shader is made for its lights, its surroundings and its target: whatever is asked for here has to be just what drawing asks for, or it is translated twice.
-   */
-  async warm(scene: Scene, view: View, told?: (done: number) => void, most = 15000) {
-    const { gl, post: P, quality: Q, m } = this, px = P.pixel > 0 ? P.pixel : 1, pr = gl.getPixelRatio(), size = (n: number) => Math.max(2, Math.round(Math.max(2, Math.round(n * pr)) / px)), T = this.targets(size(view.w), size(view.h)), was = gl.getRenderTarget(), old = this.casts
-    gl.setRenderTarget(T.scene); gl.compile(scene, view.camera); if (this.late.children.length) gl.compile(this.late, view.camera)
-    const shadows = this.shadowsOf(scene); if (shadows) gl.compile(shadows, view.camera, _bare); for (const x of old) x.dispose()
-    const passes = [m.down, m.up, m.lum, m.depth, m.copy, ...(Q.ao && P.ao > 0 ? [m.ao, m.aoBlur, m.aoMix] : []), ...(Q.rays && P.rays > 0 ? [m.rayMask, m.rayBlur, m.beams, m.aoBlur] : []), ...(Q.dof && P.dof > 0 ? [m.dof] : []), ...(P.ink > 0 ? [m.ink] : [])]
-    for (const x of passes) { this.quad.material = x; gl.compile(this.holder, this.cam) } if (this.smooths) { gl.setRenderTarget(T.needLast()); this.quad.material = m.final; gl.compile(this.holder, this.cam) } gl.setRenderTarget(null); this.quad.material = this.smooths ? m.smooth : m.final; gl.compile(this.holder, this.cam); gl.setRenderTarget(was)
-    const all = [...gl.info.programs ?? []] as any[], start = performance.now(); let left = all, n = 0
-    while ((left = left.filter((p) => !p.isReady())).length && performance.now() - start < most) { if (n !== left.length) told?.(1 - (n = left.length) / all.length); await new Promise((r) => setTimeout(r, 8)) }
-    gl.setRenderTarget(T.scene); this.keep(scene, view.camera); gl.setRenderTarget(was)
-  }
-  /** Translates the shaders of a scene as it is now, calls done() to put it back as it was, and ends when they are there. The game goes on meanwhile. */
-  async ahead(scene: Scene, view: View, done: () => void, most = 30000) {
-    const { gl, post: P } = this, px = P.pixel > 0 ? P.pixel : 1, pr = gl.getPixelRatio(), size = (n: number) => Math.max(2, Math.round(Math.max(2, Math.round(n * pr)) / px)), was = gl.getRenderTarget(), old = new Set(gl.info.programs)
-    try { gl.setRenderTarget(this.targets(size(view.w), size(view.h)).scene); gl.compile(scene, view.camera); if (this.late.children.length) gl.compile(this.late, view.camera) } finally { gl.setRenderTarget(was); done() }
-    const start = performance.now(); let left = (gl.info.programs ?? []).filter((p) => !old.has(p)) as any[]; while ((left = left.filter((p) => !p.isReady())).length && performance.now() - start < most) await new Promise((r) => setTimeout(r, 30))
-  }
-  private kept = new Set<unknown>()
-  /**
-   * three.js throws a shader away with the last material that wears it, and the next scene would have to translate it again. So each stays in use:
-   * by a stand-in that looks like its material while it is counted, and holds on to nothing afterwards.
-   */
-  private keep(scene: Scene, camera: PerspectiveCamera | OrthographicCamera) {
-    const { gl, kept } = this, all = gl.info.programs as any[] ?? []; if (all.length > 400) return
-    for (const from of [scene, this.late]) {
-      const lights: Object3D[] = [], more: Object3D[] = [], stand: object[] = []
-      from.traverseVisible((o: any) => { if (o.isLight) lights.push(o); for (const m of [o.material ?? []].flat() as any[]) if (m.isShaderMaterial && !kept.has(m.fragmentShader + m.vertexShader)) { kept.add(m.fragmentShader + m.vertexShader); const x = Object.create(m, { uuid: { value: 'kept' } }); stand.push(x); more.push(Object.create(o, { material: { value: x }, children: { value: [] } })) } })
-      if (!more.length) continue; const s = new Scene(); s.children = [...lights, ...more]; gl.compile(s, camera, from); for (const x of stand) { Object.defineProperty(x, 'uniforms', { value: {} }); Object.setPrototypeOf(x, ShaderMaterial.prototype) }
+    if (sun && sun.castShadow && sun.intensity > 0 && Q.shadow > 0) {
+      const size = sun.size, layers = Math.max(2, sun.count); let lazy = this.lazy && !this.dark; this.dark = this.rehearsing; if (!this.sunMap || this.sunMap.w !== size || this.sunMap.made !== format || this.sunMap.tex.depthOrArrayLayers !== layers) { this.sunMap?.dispose(); this.sunMap = gpu.pictures.sheet('sun shadow', size, size, format, { layers, compare: true }); lazy = false }
+      for (const p of sun.place(cam, lazy)) draw(this.sunMap, sun.parts.indexOf(p), p.screen, p.sight); const n = sun.taken; for (let i = 0; i < n; i++) { const p = sun.parts[i]; E.sunMat.value[i].copy(p.map); E.sunCas.value[i].set(0, p.end, p.fade, 0) } const last = sun.parts[n - 1]; E.sunParts.value.set(n, last.end, last.fade, 0)
     }
-    for (const p of all) if (!kept.has(p) && !/^\d/.test(p.cacheKey)) { kept.add(p); p.usedTimes++ }
+    const own = this.lights.cones, free = CONES - own.length; if (this.cones.length + own.length) {
+      const size = Q.shadow > 1536 ? 2048 : 1024; if (!this.coneMap || this.coneMap.w !== size) { this.coneMap?.dispose(); this.coneMap = gpu.pictures.sheet('cone shadows', size, size, 'depth32float', { layers: CONES, compare: true }) }
+      const cast = (c: ConeShadow, i: number) => { draw(this.coneMap!, i, c.screen, c.sight); E.lampMat.value[i].copy(c.map) }
+      this.cones.slice(0, free).forEach(cast); own.forEach((c, i) => cast(c, CONES - 1 - i)); for (const s of this.shines) if (s.shade! >= free) s.shade = -1
+    }
   }
-  /** Everything that casts a shadow, once for each kind of shader, wearing what three.js puts on it for that (WebGLShadowMap, getDepthMaterial). */
-  private shadowsOf(scene: Scene): Scene | undefined {
-    const lights: Object3D[] = [], kinds = new Map<string, Object3D>(); this.casts = []
-    scene.traverseVisible((o: any) => {
-      if (o.isLight) lights.push(o); if (!o.isMesh || !o.castShadow) return
-      for (const w of [o.material].flat() as any[]) {
-        const cut = w.alphaTest > 0 && (w.map || w.alphaMap) || w.alphaToCoverage, side = w.shadowSide ?? TURNED[w.side as 0 | 1 | 2], key = [o.customDepthMaterial?.uuid, side, cut && w.uuid, o.isInstancedMesh, !!o.instanceColor, o.isSkinnedMesh, Object.keys(o.geometry.morphAttributes).length, o.isBatchedMesh].join(); if (kinds.has(key)) continue
-        const wear = { side, alphaTest: w.alphaToCoverage ? 0.5 : w.alphaTest, map: w.map, alphaMap: w.alphaMap }, own = o.customDepthMaterial, d = own ? Object.create(own, Object.getOwnPropertyDescriptors(wear)) : Object.assign(new MeshDepthMaterial(), cut ? wear : { side }); if (!own) this.casts.push(d)
-        kinds.set(key, Object.create(o, { material: { value: d }, children: { value: [] } }))
-      }
-    })
-    if (!lights.some((l) => l.castShadow)) return; const all = new Scene(); all.children = [...lights, ...kinds.values()]; return all
-  }
-  /** Draws a view onto the screen (or into a target). */
-  render(scene: Scene, view: View, dt: number, sunVisible: number, out: WebGLRenderTarget | null = null) {
-    const { gl, m, post: P, quality: Q } = this, cam = view.camera, px = P.pixel > 0 ? P.pixel : 1
-    const pr = gl.getPixelRatio(), W = Math.max(2, Math.round(view.w * pr)), H = Math.max(2, Math.round(view.h * pr)), w = Math.max(2, Math.round(W / px)), h = Math.max(2, Math.round(H / px)), T = this.targets(w, h)
-    this.frame++
-    const persp = (cam as PerspectiveCamera).isPerspectiveCamera, pm = cam.projectionMatrix.elements
-    const setDepth = (x: ShaderMaterial) => { x.uniforms.tDepth.value = T.scene.depthTexture; x.uniforms.uProj?.value.set(pm[0], pm[5], pm[8], pm[9]); x.uniforms.uNearFar?.value.set(cam.near, cam.far) }
+  /** @internal Far shadows may be a few pictures old: only one view is drawn, and time runs. */ lazy = false; /** The maps were only rehearsed: not everything that throws a shadow is in them. */ private dark = false
+  /** @internal Which pictures of the scene the shaders that run next may read. */ with(s: Shared) { this.group = this.gpu.group0(s) }
+  /** @internal How strongly things that touch darken each other, as a power of the light that is left; never 0. */ get contact() { return Math.max(1e-3, this.post.ao * 1.5) }
+  /** Does light go from thing to thing here (bounce.ts)? Then whoever helps out with a lamp of their own for light that is thrown back may take most of it away. */ get bounces() { return this.gpu.turns.NEAR && this.quality.bounce && this.post.bounce > 0 }
+  /** Does what is wet or polished show the things around it (mirrored() in gpu/parts.ts), and not only the sky? */ get mirrors() { return this.quality.mirrors && this.post.mirrors > 0 && this.gpu.card.kind === 'webgpu' }
+  /** Puts this view's eye on the card. Lights from all around that the scene brings along count for as long as that takes. */
+  private sendEye() { const { sky, ground } = this.lights, H = GLOBALS.gHemiSky.value, G = GLOBALS.gHemiGround.value; H.add(sky); G.add(ground); const at = this.gpu.eye(this.eyes); H.sub(sky); G.sub(ground); return at }
+  /** Draws a view onto the screen, or on something else: a portrait, with all that the look does to a picture, but without what the game itself adds to it. */
+  render(scene: Scene, view: View, dt: number, sunVisible: number, out: Canvas | null = null, first = true) {
+    this.scene = scene; if (first && !out) this.air.drift(dt); if (!out || this.unseen) this.turnAll(scene, view.camera); const { gpu, post: P, quality: Q, drawer, eyes: E } = this, cam = view.camera, px = P.pixel > 0 ? P.pixel : 1, pr = gpu.card.canvas.width / Math.max(1, this.across), W = Math.max(2, Math.round(view.w * pr)), H = Math.max(2, Math.round(view.h * pr)), w = Math.max(2, Math.round(W / px)), h = Math.max(2, Math.round(H / px)), T = this.targets(w, h), persp = !!(cam as PerspectiveCamera).isPerspectiveCamera
+    if (first && !out) this.risen = !gpu.turns.SHINE ? 0 : gpu.patient ? 1 : Math.min(1, this.risen + dt * 2)
+    const night = !!out && !gpu.turns.SUN; if (night) gpu.turns.SUN = true // whoever has their picture taken stands in the sun, wherever the game is
+    gpu.begin(); scene.updateMatrixWorld(); this.late.updateMatrixWorld(); cam.updateMatrixWorld(); if (this.unseen && gpu.patient && !out) this.foretell(T, scene, cam); if (!out) this.unseen = false; drawer.gather(scene, false, cam); drawer.gather(this.late, true, cam, false); lookThrough(E, cam, w, h); const past = this.recall(cam, E, w, h, !!out); this.sight.from(E.viewProj.value); this.sight.mask = cam.layers.mask; this.sight.eye = cam; this.sight.at.copy(E.eye.value); this.sight.dir.copy(E.look.value)
+    this.lights.take(drawer.lights as Light[]); this.aimed = this.lights.own.some((s) => !!s.dir || s.shade! >= 0); this.shadows(scene, cam)
+    this.lights.sort(this.lights.own.length ? [...this.shines, ...this.lights.own] : this.shines, cam, w, h, Math.min(Q.lights, gpu.mostLamps), E); gpu.lamps(this.lights.list.subarray(0, Math.max(1, this.lights.n) * 24) as Float32Array<ArrayBuffer>, (E.lamps.value.y ? this.lights.grid : NONE) as Uint32Array<ArrayBuffer>)
+    const near = gpu.turns.NEAR && persp, shows = Q.mirrors && persp ? Math.min(1, P.mirrors) * this.risen : 0, maps: Shared = { sunMap: this.sunMap?.card.view, lampMap: this.coneMap?.card.view }, last = () => past.kept ? { ...maps, sceneColor: past.picture().card.view } : maps
+    E.seen.value = near && past.kept ? this.contact : 0; E.mirrors.value = past.kept ? shows : 0; E.part.value.set(1, 1, 1, 1); E.ground.value.copy(past.ground); if (past.kept) this.moved.tell(E.eye.value, E.moved.value); else E.moved.value[0].w = 0; E.air.value.w = 0
+    const lit = !out && this.air.lay(E, cam, w, h, W * H / (gpu.card.canvas.width * gpu.card.canvas.height)); let at = this.at0 = this.sendEye(), taken = false; if (lit) { this.with(maps); maps.airGrid = this.air.fill(cam) }
+    if (this.stages.lit.length && !out) { this.with(last()); for (const f of this.stages.lit) f(this, view) }
     // 1. everything solid
-    gl.setRenderTarget(T.scene); gl.autoClear = true; gl.render(scene, cam); gl.autoClear = false
-    // 2. contact shadows
-    if (Q.ao && P.ao > 0 && persp) {
-      setDepth(m.ao); m.ao.uniforms.uTexel.value.set(1 / T.ao[0].width, 1 / T.ao[0].height); m.ao.uniforms.uRadius.value = P.aoRadius * Math.max(0.12, this.size); this.pass(m.ao, T.ao[0])
-      m.aoBlur.uniforms.tMap.value = T.ao[0].texture; m.aoBlur.uniforms.uDir.value.set(1 / T.ao[0].width, 0); this.pass(m.aoBlur, T.ao[1])
-      m.aoBlur.uniforms.tMap.value = T.ao[1].texture; m.aoBlur.uniforms.uDir.value.set(0, 1 / T.ao[0].height); this.pass(m.aoBlur, T.ao[0])
-      setDepth(m.aoMix); m.aoMix.uniforms.tMap.value = T.ao[0].texture; m.aoMix.uniforms.uTexel.value.set(1 / T.ao[0].width, 1 / T.ao[0].height); m.aoMix.uniforms.tLit.value = Q.msaa > 0 ? T.scene.texture : this.white; m.aoMix.uniforms.uAmount.value = P.ao * 1.4; m.aoMix.uniforms.uCamWorld.value.copy(cam.matrixWorld)
-      this.pass(m.aoMix, T.scene)
+    const bg = scene.background as any, back = bg?.isColor ? _c.copy(bg) : _c.set(0, 0, 0), solid = drawer.pick('solid', this.sight, drawer.on(T.solid)), here = { ...maps, sceneDepth: T.depth.card.view }
+    const paint = () => { const pass = gpu.pass(T.solid, { label: 'solid', clear: [back.r, back.g, back.b, 1], first: gpu.count.passes === 0 }); drawer.draw(pass, solid, this.sight, gpu.group0(last(), false, 'solid'), at); pass.end() }
+    paint(); if (T.fineDepth) { const x = this.fx('depth'); x.uniforms.fine.value = T.fineDepth; this.with(maps); this.run(x, T.onDepth, { depth: true }) } // from here on the depth can be read
+    // 2. what the next picture wants to know of this one. A picture without a last one looks around at once and is painted again with what that found; while a tool waits for it, until light has bounced some times.
+    if (gpu.card.kind === 'webgpu' && (near || shows > 0 || this.keeps.picture > 0) && !this.rehearsing) {
+      const K = this.keeper ??= new Keeper(this), B = this.bounce ??= new Bounce(this); let again = (near || shows > 0) && !past.kept ? gpu.patient && !gpu.card.software ? 3 : 1 : 0
+      E.ground.value.copy(groundSeen(cam as PerspectiveCamera, w, h, this.ground, past.ground)); this.at0 = this.sendEye()
+      for (let anew = again > 0; ; again--) {
+        if (anew) { E.seen.value = 0; this.at0 = this.sendEye() } this.with(here); if (!K.take(past, T.color, anew) || near && !B.run(past, T, here, anew)) break; past.next(); taken = true
+        if (!again) break; E.seen.value = near ? this.contact : 0; E.mirrors.value = shows; at = this.at0 = this.sendEye(); paint(); anew = gpu.patient
+      }
     }
+    this.with(here); if (this.keeps.deep && gpu.card.kind === 'webgpu') (this.keeper ??= new Keeper(this)).deepen(past); if (!out) for (const f of this.stages.solid) f(this, view)
+    // From here on the alpha says how much of the solid scene still shows. Effects cover it, and ink lines and the faded backdrop with it.
+    const blank = P.ink > 0 || this.backdrop > 0; if (blank) this.run(this.fx('blank'), face(T.color))
     // 3. water, glass, particles
-    if (this.late.children.length) {
-      const L = this.lateUniforms
-      if (this.needsCopy > 0) { m.copy.uniforms.tMap.value = T.scene.texture; this.pass(m.copy, T.copy) }
-      // Without multisampling the depth being drawn into cannot be read at the same time, so it is copied first.
-      if (!Q.msaa) { m.depth.uniforms.tDepth.value = T.scene.depthTexture; this.pass(m.depth, T.needDepth()) }
-      L.tScene.value = T.copy.texture; L.tDepth.value = Q.msaa ? T.scene.depthTexture : T.needDepth().depthTexture; L.uRes.value.set(w, h); L.uNearFar.value.set(cam.near, cam.far)
-      gl.setRenderTarget(T.scene)
-      // From here on the alpha says how much of the solid scene still shows. Effects cover it, and ink lines and the faded backdrop with it.
-      if (P.ink > 0 || this.backdrop > 0) { const c = gl.getContext(); c.colorMask(false, false, false, true); c.clearColor(0, 0, 0, 1); c.clear(c.COLOR_BUFFER_BIT); c.colorMask(true, true, true, true); gl.state.buffers.color.reset() }
-      gl.render(this.late, cam)
+    const on: Canvas = { ...face(T.color), depth: T.depth.faces[0] && T.depthFace, depthFormat: T.depth.made }, late = drawer.pick('late', this.sight, drawer.on(on)), covered = late.length > 0
+    if (covered) {
+      // what lies behind: the picture that was just kept for the next one, or a copy
+      if (!taken && this.needsCopy > 0) { const x = this.fx('copy'); x.uniforms.tMap.value = T.color; this.run(x, face(T.copy)) }
+      const shown = taken ? past.picture() : this.needsCopy > 0 ? T.copy : undefined; if (taken) { const [a, b] = past.small, { w: W, h: H } = shown!; E.part.value.set(a / W, b / H, (a - 0.51) / W, (b - 0.51) / H) } E.seen.value = 0; E.mirrors.value = taken ? shows : 0; E.before.value.copy(E.viewProj.value); E.moved.value[0].w = 0; at = this.at0 = this.sendEye()
+      drawer.near(late, this.sight).forEach((list, i) => { if (!list.length) return; const to = T.needNear(i), u = i ? SHAPES : GLASS; this.nearest(list, to); if (u.value !== to) { u.value = to; for (const r of late) if ((r.m as Shader).uniforms?.glassDepth === u) r.dress.again() } })
+      const g0 = this.group, behind: Shared = { ...maps, sceneDepth: T.depth.card.view, sceneColor: shown?.card.view }; this.group = gpu.group0(behind); if (!out) for (const f of this.stages.late) f(this, view); this.group = g0
+      // Shaders read the depth of the solid scene, and nobody can write to what is being read: what is seen through and hides what lies behind it gets a depth of its own. From then on that one counts: focus, beams, ink lines and the backdrop go by such surfaces too.
+      const deep = late.some((r) => writes(r.m)) ? T.needDeep() : undefined; if (deep) this.run(this.second(T), deep.on, { depth: true })
+      const pass = gpu.pass(deep ? { ...on, depth: deep.on.depth } : on, { label: 'late', clear: null, depth: deep ? 'load' : 'read' }); drawer.draw(pass, late, this.sight, gpu.group0(behind, false, 'late'), at); pass.end(); if (deep) this.group = gpu.group0({ ...maps, sceneDepth: deep.sheet.card.view })
+      // Water is seen through and yet a surface: focus, beams, ink lines and the backdrop go by it, not by what lies under it. Its material says so: userData.skin.
+      if (blank || Q.dof && P.dof > 0 || Q.rays && P.rays > 0 && sunVisible > 0) { const skins = drawer.pick('skin', this.sight, drawer.on(T.onDepth)); if (skins.length) { const pass = gpu.pass(deep?.on ?? T.onDepth, { label: 'skins', depth: 'load' }); drawer.draw(pass, skins, this.sight, gpu.group0(maps, false, 'skin'), at); pass.end() } }
     }
-    const src = T.scene.texture, F = m.final.uniforms
+    const src = T.color, final = this.fx('grade'), F = final.uniforms; let part: Sheet | undefined
     // 4. glow
-    if (Q.bloom && (P.bloom > 0 || P.auto > 0)) {
-      let from: Texture = src, fw = w, fh = h
-      T.bloom.forEach((b, i) => { const x = m.down.uniforms; x.tMap.value = from; x.uTexel.value.set(1 / fw, 1 / fh); x.uFirst.value = i ? 0 : 1; x.uFrom.value = P.bloomFrom; this.pass(m.down, b); from = b.texture; fw = b.width; fh = b.height })
-      if (P.bloom > 0) for (let i = T.bloom.length - 2; i >= 0; i--) { const a = i === T.bloom.length - 2 ? T.bloom[i + 1] : T.bloomUp[i + 1], x = m.up.uniforms; x.tMap.value = a.texture; x.tBase.value = T.bloom[i].texture; x.uTexel.value.set(1 / a.width, 1 / a.height); x.uMix.value = 0.85; this.pass(m.up, T.bloomUp[i]) }
-      F.tBloom.value = T.bloomUp[0].texture
-      const x = m.lum.uniforms, prev = this.lum[this.lumIndex], next = this.lum[this.lumIndex ^= 1]; x.tMap.value = T.bloom[Math.min(3, T.bloom.length - 1)].texture; x.tPrev.value = prev.texture; x.uK.value = this.lumFresh ? 1 : 1 - Math.exp(-dt * 2.2); this.lumFresh = false; this.pass(m.lum, next); F.tLum.value = next.texture
-      const part = T.bloom[Math.min(3, T.bloom.length - 1)]; F.tPart.value = part.texture; F.uPart.value.set(P.local, this.room, 1 / part.width, 1 / part.height)
-    } else F.uPart.value.x = 0
+    if (Q.bloom && (P.bloom > 0 || P.auto > 0) && T.bloom.length) {
+      let from: Sheet = src; T.bloom.forEach((b, i) => { const x = this.fx('down', i); x.uniforms.first.value = i ? 0 : 1; x.uniforms.tMap.value = from; x.uniforms.step.value.set(1 / from.w, 1 / from.h); x.uniforms.from0.value = P.bloomFrom; this.run(x, face(b)); from = b })
+      const last = T.bloom.length - 1; if (P.bloom > 0) for (let i = last - 1; i >= 0; i--) { const a = i === last - 1 ? T.bloom[i + 1] : T.glow[i + 1], x = this.fx('up', i); x.uniforms.tMap.value = a; x.uniforms.tBase.value = T.bloom[i]; x.uniforms.step.value.set(1 / a.w, 1 / a.h); this.run(x, face(T.glow[i])) }
+      F.tBloom.value = T.glow[0] ?? null; part = T.bloom[Math.min(3, last)]; const x = this.fx('meter'), prev = this.meter[this.meterAt], next = this.meter[this.meterAt ^= 1]; x.uniforms.tMap.value = part; x.uniforms.tPrev.value = prev; x.uniforms.speed.value = this.fresh || out ? 1 : 1 - Math.exp(-dt * 2.2); if (out) this.meterAt ^= 1 /* the eye that looks at the game remembers nothing of it */; else this.fresh = false; this.run(x, face(next)); F.tLum.value = next; F.tPart.value = part; F.part0.value.set(P.local, this.room, 1 / part.w, 1 / part.h)
+    } else F.part0.value.x = 0
     // 5. shafts of light
     let rays = 0
     if (Q.rays && P.rays > 0 && sunVisible > 0) {
-      const s = _v.copy(GLOBALS.gSunDir.value).multiplyScalar(1e4).add(cam.position as Vector3).project(cam)
-      const facing = _v2.copy(GLOBALS.gSunDir.value).dot(_v3.set(0, 0, -1).transformDirection(cam.matrixWorld)), edge = Math.max(Math.abs(s.x), Math.abs(s.y))
-      rays = facing > 0 ? sunVisible * Math.min(1, Math.max(0, 1.6 - edge) * 1.6) * Math.min(1, facing * 3) : 0
-      if (rays > 0.01) {
-        const sx = s.x * 0.5 + 0.5, sy = s.y * 0.5 + 0.5, x = m.rayMask.uniforms; x.tMap.value = src; x.tDepth.value = T.scene.depthTexture; x.uSun.value.set(sx, sy); x.uAspect.value = w / h; this.pass(m.rayMask, T.rays[0])
-        const b = m.rayBlur.uniforms; b.uSun.value.set(sx, sy); b.tMap.value = T.rays[0].texture; b.uStep.value = 0.008; this.pass(m.rayBlur, T.rays[1]); b.tMap.value = T.rays[1].texture; b.uStep.value = 0.055; this.pass(m.rayBlur, T.rays[0]); F.tRays.value = T.rays[0].texture
+      const s = _v.copy(GLOBALS.gSunDir.value).multiplyScalar(1e4).add(cam.position as Vector3).project(cam), facing = _v2.copy(GLOBALS.gSunDir.value).dot(_v3.set(0, 0, -1).transformDirection(cam.matrixWorld)), edge = Math.max(Math.abs(s.x), Math.abs(s.y)); rays = facing > 0 ? sunVisible * Math.min(1, Math.max(0, 1.6 - edge) * 1.6) * Math.min(1, facing * 3) : 0
+      if (rays > 0.01 && !this.there([this.fx('rayMask'), face(T.rays[0])], [this.fx('rayBlur'), face(T.rays[0])])) rays = 0; if (rays > 0.01) {
+        const sx = s.x * 0.5 + 0.5, sy = 0.5 - s.y * 0.5, x = this.fx('rayMask'); x.uniforms.tMap.value = src; x.uniforms.sunAt.value.set(sx, sy); x.uniforms.aspect.value = w / h; this.run(x, face(T.rays[0]))
+        for (let i = 0; i < 2; i++) { const b = this.fx('rayBlur', i); b.uniforms.sunAt.value.set(sx, sy); b.uniforms.tMap.value = T.rays[i]; b.uniforms.stride.value = i ? 0.055 : 0.008; this.run(b, face(T.rays[1 - i])) } F.tRays.value = T.rays[0]
       }
     }
     // Beams through the air, wherever something casts a shadow
-    const map = (this.sun as any)?.shadow?.map?.depthTexture; let beams = 0
-    if (Q.rays && P.rays > 0 && sunVisible > 0 && persp && map && this.dust >= 0) {
-      const x = m.beams.uniforms, sh = (this.sun as any).shadow; setDepth(m.beams); x.tSun.value = map; x.uSunM.value = sh._matrices; x.uSunC.value = sh._cascadeData; x.uCamWorld.value.copy(cam.matrixWorld); x.uDust.value.x = this.dust; this.pass(m.beams, T.beams[0])
-      m.aoBlur.uniforms.tMap.value = T.beams[0].texture; m.aoBlur.uniforms.uDir.value.set(1 / T.beams[0].width, 0); this.pass(m.aoBlur, T.beams[1]); m.aoBlur.uniforms.tMap.value = T.beams[1].texture; m.aoBlur.uniforms.uDir.value.set(0, 1 / T.beams[0].height); this.pass(m.aoBlur, T.beams[0])
-      F.tBeams.value = T.beams[0].texture; F.uBeams.value.set(1 / T.beams[0].width, 1 / T.beams[0].height); beams = P.rays
+    let beams = 0
+    if (!lit && Q.rays && P.rays > 0 && sunVisible > 0 && persp && this.sunMap && E.sunParts.value.y > 0 && this.dust >= 0 && this.there([this.fx('beams'), face(T.beams[0])], [this.fx('soften'), face(T.beams[0])])) {
+      const x = this.fx('beams'), a = T.beams[0]; x.uniforms.dust.value = this.dust; this.run(x, face(a)); for (let i = 0; i < 2; i++) { const s = this.fx('soften', 2 + i); s.uniforms.tMap.value = T.beams[i]; s.uniforms.dir.value.set(i ? 0 : 1 / a.w, i ? 1 / a.h : 0); this.run(s, face(T.beams[1 - i])) }
+      F.tBeams.value = a; F.beamStep.value.set(1 / a.w, 1 / a.h); beams = P.rays
     }
-    F.uSunlight.value.copy(GLOBALS.gSunColor.value).multiplyScalar(beams * 0.36)
+    F.sunlight.value.copy(GLOBALS.gSunColor.value).multiplyScalar(beams * 0.36)
     // 6. focus
-    const dof = Q.dof && P.dof > 0 && persp
-    if (dof) { setDepth(m.dof); m.dof.uniforms.tMap.value = src; m.dof.uniforms.uTexel.value.set(1 / w, 1 / h); m.dof.uniforms.uFocus.value.set(P.focus, P.focusRange, P.dof); m.dof.uniforms.uAspect.value = w / h; this.pass(m.dof, T.dof); F.tDof.value = T.dof.texture }
+    const dof = Q.dof && P.dof > 0 && persp; if (dof) { const x = this.fx('dof'); x.uniforms.tMap.value = src; x.uniforms.focus.value.set(P.focus, P.focusRange, P.dof); x.uniforms.aspect.value = w / h; this.run(x, face(T.needDof())); F.tDof.value = T.needDof() }
     // 7. ink
-    const ink = persp ? P.ink * Math.max(1, h / 1080) : 0
-    if (ink > 0) { const t = T.needInk(); setDepth(m.ink); m.ink.uniforms.uTexel.value.set(ink / w, ink / h); this.pass(m.ink, t); F.tInk.value = t.texture }
+    const ink = persp ? P.ink * Math.max(1, h / 1080) : 0; if (ink > 0) { const t = T.needInk(), x = this.fx('ink'); x.uniforms.step.value.set(ink / w, ink / h); this.run(x, { ...face(t), colors: [t.faces[0]] }); gpu.pictures.halve(t.tex, gpu.encoder); F.tInk.value = t }
     // 8. the grade
-    setDepth(m.final); F.tMap.value = src; F.uRes.value.set(w, h); F.uTime.value = GLOBALS.gTime.value % 100
+    F.tMap.value = src; F.res.value.set(w, h); F.time.value = GLOBALS.gTime.value % 100
     const L = this.room > 0 ? this.lamplight : undefined, k = this.room, num = (n: 'saturation' | 'warmth' | 'split') => L?.to[n] !== undefined && P[n] === L.from[n] ? P[n] + (L.to[n]! - P[n]) * k : P[n], col = (n: 'shadows' | 'highlights', v: Vector3) => { v.fromArray(P[n]); if (L?.to[n] && P[n].every((x, i) => x === L.from[n][i])) v.lerp(_tint.fromArray(L.to[n]!), k) }
     F.uA.value.set(P.exposure * (this.dim < 1 && F.tLum.value ? Math.max(0.12, this.dim) ** P.auto : 1), P.auto * (F.tLum.value ? 1 : 0), P.contrast, num('saturation')); F.uB.value.set(num('warmth'), P.tintShift, num('split'), P.fade); F.uC.value.set(Q.bloom ? P.bloom : 0, P.rays * rays, P.vignette, P.grain); F.uD.value.set(P.fringe, px > 1 ? 0 : P.sharpen, P.rush, P.palette)
-    F.uEye.value.set(P.gloom, 2 ** (this.bright > 0 ? -0.62 * this.bright : -0.32 * this.bright)); F.uBack.value.set(persp ? this.backdrop : 0, P.focus, P.focusRange); col('shadows', F.uShadows.value); col('highlights', F.uHighlights.value); F.uInk.value.set(...P.inkColor, ink); F.uFlash.value.fromArray(P.flash); F.uTone.value = { film: 0, agx: 1, neutral: 2, punch: 3, none: 4 }[P.tone]; F.uOn.value.set(dof ? 1 : 0, this.late.children.length ? 1 : 0, px > 1 ? 1 : 0, Math.max(1.5, 3.3 + Math.log2(h / 1080))); F.uCamWorld.value.copy(cam.matrixWorld)
+    F.eyes.value.set(P.gloom, 2 ** (this.bright > 0 ? -0.62 * this.bright : -0.32 * this.bright)); F.back.value.set(persp ? this.backdrop : 0, P.focus, P.focusRange); col('shadows', F.shadows.value); col('highlights', F.highlights.value); F.ink.value.set(...P.inkColor, ink); F.flash.value.fromArray(P.flash); F.tone.value = { film: 0, agx: 1, neutral: 2, punch: 3, none: 4 }[P.tone]; F.on.value.set(dof ? 1 : 0, covered ? 1 : 0, px > 1 ? 1 : 0, Math.max(1.5, 3.3 + Math.log2(h / 1080)))
+    const peak = F.peak.value = this.glow && !out && glowing() && !(P.palette > 1) ? Math.max(1, P.peak) : 1
     // 9. smooth edges, unless the look wants pixels. Grain comes after that.
-    if (this.smooths) { const x = m.smooth.uniforms, t = T.needLast(); F.uC.value.w = 0; this.pass(m.final, t); x.tMap.value = t.texture; x.uTexel.value.set(1 / w, 1 / h); x.uTime.value = F.uTime.value; x.uGrain.value = P.grain }
-    this.quad.material = this.smooths ? m.smooth : m.final; gl.setRenderTarget(out)
-    if (!out) { gl.setViewport(view.x, view.y, view.w, view.h); gl.setScissor(view.x, view.y, view.w, view.h); gl.setScissorTest(true) }
-    gl.render(this.holder, this.cam)
-    if (!out) gl.setScissorTest(false)
-    gl.autoClear = true
+    const to: Canvas = out ?? { w: gpu.card.canvas.width, h: gpu.card.canvas.height, colors: this.rehearsing ? [] : [gpu.card.context.getCurrentTexture().createView()], fine: [], formats: [gpu.card.format], samples: 1 }, o = { clear: first, last: true, rect: out ? out.rect : [Math.round(view.x * pr), to.h - Math.round(view.y * pr) - H, Math.min(W, to.w), Math.min(H, to.h)] as [number, number, number, number] }; if (o.rect && !out) { o.rect[0] = Math.max(0, Math.min(o.rect[0], to.w - o.rect[2])); o.rect[1] = Math.max(0, Math.min(o.rect[1], to.h - o.rect[3])) }
+    const own = out ? [] : this.after.filter((x) => x.visible && this.fits(x, face(T.needLast(0)))), soft = this.smooths; if (!soft && !own.length) this.run(final, to, o)
+    else {
+      let t = T.needLast(0); if (soft) F.uC.value.w = 0; this.run(final, face(t)); own.forEach((x, i) => { if (x.uniforms.tMap) x.uniforms.tMap.value = t; if (!soft && i === own.length - 1) return this.run(x, to, o); this.run(x, face(t = T.needLast((i + 1) % 2))) })
+      if (soft) { const x = this.fx('smooth'); x.uniforms.tMap.value = t; x.uniforms.step.value.set(1 / w, 1 / h); x.uniforms.time.value = F.time.value; x.uniforms.grainy.value = P.grain; x.uniforms.peak.value = peak; this.run(x, to, o) }
+    }
+    if (!out && !this.turning && gpu.changed()) this.renew(T, scene, cam); gpu.submit(); if (night) gpu.turns.SUN = false
   }
+  /** Draws how near these things are to the eye of this picture, each pixel the nearest of them. */
+  private nearest(list: ReturnType<Drawer['near']>[0], to: Sheet) {
+    const { gpu, casting: C, eyes: E } = this, e = C.viewProj.value.copy(E.viewProj.value).elements; for (let i = 0; i < 4; i++) e[i * 4 + 2] = e[i * 4 + 3] - e[i * 4 + 2]; C.eye.value.copy(E.eye.value); C.look.value.copy(E.look.value); C.casting.value = 1; gpu.count.passes++
+    const pass = gpu.encoder.beginRenderPass({ label: 'glass', colorAttachments: [], depthStencilAttachment: { view: to.faces[0], depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' } }); this.drawer.draw(pass, list, this.sight, gpu.group0({}, false, 'shadow'), gpu.eye(C)); pass.end()
+  }
+  /** Width of the page's picture in page pixels. */ across = 1
   private get smooths() { const P = this.post; return this.quality.smooth && !(P.pixel > 1) && !(P.palette > 1) }
+  /** @internal A new scene begins. */ leave() { this.drawer.leave(); this.air.drop(); for (const s of this.seens.values()) s.drop(); this.seens.clear(); this.scene = undefined }
   /** Forget brightness adaptation, for a hard cut. */
-  cut() { this.lumFresh = true }
+  cut() { this.fresh = true; this.cuts++ }
+
+  /** Mirrors that come behind the first picture rise in half a second. */ private risen = 0
+  /** Tools do not make shaders ready, they wait for each. So that they do not call late what a player's loading screen would have made ready, it is only written down here. */
+  private foretell(T: Targets, scene: Object3D, cam: Camera) { const { gpu } = this; gpu.dry = true; try { this.askAll(T, scene, cam) } finally { gpu.dry = false } }
+  /** A material was changed while the game runs. Whoever is in sight has its new shader by now; this asks for those of all who rest. */
+  private renew(T: Targets, scene: Object3D, cam: Camera) { const { gpu } = this; if (gpu.patient) return this.foretell(T, scene, cam); gpu.foreseen = true; try { this.askAll(T, scene, cam) } finally { gpu.foreseen = false } }
+  /** @internal What this scene was told to foresee. What all its shaders need is only known when it is there, and may change while it is played (see turn()): so these things are asked for with all others. */ readonly coming = new Set<Object3D>()
+  /** Asks for the shaders of all there is, as things are drawn now; for the one that bent air and glass need first; and for those that paint light in the air: the eye may turn to the sun, or the sun rise, at any moment. And something that is seen through may come. */
+  private askAll(T: Targets, scene: Object3D, cam: Camera) { this.air.ready(); this.pipeOf(this.second(T), T.onDepth, true); this.pipeOf(this.fx('copy'), face(T.color)); if (T.rays.length && this.post.rays > 0) { for (const x of ['rayMask', 'rayBlur'] as const) this.pipeOf(this.fx(x), face(T.rays[0])); for (const x of ['beams', 'soften'] as const) this.pipeOf(this.fx(x), face(T.beams[0])) } this.drawer.gather(scene, false, cam, true, true); this.drawer.gather(this.late, true, cam, false, true); for (const o of this.coming) this.drawer.gather(o, false, cam, false, true); this.drawer.ready(this.drawer.on(T.solid), this.drawer.on({ ...face(T.color), depthFormat: T.depth.made }), this.drawer.on(T.onDepth), [SUN, ...(this.cones.length || this.aimed ? ['depth32float' as const] : [])]) }
+  /** @internal Is there a three.js light of the game's own that shines one way or throws a shadow? */ aimed = false
+  private goal: Partial<Gpu['turns']> = {}; private turning = false
+  /** Turns a switch of all shaders (see gpu.turns), from the next picture on, or as soon as they are translated: until then everything is drawn as before. */
+  turn(k: keyof Gpu['turns'], on: boolean) { this.goal[k] = on }
+  /** @internal Nothing of this scene has been shown yet: switches turn at once. */ unseen = true; /** @internal Says what there is now, before anything is drawn. */ look?: () => void
+  private turnAll(scene: Object3D, cam: Camera) {
+    if (this.unseen) { this.aimed = false; scene.traverseVisible((o: any) => { this.aimed ||= !!(o.isSpotLight || o.isRectAreaLight || o.isDirectionalLight && o.castShadow) }); this.look?.() } const { gpu, goal } = this, now = this.unseen, t = gpu.turns, T = [...this.sets.values()].pop(); let other = false; for (const k in goal) if ((goal as any)[k] !== (t as any)[k]) other = true
+    if (!other || this.turning && !now) return; if (now || gpu.patient || !T) { const shine = t.SHINE; Object.assign(t, goal); if (now && !gpu.patient) t.SHINE &&= shine; if (!now && T) this.foretell(T, scene, cam); return } // nobody waits for the first picture because of mirrors: their shaders are long. They come behind it, once and for all
+    const was = { ...t }, next = { ...goal }, calm = Object.keys(goal).every((k) => k === 'SHINE' || (goal as any)[k] === (t as any)[k]); Object.assign(t, next); gpu.foreseen = true; gpu.idle = calm; gpu.begin(); this.askAll(T, scene, cam); gpu.submit(); gpu.foreseen = gpu.idle = false; const asked = gpu.pending(calm); Object.assign(t, was); this.turning = true; void Promise.all(asked).then(() => { Object.assign(t, next); this.turning = false })
+  }
+  /** While a picture is rehearsed no shader is forced through: what is missing is asked for, and what it would have drawn is left out. */ private rehearsing = false
+  /** Draws a picture that nobody will see, to find out what it needs. All of that is asked for at once and in its order, beside the main thread of the card, where one shader after the other would hold up everything else. */
+  private rehearse(draw: () => void) {
+    const { gpu } = this, was = gpu.patient; gpu.patient = false; this.rehearsing = this.unseen = true // the first of its scene: all switches of the shaders turn at once
+    try { draw() } finally { gpu.patient = was; this.rehearsing = false; this.unseen = this.fresh = true; for (const s of this.seens.values()) s.drop(); this.seens.clear(); this.air.drop() }
+  }
+  /**
+   * Makes a scene ready while the loading screen still moves. A card that has never seen a game needs up to a quarter of a second for each shader, however short: so only those of the first picture are waited for,
+   * most seconds at the longest. Whatever else may show at some moment is asked for behind them, and all but the hastiest players find it there.
+   */
+  async warm(draw: () => void, scene: Scene, view: View, told?: (done: number) => void, most = 15000) {
+    this.rehearse(draw); const first = this.gpu.pending(); mark('rehearsed'); let done = 0; for (const p of first) void p.then(() => told?.(++done / first.length))
+    await Promise.race([Promise.all(first), new Promise((r) => setTimeout(r, most))]); mark('first shaders'); this.others(scene, view) // not sooner: the browser reads one shader after the other, and these would only be in the way
+  }
+  private behind: (() => void)[] | null = []
+  /** @internal Asks for shaders that no first picture needs, behind those that it does need. */ later(ask: () => void) { if (this.behind && !this.gpu.patient) this.behind.push(ask); else ask() }
+  /** @internal From now on nothing waits behind the first picture. */ release() { const b = this.behind; this.behind = null; if (b) for (const f of b) f() }
+  /** @internal Asks for what every picture needs, whatever it shows: there is time for that while the first scene is being built. */
+  early() {
+    const { gpu, quality: Q, post: P } = this, { canvas } = gpu.card, px = Math.max(1, P.pixel); if (gpu.patient || gpu.card.software) return
+    const T = this.targets(Math.max(2, Math.round(canvas.width / px)), Math.max(2, Math.round(canvas.height / px))), ask = (x: Shader, on: Canvas, depth = false) => { this.pipeOf(x, on, depth) }, was = gpu.turns.AIR, airy = gpu.turns.AIR = Q.air[0] > 0 && gpu.card.kind === 'webgpu' // hardly a sky is without any haze
+    if (T.fineDepth) { const x = this.fx('depth'); x.uniforms.fine.value = T.fineDepth; ask(x, T.onDepth, true) } if (Q.bloom && (P.bloom > 0 || P.auto > 0) && T.bloom.length) { ask(this.fx('down', 0), face(T.bloom[0])); if (P.bloom > 0) ask(this.fx('up', 0), face(T.glow[0])); ask(this.fx('meter'), face(this.meter[0])) }
+    const screen: Canvas = { w: 1, h: 1, colors: [], fine: [], formats: [gpu.card.format], samples: 1 }; if (this.smooths) { ask(this.fx('grade'), face(T.needLast(0))); ask(this.fx('smooth'), screen) } else ask(this.fx('grade'), screen); if (airy) this.air.ready(true); gpu.turns.AIR = was
+  }
+  /** Asks for all that the first picture has not asked for. */
+  private others(scene: Scene, view: View) {
+    const { gpu } = this, { turns } = gpu, was = gpu.patient, shine = turns.SHINE; gpu.patient = false; gpu.idle = true; turns.SHINE = !!this.goal.SHINE // see turnAll()
+    try {
+      const pr = gpu.card.canvas.width / Math.max(1, this.across), px = Math.max(1, this.post.pixel), T = this.targets(Math.max(2, Math.round(view.w * pr / px)), Math.max(2, Math.round(view.h * pr / px)))
+      if ((gpu.turns.NEAR || gpu.turns.SHINE) && !this.keeper) { const s = new Seen(gpu); s.w = T.w; s.h = T.h; (this.keeper = new Keeper(this)).ask(s, T.color); if (gpu.turns.NEAR) (this.bounce ??= new Bounce(this)).ask(s, T); s.drop() }
+      gpu.begin(); scene.updateMatrixWorld(); this.askAll(T, scene, view.camera); gpu.submit()
+      this.release()
+    } finally { gpu.patient = was; gpu.idle = false; turns.SHINE = shine }
+  }
+  /** @internal Asks for the shaders and pictures of things that are not in the scene yet. once: they come now, as in a menu, and no switch that turns later needs to know of them. */
+  async foresee(things: Object3D[], cam: Camera, once = false) {
+    for (const o of things) { o.updateMatrixWorld(); if (!once) this.coming.add(o) } if (this.unseen && !once) return; const { gpu, drawer } = this, was = gpu.patient; gpu.patient = false; gpu.foreseen = true
+    try {
+      const T = this.targets(...[...this.sets.values()].map((t) => [t.w, t.h] as [number, number]).pop() ?? [2, 2]); gpu.begin(); things.forEach((o, i) => drawer.gather(o, false, cam, !i, true)); if (things.length) drawer.ready(drawer.on(T.solid), drawer.on({ ...face(T.color), depthFormat: T.depth.made }), drawer.on(T.onDepth), [SUN]); gpu.submit()
+    } finally { gpu.patient = was; gpu.foreseen = false }
+    await Promise.all(gpu.pending())
+  }
+  /** Draws how far everything lies from a camera without perspective: 0 near, 1 far. Into a sheet made of depth. False if some of it has no shaders yet: while a game runs nobody waits for them, and whoever asked comes again. */
+  heights(scene: Object3D, cam: OrthographicCamera, to: Sheet): boolean {
+    const { gpu, casting: C, sight, drawer: D } = this
+    gpu.begin(); scene.updateMatrixWorld(); cam.updateMatrixWorld(); D.gather(scene, false, cam); lookThrough(C, cam, to.w, to.h); const e = _p.copy(cam.projectionMatrix).elements; for (let i = 0; i < 4; i++) e[i * 4 + 2] = 0.5 * (e[i * 4 + 3] + e[i * 4 + 2]); C.viewProj.value.multiplyMatrices(_p, cam.matrixWorldInverse); C.casting.value = 1
+    sight.from(C.viewProj.value); sight.mask = cam.layers.mask; sight.at.copy(C.eye.value); sight.dir.copy(C.look.value); const on: Canvas = { w: to.w, h: to.h, colors: [], fine: [], depth: to.faces[0], formats: [], depthFormat: to.made, samples: 1 }, list = D.pick('shadow', sight, D.on(on), undefined, true)
+    if (!gpu.patient && list.some((r) => !r.pipe.made && !r.pipe.dead)) { gpu.submit(); return false }
+    const pass = gpu.encoder.beginRenderPass({ label: 'heights', colorAttachments: [], depthStencilAttachment: { view: to.faces[0], depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' } }); D.draw(pass, list, sight, gpu.group0({}, false, 'shadow'), gpu.eye(C)); pass.end(); gpu.submit(); return true
+  }
+  /** Draws a scene of its own into a target: a portrait, a map from above, a picture for a far-off tree. No effects; the light is what the scene brings along and what is given here. */
+  picture(scene: Object3D, cam: Camera, to: RenderTarget | Canvas, o: { clear?: [number, number, number, number] | null; keep?: boolean; layer?: number; level?: number; rect?: [number, number, number, number]; shines?: Shine[]; want?: (o: Object3D) => boolean } = {}) {
+    const { gpu, casting: C, sight } = this, on = (to as RenderTarget).isRenderTarget ? gpu.pictures.target(to as RenderTarget, o.layer, o.level) : to as Canvas, rect = o.rect ?? on.rect, [, , w, h] = rect ?? [0, 0, on.w, on.h], was = gpu.patient; if (this.unseen) this.turnAll(scene, cam) /* while it still shows whether a player waits: nobody does for mirrors */; gpu.patient = !this.rehearsing; let lent = false
+    try {
+      gpu.begin(); scene.updateMatrixWorld(); cam.updateMatrixWorld(); const D = this.drawer; D.gather(scene, false, cam); lookThrough(C, cam, w, h); C.casting.value = 0; C.air.value.w = 0; C.sunParts.value.set(0, -1, 0, 0); sight.from(C.viewProj.value); sight.mask = cam.layers.mask; sight.eye = cam; sight.at.copy(C.eye.value); sight.dir.copy(C.look.value)
+      this.lights.take(D.lights as Light[]); const shines = [...o.shines ?? [], ...this.lights.own], cones = shines.some((s) => !!s.dir); if (cones && !gpu.turns.CONES) { gpu.turns.CONES = true; lent = true } this.lights.sort(shines, cam, w, h, Math.min(64, gpu.mostLamps), C); gpu.lamps(this.lights.list.subarray(0, Math.max(1, this.lights.n) * 24) as Float32Array<ArrayBuffer>, (C.lamps.value.y ? this.lights.grid : NONE) as Uint32Array<ArrayBuffer>)
+      GLOBALS.gHemiSky.value.add(this.lights.sky); GLOBALS.gHemiGround.value.add(this.lights.ground); const at = gpu.eye(C); GLOBALS.gHemiSky.value.sub(this.lights.sky); GLOBALS.gHemiGround.value.sub(this.lights.ground)
+      const solid = [...D.pick('solid', sight, D.on(on), o.want)], late = [...D.pick('late', sight, D.on(on), o.want)], pass = gpu.pass(on, { label: 'picture', clear: o.clear === undefined ? [0, 0, 0, 0] : o.clear, depth: on.depth ? o.clear === null ? 'load' : 'clear' : 'none', keepDepth: !!o.keep }); if (rect) pass.setViewport(...rect, 0, 1)
+      D.draw(pass, solid, sight, gpu.group0({}, false, 'solid'), at); D.draw(pass, late, sight, gpu.group0({}, false, 'late'), at); pass.end(); gpu.submit()
+    } finally { gpu.patient = was; if (lent) gpu.turns.CONES = false }
+  }
 }
-/** The other side casts the shadow, as in three.js. */
-const TURNED = [1, 0, 2] as const, _bare = new Scene()
-const _v = new Vector3(), _v2 = new Vector3(), _v3 = new Vector3()
+/** How deep lies what the sun meets first: 65,536 steps over some hundred metres are some millimetres each. */
+const SUN: GPUTextureFormat = 'depth16unorm'
+const stencilled = (gpu: Gpu): GPUTextureFormat => gpu.device.features.has('depth32float-stencil8') ? 'depth32float-stencil8' : 'depth24plus-stencil8'
+const NONE = new Uint32Array(4), flag = (x: Shader, k: string, v: number) => { if (x.flags[k] !== v) { x.flags[k] = v; x.needsUpdate = true } }
+/** A sheet as something to draw on. */
+export const face = (s: Sheet, i = 0): Canvas => ({ w: s.w, h: s.h, colors: [s.faces[i]], fine: [], formats: [s.made], samples: s.samples })
 
 class Targets {
-  scene: WebGLRenderTarget; copy: WebGLRenderTarget; ao: WebGLRenderTarget[]; beams: WebGLRenderTarget[]; bloom: WebGLRenderTarget[] = []; bloomUp: WebGLRenderTarget[] = []; rays: WebGLRenderTarget[]; dof: WebGLRenderTarget
-  constructor(w: number, h: number, q: Quality) {
-    const half = (x: number, k: number) => Math.max(1, Math.round(x / k)), hdr = (a: number, b: number) => new WebGLRenderTarget(a, b, { type: HalfFloatType, depthBuffer: false })
-    this.scene = new WebGLRenderTarget(w, h, { type: HalfFloatType, samples: q.msaa, depthBuffer: true, stencilBuffer: true }) // the stencil keeps heroes behind walls from being painted twice where their limbs overlap
-    const d = this.scene.depthTexture = new DepthTexture(w, h, UnsignedInt248Type); d.format = DepthStencilFormat; d.minFilter = d.magFilter = NearestFilter
-    this.copy = hdr(half(w, 2), half(h, 2)); this.ao = [0, 1].map(() => hdr(half(w, 2), half(h, 2))); this.beams = [0, 1].map(() => q.rays ? hdr(half(w, 2), half(h, 2)) : hdr(1, 1))
-    for (let i = 0, a = half(w, 2), b = half(h, 2); i < 6 && Math.min(a, b) > 3; i++, a = half(a, 2), b = half(b, 2)) { this.bloom.push(hdr(a, b)); this.bloomUp.push(hdr(a, b)) }
-    this.rays = [0, 1].map(() => hdr(half(w, 4), half(h, 4))); this.dof = hdr(half(w, 2), half(h, 2))
+  /** The solid scene as the card draws it. */ solid: Canvas; fine?: Sheet; fineDepth?: Sheet; color: Sheet; depth: Sheet; depthFace: GPUTextureView; onDepth: Canvas
+  /** Half as wide and high. */ private readonly a: number; private readonly b: number; private behind?: Sheet; private near?: Sheet; private told?: Sheet; beams: Sheet[] = []; bloom: Sheet[] = []; glow: Sheet[] = []; rays: Sheet[] = []; private all: Sheet[] = []
+  constructor(private gpu: Gpu, readonly w: number, readonly h: number, q: Quality) {
+    const half = (x: number, k: number) => Math.max(1, Math.round(x / k)), hdr = (name: string, a: number, b: number) => this.sheet(name, a, b, HDR), stencil = stencilled(gpu)
+    this.color = hdr('scene', w, h); this.depth = this.sheet('depth', w, h, stencil); this.depthFace = this.depth.tex.createView(); this.onDepth = { w, h, colors: [], fine: [], depth: this.depthFace, formats: [], depthFormat: stencil, samples: 1 }
+    if (q.msaa) { this.fine = this.sheet('scene, four samples', w, h, HDR, { samples: 4 }); this.fineDepth = this.sheet('depth, four samples', w, h, 'depth32float', { samples: 4 }); this.solid = { w, h, colors: [this.color.faces[0]], fine: [this.fine.faces[0]], depth: this.fineDepth.faces[0], formats: [HDR], depthFormat: 'depth32float', samples: 4 } }
+    else this.solid = { ...face(this.color), depth: this.depthFace, depthFormat: stencil }
+    this.a = half(w, 2); this.b = half(h, 2); if (q.rays) { this.beams = [0, 1].map(() => this.sheet('beams', half(w, 2), half(h, 2), 'rg16float')); this.rays = [0, 1].map(() => hdr('rays', half(w, 4), half(h, 4))) }
+    for (let i = 0, a = half(w, 2), b = half(h, 2); i < 6 && Math.min(a, b) > 3; i++, a = half(a, 2), b = half(b, 2)) { this.bloom.push(hdr('half', a, b)); this.glow.push(hdr('glow', a, b)) }
   }
-  private depth?: WebGLRenderTarget; private ink?: WebGLRenderTarget; private last?: WebGLRenderTarget
+  /** What lies behind water and glass, where the view does not keep it anyway. */ get copy() { return this.behind ??= this.sheet('behind', this.a, this.b, HDR) }
+  /** What every second pixel finds around it, before neighbours share it, and what each square of 8 by 8 of these has to tell: see bounce.ts. */ get around() { return this.near ??= this.sheet('around', Math.max(1, this.w >> 1), Math.max(1, this.h >> 1), HDR, { storage: true }) }
+  get news() { return this.told ??= this.sheet('news of light', Math.ceil(this.around.w / 8), Math.ceil(this.around.h / 8), HDR, { storage: true }) }
+  private sheet(name: string, w: number, h: number, f: GPUTextureFormat, o: { samples?: 1 | 4; mips?: number; storage?: boolean } = {}) { const s = this.gpu.pictures.sheet(name, w, h, f, o); this.all.push(s); return s }
+  private ink?: Sheet; private lasts: Sheet[] = []; private dof?: Sheet; private nears: Sheet[] = []
   /** The finished picture, before its edges are smoothed. */
-  needLast() { return this.last ??= new WebGLRenderTarget(this.scene.width, this.scene.height, { depthBuffer: false }) }
-  needDepth() { if (!this.depth) { const { width: w, height: h } = this.scene; this.depth = new WebGLRenderTarget(w, h); const d = this.depth.depthTexture = new DepthTexture(w, h, UnsignedIntType); d.minFilter = d.magFilter = NearestFilter } return this.depth }
-  needInk() { return this.ink ??= new WebGLRenderTarget(this.copy.width, this.copy.height, { format: RedFormat, depthBuffer: false, generateMipmaps: true, minFilter: LinearMipmapLinearFilter }) }
-  dispose() { this.ink?.dispose(); this.last?.dispose(); this.depth?.depthTexture?.dispose(); this.depth?.dispose(); for (const t of [this.scene, this.copy, this.dof, ...this.ao, ...this.beams, ...this.bloom, ...this.bloomUp, ...this.rays]) t.dispose(); this.scene.depthTexture?.dispose() }
+  needLast(i: number) { return this.lasts[i] ??= this.sheet('last', this.w, this.h, this.gpu.card.glow ? HDR : 'rgba8unorm') }
+  /** A second depth: see the late pass. */ private deep?: { sheet: Sheet; on: Canvas }
+  needDeep() { if (!this.deep) { const sheet = this.sheet('depth, seen through', this.w, this.h, this.depth.made); this.deep = { sheet, on: { ...this.onDepth, depth: sheet.tex.createView() } } } return this.deep }
+  needNear(i: number) { return this.nears[i] ??= this.sheet('near bodies', this.w, this.h, 'depth32float') }
+  needDof() { return this.dof ??= this.sheet('focus', this.a, this.b, HDR) }
+  needInk() { return this.ink ??= this.sheet('ink', this.a, this.b, 'r8unorm', { mips: Math.floor(Math.log2(Math.max(this.a, this.b))) + 1 }) }
+  dispose() { for (const s of this.all) s.dispose() }
 }
-
-/** Film grain: whole numbers, so that it stays noise however long a game runs. A little of the neighbours in every grain makes it 1.3 pixels wide; 24 new pictures a second. */
-const GRAIN = /* glsl */`
-float grainAt( highp uvec2 v, highp uint f ) { v = ( v + f * uvec2( 2447u, 7919u ) ) * 1664525u + 1013904223u; v.x += v.y * 1664525u; v.y += v.x * 1664525u; v ^= v >> 16u; v.x += v.y * 1664525u; v.y += v.x * 1664525u; v ^= v >> 16u; return ( float( v.x & 65535u ) + float( v.y & 65535u ) ) / 65535.0 - 1.0; }
-float grain( vec2 at, float high, float time ) { highp uvec2 p = uvec2( at / max( 1.0, floor( high / 1080.0 + 0.4 ) ) ); highp uint f = uint( time * 24.0 ); return 0.62 * grainAt( p, f ) + 0.22 * ( grainAt( p + uvec2( 1u, 0u ), f ) + grainAt( p + uvec2( 0u, 1u ), f ) ) + 0.12 * grainAt( p + 1u, f ); }
-`
-const FINAL = /* glsl */`${DEPTH}${BEND}
-${GRAIN}uniform sampler2D tMap, tBloom, tRays, tLum, tDof, tInk, tBeams, tPart; uniform vec4 uPart; uniform vec2 uRes, uBeams, uEye; uniform vec3 uSunlight, uBack; uniform float uTime, uTone; uniform vec4 uA, uB, uC, uD, uInk, uFlash, uOn; uniform vec3 uShadows, uHighlights; uniform mat4 uCamWorld;
-${AIR_PARS}
-${AIR_GLSL}
-float lum( vec3 c ) { return dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ); }
-// Leaves the middle as it was painted, rounds off the darks a little and rolls bright light off to white, keeping most of its hue.
-vec3 roll( vec3 x ) { const float M = 0.22, S = 0.53; vec3 toe = M * pow( x / M, vec3( 1.28 ) ), top = 1.0 - ( 1.0 - S ) * exp( ( S - x ) / ( 1.0 - S ) ); return mix( mix( toe, x, smoothstep( 0.0, M, x ) ), top, step( S, x ) ); }
-// Firelight on red and brown things would end in plain red. The brighter such an orange gets, the more it leans towards yellow, as to the eye and on film; reds without orange in them stay red.
-vec3 ember( vec3 x ) { float g = x.g / x.r, k = smoothstep( 0.3, 2.2, x.r ) * smoothstep( 0.012, 0.07, ( x.g - x.b ) / x.r ) * ( 1.0 - smoothstep( 0.3, 0.62, g ) ); x.g += x.r * max( 0.0, 0.44 - g ) * 0.58 * k; return x; }
-vec3 film( vec3 x ) { x = ember( max( x, vec3( 1e-5 ) ) ); float m = max( x.r, max( x.g, x.b ) ); vec3 t = roll( vec3( m ) ), keep = mix( x * ( t.x / m ), t, smoothstep( 1.2, 14.0, m ) * 0.85 ); return clamp( mix( keep, roll( x ), 0.5 ), 0.0, 1.0 ); }
-vec3 agx( vec3 c ) { const mat3 I = mat3( 0.842479062253094, 0.0423282422610123, 0.0423756549057051, 0.0784335999999992, 0.878468636469772, 0.0784336, 0.0792237451477643, 0.0791661274605434, 0.879142973793104 ), O = mat3( 1.19687900512017, -0.0528968517574562, -0.0529716355144438, -0.0980208811401368, 1.15190312990417, -0.0980434501171241, -0.0990297440797205, -0.0989611768448433, 1.15107367264116 );
-  c = I * max( c, vec3( 1e-10 ) ); c = clamp( ( log2( c ) + 12.47393 ) / 16.5, 0.0, 1.0 ); vec3 x2 = c * c, x4 = x2 * x2; c = 15.5 * x4 * x2 - 40.14 * x4 * c + 31.96 * x4 - 6.868 * x2 * c + 0.4298 * x2 + 0.1191 * c - 0.00232;
-  float l = lum( c ); c = l + 1.35 * ( pow( max( c, vec3( 0.0 ) ), vec3( 1.2 ) ) - l ); c = O * c; return pow( max( c, vec3( 0.0 ) ), vec3( 2.2 ) ); }
-vec3 neutral( vec3 c ) { float x = min( c.r, min( c.g, c.b ) ), off = x < 0.08 ? x - 6.25 * x * x : 0.04; c -= off; float p = max( c.r, max( c.g, c.b ) ); if ( p < 0.76 ) return c; float d = 0.24, n = 1.0 - d * d / ( p + d - 0.76 ); c *= n / p; float g = 1.0 - 1.0 / ( 0.15 * ( p - n ) + 1.0 ); return mix( c, vec3( n ), g ); }
-vec3 punch( vec3 x ) { x *= 1.12; float l = lum( x ); return film( max( l + ( x - l ) * mix( 1.18, 1.0, smoothstep( 0.5, 3.0, l ) ), vec3( 0.0 ) ) ); }
-vec3 scene( vec2 q ) { vec3 c = texture( tMap, q ).rgb; if ( uOn.x > 0.5 ) { vec2 e = 1.6 / uRes; vec4 d = 0.25 * ( texture( tDof, q + e * vec2( 0.4, 1.0 ) ) + texture( tDof, q + e * vec2( -1.0, 0.4 ) ) + texture( tDof, q + e * vec2( -0.4, -1.0 ) ) + texture( tDof, q + e * vec2( 1.0, -0.4 ) ) ); c = mix( c, d.rgb, smoothstep( 0.04, 0.3, d.a ) ); } return c; }
-void main() {
-  vec2 q = uOn.z > 0.5 ? ( floor( vUv * uRes ) + 0.5 ) / uRes : vUv, c = q - 0.5; // whole pixels for the old-console look
-  float asp = uRes.x / uRes.y, r2 = dot( c, c ), back = 0.0; vec3 col;
-  if ( uBack.x > 0.0 ) { float z = -viewZ( texture( tDepth, q ).r ); back = uBack.x * smoothstep( uBack.y + uBack.z * 0.25, uBack.y * 1.25 + uBack.z * 1.7, z ) * ( z > uNearFar.y * 0.98 ? 0.4 : 1.0 ) * mix( 1.0, smoothstep( 0.35, 1.0, texture( tMap, q ).a ), uOn.y ); }
-  if ( uD.z > 0.0 ) { col = vec3( 0.0 ); float n = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ); vec2 wide = c * vec2( 1.0, 0.62 ); float k = uD.z * 0.09 * smoothstep( 0.09, 0.32, dot( wide, wide ) ); for ( int i = 0; i < 9; i ++ ) col += scene( q - c * k * ( float( i ) + n ) / 9.0 ); col /= 9.0; }
-  else if ( uD.x > 0.0 ) { vec2 e = c * r2 * uD.x * 0.05; col = vec3( scene( q + e ).r, scene( q ).g, scene( q - e ).b ); }
-  else col = scene( q );
-  if ( uD.y + back > 0.0 ) { vec2 t = ( 1.0 + back * 1.4 ) / uRes; vec3 a = texture( tMap, q + vec2( t.x, 0 ) ).rgb, b = texture( tMap, q - vec2( t.x, 0 ) ).rgb, d = texture( tMap, q + vec2( 0, t.y ) ).rgb, e = texture( tMap, q - vec2( 0, t.y ) ).rgb; vec3 av = ( a + b + d + e ) * 0.25; vec3 lo = min( min( a, b ), min( d, e ) ), hi = max( max( a, b ), max( d, e ) ); col = mix( clamp( col + ( col - av ) * uD.y, min( lo, col ), max( hi, col ) ), col * 0.2 + av * 0.8, min( 1.0, back * 1.6 ) ); }
-  if ( uInk.w > 0.0 ) {
-    float d0 = texture( tDepth, q ).r, k = bend( q, uInk.w / uRes ), crowd = textureLod( tInk, q, uOn.w ).r, edge = smoothstep( 0.012, 0.05, k ) * max( smoothstep( 0.42, 0.2, crowd ), smoothstep( 0.35, 0.9, k ) );
-    vec3 p = viewPos( q, min( d0, 0.9999 ) ); float air = gecoAirAmount( ( uCamWorld * vec4( p, 1.0 ) ).xyz, uCamWorld[ 3 ].xyz ); col = mix( col, uInk.rgb, edge * ( 1.0 - air ) * 0.92 * mix( 1.0, texture( tMap, q ).a, uOn.y ) );
-  }
-  if ( uSunlight.r > 0.0 ) { float z = -viewZ( texture( tDepth, q ).r ), s = 0.0, w = 0.0; for ( int x = 0; x < 2; x ++ ) for ( int y = 0; y < 2; y ++ ) { vec2 t = texture( tBeams, q + ( vec2( x, y ) - 0.5 ) * uBeams ).rg; float k = 1e-3 + exp( -abs( t.g - z ) / ( 0.05 * z + 0.05 ) ); s += t.r * k; w += k; } col += uSunlight * s / w; }
-  if ( uC.x > 0.0 ) { vec3 b = texture( tBloom, q ).rgb; col += b * uC.x * 0.22; }
-  if ( uC.y > 0.0 ) col += texture( tRays, q ).rgb * uC.y * 0.55;
-  float ex = uA.x, mean = uA.y > 0.0 ? texture( tLum, vec2( 0.5 ) ).r : 0.25; if ( uA.y > 0.0 ) ex *= pow( clamp( 0.36 / mean, 0.3, 14.0 ), uA.y );
-  float part = uPart.x * ( uA.y > 0.0 ? max( uPart.y, smoothstep( 0.22, 0.08, mean ) ) : uPart.y );
-  if ( uA.y > 0.0 ) ex *= mix( 1.0, pow( min( 1.0, 0.3 / max( texture( tLum, vec2( 0.5 ) ).g * ex, 1e-4 ) ), 1.0 - 0.75 * min( 1.0, part * 1.6 ) ), smoothstep( 0.2, 0.05, mean ) ); // in the dark the eye follows what is lit: a face in a beam is no white patch
-  if ( part > 0.0 ) { // every part of the picture is exposed a little for itself; what is as bright as this point counts most, so that no edge gets a halo
-    float me = log( max( lum( col ), 0.0 ) + 0.002 ), s = 0.0, w = 0.0; for ( int x = -1; x <= 1; x ++ ) for ( int y = -1; y <= 1; y ++ ) { float t = texture( tPart, q + vec2( x, y ) * uPart.zw * 1.6 ).a, k = exp( -abs( t - me ) * 0.7 ) * float( ( 2 - abs( x ) ) * ( 2 - abs( y ) ) ); s += t * k; w += k; }
-    float d = s / w + log( ex ) + 2.35; ex *= exp( part * ( d < 0.0 ? 2.1 * ( 1.0 - exp( d * 0.42 ) ) : mix( -0.7, -2.3, smoothstep( 0.3, 0.06, mean ) ) * ( 1.0 - exp( -d * 0.5 ) ) ) );
-  }
-  if ( back > 0.0 ) { vec3 haze = gFogColor + 1e-4; haze = mix( vec3( 1.0 ), haze / lum( haze ), 0.55 ) * mean * 1.15; float l = lum( col ); back *= 1.0 - 0.72 * smoothstep( 1.6, 6.0, l / mean ); col = mix( mix( col, vec3( l ), back * 0.6 ), haze * ( 0.75 + 0.25 * l / ( l + mean ) ), back * 0.62 ); } // the backdrop: less colour, less contrast, towards the haze; fire and lamps keep theirs
-  float vg = smoothstep( 1.02, 0.2, length( c * vec2( mix( 1.0, asp, 0.35 ), 1.0 ) ) * 1.15 ); col *= ex; col *= 1.0 - min( uC.z * 1.3, 0.96 ) * ( 1.0 - vg * vg ) * mix( 0.35, 1.0, smoothstep( 0.0, 0.3, lum( col ) ) ); // the edges of the picture dim what is lit there more than what is dark anyway
-  col *= vec3( 1.0 + uB.x * 0.12, 1.0 - abs( uB.x ) * 0.01 - uB.y * 0.07, 1.0 - uB.x * 0.14 );
-  if ( uTone < 0.5 ) col = film( col ); else if ( uTone < 1.5 ) col = agx( col ); else if ( uTone < 2.5 ) col = neutral( col ); else if ( uTone < 3.5 ) col = punch( col );
-  col = pow( clamp( col, 0.0, 1.0 ), vec3( 1.0 / 2.2 ) );
-  float l = lum( col ); col = mix( vec3( l ), col, uA.w * ( 1.0 - uEye.x * ( 1.0 - smoothstep( 0.04, 0.5, max( col.r, max( col.g, col.b ) ) ) ) ) ); if ( uA.z > 1.0 ) { col = clamp( col, 0.0, 1.0 ); col = mix( 0.5 * pow( 2.0 * col, vec3( uA.z ) ), 1.0 - 0.5 * pow( 2.0 - 2.0 * col, vec3( uA.z ) ), step( 0.5, col ) ); } else col = ( col - 0.5 ) * uA.z + 0.5; // a curve: a straight line would cut off all that is dark
-  vec3 st = mix( uShadows, uHighlights, smoothstep( 0.1, 0.85, l ) ); vec3 soft = mix( 2.0 * col * st + col * col * ( 1.0 - 2.0 * st ), sqrt( max( col, vec3( 0.0 ) ) ) * ( 2.0 * st - 1.0 ) + 2.0 * col * ( 1.0 - st ), step( 0.5, st ) ); col = mix( col, soft, uB.z * 2.0 );
-  col = col * ( 1.0 - uB.w ) + uB.w * 1.4 * uShadows * uShadows; // 0.35 of grey where the shadows have no colour
-  if ( uEye.y != 1.0 ) { float w = max( col.r, max( col.g, col.b ) ); if ( w > 0.0 ) col *= pow( w, uEye.y ) / w; }
-  col = mix( col, uFlash.rgb, uFlash.a * mix( 1.0, smoothstep( 0.0, 0.5, length( c ) ), 0.55 ) );
-  float gn = grain( gl_FragCoord.xy, uRes.y, uTime ); col += gn * uC.w * ( 1.0 - 0.6 * l ) * ( 0.3 + 0.7 * smoothstep( 0.0, 0.2, l ) );
-  if ( uD.w > 1.0 ) { float bay = fract( 52.9829189 * fract( dot( floor( q * uRes ), vec2( 0.06711056, 0.00583715 ) ) ) ) - 0.5; col = floor( col * uD.w + 0.5 + bay * 0.7 ) / uD.w; }
-  else col += gn / 255.0;
-  o = vec4( clamp( col, 0.0, 1.0 ), 1.0 );
-}`
-const SMOOTH = /* glsl */`${GRAIN}uniform sampler2D tMap; uniform vec2 uTexel; uniform float uTime, uGrain;
-float lm( vec3 c ) { return dot( c, vec3( 0.299, 0.587, 0.114 ) ); } float at( vec2 q ) { return lm( textureLod( tMap, q, 0.0 ).rgb ); }
-void main() {
-  vec3 mid = textureLod( tMap, vUv, 0.0 ).rgb; vec2 t = uTexel, q = vUv; float M = lm( mid ), N = at( q + vec2( 0, t.y ) ), S = at( q - vec2( 0, t.y ) ), E = at( q + vec2( t.x, 0 ) ), W = at( q - vec2( t.x, 0 ) ), hi = max( M, max( max( N, S ), max( E, W ) ) ), lo = min( M, min( min( N, S ), min( E, W ) ) ), range = hi - lo;
-  vec3 col = mid;
-  if ( range > max( 0.045, hi * 0.11 ) ) {
-    float NE = at( q + t ), SW = at( q - t ), NW = at( q + vec2( -t.x, t.y ) ), SE = at( q + vec2( t.x, -t.y ) );
-    float level = abs( NW + SW - 2.0 * W ) + 2.0 * abs( N + S - 2.0 * M ) + abs( NE + SE - 2.0 * E ), upright = abs( NW + NE - 2.0 * N ) + 2.0 * abs( W + E - 2.0 * M ) + abs( SW + SE - 2.0 * S );
-    bool flat_ = level >= upright; float a = flat_ ? S : W, b = flat_ ? N : E, ga = abs( a - M ), gb = abs( b - M ), side = flat_ ? t.y : t.x, grad = 0.25 * max( ga, gb ), edge;
-    if ( ga >= gb ) { side = -side; edge = 0.5 * ( a + M ); } else edge = 0.5 * ( b + M );
-    vec2 p = q, run = flat_ ? vec2( t.x, 0 ) : vec2( 0, t.y ); if ( flat_ ) p.y += side * 0.5; else p.x += side * 0.5;
-    vec2 p1 = p - run, p2 = p + run; float e1 = at( p1 ) - edge, e2 = at( p2 ) - edge; bool d1 = abs( e1 ) >= grad, d2 = abs( e2 ) >= grad;
-    for ( int i = 0; i < 9 && ! ( d1 && d2 ); i ++ ) { float k = i < 3 ? 1.0 : i < 6 ? 2.0 : 4.0; if ( ! d1 ) { p1 -= run * k; e1 = at( p1 ) - edge; d1 = abs( e1 ) >= grad; } if ( ! d2 ) { p2 += run * k; e2 = at( p2 ) - edge; d2 = abs( e2 ) >= grad; } }
-    float l1 = flat_ ? q.x - p1.x : q.y - p1.y, l2 = flat_ ? p2.x - q.x : p2.y - q.y, near = min( l1, l2 ), off = ( ( l1 < l2 ? e1 : e2 ) < 0.0 ) != ( M < edge ) ? 0.5 - near / ( l1 + l2 ) : 0.0;
-    float lone = clamp( abs( ( 2.0 * ( N + S + E + W ) + NE + SW + NW + SE ) / 12.0 - M ) / range, 0.0, 1.0 ); lone = smoothstep( 0.0, 1.0, lone ); off = max( off, lone * lone * 0.6 ); // single bright or dark pixels
-    if ( flat_ ) q.y += off * side; else q.x += off * side; col = textureLod( tMap, q, 0.0 ).rgb;
-  }
-  if ( uGrain > 0.0 ) { float l = lm( col ); col = clamp( col + grain( gl_FragCoord.xy, 1.0 / uTexel.y, uTime ) * uGrain * ( 1.0 - 0.6 * l ) * ( 0.3 + 0.7 * smoothstep( 0.0, 0.2, l ) ), 0.0, 1.0 ); }
-  o = vec4( col, 1.0 );
-}`
 /** A small tiling random texture, for shaders. */
-export function noiseTexture(size = 64) { const d = new Uint8Array(size * size); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 255; const t = new DataTexture(d, size, size, RedFormat, UnsignedByteType); t.wrapS = t.wrapT = RepeatWrapping; t.needsUpdate = true; return t }
+export function noiseTexture(size = 64): Texture { const d = new Uint8Array(size * size); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 255; const t = new DataTexture(d, size, size, RedFormat, UnsignedByteType); t.wrapS = t.wrapT = RepeatWrapping; t.needsUpdate = true; return t }
+export { Vector2 }

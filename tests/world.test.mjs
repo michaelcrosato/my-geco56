@@ -42,7 +42,7 @@ test('every biome builds, has a walkable middle, no NaN and stays in budget on w
   for (const b of BIOMES) {
     const s = await play(`g.state.w = g.world({ biome: '${b}' }); const y = g.groundAt(0, 0); g.camera.look([0, y + 1.8, -2], [0, y + 2, 30], 60)`)
     await s.run(0.2)
-    const r = await s.eval((g) => { const w = g.state.w; let steep = 0, wet = 0, bad = 0; for (let k = 0; k < 64; k++) { const a = k * 2.4, d = 7 * Math.sqrt(k / 64), x = Math.cos(a) * d, z = Math.sin(a) * d; steep = Math.max(steep, w.slope(x, z)); if (w.level !== null && w.height(x, z) < w.level + 0.4) wet++ } for (const v of w.terrain.h) if (!(v > -500 && v < 900)) bad++; const i = g.render.gl.info.render; return { steep, wet, bad, calls: i.calls, tris: i.triangles, surface: w.surface(0, 0), spots: w.spots(12, { from: 10 }).length, land: w.timing.land } })
+    const r = await s.eval((g) => { const w = g.state.w; let steep = 0, wet = 0, bad = 0; for (let k = 0; k < 64; k++) { const a = k * 2.4, d = 7 * Math.sqrt(k / 64), x = Math.cos(a) * d, z = Math.sin(a) * d; steep = Math.max(steep, w.slope(x, z)); if (w.level !== null && w.height(x, z) < w.level + 0.4) wet++ } for (const v of w.terrain.h) if (!(v > -500 && v < 900)) bad++; const i = g.render.info; return { steep, wet, bad, calls: i.calls, tris: i.triangles, surface: w.surface(0, 0), spots: w.spots(12, { from: 10 }).length, land: w.timing.land } })
     assert.ok(r.steep < 0.7, `${b}: the middle is steep (${r.steep})`); assert.equal(r.wet, 0, `${b}: the middle is under water`); assert.equal(r.bad, 0); assert.equal(r.spots, 12, `${b}: too few free places`); assert.equal(typeof r.surface, 'string')
     assert.ok(r.calls <= 95, `${b}: ${r.calls} draw calls on low`); assert.ok(r.tris <= 260000, `${b}: ${r.tris} triangles on low`); assert.deepEqual(await s.errors(), [], b); await s.close()
   }
@@ -121,4 +121,9 @@ test('nobody walks off the end of a landscape', async () => {
   const s = await play(`g.world({ biome: 'meadow', size: 80, trees: 0, grass: 0 }); g.character('ranger_f', { pos: [0, 25], control: true })`, { config: `controls: ['sprint']` })
   for (const move of [[0, 1], [1, 1]]) { await s.eval((g, m) => { g.player.input.set({ move: m, hold: ['sprint'] }) }, move); await s.run(8); const p = await s.eval((g) => g.player.entity.pos.toArray()); assert.ok(Math.abs(p[0]) < 41 && Math.abs(p[2]) < 41 && p[1] > -5, `stands at ${p}`) }
   await s.close()
+})
+test('what stands far away can be chosen, so that a low sun is seen over snow', async () => {
+  const high = async (more) => { const s = await play(`g.world({ biome: 'snow', size: 120, trees: 0, landmarks: false, ${more} })`), r = await s.eval((g) => { let most = 0; g.scene.traverse((o) => { if (o.name !== 'horizon') return; const p = o.geometry.attributes.position; for (let i = 0; i < p.count; i++) most = Math.max(most, Math.atan2(p.getY(i) - 2, Math.hypot(p.getX(i), p.getZ(i)))) }); return most * 180 / Math.PI }); await s.close(); return r }
+  const peaks = await high(''), plain = await high(`edge: 'none', horizon: 'plain'`); assert.ok(peaks > 8, `peaks reach ${peaks.toFixed(1)} degrees up`); assert.ok(plain < 3.5, `a plain ${plain.toFixed(1)}`)
+  const s = await play(`g.world({ horizon: 'peeks' })`); assert.match((await s.errors(true)).join(), /peeks[\s\S]*peaks/); await s.close()
 })

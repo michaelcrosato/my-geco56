@@ -19,8 +19,8 @@ game({
       },
     })
     const hero = g.character('knight_m', { pos: d.start, control: true, hp: 100, hold: { right: 'sword_long', left: 'shield_round' }, fight: true, team: 'hero' }); hero.face(d.order[1].center)
-    g.hud.bar('health', hero); g.hud.count('gold', { value: () => s.gold, icon: 'coin' }); g.hud.goal(d.keys.length ? 'Find the *keys*' : 'Find the *king*')
-    let left = d.keys.length; g.on('key', (name: string) => g.hud.goal(--left ? `The ${name} gate is open` : 'Face the *Drowned King*'))
+    g.hud.bar('health', hero); g.hud.count('gold', { value: () => s.gold, icon: 'coin' }); g.hud.goal(d.keys.length ? 'Find the *keys*' : 'Find the *king*', { at: null }) // to find them is the game: nothing shows where
+    let left = d.keys.length; g.on('key', (name: string) => { if (--left) g.hud.goal(`The ${name} gate is open`, { at: null }); else g.hud.goal('Face the *Drowned King*', { at: d.end }) })
     g.on('death', 'enemy', (e) => { if (g.chance(0.4)) g.pickup({ shape: 'heart', pos: e.pos, magnet: 3, life: 15, get: () => hero.heal(20) }) })
     hero.on('death', () => g.lose({ text: 'The water closes over you.' }))
   },

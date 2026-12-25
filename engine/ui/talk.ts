@@ -8,6 +8,7 @@ import { Entity } from '../core/entity'
 import { fail } from '../core/errors'
 import { wordTimes, type LineMeta, type Voiced, type VoiceEffect, type VoiceName } from '../audio/lines'
 import { recorded, utter, voiced, type CastOptions, type Speech, type VoiceKind } from '../audio/voice'
+import { RANK, spots, wide } from './room'
 import { div, esc } from './ui'
 
 export interface SayOptions {
@@ -62,7 +63,7 @@ export interface AskOptions {
   /** False leaves the camera where it is. */
   camera?: boolean
 }
-interface Line { read: (quiet?: boolean) => void; el: HTMLElement; box: HTMLElement; layer: Layer; letters: HTMLElement[]; wait: number[]; at: number; t: number; left: number; done: boolean; shot?: Shot; end: () => void; voice?: Speech; /** Its recording, if it has one. */ rec?: LineMeta; /** Part of a film: goes on by itself when it has been spoken. */ film: boolean; heard: number; /** Lets the world go on. */ go?: () => void; /** May the world wait for it, and who is asked. */ holds?: boolean; asks?: boolean; who?: Player }
+interface Line { read: (quiet?: boolean) => void; el: HTMLElement; box: HTMLElement; /** What its place was found for. */ sat?: string; layer: Layer; letters: HTMLElement[]; wait: number[]; at: number; t: number; left: number; done: boolean; shot?: Shot; end: () => void; voice?: Speech; /** Its recording, if it has one. */ rec?: LineMeta; /** Part of a film: goes on by itself when it has been spoken. */ film: boolean; heard: number; /** Lets the world go on. */ go?: () => void; /** May the world wait for it, and who is asked. */ holds?: boolean; asks?: boolean; who?: Player }
 
 export class Talk {
   private now?: Line; private loose = new Set<Line>(); private queue: (() => void)[] = []; private due: (() => void)[] = []
@@ -77,8 +78,10 @@ export class Talk {
     if (this.air > 0 && (this.air -= dt) <= 0) this.turns.shift()?.go()
     const l = this.now; if (l) this.shield(l); if (l?.film && (l.heard += dt) > (l.rec ? l.rec.dur + 0.7 : Math.max(2.4, 1.5 + l.letters.length * 0.065))) { if (!l.done) this.finish(l); l.read(true) }
     for (const x of [...this.loose]) if ((x.left -= dt) <= 0) x.end()
-    if (this.due.length) { for (const f of this.due.splice(0)) f(); this.ui.g.clock.woke = true }
+    this.settle()
   }
+  /** @internal Whoever waited for an answer goes on. */
+  settle() { if (this.due.length) { for (const f of this.due.splice(0)) f(); this.ui.g.clock.woke = true } }
   /** Nobody is hunted or hurt while a box keeps their hands: the world waits, or with several they are safe. */
   private shield(l: Line) {
     const { g } = this.ui; if (l.film || g.over) return; if (l.holds) { if (!l.go && (l.asks || this.danger())) l.go = this.ui.ask() }
@@ -89,7 +92,7 @@ export class Talk {
   spares(e: Entity) { const l = this.now; if (!l?.holds || l.film || this.ui.g.player?.entity !== e) return false; l.go ??= this.ui.ask(); return true }
   /** What is being said or asked belongs to a life that is over: it goes away and is not answered. */
   drop(asks = false) { const l = this.now; if (!l || l.film || asks && !l.asks || l.layer.born === this.ui.g.clock.tick) return; this.queue = []; l.end(); this.next() }
-  clear() { this.stage.clear(); this.now?.go?.(); this.now?.shot?.stop(); this.now = undefined; this.hush(false); this.loose.clear(); this.queue = []; this.due = []; this.air = 0; this.turns = [] }
+  clear() { this.stage.clear(); this.now?.go?.(); for (const l of [this.now, ...this.loose]) if (l) this.ui.room.hold(l, 0); this.now?.shot?.stop(); this.now = undefined; this.hush(false); this.loose.clear(); this.queue = []; this.due = []; this.air = 0; this.turns = [] }
   /** Lets a voice from nowhere speak when the one before it has finished. */
   private turn(go: () => void, drop: () => void) { if (this.air <= 0) return go(); if (this.turns.length > 5) this.turns.shift()!.drop(); this.turns.push({ go, drop }) }
   /** How somebody sounds who has no recorded voice. */
@@ -103,9 +106,10 @@ export class Talk {
   say(who: Entity | string, text: string, o: SayOptions): Promise<void> {
     if (typeof text !== 'string') fail('g.say() needs who speaks and what they say.', "Example: await g.say(guard, 'Nobody gets past me.'), or g.say('Old man', '…'). Pass '' for a narrator.")
     who ??= ''; const v = o.voice === false ? undefined : voiced(this.ui.g, who, o, 'g.say') // a wrong name stops here
-    if (this.ui.g.demo && !this.ui.shell.acting) return new Promise(() => { /* the backdrop of the title says nothing */ })
+    if (this.ui.g.demo && !this.ui.shell.acting) return this.ui.shell.nobody('g.say()')
     return new Promise((done) => {
-      const go = () => { const l = this.show(who, text, o, () => { this.due.push(done); this.next() }); if (o.seconds === undefined) this.now = l; else { this.loose.add(l); if (l.rec && !(who instanceof Entity)) this.air = l.rec.dur + 0.3 } }
+      // A remark in passing ends by itself, and not the conversation beside it.
+      const go = () => { const l = this.show(who, text, o, () => { this.due.push(done); if (o.seconds === undefined) this.next() }); if (o.seconds === undefined) this.now = l; else { this.loose.add(l); if (l.rec && !(who instanceof Entity)) this.air = l.rec.dur + 0.3 } }
       if (o.seconds !== undefined) { if (!(who instanceof Entity) && recorded(this.ui.g, v, o.spoken ?? text)) this.turn(go, done); else go() } else if (!this.now) go(); else this.queue.push(go)
     })
   }
@@ -119,47 +123,61 @@ export class Talk {
   }
   ask(question: string, answers: string[], o: AskOptions): Promise<number> {
     if (!Array.isArray(answers) || !answers.length) fail('g.ask() needs a list of answers.', "Example: if (await g.ask('Open the gate?', ['Yes', 'No']) === 0) gate.open().")
-    if (this.ui.g.demo && !this.ui.shell.acting) return new Promise(() => { /* nobody is there to answer */ })
+    if (this.ui.g.demo && !this.ui.shell.acting) return this.ui.shell.nobody('g.ask()')
     return new Promise((done) => {
       const go = () => {
         const { ui } = this, l = this.now = this.show(o.who ?? '', question, { portrait: o.portrait, player: o.player, camera: o.camera, live: o.live }, () => {}, true), row = div('ui-choices'), pick = (i: number) => { l.end(); this.due.push(() => done(i)); this.next() }
-        answers.forEach((a, i) => row.appendChild(ui.shell.button(a, undefined, () => pick(i)))); l.box.querySelector('.say')!.appendChild(row)
-        l.layer.press = (m) => { if (!l.done && (m === 'ok' || m === 'next' || m === 'other')) { this.finish(l); return true } }; if (o.cancel !== undefined) l.layer.back = l.layer.drop = () => pick(o.cancel!); else l.layer.drop = () => { l.end(); this.next() }; l.box.classList.add('asks'); ui.nav.focus(row.firstElementChild as HTMLElement, true)
+        answers.forEach((a, i) => row.appendChild(ui.shell.button(a, undefined, () => pick(i)))); l.box.querySelector('.geco-say')!.appendChild(row)
+        l.layer.press = (m) => { if (!l.done && (m === 'ok' || m === 'next' || m === 'other')) { this.finish(l); return true } }; if (o.cancel !== undefined) l.layer.back = l.layer.drop = () => pick(o.cancel!); else l.layer.drop = () => { l.end(); this.next() }; l.box.classList.add('ui-asks'); ui.nav.focus(row.firstElementChild as HTMLElement, true)
       }
       if (this.now) this.queue.push(go); else go()
     })
   }
   /** Takes away what is being said, as if it had been read. Questions stay. */
-  skip() { const l = this.now; if (!l || l.box.classList.contains('asks')) return; this.finish(l); l.read(true) }
+  skip() { const l = this.now; if (!l || l.box.classList.contains('ui-asks')) return; this.finish(l); l.read(true) }
   private next() { this.now = undefined; this.queue.shift()?.(); if (!this.now) { this.hush(false); this.stage.end() } }
   /** While somebody talks, signs and lessons are away: on the whole screen, or in the part of whoever listens. */
-  private hush(on: boolean, p?: Player) { const { ui } = this, one = p && ui.g.render.rigs.length > 1; for (const h of ui.huds) h.el.classList.toggle('talking', on && (!one || !h.player || h.player === p)) }
+  private hush(on: boolean, p?: Player) { const { ui } = this, one = p && ui.g.render.rigs.length > 1; for (const h of ui.huds) h.el.classList.toggle('ui-talking', on && (!one || !h.player || h.player === p)) }
+
+  /** @internal A remark in passing stands at the bottom in the middle, above what the display has there or between the thumbs, wherever less of the picture is taken; in a film on the lower black bar. */
+  stand() {
+    const { ui } = this, { room, g } = ui; if (this.now) room.hold(this.now, RANK.speech, [ui.boxOf(this.now.box)])
+    for (const l of this.loose) {
+      if (!l.el.isConnected) continue; const { area, safe } = l.who && g.render.rigs.length > 1 ? l.who.hud : ui.huds[0], u = ui.u, gap = 8 * u, mid = (area.l + area.r) / 2, film = !!(g as any).filming, low = film ? area.b - (area.b - area.t) * 0.11 - 10 * u : safe.b, S = l.el.style, list = film ? [] : room.near(area, RANK.speech, l), now = () => `${l.box.outerHTML} ${low} ${spots([safe, ...list])}`; if (l.sat === now()) continue
+      const size = (width: number): [number, number] => { S.setProperty('--mw', `${width}px`); return [Math.max(ui.snug(l.box), l.box.offsetWidth), l.box.offsetHeight] }, most = Math.min(parseFloat(getComputedStyle(l.box).fontSize) * 40, wide(safe))
+      // Where there is no room it speaks in smaller letters, and then covers a warning rather than what lies under a thumb.
+      const lean = (on: boolean) => l.box.classList.toggle('ui-lean', on), seek = (least: number, walls = list) => room.row({ l: safe.l, t: area.t, r: safe.r, b: low }, { from: low, up: true, till: area.t + (area.b - area.t) * 0.3, mid, most, least: least * u, aside: 0.5, gap }, walls, size); lean(false); let r = seek(200)
+      if (!r) { lean(true); r = seek(150) ?? seek(150, room.near(area, RANK.part)) } if (r) size(r.width); else { const [w, h] = size(Math.floor(most)); r = { width: most, l: mid - w / 2, t: low - h, r: mid + w / 2, b: low } }
+      S.left = `${r.l.toFixed(0)}px`; S.top = `${r.t.toFixed(0)}px`; room.hold(l, RANK.speech, [r]); l.sat = now()
+    }
+  }
 
   private show(who: Entity | string, text: string, o: SayOptions, after: () => void, asks = false): Line {
     // Whoever speaks moves their mouth and hands, and turns to the one they speak to.
     const by: any = who instanceof Entity ? who : undefined
     if (o.seconds === undefined) this.stage.begin(by, o.player, o.camera !== false && !o.plain)
     else if (by?.actor && !by.player && !by.watching) { const hero = (o.player ?? this.ui.g.player)?.entity; if (hero && hero !== by && by.dist(hero) < 9) by.look?.(hero) }
-    const { ui } = this, { g } = ui, e = who instanceof Entity ? who : undefined, name = e ? e.name : String(who), plain = o.plain ?? o.seconds !== undefined, film = !asks && !!(g as any).filming && o.seconds === undefined
-    const el = div(`ui-talk ${o.seconds !== undefined ? 'pass' : ''}`), box = div(plain ? 'ui-sub' : 'ui-box'), words = ui.rich(text, o.player); box.innerHTML = plain ? `${name ? `<b>${esc(name)}</b> ` : ''}<span class="words">${words}</span>` : `<div class="say">${name ? `<div class="who">${esc(name)}</div>` : ''}<div class="words">${words}</div></div><span class="more">${ui.icon('chevron_down')}</span>`
-    el.dataset.layer = ''; box.setAttribute('role', 'button'); el.appendChild(box); const view = o.player && g.render.rigs.length > 1 ? g.render.rects()[o.player.view] : undefined; if (view) el.style.cssText = `left:${view[0]}px;width:${view[2]}px;right:auto;bottom:${view[1]}px`
-    const old = plain ? ui.el.querySelector('.ui-sub') : null; old?.parentElement?.remove(); ui.el.insertBefore(el, ui.el.querySelector(':scope>.ui-screen,:scope>.ui-wipe'))
+    const { ui } = this, { g } = ui, e = who instanceof Entity ? who : undefined, name = e ? e.name : String(who), plain = o.plain ?? o.seconds !== undefined, film = !asks && (!!(g as any).filming || !!g.attract?.now) && o.seconds === undefined
+    const el = div(`ui-talk ${o.seconds !== undefined ? 'ui-pass' : ''}`), box = div(plain ? 'ui-sub' : 'ui-box'), words = ui.rich(text, o.player); box.innerHTML = plain ? `${name ? `<b>${esc(name)}</b> ` : ''}<span class="ui-words">${words}</span>` : `<div class="geco-say">${name ? `<div class="ui-who">${esc(name)}</div>` : ''}<div class="ui-words">${words}</div></div><span class="geco-more">${ui.icon('chevron_down')}</span>`
+    el.dataset.layer = ''; box.setAttribute('role', 'button'); el.appendChild(box); const view = o.player && o.seconds === undefined && g.render.rigs.length > 1 ? g.render.rects()[o.player.view] : undefined; if (view) el.style.cssText = `left:${view[0]}px;width:${view[2]}px;right:auto;bottom:${view[1]}px`
+    // One remark at a time for the same ears.
+    if (plain) for (const x of this.loose) if (x.who === o.player) { x.el.remove(); ui.room.hold(x, 0) } if (o.seconds === undefined) { if (ui.under() && !g.demo) el.classList.add('ui-upon'); ui.put(el, ui.shell.acting) } else ui.el.insertBefore(el, ui.el.querySelector(':scope>.ui-screen,:scope>.ui-wipe'))
     let shot: Shot | undefined
-    if (!plain && o.portrait !== false && (o.portrait || (e && typeof (e as any).play === 'function'))) { const f = div('face'); box.insertBefore(f, box.firstChild); if (typeof o.portrait === 'string') f.innerHTML = ui.icon(o.portrait); else if (e) shot = ui.studio.face(f, e); else f.innerHTML = ui.icon('user') }
+    if (!plain && o.portrait !== false && (o.portrait || (e && typeof (e as any).play === 'function'))) { const f = div('ui-face'); box.insertBefore(f, box.firstChild); if (typeof o.portrait === 'string') f.innerHTML = ui.icon(o.portrait); else if (e) shot = ui.studio.face(f, e); else f.innerHTML = ui.icon('user') }
     // In a cutscene the buttons stay with the game, which skips the scene when one is held.
     const v = o.voice === false ? undefined : voiced(g, who, o, 'g.say') ?? (name ? this.babble(who, o) : undefined), aloud = o.spoken ?? text, rec = v?.voice ? recorded(g, v, aloud)?.[1] : undefined
-    const l: Line = { rec, film, heard: 0, read: (quiet) => { if (!l.done) { this.finish(l); return } if (!quiet) ui.sound('ui_move'); l.end(); after() }, el, box, letters: [], wait: [], at: 0, t: 0, left: o.seconds === undefined ? Infinity : Math.max(o.seconds, rec ? rec.dur + 0.4 : 0), done: false, shot, layer: { el, at: null, loose: o.seconds !== undefined || film, ears: film ? () => l.read() : undefined, light: true, player: o.player && g.players.length > 1 ? o.player : undefined, press: (m) => { if (m === 'start') return false; if (m === 'ok' || m === 'back' || m === 'next' || m === 'other') l.read(); return true } }, asks, who: o.player, holds: o.seconds === undefined && ui.waits(o), end: () => { l.go?.(); l.voice?.stop?.(); shot?.stop(); this.loose.delete(l); ui.nav.close(l.layer); el.remove() } }
-    if (o.seconds === undefined) { ui.nav.open(l.layer); this.hush(true, o.player) } else { const stop = l.end; l.end = () => { stop(); after() } }
-    if (plain && o.seconds !== undefined) { l.done = true } else this.split(l)
+    const l: Line = { rec, film, heard: 0, read: (quiet) => { if (!l.done) { this.finish(l); return } if (!quiet) ui.sound('ui_move'); l.end(); after() }, el, box, letters: [], wait: [], at: 0, t: 0, left: o.seconds === undefined ? Infinity : Math.max(o.seconds, rec ? rec.dur + 0.4 : 0), done: false, shot, layer: { el, at: null, loose: o.seconds !== undefined || film, ears: film ? () => l.read() : undefined, light: true, player: o.player && g.players.length > 1 ? o.player : undefined, press: (m) => { if (m === 'start') return false; if (m === 'ok' || m === 'back' || m === 'next' || m === 'other') l.read(); return true } }, asks, who: o.player, holds: o.seconds === undefined && ui.waits(o), end: () => { l.go?.(); l.voice?.stop?.(); shot?.stop(); this.loose.delete(l); ui.nav.close(l.layer); el.remove(); ui.room.hold(l, 0) } }
+    if (o.seconds === undefined) { ui.nav.open(l.layer); this.hush(true, o.player) } else { const stop = l.end; l.end = () => { stop(); after() }; ui.swipes.note(box, () => l.end()) }
+    if (plain && o.seconds !== undefined) { l.done = true } else this.split(l); ui.room.turn++
     this.shield(l); if (rec) this.follow(l, aloud === text ? wordTimes(rec.w) : undefined)
     if (v?.voice) l.voice = this.utter(who, aloud, v, { near: o.seconds === undefined, seconds: Math.max(0.4, l.wait.reduce((a, b) => a + b, 0) || Math.min(o.seconds ?? 3, text.length / 24)) }, asks ? 'g.ask' : 'g.say'); else by?.talk?.(Math.min(7, 0.6 + text.length * 0.045))
     return l
   }
   /** Puts every letter in an element of its own, so the text never jumps while it types. */
   private split(l: Line) {
-    const box = l.box.querySelector('.words')!, walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT), parts: (Text | HTMLElement)[] = []
+    const box = l.box.querySelector('.ui-words')!, walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT), parts: (Text | HTMLElement)[] = []
     // Buttons and icons come as a whole, also those that are only a drawing.
-    while (walk.nextNode()) { const n = walk.currentNode as Text | HTMLElement, chip = (n instanceof Element ? n : n.parentElement!).closest('.g-glyph,.ui-key,.ic'); if (n === chip || !chip && n instanceof Text) parts.push(n) }
+    while (walk.nextNode()) { const n = walk.currentNode as Text | HTMLElement, chip = (n instanceof Element ? n : n.parentElement!).closest('.geco-glyph,.ui-key,.ui-ic'); if (n === chip || !chip && n instanceof Text) parts.push(n) }
     for (const t of parts) { if (t instanceof HTMLElement) { l.letters.push(t); l.wait.push(0.06); continue } const f = document.createDocumentFragment(); for (const c of t.data) { const s = document.createElement('s'); s.textContent = c; f.appendChild(s); l.letters.push(s); l.wait.push(/[.!?…]/.test(c) ? 0.24 : /[,;:]/.test(c) ? 0.12 : 0.021) } t.replaceWith(f) }
     if (!l.letters.length) this.finish(l)
   }
@@ -167,17 +185,17 @@ export class Talk {
   private follow(l: Line, times?: number[]) {
     const n = l.letters.length, end = l.rec!.dur; if (!n) return
     if (!times) { const all = l.wait.reduce((a, b) => a + b, 0); l.wait = l.wait.map((w) => w * end / all); return }
-    let word = 0, gap = true, i = 0; const at = new Array<number>(n), walk = document.createTreeWalker(l.box.querySelector('.words')!, NodeFilter.SHOW_ELEMENT)
-    while (walk.nextNode()) { const e = walk.currentNode as Element; if (e === l.letters[i] && e.tagName !== 'S') { gap = false; at[i++] = word } else if (e === l.letters[i]) { if (/\s/.test(e.textContent!)) { if (!gap) word++; gap = true } else gap = false; at[i++] = word } else if (e.tagName === 'BR') { if (!gap) word++; gap = true } else if (e.matches('.g-glyph,.ui-key,.ic')) gap = false }
+    let word = 0, gap = true, i = 0; const at = new Array<number>(n), walk = document.createTreeWalker(l.box.querySelector('.ui-words')!, NodeFilter.SHOW_ELEMENT)
+    while (walk.nextNode()) { const e = walk.currentNode as Element; if (e === l.letters[i] && e.tagName !== 'S') { gap = false; at[i++] = word } else if (e === l.letters[i]) { if (/\s/.test(e.textContent!)) { if (!gap) word++; gap = true } else gap = false; at[i++] = word } else if (e.tagName === 'BR') { if (!gap) word++; gap = true } else if (e.matches('.geco-glyph,.ui-key,.ui-ic')) gap = false }
     const count = new Map<number, number>(); for (const w of at) count.set(w, (count.get(w) ?? 0) + 1)
     let was = -1, k = 0; const when = at.map((w) => { k = w === was ? k + 1 : 0; was = w; const a = times[w] ?? end, b = times[w + 1] ?? end; return a + k * Math.min(0.06, Math.max(0, b - a) / count.get(w)!) })
     l.t = -when[0]; l.wait = when.map((t, j) => j + 1 < n ? Math.max(0, when[j + 1] - t) : 0)
   }
-  private finish(l: Line) { for (let i = l.at; i < l.letters.length; i++) l.letters[i].classList.add('y'); l.at = l.letters.length; l.done = true; l.box.classList.add('done') }
+  private finish(l: Line) { for (let i = l.at; i < l.letters.length; i++) l.letters[i].classList.add('ui-y'); l.at = l.letters.length; l.done = true; l.box.classList.add('ui-done') }
   frame(dt: number) {
     this.stage.frame(this.ui.g.paused && !this.ui.asking ? 0 : dt)
     const l = this.now, { g } = this.ui; if (g.hurry > 1) { for (const s of [...g.audio.mixer.talk]) s.stop(); if (l) { this.skip(); return } }
-    if (l && !l.done && !(l.rec && g.paused && !this.ui.asking)) { l.t += dt; while (l.at < l.letters.length && l.t >= 0) { l.letters[l.at].classList.add('y'); l.t -= l.wait[l.at]; if (!l.voice && l.at % 3 === 0) this.ui.sound('ui_type'); l.at++ } if (l.at >= l.letters.length) this.finish(l) }
+    if (l && !l.done && !(l.rec && g.paused && !this.ui.asking)) { l.t += dt; while (l.at < l.letters.length && l.t >= 0) { l.letters[l.at].classList.add('ui-y'); l.t -= l.wait[l.at]; if (!l.voice && l.at % 3 === 0) this.ui.sound('ui_type'); l.at++ } if (l.at >= l.letters.length) this.finish(l) }
   }
 }
 const hash = (s: string) => { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h }

@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { build } from 'esbuild'
+import { esbuild as build } from '../tools/bundle.mjs'
 import { play } from './harness.mjs'
 import { ROOT } from '../tools/build.mjs'
 import { recordGame, voices } from '../tools/voice.mjs'
@@ -26,6 +26,7 @@ const FOUND = {
   'a voice in the call': [`g.say(mira, 'Red Two, break left!', { voice: 'nova' }); g.say('Tom', "Hold the *line*!", { voice: 'george', as: 'radio', pace: 0.9 }); g.audio.voice('Final lap!', { kind: 'fenrir', as: 'hall' }); g.say(x, 'only babble', { voice: 'robot' }); g.say(x, 'nobody asked for a voice')`,
     'nova: Red Two, break left!', 'george/radio*0.9: Hold the *line*!', 'fenrir/hall: Final lap!'],
   'the voice of an entity, constants in a text': [`const NEED = 5, h = g.character('monk', { pos: [0, 1], voice: 'george' }); g.use(h, { label: 'Talk', run: () => g.say(h, \`Bring me *\${NEED} embers*.\`) })`, 'george: Bring me *5 embers*.'],
+  'numbers of tune() in a text': [`import { game, tune } from 'geco'\nconst T = tune({ need: [5, 1, 9], pack: { size: 3 } }), h = g.character('monk', { voice: 'george' }); g.say(h, \`Bring me *\${T.need} embers* in \${T.pack.size} bags.\`)`, 'george: Bring me *5 embers* in 3 bags.'],
   'the cast, by name, kind and tag': [`game({ title: 'x', cast: { Mira: 'nova', fox: { voice: 'puck', as: 'small' }, guard: 'onyx' }, play(g) { g.say('Mira', 'Hello.'); const f = g.creature('fox', {}); f.say('Yip!'); const e = g.character('soldier_m', { tag: ['guard', 'foe'] }); g.speak(e, late ? 'Halt!' : 'Who goes there?') } })`,
     'nova: Hello.', 'puck/small: Yip!', 'onyx: Halt!', 'onyx: Who goes there?'],
   'people made from a table: every line in the voice of its row': [`const FOLK = [{ name: 'Ann', voice: 'emma', hello: 'Good day.', bye: ['Farewell.', 'See you.'] }, { name: 'Bob', voice: 'michael', hello: 'Hey.', bye: ['Later.'] }]\nfor (const f of FOLK) { const e = g.character('m', { name: f.name, voice: f.voice }); g.use(e, { run: async () => { await g.say(e, f.hello); await g.say(e, g.pick(f.bye)) } }) }`,
@@ -90,12 +91,12 @@ test('every effect gives a clean line, as loud as all others', () => {
 const files = (dir) => fs.readdirSync(path.join(ROOT, 'assets', dir)).map((f) => path.join(ROOT, 'assets', dir, f)), sound = files('sfxs').find((f) => f.endsWith('.mp3') && fs.statSync(f).size > 20000 && fs.statSync(f).size < 40000)
 /** Stands in for the recorder: any sound will do, a word every 0.3 s. */
 const fake = async (jobs, cache) => { fs.mkdirSync(cache, { recursive: true }); for (const j of jobs) { const n = j.text.split(' ').length; fs.copyFileSync(sound, path.join(cache, j.key + '.mp3')); fs.writeFileSync(path.join(cache, j.key + '.json'), JSON.stringify({ text: j.text, dur: n * 0.3, all: n * 0.3 + 0.1, starts: Array.from({ length: n }, (_, i) => i * 0.3), mouth: '05'.repeat(n * 3) })) } return [] }
-const STAGE = `g.plane({ size: 40, mat: 'olive' }); g.camera.look([0, 2, -6], [0, 1, 2]); const log: any[] = (g.state.log = [])\n`, shown = (s) => s.eval(() => [...document.querySelectorAll('.ui-talk .words s.y')].map((e) => e.textContent).join(''))
+const STAGE = `g.plane({ size: 40, mat: 'olive' }); g.camera.look([0, 2, -6], [0, 1, 2]); const log: any[] = (g.state.log = [])\n`, shown = (s) => s.eval(() => [...document.querySelectorAll('.ui-talk .ui-words s.ui-y')].map((e) => e.textContent).join(''))
 
 test('text, mouth and voice go together; a press shows all, the next cuts the voice off', async () => {
   voices.record = fake
   const s = await play(STAGE + `const e = g.creature('fox', { pos: [0, 2], tag: 'fox', voice: { voice: 'nova' } }); void g.say(e, 'One *two* three [jump] five six.').then(() => log.push('read'))`, { config: `controls: ['jump']` }); voices.record = undefined
-  await s.run(0.1); assert.ok(/^One/.test(await shown(s))); await s.run(0.4); assert.equal(await shown(s), 'One two'.slice(0, (await shown(s)).length)); await s.run(0.4); assert.match(await shown(s), /^One two t/); await s.run(0.45); assert.match(await shown(s), /^One two three {2}f/)
+  await s.run(0.2); assert.match(await shown(s), /^One/); await s.run(0.3); assert.equal(await shown(s), 'One two'.slice(0, (await shown(s)).length)); await s.run(0.4); assert.match(await shown(s), /^One two t/); await s.run(0.45); assert.match(await shown(s), /^One two three {2}f/)
   const now = () => s.eval((g) => ({ talk: [...g.audio.mixer.talk].map((t) => [t.constructor.name, +t.seconds.toFixed(2)]), mouth: g.find('fox')._pose.talking > 0, log: g.state.log, voice: g.audio.log.filter((l) => l.bus === 'voice').map((l) => [l.from, l.text]) }))
   let r = await now(); assert.deepEqual(r.talk, [['Recording', 1.8]]); assert.ok(r.mouth); assert.deepEqual(r.voice, [['library', 'One two three  five six.']])
   // the pause menu holds both
@@ -149,4 +150,15 @@ test('the recorder speaks lines, small and as loud in the browser as they should
     assert.ok(Math.abs(loudness(Float32Array.from(x), sr) + 17) < 2, `${loudness(Float32Array.from(x), sr).toFixed(1)} dB`); assert.ok(Math.abs(x.length / sr - meta.all) < 0.25)
   }
   await s.close(); const t1 = Date.now(); await recordGame([f]); assert.ok(Date.now() - t1 < Math.min(1500, t1 - t0), 'the second time they are taken from the cache')
+})
+test('code that passes its options on to itself does not catch the finder in a circle', () => {
+  const r = scan(`import { game } from 'geco'
+class App { constructor(g) { this.g = g }
+  open(o = {}) { this.g.after(5, () => this.open({ ...o, quick: true })); this.g.audio.voice(o.name ?? 'Hello', { kind: 'george' }) } }
+game({ title: 'R', play(g) { new App(g).open({ name: 'Hi' }) } })`)
+  assert.ok(r.lines.some((l) => l.text === 'Hi' && l.voice === 'george'))
+  assert.doesNotThrow(() => scan(`const a = { ...a, x: a.x }, b = { get: () => b, ...a }; game({ cast: { ann: 'nova' }, play(g) { g.say('ann', a.x); g.say('ann', b.y) } })`))
+})
+test('the cast is found with a type behind it, and when the game is described before it starts', () => {
+  for (const code of [`game({ title: 'T', cast: { Ann: 'nova' }, play(g) { g.say('Ann', 'Good evening.') } } as any)`, `const config = { title: 'T', cast: { Ann: 'nova' }, play(g) { g.say('Ann', 'Good evening.') } } satisfies GameConfig\ngame(config)`]) assert.deepEqual(scan(code).lines.map((l) => [l.text, l.voice]), [['Good evening.', 'nova']])
 })

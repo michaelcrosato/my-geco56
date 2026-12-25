@@ -2,6 +2,8 @@
 // any number of crystals and any length of lava, and one lamp that keeps to whatever glows nearest to the player.
 import { DataTexture, LinearFilter, RGBAFormat, Vector3, type Color, type Material } from 'three'
 import type { Game } from '../game'
+import { hook, type Hook } from '../gpu/shader'
+import { part } from '../gpu/wgsl'
 import type { Lamp } from '../render/renderer'
 import type { Terrain } from './terrain'
 
@@ -12,14 +14,11 @@ export interface Pool { has(x: number, z: number, level: number): boolean; power
 
 /** Strongest light the picture can hold, and how far a pool lights its banks, in metres. */
 const MOST = 6, BANK = 7.5
-/** Reads the picture. Shaders that stand on the ground have this through GRID_GLSL. */
-export const SHINE_GLSL = /* glsl */`
-#ifdef GROUND_SHINE
-uniform sampler2D tShine; vec3 shineAt( vec2 uv ) { vec3 s = texture2D( tShine, uv ).rgb; return s * s * ${MOST.toFixed(1)}; }
-#endif
-`
+/** Reads the picture, for shaders that stand on the ground. uv: see gridUv(). Ask for it only #if GLEAM: elsewhere there is none. */
+part('shine', /* wgsl */`fn shineAt(uv: vec2f) -> vec3f { let s = textureSampleLevel(tShine, tShineS, uv, 0).rgb; return s * s * ${MOST.toFixed(1)}; }`)
+const GLEAM: Hook = { name: 'shine', flags: { GLEAM: 1 } }
 /** Tells a material that there is light on the ground. */
-export function lit(m: Material | undefined) { const x = m as any; if (!x || x.defines?.GROUND_SHINE) return; x.defines = { ...x.defines, GROUND_SHINE: 1 }; x.needsUpdate = true }
+export function lit(m: (Material & { hooks?: Hook[] }) | undefined) { if (m && !m.hooks?.includes(GLEAM)) hook(m, GLEAM) }
 
 /** Paints the light of plants, stones and liquids on the grid of the land. */
 export function shineMap(t: Terrain, embers: Ember[], pools: Pool[], old: DataTexture | null): DataTexture {
@@ -44,7 +43,7 @@ export class NearLamp {
   frame(color: Color, power: number) {
     const g = this.g, who = g.players?.find((p) => p.local && p.entity?.alive)?.entity?._ob.position ?? g.render.rigs[0].three.position, R = this.range; if (this.turn++ % 9 === 0) this.off = this.find(who, this.at)
     const want = this.off < R ? 1 - this.off / R : 0; if (!want && !this.lamp) return
-    const l = this.lamp ??= g.light({ pos: [this.at.x, this.at.y, this.at.z], power: 0, range: R }); if (want) { if (l.power < 0.02) l.pos.copy(this.at); else l.pos.lerp(this.at, 0.12) } l.color.lerp(color, l.power < 0.02 ? 1 : 0.1); l.power += (want * power - l.power) * 0.08; l.enabled = l.power > 0.02
+    const l = this.lamp ??= g.light({ pos: [this.at.x, this.at.y, this.at.z], power: 0, range: R }); l._looks = true; if (want) { if (l.power < 0.02) l.pos.copy(this.at); else l.pos.lerp(this.at, 0.12) } l.color.lerp(color, l.power < 0.02 ? 1 : 0.1); l.power += (want * power - l.power) * 0.08; l.enabled = l.power > 0.02
   }
   remove() { this.lamp?.remove(); this.lamp = undefined }
 }

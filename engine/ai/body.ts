@@ -42,7 +42,7 @@ export function act(e: any, name: string, o: { seconds?: number; speed?: number;
   if (typeof e.play !== 'function') return 0
   if (beast(e)) {
     if (!e.can(name)) return 0; const whole = e.timing(name).seconds
-    e.play(name, { upper: !!o.upper, ...(o.fade === undefined ? {} : { fade: o.fade }), ...(o.speed === undefined ? {} : { speed: o.speed }) }); if (o.seconds) e.g.after(o.seconds, () => { if (e.alive) e.stop(name) }); return o.seconds ?? whole
+    e.play(name, { upper: !!o.upper, ...(o.fade === undefined ? {} : { fade: o.fade }), ...(o.speed === undefined ? {} : { speed: o.speed }) }); if (o.seconds) e.g.clock.after(o.seconds, () => { if (e.alive) e.stop(name) }); return o.seconds ?? whole
   }
   if (e.can && !e.can(name)) return 0
   e.play(name, o); return o.seconds ?? (e.timing ? e.timing(name).seconds / (o.speed ?? 1) : 0.6)

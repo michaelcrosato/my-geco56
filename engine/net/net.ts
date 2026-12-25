@@ -1,3 +1,4 @@
+import type { SceneChangeOptions } from '../core/loading'
 import type { Game, Plugin } from '../game'
 import type { Player } from '../input/input'
 import { resetIds } from '../core/entity'
@@ -58,7 +59,7 @@ export class Net {
   /** The screen for opening and joining rooms. */ readonly lobby: Lobby
   /** @internal */ room?: Room
   /** @internal */ session?: Session
-  /** Phones used as controllers for this screen, once openPads() was called. */ pads?: PadHost
+  /** Phones used as controllers for this screen, once openPads() was called. */ pads?: PadHost; /** @internal This page is such a phone: says how its talk with the screen goes. */ phone?: () => string
   private rules: Rules; private where: Place[]; private ice: RTCIceServer[]; private sim?: Sim; private late: boolean; private id = newId(); private people_ = 0; private brings: Record<string, any>[] = []
   private watchers = new Set<(what: NetNews, who?: any) => void>(); private later: (() => void)[] = []; private own: Record<string, any>; private go: Game['go']; private print?: string
 
@@ -69,7 +70,7 @@ export class Net {
     // A game that was opened from a relay in the same network uses that one.
     this.where = t.where ?? ['tabs', ...(near ? [near] : o.relay ? [o.relay].flat() : ['public'])]; this.ice = t.ice ?? [...STUN, ...(o.ice as any ?? [])]
     this.rules = { max: o.max ?? 1, bots: !!o.bots, leave: o.leave ?? 'bot', shared: new Map(), keep: t.keep, outfit: (seats, seed) => this.outfit(seats, seed) }
-    this.go = g.go.bind(g); g.go = (name, params = {}, fade = 0.35) => this.goOnline(name, params, fade)
+    this.go = g.go.bind(g); g.go = (name, params = {}, o = {}) => this.goOnline(name, params, o)
     // A scene that was given no seed gets one that all machines share.
     const enter = g._enter.bind(g); g._enter = (name, params) => {
       if (!this.session?.on) return enter(name, params)
@@ -83,8 +84,11 @@ export class Net {
   }
   /** What someone reads or chooses on one screen has to reach the rules of every machine on the same step. */
   private wrapScreens() {
-    const g = this.g as any, { menu, ask, say, report, shop } = g, on = () => this.session?.on
+    const g = this.g as any, { menu, ask, say, report, shop } = g, sheet = g.ui?.sheet.bind(g.ui)
+    // What a button of somebody's own pause menu opens is theirs alone.
+    const on = () => this.session?.on && !g.ui?.shell.acting
     if (menu) g.menu = (o: any) => on() ? this.choose(o?.player, (done) => { menu(o).then(done) }).then((x) => x ?? null) : menu(o)
+    if (sheet) g.ui.sheet = (o: any) => { if (!on()) return sheet(o); let here: any; return Object.assign(this.choose(o?.player, (done) => { here = sheet(o); here.then(done); return here.close }).then((x) => x ?? null), { close: () => here?.close(), redraw: () => here?.redraw() }) }
     if (ask) g.ask = (q: string, a: string[], o: any) => { if (!on()) return ask(q, a, o); const free = g.config.waits === false ? undefined : g.update(() => { if (!g.over) for (const p of g.players) if (p.entity && !p.bot && (!o?.player || p === o.player)) p.entity.safe = Math.max(p.entity.safe, 0.3) }); return this.choose(o?.player, (done) => { ask(q, a, o).then(done) }).then((x) => { free?.(); return x ?? o?.cancel ?? 0 }) }
     if (report) g.report = (o: any) => on() ? this.choose(o?.player ?? 'all', (done) => { report(o).then(() => done(1)); return () => g.ui?.boxes?.shut?.() }).then(() => {}) : report(o)
     // The host shops, and what they bought is written down everywhere at once.
@@ -113,7 +117,7 @@ export class Net {
     if (!this.canPads) fail('Phones cannot be controllers here.', 'They have to open this game themselves, so it must be at a web address: put it on a web page, or use ./geco serve <game>.')
     if (!this.pads) {
       this.pads = new PadHost(this, this.setup, () => { if (this.pads && this.enabled && this.pads.phones.size > this.seats) this.seats = this.pads.phones.size; this.tell('change') }); this.takeInput()
-      const d = this.g.inputs.devices as any, rumble = d.rumble.bind(d); d.rumble = (p: Player, s: number, t: number) => { if (!this.pads?.rumble(p, s, t)) rumble(p, s, t) }; await this.pads.open()
+      const d = this.g.inputs.devices as any, rumble = d.rumble.bind(d); d.rumble = (p: Player, s: number, t: number, high?: number) => { if (!this.pads?.rumble(p, s, t)) rumble(p, s, t, high) }; await this.pads.open()
     } return this.pads.code
   }
 
@@ -245,11 +249,11 @@ export class Net {
   fingerprint() { return fingerprint(this.g) }
 
   /** g.go called by a rule happens on every machine anyway. Called by a button, it has to be passed on. */
-  private goOnline(name: string, params: any, fade: number) {
-    const s = this.session; if (!s?.on || this.g._inTick || !this.g.sceneTable()[name]) return this.go(name, params, fade)
+  private goOnline(name: string, params: any, o: SceneChangeOptions | number) {
+    const s = this.session; if (!s?.on || this.g._inTick || !this.g.sceneTable()[name]) return this.go(name, params, o)
     // "Quit to title" while the game is running is for this device alone; after the round it takes everyone back to the lobby.
-    if (name === 'title' && !this.g.over) { this.leave(); return this.go(name, params, fade) }
-    s.order({ o: 'go', name, params: plain(params, 'params') ?? {}, fade })
+    if (name === 'title' && !this.g.over) { this.leave(); return this.go(name, params, o) }
+    s.order({ o: 'go', name, params: plain(params, 'params') ?? {}, how: plain(o, 'g.go') })
   }
   /** @internal */ _tick() { if (this.session?.on) this.session.tick(); else for (const f of this.later.splice(0)) f() }
 }
