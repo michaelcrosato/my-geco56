@@ -13,10 +13,11 @@ const has = (g: Game, action: string) => g.inputs.index.has(action)
 const awake = (g: Game, me: Entity) => g.ai.brains.filter((b) => b.on && b.e.alive && !(b.asleep > 0) && b.hostile(me))
 /** How plainly somebody who creeps there would be seen now or in a moment, with a little to spare: 0 not at all. */
 function risk(g: Game, me: Entity, p: Vector3, all: Brain[], lit = g.lit(p)): number {
-  let most = 0; const low = has(g, 'crouch') ? 0.75 : 1.25; for (const b of all) {
-    const e = b.e, dx = p.x - e.pos.x - e.vel.x * 0.7, dz = p.z - e.pos.z - e.vel.z * 0.7, d = Math.hypot(dx, dz), far = b.o.sight * b.senses.wary * (b.o.shadows ? byLight(lit) * low : 1.1); if (d < 2.4) { most = Math.max(most, 1); continue }
-    if (d > far || Math.abs(angleTo(e.yaw + b.senses.turned, yawOf(dx, dz))) > b.o.fov / 2 * 1.3 || Math.abs(p.y - e.pos.y) > 6) continue
-    if (g.physics.clear(_a.set(e.pos.x, e.pos.y + ((e as any).eye ?? 1.5), e.pos.z), _b.set(p.x, p.y + 0.7, p.z), NOBODY)) most = Math.max(most, 1.15 - d / far)
+  let most = 0; const low = has(g, 'crouch') ? 0.75 : 1.25
+  for (const b of all) for (const soon of [0.3, 1.5]) {
+    const e = b.e, x = e.pos.x + e.vel.x * soon, z = e.pos.z + e.vel.z * soon, d = Math.hypot(p.x - x, p.z - z), far = b.o.sight * b.senses.wary * (b.o.shadows ? byLight(lit) * low : 1.1); if (d < 2.4) { most = 1; continue }
+    if (d > far || Math.abs(angleTo(e.yaw + b.senses.turned, yawOf(p.x - x, p.z - z))) > b.o.fov / 2 * 1.3 || Math.abs(p.y - e.pos.y) > 6) continue
+    if (g.physics.clear(_a.set(x, e.pos.y + ((e as any).eye ?? 1.5), z), _b.set(p.x, p.y + 0.7, p.z), NOBODY)) most = Math.max(most, 1.15 - d / far)
   } return most
 }
 /** What a way costs: its length, the light on it and how near it comes to where they walk. */
