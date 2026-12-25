@@ -11,7 +11,20 @@ export const SUN_PARTS = 4
 export const CASTS = 1, CASTS_NEAR = 2, CASTS_MID = 3, CASTS_FAR = 4
 const bits = (...l: number[]) => l.reduce((a, b) => a | 1 << b, 0), ALL = bits(0, CASTS, CASTS_NEAR, CASTS_MID, CASTS_FAR), SEES = [bits(0, CASTS, CASTS_NEAR), bits(0, CASTS, CASTS_NEAR, CASTS_MID), bits(0, CASTS, CASTS_FAR), bits(0, CASTS, CASTS_FAR)]
 /** One map: the world as it sees it, to its screen and to its pixels; where it ends and begins to give way to the next; and the ball it covers. */
-class Part { readonly screen = new Matrix4(); readonly map = new Matrix4(); readonly sight = new Sight(); readonly mid = new Vector3(); readonly dir = new Vector3(); r = 0; age = 1e9; end = 0; fade = 0 }
+class Part { readonly screen = new Matrix4(); readonly map = new Matrix4(); readonly sight = new Sight(); readonly dir = new Vector3(); r = 0; age = 1e9; end = 0; fade = 0 }
+
+const _at = Array.from({ length: 8 }, () => new Vector3()), _flat = Array.from({ length: 8 }, () => new Vector3())
+/** The corners of what an eye sees from a to b metres ahead. */
+function corners(eye: Camera, a: number, b: number) {
+  const P = eye.projectionMatrix.elements, lens = !!(eye as PerspectiveCamera).isPerspectiveCamera, side = (s: number, z: number, k: number, off: number) => lens ? (s + off) * z / k : (s - off) / k
+  return _at.map((c, i) => { const z = i & 4 ? b : a; return c.set(side(i & 1 ? 1 : -1, z, P[0], P[lens ? 8 : 12]), side(i & 2 ? 1 : -1, z, P[5], P[lens ? 9 : 13]), -z).applyMatrix4(eye.matrixWorld) })
+}
+/** The planes that stand round these places as the sun sees them, so many metres outside. Whatever throws a shadow on one of them, or between them, stands within. */
+function round(at: Vector3[], wide: number): number[] {
+  const X = _turn.elements, all = at.map((c, i) => _flat[i].copy(c).applyMatrix4(_back)).sort((a, b) => a.x - b.x || a.y - b.y), hull: Vector3[] = [], sides: number[] = []
+  for (let way = 0; way < 2; way++, all.reverse()) { const from = hull.length + 1; for (const c of all) { for (let a, b; hull.length > from && (a = hull[hull.length - 2], b = hull[hull.length - 1], (b.x - a.x) * (c.y - a.y) <= (b.y - a.y) * (c.x - a.x));) hull.pop(); hull.push(c) } hull.pop() }
+  hull.forEach((a, i) => { const b = hull[(i + 1) % hull.length], l = Math.hypot(b.x - a.x, b.y - a.y) || 1, x = (a.y - b.y) / l, y = (b.x - a.x) / l; sides.push(X[0] * x + X[4] * y, X[1] * x + X[5] * y, X[2] * x + X[6] * y, wide - a.x * x - a.y * y) }); return sides
+}
 
 export class Sun extends Object3D {
   readonly isSun = true
@@ -21,33 +34,39 @@ export class Sun extends Object3D {
   /** One map serves all of it: fewer draw calls. */ single = false
   /** What the eye looks at is so far away: the sharpest map reaches it. */ focus = 5
   /** Pixels along the side of a map. */ size = 2048
-  readonly parts = Array.from({ length: SUN_PARTS }, () => new Part())
+  readonly parts = Array.from({ length: SUN_PARTS }, () => new Part()); /** How many maps the last view took. */ taken = 0
   /** position says only from which direction it shines. */
   constructor(color: number | string = 0xffffff, intensity = 3) { super(); this.name = 'sun'; this.color = new Color(color); this.intensity = intensity; this.castShadow = true }
-  /** Where the i-th map ends: the first takes what matters most, what the eye looks at and all before it; the others share the rest, each as many times longer than the one before. */
+  /**
+   * Where the i-th map ends: the first takes what matters most, what the eye looks at and all before it; the others share the rest, each as many times longer than the one before.
+   * Where the first goes far already, as in views from above, fewer of them are as fine. On the way there the last one gets less and less to do, so nobody sees when it is left out.
+   */
   end(i: number, near: number, far = this.far, focus = this.focus): number {
-    const n = this.single ? 1 : this.count; if (i >= n - 1) return far; const first = Math.min(far * (n > 2 ? 0.4 : 0.5), Math.max(near * 2, far * (n > 2 ? 0.07 : 0.24), focus * 1.35)); return first * (far / first) ** (i / (n - 1))
+    const more = this.single ? 0 : this.count - 1, least = more > 1 ? 0.07 : 0.24, first = Math.min(far * (more > 1 ? 0.4 : 0.5), Math.max(near * 2, far * least, focus * 1.35)), need = more * Math.log(first / far) / Math.log(least)
+    const b = more ? first * (far / first) ** (i / (Math.floor(need) + Math.min(1, need % 1 * 6))) : far; return b > far * 0.9 ? far : b
   }
   /**
    * Fits the maps to what an eye sees and gives back those that have to be drawn. They do not change their size when it turns, and move by whole pixels, so edges do not crawl.
+   * Only what can throw a shadow into the picture is drawn there: not what stands beside it with the sun on the same side.
    * lazy: the far ones are drawn a little larger and only every second and fourth time, as long as they still cover what they should: from there nobody sees the difference.
    */
   place(cam: Camera, lazy = false): Part[] {
-    const eye = cam as PerspectiveCamera & OrthographicCamera, near = eye.near, far = Math.max(near + 1e-6, Math.min(this.far, eye.far)), n = this.single ? 1 : this.count, P = eye.projectionMatrix.elements, draw: Part[] = []; _dir.copy(this.position).normalize(); if (!_dir.lengthSq()) _dir.set(0, 1, 0)
+    const eye = cam as PerspectiveCamera & OrthographicCamera, near = eye.near, far = Math.max(near + 1e-6, Math.min(this.far, eye.far)), P = eye.projectionMatrix.elements, draw: Part[] = []; _dir.copy(this.position).normalize(); if (!_dir.lengthSq()) _dir.set(0, 1, 0)
     _up.set(0, 1, 0); if (Math.abs(_dir.y) > 0.99) _up.set(0, 0, 1); _turn.lookAt(_dir, _v.set(0, 0, 0), _up); _back.copy(_turn).transpose(); _eye.setFromMatrixPosition(eye.matrixWorld); _ahead.set(0, 0, -1).transformDirection(eye.matrixWorld)
-    let a = near; for (let i = 0; i < n; i++) {
-      const p = this.parts[i], b = this.end(i, near, far); let c: number, r: number
+    this.taken = 0; for (let i = 0, a = near, b = 0; b < far; i++) {
+      const p = this.parts[i]; b = this.end(i, near, far); this.taken++; const at = corners(eye, a, b); let c: number, r: number
       if (eye.isPerspectiveCamera) { const k2 = (1 / P[0]) ** 2 + (1 / P[5]) ** 2; if (k2 >= (b - a) / (b + a)) { c = b; r = b * Math.sqrt(k2) } else { c = 0.5 * (b + a) * (1 + k2); r = 0.5 * Math.sqrt((b - a) ** 2 + 2 * (b * b + a * a) * k2 + (b + a) ** 2 * k2 * k2) } } // the smallest ball round that part of what it sees
       else { c = (a + b) / 2; r = Math.hypot(1 / P[0], 1 / P[5], (b - a) / 2) }
-      r /= 1 - 1 / this.size; _v.copy(_ahead).multiplyScalar(c).add(_eye); p.end = b; p.fade = b - 0.1 * (b - a); a = b - 0.1 * (b - a)
-      if (lazy && i && ++p.age < (i > 1 ? 4 : 2) && p.dir.dot(_dir) > 0.9999999 && p.mid.distanceTo(_v) + r <= p.r) continue
-      if (lazy && i) r *= 1.08; p.age = lazy && p.age > 8 ? [0, -1, -2, -4][i] : 0 /* not two of them in the same picture */; p.r = r; p.mid.copy(_v); p.dir.copy(_dir); draw.push(p)
+      r /= 1 - 1 / this.size; _v.copy(_ahead).multiplyScalar(c).add(_eye); p.end = b; p.fade = b - 0.1 * (b - a); a = b - 0.1 * (b - a); let wide = Math.min(1.5, far * 0.03) + 6 * r / this.size // so far beside a place its soft edge and the place itself are looked up
+      if (lazy && i && ++p.age < (i > 1 ? 4 : 2) && p.dir.dot(_dir) > 0.9999999 && at.every((c) => p.sight.sees(c.x, c.y, c.z, -wide))) continue
+      if (lazy && i) { wide += r * 0.08; r *= 1.08 } p.age = 0; p.r = r; p.dir.copy(_dir); draw.push(p)
       const texel = 2 * r / this.size; _mid.copy(_v).applyMatrix4(_back); _mid.x = Math.round(_mid.x / texel) * texel; _mid.y = Math.round(_mid.y / texel) * texel
       const deep = 2 * r + far + 1; _mid.z += r + far + 0.5; _mid.applyMatrix4(_turn) // what stands outside the view may cast into it
       _view.copy(_turn).setPosition(_mid).invert(); _proj.set(1 / r, 0, 0, 0, 0, 1 / r, 0, 0, 0, 0, -1 / deep, 0, 0, 0, 0, 1); p.screen.multiplyMatrices(_proj, _view); p.map.multiplyMatrices(TO_MAP, p.screen)
-      p.sight.from(p.screen); p.sight.mask = n > 1 ? SEES[i] : ALL; p.sight.at.copy(_mid); p.sight.dir.copy(_dir).negate()
+      p.sight.from(p.screen); p.sight.within(round(at, wide)); p.sight.mask = i || b < far ? SEES[i] : ALL; p.sight.at.copy(_mid); p.sight.dir.copy(_dir).negate()
     }
-    return draw
+    if (lazy && draw.length > 2) for (const p of draw) p.age = [0, -1, -2, -4][this.parts.indexOf(p)] // after a cut all are new: from here on not two far ones in the same picture
+    for (let i = this.taken; i < SUN_PARTS; i++) this.parts[i].age = 1e9; return draw
   }
 }
 /** The world as a cone light sees it. */

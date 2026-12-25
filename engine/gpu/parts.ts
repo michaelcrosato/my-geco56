@@ -140,6 +140,7 @@ fn pushAt(p: vec3f, sway: f32) -> vec3f {
 // ---- light ----
 part('sun', /* wgsl */`
 #include globals, maths
+/// The maps of the sun hold only what throws its shadow into the picture: ask them about places the eye sees, or a step beside those.
 fn sunTap(uv: vec2f, k: i32, z: f32) -> f32 { return textureSampleCompareLevel(sunMap, sunS, uv, k, z); }
 /// Which map serves a distance, and how far the next one has taken over.
 fn sunPart(depth: f32) -> vec2f { let n = i32(g.sunParts.x) - 1; var k = 0; while (k < n && depth >= g.sunCas[k].y) { k++; } return vec2f(f32(k), select(0.0, smoothstep(g.sunCas[k].z, g.sunCas[k].y, depth), k < n)); }
