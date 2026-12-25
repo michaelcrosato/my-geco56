@@ -26,6 +26,13 @@ test('a see-through thing throws a shadow if it is told to, the panes of somethi
   const [told, not, pane, free] = await s.eval(async (g) => { const { w, h, data } = await g.render.pixels(); return [2, 0, -2, 1].map((x) => { const q = g.render.toScreen(g.camera.three.position.clone().set(x, 0, 0)); return data[(Math.floor(q.y / g.render.height * h) * w + Math.floor(q.x / g.render.width * w)) * 4 + 1] }) })
   assert.ok(told < free - 25, `in its shadow ${told}, beside it ${free}`); assert.ok(Math.abs(not - free) < 12 && Math.abs(pane - free) < 12, JSON.stringify({ told, not, pane, free })); assert.deepEqual([...await s.errors(true), ...s.complaints], []); await s.close()
 })
+test('the sun shines through leaves, and through all that is cut out of a thin sheet', async () => {
+  const s = await play(`${STILL}; g.sky({ time: 16, weather: 'clear' }); const full = g.render.paint('full', 4, 'fn paint(uv: vec2f, px: vec2f) -> vec4f { return vec4f(1); }')
+    g.state.sheets = [0.5, 0].map((alphaTest, i) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ color: '#557733', map: full, alphaTest, side: 2 })); m.userData.x = i * 1.2 - 0.6; g.scene.add(m); return m })`, SMALL)
+  await s.run(0.1); await s.eval((g) => { const d = g.render.sun.position.clone().normalize(), up = g.scene.up; for (const m of g.state.sheets) { m.lookAt(d); m.position.crossVectors(up, d).normalize().multiplyScalar(m.userData.x) } g.camera.look(d.multiplyScalar(-2.6), [0, 0, 0], 50) }); await s.run(0.1) // seen from where the sun does not shine
+  const [leaf, board] = await s.eval(async (g) => { const { w, h, data } = await g.render.pixels(); return g.state.sheets.map((m) => { const q = g.render.toScreen(m.position), i = (Math.floor(q.y / g.render.height * h) * w + Math.floor(q.x / g.render.width * w)) * 4; return [...data.slice(i, i + 3)] }) })
+  assert.ok(leaf[1] > board[1] * 1.25 && leaf[1] > leaf[2] * 1.5, `a leaf ${leaf}, a board ${board}`); assert.deepEqual([...await s.errors(true), ...s.complaints], []); await s.close()
+})
 for (const webgl of [false, true]) test(`what one looks through covers what lies behind it, shows both its sides, and has ink lines round it (${webgl ? 'WebGL2' : 'WebGPU'})`, async () => {
   const s = await play(`${STILL}; Object.assign(g.render.pipeline.post, { ink: 1, vignette: 0, bloom: 0 }); g.camera.look([0, 1, -4], [0, 1, 0], 60); const flat = (o: object) => new THREE.MeshBasicMaterial({ fog: false, ...o }), put = (m: THREE.Mesh, x: number, z: number) => { m.position.set(x, 1, z); m.rotation.y = Math.PI; g.scene.add(m) }
     // two squares in one shape: the near one, red, comes first in the list, the far one, green, after it

@@ -17,6 +17,9 @@ const LEAF: Hook = {
     s.albedo *= t.rgb; s.alpha *= a; s.leaf = 0.75; s.wax = 0.035;
     spot.shadeAt += (g.sunDir * 0.35 + spot.flat * 0.35) * v.lift; // leaves would throw stripes of shadow on the card they lie on, so they look for shade a little nearer to the sun`,
 }
+/** Leaves cut out of a picture, as in the kits of models: one lies close behind the other, and all but the first would be in the shade. So they look for it a hand's breadth further out, on the side of the sun. */
+const CARDS: Hook = { name: 'cards', surface: 'let out = normalize(v.face); spot.shadeAt += out * select(-0.1, 0.1, dot(out, g.sunDir) > 0.0);' }
+export const cards = <M extends Material>(m: M): M => hook(m, CARDS)
 /** Turns the plain material of a scanned tree's leaves into one that behaves like leaves. */
 export function leafy(m: MeshStandardMaterial, has = { sway: true, shaded: true }): MeshLambertMaterial {
   const l = new MeshLambertMaterial({ map: m.map, normalMap: m.normalMap, color: m.color, side: DoubleSide, vertexColors: has.shaded, alphaTest: 0.4 }); l.name = m.name; l.userData = { ...m.userData, leaf: true, herb: !m.userData.leaf }; l.alphaToCoverage = true; l.normalScale.set(1.1, 1.1)

@@ -2,7 +2,7 @@ import { Box3, BoxGeometry, Color, DoubleSide, FrontSide, Material, Matrix4, Mes
 import type { Paint } from '../gpu/draw'
 import { hook } from '../gpu/shader'
 import { WEAR } from '../gpu/surface'
-import { leafy, sway } from './leafy'
+import { cards, leafy, sway } from './leafy'
 import type { Game, Plugin } from '../game'
 import type { Entity } from '../core/entity'
 import { check, fail, closest } from '../core/errors'
@@ -138,7 +138,7 @@ export const materialsPlugin: Plugin = {
             s.map = t('map') ?? s.map; s.normalMap = t('normalMap') ?? s.normalMap; const orm = t('ormMap'); if (orm) { s.roughnessMap = s.metalnessMap = orm; s.aoMap = orm }
             s.emissiveMap = t('emissiveMap') ?? s.emissiveMap
             if (s.alphaTest > 0 && (x.leaf || /^real\/.*(fern|grass|nettle|celandine|shrub|dandelion|periwinkle|gazania)/.test(x.map ?? ''))) shared.set(key, s = leafy(s, { sway: !!sways, shaded: !!mesh.geometry.attributes.color }))
-            else { if (s.alphaTest > 0) { s.alphaToCoverage = true; s.transparent = false; s.side = DoubleSide } if (sways) sway(s, 0.35) }
+            else { if (s.alphaTest > 0) { s.alphaToCoverage = true; s.transparent = false; s.side = DoubleSide; cards(s) } if (sways) sway(s, 0.35) }
           }
           return s
         }
