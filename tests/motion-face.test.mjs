@@ -70,6 +70,11 @@ test('what games call answers as ever: moves and their options, promises, standi
     g.state.log.length = 0; h.hurt(500); must(!h.alive && h.doing === 'dead' && g.state.log.join() === 'hurt,death', 'dies: ' + g.state.log); await T(60); F(); must(joint('head').y < 1, 'and lies: ' + joint('head').y); STICK(0, 1); const lay = h.pos.clone(); await T(20); must(h.pos.distanceTo(lay) < 0.05, 'without going'); h.revive(40); await T(40); F(); must(h.alive && h.hp === 40 && joint('head').y > 1.3, 'comes back'); STICK(0, 0)`)
   await clean(s)
 })
+test('who hunts under the ceiling hangs there by the rules, as a shot at it asks: as high without a single picture', async () => {
+  const s = await play(LAWN() + `g.box({ pos: [0, 5, 8], size: [8, 0.4, 8] }); g.state.c = g.character('real_crawler', { pos: [0, 8], hp: 60, tag: 'enemy' })`, { config: CONTROLS })
+  await tried(s, `const c = g.state.c, up = async (drawn) => { c.cling(); const way = []; for (let i = 0; i < 80; i++) { await T(1); if (drawn) F(); way.push(c.nerves.clung) } c.cling(false); for (let i = 0; i < 70; i++) { await T(1); if (drawn) F(); way.push(c.nerves.clung) } return way }; await T(20); F(); const dry = await up(false), drawn = await up(true); must(dry[79] > 4, 'it hangs at ' + dry[79]); must(dry.at(-1) === 0, 'and comes down: ' + dry.at(-1)); must(dry.join() === drawn.join(), 'the same with pictures')`)
+  await clean(s)
+})
 test('a game may drive the skeleton of a model of its own with our tables', async () => {
   const s = await play(`const src = g.assets.model('toy_knight').root, body = clone(src); g.scene.add(body); const rig = new Rig('mine', src, undefined), clip = g.assets.clip('toy/wave')!, b: Baked = rig.bake(clip, { ...(g.assets.meta('clip', 'toy/wave') ?? {}) }); b.p = b.p.filter((x) => x.bone === rig.bones.hips); const a = new Animator(rig, body); a.base = [{ clip: rig.bake(g.assets.clip('toy/idle')!), w: 1 }]; a.rate = 1; g.state.mine = { a, b, body }
     g.plane({ size: 20 })`, { before: `import { Animator, Rig, type Baked } from 'geco/char/anim'\nimport { clone } from 'three/addons/utils/SkeletonUtils.js'`, config: `assets: ['toy_knight', 'clip:toy/wave', 'clip:toy/idle']` })
