@@ -124,6 +124,12 @@ test('by name: hero.do, why, did, motion, on(\'move\'), a move of one\'s own, an
   assert.ok(r.prints.every((p, i) => p.on === 'stone' && p.own && Math.abs(p.yaw) < 0.01 && (!i || p.foot === 1 - r.prints[i - 1].foot && p.z - r.prints[i - 1].z > 1.2 && p.z - r.prints[i - 1].z < 2.4) && Math.sign(p.x) === (p.foot ? -1 : 1)), `footprints: ${JSON.stringify(r.prints)}`); await clean(s)
 })
 
+test('crisp: random players go step for step as by the rules of before, while those are still there', async () => {
+  const run = async (motion, seed) => { const s = await lawn(YARD, `handling: 'crisp', jumps: 2`, { tool: { motion } }), r = await s.eval(`async (g, arg) => { ${RANDOM}
+    const h = g.state.h, P = player(arg, ['jump', 'crouch', 'roll', 'dash', 'sprint']), rows = [], T = (n) => window.__geco.tick(n); g._emit = ((say) => function (event, e, a) { if (e === h && event !== 'step') rows.push(event + ' ' + (a?.id ?? a)); return say.call(this, event, e, a) })(g._emit)
+    for (let i = 0; i < 1200; i++) { const k = P.next(i); if (k) g.player.input.set(k); await T(1); rows.push([...h.pos.toArray(), ...h.vel.toArray(), h.yaw, h.mover.lift, h.doing, h.crouching, h.sprinting].join()) } return rows }`, seed); await clean(s); return r }
+  for (const seed of [11, 12, 13]) { const [was, is] = [await run('', seed), await run('rules', seed)], at = is.findIndex((x, i) => x !== was[i]); assert.equal(at, -1, `player ${seed} parts at ${at}: ${was[at]} was, ${is[at]} is`) }
+})
 test('same bits: a random player for a minute, at no picture, 30, 60 and 144 a second, coarse and fine, is at the same place on every step', async () => {
   const run = async (fps, quality) => { const s = await lawn(YARD, 'skills: true, jumps: 2', { tool: { quality } }), r = await ask(s, `${RANDOM}
     const P = player(5, ['jump', 'crouch', 'roll', 'dash', 'sprint']), F = new Float64Array(1), U = new Uint32Array(F.buffer), rows = []; let a = 0x51f15e, acc = 0; const add = (x) => { F[0] = x; a = Math.imul(a ^ U[0], 0x9E3779B1); a = Math.imul((a ^ a >>> 15) ^ U[1], 0x85EBCA6B) }

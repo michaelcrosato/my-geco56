@@ -73,7 +73,7 @@ export class Runner implements Rules, Maker {
     if ((c as any)._route && c.alive) { m.grounded = true; m.air = 0; this.clocks(); return }
     if (c._ice && m.grounded) { c.vel.set(0, 0, 0); if (c.rooted > 0) c.rooted -= STEP; return }
     // Whoever was put somewhere else holds on to nothing there, and may take hold of what is.
-    if (Math.abs(c.pos.x - this.at.x) + Math.abs(c.pos.y - this.at.y) + Math.abs(c.pos.z - this.at.z) > Math.max(2, c.height)) { if (b.on === 'hold') this.to(undefined, true); b.again = 0 }
+    if (Math.abs(c.pos.x - this.at.x) + Math.abs(c.pos.y - this.at.y) + Math.abs(c.pos.z - this.at.z) > Math.max(2, c.height)) { if (b.on === 'hold') this.to(undefined, true); if (b.flows) b.again = 0 }
     this.sort(); b.moved = false; b.locked = c.rooted > 0 || b.flows && !!this.ways.held?.(b); this.wishes(); this.blows(); this.orders()
     const air = !m.grounded && (m.air > 0.1 || m.free > 0), held = !b.locked || S.state !== ''
     if (b.steered || b.pad.told) {
@@ -254,6 +254,7 @@ export class Runner implements Rules, Maker {
   struck(info: Hurt) { struck(this.c as unknown as Character, info); this.blow = Math.max(this.blow, info.amount / Math.max(1, this.c.maxHp)); if (info.dir) copy(this.from, info.dir) }
   fresh() { const { b } = this; b.jumps = this.c.jumps - 1; b.rising = false; b.fell = 0; b.touched = this.c.g.clock.tick }
   stop() { if (this.c.skills.state) this.to(undefined, true) }
+  /** Seconds in which his hands take hold of nothing. */ get again() { return this.b.again } set again(s: number) { this.b.again = s }
   get busy() { const { b } = this, l = b.body; return b.flows && !RESTS.has(l.name) && stanceOf(l.x.m) === 'ground' && l.x.ends.length > 0 && !(l.x.m.open && l.past(l.x.m.open)) }
 
   // ---- moves by name ----

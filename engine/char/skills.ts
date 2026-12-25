@@ -130,7 +130,7 @@ export const gearOf = (g: Game) => { let x = gear.get(g); if (!x) gear.set(g, x 
 /** Words of today, words that a side view leaves out of "everything" because its heights are made for plain jumps, and all words. */
 const SIX = ['wall', 'ledge', 'glide', 'pound', 'slide', 'stomp'], DEEP = new Set(['tricks', 'dive', 'wallrun', 'swing']), ALL = Object.keys(WORDS).filter((w) => w !== 'go')
 /** @internal Whoever makes the moves: lets go of what he holds, and dashes. */
-export interface Maker { stop(): void; darts(): boolean }
+export interface Maker { stop(): void; darts(): boolean; again: number }
 /** @internal Until the new rules are everybody's, skills that carry out their moves by themselves stand here (motion/skills-today.ts). */
 export const before: { Skills?: new (e: Nimble, o: HeroOptions, where: string) => Skills } = {}
 /** @internal Do the new rules move them, those of motion/runner.ts? */
@@ -191,5 +191,7 @@ export class Skills {
     let y = wrapAngle(e.yaw), t = p === 'x' ? to : z < 0 ? -Math.PI : 0; if (p === 'z' && y > Math.PI / 2) y -= Math.PI * 2; y += (t - y) * (1 - Math.exp(-rate * dt)); e.yaw = y
   }
 }
+// Seconds in which his hands take hold of nothing. A test sets it to 0, so that he grasps at once what he is put to.
+Object.defineProperty(Skills.prototype, 'again', { get(this: Skills) { return this.by?.again ?? 0 }, set(this: Skills, s: number) { if (this.by) this.by.again = s }, configurable: true })
 // hero.skills.glide = true: every word is a switch that is heard.
 for (const w of ALL) Object.defineProperty(Skills.prototype, w, { get(this: Skills) { return this.word(w) }, set(this: Skills, v: SkillValue) { this.learn(w, v) }, configurable: true })
