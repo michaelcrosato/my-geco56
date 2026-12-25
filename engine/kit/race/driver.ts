@@ -21,14 +21,17 @@ export class Driver {
   /** -1..1: above 0 it has ground to make up and takes every chance, below 0 it can afford to let some go. */ push = 0
   /** How fast it takes a corner, as a part of what is possible. */ ease = 1
   /** Where it steers just now, some metres ahead. */ readonly aim = new Vector3(); /** false while its thoughts only move the hands of a person. */ hands = true
+  /** Where it comes to rest once it is home, on a way with an end: metres along, and to the side. */ rest?: { s: number; side: number }
   /** What it is up to, for tools and tests. */ mood: 'race' | 'pass' | 'block' | 'back up' | 'slip' = 'race'
-  private side = 0; private passing = 0; private passT = 0; private slipT = 0; private slip: 'wide' | 'late' | 'lift' = 'wide'; private slipBy = 0; private backT = 0; private steer = 0; private wantLevel = 2; private holdT = 0; private cut = -1; private seen = -1; private known = new WeakMap<object, number>(); private ways = new WeakMap<object, number>()
+  private side = 0; private passing = 0; private passT = 0; private slipT = 0; private slip: 'wide' | 'late' | 'lift' = 'wide'; private slipBy = 0; private backT = 0; private steer = 0; private calm = 0; private wantLevel = 2; private holdT = 0; private cut = -1; private seen = -1; private known = new WeakMap<object, number>(); private ways = new WeakMap<object, number>()
   constructor(readonly v: Vehicle, readonly track: Way, readonly traits: DriverTraits, seed: string) { this.rng = new Rng(`driver/${seed}`); this.side = v.near.side }
   /** Decides this step's controls and writes them to the vehicle. Returns seconds it has been stuck. */
   think(dt: number, scene: Scene): number {
     const { v, track, traits, rng } = this, T = v.tune, L = track.line, near = v.near, n = L.n, len = track.length, s = near.t * len, speed = v.vel.length(), c = v.controls, { skill, nerve } = traits
     if (T.nitro > 0) { const open = Math.abs(track.bend[near.i]) < 1 / 90 && Math.abs(track.bend[(near.i + 12) % n]) < 1 / 90; c.boost = open && (v.nitro > 0.85 || (c.boost && v.nitro > 0.06)) } const idle = v._idle(dt)
     if (idle > 1.1 && this.backT <= 0) this.backT = 0.9
+    // Home and at rest: there it stays, on a slope as well.
+    if (this.rest) { if (v.held) return 0; this.calm = speed < 1.5 && s > this.rest.s - 12 ? this.calm + dt : 0; if (this.calm > 0.25) { v.held = true; return 0 } }
     // The bend of the ideal line some metres ahead.
     const at = (m: number) => { let i = Math.floor((s + m) / len * n); i = track.closed ? (i % n + n) % n : clamp(i, 0, n - 1); return i }, bend = (m: number) => track.bend[at(m)]
     // Slips: rarer the better the driver.
@@ -59,7 +62,7 @@ export class Driver {
     // Mud, ice and oil: past them where there is room, over them with care where there is none. Before a gap nothing counts but speed.
     let slick = 1, leap = false; for (const z of track.zones) { let d = z.s - s; if (track.closed) { if (d < -len / 2) d += len; else if (d > len / 2) d -= len } if (d > 8 + speed * 1.2 || d < -z.l) continue; const l = z.side - z.w / 2 + half, r = half - z.side - z.w / 2; if (Math.max(l, r) > 2.1 && this.notices(z)) { const right = mine > z.side ? r > 2.1 : l <= 2.1, edge = z.side + (right ? 1 : -1) * (z.w / 2 + 1); if (right ? want < edge : want > edge) want = edge } else if (z.kind !== 'mud') slick = 0.72 }
     for (const q of track.gaps) { let d = q.s - s; if (track.closed && d < -len / 2) d += len; if (d < 46 && d > -q.l - 2) { leap = true; want *= 0.5 } }
-    want = clamp(want, -half + edge, half - edge); this.side = damp(this.side, want, lerp(2.2, 4.2, skill), dt)
+    want = this.rest?.side ?? clamp(want, -half + edge, half - edge); this.side = damp(this.side, want, lerp(2.2, 4.2, skill), dt)
     // A shortcut, if it knows one and feels like it.
     let goal: TrackSpot | undefined, lane: Track['line'] | undefined, done = 0
     if (track.cuts.length) {
@@ -68,10 +71,13 @@ export class Driver {
       else track.cuts.forEach((b, k) => { const m = past(b); if (m > -46 && m < -8 && this.seen !== k) { this.seen = k; if (b.open && b.gain > 3 && rng.next() < 0.16 + 0.5 * skill + this.push * 0.35) this.cut = k } else if ((m < -70 || m > 20) && this.seen === k) this.seen = -1 })
       if (this.cut >= 0) { const b = track.cuts[this.cut], long = b.line.length; done = near.cut >= 0 ? clamp(((near.t - b.from + 1) % 1) / ((b.to - b.from + 1) % 1)) * long : past(b); if (done > -look) { lane = b.line; goal = done + look > long ? track.along(b.to * len + done + look - long, 0) : track.cutAt(this.cut, Math.max(0, done + look) / long) } }
     }
-    const to = goal ?? track.along(s + look, this.side); this.aim.copy(to.pos); const dx = to.pos.x - v.pos.x, dz = to.pos.z - v.pos.z, dist = Math.hypot(dx, dz) || 1, go = speed > 4 ? yawOf(v.vel.x, v.vel.z) : v.yaw, err = -angleTo(go, yawOf(dx, dz)), curve = 2 * Math.sin(clamp(err, -1.5, 1.5)) / dist
+    const to = goal ?? track.along(s + look, this.side), { aim } = this, over = track.closed ? 0 : s + look - len; aim.copy(to.pos)
+    // Past its end a way goes on straight ahead, but nobody goes far. What flies goes round above it.
+    if (over > 0) { aim.addScaledVector(to.dir, over); if (v.flies && s > len - 2) { const h = yawOf(v.vel.x, v.vel.z) + 0.35; aim.set(v.pos.x + Math.sin(h) * 100, to.pos.y + 12, v.pos.z + Math.cos(h) * 100) } }
+    const dx = aim.x - v.pos.x, dz = aim.z - v.pos.z, dist = Math.hypot(dx, dz) || 1, go = speed > 4 ? yawOf(v.vel.x, v.vel.z) : v.yaw, err = -angleTo(go, yawOf(dx, dz)), curve = 2 * Math.sin(clamp(err, -1.5, 1.5)) / dist
     // How fast the road ahead allows: tightest place within braking distance, for tyres or for a drift.
     const canDrift = T.drift > 0 && skill > 0.18 && !leap, most = slick * T.turn * (canDrift ? lerp(0.85, 1.18, skill) * Math.max(0.8, T.drift) : 0.8); const ease = clamp(this.ease, 0.45, 1.1); let limit = Infinity; for (let m = 0; m < 14 + speed * 1.1; m += 3) { const b = Math.abs(bend(m)) * lerp(1.12, 0.97, skill); if (b > 1 / 120) limit = Math.min(limit, Math.sqrt((most * ease / b) ** 2 + 2 * T.brake * 0.5 * m)) }
-    if (lane) { limit = T.speed; for (let m = 0; m < 10 + speed; m += 2) { const i = Math.round((done + m) / lane.step), b = i >= 0 && i < lane.n ? Math.abs(lane.bend[i]) : 0; if (b > 1 / 90) limit = Math.min(limit, Math.sqrt((T.turn * 0.95 * ease / b) ** 2 + 2 * T.brake * 0.5 * m)) } } if (slip === 'late') limit *= 1.35
+    if (lane) { limit = T.speed; for (let m = 0; m < 10 + speed; m += 2) { const i = Math.round((done + m) / lane.step), b = i >= 0 && i < lane.n ? Math.abs(lane.bend[i]) : 0; if (b > 1 / 90) limit = Math.min(limit, Math.sqrt((T.turn * 0.95 * ease / b) ** 2 + 2 * T.brake * 0.5 * m)) } } if (slip === 'late') limit *= 1.35; if (this.rest) limit = Math.min(limit, Math.sqrt(T.brake * Math.max(0, this.rest.s - s)))
     let gas = 1, brake = 0; if (leap) limit = Infinity; if (speed > limit + 1.5) { gas = 0; brake = clamp((speed - limit) / 6) } else if (speed > limit) gas = 0.4; if (slip === 'lift') gas = 0.25; if (Math.abs(err) > 1.1) { gas = Math.min(gas, 0.5); if (speed > 9) brake = Math.max(brake, 0.6) } 
     // Drifting: begin where the road turns for long enough, ease in and out to hold the line, let go for the exit.
     let turnAhead = 0; for (let m = 2; m < 10 + speed * 1.3; m += 2) turnAhead += bend(m) * 2; const soon = bend(3 + speed * 0.16), dir = Math.sign(turnAhead); let drift = false
@@ -84,8 +90,7 @@ export class Driver {
     }
     this.holdT = Math.max(0, this.holdT - dt); if (v.drifting && !drift) this.holdT = 0.45
     if (v.airTime > 0.08 && v.airTime < 0.4 && !v.drifting && skill > 0.4 && track.ramps.length) drift = !c.drift
-    // Beyond the last gate nobody goes on.
-    if (!track.closed && s > len - 2) { gas = 0; brake = speed > 2 ? 1 : 0 }
+    if (!track.closed && !v.flies && s > (this.rest?.s ?? len - 2)) { gas = 0; brake = speed > 2 ? 1 : 0 }
     if (own) { this.go(speed, limit, gas, brake, dt); return idle }
     if (this.backT > 0) { this.backT -= dt; this.mood = 'back up'; c.gas = 0; c.brake = 1; c.steer = clamp(-err * 2, -1, 1); c.drift = false; return idle }
     c.gas = gas; c.brake = brake; c.steer = clamp(this.steer, -1, 1); c.drift = drift; return idle

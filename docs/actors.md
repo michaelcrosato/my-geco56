@@ -5,7 +5,10 @@
 import { game } from 'geco'
 game({ title: 'Sledge', controls: { move: true, gas: { label: 'Push' }, brake: true }, play(g) {
   g.world({ biome: 'snow', size: 240, trees: 0.4 })
-  const model = g.model((m) => { m.paint('#c8452e', 'gloss'); m.box(1, 0.2, 2, 0.08).at(0, 0.3); m.part('ski', [0, 0.1, 0.9], () => { m.paint('steel'); m.box(0.12, 0.06, 0.8).at(0, 0.05, 1) }) })
+  const model = g.model((m) => {
+    m.paint('#c8452e', 'gloss'); m.box(0.9, 0.1, 1.8, 0.04).at(0, 0.36); m.both(() => m.box(0.07, 0.32, 2.2, 0.03).at(0.4, 0.16))
+    m.part('bar', [0, 0.4, 0.8], () => { m.paint('steel'); m.box(0.06, 0.5, 0.06).at(0, 0.6, 0.8); m.box(0.8, 0.06, 0.06).at(0, 0.85, 0.8) })
+  })
   const sled = g.actor(model, {
     control: true, rider: 'fox', speed: 22, numbers: { steer: 0 },
     step(dt, input, me) {                                                  // the rules, 60 times a second
@@ -13,7 +16,7 @@ game({ title: 'Sledge', controls: { move: true, gas: { label: 'Push' }, brake: t
       const v = me.speed + ((input.down('gas') ? me.top : 0) - me.speed - 40 * Math.sin(f.pitch)) * 0.8 * dt
       me.go(v, 5); me.n.steer = input.move.x                               // ahead at v, sliding a little through the bends
     },
-    frame(dt, me) { me.part('ski').rotation.y = -me.n.steer * 0.5 },        // the looks, once a picture
+    frame(dt, me) { me.part('bar').rotation.y = -me.n.steer * 0.5 },        // the looks, once a picture
   })
   const run = g.record(sled)
   sled.on('bump', (e) => { if (e.speed > 9) g.win({ title: 'Tree!' }); void g.replay({ of: run }) })   // the whole ride as a film behind the panel

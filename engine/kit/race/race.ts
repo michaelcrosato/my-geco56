@@ -122,6 +122,7 @@ export class Racer {
   /** One of the two or three who stay close to a person all race long. */ rival = false
   /** The gate that is next, and how many were missed. A race on a track has none. */ gate?: Gate; missed = 0
   /** Themselves, as an entity: the vehicle, the craft, or whoever runs. */ readonly who: Entity
+  /** Whose face stands for them: whoever sits on it, or it is themselves. */ get face(): Entity { return this.vehicle.rider ?? this.who }
   /** @internal what the game said about them */ given: RacerOptions = {}
   player?: Player; driver?: Driver
   /** @internal */ next = ''; _t = 0; _from = 0; _away = 0; _cut = 0; _pace = 1; _gas = -1; _wish = 0; _delay = 0; _calm = 0; _lost = 0; _near = 0
@@ -249,7 +250,7 @@ export class Race {
   /** Waits some seconds, or until somebody has had enough and presses a button. */
   async pause(seconds: number) { const t = this.g.time; let gone = false; this.g.onEnd(() => { gone = true }); await this.g.until(() => gone || this.g.time - t > seconds || this.g.time - t > 0.9 && this.anyPress()); return !gone }
   /** @internal the results are over: buttons and display come back */ curtain() { (this.g as any).filming = false; this.g.emit('filming', false) }
-  /** @internal somebody's face in an element */ face(el: HTMLElement, r: Racer) { const ui = (this.g as any).ui; const who = r.vehicle.rider ?? (r.vehicle.rig?.head || lives(r.who) ? r.who : undefined); if (!ui?.studio || !who) return; guard('race faces', () => { r.vehicle._pose = 40; ui.studio.face(el, who).spin = false }) }
+  /** @internal somebody's face in an element */ face(el: HTMLElement, r: Racer) { const ui = (this.g as any).ui; const who = r.vehicle.rider || r.vehicle.rig?.head || lives(r.who) ? r.face : undefined; if (!ui?.studio || !who) return; guard('race faces', () => { r.vehicle._pose = 40; ui.studio.face(el, who).spin = false }) }
   /** Whoever holds something and does nothing with it is told which button uses it, until they have found it once. */
   private hand(h: RaceHud) {
     const { g } = this, hud = (h.player as any).hud ?? g.hud; let told = 0, used = false; g.on('item', (r: Racer) => { if (r === h.r) { used = true; g.save.$item = 1 } })
@@ -306,7 +307,7 @@ export class Race {
     }
     // First everybody is where they belong, then it is told: whoever hears of a gate, a lap or a finish finds the next gate and all places as they are now.
     if (home.length) { home.sort((a, b) => a.time - b.time || a.index - b.index); for (const r of home) r.done = true } this.sort(); for (const f of this._news.splice(0)) f(); for (const r of home) this.finish(r)
-    if (this.time > 1.2 && this.time < 30 && this.o.lessons !== false && this.g.inputs.index.has('gas')) for (const h of this.huds) { const v = h.r.vehicle; if (!this.told.has(h) && (v.controls.gas > 0.3 || v.speed > 6)) this.told.add(h); if (this.told.has(h) || this.time - (this.asked.get(h) ?? -9) < 6) continue; this.asked.set(h, this.time); ((h.player as any).hud ?? (this.g as any).hud)?.hint?.('Hold [gas] to drive', { seconds: 5, done: () => this.told.has(h) }) }
+    if (this.time > 1.2 && this.time < 30 && this.o.lessons !== false && this.g.inputs.index.has('gas')) for (const h of this.huds) { const v = h.r.vehicle; if (!this.told.has(h) && (v.controls.gas > 0.3 || v.speed > 6)) this.told.add(h); if (this.told.has(h) || this.time - (this.asked.get(h) ?? -9) < 6) continue; this.asked.set(h, this.time); ((h.player as any).hud ?? (this.g as any).hud)?.hint?.(`Hold [gas] to ${(v.kind as string) === 'actor' ? 'go' : 'drive'}`, { seconds: 5, done: () => this.told.has(h) }) }
     this.items.tick(dt); this.things.tick(dt); for (const d of [...this.dangers]) if (!d.tick(dt)) this.dangers.splice(this.dangers.indexOf(d), 1); if (!this.run && this.of()?.player!.local) this.run = this.g.record(this.of()!.who); this.ghost?.tick()
     // Nobody waits for ever: once only people are still out there, they have a while left.
     if (this.state === 'run') { let late = 0, bots = false; for (const r of racers) if (!r.done) { late++; bots ||= !r.player } if (late && !bots && late < racers.length) { const was = Math.ceil(LAST - this.lateT); this.lateT += dt; const left = Math.ceil(LAST - this.lateT); if (left !== was && (left % 10 === 0 || left < 6)) for (const h of this.huds) if (!h.r.done) h.call(`${left} s left`, 0.95); if (left <= 0) this.end() } }
@@ -347,13 +348,25 @@ export class Race {
   private finish(r: Racer) {
     r.lap = this.laps; r.item = null; r.roll = 0; r.shield = 0; const at = r.place; this.g.emit('finish', r, at)
     if (r.player) { const h = this.huds.find((x) => x.r === r); h?.big(`${at}<sup style="font-size:.45em">${ordinal(at)}</sup>`, false, 1.5); if (this.people === 1 && r.player.local && !this.show.filming) (this.g as any).slowmo?.(0.4, 0.8); this.sound(at <= 3 ? 'finish_win' : 'finish', r.vehicle); if (at === 1) this.party(); this.photo(r, h); if (r === this.of()) this.run?.stop(); this.ghost?.keep(r); r.driver = new Driver(r.vehicle, this.track, { skill: 0.7, nerve: 0, lane: 0 }, `after/${r.index}`); r.vehicle.player = undefined; if ((r.player.local || this.people === 1) && !this.show.filming) this.show.honour(r) }
+    if (!this.track.closed && !r.vehicle.flies) this.park(r)
+  }
+  /** Where the finish is along the way, 0..1. */
+  get goal() { return this.track.closed ? 0 : this.course?.gates.at(-1)!.t ?? 0.995 }
+  private parked: { s: number; side: number }[] = []
+  /** Behind the finish of a way with an end everybody comes to rest in a place of their own, as near to where they come from as is free: beside those who are home already, or behind them, in the gaps of their row. */
+  private park(r: Racer) {
+    const { track: T, parked } = this, { half: h, near } = r.vehicle, wide = h.x * 2 + 1.2, long = h.z * 2 + 1.5, room = Math.max(0.1, T.widthAt(1) / 2 - h.x - 0.3); let least = Infinity, to = { s: T.length - 3, side: 0 }
+    for (let row = 0; row < 9; row++) for (let k = -9; k < 10; k++) {
+      const s = T.length - 3 - row * long, side = (k + row % 2 / 2) * wide, cost = Math.abs(side - near.side) + row * 2; if (cost < least && Math.abs(side) <= room && !parked.some((q) => Math.abs(q.s - s) < long - 0.1 && Math.abs(q.side - side) < wide - 0.1)) { least = cost; to = { s, side } }
+    }
+    parked.push(to); r.driver!.rest = to
   }
   /** Told a moment later, when whoever comes next is home as well: from the times the table will show. */
   private photo(r: Racer, h?: RaceHud) {
     const g = this.g as any; if (this.show.filming) { g.flash?.('#ffffff', 0.8, 0.35); this.sound('photo', r.vehicle, 0.8) }
     this.g.after(0.42, () => { const near = this.racers.filter((x) => x !== r && x.done && Math.abs(x.time - r.time) < 0.3).sort((a, b) => Math.abs(a.time - r.time) - Math.abs(b.time - r.time))[0]; if (!near || !h) return; const gap = near.time - r.time; if (!this.show.filming) this.sound('photo', r.vehicle, 0.8); h.call(near.place === r.place ? `Dead heat with ${near.name}!` : `Photo finish: ${Math.max(0.01, Math.abs(gap)).toFixed(2)} s ${gap > 0 ? 'ahead of' : 'behind'} ${near.name}`, 2.8, false, 4) })
   }
-  private party() { const g = this.g as any, T = this.track, end = this.course && !T.closed ? this.course.gates.at(-1)! : undefined, from = end ? end.t * T.length - 12 : 6; for (const m of [1, -1]) for (let k = 0; k < 3; k++) { const p = T.along(from + k * 9, m * (T.widthAt(end?.t ?? 0) / 2 + 1)).pos; g.fx ? this.g.after(k * 0.25, () => g.fx('confetti', p.setY(p.y + 2), { scale: 1.6 })) : this.burst('charge', { pos: p }, k % 2 ? '#ffd23f' : '#ff5fa2', 24) } }
+  private party() { const g = this.g as any, T = this.track, from = T.closed ? 6 : this.goal * T.length - 12; for (const m of [1, -1]) for (let k = 0; k < 3; k++) { const p = T.along(from + k * 9, m * (T.widthAt(this.goal) / 2 + 1)).pos; g.fx ? this.g.after(k * 0.25, () => g.fx('confetti', p.setY(p.y + 2), { scale: 1.6 })) : this.burst('charge', { pos: p }, k % 2 ? '#ffd23f' : '#ff5fa2', 24) } }
   private end() {
     this.state = 'over'; const avg = this.track.length / Math.max(1, (this.racers[0]?.vehicle.tune.speed ?? 25) * 0.86); for (const r of this.order) if (!r.done) { if (!r._home) r.time = this.time + (this.laps - r.progress) * avg + r._owes; r.lap = this.laps } this.order.sort((a, b) => a.time - b.time || a.index - b.index); placed(this.order); const pts = this.o.cup?.points ?? [15, 12, 10, 8, 6, 4, 2, 1]
     this.results = this.order.map((r) => ({ place: r.place, name: r.name, time: r.time, best: r.best, color: r.color, player: !!r.player, points: pts[r.place - 1] ?? 0, racer: r })); this.g.emit('results', this.results, this); (this.g as any).filming = true; this.g.emit('filming', true)
@@ -362,7 +375,7 @@ export class Race {
   /** The usual ending: the table, then won or lost. */
   private async verdict() {
     const G = this.g as any, me = this.of() ?? this.racers.find((r) => r.player); for (const h of this.huds) h.table('Results', this.rows(h.r)); if (!me) return; const m = this.results.find((x) => x.racer === me)!, stats = { Place: `${m.place}${ordinal(m.place)} of ${this.racers.length}`, Time: clock(m.time), ...(this.track.closed ? { 'Best lap': clock(m.best) } : {}), ...(me.missed ? { 'Gates missed': me._owes ? `${me.missed}  (+${me._owes} s)` : me.missed } : {}) }, good = m.place <= Math.max(1, Math.min(3, Math.floor(this.racers.length / 2)))
-    if (!await this.pause(5)) return; this.curtain(); for (const h of this.huds) h.hide(); const many = this.people > 1, first = this.results.find((r) => r.player)!, even = this.results.filter((r) => r.player && r.place === first.place); if (many) G.win?.({ title: even.length > 1 ? 'Dead heat!' : `${first.name} wins!`, text: first.place > 1 ? `Best of you in ${first.place}${ordinal(first.place)} place` : undefined, scores: this.results.map((r) => ({ name: r.name, color: r.color, place: r.place, portrait: r.racer.who, score: r.racer.done ? clock(r.time) : '', me: r.player })) }); else if (good) G.win?.({ title: m.place === 1 ? 'You won!' : `${m.place}${ordinal(m.place)} place`, stats, stars: 4 - m.place }); else G.lose?.({ title: `${m.place}${ordinal(m.place)} place`, text: 'Finish in the top three to win.', stats })
+    if (!await this.pause(5)) return; this.curtain(); for (const h of this.huds) h.hide(); const many = this.people > 1, first = this.results.find((r) => r.player)!, even = this.results.filter((r) => r.player && r.place === first.place); if (many) G.win?.({ title: even.length > 1 ? 'Dead heat!' : `${first.name} wins!`, text: first.place > 1 ? `Best of you in ${first.place}${ordinal(first.place)} place` : undefined, scores: this.results.map((r) => ({ name: r.name, color: r.color, place: r.place, portrait: r.racer.face, score: r.racer.done ? clock(r.time) : '', me: r.player })) }); else if (good) G.win?.({ title: m.place === 1 ? 'You won!' : `${m.place}${ordinal(m.place)} place`, stats, stars: 4 - m.place }); else G.lose?.({ title: `${m.place}${ordinal(m.place)} place`, text: 'Finish in the top three to win.', stats })
   }
   /** @internal rows for the table: who came where, how many places won since the grid, and how far behind the first. */ rows(me: Racer, points = false) { const t = this.results[0]?.time ?? 0; return this.results.map((r) => ({ place: r.place, name: r.name, color: r.color, racer: r.racer, up: r.racer.index + 1 - r.place, time: !r.racer.done ? '' : r.place === 1 ? clock(r.time) : `+${Math.max(0.01, r.time - t).toFixed(2)}`, points: points ? `+${r.points}` : '', me: r.racer === me })) }
   /** A camera that tours the field when nobody here is driving. */

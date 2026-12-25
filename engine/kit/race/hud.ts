@@ -67,7 +67,7 @@ export class RaceHud {
   /** A table of names, times and points, with everybody's face, beside the scene. */
   table(title: string, rows: { place: number; name: string; color: string; time?: string; points?: string; up?: number; racer?: Racer; me: boolean }[], note = '') {
     this.told = true; this.hud?.mute?.(1e6)
-    this.hud?.standings?.(title, rows.map((r) => ({ name: r.name, color: r.color, place: r.place, me: r.me, portrait: r.racer?.who, was: r.up === undefined ? undefined : r.place + r.up, gain: r.points && r.time !== undefined ? r.points : undefined, score: r.time ?? r.points })), { seconds: 0, note })
+    this.hud?.standings?.(title, rows.map((r) => ({ name: r.name, color: r.color, place: r.place, me: r.me, portrait: r.racer?.face, was: r.up === undefined ? undefined : r.place + r.up, gain: r.points && r.time !== undefined ? r.points : undefined, score: r.time ?? r.points })), { seconds: 0, note })
   }
   /** A short line about somebody, with their face: a hit, a rival who has finished. */
   news(who: Racer, text: string, kind = '') {

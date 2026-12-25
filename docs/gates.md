@@ -35,6 +35,7 @@ The first gate is the start line, with an arch. `[x, z]` rests on the ground or 
 | Drivers take a smooth way through the gates, each in a lane of its own, round islands, rocks, trees and houses, and round whatever comes into the way later. They slow down before bends | `racers: [{ skill, nerve }]` |
 | Where there is no way to a gate, a message says between which two | |
 | Whoever is stuck or lost is set down at the last gate | |
+| Behind the last gate of an open course they come to rest side by side; planes go round above it | |
 | The field stays together as on a road | `catchup: 'none'` |
 
 `race.of()` is your racer: `gate` (the next one: `pos`, `yaw`, `i`), `missed`, `place`, `lap`, `progress`, `time`, `vehicle`, `who`. Events on `g`: `go`, `gate` (racer, gate, ok), `lap`, `rescue`, `finish` (racer, place), `results`. They come when everything has its new state: in `gate`, `racer.gate` is already the next one.
