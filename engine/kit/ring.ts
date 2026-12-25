@@ -14,7 +14,7 @@ struct Vary { at: vec3f, turn: f32, off: f32, y: f32 }
 @vertex fn corner(in: In) -> Vary { let o = thing(in.slot); var v: Vary; let r = max(0.02, m.r + in.uv.y); v.at = place(o, vec3f(in.position.x * r, in.position.y * m.strong, in.position.z * r)); v.turn = in.uv.x; v.off = in.uv.y; v.y = in.position.y; v.clip = g.viewProj * vec4f(v.at, 1); return v; }
 @fragment fn paint(v: Vary) -> @location(0) vec4f {
   let k = noise2(vec2f(v.turn * 26.0, v.off * 3.0 + g.time * 5.0)); let trail = smoothstep(-1.5, -0.1, v.off + 0.35 * (k - 0.5)); let crest = smoothstep(0.2, 0.36, v.y + 0.1 * (k - 0.5));
-  let a = clamp(trail * trail * 0.8 + crest * 0.5, 0.0, 0.96) * m.strong * (1.0 - airAmount(v.at, g.eye)); return vec4f(mix(m.color * (0.75 + 0.5 * k), vec3f(1.35), crest) * g.white, a);
+  let a = clamp(trail * trail * 0.8 + crest * 0.5, 0.0, 0.96) * m.strong * (1.0 - airAmount(v.at, g.eye)); return vec4f(mix(m.color * (0.75 + 0.5 * k), vec3f(1.1), crest * 0.9) * g.white, a);
 }`
 /** Metres above the ground up to which it catches feet, and how thick it is. */
 const HIGH = 0.45, THICK = 0.3, ROUND = 96, SHAPE = [[-1.5, 0.02], [-0.8, 0.06], [-0.35, 0.2], [-0.1, 0.38], [0.02, 0.44], [0.09, 0.3], [0.12, 0.02]], UP = new Vector3(0, 1, 0), _n = new Vector3(), _q = new Quaternion()
