@@ -89,13 +89,13 @@ fn beamIn(l: Lamp, at: vec3f, dir: vec3f, share: f32, deep: f32, wide: f32) -> v
   let hand = l.kind > 1.5; let steep = sqrt(max(1.0 - l.outer * l.outer, 0.0)); let n = select(3, 6, distance(l.at, at) < deep * 3.0); let soft = 0.06 + 0.3 * wide * wide + 0.25 * pow2(deep / f32(n)); var sum = vec3f(0);
   for (var i = 0; i < n; i++) {
     let p = at + dir * (deep * (fract(share + f32(i) / f32(n)) - share)); let v = l.at - p; let d2 = dot(v, v); let d = sqrt(d2) + 1e-4; let to = v / d; let c = dot(to, l.dir); let a = 0.5 * wide / d; let outer = l.outer - a * (steep + a * 0.5); if (c <= outer) { continue; }
-    var w: f32; if (hand) { w = torch(to, l.dir, c, l.inner) * 1.6; } else { w = smoothstep(outer, l.inner, c); } if (w > 0.002) { w *= lampTap(l, p); } if (w <= 0.0) { continue; }
-    let far = sqrt(d2 + soft); sum += beamOf(l.color * (w * fall(select(far, far + 1.2, hand), l.range, l.decay))) * thrownOn(dot(v, dir) / sqrt(d2 + soft * 2.0));
+    var w: f32; if (hand) { w = torch(to, l.dir, c, l.inner) * 1.5; } else { w = smoothstep(outer, l.inner, c); } if (w > 0.002) { w *= lampTap(l, p); } if (w <= 0.0) { continue; }
+    let far = sqrt(d2 + soft); let light = l.color * (w * fall(select(far, far + 1.2, hand), l.range, l.decay)); sum += beamOf(light) * thrownOn(dot(v, dir) / sqrt(d2 + soft * 2.0)) / (1.0 + select(0.0, 0.03, hand) * max3(light)); // whoever holds a torch looks along its beam, and wants to see what it shines on
   }
   return sum / f32(n);
 }
 /// What a shaft of sunlight in the shade throws on towards the eye, by how far the eye looks towards the sun.
-fn shaft(to: f32) -> f32 { return (0.2 + 0.4 * to * to + 0.9 * pow(to, 9.0)) * 0.13; }
+fn shaft(to: f32) -> f32 { return (0.36 + 0.36 * to * to + 0.8 * pow(to, 9.0)) * 0.13; }
 @compute @workgroup_size(4, 4, 4) fn light(@builtin(global_invocation_id) call: vec3u) {
   let id = vec3u(call.xy, call.z * u32(m.each.x) + u32(m.each.y)); if (id.z >= textureDimensions(now).z) { return; }
   let n = vec3f(textureDimensions(now)); let p = vec3f(id); let k = m.turn + bout(); let start = cellDots(p); let q = pointIn(p, start, k) / n; let at = cellAt(q); let way = at - g.eye; let far = length(way); let dir = way / far; let ahead = dot(way, g.look); let grain = fract(start.x + start.y + k * 0.6180340);
@@ -106,7 +106,7 @@ fn shaft(to: f32) -> f32 { return (0.2 + 0.4 * to * to + 0.9 * pow(to, 9.0)) * 0
   if (max3(g.sunColor) > 0.0) {
     // Between trees and behind windows, where the sun shines into shade, the air is damp or dusty as well. Under the open sky, where all is lit, as much light would be a veil over the land.
     let sun = textureLoad(sunny, id, 0).xy; shade = 1.0 - sun.x; let to = max(c, 0.0);
-    direct = g.sunColor * (m.power.x * (sun.x * (0.12 + 0.35 * to * to + 0.9 * pow(to, 9.0)) * (thin * 0.3 + dust.x * 0.5) + sun.y * shaft(to) * mix(1.0, 0.5, openAt(at)) * (0.4 + 0.6 * wisps) * min(m.dust.x * 1100.0, 1.0))); beam = g.sunColor * (sun.x * (0.17 + 0.3 * pow(to, 6.0)));
+    direct = g.sunColor * (m.power.x * (sun.x * (0.12 + 0.35 * to * to + 0.9 * pow(to, 9.0)) * (thin * 0.3 + dust.x * 0.5) + sun.y * shaft(to) * mix(1.0, 0.5, openAt(at)) * (0.7 + 0.3 * wisps) * min(m.dust.x * 1100.0, 1.0))); beam = g.sunColor * (sun.x * (0.17 + 0.3 * pow(to, 6.0)));
   }
   let wet = clamp(g.rain + (g.fog.x + g.fogMix.z * 0.5) * 60.0, 0.0, 1.0); var lamps = vec3f(0); let near = lampCount(vec4f(q.xy * g.size, 0, 1), ahead); let deep = 0.693 / (g.air.z * n.z) * (ahead - g.air.x + 1.0 / g.air.y); let cell = 0.06 + 0.3 * pow2(ahead * m.wide) + 0.25 * deep * deep; // a lamp within a cell is as bright as the cell is large, or it would flicker
   for (var i = 0u; i < near.y; i++) {
@@ -120,7 +120,7 @@ fn shaft(to: f32) -> f32 { return (0.2 + 0.4 * to * to + 0.9 * pow(to, 9.0)) * 0
   // the light from all around, which only fog shows
   var around = vec3f(0); var room = false;
 #if LEVEL
-  room = lv.here > 0.5; if (room) { var sun = 0.0; lamps += lvInAir(at, dir, grain, cell, &around, &sun); if (sun > 0.0) { let to = max(dot(dir, lv.sun.xyz), 0.0); direct += lv.sunColor * (sun * m.power.x * shaft(to) * (0.4 + 0.6 * wisps)); beam += lv.sunColor * (sun * (0.17 + 0.3 * pow(to, 6.0))); } }
+  room = lv.here > 0.5; if (room) { var sun = 0.0; lamps += lvInAir(at, dir, grain, cell, &around, &sun); if (sun > 0.0) { let to = max(dot(dir, lv.sun.xyz), 0.0); direct += lv.sunColor * (sun * m.power.x * shaft(to) * (0.7 + 0.3 * wisps)); beam += lv.sunColor * (sun * (0.17 + 0.3 * pow(to, 6.0))); } }
 #endif
   if (!room && m.many > 0.0) { around = (textureSampleLevel(envMap, soft, vec3f(0, 1, 0), g.env.y).rgb + textureSampleLevel(envMap, soft, vec3f(0, -1, 0), g.env.y).rgb) * (0.5 * g.env.x) + (g.hemiSky + g.hemiGround) * (0.5 / PI); }
   lamps *= smoothstep(0.15, 1.1, far); // not right before the eye
@@ -237,7 +237,7 @@ export class Air {
     const list = this.banks.filter((b) => b.thick > 1e-4), far = (b: Bank) => Math.hypot(Math.max(0, Math.abs(eye.x - b.mid.x) - b.half.x), Math.max(0, Math.abs(eye.y - b.mid.y) - b.half.y), Math.max(0, Math.abs(eye.z - b.mid.z) - b.half.z)); if (list.length > BANKS) { list.sort((a, b) => far(a) - far(b)); list.length = BANKS }
     list.forEach((b, i) => this.bank.set([b.mid.x, b.mid.y, b.mid.z, b.kind, b.half.x, b.half.y, b.half.z, b.high, b.color.r, b.color.g, b.color.b, b.thick, b.flow.x, b.flow.y, b.flow.z, 1 / b.swirl], i * BANK * 4)); return list.length
   }
-  /** Frees everything it has on the card; it makes it anew when it is next needed. */
-  drop() { for (const q of this.grids.values()) q.dispose(); this.grids.clear() }
+  /** Forgets all views, and the water they were under: when a scene begins, or the card is another one. */
+  drop() { for (const q of this.grids.values()) q.dispose(); this.grids.clear(); this.sea = undefined }
   /** @internal the card is another one */ rest() { this.drop(); this.works.clear(); this.empty?.dispose(); this.empty = undefined }
 }
