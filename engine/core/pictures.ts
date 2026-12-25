@@ -13,15 +13,6 @@ const SHARE = { colour: [1, 128], relief: [0.75, 96], shine: [0.5, 64] } as cons
 const STEPS = [1, 0.75, 0.5, 0.375, 0.25, 0.1875, 0.125, 0.09375, 0.0625], PLAIN = { imageOrientation: 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none' } as ImageBitmapOptions
 const kindOf = (name: string): keyof typeof SHARE => /(_n|\/normal)$/.test(name) ? 'relief' : /(_orm|_pack|\/orm)$/.test(name) ? 'shine' : 'colour'
 
-/** Width and height of a picture, from its first bytes. 0 where they are not so easy to find. */
-function sizeOf(b: Uint8Array): [number, number] {
-  const v = new DataView(b.buffer, b.byteOffset, b.byteLength), kind = b.length > 30 ? v.getUint32(12) : 0
-  if (kind === 0x49484452) return [v.getUint32(16), v.getUint32(20)] // png
-  if (kind === 0x56503820) return [v.getUint16(26, true) & 0x3fff, v.getUint16(28, true) & 0x3fff] // webp, three ways
-  if (kind === 0x5650384c) { const n = v.getUint32(21, true); return [(n & 0x3fff) + 1, (n >> 14 & 0x3fff) + 1] }
-  if (kind === 0x56503858) return [(v.getUint32(24, true) & 0xffffff) + 1, (v.getUint32(26, true) >> 8) + 1]
-  return [0, 0]
-}
 /** Unpacks a picture, k times as large as it is in the file. The browser makes it smaller beside the game when it is told so at once. */
 async function unpack(blob: Blob, w: number, h: number, k: number): Promise<ImageBitmap> {
   const less = (w: number, h: number) => ({ ...PLAIN, resizeWidth: Math.max(1, Math.round(w * k)), resizeHeight: Math.max(1, Math.round(h * k)), resizeQuality: 'medium' }) as ImageBitmapOptions, wide = Math.round(w * k)
@@ -46,8 +37,8 @@ export class Pictures {
   private all: Picture[] = []; private gpu?: Gpu; private open = 0; private busy = new Set<Promise<void>>(); private ready: Picture[] = []; private readonly quality: string
   /** Those that a model or a material brings go to the graphics card ahead; the others may never get there. */ private ahead = new Set<Picture>()
   constructor(readonly manifest: Record<string, AssetMeta>, quality?: string) { this.quality = quality && quality in ROOM ? quality : machine().name }
-  /** Decides how large each picture will be. first gives the first bytes of its file. */
-  plan(names: string[], first: (name: string) => Uint8Array, file: (name: string) => Promise<Blob>): Map<string, Picture> {
+  /** Decides how large each picture will be. Its size in the file is in the list of assets: the file itself may not be here yet. */
+  plan(names: string[], file: (name: string) => Promise<Blob>): Map<string, Picture> {
     const { packs } = card(), [most, wide] = ROOM[this.quality], side = wide * (packs ? 2 : 1) /* four pixels in the room of one */, room = Math.min(most, ROOM[machine().name][0] * 2) * 2 ** 20, metres = new Map<string, number>() // a phone set to 'high' is still a phone
     // One picture covers so many metres of the things that wear it. People look closest at faces and at what they hold in their hands.
     for (const [key, m] of Object.entries(this.manifest)) {
@@ -55,7 +46,7 @@ export class Pictures {
       if (at) for (const n of m.needs) if (n.startsWith('texture:')) metres.set(n.slice(8), Math.hypot(at, metres.get(n.slice(8)) ?? 0)) // the parts of a kit share a sheet: each wears a piece of it
     }
     const list = names.map((name) => {
-      const p = new Picture(null as any), m = this.manifest[`texture:${name}`], [w, h] = sizeOf(first(name)), kind = kindOf(name), at = metres.get(name), full = Math.sqrt(w * h), sky = w === h * 2 && w >= 2048 /* it fills the whole view */
+      const p = new Picture(null as any), m = this.manifest[`texture:${name}`], [w, h] = m.px ?? [0, 0], kind = kindOf(name), at = metres.get(name), full = Math.sqrt(w * h), sky = w === h * 2 && w >= 2048 /* it fills the whole view */
       let blob: Promise<Blob> | undefined; p.name = name; p.home = this; p.file = () => blob ??= file(name); p.flipY = false; p.colorSpace = m.linear ? LinearSRGBColorSpace : SRGBColorSpace; p.wrapS = p.wrapT = m.clamp ? ClampToEdgeWrapping : RepeatWrapping
       p.magFilter = LinearFilter; p.minFilter = LinearMipmapLinearFilter; p.generateMipmaps = true; p.anisotropy = m.aniso ?? 4; p.onUpdate = () => p.spend()
       if (kind === 'relief' && at && m.linear) p.format = RGFormat // the third number of a normal follows from the other two
@@ -82,6 +73,7 @@ export class Pictures {
   /** All that the graphics card had, for another one. */
   resend(): Promise<unknown> { return Promise.all(this.all.filter((p) => p.spent).map((p) => this.again(p))) }
   private track(p: Promise<void>): Promise<void> { const w = p.catch(() => {}).finally(() => { this.busy.delete(w) }); this.busy.add(w); return w }
+  /** Is one being unpacked? */ get working() { return this.open > 0 || this.busy.size > 0 }
   /** Resolves when nothing is being unpacked. */ async settled() { while (this.busy.size) await Promise.all(this.busy) }
   /** All together, when none is being unpacked: a graphics driver (NVIDIA, Linux) crashed now and then when the two went on side by side. */
   private send() { if (this.gpu) for (const p of this.ready.splice(0)) if (p.full && this.ahead.has(p)) this.gpu.pictures.use(p) }

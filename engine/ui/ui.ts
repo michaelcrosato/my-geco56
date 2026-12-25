@@ -1,4 +1,5 @@
 // Everything drawn over the picture: title, pause, settings, menus, dialogue and the head-up display, in fourteen themes.
+import type { CardOptions } from '../core/loading'
 import { GRAVE } from './grave'
 import { Captions } from './captions'
 import type { Game, Plugin, SceneFn } from '../game'
@@ -153,7 +154,7 @@ export class Ui {
     if (c.secondInk) set('second-ink', c.secondInk); else s.removeProperty('--g-second-ink')
     if (own.accent) set('lit-ink', c.accentInk); else s.removeProperty('--g-lit-ink')
     s.setProperty('--spring', c.spring)
-    for (const [k, f] of [['tex', c.texture], ['worn', c.worn]] as const) { if (!f) { set(k, 'none'); continue } const el = document.createElement('canvas'); el.width = el.height = 256; f(el.getContext('2d')!, 256); set(k, `url(${el.toDataURL()})`) }
+    for (const [k, f] of [['tex', c.texture], ['worn', c.worn]] as const) { if (!f) { set(k, 'none'); continue } const el = document.createElement('canvas'); el.width = el.height = 256; f(el.getContext('2d', { willReadFrequently: true })! /* painted by the processor: it is read back at once */, 256); set(k, `url(${el.toDataURL()})`) }
     this.css.textContent = stylesheet(this.extra ? { ...c, css: (x) => c.css(x) + this.extra } : c); this.el.dataset.theme = base; this.g.root.classList.toggle('ui-grave', this.grave = GRAVE.has(base))
     this.studio?.forget(() => true); this.measure(); this.shell.repaint()
   }
@@ -286,7 +287,7 @@ export const uiPlugin: Plugin = {
     Object.defineProperty(Player.prototype, 'hud', { configurable: true, get(this: Player) { return this.g.ui.hudOf(this) } })
     ui.start()
   },
-  sceneStart(g) { g.ui.studio.forget((k) => k instanceof Entity || typeof k === 'string' && k.startsWith('p:')); g.ui.start(); g.ui.talk.clear(); g.ui.boxes.clear(); g.on('fade', (way: 'in' | 'out', seconds: number) => g.ui.shell.wipe(way, seconds)); g.on('split', () => g.ui.divide()); g.on('filming', () => g.ui.gate()); g.on('usable', (p: Player, u: { label: string; action: string; hold?: number; got?: () => number } | null) => { if (p.local && !p.bot && !g.ui.touch) p.hud.prompt(u?.label ?? null, u?.action, u?.hold ? u.got ?? (() => p.input.held(u.action) / u.hold!) : undefined) }); g.on('death', (e: Entity) => { const p = g.players.find((x) => x.entity === e && !x.bot); if (p) g.ui.shell.old(g.players.some((x) => !x.bot && x.entity?.alive) ? p : undefined) }); g.on('resume', () => g.ui.shell.old()); g.on('hurt', (e: Entity, i: any) => { if (i?.amount > 0 && !i.soft) for (const p of g.players) if (p.entity === e && p.local && !p.bot) g.ui.shell.startle(p) }); g.on('look', () => { if (!g.config.theme) g.ui.theme(g.render.look.ui as ThemeName) }); g.ui.shell.sceneStart() },
+  sceneStart(g) { g.ui.studio.forget((k) => k instanceof Entity || typeof k === 'string' && k.startsWith('p:')); g.ui.start(); g.ui.talk.clear(); g.ui.boxes.clear(); g.on('fade', (way: 'in' | 'out', seconds: number, card?: CardOptions) => g.ui.shell.wipe(way, seconds, card)); g.on('split', () => g.ui.divide()); g.on('filming', () => g.ui.gate()); g.on('usable', (p: Player, u: { label: string; action: string; hold?: number; got?: () => number } | null) => { if (p.local && !p.bot && !g.ui.touch) p.hud.prompt(u?.label ?? null, u?.action, u?.hold ? u.got ?? (() => p.input.held(u.action) / u.hold!) : undefined) }); g.on('death', (e: Entity) => { const p = g.players.find((x) => x.entity === e && !x.bot); if (p) g.ui.shell.old(g.players.some((x) => !x.bot && x.entity?.alive) ? p : undefined) }); g.on('resume', () => g.ui.shell.old()); g.on('hurt', (e: Entity, i: any) => { if (i?.amount > 0 && !i.soft) for (const p of g.players) if (p.entity === e && p.local && !p.bot) g.ui.shell.startle(p) }); g.on('look', () => { if (!g.config.theme) g.ui.theme(g.render.look.ui as ThemeName) }); g.ui.shell.sceneStart() },
   sceneReady(g) { g.ui.divide(); g.ui.shell.sceneReady() },
   tick(g, dt) { g.ui.shell.stepping = true; g.ui.nav.tick(); g.ui.talk.tick(dt); g.ui.boxes.tick(); if (!g.demo) for (const h of g.ui.huds) h.tick(dt) },
   frame(g, dt) { g.ui.frame(dt); (g.ui.captions ??= new Captions(g)).frame(dt) },

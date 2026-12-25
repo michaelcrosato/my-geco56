@@ -5,7 +5,7 @@ import { check, fail, guard, report, reports, setReportClock, suggest, warn, leg
 import { Rng, fxRng, toVec, type Place, type Tint } from './core/math'
 import { Assets } from './core/assets'
 import { makeSave } from './core/save'
-import { loading } from './core/loading'
+import { loading, type SceneChangeOptions } from './core/loading'
 import { giveBack } from './render/spent'
 import { openCard } from './gpu/card'
 import type { BodyOptions } from './physics/physics'
@@ -40,9 +40,16 @@ export interface Plugin {
   card?(g: Game): void | Promise<void>
 }
 export interface SceneHooks { update?: (dt: number) => void; frame?: (dt: number) => void; end?: () => void }
-/** Builds a scene: a level, a menu, a shop. Return a function to run on every step, or hooks. */
-export type SceneFn = (g: Game, params: any) => void | ((dt: number) => void) | SceneHooks | Promise<void>
+/**
+ * Builds a scene: a level, a menu, a shop. Return a function to run on every step, or hooks. One that takes long may be a generator: *play(g) { yield 'Carving the island'; … }.
+ * Each yield says what comes next, or how far it is (0..1), and lets the loading screen show it. An async scene is waited for as well, until it waits itself for time or for the player.
+ */
+export type SceneFn = (g: Game, params: any) => void | ((dt: number) => void) | SceneHooks | Promise<void | SceneHooks | ((dt: number) => void)> | Generator<string | number | void, any, any> | AsyncGenerator<string | number | void, any, any>
 
+export interface AssetsOptions {
+  /** The only library assets to pack, whatever other words your code has: names, with a kind in front if several share it ('model:fox'), and patterns ('sfx:ui_*'). What they need comes along, and your own files always do. */
+  only: string[]
+}
 /** The game's description. Modules add their own options to it (see docs: game). */
 export interface GameConfig {
   /** Shown on the title screen and in the browser tab. */
@@ -55,8 +62,8 @@ export interface GameConfig {
   play?: SceneFn
   /** Runs on every step of every scene. */
   update?: (g: Game, dt: number) => void
-  /** Library assets whose names your code puts together while running, so the build cannot see them. * works: 'tree_*'. */
-  assets?: string[]
+  /** Library assets whose names your code puts together while running, so the build cannot see them: 'tree_*'. With ! in front they stay out: '!music:*'. { only: ['fox', 'sfx:ui_*'] } packs nothing but these and what they need. */
+  assets?: string[] | AssetsOptions
   /** Extra parts, or replacements for built-in parts with the same name. */
   plugins?: Plugin[]
   /** Starting values for g.save, which is kept between visits. */
@@ -205,11 +212,12 @@ export class Game {
   }
 
   // ---- scenes ----
-  /** Changes to another scene, with a short fade. Pass values the scene can read as its second argument. */
-  go(name: string, params: any = {}, fade = 0.35) {
+  /** Changes to another scene, with a short fade. Pass values the scene can read as its second argument, and as its third what shows on the way: { card: { title: 'The mill', text: 'Mind the third step.' } }. */
+  go(name: string, params: any = {}, o: SceneChangeOptions | number = {}) {
+    const { fade = 0.35, card } = typeof o === 'number' ? { fade: o } as SceneChangeOptions : check(o, 'SceneChangeOptions', 'g.go') ?? {}
     this.sceneNamed(name, `g.go('${name}'): there`)
     this.next = { name, params, at: this.clock.time + (this.sceneName ? fade : 0), due: performance.now() + fade * 1000 + 250 }
-    if (this.sceneName && fade > 0) this.emit('fade', 'out', fade)
+    if (this.sceneName && fade > 0) { this.emit('fade', 'out', fade, card); if (!this.tool.hold) loading.expect(this.save.$build?.[buildKey(name, params)], fade) }
   }
   /** @internal The scene that is left takes no more steps. */
   _freeze() { if (this.next) this.next.still = true }
@@ -219,7 +227,7 @@ export class Game {
   /** @internal */ get _frozen() { return !!this.next?.still }
   /** @internal */ async _follow() { const n = this.next!; this.next = null; this.paused = false; await this._enter(n.name, n.params) }
   /** Starts the current scene again from the beginning. */
-  restart(fade = 0.35) { this.go(this.sceneName, this.sceneParams, fade) }
+  restart(fade = 0.35) { this.go(this.sceneName, this.sceneParams, { fade }) }
   private sceneNamed(name: string, where = 'There'): SceneFn { const all = this.sceneTable(); return all[name] ?? fail(`${where} is no scene called "${name}".`, suggest(name, Object.keys(all)) || 'Add it to scenes in game({ scenes: { … } }).') }
   /** @internal */ sceneTable(): Record<string, SceneFn> { return { ...this.builtin, ...(this.config.play ? { play: this.config.play } : {}), ...this.config.scenes } }
   /** @internal scenes supplied by plugins, such as the title screen */ builtin: Record<string, SceneFn> = {}
@@ -232,24 +240,30 @@ export class Game {
     this.sceneName = name; this.sceneParams = params; this.over = this.won = false; this.speed = 1; this.state = {}
     this.seed = params?.seed ?? this.config.seed ?? this.tool.seed ?? Math.floor(realRandom() * 1e9)
     this.rng.seed(`${this.seed}/${name}`)
-    this.inTick = true; let loading: Promise<void> | undefined
+    this.inTick = true; const hold = this.tool.hold, round = this.round = {}; loading.begin(name, first)
     this.hook('sceneStart')
-    try {
-      const out = make(this, params ?? {})
-      if (typeof out === 'function') this.update(out)
-      else if (out && typeof (out as any).then === 'function') loading = (out as Promise<void>).catch((e) => report(e, `scene "${name}"`))
-      else if (out) { const h = out as SceneHooks; if (h.update) this.update(h.update); if (h.frame) this.frame(h.frame); if (h.end) this.onEnd(h.end) }
-    } catch (e) { report(e, `scene "${name}"`) }
+    try { await this.build(make(this, params ?? {}), round, `scene "${name}"`) } catch (e) { report(e, `scene "${name}"`) }
     this.hook('sceneReady')
-    this.inTick = false; if (!first) giveBack(this.scene)
-    if (!this.tool.hold) { await this.render?.warm(first); if (!first) this._frame(1 / 60, 1) /* the first picture takes longest: the last one still covers it */ } else if (loading) await this.settle(loading)
-    if (!first) this.emit('fade', 'in', 0.45) // the loading screen has its own way out
+    this.inTick = false; if (!first) giveBack(this.scene); if (hold) return first ? undefined : this.emit('fade', 'in', 0.45)
+    this.save.$build = { ...typeof this.save.$build === 'object' ? this.save.$build : {}, [first ? '+' : buildKey(name, params)]: loading.built() }
+    await this.render?.warm(first); if (first) return // the loading screen has its own way out
+    this._frame(1 / 60, 1) /* the first picture takes longest: the last one still covers it */; await loading.done(); this.emit('fade', 'in', 0.45)
   }
-  /** Scripts run faster than files load: a scene that fetches or decodes something of its own gets up to a second of real time, unless it waits for game time or for the player. */
-  private async settle(loading: Promise<void>) {
-    let done = false; void loading.then(() => { done = true }); const t = performance.now(), ui = (this as any).ui
-    for (let i = 0; i < 24 && !done; i++) await null
-    while (!done && !this.clock.waiting && !ui?.nav?.top && performance.now() - t < 1000) await new Promise((r) => setTimeout(r, 4))
+  /** @internal another one for every scene that begins */ private round = {}
+  /** Takes what a scene's function gave back. A generator is led to its end, and between its steps the page can draw; an async one is waited for. */
+  private async build(out: any, round: object, where: string) {
+    const take = (h: any) => { if (typeof h === 'function') this.update(h); else if (h && typeof h === 'object') { const { update, frame, end } = h as SceneHooks; if (update) this.update(update); if (frame) this.frame(frame); if (end) this.onEnd(end) } }
+    if (typeof out?.next === 'function') for (;;) {
+      const r = await out.next(); if (r.done) return take(r.value)
+      if (!this.tool.hold) { this.inTick = false; await loading.step(r.value); this.inTick = true }
+    }
+    if (typeof out?.then !== 'function') return take(out)
+    let over = false; void out.then((h: any) => { over = true; if (this.round === round) take(h) }, (e: any) => { over = true; report(e, where) }); await this.settle(() => over)
+  }
+  /** Waits for an async scene to be built, but not for one that waits itself: for game time, for the player, or for half a second in which nothing happens. That one is ready to be played. */
+  private async settle(over: () => boolean) {
+    const ui = (this as any).ui; let t = performance.now(), still = 0; for (let i = 0; i < 24 && !over(); i++) await null
+    while (!over() && !this.clock.waiting && !ui?.nav?.top && still < (this.tool.hold ? 1000 : 500)) { await new Promise((r) => setTimeout(r, 4)); const now = performance.now(); still = now - t > 30 || this.assets.busy ? 0 : still + now - t; t = now }
   }
   private _leave() {
     for (const f of this.ends) guard('g.onEnd()', f)
@@ -328,6 +342,8 @@ export class Game {
 export interface ToolOptions { hold?: boolean; seed?: number | string; scene?: string; params?: any; quality?: string; mute?: boolean; device?: string; [k: string]: any }
 
 const realRandom = Math.random
+/** Under which name it is kept how long a scene took to build. */
+const buildKey = (name: string, params: any) => params?.level === undefined ? name : `${name} ${params.level}`
 const defaults: Plugin[] = []
 /** @internal the engine's own parts register themselves here, in order */
 export function builtinPlugins(...p: Plugin[]) { defaults.push(...p) }
@@ -337,7 +353,8 @@ export let current: Game | undefined
 /** Starts your game. Call it once. */
 export function game(config: GameConfig) {
   const root = document.getElementById('geco') ?? document.body.appendChild(Object.assign(document.createElement('div'), { id: 'geco' }))
-  const fatal = (e: any) => { report(e); (window as any).__geco = { ...(window as any).__geco, failed: true, reports }; root.dispatchEvent(new CustomEvent('geco-fatal', { detail: String(e?.message ?? e) })) }
+  const fatal = (e: any) => { report(e); (window as any).__geco = { ...(window as any).__geco, failed: true, reports }; root.dispatchEvent(new CustomEvent('geco-fatal', { cancelable: true, detail: String(e?.message ?? e) })) }
+  Object.assign(loading.words, config?.loading?.words)
   if (current) { fatal(new Error('game() was called twice.\n  Fix: call it once, and put your levels and menus in scenes.')); return current }
   try {
     if (!config || typeof config !== 'object') fail('game() needs a description of your game.', "Example: game({ title: 'My game', play(g) { … } }).")
@@ -356,10 +373,13 @@ async function start(g: Game) {
   const over = new Map((g.config.plugins ?? []).map((p) => [p.name, p]))
   for (const p of defaults) { g.plugins.push(over.get(p.name) ?? p); over.delete(p.name) }
   g.plugins.push(...over.values())
-  await openCard((name) => g.assets.bytes('data', name))
-  await g.assets.load()
+  if (g.tool.hold) await g.assets.all() // scripts begin with everything there; players need not wait for the sounds
+  const card = await openCard((name) => g.assets.bytes('data', name)); if (card.kind === 'webgpu') void g.assets.skip('data:wgsl')
+  if (loading.lean && !g.tool.quality) { card.name = 'low'; if (g.save.$quality !== 'low') delete g.save.$quality } // better a plain picture than the same end again
+  await g.assets.load(); if (!g.tool.hold) await loading.open(g.save.$build?.['+'])
   for (const p of g.plugins) await p.install?.(g)
-  await g.assets.painted(g.render?.gpu)
+  if (!g.tool.hold) loading.tell(g)
+  await g.assets.painted(g.render?.gpu); g.assets.begin()
   const api = (window as any).__geco = {
     g, reports, ready: false, rested: 0, /** Seconds played so far, in all scenes together. */ played: 0, /** Set by the tools to stop a script that does not end. */ halt: '',
     /** Runs some seconds of game time as fast as possible, then draws once. */
@@ -378,9 +398,8 @@ async function start(g: Game) {
     drawn(from: [number, number, number], dir: [number, number, number], far: number, except?: Object3D) { const ray = new Raycaster(new Vector3(...from), new Vector3(...dir), 0, far), list: Object3D[] = []; const add = (o: Object3D) => { if (!o.visible || o === except) return; if ((o as any).isMesh && !(o as any).isSkinnedMesh && !/^(creatures|fur|hidden|shade|bits|shots|marks|flame)$/.test(o.name)) list.push(o); o.children.forEach(add) }; add(g.scene); return ray.intersectObjects(list, false)[0]?.distance },
   }
   const first = g.tool.scene ?? (g.builtin.title ? 'title' : 'play'), params = g.tool.params ?? {}
-  if (!g.tool.hold) await loading.building(g.save.$build)
   await g._enter(first, g.tool.scene ? (g as any).ui?.shell?.chosen?.(first, params) ?? params : params)
-  g._frame(1 / 60, 1); loading.shaded(1)
+  g._frame(1 / 60, 1); loading.shaded(1); void loading.done()
   api.ready = true
   g.root.dispatchEvent(new CustomEvent('geco-ready'))
   if (g.tool.hold) return
