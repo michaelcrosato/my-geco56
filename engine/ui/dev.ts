@@ -247,7 +247,9 @@ export class Dev {
 
   // ---- hooks ----
   /** @internal */ install() {
-    const { g } = this, { ui, net, save, tool } = g, dev = g.config.dev, S = ui.shell, self = this; if (Object.keys(S.o.words ?? {}).some((k) => /^dev/.test(k))) for (const k of Object.keys(SAYS)) S.vocabulary.add(k === 'dev' ? k : `dev_${k}`)
+    const { g } = this, { ui, net, save, tool } = g, dev = g.config.dev, S = ui.shell, self = this
+    // Its words can be changed like all others, as dev, dev_god and so on. Whoever has none of them need not read them in the list of all words.
+    if (Object.keys(S.o.words ?? {}).some((k) => /^dev/.test(k))) for (const k of Object.keys(SAYS)) S.vocabulary.add(k === 'dev' ? k : `dev_${k}`)
     if (dev && typeof dev === 'object') this.own = rowsOf(g, Object.entries(dev).map(([label, x]) => { if (typeof x === 'function') return { label, icon: 'star', run: x }; const o = check(x, 'RowOptions', `game({ dev }) → ${label}`); return { ...o, label: o.label ?? label } }), 'game({ dev })').map((r) => ({ ...r, ...(r.run && { run: (x) => { this.mark(); return r.run!(x) } }), ...(r.set && { set: (v, x) => { this.mark(); return r.set!(v, x) } }) }))
     tuning.keep(save.$tune); tuning.heard = (d) => { const all = tuning.changed; if (all.length) g.save.$tune = Object.fromEntries(all.map((x) => [x.path, [x.now, x.first]])); else delete g.save.$tune; if (this.g.sceneName && !this.g.demo) this.mark(); if (!this.online) g.emit('tune', d.path, d.now) }
     for (const [k, v] of Object.entries(tool.tune ?? {})) tuning.set(k, v as TuneValue, '--tune', true); if (save.$meter && !tool.hold) this.on.meter = true
