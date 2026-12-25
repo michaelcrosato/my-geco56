@@ -109,13 +109,13 @@ export class Water {
     const veil = this.veil = new Mesh(new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)), new Shader({ name: 'under water', code: UNDER, uniforms: u, transparent: true, depthTest: false, depthWrite: false }))
     veil.frustumCulled = false; veil.renderOrder = 40; veil.matrixAutoUpdate = false; veil.geometry.setDrawRange(0, 0) /* its shader is ready all the same when somebody dives */; veil.userData.noCollide = veil.userData.noRoof = true; pipeline.late.add(veil)
   }
-  private veil: Mesh<BufferGeometry, Shader>; private fine = ''; private copies = 0; /** @internal What the water shows of the shore, where the card can work that out for all of it at once. */ mirror?: Mirror
-  /** What the device can afford: weak ones see the ground through it as it is, the others see it bent, and the best see the shore in its mirror. */
+  private veil: Mesh<BufferGeometry, Shader>; private fine = ''; private copies = 0; /** @internal What the water shows of the shore on devices that cannot follow a ray for every pixel of it. */ mirror?: Mirror
+  /** What the device can afford: weak ones see the ground through it as it is, the others see it bent and the shore in its mirror: the best as in all that is wet or polished, ray by ray. */
   private suit() {
-    const { render } = this.g, { name } = render.quality; if (name === this.fine) return; this.fine = name; const copies = +(name !== 'low' && this.kind !== 'lava')
-    render.pipeline.needsCopy += copies - this.copies; this.copies = copies; const { flags, uniforms } = this.material, wide = !this.line && Math.min(...this.box ? [this.box[2] - this.box[0], this.box[3] - this.box[1]] : [99]) > 5
-    if (copies && wide && render.gpu.card.kind === 'webgpu') this.mirror ??= new Mirror(render.pipeline, () => this.box && !SIGHT.from(render.pipeline.eyes.viewProj.value).sees((this.box[0] + this.box[2]) / 2, this.level, (this.box[1] + this.box[3]) / 2, Math.hypot(this.box[2] - this.box[0], this.box[3] - this.box[1]) / 2) ? undefined : this.level); else { this.mirror?.dispose(); this.mirror = undefined } uniforms.tMirror = this.mirror?.map ?? { value: null }
-    flags.COPY = copies; flags.MIRROR = this.mirror ? 2 : copies && (name === 'high' || name === 'ultra') ? 1 : 0; this.material.needsUpdate = true
+    const { render } = this.g, { pipeline } = render, { name } = render.quality, all = pipeline.mirrors, key = name + all; if (key === this.fine) return; this.fine = key; const copies = +(name !== 'low' && this.kind !== 'lava')
+    pipeline.needsCopy += copies - this.copies; this.copies = copies; const { flags, uniforms } = this.material, wide = !this.line && Math.min(...this.box ? [this.box[2] - this.box[0], this.box[3] - this.box[1]] : [99]) > 5
+    if (copies && wide && !all && render.gpu.card.kind === 'webgpu') this.mirror ??= new Mirror(pipeline, () => this.box && !SIGHT.from(pipeline.eyes.viewProj.value).sees((this.box[0] + this.box[2]) / 2, this.level, (this.box[1] + this.box[3]) / 2, Math.hypot(this.box[2] - this.box[0], this.box[3] - this.box[1]) / 2) ? undefined : this.level); else { this.mirror?.dispose(); this.mirror = undefined } uniforms.tMirror = this.mirror?.map ?? { value: null }
+    flags.COPY = copies; flags.MIRROR = this.mirror ? 2 : !copies ? 0 : all ? 3 : name === 'high' || name === 'ultra' ? 1 : 0; this.material.needsUpdate = true
   }
   private pool() { const [x0, z0, x1, z1] = this.box!, w = x1 - x0, d = z1 - z0, n = clamp(Math.round(w / 0.8), 2, 80), k = clamp(Math.round(d / 0.8), 2, 80), geo = new PlaneGeometry(w, d, n, k); geo.rotateX(-Math.PI / 2); geo.translate((x0 + x1) / 2, this.level, (z0 + z1) / 2); return geo }
   /** Rings that follow the shore and end a little beyond it, inside the bank. */
@@ -470,7 +470,9 @@ fn reflected(at: vec3f, way: vec3f, dist: f32, px: vec2f) -> vec4f {
 
   // mirror of the sky and, where the device can, of the shore
   var way = reflect(-V, normalize(mix(vec3f(0, 1, 0), N, 0.85))); way = normalize(vec3f(way.x, abs(way.y) + 0.01, way.z)); var mir = textureSampleLevel(envMap, soft, way, 1.0 + m.uSea.y).rgb;
-#if MIRROR == 1
+#if MIRROR == 3 && SHINE
+  let shown = mirrored(v.at, V, normalize(mix(face, N, 0.85)), face, 0.06 + 0.1 * smoothstep(0.0, 0.5, m.uSea.y), 1.0, px); mir = mir * (1.0 - shown.a) + shown.rgb;
+#elif MIRROR == 1
   let shown = reflected(v.at, way, dist, px); mir = mix(mir, shown.rgb, shown.a);
 #elif MIRROR == 2 // a ripple that leans towards the eye shows what stands higher, one that leans aside what stands beside it; and none is so flat that it shows one place alone
   let lean = vec2f(dot(N.xz, g.toWorld[0].xz) * V.y, dot(N.xz, V.xz) / max(length(V.xz), 0.05)) * vec2f(g.proj[0][0], g.proj[1][1]) * 0.85; var shown = vec4f(0);
