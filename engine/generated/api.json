@@ -4568,6 +4568,11 @@
    "doc": "",
    "members": [
     {
+     "name": "above",
+     "sig": "above(x: number, y: number, z: number, r: number): number",
+     "doc": "Seconds until one had better not be in the air here."
+    },
+    {
      "name": "firm",
      "sig": "firm(x: number, y: number, z: number, soon?: number, who?: Entity): boolean",
      "doc": "Is there something to stand on, a step up or down included, and will it be there in so many seconds?"
@@ -12329,6 +12334,11 @@
    "file": "engine/ai/footing.ts",
    "doc": "Something that comes at whoever stands there.",
    "members": [
+    {
+     "name": "above",
+     "sig": "above(x: number, y: number, z: number, r: number): number",
+     "doc": "Seconds until something passes overhead that strikes whoever is in the air there just then. Infinity: never."
+    },
     {
      "name": "against",
      "sig": "against(x: number, z: number): { x: number; z: number }",

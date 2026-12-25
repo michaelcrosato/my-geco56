@@ -26,11 +26,11 @@ export class Mould {
 }
 export type FloorStyle = 'toy' | 'cake' | 'wood' | 'stone' | 'metal' | 'scifi' | 'grass' | 'ice' | 'glue'
 type Lay = (inset: number, top: number, thick: number, bevel?: number, soft?: number) => Piece
-interface Style { colors: string[]; /** What feet sound like on it. */ sound: string; /** What is heard when a piece cracks, and when it goes. */ crack: [string, number]; fall: [string, number]; /** Colour of its crumbs. */ crumbs: string; grip?: number; build(m: Maker, p: Mould, lay: Lay): void }
+interface Style { colors: string[]; /** What feet sound like on it. */ sound: string; /** What is heard when a piece cracks, and when it goes. */ crack: [string, number]; fall: [string, number]; /** Colour of its crumbs. */ crumbs: string; grip?: number; /** How far the colour turns from storey to storey, as a share of the colour wheel, so that one sees which is which. */ turn?: number; build(m: Maker, p: Mould, lay: Lay): void }
 /** Built in white and grey where the colours of the floor are to show: those are laid over it. */
 export const STYLES: Record<FloorStyle, Style> = {
-  toy: { colors: ['#86d6cb', '#a9e3d8', '#fff1d6'], sound: 'wood', crack: ['impact_wood', 1.5], fall: ['pop', 0.6], crumbs: '#d9f0e4', build(m, p, lay) { m.paint('#5f8f96', 'plastic'); lay(0.08, -0.2, p.h - 0.2, 0); m.paint('#ffffff', 'plastic'); lay(0.025, 0, 0.27, 0.07); m.paint('#f1f1ec', 'plastic'); lay(Math.min(0.2, p.r * 0.2), 0.006, 0.03, 0) } },
-  cake: { colors: ['#ffb3cf', '#ffffff', '#ffd9e6'], sound: 'wood', crack: ['impact_soft', 1.4], fall: ['pop', 0.5], crumbs: '#f7cf94', build(m, p, lay) {
+  toy: { colors: ['#86d6cb', '#a9e3d8', '#fff1d6'], turn: 0.12, sound: 'wood', crack: ['impact_wood', 1.5], fall: ['pop', 0.6], crumbs: '#d9f0e4', build(m, p, lay) { m.paint('#5f8f96', 'plastic'); lay(0.08, -0.2, p.h - 0.2, 0); m.paint('#ffffff', 'plastic'); lay(0.025, 0, 0.27, 0.07); m.paint('#f1f1ec', 'plastic'); lay(Math.min(0.2, p.r * 0.2), 0.006, 0.03, 0) } },
+  cake: { colors: ['#ffb3cf', '#ffffff', '#ffd9e6'], turn: 0.13, sound: 'wood', crack: ['impact_soft', 1.4], fall: ['pop', 0.5], crumbs: '#f7cf94', build(m, p, lay) {
     const t = (p.h - 0.16) / 3; m.paint('#e8ad62', 'matte'); lay(0.09, -0.14, t, 0); lay(0.09, -0.14 - t * 2, t, 0); m.paint('#fff1e0', 'matte'); lay(0.11, -0.14 - t, t, 0); m.paint('#ffffff', 'gloss'); lay(0.02, 0, 0.2, 0.08, 0.2)
     const hues = ['#ff5d8f', '#ffd23f', '#4cc9f0', '#7be07b'], n = Math.min(40, Math.round(p.r * p.r * 9)); for (let i = 0; i < n; i++) { const a = m.rng.range(0, 6.283), q = p.r * 0.84 * Math.sqrt(m.rng.next()), s = p.across(Math.sin(a) * q, 0.16), z = Math.cos(a) * q; if (!s || z < s[0] || z > s[1]) continue; m.paint(hues[i % 4], 'gloss'); m.box(0.032, 0.03, 0.11, 0).turn(0, m.rng.range(0, 3), 0).at(Math.sin(a) * q, 0.008, z) }
     for (const [i, [x, y]] of p.outline(0.05, 0.2).entries()) if (i % 3 === 1) { const l = 0.16 + 0.16 * m.rng.next(); m.paint('#ffffff', 'gloss'); m.cylinder(0.05, l, { top: 0.075, sides: 7, bevel: 0 }).at(x, -0.12 - l / 2, -y) } } },
@@ -72,7 +72,7 @@ export class FloorLook {
       const state = new InstancedBufferAttribute(new Float32Array(l.length * 4), 4).setUsage(DynamicDrawUsage), group: Group = { meshes: [], state }, colors: Tint[] = (own ? o.colors : name === style ? o.colors ?? S.colors : S.colors) ?? ['#ffffff']
       for (const c of model.root.children as Mesh[]) {
         if (!c.isMesh || /_lod\d$/.test(c.name)) continue; this.mat ??= hook((c.material as MeshStandardMaterial).clone(), PIECE); const m = new InstancedMesh(c.geometry, this.mat, l.length); m.name = 'floor'; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.userData.noCollide = true; m.instanceMatrix.setUsage(DynamicDrawUsage); Object.assign(m, { perCopy: { iState: state } })
-        l.forEach((p, i) => m.setColorAt(i, toColor(p.o.color ?? colors[plan.cuts[p.place].hue % colors.length], hue))); floor._ob.add(m); group.meshes.push(m)
+        l.forEach((p, i) => { toColor(p.o.color ?? colors[plan.cuts[p.place].hue % colors.length], hue); if (p.layer && !p.o.color) hue.offsetHSL((S.turn ?? 0.03) * p.layer, 0, -0.06 * p.layer); m.setColorAt(i, hue) }); floor._ob.add(m); group.meshes.push(m)
       }
       this.groups.push(group); l.forEach((p, i) => { this.of[p.i] = { group, id: i, turn: own && !mould.startsWith('slice') ? 0 : plan.cuts[p.place].turn, seed: (p.i * 0.618) % 1 }; this.styles[p.i] = S; this.put(p, p.none ? NONE : this.rest(p)); this.say(p, 0, 0, 0) })
     }

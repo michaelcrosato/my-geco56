@@ -6,7 +6,7 @@ const KINDS = ['panda', 'pig', 'penguin', 'frog'] as const
 /** The last danger of each joins in when an arena comes round for the second time. */
 const ARENAS: { name: string; text: string; time: SkyTime; floor: FloorOptions; dangers: [PerilKind, PerilOptions?][] }[] = [
   { name: 'The Wedding Cake', text: 'Every step takes a bite', time: 'afternoon', floor: { at: [0, 13, 0], r: 7.5, style: 'cake', pieces: 1.7, layers: 3, gap: 4.4, crumble: { after: 1.1 } }, dangers: [['spinner', { starts: 4 }]] },
-  { name: 'The Music Box', text: '[jump] over the arms', time: 'night', floor: { at: [0, 5, 0], r: 9, shape: 'slices', pieces: 2.3, spin: 0.22, crumble: { every: 4 } }, dangers: [['sweeper', { arms: 2, speed: 0.8, high: 2.8, flips: 11 }], ['laser', { starts: 15 }]] },
+  { name: 'The Music Box', text: 'Jump over the arms: [jump]', time: 'night', floor: { at: [0, 5, 0], r: 9, shape: 'slices', pieces: 2.3, spin: 0.22, crumble: { every: 4 } }, dangers: [['sweeper', { arms: 2, speed: 0.8, high: 2.8, flips: 11 }], ['laser', { starts: 15 }]] },
   { name: 'The Last Floe', text: 'It tips, and it cracks', time: 'dawn', floor: { at: [0, 4, 0], r: 9, style: 'ice', pieces: 1.9, grip: 0.45, lean: 0.1, crumble: { wear: 7 } }, dangers: [['cannon', { rot: 2.4, starts: 4 }], ['hammer', { starts: 12 }], ['fan', { rot: -1.2, starts: 6 }]] },
 ]
 
@@ -19,12 +19,13 @@ game({
     g.sky({ time: 'afternoon' }); g.water({ level: 0 }); g.music({ style: 'funk' })
     // Rocks all round: whoever lands on one is just as out as in the water.
     for (let i = 0; i < 11; i++) { const a = i / 11 * Math.PI * 2 + 0.3, r = 19 + (i % 3) * 4; g.cylinder({ pos: [Math.sin(a) * r, 0.4 + (i % 3) * 0.9, Math.cos(a) * r], r: 1.8 + (i % 2) * 0.9, h: 5, mat: ['#8fd3c8', '#ffb3c7', '#c9b6ff'][i % 3] }) }
+    const lamp = g.light({ pos: [0, 15, 0], toward: [0, 5, 0], cone: 1.3, power: 3, range: 30, color: '#ffe6bd' })
     let floor: Floor
     const match = g.state.match = g.match({
       to: 3, seconds: 50, label: (n) => { const a = ARENAS[(n - 1) % 3]; return [a.name, a.text] },
       round(n, m) {
         const a = ARENAS[(n - 1) % 3], d = a.floor.r! * 0.45; for (const e of [...g.all('floor'), ...g.all('hazard'), ...g.all('pickup')]) e.remove()
-        g.sky.set({ time: a.time }, 1.5); floor = g.floor(a.floor); const y = floor.pos.y; for (const [kind, o] of n > 3 ? a.dangers : a.dangers.slice(0, -1)) g.hazard(kind, o)
+        g.sky.set({ time: a.time }, 1.5); lamp.enabled = a.time === 'night'; floor = g.floor(a.floor); const y = floor.pos.y; for (const [kind, o] of n > 3 ? a.dangers : a.dangers.slice(0, -1)) g.hazard(kind, o)
         m.place([[-d, y, -d], [d, y, d], [d, y, -d], [-d, y, d]], (p, at) => {
           if (p.bot) g.bot(p, 'brawler', { skill: 0.35 + n * 0.1 })
           return g.creature((p.data.animal as typeof KINDS[number]) ?? KINDS[p.index % 4], { pos: at, scale: 1.7, physics: 'ball', mass: 60, control: p, camera: false })

@@ -139,10 +139,11 @@ export class Floor extends Entity implements Ground {
   /** @internal */ firm(x: number, y: number, z: number, soon: number) { const p = this.under(this._in(_v.set(x, y, z))); return !!p && this.stays(p, soon) }
   /** Height of its lowest storey. */ get lowest() { return this.pos.y - (this.layers - 1) * this.gap }
   /** How many pieces are there. */ get count() { let n = 0; for (const p of this.pieces) if (p.solid) n++; return n }
-  /** The middle of the nearest piece that stays, rather one with others round it. */
-  refuge(place: Place, soon = 1.6): Vector3 {
-    toVec(place, _v, () => this.pos.y, 'floor.refuge'); this._in(_v); const { x, y, z } = _v, layer = Math.max(0, Math.min(this.layers - 1, Math.ceil((-y - 0.7) / this.gap))); let best = this.pieces[layer * this.n], cost = Infinity
-    for (let k = 0; k < this.n; k++) { const p = this.pieces[layer * this.n + k]; if (!this.stays(p, soon)) continue; let round = 0; for (const q of this.slab.next[k]) if (this.stays(this.pieces[layer * this.n + q], soon)) round++; const c = Math.hypot(p.x - x, p.z - z) + Math.max(0, 4 - round) * 0.9 + Math.hypot(p.x, p.z) * 0.08; if (c < cost) { cost = c; best = p } } return best.pos
+  /** The middle of a piece near by that stays, rather one with many others round it. care: how much those count, 0 only the nearest. bad: places to keep out of. */
+  refuge(place: Place, soon = 1.6, care = 1, bad?: (x: number, z: number) => boolean): Vector3 {
+    toVec(place, _v, () => this.pos.y, 'floor.refuge'); this._in(_v); const { x, y, z } = _v, layer = Math.max(0, Math.min(this.layers - 1, Math.ceil((-y - 0.7) / this.gap))), there = (k: number) => this.stays(this.pieces[layer * this.n + k], soon), { next } = this.slab, list: { p: FloorPiece; cost: number }[] = []
+    for (let k = 0; k < this.n; k++) { if (!there(k)) continue; const p = this.pieces[layer * this.n + k]; let room = 0; if (care) for (const q of next[k]) if (there(q)) { room++; for (const w of next[q]) if (w !== k && there(w)) room += 0.3 } list.push({ p, cost: Math.hypot(p.x - x, p.z - z) + care * (Math.max(0, 10 - room) * 0.3 + Math.hypot(p.x, p.z) * 0.08) }) }
+    list.sort((a, b) => a.cost - b.cost || a.p.i - b.p.i); for (const { p } of list.slice(0, 8)) { const at = p.pos; if (!bad?.(at.x, at.z)) return at } return (list[0]?.p ?? this.pieces[layer * this.n]).pos
   }
   /** A place on a piece that stays for a while, a step or two away from any edge, on the storey where most people are: for what falls from the sky. */
   random(): Vector3 {

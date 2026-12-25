@@ -136,6 +136,9 @@ class Sweeper extends Peril {
     const way = Math.atan2(_v.x, _v.z), s = Math.sign(this.w), wide = (r + 0.18) / Math.max(0.6, d); let best = Infinity
     for (let i = 0; i < this.n; i++) { let ahead = wrapAngle((way - this.a - i / this.n * TAU) * s); if (ahead < -wide) ahead += TAU; best = Math.min(best, Math.max(0, ahead - wide) / Math.abs(this.w)) } return best
   }
+  above(x: number, y: number, z: number, r: number) {
+    if (!this.o.high || this.up < 0.9 || Math.abs(this.w) < 0.05) return Infinity; const d = this.near({ x, y, z }); if (d > this.long + r) return Infinity; const s = -Math.sign(this.w), wide = (r + 0.15) / Math.max(0.6, d); let ahead = wrapAngle((Math.atan2(_v.x, _v.z) + this.a * 0.8) * s); if (ahead < -wide) ahead += TAU; return Math.max(0, ahead - wide) / Math.abs(this.w * 0.8)
+  }
   against(x: number, z: number) { const dx = x - this.pos.x, dz = z - this.pos.z, d = Math.hypot(dx, dz) || 1, s = -(Math.sign(this.w) || 1); return { x: dz / d * s, z: -dx / d * s } }
   /** Close to the post an arm takes longer to pass than anybody stays in the air. */
   hot(x: number, y: number, z: number) { const w = Math.abs(this.w); return this.up > 0.5 && w > 0.2 && Math.abs(y - this.pos.y) < 2 && Math.hypot(x - this.pos.x, z - this.pos.z) < Math.min(this.long * 0.45, 2.3 / w) }

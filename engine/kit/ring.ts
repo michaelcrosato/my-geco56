@@ -34,14 +34,14 @@ export class Ring implements Threat {
     if (g.render) { g.render.pipeline.late.add(this.body = ringLook(o.color, this.r, this.strong)); this.draw(0) }
   }
   /** How high a place is above the ground it runs over. */
-  private above(x: number, y: number, z: number) { const { at, on } = this; if (!on) return y - at.y; _n.copy(UP).applyQuaternion(on.quat); return y - at.y + ((x - at.x) * _n.x + (z - at.z) * _n.z) / _n.y }
+  private rise(x: number, y: number, z: number) { const { at, on } = this; if (!on) return y - at.y; _n.copy(UP).applyQuaternion(on.quat); return y - at.y + ((x - at.x) * _n.x + (z - at.z) * _n.z) / _n.y }
   /** Seconds until it is here. */
-  sweep(x: number, y: number, z: number, r: number) { if (!this.o.jump || Math.abs(this.above(x, y, z)) > 2) return Infinity; const d = Math.hypot(x - this.at.x, z - this.at.z); return d + r < this.now || d - r > this.o.r ? Infinity : Math.max(0, d - r - this.now) / this.o.speed }
+  sweep(x: number, y: number, z: number, r: number) { if (!this.o.jump || Math.abs(this.rise(x, y, z)) > 2) return Infinity; const d = Math.hypot(x - this.at.x, z - this.at.z); return d + r < this.now || d - r > this.o.r ? Infinity : Math.max(0, d - r - this.now) / this.o.speed }
   against(x: number, z: number) { const dx = this.at.x - x, dz = this.at.z - z, d = Math.hypot(dx, dz) || 1; return { x: dx / d, z: dz / d } }
   tick(dt: number) {
     const { g, o, at, on } = this; this.now += o.speed * dt; if (this.now > o.r) { this.end(); return } if (on?.alive) at.copy(this.own).applyQuaternion(on.quat).add(on.pos)
     for (const e of g.all(o.by)) {
-      if (this.met.has(e) || e === o.from || o.from?.team && e.team === o.from.team) continue; const x = e.pos.x - at.x, z = e.pos.z - at.z, d = Math.hypot(x, z), y = this.above(e.pos.x, e.pos.y, e.pos.z); if (Math.abs(d - this.now) > THICK + (e.radius ?? 0.4) * 0.6 || y < -1.5 || y > (o.jump ? HIGH : 3)) continue
+      if (this.met.has(e) || e === o.from || o.from?.team && e.team === o.from.team) continue; const x = e.pos.x - at.x, z = e.pos.z - at.z, d = Math.hypot(x, z), y = this.rise(e.pos.x, e.pos.y, e.pos.z); if (Math.abs(d - this.now) > THICK + (e.radius ?? 0.4) * 0.6 || y < -1.5 || y > (o.jump ? HIGH : 3)) continue
       this.met.add(e); if (o.jump && e.grounded === false && y > 0.12 || o.hit?.(e) === false) continue; const k = o.power * (1 - 0.35 * this.now / o.r)
       g.blow(e, { from: o.from, power: k, dir: d > 0.05 ? { x: x / d, z: z / d } : { x: 0, z: 1 }, damage: o.damage, push: 3 + 5 * k, lift: 4 + 4 * k }); g.emit('struck', e, 'ring')
     }
