@@ -50,7 +50,7 @@ type Say = { o?: BattleOrder; end?: 1; undo?: 1; speed?: number; skip?: 1 }
 
 /** 85%, where it is not certain. */ const chance = (p: number) => p < 100 ? `${percent(p / 100)} ` : ''
 const AIMS: Record<string, [string, (S: BattleData, r: BattleRules) => string]> = {
-  beat: ['crossed_swords', () => text`Beat them *all*`], boss: ['crown', (S, r) => text`Bring down *${S.units.find((u) => r.def(u).boss)?.name ?? text`the leader` /* of the foes */}*`], reach: ['exit', () => text`Reach the *green squares*`], escort: ['people', (S, r) => text`Bring *${S.units.find((u) => r.def(u).guest)?.name ?? text`them` /* those who have to be brought to safety */}* to the green squares`], protect: ['shield', (S) => text`Keep the *beacon* whole for ${S.turns} turns`], hold: ['flag', (S) => text`Hold the *yellow squares*: ${S.held} of ${S.turns}` /* turns */], last: ['hourglass', (S) => text`Hold out for *${S.turns} turns*`], break: ['target', (S) => S.keep.length > 1 ? text`Break the *beacons*` : text`Break the *beacon*`],
+  beat: ['crossed_swords', () => text`Beat them *all*`], boss: ['crown', (S, r) => text`Bring down *${S.units.find((u) => r.def(u).boss)?.name ?? text`the leader` /* of the foes */}*`], reach: ['exit', () => text`Reach the *green squares*`], escort: ['people', (S, r) => text`Bring *${S.units.find((u) => r.def(u).guest)?.name ?? text`them` /* those who have to be brought to safety */}* to the green squares`], protect: ['shield', (S) => text.n(S.turns, { one: 'Keep the *beacon* whole for {count} turn', other: 'Keep the *beacon* whole for {count} turns' })], hold: ['flag', (S) => text`Hold the *yellow squares*: ${S.held} of ${S.turns}` /* turns */], last: ['hourglass', (S) => text.n(S.turns, { one: 'Hold out for *{count} turn*', other: 'Hold out for *{count} turns*' })], break: ['target', (S) => S.keep.length > 1 ? text`Break the *beacons*` : text`Break the *beacon*`],
 }
 const plain = (k: string) => k.replace(/\*/g, '')
 const _d = new Vector3()
@@ -122,8 +122,8 @@ export class Battle {
   }
   /** What the third star asks for. */
   star(): [string, (S: BattleData) => boolean] {
-    const s = this.o.star, S = this.rules.S; if (s?.falls) return [text`Throw ${s.falls} of them off an edge`, (x) => x.falls >= s.falls!]; if (s?.unhurt) return [text`Lose no heart` /* hearts are health */, (x) => !x.hurt]; if (s?.breaks) return [text`Break ${s.breaks} things`, (x) => x.broke >= s.breaks!]
-    const n = s?.turns ?? (S.aim === 'last' || S.aim === 'protect' ? 0 : Math.max(5, Math.round(3 + (S.units.filter((u) => u.side === 'foe').length + S.waves.reduce((a, w) => a + w.foes.length, 0)) * 0.55 + S.rows * 0.15 + (S.units.some((u) => this.rules.def(u).boss) ? 3 : 0)))); if (!n) return [text`Lose no more than 6 hearts`, (x) => x.hurt <= 6]; return [text`Win within *${n} turns*`, (x) => x.turn <= n]
+    const s = this.o.star, S = this.rules.S; if (s?.falls) return [text`Throw ${s.falls} of them off an edge`, (x) => x.falls >= s.falls!]; if (s?.unhurt) return [text`Lose no heart` /* hearts are health */, (x) => !x.hurt]; if (s?.breaks) return [text.n(s.breaks, { one: 'Break {count} thing', other: 'Break {count} things' }), (x) => x.broke >= s.breaks!]
+    const n = s?.turns ?? (S.aim === 'last' || S.aim === 'protect' ? 0 : Math.max(5, Math.round(3 + (S.units.filter((u) => u.side === 'foe').length + S.waves.reduce((a, w) => a + w.foes.length, 0)) * 0.55 + S.rows * 0.15 + (S.units.some((u) => this.rules.def(u).boss) ? 3 : 0)))); if (!n) return [text`Lose no more than 6 hearts`, (x) => x.hurt <= 6]; return [text.n(n, { one: 'Win within *{count} turn*', other: 'Win within *{count} turns*' }), (x) => x.turn <= n]
   }
   private starred() { const S = this.rules.S; return !S.leaks && this.star()[1](S) }
 

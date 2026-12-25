@@ -2,7 +2,7 @@
 import { fail, suggest } from '../../core/errors'
 import type { Ability, AbilityOptions, BattleState, FighterOptions, BattleKind } from './rules'
 import { STATES, THINGS } from './things'
-import { say, t, texts } from '../../ui/lines'
+import { type Forms, say, t, texts } from '../../ui/lines'
 
 export const ABILITIES: Record<string, AbilityOptions> = { /* what a fighter can do, below a small picture, max 16 */
   // heroes
@@ -165,14 +165,14 @@ export const HABITS: Record<string, Habit> = { /* how a foe behaves */
   boss: { text: t`Marks the ground first, then strikes *there*.`, pick: 'near', keep: 1, care: 0, tricks: 0.5 },
 }
 
-const HARM = texts({ one: '*{harm}* damage', line: '*{harm}* damage to all in a line of {size}', cone: '*{harm}* damage to all in a cone', blast: '*{harm}* damage to all round the spot', around: '*{harm}* damage to all around', chain: '*{harm}* damage to up to {size} foes, from one to the next' })
-const TOUCH: Record<string, string> = texts({ line: 'Touches everybody in a line of {size}', cone: 'Touches everybody in a cone', blast: 'Touches everybody round the spot', around: 'Touches everybody around', chain: 'Touches up to {size} foes, from one to the next' })
+const HARM = texts({ one: '*{harm}* damage', line: '*{harm}* damage to all in a line of {size}', cone: '*{harm}* damage to all in a cone', blast: '*{harm}* damage to all round the spot', around: '*{harm}* damage to all around', chain: { one: '*{harm}* damage to up to {count} foe, from one to the next', other: '*{harm}* damage to up to {count} foes, from one to the next' } })
+const TOUCH: Record<string, string | Forms> = texts({ line: 'Touches everybody in a line of {size}', cone: 'Touches everybody in a cone', blast: 'Touches everybody round the spot', around: 'Touches everybody around', chain: { one: 'Touches up to {count} foe, from one to the next', other: 'Touches up to {count} foes, from one to the next' } })
 const LEAVES: Record<string, string> = texts({ fire: 'Leaves *fire*', smoke: 'Leaves *smoke*', ice: 'Leaves *ice*', oil: 'Leaves *oil*', water: 'Leaves *water*' })
 /** What an ability does, from its parts: each is a sentence of its own, so that every language can say it. */
 export function describe(a: Ability, kinds: Record<string, BattleKind> = {}): string {
   const l: string[] = [], size = a.shape === 'chain' ? a.size + 1 : a.size
-  if (a.warn) l.push(t`Lands *next turn*` /* a blow that is announced */); if (a.leap) l.push(t`Jumps up to ${a.max} squares`); if (a.dash) l.push(t`Runs in a straight line`)
-  if (a.damage) l.push(say(HARM[a.shape], { harm: a.damage, size })); else if (TOUCH[a.shape] && !a.watch && !a.lay && (a.states.length || a.push || a.heal || a.shield)) l.push(say(TOUCH[a.shape], { size })); if (a.flank) l.push(t`+${a.flank} from two sides` /* more damage */)
+  if (a.warn) l.push(t`Lands *next turn*` /* a blow that is announced */); if (a.leap) l.push(t.n(a.max, { one: 'Jumps up to {count} square', other: 'Jumps up to {count} squares' })); if (a.dash) l.push(t`Runs in a straight line`)
+  if (a.damage) l.push(say(HARM[a.shape], { harm: a.damage, size, count: size })); else if (TOUCH[a.shape] && !a.watch && !a.lay && (a.states.length || a.push || a.heal || a.shield)) l.push(say(TOUCH[a.shape], { size, count: size })); if (a.flank) l.push(t`+${a.flank} from two sides` /* more damage */)
   if (a.push) l.push(t.n(a.push, { one: 'Throws back *{count} square*', other: 'Throws back *{count} squares*' })); if (a.pull) l.push(t`Drags the target *close*`); if (a.swap) l.push(t`Trades places`); if (a.heal) l.push(t`Heals *${a.heal}*`); if (a.shield) l.push(t`A shield of *${a.shield}*`); if (a.cure) l.push(t`Ends burns and poison`); if (a.raise) l.push(t`Gets a fallen friend up with ${a.raise}` /* so many hearts */)
   if (a.summon) l.push(t`Calls: *${kinds[a.summon]?.title ?? a.summon}*` /* a fighter comes to help */); if (a.put) l.push(t`Puts up: *${THINGS[a.put]?.name ?? a.put}*` /* a wall, a barrel */); if (a.lay) l.push(say(LEAVES[a.lay])); for (const [k, n] of a.states) l.push(t.n(n, { one: '*{state}*', other: '*{state}* for {count} turns' }, { state: STATES[k].name })); if (a.watch) l.push(t.n(a.watch, { one: 'Shoots at the first who comes into sight', other: 'Shoots at the first {count} who come into sight' })); if (a.again) l.push(t`A friend may act *once more*`); if (a.breaks) l.push(t`Breaks things`); if (a.free) l.push(t`Costs no action`)
   return l.map((x) => `${x}.`).join(' ')

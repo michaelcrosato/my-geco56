@@ -225,7 +225,7 @@ export class BattleRules {
   /** Why an ability cannot be used now, or ''. */
   blocked(u: BattleUnit, ab: Ability): string {
     if (!this.can(u)) return u.st.freeze ? t`Frozen` : u.st.sleep ? t`Asleep` : t`Stunned`
-    if (!ab.free && u.act <= 0) return t`Has acted` /* a fighter: nothing more this turn */; const w = u.cd[ab.id] ?? 0; if (w > 0) return w === 1 ? t`Ready next turn` : t`Ready in ${w} turns`
+    if (!ab.free && u.act <= 0) return t`Has acted` /* a fighter: nothing more this turn */; const w = u.cd[ab.id] ?? 0; if (w > 0) return w === 1 ? t`Ready next turn` : t.n(w, { one: 'Ready in {count} turn', other: 'Ready in {count} turns' })
     if (ab.uses && (u.used[ab.id] ?? 0) >= ab.uses) return t`Used up` /* an ability: only once in a battle */; if (ab.cost && u.energy < ab.cost) return t`Needs ${ab.cost} energy`; return ''
   }
   aura(u: BattleUnit, k: 'moves' | 'power' | 'armour') { let n = 0; for (const v of this.S.units) if (v.side === u.side && v !== u && !v.dead && !v.down && !v.gone) { const a = this.kinds[v.k].aura; if (a?.[k] && this.within(v.i, u.i, a.r)) n = Math.max(n, a[k]!) } return n }

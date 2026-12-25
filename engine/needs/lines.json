@@ -1,5 +1,10 @@
 {
- "about": "Which of the engine's own texts a game can show: only those are listed in its page, for whoever translates it. A file, and what brings its texts: 'always', '.race' a call of that name, 'g.map' one of g (a list has a map() as well), 'flightControls()' a function, ':players' an option in game(), '=' the word that a text stands under, if the game's code has it, '~' a sound that is packed and fits it. Where not all texts of a file come together: the words they stand under, and '*' for the others. npm run gen says so when a file with texts is missing here.",
+ "about": "Which of the engine's own texts a game can show: only those are listed in its page, for whoever translates it. A file, and what brings its texts: 'always', '.race' a call of that name, 'g.map' one of g (a list has a map() as well), 'flightControls()' a function, ':players' an option in game(), '=' the word that a text stands under, if the game's code has it, '~' a sound that is packed and fits it. Where not all texts of a file come together: the words they stand under, and '*' for the others. npm run gen says so when a file with texts is missing here. notes: what a text of one or two words is, where nothing beside it says so.",
+ "notes": {
+  "ui/captions": "a sound, written down for those who do not hear it", "ui/shell": "in a menu", "input": "in the settings", "net": "in a room where people play over the internet", "kit/challenge": "a small task against the clock", "kit/match": "in a party game with several rounds",
+  "kit/ceremony": "at the prize-giving", "kit/race/hud": "the place in a race, very large", "kit/race/items": "something a racer picks up and uses", "kit/race": "in a race", "world/track": "the name of a race track",
+  "kit/towers": "a tower that keeps foes away", "kit/siege": "one of the foes in a tower defence game, or a message in it", "kit/wonders": "something that happens in a tower defence game", "kit/battle": "in a battle in which one side moves after the other", "kit/town": "in a game in which one builds a town", "kit/rhythm": "in a game of music and rhythm", "kit/flight": "on the glass in front of a pilot"
+ },
  "lines": {
   "core/words": { "*": ["always"], "world": [".world"], "level": [".level", ".dungeon"], "town": [".city", ".village", ".town"], "track": [".track"] },
   "render/renderer": ["always"],

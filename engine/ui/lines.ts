@@ -23,9 +23,9 @@ export interface BriefOptions {
 }
 declare module '../game' {
   interface GameConfig {
-    /** Texts with ids of your own, where a table, a note or a limit helps: { 'guard.greet': 'Nobody gets past me, {player}.' }, read with t('guard.greet', { player }). All others only need a t before the backtick. */
+    /** Texts under ids of your own: { 'guard.greet': 'Nobody gets past me, {player}.' }, read with t('guard.greet', { player }). Others only need a t before the backtick (docs: words). */
     lines?: Record<string, string | Forms | LineOptions>
-    /** What a translator has to know about the game: the tone, who the player is, what is a joke. */
+    /** What a translator has to know: the tone, who the player is, what is a joke. */
     brief?: string | BriefOptions
   }
 }

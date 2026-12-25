@@ -23,6 +23,8 @@ export const LANGUAGES = 'en zh-Hans hi es-419 ar fr bn pt-BR ru id ja de ko zh-
 const SHOWN = /^(label|text|title|tagline|howto|note|tips?|caption|goal|hint|say|told|locked|off|needs|stamp|sign|credits|choices|modes|levels|intro|ending)$/, KEYED = /^(stats|best|facts)$/
 const CALLS = { toast: [0], goal: [0], hint: [0], prompt: [0], warning: [0], standings: [0], mission: [0], banner: [0, 1], ask: [0, 1], fail: [0, 1], text: [1], popup: [1], say: [1, 2, 3, 4, 5, 6], speak: [1], limit: [1], pay: [1], use: [1] }
 const spoken = (s) => /\p{L}{2}|^\p{L}$/u.test(s) && (/^[^\p{Ll}]/u.test(s) || /\s/.test(s)), bare = (s) => s.replace(/\{\w+\}|\[\w+\]|:[a-z]\w*:/gi, ' ')
+/** What a short text is, by where it stands: one or two words could be anything. */
+const KINDS = { title: 'a heading', tagline: 'under the name of the game', label: 'a button, or what stands beside a value', note: 'small, beside something', goal: 'what to do now', toast: 'a short message during play', banner: 'large, over the picture', hint: 'how to do something', popup: 'jumps up where something happens', prompt: 'beside a button: what it does', stats: 'a result after a round; its value stands beside it', best: 'a record; its value stands beside it', facts: 'beside a value', choices: 'one of several to choose from', options: 'one of several to choose from', modes: 'a way to play', levels: 'the name of a level', use: 'a button: what somebody does there' }
 /** What a blank is called: after what stands in it. ${s.found} is {found}, ${hero.name} is {hero}, ${Math.round(g.time)} is {time}. */
 function nameOf(ts, e) {
   const of = (x) => nameOf(ts, x), plain = (s) => /^[A-Z\d_]+$/.test(s) ? s.toLowerCase() : s.replace(/^[_$]+/, '')
@@ -31,6 +33,15 @@ function nameOf(ts, e) {
   if (ts.isElementAccessExpression(e)) return of(e.expression).replace(/(\w{3,})s$/, '$1'); if (ts.isConditionalExpression(e)) return of(e.whenTrue) || of(e.whenFalse); if (ts.isBinaryExpression(e)) return of(e.left) || of(e.right); if (!ts.isCallExpression(e)) return ''
   const c = e.expression, n = ts.isPropertyAccessExpression(c) ? c.name.text : ts.isIdentifier(c) ? c.text : ''; if (/^(toFixed|toString|toUpperCase|toLowerCase|trim|join|at|find|map|filter|slice)$/.test(n)) return of(c.expression)
   return e.arguments.length && (/^(String|Number|num|clock|percent|signed|shown|esc|of)$/.test(n) || /^(Math|t|text)\./.test(c.getText())) && of(e.arguments[0]) || plain(n)
+}
+/** One or two words could be anything: they need a note. */
+const brief = (line) => bare(typeof line === 'string' ? line : line.other).replace(/\*/g, '').trim().split(/\s+/).length < 3
+/** What a text of one or two words is, from where it stands. */
+function kindOf(ts, n, line) {
+  if (!brief(line)) return {}; for (let p = n; p && !ts.isBlock(p) && !ts.isSourceFile(p); p = p.parent) {
+    const k = ts.isPropertyAssignment(p) ? p.name === n ? p.parent.parent.name?.text : p.name.text : ts.isCallExpression(p) && p !== n && ts.isPropertyAccessExpression(p.expression) ? p.expression.name.text : undefined; if (!k || !Object.hasOwn(KINDS, k)) continue
+    const over = p.parent?.parent?.parent?.parent; return k === 'label' && over && ts.isPropertyAssignment(over) && over.name.text === 'controls' ? { note: 'what a button does, also on a small round button of a phone', max: 14 } : { note: KINDS[k] }
+  } return {}
 }
 /** A text in quotes, or undefined. */
 const quoted = (ts, n) => n && (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)) ? n.text : undefined
@@ -43,8 +54,8 @@ function remark(ts, src, n) {
   let max; const note = (said ?? '').replace(/\s+/g, ' ').replace(/(^|[,;.]) ?max (\d+)(?=[,;. ]|$)/, (_, a, m) => { max = +m; return '' }).trim(); return { note, max }
 }
 /**
- * The texts in these files: { texts: [{ line, note, max, file, at, key, plain }], asked: [{ id, file, at }] of t('id'), faults: [{ what, fix, file, at }], names }. plain: it has no t, and needs none where it stands.
- * faults are what cannot be translated as it stands. ours: does this module give t? In a game that is 'geco', in the engine ui/lines.
+ * The texts in these files: { texts: [{ line, note, max, file, at, key, plain }], asked: [{ id, file, at }] of t('id'), faults: [{ what, fix, wrong, file, at }], names }. plain: it has no t, and needs none where it stands.
+ * faults are what cannot be translated as it stands, wrong are those in which a t is used as it should not be. ours: does this module give t? In a game that is 'geco', in the engine ui/lines.
  */
 export async function textsIn(files, ours) {
   const ts = await typescript(), game = !ours, texts = [], asked = [], faults = [], names = new Set(), trees = new Map(); ours ??= (m) => m === 'geco'
@@ -59,7 +70,7 @@ export async function textsIn(files, ours) {
     if (!/\.[tj]sx?$/.test(f)) continue; const { src, tree } = open(f), own = { t: new Set(), texts: new Set() }
     for (const s of tree.statements) if (ts.isImportDeclaration(s) && !s.importClause?.isTypeOnly) for (const e of s.importClause?.namedBindings?.elements ?? []) { const what = (e.propertyName ?? e.name).text; if (what in own && given(f, s.moduleSpecifier.text, what)) own[what].add(e.name.text) }
     if (!game && !own.t.size && !own.texts.size) continue
-    const isT = (n) => ts.isIdentifier(n) && own.t.has(n.text), had = new Set(), add = (n, line, more) => { if (!had.has(n)) texts.push({ line, ...remark(ts, src, n), file: f, at: n.getStart(), ...more }); had.add(n) }, fault = (n, what, fix) => { if (game && !had.has(n)) faults.push({ what, fix, file: f, at: n.getStart() }); had.add(n) }
+    const isT = (n) => ts.isIdentifier(n) && own.t.has(n.text), had = new Set(), add = (n, line, more) => { if (had.has(n)) return; had.add(n); const r = remark(ts, src, n), own = game && !r.note ? kindOf(ts, n, line) : {}; texts.push({ line, note: r.note || own.note, max: r.max ?? own.max, file: f, at: n.getStart(), ...more }) }, fault = (n, what, fix, wrong) => { if (game && !had.has(n)) faults.push({ what, fix, wrong, file: f, at: n.getStart() }); had.add(n) }
     /** The text of a template, with its blanks by name, and what stands in them. */
     const whole = (x) => {
       const spans = x.templateSpans ?? [], used = new Map(), blank = (e) => { const own = e.getText(); if (used.has(own)) return used.get(own); const base = (nameOf(ts, e) || 'value').replace(/\W/g, '') || 'value', taken = new Set(used.values()); let name = base; for (let i = 2; taken.has(name); i++) name = base + i; used.set(own, name); return name }
@@ -67,8 +78,8 @@ export async function textsIn(files, ours) {
     }
     const template = (n) => {
       const { said, line, blanks } = whole(n.template), all = said.join('\0'), shut = /\{(\w+)\}/.exec(all), up = n.parent, p = ts.isArrayLiteralExpression(up) ? up.parent : up, first = up !== p && up.elements[0], key = ts.isPropertyAssignment(p) ? p.name.text : first && ts.isRegularExpressionLiteral(first) ? first.text.slice(1, first.text.lastIndexOf('/')) : undefined
-      if (!/\p{L}/u.test(bare(line))) return; if (shut) fault(n, `t\`${short(line)}\` has {${shut[1]}} in it, which nobody fills.`, `Write \${${shut[1]}}.`); if (/<\/?[a-z][^>]*>/i.test(all)) fault(n, `t\`${short(line)}\` holds HTML, which would be shown letter by letter.`, 'Texts are plain: *word* stands out, [jump] is a button, :coin: an icon, \\n begins a new line. HTML goes around them: `<b>${t`Score`}</b>`.')
-      if (ts.isBinaryExpression(up) && up.operatorToken.kind === ts.SyntaxKind.PlusToken) fault(n, `t\`${short(line)}\` is only a part of a sentence: other languages put its words in another order.`, 'Write the whole sentence behind one t, with the rest as ${…} in it.')
+      if (!/\p{L}/u.test(bare(line))) return; if (shut) fault(n, `t\`${short(line)}\` has {${shut[1]}} in it, which nobody fills.`, `Write \${${shut[1]}}.`, true); if (/<\/?[a-z][^>]*>/i.test(all)) fault(n, `t\`${short(line)}\` holds HTML, which would be shown letter by letter.`, 'Texts are plain: *word* stands out, [jump] is a button, :coin: an icon, \\n begins a new line. HTML goes around them: `<b>${t`Score`}</b>`.', true)
+      if (ts.isBinaryExpression(up) && up.operatorToken.kind === ts.SyntaxKind.PlusToken) fault(n, `t\`${short(line)}\` is only a part of a sentence: other languages put its words in another order.`, 'Write the whole sentence behind one t, with the rest as ${…} in it.', true)
       const c = blanks.find(([name, e, after]) => { const w = /^ (\p{L}{3,})/u.exec(after)?.[1]; return w && /[^s]s$/.test(w) && !/^(was|has|this)$/.test(w) && (/\.length$/.test(e.getText()) || ts.isBinaryExpression(e) && !/['"`]/.test(e.getText()) || /^Math\./.test(e.getText()) || name.toLowerCase() === w.toLowerCase()) })
       if (c) { const w = /^ (\p{L}+)/u.exec(c[2])[1]; fault(n, `t\`${short(line)}\` counts something, and has only one form for all numbers.`, `Give it those the number asks for: t.n(${c[1].getText()}, { one: '… {count} ${w.replace(/ies$/, 'y').replace(/s$/, '')} …', other: '… {count} ${w} …' }).`) } had.delete(n); add(n, line, { key })
     }
@@ -90,7 +101,7 @@ export async function textsIn(files, ours) {
       else if (ts.isCallExpression(n)) {
         const c = n.expression, a = n.arguments; if (isT(c)) { const id = quoted(ts, a[0]); if (id !== undefined) asked.push({ id, file: f, at: n.getStart() }) } else if (ts.isIdentifier(c) && own.texts.has(c.text)) table(a[0])
         else if (ts.isPropertyAccessExpression(c)) {
-          if (isT(c.expression)) { if (c.name.text === 'n') { const forms = formsOf(ts, a[1]); if (forms) add(n, forms); else fault(n, `${short(n.getText())}: the build cannot read the forms of this text.`, "Write them right there, in quotes: t.n(coins, { one: '{count} coin', other: '{count} coins' }).") } }
+          if (isT(c.expression)) { if (c.name.text === 'n') { const forms = formsOf(ts, a[1]); if (forms) add(n, forms); else fault(n, `${short(n.getText())}: the build cannot read the forms of this text.`, "Write them right there, in quotes: t.n(coins, { one: '{count} coin', other: '{count} coins' }).", true) } }
           else if (game && Object.hasOwn(CALLS, c.name.text)) { for (const i of CALLS[c.name.text]) shown(a[i]); if (/^(say|speak)$/.test(c.name.text) && /^\p{Lu}/u.test(quoted(ts, a[0]) ?? '')) names.add(quoted(ts, a[0])) }
         }
       } ts.forEachChild(n, visit)
@@ -103,10 +114,10 @@ const nice = (s) => { const w = s.replace(/[_-]+/g, ' ').replace(/([a-z\d])([A-Z
 // ---- of the engine ----
 /** All texts of the engine by id, each with what brings it into a game (engine/needs/lines.json), for engine/generated/lines.json. */
 export async function engineTexts() {
-  const { idOf } = await tongue(), files = fs.readdirSync(ENGINE, { recursive: true }).filter((f) => f.endsWith('.ts') && !f.startsWith('generated')).sort().map((f) => path.join(ENGINE, f)), needs = json(path.join(ENGINE, 'needs/lines.json')).lines, out = {}, missing = new Set()
+  const { idOf } = await tongue(), files = fs.readdirSync(ENGINE, { recursive: true }).filter((f) => f.endsWith('.ts') && !f.startsWith('generated')).sort().map((f) => path.join(ENGINE, f)), { lines: needs, notes } = json(path.join(ENGINE, 'needs/lines.json')), out = {}, missing = new Set()
   for (const x of (await textsIn(files, (m) => /(^|\/)(lines|tongue)$/.test(m))).texts) {
     const f = path.relative(ENGINE, x.file).split(path.sep).join('/').replace(/\.ts$/, ''), n = needs[f]; if (!n) { missing.add(f); continue } const by = Array.isArray(n) ? n : Object.entries(n).find(([k]) => k.split(' ').includes(x.key))?.[1] ?? n['*'] ?? ['always']; if (!by.length) continue
-    const id = idOf(x.line), was = out[id] ??= { line: x.line, note: [], of: [] }; if (x.note && !was.note.includes(x.note)) was.note.push(x.note); if (x.max) was.max = Math.min(was.max ?? 99, x.max); for (const b of by.map((b) => b === '=' ? x.key : b === '~' ? '~' + x.key : b)) if (b && !was.of.includes(b)) was.of.push(b)
+    const id = idOf(x.line), was = out[id] ??= { line: x.line, note: [], of: [] }, note = x.note || brief(x.line) && notes[Object.keys(notes).filter((k) => f === k || f.startsWith(k + '/')).sort((a, b) => b.length - a.length)[0]]; if (note && !was.note.includes(note)) was.note.push(note); if (x.max) was.max = Math.min(was.max ?? 99, x.max); for (const b of by.map((b) => b === '=' ? x.key : b === '~' ? '~' + x.key : b)) if (b && !was.of.includes(b)) was.of.push(b)
   }
   if (missing.size) throw new Error(`${[...missing].join(', ')}: these parts of the engine have texts for players, and nobody knows which games show them.\n  Fix: write them into engine/needs/lines.json with the calls that bring them.`)
   return Object.fromEntries(Object.entries(out).sort(([a], [b]) => a < b ? -1 : 1).map(([id, { note, of, ...x }]) => [id, { ...x, ...(note.length ? { note: note.join('; ') } : {}), of: of.includes('always') ? undefined : of }]))
@@ -133,13 +144,14 @@ export async function textsOf(game, { files, config, words, sounds, icon }) {
     const line = typeof x === 'object' && 'text' in x ? x.text : x; if (typeof line !== 'string' && !line?.other) throw new UsageError(`game({ lines }): "${id}" has no text.`, `Write '${id}': 'The text', or its forms for a number: { one: '{count} coin', other: '{count} coins' }.`); put(id, line, typeof x === 'object' && 'text' in x ? x : {})
   }
   for (const x of found.texts) { const id = idOf(x.line); if (!from.has(id)) from.set(id, x); put(id, x.line, x) } const mine = Object.keys(lines).length
+  for (const x of found.faults) if (x.wrong) warnings.push(`${place([x.file, x.at])}: ${x.what}\n  Fix: ${x.fix}`)
   for (const { id, file, at } of found.asked) if (!Object.hasOwn(config.lines ?? {}, id)) { const near = closest(id, Object.keys(config.lines ?? {}))[0]; warnings.push(`${place([file, at])}: t('${id}') has no text.\n  Fix: ${near ? `Did you mean '${near}'? ` : ''}Add it to game({ lines: { '${id}': '…' } }), or put the text itself behind the t: t\`…\`.`) }
   for (const [id, x] of ofEngine(files, words, sounds)) if (!Object.hasOwn(lines, id)) put('geco.' + id, x.line, x)
   for (const [id, m] of Object.entries(max)) { const w = Math.max(...Object.values(typeof lines[id] === 'string' ? [lines[id]] : lines[id]).map(width)), x = from.get(id); if (w > m && !id.startsWith('geco.')) warnings.push(`${x ? place([x.file, x.at]) + ': ' : ''}"${short(String(lines[id].other ?? lines[id]))}" is ${w} letters wide, and its note says that there is room for ${m}.`) }
-  const brief = typeof config.brief === 'object' ? config.brief : { text: config.brief }, about = brief.text ?? [config.title && `A game called ${config.title}.`, config.tagline, config.page?.about].filter(Boolean).join(' ')
-  const list = { version: 1, language, lines, notes, max, names: [...new Set([...found.names, ...brief.names ?? []])], brief: about, ...(brief.wordPlay ? { wordPlay: true } : {}) }, { more, status } = await translations(game, list, warnings)
+  const own = typeof config.brief === 'object' ? config.brief : { text: config.brief }, about = own.text ?? [config.title && `A game called ${config.title}.`, config.tagline, config.page?.about].filter(Boolean).join(' ')
+  const list = { version: 1, language, lines, notes, max, names: [...new Set([...found.names, ...own.names ?? []])], brief: about, ...(own.wordPlay ? { wordPlay: true } : {}) }, { more, status } = await translations(game, list, warnings)
   const html = `<script type="application/json" id="game-lines">${block(list)}</script>\n<script type="application/json" id="game-translations">${block(more)}</script>`
-  return { html, list, more, status, mine, faults: found.faults, found, warnings }
+  return { html, list, more, status, mine, faults: found.faults.filter((x) => !x.wrong), warnings }
 }
 
 // ---- translations ----
@@ -168,4 +180,10 @@ async function translations(game, list, warnings) {
   }
   if (language !== 'en' && !status.some((s) => s.code === language)) warnings.push(`The game is written in ${language}, and the engine's own words are English.\n  Fix: give them in translations/${language}.json: ./geco build ${game.name} --words lists them, under ids that begin with geco.`)
   return { more, status }
+}
+/** ./geco build --words: writes the list for whoever translates, and says in a few lines what is in it and how far each language is. */
+export function wordList(b, file) {
+  const x = b.texts; if (!x) return ["No text of this game has a t yet, so nothing is listed. import { game, t } from 'geco', and put a t before the backtick of what players read. See: ./geco docs words"]
+  const { lines } = x.list, all = Object.keys(lines), missing = Object.fromEntries(x.status.filter((s) => s.left.length).map((s) => [s.code, s.left])), near = path.relative(process.cwd(), path.join(b.game.dir, 'translations')); fs.writeFileSync(file, JSON.stringify({ ...x.list, ...(Object.keys(missing).length ? { missing } : {}) }, null, 1) + '\n')
+  return [`${path.relative(process.cwd(), file)}  ${many(all.length, 'text')}, ${x.mine} of the game and ${all.length - x.mine} of the engine, with notes for whoever translates them into ${near}/de.json and others.`, ...x.status.flatMap((s) => [`${s.code}: ${s.done === s.of ? 'complete' : `${s.done} of ${s.of}`}${s.by ? `, by ${s.by}` : ''}${s.left.length ? '. Missing:' : ''}`, ...s.left.slice(0, 25).map((id) => `  ${id}: ${JSON.stringify(lines[id])}`), ...(s.left.length > 25 ? [`  … and ${s.left.length - 25} more, under "missing" in the list`] : [])])]
 }

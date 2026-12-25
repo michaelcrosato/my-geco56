@@ -4,11 +4,12 @@ import http from 'node:http'
 import os from 'node:os'
 import { buildGame, findGame, listGames, ROOT, UsageError } from './build.mjs'
 import { closeBrowser, DEVICES } from './browser.mjs'
+import { wordList } from './lines.mjs'
 import { idle, listing, playing } from './parts.mjs'
 import { voices, voiceSummary } from './voice.mjs'
 import { hint, prepare, rel, shotsOf, size } from './run.mjs'
 
-const [cmd, ...rest] = process.argv.slice(2), flags = {}, args = [], SWITCHES = ['auto', 'assets', 'large', 'help', 'public', 'fast', 'engine', 'real'], MAYBE = ['clips'] /* alone, or with a value */
+const [cmd, ...rest] = process.argv.slice(2), flags = {}, args = [], SWITCHES = ['auto', 'assets', 'words', 'large', 'help', 'public', 'fast', 'engine', 'real'], MAYBE = ['clips'] /* alone, or with a value */
 Object.assign(voices, { install: true, tell: (t) => console.log(t) }); playing.command = cmd
 process.stdout.on('error', (e) => { if (e.code === 'EPIPE') process.exit(0) }) // ./geco … | head
 // Told to end, by the time limit an agent gives a command for one, it ends. The browser's library would close its browser then and leave the command waiting for it for ever.
@@ -37,10 +38,10 @@ const COMMANDS = {
   test: { takes: 'limit engine tune', use: 'test <game> [name] | --engine [group …]', about: "runs the game's own tests (games/<name>/tests/*.ts); --engine: those of the engine, as npm test does", async run() {
     if (flags.engine) { const { spawnSync } = await import('node:child_process'); process.exitCode = spawnSync(process.execPath, [path.join(ROOT, 'tools/test-all.mjs'), ...args], { stdio: 'inherit' }).status ?? 1; return }
     if (await (await import('./check.mjs')).test(args, flags)) process.exitCode = 1 } },
-  build: { takes: 'out assets fast', use: 'build <game> --out file.html [--assets] [--fast]  |  build <file.html>', about: 'writes the one HTML file to ship and proves it: opened offline on computer and phone, played with real clicks, keys, touch and a controller, every menu clicked through (--fast: only writes it). Given a file it proves that one. --assets: what is packed, how large it is, which word of your code brought it, and what nobody ever used', async run() {
+  build: { takes: 'out assets words fast', use: 'build <game> --out file.html [--assets] [--words] [--fast]  |  build <file.html>', about: 'writes the one HTML file to ship and proves it: opened offline on computer and phone, played with real clicks, keys, touch and a controller, every menu clicked through (--fast: only writes it). Given a file it proves that one. --assets: what is packed, how large it is, which word of your code brought it, and what nobody ever used. --words: every text that players read, for translators, and how far each language is', async run() {
     const game = findGame(args[0]); if (game.html) { if (!await (await import('./ship.mjs')).prove(await prepare(game), game.html, path.join(shotsOf(game), 'build.jpg'))) process.exitCode = 1; return }
     const b = await prepare(game), out = flags.out ? path.resolve(String(flags.out)) : b.file; if (flags.out) { fs.mkdirSync(path.dirname(out), { recursive: true }); fs.copyFileSync(b.file, out) }
-    console.log(`${rel(out)}  ${size(b.html.length)}  (${b.sizes.length} assets, ${b.ms} ms)`); if (flags.assets) { const all = path.join(game.dir, 'dist', 'assets.txt'); fs.writeFileSync(all, listing(b, true).join('\n') + '\n'); console.log([...listing(b), `Every part on a line of its own: ${rel(all)}`].join('\n')) } if (b.voice?.lines) console.log(voiceSummary(b.voice)); for (const w of b.warnings) console.log('warning:', w); { const more = idle(b); if (more) console.log('note:', more) }
+    console.log(`${rel(out)}  ${size(b.html.length)}  (${b.sizes.length} assets, ${b.ms} ms)`); if (flags.assets) { const all = path.join(game.dir, 'dist', 'assets.txt'); fs.writeFileSync(all, listing(b, true).join('\n') + '\n'); console.log([...listing(b), `Every part on a line of its own: ${rel(all)}`].join('\n')) } if (flags.words) for (const l of wordList(b, path.join(game.dir, 'dist', 'words.json'))) console.log(l); if (b.voice?.lines) console.log(voiceSummary(b.voice)); for (const w of b.warnings) console.log('warning:', w); { const more = idle(b); if (more) console.log('note:', more) }
     if (flags.out && !flags.fast && !await (await import('./ship.mjs')).prove(b, out, path.join(shotsOf(game), 'build.jpg'))) process.exitCode = 1
   } },
   find: { takes: 'kind kit style max', use: 'find [icon|sound|model|music|character|…] <words> [--style hero|toy|low|real]', about: 'searches the asset library; with commas several things at once: ./geco find old door, lantern, wolf howl · ./geco find icon bell, bone, candle', async run() { (await import('./library.mjs')).find(args.join(' '), flags) } },

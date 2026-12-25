@@ -23877,12 +23877,12 @@
     "lines": {
      "type": "Record<string, string | LineOptions | Forms>",
      "optional": true,
-     "doc": "Texts with ids of your own, where a table, a note or a limit helps: { 'guard.greet': 'Nobody gets past me, {player}.' }, read with t('guard.greet', { player }). All others only need a t before the backtick."
+     "doc": "Texts under ids of your own: { 'guard.greet': 'Nobody gets past me, {player}.' }, read with t('guard.greet', { player }). Others only need a t before the backtick (docs: words)."
     },
     "brief": {
      "type": "string | BriefOptions",
      "optional": true,
-     "doc": "What a translator has to know about the game: the tone, who the player is, what is a joke."
+     "doc": "What a translator has to know: the tone, who the player is, what is a joke."
     },
     "page": {
      "type": "PageOptions",
