@@ -1,0 +1,63 @@
+// The one way to show where to: a guide has to be right from every side, near and far, for whoever moves or dies, on the map, along roads and in every part of a divided picture.
+import test from './part.mjs'
+import assert from 'node:assert/strict'
+import { play } from './harness.mjs'
+
+const YARD = `g.plane({ size: 400, mat: '#6f9a55' }); const hero = g.hero = g.character('ranger_f', { pos: [0, 0], control: true, hp: 100 }), S = g.state; `
+const CONFIG = { config: `controls: ['jump', 'interact']` }
+/** Signs that are seen, with where they stand and where their arrow points. */
+const signs = (s) => s.eval((g) => g.ui.huds.map((h) => h.marks.filter((m) => m.shown).map((m) => ({ at: m.at.toArray().map((n) => +n.toFixed(1)), out: m.edge, x: Math.round(m.x), y: Math.round(m.y), w: h.W, h: h.H }))))
+
+test('the sign at the edge points the way one has to turn, from any place, whichever way one looks', async () => {
+  const s = await play(`${YARD} g.guide([30, 0, 30]); g.camera.follow(hero, 'third')`, CONFIG); await s.run(0.5)
+  const bad = await s.eval((g) => {
+    const V = g.hero.pos.constructor, M = g.camera.three.matrixWorld.constructor, h = g.hud, m = h.marks[0], cam = g.camera.three, out = []; let n = 0, edge = 0, seen = 7; const rnd = () => (seen = (seen * 16807) % 2147483647) / 2147483647
+    for (let i = 0; i < 600; i++) {
+      const at = new V((rnd() - 0.5) * 80, rnd() * 9, (rnd() - 0.5) * 80), yaw = rnd() * 6.28, pitch = (rnd() - 0.62) * 1.5; cam.position.copy(at); cam.lookAt(at.x + Math.sin(yaw) * Math.cos(pitch), at.y + Math.sin(pitch), at.z + Math.cos(yaw) * Math.cos(pitch)); cam.updateMatrixWorld(); h.follow(1 / 60)
+      const v = new V(m.at.x, m.at.y + m.h, m.at.z).applyMatrix4(new M().copy(cam.matrixWorld).invert()), t = Math.tan(cam.fov * Math.PI / 360), nx = v.x / Math.abs(v.z) / t / cam.aspect, ny = v.y / Math.abs(v.z) / t, inside = v.z < 0 && Math.abs(nx) < 0.85 && Math.abs(ny) < 0.8, far = v.z > 0 || Math.abs(nx) > 1 || Math.abs(ny) > 1; if (!inside && !far) continue; n++
+      if (inside === !!m.edge) { if (inside && Math.hypot(m.x - (nx / 2 + 0.5) * h.W, m.y - (0.5 - ny / 2) * h.H) > 2) out.push(['moved', i]); else if (!inside) out.push(['no edge', i, nx, ny, v.z]); else out.push(['edge although inside', i]); continue } if (!far) continue; edge++
+      if (m.x < 0 || m.x > h.W || m.y < 0 || m.y > h.H) out.push(['off the screen', i, m.x, m.y]); const cx = m.x - h.W / 2, cy = m.y - h.H / 2, px = Math.cos(m.turn), py = Math.sin(m.turn)
+      if (v.z > 0) { if (cy < 0) out.push(['behind stands above', i]); if (Math.abs(v.x) > Math.abs(v.z) * 0.4 && Math.sign(cx) !== Math.sign(v.x)) out.push(['the wrong side', i, cx, v.x]) } else { const l = Math.hypot(nx * h.W, ny * h.H); if ((px * nx * h.W - py * ny * h.H) / l < 0.8) out.push(['points elsewhere', i, px, py, nx, ny]) }
+    } return { n, edge, out: out.slice(0, 6) }
+  }); assert.ok(bad.n > 450 && bad.edge > 200, JSON.stringify(bad)); assert.deepEqual(bad.out, []); await s.close()
+})
+test('it goes to the nearest of several, follows what moves or is carried, and goes with whoever dies', async () => {
+  const s = await play(`${YARD} S.c = [[6, 6], [-9, 9], [30, 0]].map((p) => g.box({ pos: [p[0], 0.5, p[1]], size: 1, tag: 'crate', hp: 5 })); S.G = g.guide('crate'); S.orc = g.character('orc', { pos: [0, 20], hp: 10, control: false })`, CONFIG); await s.run(0.4)
+  const at = () => s.eval((g) => { const x = g.guide.now?.at(); return x ? (x.place ?? x).toArray().map(Math.round) : null }), seen = async () => (await signs(s))[0].map((m) => m.at.map(Math.round)); assert.deepEqual(await at(), [6, 1, 6]); assert.deepEqual(await seen(), [[6, 1, 6]])
+  await s.eval((g) => g.state.c[0].die()); await s.run(0.4); assert.deepEqual(await at(), [-9, 1, 9]); assert.deepEqual(await seen(), [[-9, 1, 9]]); await s.eval((g) => { g.hero.pos.set(28, 0, 0) }); await s.run(0.4); assert.deepEqual(await seen(), [[30, 1, 0]])
+  await s.eval((g) => { g.hero.pos.set(0, 0, 0); g.state.orc.attach(g.state.c[1], [0, 1, 0]); g.guide(g.state.c[1]) }); await s.run(0.3); assert.deepEqual(await at(), [0, 1, 20], 'carried'); assert.deepEqual((await seen())[0], [0, 1, 20]); await s.eval((g) => { g.state.orc.pos.set(10, 0, 20) }); await s.run(0.3); assert.deepEqual((await seen())[0], [10, 1, 20])
+  await s.eval((g) => { g.guide(g.state.orc) }); await s.run(0.3); assert.equal((await seen()).length, 1); await s.eval((g) => g.state.orc.die()); await s.run(0.3); assert.deepEqual([await at(), await seen()], [null, []]); await s.eval((g) => { g.guide(() => g.state.to) }); await s.run(0.3); assert.deepEqual(await seen(), [])
+  await s.eval((g) => { g.state.to = [5, 0, 5] }); await s.run(0.3); assert.deepEqual(await seen(), [[5, 0, 5]]); await s.eval((g) => { g.guide([8, 8]); g.guide([9, 9]) }); await s.run(0.3); assert.deepEqual(await seen(), [[9, 0, 9]], 'one at a time'); await s.eval((g) => { g.guide(null) }); await s.run(0.3); assert.deepEqual([await at(), await seen()], [null, []])
+  await s.eval((g) => { g.guide('crat') }); await s.run(5.4); assert.match((await s.errors(true)).join(), /nothing with that tag has been there for 5 seconds.*\n.*crate/); await s.close()
+})
+test('a goal that says where leads there, also on every step, and the ring is as large as there is', async () => {
+  const s = await play(`${YARD} const bell = g.box({ pos: [0, 0.5, 20], size: 1 }); S.on = true; g.update(() => { if (S.on) g.hud.goal('Ring it', { at: bell, value: () => '0 / 1' }) })`, CONFIG); await s.run(0.5); const look = () => s.eval((g) => { const G = g.guide.now; return [G?.at()?.pos.z, G?.there(), g.hud.items.get('goal')?.el.querySelector('b').textContent, g.render.pipeline.late.children.filter((o) => /^guide/.test(o.name)).length] }); assert.deepEqual(await look(), [20, false, '0 / 1', 2])
+  const one = await s.eval((g) => g.guide.now === (g.state.was = g.guide.now)); await s.run(1); assert.ok(one && await s.eval((g) => g.guide.now === g.state.was), 'the same guide'); await s.eval((g) => { g.hero.pos.set(0, 0, 19) }); await s.run(0.2); assert.equal((await look())[1], true)
+  await s.eval((g) => { g.guide([40, 0]) }); await s.run(0.5); assert.equal(await s.eval((g) => Math.round(g.guide.now.at().x)), 40, 'whoever has called g.guide since is not disturbed'); await s.eval((g) => { g.state.on = false; g.hud.goal('Rest') }); await s.run(0.3); assert.equal(await s.eval((g) => Math.round(g.guide.now.at().x)), 40)
+  await s.eval((g) => { g.hud.goal('Back', { at: [3, 3], r: 6 }) }); await s.run(0.2); assert.deepEqual(await s.eval((g) => [g.guide.now.at().x, g.guide.now.reach(g.guide.now.at())]), [3, 6]); await s.eval((g) => { g.hud.goal(null) }); await s.run(0.3); assert.deepEqual(await s.eval((g) => [g.guide.now ?? null, g.render.pipeline.late.children.filter((o) => /^guide/.test(o.name)).length]), [null, 0]); assert.deepEqual(await s.errors(true), []); await s.close()
+})
+test('in a divided picture everybody is led by their own side, also when it is divided later', async () => {
+  const s = await play(`g.plane({ size: 200, mat: 'olive' }); g.two = g.players.map((p, i) => { const e = g.character('ranger_f', { pos: [i * 40, 0], control: p }); return e }); g.guide('well'); for (const x of [0, 40]) g.box({ pos: [x, 0.5, 12], size: 1, tag: 'well' }); g.hud.marker([20, 0, 30], { icon: 'star' })`, { config: `controls: ['jump'], players: { min: 2, max: 2, split: true }` }); await s.run(0.5)
+  const own = async () => (await signs(s)).map((l) => l.map((m) => m.at[0]).sort((a, b) => a - b)); assert.deepEqual((await own()).slice(1), [[0, 20], [20, 40]]); assert.deepEqual((await own())[0], [])
+  await s.eval((g) => { g.guide([7, 0, 7], { player: g.players[1] }) }); await s.run(0.3); assert.deepEqual((await own()).slice(1), [[0, 20], [7, 20]]); assert.deepEqual(await s.eval((g) => g.players.map((p) => g.guide.of(p).at(p).x ?? g.guide.of(p).at(p).pos.x)), [0, 7])
+  await s.eval((g) => { g.guide(null); g.guide('well'); g.render.split(1) }); await s.run(0.3); assert.deepEqual((await own()).map((l) => l.length), [2, 0, 0], 'on one picture there is one of each'); await s.eval((g) => { g.render.split(2) }); await s.run(0.3); assert.deepEqual((await own()).map((l) => l.length), [0, 2, 2]); assert.deepEqual(await s.errors(true), []); await s.close()
+})
+test('the way along roads: round the block and not through it, not up onto a bridge, and not back again for whoever drives', async () => {
+  const s = await play(`g.sky({ time: 12 }); g.plane({ size: 400, mat: 'olive' }); g.roads.add([[0, 0], [60, 0]], 8).add([[60, 0], [60, 60]], 8).add([[0, 60], [60, 60]], 8).add([[30, 0], [30, 25]], 2).add([[-40, 7, 30], [100, 7, 30]], 8); g.box({ pos: [30, 3, 30], size: [40, 6, 40] })`, {})
+  const way = (a, b, o) => s.eval((g, [a, b, o]) => g.roads.route(a, b, o)?.map((p) => [Math.round(p.x), Math.round(p.z)]) ?? null, [a, b, o ?? {}]), long = (l) => l.reduce((n, p, i) => i ? n + Math.hypot(p[0] - l[i - 1][0], p[1] - l[i - 1][1]) : 0, 0)
+  const w = await way([30, 1], [30, 59]); assert.ok(w && Math.abs(long(w) - 120) < 8, JSON.stringify(w)); assert.ok(w.every(([x, z]) => z < 6 || z > 54 || x > 54), JSON.stringify(w)); assert.equal(await way([2, 1], [2, 59]), null, 'past the house over open country is shorter'); assert.equal(await way([2, 1], [2, 14]), null)
+  const forth = await way([30, 1], [90, 1], { yaw: Math.PI / 2 }), turn = await way([33, 1], [6, 1], { yaw: Math.PI / 2 }); assert.ok(forth[1][0] > 30, JSON.stringify(forth)); assert.ok(turn.at(-1)[0] === 6 && turn.length > 4, JSON.stringify(turn))
+  assert.deepEqual(await s.eval((g) => [g.roads.any(), g.roads.any(9), Math.round(g.roads.near([30, 20])), Math.round(g.roads.near([30, 20], 3)) >= 20]), [true, false, 0, true]); assert.deepEqual(await s.errors(true), []); await s.close()
+})
+test('a city, a landscape and a track know their roads by themselves', async () => {
+  const s = await play(`g.town_ = g.city({ blocks: [2, 2], cars: 0, seed: 3 })`, {}); const r = await s.eval((g) => { const c = g.town_, a = c.lines[0][0], b = c.lines[2][1], w = g.roads.route(a, b, { wide: 3 }); return { n: c.lines.length, w: w?.length, clear: w.slice(1, -1).every((p) => !g.physics.ground(p.x, p.z, p.y + 30) || g.physics.ground(p.x, p.z, p.y + 30).y < p.y + 1) } }); assert.equal(r.n, 6); assert.ok(r.w > 10); assert.ok(r.clear, 'streets lie open to the sky'); await s.close()
+  const t = await play(`const w = g.world({ biome: 'meadow', size: 160, paths: [[[0, 0], [30, 10], [60, 0]], [[30, 10], [30, 60]]] }); g.w = w`, {}); assert.ok(await t.eval((g) => { const w = g.roads.route([2, 1], [30, 58]); return w && w.some((p) => Math.hypot(p.x - 30, p.z - 10) < 6) })); await t.close()
+})
+test('arrows lie on the ground along the way, point forwards and stay where they are; the map shows the way too', async () => {
+  const s = await play(`${YARD} for (let i = 0; i < 6; i++) g.box({ pos: [-6 + i * 2, 1, 8], size: [2, 2, 1] }); g.hud.minimap({ range: 30 }); g.guide([0, 0, 20], { route: true })`, CONFIG); await s.run(1)
+  const look = () => s.eval((g) => { const m = g.render.pipeline.late.children.find((o) => o.name === 'guide marks').geometry, n = m.instanceCount, at = m.attributes.at.array, to = m.attributes.to.array, how = m.attributes.how.array, way = g.guide.now.way(); return { way: way.map((p) => [+p.x.toFixed(1), +p.z.toFixed(1)]), arrows: Array.from({ length: n }, (_, i) => ({ x: at[i * 4], y: at[i * 4 + 1], z: at[i * 4 + 2], dx: to[i * 4], dz: to[i * 4 + 1], ring: how[i * 4] > 0.5 })) } })
+  const a = await look(), arrows = a.arrows.filter((x) => !x.ring); assert.equal(a.arrows.length - arrows.length, 1, 'one ring'); assert.ok(a.way.length > 2 && a.way.some(([x]) => Math.abs(x) > 5), `round the wall: ${JSON.stringify(a.way)}`); assert.ok(arrows.length > 5)
+  const left = (x, z) => { let best = Infinity, out = 0; const l = a.way; let sum = 0; for (let i = l.length - 1; i > 0; i--) { const [ax, az] = l[i - 1], [bx, bz] = l[i], d = Math.hypot(bx - ax, bz - az), k = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / (d * d || 1))), e = Math.hypot(ax + (bx - ax) * k - x, az + (bz - az) * k - z); if (e < best) { best = e; out = sum + d * (1 - k) } sum += d } return out }
+  for (const x of arrows) { assert.ok(Math.abs(x.y) < 0.2); assert.ok(left(x.x + x.dx, x.z + x.dz) < left(x.x, x.z) - 0.6, `one points back: ${JSON.stringify(x)}`) }
+  await s.eval((g) => { g.hero.pos.set(-1.5, 0, 1) }); await s.run(0.8); const b = (await look()).arrows.filter((x) => !x.ring), last = arrows.at(-1); assert.ok(b.some((x) => Math.hypot(x.x - last.x, x.z - last.z) < 0.35), 'arrows count from the end of the way'); assert.deepEqual(await s.errors(true), []); await s.close()
+})
