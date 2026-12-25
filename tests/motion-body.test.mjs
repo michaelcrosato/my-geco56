@@ -7,7 +7,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { film } from '../tools/strip.mjs'
+import { film, yard } from '../tools/strip.mjs'
 
 const CLIPS = ['idle_calm', 'walk_cautious', 'walk_relaxed', 'walk', 'walk_happy', 'rifle_run', 'run_woman', 'run', 'sprint', 'crouch', 'crouch_walk', 'jump', 'jump_ninja', 'fall', 'freefall', 'land', 'roll', 'attack', 'wave', 'throw', 'climb', 'backflip', 'die', 'sit_idle']
 /** A woman whom keys steer, a goblin and a knight on a lawn, drawn by the new look, and the parts of it by name. */
@@ -167,6 +167,17 @@ test('what is over him and how he fares is seen: he ducks, crawls and lies as lo
   assert.ok(most(worn) < 0.3 && Math.min(...fresh, ...rested) > 0.38, `hands on his knees, and only while he is out of breath: ${say}`)
   assert.ok(flight.length > 8); for (const [head, up, hands, feet] of flight) assert.ok(head > 0.5 && Math.abs(up) < 0.25 && hands > 0.2 && feet > 0.7, `he lies in the air, hands first: ${flight.join(' | ')}`)
   assert.deepEqual(s.errors(), []); await s.close()
+})
+
+test('round the Playground and back, over grass, hill, chute and lip and under the beams: nobody bumps into anything, no hand or foot leaps, and no sole is in the ground', async () => {
+  const { s } = await yard('ring'), { g } = s, I = g.player.input, real = I.set; g.state.hero = g.player.entity; I.set = function (o) { if (!o.dir || o.dir.x || o.dir.z || o.hold?.length) return real.call(this, o) /* film() lets go of the stick, the lap holds it */ }
+  for (const back of [false, true]) {
+    let over = false; void g.state.yard.lap(back).then(() => { over = true }); const { frames } = await film(s, 'wait 22'), found = []; assert.ok(!over && far(frames[0].at, frames.at(-1).at) < 40)
+    for (let k = 12 /* he has just been put there */; k < frames.length; k++) {
+      const [A, B, C] = [frames[k - 2], frames[k - 1], frames[k]].map((f) => f.joints), limbs = [3, 4, 11, 12], fast = most(limbs.map((j) => far(C[j].map((x, i) => x - C[0][i]), B[j].map((x, i) => x - B[0][i])) * 60)), jerk = most(C.map((c, j) => Math.hypot(...[0, 1, 2].map((i) => A[j][i] - 2 * B[j][i] + c[i])) * 3600)), f = frames[k], lost = frames[k - 1].v - f.v
+      if (fast > 24 || jerk > 1500 || f.under > 0.01 || f.slip > 0.02 || lost > 1.2 && f.move === 'go') found.push(`${back ? 'back' : 'there'}, ${(f.t - frames[0].t).toFixed(2)} s, ${f.move}: ${fast.toFixed(0)} m/s, ${jerk.toFixed(0)} m/s2, ${(f.under * 100).toFixed(1)} cm under, slips ${(f.slip * 100).toFixed(1)} cm, loses ${lost.toFixed(1)} m/s`)
+    } assert.deepEqual(found, []); while (!over) await s.run(0.2)
+  } assert.deepEqual(s.errors(), []); await s.close()
 })
 
 test('care goes to the played one, the six nearest and twelve more; a device that has to save gives everybody else less', async () => {

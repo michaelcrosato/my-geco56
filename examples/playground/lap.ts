@@ -6,7 +6,7 @@ type XZ = readonly [number, number]
 /** Something to press on a leg. */
 export interface Press {
   /** A button, or several at once: 'jump', 'crouch+roll'. */ key: string
-  /** The thing it is for, by its middle, and how many metres before it the button goes down, from whichever side he comes. */ at: XZ; before: number
+  /** The thing it is for, by its middle, and how many metres before it the button goes down, from whichever side he comes. */ at: XZ; before: number; /** The same on the way back, if it is another. */ home?: number
   /** Seconds it is held. Default 0.15. */ hold?: number
 }
 export interface Leg {
@@ -21,8 +21,8 @@ const PUSH = { sprint: 1, run: 1, walk: 0.5 }
 export const LAP: readonly Leg[] = [
   { to: [12, -14.5] }, { to: [15.6, -15.16], near: 0.6 }, { to: [25.5, -15.16], near: 0.6 }, { to: [29.6, -14.5] }, { to: [34.4, -11.5] },
   { to: [35, -3], press: [{ key: 'crouch', at: [35, -8], before: 2.9, hold: 0.6 }] }, { to: [35, 19], near: 2.6 }, { to: [14, 21.2], near: 2.4 }, { to: [-13, 24.4], near: 1.4 },
-  { to: [-24.5, 24.4], push: 'run' }, { to: [-28.6, 22.6], near: 1.2 }, { to: [-29, 14], near: 1 }, { to: [-29, 6.4], near: 1, press: [{ key: 'jump', at: [-29, 6.4], before: 1.5, hold: 0.3 }] }, { to: [-29, -10], near: 2 },
-  { to: [-23.5, -12.8] }, { to: [-8.4, -12.8] }, { to: [0, -9], near: 1 },
+  { to: [-26.4, 24.4], push: 'run', near: 0.9 }, { to: [-28.6, 22.6], near: 1.2 }, { to: [-29, 14], near: 1 }, { to: [-29, 6.4], near: 1, press: [{ key: 'jump', at: [-29, 6.4], before: 1.5, home: 3.4, hold: 0.3 }] }, { to: [-29, -10], near: 2 },
+  { to: [-23.5, -12.8], near: 0.5 }, { to: [-7.8, -12.8], near: 0.6 }, { to: [0, -9], near: 1 },
 ]
 /** On the lawn, for the title: she walks, runs and throws herself about, round and round. */
 export const LAWN: readonly Leg[] = [
@@ -36,7 +36,8 @@ export function run(legs: readonly Leg[], how: 'once' | 'back' | 'round' = 'once
     let leg = way[i], dx = leg.to[0] - who.pos.x, dz = leg.to[1] - who.pos.z, d = Math.hypot(dx, dz)
     if (d < (leg.near ?? 1.6)) { if (++i === way.length) { if (how !== 'round') return null; i = 0; used.clear() } leg = way[i]; dx = leg.to[0] - who.pos.x; dz = leg.to[1] - who.pos.z; d = Math.hypot(dx, dz) }
     const push = leg.push ?? 'sprint', press: string[] = []; if (left > 0) left--; else key = ''
-    for (const p of leg.press ?? []) if (!used.has(p) && Math.hypot(p.at[0] - who.pos.x, p.at[1] - who.pos.z) < p.before) { used.add(p); key = p.key; left = Math.round((p.hold ?? 0.15) * 60); press.push(...key.split('+')) }
+    // What is far off its thing may be pressed before the leg to it has begun.
+    for (const l of [leg, way[i + 1]]) for (const p of l?.press ?? []) if (!used.has(p) && Math.hypot(p.at[0] - who.pos.x, p.at[1] - who.pos.z) < (back && p.home || p.before)) { used.add(p); key = p.key; left = Math.round((p.hold ?? 0.15) * 60); press.push(...key.split('+')) }
     return { dir: { x: dx / d * PUSH[push], z: dz / d * PUSH[push] }, hold: [...(push === 'sprint' ? ['sprint'] : []), ...(key ? key.split('+') : [])], press }
   }
 }
