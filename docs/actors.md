@@ -11,7 +11,7 @@ game({ title: 'Sledge', controls: { move: true, gas: { label: 'Push' }, brake: t
     step(dt, input, me) {                                                  // the rules, 60 times a second
       const f = me.settle(dt); me.yaw -= input.move.x * 1.6 * dt           // lies on the snow, takes off over a crest
       const v = me.speed + ((input.down('gas') ? me.top : 0) - me.speed - 40 * Math.sin(f.pitch)) * 0.8 * dt
-      me.vel.x = Math.sin(me.yaw) * v; me.vel.z = Math.cos(me.yaw) * v; me.n.steer = input.move.x
+      me.go(v, 5); me.n.steer = input.move.x                               // ahead at v, sliding a little through the bends
     },
     frame(dt, me) { me.part('ski').rotation.y = -me.n.steer * 0.5 },        // the looks, once a picture
   })
@@ -21,7 +21,7 @@ game({ title: 'Sledge', controls: { move: true, gas: { label: 'Push' }, brake: t
 ```
 
 ## In step
-- **Moving**: write `me.vel` and walls stop it, or put `me.pos` where you want it. Each of x, y and z for itself. `me.yaw`, `me.pitch` (nose up), `me.roll` (to the right) turn it, or `me.quat`. Straight ahead is `[sin(yaw), cos(yaw)]`, `me.speed` metres a second that way.
+- **Moving**: `me.go(v)` is straight ahead at `v` metres a second, `me.go(v, 5)` with a slide (2 ice, 12 rails); `me.speed` reads it. Or write `me.vel` yourself, and walls stop it, or put `me.pos` where you want it: each of x, y and z for itself. `me.yaw`, `me.pitch` (nose up), `me.roll` (to the right) turn it.
 - **`me.settle(dt)`** keeps it on ground or water: height and lean follow what is below, gravity brings it back. Gives `{ y, gap, pitch, roll, kind, deep }`, as `me.under()` does, which changes nothing: `gap` metres below it, `kind` `'snow'`, `'water'` …
 - **`me.top`**: `speed` with what a boost or a race makes of it. Use it in place of your own number.
 - **`input`** is whoever steers: a person, a computer player, somebody online. Buttons rest while it is held at a start or spins.

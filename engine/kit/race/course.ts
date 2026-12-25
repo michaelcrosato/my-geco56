@@ -97,11 +97,11 @@ export class Course implements Way {
   // ---- what stands in the way ----
   /** Can one of them be here? On water where it is deep enough, on land where it is neither deep nor steep, and nowhere inside something solid. */
   private open(x: number, y: number, z: number, more = 0): boolean {
-    const { g, ground } = this, r = this.size + 0.6 + more, W = g.physics.world, T = g.terrainHeight, water = sea(g); let at = y
+    const { g, ground } = this, r = ground === 'ground' ? Math.min(this.size + 0.6 + more, 0.8 + more * 0.5) : this.size + 0.6 + more, W = g.physics.world, T = g.terrainHeight, water = sea(g); let at = y
     if (ground === 'water') { if (T && water(x, z) - Math.max(T(x, z), T(x + r, z), T(x - r, z), T(x, z + r), T(x, z - r)) < 0.5) return false; at = y + 0.7 }
-    else if (ground === 'ground') { const h = T ? T(x, z) : g.physics.ground(x, z, y + 6)?.y ?? y; if (water(x, z) > h + 0.7) return false; if (T && Math.max(Math.abs(T(x + 1.5, z) - T(x - 1.5, z)), Math.abs(T(x, z + 1.5) - T(x, z - 1.5))) > 3.4) return false; at = h + 0.9 }
+    else if (ground === 'ground') { const h = T ? T(x, z) : W ? g.physics.ground(x, z, y + 1)?.y ?? -Infinity : y; /* Without a landscape the floor is where the gates stand: neither the top of a wall nor a pit. */ if (water(x, z) > h + 0.7 || !T && h < y - 1.2) return false; if (T && Math.max(Math.abs(T(x + 1.5, z) - T(x - 1.5, z)), Math.abs(T(x, z + 1.5) - T(x, z - 1.5))) > 3.4) return false; at = h + r + 0.15 /* just over the floor */ }
     else if ((T?.(x, z) ?? -Infinity) > y - 3 - more) return false; if (!W) return true
-    let free = true; W.intersectionsWithShape({ x, y: at, z }, NO_TURN, new g.physics.R.Ball(ground === 'ground' ? Math.min(r, 0.8 + more * 0.5) : r), (c) => { const e = g.physics.owners.get(c.handle); if (e && (e.body?.kind !== 'static' || e.is('gate'))) return true; free = false; return false }, g.physics.R.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.thickQuery); return free
+    let free = true; W.intersectionsWithShape({ x, y: at, z }, NO_TURN, new g.physics.R.Ball(r), (c) => { const e = g.physics.owners.get(c.handle); if (e && (e.body?.kind !== 'static' || e.is('gate'))) return true; free = false; return false }, g.physics.R.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.thickQuery); return free
   }
   private clear(a: XYZ, b: XYZ, more = 0) { const d = Math.hypot(b.x - a.x, b.z - a.z), n = Math.ceil(d / 2); for (let k = 0; k <= n; k++) if (!this.open(lerp(a.x, b.x, k / (n || 1)), lerp(a.y, b.y, k / (n || 1)), lerp(a.z, b.z, k / (n || 1)), more)) return false; return true }
   /**

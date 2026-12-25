@@ -5,7 +5,7 @@ import { play } from './harness.mjs'
 
 const small = { page: { width: 320, height: 180 } }, clean = async (s) => { assert.deepEqual(await s.errors(true), []); await s.close() }, near = (a, b, d, what) => assert.ok(Math.abs(a - b) < d, `${what}: ${a}, not ${b}`)
 const SLED = `const model = g.model((m) => { m.paint('#c33'); m.box(1.2, 0.5, 2.4).at(0, 0.25); m.part('flap', [0, 0.5, -1], () => m.box(1, 0.05, 0.4).at(0, 0.5, -1.2)) });
-  const step = (dt, input, me) => { me.settle(dt); me.yaw -= input.move.x * 2 * dt; const v = me.speed + ((input.down('gas') ? me.top : 0) - me.speed) * 3 * dt; me.vel.x = Math.sin(me.yaw) * v; me.vel.z = Math.cos(me.yaw) * v; me.n.steer = input.move.x };`, KEYS = `controls: ['move', 'gas', 'brake', 'interact']`
+  const step = (dt, input, me) => { me.settle(dt); me.yaw -= input.move.x * 2 * dt; me.go(me.speed + ((input.down('gas') ? me.top : 0) - me.speed) * 3 * dt); me.n.steer = input.move.x };`, KEYS = `controls: ['move', 'gas', 'brake', 'interact']`
 
 test('a recording is small as text and comes back as it was', async () => {
   const s = await play(`const e = g.state.e = g.add(new THREE.Object3D(), { data: { charge: 0 } }), go = (a) => { e.pos.set(Math.sin(a * 0.8) * 40, Math.sin(a * 3) * 0.6, a * 20); e.setRot([-Math.cos(a * 3) * 0.2, a * 1.9, Math.sin(a) * 0.4]); e.data.charge = Math.round(a * 37) / 100 }

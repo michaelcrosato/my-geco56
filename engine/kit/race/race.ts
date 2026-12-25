@@ -125,7 +125,7 @@ export class Racer {
   /** @internal what the game said about them */ given: RacerOptions = {}
   player?: Player; driver?: Driver
   /** @internal */ next = ''; _t = 0; _from = 0; _away = 0; _cut = 0; _pace = 1; _gas = -1; _wish = 0; _delay = 0; _calm = 0; _lost = 0; _near = 0
-  /** @internal gates behind them, how many in a row, seconds owed for missed ones, the one missed that they have to go back for, home but for those seconds */ _gates = 0; _streak = 0; _owes = 0; _late = false; _home = false; /** @internal where they were a step ago */ readonly _was = new Vector3()
+  /** @internal gates behind them, how many in a row, seconds owed for missed ones, the one missed that they have to go back for, home but for those seconds */ _gates = 0; _streak = 0; _owes = 0; _late = false; _home = false; /** @internal where they were a step ago */ readonly _was = new Vector3(); /** @internal who they are on a podium, if they have no vehicle of ours */ _kin?: Figure
   /** vehicle: what they drive. In a race with a craft of your own it is that one, for somebody on foot what speaks for them. */
   constructor(readonly vehicle: Vehicle, readonly index: number) { this.who = whoOf(vehicle) }
 }
@@ -189,7 +189,7 @@ export class Race {
       for (const k of ['speed', 'accel', 'brake', 'turn', 'circle', 'grip', 'weight', 'drift', 'charge', 'boost', 'nitro', 'hop', 'offroad', 'slope', 'travel', 'lean'] as const) if (s[k] !== undefined) (mine as any)[k] = s[k]
       const name = s.name ?? (s.p && !s.p.bot && people.length > 1 ? s.p.name : c[0]), { p: _who, ...said } = s; if (o.craft && !s.vehicle) { const sits = s.driver, who: Entrant = { index: i, name, color: `#${new Color(s.color ?? c[3]).getHexString()}`, kind: sits !== undefined && typeof sits !== 'boolean' ? sits : KIN[c[1]] ?? c[1], pos: [spot.pos.x, spot.pos.y, spot.pos.z], yaw: spot.yaw, player: s.p }; s.vehicle = guard('g.race → craft', () => o.craft!(who)) ?? fail('g.race → craft gave nothing to race with.', 'It has to return what it makes: craft: (who) => g.actor(sled, { step }).') }
       const v = mount(g, s, { kind, model: o.kind, color: s.color ?? c[3], accent: s.accent ?? (s.color ? undefined : c[4]), style: s.style ?? (built && !s.model ? c[2] : undefined), driver: c[1], number: s.number ?? i + 1, seed: `${c[0]}${i}`, tune: mine, at: spot.pos, where: `g.race → racers[${i}]` })
-      const r = new Racer(v, i); r.given = said; r.name = name; r.color = String(s.color ?? (said.vehicle ? v.look.color : undefined) ?? c[3]); v.name = r.name; if (!C && v instanceof Vehicle) v.track = T; v.held = true; this.stand(r, spot); r.place = i + 1; v.data.racer = r
+      const r = new Racer(v, i); r.given = said; if (!(v instanceof Vehicle)) r._kin = s.driver && typeof s.driver !== 'boolean' ? s.driver : KIN[c[1]] ?? c[1]; r.name = name; r.color = String(s.color ?? (said.vehicle ? v.look.color : undefined) ?? c[3]); v.name = r.name; if (!C && v instanceof Vehicle) v.track = T; v.held = true; this.stand(r, spot); r.place = i + 1; v.data.racer = r
       const skill = clamp((s.skill ?? c[5]) + L.skill, 0.05, 1); r._pace = L.pace; r._delay = this.rng.range(2, 5)
       if (s.p) { r.player = s.p; v.control(s.p, false); if (s.offroad === undefined && v.tune.offroad !== undefined) v.tune.offroad = Math.max(v.tune.offroad, L.grass) } else { if (v.player) v.control(false); r.driver = new Driver(v, T, { skill, nerve: s.nerve ?? c[6], lane: this.rng.range(-1, 1) }, `${g.seed}/${i}`) } r.rival = !!s.rival
       v.on('bump', ({ other }: any) => { const x: Racer | undefined = other?.data.racer; if (r.star > 0 && x) this.strike(x, { by: r, kind: 'star', toss: 3 }) }); this.racers.push(r)
@@ -329,8 +329,8 @@ export class Race {
     this._news.push(() => { if (r.done || r._home) return; const { lap } = r, last = lap === this.laps; this.g.emit('lap', r, lap); const h = this.huds.find((x) => x.r === r); if (h) { h.call(last ? 'Final lap!' : `Lap ${lap}  ·  ${clock(t)}`, 2, false, last ? 4 : 3); this.sound(last ? 'lap_final' : 'lap', r.vehicle) } })
   }
   /** How far on somebody counts as: what they owe for missed gates puts them back, as far as they would have got in that time. */
-  private rank(r: Racer) { const lap = r.vehicle.tune.speed * 0.8 / this.track.length; return r._home ? this.laps - Math.max(0, r.time - this.time) * lap : r.progress - r._owes * lap }
-  private sort() { placed(this.order.sort((a, b) => a.done !== b.done ? a.done ? -1 : 1 : a.done ? a.time - b.time || a.index - b.index : this.rank(b) - this.rank(a) || a.index - b.index)) }
+  /** @internal */ standing(r: Racer, share = 1) { const lap = r.vehicle.tune.speed * 0.8 / this.track.length; return r._home ? this.laps - Math.max(0, r.time - this.time) * lap : r.progress - r._owes * share * lap }
+  private sort() { placed(this.order.sort((a, b) => a.done !== b.done ? a.done ? -1 : 1 : a.done ? a.time - b.time || a.index - b.index : this.standing(b) - this.standing(a) || a.index - b.index)) }
   /** Whoever scrapes along a wall, turns in circles, drives the wrong way or behind a barrier gets nowhere, and after a moment is put back on the road, rolling. */
   private guard(r: Racer, dt: number) {
     const v = r.vehicle, i = v.near.i, L = this.track.line, on = v.vel.x * L.dx[i] + v.vel.z * L.dz[i], tries = v.controls.gas > 0.3 || v.controls.brake > 0.3
@@ -403,7 +403,7 @@ export interface CupOptions {
   /** Runs after the last race, instead of the podium. */
   done?: (standings: Standing[]) => void
 }
-export interface Standing { place: number; name: string; points: number; color: string; player: boolean; /** Which player, or -1. */ seat: number; kind: string; style: string; accent: string; driver: string; /** What they race with, for the next race and the podium. */ racer: RacerOptions }
+export interface Standing { place: number; name: string; points: number; color: string; player: boolean; /** Which player, or -1. */ seat: number; kind: string; style: string; accent: string; driver: string; /** What they race with, for the next race and the podium. */ racer: RacerOptions; /** Who stands on the podium in their place, if they race with no vehicle of the engine. */ who?: Figure }
 /** Several races for points. It is kept from scene to scene, until the last race is over. */
 export class Cup {
   /** Which race this is, from 0. */ index = 0
@@ -414,7 +414,7 @@ export class Cup {
   /** Everyone's points so far, best first. */ get standings(): Standing[] { return [...this.total.values()].sort((a, b) => b.points - a.points || (a.player ? -1 : 1)).map((s, i, l) => ({ ...s, place: l.findIndex((x) => x.points === s.points) + 1 })) }
   /** Who takes part: pass it as racers so that the same field comes back each time. */ get racers(): RacerOptions[] | undefined { return this.total.size ? this.standings.sort((a, b) => +a.player - +b.player).map((s) => ({ ...s.racer, player: s.seat < 0 ? undefined : this.g.players[s.seat], name: s.name })) : undefined }
   /** @internal called by the race when it is over */ _add(race: Race) {
-    const ending = this.last, before = this.standings.map((s) => s.name); for (const r of race.results) { const v = r.racer.vehicle, s = this.total.get(r.name) ?? { place: 0, name: r.name, points: 0, color: r.color, player: r.player, seat: r.racer.player?.index ?? -1, kind: v.kind, style: v.look.style ?? '', accent: v.look.accent ?? '#ffffff', driver: v.look.driver || 'racer', racer: again(r.racer) }; s.points += r.points; this.total.set(r.name, s) }
+    const ending = this.last, before = this.standings.map((s) => s.name); for (const r of race.results) { const v = r.racer.vehicle, s = this.total.get(r.name) ?? { place: 0, name: r.name, points: 0, color: r.color, player: r.player, seat: r.racer.player?.index ?? -1, kind: v.kind, style: v.look.style ?? '', accent: v.look.accent ?? '#ffffff', driver: v.look.driver || 'racer', racer: again(r.racer), ...(r.racer._kin ? { who: r.racer._kin, kind: '' } : {}) }; s.points += r.points; this.total.set(r.name, s) }
     void this.tell(race, ending, before)
   }
   /** The race, then the points, then the next race behind a card that says where it goes: never a black screen. */

@@ -18,13 +18,15 @@ const PAIRS: Record<string, [string, string]> = { water: ['#ff5a1c', '#ffc81e'],
 const NEXT = '#ffe07a', GOOD = '#36ff74', BAD = '#ff2f22'
 /** One thing that stands there: its place, how far it leans, and how high its lamp is. */
 interface Post { gate: Gate; at: Vector3; yaw: number; size: number; lean: Vector3; swing: Vector3; own?: Object3D; first: number; lamps: number }
+interface Veil { mesh: Mesh; light?: Lamp; gate?: Gate; k: number }
 
 export class Posts {
   readonly root = new Object3D(); private posts: Post[] = []; private body?: InstancedMesh; private lamps?: InstancedMesh; private high: P3[] = []; private kind: string
   /** Flashes after a gate: when, and which colour. */ private flash = new Map<number, { t: number; good: boolean }>(); private count = { n: 0, color: '#ff2a1a' }
-  private veils = new Map<Racer, { mesh: Mesh; light?: Lamp; gate?: Gate; k: number }>(); private tint = new Color(); private lit = new Map<number, number>()
+  private veils = new Map<Racer, Veil>(); private tint = new Color(); private lit = new Map<number, number>()
   constructor(readonly race: Race, readonly course: Course, look?: GateLook) {
-    const { g } = race, F = course.furniture; this.root.name = 'gates'; race.root.add(this.root); this.kind = typeof look === 'string' ? look : course.ground === 'water' ? 'buoys' : course.ground === 'air' ? 'rings' : 'poles'; if (look === false) return
+    const { g } = race, F = course.furniture; this.root.name = 'gates'; course.root.add(this.root); this.kind = typeof look === 'string' ? look : course.ground === 'water' ? 'buoys' : course.ground === 'air' ? 'rings' : 'poles'; if (look === false) return
+    for (const r of race.racers) if (r.player?.local) { const mesh = new Mesh(VEIL, veil()); mesh.renderOrder = 7; mesh.frustumCulled = mesh.visible = false; mesh.userData.noCollide = true; mesh.name = 'gate light'; this.root.add(mesh); this.veils.set(r, { mesh, k: 0 }) }
     if (typeof look === 'string') pickNamed(KINDS, look, 'look of a gate', 'g.race → posts'); else if (look && !(look instanceof Sculpture) && !(look as Object3D).isObject3D) fail(`g.race: posts is ${JSON.stringify(look)}.`, "Use 'buoys', 'poles', 'rings', a model of your own (posts: g.model((m) => { … })), or false when the game shows its gates itself.")
     const own = look && typeof look === 'object' ? look : undefined, ring = !own && this.kind === 'rings', top = own ? this.tall(own) : 0; this.high = own ? [[0, top + 0.18, 0]] : ring ? Array.from({ length: 18 }, (_, i) => { const a = i / 18 * Math.PI * 2; return [Math.cos(a) * 0.93, Math.sin(a) * 0.93, 0] as P3 }) : [[0, this.kind === 'buoys' ? 3.72 : 4.02, 0]]
     let first = 0; const add = (gate: Gate, at: Vector3, yaw: number, size = 1) => { const p: Post = { gate, at, yaw, size, lean: new Vector3(), swing: new Vector3(), first, lamps: this.high.length }; first += p.lamps; if (own) { p.own = own instanceof Sculpture ? own.copy() : own.clone(true); this.root.add(p.own) } this.posts.push(p) }
@@ -68,10 +70,10 @@ export class Posts {
   /** @internal once a picture */
   frame(dt: number) {
     const { race, course, posts, lamps } = this, { g } = race; for (const [i, f] of this.flash) if ((f.t += dt) > 1.1) this.flash.delete(i)
-    const seen = race.racers.filter((r) => r.player?.local && !r.done), next = new Set(seen.map((r) => r.gate).filter((q): q is Gate => !!q)), after = new Set([...next].map((q) => course.gate(q.i + 1)).filter((q) => course.closed || q.i)); if (race.state === 'run' || race.state === 'count') for (const r of seen) this.veil(r, dt); for (const [r, v] of this.veils) if (!seen.includes(r)) { v.mesh.visible = false; v.light?.remove(); v.light = undefined }
+    const seen = race.racers.filter((r) => r.player?.local && !r.done), next = new Set(seen.map((r) => r.gate).filter((q): q is Gate => !!q)), after = new Set([...next].map((q) => course.gate(q.i + 1)).filter((q) => course.closed || q.i)); for (const [r, v] of this.veils) if (seen.includes(r) && race.state !== 'over') this.veil(r, v, dt); else { v.mesh.visible = false; v.light?.remove(); v.light = undefined }
     if (!lamps) return; const eyes = g.render.rigs.map((r) => r.three.position), near = (p: Vector3, d: number) => eyes.some((e) => e.distanceToSquared(p) < d * d), water = course.ground === 'water' ? g.water : undefined, on = race.state !== 'over'
     for (const [i, p] of posts.entries()) {
-      const { lean: l, swing: w, at } = p, close = near(at, 170); _p.copy(at); if (close && this.kind !== 'rings') {
+      const { lean: l, swing: w, at } = p, close = near(at, 120); _p.copy(at); if (close && this.kind !== 'rings') {
         // Whoever brushes a post knocks it over, and it swings back. On water it rides on the waves.
         for (const r of race.racers) { const v = r.vehicle, dx = at.x - v._ob.position.x, dz = at.z - v._ob.position.z, reach = v.half.x + 0.75; if (dx * dx + dz * dz < reach * reach && Math.abs(v._ob.position.y - at.y) < 3) { w.x += v.vel.x * dt * 3; w.z += v.vel.z * dt * 3 } }
         let ax = 0, az = 0; if (water) { const e = 1.1, y = water.height(at.x, at.z); if (Number.isFinite(y)) { _p.y = y; ax = -(water.height(at.x + e, at.z) - water.height(at.x - e, at.z)) / (2 * e) * 1.4; az = -(water.height(at.x, at.z + e) - water.height(at.x, at.z - e)) / (2 * e) * 1.4 } }
@@ -86,16 +88,16 @@ export class Posts {
     lamps.instanceMatrix.needsUpdate = lamps.instanceColor!.needsUpdate = true; if (this.body) this.body.instanceMatrix.needsUpdate = true
   }
   /** The curtain of light in the gate that is next for somebody, and by night a lamp there. It goes as one comes near, so that nobody drives through a wall. */
-  private veil(r: Racer, dt: number) {
-    const q = r.gate, { g } = this.race; let v = this.veils.get(r); if (!v) { const mesh = new Mesh(VEIL, veil()); mesh.renderOrder = 7; mesh.frustumCulled = false; mesh.userData.noCollide = true; this.root.add(mesh); this.veils.set(r, v = { mesh, k: 0 }) } const { mesh } = v; if (!q) { mesh.visible = false; return }
+  private veil(r: Racer, v: Veil, dt: number) {
+    const q = r.gate, { g } = this.race, { mesh } = v; if (!q) { mesh.visible = false; return }
     const ring = this.course.ground === 'air', far = r.vehicle._ob.position.distanceTo(q.pos); if (v.gate !== q) { v.gate = q; v.k = 0; mesh.position.copy(q.pos); mesh.rotation.y = q.yaw; mesh.scale.set(ring ? q.width * 0.93 : q.width + 0.5, ring ? q.width * 0.93 : 4.4, 1); if (ring) mesh.position.y -= q.width * 0.465; else if (this.course.ground === 'ground') mesh.position.y = g.groundAt(q.pos.x, q.pos.z) - 0.1 }
-    v.k = damp(v.k, smooth(4, 26, far), 5, dt); const u = (mesh.material as Shader).uniforms; u.power.value = v.k * (0.42 + 0.3 * (1 - g.sky.now.dark)); u.round.value = ring ? 1 : 0; u.wide.value = mesh.scale.x; mesh.visible = v.k > 0.01
+    v.k = damp(v.k, this.race.state === 'grid' ? 0 : smooth(4, 26, far), 5, dt); const u = (mesh.material as Shader).uniforms; u.power.value = v.k * (0.42 + 0.3 * (1 - g.sky.now.dark)); u.round.value = ring ? 1 : 0; mesh.visible = v.k > 0.01
     if (g.sky.now.dark > 0.45) { v.light ??= g.light({ color: NEXT, power: 2.2, range: 26 }); v.light.pos.copy(q.pos); v.light.pos.y += ring ? 0 : 3.4 } else if (v.light) { v.light.remove(); v.light = undefined }
   }
 }
 const _m = new Matrix4(), _q = new Quaternion(), _r = new Quaternion(), _p = new Vector3(), _v = new Vector3(), _s = new Vector3(), VEIL = new PlaneGeometry(1, 1).translate(0, 0.5, 0)
 /** Bright at the foot and at the sides, with arrows that rise through it: here one goes through. */
-const veil = () => new Shader({ name: 'gate', ...LIGHT, side: 2, uniforms: { color: { value: new Color(NEXT) }, power: { value: 0 }, round: { value: 0 }, wide: { value: 14 } }, code: /* wgsl */`
+const veil = () => new Shader({ name: 'gate', ...LIGHT, side: 2, uniforms: { color: { value: new Color(NEXT) }, power: { value: 0 }, round: { value: 0 } }, code: /* wgsl */`
 #include object, air
 struct In { position: vec3f, uv: vec2f, slot: u32 }
 struct Vary { q: vec2f, at: vec3f }

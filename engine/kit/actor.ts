@@ -5,6 +5,7 @@ import type { Game, Plugin } from '../game'
 import { Entity, standing, type EntityOptions } from '../core/entity'
 import { check, fail, guard, warn } from '../core/errors'
 import { clamp, damp, toVec, wrapAngle, yawOf, type Place } from '../core/math'
+import { STEP } from '../core/time'
 import { FRAME_BYTES, Input, type InputSetOptions, type Player } from '../input/input'
 import { Body } from '../physics/physics'
 import { Sculpture } from '../render/sculpt'
@@ -13,7 +14,7 @@ import type { CameraMode, CameraOptions } from '../render/camera'
 import type { Engine, EngineKind } from '../audio/engines'
 import type { TrackNear } from '../world/track'
 import { figure, lives, type Figure } from './figure'
-import { SURFACES, type Vehicle } from './vehicle'
+import { soilAt, type Vehicle } from './vehicle'
 
 /** What a frame function sees: the actor itself, or its ghost with what was written down. */
 export interface Shown {
@@ -145,8 +146,12 @@ export class Actor extends Entity {
 
   // ---- what its rules ask ----
   /** What its step reads: the buttons of whoever steers it. At rest while it is held or spins. */ input: Input
-  /** Metres per second straight ahead, below 0 backwards. */
-  get speed() { _a.set(0, 0, 1).applyQuaternion(this.quat); return this.vel.dot(_a) }
+  /** Which way is ahead: along its nose for what flies, over the ground for the rest. */
+  private ahead() { return this.flies ? _a.set(0, 0, 1).applyQuaternion(this.quat) : _a.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)) }
+  /** Metres per second straight ahead, below 0 backwards. Hills do not count: it is the speed over the ground, unless it flies. */
+  get speed() { return this.vel.dot(this.ahead()) }
+  /** Goes ahead at this speed, whichever way it is turned now: me.go(v). With a grip it slides through its bends: me.go(v, 5) lets what goes aside fade by 5 a second; 2 is ice, 12 rails. */
+  go(speed: number, grip = Infinity) { const { vel } = this, y = vel.y, f = this.ahead(), keep = grip < Infinity ? Math.exp(-grip * STEP) : 0; vel.addScaledVector(f, -vel.dot(f)).multiplyScalar(keep).addScaledVector(f, speed); if (!this.flies) vel.y = y; return this }
   get kmh() { return Math.round(Math.abs(this.speed) * 3.6) }
   /** The top speed it should have just now: tune.speed with what a boost, a race or cold makes of it. Read it in your step in place of a number of your own. */
   get top() { return this.tune.speed * this.pace * this._slow * (this.boosting > 0 ? 1 + this.power : 1) }
@@ -162,7 +167,7 @@ export class Actor extends Entity {
 
   /**
    * Keeps it on the ground or the water, for crafts that lie on them: height, pitch and roll follow what is below, over a crest it takes off, and gravity brings it back ('land' tells how hard).
-   * Gives the same as me.under(). Your step then only turns it and writes me.vel.x and me.vel.z. gravity: metres per second squared, default 20.
+   * Gives the same as me.under(). Your step then only turns it and says how fast: me.go(v). gravity: metres per second squared, default 20.
    */
   settle(dt: number, gravity = 20): Under {
     this.lies = true; const f = this.under(), { pos, vel } = this; if (this.held || !Number.isFinite(f.y)) { if (!this.held) vel.y -= gravity * dt; else if (Number.isFinite(f.y)) { pos.y = f.y; this.pitch = f.pitch; this.roll = f.roll } this.floor = f.y; return f }
@@ -270,7 +275,7 @@ export class Actor extends Entity {
     // What lies on the ground leaves the tracks of a vehicle, on water the wake of a boat.
     if (this.lies && this.asked.tracks !== false && this.visible) {
       if (!this.trace) { const { half: h, scale: s } = this; for (const m of [1, -1]) this.rig.wheels.push({ x: m * h.x * 0.8 / s.x, z: -h.z * 0.55 / s.z, r: Math.min(0.3, h.x * 0.24), drop: 0 }); this.trace = Object.create(this, { kind: { get: () => this.surface === 'water' ? 'boat' : 'buggy' } }) as Vehicle }
-      (this.g as any)._wheelFx.emit(this.trace, dt, SURFACES[this.surface] ?? SURFACES.road)
+      (this.g as any)._wheelFx.emit(this.trace, dt, soilAt(this.g, this.surface))
     }
     const kind = this.asked.sound; if (!kind || typeof this.g.audio?.engine !== 'function') return
     this.motor ??= this.g.audio.engine(kind, { at: this, volume: this.player ? 0.4 : 0.16, pitch: 0.95 + (this.id * 37 % 11) * 0.011 }); const i = this.input, load = !i ? 0 : clamp(Math.max(i.move.y, this.g.inputs.index.has('gas') ? i.value('gas') : 0)); this.motor.set(clamp(Math.abs(this.speed) / this.tune.speed, 0, 1.1), load)

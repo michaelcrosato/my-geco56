@@ -51,6 +51,8 @@ export class Pilot {
     if (now.drift && !this.was) this.drifts = rng.next() < smooth(0.2, 0.85, skill); this.was = now.drift; if (!this.drifts) now.drift = false
     // Lapses: the less skill, the more often and the longer.
     if (this.left > 0) this.left -= dt; else { this.lapse = undefined; if (rng.next() < dt * HUMAN.often * clumsy ** HUMAN.oftenPow) { this.lapse = rng.pick(['wide', 'lift', 'lift', 'away', 'brake'] as const); this.left = rng.range(0.4, 1.1) * (HUMAN.long + clumsy); this.by = rng.range(0.3, 0.8) * (rng.chance(0.5) ? 1 : -1) } }
+    // Just before a gate even beginners look where they go.
+    if (me?.gate && this.lapse && this.lapse !== 'lift' && me.gate.pos.distanceTo(v.pos) < 6 + v.vel.length() * (1 + skill)) { this.lapse = undefined; this.left = 0 }
     const last = this.late[this.late.length - 1]
     if (this.lapse === 'wide') now.steer = clamp(now.steer * 0.4 + this.by, -1, 1); else if (this.lapse === 'away' && last) Object.assign(now, last); else if (this.lapse === 'lift') now.gas = false; else if (this.lapse === 'brake' && v.speed > v.tune.speed * 0.55) { now.gas = false; now.brake = true }
     // Hands are late.
