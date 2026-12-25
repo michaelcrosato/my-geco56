@@ -68,7 +68,7 @@
     },
     {
      "name": "guard",
-     "sig": "guard(e: Entity, o?: BrainOptions): Brain",
+     "sig": "guard(e: Entity, o?: GuardOptions): Brain",
      "doc": "Makes a guard who is there to be crept past."
     },
     {
@@ -4980,8 +4980,8 @@
     },
     {
      "name": "guard",
-     "sig": "guard(e: Entity, o?: BrainOptions): Brain",
-     "doc": "Makes somebody a guard for a game of sneaking: g.guard(e, { patrol: [[0, 0], [8, 0]] }). It sees by light, hears steps and doors, stops and looks about on its round, goes to see what is wrong, calls the others, opens the locker you slipped into, wakes who sleeps. Takes all of BrainOptions.",
+     "sig": "guard(e: Entity, o?: GuardOptions): Brain",
+     "doc": "Makes somebody a guard for a game of sneaking: g.guard(e, { patrol: [[0, 0], [8, 0]] }). It sees by light, hears steps and doors, stops and looks about on its round, goes to see what is wrong, calls the others, opens the locker you slipped into, wakes who sleeps. All about it: docs stealth.",
      "file": "engine/ai/ai.ts"
     },
     {
@@ -15022,6 +15022,11 @@
      "type": "boolean",
      "optional": true,
      "doc": "goTo: beats whoever attacks on the way before it goes on."
+    },
+    "sneak": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "goTo: creeps there past guards. It takes a dark way, crouches, and waits while somebody looks."
     }
    }
   },
@@ -15785,27 +15790,12 @@
     "shadows": {
      "type": "boolean",
      "optional": true,
-     "doc": "Light and shadow matter to its eyes: it sees people in the sun or under a lamp from further away than those in the dark, crouching and standing still help, running does not, and floors and rain change how far steps are heard. Numbers: docs stealth. Default false; g.guard switches it on."
+     "doc": "Light and shadow matter to its eyes: people in the sun or under a lamp are seen from afar, those in the dark only close by; crouching and standing still help. How far, in metres: docs stealth. Default false; g.guard: true."
     },
     "light": {
      "type": "'flee' | 'freeze' | 'seek'",
      "optional": true,
-     "doc": "What light does to it. 'seek': flares, fires and lamps draw it, whoever carries a torch is hunted. 'flee': it keeps to the dark, runs from a beam and stops at the edge of lit ground. 'freeze': it cannot move while light falls on it, and moonlight is not enough."
-    },
-    "alarm": {
-     "type": "string | boolean",
-     "optional": true,
-     "doc": "Shares an alarm (g.alarm) with all who do: one calls, the nearest three come, then they search, then they are careful for a while. A name makes another alarm. Default false; g.guard: true."
-    },
-    "takedown": {
-     "type": "false | 'sleep' | 'kill'",
-     "optional": true,
-     "doc": "What [interact] does to it from behind while it has noticed nothing: 'sleep' or 'kill'. Default false; g.guard: 'sleep'."
-    },
-    "sleeps": {
-     "type": "number",
-     "optional": true,
-     "doc": "Seconds it lies there after a takedown, unless another guard wakes it. Default 45."
+     "doc": "What light does to it. 'seek': lamps, flares and whoever carries a torch draw it. 'flee': it keeps to the dark and backs away from a beam. 'freeze': it cannot move while light is on it."
     },
     "calls": {
      "type": "number",
@@ -20069,6 +20059,301 @@
      "type": "string",
      "optional": true,
      "doc": "The water's edge."
+    }
+   }
+  },
+  "GuardOptions": {
+   "doc": "What g.guard takes besides the options of every mind.",
+   "props": {
+    "alarm": {
+     "type": "string | boolean",
+     "optional": true,
+     "doc": "Shares an alarm (g.alarm) with the others: one calls, the nearest three come, then they search, then they are careful for a while. A name makes an alarm of its own. Default true."
+    },
+    "minds": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Goes to see doors that stand open, lamps that went out and who lies on the ground, and shuts, lights and wakes them. Default true."
+    },
+    "takedown": {
+     "type": "false | 'sleep' | 'kill'",
+     "optional": true,
+     "doc": "What [interact] does to it from behind while it has noticed nothing: 'sleep', 'kill', or false for nothing. Default 'sleep'."
+    },
+    "sleeps": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds it lies there after a takedown, unless another guard wakes it. Default 45."
+    },
+    "kind": {
+     "type": "BrainKind",
+     "optional": true,
+     "doc": "The ready-made behaviour to start from. Vehicles that fly take fighter, bomber, sniper, drone, wingman, escort and cruiser.",
+     "from": "BrainOptions"
+    },
+    "sight": {
+     "type": "number",
+     "optional": true,
+     "doc": "How far it sees, in metres.",
+     "from": "BrainOptions"
+    },
+    "fov": {
+     "type": "number",
+     "optional": true,
+     "doc": "How wide it sees, in radians. Default 2.3. Once alarmed it looks all round.",
+     "from": "BrainOptions"
+    },
+    "hearing": {
+     "type": "number",
+     "optional": true,
+     "doc": "How well it hears: 1 is normal, 0 deaf, 2 twice as far.",
+     "from": "BrainOptions"
+    },
+    "foe": {
+     "type": "string | Entity | ((e: any) => boolean)",
+     "optional": true,
+     "doc": "Whom it goes for: a tag, an entity or a test. Default: everybody with health on another team, which includes the players.",
+     "from": "BrainOptions"
+    },
+    "range": {
+     "type": "number",
+     "optional": true,
+     "doc": "How far its attack reaches, in metres.",
+     "from": "BrainOptions"
+    },
+    "attacks": {
+     "type": "Attack[]",
+     "optional": true,
+     "doc": "Attacks that show on the ground before they land, in place of the plain blow or shot: ['cone', 'charge', { kind: 'ring', r: 6, hole: 2 }]. It picks what suits the distance; whatever stuns it calls them off. Names: cone, slam, ring, charge, leap, volley, shot, fan, burst; or your own async function.",
+     "from": "BrainOptions"
+    },
+    "poise": {
+     "type": "number",
+     "optional": true,
+     "doc": "Share of its full health that one hit must take to break off a marked attack, 0 to 1. Default 0.25; a boss cannot be broken but by a stun.",
+     "from": "BrainOptions"
+    },
+    "doors": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds a shut door holds it up while it hunts: it beats against it before it opens. Default 1.2 for the creatures of horror and the dead, else 0.",
+     "from": "BrainOptions"
+    },
+    "cooldown": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds between its attacks.",
+     "from": "BrainOptions"
+    },
+    "damage": {
+     "type": "number",
+     "optional": true,
+     "doc": "Health one hit takes.",
+     "from": "BrainOptions"
+    },
+    "push": {
+     "type": "number",
+     "optional": true,
+     "doc": "Knock-back of a hit, in metres per second.",
+     "from": "BrainOptions"
+    },
+    "speed": {
+     "type": "number",
+     "optional": true,
+     "doc": "Running speed, in metres per second.",
+     "from": "BrainOptions"
+    },
+    "aggression": {
+     "type": "number",
+     "optional": true,
+     "doc": "0 hangs back, 1 is always at you.",
+     "from": "BrainOptions"
+    },
+    "skill": {
+     "type": "number",
+     "optional": true,
+     "doc": "0 clumsy to 1 deadly: how fast it reacts, how well it aims, how many attack at once. Default from the player's difficulty option, else 0.5.",
+     "from": "BrainOptions"
+    },
+    "windup": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds of warning before a blow lands. Never shorter than 0.25.",
+     "from": "BrainOptions"
+    },
+    "home": {
+     "type": "Place",
+     "optional": true,
+     "doc": "Where it belongs: it returns there when it is calm. Default where it stands.",
+     "from": "BrainOptions"
+    },
+    "leash": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres it may stray from home before it gives up a chase. Default no limit.",
+     "from": "BrainOptions"
+    },
+    "patrol": {
+     "type": "(Place | StopOptions)[]",
+     "optional": true,
+     "doc": "Its round while it is calm: places, or { at, wait: 3, look: [x, z] } for a stop of its own.",
+     "from": "BrainOptions"
+    },
+    "roam": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres it strolls about while it is calm. 0 stands still.",
+     "from": "BrainOptions"
+    },
+    "notice": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds it takes to be sure of somebody at middle distance. Raise it for sneaking games. Default 0.35.",
+     "from": "BrainOptions"
+    },
+    "memory": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds it goes on hunting somebody it no longer sees. Default 5.",
+     "from": "BrainOptions"
+    },
+    "hunts": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Comes in a rhythm: a sound far off, a visit, then 20 to 40 seconds of peace; one at a time, not right after a checkpoint, a new room or a paper, and in the first minute only when a new goal, a shot or a loud noise calls it. Default true in a scene that begins in the look horror, for creatures that fight by hand: not for guards, patrols, whoever has a gun, `cone` or `signs`, bosses, and what g.waves and g.spawner send.",
+     "from": "BrainOptions"
+    },
+    "relentless": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Without mercy: no rhythm in the look horror, it hunts from the first second on. For a chase you stage yourself.",
+     "from": "BrainOptions"
+    },
+    "cone": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Shows on the ground what it sees, stopped by walls and coloured by its mood. For sneaking games.",
+     "from": "BrainOptions"
+    },
+    "signs": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Shows ? over its head when it grows suspicious and ! when it has seen somebody.",
+     "from": "BrainOptions"
+    },
+    "shadows": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Light and shadow matter to its eyes: people in the sun or under a lamp are seen from afar, those in the dark only close by; crouching and standing still help. How far, in metres: docs stealth. Default false; g.guard: true.",
+     "from": "BrainOptions"
+    },
+    "light": {
+     "type": "'flee' | 'freeze' | 'seek'",
+     "optional": true,
+     "doc": "What light does to it. 'seek': lamps, flares and whoever carries a torch draw it. 'flee': it keeps to the dark and backs away from a beam. 'freeze': it cannot move while light is on it.",
+     "from": "BrainOptions"
+    },
+    "calls": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres at which its shout brings others of its team. Default 12, 0 keeps quiet.",
+     "from": "BrainOptions"
+    },
+    "jump": {
+     "type": "number | boolean",
+     "optional": true,
+     "doc": "Jumps over gaps up to this wide, in metres. true is 3.",
+     "from": "BrainOptions"
+    },
+    "fly": {
+     "type": "number",
+     "optional": true,
+     "doc": "Hovers at this height above the ground, in metres.",
+     "from": "BrainOptions"
+    },
+    "swim": {
+     "type": "number | boolean",
+     "optional": true,
+     "doc": "Lives in the water and never leaves it: swims this deep under the surface, in metres. true is 0.4. For fish and sharks.",
+     "from": "BrainOptions"
+    },
+    "shot": {
+     "type": "Record<string, any>",
+     "optional": true,
+     "doc": "Passed on to g.shoot, on top of its own settings: { model: 'arrow', speed: 30, color: 'cyan' }.",
+     "from": "BrainOptions"
+    },
+    "strike": {
+     "type": "Record<string, any>",
+     "optional": true,
+     "doc": "Passed on to the character's strike(), on top of its own settings: { move: 'punch', arc: 1.5 }.",
+     "from": "BrainOptions"
+    },
+    "moves": {
+     "type": "Record<string, string>",
+     "optional": true,
+     "doc": "Moves a character plays: { idle, windup, shoot, eat, taunt … }: your own names for them.",
+     "from": "BrainOptions"
+    },
+    "leader": {
+     "type": "Entity",
+     "optional": true,
+     "doc": "For companions: whom it stays with. Default the player.",
+     "from": "BrainOptions"
+    },
+    "places": {
+     "type": "Place[]",
+     "optional": true,
+     "doc": "For villagers: places it visits.",
+     "from": "BrainOptions"
+    },
+    "phases": {
+     "type": "BossPhaseOptions[]",
+     "optional": true,
+     "doc": "For bosses: what it does at which health.",
+     "from": "BrainOptions"
+    },
+    "states": {
+     "type": "Record<string, BrainState>",
+     "optional": true,
+     "doc": "Your own states, added to the ready-made ones or used alone.",
+     "from": "BrainOptions"
+    },
+    "start": {
+     "type": "string",
+     "optional": true,
+     "doc": "The state it begins in.",
+     "from": "BrainOptions"
+    },
+    "onAttack": {
+     "type": "(target: any, b: Brain) => void",
+     "optional": true,
+     "doc": "Does the attack itself in place of the built-in blow or shot.",
+     "from": "BrainOptions"
+    },
+    "onSee": {
+     "type": "(target: any, b: Brain) => void",
+     "optional": true,
+     "doc": "It has just become sure of somebody.",
+     "from": "BrainOptions"
+    },
+    "onLose": {
+     "type": "(target: any, b: Brain) => void",
+     "optional": true,
+     "doc": "It has just lost track of its target.",
+     "from": "BrainOptions"
+    },
+    "onAlert": {
+     "type": "(level: Alert, b: Brain) => void",
+     "optional": true,
+     "doc": "Its mood changed: 'calm', 'suspicious', 'alert' or 'lost'. Good for marks over its head and for music.",
+     "from": "BrainOptions"
+    },
+    "tick": {
+     "type": "(b: Brain, dt: number) => void",
+     "optional": true,
+     "doc": "Runs on every step, whatever state it is in.",
+     "from": "BrainOptions"
     }
    }
   },
@@ -30014,7 +30299,7 @@
    "doc": "A value over a particle's life: one number, evenly spaced numbers [start, …, end], or [[when 0..1, value], …]."
   },
   "FxName": {
-   "is": "'frost' | 'snow' | 'slam' | 'charge' | 'burn' | 'poison' | 'freeze' | 'sleep' | 'alert' | 'muzzle' | 'puff' | 'shell' | 'feathers' | 'drip' | 'splash' | 'crack' | 'pool' | 'lightning' | 'smoke' | 'wind' | 'swing' | 'pulse' | 'block' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'emp' | 'fire' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'embers' | 'steam' | 'exhaust' | 'boost' | 'jet' | 'dust' | 'land' | 'step' | 'skid' | 'dash' | 'debris' | 'dig' | 'hit' | 'hit_slash' | 'hit_blunt' | 'blow' | 'blow_big' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'wound_dark' | 'wound_ice' | 'wound_ash' | 'wound_dust' | 'thud' | 'goo' | 'hit_spark' | 'parry' | 'gun_smoke' | 'hit_laser' | 'ripple' | 'bubbles' | 'wake' | 'fountain' | 'leaves' | 'petals' | 'motes' | 'fireflies' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'shield' | 'portal' | 'teleport' | 'summon' | 'magic' | 'holy' | 'vortex' | 'dizzy' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
+   "is": "'frost' | 'snow' | 'slam' | 'charge' | 'burn' | 'poison' | 'freeze' | 'alert' | 'muzzle' | 'puff' | 'shell' | 'feathers' | 'drip' | 'splash' | 'crack' | 'pool' | 'lightning' | 'smoke' | 'wind' | 'swing' | 'sleep' | 'pulse' | 'block' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'emp' | 'fire' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'embers' | 'steam' | 'exhaust' | 'boost' | 'jet' | 'dust' | 'land' | 'step' | 'skid' | 'dash' | 'debris' | 'dig' | 'hit' | 'hit_slash' | 'hit_blunt' | 'blow' | 'blow_big' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'wound_dark' | 'wound_ice' | 'wound_ash' | 'wound_dust' | 'thud' | 'goo' | 'hit_spark' | 'parry' | 'gun_smoke' | 'hit_laser' | 'ripple' | 'bubbles' | 'wake' | 'fountain' | 'leaves' | 'petals' | 'motes' | 'fireflies' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'shield' | 'portal' | 'teleport' | 'summon' | 'magic' | 'holy' | 'vortex' | 'dizzy' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
    "doc": ""
   },
   "FxRange": {

@@ -8,7 +8,7 @@ import type { Ai } from './ai'
 import { armsLength } from './space'
 import { Senses, type Alert } from './sense'
 import type { Alarm } from './alarm'
-import { minds } from './moth'
+import { moth } from './moth'
 import { takes, type Stop, type StopOptions } from './watch'
 import { act, gaze, knock, level, lunge, radiusOf, wear } from './body'
 import { attackOf, isShot, perform, type Attack, type AttackOptions } from './attacks'
@@ -83,16 +83,10 @@ export interface BrainOptions {
   cone?: boolean
   /** Shows ? over its head when it grows suspicious and ! when it has seen somebody. */
   signs?: boolean
-  /** Light and shadow matter to its eyes: it sees people in the sun or under a lamp from further away than those in the dark, crouching and standing still help, running does not, and floors and rain change how far steps are heard. Numbers: docs stealth. Default false; g.guard switches it on. */
+  /** Light and shadow matter to its eyes: people in the sun or under a lamp are seen from afar, those in the dark only close by; crouching and standing still help. How far, in metres: docs stealth. Default false; g.guard: true. */
   shadows?: boolean
-  /** What light does to it. 'seek': flares, fires and lamps draw it, whoever carries a torch is hunted. 'flee': it keeps to the dark, runs from a beam and stops at the edge of lit ground. 'freeze': it cannot move while light falls on it, and moonlight is not enough. */
+  /** What light does to it. 'seek': lamps, flares and whoever carries a torch draw it. 'flee': it keeps to the dark and backs away from a beam. 'freeze': it cannot move while light is on it. */
   light?: 'seek' | 'flee' | 'freeze'
-  /** Shares an alarm (g.alarm) with all who do: one calls, the nearest three come, then they search, then they are careful for a while. A name makes another alarm. Default false; g.guard: true. */
-  alarm?: boolean | string
-  /** What [interact] does to it from behind while it has noticed nothing: 'sleep' or 'kill'. Default false; g.guard: 'sleep'. */
-  takedown?: 'sleep' | 'kill' | false
-  /** Seconds it lies there after a takedown, unless another guard wakes it. Default 45. */
-  sleeps?: number
   /** Metres at which its shout brings others of its team. Default 12, 0 keeps quiet. */
   calls?: number
   /** Jumps over gaps up to this wide, in metres. true is 3. */
@@ -128,8 +122,19 @@ export interface BrainOptions {
   /** Runs on every step, whatever state it is in. */
   tick?: (b: Brain, dt: number) => void
 }
+/** What g.guard takes besides the options of every mind. */
+export interface GuardOptions extends BrainOptions {
+  /** Shares an alarm (g.alarm) with the others: one calls, the nearest three come, then they search, then they are careful for a while. A name makes an alarm of its own. Default true. */
+  alarm?: boolean | string
+  /** Goes to see doors that stand open, lamps that went out and who lies on the ground, and shuts, lights and wakes them. Default true. */
+  minds?: boolean
+  /** What [interact] does to it from behind while it has noticed nothing: 'sleep', 'kill', or false for nothing. Default 'sleep'. */
+  takedown?: 'sleep' | 'kill' | false
+  /** Seconds it lies there after a takedown, unless another guard wakes it. Default 45. */
+  sleeps?: number
+}
 /** Settings of a behaviour after defaults. */
-export type Full = Required<Pick<BrainOptions, 'sight' | 'fov' | 'hearing' | 'range' | 'cooldown' | 'damage' | 'push' | 'aggression' | 'windup' | 'notice' | 'memory' | 'calls' | 'roam'>> & Omit<BrainOptions, 'patrol'> & { patrol?: Place[] }
+export type Full = Required<Pick<BrainOptions, 'sight' | 'fov' | 'hearing' | 'range' | 'cooldown' | 'damage' | 'push' | 'aggression' | 'windup' | 'notice' | 'memory' | 'calls' | 'roam'>> & Omit<GuardOptions, 'patrol'> & { patrol?: Place[] }
 export interface KindDef { about: string; set: Partial<BrainOptions>; start?: string; /** Harms nobody by itself. */ peaceful?: boolean; /** Keeps the way it was made to look. */ keeps?: boolean; states: Record<string, BrainState>; init?: (b: Brain) => void }
 
 const BEASTS = /^real_(gaunt|screamer|crawler|hound|husk|frozen|drowned|brute|wraith|mannequin|waif|stilt|pall|yoke)|zombie/
@@ -155,7 +160,7 @@ export class Brain {
     const g = this.g = ai.g; this.kind = o.kind ?? 'custom'; this.skill = clamp(o.skill ?? ai.skill); toVec(o.home ?? e, this.home, (x, z) => g.groundAt(x, z)); this.homeYaw = e.yaw
     // The difficulty the player chose changes blows and ears too, but not those of friends.
     if (o.skill === undefined && ai.chosen && !(e.team && g.players.some((p) => p.entity?.team === e.team))) { const k = this.skill - 0.5; o.damage = +(o.damage * (1 + (k > 0 ? 0.75 : 1) * k)).toFixed(2); o.hearing *= 1 + 0.9 * k }
-    this.senses = new Senses(g, e, o, () => ai.foesOf(this), (now) => this.mood(now))
+    this.senses = new Senses(g, e, o, () => ai.foesOf(this), (now, was) => this.mood(now, was))
     this.arts = (o.attacks ?? []).map((a) => attackOf(a, `The brain of ${e.label}`)); e.on('stun', (s) => { this.cancel(); this.daze(typeof s === 'number' ? s : 1) })
     e.on('hurt', (i) => this.hurt(i)); e.on('touch', (x: any) => { if (x && this.on && this.hostile(x) && (!this.led || ai.pace.awake(this))) this.senses.tell(x) }); e.on('attack', (x: any) => { if (this.led && x?.player) this.after(0.45, () => { if (ai.pace.now === this) ai.pace.leave() }) }); e.on('death', () => this.end()); e.on('remove', () => this.end())
   }
@@ -255,22 +260,22 @@ export class Brain {
   /** Puts it to sleep: it lies there, sees and hears nothing, until the time is over, somebody hurts it or another guard wakes it. For darts and gas of your own: g.shoot({ damage: 0, hit: (e) => e?.brain?.sleep(40) }). */
   sleep(seconds = 45) {
     const e = this.e as any; if (!this.on || !e.alive || this.asleep > 0) { this.asleep = Math.max(this.asleep, this.asleep > 0 ? seconds : 0); return }
-    this.cancel(); this.act = null; this.done(); this.senses.set('calm'); this.asleep = seconds; this.mem.mate = this.mem.nook = this.mem.odd = undefined; e._legs?.stop(); e.vel.x = e.vel.z = 0; if (e.move) e.move({ x: 0, z: 0 }); if ('rooted' in e) e.rooted = Math.max(e.rooted, seconds)
+    this.cancel(); this.act = null; this.done(); this.senses.set('calm'); this.senses.sees = false; this.senses.shut = true; this.asleep = seconds; this.mem.mate = this.mem.nook = this.mem.odd = undefined; e._legs?.stop(); e.vel.x = e.vel.z = 0; if (e.move) e.move({ x: 0, z: 0 }); if ('rooted' in e) e.rooted = Math.max(e.rooted, seconds)
     if (e.charge) act(e, 'sleep'); else if (e.can?.('knockdown')) e.play('knockdown', { hold: true, fade: 0.1 }); else if (e.can?.('die')) e.play('die', { hold: true, fade: 0.1 }); gaze(e); this.g.after(1, () => { if (this.asleep > 0) this.zed = this.g.fx?.('sleep', e) }); this.ai.watch.add('body', e, e.pos); e.emit('sleep', seconds)
   }
   /** Wakes it. by: who does. */
   wake(by?: Entity) {
-    const e = this.e as any; if (!(this.asleep > 0)) return; this.asleep = 0; this.zed?.stop(0.3); this.zed = undefined; this.ai.watch.drop(e); if (!e.alive) return
+    const e = this.e as any; if (!(this.asleep > 0)) return; this.asleep = 0; this.senses.shut = false; this.zed?.stop(0.3); this.zed = undefined; this.ai.watch.drop(e); if (!e.alive) return
     if ('rooted' in e) e.rooted = 1.1; if (e.charge) e.stop?.('sleep'); else { e.stop?.(0.15); if (e.can?.('get_up')) e.play('get_up', { seconds: 1.2, fade: 0.1 }) } this.daze(1.2); this.alarm?.warn(e.pos); this.senses.wonder('body', this.last.copy(e.pos).addScaledVector(e.forward, 4)); e.emit('wake', by)
   }
   /** Takes it down from behind, as [interact] does. False when it knows that somebody is there or they do not stand behind it: then it turns round. */
   takedown(who: Entity): boolean { return takes(this, who) }
 
   // ---- inside ----
-  private mood(now: Alert) {
+  private mood(now: Alert, was: Alert) {
     const e = this.e, o = this.o, T = this.target; this.look = wear(e, now, !!this.def.peaceful, this.look); gaze(e, now === 'calm' ? undefined : T && now === 'alert' ? T : this.last); e.emit('alert', now); if (o.onAlert) guard(`${e.label} onAlert`, () => o.onAlert!(now, this))
     if (now === 'alert') { this.cool('attack', (0.75 - 0.5 * this.skill) * (this.watched ? 1 : 1.5)); if (T) { e.emit('see', T); if (o.onSee) guard(`${e.label} onSee`, () => o.onSee!(T, this)) } if (T) { if (this.alarm) this.call(T); else if (o.calls) this.ai.shout(this, T, o.calls) } }
-    if (now === 'lost') { e.emit('lose', T); if (o.onLose) guard(`${e.label} onLose`, () => o.onLose!(T, this)) }
+    if (now === 'lost' && was === 'alert') { e.emit('lose', T); if (o.onLose) guard(`${e.label} onLose`, () => o.onLose!(T, this)) }
   }
   /** It tells the others, which takes a moment: whoever takes it down before that has silenced it. */
   private call(T: Entity) {
@@ -294,7 +299,7 @@ export class Brain {
     if (this.waits.length) { const due = this.waits.filter((w) => w.at <= this.g.time + 1e-9); if (due.length) { this.waits = this.waits.filter((w) => !due.includes(w)); for (const w of due) w.go() } }
     if (this.arts.length && this.kind !== 'boss' && !this.act && this.level === 'alert' && this.target && (this.next < 0 || (this.g.clock.tick + e.id) % 90 === 0)) this.choose()
     if (this.o.tick) guard(`${e.label} brain`, () => this.o.tick!(this, dt)); if (!this.on) return
-    if (this.o.light && !(this.dazed > 0) && minds(this, dt)) return
+    if (this.o.light && !(this.dazed > 0) && moth(this, dt)) return
     if (led && this.ai.pace.steer(this, dt)) return
     const s = this.states[this.state], fn = typeof s === 'function' ? s : s?.tick; if (!fn) return
     let to: unknown; try { to = fn(this, dt) } catch (x) { guard(`state "${this.state}" of ${e.label}`, () => { throw x }) } if (typeof to === 'string' && to !== this.state && this.on) this.go(to)

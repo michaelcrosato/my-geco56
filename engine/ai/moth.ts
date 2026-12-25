@@ -7,9 +7,9 @@ import type { Brain } from './brain'
 /** Moonlight holds nobody, a lamp or a torch does. */
 const HOLDS = 0.24, HURTS = 0.32, DARK = 0.2
 const _a = new Vector3()
-interface Mind { lit: number; held?: boolean; to?: Vector3 | null; shy: number; bored: Map<object, number> }
+interface Mind { lit: number; held?: boolean; to?: Vector3 | null; shy: number; bored: Map<object, number>; /** What draws it now. */ after?: object }
 /** One step of it. True when nothing else is to be done in this step. */
-export function minds(b: Brain, dt: number): boolean {
+export function moth(b: Brain, dt: number): boolean {
   const way = b.o.light, g = b.g, e = b.e, M: Mind = b.mem.$light ??= { lit: 0, shy: 0, bored: new Map() }, turn = (g.clock.tick + e.id) % 6 === 0
   if (way === 'seek') { if ((g.clock.tick + e.id) % 12 === 0) seek(b, M); return false }
   if (turn) M.lit = g.lit(e)
@@ -35,7 +35,7 @@ function seek(b: Brain, M: Mind) {
   if (!best) return; const on = best.on
   if (on && b.hostile(on)) { b.senses.tell(on, true, 'light'); b.senses.seenAt = now; b.senses.last.copy(on.pos); return }
   if (b.level === 'alert' && b.sees) return; const at = _a.set(best.at.x, b.e.pos.y, best.at.z); if (b.e.dist(at) < 2) { if (!on) M.bored.set(best.of, now + 25); return } // a flare keeps it for as long as it burns
-  b.senses.wonder('light', at)
+  if (M.after === best.of && b.level === 'suspicious') { b.senses.since = now; b.senses.last.copy(at); return } M.after = best.of; b.senses.wonder('light', at)
 }
 /** The darkest place around that it can get to, away from what it fled. */
 function shade(b: Brain): Vector3 | null {

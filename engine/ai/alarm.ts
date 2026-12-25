@@ -35,7 +35,7 @@ export class Alarm {
     })
   }
   /** Something was found that should not be there: they are careful from now on, or search the place ('search'). */
-  warn(at: Place, stage: 'caution' | 'search' = 'caution') { if (this.level === 'alert' || this.level === 'search' && stage === 'caution') return; this.at(at); this.set(stage); if (stage === 'search') for (const b of this.near(this.most)) if (b.level === 'calm') b.senses.wonder('call', this.last) }
+  warn(at: Place, stage: 'caution' | 'search' = 'caution') { if (this.level === 'alert' || this.level === 'search' && stage === 'caution') return; this.at(at); this.set(stage); if (stage === 'search') for (const b of this.near(this.most)) if (b.level === 'calm') { b.senses.wonder('call', this.last); b.senses.set('lost') } }
   /** All is well again, at once. */
   calm() { this.set('calm'); this.who = undefined; for (const b of this.guards) if (b.on && b.level !== 'calm') b.senses.set('calm') }
   private near(n: number) { return this.guards.filter((b) => b.on && b.e.alive && !(b.asleep > 0)).sort((a, b) => a.e.dist(this.last) - b.e.dist(this.last)).slice(0, n) }

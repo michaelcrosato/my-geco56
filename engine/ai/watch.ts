@@ -4,6 +4,7 @@ import { Vector3 } from 'three'
 import type { Game } from '../game'
 import { Entity } from '../core/entity'
 import { angleTo, damp, dampAngle, toVec, yawOf, type Place } from '../core/math'
+import type { RecipeOptions } from '../audio/dsp'
 import type { Ai } from './ai'
 import type { Brain, BrainState } from './brain'
 import { act, gaze, walkOf } from './body'
@@ -31,6 +32,8 @@ const pace = (b: Brain) => (walkOf(b.e) || b.e.legs.walkSpeed) * (b.alarm && b.a
 function turns(b: Brain, want: number, dt: number) { const s = b.senses; s.turned = damp(s.turned, want, 5, dt); if ((b.g.clock.tick + b.e.id) % 6) return; if (Math.abs(s.turned) < 0.06) { gaze(b.e); return } const a = b.e.yaw + s.turned; gaze(b.e, [b.e.pos.x + Math.sin(a) * 6, b.e.pos.y + 1.5, b.e.pos.z + Math.cos(a) * 6]) }
 /** Stands and looks to one side and to the other, with body and head. */
 function about(b: Brain, dt: number, mid: number, t: number) { const k = Math.sin(Math.max(0, t - 0.4) * 1.7) * Math.min(1, t); b.e.yaw = dampAngle(b.e.yaw, mid + k * 0.7, 6, dt); turns(b, k * 0.75, dt) }
+/** The same at a post, where there is all the time in the world: left, ahead, right. */
+function guards(b: Brain, dt: number, mid: number) { const k = Math.sin(b.t * 0.55 + b.e.id) ** 3; b.e.legs.stop(); b.e.yaw = dampAngle(b.e.yaw, mid + k * 0.55, 4, dt); turns(b, k * 0.8, dt) }
 /** What it knows decides first. */
 const next = (b: Brain) => b.level === 'alert' ? b.mem.nook && !b.sees ? 'open' : 'fight' : b.mem.mate ? 'wake' : b.mem.nook ? 'open' : b.level === 'lost' ? 'search' : b.level === 'suspicious' ? 'look' : undefined
 const ahead = (b: Brain) => { b.senses.turned = 0; gaze(b.e) }
@@ -42,15 +45,13 @@ export const WATCH: Record<string, BrainState> = {
     enter(b) { b.done(); b.mem.wait = 0; b.mem.to = undefined; b.mem.glance = b.g.range(2, 5) },
     tick(b, dt) {
       const to = next(b); if (to) return to; const e = b.e, S = b.stops, M = b.mem; if (!e._legs) return
-      if (M.wait > 0) { M.wait -= dt; M.stood += dt; e.legs.stop(); about(b, dt, M.mid, M.stood); if (M.wait <= 0) { ahead(b); if (S.length) M.at = (M.at + 1) % S.length } return }
+      if (M.wait > 0) { M.wait -= dt; M.stood += dt; e.legs.stop(); if (M.wait > 9) guards(b, dt, M.mid); else about(b, dt, M.mid, M.stood); if (M.wait <= 0) { ahead(b); if (S.length) M.at = (M.at + 1) % S.length } return }
       if (S.length) {
         // Whoever comes back from somewhere goes on at the nearest place of the round.
         if (M.to === undefined) { M.to = 0; let near = Infinity; S.forEach((s, i) => { const d = e.dist(s.at) + (i === M.at ? -2 : 0); if (d < near) { near = d; M.at = i } }) }
         const s = S[M.at]; if (e.dist(s.at) < 0.75 || e.legs.short && b.t > 1) { M.stood = 0; M.mid = s.yaw ?? e.yaw; M.wait = s.wait ?? (S.length > 1 || s.yaw !== undefined ? b.g.range(2, 4) : 1e9); if (M.wait <= 0) M.at = (M.at + 1) % S.length; e.stop(); return }
         e.goTo(s.at, { near: 0.5, speed: pace(b) })
-      } else if (b.o.roam) { e.wander(b.o.roam, { at: b.home, rest: [2, 6], speed: pace(b) }) } else if (e.dist(b.home) > 0.9) { e.goTo(b.home, { near: 0.5, speed: pace(b) }) } else { // at its post it looks to the left, ahead, to the right
-        e.legs.stop(); const k = Math.sin(b.t * 0.55 + e.id) ** 3; e.yaw = dampAngle(e.yaw, b.homeYaw + k * 0.55, 4, dt); turns(b, k * 0.8, dt); return
-      }
+      } else if (b.o.roam) { e.wander(b.o.roam, { at: b.home, rest: [2, 6], speed: pace(b) }) } else if (e.dist(b.home) > 0.9) { e.goTo(b.home, { near: 0.5, speed: pace(b) }) } else { guards(b, dt, b.homeYaw); return }
       // A glance to the side while it walks.
       M.glance -= dt; turns(b, M.glance < 0 ? (Math.floor(b.t) + e.id) % 2 ? 0.8 : -0.8 : 0, dt); if (M.glance < -1.1) M.glance = b.g.range(3, 6)
     },
@@ -98,9 +99,9 @@ export const WATCH: Record<string, BrainState> = {
     enter(b) { b.mem.knee = 0 },
     tick(b, dt) {
       const m = b.mem.mate as Entity | undefined, asleep = (m?.brain?.asleep ?? 0) > 0; if (b.level === 'alert') return 'fight'; if (!m || !asleep && !m.is('corpse')) { b.mem.mate = undefined; return b.level === 'calm' ? 'idle' : 'look' }
-      const e = b.e; b.senses.since = b.g.time; if (!b.mem.knee && e.dist(m) > 1.4 && b.t < 14) { e.goTo(m, { near: 1.1 }); if (!e.legs.short) return }
+      const e = b.e; b.senses.since = b.g.time; if (!b.mem.knee && e.dist(m) > 1.4) { if (b.t < 14 && !(e.legs.short && b.t > 1)) { e.goTo(m, { near: 1.1 }); return } if (e.dist(m) > 2.4) { b.mem.mate = undefined; b.alarm?.warn(m.pos); return 'look' } }
       if (!b.mem.knee) { e.legs.stop(); act(e, 'kneel', { seconds: 1.7 }) } b.mem.knee += dt; b.face(m, 6); if (b.mem.knee < 1.6) return
-      b.mem.mate = undefined; if (asleep) m.brain!.wake(e); b.alarm?.warn(m.pos, asleep ? 'caution' : 'search'); b.last.copy(m.pos); return 'look'
+      b.mem.mate = undefined; if (asleep) m.brain!.wake(e); b.last.copy(m.pos); b.alarm?.warn(m.pos, asleep ? 'caution' : 'search'); if (asleep) return 'look'; b.senses.set('lost'); return 'search'
     },
   },
 }
@@ -112,8 +113,8 @@ function corner(b: Brain): Vector3 | undefined {
 /** It puts right what it came for: shuts the door, switches the lamp on again if that is still there. */
 function mends(b: Brain) {
   const o = b.mem.odd as Odd | undefined, x = o?.of as any; b.mem.odd = undefined; if (!o || Math.hypot(o.at.x - b.e.pos.x, o.at.z - b.e.pos.z) > 3.2) return
-  if (o.what === 'door') { if (x.alive === false || !x.isOpen) return; x.close() } else if ('enabled' in x) { if (!x.alive) return; x.enabled = true } else x.on = true
-  act(b.e, 'interact', { upper: 0.9, seconds: 0.8 }); b.e.emit('fix', x)
+  if (o.what === 'door') { if (x.alive === false || !x.isOpen) return; x.close() } else if ('enabled' in x) { if (!x.alive) return; x.enabled = true } else { if (x.on || !(x.power > 0)) return /* broken */; x.on = true }
+  b.ai.watch.fixed(x); act(b.e, 'interact', { upper: 0.9, seconds: 0.8 }); b.e.emit('fix', x)
 }
 
 // ---- taking somebody down from behind ----
@@ -126,32 +127,37 @@ export function open(b: Brain, who: Entity): boolean {
 export function takes(b: Brain, who: Entity): boolean {
   const e = b.e, w = who as any; if (!open(b, who) || e.dist(who) > 2.2) { if (b.on && !(b.asleep > 0) && e.dist(who) < 3) b.senses.tell(who, true, 'touch'); return false }
   who.face(e); if ('rooted' in w) w.rooted = Math.max(w.rooted, 0.7); act(who, w.holding?.('right') ? 'stab' : 'punch', { seconds: 0.65 }); b.daze(0.6); e._legs?.stop(); if ('rooted' in e) (e as any).rooted = 0.6; b.g.sfx?.('whoosh', { at: e, volume: 0.35 })
-  b.g.after(0.22, () => { if (!e.alive) return; b.g.sfx?.('hit', { at: e, volume: 0.5, pitch: 0.8 }); b.g.ai.noise(e, 3, who); if (b.o.takedown === 'kill') e.die({ amount: e.hp, from: who, kind: 'takedown' }); else b.sleep(b.o.sleeps ?? 45); who.emit('takedown', e); e.emit('taken', who) }); return true
+  b.g.after(0.22, () => { if (!e.alive) return; b.g.sfx?.('hit', { at: e, volume: 0.5, pitch: 0.8 }); if (b.o.takedown === 'kill') e.die({ amount: e.hp, from: who, kind: 'takedown' }); else b.sleep(b.o.sleeps ?? 45); b.g.ai.noise(e, 3, who); who.emit('takedown', e); e.emit('taken', who) }); return true
 }
 
 // ---- what is not as it was ----
-interface Odd { what: Notice; of: object; at: Vector3; /** Somebody looks after it. */ known?: Brain }
+interface Odd { what: Notice; of: object; at: Vector3; /** Who looks after it. */ known?: Brain; /** How often somebody went there. */ tries: number }
 interface Glim { burns: boolean; at: number }
+/** What one hears when one of them wonders, and when it is sure. */
+const HUH: RecipeOptions = { volume: 0.2, room: 0.25, layers: [{ body: 'piano', freq: 196, seconds: 0.5, ring: 0.45, hit: 0.0035 }, { body: 'piano', freq: 233, delay: 0.12, seconds: 0.7, ring: 0.6, hit: 0.0035 }] }
+const SEEN: RecipeOptions = { volume: 0.3, room: 0.3, layers: [{ wave: 'saw', freq: 587, seconds: 0.8, attack: 0.008, hold: 0.1, fade: 2, unison: [3, 0.22], filter: 'low', cutoff: 4200, cutoffTo: 700, volume: 0.5 }, { wave: 'saw', freq: 415, seconds: 0.8, attack: 0.008, hold: 0.1, fade: 2, unison: [3, 0.22], filter: 'low', cutoff: 3600, cutoffTo: 600, volume: 0.45 }, { body: 'skin', freq: 74, seconds: 0.5, hit: 0.003, volume: 0.9 }] }
 /** Keeps what guards may stumble on: who lies on the ground, which doors stand open, which lamps have gone out. */
 export class Watch {
-  readonly odd: Odd[] = []; private lamps = new Map<object, Glim>(); private looked = false
+  readonly odd: Odd[] = []; private lamps = new Map<object, Glim>(); private looked = false; private cried = -9
   constructor(readonly ai: Ai) {}
-  reset() { this.odd.length = 0; this.lamps.clear(); this.looked = false }
+  reset() { this.odd.length = 0; this.lamps.clear(); this.looked = false; this.cried = -9 }
   private get g() { return this.ai.g }
   private keen() { return this.ai.brains.filter((b) => b.keen && b.on && b.e.alive && !(b.asleep > 0)) }
-  add(what: Notice, of: object, at: Vector3) { if (!this.odd.some((o) => o.of === of)) this.odd.push({ what, of, at: at.clone() }) }
+  add(what: Notice, of: object, at: Vector3) { if (!this.odd.some((o) => o.of === of)) this.odd.push({ what, of, at: at.clone(), tries: 0 }) }
+  /** Whoever puts a lamp out again is noticed again. */ fixed(of: object) { const l = this.lamps.get(of); if (l) { l.burns = true; l.at = -99 } }
   drop(of: object) { const i = this.odd.findIndex((o) => o.of === of); if (i >= 0) this.odd.splice(i, 1) }
   /** @internal */ listen() {
     const { g } = this, ai = this.ai, any = () => ai.brains.some((b) => b.keen), foe = (by: unknown) => by instanceof Entity && ai.brains.some((b) => b.keen && b.hostile(by))
     g.on('death', (e: Entity) => { if (any() && e.team && ai.brains.some((b) => b.keen && b.e.team === e.team)) this.add('body', e, e.pos) })
+    g.on('alert', (e: Entity, level: string) => { const b = e.brain; if (!b?.keen || !b.o.signs || level !== 'suspicious' && level !== 'alert') return; if (level === 'alert') { if (g.time - this.cried < 1.5) return; this.cried = g.time } g.sfx?.(level === 'alert' ? SEEN : HUH, { at: e }) })
     // A door that opens is heard, and one that is left open is seen.
     g.on('open', (d: Entity, by: unknown) => { if (!d.is?.('door') || !any() || !foe(by)) return; ai.noise(d.pos, 6, by as Entity, 'door', (b) => b.keen); if ((d as any).auto === false) this.add('door', d, d.pos) }); g.on('close', (d: Entity) => this.drop(d))
     g.on('hide', (c: Entity, i: any) => { if (i?.inside) for (const b of this.keen()) if (b.target === c && b.hostile(c) && b.senses.unseen < 1.2 && b.e.dist(c) < 22) b.mem.nook = i.place })
   }
   tick() {
-    const { g, odd } = this, now = g.clock.tick; if (now % 6) return; const keen = this.keen(); if (!keen.length) return; if (now % 12 === 0) this.lights(keen)
-    for (let i = odd.length - 1; i >= 0; i--) { const o = odd[i], e = o.of as Entity; if (o.what === 'body' && !(g.entities.includes(e) && ((e.brain?.asleep ?? 0) > 0 || !e.alive))) odd.splice(i, 1); else if (o.known && !(o.known.on && o.known.e.alive && !(o.known.asleep > 0))) o.known = undefined }
-    if (odd.length) for (const b of keen) { if (Math.floor(now / 6 + b.e.id) % 4 || b.level === 'alert' || b.mem.mate) continue; const o = odd.find((o) => !o.known && this.sees(b, o)); if (!o) continue; o.known = b; if (o.what === 'body') b.mem.mate = o.of; else b.mem.odd = o; b.senses.wonder(o.what, o.at, o.of instanceof Entity ? o.of : undefined) }
+    const { g, odd } = this, now = g.clock.tick; if (now % 6) return; const keen = this.keen().filter((b) => b.o.minds); if (!keen.length) return; if (now % 12 === 0) this.lights(keen)
+    for (let i = odd.length - 1; i >= 0; i--) { const o = odd[i], e = o.of as Entity; if (o.what === 'body' && !(g.entities.includes(e) && ((e.brain?.asleep ?? 0) > 0 || !e.alive))) odd.splice(i, 1); else if (o.known && !(o.known.on && o.known.e.alive && !(o.known.asleep > 0)) || o.what === 'door' && o.known && o.known.mem.odd !== o) { o.known = undefined; if (o.tries > 2) odd.splice(i, 1) } }
+    if (odd.length) for (const b of keen) { if (Math.floor(now / 6 + b.e.id) % 4 || b.level === 'alert' || b.mem.mate) continue; const o = odd.find((o) => !o.known && this.sees(b, o)); if (!o) continue; o.known = b; o.tries++; if (o.what === 'body') b.mem.mate = o.of; else b.mem.odd = o; b.senses.wonder(o.what, o.at, o.of instanceof Entity ? o.of : undefined) }
   }
   private sees(b: Brain, o: Odd): boolean {
     const e = b.e, body = o.what === 'body', at = body ? (o.of as Entity).pos : o.at, dx = at.x - e.pos.x, dz = at.z - e.pos.z, d = Math.hypot(dx, dz); if (o.of === e || body && (o.of as Entity).team !== e.team || d > b.o.sight || Math.abs(angleTo(e.yaw + b.senses.turned, yawOf(dx, dz))) > b.o.fov / 2) return false
@@ -167,7 +173,7 @@ export class Watch {
     if (out.length > 3) { for (const b of keen) if (b.level === 'calm' && out.some((o) => o.at.distanceTo(b.e.pos) < o.range * 1.3)) b.senses.wonder('lamp', _a.copy(b.e.pos).addScaledVector(b.e.forward, 3)); return }
     for (const o of out) {
       let best: Brain | undefined, d = Math.min(16, o.range * 1.4); for (const b of keen) { const q = Math.hypot(o.at.x - b.e.pos.x, o.at.z - b.e.pos.z); if (q < d && b.level !== 'alert' && g.physics.clear(_a.set(b.e.pos.x, b.e.pos.y + 1.6, b.e.pos.z), _b.copy(o.at).lerp(_a, 0.45 / Math.max(0.5, o.at.distanceTo(_a))), NOBODY)) { d = q; best = b } }
-      if (best) { best.mem.odd = { what: 'lamp', of: o.of, at: o.at }; best.senses.wonder('lamp', _a.set(o.at.x, best.e.pos.y, o.at.z)) }
+      if (best) { best.mem.odd = { what: 'lamp', of: o.of, at: o.at, tries: 0 }; best.senses.wonder('lamp', _a.set(o.at.x, best.e.pos.y, o.at.z)) }
     }
   }
 }

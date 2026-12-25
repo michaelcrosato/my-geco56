@@ -10,7 +10,7 @@ import { Crowd, giveLegs, Legs } from './legs'
 import { noise, openness, type Notice } from './sense'
 import { Alarm } from './alarm'
 import { open, stopsOf, WATCH, Watch } from './watch'
-import { Brain, type BrainKind, type BrainOptions, type BrainState, type Full, type KindDef } from './brain'
+import { Brain, type BrainKind, type BrainOptions, type BrainState, type Full, type GuardOptions, type KindDef } from './brain'
 import { KINDS as FEET } from './kinds'
 import { Ring, shoot, strike } from './fight'
 import { Cones, Show, Signs } from './show'
@@ -25,7 +25,7 @@ export type { NavPathOptions, NavDoorOptions, NavLinkOptions, NavZoneOptions } f
 export { Legs, Trip } from './legs'
 export type { ChaseOptions, CircleOptions, FleeOptions, GoOptions, PatrolOptions, WanderOptions } from './legs'
 export { Brain } from './brain'
-export type { BossAttack, BossPhaseOptions, BrainKind, BrainOptions, BrainState } from './brain'
+export type { BossAttack, BossPhaseOptions, BrainKind, BrainOptions, BrainState, GuardOptions } from './brain'
 export type { Alert, Notice, Senses } from './sense'
 export { Alarm } from './alarm'
 export type { AlarmLevel } from './alarm'
@@ -88,7 +88,7 @@ export class Ai {
   }
   /** Brings others of the same team within earshot. */
   shout(b: Brain, t: Entity, far: number) {
-    for (const x of this.brains) if (x !== b && x.on && x.level !== 'alert' && x.e.team && x.e.team === b.e.team && !x.def.peaceful && x.e.dist(b.e) < far * (this.g.physics.clear(b.e.pos.clone().setY(b.e.pos.y + 1.4), x.e.pos.clone().setY(x.e.pos.y + 1.4)) ? 1 : 0.5)) x.after(this.g.range(0.25, 0.8), () => { if (t.alive && x.level !== 'alert') { x.senses.tell(t); x.senses.sees = false } })
+    for (const x of this.brains) if (x !== b && x.on && x.level !== 'alert' && !(b.alarm && x.alarm === b.alarm) /* the alarm calls those */ && x.e.team && x.e.team === b.e.team && !x.def.peaceful && x.e.dist(b.e) < far * (this.g.physics.clear(b.e.pos.clone().setY(b.e.pos.y + 1.4), x.e.pos.clone().setY(x.e.pos.y + 1.4)) ? 1 : 0.5)) x.after(this.g.range(0.25, 0.8), () => { if (t.alive && x.level !== 'alert') { x.senses.tell(t, true, 'call'); x.senses.sees = false } })
     b.e.emit('call', t)
   }
   /** A warning on the ground: a circle that fills up until something lands there. */
@@ -101,7 +101,9 @@ export class Ai {
   /** Gives an entity a mind. */
   brain(e: Entity, what: BrainKind | BrainOptions | ((b: Brain, dt: number) => unknown), more?: BrainOptions): Brain {
     if (!(e instanceof Entity)) fail('g.brain() needs an entity first.', "Example: g.brain(g.character('toy_barbarian', { pos: [4, 6], hp: 40 }), 'melee').")
-    let o: BrainOptions = typeof what === 'string' ? { ...more, kind: what } : typeof what === 'function' ? { ...more, states: { think: what }, start: 'think' } : { ...what, ...more }; check(o, 'BrainOptions', 'g.brain')
+    const o: BrainOptions = typeof what === 'string' ? { ...more, kind: what } : typeof what === 'function' ? { ...more, states: { think: what }, start: 'think' } : { ...what, ...more }; check(o, 'BrainOptions', 'g.brain'); return this.make(e, o)
+  }
+  private make(e: Entity, o: GuardOptions): Brain {
     const KINDS: Record<string, KindDef> = (e as any)._minds ?? FEET, wheels = KINDS !== FEET // vehicles have minds of their own
     if (o.kind && !KINDS[o.kind]) fail(`g.brain(): there is no behaviour called "${o.kind}"${wheels ? ' for a vehicle' : FLY.includes(o.kind) ? ' on foot: it is for vehicles' : ''}.`, `${suggest(o.kind, Object.keys(KINDS))} Or write your own: g.brain(e, { states: { … } }).`)
     if (!o.kind && !o.states && o.attacks) o = { ...o, kind: 'melee' } // who has attacks fights
@@ -117,8 +119,9 @@ export class Ai {
     b.asked = o; b.stops = stops; if (o.alarm) { b.alarm = this.alarm(o.alarm === true ? '' : o.alarm); b.alarm.guards.push(b) } b.arena = this.sending; e.brain = b; this.brains.push(b); def.init?.(b); if (!states[start]) fail(`g.brain(): start is "${start}", but there is no such state.`, suggest(start, Object.keys(states))); b.go(start); return b
   }
   /** Makes a guard who is there to be crept past. */
-  guard(e: Entity, o: BrainOptions = {}): Brain {
-    const b = this.brain(e, { kind: 'guard', shadows: true, signs: true, alarm: true, notice: 1, takedown: 'sleep', ...o, states: { ...WATCH, ...o.states } }), { g } = this; b.keen = true
+  guard(e: Entity, o: GuardOptions = {}): Brain {
+    if (!(e instanceof Entity)) fail('g.guard() needs somebody first.', "Example: g.guard(g.character('guard_m_1', { pos: [4, 6], hp: 40 }), { patrol: [[4, 6], [-4, 6]] })."); check(o, 'GuardOptions', 'g.guard')
+    const b = this.make(e, { kind: 'guard', shadows: true, signs: true, alarm: true, minds: true, notice: 1.3, takedown: 'sleep', ...o, states: { ...WATCH, ...o.states } }), { g } = this, x = e as any; b.keen = true; if (b.o.minds && x.opts && !x.nerves) x.opts = { corpse: 45, ...x.opts } // the dead lie there long enough to be found
     if (b.o.takedown && g.use && g.inputs?.index?.has('interact')) g.use(e, { label: 'Take down', r: 1.7, prefer: 2, when: (w) => open(b, w), run: (w) => { b.takedown(w) } }); return b
   }
   /** @internal until then nobody notices anybody */ truce = -1
@@ -162,8 +165,8 @@ declare module '../game' {
     path(from: Place, to: Place, o?: NavPathOptions): Vector3[] | null
     /** Gives an entity a mind: g.brain(orc, 'melee', { damage: 12 }). It sees, hears, hunts and fights by itself. */
     brain(e: Entity, what: BrainKind | BrainOptions | ((b: Brain, dt: number) => unknown), o?: BrainOptions): Brain
-    /** Makes somebody a guard for a game of sneaking: g.guard(e, { patrol: [[0, 0], [8, 0]] }). It sees by light, hears steps and doors, stops and looks about on its round, goes to see what is wrong, calls the others, opens the locker you slipped into, wakes who sleeps. Takes all of BrainOptions. */
-    guard(e: Entity, o?: BrainOptions): Brain
+    /** Makes somebody a guard for a game of sneaking: g.guard(e, { patrol: [[0, 0], [8, 0]] }). It sees by light, hears steps and doors, stops and looks about on its round, goes to see what is wrong, calls the others, opens the locker you slipped into, wakes who sleeps. All about it: docs stealth. */
+    guard(e: Entity, o?: GuardOptions): Brain
     /** The alarm that guards share: .level ('calm', 'caution', 'search', 'alert'), .left, .raise(place, who), .warn(place), .calm(); g.on('alarm', (level, was) => …). */
     readonly alarm: Alarm
     /** Makes a sound that brains can hear: loud is the distance in metres at which it carries (steps 8, a door 12, a shot 30). Walls muffle it. */
@@ -174,7 +177,7 @@ let said = false
 export const aiPlugin: Plugin = {
   name: 'ai', order: -5,
   install(g) {
-    const ai = g.ai = new Ai(g); if (g.inputs?.taps) ai.taps = new Taps(ai); g.nav = ai.nav; g.path = (a, b, o) => ai.nav.path(a, b, o); g.brain = (e, what, o) => ai.brain(e, what, o); g.guard = (e, o) => ai.guard(e, check(o, 'BrainOptions', 'g.guard')); Object.defineProperty(g, 'alarm', { get: () => ai.alarm(), configurable: true })
+    const ai = g.ai = new Ai(g); if (g.inputs?.taps) ai.taps = new Taps(ai); g.nav = ai.nav; g.path = (a, b, o) => ai.nav.path(a, b, o); g.brain = (e, what, o) => ai.brain(e, what, o); g.guard = (e, o) => ai.guard(e, o); Object.defineProperty(g, 'alarm', { get: () => ai.alarm(), configurable: true })
     for (const [k, get] of Object.entries({ seen() { return (this as any).g.ai.seenBy(this)?.now ?? 0 }, exposure() { const e = this as any; return e.hiding || e.hidden === true ? 0 : Math.min(1, openness(e.g, e) / 1.25) } } as Record<string, (this: unknown) => number>)) Object.defineProperty(Entity.prototype, k, { get, configurable: true })
     g.noise = (at, loud = 10, by) => { if (at === undefined) fail('g.noise() was given no place.', 'Example: g.noise(bottle.pos, 15, hero).'); by ??= at instanceof Entity ? at : undefined; const n = ai.noise(at, loud, by); said = true; g.emit('noise', at, loud, by); said = false; return n }
     // Whatever makes an entity takes the brain option.
