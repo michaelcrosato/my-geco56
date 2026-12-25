@@ -151,6 +151,24 @@ test('each part of the body shows one thing: his legs go on under the work of a 
   assert.deepEqual(s.errors(), []); await s.close()
 })
 
+test('what is over him and how he fares is seen: he ducks, crawls and lies as low as it takes, limps when he is hurt, holds his knees when he is out of breath, and dives along his path', async () => {
+  const s = await bare(`g.plane({ size: [400, 0, 400], mat: 'olive' }); [1.45, 1.2, 0.86, 0.6].forEach((y, i) => g.box({ pos: [i * 10, y + 0.25, 5], size: [6, 0.5, 2.4] })); g.state.hero = g.character('adventurer_f', { pos: [0, 0], skills: true, control: true, hp: 100, camera: { mode: 'third', yaw: 0 } })`, { config: `controls: ['jump', 'crouch', 'roll', 'dash', 'sprint', 'interact', 'attack', 'block'], assets: ${JSON.stringify(CLIPS)}`, tool: { quality: 'high' } }), h = s.g.state.hero
+  const at = async (x) => { h.skills.stop(); h.pos.set(x, 0, 0); h.vel.set(0, 0, 0); h.yaw = 0; h._snap(); s.g.player.camera.yaw = 0; await film(s, 'stop 0.3') }, shown = {}
+  for (const [i, roof, keys] of [[0, 1.45, 'run 1.6'], [1, 1.2, 'walk 4'], [2, 0.86, 'crouch+walk 9'], [3, 0.6, 'crouch+walk 14']]) {
+    await at(i * 10); const { frames } = await film(s, keys, { fps: 30, take: (f) => f.at[2] > 3.4 && f.at[2] < 6.6 }); let deep = 0
+    for (const f of frames) if (f.body) for (const { P } of f.body) for (let k = 0; k < P.length; k += 3) { const z = P[k + 2] + f.at[2], y = P[k + 1] + f.at[1]; if (z > 3.8 && z < 6.2) { deep = Math.max(deep, y - roof) } } shown[roof] = [deep, frames.at(-1).at[2]]
+  }
+  const mean = (l, of) => l.reduce((n, f) => n + of(f.joints), 0) / l.length, walks = (l) => ({ head: mean(l, (j) => j[2][1]), ahead: mean(l, (j) => j[2][2] - j[0][2]), steps: [11, 12].map((i) => most(l.map((f) => f.joints[i][2] - f.joints[0][2]))) }), knees = (f) => [[3, 9], [4, 10]].map(([a, b]) => far(f.joints[a], f.joints[b]))
+  await at(40); const well = walks((await film(s, 'walk 3')).frames.slice(60)); h.hp = 15; await at(40); const ill = walks((await film(s, 'walk 3')).frames.slice(60)); h.hp = 100
+  await at(50); const fresh = knees((await film(s, 'run 1, stop 1.2')).frames.at(-1)); await at(50); const worn = knees((await film(s, 'sprint 16, stop 1.4')).frames.at(-1)), rested = knees((await film(s, 'stop 9')).frames.at(-1))
+  await at(60); const flight = (await film(s, 'sprint 0.8, jump 0.2, roll 0.1, until land')).frames.filter((f) => f.move === 'dive').slice(14, -4).map(({ joints: j }) => [j[2][2] - j[0][2], j[2][1] - j[0][1], Math.min(j[3][2], j[4][2]) - j[2][2], j[0][2] - Math.max(j[11][2], j[12][2])])
+  for (const [roof, [deep, z]] of Object.entries(shown)) assert.ok(deep < 0.04 && z > 7, `under ${roof} m: his head is ${(deep * 100).toFixed(1)} cm in it, and he gets ${z.toFixed(1)} m far`)
+  const uneven = (w) => Math.abs(w.steps[0] - w.steps[1]), say = JSON.stringify({ well, ill, fresh, worn, rested }); assert.ok(well.head - ill.head > 0.03 && ill.ahead > well.ahead + 0.1 && uneven(well) < 0.01 && uneven(ill) > 0.04, `hurt he is bent and limps, and who walks after a run walks: ${say}`)
+  assert.ok(most(worn) < 0.3 && Math.min(...fresh, ...rested) > 0.38, `hands on his knees, and only while he is out of breath: ${say}`)
+  assert.ok(flight.length > 8); for (const [head, up, hands, feet] of flight) assert.ok(head > 0.5 && Math.abs(up) < 0.25 && hands > 0.2 && feet > 0.7, `he lies in the air, hands first: ${flight.join(' | ')}`)
+  assert.deepEqual(s.errors(), []); await s.close()
+})
+
 test('care goes to the played one, the six nearest and twelve more; a device that has to save gives everybody else less', async () => {
   const s = await lawn(), { careFor } = globalThis.__body, crowd = Array.from({ length: 40 }, (_, i) => ({ id: i + 1, player: i === 20 ? {} : undefined })), way = (i) => i === 20 ? 50 : 1 + (i * 7 % 40) * 0.42, frame = (weak) => crowd.map((c, i) => careFor(c, way(i), weak)), count = (l) => [0, 1, 2, 3].map((k) => l.filter((x) => x === k).length)
   frame(false); const l = frame(false); assert.equal(l[20], 0, 'whom somebody plays, however far'); assert.deepEqual(count(l), [7, 12, 21, 0]); for (const [i, a] of l.entries()) for (const [j, b] of l.entries()) if (i !== 20 && j !== 20 && way(i) < way(j)) assert.ok(a <= b, 'nearer is not less')
