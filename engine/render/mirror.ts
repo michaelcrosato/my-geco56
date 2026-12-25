@@ -33,8 +33,8 @@ export class Mirror {
     this.works = [new Work(gpu, { name: 'mirror', code: THROW, uniforms: { mirror }, lists: { found: { buffer, type: 'array<atomic<u32>>', write: true } } }), new Work(gpu, { name: 'mirror picture', code: GATHER, uniforms: { mirror }, lists: { found: { buffer, type: 'array<u32>' } }, onto: { to: { sheet } } })]
   }
   private take = (p: Pipeline, view: View) => {
-    const s = this.map.value, level = s ? this.level(view) : undefined, { encoder, pictures } = p.gpu; if (level === undefined || level >= p.eyes.eye.value.y) return; this.mirror.value.set(s!.w, s!.h, level)
-    encoder.clearBuffer(this.found!); for (const w of this.works) p.work(w, [Math.ceil(s!.w / 8), Math.ceil(s!.h / 8)]); pictures.halve(s!.tex, encoder)
+    const s = this.map.value, level = s ? this.level(view) : undefined, { gpu } = p; if (level === undefined || level >= p.eyes.eye.value.y) return; this.mirror.value.set(s!.w, s!.h, level)
+    gpu.encoder.clearBuffer(this.found!); for (const w of this.works) p.work(w, [Math.ceil(s!.w / 8), Math.ceil(s!.h / 8)]); gpu.pictures.halve(s!.tex, gpu.encoder) // a shader that is new has begun another recording meanwhile
   }
   private empty() { this.map.value?.dispose(); this.map.value = null; if (this.found && this.device === this.pipeline.gpu.device) this.pipeline.gpu.pictures.later(this.found); for (const w of this.works) w.dispose(); this.works = []; this.found = undefined }
   dispose() { this.empty(); const l = this.pipeline.stages.late, i = l.indexOf(this.take); if (i >= 0) l.splice(i, 1) }
