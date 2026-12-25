@@ -94,9 +94,10 @@ test('one copy in a batch may be tinted alone, and a skin whose bones are mirror
 test('mistakes in shaders and materials name the line and the way out', async () => {
   const s = await play(`g.add(new THREE.Mesh(new THREE.BoxGeometry(), hook(new THREE.MeshStandardMaterial(), { name: 'odd', surface: 's.albedo *= nonsense;' })), { pos: [0, 1, 0] })
     g.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.ShaderMaterial({ fragmentShader: 'void main() {}' })), { pos: [2, 1, 0] }); const old = new THREE.MeshBasicMaterial(); old.onBeforeCompile = () => {}; g.add(new THREE.Mesh(new THREE.BoxGeometry(), old), { pos: [4, 1, 0] })
-    g.add(new THREE.Mesh(new THREE.BoxGeometry(), new Shader({ name: 'wants more', code: 'struct In { position: vec3f, heat: f32 }\\n@vertex fn corner(in: In) -> @builtin(position) vec4f { return vec4f(in.position * in.heat, 1); }\\n@fragment fn paint() -> @location(0) vec4f { return vec4f(1); }' })), { pos: [6, 1, 0] })`, { imports: 'hook, Shader' })
+    g.add(new THREE.Mesh(new THREE.BoxGeometry(), new Shader({ name: 'wants more', code: 'struct In { position: vec3f, heat: f32 }\\n@vertex fn corner(in: In) -> @builtin(position) vec4f { return vec4f(in.position * in.heat, 1); }\\n@fragment fn paint() -> @location(0) vec4f { return vec4f(1); }' })), { pos: [6, 1, 0] })
+    g.add(new THREE.Mesh(new THREE.BoxGeometry(), hook(new THREE.MeshStandardMaterial({ name: 'sunny' }), { name: 'clash', flags: { SUN: 1 } })), { pos: [8, 1, 0] })`, { imports: 'hook, Shader' })
   let said = ''; for (let i = 0; i < 40 && !/nonsense/.test(said); i++) { await s.run(0.1); await s.page.waitForTimeout(100); said = (await s.errors(true)).join('\n') } // a real card tells about shaders when it has got to them
-  for (const x of [/nonsense[\s\S]*line \d+: s\.albedo \*= nonsense/, /ShaderMaterial[\s\S]*new Shader\(/, /onBeforeCompile[\s\S]*hook\(material/, /wants the attribute "heat", but the geometry has only "position"/]) assert.match(said, x)
+  for (const x of [/nonsense[\s\S]*line \d+: s\.albedo \*= nonsense/, /ShaderMaterial[\s\S]*new Shader\(/, /onBeforeCompile[\s\S]*hook\(material/, /wants the attribute "heat", but the geometry has only "position"/, /"sunny": SUN is a switch that the engine turns[\s\S]*another name/]) assert.match(said, x)
   assert.match(await s.eval((g) => { try { return String(g.render.gl) } catch (e) { return e.message } }), /no g\.render\.gl[\s\S]*g\.render\.gpu\.device/); await s.close()
 })
 test('shaders that a game brings can be said in GLSL too, and wrong ones are found without a card', async () => {

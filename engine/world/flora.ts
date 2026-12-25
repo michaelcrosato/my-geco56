@@ -433,7 +433,7 @@ const STONE: Hook = {
 #if !LOOSE
 #include grid
 #endif
-#if SHINE
+#if GLEAM
 #include shine
 #endif
 /// A picture laid on a stone from three sides: w is how much each side counts.
@@ -459,7 +459,7 @@ fn around(t: texture_2d_array<f32>, smp: sampler, q: vec3f, w: vec3f) -> vec4f {
 #if !LOOSE
     let cap = smoothstep(0.55, 0.86, s.normal.y * 0.5 + N.y * 0.5 + (noise - 0.5) * 0.5) * rock.x; let foot = smoothstep(0.42, 0.0, v.over + (noise - 0.5) * 0.45); c = mix(c, textureSample(tColor, tColorS, gridUv(at.xz)).rgb * (0.8 + 0.5 * noise), max(cap, foot * 0.8));
 #endif
-#if SHINE
+#if GLEAM
     s.glow += (c + 0.012) * shineAt(gridUv(at.xz + N.xz * 0.8)) * exp(-max(0.0, v.over) * 0.7);
 #endif
     s.albedo *= c;`,
