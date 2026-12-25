@@ -1,7 +1,7 @@
 // Texts that players read, in their own language: t`Mushroom ${found} of ${all}`. The text itself is the key, so a game needs no table, and nothing breaks where nobody has translated it.
 // The build finds every t in the code and lists it in the page (tools/lines.mjs); core/tongue.ts reads that list, and what somebody has made of it.
 import { suggest, warn } from '../core/errors'
-import { fill, formOf, idOf, joined, number, rightToLeft, shownFor, speak, tongue, TRIALS, tried, type Blank, type Forms, type Line, type Shown } from '../core/tongue'
+import { fill, formOf, idOf, joined, number, rightToLeft, shownFor, speak, texts, tongue, TRIALS, tried, type Blank, type Forms, type Line, type Shown } from '../core/tongue'
 export type { Blank, Forms } from '../core/tongue'
 export { texts } from '../core/tongue'
 
@@ -75,10 +75,11 @@ export function told(): { texts: [string, string][]; words: string[]; as: (text:
   const all = [...plain, ...filled], known = new Set(all.map(([x]) => x)), loose = all.flatMap(([, m]) => m.v).filter((v): v is string => typeof v === 'string' && !known.has(v))
   return { texts: all.map(([x, m]) => [x, m.source()]), words: [...new Set(loose)].filter((v) => !Object.hasOwn(tongue().names, v)), as: (s) => TRIALS.includes(tongue().code) ? tried(s, tongue().code) : s }
 }
+/** What the engine calls people. */ const CALLED: Record<string, string> = texts({ Player: 'Player {n}' /* what somebody is called who has given no name */, CPU: 'CPU {n}' /* what a player is called who is played by the computer */ })
 /** A line of the list, or what the engine calls somebody: Player 2, CPU 1, Goblin 3. Such names are the same on all machines of a round, and are written in the language of each only when they are shown. */
 function asLine(text: string): string {
   const id = idOf(text), s = shownFor(id); if (s) return typeof s.line === 'string' ? keep(fill(s, s.line, () => undefined), id, [], () => text, () => plainly(text)) : text
-  const m = /^(\S.*) (\d{1,3})$/.exec(text); if (!m) return text; const n = +m[2]; if (m[1] === 'Player') return t`Player ${n}` /* what somebody is called who has given no name */; if (m[1] === 'CPU') return t`CPU ${n}` /* what a player is called who is played by the computer */
+  const m = /^(\S.*) (\d{1,3})$/.exec(text); if (!m) return text; if (Object.hasOwn(CALLED, m[1])) return say(CALLED[m[1]], { n: +m[2] })
   const one = shown(m[1]); return one === m[1] ? text : `${one} ${inDigits(m[2])}`
 }
 

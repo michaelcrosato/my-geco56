@@ -15,6 +15,7 @@
   "input/keyboard": ["always"],
   "input/pads": ["always"],
   "input/touch": ["always"],
+  "ui/lines": [":players", ":challenges", ".race", ".cup", ".standings", ".ceremony"],
   "ui/shell": {
    "*": ["always"],
    "kept continue": [".checkpoint", ".mission", ".respawn", ".town", ":town"], "modes start": [":modes", ":levels", ":picks", ":players"], "levels": [":levels", ".rhythm", ":rhythm"],
