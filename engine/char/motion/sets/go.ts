@@ -38,7 +38,7 @@ export const go: MoveSet = {
       const m = b.m, n = m.wallNormal; if (!m.wall || !(b.e.player || b.e.skills.wall) || b.again > 0 || b.vel.y >= 4 || b.e.wish.dot(n) >= -0.3) return 'no edge at his feet'
       const top = b.around.top(n, 0.5 + b.h * 0.12), up = top === undefined ? 0 : top - b.pos.y; b.found = top; return up > 0.02 && up < 0.24 + b.h * 0.11 ? undefined : 'the edge is too high'
     },
-    begin: (b: Body) => { const n = b.m.wallNormal, top = b.found as number, up = top - b.pos.y; b.pos.y = top + 0.005; b.pos.x -= n.x * 0.12; b.pos.z -= n.z * 0.12; b.m.lift = -up; b.vel.y = 0; b.m.grounded = true; b.m.free = 0 }, step: () => 'go', look: {} },
+    begin: (b: Body) => { const n = b.m.wallNormal, top = b.found as number, up = top - b.pos.y; b.pos.y = top + 0.005; b.pos.x -= n.x * 0.12; b.pos.z -= n.z * 0.12; b.m.lift = -up; b.vel.y = 0; b.m.grounded = true; b.m.free = 0; if (b.flows) { b.vel.x -= n.x * b.met; b.vel.z -= n.z * b.met /* what the edge has just taken from him */ } }, step: () => 'go', look: {} },
   // From up high: with the stick held he rolls on with what he has, without it one hand goes down for a moment.
   land_roll: { of: 'go', like: 'dash', say: 'Hold the stick when you land from up high.', starts: { world: 'ground' }, when: (b: Body) => b.hard < 1 ? 'a soft landing' : pushed(b) ? undefined : 'the stick is at rest',
     least: 0.8, tall: 0.5, beats: { over: 0.22, foot: 0.16, up: 0.07 }, open: 'up', cut: { jump: 'foot', roll: 'foot', dash: 'foot' }, begin: (b: Body) => b.ways.rolls?.(b), step: (b) => b.glide(pushed(b as Body) ? 0 : 12, 0.6), then: { left: 'fall' },

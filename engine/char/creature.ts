@@ -479,11 +479,11 @@ export class Creature extends Entity {
     const g = this.g as any, surface: string = (this.mover?.ground?.data.surface as string) ?? g.surfaceAt?.(this.pos.x, this.pos.z) ?? 'stone', hero = g.player?.entity as Entity | undefined; this.emit('step', surface); if (this.mime) return
     if (this.player || hero && this.dist(hero) < 14) this.sound(this.made.look.material === 'slimy' ? 'bounce' : 'footstep_' + surface, clamp((speed > 2.6 ? 0.34 : 0.2) * this.height, 0.06, 0.6)); if (this.player && speed > 3.4) g.fx?.('step', this.pos, { amount: 0.6, scale: this.height * 0.7 })
   }
-  /** By the buttons of a player. ruled: the runner reads stick and moves. */
-  private steer(p: Player, ruled: boolean) {
-    const i = p.input, has = (n: string) => this.g.inputs.index.has(n); if (!ruled) { if (this.strafe) this.yaw = i.yaw; this.move(i.dir); if (has('sprint') && i.down('sprint')) this.gait = 2 }
+  /** By the buttons of a player. led: the runner reads stick and moves. */
+  private steer(p: Player, led: boolean) {
+    const i = p.input, has = (n: string) => this.g.inputs.index.has(n); if (!led) { if (this.strafe) this.yaw = i.yaw; this.move(i.dir); if (has('sprint') && i.down('sprint')) this.gait = 2 }
     const up = this.fights && has('block') && i.down('block') && this.alive && !this.busy; if (up !== this.blocking) { this.blocking = up; if (up) this.play('block', { upper: true }); else this.stop('block') }
-    if (ruled) return; const own = !this.runner && (this.skills as SkillsToday).read(p)
+    if (led) return; const own = !this.runner && (this.skills as SkillsToday).read(p)
     if (this.free(own) && has('jump')) { if (this.walker) { this.walker.held = i.down('jump'); if (!this.runner) this.walker.boost = (this.skills as SkillsToday).spring } if (i.pressed('jump', 0.13)) this.jump(); if (i.released('jump')) this.walker?.ease() }
     if (this.free(own) && has('roll') && i.pressed('roll', 0.15) && this.grounded) this.tumbles(); this.fight(p, own)
   }
