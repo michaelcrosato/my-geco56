@@ -197,7 +197,7 @@ export class Herd {
   get furry() { const { quality: q, pipeline: { post } } = this.g.render; return (q.msaa >= 4 || q.name !== 'low') && !post.ink && !(post.pixel > 1) }
   /** Has anybody been grown yet? */ get met() { return this.grown.size > 0 }
   /** Asks for the shaders of what may show up at any moment: fur up close, a player behind a wall, creatures at all. */
-  ahead(on: Batch | Twins) { const P = this.g.render.pipeline; if (!P.later.has(on)) void P.foresee([on], this.g.camera.three) }
+  ahead(on: Batch | Twins) { const P = this.g.render.pipeline; if (!P.coming.has(on)) void P.foresee([on], this.g.camera.three) }
   /** For g.prepare(): what draws the creatures that were made just now. */
   unseen(): Batch[] { return this.mesh.instanceCount ? [this.mesh] : [] }
   /** Geometry for a form, made once. */

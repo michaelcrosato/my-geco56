@@ -1,8 +1,9 @@
 // The body shop: smooth panels, tubes and turned parts, welded into one skinned mesh, so a whole vehicle with wheels,
 // driver and lamps is a single draw call. Paint colours live in uniforms, so vehicles of one shape share their geometry.
-import { Bone, BufferAttribute, BufferGeometry, CanvasTexture, Color, CustomBlending, Euler, ExtrudeGeometry, Material, Matrix4, MeshPhysicalMaterial, MeshStandardMaterial, OneFactor, Path, Quaternion, ShaderChunk, Shape, Skeleton, SkinnedMesh, SRGBColorSpace, Vector3, ZeroFactor } from 'three'
+import { Bone, BufferAttribute, BufferGeometry, CanvasTexture, Color, CustomBlending, Euler, ExtrudeGeometry, Material, Matrix4, MeshPhysicalMaterial, MeshStandardMaterial, OneFactor, Path, Quaternion, Shape, Skeleton, SkinnedMesh, SRGBColorSpace, Vector3, ZeroFactor } from 'three'
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Game } from '../../game'
+import { hook, type Hook } from '../../gpu/shader'
 import { TAU, clamp, lerp, toColor, type Tint } from '../../core/math'
 
 /** For materials that only add light. The picture's alpha stays as it is: the engine keeps light data there. */
@@ -244,33 +245,58 @@ function pictures() {
   sheet = new CanvasTexture(c); sheet.colorSpace = SRGBColorSpace; sheet.anisotropy = 4; return sheet
 }
 /** What each vehicle may change about its paint: colours, brake lights, belts, and shine (0..1), the rainbow of an unbeatable one. */
-export interface PaintUniforms { uPaint: { value: Color }; uPaint2: { value: Color }; uBrake: { value: number }; uBelt: { value: number }; uShine: { value: number }; /** 1 whole, 0 gone, in between a fine grid of holes. */ uFade: { value: number } }
+export interface PaintUniforms { uPaint: { value: Color }; uPaint2: { value: Color }; uBrake: { value: number }; uBelt: { value: number }; uShine: { value: number } }
+/** A hook at lit: what has light of its own (Paint.fill) has an edge as well, however dark it is painted. */
+export const EDGE = 'color += vec3f(0.6, 0.7, 0.9) * more.x * pow(1.0 - saturate(dot(spot.view, s.normal)), 3.5);'
+/** Reads what each point is made of. surf: roughness, metal, lacquer, glow. */
+const BODY: Hook = {
+  name: 'vehicle', attrs: 'aSurf: vec4f', vary: `surf: vec4f
+#if !PLAIN
+rest: vec3f, @flat belt: f32
+#endif`,
+  vertex: /* wgsl */`
+    let slot = u32(in.color.a * 6.375 + 0.5); var coat = in.color.rgb * in.color.rgb; v.surf = vec4f(in.aSurf.xyz, in.aSurf.w * 4.0);
+    if (slot == 1u) { coat *= m.uPaint; } else if (slot == 2u) { coat *= m.uPaint2; } else if (slot == 3u) { v.surf.w *= 1.0 + m.uBrake * 9.0; }
+#if COPY_COLOR
+    if (slot == 5u) { coat *= in.instanceColor; }
+#elif BATCH
+    if (slot == 5u) { coat *= o.color.rgb; }
+#endif
+    c = vec4f(coat, 1);
+#if !PLAIN
+    v.rest = p; v.belt = select(0.0, 1.0, slot == 4u);
+#endif
+#if COPIES
+    let foot = in.im3.xz;
+#else
+    let foot = vec2f(o.a.w, o.c.w);
+#endif
+#if HOP
+    { let k = foot.x * 1.7 + foot.y * 2.3; let t = g.time * (5.0 + fract(k) * 3.0) + k * 6.0; p.y += abs(sin(t)) * 0.16 * smoothstep(-0.2, 0.6, sin(g.time * 0.7 + foot.x * 0.05)); p.x += in.position.y * sin(t * 0.5) * 0.06; }
+#endif
+#if WAVE
+    { let f = max(0.0, p.x - 0.05); let t = f * 5.0 - g.time * 7.0 * g.wind.w + foot.x * 0.7 + foot.y; let k = min(f, 1.4) * (0.5 + 0.5 * g.wind.z); n.x -= n.z * cos(t) * 0.6 * k; p.z += sin(t) * 0.12 * k; }
+#endif`,
+  surface: /* wgsl */`
+    var glow = v.surf.w; s.rough = v.surf.x; s.metal = v.surf.y;
+#if RICH
+    s.coat *= v.surf.z;
+#else
+    s.rough = mix(s.rough, 0.16, v.surf.z);
+#endif
+#if !PLAIN
+    if (v.belt > 0.5) { let q = fract((v.rest.z * select(1.0, -1.0, v.rest.y > 0.45) - m.uBelt) * 4.0); s.albedo *= 0.35 + 0.65 * smoothstep(0.08, 0.16, q) * smoothstep(0.66, 0.58, q); }
+    if (m.uShine > 0.0) { s.albedo = mix(s.albedo, 0.5 + 0.5 * cos(2.0 * PI * (v.rest.z * 0.35 + v.rest.y * 0.3 - g.time * 1.6 + vec3f(0, 0.33, 0.67))), m.uShine * 0.65); glow += m.uShine * 0.35; }
+#endif
+    s.glow += s.albedo * glow;`,
+  lit: EDGE,
+}
 /** Paint, rubber, chrome, cloth and lamps in one material: what each point is made of is written in the mesh. */
-export function paintMaterial(g: Game, paint: Tint, accent: Tint, o: { /** Copies hop up and down, as a crowd does. */ hop?: boolean; /** Anything far from its foot along x flutters, as a flag does. */ wave?: boolean; plain?: boolean } = {}): MeshStandardMaterial & { userData: PaintUniforms } {
+export function paintMaterial(g: Game, paint: Tint, accent: Tint, o: { /** Copies hop up and down, as a crowd does. */ hop?: boolean; /** Anything far from its foot along x flutters, as a flag does. */ wave?: boolean; /** Without lacquer, belts and the rainbow. */ plain?: boolean } = {}): MeshStandardMaterial & { userData: PaintUniforms } {
   const rich = !o.plain && g.render.quality.name !== 'low', m = (rich ? new MeshPhysicalMaterial({ clearcoat: 1, clearcoatRoughness: 0.04 }) : new MeshStandardMaterial()) as MeshStandardMaterial
   m.vertexColors = true; m.map = pictures(); m.name = 'vehicle'
-  Object.assign(m.userData, { uPaint: { value: toColor(paint, new Color()) }, uPaint2: { value: toColor(accent, new Color()) }, uBrake: { value: 0 }, uBelt: { value: 0 }, uShine: { value: 0 }, uFade: { value: 1 } })
-  m.onBeforeCompile = function (this: any, shader: any, r: any) {
-    (Material.prototype.onBeforeCompile as any).call(this, shader, r); for (const k of ['uPaint', 'uPaint2', 'uBrake', 'uBelt', 'uShine', 'uFade']) shader.uniforms[k] = this.userData[k]
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aSurf; varying vec4 vSurf; varying vec3 vRest, vTone;').replace('#include <color_vertex>', 'vColor = color; vSurf = aSurf; vRest = position; vTone = vec3( 1.0 );\n#ifdef USE_INSTANCING_COLOR\nvTone = instanceColor.rgb;\n#endif')
-    if (o.hop) shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n{ float ph = instanceMatrix[ 3 ].x * 1.7 + instanceMatrix[ 3 ].z * 2.3, t = gTime * ( 5.0 + fract( ph ) * 3.0 ) + ph * 6.0, k = smoothstep( -0.2, 0.6, sin( gTime * 0.7 + instanceMatrix[ 3 ].x * 0.05 ) ); transformed.y += abs( sin( t ) ) * 0.16 * k; transformed.x += position.y * sin( t * 0.5 ) * 0.06; }')
-    if (o.wave) shader.vertexShader = shader.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n{ float f = max( 0.0, position.x - 0.05 ); objectNormal.x -= objectNormal.z * cos( f * 5.0 - gTime * 7.0 * gWind.w + modelMatrix[ 3 ].x ) * 0.6 * min( f, 1.4 ) * ( 0.5 + 0.5 * gWind.z ); }').replace('#include <begin_vertex>', '#include <begin_vertex>\n{ float f = max( 0.0, position.x - 0.05 ); transformed.z += sin( f * 5.0 - gTime * 7.0 * gWind.w + modelMatrix[ 3 ].x ) * 0.12 * min( f, 1.4 ) * ( 0.5 + 0.5 * gWind.z ); }')
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vSurf; varying vec3 vRest, vTone; uniform vec3 uPaint; uniform vec3 uPaint2; uniform float uBrake; uniform float uBelt; uniform float uShine; uniform float uFade;')
-      .replace('#include <color_fragment>', /* glsl */`
-        if ( uFade < 0.99 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) > uFade ) discard;
-        float slot = floor( vColor.a * 6.375 + 0.5 ); vec3 coat = vColor.rgb * vColor.rgb; float glow = vSurf.w * 4.0;
-        if ( slot == 1.0 ) coat *= uPaint; else if ( slot == 2.0 ) coat *= uPaint2; else if ( slot == 3.0 ) glow *= 1.0 + uBrake * 9.0;
-        else if ( slot == 5.0 ) coat *= vTone;
-        else if ( slot == 4.0 ) { float q = fract( ( vRest.z * ( vRest.y > 0.45 ? -1.0 : 1.0 ) - uBelt ) * 4.0 ); coat *= 0.35 + 0.65 * smoothstep( 0.08, 0.16, q ) * smoothstep( 0.66, 0.58, q ); }
-        if ( uShine > 0.0 ) { vec3 rainbow = 0.5 + 0.5 * cos( 6.2832 * ( vRest.z * 0.35 + vRest.y * 0.3 - gTime * 1.6 + vec3( 0.0, 0.33, 0.67 ) ) ); coat = mix( coat, rainbow, uShine * 0.65 ); glow += uShine * 0.35; }
-        diffuseColor.rgb *= coat;`)
-      .replace('#include <roughnessmap_fragment>', ShaderChunk.roughnessmap_fragment.replace('float roughnessFactor = roughness;', `float roughnessFactor = vSurf.x;${rich ? '' : ' roughnessFactor = mix( roughnessFactor, 0.16, vSurf.z );'}`))
-      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vSurf.y;')
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * glow;')
-      .replace('#include <lights_physical_fragment>', ShaderChunk.lights_physical_fragment.replace('material.clearcoat = clearcoat;', 'material.clearcoat = clearcoat * vSurf.z;'))
-  }
-  m.customProgramCacheKey = () => `geco-vehicle${o.hop ? 'h' : ''}${o.wave ? 'w' : ''}`
-  return m as any
+  const uniforms: PaintUniforms = { uPaint: { value: toColor(paint, new Color()) }, uPaint2: { value: toColor(accent, new Color()) }, uBrake: { value: 0 }, uBelt: { value: 0 }, uShine: { value: 0 } }
+  Object.assign(m.userData, uniforms); return hook(m, { ...BODY, uniforms: { ...uniforms }, flags: { RICH: rich, PLAIN: !!o.plain, HOP: !!o.hop, WAVE: !!o.wave } }) as any
 }
 /** Turns a shop's bones and geometry into a mesh with its own skeleton. */
 export function weld(geometry: BufferGeometry, bones: Shop['bones'], material: Material) {
