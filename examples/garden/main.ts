@@ -31,10 +31,10 @@ game({
     for (const [x, z, w, d] of HEDGES) g.box({ pos: [x, 0.9, z], size: [w, 1.8, d], mat: 'hedge', round: 0.18 })
     for (const [x, z, w, d] of [[-9.2, -13.6, 15.2, 0.7], [9.2, -13.6, 15.2, 0.7], [0, 13.6, 33.6, 0.7], [-16.5, 0, 0.7, 27], [16.5, 0, 0.7, 27]]) { g.box({ pos: [x, 1.4, z], size: [w, 2.8, d], mat: 'stone_wall' }); g.box({ pos: [x, 2.88, z], size: [w + 0.24, 0.2, d + 0.24], mat: 'stone_blocks' }) }
     for (let i = 0; i < 22; i++) { const a = i / 22 * Math.PI * 2, r = g.range(1.16, 1.5); g.prop(g.pick(['tree_beech_1', 'tree_beech_2', 'tree_beech_4']), { pos: [Math.sin(a) * 19 * r, Math.cos(a) * 16.5 * r], rot: a * 5, scale: g.range(0.8, 1.15) }) }
-    for (const [x, z] of [[-15, 1.6], [15, 12], [-7.4, 12], [7.4, 12], [-3, -11.8], [3.2, -11.8], [15, -7], [-15, -9.6]]) g.prop('bush_flowers', { pos: [x, z], rot: x + z, body: 'static' })
+    for (const [x, z] of [[-15, 1.6], [15, 12], [-7.4, 12], [7.4, 12], [-3, -11.8], [3.2, -11.8], [15, -7], [-15, -9.6]]) g.prop('bush_flowers', { pos: [x, z], rot: g.range(0, 6), body: 'static' })
     for (const at of LAMPS) lamp(g, at)
 
-    const hero = g.character('assassin_f', { pos: [0, -12], control: true, hp: 60 }); g.camera.follow(hero, { mode: 'top', tall: 15, pitch: 1.08 })
+    const hero = g.character('assassin_f', { pos: [0, -12], control: true, hp: 60 }); g.camera.follow(hero, { mode: 'top', tall: 15, pitch: 1.08, bounds: [-19, -16, 19, 16] })
     for (const { pos, patrol } of GUARDS) g.guard(g.character('guard_m_1', { pos, hp: 60, tag: 'enemy' }), { patrol, cone: true, damage: 20 })
     g.hud.eye(); g.hud.hint('[crouch] makes you small and quiet. Grass is softer than gravel.'); g.hud.goal('Take the *golden pear*', { of: 'pear' })
 
