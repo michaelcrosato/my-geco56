@@ -60,5 +60,6 @@ test('rounds of a second, one after the other: what the old ones drew and wore d
 test('a round that is over can go: nothing the engine has kept leads back to its scene', async () => {
   const s = await play(`g.plane({ size: 20 }); g.character('ranger_f', { control: true }); const m = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial(), 3); g.scene.add(m); ((window as any).old ??= []).push(new WeakRef(g.scene))`)
   for (let i = 0; i < 4; i++) await s.eval(async (g) => { g.go('play', {}, 0); await __geco.run(0.6) })
-  const cdp = await s.page.context().newCDPSession(s.page); await cdp.send('HeapProfiler.collectGarbage'); const left = await s.eval(() => window.old.map((r) => !!r.deref())); assert.equal(left.length, 5); assert.deepEqual(left.slice(0, 3), [false, false, false], left.join()); await s.close()
+  const cdp = await s.page.context().newCDPSession(s.page); let left; for (let i = 0; i < 6 && (!left || left.slice(0, 3).includes(true)); i++) { await cdp.send('HeapProfiler.collectGarbage'); left = await s.eval(async () => { await new Promise((r) => setTimeout(r, 60)); return window.old.map((r) => !!r.deref()) }) }
+  assert.equal(left.length, 5); assert.deepEqual(left.slice(0, 3), [false, false, false], left.join()); await s.close()
 })
