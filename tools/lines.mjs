@@ -103,7 +103,10 @@ export async function textsIn(files, ours) {
     const visit = (n) => {
       if (ts.isTaggedTemplateExpression(n) && isT(n.tag)) template(n)
       else if (ts.isPropertyAssignment(n) && game) {
-        const k = n.name.text, v = n.initializer; if (SHOWN.test(k ?? '') || MAYBE.test(k ?? '')) shown(v, SHOWN.test(k)); if (k === 'name') called(v)
+        const k = n.name.text, v = n.initializer
+        // Of what 52in1 shows beside a game only the label of a score comes out of the running game: the rest is written into the head of the page.
+        if (k === 'hub' && ts.isObjectLiteralExpression(v)) { const labels = (x) => { if (ts.isTaggedTemplateExpression(x) && isT(x.tag)) template(x); else if (ts.isPropertyAssignment(x) && x.name.text === 'label') shown(x.initializer); ts.forEachChild(x, labels) }; labels(v); return }
+        if (SHOWN.test(k ?? '') || MAYBE.test(k ?? '')) shown(v, SHOWN.test(k)); if (k === 'name') called(v)
         if (KEYED.test(k ?? '') && ts.isObjectLiteralExpression(v)) for (const p of v.properties) if (p.name?.text && spoken(p.name.text)) add(p.name, p.name.text, { plain: true }); if (k === 'words' && ts.isObjectLiteralExpression(v)) for (const p of v.properties) shown(p.initializer); if (k === 'cast' && ts.isObjectLiteralExpression(v)) for (const p of v.properties) if (p.name) called(p.name, true)
         if (/^(items|modes|levels|choices)$/.test(k ?? '')) named(v, KINDS[k])
         if (/^(options|picks)$/.test(k ?? '') && ts.isObjectLiteralExpression(v)) for (const p of v.properties) if (ts.isPropertyAssignment(p)) { if (ts.isArrayLiteralExpression(p.initializer)) { shown(p.initializer); named(p.initializer, KINDS.choices) } if (!(ts.isObjectLiteralExpression(p.initializer) && p.initializer.properties.some((q) => q.name?.text === 'label'))) add(p.name, nice(p.name.text ?? ''), { plain: true, note: k === 'picks' ? 'what every player chooses' : 'a choice in the settings' }) }
