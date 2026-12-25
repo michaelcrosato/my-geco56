@@ -54,3 +54,7 @@ test('a film goes on by itself, with and without recorded lines', async () => {
   const s = await play(`g.plane({ size: 20 }); g.state.done = false; void (async () => { await g.cutscene(async () => { await g.say('Old Tom', 'Nobody has recorded this.'); await g.say('', 'Nor this.') }); g.state.done = true })()`)
   await s.run(12); assert.equal(await s.eval((g) => g.state.done), true); await s.close()
 })
+test('a film with a name plays once: whoever tries again is spared it', async () => {
+  const s = await play(`g.plane({ size: 60 }); const c = g.box({ pos: [0, 0.5, 5] }); g.camera.follow(c, 'orbit'); const n = g.session.films ??= []; g.cutscene(async () => { n.push('intro'); await g.camera.shot([0, 3, -4], [3, 2, 0], c, c, 0.4) }, { once: 'intro' }).then(() => { n.push(g.filming) })`)
+  await s.run(1); await s.eval((g) => { g.go('play') }); await s.run(1); assert.deepEqual(await s.eval((g) => g.session.films), ['intro', false, false], 'the second time the script does not run, and what waits for it goes on'); assert.deepEqual(await s.errors(true), []); await s.close()
+})

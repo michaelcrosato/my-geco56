@@ -15,10 +15,15 @@ export interface ShatterOptions {
   /** Seconds the pieces lie around. Default 2.5. */ seconds?: number
   /** Sound name, or false for none. Default 'break_wood'. */ sfx?: string | false
 }
+export interface CutsceneOptions {
+  /** Whether it can be skipped. Default true. */ skip?: boolean
+  /** The black bars. Default true. */ bars?: boolean
+  /** A name: with it the scene plays only the first time. Whoever tries again after a defeat, or goes on from a checkpoint behind it, is spared it; the script does not run then, so put nothing into it that the game needs. Quitting to the title starts anew. */ once?: string
+}
 declare module '../game' {
   interface Game {
     /** Plays a scripted scene: black bars, no controls, no HUD. The player can skip it by holding any button or a finger, or with the Skip button on phones; the scene then runs 14 times faster to its end. Use camera.shot, g.say and g.wait inside: await g.cutscene(async () => { … }). */
-    cutscene(script: () => Promise<void> | void, o?: { skip?: boolean; bars?: boolean }): Promise<void>
+    cutscene(script: () => Promise<void> | void, o?: CutsceneOptions): Promise<void>
     /** True while a cutscene plays. */ filming: boolean
     /** Breaks a thing into tumbling pieces and removes it. */
     shatter(e: Entity, o?: ShatterOptions): void
@@ -34,6 +39,7 @@ export const storyPlugin: Plugin = {
     let tapped = false; const lift = () => { if (tapped) { tapped = false; g.inputs.devices.seat(g.player).point.release(false) } }; label.addEventListener('click', () => { const p = g.players.find((x) => x.local && !x.bot); if (g.filming && p) { tapped = true; g.inputs.devices.seat(p).point.press(0.5, 0.5) } })
     g.cutscene = async (script, o = {}) => {
       if (typeof script !== 'function') fail('g.cutscene() needs a function.', "Example: await g.cutscene(async () => { await g.camera.shot([0, 5, 9], [4, 3, 6], boss, boss, 3); await g.say(boss, 'You!') }).")
+      check(o, 'CutsceneOptions', 'g.cutscene'); if (o.once) { const seen: string[] = g.session.$films ??= []; if (seen.includes(o.once)) return; seen.push(o.once) }
       if (g.filming) { await script(); return }
       g.filming = true; if (o.bars !== false) bars.dataset.on = '1'; g.emit('filming', true); const held = g.players.map((p) => { const c: any = p.entity, was = c?.steers; if (c) { c.steers = false; c.move?.({ x: 0, z: 0 }) } return [c, was] }), free = new Set<unknown>(); let press = 0
       const word = (k: Word) => g.ui?.shell.word(k) ?? k, hint = (on: boolean) => { if (on) bars.dataset.hint = '1'; else delete bars.dataset.hint }, lone = () => g.inputs.devices.kind(g.player) === 'touch'; tapped = false; label.style.setProperty('--k', '0'); label.textContent = word(lone() ? 'skip' : 'hold'); if (o.skip !== false && lone()) hint(true)

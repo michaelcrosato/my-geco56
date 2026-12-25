@@ -116,6 +116,7 @@ export class CameraRig {
   locked?: Entity
   /** Radians the view leans to one side. */
   roll = 0
+  /** @internal places that a view of a group keeps in the picture as well */ also: Vector3[] = []
   /** @internal 1 while its hero fights at close quarters, and with whom: it steps back and to the side, so that neither hides the other. */ duel = 0; rival?: Entity; private brawl = 0; /** Which shoulder it looks over, eased from -1 (left) to 1, and how long the other side has been the better one. */ private hand = 1; private handTo = 1; private narrow = 0; /** Radians that a locked view stands beside the line between the two, and what lies between them. */ private open = 0; private apart = new Vector3()
   /** The view is given in metres, so small screens may see less of it. */ private fits = false
   private aim = new Vector3(); private seat = new Vector3(); private fresh = true; private near = 1; private dolly = 1
@@ -369,6 +370,7 @@ export class CameraRig {
     // Camera axes: right, up, forward. Each point pushes the four sides of the picture outwards.
     const o = list[0]._ob.position; W.set(-1e9, 1e9, -1e9, 1e9); let far = 0, H = 0; const push = (x: number, y: number, z: number) => { x -= o.x; y -= o.y; z -= o.z; const r = -cy * x + sy * z, f0 = sy * x + cy * z, u = y * cp + f0 * sp, f = f0 * cp - y * sp; W.x = Math.max(W.x, r - f * tx); W.y = Math.min(W.y, r + f * tx); W.z = Math.max(W.z, u - f * up); W.w = Math.min(W.w, u + f * down); far = Math.max(far, f) }
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (const e of list) { const p = e._ob.position, h = (e as any).height ?? 1.4, r = ((e as any).radius ?? 0.4) + h * 0.6; H = Math.max(H, h); for (const [a, b] of [[-r, -r], [r, -r], [-r, r], [r, r]]) { push(p.x + a, p.y, p.z + b); push(p.x + a, p.y + h * 1.3, p.z + b) } x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z) }
+    for (const p of this.also) for (const d of [-0.7, 0.7]) push(p.x, p.y + d, p.z)
     if (this.fresh || (this.stageT -= 1) <= 0) { this.stageT = 30; this.find(list) }
     const z = this.o.zoom, least = z?.[0] ?? this.o.distance ?? Math.max(5, 4.4 * H / 2 / ty), most = z?.[1] ?? 80, fit = () => Math.max((W.x - W.y) / 2 / tx, (W.z - W.w) / (up + down)), high = (D: number) => (W.z - D * up + W.w + D * down) / 2
     let D = clamp(fit(), least, most), r = (W.x + W.y) / 2, u = high(D); const R = this.ring

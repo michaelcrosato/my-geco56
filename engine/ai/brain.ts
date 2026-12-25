@@ -2,7 +2,7 @@
 import { Vector3 } from 'three'
 import type { Game } from '../game'
 import { Entity } from '../core/entity'
-import { fail, guard, suggest, type Word } from '../core/errors'
+import { fail, guard, suggest } from '../core/errors'
 import { angleTo, clamp, dampAngle, toVec, yawOf, type Place } from '../core/math'
 import type { Ai } from './ai'
 import { armsLength } from './space'
@@ -29,7 +29,7 @@ export interface BossPhaseOptions {
 export type BrainKind = 'melee' | 'ranged' | 'charger' | 'swarm' | 'zombie' | 'ambusher' | 'guard' | 'sniper' | 'healer' | 'coward' | 'flyer' | 'hunter' | 'stalker' | 'turret' | 'animal' | 'villager' | 'companion' | 'boss' | 'wander' | 'flee' | 'fighter' | 'bomber' | 'drone' | 'wingman' | 'escort' | 'cruiser'
 export interface BrainOptions {
   /** The ready-made behaviour to start from. Vehicles that fly take fighter, bomber, sniper, drone, wingman, escort and cruiser. */
-  kind?: Word<BrainKind>
+  kind?: BrainKind
   /** How far it sees, in metres. */
   sight?: number
   /** How wide it sees, in radians. Default 2.3. Once alarmed it looks all round. */

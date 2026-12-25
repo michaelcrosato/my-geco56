@@ -112,3 +112,17 @@ test('the clouds of the second round wear the shader of the first', async () => 
   })
   assert.equal(r[0][0], 2); assert.equal(r[1][0], 0); assert.equal(r[2][0], 2); assert.ok(r[0][1]); assert.equal(r[2][1], r[0][1]); await s.close()
 })
+test('another arena is looked at before its first round, the same one is not', async () => {
+  const s = await play(`g.cylinder({ pos: [0, -1, 0], r: 7, h: 2, mat: '#e9c9a4' }); g.cylinder({ pos: [60, -1, 0], r: 5, h: 2, mat: '#a4c9e9' }); const shots = g.state.shots = [], m = g.state.m = g.match({ to: 9, countdown: 0.5, replay: false, gentle: false, round(n, m) { const x = n > 2 ? 60 : 0; m.place([[x - 3, 0], [x + 3, 0]], (p, at) => g.box({ pos: [at.x ?? at[0], 0.5, at.z ?? at[1]], size: 1, body: 'dynamic', hp: 10 })); g.camera.follow(g.players.map((p) => p.entity), 'group') } })
+    const shot = g.camera.shot.bind(g.camera); g.camera.shot = (...a) => { shots.push(m.n); return shot(...a) }`, { config: `players: { max: 2, bots: true }` })
+  await s.eval(async (g) => { const m = g.state.m; for (let r = 1; r < 4; r++) { for (let i = 0; i < 40 && !(m.running && m.n === r); i++) await window.__geco.run(0.25, false); g.players[1].entity.die(); await window.__geco.run(0.5, false) } })
+  assert.deepEqual(await s.eval((g) => [...new Set(g.state.shots)]), [1, 3]); await s.close()
+})
+test('a gentle computer player does not let go of a blow it winds up, and holds back actions of the game as well', async () => {
+  const s = await play(`g.cylinder({ pos: [0, -1, 0], r: 14, h: 2 }); const m = g.state.m = g.match({ to: 3, countdown: 0, replay: false, strikes: ['slap'], round(n, m) { m.place([[-9, 0], [1, 0]], (p, at) => { const e = g.box({ pos: [at.x ?? at[0], 0.5, 0], size: 1, body: 'kinematic', hp: 10 }); if (p.bot) g.autopilot(p).skill = 0.3; if (p.bot) p.think = (q) => q.input.set({ hold: g.state.wind ? ['shove'] : [], press: ['slap'] }); return e }); g.camera.follow(g.players.map((p) => p.entity), 'group') } })
+    g.state.log = []; g.update(() => { const i = g.players[1].input; g.state.log.push([i.down('shove'), i.pressed('slap')]) })`, { config: `controls: ['shove', 'slap'], players: { max: 2, bots: true }` })
+  const step = (fn, sec) => s.eval(async (g, [fn, sec]) => { eval(`(${fn})`)(g); g.state.log.length = 0; await window.__geco.run(sec); return { held: g.state.log.filter((x) => x[0]).length / g.state.log.length, slaps: g.state.log.filter((x) => x[1]).length } }, [String(fn), sec])
+  const far = await step((g) => { g.state.wind = true }, 0.4); assert.ok(far.held > 0.8 && far.slaps > 0, `nobody near: ${JSON.stringify(far)}`)
+  const near = await step((g) => { g.players[0].entity.pos.x = -1.5 }, 0.6); assert.equal(near.held, 1, 'the blow stays wound up'); assert.ok(near.slaps < 3, `${near.slaps} slaps at somebody new`)
+  await step((g) => { g.state.wind = false }, 0.1); const anew = await step((g) => { g.state.wind = true }, 0.4); assert.equal(anew.held, 0, 'a new one does not begin'); await s.close()
+})

@@ -88,13 +88,18 @@ export class Pipeline {
   /** @internal What the solid scene is drawn on. Whoever draws it on something else of the same make needs no other shaders. */
   get canvas(): Pick<Canvas, 'formats' | 'depthFormat' | 'samples'> { const many = this.quality.msaa > 0; return { formats: [HDR], depthFormat: many ? 'depth32float' : stencilled(this.gpu), samples: many ? 4 : 1 } }
   /** Shapes that some meshes have instead while shadows are drawn. */ set shades(m: Map<Mesh, BufferGeometry>) { this.drawer.shades = m }
-  /** @internal Frees all pictures it draws on: from now on they have another size. */ drop() { for (const s of this.sets.values()) s.dispose(); this.sets.clear() }
+  /** @internal Frees all pictures it draws on: from now on they have another size. Shaders that wore one let go of it: some are not given a new one at once, such as the grade its ink when the look has none any more. */
+  drop() { for (const s of this.sets.values()) s.dispose(); this.sets.clear(); for (const x of this.made.values()) for (const u of Object.values(x.uniforms)) if (u.value?.isSheet && !this.meter.includes(u.value)) u.value = null }
   private targets(w: number, h: number): Targets { const key = `${w}x${h}x${this.quality.msaa}x${this.quality.ao}`; let t = this.sets.get(key); if (!t) { if (this.sets.size > 3) this.drop(); this.sets.set(key, t = new Targets(this.gpu, w, h, this.quality)) } return t }
+  /** What runs a shader over a whole target. */
+  private pipeOf(x: Shader, on: Canvas, depth = false) { const { gpu } = this, d = gpu.dress(x); return gpu.pipe(d.program(NOBODY, 'solid', on.samples), d.layout, BARE, d.state('solid'), 'triangle-list', false, depth ? on : { ...on, depthFormat: undefined }, 'solid') }
   /** Runs a shader over a whole target. */
   private run(x: Shader, on: Canvas, o: { clear?: boolean; depth?: boolean; rect?: [number, number, number, number]; only?: [number, number, number, number]; last?: boolean } = {}) {
-    const { gpu } = this, d = gpu.dress(x), was = gpu.patient; gpu.patient = true; const p = gpu.pipe(d.program(NOBODY, 'solid', on.samples), d.layout, BARE, d.state('solid'), 'triangle-list', false, o.depth ? on : { ...on, depthFormat: undefined }, 'solid'); gpu.patient = was
-    const pass = gpu.pass(on, { label: x.name, clear: o.clear ? [0, 0, 0, 1] : null, depth: o.depth ? 'clear' : 'none', last: o.last }); if (o.rect) pass.setViewport(...o.rect, 0, 1); if (o.only) pass.setScissorRect(...o.only); pass.setPipeline(p.made!); pass.setBindGroup(0, this.group, [this.at0]); pass.setBindGroup(1, d.group); pass.draw(3); pass.end()
+    const { gpu } = this, was = gpu.patient; gpu.patient = true; const p = this.pipeOf(x, on, o.depth); gpu.patient = was
+    const pass = gpu.pass(on, { label: x.name, clear: o.clear ? [0, 0, 0, 1] : null, depth: o.depth ? 'clear' : 'none', last: o.last }); if (o.rect) pass.setViewport(...o.rect, 0, 1); if (o.only) pass.setScissorRect(...o.only); pass.setPipeline(p.made!); pass.setBindGroup(0, this.group, [this.at0]); pass.setBindGroup(1, gpu.dress(x).group); pass.draw(3); pass.end()
   }
+  /** Translates shaders in the background that will paint pictures like this one, and ends when they are there: then paint() holds nobody up. */
+  async ahead(list: Shader[], on: Canvas) { const { gpu } = this, was = gpu.patient; gpu.patient = false; try { for (const x of list) this.pipeOf(x, on) } finally { gpu.patient = was } await Promise.all(gpu.pending()) }
   /** Runs a shader over a whole target, as part of the recording that is open. For pictures made outside a frame. */
   pass(x: Shader, on: Canvas, o: { clear?: boolean; rect?: [number, number, number, number]; /** Only these pixels of it. */ only?: [number, number, number, number] } = {}) { this.group = this.gpu.group0({}, true); this.at0 = this.gpu.eye(this.casting); this.run(x, on, o) }
   /** The same as a recording of its own: a picture that is painted once. side: of a cube; slice: of a block. */

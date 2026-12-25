@@ -29,6 +29,8 @@ export class Spirit {
     mesh.castShadow = true; mesh.userData.noCollide = true; if (kind === 'ghost') { mat.transparent = true; mat.opacity = 0.62 } b.add(mesh); b.scale.setScalar(0.01); g.scene.add(b); g.fx?.('vanish', this.pos)
     if (local) hud?.hint?.(kind === 'cloud' ? `You are a cloud now: [move] to drift${act ? `, [${act}] to blow` : ''}` : `You are a ghost now: [move] to haunt${act ? `, [${act}] to spook` : ''}`, { seconds: 5 })
   }
+  /** Where it is, for the view of somebody who steers it here. */
+  get seen(): Vector3[] { return this.body && this.p.local && !this.p.bot ? [this.pos] : [] }
   private actions(g: Game) { return ['dash', 'attack', 'fire', 'jump', ...g.inputs.index.keys()].filter((n, i, l) => g.inputs.index.has(n) && !NOT.has(n) && l.indexOf(n) === i) }
   /** The next one still in, for the bet. */
   private turn(d: number) { const l = this.m.left, i = l.indexOf(this.choice!); if (!l.length) return; this.choice = l[(Math.max(0, i) + d + l.length) % l.length]; if (this.p.local && !this.p.bot) { this.mark?.remove(); const hud = (this.p as any).hud ?? (this.m.g as any).hud, e = this.choice.entity; if (e) this.mark = hud?.marker?.(e, { icon: 'star', color: this.p.color }) } }

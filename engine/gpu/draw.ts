@@ -160,7 +160,9 @@ export class Drawer {
     else list.sort((a, b) => a.of.o.renderOrder - b.of.o.renderOrder || bucket(a.far) - bucket(b.far) || a.order - b.order || a.dress.stamp - b.dress.stamp)
     return list
   }
-  private add(t: Thing, m: Material, group: number, way: Way, on: On, far: number) { if (!goes(t, m, way)) return; const r = this.rec(t, m, group, way, on); if (r) { r.far = far; this.list.push(r) } }
+  private add(t: Thing, m: Material, group: number, way: Way, on: On, far: number) {
+    if (!goes(t, m, way)) return; const r = this.rec(t, m, group, way, on); if (r) { t.freshen() /* before the pass begins: if the buffer of all things has to grow, the pass must get the new one */; r.far = far; this.list.push(r) }
+  }
   /** Whoever wants to know learns that a thing is about to be drawn. */
   private tell(o: any, way: Way, sight: Sight) { if (o.onBeforeRender !== NOTHING && o.onBeforeRender !== SORTING && way !== 'shadow') guard(`onBeforeRender of "${o.name || o.type}"`, () => o.onBeforeRender(this.gpu, this.root, sight.eye, o.geometry, o.material, null)) }
   private keys = new Float64Array(0); private count = new Int32Array(0)

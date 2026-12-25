@@ -3,7 +3,7 @@ import { placeReady } from '../../audio/ambience'
 import { Box3, BoxGeometry, Color, Mesh, Object3D, Vector3, type BufferAttribute } from 'three'
 import type { Game } from '../../game'
 import { Entity } from '../../core/entity'
-import { check, fail, guard, pickNamed, suggest, warn, type Word } from '../../core/errors'
+import { check, fail, guard, pickNamed, suggest, warn } from '../../core/errors'
 import { clamp, Rng, toColor, toVec, type Place, type Tint } from '../../core/math'
 import { Body, GROUPS } from '../../physics/physics'
 import { Common } from '../../gpu/common'
@@ -53,7 +53,7 @@ export interface LevelRoomOptions {
 }
 export interface LevelMapOptions {
   /** What kind of place it is. Default 'dungeon'. */
-  style?: Word<LevelStyle>
+  style?: LevelStyle
   /** What your own letters in the map mean: { P: (at) => …, B: 'barrel', E: { model: 'skeleton', hp: 20, tag: 'enemy' }, S: 'mark' }. */
   legend?: Record<string, LegendEntry>
   /** What rooms are for, by a letter you put anywhere inside: { L: 'library', T: 'treasure' }. The rest is chosen to suit the style. */

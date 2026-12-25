@@ -5,11 +5,11 @@ import { Entity } from '../core/entity'
 import { STEP } from '../core/time'
 import { check, fail, guard, pickNamed, warn } from '../core/errors'
 import { clamp, fxRng, toColor, toVec, type Place, type Tint } from '../core/math'
-import { GLOBALS } from '../render/chunks'
+import { GLOBALS } from '../gpu/globals'
 import type { Lamp } from '../render/renderer'
 import { SPRITES } from './atlas'
 import { Bits } from './bits'
-import { EM, F, M, MAX_EMITTERS, MAX_ROWS, P, PH, Particles } from './particles'
+import { EM, F, M, MAX_EMITTERS, MAX_ROWS, P, PH, Particles, type FxUniforms } from './particles'
 import { compile, type BookInfo, type FxRecipeOptions, type Layer } from './recipe'
 import type { Decals } from './decals'
 import type { Bends } from './bend'
@@ -71,7 +71,7 @@ export class Effects {
   readonly recipes = new Map<string, FxRecipeOptions>(); readonly live: Effect[] = []
   readonly particles: Particles; readonly bits: Bits; decals!: Decals; bends!: Bends; ribbons!: Ribbons
   /** Effects the game defined, until their length was checked. */ private mine = new Set<string>(); private ready = new Map<string, { layers: Layer[]; color: Color }>(); private slots: boolean[] = []; private shapes = new WeakMap<object, Shape>(); private last = 0; private owe = 0; private edition = 0; readonly books = new Map<string, BookInfo>()
-  constructor(readonly g: Game, shared: Record<string, any>, cap: number) {
+  constructor(readonly g: Game, shared: FxUniforms, cap: number) {
     this.particles = new Particles(cap, shared)
     this.bits = new Bits(g, (...a) => this.scatter(...a))
   }
