@@ -43,7 +43,7 @@ test('a tween reports its progress under every name people try', async () => {
   await s.run(0.5); const n = await s.eval((g) => g.state.n); assert.ok(n[0] > 8 && n[0] === n[1] && n[1] === n[2]); assert.deepEqual(await s.errors(), []); await s.close()
 })
 test('a body taken out by hand does not trouble the end of the scene', async () => {
-  const s = await play(`const gate = g.box({ pos: [0, 1, 0], body: 'static' }), b = gate.body!; b.remove(); g.state.none = gate.body === undefined; b.remove(); gate.remove(); g.character('knight_m', { pos: [3, 0] })`)
+  const s = await play(`const gate = g.box({ pos: [0, 1, 0], body: 'static' }), b = gate.body!; b.remove(); g.state.none = gate.body === undefined && b.colliders.length === 0 /* nobody who still holds it reaches into shapes that are gone */; b.remove(); gate.remove(); g.character('knight_m', { pos: [3, 0] })`)
   await s.run(0.2); assert.equal(await s.eval((g) => g.state.none), true); await s.eval(async (g) => { await g._enter('play', {}) }); await s.run(0.5); assert.deepEqual(await s.errors(true), []); await s.close()
 })
 test('what a plugin listens to from its install on stays when the scene changes; what a scene listens to ends with it', async () => {

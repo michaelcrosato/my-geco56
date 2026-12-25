@@ -5928,7 +5928,7 @@
     },
     {
      "name": "o",
-     "sig": "o: Required<Omit<GunOptions, 'model' | 'arms' | 'hit' | 'blast' | 'speed' | 'name' | 'color'>> & GunOptions",
+     "sig": "o: Required<Omit<GunOptions, 'model' | 'arms' | 'hit' | 'fit' | 'blast' | 'speed' | 'name' | 'color'>> & GunOptions",
      "doc": ""
     },
     {
@@ -19763,6 +19763,11 @@
      "type": "(target: any, point: Vector3) => void",
      "optional": true,
      "doc": "Runs for everything it hits."
+    },
+    "fit": {
+     "type": "(model: Object3D) => void",
+     "optional": true,
+     "doc": "Adds to its model before it is taken in hand: a lamp, a gauge, a strap. fit: (model) => { model.add(lamp) }."
     }
    }
   },
@@ -28923,6 +28928,11 @@
      "optional": true,
      "doc": "How the world ends. Default: what suits the biome."
     },
+    "horizon": {
+     "type": "Horizon",
+     "optional": true,
+     "doc": "What stands far away. Default: what suits the biome. High ones hide a low sun: for a sunrise over snow take { biome: 'snow', edge: 'none', horizon: 'plain' }, or 'sea'."
+    },
     "landmarks": {
      "type": "boolean | string[]",
      "optional": true,
@@ -29220,6 +29230,10 @@
   },
   "HoleTop": {
    "is": "'flat' | 'cut' | 'arch' | 'point'",
+   "doc": ""
+  },
+  "Horizon": {
+   "is": "'plain' | 'sea' | 'peaks' | 'hills' | 'mesas' | 'dunes' | 'islands' | 'spires' | 'craters'",
    "doc": ""
   },
   "HudAnchor": {
