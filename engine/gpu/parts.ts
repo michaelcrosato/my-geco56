@@ -423,3 +423,18 @@ fn behindDepth(uv: vec2f) -> f32 { let at = vec2i(clamp(uv, vec2f(0), vec2f(0.99
 /// Where on the screen a pixel is, 0..1 from the top left.
 fn screenUv(clip: vec4f) -> vec2f { return clip.xy * g.texel; }
 `)
+
+// ---- bodies one looks through, and outlines ----
+part('glass', /* wgsl */`
+#include behind
+/// How near such a body is at a pixel, from 0 near to 1 far; 1 where there is none. Wants uniforms: { glassDepth: GLASS } or SHAPES (render/pipeline.ts).
+fn glassAt(px: vec2i) -> f32 { let at = clamp(px, vec2i(0), vec2i(textureDimensions(glassDepth)) - 1);
+#if GL
+  return textureLoad(glassDepth, at, 0).r;
+#else
+  return textureLoad(glassDepth, at, 0);
+#endif
+}
+/// Is this the side of it that faces the eye? Whatever else is there would show through: an arm behind the chest, a shirt under a coat.
+fn outermost(clip: vec4f) -> bool { return clip.z >= 1.0 - glassAt(vec2i(clip.xy)) - 1e-6; }
+`)

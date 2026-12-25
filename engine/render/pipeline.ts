@@ -61,6 +61,9 @@ export function lookThrough(E: EyeValues, cam: Camera, w: number, h: number): Ma
   if (persp) E.lens.value.set(n * f / (f - n), n / (f - n), 0, 0); else E.lens.value.set(0, 0, f, n - f); E.nearFar.value.set(n, f); E.size.value.set(w, h); E.texel.value.set(1 / w, 1 / h); return E.viewProj.value
 }
 
+/** How near bodies are at every pixel, for shaders that '#include glass' with uniforms: { glassDepth: GLASS }. GLASS: of those one looks through, who show only the side that faces the eye; such a material says in userData.glass which shader draws its depth. SHAPES: of those in drawer.shapes, for their outline. */
+export const GLASS = { value: null as Sheet | null, as: 'depth' as const }, SHAPES = { value: null as Sheet | null, as: 'depth' as const }
+
 /** Draws one view of the scene with every effect. */
 export class Pipeline {
   readonly post: PostSettings = structuredClone(POST_DEFAULTS)
@@ -169,6 +172,7 @@ export class Pipeline {
     const on: Canvas = { ...face(T.color), depth: T.depth.faces[0] && T.depthFace, depthFormat: T.depth.made }, late = drawer.pick('late', this.sight, drawer.on(on))
     if (late.length) {
       if (this.needsCopy > 0) { const x = this.fx('copy'); x.uniforms.tMap.value = T.color; this.run(x, face(T.copy)) }
+      drawer.near(late, this.sight).forEach((list, i) => { if (!list.length) return; const to = T.needNear(i), u = i ? SHAPES : GLASS; this.nearest(list, to); if (u.value !== to) { u.value = to; for (const r of late) if ((r.m as Shader).uniforms?.glassDepth === u) r.dress.again() } })
       const pass = gpu.pass(on, { label: 'late', clear: null, depth: 'read' }); drawer.draw(pass, late, this.sight, gpu.group0({ ...maps, sceneDepth: T.depth.card.view, sceneColor: T.copy.card.view }), at); pass.end()
     }
     const src = T.color, final = this.fx('grade'), F = final.uniforms; let part: Sheet | undefined
@@ -210,7 +214,12 @@ export class Pipeline {
       let t = T.needLast(0); if (soft) F.uC.value.w = 0; this.run(final, face(t)); own.forEach((x, i) => { if (x.uniforms.tMap) x.uniforms.tMap.value = t; if (!soft && i === own.length - 1) return this.run(x, to, o); this.run(x, face(t = T.needLast((i + 1) % 2))) })
       if (soft) { const x = this.fx('smooth'); x.uniforms.tMap.value = t; x.uniforms.step.value.set(1 / w, 1 / h); x.uniforms.time.value = F.time.value; x.uniforms.grainy.value = P.grain; this.run(x, to, o) }
     }
-    gpu.submit()
+    gpu.submit(); if (night) gpu.turns.SUN = false
+  }
+  /** Draws how near these things are to the eye of this picture, each pixel the nearest of them. */
+  private nearest(list: ReturnType<Drawer['near']>[0], to: Sheet) {
+    const { gpu, casting: C, eyes: E } = this, e = C.viewProj.value.copy(E.viewProj.value).elements; for (let i = 0; i < 4; i++) e[i * 4 + 2] = e[i * 4 + 3] - e[i * 4 + 2]; C.eye.value.copy(E.eye.value); C.look.value.copy(E.look.value); C.casting.value = 1; gpu.count.passes++
+    const pass = gpu.encoder.beginRenderPass({ label: 'glass', colorAttachments: [], depthStencilAttachment: { view: to.faces[0], depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' } }); this.drawer.draw(pass, list, this.sight, gpu.group0(), gpu.eye(C)); pass.end()
   }
   /** Width of the page's picture in page pixels. */ across = 1
   private get smooths() { const P = this.post; return this.quality.smooth && !(P.pixel > 1) && !(P.palette > 1) }
@@ -289,9 +298,10 @@ class Targets {
   }
   /** Without several samples: the scene before contact darkening. */ before?: Sheet
   private sheet(name: string, w: number, h: number, f: GPUTextureFormat, o: { samples?: 1 | 4; mips?: number } = {}) { const s = this.gpu.pictures.sheet(name, w, h, f, o); this.all.push(s); return s }
-  private ink?: Sheet; private lasts: Sheet[] = []; private dof?: Sheet
+  private ink?: Sheet; private lasts: Sheet[] = []; private dof?: Sheet; private nears: Sheet[] = []
   /** The finished picture, before its edges are smoothed. */
   needLast(i: number) { return this.lasts[i] ??= this.sheet('last', this.w, this.h, 'rgba8unorm') }
+  needNear(i: number) { return this.nears[i] ??= this.sheet('near bodies', this.w, this.h, 'depth32float') }
   needDof() { return this.dof ??= this.sheet('focus', this.copy.w, this.copy.h, HDR) }
   needInk() { return this.ink ??= this.sheet('ink', this.copy.w, this.copy.h, 'r8unorm', { mips: Math.floor(Math.log2(Math.max(this.copy.w, this.copy.h))) + 1 }) }
   dispose() { for (const s of this.all) s.dispose() }

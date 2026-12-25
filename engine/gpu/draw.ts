@@ -97,6 +97,8 @@ export class Sight {
 export type DrawnBy = BufferGeometry & { drawnBy?: { buffer: GPUBuffer; at: number; about: number } }
 /** A geometry of many copies that says where in the world each of them lies: a ball round it (x, y, z, radius). Every eye and every shadow then draws only those it sees. */
 export type Strewn = BufferGeometry & { balls?: Float32Array }
+/** What only depth is drawn on. */
+export const DEPTH: Canvas = { w: 1, h: 1, colors: [], fine: [], formats: [], depthFormat: 'depth32float', samples: 1 }
 /** Where things are drawn: what the pictures of a target are made of. */
 interface On { id: number; formats: GPUTextureFormat[]; depthFormat?: GPUTextureFormat; samples: number }
 
@@ -143,8 +145,14 @@ export class Drawer {
   }
   /** Asks for the shaders of all that is there, in sight or not. */
   ready(solid: On, late: On, shadows: GPUTextureFormat[]) {
-    const dark = shadows.map((f) => this.on({ w: 1, h: 1, colors: [], fine: [], formats: [], depthFormat: f, samples: 1 }))
-    for (const t of this.things) for (const [i, m] of (Array.isArray((t.o as any).material) ? (t.o as any).material : [(t.o as any).material]).entries()) { if (!m) continue; const g = Array.isArray((t.o as any).material) ? i : -1, after = t.late || m.transparent || !!m.userData.late; this.rec(t, m, g, after ? 'late' : 'solid', after ? late : solid); if (t.o.castShadow && (!after || m.userData.casts)) for (const d of dark) this.rec(t, m, g, 'shadow', d) }
+    const dark = shadows.map((f) => this.on({ ...DEPTH, depthFormat: f }))
+    for (const t of this.things) for (const [i, m] of (Array.isArray((t.o as any).material) ? (t.o as any).material : [(t.o as any).material]).entries()) { if (!m) continue; const g = Array.isArray((t.o as any).material) ? i : -1, after = t.late || m.transparent || !!m.userData.late; this.rec(t, m, g, after ? 'late' : 'solid', after ? late : solid); if (t.o.castShadow && (!after || m.userData.casts)) for (const d of dark) this.rec(t, m, g, 'shadow', d); if (m.userData.glass) this.rec(t, m.userData.glass, g, 'shadow', this.on(DEPTH)); if (this.shapes.has(t.o)) this.rec(t, m, g, 'shadow', this.on(DEPTH)) }
+  }
+  /** Whatever throws its shadow and is in here has its shape drawn for whoever wants its outline: see near(). */ readonly shapes = new Set<Object3D>()
+  /** What draws the depth, and nothing else, of bodies one looks through (material.userData.glass), and of those in shapes. */
+  near(late: Rec[], sight: Sight): [Rec[], Rec[]] {
+    const on = this.on(DEPTH), glass: Rec[] = []; for (const r of late) { const m = r.m.userData.glass as Material | undefined, d = m && this.rec(r.of, m, r.group, 'shadow', on); if (d) glass.push(d) } if (!this.shapes.size) return [glass, []]
+    const { mask } = sight, { list } = this; sight.mask = -1; this.list = []; const shapes = this.pick('shadow', sight, on, (o) => this.shapes.has(o)); sight.mask = mask; this.list = list; return [glass, shapes]
   }
   private list: Rec[] = []
   /** Everything of one way that an eye sees, in the order in which it is best drawn. */
