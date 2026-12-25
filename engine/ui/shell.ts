@@ -491,7 +491,7 @@ export class Shell {
   }
 
   settings() {
-    const { g, ui } = this, S = g.save, w = (k: Word) => this.word(k), set = (k: string, v: any) => { S[k] = v; g.emit('setting', k, v) }, part = (k: string, first = 1) => ({ slide: [first, 0, 1] as [number, number, number], get: () => S[k] ?? first, set: (v: number) => set(k, v) })
+    const { g, ui } = this, S = g.save, w = (k: Word) => this.word(k), set = (k: string, v: any) => { S[k] = v; g.emit('setting', k, v) }, part = (k: string, first = 1) => ({ slide: [first, 0, 1, 0.1] as [number, number, number, number], get: () => S[k] ?? first, set: (v: number) => set(k, v) })
     // The input module knows what is worth changing for the device in use, and keeps it.
     const I = g.inputs, icons: Record<string, string> = { sensitivity: 'sensitivity', invert: 'invert', rumble: 'vibrate', touchSize: 'zoom', lefty: 'hand', assist: 'crosshair' }
     const qualities: Word[] = ['auto', 'low', 'medium', 'high', 'ultra'], sizes: [number, Word][] = [[0.88, 'small'], [1, 'normal'], [1.2, 'large'], [1.4, 'huge']]

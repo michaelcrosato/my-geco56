@@ -49,7 +49,7 @@ game({ title: 'Switchback: Mountain Rally', controls: ['jump'],
 | `text: '…'` | words to read, under their `label` |
 | `id` and `label` alone | chosen, it closes the sheet and is the answer |
 
-With all: `note` (a line below), `icon`, `group: 'Looks'` (a heading from here on), `locked: stars < 9 && 'Needs 9 stars'`, `hidden`, `light` (runs when lit, to show it in the scene), `reset: true` (one press puts back the first value). `get` reads your value again and again, `set` hears every change; without `get` the row remembers.
+With all: `note` (a line below), `icon`, `group: 'Looks'` (a heading), `locked: stars < 9 && 'Needs 9 stars'`, `hidden`, `light` (runs when lit, to show it in the scene), `reset: true` (one press puts back the first value). `get` reads your value again and again, `set` hears every change; without `get` the row remembers.
 
 ## g.ui.sheet
 `rows: () => […]` is asked again after every change. `tabs: { Engine: […], Paint: […] }` makes pages. `at: 'right'` stands beside the scene, which moves over. `live: true`: the game goes on; `player`: in their part of the screen; `cancel: false`: no way back. A sheet has `close()` and `redraw()`. Cards with pictures and prices: `g.menu`.
@@ -57,7 +57,7 @@ With all: `note` (a line below), `icon`, `group: 'Looks'` (a heading from here o
 In `settings` the groups `game`, `sound`, `controls` and `picture` are the built-in ones. `g.on('option', (id, value) => …)` hears of every row with an `id`.
 
 ## Menus all of your own
-`menu: false`: no title, pause menu or pause button; Escape, P, Start and a phone's back button are yours, and `g.on('pause', (player) => …)` says who pressed one. With `controls: false` the engine listens to no device at all.
+`menu: false`: no title, pause menu or pause button; Escape, P, Start and a phone's back button are yours, and `g.on('pause', (player) => …)` says who pressed one. With `controls: false` the engine hears no device either, until a screen of its own is open.
 
 ```ts
 const el = g.ui.el.appendChild(document.createElement('div')); el.className = 'my-title'; el.innerHTML = '<button>Start</button><input type="range">'
