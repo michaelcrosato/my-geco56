@@ -33,9 +33,10 @@ export class Gpu {
    * SOFT: soft edges of sun shadows (the finer qualities). SUN: there is one. COVER: snow or water lies about. TIDE: a sea or lakes that wet what stands in them. CONES: lamps that shine one way, and their shadows. ROOF: something keeps the sky off some places.
    * AIR: light can be seen on its way through the air, and banks of fog (render/air.ts).
    * LV_CUT: a level is cut open from above; a shader that may leave pixels out keeps many cards from skipping what is hidden behind other things. LV_SUN: the sun shines in at its windows. LV_AGE: it is worn or mouldy.
+   * NEAR: things that stand close to each other darken and light each other (render/bounce.ts).
    */
-  readonly turns = { SOFT: false, SUN: true, COVER: false, TIDE: false, CONES: false, ROOF: false, LV_CUT: false, LV_SUN: false, LV_AGE: false, AIR: false }
-  /** The same as a key. */ get turned() { const t = this.turns, r = this.common ? 1 : 0; return +t.SOFT | +t.SUN << 1 | +t.COVER << 2 | +t.CONES << 3 | +t.ROOF << 4 | (+t.LV_CUT & r) << 5 | (+t.LV_SUN & r) << 6 | (+t.LV_AGE & r) << 7 | +t.TIDE << 8 | +t.AIR << 9 }
+  readonly turns = { SOFT: false, SUN: true, COVER: false, TIDE: false, CONES: false, ROOF: false, LV_CUT: false, LV_SUN: false, LV_AGE: false, NEAR: false, AIR: false }
+  /** The same as a key. */ get turned() { const t = this.turns, r = this.common ? 1 : 0; return +t.SOFT | +t.SUN << 1 | +t.COVER << 2 | +t.CONES << 3 | +t.ROOF << 4 | (+t.LV_CUT & r) << 5 | (+t.LV_SUN & r) << 6 | (+t.LV_AGE & r) << 7 | +t.TIDE << 8 | +t.NEAR << 9 | +t.AIR << 10 }
   /** Seconds since the scene began, as the renderer says, and the shaders of materials that were first asked for later than a second into it: on a player's machine such a thing shows up a moment late. */ clockNow = 0; readonly late = new Map<string, number>(); /** @internal what is asked for now is meant for later */ foreseen = false
   /** Milliseconds the card needed for the last picture it told us about; 0 where it cannot say. */ time = 0
   encoder!: GPUCommandEncoder; private layouts = new Map<string, GPUBindGroupLayout>(); private programs = new Map<string, Program>(); private pipes = new Map<string, Pipe>(); private dresses = new Map<Material, Dress>(); private pipeLayouts = new Map<string, GPUPipelineLayout>()
@@ -46,8 +47,8 @@ export class Gpu {
   lampList!: GPUBuffer; lampGrid!: GPUBuffer
   /** What the whole scene tells everything lit in it: a level that lights whoever stands inside. */ common?: Common
   /**
-   * What the engine gives a shader beside its own things: to effects over the whole picture and to compute shaders; and to things in a scene (thingLayouts). Solid ones and their shadows cannot see the picture they
-   * are drawn into, so they do not get it: Chrome allows a shader no more than 16 pictures in all, and a rich ground in a level needs most of them for itself.
+   * What the engine gives a shader beside its own things: to effects over the whole picture and to compute shaders; and to things in a scene (thingLayouts). Solid ones and their shadows cannot read the
+   * depth they are drawn into, so they do not get it: Chrome allows a shader no more than 16 pictures in all, and a rich ground needs half of them for itself.
    */
   layout0!: GPUBindGroupLayout; private thingLayouts!: Record<Way, GPUBindGroupLayout>; private groups0 = new Map<string, GPUBindGroup>(); private blanks = new Map<string, Pic>(); private viewIds = new WeakMap<object, number>()
   private queries?: { set: GPUQuerySet; out: GPUBuffer; read: GPUBuffer; busy: boolean }; private timed = false
@@ -62,7 +63,7 @@ export class Gpu {
     const entries: GPUBindGroupLayoutEntry[] = [
       { binding: 0, visibility: V | F | C, buffer: { hasDynamicOffset: true, minBindingSize: this.eyeBlock.size * 4 } }, { binding: 1, visibility: V | F, buffer: { type: 'read-only-storage' } }, { binding: 2, visibility: V | F, buffer: { type: 'read-only-storage' } }, { binding: 3, visibility: V | F | C, buffer: { type: gl ? 'uniform' : 'read-only-storage' } }, ...(gl ? [] : [{ binding: 4, visibility: V | F | C, buffer: { type: 'read-only-storage' as const } }]),
       tex(5, '2d-array', 'depth'), { binding: 6, visibility: V | F | C, sampler: { type: 'comparison' } }, tex(7, '2d-array', 'depth'), tex(8, 'cube'), { binding: 10, visibility: V | F | C, sampler: {} }, { binding: 11, visibility: V | F | C, sampler: {} }, { binding: 17, visibility: V | F | C, sampler: { type: 'non-filtering' } }, tex(12, '2d'), tex(13, '2d'), tex(14, '2d'), tex(15, '2d'), tex(16, '2d', 'depth'),
-    ], air = gl ? [] : [tex(18, '3d')], solid = d.createBindGroupLayout({ label: 'globals of solid things', entries: [...entries.filter((e) => e.binding !== 15 && e.binding !== 16), ...air] })
+    ], air = gl ? [] : [tex(18, '3d')], solid = d.createBindGroupLayout({ label: 'globals of solid things', entries: [...entries.filter((e) => e.binding !== 16), ...air] })
     this.layout0 = d.createBindGroupLayout({ label: 'globals', entries }); this.thingLayouts = { solid, shadow: solid, skin: solid, late: d.createBindGroupLayout({ label: 'globals of late things', entries: [...entries, ...air] }) }
     this.thingsOn = this.bonesOn = this.copiesOn = this.lampList = this.lampGrid = undefined as any; this.grow(this.things.length / OBJ); this.growBones(this.bones.length / 4); this.growCopies(this.copies.length); this.lamps(new Float32Array(24), new Uint32Array(16)); if (this.common) { const { scene, uniforms, flags } = this.common; this.common = new Common(this, scene, uniforms, flags) }
     if (d.features.has('timestamp-query')) try { this.queries = { set: d.createQuerySet({ type: 'timestamp', count: 2 }), out: d.createBuffer({ size: 16, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC }), read: d.createBuffer({ size: 16, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }), busy: false } } catch { /* it cannot say */ }
@@ -130,8 +131,8 @@ export class Gpu {
   /** Bind group 0. way: for things that are drawn that way; for effects and compute shaders without. */
   group0(s: Shared = {}, /** None of the pictures of the world: while one of them may be what is painted. */ blind = false, way?: Way): GPUBindGroup {
     const P = blind ? NOTHING : PICTURES, pic = { env: this.picture(P.envMap.value, 'texture_cube<f32>'), air: this.picture(P.airMap.value), cloud: this.picture(P.cloudMap.value), roof: this.picture(P.roofMap.value) }
-    const views: Record<number, GPUTextureView> = { 5: s.sunMap ?? this.blank('texture_depth_2d_array').view, 7: s.lampMap ?? this.blank('texture_depth_2d_array').view, 8: pic.env.view, 12: pic.air.view, 13: pic.cloud.view, 14: pic.roof.view }, layout = way ? this.thingLayouts[way] : this.layout0
-    if (!way || way === 'late') { views[15] = s.sceneColor ?? this.blank('texture_2d<f32>').view; views[16] = s.sceneDepth ?? this.blank('texture_depth_2d').view } if (way && this.card.kind === 'webgpu') views[18] = s.airGrid ?? this.blank('texture_3d<f32>').view
+    const views: Record<number, GPUTextureView> = { 5: s.sunMap ?? this.blank('texture_depth_2d_array').view, 7: s.lampMap ?? this.blank('texture_depth_2d_array').view, 8: pic.env.view, 12: pic.air.view, 13: pic.cloud.view, 14: pic.roof.view, 15: s.sceneColor ?? this.blank('texture_2d<f32>').view }, layout = way ? this.thingLayouts[way] : this.layout0
+    if (!way || way === 'late') views[16] = s.sceneDepth ?? this.blank('texture_depth_2d').view; if (way && this.card.kind === 'webgpu') views[18] = s.airGrid ?? this.blank('texture_3d<f32>').view
     const key = this.id(layout) + ' ' + Object.values(views).map((v) => this.id(v)).join()
     let g = this.groups0.get(key); if (g) return g; if (this.groups0.size > 48) this.groups0.clear()
     const gl = this.card.kind === 'webgl2', smp = (wrap: number) => this.pictures.sampler({ wrapS: wrap, wrapT: wrap, wrapR: wrap, magFilter: 1006, minFilter: 1008 }), buffers: GPUBindGroupEntry[] = [this.thingsOn, this.bonesOn, this.lampList, ...(gl ? [] : [this.lampGrid])].map((buffer, i) => ({ binding: 1 + i, resource: { buffer } }))

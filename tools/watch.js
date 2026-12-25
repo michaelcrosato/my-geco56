@@ -19,6 +19,16 @@
     for (const [x, z] of spots) if (window.__geco.drawn([p.x + x * r, p.y + 0.5, p.z + z * r], [0, -1, 0], 0.5 + far, e._ob)) return true
     return false
   }
+  /** Is a player told where to go? By the words of each goal the seconds it stood there and nothing showed where; and for each place that was led to, how the player moved meanwhile. */
+  const ways = { bare: new Map(), led: [] }
+  const way = (g) => {
+    const p = g.player, me = p?.entity, H = p?.hud?.given ? p.hud : g.hud; if (!me?.alive || !H?.marks || g.over || g.filming || /^(free|fixed)$/.test(g.camera.mode) || (g.ui?.nav?.top && !g.ui.nav.top.loose)) return
+    const dt = EVERY / 60, text = H.given?.text; if (text && !H.leads && !me.flies /* the instruments of a pilot show who is where */) ways.bare.set(text, (ways.bare.get(text) ?? 0) + dt); if (window.__gecoMonkey?.on) { ways.now = undefined; return } // whoever mashes buttons goes nowhere in particular
+    const here = me.place, sign = H.marks.filter((m) => m.alive && m.to && m.o.edge !== false).sort((a, b) => a.at.distanceTo(here) - b.at.distanceTo(here))[0], to = g.guide?.of(p)?.at(p), at = to ? to.place ?? to : sign?.at; if (!at) { ways.now = undefined; return }
+    const thing = to?.place ? to : sign?.to?.place ? sign.to : undefined, key = thing ? `#${thing.id}` : place(at), dx = at.x - here.x, dz = at.z - here.z, d = Math.hypot(dx, dz), v = me.vel, fast = Math.hypot(v.x, v.z)
+    let w = ways.now; if (w?.key !== key) { const f = thing ? called(thing) : place(at), look = p.input.yaw; w = ways.now = { key, name: f, first: d, min: d, last: d, run: 0, back: 0, began: g.time, away: d > 6 && (dx * Math.sin(look) + dz * Math.cos(look)) / d < -0.35 }; ways.led.push(w) }
+    w.min = Math.min(w.min, d); w.last = d; if (fast > 1 && d > 3) { w.run += dt; if ((dx * v.x + dz * v.z) / (d * fast) < -0.25) w.back += dt }
+  }
   /** What the menu says about the level being played. */
   const card = (g) => { const o = g.ui?.shell?.o, l = [...o?.levels ?? [], ...(o?.modes ?? []).flatMap((m) => m.levels || [])].find((x) => String(x.id) === String(g.sceneParams?.level)); return l ? [l.text, l.note].map((x) => { try { return typeof x === 'function' ? x(g.save) : x ?? '' } catch { return '' } }).join(' · ') : '' }
   /** Too far away for anybody to look at its feet. */
@@ -48,7 +58,7 @@
     const g = G(); if (o.idle) idle(g); if (g.$watched) { Object.assign(g.$watched, o); return } g.$watched = o; const tick = g._tick.bind(g); let n = 0, was, stood
     g._tick = async () => {
       const h = hero(g); if (h && h === was && h.pos.distanceTo(stood) > 3) h.$put = true // by the script: nobody can run that fast
-      await tick(); was = hero(g); if (was) stood = was.pos.clone(); if (!g.demo && ++n % EVERY === 0) look(g); if (g.$watched.films) await roll(g)
+      await tick(); was = hero(g); if (was) stood = was.pos.clone(); if (!g.demo && ++n % EVERY === 0) { look(g); way(g) } if (g.$watched.films) await roll(g)
     }
     const { win, lose, cutscene } = g; g.win = (x = {}) => { if (!g.over && !hero(g)?.$put) seen.wins.push({ card: card(g), params: { level: g.sceneParams?.level, mode: g.sceneParams?.mode }, time: r1(g.time), stars: x.stars, facts: Object.fromEntries([...Object.entries(x.best ?? {}), ...Object.entries(x.stats ?? {})].map(([k, v]) => [k, typeof v === 'object' ? JSON.stringify(v) : String(v)])) }); return win.call(g, x) }
     g.lose = (x) => { if (!g.over && seen.first && !seen.first.over) seen.first.over = r1(g.time); return lose.call(g, x) }
@@ -86,5 +96,5 @@
   /** Takes the hero out of the picture, or puts it back. */
   window.__gecoHide = (on) => { const g = G(), h = hero(g); if (!h) return; if (on) { h.$was = h.visible; h.visible = false } else h.visible = h.$was ?? true; g._frame(0, 1) }
   window.__gecoBody = body
-  window.__gecoSeen = () => ({ floats: [...seen.floats].map(([who, x]) => ({ who, ...x })), wins: seen.wins, first: seen.first, resting: resting() })
+  window.__gecoSeen = () => ({ floats: [...seen.floats].map(([who, x]) => ({ who, ...x })), wins: seen.wins, first: seen.first, resting: resting(), ways: { bare: [...ways.bare], led: ways.led } })
 })()

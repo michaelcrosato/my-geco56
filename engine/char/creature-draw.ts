@@ -162,8 +162,7 @@ const CREATURE: Hook = {
       }
       color += here * heart * near * select(0.25, 0.16, jelly); if (!jelly) { color = mix(color, hc * (0.5 + 0.35 * here) + heart * (0.1 + 0.9 * rim2), 0.62) * mix(0.82, 1.0, smoothstep(0.0, 0.3, high)); }
     }
-    let own = row(${SLOT.inner}).a; if (own > 0.0) { let least = min(hc.g, min(hc.r, hc.b)); color += hc * own * (0.5 + 1.8 * rim2) * (1.1 - 0.9 * max(hc.r, min(hc.g, hc.b) * 1.1) * step(0.6, least)); } // light of its own, most at the rim
-    mostly = saturate(dot(given + gleam, vec3f(1)) / max(dot(color, vec3f(1)), 1e-4));`,
+    let own = row(${SLOT.inner}).a; if (own > 0.0) { let least = min(hc.g, min(hc.r, hc.b)); color += hc * own * (0.5 + 1.8 * rim2) * (1.1 - 0.9 * max(hc.r, min(hc.g, hc.b) * 1.1) * step(0.6, least)); } // light of its own, most at the rim`,
 }
 const FUR: Hook = { ...CREATURE, name: 'creature fur', flags: { ...CREATURE.flags, FUR: 1, CUTS: 1 } }
 const skinMaterial = (fur = false) => { const m = hook(new MeshStandardMaterial({ alphaToCoverage: fur, alphaTest: fur ? 0.5 : 0 /* where a pixel has one sample only */ }), fur ? FUR : CREATURE); m.name = fur ? 'fur' : 'creature'; return m }

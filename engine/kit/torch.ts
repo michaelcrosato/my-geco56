@@ -53,7 +53,7 @@ struct Vary { at: vec3f, n: vec3f, along: f32 }
 }`
 export class Torch {
   on: boolean; /** What is left of the battery, 0..1. */ charge = 1; /** Seconds a full battery lasts. */ battery: number
-  /** The light itself, beam and spill. */ readonly lamp: Lamp; /** Light thrown back by whatever it shines on. */ readonly bounce: Lamp; /** What one sees in the hand. */ readonly body: Object3D
+  /** The light itself, beam and spill. */ readonly lamp: Lamp; /** Light thrown back by whatever it shines on: little of it where the picture itself finds that out (render/bounce.ts). */ readonly bounce: Lamp; /** What one sees in the hand. */ readonly body: Object3D
   private power: number; private reach: number; private near = 7; private haze?: Mesh<BufferGeometry, Shader>; private motes?: Mesh<BufferGeometry, Shader>; private dust = 0; private level = 0; private stutter = 0; private gauge?: { remove(): void }; private dir = new Vector3(0, 0, 1)
   constructor(readonly g: Game, readonly who: Character, o: TorchOptions) {
     const color = o.color ?? '#fff3e2', cone = o.cone ?? 0.95, range = o.range ?? 34; this.on = o.on ?? true; this.battery = o.battery ?? Infinity; this.power = o.power ?? 1; this.reach = range
@@ -92,7 +92,7 @@ export class Torch {
     const k = this.level * 0.017 * (clamp(this.near - head, 0.2, 13) + BACK) ** FALL * (0.5 + 0.5 * clamp((this.near - 2) / 8)) * open; l.dir.copy(_v); l.enabled = this.level > 0.01; l._f = k; l.power = this.power * 13
     if (!c.alive) { // it lies on the floor and shines on whoever did it
       l.pos.set(c.pos.x + cos * 0.35, c.pos.y + 0.14, c.pos.z - sin * 0.35); if (by) l.dir.set(by.pos.x, by.pos.y + 1.1, by.pos.z).sub(l.pos).normalize(); l._f = this.level * 0.3 }
-    const b = this.bounce; b.enabled = !!h && this.level > 0.01 && D < 12; if (h) { const o = clamp(D * 0.6, 0.4, 1.6), E = l.power * 60 * l._f / Math.max(0.3, D) ** 1.6; b.pos.copy(h.point).addScaledVector(h.normal, o); b.power = E * 0.0008 * Math.min(D, 6) ** 1.4; b._f = 1 }
+    const b = this.bounce; b.enabled = !!h && this.level > 0.01 && D < 12; if (h) { const o = clamp(D * 0.6, 0.4, 1.6), E = l.power * 60 * l._f / Math.max(0.3, D) ** 1.6; b.pos.copy(h.point).addScaledVector(h.normal, o); b.power = E * 0.0008 * Math.min(D, 6) ** 1.4 * (this.g.render.pipeline.bounces ? 0.35 : 1); b._f = 1 }
     // Close to a wall it hangs right beside the hands, and would show every fold of a sleeve in black and white. It never shines on them more strongly than from a metre away; what else comes back to them is even.
     if (fp) { const k = 1 - clamp((D - 0.6) / 1.8); b.power *= Math.min(1, _a.copy(eye).addScaledVector(aim, 0.25).distanceToSquared(b.pos)); fp.lighten(b.enabled ? 0.12 * this.level * k * k * (3 - 2 * k) : 0) }
     const H = this.haze; if (H) { if (H.parent !== g.scene) g.scene.add(H); H.visible = this.level > 0.02 && c.alive; H.position.copy(l.pos); H.lookAt(_a.copy(l.pos).add(l.dir)); H.material.uniforms.power.value = this.dust * this.level * clamp(this.near / 4, 0.12, 1) * Math.sqrt(open) }

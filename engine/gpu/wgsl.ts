@@ -5,8 +5,8 @@ import { fail, suggest } from '../core/errors'
 
 /** Switches for #if, and what stands for $NAME. */
 export type Flags = Record<string, boolean | number | string>
-/** A value of a shader. as: what kind of picture is to come, where there is none yet and it will not be a flat one. */
-export type Uniform = { value: any; as?: 'cube' | 'block' | 'layers' | 'depth' }
+/** A value of a shader. as: what kind of picture is to come, where there is none yet and it will not be a flat one. mip: only this one of its smaller copies, for a Work that makes the others from it. */
+export type Uniform = { value: any; as?: 'cube' | 'block' | 'layers' | 'depth'; mip?: number }
 /** Those kinds in WGSL. */
 export const KINDS = { cube: 'texture_cube<f32>', block: 'texture_3d<f32>', layers: 'texture_2d_array<f32>', depth: 'texture_depth_2d' }
 export type Uniforms = Record<string, Uniform>

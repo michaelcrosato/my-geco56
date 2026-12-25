@@ -279,8 +279,20 @@ fn lampLight(l: Lamp, at: vec3f, n: vec3f, dir: ptr<function, vec3f>) -> vec3f {
 }
 `)
 
+part('ambient', /* wgsl */`
+#include globals, maths
+/// Where a direction lies in the picture of the surroundings, which may have been turned.
+fn envDir(d: vec3f) -> vec3f { return d + vec3f(d.x * g.env.w - d.z * g.env.z, 0, d.z * g.env.w + d.x * g.env.z); }
+/// Light from all around on a surface that faces n.
+fn ambient(n: vec3f) -> vec3f { return mix(g.hemiGround, g.hemiSky, n.y * 0.5 + 0.5) / PI + textureSampleLevel(envMap, soft, envDir(n), g.env.y).rgb * g.env.x; }
+/// The surroundings as a mirror shows them, blurred as much as it is rough.
+fn mirror(d: vec3f, rough: f32) -> vec3f { return textureSampleLevel(envMap, soft, envDir(d), rough * (2.0 - rough) * g.env.y).rgb * g.env.x; }
+`)
 part('shade', /* wgsl */`
-#include globals, maths, air, open, sun, lamps
+#include globals, maths, air, open, sun, lamps, ambient
+#if NEAR
+#include before
+#endif
 #if LEVEL
 #include level
 #endif
@@ -316,12 +328,6 @@ struct Spot {
   front: bool,     // it is seen from its front side
 }
 
-/// Where a direction lies in the picture of the surroundings, which may have been turned.
-fn envDir(d: vec3f) -> vec3f { return d + vec3f(d.x * g.env.w - d.z * g.env.z, 0, d.z * g.env.w + d.x * g.env.z); }
-/// Light from all around on a surface that faces n.
-fn ambient(n: vec3f) -> vec3f { return mix(g.hemiGround, g.hemiSky, n.y * 0.5 + 0.5) / PI + textureSampleLevel(envMap, soft, envDir(n), g.env.y).rgb * g.env.x; }
-/// The surroundings as a mirror shows them, blurred as much as it is rough.
-fn mirror(d: vec3f, rough: f32) -> vec3f { return textureSampleLevel(envMap, soft, envDir(d), rough * (2.0 - rough) * g.env.y).rgb * g.env.x; }
 /// Where a surface looks for what it mirrors: the rougher it is, the more from right above itself, and not from behind its own edge.
 fn glance(view: vec3f, n: vec3f, rough: f32) -> vec3f { return normalize(mix(reflect(-view, n), n, pow4(rough))); }
 /// What is seen in a surface that faces n. The flag GREY says how much of its colour the lower half of that loses: a car stands on a road, not on the meadow all around.
@@ -355,11 +361,14 @@ fn lightFrom(s: Surface, p: Spot, dir: vec3f, color: vec3f, f0: vec3f, dull: ptr
 }
 /// What is left of light from all around in a crease. Light surfaces throw it back and forth in there, so they darken less.
 fn creased(open: f32, c: vec3f) -> vec3f { let x = ((open * (2.0404 * c - 0.3324) - 4.7951 * c + 0.6417) * open + 2.7552 * c + 0.6903) * open; return max(vec3f(open), x); }
-/// What that light was made of when shade() was asked last, for hooks at //!lit: scattered and thrown back by the surface, from lamps and sun (dull, shiny) and from all around (given, gleam).
-struct Parts { dull: vec3f, shiny: vec3f, given: vec3f, gleam: vec3f }
+/// What that light was made of when shade() was asked last, for hooks at //!lit: scattered and thrown back by the surface, from lamps and sun (dull, shiny) and from all around (given, gleam). left: how much of the
+/// light from all around things close by let through, which is in there already; what a hook adds that comes from outside goes by it too.
+struct Parts { dull: vec3f, shiny: vec3f, given: vec3f, gleam: vec3f, left: vec3f }
 var<private> parts: Parts;
-/// The light that leaves a surface towards the eye. mostly: how much of it came from all around and not from a lamp or the sun, 0..1 (contact shadows may take that away).
-fn shade(surface: Surface, p: Spot, mostly: ptr<function, f32>) -> vec3f {
+/// The darkness where things touch is a little warmer than grey.
+fn dimmed(a: f32) -> vec3f { return mix(vec3f(a), pow(vec3f(a), vec3f(0.86, 0.96, 0.92)), 0.7); }
+/// The light that leaves a surface towards the eye.
+fn shade(surface: Surface, p: Spot) -> vec3f {
   var s = surface; let px = floor(p.clip.xy); let bend = max(abs(dpdx(p.flat)), abs(dpdy(p.flat))); s.rough = min(max(s.rough, 0.045) + max3(bend), 1.0); s.coatRough = min(max(s.coatRough, 0.045) + max3(bend), 1.0);
   var back = vec2f(0, 1); if (s.matt < 0.5) { back = dfg(s.rough, saturate(dot(s.normal, p.view))); } // before a level smooths what is finer than a pixel: each wave still mirrors as much as its slope says
 #if LEVEL
@@ -396,19 +405,30 @@ fn shade(surface: Surface, p: Spot, mostly: ptr<function, f32>) -> vec3f {
     let v = g.eyeLightAt - p.at; let d = length(v); var k = (1.0 - smoothstep(g.eyeLight.w * 0.35, g.eyeLight.w, d)) / (1.0 + d * d * 0.16) * smoothstep(0.1, 0.9, d); if (s.matt < 0.5) { k *= 0.4 / (0.06 + 2.2 * dot(s.albedo * (1.0 - s.metal), vec3f(0.3, 0.55, 0.15))); }
     if (k > 0.0) { around += g.eyeLight.rgb / PI * (k * (0.4 + 0.6 * saturate(dot(s.normal, v / max(d, 0.01)))) * saturate(1.0 - (dot(around, vec3f(0.33)) * PI + dot(dull, vec3f(4))) * 0.9)); }
   }
+  var left = vec3f(1); var lent = vec3f(0);
+#if NEAR
+  { // what stands close by keeps light away, mostly that from all around, and gives some of its own
+#if A2C
+    let deep = 1.0; // the map of the sun's shadow does not know single leaves and hairs: little light of any kind gets in between them
+#else
+    let deep = 0.3;
+#endif
+    let l = nearAt(p.at, 2.0 * fwidth(p.depth)); let direct = dimmed(mix(1.0, l.a, deep)); dull *= direct; shiny *= direct; left = dimmed(l.a); around = max(around * left + l.rgb, around * left * 0.3); lent = l.rgb * smoothstep(0.2, 0.7, s.rough);
+  }
+#endif
   var given = vec3f(0); var gleam = vec3f(0);
   if (s.matt > 0.5) { given = around * s.albedo * s.ao; }
   else {
     let hid = saturate(pow(nv + s.ao, exp2(-16.0 * s.rough - 1.0)) - 1.0 + s.ao); let body = s.albedo * (1.0 - s.metal);
-    gleam = seenIn(p.view, s.normal, s.rough) * tone * thrown(f0, back) * s.env * creased(hid, f0); given = around * body * (1.0 - thrown(vec3f(0.04), back).x) * creased(s.ao, body);
+    gleam = max(seenIn(p.view, s.normal, s.rough) * tone * left + lent, vec3f(0)) * thrown(f0, back) * s.env * creased(hid, f0); given = around * body * (1.0 - thrown(vec3f(0.04), back).x) * creased(s.ao, body);
   }
-  if (s.coat > 0.0) { let cv = saturate(dot(p.flat, p.view)); let k = dfg(s.coatRough, cv); let f = 0.04 * k.x + k.y; let c = seenIn(p.view, p.flat, s.coatRough) * tone * f * s.env; let keep = 1.0 - s.coat * (0.04 + 0.96 * pow5(1.0 - cv)); dull *= keep; given *= keep; gleam = gleam * keep + c * s.coat; }
+  if (s.coat > 0.0) { let cv = saturate(dot(p.flat, p.view)); let k = dfg(s.coatRough, cv); let f = 0.04 * k.x + k.y; let c = seenIn(p.view, p.flat, s.coatRough) * tone * left * f * s.env; let keep = 1.0 - s.coat * (0.04 + 0.96 * pow5(1.0 - cv)); dull *= keep; given *= keep; gleam = gleam * keep + c * s.coat; }
   if (s.sheen > 0.0) { given += around * s.sheen * pow(1.0 - nv, 3.0) * s.ao; }
-  parts = Parts(dull, shiny, given, gleam); var out = dull + shiny + given + gleam + s.glow;
+  parts = Parts(dull, shiny, given, gleam, left); var out = dull + shiny + given + gleam + s.glow;
 #if LEVEL
   out = lvShow(room, out);
 #endif
-  *mostly = saturate(max3(vec3f(dot(given + gleam, vec3f(1)))) / max(dot(out, vec3f(1)), 1e-4)); return out;
+  return out;
 }
 `)
 
@@ -455,6 +475,46 @@ part('before', /* wgsl */`
 #include globals
 /// Where a place was in the last picture of this view: 0..1 from the top left, and its depth. Depth -1: it was not in sight, or there is no last picture.
 fn beforeAt(at: vec3f) -> vec3f { let c = g.before * vec4f(at, 1); let p = c.xyz / max(c.w, 1e-6); if (g.fresh > 0.5 || c.w <= 0.0 || any(abs(p.xy) > vec2f(1))) { return vec3f(0, 0, -1); } return vec3f(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5, p.z); }
+#if !GL
+// What follows reads what the view has kept (render/seen.ts). It is there while solid things are drawn, and in the stage 'lit'.
+/// The solid scene of the last picture at a place on the screen (0..1): its light, and how many metres ahead it was.
+fn colorBefore(uv: vec2f) -> vec3f { let size = vec2f(textureDimensions(sceneColor)); return textureSampleLevel(sceneColor, soft, clamp(uv * vec2f(1, 0.5), 0.5 / size, vec2f(1, 0.5) - 0.5 / size), 0).rgb; }
+fn depthBefore(uv: vec2f) -> f32 { return textureLoad(sceneColor, vec2i(clamp(uv, vec2f(0), vec2f(0.99999)) * vec2f(textureDimensions(sceneColor)) * vec2f(1, 0.5)), 0).a; }
+/// A direction towards the eye as one whole number, as a single float holds it without loss, and back.
+fn wayOf(n: vec3f) -> f32 { let q = round(clamp(n.xy, vec2f(-1), vec2f(1)) * 2047.0 + 2047.0); return q.x + q.y * 4096.0; }
+fn facing(way: f32) -> vec3f { let y = floor(way / 4096.0); let q = vec2f(way - y * 4096.0, y) / 2047.0 - 1.0; return vec3f(q, sqrt(max(0.0, 1.0 - dot(q, q)))); }
+/// What things near by do to the light at a place (render/bounce.ts): the light they send there, less what was thought to come from where they stand (rgb), and how much they leave of the light from all around (a; nearFound() before it is made stronger, nearAt() after).
+/// loose: by how many metres its depth changes from pixel to pixel. fits: 0 where the last picture showed something else.
+fn nearFound(at: vec3f, loose: f32, fits: ptr<function, f32>) -> vec4f {
+  *fits = 0.0; let c = g.before * vec4f(at, 1); if (g.seen <= 0.0 || c.w <= 0.0) { return vec4f(0, 0, 0, 1); }
+  let all = vec2f(textureDimensions(sceneColor)); let size = all * vec2f(1, 0.5); let q = clamp((vec2f(c.x, -c.y) / c.w * 0.25 + 0.25) * g.size - 0.25, vec2f(0.5), size - 0.5); let off = abs(textureGather(3, sceneColor, soft, q / all) - c.w) / (0.02 * c.w + 0.03 * g.soft.w + loose);
+  let side = min(off.xy, off.wz); var u = q; if (max(max(off.x, off.y), max(off.z, off.w)) > 1.0) { let right = side.y < side.x; u = floor(q - 0.5) + 0.5 + vec2f(select(0.0, 1.0, right), select(0.0, 1.0, select(off.x < off.w, off.y < off.z, right))); } // at the rim of a thing: the one pixel that lies as far away as this place
+  *fits = saturate(2.0 - min(side.x, side.y)); return textureSampleLevel(sceneColor, soft, (u + vec2f(0, size.y)) / all, 0);
+}
+/// The same for what is drawn: where something moved out of the way, whatever lies beside it at the same distance says what it may be like.
+fn nearAt(at: vec3f, loose: f32) -> vec4f {
+  var fits = 0.0; var l = nearFound(at, loose, &fits);
+#if !WIND
+  if (g.seen > 0.0 && fits < 0.5) {
+    let c = g.before * vec4f(at, 1); let size = vec2i(textureDimensions(sceneColor)) / vec2i(1, 2); let q = vec2i((vec2f(c.x, -c.y) / max(c.w, 1e-3) * 0.25 + 0.25) * g.size); var least = 1e9; var u = q;
+    for (var k = 0; k < 8; k++) { let far = select(5, 13, k > 3); let t = clamp(q + select(vec2i(0, far), vec2i(far, 0), (k & 2) == 0) * select(1, -1, (k & 1) == 0), vec2i(0), size - 1); let off = abs(textureLoad(sceneColor, t, 0).a - c.w); if (off < least) { least = off; u = t; } }
+    let other = saturate(2.0 - least / (0.05 * c.w + 0.1 * g.soft.w + 4.0 * loose)); if (other > fits) { fits = other; l = textureLoad(sceneColor, u + vec2i(0, size.y), 0); }
+  }
+#endif
+  return vec4f(l.rgb * fits, pow(l.a, max(g.seen, 1e-3))); // blades of grass and leaves hardly ever find their own pixel: they are as dark as what stands around them
+}
+/// For what lies behind everything, such as the sky: how much of its light comes through in one direction. Between leaves that stand close together it is as dark as they are, or a crown before a bright sky would look like frost.
+/// Leaves are told from walls and people by how much they are apart in depth from pixel to pixel. ray: the way from the eye to one metre ahead.
+fn throughGaps(ray: vec3f) -> f32 {
+  if (g.seen <= 0.0) { return 1.0; } let all = vec2f(textureDimensions(sceneColor)); let size = all * vec2f(1, 0.5); let sky = g.nearFar.y * 0.98; var z = g.nearFar.y; var q = vec2f(0); var far = vec4f(0);
+  for (var k = 0; k < 2; k++) { // what stood before that part of the sky in the last picture, and whether it still does
+    let c = g.before * vec4f(g.eye + ray * z, 1); if (c.w <= 0.0) { return 1.0; } q = clamp((vec2f(c.x, -c.y) / c.w * 0.25 + 0.25) * g.size - 0.25, vec2f(0.5), size - 0.5);
+    far = textureGather(3, sceneColor, soft, q / all); z = min(min(far.x, far.y), min(far.z, far.w)); if (z > sky) { return 1.0; }
+  }
+  let there = far <= vec4f(sky); let apart = select(vec4f(0), far - z, there); let dark = select(vec4f(1), textureGather(3, sceneColor, soft, (q + vec2f(0, size.y)) / all), there);
+  return mix(1.0, pow(dot(dark, vec4f(0.25)), g.seen), saturate(max(max(apart.x, apart.y), max(apart.z, apart.w)) / (0.015 * z)));
+}
+#endif
 `)
 
 // ---- what lies behind, for water, glass and effects ----

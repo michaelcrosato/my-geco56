@@ -15,7 +15,7 @@ export function effect(name: string, code: string, uniforms: Uniforms = {}, o: P
 const u = <T>(value: T) => ({ value }), pic = () => u<any>(null), v2 = () => u(new Vector2()), v3 = () => u(new Vector3()), v4 = () => u(new Vector4())
 
 part('eyespace', /* wgsl */`
-#include screen
+#include globals, maths, behind
 /// A place on the screen that lies z metres ahead, as the eye sees it: x right, y up, looking along -z.
 fn eyeAt(uv: vec2f, z: f32) -> vec3f { return vec3f(vec2f(uv.x * 2.0 - 1.0 + g.proj[2][0], 1.0 - uv.y * 2.0 + g.proj[2][1]) / vec2f(g.proj[0][0], g.proj[1][1]) * z, -z); }
 fn isSky(z: f32) -> bool { return z > g.nearFar.y * 0.98; }
@@ -36,39 +36,6 @@ export const PASSES = {
   depth: () => new Shader({ name: 'depth', blending: 0, depthFunc: 1, uniforms: { fine: pic() }, code: /* wgsl */`#include screen
 //!material
 @fragment fn pixel(v: Vary) -> @builtin(frag_depth) f32 { return textureLoad(fine, vec2i(v.clip.xy), 0); }` }),
-  /** Four samples of every pixel become one, bright ones counting less, so that the rim of a dark thing before the sky stays smooth; and corners get darker. */
-  compose: () => effect('compose', /* wgsl */`#include eyespace, air
-fn taken(p: vec2i) -> vec4f {
-#if MANY
-  var s = vec4f(0); var w = 0.0; for (var i = 0; i < 4; i++) { let c = min(sound(textureLoad(tScene, p, i)), vec4f(500)); let k = 1.0 / (1.0 + max3(c.rgb)); s += vec4f(c.rgb * k, c.a * k); w += k; } return s / w;
-#else
-  return sound(textureLoad(tScene, p, 0));
-#endif
-}
-fn paint(uv: vec2f, px: vec2f) -> vec4f {
-  let c = taken(vec2i(px)); let keep = select(c.a, 1.0, m.blank > 0.5); let z = behindDepth(uv); if (m.amount <= 0.0 || isSky(z)) { return vec4f(c.rgb, keep); }
-  var s = 0.0; var w = 0.0; for (var i = 0; i < 4; i++) { let t = textureSampleLevel(tAo, tAoS, uv + (vec2f(f32(i & 1), f32(i >> 1)) - 0.5) * m.step, 0); let k = 1e-3 + exp(-abs(t.g - z) / (0.03 * z + 0.02)); s += t.r * k; w += k; }
-  let at = (g.toWorld * vec4f(eyeAt(uv, z), 1)).xyz; let a = mix(1.0, pow(s / w, m.amount), (1.0 - airAmount(at, g.eye)) * saturate(c.a)); return vec4f(c.rgb * mix(vec3f(a), pow(vec3f(a), vec3f(0.86, 0.96, 0.92)), 0.7), keep);
-}`, { tScene: pic(), tAo: pic(), step: v2(), amount: u(1), blank: u(0) }),
-  ao: () => effect('contact shadows', /* wgsl */`#include eyespace
-/// The place that a pixel shows: its depth belongs to its middle, and read as if it lay beside it flat ground would become steps that darken each other.
-fn placeAt(q: vec2f) -> vec3f { let t = (floor(q * g.size) + 0.5) * g.texel; return eyeAt(t, behindDepth(t)); }
-fn paint(uv: vec2f, px: vec2f) -> vec4f {
-  let p = placeAt(uv); let z = -p.z; if (isSky(z)) { return vec4f(1, 0, 0, 1); }
-  let e = m.step; let l = placeAt(uv - vec2f(e.x, 0)); let r = placeAt(uv + vec2f(e.x, 0)); let b = placeAt(uv + vec2f(0, e.y)); let t = placeAt(uv - vec2f(0, e.y));
-  let n = normalize(cross(select(r - p, p - l, abs(l.z - p.z) < abs(r.z - p.z)), select(t - p, p - b, abs(b.z - p.z) < abs(t.z - p.z)))); let v = normalize(-p);
-  let q4 = vec2i(px) & vec2i(3); let noise = f32(((q4.x + q4.y) & 3) * 4 + q4.x) / 16.0 + 0.03; let noise2 = f32((q4.y - q4.x) & 3) * 0.25 + 0.125;
-  let rad = m.radius * (1.0 + min(2.0, z * 0.02)); var sr = 0.5 * rad * vec2f(g.proj[0][0], g.proj[1][1]) / z; let wide = sr.y / e.y; if (wide < 1.5) { return vec4f(1, z, 0, 1); } sr *= min(1.0, 90.0 / wide); let least = 1.3 / min(wide, 90.0); var vis = 0.0; // the nearest look goes to another pixel than this one, which says nothing about its surroundings
-  for (var s = 0; s < 3; s++) {
-    let phi = (f32(s) + noise) * PI / 3.0; let dir = vec2f(cos(phi), sin(phi)); let dv = vec3f(dir, 0); let ortho = dv - dot(dv, v) * v; let axis = normalize(cross(dv, v)); let pn = n - axis * dot(n, axis); let pl = length(pn); let cn = clamp(dot(pn, v) / max(pl, 1e-4), -1.0, 1.0); let na = sign(dot(ortho, pn)) * acos(cn);
-    var hc = vec2f(-1); for (var side = 0; side < 2; side++) { for (var i = 0; i < 5; i++) {
-      var k = (f32(i) + noise2) / 5.0; k = mix(least, 1.0, k * k); let q = uv + select(-1.0, 1.0, side == 0) * vec2f(dir.x, -dir.y) * sr * k; if (any(q < vec2f(0)) || any(q > vec2f(1))) { continue; }
-      let sp = placeAt(q) - p; let len = length(sp); if (len < 1e-5) { continue; } let fade = clamp(1.0 - (len - rad * 0.4) / (rad * 0.6), 0.0, 1.0); let c = mix(-1.0, dot(sp, v) / max(len, 1e-4), fade); hc[side] = max(hc[side], c);
-    } }
-    let h1 = na + clamp(acos(clamp(hc.x, -1.0, 1.0)) - na, -PI / 2.0, PI / 2.0); let h2 = na + clamp(-acos(clamp(hc.y, -1.0, 1.0)) - na, -PI / 2.0, PI / 2.0); let sn = sin(na); vis += pl * 0.25 * ((cn + 2.0 * h1 * sn - cos(2.0 * h1 - na)) + (cn + 2.0 * h2 * sn - cos(2.0 * h2 - na)));
-  }
-  return vec4f(clamp(vis / 3.0, 0.0, 1.0), z, 0, 1);
-}`, { step: v2(), radius: u(1) }),
   /** Blurs along one direction without crossing the rim of things. */
   soften: () => effect('soften', /* wgsl */`
 fn paint(uv: vec2f, px: vec2f) -> vec4f {
