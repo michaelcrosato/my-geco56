@@ -20,9 +20,9 @@ Levels, modes, a lobby, own buttons, sliders and switches, whole screens of rows
 The look picks one; `theme: 'candy'` another (`clean storybook cinematic comic candy craft neon horror noir western scifi soft pixel tech`); `theme: { base: 'scifi', accent: '#2f8f6b', paper: '#10231f', title: 'bangers' }` makes one your own (`./geco find font`).
 
 ## On the display (g.hud)
-Places (`at`): `top-left top top-right left right bottom-left bottom bottom-right center`. Messages and signs keep clear.
+Places (`at`): `top-left top top-right left right bottom-left bottom bottom-right center`.
 
-`text(id, { value: () => '…', at: 'top', size: 'small' | 'big' | 'huge' })` · `toast(text, { icon, kind: 'good' | 'warn' | 'bad' })` · `warning('Wrong way!')`, called on every step while it is true · `banner('Wave 3', 'Fliers incoming')`, big for a second, then a strip; `{ hold: true }` stops the game for a boss · `timer(id, { from: 90, done })` · `boss(entity)` · `prompt('Open', 'interact')`, `prompt(null)` · `crosshair('dot')`, `hit(kill?)` · `slots(id, { items: () => [{ icon, count, cooldown }], selected })` · `html(id, '<b>…</b>', { at })` · `hide` `show` `remove(id)`
+`text(id, { value: () => '…', at: 'top', size: 'small' | 'big' | 'huge' })` · `toast(text, { icon, kind: 'good' | 'warn' | 'bad' })` · `warning('Wrong way!')`, called on every step while it is true · `banner('Wave 3', 'Fliers incoming')`, big for a second, then a line; `{ hold: true }` stops the game for a boss · `timer(id, { from: 90, done })` · `boss(entity)` · `prompt('Open', 'interact')`, `prompt(null)` · `crosshair('dot')`, `hit(kill?)` · `slots(id, { items: () => [{ icon, count, cooldown }], selected })` · `html(id, '<b>…</b>', { at })` · `hide` `show` `remove(id)`
 
 **Calm** by itself in first person and dark looks: goal, bars and counts show for seconds when they change or Tab is held; `keep: true` keeps one there, `g.hud.calm = false` all. Touch buttons come with their use: fire with a gun, `throw` with `count('bottles')` above 0.
 
@@ -31,6 +31,24 @@ Places (`at`): `top-left top top-right left right bottom-left bottom bottom-righ
 In the world: `marker(entity | place, { icon, label, distance })` → `{ remove() }` · `health(entity)` · `popup(at, '-20', { color, crit })` · `minimap({ range, icons: { enemy: '#f44', chest: { icon: 'chest' } } })`
 
 `player.hud`: their part of a split screen, or a corner.
+
+## The display makes way
+Nothing lies on anything: parts of the display and thumbs first, then whoever speaks, then messages. Who finds no room stands beside it, gets smaller or waits. By itself:
+
+| | |
+|---|---|
+| while somebody fights, races, aims or is hunted, messages are small, one at a time, and banners a line | `g.hud.busy = false`, `true`, `() => cooking` |
+| one lesson at a time, gone once it is done | `hint(text, { done })` |
+| a boss in the big bar has no bar over the head | `g.hud.hide('boss')` |
+| on a split screen each part gets what is said to all; what all share stands over the seam | `player.hud` for one |
+| what a small screen has no room for stays away, the map first | `check` names it |
+
+```ts
+const gauge = g.root.appendChild(document.createElement('div')); gauge.dataset.solid = ''    // your own HTML: <div data-solid>. Messages keep clear of it
+gauge.style.cssText = 'position:absolute;right:20px;top:40%'; gauge.textContent = 'Fuel 80 %'
+const { left, top, right, bottom } = g.hud.free()    // the part nothing covers, in pixels, for a camera or a board of your own; free(player) for theirs
+```
+`./geco check` fills the display to the brim on every device and says what lies on what; in a test `await t.crowd(); t.equal(t.overlaps(), [])`.
 
 ## Asking and telling
 ```ts

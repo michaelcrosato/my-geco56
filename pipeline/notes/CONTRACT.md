@@ -42,6 +42,13 @@ Geco is a 3D game engine whose users are AI agents, almost always Claude Opus. A
 - Whoever wants something in the head uses `Head` (`add`, `meta`, `first`): the later of two tags of one name takes the place of the earlier. What a game says in `game({ … })` is known to the build from `readConfig(entry)` in `tools/config.mjs`, which runs its files with stand-ins for all they import; `plain(value)` gives what can be written down.
 - `tools/parts.mjs` knows why each asset is packed and what nobody ever used: commands leave a list of it in `.cache/used`. A new method of `g` goes into `engine/needs/physics.json`: under `air` if it never makes anything solid.
 
+## Who stands where on the screen
+- One keeper of space for all: `g.ui.room` (`engine/ui/room.ts`). Whatever takes room is written down there with its rank (`RANK`: parts of the display and thumbs, warnings, speech, messages, lettering), in pixels of the whole picture. Nobody measures the display or computes a place of their own.
+- `Ui.seat()` gives everybody their place when something has changed, once a picture: first what stays (`Hud.lay`), then whoever speaks (`Talk.stand`), then the words (`Hud.tell`). `room.turn` counts every change, `room.stood` only those of things that stay: `g.hud.free()` is as old as that.
+- A kit puts its parts on the display with `g.hud.html`, or marks its own panel `data-solid` (`"passing"` if it goes again), or calls `room.hold(who, RANK.part, [box])` and `room.hold(who, 0)` when it is gone. To find a place itself: `room.near(area)`, `find`, `row` (for words that take the width they get), `aside` (for small things over the world).
+- `ui.lane = true` while a race or a match is on: messages are small and come one at a time.
+- `tests/crowd.test.mjs` fills the display to the brim on every device; new parts of it belong into `window.__gecoCrowd` in `tools/pilot.js`.
+
 ## Style
 Compact, readable TypeScript in the style of the existing files: 2 spaces, no semicolons, single quotes, short names, comments only where the code cannot say it. No dead code, no TODOs, no placeholder features. Public JSDoc in plain words.
 Do not commit; the integrator commits.
