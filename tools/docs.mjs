@@ -2,6 +2,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { ROOT, UsageError } from './build.mjs'
+import { anywhere, instead, said } from './instead.mjs'
 const dir = path.join(ROOT, 'docs')
 /** An agent's shell shows 30,000 characters of a command and of a longer answer only the first 2,000. */
 export const LIMIT = 29000
@@ -77,6 +78,7 @@ function follow(name, done) {
       const inside = m && new RegExp(`\\b${s}\\??\\s*\\([^;}]*`).exec(m.sig)
       if (inside) return memberText({ on: `${shown(m.on)}.${m.name}`, name: s, sig: inside[0].trim(), doc: m.doc }, done)
       const list = [...new Set(function* () { for (let c = cls; c; c = a.classes[c]?.up) yield* a.classes[c].members.map((x) => x.name) }())], near = closest(s, list)
+      const ours = instead(cls, s); if (ours) return `${cls} has no "${s}". ${said(ours)}\n${follow(ours.path, done) ?? ''}`
       return near ? `${cls} has no "${s}"; this is ${near}:\n${memberText(member(cls, near), done)}` : `${cls} has no "${s}". It has: ${list.join(', ')}`
     }
     m = next; if (steps.length) { const k = kinds(m.sig); cls = k.find((c) => member(c, steps[0])) ?? k[0]; if (!cls) { const o = [...m.sig.matchAll(/\b[A-Z]\w+\b/g)].map((x) => x[0]).find((n) => a.options[n]); return o ? `${name}: one of ${optionList(o, done)}` : memberText(m, done) } }
@@ -173,6 +175,7 @@ export function docs(what) {
     const got = answer(x, done); if (got) { put(x, got); continue }
     if (/^(THREE\.)?((Raw)?ShaderMaterial|WebGL\w+|EffectComposer|\w+Pass|onBeforeCompile|GLSL)$/i.test(x) && !api().classes[x]) { put(x, `${x.replace('THREE.', '')} belongs to WebGL, which this engine does not use: it draws with WebGPU. Shaders of your own, changed materials, painted pictures and effects over the screen:\n\n${fs.readFileSync(path.join(ROOT, 'docs', 'shaders.md'), 'utf8').trim()}`); continue }
     if (isThree(x)) { put(x, `${x.replace('THREE.', '')} is a class of three.js: import { THREE } from 'geco', then new THREE.${x.replace('THREE.', '')}(…).${/Vector3$/.test(x) ? ' vec(x, y, z), also from geco, makes one too.' : ''} More: ./geco docs engine`); continue }
+    const ours = list.length === 1 && !isName(x) ? anywhere(x) : []; if (ours.length) { put(x, `"${x}" is called something else here.\n${ours.slice(0, 3).map(said).join('\n')}`); if (search(x).length) unknown.push([x, []]); continue }
     if (!isName(x) && search(x).length) { unknown.push([x, []]); continue }
     const near = isName(x) ? guess(x) : [], a = near[0]
     if (a?.all) { const t = answer(a.id.replace(/^g\./, 'g.'), done); if (t) { put(x, `There is no ${x}; this is ${a.id}:\n${t}`); continue } }

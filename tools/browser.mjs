@@ -6,6 +6,7 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { ROOT, UsageError } from './build.mjs'
 import { loadCatalog } from './catalog.mjs'
+import { answer } from './instead.mjs'
 import { room } from './room.mjs'
 import { mistake } from './wgsl.mjs'
 
@@ -146,10 +147,12 @@ function lineOf(m, row) {
 /** [source, line, column] of a place in the generated code; row counts from 0, column from 1. */
 export function findPlace(m, row, column) { let hit; for (const s of row < 0 ? [] : lineOf(m, row)) { if (s[0] > column - 1) break; hit = s } return hit && [m.sources[hit[1]], hit[2] + 1, hit[3] + 1] }
 /** Adds "main.ts:42:7" to an error that came from the game's code. */
+/** What to call instead of something that is not a function, unless the message says so itself. */
+const cured = (text) => { const m = !/\n\s*Fix: /.test(text) && /\b([\w$]+)\.(\w+) is not a function/.exec(text); return m ? `${text}\n  Fix: ${answer(text) ?? `./geco docs ${m[1]}.${m[2]} tells what there is.`}` : text }
 export function mapStack(built, r) {
-  if (!r.stack || !built.map) return r.text
+  if (!r.stack || !built.map) return cured(r.text)
   const m = readMap(built.map, true), found = []
   for (const at of r.stack.matchAll(/\.html[^:\s]*:(\d+):(\d+)\)?$/gm)) { const p = findPlace(m, +at[1] - 1 - built.lineOffset, +at[2]); if (p) found.push([path.resolve(built.cwd, p[0]), p[1], p[2]]) }
   const own = found.filter(([f]) => f.startsWith(built.game.dir)), show = own.length ? own.slice(0, 3) : found.slice(0, 2)
-  return show.length ? `${r.text}\n  At: ${show.map(([f, l, c]) => `${path.relative(process.cwd(), f)}:${l}:${c}`).join('  <  ')}` : r.text
+  return show.length ? `${cured(r.text)}\n  At: ${show.map(([f, l, c]) => `${path.relative(process.cwd(), f)}:${l}:${c}`).join('  <  ')}` : cured(r.text)
 }

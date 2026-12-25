@@ -3,6 +3,7 @@ import { execFile } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { ROOT } from './build.mjs'
+import { answer } from './instead.mjs'
 let lists
 /** Is this type of the engine a list of words, as CreatureKind is 'cat' | 'dog' | …? */
 const isWords = (t) => (lists ??= new Set(Object.entries(JSON.parse(fs.readFileSync(path.join(ROOT, 'engine', 'generated', 'api.json'), 'utf8')).types).filter(([, v]) => /^\s*'/.test(v.is)).map(([k]) => k))).has(t) || /^["']/.test(t)
@@ -21,6 +22,6 @@ export function typecheck(game) {
   return new Promise((res) => execFile(process.execPath, [bin, '-p', cfg, '--pretty', 'false'], { cwd: ROOT, maxBuffer: 1 << 24 }, (_e, out) => {
     fs.rmSync(cfg, { force: true }); const errors = []
     for (const line of String(out).split('\n')) { const m = /^(.+?)\((\d+),(\d+)\): error (TS\d+): (.*)$/.exec(line); if (m) { const f = path.resolve(ROOT, m[1]); if (f.startsWith(game.dir)) errors.push({ file: f, line: +m[2], col: +m[3], code: m[4], text: m[5] }); else errors.push(null) } else if (line.startsWith('  ') && errors.at(-1)) errors.at(-1).text += '\n   ' + line }
-    res(errors.filter((e) => e && !toldLater(e.text)).map((e) => { const src = fs.readFileSync(e.file, 'utf8').split('\n')[e.line - 1]?.trim() ?? ''; return `${path.relative(process.cwd(), e.file)}:${e.line}:${e.col}  ${e.text.length > 420 ? e.text.slice(0, 420) + ' …' : e.text}\n    ${src.slice(0, 160)}` }))
+    res(errors.filter((e) => e && !toldLater(e.text)).map((e) => { const src = fs.readFileSync(e.file, 'utf8').split('\n')[e.line - 1]?.trim() ?? ''; const ours = answer(e.text); return `${path.relative(process.cwd(), e.file)}:${e.line}:${e.col}  ${e.text.length > 420 ? e.text.slice(0, 420) + ' …' : e.text}${ours ? `\n  Fix: ${ours}` : ''}\n    ${src.slice(0, 160)}` }))
   }))
 }

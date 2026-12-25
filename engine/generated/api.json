@@ -8752,6 +8752,11 @@
      "doc": "Effects of a game's own over the finished picture, one after the other: effect('scan', 'fn paint(uv: vec2f, px: vec2f) -> vec4f { … }', { tMap: { value: null } }). tMap is the picture so far."
     },
     {
+     "name": "ahead",
+     "sig": "ahead(list: Shader[], on: Canvas): Promise<void>",
+     "doc": "Translates shaders in the background that will paint pictures like this one, and ends when they are there: then paint() holds nobody up."
+    },
+    {
      "name": "backdrop",
      "sig": "backdrop: number",
      "doc": "How strongly this view's backdrop fades, worked out from post.backdrop and the camera."

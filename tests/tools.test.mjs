@@ -34,6 +34,8 @@ test('play names what is wrong before it starts: types, a missing file, broken J
   assert.match((await geco('play', dir, 'nowhere.js')).out, /There is no script file nowhere\.js/); assert.ok(!fs.existsSync(old), 'the picture of an earlier run is gone')
   assert.match((await geco('play', dir, 't.log(1)', '--each', '{level:1}')).out, /--each is not JSON[\s\S]*Example/)
   const { out } = await geco('play', dir, 't.log("ran")', '--quality', 'low'); assert.match(out, /1 type error:[\s\S]*main\.ts:4[\s\S]*ran/)
+  // A word of another engine: the type check says ours, and so does the game when the types were cast away.
+  const foreign = await geco('play', make(LEVELS.replace('const hero =', "g.playSound('pop'); (g as any).random(0, 1); const hero ="), DATA), 't.log(1)', '--quality', 'low'); assert.match(foreign.out, /Property 'playSound' does not exist[\s\S]*Fix: Here it is g\.sfx\(/); assert.match(foreign.out, /playSound is not a function[\s\S]*Fix: Here it is g\.sfx\(/)
 })
 test('levels may come from tables: nobody has to cast words and positions, and real mistakes are still found', async () => {
   const dir = path.join(ROOT, '.cache', 'tests', `tables-${process.pid}`); fs.mkdirSync(dir, { recursive: true })
