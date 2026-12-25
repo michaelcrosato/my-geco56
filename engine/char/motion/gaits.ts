@@ -1,7 +1,8 @@
 // From tiptoe to a sprint: which legs and which arms go with a speed, and how they are laid over a body. Phase 0 is the left foot coming
 // down in every row. How many steps a second he takes is the business of the rules (stepsAt in drive.ts); here every clip is bent in time so
-// that its feet come down and leave when the row says, and its steps are made as long as they have to be, the way he really goes. So a foot
-// that is down stands still on level ground by the pose alone, for a crowd in the distance too; limbs.ts holds it on everything else.
+// that its feet come down and leave when the row says, each leg by itself, and its steps are made as long as they have to be, the way he
+// really goes. So a foot that is down stands still on level ground by the pose alone, for a crowd in the distance too; limbs.ts holds it on
+// everything else.
 import { Vector3 } from 'three'
 import type { Table } from './clips'
 import { B, bear, flatten, norm, swing, PARTS, Pose, reach, sample, sampleHip, type Build } from './pose'
@@ -42,7 +43,7 @@ function feetOf(T: Table, body: Build): Feet {
 }
 
 const at = new Float64Array(5), to = new Float64Array(5), rise = new Float64Array(5)
-/** Where a clip is when the feet of the row are at this phase: its own moments of coming down and leaving meet theirs, and between them its time bends without a kink. back: it runs backwards, and a foot comes down where it left. */
+/** Where a clip is, for hips, trunk and arms, when the feet of the row are at this phase: its own moments of coming down and leaving meet theirs, and between them its time bends without a kink. back: it runs backwards, and a foot comes down where it left. */
 function moment(f: Feet, stand: number, phase: number, back: boolean): number {
   const m = f.marks, lOn = back ? 1 - m[1] : m[0], lOff = back ? 1 - m[0] : m[1], rOn = back ? 1 - m[3] : m[2], rOff = back ? 1 - m[2] : m[3], walks = stand > 0.5
   at[0] = 0; at[1] = walks ? stand - 0.5 : stand; at[2] = 0.5; at[3] = walks ? stand : stand + 0.5; at[4] = 1; to[0] = 0; to[1] = wrap((walks ? rOff : lOff) - lOn); to[2] = wrap(rOn - lOn); to[3] = wrap((walks ? lOff : rOff) - lOn); to[4] = 1
@@ -70,8 +71,8 @@ interface Going { stand: number; heel: number; /** A round. */ long: number; str
 /** A clip of steps, and what its feet do on this body. */
 interface Step { T: Table; f: Feet }
 /** The rows of somebody who has a walk, a run or a sprint of his own, by his game or his model: each stands for all of its kind, with its own arms, and as long on each foot as it was recorded. */
-export function rowsFor(own: (clip: string) => boolean): readonly Gait[] {
-  if (!own('walk') && !own('run') && !own('sprint')) return GAITS; const runs = GAITS.findIndex((r) => r.change), last = GAITS.length - 1, one = (clip: string, rows: readonly Gait[], at: number): readonly Gait[] => own(clip) ? [{ at, legs: clip, stand: 0, change: rows[0].change }] : rows
+export function rowsFor(has: (clip: string) => boolean): readonly Gait[] {
+  if (!has('walk') && !has('run') && !has('sprint')) return GAITS; const runs = GAITS.findIndex((r) => r.change), last = GAITS.length - 1, one = (clip: string, rows: readonly Gait[], at: number): readonly Gait[] => has(clip) ? [{ at, legs: clip, stand: 0, change: rows[0].change }] : rows
   return [...one('walk', GAITS.slice(0, runs), 1.4), ...one('run', GAITS.slice(runs, last), 5.5), ...one('sprint', GAITS.slice(last), 8.25)]
 }
 /** The legs of one body. */

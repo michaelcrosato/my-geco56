@@ -1,6 +1,7 @@
 // Motion carried over a leap: when what drives a part of the body changes, only the new move runs from then on. The difference of place and
 // speed of every joint to what was shown is kept and dies away like a spring that does not swing. So nothing is ever shown that lies
 // between two moves, a cut in the middle of a cut is as clean as the first, and a tenth of the answer to a press is on the next picture.
+// Climb does the same for his height over the ground, which leaps on every stair.
 import { lerp } from '../../core/math'
 import { STEP } from '../../core/time'
 import type { Cue } from './cue'
