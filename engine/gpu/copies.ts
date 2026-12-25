@@ -15,9 +15,9 @@ export interface Form { geo: BufferGeometry | null; off: number; flat?: boolean;
 export interface Part { mesh: Mesh; forms: Form[] }
 /** What a part shows at one of the steps from near to far: a form, in one of the versions that thin.ts has made of it. */
 export interface Step { geo: BufferGeometry; v: number; rungs: Rungs | null; tris: number; flat: boolean }
-/** From step to step: how far off its shapes are, what each part shows, and how many triangles that is. rungs: what they were made of. used: how many copies have been drawn since. */
-interface Grade { off: number[]; steps: (Step | null)[][]; tris: number[]; rungs: (Rungs | undefined)[]; frame: number; used: number; /** How many of its forms could be drawn. */ there: number }
-const blank = (): Grade => ({ off: [0], steps: [], tris: [], rungs: [], frame: -1, used: 0, there: 0 })
+/** From step to step: how far off its shapes are, what each part shows, and how many triangles that is. rungs and turn: what they were made of, and when. used: how many copies have been drawn since, in so many pictures (asks). */
+interface Grade { off: number[]; steps: (Step | null)[][]; tris: number[]; rungs: (Rungs | undefined)[]; frame: number; used: number; asks: number; turn: number; looks: number; geos: BufferGeometry[]; /** How many of its forms could be drawn. */ there: number }
+const blank = (): Grade => ({ off: [0], steps: [], tris: [], rungs: [], frame: -1, used: 0, asks: 0, turn: -1, looks: 0, geos: [], there: 0 })
 /** Most steps from near to far. */
 export const STEPS = 8
 /** How much of a copy the list says is there (Obj.more.w) when only its shadow is. */
@@ -86,8 +86,10 @@ export class Copies {
   row(i: number, k: number, x: number, y: number, z: number, w: number) { const at = this.base + i * this.each + k, d = this.gpu.bones; d[at * 4] = x; d[at * 4 + 1] = y; d[at * 4 + 2] = z; d[at * 4 + 3] = w; this.gpu.boneTouched(at, 1) }
   /** Leaves only its shadow there, or shows it again. */
   hush(i: number, on: boolean) { this.bare[i] = +on; if (this.sizes[i] > 0) this.put(i, 27, on ? SHADE : 1) }
-  /** Goes through those that stand in groups for which test (a ball) says yes. */
-  around(test: (x: number, y: number, z: number, r: number) => boolean, fn: (i: number) => void) { this.tidy(); const g = this.groups; for (let c = 0; c < this.G; c++) { const o = c * 6; if (g[o + 5] && test(g[o], g[o + 1], g[o + 2], g[o + 3])) for (let q = this.from[c]; q < this.from[c + 1]; q++) if (this.sizes[this.order[q]]) fn(this.order[q]) } }
+  /** Goes through those for which test says yes, first of a ball round their group, then of their own. */
+  around(test: (x: number, y: number, z: number, r: number) => boolean, fn: (i: number) => void) {
+    this.tidy(); const { groups: g, from, order, sizes, balls: B } = this; for (let c = 0; c < this.G; c++) { const o = c * 6; if (!g[o + 5] || !test(g[o], g[o + 1], g[o + 2], g[o + 3])) continue; for (let q = from[c]; q < from[c + 1]; q++) { const i = order[q], k = i * 4; if (sizes[i] && test(B[k], B[k + 1], B[k + 2], B[k + 3])) fn(i) } }
+  }
   /** Takes a copy away. Its number may be given to another one. */
   drop(i: number) { this.bare[i] = 0; this.sizes[i] = 0; this.balls[i * 4 + 3] = 0; this.gpu.things[(this.slot + i) * OBJ + 27] = 0; this.gpu.touched(this.slot + i); if (this.home[i] >= 0) this.stale++ }
   /** Lets go of everything. */
@@ -121,10 +123,12 @@ export class Copies {
   // ---- from near to far ----
   /** Puts the forms of all parts, and the simpler versions of each, into one row of steps: a copy takes the same step in all of its parts. Of what is close enough the one with the fewest triangles is taken. */
   private grade(dark: boolean): Grade {
-    const { gpu, dim } = this, G = this.grades[+dark]; if (G.frame === gpu.frame) return G; G.frame = gpu.frame; let same = G.steps.length > 0, q = 0
+    const { gpu, dim } = this, { shapes } = gpu, G = this.grades[+dark]; if (G.frame === gpu.frame) return G; G.frame = gpu.frame
+    // As a rule nothing has changed, so it is looked at more closely only now and then.
+    G.asks++; for (const g of G.geos) shapes.use(g); if (G.turn === shapes.turn && G.asks < 8 && G.looks > 2) return G; G.turn = shapes.turn; G.looks++; let same = G.steps.length > 0
     // What is a flat picture or nothing at all from afar goes on throwing a shadow, and that in its simplest shape.
     const parts = this.parts.map((p) => { if (!dark) return p.forms.some((f) => f.ready) ? p.forms.filter((f) => !f.ready || f.ready()) : p.forms; let end = p.forms.length; while (end > 1 && (!p.forms[end - 1].geo || p.forms[end - 1].flat)) end--; const from = Math.min(dim, end - 1); return p.forms.slice(from, end) }), all = this.parts.length > 1 ? parts.map((f) => f.find((x) => x.geo && !x.flat)?.geo) : [], there = parts.reduce((n, l) => n + l.length, 0); if (there !== G.there) { G.there = there; same = false }
-    parts.forEach((forms, i) => { const m = this.parts[i].mesh.material, f = forms.find((x) => x.geo && !x.flat), S = f && !Array.isArray(m) ? gpu.wear(m)?.simple : null, s = S && gpu.shapes.use(f!.geo!), L = S && s ? gpu.shapes.rungs(f!.geo!, s, -1, 0, s.count, s.count / 3 * G.used, { ...S, whole: true, dark, beside: all.filter((g, k): g is BufferGeometry => !!g && k !== i) }) : undefined; if (G.rungs[i] !== L) { G.rungs[i] = L; same = false } }); G.used = 0; if (same) return G
+    G.geos.length = 0; parts.forEach((forms, i) => { const m = this.parts[i].mesh.material, f = forms.find((x) => x.geo && !x.flat), S = f && !Array.isArray(m) ? gpu.wear(m)?.simple : null, s = S && shapes.use(f!.geo!), L = S && s ? shapes.rungs(f!.geo!, s, -1, 0, s.count, s.count / 3 * G.used, { ...S, whole: true, dark, beside: all.filter((g, k): g is BufferGeometry => !!g && k !== i) }, G.asks) : undefined; if (s) G.geos.push(f!.geo!); if (G.rungs[i] !== L) { G.rungs[i] = L; same = false } }); G.used = G.asks = 0; if (same) return G
     const rows = parts.map((forms, i) => { let L = G.rungs[i]; const soft = dark && gpu.wear(this.parts[i].mesh.material as Material)?.cut ? LEAVES : 1; return forms.flatMap((f, j): { off: number; step: Step | null }[] => {
       const off = j ? f.off * soft : 0; if (!f.geo) return [{ off, step: null }]; const geo = f.geo, R = f.flat ? undefined : L, step = (v: number): Step => ({ geo, v, rungs: v ? R! : null, tris: (v ? R!.at[v][1] - R!.at[v][0] : gpu.shapes.use(geo).count) / 3, flat: !!f.flat }); if (R) L = undefined
       return [{ off, step: step(0) }, ...R ? R.off.slice(1).map((o, k) => ({ off: Math.hypot(off, o), step: step(k + 1) })) : []] }) })
@@ -154,8 +158,9 @@ export class Copies {
       const c = row[q] % MANY, o = c * 6, r = g[o + 3], big = g[o + 5], share = parts[c], d = falls[c], fall = lens ? 0 : d, d0 = lens ? Math.max(0, d - r) : fall, d1 = lens ? d + r : fall, ease = lens ? 0 : sight.may(fall) // whose shadow falls far is judged with its whole group
       const lo = all ? 0 : version(off, sight.may(d0) / big), hi = all ? 0 : version(off, sight.may(d1) / g[o + 4]), a = from[c], many = from[c + 1] - a; if (lo < C.lo) C.lo = lo; if (hi > C.hi) C.hi = hi; if (d0 < C.near[lo]) C.near[lo] = d0
       C.about[lo === hi ? lo : version(off, sight.may(d) / big)] += many * share; if (card) { if (R.jobs.length < (R.waiting + 1) * 4) R.more(); const j = R.waiting++ * 4; R.jobs[j] = this.ranks + a; R.jobs[j + 1] = many; R.how[j + 3] = ease; continue }
+      const plain = lens && !all && share === 1 && lo === hi && d1 <= end && this.ball.radius * g[o + 4] >= sight.may(d1) * SPECK // all of them, and all alike
       const { order, balls: B, sizes } = this; for (let j = a, stop = from[c + 1]; j < stop; j++) {
-        const i = order[j], k = i * 4, s = sizes[i], br = B[k + 3]; if (!s || !shadow && bare[i]) continue; let v = 0; if (!all) { if (sight.falls ? sight.fall(B[k], B[k + 1], B[k + 2], br, this.below) < 0 : !sight.sees(B[k], B[k + 1], B[k + 2], br)) continue; const away = lens ? Math.sqrt((B[k] - at.x) ** 2 + (B[k + 1] - at.y) ** 2 + (B[k + 2] - at.z) ** 2) - br : 0, may = lens ? sight.may(away) : ease; if (away > end || br < may * SPECK) continue; v = version(off, may / s) }
+        const i = order[j], k = i * 4, s = sizes[i], br = B[k + 3]; if (!s || !shadow && bare[i]) continue; let v = plain ? lo : 0; if (!all && !plain) { if (sight.falls ? sight.fall(B[k], B[k + 1], B[k + 2], br, this.below) < 0 : !sight.sees(B[k], B[k + 1], B[k + 2], br)) continue; const away = lens ? Math.sqrt((B[k] - at.x) ** 2 + (B[k + 1] - at.y) ** 2 + (B[k + 2] - at.z) ** 2) - br : 0, may = lens ? sight.may(away) : ease; if (away > end || br < may * SPECK) continue; v = version(off, may / s) }
         if (n === packed.length) { const b = new Float64Array(n * 2); b.set(packed); packed = b } packed[n++] = v * 4294967296 + this.slot + i; C.many[v]++
       }
     }
