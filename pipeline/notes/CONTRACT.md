@@ -30,6 +30,7 @@ Geco is a 3D game engine whose users are AI agents, almost always Claude Opus. A
 - `node tools/rules.mjs` walks from everything that runs in steps to what no rule may look at: camera, `g.render.quality`, screen, clocks, the page, things as they are drawn (`tests/rules.test.mjs`). In a rule use `p.input.yaw`, `pitch` and `view`, `e.pos`, and `e._true()` before measuring a model. What a device keeps for itself while the page is open goes into `visit(g)` (core/save.ts), not into `g.session`. `./geco net <game>` finds the same while a game runs.
 - `npm run gen` after changing any Options interface or public JSDoc (writes engine/generated). `npx tsc -p tsconfig.json` type-checks everything.
 - Problems reported by the game are printed by the tools with file and line.
+- **Whoever has not read a page guesses**, and the answer has to be enough: `tools/typecheck.mjs` asks TypeScript itself about the game's files and tells how a call goes, which words there are and what an option is for, all taken from the types and their JSDoc. What others call differently stands in tables: options in `ALSO` (core/errors.ts, also while a game runs), calls in `OURS`, whole sentences in `SAID` and `APART` (tools/instead.mjs). After a new kit write twenty calls to it as somebody would who has never seen it, run `./geco check`, and mend every answer that does not lead on.
 - three.js r188 for scene tree, maths, geometries and material classes (never its renderers), Rapier 0.21, TypeScript 7, esbuild. No new dependencies without saying why.
 
 ## The tools that play
