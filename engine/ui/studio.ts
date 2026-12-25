@@ -128,7 +128,7 @@ export class Studio {
       const e = s.face as any, show = (o: Object3D | null) => { for (; o && o !== e._ob.parent; o = o.parent) if (!o.visible) { hidden.push(o); o.visible = true } }; show(e._ob); if (e.model) { show(e.model); e.model.traverse((o: Object3D) => { if ((o as SkinnedMesh).isSkinnedMesh && o.layers.mask & 1 && !/_lod\d$/.test(o.name)) show(o) }) } if (s.move) { this.strike(s, e, slope); holder.position.set(0, 0, 0); holder.rotation.set(0, 0, 0); holder.children = [e._ob] } else {
       this.aimFace(s, slope, e._ob, e.tall ?? e.height); holder.position.set(0, 0, 0); holder.rotation.set(0, 0, 0); holder.children = [e._ob] }
     } else {
-      const { gpu, pipeline } = this.ui.g.render; if (!s.model) { const made = s.make!(); if (!made) return false; s.model = made; this.pose(s); if (!gpu.patient) void pipeline.foresee([made.root], cam).finally(() => { s.ready = true }) }
+      const { gpu, pipeline } = this.ui.g.render; if (!s.model) { const made = s.make!(); if (!made) return false; s.model = made; this.pose(s); if (!gpu.patient) void pipeline.foresee([made.root], cam, true).finally(() => { s.ready = true }) }
       if (!s.ready && !gpu.patient) return true // its shaders are on their way, and the game goes on meanwhile
       if (s.near && this.closer(s)) { const { root } = s.model; root.rotation.y = 0; root.parent = holder; holder.position.set(0, 0, 0); holder.rotation.set(0, 0, 0); holder.children = [root]; holder.updateMatrixWorld(true); this.aimFace(s, slope, root) } else {
       const { size, mid, tilt, model } = s, wide = Math.hypot(size!.x, size!.z) * (tilt > 0 ? 1 : 0.86), c = Math.cos(tilt), n = Math.abs(Math.sin(tilt)), high = size!.y; model.mixer?.update(s.wait)
