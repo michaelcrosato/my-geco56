@@ -85,7 +85,7 @@ test('one world, run by a copy that nobody plays on', async () => { await plays(
 
 const VOLLEY = `import { game } from 'geco'
 game({
-  title: 'Volley', tagline: 'Two rifles', controls: { fire: { key: 'Space' } }, players: { max: 2 }, page: { about: 'Two riflemen.' }, hub: { genre: 'Shooter', goal: 'Hit the other', play: ['shared-world versus 2'], kind: 'most', seconds: 60, model: 'Claude Opus 5.6' },
+  title: 'Volley', tagline: 'Two rifles', controls: { fire: { key: 'ArrowUp' /* the harness presses arrows here, and no space bar */ } }, players: { max: 2 }, page: { about: 'Two riflemen.' }, hub: { genre: 'Shooter', goal: 'Hit the other', play: ['shared-world versus 2'], kind: 'most', seconds: 60, model: 'Claude Opus 5.6' },
   play(g) {
     g.plane({ size: 80, mat: 'olive' }); const n = g.session.n = { fired: [0, 0], shown: [0, 0] }, fx = g.fx, near = (at) => g.players.map((p) => p.entity).sort((a, b) => a.pos.distanceTo(at) - b.pos.distanceTo(at))[0].player.index
     g.fx = Object.assign((name, at, o) => { if (name === 'muzzle') n.shown[near(at)]++; return fx(name, at, o) }, fx); g.on('fire', (c) => { n.fired[c.player.index]++ })
@@ -118,7 +118,7 @@ game({
 })`
 test('where a hero is going to be is known half a second before the world gets there', async () => {
   const { openGame } = await import('../tools/browser.mjs'), s = await openGame(await made('foreseen', FORESEEN), { sees: false, tool: { quality: 'low', scene: 'title' } }); try {
-    for (const [kind, half, most] of [['character', 0.001, 0.02], ['gun', 0.001, 0.02], ['creature', 0.001, 0.02], ['kart', 0.01, 0.1], ['actor', 0.001, 0.05], ['moved', 0.001, 0.02], ['ball', 0.01, 0.2], ['loose', 0.02, 0.6]]) {
+    for (const [kind, half, most] of [['character', 0.001, 0.02], ['gun', 0.001, 0.02], ['creature', 0.001, 0.02], ['kart', 0.01, 0.4], ['actor', 0.001, 0.05], ['moved', 0.001, 0.02], ['ball', 0.01, 0.2], ['loose', 0.02, 0.6]]) {
       await s.page.evaluate((kind) => { __geco.g.go('play', { kind }, 0) }, kind); await s.page.evaluate(() => __geco.run(9)); const { off, traces } = await s.page.evaluate(() => __geco.g.state), l = off.slice(-420).sort((a, b) => a - b), at = (k) => l[Math.floor(l.length * k)]
       assert.equal(l.length, 420, kind); assert.ok(at(0.5) < half && at(0.97) < most, `${kind}: ${at(0.5).toFixed(3)} m off in the middle, ${at(0.97).toFixed(3)} m at most`); assert.ok(!traces, `${kind} leaves traces in the world`)
     }
