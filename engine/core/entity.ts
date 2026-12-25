@@ -61,7 +61,7 @@ export interface HurtOptions {
   soft?: boolean
 }
 /** Any other word is fine as well, for events of your own. */
-export type EntityEvent = 'incoming' | 'beaten' | 'touch' | 'untouch' | 'impact' | 'hurt' | 'heal' | 'death' | 'remove' | 'land' | 'jump' | 'step' | 'dash' | 'strike' | 'attack' | 'stun' | 'splash' | 'interact' | 'click' | 'pause' | (string & {})
+export type EntityEvent = 'incoming' | 'beaten' | 'touch' | 'untouch' | 'impact' | 'hurt' | 'heal' | 'death' | 'remove' | 'land' | 'jump' | 'step' | 'dash' | 'strike' | 'attack' | 'stun' | 'splash' | 'interact' | 'click' | 'pause' | 'unpause' | (string & {})
 
 /** Events people often expect under another name. Events of your own may be called anything else. */
 const EVENT_ALSO: Record<string, string> = { dead: 'death', die: 'death', died: 'death', dying: 'death', kill: 'death', killed: 'death', destroyed: 'remove', destroy: 'remove', removed: 'remove', hit: 'hurt', damage: 'hurt', damaged: 'hurt', hitted: 'hurt', collide: 'touch', collision: 'touch', collisionstart: 'touch', contact: 'touch', overlap: 'touch', trigger: 'touch', enter: 'touch', touchend: 'untouch', leave: 'untouch', tap: 'click', press: 'click', landed: 'land', jumped: 'jump', use: 'interact', used: 'interact', healed: 'heal' }

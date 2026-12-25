@@ -52,7 +52,7 @@ export class Pads {
   readonly all: Pad[] = []
   /** Goes up whenever one comes or goes. */ version = 0
   constructor(private d: Devices) {
-    addEventListener('gamepadconnected', () => this.poll()); addEventListener('gamepaddisconnected', () => this.poll())
+    d.ears.add(window, 'gamepadconnected gamepaddisconnected', () => this.poll())
   }
   get connected() { return this.all.filter((p) => p?.on) }
   /** Reads every controller, and tells the menus and the device switch about new presses. */

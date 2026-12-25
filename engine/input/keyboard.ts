@@ -45,7 +45,7 @@ export class Keyboard {
   private asking = false; private letting = false; private refusals = 0; private ever = false; private again = 0; private wish = 0; private lostAt = -1e9
   private roll = 0; private rolledAt = 0; private pulsedAt = 0; private shift = 0; private hidden = false
   constructor(private d: Devices) {
-    const on = (t: EventTarget, types: string, fn: (e: any) => void) => { for (const type of types.split(' ')) t.addEventListener(type, fn, { capture: true, passive: false }) }
+    const on = (t: EventTarget, types: string, fn: (e: any) => void) => d.ears.add(t, types, fn, { capture: true, passive: false })
     this.free = d.g.tool.look === 'free' || (Object.keys(d.g.tool).length > 0 && d.g.tool.look !== 'lock')
     on(window, 'keydown', (e) => this.key(e, true)); on(window, 'keyup', (e) => this.key(e, false))
     on(window, 'mousedown', (e) => this.button(e, true)); on(window, 'mouseup', (e) => this.button(e, false))
@@ -151,7 +151,7 @@ export class Keyboard {
       this.dx += push(this.mx, d.box.width) * 1100 * dt; this.dy += push(this.my, d.box.height) * 600 * dt
     }
     // The arrow goes away while it means nothing: looking around, resting, or playing with something else.
-    const { usesPointer } = d.inputs, hide = (this.free && wants) || (usesPointer ? d.kind(d.mousePlayer) !== 'keyboard' : d.playing() && now - this.movedAt > 2500)
+    const { usesPointer } = d.inputs, hide = !d.apart && (this.free && wants || (usesPointer ? d.kind(d.mousePlayer) !== 'keyboard' : d.playing() && now - this.movedAt > 2500))
     if (hide !== this.hidden) { this.hidden = hide; d.canvas.style.cursor = hide ? 'none' : '' }
   }
 

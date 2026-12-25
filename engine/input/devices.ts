@@ -25,6 +25,12 @@ export class Mix {
   /** Several devices may steer at once: the strongest wins. */
   steer(x: number, y: number) { if (x * x + y * y > this.x * this.x + this.y * this.y) { this.x = x; this.y = y } }
 }
+/** Listeners on the page that can be taken off together and put on again. */
+export class Ears {
+  private list: [EventTarget, string, (e: any) => void, AddEventListenerOptions][] = []; on = false
+  add(t: EventTarget, types: string, fn: (e: any) => void, o: AddEventListenerOptions = { passive: false }) { for (const type of types.split(' ')) { this.list.push([t, type, fn, o]); if (this.on) t.addEventListener(type, fn, o) } }
+  set(on: boolean) { if (on === this.on) return; this.on = on; for (const [t, type, fn, o] of this.list) if (on) t.addEventListener(type, fn, o); else t.removeEventListener(type, fn, o) }
+}
 /** Something one person can play with: a controller, the keyboard or half of it, the touch screen. */
 export interface Controller { /** 'keys', 'keys:left', 'keys:right', 'pad:0', 'touch' or 'touch:2'. */ id: string; kind: InputDevice; /** For the lobby: 'Controller 2', 'Keyboard, arrow keys'. */ name: string; toString(): string }
 /** Everything the engine keeps for one person at this machine. */
@@ -54,6 +60,8 @@ const LETS_IN = { left: HALF.left, right: ['Enter', 'ShiftRight', 'Numpad0', 'Nu
 
 /** Reads keyboard, mouse, controllers and touch, and turns them into input frames. */
 export class Devices {
+  /** The engine has a title and a pause menu. Without them (menu: false) Escape, P, Start and the back button of a phone are the game's, which only hears who pressed them: g.on('pause'). */ readonly engineMenus: boolean
+  /** controls: false: the game reads its devices itself, and the engine listens only while a screen of its own is open. */ readonly apart: boolean; readonly ears = new Ears()
   readonly canvas: HTMLElement; readonly keys: Keyboard; readonly pads: Pads; readonly touch: Touch; /** The controls of a second person at the same screen. */ readonly touch2: Touch; readonly view: View; readonly menus: Menus
   /** Where the game is on the page. */ box = { left: 0, top: 0, width: 1, height: 1 }
   /** The actions, in the order of the touch buttons. */ order: Action[] = []
@@ -65,7 +73,7 @@ export class Devices {
   private polled = false; private was = false; private sum = -1; private first: InputDevice; private fresh = true; private lamp: any = null; private boxAge = 99; private trapped = false
   private held = new Map<Pad, { dir: MenuKey | '' | 'stale'; at: number }>()
   constructor(readonly g: Game, readonly inputs: Inputs) {
-    const style = document.createElement('style'); style.textContent = STYLE; g.root.append(style)
+    this.engineMenus = g.config.menu !== false; this.apart = g.config.controls === false; const style = document.createElement('style'); style.textContent = STYLE; g.root.append(style)
     this.canvas = (g.render as any)?.canvas ?? g.root
     const coarse = matchMedia('(pointer: coarse)').matches, phone = navigator.maxTouchPoints > 0 && (coarse || /android|iphone|ipad|mobile/i.test(navigator.userAgent))
     this.first = phone ? 'touch' : 'keyboard'
@@ -73,13 +81,15 @@ export class Devices {
     const size = () => { this.measure(); this.touch.place(); this.touch2.place() }; addEventListener('resize', size); addEventListener('orientationchange', () => setTimeout(size, 250))
     document.addEventListener('visibilitychange', () => { if (document.hidden) { this.keys.on.release(); this.touch.release(); this.touch2.release() } this.lamp = null })
     // Phones leave the page when the player goes back. While a game is on, one step of history in between opens the pause menu instead.
-    addEventListener('popstate', () => {
+    if (this.engineMenus) addEventListener('popstate', () => {
       const had = this.trapped; this.trapped = false; if (!had || g.sceneName === 'title') return
       if (this.playing()) this.wantPause(); else if (this.menus.open) this.menus.send('back', g.player, this.controller('touch')); else return
       this.trap()
-    })
+    }); this.heed()
   }
-  private trap() { if (this.first === 'touch' && !Object.keys(this.g.tool).length) try { history.pushState({ geco: 1 }, ''); this.trapped = true } catch { /* not in this frame */ } }
+  /** Listens to the page, or no longer. */
+  heed() { const on = !this.apart || this.menus.open || this.joiners.length > 0; if (on === this.ears.on) return; this.ears.set(on); if (!on) { this.keys.on.release(); this.keys.unlock(); this.touch.release(); this.touch2.release() } }
+  private trap() { if (this.engineMenus && this.first === 'touch' && !Object.keys(this.g.tool).length) try { history.pushState({ geco: 1 }, ''); this.trapped = true } catch { /* not in this frame */ } }
   private measure() {
     const r = this.g.root.getBoundingClientRect(); this.box = { left: r.left, top: r.top, width: r.width || innerWidth, height: r.height || innerHeight }; this.boxAge = 0
   }
@@ -162,7 +172,7 @@ export class Devices {
     if (this.inputs.fills && this.people().length > this.inputs.least) { p.bot = true; p.device = 'bot' } else if (p.index === n - 1 && n > this.inputs.least) this.inputs.setPlayers(n - 1)
     this.deal()
   }
-  joining(fn: (c: Controller) => void) { this.joiners.push(fn); return () => { const i = this.joiners.indexOf(fn); if (i >= 0) this.joiners.splice(i, 1) } }
+  joining(fn: (c: Controller) => void) { this.joiners.push(fn); this.heed(); return () => { const i = this.joiners.indexOf(fn); if (i >= 0) { this.joiners.splice(i, 1); this.heed() } } }
   private offer(id: string) {
     if (!this.joiners.length || this.people().some((p) => this.seat(p).claim?.id === id)) return false
     const c = this.controller(id); for (const f of [...this.joiners]) guard('g.inputs.joining()', () => f(c)); return true
@@ -174,9 +184,10 @@ export class Devices {
     const g = this.g; if (g.paused || (g as any).demo || !g.sceneName || this.waiting || this.menus.holds(p)) return false
     return g.sceneName !== 'title' || !!g.config.scenes?.title
   }
-  wantPause() { if (this.playing() && !this.g.over) guard('g.pause()', () => (this.g as any).pause?.()) }
+  /** Somebody asks for a pause. Where the game has menus of its own it hears of every press, also while it has stopped itself. */
+  wantPause(p: Player | undefined = this.mousePlayer ?? this.g.player, why?: string) { if (this.engineMenus ? this.playing() && !this.g.over : !this.menus.holds(p)) guard('g.pause()', () => (this.g.pause as ((p?: Player, why?: string) => void) | undefined)?.(p, why)) }
   /** Should the browser hold the mouse, because moving it looks around? */
-  wantsMouse() { const p = this.mousePlayer; return !!p && !this.inputs.usesPointer && !this.g.over && this.playing(p) && this.view.turns(p) && this.seat(p).kind === 'keyboard' }
+  wantsMouse() { const p = this.mousePlayer; return !!p && !this.apart && !this.inputs.usesPointer && !this.g.over && this.playing(p) && this.view.turns(p) && this.seat(p).kind === 'keyboard' }
   /** When play begins or goes on: forget what was pressed in the menu, and hold the mouse again. */
   private watch() {
     const now = this.playing(); if (now === this.was) return
@@ -205,11 +216,12 @@ export class Devices {
     if (!repeat && !mouse && !NOT_PLAYING.test(code)) this.heard(p, 'keyboard')
     if (this.menus.holds(p)) {
       const say = code === 'Tab' && shift ? 'prev' : KEY_MENU[code]; if (mouse || !say) return false
-      if (!repeat || WAYS.includes(say)) this.menus.send(say, p, this.controller(`keys:${half}`))
+      if (!repeat || WAYS.includes(say)) this.menus.send(say, p, this.controller(`keys:${half}`), repeat)
       return 'taken'
     }
+    const asks = !repeat && (code === 'Escape' || code === 'KeyP') && !this.bound.has(code); if (asks && !this.engineMenus) { this.wantPause(p); return false } // and the page hears the key as well
     if (!this.playing(p)) return false
-    if (!repeat && (code === 'Escape' || (code === 'KeyP' && !this.bound.has(code)))) { this.wantPause(); return 'taken' }
+    if (asks) { this.wantPause(p); return 'taken' }
     return this.bound.has(code)
   }
   /** A controller button changed. */
@@ -217,18 +229,19 @@ export class Devices {
     if (down) pad.usedAt = performance.now()
     if (this.waiting) { if (down && (this.waiting.slot === 'pad' || name === 'start')) this.caught(name === 'start' ? null : name); return }
     this.deal(); const p = this.ownerOf(pad), dir = PAD[name] >= PAD.up
-    if (down && !dir && !(p && this.seat(p).claim) && this.offer(`pad:${pad.index}`)) return
+    if (down && !dir && this.offer(`pad:${pad.index}`)) return
     // On Nintendo controllers the button marked A is on the right, and that is the one people choose with.
     const nav = PAD_MENU[pad.family === 'nintendo' && (name === 'a' || name === 'b') ? (name === 'a' ? 'b' : 'a') : name]
     if (!p) { if (down && nav && this.menus.open) this.menus.send(nav, p, this.controller(`pad:${pad.index}`)); return }
     if (down) this.heard(p, 'gamepad')
+    if (name === 'start' && !this.engineMenus && !this.menus.holds(p)) { if (down) this.wantPause(p); return }
     if (!this.playing(p)) { if (down && nav) this.menus.send(nav, p, this.controller(`pad:${pad.index}`)); return }
-    if (name === 'start') { if (down) this.wantPause() }
+    if (name === 'start') { if (down) this.wantPause(p) }
     else if (this.inputs.usesPointer) { if (name === 'a' && !(down && this.inputs.stepping)) this.view.cursorPress(p, down); else if (name === 'b' && down && this.freePad('b')) this.seat(p).point.alt() }
   }
   padMoved(pad: Pad) { pad.usedAt = performance.now(); const p = this.ownerOf(pad); if (p) this.heard(p, 'gamepad') }
   padCame(_pad: Pad) { this.g.emit('controller', true) }
-  padGone(pad: Pad) { const p = this.people().find((x) => this.seat(x).pads.includes(pad)); this.g.emit('controller', false, p); if (p && this.seat(p).kind === 'gamepad') this.wantPause() }
+  padGone(pad: Pad) { const p = this.people().find((x) => this.seat(x).pads.includes(pad)); this.g.emit('controller', false, p); if (p && this.seat(p).kind === 'gamepad') this.wantPause(p, 'gone') }
   /** Moves through menus with a stick or direction pad: once at a push, then again and again while it is held. */
   private padMenus(now: number) {
     for (const pad of this.pads.connected) {
@@ -238,8 +251,8 @@ export class Devices {
       const v = pad.v, x = v[PAD.right] - v[PAD.left] || pad.left.x, y = v[PAD.up] - v[PAD.down] || pad.left.y, push = Math.max(Math.abs(x), Math.abs(y))
       const dir = push < (h.dir ? 0.35 : 0.55) ? '' : Math.abs(x) > Math.abs(y) ? (x > 0 ? 'right' : 'left') : y > 0 ? 'up' : 'down'
       if (h.dir === 'stale' && dir) continue
-      if (dir !== h.dir) { h.dir = dir; h.at = now + 380 } else if (!dir || now < h.at) continue; else h.at = now + 110
-      if (dir) this.menus.send(dir, p, this.controller(`pad:${pad.index}`))
+      const again = dir === h.dir; if (!again) { h.dir = dir; h.at = now + 380 } else if (!dir || now < h.at) continue; else h.at = now + 110
+      if (dir) this.menus.send(dir, p, this.controller(`pad:${pad.index}`), again)
     }
   }
 
@@ -254,7 +267,7 @@ export class Devices {
   // ---- every step ----
   /** @internal once per step, before anyone's frame is filled */
   begin() {
-    this.deal(); if (!this.polled) { this.polled = true; this.pads.poll() }
+    this.deal(); if (!this.polled) { this.polled = true; if (this.ears.on) this.pads.poll() }
     this.watch(); this.keys.on.step(); this.touch.on.step(); this.touch2.on.step(); this.view.flush()
   }
   /** When the film under way began, or 0. */ private film = 0
@@ -274,7 +287,7 @@ export class Devices {
   /** @internal once per drawn frame */
   frame(dt: number) {
     const now = performance.now(); if (++this.boxAge > 90) this.measure()
-    this.deal(); if (!this.polled) this.pads.poll(); this.polled = false
+    this.deal(); if (!this.polled && this.ears.on) this.pads.poll(); this.polled = false
     this.watch(); this.padMenus(now); this.view.frame(dt); this.touch.frame(); this.touch2.frame(); this.keys.frame(dt)
     if (this.fresh && this.was) { this.fresh = false; if (this.wantsMouse() && (navigator as any).userActivation?.isActive) this.keys.lock() }
     this.stayAwake()

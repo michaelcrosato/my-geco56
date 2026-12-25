@@ -84,8 +84,11 @@ export class Net {
   }
   /** What someone reads or chooses on one screen has to reach the rules of every machine on the same step. */
   private wrapScreens() {
-    const g = this.g as any, { menu, ask, say, report, shop } = g, on = () => this.session?.on
+    const g = this.g as any, { menu, ask, say, report, shop } = g, sheet = g.ui?.sheet.bind(g.ui)
+    // What a button of somebody's own pause menu opens is theirs alone.
+    const on = () => this.session?.on && !g.ui?.shell.acting
     if (menu) g.menu = (o: any) => on() ? this.choose(o?.player, (done) => { menu(o).then(done) }).then((x) => x ?? null) : menu(o)
+    if (sheet) g.ui.sheet = (o: any) => { if (!on()) return sheet(o); let here: any; return Object.assign(this.choose(o?.player, (done) => { here = sheet(o); here.then(done); return here.close }).then((x) => x ?? null), { close: () => here?.close(), redraw: () => here?.redraw() }) }
     if (ask) g.ask = (q: string, a: string[], o: any) => { if (!on()) return ask(q, a, o); const free = g.config.waits === false ? undefined : g.update(() => { if (!g.over) for (const p of g.players) if (p.entity && !p.bot && (!o?.player || p === o.player)) p.entity.safe = Math.max(p.entity.safe, 0.3) }); return this.choose(o?.player, (done) => { ask(q, a, o).then(done) }).then((x) => { free?.(); return x ?? o?.cancel ?? 0 }) }
     if (report) g.report = (o: any) => on() ? this.choose(o?.player ?? 'all', (done) => { report(o).then(() => done(1)); return () => g.ui?.boxes?.shut?.() }).then(() => {}) : report(o)
     // The host shops, and what they bought is written down everywhere at once.

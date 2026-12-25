@@ -121,7 +121,7 @@ test('controllers no browser knows are put in order, and look like themselves', 
 
 test('touch: stick where the thumb lands, looking on the right, buttons at the same time, taps on panels left alone', async () => {
   const s = await start(`{ attack: true, jump: true, sprint: true }`, { device: 'phone' }), t = await fingers(s), look = () => s.eval((g) => [g.camera.yaw, g.camera.pitch])
-  await steps(s, 2); assert.equal(await s.eval((g) => g.player.device), 'touch'); assert.equal(await s.page.evaluate(() => getComputedStyle(document.querySelector('.g-touch')).visibility), 'visible')
+  await steps(s, 2); assert.equal(await s.eval((g) => g.player.device), 'touch'); assert.equal(await s.page.evaluate(() => getComputedStyle(document.querySelector('.geco-touch')).visibility), 'visible')
   await t.down(1, 210, 250); await steps(s, 2); assert.deepEqual(await s.eval((g) => [g.input.move.x, g.input.move.y]), [0, 0], 'landing does not walk')
   await t.move(1, 210, 198); await steps(s, 2); near(await s.eval((g) => g.input.move.y), 1, 0.12); assert.equal(await s.eval((g) => g.input.down('sprint')), false)
   await t.move(1, 210, 160); await steps(s, 2); assert.equal(await s.eval((g) => g.input.down('sprint')), true, 'pushing past the rim runs')
@@ -198,7 +198,7 @@ test('a controller points with a cursor, and presses buttons of the page with it
   const s = await start(`{ pointer: true, build: true, speed: true }`, { code: TABLE() }), pad = await pads(s); await steps(s, 3)
   await pad(0, { axes: [1, 0, 0, 0] }); await s.run(0.25); const x = await s.eval((g) => g.input.pointer.x); assert.ok(x > 0.58 && x < 0.8, `${x}`); await pad(0, {})
   await s.eval((g) => { const v = g.camera.three.position.clone().set(6, 0.75, 0), r = g.render.toScreen(v), q = g.inputs.devices.seat(g.player).point; q.x = r.x / 1280; q.y = r.y / 720 }); await steps(s, 2); await pad(0, { buttons: { 0: 1 } }); await steps(s, 3); await pad(0, {}); await steps(s, 3); assert.deepEqual(await s.eval((g) => g.state.clicks.splice(0)), ['b Player 1'])
-  assert.equal(await s.page.evaluate(() => document.querySelector('.g-cursor.on') !== null), true); assert.equal(await s.eval((g) => g.inputs.actions.some((a) => a.pads.includes('a'))), false, 'the bottom button is for clicking')
+  assert.equal(await s.page.evaluate(() => document.querySelector('.geco-cursor.ui-on') !== null), true); assert.equal(await s.eval((g) => g.inputs.actions.some((a) => a.pads.includes('a'))), false, 'the bottom button is for clicking')
   await s.page.evaluate(() => { const b = document.createElement('button'); b.style.cssText = 'position:absolute;left:600px;top:320px;width:90px;height:80px;z-index:20'; b.onclick = () => { window.pressed = 1 }; document.getElementById('geco').append(b) }); await s.eval((g) => { const q = g.inputs.devices.seat(g.player).point; q.x = 0.5; q.y = 0.5; g.state.clicks.length = 0 })
   await steps(s, 2); await pad(0, { buttons: { 0: 1 } }); await steps(s, 2); await pad(0, {}); await steps(s, 3); assert.equal(await s.page.evaluate(() => window.pressed), 1); assert.deepEqual(await s.eval((g) => g.state.clicks), [])
   const t0 = await s.eval((g) => g.camera.target.toArray()); await pad(0, { axes: [0, 0, 0, -1] }); await s.run(0.4); const t1 = await s.eval((g) => g.camera.target.toArray()); assert.ok(Math.hypot(t1[0] - t0[0], t1[2] - t0[2]) > 1, 'the right stick moves the map'); await pad(0, {}); await fine(s)
@@ -206,16 +206,16 @@ test('a controller points with a cursor, and presses buttons of the page with it
 
 test('code that steps through things with the stick gets the stick, not a cursor', async () => {
   const code = `${TABLE()}; g.state.on = true; g.state.moves = []; g.update(() => { if (!g.state.on) return; const m = g.input.move; if (Math.hypot(m.x, m.y) > 0.5) g.state.moves.push([Math.round(m.x), Math.round(m.y)]); if (g.input.pressed('confirm')) log.push('confirm') })`
-  const s = await start(`{ pointer: true, confirm: true, cancel: true }`, { code }), pad = await pads(s), moves = () => s.eval((g) => g.state.moves.splice(0)[0]), cursor = () => s.page.evaluate(() => document.querySelector('.g-cursor.on') !== null)
+  const s = await start(`{ pointer: true, confirm: true, cancel: true }`, { code }), pad = await pads(s), moves = () => s.eval((g) => g.state.moves.splice(0)[0]), cursor = () => s.page.evaluate(() => document.querySelector('.geco-cursor.ui-on') !== null)
   await pad(0, {}); await steps(s, 2); await pad(0, { buttons: { 15: 1 } }); await steps(s, 2); assert.deepEqual(await moves(), [1, 0]); await pad(0, { axes: [0, -1, 0, 0] }); await steps(s, 2); assert.deepEqual(await moves(), [0, 1]); assert.equal(await cursor(), false)
-  await log(s); await pad(0, { buttons: { 0: 1 } }); await steps(s, 2); await pad(0, {}); await steps(s, 3); assert.deepEqual(await log(s), ['confirm']); assert.match(await s.eval((g) => g.glyph('confirm')), /xbox a/)
+  await log(s); await pad(0, { buttons: { 0: 1 } }); await steps(s, 2); await pad(0, {}); await steps(s, 3); assert.deepEqual(await log(s), ['confirm']); assert.match(await s.eval((g) => g.glyph('confirm')), /ui-xbox geco-a/)
   await s.page.keyboard.press('ArrowLeft'); await steps(s, 2); assert.deepEqual(await moves(), [-1, 0]); const at = await s.eval((g) => g.camera.target.toArray()); await s.page.keyboard.down('KeyW'); await s.run(0.3); await s.page.keyboard.up('KeyW'); assert.equal(await moves(), undefined); assert.notDeepEqual(await s.eval((g) => g.camera.target.toArray()), at, 'W A S D still move the map')
   // When it stops, for aiming at the ground say, the cursor is back.
   await s.eval((g) => { g.state.on = false }); await pad(0, { axes: [0.6, 0, 0, 0] }); await s.run(0.5); assert.equal(await cursor(), true); await pad(0, {}); await steps(s, 2); await log(s); await pad(0, { buttons: { 0: 1 } }); await steps(s, 2); await pad(0, {}); await steps(s, 2); assert.deepEqual(await log(s), ['down', 'tap', 'up']); await fine(s)
 })
 
 test('the touch button says what can be used, and steps aside in cutscenes', async () => {
-  const s = await start(`{ attack: true, interact: true }`, { device: 'phone' }), text = () => s.page.evaluate(() => document.querySelectorAll('.g-btn span')[1].textContent), shown = () => s.page.evaluate(() => document.querySelector('.g-touch').classList.contains('show')); await steps(s, 2); assert.equal(await text(), 'Use')
+  const s = await start(`{ attack: true, interact: true }`, { device: 'phone' }), text = () => s.page.evaluate(() => document.querySelectorAll('.geco-btn span')[1].textContent), shown = () => s.page.evaluate(() => document.querySelector('.geco-touch').classList.contains('ui-show')); await steps(s, 2); assert.equal(await text(), 'Use')
   await s.eval((g) => g.emit('usable', g.player, { label: 'Open', action: 'interact' })); assert.equal(await text(), 'Open'); await s.eval((g) => g.emit('usable', g.player, null)); assert.equal(await text(), 'Use')
   await s.eval((g) => { g.filming = true }); await steps(s, 1); assert.equal(await shown(), false); const t = await fingers(s), [x, y] = [700, 320]; await t.down(1, x, y); await steps(s, 2); assert.deepEqual(await s.eval((g) => [g.input.pointer.down, g.input._now]), [true, 0], 'holding a finger anywhere can skip'); await t.up(1); await steps(s, 2)
   await s.eval((g) => { g.filming = false; g.inputs.button('interact', { show: false }) }); await steps(s, 1); assert.equal(await shown(), true); assert.equal((await s.eval((g) => g.inputs.touchRects())).length, 2); await s.eval((g) => g.restart(0)); await steps(s, 3); assert.equal((await s.eval((g) => g.inputs.touchRects())).length, 3, 'a new scene has all its buttons'); await fine(s)
@@ -223,7 +223,7 @@ test('the touch button says what can be used, and steps aside in cutscenes', asy
 
 test('a button that is known loses its name, but never the word for what can be done here', async () => {
   const s = await start(`{ attack: true, interact: true }`, { device: 'phone' }), offer = (label) => s.eval((g, l) => g.emit('usable', g.player, l && { label: l, action: 'interact' }), label)
-  const reads = () => s.page.evaluate(() => { const e = document.querySelectorAll('.g-btn span')[1]; for (const a of e.getAnimations()) a.finish(); return +getComputedStyle(e).opacity > 0.5 ? e.textContent : '' })
+  const reads = () => s.page.evaluate(() => { const e = document.querySelectorAll('.geco-btn span')[1]; for (const a of e.getAnimations()) a.finish(); return +getComputedStyle(e).opacity > 0.5 ? e.textContent : '' })
   await steps(s, 2); const at = await spot(s, 'interact'), tap = async () => { await s.page.touchscreen.tap(...at); await steps(s, 2) }; assert.equal(await reads(), 'Use'); for (let i = 0; i < 3; i++) await tap(); assert.equal(await reads(), '')
   await offer('Hide'); assert.equal(await reads(), 'Hide'); await tap(); await offer('Get out'); assert.equal(await reads(), 'Get out'); await s.eval((g) => g.inputs.devices.touch.build(true)); assert.equal(await reads(), 'Get out', 'also when the buttons are made anew'); await offer(null); assert.equal(await reads(), ''); await fine(s)
 })
@@ -252,7 +252,7 @@ test('several players at one machine: controllers first, then halves of the keyb
   await k.down('Enter'); await k.down('ShiftRight'); await k.down('KeyF'); await steps(s, 2); assert.deepEqual((await now()).map((x) => x.slice(2)), [[0, 1], [1, 1], [0, 0]]); for (const c of ['Enter', 'ShiftRight', 'KeyF']) await k.up(c)
   // Two controllers: the first person keeps the whole keyboard, the others get the controllers.
   await pad(0, {}); await pad(1, { buttons: { 0: 1 }, axes: [0, -1, 0, 0] }); await steps(s, 2); await k.down('ArrowUp'); await steps(s, 2); assert.deepEqual(await now(), [[0, 1, 0, 0], [0, 0, 0, 0], [0, 1, 1, 0]]); await k.up('ArrowUp'); assert.deepEqual(await s.eval((g) => g.players.map((p) => p.device)), ['keyboard', 'gamepad', 'gamepad'])
-  assert.match(await s.eval((g) => g.glyph('jump', g.players[1])), /g-pad xbox a/); assert.match(await s.eval((g) => g.glyph('jump', g.players[0])), />Space</); await fine(s)
+  assert.match(await s.eval((g) => g.glyph('jump', g.players[1])), /geco-pad ui-xbox geco-a/); assert.match(await s.eval((g) => g.glyph('jump', g.players[0])), />Space</); await fine(s)
 })
 
 test('a lobby: press a button to join, with controllers and both halves of the keyboard', async () => {
@@ -262,6 +262,12 @@ test('a lobby: press a button to join, with controllers and both halves of the k
   await k.press('Enter'); await k.press('Space'); await steps(s, 1); assert.equal(await s.eval((g) => g.players.filter((p) => !p.bot).length), 2, 'keys that belong to somebody add nobody'); await k.press('KeyJ'); await steps(s, 1); assert.deepEqual((await seen()).filter((x) => x.length === 4), [['keys:right', 'keyboard', 'Keyboard, arrow keys', 1], ['keys:left', 'keyboard', 'Keyboard, W A S D', 2]])
   assert.deepEqual(await s.eval((g) => g.players.map((p) => [p.bot, p.device])), [[false, 'gamepad'], [false, 'keyboard'], [false, 'keyboard'], [true, 'bot']]); await k.press('ArrowLeft'); await k.press('KeyD'); await pad(2, { buttons: { 13: 1 } }); await steps(s, 1); await pad(2, { buttons: { 1: 1 } }); await steps(s, 1); assert.deepEqual(await seen(), [['left', 1, 'keys:right'], ['right', 2, 'keys:left'], ['down', 0, 'pad:2'], ['back', 0, 'pad:2']])
   await s.eval((g) => g.inputs.leave(g.players[1])); assert.deepEqual(await s.eval((g) => g.players.map((p) => p.bot)), [false, true, false, true]); await fine(s)
+})
+
+test('in a lobby of a game\'s own every controller lets somebody in, and one that is pulled out later says whose it was', async () => {
+  const s = await start(`['jump']`, { code: `g.plane({ size: 60 }); g.state.seen = []; g.state.stop = g.inputs.joining((d: any) => { g.state.seen.push([d.id, g.inputs.join(d)?.index]) })`, config: `players: { min: 1, max: 4 }` }), pad = await pads(s), seen = () => s.eval((g) => g.state.seen.splice(0)); await steps(s, 1)
+  const press = async (i) => { await pad(i, {}); await steps(s, 1); await pad(i, { buttons: { 0: 1 } }); await steps(s, 1); await pad(i, {}); await steps(s, 1) }; await press(0); await press(1); await press(3); await press(1); assert.deepEqual(await seen(), [['pad:0', 0], ['pad:1', 1], ['pad:3', 2]])
+  await s.eval((g) => { g.state.stop(); g.on('pause', (p) => { g.state.who = p.name }) }); await pad(1, null); await steps(s, 2); await s.run(0.3); assert.deepEqual(await s.eval((g) => [g.paused, g.state.who, document.querySelector('.ui-pausescreen>.ui-txt')?.textContent]), [true, 'Player 2', 'Player 2: Controller lost']); await pad(1, {}); await steps(s, 1); await s.run(0.1); assert.equal(await s.eval(() => document.querySelector('.ui-pausescreen>.ui-txt')), null, 'it is back'); await fine(s)
 })
 
 test('menus: every device moves through them, the game hears nothing, and a button that chose something waits', async () => {
@@ -292,7 +298,7 @@ test('changing keys: the next press is taken, a clash is swapped, it is kept, an
 
 test('prompts and help show the device in use, with the letters of the layout', async () => {
   const s = await start(`{ jump: true, attack: true, sprint: true }`), pad = await pads(s); await steps(s, 1); await s.eval((g) => { const d = document.createElement('p'); d.id = 'prompt'; d.innerHTML = g.glyph('jump') + g.glyph('move'); g.root.append(d) })
-  const html = () => s.page.evaluate(() => document.getElementById('prompt').innerHTML); assert.match(await html(), />Space</); await pad(0, { buttons: { 3: 1 } }); await steps(s, 1); assert.match(await html(), /g-pad xbox a/, 'the prompt already on the page changes'); await pad(0, null)
+  const html = () => s.page.evaluate(() => document.getElementById('prompt').innerHTML); assert.match(await html(), />Space</); await pad(0, { buttons: { 3: 1 } }); await steps(s, 1); assert.match(await html(), /geco-pad ui-xbox geco-a/, 'the prompt already on the page changes'); await pad(0, null)
   await s.page.evaluate(() => dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW', key: 'z' }))); await s.page.evaluate(() => dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyW', key: 'z' }))); assert.match(await html(), />Z</, 'a French keyboard')
   assert.deepEqual((await s.eval((g) => g.inputs.help())).map((r) => [r.action, r.label]), [['move', 'Move'], ['look', 'Look'], ['jump', 'Jump'], ['attack', 'Attack'], ['sprint', 'Sprint'], ['pause', 'Pause']]); assert.deepEqual((await s.eval((g) => g.inputs.options())).map((o) => o.id), ['sensitivity', 'invert']); await fine(s)
 })

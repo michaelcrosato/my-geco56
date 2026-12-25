@@ -46,7 +46,7 @@ export class Captions {
     for (const [p, b] of this.boxes) {
       const me = p.entity; if (!me || !this.on || this.g.over) { b.el.remove(); this.boxes.delete(p); continue }
       const l = b.line; if (!l) continue; if ((l.t -= dt) <= 0) { l.el.remove(); b.line = undefined; continue }
-      const q = l.at()!, a = angleTo(p.camera.yaw, yawOf(q.x - me.pos.x, q.z - me.pos.z)), way = Math.abs(a) > 2.3 && !this.g.ui.el.querySelector('.ui-talk .ui-sub') && !p.hud.el.querySelector('.h-prompt') ? 'behind' : a > 0 ? 'left' : 'right'
+      const q = l.at()!, a = angleTo(p.camera.yaw, yawOf(q.x - me.pos.x, q.z - me.pos.z)), way = Math.abs(a) > 2.3 && !this.g.ui.el.querySelector('.ui-talk .ui-sub') && !p.hud.el.querySelector('.ui-prompt') ? 'behind' : a > 0 ? 'left' : 'right'
       if (way !== l.way) { l.way = way; b.el.dataset.at = way } l.el.style.opacity = String(Math.min(1, l.t * 4, (SHOWN - l.t) * 8 + 0.2).toFixed(2))
     }
   }

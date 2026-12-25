@@ -31,7 +31,7 @@ test('the look horror is a photograph at night: hardly any colour in the shadows
   const lean = (c) => (Math.max(c[1], c[2], c[3]) - Math.min(c[1], c[2], c[3])) / Math.max(c[1], c[2], c[3]); assert.ok(lean(low) < 0.25, `shadows ${low.map(Math.round)} have a colour`); assert.ok(lean(high) < 0.3 && high[1] >= high[3], `lit parts ${high.map(Math.round)} are not a warm white`); assert.ok(line(high[0]) / line(low[0]) > 6, `contrast ${(line(high[0]) / line(low[0])).toFixed(1)}`)
   // Doors come from a pool of copies: each has to keep the shader that paints it.
   assert.ok(await s.eval((g) => { let all = 0, own = 0; g.scene.traverse((o) => { if (/^pool:steel_/.test(o.name)) { all++; if (o.material.hooks?.length) own++ } }); return all > 0 && all === own }), 'doors lost their paint')
-  await s.eval((g) => g.dread(1, 'cold')); await s.run(1.5); assert.deepEqual(await s.eval(() => { const e = document.querySelector('.g-dread .c'); return [+e.style.opacity > 0.5, e.style.backgroundImage.split('url(').length - 1, /gradient/.test(getComputedStyle(e).backgroundImage)] }), [true, 4, false])
+  await s.eval((g) => g.dread(1, 'cold')); await s.run(1.5); assert.deepEqual(await s.eval(() => { const e = document.querySelector('.geco-dread .ui-c'); return [+e.style.opacity > 0.5, e.style.backgroundImage.split('url(').length - 1, /gradient/.test(getComputedStyle(e).backgroundImage)] }), [true, 4, false])
   assert.deepEqual(await s.errors(), []); await s.close()
 })
 test('no place in a worn room is far from a lamp that works, signs shine over the ways out, and flames go out with the power', async () => {

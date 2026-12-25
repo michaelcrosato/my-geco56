@@ -11,4 +11,5 @@ export const TITLE_SCREENS = `async (t) => { ${OPEN}
 /** While somebody plays. */
 export const PLAY_SCREENS = `async (t) => { ${OPEN}
   if (g.over || g.demo || g.config.menu === false || g.ui.busy || g.filming) return
-  await open('pause', async () => { S.pause(); await soon(); await open('credits', () => S.credits()); await open('settings', () => S.settings()) }); if (S.pausing) S.resume(); if (g.inputs.index.has('journal')) await open('journal', () => g.journal()); if (g.inputs.index.has('map')) await open('map', () => g.map()) }`
+  await open('pause', async () => { S.pause(); await soon(); await open('credits', () => S.credits()); await open('settings', () => S.settings())
+    for (const r of S.o.pause ?? []) { const b = S.pausing && [...S.pausing.el.querySelectorAll('[data-f]')].find((x) => x.textContent.trim().startsWith(r.label)); if (b && r.run) await open(r.label, () => b.click()) } }); if (S.pausing) S.resume(); if (g.inputs.index.has('journal')) await open('journal', () => g.journal()); if (g.inputs.index.has('map')) await open('map', () => g.map()) }`

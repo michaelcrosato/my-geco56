@@ -311,7 +311,7 @@ export const pulsePlugin: Plugin = {
       const now = () => { const P = kitOf(g).pulse, r = kitOf(g).round; return { beat: P.beat + (r || P.spb ? (g.alpha - 1) / 60 / (P.spb || 1) : 0), spb: P.spb, level: r ? r.full : 0.6, power: !!r?.tracks.some((t) => t.power > 0) } }, all = [who].flat().map((e) => dance(g, e, o, now)); return () => all.forEach((s) => s())
     }
   },
-  sceneStart(g) { const S = (g as any).ui?.shell; if (g.config.rhythm && S && !S.choose) { S.choose = songList(g, g.rhythm); S.more.push({ icon: 'clock', label: 'Timing', text: 'Loudspeaker and screen in time', go: () => void g.rhythm.timing() }) } if (g.config.rhythm) { g.audio.music.used = true; g.inputs.fine = (p, v) => kitOf(g).round?._sample(p, v) } },
+  sceneStart(g) { const S = (g as any).ui?.shell; if (g.config.rhythm && S && !S.choose) { S.choose = songList(g, g.rhythm); S.more.push({ icon: 'clock', label: 'Timing', note: 'Loudspeaker and screen in time', run: () => void g.rhythm.timing() }) } if (g.config.rhythm) { g.audio.music.used = true; g.inputs.fine = (p, v) => kitOf(g).round?._sample(p, v) } },
   tick(g, dt) { const k = kitOf(g); k.ear.look(); k.round?._advance(dt); k.pulse.tick(dt, k.round) },
 }
 export const rhythmPlugin: Plugin = {
