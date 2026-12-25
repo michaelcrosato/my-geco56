@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { buildGame, findGame, UsageError, ROOT } from './build.mjs'
-import { browser, closeBrowser, mapStack, newWindow, roomy, unseen } from './browser.mjs'
+import { browser, closeBrowser, mapStack, newWindow, patience, roomy, unseen } from './browser.mjs'
 
 const PAGES = [ // Machines that differ in everything the rules must not depend on.
   { name: 'Ann', size: [960, 540], quality: 'high', fps: 60 }, { name: 'Bob', size: [390, 844], quality: 'low', fps: 30, hand: 'touch' }, { name: 'Cy', size: [1280, 720], quality: 'medium', fps: 47, hand: 'gamepad' }, { name: 'Dee', size: [640, 360], quality: 'low', fps: 60 },
@@ -53,13 +53,13 @@ export async function net(name, flags = {}) {
       const beat = (now) => { left += now - last; last = now; if (left >= 1000 / fps) { left = Math.min(left - 1000 / fps, 30); for (const f of due.splice(0)) f(now) } raf(beat) }; raf(beat)
     }, [{ quality: o.quality, mute: true, net: { where, sim, keep: true } }, o.fps])
     await p.addInitScript({ content: script }); await p.goto(pathToFileURL(built.file).href, { waitUntil: 'commit' })
-    const ok = await p.waitForFunction(() => window.__geco && (window.__geco.ready || window.__geco.failed) ? (window.__geco.failed ? 'failed' : 'ready') : 0, null, { timeout: 60000 }).then((h) => h.jsonValue(), () => 'no start')
+    const ok = await p.waitForFunction(() => window.__geco && (window.__geco.ready || window.__geco.failed) ? (window.__geco.failed ? 'failed' : 'ready') : 0, null, { timeout: await patience(60000) }).then((h) => h.jsonValue(), () => 'no start')
     const x = pages[nr] = { ...o, p, log, open: true, status: () => p.evaluate(() => window.__geco_net.status()) }
     if (ok !== 'ready') { const r = await problems([x]); throw new UsageError(`The game does not start.\n${r.join('\n') || log.map((l) => l.text).join('\n')}`, `See ./geco check ${game.name}`) }
     await p.evaluate(([n, seed, hand]) => { window.__geco_net.install(); window.__geco.g.net.name = n; window.__geco_net.drive(seed, hand) }, [o.name, nr * 7919 + 7932, o.hand]); return x
   }
   const problems = async (list) => { const out = new Set(); for (const x of list) { const r = x.open ? await x.p.evaluate(() => (window.__geco?.reports ?? []).map((k) => ({ ...k }))).catch(() => []) : []; for (const e of [...r, ...x.log]) out.add(`${e.level}: ${mapStack(built, e)}`) } return [...out] }
-  const alive = () => pages.filter((x) => x.open), until = async (x, test, ms, arg) => { const t = Date.now(); while (Date.now() - t < ms) { const s = await x.status(); if (test(s, arg)) return s; await wait(60) } return null }
+  const alive = () => pages.filter((x) => x.open), until = async (x, test, ms, arg) => { const t = Date.now(), most = await patience(ms); while (Date.now() - t < most) { const s = await x.status(); if (test(s, arg)) return s; await wait(60) } return null }
   const cell = (s) => s.padEnd(15), line = (k, v) => console.log('  ' + cell(k) + v)
   let failed = false
   try {
@@ -91,7 +91,8 @@ export async function net(name, flags = {}) {
     let late, rest = []
     /** The first difference, found by comparing what two machines wrote down. */
     const explain = async () => {
-      let found = await compare(); for (let i = 0; i < 16 && !found.first; i++) { await wait(250); found = await compare() } /* a slow machine may still be in the scene before */ const { host, hd, first } = found; console.log(''); if (!first) { console.log('OUT OF STEP, but the machines had already forgotten where it began. Try again with fewer --seconds.'); return }
+      let found = await compare(); for (let i = 0; i < 16 && !found.first; i++) { await wait(250); found = await compare() } /* a slow machine may still be in the scene before */ const { host, hd, first } = found; console.log(''); if (!first && !(await Promise.all(alive().map((x) => x.status()))).some((s) => s.differ)) { console.log('Nothing differed between the machines as far as they came. What is said above did not happen, or not in time: on a busy machine try again.'); return null }
+      if (!first) { console.log('OUT OF STEP, but the machines had already forgotten where it began. Try again with fewer --seconds.'); return }
       const [a, c] = await Promise.all([host, first.x].map((x) => x.p.evaluate((k) => window.__geco_net.step(k), first.step))), fields = await host.p.evaluate(() => window.__geco_net.fields), began = first.step < hd.scene
       console.log(`OUT OF STEP: ${host.name}'s machine and ${first.x.name}'s differ ${began ? 'as soon as the scene is built' : `from step ${first.step - hd.scene + 1}, ${((first.step - hd.scene + 1) / 60).toFixed(2)} s into the scene`}.`)
       const rows = [], bm = new Map((c?.ents ?? []).map((e) => [e[0], e])), am = new Map((a?.ents ?? []).map((e) => [e[0], e]))
@@ -124,15 +125,15 @@ export async function net(name, flags = {}) {
     if (good && n > 2) { const x = pages[n - 1], i = (await ann.status()).players.findIndex((p) => p.name === x.name); await close(x); const s = await until(ann, (s) => i < 0 || s.players[i]?.bot, 12000); line('leaver', s ? s.players[i]?.still ? `${x.name}'s character just stands there from now on: nobody plays it\n    Fix: give everyone a p.think for when they leave, or write g.on('leave', (p) => g.bot(p, 'fighter')).` : `the computer took over ${x.name}'s place` : `${x.name}'s place was not taken over`); if (!s) failed = true; good = await same(0.5) }
     if (good) {
       late = await open(); const t = Date.now(), ok = await late.p.evaluate((c) => window.__geco.g.net.join(c), code), had = (await ann.status()).time
-      if (!ok) { line('late joiner', `not let in: ${(await late.status()).why}`); await close(late) } else { machines++; const s = await until(late, (s) => s.status === 'playing' && s.scene > 0 && s.last - s.step < 30 && s.name === (flags.scene ?? 'play') || s.differ, 30000), took = sec(Date.now() - t); if (s && !s.players.some((p) => p.local)) await wait(1200); if (s) s.players = (await late.status()).players; line('late joiner', s ? `ran through ${had.toFixed(1)} s of play and was in after ${took}${s.players.some((p) => p.local) ? '' : '; watches until the next scene, because no computer player had a place to give and the game has no g.on(\'join\')'}` : 'did not catch up in 30 s: the rules may be too slow to run'); if (!s) failed = true }
+      if (!ok) { line('late joiner', `not let in: ${(await late.status()).why}`); await close(late) } else { machines++; const s = await until(late, (s) => s.status === 'playing' && s.scene > 0 && s.last - s.step < 30 && s.name === (flags.scene ?? 'play') || s.differ, 30000), took = sec(Date.now() - t); if (s && !s.players.some((p) => p.local)) await wait(1200); if (s) s.players = (await late.status()).players; line('late joiner', s ? `ran through ${had.toFixed(1)} s of play and was in after ${took}${s.players.some((p) => p.local) ? '' : '; watches until the next scene, because no computer player had a place to give and the game has no g.on(\'join\')'}` : `did not catch up in ${took}: the rules may be too slow to run`); if (!s) failed = true }
       good = await same(0.75)
     }
-    if (good && alive().length > 1) { const t = Date.now(); await close(ann); const next = alive()[0]; let s = null; while (Date.now() - t < 15000 && !s) { for (const x of alive()) { const k = await x.status(); if (k.host) s = k } await wait(40) } line('host left', s ? `someone else led on after ${sec(Date.now() - t)}` : 'nobody took over'); if (!s) failed = true; void next; good = !failed && await same(1) } else if (good) good = await same('end', 1)
+    if (good && alive().length > 1) { const t = Date.now(), most = await patience(15000); await close(ann); const next = alive()[0]; let s = null; while (Date.now() - t < most && !s) { for (const x of alive()) { const k = await x.status(); if (k.host) s = k } await wait(40) } line('host left', s ? `someone else led on after ${sec(Date.now() - t)}` : 'nobody took over'); if (!s) failed = true; void next; good = !failed && await same(1) } else if (good) good = await same('end', 1)
     // ---- verdict ----
     const med = (l) => l.sort((p, q) => p - q)[l.length >> 1], up = sent.filter((x) => x[0]).map((x) => x[1]), down = sent.filter((x) => !x[0]).map((x) => x[1])
     if (feel.length) line('feels like', `${med(feel)} ms from a button to its effect for a guest`)
     if (up.length || down.length) line('traffic', `${up.length ? `the host sends ${med(up).toFixed(1)} KB/s to each guest` : ''}${down.length ? `, a guest sends ${med(down).toFixed(1)} KB/s` : ''}`)
-    if (!good) { const began = await explain(); if (!await why(true, began) && !rest.length) console.log('\nIf no line above explains it, look for a variable outside play() that still has its value from an earlier round:\n  Fix: set it at the top of play(), or keep it in g.state, which starts empty with every scene.\nOther reasons: a value that depends on the device (picture quality, touch, language), or awaiting something other than g.wait, g.until and g.tween.') }
+    if (!good) { const began = await explain(); if (began !== null && !await why(true, began) && !rest.length) console.log('\nIf no line above explains it, look for a variable outside play() that still has its value from an earlier round:\n  Fix: set it at the top of play(), or keep it in g.state, which starts empty with every scene.\nOther reasons: a value that depends on the device (picture quality, touch, language), or awaiting something other than g.wait, g.until and g.tween.') }
     else line('in step', `${steps.toLocaleString('en')} steps on ${machines} machines, compared ${checks} times: no difference`)
     const p = await problems(alive()); if (p.length) { console.log(`\nProblems the game reported:`); for (const t of p.slice(0, 10)) console.log('  ' + t.replace(/\n/g, '\n    ')) }
     if (good && !failed) console.log(await why(false) ? `\nOK here, but correct the lines above: with other players' devices ${game.name} may not stay the same.` : `\nOK: ${game.name} plays the same on every machine${p.some((t) => t.startsWith('error')) ? ', but correct the errors above: they may have kept part of it from being tried' : ''}.`)
