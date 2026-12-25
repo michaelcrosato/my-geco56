@@ -19,7 +19,7 @@ Options: `scale` `color` (all other colours follow) `dir` `on` `to` `amount` `se
 | Realistic bodies | wound_dark wound_ice wound_ash wound_dust pool thud |
 | Guns, engines | muzzle gun_smoke shell hit_laser∞ boost∞ jet∞ exhaust∞ skid∞ |
 | Ground | dust land step dash debris dig |
-| Water | splash ripple drip bubbles∞ wake∞ fountain∞ |
+| Water | splash spray ripple drip bubbles∞ wake∞ fountain∞ |
 | Air around | leaves∞ petals∞ snow∞ motes∞ fireflies∞ mist∞ wind∞ feathers |
 | Joy | confetti fireworks coins gems sparkle stars hearts notes∞ |
 | Magic | magic heal levelup buff debuff holy frost teleport summon portal∞ aura∞ shield∞ charge∞ vortex∞ poison∞ freeze∞ |
