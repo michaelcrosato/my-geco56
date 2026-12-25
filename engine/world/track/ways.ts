@@ -43,7 +43,7 @@ export const ZONES: Record<ZoneKind, number> = { ice: 0, mud: 1, oil: 2, water: 
 /** What a patch is made of. v.pool: metres from its edge inwards, metres along the road, metres across. */
 const POOL = /* wgsl */`
   let q = v.at.xz; let n0 = lie(q * 0.045); let n1 = lie(q * 0.17 + 0.37); let n2 = lie(q * 0.62); let n3 = lie(q * 2.1);
-  let rim = v.pool.x - 0.35 + (n1.r - 0.5) * 1.1 + (n2.r - 0.5) * 0.6; let soft = max(fwidth(rim), 0.03); var high = 0.0; var steep = 0.0;
+  let rim = v.pool.x - 0.35 + (n1.r - 0.5) * 1.1 + (n2.r - 0.5) * 0.6; let soft = max(fwidth(rim), 0.03); var high = 0.0; var steep = 0.0; var tint = vec3f(0.3, 0.75, 1.0);
 #if KIND == 0
   // Ice: deep and clear in places, white with frost at its edge and where it is cracked.
   let cracks = smoothstep(0.07, 0.0, lie(q * 0.05 + n1.rg * 0.03).b) + 0.5 * smoothstep(0.05, 0.0, n1.b); let frost = max(smoothstep(0.52, 0.8, n0.a + n2.r * 0.22), smoothstep(0.75, 0.1, rim));
@@ -51,17 +51,20 @@ const POOL = /* wgsl */`
 #elif KIND == 1
   // Mud: ruts along the road, water in the low places.
   let rut = 0.5 + 0.5 * sin(v.pool.z * 4.4 + n1.r * 2.6); let lumps = n1.a * 0.8 + n2.r * 0.75 + n3.r * 0.22 + rut * 0.42; let wet = 1.0 - smoothstep(0.78, 0.98, lumps);
-  s.albedo = mix(vec3f(0.05, 0.026, 0.012), mix(vec3f(0.115, 0.062, 0.03), vec3f(0.23, 0.14, 0.075), smoothstep(1.1, 1.8, lumps)), 1.0 - wet * 0.8) * (0.84 + n3.g * 0.32); s.rough = mix(0.6, 0.06, wet); high = max(lumps, 0.92) * 1.5; steep = 0.085; s.alpha = smoothstep(0.0, soft + 0.16, rim);
+  s.albedo = mix(vec3f(0.05, 0.026, 0.012), mix(vec3f(0.115, 0.062, 0.03), vec3f(0.23, 0.14, 0.075), smoothstep(1.1, 1.8, lumps)), 1.0 - wet * 0.8) * (0.84 + n3.g * 0.32); s.rough = mix(0.6, 0.06, wet); high = max(lumps, 0.92) * 1.5; steep = 0.085; s.alpha = smoothstep(0.0, soft + 0.16, rim); tint = vec3f(0.75, 0.4, 0.14);
 #elif KIND == 2
   // Oil: black and wet, with the colours of a thin film in veins that change with the eye.
   let t = n0.r * 3.0 + n1.r * 1.1 + (1.0 - saturate(dot(spot.view, flat))) * 1.2; let film = 0.5 + 0.5 * cos(6.2832 * (t * vec3f(1.0, 1.16, 1.36) + vec3f(0.0, 0.33, 0.62))); let vein = smoothstep(0.42, 0.62, n1.a) * smoothstep(0.86, 0.66, n1.a);
-  s.albedo = mix(vec3f(0.008, 0.007, 0.01), film * film * 0.34, vein * 0.85); s.rough = 0.12 + n2.r * 0.08; s.env *= 0.4 /* black from any side, and no second puddle of water */; high = n0.r * 0.6 + n1.r * 0.25; steep = 0.03; s.alpha = smoothstep(0.0, soft + 0.02, rim) * 0.97;
+  s.albedo = mix(vec3f(0.008, 0.007, 0.01), film * film * 0.34, vein * 0.85); s.rough = 0.12 + n2.r * 0.08; s.env *= 0.4 /* black from any side, and no second puddle of water */; high = n0.r * 0.6 + n1.r * 0.25; steep = 0.03; s.alpha = smoothstep(0.0, soft + 0.02, rim) * 0.97; tint = vec3f(0.62, 0.3, 1.0);
 #else
   // Water: a puddle that shivers, and a wet edge around it.
   let t = g.time * 0.05; high = lie(q * 0.32 + vec2f(t, t * 0.6)).r + lie(q * 0.55 - vec2f(t * 0.8, t)).a * 0.6; steep = 0.035 * smoothstep(0.0, 0.5, rim);
   let deep = smoothstep(0.0, 0.9, rim); s.albedo = mix(vec3f(0.05, 0.045, 0.04), vec3f(0.03, 0.1, 0.14), deep); s.rough = mix(0.32, 0.035, smoothstep(0.0, 0.15, rim)); s.alpha = smoothstep(-0.35, 0.12, rim) * mix(0.5, 0.82, deep);
 #endif
-  if (s.alpha < 0.01) { discard; } let away = length(g.eye - v.at); s.normal = raised(s.normal, flat, ax, ay, vec2f(dpdxFine(high), dpdyFine(high) * $UP) * steep / (1.0 + away * 0.06));`
+  if (s.alpha < 0.01) { discard; } let away = length(g.eye - v.at);
+  // By night it is lit like the road before the driver, and its edge throws light back.
+  let night = 1.0 - smoothstep(0.5, 2.0, max(g.sunColor.r, g.sunColor.g)); s.glow += (s.albedo * exp(-away * 0.016) * 0.4 + tint * exp(-pow2((rim - 0.14) / (0.08 + soft))) * 0.55) * night;
+  s.normal = raised(s.normal, flat, ax, ay, vec2f(dpdxFine(high), dpdyFine(high) * $UP) * steep / (1.0 + away * 0.06));`
 const hooks: Partial<Record<ZoneKind, Hook>> = {}
 /** A patch on the road, in rows of points that follow it. Its ragged edge is drawn by the shader. */
 export function patch(kind: ZoneKind, length: number, width: number, at: (along: number, across: number) => P3): Mesh {
