@@ -166,6 +166,15 @@ export class RowList {
   /** One column, or two where one is too high for the screen and there is room beside it. */
   lay() {
     if (this.o.buttons) { const { box } = this, all = box.parentElement!, high = () => { const a = all.getBoundingClientRect(), t = (all.querySelector('.ui-headline') ?? box).getBoundingClientRect(), b = box.getBoundingClientRect(); return t.top < a.top + 20 * this.ui.u /* lettering is larger than its box */ || b.bottom > a.bottom - 6 }; box.classList.remove('ui-twin'); if (high()) box.classList.add('ui-twin'); return }
+    this.split(); this.tuck()
+  }
+  /** Where a label and what belongs to it do not fit side by side, as with large text or long words, they stand below each other. */
+  private tuck() {
+    const rows = this.views.filter((v) => v.el.matches('.ui-row')).map((v) => v.el), pad = rows[0] ? parseFloat(getComputedStyle(rows[0]).paddingRight) : 0; for (const el of rows) el.classList.remove('ui-two')
+    const tight = rows.filter((el) => { const ic = el.querySelector<HTMLElement>(':scope>.ui-ic'), b = el.querySelector<HTMLElement>(':scope>b')!, right = Math.max(...[...el.querySelectorAll('.ui-value,.ui-pick,.ui-switch,.ui-k')].map((e) => e.getBoundingClientRect().right)); return right > el.getBoundingClientRect().right - pad + 1.5 || !!ic && b.offsetTop >= ic.offsetTop + ic.offsetHeight })
+    for (const el of tight) el.classList.add('ui-two')
+  }
+  private split() {
     const { box, parts, ui } = this, panel = box.closest<HTMLElement>('.ui-panel') ?? box, lit = this.o.layer().at, one = () => { panel.classList.remove('ui-broad'); box.classList.remove('ui-twin'); box.append(...parts) }
     one(); const n = this.views.length; if (this.o.narrow || ui.tall || n < 6 || box.scrollHeight <= box.clientHeight + 2) return
     // About the same height on both sides; a single long group is cut in the middle.
