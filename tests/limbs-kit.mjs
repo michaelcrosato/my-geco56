@@ -92,7 +92,8 @@ const PUSH = { stop: 0, creep: 0.15, stroll: 0.35, walk: 0.5, jog: 0.7, run: 1, 
 const parse = (text) => text.split(',').map((part) => { const o = {}, [, words, n] = /^\s*(.*?)(?:\s+(-?[\d.]+))?\s*$/.exec(part); o.seconds = n === undefined ? 1 / 60 : +n; for (const w of words.split('+').map((x) => x.trim())) if (w in PUSH) { o.push = PUSH[w]; o.sprint = w === 'sprint' } else if (w in WAY) o.way = WAY[w]; else if (w === 'turn') { o.way = n * Math.PI / 180; o.seconds = 0 } else if (w === 'jump') o.jump = true; else throw new Error(`limbs-kit: "${part}"`); return o })
 /** Rules in small: the numbers of drive.ts, a jump, a round for the feet, riding along. Writes a cue on every step. */
 class Walker {
-  constructor(M, b, world, start = {}) {
+  constructor(M, b, world, start = {}, path) {
+    this.path = path;
     const V = M.THREE.Vector3; this.M = M; this.b = b; this.world = world; this.ob = new M.THREE.Object3D(); this.g = { clock: { tick: 0 } }; this.height = b.tall; this.alive = true; this._put = 0; this.anim = { actions: [] }; this.pos = new V(start.x ?? 0, 0, start.z ?? 0); this.vel = new V(); this.yaw = start.yaw ?? 0; this.was = { pos: new V(), yaw: 0, lift: 0 }
     this.v = 0; this.vy = 0; this.air = false; this.lift = 0; this.phase = 0.38; this.steps = 0; this.cues = new M.Cues(); this.push = 0; this.way = 0; this.leg = 1.78 * (this.legs = Math.hypot(...b.off.subarray(45, 48)) + Math.hypot(...b.off.subarray(48, 51))) * b.fit / 0.876; this.going = false; this.holds = {}; this.ground(); this.was.pos.copy(this.pos); this.was.yaw = this.yaw; this.tell(); this.tell()
   }
@@ -100,6 +101,7 @@ class Walker {
   under(x, z) { const h = this.world.host; if (!h) { const [y, n] = this.world.at(x, z); return { y, n } } const dx = x - h.pos.x, dz = z - h.pos.z, c = Math.cos(h.yaw), s = Math.sin(h.yaw), [y, n] = this.world.at(dx * c - dz * s, dx * s + dz * c); return { y: y + h.pos.y, n: [n[0] * c + n[2] * s, n[1], -n[0] * s + n[2] * c], host: h } }
   ground() { const g = this.under(this.pos.x, this.pos.z); this.floor = g; if (!this.air) { const dy = g.y - this.pos.y; if (Math.abs(dy) > 0.06 && this.g.clock.tick) this.lift -= dy; this.pos.y = g.y } this.lift *= Math.exp(-14 * dt) }
   step(o) {
+    if (this.path) { const { x = 0, y = 0, z = 0, yaw = 0 } = this.path.go((this.g.clock.tick + 1) * dt); this.g.clock.tick++; this.was.pos.copy(this.pos); this.was.yaw = this.yaw; this.vel.set(x, y, z).sub(this.pos).divideScalar(dt); this.pos.set(x, y, z); this.yaw = yaw; this.tell(); return }
     const { DRIVE, stepsAt } = this.M, RUN = 5.5, SPRINT = 8.25, h = this.world.host; this.g.clock.tick++; this.was.pos.copy(this.pos); this.was.yaw = this.yaw; this.was.lift = this.lift; if (o.push !== undefined) { this.push = o.push; this.sprint = o.sprint } if (o.way !== undefined) this.way = o.way
     if (h) { h.step(this.g.clock.tick * dt); const x = this.pos.x - h.was.pos.x, z = this.pos.z - h.was.pos.z, a = h.yaw - h.was.yaw, c = Math.cos(a), s = Math.sin(a), belt = h.data.belt; if (!this.air) { this.pos.set(h.pos.x + x * c + z * s + (belt?.x ?? 0) * dt, this.pos.y + h.pos.y - h.was.pos.y, h.pos.z - x * s + z * c + (belt?.z ?? 0) * dt); this.yaw += a; this.way += a } }
     const want = this.push ? Math.max(0.08, this.push ** (Math.log(RUN / 2) / Math.log(2))) * (this.sprint ? SPRINT : RUN) : 0, was = this.going; let left = this.push ? wrap(this.way - this.yaw) : 0; const first = left
@@ -117,7 +119,7 @@ class Walker {
   }
   tell() {
     const q = this.cues.next(this, false), f = this.floor, move = { of: 'go', say: '', like: this.air ? 'jump' : 'walk', look: this.look ?? {} }; if (this.g.clock.tick > 1) q.still = false
-    q.on = this.air ? 'air' : 'ground'; q.going = this.going; q.phase = this.phase; q.steps = this.steps; q.asked = this.asked ?? 0; this.M.copy(q.floor.out, { x: f.n[0], y: f.n[1], z: f.n[2] }); q.floor.host = f.host; this.M.show(q.body, this.air ? 'jump' : 'go', move, 0, Infinity, 0); for (const k in q.holds) q.holds[k] = this.holds[k] ?? null
+    q.on = this.path ? 'hold' : this.air ? 'air' : 'ground'; q.going = this.going; q.phase = this.phase; q.steps = this.steps; q.asked = this.asked ?? 0; this.M.copy(q.floor.out, { x: f.n[0], y: f.n[1], z: f.n[2] }); q.floor.host = f.host; this.M.show(q.body, this.air ? 'jump' : 'go', move, 0, Infinity, 0); for (const k in q.holds) q.holds[k] = this.holds[k] ?? null
   }
 }
 /** The share of the round at which each foot comes down in a clip, and what speed keeps it still: the ball within 3.5 cm of its lowest and going back. */
@@ -142,10 +144,10 @@ class Figure {
     const add = (names, share, part) => { for (const n of [names].flat()) { const w = share / [names].flat().length; if (w < 0.004) continue; const c = this.clip(n), m = marks(c, this.b), u = phase < 0.5 ? phase * 2 * m.half : m.half + (phase - 0.5) * 2 * (1 - m.half); if (part) mix(c, (u + m.on) % 1 * c.dur, 1, this.spare, true, this.size); else { sum += w; mix(c, (u + m.on) % 1 * c.dur, first ? 1 : w / sum, o, first, this.size); first = false; own += w * m.round } if (part) for (let j = I.clavicle_l; j < I.thigh_l; j++) for (let e = 0; e < 4; e++) o.q[j * 4 + e] = this.spare.q[j * 4 + e] } }
     add(a.legs, 1 - k); add(b.legs, k); const arms = (k > 0.5 ? b : a).arms; if (arms) add(arms, 1, true); return own / sum
   }
-  source(o, kind, w, alpha, phase) { const c = w.cues.now, b = w.cues.before, v = lerp(Math.hypot(b.vel.x, b.vel.z), Math.hypot(c.vel.x, c.vel.z), alpha), t = (w.g.clock.tick - 1 + alpha) * dt; if (kind === 'go') return this.gait(o, Math.max(v, 0.3), phase, w.leg / 1.78); if (kind === 'air') { const u = clamp((8.3 - lerp(b.vel.y, c.vel.y, alpha)) / 8.3); mix(this.clip('jump'), u * 0.6, 1, o, true, this.size); o.hip[1] = this.size } else mix(this.clip(this.idle), t, 1, o, true, this.size); return 0 }
+  source(o, kind, w, alpha, phase) { if (w.path) { const c = this.clip(w.path.clip); mix(c, (w.path.at ?? ((t) => t))((w.g.clock.tick - 1 + alpha) * dt), 1, o, true, this.size); return 0 } const c = w.cues.now, b = w.cues.before, v = lerp(Math.hypot(b.vel.x, b.vel.z), Math.hypot(c.vel.x, c.vel.z), alpha), t = (w.g.clock.tick - 1 + alpha) * dt; if (kind === 'go') return this.gait(o, Math.max(v, 0.3), phase, w.leg / 1.78); if (kind === 'air') { const u = clamp((8.3 - lerp(b.vel.y, c.vel.y, alpha)) / 8.3); mix(this.clip('jump'), u * 0.6, 1, o, true, this.size); o.hip[1] = this.size } else mix(this.clip(this.idle), t, 1, o, true, this.size); return 0 }
   /** The pose at a moment between two steps: what a frame gives to springs and limbs. */
   frame(w, alpha, sec) {
-    const { pose, b } = this, c = w.cues.now, rate = this.M.stepsAt(w.v, w.leg) / 2, phase = (c.phase - (1 - alpha) * rate * dt + 1) % 1, kind = c.on === 'air' ? 'air' : c.going ? 'go' : 'idle', own = this.source(pose, kind, w, alpha, phase), what = kind === 'go' && !this.toy ? 'go' + (w.v / Math.sqrt(w.leg / 1.78) > 2.05) : kind, leap = this.kind && what !== this.kind
+    const { pose, b } = this, c = w.cues.now, rate = this.M.stepsAt(w.v, w.leg) / 2, phase = (c.phase - (1 - alpha) * rate * dt + 1) % 1, kind = w.path ? 'hold' : c.on === 'air' ? 'air' : c.going ? 'go' : 'idle', own = this.source(pose, kind, w, alpha, phase), what = kind === 'go' && !this.toy ? 'go' + (w.v / Math.sqrt(w.leg / 1.78) > 2.05) : kind, leap = this.kind && what !== this.kind
     if (leap && this.before) { const o = this.spare2 ??= make(), A = this.shown, Z = this.before; this.source(o, kind, w, alpha - sec / dt, (phase - rate * sec + 1) % 1); for (let i = 0; i < N; i++) { const g = (q) => [...q.subarray(i * 4, i * 4 + 4)], x = log(mul(g(A.q), back(g(o.q)))), va = log(mul(g(A.q), back(g(Z.q)))), vb = log(mul(g(pose.q), back(g(o.q)))); this.x[i] = x; this.u[i] = va.map((e, j) => clamp((e - vb[j]) / sec, -14, 14)) } this.x[N] = A.hip.map((e, j) => e - o.hip[j]); this.u[N] = A.hip.map((e, j) => clamp((e - Z.hip[j] - pose.hip[j] + o.hip[j]) / sec, -4, 4)) } this.kind = what
     const y = 1.678 / 0.05, e = Math.exp(-y * sec); for (let i = 0; i <= N; i++) for (let j = 0; j < 3; j++) { const k = this.u[i][j] + this.x[i][j] * y; this.x[i][j] = e * (this.x[i][j] + k * sec); this.u[i][j] = e * (this.u[i][j] - k * y * sec) } for (let i = 0; i < N; i++) pose.q.set(mul(exp(this.x[i]), [...pose.q.subarray(i * 4, i * 4 + 4)]), i * 4); for (let j = 0; j < 3; j++) pose.hip[j] += this.x[N][j]
     this.before = this.shown; this.shown = { q: Float32Array.from(pose.q), hip: [...pose.hip] }; stand(b, pose, pose.G, pose.P)
@@ -156,10 +158,11 @@ class Figure {
 }
 /**
  * Plays a script and gives back every picture: { t, v, at, yaw, on, held, P (joints in the world), src (as the pose had them), feet: [place on the
- * ground's own space x z, height over it] }. hands(t, walker) may set holds; each(frame, stage) looks at whatever else a test wants.
+ * ground's own space x z, height over it] }. hands(t, walker) may set holds; each(frame, stage) looks at whatever else a test wants. path: { clip, go(t), at(t) }
+ * takes him along a way with nothing under his feet, in the pose of a clip at some second of it.
  */
-export async function film(text, { who = 'adventurer_f', world = level(), fps = 60, springs = false, limbs = true, start, look, hands, things = [], habit, each, idle, care = 0 } = {}) {
-  const M = await motion(), b = body(who), w = new Walker(M, b, world, start), F = new Figure(M, b, { idle }), hop = { host: undefined }, out = [], measures = { off: b.off, hip: { x: b.rest.P[0], y: b.rest.P[1], z: b.rest.P[2] } }; let rays = 0; w.look = look
+export async function film(text, { who = 'adventurer_f', world = level(), fps = 60, springs = false, limbs = true, start, look, hands, things = [], habit, each, idle, care = 0, path } = {}) {
+  const M = await motion(), b = body(who), w = new Walker(M, b, world, start, path), F = new Figure(M, b, { idle }), hop = { host: undefined }, out = [], measures = { off: b.off, hip: { x: b.rest.P[0], y: b.rest.P[1], z: b.rest.P[2] } }; let rays = 0; w.look = look
   const below = (at, up, down, g) => { rays++; const h = world.host, r = h ? (() => { const v = new M.THREE.Vector3(at.x, at.y, at.z).sub(h._ob.position).applyQuaternion(h._ob.quaternion.clone().invert()), [y, n] = world.at(v.x, v.z); return { x: v.x, y, z: v.z, n, over: y + h._ob.position.y } })() : (() => { const [y, n] = world.at(at.x, at.z); return { x: at.x, y, z: at.z, n, over: y } })(); if (!(r.over < at.y + up && r.over > at.y - down)) return false; g.host = h; g.at.x = r.x; g.at.y = r.y; g.at.z = r.z; g.out.x = r.n[0]; g.out.y = r.n[1]; g.out.z = r.n[2]; return true }
   const L = new M.Limbs(measures, below, b.palm.map(([x, y, z]) => ({ x, y, z }))), S = springs ? new M.Springs(measures) : null, stage = { M, body: b, walker: w, limbs: L, springs: S, figure: F, world }; void hop
   const shoot = (alpha, sec, t) => {
