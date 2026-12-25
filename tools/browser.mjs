@@ -32,7 +32,8 @@ function candidates() {
 // nothing asks the network for anything by itself, and nothing is held back while a page loads.
 const OFF = ['WebRtcHideLocalIpsWithMdns', 'AvoidUnnecessaryBeforeUnloadCheckSync', 'DestroyProfileOnBrowserClose', 'HttpsUpgrades', 'HttpsFirstBalancedModeAutoEnable', 'MediaRouter', 'PaintHolding', 'ThirdPartyStoragePartitioning', 'OptimizationHints', 'NetworkTimeServiceQuerying', 'AimEnabled', 'PreconnectToSearch', 'TcpPortRandomizationWin']
 // The browser ends a graphics process that does not answer for some seconds. Here it is only busy: several games at once have all their shaders translated, and none of them wants to begin without.
-const BASE = [`--disable-features=${OFF}`, '--disable-gpu-watchdog', '--autoplay-policy=no-user-gesture-required', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--hide-scrollbars', '--mute-audio', '--allow-file-access-from-files', '--force-color-profile=srgb', '--disable-threaded-animation']
+// After two crashes of a driver it gives no page a card for two minutes, which protects players from bad pages; here every game after that would fail for the fault of one.
+const BASE = [`--disable-features=${OFF}`, '--disable-gpu-watchdog', '--disable-domain-blocking-for-3d-apis', '--disable-gpu-process-crash-limit', '--autoplay-policy=no-user-gesture-required', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--hide-scrollbars', '--mute-audio', '--allow-file-access-from-files', '--force-color-profile=srgb', '--disable-threaded-animation']
 /** Is there a graphics card to look for? Linux has a file for each. */
 const card = () => { if (FORCED || process.platform !== 'linux') return !FORCED; try { return ['/dev/nvidia0', '/dev/dxg', '/dev/mali0', '/dev/kgsl-3d0'].some((f) => fs.existsSync(f)) || fs.readdirSync('/dev/dri').some((f) => f.startsWith('renderD')) } catch { return false } }
 const CARD = process.platform === 'linux' ? [['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-angle=vulkan', '--disable-vulkan-surface', '--ignore-gpu-blocklist'], ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--ignore-gpu-blocklist']] : [['--enable-unsafe-webgpu', '--ignore-gpu-blocklist']]
@@ -57,7 +58,7 @@ function patient(b, flat) {
   }
 }
 async function finished() {
-  // A driver that crashed is asked for again by the game itself; after two crashes the browser refuses for two minutes. A picture of the notice about it helps nobody.
+  // A driver that crashed is asked for again by the game itself. A picture of the notice about it helps nobody.
   const wait = (ms) => new Promise((r) => setTimeout(r, ms)), first = (p, ms) => Promise.race([p.catch(() => {}), wait(ms)]), R = window.__geco?.g?.render
   for (let tries = 0; tries < 4; tries++) {
     if (R?.gone) { for (let i = 0; R.gone && i < 1500; i++) await wait(100); if (!R.gone) window.__geco.draw() }
