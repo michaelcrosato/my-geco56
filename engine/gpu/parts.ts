@@ -423,7 +423,7 @@ fn beforeAt(at: vec3f) -> vec3f { let c = g.before * vec4f(at, 1); let p = c.xyz
 // What follows reads what the view has kept (render/seen.ts). It is there while solid things are drawn, and in the stage 'lit'.
 /// The solid scene of the last picture at a place on the screen (0..1): its light, and how many metres ahead it was.
 fn colorBefore(uv: vec2f) -> vec3f { let size = vec2f(textureDimensions(sceneColor)); return textureSampleLevel(sceneColor, soft, clamp(uv * vec2f(1, 0.5), 0.5 / size, vec2f(1, 0.5) - 0.5 / size), 0).rgb; }
-fn depthBefore(uv: vec2f) -> f32 { return textureLoad(sceneDepth, vec2i(clamp(uv, vec2f(0), vec2f(0.99999)) * vec2f(textureDimensions(sceneDepth))), 0).r; }
+fn depthBefore(uv: vec2f) -> f32 { return textureLoad(sceneColor, vec2i(clamp(uv, vec2f(0), vec2f(0.99999)) * vec2f(textureDimensions(sceneColor)) * vec2f(1, 0.5)), 0).a; }
 /// A direction towards the eye as one whole number, as a single float holds it without loss, and back.
 fn wayOf(n: vec3f) -> f32 { let q = round(clamp(n.xy, vec2f(-1), vec2f(1)) * 2047.0 + 2047.0); return q.x + q.y * 4096.0; }
 fn facing(way: f32) -> vec3f { let y = floor(way / 4096.0); let q = vec2f(way - y * 4096.0, y) / 2047.0 - 1.0; return vec3f(q, sqrt(max(0.0, 1.0 - dot(q, q)))); }
@@ -431,17 +431,17 @@ fn facing(way: f32) -> vec3f { let y = floor(way / 4096.0); let q = vec2f(way - 
 /// loose: by how many metres its depth changes from pixel to pixel. fits: 0 where the last picture showed something else.
 fn nearFound(at: vec3f, loose: f32, fits: ptr<function, f32>) -> vec4f {
   *fits = 0.0; let c = g.before * vec4f(at, 1); if (g.seen <= 0.0 || c.w <= 0.0) { return vec4f(0, 0, 0, 1); }
-  let size = vec2f(textureDimensions(sceneDepth)); let q = clamp((vec2f(c.x, -c.y) / c.w * 0.25 + 0.25) * g.size - 0.25, vec2f(0.5), size - 0.5); let off = abs(textureGather(0, sceneDepth, hard, q / size) - c.w) / (0.02 * c.w + 0.03 * g.soft.w + loose);
+  let all = vec2f(textureDimensions(sceneColor)); let size = all * vec2f(1, 0.5); let q = clamp((vec2f(c.x, -c.y) / c.w * 0.25 + 0.25) * g.size - 0.25, vec2f(0.5), size - 0.5); let off = abs(textureGather(3, sceneColor, soft, q / all) - c.w) / (0.02 * c.w + 0.03 * g.soft.w + loose);
   let side = min(off.xy, off.wz); var u = q; if (max(max(off.x, off.y), max(off.z, off.w)) > 1.0) { let right = side.y < side.x; u = floor(q - 0.5) + 0.5 + vec2f(select(0.0, 1.0, right), select(0.0, 1.0, select(off.x < off.w, off.y < off.z, right))); } // at the rim of a thing: the one pixel that lies as far away as this place
-  *fits = saturate(2.0 - min(side.x, side.y)); return textureSampleLevel(sceneColor, soft, (u + vec2f(0, size.y)) / (size * vec2f(1, 2)), 0);
+  *fits = saturate(2.0 - min(side.x, side.y)); return textureSampleLevel(sceneColor, soft, (u + vec2f(0, size.y)) / all, 0);
 }
 /// The same for what is drawn: where something moved out of the way, whatever lies beside it at the same distance says what it may be like.
 fn nearAt(at: vec3f, loose: f32) -> vec4f {
   var fits = 0.0; var l = nearFound(at, loose, &fits);
 #if !WIND
   if (g.seen > 0.0 && fits < 0.5) {
-    let c = g.before * vec4f(at, 1); let size = vec2i(textureDimensions(sceneDepth)); let q = vec2i((vec2f(c.x, -c.y) / max(c.w, 1e-3) * 0.25 + 0.25) * g.size); var least = 1e9; var u = q;
-    for (var k = 0; k < 8; k++) { let far = select(5, 13, k > 3); let t = clamp(q + select(vec2i(0, far), vec2i(far, 0), (k & 2) == 0) * select(1, -1, (k & 1) == 0), vec2i(0), size - 1); let off = abs(textureLoad(sceneDepth, t, 0).r - c.w); if (off < least) { least = off; u = t; } }
+    let c = g.before * vec4f(at, 1); let size = vec2i(textureDimensions(sceneColor)) / vec2i(1, 2); let q = vec2i((vec2f(c.x, -c.y) / max(c.w, 1e-3) * 0.25 + 0.25) * g.size); var least = 1e9; var u = q;
+    for (var k = 0; k < 8; k++) { let far = select(5, 13, k > 3); let t = clamp(q + select(vec2i(0, far), vec2i(far, 0), (k & 2) == 0) * select(1, -1, (k & 1) == 0), vec2i(0), size - 1); let off = abs(textureLoad(sceneColor, t, 0).a - c.w); if (off < least) { least = off; u = t; } }
     let other = saturate(2.0 - least / (0.05 * c.w + 0.1 * g.soft.w + 4.0 * loose)); if (other > fits) { fits = other; l = textureLoad(sceneColor, u + vec2i(0, size.y), 0); }
   }
 #endif
@@ -457,7 +457,13 @@ part('behind', /* wgsl */`
 fn metres(d: f32) -> f32 { return select(g.lens.z + d * g.lens.w, g.lens.x / (d + g.lens.y), g.lens.x != 0.0); }
 /// The solid picture behind a place on the screen (0..1), and how far away it is.
 fn behindColor(uv: vec2f) -> vec3f { return textureSampleLevel(sceneColor, soft, uv, 0).rgb; }
-fn behindDepth(uv: vec2f) -> f32 { return metres(textureLoad(sceneDepth, vec2i(clamp(uv, vec2f(0), vec2f(0.99999)) * vec2f(textureDimensions(sceneDepth))), 0).r); }
+fn behindDepth(uv: vec2f) -> f32 { let at = vec2i(clamp(uv, vec2f(0), vec2f(0.99999)) * vec2f(textureDimensions(sceneDepth)));
+#if GL
+  return metres(textureLoad(sceneDepth, at, 0).r);
+#else
+  return metres(textureLoad(sceneDepth, at, 0));
+#endif
+}
 /// Where on the screen a pixel is, 0..1 from the top left.
 fn screenUv(clip: vec4f) -> vec2f { return clip.xy * g.texel; }
 /// The place in the world that is seen behind this pixel. at: any place on the same line of sight, such as the thing's own here.

@@ -88,7 +88,7 @@ export class Pipeline {
   sun?: Sun; /** How strongly this view's backdrop fades, worked out from post.backdrop and the camera. */ backdrop = 0; dust = 0.0008; /** Scale of the scene for contact darkening. */ size = 1
   /** Lamps of this picture, and the cones that throw shadows. */ shines: Shine[] = []; cones: ConeShadow[] = []
   readonly drawer: Drawer; readonly lights = new Lights(); /** @internal the eye of the last picture */ readonly eyes = eyeValues(); private readonly casting = eyeValues(); private readonly sight = new Sight()
-  private sets = new Map<string, Targets>(); private made = new Map<string, Shader>(); private meter: Sheet[] = []; private meterAt = 0; private fresh = true; private at0 = 0; private group!: GPUBindGroup
+  private sets = new Map<string, Targets>(); private made = new Map<string, Shader>(); private meter: Sheet[] = []; private meterAt = 0; private fresh = true; private at0 = 0; private group!: GPUBindGroup; private scene!: Scene
   private sunMap?: Sheet; private coneMap?: Sheet; private keeper?: Keeper; private bounce?: Bounce
   constructor(readonly gpu: Gpu) { this.drawer = new Drawer(gpu); for (let i = 0; i < 2; i++) this.meter.push(gpu.pictures.sheet('meter', 1, 1, HDR, { hard: true })) }
   /** @internal before the card is given up: lets go of the pictures it draws on, which are made when they are next needed */ rest() { this.drop(); this.sunMap?.dispose(); this.coneMap?.dispose(); this.sunMap = this.coneMap = undefined; this.keeper = this.bounce = undefined; this.fresh = true }
@@ -115,7 +115,7 @@ export class Pipeline {
   /** Runs a compute shader in the middle of a view's picture, in x times y times z groups. round: the so many-th time within this picture, for those that gather: g.frame is another number each time. */
   work(x: Work, groups: [x: number, y?: number, z?: number], round = 0) {
     if (!x.ready) return; const { gpu, eyes: { frame } } = this; let at = this.at0; if (round) { const was = frame.value; frame.value = was + round * 1024; at = this.look1(); frame.value = was }
-    const pass = gpu.encoder.beginComputePass({ label: x.o.name }); x.now(pass, this.group, at, ...groups); pass.end()
+    const pass = gpu.encoder.beginComputePass({ label: x.o.name }); if (x.o.common) pass.setBindGroup(2, gpu.common!.use(this.scene)); x.now(pass, this.group, at, ...groups); pass.end()
   }
   /** Is there no last picture of this view that anything could be taken from? Then whatever gathers over several pictures does it all in this one. */ get anew() { return this.eyes.fresh.value > 0 }
   /** @internal Seconds the game has played: tools let it play on without drawing. */ now = 0
@@ -152,11 +152,11 @@ export class Pipeline {
   private look1() { const { sky, ground } = this.lights, H = GLOBALS.gHemiSky.value, G = GLOBALS.gHemiGround.value; H.add(sky); G.add(ground); const at = this.gpu.eye(this.eyes); H.sub(sky); G.sub(ground); return at }
   /** Draws a view onto the screen, or into a target. */
   render(scene: Scene, view: View, dt: number, sunVisible: number, out: RenderTarget | null = null, first = true) {
-    this.turnAll(scene, view.camera); const { gpu, post: P, quality: Q, drawer, eyes: E } = this, cam = view.camera, px = P.pixel > 0 ? P.pixel : 1, pr = gpu.card.canvas.width / Math.max(1, this.across), W = Math.max(2, Math.round(view.w * pr)), H = Math.max(2, Math.round(view.h * pr)), w = Math.max(2, Math.round(W / px)), h = Math.max(2, Math.round(H / px)), T = this.targets(w, h), persp = !!(cam as PerspectiveCamera).isPerspectiveCamera
+    this.scene = scene; this.turnAll(scene, view.camera); const { gpu, post: P, quality: Q, drawer, eyes: E } = this, cam = view.camera, px = P.pixel > 0 ? P.pixel : 1, pr = gpu.card.canvas.width / Math.max(1, this.across), W = Math.max(2, Math.round(view.w * pr)), H = Math.max(2, Math.round(view.h * pr)), w = Math.max(2, Math.round(W / px)), h = Math.max(2, Math.round(H / px)), T = this.targets(w, h), persp = !!(cam as PerspectiveCamera).isPerspectiveCamera
     gpu.begin(); scene.updateMatrixWorld(); this.late.updateMatrixWorld(); cam.updateMatrixWorld(); if (this.unseen && gpu.patient) this.foretell(T, scene, cam); this.unseen = false; drawer.gather(scene, false, cam); drawer.gather(this.late, true, cam, false); lookThrough(E, cam, w, h); const past = this.recall(cam, E, w, h); this.sight.from(E.viewProj.value); this.sight.mask = cam.layers.mask; this.sight.eye = cam; this.sight.at.copy(E.eye.value); this.sight.dir.copy(E.look.value)
     this.shadows(scene, cam)
     this.lights.take(drawer.lights as Light[]); this.aimed = this.lights.own.some((s) => !!s.dir); this.lights.sort(this.lights.own.length ? [...this.shines, ...this.lights.own] : this.shines, cam, w, h, Math.min(Q.lights, gpu.mostLamps), E); gpu.lamps(this.lights.list.subarray(0, Math.max(1, this.lights.n) * 24) as Float32Array<ArrayBuffer>, (E.lamps.value.y ? this.lights.grid : NONE) as Uint32Array<ArrayBuffer>)
-    const near = gpu.turns.NEAR && persp, maps = { sunMap: this.sunMap?.card.view, lampMap: this.coneMap?.card.view }, last = () => past.kept ? { ...maps, sceneColor: past.picture().card.view, sceneDepth: past.depth().card.view } : maps; E.seen.value = near && past.kept ? this.contact : 0; let at = this.at0 = this.look1()
+    const near = gpu.turns.NEAR && persp, maps = { sunMap: this.sunMap?.card.view, lampMap: this.coneMap?.card.view }, last = () => past.kept ? { ...maps, sceneColor: past.picture().card.view } : maps; E.seen.value = near && past.kept ? this.contact : 0; let at = this.at0 = this.look1()
     if (this.stages.lit.length) { this.with(last()); for (const f of this.stages.lit) f(this, view) }
     // 1. everything solid
     const bg = scene.background as any, back = bg?.isColor ? _c.copy(bg) : _c.set(0, 0, 0), solid = drawer.pick('solid', this.sight, drawer.on(T.solid)), here = { ...maps, sceneDepth: T.depth.card.view }
@@ -166,7 +166,7 @@ export class Pipeline {
     if (gpu.card.kind === 'webgpu' && (near || this.keeps.picture > 0)) {
       const K = this.keeper ??= new Keeper(this), B = this.bounce ??= new Bounce(this); let again = near && !past.kept ? gpu.patient && !gpu.card.software ? 3 : 1 : 0
       for (let anew = again > 0; ; again--) {
-        if (anew) { E.seen.value = 0; this.at0 = this.look1() } this.with(here); if (K.take(past, T.color) && (!near || B.run(past, T.around, here, anew))) past.next(); else break
+        if (anew) { E.seen.value = 0; this.at0 = this.look1() } this.with(here); if (K.take(past, T.color, anew) && (!near || B.run(past, T.around, here, anew))) past.next(); else break
         if (!again) break; E.seen.value = this.contact; at = this.at0 = this.look1(); paint(); anew = gpu.patient
       }
     }

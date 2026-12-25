@@ -11,7 +11,7 @@ const FINE = { sees: true, page: { width: 240, height: 136 }, tool: { quality: '
 /** Draws, and reads what the view has kept: the light of the scene and what was found out about things near by, as means over parts of the picture (x, y, width, height in shares of it). */
 const kept = (s, parts, o = {}) => s.eval(async (g, { parts, cut = true, more = 0 }) => {
   const P = g.render.pipeline, half = (b) => { const u = new Uint16Array(b.buffer), out = new Float32Array(u.length); for (let i = 0; i < u.length; i++) { const h = u[i], e = h >> 10 & 31, f = h & 1023; out[i] = (h >> 15 ? -1 : 1) * (e ? 2 ** (e - 15) * (1 + f / 1024) : f * 2 ** -24) } return out }
-  if (cut) P.cut(); __geco.draw(0); for (let i = 0; i < more; i++) __geco.draw(0); const [w, h] = P.past.small, a = half(await g.render.gpu.pictures.read(P.past.picture().tex)), mean = ([x, y, dx, dy], down) => { const m = [0, 0, 0, 0]; let n = 0; for (let j = Math.floor(y * h); j < (y + dy) * h; j++) for (let i = Math.floor(x * w); i < (x + dx) * w; i++) { n++; for (let k = 0; k < 4; k++) m[k] += a[((j + down) * w + i) * 4 + k] } return m.map((v) => v / n) }
+  g.render.gpu.card.software = false /* as thorough as with a card */; if (cut) P.cut(); __geco.draw(0); for (let i = 0; i < more; i++) __geco.draw(0); const [w, h] = P.past.small, a = half(await g.render.gpu.pictures.read(P.past.picture().tex)), mean = ([x, y, dx, dy], down) => { const m = [0, 0, 0, 0]; let n = 0; for (let j = Math.floor(y * h); j < (y + dy) * h; j++) for (let i = Math.floor(x * w); i < (x + dx) * w; i++) { n++; for (let k = 0; k < 4; k++) m[k] += a[((j + down) * w + i) * 4 + k] } return m.map((v) => v / n) }
   return parts.map((p) => ({ scene: mean(p, 0), near: mean(p, h) }))
 }, { parts, ...o })
 
@@ -33,9 +33,9 @@ test('a view keeps the nearest and farthest depths of ever larger squares, of an
   }); assert.deepEqual(r.size, [251, 139, 125, 69, 7]); assert.ok(r.out.length === 6 && r.out.every((n) => n === 0), `wrong ones in each copy: ${r.out}`); assert.ok(r.last[0] > 1 && r.last[0] < 5.5 && Math.abs(r.last[1] - r.far) < r.far * 0.01, `from ${r.last[0]} to ${r.last[1]} metres`); assert.deepEqual(await s.errors(true), []); await s.close()
 })
 test('nothing is kept for looks and devices that do without, and nothing stays behind', async () => {
-  const count = (s) => s.eval((g) => { __geco.draw(); return { near: g.render.gpu.turns.NEAR, kept: g.render.pipeline.past.kept, pictures: g.render.gpu.pictures.count } })
+  const count = (s) => s.eval((g) => { __geco.draw(); const P = g.render.pipeline, all = [...P.gpu.pictures.sheets].filter((x) => /^last (picture|depth)/.test(x.name)).length; return { near: P.gpu.turns.NEAR, kept: P.past.kept, views: P.seens.size, pictures: all } })
   const low = await play(WALL, { blind: true, tool: { quality: 'low' } }); assert.deepEqual([(await count(low)).near, (await count(low)).kept], [false, false]); await low.close()
-  const s = await play(`${WALL}; g.after(0.2, () => { if (g.sceneParams.again > 0) g.restart({ again: g.sceneParams.again - 1 }) })`, { blind: true, tool: { quality: 'high', params: { again: 0 } } }), first = await count(s); assert.deepEqual([first.near, first.kept], [true, true])
-  for (let i = 0; i < 4; i++) await s.eval((g) => { g.render.split(2); __geco.draw(); g.render.split(1); __geco.draw() }); await s.eval(() => { for (let i = 0; i < 500; i++) __geco.draw() }); const later = await count(s); assert.ok(later.pictures <= first.pictures + 1, `${later.pictures} pictures on the card, ${first.pictures} at first`)
+  const s = await play(WALL, { blind: true, tool: { quality: 'high' } }), first = await count(s); assert.deepEqual([first.near, first.kept, first.views], [true, true, 1])
+  const two = await s.eval((g) => { for (let i = 0; i < 4; i++) { g.render.split(2); __geco.draw(); g.render.split(1); __geco.draw() } return g.render.pipeline.seens.size }); assert.equal(two, 5, 'every camera has its own'); await s.eval(() => { for (let i = 0; i < 400; i++) __geco.draw() }); const later = await count(s); assert.equal(later.views, 1); assert.equal(later.pictures, first.pictures)
   await s.eval((g) => { g.render.pipeline.post.bounce = g.render.pipeline.post.ao = 0; __geco.run(4) }); assert.equal((await count(s)).near, false); assert.deepEqual(await s.errors(true), []); await s.close()
 })

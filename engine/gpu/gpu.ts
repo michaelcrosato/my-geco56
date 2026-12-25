@@ -57,7 +57,7 @@ export class Gpu {
     const V = GPUShaderStage.VERTEX, F = GPUShaderStage.FRAGMENT, C = GPUShaderStage.COMPUTE, gl = card.kind === 'webgl2', tex = (binding: number, viewDimension: GPUTextureViewDimension, sampleType: GPUTextureSampleType = 'float') => ({ binding, visibility: V | F | C, texture: { viewDimension, sampleType } })
     this.layout0 = d.createBindGroupLayout({ label: 'globals', entries: [
       { binding: 0, visibility: V | F | C, buffer: { hasDynamicOffset: true, minBindingSize: this.eyeBlock.size * 4 } }, { binding: 1, visibility: V | F, buffer: { type: 'read-only-storage' } }, { binding: 2, visibility: V, buffer: { type: 'read-only-storage' } }, { binding: 3, visibility: V | F | C, buffer: { type: gl ? 'uniform' : 'read-only-storage' } }, ...(gl ? [] : [{ binding: 4, visibility: V | F | C, buffer: { type: 'read-only-storage' as const } }]),
-      tex(5, '2d-array', 'depth'), { binding: 6, visibility: V | F | C, sampler: { type: 'comparison' } }, tex(7, '2d-array', 'depth'), tex(8, 'cube'), { binding: 10, visibility: V | F | C, sampler: {} }, { binding: 11, visibility: V | F | C, sampler: {} }, { binding: 17, visibility: V | F | C, sampler: { type: 'non-filtering' } }, tex(12, '2d'), tex(13, '2d'), tex(14, '2d'), tex(15, '2d'), tex(16, '2d', 'unfilterable-float') /* depth, or numbers that say the same */,
+      tex(5, '2d-array', 'depth'), { binding: 6, visibility: V | F | C, sampler: { type: 'comparison' } }, tex(7, '2d-array', 'depth'), tex(8, 'cube'), { binding: 10, visibility: V | F | C, sampler: {} }, { binding: 11, visibility: V | F | C, sampler: {} }, { binding: 17, visibility: V | F | C, sampler: { type: 'non-filtering' } }, tex(12, '2d'), tex(13, '2d'), tex(14, '2d'), tex(15, '2d'), tex(16, '2d', 'depth'),
     ] })
     this.thingsOn = this.bonesOn = this.copiesOn = this.lampList = this.lampGrid = undefined as any; this.grow(this.things.length / OBJ); this.growBones(this.bones.length / 4); this.growCopies(this.copies.length); this.lamps(new Float32Array(24), new Uint32Array(16)); if (this.common) { const { scene, uniforms, flags } = this.common; this.common = new Common(this, scene, uniforms, flags) }
     if (d.features.has('timestamp-query')) try { this.queries = { set: d.createQuerySet({ type: 'timestamp', count: 2 }), out: d.createBuffer({ size: 16, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC }), read: d.createBuffer({ size: 16, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }), busy: false } } catch { /* it cannot say */ }
@@ -148,15 +148,14 @@ export class Gpu {
   /** @internal */ forget(d: Dress) { this.dresses.delete(d.m) }
 
   // ---- shaders ----
-  /** Hands a finished WGSL text to the card, and tells of the mistakes it finds there. */
-  module(name: string, text: string, where: string): GPUShaderModule {
-    const module = this.device.createShaderModule({ label: name, code: text })
+  /** Reports what the browser finds wrong in a shader, with its lines. */
+  proofread(module: GPUShaderModule, text: string, where: string) {
     void module.getCompilationInfo?.().then((i) => { const bad = i.messages.filter((x) => x.type === 'error'); if (!bad.length) return; const lines = text.split('\n'); report(new Error(`${where} has a mistake.\n${bad.slice(0, 4).map((x) => `  ${x.message.split('\n').slice(0, 2).join(' ').slice(0, 300)}\n    line ${x.lineNum}: ${(lines[x.lineNum - 1] ?? '').trim().slice(0, 200)}`).join('\n')}\n  Fix: correct the WGSL of that line. ./geco docs shaders shows how it differs from GLSL.`)) })
-    return module
   }
-  /** Translates it, once however often it is asked for. common: the shader reads what the scene has in common. */
+  /** Translates a finished WGSL text, once however often it is asked for. common: the shader reads what the scene has in common. */
   compile(name: string, text: string, where: string, common?: Common): Program {
-    let p = this.programs.get(text); if (p) return p; const r = readProgram(name, text, where); p = { ...r, id: this.next(), module: this.module(name, r.text, where), common }; this.programs.set(text, p); return p
+    let p = this.programs.get(text); if (p) return p; const r = readProgram(name, text, where), module = this.device.createShaderModule({ label: name, code: r.text }); p = { ...r, id: this.next(), module, common }; this.programs.set(text, p)
+    this.proofread(module, r.text, where); return p
   }
   private pipeLayout(own: GPUBindGroupLayout, common?: GPUBindGroupLayout) { const key = `${this.id(own)} ${common ? this.id(common) : ''}`; let l = this.pipeLayouts.get(key); if (!l) this.pipeLayouts.set(key, l = this.device.createPipelineLayout({ bindGroupLayouts: common ? [this.layout0, own, common] : [this.layout0, own] })); return l }
   /** What draws a program on a kind of target: made once. */

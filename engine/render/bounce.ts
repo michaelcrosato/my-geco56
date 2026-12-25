@@ -25,6 +25,9 @@ fn roundNow() -> i32 { return i32(g.frame) / 1024; }
 `)
 
 const GATHER = /* wgsl */`#include small, air, open, ambient, before
+#if LEVEL
+#include shade
+#endif
 /// Two numbers for every pixel that differ as much as they can from those of its neighbours, and of the pictures before: its place on a curve that fills the plane, counted on in steps that never meet again.
 fn unlike(p: vec2u, turn: u32) -> vec2f {
   var q = p & vec2u(63); var d = 0u; for (var s = 32u; s > 0u; s >>= 1u) { let r = min(q & vec2u(s), vec2u(1)); d += s * s * ((3u * r.x) ^ r.y); if (r.y == 0u) { if (r.x == 1u) { q = 63u - q; } q = q.yx; } } return fract(0.5 + f32(d + 288u * (turn & 63u)) * vec2f(0.7548776662, 0.5698402910));
@@ -39,7 +42,7 @@ fn upTo(h: Half, c: f32) -> f32 { let x = abs(c); let r = sqrt(max(1.0 - x, 0.0)
   small(); let p = smallAt(i, z); let v = normalize(-p); let n = facing(here.g);
   let turn = u32(picturesSo() + roundNow()); let luck = unlike(id.xy, turn); let chance = dots(vec2f(i) + f32(turn & 63u) * 5.588);
 #if LIGHT
-  let most = max(near, min(m.reach * perMetre, 1.2 * f32(size.y))); let up = vec3f(g.toWorld[0].y, g.toWorld[1].y, g.toWorld[2].y); var light = vec3f(0); var shut = 0.0; var high = 0.0; var all = vec4f(0);
+  let most = max(near, min(m.reach * perMetre, 1.2 * f32(size.y))); var light = vec3f(0); var shut = 0.0; var toward = vec3f(0);
 #else
   let most = near;
 #endif
@@ -59,15 +62,11 @@ fn upTo(h: Half, c: f32) -> f32 { let x = abs(c); let r = sqrt(max(1.0 - x, 0.0)
         if (k == last) { let e = i + vec2i(round(go * far)); let ze = textureLoad(depth, e, 0).r; let end = smallAt(e, ze) - p; if (abs(ze - zq) < (far - d) / perMetre * 5.0 + 0.04) { front = max(front, dot(end, v) / max(length(end), 1e-5)); } } // the last one speaks for the rest of the way
         let fades = saturate((1.0 - len / m.reach) * 3.0); if (fades <= 0.0 || hit.g < 0.0) { continue; }
         let lo = u32(upTo(h, front) / h.all * 32.0 + chance); let hi = min(u32(upTo(h, back) / h.all * 32.0 + chance), 32u); var bits = 0u; if (hi > lo) { bits = (0xffffffffu >> (32u - (hi - lo))) << lo; } let more = bits & ~taken; taken |= bits;
-#if !ROOM
         if (more == 0u) { continue; }
-#endif
-        var color: vec3f; if (d > 8.0) { color = textureSampleLevel(broad, broadS, (vec2f(q) + 0.5) / (4.0 * vec2f(textureDimensions(broad))), saturate(log2(d * 0.05))).rgb; } else { color = textureLoad(picture, q, 0).rgb; } color *= min(1.0, m.top / max(max3(color), 1e-3));
-#if ROOM
-        all += vec4f(color, 1) * d;
-#endif
+        // the farther away, the larger the square it takes the colour from: a few looks have to do for all there is
+        var color: vec3f; if (d > 8.0) { let c = textureSampleLevel(broad, broadS, (vec2f(q) + 0.5) / (4.0 * vec2f(textureDimensions(broad))), log2(max(d * 0.0375, 1.0))); color = c.rgb / max(c.a, 0.02); } else { color = textureLoad(picture, q, 0).rgb; } color *= min(1.0, m.top / max(max3(color), 1e-3));
         let edge = vec2f(min(q, size - 1 - q)); let w = f32(countOneBits(more)) / 32.0 * pl * h.all * fades * saturate(min(edge.x, edge.y) / (0.02 * f32(size.y)));
-        light += color * w * mix(0.25, 1.0, smoothstep(-0.05, 0.3, -dot(facing(hit.g), to) / len)); shut += w; high += w * dot(to, up) / len; // a thing whose lit side one cannot see from here: some light, by its colour
+        light += color * w * mix(0.25, 1.0, smoothstep(-0.05, 0.3, -dot(facing(hit.g), to) / len)); shut += w; toward += to * (w / len); // a thing whose lit side one cannot see from here: some light, by its colour
 #endif
       }
       open += pl * upTo(h, clamp(rise, -1.0, 1.0));
@@ -75,24 +74,25 @@ fn upTo(h: Half, c: f32) -> f32 { let x = abs(c); let r = sqrt(max(1.0 - x, 0.0)
   }
   whole = max(whole, 1e-4); open = clamp(open / whole, 0.0, 1.0); let left = pow(open, m.dark); var net = vec3f(0);
 #if LIGHT
-  shut /= whole; high /= whole; let much = min(m.power, 0.9 / max(shut, 1e-3)); light *= much / whole; // never more than nine tenths of it go on, or white rooms would glow up by themselves
+  shut /= whole; toward = (g.toWorld * vec4f(toward / whole, 0)).xyz; let much = min(m.power, 0.9 / max(shut, 1e-3)); light *= much / whole; // never more than nine tenths of it go on, or white rooms would glow up by themselves
   let at = (g.toWorld * vec4f(p, 1)).xyz; let haze = airAt(at, g.eye); light = max(light - haze.rgb * (haze.a * shut * much), vec3f(0)) / max(1.0 - haze.a, 0.3); // what the air has laid over it does not come from there
-#if ROOM
-  net = light - all.rgb / max(all.a, 1e-3) * shut * much;
-#else
-  let wn = (g.toWorld * vec4f(n, 0)).xyz; let top = ambient(vec3f(0, 1, 0)); let bottom = ambient(vec3f(0, -1, 0)); let see = skyAt(at, wn);
-  net = light - max((0.5 * (top + bottom) * shut + 0.75 * (top - bottom) * high) - ambient(wn) * (1.0 - left), vec3f(0)) * see * min(much, 1.0);
+  // the light that was thought to come from where these things stand, by the picture of the sky or by the soft light of a room
+  let wn = (g.toWorld * vec4f(n, 0)).xyz; var thought = vec3f(0); var own = vec3f(0); var sky = 1.0;
+#if LEVEL
+  let room = lvFrom(at, wn, toward / max(length(toward), 1e-4)); sky = 1.0 - room.a; thought = room.rgb * shut; own = lvFrom(at, wn, wn).rgb;
 #endif
+  if (sky > 0.0) { let top = ambient(vec3f(0, 1, 0)); let bottom = ambient(vec3f(0, -1, 0)); let see = skyAt(at, wn) * sky; thought += (0.5 * (top + bottom) * shut + 0.75 * (top - bottom) * toward.y) * see; own += ambient(wn) * see; }
+  net = light - max(thought - own * (1.0 - left), vec3f(0)) * min(much, 1.0);
 #endif
   textureStore(raw, i, vec4f(net - max(lum(net), 0.0) * (1.0 - left), open)); // where things touch it stays as dark as it is, and only takes on colour
 }`
 
 /** Neighbours that lie on the same surface share what they found: light with 36 of them, darkness, which is finer, with 16. Then the last picture's result counts as much as it still fits. */
 const SETTLE = /* wgsl */`#include small, before
-var<workgroup> found: array<vec4f, 196>; var<workgroup> lies: array<f32, 196>;
+var<workgroup> found: array<vec4f, 196>; var<workgroup> lies: array<f32, 196>; var<workgroup> tell: array<vec2f, 72>;
 @compute @workgroup_size(8, 8) fn settle(@builtin(workgroup_id) tile: vec3u, @builtin(local_invocation_index) one: u32, @builtin(local_invocation_id) l: vec3u, @builtin(global_invocation_id) id: vec3u) {
-  let size = vec2i(textureDimensions(depth)); let first = vec2i(tile.xy) * 8 - 3; for (var j = one; j < 196u; j += 64u) { let q = clamp(first + vec2i(i32(j % 14u), i32(j / 14u)), vec2i(0), size - 1); found[j] = sound(textureLoad(raw, q, 0)); lies[j] = textureLoad(depth, q, 0).r; }
-  workgroupBarrier();
+  let size = vec2i(textureDimensions(depth)); let first = vec2i(tile.xy) * 8 - 3; var part = vec2f(0); for (var j = one; j < 196u; j += 64u) { let q = clamp(first + vec2i(i32(j % 14u), i32(j / 14u)), vec2i(0), size - 1); let f = sound(textureLoad(raw, q, 0)); let l = lum(f.rgb); found[j] = f; lies[j] = textureLoad(depth, q, 0).r; part += vec2f(l, l * l); }
+  tell[one] = part; workgroupBarrier(); if (one < 8u) { part = vec2f(0); for (var k = 0u; k < 8u; k++) { part += tell[one * 8u + k]; } tell[64u + one] = part; } workgroupBarrier(); part = vec2f(0); for (var k = 64u; k < 72u; k++) { part += tell[k]; } let chance = sqrt(max(part.y / 196.0 - part.x * part.x / 38416.0, 0.0));
   let i = vec2i(id.xy); if (any(i >= size)) { return; } let to = i + vec2i(0, size.y); let c = i32(l.y + 3u) * 14 + i32(l.x + 3u); let z = lies[c]; if (isSky(z)) { textureStore(picture, to, vec4f(0, 0, 0, 1)); return; }
   let dx = vec2f(z - lies[c - 1], lies[c + 1] - z); let dy = vec2f(z - lies[c - 14], lies[c + 14] - z); let slope = vec2f(select(dx.y, dx.x, abs(dx.x) < abs(dx.y)), select(dy.y, dy.x, abs(dy.x) < abs(dy.y)));
   var sum = vec4f(0); var sq = vec4f(0); var w = vec4f(0); let strict = 1.0 / (0.012 * z + 0.01);
@@ -100,7 +100,14 @@ var<workgroup> found: array<vec4f, 196>; var<workgroup> lies: array<f32, 196>;
     let j = c + y * 14 + x; let e = vec2f(f32(abs(x)), f32(abs(y))); let near = saturate(vec2f(2.5) - e); let k = exp(-abs(lies[j] - z - dot(slope, vec2f(f32(x), f32(y)))) * strict) * vec4f(vec3f(select(1.0, 0.5, e.x > 2.5) * select(1.0, 0.5, e.y > 2.5)), near.x * near.y);
     let f = found[j]; sum += f * k; sq += f * f * k; w += k;
   } }
-  let now = sum / w; let differ = sqrt(max(sq / w - now * now, vec4f(0))); let slack = abs(now) * 0.02 + 1e-4; var fits = 0.0; small(); let was = nearFound((g.toWorld * vec4f(smallAt(i, z), 1)).xyz, 2.0 * (abs(slope.x) + abs(slope.y)), &fits);
+  // a small bright thing is met by few looks, and now and then by none of these 36: how much chance there is in it is only seen from more of them
+  let now = sum / w; let differ = max(sqrt(max(sq / w - now * now, vec4f(0))), vec4f(vec3f(chance), 0)); let slack = abs(now) * 0.02 + 1e-4; var fits = 0.0; small(); let loose = 2.0 * (abs(slope.x) + abs(slope.y)); var was = nearFound((g.toWorld * vec4f(smallAt(i, z), 1)).xyz, loose, &fits);
+  { // the light of the last picture comes from four neighbours as well: so it goes on spreading over a surface until it is smooth, while darkness stays where it is
+    var sum4 = vec4f(was.rgb, 1) * fits; for (var k = 0; k < 4; k++) {
+      let e = select(vec2i(2, 1), vec2i(-1, 2), (k & 1) == 1) * select(1, -1, k > 1); let zn = lies[c + e.y * 14 + e.x]; if (abs(zn - z - dot(slope, vec2f(e))) * strict > 0.7) { continue; }
+      var f = 0.0; let l4 = nearFound((g.toWorld * vec4f(smallAt(i + e, zn), 1)).xyz, loose, &f); sum4 += vec4f(l4.rgb, 1) * f;
+    } was = vec4f(sum4.rgb / max(sum4.a, 1e-3), was.a);
+  }
   let round = roundNow(); var share = m.share * vec4f(1, 1, 1, 2); share = mix(share, max(share, vec4f(0.5)), smoothstep(vec4f(1.5), vec4f(4), abs(now - was) / (differ * 0.3 + slack))); if (round > 0) { share = vec4f(1.0 / f32(round + 1)); } // chance alone moves a mean but little: more than that, and something has moved
   textureStore(picture, to, mix(now, clamp(was, now - differ * 1.25 - slack, now + differ * 1.25 + slack), fits * (1.0 - share)));
 }`
@@ -115,8 +122,8 @@ export class Bounce {
   private work(name: string, make: () => Work) { let w = this.made.get(name); if (!w) this.made.set(name, w = make()); return w }
   /** @internal Has its shaders translated, before they are needed. raw: a sheet for what every pixel finds by itself. */
   ask(seen: Seen, raw: Sheet): [Work, Work] {
-    const { u, s, p } = this, { gpu, quality: Q, post: P } = p, first = seen.picture(true), light = Q.bounce && P.bounce > 0, flags: Flags = { WAYS: Q.taps > 16 ? 2 : 1, CLOSE: 5, WIDE: 3, LIGHT: light, ROOM: !!gpu.common }; u.depth.value = s.depth.value = seen.depth(true); u.picture.value = first; u.broad.value = seen.broad; s.raw.value = raw
-    const gather = this.work(Object.values(flags).join(), () => new Work(gpu, { name: 'near things', code: GATHER, uniforms: u, onto: { raw: { sheet: raw } }, flags })), settle = this.work('settle', () => new Work(gpu, { name: 'near things, settled', code: SETTLE, uniforms: s, onto: { picture: { sheet: first } } }))
+    const { u, s, p } = this, { gpu, quality: Q, post: P } = p, first = seen.picture(true), light = Q.bounce && P.bounce > 0, flags: Flags = { WAYS: Q.taps > 16 ? 2 : 1, CLOSE: 5, WIDE: 3, LIGHT: light, LEVEL: !!gpu.common }; u.depth.value = s.depth.value = seen.depth; u.picture.value = first; u.broad.value = seen.broad; s.raw.value = raw
+    const gather = this.work(Object.values(flags).join(), () => new Work(gpu, { name: 'near things', code: GATHER, common: !!gpu.common, uniforms: u, onto: { raw: { sheet: raw } }, flags })), settle = this.work('settle', () => new Work(gpu, { name: 'near things, settled', code: SETTLE, uniforms: s, onto: { picture: { sheet: first } } }))
     if (gather.ready) this.good = gather; return [gather.ready ? gather : this.good ?? gather, settle] // while another kind of it is being translated the last one goes on
   }
   /** Looks around in what the keeper has just taken. alone: there is no last picture, so all is gathered now. False while the shaders are not there yet. */
@@ -126,7 +133,7 @@ export class Bounce {
     u.close.value = P.aoRadius * size; u.reach.value = 6 * size; u.dark.value = p.contact; u.power.value = 1.15 * clamp(P.bounce, 0, 1.5); u.thick.value = 0.25 * size; s.share.value = Math.max(1 / Math.min(32, 10 + seen.still), 1 / (seen.row + ROUNDS)); gather.onto.raw.sheet = raw
     for (let r = 0; r < (alone ? ROUNDS : 1); r++) {
       const [to, was] = r % 2 ? [other, first] : [first, other]; if (r) E.seen.value = p.contact; p.with(maps); p.work(gather, n, r)
-      settle.onto.picture.sheet = to; p.with({ ...maps, sceneColor: was.card.view, sceneDepth: seen.depth(alone).card.view }); p.work(settle, n, r)
+      settle.onto.picture.sheet = to; p.with({ ...maps, sceneColor: was.card.view }); p.work(settle, n, r)
     } return true
   }
 }

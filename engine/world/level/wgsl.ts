@@ -197,6 +197,11 @@ fn lvLamps(r: LvRoom, s: Surface, p: Spot, f0: vec3f, dull: ptr<function, vec3f>
   }
 #endif
 }
+/// Light that a place in the level is thought to get from one direction, as bright as something would look that sends it. a: 0 where the sky lights it instead.
+fn lvFrom(at: vec3f, n: vec3f, dir: vec3f) -> vec4f {
+  if (lv.here < 0.5 || any(at < lv.softLo - 0.05) || any(at > lv.softHi + 0.05)) { return vec4f(0); } let a = lvAt(at.xz + n.xz * 0.3, lvStorey(at.y)).a; if (a < 0.25) { return vec4f(0); }
+  let soft = lvSoft(at, n, dir) * lv.much.y; let l = dot(soft, LV_GREY); return vec4f((mix(soft, lv.lean.rgb * l, lv.lean.a * (1.0 - 0.9 * l / (l + lv.more.z * 0.45))) + lv.night) / PI, select(0.0, 1.0, a >= 0.75));
+}
 /// Light from all around. tone: what becomes of the picture that shiny things mirror, which is as bright as the place they are seen in.
 fn lvAround(r: LvRoom, s: Surface, p: Spot, nv: f32, tone: ptr<function, vec3f>) -> vec3f {
   if (!r.inside) { return ambient(s.normal); } let n = r.n; let night = dot(lv.night, LV_GREY); let roof = select(0.0, 1.0, r.roof);

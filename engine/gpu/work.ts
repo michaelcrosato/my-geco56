@@ -13,6 +13,7 @@ export interface WorkSpec {
   name: string
   /** WGSL with one compute function, workgroup size and all. Values are read as m.name, pictures as textureSampleLevel(name, nameS, uv, 0), lists by their names, and what every shader may read as g.name. */ code: string
   uniforms?: Uniforms; lists?: Record<string, List>; flags?: Flags
+  /** It reads what the scene has in common (gpu.common): #include level. */ common?: boolean
   /** Pictures it writes with textureStore(name, place, colour): sheets made with storage: true. Another sheet of the same kind may take a place between two runs. */ onto?: Record<string, { sheet: Sheet; /** Which of its smaller copies. */ mip?: number }>
 }
 const EYE = eyeValues()
@@ -28,8 +29,10 @@ export class Work {
     for (const [name, x] of Object.entries(onto)) { const viewDimension = x.sheet.card.dim, format = x.sheet.made; place(`var ${name}: texture_storage_${viewDimension.replace('-', '_')}<${format}, write>`, { storageTexture: { access: 'write-only', format, viewDimension } }) }
     for (const [name, l] of Object.entries(lists)) place(`var<storage, ${l.write ? 'read_write' : 'read'}> ${name}: ${l.type}`, { buffer: { type: l.write ? 'storage' : 'read-only-storage' } })
     this.block = new Block('Values', values); this.buffer = device.createBuffer({ label: o.name, size: this.block.size * 4, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }); this.layout = gpu.layout(entries)
-    const code = resolve(apart({ code: o.code }, new Set(lent(o.code)), '_own').code, { ...o.flags }, where), d: GPUComputePipelineDescriptor = { label: o.name, layout: device.createPipelineLayout({ bindGroupLayouts: [gpu.layout0, this.layout] }), compute: { module: gpu.module(o.name, `${this.block.wgsl}\n@group(1) @binding(0) var<uniform> m: Values;\n${decl.join('\n')}\n${code}`, where) } }
-    if (gpu.patient) this.pipe = device.createComputePipeline(d); else { const asked = device.createComputePipelineAsync(d).then((p) => { this.pipe = p }, (e) => report(new Error(`${where} has a mistake: ${e.message}`))).finally(() => gpu.asked.delete(asked)); gpu.asked.add(asked) }
+    const code = resolve(apart({ code: o.code }, new Set(lent(o.code)), '_own').code, { ...o.flags }, where), text = `diagnostic(off, derivative_uniformity);\n${this.block.wgsl}\n@group(1) @binding(0) var<uniform> m: Values;\n${decl.join('\n')}\n${code}`, module = device.createShaderModule({ label: o.name, code: text }), layout = device.createPipelineLayout({ bindGroupLayouts: [gpu.layout0, this.layout, ...(o.common ? [gpu.common!.layout] : [])] }), d: GPUComputePipelineDescriptor = { label: o.name, layout, compute: { module } }
+    // One that has a mistake never runs: a faulty shader in a recording, and the card throws the whole picture away.
+    gpu.proofread(module, text, where); const bad = (why: string) => { this.pipe = null; if (!/is invalid due to a previous error|Invalid ShaderModule/i.test(why)) report(new Error(`${where} cannot run: ${why}`)) }
+    if (gpu.patient) { device.pushErrorScope?.('validation'); this.pipe = device.createComputePipeline(d); void device.popErrorScope?.()?.then((e) => { if (e) bad(e.message) }, () => {}) } else { const asked = device.createComputePipelineAsync(d).then((p) => { this.pipe = p }, (e) => bad(e.message)).finally(() => gpu.asked.delete(asked)); gpu.asked.add(asked) }
   }
   /** Does it, in x times y times z groups, before the next thing is drawn, which finds what it wrote. Once per picture, however often it is asked: the last word counts, and the values are taken as they are then. Nothing happens until its shader is translated. */
   run(x: number, y = 1, z = 1) { if (!this.pipe) return; if (!this.groups) this.gpu.todo.push((pass) => this.into(pass, ...this.groups!)); this.groups = [x, y, z] }

@@ -62,5 +62,9 @@ ${globalsBlock().wgsl}
 @group(0) @binding(17) var hard: sampler;
 @group(0) @binding(12) var airMap: texture_2d<f32>; @group(0) @binding(13) var cloudMap: texture_2d<f32>; @group(0) @binding(14) var roofMap: texture_2d<f32>;
 @group(0) @binding(15) var sceneColor: texture_2d<f32>;
+#if GL
 @group(0) @binding(16) var sceneDepth: texture_2d<f32>;
+#else
+@group(0) @binding(16) var sceneDepth: texture_depth_2d;
+#endif
 `)
