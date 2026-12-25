@@ -15,8 +15,8 @@ export interface First {
 const w = window as any, given = w.__gecoLoad as Given, tool = w.__GECO_TOOL, root = document.getElementById('geco')!, el = document.getElementById('geco-load')!, W = { ...WORDS, ...given.words }
 const each = (name: string, fn: (e: HTMLElement) => void) => el.querySelectorAll<HTMLElement>(`[data-load=${name}]`).forEach(fn), say = (name: string, text: string) => each(name, (e) => { if (e.textContent !== text) e.textContent = text })
 const fill = (text: string, o: Record<string, unknown>) => text.replace(/\{(\w+)\}/g, (_, k) => String(o[k] ?? '')), mb = (n: number) => String(Math.round(n / 2 ** 20))
-/** *Words* between stars stand out. */
-const rich = (e: HTMLElement, text: string) => { e.textContent = ''; text.split(/\*([^*]+)\*/).forEach((s, i) => { const t = i % 2 ? document.createElement('em') : document.createTextNode(s); if (i % 2) t.textContent = s; e.append(t) }) }
+/** *Words* between stars stand out. Which button [jump] is nobody knows yet, and the pictures behind :coin: are still on their way. */
+const rich = (e: HTMLElement, text: string) => { e.textContent = ''; text.replace(/\[(\w+)\]/g, '*$1*').replace(/ ?:[a-z]\w*:/g, '').split(/\*([^*]+)\*/).forEach((s, i) => { const t = i % 2 ? document.createElement('em') : document.createTextNode(s); if (i % 2) t.textContent = s; e.append(t) }) }
 /** A word that is wider than the window makes the title smaller. */
 const fit = () => each('title', (e) => { e.style.fontSize = e.style.maxWidth = ''; if (e.scrollWidth <= e.clientWidth + 1) return; e.style.maxWidth = '90vw'; e.style.fontSize = parseFloat(getComputedStyle(e).fontSize) * 0.98 * Math.min(1, e.clientWidth / e.scrollWidth) + 'px' })
 fit(); addEventListener('resize', fit)
@@ -56,5 +56,4 @@ function fail(text: string) {
 }
 root.addEventListener('geco-ready', () => { if (over) return; over = true; clean(); timers.forEach(clearInterval); if (tool) { el.remove(); return } el.style.pointerEvents = 'none'; el.style.opacity = '0'; setTimeout(() => el.remove(), 600) })
 root.addEventListener('geco-fatal', (e) => { if (!e.defaultPrevented) fail(String((e as CustomEvent).detail)) })
-addEventListener('error', (e) => { if (!w.__geco && e.message) fail(e.message) })
 addEventListener('DOMContentLoaded', () => { if (!page.whole) fail('broken') })
