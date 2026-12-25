@@ -33,7 +33,7 @@ test('mistakes in lessons name the way out', async () => {
   assert.match(await no([]), /needs a list of lessons/); assert.match(await no([{ say: 'Look around you' }]), /has no end[^]*do: 'jump'/); assert.match(await no([{ say: 'Go', do: 'jmp' }]), /no action called "jmp"[^]*jump/); assert.match(await no([{ say: 'Go', until: 3 }]), /until/); assert.match(await no([{ say: '[jump]', tims: 2 }]), /unknown option "tims"[^]*times/); await s.close()
 })
 test('a hint waits for its moment and is learnt once and for all', async () => {
-  const s = await play(`${YARD} void g.hud.hint('Hold [sprint] to flee', { done: 'sprint', when: () => S.hunted, once: 'flee' })`, CONFIG); const seen = () => s.eval(() => [...document.querySelectorAll('.ui-hint:not(.ui-done):not(.ui-out)')].length)
+  const s = await play(`${YARD} void g.hud.hint('Hold [sprint] to flee', { when: () => S.hunted, once: 'flee' })`, CONFIG); const seen = () => s.eval(() => [...document.querySelectorAll('.ui-hint:not(.ui-done):not(.ui-out)')].length)
   await s.run(1); assert.equal(await seen(), 0); await s.eval((g) => { g.state.hunted = true }); await s.run(0.4); assert.equal(await seen(), 1); await press(s, 'sprint', 0.3); await s.run(1.5); assert.deepEqual([await seen(), await s.eval((g) => g.save.$taught)], [0, ['flee']])
-  await s.eval((g) => { void g.hud.hint('Hold [sprint] to flee', { done: 'sprint', once: 'flee' }) }); await s.run(1); assert.equal(await seen(), 0); assert.deepEqual(await s.errors(true), []); await s.close()
+  await s.eval((g) => { void g.hud.hint('Hold [sprint] to flee', { once: 'flee' }) }); await s.run(1); assert.equal(await seen(), 0); assert.deepEqual(await s.errors(true), []); await s.close()
 })

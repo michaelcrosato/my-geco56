@@ -297,7 +297,6 @@ declare module '../game' {
     respawn(e: any): void
   }
 }
-/** How far somebody stands from a thing they could use: from its middle, or from the side of something big. */
 /** How far a thing is from being what somebody looks at with their own eyes: the angle beside it counts most, then how near it is. Of a paper on a lever the lever comes first: it can be read at any time. */
 function aside(w: any, u: Usable, d: number) {
   let b = (u.e.data.$bulk ?? bulks.get(u.e)) as [number, number] | undefined; if (!b) { const x = new Box3().setFromObject(u.e._true()), s = x.isEmpty() ? new Vector3() : x.getSize(new Vector3()); bulks.set(u.e, b = u.e.actor ? [(u.e as any).height * 0.6, 0.4] : x.isEmpty() ? [0, 0.2] : [(x.min.y + x.max.y) / 2 - u.e.pos.y, Math.max(0.05, Math.min(1.2, Math.max(s.y, Math.min(s.x, s.z)) / 2))]) }
@@ -305,7 +304,8 @@ function aside(w: any, u: Usable, d: number) {
   return Math.max(0, a - Math.atan(b[1] / far) - 0.12) * 2.4 + a * 0.3 + d * 0.5 + (/^(read|note|look at)\b/i.test(u.o.label ?? '') ? 0.2 : 0)
 }
 const bulks = new WeakMap<Entity, [number, number]>(), _to = new Vector3()
-function gapTo(w: Entity, e: Entity) {
+/** How far somebody stands from a thing they could use: from its middle, or from the side of something big. */
+export function gapTo(w: Entity, e: Entity) {
   let d = w.dist(e) - (e.data.radius ?? 0); if (d < 1 || d > 12 || !e.body || e.actor) return d
   const at = { x: w.pos.x, y: w.pos.y + 0.9, z: w.pos.z }; for (const c of e.body.colliders) { const q = c.projectPoint(at, true); if (q) d = Math.min(d, 0.35 + (q.isInside ? 0 : Math.hypot(q.point.x - at.x, q.point.z - at.z))) } return d
 }

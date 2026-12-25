@@ -56,7 +56,7 @@ await g.lessons([
   { say: 'Come up here', at: tower }, { say: 'Jump the gap', until: () => hero.pos.z > 12 },
 ], { once: 'first steps' })
 ```
-Each stays until it is done and comes back when somebody is slow; in a divided picture everybody learns alone. One line at its moment: `g.hud.hint('Hold [block]', { done: 'block', when: () => boss.alive, once: 'block' })`.
+Each stays until it is done and comes back when somebody is slow; in a divided picture everybody learns alone. One line at its moment: `g.hud.hint('Hold [block]', { when: () => boss.alive, once: 'block' })`.
 
 ## What happens by itself
 | | Switch |
