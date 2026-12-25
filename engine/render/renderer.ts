@@ -19,6 +19,7 @@ import { CameraRig } from './camera'
 import { Halos } from './halos'
 import { placeCone, Sun } from './sun'
 import { Surroundings } from './surroundings'
+import { t } from '../ui/lines'
 
 export type LookName = 'natural' | 'storybook' | 'cinematic' | 'toon' | 'candy' | 'diorama' | 'neon' | 'horror' | 'noir' | 'dusty' | 'frost' | 'scifi' | 'dream' | 'clay' | 'retro' | 'blueprint'
 export interface LightOptions {
@@ -107,8 +108,8 @@ export class Render {
   /** Drivers crash, laptops change to their other card, and phones take the memory of pages that nobody looks at. The game stands still, asks for a card again, sends it what it needs and goes on. */
   private async repair(why: string) {
     const { g } = this; this.gone = true; this.taken = false; warn(`The graphics card was lost (${why || 'no reason given'}). The game asks for it again.`, 'If that happens often, it is usually too much memory: fewer or smaller textures.')
-    const sign = document.createElement('div'); sign.className = 'geco-lost'; sign.style.cssText = 'position:absolute;inset:0;display:grid;place-items:center;background:#0008;color:#fff;font:500 18px system-ui,sans-serif;opacity:0;transition:opacity .3s 1s;z-index:9'; sign.textContent = 'The picture stopped. It comes back in a moment.'; g.root.append(sign); void sign.offsetWidth; sign.style.opacity = '1'
-    this.pipeline.rest(); if (!await reopen()) { sign.innerHTML = '<div style="text-align:center"><p>The graphics card did not come back.</p><button style="font:inherit;padding:10px 24px;border:0;border-radius:99px">Load the game again</button></div>'; sign.querySelector('button')!.onclick = () => location.reload(); return }
+    const sign = document.createElement('div'); sign.className = 'geco-lost'; sign.style.cssText = 'position:absolute;inset:0;display:grid;place-items:center;background:#0008;color:#fff;font:500 18px system-ui,sans-serif;opacity:0;transition:opacity .3s 1s;z-index:9'; sign.textContent = t`The picture stopped. It comes back in a moment.`; g.root.append(sign); void sign.offsetWidth; sign.style.opacity = '1'
+    this.pipeline.rest(); if (!await reopen()) { sign.innerHTML = `<div style="text-align:center"><p>${t`The graphics card did not come back.`}</p><button style="font:inherit;padding:10px 24px;border:0;border-radius:99px">${t`Load the game again`}</button></div>`; sign.querySelector('button')!.onclick = () => location.reload(); return }
     this.gpu.start(); this.watch(); this.setQuality(g.tool.quality ?? g.save.$quality ?? this.gpu.card.name); await g.assets.resend(); this.gpu.pictures.repaint(); g.hook('card'); this.gone = false; sign.remove(); g.emit('card')
   }
   /** @internal Takes the card away, as a crash would, and resolves when the game has another one: for tests. */
