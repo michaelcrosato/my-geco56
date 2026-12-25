@@ -79,6 +79,8 @@ export interface About { title: string; tagline?: string; players?: number | { m
 export interface HubTable { o: HubOptions; ways: HubWay[]; online: HubWay[]; /** Played in sessions. */ session: boolean; tags: string[]; /** What is allowed and surely not meant, for whoever builds the game. */ notes: string[] }
 
 const span = ([a, b]: [number, number]) => a === b ? `${a}` : `${a}-${b}`, named = (w: HubWay) => `${w.where}${w.how ? ` ${w.how}` : ''} ${span(w.seats)}`
+/** In a round everybody is alone at their device: what two have to do together is played at home. */
+const alone = (c: ChallengeInfo) => c.players < 2
 const list = (s = '') => s.split(',').map((x) => x.trim()).filter(Boolean)
 const short = (text: string | undefined, most: number, what: string, fix: string) => { if ((text?.length ?? 0) > most) fail(`hub: ${what} has ${text!.length} letters: '${text}'.`, `At most ${most}. ${fix}`) }
 
@@ -99,9 +101,9 @@ export function hubOf(o: HubOptions, a: About): HubTable {
   if (game === SHOWN.includes(o.genre)) fail(`hub.genre is '${o.genre}'.`, game ? `For a game one of: ${GENRES.filter((g) => !SHOWN.includes(g)).join(', ')}.` : `For a tech demo or a tool one of: ${SHOWN.join(', ')}.`)
   const notes: string[] = [], ways: HubWay[] = []; for (const e of o.play ?? (game ? ['parallel'] : [])) { const w = wayOf(e, a); if (ways.some((x) => x.where === w.where && x.how === w.how)) fail(`hub.play names '${w.where}${w.how ? ` ${w.how}` : ''}' twice.`, `Once, for all it can be: '${named(w)}'.`); ways.push(w) }
   // Little games of their own come by themselves; the hub deals moments three at a time, and wants five to choose from.
-  const moments = a.challenges.filter((c) => c.size === 'moment').length, longer = a.challenges.length - moments
-  if (ways.some((w) => w.where === 'moments') && !a.challenges.length) fail("hub.play names 'moments', but the game has no challenges.", 'Add them, and leave the entry out: it comes by itself. ./geco docs challenges')
-  if (game && a.challenges.length && (moments >= 5 || longer) && !ways.some((w) => w.where === 'moments')) ways.push({ where: 'moments', seats: [1, 4], online: true, word: 'moments' })
+  const dares = a.challenges.filter(alone), moments = dares.filter((c) => c.size === 'moment').length, longer = dares.length - moments
+  if (ways.some((w) => w.where === 'moments') && !dares.length) fail("hub.play names 'moments', but the game has no challenges.", 'Add them, and leave the entry out: it comes by itself. ./geco docs challenges')
+  if (game && (moments >= 5 || longer) && !ways.some((w) => w.where === 'moments')) ways.push({ where: 'moments', seats: [1, 4], online: true, word: 'moments' })
   if (game && moments && moments < 5) notes.push(`52in1 deals moments only from games with at least five, and this one has ${moments}.\n  Fix: Add ${5 - moments} more challenges of 3 to 15 seconds, each with something else to do.`)
   const online = ways.filter((w) => w.online); if (!game && online.length) fail(`hub.play is ${JSON.stringify(o.play)}, but hub.type is '${kind}'.`, 'Only games are played in sessions: leave play out, or type.')
   for (const [k, r] of [['', o], ...Object.entries(o.rounds ?? {})] as [string, HubRoundOptions][]) {
@@ -158,7 +160,7 @@ export function headOf(t: HubTable, a: About): { title: string; tags: [name: str
   const card = (r: HubRoundOptions) => ({ goal: r.goal!, howto: r.howto ?? cut(o.controls ?? controlsOf(a.controls, 80), 80), minutes: r.minutes ?? (r.seconds ? Math.max(0.5, Math.round(r.seconds / 30) / 2) : undefined) }), main = card(o)
   out.push(['hub:session-players', span([Math.min(...online.map((w) => w.seats[0])), Math.max(...online.map((w) => w.seats[1]))])], ['hub:session-mode', online[0].where], ['hub:session-goal', main.goal], ['hub:session-howto', main.howto]); if (main.minutes) out.push(['hub:session-minutes', `${main.minutes}`])
   for (const { word } of online) if (o.rounds?.[word as 'versus']) { const c = card(roundOf(t, word)); for (const k of ['goal', 'howto', 'minutes'] as const) if (c[k] !== undefined && c[k] !== main[k]) out.push([`hub:session-${k}-${word}`, `${c[k]}`]) }
-  if (online.some((w) => w.where === 'moments')) for (const size of ['moment', 'short', 'medium', 'long'] as const) { const all = a.challenges.filter((c) => c.size === size); if (all.length) out.push([`hub:${size}`, all.map((c) => `${c.id} ${c.verb} ${size === 'moment' ? `${c.seconds} ` : ''}${c.goal.replace(/[*]|\[(\w+)\]/g, '$1')}`)]) }
+  if (online.some((w) => w.where === 'moments')) for (const size of ['moment', 'short', 'medium', 'long'] as const) { const all = a.challenges.filter((c) => c.size === size && alone(c)); if (all.length) out.push([`hub:${size}`, all.map((c) => `${c.id} ${c.verb} ${size === 'moment' ? `${c.seconds} ` : ''}${c.goal.replace(/[*]|\[(\w+)\]/g, '$1')}`)]) }
   return { title: tagline ? `${name} — ${tagline}` : name, tags: out, missing }
 }
 /** As many whole entries of a list of controls as fit. */

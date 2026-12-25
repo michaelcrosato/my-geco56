@@ -119,7 +119,7 @@ export class Hub {
     const order = [...new Set(worth)].sort((a, b) => b - a); return { standings: order.map((n) => all.filter((_, i) => worth[i] === n).map((x) => x.id)), ...(score ? { scores: Object.fromEntries(all.map((x, i) => [x.id, Math.round(score[i] * 100) / 100])) } : {}) }
   }
   /** Home before the others: a plate says so, and the world goes on behind it. */
-  private wait() { const { g } = this, W = (k: string) => g.ui.rich(this.word(k)); g.hud.html(ROUND, `<div class="ui-hubwait">${g.ui.icon('check')}<b>${W('hubdone')}</b><span>${W('hubwait')}</span></div>`, { at: 'top' }) }
+  private wait() { const { g } = this, W = (k: string) => g.ui.rich(this.word(k)); g.hud.html(ROUND, `<div class="ui-hubwait">${g.ui.icon('check')}<b>${W('hubdone')}</b><span>${W('hubwait')}</span></div>`, { at: 'top', plate: false }) }
   /** The results of 52in1 lie over the game now: nothing moves, nothing is heard, and nobody's buttons count. The picture is drawn anew only where the window changes. */
   private end() {
     const { g } = this; this.ended = this.told = true; this.ghosts?.close(); this.world?.close(); let old = false; addEventListener('resize', () => { old = true })
