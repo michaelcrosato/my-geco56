@@ -38,6 +38,7 @@ class Tuning {
   /** The moment it is: see WHEN. */ when = WHEN.load; /** Counts the scenes. */ scene = 0
   /** The numbers of somebody else, by name: of the host online, or none, which means as the source has them. */ private lent?: Record<string, TuneValue>
   /** What was set before the file with the number had been read. */ private due = new Map<string, TuneValue>()
+  /** What this machine has kept from the last visit: [now, as the source had it then]. */ private saved: Record<string, [TuneValue, TuneValue]> = {}
 
   /** Do the numbers of this machine count just now? */ get own() { return !this.lent }
   value(d: Dial): TuneValue { return this.lent ? this.lent[d.path] ?? d.first : d.now }
@@ -49,6 +50,9 @@ class Tuning {
   get differs(): Record<string, TuneValue> { return Object.fromEntries([...this.dials.values()].flatMap((d) => this.value(d) === d.first ? [] : [[d.path, this.value(d)]])) }
   /** Those that somebody set and no file has. */ get unknown() { return [...this.due.keys()] }
 
+  /** Takes up what was turned on an earlier visit. Where the source has another number since, that one counts. */
+  keep(saved?: Record<string, [TuneValue, TuneValue]>) { this.saved = { ...saved }; for (const d of this.dials.values()) this.recall(d) }
+  private recall(d: Dial) { const s = this.saved[d.path]; if (Array.isArray(s) && s[1] === d.first && typeof s[0] === typeof d.first && (d.kind !== 'pick' || d.all!.includes(s[0] as string))) d.now = s[0] }
   /** Sets one by name. early: its file may still come. */
   set(path: string, v: TuneValue, where = `g.dev.set('${path}')`, early = false) {
     const d = this.dials.get(path); if (!d) { if (early) { this.due.set(path, v); return } fail(`${where}: there is no number called "${path}".`, this.dials.size ? suggest(path, this.dials.keys()) || `There are: ${[...this.dials.keys()].join(', ')}.` : 'Write one: const T = tune({ run: 5.2 }), and read T.run where it is needed.') }
@@ -93,7 +97,7 @@ class Tuning {
       if (was.born === this.scene) fail(`tune(): "${path}" stands in two tables, once as ${say(was.as)} and once as ${say(as)}.`, `Give one of them a group: tune({ guard: { ${path}: ${say(as)} } }), read as T.guard.${path}. Or another name.`)
       Object.assign(was, d, { now: was.now === was.first ? d.first : was.now, born: this.scene }); return was
     }
-    const made: Dial = { ...d, now: d.first, born: this.scene, read: 0 }; this.dials.set(path, made); const v = this.due.get(path); if (v !== undefined) { this.due.delete(path); this.set(path, v, '--tune') } return made
+    const made: Dial = { ...d, now: d.first, born: this.scene, read: 0 }; this.dials.set(path, made); this.recall(made); const v = this.due.get(path); if (v !== undefined) { this.due.delete(path); this.set(path, v, '--tune') } return made
   }
 
   /** What was changed, as text to put into the source: run: [6.4, 3, 9],   // was 5.2 */

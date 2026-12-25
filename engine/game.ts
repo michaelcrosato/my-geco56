@@ -94,7 +94,7 @@ export class Game {
   sceneParams: any = {}
   /** 1 is normal speed, 0.3 is slow motion. */
   speed = 1
-  /** @internal how many times faster than real time steps run, for skipping cutscenes */ hurry = 1
+  /** @internal how many times faster than real time steps run, for skipping cutscenes */ hurry = 1; /** @internal the same, for whoever tries the game: g.dev.speed */ haste = 1; /** @internal milliseconds that the last picture took to work out, steps and drawing together */ work = 0
   /** True while the game is stopped by the pause menu. */
   paused = false
   /** True once the round has been won or lost, until the next scene. */
@@ -413,15 +413,15 @@ async function start(g: Game) {
     requestAnimationFrame(loop)
     if (busy) return
     busy = true
-    try { await turn(Math.min(0.1, Math.max(0, (now - last) / 1000))) } catch (e) { report(e) } finally { last = now; busy = false }
+    const t0 = performance.now(); try { await turn(Math.min(0.1, Math.max(0, (now - last) / 1000))) } catch (e) { report(e) } finally { last = now; busy = false; g.work = performance.now() - t0 }
   }
   const turn = async (real: number) => {
     if (g.render?.gone) return // the card is away for a moment: time stands still
     if (g.pace) { g._frame(real, await g.pace(real)); return }
     if (g._due) { await g._follow(); acc = 0 }
     else if (!g.paused && !g._frozen) {
-      acc += real * g.speed * g.hurry
-      let n = 0; const most = 6 * g.hurry
+      const fast = g.hurry * g.haste; acc += real * g.speed * fast
+      let n = 0; const most = 6 * Math.max(1, fast)
       while (acc >= STEP && n < most) { acc -= STEP; n++; await g._tick() }
       if (n === most) acc = 0
     }

@@ -3713,6 +3713,107 @@
     }
    ]
   },
+  "Dev": {
+   "file": "engine/ui/dev.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "auto",
+     "sig": "auto: boolean",
+     "doc": "The computer presses the first player's buttons."
+    },
+    {
+     "name": "bare",
+     "sig": "bare: boolean",
+     "doc": "Hides all that is drawn over the picture."
+    },
+    {
+     "name": "camera",
+     "sig": "camera: boolean",
+     "doc": "The camera stands free: W A S D and the mouse, two sticks or two fingers fly it."
+    },
+    {
+     "name": "close",
+     "sig": "close()",
+     "doc": "Takes the page away, and the game goes on."
+    },
+    {
+     "name": "end",
+     "sig": "end(won: boolean, o?: EndOptions)",
+     "doc": "Ends the round as won or lost, also where nobody can lose."
+    },
+    {
+     "name": "god",
+     "sig": "god: boolean",
+     "doc": "No damage: nobody hurts the people who play, and g.lose() does nothing."
+    },
+    {
+     "name": "meter",
+     "sig": "meter: boolean",
+     "doc": "Shows at the top of the screen what a picture costs."
+    },
+    {
+     "name": "numbers",
+     "sig": "numbers: { [k: string]: { least?: number; most?: number; now: TuneValue; first: TuneValue; }; }",
+     "doc": "Every number of tune() by name: { run: { now: 7, first: 5.2, least: 3, most: 9 } }."
+    },
+    {
+     "name": "offered",
+     "sig": "offered: boolean",
+     "doc": "Is the page in the pause menu?"
+    },
+    {
+     "name": "onehit",
+     "sig": "onehit: boolean",
+     "doc": "One hit wins: whoever is hurt by a player falls at once."
+    },
+    {
+     "name": "open",
+     "sig": "open()",
+     "doc": "Opens the page beside the scene, as the button in the pause menu and F2 do: for a menu of your own."
+    },
+    {
+     "name": "reset",
+     "sig": "reset(name?: string)",
+     "doc": "Puts a number back to what the source says, or all of them."
+    },
+    {
+     "name": "seed",
+     "sig": "seed: string | number",
+     "doc": "Every new scene plays out with this seed. undefined: with another one each time."
+    },
+    {
+     "name": "set",
+     "sig": "set(name: string | Record<string, TuneValue>, value?: TuneValue)",
+     "doc": "Turns a number of tune(), as its slider does: g.dev.set('run', 7), or several at once: g.dev.set({ run: 7, 'guard.sight': 14 })."
+    },
+    {
+     "name": "shapes",
+     "sig": "shapes: boolean",
+     "doc": "Draws the shapes that physics goes by: what stands still blue, what moves orange, what only notices green."
+    },
+    {
+     "name": "speed",
+     "sig": "speed: number",
+     "doc": "How fast time goes: 1 as usual, 0.1 slow motion, 4 four times as fast."
+    },
+    {
+     "name": "step",
+     "sig": "step(n?: number): Promise<void>",
+     "doc": "Lets steps of the game pass while it stands still, and shows where they led."
+    },
+    {
+     "name": "text",
+     "sig": "text: string",
+     "doc": "What was changed, as text for the source."
+    },
+    {
+     "name": "touched",
+     "sig": "touched: boolean",
+     "doc": "Was anything of this round done with changed numbers or tools? Then no record is kept. A list of your own leaves it out as well: if (!g.dev.touched) …"
+    }
+   ]
+  },
   "Device": {
    "file": "engine/kit/devices.ts",
    "doc": "",
@@ -4919,6 +5020,12 @@
      "sig": "demo: boolean",
      "doc": "True while the play scene runs as the moving backdrop of the title screen: nobody is playing.",
      "file": "engine/ui/ui.ts"
+    },
+    {
+     "name": "dev",
+     "sig": "dev: Dev",
+     "doc": "Tools to try the game with, for people (page Developer in the pause menu, F2), scripts and tests: g.dev.god = true, g.dev.set('run', 7).",
+     "file": "engine/ui/dev.ts"
     },
     {
      "name": "device",
@@ -9195,6 +9302,22 @@
      "name": "warm",
      "sig": "warm(scene: Scene, view: View, told?: (done: number) => void, most?: number): Promise<void>",
      "doc": "Translates the shaders of everything that is there, all at the same time, while the loading screen still moves."
+    }
+   ]
+  },
+  "Place": {
+   "file": "engine/ui/dev.ts",
+   "doc": "Somewhere to go: a level, a mode, a scene, a challenge.",
+   "members": [
+    {
+     "name": "go",
+     "sig": "go()",
+     "doc": ""
+    },
+    {
+     "name": "label",
+     "sig": "label: string",
+     "doc": ""
     }
    ]
   },
@@ -19834,6 +19957,11 @@
      "optional": true,
      "doc": "Makes it a rhythm game: buttons for the lanes, a list of songs, four levels and the timing test come by themselves. true, or { songs, lanes, look, power, health, levels }."
     },
+    "dev": {
+     "type": "boolean | Record<string, RowOptions | ((g: Game) => unknown)>",
+     "optional": true,
+     "doc": "What the page Developer in the pause menu has besides tune() and its own tools: { 'Skip this fight': (g) => … }, or rows as in menu.settings. true: only the tools; false: no such page."
+    },
     "attract": {
      "type": "false | ClipOptions[]",
      "optional": true,
@@ -30234,6 +30362,10 @@
    "is": "'candy' | 'neon' | 'city' | 'desert' | 'snow' | 'ice' | 'castle' | 'toy' | 'lava' | 'asphalt' | 'dirt' | 'beach' | 'jungle' | 'space' | 'rainbow'",
    "doc": ""
   },
+  "TuneValue": {
+   "is": "number | boolean | string",
+   "doc": "What a number, a switch or a choice may be."
+  },
   "Tuning": {
    "is": "Required<TuningOptions>",
    "doc": ""
@@ -30499,6 +30631,10 @@
   "trackOf": {
    "sig": "trackOf: (g: Game) => Track",
    "doc": "The track of this scene, if there is one: vehicles made later drive on it by themselves."
+  },
+  "tune": {
+   "sig": "tune(table: T): Tuned<T>",
+   "doc": "Numbers that can be turned while the game runs: const T = tune({ run: 5.2, gravity: [27, 10, 50, 1, 'Feel'] }), in any file, before or after game(). Read T.run where it is needed, each time anew: then a slider on the page Developer of the pause menu works at once, and ./geco play --tune run=7 as well. The value alone is enough; [value, least, most, step, group] says how far it goes. true or false makes a switch, ['Rain', 'Snow'] a choice, a table in the table a group (T.guard.sight). Everything else in it stays as it is."
   },
   "vec": {
    "sig": "vec: (x?: number, y?: number, z?: number) => Vector3",

@@ -86,10 +86,10 @@ const VALUES = ['slide', 'pick', 'toggle'] as const, KINDS = [...VALUES, 'keys',
 export const kindOf = (r: Row): Kind => KINDS.find((k) => r[k] !== undefined) ?? (r.text !== undefined && r.id === undefined ? 'words' : r.label !== undefined || r.icon ? 'choice' : 'group')
 const nameOf = (r: Row) => r.id ?? r.label ?? r.keys ?? ''
 const decimals = (n: number) => { const s = String(Math.abs(n)), e = /e-(\d+)$/.exec(s); return e ? +e[1] : s.split('.')[1]?.length ?? 0 }
-/** Steps that suit a range: round numbers, about twenty of them, such that the first value can be reached again. */
-export function stepOf(value: number, least: number, most: number): number {
+/** Steps that suit a range: round numbers, about so many of them, such that the first value can be reached again. */
+export function stepOf(value: number, least: number, most: number, many = 20): number {
   const wide = most - least, unit = 10 ** -Math.max(decimals(value), decimals(least), decimals(most)), fits = (s: number) => Math.abs((value - least) / s - Math.round((value - least) / s)) < 1e-6
-  for (let e = Math.ceil(Math.log10(wide / 20)); e > -9; e--) for (const m of [5, 2, 1]) { const s = +`${m}e${e}`; if (s <= wide / 20 * 1.0001 && fits(s)) return unit === 1 && wide >= 5 ? Math.max(1, s) : s }
+  for (let e = Math.ceil(Math.log10(wide / many)); e > -9; e--) for (const m of [5, 2, 1]) { const s = +`${m}e${e}`; if (s <= wide / many * 1.0001 && fits(s)) return unit === 1 && wide >= 5 ? Math.max(1, s) : s }
   return unit
 }
 /** Where a value stands on its slider, 0..1, and back. A factor, such as 0.3 to 3, has 1 near the middle. */

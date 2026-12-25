@@ -148,6 +148,14 @@ const BASE = /* css */`
 .ui-stack>.ui-prose{color:var(--g-hud);text-shadow:var(--g-lift);text-align:center;font-weight:600;--em:var(--g-hot)}.ui-stack>.ui-row{background:var(--g-paper);color:var(--g-ink)}.ui-stack>.ui-row.ui-on{background:var(--g-accent);color:var(--g-accent-ink)}
 /* Beside the scene, which moves over; upright it stands below. */
 .ui-at-left{align-items:flex-start}.ui-at-right{align-items:flex-end}:is(.ui-at-left,.ui-at-right)>.ui-panel{width:min(480u,46vw)}.ui-tall :is(.ui-at-left,.ui-at-right){align-items:center;justify-content:flex-end}.ui-tall :is(.ui-at-left,.ui-at-right)>.ui-panel{width:100%;max-height:56%}
+.ui-dev>.ui-panel{width:min(452u,48vw)}.ui-dev .ui-row{min-height:43u}.ui-dev .ui-pips{--pips:.8}.ui-tall .ui-dev>.ui-panel{width:100%;max-height:52%}
+.ui-copy{display:block;width:100%;margin-top:10u;padding:12u;box-sizing:border-box;resize:none;border:0;border-radius:var(--g-round);background:rgba(128,128,128,.16);color:inherit;font:500 13t/1.5 ui-monospace,Menlo,Consolas,monospace;white-space:pre;overflow:auto;outline:none}
+/* What a picture costs: one strip above all else, and everything at the top makes room for it. */
+.ui-meter{position:absolute;left:0;right:0;top:0;z-index:7;display:flex;align-items:center;gap:10px;padding:calc(env(safe-area-inset-top,0px) + 2px) calc(env(safe-area-inset-right,0px) + 10px) 2px calc(env(safe-area-inset-left,0px) + 10px);background:#0c0f16;color:#dbe4f3;font:600 11.5px/17px ui-monospace,Menlo,Consolas,monospace;letter-spacing:0}
+.ui-meter canvas{flex:none;width:90px;height:18px}.ui-meter>div{display:flex;flex-wrap:wrap;gap:0 14px}.ui-meter .ui-bad{color:#ff9a8c}
+.ui-bared>:not(canvas):not(.ui-root):not(#geco-load),.ui-bared>.ui-root>:not(.ui-screen):not(.ui-turn):not(.ui-meter):not(.ui-wipe){visibility:hidden!important}
+.ui-screen.ui-fly{justify-content:flex-end;touch-action:none;cursor:grab}.ui-fly>.ui-flyhint{pointer-events:auto;cursor:pointer;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:4u 7u;max-width:94%;padding:9u 18u;border-radius:var(--g-round);background:var(--g-paper);color:var(--g-ink);font-size:15t;text-align:center}
+.ui-uncounted{opacity:.8;font-size:15t}
 .ui-tall .ui-pick{min-width:128u}.ui-tall .ui-row{gap:9u}.ui-tall .ui-row>b{line-height:1.12}
 /* Upright a slider has a line of its own, as wide as the panel. */
 .ui-tall .ui-row.ui-slides{flex-wrap:wrap;gap:0 9u;padding-top:8u}.ui-tall .ui-slides>.ui-slide{display:contents}.ui-tall .ui-slides .ui-value{order:1;margin-left:auto}.ui-tall .ui-slides .ui-pips{order:2;flex:1 0 100%;padding:7u 0 9u}.ui-tall .ui-slides>.ui-ic~.ui-slide .ui-pips{padding-left:35u;--pl:35u}.ui-tall .ui-norm{bottom:1.5u}.ui-tall .ui-slides .ui-pips{justify-content:space-between}.ui-tall .ui-slides .ui-pips i{flex:var(--grow,1) 1 auto}.ui-tall .ui-slides>.ui-undo{bottom:auto}

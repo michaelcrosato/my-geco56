@@ -51,6 +51,8 @@ export * from './kit/battle'
 export * from './fx/fx'
 export * from './audio/audio'
 export * from './ui/ui'
+export { tune, type Tuned, type TuneValue } from './core/tune'
+export { Dev, type Place as DevPlace } from './ui/dev'
 export { Attract, type ClipOptions, type ClipShot, type ClipView } from './ui/attract'
 export { Bot, type Explored, type ExploreOptions } from './play/bot'
 export type { Commanded, CommandOptions } from './play/command'
@@ -98,6 +100,7 @@ import { audioPlugin } from './audio/audio'
 import { uiPlugin } from './ui/ui'
 import { attractPlugin } from './ui/attract'
 import { netPlugin } from './net/net'
+import { devPlugin } from './ui/dev'
 
 // Install order. Each plugin's own order decides when its step and frame hooks run. Attract mode comes first, because it hears of every key and finger before anybody else.
-builtinPlugins(attractPlugin, townPlugin, pulsePlugin, physicsPlugin, renderPlugin, batchPlugin, materialsPlugin, propsPlugin, sculptPlugin, inputPlugin, skyPlugin, worldPlugin, levelPlugin, characterPlugin, creaturePlugin, heroPlugin, aiPlugin, combatPlugin, fallsPlugin, shooterPlugin, dreadPlugin, hidePlugin, devicesPlugin, papersPlugin, vehiclePlugin, flightPlugin, racingPlugin, defensePlugin, gridPlugin, storyPlugin, matchPlugin, battlePlugin, rhythmPlugin, fxPlugin, audioPlugin, uiPlugin, netPlugin, replayPlugin)
+builtinPlugins(attractPlugin, townPlugin, pulsePlugin, physicsPlugin, renderPlugin, batchPlugin, materialsPlugin, propsPlugin, sculptPlugin, inputPlugin, skyPlugin, worldPlugin, levelPlugin, characterPlugin, creaturePlugin, heroPlugin, aiPlugin, combatPlugin, fallsPlugin, shooterPlugin, dreadPlugin, hidePlugin, devicesPlugin, papersPlugin, vehiclePlugin, flightPlugin, racingPlugin, defensePlugin, gridPlugin, storyPlugin, matchPlugin, battlePlugin, rhythmPlugin, fxPlugin, audioPlugin, uiPlugin, netPlugin, replayPlugin, devPlugin)
