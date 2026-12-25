@@ -100,6 +100,23 @@ test('only the player\'s own drift is praised and ends the lesson, not one of th
   assert.ok(r.said.some((x) => /\[drift\]/.test(x)), JSON.stringify(r.said)); assert.deepEqual(r.after, [true, 0, false]); assert.deepEqual(r.own, [1, true]); await clean(s)
 })
 
+test('hundreds of things along a track are a few draw calls, and nothing that is thrown, burns or shields gets its shader in the middle of a race', async () => {
+  const s = await play(`g.state.r = g.race({ track: g.track({ seed: 1 }), laps: 1, racers: 4, countdown: false })`, { ...small, tool: { quality: 'high' } }); await s.run(1.5)
+  const r = await s.eval(async (g) => {
+    const R = g.state.r, me = R.racers[0], v = me.vehicle; let meshes = 0, copies = 0; R.track.furniture.root.traverse((o) => { if (o.isMesh) meshes++; if (o.isBatchedMesh) copies += o.instanceCount }); g.render.gpu.late.clear()
+    me.shield = 5; for (const k of ['shot', 'homing']) R.items.shoot(me, k); R.items.throwBomb(me); R.items.drop(me); v.boost(1.5); R.burst('charge', v, '#ffffff', 5); await window.__geco.run(0.3); return { meshes, copies, late: g.render.info.late, flames: v.rig.flames.filter((f) => f.visible).length }
+  }); assert.ok(r.copies > 500 && r.meshes < 45, `${r.copies} things in ${r.meshes} meshes`); assert.ok(r.flames > 0, 'it burns'); assert.deepEqual(r.late, []); await clean(s)
+})
+
+test('a road that runs into the sea is wet as high as the waves reach', async () => {
+  const s = await play(`const t = g.state.t = g.track({ seed: 3, style: 'beach', scenery: 0, pads: 0, boxes: 0, dodge: 0, tunnels: 0, ramps: 0 }), a = t.along(4, 3).pos, b = t.along(20).pos; g.camera.look([a.x, a.y + 1.9, a.z], [b.x, b.y + 0.2, b.z])`, { ...small, sees: true })
+  // One spot of it: far above the water, and then just out of its reach but not out of its waves'.
+  const look = (above) => s.eval(async (g, above) => {
+    const at = g.state.t.along(9).pos; g.water.all[0].level = at.y - above; await window.__geco.run(0.3); const p = at.clone().project(g.render.rigs[0].three), { w, h, data } = await g.render.pixels(), x = Math.round((p.x + 1) / 2 * w), y = Math.round((1 - p.y) / 2 * h); let sum = 0
+    for (let j = -4; j <= 4; j++) for (let i = -8; i <= 8; i++) for (let k = 0; k < 3; k++) sum += data[((y + j) * w + x + i) * 4 + k]; return sum / (9 * 17 * 3)
+  }, above), dry = await look(3), wet = await look(0.12); assert.ok(dry > 60 && wet < dry * 0.85, `${dry} dry, ${wet} wet`); await clean(s)
+})
+
 test('a race on a weak phone draws what is near: rows of cones and stands on the other side of the circuit cost nothing', async () => {
   const s = await play(`g.state.r = g.race({ track: g.track({ seed: 5, style: 'beach', scenery: 0.4 }), laps: 1, racers: 8, countdown: false })`, { device: 'phone' }); await s.run(2)
   const r = await s.eval((g) => {
