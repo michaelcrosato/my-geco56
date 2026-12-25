@@ -271,7 +271,7 @@ export class Race {
       if (r.player && !r.driver && (r.player.bot || this.g.attract?.now)) { r.driver = new Driver(v, T, { skill: 0.6, nerve: 0.4, lane: 0 }, `left/${r.index}`); v.control(false); if (!r.player.bot) r.player.entity = v /* cameras go on looking at it */ }
       if (r.driver) {
         // Whoever takes it easy does so in the corners first, and hardly on a straight: that is how people are slow.
-        const pace = r.player ? r.done ? 0.62 : 0.86 : r._pace; v.pace = (pace < 1 ? pace ** SLOW.top : pace) * (r.star > 0 ? 1.14 : 1); r.driver.ease = pace < 1 ? pace ** SLOW.bend : pace; scene.wants = !r.item && r.roll <= 0; const idle = r.driver.think(dt, scene); if (idle > 3.6) this.bring(r)
+        const pace = r.player ? r.done ? 0.62 : 0.86 : r._pace; v.pace = (pace < 1 ? pace ** SLOW.top : pace) * (r.star > 0 ? 1.14 : 1); r.driver.ease = pace < 1 ? pace ** SLOW.bend : pace; scene.wants = !r.item && r.roll <= 0; const idle = r.driver.think(dt, scene); r._lost = T.behind(n) ? r._lost + dt : 0; if (idle > 3.6 || r._lost > 2.6) { r._lost = 0; this.bring(r) }
         if (r.item && !r.done && r.heldFor > r._delay * 0.4 && (r.driver.push > -0.5 || r.heldFor > 9) /* whoever is far enough ahead keeps it for later */) { const def = this.items.defs[r.item]; if (!this.spares(r, r.item) && (def.when ? def.when(this, r) || r.heldFor > 14 : r.heldFor > r._delay)) { this.items.use(r); r._delay = this.rng.range(1.2, 4.5) } }
       } else { v.pace = (r.star > 0 ? 1.14 : 1) * (1 + this.pack.wind(r)); if (!r.done) { this.guard(r, dt); this.brush(r, dt) } const i = r.player!.input, has = this.g.inputs.index; if (!r.done && r.item && (has.has('item') && i.pressed('item') || !has.has('item') && has.has('boost') && !v.tune.nitro && i.pressed('boost'))) this.items.use(r) }
     }
@@ -284,10 +284,10 @@ export class Race {
     if (this.state === 'run') { const all = racers.every((r) => r.done); if (racers.every((r) => r.done || !r.player) && (all || racers.some((r) => r.player))) { if (this.show.showing) return; this.overT += dt; if (this.overT > 6 || all && this.overT > 2.6) this.end() } }
   }
   private sort() { placed(this.order.sort((a, b) => a.done !== b.done ? a.done ? -1 : 1 : a.done ? a.time - b.time || a.index - b.index : b.progress - a.progress || a.index - b.index)) }
-  /** Whoever scrapes along a wall, turns in circles or drives the wrong way gets nowhere, and after a moment is put back on the road, rolling. */
+  /** Whoever scrapes along a wall, turns in circles, drives the wrong way or behind a barrier gets nowhere, and after a moment is put back on the road, rolling. */
   private guard(r: Racer, dt: number) {
     const v = r.vehicle, i = v.near.i, L = this.track.line, on = v.vel.x * L.dx[i] + v.vel.z * L.dz[i], tries = v.controls.gas > 0.3 || v.controls.brake > 0.3
-    r._lost = v.spinning > 0 || !tries ? Math.max(0, r._lost - dt) : on < v.tune.speed * 0.2 ? r._lost + dt : Math.max(0, r._lost - dt * (on > v.tune.speed * 0.5 ? 6 : 0.5)); if (r._lost > (this.difficulty === 'hard' ? 3.4 : 2.6)) { r._lost = r.wrong = 0; this.bring(r) }
+    r._lost = v.spinning > 0 || !tries ? Math.max(0, r._lost - dt) : on < v.tune.speed * 0.2 || this.track.behind(v.near) ? r._lost + dt : Math.max(0, r._lost - dt * (on > v.tune.speed * 0.5 ? 6 : 0.5)); if (r._lost > (this.difficulty === 'hard' ? 3.4 : 2.6)) { r._lost = r.wrong = 0; this.bring(r) }
   }
   /** Past somebody, or past something on the road, with a hand's breadth to spare and a good deal faster: that is told to the one who dared. */
   private brush(r: Racer, dt: number) {

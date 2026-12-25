@@ -114,6 +114,16 @@ test('patches slow and slide, gaps are jumped at speed, and whoever falls in goe
   assert.equal(r.mud, 'mud'); assert.deepEqual(r.oil, ['oil', 'packed']); assert.ok(r.deep > 4, `the ground lies ${r.deep.toFixed(1)} m below`); assert.ok(r.jumps >= 7, `${r.jumps} jumps`); assert.ok(r.rescues <= 1, `${r.rescues} drivers fell in`); assert.ok(r.slow.low < -2 && r.slow.past > 0, JSON.stringify(r.slow)); assert.ok(r.slow.drift < 2, 'progress follows'); await clean(s)
 })
 
+test('whoever has got behind a barrier is put back on the road, people and computer drivers', async () => {
+  const s = await play(`g.state.r = g.race({ track: g.track({ style: 'asphalt', seed: 1, width: 14, scenery: 0, dodge: 0 }), countdown: false, items: false, racers: 2 })`, { ...small, imports: 'vehicleControls', config: `controls: vehicleControls('kart')` })
+  const r = await s.eval(async (g) => {
+    const r = g.state.r, T = r.track, out = []; await window.__geco.tick(30); g.input.set({ hold: ['gas'] }); let i = 0; while (!T.walls[1][i] || !T.walls[1][(i + 12) % T.line.n]) i++
+    for (const x of r.racers) { const v = x.vehicle, a = T.along(i * T.line.step, T.line.half[i] + T.verge[i] + 1.4); v.reset([a.pos.x, a.pos.y + 0.3, a.pos.z], Math.atan2(a.dir.x, a.dir.z)); T.nearest(v.pos, -1, v.near); v._hint = v.near.i; x._t = v.near.t; x.progress = v.near.t; out.push([T.behind(v.near)]) }
+    await window.__geco.tick(300); r.racers.forEach((x, k) => out[k].push(T.behind(x.vehicle.near), x.vehicle.near.dist < 3)); return out
+  })
+  assert.deepEqual(r, [[true, false, true], [true, false, true]]); await clean(s)
+})
+
 test('a script drives with the buttons of a person, in a race and on any track, and tells how it went; g.bot does it for good', async () => {
   const dir = path.join(ROOT, '.cache', 'tests', `drive-${process.pid}`); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'main.ts'), `import { game, vehicleControls } from 'geco'
     const track = { style: 'toy', seed: 5, scenery: 0, generate: { length: 420, turns: 5 } } as const

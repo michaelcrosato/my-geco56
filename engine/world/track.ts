@@ -246,6 +246,8 @@ export class Track {
   zoneAt(s: number, side: number) { return this.zones.find((z) => { let d = s - z.s; if (this.closed && d < 0) d += this.length; return d >= 0 && d <= z.l && Math.abs(side - z.side) <= z.w / 2 }) }
   /** Is the road missing there, metres along? */
   gapAt(s: number, by = 0) { return this.gaps.find((q) => { let d = s - q.s; if (this.closed && d < -by) d += this.length; return d >= -by && d <= q.l + by }) }
+  /** Is somebody on the wrong side of a barrier, where no way leads back? */
+  behind(n: TrackNear) { return n.cut < 0 && n.dist > this.verge[n.i] + 0.3 && !!this.walls[n.side > 0 ? 1 : 0][n.i] }
   /** The same place along the track, or, where the road is missing, the first one behind the gap. */
   footing(t: number) { const q = this.gaps.length ? this.gapAt((this.closed ? t - Math.floor(t) : clamp(t)) * this.length, 3) : undefined; if (!q) return t; const to = (q.s + q.l + 5) / this.length; return this.closed ? to - Math.floor(to) : Math.min(1, to) }
   /** @internal Builds what stands beside the road, once the scene is there: it keeps off whatever the game has placed. */ dress() { const p = this.plan; if (!p) return; this.plan = undefined; this.giveWay(); this.decorate(...p) }
