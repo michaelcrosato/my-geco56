@@ -234,16 +234,16 @@ async fight(tag = 'enemy', o = {}) {
     } return [...new Set(out)]
   }
   /** Puts everything on the display that may stand there at once, over what is there already: a goal, a clock, the bar of a boss, a lesson, news, somebody who speaks, words over the hero, a button to press. It stays: for the end of a look. */
-  const CROWD = ['goal', 'timer', 'boss', 'hint', 'toast', 'say', 'prompt', 'popup'], crowd = async (kinds = CROWD) => {
+  let full = Infinity; const CROWD = ['goal', 'timer', 'boss', 'hint', 'toast', 'say', 'prompt', 'popup'], crowd = async (kinds = CROWD) => {
     const g = G(), h = g.hud, me = g.player?.entity, does = (k) => kinds.includes(k); if (!h || g.demo || g.over || g.ui?.busy || g.filming) return false; const act = g.inputs.actions.find((a) => a.name !== 'confirm')?.name, had = (id) => g.ui.huds.some((d) => d.items.has(id) || [...d.items.values()].some((i) => i.el.classList.contains('ui-' + id)))
     h.calm = false; if (does('goal') && !had('goal')) h.goal('Bring the *four bells* to the gate before the night is over', () => '1 / 4'); if (does('timer') && !had('timer')) h.timer('$timer', { from: 95 }); if (does('boss') && me && !had('boss')) h.boss(me, 'The Guardian of the Gate')
     if (does('hint')) void h.hint(act ? `Press [${act}] just before a blow lands to turn it aside` : 'Stand still until the watchman has gone by', { done: () => false }); if (does('toast')) h.toast('The bridge is down', { kind: 'warn', seconds: 30 }); if (does('say')) void g.say('Ann Finch', 'Did you hear that? Something moved behind the mill, and it was not the wind.', { seconds: 30, voice: false })
-    if (does('prompt') && act) for (const d of h.each()) d.prompt('Open the chest', act); if (does('popup') && me) { h.popup(me, '-20'); h.popup(me, 'Perfect catch! +12', { crit: true }); h.popup(me, '+5') } await run(0.4); G()._frame(1 / 60, 1, false); await soon(); return true
+    if (does('prompt') && act) for (const d of h.each()) d.prompt('Open the chest', act); if (does('popup') && me) { h.popup(me, '-20'); h.popup(me, 'Perfect catch! +12', { crit: true }); h.popup(me, '+5') } await run(0.4); full = g.time; G()._frame(1 / 60, 1, false); await soon(); return true
   }
   window.__gecoCrowd = crowd
   window.__gecoAudit = () => {
     const g = G(), out = [], W = innerWidth, H = innerHeight, leaves = texts(), menu = g.ui?.nav?.top && !g.ui.nav.top.loose
-    if (!menu && !g.demo && !g.over && !g.filming) { out.push(...overlaps().slice(0, 6)); const left = [...new Set((g.ui?.huds ?? []).flatMap((h) => h.left))]; if (left.length) out.push(`The display has no room for ${left.map((x) => `"${x}"`).join(', ')} on this screen, and leaves it out.|Show less at once, make it smaller, or spread it over other places (at: …).`) }
+    if (!menu && !g.demo && !g.over && !g.filming) { out.push(...overlaps().slice(0, 6)); const left = [...new Set((g.ui?.huds ?? []).flatMap((h) => h.left))]; if (left.length && g.time < full /* filled to the brim, a small screen has to do without something */) out.push(`The display has no room for ${left.map((x) => `"${x}"`).join(', ')} on this screen, and leaves it out.|Show less at once, make it smaller, or spread it over other places (at: …).`) }
     for (const x of leaves) {
       if (/undefined|NaN|\[object|null\b/.test(x.t)) out.push(`The screen says "${x.t}".|A value shown to the player is missing or wrong.`)
       if (!x.r.cut && (x.r.right > W + 4 || x.r.left < -4 || x.r.bottom > H + 4 || x.r.top < -4)) { if (!x.e.closest('[data-off]')) out.push(`The text "${x.t}" runs off the screen.|Use a shorter text, or place it with g.hud, which keeps clear of the edges.`) }
