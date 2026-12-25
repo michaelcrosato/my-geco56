@@ -30,6 +30,7 @@ test('light is a number rules can trust: sun, shade, dusk, moon, lamps, fires an
     assert.equal(noon.open, 1, 'in the sun'); near(noon.shade, 0.45, 0.15, 'in the shade by day'); between(dull.open, 0.5, 0.75, 'under clouds'); between(dusk.open, 0.2, 0.35, 'at dusk'); near(night.open, 0.15, 0.02, 'in moonlight')
     for (const x of [noon, dull, dusk, night]) assert.ok(x.house < 0.05, `a room without light is dark: ${x.house}`)
     near(night.lamp, 0.6, 0.06, 'under a lamp'); between(night.beside, 0.3, 0.5, 'four metres beside it'); assert.ok(night.wall < 0.16, `a wall keeps a lamp's light away: ${night.wall}`)
+    const hill = await s.eval((g) => { g.sky({ time: 'morning', weather: 'clear' }); const v = [g.lit([71, 0]), g.lit([99, 0])]; g.sky({ time: 'night', weather: 'clear' }); return v }); assert.ok(hill[0] > 0.9 && hill[1] < 0.6, `a hill stands before the morning sun: ${hill}`); list.push(hill)
     // No flicker, whatever the picture does; a lamp that is out gives nothing.
     const steady = []; for (let i = 0; i < 5; i++) { await s.run(0.13); steady.push(await s.eval((g) => g.lit([0, 40]))) } assert.equal(new Set(steady).size, 1, `it does not flicker: ${steady}`)
     near(await s.eval((g) => { g.state.lamp.enabled = false; return g.lit([0, 40]) }), 0.15, 0.02, 'the lamp is out')
