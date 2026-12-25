@@ -1,0 +1,94 @@
+// Simpler versions of shapes, made by themselves while a game loads and runs. What is small in the picture, or lies on a few pixels of a shadow's map, is drawn with fewer triangles; and since it is known how far
+// each version is from the shape itself, one is taken only where that is less than a pixel: nobody sees it change. All versions share the corners of the shape, only the list of triangles is another one.
+// Large single shapes, such as land, are cut into squares as well, so that only those in sight are drawn, each as finely as it lies there.
+import { MeshoptSimplifier as M } from 'meshoptimizer/simplifier'
+import type { BufferAttribute, BufferGeometry, InterleavedBufferAttribute } from 'three'
+
+type Any = BufferAttribute | InterleavedBufferAttribute
+/** The versions of a shape. For each: how far it is off at most, in the shape's own metres, and where in its list of triangles every square begins; behind the last square lies where it ends. Version 0 is the shape itself. */
+export interface Ladder { off: number[]; at: Uint32Array[]; /** A ball round every square: x, y, z, radius. */ balls: Float32Array; /** Of ground: how much it rises towards x and z in every square, at least and at most. */ rise?: Float32Array }
+/** A list of triangles to make simpler: all of a geometry, one of its groups, or one of the shapes in a batch. */
+export interface Wish { geo: BufferGeometry; from: number; count: number; /** Its pictures are laid on by uv: they must not slip. */ textured: boolean; /** What lies beside it must go on fitting. */ joined: boolean; /** Not to be cut into squares. */ whole: boolean; ground: boolean; /** Gets the triangles of all versions but the first, and the order in which those of the first have to lie if it was cut into squares. */ done: (l: Ladder, more: Uint32Array, first?: Uint32Array) => void }
+
+/** Fewer triangles than that are not worth the trouble; more of them are cut into squares of about so many. */
+const FEW = 40, LARGE = 3000, SQUARE = 420
+/** How much one unit of an attribute counts: where it is wrong by so much over some metres, it is as bad as if the shape were off by these metres. geometry.userData.counts = { aWet: 1 } says it for others. */
+const COUNTS: Record<string, number> = { normal: 0.45, color: 1, uv: 12, gMat: 1, gSway: 0.5 }, NEVER = /^(position|tangent|skinIndex|skinWeight|uv[1-9])$/
+export const ready = M.ready.catch(() => {})
+export const canThin = () => M.supported
+
+/** Makes them, in pieces of work of some milliseconds at most; each tells how many triangles it looked at. */
+export function* thin(w: Wish): Generator<number> {
+  // Of a batch only the corners of this one shape are looked at: from lo on, n of them.
+  const g = w.geo, ix = g.index?.array, index = new Uint32Array(w.count); let lo = Infinity, hi = 0; for (let i = 0; i < w.count; i++) { const v = index[i] = ix ? ix[w.from + i] : w.from + i; if (v < lo) lo = v; if (v > hi) hi = v } for (let i = 0; i < w.count; i++) index[i] -= lo
+  const n = hi - lo + 1, all = g.attributes.position.count, P = floats(g.attributes.position as Any, lo, n), own = g.userData.counts as Record<string, number> | undefined, parts: { d: Float32Array; k: number; w: number }[] = []; let k = 0
+  for (const [name, a] of Object.entries(g.attributes) as [string, any][]) { if (NEVER.test(name) && !own?.[name] || a.isInstancedBufferAttribute || a.data?.isInstancedInterleavedBuffer || a.count !== all || name === 'uv' && !w.textured) continue; const d = floats(a, lo, n); if (name === 'color') for (let i = 0; i < d.length; i++) d[i] = Math.sqrt(Math.max(0, d[i])); parts.push({ d, k: a.itemSize, w: own?.[name] ?? COUNTS[name] ?? 8 / wide(d) }); k += a.itemSize } yield n
+  const A = new Float32Array(n * k), weights: number[] = []; let o = 0; for (const p of parts) { for (let i = 0; i < n; i++) for (let q = 0; q < p.k; q++) A[i * k + o + q] = p.d[i * p.k + q]; o += p.k; for (let q = 0; q < p.k; q++) weights.push(p.w) }
+  const same = weld(index, P, A, k, n), T = w.count / 3, cuts = T > LARGE && !w.whole ? squares(index, P) : null, starts = cuts?.starts ?? Uint32Array.of(0, w.count), S = starts.length - 1, first = cuts ? pick3(index, cuts.order) : index; yield T
+  const balls = new Float32Array(S * 4), rise = w.ground ? new Float32Array(S * 4) : undefined; let r = 0; for (let s = 0; s < S; s++) { ball(first, starts[s], starts[s + 1], P, balls, s * 4); if (rise) slopes(first, starts[s], starts[s + 1], P, rise, s * 4); r = Math.max(r, balls[s * 4 + 3]) }
+  const L: Ladder = { off: [0], at: [starts], balls, rise }, now: Uint32Array[] = Array.from({ length: S }, (_, s) => same(first.subarray(starts[s], starts[s + 1]))), more: Uint32Array[] = []; let had = w.count, total = 0, off = 0
+  // Each version comes from the one before. Their mistakes point here and there, so together they grow like the sides of a triangle, not like their sum.
+  for (let e = r * 0.004; e < r * 0.7 && L.off.length < 8 && had > FEW * 1.5; e *= 1.8) {
+    let count = 0, worst = 0, part = 0; const next: Uint32Array[] = []; for (let s = 0; s < S; s++) { const [j, x] = simpler(now[s], P, A, k, weights, e, S > 1 || w.joined, S === 1); next.push(j); count += j.length; worst = Math.max(worst, x); part += now[s].length / 3; if (part > 1500) { yield part; part = 0 } } yield part
+    if (count > had * 0.8 || !count) continue; off = Math.hypot(off, worst); L.off.push(off); had = count; const at = new Uint32Array(S + 1); for (let s = 0; s < S; s++) { at[s] = total; total += next[s].length; now[s] = next[s]; more.push(next[s]) } at[S] = total; L.at.push(at)
+  }
+  const list = new Uint32Array(total); let q = 0; for (const m of more) for (const v of m) list[q++] = v + lo; w.done(L, list, cuts ? first.map((v) => v + lo) : undefined)
+}
+/** Is there enough of it? */
+export const worth = (corners: number) => corners / 3 >= FEW
+/** Is it so much, and to be left in one piece, that the work on it would be felt? */
+export const slow = (corners: number, whole: boolean) => whole && corners > 18000
+
+const floats = (a: Any, from = 0, count = a.count) => { const n = a.itemSize, src = (a as BufferAttribute).array; if (src instanceof Float32Array && !(a as any).isInterleavedBufferAttribute) return src.slice(from * n, (from + count) * n); const d = new Float32Array(count * n); for (let i = 0; i < count; i++) for (let k = 0; k < n; k++) d[i * n + k] = a.getComponent(from + i, k); return d }
+const wide = (d: Float32Array) => { let lo = Infinity, hi = -Infinity; for (const x of d) { if (x < lo) lo = x; if (x > hi) hi = x } return Math.max(1e-3, hi - lo) }
+const pick3 = (ix: Uint32Array, order?: Uint32Array) => { if (!order) return ix; const to = new Uint32Array(ix.length); for (let i = 0; i < order.length; i++) { const t = order[i] * 3; to[i * 3] = ix[t]; to[i * 3 + 1] = ix[t + 1]; to[i * 3 + 2] = ix[t + 2] } return to }
+
+/** Fewer triangles over the same corners, none farther off than e; and how far they are. Only the corners in use are handed over. */
+function simpler(ix: Uint32Array, P: Float32Array, A: Float32Array, k: number, weights: number[], e: number, border: boolean, prune: boolean): [Uint32Array, number] {
+  if (ix.length < 12) return [ix, 0]; const { local, back } = compact(ix), n = back.length, p = new Float32Array(n * 3), a = new Float32Array(n * k)
+  for (let i = 0; i < n; i++) { const b = back[i]; p[i * 3] = P[b * 3]; p[i * 3 + 1] = P[b * 3 + 1]; p[i * 3 + 2] = P[b * 3 + 2]; for (let q = 0; q < k; q++) a[i * k + q] = A[b * k + q] }
+  const flags = ['ErrorAbsolute', 'Permissive', ...(border ? ['LockBorder'] : []), ...(prune ? ['Prune'] : [])] as any, [out, off] = k ? M.simplifyWithAttributes(local, p, 3, a, k, weights, null, 0, e, flags) : M.simplify(local, p, 3, 0, e, flags)
+  for (let i = 0; i < out.length; i++) out[i] = back[out[i]]; return [out, off]
+}
+let known = new Int32Array(0)
+/** Numbers for only those corners that a list uses. */
+function compact(ix: Uint32Array) { let top = 0; for (const v of ix) if (v > top) top = v; if (known.length <= top) known = new Int32Array(top * 2 + 1).fill(-1); const local = new Uint32Array(ix.length), back: number[] = []; for (let i = 0; i < ix.length; i++) { const v = ix[i]; if (known[v] < 0) { known[v] = back.length; back.push(v) } local[i] = known[v] } for (const v of back) known[v] = -1; return { local, back } }
+
+/** Corners that are alike in everything count as one, or nothing could be joined across them. */
+function weld(index: Uint32Array, P: Float32Array, A: Float32Array, k: number, n: number) {
+  const size = 1 << Math.ceil(Math.log2(n * 2 + 2)), table = new Int32Array(size).fill(-1), one = new Int32Array(n).fill(-1), p = new Int32Array(P.buffer), a = new Int32Array(A.buffer); for (let i = 0; i < P.length; i++) P[i] += 0; for (let i = 0; i < A.length; i++) A[i] += 0 // no number is less than nothing by a hair
+  for (const v of index) {
+    if (one[v] >= 0) continue; let h = 17; for (let q = 0; q < 3; q++) h = Math.imul(h ^ p[v * 3 + q], 0x9e3779b1); for (let q = 0; q < k; q++) h = Math.imul(h ^ a[v * k + q], 0x85ebca6b); h = (h ^ h >>> 15) & size - 1
+    for (;; h = h + 1 & size - 1) { const w = table[h]; if (w < 0) { table[h] = one[v] = v; break } let alike = true; for (let q = 0; alike && q < 3; q++) alike = p[v * 3 + q] === p[w * 3 + q]; for (let q = 0; alike && q < k; q++) alike = a[v * k + q] === a[w * k + q]; if (alike) { one[v] = w; break } }
+  }
+  return (ix: Uint32Array) => ix.map((v) => one[v])
+}
+/** Cuts triangles into squares of neighbours. */
+function squares(ix: Uint32Array, P: Float32Array) {
+  const n = ix.length / 3, C = new Float32Array(n * 3); for (let t = 0; t < n; t++) for (let k = 0; k < 3; k++) C[t * 3 + k] = (P[ix[t * 3] * 3 + k] + P[ix[t * 3 + 1] * 3 + k] + P[ix[t * 3 + 2] * 3 + k]) / 3
+  const { order, starts } = cluster(C, n, SQUARE); return { order, starts: starts.map((x) => x * 3) }
+}
+/** Puts n places into an order in which neighbours come one after the other, in lists of at most so many: always cut across the longer side, about in the middle. */
+export function cluster(C: Float32Array, n: number, most: number): { order: Uint32Array; starts: Uint32Array } {
+  const order = Uint32Array.from({ length: n }, (_, i) => i), starts = [0], bins = new Uint32Array(64); const cut = (from: number, to: number) => {
+    if (to - from <= most) { starts.push(to); return } const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity]; for (let i = from; i < to; i++) for (let k = 0; k < 3; k++) { const c = C[order[i] * 3 + k]; if (c < lo[k]) lo[k] = c; if (c > hi[k]) hi[k] = c }
+    const long = hi.map((x, k) => x - lo[k]), axis = long.indexOf(Math.max(...long)), per = 63.99 / (long[axis] || 1), half = (to - from) / 2; bins.fill(0); for (let i = from; i < to; i++) bins[(C[order[i] * 3 + axis] - lo[axis]) * per | 0]++
+    let b = 0; for (let sum = bins[0]; sum < half && b < 62;) sum += bins[++b]; let i = from, j = to - 1; while (i <= j) { if ((C[order[i] * 3 + axis] - lo[axis]) * per < b + 1) i++; else { const t = order[i]; order[i] = order[j]; order[j--] = t } }
+    if (i === from || i === to) i = from + to >> 1; cut(from, i); cut(i, to)
+  }; if (n) cut(0, n); return { order, starts: Uint32Array.from(starts) }
+}
+/** Measures the squares of a shape again whose corners have moved: all of them, or those with corners in these stretches. */
+export function remeasure(l: Ladder & { first?: Uint32Array }, a: Any, where?: number[][]) {
+  const P = floats(a), ix = l.first!, at = l.at[0]; for (let s = 0; s + 1 < at.length; s++) { let hit = !where; for (let i = at[s]; !hit && i < at[s + 1]; i++) for (const [from, to] of where!) if (ix[i] >= from && ix[i] < to) { hit = true; break } if (!hit) continue; ball(ix, at[s], at[s + 1], P, l.balls, s * 4); if (l.rise) slopes(ix, at[s], at[s + 1], P, l.rise, s * 4) }
+}
+function ball(ix: Uint32Array, from: number, to: number, P: Float32Array, out: Float32Array, o: number) {
+  let a = Infinity, b = Infinity, c = Infinity, A = -Infinity, B = -Infinity, C = -Infinity, r = 0; for (let i = from; i < to; i++) { const v = ix[i] * 3, x = P[v], y = P[v + 1], z = P[v + 2]; if (x < a) a = x; if (x > A) A = x; if (y < b) b = y; if (y > B) B = y; if (z < c) c = z; if (z > C) C = z }
+  const x = (a + A) / 2, y = (b + B) / 2, z = (c + C) / 2; for (let i = from; i < to; i++) { const v = ix[i] * 3; r = Math.max(r, (P[v] - x) ** 2 + (P[v + 1] - y) ** 2 + (P[v + 2] - z) ** 2) } out[o] = x; out[o + 1] = y; out[o + 2] = z; out[o + 3] = Math.sqrt(r)
+}
+/** How much its triangles rise towards x and z, at least and at most. */
+function slopes(ix: Uint32Array, from: number, to: number, P: Float32Array, out: Float32Array, o: number) {
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (let i = from; i < to; i += 3) {
+    const a = ix[i] * 3, b = ix[i + 1] * 3, c = ix[i + 2] * 3, ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2], nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; if (Math.abs(ny) < 1e-12) { if (Math.hypot(nx, nz) < 1e-12) continue; x0 = z0 = -1e9; x1 = z1 = 1e9; break }
+    const gx = -nx / ny, gz = -nz / ny; if (gx < x0) x0 = gx; if (gx > x1) x1 = gx; if (gz < z0) z0 = gz; if (gz > z1) z1 = gz
+  } out[o] = x0; out[o + 1] = x1; out[o + 2] = z0; out[o + 3] = z1
+}

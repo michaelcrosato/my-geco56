@@ -4,6 +4,7 @@ import { Matrix4, Object3D, Texture, type BufferGeometry, type Material } from '
 import { fail, report } from '../core/errors'
 import { cardGone, type Card } from './card'
 import { Common } from './common'
+import { Chooser } from './copies'
 import { fillGlobals, globalsBlock, PICTURES, type EyeValues } from './globals'
 import { Packer } from './pack'
 import { Pictures, stamp, type Canvas, type Pic } from './pictures'
@@ -41,10 +42,10 @@ export class Gpu {
   /** Milliseconds the card needed for the last picture it told us about; 0 where it cannot say. */ time = 0
   encoder!: GPUCommandEncoder; private layouts = new Map<string, GPUBindGroupLayout>(); private programs = new Map<string, Program>(); private pipes = new Map<string, Pipe>(); private dresses = new Map<Material, Dress>(); private pipeLayouts = new Map<string, GPUPipelineLayout>()
   readonly eyeBlock: Block = globalsBlock(); private eyeStep = 256; private eyes!: GPUBuffer; private eyeAt = 0
-  /** @internal what is known of all things, and the same on the card */ things = new Float32Array(OBJ * 256); private thingsOn!: GPUBuffer; private free: number[] = []; private freeRuns = new Map<number, number[]>(); private top = 0; /** Of every 64 things: has one of them changed? */ private stale = new Uint8Array(0)
+  /** @internal what is known of all things, and the same on the card */ things = new Float32Array(OBJ * 256); thingsOn!: GPUBuffer; private free: number[] = []; private freeRuns = new Map<number, number[]>(); private top = 0; /** Of every 64 things: has one of them changed? */ private stale = new Uint8Array(0)
   /** @internal rows of the matrices of all bones */ bones = new Float32Array(4 * 1024); private bonesOn!: GPUBuffer; private boneTop = 0; private boneFree = new Map<number, number[]>(); private boneDirty: [number, number] = [Infinity, 0]
   /** @internal numbers of the copies that this picture shows of its batches: every draw call takes a stretch of them */ copies = new Uint32Array(4096); copiesOn!: GPUBuffer; private copied = 0
-  lampList!: GPUBuffer; lampGrid!: GPUBuffer
+  lampList!: GPUBuffer; lampGrid!: GPUBuffer; /** @internal Has the card find out by itself which copies of a shape are drawn. */ readonly chooser: Chooser
   /** What the whole scene tells everything lit in it: a level that lights whoever stands inside. */ common?: Common
   /**
    * What the engine gives a shader beside its own things: to effects over the whole picture and to compute shaders; and to things in a scene (thingLayouts). Solid ones and their shadows cannot read the
@@ -52,7 +53,7 @@ export class Gpu {
    */
   layout0!: GPUBindGroupLayout; private thingLayouts!: Record<Way, GPUBindGroupLayout>; private groups0 = new Map<string, GPUBindGroup>(); private blanks = new Map<string, Pic>(); private viewIds = new WeakMap<object, number>()
   private queries?: { set: GPUQuerySet; out: GPUBuffer; read: GPUBuffer; busy: boolean }; private timed = false
-  constructor(readonly card: Card) { this.pictures = new Pictures(card.device, card.kind === 'webgl2'); this.shapes = new Shapes(card.device, (x) => this.pictures.later(x)); this.start() }
+  constructor(readonly card: Card) { this.pictures = new Pictures(card.device, card.kind === 'webgl2'); this.shapes = new Shapes(card.device, (x) => this.pictures.later(x)); this.chooser = new Chooser(this); this.start() }
   /** Begins on the card's device: at first, and again when the old one was lost and another took its place. Then whatever only the card had is gone. Geometries, pictures of materials and shaders are sent when they are next needed. */
   start() {
     const { card } = this, again = !!this.device, d = this.device = card.device, align = Math.max(256, d.limits.minUniformBufferOffsetAlignment); this.mostLamps = card.kind === 'webgl2' ? LAMPS : 4096
@@ -65,7 +66,7 @@ export class Gpu {
       tex(5, '2d-array', 'depth'), { binding: 6, visibility: V | F | C, sampler: { type: 'comparison' } }, tex(7, '2d-array', 'depth'), tex(8, 'cube'), { binding: 10, visibility: V | F | C, sampler: {} }, { binding: 11, visibility: V | F | C, sampler: {} }, { binding: 17, visibility: V | F | C, sampler: { type: 'non-filtering' } }, tex(12, '2d'), tex(13, '2d'), tex(14, '2d'), tex(15, '2d'), tex(16, '2d', 'depth'),
     ], air = gl ? [] : [tex(18, '3d')], solid = d.createBindGroupLayout({ label: 'globals of solid things', entries: [...entries.filter((e) => e.binding !== 16), ...air] })
     this.layout0 = d.createBindGroupLayout({ label: 'globals', entries }); this.thingLayouts = { solid, shadow: solid, skin: solid, late: d.createBindGroupLayout({ label: 'globals of late things', entries: [...entries, ...air] }) }
-    this.thingsOn = this.bonesOn = this.copiesOn = this.lampList = this.lampGrid = undefined as any; this.grow(this.things.length / OBJ); this.growBones(this.bones.length / 4); this.growCopies(this.copies.length); this.lamps(new Float32Array(24), new Uint32Array(16)); if (this.common) { const { scene, uniforms, flags } = this.common; this.common = new Common(this, scene, uniforms, flags) }
+    this.thingsOn = this.bonesOn = this.copiesOn = this.lampList = this.lampGrid = undefined as any; this.grow(this.things.length / OBJ); this.growBones(this.bones.length / 4); this.growCopies(this.copies.length); this.lamps(new Float32Array(24), new Uint32Array(16)); if (again) this.chooser.start(); if (this.common) { const { scene, uniforms, flags } = this.common; this.common = new Common(this, scene, uniforms, flags) }
     if (d.features.has('timestamp-query')) try { this.queries = { set: d.createQuerySet({ type: 'timestamp', count: 2 }), out: d.createBuffer({ size: 16, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC }), read: d.createBuffer({ size: 16, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }), busy: false } } catch { /* it cannot say */ }
   }
   next() { return stamp() }
@@ -74,11 +75,11 @@ export class Gpu {
 
   // ---- recordings ----
   /** Starts a recording. Everything until submit() belongs to it. */
-  begin() { this.frame++; this.copied = 0; this.shapes.frame = this.frame; this.encoder = this.device.createCommandEncoder({ label: 'picture' }); this.timed = false; Object.assign(this.count, { calls: 0, pieces: 0, triangles: 0, passes: 0, things: 0, waits: 0 })
+  begin() { this.frame++; this.copied = 0; this.chooser.begin(); this.shapes.frame = this.frame; this.encoder = this.device.createCommandEncoder({ label: 'picture' }); this.timed = false; Object.assign(this.count, { calls: 0, pieces: 0, triangles: 0, passes: 0, things: 0, waits: 0 })
     let pass: GPUComputePassEncoder | undefined; const close = () => { pass?.end(); pass = undefined }; for (const f of this.todo.splice(0)) { const fresh = !!f.of && this.fresh(f.of), apart = () => { if (fresh) { close(); this.split() } }; apart(); f(pass ??= this.encoder.beginComputePass({ label: 'work' })); apart() } close()
   }
   /** Hands over what is recorded so far and goes on with a new recording. */
-  split() { this.send(); this.device.queue.submit([this.encoder.finish()]); this.encoder = this.device.createCommandEncoder({ label: 'picture' }) }
+  split() { this.device.queue.submit([...this.send(), this.encoder.finish()]); this.encoder = this.device.createCommandEncoder({ label: 'picture' }) }
   /**
    * Is a shader used for the first time now? Some cards only finish it then, and work on that for up to half a second. A recording with many new ones would keep such a card so long that the system
    * takes it away from the browser. So each of them comes in a recording of its own: a pass that is one shader is split off, things draw on a scrap first (Drawer.touch()).
@@ -93,8 +94,8 @@ export class Gpu {
   }
   /** Hands it over. */
   submit() {
-    this.send(); const q = this.queries, ask = q && this.timed && !q.busy; if (ask) { this.encoder.resolveQuerySet(q.set, 0, 2, q.out, 0); this.encoder.copyBufferToBuffer(q.out, 0, q.read, 0, 16) }
-    this.device.queue.submit([this.encoder.finish()]); this.pictures.sweep(); Object.assign(this.shown, this.count); if (this.frame % 240 === 0 || this.frame === this.before + 120) this.tidy()
+    const before = this.send(), heard = this.frame % 24 ? undefined : this.chooser.listen(this.encoder), q = this.queries, ask = q && this.timed && !q.busy; if (ask) { this.encoder.resolveQuerySet(q.set, 0, 2, q.out, 0); this.encoder.copyBufferToBuffer(q.out, 0, q.read, 0, 16) }
+    this.device.queue.submit([...before, this.encoder.finish()]); heard?.(); this.pictures.sweep(); Object.assign(this.shown, this.count); if (this.frame % 240 === 0 || this.frame === this.before + 120) this.tidy()
     if (ask) { q.busy = true; q.read.mapAsync(GPUMapMode.READ).then(() => { const [a, b] = new BigUint64Array(q.read.getMappedRange()); const t = Number(b - a) / 1e6; q.read.unmap(); q.busy = false; if (t > 0 && t < 1000) this.time = t }, () => { q.busy = false }) }
   }
   /** Pictures that the card has been given and has not finished. */ waiting = 0
@@ -102,11 +103,11 @@ export class Gpu {
   sent() { this.waiting++; void this.device.queue.onSubmittedWorkDone().then(() => { this.waiting-- }, () => { this.waiting = 0 }) }
   /** Gives the first and the last pass of a picture the task of looking at the clock. */
   clock(end: boolean): GPURenderPassTimestampWrites | undefined { const q = this.queries; if (!q || q.busy) return; if (!end) { this.timed = true; return { querySet: q.set, beginningOfPassWriteIndex: 0 } } return this.timed ? { querySet: q.set, endOfPassWriteIndex: 1 } : undefined }
-  /** Writes what has changed of things and bones since the last time. */
-  send() {
+  /** Writes what has changed of things and bones since the last time. Gives back work for the card that comes before what is recorded. */
+  send(): GPUCommandBuffer[] {
     const S = this.stale, page = 64 * OBJ * 4; for (let p = 0; p < S.length; p++) if (S[p]) { const from = p * page; while (S[p]) S[p++] = 0; this.device.queue.writeBuffer(this.thingsOn, from, this.things.buffer, from, Math.min(p * page, this.things.byteLength) - from) }
     const [c, e] = this.boneDirty; if (e > c) { this.device.queue.writeBuffer(this.bonesOn, c * 4, this.bones.buffer, c * 4, (e - c) * 4); this.boneDirty = [Infinity, 0] }
-    if (this.copied) this.device.queue.writeBuffer(this.copiesOn, 0, this.copies.buffer, 0, this.copied * 4)
+    if (this.copied) this.device.queue.writeBuffer(this.copiesOn, 0, this.copies.buffer, 0, this.copied * 4); return this.chooser.flush()
   }
   private growCopies(n: number) {
     if (this.copiesOn) { this.device.queue.writeBuffer(this.copiesOn, 0, this.copies.buffer) /* what is recorded already reads the old one */; this.pictures.later(this.copiesOn) } const old = this.copies; if (n > old.length) { this.copies = new Uint32Array(n); this.copies.set(old) }

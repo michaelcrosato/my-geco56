@@ -63,7 +63,7 @@ export class Sun extends Object3D {
       const texel = 2 * r / this.size; _mid.copy(_v).applyMatrix4(_back); _mid.x = Math.round(_mid.x / texel) * texel; _mid.y = Math.round(_mid.y / texel) * texel
       const deep = 2 * r + far + 1; _mid.z += r + far + 0.5; _mid.applyMatrix4(_turn) // what stands outside the view may cast into it
       _view.copy(_turn).setPosition(_mid).invert(); _proj.set(1 / r, 0, 0, 0, 0, 1 / r, 0, 0, 0, 0, -1 / deep, 0, 0, 0, 0, 1); p.screen.multiplyMatrices(_proj, _view); p.map.multiplyMatrices(TO_MAP, p.screen)
-      p.sight.from(p.screen); p.sight.within(round(at, wide)); p.sight.mask = i || b < far ? SEES[i] : ALL; p.sight.at.copy(_mid); p.sight.dir.copy(_dir).negate()
+      p.sight.from(p.screen); p.sight.within(round(at, wide)); p.sight.lens = false; p.sight.wide = 2 * r; p.sight.mask = i || b < far ? SEES[i] : ALL; p.sight.at.copy(_mid); p.sight.dir.copy(_dir).negate()
     }
     if (lazy && draw.length > 2) for (const p of draw) p.age = [0, -1, -2, -4][this.parts.indexOf(p)] // after a cut all are new: from here on not two far ones in the same picture
     for (let i = this.taken; i < SUN_PARTS; i++) this.parts[i].age = 1e9; return draw
@@ -77,12 +77,12 @@ export const CONES = 4
 /** The world as a cone light sees it. */
 export function placeCone(at: Vector3, dir: Vector3, angle: number, range: number, { screen, map, sight }: ConeShadow) {
   _up.set(0, 1, 0); if (Math.abs(dir.y) > 0.99) _up.set(0, 0, 1); _turn.lookAt(_v.set(0, 0, 0), dir, _up); _view.copy(_turn).setPosition(at).invert()
-  const n = 0.08, f = Math.max(1, range), k = 1 / Math.tan(Math.min(1.5, angle * 1.02)); _proj.set(k, 0, 0, 0, 0, k, 0, 0, 0, 0, -f / (f - n), -f * n / (f - n), 0, 0, -1, 0); screen.multiplyMatrices(_proj, _view); map.multiplyMatrices(TO_MAP, screen); sight.from(screen); sight.mask = ALL; sight.at.copy(at); sight.dir.copy(dir)
+  const n = 0.08, f = Math.max(1, range), k = 1 / Math.tan(Math.min(1.5, angle * 1.02)); _proj.set(k, 0, 0, 0, 0, k, 0, 0, 0, 0, -f / (f - n), -f * n / (f - n), 0, 0, -1, 0); screen.multiplyMatrices(_proj, _view); map.multiplyMatrices(TO_MAP, screen); sight.from(screen); sight.lens = true; sight.wide = 2 / k; sight.mask = ALL; sight.at.copy(at); sight.dir.copy(dir)
 }
 /** The world as a light sees it that shines one way from everywhere: what lies in the box of its shadow camera. */
 export function placeBox(at: Vector3, dir: Vector3, box: OrthographicCamera, { screen, map, sight }: ConeShadow) {
   _turn.lookAt(_v.set(0, 0, 0), dir, _up.set(0, 1, 0)); _view.copy(_turn).setPosition(at).invert()
   const { zoom, near: n } = box, w = (box.right - box.left) / zoom, h = (box.top - box.bottom) / zoom, deep = box.far - n, near = 0.03 + 0.002 * Math.max(w, h) // so many metres nearer to the light a place is looked up, two pixels of its map
   const k = (0.00032 + Math.sqrt(1.024e-7 + 0.0064 * near / deep)) * deep / near / 2; _proj.set(2 / w, 0, 0, -(box.right + box.left) / w, 0, 2 / h, 0, -(box.top + box.bottom) / h, 0, 0, -1 / deep, -n / deep, 0, 0, 0, 1).multiplyScalar(k) // times k it is the same picture, and lampShade(), which was made for cones, takes just those metres off
-  screen.multiplyMatrices(_proj, _view); map.multiplyMatrices(TO_MAP, screen); sight.from(screen); sight.mask = ALL; sight.at.copy(at); sight.dir.copy(dir)
+  screen.multiplyMatrices(_proj, _view); map.multiplyMatrices(TO_MAP, screen); sight.from(screen); sight.lens = false; sight.wide = Math.max(w, h); sight.mask = ALL; sight.at.copy(at); sight.dir.copy(dir)
 }
