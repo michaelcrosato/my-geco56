@@ -91,7 +91,7 @@ class Foot extends Limb {
   /** Its heading there, in the space of the ground. */ readonly toes = xyz()
   /** What it still lacks to its place when it has come down. */ readonly off = new Vector3()
   /** Seconds since it was on its place, and seconds that a small step takes. */ since = 0; last = 0.2
-  /** It came down before its turn. */ early = false; /** The leg ran out: it is free until its next turn. */ gone = false; /** He has just landed: it has to come down within so many seconds. */ due = 0; /** Metres the leg is too short. */ lack = 0
+  /** It came down before its turn. */ early = false; /** The leg ran out: it is free until its next turn. */ gone = false; /** He has just landed: it has to come down within so many seconds. */ due = 0; /** The pose has had it on the ground since: from then on it may lift it. */ down = false; /** Metres the leg is too short. */ lack = 0
   /** How far it is off where he stands now: from 1 on it steps after. */ far = 0
   /** How high the recording let it hover when it came down last. */ hover = 0
   constructor(name: LimbName, readonly first: number, readonly side: 0 | 1) { super(name) }
@@ -154,8 +154,8 @@ export class Limbs {
     this.phase = (now.phase - (1 - alpha) * this.pace / 60 + 1) % 1; this.stand = down(v / Math.sqrt(this.k))
     const n0 = now.floor.out, rise = (this.at.y - this.height) / dt + (n0.x * now.vel.x + n0.z * now.vel.z) / Math.max(0.3, n0.y); this.climb = blank || now.on !== 'ground' ? 0 : damp(this.climb, clamp(rise, -4, 4), 8, dt); this.height = this.at.y
     const mode = now.on !== 'ground' || now.body.move.look.feet === 'free' ? FREE : now.going ? GAIT : STAND, [L, R] = feet
-    // Who stands and has turned or been pushed steps after, one foot at a time, first the one that is further off.
-    if (mode === STAND && L.held && R.held && Math.max(L.far, R.far) > 1) { const f = R.far > L.far ? R : L; f.mode = STEP; f.held = f.asks = f.told = false; f.since = 0; f.last = 0.2 + 0.1 * clamp(f.far / 6) }
+    // Who stands and has turned or been pushed steps after, one foot at a time, first the one that is further off. Not as long as he is still coming out of a landing.
+    if (mode === STAND && L.held && R.held && Math.max(L.far, R.far) > 1 && Math.max(L.due, R.due) < -0.15) { const f = R.far > L.far ? R : L; f.mode = STEP; f.held = f.asks = f.told = false; f.since = 0; f.last = 0.2 + 0.1 * clamp(f.far / 6) }
     for (const f of feet) this.plan(f, p, now, dt, mode === STAND && f.mode === STEP ? STEP : mode)
     for (const h of this.hands) this.aim(h, p, now, dt); this.sink(p, dt, mode); this.seen.slip = this.seen.under = this.seen.short = 0; for (const f of feet) this.bend(f, p, dt)
     this.lean(p, dt); for (const h of this.hands) this.grasp(h, p, dt)
@@ -180,7 +180,7 @@ export class Limbs {
     if (f.held) {
       // At a start it stands ahead of where the pose has it: there it stays until the pose comes past.
       const way = this.stay(f, mode, dt), waits = mode === GAIT && u < 0.25 && (f.at.x - S.x) * now.vel.x + (f.at.z - S.z) * now.vel.z > 0.12 * k * Math.hypot(now.vel.x, now.vel.z)
-      if (mode !== FREE && (mode !== GAIT || (turn || f.early || waits) && !f.gone) && (mode !== STAND || f.low < 0.05 * k)) { f.age++; return }
+      if (mode !== FREE && (mode !== GAIT || (turn || f.early || waits) && !f.gone) && (mode !== STAND || f.low < 0.05 * k || !f.down && f.due > -0.2)) { f.down ||= f.low < 0.03 * k; f.age++; return }
       // It leaves its place: from there on the pose has it again, and what it is off that dies away.
       f.rest.x.copy(_b).setY(_b.y - this.under(f, _b, mode)).sub(S); f.twist = way; f.held = f.asks = f.told = f.early = false; f.since = f.age = 0; this.read(f, p)
     } else {
@@ -283,7 +283,7 @@ export class Limbs {
     const g = f.next; f.next = f.here; f.here = g; const m = drawn(g); out(g, m, f.at.set(g.at.x, g.at.y, g.at.z), true); out(g, m, f.up.set(g.out.x, g.out.y, g.out.z), false)
     // While it is high enough over the ground it still finds the place that has room for it.
     const high = clamp(low.y - level(f.at, f.up, low.x, low.z), 0, 0.4 * k), more = clamp(f.room, -2 * high, 2 * high); at.x += sin * more; at.z += cos * more; at.y = level(f.at, f.up, at.x, at.z); f.off.set(-sin * more, high, -cos * more)
-    f.at.copy(at); put(g.at, into(g, m, at, true)); this.head(f, m, h); f.held = f.stood = true; f.lack = Infinity; f.told = f.asks = false; f.far = f.room = f.moved = f.picked = 0
+    f.at.copy(at); put(g.at, into(g, m, at, true)); this.head(f, m, h); f.held = f.stood = true; f.down = false; f.lack = Infinity; f.told = f.asks = false; f.far = f.room = f.moved = f.picked = 0
   }
 
   /** Hips go with hands that arm, collarbone and chest together do not bring to their place; then they sink as far as the leg asks for that is stretched most, after its heel has given what comes easily. */
