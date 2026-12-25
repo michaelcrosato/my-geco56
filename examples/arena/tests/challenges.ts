@@ -1,10 +1,10 @@
 import { test, type Pilot } from 'geco/test'
-/** Everybody who plays runs at the computer player who is nearest, winds up on the way, and shoves. */
+/** Everybody who plays runs at the computer player who is nearest, winds up on the way, and shoves; but nobody runs over the edge after them. */
 async function shove(t: Pilot, id: string, params?: object) {
   await t.start('challenge', id, params); const { g } = t
   for (; !g.over; await t.wait(0.1)) for (const { bot, entity: me, input } of g.players) {
     if (bot || !me?.alive) continue; const [foe] = g.players.filter((q) => q.bot && q.entity?.alive).map((q) => q.entity!).sort((a, b) => a.dist(me) - b.dist(me))
-    if (foe) input.set({ dir: me.dirTo(foe), hold: me.dist(foe) < 3.4 && g.abilities.of(me).shove.charge < 0.9 ? ['shove'] : [] })
+    if (foe) input.set({ dir: Math.hypot(me.pos.x, me.pos.z) > 5 ? me.dirTo([0, 0]) : me.dirTo(foe), hold: me.dist(foe) < 3.4 && g.abilities.of(me).shove.charge < 0.9 ? ['shove'] : [] })
   }
   t.log(id, g.challenge!.score, 'of', g.challenge!.target, 'after', g.challenge!.time.toFixed(1), 's'); return g.challenge!.cleared
 }
