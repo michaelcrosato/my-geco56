@@ -1,12 +1,10 @@
 // The computer plays what a game asks for: missions, goals, guides and lessons. So every mission can be tested, filmed and offered as a challenge.
 import test from './part.mjs'
 import assert from 'node:assert/strict'
-import path from 'node:path'
 import { signs } from '../tools/check.mjs'
 import { pilotCode } from '../tools/session.mjs'
 import { play } from './harness.mjs'
 
-const WATCH = path.join(import.meta.dirname, '../tools/watch.js')
 const open = async (body, o) => { const s = await play(body, o); await s.page.evaluate(await pilotCode()); await s.run(0.3); return s }
 /** Lets the computer do something with the player's own buttons, as a test of a game does, and gives back what came of it or why not. */
 const bot = (s, fn) => s.page.evaluate(async (code) => { let out; const r = await window.__gecoPilot(async (t, g) => { out = await (0, eval)(`(${code})`)(t, g) }); return r.error ? r.error.message : out }, String(fn))
@@ -39,10 +37,10 @@ test('goals of the display, guides and lessons are followed too', async () => {
   const r = await bot(s, (t) => t.explore({ seconds: 90 })); assert.deepEqual([r.end, await s.eval((g) => g.state.log)], ['won', ['taught', 'goal', 'guide']], JSON.stringify(r)); await s.close()
 })
 test('check sees a goal that shows nobody where, and a sign that lies behind', async () => {
-  const s = await play(`g.plane({ size: 400, mat: 'olive' }); const S = g.state, hero = S.hero = g.character('ranger_f', { pos: [0, 0], control: true }); g.camera.follow(hero, 'third'); g.hud.goal('Find the *gate*')`, { config: `controls: ['jump', 'interact']` }); await s.page.addScriptTag({ path: WATCH }); await s.eval(() => { window.__gecoWatch() })
+  const s = await play(`g.plane({ size: 400, mat: 'olive' }); const S = g.state, hero = S.hero = g.character('ranger_f', { pos: [0, 0], control: true }); g.camera.follow(hero, 'third'); g.hud.goal('Find the *gate*')`, { config: `controls: ['jump', 'interact']` }); await s.page.evaluate(await pilotCode()); await s.eval(() => { window.__gecoWatch() })
   const ways = () => s.eval(() => window.__gecoSeen().ways), walk = (sec) => s.eval(async (g, sec) => { g.player.input.set({ move: [0, 1] }); await window.__geco.run(sec); g.player.input.set({ move: [0, 0] }) }, sec)
   await s.run(12); assert.match(signs([await ways()]).join('\n'), /The goal "Find the gate" stood there for 10 s, and nothing showed where\.\n {2}Fix: .*\{ at: miller \}/); await s.eval((g) => { g.hud.goal('Find the *gate*', { at: null }) })
   await s.eval((g) => { g.hud.goal('To the gate', { at: [0, 6] }) }); await walk(14); const said = signs([await ways()]).join('\n'); assert.match(said, /lay behind for \d+ of the \d+ s in which the player ran, and they had been there before\.\n {2}Fix: .*g\.guide\(next\)/)
-  const ran = async () => (await ways()).led.reduce((n, w) => n + w.run, 0), was = await ran(); await s.page.evaluate(await pilotCode()); await s.eval(async () => { await window.__gecoMonkey(5) }); assert.equal(await ran(), was, 'whoever mashes buttons goes nowhere in particular'); await s.close()
+  const ran = async () => (await ways()).led.reduce((n, w) => n + w.run, 0), was = await ran(); await s.eval(async () => { await window.__gecoMonkey(5) }); assert.equal(await ran(), was, 'whoever mashes buttons goes nowhere in particular'); await s.close()
   assert.deepEqual(signs([{ bare: [['Win', 4]], led: [{ name: 'x', first: 30, min: 2, last: 2, run: 20, back: 3, away: false }] }, undefined]), [])
 })
