@@ -109,7 +109,7 @@ export class Water {
     const veil = this.veil = new Mesh(new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)), new Shader({ name: 'under water', code: UNDER, uniforms: u, transparent: true, depthTest: false, depthWrite: false }))
     veil.frustumCulled = false; veil.renderOrder = 40; veil.matrixAutoUpdate = false; veil.geometry.setDrawRange(0, 0) /* its shader is ready all the same when somebody dives */; veil.userData.noCollide = veil.userData.noRoof = true; pipeline.late.add(veil)
   }
-  private veil: Mesh<BufferGeometry, Shader>; private fine = ''; private copies = 0; /** @internal What the water shows of the shore, where the card can work that out for all of it at once. */ mirror?: Mirror
+  private veil: Mesh<BufferGeometry, Shader>; private readonly sea = new Vector4(); private fine = ''; private copies = 0; /** @internal What the water shows of the shore, where the card can work that out for all of it at once. */ mirror?: Mirror
   /** What the device can afford: weak ones see the ground through it as it is, the others see it bent, and the best see the shore in its mirror. */
   private suit() {
     const { render } = this.g, { name } = render.quality; if (name === this.fine) return; this.fine = name; const copies = +(name !== 'low' && this.kind !== 'lava')
@@ -173,7 +173,8 @@ export class Water {
     u.uScroll.value.set(f(t * 0.031), f(t * 0.023), f(t * 0.047), f(t * 0.036)); if (!this.run && !this.line) u.uFlow.value.set(this.current.x, this.current.z)
     if (rings) { u.tWake.value = rings.texture; if (rings.texture) u.uWake.value.copy(rings.box); else u.uWake.value.w = 0 }
     if (this.box) { const { shore: s, mesh: { position: p, scale } } = this, k = s ? 1 + this.wider / s.r : 1; scale.set(k, 1, k); p.set(s ? s.x * (1 - k) : 0, this.up, s ? s.z * (1 - k) : 0) } // a pool that rises covers more of its banks
-    this.shine(); this.veil.geometry.setDrawRange(0, g.render.rigs.some((r) => { const p = r.three.position; return p.y < this.level + this.look.waves + 0.3 && p.y < this.height(p.x, p.z) + 0.02 }) ? 3 : 0)
+    const { air } = g.render.pipeline, c = u.uShallow.value, below = g.render.rigs.some((r) => { const p = r.three.position; return p.y < this.level + this.look.waves + 0.3 && p.y < this.height(p.x, p.z) + 0.02 })
+    this.shine(); this.veil.geometry.setDrawRange(0, below ? 3 : 0); if (below && this.kind !== 'lava') air.sea = this.sea.set(c.x, c.y, c.z, this.level); else if (air.sea === this.sea) air.sea = undefined
   }
   private lamp?: NearLamp
   /** Lava, slime and poison light whoever stands beside them. */
@@ -185,7 +186,7 @@ export class Water {
     }); this.lamp.frame(this.light, this.kind === 'lava' ? 1.7 : 0.7)
   }
   /** Colour of the light it gives. */ readonly light = new Color()
-  remove() { if (!this.alive) return; this.alive = false; this.lamp?.remove(); this.material.uniforms.tFlow.value?.dispose(); this.veil.removeFromParent(); this.veil.geometry.dispose(); this.veil.material.dispose(); this.mesh.removeFromParent(); this.mesh.geometry.dispose(); this.material.dispose(); this.mirror?.dispose(); const { pipeline } = this.g.render; pipeline.needsCopy = Math.max(0, pipeline.needsCopy - this.copies) }
+  remove() { if (!this.alive) return; this.alive = false; if (this.g.render.pipeline.air.sea === this.sea) this.g.render.pipeline.air.sea = undefined; this.lamp?.remove(); this.material.uniforms.tFlow.value?.dispose(); this.veil.removeFromParent(); this.veil.geometry.dispose(); this.veil.material.dispose(); this.mesh.removeFromParent(); this.mesh.geometry.dispose(); this.material.dispose(); this.mirror?.dispose(); const { pipeline } = this.g.render; pipeline.needsCopy = Math.max(0, pipeline.needsCopy - this.copies) }
 }
 const round = (v: number) => Math.round(v * 4096) / 4096, SIGHT = new Sight()
 /** Waves above this height break on the shore; lower water lies calm. */
@@ -211,7 +212,7 @@ function sea(around: number, rings: number) {
 }
 
 /** Under the water: everything further off drowns in its colour, and light falls in slanting shafts. */
-const UNDER = /* wgsl */`#include behind
+const UNDER = /* wgsl */`#include behind, air
 struct In { position: vec3f }
 struct Vary { ray: vec3f }
 @vertex fn corner(in: In) -> Vary {
@@ -219,10 +220,10 @@ struct Vary { ray: vec3f }
   v.clip = select(vec4f(2, 2, 2, 1), vec4f(p, 0, 1), g.eye.y < m.uSea.x + m.uSea.y + 0.3); return v;
 }
 @fragment fn paint(v: Vary) -> @location(0) vec4f {
-  let l = length(v.ray); let dir = v.ray / l; let deep = max(0.0, m.uSea.x - g.eye.y); var far = behindDepth(screenUv(v.clip)) * l; if (dir.y > 0.0) { far = min(far, deep / dir.y); }
+  let l = length(v.ray); let dir = v.ray / l; let deep = max(0.0, m.uSea.x - g.eye.y); var far = min(behindDepth(screenUv(v.clip)) * l, 1e4); if (dir.y > 0.0) { far = min(far, deep / dir.y); }
   let light = textureSampleLevel(envMap, soft, vec3f(0, 1, 0), g.env.y).rgb + g.sunColor * max(g.sunDir.y, 0.0) * 0.35; let up = smoothstep(-0.5, 0.9, dir.y);
-  let s = normalize(g.sunDir + vec3f(0, 0.4, 0)); let q = g.eye.xz + dir.xz * 5.0 - s.xz / s.y * (g.eye.y + dir.y * 5.0); let shaft = textureSample(tRip, tRipS, q * 0.035 + m.uTurn * 0.006).a * textureSample(tRip, tRipS, q * 0.061 - m.uTurn * 0.008).a;
-  let c = mix(m.uDeep, m.uShallow, 0.18 + 0.5 * up) * light * exp(-deep * 0.05) + g.sunColor * m.uShallow * smoothstep(0.28, 0.6, shaft) * 0.16 * up * exp(-deep * 0.12);
+  let s = normalize(g.sunDir + vec3f(0, 0.4, 0)); let q = g.eye.xz + dir.xz * 5.0 - s.xz / s.y * (g.eye.y + dir.y * 5.0); let shaft = textureSample(tRip, tRipS, q * 0.035 + m.uTurn * 0.006).a * textureSample(tRip, tRipS, q * 0.061 - m.uTurn * 0.008).a * select(1.0, 0.0, g.air.w > 0.0); // where the air shows light, so does water, with the shadows of what swims in it (render/air.ts)
+  let c = mix(m.uDeep, m.uShallow, 0.18 + 0.5 * up) * light * exp(-deep * 0.05) + g.sunColor * m.uShallow * smoothstep(0.28, 0.6, shaft) * 0.16 * up * exp(-deep * 0.12) + airLit(g.eye + dir * far).rgb;
   return vec4f(c, min(1.12 - exp(-far / (m.uClear.x * 2.6 + 0.6)), 1.0));
 }`
 /** Where its picture lies: at the eye for a sea, else where the mesh is. Its waves are the sums of Water.height(). */
@@ -410,7 +411,12 @@ fn reflected(at: vec3f, way: vec3f, dist: f32, px: vec2f) -> vec4f {
 #else
   let lit = sunPlain(v.at + vec3f(N.x, 0, N.z) * 0.15, ahead) * cloudAt(q);
 #endif
-  let sun = g.sunColor * max(g.sunDir.y, 0.0) * lit; let sky = textureSampleLevel(envMap, soft, vec3f(0, 1, 0), g.env.y).rgb; var light = sky * 0.95 + sun * 0.3; var glimmer = vec3f(0); let sharp = normalize(vec3f(N.x * 1.4, N.y, N.z * 1.4));
+#if ICE
+  let sun = g.sunColor * max(g.sunDir.y, 0.0) * lit;
+#else // under a shadow comes light that went in beside it
+  let sun = g.sunColor * max(g.sunDir.y, 0.0) * (0.45 + 0.55 * lit);
+#endif
+  let sky = textureSampleLevel(envMap, soft, vec3f(0, 1, 0), g.env.y).rgb; var light = sky * 0.95 + sun * 0.3; var glimmer = vec3f(0); let sharp = normalize(vec3f(N.x * 1.4, N.y, N.z * 1.4));
 #if !GLOWS // what shines by itself is not lit by the lamp that stands for its shine
   let near = lampCount(v.clip, ahead); for (var i = 0u; i < near.y; i++) { var to: vec3f; let c = lampLight(lampAt(near.x + i), v.at, N, &to); if (max3(c) <= 0.0) { continue; } let nl = saturate(dot(sharp, to)); light += c * nl * 0.3; glimmer += c * nl * glint(sharp, V, to, 0.17, vec3f(0.02)); }
 #endif

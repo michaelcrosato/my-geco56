@@ -111,11 +111,11 @@ export class Drawer {
   constructor(readonly gpu: Gpu) {}
   /** A new scene begins: everything in the one before is let go at once, not only when nobody has seen it for a while. What stays is found again. */
   leave() { for (const t of this.all) t.drop(); this.all.clear(); this.things.length = this.lights.length = this.list.length = 0; (this as any).root = undefined }
-  /** Walks through a tree. late: all in it is drawn after what is solid. all: the levels of detail that are not shown now as well, for making things ready. */
+  /** Walks through a tree. late: all in it is drawn after what is solid. all: for making things ready, also what is hidden now but may show at any moment: levels of detail, and whatever says so itself (rests: true). */
   gather(root: Object3D, late = false, eye?: Camera, fresh = true, all = false) {
     if (fresh) { this.root = root; this.things.length = 0; this.lights.length = 0 } const { gpu, things, lights } = this, now = gpu.frame
     const walk = (o: Object3D) => {
-      const x = o as any; if (!o.visible && !(all && (o === root || x.isLevel /* one of the engine's own */ || (o.parent as any)?.isLOD))) return
+      const x = o as any; if (!o.visible && !(all && (o === root || x.rests || (o.parent as any)?.isLOD))) return
       if (x.isMesh || x.isLine || x.isPoints || x.isSprite) { let t = x._thing as Thing | undefined; if (!t) { t = new Thing(o, gpu); Object.defineProperty(x, '_thing', { value: t, enumerable: false, configurable: true, writable: true }) } t.seen = now; t.late = late; this.all.add(t); things.push(t) }
       else if (x.isLight) lights.push(x); else if (x.isLOD && x.autoUpdate && eye) x.update(eye)
       const c = o.children; for (let i = 0; i < c.length; i++) walk(c[i])

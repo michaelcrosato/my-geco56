@@ -10,6 +10,7 @@ import { clamp, toVec, type Place } from '../core/math'
 import type { Ai } from './ai'
 import type { Trip } from './legs'
 import type { Telegraph } from '../fx/decals'
+import { LEAST } from '../world/mist'
 import { heft, jumpOf, radiusOf, runOf } from './body'
 import { brawl } from './brawler'
 import { Creep } from './sneak'
@@ -189,7 +190,7 @@ export class Autopilot {
     this.player.data.$fights = this.g.time; this.player.data.$hands = HANDS
     if (this.e.flies && this.e.arms?.length) { this.e._buttons(T, true, this.skill, dt); return }
     if (this.dodge()) return
-    const e = this.e, l = this.legs, k = this.skill, gun = this.first('fire', 'shoot', 'throw'), blade = this.first('attack', 'heavy', 'kick', 'shove', 'push'), size = radiusOf(e) + radiusOf(T), high = Math.abs(T.pos.y - e.pos.y), d = e.dist(T) - size + (high > 1.3 ? high * 2 : 0), sees = this.g.physics.clear([e.pos.x, e.pos.y + (e.eye ?? 1.5), e.pos.z], [T.pos.x, T.pos.y + (T.height ?? 1) * 0.6, T.pos.z])
+    const e = this.e, l = this.legs, k = this.skill, gun = this.first('fire', 'shoot', 'throw'), blade = this.first('attack', 'heavy', 'kick', 'shove', 'push'), size = radiusOf(e) + radiusOf(T), high = Math.abs(T.pos.y - e.pos.y), d = e.dist(T) - size + (high > 1.3 ? high * 2 : 0), sees = this.g.physics.clear([e.pos.x, e.pos.y + (e.eye ?? 1.5), e.pos.z], [T.pos.x, T.pos.y + (T.height ?? 1) * 0.6, T.pos.z]) && this.g.mist.clear(e, T) > LEAST
     this.guard -= dt; const med = e.hp < e.maxHp * 0.4 && this.g.clock.tick % 90 === 0 ? this.first('heal', 'potion', 'drink') : undefined; if (med) this.tap(med); // The blow that lands first, whoever strikes it. A sharp player raises the shield at the last moment, which parries.
     let from: any, soon = 0.8; for (const b of this.ai.brains) if (b.on && b.act && !b.run && b.target === e && b.act.hit - this.g.time < soon && b.act.hit > this.g.time && this.e.dist(b.e) < (b.o.range ?? 2) + 2.6) { soon = b.act.hit - this.g.time; from = b.e } const threat = from && soon < 0.15 + (1 - k) * 0.3, wait = !!from && k > 0.6 && this.has('block')
     if (gun && (!blade || d > 3)) {

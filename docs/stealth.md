@@ -31,7 +31,7 @@ Metres at which a guard with `sight: 16` sees somebody who …
 | in moonlight | 8 | 9 | 5 | 4 |
 | in a dark room | 4.5 | 5 | 3 | 2 |
 
-- Less from the corner of its eye, in fog, and when only a head shows; whoever holds a burning torch is seen as under a lamp. Bushes, smoke: `who.cover = 0.7` hides that share.
+- Less from the corner of its eye, in fog, and when only a head shows; whoever holds a burning torch is seen as under a lamp. Fog and smoke hide by themselves: `g.mist` (page `looks`). Bushes: `who.cover = 0.7` hides that share.
 - **To be sure** it needs about a second (`notice: 1.3`), longer from afar: a ? grows over its head, then comes a !. Back into the dark in time, and it only goes to look.
 - **It hears** running at 8 m, walking at 3, crouching at 1: a third more on metal, a quarter less on grass, half on carpet, less in rain. A door 6, a stone (`g.toss(hero, { look: 'stone' })`) 10, `g.noise(place, 15, hero)`; half of it through walls. It goes there and looks about.
 - **It finds** doors left open (`auto: false`), lamps that went out, and who lies on the ground.
