@@ -46,6 +46,15 @@ export function everything(code: string, seen = new Set<string>()): string {
   let all = code; for (const m of code.matchAll(/^\s*#include\s+(.*?)\s*$/gm)) for (const n of m[1].split(/[\s,]+/)) if (n && !seen.has(n)) { seen.add(n); all += '\n' + everything(PARTS.get(n) ?? '', seen) } return all
 }
 
+const functions = (text: string) => [...text.matchAll(/\bfn\s+(\w+)\s*\(/g)].map((m) => m[1])
+/** Names of the functions that a text gets from the library. */
+export const lent = (code: string) => functions(everything(code).slice(code.length))
+/** Whoever writes shaders has a turn, a lum and a hash21 of their own. Where one of these names is taken, theirs gets a tail, and in their pieces theirs is meant. */
+export function apart<T extends object>(pieces: T, taken: Set<string>, tail: string): T {
+  const all = Object.entries(pieces).filter(([, t]) => typeof t === 'string') as [string, string][], mine = all.flatMap(([, t]) => functions(t)), twice = mine.filter((n) => taken.has(n)); for (const n of mine) taken.add(n); if (!twice.length) return pieces
+  const own = new RegExp(`(?<![\\w.])(${twice.join('|')})(?=\\s*\\()`, 'g'); return { ...pieces, ...Object.fromEntries(all.map(([k, t]) => [k, t.replace(own, `$1${tail}`)])) }
+}
+
 // ---- values ----
 export type Kind = 'f32' | 'i32' | 'u32' | 'vec2f' | 'vec3f' | 'vec4f' | 'mat3x3f' | 'mat4x4f'
 export interface Field { name: string; type: Kind; count?: number }

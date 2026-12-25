@@ -116,7 +116,7 @@ export class Render {
   get quality() { return this.pipeline.quality }
   /** 'low', 'medium', 'high' or 'ultra'. Chosen for the device unless the player sets it. */
   setQuality(name: string) {
-    const q = pickNamed(QUALITIES, name, 'quality', 'setQuality'); this.full = this.pipeline.quality = this.gpu.card.kind === 'webgl2' ? { ...q, msaa: 0 } : q; this.lean = 0; this.scale = 1; this.resize()
+    const q = pickNamed(QUALITIES, name, 'quality', 'setQuality'); this.full = this.pipeline.quality = this.gpu.card.kind === 'webgl2' ? { ...q, msaa: 0 } : q; this.lean = 0; this.scale = 1; this.gpu.soft = q.taps > 6; this.resize()
     if (!q.msaa && !this.software && this.gpu.card.kind === 'webgpu' && this.canvas.width * this.canvas.height < 4.5e5) this.full = { ...q, msaa: 4 } // so few pixels that any device can take several samples of each
     this.afford()
   }
@@ -124,7 +124,7 @@ export class Render {
   /** Quality, less what a device that cannot keep up gives up for a sharp picture: finer shadows first, then their reach, contact shadows and blur. */
   private afford() {
     const f = this.full, n = this.lean, q = this.pipeline.quality = n ? { ...f, taps: Math.min(f.taps, n > 1 ? 4 : 6), shadow: Math.max(512, f.shadow >> n), shadowFar: f.shadowFar * (n > 1 ? 0.7 : 1), rays: f.rays && n < 1, ao: f.ao && n < 2, dof: f.dof && n < 2 } : f
-    this.fitSun(); this.sun.count = q.parts; this.sun.far = this.reach || q.shadowFar; GLOBALS.gSoft.value.x = q.taps; this.resize()
+    this.fitSun(); this.sun.count = q.parts; this.sun.far = this.reach || q.shadowFar; this.resize()
   }
   /** Puts every number of the picture back to what the look says, with changes on top. */
   private repaint(post: Partial<PostSettings> = {}) {
@@ -224,7 +224,7 @@ export class Render {
   /** How big the scene is: 1 for people, 0.2 for things on a table. Shadows and contact darkening follow it. The sky sets it indoors. */
   size = 1
   /** @internal */ frame(dt: number) {
-    GLOBALS.gTime.value += dt; const q = this.pipeline.quality; this.sun.far = this.reach || (this.size < 1 ? Math.max(3, q.shadowFar * this.size ** 1.6) : q.shadowFar); GLOBALS.gSoft.value.w = this.pipeline.size = Math.max(0.05, this.size)
+    GLOBALS.gTime.value += dt; this.pipeline.now = this.g.time; const q = this.pipeline.quality; this.sun.far = this.reach || (this.size < 1 ? Math.max(3, q.shadowFar * this.size ** 1.6) : q.shadowFar); GLOBALS.gSoft.value.x = q.taps; GLOBALS.gSoft.value.w = this.pipeline.size = Math.max(0.05, this.size)
     const l = this.look; this.sun.intensity = this.sunPower * (l.sun ?? 1); GLOBALS.gEnv.value.x = this.ambient * (l.ambient ?? 1); setColor(GLOBALS.gHemiSky, this.hemi.color, this.hemi.intensity); setColor(GLOBALS.gHemiGround, this.hemi.groundColor, this.hemi.intensity)
     GLOBALS.gSunDir.value.copy(this.sun.position).normalize(); setColor(GLOBALS.gSunColor, this.sun.color, this.sun.intensity); const rim = GLOBALS.gRim.value; GLOBALS.gWhite.value = clamp(Math.max(rim.x, rim.y, rim.z), 0.03, 1) ** 0.42 // the sky dims the rim light with the day
     this.updateLamps(dt)
