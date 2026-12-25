@@ -7599,6 +7599,42 @@
    ],
    "up": "ChartNote"
   },
+  "LoadingNews": {
+   "file": "engine/core/board.ts",
+   "doc": "What the event 'geco-loading' on #geco tells a loading screen of your own, as its detail.",
+   "members": [
+    {
+     "name": "all",
+     "sig": "all: number",
+     "doc": "0..1 of everything. It never goes back."
+    },
+    {
+     "name": "of",
+     "sig": "of: number",
+     "doc": "How many steps there are."
+    },
+    {
+     "name": "part",
+     "sig": "part: number",
+     "doc": "0..1 of this step."
+    },
+    {
+     "name": "scene",
+     "sig": "scene: string",
+     "doc": "The scene that is being built, once one is."
+    },
+    {
+     "name": "step",
+     "sig": "step: number",
+     "doc": "From 1."
+    },
+    {
+     "name": "words",
+     "sig": "words: string",
+     "doc": "What is being done now."
+    }
+   ]
+  },
   "Maker": {
    "file": "engine/render/sculpt.ts",
    "doc": "Hands you pieces to build with. Sizes are metres; new pieces are centred on the origin, so move them with .at(x, y, z).",
