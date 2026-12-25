@@ -8,7 +8,7 @@ import { idle, listing, playing } from './parts.mjs'
 import { voices, voiceSummary } from './voice.mjs'
 import { hint, prepare, rel, shotsOf, size } from './run.mjs'
 
-const [cmd, ...rest] = process.argv.slice(2), flags = {}, args = [], SWITCHES = ['auto', 'assets', 'large', 'help', 'public', 'fast', 'engine', 'real'], MAYBE = ['clips'] /* alone, or with a value */
+const [cmd, ...rest] = process.argv.slice(2), flags = {}, args = [], SWITCHES = ['auto', 'assets', 'large', 'help', 'public', 'fast', 'engine', 'real', 'clean'], MAYBE = ['clips', 'log'] /* alone, or with a value */
 Object.assign(voices, { install: true, tell: (t) => console.log(t) }); playing.command = cmd
 process.stdout.on('error', (e) => { if (e.code === 'EPIPE') process.exit(0) }) // ./geco … | head
 // Told to end, by the time limit an agent gives a command for one, it ends. The browser's library would close its browser then and leave the command waiting for it for ever.
@@ -51,6 +51,7 @@ const COMMANDS = {
     const { ask, brief } = await import('./brief.mjs'), { need } = await import('./run.mjs'), b = await buildGame(findGame(args[0])), s = await need(b, { sees: false, tool: { scene: 'play', quality: 'low' } }); console.log((job ? jobText(job, b.game.name) + '\nTHE GAME\n' : '') + brief(b.game, b, await s.page.evaluate(ask)))
   } },
   net: { takes: 'players ping jitter loss seconds public relay scene engine', use: 'net <game> [--players 3] [--ping 80]', about: 'plays online with itself and checks that everyone sees the same game', async run() { const { net } = await import('./net.mjs'); process.exitCode = await net(findGame(args[0]), flags) ? 0 : 1 } },
+  hub: { takes: 'mode players run clean log', use: 'hub <game> [--mode ghost] [--players 3]', about: 'plays every round of 52in1.com that the game offers in the harness of the hub, on this machine, over a poor network, and says what failed', async run() { if (!await (await import('./hub.mjs')).hub(findGame(args[0]), flags)) process.exitCode = 1 } },
   serve: { takes: 'port', use: 'serve <game> [--port 8017]', about: 'serves the built game to phones and other computers on this network', async run() {
     const g = findGame(args[0]), port = +(flags.port ?? 8017); http.createServer(async (q, r) => { try { const b = await buildGame(g); r.setHeader('content-type', 'text/html; charset=utf-8'); r.end(b.html) } catch (e) { r.statusCode = 500; r.end(String(e.message)) } }).listen(port, () => { for (const l of Object.values(os.networkInterfaces()).flat()) if (l.family === 'IPv4') console.log(`http://${l.address}:${port}/`) }); await new Promise(() => {})
   } },

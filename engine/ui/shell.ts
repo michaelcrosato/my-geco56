@@ -209,6 +209,7 @@ const NONE: Menu = { modes: [], levels: [], options: {}, picks: {}, settings: []
 export class Shell {
   /** Set by the online module: the game cannot be stopped, so the pause menu lies over a running game. */
   online = false
+  /** @internal Set in 52in1, whose clock runs on whatever one opens: the pause menu lies over the running game, and nothing in it leads away from the round. */ hosted = false
   /** A screen lies over the game that also hides its display. */
   covers = false
   /** Entries other parts add to the title screen. Push to it before the title is shown. */
@@ -444,7 +445,7 @@ export class Shell {
     const ui = this.ui, own = !o.game || this.inside, had = ui.under(own, o.player), side = o.at === 'left' || o.at === 'right', el = div(`ui-screen ${o.cls ?? ''} ${side ? `ui-at-${o.at}` : ''} ${o.live ? 'ui-live' : ''}`), much = o.veil ?? (side ? 0 : o.live ? 0.2 : undefined); if (much !== 0 && !this.veiled(o.player)) { const v = div('ui-veil'); if (much !== undefined) v.style.setProperty('--v', String(clamp(much))); el.appendChild(v) }
     el.dataset.layer = ''; ui.boxes.part(el, o.player); const p = div('ui-panel'); if (o.wide) p.style.width = 'calc(var(--u)*880)'
     p.innerHTML = `${o.stays && !title ? '' : `<header><h2>${esc(title)}</h2>${o.stays ? '' : `<button class="ui-x" data-f="back" aria-label="${esc(this.word('back'))}">${ui.icon('close')}</button>`}</header>`}<div class="ui-body" data-off>${html}</div>`; el.appendChild(p); ui.put(el, own)
-    const body = p.querySelector<HTMLElement>('.ui-body')!; had?.classList.add('ui-under'); const go = !o.free && !this.g.demo && !this.online && !o.player && !(o.game && (o.live ?? this.g.config.waits === false)) ? ui.hold() : undefined
+    const body = p.querySelector<HTMLElement>('.ui-body')!; had?.classList.add('ui-under'); const go = !o.free && !this.g.demo && !this.online && !this.hosted && !o.player && !(o.game && (o.live ?? this.g.config.waits === false)) ? ui.hold() : undefined
     let open = true; const close = () => { if (!open) return; open = false; ui.nav.close(layer); had?.classList.remove('ui-under'); go?.(); el.classList.add('ui-out'); ui.later(0.16, () => el.remove()); if (side) this.lean(0) }
     const layer: Layer = { el, at: null, own, player: o.player, back: o.stays ? undefined : () => { close(); o.back?.() }, press: (m) => { const d = m === 'up' ? -1 : m === 'down' ? 1 : 0; if (d && ui.nav.items(layer).length < 2) { body.scrollBy({ top: d * 90 * ui.u, behavior: 'smooth' }); return true } } }
     p.querySelector('.ui-x')?.addEventListener('pick', () => layer.back!()); const s = { el, body, layer, close }, first = o.fill?.(s)
@@ -548,13 +549,14 @@ export class Shell {
     const { g } = this, w = (k: Word) => this.word(k), all: (Row & { order: number })[] = [
       { id: 'resume', label: w('resume'), icon: 'play', main: true, order: 0, run: () => this.resume() }, { id: 'how', label: w('how'), icon: 'help', order: 30, run: () => { this.howto() } }, { id: 'settings', label: w('settings'), icon: 'gear', order: 40, run: () => { this.settings() } }, ...this.o.pause.map((r) => ({ ...r, order: kindOf(r) === 'words' ? -1 : 20 })), ...this.halts.flatMap(({ order, ...r }) => rowsOf(g, [r], 'shell.halts').map((x) => ({ ...x, order }))),
     ]
+    if (this.hosted) return all.filter((r) => kindOf(r) === 'words' || r.id === 'resume' || r.id === 'how' || r.id === 'settings').sort((a, b) => a.order - b.order)
     if (!this.online) all.push({ id: 'restart', label: w('restart'), icon: 'restart', order: 10, run: () => this.sure('restart', () => g.challenge ? g.challenges.start(g.challenge.id) : this.go(g.sceneName, g.sceneParams)) }); if (this.hasTitle) all.push({ id: 'quit', label: w('quit'), icon: 'exit', order: 90, run: () => this.online ? this.quit() : this.sure('quit', () => this.quit()) })
     return all.sort((a, b) => a.order - b.order)
   }
   /** Somebody asks for a pause. Everybody who listens hears who it was; without the engine's menus that is all. why: 'gone', the controller of that player is not there any more. */
   pause(by?: Player, why?: string) {
-    const { g, ui } = this, who = by ?? g.player; if (g.attract?.now) return; if (g.config.menu === false) { if (!this.telling) { this.telling = true; g.emit('pause', who); this.telling = false } return } if (this.paused || g.demo || g.over || this.leaving) return
-    if (!this.online) this.free = ui.hold()
+    const { g, ui } = this, who = by ?? g.player; if (g.attract?.now) return; if (g.config.menu === false) { if (!this.telling) { this.telling = true; g.emit('pause', who); this.telling = false } return } if (this.paused || g.demo || g.over || this.leaving || this.hosted && why === 'gone') return
+    if (!this.online && !this.hosted) this.free = ui.hold()
     const el = div('ui-screen ui-pausescreen', '<div class="ui-veil"></div>'), title = div('ui-headline'), say = div('ui-txt', '', 'p'), stack = div('ui-stack'); el.dataset.layer = ''; el.append(title, stack); ui.sound('ui_back'); ui.el.insertBefore(el, this.wiper)
     if (why === 'gone') { say.textContent = `${g.players.filter((p) => p.local && !p.bot).length > 1 ? `${who.name}: ` : ''}${this.word('gone')}`; el.insertBefore(say, stack) } const back = g.on('controller', (here: boolean) => { if (here) say.remove() })
     const layer: Layer = { el, at: null, own: true, back: () => this.resume(), press: (m, _from, _p, again) => { if (m === 'start') { this.resume(); return true } const d = m === 'up' ? -1 : m === 'down' ? 1 : 0; return !!d && list.move(d, !!again) }, frame: (dt) => list.frame(dt), wake: () => list.sync(), redraw: () => { fit(); list.sync() } }
@@ -582,7 +584,7 @@ export class Shell {
 
   // ---- winning and losing ----
   end(won: boolean, o: EndOptions) {
-    const { g } = this; if (g.over || g.demo || g.challenges?.ends(won)) return // a challenge has an end of its own
+    const { g } = this; if (g.over || g.demo || g.challenges?.ends(won, o)) return // a challenge has an end of its own
     for (const [name, value] of Object.entries(o.best ?? {})) if (typeof value !== 'number' || !Number.isFinite(value)) fail(`g.${won ? 'win' : 'lose'}({ best }): ${name} is ${JSON.stringify(value)}, which is not a number.`, 'Give times in seconds: best: { Time: g.time }.')
     this.old(undefined, true); g.over = true; g.won = won; g.emit(won ? 'win' : 'lose', o); for (const p of g.players) if (won && p.entity) p.entity.safe = 1e9; if (g.attract?.now) return // a clip keeps nothing and shows no panel: it ends a moment later
     // Who has turned numbers or cheated sees what came of it, but nothing of that is a record.
@@ -598,7 +600,7 @@ export class Shell {
     const S = this.g.save, at = this.place, all = { ...S.$best?.[at] }, lost = new Set<string>(S.$lost?.[at]); this.marks = []
     for (const [name, value] of Object.entries(best)) {
       // How long somebody lasted and how fast somebody won are not the same record: the first win replaces what defeats have left, and no defeat replaces a win.
-      const quick = LESS.test(name) && !MORE.test(name), was = won && quick && lost.has(name) ? undefined : all[name] as number | undefined
+      const quick = lessIsBetter(name), was = won && quick && lost.has(name) ? undefined : all[name] as number | undefined
       const fresh = this.counts && (was === undefined || (won ? (quick ? value < was : value > was) : value > was && (!quick || lost.has(name))))
       if (fresh) { all[name] = value; if (won) lost.delete(name); else lost.add(name) } this.marks.push({ name, value, was, now: all[name] ?? value, fresh: fresh && was !== undefined })
     }
@@ -703,6 +705,7 @@ export class Shell {
   }
 }
 /** Records where less is better. */ const LESS = /time|lap|moves?\b|turns?\b|steps?\b|strokes?|tries|falls|deaths?/i, MORE = /left|remain|bonus|surviv/i, TIME = /time|lap/i
+export const lessIsBetter = (name: string) => LESS.test(name) && !MORE.test(name)
 /** 24.6 s, 1:23.4 or 1,200. */
 const amount = (name: string, v: number) => TIME.test(name) ? v < 60 ? `${v.toFixed(1)} s` : `${Math.floor(v / 60)}:${(Math.floor(v % 60 * 10) / 10).toFixed(1).padStart(4, '0')}` : (Math.round(v * 10) / 10).toLocaleString('en')
 const _at = new Vector3(), _dir = new Vector3()

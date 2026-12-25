@@ -109,6 +109,8 @@ export class Audio {
     const at = performance.now(), gone = Math.min(100, at - this.worked); this.worked = at; if (mixer.bank.busy || mixer.bank.idle) mixer.bank.work(g.time < 1.5 || g.paused ? Math.max(7, gone * 0.4) : gone * (g.render.fps > 56 ? 0.24 : 0.12))
   }
   /** @internal the volume of the player's setting, after everything */ master!: GainNode
+  /** @internal Nothing is heard any more, whoever touches what. */ hushed = false
+  /** @internal */ hush() { this.hushed = true; const now = this.ctx.currentTime, { gain } = this.master; gain.cancelScheduledValues(now); gain.setTargetAtTime(0, now, 0.03); setTimeout(() => { void this.live?.suspend().catch(() => {}) }, 200) }
   /** Feels its way around with a few rays to find out what kind of place this is. */
   private probe() {
     const g = this.g, r = g.render.rigs[0], phys = g.physics; if (phys.dirty || g.render.rigs.length > 1) return
@@ -153,8 +155,8 @@ export class Audio {
 }
 
 /** Browsers stay silent until the player touches something; phones also after a call or a lock screen. */
-function unlock(ctx: AudioContext) {
-  const wake = () => { if (ctx.state !== 'running' && !document.hidden) ctx.resume().catch(() => {}) }
+function unlock(ctx: AudioContext, a: Audio) {
+  const wake = () => { if (ctx.state !== 'running' && !document.hidden && !a.hushed) ctx.resume().catch(() => {}) }
   for (const e of ['pointerdown', 'pointerup', 'touchend', 'mousedown', 'keydown', 'click', 'gamepadconnected']) addEventListener(e, wake, { capture: true, passive: true })
   document.addEventListener('visibilitychange', () => { if (document.hidden) ctx.suspend().catch(() => {}); else wake() })
   addEventListener('pageshow', wake); wake(); return wake
@@ -166,7 +168,7 @@ export const audioPlugin: Plugin = {
     let live: AudioContext | undefined; try { live = new ((globalThis as any).AudioContext ?? (globalThis as any).webkitAudioContext)({ latencyHint: 'interactive' }) } catch { /* no sound card, or too many pages */ }
     const ctx = live ?? new OfflineAudioContext(2, 256, 44100), a = g.audio = new Audio(g, live, ctx), G = a.mixer.graph
     G.end.disconnect(); a.master = ctx.createGain(); a.master.gain.value = 0; G.end.connect(a.master).connect(ctx.destination)
-    if (live) unlock(live); else warn('This browser gave the game no sound output.', 'Nothing to change in the game; it runs silently here.')
+    if (live) unlock(live, a); else warn('This browser gave the game no sound output.', 'Nothing to change in the game; it runs silently here.')
     a.mixer.bank.custom = g.config.sounds ?? {}
     for (const [k, v] of Object.entries(a.mixer.bank.custom)) if (v && typeof v === 'object' && !Array.isArray(v)) check(v, 'RecipeOptions', `game({ sounds: { ${k} } })`)
     for (const [k, v] of Object.entries(g.config.cast ?? {})) { const where = `game({ cast: { ${JSON.stringify(k)} } })`; if (v && typeof v === 'object') check(v, 'CastOptions', where); voiced(g, k, {}, where) }

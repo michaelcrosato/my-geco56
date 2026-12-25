@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { ROOT, TARGET, UsageError } from './build.mjs'
 import { esbuild } from './bundle.mjs'
+import { headFor } from './hub.mjs'
 import { closest } from './words.mjs'
 
 export const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
@@ -24,6 +25,7 @@ function keyOf(tag) {
 const ONCE = /^(title|base|charset|meta (description|viewport|theme-color|author)|link icon)$/
 export class Head {
   /** Scripts that run before everything else on the page. */ first = []; warnings = []
+  /** A script of a catalogue that every tag has to stand behind, and then the scripts of first too. */ client = ''
   #tags = []; #rest = []
   /** Adds tags, styles, scripts and blocks of data. A tag takes the place of one that said the same before. from: who writes them, for messages. */
   add(html, from = 'the build') {
@@ -43,7 +45,7 @@ export class Head {
     return this.add([value].flat().map((v) => `<meta ${/^(og|article|fb):/.test(name) ? 'property' : 'name'}="${esc(name)}" content="${esc(v)}">`).join(''), from)
   }
   /** First of all what has to run first, then every tag, then data, styles and other scripts: the order that catalogues ask for. */
-  toString() { return ['<meta charset="utf-8">', ...this.first, ...[...this.#tags, ...this.#rest].map((x) => x.html)].join('\n') }
+  toString() { const tags = this.#tags.map((x) => x.html), rest = this.#rest.map((x) => x.html); return ['<meta charset="utf-8">', ...(this.client ? [this.client, ...tags, ...this.first] : [...this.first, ...tags]), ...rest].join('\n') }
 }
 
 // ---- files beside it ----
@@ -96,16 +98,17 @@ let program
 const engine = () => program ??= Promise.all(['ts', 'css'].map((x) => esbuild({ entryPoints: [path.join(ROOT, `engine/core/first.${x}`)], bundle: true, write: false, minify: true, format: 'iife', target: TARGET, charset: 'utf8', logLevel: 'silent' }).then((r) => safe(r.outputFiles[0].text.trim()))))
 /**
  * Everything of the page but the game: { head, load (the element in #geco, with its program behind it), end, title, L, warnings }. bytes(n) has to be told how large all is that the game needs to begin.
- * config: what the game gives to game(), as far as it is known: title, theme, look, page, loading.
+ * config: what the game gives to game(), as far as it is known: title, theme, look, page, loading. raw: the same with its functions; uses: what of a DualSense it reads by itself.
  */
-export async function pageOf({ dir, name }, config, catalog) {
-  const warnings = [], P = config.page ?? {}, S = config.loading ?? {}, at = path.join(dir, 'page'), files = fs.existsSync(at) ? fs.readdirSync(at) : [], title = String(config.title ?? name), L = await look(config), [code, css] = await engine(), head = new Head()
+export async function pageOf({ dir, name }, config, catalog, raw = config, uses = []) {
+  const warnings = [], P = config.page ?? {}, S = config.loading ?? {}, at = path.join(dir, 'page'), files = fs.existsSync(at) ? fs.readdirSync(at) : [], title = String(config.title ?? name), L = await look(config), [code, css] = await engine(), head = new Head(), hub = await headFor(raw, uses)
   for (const f of files) if (/\.html?$/i.test(f) && !PARTS.includes(f)) warnings.push(`page/${f} is not used. The names are ${PARTS.join(', ')} and first.js.${closest(f, PARTS)[0] ? ` Did you mean ${closest(f, PARTS)[0]}?` : ''}`)
   const part = async (f) => files.includes(f) ? whole(read(path.join(at, f)), path.join(at, f), dir, warnings) : ''
   if (P.color !== undefined && !/^#[0-9a-f]{6}$/i.test(P.color)) throw new UsageError(`page.color is "${P.color}".`, 'Write it as #rrggbb, for example #1f6f8b.')
   if (P.lang !== undefined && !/^[a-z]{2,3}(-[a-z0-9]{2,8})*$/i.test(P.lang)) throw new UsageError(`page.lang is "${P.lang}".`, "Use the code of a language: 'en', 'de', 'pt-BR'.")
   head.add(`<title>${esc(title)}</title><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"><meta name="theme-color" content="${P.color ?? L.edge}"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">`)
-  if (P.about) head.meta('description', P.about); head.add(`<link rel="icon" href="${iconOf(P.icon, { dir, catalog, L, title })}">`)
+  if (P.about) head.meta('description', P.about); head.add(`<link rel="icon" href="${iconOf(config.hub?.icon ?? P.icon, { dir, catalog, L, title })}">`)
+  if (hub) { head.add(`<title>${esc(hub.title)}</title>`); for (const [k, v] of hub.tags) head.meta(k, v); if (hub.first) { head.client = `<script>${safe(hub.first)}</script>`; head.first.push(`<script>${safe(hub.join)}</script>`) } warnings.push(...hub.warnings) }
   for (const [k, v] of Object.entries(P.meta ?? {})) head.meta(k, v, 'page.meta')
   head.add(`<style>:root{--load-ink:${L.ink};--load-bar:${L.bar};--load-edge:${L.edge};--load-back:${L.back};--load-weight:${L.weight}}${css}${S.css ? '\n' + S.css : ''}</style>`)
   for (const f of files.filter((f) => /^first\.[cm]?[jt]s$/.test(f))) head.first.push(`<script>${await script(path.join(at, f))}</script>`)
@@ -117,7 +120,7 @@ export async function pageOf({ dir, name }, config, catalog) {
 <div class="geco-load-now"><span data-load="step" aria-hidden="true"></span><span><span data-load="words" role="status"></span> <small data-load="more" aria-hidden="true"></small></span><span data-load="percent" aria-hidden="true"></span></div>
 <p class="geco-load-note" data-load="note" role="status"></p></main><footer data-load="tip"></footer>`
   const load = (bytes) => `<div id="geco-load"${own ? '' : ' class="geco-first"'} data-font="${esc(L.font)}">${screen}</div></div>\n<script>window.__gecoLoad=${block({ title, bytes, words: S.words, tips: S.tips })};${code}</script>`
-  warnings.push(...head.warnings); return { head, load, end: await part('end.html'), lang: P.lang ?? 'en', title, L, warnings }
+  warnings.push(...head.warnings); return { head, load, end: await part('end.html'), lang: P.lang ?? 'en', title, L, hub, warnings }
 }
 /** For a page to run: which texts in an element leave the window, or stand on others. */
 export const untidy = (sel) => {

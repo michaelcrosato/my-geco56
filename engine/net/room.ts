@@ -40,7 +40,7 @@ export class Room {
   members: Member[] = []
   status: 'connecting' | 'open' | 'lost' | 'closed' = 'connecting'
   /** Anything the host wants everybody to know, sent with the list of members. */ facts: Record<string, any> = {}
-  readonly lines = new Map<string, Line>()
+  readonly lines = new Map<string, Line>(); readonly most = 30000
   private keys = new Keys(); private secret!: { key: Uint8Array; topic: string }; private meeting?: Meeting; private timer: any; private born = performance.now(); private last = performance.now()
   private knocked = new Map<Board, number>(); private seeking = 0; private greeted = ''; private lostAt = 0; private calm = 0
   private agreed = new Set<string>(); private denied = 0; private skipped = new Set<string>()

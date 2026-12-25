@@ -61,7 +61,7 @@ export const span = (s: number) => s < 60 ? `${s} s` : `${Math.floor(s / 60)}:${
 
 export class ChallengeScreen {
   private cued?: { el: HTMLElement; undo: () => void; at: number }; private last = ''; /** Whoever tries again has just read it. */ quick = false; private bar?: { box: HTMLElement; time: HTMLElement; n?: HTMLElement; fuse: HTMLElement; glow: HTMLElement; whole: number; count: string; late: boolean; waits?: boolean }
-  constructor(readonly g: Game) { if (g.config.challenges?.length) this.style() }
+  constructor(readonly g: Game) { if (g.config.challenges?.length || g.hub.mode) this.style() }
   /** A word of these screens, in the game's own language if it gave one. */
   word(k: string) { return this.g.ui.shell.o.words?.[k] ?? WORDS[k] }
   /** What somebody does, as a name: Drift. */
@@ -70,6 +70,7 @@ export class ChallengeScreen {
   label(c: ChallengeInfo) { return c.label || this.word(c.kind === 'hold' ? 'seconds' : c.to !== undefined ? 'percentway' : 'done') }
   /** The score as one reads it: "2 / 3 corners", "64% of the way", "43 coins". Nothing where there is only one thing to do. The number comes alone, to be written large. */
   far(c: ChallengeInfo, score: number, target = c.target): { n: string; rest: string } | undefined {
+    if (c.round) return c.label ? { n: plain(score), rest: c.label } : undefined
     if (c.to !== undefined) return { n: `${Math.floor(score)}%`, rest: this.word('ofway') }; if (c.kind === 'most') return { n: plain(score), rest: this.label(c) }
     return target === 1 && !c.label ? undefined : { n: plain(score), rest: `/ ${plain(target)} ${this.label(c)}` }
   }
@@ -92,6 +93,7 @@ export class ChallengeScreen {
   // ---- the clock and the count ----
   /** Goal, seconds and count at the top. Made before the scene's own display, so that it stands above that. */
   begin(c: Challenge) {
+    if (c.o.seconds === Infinity) return // a round without a clock looks as the game always does
     const { g } = this, { ui } = g, { o } = c; ui.el.classList.remove('ui-cued'); const far = this.far(o, 0, c.target), holds = o.kind === 'hold' ? 'ui-holds' : ''; ui.el.querySelectorAll(':scope>:is(.ui-fuse,.ui-hurry)').forEach((e) => e.remove())
     const el = g.hud.html('challenge', `<div class="ui-task ${holds}"><b class="ui-task-time"></b><span class="ui-task-goal">${ui.rich(o.goal)}</span>${far && !holds ? '<span class="ui-task-n"></span>' : ''}</div>`, { at: 'top', plate: false }), fuse = div(`ui-fuse ${holds}`, '<i></i><u></u>'), glow = div(`ui-hurry ${holds}`)
     fuse.dataset.layer = glow.dataset.layer = ''; ui.el.insertBefore(glow, ui.el.firstChild); ui.el.insertBefore(fuse, ui.el.querySelector(':scope>.ui-wipe')); this.bar = { box: el.firstElementChild as HTMLElement, time: el.querySelector('.ui-task-time')!, n: el.querySelector<HTMLElement>('.ui-task-n') ?? undefined, fuse, glow, whole: -1, count: '', late: false }; this.draw(c)
@@ -110,7 +112,7 @@ export class ChallengeScreen {
       if (late !== b.late) { b.late = late; b.box.classList.toggle('ui-late', late); b.fuse.classList.toggle('ui-late', late) }
     }
     const far = b.n && this.far(o, c.score, c.target), text = far ? `${far.n}|${far.rest}` : ''; if (!far || text === b.count) return
-    b.n!.innerHTML = o.kind === 'reach' && o.to === undefined ? `${far.n} / ${plain(c.target)}` : `${far.n}${o.kind === 'most' ? `<small>${esc(far.rest)}</small>` : ''}`; if (b.count && c.state !== 'ready') { b.n!.animate?.([{ transform: 'scale(1.55)' }, { transform: 'none' }], { duration: 300, easing: 'ease-out' }); if (o.kind === 'reach' && !o.of /* whose signs have a sound of their own */ && c.target <= 30) ui.sound('blip', { pitch: 1 + c.score / c.target * 0.6, volume: 0.7 }) } b.count = text
+    b.n!.innerHTML = o.kind === 'reach' && o.to === undefined && !o.round ? `${far.n} / ${plain(c.target)}` : `${far.n}${o.kind === 'most' || o.round ? `<small>${esc(far.rest)}</small>` : ''}`; if (b.count && c.state !== 'ready') { b.n!.animate?.([{ transform: 'scale(1.55)' }, { transform: 'none' }], { duration: 300, easing: 'ease-out' }); if (o.kind === 'reach' && !o.of /* whose signs have a sound of their own */ && c.target <= 30) ui.sound('blip', { pitch: 1 + c.score / c.target * 0.6, volume: 0.7 }) } b.count = text
   }
   /** Whoever holds a controller feels it too. */
   private shake(strong: number, seconds: number) { if (!this.g.attract.now) for (const p of this.g.players) if (p.local && !p.bot) p.input.rumble(strong, seconds) }

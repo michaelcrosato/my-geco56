@@ -3208,6 +3208,11 @@
      "doc": "Everything the table says about it, defaults too."
     },
     {
+     "name": "round",
+     "sig": "round: boolean",
+     "doc": "A round of the whole game, as 52in1 plays it with others: its own g.win and g.lose decide, and it stands in no table."
+    },
+    {
      "name": "score",
      "sig": "score: number",
      "doc": "The furthest anybody got so far, from 0."
@@ -3308,6 +3313,11 @@
      "name": "players",
      "sig": "players: number",
      "doc": "How many people may play it together at one machine. What all of them do is one score. Default 1."
+    },
+    {
+     "name": "round",
+     "sig": "round: boolean",
+     "doc": "A round of the whole game, sent by 52in1: its own g.win and g.lose decide, the score only says how far one got, and there is no number to reach."
     },
     {
      "name": "scene",
@@ -6614,6 +6624,12 @@
      "sig": "hitstop(seconds?: number)",
      "doc": "Freezes the game for an instant, so that a hit lands: 0.05 light, 0.12 heavy.",
      "file": "engine/fx/fx.ts"
+    },
+    {
+     "name": "hub",
+     "sig": "hub: Hub",
+     "doc": "The round that 52in1 plays with this game: g.hub.mode is undefined where the game was opened by itself.",
+     "file": "engine/net/hub.ts"
     },
     {
      "name": "hud",
@@ -23881,6 +23897,11 @@
      "type": "false | ClipOptions[]",
      "optional": true,
      "doc": "Clips shown on a title left alone: [{ name: 'boss', params: { level: 3 }, play: (g, bot) => bot.fight('boss') }]. Without a list: levels and modes. false: none."
+    },
+    "hub": {
+     "type": "HubOptions",
+     "optional": true,
+     "doc": "What 52in1.com shows of the game and how it is played there: { genre: 'Racing', goal: 'Cross the line first', play: ['parallel', 'ghost 2-4'] }. The rest of a round there comes by itself; ./geco hub <game> tries it, ./geco build <game> --for 52in1 packs it."
     }
    }
   },
@@ -24981,6 +25002,195 @@
      "type": "string",
      "optional": true,
      "doc": ""
+    }
+   }
+  },
+  "HubOptions": {
+   "doc": "",
+   "props": {
+    "type": {
+     "type": "'Game' | 'Tech demo' | 'Tool'",
+     "optional": true,
+     "doc": "'Game' (default), 'Tech demo' or 'Tool'. Only games are played together."
+    },
+    "genre": {
+     "type": "typeof GENRES[number]",
+     "optional": false,
+     "doc": "The shelf it stands on: 'Racing', 'Puzzle', 'Sports'."
+    },
+    "tags": {
+     "type": "string",
+     "optional": true,
+     "doc": "Tags of 52in1 that fit: 'arcade, vehicles'. 3d, touch, gamepad, race, co-op and versus come by themselves; with ! in front one stays out: '!touch'."
+    },
+    "about": {
+     "type": "string",
+     "optional": true,
+     "doc": "One or two plain sentences, 200 letters at most. Default: page.about."
+    },
+    "color": {
+     "type": "string",
+     "optional": true,
+     "doc": "Colour of the game as #rrggbb. Default: page.color, or that of its loading screen."
+    },
+    "icon": {
+     "type": "string",
+     "optional": true,
+     "doc": "Its sign: a library icon, an <svg> or a picture. Default: page.icon."
+    },
+    "controls": {
+     "type": "string",
+     "optional": true,
+     "doc": "All controls, keys first, 160 letters at most: 'WASD or left stick to steer; Space or Cross to hop'. Default: written from controls in game()."
+    },
+    "goal": {
+     "type": "string",
+     "optional": false,
+     "doc": "How to win a round, in 60 letters at most."
+    },
+    "play": {
+     "type": "HubPlay[]",
+     "optional": true,
+     "doc": "Every way it is played by several: 'parallel' (each alone, the scores count), 'ghost 2-4' (the same, and one sees the others), 'shared-world versus 2-4' or 'shared-world co-op 2' (one world for all), and at one machine 'split-screen versus 2', 'same-screen co-op 2-4', 'hot-seat versus 2'. Default: ['parallel']. Challenges come by themselves. [] for none."
+    },
+    "rounds": {
+     "type": "{ parallel?: HubRoundOptions; ghost?: HubRoundOptions; 'co-op'?: HubRoundOptions; versus?: HubRoundOptions; other?: HubRoundOptions }",
+     "optional": true,
+     "doc": "What is different in one of the ways: { versus: { scene: 'arena', goal: 'Last one standing' } }. The names are parallel, ghost, co-op, versus and other."
+    },
+    "source": {
+     "type": "string",
+     "optional": true,
+     "doc": "The work it is based on: 'Mario Kart 64'. Leave it out for a game of your own."
+    },
+    "series": {
+     "type": "string",
+     "optional": true,
+     "doc": "The series of that work, if it has another name."
+    },
+    "model": {
+     "type": "string",
+     "optional": true,
+     "doc": "The model that wrote the game, by the name its maker gives it: 'Claude Opus 5.5'."
+    },
+    "effort": {
+     "type": "'medium' | 'low' | 'high' | 'xhigh' | 'max' | 'ultra'",
+     "optional": true,
+     "doc": "How hard it thought: 'low', 'medium', 'high', 'xhigh', 'max' or 'ultra'."
+    },
+    "harness": {
+     "type": "string",
+     "optional": true,
+     "doc": "The tool that ran the model: 'Claude Code'."
+    },
+    "howto": {
+     "type": "string",
+     "optional": true,
+     "doc": "The controls on that card, 80 letters at most, keys first: 'WASD to steer; Space to hop'. Default: the first of hub.controls.",
+     "from": "HubRoundOptions"
+    },
+    "minutes": {
+     "type": "number",
+     "optional": true,
+     "doc": "How many minutes a round usually takes. The hub calls time after one and a half times as long; without it, after 15.",
+     "from": "HubRoundOptions"
+    },
+    "scene": {
+     "type": "string",
+     "optional": true,
+     "doc": "Scene to play. Default 'play'.",
+     "from": "HubRoundOptions"
+    },
+    "params": {
+     "type": "Record<string, unknown>",
+     "optional": true,
+     "doc": "What the scene gets. A level or mode of the menu, and values for menu.options and menu.picks, count as if chosen there. In place of a value a list: one of them, another each round, and the same for everybody in it.",
+     "from": "HubRoundOptions"
+    },
+    "kind": {
+     "type": "ChallengeKind",
+     "optional": true,
+     "doc": "'reach' (default): whoever gets to g.win() first is ahead, and those who do not are ranked by score. 'most': the highest score is ahead, whenever the game ends. 'hold': whoever lasts longest.",
+     "from": "HubRoundOptions"
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Gives the round a clock of so many seconds, with a display of its own. Default: none, the hub calls time.",
+     "from": "HubRoundOptions"
+    },
+    "score": {
+     "type": "(g: Game, p: Player) => number",
+     "optional": true,
+     "doc": "What counts of somebody, higher is better: (g, p) => g.state.coins. Default: how far they are in a race, wins of a match, player.score or g.state.score.",
+     "from": "HubRoundOptions"
+    },
+    "label": {
+     "type": "string",
+     "optional": true,
+     "doc": "What the score counts, in a word or two: 'coins'.",
+     "from": "HubRoundOptions"
+    },
+    "start": {
+     "type": "(g: Game) => unknown",
+     "optional": true,
+     "doc": "Sets the round up once the scene stands, before anybody sees it.",
+     "from": "HubRoundOptions"
+    }
+   }
+  },
+  "HubRoundOptions": {
+   "doc": "",
+   "props": {
+    "goal": {
+     "type": "string",
+     "optional": true,
+     "doc": "How to win it, in 60 letters at most: 'Cross the line first'. The card before the round shows it."
+    },
+    "howto": {
+     "type": "string",
+     "optional": true,
+     "doc": "The controls on that card, 80 letters at most, keys first: 'WASD to steer; Space to hop'. Default: the first of hub.controls."
+    },
+    "minutes": {
+     "type": "number",
+     "optional": true,
+     "doc": "How many minutes a round usually takes. The hub calls time after one and a half times as long; without it, after 15."
+    },
+    "scene": {
+     "type": "string",
+     "optional": true,
+     "doc": "Scene to play. Default 'play'."
+    },
+    "params": {
+     "type": "Record<string, unknown>",
+     "optional": true,
+     "doc": "What the scene gets. A level or mode of the menu, and values for menu.options and menu.picks, count as if chosen there. In place of a value a list: one of them, another each round, and the same for everybody in it."
+    },
+    "kind": {
+     "type": "ChallengeKind",
+     "optional": true,
+     "doc": "'reach' (default): whoever gets to g.win() first is ahead, and those who do not are ranked by score. 'most': the highest score is ahead, whenever the game ends. 'hold': whoever lasts longest."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Gives the round a clock of so many seconds, with a display of its own. Default: none, the hub calls time."
+    },
+    "score": {
+     "type": "(g: Game, p: Player) => number",
+     "optional": true,
+     "doc": "What counts of somebody, higher is better: (g, p) => g.state.coins. Default: how far they are in a race, wins of a match, player.score or g.state.score."
+    },
+    "label": {
+     "type": "string",
+     "optional": true,
+     "doc": "What the score counts, in a word or two: 'coins'."
+    },
+    "start": {
+     "type": "(g: Game) => unknown",
+     "optional": true,
+     "doc": "Sets the round up once the scene stands, before anybody sees it."
     }
    }
   },
@@ -35493,6 +35703,14 @@
    "is": "'plain' | 'sea' | 'peaks' | 'hills' | 'mesas' | 'dunes' | 'islands' | 'spires' | 'craters'",
    "doc": ""
   },
+  "HubMode": {
+   "is": "'ghost' | 'parallel' | 'shared-world' | 'moments'",
+   "doc": ""
+  },
+  "HubPlay": {
+   "is": "HubMode | Local | `${HubMode | Local} ${string}`",
+   "doc": "One way to play together: where, how, and for how many."
+  },
   "HudAnchor": {
    "is": "'top' | 'left' | 'right' | 'center' | 'top-left' | 'top-right' | 'bottom-left' | 'bottom' | 'bottom-right'",
    "doc": ""
@@ -35523,6 +35741,10 @@
   },
   "LevelStyle": {
    "is": "'scifi' | 'village' | 'city' | 'castle' | 'dungeon' | 'blocks' | 'toy' | 'spaceship' | 'office' | 'manor' | 'asylum' | 'bunker' | 'outpost' | 'plant' | 'crypt' | 'cave' | 'temple' | 'sewer' | 'mine' | 'house' | 'tavern' | 'station' | 'lab' | 'warehouse' | 'school' | 'hospital' | 'platformer'",
+   "doc": ""
+  },
+  "Local": {
+   "is": "'same-screen' | 'split-screen' | 'hot-seat'",
    "doc": ""
   },
   "LookName": {

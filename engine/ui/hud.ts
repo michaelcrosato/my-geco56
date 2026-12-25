@@ -365,7 +365,7 @@ export class Hud {
     const T = this.task, same = T?.text === text, old = this.items.get('goal') as Goal | undefined; if (same) T!.o = o; else { T?.lead?.remove(); this.task = text ? { text, o } : undefined } if (this.task) this.lead(this.task)
     if (same && old) { old.more = o.value; if (o.of !== undefined && old.hunt) old.hunt.o = o; else { old.hunt?.stop(); old.hunt = left(o) } return }
     if (old) { old.el.classList.add('ui-done'); old.el.querySelector('.ui-ic')!.innerHTML = this.ui.icon('check'); this.items.delete('goal'); old.gone?.(); this.ui.later(1.1, () => { old.el.remove(); this.dirty = true }) }
-    this.lost = 0; if (!text || this.g.attract?.now || this.g.challenge) return // a clip has none, and a challenge one of its own
+    this.lost = 0; if (!text || this.g.attract?.now || this.g.challenge && !this.g.challenge.round) return // a clip has none, and a challenge one of its own
     const el = div('ui-it ui-goal', `${this.ui.icon('flag')}<span>${this.ui.rich(text, this.player ?? undefined)}<b></b></span>`), b = el.querySelector('b')!; let s = ''
     const item: Goal = { el, stir: 6, want: 'top-left', hunt: left(o), more: o.value, gone: () => item.hunt?.stop(), update: (dt) => { const own = item.more ? String(this.read('goal', item.more) ?? '') : undefined, n = item.hunt?.look(dt) ?? '', t = own ?? n; if (t !== s) { item.stir = 6; this.lost = 0; if (s) b.animate?.([{ transform: 'scale(1.4)' }, { transform: 'none' }], { duration: 300 }); b.textContent = s = t } } }
     this.remove('goal'); this.put('goal', item); el.animate?.([{ opacity: 0, transform: 'translateX(-30px)' }, { opacity: 1, transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.2,.9,.3,1)' })
@@ -445,7 +445,7 @@ export class Hud {
    * A new one comes before an older one, which returns after it. Await it to go on when it is done, or another took its place. null ends all. Several in a row: g.lessons.
    */
   hint(text: string | null, o: HudHintOptions = {}): Promise<void> {
-    check(o, 'HudHintOptions', 'g.hud.hint'); const { g } = this; if (g.demo) return new Promise(() => { /* nobody learns anything behind the title */ }); if (g.attract?.now || g.challenge) return g.wait(0.1) // in a clip the computer knows already, and a challenge says what there is to do
+    check(o, 'HudHintOptions', 'g.hud.hint'); const { g } = this; if (g.demo) return new Promise(() => { /* nobody learns anything behind the title */ }); if (g.attract?.now || g.challenge && !g.challenge.round) return g.wait(0.1) // in a clip the computer knows already, and a challenge says what there is to do
     if (!text) { for (const l of this.lessons.splice(0)) l.end(); this.teach(); return Promise.resolve() }
     // Called on every step while a player stands somewhere: what they have learned does not come back until they return.
     const last = this.asked.get(text), old = this.lessons.find((l) => l.text === text); this.asked.set(text, g.time); if (old) { old.o = o; return old.told } if (last !== undefined && g.time - last < 0.5 || o.once && knows(g, o.once)) return Promise.resolve()

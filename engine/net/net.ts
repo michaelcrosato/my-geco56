@@ -9,7 +9,7 @@ import type { Sim } from './link'
 import { Lobby } from './lobby'
 import { PadHost, isPad, listed, runPad, travelLight } from './pad'
 import { Room, newId, type Member } from './room'
-import { Session, fingerprint, plain, type Rules, type Seat } from './session'
+import { Session, fingerprint, plain, type Company, type Rules, type Seat, type SessionHooks } from './session'
 import { LETTERS, type Place } from './signal'
 
 declare module '../input/input' {
@@ -65,11 +65,11 @@ export class Net {
 
   constructor(readonly g: Game) {
     const p = g.config.players, o = typeof p === 'object' ? p : {}, t = g.tool.net ?? {}, near = (globalThis as any).__GECO_RELAY
-    this.enabled = !!o.online; this.late = o.late !== false; this.own = g.save; this.sim = t.sim
-    if (this.enabled && !((o.max ?? 1) > 1)) fail('players.online needs places for more than one player.', 'Say how many can play: players: { max: 4, online: true }.')
+    const round = g.hub.mode === 'shared-world'; this.enabled = !!o.online || round; this.late = o.late !== false; this.own = g.save; this.sim = t.sim
+    if (o.online && !((o.max ?? 1) > 1)) fail('players.online needs places for more than one player.', 'Say how many can play: players: { max: 4, online: true }.')
     // A game that was opened from a relay in the same network uses that one.
     this.where = t.where ?? ['tabs', ...(near ? [near] : o.relay ? [o.relay].flat() : ['public'])]; this.ice = t.ice ?? [...STUN, ...(o.ice as any ?? [])]
-    this.rules = { max: o.max ?? 1, bots: !!o.bots, leave: o.leave ?? 'bot', shared: new Map(), keep: t.keep, outfit: (seats, seed) => this.outfit(seats, seed) }
+    this.rules = { max: typeof p === 'number' ? p : o.max ?? 1, bots: !!o.bots, leave: o.leave ?? 'bot', shared: new Map(), keep: t.keep, outfit: (seats, seed) => this.outfit(seats, seed) }
     this.go = g.go.bind(g); g.go = (name, params = {}, o = {}) => this.goOnline(name, params, o)
     // A scene that was given no seed gets one that all machines share.
     const enter = g._enter.bind(g); g._enter = (name, params) => {
@@ -124,7 +124,7 @@ export class Net {
   // ---- what is going on ----
   /** 'off', 'connecting', in the 'lobby', 'playing', 'catching up' after joining late, or 'lost' while looking for the others. */
   get status(): NetStatus {
-    const r = this.room; if (!r) return 'off'
+    const r = this.room; if (!r) return !this.session?.on ? 'off' : this.session.catching ? 'catching up' : 'playing'
     if (r.status === 'connecting' || r.status === 'closed') return 'connecting'; if (r.status === 'lost') return 'lost'
     return this.session?.catching ? 'catching up' : this.session?.on ? 'playing' : 'lobby'
   }
@@ -133,10 +133,10 @@ export class Net {
   /** A link that opens the game and joins the room. Empty when the game was opened from a file, which has no address for others. */
   get link() { return this.code && /^https?:/.test(location.protocol) ? `${location.href.split('#')[0]}#room=${this.code}` : '' }
   /** Does this device lead the room? */
-  get host() { return !!this.room?.leads }
+  get host() { return !!(this.room ?? this.session?.h.room)?.leads }
   /** Everyone in the room, in the order they came. */
   get people(): Person[] {
-    const r = this.room; return r ? r.members.filter((m) => !m.pad).map((m) => { const l = r.lines.get(m.id), me = m.id === r.me.id; return { id: m.id, name: m.name, me, host: m.id === r.host, ready: m.ready, seats: m.seats, away: !!m.away, ping: Math.round(l?.rtt ?? 0), line: me ? '' : l?.kind ?? 'none', data: m.data ?? [] } }) : []
+    const r = this.room, s = this.session; if (!r && s?.on) return s.h.room.here.map((m) => ({ id: m.id, name: m.name, me: m.id === s.h.room.me.id, host: m.id === s.h.room.host, ready: true, seats: m.seats, away: false, ping: 0, line: 'direct', data: [] })); return r ? r.members.filter((m) => !m.pad).map((m) => { const l = r.lines.get(m.id), me = m.id === r.me.id; return { id: m.id, name: m.name, me, host: m.id === r.host, ready: m.ready, seats: m.seats, away: !!m.away, ping: Math.round(l?.rtt ?? 0), line: me ? '' : l?.kind ?? 'none', data: m.data ?? [] } }) : []
   }
   /** Milliseconds to the host and back. */
   get ping() { return Math.round(this.room?.lines.get(this.room.host)?.rtt ?? 0) }
@@ -168,11 +168,15 @@ export class Net {
       led: (old) => { session.led(old); this.tell('host', this.people.find((p) => p.host)) },
       over: (why) => { this.why = why; session.stop(); if (this.room === room) this.room = this.session = undefined; this.mark(''); this.tell(why ? 'over' : 'left') },
     })
-    const session: Session = this.session = new Session({ g: this.g, room, rules: this.rules, own: this.own, go: this.go, event: (kind, p) => {
-      if (kind === 'start' || kind === 'stop') { const on = kind === 'start', shell = (this.g as any).ui?.shell; this.g.pace = on ? () => session.advance() : undefined; if (shell) { shell.online = on; if (on) { shell.seated = true; shell.acted = false } } if (on) this.sayWhatRuns(shell); else this.alone(); room.facts = { ...room.facts, playing: on }; if (room.leads) room.share() }
-      this.tell(kind, p)
-    } })
+    const session = this.sessionIn(room, (on) => { room.facts = { ...room.facts, playing: on }; if (room.leads) room.share() })
     return room
+  }
+  /** @internal A session among those who are there, in a room of our own or in a round of 52in1. */
+  sessionIn(room: Company, said?: (on: boolean) => void, more?: Pick<SessionHooks, 'begins' | 'first'>): Session {
+    const session: Session = this.session = new Session({ g: this.g, room, rules: this.rules, own: this.own, go: this.go, ...more, event: (kind, p) => {
+      if (kind === 'start' || kind === 'stop') { const on = kind === 'start', shell = (this.g as any).ui?.shell; this.g.pace = on ? () => session.advance() : undefined; if (shell) { shell.online = on; if (on) { shell.seated = true; shell.acted = false } } if (on) this.sayWhatRuns(shell); else this.alone(); said?.(on) }
+      this.tell(kind, p)
+    } }); return session
   }
   private person(m: Member) { return this.people.find((p) => p.id === m.id) }
   /** Opens a room and gives its code: four letters for the others. */

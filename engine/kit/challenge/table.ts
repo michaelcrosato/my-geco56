@@ -65,7 +65,7 @@ export interface ChallengeOptions {
   bots?: number
 }
 /** A challenge with every default written out. */
-export interface ChallengeInfo extends ChallengeOptions { kind: ChallengeKind; size: ChallengeSize; seconds: number; /** 0 with of: as many as there are at the start. */ target: number; label: string; icon: string; scene: string; params: Record<string, unknown>; players: number; bots: number }
+export interface ChallengeInfo extends ChallengeOptions { kind: ChallengeKind; size: ChallengeSize; seconds: number; /** 0 with of: as many as there are at the start. */ target: number; label: string; icon: string; scene: string; params: Record<string, unknown>; players: number; bots: number; /** A round of the whole game, sent by 52in1: its own g.win and g.lose decide, the score only says how far one got, and there is no number to reach. */ round?: boolean }
 
 /** Shape of a name, as 52in1 takes it. */
 const ID = /^[a-z0-9-]{1,24}$/

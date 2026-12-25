@@ -6,15 +6,25 @@ import type { Game } from '../game'
 import { HZ, STEP } from '../core/time'
 import { FRAME_BYTES, type Player } from '../input/input'
 import { report, warn } from '../core/errors'
-import { Log, Print, Reader, Writer, getChange, putChange, sameFrame } from './codec'
+import { Log, Print, Reader, Writer, getChange, putChange, sameFrame, toBytes, toText } from './codec'
 import { Feed, Pace, blank, rest } from './pace'
-import type { Member, Room } from './room'
+import type { Member } from './room'
 
+/** What a session needs of those who play together: who is there, who leads, and a way to each of them. A room of our own (room.ts), or a round of 52in1 (hub/world.ts). */
+export interface Company {
+  readonly me: { id: string; seats: number }; readonly leads: boolean; readonly host: string; readonly term: number; readonly here: Member[]; readonly facts: Record<string, any>
+  member(id: string): Member | undefined
+  readonly lines: ReadonlyMap<string, { readonly kind: string; /** Milliseconds that a line wants between two packets. */ readonly gap: number; /** Bytes that still wait in it. */ readonly owed: number }>
+  /** sure: it arrives, and in order. */ send(to: string, d: Uint8Array, sure: boolean): void
+  /** Tells everyone that we will not answer for a while. */ busy(): void
+  /** The most bytes of one message. */ readonly most: number
+  /** Where messages are counted one packet goes to all at once: so many bytes fit into it, and so many milliseconds lie between two. */ readonly cast?: { bytes: number; every: number; send(d: Uint8Array): void }
+}
 /** One place in g.players and who has it. */
 export interface Seat {
   /** Whose device; '' for a computer player. */ peer: string
   /** Which person at that device. */ sub: number
-  name: string; bot: boolean
+  name: string; bot: boolean; /** Default: that of the place. */ color?: string
   /** The person left during this scene; the computer has the place until it ends. */ gone?: boolean
   data?: any
 }
@@ -30,13 +40,16 @@ export interface Rules {
   /** Tools: carry on when machines differ. */ keep?: boolean
 }
 export interface SessionHooks {
-  g: Game; room: Room; rules: Rules
+  g: Game; room: Company; rules: Rules
   /** The player's own saved values. */ own: Record<string, any>
   /** The game's own g.go. */ go(name: string, params: any, o: SceneChangeOptions | number): void
   event(kind: 'start' | 'stop' | 'live' | 'join' | 'leave' | 'wait' | 'differ', p?: Player): void
+  /** May the first step of a scene be taken by now? And what comes right before it. */ begins?(): boolean; first?(): void
 }
 // Kinds of packets.
-const SCENE = 1, STEPS = 2, INPUT = 3, PRINT = 4, NOTE = 5
+const SCENE = 1, STEPS = 2, INPUT = 3, PRINT = 4, NOTE = 5, CAST = 6
+/** So many steps are said again in a packet for all: whoever missed half a second of them asks. */
+const AGAIN = 30
 
 const copy = (v: any) => v === undefined ? undefined : JSON.parse(JSON.stringify(v))
 /** A copy that can be sent. What cannot is left out, with a warning that says where it was. */
@@ -65,7 +78,7 @@ export function fingerprint(g: Game): number {
 }
 /** What the host knows of one guest's machine. */
 class Guest {
-  feed: Feed; sentAt = 0
+  feed: Feed; sentAt = 0; /** Number of their last input that counted on the step before. */ used = 0
   /** Has built the scene. */ ready = false
   /** The last step they hold, the term in which they told us, the last step sent for certain, and the last one they ran. */
   constructor(seats: number, public have: number, public term: number, public bulk = have, public ran = have) { this.feed = new Feed(seats) }
@@ -86,12 +99,13 @@ export class Session {
   private starting?: SceneStart; private entering?: SceneStart
   /** Places that will be ours later in this scene. Someone who comes late builds it knowing which character to look at. */ private places: number[] = []
   // input
-  private now: Uint8Array[] = []; private reader?: Reader; private changed = 0; private today: Order[] = []
-  private delays: number[] = []; private seq = 0; private mine: { seq: number; f: Uint8Array }[] = []; private told = 0; private sentAt = 0; private probe?: { seq: number; at: number; step?: number }
+  private now: Uint8Array[] = []; private reader?: Reader; private changed = 0; private took = false; private today: Order[] = []
+  /** Guest: number of our newest input, and of the last one that has counted, by the step that was just run. */ newest = 0; used = 0
+  private delays: number[] = []; private mine: { seq: number; f: Uint8Array }[] = []; private told = 0; private sentAt = 0; private probe?: { seq: number; at: number; step?: number }
   // the host's side
-  readonly guests = new Map<string, Guest>(); private orders: Order[] = []; private gather = 0; private asked = 0; private termFrom = 1; private lastGo = -1e9
+  readonly guests = new Map<string, Guest>(); private orders: Order[] = []; private gather = 0; private asked = 0; private termFrom = 1; private lastGo = -1e9; private castAt = 0; private wantAt = 0
   // the rest
-  private waiting: Seat[] = []; private prints = new Map<number, number>(); private mendAt = 0; private stale = false; private heardTerm = -1; private took = false
+  private waiting: Seat[] = []; private prints = new Map<number, number>(); private mendAt = 0; private stale = false; private heardTerm = -1; private taken = false
   private asks = 0; private open = new Map<number, { who: number; show(): void; done(v: any): void; close?: any; said?: any }>()
 
   constructor(readonly h: SessionHooks) {}
@@ -120,10 +134,14 @@ export class Session {
   private sharedNow() { return Object.fromEntries([...this.h.rules.shared].map(([k, x]) => [k, plain(x.get(), k)])) }
   /** Host: sends one member the scene, and which places are or will be theirs. What happened in it so far follows. */
   private invite(m: Member, s: SceneStart, places: number[] = []) { this.guests.set(m.id, new Guest(m.seats, s.at - 1, this.room.term)); this.room.send(m.id, new Writer().u8(SCENE).num(this.room.term).json(s).json(places).done(), true) }
+  /** Everybody knows the scene already, and builds it as the first of the page. All saves are new, and so the same. */
+  stand(o: Omit<SceneStart, 'at' | 'session' | 'save' | 'shared'>) {
+    const s: SceneStart = { ...o, at: 1, session: {}, save: saved(this.h.own), shared: this.sharedNow() }; this.on = true; this.entering = s; this.step = s.at - 1; this.log = new Log(s.at); if (this.leads) for (const m of this.others) this.guests.set(m.id, new Guest(m.seats, this.step, this.room.term)); this.h.event('start')
+  }
   private begin(s: SceneStart) { this.on = true; this.g.paused = false; this.starting = s; this.stale = false; this.last = performance.now(); this.h.event('start') }
   /** Builds the scene from its beginning. */
   private async enter(s: SceneStart) {
-    const g = this.g; this.room.busy(); this.entering = s; this.step = s.at - 1; this.due = 0; this.pace.reset(); this.mine = []; this.probe = undefined
+    const g = this.g; this.room.busy(); this.entering = s; this.step = s.at - 1; this.due = 0; this.pace.reset(); this.mine = []; this.probe = undefined; this.used = 0; this.newest = 0
     await g._enter(s.name, copy(s.params))
     this.last = performance.now()
     if (this.leads) this.hold(12000)
@@ -158,7 +176,7 @@ export class Session {
   /** The first person at this device. */
   get player(): Player { const g = this.g, i = this.seats.findIndex((s) => s.peer === this.room.me.id && !s.gone); return g.players[i >= 0 ? i : this.places[0] ?? 0] ?? g.players[0] }
   private place(p: Player, s: Seat) {
-    p.bot = s.bot; p.local = !s.bot && s.peer === this.room.me.id; p.name = s.name; p.view = p.local ? s.sub : 0
+    p.bot = s.bot; p.local = !s.bot && s.peer === this.room.me.id; p.name = s.name; if (s.color) p.color = s.color; p.view = p.local ? s.sub : 0
     p.device = s.bot ? 'bot' : !p.local ? 'online' : p.device === 'online' || p.device === 'bot' ? 'keyboard' : p.device
   }
   /** The game is over and everyone is back in the room, or this device has left. */
@@ -174,6 +192,7 @@ export class Session {
     this.busy = true; const t = performance.now(), real = Math.min(0.25, (t - this.last) / 1000); this.last = t
     try {
       if (this.starting) { const s = this.starting; this.starting = undefined; this.alpha = 1; await this.enter(s) }
+      else if (this.step < this.scene.at && this.h.begins && !this.h.begins() && this.log.last <= this.step) this.alpha = 1
       else if (this.gather) { this.alpha = 1; this.collect(t) }
       else if (this.leads) await this.leadSteps(real, t)
       else await this.followSteps(real, t)
@@ -195,8 +214,9 @@ export class Session {
     const g = this.g
     if (this.holdUntil) { if (t < this.holdUntil && this.others.some((m) => this.guests.get(m.id)?.ready === false)) { this.alpha = 1; this.flush(t); return } this.holdUntil = 0 }
     // A new host first plays what the old one had sent out.
+    if (this.step < this.scene.at) this.h.first?.()
     while (this.step < this.log.last && this.going && performance.now() - t < 80) await g._tick()
-    if (this.took && this.step >= this.log.last) this.takeStock()
+    if (this.taken && this.step >= this.log.last) this.takeStock()
     const speed = g.speed * ((g as any).hurry ?? 1), most = 12 * ((g as any).hurry ?? 1); this.due += real * speed; this.should += real * speed * HZ; let n = 0
     while (this.due >= STEP && n < most && this.going) { this.due -= STEP; n++; await g._tick() }
     if (n === most) this.due = 0
@@ -204,7 +224,7 @@ export class Session {
     this.alpha = this.due / STEP; if (this.on) this.flush(t)
   }
   private async followSteps(real: number, t: number) {
-    const g = this.g
+    const g = this.g; if (this.step < this.scene.at && this.log.last > this.step) this.h.first?.()
     if (this.catching || this.log.last - this.step > 100) {
       const c = this.catching ??= { from: this.step, to: 0 }; c.to = this.log.last; this.alpha = 1; this.due = 0
       while (this.step < this.log.last && this.going && performance.now() - t < 85) await g._tick()
@@ -227,22 +247,26 @@ export class Session {
     if (this.step >= this.scene.at && this.step % HZ === 0) this.compare(this.step, fingerprint(this.g))
     this.step++
     if (this.step > this.log.last) { this.reader = undefined; this.today = this.orders.splice(0) }
-    else { const r = this.reader = new Reader(this.log.get(this.step)), h = r.num(); this.changed = h >> 1; this.today = h & 1 ? r.json() : [] }
+    else { const r = this.reader = new Reader(this.log.get(this.step)), h = r.num(); this.changed = h >> 2; this.took = (h & 2) > 0; this.today = h & 1 ? r.json() : [] }
     for (const o of this.today) this.obey(o)
   }
   /** Takes the input read from this machine's devices, and gives everybody's for this step. */
   frames(local: Uint8Array[]): Uint8Array[] {
     const me = this.room.me.id, r = this.reader
     if (this.g.paused) this.seats.forEach((s, i) => { if (s.peer === me && local[i]) rest(local[i]) })
-    if (r) { for (let i = 0; i < this.seats.length; i++) if (this.changed >> i & 1) getChange(r, this.now[i]); if (!this.leads && !this.catching) this.keep(local) }
+    if (r) {
+      // How many of our own inputs this step has used up: one, unless they came unevenly.
+      let mine = 1; for (let k = this.took ? r.num() : 0; k > 0; k--) { const i = r.num(), n = r.num(); if (this.seats[i]?.peer === me) mine = n } this.used += mine
+      for (let i = 0; i < this.seats.length; i++) if (this.changed >> i & 1) getChange(r, this.now[i]); if (!this.leads && !this.catching) this.keep(local)
+    }
     else {
       const fresh = new Map([...this.guests].map(([id, x]) => [id, x.feed.next()])), next = this.seats.map((s, i) => {
         if (s.bot) return this.now[i]
         if (s.peer === me) return local[i] ?? this.now[i]
         const f = fresh.get(s.peer), at = s.sub * FRAME_BYTES; return f && f.length > at ? f.subarray(at, at + FRAME_BYTES) : this.now[i]
       })
-      const w = new Writer(96); let changed = 0; next.forEach((f, i) => { if (!sameFrame(f, this.now[i])) changed |= 1 << i })
-      w.num(changed << 1 | (this.today.length ? 1 : 0)); if (this.today.length) w.json(this.today)
+      const w = new Writer(96), odd = [...this.guests].map(([id, x]) => { const n = Math.max(0, x.feed.used - x.used); x.used = x.feed.used; return [this.seats.findIndex((s) => s.peer === id), n] }).filter(([i, n]) => i >= 0 && n !== 1); let changed = 0; next.forEach((f, i) => { if (!sameFrame(f, this.now[i])) changed |= 1 << i })
+      w.num(changed << 2 | (odd.length ? 2 : 0) | (this.today.length ? 1 : 0)); if (this.today.length) w.json(this.today); if (odd.length) { w.num(odd.length); for (const [i, n] of odd) w.num(i).num(n) }
       next.forEach((f, i) => { if (changed >> i & 1) { putChange(w, this.now[i], f); this.now[i].set(f) } }); this.log.add(w.done())
     }
     // Computer players think the same thoughts everywhere, so their input never travels.
@@ -252,8 +276,8 @@ export class Session {
   private keep(local: Uint8Array[]) {
     const f = new Uint8Array(this.room.me.seats * FRAME_BYTES); let any = false
     this.seats.forEach((s, i) => { if (s.peer === this.room.me.id && !s.bot) { any = true; f.set(local[i] ?? this.now[i], s.sub * FRAME_BYTES) } }); if (!any) return
-    this.mine.push({ seq: ++this.seq, f }); if (this.mine.length > 120) this.mine.splice(0, 60)
-    const p = this.probe, t = performance.now(); if (!p || t - p.at > 4000) this.probe = { seq: this.seq, at: t }
+    this.mine.push({ seq: ++this.newest, f }); if (this.mine.length > 120) this.mine.splice(0, 60)
+    const p = this.probe, t = performance.now(); if (!p || t - p.at > 4000) this.probe = { seq: this.newest, at: t }
     else if (p.step !== undefined && this.step >= p.step) { this.delays.push(t - p.at); if (this.delays.length > 7) this.delays.shift(); this.probe = undefined }
   }
   private obey(o: Order) {
@@ -303,15 +327,23 @@ export class Session {
   // ---- what travels ----
   /** Host: sends every guest the steps they do not hold yet. Each packet repeats all that is not confirmed, so losing one costs nothing. */
   private flush(t: number) {
-    for (const [id, x] of this.guests) {
+    if (this.room.cast) this.cast(t); else for (const [id, x] of this.guests) {
       const l = this.room.lines.get(id); if (!l || x.term !== this.room.term) continue
-      if (this.log.last - Math.max(x.have, x.bulk) > 150) { if (l.kind !== 'none' && l.owed < 200000) x.bulk = this.sendSteps(id, x, 30000, true); continue }
+      if (this.log.last - Math.max(x.have, x.bulk) > 150) { if (l.kind !== 'none' && l.owed < 200000) x.bulk = this.sendSteps(id, x, this.room.most, true); continue }
       if (t - x.sentAt < Math.max(l.gap, !x.ready || this.log.last <= x.have ? 90 : this.guests.size > 4 ? 28 : 0)) continue
       x.sentAt = t; this.sendSteps(id, x, 1000, false)
     }
     // Steps from before this scene are kept until everyone is past them.
     if (this.log.first < this.scene.at && this.step > this.scene.at + 600 && [...this.guests.values()].every((x) => x.have >= this.scene.at)) this.log.drop(this.scene.at)
   }
+  /** Host, where one packet goes to all: the newest steps, as far back as fit, and what has come of each guest's input. Whoever lacks an older one asks for it. */
+  private cast(t: number) {
+    const C = this.room.cast!, { log } = this; if (t - this.castAt < C.every) return; this.castAt = Math.max(t - C.every * 0.5, this.castAt + C.every)
+    const w = new Writer(C.bytes + 64).u8(CAST).num(this.room.term).num(this.termFrom).u8(Math.round(this.rate * 100)).num(this.guests.size); for (const [id, x] of this.guests) w.num(id.length).bytes(toBytes(id)).num(x.feed.seq).num(x.feed.used)
+    let from = log.last + 1, size = w.n + 6; while (from > log.first && log.last - from < AGAIN) { size += log.get(from - 1).length + 1; if (size > C.bytes) break; from-- } log.write(w, from, 1e7); C.send(w.done())
+  }
+  /** By a clock of its own, where so many packets a second are asked for whatever the screen does. */
+  beat() { const t = performance.now(); if (!this.on || !this.scene || this.starting) return; if (this.leads) this.flush(t); else this.sendInput(false) }
   private sendSteps(id: string, x: Guest, max: number, sure: boolean): number {
     const w = new Writer(sure ? 32768 : 512).u8(STEPS).num(this.room.term).num(this.termFrom).num(x.feed.seq).num(x.feed.used).u8(Math.round(this.rate * 100)), to = this.log.write(w, Math.max(x.have, x.bulk) + 1, max)
     this.room.send(id, w.done(), sure); return to
@@ -319,16 +351,19 @@ export class Session {
   /** Guest: sends what this machine's players do, and how far it has got. */
   private sendInput(now: boolean) {
     const t = performance.now(), l = this.room.lines.get(this.room.host); if (!l) return
-    if (!now && t - this.sentAt < Math.max(l.gap, this.seq > this.told ? 0 : 60)) return
-    this.sentAt = t; this.told = this.seq
-    const list = this.mine.slice(-60), size = list[0]?.f.length ?? 0, w = new Writer(512).u8(INPUT).num(this.room.term).num(this.log.last).num(this.step).num(list[0]?.seq ?? 0).num(list.length).num(size / FRAME_BYTES); let was: Uint8Array = new Uint8Array(size)
-    for (const m of list) { for (let i = 0; i < size; i += FRAME_BYTES) putChange(w, was.subarray(i, i + FRAME_BYTES), m.f.subarray(i, i + FRAME_BYTES)); was = m.f }
-    this.room.send(this.room.host, w.done(), false)
+    if (!now && t - this.sentAt < Math.max(l.gap, this.newest > this.told || this.room.cast ? 0 : 60)) return
+    this.sentAt = this.room.cast ? Math.max(t - l.gap * 0.5, this.sentAt + l.gap) : t; this.told = this.newest
+    const pack = (list: { seq: number; f: Uint8Array }[]) => {
+      const size = list[0]?.f.length ?? 0, w = new Writer(512).u8(INPUT).num(this.room.term).num(this.log.last).num(this.step).num(list[0]?.seq ?? 0).num(list.length).num(size / FRAME_BYTES); let was: Uint8Array = new Uint8Array(size)
+      for (const m of list) { for (let i = 0; i < size; i += FRAME_BYTES) putChange(w, was.subarray(i, i + FRAME_BYTES), m.f.subarray(i, i + FRAME_BYTES)); was = m.f } return w.done()
+    }
+    let n = 60, d = pack(this.mine.slice(-n)); while (d.length > (this.room.cast?.bytes ?? Infinity) && n > 1) d = pack(this.mine.slice(-(n >>= 1))); this.room.send(this.room.host, d, false)
   }
   /** Bytes from another machine. */
   data(from: string, d: Uint8Array) {
     const r = new Reader(d), kind = r.u8()
     if (kind === STEPS) this.steps(r)
+    else if (kind === CAST) this.heard(from, r)
     else if (kind === INPUT) this.input(from, r)
     else if (kind === SCENE) { const term = r.num(), s: SceneStart = r.json(), places: number[] = r.json(); if (term === this.room.term && from === this.room.host) { this.log = new Log(s.at); this.heardTerm = term; this.places = places; this.begin(s) } }
     else if (kind === PRINT) {
@@ -337,7 +372,7 @@ export class Session {
     } else if (kind === NOTE) {
       const o = r.json()
       if (o.o === 'differ') { this.differed++; this.differ ??= { step: o.step, peer: from }; this.h.event('differ'); this.mend() }
-      else if (o.o === 'want') { const w = new Writer(32768).u8(STEPS).num(this.room.term).num(0).num(0).num(0).u8(100); this.log.write(w, o.from, 1e7); this.room.send(from, w.done(), true) }
+      else if (o.o === 'want') { const w = new Writer(32768).u8(STEPS).num(this.room.term).num(0).num(0).num(0).u8(100); this.log.write(w, o.from, this.room.cast ? this.room.most : 1e7); this.room.send(from, w.done(), true) }
       else if (this.leads && this.on && (o.o === 'go' || o.o === 'tell' && (o.k === '$answer' || this.seats[o.i]?.peer === from))) this.order(o)
     }
     this.wake()
@@ -349,6 +384,13 @@ export class Session {
     this.log.read(r); if (this.leads) return
     this.rate = rate; while (this.mine.length && this.mine[0].seq <= got) this.mine.shift()
     if (this.probe && this.probe.step === undefined && used >= this.probe.seq) this.probe.step = this.log.last
+  }
+  /** Guest: a packet that goes to all. */
+  private heard(from: string, r: Reader) {
+    const term = r.num(); r.num(); const rate = r.u8() / 100, n = r.num(); let got = 0; if (term !== this.room.term || from !== this.room.host || !this.on || this.leads) return
+    for (let i = 0; i < n; i++) { const id = toText(r.bytes(r.num())), seq = r.num(), used = r.num(); if (id !== this.room.me.id) continue; got = seq; if (this.probe && this.probe.step === undefined && used >= this.probe.seq) this.probe.step = this.log.last }
+    this.rate = rate; while (this.mine.length && this.mine[0].seq <= got) this.mine.shift(); const { last } = this.log, at = r.n, first = r.num(); r.n = at; this.log.read(r)
+    const t = performance.now(); if (first > last + 1 && this.log.last === last && t - this.wantAt > 350) { this.wantAt = t; this.room.send(from, new Writer().u8(NOTE).json({ o: 'want', from: last + 1 }).done(), true) }
   }
   private input(from: string, r: Reader) {
     const term = r.num(), have = r.num(), ran = r.num(), first = r.num(), n = r.num(), seats = r.num(), x = this.guests.get(from); if (!this.leads || !this.on || !x || term !== this.room.term) return
@@ -405,12 +447,12 @@ export class Session {
     this.pace.reset(); this.due = 0
     this.orders = []; for (const a of this.open.values()) if (a.said) this.order(a.said) // the old host may have taken it to the grave
     if (!this.leads) { this.gather = 0; if (old === this.room.me.id) { this.stale = true; this.catching = { from: this.step, to: this.step }; this.log.cut(this.step + 1) } return }
-    this.guests.clear(); this.rate = 1; this.catching = undefined; this.gather = performance.now(); this.asked = 0; this.took = true
+    this.guests.clear(); this.rate = 1; this.catching = undefined; this.gather = performance.now(); this.asked = 0; this.taken = true
     for (const m of this.others) this.guests.set(m.id, new Guest(m.seats, 0, -1))
   }
   /** A new host, once it has played all the old one sent out: whoever has gone gives up their place, and whoever has none yet gets one. */
   private takeStock() {
-    this.took = false; const here = new Set(this.room.here.map((m) => m.id)); this.seats.forEach((s, i) => { if (s.peer && !s.gone && !here.has(s.peer)) this.orders.push({ o: 'leave', i }) })
+    this.taken = false; const here = new Set(this.room.here.map((m) => m.id)); this.seats.forEach((s, i) => { if (s.peer && !s.gone && !here.has(s.peer)) this.orders.push({ o: 'leave', i }) })
     for (const w of this.waiting) if (!here.has(w.peer)) this.orders.push({ o: 'unwait', peer: w.peer })
     for (const m of this.others) if (!this.seats.some((s) => s.peer === m.id && !s.gone) && !this.waiting.some((w) => w.peer === m.id)) this.seatOrders(m)
   }

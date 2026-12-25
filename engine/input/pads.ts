@@ -158,7 +158,7 @@ export class Extras {
     const { told } = this.hand(l), say = (k: keyof Hand['told'], v: string | undefined, fn: () => void) => { if (told[k] !== v) { told[k] = v; fn() } }
     say('light', light, () => l.light(light ?? null)); say('left', left && JSON.stringify(left), () => l.trigger('left', left ?? null)); say('right', right && JSON.stringify(right), () => l.trigger('right', right ?? null))
   }
-  /** Lets go of everything: nobody plays, or the page is not seen. */ private drop() { for (const l of this.links) if (l.on) this.tell(l, undefined, undefined, undefined) }
+  /** @internal Lets go of everything: nobody plays, or the page is not seen. */ drop() { for (const l of this.links) if (l.on) this.tell(l, undefined, undefined, undefined) }
   /** A new scene begins with nothing of the last one. */ clear() { for (const h of this.hands.values()) { h.slant = undefined; h.health = 1 } for (const p of this.d.g.players) for (const k of ['light', 'left', 'right'] as const) delete p.pad.own[k] }
   frame(dt: number) {
     if (this.links.length) this.pair(); const { d } = this, S = d.inputs.settings, hidden = document.hidden
