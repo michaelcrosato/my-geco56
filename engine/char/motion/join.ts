@@ -1,9 +1,59 @@
-// Motion carried over a leap: when what drives a part of the body changes, the difference of place and speed to what was shown is kept and
-// dies away while only the new move runs. Package 2.
-import type { BodyPose, Region } from './pose'
+// Motion carried over a leap: when what drives a part of the body changes, only the new move runs from then on. The difference of place and
+// speed of every joint to what was shown is kept and dies away like a spring that does not swing. So nothing is ever shown that lies
+// between two moves, a cut in the middle of a cut is as clean as the first, and a tenth of the answer to a press is on the next picture.
+import { PARTS, Pose, type Build, type Region } from './pose'
+
+/** How sharp a join is: seconds for each metre the furthest joint has to go, and the least and the most of them. */
+export const JOIN = { metre: 0.2, least: 0.08, most: 0.2 }
+/** Faster than this nothing is carried on: radians and metres a second. */
+const SPIN = 15, DRIFT = 4
+/** A spring that does not swing has lost all but a fiftieth of its way after 5.83 of its own times. */
+const GONE = 5.83
+const REGIONS: readonly Region[] = ['legs', 'trunk', 'armL', 'armR', 'head'], N = 22, _x = new Float32Array(3), _w = new Float32Array(3)
+/** Which way and how far b has to be turned to become a, as one vector. */
+function gap(a: Float32Array, b: Float32Array, i: number, out: Float32Array) {
+  const o = i * 4, ax = a[o], ay = a[o + 1], az = a[o + 2], aw = a[o + 3], bx = -b[o], by = -b[o + 1], bz = -b[o + 2], bw = b[o + 3]; let x = aw * bx + ax * bw + ay * bz - az * by, y = aw * by - ax * bz + ay * bw + az * bx, z = aw * bz + ax * by - ay * bx + az * bw, w = aw * bw - ax * bx - ay * by - az * bz
+  if (w < 0) { x = -x; y = -y; z = -z; w = -w } const s = Math.sqrt(x * x + y * y + z * z), k = s < 1e-6 ? 2 : 2 * Math.atan2(s, w) / s; out[0] = x * k; out[1] = y * k; out[2] = z * k
+}
+const hold = (v: number, most: number) => v < -most ? -most : v > most ? most : v
 
 export class Join {
-  /** What drives these parts has leapt. seconds: until the difference is gone, else .2 for each metre the furthest joint has to go. */ cut(_parts: readonly Region[], _seconds?: number) {}
-  apply(_pose: BodyPose, _dt: number) {}
-  clear() {}
+  /** What is left of the difference, and its speed: a turn for each bone, and the place of the hips. */ private readonly x = new Float32Array(N * 3 + 3); private readonly v = new Float32Array(N * 3 + 3)
+  /** How fast it dies in each part; 0 when nothing is left. */ private readonly rate = new Float32Array(REGIONS.length)
+  /** What was shown on the last frame and on the one before it, and how long that took. */ private last: Pose; private older: Pose; private took = 0; private shown = 0
+  constructor(body: Build) { this.last = new Pose(body); this.older = new Pose(body) }
+  /** Nothing has been shown yet, or it was forgotten. */ get fresh() { return !this.shown }
+  /** Metres a second that the joins add to the fastest joint now. */ get speed() { let s = 0; for (let i = 0; i < N * 3; i += 3) s = Math.max(s, Math.abs(this.v[i]) + Math.abs(this.v[i + 1]) + Math.abs(this.v[i + 2])); return s }
+  /**
+   * What drives these parts has leapt. now: the new source on this frame. was: the same source as it would have been on the last one, dt ago.
+   * seconds: until the difference is gone, else .2 for each metre the furthest joint of the part has to go. Call it before apply().
+   */
+  cut(parts: readonly Region[], now: Pose, was: Pose, dt: number, seconds?: number) {
+    const { last, older, x, v } = this; if (!this.shown || !parts.length) return; if (seconds === undefined) { last.stand(); was.stand() }
+    for (const part of parts) {
+      let far = 0; const bones = PARTS[part]
+      for (const i of bones) {
+        gap(last.q, was.q, i, _x); const o = i * 3; x[o] = _x[0]; x[o + 1] = _x[1]; x[o + 2] = _x[2]; if (seconds === undefined) far = Math.max(far, Math.hypot(last.P[o] - was.P[o], last.P[o + 1] - was.P[o + 1], last.P[o + 2] - was.P[o + 2]))
+        if (this.shown > 1 && dt > 0) { gap(last.q, older.q, i, _x); gap(now.q, was.q, i, _w); for (let j = 0; j < 3; j++) v[o + j] = hold(_x[j] / this.took - _w[j] / dt, SPIN) } else v[o] = v[o + 1] = v[o + 2] = 0
+      }
+      if (part === 'legs') { const o = N * 3, L = last.hip, W = was.hip, O = older.hip, H = now.hip, go = this.shown > 1 && dt > 0; x[o] = L.x - W.x; x[o + 1] = L.y - W.y; x[o + 2] = L.z - W.z; v[o] = go ? hold((L.x - O.x) / this.took - (H.x - W.x) / dt, DRIFT) : 0; v[o + 1] = go ? hold((L.y - O.y) / this.took - (H.y - W.y) / dt, DRIFT) : 0; v[o + 2] = go ? hold((L.z - O.z) / this.took - (H.z - W.z) / dt, DRIFT) : 0 }
+      this.rate[REGIONS.indexOf(part)] = GONE / Math.max(0.01, seconds ?? Math.min(JOIN.most, Math.max(JOIN.least, far * JOIN.metre)))
+    }
+  }
+  /** Lays what is left of the differences over the new source, and remembers what comes out. */
+  apply(p: Pose, dt: number) {
+    const { x, v } = this, q = p.q
+    for (let r = 0; r < REGIONS.length; r++) {
+      const y = this.rate[r]; if (!y) continue; const bones = PARTS[REGIONS[r]], e = Math.exp(-y * dt); let left = 0
+      for (let k = 0; k < bones.length + (r ? 0 : 1); k++) {
+        const o = (k < bones.length ? bones[k] : N) * 3; for (let j = o; j < o + 3; j++) { const c = v[j] + x[j] * y; x[j] = e * (x[j] + c * dt); v[j] = e * (v[j] - c * y * dt); left = Math.max(left, Math.abs(x[j]) + Math.abs(v[j]) * 0.02) }
+        if (k === bones.length) { p.hip.x += x[o]; p.hip.y += x[o + 1]; p.hip.z += x[o + 2]; continue }
+        const a = x[o], b = x[o + 1], c = x[o + 2], l = Math.sqrt(a * a + b * b + c * c), s = l < 1e-6 ? 0.5 : Math.sin(l / 2) / l, X = a * s, Y = b * s, Z = c * s, W = Math.cos(l / 2), i = bones[k] * 4, qx = q[i], qy = q[i + 1], qz = q[i + 2], qw = q[i + 3]
+        q[i] = W * qx + X * qw + Y * qz - Z * qy; q[i + 1] = W * qy - X * qz + Y * qw + Z * qx; q[i + 2] = W * qz + X * qy - Y * qx + Z * qw; q[i + 3] = W * qw - X * qx - Y * qy - Z * qz
+      }
+      if (left < 2e-4) this.rate[r] = 0
+    }
+    const o = this.older; this.older = this.last; this.last = o.copy(p); this.took = dt || 1 / 60; this.shown = Math.min(2, this.shown + 1)
+  }
+  clear() { this.shown = 0; this.rate.fill(0); this.x.fill(0); this.v.fill(0) }
 }

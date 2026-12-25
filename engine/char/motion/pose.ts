@@ -1,5 +1,10 @@
 // One person's pose on flat arrays: 22 bones, turns in the parent, then turns and places in the space of the model. Everything is worked
-// out here and written into the three.js bones once a frame. Package 2.
+// out here and written into the three.js bones once a frame. All turns are against the resting body and in its axes (x to his left, y up,
+// z ahead), whatever way the bones of a file point: so a clip fits everybody, its mirror is a change of signs, and a hand at rest points
+// to the side with its palm down in every model.
+import { Matrix4, Quaternion, Vector3, type Object3D } from 'three'
+import type { Rig } from '../anim'
+import type { Table } from './clips'
 import type { LimbName, V3 } from './move'
 
 /** Parts that show one source each. The hips belong to the legs. */
@@ -9,5 +14,122 @@ export interface BodyPose {
   /** Turns in the parent, 4 numbers for each bone, and where the hips are. */ q: Float32Array; hip: V3
   /** Turns (4) and places (3) of each bone in the space of the model. */ G: Float32Array; P: Float32Array
   /** That space in the world as it is drawn, 16 numbers. */ at: Float32Array
-  /** Metres, from the model: each limb, height of hips and shoulders, half the width of the shoulders. */ readonly size: Record<LimbName | 'hip' | 'shoulder' | 'wide', number>
+  /** Metres, from the model: each limb, height of hips and shoulders, half the width of the shoulders, and how far off a wall is that he touches. */ readonly size: Record<LimbName | 'hip' | 'shoulder' | 'wide' | 'round', number>
+}
+
+const ROLES = ['hips', 'spine', 'middle', 'chest', 'neck', 'head', 'shoulderL', 'armL', 'forearmL', 'handL', 'shoulderR', 'armR', 'forearmR', 'handR', 'thighL', 'calfL', 'footL', 'toeL', 'thighR', 'calfR', 'footR', 'toeR'] as const
+/** The number of a bone by what it is. */
+export const B = Object.fromEntries(ROLES.map((r, i) => [r, i])) as Record<typeof ROLES[number], number>
+/** What each bone hangs on. It always comes before it. */
+export const UP: readonly number[] = [-1, 0, 1, 2, 3, 4, 3, 6, 7, 8, 3, 10, 11, 12, 0, 14, 15, 16, 0, 18, 19, 20]
+export const PARTS: Record<Region, readonly number[]> = { legs: [0, 14, 15, 16, 17, 18, 19, 20, 21], trunk: [1, 2, 3], armL: [6, 7, 8, 9], armR: [10, 11, 12, 13], head: [4, 5] }
+const N = 22, _q = new Quaternion(), _v = new Vector3()
+
+// ---- turns on flat arrays: bone i of one, bone j of another, into bone o of a third, which may be one of both ----
+/** First b, then a. */
+export function mul(a: ArrayLike<number>, i: number, b: ArrayLike<number>, j: number, out: Float32Array, o: number) {
+  i *= 4; j *= 4; o *= 4; const ax = a[i], ay = a[i + 1], az = a[i + 2], aw = a[i + 3], bx = b[j], by = b[j + 1], bz = b[j + 2], bw = b[j + 3]
+  out[o] = aw * bx + ax * bw + ay * bz - az * by; out[o + 1] = aw * by - ax * bz + ay * bw + az * bx; out[o + 2] = aw * bz + ax * by - ay * bx + az * bw; out[o + 3] = aw * bw - ax * bx - ay * by - az * bz
+}
+/** b as seen from a. */
+export function from(a: ArrayLike<number>, i: number, b: ArrayLike<number>, j: number, out: Float32Array, o: number) {
+  i *= 4; j *= 4; o *= 4; const ax = -a[i], ay = -a[i + 1], az = -a[i + 2], aw = a[i + 3], bx = b[j], by = b[j + 1], bz = b[j + 2], bw = b[j + 3]
+  out[o] = aw * bx + ax * bw + ay * bz - az * by; out[o + 1] = aw * by - ax * bz + ay * bw + az * bx; out[o + 2] = aw * bz + ax * by - ay * bx + az * bw; out[o + 3] = aw * bw - ax * bx - ay * by - az * bz
+}
+/** Part of the way from a to b. */
+export function blend(a: ArrayLike<number>, i: number, b: ArrayLike<number>, j: number, k: number, out: Float32Array, o: number) {
+  i *= 4; j *= 4; o *= 4; const s = a[i] * b[j] + a[i + 1] * b[j + 1] + a[i + 2] * b[j + 2] + a[i + 3] * b[j + 3] < 0 ? -k : k, u = 1 - k, x = a[i] * u + b[j] * s, y = a[i + 1] * u + b[j + 1] * s, z = a[i + 2] * u + b[j + 2] * s, w = a[i + 3] * u + b[j + 3] * s, l = 1 / Math.sqrt(x * x + y * y + z * z + w * w || 1)
+  out[o] = x * l; out[o + 1] = y * l; out[o + 2] = z * l; out[o + 3] = w * l
+}
+/** Unit length again. */
+export function norm(q: Float32Array, bones: readonly number[]) { for (let k = 0; k < bones.length; k++) { const o = bones[k] * 4, l = 1 / Math.sqrt(q[o] * q[o] + q[o + 1] * q[o + 1] + q[o + 2] * q[o + 2] + q[o + 3] * q[o + 3] || 1); q[o] *= l; q[o + 1] *= l; q[o + 2] *= l; q[o + 3] *= l } }
+
+/** A body at rest, and the bones of the model that belong to it. Made while the model still stands as it was stored. */
+export class Build {
+  readonly bones: readonly (Object3D | undefined)[]
+  /** Each joint from the one it hangs on, in metres. */ readonly off = new Float32Array(N * 3)
+  readonly hip = new Vector3(); readonly size: BodyPose['size']; /** How high the balls of the feet are when he stands, and the ankles. */ readonly toe: number; readonly ankle: number
+  /** Metres that 1 in a table is worth for the hips of this body: clips tell tenths of a millimetre for one of the family's own size. */ readonly unit: number
+  /** How each bone is turned at rest, and the turn of what carries it, undone. */ private readonly rest = new Float32Array(N * 4); private readonly undo = new Float32Array(N * 4)
+  /** From metres to the numbers of what carries the hips. */ private readonly into = new Matrix4()
+  constructor(rig: Rig, find: (bone: number) => Object3D | undefined, root: Object3D, round: number) {
+    const own: Record<string, string> = rig.info?.bones ?? {}, at = ROLES.map(() => new Vector3()), inv = new Matrix4(), turn = new Quaternion(); root.updateWorldMatrix(true, true); inv.copy(root.matrixWorld).invert(); root.getWorldQuaternion(turn).invert()
+    this.bones = ROLES.map((r) => find(rig.index.get(own[r]) ?? rig.bones[r] ?? -1))
+    this.bones.forEach((b, i) => {
+      if (!b) { this.rest[i * 4 + 3] = this.undo[i * 4 + 3] = 1; if (i) at[i].copy(at[UP[i]]); return }
+      b.getWorldPosition(at[i]).applyMatrix4(inv); b.getWorldQuaternion(_q).premultiply(turn).toArray(this.rest, i * 4); b.parent!.getWorldQuaternion(_q).premultiply(turn).invert().toArray(this.undo, i * 4); if (i) at[i].clone().sub(at[UP[i]]).toArray(this.off, i * 3)
+    })
+    this.hip.copy(at[0]); this.into.copy(this.bones[0]?.parent?.matrixWorld ?? root.matrixWorld).invert().multiply(root.matrixWorld)
+    this.toe = at[B.toeL].y; this.ankle = at[B.footL].y; let high = rig.info?.hips ?? 0; if (!high) { const p = new Vector3(), line: number[] = []; for (let i = rig.index.get(own.hips) ?? rig.bones.hips; i >= 0; i = rig.parent[i]) line.push(i); for (const i of line) p.applyQuaternion(_q.fromArray(rig.restQ, i * 4)).add(_v.fromArray(rig.restP, i * 3)); high = p.applyQuaternion(rig.baseQ).add(rig.baseP).y } this.unit = 1e-4 * this.hip.y / (high || 1)
+    const far = (a: number, b: number, c: number) => at[a].distanceTo(at[b]) + at[b].distanceTo(at[c]), leg = (a: number) => far(a, a + 1, a + 2)
+    this.size = { handL: leg(B.armL), handR: leg(B.armR), footL: leg(B.thighL), footR: leg(B.thighR), hip: this.hip.y, shoulder: at[B.armL].y, wide: Math.abs(at[B.armL].x), round }
+  }
+  /** Is there everything that this kind of pose needs? */
+  get whole() { return [B.hips, B.chest, B.head, B.armL, B.forearmL, B.handL, B.armR, B.forearmR, B.handR, B.thighL, B.calfL, B.footL, B.thighR, B.calfR, B.footR].every((i) => this.bones[i]) }
+  /** Writes a pose into the bones, by its turns in the space of the model. */
+  write(p: Pose) {
+    const { q } = p; p.settle(ALL)
+    for (let i = 0; i < N; i++) { const b = this.bones[i]; if (!b) continue; mul(this.undo, i, q, i, _t, 0); mul(_t, 0, this.rest, i, _t, 0); b.quaternion.set(_t[0], _t[1], _t[2], _t[3]) }
+    this.bones[0]!.position.set(p.P[0], p.P[1], p.P[2]).applyMatrix4(this.into)
+  }
+}
+const _t = new Float32Array(4), _a = new Float32Array(4), _c = new Float32Array(4), _s = new Float32Array(4)
+
+export class Pose implements BodyPose {
+  readonly n = N; readonly q = new Float32Array(N * 4); readonly hip = new Vector3(); readonly G = new Float32Array(N * 4); readonly P = new Float32Array(N * 3); readonly at = new Float32Array(16); readonly size: BodyPose['size']
+  constructor(readonly build: Build) { this.size = build.size; for (let i = 0; i < N; i++) this.q[i * 4 + 3] = this.G[i * 4 + 3] = 1 }
+  copy(p: Pose) { this.q.set(p.q); this.hip.copy(p.hip); return this }
+  /** The place of one bone from the one it hangs on. */ hang(i: number) { hang(this.G, this.P, this.build.off, i) }
+  /** The turns in the parent again, after bones were turned in the space of the model. */
+  settle(bones: readonly number[]) { const { q, G } = this; for (let k = 0; k < bones.length; k++) { const i = bones[k]; if (i) from(G, UP[i], G, i, q, i); else { q[0] = G[0]; q[1] = G[1]; q[2] = G[2]; q[3] = G[3] } } }
+  /** Turns and places in the space of the model, from the turns in the parent. Without a list: all. */
+  stand(bones: readonly number[] = ALL) {
+    const { q, G, P } = this, { off } = this.build
+    for (let k = 0; k < bones.length; k++) { const i = bones[k]; if (!i) { G[0] = q[0]; G[1] = q[1]; G[2] = q[2]; G[3] = q[3]; P[0] = this.hip.x; P[1] = this.hip.y; P[2] = this.hip.z } else { mul(G, UP[i], q, i, G, i); hang(G, P, off, i) } }
+  }
+}
+const ALL = ROLES.map((_, i) => i)
+/** The place of a joint from the one it hangs on. */
+function hang(G: Float32Array, P: Float32Array, off: Float32Array, i: number) {
+  const k = UP[i], e = k * 4, x = G[e], y = G[e + 1], z = G[e + 2], w = G[e + 3], o = i * 3, u = k * 3, vx = off[o], vy = off[o + 1], vz = off[o + 2], tx = 2 * (y * vz - z * vy), ty = 2 * (z * vx - x * vz), tz = 2 * (x * vy - y * vx)
+  P[o] = P[u] + vx + w * tx + y * tz - z * ty; P[o + 1] = P[u + 1] + vy + w * ty + z * tx - x * tz; P[o + 2] = P[u + 2] + vz + w * tz + x * ty - y * tx
+}
+
+/**
+ * Two bones, a and the one after it, bend so that joint c comes to a place in the space of the model: a hand, a foot. The bend stays in the
+ * plane in which it was; a limb that is straight bends to the side of (bx, by, bz). c keeps its turn. Returns how many metres were missing.
+ */
+export function reach(p: BodyPose & { build: Build }, a: number, x: number, y: number, z: number, bx: number, by: number, bz: number): number {
+  const { G, P } = p, { off } = p.build, b = a + 1, c = a + 2, A = a * 3, M = b * 3, C = c * 3, l1 = Math.sqrt(off[M] * off[M] + off[M + 1] * off[M + 1] + off[M + 2] * off[M + 2]), l2 = Math.sqrt(off[C] * off[C] + off[C + 1] * off[C + 1] + off[C + 2] * off[C + 2])
+  let dx = x - P[A], dy = y - P[A + 1], dz = z - P[A + 2]; const far = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6, d = Math.min(Math.max(far, Math.abs(l1 - l2) + 0.02), (l1 + l2) * 0.992); dx /= far; dy /= far; dz /= far
+  // Out of the line to the place, to the side on which the middle joint is.
+  let kx = P[M] - P[A], ky = P[M + 1] - P[A + 1], kz = P[M + 2] - P[A + 2]; const u = kx * dx + ky * dy + kz * dz, v = bx * dx + by * dy + bz * dz; let px = kx - dx * u, py = ky - dy * u, pz = kz - dz * u; const own = Math.sqrt(px * px + py * py + pz * pz), k = Math.min(1, own / (0.06 * l1)), ex = bx - dx * v, ey = by - dy * v, ez = bz - dz * v
+  px = px * k + ex * (1 - k); py = py * k + ey * (1 - k); pz = pz * k + ez * (1 - k); const l = Math.sqrt(px * px + py * py + pz * pz) || 1, cos = Math.min(1, Math.max(-1, (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d))), sin = Math.sqrt(1 - cos * cos) / l
+  arc(kx / l1, ky / l1, kz / l1, dx * cos + px * sin, dy * cos + py * sin, dz * cos + pz * sin); mul(_t, 0, G, a, G, a); mul(_t, 0, G, b, G, b); hang(G, P, off, b); hang(G, P, off, c)
+  const nx = P[A] + dx * d - P[M], ny = P[A + 1] + dy * d - P[M + 1], nz = P[A + 2] + dz * d - P[M + 2], n = 1 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1); arc((P[C] - P[M]) / l2, (P[C + 1] - P[M + 1]) / l2, (P[C + 2] - P[M + 2]) / l2, nx * n, ny * n, nz * n); mul(_t, 0, G, b, G, b); hang(G, P, off, c); return Math.max(0, far - d)
+}
+/** Turns a bone, in the space of the model, by the shortest turn that takes a into b. They are as long as each other. */
+export function swing(G: Float32Array, i: number, ax: number, ay: number, az: number, bx: number, by: number, bz: number) { const l = 1 / (Math.sqrt((ax * ax + ay * ay + az * az) * (bx * bx + by * by + bz * bz)) || 1), k = Math.sqrt(l); arc(ax * k, ay * k, az * k, bx * k, by * k, bz * k); mul(_t, 0, G, i, G, i) }
+/** The shortest turn from one way to another, into _t. */
+function arc(ax: number, ay: number, az: number, bx: number, by: number, bz: number) {
+  const x = ay * bz - az * by, y = az * bx - ax * bz, z = ax * by - ay * bx, w = 1 + ax * bx + ay * by + az * bz; if (w < 1e-6) { _t[0] = 1; _t[1] = _t[2] = _t[3] = 0; return } const l = 1 / Math.sqrt(x * x + y * y + z * z + w * w); _t[0] = x * l; _t[1] = y * l; _t[2] = z * l; _t[3] = w * l
+}
+
+/** The chest stands as its own clip has it, whatever the hips under it do: the difference is spread over the spine. under: the turn of the hips in the clip that the trunk comes from. */
+export function bear(p: Pose, under: ArrayLike<number>) {
+  const { q } = p; _s[0] = _a[0] = q[0]; _s[1] = _a[1] = q[1]; _s[2] = _a[2] = q[2]; _s[3] = _a[3] = q[3]; for (let j = 0; j < 4; j++) _c[j] = under[j]
+  for (let i = 1; i < 4; i++) { mul(_a, 0, q, i, _a, 0); mul(_c, 0, q, i, _c, 0); blend(_a, 0, _c, 0, i / 3, _t, 0); from(_s, 0, _t, 0, q, i); _s.set(_t) }
+}
+/** Adds a share of a clip to the turns of some bones. x: how far through it, 0..1. The first one replaces what is there; norm() them after the last. */
+export function sample(T: Table, x: number, w: number, q: Float32Array, bones: readonly number[], first: boolean) {
+  const at = (x < 0 ? 0 : x > 1 ? 1 : x) * (T.frames - 1), f = Math.min(T.frames - 2, at | 0), u = (at - f) / 32767, v = 1 / 32767 - u, S = T.q, A = f * N * 4
+  for (let k = 0; k < bones.length; k++) {
+    const o = bones[k] * 4, a = A + o, b = a + N * 4; let X = S[a] * v + S[b] * u, Y = S[a + 1] * v + S[b + 1] * u, Z = S[a + 2] * v + S[b + 2] * u, W = S[a + 3] * v + S[b + 3] * u; const s = first || q[o] * X + q[o + 1] * Y + q[o + 2] * Z + q[o + 3] * W >= 0 ? w : -w
+    X *= s; Y *= s; Z *= s; W *= s; if (first) { q[o] = X; q[o + 1] = Y; q[o + 2] = Z; q[o + 3] = W } else { q[o] += X; q[o + 1] += Y; q[o + 2] += Z; q[o + 3] += W }
+  }
+}
+/** The same for the place of the hips. w: the share, times what a number of the table is worth on this body (Build.unit). */
+export function sampleHip(T: Table, x: number, w: number, hip: V3, first: boolean) {
+  const at = (x < 0 ? 0 : x > 1 ? 1 : x) * (T.frames - 1), f = Math.min(T.frames - 2, at | 0), u = (at - f) * w, v = w - u, H = T.hip, a = f * 3, X = H[a] * v + H[a + 3] * u, Y = H[a + 1] * v + H[a + 4] * u, Z = H[a + 2] * v + H[a + 5] * u
+  if (first) { hip.x = X; hip.y = Y; hip.z = Z } else { hip.x += X; hip.y += Y; hip.z += Z }
 }

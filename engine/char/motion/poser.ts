@@ -1,32 +1,190 @@
-// The poser: the order in which a frame makes a pose, and how much care it takes for whom. Sources of legs, trunk, arms and head; joins;
-// springs; hips, feet and hands; clearance; then the bones, once. Written in package 2; until then whoever is given to it keeps the pose of his model.
-import type { Object3D, Vector3 } from 'three'
-import type { Rig } from '../anim'
+// The poser: the order in which a frame makes a pose, and how much care it takes for whom. What drives the legs, the trunk, each arm and the
+// head is found first: going, standing, the clip or the stance of his move, what play() shows over it. Each part shows one of them, at the
+// moment between two steps that is drawn. Where one of them has leapt, a join carries the motion on (join.ts); then springs, then the hips,
+// feet and hands on what they hold (limbs.ts); then the bones, once. Nothing here is a rule, and nothing leads back to one.
+import { Quaternion, Vector3, type Object3D } from 'three'
+import { angleTo, clamp, lerp, wrapAngle, yawOf } from '../../core/math'
+import { STEP } from '../../core/time'
+import type { Action, Rig } from '../anim'
 import type { Character } from '../character'
-import type { Cue } from './cue'
+import { Perch } from '../perch'
+import { FINGERS, tablesOf, type Table } from './clips'
+import { copy, Note, show, type Cue, type Showing } from './cue'
+import { stepsAt } from './drive'
+import { Legs, WAYS } from './gaits'
 import type { Care, Look } from './halves'
-import type { LimbName } from './move'
+import { Join } from './join'
+import { gripOn } from './knobs'
+import { Limbs } from './limbs'
+import type { LimbName, MoveLook, Palm, V3 } from './move'
+import { bear, Build, norm, PARTS, Pose, sample, sampleHip, type Region } from './pose'
+import { ShowToday } from './show-today'
+import { Springs } from './springs'
+import { Hands, Posture, STANCES, strike } from './stances'
 
 /** For tests and for the skeleton view, about the last frame. Metres and seconds. */
 export interface Seen {
   /** Way a foot that is down has slid since it came down, and how deep a sole is under the floor. */ slip: number; under: number
   /** What a hand lacks to its hold. */ short: number
   held: Record<LimbName, boolean>
-  /** Furthest a joint went on this frame beyond what its source did. */ leap: number
-  /** From the last press to a joint having moved a centimetre. */ answer: number
+  /** Radians a second that joins add to the fastest joint. */ leap: number
 }
+
+const REGIONS: readonly Region[] = ['legs', 'trunk', 'armL', 'armR', 'head'], LEGS = 1, TRUNK = 2, ARM_L = 4, ARM_R = 8, HEAD = 16, ALL = 31, UPPER = 30
+/** Clips that were recorded for the left hand. All others work with the right one, push off with the right foot and have the wall on their right. */
+const LEFT = /\/(interact|pickup_table|open_chest|eat|drink|cast|punch|yes)$/
+const GOES = 0, PLAYS = 1, STANDS = 2, HIPS = [0]
+/** Something that drives parts of the body on this frame. */
+class Source {
+  kind = GOES; /** The parts it would take, and those that nobody after it took. */ parts = 0; mine = 0
+  legs: Legs | null = null; table: Table | null = null; look: MoveLook | null = null; stance = ''; mirrored = false
+  /** How far through the clip it is, 0..1, and how fast that goes on, in shares a second. */ x = 0; rate = 0; /** The same of its beat, for a stance. */ u = 0
+  /** Whole turns by formula, in radians, and how fast. */ over = 0; spin = 0
+  /** Whose it is, and since which step: while these and the clip stay, nothing leaps. */ owner: unknown = null; since = 0
+  /** Seconds that its join takes, coming and going; 0: by the way the joints have to go. */ comes = 0; goes = 0; palm: Palm | undefined
+}
+
+export class Poser implements Look {
+  readonly seen: Seen = { slip: 0, under: 0, short: 0, held: { handL: false, handR: false, footL: false, footR: false }, leap: 0 }
+  readonly body: Build; readonly pose: Pose; readonly join: Join; readonly springs = new Springs(); readonly limbs: Limbs
+  /** Whoever has no such body, or no clips for it (four legs, toys, realistic creatures with nerves of their own), is drawn as before. */ private readonly old?: ShowToday
+  private readonly was: Pose; private readonly hands: Hands; private readonly posture = new Posture(); private readonly under = new Float32Array(4)
+  /** The record at the moment that is drawn. */ private readonly at = new Note([]); private phase = 0; private pace = 2; private v = 0; private way = 0
+  /** Going or standing, his move, the work of his hands, and what is played over them. */ private readonly all = [0, 1, 2, 3, 4].map(() => new Source()); private n = 0; private readonly top: Source[] = []
+  /** What drove each part on the last frame. */ private readonly last = REGIONS.map(() => ({ owner: null as unknown, since: 0, what: null as unknown, x: 0, rate: 0, goes: 0 }))
+  private readonly ways = new Map<string, Legs>(); private readonly named: unknown[] = []
+  /** Seconds he has been there and metres he has gone, counted in steps: what turns round by itself goes by them. */ private age = 0; private gone = 0; private went = 0; private readonly from = new Vector3()
+  /** Speed upwards at which his flight began. */ private rose = 0; private still = -1; private perch_?: Perch
+
+  constructor(readonly c: Character) {
+    const { anim, rig } = c; this.body = new Build(rig, (i) => anim.bones[i], c.pivot, c.radius); this.pose = new Pose(this.body); this.was = new Pose(this.body); this.join = new Join(this.body); this.hands = new Hands(FINGERS, (n) => { const i = rig.index.get(n); return i === undefined ? undefined : anim.bones[i] }, c.pivot)
+    this.limbs = new Limbs(this.body, (at, up, down, g) => { const P = c.g.physics, h = P.ground(at.x, at.z, at.y + up, c); if (!h || h.y < at.y - down) return false; const on = gripOn(h.entity, 'point', 'flat', _v.set(at.x, h.y, at.z), h.normal); g.host = on.host; copy(g.at, on.at); copy(g.out, on.out); return true })
+    this.age = c.id * 1.37 % 7; if (c.nerves || !this.body.whole || !this.table('idle') || !this.table('walk') && !this.table('run')) this.old = new ShowToday(c)
+  }
+  /** They stay ordinary three.js objects for all who read them. */ get bones(): readonly Object3D[] { return this.c.anim.bones }
+  get rig(): Rig { return this.c.rig }
+  get perch(): Look['perch'] { return this.old?.perch ?? this.perch_ }
+  /** A clip by the name of a move, as this body and this game have it. */
+  private table(move: string, mirrored = false): Table | null { const b = this.c._clip(move); return b && tablesOf(this.c.rig).get(b.name, mirrored) }
+
+  begin() {
+    if (this.old) { this.old.begin(); return } const { anim, rig } = this.c
+    // Whoever measured a pose before has left the other bones where that had them.
+    anim.bones.forEach((b, i) => b.quaternion.fromArray(rig.restQ, i * 4)); this.from.copy(this.c.pos); const { before, now } = this.c.cues; this.frame(before, now, 1, 0, 0); this.snap()
+  }
+  count(dt: number) {
+    if (this.old) { this.old.count(dt); return } const { c, from } = this; if (!c._ice) this.age += dt
+    const x = c.pos.x - from.x, y = c.pos.y - from.y, z = c.pos.z - from.z, flat = Math.sqrt(x * x + z * z); from.copy(c.pos); this.went = flat + Math.abs(y) > 1 ? 0 : c.cues.now.on === 'hold' && Math.abs(y) > flat ? y : flat; this.gone += this.went
+  }
+  place(dt: number) {
+    if (this.old) { this.old.place(dt); return } const { c } = this, P = c.pivot
+    if (c.lifted > 9 || this.perch_) { const p = this.perch_ ??= new Perch(c, () => c.height, () => c.radius, () => c._reach), a = c.anim.actions.find((x) => !x.ending && x.upper < 0.5); p.update(dt, c.lifted > 9 && !c.skills.state && c.alive, a?.clip.name.replace(/^.*[/:]/, '')); c._ob.position.add(p.off); if (p.turn) c._ob.quaternion.multiply(_q.setFromAxisAngle(UP, p.turn)); if (!c.lifted && !p.off.lengthSq()) this.perch_ = undefined }
+    P.rotation.set(0, 0, 0); P.scale.setScalar(1); P.position.x = P.position.z = 0
+  }
+  snap() { if (this.old) return; this.join.clear(); this.springs.clear(); this.limbs.clear() }
+
+  frame(before: Cue, now: Cue, alpha: number, dt: number, care: Care) {
+    if (this.old) { this.old.frame(before, now, alpha, dt); return }
+    if (now.still && now.tick !== this.still) { this.still = now.tick; this.snap() }
+    const { c, pose: p, was, join, springs, limbs, body } = this, q = this.moment(before, now, alpha); this.find(before, now, q)
+    const turned = this.lay(p, q, 0), leapt = this.leaps(dt) | (turned ? this.all[0].mine : 0)
+    if (leapt && !join.fresh) { this.lay(was, q, dt); for (let r = 0; r < 5; r++) if (leapt >> r & 1) { const s = this.top[r], l = this.last[r]; join.cut(ONE[r], p, was, dt, s.comes || l.goes || undefined) } } for (let r = 0; r < 5; r++) this.keep(r)
+    join.apply(p, dt); p.stand(); c.pivot.updateWorldMatrix(true, false); c.pivot.matrixWorld.toArray(p.at)
+    springs.apply(p, now, dt, care); limbs.solve(p, now, dt, care, alpha); body.write(p); if (care < 1) { this.palm(0, dt); this.palm(1, dt) }
+    for (const [i, turn] of c.anim.extra) c.anim.bones[i].quaternion.premultiply(turn)
+    const S = this.seen, L = limbs.all; S.leap = join.speed; Object.assign(S, limbs.seen); S.held.handL = L.handL.held; S.held.handR = L.handR.held; S.held.footL = L.footL.held; S.held.footR = L.footR.held
+  }
+
+  // ---- the moment that is drawn ----
+  private moment(b: Cue, n: Cue, alpha: number): Note {
+    const { at: q, c } = this, k = n.still ? 1 : alpha, late = (1 - k) * STEP, mix = (to: V3, x: V3, y: V3) => { to.x = lerp(x.x, y.x, k); to.y = lerp(x.y, y.y, k); to.z = lerp(x.z, y.z, k) }
+    q.tick = n.tick; q.still = n.still; q.on = n.on; q.going = n.going; q.steps = n.steps; mix(q.pos, b.pos, n.pos); mix(q.vel, b.vel, n.vel); mix(q.push, b.push, n.push); q.yaw = b.yaw + angleTo(b.yaw, n.yaw) * k; q.turn = lerp(b.turn, n.turn, k); q.asked = lerp(b.asked, n.asked, k); q.tall = lerp(b.tall, n.tall, k)
+    q.floor.host = n.floor.host; copy(q.floor.out, n.floor.out); mix(q.floor.push, b.floor.push, n.floor.push); q.floor.grade = lerp(b.floor.grade, n.floor.grade, k); q.plays = n.plays; q.holds = n.holds; q.look = n.look; q.landing = n.landing && Object.assign(q.end, n.landing); if (q.landing) q.landing.t += late
+    this.earlier(q.body, n.body, late); q.job = n.job && this.earlier(q.hands, n.job, late); const v = this.v = Math.hypot(q.vel.x, q.vel.z); this.way = v > 0.2 ? wrapAngle(yawOf(q.vel.x, q.vel.z) - q.yaw) : 0
+    // How fast his feet go round is told by the rules. Where they set the round anew it is worked out.
+    const own = stepsAt(v, c.height), d = b.going && n.going ? (n.phase - b.phase + 1) % 1 * 120 : 0; this.pace = d > own * 0.5 && d < own * 2 ? d : own; q.phase = this.phase = (n.phase - late * this.pace / 2 + 1) % 1; return q
+  }
+  private earlier(to: Showing, s: Showing, late: number) { show(to, s.name, s.move, Math.max(0, s.t - late), s.seconds, s.side); to.clip = s.clip; to.loop = s.loop; return to }
+
+  // ---- what drives which part ----
+  private find(before: Cue, now: Cue, q: Cue) {
+    const { c, all } = this, m = q.body, look = m.move.look, own = !!(m.clip || look.clip || look.stance) && !(q.going && WAYS[m.name]); this.n = 0; const S = this.next(ALL); if (m.t < STEP) this.rose = Math.max(1, now.vel.y)
+    if (q.going && (!own || look.part && look.part !== 'all')) { S.kind = GOES; S.legs = this.legsFor(WAYS[m.name] ? m.name : 'go'); S.owner = S.legs; S.since = 0; S.palm = undefined } else this.stands(S)
+    if (own) this.moves(this.next(PART[look.part ?? 'all'] || (m.side ? ARM_R : ARM_L)), m, before.body, now.body, q)
+    if (q.job) this.moves(this.next(PART[q.job.move.look.part ?? 'arms'] || (q.job.side ? ARM_R : ARM_L)), q.job, before.job, now.job!, q)
+    for (const a of q.plays) if (!a.ending && this.n < all.length) this.plays(a, q)
+    let left = ALL; for (let i = this.n - 1; i >= 0; i--) { const s = all[i]; s.mine = s.parts & left; left &= ~s.parts; for (let r = 0; r < 5; r++) if (s.mine >> r & 1) this.top[r] = s }
+  }
+  private next(parts: number) { const s = this.all[this.n++]; s.parts = parts; s.stance = ''; s.look = null; s.table = null; s.mirrored = false; s.over = s.spin = 0; s.comes = s.goes = 0; s.palm = undefined; return s }
+  private legsFor(name: string): Legs {
+    // A game may give him other moves while he goes.
+    const N = this.named, w = this.c._clip('walk'), r = this.c._clip('run'), s = this.c._clip('sprint'); if (N[0] !== w || N[1] !== r || N[2] !== s) { N[0] = w; N[1] = r; N[2] = s; this.ways.clear() }
+    let L = this.ways.get(name); if (!L) this.ways.set(name, L = new Legs(this.body, (n) => this.table(n), WAYS[name])); return L
+  }
+  /** At ease, or as the game has him stand. */
+  private stands(S: Source) { const { c } = this, m = this.at.body, rest = m.clip ?? c.rest, T = rest === 'idle' && !c.holding('right') && !c.opts.moves?.idle && this.table('idle_calm') || this.table(rest) || this.table('idle')!; S.kind = PLAYS; S.table = T; S.owner = 'rest'; S.since = 0; S.x = this.round(this.age / T.dur, T.loop); S.rate = 1 / T.dur }
+  /** A move by its look. */
+  private moves(S: Source, m: Showing, b: Showing | undefined, n: Showing, q: Cue) {
+    const { look } = m.move, name = m.clip ?? (typeof look.clip === 'function' ? look.clip(q) : look.clip), since = Math.round(q.tick - n.t / STEP); S.look = look; S.owner = m.name; S.since = since; S.stance = look.stance && STANCES[look.stance] ? look.stance : ''; S.palm = look.palm; S.comes = look.join ?? 0; S.u = m.beat ? m.u : isFinite(m.seconds) ? clamp(m.t / m.seconds) : 0
+    S.mirrored = !!look.side && m.side !== (name && LEFT.test('/' + name) ? 0 : 1); S.table = name ? this.table(name, S.mirrored) : null; S.kind = S.table ? PLAYS : STANDS; if (!S.table && !S.stance) { if (name) S.table = this.table(q.on === 'air' ? 'fall' : 'idle'); if (!S.table) { this.stands(S); return } S.kind = PLAYS }
+    if (S.table) { S.x = this.through(S.table, m, look, q); const same = b && b.name === n.name && n.t > b.t, x0 = same ? this.through(S.table, b, look, this.c.cues.before) : 0, d = S.x - x0; S.rate = same ? (this.through(S.table, n, look, this.c.cues.now) - x0) / STEP : 1 / S.table.dur; if (S.table.loop && Math.abs(d) > 0.5) S.rate -= Math.sign(S.rate) / STEP }
+    if (look.turn) { const { rounds, by = 0.85 } = look.turn, L = q.landing, k = L ? m.t / Math.max(0.05, m.t + L.t) : clamp(0.5 - q.vel.y / (2 * this.rose)), x = clamp(k / by), full = 2 * Math.PI * rounds; S.over = full * x * x * (3 - 2 * x); S.spin = full * 6 * x * (1 - x) / by / Math.max(0.2, L ? m.t + L.t : 0.6) }
+  }
+  /** What play() shows. A clip that his move shows already is left to the move, which knows its moments. */
+  private plays(a: Action, q: Cue) {
+    const T = tablesOf(this.c.rig).get(a.clip.name), own = q.body.move.look.clip; if (!T || typeof own === 'string' && this.n > 1 && T.name.endsWith('/' + own) && !(a.upper > 0)) return
+    const S = this.next(a.upper > 0 ? UPPER : ALL), late = (1 - this.c.g.alpha) * STEP * a.speed, t = a.t - late; S.kind = PLAYS; S.table = T; S.owner = a; S.since = 0; S.x = a.loop ? this.round(t / T.dur, true) : clamp(t / T.dur); S.rate = a.speed / T.dur; S.comes = a.fadeIn === 0.1 ? 0 : a.fadeIn * 1.5 + 0.02; S.goes = a.fadeOut === 0.18 || a.fadeOut === 0.16 ? 0 : a.fadeOut * 1.5 + 0.02; S.palm = 'clip'
+  }
+  private round(x: number, loop: boolean) { return loop ? x - Math.floor(x) : clamp(x) }
+  /** Where a move is in its clip, 0..1. */
+  private through(T: Table, m: Showing, look: MoveLook, q: Cue): number {
+    const { cut, by } = look, all = !cut || Array.isArray(cut), part = all ? cut as [number, number] | undefined : (cut as Record<string, [number, number]>)[m.beat], a = part?.[0] ?? 0, b = part?.[1] ?? T.dur; let u: number
+    if (by === 'way') return this.round(this.gone / Math.max(0.05, (T.speed || 1) * T.dur * this.body.size.hip / 0.917), true)
+    if (typeof by === 'function') u = clamp(by(q)); else if (by === 'rise') u = clamp(0.5 - q.vel.y / (2 * this.rose))
+    else if (isFinite(m.seconds)) u = all ? clamp(m.t / m.seconds) : m.u
+    else { let t = m.t; if (!all) for (const k in m.move.beats) { if (k === m.beat) { if (isFinite(m.move.beats[k])) return (a + (b - a) * m.u) / T.dur; break } t -= m.move.beats[k] } return T.loop ? this.round((a + t % Math.max(0.05, b - a)) / T.dur, true) : Math.min(b, a + t) / T.dur }
+    return (a + (b - a) * u) / T.dur
+  }
+  /** Parts whose source is not what it was, or does not go on from where it was. */
+  private leaps(dt: number): number {
+    let out = 0; for (let r = 0; r < 5; r++) { const s = this.top[r], l = this.last[r]; if (s.owner !== l.owner || Math.abs(s.since - l.since) > 1 || (s.kind === GOES ? s.legs : s.table ?? s.stance) !== l.what) out |= 1 << r; else if (s.kind === PLAYS) { let d = s.x - l.x - l.rate * dt; if (s.table!.loop) d -= Math.round(d); if (Math.abs(d) * s.table!.dur > 0.12) out |= 1 << r } } return out
+  }
+  private keep(r: number) { const s = this.top[r], l = this.last[r]; l.owner = s.owner; l.since = s.since; l.what = s.kind === GOES ? s.legs : s.table ?? s.stance; l.x = s.x; l.rate = s.rate; l.goes = s.goes }
+
+  // ---- the pose of it ----
+  /** Lays every source over the parts that are its own, as it is now or was some seconds ago. True when the legs have changed from one way of going to another. */
+  private lay(p: Pose, q: Cue, ago: number): boolean {
+    let turned = false; for (let i = 0; i < this.n; i++) {
+      const s = this.all[i], M = s.mine; if (!M) continue
+      if (s.kind === GOES) { turned = s.legs!.lay(p, this.v, this.pace, (this.phase - ago * this.pace / 2 + 1) % 1, this.way, !!(M & UPPER)); continue }
+      if (s.table) this.clip(p, s, M, ago); if (s.stance) { STANCES[s.stance](this.posture.begin(s.mirrored), p.size, q, s.u); strike(p, this.posture, !s.table && M === ALL) }
+      if (M & LEGS && s.look) this.tilt(p, s, q, ago)
+    } return turned
+  }
+  private clip(p: Pose, s: Source, M: number, ago: number) {
+    const T = s.table!, { body, under } = this, x = this.round(s.x - s.rate * ago, T.loop); for (let r = 0; r < 5; r++) if (M >> r & 1) { sample(T, x, 1, p.q, PARTS[REGIONS[r]], true); norm(p.q, PARTS[REGIONS[r]]) }
+    if (M & LEGS) { sampleHip(T, x, body.unit, p.hip, true); if (s.look?.hips === 'level') { p.hip.x = p.hip.z = 0; p.hip.y = body.hip.y * 0.98 } } else if (M & TRUNK) { sample(T, x, 1, under, HIPS, true); norm(under, HIPS); bear(p, under) }
+  }
+  /** Leans and turns the whole of him about his middle, as his move says. */
+  private tilt(p: Pose, s: Source, q: Cue, ago: number) {
+    const { look } = s; if (!look!.tilt && !look!.turn) return; _w.set(0, 0, 0); look!.tilt?.(q, _w); const over = s.over - s.spin * ago, turn = look!.turn; _q.setFromAxisAngle(AXES.y, _w.y).multiply(_r.setFromAxisAngle(AXES.x, _w.x)).multiply(_r.setFromAxisAngle(AXES.z, _w.z)); if (turn) _q.multiply(_r.setFromAxisAngle(AXES[turn.axis], over))
+    const y = this.body.hip.y * 1.08; _v.set(p.hip.x, p.hip.y - y, p.hip.z).applyQuaternion(_q); p.hip.x = _v.x; p.hip.y = _v.y + y; p.hip.z = _v.z; _r.fromArray(p.q, 0).premultiply(_q).toArray(p.q, 0)
+  }
+  /** The shape of a hand: around what it holds, as the clip has it, as his move says, or loose, and half closed at a run. */
+  private palm(side: 0 | 1, dt: number) {
+    const s = this.top[side ? 3 : 2], hold = this.at.holds[side ? 'handR' : 'handL'], T = s.palm === 'clip' && s.table?.fingers ? s.table : undefined, shape: Palm = hold ? hold.grip.palm : this.c.holding(side ? 'right' : 'left') ? 'bar' : T ? 'clip' : s.palm && s.palm !== 'clip' ? s.palm : 'loose'
+    this.hands.shape(side, shape, shape === 'loose' && s.kind === GOES ? clamp((this.v - 2) / 4) * 0.7 : 0, dt, T, s.x)
+  }
+
+  // ---- for rules ----
+  /** Where a bone is by the record alone, without joins, springs and holds: the same on every machine, whoever draws him and how often. */
+  plain(now: Cue, bone: string, out: Vector3): Vector3 {
+    const { c } = this, i = this.old ? -1 : this.body.bones.findIndex((b) => b?.name === bone); if (i < 0) { const b = c.anim.bones[c.rig.index.get(bone) ?? -1]; return b ? b.getWorldPosition(out) : out.copy(c.pos) }
+    const p = this.was; this.find(now, now, this.moment(now, now, 1)); this.lay(p, this.at, 0); p.stand(); return out.fromArray(p.P, i * 3).applyAxisAngle(UP, now.yaw).multiply(c.scale).add(_v.set(now.pos.x, now.pos.y, now.pos.z))
+  }
+}
+const _v = new Vector3(), _w = new Vector3(), _q = new Quaternion(), _r = new Quaternion(), UP = new Vector3(0, 1, 0), AXES = { x: new Vector3(1, 0, 0), y: UP, z: new Vector3(0, 0, 1) }, ONE: readonly (readonly Region[])[] = REGIONS.map((r) => [r]), PART: Record<string, number> = { all: ALL, arms: ARM_L | ARM_R, legs: LEGS, head: HEAD }
 /** Who is drawn with how much care: far is the way to the camera in body heights, weak a device that has to save. */
 export const careFor = (c: Character, far: number, weak: boolean): Care => {
   const care = c.player ? 0 : far < 9 ? 0 : far < 20 ? 1 : far < 35 ? 2 : 3; return Math.min(3, care + (weak && !c.player ? 1 : 0)) as Care
-}
-export class Poser implements Look {
-  readonly seen: Seen = { slip: 0, under: 0, short: 0, held: { handL: false, handR: false, footL: false, footR: false }, leap: 0, answer: 0 }
-  /** For the renderer: 3 × 4 numbers for each bone, ready to send. */ readonly matrices = new Float32Array(0)
-  constructor(readonly c: Character) {}
-  /** They stay ordinary three.js objects for all who read them. */ get bones(): readonly Object3D[] { return this.c.anim.bones }
-  get rig(): Rig { return this.c.rig }
-  begin() {}
-  frame(_before: Cue, _now: Cue, _alpha: number, _dt: number, _care: Care) {}
-  snap() {}
-  plain(_now: Cue, _bone: string, out: Vector3) { return out.copy(this.c.pos) }
 }
