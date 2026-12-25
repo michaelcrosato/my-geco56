@@ -48,7 +48,7 @@ export class Gpu {
   /** What the whole scene tells everything lit in it: a level that lights whoever stands inside. */ common?: Common
   /**
    * What the engine gives a shader beside its own things: to effects over the whole picture and to compute shaders; and to things in a scene (thingLayouts). Solid ones and their shadows cannot read the
-   * depth they are drawn into, so they do not get it: Chrome allows a shader no more than 16 pictures in all, and a rich ground needs half of them for itself.
+   * depth they are drawn into, so they do not get it: some cards allow a shader no more than 16 pictures in all, and a rich ground needs half of them for itself.
    */
   layout0!: GPUBindGroupLayout; private thingLayouts!: Record<Way, GPUBindGroupLayout>; private groups0 = new Map<string, GPUBindGroup>(); private blanks = new Map<string, Pic>(); private viewIds = new WeakMap<object, number>()
   private queries?: { set: GPUQuerySet; out: GPUBuffer; read: GPUBuffer; busy: boolean }; private timed = false
