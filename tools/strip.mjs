@@ -67,9 +67,11 @@ export function bodyOf(h, level = 1) {
 }
 /** Right, and towards the eye, of each way to look at him, when he looks along z: in x and z of the world. */
 const VIEWS = { side: [[0, 1], [-1, 0]], front: [[1, 0], [0, 1]], back: [[-1, 0], [0, -1]], top: [[0, 1], [0, 0]] }
+/** A way over the ground, x and z, turned with him. */
+const turned = ([a, b], yaw) => [a * Math.cos(yaw) + b * Math.sin(yaw), b * Math.cos(yaw) - a * Math.sin(yaw)]
 /** Draws such a body with his feet at x, y of the sheet. yaw: turns the eye with him. up: metres that he is over the line. */
 function figure(sheet, body, view, x, y, px, yaw = 0, up = 0) {
-  const c = Math.cos(yaw), s = Math.sin(yaw), way = ([a, b]) => [a * c + b * s, b * c - a * s], [r, e] = VIEWS[view].map(way), top = view === 'top', id = sheet.bodies++ % 8000, side = way([-1, 0])
+  const [r, e] = VIEWS[view].map((v) => turned(v, yaw)), top = view === 'top', id = sheet.bodies++ % 8000, side = turned([-1, 0], yaw)
   for (const { P, N, C, part, I } of body) {
     const n = P.length / 3, Q = new Float32Array(n * 3), M = new Float32Array(n * 3)
     for (let i = 0; i < n * 3; i += 3) { const X = P[i], Y = P[i + 1] + up, Z = P[i + 2]; Q[i] = x + (X * r[0] + Z * r[1]) * px; M[i] = N[i] * r[0] + N[i + 2] * r[1]; if (top) { Q[i + 1] = y + (X * side[0] + Z * side[1]) * px; Q[i + 2] = Y; M[i + 1] = -(N[i] * side[0] + N[i + 2] * side[1]); M[i + 2] = N[i + 1] } else { Q[i + 1] = y - Y * px; Q[i + 2] = X * e[0] + Z * e[1]; M[i + 1] = N[i + 1]; M[i + 2] = N[i] * e[0] + N[i + 2] * e[1] } }
@@ -95,7 +97,7 @@ export async function film(s, text, { fps = 60, slow = 1, take = () => false, ne
   let push = 0, way = 0, sprint = false, late = 0, first = true
   const shoot = () => {
     s.frame(1 / fps, late / STEP); h._ob.updateWorldMatrix(true, true); const q = h.cues.now, L = h._look.seen, at = h._ob.position.toArray(), f = { t: g.time + late - (first ? 0 : STEP), at, yaw: Math.atan2(2 * (h._ob.quaternion.x * h._ob.quaternion.z + h._ob.quaternion.w * h._ob.quaternion.y), 1 - 2 * (h._ob.quaternion.x ** 2 + h._ob.quaternion.y ** 2)), v: Math.hypot(h.vel.x, h.vel.z), on: q.on, move: h.motion.name, beat: h.motion.beat, plays: h.anim.actions.filter((a) => !a.ending).map((a) => a.clip.name.replace(/.*\//, '')).join(' '), joints: bones.map((b) => { const m = b.matrixWorld.elements; return [m[12], m[13], m[14]] }), held: L ? { ...L.held } : {}, slip: L?.slip ?? 0, under: L?.under ?? 0 }; first = false
-    if (take(f, frames.length)) { f.body = bodyOf(h); f.near = near?.(at) } frames.push(f)
+    if (take(f, frames.length)) { f.body = bodyOf(h); f.near = near?.(f) } frames.push(f)
   }; shoot()
   for (const p of parse(text)) {
     if (p.push !== undefined) { push = p.push; sprint = p.sprint } if (p.way !== undefined) way = p.way; for (const k of p.hold) held.add(k); for (const k of p.drop) held.delete(k)
@@ -124,17 +126,26 @@ const ground = "g.plane({ size: [400, 0, 400], mat: 'olive' }); "
 async function strip(who, text, o) {
   const views = (o.view ?? 'side,front').split(','), px = +(o.size ?? 74), every = +(o.every ?? 3) / 60, slow = +(o.slow ?? 1), fps = +(o.fps ?? 60), from = +(o.from ?? 0), to = +(o.to ?? Infinity), names = [...BASE, ...(o.clips ?? '').split(/[\s,]+/).filter(Boolean)]
   const s = await bare(`${ground}const hero: any = g.state.hero = g.character('${who}', { pos: [0, 0], control: true, camera: { mode: 'third', yaw: 0 }, ${o.hero ?? ''} })\n${o.code ?? ''}`, { config: `controls: ${JSON.stringify(BUTTONS)}, assets: ${JSON.stringify(names)}`, tool: { motion: o.motion ?? process.env.MOTION ?? 'look', quality: 'high' } }), h = s.g.state.hero; if (o.cape === undefined && h.can && /^adventurer_f$/.test(who)) h.wear('cape', false)
-  // What stands near him, as the lines of its shape.
-  const P = s.g.physics, near = (at) => { const own = new Set(h.body?.colliders.map((c) => c.handle)), { vertices: v } = P.world.debugRender(undefined, (c) => !own.has(c.handle)), out = []; for (let i = 0; i < v.length; i += 6) { const a = [v[i] - at[0], v[i + 1] - at[1], v[i + 2] - at[2]], b = [v[i + 3] - at[0], v[i + 4] - at[1], v[i + 5] - at[2]]; if (Math.min(Math.hypot(a[0], a[2]), Math.hypot(b[0], b[2])) < 6 || Math.hypot(...a.map((x, k) => x - b[k])) > 6) out.push([a, b]) } return out }
+  // What he is on, cut through where he is, and the lines of what stands near him. The physics draws the axes of each body too, three lines of half a metre from its middle: those are left out.
+  const P = s.g.physics, cw = +(o.wide ?? Math.max(70, px * 1.24)), axes = (v, i) => [0, 6, 12].every((k) => [0, 1, 2].every((j) => v[i + k + j] === v[i + j]) && Math.abs(Math.hypot(v[i + k + 3] - v[i], v[i + k + 4] - v[i + 1], v[i + k + 5] - v[i + 2]) - 0.5) < 1e-3)
+  const near = ({ at, yaw }) => {
+    const own = new Set(h.body?.colliders.map((c) => c.handle)), { vertices: v } = P.world.debugRender(undefined, (c) => !own.has(c.handle)), lines = [], cuts = {}
+    for (let i = 0; i < v.length; i += 6) { if (axes(v, i)) { i += 12; continue } const a = [v[i] - at[0], v[i + 1] - at[1], v[i + 2] - at[2]], b = [v[i + 3] - at[0], v[i + 4] - at[1], v[i + 5] - at[2]]; if (Math.min(Math.hypot(a[0], a[2]), Math.hypot(b[0], b[2])) < 6 || Math.hypot(...a.map((x, k) => x - b[k])) > 6) lines.push([a, b]) }
+    for (const view of views) { const [x, z] = turned(VIEWS[view][0], o.turn !== undefined ? yaw : 0), cut = cuts[view] = []; if (view !== 'top') for (let d = -cw / 2 / px; d <= cw / 2 / px; d += 0.02) { const g = P.ground(at[0] + x * d, at[2] + z * d, at[1] + 2.6 * h.height / 1.8, h); cut.push([d, g ? g.y - at[1] : -Infinity]) } }
+    return { lines, cuts }
+  }
   let next = from; const f = await film(s, text, { fps, slow, near, take: (x) => { if (x.t < next - 1e-6 || x.t > to + 1e-6) return false; next = Math.max(next + every, x.t + every * 0.5); return true } }), all = f.frames.filter((x) => x.t >= from - 1e-6 && x.t <= to + 1e-6), pick = all.filter((x) => x.body)
-  const cw = +(o.wide ?? Math.max(70, px * 1.24)), per = Math.max(1, Math.floor((WIDTH - 20) / cw)), rows = Math.ceil(pick.length / per), LANES = ['footL', 'footR', 'handL', 'handR'], lines = numbers(f), tall = []
+  const per = Math.max(1, Math.floor((WIDTH - 20) / cw)), rows = Math.ceil(pick.length / per), LANES = ['footL', 'footR', 'handL', 'handR'], lines = numbers(f), tall = []
   for (let r = 0; r < rows; r++) { const l = pick.slice(r * per, r * per + per), y = l.flatMap((x) => x.joints.map((j) => j[1])), floor = Math.min(...l.map((x) => x.at[1])); tall.push({ l, floor, high: (Math.max(...y) - floor) * px + 26, deep: Math.max(0, floor - Math.min(...y)) * px + 6 }) }
   const TIME = 46, sheet = new Sheet(per * cw + 20, 34 + lines.length * 12 + tall.reduce((n, t) => n + (t.high + t.deep) * views.length + TIME + 14, 0)); sheet.text(8, 16, `${who}   ${text}`, 12, '#222', 'start'); lines.forEach((l, i) => sheet.text(8, 32 + i * 12, l, 9.5, '#555', 'start')); let y = 30 + lines.length * 12
   for (const { l, floor, high, deep } of tall) {
     for (const view of views) {
       const y0 = (y += high); l.forEach((x, k) => {
         const X = 10 + cw * (k + 0.5), yaw = o.turn !== undefined ? x.yaw : 0, r = figure(sheet, x.body, view, X, view === 'top' ? y0 - high / 2 : y0, px, yaw, view === 'top' ? 0 : x.at[1] - floor); if (view === 'top') return
-        const eye = VIEWS[view][1], c = Math.cos(yaw), n = Math.sin(yaw), away = (p) => p[0] * (eye[0] * c + eye[1] * n) + p[2] * (eye[1] * c - eye[0] * n); for (const [a, b] of x.near) {
+        const eye = VIEWS[view][1], c = Math.cos(yaw), n = Math.sin(yaw), away = (p) => p[0] * (eye[0] * c + eye[1] * n) + p[2] * (eye[1] * c - eye[0] * n)
+        const cut = x.near.cuts[view].map(([d, v]) => [X + d * px, Math.min(y0 + deep, Math.max(y0 - high, y0 - (v + x.at[1] - floor) * px))]), bends = cut.filter((p, i) => !i || i === cut.length - 1 || Math.abs(cut[i + 1][1] - 2 * p[1] + cut[i - 1][1]) > 0.01)
+        bends.forEach((p, i) => { if (i) sheet.line(...bends[i - 1], ...p, '#8f8874', 1, true) })
+        for (const [a, b] of x.near.lines) {
           // Of what is before or behind him only what is near.
           const d0 = away(a), d1 = away(b); if (Math.min(Math.abs(d0), Math.abs(d1)) > 1.6 && d0 * d1 > 0) continue
           const A = (a[0] * r[0] + a[2] * r[1]) * px, B = (b[0] * r[0] + b[2] * r[1]) * px, ya = y0 - (a[1] + x.at[1] - floor) * px, yb = y0 - (b[1] + x.at[1] - floor) * px, m = cw / 2; let t0 = 0, t1 = 1, D = B - A; if (Math.abs(D) < 1e-6) { if (Math.abs(A) > m) continue } else { const p = (-m - A) / D, q = (m - A) / D; t0 = Math.max(t0, Math.min(p, q)); t1 = Math.min(t1, Math.max(p, q)); if (t0 >= t1) continue }
