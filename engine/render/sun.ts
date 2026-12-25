@@ -47,7 +47,7 @@ export class Sun extends Object3D {
     const b = more ? first * (far / first) ** (i / (Math.floor(need) + Math.min(1, need % 1 * 6))) : far; return b > far * 0.9 ? far : b
   }
   /** The planes round what the eye sees from a to b metres ahead, so many metres outside. */
-  private stretch(s: Sight, a: number, b: number, wide: number) { const at = _ahead.dot(_eye), { x, y, z } = _ahead; for (let i = 0; i < 16; i++) s.stretch[i] = _all.p[i] + (i % 4 === 3 ? wide : 0); s.stretch.set([x, y, z, wide - at - a, -x, -y, -z, wide + at + b], 16); s.falls = true }
+  private stretch(s: Sight, a: number, b: number, wide: number) { const at = _ahead.dot(_eye), { x, y, z } = _ahead; for (let i = 0; i < 16; i++) s.stretch[i] = _all.p[i] + (i % 4 === 3 ? wide : 0); s.stretch.set([x, y, z, wide - at - a, -x, -y, -z, wide + at + b], 16); s.fell(s.dir.copy(_dir).negate()) }
   /**
    * Fits the maps to what an eye sees and gives back those that have to be drawn. They do not change their size when it turns, and move by whole pixels, so edges do not crawl.
    * Only what can throw a shadow into the picture is drawn there: not what stands beside it with the sun on the same side.

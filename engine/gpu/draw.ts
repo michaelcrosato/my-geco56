@@ -8,6 +8,7 @@ import { OBJ, type Canvas, type Gpu, type Pipe } from './gpu'
 import type { Dress, Program, Way, Wearer } from './shader'
 import { layoutOf, type Layout, type Rungs, type Shape, type Stream } from './shapes'
 import { Sight, SPECK, version, widest } from './sight'
+import { cluster } from './thin'
 
 /** What a thing wears besides its material: another colour, a flash, light of its own. Several meshes may share one. Put it on a mesh as mesh.paint. there: how much of it is there, 0 to 1, as a fine grid of holes; say 1 from the start, so that its shader is ready when it goes. */
 export interface Paint { tint?: Vector4; flash?: Vector4; fill?: number; color?: Vector4; there?: number }
@@ -24,7 +25,7 @@ class Thing {
   slot = -1; n = 1; seen = 0; fresh = 0; readonly ball = new Sphere(); mirrored = false; recs: Rec[] = []; wear: Wearer = { key: '', flags: {} }; wearOf = ''; bones = -1; boneCount = 0; late = false; extra: Stream[] = []; streams: Stream[] = []; geo: BufferGeometry | null = null
   readonly was = new Float64Array(12).fill(NaN); private paint = new Float32Array(10); painted = false
   /** How many times as large as its shape it stands in the world. */ size = 1; /** Balls round the squares of a large shape, in the world. */ private squares?: { of: Rungs; turn: number; at: Float32Array }; private turn = 0
-  /** Of a batch: a ball round every copy, how much larger than its shape it is, and what it looked like when they were made. */ balls?: Float32Array; sizes?: Float32Array; /** How far a shader moves one of them out of its shape at most. */ reach = 0; readonly flock: Flock = { frame: -1, back: false, near: 0, runs: [], rungs: [] }; private mv = -1; private cv = -1; private gn = -1
+  /** Of a batch: a ball round every copy, how much larger than its shape it is, and what it looked like when they were made. */ balls?: Float32Array; sizes?: Float32Array; /** How far a shader moves one of them out of its shape at most. */ reach = 0; readonly flock: Flock = { frame: -1, back: false, near: 0, runs: [], rungs: [] }; private mv = -1; private cv = -1; private gn = -1; private rest = 0; /** Its copies in groups of neighbours. */ groups?: { order: Uint32Array; starts: Uint32Array; balls: Float32Array }
   readonly born = made++; /** Materials that do not go with its geometry, and as what both were when that was told. */ bad?: Map<Material, string>
   constructor(readonly o: Object3D, readonly gpu: Gpu) { if ((o as any).geometry?.morphAttributes?.position?.length) warn(`"${o.name || o.type}" has morph targets, which are not drawn.`, 'Move its parts with bones, or its corners with hook(material, { vertex }).') }
   /** Its place, colours and bones, as they are now. Done once per picture, for whatever is drawn. */
@@ -62,7 +63,7 @@ class Thing {
   /** Every copy in a batch is a thing of its own, all side by side. */
   private batch(o: any) {
     const { gpu } = this, most = o._maxInstanceCount as number, info = o._instanceInfo as { visible: boolean; active: boolean; geometryIndex: number }[]; if (this.slot < 0 || this.n !== most) { if (this.slot >= 0) gpu.unslot(this.slot, this.n); this.n = most; this.slot = gpu.slot(most); this.balls = new Float32Array(most * 4); this.sizes = new Float32Array(most); this.mv = -1 }
-    const M = o._matricesTexture, C = o._colorsTexture, each = o.each as (Copy | undefined)[] | undefined, e = o.matrixWorld.elements, w = this.was, still = e[0] === w[0] && e[5] === w[5] && e[10] === w[10] && e[12] === w[3] && e[13] === w[7] && e[14] === w[11] && e[1] === w[4] && e[4] === w[1]; if (this.mv === M.version && this.cv === (C?.version ?? 0) && this.gn === info.length && still && !each) return
+    const M = o._matricesTexture, C = o._colorsTexture, each = o.each as (Copy | undefined)[] | undefined, e = o.matrixWorld.elements, w = this.was, still = e[0] === w[0] && e[5] === w[5] && e[10] === w[10] && e[12] === w[3] && e[13] === w[7] && e[14] === w[11] && e[1] === w[4] && e[4] === w[1]; if (this.mv === M.version && this.cv === (C?.version ?? 0) && this.gn === info.length && still && !each) { if (++this.rest === 20 && info.length > 24) this.near(info.length); return } this.rest = 0; this.groups = undefined
     this.mv = M.version; this.cv = C?.version ?? 0; this.gn = info.length; w.set([e[0], e[4], e[8], e[12], e[1], e[5], e[9], e[13], e[2], e[6], e[10], e[14]]); const src = M.image.data as Float32Array, col = C?.image.data as Float32Array | undefined, d = gpu.things, one = isOne(e), balls = this.balls!, sizes = this.sizes!; this.reach = 0
     for (let i = 0; i < info.length; i++) {
       if (!info[i].active) continue; const s = i * 16; let q: ArrayLike<number> = src, k = s; if (!one) { q = times(e, src.subarray(s, s + 16), _w); k = 0 } const a = (this.slot + i) * OBJ
@@ -74,6 +75,11 @@ class Thing {
       sizes[i] = widest(q, k); balls[i * 4 + 3] = b.radius * sizes[i] + (own?.reach ?? 0); if (own?.reach) this.reach = Math.max(this.reach, own.reach / Math.max(1e-3, sizes[i]))
     }
     gpu.touched(this.slot, info.length)
+  }
+  /** Puts the copies of a batch that rests into groups of neighbours, with a ball round each: so nobody has to look at them one by one where none of them is in sight. */
+  private near(n: number) {
+    const B = this.balls!, C = new Float32Array(n * 3); for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) C[i * 3 + k] = B[i * 4 + k]; const { order, starts } = cluster(C, n, 12), N = starts.length - 1, balls = new Float32Array(N * 4)
+    for (let c = 0; c < N; c++) { _b.makeEmpty(); for (let j = starts[c]; j < starts[c + 1]; j++) { const i = order[j] * 4; _b.expandByPoint(_c.set(B[i], B[i + 1], B[i + 2])) } _b.getCenter(_c); let r = 0; for (let j = starts[c]; j < starts[c + 1]; j++) { const i = order[j] * 4; r = Math.max(r, Math.hypot(B[i] - _c.x, B[i + 1] - _c.y, B[i + 2] - _c.z) + B[i + 3]) } balls.set([_c.x, _c.y, _c.z, r], c * 4) } this.groups = { order, starts, balls }
   }
   /** The copies of an InstancedMesh, each a thing of its own, as they are now. Nothing where all of them share one: where a shader reads their lists by itself, or where they are seen through. */
   many(o: InstancedMesh & { perCopy?: Record<string, InstancedBufferAttribute>; paint?: Paint }, late: boolean): Copies | undefined {
@@ -223,11 +229,11 @@ export class Drawer {
     const { gpu } = this, f = t.flock, back = way === 'late'; if (f.frame === gpu.frame && f.sight === sight && f.back === back) return f; t.freshen(); f.frame = gpu.frame; f.sight = sight; f.back = back; f.runs.length = 0
     const x = o as any, info = x._instanceInfo as { visible: boolean; active: boolean; geometryIndex: number }[], G = x._geometryInfo as { start: number; count: number }[], B = t.balls!, Z = t.sizes!, cull = x.perObjectFrustumCulled, { at, dir } = sight, { runs, rungs } = f, most = G.length * 8; if (this.keys.length < info.length) { this.keys = new Float64Array(info.length * 2); this.which = new Uint8Array(info.length * 2) } if (this.count.length < most) this.count = new Int32Array(most * 2); const K = this.keys, C = this.count, V = this.which; let n = 0, near = Infinity
     const S = !back && sight.loose && !Array.isArray(o.material) ? gpu.wear(o.material)?.simple : undefined, shape = S && gpu.shapes.use(o.geometry, true); rungs.length = 0
-    for (let i = 0; i < info.length; i++) {
-      const q = info[i]; if (!q.active || !q.visible) continue; const a = i * 4, r = B[a + 3], fall = sight.falls ? sight.fall(B[a], B[a + 1], B[a + 2], r) : 0; if (cull && (fall < 0 || !sight.falls && !sight.sees(B[a], B[a + 1], B[a + 2], r))) continue; const dx = B[a] - at.x, dy = B[a + 1] - at.y, dz = B[a + 2] - at.z, may = sight.may(sight.lens ? Math.sqrt(dx * dx + dy * dy + dz * dz) - r : fall); if (r < may * SPECK) continue
+    const M = cull ? t.groups : undefined; for (let c = 0, N = M ? M.starts.length - 1 : 1; c < N; c++) { if (M && !sight.sees(M.balls[c * 4], M.balls[c * 4 + 1], M.balls[c * 4 + 2], M.balls[c * 4 + 3])) continue; for (let j = M ? M.starts[c] : 0, stop = M ? M.starts[c + 1] : info.length; j < stop; j++) {
+      const i = M ? M.order[j] : j, q = info[i]; if (!q.active || !q.visible) continue; const a = i * 4, r = B[a + 3], fall = sight.falls ? sight.fall(B[a], B[a + 1], B[a + 2], r) : 0; if (cull && (fall < 0 || !sight.falls && !sight.sees(B[a], B[a + 1], B[a + 2], r))) continue; const dx = B[a] - at.x, dy = B[a + 1] - at.y, dz = B[a + 2] - at.z, may = sight.may(sight.lens ? Math.sqrt(dx * dx + dy * dy + dz * dz) - r : fall); if (r < may * SPECK) continue
       const g = q.geometryIndex, L = shape ? rungs[g] !== undefined ? rungs[g] : rungs[g] = gpu.shapes.rungs(o.geometry, shape, g, G[g].start, G[g].count, G[g].count / 3, { ...S!, whole: true, dark: way === 'shadow' }) ?? null : null; V[i] = L ? version(L.off, may / Z[i]) : 0
       const far = way === 'shadow' ? 0 : Math.max(0, dx * dir.x + dy * dir.y + dz * dir.z - r); if (far < near) near = far; K[n++] = Math.floor(far * 8) * MANY + i
-    }
+    } }
     f.near = near; if (!n) return f; if (way !== 'shadow') K.subarray(0, n).sort(); let first = gpu.copyRoom(n); const list = gpu.copies, what = (j: number) => { const i = K[j] % MANY; return info[i].geometryIndex * 8 + V[i] }, tell = (w: number, from: number, n: number) => runs.push(w >> 3, w & 7, from, n)
     if (back) { for (let j = n - 1, was = -1; j >= 0; j--) { const w = what(j); list[first] = t.slot + K[j] % MANY; if (w === was) runs[runs.length - 1]++; else tell(was = w, first, 1); first++ } return f }
     for (let j = 0; j < n; j++) { const w = what(j); if (!C[w]++) tell(w, 0, 0) }

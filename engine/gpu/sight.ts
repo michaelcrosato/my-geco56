@@ -20,11 +20,13 @@ export class Sight {
   within(sides: number[]) { this.p.copyWithin(sides.length, 16, 24); this.p.set(sides); this.n = sides.length + 8 }
   /** How much of a ball lies in sight, about: 0 if none of it does. */
   part(x: number, y: number, z: number, r: number) { const { p, n } = this; let k = 1; for (let i = 0; i < n; i += 4) { const d = p[i] * x + p[i + 1] * y + p[i + 2] * z + p[i + 3]; if (d < -r) return 0; if (d < r) k *= 0.5 + 0.5 * d / r } return k }
-  /** Of the sun: six planes round the stretch of a view whose shadows it draws. Whoever stands beside that may throw a shadow into it, but not whoever stands behind it. */ readonly stretch = new Float64Array(24); /** Has it such a stretch? */ falls = false
+  /** Of the sun: six planes round the stretch of a view whose shadows it draws. Whoever stands beside that may throw a shadow into it, but not whoever stands behind it. */ readonly stretch = new Float64Array(24); /** How fast a shadow that falls comes into each of them, for every metre. */ private readonly rate = new Float64Array(6); /** Has it such a stretch? */ falls = false
+  /** The stretch is known, and which way the light goes. */
+  fell(way: Vector3) { this.falls = true; const { stretch: p, rate } = this; for (let i = 0; i < 6; i++) rate[i] = p[i * 4] * way.x + p[i * 4 + 1] * way.y + p[i * 4 + 2] * way.z }
   /** How far the shadow of a ball falls at least before it is in that stretch; -1 if it never comes there. drop: it lies so many metres below its lowest point at most. */
   fall(x: number, y: number, z: number, r: number, drop = Infinity): number {
-    const { stretch: p, dir: l } = this; let from = 0, to = l.y < -1e-3 && drop < 1e6 ? (2 * r + drop) / -l.y : Infinity
-    for (let i = 0; i < 24; i += 4) { const s = p[i] * x + p[i + 1] * y + p[i + 2] * z + p[i + 3] + r, v = p[i] * l.x + p[i + 1] * l.y + p[i + 2] * l.z; if (v > 1e-6) { if (s < 0 && -s / v > from) from = -s / v } else if (v < -1e-6) { if (s < 0) return -1; if (s / -v < to) to = s / -v } else if (s < 0) return -1 } return from <= to ? from : -1
+    const { stretch: p, rate, dir } = this; let from = 0, to = dir.y < -1e-3 && drop < 1e6 ? (2 * r + drop) / -dir.y : Infinity
+    for (let i = 0, k = 0; k < 6; i += 4, k++) { const s = p[i] * x + p[i + 1] * y + p[i + 2] * z + p[i + 3] + r, v = rate[k]; if (s < 0) { if (v < 1e-6) return -1; const t = -s / v; if (t > from) { if (t > to) return -1; from = t } } else if (v < -1e-6) { const t = s / -v; if (t < to) { if (t < from) return -1; to = t } } } return from
   }
   sees(x: number, y: number, z: number, r: number) { if (this.falls) return this.fall(x, y, z, r) >= 0; const { p, n } = this; for (let i = 0; i < n; i += 4) if (p[i] * x + p[i + 1] * y + p[i + 2] * z + p[i + 3] < -r) return false; return true }
 }
