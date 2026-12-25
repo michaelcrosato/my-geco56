@@ -1,14 +1,24 @@
-// How fast each computer driver goes. Everybody has a pace of their own, from a slow one to a very good one, and good and bad moments.
-// The field takes the measure of the person in the first lap; then it races: catching up is worth a few per cent and no more.
-import { clamp, damp, Rng, smooth } from '../../core/math'
+// Keeps a race a race. Each person here has a part of the field to drive against. Two or three rivals stay close to them all the way, now in front, now
+// behind; the others stand in a row around them, and the better somebody drives for this difficulty, the more of that row they leave behind.
+// Nobody is moved: a driver who should be further ahead drives a little harder, takes chances and uses what it holds, one who is too far away lets it go.
+// On the last stretch everybody drives as well as they can.
+import { clamp, damp, lerp, Rng, smooth } from '../../core/math'
 import type { Track } from '../../world/track'
 import type { Tuning } from '../vehicle'
 import type { Race, Racer } from './race'
 
-/** On each difficulty: how fast the field goes, as a part of the vehicle's own speed; how much its best and its worst driver differ; how far it slows down for a person who is slower, found out once, in the first lap; and the most that catching up gives or takes. */
-const FIELD = { easy: { pace: 0.875, spread: 0.11, bend: 0.17, help: 0.06 }, normal: { pace: 0.925, spread: 0.1, bend: 0.17, help: 0.045 }, hard: { pace: 0.965, spread: 0.1, bend: 0.05, help: 0.025 } }
-/** Seconds in which the field takes the measure of a person. After that it drives its own race. */
-const LEARN = 28
+/**
+ * What each difficulty asks for. form is how fast somebody drives, as a part of what the road allows (parSpeeds): a beginner about 0.8, an expert 1.03.
+ * top: whoever drives like this leaves everybody but the rivals behind; range: how much less it takes to leave nobody behind; front: how often a rival is in
+ * front of somebody who drives like that, near the end; edge: how much faster they are on the last stretch; lo and hi: the slowest and the fastest the field ever goes; wind: what somebody who has lost everybody from sight gets on top of their own speed; pace and spread: how it drives when catchup is 'none'.
+ */
+const FIELD = {
+  easy: { top: 0.86, range: 0.3, front: 0.12, edge: -0.03, lo: 0.5, hi: 1.02, wind: 0.06, pace: 0.875, spread: 0.11 },
+  normal: { top: 0.97, range: 0.2, front: 0.25, edge: -0.006, lo: 0.56, hi: 1.07, wind: 0.045, pace: 0.925, spread: 0.1 },
+  hard: { top: 1.03, range: 0.13, front: 0.4, edge: 0.012, lo: 0.6, hi: 1.12, wind: 0.02, pace: 0.965, spread: 0.1 },
+}
+/** Metres between two of the row, near the person, and how much of their own speed drivers give up or find in themselves to be where they should: rivals, and the rest. */
+const REACH = { row: 15, rival: 0.07, rest: 0.085, unseen: 0.14, afar: 0.18, strong: 0.18, soft: 14 }
 
 /** The speed a good driver holds at every sample of a track, in metres per second. */
 export function parSpeeds(track: Track, T: Tuning): Float64Array {
@@ -17,34 +27,51 @@ export function parSpeeds(track: Track, T: Tuning): Float64Array {
   for (let k = 0; k < 2 * n; k++) { const i = next(k % n), j = next(i - 1), v = Math.max(4, out[j]); out[i] = Math.min(out[i], Math.sqrt(v * v + 2 * pull * Math.max(0, 1 - (v / T.speed) ** 2) * L.step) + 0.05) } return out
 }
 
-/** Somebody the others race against: a person, or nobody. */
-interface Mark { who?: Racer; /** How well they drive, 1 is as well as the road allows. */ form: number; shift: number; crew: Racer[] }
+/** One of the field, and its part in somebody's race. */
+interface Mate {
+  r: Racer; rival: boolean; /** Its place in the row, the fastest first. */ rank: number
+  /** Rivals: in front of the person or behind, how far, and seconds until that changes. */ side: 1 | -1; far: number; next: number
+  /** What it makes of its pace: speed along the road as a part of par, at pace 1. */ worth: number; /** Good and bad moments. */ mood: number; dull: number; want: number
+}
+/** Somebody the others race against: a person, or nobody, and then it is the middle of the field. */
+interface Mark { who?: Racer; /** How well they drive, over half a minute, and how fast they get on just now, hits and all. */ form: number; flow: number; /** Wind at the back of whoever is far behind everybody. */ wind: number; crew: Mate[]; row: number }
 
 export class Pack {
-  readonly par: Float64Array; private marks: Mark[] = []; private rng: Rng; private own = new Map<Racer, { pace: number; mood: number; next: number }>()
+  readonly par: Float64Array; readonly marks: Mark[]; private rng: Rng
   constructor(readonly race: Race) {
-    const { racers, track } = race; this.rng = new Rng(`pack/${race.g.seed}`); this.par = parSpeeds(track, racers[0].vehicle.tune); const K = FIELD[race.difficulty]
-    const people = racers.filter((r) => r.player), crew = racers.filter((r) => !r.player); this.marks = (people.length ? people : [undefined]).map((who) => ({ who, form: 0.8, shift: 0, crew: [] }))
-    // The better the driver, the faster; evenly spread, so that there is somebody to race whatever one's own pace.
-    const by = [...crew].sort((a, b) => a.driver!.traits.skill - b.driver!.traits.skill || a.index - b.index); by.forEach((r, k) => { const f = by.length > 1 ? k / (by.length - 1) : 0.6; this.own.set(r, { pace: K.pace + (f - 0.62) * K.spread + this.rng.range(-0.008, 0.008), mood: 0, next: 0 }) }); by.forEach((r, i) => { this.marks[i % this.marks.length].crew.push(r) })
+    const { racers, track } = race; this.rng = new Rng(`pack/${race.g.seed}`); this.par = parSpeeds(track, racers[0].vehicle.tune); const F = FIELD[race.difficulty], people = racers.filter((r) => r.player), marks: Mark[] = this.marks = (people.length ? people : [undefined]).map((who) => ({ who, form: F.top - 0.06, flow: F.top - 0.08, wind: 0, crew: [], row: 0 }))
+    const by = racers.filter((r) => !r.player).sort((a, b) => b.driver!.traits.skill - a.driver!.traits.skill || a.index - b.index); by.forEach((r, k) => { marks[k % marks.length].crew.push({ r, rival: false, rank: 0, side: 1, far: 8, next: 0, worth: 1, mood: 0, dull: 0, want: 0 }) })
+    // Rivals are good drivers, but not the best: there is somebody to chase together. In a cup they are those who are nearest in points.
+    const table = race.o.cup?.standings ?? [], points = (r?: Racer) => table.find((s) => s.name === r?.name)?.points ?? 0
+    for (const m of marks) { const n = m.crew.length, want = !m.who ? 0 : n > 8 ? 3 : n > 4 ? 2 : n > 1 ? 1 : n, own = m.crew.filter((c) => c.r.rival), rest = [...m.crew.slice(1), ...m.crew.slice(0, 1)]; if (table.length) rest.sort((a, b) => Math.abs(points(a.r) - points(m.who)) - Math.abs(points(b.r) - points(m.who))); for (const c of [...own, ...rest]) if (m.crew.filter((x) => x.rival).length < want) c.rival = true; m.crew.filter((c) => !c.rival).forEach((c, i) => { c.rank = i; m.row = i + 1 }); m.crew.filter((c) => c.rival).forEach((c, i) => { c.side = i % 2 ? -1 : 1; c.next = this.rng.range(14, 22) + i * 6 }) }
+    for (const r of racers) r.rival = marks.some((m) => m.crew.some((c) => c.r === r && c.rival))
   }
+  /** @internal */ wind(r: Racer) { return this.marks.find((m) => m.who === r)?.wind ?? 0 }
+  /** Those who stay close to a person all race long. */
+  rivals(who?: Racer): Racer[] { return (this.marks.find((m) => m.who === who) ?? this.marks[0]).crew.filter((c) => c.rival).map((c) => c.r) }
   tick(dt: number) {
-    const { race, par } = this, T = race.track, len = T.length, K = FIELD[race.difficulty], how = race.o.catchup ?? 'mild', most = how === 'none' ? 0 : how === 'strong' ? 0.16 : K.help
+    const { race, par, rng } = this, { time, laps } = race, T = race.track, len = T.length, F = FIELD[race.difficulty], how = race.o.catchup ?? 'mild', strong = how === 'strong'
+    const quick = (r: Racer) => { const { vel, near } = r.vehicle; return vel.x * T.line.dx[near.i] + vel.z * T.line.dz[near.i] }, along = (r: Racer) => quick(r) / par[r.vehicle.near.i], free = (r: Racer) => r.vehicle.spinning <= 0 && r.vehicle.safe <= 0 && r.star <= 0 && time > 4
     for (const m of this.marks) {
-      const w = m.who; if (w && !w.done) {
-        // Being hit is bad luck, not bad driving.
-        const v = w.vehicle, i = v.near.i, u = v.vel.x * T.line.dx[i] + v.vel.z * T.line.dz[i]; if (v.spinning <= 0 && v.safe <= 0 && race.time > 4) m.form = damp(m.form, clamp(u / par[i], 0.3, 1.1), 0.12, dt)
-        if (how !== 'none' && race.time > 4 && race.time < LEARN) m.shift = damp(m.shift, clamp((m.form - 0.98) * 1.15, -K.bend, 0.01), 0.6, dt)
-      }
-      for (const r of m.crew) {
-        const o = this.own.get(r); if (!r.driver || !o) continue
-        // Good and bad stretches of a few seconds each: that is what makes them change places.
-        if ((o.next -= dt) <= 0) { o.next = this.rng.range(4, 10); o.mood = this.rng.range(-0.028, 0.028) }
-        let help = 0; if (w && most) { const d = (r.progress - w.progress) * len, last = w.lap >= race.laps && race.laps > 1 && how !== 'strong' ? 0.5 : 1; help = -Math.sign(d) * smooth(14, 110, Math.abs(d)) * most * last; if (w.done) help = 0 }
-        r._pace = damp(r._pace, clamp(o.pace + m.shift + o.mood + help, 0.5, 1.2), 1.2, dt)
+      // How well they drive. Being hit is bad luck, not bad driving.
+      const w = m.who; if (w && !w.done && time > 4) { const v = along(w); if (free(w)) m.form = damp(m.form, clamp(v, 0.3, 1.2), time < 25 ? 0.13 : 0.05, dt); const near = m.crew.reduce((d, c) => Math.min(d, Math.abs(c.r.progress - w.progress)), 1) * len; m.flow = damp(m.flow, clamp(v, 0.2, 1.3), time < 20 || near > 40 ? 0.2 : 0.09, dt)
+        const last = how !== 'none' && m.crew.every((c) => c.r.progress > w.progress); m.wind = damp(m.wind, last ? F.wind * smooth(30, 60, near) : 0, 0.8, dt) } else m.wind = 0
+      const at = w ? w.progress : race.order[race.order.length >> 1].progress, q = clamp(at / laps), left = (laps - at) * len, end = w?.done ? 0 : !w ? 0.7 : strong ? 1 : smooth(90, 320, left)
+      // How many of the row are still in front: all of them at the start, and some time later as many as this driving deserves. The good are through sooner.
+      const due = w ? clamp((F.top - m.form) / F.range) * m.row : m.row / 2, good = clamp(1 - due / 2), ahead = w ? lerp(m.row, due, smooth(0.01, lerp(0.62, 0.4, good), q)) : due, step = lerp(3.5, strong ? 9 : REACH.row, smooth(4, 45, time))
+      for (const c of m.crew) {
+        const { r } = c; if (!r.driver || r.done) continue; if (free(r)) c.worth = damp(c.worth, clamp(along(r) / r._pace, 0.75, 1.5), 0.12, dt)
+        if ((c.dull -= dt) <= 0) { c.dull = rng.range(3, 7); c.mood = rng.range(-0.015, 0.015) }
+        if (how === 'none') { const f = m.row > 1 ? c.rank / (m.row - 1) : 0.4; r._pace = damp(r._pace, F.pace + (0.4 - f) * F.spread + c.mood * 1.6, 1.2, dt); r.driver.push = 0; continue }
+        if (c.rival) {
+          // Now in front, now behind, and closer together the nearer the end is. The better somebody drives, the more they see them in the mirror.
+          if ((c.next -= dt) <= 0) { const late = q > 0.62, other = m.crew.some((x) => x !== c && x.rival && x.side > 0), front = lerp(0.68, late ? F.front : 0.38, good) * (other ? 0.6 : 1.2); c.next = late ? rng.range(6, 11) : rng.range(11, 20); c.side = rng.next() < front ? 1 : -1; c.far = !late ? rng.range(6, 17) : c.side > 0 ? rng.range(3, 9) : rng.range(3, lerp(9, 24, good)) }
+          c.want = c.side * c.far
+        } else { const x = ahead - c.rank - 0.5; c.want = step * (x + 0.12 * x * Math.abs(x)); if (!w) { if ((c.next -= dt) <= 0) { c.next = rng.range(8, 16); c.far = rng.range(-18, 18) } c.want += c.far } /* nobody plays: they overtake each other all the same */ }
+        // Whoever comes up from behind is not seen, and whoever is far ahead only from afar: there they may do more than beside the person.
+        const lead = (r.progress - at) * len, err = c.want - lead - (w ? clamp(quick(r) - quick(w), -9, 9) * 1.3 : 0) /* where both will be in a moment */, unseen = err > 0 ? smooth(12, 45, -lead) : smooth(25, 90, lead), reach = strong ? REACH.strong : lerp(c.rival ? REACH.rival : REACH.rest, err > 0 ? REACH.unseen : REACH.afar, unseen), pull = reach * Math.tanh(err / REACH.soft) * end + F.edge * (1 - end)
+        r.driver.push = clamp(err / 25, -1, 1) * end; const pace = clamp((w ? m.flow : m.form) * (1 + pull + c.mood) / c.worth, (c.rival ? 0.5 : F.lo) * (err < 0 ? 1 - 0.2 * unseen : 1), F.hi + (err > 0 ? 0.07 * unseen * end : 0)); r._pace += clamp(pace - r._pace, -0.11 * dt, 0.18 * dt)
       }
     }
   }
-  /** For tools and tests: metres the middle of the pack of a person is ahead of them. */
-  lead(r: Racer) { const m = this.marks.find((m) => m.who === r), l = m?.crew.map((x) => x.progress - r.progress).sort((a, b) => a - b); return l?.length ? l[l.length >> 1] * this.race.track.length : 0 }
 }
