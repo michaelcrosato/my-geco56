@@ -277,7 +277,7 @@ export class Pipeline {
   async warm(draw: () => void, scene: Scene, view: View, told?: (done: number) => void, most = 15000, all = false) {
     const { gpu } = this, until = performance.now() + most, within = (l: Promise<unknown>[], ms: number) => Promise.race([Promise.all(l), new Promise((r) => setTimeout(r, Math.max(0, ms)))])
     this.rehearse(draw); const first = gpu.pending(); let done = 0; for (const p of first) void p.then(() => told?.(++done / first.length))
-    if (!gpu.card.software) this.others(scene, view); await within(first, until - performance.now()); await within(gpu.pending(), all ? until - performance.now() : 350 /* what the browser has kept from the last visit is there in no time */)
+    if (!gpu.card.software) this.others(scene, view); await within(first, until - performance.now()); await within(gpu.pending(true), all ? until - performance.now() : 350 /* what the browser has kept from the last visit is there in no time */)
   }
   private behind: (() => void)[] | null = []
   /** @internal Asks for shaders that no first picture needs, behind those that it does need. */ later(ask: () => void) { if (this.behind && !this.gpu.patient) this.behind.push(ask); else ask() }
@@ -291,12 +291,12 @@ export class Pipeline {
   }
   /** Asks for all that the first picture has not asked for. */
   private others(scene: Scene, view: View) {
-    const { gpu } = this, was = gpu.patient; gpu.patient = false
+    const { gpu } = this, was = gpu.patient; gpu.patient = false; gpu.idle = true
     try {
       const pr = gpu.card.canvas.width / Math.max(1, this.across), px = Math.max(1, this.post.pixel), T = this.targets(Math.max(2, Math.round(view.w * pr / px)), Math.max(2, Math.round(view.h * pr / px)))
       gpu.begin(); scene.updateMatrixWorld(); this.askAll(T, scene, view.camera); gpu.submit(); if (gpu.turns.NEAR && !this.keeper) { const s = new Seen(gpu); s.w = T.w; s.h = T.h; (this.keeper = new Keeper(this)).ask(s, T.color); (this.bounce ??= new Bounce(this)).ask(s, T); s.drop() }
       this.release()
-    } finally { gpu.patient = was }
+    } finally { gpu.patient = was; gpu.idle = false }
   }
   /** @internal Asks for the shaders and pictures of things that are not in the scene yet. once: they come now, as in a menu, and no switch that turns later needs to know of them. */
   async foresee(things: Object3D[], cam: Camera, once = false) {
