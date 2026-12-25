@@ -4,6 +4,7 @@ import { Entity } from '../core/entity'
 import type { Player } from '../input/input'
 import { check, fail, guard } from '../core/errors'
 import { damp, yawOf, type Place } from '../core/math'
+import { RANK } from '../ui/room'
 import { Arena, type MatchArenaOptions } from './match/arena'
 import { Spirit, type OutKind } from './match/spirit'
 import { Marks } from './match/marks'
@@ -73,7 +74,7 @@ export class Match {
   constructor(readonly g: Game, readonly o: MatchOptions) {
     if (o.arena && !(o.arena instanceof Entity)) check(o.arena, 'MatchArenaOptions', 'g.match → arena'); if (o.out && !['cloud', 'ghost', 'bet'].includes(o.out)) fail(`g.match: out is "${o.out}".`, "Use 'cloud', 'ghost', 'bet' or false.")
     this.arena = new Arena(g, o.arena || undefined); if (o.marks !== false) this.marks = new Marks(g, (p) => !this.running || this.o.still === false || this.ins.has(p)); if (o.gentle !== false) this.guests = new Guests(g, () => this.time, o.strikes); if (o.replay !== false) g.replay?.keep(4.5)
-    g.update((dt) => this.tick(dt)); g.frame((dt: number) => { for (const s of this.spirits.values()) s.frame(dt); this.marks?.frame(dt, true); this.room(dt); if (this.wounds) this.health() }); g.onEnd(() => { this.told?.remove(); this.put?.remove(); this.marks?.end(); for (const s of this.spirits.values()) s.end() }); g.on('blow', (e: Entity, by?: Entity) => { const p = (e as any)?.player, q = (by as any)?.player; if (p && q) { this.arena.blame(p, q); this.struck.set(p, g.time) } }); g.on('hurt', (e: any, h?: { from?: any; amount: number }) => { const p = e?.player as Player | undefined, q = (h?.from?.player ?? h?.from?.owner?.player) as Player | undefined; if (p && h!.amount > 0 && !this.wounds) { this.wounds = true; this.board() } if (p && q && p !== q && h!.amount > 0) { this.arena.blame(p, q); this.struck.set(p, g.time) } })
+    g.update((dt) => this.tick(dt)); g.frame((dt: number) => { for (const s of this.spirits.values()) s.frame(dt); this.marks?.frame(dt, true); this.room(dt); this.seat(); if (this.wounds) this.health() }); g.onEnd(() => { this.told?.remove(); this.put?.remove(); this.marks?.end(); for (const s of this.spirits.values()) s.end() }); g.on('blow', (e: Entity, by?: Entity) => { const p = (e as any)?.player, q = (by as any)?.player; if (p && q) { this.arena.blame(p, q); this.struck.set(p, g.time) } }); g.on('hurt', (e: any, h?: { from?: any; amount: number }) => { const p = e?.player as Player | undefined, q = (h?.from?.player ?? h?.from?.owner?.player) as Player | undefined; if (p && h!.amount > 0 && !this.wounds) { this.wounds = true; this.board() } if (p && q && p !== q && h!.amount > 0) { this.arena.blame(p, q); this.struck.set(p, g.time) } })
     this.board(); g.after(0, () => void this.play())
   }
   private marks?: Marks; private guests?: Guests; /** When somebody was last struck, and who went out first and last. */ private struck = new Map<Player, number>(); private first?: Player; private lost?: { p: Player; e: Entity; by?: Player; t: number; /** Struck down where they stood, not over the edge. */ here: boolean }; private put?: HTMLElement
@@ -136,7 +137,7 @@ export class Match {
   }
   /** One line below the fight: who sent whom home. */
   private news(p: Player, by?: Player) {
-    const { g } = this, ui = (g as any).ui; if (!ui || g.demo /* the fight behind the menu keeps quiet */) return; style(); this.told?.remove(); const e = this.told = document.createElement('div'), k = this.k; e.className = `ui-mt-news ${g.root.clientHeight > g.root.clientWidth ? 'ui-up' : ''}`; e.style.setProperty('--k', `${k}px`); const who = (q: Player) => `<i style="--c:${esc(q.color)}"></i><span>${esc(q === p && by && this.you(q) ? 'you' : this.call(q))}</span>`, left = this.left.length
+    const { g } = this, ui = (g as any).ui; if (!ui || g.demo /* the fight behind the menu keeps quiet */) return; style(); this.told?.remove(); const e = this.told = document.createElement('div'), k = this.k; e.className = `ui-mt-news ${g.root.clientHeight > g.root.clientWidth ? 'ui-up' : ''}`; e.dataset.solid = 'passing'; e.style.setProperty('--k', `${k}px`); const who = (q: Player) => `<i style="--c:${esc(q.color)}"></i><span>${esc(q === p && by && this.you(q) ? 'you' : this.call(q))}</span>`, left = this.left.length
     e.innerHTML = `${by ? `${who(by)}<em>${this.you(by) ? 'knock' : 'knocks'} out</em>${who(p)}` : `${who(p)}<em>${this.you(p) ? 'are' : 'is'} out</em>`}${left === 2 && g.players.length > 2 ? '<b>Final two!</b>' : ''}`; g.root.insertBefore(e, ui.el); const fit = g.root.clientWidth * 0.94 / Math.max(1, e.offsetWidth); if (fit < 1) e.style.setProperty('--k', `${k * fit}px`); const f = e.querySelectorAll('i'); (by ? [by, p] : [p]).forEach((q, i) => this.face(f[i], q)); g.after(2.6, () => { e.classList.add('ui-out'); g.after(0.3, () => e.remove()) })
   }
   private told?: HTMLElement
@@ -158,9 +159,15 @@ export class Match {
   private beat(seconds: number, least = 0.4) { const { g } = this, t = g.time; return g.until(() => g.time >= t + seconds || g.time > t + least && g.players.some((p) => !p.bot && !!(p.input._now & ~(p.input as any)._was || p.input.pointer.pressed))) }
   /** The one place for lettering between rounds: a new card takes the place of the old one. */
   private card(title?: string, text = '', small = '') {
-    const { g } = this, ui = (g as any).ui; if (this.put) { const old = this.put; if (title === undefined) { old.classList.add('ui-out'); g.after(0.14, () => old.remove()) } else old.remove(); this.put = undefined } if (title === undefined || !ui || g.demo) return; style()
+    const { g } = this, ui = (g as any).ui; if (this.put) { const old = this.put; if (title === undefined) { old.classList.add('ui-out'); g.after(0.14, () => old.remove()) } else old.remove(); this.put = undefined; ui?.room.hold('round', 0) } if (title === undefined || !ui || g.demo) return; style()
     const e = this.put = document.createElement('div'), W = g.root.clientWidth, H = g.root.clientHeight; e.className = 'ui-mt-card'; e.style.setProperty('--k', `${this.k}px`); if (small) { const s = document.createElement('small'); s.textContent = small; e.appendChild(s) }
-    e.appendChild(ui.shell.letters(title, Math.min(W * 0.8, 760 * this.k), Math.min(H * 0.17, 118 * this.k), { rows: 2, align: 'center', arc: 0 }, false).el); if (text) { const p = document.createElement('p'); p.innerHTML = ui.rich(text); e.appendChild(p) } if (H > W) e.style.top = '19%'; g.root.insertBefore(e, ui.el)
+    e.appendChild(ui.shell.letters(title, Math.min(W * 0.8, 760 * this.k), Math.min(H * 0.17, 118 * this.k), { rows: 2, align: 'center', arc: 0 }, false).el); if (text) { const p = document.createElement('p'); p.innerHTML = ui.rich(text); e.appendChild(p) } g.root.insertBefore(e, ui.el); this.sat = -1; this.seat()
+  }
+  private sat = -1
+  /** The large words stand below whatever the game has at the top, such as a clock. */
+  private seat() {
+    const { g, put } = this, room = (g as any).ui?.room; if (!put || !room || this.sat === room.turn) return; const W = g.root.clientWidth, H = g.root.clientHeight, all = { l: 0, t: 0, r: W, b: H }, w = Math.max(...[...put.children].map((e) => (e as HTMLElement).offsetWidth)), h = put.offsetHeight, l = (W - w) / 2, t = H * (H > W ? 0.19 : 0.12)
+    const y = room.find(all, w, h, { x: l, y: t, side: 1e3 }, room.near(all, RANK.news))?.y ?? t; put.style.top = `${y}px`; room.hold('round', RANK.title, [{ l, t: y, r: l + w, b: y + h }]); this.sat = room.turn
   }
   private get k() { const { g } = this; return Math.min(parseFloat(getComputedStyle(g.root).getPropertyValue('--g-u')) || 1, g.root.clientWidth / 460) }
   /** The blow that ended it, once more. */
@@ -186,8 +193,8 @@ export class Match {
         this.card('Go!'); g.sfx?.('go'); g.after(0.6, () => { if (this.running) this.card() })
       }
       if (!this.arena.known) this.arena.survey() // in the first round the ground was too new to be asked
-      this.hold(false); this.running = true
-      await g.until(() => this.ended); this.running = false; this.outAt = g.time; this.hold(true); this.card(); this.arena.stop()
+      this.hold(false); this.running = true; if (g.ui) g.ui.lane = true // while they fight, messages are small and come one at a time
+      await g.until(() => this.ended); this.running = false; if (g.ui) g.ui.lane = false; this.outAt = g.time; this.hold(true); this.card(); this.arena.stop()
       const by = this.ended!.by; this.last = by; if (by) this.won.set(this.side(by), this.wins(by) + 1); for (const p of g.players) p.score = this.wins(p); for (const [p, s] of this.spirits) if (s.choice && s.choice === by) this.lucky.add(p); this.guests?.over(this.first, by); this.board(); g.emit('roundover', by, this.n)
       const best = Math.max(0, ...this.won.values()), over = o.rounds ? this.n >= o.rounds && [...this.won.values()].filter((v) => v === best).length < 2 : best >= to
       const e: any = by?.entity; if (e?.alive) e.safe = 99; g.slowmo?.(0.3, 0.7); await g.wait((this.lost as { here: boolean } | undefined)?.here ? 0.95 : 0.5) /* whoever was struck down is still falling */; await this.again(over)

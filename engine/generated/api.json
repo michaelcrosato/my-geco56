@@ -67,6 +67,11 @@
      "doc": "Everybody a brain would harm."
     },
     {
+     "name": "guard",
+     "sig": "guard(e: Entity, o?: GuardOptions): Brain",
+     "doc": "Makes a guard who is there to be crept past."
+    },
+    {
      "name": "inView",
      "sig": "inView(target: Entity, e: Entity): boolean",
      "doc": "Can the player who steers this entity see that one? Worked out from their view angle, not from the picture, so that it is the same on every machine."
@@ -93,7 +98,7 @@
     },
     {
      "name": "noise",
-     "sig": "noise(at: Place, loud: number, by?: Entity): number",
+     "sig": "noise(at: Place, loud: number, by?: Entity, what?: Notice, only?: (b: Brain) => boolean): number",
      "doc": ""
     },
     {
@@ -125,6 +130,72 @@
      "name": "strike",
      "sig": "strike(b: Brain, t: Entity, o: Record<string, any>): boolean",
      "doc": ""
+    }
+   ]
+  },
+  "Alarm": {
+   "file": "engine/ai/alarm.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "calm",
+     "sig": "calm()",
+     "doc": "All is well again, at once."
+    },
+    {
+     "name": "clock",
+     "sig": "clock: { alert: number; search: number; caution: number; }",
+     "doc": "Seconds each stage lasts when nobody is seen: g.alarm.clock.search = 40."
+    },
+    {
+     "name": "guards",
+     "sig": "guards: Brain[]",
+     "doc": "Everybody who shares it."
+    },
+    {
+     "name": "last",
+     "sig": "last: Vector3",
+     "doc": "Where somebody was last seen or something was found."
+    },
+    {
+     "name": "left",
+     "sig": "left: number",
+     "doc": "Seconds until it goes down a stage. It stands still while somebody is seen."
+    },
+    {
+     "name": "level",
+     "sig": "level: AlarmLevel",
+     "doc": "'calm', 'caution' (they walk faster and look more closely), 'search' (they look for somebody) or 'alert' (they know where somebody is)."
+    },
+    {
+     "name": "most",
+     "sig": "most: number",
+     "doc": "How many come running, the nearest first. The others stay at their posts and look out."
+    },
+    {
+     "name": "name",
+     "sig": "name: string",
+     "doc": "What it is called in the option alarm; '' is the usual one."
+    },
+    {
+     "name": "raise",
+     "sig": "raise(at: Place, who?: Entity)",
+     "doc": "Somebody was seen here: the nearest come running. For cameras, trip wires and bells of your own: g.alarm.raise(camera.pos, hero)."
+    },
+    {
+     "name": "times",
+     "sig": "times: number",
+     "doc": "How often it was raised in this scene."
+    },
+    {
+     "name": "warn",
+     "sig": "warn(at: Place, stage?: 'caution' | 'search')",
+     "doc": "Something was found that should not be there: they are careful from now on, or search the place ('search')."
+    },
+    {
+     "name": "who",
+     "sig": "who: Entity",
+     "doc": "Whom they are after."
     }
    ]
   },
@@ -1982,6 +2053,32 @@
     }
    ]
   },
+  "Box": {
+   "file": "engine/ui/room.ts",
+   "doc": "Edges in pixels of the game's picture, y from the top.",
+   "members": [
+    {
+     "name": "b",
+     "sig": "b: number",
+     "doc": ""
+    },
+    {
+     "name": "l",
+     "sig": "l: number",
+     "doc": ""
+    },
+    {
+     "name": "r",
+     "sig": "r: number",
+     "doc": ""
+    },
+    {
+     "name": "t",
+     "sig": "t: number",
+     "doc": ""
+    }
+   ]
+  },
   "Brain": {
    "file": "engine/ai/brain.ts",
    "doc": "Somebody's mind. Everything a state needs is here: b.target, b.sees, b.dist, b.attack(), b.go('state').",
@@ -2002,9 +2099,19 @@
      "doc": ""
     },
     {
+     "name": "alarm",
+     "sig": "alarm: Alarm",
+     "doc": "The alarm it shares."
+    },
+    {
      "name": "asked",
      "sig": "asked: BrainOptions",
      "doc": "The options the game gave, without the defaults."
+    },
+    {
+     "name": "asleep",
+     "sig": "asleep: number",
+     "doc": "Seconds it will still lie asleep; 0 is awake."
     },
     {
      "name": "attack",
@@ -2197,6 +2304,11 @@
      "doc": "0..1."
     },
     {
+     "name": "sleep",
+     "sig": "sleep(seconds?: number)",
+     "doc": "Puts it to sleep: it lies there, sees and hears nothing, until the time is over, somebody hurts it or another guard wakes it. For darts and gas of your own: g.shoot({ damage: 0, hit: (e) => e?.brain?.sleep(40) })."
+    },
+    {
      "name": "state",
      "sig": "state: string",
      "doc": ""
@@ -2205,6 +2317,11 @@
      "name": "t",
      "sig": "t: number",
      "doc": "Seconds in this state."
+    },
+    {
+     "name": "takedown",
+     "sig": "takedown(who: Entity): boolean",
+     "doc": "Takes it down from behind, as [interact] does. False when it knows that somebody is there or they do not stand behind it: then it turns round."
     },
     {
      "name": "target",
@@ -2225,6 +2342,11 @@
      "name": "wait",
      "sig": "wait(seconds: number): Promise<void>",
      "doc": "For async attacks: await b.wait(0.5). Never comes back if the brain dies or changes its state first."
+    },
+    {
+     "name": "wake",
+     "sig": "wake(by?: Entity)",
+     "doc": "Wakes it. by: who does."
     },
     {
      "name": "warn",
@@ -4323,6 +4445,11 @@
      "doc": "Goes round something at a distance, facing it."
     },
     {
+     "name": "cover",
+     "sig": "cover: number",
+     "doc": "How well something hides it, 0 not to 1 wholly: bushes, tall grass, smoke, a cloak. Set it: g.zone({ pos, r: 3, enter: (w) => { w.cover = 0.7 }, leave: (w) => { w.cover = 0 } })."
+    },
+    {
      "name": "cure",
      "sig": "cure(what?: StatusName)",
      "doc": "Takes one of them away, or all."
@@ -4351,6 +4478,11 @@
      "name": "emit",
      "sig": "emit(event: EntityEvent, a?: any)",
      "doc": ""
+    },
+    {
+     "name": "exposure",
+     "sig": "exposure: number",
+     "doc": "How easy somebody is to see where and as they are, whoever looks: 0 not at all, 1 plain to see. Light, crouching, moving and cover."
     },
     {
      "name": "face",
@@ -4511,6 +4643,11 @@
      "name": "scale",
      "sig": "scale: Vector3",
      "doc": ""
+    },
+    {
+     "name": "seen",
+     "sig": "seen: number",
+     "doc": "How well the best of those who are after somebody sees them at this moment: 0 nobody does, 1 plainly. For displays and rules."
     },
     {
      "name": "sees",
@@ -4799,6 +4936,32 @@
     }
    ]
   },
+  "FreeRect": {
+   "file": "engine/ui/room.ts",
+   "doc": "What nothing covers. The same pixels as in g.render.toScreen().",
+   "members": [
+    {
+     "name": "bottom",
+     "sig": "bottom: number",
+     "doc": ""
+    },
+    {
+     "name": "left",
+     "sig": "left: number",
+     "doc": ""
+    },
+    {
+     "name": "right",
+     "sig": "right: number",
+     "doc": ""
+    },
+    {
+     "name": "top",
+     "sig": "top: number",
+     "doc": ""
+    }
+   ]
+  },
   "From": {
    "file": "engine/ui/nav.ts",
    "doc": "Where a press came from. id is 'keys', 'keys:left', 'keys:right', 'pad:0', 'touch' or 'touch:2', as the input module names them.",
@@ -4840,6 +5003,12 @@
      "name": "ai",
      "sig": "ai: Ai",
      "doc": "Everything that thinks: g.ai.skill, g.ai.brains.",
+     "file": "engine/ai/ai.ts"
+    },
+    {
+     "name": "alarm",
+     "sig": "alarm: Alarm",
+     "doc": "The alarm that guards share: .level ('calm', 'caution', 'search', 'alert'), .left, .raise(place, who), .warn(place), .calm(); g.on('alarm', (level, was) => …).",
      "file": "engine/ai/ai.ts"
     },
     {
@@ -5144,8 +5313,8 @@
     },
     {
      "name": "dread",
-     "sig": "dread(amount: number, kind?: DreadKind, who?: Entity)",
-     "doc": "Fear, poison or cold gets hold of a player: g.dread(0.7) darkens the edges, the heart pounds, the hands shake; g.dread(0) lets go. It stays until you change it and ends with the scene, with death and on the end screen. Low health shows by itself in first person.",
+     "sig": "dread: ((amount: number, kind?: DreadKind, who?: Entity) => void) & { auto?: boolean }",
+     "doc": "Fear, poison or cold gets hold of a player: g.dread(0.7) darkens the edges, the heart pounds, the hands shake; g.dread(0) lets go. It stays until you change it and ends with the scene, with death and on the end screen. Low health shows by itself in first person. With game({ dread: true }) fear and music follow the hunters by themselves; g.dread.auto switches that while playing.",
      "file": "engine/kit/dread.ts"
     },
     {
@@ -5257,6 +5426,12 @@
      "file": "engine/physics/physics.ts"
     },
     {
+     "name": "guard",
+     "sig": "guard(e: Entity, o?: GuardOptions): Brain",
+     "doc": "Makes somebody a guard for a game of sneaking: g.guard(e, { patrol: [[0, 0], [8, 0]] }). It sees by light, hears steps and doors, stops and looks about on its round, goes to see what is wrong, calls the others, opens the locker you slipped into, wakes who sleeps. All about it: docs stealth.",
+     "file": "engine/ai/ai.ts"
+    },
+    {
      "name": "hazard",
      "sig": "hazard(kind: HazardKind, o: HazardOptions): Hazard",
      "doc": "A trap: 'spikes', 'saw', 'crusher', 'blade', 'roller', 'fire' or 'laser'.",
@@ -5339,6 +5514,12 @@
      "sig": "light(o: LightOptions): Lamp",
      "doc": "Adds a lamp. Keep the result to move, dim or remove it.",
      "file": "engine/render/renderer.ts"
+    },
+    {
+     "name": "lit",
+     "sig": "lit(at: Place): number",
+     "doc": "How much light falls on a place or on somebody, 0 dark to 1 bright, for rules: 1 in the sun, 0.55 in the shade by day, 0.6 under a lamp, 0.15 in moonlight, under 0.05 in a dark room. Counts sun and moon, lamps of a level and of g.light that burn, fires, flares, torches and headlamps; nothing shines through walls. The same on every machine.",
+     "file": "engine/world/lit.ts"
     },
     {
      "name": "look",
@@ -6831,7 +7012,7 @@
     {
      "name": "banner",
      "sig": "banner(title: string, text?: string, o?: HudBannerOptions | number): Promise<void>",
-     "doc": "Big lettering across the picture: g.hud.banner('Wave 3', 'Fliers incoming'). While somebody plays it soon becomes a strip at the top; { hold: true } stops the game for it instead. Several wait for each other. Await it to go on after it."
+     "doc": "Big lettering across the picture: g.hud.banner('Wave 3', 'Fliers incoming'). It soon becomes a line at the top, in a fight, race or hunt at once; { hold: true } stops the game for it instead. Several wait for each other. Await it to go on after."
     },
     {
      "name": "bar",
@@ -6841,7 +7022,12 @@
     {
      "name": "boss",
      "sig": "boss(e: Entity, name?: string): HTMLElement",
-     "doc": "The big bar of a boss at the top. It leaves when the boss does."
+     "doc": "The big bar of a boss at the top, instead of one over the head. It leaves when the boss does."
+    },
+    {
+     "name": "busy",
+     "sig": "busy: boolean",
+     "doc": "Messages are small, one at a time, and banners a line. By itself while somebody fights, races, aims or is hunted; g.hud.busy = true, false or () => boolean says so yourself, undefined leaves it to the engine."
     },
     {
      "name": "calm",
@@ -6862,6 +7048,16 @@
      "name": "el",
      "sig": "el: HTMLElement",
      "doc": "Covers this player's part of the screen."
+    },
+    {
+     "name": "eye",
+     "sig": "eye(on?: boolean)",
+     "doc": "How well one is seen: docs stealth."
+    },
+    {
+     "name": "free",
+     "sig": "free(player?: Player | null, shape?: number): FreeRect",
+     "doc": "Where the screen is free for good of bars, buttons, maps and <div data-solid>: { left, top, right, bottom } in pixels, as in g.render.toScreen(). player: in their part of a split screen. shape: width by height of what shall fit in large."
     },
     {
      "name": "goal",
@@ -6936,7 +7132,7 @@
     {
      "name": "standings",
      "sig": "standings(title: string | null, scores?: (Player | StandingOptions)[], o?: { /** Default 4. 0 stays until the next one or null. */ seconds?: number; /** A line below the list: 'Press a button to go on'. */ note?: string })",
-     "doc": "Who stands where, beside the scene that goes on: faces, places, scores, and what has changed since the last list. g.hud.standings('After round 2', g.players), or with { name, score, text, color, portrait }. It leaves after some seconds, with null, or when the next one comes. g.report({ scores }) waits for the players instead, g.win({ scores }) ends the round."
+     "doc": "Who stands where, while the scene goes on: faces, places, scores, and what has changed. g.hud.standings('After round 2', g.players), or with { name, score, text, color, portrait }. It leaves after some seconds, or with null. g.report({ scores }) waits for the players instead, g.win({ scores }) ends the round."
     },
     {
      "name": "text",
@@ -9279,6 +9475,11 @@
      "doc": "Plays a game of building seen from above, g.builder and g.siege, carefully, casually or clumsily."
     },
     {
+     "name": "crowd",
+     "sig": "crowd(...kinds: ('goal' | 'timer' | 'boss' | 'hint' | 'toast' | 'say' | 'prompt' | 'popup')[]): Promise<boolean>",
+     "doc": "Puts on the display what may stand there at once (goal, timer, boss, hint, toast, say, prompt, popup, or those you name), over what is there. It stays: do it last."
+    },
+    {
      "name": "drag",
      "sig": "drag(x0: number, y0: number, x1: number, y1: number): Promise<void>",
      "doc": ""
@@ -9347,6 +9548,11 @@
      "name": "near",
      "sig": "near(a: number, b: number, by?: number, message?: string)",
      "doc": ""
+    },
+    {
+     "name": "overlaps",
+     "sig": "overlaps(): string[]",
+     "doc": "What lies on what, on the display, under the thumbs and among your own HTML, and letters that are cut. Empty when all is well."
     },
     {
      "name": "p",
@@ -13784,6 +13990,11 @@
      "doc": "Stops the game for a question."
     },
     {
+     "name": "boxOf",
+     "sig": "boxOf(e: Element): Box",
+     "doc": "Where an element is, in pixels of the game's picture."
+    },
+    {
      "name": "busy",
      "sig": "busy: boolean",
      "doc": "True while a screen or a conversation takes the players' buttons."
@@ -15564,6 +15775,11 @@
      "type": "boolean",
      "optional": true,
      "doc": "goTo: beats whoever attacks on the way before it goes on."
+    },
+    "sneak": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "goTo: creeps there past guards. It takes a dark way, crouches, and waits while somebody looks."
     }
    }
   },
@@ -16285,9 +16501,9 @@
      "doc": "Metres it may stray from home before it gives up a chase. Default no limit."
     },
     "patrol": {
-     "type": "Place[]",
+     "type": "(Place | StopOptions)[]",
      "optional": true,
-     "doc": "Its round while it is calm."
+     "doc": "Its round while it is calm: places, or { at, wait: 3, look: [x, z] } for a stop of its own."
     },
     "roam": {
      "type": "number",
@@ -16323,6 +16539,16 @@
      "type": "boolean",
      "optional": true,
      "doc": "Shows ? over its head when it grows suspicious and ! when it has seen somebody."
+    },
+    "shadows": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Light and shadow matter to its eyes: people in the sun or under a lamp are seen from afar, those in the dark only close by; crouching and standing still help. How far, in metres: docs stealth. Default false; g.guard: true."
+    },
+    "light": {
+     "type": "'flee' | 'freeze' | 'seek'",
+     "optional": true,
+     "doc": "What light does to it. 'seek': lamps, flares and whoever carries a torch draw it. 'flee': it keeps to the dark and backs away from a beam. 'freeze': it cannot move while light is on it."
     },
     "calls": {
      "type": "number",
@@ -20347,6 +20573,11 @@
      "optional": true,
      "doc": "Whether low health shows at the edges of the picture and is heard. Default: in first person and in the look 'horror'."
     },
+    "dread": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Fear and the music follow whoever hunts the players, by themselves: quiet while nobody does, tense while somebody looks for them, all out while they are seen. A game that calls g.music.mood itself keeps the music. Default: in scenes with g.guard."
+    },
     "checkpoints": {
      "type": "boolean",
      "optional": true,
@@ -20686,6 +20917,301 @@
      "type": "string",
      "optional": true,
      "doc": "The water's edge."
+    }
+   }
+  },
+  "GuardOptions": {
+   "doc": "What g.guard takes besides the options of every mind.",
+   "props": {
+    "alarm": {
+     "type": "string | boolean",
+     "optional": true,
+     "doc": "Shares an alarm (g.alarm) with the others: one calls, the nearest three come, then they search, then they are careful for a while. A name makes an alarm of its own. Default true."
+    },
+    "minds": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Goes to see doors that stand open, lamps that went out and who lies on the ground, and shuts, lights and wakes them. Default true."
+    },
+    "takedown": {
+     "type": "false | 'sleep' | 'kill'",
+     "optional": true,
+     "doc": "What [interact] does to it from behind while it has noticed nothing: 'sleep', 'kill', or false for nothing. Default 'sleep'."
+    },
+    "sleeps": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds it lies there after a takedown, unless another guard wakes it. Default 45."
+    },
+    "kind": {
+     "type": "BrainKind",
+     "optional": true,
+     "doc": "The ready-made behaviour to start from. Vehicles that fly take fighter, bomber, sniper, drone, wingman, escort and cruiser.",
+     "from": "BrainOptions"
+    },
+    "sight": {
+     "type": "number",
+     "optional": true,
+     "doc": "How far it sees, in metres.",
+     "from": "BrainOptions"
+    },
+    "fov": {
+     "type": "number",
+     "optional": true,
+     "doc": "How wide it sees, in radians. Default 2.3. Once alarmed it looks all round.",
+     "from": "BrainOptions"
+    },
+    "hearing": {
+     "type": "number",
+     "optional": true,
+     "doc": "How well it hears: 1 is normal, 0 deaf, 2 twice as far.",
+     "from": "BrainOptions"
+    },
+    "foe": {
+     "type": "string | Entity | ((e: any) => boolean)",
+     "optional": true,
+     "doc": "Whom it goes for: a tag, an entity or a test. Default: everybody with health on another team, which includes the players.",
+     "from": "BrainOptions"
+    },
+    "range": {
+     "type": "number",
+     "optional": true,
+     "doc": "How far its attack reaches, in metres.",
+     "from": "BrainOptions"
+    },
+    "attacks": {
+     "type": "Attack[]",
+     "optional": true,
+     "doc": "Attacks that show on the ground before they land, in place of the plain blow or shot: ['cone', 'charge', { kind: 'ring', r: 6, hole: 2 }]. It picks what suits the distance; whatever stuns it calls them off. Names: cone, slam, ring, charge, leap, volley, shot, fan, burst; or your own async function.",
+     "from": "BrainOptions"
+    },
+    "poise": {
+     "type": "number",
+     "optional": true,
+     "doc": "Share of its full health that one hit must take to break off a marked attack, 0 to 1. Default 0.25; a boss cannot be broken but by a stun.",
+     "from": "BrainOptions"
+    },
+    "doors": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds a shut door holds it up while it hunts: it beats against it before it opens. Default 1.2 for the creatures of horror and the dead, else 0.",
+     "from": "BrainOptions"
+    },
+    "cooldown": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds between its attacks.",
+     "from": "BrainOptions"
+    },
+    "damage": {
+     "type": "number",
+     "optional": true,
+     "doc": "Health one hit takes.",
+     "from": "BrainOptions"
+    },
+    "push": {
+     "type": "number",
+     "optional": true,
+     "doc": "Knock-back of a hit, in metres per second.",
+     "from": "BrainOptions"
+    },
+    "speed": {
+     "type": "number",
+     "optional": true,
+     "doc": "Running speed, in metres per second.",
+     "from": "BrainOptions"
+    },
+    "aggression": {
+     "type": "number",
+     "optional": true,
+     "doc": "0 hangs back, 1 is always at you.",
+     "from": "BrainOptions"
+    },
+    "skill": {
+     "type": "number",
+     "optional": true,
+     "doc": "0 clumsy to 1 deadly: how fast it reacts, how well it aims, how many attack at once. Default from the player's difficulty option, else 0.5.",
+     "from": "BrainOptions"
+    },
+    "windup": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds of warning before a blow lands. Never shorter than 0.25.",
+     "from": "BrainOptions"
+    },
+    "home": {
+     "type": "Place",
+     "optional": true,
+     "doc": "Where it belongs: it returns there when it is calm. Default where it stands.",
+     "from": "BrainOptions"
+    },
+    "leash": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres it may stray from home before it gives up a chase. Default no limit.",
+     "from": "BrainOptions"
+    },
+    "patrol": {
+     "type": "(Place | StopOptions)[]",
+     "optional": true,
+     "doc": "Its round while it is calm: places, or { at, wait: 3, look: [x, z] } for a stop of its own.",
+     "from": "BrainOptions"
+    },
+    "roam": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres it strolls about while it is calm. 0 stands still.",
+     "from": "BrainOptions"
+    },
+    "notice": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds it takes to be sure of somebody at middle distance. Raise it for sneaking games. Default 0.35.",
+     "from": "BrainOptions"
+    },
+    "memory": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds it goes on hunting somebody it no longer sees. Default 5.",
+     "from": "BrainOptions"
+    },
+    "hunts": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Comes in a rhythm: a sound far off, a visit, then 20 to 40 seconds of peace; one at a time, not right after a checkpoint, a new room or a paper, and in the first minute only when a new goal, a shot or a loud noise calls it. Default true in a scene that begins in the look horror, for creatures that fight by hand: not for guards, patrols, whoever has a gun, `cone` or `signs`, bosses, and what g.waves and g.spawner send.",
+     "from": "BrainOptions"
+    },
+    "relentless": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Without mercy: no rhythm in the look horror, it hunts from the first second on. For a chase you stage yourself.",
+     "from": "BrainOptions"
+    },
+    "cone": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Shows on the ground what it sees, stopped by walls and coloured by its mood. For sneaking games.",
+     "from": "BrainOptions"
+    },
+    "signs": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Shows ? over its head when it grows suspicious and ! when it has seen somebody.",
+     "from": "BrainOptions"
+    },
+    "shadows": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Light and shadow matter to its eyes: people in the sun or under a lamp are seen from afar, those in the dark only close by; crouching and standing still help. How far, in metres: docs stealth. Default false; g.guard: true.",
+     "from": "BrainOptions"
+    },
+    "light": {
+     "type": "'flee' | 'freeze' | 'seek'",
+     "optional": true,
+     "doc": "What light does to it. 'seek': lamps, flares and whoever carries a torch draw it. 'flee': it keeps to the dark and backs away from a beam. 'freeze': it cannot move while light is on it.",
+     "from": "BrainOptions"
+    },
+    "calls": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres at which its shout brings others of its team. Default 12, 0 keeps quiet.",
+     "from": "BrainOptions"
+    },
+    "jump": {
+     "type": "number | boolean",
+     "optional": true,
+     "doc": "Jumps over gaps up to this wide, in metres. true is 3.",
+     "from": "BrainOptions"
+    },
+    "fly": {
+     "type": "number",
+     "optional": true,
+     "doc": "Hovers at this height above the ground, in metres.",
+     "from": "BrainOptions"
+    },
+    "swim": {
+     "type": "number | boolean",
+     "optional": true,
+     "doc": "Lives in the water and never leaves it: swims this deep under the surface, in metres. true is 0.4. For fish and sharks.",
+     "from": "BrainOptions"
+    },
+    "shot": {
+     "type": "Record<string, any>",
+     "optional": true,
+     "doc": "Passed on to g.shoot, on top of its own settings: { model: 'arrow', speed: 30, color: 'cyan' }.",
+     "from": "BrainOptions"
+    },
+    "strike": {
+     "type": "Record<string, any>",
+     "optional": true,
+     "doc": "Passed on to the character's strike(), on top of its own settings: { move: 'punch', arc: 1.5 }.",
+     "from": "BrainOptions"
+    },
+    "moves": {
+     "type": "Record<string, string>",
+     "optional": true,
+     "doc": "Moves a character plays: { idle, windup, shoot, eat, taunt … }: your own names for them.",
+     "from": "BrainOptions"
+    },
+    "leader": {
+     "type": "Entity",
+     "optional": true,
+     "doc": "For companions: whom it stays with. Default the player.",
+     "from": "BrainOptions"
+    },
+    "places": {
+     "type": "Place[]",
+     "optional": true,
+     "doc": "For villagers: places it visits.",
+     "from": "BrainOptions"
+    },
+    "phases": {
+     "type": "BossPhaseOptions[]",
+     "optional": true,
+     "doc": "For bosses: what it does at which health.",
+     "from": "BrainOptions"
+    },
+    "states": {
+     "type": "Record<string, BrainState>",
+     "optional": true,
+     "doc": "Your own states, added to the ready-made ones or used alone.",
+     "from": "BrainOptions"
+    },
+    "start": {
+     "type": "string",
+     "optional": true,
+     "doc": "The state it begins in.",
+     "from": "BrainOptions"
+    },
+    "onAttack": {
+     "type": "(target: any, b: Brain) => void",
+     "optional": true,
+     "doc": "Does the attack itself in place of the built-in blow or shot.",
+     "from": "BrainOptions"
+    },
+    "onSee": {
+     "type": "(target: any, b: Brain) => void",
+     "optional": true,
+     "doc": "It has just become sure of somebody.",
+     "from": "BrainOptions"
+    },
+    "onLose": {
+     "type": "(target: any, b: Brain) => void",
+     "optional": true,
+     "doc": "It has just lost track of its target.",
+     "from": "BrainOptions"
+    },
+    "onAlert": {
+     "type": "(level: Alert, b: Brain) => void",
+     "optional": true,
+     "doc": "Its mood changed: 'calm', 'suspicious', 'alert' or 'lost'. Good for marks over its head and for music.",
+     "from": "BrainOptions"
+    },
+    "tick": {
+     "type": "(b: Brain, dt: number) => void",
+     "optional": true,
+     "doc": "Runs on every step, whatever state it is in.",
+     "from": "BrainOptions"
     }
    }
   },
@@ -21732,8 +22258,18 @@
      "optional": true,
      "doc": ""
     },
-    "at": {
+    "want": {
      "type": "HudAnchor",
+     "optional": true,
+     "doc": ""
+    },
+    "at": {
+     "type": "Spot",
+     "optional": true,
+     "doc": ""
+    },
+    "passes": {
+     "type": "boolean",
      "optional": true,
      "doc": ""
     },
@@ -27808,6 +28344,26 @@
     }
    }
   },
+  "StopOptions": {
+   "doc": "",
+   "props": {
+    "at": {
+     "type": "Place",
+     "optional": false,
+     "doc": "Where it stops."
+    },
+    "wait": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds it stays there and looks about. Default 2 to 4."
+    },
+    "look": {
+     "type": "number | Place",
+     "optional": true,
+     "doc": "Where it looks meanwhile: a place, or a direction in radians. Default the way it came, and to both sides."
+    }
+   }
+  },
   "StormOptions": {
    "doc": "",
    "props": {
@@ -30464,6 +31020,10 @@
    "is": "'boss' | 'escort' | 'last' | 'break' | 'beat' | 'reach' | 'protect' | 'hold'",
    "doc": ""
   },
+  "AlarmLevel": {
+   "is": "'calm' | 'alert' | 'caution' | 'search'",
+   "doc": ""
+  },
   "Alert": {
    "is": "'calm' | 'suspicious' | 'alert' | 'lost'",
    "doc": "calm, suspicious (it noticed something and looks), alert (it knows and acts), lost (it knew, and searches)."
@@ -30573,7 +31133,7 @@
    "doc": ""
   },
   "CellKind": {
-   "is": "'wall' | 'pillar' | 'pool' | 'hole' | 'arch' | 'void' | 'mass' | 'floor' | 'door' | 'window' | 'stairs'",
+   "is": "'wall' | 'pillar' | 'pool' | 'hole' | 'arch' | 'door' | 'void' | 'mass' | 'floor' | 'window' | 'stairs'",
    "doc": "'hole' is the open space above stairs, 'mass' a wall that fills its whole cell: part of a building nobody can enter."
   },
   "ClipShot": {
@@ -30665,7 +31225,7 @@
    "doc": "A value over a particle's life: one number, evenly spaced numbers [start, …, end], or [[when 0..1, value], …]."
   },
   "FxName": {
-   "is": "'frost' | 'snow' | 'slam' | 'charge' | 'burn' | 'poison' | 'freeze' | 'alert' | 'muzzle' | 'puff' | 'shell' | 'feathers' | 'drip' | 'splash' | 'crack' | 'pool' | 'lightning' | 'smoke' | 'wind' | 'swing' | 'pulse' | 'block' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'emp' | 'fire' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'embers' | 'steam' | 'exhaust' | 'boost' | 'jet' | 'dust' | 'land' | 'step' | 'skid' | 'dash' | 'debris' | 'dig' | 'hit' | 'hit_slash' | 'hit_blunt' | 'blow' | 'blow_big' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'wound_dark' | 'wound_ice' | 'wound_ash' | 'wound_dust' | 'thud' | 'goo' | 'hit_spark' | 'parry' | 'gun_smoke' | 'hit_laser' | 'ripple' | 'bubbles' | 'wake' | 'fountain' | 'leaves' | 'petals' | 'motes' | 'fireflies' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'shield' | 'portal' | 'teleport' | 'summon' | 'magic' | 'holy' | 'vortex' | 'sleep' | 'dizzy' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
+   "is": "'frost' | 'snow' | 'slam' | 'charge' | 'burn' | 'poison' | 'freeze' | 'alert' | 'muzzle' | 'puff' | 'shell' | 'feathers' | 'drip' | 'splash' | 'crack' | 'pool' | 'lightning' | 'smoke' | 'wind' | 'swing' | 'sleep' | 'pulse' | 'block' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'emp' | 'fire' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'embers' | 'steam' | 'exhaust' | 'boost' | 'jet' | 'dust' | 'land' | 'step' | 'skid' | 'dash' | 'debris' | 'dig' | 'hit' | 'hit_slash' | 'hit_blunt' | 'blow' | 'blow_big' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'wound_dark' | 'wound_ice' | 'wound_ash' | 'wound_dust' | 'thud' | 'goo' | 'hit_spark' | 'parry' | 'gun_smoke' | 'hit_laser' | 'ripple' | 'bubbles' | 'wake' | 'fountain' | 'leaves' | 'petals' | 'motes' | 'fireflies' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'shield' | 'portal' | 'teleport' | 'summon' | 'magic' | 'holy' | 'vortex' | 'dizzy' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
    "doc": ""
   },
   "FxRange": {
@@ -30772,6 +31332,10 @@
    "is": "'lost' | 'off' | 'connecting' | 'lobby' | 'playing' | 'catching up'",
    "doc": ""
   },
+  "Notice": {
+   "is": "'noise' | 'body' | 'light' | 'touch' | 'step' | 'blow' | 'sight' | 'door' | 'lamp' | 'call'",
+   "doc": "What made somebody look up."
+  },
   "OutKind": {
    "is": "'ghost' | 'cloud' | 'bet'",
    "doc": ""
@@ -30838,6 +31402,10 @@
   },
   "SpaceName": {
    "is": "'frost' | 'ember' | 'lagoon' | 'orchid' | 'abyss' | 'aurora' | 'forge' | 'dusk'",
+   "doc": ""
+  },
+  "Spot": {
+   "is": "'top' | 'left' | 'right' | 'center' | 'top-left' | 'top-right' | 'bottom-left' | 'bottom' | 'bottom-right' | 'goal'",
    "doc": ""
   },
   "SpriteName": {

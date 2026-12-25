@@ -21,6 +21,7 @@ interface Marked { e: Entity; color: Color; r: number; signs: [number, number]; 
 const MOST = 160
 /** Draws the marks of all foes together: five draw calls, however many there are. */
 export class Marks {
+  /** Whose health is shown large at the top: there is no second bar over the head. */ chief?: Entity
   private list: Marked[] = []; private a: InstancedBufferAttribute; private b: InstancedBufferAttribute; private c: InstancedBufferAttribute; private meshes: Mesh<InstancedBufferGeometry, ShaderMaterial>[] = []
   constructor(readonly g: Game) {
     const make = () => { const x = new InstancedBufferAttribute(new Float32Array(MOST * 4), 4); x.setUsage(DynamicDrawUsage); return x }; this.a = make(); this.b = make(); this.c = make(); const plane = new PlaneGeometry(2, 2), geo = new InstancedBufferGeometry(); geo.index = plane.index; geo.setAttribute('position', plane.attributes.position); geo.setAttribute('uv', plane.attributes.uv); geo.setAttribute('iAt', this.a); geo.setAttribute('iHue', this.b); geo.setAttribute('iSay', this.c); geo.instanceCount = 0
@@ -32,7 +33,7 @@ export class Marks {
   frame(dt: number) {
     const L = this.list; let n = 0; for (let i = L.length - 1; i >= 0; i--) if (!L[i].e.alive) { L[i] = L[L.length - 1]; L.pop() }
     const A = this.a.array as Float32Array, B = this.b.array as Float32Array, C = this.c.array as Float32Array
-    for (const m of L) { if (n >= MOST) break; const p = m.e._ob.position, k = n++ * 4, hp = m.e.maxHp > 0 ? m.e.hp / m.e.maxHp : 1; m.late += (hp - m.late) * Math.min(1, dt * 7); A[k] = p.x; A[k + 1] = p.y - m.fly; A[k + 2] = p.z; A[k + 3] = m.r; B[k] = m.color.r; B[k + 1] = m.color.g; B[k + 2] = m.color.b; B[k + 3] = m.late; C[k] = m.signs[0]; C[k + 1] = m.signs[1]; C[k + 2] = m.fly + m.tall + 0.16; C[k + 3] = m.thick }
+    for (const m of L) { if (n >= MOST) break; const p = m.e._ob.position, k = n++ * 4, hp = m.e.maxHp > 0 && m.e !== this.chief && !this.g.hud.chiefly(m.e) ? m.e.hp / m.e.maxHp : 1; m.late += (hp - m.late) * Math.min(1, dt * 7); A[k] = p.x; A[k + 1] = p.y - m.fly; A[k + 2] = p.z; A[k + 3] = m.r; B[k] = m.color.r; B[k + 1] = m.color.g; B[k + 2] = m.color.b; B[k + 3] = m.late; C[k] = m.signs[0]; C[k + 1] = m.signs[1]; C[k + 2] = m.fly + m.tall + 0.16; C[k + 3] = m.thick }
     for (const a of [this.a, this.b, this.c]) { a.clearUpdateRanges(); a.addUpdateRange(0, n * 4); a.needsUpdate = true } this.meshes[0].geometry.instanceCount = n; for (const m of this.meshes) m.visible = n > 0; const r = this.g.render; this.uniforms.uPixel.value = 2 * Math.tan(r.rigs[0].three.fov * Math.PI / 360) / Math.max(200, r.height); this.uniforms.uNight.value = Math.min(1, this.g.sky.now.dark * 1.3)
   }
 }
