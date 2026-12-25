@@ -7,7 +7,7 @@ import type { Pick } from './shell'
 import type { Shot } from './studio'
 import type { Ui } from './ui'
 import type { Pad } from '../input/gamepad'
-import { padChip } from '../input/glyphs'
+import { framed, padChip } from '../input/glyphs'
 import { clamp } from '../core/math'
 import { cls, div, esc } from './ui'
 import { legible } from './tint'
@@ -115,7 +115,7 @@ export function lobby(ui: Ui, o: LobbyOptions, go: () => void): (dt: number) => 
   for (const r of S.rules().slice(0, o.max > 1 ? 4 : 5)) pills.append(S.pill(r)); rules.classList.toggle('ui-many', pills.children.length > 4); const body = strip && solo ? div('ui-side') : undefined
   if (body) { const n = o.picks[keys[0]].items.length; strip!.el.style.setProperty('--mug', `calc(var(--u)*${n < 5 ? 150 : n < 7 ? 122 : n < 13 ? 92 : n < 21 ? 74 : 62}*${ui.short ? 0.62 : ui.tall ? 0.68 : 1})`); body.append(strip!.el); row.append(body) } el.append(row); if (strip && !body) el.append(strip.el); el.append(rules)
   /** Which button says that they are ready. */
-  const okPad = (pad?: Pad) => { const f = D.signs(pad); return padChip(f === 'nintendo' ? 'b' : 'a', f) } // Nintendo has its A on the right
+  const okPad = (pad?: Pad) => { const f = D.signs(pad); return framed(padChip(f === 'nintendo' ? 'b' : 'a', f)) } // Nintendo has its A on the right
   const okKey = (f: From) => { const k = f.id === 'keys:left' ? 'Space' : f.id === 'keys:right' ? 'J' : f.id.startsWith('keys') ? 'Enter' : '', b = f.hand === 'touch' ? ui.icon('touch') : k ? `<kbd class="geco-key">${k}</kbd>` : f.hand === 'gamepad' ? okPad(D.pads.all[+f.id.slice(4)]) : ''; return b && ` ${b}${esc(S.word('ready'))}` }
   const hands = (f: From) => f.id === 'keys:right' ? `${ui.icon('keyboard')}${esc(S.word('arrows'))}` : f.id === 'keys:left' ? `${ui.icon('keyboard')}W A S D` : f.hand === 'gamepad' ? `${ui.icon('gamepad')}${+f.id.slice(4) + 1}` : f.hand === 'touch' && people.filter((x) => x.from.hand === 'touch').length > 1 ? `${ui.icon('touch')}${esc(S.word(f.id === 'touch' ? ui.tall ? 'below' : 'lefthalf' : ui.tall ? 'above' : 'righthalf'))}` : ''
   const how = () => ui.nav.hand === 'touch' && D.touchable ? `${ui.icon('touch')}${esc(S.word('tapjoin'))}` : `${typists().length < 2 ? '<kbd class="geco-key">J</kbd>' : ''}${okPad(D.pads.connected.find((x) => !people.some((p) => p.from.id === `pad:${x.index}`)))}${esc(S.word('join'))}`

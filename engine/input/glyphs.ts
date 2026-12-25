@@ -97,6 +97,8 @@ function chip(d: Devices, name: string, p: Player, tall = false): string {
   return { move: flat ? key(walk[1]) + key(walk[3]) : tall ? cluster(walk) : `<span class="geco-row">${walk.map(key).join('')}</span>`, look: mouse('look'), pause: key('Esc'), ok: key(half === 'left' ? 'Space' : 'Enter'), back: key('Esc'), tap: mouse('mouse0'), alt: mouse('mouse2'), zoom: mouse('wheel'), pan: mouse('drag') }[name]!
 }
 const keyChip = (d: Devices, code?: string) => !code ? '' : /^(mouse|wheel)/.test(code) ? mouse(code) : key(d.keys.name(code))
+/** A chip that stands by itself and stays as it is. */
+export const framed = (html: string) => `<span class="geco-glyph">${html}</span>`
 const inner = (html: string, label: string) => html || `<b class="geco-tap"><em>${label.slice(0, 1)}</em></b>`
 /** A chip that follows the player: it changes by itself when they pick up another device. */
 export function glyph(d: Devices, name: string, p: Player, tall = false) { return `<span class="geco-glyph" data-g="${name}" data-p="${p.index}"${tall ? ' data-tall' : ''}>${inner(chip(d, name, p, tall), name)}</span>` }
@@ -135,5 +137,5 @@ export function help(d: Devices, p: Player): HelpRow[] {
 }
 /** What a key or button is called and looks like, for the settings screen. */
 export function bindingHtml(d: Devices, a: Action, slot: 'key' | 'pad', p: Player) {
-  const pad = d.padOf(p); return slot === 'pad' ? a.pads.filter((b) => !isExtra(b) || pad && (b === 'touchpad' ? pad.family === 'playstation' : d.extras.of(pad))).map((b) => padChip(b, d.signs(pad))).join(' ') : a.keys.map((c) => keyChip(d, c)).join(' ')
+  const pad = d.padOf(p); return (slot === 'pad' ? a.pads.filter((b) => !isExtra(b) || pad && (b === 'touchpad' ? pad.family === 'playstation' : d.extras.of(pad))).map((b) => padChip(b, d.signs(pad))) : a.keys.map((c) => keyChip(d, c))).map(framed).join(' ')
 }
