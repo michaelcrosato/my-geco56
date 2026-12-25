@@ -63,10 +63,9 @@ struct Vary { n: vec3f, p: vec3f, e: vec3f, @flat tint: vec4f }
   return Vary(g.proj * e, (g.view * vec4f(aim(o, (M * vec4f(in.normal, 0)).xyz), 0)).xyz, in.position, -e.xyz, in.aTint);
 }
 @fragment fn paint(v: Vary) -> @location(0) vec4f {
-  // tint.w: its whole part says 0 plain, 1 gold, 2 to avoid, 3 dim; the fraction fades it in
+  // tint.w: its whole part says 0 plain, 1 gold, 2 to avoid, 3 dim; the fraction fades in what is see-through
   let kind = i32(v.tint.w); let there = fract(v.tint.w) * 1.02 * m.uFade; let n = normalize(v.n); let rim = pow2(1.0 - max(dot(n, normalize(v.e)), 0.0)); let up = max(dot(n, normalize(vec3f(0.2, 0.9, 0.5))), 0.0); let t = v.tint.rgb; var c: vec3f;
 #if THORN
-  if (there <= dots(floor(v.clip.xy))) { discard; }
   c = vec3f(0.03, 0.0, 0.01) + t * (rim * 2.4 * (0.6 + 0.4 * sin(m.uTime * 11.0)) + up * 0.16) + 0.25 * pow(up, 12.0); return vec4f(c, 0);
 #else
   let r = max(abs(v.p.x) * 2.35, abs(v.p.z) * 5.2); let top = step(0.05, v.p.y); let core = smoothstep(0.62, 0.30, r) * top; let ring = smoothstep(0.62, 0.72, r) * smoothstep(1.02, 0.9, r) * top;
@@ -113,7 +112,7 @@ export const angles = (lanes: number, arrows: boolean) => arrows ? [Math.PI, Mat
 export const laneColors = (lanes: number, c: string[]) => Array.from({ length: lanes }, (_, i) => c.length >= lanes ? c[i] : Math.min(i, lanes - 1 - i) === 0 ? c[0] : lanes % 2 && i === (lanes - 1) / 2 && lanes > 3 ? '#f4f6ff' : c[1])
 
 export class Board {
-  readonly group = new Group(); readonly u: Record<string, { value: any }>; private pucks: InstancedMesh; private thorns: InstancedMesh; private bands: Mesh; private bursts: Mesh; private tint: InstancedBufferAttribute; private thornTint: InstancedBufferAttribute; private span: InstancedBufferAttribute; private bandTint: InstancedBufferAttribute; private burstAt: InstancedBufferAttribute; private burstTint: InstancedBufferAttribute
+  readonly group = new Group(); readonly u: Record<string, { value: any }>; private pucks: InstancedMesh; private thorns: InstancedMesh; private bands: Mesh; private bursts: Mesh; private tint: InstancedBufferAttribute; private span: InstancedBufferAttribute; private bandTint: InstancedBufferAttribute; private burstAt: InstancedBufferAttribute; private burstTint: InstancedBufferAttribute
   private colors: Color[]; private next = 0; private shake = 0; /** Seconds of the song that are seen ahead. */ ahead = 1.6; readonly far: number; readonly width: number; private spin: number[]
   constructor(readonly look: RhythmLook, readonly lanes: number, colors: string[], dark: string, readonly arrows: boolean, readonly track: Track) {
     const ring = look === 'ring', far = this.far = look === 'road' ? 19 : 8.4; this.width = ring ? (R + 0.6) * 2 : lanes * LANE; this.colors = laneColors(lanes, colors).map((c) => new Color(c)); const a = angles(lanes, arrows), five = <T>(l: T[]) => Array.from({ length: 5 }, (_, i) => l[Math.min(i, l.length - 1)]); this.spin = arrows ? [Math.PI / 2, Math.PI, 0, -Math.PI / 2] : []
@@ -121,7 +120,7 @@ export class Board {
     const flags = { RING: ring, LANES: lanes, FAR: far.toFixed(1) }, mat = (name: string, code: string, o: Partial<ShaderOptions> = {}) => new Shader({ name, code, uniforms: this.u, transparent: true, depthWrite: false, side: DoubleSide, ...o, flags: { ...flags, ...o.flags } }), add = (m: Mesh, order: number) => { m.frustumCulled = false; m.renderOrder = order; m.castShadow = m.receiveShadow = false; this.group.add(m); return m }
     const flat = ring ? new PlaneGeometry(8, 8) : new PlaneGeometry(lanes * LANE + 1.6, far + 1).translate(0, far / 2 - 0.5, 0), board = add(new Mesh(flat, mat('song board', BOARD)), 20); board.name = 'shade'; if (!ring) { board.rotation.x = Math.PI / 2 }
     this.pucks = new InstancedMesh(arrows ? arrow() : puck(), mat('notes', PUCK, { depthTest: false }), NOTES); this.tint = new InstancedBufferAttribute(new Float32Array(NOTES * 4), 4).setUsage(DynamicDrawUsage); this.pucks.geometry.setAttribute('aTint', this.tint); add(this.pucks, 23)
-    this.thorns = new InstancedMesh(thorn(), mat('thorns', PUCK, { transparent: false, depthWrite: true, flags: { THORN: 1 } }), 16); this.thornTint = new InstancedBufferAttribute(new Float32Array(64), 4).setUsage(DynamicDrawUsage); this.thorns.geometry.setAttribute('aTint', this.thornTint); add(this.thorns, 22)
+    this.thorns = new InstancedMesh(thorn(), mat('thorns', PUCK, { transparent: false, depthWrite: true, flags: { THORN: 1 } }), 16); this.thorns.geometry.setAttribute('aTint', new InstancedBufferAttribute(new Float32Array(64).map((_, i) => [BAD.r, BAD.g, BAD.b, 2][i % 4]), 4)); add(this.thorns, 22)
     const many = (g: BufferGeometry, n: number) => { const x = new InstancedBufferGeometry(); x.index = g.index; for (const k of ['position', 'uv']) x.setAttribute(k, g.getAttribute(k)); x.instanceCount = 0; const a1 = new InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(DynamicDrawUsage), a2 = new InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(DynamicDrawUsage); return [x, a1, a2] as const }
     { const [x, a1, a2] = many(new PlaneGeometry(1, 1, 1, 14), BANDS); x.setAttribute('aSpan', this.span = a1); x.setAttribute('aTint', this.bandTint = a2); this.bands = add(new Mesh(x, mat('held notes', BAND)), 21) }
     { const [x, a1, a2] = many(new PlaneGeometry(1, 1).rotateY(Math.PI), BURSTS); x.setAttribute('aAt', this.burstAt = a1); x.setAttribute('aTint', this.burstTint = a2); a2.array.fill(1); x.instanceCount = BURSTS; this.bursts = add(new Mesh(x, mat('strikes', BURST, { blending: AdditiveBlending, depthTest: false })), 24) }
@@ -150,10 +149,10 @@ export class Board {
       if (x.end > x.at && b < BANDS && x.state !== 2) { const e = Math.min(1, (x.end - t) / ahead), a = x.state === 1 ? Math.max(0, k) : k, held = x.state === 1 ? 1 : 0, w = x.to === undefined ? 0 : (a - k) / Math.max(1e-4, (x.end - x.at) / ahead), l0 = x.lane + ((x.to ?? x.lane) - x.lane) * w * w * (3 - 2 * w); if (e > a) { this.span.setXYZW(b, l0, x.to === undefined || e >= 1 && x.end - t > ahead ? l0 + ((x.to ?? x.lane) - l0) * (x.to === undefined ? 0 : 1) : x.to, Math.max(-0.05, a), e); this.bandTint.setXYZW(b++, c.r, c.g, c.b, lost ? -1 : held) } }
       if (x.to !== undefined && x.state < 2 && n < NOTES) this.put(n++, x.to, (x.end - t) / ahead, this.colors[x.to], 0, Math.min(1, (1 - (x.end - t) / ahead) * 5), 0.72)
       if (x.state === 1) { if (n < NOTES) this.put(n++, x.lane, 0, c, x.gold ? 1 : 0, 1, 1.08); continue } if (x.state === 2) continue
-      if (x.avoid) { if (h < 16 && k > -0.12) { this.spot(x.lane, _p, k); if (!ring) _p.y = 0.3; _q.setFromAxisAngle(Z, u.uTime.value * 2.4 + x.lane); const s = (ring ? 0.35 + 0.65 * (1 - k) : 1) * 0.33; this.thorns.setMatrixAt(h, _m.compose(_p, _q, _s.setScalar(s))); this.thornTint.setXYZW(h++, BAD.r, BAD.g, BAD.b, 2 + 0.98 * Math.max(0.01, show)) } continue }
+      if (x.avoid) { if (h < 16 && k > -0.12) { this.spot(x.lane, _p, k); if (!ring) _p.y = 0.3; _q.setFromAxisAngle(Z, u.uTime.value * 2.4 + x.lane); const s = (ring ? 0.35 + 0.65 * (1 - k) : 1) * 0.33 * Math.sqrt(Math.max(0.01, show * u.uFade.value)); this.thorns.setMatrixAt(h++, _m.compose(_p, _q, _s.setScalar(s))) } continue } // a thorn hides its own back, so it cannot be see-through: it grows into view
       if (n < NOTES && k > -0.14) this.put(n++, x.lane, k, c, lost ? 3 : x.gold ? 1 : 0, show * (k < 0 ? 1 + k * 7 : 1), 1)
     }
-    this.pucks.count = n; this.pucks.instanceMatrix.needsUpdate = this.tint.needsUpdate = true; this.thorns.count = h; this.thorns.instanceMatrix.needsUpdate = this.thornTint.needsUpdate = true; (this.bands.geometry as InstancedBufferGeometry).instanceCount = b; this.span.needsUpdate = this.bandTint.needsUpdate = true
+    this.pucks.count = n; this.pucks.instanceMatrix.needsUpdate = this.tint.needsUpdate = true; this.thorns.count = h; this.thorns.instanceMatrix.needsUpdate = true; (this.bands.geometry as InstancedBufferGeometry).instanceCount = b; this.span.needsUpdate = this.bandTint.needsUpdate = true
   }
   private put(i: number, lane: number, k: number, c: Color, kind: number, show: number, size: number) {
     const ring = this.look === 'ring'; this.spot(lane, _p, k); if (ring) { _q.setFromAxisAngle(_s.set(1, 0, 0), -Math.PI / 2); size *= 0.24 + 0.76 * (1 - k) } else _q.identity()
