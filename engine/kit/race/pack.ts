@@ -20,7 +20,7 @@ const FIELD = {
   normal: { top: 0.97, range: 0.2, front: 0.25, edge: -0.006, lo: 0.56, hi: 1.07, wind: 0.045, pace: 0.925, spread: 0.1, waits: 0.75 },
   hard: { top: 1.03, range: 0.13, front: 0.4, edge: 0.012, lo: 0.6, hi: 1.12, wind: 0.035, pace: 0.965, spread: 0.1, waits: 0.4 },
 }
-/** Between gates form is how fast somebody is beside the drivers there: with boats a beginner 0.7 and an expert 0.92, on sledges 0.92 and 1. So there the row thins out sooner. */
+/** Between gates form is how fast somebody is beside the drivers there: with boats a beginner 0.87 and an expert 0.96, on sledges 0.92 and 1. So there the row thins out sooner. */
 const OPEN = { easy: { top: 0.74, range: 0.3 }, normal: { top: 0.93, range: 0.3 }, hard: { top: 0.99, range: 0.17 } }
 /** Metres between two of the row, near the person, and how much of their own speed drivers give up or find in themselves to be where they should: rivals, and the rest. */
 const REACH = { row: 15, rival: 0.07, rest: 0.085, unseen: 0.14, afar: 0.18, strong: 0.18, soft: 14 }
