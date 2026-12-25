@@ -17,7 +17,7 @@ import { curtain } from '../core/loading'
 import { iconAuthors } from './icons'
 import { lettering, splitTitle, type LetterOptions } from './letters'
 import { Confetti, MoteField } from './motes'
-import { RowList, rowsOf, type OpenSheet, type Row, type RowOptions, type SheetOptions } from './rows'
+import { RowList, rowsOf, type OpenSheet, type Row, type RowOptions, type Rows, type SheetOptions } from './rows'
 import type { StandingOptions } from './standings'
 import { Tally } from './tally'
 import { div, esc } from './ui'
@@ -122,9 +122,9 @@ export interface ShellOptions {
   /** The rules of a round, in the settings and in the lobby: { difficulty: ['Easy', 'Normal', 'Hard'] }, or with options: { difficulty: { label, choices, value: 'Normal' } }. Read them with g.option('difficulty'). */
   options?: Record<string, SettingOptions | (string | ChoiceOptions)[]>
   /** Your own rows on the settings page: [{ id: 'hum', label: 'Engine hum', group: 'sound', slide: [0.8, 0, 1] }]. What has an id is kept and read with g.option('hum'); get and set reach into your code instead. */
-  settings?: RowOptions[]
+  settings?: Rows
   /** Your own buttons in the pause menu: [{ label: 'Field guide', icon: 'book', run: (g) => guide(g) }]. What they open lies over it. */
-  pause?: RowOptions[]
+  pause?: Rows
   /** Things each player chooses before the game starts, by name: { car: { label: 'Choose your car', items: [...] } }. Read them as player.data.car. */
   picks?: Record<string, PickOptions | (MenuItemOptions | string)[]>
   /** What it is about and what is good to know, for How to play. Moves, goal and finds have their cards already; a sentence with [jump] goes on the card of that button. *word* stands out. Cards of your own: { title: 'Shield', icon: 'shield', text: 'Holds one hit' }. */
@@ -202,7 +202,7 @@ interface Sheet { el: HTMLElement; body: HTMLElement; layer: Layer; close: () =>
 interface SheetLook extends Pick2 { back?: () => void; wide?: boolean; cls?: string; /** Not one of the shell's own. */ game?: boolean; /** There is no way back. */ stays?: boolean; /** Puts in what stands on it, and gives what is lit at first. */ fill?: (s: Sheet) => HTMLElement | undefined }
 type Pick2 = Omit<SheetOptions, 'title' | 'text' | 'rows' | 'tabs' | 'cancel' | 'start'>
 /** A button of the game's own at work, on the title or in the pause menu. */
-interface Errand { /** The screens that were open before. */ had: Set<Layer>; /** Its function has come to its end. */ ran: boolean; /** Waits that it began. */ waits: number; idle: number; /** Gives back what it had borrowed. */ back: () => void }
+interface Errand { /** The screens that were open before. */ had: Set<Layer>; /** Its function has come to its end. */ ran: boolean; /** Waits that it began. */ waits: number; /** Its end is being looked at. */ asked: boolean; /** Gives back what it had borrowed. */ back: () => void }
 
 const NONE: Menu = { modes: [], levels: [], options: {}, picks: {}, settings: [], pause: [] }
 /** The parts of the settings page. */ const PAGES = ['game', 'sound', 'controls', 'picture'] as const
@@ -283,10 +283,12 @@ export class Shell {
    */
   within<T>(fn: () => T, where = 'a button of the menu'): T | undefined {
     const { g, ui } = this, G = g as any, title = g.demo, real = this.behind; if (this.errand || !title && !this.paused) { const out = guard(where, fn); (out as any)?.then?.(undefined, (e: unknown) => report(e, where)); return out } if (title && !real) return
-    const copy = { save: G.save, session: G.session, go: G.go, sfx: G.sfx, music: G.music, wait: G.wait }, go = real?.go ?? copy.go, held = g.paused, E: Errand = this.errand = { had: new Set(ui.nav.layers), ran: false, waits: 0, idle: 0, back: () => { Object.assign(G, copy); if (title && !this.leaving && g.demo) g.paused = held } }
+    const copy = { save: G.save, session: G.session, go: G.go, sfx: G.sfx, music: G.music, wait: G.wait }, go = real?.go ?? copy.go, held = g.paused, E: Errand = this.errand = { had: new Set(ui.nav.layers), ran: false, waits: 0, asked: false, back: () => { Object.assign(G, copy); if (title && !this.leaving && g.demo) g.paused = held } }
     Object.assign(G, real, { go: (name: string, params?: any) => { if (title) this.solo = name !== 'play'; G.go = go; this.go(name, params) } /* a button of the game's own starts a scene for whoever pressed it */, wait: (s: number) => { E.waits++; return new Promise<void>((r) => { ui.later(s, () => { E.waits--; r() }) }) } }); g.paused = true
-    const out = guard(where, fn), ran = () => { E.ran = true }; if (typeof (out as any)?.then === 'function') (out as any).then(ran, (e: unknown) => { report(e, where); ran() }); else { ran(); if (!this.leaving && !this.at(E)) this.finish() } return out
+    const out = guard(where, fn), ran = () => { E.ran = true; void this.done(E) }; if (typeof (out as any)?.then === 'function') (out as any).then(ran, (e: unknown) => { report(e, where); ran() }); else { E.ran = true; if (!this.leaving && !this.at(E)) this.finish() } return out
   }
+  /** Ends it when nothing is open any more. Whoever waited for the last screen goes on first, and may open another. */
+  private async done(E: Errand) { if (E.asked || !E.ran || this.at(E)) return; E.asked = true; for (let i = 0; i < 24; i++) await null; E.asked = false; if (E === this.errand && !this.leaving && !this.at(E)) this.finish() }
   /** Is a screen of it still open, or does it wait? */
   private at(E: Errand) { const { nav, talk } = this.ui; return E.waits > 0 || talk.busy || nav.layers.some((l) => !E.had.has(l) && l !== this.homeLayer) }
   private finish() { const E = this.errand; if (!E) return; this.errand = undefined; E.back(); this.spoke = this.g.demo; this.renote(); this.paused?.list.sync() }
@@ -347,8 +349,8 @@ export class Shell {
   /** Under which name a level is kept in $won. Levels of a mode of their own count for that mode only. */
   private name(l: Level, m?: Mode) { return m?.levels ? `${m.id}/${l.id}` : String(l.id) }
   /** @internal another screen in place of the cards of the levels, such as a list of songs */ choose?: (list: { id: string; locked: boolean | string; stars?: number }[], at: string, then: (id: string) => void) => void
-  /** @internal rows that parts of the engine add to the settings; group says where: 'game', 'sound', 'controls', 'picture' */ readonly more: Row[] = []
-  /** @internal buttons that parts of the engine add to the pause menu. order: Resume 0, Restart 10, the game's own 20, How to play 30, Settings 40, Quit 90 */ readonly halts: (Row & { order: number })[] = []
+  /** @internal rows that parts of the engine add to the settings; group says where: 'game', 'sound', 'controls', 'picture' */ readonly more: RowOptions[] = []
+  /** @internal buttons that parts of the engine add to the pause menu. order: Resume 0, Restart 10, the game's own 20, How to play 30, Settings 40, Quit 90 */ readonly halts: (RowOptions & { order: number })[] = []
   /** Goes on from a mode: levels, players, choices, then the scene. */
   begin(mode?: Mode) {
     const list = this.levelsOf(mode); if (!list.length) { this.seats(mode, undefined, list); return }
@@ -484,7 +486,7 @@ export class Shell {
   /** The game's own rows of the settings, and those of other parts of the engine, by the part of the page they stand in. */
   private mine() {
     const { g } = this, out = new Map<string, Row[]>(); let at = 'game'; const put = (r: Row) => { if (r.group !== undefined) { const low = r.group.toLowerCase(); at = (PAGES as readonly string[]).includes(low) ? low : r.group } out.set(at, [...out.get(at) ?? [], { ...r, group: undefined }]) }
-    for (const r of this.more) { at = 'game'; put({ ...r, theirs: true }) } at = 'game'
+    for (const r of rowsOf(g, this.more, 'shell.more')) { at = 'game'; put(r) } at = 'game'
     for (const r of this.o.settings) put(r.id !== undefined && !r.get && !r.run ? { ...r, get: () => this.option(r.id!), set: (v) => { this.setOption(r.id!, v); r.set?.(v, g) } } : r); return out
   }
 
@@ -527,7 +529,7 @@ export class Shell {
   /** What the pause menu offers. */
   private offers(): Row[] {
     const { g } = this, w = (k: Word) => this.word(k), all: (Row & { order: number })[] = [
-      { id: 'resume', label: w('resume'), icon: 'play', main: true, order: 0, run: () => this.resume() }, { id: 'how', label: w('how'), icon: 'help', order: 30, run: () => { this.howto() } }, { id: 'settings', label: w('settings'), icon: 'gear', order: 40, run: () => { this.settings() } }, ...this.o.pause.map((r) => ({ ...r, order: 20 })), ...this.halts.map((r) => ({ ...r, theirs: true })),
+      { id: 'resume', label: w('resume'), icon: 'play', main: true, order: 0, run: () => this.resume() }, { id: 'how', label: w('how'), icon: 'help', order: 30, run: () => { this.howto() } }, { id: 'settings', label: w('settings'), icon: 'gear', order: 40, run: () => { this.settings() } }, ...this.o.pause.map((r) => ({ ...r, order: 20 })), ...this.halts.flatMap(({ order, ...r }) => rowsOf(g, [r], 'shell.halts').map((x) => ({ ...x, order }))),
     ]
     if (!this.online) all.push({ id: 'restart', label: w('restart'), icon: 'restart', order: 10, run: () => this.sure('restart', () => this.go(g.sceneName, g.sceneParams)) }); if (this.hasTitle) all.push({ id: 'quit', label: w('quit'), icon: 'exit', order: 90, run: () => this.online ? this.quit() : this.sure('quit', () => this.quit()) })
     return all.sort((a, b) => a.order - b.order)
@@ -666,7 +668,7 @@ export class Shell {
   }
 
   /** @internal */ frame(dt: number) {
-    const { ui, g } = this; this.stepping = false; this.fx = this.fx.filter((f) => f(dt)); const E = this.errand; if (E && !this.leaving) { E.idle = E.ran && !this.at(E) ? E.idle + 1 : 0; if (E.idle > 2) this.finish() } // what waited for the last screen may open another
+    const { ui, g } = this; this.stepping = false; this.fx = this.fx.filter((f) => f(dt)); if (this.errand) void this.done(this.errand)
     if (this.lent && g.render.rigs.length === 1 && !g.demo) { const L = this.lent, r = g.render.rigs[0].three as PerspectiveCamera; L.k = damp(L.k, L.to, 5, dt); if (!L.to && Math.abs(L.k) < 0.01) { this.lent = undefined; r.clearViewOffset() } else r.setViewOffset(ui.w, ui.h, ui.tall ? 0 : 0.17 * ui.w * L.k, ui.tall ? 0.2 * ui.h * Math.abs(L.k) : 0, ui.w, ui.h) }
     if (g.demo && g.render.rigs[0]) { this.aim(g.render.rigs[0].three as PerspectiveCamera, dt); for (const p of g.players) if (p.entity) p.entity.safe = 1 }
     if (this.aside >= 0 && g.render.rigs.length === 1) { this.aside = damp(this.aside, 1, 3.2, dt); const k = this.aside, r = g.render.rigs[0].three as PerspectiveCamera; r.setViewOffset(ui.w, ui.h, ui.tall ? 0 : 0.21 * ui.w * k, ui.tall ? 0.2 * ui.h * k : 0, ui.w, ui.h) }

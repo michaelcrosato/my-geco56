@@ -49,14 +49,16 @@ export interface RowOptions {
   /** Runs when it is lit, to show something in the scene: () => { car.data.look = 'red' }. */
   light?: (g: Game) => void
 }
+/** Rows as a game writes them: with options, or only words. What is false is left out: [a, stars > 3 && b]. */
+export type Rows = (RowOptions | string | false | null | undefined)[]
 export interface SheetOptions {
   title?: string
   /** A line under the title. */
   text?: string
-  /** What stands on it: words, or with options. As a function it is asked again after every change: () => [ … ]. */
-  rows?: (RowOptions | string)[] | (() => (RowOptions | string)[])
+  /** What stands on it: words, or with options. False leaves one out. As a function it is asked again after every change: () => [ … ]. */
+  rows?: Rows | (() => Rows)
   /** Several pages by name instead: { Engine: [ … ], Paint: () => [ … ] }. Shoulder buttons, Q and E turn them. */
-  tabs?: Record<string, (RowOptions | string)[] | (() => (RowOptions | string)[])>
+  tabs?: Record<string, Rows | (() => Rows)>
   /** At a side the scene stays clear and moves over, for a garage or a wardrobe; upright it is below. Default 'center'. */
   at?: 'left' | 'center' | 'right'
   /** Can be left without choosing; the result is then null. Default true. */
@@ -97,10 +99,10 @@ function scale([, least, most]: number[]) {
 }
 
 /** Writes out the short forms of a list of rows, and stops at one that cannot work. keeps: the engine remembers the value of a row with an id. */
-export function rowsOf(g: Game, list: (RowOptions | string)[], where: string, keeps = false): Row[] {
+export function rowsOf(g: Game, list: Rows, where: string, keeps = false): Row[] {
   if (!Array.isArray(list)) fail(`${where} should be a list of rows, but is ${JSON.stringify(list)}.`, "Example: [{ label: 'Speed', slide: [5, 1, 9], set: (v) => { T.speed = v } }, { label: 'Start', run: () => start() }].")
-  const seen = new Set<string>(); return list.map((x, i) => {
-    const at = `${where}[${i}]`, r = typeof x === 'string' ? { label: x } : check(x, 'RowOptions', at) as RowOptions; if (!r || typeof r !== 'object') fail(`${at} is ${JSON.stringify(r)}, not a row.`, 'Leave out what is not there: rows: [a, ...(more ? [b] : [])].')
+  const seen = new Set<string>(); return list.flatMap((x, i): Row[] => {
+    if (x === false || x === null || x === undefined) return []; const at = `${where}[${i}]`, r = typeof x === 'string' ? { label: x } : check(x, 'RowOptions', at) as RowOptions; if (typeof r !== 'object') fail(`${at} is ${JSON.stringify(r)}, not a row.`, "Give it options, or only words: 'Drive'.")
     if (r.id !== undefined) { if (seen.has(r.id)) fail(`${where}: two rows have the id "${r.id}".`, 'Give every one its own id.'); seen.add(r.id) }
     const kinds = KINDS.filter((k) => r[k] !== undefined), kind = kinds[0], name = r.label ?? r.id ?? r.keys ?? ''; if (kinds.length > 1) fail(`${at} has ${kinds.join(' and ')}, but a row does one thing.`, 'Make a row for each.')
     if (kind === 'slide') {
@@ -115,7 +117,7 @@ export function rowsOf(g: Game, list: (RowOptions | string)[], where: string, ke
     if (pick && !pick.length) fail(`${at} "${name}": there is nothing to pick from.`, "Example: pick: ['Low', 'High'].")
     if (pick && r.value !== undefined && !pick.some((c) => c.id === r.value)) fail(`${at} "${name}": value is ${JSON.stringify(r.value)}, which is not one of its choices.`, `Choices: ${pick.map((c) => c.id).join(', ')}.`)
     if (VALUES.some((k) => k === kind) && !r.set && !(keeps && r.id)) warn(`${at} "${name}" can be changed, but nobody hears of it.`, keeps ? `Give it an id and read it with g.option('…'), or set: (v) => { … }.` : 'Say what it changes: set: (v) => { T.speed = v }.')
-    return { ...r, pick, note: r.note ?? (kind || r.id !== undefined ? r.text : undefined), theirs: true }
+    return [{ ...r, pick, note: r.note ?? (kind || r.id !== undefined ? r.text : undefined), theirs: true }]
   })
 }
 

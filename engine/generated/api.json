@@ -25199,12 +25199,12 @@
      "doc": "A line under the title."
     },
     "rows": {
-     "type": "(string | RowOptions)[] | (() => (RowOptions | string)[])",
+     "type": "Rows | (() => Rows)",
      "optional": true,
-     "doc": "What stands on it: words, or with options. As a function it is asked again after every change: () => [ … ]."
+     "doc": "What stands on it: words, or with options. False leaves one out. As a function it is asked again after every change: () => [ … ]."
     },
     "tabs": {
-     "type": "Record<string, (string | RowOptions)[] | (() => (RowOptions | string)[])>",
+     "type": "Record<string, Rows | (() => Rows)>",
      "optional": true,
      "doc": "Several pages by name instead: { Engine: [ … ], Paint: () => [ … ] }. Shoulder buttons, Q and E turn them."
     },
@@ -25264,12 +25264,12 @@
      "doc": "The rules of a round, in the settings and in the lobby: { difficulty: ['Easy', 'Normal', 'Hard'] }, or with options: { difficulty: { label, choices, value: 'Normal' } }. Read them with g.option('difficulty')."
     },
     "settings": {
-     "type": "RowOptions[]",
+     "type": "Rows",
      "optional": true,
      "doc": "Your own rows on the settings page: [{ id: 'hum', label: 'Engine hum', group: 'sound', slide: [0.8, 0, 1] }]. What has an id is kept and read with g.option('hum'); get and set reach into your code instead."
     },
     "pause": {
-     "type": "RowOptions[]",
+     "type": "Rows",
      "optional": true,
      "doc": "Your own buttons in the pause menu: [{ label: 'Field guide', icon: 'book', run: (g) => guide(g) }]. What they open lies over it."
     },
@@ -29546,6 +29546,10 @@
   "RoomKind": {
    "is": "'none' | 'auto' | 'hall' | 'cave' | 'room' | 'outdoor' | 'cathedral' | 'tunnel'",
    "doc": ""
+  },
+  "Rows": {
+   "is": "(RowOptions | string | false | null)[]",
+   "doc": "Rows as a game writes them: with options, or only words. What is false is left out: [a, stars > 3 && b]."
   },
   "SceneFn": {
    "is": "(g: Game, params: any) => void | ((dt: number) => void) | SceneHooks | Promise<void>",
