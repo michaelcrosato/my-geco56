@@ -40,7 +40,7 @@ struct Vary { q: vec2f }
 @fragment fn paint(v: Vary) -> @location(0) vec4f {
   let r = v.q.x; let s = min(v.q.y, 1.0 - v.q.y) * r; let side = 1.0 - smoothstep(0.0, 0.012, s); let rim = smoothstep(0.975, 0.995, r); let sure = (1.0 - smoothstep(m.uSure - 0.01, m.uSure + 0.01, r)) * step(0.01, m.uSure);
   let far = smoothstep(m.uNear - 0.006, m.uNear + 0.006, r) * step(0.01, m.uNear); let fill = (0.26 - 0.17 * r) * (1.0 - 0.45 * far); let edge = (1.0 - smoothstep(0.0, 0.008, abs(r - m.uNear))) * step(0.01, m.uNear);
-  let a = (fill + 0.3 * side * (1.0 - r * 0.6) + 0.28 * rim + 0.24 * sure + 0.12 * edge) * smoothstep(0.02, 0.06, r) * m.uAll * (1.0 - 0.3 * m.uDark); return vec4f(mix(m.uColor, vec3f(1.0, 0.62, 0.1), sure * 0.6) * (1.25 - 0.85 * m.uDark), a); // at night the eye is used to little light
+  let a = (fill + 0.3 * side * (1.0 - r * 0.6) + 0.28 * rim + 0.24 * sure + 0.12 * edge) * smoothstep(0.02, 0.06, r) * m.uAll * (1.0 - 0.42 * m.uDark); return vec4f(mix(m.uColor, vec3f(1.0, 0.62, 0.1), sure * 0.6) * (1.25 - 0.85 * m.uDark), a); // at night the eye is used to little light
 }` }))
     m.frustumCulled = false; m.renderOrder = 3; m.name = 'sight'; return m
   }

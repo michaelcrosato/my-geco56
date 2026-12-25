@@ -15,14 +15,14 @@ declare module '../ui/hud' {
   }
 }
 const MOST = 4, ROUND = 2 * Math.PI * 27, HUE = { calm: '#eef4ff', dawns: '#ffcf4a', seen: '#ff4a34' }, STAGE: Record<AlarmLevel, string> = { calm: '', caution: '#ffd75a', search: '#ff9a3a', alert: '#ff4a34' }
-const CSS = '.geco-eye{display:block;width:calc(var(--u)*50);height:calc(var(--u)*50);overflow:visible;filter:drop-shadow(0 1px 2px rgba(0,0,0,.6));transition:opacity .3s}.geco-eye path,.geco-eye circle{fill:none;stroke-linecap:round;stroke-linejoin:round}.geco-arcs{position:absolute;inset:0;overflow:hidden;pointer-events:none}.geco-arcs svg{position:absolute;left:0;top:0;width:calc(var(--u)*92);height:calc(var(--u)*46);margin:calc(var(--u)*-23) 0 0 calc(var(--u)*-46);opacity:0;will-change:transform,opacity;filter:drop-shadow(0 1px 3px rgba(0,0,0,.65))}'
+const CSS = '.geco-eye{display:block;width:calc(var(--u)*50);height:calc(var(--u)*50);overflow:visible;filter:drop-shadow(0 1px 2px rgba(0,0,0,.6));transition:opacity .3s}.geco-eye path,.geco-eye circle{stroke-linecap:round;stroke-linejoin:round}.geco-arcs{position:absolute;inset:0;overflow:hidden;pointer-events:none}.geco-arcs svg{position:absolute;left:0;top:0;width:calc(var(--u)*92);height:calc(var(--u)*46);margin:calc(var(--u)*-23) 0 0 calc(var(--u)*-46);opacity:0;will-change:transform,opacity;filter:drop-shadow(0 1px 3px rgba(0,0,0,.65))}'
 interface Sign { hud: Hud; svg: SVGElement; arcs: HTMLElement; bows: SVGElement[]; open: number; sure: number; lit: number; ear: number; drawn: Record<string, string>; /** Who had noticed it lately, and how sure they were. */ by: Map<Brain, number> }
 const signs = new WeakMap<Game, Sign[]>(), _v = new Vector3()
 
 /** Whose eye it is. */
 const owner = (g: Game, s: Sign) => ((s.hud.player ?? g.player)?.entity) as (Entity & { hiding?: Entity }) | undefined
 function make(hud: Hud, at: HudAnchor): Sign {
-  const el = hud.html('$eye', '<svg class="geco-eye" viewBox="0 0 64 64"><circle cx="32" cy="32" r="27" stroke="#0009" stroke-width="5"/><circle cx="32" cy="32" r="27" stroke-width="4" transform="rotate(-90 32 32)"/><path stroke-width="3.4"/><circle cx="32" cy="32" r="6" stroke="none"/><path d="M57 22a14 14 0 0 1 0 20M63 17a22 22 0 0 1 0 30" stroke="#ffcf4a" stroke-width="3"/></svg>', { at, plate: false }), arcs = document.createElement('div'); arcs.className = 'geco-arcs'
+  const el = hud.html('$eye', '<svg class="geco-eye" viewBox="0 0 64 64" fill="none"><circle cx="32" cy="32" r="27" stroke="#0009" stroke-width="5"/><circle cx="32" cy="32" r="27" stroke-width="4" transform="rotate(-90 32 32)"/><path stroke-width="3.4"/><circle cx="32" cy="32" r="6" stroke="none"/><path d="M57 22a14 14 0 0 1 0 20M63 17a22 22 0 0 1 0 30" stroke="#ffcf4a" stroke-width="3"/></svg>', { at, plate: false }), arcs = document.createElement('div'); arcs.className = 'geco-arcs'
   arcs.innerHTML = '<svg viewBox="-46 -23 92 46"><path d="M-38 12Q0 -18 38 12Q0 -4 -38 12Z"/><path d="M0 -20l7 9h-14z"/></svg>'.repeat(MOST); hud.el.append(arcs); return { hud, svg: el.querySelector('svg')!, arcs, bows: [...arcs.querySelectorAll('svg')], open: 0, sure: 0, lit: 0, ear: 0, drawn: {}, by: new Map() }
 }
 const drop = (s: Sign) => { s.hud.remove('$eye'); s.arcs.remove() }
