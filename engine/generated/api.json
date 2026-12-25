@@ -5314,8 +5314,8 @@
     },
     {
      "name": "kind",
-     "sig": "kind: Figure",
-     "doc": "Who they are, for a rider or a runner: what the racer's driver says, else a kind of creature."
+     "sig": "kind: CreatureKind",
+     "doc": "Who they are, for a rider or a runner: a kind of creature, or whatever the racer's driver says."
     },
     {
      "name": "name",

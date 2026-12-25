@@ -8,6 +8,7 @@ import { Player } from '../../input/input'
 import { iconSvg } from '../../ui/icons'
 import { titleOf, type Track, type TrackOptions } from '../../world/track'
 import { Vehicle, type Tuning, type TuningOptions, type VehicleKind } from '../vehicle'
+import type { CreatureKind } from '../../char/creature-kinds'
 import { figure, lives, type Figure } from '../figure'
 import { Recording } from '../record'
 import { DRIVERS } from '../garage/driver'
@@ -107,7 +108,7 @@ export interface RaceOptions {
   done?: (results: RaceResult[], race: any) => void
 }
 /** Somebody who wants to take part: what craft is told. */
-export interface Entrant { /** From 0, the first in the row. */ index: number; name: string; /** Their colour, #rrggbb. */ color: string; /** Who they are, for a rider or a runner: what the racer's driver says, else a kind of creature. */ kind: Figure; /** Where they start, and which way they look. */ pos: [number, number, number]; yaw: number; /** The person who steers it. Nobody for computer drivers. */ player?: Player }
+export interface Entrant { /** From 0, the first in the row. */ index: number; name: string; /** Their colour, #rrggbb. */ color: string; /** Who they are, for a rider or a runner: a kind of creature, or whatever the racer's driver says. */ kind: CreatureKind; /** Where they start, and which way they look. */ pos: [number, number, number]; yaw: number; /** The person who steers it. Nobody for computer drivers. */ player?: Player }
 export interface RaceResult { place: number; name: string; time: number; best: number; color: string; player: boolean; points: number; racer: Racer }
 /** One of those taking part. */
 export class Racer {
@@ -188,7 +189,7 @@ export class Race {
       // People get the first faces of the cast, computer drivers any of the others.
       const first = s.p && !s.name ? CAST.findIndex((x) => !taken(x[0])) : CAST.findIndex((x) => x[0] === s.name && !used.has(x[0])), c = CAST[first >= 0 ? first : cast.find((k) => k >= here && !taken(CAST[k][0])) ?? cast[i % cast.length]]; used.add(c[0]); const spot = T.grid(i), built = kind === 'kart' || s.kind === 'kart', mine: TuningOptions = {}; if (!given) s.feel = { speed: c[7][0], accel: c[7][1], weight: c[7][2] }
       for (const k of ['speed', 'accel', 'brake', 'turn', 'circle', 'grip', 'weight', 'drift', 'charge', 'boost', 'nitro', 'hop', 'offroad', 'slope', 'travel', 'lean'] as const) if (s[k] !== undefined) (mine as any)[k] = s[k]
-      const name = s.name ?? (s.p && !s.p.bot && people.length > 1 ? s.p.name : c[0]), { p: _who, ...said } = s; if (o.craft && !s.vehicle) { const sits = s.driver, who: Entrant = { index: i, name, color: `#${new Color(s.color ?? c[3]).getHexString()}`, kind: sits !== undefined && typeof sits !== 'boolean' ? sits : KIN[c[1]] ?? c[1], pos: [spot.pos.x, spot.pos.y, spot.pos.z], yaw: spot.yaw, player: s.p }; s.vehicle = guard('g.race → craft', () => o.craft!(who)) ?? fail('g.race → craft gave nothing to race with.', 'It has to return what it makes: craft: (who) => g.actor(sled, { step }).') }
+      const name = s.name ?? (s.p && !s.p.bot && people.length > 1 ? s.p.name : c[0]), { p: _who, ...said } = s; if (o.craft && !s.vehicle) { const sits = s.driver, who: Entrant = { index: i, name, color: `#${new Color(s.color ?? c[3]).getHexString()}`, kind: (sits !== undefined && typeof sits !== 'boolean' ? sits : KIN[c[1]] ?? c[1]) as CreatureKind, pos: [spot.pos.x, spot.pos.y, spot.pos.z], yaw: spot.yaw, player: s.p }; s.vehicle = guard('g.race → craft', () => o.craft!(who)) ?? fail('g.race → craft gave nothing to race with.', 'It has to return what it makes: craft: (who) => g.actor(sled, { step }).') }
       const v = mount(g, s, { kind, model: o.kind, color: s.color ?? c[3], accent: s.accent ?? (s.color ? undefined : c[4]), style: s.style ?? (built && !s.model ? c[2] : undefined), driver: c[1], number: s.number ?? i + 1, seed: `${c[0]}${i}`, tune: mine, at: spot.pos, where: `g.race → racers[${i}]` })
       const r = new Racer(v, i); r.given = said; if (!(v instanceof Vehicle)) r._kin = s.driver && typeof s.driver !== 'boolean' ? s.driver : KIN[c[1]] ?? c[1]; r.name = name; r.color = String(s.color ?? (said.vehicle ? v.look.color : undefined) ?? c[3]); v.name = r.name; if (!C && v instanceof Vehicle) v.track = T; v.held = true; this.stand(r, spot); r.place = i + 1; v.data.racer = r
       const skill = clamp((s.skill ?? c[5]) + L.skill, 0.05, 1); r._pace = L.pace; r._delay = this.rng.range(2, 5)

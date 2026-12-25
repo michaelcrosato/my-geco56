@@ -45,7 +45,7 @@ The first gate is the start line, with an arch. `[x, z]` rests on the ground or 
 ```ts
 g.race({ gates, craft: (who) => g.actor(sledge(who.color), { pos: who.pos, rider: who.kind, speed: 24, step }) })   // your own rules: docs actors
 g.race({ gates, width: 8, craft: (who) => g.creature(who.kind, { pos: who.pos }) })                                // on foot, or swimming
-g.race({ gates, craft: (who) => g.vehicle('boat', { model: 'toy_boat', pos: who.pos }) })
+g.race({ gates, craft: (who) => g.vehicle('real_boat', { kind: 'boat', pos: who.pos }) })                          // a boat of the library
 g.race({ gates: [[0, 40, 0], [170, 55, 30], [280, 70, 170], [60, 45, 210]], width: 26, laps: 1 })                   // planes through rings
 ```
 Drivers steer all of them. In your own step take `me.top` for the top speed: the race slows drivers down with it to keep the field together. The camera, places, ghosts, `t.drive({ skill: 0.4 })` and split screen need nothing more.
