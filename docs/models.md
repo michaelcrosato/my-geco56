@@ -1,7 +1,7 @@
 # Your own models
 > `g.model((m) => …)`: painted, bevelled, softly shaded models in a few lines, as cheap to draw as library ones.
 
-For whatever makes the game *yours*. The engine adds bevels, creases, light-to-dark fade and small colour differences, so simple pieces look crafted.
+The engine adds bevels, creases, light-to-dark fade and small colour differences, so simple pieces look crafted.
 ```ts
 const tower = g.model((m) => {
   m.paint('#b7a68c', 'stone'); m.cylinder(1.1, 2.6, { top: 0.92, sides: 12 }).at(0, 1.3)
@@ -26,7 +26,7 @@ g.frame(() => { t.part('flag').rotation.y = Math.sin(g.time * 2) * 0.4 })
 
 **Options** (second argument): `shade`, `fade`, `vary`, `wobble` (hand-made look), `plates` (metres between seams) and `wear` for `hull`, `shape` for collisions (`'hull'` by default, `'mesh'` to walk inside), `seed`.
 
-**In place of a library name**: `hold: staff` puts your own model in a hand (its origin is the grip, a blade points up), `g.pickup({ model: gem })`, `g.shoot({ model: flask })`. For anything else `tower.copy()` is a plain three.js object. Look at your model alone: `./geco shot game --view 6,4,6:0,2,0`.
+**Wherever a library name goes**: `hold: staff` puts your own model in a hand (its origin is the grip, a blade points up), `g.pickup({ model: gem })`, `g.shoot({ model: flask })`. `tower.copy()` is a plain three.js object. Look at your model alone: `./geco shot game --view 6,4,6:0,2,0`.
 
 **A fighter and a boat**, front along +Z, ready for `g.vehicle(model, { kind: 'ship' })` or `{ kind: 'boat' }` (its waterline at y = 0):
 ```ts

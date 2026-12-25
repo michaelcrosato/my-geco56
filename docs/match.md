@@ -55,7 +55,7 @@ await g.replay({ of: [ball, scorer], at: 1, seconds: 2.5 })             // a goa
 - **A shove that is wound up, a pepper that makes fast for a while**: page `abilities`. Computer players use them as well.
 
 ## Rules
-- **The arena** is whatever everybody stands on when the round begins, such as a `g.floor` of pieces that fall (docs: arenas). Whoever falls off or lands on something else is out (`die()` is called), and the game says who pushed them. Several parts, or not found? `arena: entity`, `{ at, r }`, `{ at, size: [w, d] }`, `false`.
+- **The arena** is whatever everybody stands on when the round begins, such as a `g.floor` of pieces that fall (docs: arenas). Whoever falls off, swims or lands on something else is out (`die()` is called), and the game says who pushed them. Several parts, or not found? `arena: entity`, `{ at, r }`, `{ at, size: [w, d] }`, `false`.
 - **Those who are out** drift over the fight as clouds and blow (`out: 'cloud'`, with more than two players), or `'ghost'`, `'bet'`, `false`.
 - **A round always ends**: after `seconds` comes `late`, then a ring of fire closes in.
 - **A round ends** when one player (or team) is left. Default for "still in" is a living entity; say it yourself with `still: (p) => p.data.lives > 0`.

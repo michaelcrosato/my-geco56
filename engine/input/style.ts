@@ -29,7 +29,7 @@ export const STYLE = `
   box-shadow: inset 0 0 0 .085em rgba(255,255,255,.85),0 .1em .24em rgba(0,0,0,.35)
 }
 .geco-tap svg { width: 1.08em; height: 1.08em }
-.geco-tap em { font: 800 .95em/1 var(--g-font,system-ui),system-ui,sans-serif }
+.geco-tap em { font: 800 max(11px,.95em)/1 var(--g-font,system-ui),system-ui,sans-serif }
 .geco-tap.ui-hold::after { content: ''; position: absolute; inset: -.16em; border-radius: 50%; border: .1em dashed currentColor }
 /* touch controls */
 .geco-touch {
