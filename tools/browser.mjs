@@ -56,7 +56,9 @@ function patient(b, flat) {
   }
 }
 async function finished() {
-  if (window.__flat) return window.__flat(); const queue = window.__geco?.g?.render?.gpu?.device?.queue, first = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(r, ms))]); if (!queue?.onSubmittedWorkDone) return
+  // A driver that crashed is asked for again by the game itself; after two crashes the browser refuses for two minutes. A picture of the notice about it helps nobody.
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms)), R = window.__geco?.g?.render; if (R?.gone) { for (let i = 0; R.gone && i < 1500; i++) await wait(100); if (!R.gone) window.__geco.draw() }
+  if (window.__flat) return window.__flat(); const queue = R?.gpu?.device?.queue, first = (p, ms) => Promise.race([p, wait(ms)]); if (!queue?.onSubmittedWorkDone) return
   await first(queue.onSubmittedWorkDone(), 20000); await first(new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))), 500)
 }
 /** GB of free memory below which the driver that keeps its shaders is not used: it takes a third of a gigabyte more for each game, and a system without memory stops whole games. */
