@@ -53,7 +53,7 @@ Five fresh Claude Opus 5.6 agents each built one game from one of [five briefs](
 How to read this:
 - After a lost pair the engine was improved and that game was built again, always against the same game made without it. So the adventure and the racer won in their first round, the brawler in the second, tower defence in the fourth and horror only in the sixth.
 - The games of round f2 were not judged blind. The agent that made the engine played and looked at all five, on every kind of screen.
-- The two games judged in round f1, and the pictures above, were built once more from the agents' unchanged sources after small repairs to the engine. In round f1 two of the three tower defence judges were stopped before they had finished.
+- The two games judged in round f1, and the pictures above, were built once more from the agents' unchanged sources after small repairs to the engine. Since then the engine has got a renderer of its own; the shaders that three of the games in `eval/results/f2/source` had written themselves were translated for it, with a few lines around them. In round f1 two of the three tower defence judges were stopped before they had finished.
 - There is one game without the engine for each brief.
 - Everything ran in Chrome on one computer. Nobody has tried a game on a real phone, in Safari or with a real controller, nor online between two homes. Sound was measured, never heard.
 

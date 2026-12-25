@@ -79,7 +79,7 @@ const BASE = /* css */`
 .ui-tall .ui-home.ui-left .ui-nav{flex:none;align-items:center}
 .ui-tall .ui-home .ui-more{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8u;width:min(100%,350u);align-items:stretch}
 .ui-tall .ui-home .ui-more .ui-btn{flex-direction:column;justify-content:center;min-width:0;min-height:62u;padding:0 4u;gap:5u;font-size:13t;text-align:center;white-space:normal;line-height:1.05}
-.ui-tall .ui-home .ui-more .ui-ic{font-size:21u}
+.ui-tall .ui-home .ui-more .ui-ic{font-size:21u}.ui-tall .ui-home>.ui-hints{display:none}
 .ui-short .ui-home.ui-left .ui-logo{flex:1 1 50%;padding-bottom:12u}
 .ui-short .ui-home.ui-left.ui-crowd .ui-more{flex-direction:row;gap:12u}.ui-short .ui-home.ui-crowd .ui-nav{padding-bottom:12u}.ui-home.ui-crowd{padding-top:calc(var(--g-top) + 14u)}.ui-short .ui-home:not(.ui-left){padding-top:calc(var(--g-top) + 8u)}
 .ui-short .ui-home.ui-left .ui-nav{gap:2u;flex:0 1 auto;padding-top:5u}.ui-short .ui-home.ui-left .ui-more{gap:2u}

@@ -151,7 +151,7 @@ export class Drawer {
     if (t.copies) { if (t.extra.length) { t.extra = []; t.wearOf = '' } } else if (o.isInstancedMesh) { shape.copied = true; this.copies(t, o) } else if (t.extra.length || shape.copied && !t.recs.length && o.isMesh && !o.isSkinnedMesh && !o.isBatchedMesh && !geo.isInstancedBufferGeometry) { const one = gpu.shapes.own('im', LONE).stream; if (t.extra[0] !== one) { t.extra = [one]; t.wearOf = '' } }
     const mirrored = insideOut(o), partly = o.paint?.there !== undefined, shaded = o.receiveShadow as boolean
     if (r && (r.pipe.made || !gpu.patient) && r.ds === dress.stamp && r.ss === shape.stamp && r.shape === shape && r.geo === geo && r.partly === partly && r.shaded === shaded && t.mirrored === mirrored && r.vb.length) { for (let i = 0; i < t.extra.length; i++) if (t.extra[i] !== t.streams[i]) { r.ds = -1; break } if (r.ds === dress.stamp) return r }
-    const sign = `${dress.stamp} ${shape.stamp}`; if (t.bad?.get(m) === sign) return; const streams = t.extra.length ? [...shape.streams, ...t.extra] : shape.streams; let w: Wearer, p: Program, layout: Layout
+    const sign = `${dress.stamp} ${shape.stamp}`; if (t.bad?.get(m) === sign || empty(geo)) return; const streams = t.extra.length ? [...shape.streams, ...t.extra] : shape.streams; let w: Wearer, p: Program, layout: Layout
     try { w = this.wearer(t, shape, geo); p = dress.program(w, way, on.samples); layout = layoutOf(streams, p.attrs, `"${o.name || m.name || m.type}"`, !!o.isPoints, this.apart(t)) } catch (e) { (t.bad ??= new Map()).set(m, sign); report(e); return } // it stays unseen until it is mended; whatever else there is can be drawn
     const wire = (m as any).wireframe && o.isMesh ? gpu.shapes.wires(geo) : undefined
     const pipe = gpu.pipe(p, dress.layout, layout, dress.state(way, cull), wire || o.isLineSegments ? 'line-list' : o.isLine ? 'line-strip' : o.isPoints ? 'triangle-strip' : 'triangle-list', mirrored, on, way); if (!this.orders.has(pipe)) this.orders.set(pipe, ++made)
@@ -213,7 +213,7 @@ export class Drawer {
   /** Has shaders draw for the first time: a little of something that wears them, on a scrap, each in a recording of its own. See Gpu.fresh(). */
   private touch(list: Rec[], on: On) {
     const { gpu } = this, { device, count } = gpu, was = { ...count }
-    for (const r of list) { if (!r.pipe.made || !gpu.fresh(r.pipe)) continue; const e = device.createCommandEncoder({ label: 'first use' }), pass = e.beginRenderPass(gpu.scrap(on)); this.draw(pass, [r], NOWHERE, gpu.group0({}, false, r.way), 0, true); pass.end(); device.queue.submit([e.finish()]) } Object.assign(count, was)
+    for (const r of list) { if (!r.pipe.made || r.pipe.used) continue; r.dress.again() /* one of its pictures may have been packed since */; if (r.ds !== r.dress.stamp || !gpu.fresh(r.pipe)) continue; const e = device.createCommandEncoder({ label: 'first use' }), pass = e.beginRenderPass(gpu.scrap(on)); this.draw(pass, [r], NOWHERE, gpu.group0({}, false, r.way), 0, true); pass.end(); device.queue.submit([e.finish()]) } Object.assign(count, was)
   }
   /** Whoever wants to know learns that a thing is about to be drawn. */
   private tell(o: any, way: Way, sight: Sight) { if (o.onBeforeRender !== NOTHING && o.onBeforeRender !== SORTING && way !== 'shadow') guard(`onBeforeRender of "${o.name || o.type}"`, () => o.onBeforeRender(this.gpu, this.root, sight.eye, o.geometry, o.material, null)) }

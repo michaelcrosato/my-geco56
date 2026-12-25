@@ -4946,6 +4946,11 @@
      "doc": "One of its pictures is another one since it was brought up to date for this picture of the game."
     },
     {
+     "name": "cut",
+     "sig": "cut: boolean",
+     "doc": "Parts of its shape are cut out, as round leaves."
+    },
+    {
      "name": "gpu",
      "sig": "gpu: Gpu",
      "doc": ""
@@ -4966,6 +4971,11 @@
      "doc": ""
     },
     {
+     "name": "lists",
+     "sig": "lists: boolean",
+     "doc": "Its shader reads the lists of an InstancedMesh itself."
+    },
+    {
      "name": "m",
      "sig": "m: Material",
      "doc": ""
@@ -4981,6 +4991,11 @@
      "doc": "The shaders for one kind of wearer."
     },
     {
+     "name": "simple",
+     "sig": "simple: Thinned | null",
+     "doc": "How its shapes may be made simpler where they are small in the picture: see thin.ts. Nothing if it moves their corners in a way of its own."
+    },
+    {
      "name": "stamp",
      "sig": "stamp: number",
      "doc": "Another number whenever its shaders or how it is drawn have changed."
@@ -4989,6 +5004,11 @@
      "name": "state",
      "sig": "state(way: Way, only?: GPUCullMode): { key: string; blend?: GPUBlendState; write: number; depthWrite: boolean; depth: GPUCompareFunction; cull: GPUCullMode; bias: [number, number]; stencil?: { face: GPUStencilFaceState; read: number; write: number; ref: number } }",
      "doc": "How the card mixes, tests and writes, for a kind of target. only: which side to leave out, whatever the material says."
+    },
+    {
+     "name": "stirs",
+     "sig": "stirs: boolean",
+     "doc": "A hook moves its corners: they may lie outside of the ball round its shape."
     },
     {
      "name": "use",
@@ -7649,8 +7669,8 @@
     },
     {
      "name": "send",
-     "sig": "send()",
-     "doc": "Writes what has changed of things and bones since the last time."
+     "sig": "send(): GPUCommandBuffer[]",
+     "doc": "Writes what has changed of things and bones since the last time. Gives back work for the card that comes before what is recorded."
     },
     {
      "name": "sent",
@@ -7686,6 +7706,11 @@
      "name": "submit",
      "sig": "submit()",
      "doc": "Hands it over."
+    },
+    {
+     "name": "thingsOn",
+     "sig": "thingsOn: GPUBuffer",
+     "doc": ""
     },
     {
      "name": "time",
@@ -8312,6 +8337,11 @@
    "file": "engine/gpu/shader.ts",
    "doc": "WGSL that changes how a built-in material looks or moves. Each piece is some lines that run at one place and may use the names given there. Values are read as m.name, pictures as textureSample(name, nameS, uv).",
    "members": [
+    {
+     "name": "alike",
+     "sig": "alike: boolean",
+     "doc": "vertex and world move corners that lie beside each other alike: so what is small in the picture may be drawn with fewer of them. Say it of whatever sways, bends or grows as a whole, and not of waves on a flat sheet."
+    },
     {
      "name": "attrs",
      "sig": "attrs: string",
@@ -11609,7 +11639,7 @@
     },
     {
      "name": "picture",
-     "sig": "picture(scene: Object3D, cam: Camera, to: RenderTarget | Canvas, o?: { clear?: [number, number, number, number] | null; keep?: boolean; layer?: number; level?: number; rect?: [number, number, number, number]; shines?: Shine[]; want?: (o: Object3D) => boolean })",
+     "sig": "picture(scene: Object3D, cam: Camera, to: RenderTarget | Canvas, o?: { clear?: [number, number, number, number] | null; keep?: boolean; layer?: number; level?: number; rect?: [number, number, number, number]; shines?: Shine[]; want?: (o: Object3D) => boolean; /** Whatever has no shader yet is left out and asked for, and nobody waits. */ loose?: boolean }): boolean",
      "doc": "Draws a scene of its own into a target: a portrait, a map from above, a picture for a far-off tree. No effects; the light is what the scene brings along and what is given here."
     },
     {
@@ -12168,6 +12198,11 @@
      "name": "rays",
      "sig": "rays: boolean",
      "doc": ""
+    },
+    {
+     "name": "rough",
+     "sig": "rough: [number, number]",
+     "doc": "How many pixels off a simpler version of a shape may be where it is taken for the shape itself: of the picture, and of a map of shadows."
     },
     {
      "name": "scale",
@@ -13621,6 +13656,11 @@
      "doc": ""
     },
     {
+     "name": "deepened",
+     "sig": "deepened: number",
+     "doc": "In which picture of the row its nearest and farthest depths were found out, and how wide and high a metre was then, one metre away."
+    },
+    {
      "name": "depth",
      "sig": "depth: Sheet",
      "doc": ""
@@ -13639,6 +13679,11 @@
      "name": "from",
      "sig": "from: Matrix4",
      "doc": "Where the eye stood, where it looked, and when."
+    },
+    {
+     "name": "gone",
+     "sig": "gone: number",
+     "doc": "How far the eye has gone since the last picture."
     },
     {
      "name": "gpu",
@@ -13674,6 +13719,11 @@
      "name": "row",
      "sig": "row: number",
      "doc": "Pictures in a row since the first one or the last cut, and since the eye moved."
+    },
+    {
+     "name": "scale",
+     "sig": "scale: [number, number]",
+     "doc": ""
     },
     {
      "name": "small",
@@ -15155,6 +15205,37 @@
      "name": "xs",
      "sig": "xs: Float64Array",
      "doc": "World x (and z) of each grid line."
+    }
+   ]
+  },
+  "Thinned": {
+   "file": "engine/gpu/shapes.ts",
+   "doc": "What thin.ts wants to know of it: see Wish there.",
+   "members": [
+    {
+     "name": "beside",
+     "sig": "beside: BufferGeometry[]",
+     "doc": ""
+    },
+    {
+     "name": "dark",
+     "sig": "dark: boolean",
+     "doc": "For the maps of shadows."
+    },
+    {
+     "name": "ground",
+     "sig": "ground: boolean",
+     "doc": ""
+    },
+    {
+     "name": "textured",
+     "sig": "textured: boolean",
+     "doc": ""
+    },
+    {
+     "name": "whole",
+     "sig": "whole: boolean",
+     "doc": "It is one of the shapes in a batch: nothing cuts it, or joins it to what lies beside it."
     }
    ]
   },
@@ -17415,6 +17496,11 @@
      "name": "key",
      "sig": "key: string",
      "doc": ""
+    },
+    {
+     "name": "rows",
+     "sig": "rows: [string, number][]",
+     "doc": "Numbers that each copy has for itself, by name, and how many: they lie in rows of its own, and a shader reads them like any attribute."
     }
    ]
   },
@@ -17452,6 +17538,11 @@
      "name": "gpu",
      "sig": "gpu: Gpu",
      "doc": ""
+    },
+    {
+     "name": "lend",
+     "sig": "lend(l: Record<string, GPUBuffer>)",
+     "doc": "Other buffers in the place of some of its lists, because these have grown."
     },
     {
      "name": "o",

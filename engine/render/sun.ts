@@ -21,9 +21,10 @@ function corners(eye: Camera, a: number, b: number) {
 }
 /** The planes that stand round these places as the sun sees them, so many metres outside. Whatever throws a shadow on one of them, or between them, stands within. */
 function round(at: Vector3[], wide: number): number[] {
+  if (at[0].x !== at[0].x) return [] // an eye that is nowhere: see Render.draw()
   const X = _turn.elements, all = at.map((c, i) => _flat[i].copy(c).applyMatrix4(_back)).sort((a, b) => a.x - b.x || a.y - b.y), hull: Vector3[] = [], sides: number[] = []
   for (let way = 0; way < 2; way++, all.reverse()) { const from = hull.length + 1; for (const c of all) { for (let a, b; hull.length > from && (a = hull[hull.length - 2], b = hull[hull.length - 1], (b.x - a.x) * (c.y - a.y) <= (b.y - a.y) * (c.x - a.x));) hull.pop(); hull.push(c) } hull.pop() }
-  hull.forEach((a, i) => { const b = hull[(i + 1) % hull.length], l = Math.hypot(b.x - a.x, b.y - a.y) || 1, x = (a.y - b.y) / l, y = (b.x - a.x) / l; sides.push(X[0] * x + X[4] * y, X[1] * x + X[5] * y, X[2] * x + X[6] * y, wide - a.x * x - a.y * y) }); return sides
+  hull.forEach((a, i) => { const b = hull[(i + 1) % hull.length], l = Math.hypot(b.x - a.x, b.y - a.y) || 1, x = (a.y - b.y) / l, y = (b.x - a.x) / l; sides.push(X[0] * x + X[4] * y, X[1] * x + X[5] * y, X[2] * x + X[6] * y, wide - a.x * x - a.y * y) }); return sides.length > 32 ? [] : sides
 }
 
 export class Sun extends Object3D {
