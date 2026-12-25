@@ -8,7 +8,7 @@ game({
   title: 'Kettlewood: Supper for a Giant', look: 'storybook', controls: ['attack', 'block', 'jump', 'sprint', 'interact'], menu: { levels: ['The yard', 'The gate'] },
   attract: [
     { name: 'first blow', params: { level: 'The yard' }, skip: 1, play: (g, bot) => bot.fight('enemy'), shots: ['play', 'side', 'low'], caption: 'Every blow can be *parried*' },
-    { name: 'the run', params: { level: 'The gate' }, seconds: 8, shots: [['front', 3], 'play', ['turn', 3, 'heart']],
+    { name: 'the run', params: { level: 'The gate' }, seconds: 8, shots: [['front', 3], 'play', ['turn', 3, 'gate']],
       play: async (g, bot) => { bot.hold('sprint'); await bot.goTo([0, 20]); bot.release(); await bot.use('gate') } },
   ],
   async play(g, p) {
