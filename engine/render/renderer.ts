@@ -164,7 +164,7 @@ export class Render {
   /** @internal puts the engine's own lights into a fresh scene */
   prepare() {
     const s = this.g.scene; s.background = null; s.fog = null; s.environment = null; s.environmentIntensity = 1; this.around.from(null)
-    this.gpu.clockNow = 0 /* what is painted while the scene is built does not come late */; this.lamps.length = 0; this.last = {}; this.pipeline.unseen = true; this.shades.clear(); this.pipeline.late.clear(); this.pipeline.late.add(this.halos.mesh); this.pipeline.needsCopy = this.pipeline.after.length = this.pipeline.coming.length = 0; this.pipeline.cut()
+    this.gpu.clockNow = 0 /* what is painted while the scene is built does not come late */; this.lamps.length = 0; this.last = {}; this.pipeline.unseen = true; this.shades.clear(); this.pipeline.late.clear(); this.pipeline.late.add(this.halos.mesh); this.pipeline.needsCopy = this.pipeline.after.length = 0; this.pipeline.coming.clear(); this.pipeline.cut()
     this.sun.position.set(0.5, 1, 0.35); this.sun.intensity = 0; this.sun.castShadow = true; this.hemi.intensity = 0; this.size = 1; this.reach = 0; this.sunPower = 0; this.ambient = 1
     s.add(this.sun)
     this.repaint(this.g.config.post) // what a scene did to the picture ends with it
@@ -176,7 +176,9 @@ export class Render {
     while (this.rigs.length < n) this.rigs.push(new CameraRig(this.g))
     this.rigs.length = n; this.g.emit('split', n)
   }
-  /** @internal For a while all of the display shows what the first camera sees: a replay for everybody. */ whole = false
+  private one = false
+  /** @internal For a while all of the display shows what the first camera sees, without lines between views: a replay for everybody. */
+  get whole() { return this.one } set whole(v: boolean) { this.one = v; this.g.root.classList.toggle('geco-whole', v) }
   /** Rectangles for each screen, in page pixels from the bottom left. */
   rects(): [number, number, number, number][] {
     const w = this.width, h = this.height, n = this.rigs.length

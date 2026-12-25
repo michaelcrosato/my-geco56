@@ -62,7 +62,7 @@ class Heap {
 export class Bits {
   private heaps = new Map<BitName, Heap>(); private layers: Layer[] = []; private index = new Map<Layer, number>()
   constructor(readonly g: Game, private shed: (l: Layer, x: number, y: number, z: number, vx: number, vy: number, vz: number, em: number, scale: number, many: boolean) => void) {}
-  /** Puts two empty heaps into the scene while it is made ready, a solid and a thin one, and leaves them there: so the first chip of a fight is there at once. */ ready() { for (const k of ['rock', 'leaf'] as const) this.g.scene.add(Object.assign(this.heap(k).mesh, { soon: true })) }
+  /** Two empty heaps, a solid and a thin one, that wait in the scene unseen: with their shaders there, the first chip of a fight is seen at once. */ ready() { return (['rock', 'leaf'] as const).map((k) => { const m = this.heap(k).mesh; m.visible = false; this.g.scene.add(m); return m }) }
   get count() { let n = 0; for (const h of this.heaps.values()) n += h.n; return n }
   private heap(name: BitName) { let h = this.heaps.get(name); if (!h) { const q = this.g.render.quality; this.heaps.set(name, h = new Heap(BITS[name], q.name === 'low' ? 160 : 400, q.name === 'high' || q.name === 'ultra')) } return h }
   add(l: Layer, x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, life: number, floor: number, delay: number, em: number) {
@@ -77,7 +77,7 @@ export class Bits {
     for (const h of this.heaps.values()) {
       // Ink lines are drawn around everything in the depth picture, and would swallow such small things. Thin ones never need to be in it.
       const m = h.mesh.material as MeshStandardMaterial, out = ink || !!h.kind.flutter; if (m.transparent !== out) { m.transparent = out; m.depthWrite = !out }
-      if (!h.n) { h.mesh.count = 0; if ((h.mesh as any).soon) h.mesh.visible = false; else h.mesh.removeFromParent(); continue }
+      if (!h.n) { h.mesh.count = 0; h.mesh.visible = false; continue }
       h.mesh.visible = true; if (!h.mesh.parent) this.g.scene.add(h.mesh)
       const d = h.d, col = h.mesh.instanceColor!, mat = h.mesh.instanceMatrix.array as Float32Array
       for (let i = 0, k = 0; i < h.n;) {
