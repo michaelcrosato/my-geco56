@@ -24,6 +24,10 @@ fn disc(i: i32, n: i32, phi: f32) -> vec2f { let r = sqrt((f32(i) + 0.5) / f32(n
 fn toLight(c: vec3f) -> vec3f { return select(pow((c + 0.055) / 1.055, vec3f(2.4)), c / 12.92, c <= vec3f(0.04045)); }
 fn fromLight(c: vec3f) -> vec3f { return select(1.055 * pow(max(c, vec3f(0)), vec3f(1.0 / 2.4)) - 0.055, c * 12.92, c <= vec3f(0.0031308)); }
 fn hue(h: f32, s: f32, v: f32) -> vec3f { return v * mix(vec3f(1), saturate(abs(fract(h + vec3f(1, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0) - 1.0), s); }
+/// A sine that costs next to nothing and is nearly one. t counts whole turns.
+fn swing(t: f32) -> f32 { let a = abs(fract(t - 0.25) * 4.0 - 2.0) - 1.0; return a * (1.5 - 0.5 * a * a); }
+/// Two angles added, each as its cosine and sine.
+fn around(a: vec2f, b: vec2f) -> vec2f { return vec2f(a.x * b.x - a.y * b.y, a.x * b.y + a.y * b.x); }
 `)
 
 part('noise', /* wgsl */`
@@ -147,7 +151,7 @@ fn sunIn(k: i32, at: vec3f, normal: vec3f, G: vec3f, noise: f32) -> vec2f {
   let slope = clamp(vec2f(dot(G, X), dot(G, Y)) / max(-dot(G, Z), 0.08), vec2f(-8), vec2f(8)); // a filter that lies flat on the surface
   var p = (M * vec4f(at + normal * texel * (0.4 + 1.6 * sn), 1)).xyz; if (p.z > 1.0 || any(p.xy != saturate(p.xy))) { return vec2f(1, 0); } p.z -= texel * 0.35 * per.z;
   let phi = noise * 2.0 * PI; var wide = 0.0; let n = i32(g.soft.x); var lit = 0.0;
-#if !GL
+#if SOFT
   if (n > 6) { // the further away the things are that throw the shadow, the softer it is. Eight times four depths of the map, closer together towards the middle, so that nothing thin is missed. (WebGL2 cannot read them: its shadows stay sharp.)
     let reach = g.soft.z * min(1.0, g.soft.w); var gap = 0.0; var hits = 0.0;
     for (var i = 0; i < 8; i++) { let a = phi + f32(i) * 2.39996; let o = vec2f(cos(a), sin(a)) * reach * pow((f32(i) + 0.2) / 8.0, 1.6); let d = p.z + (clamp(dot(o, slope), -1.0, 1.0) - 0.02 * g.soft.w) * per.z - textureGather(sunMap, hard, p.xy + o * per.xy, k); let hit = step(vec4f(0), d); gap += dot(hit, d); hits += dot(hit, vec4f(1)); }
@@ -159,12 +163,14 @@ fn sunIn(k: i32, at: vec3f, normal: vec3f, G: vec3f, noise: f32) -> vec2f {
     let q = p.xy * size; let b = floor(q + 0.5); let f = q + 0.5 - b; let w0 = 3.0 - 2.0 * f; let w1 = 1.0 + 2.0 * f; let lo = b - 0.5 + (2.0 - f) / w0 - 1.0 - q; let hi = b + 0.5 + f / w1 - q; let u = slope * per.z / (per.xy * size);
     lit = (w0.x * w0.y * sunTap((q + lo) / size, k, p.z + dot(lo, u)) + w1.x * w0.y * sunTap((q + vec2f(hi.x, lo.y)) / size, k, p.z + dot(vec2f(hi.x, lo.y), u)) + w0.x * w1.y * sunTap((q + vec2f(lo.x, hi.y)) / size, k, p.z + dot(vec2f(lo.x, hi.y), u)) + w1.x * w1.y * sunTap((q + hi) / size, k, p.z + dot(hi, u))) / 16.0;
   }
+#if SOFT
   if (far > 0.0) { // a soft one. A few samples decide whether this is an edge at all; only edges get the rest
     var s = 0.0; var c = 0.0; let m = max(1, n / 6);
     for (var i = 0; i < n; i += m) { let o = disc(i, n, phi) * wide; s += sunTap(p.xy + o * per.xy, k, p.z + dot(o, slope) * per.z); c += 1.0; }
     if (m > 1 && s > 0.01 && s < c - 0.01) { for (var i = 0; i < n; i++) { if (i % m != 0) { let o = disc(i, n, phi) * wide; s += sunTap(p.xy + o * per.xy, k, p.z + dot(o, slope) * per.z); } } c = f32(n); }
     lit = mix(lit, s / max(c, 1.0), far);
   }
+#endif
   return vec2f(lit, wide * far);
 }
 /// How much of the sun reaches a place, 0..1: crisp where things touch, softer further from what casts the shadow. slope: the true face of the surface, from its neighbours on the screen. px: whole pixel. Give back mean() of it.
@@ -172,7 +178,8 @@ fn sunAt(at: vec3f, normal: vec3f, slope3: vec3f, depth: f32, px: vec2f) -> vec2
   if (depth >= g.sunParts.y) { return vec2f(1, 0); }
   let quad = px % 2.0; let noise = fract(dots(floor(px * 0.5)) + quad.x * 0.5 + quad.y * 0.25); // four neighbours turn their samples a quarter each and share the mean: four times the samples for nothing
   var G = select(slope3, -slope3, dot(slope3, normal) < 0.0); G /= max(length(G), 1e-9);
-  let part = sunPart(depth); var lit = sunIn(i32(part.x), at, normal, G, noise); if (part.y > 0.0) { lit = mix(lit, sunIn(i32(part.x) + 1, at, normal, G, noise), part.y); }
+  let part = sunPart(depth); var lit = vec2f(1, 0); // where two maps meet, both are asked: in a loop, because compilers write a function out wherever it is called
+  for (var i = 0; i <= i32(part.y > 0.0); i++) { let x = sunIn(i32(part.x) + i, at, normal, G, noise); lit = select(mix(lit, x, part.y), x, i == 0); }
   return vec2f(mix(1.0, lit.x, g.sunShade * (1.0 - smoothstep(g.sunParts.z, g.sunParts.y, depth))), lit.y);
 }
 /// The mean of four neighbours on the screen, where a shadow's edge is wide. perPixel: metres that a pixel covers.
@@ -200,12 +207,13 @@ fn lampCount(clip: vec4f, depth: f32) -> vec2u {
 }
 fn lampAt(i: u32) -> Lamp { return lampList[select(i, lampGrid[i], g.lamps.y > 0.5)]; }
 #endif
-/// A hand torch: a hot middle, a plateau with the smear and the faint rings of its lens, a clear edge, and soft spill around it.
-fn torch(d: vec3f, axis: vec3f, outer: f32) -> f32 {
-  let c = dot(d, axis); if (c <= outer) { return 0.0; }
-  let r = acos(min(c, 0.999999)) / acos(outer); let u = normalize(cross(axis, select(vec3f(1, 0, 0), vec3f(0, 1, 0), abs(axis.y) < 0.9))); let a = atan2(dot(d, cross(axis, u)), dot(d, u) + 1e-6);
-  let e = 0.44 * (1.0 + 0.022 * sin(a * 2.0 + 0.7) + 0.012 * sin(a * 5.0 + 2.1)); let x = r / e; let beam = smoothstep(1.16, 0.74, x);
-  let lens = 1.0 + 0.1 * sin(x * 15.0 + 1.4 * sin(a * 3.0 + 1.0)) * smoothstep(0.2, 0.7, x) + 0.06 * sin(a * 4.0 + x * 5.0) * smoothstep(0.1, 0.5, x);
+/// A hand torch: a hot middle, a plateau with the smear and the faint rings of its lens, a clear edge, and soft spill around it. c: how straight ahead the place lies; per: 1 / half the width of the whole cone, in radians.
+fn torch(d: vec3f, axis: vec3f, c: f32, per: f32) -> f32 {
+  let h = max(1.0 - c, 0.0) * 0.5; let r = 2.0 * sqrt(h) * (1.0 + h * (0.166667 + h * 0.075)) * per; // the angle, as a share of the whole
+  let u = normalize(cross(axis, select(vec3f(1, 0, 0), vec3f(0, 1, 0), abs(axis.y) < 0.9))); let q = vec2f(dot(d, u), dot(d, cross(axis, u))); let e1 = q / max(length(q), 1e-6);
+  let e2 = around(e1, e1); let e3 = around(e2, e1); let e4 = around(e2, e2); let e5 = around(e2, e3); // cosine and sine of two to five times the angle round the axis
+  let e = 0.44 * (1.0 + 0.022 * dot(e2, vec2f(0.6442, 0.7648)) + 0.012 * dot(e5, vec2f(0.8632, -0.5048))); let x = r / e; let beam = smoothstep(1.16, 0.74, x);
+  let lens = 1.0 + 0.1 * swing(x * 2.3873 + 0.2228 * dot(e3, vec2f(0.8415, 0.5403))) * smoothstep(0.2, 0.7, x) + 0.06 * dot(e4, vec2f(swing(x * 0.7958), swing(x * 0.7958 + 0.25))) * smoothstep(0.1, 0.5, x);
   let spill = 1.0 - r; return beam * (0.36 + 1.05 * exp(-x * x * 5.0) + 0.1 * exp(-pow2((x - 0.86) * 11.0))) * lens + 0.15 * spill * spill * (1.0 + spill);
 }
 fn fall(d: f32, range: f32, decay: f32) -> f32 { let f = 1.0 / max(pow(d, decay), 0.01); return select(f, f * pow2(saturate(1.0 - pow4(d / range))), range > 0.0); }
@@ -218,9 +226,11 @@ fn lampShade(l: Lamp, at: vec3f, n: vec3f) -> f32 {
 /// The light of a lamp at a place: its colour times strength. dir gets the way to the lamp.
 fn lampLight(l: Lamp, at: vec3f, n: vec3f, dir: ptr<function, vec3f>) -> vec3f {
   let v = l.at - at; let d = length(v); *dir = v / max(d, 1e-5); if ((d >= l.range && l.range > 0.0) || any(at < l.lo) || any(at > l.hi)) { return vec3f(0); }
-  if (l.kind < 0.5) { return l.color * fall(d, l.range, l.decay); }
-  if (l.kind > 1.5) { let k = torch(*dir, l.dir, l.outer); if (k <= 0.0) { return vec3f(0); } return l.color * (k * fall(d + 1.2, l.range, l.decay) * lampShade(l, at, n)); }
-  let k = smoothstep(l.outer, l.inner, dot(*dir, l.dir)); if (k <= 0.0) { return vec3f(0); } return l.color * (k * fall(d, l.range, l.decay) * lampShade(l, at, n));
+  var k = 1.0; let hand = l.kind > 1.5; if (l.kind > 0.5) {
+    let c = dot(*dir, l.dir); if (c <= l.outer) { return vec3f(0); }
+    if (hand) { k = torch(*dir, l.dir, c, l.inner); } else { k = smoothstep(l.outer, l.inner, c); } k *= lampShade(l, at, n);
+  }
+  return l.color * (k * fall(select(d, d + 1.2, hand), l.range, l.decay));
 }
 `)
 

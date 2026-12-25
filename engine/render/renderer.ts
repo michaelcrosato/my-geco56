@@ -116,7 +116,7 @@ export class Render {
   get quality() { return this.pipeline.quality }
   /** 'low', 'medium', 'high' or 'ultra'. Chosen for the device unless the player sets it. */
   setQuality(name: string) {
-    const q = pickNamed(QUALITIES, name, 'quality', 'setQuality'); this.full = this.pipeline.quality = this.gpu.card.kind === 'webgl2' ? { ...q, msaa: 0 } : q; this.lean = 0; this.scale = 1; this.resize()
+    const q = pickNamed(QUALITIES, name, 'quality', 'setQuality'); this.full = this.pipeline.quality = this.gpu.card.kind === 'webgl2' ? { ...q, msaa: 0 } : q; this.lean = 0; this.scale = 1; this.gpu.soft = q.taps > 6; this.resize()
     if (!q.msaa && !this.software && this.gpu.card.kind === 'webgpu' && this.canvas.width * this.canvas.height < 4.5e5) this.full = { ...q, msaa: 4 } // so few pixels that any device can take several samples of each
     this.afford()
   }

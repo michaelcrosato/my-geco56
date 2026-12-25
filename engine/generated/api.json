@@ -5951,6 +5951,11 @@
      "doc": "Room for a thing, or for so many side by side."
     },
     {
+     "name": "soft",
+     "sig": "soft: boolean",
+     "doc": "Do shaders know soft edges of sun shadows? Only the finer qualities have them, and they are a third of what a card has to translate."
+    },
+    {
      "name": "start",
      "sig": "start()",
      "doc": "Begins on the card's device: at first, and again when the old one was lost and another took its place. Then whatever only the card had is gone. Geometries, pictures of materials and shaders are sent when they are next needed."
