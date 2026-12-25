@@ -118,7 +118,7 @@ export class Poser implements Look {
     if (leapt && !join.fresh) { this.lay(was, q, dt); for (let r = 0; r < 5; r++) if (leapt >> r & 1) { const s = this.top[r], l = this.last[r]; join.cut(ONE[r], p, was, dt, s.comes || l.goes || (spun ? 0.07 * Math.abs(spun) : undefined)) } } for (let r = 0; r < 5; r++) this.keep(r)
     // What begins with a landing begins at the end of a step, however long ago the last picture was.
     const ago = now.tick + alpha - this.down; join.apply(p, leapt && ago >= 1 && ago < 3 ? Math.min(dt, ago * STEP) : dt); p.stand()
-    if (this.hurt && now.on === 'ground') springs.laid.bend += 0.14 * this.hurt; springs.apply(p, now, dt, care); if (care < 2) springs.stoop(p, now.roof, this.crown, this.v, dt); this.aim(p, dt); limbs.solve(p, now, dt, care, alpha, q.on); if (care < 2) this.clear(p, q); body.write(p); if (care < 1) { this.palm(0, dt); this.palm(1, dt) }
+    if (this.hurt && now.on === 'ground') springs.laid.bend += 0.14 * this.hurt; springs.apply(p, now, dt, care, q.on); if (care < 2) springs.stoop(p, now.roof, this.crown, this.v, dt); this.aim(p, dt); limbs.solve(p, now, dt, care, alpha, q.on); if (care < 2) this.clear(p, q); body.write(p); if (care < 1) { this.palm(0, dt); this.palm(1, dt) }
     if (c.anim.extra.size) for (const [i, turn] of c.anim.extra) c.anim.bones[i].quaternion.premultiply(turn)
     const S = this.seen, L = limbs.all, l = limbs.seen; S.leap = join.speed; S.slip = l.slip; S.under = l.under; S.short = l.short; S.held.handL = L.handL.held; S.held.handR = L.handR.held; S.held.footL = L.footL.held; S.held.footR = L.footR.held
   }
@@ -127,7 +127,7 @@ export class Poser implements Look {
   private placed(p: Pose, b: Cue, n: Cue, dt: number): number {
     if (this.shown !== n.body.name) { this.shown = n.body.name; this.began = n.tick }
     // What neither his speed before nor that after it explains.
-    const { at } = p, { root } = this, u = b.vel, v = n.vel, dx = (v.x - u.x) * dt, dy = (v.y - u.y) * dt, dz = (v.z - u.z) * dt; let x = at[12] - root.x - u.x * dt, y = at[13] - root.y - u.y * dt, z = at[14] - root.z - u.z * dt; root.set(at[12], at[13], at[14])
+    const { at } = p, { root } = this, u = b.vel, v = n.vel, dx = (v.x - u.x) * dt, dy = (v.y - u.y) * dt, dz = (v.z - u.z) * dt; let x = at[12] - root.x - u.x * dt, y = at[13] - root.y - u.y * dt, z = at[14] - root.z - u.z * dt; root.set(at[12], at[13], at[14]); if (n.tick - this.down === 1) return 0 // the rest of his fall lay before the floor stopped him
     const k = clamp((x * dx + y * dy + z * dz) / (dx * dx + dy * dy + dz * dz || 1)); x -= dx * k; y -= dy * k; z -= dz * k
     // Nor what carried him along before: a train, a lift.
     const { drift } = this; if (n.tick - this.began > 1) { drift.set(x, y, z).divideScalar(dt); return 0 } x -= drift.x * dt; y -= drift.y * dt; z -= drift.z * dt
@@ -147,7 +147,7 @@ export class Poser implements Look {
     let up = 0; for (const [i, r] of BALLS) up = Math.max(up, below(floor, sx, sz, P, i * 3) + r * h); up = Math.max(up, below(floor, sx, sz, P, 15) + 0.1 * h - 0.09 * h * (1 - 2 * (G[20] * G[20] + G[22] * G[22]))); if (up > 0) for (let i = 1; i < P.length; i += 3) P[i] += up
     let deep = 0; for (const [a, r, aside] of LIMBS) {
       const j = (a + 1) * 3, e = (a + 2) * 3, arm = a < B.thighL, ball = arm ? -h : below(floor, sx, sz, P, e + 3) + toe /* heel up, that is the lowest */, short = Math.max(below(floor, sx, sz, P, e) + r * h, (ball + Math.sqrt(ball * ball + 2.5e-3 * h * h)) / 2 - 0.01 * h), sag = below(floor, sx, sz, P, j) + 0.05 * h
-      if (short > 0 || sag > 0) { const hx = P[a * 3], hy = P[a * 3 + 1], hz = P[a * 3 + 2]; reach(p, a, P[e], P[e + 1] + Math.max(0, short), P[e + 2], P[j] - hx + aside * Math.max(0, sag), P[j + 1] - hy + 4 * Math.max(0, sag), P[j + 2] - hz, true); if (!arm) p.hang(a + 3) }
+      if (short > 0 || sag > 0) { const o = a * 3, up = Math.max(0, short); if (sag > 0) lift(P, o, j, e, up, sag, Math.sign(aside)); else _v.set(P[j] - P[o], P[j + 1] - P[o + 1], P[j + 2] - P[o + 2]); reach(p, a, P[e], P[e + 1] + up, P[e + 2], _v.x, _v.y, _v.z, true); if (!arm) p.hang(a + 3) }
       flatten(G, arm ? a + 2 : a + 3, nx, ny, nz, -below(floor, sx, sz, P, arm ? e : e + 3) / ((arm ? 0.2 : 0.1) * h), arm ? Math.sign(aside) : 0); if (!arm) deep = Math.max(deep, below(floor, sx, sz, P, e + 3) + toe)
     } if (lies) this.limbs.seen.under = deep * this.c.scale.y
   }
@@ -279,9 +279,14 @@ const cut = (b: Cue, n: Cue) => b.vel.y - n.vel.y > 1.5 && n.vel.y > 0
 /** Has another move begun with this record, or the same one anew? */
 const begins = (b: Cue, n: Cue) => n.body.name !== b.body.name || n.body.t < b.body.t
 const between = (to: V3, a: V3, b: V3, k: number) => { to.x = a.x + (b.x - a.x) * k; to.y = a.y + (b.y - a.y) * k; to.z = a.z + (b.z - a.z) * k }
+/** Which way an elbow or a knee has to point so that it is so much higher: it goes outwards round the line from the first joint of the limb to its last one, no further than that takes. up: how much higher that one gets. aside: 1 on his left. */
+function lift(P: Float32Array, first: number, mid: number, last: number, up: number, more: number, aside: number) {
+  _w.set(P[last] - P[first], P[last + 1] + up - P[first + 1], P[last + 2] - P[first + 2]).normalize(); _v.set(P[mid] - P[first], P[mid + 1] - P[first + 1], P[mid + 2] - P[first + 2]); const along = _v.dot(_w); _v.addScaledVector(_w, -along); _u.crossVectors(_w, _v)
+  const high = Math.sqrt(_v.y * _v.y + _u.y * _u.y); if (high < 1e-4) { _v.addScaledVector(_w, along); return } const top = Math.atan2(_u.y, _v.y), left = Math.acos(clamp((_v.y + more) / high, -1, 1)), way = _u.x * aside < 0 ? -1 : 1, full = 2 * Math.PI, turn = way * Math.min((way * (top - left) + 2 * full) % full, (way * (top + left) + 2 * full) % full), c = Math.cos(turn), s = Math.sin(turn); _v.multiplyScalar(c).addScaledVector(_u, s).addScaledVector(_w, along)
+}
 /** How far a joint is under a floor that slopes, in metres. */
 const below = (floor: number, sx: number, sz: number, P: Float32Array, o: number) => floor - sx * P[o] - sz * P[o + 2] - P[o + 1]
-const _v = new Vector3(), _w = new Vector3(), _q = new Quaternion(), _r = new Quaternion(), UP = new Vector3(0, 1, 0), AXES = { x: new Vector3(1, 0, 0), y: UP, z: new Vector3(0, 0, 1) }, ONE: readonly (readonly Region[])[] = REGIONS.map((r) => [r]), PART: Record<string, number> = { all: ALL, arms: ARM_L | ARM_R, legs: LEGS, head: HEAD }
+const _v = new Vector3(), _w = new Vector3(), _u = new Vector3(), _q = new Quaternion(), _r = new Quaternion(), UP = new Vector3(0, 1, 0), AXES = { x: new Vector3(1, 0, 0), y: UP, z: new Vector3(0, 0, 1) }, ONE: readonly (readonly Region[])[] = REGIONS.map((r) => [r]), PART: Record<string, number> = { all: ALL, arms: ARM_L | ARM_R, legs: LEGS, head: HEAD }
 /** The ways to the camera of the eighteen nearest on this frame, nearest first, and up to where the last one gave everything, and a good deal. */
 const ways = new Float64Array(18).fill(1e9); let previous = Infinity, all = 9, much = 20
 /**

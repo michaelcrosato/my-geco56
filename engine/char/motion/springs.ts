@@ -46,7 +46,7 @@ export class Springs {
   /** A knock of some kind. from: the speed it met him with, m/s, in the world. */
   push(kind: string, power: number, from: V3) {
     const o = this.kick, s = Math.sin(this.yaw || 0), c = Math.cos(this.yaw || 0), far = flat(from.x, from.z) || 1, far2 = Math.min(1, far) / far; o.bend = o.aside = o.twist = o.down = o.tuck = o.arms = 0
-    KNOCKS[kind]?.(power, (from.x * s + from.z * c) * far2, (from.x * c - from.z * s) * far2, Math.abs(from.y), o); row(o, this.kicks); for (let i = 0; i < N; i++) this.v[i] += this.own * this.kicks[i] / PEAK
+    KNOCKS[kind]?.(power, (from.x * s + from.z * c) * far2, (from.x * c - from.z * s) * far2, Math.abs(from.y), o); row(o, this.kicks); for (let i = 0; i < N; i++) this.v[i] += (i === DOWN && this.own < 1 ? 0 /* how low it goes is recorded */ : this.own) * this.kicks[i] / PEAK
   }
   /** Where the six are. */ get six(): Six { const x = this.x; return { bend: x[BEND], aside: x[ASIDE], twist: x[TWIST], down: x[DOWN], tuck: x[TUCK], arms: x[ARMS] } }
   clear() { this.x.fill(0); this.v.fill(0); this.late.fill(0); this.ahead = this.side = this.top = this.behind = this.turning = this.led = this.look = this.pitch = this.effort = this.sits = this.stoops = 0; this.yaw = this.high = NaN; this.heard = -1; this.floor.set(0, 0, 0) }
@@ -56,13 +56,13 @@ export class Springs {
     const s = Math.sin(turn), c = Math.cos(turn), a = this.ahead; this.yaw = wrapAngle(this.yaw + turn); this.ahead = a * c + this.side * s; this.side = this.side * c - a * s
     for (let k = 0; k < 3; k++) { const l = k ? k > 1 ? this.late : this.v : this.x, b = l[BEND]; l[BEND] = b * c + l[ASIDE] * s; l[ASIDE] = l[ASIDE] * c - b * s }
   }
-  /** Before the limbs. */
-  apply(p: BodyPose, now: Cue, dt: number, care: Care) {
+  /** Before the limbs. on: what he is on by the moment that is drawn: a landing is felt when he is down. */
+  apply(p: BodyPose, now: Cue, dt: number, care: Care, on = now.on) {
     if (care > 1) { if (this.yaw === this.yaw) this.clear(); return }
     const { x, v, late, laid, drawn: o } = this, { at, P } = p, yaw = Math.atan2(at[8], at[10]), tall = p.size.hip / 0.932, pace = flat(now.vel.x, now.vel.z), stands = now.on === 'ground'
     // A recording of all of him, a blow or a hard landing say, has his weight in it already.
     const { clip, stance } = now.body.move.look; this.own = stands && (clip || stance) && !now.going && now.body.name !== 'crouch' ? 0.35 : 1; for (const a of now.plays) if (!a.ending && a.upper < 0.5) this.own = 0.35
-    this.follow(now, yaw, pace, dt); if (this.heard < 0) for (const j of now.jolts) this.heard = Math.max(this.heard, j.n); for (let j; (j = after(now, this.heard)); this.heard = j.n) this.push(j.kind, j.power, j.from)
+    this.follow(now, yaw, pace, dt); if (this.heard < 0) for (const j of now.jolts) this.heard = Math.max(this.heard, j.n); if (on === now.on) for (let j; (j = after(now, this.heard)); this.heard = j.n) this.push(j.kind, j.power, j.from)
     this.weigh(now, pace, stands, dt); const sits = this.rise(P[1], now, dt)
 
     // The six, worked out exactly for whatever time has passed.
