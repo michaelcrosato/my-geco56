@@ -367,18 +367,20 @@ const BASE = /* css */`
 .ui-tall .ui-choices{flex-direction:column;align-items:stretch}.ui-tall .ui-box.ui-asks{flex-wrap:wrap}.ui-tall .ui-box.ui-asks .ui-face{width:64u;height:64u}
 /* In a cutscene the words stand on the lower black bar. */
 .ui-root.ui-film .ui-talk{bottom:11%;padding-bottom:10u}
-/* Remarks in passing stay above what stands at the bottom of the display. */
-.ui-talk.ui-pass{padding:0 var(--sr,var(--g-right)) max(var(--g-bottom),var(--by,0px)) var(--sl,var(--g-left))}
-.ui-sub{max-width:44em;text-align:center;color:var(--g-hud);text-shadow:var(--g-lift);font:600 20t/1.35 var(--g-font);padding:8u 16u;margin-bottom:12u;border-radius:var(--g-round);background:rgba(var(--g-shade),.42);animation:ui-fade .2s both}
-.ui-sub b{color:var(--em);font-weight:800}
+/* Remarks in passing are given their place by the keeper of space: Talk.stand. */
+.ui-talk.ui-pass{right:auto;bottom:auto;padding:0;width:max-content;max-width:var(--mw)}
+.ui-sub{max-width:44em;text-align:center;color:var(--g-hud);text-shadow:var(--g-lift);font:600 20t/1.35 var(--g-font);padding:8u 16u;border-radius:var(--g-round);background:rgba(var(--g-shade),.42);animation:ui-fade .2s both}
+.ui-sub>b{color:var(--em);font-weight:800}.ui-sub>b::after{content:':'}
 .ui-short .ui-box{min-height:88u;padding:12u 16u}.ui-short .ui-box .ui-face{width:84u;height:84u}.ui-short .ui-box .ui-words{font-size:16t}
 
 /* ---- head-up display ---- */
-.ui-hud{position:absolute;padding-top:var(--t,var(--g-top));isolation:isolate;overflow:hidden;color:var(--g-hud);font-weight:700}
+.ui-hud{position:absolute;padding:var(--t,var(--g-top)) var(--r,var(--g-right)) var(--b,var(--g-bottom)) var(--l,var(--g-left));isolation:isolate;overflow:hidden;color:var(--g-hud);font-weight:700}
 /* Hidden behind menus and in cutscenes, all but messages and big lettering. */
 .ui-at,.ui-world,.ui-aim,.ui-pause{transition:opacity .2s,visibility .2s}
 .ui-hud.ui-talking .ui-world,.ui-hud.ui-talking .ui-hint,.ui-hud.ui-away .ui-hint{opacity:0;visibility:hidden}
 .ui-at.ui-behind,.ui-hud.ui-away>:not(.ui-banner):not(.ui-toasts):not(.ui-alarm):not(.ui-board),.ui-hud.ui-talking .ui-at-b,.ui-hud.ui-talking .ui-at-bl,.ui-hud.ui-talking .ui-at-br{opacity:0;visibility:hidden}
+/* Behind the word Paused nothing is said. */
+.ui-root.geco-paused :is(.ui-banner,.ui-toasts,.ui-alarm,.ui-talk.ui-pass){opacity:0!important;visibility:hidden}
 .ui-root.ui-covered .ui-board,.ui-open .ui-hud.ui-away>.ui-board{opacity:0;visibility:hidden}
 .ui-at{position:absolute;display:flex;flex-direction:column;gap:7u;width:max-content;max-width:var(--mw,100%)}
 .ui-at>*{flex:none}
@@ -398,7 +400,7 @@ const BASE = /* css */`
 .ui-bar .ui-fill{background:linear-gradient(180deg,rgba(255,255,255,.35),rgba(255,255,255,0) 46%,rgba(0,0,0,.18)),var(--c)}
 .ui-bar .ui-trail{background:#fff;opacity:.85}
 .ui-bar .ui-seg{position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(100%/var(--s) - 2u),rgba(var(--g-shade),.85) 0 calc(100%/var(--s)))}
-.ui-bar .ui-n{position:absolute;inset:0;display:grid;place-items:center;font-size:13t;line-height:1;color:#fff;text-shadow:0 0 2u #000,0 1u 2u #000}
+.ui-bar .ui-n{position:absolute;inset:0;display:grid;place-items:center;font-size:13t;line-height:1;color:#fff;text-shadow:0 0 2u #000,0 1u 2u #000}.ui-bar.ui-told .ui-track{min-height:15t}
 .ui-bar .ui-ic{color:var(--c)}
 .ui-bar.ui-low .ui-track{animation:ui-low .6s infinite alternate}.ui-bar.ui-low .ui-ic{animation:ui-beat .6s infinite alternate}
 .ui-bar.ui-flip{flex-direction:row-reverse}
@@ -409,18 +411,25 @@ const BASE = /* css */`
 .ui-text.ui-small{font-size:14t}.ui-text.ui-big{font:var(--num,800) 34t/1 var(--g-font)}.ui-text.ui-huge{font:var(--head,400) 64t/1 var(--g-title)}
 .ui-timer{font:var(--num,800) 30t/1 var(--g-font)}
 .ui-timer.ui-late{color:var(--g-bad);animation:ui-beat .5s infinite alternate}
-.ui-goal{max-width:min(400u,66vw);font-size:16t;line-height:1.25;align-items:flex-start;gap:9u;margin-left:-8u;padding:5u 34u 6u 8u;border-radius:5u;background:linear-gradient(90deg,rgba(var(--g-shade),.4),rgba(var(--g-shade),.3) 55%,rgba(var(--g-shade),0))}
-.ui-short .ui-goal{max-width:29vw;padding-right:14u}
-.ui-goal.ui-flip{margin:0 -8u 0 0;padding:5u 8u 6u 34u;background:linear-gradient(270deg,rgba(var(--g-shade),.4),rgba(var(--g-shade),.3) 55%,rgba(var(--g-shade),0))}
+.ui-at-goal{left:0;top:0}.ui-at-goal.ui-right{align-items:flex-end}
+.ui-goal{max-width:var(--gw,400u);font-size:16t;line-height:1.25;align-items:flex-start;gap:9u;margin-left:-8u;padding:5u 24u 6u 8u;border-radius:5u;background:linear-gradient(90deg,rgba(var(--g-shade),.4),rgba(var(--g-shade),.3) 55%,rgba(var(--g-shade),0))}
+/* What all share in a divided picture stands over the seam, the clock first and the map last. */
+.ui-seam .ui-at-t>.ui-timer{order:-4}.ui-seam .ui-at-t>.ui-boss{order:-3}.ui-seam .ui-at-t>.ui-goal{order:-2}.ui-seam .ui-boss{--w:260!important}.ui-seam .ui-goal{max-width:270u;margin:0;padding:5u 14u 6u;background:rgba(var(--g-shade),.4)}.ui-seam .ui-map{width:calc(var(--d)*.72*var(--u));height:calc(var(--d)*.72*var(--u))}
+.ui-hud .ui-thin{display:none}
+.ui-goal.ui-flip{margin:0 -8u 0 0;padding:5u 8u 6u 24u;background:linear-gradient(270deg,rgba(var(--g-shade),.4),rgba(var(--g-shade),.3) 55%,rgba(var(--g-shade),0))}
 .ui-goal .ui-ic{font-size:19u;color:var(--g-hot);margin-top:1u}
 .ui-goal b{font-weight:800;color:var(--g-hot);margin-left:6u;white-space:nowrap}
-.ui-it{transition:opacity .35s}.ui-hud .ui-it.ui-rest{opacity:0}.ui-calm .ui-goal{order:-1}.ui-calm .ui-count{font-size:19t}.ui-calm .ui-hint{font-size:16t;padding:5u 16u;white-space:nowrap;max-width:calc(100% - 20u)}.ui-calm .ui-hint.ui-wide{white-space:normal}.ui-calm .ui-toast{font-size:15t}
+.ui-it{transition:opacity .35s}.ui-hud .ui-it.ui-rest{opacity:0}.ui-calm .ui-goal{order:-1}.ui-calm .ui-count{font-size:19t}.ui-calm .ui-hint{font-size:16t;padding:5u 16u}.ui-calm .ui-toast{font-size:15t}
 .ui-place{flex-direction:column;align-items:flex-start;gap:2u;animation:ui-fade .8s both;text-shadow:0 0 12u rgba(0,0,0,.9),0 1u 2u #000}.ui-place b{font:500 25t/1.1 var(--g-title);letter-spacing:.02em}.ui-place span{font-size:14t;opacity:.75}
 .ui-how-spread .ui-how-card:has(small){grid-column:span 2}.ui-how-plain .ui-how-card .ui-art{display:none}
 .ui-goal.ui-done .ui-ic{color:var(--g-good)}.ui-goal.ui-done span{opacity:.6}
-.ui-hint{max-width:min(620u,var(--mid,calc(100% - 20u)));padding:9u 20u;border-radius:calc(var(--g-round)*.7 + 5u);background:rgba(var(--g-shade),.72);font-size:20t;line-height:1.45;text-align:center;animation:ui-drop .3s var(--spring) both;transition:opacity .2s,background-color .2s}
+.ui-hint{max-width:100%;padding:9u 20u;border-radius:calc(var(--g-round)*.7 + 5u);background:rgba(var(--g-shade),.72);font-size:20t;line-height:1.45;text-align:center;animation:ui-drop .3s var(--spring) both;transition:opacity .2s,background-color .2s}
 .ui-hint .ui-ic{color:var(--g-hot)}.ui-hint.ui-done{background:var(--g-good);color:#fff;--em:#fff;text-shadow:0 1u 2u rgba(0,0,0,.45)}.ui-hint.ui-out{opacity:0}
 .ui-short .ui-hint{font-size:17t;padding:6u 14u}
+/* Where there is hardly any room. */
+.ui-lean>.ui-strip span{display:none}.ui-lean>.ui-strip,.ui-lean>.ui-toast,.ui-lean>.ui-hint{font-size:14t!important;padding:4u 12u}.ui-lean>.ui-strip b{font-size:17t}.ui-toasts.ui-none{visibility:hidden}
+/* While somebody fights, races or is hunted: small, and one at a time. */
+.ui-brief>.ui-hint{font-size:16t;line-height:1.35;padding:5u 15u}.ui-brief>.ui-toast{font-size:14t;padding:5u 14u 5u 10u;gap:7u}.ui-brief>.ui-toast .ui-ic{font-size:17u}.ui-brief>.ui-strip{padding:4u 20u}.ui-brief>.ui-strip b{font-size:19t}.ui-brief>.ui-strip span{font-size:14t}
 .ui-slots{gap:6u}
 .ui-slot{position:relative;width:52u;height:52u;display:grid;place-items:center;border-radius:calc(var(--g-round)*.55 + 3u);background:rgba(var(--g-shade),.55);box-shadow:inset 0 0 0 1.5u rgba(255,255,255,.22);transition:transform .16s var(--spring),box-shadow .14s;pointer-events:auto;cursor:pointer;overflow:hidden}
 .ui-slot>.ui-ic{font-size:30u}.ui-slot canvas{width:100%;height:100%}
@@ -436,20 +445,19 @@ const BASE = /* css */`
 .ui-boss{flex-direction:column;gap:5u;align-items:center}
 .ui-boss .ui-nm{font:var(--head,400) 21t/1 var(--g-title);letter-spacing:var(--ht,0);text-transform:var(--hc,none)}
 .ui-prompt{padding:7u 14u 7u 9u;border-radius:99u;background:rgba(var(--g-shade),.6);font-size:16t;animation:ui-up .2s var(--spring) both;gap:9u;min-height:42u}
-.ui-toasts{position:absolute;left:0;right:0;top:var(--t);transition:top .2s;display:flex;flex-direction:column;align-items:center;gap:6u}
-.ui-toast{display:flex;align-items:center;gap:10u;padding:9u 18u 9u 13u;border-radius:99u;background:var(--g-paper);color:var(--g-ink);font-weight:700;font-size:16t;box-shadow:0 4u 16u rgba(0,0,0,.25);animation:ui-drop .3s var(--spring) both;max-width:min(86%,var(--mid,86%))}
+/* What passes stands where the keeper of space finds room for it: Hud.tell. */
+.ui-toasts{position:absolute;width:max-content;max-width:var(--mw);transition:top .2s;display:flex;flex-direction:column;align-items:center;gap:6u}
+.ui-toast{display:flex;align-items:center;gap:10u;padding:9u 18u 9u 13u;border-radius:99u;background:var(--g-paper);color:var(--g-ink);font-weight:700;font-size:16t;box-shadow:0 4u 16u rgba(0,0,0,.25);animation:ui-drop .3s var(--spring) both;max-width:100%}
 .ui-toast{--em:var(--g-strong)}
-/* Beside the result, over the picture: a new hat is not hidden under the lettering. */
-:not(.ui-tall)>.ui-hud:has(~.ui-end.ui-beside) .ui-toasts{right:48%}
 .ui-toast .ui-ic{font-size:21u;color:var(--k,var(--g-accent))}
 .ui-toast.ui-out{animation:ui-fade .2s reverse both}
 .ui-toast.ui-good{--k:var(--g-good)}.ui-toast.ui-bad{--k:var(--g-bad)}.ui-toast.ui-warn{--k:var(--g-warn)}
 .ui-banner{position:absolute;left:0;right:0;transition:top .2s;display:flex;flex-direction:column;align-items:center;gap:8u;text-align:center;animation:ui-ban .34s var(--spring) both}
 .ui-banner.ui-out{animation:ui-fade .22s reverse both}
-.ui-strip{display:flex;align-items:baseline;justify-content:center;flex-wrap:wrap;gap:2u 12u;max-width:min(86%,var(--mid,86%));padding:7u 22u;color:var(--g-hud);text-shadow:var(--g-lift);text-align:center;background:linear-gradient(90deg,rgba(var(--g-shade),0),rgba(var(--g-shade),.62) 18%,rgba(var(--g-shade),.62) 82%,rgba(var(--g-shade),0))}
+.ui-strip{display:flex;align-items:baseline;justify-content:center;flex-wrap:wrap;gap:2u 12u;max-width:100%;padding:7u 22u;color:var(--g-hud);text-shadow:var(--g-lift);text-align:center;background:linear-gradient(90deg,rgba(var(--g-shade),0),rgba(var(--g-shade),.62) 18%,rgba(var(--g-shade),.62) 82%,rgba(var(--g-shade),0))}
 .ui-strip b{font:var(--head,400) 25t/1.1 var(--g-title);letter-spacing:var(--ht,0);text-transform:var(--hc,none)}.ui-strip span{font-weight:700;font-size:15t}.ui-strip.ui-out{animation:ui-fade .2s reverse both}
 .ui-banner p{font:700 20t/1.2 var(--g-font);text-shadow:var(--g-lift)}
-.ui-alarm{position:absolute;left:0;right:0;margin:auto;width:max-content;max-width:86%;display:flex;align-items:center;justify-content:center;gap:12u;padding:7u 24u 8u;border-radius:calc(var(--g-round)*.7 + 5u);background:rgba(var(--g-shade),.72);box-shadow:inset 0 0 0 2.5u var(--g-bad);color:#fff;font:var(--head,800) 32t/1.1 var(--g-title);letter-spacing:var(--ht,0);text-transform:var(--hc,none);text-align:center;animation:ui-warn .5s infinite alternate ease-in-out}
+.ui-alarm{position:absolute;width:max-content;max-width:86%;display:flex;align-items:center;justify-content:center;gap:12u;padding:7u 24u 8u;border-radius:calc(var(--g-round)*.7 + 5u);background:rgba(var(--g-shade),.72);box-shadow:inset 0 0 0 2.5u var(--g-bad);color:#fff;font:var(--head,800) 32t/1.1 var(--g-title);letter-spacing:var(--ht,0);text-transform:var(--hc,none);text-align:center;animation:ui-warn .5s infinite alternate ease-in-out}
 .ui-alarm .ui-ic{color:var(--g-bad);font-size:.95em}.ui-alarm.geco-count{background:none;box-shadow:none;font-size:92u;text-shadow:var(--g-lift);animation:ui-count .96s both}.ui-short .ui-alarm{font-size:24t;padding:5u 18u 6u}.ui-short .ui-alarm.geco-count{font-size:64u}
 .ui-tag.ui-faint>.ui-mark,.ui-mark.ui-faint>.ui-nm{opacity:.12}.ui-tag>.ui-mark,.ui-mark>.ui-nm{transition:opacity .2s}
 .ui-pause{position:absolute;right:var(--g-right);top:var(--g-top);width:44u;height:44u;display:grid;place-items:center;border-radius:50%;pointer-events:auto;background:rgba(var(--g-shade),.45);color:var(--g-hud);font-size:20u}
@@ -463,8 +471,10 @@ const BASE = /* css */`
 .ui-mark .ui-dot{position:relative;width:36u;height:36u;display:grid;place-items:center;border-radius:50%;background:var(--c);color:var(--ci,#fff);font-size:21u;box-shadow:0 0 0 2.5u #fff,0 3u 9u rgba(0,0,0,.4);text-shadow:none}
 .ui-mark .ui-ptr{position:absolute;inset:-13u;opacity:0}
 .ui-mark .ui-ptr::after{content:'';position:absolute;right:-1u;top:50%;margin-top:-7u;border:7u solid transparent;border-left:9u solid #fff;border-right:0;filter:drop-shadow(0 0 2u rgba(0,0,0,.5))}
-.ui-mark.ui-edge .ui-ptr{opacity:1}.ui-mark.ui-edge .ui-nm{opacity:0}
-.ui-pop{font:var(--pop,800) 22u/1 var(--g-pop,var(--g-font));white-space:nowrap;color:var(--c,#fff);text-shadow:0 0 2u rgba(0,0,0,.9),0 1.5u 0 rgba(0,0,0,.75),0 2u 5u rgba(0,0,0,.5)}
+.ui-mark.ui-edge .ui-ptr{opacity:1}.ui-mark.ui-edge .ui-nm{display:none}
+/* The arrow points down: how far it is stands above. */
+.ui-mark.ui-up .ui-far{position:absolute;left:0;right:0;bottom:calc(100% + 2u)}
+.ui-pop{transform-origin:0 0;font:var(--pop,800) 22u/1 var(--g-pop,var(--g-font));white-space:nowrap;color:var(--c,#fff);text-shadow:0 0 2u rgba(0,0,0,.9),0 1.5u 0 rgba(0,0,0,.75),0 2u 5u rgba(0,0,0,.5)}
 .ui-pop span{display:block;transform:translate(-50%,-50%)}
 .ui-aim{position:absolute;left:50%;top:50%;width:0;height:0;color:#fff;filter:drop-shadow(0 0 1.5u rgba(0,0,0,.85))}
 .ui-aim i{position:absolute;background:currentColor;border-radius:2u}

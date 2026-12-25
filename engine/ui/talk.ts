@@ -8,6 +8,7 @@ import { Entity } from '../core/entity'
 import { fail } from '../core/errors'
 import { wordTimes, type LineMeta, type Voiced, type VoiceEffect, type VoiceName } from '../audio/lines'
 import { recorded, utter, voiced, type CastOptions, type Speech, type VoiceKind } from '../audio/voice'
+import { RANK, wide } from './room'
 import { div, esc } from './ui'
 
 export interface SayOptions {
@@ -91,7 +92,7 @@ export class Talk {
   spares(e: Entity) { const l = this.now; if (!l?.holds || l.film || this.ui.g.player?.entity !== e) return false; l.go ??= this.ui.ask(); return true }
   /** What is being said or asked belongs to a life that is over: it goes away and is not answered. */
   drop(asks = false) { const l = this.now; if (!l || l.film || asks && !l.asks || l.layer.born === this.ui.g.clock.tick) return; this.queue = []; l.end(); this.next() }
-  clear() { this.stage.clear(); this.now?.go?.(); this.now?.shot?.stop(); this.now = undefined; this.hush(false); this.loose.clear(); this.queue = []; this.due = []; this.air = 0; this.turns = [] }
+  clear() { this.stage.clear(); this.now?.go?.(); for (const l of [this.now, ...this.loose]) if (l) this.ui.room.hold(l, 0); this.now?.shot?.stop(); this.now = undefined; this.hush(false); this.loose.clear(); this.queue = []; this.due = []; this.air = 0; this.turns = [] }
   /** Lets a voice from nowhere speak when the one before it has finished. */
   private turn(go: () => void, drop: () => void) { if (this.air <= 0) return go(); if (this.turns.length > 5) this.turns.shift()!.drop(); this.turns.push({ go, drop }) }
   /** How somebody sounds who has no recorded voice. */
@@ -138,6 +139,17 @@ export class Talk {
   /** While somebody talks, signs and lessons are away: on the whole screen, or in the part of whoever listens. */
   private hush(on: boolean, p?: Player) { const { ui } = this, one = p && ui.g.render.rigs.length > 1; for (const h of ui.huds) h.el.classList.toggle('ui-talking', on && (!one || !h.player || h.player === p)) }
 
+  /** @internal A remark in passing stands at the bottom in the middle, above what the display has there or between the thumbs, wherever less of the picture is taken; in a film on the lower black bar. */
+  stand() {
+    const { ui } = this, { room, g } = ui; if (this.now) room.hold(this.now, RANK.speech, [ui.boxOf(this.now.box)])
+    for (const l of this.loose) {
+      if (!l.el.isConnected) continue; const { area, safe } = l.who && g.render.rigs.length > 1 ? l.who.hud : ui.huds[0], u = ui.u, gap = 8 * u, mid = (area.l + area.r) / 2, film = !!(g as any).filming, low = film ? area.b - (area.b - area.t) * 0.11 - 10 * u : safe.b, S = l.el.style, list = film ? [] : room.near(area, RANK.speech, l)
+      const size = (width: number): [number, number] => { S.setProperty('--mw', `${width}px`); ui.snug(l.box); return [l.box.offsetWidth, l.box.offsetHeight] }, most = Math.min(parseFloat(getComputedStyle(l.box).fontSize) * 40, wide(safe))
+      let r = room.row({ l: safe.l, t: area.t, r: safe.r, b: low }, { from: low, up: true, till: area.t + (area.b - area.t) * 0.3, mid, most, least: 200 * u, aside: 0.5, gap }, list, size); if (r) size(r.width); else { const [w, h] = size(Math.floor(most)); r = { width: most, l: mid - w / 2, t: low - h, r: mid + w / 2, b: low } }
+      S.left = `${r.l.toFixed(0)}px`; S.top = `${r.t.toFixed(0)}px`; room.hold(l, RANK.speech, [r])
+    }
+  }
+
   private show(who: Entity | string, text: string, o: SayOptions, after: () => void, asks = false): Line {
     // Whoever speaks moves their mouth and hands, and turns to the one they speak to.
     const by: any = who instanceof Entity ? who : undefined
@@ -145,15 +157,16 @@ export class Talk {
     else if (by?.actor && !by.player && !by.watching) { const hero = (o.player ?? this.ui.g.player)?.entity; if (hero && hero !== by && by.dist(hero) < 9) by.look?.(hero) }
     const { ui } = this, { g } = ui, e = who instanceof Entity ? who : undefined, name = e ? e.name : String(who), plain = o.plain ?? o.seconds !== undefined, film = !asks && !!(g as any).filming && o.seconds === undefined
     const el = div(`ui-talk ${o.seconds !== undefined ? 'ui-pass' : ''}`), box = div(plain ? 'ui-sub' : 'ui-box'), words = ui.rich(text, o.player); box.innerHTML = plain ? `${name ? `<b>${esc(name)}</b> ` : ''}<span class="ui-words">${words}</span>` : `<div class="geco-say">${name ? `<div class="ui-who">${esc(name)}</div>` : ''}<div class="ui-words">${words}</div></div><span class="geco-more">${ui.icon('chevron_down')}</span>`
-    el.dataset.layer = ''; box.setAttribute('role', 'button'); el.appendChild(box); const view = o.player && g.render.rigs.length > 1 ? g.render.rects()[o.player.view] : undefined; if (view) el.style.cssText = `left:${view[0]}px;width:${view[2]}px;right:auto;bottom:${view[1]}px`
-    const old = plain ? ui.el.querySelector('.ui-sub') : null; old?.parentElement?.remove(); if (o.seconds === undefined) { if (ui.under() && !g.demo) el.classList.add('ui-upon'); ui.put(el, ui.shell.acting) } else ui.el.insertBefore(el, ui.el.querySelector(':scope>.ui-screen,:scope>.ui-wipe'))
+    el.dataset.layer = ''; box.setAttribute('role', 'button'); el.appendChild(box); const view = o.player && o.seconds === undefined && g.render.rigs.length > 1 ? g.render.rects()[o.player.view] : undefined; if (view) el.style.cssText = `left:${view[0]}px;width:${view[2]}px;right:auto;bottom:${view[1]}px`
+    // One remark at a time for the same ears.
+    if (plain) for (const x of this.loose) if (x.who === o.player) { x.el.remove(); ui.room.hold(x, 0) } if (o.seconds === undefined) { if (ui.under() && !g.demo) el.classList.add('ui-upon'); ui.put(el, ui.shell.acting) } else ui.el.insertBefore(el, ui.el.querySelector(':scope>.ui-screen,:scope>.ui-wipe'))
     let shot: Shot | undefined
     if (!plain && o.portrait !== false && (o.portrait || (e && typeof (e as any).play === 'function'))) { const f = div('ui-face'); box.insertBefore(f, box.firstChild); if (typeof o.portrait === 'string') f.innerHTML = ui.icon(o.portrait); else if (e) shot = ui.studio.face(f, e); else f.innerHTML = ui.icon('user') }
     // In a cutscene the buttons stay with the game, which skips the scene when one is held.
     const v = o.voice === false ? undefined : voiced(g, who, o, 'g.say') ?? (name ? this.babble(who, o) : undefined), aloud = o.spoken ?? text, rec = v?.voice ? recorded(g, v, aloud)?.[1] : undefined
-    const l: Line = { rec, film, heard: 0, read: (quiet) => { if (!l.done) { this.finish(l); return } if (!quiet) ui.sound('ui_move'); l.end(); after() }, el, box, letters: [], wait: [], at: 0, t: 0, left: o.seconds === undefined ? Infinity : Math.max(o.seconds, rec ? rec.dur + 0.4 : 0), done: false, shot, layer: { el, at: null, loose: o.seconds !== undefined || film, ears: film ? () => l.read() : undefined, light: true, player: o.player && g.players.length > 1 ? o.player : undefined, press: (m) => { if (m === 'start') return false; if (m === 'ok' || m === 'back' || m === 'next' || m === 'other') l.read(); return true } }, asks, who: o.player, holds: o.seconds === undefined && ui.waits(o), end: () => { l.go?.(); l.voice?.stop?.(); shot?.stop(); this.loose.delete(l); ui.nav.close(l.layer); el.remove() } }
+    const l: Line = { rec, film, heard: 0, read: (quiet) => { if (!l.done) { this.finish(l); return } if (!quiet) ui.sound('ui_move'); l.end(); after() }, el, box, letters: [], wait: [], at: 0, t: 0, left: o.seconds === undefined ? Infinity : Math.max(o.seconds, rec ? rec.dur + 0.4 : 0), done: false, shot, layer: { el, at: null, loose: o.seconds !== undefined || film, ears: film ? () => l.read() : undefined, light: true, player: o.player && g.players.length > 1 ? o.player : undefined, press: (m) => { if (m === 'start') return false; if (m === 'ok' || m === 'back' || m === 'next' || m === 'other') l.read(); return true } }, asks, who: o.player, holds: o.seconds === undefined && ui.waits(o), end: () => { l.go?.(); l.voice?.stop?.(); shot?.stop(); this.loose.delete(l); ui.nav.close(l.layer); el.remove(); ui.room.hold(l, 0) } }
     if (o.seconds === undefined) { ui.nav.open(l.layer); this.hush(true, o.player) } else { const stop = l.end; l.end = () => { stop(); after() }; ui.swipes.note(box, () => l.end()) }
-    if (plain && o.seconds !== undefined) { l.done = true } else this.split(l)
+    if (plain && o.seconds !== undefined) { l.done = true } else this.split(l); ui.room.turn++
     this.shield(l); if (rec) this.follow(l, aloud === text ? wordTimes(rec.w) : undefined)
     if (v?.voice) l.voice = this.utter(who, aloud, v, { near: o.seconds === undefined, seconds: Math.max(0.4, l.wait.reduce((a, b) => a + b, 0) || Math.min(o.seconds ?? 3, text.length / 24)) }, asks ? 'g.ask' : 'g.say'); else by?.talk?.(Math.min(7, 0.6 + text.length * 0.045))
     return l

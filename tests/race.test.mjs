@@ -45,9 +45,12 @@ test('one message at a time, the most important first, off the kart, in each hal
       game({ title: 'Talk', controls: vehicleControls('kart', { item: true }), players: { min: ${people}, max: ${people}, split: true }, play(g) { g.state.r = g.race({ track: g.track(${toy}), countdown: false, items: false, lessons: false }) } })`, { page, sees: true })
     const seen = await s.eval(async (g) => {
       await window.__geco.run(1); const r = g.state.r, vis = () => [...document.querySelectorAll('.ui-toast,.ui-strip,.ui-hint,.ui-alarm,.ui-banner')].map((e) => ({ e, b: e.getBoundingClientRect() })).filter((x) => x.b.width > 4 && x.b.height > 4).map((x) => ({ text: x.e.textContent, l: x.b.left, r: x.b.right, t: x.b.top, b: x.b.bottom }))
-      g.hud.toast('A gate is open'); g.hud.hint('Watch the road'); g.hud.banner('High water!', 'Mind the lagoon'); for (const h of r.huds) h.call('Final lap!', 2, false, 4); await window.__geco.run(0.4); const first = vis(); await window.__geco.run(2.2); return { first, then: vis(), huds: r.huds.length, w: innerWidth, h: innerHeight }
+      const parts = () => [...document.querySelectorAll('.ui-rc-place,.ui-rc-lap,.ui-rc-time,.ui-rc-map,.gauge')].filter((e) => e.getClientRects().length).map((e) => { const b = e.getBoundingClientRect(); return { text: e.className + e.textContent, l: b.left, r: b.right, t: b.top, b: b.bottom } })
+      for (const p of g.players) p.hud.html('gauge', '<b class="gauge">Gauge 60 %</b>', { at: 'top-left' }); g.hud.toast('A gate is open'); g.hud.hint('Watch the road'); g.hud.banner('High water!', 'Mind the lagoon'); for (const h of r.huds) h.call('Final lap!', 2, false, 4); await window.__geco.run(0.4); const first = vis(); await window.__geco.run(2.2); return { first, then: vis(), parts: parts(), huds: r.huds.length, w: innerWidth, h: innerHeight }
     })
     assert.equal(seen.huds, people); assert.deepEqual(seen.first.map((x) => x.text), Array(people).fill('Final lap!')); assert.equal(seen.then.length, people, JSON.stringify(seen.then)); assert.match(seen.then[0].text, /High water/)
+    for (const x of seen.parts) for (const y of seen.then) assert.ok(x.l >= y.r - 1 || x.r <= y.l + 1 || x.t >= y.b - 1 || x.b <= y.t + 1, `${people}: ${JSON.stringify([x, y])}`)
+    if (people === 2) { const [a, b] = seen.parts.filter((x) => /gauge/.test(x.text)); assert.ok(Math.abs(b.l - a.l - seen.w / 2) < 12, 'a gauge of the game stands at the same place in each half') }
     for (const x of [...seen.first, ...seen.then]) { assert.ok(x.b < seen.h * 0.52, `above the kart: ${JSON.stringify(x)}`); if (people === 2) assert.ok(x.r <= seen.w / 2 + 2 || x.l >= seen.w / 2 - 2, 'inside its half') } await clean(s)
   }
 })

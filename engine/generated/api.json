@@ -1824,6 +1824,32 @@
     }
    ]
   },
+  "Box": {
+   "file": "engine/ui/room.ts",
+   "doc": "Edges in pixels of the game's picture, y from the top.",
+   "members": [
+    {
+     "name": "b",
+     "sig": "b: number",
+     "doc": ""
+    },
+    {
+     "name": "l",
+     "sig": "l: number",
+     "doc": ""
+    },
+    {
+     "name": "r",
+     "sig": "r: number",
+     "doc": ""
+    },
+    {
+     "name": "t",
+     "sig": "t: number",
+     "doc": ""
+    }
+   ]
+  },
   "Brain": {
    "file": "engine/ai/brain.ts",
    "doc": "Somebody's mind. Everything a state needs is here: b.target, b.sees, b.dist, b.attack(), b.go('state').",
@@ -4380,6 +4406,32 @@
     }
    ]
   },
+  "FreeRect": {
+   "file": "engine/ui/room.ts",
+   "doc": "What nothing covers. The same pixels as in g.render.toScreen().",
+   "members": [
+    {
+     "name": "bottom",
+     "sig": "bottom: number",
+     "doc": ""
+    },
+    {
+     "name": "left",
+     "sig": "left: number",
+     "doc": ""
+    },
+    {
+     "name": "right",
+     "sig": "right: number",
+     "doc": ""
+    },
+    {
+     "name": "top",
+     "sig": "top: number",
+     "doc": ""
+    }
+   ]
+  },
   "From": {
    "file": "engine/ui/nav.ts",
    "doc": "Where a press came from. id is 'keys', 'keys:left', 'keys:right', 'pad:0', 'touch' or 'touch:2', as the input module names them.",
@@ -6369,7 +6421,7 @@
     {
      "name": "banner",
      "sig": "banner(title: string, text?: string, o?: HudBannerOptions | number): Promise<void>",
-     "doc": "Big lettering across the picture: g.hud.banner('Wave 3', 'Fliers incoming'). While somebody plays it soon becomes a strip at the top; { hold: true } stops the game for it instead. Several wait for each other. Await it to go on after it."
+     "doc": "Big lettering across the picture: g.hud.banner('Wave 3', 'Fliers incoming'). While somebody plays it soon becomes a line at the top, and is one from the start while they fight, race or are hunted; { hold: true } stops the game for it instead. Several wait for each other. Await it to go on after it."
     },
     {
      "name": "bar",
@@ -6379,7 +6431,12 @@
     {
      "name": "boss",
      "sig": "boss(e: Entity, name?: string): HTMLElement",
-     "doc": "The big bar of a boss at the top. It leaves when the boss does."
+     "doc": "The big bar of a boss at the top. It leaves when the boss does; while it stands there, there is none over the head."
+    },
+    {
+     "name": "busy",
+     "sig": "busy: boolean",
+     "doc": "Something needs the player's eyes: messages are small and come one at a time, names of places and big lettering are a line at the top. By itself while somebody fights, races, aims or is hunted; g.hud.busy = true, false or () => boolean says it yourself, undefined leaves it to the engine again."
     },
     {
      "name": "calm",
@@ -6400,6 +6457,11 @@
      "name": "el",
      "sig": "el: HTMLElement",
      "doc": "Covers this player's part of the screen."
+    },
+    {
+     "name": "free",
+     "sig": "free(player?: Player | null, shape?: number): FreeRect",
+     "doc": "The part of the screen that nothing covers which stays there: no bar, button or map, no HTML of yours marked data-solid. Messages that pass do not count. { left, top, right, bottom } in pixels, as g.render.toScreen() gives them; for player's part of a divided screen, or all of it. For cameras and boards that keep to it; costs nothing while nothing moves. shape: width by height of what shall be as large in it as possible."
     },
     {
      "name": "goal",
@@ -13064,6 +13126,11 @@
      "name": "ask",
      "sig": "ask(): () => void",
      "doc": "Stops the game for a question."
+    },
+    {
+     "name": "boxOf",
+     "sig": "boxOf(e: Element): Box",
+     "doc": "Where an element is, in pixels of the game's picture."
     },
     {
      "name": "busy",
@@ -20837,8 +20904,18 @@
      "optional": true,
      "doc": ""
     },
-    "at": {
+    "want": {
      "type": "HudAnchor",
+     "optional": true,
+     "doc": ""
+    },
+    "at": {
+     "type": "Spot",
+     "optional": true,
+     "doc": ""
+    },
+    "passes": {
+     "type": "boolean",
      "optional": true,
      "doc": ""
     },
@@ -29873,6 +29950,10 @@
   },
   "SpaceName": {
    "is": "'frost' | 'ember' | 'lagoon' | 'orchid' | 'abyss' | 'aurora' | 'forge' | 'dusk'",
+   "doc": ""
+  },
+  "Spot": {
+   "is": "'top' | 'left' | 'right' | 'center' | 'top-left' | 'top-right' | 'bottom-left' | 'bottom' | 'bottom-right' | 'goal'",
    "doc": ""
   },
   "SpriteName": {
