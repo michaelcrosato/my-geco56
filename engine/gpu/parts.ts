@@ -552,29 +552,35 @@ fn squareSeen(at: vec2f, level: f32) -> vec4f {
 }
 /// What a ray meets: where on the last picture (small pixels), after how many metres, how sure that is, how many pixels beyond the rim it was guessed to lie, and one pixel along its way.
 struct Met { at: vec2f, run: f32, sure: f32, over: f32, step: vec2f }
-/// Follows a ray that leaves a surface through the last picture. free: 0 where things stand so close to the place it leaves that nothing should be guessed.
+/// Follows a ray that leaves a surface (which faces flat) through the last picture. half: half the height of what it stands for, as an angle: the image in a rough mirror is made of many rays, of which only a few are
+/// followed, so each is as thick as its share. free: 0 where things stand so close to the place it leaves that nothing should be guessed.
 /// On the screen it is a straight line, along which one over the distance changes evenly. Rooms of all sizes know the nearest and the farthest thing in them, and by how much something in them stands nearer
 /// than the ground (render/seen.ts): so the ray crosses empty floor in strides that double, and feels its way where things are near.
 /// Where it runs beside the picture, as it does where the eye has just turned to, things are taken to be much like those at its rim.
-fn metAlong(at: vec3f, dir: vec3f, free: f32) -> Met {
+fn metAlong(at: vec3f, dir: vec3f, flat: vec3f, half: f32, free: f32) -> Met {
   var met = Met(vec2f(0), 0.0, 0.0, 0.0, vec2f(0)); let a = g.before * vec4f(at, 1); let d = g.before * vec4f(dir, 0); if (a.w < 0.02) { return met; }
   let away = d.w > 1e-3; let till = select(min(40.0 * g.soft.w, 0.9 * a.w / max(-d.w, 1e-3)), 1.0, away); let b = select(a + d * till, d, away); // it ends infinitely far away, or short of the eye
   let k0 = 1.0 / a.w; let k1 = select(1.0 / b.w, 0.0, away); let falls = 1.0 / max(k0 - k1, 1e-9); let root = (vec2f(a.x, -a.y) * k0 * 0.25 + 0.25) * g.size - 0.25; var way = (vec2f(b.x, -b.y) / b.w * 0.25 + 0.25) * g.size - 0.25 - root; way = select(way, vec2f(1e-3), abs(way) < vec2f(1e-3));
   let size = smallSize(); let one = 1.0 / max(max(abs(way.x), abs(way.y)), 1.0); let aside = vec2f(0.12 * size.x, 0); let r0 = (-aside - root) / way; let r1 = (size + aside - root) / way; let lo = min(r0, r1); let hi = max(r0, r1);
   let end = min(min(hi.x, hi.y), 1.0); var u = max(max(lo.x, lo.y), 0.0) + 1.5 * one; if (u >= end) { return met; }
+  // how thick it is, at u = 1: along its way, and as one over the distance to either side. But it does not dip into the surface that it leaves, which goes on to a horizon of its own
+  let h = g.before * vec4f(dir - flat * dot(dir, flat), 0); let rim = dot((vec2f(h.x, -h.y) / max(h.w, 1e-6) * 0.25 + 0.25) * g.size - 0.25 - root, way) / dot(way, way); let thick = select(0.0, half * g.proj[1][1] * g.size.y * 0.25 / b.w * one, away);
+  let rise = thick * (k0 - k1); let sink = select(min(rise, 0.7 * max(k0 / rim - k0 + k1, 0.0)), rise, h.w <= 0.0 || rim <= 0.0);
   let below = i32(textureDimensions(sceneColor).y) / 2; var l = 1; var wait = 0; var hidden = 0.0;
   for (var i = 0; i < 32; i++) {
     let p = root + way * u; let x = clamp(p.x, 1.0, size.x - 1.0); let room = select(vec2f(1), vec2f(0.5, 2) * f32(1 << u32(l)), l > 0); let c = floor(vec2f(x, p.y) / room); var out = ((c + step(vec2f(0), way)) * room - root) / way;
     if (x != p.x) { out.x = (x - root.x) / way.x; if (out.x <= u) { out.x = 9.0; } } let next = min(min(out.x, out.y) + 0.02 * one, end); // beside the picture: until it comes in, if it does
     let q = vec2i(c); let t = textureLoad(sceneColor, select(q, vec2i(q.x >> 1u, ((q.y << 1u) | (q.x & 1)) + (below >> u32(l))), l > 0), l); var lies = t.rgb; // how much nearer than the ground, farthest, nearest
     if (l == 0) { let sky = t.a > g.nearFar.y * 0.98; lies = select(vec3f(1.0 / t.a, t.a, t.a), vec3f(0, 6e4, 6e4), sky) - vec3f(groundThere(c + 0.5), 0, 0); }
-    let k = vec2f(mix(k0, k1, u), mix(k0, k1, next)); let near = 1.0 / max(k.x, k.y); let far = 1.0 / max(min(k.x, k.y), 1.7e-5);
-    if (lies.x < min(k.x - groundThere(p), k.y - groundThere(root + way * next)) + 1e-6 || far < lies.z) { hidden = 0.0; u = next; if (wait > 0) { wait--; } else { l = min(l + 1, 5); } } // before all there is in this room
+    let k = vec2f(mix(k0, k1, u), mix(k0, k1, next)); let low = k - sink * vec2f(u, next); let near = 1.0 / max(k.x + rise * u, k.y + rise * next); let far = 1.0 / max(min(low.x, low.y), 1.7e-5);
+    if (lies.x < min(low.x - groundThere(p), low.y - groundThere(root + way * next)) + 1e-6 || far < lies.z) { hidden = 0.0; u = next; if (wait > 0) { wait--; } else { l = min(l + 1, 5); } } // before all there is in this room
     else if (near > lies.y * 1.04 + 0.25 * g.soft.w) { // behind it all: what it meets there is hidden. Where it comes out from behind one thing and is behind another, it has met that on the way
       if (hidden == 0.0) { hidden = lies.y; } else if (lies.y > hidden * 1.2 + 0.5 * g.soft.w) { if (l > 0) { l--; continue; } met.sure = 0.8 * free; met.over = 4.0; break; } u = next; l = min(l + 1, 5);
     } else {
-      let first = (k0 - 1.0 / lies.z) * falls; let last = (k0 - 1.0 / lies.y) * falls; let one_face = away && last - first < 1.5 * one && last > u - one; if (away) { u = clamp(first, u, next); } // nothing is nearer than the nearest
-      if (l == 0 || one_face) { met.sure = 1.0; break; } l--; wait = 1;
+      let first = (k0 - 1.0 / lies.z) * falls; let last = (k0 - 1.0 / lies.y) * falls; let reach = thick * u; let small = l == 0 || room.y * one <= reach; // no closer than its own thickness
+      if (small && near > lies.z * 1.04 + 0.25 * g.soft.w) { u = next; } // it passes behind the nearest, and there is more
+      else if (small || (away && last - first < max(1.5 * one, reach) && last > u - one)) { met.sure = 1.0; if (away) { u = clamp(first, u - reach, next + reach); } break; }
+      else { l--; wait = 1; if (away) { u = clamp((k0 - 1.0 / lies.z) / (k0 - k1 + sink), u, next); } } // nothing is nearer than the nearest
     }
     if (u >= end) { // it leaves the picture above or below. What stands at the rim goes on beyond it, one may guess, for a while
       if (end < 1.0 && away && hidden == 0.0) {
@@ -595,15 +601,15 @@ fn mirrored(at: vec3f, view: vec3f, n: vec3f, flat: vec3f, rough: f32, open: f32
   let nx = dpdx(n); let ny = dpdy(n); let rougher = pow(min(pow4(rough) + 0.5 * (dot(nx, nx) + dot(ny, ny)), max(pow4(rough), 0.026)), 0.25); // dents finer than a pixel blur what they show
   var m = vec4f(0); let q = px % 2.0; let share = smoothstep(0.045, 0.08, rougher); let fine = (1.0 - smoothstep(0.38, 0.52, rough)) * g.mirrors;
   if (fine > 0.0) {
-    let nv = saturate(dot(n, view)); let a = rougher * rougher * share; let outer = q.x == q.y; let lean = a * select(0.26, 1.13, outer) * select(-1.0, 1.0, q.x > 0.5);
+    let nv = saturate(dot(n, view)); let a = rougher * rougher * share; let outer = q.x == q.y; let tall = a * select(1.15, 3.0, outer); let lean = a * select(0.26, 1.13, outer) * select(-1.0, 1.0, q.x > 0.5);
     var dir = reflect(-view, normalize(n + normalize(view - n * nv + vec3f(1e-4, 0, 0)) * lean)); let up = dot(dir, flat); dir = normalize(dir + flat * (max(abs(up), 0.02) - up)); // never into the surface itself
     // Somebody who moves is looked for where they were in the last picture, with this ray moved there too; after that comes what stands still, without them
     let who = whoMoved(at, dir); var root = at; var past = 0.0; var met = Met(); var k = vec3f(1); var old = vec3f(0); if (who >= 0) { let c = g.moved[who * 2]; let by = g.moved[who * 2 + 1]; k = 1.0 / vec3f(c.w, by.w, c.w); old = c.xyz - by.xyz; root -= by.xyz; }
     for (var i = select(1, 0, who >= 0); i < 2; i++) {
-      met = metAlong(root, dir, smoothstep(0.45, 0.85, open)); let p = (root + dir * met.run - old) * k; let them = who >= 0 && dot(p, p) < 1.2; if (i == 0) { if (them && met.sure > 0.0) { break; } root = at; let o = (at - old) * k; let d = dir * k; let e = dot(o, d); let f = dot(o, o) - 1.0; if (f < 0.0) { past = (sqrt(e * e - dot(d, d) * f) - e) / dot(d, d); root += dir * past; } } else if (them) { met.sure = 0.0; }
+      met = metAlong(root, dir, flat, tall * 0.5, smoothstep(0.45, 0.85, open)); let p = (root + dir * met.run - old) * k; let them = who >= 0 && dot(p, p) < 1.2; if (i == 0) { if (them && met.sure > 0.0) { break; } root = at; let o = (at - old) * k; let d = dir * k; let e = dot(o, d); let f = dot(o, o) - 1.0; if (f < 0.0) { past = (sqrt(e * e - dot(d, d) * f) - e) / dot(d, d); root += dir * past; } } else if (them) { met.sure = 0.0; }
     }
     if (met.sure > 0.0) {
-      let hit = root + dir * met.run; let scale = (met.run + past) / max((g.before * vec4f(hit, 1)).w, 0.05) * g.proj[1][1] * g.size.y * 0.25; let wide = max(a * 1.2 * nv * scale, 1.0); let high = a * select(1.15, 3.0, outer) * scale;
+      let hit = root + dir * met.run; let scale = (met.run + past) / max((g.before * vec4f(hit, 1)).w, 0.05) * g.proj[1][1] * g.size.y * 0.25; let wide = max(a * 1.2 * nv * scale, 1.0); let high = tall * scale;
       // some looks up and down where it arrives, a little to the left and to the right in turns: what is drawn out as high as a lamp's light on a wet road is not as wide
       let looks = select(clamp(ceil(high / wide), 2.0, 8.0), 1.0, high < 1.2); let apart = high / looks; let level = log2(max(max(wide, apart) * select(0.6, 1.0, looks < 1.5) + met.over * 0.25, 1.0)); let beside = vec2f(-met.step.y, met.step.x) * wide * 0.4;
       for (var i = 0.5; i < looks; i += 1.0) { m += squareSeen(met.at + met.step * (apart * i - high * 0.5) + beside * select(-1.0, 1.0, fract(i * 0.5) < 0.5) * select(1.0, 0.0, looks < 1.5), level); } m /= looks;
