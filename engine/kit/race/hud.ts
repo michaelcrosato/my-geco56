@@ -7,7 +7,7 @@ import { inDigits, num, say, t, texts } from '../../ui/lines'
 import { esc } from '../../ui/ui'
 
 const CSS = `
-.ui-rc{font-family:var(--g-title,'Arial Black',system-ui,sans-serif);color:#fff;line-height:1;--k:var(--u,calc(var(--g-u,1)*var(--part,1)*1px));text-shadow:0 calc(2*var(--k)) 0 #0008,0 0 calc(8*var(--k)) #0006;font-weight:800;pointer-events:none}
+.ui-rc{direction:ltr;font-family:var(--g-title,'Arial Black',system-ui,sans-serif);color:#fff;line-height:1;--k:var(--u,calc(var(--g-u,1)*var(--part,1)*1px));text-shadow:0 calc(2*var(--k)) 0 #0008,0 0 calc(8*var(--k)) #0006;font-weight:800;pointer-events:none}
 .ui-rc-place{display:flex;align-items:baseline;gap:calc(2*var(--k));font-size:calc(88*var(--k));-webkit-text-stroke:calc(3*var(--k)) #14161c;paint-order:stroke fill;transition:color .25s}.ui-rc-place sup{font-size:.4em;align-self:flex-start;margin-top:.1em}.ui-rc-place.ui-hop b{animation:ui-rc-hop .38s}
 .ui-rc-lap{font-size:calc(35*var(--k));display:flex;gap:calc(7*var(--k));align-items:baseline;-webkit-text-stroke:calc(1.5*var(--k)) #14161c;paint-order:stroke fill}.ui-rc-lap small{font-size:.72em;opacity:.95}
 .ui-rc-time{text-align:right;font-size:calc(38*var(--k));font-variant-numeric:tabular-nums;-webkit-text-stroke:calc(1.5*var(--k)) #14161c;paint-order:stroke fill}.ui-rc-time small{display:block;font-size:.58em;opacity:.95;margin-top:calc(4*var(--k))}

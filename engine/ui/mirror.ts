@@ -27,6 +27,7 @@ function turned(prop: string, value: string): string {
   if (/^(margin|padding|inset|border-(width|color|style)|scroll-(margin|padding))$/.test(name)) { const l = words(v); if (l.length === 4) v = `${l[0]} ${l[3]} ${l[2]} ${l[1]}` }
   else if (name === 'border-radius') v = split(v, /\//).map((x) => CORNERS(words(x)).join(' ')).join('/')
   else if (/^(transform-origin|perspective-origin|(-webkit-)?(background|mask|object)-position)$/.test(name)) v = split(v, /,/).map((x) => { const l = words(x); return [across(l[0]), ...l.slice(1)].join(' ') }).join(',')
+  else if (name === 'direction') v = v === 'ltr' ? 'rtl' : 'ltr' /* said by every part that hangs beside the interface and not in it */
   if (/translate|rotate|skewX/.test(v)) { v = inside(v, 'translateX', minus); for (const f of ['translate', 'translate3d']) v = inside(v, f, (a) => { const l = split(a, /,/); return [minus(l[0].trim()), ...l.slice(1)].join(',') }); for (const f of ['rotate', 'skewX']) v = inside(v, f, minus) }
   if (/gradient/.test(v)) { v = v.replace(/(linear-gradient\()\s*(-?[\d.]+)deg/g, (_, a, deg) => `${a}${+(-deg).toFixed(2)}deg`); v = v.replace(/( at )(-?[\d.]+%|0)(?= )/g, (_, a, x) => a + across(x)) }
   if (/polygon\(/.test(v)) v = inside(v, 'polygon', (a) => split(a, /,/).map((p) => { const l = words(p); return l.length === 2 ? `${across(l[0])} ${l[1]}` : p }).join(',')); return `${sides(prop)}:${v}${end}`

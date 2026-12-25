@@ -318,14 +318,14 @@ export class Hud {
     check(o, 'HudBarOptions', `g.hud.bar('${id}')`); const opt = o, col = o.color ?? (o.icon === 'heart' || !o.icon && /health|life|hp/i.test(id) ? 'var(--g-bad)' : 'var(--g-accent)')
     const el = div(`ui-it ui-bar ${o.number ? 'ui-told' : ''}`, `${this.ui.icon(o.icon)}${o.label ? `<span class="ui-lab">${esc(o.label)}</span>` : ''}<div class="ui-track"><div class="ui-trail"></div><div class="ui-fill"></div>${o.segments ? '<div class="ui-seg"></div>' : ''}${o.number ? '<div class="ui-n"></div>' : ''}</div>`), q = (c: string) => el.querySelector<HTMLElement>(c)!, fill = q('.ui-fill'), trail = q('.ui-trail'), number = o.number ? q('.ui-n') : null
     el.style.setProperty('--c', col); if (o.width) el.style.setProperty('--w', String(o.width)); if (o.segments) el.style.setProperty('--s', String(o.segments))
-    let now = -1, want = 0, late = 0, hold = 0, fa = '', ta = '', tx = '', low = false; const min = o.low ?? 0.25
+    let now = -1, want = 0, late = 0, hold = 0, fa = '', ta = '', tx = '', low = false; const min = o.low ?? 0.25, way = text.rtl ? -100 : 100 /* it empties towards the end of a line */
     const item: Item = { stir: o.keep ? undefined : 6, el, want: o.at ?? 'top-left', update: (dt) => {
       const v = this.read(id, opt.value), max = opt.max === undefined ? 1 : this.read(id, () => call(opt.max!)), k = max > 0 ? clamp(v / max) : 0
       if (now < 0) now = late = want = k
       if (item.stir !== undefined && k !== want && (Math.abs(k - want) > 0.015 || Math.floor(k * 4) !== Math.floor(want * 4)) || low && k > 0) item.stir = Math.max(item.stir ?? 0, 3.5); if (o.keep) item.stir = undefined
       if (k !== want) { if (k < want) hold = 0.4; want = k; const l = min > 0 && k <= min; if (l !== low) { el.classList.toggle('ui-low', low = l); if (l && k > 0 && opt.icon === 'heart' && late > 0 && !this.g.over && !this.calm) this.warning(this.ui.shell.word('lowhealth'), { icon: 'heart' }) } }
       now = Math.abs(now - want) < 0.002 ? want : damp(now, want, 18, dt); if (hold > 0) hold -= dt; else late = late > now ? Math.max(now, late - dt * 0.8) : now; if (late < now) late = now
-      const a = `translateX(${((now - 1) * 100).toFixed(1)}%)`, b = `translateX(${((late - 1) * 100).toFixed(1)}%)`; if (a !== fa) fill.style.transform = fa = a; if (b !== ta) trail.style.transform = ta = b
+      const a = `translateX(${((now - 1) * way).toFixed(1)}%)`, b = `translateX(${((late - 1) * way).toFixed(1)}%)`; if (a !== fa) fill.style.transform = fa = a; if (b !== ta) trail.style.transform = ta = b
       if (number) { const s = num(Math.ceil(v)); if (s !== tx) number.textContent = tx = s }
     } }; return this.put(id, item)
   }
@@ -371,6 +371,7 @@ export class Hud {
     const item: Goal = { el, stir: 6, want: 'top-left', hunt: left(o), more: o.value, gone: () => item.hunt?.stop(), update: (dt) => { const own = item.more ? String(this.read('goal', item.more) ?? '') : undefined, n = item.hunt?.look(dt) ?? '', t = own ?? n; if (t !== s) { item.stir = 6; this.lost = 0; if (s) b.animate?.([{ transform: 'scale(1.4)' }, { transform: 'none' }], { duration: 300 }); b.textContent = s = t } } }
     this.remove('goal'); this.put('goal', item); el.animate?.([{ opacity: 0, transform: 'translateX(-30px)' }, { opacity: 1, transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.2,.9,.3,1)' })
   }
+  /** @internal The goal in the words of now. */ reword() { const s = this.items.get('goal')?.el.querySelector('span'), b = s?.querySelector(':scope>b'); if (!s || !b || !this.task) return; s.innerHTML = this.ui.rich(this.task.text, this.player ?? undefined); s.append(b) }
   private task?: Task
   /** Leads to where the goal is to be done. Whoever has called g.guide() since then is not disturbed. */
   private lead(T: Task) { const { at, route, icon, color, r } = T.o; if (at === undefined || at === null || at instanceof Entity && !at.alive) { T.lead?.remove(); T.lead = undefined } else if (T.lead?.alive) T.lead.to(at, r); else T.lead = this.g.guide.goal(at, { route, icon, color, r, player: this.player ?? undefined }) }

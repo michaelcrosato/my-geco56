@@ -376,7 +376,7 @@ const BASE = /* css */`
 /* In a cutscene the words stand on the lower black bar. */
 .ui-root.ui-film .ui-talk{bottom:11%;padding-bottom:10u}
 /* Remarks in passing are given their place by the keeper of space: Talk.stand. */
-.ui-talk.ui-pass{right:auto;bottom:auto;padding:0;width:max-content;max-width:var(--mw)}
+/*world*/.ui-talk.ui-pass{right:auto;bottom:auto;padding:0;width:max-content;max-width:var(--mw)}/*page*/
 .ui-sub{max-width:44em;text-align:center;color:var(--g-hud);text-shadow:var(--g-lift);font:600 20t/1.35 var(--g-font);padding:8u 16u;border-radius:var(--g-round);background:rgba(var(--g-shade),.42);animation:ui-fade .2s both}
 .ui-sub>b{color:var(--em);font-weight:800}.ui-sub>b::after{content:':'}
 .ui-short .ui-box{min-height:88u;padding:12u 16u}.ui-short .ui-box .ui-face{width:84u;height:84u}.ui-short .ui-box .ui-words{font-size:16t}
@@ -470,7 +470,7 @@ const BASE = /* css */`
 .ui-tag.ui-faint>.ui-mark,.ui-mark.ui-faint>.ui-nm{opacity:.12}.ui-tag>.ui-mark,.ui-mark>.ui-nm{transition:opacity .2s}
 .ui-pause{position:absolute;right:var(--g-right);top:var(--g-top);width:44u;height:44u;display:grid;place-items:center;border-radius:50%;pointer-events:auto;background:rgba(var(--g-shade),.45);color:var(--g-hud);font-size:20u}
 .ui-world{position:absolute;inset:0;overflow:hidden}
-.ui-pin{position:absolute;left:0;top:0;pointer-events:none;will-change:transform}
+/*world*/.ui-pin{position:absolute;left:0;top:0;pointer-events:none;will-change:transform}
 .ui-hp{width:58u;margin-left:-29u;height:7u;border-radius:9u;background:rgba(var(--g-shade),.72);overflow:hidden;box-shadow:0 0 0 1.5u rgba(var(--g-shade),.72)}
 .ui-hp i,.ui-hp u{position:absolute;inset:0;transform:translateX(-100%);border-radius:inherit}
 .ui-hp i{background:var(--c)}.ui-hp u{background:#fff;opacity:.85}
@@ -486,7 +486,7 @@ const BASE = /* css */`
 .ui-pop span{display:block;transform:translate(-50%,-50%)}
 .ui-aim{position:absolute;left:50%;top:50%;width:0;height:0;color:#fff;filter:drop-shadow(0 0 1.5u rgba(0,0,0,.85))}
 .ui-aim i{position:absolute;background:currentColor;border-radius:2u}
-.ui-aim .ui-hit{position:absolute;opacity:0}
+.ui-aim .ui-hit{position:absolute;opacity:0}/*page*/
 
 /* ---- the game shows itself: what there is to see, and how to get in ---- */
 .ui-attract{position:absolute;left:0;right:0;bottom:0;z-index:3;display:flex;flex-direction:column;align-items:center;gap:7u;padding:0 var(--g-right) var(--g-bottom) var(--g-left);text-align:center;color:var(--g-hud);text-shadow:var(--g-lift);pointer-events:none;--em:var(--g-hot)}
@@ -532,4 +532,4 @@ const BASE = /* css */`
 /** @internal "12u" and "13t" in a stylesheet of another part of the engine. */
 export const units = (css: string) => css.replace(/(-?\d*\.?\d+)([ut])\b/g, (_, n, k) => k === 'u' ? `calc(var(--u)*${n})` : `max(var(--g-min),calc(var(--u)*${n}))`)
 /** The whole stylesheet for a theme. */
-export const stylesheet = (t: Theme) => units(BASE + t.css(t) + GRAVE_CSS).replace(/\/\*[^]*?\*\//g, '').replace(/\n+/g, '\n')
+export const stylesheet = (t: Theme) => units(BASE + t.css(t) + GRAVE_CSS).replace(/\/\*(?!(world|page)\*\/)[^]*?\*\//g, '').replace(/\n+/g, '\n')
