@@ -51,8 +51,8 @@ const SUN = /* wgsl */`#include cells, maths, open, sun
   var sum = vec2f(0); let tries = select(1, 4, turn == 0.0 && !known); // what comes into view has nothing to remember
   for (var i = 0; i < tries; i++) {
     let k = m.turn + turn + f32(i) * 4.0; let at = cellAt(pointIn(p, start, k) / n); let ahead = dot(at - g.eye, g.look); let lit = sunPlain(at, ahead); if (lit <= 0.0) { continue; }
-    // How much shade is there some metres around? What the sun sends into shade stands out.
-    let near = at + (fract(start.zxy * 7.0 + k * vec3f(0.8191725, 0.6710436, 0.5497005)) - 0.5) * m.wide; sum += lit * cloudAt(at.xz) * vec2f(1, 1.0 - sunPlain(near, ahead));
+    // How much shade is there some metres around? What the sun sends into shade stands out. Never below, where the ground itself is dark.
+    let near = at + (fract(start.zxy * 7.0 + k * vec3f(0.8191725, 0.6710436, 0.5497005)) * vec3f(1, 0.4, 1) - vec3f(0.5, 0, 0.5)) * m.wide; sum += lit * cloudAt(at.xz) * vec2f(1, 1.0 - sunPlain(near, ahead));
   }
   var c = sum / f32(tries); if (turn > 0.0) { c = mix(textureLoad(was, id, 0).xy, c, 1.0 / (turn + 1.0)); } else if (known) { c = mix(textureSampleLevel(was, wasS, q, 0).xy, c, m.fresh); }
   textureStore(sunny, id, vec4f(sound(vec4f(c, 0, 0)).xy, 0, 0));
@@ -84,6 +84,16 @@ fn bankShade(i: i32, at: vec3f) -> vec2f {
   let half = m.bank[i + 1].xyz; let q = at - m.bank[i].xyz; let thick = m.bank[i + 2].w; let to = select(vec3f(1e-4), g.sunDir, abs(g.sunDir) > vec3f(1e-4)); let way = (select(-half, half, to > vec3f(0)) - q) / to;
   return vec2f(0.28, 0.55) + vec2f(0.72, 0.45) * exp(vec2f(-0.35 * max(min(way.x, min(way.y, way.z)), 0.0), -0.5 * (half.y - q.y)) * thick);
 }
+/// What a cell throws on of a lamp that shines one way. Near its lamp a beam is thinner than a cell is deep, and shadows have edges: so it is asked at several places on the way through the cell. at: a place in it, that share of its depth from its near side; deep and wide: its metres.
+fn beamIn(l: Lamp, at: vec3f, dir: vec3f, share: f32, deep: f32, wide: f32) -> vec3f {
+  let hand = l.kind > 1.5; let steep = sqrt(max(1.0 - l.outer * l.outer, 0.0)); let n = select(3, 6, distance(l.at, at) < deep * 3.0); let soft = 0.06 + 0.3 * wide * wide + 0.25 * pow2(deep / f32(n)); var sum = vec3f(0);
+  for (var i = 0; i < n; i++) {
+    let p = at + dir * (deep * (fract(share + f32(i) / f32(n)) - share)); let v = l.at - p; let d2 = dot(v, v); let d = sqrt(d2) + 1e-4; let to = v / d; let c = dot(to, l.dir); let a = 0.5 * wide / d; let outer = l.outer - a * (steep + a * 0.5); if (c <= outer) { continue; }
+    var w: f32; if (hand) { w = torch(to, l.dir, c, l.inner) * 1.6; } else { w = smoothstep(outer, l.inner, c); } if (w > 0.002) { w *= lampTap(l, p); } if (w <= 0.0) { continue; }
+    let far = sqrt(d2 + soft); sum += beamOf(l.color * (w * fall(select(far, far + 1.2, hand), l.range, l.decay))) * thrownOn(dot(v, dir) / sqrt(d2 + soft * 2.0));
+  }
+  return sum / f32(n);
+}
 /// What a shaft of sunlight in the shade throws on towards the eye, by how far the eye looks towards the sun.
 fn shaft(to: f32) -> f32 { return (0.2 + 0.4 * to * to + 0.9 * pow(to, 9.0)) * 0.13; }
 @compute @workgroup_size(4, 4, 4) fn light(@builtin(global_invocation_id) call: vec3u) {
@@ -100,12 +110,12 @@ fn shaft(to: f32) -> f32 { return (0.2 + 0.4 * to * to + 0.9 * pow(to, 9.0)) * 0
   }
   let wet = clamp(g.rain + (g.fog.x + g.fogMix.z * 0.5) * 60.0, 0.0, 1.0); var lamps = vec3f(0); let near = lampCount(vec4f(q.xy * g.size, 0, 1), ahead); let deep = 0.693 / (g.air.z * n.z) * (ahead - g.air.x + 1.0 / g.air.y); let cell = 0.06 + 0.3 * pow2(ahead * m.wide) + 0.25 * deep * deep; // a lamp within a cell is as bright as the cell is large, or it would flicker
   for (var i = 0u; i < near.y; i++) {
-    let l = lampAt(near.x + i); let v = l.at - at; let d2 = dot(v, v); if ((l.range > 0.0 && d2 >= l.range * l.range) || any(at < l.lo) || any(at > l.hi)) { continue; } let to = v / (sqrt(d2) + 1e-4); let hand = l.kind > 1.5; let d = sqrt(d2 + cell); let edge = 0.25 * min(cell / d2, 1.0); var w = 1.0;
-    if (l.kind > 0.5) { let c0 = dot(to, l.dir); if (c0 <= l.outer - edge) { continue; } if (hand) { w = torch(to, l.dir, c0, l.inner) * 1.6; } else { w = smoothstep(l.outer - edge, l.inner, c0); } if (w > 0.002) { w *= lampShade(l, at, vec3f(0)); } }
+    let l = lampAt(near.x + i); let v = l.at - at; let d2 = dot(v, v); if ((l.range > 0.0 && d2 >= l.range * l.range) || any(at < l.lo) || any(at > l.hi)) { continue; }
+    if (l.kind > 0.5) { lamps += beamIn(l, at, dir, fract(q.z * n.z), deep * far / ahead, ahead * m.wide); continue; } var w = 1.0;
 #if LEVEL
-    else if (l.shade < 0.0) { w *= lvSees(at, to, sqrt(d2), lvStorey(at.y), 0.1, grain); }
+    if (l.shade < 0.0) { let d = sqrt(d2) + 1e-4; w = lvSees(at, v / d, d, lvStorey(at.y), 0.1, grain); }
 #endif
-    let light = l.color * (w * fall(select(d, d + 1.2, hand), l.range, l.decay)); lamps += select(glowOf(light, d2, l.range, wet), beamOf(light), l.kind > 0.5) * thrownOn(dot(v, dir) / sqrt(d2 + cell * 2.0));
+    lamps += glowOf(l.color * (w * fall(sqrt(d2 + cell), l.range, l.decay)), d2, l.range, wet) * thrownOn(dot(v, dir) / sqrt(d2 + cell * 2.0));
   }
   // the light from all around, which only fog shows
   var around = vec3f(0); var room = false;
@@ -134,16 +144,18 @@ const SUM = /* wgsl */`#include cells, maths
   let slant = length(vec3f((q * 2.0 - 1.0 + vec2f(g.proj[2][0], g.proj[2][1])) / vec2f(g.proj[0][0], g.proj[1][1]), 1)); // metres of way for each metre ahead
   var light = vec3f(0); var left = 1.0; var from0 = 0.0;
   for (var z = 0; z < n.z; z++) {
-    // Which layers around this one were lit in this picture: itself, or in a picture that lights every other layer those before and behind it.
-    let old = m.each.x > 1.5 && (z & 1) != i32(m.each.y); var i = z; var j = z; if (old) { i = max(z - 1, 1 - z); j = select(z + 1, z - 1, z + 1 >= n.z); }
-    let first = textureLoad(now, vec3i(xy, i), 0); let second = textureLoad(now, vec3i(xy, j), 0); let here = (first + second) * 0.5; var c = here;
+    let here = textureLoad(now, vec3i(xy, z), 0); var c = here;
     if (turn > 0.0) { c = mix(textureLoad(was, vec3i(xy, z), 0), here, 1.0 / (turn + 1.0)); } // the first pictures at once: all count alike
     else if (g.fresh < 0.5) {
-      let a = textureLoad(now, vec3i(max(xy.x - 1, 0), xy.y, i), 0); let b = textureLoad(now, vec3i(min(xy.x + 1, edge.x), xy.y, j), 0); let d = textureLoad(now, vec3i(xy.x, max(xy.y - 1, 0), j), 0); let e = textureLoad(now, vec3i(xy.x, min(xy.y + 1, edge.y), i), 0);
-      var last = first; var next = second; if (!old) { let far = i32(m.each.x); last = textureLoad(now, vec3i(xy, select(z - far, z, z < far)), 0); next = textureLoad(now, vec3i(xy, select(z + far, z, z + far >= n.z)), 0); } let mean = (here * 2.0 + a + b + d + e + last + next) / 8.0;
-      // Where was it in the last picture? What it had there counts only as far as the cells around it now say something like it: so nothing that moves leaves a trail.
-      let u = cellBefore(vec3f(q, (f32(z) + 0.5) / f32(n.z)), m.old); if (any(u != saturate(u))) { c = mean; }
-      else { let lo = min(min(min(a, b), min(d, e)), min(here, min(last, next))); let hi = max(max(max(a, b), max(d, e)), max(here, max(last, next))); let room = (hi - lo) * 0.25 + abs(mean) * 0.12; c = mix(clamp(textureSampleLevel(was, wasS, u, 0), lo - room, hi + room), here, select(m.fresh, 0.0, old)); }
+      let u = cellBefore(vec3f(q, (f32(z) + 0.5) / f32(n.z)), m.old); let known = all(u == saturate(u));
+      if (known && m.each.x > 1.5 && (z & 1) != i32(m.each.y)) { c = textureSampleLevel(was, wasS, u, 0); } // it was lit in the last picture, and will be in the next one
+      else {
+        let a = textureLoad(now, vec3i(max(xy.x - 1, 0), xy.y, z), 0); let b = textureLoad(now, vec3i(min(xy.x + 1, edge.x), xy.y, z), 0); let d = textureLoad(now, vec3i(xy.x, max(xy.y - 1, 0), z), 0); let e = textureLoad(now, vec3i(xy.x, min(xy.y + 1, edge.y), z), 0);
+        let mean = (here * 2.0 + a + b + d + e) / 6.0;
+        // Where was it in the last picture? What it had there counts only as far as the cells beside it now say something like it: so nothing that moves leaves a trail.
+        if (!known) { c = (mean * 2.0 + textureLoad(now, vec3i(xy, max(z - 1, 0)), 0) + textureLoad(now, vec3i(xy, min(z + 1, n.z - 1)), 0)) / 4.0; }
+        else { let lo = min(min(min(a, b), min(d, e)), here); let hi = max(max(max(a, b), max(d, e)), here); let room = (hi - lo) * 0.25 + abs(mean) * 0.12; c = mix(clamp(textureSampleLevel(was, wasS, u, 0), lo - room, hi + room), here, m.fresh); }
+      }
     }
     textureStore(kept, vec3i(xy, z), c); let to = (exp2(f32(z + 1) / f32(n.z) / g.air.z) - 1.0) / g.air.y; let long = (to - from0) * slant; from0 = to;
     let t = exp(-c.a * long); light += left * c.rgb * select(long, (1.0 - t) / max(c.a, 1e-5), c.a > 1e-4); left *= t; textureStore(upto, vec3i(xy, z), vec4f(light, left));

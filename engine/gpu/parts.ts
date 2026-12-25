@@ -246,12 +246,18 @@ fn torch(d: vec3f, axis: vec3f, c: f32, per: f32) -> f32 {
   let spill = 1.0 - r; return beam * (0.36 + 1.05 * exp(-x * x * 5.0) + 0.1 * exp(-pow2((x - 0.86) * 11.0))) * lens + 0.15 * spill * spill * (1.0 + spill);
 }
 fn fall(d: f32, range: f32, decay: f32) -> f32 { let f = 1.0 / max(pow(d, decay), 0.01); return select(f, f * pow2(saturate(1.0 - pow4(d / range))), range > 0.0); }
+/// Where a place lies in the shadow map of a cone light, and how deep: some centimetres nearer to the lamp, more where the pixels of its map are larger, so that nothing shades itself. Below 0 where nothing can shade it.
+fn lampPlace(l: Lamp, at: vec3f) -> vec3f {
+  if (l.shade < 0.0) { return vec3f(-1); } let q = g.lampMat[i32(l.shade)] * vec4f(at, 1); if (q.w <= 0.0) { return vec3f(-1); } let p = q.xyz / q.w; if (any(abs(p.xy - 0.5) > vec2f(0.5)) || p.z <= 0.0) { return vec3f(-1); }
+  return vec3f(p.xy, max(p.z - (0.02 + 0.004 * q.w) * 0.08 / (q.w * q.w), 0.0));
+}
 /// The shadow of a cone light, 1 where it shines.
 fn lampShade(l: Lamp, at: vec3f, n: vec3f) -> f32 {
-  let k = i32(l.shade); if (k < 0) { return 1.0; } let q = g.lampMat[k] * vec4f(at + n * 0.03, 1); if (q.w <= 0.0) { return 1.0; } let p = q.xyz / q.w; if (any(abs(p.xy - 0.5) > vec2f(0.5)) || p.z <= 0.0) { return 1.0; }
-  let t = 1.0 / vec2f(textureDimensions(lampMap)); let z = p.z - (0.02 + 0.004 * q.w) * 0.08 / (q.w * q.w); var s = 0.0; // some centimetres nearer to the lamp, more where the pixels of its map are larger, so that nothing shades itself
-  for (var i = 0; i < 4; i++) { s += textureSampleCompareLevel(lampMap, sunS, p.xy + (vec2f(f32(i & 1), f32(i >> 1)) - 0.5) * t * 1.5, k, z); } return s * 0.25;
+  let p = lampPlace(l, at + n * 0.03); if (p.z < 0.0) { return 1.0; } let t = 1.0 / vec2f(textureDimensions(lampMap)); var s = 0.0;
+  for (var i = 0; i < 4; i++) { s += textureSampleCompareLevel(lampMap, sunS, p.xy + (vec2f(f32(i & 1), f32(i >> 1)) - 0.5) * t * 1.5, i32(l.shade), p.z); } return s * 0.25;
 }
+/// The same with a harder edge, for a quarter of the work.
+fn lampTap(l: Lamp, at: vec3f) -> f32 { let p = lampPlace(l, at); if (p.z < 0.0) { return 1.0; } return textureSampleCompareLevel(lampMap, sunS, p.xy, i32(l.shade), p.z); }
 /// What dust throws on of light that comes from one side, as a share of what it would if it threw it evenly all around. c: 1 looking straight at the lamp, -1 looking the way it shines.
 fn thrownOn(c: f32) -> f32 { return 0.84 / pow(1.16 - 0.8 * c, 1.5); }
 /// What is seen in the air of a naked flame or bulb whose light arrives at a place: a glow right around it, larger where it is wet (0..1). Many of them, or a large fire, would otherwise fill a room with a bright veil.
