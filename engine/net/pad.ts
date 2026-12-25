@@ -1,4 +1,4 @@
-// Phones as controllers. The big screen opens a small room of its own; a phone that opens the same page with #pad=CODE does not run
+// Phones as controllers for one shared screen. The computer opens a small room of its own; a phone that opens the same page with #pad=CODE does not run
 // the game but shows its touch controls, and sends what the thumbs do. In menus it shows arrows, OK and Back instead.
 import { iconSvg } from '../ui/icons'
 import { FRAME_BYTES, type Player } from '../input/input'
@@ -17,7 +17,7 @@ export const listed = () => document.getElementById('geco-manifest')?.textConten
 const talk = (o: any) => new Writer().u8(TALK).json(o).done(), wrap = (a: number) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2))
 
 interface Phone { id: string; name: string; n: number; feed: Feed; yaw: number; pitch: number; fresh: boolean; told: string }
-/** The side of the big screen. */
+/** The side of the shared screen. */
 export class PadHost {
   readonly phones = new Map<string, Phone>(); private room: Room; private t = 0
   constructor(readonly net: Net, setup: RoomSetup, private changed: () => void) {

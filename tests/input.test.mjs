@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url'
 import { build } from 'esbuild'
 import { play } from './harness.mjs'
 import { ROOT } from '../tools/build.mjs'
-import { patience } from '../tools/browser.mjs'
+import { browser, patience, unseen } from '../tools/browser.mjs'
 
 /** Loads an engine file into node, for parts that need no page. */
 const load = async (file) => {
@@ -244,6 +244,15 @@ test('seen from above, mouse, right stick and right thumb all aim around the her
   const a = await f.eval((g) => [g.input.pointer.active, g.input.down('fire'), ...g.input.pointer.ground.toArray()]); assert.deepEqual(a.slice(0, 2), [true, true]); assert.ok(a[4] > 2 && Math.abs(a[2]) < 1.5, `up is +Z: ${a}`); await t.up(1); await steps(f, 2); assert.equal(await f.eval((g) => g.input.pointer.active), true, 'still aimed on the step it lets go'); await fine(f)
 })
 
+test('going back on a phone opens the pause menu and closes it again; on a computer the page is left alone', async () => {
+  const s = await start(`{ jump: true }`), url = s.page.url(), b = await browser()
+  for (const [phone, steps] of [[true, [true, false, true]], [false, []]]) {
+    const ctx = await b.newContext(phone ? { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true } : {}), p = await ctx.newPage(); await unseen(p); await p.goto(url); await p.waitForFunction(() => window.__geco?.ready, null, { timeout: await patience(30000) })
+    const before = await p.evaluate(() => history.length); await p.evaluate(() => { window.__geco.g.go('play') }); await p.waitForFunction(() => window.__geco.g.sceneName === 'play' && window.__geco.g.time > 0.1, null, { timeout: await patience(30000) })
+    assert.equal(await p.evaluate(() => history.length) - before, phone ? 1 : 0); for (const paused of steps) { await p.evaluate(() => { history.back() }); await p.waitForFunction((x) => window.__geco.g.paused === x, paused, { timeout: await patience(10000) }) } await ctx.close()
+  }
+  await s.close()
+})
 test('several players at one machine: controllers first, then halves of the keyboard; views are split', async () => {
   const code = `g.plane({ size: 60, mat: 'olive' }); g.state.cams = g.players.map((p: any) => { const e = g.add(new THREE.Object3D(), { pos: [p.index * 4, 0, 0] }); p.entity = e; p.camera.follow(e, 'third'); return p.view })`
   const s = await start(`['jump', 'attack']`, { code, config: `players: { min: 3, max: 3, split: true }` }), pad = await pads(s), k = s.page.keyboard; await steps(s, 2)
