@@ -67,7 +67,7 @@ const FILM = `async ({ at }) => {
  */
 export async function round(ctx, port, { way, n, more }, { net = {}, live = false, film, time = 240000, tell, langs = [] } = {}) {
   const { newWindow, unseen, patience } = await import('./browser.mjs'), page = await newWindow(ctx), errors = [], shots = []; if (!film) await unseen(page); if (!live) await page.addInitScript({ path: path.join(import.meta.dirname, 'held.js') })
-  if (langs.length) await page.addInitScript((langs) => { const i = window === top ? -1 : [...top.document.querySelectorAll('iframe')].findIndex((f) => f.contentWindow === window); if (i >= 0) { const u = new URL(location.href); u.searchParams.set('lang', langs[i % langs.length]); history.replaceState(null, '', u) } }, langs)
+  if (langs.length) await page.addInitScript((langs) => { const i = window === top || !/^http/.test(location.href) /* a frame is empty for a moment */ ? -1 : [...top.document.querySelectorAll('iframe')].findIndex((f) => f.contentWindow === window); if (i >= 0) { const u = new URL(location.href); u.searchParams.set('lang', langs[i % langs.length]); history.replaceState(null, '', u) } }, langs)
   page.on('pageerror', (e) => errors.push(e.stack ?? e.message)); page.on('console', (m) => { if (m.type() === 'error' && !/favicon|404/.test(m.text())) errors.push(m.text()) }); await page.setViewportSize({ width: film && n > 1 ? 1880 : 1280, height: film && n > 2 ? 1080 : 760 })
   const q = new URLSearchParams({ game: 'game.html', auto: '1', latency: 150, jitter: 50, loss: 5, upload: 3, players: n, mode: way.where, ...(way.how ? { how: way.how } : {}), ...more, ...net })
   try {

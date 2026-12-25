@@ -79,8 +79,8 @@ test('parallel: two play for themselves, the first who leaves ends nothing, and 
 test('ghost: three see each other move smoothly', async () => { const x = await plays(await game(), { mode: 'ghost', players: 3 }); assert.ok(worst(x, (p) => p.still) < 0.05); assert.ok(worst(x, (p) => p.jumps) < 0.5); assert.ok(worst(x, (p) => p.lag - p.network) < 220) })
 test('challenges: every one opens by its name and gives a result that adds up', async () => { await plays(await game(), { mode: 'moments', run: 'every' }) })
 test('one world for three, run by the second of them: everybody moves smoothly, and oneself at once, whatever language they read', async () => {
-  const x = await plays(await game(), { mode: 'versus', run: 'host' }, { langs: ['en', 'en-XA', 'ar-XB'], tell: `[document.documentElement.lang, document.querySelector('.ui-html').textContent]` })
-  assert.deepEqual(x.told.map((l) => l[0]), ['en', 'en-XA', 'ar-XB']); assert.equal(x.told[0][1], 'Take every coin'); assert.match(x.told[1][1], /^\[.*\]$/); assert.notEqual(x.told[2][1], x.told[0][1]); assert.ok(worst(x, (p) => p.still) < 0.08); assert.ok(worst(x, (p) => p.jumps) < 0.8); for (const p of x.smooth.pictures.filter((p) => p.judged && p.viewer === 'p1')) assert.ok(p.lag > 50, `${p.owner} sees itself move ${Math.round(p.lag)} ms before the host does`)
+  const x = await plays(await game(), { mode: 'versus', run: 'host' }, { langs: ['en', 'en-XA', 'ar-XB'], tell: `[document.documentElement.lang, document.querySelector('.ui-task-goal').textContent]` })
+  const [b, c] = x.told.slice(-2) /* the harness has closed the first page by then */; assert.deepEqual([b[0], c[0]], ['en-XA', 'ar-XB']); assert.match(b[1], /^\[.*\]$/); assert.doesNotMatch(c[1], /^\[|^Take/); assert.ok(worst(x, (p) => p.still) < 0.08); assert.ok(worst(x, (p) => p.jumps) < 0.8); for (const p of x.smooth.pictures.filter((p) => p.judged && p.viewer === 'p1')) assert.ok(p.lag > 50, `${p.owner} sees itself move ${Math.round(p.lag)} ms before the host does`)
 })
 test('one world, run by a copy that nobody plays on', async () => { await plays(await game(), { mode: 'versus', run: 'server' }) })
 
