@@ -1,5 +1,5 @@
 # Shaders and pictures from code
-> The engine draws with WebGPU, so shaders are WGSL. Browsers without it get the same shaders through WebGL2 by themselves. Change a ready material before you write one.
+> The engine draws with WebGPU, so shaders are WGSL. Browsers without it get the same shaders through WebGL2 by themselves. Rather change a ready material than write one.
 
 ```ts
 import { game, THREE, hook, Shader } from 'geco'
@@ -45,7 +45,7 @@ Each piece is some lines that may use these names.
 | `vary`, `attrs`, `defs` | `'heat: f32'` handed from corners to pixels as `v.heat`; an attribute read as `in.heat`; functions |
 | `holes` | lines that set `s.alpha` for shadows, with `flags: { CUTS: 1 }` |
 
-Several hooks on one material add up. Give the same hook object to many materials: they share one shader.
+Several hooks on one material add up. Materials that share a hook object share its shader.
 
 ## Library: `#include a, b`
 `maths` wrap (GLSL's mod), lum, turn, dots · `noise` hash21, noise2, noise3, fbm2(p, layers), fbm3 · `object` thing, place, aim, face · `air` airAt, airAmount, through(color, at) · `open` openAt (0 under a roof), cloudAt · `wind` windAt, pushAt · `sun` sunPlain(at, depth) · `lamps` lampCount, lampAt, lampLight · `shade` ambient(n), mirror(dir, rough) · `behind` behindColor(uv), behindDepth(uv), screenUv(v.clip).
@@ -60,7 +60,7 @@ Several hooks on one material add up. Give the same hook object to many material
 ## Good to know
 - `THREE.ShaderMaterial` and `onBeforeCompile` are GLSL and are not drawn; neither are transmission, bump and displacement maps, morph targets (a warning names them). The rest of three.js works: materials, `InstancedMesh`, `BatchedMesh`, `CanvasTexture`, `DataTexture`, `Points`, `Sprite`.
 - **A colour, a flash or a glow for one thing** needs no shader: `mesh.paint = { tint: new THREE.Vector4(r, g, b, much), flash, fill }`. `there: 0.5` leaves half of it, as a fine grid of holes; say `there: 1` from the start.
-- **Drawn after everything solid**: put it into `g.render.pipeline.late`, or make the material transparent.
+- **Drawn after everything solid**: `g.render.pipeline.late`, or a transparent material.
 - **A scene photographed into a texture**: `g.render.pipeline.picture(scene, camera, new THREE.RenderTarget(512, 512))`.
 - **Costs**: `g.render.info` (calls, triangles, shaders, megabytes). **Pixels**: `await g.render.pixels()`.
-- **The bare card**: `g.render.gpu.device` is the `GPUDevice`, `g.render.gpu.card.kind` says 'webgpu' or 'webgl2', which has no compute and no storage buffers.
+- **Compute shaders**: page `compute`. `g.render.gpu.device` is the bare `GPUDevice`; WebGL2 stands in where `g.render.gpu.card.kind` is 'webgl2'.

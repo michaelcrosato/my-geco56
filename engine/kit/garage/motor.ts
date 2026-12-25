@@ -62,7 +62,7 @@ function shapeOf(md: ModelData): Shape {
 // ---- its surface
 /** What body and glass share. The corners bring color: light that gets there, which lamp it is, how much an edge is worn, which bone. It has bones, but is nobody: black stays black at night. */
 const SHEET: Hook = {
-  name: 'motor', flags: { PEOPLE: 0 }, attrs: 'color: vec4f', vary: 'rest: vec3f, side: vec3f, mark: vec4f',
+  name: 'motor', flags: { PEOPLE: 0, GREY: '0.8' }, attrs: 'color: vec4f', vary: 'rest: vec3f, side: vec3f, mark: vec4f',
   defs: /* wgsl */`
 fn grain(q: vec2f) -> vec2f { return (textureSample(uNoise, uNoiseS, q).rg - 0.5) * 1.8 + 0.5; }
 fn spread(p: vec3f, n: vec3f) -> vec2f { let a = abs(n); return select(select(p.xy + 3.7, p.zy, a.x > a.z), p.xz, a.y > 0.62) + m.uSeed; }
@@ -89,7 +89,7 @@ const SOLID: Hook = {
       c = mix(c, mix(vec3f(0.115, 0.086, 0.056), vec3f(0.2, 0.165, 0.12), up * 0.6 + nc.x * 0.4), dirt * 0.88);
       if (m.uBurnt > 0.0) { c = mix(c, mix(mix(vec3f(0.014), rusty * 1.5, smoothstep(0.35, 0.75, big + (nc.x - 0.5) * 0.5)), vec3f(0.23, 0.2, 0.18), 0.55 * smoothstep(0.62, 0.85, nb.x * 0.7 + nd.x * 0.3)), m.uBurnt); rust = max(rust, m.uBurnt); }
     }
-    let dull = max(rust, dirt); s.albedo = c * mix(1.0, ao, 0.45); s.ao = ao; s.grey = 0.8; s.rough = mix(mix(s.rough * pack.g, 0.55, bare * 0.5), 0.93, dull); s.metal *= pack.b * (1.0 - dull); s.glow += (own + own * own) * lamp * lampOf(v.mark) * (1.0 - m.uBurnt);
+    let dull = max(rust, dirt); s.albedo = c * mix(1.0, ao, 0.45); s.ao = ao; s.rough = mix(mix(s.rough * pack.g, 0.55, bare * 0.5), 0.93, dull); s.metal *= pack.b * (1.0 - dull); s.glow += (own + own * own) * lamp * lampOf(v.mark) * (1.0 - m.uBurnt);
     s.coat *= max(painted, lamp) * (1.0 - max(rust, dirt * 0.95)) * (1.0 - 0.55 * wear) * smoothstep(0.1, 0.8, ao); s.coatRough = max(s.coatRough, 0.32 * wear);`,
   lit: EDGE,
 }
@@ -98,7 +98,7 @@ const GLASS: Hook = {
   name: 'motor glass', flags: { NO_AIR: 1 },
   surface: /* wgsl */`
     let q = spread(v.rest, v.side); let film = m.uWear * smoothstep(0.25, 0.85, grain(q * 0.31).x * 0.6 + grain(q * 1.7).y * 0.4 + m.uWear * 0.25);
-    s.alpha = select(mix(s.alpha, 0.86, film * 0.85), mix(0.12, 0.6, film), v.mark.g > 0.06); s.albedo = mix(s.albedo, vec3f(0.2, 0.17, 0.125), film); s.rough = mix(s.rough, 0.7, film); s.glow += vec3f(1.0, 0.9, 0.72) * lampOf(v.mark) * 1.4; s.grey = 0.8;`,
+    s.alpha = select(mix(s.alpha, 0.86, film * 0.85), mix(0.12, 0.6, film), v.mark.g > 0.06); s.albedo = mix(s.albedo, vec3f(0.2, 0.17, 0.125), film); s.rough = mix(s.rough, 0.7, film); s.glow += vec3f(1.0, 0.9, 0.72) * lampOf(v.mark) * 1.4;`,
   ready: 's.albedo *= s.alpha;', end: 'let far = airAt(v.at, g.eye); color = mix(color, far.rgb * s.alpha, far.a);',
 }
 export interface MotorLook { color?: Tint; accent?: Tint; wear?: number; wreck?: boolean; lights?: boolean | MotorLights; seed?: number }
