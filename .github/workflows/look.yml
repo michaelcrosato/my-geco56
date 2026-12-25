@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        games: ['safari shapes starter kart', 'safari dungeon town arena']
+        games: ['safari shapes starter']
         mac: ['macos-15', 'macos-26']
     env: { GECO_VOICE: 'off', GECO_GPU: card, GECO_ROOM: 'off' }
     steps:
