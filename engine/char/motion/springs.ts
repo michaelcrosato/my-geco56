@@ -38,6 +38,7 @@ export class Springs {
   /** Radians he leans ahead and to his left. */ private ahead = 0; private side = 0
   /** Fastest since he began to brake, and his speed on the last frame. */ private top = 0; private paced = 0; private readonly floor = new Vector3()
   /** Radians his hips are behind his heading, and how fast that changes. */ private behind = 0; private turning = 0; private yaw = NaN; private host: unknown = null; private hostYaw = 0
+  /** How high the pose had his hips on the last frame, seconds since he went, and metres that they have yet to come up since he stopped. */ private high = NaN; private stopped = 9; private sits = 0
   /** Bones of the spine that this body has. */ private spine: number[] = []
   private look = 0; private pitch = 0; private breath = fxRng.next() * 6.283; private effort = 0
 
@@ -47,14 +48,14 @@ export class Springs {
     KNOCKS[kind]?.(power, (from.x * s + from.z * c) * far2, (from.x * c - from.z * s) * far2, Math.abs(from.y), o); row(o, this.kicks); for (let i = 0; i < N; i++) this.v[i] += this.kicks[i] / PEAK
   }
   /** Where the six are. */ get six(): Six { const x = this.x; return { bend: x[BEND], aside: x[ASIDE], twist: x[TWIST], down: x[DOWN], tuck: x[TUCK], arms: x[ARMS] } }
-  clear() { this.x.fill(0); this.v.fill(0); this.late.fill(0); this.ahead = this.side = this.top = this.behind = this.turning = this.look = this.pitch = this.effort = 0; this.yaw = NaN; this.heard = -1; this.floor.set(0, 0, 0) }
+  clear() { this.x.fill(0); this.v.fill(0); this.late.fill(0); this.ahead = this.side = this.top = this.behind = this.turning = this.look = this.pitch = this.effort = this.sits = 0; this.yaw = this.high = NaN; this.heard = -1; this.floor.set(0, 0, 0) }
 
   /** Before the limbs. */
   apply(p: BodyPose, now: Cue, dt: number, care: Care) {
     if (care > 1) { if (this.yaw === this.yaw) this.clear(); return }
     const { x, v, late, laid, drawn: o } = this, { at, P } = p, yaw = Math.atan2(at[8], at[10]), tall = p.size.hip / 0.932, pace = flat(now.vel.x, now.vel.z), stands = now.on === 'ground'
     this.follow(now, yaw, pace, dt); if (this.heard < 0) for (const j of now.jolts) this.heard = Math.max(this.heard, j.n); for (let j; (j = after(now, this.heard)); this.heard = j.n) this.push(j.kind, j.power, j.from)
-    this.weigh(now, pace, stands, dt)
+    this.weigh(now, pace, stands, dt); const sits = this.rise(P[1], now, dt)
 
     // The six, worked out exactly for whatever time has passed.
     const e = Math.exp(-LOSS * TURNS * dt), c = Math.cos(ROUND * dt), s = Math.sin(ROUND * dt) / ROUND, soon = 1 - Math.exp(-dt / 0.05), held = now.holds.handL || now.holds.handR ? 0.5 : 1
@@ -64,7 +65,7 @@ export class Springs {
     // Hips and all above them: behind his heading, leaning about the feet, sinking. The feet stay.
     if (this.behind) turn(p, 0, 21, _q.setFromAxisAngle(Y, -this.behind), _o.set(0, 0, 0));
     if (Math.abs(this.ahead) + Math.abs(this.side) > 1e-4) this.rock(p, bow(_q, this.ahead, this.side, 0), _o.set(0, 0, 0)); this.rock(p, bow(_q, 0.25 * o[BEND], 0.25 * o[ASIDE], 0.15 * o[TWIST]), _o.fromArray(P, 0))
-    const low = o[DOWN] * (now.going ? 0.6 : 1) * tall; for (let i = 0; i < B.thighL; i++) P[i * 3 + 1] -= low; P[B.thighL * 3 + 1] -= low; P[B.thighR * 3 + 1] -= low;
+    const low = o[DOWN] * (now.going ? 0.6 : 1) * tall + sits; for (let i = 0; i < B.thighL; i++) P[i * 3 + 1] -= low; P[B.thighL * 3 + 1] -= low; P[B.thighR * 3 + 1] -= low;
     // The trunk by itself, joint by joint. Head and arms come a moment later, and the head keeps itself level.
     const { spine, behind } = this; if (!spine.length) for (let i = B.spine; i <= B.chest; i++) if (_o.fromArray(P, i * 3).distanceTo(_v.fromArray(P, i * 3 - 3)) > 1e-4) spine.push(i); const n = spine.length, lungs = this.breathe(pace, tall, dt); this.gaze(p, now, yaw, dt)
     for (const i of spine) turn(p, i, B.handR, bow(_q, (0.75 * o[BEND] + lungs) / n, 0.75 * o[ASIDE] / n, (0.85 * o[TWIST] + 0.35 * behind + 0.2 * this.look) / n), _o.fromArray(P, i * 3))
@@ -90,6 +91,8 @@ export class Springs {
     // His feet stop, his chest goes on: from the last two fifths of the braking, so that it is furthest when he stands.
     if (!stands || now.asked > pace - 0.3 && pace > 0.3 || pace > this.top) this.top = pace; else if (this.top > 2) { const lost = Math.min(this.paced, 0.4 * this.top) - pace; if (lost > 0) { this.v[BEND] += 0.18 * lost / PEAK; this.v[DOWN] += 0.018 * lost / PEAK } } this.paced = pace
   }
+  /** Who stops stands up by and by, however soon the pose has him upright: metres that his hips have yet to come up. */
+  private rise(y: number, now: Cue, dt: number) { const up = y - this.high; this.high = y; this.stopped = now.going ? 0 : this.stopped + dt; if (up > 0 && this.stopped > 0 && this.stopped < 0.4 && now.body.name === 'go') this.sits += up; return this.sits *= Math.exp(-9 * dt) }
   /** Radians the chest is lifted by a breath: deeper and quicker after twelve seconds of running. */
   private breathe(pace: number, tall: number, dt: number) { this.effort = damp(this.effort, clamp((pace / (6 * Math.sqrt(tall))) ** 2), 1 / 6, dt); this.breath = (this.breath + (1.6 + 2.4 * this.effort) * dt) % 6.2831853; return -(0.012 + 0.03 * this.effort) * Math.sin(this.breath) }
   /** Chest, neck and head turn to what he looks at, unless that is behind him. */
