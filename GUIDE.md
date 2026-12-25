@@ -63,7 +63,7 @@ game({
 ```
 
 ## What to read
-One command before you write: `./geco docs models ui` plus the pages of your kind. The rest when a question comes up.
+One command before you write: `./geco docs models ui` plus the pages of your kind. The rest when questions come up.
 
 | Kind | Pages |
 |---|---|
@@ -74,7 +74,7 @@ One command before you write: `./geco docs models ui` plus the pages of your kin
 | shooter | levels combat guns ai |
 | platformer, mascots | heroes creatures fx |
 | party, versus, arena | match arenas creatures |
-| racing | vehicles racing fx |
+| racing | vehicles racing tracks |
 | music, dance, rhythm | rhythm audio |
 | flying, space | flying sky models |
 | tower defence | defense boards |

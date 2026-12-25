@@ -92,6 +92,7 @@ export const SURFACES: Record<string, SurfaceDef> = {
   snow: { grip: 0.6, speed: 0.55, rough: 0.4, mark: '#8fa9cc', dust: '#dbe9ff' },
   piste: { grip: 0.62, speed: 1, rough: 0.12, mark: '#6f93c6', dust: '#dbe9ff' },
   ice: { grip: 0.26, speed: 1, rough: 0, mark: '#cfe4f4', dust: null },
+  oil: { grip: 0.16, speed: 1, rough: 0, mark: '#050507', dust: null },
   mud: { grip: 0.5, speed: 0.45, rough: 0.6, mark: '#22170e', dust: '#4d3826' },
   leaves: { grip: 0.68, speed: 0.6, rough: 0.4, mark: '#3a2413', dust: '#b5622c' },
   gravel: { grip: 0.7, speed: 0.72, rough: 0.55, mark: '#4b463f', dust: '#a8a098' },
@@ -233,7 +234,7 @@ export class Vehicle extends Entity {
   /** @internal */ _accF = 0; _accR = 0; _landed = 0; _spun = 0; _trick = 0; _trickDir = 1; _flash = 0; _hint = -1; _contact = 0
   private corners: [number, number][] = []; private corr = 0; private normal = new Vector3(0, 1, 0); private sent = new Vector3(); private yawRate = 0
   private rest = 0; private calm = 9; private slide = 0; private grab = 0; /** @internal seconds since it was shot down */ _fall = 0; private boostT = 0; private boostP = 0; private burning = false; private spinT = 0; private spinLen = 1; private shrinkT = 0; private driftT = 0; private want = false; private wasDrift = false; private settle = 0; private bumped = 0; private loose = 0
-  private dazed = 0; private padT = 0; private inside = 0; private hips?: Object3D; private fit = 1; private sunk = 0; private wall = new Vector3()
+  private dazed = 0; private padT = 0; private inside = 0; private hips?: Object3D; private fit = 1; private sunk = 0; private wall = new Vector3(); /** How far a wall has just turned it, in radians. */ private led = 0
   private hop = 0; private stuck = 0; private hit: Entity | undefined; private skip = 0; private tricked = false; private lift = false; private throttle = 0.6
   /** @internal seconds it still slips through other vehicles */ through = 0; private slips = false
   private safeSpots: [Vector3, number][] = []; private safeAt = 0
@@ -360,7 +361,7 @@ export class Vehicle extends Entity {
   reset(at?: Place, yaw?: number) {
     let y = yaw ?? this.yaw
     if (at) toVec(at, this.pos, (x, z) => this.g.groundAt(x, z), 'reset')
-    else if (this.track && (this.near.dist < this.track.limit * 2 || !this.safeSpots.length)) { const n = this.near, a = this.track.at(n.t); this.pos.copy(a.pos).addScaledVector(a.right, clamp(n.side, -this.track.width * 0.3, this.track.width * 0.3)); y = yawOf(a.dir.x, a.dir.z); this.pos.y += 0.05 }
+    else if (this.track && (this.near.dist < this.track.limit * 2 || !this.safeSpots.length)) { const n = this.near, a = this.track.at(this.track.footing(n.t)); this.pos.copy(a.pos).addScaledVector(a.right, clamp(n.side, -this.track.width * 0.3, this.track.width * 0.3)); y = yawOf(a.dir.x, a.dir.z); this.pos.y += 0.05 }
     else if (this.safeSpots.length) { const s = this.safeSpots[0]; this.pos.copy(s[0]); y = s[1] }
     else this.pos.y = this.g.groundAt(this.pos.x, this.pos.z)
     this.yaw = y; this.vel.set(0, 0, 0); this.corr = 0; this.boostT = this.spinT = 0; this.endDrift(false); this.grounded = false; this.normal.set(0, 1, 0); this.stuck = 0; this.pos.y += 1.2; this.safe = Math.max(this.safe, 1.6); if (!at) this.through = Math.max(this.through, 1.6); this._snap(); this.emit('reset'); return this
@@ -454,7 +455,7 @@ export class Vehicle extends Entity {
   /** Strips on the road that fling it forward. */
   private pads() {
     const T = this.track!, n = this.near, s = n.t * T.length
-    for (const p of T.pads) { let d = Math.abs(s - p.s); if (T.closed && d > T.length / 2) d = T.length - d; if (d < p.l / 2 + 0.5 && Math.abs(n.side - p.side) < p.w / 2 + this.half.x * 0.5) { this.padT = 0.6; this.boost(1.1, this.tune.boost); this.emit('pad'); return } }
+    for (const p of T.pads) { if (p.open === false) continue; let d = Math.abs(s - p.s); if (T.closed && d > T.length / 2) d = T.length - d; if (d < p.l / 2 + 0.5 && Math.abs(n.side - p.side) < p.w / 2 + this.half.x * 0.5) { this.padT = 0.6; this.boost(1.1, this.tune.boost); this.emit('pad'); return } }
   }
   /** Shallow water slows it and sprays; deep water sends it back to dry land. */
   private wade(dt: number) {
@@ -493,7 +494,8 @@ export class Vehicle extends Entity {
     if (on) { tilt(this.quat, this.normal, 1 - Math.exp(-(this.kind === 'boat' ? 5 : 17) * dt)); axes(this.quat); if (U.y < 0.25 && Math.abs(f) < 9) { this.grounded = false; this.loose = 0.4 } }
     else { vel.y -= grav * dt; N.copy(Y).addScaledVector(F, clamp(-vel.y * 0.012, -0.25, 0.3)).normalize(); tilt(this.quat, N, 1 - Math.exp(-2.4 * dt)); axes(this.quat); f = vel.dot(F); r = vel.dot(R); n = vel.dot(U) }
     const boosting = this.boostT > 0, rough = boosting || this.kind === 'boat' ? 1 : lerp(S.speed, 1, T.offroad), hold = lerp(S.grip, 1, T.offroad * 0.4), small = this.shrinkT > 0 ? 0.62 : 1
-    const top = T.speed * this.pace * rough * small * (boosting ? 1 + this.boostP : 1), pull = 1.83 * T.speed * this.power / T.accel * (boosting ? 2.4 : 1) * lerp(0.55, 1, hold)
+    // A graze costs little. Whoever lets a wall lead them round a bend is held back like on gravel.
+    const top = T.speed * this.pace * rough * small * lerp(1, 0.55, smooth(0.25, 0.7, this.led)) * (boosting ? 1 + this.boostP : 1), pull = 1.83 * T.speed * this.power / T.accel * (boosting ? 2.4 : 1) * lerp(0.55, 1, hold)
     const raw = lost ? 0 : c.steer, quick = Math.abs(raw) > Math.abs(this.steer) && raw * this.steer >= 0 ? 7.5 : 12; this.steer += clamp(raw - this.steer, -quick * dt, quick * dt)
     const gas = lost || this.dazed > 0 ? 0 : c.gas, brake = this.held ? 1 : lost ? 0 : c.brake, f0 = f
 
@@ -620,7 +622,7 @@ export class Vehicle extends Entity {
   /** @internal reacts to walls and to other vehicles */
   _after(dt: number) {
     const v = this.vel, dv = A.copy(v).sub(this.sent), jolt = dv.length()
-    this._contact = Math.max(0, this._contact - dt); if (jolt < 0.12 || this.kind === 'heli' && this.grounded) return
+    this._contact = Math.max(0, this._contact - dt); this.led = Math.max(0, this.led - 0.25 * dt); if (jolt < 0.12 || this.kind === 'heli' && this.grounded) return
     const other = this.hit; dv.divideScalar(jolt); axes(this.quat); const upward = dv.dot(U)
     if (jolt < 0.6) { if (Math.abs(upward) < 0.5 && this._contact > 0 && !(other instanceof Vehicle)) { this._contact = 0.18; this.wall.copy(dv) } return }
     if (upward > 0.75 && !(other instanceof Vehicle)) return
@@ -629,7 +631,7 @@ export class Vehicle extends Entity {
     const before = this.sent.length(), square = clamp(jolt / 1.22 / Math.max(1, before)), first = this._contact <= 0; this._contact = 0.18; this.wall.copy(dv); if (first && square > 0.6 && jolt > 5) this.dazed = 0.22
     if (first) v.multiplyScalar(1 - 0.3 * square * square); if (this.drifting && square > 0.4) this.endDrift(false)
     const along = B.copy(v).addScaledVector(U, -v.dot(U)), f = along.dot(F), r = along.dot(R)
-    if (this.kind !== 'ship' && this.kind !== 'heli' && along.length() > 3 && square < 0.86 && f > 0) { spin(this.quat, U, -Math.atan2(r, f) * (first ? 0.45 : 0.16)); if (this.kind === 'plane' && !this.grounded) spin(this.quat, R, 0.05) }
+    if (this.kind !== 'ship' && this.kind !== 'heli' && along.length() > 3 && square < 0.86 && f > 0) { const turn = -Math.atan2(r, f) * (first ? 0.45 : 0.16); spin(this.quat, U, turn); this.led = Math.min(1, this.led + Math.abs(turn)); if (this.kind === 'plane' && !this.grounded) spin(this.quat, R, 0.05) }
     if (first && jolt > 1.5) this.emit('crash', { speed: jolt, square, normal: dv.clone(), other })
   }
   /** Seen through for a moment, while nothing can hit it. */ private _ghostly = false

@@ -48,4 +48,4 @@ await g.replay({ of: [ball, scorer], at: 1, seconds: 2.5 })             // a goa
 - `m.place` makes new bodies every round, so nothing has to be mended. Build the arena once, outside `round`, and only reset what changes. `g.floor` and `g.hazard` begin anew by themselves and wait for "Go!".
 - `m.running` is false during the countdown: check it before your own clocks and hazards. `m.time`, `m.left`, `m.wins(p)`, `m.points(p)`.
 - Events on `g`: `round` (n), `point` (player, points), `roundover` (winner, n), `matchover` (winner).
-- The end shows the winner in the round, then the result panel with "Again". `done: (winner) => …` replaces that.
+- The end shows the winner in the round, then the result panel with "Again". `done: (winner) => …` replaces that: with `g.ceremony({ standings })`, for example, a podium for everybody (docs: racing).
