@@ -112,13 +112,13 @@
     near(a, b, by = 0.1, message) { if (!(Math.abs(a - b) <= by)) throw new Error(`${message ? message + ': ' : ''}expected about ${b} (± ${by}), got ${a}.`) }
   }
   // Buttons and errands: press, hold, release, move, look, jump, goTo, fight, use, explore, command.
-  for (const k of ['hold', 'release', 'move', 'look', 'jump', 'goTo', 'fight', 'use']) Pilot.prototype[k] = function (...a) { return this.bot[k](...a) }
-  // Whoever plays by themselves answers menus on the way.
-  for (const k of ['explore', 'command']) Pilot.prototype[k] = async function (...a) { this.roams = true; try { return await this.bot[k](...a) } finally { this.roams = false } }
-  // No game has an action called pause: it is asked for as with Escape or Start.
-  Pilot.prototype.press = function (...a) { const g = G(), stop = a.includes('pause') && !g.inputs.index.has('pause'); if (stop) { if (g.ui?.shell?.pausing) g.resume(); else if (g.pause) g.pause(this.p) } const rest = stop ? a.filter((x) => x !== 'pause') : a; if (rest.length || !stop) return this.bot.press(...rest) }
+  for (const k of ['press', 'hold', 'release', 'move', 'look', 'jump', 'goTo', 'fight', 'use', 'explore', 'command']) Pilot.prototype[k] = function (...a) { return this.bot[k](...a) }
   // Remembers where in the script the last call was made: an error that comes from the game's own code later does not know.
   const METHODS = Object.getOwnPropertyNames(Pilot.prototype).filter((k) => !['constructor', 'on', 'off', 'beat', 'alongside', 'stuck'].includes(k) && typeof Object.getOwnPropertyDescriptor(Pilot.prototype, k).value === 'function')
+  // Whoever plays by themselves answers menus on the way.
+  for (const k of ['explore', 'command']) { const f = Pilot.prototype[k]; Pilot.prototype[k] = async function (...a) { this.roams = true; try { return await f.apply(this, a) } finally { this.roams = false } } }
+  // No game has an action called pause: it is asked for as with Escape or Start.
+  const { press } = Pilot.prototype; Pilot.prototype.press = function (...a) { const g = G(), stop = a.includes('pause') && !g.inputs.index.has('pause'); if (stop) { if (g.ui?.shell?.pausing) g.resume(); else if (g.pause) g.pause(this.p) } const rest = stop ? a.filter((x) => x !== 'pause') : a; if (rest.length || !stop) return press.apply(this, rest) }
   const told = (P, names, of) => { for (const k of names) { const f = P[k]; P[k] = function (...a) { const t = of(this); if (!t || t.inside) return f.apply(this, a); const e = {}; Error.captureStackTrace?.(e); t.at = e; t.inside = true; try { const r = f.apply(this, a); if (typeof r?.then !== 'function') return r; t.on(); return r.finally(() => t.off()) } finally { t.inside = false } } } }
   told(Pilot.prototype, METHODS, (t) => t); told(H().Pad.prototype, ['press', 'hold', 'release', 'move', 'look', 'unplug'], (p) => p.t); told(H().Finger.prototype, ['to', 'up'], (f) => f.t)
   /** How many people the last start of a script has seated: whoever starts without saying a number has one again. */ let seated = 0
