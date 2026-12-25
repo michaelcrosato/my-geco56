@@ -11369,6 +11369,11 @@
      "doc": "The light whose shadows cut beams into the air, and how much dust there is to show them (per metre)."
     },
     {
+     "name": "together",
+     "sig": "together(paint: () => void)",
+     "doc": "Hands several pictures that are painted once to the card in one go. Each shader has one set of values in it: whoever paints with others needs a shader of its own for each."
+    },
+    {
      "name": "turn",
      "sig": "turn(k: keyof Gpu['turns'], on: boolean)",
      "doc": "Turns a switch of all shaders (see gpu.turns), from the next picture on, or as soon as they are translated: until then everything is drawn as before."
