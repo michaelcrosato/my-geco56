@@ -1,1 +1,2 @@
-{ "moves": { ".match": ["cheer", "dance"], ".shove": ["push", "punch", "hit", "hit_big"], ".blow": ["hit", "hit_big"] } }
+{ "moves": { ".match": ["cheer", "dance"], ".shove": ["push", "punch", "hit", "hit_big"], ".blow": ["hit", "hit_big"] },
+  "words": { "crumble": ["sfx:wood_hit_1", "sfx:wood_hit_2", "sfx:splash_big_1"], ".hazard+sweeper|spinner|hammer|fan": ["sfx:swoosh_1", "sfx:swoosh_2"] } }

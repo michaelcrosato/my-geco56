@@ -2,10 +2,11 @@
 import { Box3, CylinderGeometry, DoubleSide, FrontSide, Mesh, RingGeometry, Vector3 } from 'three'
 import type { Game } from '../../game'
 import { Entity } from '../../core/entity'
-import { clamp, toVec, type Place } from '../../core/math'
+import { clamp, damp, toVec, type Place } from '../../core/math'
 import type { Player } from '../../input/input'
 import { radiusOf } from '../../ai/body'
 import { Shader } from '../../gpu/shader'
+import { Floor } from '../floor'
 
 export interface MatchArenaOptions {
   /** Its middle, at the height of the floor. */
@@ -44,13 +45,15 @@ export class Arena {
     if (o instanceof Entity) { this.floors = [o]; this.sure = true }
     else if (o) { toVec(o.at, this.at, (x, z) => g.groundAt(x, z), 'g.match → arena'); this.shape = o.size ? { w: o.size[0] / 2, d: o.size[1] / 2 } : { r: o.r ?? 10 }; this.r = o.size ? Math.hypot(o.size[0], o.size[1]) / 2 : o.r ?? 10; this.low = this.at.y; this.sure = true; for (const e of who) { const h = g.physics.ground(e.pos.x, e.pos.z, e.pos.y + 0.6, e)?.entity; if (h && !this.began.includes(h)) this.began.push(h) } return }
     else { this.floors = []; let all = who.length > 0; for (const e of who) { const h = g.physics.ground(e.pos.x, e.pos.z, e.pos.y + 0.6, e); if (h?.entity && h.entity.body?.kind !== 'dynamic') { if (!this.floors.includes(h.entity)) this.floors.push(h.entity) } else all = false } this.sure = all && this.floors.length > 0 }
+    const F = this.own; if (F) { this.at.copy(F.pos); this.r = F.r; this.low = F.lowest - Math.sin(F.lean) * F.r * 0.6; return } // a floor of pieces knows where it ends, however few are left
     if (this.floors.length) { this.bounds(); const s = _b.getSize(_v); this.r = Math.max(s.x, s.z) / 2; _b.getCenter(this.at); this.low = Infinity; for (const e of who) { const h = g.physics.ground(e.pos.x, e.pos.z, e.pos.y + 0.6, e); if (h) this.low = Math.min(this.low, h.y) } if (!Number.isFinite(this.low)) this.low = _b.max.y; this.at.y = this.low; if (this.r > 150) this.sure = false }
     if (!this.sure && who.length) { this.at.set(0, 0, 0); this.low = Infinity; for (const e of who) { this.at.addScaledVector(e.pos, 1 / who.length); this.low = Math.min(this.low, e.pos.y) } this.r = 8; for (const e of who) this.r = Math.max(this.r, e.dist(this.at) + 6); this.at.y = this.low }
   }
+  /** The floor of pieces everybody stands on. */ get own(): Floor | undefined { const f = this.floors.length === 1 ? this.floors[0] : undefined; return f instanceof Floor ? f : undefined }
   /** Has it seen what they stand on? */ get known() { return this.floors.length + this.began.length > 0 }
   private bounds() { _b.makeEmpty(); for (const e of this.floors) if (e.alive) { const o = e.object; o.updateMatrixWorld(true); _b.expandByObject(o) } return _b }
   /** Is a place over the floor, or within a step of it? */
-  private over(x: number, z: number, spare: number) { const s = this.shape, dx = Math.abs(x - this.at.x), dz = Math.abs(z - this.at.z); if (s) return s.r !== undefined ? Math.hypot(dx, dz) < s.r + spare : dx < s.w! + spare && dz < s.d! + spare; const b = this.bounds(); return x > b.min.x - spare && x < b.max.x + spare && z > b.min.z - spare && z < b.max.z + spare }
+  private over(x: number, z: number, spare: number) { const s = this.shape, dx = Math.abs(x - this.at.x), dz = Math.abs(z - this.at.z), F = this.own; if (F) return Math.hypot(dx, dz) < F.widest + spare; if (s) return s.r !== undefined ? Math.hypot(dx, dz) < s.r + spare : dx < s.w! + spare && dz < s.d! + spare; const b = this.bounds(); return x > b.min.x - spare && x < b.max.x + spare && z > b.min.z - spare && z < b.max.z + spare }
   /** Who touches whom, for the question who pushed them. */
   watch() {
     const l = this.g.players, now = this.g.time; for (let i = 0; i < l.length; i++) { const a = l[i].entity; if (!a?.alive) continue; for (let k = i + 1; k < l.length; k++) { const b = l[k].entity; if (!b?.alive) continue; const d = radiusOf(a) + radiusOf(b) + 0.3, dx = a.pos.x - b.pos.x, dz = a.pos.z - b.pos.z; if (dx * dx + dz * dz < d * d && Math.abs(a.pos.y - b.pos.y) < 2) { this.blame(l[i], l[k], now); this.blame(l[k], l[i], now) } } }
@@ -76,7 +79,10 @@ export class Arena {
   }
   private flames() { const l = [new Mesh(new CylinderGeometry(1, 1, 1, 90, 1, true).translate(0, 0.5, 0), fire(false)), new Mesh(new RingGeometry(1, 9, 90, 1).rotateX(-Math.PI / 2), fire(true))] as const; for (const x of l) { x.userData.noCollide = true; x.renderOrder = 5; x.frustumCulled = false; x.name = 'closing ring' } return l }
   /** The round is over: the ring stands still. */ stop() { this.speed = 0 }
-  tick(dt: number) { if (this.ring > 1e6 || !this.speed || (this.grace -= dt) > 0) return; this.speed *= 1 + 0.05 * dt; this.ring = Math.max(1.1, this.ring - this.speed * dt); this.draw() }
+  tick(dt: number) {
+    const F = this.own; if (F && F.layers > 1) { let low = 0; for (const p of this.g.players) { const e = p.entity; if (e?.alive) low = Math.max(low, Math.min(F.layers - 1, Math.round((F.pos.y - e.pos.y) / F.gap))) } this.at.y = damp(this.at.y, F.pos.y - low * F.gap, 3, dt); if (this.ring < 1e6) this.draw() } // the fight goes down from storey to storey
+    if (this.ring > 1e6 || !this.speed || (this.grace -= dt) > 0) return; this.speed *= 1 + 0.05 * dt; this.ring = Math.max(1.1, this.ring - this.speed * dt); this.draw()
+  }
   /** True once the ring cannot get any smaller. */
   get closed() { return this.ring <= 1.11 }
   private draw() { const m = this.wall, f = this.floor; if (!m || !f) return; m.position.copy(this.at); m.scale.set(this.ring, clamp(this.ring * 0.3, 1.5, 3), this.ring); f.position.copy(this.at).y += 0.13; f.scale.setScalar(this.ring); for (const x of [m, f]) x.material.uniforms.r.value = this.ring; f.material.uniforms.far.value = this.reach }

@@ -17,6 +17,7 @@ import { PRESETS, RUSH } from './presets'
 import type { BookInfo, FxRecipeOptions } from './recipe'
 import { Ribbons, type Beam, type BeamOptions, type Trail, type TrailOptions } from './ribbons'
 import { explode, Screen, type ExplodeOptions } from './screen'
+import { Ring } from '../kit/ring'
 
 export type FxName = keyof typeof PRESETS
 export { Effect } from './effects'
@@ -39,6 +40,18 @@ export interface ShockwaveOptions {
   bend?: number
   /** Kicks up dust along the ground. Default true. */
   dust?: boolean
+  /** Throws whoever it reaches, this hard, from 0 to 1 as in g.blow: then it is part of the rules, runs at 9 metres per second, and one can jump over it. Without power it is only for looks. */
+  power?: number
+  /** Health it takes. */
+  damage?: number
+  /** With power: false for one that cannot be jumped over. */
+  jump?: boolean
+  /** With power: who caused it. Neither they nor their team are thrown. */
+  from?: Entity
+  /** With power: whom it throws, by tag. Default 'player'. */
+  by?: string
+  /** With power: runs for each it reaches. If it returns false, they are not thrown. */
+  hit?: (who: any) => any
 }
 declare module '../game' {
   interface Game {
@@ -54,7 +67,7 @@ declare module '../game' {
     telegraph(o: TelegraphOptions): Telegraph
     /** Leaves pale copies of a thing behind it, for dashes and blinks: g.ghost(hero, { color: 'cyan', count: 5 }). */
     ghost(e: Entity, o?: GhostOptions): void
-    /** A growing ring that bends the air and sweeps the ground. Only for looks. */
+    /** A growing ring that bends the air and sweeps the ground: g.shockwave(pos, { r: 6 }). With power it throws whoever does not jump over it: g.shockwave(ogre, { r: 9, power: 0.6, from: ogre }). */
     shockwave(at: Place | Entity, o?: ShockwaveOptions): void
     /** An explosion with everything: effect, sound, shake, damage that falls off, and a push. Returns what it hit. */
     explode(at: Place, o?: ExplodeOptions): Entity[]
@@ -97,7 +110,7 @@ export const fxPlugin: Plugin = {
     if (g.tool.hold) atlas.paint(books); else void pipe.ahead(atlas.shaders, face(atlas.pictures)).then(() => g.render.due.push(() => atlas.paint(books)))
     g.fx = Object.assign((name: string, at: Place | Entity, o?: FxOptions) => sys.play(name, at, o), { define: (n: string, r: FxRecipeOptions) => sys.define(n, r), names: () => [...sys.recipes.keys()].filter((k) => k[0] !== '_'), recipe: (n: string) => structuredClone(pickNamed(Object.fromEntries(sys.recipes), n, 'effect', 'g.fx.recipe')), system: sys }) as Game['fx']
     g.trail = (what, o) => ribbons.trail(what, o); g.beam = (from, to, o) => ribbons.beam(from, to, o); g.decal = (name, at, o) => decals.add(name, at, o); g.telegraph = (o) => decals.telegraph(o ?? {}); g.ghost = (e, o) => ghosts.ask(e, o)
-    g.shockwave = (at, o = {}) => { check(o, 'ShockwaveOptions', 'g.shockwave'); const p = toVec(at as Place, new Vector3(), (x, z) => g.groundAt(x, z), 'g.shockwave'), r = o.r ?? 5; g.fx(o.dust === false ? 'pulse' : 'shockwave', p, { scale: r / 5, color: o.color }); if (o.bend !== 0) bends.add(p, r, o.seconds ?? 0.5, o.bend ?? 1) }
+    g.shockwave = (at, o = {}) => { check(o, 'ShockwaveOptions', 'g.shockwave'); const p = toVec(at as Place, new Vector3(), (x, z) => g.groundAt(x, z), 'g.shockwave'), r = o.r ?? 5; if (o.power !== undefined || o.damage) { const seconds = o.seconds ?? r / 9; new Ring(g, p, { r, speed: r / seconds, power: o.power ?? 0.4, damage: o.damage, jump: o.jump !== false, from: o.from, by: o.by ?? 'player', color: o.color ?? '#ffb347', hit: o.hit }); g.fx('land', p, { scale: 1.6 }); if (o.bend !== 0) bends.add(p, r, seconds, (o.bend ?? 1) * 0.6); return } g.fx(o.dust === false ? 'pulse' : 'shockwave', p, { scale: r / 5, color: o.color }); if (o.bend !== 0) bends.add(p, r, o.seconds ?? 0.5, o.bend ?? 1) }
     g.explode = (at, o) => explode(g, at, o)
     g.shake = (amount = 0.5, at) => sys.shake(amount, at ? toVec(at) : undefined); g.flash = (c, a, s) => screen.flash(c, a, s); g.slowmo = (k, s) => screen.slowmo(k, s); g.hitstop = (s) => screen.hitstop(s); g.rush = (a, s) => screen.speed(a, s)
   },
