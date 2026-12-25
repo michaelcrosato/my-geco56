@@ -412,7 +412,7 @@ export const combatPlugin: Plugin = {
           if (d < r + (w.radius ?? 0.4) && (!kit || kit.wants(g, w))) { take(w); return }
           if (o.magnet && d < o.magnet) { const k = 1 - Math.exp(-(9 - d / o.magnet * 6) * dt); e.pos.x += (w.pos.x - e.pos.x) * k; e.pos.z += (w.pos.z - e.pos.z) * k }
         }
-      }; g.update(Object.assign(live, { of: e }))
+      }; live.of = e; g.update(live)
       return e
     }
 
@@ -434,7 +434,7 @@ export const combatPlugin: Plugin = {
         const now = g.all(by).filter((w) => s ? Math.abs(w.pos.x - e.pos.x) <= s[0] / 2 && Math.abs(w.pos.z - e.pos.z) <= s[2] / 2 && Math.abs(w.pos.y - e.pos.y) <= s[1] : w.pos.distanceTo(e.pos) <= r)
         for (const w of now) { if (!inside.has(w)) { inside.add(w); o.enter?.(w, e); if (o.once) { e.remove(); return } } o.stay?.(w, dt) }
         for (const w of [...inside]) if (!now.includes(w)) { inside.delete(w); o.leave?.(w, e) }
-      }; g.update(Object.assign(watch, { of: e }))
+      }; watch.of = e; g.update(watch)
       return e
     }
     g.respawn = (e) => {

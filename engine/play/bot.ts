@@ -1,10 +1,11 @@
 // The hands of a player whom the computer plays. They walk somewhere, look, jump, fight, use things, answer what the game asks and find their own way
 // through it, always with the buttons a person has. Attract mode plays its clips with them, and the pilot of the tools is built on them (tools/pilot.js).
 // Everything here waits only through pass(), so that the same code runs in a game and under a script that decides itself when time goes on.
+// The tools bundle it by itself, so it knows the classes of the engine only as types: what it asks them is asked through g.
 import type { AutopilotOptions } from '../ai/bots'
-import { Entity } from '../core/entity'
+import type { Entity } from '../core/entity'
 import { fail } from '../core/errors'
-import { toVec, type Place } from '../core/math'
+import type { Place } from '../core/math'
 import type { Game } from '../game'
 import type { Player } from '../input/input'
 import type { RaceReport } from '../kit/race/pilot'
@@ -45,6 +46,9 @@ interface Goal { what: unknown; name: string; t: number; most: number; fights?: 
 interface Asked { key: string; what: string; thing?: Entity; at?: Place; /** So near is there. */ r: number; /** Buttons to use, how often, or held for how long. */ acts?: string[]; times?: number; seconds?: number; play?: (g: Game, bot: Bot) => unknown }
 
 const place = (p: { x: number; y: number; z: number }) => `(${[p.x, p.y, p.z].map((n) => +n.toFixed(2)).join(', ')})`
+const isThing = (x: unknown): x is Entity => typeof x === 'object' && x !== null && 'pos' in x && 'id' in x
+/** Where a place is, however it is written. */
+const spot = (at: Place): { x: number; y: number; z: number } => Array.isArray(at) ? { x: at[0], y: at.length > 2 ? at[1] : 0, z: at.at(-1)! } : isThing(at) ? at.place : 'pos' in at ? at.pos as { x: number; y: number; z: number } : at
 /** Things that lead on. */
 const DOORS = ['exit', 'stairs', 'portal', 'goal', 'door_exit']
 
@@ -79,7 +83,7 @@ export class Bot {
   look(to: Place | string | number, pitch?: number): Promise<void> {
     const { player: p } = this, at = typeof to === 'string' ? this.nearest(to, 'look') : to, mine = ++this.turns
     const aim = (): [number, number | undefined] => {
-      if (typeof at === 'number') return [at, pitch]; const h = this.hero as Entity & { eye?: number }, q = Array.isArray(at) ? { x: at[0], y: at.length > 2 ? at[1] : 0, z: at.at(-1)! } : 'pos' in at ? at.pos : at, dx = q.x - h.pos.x, dz = q.z - h.pos.z
+      if (typeof at === 'number') return [at, pitch]; const h = this.hero as Entity & { eye?: number }, q = spot(at), dx = q.x - h.pos.x, dz = q.z - h.pos.z
       return [Math.atan2(dx, dz), pitch ?? -Math.atan2(q.y + ((at as { height?: number }).height ?? 0) * 0.6 - h.pos.y - (h.eye ?? 1.6), Math.hypot(dx, dz))]
     }
     if (!this.quick && p.entity) return this.turn(aim, mine)
@@ -130,9 +134,9 @@ export class Bot {
   // ---- by itself ----
   /** What the game says is to be done next, and where. Of several things the nearest that was not tried in vain. */
   private asks(tried: (x: unknown) => number): Asked | undefined {
-    const { g, player } = this, h = this.hero, say = (t: string) => t.replace(/\*/g, ''), what = (x?: Entity | Place): Pick<Asked, 'thing' | 'at'> => x === undefined ? {} : x instanceof Entity ? { thing: x, at: x } : { at: x }
+    const { g, player } = this, h = this.hero, say = (t: string) => t.replace(/\*/g, ''), what = (x?: Entity | Place): Pick<Asked, 'thing' | 'at'> => x === undefined ? {} : isThing(x) ? { thing: x, at: x } : { at: x }
     // A place that moves a little is still the same one.
-    const named = (x?: Entity | Place) => { if (x === undefined) return ''; if (x instanceof Entity) return `#${x.id}`; const v = toVec(x); return `${Math.round(v.x / 4)}, ${Math.round(v.z / 4)}` }
+    const named = (x?: Entity | Place) => { if (x === undefined) return ''; if (isThing(x)) return `#${x.id}`; const v = spot(x); return `${Math.round(v.x / 4)}, ${Math.round(v.z / 4)}` }
     const l = g.lessons.of(player), guide = g.guide.of(player), to = guide?.at(player); if (l) return { key: `lesson ${l.say}`, what: say(l.say), ...what(l.acts.length ? undefined : to), r: to ? guide!.reach(to) : 1.4, acts: l.acts, times: l.times, seconds: l.seconds, play: l.play }
     const w = player.hud.wanted ?? g.hud.wanted; if (w) {
       const x = w.things.map((x) => ({ x, d: h.dist(x) + tried(`goal ${w.text} ${named(x)}`) * 500 })).sort((a, b) => a.d - b.d)[0]?.x; if (x !== undefined || w.o.play) return { key: `goal ${w.text} ${named(x)}`, what: say(w.text), ...what(x), r: w.o.r ?? 1.6, play: w.o.play }
@@ -251,7 +255,7 @@ export class Bot {
       // The end of a round, a door that opens or a wave may take a moment.
       if ((idle += STEP) < 5) continue
       const left = [...enemies, ...use.filter((u) => !u.done && !u.$used && u.e.alive).map((u) => u.e), ...items].filter((e, i, l) => l.indexOf(e) === i).slice(0, 4), locked = use.filter((u) => u.e.alive && !u.done && u.o.when && !u.o.when(h)).slice(0, 3).map((u) => `"${u.o.label ?? 'Use'}" at ${place(u.e.pos)} cannot be used yet`)
-      return out('stuck', { stuckAt: [`at ${place(h.place)}, with nothing left to do`, ...(ask ? [`the goal "${ask.what}"${ask.thing ? `, ${ask.thing.label}: ${a.can(ask.thing) ? 'it was there, but nothing came of it' : a.why(ask.thing)}` : ask.at ? `: it was at ${place(toVec(ask.at))}, but nothing came of it` : ''}`] : []), ...left.map((e) => `${e.label}: ${a.why(e)}`), ...locked].join('; ') })
+      return out('stuck', { stuckAt: [`at ${place(h.place)}, with nothing left to do`, ...(ask ? [`the goal "${ask.what}"${ask.thing ? `, ${ask.thing.label}: ${a.can(ask.thing) ? 'it was there, but nothing came of it' : a.why(ask.thing)}` : ask.at ? `: it was at ${place(spot(ask.at))}, but nothing came of it` : ''}`] : []), ...left.map((e) => `${e.label}: ${a.why(e)}`), ...locked].join('; ') })
     }
   }
 }
