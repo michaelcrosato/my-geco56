@@ -181,7 +181,7 @@ export class Extras {
   private ear?: { stream?: MediaStream; node?: AnalyserNode; data: Float32Array<ArrayBuffer>; at: number; level: number }; /** The game listens. */ private listens = false
   get hears() { return this.hub ? this.hub.mic && !this.hub.micLater && !this.hub.muted : this.d.inputs.settings.mic }
   loud(): number {
-    this.listens = true; const ctx = this.d.g.audio?.live, { hub } = this; if (!this.hears || !ctx) { if (this.ear) { for (const t of this.ear.stream?.getTracks() ?? []) t.stop(); this.ear = undefined } return 0 }
+    if (!this.listens) { this.listens = true; this.d.g.ui?.redraw() } const ctx = this.d.g.audio?.live, { hub } = this; if (!this.hears || !ctx) { if (this.ear) { for (const t of this.ear.stream?.getTracks() ?? []) t.stop(); this.ear = undefined } return 0 }
     const E = this.ear ??= { data: new Float32Array(1024), at: 0, level: 0 }, now = performance.now()
     if (!E.at) { E.at = now; void Promise.resolve(hub ? hub.openMicrophone() : navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: false } })).then((s) => { if (!s) return; if (this.ear !== E) { for (const t of s.getTracks()) t.stop(); return } E.stream = s; E.node = ctx.createAnalyser(); E.node.fftSize = 1024; ctx.createMediaStreamSource(s).connect(E.node) }, () => { if (!hub) this.d.inputs.settings.mic = false }) }
     if (!E.node || now - E.at < 12) return E.level; E.at = now; E.node.getFloatTimeDomainData(E.data); let sum = 0; for (const x of E.data) sum += x * x; const to = clamp((10 * Math.log10(sum / E.data.length + 1e-9) + 55) / 45); return E.level = to > E.level ? to : E.level + (to - E.level) * 0.2

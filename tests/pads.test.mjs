@@ -106,7 +106,7 @@ test('a DualSense: turning it aims without creeping, swipes and shaking are butt
 })
 
 test('two DualSenses: each player has the light of their own, found by the buttons they press', async () => {
-  const s = await play(`g.plane({ size: 60 }); for (const p of g.players) p.entity = g.box({ pos: [p.index * 3, 1] })`, { before: FAKE('', 2).replace('W.allowed = W.devices', 'W.allowed = [...W.devices].reverse()'), config: `controls: ['jump', 'attack'], players: { min: 2, max: 2 }` })
+  const s = await play(`g.plane({ size: 60 })`, { before: FAKE('', 2).replace('W.allowed = W.devices', 'W.allowed = [...W.devices].reverse()'), config: `controls: ['jump', 'attack'], players: { min: 2, max: 2 }` })
   await steps(s, 5); assert.deepEqual(await s.eval((g) => g.players.map((p) => p.pad.has.light)), [false, false], 'which is which is not known yet')
   for (const i of [0, 1]) { await s.page.evaluate((i) => { window.pads[i].held = [i]; window.devices[i].say({ buttons: [['cross', 'circle'][i]] }) }, i); await steps(s, 3); await s.page.evaluate((i) => { window.pads[i].held = []; window.devices[i].say({}) }, i); await steps(s, 30) }
   assert.deepEqual(await s.eval((g) => g.players.map((p) => p.pad.has.light)), [true, true]); const colors = await s.eval((g) => g.players.map((p) => p.color.slice(1))); for (const i of [0, 1]) assert.equal((await sent(s, i)).filter((p) => p.flag1 & 4).at(-1).rgb, colors[i]); await fine(s)
