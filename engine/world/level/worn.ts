@@ -1,5 +1,5 @@
 // Furniture with a past, for realistic places: iron beds, boilers, control desks, papers, rubble. Made in code like the rest (furniture.ts);
-// dirt, rust and dust come from the light of the level (glsl.ts), so the shapes only need the right paint.
+// dirt, rust and dust come from the light of the level (wgsl.ts), so the shapes only need the right paint.
 import type { Maker } from '../../render/sculpt'
 
 const STEEL = '#858b8d', IRON = '#4b4a48', ENAMEL = '#9fa198', GREEN = '#5d6f5c', OLIVE = '#5b5d43', GREY = '#767c7e', DARKWOOD = '#4a2f1f', PAPER = '#b3ab95', BRASS = '#a3834a', RED = '#8e2a20', BLACK = '#1d1e20'

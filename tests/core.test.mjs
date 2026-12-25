@@ -43,7 +43,7 @@ test('a tween reports its progress under every name people try', async () => {
   await s.run(0.5); const n = await s.eval((g) => g.state.n); assert.ok(n[0] > 8 && n[0] === n[1] && n[1] === n[2]); assert.deepEqual(await s.errors(), []); await s.close()
 })
 test('a body taken out by hand does not trouble the end of the scene', async () => {
-  const s = await play(`const gate = g.box({ pos: [0, 1, 0], body: 'static' }), b = gate.body!; b.remove(); g.state.none = gate.body === undefined; b.remove(); gate.remove(); g.character('knight_m', { pos: [3, 0] })`)
+  const s = await play(`const gate = g.box({ pos: [0, 1, 0], body: 'static' }), b = gate.body!; b.remove(); g.state.none = gate.body === undefined && b.colliders.length === 0 /* nobody who still holds it reaches into shapes that are gone */; b.remove(); gate.remove(); g.character('knight_m', { pos: [3, 0] })`)
   await s.run(0.2); assert.equal(await s.eval((g) => g.state.none), true); await s.eval(async (g) => { await g._enter('play', {}) }); await s.run(0.5); assert.deepEqual(await s.errors(true), []); await s.close()
 })
 test('what a plugin listens to from its install on stays when the scene changes; what a scene listens to ends with it', async () => {
@@ -67,4 +67,8 @@ test('a call that is set like a value says so; a function may take its place', a
   const s = await play(`const c: any = g.creature('cat', { pos: [0, 0] }), b: any = g.box({ pos: [3, 1] }), t = (f: () => void) => { try { f(); return '' } catch (e: any) { return e.message } }
     g.state.e = [t(() => { c.expression = 'joy' }), t(() => { b.tint = '#f00' })]; b.die = () => { g.state.own = 1 }; b.die(); c.expression('joy'); g.state.dist = b.dist([3, 1])`)
   const r = await s.eval((g) => [g.state.e, g.state.own, g.state.dist]); assert.match(r[0][0], /expression is a call, not a value\.\n {2}Fix: Write \.expression\('joy'\)/); assert.match(r[0][1], /tint is a call/); assert.equal(r[1], 1); assert.equal(r[2], 0); assert.deepEqual(await s.errors(true), []); await s.close()
+})
+test('the display keeps the time that is played, in many short runs as in one long one', async () => {
+  const s = await play(`g.box({ pos: [0, 1] }); g.state.shown = 0; g.frame((dt) => { g.state.shown += dt })`), go = (sec, n) => s.eval(async (g, [sec, n]) => { const t = g.time, was = g.state.shown; for (let i = 0; i < n; i++) await window.__geco.run(sec); return (g.state.shown - was) / (g.time - t) }, [sec, n])
+  for (const [sec, n] of [[0.05, 20], [1 / 60, 30], [1, 1], [0.1, 10]]) { const k = await go(sec, n); assert.ok(Math.abs(k - 1) < 0.07, `${n} runs of ${sec.toFixed(3)} s: shown ${k.toFixed(2)} of it`) } await s.close()
 })

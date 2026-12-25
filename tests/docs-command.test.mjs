@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { ROOT } from '../tools/build.mjs'
+import { all, answer } from '../tools/instead.mjs'
 import { docs, LIMIT, topics } from '../tools/docs.mjs'
 
 /** What was asked, and what the answer must hold. */
@@ -62,4 +63,9 @@ test('the guide sends nobody to more than one answer holds', () => {
   for (const [, kind, pages] of rows) { for (const p of pages.split(' ')) assert.ok(topics().some((t) => t.name === p), `no page ${p}`); const a = docs(`models ui ${pages}`); assert.ok(!a.includes('The answer is full'), `${kind}: ${pages} is more than one answer`) }
   const named = topics().filter((t) => !new RegExp(`\\b${t.name}\\b`).test(guide.slice(guide.indexOf('## What to read')))); assert.deepEqual(named.map((t) => t.name), [], 'every page is named in the guide')
   assert.ok(guide.length < 11000, `GUIDE.md has ${guide.length} characters`)
+})
+test('words of other engines are answered with ours, and every answer exists', () => {
+  const l = all(); assert.ok(l.length > 400); assert.deepEqual(l.filter((x) => !x[2]).map((x) => `${x[0]}.${x[1]}`), [], 'lead nowhere'); assert.deepEqual(l.filter((x) => x[3]).map((x) => `${x[0]}.${x[1]}`), [], 'exist here under that very name')
+  for (const [q, ours] of [['sphere', 'g.ball'], ['hero.playAnimation', 'hero.play('], ['e.destroy', '.remove()'], ['g.random', 'g.range('], ['Maker.sphere', 'm.ball('], ['g.playSound', 'g.sfx('], ['velocity', 'e.vel']]) assert.ok(docs(q).includes(ours), `${q}: ${docs(q).slice(0, 200)}`)
+  assert.match(answer("Property 'lookAt' does not exist on type 'Character & Steered'."), /hero\.face\(/); assert.match(answer('TypeError: g.camera.lookAt is not a function'), /g\.camera\.look\(/); assert.equal(answer("Property 'speeed' does not exist on type 'Character'."), undefined)
 })

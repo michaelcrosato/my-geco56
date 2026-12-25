@@ -15,7 +15,7 @@ import { Ground, type GroundSpec, type Surface } from './ground'
 import { lit, NearLamp, shineMap, type Ember } from './glow'
 import { horizon } from './horizon'
 import { LANDMARKS, plainStone, type Landmark } from './landmarks'
-import { Land, type Edge, type XZ } from './land'
+import { Land, type Edge, type Horizon, type XZ } from './land'
 import { mapImage, type WorldMap } from './map'
 import { patchSource } from './patch'
 import { Plants, type PlantRule, type Taken } from './plants'
@@ -75,6 +75,8 @@ export interface WorldOptions {
   materials?: GroundOptions
   /** How the world ends. Default: what suits the biome. */
   edge?: Edge
+  /** What stands far away. Default: what suits the biome. High ones hide a low sun: for a sunrise over snow take { biome: 'snow', edge: 'none', horizon: 'plain' }, or 'sea'. */
+  horizon?: Horizon
   /** Set false for no landmarks, or name the ones you want: 'arch', 'ruin', 'giant_tree', 'stone_circle', 'temple' … */
   landmarks?: boolean | string[]
   /** Your own heights: (x, z, natural) => metres. Add to natural, or ignore it. */
@@ -156,7 +158,7 @@ class World extends Scenery {
     const size = o.size ?? 200; if (!(size >= 40 && size <= 1200)) fail(`g.world(): size ${size} is out of range.`, 'Use 40 to 1200 metres; 200 is a good size to walk, 500 to drive.')
     let seed = 2166136261; for (const c of `${o.seed ?? g.seed}/${name}`) seed = Math.imul(seed ^ c.charCodeAt(0), 16777619) >>> 0
     const terrain = new Terrain(g, size), level = o.water === false ? null : typeof o.water === 'number' ? o.water : b.level, spec = o.paths ? o.paths.map((p, i) => { if (!Array.isArray(p) || p.length < 2) fail(`g.world(): paths[${i}] needs at least two points.`, 'Example: paths: [[[0, 0], [20, 10], [40, 0]]].'); return p.map((q) => { const v = toVec(q, new Vector3(), undefined, 'path'); return { x: v.x, z: v.z } }) }) : undefined
-    const land = new Land(terrain, { shape: b.shape, edge: pickNamed(EDGES, o.edge ?? b.edge, 'edge', 'g.world'), horizon: o.edge === 'water' && b.edge !== 'water' ? 'islands' : b.horizon, far: b.far, erode: b.erode, level, ice: b.water === 'ice', hills: o.hills ?? 1, seed, river: level === null ? undefined : b.river, lakes: level === null ? undefined : b.lakes, trails: o.paths === false || spec ? 0 : b.trails, trail: o.width ?? b.trail, paths: spec, flat: (o.flat ?? []).map((f) => { const v = toVec(f.at); return { x: v.x, z: v.z, r: f.r, y: f.height } }), cover: b.cover, patchy: b.patchy, dry: b.water === 'ocean' ? (b.ground.shore ?? 0.9) * 0.95 : undefined, height: o.height })
+    const land = new Land(terrain, { shape: b.shape, edge: pickNamed(EDGES, o.edge ?? b.edge, 'edge', 'g.world'), horizon: o.horizon ? pickNamed(HORIZONS, o.horizon, 'horizon', 'g.world') : o.edge === 'water' && b.edge !== 'water' ? 'islands' : b.horizon, far: b.far, erode: b.erode, level, ice: b.water === 'ice', hills: o.hills ?? 1, seed, river: level === null ? undefined : b.river, lakes: level === null ? undefined : b.lakes, trails: o.paths === false || spec ? 0 : b.trails, trail: o.width ?? b.trail, paths: spec, flat: (o.flat ?? []).map((f) => { const v = toVec(f.at); return { x: v.x, z: v.z, r: f.r, y: f.height } }), cover: b.cover, patchy: b.patchy, dry: b.water === 'ocean' ? (b.ground.shore ?? 0.9) * 0.95 : undefined, height: o.height })
     land.sculpt(); lap('land', timing); g.terrainHeight = (x, z) => terrain.height(x, z)
     const toy = o.style === 'toy', ground = new Ground(g, terrain, o.materials ? dressed(g, b.ground, o.materials) : b.ground, level ?? -1e4, toy); lap('ground', timing)
     super(new Plants(g, terrain, ground, { crystals: b.crystals, mossy: b.mossy, glow: b.glow, toy }))
@@ -380,6 +382,7 @@ function dressed(g: Game, spec: GroundSpec, m: GroundOptions): GroundSpec {
   const L = { ...spec.layers }; for (const [k, name] of [['a', m.ground], ['path', m.path], ['cliff', m.cliff], ['shore', m.shore]] as const) if (name) { const lib = g.assets.need('material', name, 'g.world materials'); L[k] = { ...(L[k] ?? L.a), mat: name, raw: true, tile: lib.tile ?? 3, bump: lib.bump ?? 1, rough: undefined } }
   return { ...spec, layers: L, ...(m.cliff ? { bands: 0 } : {}), ...(m.ground ? { grass: /grass|moss|lawn|meadow/.test(m.ground) ? g.assets.meta('material', m.ground)?.avg : undefined } : {}) }
 }
+const HORIZONS: Record<Horizon, Horizon> = { peaks: 'peaks', hills: 'hills', mesas: 'mesas', dunes: 'dunes', sea: 'sea', islands: 'islands', plain: 'plain', spires: 'spires', craters: 'craters' }
 const EDGES: Record<Edge, Edge> = { mountains: 'mountains', cliffs: 'cliffs', forest: 'forest', water: 'water', none: 'none' }
 
 /** What g.water is: a function that makes water, and questions about all the water there is. */

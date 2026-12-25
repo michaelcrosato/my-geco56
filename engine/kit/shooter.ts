@@ -55,8 +55,10 @@ export interface GunOptions {
   arms?: SleeveOptions
   /** Runs for everything it hits. */
   hit?: (target: any, point: Vector3) => void
+  /** Adds to its model before it is taken in hand: a lamp, a gauge, a strap. fit: (model) => { model.add(lamp) }. */
+  fit?: (model: Object3D) => void
 }
-type Full = Required<Omit<GunOptions, 'model' | 'arms' | 'hit' | 'blast' | 'speed' | 'name' | 'color'>> & GunOptions
+type Full = Required<Omit<GunOptions, 'model' | 'arms' | 'hit' | 'fit' | 'blast' | 'speed' | 'name' | 'color'>> & GunOptions
 const KINDS: Record<GunKind, Omit<Full, 'kind'>> = {
   pistol: { damage: 18, rate: 5, auto: false, mag: 12, ammo: 48, reload: 1.2, spread: 0.018, pellets: 1, recoil: 1.15, zoom: 1.25, push: 2.6, sfx: 'pistol', range: 80 },
   revolver: { damage: 45, rate: 2, auto: false, mag: 6, ammo: 24, reload: 1.9, spread: 0.012, pellets: 1, recoil: 2.4, zoom: 1.35, push: 5, sfx: 'revolver', range: 90 },
@@ -155,7 +157,7 @@ export const shooterPlugin: Plugin = {
     installDeeds(g); g.torches = new Map(); const C = Character.prototype as Character
     C.arm = function (this: Character, o: GunOptions | GunKind) {
       const opt = check(typeof o === 'string' ? { kind: o } : o, 'GunOptions', `${this.label}.arm`), kind = opt.kind ?? 'pistol'; pickNamed(KINDS, kind, 'gun kind', 'hero.arm()'); if (opt.arms) this._arms = check(opt.arms, 'SleeveOptions', `${this.label}.arm arms`)
-      const m = opt.model, ob = !m ? buildGun(kind, opt.color) : typeof m === 'string' ? g.assets.model(m, 'hero.arm model').root.clone(true) : m instanceof Sculpture ? m.copy() : m; ob.traverse((x) => { if ((x as Mesh).isMesh) x.frustumCulled = false; if (/_lod\d$/.test(x.name)) x.visible = false })
+      const m = opt.model, ob = !m ? buildGun(kind, opt.color) : typeof m === 'string' ? g.assets.model(m, 'hero.arm model').root.clone(true) : m instanceof Sculpture ? m.copy() : m; ob.traverse((x) => { if ((x as Mesh).isMesh) x.frustumCulled = false; if (/_lod\d$/.test(x.name)) x.visible = false }); opt.fit?.(ob)
       const gun = new Gun(g, this, opt, ob); (this.guns ??= []).push(gun); this.draw(gun); return gun
     }
     C.draw = function (this: Character, x: Gun | number) {
