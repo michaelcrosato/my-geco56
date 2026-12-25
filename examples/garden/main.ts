@@ -42,7 +42,7 @@ game({
     g.cylinder({ pos: [0, 0.5, 4.8], r: 0.42, h: 1, mat: 'marble_white' }); g.light({ pos: [0, 2.6, 4.8], color: '#ffe3a0', power: 0.7, range: 6 })
     g.use(pear, { label: 'Take the pear', hold: 0.8, r: 1.8, run: () => { pear.remove(); g.state.pear = true; g.sfx('gem'); g.hud.goal('Back out through the *gate*', { of: 'gate' }) } })
     // While they look for somebody the gate is shut: whoever was seen has to hide until it is quiet again.
-    const gate = g.prop('real_gate_iron', { pos: [0, -3.2, -13.6], body: 'static' }); let shut = false
+    const gate = g.prop('real_gate_iron', { pos: [0, -3.2, -13.6], body: 'static', tag: 'bars' }); let shut = false
     g.on('alarm', (level) => { const now = level === 'alert' || level === 'search'; if (now === shut) return; shut = now; g.sfx('gate_metal', { at: [0, 1, -13.6] }); g.tween(gate.pos, { y: shut ? 0 : -3.2 }, 0.7); g.hud.toast(shut ? 'The gate falls shut' : 'It is quiet again, the gate is open') })
     g.zone({ pos: [0, -13], r: 1.8, tag: 'gate', stay: () => { if (g.state.pear && !shut && !g.over) g.win({ text: 'It tastes of a hundred summers.', stats: { Time: `${Math.round(g.time)} s`, Alarms: g.alarm.times }, stars: 3 - Math.min(2, g.alarm.times) }) } })
     g.update(() => { if (g.input.pressed('throw')) g.toss(hero, { look: 'stone' }) })
