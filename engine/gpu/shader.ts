@@ -69,6 +69,8 @@ function valuesOf(m: any): Uniforms {
     aoPower: ref(() => k(m.aoMapIntensity, 1)), coat: ref(() => k(m.clearcoat, 0)), coatRough: ref(() => k(m.clearcoatRoughness, 0)), envPower: ref(() => k(m.envMapIntensity, 1)), sheen: ref(() => k(m.sheen, 0)), size: ref(() => k(m.size, 1)), shrink: ref(() => m.sizeAttenuation ? 1 : 0), spin: ref(() => k(m.rotation, 0)), middle: ref(() => half), uvMat: ref(() => { const t = m.map as Texture | null; if (!t) return still; if (t.matrixAutoUpdate) t.updateMatrix(); return t.matrix }),
   }
 }
+/** Smooth enough in some places to mirror things, as far as anybody knows: userData.rough is the mean of its picture of roughness. */
+const smooth = (m: any) => m.roughness * (m.roughnessMap ? (m.userData.rough ?? 0) * 0.8 : 1) < 0.52 || m.clearcoat > 0
 const moved = (t: any) => !!t && (t.offset.x !== 0 || t.offset.y !== 0 || t.repeat.x !== 1 || t.repeat.y !== 1 || t.rotation !== 0 || !t.matrixAutoUpdate)
 const LIT = /^Mesh(Standard|Physical|Lambert|Phong|Toon)Material$/, DULL = /^Mesh(Lambert|Phong|Toon)Material$/, KNOWN = /^(Mesh(Standard|Physical|Lambert|Phong|Toon|Basic)|LineBasic|LineDashed|Points|Sprite)Material$/
 /** What three.js materials can be told and this renderer does not draw, each with what does the same here. */
@@ -95,7 +97,7 @@ export class Dress {
   private sign(): number {
     const m = this.m as any; let s = m.side * 8 + m.blending; const b = (v: unknown) => { s = s * 2 + (v ? 1 : 0) }
     b(m.transparent); b(m.depthWrite); b(m.depthTest); b(m.colorWrite); b(m.alphaToCoverage); b(m.alphaTest > 0); b(m.wireframe); b(m.polygonOffset); b(m.vertexColors); b(m.flatShading); s = s * 8 + m.depthFunc; if (this.own) return s
-    b(m.map); b(m.normalMap); b(m.roughnessMap); b(m.metalnessMap); b(m.aoMap); b(m.emissiveMap); b(m.alphaMap); b(m.roughnessMap === m.metalnessMap && (m.aoMap === m.roughnessMap || !m.aoMap)); b(moved(m.map)); b(m.fog !== false); return s
+    b(m.map); b(m.normalMap); b(m.roughnessMap); b(m.metalnessMap); b(m.aoMap); b(m.emissiveMap); b(m.alphaMap); b(m.roughnessMap === m.metalnessMap && (m.aoMap === m.roughnessMap || !m.aoMap)); b(moved(m.map)); b(m.fog !== false); b(smooth(m)); return s
   }
   /** One of its pictures is another one since it was brought up to date for this picture of the game. */ again() { this.frame = -1; this.use() }
   /** Brings it up to date, once per picture. */
@@ -136,10 +138,12 @@ export class Dress {
     for (const p of this.pics) { const pic = this.gpu.picture(p.u.value, p.type); entries.push({ binding: at++, resource: pic.view }); if (p.soft) entries.push({ binding: at++, resource: pic.sampler }) }
     this.group = this.gpu.device.createBindGroup({ label: this.m.name || this.m.type, layout: this.layout, entries })
   }
+  /** May some of it be smooth enough to mirror what stands around it? Of what is rough all over the shaders need not know how. */
+  private shiny() { const m = this.m as any, { COVER, TIDE, LV_AGE } = this.gpu.turns; return this.own || this.lit && !DULL.test(m.type) && (COVER || TIDE || LV_AGE || smooth(m) || !!m.hooks?.some((h: Hook) => /\brough\b/.test(`${h.surface}${h.worn}${h.ready}`))) }
   /** The shaders for one kind of wearer. */
   program(w: Wearer, way: Way, samples: number): Program {
     const { gpu } = this, bare = way === 'shadow' || way === 'skin', key = `${w.key}|${bare ? 's' : (samples > 1 ? 'm' : 'o') + (way === 'late' ? 'l' : '') + gpu.turned}`; let p = this.programs.get(key); if (p) return p
-    const m = this.m as any, common = bare ? undefined : this.common, where = `The shader of "${m.name || m.type}"`, f: Flags = { ...w.flags, ...this.flags, ...common?.flags, GL: gpu.card.kind === 'webgl2', ...gpu.turns, SOFT: gpu.turns.SOFT && gpu.card.kind !== 'webgl2', NEAR: gpu.turns.NEAR && way === 'solid', UP: '-1.0', SHADOW: bare, FINE: samples > 1 }
+    const m = this.m as any, common = bare ? undefined : this.common, where = `The shader of "${m.name || m.type}"`, f: Flags = { ...w.flags, ...this.flags, ...common?.flags, GL: gpu.card.kind === 'webgl2', ...gpu.turns, SOFT: gpu.turns.SOFT && gpu.card.kind !== 'webgl2', NEAR: gpu.turns.NEAR && way === 'solid', MIRROR: gpu.turns.MIRROR && !bare && this.shiny(), LOOKS: 28, UP: '-1.0', SHADOW: bare, FINE: samples > 1 }
     if (!this.own) { const a2c = m.alphaToCoverage && (samples > 1 || bare); f.A2C = a2c; f.CUT = !a2c && (m.alphaTest > 0 || m.alphaToCoverage); if (!w.flags.COLOR || !(m.vertexColors || f.COLORS)) f.COLOR = 0; if (!f.MAP && !f.ALPHAMAP && !f.CUTS) f.CUT = f.A2C = 0; if (!w.flags.SWAY) f.WIND = 0; if (w.flags.SKIN && f.PEOPLE === undefined) f.PEOPLE = 1; const [snow, wet, flat] = f.PEOPLE ? ['0.65', '0.7', '0.5'] : f.WIND ? ['0.72', '0.35', '0.0'] : ['1.0', '1.0', '0.0']; f.KEEP_SNOW ??= snow; f.KEEP_WET ??= wet; f.KEEP_FLAT ??= flat }
     let code = this.own ? apart({ code: m.code as string }, new Set(lent(m.code)), '_own').code : SURFACE
     if (!this.own) {

@@ -72,7 +72,7 @@ export class Materials {
     if (o.base) {
       const lib = this.g.assets.need('material', o.base, where), tex = (k: string) => { const t = this.g.assets.has('texture', `${o.base}/${k}`) ? this.g.assets.texture(`${o.base}/${k}`) : null; return t }
       m.map = tex('color'); m.normalMap = tex('normal'); const orm = tex('orm'); if (orm) { m.aoMap = m.roughnessMap = m.metalnessMap = orm; m.roughness = o.rough ?? 1; m.metalness = o.metal ?? (lib.metal ? 1 : 0) }
-      m.normalScale = new Vector2(1, 1).multiplyScalar(lib.bump ?? 1); m.userData.tile = o.tile ?? lib.tile ?? 2
+      m.normalScale = new Vector2(1, 1).multiplyScalar(lib.bump ?? 1); m.userData.tile = o.tile ?? lib.tile ?? 2; if (orm) m.userData.rough = lib.rough
       const glow = tex('glow'); if (glow) { m.emissiveMap = glow; m.emissive.set('#ffffff'); m.emissiveIntensity = o.power ?? lib.glow ?? 1.6 }
       if (lib.cut) { const fine = this.g.render.quality.msaa > 0; m.alphaToCoverage = fine; m.alphaTest = fine ? 0 : lib.cut; m.side = DoubleSide }
     }

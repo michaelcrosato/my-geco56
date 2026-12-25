@@ -11,6 +11,7 @@ import type { Layout } from '../gpu/shapes'
 import { Bounce } from './bounce'
 import { Lights, type Shine } from './lights'
 import { PASSES } from './passes'
+import { Moved } from './moved'
 import { Keeper, Seen } from './seen'
 import type { Sun } from './sun'
 
@@ -31,6 +32,7 @@ export interface PostSettings {
   /** How many times brighter than white the sun, fire and lamps get on displays that can show it (HDR). 1 not at all. */ peak: number
   /** Contact darkening. */ ao: number; aoRadius: number
   /** Light that things throw on each other: a red carpet on a white wall, lava on the rocks beside it. 1 is true to life, 0 none, 1.5 the most. Weak devices do without. */ bounce: number
+  /** How strongly what is wet, polished or lacquered mirrors the things around it: signs in puddles, people on ice. 0 leaves only the sky or the room in it, 1 is true to life. Weak devices do without. */ mirrors: number
   /** Light shafts from the sun. */ rays: number
   vignette: number; grain: number; fringe: number; sharpen: number
   /** Dark lines around things, in pixels at 1080p. */ ink: number; inkColor: [number, number, number]
@@ -44,15 +46,15 @@ export interface PostSettings {
 const _tint = new Vector3()
 export const POST_DEFAULTS: PostSettings = {
   exposure: 1, eyes: 1, auto: 0.4, local: 0.4, tone: 'film', contrast: 1.05, saturation: 1.06, gloom: 0, warmth: 0, tintShift: 0, shadows: [0.45, 0.5, 0.62], highlights: [0.56, 0.51, 0.44], split: 0.12, fade: 0,
-  bloom: 0.35, bloomFrom: 0.9, peak: 2.2, ao: 1, aoRadius: 0.9, bounce: 1, rays: 0.5, vignette: 0.2, grain: 0.016, fringe: 0, sharpen: 0.25, ink: 0, inkColor: [0.05, 0.04, 0.08], dof: 0, focus: 10, focusRange: 6, backdrop: -1, rush: 0, pixel: 0, palette: 0, flash: [0, 0, 0, 0],
+  bloom: 0.35, bloomFrom: 0.9, peak: 2.2, ao: 1, aoRadius: 0.9, bounce: 1, mirrors: 1, rays: 0.5, vignette: 0.2, grain: 0.016, fringe: 0, sharpen: 0.25, ink: 0, inkColor: [0.05, 0.04, 0.08], dof: 0, focus: 10, focusRange: 6, backdrop: -1, rush: 0, pixel: 0, palette: 0, flash: [0, 0, 0, 0],
 }
 /** What a device can afford. */
-export interface Quality { name: string; scale: number; maxPixels: number; /** Samples per pixel: 0 or 4. */ msaa: number; /** Smooths edges in the finished picture as well. */ smooth: boolean; ao: boolean; /** Light from thing to thing: needs ao. */ bounce: boolean; rays: boolean; bloom: boolean; dof: boolean; shadow: number; shadowFar: number; /** How many maps the sun's shadow has. */ parts: number; /** Samples for the edge of a sun shadow; above 6 it softens with the distance from what casts it, else four looks at it are enough. */ taps: number; /** Lamps in sight at once. */ lights: number; grass: number; view: number; anisotropy: number }
+export interface Quality { name: string; scale: number; maxPixels: number; /** Samples per pixel: 0 or 4. */ msaa: number; /** Smooths edges in the finished picture as well. */ smooth: boolean; ao: boolean; /** Light from thing to thing: needs ao. */ bounce: boolean; /** Things in the mirror of what is wet or polished. */ mirrors: boolean; rays: boolean; bloom: boolean; dof: boolean; shadow: number; shadowFar: number; /** How many maps the sun's shadow has. */ parts: number; /** Samples for the edge of a sun shadow; above 6 it softens with the distance from what casts it, else four looks at it are enough. */ taps: number; /** Lamps in sight at once. */ lights: number; grass: number; view: number; anisotropy: number }
 export const QUALITIES: Record<string, Quality> = {
-  low: { name: 'low', scale: 0.8, maxPixels: 1.25e6, msaa: 0, smooth: true, ao: false, bounce: false, rays: false, bloom: true, dof: false, shadow: 1024, shadowFar: 50, parts: 2, taps: 4, lights: 12, grass: 0.25, view: 0.6, anisotropy: 1 },
-  medium: { name: 'medium', scale: 1, maxPixels: 1.6e6, msaa: 4, smooth: true, ao: false, bounce: false, rays: false, bloom: true, dof: true, shadow: 1536, shadowFar: 90, parts: 3, taps: 4, lights: 32, grass: 0.5, view: 0.8, anisotropy: 4 },
-  high: { name: 'high', scale: 1, maxPixels: 3.7e6, msaa: 4, smooth: true, ao: true, bounce: true, rays: true, bloom: true, dof: true, shadow: 2048, shadowFar: 160, parts: 3, taps: 16, lights: 96, grass: 1, view: 1, anisotropy: 8 },
-  ultra: { name: 'ultra', scale: 1, maxPixels: 8.3e6, msaa: 4, smooth: true, ao: true, bounce: true, rays: true, bloom: true, dof: true, shadow: 3072, shadowFar: 260, parts: 4, taps: 24, lights: 200, grass: 1.4, view: 1.3, anisotropy: 16 },
+  low: { name: 'low', scale: 0.8, maxPixels: 1.25e6, msaa: 0, smooth: true, ao: false, bounce: false, mirrors: false, rays: false, bloom: true, dof: false, shadow: 1024, shadowFar: 50, parts: 2, taps: 4, lights: 12, grass: 0.25, view: 0.6, anisotropy: 1 },
+  medium: { name: 'medium', scale: 1, maxPixels: 1.6e6, msaa: 4, smooth: true, ao: false, bounce: false, mirrors: false, rays: false, bloom: true, dof: true, shadow: 1536, shadowFar: 90, parts: 3, taps: 4, lights: 32, grass: 0.5, view: 0.8, anisotropy: 4 },
+  high: { name: 'high', scale: 1, maxPixels: 3.7e6, msaa: 4, smooth: true, ao: true, bounce: true, mirrors: true, rays: true, bloom: true, dof: true, shadow: 2048, shadowFar: 160, parts: 3, taps: 16, lights: 96, grass: 1, view: 1, anisotropy: 8 },
+  ultra: { name: 'ultra', scale: 1, maxPixels: 8.3e6, msaa: 4, smooth: true, ao: true, bounce: true, mirrors: true, rays: true, bloom: true, dof: true, shadow: 3072, shadowFar: 260, parts: 4, taps: 24, lights: 200, grass: 1.4, view: 1.3, anisotropy: 16 },
 }
 export interface View { camera: PerspectiveCamera | OrthographicCamera; x: number; y: number; w: number; h: number }
 /** A cone light with a shadow, as this picture's maps see it. */
@@ -68,6 +70,12 @@ export function lookThrough(E: EyeValues, cam: Camera, w: number, h: number): Ma
 
 /** How near bodies are at every pixel, for shaders that '#include glass' with uniforms: { glassDepth: GLASS }. GLASS: of those one looks through, who show only the side that faces the eye; such a material says in userData.glass which shader draws its depth. SHAPES: of those in drawer.shapes, for their outline. */
 export const GLASS = { value: null as Sheet | null, as: 'depth' as const }, SHAPES = { value: null as Sheet | null, as: 'depth' as const }
+
+/** One over the distance of a level ground at every place of a view, as a sum of what the place says: x and y in pixels half as wide and high as its own (see groundThere() in gpu/parts.ts). Nothing where the eye is not above it. */
+function groundSeen(cam: PerspectiveCamera, w: number, h: number, height: number, to: Vector3): Vector3 {
+  const e = cam.matrixWorld.elements, p = cam.projectionMatrix.elements, up = e[13] - height, x = e[1] / p[0], y = e[5] / p[5]; if (up <= 0.02) return to.set(0, 0, 0)
+  return to.set(4 * x / w, -4 * y / h, x * (1 / w - 1 + p[8]) + y * (1 - 1 / h + p[9]) - e[9]).multiplyScalar(-1 / up)
+}
 
 /** Does an eye see the same as before, to about a hundredth of a pixel? Cameras come to rest slowly, and never quite. */
 const same = (a: Matrix4, b: Matrix4) => a.elements.every((x, i) => Math.abs(x - b.elements[i]) < 1e-4 * (1 + Math.abs(x)))
@@ -92,7 +100,7 @@ export class Pipeline {
   /** Set by water and glass that need the picture behind them. */
   needsCopy = 0
   /** The light whose shadows cut beams into the air, and how much dust there is to show them (per metre). */
-  sun?: Sun; /** How strongly this view's backdrop fades, worked out from post.backdrop and the camera. */ backdrop = 0; dust = 0.0008; /** Scale of the scene for contact darkening. */ size = 1
+  sun?: Sun; /** How strongly this view's backdrop fades, worked out from post.backdrop and the camera. */ backdrop = 0; dust = 0.0008; /** Scale of the scene for contact darkening. */ size = 1; /** Height of the ground that is looked at: what mirrors there finds its image soonest. Nothing else depends on it. */ ground = 0; /** Who has moved since the last picture. */ readonly moved = new Moved()
   /** Lamps of this picture, and the cones that throw shadows. */ shines: Shine[] = []; cones: ConeShadow[] = []
   readonly drawer: Drawer; readonly lights = new Lights(); /** @internal the eye of the last picture */ readonly eyes = eyeValues(); private readonly casting = eyeValues(); private readonly sight = new Sight()
   private sets = new Map<string, Targets>(); private made = new Map<string, Shader>(); private meter: Sheet[] = []; private meterAt = 0; private fresh = true; private at0 = 0; private group!: GPUBindGroup; private scene?: Scene
@@ -165,18 +173,20 @@ export class Pipeline {
     gpu.begin(); scene.updateMatrixWorld(); this.late.updateMatrixWorld(); cam.updateMatrixWorld(); if (this.unseen && gpu.patient && !out) this.foretell(T, scene, cam); if (!out) this.unseen = false; drawer.gather(scene, false, cam); drawer.gather(this.late, true, cam, false); lookThrough(E, cam, w, h); const past = this.recall(cam, E, w, h, !!out); this.sight.from(E.viewProj.value); this.sight.mask = cam.layers.mask; this.sight.eye = cam; this.sight.at.copy(E.eye.value); this.sight.dir.copy(E.look.value)
     this.shadows(scene, cam)
     this.lights.take(drawer.lights as Light[]); this.aimed = this.lights.own.some((s) => !!s.dir); this.lights.sort(this.lights.own.length ? [...this.shines, ...this.lights.own] : this.shines, cam, w, h, Math.min(Q.lights, gpu.mostLamps), E); gpu.lamps(this.lights.list.subarray(0, Math.max(1, this.lights.n) * 24) as Float32Array<ArrayBuffer>, (E.lamps.value.y ? this.lights.grid : NONE) as Uint32Array<ArrayBuffer>)
-    const near = gpu.turns.NEAR && persp, maps = { sunMap: this.sunMap?.card.view, lampMap: this.coneMap?.card.view }, last = () => past.kept ? { ...maps, sceneColor: past.picture().card.view } : maps; E.seen.value = near && past.kept ? this.contact : 0; let at = this.at0 = this.sendEye()
+    const near = gpu.turns.NEAR && persp, shows = gpu.turns.MIRROR && Q.mirrors && persp ? Math.min(1, P.mirrors) : 0, maps = { sunMap: this.sunMap?.card.view, lampMap: this.coneMap?.card.view }, last = () => past.kept ? { ...maps, sceneColor: past.picture().card.view } : maps
+    E.seen.value = near && past.kept ? this.contact : 0; E.mirrors.value = past.kept ? shows : 0; E.part.value.set(1, 1, 1, 1); E.ground.value.copy(past.ground); if (past.kept) this.moved.tell(E.eye.value, E.moved.value); else E.moved.value[0].w = 0; let at = this.at0 = this.sendEye(), taken = false
     if (this.stages.lit.length && !out) { this.with(last()); for (const f of this.stages.lit) f(this, view) }
     // 1. everything solid
     const bg = scene.background as any, back = bg?.isColor ? _c.copy(bg) : _c.set(0, 0, 0), solid = drawer.pick('solid', this.sight, drawer.on(T.solid)), here = { ...maps, sceneDepth: T.depth.card.view }
     const paint = () => { const pass = gpu.pass(T.solid, { label: 'solid', clear: [back.r, back.g, back.b, 1], first: gpu.count.passes === 0 }); drawer.draw(pass, solid, this.sight, gpu.group0(last()), at); pass.end() }
     paint(); if (T.fineDepth) { const x = this.fx('depth'); x.uniforms.fine.value = T.fineDepth; this.with(maps); this.run(x, T.onDepth, { depth: true }) } // from here on the depth can be read
     // 2. what the next picture wants to know of this one. A picture without a last one looks around at once and is painted again with what that found; while a tool waits for it, until light has bounced some times.
-    if (gpu.card.kind === 'webgpu' && (near || this.keeps.picture > 0)) {
-      const K = this.keeper ??= new Keeper(this), B = this.bounce ??= new Bounce(this); let again = near && !past.kept ? gpu.patient && !gpu.card.software ? 3 : 1 : 0
+    if (gpu.card.kind === 'webgpu' && (near || shows > 0 || this.keeps.picture > 0)) {
+      const K = this.keeper ??= new Keeper(this), B = this.bounce ??= new Bounce(this); let again = (near || shows > 0) && !past.kept ? gpu.patient && !gpu.card.software ? 3 : 1 : 0
+      E.ground.value.copy(groundSeen(cam as PerspectiveCamera, w, h, this.ground, past.ground)); this.at0 = this.sendEye()
       for (let anew = again > 0; ; again--) {
-        if (anew) { E.seen.value = 0; this.at0 = this.sendEye() } this.with(here); if (K.take(past, T.color, anew) && (!near || B.run(past, T, here, anew))) past.next(); else break
-        if (!again) break; E.seen.value = this.contact; at = this.at0 = this.sendEye(); paint(); anew = gpu.patient
+        if (anew) { E.seen.value = 0; this.at0 = this.sendEye() } this.with(here); if (!K.take(past, T.color, anew) || near && !B.run(past, T, here, anew)) break; past.next(); taken = true
+        if (!again) break; E.seen.value = near ? this.contact : 0; E.mirrors.value = shows; at = this.at0 = this.sendEye(); paint(); anew = gpu.patient
       }
     }
     this.with(here); if (this.keeps.deep && gpu.card.kind === 'webgpu') (this.keeper ??= new Keeper(this)).deepen(past); if (!out) for (const f of this.stages.solid) f(this, view)
@@ -185,10 +195,11 @@ export class Pipeline {
     // 3. water, glass, particles
     const on: Canvas = { ...face(T.color), depth: T.depth.faces[0] && T.depthFace, depthFormat: T.depth.made }, late = drawer.pick('late', this.sight, drawer.on(on)), covered = late.length > 0
     if (covered) {
-      if (this.needsCopy > 0) { const x = this.fx('copy'); x.uniforms.tMap.value = T.color; this.run(x, face(T.copy)) }
-      if (E.seen.value) { E.seen.value = 0; at = this.at0 = this.sendEye() } // from here on these pictures are others
+      // what lies behind: the picture that was just kept for the next one, or a copy
+      if (!taken && this.needsCopy > 0) { const x = this.fx('copy'); x.uniforms.tMap.value = T.color; this.run(x, face(T.copy)) }
+      const shown = taken ? past.picture() : this.needsCopy > 0 ? T.copy : undefined; if (taken) { const [a, b] = past.small, { w: W, h: H } = shown!; E.part.value.set(a / W, b / H, (a - 0.51) / W, (b - 0.51) / H) } E.seen.value = 0; E.mirrors.value = taken ? shows : 0; E.before.value.copy(E.viewProj.value); E.moved.value[0].w = 0; at = this.at0 = this.sendEye()
       drawer.near(late, this.sight).forEach((list, i) => { if (!list.length) return; const to = T.needNear(i), u = i ? SHAPES : GLASS; this.nearest(list, to); if (u.value !== to) { u.value = to; for (const r of late) if ((r.m as Shader).uniforms?.glassDepth === u) r.dress.again() } })
-      const g0 = this.group, behind = this.group = gpu.group0({ ...maps, sceneDepth: T.depth.card.view, sceneColor: T.copy.card.view }); if (!out) for (const f of this.stages.late) f(this, view); this.group = g0
+      const g0 = this.group, behind = this.group = gpu.group0({ ...maps, sceneDepth: T.depth.card.view, sceneColor: shown?.card.view }); if (!out) for (const f of this.stages.late) f(this, view); this.group = g0
       const pass = gpu.pass(on, { label: 'late', clear: null, depth: 'read' }); drawer.draw(pass, late, this.sight, behind, at); pass.end()
       // Water is seen through and yet a surface: focus, beams, ink lines and the backdrop go by it, not by what lies under it. Its material says so: userData.skin.
       if (blank || Q.dof && P.dof > 0 || Q.rays && P.rays > 0 && sunVisible > 0) { const skins = drawer.pick('skin', this.sight, drawer.on(T.onDepth)); if (skins.length) { const pass = gpu.pass(T.onDepth, { label: 'skins', depth: 'load' }); drawer.draw(pass, skins, this.sight, gpu.group0(maps), at); pass.end() } }
@@ -250,7 +261,7 @@ export class Pipeline {
   private foretell(T: Targets, scene: Object3D, cam: Camera) { const { gpu } = this; gpu.dry = true; try { this.askAll(T, scene, cam) } finally { gpu.dry = false } }
   /** @internal What this scene was told to foresee. What all its shaders need is only known when it is there, and may change while it is played (see turn()): so these things are asked for with all others. */ readonly coming = new Set<Object3D>()
   /** Asks for the shaders of all there is, as things are drawn now, and for the one that bent air and glass need first. */
-  private askAll(T: Targets, scene: Object3D, cam: Camera) { this.pipeOf(this.fx('copy'), face(T.copy)); this.drawer.gather(scene, false, cam, true, true); this.drawer.gather(this.late, true, cam, false, true); for (const o of this.coming) this.drawer.gather(o, false, cam, false, true); this.drawer.ready(this.drawer.on(T.solid), this.drawer.on({ ...face(T.color), depthFormat: T.depth.made }), this.drawer.on(T.onDepth), [SUN, ...(this.cones.length ? ['depth32float' as const] : [])]) }
+  private askAll(T: Targets, scene: Object3D, cam: Camera) { this.pipeOf(this.fx('copy'), face(T.color)); this.drawer.gather(scene, false, cam, true, true); this.drawer.gather(this.late, true, cam, false, true); for (const o of this.coming) this.drawer.gather(o, false, cam, false, true); this.drawer.ready(this.drawer.on(T.solid), this.drawer.on({ ...face(T.color), depthFormat: T.depth.made }), this.drawer.on(T.onDepth), [SUN, ...(this.cones.length ? ['depth32float' as const] : [])]) }
   /** @internal Is there a three.js light of the game's own that shines one way? */ aimed = false
   private goal: Partial<Gpu['turns']> = {}; private turning = false
   /** Turns a switch of all shaders (see gpu.turns), from the next picture on, or as soon as they are translated: until then everything is drawn as before. */
@@ -266,7 +277,7 @@ export class Pipeline {
     const { gpu } = this, was = gpu.patient; gpu.patient = false; this.turnAll(scene, view.camera)
     try {
       const pr = gpu.card.canvas.width / Math.max(1, this.across), px = Math.max(1, this.post.pixel), T = this.targets(Math.max(2, Math.round(view.w * pr / px)), Math.max(2, Math.round(view.h * pr / px))); gpu.begin(); scene.updateMatrixWorld()
-      this.askAll(T, scene, view.camera); gpu.submit(); if (gpu.turns.NEAR) { const s = new Seen(gpu); s.w = T.w; s.h = T.h; (this.keeper ??= new Keeper(this)).ask(s, T.color); (this.bounce ??= new Bounce(this)).ask(s, T); this.seens.get(view.camera)?.drop(); this.seens.set(view.camera, s) }
+      this.askAll(T, scene, view.camera); gpu.submit(); if (gpu.turns.NEAR || gpu.turns.MIRROR) { const s = new Seen(gpu); s.w = T.w; s.h = T.h; (this.keeper ??= new Keeper(this)).ask(s, T.color); if (gpu.turns.NEAR) (this.bounce ??= new Bounce(this)).ask(s, T); this.seens.get(view.camera)?.drop(); this.seens.set(view.camera, s) }
       const all = gpu.pending(); let done = 0; for (const p of all) void p.then(() => told?.(++done / all.length)); await Promise.race([Promise.all(all), new Promise((r) => setTimeout(r, most))])
     } finally { gpu.patient = was }
   }
@@ -308,15 +319,16 @@ export const face = (s: Sheet, i = 0): Canvas => ({ w: s.w, h: s.h, colors: [s.f
 
 class Targets {
   /** The solid scene as the card draws it. */ solid: Canvas; fine?: Sheet; fineDepth?: Sheet; color: Sheet; depth: Sheet; depthFace: GPUTextureView; onDepth: Canvas
-  copy: Sheet; private near?: Sheet; private told?: Sheet; beams: Sheet[] = []; bloom: Sheet[] = []; glow: Sheet[] = []; rays: Sheet[] = []; private all: Sheet[] = []
+  /** Half as wide and high. */ private readonly a: number; private readonly b: number; private behind?: Sheet; private near?: Sheet; private told?: Sheet; beams: Sheet[] = []; bloom: Sheet[] = []; glow: Sheet[] = []; rays: Sheet[] = []; private all: Sheet[] = []
   constructor(private gpu: Gpu, readonly w: number, readonly h: number, q: Quality) {
     const half = (x: number, k: number) => Math.max(1, Math.round(x / k)), hdr = (name: string, a: number, b: number) => this.sheet(name, a, b, HDR), stencil = stencilled(gpu)
     this.color = hdr('scene', w, h); this.depth = this.sheet('depth', w, h, stencil); this.depthFace = this.depth.tex.createView(); this.onDepth = { w, h, colors: [], fine: [], depth: this.depthFace, formats: [], depthFormat: stencil, samples: 1 }
     if (q.msaa) { this.fine = this.sheet('scene, four samples', w, h, HDR, { samples: 4 }); this.fineDepth = this.sheet('depth, four samples', w, h, 'depth32float', { samples: 4 }); this.solid = { w, h, colors: [this.color.faces[0]], fine: [this.fine.faces[0]], depth: this.fineDepth.faces[0], formats: [HDR], depthFormat: 'depth32float', samples: 4 } }
     else this.solid = { ...face(this.color), depth: this.depthFace, depthFormat: stencil }
-    this.copy = hdr('behind', half(w, 2), half(h, 2)); if (q.rays) { this.beams = [0, 1].map(() => this.sheet('beams', half(w, 2), half(h, 2), 'rg16float')); this.rays = [0, 1].map(() => hdr('rays', half(w, 4), half(h, 4))) }
+    this.a = half(w, 2); this.b = half(h, 2); if (q.rays) { this.beams = [0, 1].map(() => this.sheet('beams', half(w, 2), half(h, 2), 'rg16float')); this.rays = [0, 1].map(() => hdr('rays', half(w, 4), half(h, 4))) }
     for (let i = 0, a = half(w, 2), b = half(h, 2); i < 6 && Math.min(a, b) > 3; i++, a = half(a, 2), b = half(b, 2)) { this.bloom.push(hdr('half', a, b)); this.glow.push(hdr('glow', a, b)) }
   }
+  /** What lies behind water and glass, where the view does not keep it anyway. */ get copy() { return this.behind ??= this.sheet('behind', this.a, this.b, HDR) }
   /** What every second pixel finds around it, before neighbours share it, and what each square of 8 by 8 of these has to tell: see bounce.ts. */ get around() { return this.near ??= this.sheet('around', Math.max(1, this.w >> 1), Math.max(1, this.h >> 1), HDR, { storage: true }) }
   get news() { return this.told ??= this.sheet('news of light', Math.ceil(this.around.w / 8), Math.ceil(this.around.h / 8), HDR, { storage: true }) }
   private sheet(name: string, w: number, h: number, f: GPUTextureFormat, o: { samples?: 1 | 4; mips?: number; storage?: boolean } = {}) { const s = this.gpu.pictures.sheet(name, w, h, f, o); this.all.push(s); return s }
@@ -324,8 +336,8 @@ class Targets {
   /** The finished picture, before its edges are smoothed. */
   needLast(i: number) { return this.lasts[i] ??= this.sheet('last', this.w, this.h, this.gpu.card.glow ? HDR : 'rgba8unorm') }
   needNear(i: number) { return this.nears[i] ??= this.sheet('near bodies', this.w, this.h, 'depth32float') }
-  needDof() { return this.dof ??= this.sheet('focus', this.copy.w, this.copy.h, HDR) }
-  needInk() { return this.ink ??= this.sheet('ink', this.copy.w, this.copy.h, 'r8unorm', { mips: Math.floor(Math.log2(Math.max(this.copy.w, this.copy.h))) + 1 }) }
+  needDof() { return this.dof ??= this.sheet('focus', this.a, this.b, HDR) }
+  needInk() { return this.ink ??= this.sheet('ink', this.a, this.b, 'r8unorm', { mips: Math.floor(Math.log2(Math.max(this.a, this.b))) + 1 }) }
   dispose() { for (const s of this.all) s.dispose() }
 }
 /** A small tiling random texture, for shaders. */

@@ -162,7 +162,7 @@ fn lvEnter(s: ptr<function, Surface>, p: Spot, px: vec2f) -> LvRoom {
 #endif
   // Relief finer than a pixel would glitter: it becomes roughness.
   let k = smoothstep(0.0035, 0.022, p.perPixel); (*s).normal = normalize(mix((*s).normal, n, k * 0.85));
-  if ((*s).matt < 0.5) { (*s).rough = min(1.0, sqrt((*s).rough * (*s).rough + min(dot(bump, bump) * 0.6, 0.3) + k * 0.06)); 
+  if ((*s).matt < 0.5) { (*s).rough = min(1.0, sqrt((*s).rough * (*s).rough + min(dot(bump, bump) * 0.6, 0.3) + k * 0.06 * smoothstep(0.05, 0.4, (*s).rough))); // but not where it is polished
 #if LV_AGE
     lvAge(s, at, n, f, r.tall, r.crease);
 #endif
