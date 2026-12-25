@@ -174,8 +174,8 @@ export class MissionRun implements PromiseLike<boolean> {
   /** @internal One try is over. */
   finish(m: Mission, how: 'won' | 'failed' | 'left', why = '', fell = false) {
     if (!m.on || m !== this.now) return; const { g, name } = this, { retry = true, title = true } = this.o, { time } = m
-    this.hide(how === 'won'); m.end(how === 'won'); g.clock.woke = true
-    if (how === 'won') { m.clear(true); if (name) { const all: Record<string, number> = g.save.$wonmissions ?? {}; g.save.$wonmissions = { ...all, [name]: (all[name] ?? 0) + 1 }; if (title && !this.quiet) { g.hud.say(`<b>${g.ui.rich(name)}</b><span>${g.ui.rich(this.word('done'))}</span>`, { rank: 3, seconds: 2.6, cls: 'ui-strip' }); g.sfx?.('checkpoint') } } this.close(true); return }
+    this.hide(how === 'won'); m.end(how === 'won'); g.clock.woke = true; if (name) for (const h of g.ui.huds) h.unsay(name)
+    if (how === 'won') { m.clear(true); if (name) { const all: Record<string, number> = g.save.$wonmissions ?? {}; g.save.$wonmissions = { ...all, [name]: (all[name] ?? 0) + 1 }; if (title && !this.quiet) { for (const h of g.hud.each()) h.say(`<b>${g.ui.rich(name)}</b><span>${g.ui.rich(this.word('done'))}</span>`, { rank: 3, seconds: 2.6, cls: 'ui-strip' }); g.sfx?.('checkpoint') } } this.close(true); return }
     this.why = why; if (how === 'left' || this.quiet) { m.clear(false); this.close(false); return }
     // What was lost in the first try and is not made anew would fail for ever.
     this.brief = time < 0.5 ? this.brief + 1 : 0; if (this.tries > 1 && this.brief) { warn(`mission "${name}" fails again as soon as it begins: ${why}`, 'Something it needs was lost in the try before. Make it in the script, then it is there anew: const van = g.vehicle(…).'); m.clear(false); this.close(false); if (fell) this.rise(); return }

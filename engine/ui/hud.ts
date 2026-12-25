@@ -274,8 +274,8 @@ export class Hud {
   }
   /** @internal The goal rests with its signs: a calm picture shows it only for a while. */ get rests() { return this.hushed }
   /** Which camera it belongs to. */ private get view() { return this.player ? Math.min(this.player.view, this.g.render.rigs.length - 1) : 0 }
-  /** Whoever speaks to everybody in a divided picture is heard in each part of it. */
-  private each(): Hud[] { const g = this.g; return !this.player && g.render.rigs.length > 1 ? g.players.filter((p) => p.local && !p.bot).slice(0, g.render.rigs.length).map((p) => p.hud) : [this] }
+  /** @internal Whoever speaks to everybody in a divided picture is heard in each part of it. */
+  each(): Hud[] { const g = this.g; return !this.player && g.render.rigs.length > 1 ? g.players.filter((p) => p.local && !p.bot).slice(0, g.render.rigs.length).map((p) => p.hud) : [this] }
 
   // ---- places ----
   /**
@@ -352,7 +352,7 @@ export class Hud {
     return this.put(id, { el, want: o.at ?? 'top', gone: () => end?.cancel(), update: () => {
       if (word) { const l = typeof o.label === 'function' ? this.read(id, o.label) : o.label!; if (l !== w) { word.textContent = w = l; word.hidden = !l } }
       const down = o.from !== undefined, t = Math.max(0, o.value ? this.read(id, o.value) : down ? o.from! - (g.time - t0) : g.time - t0), whole = down ? Math.ceil(t) : Math.floor(t), last = down && t <= (o.warn ?? 10) && t > 0
-      const x = `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`; if (x !== s) v.textContent = s = x; if (last !== late) el.classList.toggle('ui-late', late = last); if (last && whole !== tick) { tick = whole; this.ui.sound('tick'); if (whole <= 5 && !this.g.over) this.warning(String(whole), { seconds: 0.96 }) }
+      const x = `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`; if (x !== s) v.textContent = s = x; if (last !== late) el.classList.toggle('ui-late', late = last); if (last && whole !== tick) { tick = whole; this.ui.sound('tick'); if (whole <= 5 && !this.g.over) this.warning(String(whole), { seconds: 1.05 /* until the next: else messages that wait would flash in between */ }) }
     } })
   }
   /**
@@ -413,6 +413,7 @@ export class Hud {
   /** @internal Nothing is said for some seconds: something large stands there. */ mute(seconds: number) { this.muted = seconds; this.pick() }
   /** @internal rank: 1 news, 2 what happened to me, 3 laps, 4 what decides the race */
   say(html: string, o: { rank?: number; seconds?: number; kind?: string; cls?: string } = {}): HTMLElement { const el = div(o.cls ?? `ui-toast ${cls(o.kind)}`, html); this.queue(el, o.rank ?? 1, o.seconds ?? 2.2); return el }
+  /** @internal Takes back a line of a banner that is over before it was read. */ unsay(title: string) { for (const n of this.line.filter((n) => n.el.matches('.ui-strip') && n.el.firstElementChild?.textContent === title)) this.drop(n); this.pick() }
   private queue(el: HTMLElement, rank: number, seconds: number) {
     this.toasts.insertBefore(el, this.line.find((x) => x.rank < rank && rank > 2)?.el ?? null); this.ui.flow(el); const n: Note = { el, rank, left: seconds, seen: 0, wait: 0 }; this.line.push(n); this.ui.swipes.note(el, () => { this.drop(n); this.pick() })
     // At leisure the newest is read at once. In a hurry they wait for each other: see run().
