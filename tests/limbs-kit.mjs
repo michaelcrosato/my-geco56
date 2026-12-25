@@ -94,7 +94,7 @@ const parse = (text) => text.split(',').map((part) => { const o = {}, [, words, 
 class Walker {
   constructor(M, b, world, start = {}) {
     const V = M.THREE.Vector3; this.M = M; this.b = b; this.world = world; this.ob = new M.THREE.Object3D(); this.g = { clock: { tick: 0 } }; this.height = b.tall; this.alive = true; this._put = 0; this.anim = { actions: [] }; this.pos = new V(start.x ?? 0, 0, start.z ?? 0); this.vel = new V(); this.yaw = start.yaw ?? 0; this.was = { pos: new V(), yaw: 0, lift: 0 }
-    this.v = 0; this.vy = 0; this.air = false; this.lift = 0; this.phase = 0.38; this.steps = 0; this.cues = new M.Cues(); this.push = 0; this.way = 0; this.leg = 1.78 * (this.legs = Math.hypot(...b.off.subarray(45, 48)) + Math.hypot(...b.off.subarray(48, 51))) * b.fit / 0.876; this.going = false; this.holds = {}; this.ground(); this.tell(); this.tell()
+    this.v = 0; this.vy = 0; this.air = false; this.lift = 0; this.phase = 0.38; this.steps = 0; this.cues = new M.Cues(); this.push = 0; this.way = 0; this.leg = 1.78 * (this.legs = Math.hypot(...b.off.subarray(45, 48)) + Math.hypot(...b.off.subarray(48, 51))) * b.fit / 0.876; this.going = false; this.holds = {}; this.ground(); this.was.pos.copy(this.pos); this.was.yaw = this.yaw; this.tell(); this.tell()
   }
   /** The ground at a place of the world as the rules have it: height, normal, and what it belongs to. */
   under(x, z) { const h = this.world.host; if (!h) { const [y, n] = this.world.at(x, z); return { y, n } } const dx = x - h.pos.x, dz = z - h.pos.z, c = Math.cos(h.yaw), s = Math.sin(h.yaw), [y, n] = this.world.at(dx * c - dz * s, dx * s + dz * c); return { y: y + h.pos.y, n: [n[0] * c + n[2] * s, n[1], -n[0] * s + n[2] * c], host: h } }
