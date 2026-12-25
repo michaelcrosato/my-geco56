@@ -175,11 +175,12 @@ export class Pipeline {
   /** Draws a view onto the screen, or on something else: a portrait, with all that the look does to a picture, but without what the game itself adds to it. */
   render(scene: Scene, view: View, dt: number, sunVisible: number, out: Canvas | null = null, first = true) {
     this.scene = scene; if (first && !out) this.air.drift(dt); if (!out || this.unseen) this.turnAll(scene, view.camera); const { gpu, post: P, quality: Q, drawer, eyes: E } = this, cam = view.camera, px = P.pixel > 0 ? P.pixel : 1, pr = gpu.card.canvas.width / Math.max(1, this.across), W = Math.max(2, Math.round(view.w * pr)), H = Math.max(2, Math.round(view.h * pr)), w = Math.max(2, Math.round(W / px)), h = Math.max(2, Math.round(H / px)), T = this.targets(w, h), persp = !!(cam as PerspectiveCamera).isPerspectiveCamera
+    if (first && !out) this.risen = !gpu.turns.SHINE ? 0 : gpu.patient ? 1 : Math.min(1, this.risen + dt * 2)
     const night = !!out && !gpu.turns.SUN; if (night) gpu.turns.SUN = true // whoever has their picture taken stands in the sun, wherever the game is
     gpu.begin(); scene.updateMatrixWorld(); this.late.updateMatrixWorld(); cam.updateMatrixWorld(); if (this.unseen && gpu.patient && !out) this.foretell(T, scene, cam); if (!out) this.unseen = false; drawer.gather(scene, false, cam); drawer.gather(this.late, true, cam, false); lookThrough(E, cam, w, h); const past = this.recall(cam, E, w, h, !!out); this.sight.from(E.viewProj.value); this.sight.mask = cam.layers.mask; this.sight.eye = cam; this.sight.at.copy(E.eye.value); this.sight.dir.copy(E.look.value)
     this.shadows(scene, cam)
     this.lights.take(drawer.lights as Light[]); this.aimed = this.lights.own.some((s) => !!s.dir); this.lights.sort(this.lights.own.length ? [...this.shines, ...this.lights.own] : this.shines, cam, w, h, Math.min(Q.lights, gpu.mostLamps), E); gpu.lamps(this.lights.list.subarray(0, Math.max(1, this.lights.n) * 24) as Float32Array<ArrayBuffer>, (E.lamps.value.y ? this.lights.grid : NONE) as Uint32Array<ArrayBuffer>)
-    const near = gpu.turns.NEAR && persp, shows = gpu.turns.SHINE && Q.mirrors && persp ? Math.min(1, P.mirrors) : 0, maps: Shared = { sunMap: this.sunMap?.card.view, lampMap: this.coneMap?.card.view }, last = () => past.kept ? { ...maps, sceneColor: past.picture().card.view } : maps
+    const near = gpu.turns.NEAR && persp, shows = Q.mirrors && persp ? Math.min(1, P.mirrors) * this.risen : 0, maps: Shared = { sunMap: this.sunMap?.card.view, lampMap: this.coneMap?.card.view }, last = () => past.kept ? { ...maps, sceneColor: past.picture().card.view } : maps
     E.seen.value = near && past.kept ? this.contact : 0; E.mirrors.value = past.kept ? shows : 0; E.part.value.set(1, 1, 1, 1); E.ground.value.copy(past.ground); if (past.kept) this.moved.tell(E.eye.value, E.moved.value); else E.moved.value[0].w = 0; E.air.value.w = 0
     const lit = !out && this.air.lay(E, cam, w, h, W * H / (gpu.card.canvas.width * gpu.card.canvas.height)); let at = this.at0 = this.sendEye(), taken = false; if (lit) { this.with(maps); maps.airGrid = this.air.fill(cam) }
     if (this.stages.lit.length && !out) { this.with(last()); for (const f of this.stages.lit) f(this, view) }
@@ -266,6 +267,7 @@ export class Pipeline {
   /** Forget brightness adaptation, for a hard cut. */
   cut() { this.fresh = true; this.cuts++ }
 
+  /** Mirrors that come behind the first picture rise in half a second. */ private risen = 0
   /** Tools do not make shaders ready, they wait for each. So that they do not call late what a player's loading screen would have made ready, it is only written down here. */
   private foretell(T: Targets, scene: Object3D, cam: Camera) { const { gpu } = this; gpu.dry = true; try { this.askAll(T, scene, cam) } finally { gpu.dry = false } }
   /** @internal What this scene was told to foresee. What all its shaders need is only known when it is there, and may change while it is played (see turn()): so these things are asked for with all others. */ readonly coming = new Set<Object3D>()
@@ -278,7 +280,7 @@ export class Pipeline {
   /** @internal Nothing of this scene has been shown yet: switches turn at once. */ unseen = true; /** @internal Says what there is now, before anything is drawn. */ look?: () => void
   private turnAll(scene: Object3D, cam: Camera) {
     if (this.unseen) this.look?.(); const { gpu, goal } = this, now = this.unseen, t = gpu.turns, T = [...this.sets.values()].pop(); let other = false; for (const k in goal) if ((goal as any)[k] !== (t as any)[k]) other = true
-    if (!other || this.turning && !now) return; if (now || gpu.patient || !T) { Object.assign(t, goal); if (!now && T) this.foretell(T, scene, cam); return }
+    if (!other || this.turning && !now) return; if (now || gpu.patient || !T) { const shine = t.SHINE; Object.assign(t, goal); if (now && !gpu.patient) t.SHINE &&= shine; if (!now && T) this.foretell(T, scene, cam); return } // nobody waits for the first picture because of mirrors: their shaders are long. They come behind it, once and for all
     const was = { ...t }, next = { ...goal }; Object.assign(t, next); gpu.foreseen = true; gpu.begin(); this.askAll(T, scene, cam); gpu.submit(); gpu.foreseen = false; const asked = gpu.pending(); Object.assign(t, was); this.turning = true; void Promise.all(asked).then(() => { Object.assign(t, next); this.turning = false })
   }
   /** While a picture is rehearsed no shader is forced through: what is missing is asked for, and what it would have drawn is left out. */ private rehearsing = false
@@ -295,6 +297,7 @@ export class Pipeline {
     const { gpu } = this, until = performance.now() + most, within = (l: Promise<unknown>[], ms: number) => Promise.race([Promise.all(l), new Promise((r) => setTimeout(r, Math.max(0, ms)))])
     this.rehearse(draw); const first = gpu.pending(); mark('rehearsed'); let done = 0; for (const p of first) void p.then(() => told?.(++done / first.length))
     this.others(scene, view); await within(first, until - performance.now()); mark('first shaders'); await within(gpu.pending(true), 350 /* what the browser has kept from the last visit is there in no time */)
+    if (this.goal.SHINE && !gpu.pending(true).length) gpu.turns.SHINE = true // and so are the mirrors
   }
   private behind: (() => void)[] | null = []
   /** @internal Asks for shaders that no first picture needs, behind those that it does need. */ later(ask: () => void) { if (this.behind && !this.gpu.patient) this.behind.push(ask); else ask() }
@@ -308,13 +311,13 @@ export class Pipeline {
   }
   /** Asks for all that the first picture has not asked for. */
   private others(scene: Scene, view: View) {
-    const { gpu } = this, was = gpu.patient; gpu.patient = false; gpu.idle = true
+    const { gpu } = this, { turns } = gpu, was = gpu.patient, shine = turns.SHINE; gpu.patient = false; gpu.idle = true; turns.SHINE = !!this.goal.SHINE // see turnAll()
     try {
       const pr = gpu.card.canvas.width / Math.max(1, this.across), px = Math.max(1, this.post.pixel), T = this.targets(Math.max(2, Math.round(view.w * pr / px)), Math.max(2, Math.round(view.h * pr / px)))
       if ((gpu.turns.NEAR || gpu.turns.SHINE) && !this.keeper) { const s = new Seen(gpu); s.w = T.w; s.h = T.h; (this.keeper = new Keeper(this)).ask(s, T.color); if (gpu.turns.NEAR) (this.bounce ??= new Bounce(this)).ask(s, T); s.drop() }
       gpu.begin(); scene.updateMatrixWorld(); this.askAll(T, scene, view.camera); gpu.submit()
       this.release()
-    } finally { gpu.patient = was; gpu.idle = false }
+    } finally { gpu.patient = was; gpu.idle = false; turns.SHINE = shine }
   }
   /** @internal Asks for the shaders and pictures of things that are not in the scene yet. once: they come now, as in a menu, and no switch that turns later needs to know of them. */
   async foresee(things: Object3D[], cam: Camera, once = false) {

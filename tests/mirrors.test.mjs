@@ -44,3 +44,7 @@ test('rooms of all sizes know the nearest and the farthest in them, and what sta
     const flat = [0.2, 0.5, 0.8].map((x) => { const X = Math.floor(x * w), Y = h - 3; return (1 / all(X, Y)[3] - ground(X + 0.5, Y + 0.5)) * all(X, Y)[3] }); return { wrong, flat, size: [w, h] }
   }); assert.deepEqual(r.size, [125, 69]); assert.deepEqual(r.wrong, [0, 0, 0, 0, 0]); for (const f of r.flat) assert.ok(Math.abs(f) < 0.01, `the floor before the eye lies ${f} beside the ground`); await s.close()
 })
+test('no player waits for mirrors: their shaders come behind the first picture, and what mirrors then rises in half a second', async () => {
+  const s = await play(`${FLOOR(0.04)}; const P = g.render.pipeline, R: any = P, real = R.others, turns = g.render.gpu.turns, S = g.state.seen = [] as any[]; R.others = (...a: any[]) => { S.push(['before', turns.SHINE]); real.apply(P, a); S.push(['behind', turns.SHINE]) }`, { live: true, blind: true, tool: { quality: 'high' } })
+  await s.page.waitForFunction(() => window.__geco?.g?.render?.pipeline.risen === 1, null, { timeout: 60000 }); const r = await s.page.evaluate(() => { const g = window.__geco.g; return { seen: g.state.seen, shine: g.render.gpu.turns.SHINE, late: g.render.info.late } }); assert.deepEqual(r, { seen: [['before', false], ['behind', false]], shine: true, late: [] }); assert.deepEqual(await s.errors(), []); await s.close()
+})

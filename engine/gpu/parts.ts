@@ -556,6 +556,8 @@ fn squareSeen(at: vec2f, level: f32) -> vec4f {
   let c = textureSampleLevel(sceneColor, soft, min(p, vec2f(all.x, all.y * 0.5 - exp2(ceil(l)) * 0.5)) / all, max(l, 1.0)) / max(there.x * there.y, 0.25); if (l >= 1.0) { return c; }
   return mix(vec4f(textureSampleLevel(sceneColor, soft, p / all, 0).rgb, 1), c, l);
 }
+/// One over the distance of what lies around a small pixel, 0 for the sky.
+fn nearnessSeen(at: vec2f) -> f32 { let z = textureSampleLevel(sceneColor, soft, clamp(at, vec2f(0.5), smallSize() - 0.51) / vec2f(textureDimensions(sceneColor)), 0).a; return select(1.0 / z, 0.0, z > g.nearFar.y * 0.98); }
 /// What a ray meets: where on the last picture (small pixels), after how many metres, how sure that is, how many pixels beyond the rim it was guessed to lie, and one pixel along its way.
 struct Met { at: vec2f, run: f32, sure: f32, over: f32, step: vec2f }
 /// Follows a ray that leaves a surface (which faces flat) through the last picture. half: half the height of what it stands for, as an angle: the image in a rough mirror is made of many rays, of which only a few are
@@ -593,14 +595,13 @@ fn metAlong(at: vec3f, dir: vec3f, flat: vec3f, half: f32, free: f32) -> Met {
     }
     if (u >= end) { // it leaves the picture above or below. What stands at the rim goes on beyond it, one may guess, for a while
       if (end < 1.0 && away && hidden == 0.0) {
-        let e = vec2i(clamp(root + way * end, vec2f(0.5), size - 0.51) / vec2f(2, 8)); let kr = textureLoad(sceneColor, vec2i(e.x >> 1u, ((e.y << 1u) | (e.x & 1)) + (below >> 2u)), 2).b; let there = (k0 - kr) * falls;
+        let kr = nearnessSeen(root + way * end); let there = (k0 - kr) * falls;
         if (kr > 0.0 && there < 1.0 && there > end) { met.over = (there - end) / one; met.sure = free * exp(-met.over * 4.0 / size.y); u = there; }
       } break;
     }
   }
   if (away && met.sure == 1.0 && thick * u < one) { // what it has met is flat there, most likely: two looks tell where it goes through
-    let all = vec2f(textureDimensions(sceneColor)); let p = root + way * u; let f0 = mix(k0, k1, u) - 1.0 / textureSampleLevel(sceneColor, soft, clamp(p, vec2f(0.5), size - 0.51) / all, 0).a;
-    let f1 = mix(k0, k1, u + one) - 1.0 / textureSampleLevel(sceneColor, soft, clamp(p + way * one, vec2f(0.5), size - 0.51) / all, 0).a; let on = f0 / max(f0 - f1, 1e-9); if (abs(on) < 2.0) { u += on * one; }
+    let f0 = mix(k0, k1, u) - nearnessSeen(root + way * u); let f1 = mix(k0, k1, u + one) - nearnessSeen(root + way * (u + one)); let on = f0 / max(f0 - f1, 1e-9); if (abs(on) < 2.0) { u += on * one; }
   }
   let q = u / b.w; met.run = till * q / max((1.0 - u) * k0 + select(q, 0.0, away), 1e-6); let p = root + way * min(select(u, look, look >= 0.0), end); let x = clamp(p.x, 1.0, size.x - 1.0); let off = (p.x - x) / aside.x; met.sure *= max(1.0 - off * off, 0.0); met.at = vec2f(x, p.y) + 0.25; met.step = way * one; return met;
 }
