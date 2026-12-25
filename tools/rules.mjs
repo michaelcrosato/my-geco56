@@ -23,7 +23,7 @@ const BODIES = /^engine\/(game|core\/(entity|time)|physics\/physics|char\/(chara
 const CHANGES = /^(set|setX|setY|setZ|setScalar|copy|add|addScalar|addVectors|addScaledVector|sub|subVectors|multiply|multiplyScalar|divide|divideScalar|lerp|lerpVectors|normalize|negate|applyQuaternion|applyMatrix4|clampLength|fromArray|premultiply|slerp|slerpQuaternions|setFromAxisAngle|identity|invert|push|splice|pop|shift)$/
 /** Places that rules come to and that may look all the same, and why: a file with a function in it (and what it reads, if only that is harmless), or with * for all of it. */
 export const MAY = {
-  'game.ts _calm': 'draws the first pictures behind the curtain; no step runs meanwhile', 'game.ts prepare': 'makes shaders ready ahead; nothing in the world changes', 'game.ts go': 'fades by the clock on the wall when the game stands still; online the steps decide', 'game.ts run': 'only tools call it', 'game.ts settle': 'only for tools: waits for files',
+  'game.ts _calm': 'draws the first pictures behind the curtain; no step runs meanwhile', 'game.ts early': 'moves the menu before the first picture; no step runs meanwhile', 'game.ts prepare': 'makes shaders ready ahead; nothing in the world changes', 'game.ts go': 'fades by the clock on the wall when the game stands still; online the steps decide', 'game.ts run': 'only tools call it', 'game.ts settle': 'only for tools: waits for files',
   // people
   'char/motion/poser.ts moment': 'a record of its own, of the moment between two steps that it draws', 'char/motion/poser.ts earlier': 'the same',
   'char/character.ts _move look:count': 'today\'s mix of loops counts in steps; nothing comes back',

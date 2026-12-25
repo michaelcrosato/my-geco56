@@ -12406,7 +12406,7 @@
     },
     {
      "name": "picture",
-     "sig": "picture(scene: Object3D, cam: Camera, to: RenderTarget | Canvas, o?: { clear?: [number, number, number, number] | null; keep?: boolean; layer?: number; level?: number; rect?: [number, number, number, number]; shines?: Shine[]; want?: (o: Object3D) => boolean })",
+     "sig": "picture(scene: Object3D, cam: Camera, to: RenderTarget | Canvas, o?: { clear?: [number, number, number, number] | null; keep?: boolean; layer?: number; level?: number; rect?: [number, number, number, number]; shines?: Shine[]; want?: (o: Object3D) => boolean; /** Whatever has no shader yet is left out and asked for, and nobody waits. */ loose?: boolean }): boolean",
      "doc": "Draws a scene of its own into a target: a portrait, a map from above, a picture for a far-off tree. No effects; the light is what the scene brings along and what is given here."
     },
     {
