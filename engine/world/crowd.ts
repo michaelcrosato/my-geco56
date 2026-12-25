@@ -30,7 +30,7 @@ class Level {
     const list = (k: number) => { const a = new InstancedBufferAttribute(new Float32Array(this.room * k), k); a.setUsage(DynamicDrawUsage); this.lists.push(a); return a }, { crowd, name } = group
     this.at = list(16); if (group.tint && !o.shade) this.tint = list(3); if (o.aside) this.fade = list(2)
     this.meshes = parts.map((p) => {
-      const m = new InstancedMesh(p.geo, this.fade ? fading(p.material) : p.material, 0); m.instanceMatrix = this.at; if (this.tint) m.instanceColor = this.tint; if (this.fade) Object.assign(m, { perCopy: { aFade: this.fade } })
+      const m = new InstancedMesh(p.geo, this.fade ? fading(p.material) : p.material, 0); m.instanceMatrix = this.at; Object.assign(m, { rests: true }); if (this.tint) m.instanceColor = this.tint; if (this.fade) Object.assign(m, { perCopy: { aFade: this.fade } })
       m.frustumCulled = false; m.matrixAutoUpdate = false; m.name = 'crowd:' + name; m.renderOrder = o.order ?? 0; m.userData.noCollide = m.userData.noRoof = true; if (o.shade) { m.layers.set(o.shade); m.castShadow = true } else m.receiveShadow = true; crowd.root.add(m); return m
     })
   }

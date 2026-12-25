@@ -23,8 +23,8 @@ export interface PlanetOptions {
 const KINDS = { gas: 0, rock: 1, ice: 2, lava: 3, earth: 4, moon: 5 }, COLORS: Record<string, [string, string, string]> = { gas: ['#d9b48a', '#a8674a', '#f1e2c6'], rock: ['#9a7458', '#5c4334', '#c7a586'], ice: ['#bfe0ee', '#6fa5c9', '#ffffff'], lava: ['#3a2a28', '#1a1212', '#ff5a1a'], earth: ['#164a86', '#3f6238', '#ffffff'], moon: ['#d8d4cb', '#8f8b86', '#ffffff'] }
 part('far', /* wgsl */`
 #include globals
-/// Puts a direction on the screen, behind everything else.
-fn farAway(d: vec3f) -> vec4f { let p = g.proj * vec4f((g.view * vec4f(d, 0)).xyz, 1); return select(vec4f(2, 2, 2, 1), vec4f(p.xy, 0, p.w), p.w > 0.0); }
+/// Puts a direction on the screen, behind everything else. What lies behind the eye has w below 0: the card cuts it off there, also in the middle of something as large as a planet with its rings.
+fn farAway(d: vec3f) -> vec4f { let p = g.proj * vec4f((g.view * vec4f(d, 0)).xyz, 1); return vec4f(p.xy, 0, p.w); }
 /// Two directions beside d: to the right and up.
 fn rightOf(d: vec3f) -> vec3f { return normalize(cross(d, vec3f(0, 1, 0.001))); }
 `)
@@ -132,20 +132,18 @@ struct Vary { q: vec2f, color: vec3f }
   v.color = in.look.rgb * a * (0.22 + 2.6 * in.look.a); if (a < 0.004) { v.clip = vec4f(2, 2, 2, 1); return v; } let c = farAway(p); v.clip = c + vec4f(in.position.xy * m.uSize * (1.35 + 2.6 * in.look.a) * g.texel * c.w, 0, 0); return v;
 }
 @fragment fn paint(v: Vary) -> @location(0) vec4f { let r = dot(v.q, v.q); return vec4f(v.color * exp(-r * 3.2) * smoothstep(1.0, 0.7, r), 1); }` }))
-    this.stars.frustumCulled = false; this.stars.renderOrder = 901; this.stars.name = 'stars'; this.root.add(this.dome, this.stars); this.root.name = 'heavens'
+    this.stars.frustumCulled = false; this.stars.renderOrder = 901; this.stars.name = 'stars'; Object.assign(this.stars, { rests: true }); this.root.add(this.dome, this.stars); this.root.name = 'heavens'
     for (const m of [this.dome, this.stars]) m.userData.noCollide = true
   }
   planets(list: PlanetOptions[]) {
     for (const w of this.worlds) w.dispose()
     this.worlds = list.map((o, i) => { const w = new World(o, this.own, this.sky, this.noise(), this.quad), y = o.yaw ?? -0.55 + i * 0.95, p = o.pitch ?? 0.32 + i * 0.12; w.dir.set(Math.sin(y) * Math.cos(p), Math.sin(p), Math.cos(y) * Math.cos(p)); w.mesh.renderOrder = 903 + i; this.root.add(w.mesh); return w })
   }
-  private rise() { const m = new World({ kind: 'moon', size: 0.066 }, this.own, this.sky, this.noise(), this.quad); m.mesh.visible = false; this.root.add(m.mesh); return m }
-  /** What a day hides and a night shows, so that its shaders can be there before. */
-  get nightly() { return [this.stars, (this.moon ??= this.rise()).mesh] }
+  private rise() { const m = new World({ kind: 'moon', size: 0.066 }, this.own, this.sky, this.noise(), this.quad); Object.assign(m.mesh, { visible: false, rests: true }); this.root.add(m.mesh); return m }
   /** Sets how bright other worlds are, and where their light comes from. */
   frame(sun: Vector3, moonDir: Vector3, night: number, space: number, room: number, moon: { size: number; full: number; show: number }) {
     for (const w of this.worlds) { const x = w.mesh.material.uniforms; x.uSun2.value.copy(space > 0.5 || sun.y > -0.1 ? sun : moonDir); x.uShow.value.set((0.55 + 0.45 * Math.max(night, space)) * (1 - room), Math.max(night, space) * (1 - room), 1, 0); w.mesh.visible = room < 1 }
-    if (moon.show > 0.01) this.moon ??= this.rise()
+    if (room + space < 1) this.moon ??= this.rise()
     if (this.moon) {
       const m = this.moon, x = m.mesh.material.uniforms; m.mesh.visible = moon.show > 0.01 && moonDir.y > -0.05; if (!m.mesh.visible) return
       // The lit side turns away from the viewer as the moon wanes.
