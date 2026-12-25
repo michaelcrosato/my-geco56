@@ -1097,6 +1097,7 @@
 "ore_drill.w88k": {"line":"Ore drill","note":"a building of a settlement on another planet, on a small card, or what it does","of":[".town",":town"]},
 "ossuary.9jtw": {"line":"Ossuary","max":18,"note":"a room, on the plan of a building","of":["g.map","map"]},
 "others_fish_here_too.r029": {"line":"Others fish here too","of":[".town",":town"]},
+"otter_falcon_badger_lynx.i7e2": {"line":"Otter Falcon Badger Lynx Panda Heron Fox Raven Bison Gecko Koala Marten Owl Puffin Seal Tiger Viper Wolf Yak Zebra Ibex Hare Crane Moose Newt Orca Quail Robin Stork Tapir","note":"first names for players who have not chosen one: animals, each in one word, with a blank between two","of":[":players"]},
 "ouch.jtbq": {"line":"Ouch!","note":"touched a thorn","of":[".rhythm",":rhythm"]},
 "our_chest_is_empty.4ts0": {"line":{"one":"Our chest is empty. In {count} day the county takes over.","other":"Our chest is empty. In {count} days the county takes over."},"of":[".town",":town"]},
 "out_of_reach.6at7": {"line":"Out of reach","of":[".battle",".campaign"]},

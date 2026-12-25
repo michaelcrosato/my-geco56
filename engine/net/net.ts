@@ -46,7 +46,7 @@ export interface Person {
 export type NetStatus = 'off' | 'connecting' | 'lobby' | 'playing' | 'catching up' | 'lost'
 /** News: 'change' something to show, 'in' and 'out' the room, 'join' and 'leave' the game, 'wait' for the next scene, 'host' has changed, 'start', 'stop', 'live' after catching up, 'differ', 'over' with a reason in g.net.why, 'left'. */
 export type NetNews = 'change' | 'in' | 'out' | 'join' | 'leave' | 'wait' | 'host' | 'start' | 'stop' | 'live' | 'differ' | 'over' | 'left'
-const ANIMALS = 'Otter Falcon Badger Lynx Panda Heron Fox Raven Bison Gecko Koala Marten Owl Puffin Seal Tiger Viper Wolf Yak Zebra Ibex Hare Crane Moose Newt Orca Quail Robin Stork Tapir'.split(' ')
+/** What somebody is called who has not chosen a name yet. */ const animals = () => t`Otter Falcon Badger Lynx Panda Heron Fox Raven Bison Gecko Koala Marten Owl Puffin Seal Tiger Viper Wolf Yak Zebra Ibex Hare Crane Moose Newt Orca Quail Robin Stork Tapir` /* first names for players who have not chosen one: animals, each in one word, with a blank between two */.split(/\s+/)
 /** The script this code is in. */ const SELF = typeof document === 'object' ? document.currentScript?.textContent ?? '' : ''
 /** The list of what is in the file, as it was before a controller left most of it out. */
 const whole = isPad() ? listed() : undefined; if (whole !== undefined) travelLight()
@@ -151,7 +151,7 @@ export class Net {
 
   // ---- the room ----
   /** Name of this device's player, kept between visits. Up to 16 letters. */
-  get name(): string { return this.own.$name || (this.own.$name = ANIMALS[crypto.getRandomValues(new Uint8Array(1))[0] % ANIMALS.length]) }
+  get name(): string { if (this.own.$name) return this.own.$name; const l = animals(); return this.own.$name = l[crypto.getRandomValues(new Uint8Array(1))[0] % l.length] }
   set name(n: string) { this.own.$name = String(n).trim().slice(0, 16); this.room?.update({ name: this.name }) }
   /** How many people play at this device. */
   get seats() { return this.people_ || 1 }
