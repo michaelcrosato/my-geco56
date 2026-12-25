@@ -63,3 +63,10 @@ interact pickup chop mine dig hammer fish_cast fish_idle fish_reel water plant h
 ### Interface variables (set on #geco by the ui module, used by everything drawn in HTML)
 `--g-ink` text, `--g-paper` panel, `--g-line` borders, `--g-accent`, `--g-accent-ink` text on accent, `--g-good`, `--g-warn`, `--g-bad`, `--g-font`, `--g-title` (font), `--g-round` (radius), `--g-u` (one interface unit in px: about 1 on a laptop, grows with the window, larger on phones), `--g-top/right/bottom/left` (safe areas). Icons: `iconSvg(g, name)` from engine/ui/icons.ts.
 Every class name of the engine begins with `ui-` or `geco-`, also small ones such as `ui-on` (`cls(word)` in engine/ui/ui.ts makes one of a word): a game's own HTML and ours never hit each other. Rules for plain elements stand in `:where(.ui-root)`, so that any class of a game wins. `tests/classes.test.mjs` reads all of them.
+
+### Screens and rows (engine/ui/rows.ts, shell.ts, nav.ts)
+- Every screen of sliders, choices, switches, buttons, keys and words is a list of `RowOptions`; `rowsOf(g, list, where)` checks it and writes the short forms out. `g.ui.sheet` opens one, the settings, the pause menu and the rules in the lobby are made of the same.
+- A part of the engine adds to the settings with `g.ui.shell.more.push(row)` (its `group` is `game`, `sound`, `controls`, `picture` or a heading of its own) and to the pause menu with `g.ui.shell.halts.push({ ...row, order })`: Resume 0, Restart 10, the game's own 20, How to play 30, Settings 40, Quit 90. What `run` opens lies over the menu it was chosen in.
+- What a button of a game runs goes through `shell.within(fn)`: on the title and in the pause menu it has the real save, and is at work until the last screen it opened has gone.
+- A screen of another kind is a `Layer` given to `ui.nav.open`: `el`, `back`, `press`; `redraw` writes it anew when the words change (`g.ui.redraw()`), `own` ones lie over the pause menu, `player` ones in that player's part.
+- `ui.swipes.note(el, away)` lets a finger send something away.
