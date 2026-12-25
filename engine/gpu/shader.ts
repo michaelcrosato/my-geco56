@@ -63,10 +63,10 @@ export interface Program { id: number; name: string; text: string; module: GPUSh
 const WHITE = new Color(1, 1, 1), ref = (get: () => any) => ({ get value() { return get() } })
 /** The values of a built-in material under the names its shader knows them by. */
 function valuesOf(m: any): Uniforms {
-  const glow = new Vector3(), one = new Vector2(1, 1), still = new Matrix3(), half = new Vector2(0.5, 0.5), k = (x: unknown, or: number) => typeof x === 'number' ? x : or
+  const glow = new Vector3(), one = new Vector2(1, 1), still = new Matrix3(), k = (x: unknown, or: number) => typeof x === 'number' ? x : or
   return {
     color: ref(() => m.color ?? WHITE), opacity: ref(() => m.opacity), glow: ref(() => { const e = m.emissive, p = k(m.emissiveIntensity, 1); return e ? glow.set(e.r * p, e.g * p, e.b * p) : glow }), rough: ref(() => k(m.roughness, 1)), metal: ref(() => k(m.metalness, 0)), bump: ref(() => m.normalScale ?? one), cut: ref(() => m.alphaTest),
-    aoPower: ref(() => k(m.aoMapIntensity, 1)), coat: ref(() => k(m.clearcoat, 0)), coatRough: ref(() => k(m.clearcoatRoughness, 0)), envPower: ref(() => k(m.envMapIntensity, 1)), sheen: ref(() => k(m.sheen, 0)), size: ref(() => k(m.size, 1)), shrink: ref(() => m.sizeAttenuation ? 1 : 0), spin: ref(() => k(m.rotation, 0)), middle: ref(() => half), uvMat: ref(() => { const t = m.map as Texture | null; if (!t) return still; if (t.matrixAutoUpdate) t.updateMatrix(); return t.matrix }),
+    aoPower: ref(() => k(m.aoMapIntensity, 1)), coat: ref(() => k(m.clearcoat, 0)), coatRough: ref(() => k(m.clearcoatRoughness, 0)), envPower: ref(() => k(m.envMapIntensity, 1)), sheen: ref(() => k(m.sheen, 0)), size: ref(() => k(m.size, 1)), shrink: ref(() => m.sizeAttenuation ? 1 : 0), spin: ref(() => k(m.rotation, 0)), uvMat: ref(() => { const t = m.map as Texture | null; if (!t) return still; if (t.matrixAutoUpdate) t.updateMatrix(); return t.matrix }),
   }
 }
 const moved = (t: any) => !!t && (t.offset.x !== 0 || t.offset.y !== 0 || t.repeat.x !== 1 || t.repeat.y !== 1 || t.rotation !== 0 || !t.matrixAutoUpdate)

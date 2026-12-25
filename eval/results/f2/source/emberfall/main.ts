@@ -2,7 +2,7 @@ import { game, type Game } from 'geco'
 import { AT, BEACONS, BRAZIERS, COL, FOES, FORGE, IDS, LANTERNS, PACK, RELICS, SKIES, SPARKS, type BeaconId, type P2, type State } from './data'
 import { blaze, makeModels, pillar } from './models'
 import { land } from './land'
-import { ashLand } from './ash'
+import { ashes, ashLand } from './ash'
 import { foes, inArena } from './foes'
 import { guardian, type Pit } from './boss'
 
@@ -218,7 +218,7 @@ function play(g: Game) {
   })
   g.frame(() => { for (const b of beams) b.tick(g.time); const k = 0.8 + Math.sin(g.time * 3) * 0.2; void k })
   g.every(0.4, () => { if (g.filming) return; for (const e of g.all('enemy') as any[]) e.object.visible = e.dist(hero) < 72 })
-  ash.paint(); g.frame(() => { if (g.time < 1.5) ash.paint() }); g.after(1, () => { ash.paint(); g.state.$mats = [...ash.names].join() })
+  ash.paint(); g.after(1, () => { ash.paint(); g.state.$mats = [...ash.names].join() })
 
   // ---------------------------------------------------------------- the beginning
   if (g.demo) { ash.add(0, 22, 34); g.sky.set({ time: 17.9, weather: 'cloudy', haze: 0.75 } as any, 0.1); g.camera.follow([0, 9, 22], { mode: 'orbit', distance: 44, height: 5, pitch: 0.13, spin: 0.035, yaw: 0.4 } as any); beams.forEach((b) => { b.a = 0.7 }); hero.pos.set(3.5, g.groundAt(3.5, 9), 9); for (const [x, z] of [[-4, 12], [5, 14]]) { m.brazier.put({ pos: [x, z] }); flame(x, g.groundAt(x, z) + 1.35, z, 0.62, 1.7, 11) }; return }
@@ -237,6 +237,6 @@ game({
   title: 'Emberfall', tagline: 'Three dead beacons. One last ember.', look: 'cinematic', post: { saturation: 1.08, bloom: 0.75, exposure: 1.12 }, theme: { base: 'cinematic', accent: COL.ember, css: '.h-goal{font-size:19t!important;opacity:1!important}.h-goal b{color:#ffb35a!important}' },
   controls: { attack: true, heavy: { touch: 'big' }, roll: { touch: 'big' }, block: { touch: 'big' }, interact: { touch: 'big' }, sprint: { touch: 'stick' }, view: { label: 'Lock on', icon: 'crosshair', key: ['Tab', 'mouse1'], pad: 'r3' }, inventory: { label: 'Flask', icon: 'round_bottom_flask', key: 'Q', pad: 'up' } },
   menu: { options: { difficulty: { label: 'Difficulty', choices: ['Easy', 'Normal', 'Hard'], value: 'Normal' } }, howto: 'Relight three beacons in any order, then face the warden behind the Ashen Gate. Blows fill your ember: when it is full, [heavy] unleashes Emberfall. Grey ash armour yields only to fire: use Emberfall, or fight in the light of a fire you lit. Rest at fires to heal, refill flasks and spend cinders. Three stars: at least 8 lost sparks and no more than one fall.' },
-  cast: { Maren: { voice: 'emma', pace: 0.92 }, Vaelgrim: { voice: 'onyx', as: 'giant', pace: 0.9 } }, music: { title: 'epic_rising_title' }, checkpoints: false,
+  cast: { Maren: { voice: 'emma', pace: 0.92 }, Vaelgrim: { voice: 'onyx', as: 'giant', pace: 0.9 } }, music: { title: 'epic_rising_title' }, checkpoints: false, plugins: [ashes],
   play,
 })

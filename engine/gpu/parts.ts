@@ -62,7 +62,7 @@ fn raised(n: vec3f, flat: vec3f, ax: vec3f, ay: vec3f, h: vec2f) -> vec3f { let 
 // ---- the thing that is drawn ----
 part('object', /* wgsl */`
 #include globals
-/// What the engine keeps of every thing: where it stands (three rows of its matrix), its own colour, tint and flash (colour and how much), and more: light of its own, the first of its bones, a number to tell it from others, how much of it is there.
+/// What the engine keeps of every thing: where it stands (three rows of its matrix; of a sprite the third column says where its middle is), its own colour, tint and flash (colour and how much), and more: light of its own, the first of its bones, a number to tell it from others, how much of it is there.
 struct Obj { a: vec4f, b: vec4f, c: vec4f, color: vec4f, tint: vec4f, flash: vec4f, more: vec4f }
 #if GL
 // WebGL2 has no buffers that a shader can read where it likes: there these are textures, 1024 rows of four in a line.
@@ -140,6 +140,7 @@ fn pushAt(p: vec3f, sway: f32) -> vec3f {
 // ---- light ----
 part('sun', /* wgsl */`
 #include globals, maths
+/// The maps of the sun hold only what throws its shadow into the picture: ask them about places the eye sees, or a step beside those.
 fn sunTap(uv: vec2f, k: i32, z: f32) -> f32 { return textureSampleCompareLevel(sunMap, sunS, uv, k, z); }
 /// Which map serves a distance, and how far the next one has taken over.
 fn sunPart(depth: f32) -> vec2f { let n = i32(g.sunParts.x) - 1; var k = 0; while (k < n && depth >= g.sunCas[k].y) { k++; } return vec2f(f32(k), select(0.0, smoothstep(g.sunCas[k].z, g.sunCas[k].y, depth), k < n)); }
@@ -181,10 +182,14 @@ fn sunIn(k: i32, at: vec3f, normal: vec3f, G: vec3f, noise: f32, px: vec2f, ask:
 }
 /// How much of the sun reaches a place, 0..1: crisp where things touch, softer further from what casts the shadow. slope: the true face of the surface, from its neighbours on the screen. px: whole pixel. Give back mean() of it.
 fn sunAt(at: vec3f, normal: vec3f, slope3: vec3f, depth: f32, px: vec2f) -> vec2f {
+#if NO_SHADE && !SHADOW
+  return vec2f(1, 0); // the mesh says receiveShadow = false
+#else
   let quad = px % 2.0; let noise = fract(dots(floor(px * 0.5)) + quad.x * 0.5 + quad.y * 0.25); // four neighbours turn their samples a quarter each and share the mean: four times the samples for nothing
   var G = select(slope3, -slope3, dot(slope3, normal) < 0.0); G /= max(length(G), 1e-9);
   let part = sunPart(depth); var lit = sunIn(i32(part.x) + i32(noise < part.y), at, normal, G, noise, px, depth < g.sunParts.y); if (part.y > 0.0) { lit.y = 1e3; } // where two maps meet, some pixels ask one and some the other, and mean() joins them
   return vec2f(mix(1.0, lit.x, g.sunShade * (1.0 - smoothstep(g.sunParts.z, g.sunParts.y, depth))), lit.y);
+#endif
 }
 /// The mean of four neighbours on the screen, where a shadow's edge is wide. perPixel: metres that a pixel covers.
 fn mean(lit: vec2f, px: vec2f, perPixel: f32) -> f32 { let q = (px % 2.0 - 0.5) * smoothstep(1.5, 5.0, lit.y / max(1e-6, perPixel)); let l = lit.x - dpdxFine(lit.x) * q.x; return l - dpdyFine(l) * q.y; }
@@ -221,7 +226,7 @@ fn torch(d: vec3f, axis: vec3f, c: f32, per: f32) -> f32 {
   let spill = 1.0 - r; return beam * (0.36 + 1.05 * exp(-x * x * 5.0) + 0.1 * exp(-pow2((x - 0.86) * 11.0))) * lens + 0.15 * spill * spill * (1.0 + spill);
 }
 fn fall(d: f32, range: f32, decay: f32) -> f32 { let f = 1.0 / max(pow(d, decay), 0.01); return select(f, f * pow2(saturate(1.0 - pow4(d / range))), range > 0.0); }
-/// The shadow of a cone light, 1 where it shines.
+/// The shadow of a lamp that has a map of it, 1 where it shines.
 fn lampShade(l: Lamp, at: vec3f, n: vec3f) -> f32 {
   let k = i32(l.shade); if (k < 0) { return 1.0; } let q = g.lampMat[k] * vec4f(at + n * 0.03, 1); if (q.w <= 0.0) { return 1.0; } let p = q.xyz / q.w; if (any(abs(p.xy - 0.5) > vec2f(0.5)) || p.z <= 0.0) { return 1.0; }
   let t = 1.0 / vec2f(textureDimensions(lampMap)); let z = p.z - (0.02 + 0.004 * q.w) * 0.08 / (q.w * q.w); var s = 0.0; // some centimetres nearer to the lamp, more where the pixels of its map are larger, so that nothing shades itself
@@ -235,8 +240,11 @@ fn lampLight(l: Lamp, at: vec3f, n: vec3f, dir: ptr<function, vec3f>) -> vec3f {
 #else
   var k = 1.0; let hand = l.kind > 1.5; if (l.kind > 0.5) {
     let c = dot(*dir, l.dir); if (c <= l.outer) { return vec3f(0); }
-    if (hand) { k = torch(*dir, l.dir, c, l.inner); } else { k = smoothstep(l.outer, l.inner, c); } k *= lampShade(l, at, n);
+    if (hand) { k = torch(*dir, l.dir, c, l.inner); } else { k = smoothstep(l.outer, l.inner, c); }
   }
+#if !NO_SHADE || SHADOW
+  k *= lampShade(l, at, n);
+#endif
   return l.color * (k * fall(select(d, d + 1.2, hand), l.range, l.decay));
 #endif
 }

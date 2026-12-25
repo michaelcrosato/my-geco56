@@ -1,6 +1,8 @@
 // The renderer itself: what a game may do with shaders, pictures and geometries, both ways of drawing, and a graphics card that goes away.
 import test from './part.mjs'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
 import { play } from './harness.mjs'
 import { glsl, mistake } from '../tools/wgsl.mjs'
 
@@ -90,6 +92,10 @@ test('mistakes in shaders and materials name the line and the way out', async ()
   for (const x of [/nonsense[\s\S]*line \d+: s\.albedo \*= nonsense/, /ShaderMaterial[\s\S]*new Shader\(/, /onBeforeCompile[\s\S]*hook\(material/, /wants the attribute "heat", but the geometry has only "position"/]) assert.match(said, x)
   assert.match(await s.eval((g) => { try { return String(g.render.gl) } catch (e) { return e.message } }), /no g\.render\.gl[\s\S]*g\.render\.gpu\.device/); await s.close()
 })
+test('no game in this repository brings GLSL, which nothing draws any more', () => {
+  const at = path.join(import.meta.dirname, '..'), games = ['examples', 'eval/results'].flatMap((d) => fs.readdirSync(path.join(at, d), { recursive: true }).filter((f) => f.endsWith('.ts') && !/(^|\/)(dist|node_modules)\//.test(f)).map((f) => path.join(d, f))); assert.ok(games.some((f) => f.includes('turbo-tides')))
+  assert.deepEqual(games.filter((f) => /ShaderMaterial|onBeforeCompile|ShaderChunk|gl_FragColor/.test(fs.readFileSync(path.join(at, f), 'utf8'))), [])
+})
 test('shaders that a game brings can be said in GLSL too, and wrong ones are found without a card', async () => {
   assert.equal(await mistake('@fragment fn a() -> @location(0) vec4f { return vec4f(1); }'), undefined); const bad = await mistake('@fragment fn a() -> @location(0) vec4f {\n  return vec4f(b);\n}'); assert.deepEqual([bad.line, /`?b`?/.test(bad.why)], [2, true])
   assert.match(await glsl('@group(0) @binding(0) var t: texture_2d<f32>; @group(0) @binding(1) var s: sampler;\n@fragment fn a(@location(0) uv: vec2f) -> @location(0) vec4f { return textureSample(t, s, uv); }', 'a', true), /^t _group_0_binding_0_fs 0 0 0 1\n[\s\S]*#version 300 es/m)
@@ -138,6 +144,30 @@ test('own things throw shadows, unless their maker has thought of that', async (
   const s = await play(`const box = (m: any) => new THREE.Mesh(new THREE.BoxGeometry(), m), lit = () => new THREE.MeshStandardMaterial(), two = new THREE.Group().add(box(lit()), box(lit())); two.children[0].castShadow = true
     const glass = lit(); glass.transparent = true; g.state.s = [g.add(box(lit())), g.add(box(new THREE.MeshBasicMaterial())), g.add(box(glass)), g.add(box(lit()), { shadow: false }), g.add(two)].map((e) => { const l: boolean[] = []; e.object.traverse((x: any) => { if (x.isMesh) l.push(x.castShadow) }); return l.map(Number).join('') }); g.state.drop = g.add(box(lit()), { shadow: 'drop' }).dropShadow`)
   assert.deepEqual(await s.eval((g) => [g.state.s, g.state.drop]), [['1', '0', '0', '0', '10'], true]); assert.deepEqual(await s.errors(true), []); await s.close()
+})
+/** Red, green and blue where a place in the world is seen. */
+const seenAt = (s, ...places) => s.eval(async (g, places) => { const { w, h, data } = await g.render.pixels(); return places.map(([x, y, z]) => { const q = g.render.toScreen(g.camera.three.position.clone().set(x, y, z)), i = (Math.floor(q.y / g.render.height * h) * w + Math.floor(q.x / g.render.width * w)) * 4; return [...data.slice(i, i + 3)] }) }, places)
+test('a spot light and a directional light of the game throw shadows if they say castShadow, on every mesh that does not say receiveShadow = false', async () => {
+  const s = await play(`g.sky({ indoor: '#000000' }); g.plane({ size: 30, mat: '#999999' }); g.render.pipeline.post.grain = 0; g.camera.look([0, 9, -0.1], [0, 0, 0], 40); const box = (x: number, y: number, size: number) => { const m = new THREE.Mesh(new THREE.BoxGeometry(size, 0.1, size), new THREE.MeshStandardMaterial({ color: '#999999' })); m.position.set(x, y, 0); g.scene.add(m); return m }
+    for (const x of [1.3, -1.3]) box(x, 12, 1.4).castShadow = true; g.state.two = [box(1.5, 0.1, 0.7), box(-1.5, 0.1, 0.7)]; g.state.two[1].receiveShadow = false // the two that throw them hang above the eye
+    const spot = new THREE.SpotLight('#ffffff', 9000, 0, 0.12); spot.position.set(0, 60, 0); const wide = new THREE.DirectionalLight('#ffffff', 3); wide.position.set(0, 60, 0); for (const l of g.state.lights = [spot, wide]) { l.castShadow = true; g.scene.add(l) } wide.visible = false; g.state.bulb = new THREE.PointLight('#ffffff', 1)`, SMALL)
+  await s.run(0.1); for (const kind of ['spot', 'directional']) {
+    const [under, not, floor, free] = (await seenAt(s, [1.5, 0.15, 0], [-1.5, 0.15, 0], [1, 0, 0], [0, 0, 0])).map((c) => c[1]); assert.ok(under < free * 0.5 && floor < free * 0.5 && not > free * 0.9, `${kind}: ${JSON.stringify({ under, not, floor, free })}`)
+    await s.eval((g) => { g.state.two[1].receiveShadow = true }); const [now] = await seenAt(s, [-1.5, 0.15, 0]); assert.ok(now[1] < free * 0.5, `${kind}: told to take shadows it is ${now[1]}, beside it ${free}`); await s.eval((g) => { g.state.two[1].receiveShadow = false; for (const l of g.state.lights) l.visible = !l.visible })
+  }
+  assert.deepEqual([...await s.errors(true), ...s.complaints], []); await s.eval((g) => { g.state.bulb.castShadow = true; g.scene.add(g.state.bulb) }); await s.run(0.1); assert.match((await s.errors(true)).join(), /PointLight has castShadow.*Fix: Take a SpotLight/s); await s.close()
+})
+test('the maps of the sun hold only what can shade the picture, and it is the same to the last pixel as with everything in them', async () => {
+  const s = await play(`g.sky({ time: 17, weather: 'clear' }); g.plane({ size: 300, mat: '#8a8a80' }); g.render.pipeline.post.grain = 0; const mat = new THREE.MeshStandardMaterial({ color: '#a08060' }); for (let i = 0; i < 90; i++) { const a = i * 2.4, m = new THREE.Mesh(new THREE.BoxGeometry(1, 2 + i % 5, 1), mat); m.castShadow = true; m.position.set(Math.sin(a) * (3 + i * 0.6), 1, Math.cos(a) * (3 + i * 0.6)); g.scene.add(m) }
+    g.state.shots = async (eye: any, at: any) => { g.camera.look(eye, at, 50); const P = g.render.pipeline, S = Object.getPrototypeOf(g.render.sun.parts[0].sight), { within } = S, one = async () => { P.cut(); const { data } = await g.render.pixels(); return { data, calls: g.render.info.calls } }; const some = await one(); S.within = () => {}; const all = await one(); S.within = within; return { saved: all.calls - some.calls, apart: some.data.reduce((n, x, i) => Math.max(n, Math.abs(x - all.data[i])), 0) } }`, SMALL); await s.run(0.1)
+  const seen = await s.eval(async (g) => [await g.state.shots([0, 2, -6], [4, 1, 6]), await g.state.shots([0, 2, -6], [-8, 1, -20]), await g.state.shots([0, 30, -1], [0, 0, 0])]); assert.ok(seen.every((x) => x.apart === 0) && seen.reduce((n, x) => n + x.saved, 0) > 30, JSON.stringify(seen))
+  assert.deepEqual(await s.eval((g) => { const u = g.render.sun, maps = (focus) => { u.focus = focus; u.count = 3; u.place(g.camera.three); return u.taken }; return [maps(5), maps(80)] }), [3, 2], 'a view from far away takes fewer maps'); assert.deepEqual(await s.errors(true), []); await s.close()
+})
+test('a sprite stands where its middle says, and can be as large far away as near by', async () => {
+  const s = await play(`${STILL}; g.scene.background = new THREE.Color(0); const put = (color: string, x: number, z: number, size: number, o: object) => { const q = new THREE.Sprite(new THREE.SpriteMaterial({ color, fog: false, ...o })); q.position.set(x, 1, z); q.scale.setScalar(size); g.scene.add(q); return q }
+    put('#ff0000', 1.5, 0, 0.8, {}); put('#00ff00', 0, 0, 0.8, {}).center.set(0.5, 0); for (const z of [0, 8]) put('#0000ff', -1.4 - z * 0.6, z, 0.12, { sizeAttenuation: false })`, SMALL)
+  await s.run(0.1); const lit = (c, k) => c[k] > 120 && c[(k + 1) % 3] < 90, [a, b, c, d, e, f, h, i] = await seenAt(s, [1.5, 0.75, 0], [1.5, 1.25, 0], [0, 1.6, 0], [0, 0.8, 0], [-1.4, 1.17, 0], [-1.4, 1.35, 0], [-6.2, 1.6, 8], [-6.2, 1.9, 8]) // 0.12 of the way there is half a metre four metres ahead, and a metre and a half after twelve
+  assert.ok(lit(a, 0) && lit(b, 0), `round its middle ${a} ${b}`); assert.ok(lit(c, 1) && !lit(d, 1), `on its foot ${c}, below it ${d}`); assert.ok(lit(e, 2) && !lit(f, 2) && lit(h, 2) && !lit(i, 2), `as large everywhere ${[e, f, h, i].join(' | ')}`); assert.deepEqual([...await s.errors(true), ...s.complaints], []); await s.close()
 })
 test('the sun has sharp shadows near and coarse ones far away, further for games in the air; far ones are drawn less often', async () => {
   const s = await play(`g.sky({ time: 14, shadows: 600 }); g.plane({ size: 900 }); g.camera.look([0, 3, -8], [0, 1, 0])`, { tool: { quality: 'high' } }); await s.run(0.1)
