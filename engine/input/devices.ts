@@ -50,6 +50,7 @@ export class Seat {
   cursor?: HTMLElement; cursorFar = false; cursorHtml: HTMLElement | null = null; under: HTMLElement | null = null; overThing = false
   /** They set a mark just now; by which buttons they can; how far a finger pulls it: x to the right, y away from the eye, 0..1; and what they said since the last step: do it, never mind. */
   aims?: Aims; readonly pulls = new Map<string, Pull>(); pull?: { x: number; y: number }; go = false; off = false; /** The finger is back on its button: letting go means never mind. */ back = false
+  /** Pulled to the rim of a view that turns, a mark takes it along: to the right above 0. */ swing = 0
   /** Buttons of the display that they click, by action. */ readonly clicks = new Switches()
   /** What aiming is helped towards, and where it was. */ assisted?: Entity; assistYaw = 0; assistPitch = 0
   constructor(kind: InputDevice) { this.kind = kind }

@@ -1,5 +1,13 @@
 {
  "iconsOf": {
-  ".power": ["sparkle"]
+  ".power": [
+   "sparkle"
+  ]
+ },
+ "moves": {
+  ":charge": [
+   "power_up",
+   "crouch"
+  ]
  }
 }

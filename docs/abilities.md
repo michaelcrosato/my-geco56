@@ -11,7 +11,7 @@ game({
     g.every(3, () => { if (g.count('enemy') < 8) g.brain(g.character('goblin', { pos: hero.pos.clone().add({ x: g.range(-9, 9), y: 0, z: 9 }), hp: 30, tag: 'enemy' }), 'melee') })
     g.abilities(hero, {
       slam: { every: 6, aim: { size: 3, reach: 10 }, run: (at) => { g.explode(at, { r: 3, damage: 40, from: hero, fx: 'slam' }) } },
-      dash: { every: 2, charge: 0.7, run: (_at, power) => { hero.push(hero.forward.multiplyScalar(6 + 12 * power)) } },
+      dash: { every: 2, charge: 0.7, run: (_at, power) => { hero.dash({ speed: 8 + 10 * power }) } },
       heal: { every: 15, when: () => hero.hp < hero.maxHp || 'You are well', run: () => { hero.heal(40) } },
     })
     g.on('death', 'enemy', (e) => g.chance(0.4) && g.pickup({ shape: 'heart', pos: e.pos, get: (who) => { who.power('Rage', { seconds: 8, speed: 1.4, dealt: 2, icon: 'fire', color: '#ff7a30' }) } }))
