@@ -10,7 +10,7 @@ export class Guests {
   /** Rounds this person has played, and lost early in a row. */ private rounds = new Map<Player, number>(); private bad = new Map<Player, number>()
   /** Who is at whom now, until when, and when the next one may come. */ private turn = new Map<Player, { by: Player; until: number; rest: number }>(); private strike = new Map<Player, number>()
   /** strikes: more names of buttons that hurt or push. */
-  constructor(readonly g: Game, readonly age: () => number, strikes: string[] = []) { this.blows = [...new Set([...STRIKES, ...strikes])] }
+  constructor(readonly g: Game, readonly age: () => number, strikes: string[] = []) { this.blows = [...new Set([...STRIKES, ...strikes])].filter((n) => g.inputs.index.has(n)) }
   private readonly blows: string[]
   /** How gently somebody is treated, 0 to 1: most in their first round, again when two went badly, not at all by sharp computer players. */
   mercy(p: Player, skill: number) { const n = this.rounds.get(p) ?? 1, sharp = clamp((skill - 0.55) / 0.2); return clamp((n < 2 ? 1 : n < 3 ? 0.7 : n < 4 ? 0.4 : 0.15) + ((this.bad.get(p) ?? 0) > 1 ? 0.6 : 0)) * (1 - sharp) }
