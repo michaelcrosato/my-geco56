@@ -157,7 +157,7 @@ export async function shot(args, flags) {
     const s = await open(b, job, flags), said = []; let t = 0
     for (const at of [...times].sort((x, y) => x - y)) {
       await s.page.evaluate((n) => window.__geco.run(n), at - t); t = at; if (view) await s.page.evaluate(([a, c]) => { window.__geco.g.camera.look(a, c ?? [0, 1, 0]); window.__geco.draw() }, view)
-      if (flags.eval) said.push(JSON.stringify(await s.page.evaluate(String(flags.eval)))); s.shots.push({ png: await s.page.screenshot(), label: [job.name, `${at} s`].filter(Boolean).join(': ') })
+      if (flags.eval) said.push(JSON.stringify(await s.page.evaluate((code) => { const { g } = window.__geco, v = new Function('g', `return (${code})`)(g); g._frame(1e-3, 1, false) /* what it has put on the display finds its place */; return v }, String(flags.eval))) ?? 'undefined'); s.shots.push({ png: await s.page.screenshot(), label: [job.name, `${at} s`].filter(Boolean).join(': ') })
     }
     const x = { shots: s.shots, out: [...said, ...lines({ lines: [] }, s, 25)], problems: await s.problems() }; await s.close(); return x
   }, (x, job) => { for (const l of x.out) console.log(job.name ? `${job.name}: ${l}` : l) })

@@ -51,7 +51,7 @@ const CSS = /* css */`
 .ui-far .ui-stats{gap:9u}.ui-short .ui-far{gap:7u}.ui-short .ui-far-n{font-size:17t}.ui-short .ui-far-n b{font-size:40t}.ui-short .ui-far-bar{height:12u}:is(.ui-crowd,.ui-snug) .ui-far-n b{font-size:34t}
 .ui-cards>.ui-group{flex:0 0 100%;margin:8u 0 -4u;text-align:center;color:var(--g-hud);text-shadow:var(--g-lift);opacity:.95}.ui-cards.geco-strip>.ui-group{flex:none;writing-mode:vertical-rl;transform:rotate(180deg);margin:0 -4u;align-self:center}
 .ui-hubwait{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:1u 11u;max-width:min(620u,100%);padding:7u 20u 8u;border-radius:calc(var(--g-round)*.6 + 7u);background:rgba(var(--g-shade),.72);color:var(--g-hud);text-align:center;animation:ui-drop .3s var(--spring) both}
-.ui-hubwait .ui-ic{font-size:24t;color:var(--g-fine)}.ui-hubwait b{font:800 21t/1.2 var(--g-font)}.ui-hubwait span{font:600 17t/1.25 var(--g-font);opacity:.92}
+.ui-hubwait .ui-ic{font-size:24t;color:var(--g-hot)}.ui-hubwait b{font:800 21t/1.2 var(--g-font)}.ui-hubwait span{font:600 17t/1.25 var(--g-font);opacity:.92}
 .ui-short .ui-hubwait{padding:4u 14u 5u}.ui-short .ui-hubwait .ui-ic{font-size:18t}.ui-short .ui-hubwait b{font-size:16t}.ui-short .ui-hubwait span{font-size:14t}
 .ui-card .ui-bolt.ui-met{color:var(--g-fine)}.ui-card.ui-on .ui-bolt.ui-met{color:inherit}
 @keyframes ui-slam{0%{opacity:0;transform:scale(2.1) rotate(-3deg)}70%{opacity:1;transform:scale(.96)}100%{transform:none}}
