@@ -52,8 +52,8 @@ class Outlines {
   private add(e?: Entity) {
     if (!e?.alive || !e.visible || e.parent || this.n >= MOST) return; const x = e as any, { g } = this; let b = this.bodies.get(e); if (b?.seen === this.turn) return
     if (!b || (this.turn + e.id) % 40 === 0) {
-      const was = b; b = { meshes: [], wide: x.radius ?? 0, tall: x.height ?? 0, seen: 0 }; this.bodies.set(e, b); e._ob.traverse((o) => { if ((o as Mesh).isMesh && o.castShadow) b!.meshes.push(o as Mesh) })
-      if (!b.tall) if (was) { b.wide = was.wide; b.tall = was.tall } else { const s = _b.setFromObject(e._ob).getSize(_v); b.tall = Math.max(0.2, s.y); b.wide = Math.max(s.x, s.z) / 2 }
+      const was = b; b = { meshes: [], wide: x.radius ?? 0, tall: x.height ?? 0, seen: 0 }; this.bodies.set(e, b); const own = e.object; /* no longer drawn together with others of its kind */ own.traverse((o) => { if ((o as Mesh).isMesh && o.castShadow) b!.meshes.push(o as Mesh) })
+      if (!b.tall) if (was) { b.wide = was.wide; b.tall = was.tall } else { const s = _b.setFromObject(own).getSize(_v); b.tall = Math.max(0.2, s.y); b.wide = Math.max(s.x, s.z) / 2 }
       if (!was && x.player) if (x._row >= 0) g.herd.ahead(g.herd.behind); else void g.render.pipeline.foresee(b.meshes.map(hiddenTwin), g.camera.three) // whoever plays may step behind a wall at any moment
     }
     b.seen = this.turn; const p = e._ob.position, i = this.n++; this.at.setXYZW(i, p.x, p.y, p.z, b.tall); this.wide.setX(i, b.wide || b.tall * 0.2); for (const m of b.meshes) g.render.pipeline.drawer.shapes.add(m)
