@@ -1,5 +1,16 @@
 {
  "classes": {
+  "Abilities": {
+   "file": "engine/kit/ability.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "of",
+     "sig": "of(who: Entity | Player): Record<string, PlayerAbility>",
+     "doc": "What somebody has now, by name."
+    }
+   ]
+  },
   "Ability": {
    "file": "engine/kit/battle/rules.ts",
    "doc": "",
@@ -4714,6 +4725,11 @@
      "doc": "Full health."
     },
     {
+     "name": "mod",
+     "sig": "mod(name: string, o: ModOptions | null)",
+     "doc": "Factors by name on its speed and on damage, as many at once as you like: e.mod('hex', { speed: 0.6, taken: 1.5, seconds: 4 }). The same name again takes the place of the one before; null ends it, and so does death."
+    },
+    {
      "name": "name",
      "sig": "name: string",
      "doc": "Shown when it speaks, on health bars and in messages."
@@ -4747,6 +4763,16 @@
      "name": "pos",
      "sig": "pos: Vector3",
      "doc": "Where it is. Write to it to move it: e.pos.x += 1, e.pos.set(0, 0, 5)."
+    },
+    {
+     "name": "power",
+     "sig": "power(name: string, o: PowerOptions): Power  or  power(name: string): Power",
+     "doc": "Gives a power for a while or for so many uses, with sound, glow and a dial that shows what is left: who.power('chilli', { seconds: 8, speed: 1.5, icon: 'chili', start: (who) => …, end: (who) => … }). Several at once. The power of this name, if it has it now: who.power('snow')?.use()."
+    },
+    {
+     "name": "powers",
+     "sig": "powers: readonly Power[]",
+     "doc": "Everything it has just now, the oldest first."
     },
     {
      "name": "push",
@@ -5396,6 +5422,13 @@
    "doc": "The whole game, passed to every scene as g.",
    "members": [
     {
+     "name": "abilities",
+     "sig": "abilities(who: Entity | Player, list: Record<K, PlayerAbilityOptions>): Record<K, PlayerAbility>",
+     "doc": "Abilities on the buttons of the game: aimed, wound up, with a cooldown. g.abilities.of(hero) gives those somebody has.",
+     "more": "Abilities",
+     "file": "engine/kit/ability.ts"
+    },
+    {
      "name": "add",
      "sig": "add(object: Object3D, o: PropOptions & Steered): Hero  or  add(object: Object3D, o?: EntityOptions & BodyOptions & { /** Throws a shadow. Default true. 'drop' adds a soft round one straight below. */ shadow?: boolean | 'drop' }): Entity",
      "doc": "Puts your own three.js object in the world as an entity, with a body if you ask for one. What is solid and lit throws a shadow, unless you say shadow: false or have set castShadow on some of it yourself.",
@@ -5412,6 +5445,12 @@
      "sig": "ai: Ai",
      "doc": "Everything that thinks: g.ai.skill, g.ai.brains.",
      "file": "engine/ai/ai.ts"
+    },
+    {
+     "name": "aim",
+     "sig": "aim(o?: AimAskOptions): Promise<Vector3 | null>",
+     "doc": "Lets a player choose a place in the world, with mouse, finger or stick: const at = await g.aim({ size: 3, slow: 0.3, text: 'Where shall it rain?' }). null when they think better of it. For something on a button use g.abilities.",
+     "file": "engine/kit/ability.ts"
     },
     {
      "name": "alarm",
@@ -7783,6 +7822,11 @@
    "file": "engine/input/input.ts",
    "doc": "What one player is pressing. Read it in update code; it changes once per step.",
    "members": [
+    {
+     "name": "charge",
+     "sig": "charge(action: string, seconds?: number): number",
+     "doc": "How far a held action is wound up, 0..1, and on the step on which it is let go how far it was: if (i.released('bump')) g.shove(me, { power: i.charge('bump') }). Full after the seconds given here or as charge in controls, else 0.75. g.abilities does the rest: ring, sound, cooldown."
+    },
     {
      "name": "dir",
      "sig": "dir: Vector3",
@@ -10745,6 +10789,72 @@
     }
    ]
   },
+  "PlayerAbility": {
+   "file": "engine/kit/ability.ts",
+   "doc": "One thing somebody can do, as g.abilities gives it.",
+   "members": [
+    {
+     "name": "can",
+     "sig": "can: boolean | string",
+     "doc": ""
+    },
+    {
+     "name": "cancel",
+     "sig": "cancel()",
+     "doc": "Calls off aiming and winding up."
+    },
+    {
+     "name": "charge",
+     "sig": "charge: number",
+     "doc": "How far it is wound up just now, 0 to 1."
+    },
+    {
+     "name": "left",
+     "sig": "left: number",
+     "doc": "Seconds until the next use is there."
+    },
+    {
+     "name": "name",
+     "sig": "name: string",
+     "doc": ""
+    },
+    {
+     "name": "o",
+     "sig": "o: PlayerAbilityOptions",
+     "doc": ""
+    },
+    {
+     "name": "on",
+     "sig": "on: boolean",
+     "doc": "Does whoever plays have it? False: no button, and nothing happens."
+    },
+    {
+     "name": "ready",
+     "sig": "ready: boolean",
+     "doc": "Could it be used now?"
+    },
+    {
+     "name": "reset",
+     "sig": "reset()",
+     "doc": "All uses are there again at once."
+    },
+    {
+     "name": "stock",
+     "sig": "stock: number",
+     "doc": "Uses that are there now."
+    },
+    {
+     "name": "use",
+     "sig": "use(at?: Place, power?: number): boolean",
+     "doc": "Uses it now, by code: at a place, with a power from 0 to 1. False if it is not ready."
+    },
+    {
+     "name": "uses",
+     "sig": "uses: number",
+     "doc": ""
+    }
+   ]
+  },
   "PlayerSettings": {
    "file": "engine/ui/settings.ts",
    "doc": "",
@@ -10906,6 +11016,57 @@
      "name": "spin",
      "sig": "spin: number",
      "doc": "Turned about its own upright axis first."
+    }
+   ]
+  },
+  "Power": {
+   "file": "engine/kit/status.ts",
+   "doc": "Something somebody can do or has for a while: a chilli that makes fast, three snowballs. who.power('chilli') gives it.",
+   "members": [
+    {
+     "name": "end",
+     "sig": "end()",
+     "doc": "Ends it now."
+    },
+    {
+     "name": "left",
+     "sig": "left: number",
+     "doc": "Seconds left; Infinity without an end."
+    },
+    {
+     "name": "name",
+     "sig": "name: string",
+     "doc": ""
+    },
+    {
+     "name": "o",
+     "sig": "o: PowerOptions",
+     "doc": ""
+    },
+    {
+     "name": "on",
+     "sig": "on: boolean",
+     "doc": "Is it still on?"
+    },
+    {
+     "name": "tick",
+     "sig": "tick: number",
+     "doc": ""
+    },
+    {
+     "name": "use",
+     "sig": "use(times?: number): boolean",
+     "doc": "Uses it once, and ends it after the last. True if it was still there: if (me.power('snow')?.use()) freeze(foe)."
+    },
+    {
+     "name": "uses",
+     "sig": "uses: number",
+     "doc": "Uses left, if they are counted."
+    },
+    {
+     "name": "who",
+     "sig": "who: Entity",
+     "doc": ""
     }
    ]
   },
@@ -15624,7 +15785,7 @@
     {
      "name": "pace",
      "sig": "pace: number",
-     "doc": "Multiplies top speed and pull, for handicaps, items and terrain of your own."
+     "doc": "Multiplies top speed, and how hard it accelerates, for handicaps, items and terrain of your own. For a while: car.mod() and car.power()."
     },
     {
      "name": "player",
@@ -15632,8 +15793,8 @@
      "doc": ""
     },
     {
-     "name": "power",
-     "sig": "power: number",
+     "name": "pull",
+     "sig": "pull: number",
      "doc": ""
     },
     {
@@ -16587,6 +16748,11 @@
      "optional": true,
      "doc": "On touch, a tap switches it on and the next tap off, and so does clicking a stick. For things held a long time. Default true for aim and crouch."
     },
+    "charge": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds it is held until it is wound up all the way: input.charge() tells how far it is. Default 0.75."
+    },
     "halves": {
      "type": "[string | string[], string | string[]]",
      "optional": true,
@@ -16616,6 +16782,163 @@
      "type": "any",
      "optional": true,
      "doc": "Who did it: their own team is spared."
+    }
+   }
+  },
+  "AimAskOptions": {
+   "doc": "",
+   "props": {
+    "player": {
+     "type": "Player",
+     "optional": true,
+     "doc": "Who aims. Default the player at this device."
+    },
+    "text": {
+     "type": "string",
+     "optional": true,
+     "doc": "What for, in a few words beside the buttons: 'Where shall it rain?'"
+    },
+    "icon": {
+     "type": "string",
+     "optional": true,
+     "doc": "Icon over the mark."
+    },
+    "shape": {
+     "type": "'cone' | 'circle' | 'line'",
+     "optional": true,
+     "doc": "'circle' a round place, 'line' a lane that begins at whoever aims, 'cone' a fan before them. Default 'circle'.",
+     "from": "AimOptions"
+    },
+    "size": {
+     "type": "number | [number, number]",
+     "optional": true,
+     "doc": "Metres: radius of a circle, length of a cone, [width, length] of a line. Default 2.5 for a circle, 8 for a cone, [1.6, 12] for a line.",
+     "from": "AimOptions"
+    },
+    "angle": {
+     "type": "number",
+     "optional": true,
+     "doc": "Width of a cone in radians. Default 1.2.",
+     "from": "AimOptions"
+    },
+    "reach": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres from whoever aims to the middle of a circle, at most. Default 12; on a board, where nobody stands, as far as it goes.",
+     "from": "AimOptions"
+    },
+    "from": {
+     "type": "Entity | Place",
+     "optional": true,
+     "doc": "Where it starts: somebody, or a place. Default whoever aims.",
+     "from": "AimOptions"
+    },
+    "slow": {
+     "type": "number",
+     "optional": true,
+     "doc": "How fast the game runs meanwhile. Default 0.35, about a third. Only for somebody who plays alone: with others at the same game nothing slows down.",
+     "from": "AimOptions"
+    },
+    "snap": {
+     "type": "string | false | ((at: Vector3) => Place | null)",
+     "optional": true,
+     "doc": "What the mark jumps to when it comes near: a tag, 'road' for the roads of a board, false for nothing, or your own (at) => place. Default whoever is hostile, so that it catches as many as it can, and roads where there is a g.siege.",
+     "from": "AimOptions"
+    },
+    "valid": {
+     "type": "(at: Vector3) => boolean | string",
+     "optional": true,
+     "doc": "May it go there? False or the reason why not turn the mark red: (at) => at.y > 0 || 'Not into the water'.",
+     "from": "AimOptions"
+    },
+    "walls": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Walls stop the mark. Default true, false for what comes from above.",
+     "from": "AimOptions"
+    },
+    "lead": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds until it strikes: the mark goes ahead of whoever is on the move. Default 0.",
+     "from": "AimOptions"
+    },
+    "tap": {
+     "type": "'go' | 'stay'",
+     "optional": true,
+     "doc": "What a short press of the button does: 'go' uses it at once, at the crosshair or the best place near; 'stay' keeps the mark until a click, a touch or the bottom button says where. Holding the button and letting go always works. Default 'stay' in games made for pointing, else 'go'.",
+     "from": "AimOptions"
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Colour of the mark. Default the accent colour, with several players at one screen their own.",
+     "from": "AimOptions"
+    }
+   }
+  },
+  "AimOptions": {
+   "doc": "",
+   "props": {
+    "shape": {
+     "type": "'cone' | 'circle' | 'line'",
+     "optional": true,
+     "doc": "'circle' a round place, 'line' a lane that begins at whoever aims, 'cone' a fan before them. Default 'circle'."
+    },
+    "size": {
+     "type": "number | [number, number]",
+     "optional": true,
+     "doc": "Metres: radius of a circle, length of a cone, [width, length] of a line. Default 2.5 for a circle, 8 for a cone, [1.6, 12] for a line."
+    },
+    "angle": {
+     "type": "number",
+     "optional": true,
+     "doc": "Width of a cone in radians. Default 1.2."
+    },
+    "reach": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres from whoever aims to the middle of a circle, at most. Default 12; on a board, where nobody stands, as far as it goes."
+    },
+    "from": {
+     "type": "Entity | Place",
+     "optional": true,
+     "doc": "Where it starts: somebody, or a place. Default whoever aims."
+    },
+    "slow": {
+     "type": "number",
+     "optional": true,
+     "doc": "How fast the game runs meanwhile. Default 0.35, about a third. Only for somebody who plays alone: with others at the same game nothing slows down."
+    },
+    "snap": {
+     "type": "string | false | ((at: Vector3) => Place | null)",
+     "optional": true,
+     "doc": "What the mark jumps to when it comes near: a tag, 'road' for the roads of a board, false for nothing, or your own (at) => place. Default whoever is hostile, so that it catches as many as it can, and roads where there is a g.siege."
+    },
+    "valid": {
+     "type": "(at: Vector3) => boolean | string",
+     "optional": true,
+     "doc": "May it go there? False or the reason why not turn the mark red: (at) => at.y > 0 || 'Not into the water'."
+    },
+    "walls": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Walls stop the mark. Default true, false for what comes from above."
+    },
+    "lead": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds until it strikes: the mark goes ahead of whoever is on the move. Default 0."
+    },
+    "tap": {
+     "type": "'go' | 'stay'",
+     "optional": true,
+     "doc": "What a short press of the button does: 'go' uses it at once, at the crosshair or the best place near; 'stay' keeps the mark until a click, a touch or the bottom button says where. Holding the button and letting go always works. Default 'stay' in games made for pointing, else 'go'."
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Colour of the mark. Default the accent colour, with several players at one screen their own."
     }
    }
   },
@@ -23870,9 +24193,9 @@
      "doc": "Actions pressed for one step: ['jump']."
     },
     "point": {
-     "type": "Place",
+     "type": "Place | null",
      "optional": true,
-     "doc": "What the pointer is on: an entity or a place."
+     "doc": "What the pointer is on: an entity or a place. null: on nothing any more."
     },
     "tap": {
      "type": "boolean",
@@ -25146,6 +25469,31 @@
     }
    }
   },
+  "ModOptions": {
+   "doc": "",
+   "props": {
+    "speed": {
+     "type": "number",
+     "optional": true,
+     "doc": "Times as fast on its feet, on its road or at the wheel: 0.5 is half as fast, 1.5 half as fast again, 0 holds it."
+    },
+    "taken": {
+     "type": "number",
+     "optional": true,
+     "doc": "Times as much damage as it takes: 1.5 is half as much again, 0 is none."
+    },
+    "dealt": {
+     "type": "number",
+     "optional": true,
+     "doc": "Times as much damage as it does to others."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds it lasts. Default: until e.mod(name, null)."
+    }
+   }
+  },
   "ModeOptions": {
    "doc": "",
    "props": {
@@ -26302,6 +26650,76 @@
     }
    }
   },
+  "PlayerAbilityOptions": {
+   "doc": "",
+   "props": {
+    "run": {
+     "type": "(at: Vector3, power: number, who: any) => unknown",
+     "optional": false,
+     "doc": "Does it. at: where it was aimed, without aim where whoever does it stands. power: how far it was wound up, 0 to 1; without charge 1."
+    },
+    "every": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds until it can be used again."
+    },
+    "stock": {
+     "type": "number",
+     "optional": true,
+     "doc": "How many uses are kept: each takes those seconds to come back. Default 1."
+    },
+    "aim": {
+     "type": "true | AimOptions",
+     "optional": true,
+     "doc": "Says first where it goes: hold the button, aim, let go. true for a round place of 2.5 metres, or options."
+    },
+    "charge": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds it is held until it is wound up all the way. Let go before that it is weaker; a stun or a hard blow ends it."
+    },
+    "when": {
+     "type": "() => boolean | string",
+     "optional": true,
+     "doc": "Can it be used now? False, or the reason why not, which is shown: () => s.mana >= 20 || 'Not enough mana'."
+    },
+    "on": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "False: whoever plays does not have it yet, and there is no button. Give it later with kit.slam.on = true."
+    },
+    "icon": {
+     "type": "string",
+     "optional": true,
+     "doc": "Icon of its button. Default that of the action."
+    },
+    "label": {
+     "type": "string",
+     "optional": true,
+     "doc": "Its name. Default that of the action."
+    },
+    "face": {
+     "type": "(string & {}) | CreatureLookOptions | CreatureKind",
+     "optional": true,
+     "doc": "Somebody's face on the button instead of an icon: a kind of creature, the look of one, a library character."
+    },
+    "text": {
+     "type": "string",
+     "optional": true,
+     "doc": "One line about it, for How to play."
+    },
+    "pose": {
+     "type": "string | false",
+     "optional": true,
+     "doc": "A move the body makes while it is aimed or wound up: 'cast_loop', 'bow_aim'. Creatures crouch and tremble by themselves; false: nothing."
+    },
+    "bot": {
+     "type": "false | ((me: any, foes: Entity[]) => boolean | number | Place)",
+     "optional": true,
+     "doc": "When a computer player uses it: false for never, or (me, foes) => true, a place to aim at, or how far to wind it up. Default: when it catches somebody, and what heals or shields when hurt."
+    }
+   }
+  },
   "PlayersOptions": {
    "doc": "",
    "props": {
@@ -26787,6 +27205,79 @@
      "type": "[number, number, number, number]",
      "optional": false,
      "doc": "Colour laid over the picture, and how much."
+    }
+   }
+  },
+  "PowerOptions": {
+   "doc": "",
+   "props": {
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds it lasts. Default: until its uses are spent, or until who.power(name)?.end()."
+    },
+    "uses": {
+     "type": "number",
+     "optional": true,
+     "doc": "How often it can be used: who.power('snow')?.use() takes one away, and after the last it is over."
+    },
+    "icon": {
+     "type": "string",
+     "optional": true,
+     "doc": "Icon on its dial. Default 'sparkle'."
+    },
+    "label": {
+     "type": "string | false",
+     "optional": true,
+     "doc": "What it is called, said over the head when it begins. Default its name; false says nothing."
+    },
+    "color": {
+     "type": "string",
+     "optional": true,
+     "doc": "#rrggbb of its dial, and of a glow on the body."
+    },
+    "fx": {
+     "type": "string",
+     "optional": true,
+     "doc": "An effect that stays on the body meanwhile: 'burn', 'aura'."
+    },
+    "dial": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "What is left is shown by a dial that runs down: in a row on the player's display, over the head where several people share one picture. Default true for players and computer players."
+    },
+    "slot": {
+     "type": "string",
+     "optional": true,
+     "doc": "Takes the place of any other power of the same slot: { slot: 'hand' } for things one can only hold one of."
+    },
+    "start": {
+     "type": "(who: any, power: Power) => void",
+     "optional": true,
+     "doc": "Runs when it begins. The same power again while it lasts starts its time and uses over, and runs nothing."
+    },
+    "end": {
+     "type": "(who: any, power: Power) => void",
+     "optional": true,
+     "doc": "Runs when it is over, however that came about: its time, its uses, a death."
+    },
+    "speed": {
+     "type": "number",
+     "optional": true,
+     "doc": "Times as fast on its feet, on its road or at the wheel: 0.5 is half as fast, 1.5 half as fast again, 0 holds it.",
+     "from": "ModOptions"
+    },
+    "taken": {
+     "type": "number",
+     "optional": true,
+     "doc": "Times as much damage as it takes: 1.5 is half as much again, 0 is none.",
+     "from": "ModOptions"
+    },
+    "dealt": {
+     "type": "number",
+     "optional": true,
+     "doc": "Times as much damage as it does to others.",
+     "from": "ModOptions"
     }
    }
   },
@@ -31320,6 +31811,21 @@
      "type": "number",
      "optional": true,
      "doc": "Has to be held this many seconds: a ring fills round it meanwhile."
+    },
+    "left": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds until it can be used again, as a large number on it. 0: none."
+    },
+    "charge": {
+     "type": "number",
+     "optional": true,
+     "doc": "0..1: how far it is wound up. A ring grows round it, and burns when it is full."
+    },
+    "image": {
+     "type": "string",
+     "optional": true,
+     "doc": "A picture that fills it instead of the icon: the address of an image."
     }
    }
   },

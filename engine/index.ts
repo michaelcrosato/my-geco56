@@ -33,6 +33,7 @@ export * from './char/creature'
 export * from './char/hero'
 export * from './ai/ai'
 export * from './kit/combat'
+export { PlayerAbility, type AimAskOptions, type AimOptions, type PlayerAbilityOptions } from './kit/ability'
 export { Guide, type GuideOptions, type GuideTarget } from './kit/guide'
 export { Mission, MissionRun, Missions, type MissionOptions, type Owned } from './kit/mission'
 export type { LessonOptions, LessonsOptions } from './kit/lessons'
@@ -96,6 +97,7 @@ import { outlinePlugin } from './char/outline'
 import { Hero, heroPlugin } from './char/hero'
 import { aiPlugin } from './ai/ai'
 import { combatPlugin } from './kit/combat'
+import { abilityPlugin } from './kit/ability'
 import { fallsPlugin } from './kit/falls'
 import { gripPlugin } from './kit/grip'
 import { floorPlugin } from './kit/floor'
@@ -126,4 +128,4 @@ import { devPlugin } from './ui/dev'
 
 callsStay(Entity, Prop, Character, Creature, Hero, Vehicle, CameraRig)
 // Install order. Each plugin's own order decides when its step and frame hooks run. Attract mode comes first, because it hears of every key and finger before anybody else.
-builtinPlugins(attractPlugin, townPlugin, pulsePlugin, physicsPlugin, renderPlugin, batchPlugin, materialsPlugin, propsPlugin, sculptPlugin, inputPlugin, skyPlugin, worldPlugin, levelPlugin, litPlugin, roadsPlugin, characterPlugin, creaturePlugin, heroPlugin, outlinePlugin, aiPlugin, combatPlugin, fallsPlugin, gripPlugin, floorPlugin, perilPlugin, shooterPlugin, dreadPlugin, hidePlugin, devicesPlugin, papersPlugin, vehiclePlugin, flightPlugin, racingPlugin, defensePlugin, gridPlugin, storyPlugin, matchPlugin, battlePlugin, rhythmPlugin, fxPlugin, audioPlugin, uiPlugin, guidePlugin, missionPlugin, lessonsPlugin, eyePlugin, netPlugin, replayPlugin, devPlugin)
+builtinPlugins(attractPlugin, townPlugin, pulsePlugin, physicsPlugin, renderPlugin, batchPlugin, materialsPlugin, propsPlugin, sculptPlugin, inputPlugin, skyPlugin, worldPlugin, levelPlugin, litPlugin, roadsPlugin, characterPlugin, creaturePlugin, heroPlugin, outlinePlugin, aiPlugin, combatPlugin, abilityPlugin, fallsPlugin, gripPlugin, floorPlugin, perilPlugin, shooterPlugin, dreadPlugin, hidePlugin, devicesPlugin, papersPlugin, vehiclePlugin, flightPlugin, racingPlugin, defensePlugin, gridPlugin, storyPlugin, matchPlugin, battlePlugin, rhythmPlugin, fxPlugin, audioPlugin, uiPlugin, guidePlugin, missionPlugin, lessonsPlugin, eyePlugin, netPlugin, replayPlugin, devPlugin)
