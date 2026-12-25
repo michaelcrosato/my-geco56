@@ -9,7 +9,7 @@ import { plantFeet, type FootState } from '../ik'
 import { Perch } from '../perch'
 import { after, type Cue, type Jolt } from './cue'
 import type { Look } from './halves'
-import { Loops, WalkToday } from './walk-today'
+import { Loops, Shares, WalkToday } from './walk-today'
 
 const _v = new Vector3(), _w = new Vector3(), _q = new Quaternion(), _q2 = new Quaternion(), UP = new Vector3(0, 1, 0)
 /** Shares of a look of three joints: of the trunk and the head when he aims, else of chest, neck and head. */
@@ -18,7 +18,7 @@ const AIMS = [0.35, 0.35, 0.3], TURNS = [0.2, 0.25, 0.55]
 const SQUASH: Record<string, (j: Jolt) => number> = { jump: () => 0.16, land: (j) => -clamp(j.from.y / 45, 0.04, 0.3), pound: () => -0.22, rise: () => -0.1 }
 
 export class ShowToday implements Look {
-  private mix = new Map<string, number>(); private still = new Map<string, number>(); private own?: Loops; private slots: Animator['base'] = []
+  private mix = new Shares(); private still = new Shares(); private own?: Loops; private slots: Animator['base'] = []
   private lean = 0; private pitch = 0; private squash = 0; private behind = 0; private ropeUp = new Vector3(0, 1, 0); private lookQ = { yaw: 0, pitch: 0 }; perch?: Perch; private feet: FootState = { l: 0, r: 0, drop: 0, on: 0 }; private heard = 0; private turns = [new Quaternion(), new Quaternion(), new Quaternion()]
   constructor(readonly c: Character) {}
   begin() { this.count(0); this.c.anim.pose() }
@@ -31,9 +31,9 @@ export class ShowToday implements Look {
   count(dt: number) {
     const { c, mix, perch } = this, L = this.loops(dt); if (!L) return; let target = L.want
     if (c.lifted > 9 && perch && perch.kind !== 'air' && !L.held) { target = this.still; target.clear(); target.set(perch.kind === 'hang' ? 'ledge_hang' : c.rest, 1) }
-    let sum = 0; for (const k of target.keys()) if (!mix.has(k)) mix.set(k, 0)
-    for (const [k, w] of mix) { const n = w + ((target.get(k) ?? 0) - w) * L.pull; if (n < 0.004 && !target.has(k)) mix.delete(k); else { mix.set(k, n); sum += n } }
-    const base = c.anim.base; let i = 0; for (const [k, w] of mix) { const b = c._clip(c.opts.moves?.[k] ?? k); if (!b) continue; const s = this.slots[i] ??= { clip: b, w: 0 }; s.clip = b; s.w = w / (sum || 1); base[i++] = s } base.length = i
+    let sum = 0; for (let i = 0; i < target.n; i++) if (mix.find(target.names[i]) < 0) mix.set(target.names[i], 0)
+    for (let i = 0; i < mix.n; i++) { const w = mix.w[i], j = target.find(mix.names[i]), n = w + ((j < 0 ? 0 : target.w[j]) - w) * L.pull; if (n < 0.004 && j < 0) mix.drop(i--); else { mix.w[i] = n; sum += n } }
+    const base = c.anim.base; let n = 0; for (let i = 0; i < mix.n; i++) { const k = mix.names[i], b = c._clip(c.opts.moves?.[k] ?? k); if (!b) continue; const s = this.slots[n] ??= { clip: b, w: 0 }; s.clip = b; s.w = mix.w[i] / (sum || 1); base[n++] = s } base.length = n
   }
   place(dt: number) {
     const { c } = this, S = c.skills, P = c.pivot

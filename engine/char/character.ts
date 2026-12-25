@@ -156,15 +156,16 @@ export class Character extends Entity {
   }
   // ---- moves ----
   /** @internal */ _clip(move: string) { return this.clip(move) }
-  private clip(move: string, must = false): Baked | null {
-    let b = this.clipOf.get(move); if (b !== undefined) return b
+  /** must: it fails where there is none, also when can() has found that out before. Asked for many times a step, so looking for it stands by itself. */
+  private clip(move: string, must = false): Baked | null { const b = this.clipOf.get(move); return b || b === null && !must ? b : this.seek(move, must) }
+  private seek(move: string, must: boolean): Baked | null {
     const a = this.g.assets, md = a.model(this.modelName), fam = md.meta.rig, info: any = fam ? a.manifest[`data:rig/${fam}`] : undefined, named = this.opts.moves?.[move] ?? md.meta.instead?.[move] ?? move
     const load = (n: string): Baked | null => {
       if (fam) { const k = `${fam}/${info?.moves?.[n] ?? n}`, c = a.clip(k); if (c) return this.rig.bake(c, a.meta('clip', k)); const own = madePose(this.rig, n); if (own) return own }
       const own = md.clips.find((c) => c.name === n) ?? md.clips.find((c) => c.name.toLowerCase().replace(/[^a-z0-9]+/g, '_') === n) ?? md.clips.find((c) => { const o = OWN.find(([k]) => k === n); return o ? o[1].test(c.name) : false })
       return own ? this.rig.bake(own, md.meta.moves?.[own.name] ?? {}) : null
     }
-    b = load(named); if (!b && !must) for (const alt of INSTEAD[named] ?? []) if ((b = load(alt))) break
+    let b = load(named); if (!b && !must) for (const alt of INSTEAD[named] ?? []) if ((b = load(alt))) break
     if (!b && must) {
       if (!info?.moves?.[named] && !this.g.tool.catalog?.clip?.includes(`${fam}/${named}`)) for (const alt of INSTEAD[named] ?? []) if ((b = load(alt))) { this.clipOf.set(move, b); return b } fail(...this.lacks(named, `play('${named}')`))
     }
@@ -339,7 +340,7 @@ export const characterPlugin: Plugin = {
       if (typeof model !== 'string') fail('g.character() needs a model name first.', "Example: g.character('ranger_f', { pos: [0, 0], control: true }). Search names with: ./geco find --kind character")
       check(o, 'CharacterOptions', `g.character('${model}')`); return g._make(() => new Character(g, model, o))
     }
-    ;(this as Plugin).postTick = (gg) => { apart(gg); for (const e of gg.entities) if (e instanceof Character) e._tell() }
+    ;(this as Plugin).postTick = (gg) => { apart(gg); const list = gg.entities; for (let i = 0; i < list.length; i++) { const e = list[i]; if (e instanceof Character) e._tell() } }
     const apart = (gg: Game) => {
       const list = gg.entities.filter((e) => e instanceof Character && e.alive && !e.parent) as Character[]
       if (list.length < 2) return
@@ -349,7 +350,7 @@ export const characterPlugin: Plugin = {
     }
     ;(this as Plugin).frame = (gg, dt) => {
       frame++; const cams = gg.render.rigs.map((r) => { const c = r.three; return { f: _f.clone().setFromProjectionMatrix(_m.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)), p: c.position } })
-      for (const e of gg.entities) if (e instanceof Character) { _s.center.copy(e._ob.position); _s.center.y += e.height / 2 + (e.nerves?.clung ?? 0); _s.radius = e.height * 1.1 + 1.5; const seen = e.visible && cams.some((c) => c.f.intersectsSphere(_s) || c.p.distanceTo(_s.center) < 8); e._animate(dt, cams[0].p, seen, frame) }
+      for (const e of gg.entities) if (e instanceof Character) { _s.center.copy(e._ob.position); _s.center.y += e.height / 2 + (e.nerves?.clung ?? 0); _s.radius = e.height * 1.1 + 1.5; let seen = false; if (e.visible) for (let i = 0; i < cams.length && !seen; i++) seen = cams[i].f.intersectsSphere(_s) || cams[i].p.distanceTo(_s.center) < 8; e._animate(dt, cams[0].p, seen, frame) }
     }
   },
 }

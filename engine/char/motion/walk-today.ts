@@ -21,15 +21,23 @@ const _v = new Vector3(), _n = new Vector3()
 export const POSES: Record<string, string> = { wall: 'wall_slide', hang: 'ledge_hang', pull: 'jump', climb: 'climb', rope: 'climb', rail: 'rail_stand', zip: 'rope_hang', glide: 'glide', pound: 'pound', slide: 'slide_loop' }
 const SLOW: Record<string, string> = { back: 'back_walk', strafe_left: 'strafe_left_walk', strafe_right: 'strafe_right_walk' }
 
+/** Loops by name and how much of each, in the order in which they came. It is emptied and filled on every step, so it keeps its room and makes nothing anew. */
+export class Shares {
+  readonly names: string[] = []; readonly w: number[] = []; n = 0
+  find(k: string) { for (let i = 0; i < this.n; i++) if (this.names[i] === k) return i; return -1 }
+  set(k: string, v: number) { let i = this.find(k); if (i < 0) this.names[i = this.n++] = k; this.w[i] = v }
+  drop(i: number) { for (this.n--; i < this.n; i++) { this.names[i] = this.names[i + 1]; this.w[i] = this.w[i + 1] } }
+  clear() { this.n = 0 }
+}
 /** Today's answer to "what shows now": which loops, how much of each, and how fast the feet go round. The rules ask because a creature is heard when a foot comes down; today's look draws by it. */
 export class Loops {
-  /** Loops by name and how much of each is wanted. */ readonly want = new Map<string, number>()
+  /** How much of each is wanted. */ readonly want = new Shares()
   /** Rounds of the feet a second. */ cycle = 0
   /** Share of the way to them on this step. */ pull = 1
   /** Hangs, climbs, glides, swims …: there he is not taken for somebody lifted by hand. */ held = false
   /** The step it was asked on. */ tick = -1
   constructor(readonly c: Character) {}
-  private add(k: string, v: number) { if (v > 0) this.want.set(k, (this.want.get(k) ?? 0) + v) }
+  private add(k: string, v: number) { if (!(v > 0)) return; const W = this.want, i = W.find(k); W.set(k, (i < 0 ? 0 : W.w[i]) + v) }
   private aside(n: string, slow: boolean) { return slow && this.c._clip(SLOW[n]) ? SLOW[n] : n }
   private gait(n: string, w: number, s: number, natural?: number) {
     const e = this.c, c = e._clip(n); if (!c || w <= 0) return; this.add(n, w); const sp = (natural ?? c.speed) || 2.5
@@ -82,20 +90,21 @@ export class WalkToday implements Rules {
     const c = this.c, d = info.dir, k = d && d.lengthSq() < 1.01 ? 4 : 1 /* a blow that pushes has its speed in it */; c.cues.jolt('hit', clamp(info.amount / Math.max(1, c.maxHp)), d ? d.x * k : 0, 0, d ? d.z * k : 0); if (c.busy && info.amount < c.maxHp * 0.25) return
     if (c.can('hit')) c.play(info.amount > c.maxHp * 0.3 && c.can('hit_big') ? 'hit_big' : 'hit', { upper: c.pacing > 1 ? 0.8 : 0, speed: 1.25, fade: 0.05 })
   }
+  /** Does the game have this action? */ private has(a: string) { return this.c.g.inputs.index.has(a) }
   private steer() {
-    const c = this.c, p = c.player!, i = p.input, has = (a: string) => c.g.inputs.index.has(a)
+    const c = this.c, p = c.player!, i = p.input
     if (c.strafe) c.yaw = i.yaw
-    c.crouching = has('crouch') && i.down('crouch')
-    const fast = has('sprint') && i.down('sprint') && !c.crouching
+    c.crouching = this.has('crouch') && i.down('crouch')
+    const fast = this.has('sprint') && i.down('sprint') && !c.crouching
     c.wish.copy(i.dir); const own = c.skills.read(p), len = c.wish.length(); this.run = len > 0.55; c.sprinting = fast && len > 0.55
     if (c.rooted > 0 || own) return
-    if (has('jump') && c.jumpHeight > 0) {
+    if (this.has('jump') && c.jumpHeight > 0) {
       const ready = c.mover.grounded || this.lastGround < 0.1
       if (ready ? i.pressed('jump', 0.13) : this.jumpsLeft > 0 && i.pressed('jump')) { if (!ready) this.jumpsLeft--; else this.jumpsLeft = c.jumps - 1; this.rising = c.jumpUp(c.jumpHeight * c.skills.spring, ready ? 'ground' : 'air'); if (!ready && c.can('roll') && c.jumps > 1) c.play('roll', { seconds: 0.5, fade: 0.08 }) }
       // Letting go early makes a smaller hop.
       if (this.rising && !i.down('jump')) { this.rising = false; c.vel.y = Math.min(c.vel.y, c.mover.rise(c.jumpHeight) * 0.62) }
     }
-    if (has('roll') && i.pressed('roll', 0.15) && c.mover.grounded) c.dash({ move: 'roll', seconds: 0.55, speed: Math.max(7.5, c.speed * 1.45), safe: 0.4, drag: 1.1 })
+    if (this.has('roll') && i.pressed('roll', 0.15) && c.mover.grounded) c.dash({ move: 'roll', seconds: 0.55, speed: Math.max(7.5, c.speed * 1.45), safe: 0.4, drag: 1.1 })
   }
   step(dt: number) {
     const c = this.c; if (c.parent) return
