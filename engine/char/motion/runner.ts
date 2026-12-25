@@ -107,9 +107,11 @@ export class Runner implements Rules, Maker {
   private presses(held: boolean, legs: boolean) {
     const { b } = this, p = b.pad, S = this.c.skills; let began = false
     for (const act of b.flows || S.state ? PRESSES : CROUCH_FIRST) {
-      if (act === 'jump' && legs) this.ways.jump?.(b) // a walker by itself
-      if (S.floats || !p.waits(act)) continue; if (!held || !this.open(b.body, act)) { p.shuts(act); continue } let taken = false
-      for (const x of this.lists.on[act][b.on]) if (!this.against(x)) { p.eat(act); this.begins(x); began = !('legs' in x.m) && !RESTS.has(x.name); taken = true; break } if (!taken) p.spare(act)
+      let taken = false
+      if (!S.floats && p.waits(act)) {
+        if (held && this.open(b.body, act)) { for (const x of this.lists.on[act][b.on]) if (!this.against(x)) { p.eat(act); this.begins(x); began = !('legs' in x.m) && !RESTS.has(x.name); taken = true; break } if (!taken) p.spare(act) } else p.shuts(act)
+      }
+      if (act === 'jump' && legs && !taken) this.ways.jump?.(b) // a walker by itself
       // Crouch and jump pressed together are one wish: no crash follows.
       if (began) { if (act === 'jump') p.eat('crouch'); break }
     }
