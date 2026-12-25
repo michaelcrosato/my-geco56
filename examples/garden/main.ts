@@ -17,24 +17,24 @@ function lamp(g: Game, [x, z]: [number, number]) {
 }
 
 game({
-  title: 'The Golden Pear', tagline: 'It ripens once in a hundred years. Tonight.', look: 'storybook', music: 'suspense',
+  title: 'The Golden Pear', tagline: 'It ripens once in a hundred years. Tonight.', look: 'storybook', music: 'sneaking_around',
   controls: ['interact', 'crouch', 'sprint', 'throw'],
   assets: ['tree_beech_*'], menu: { howto: 'Keep to the grass and out of the light. From behind, [interact] takes a guard down.' },
   play(g) {
     g.sky({ time: 'night', weather: 'clear' }); g.plane({ size: [90, 0, 90], mat: 'grass_lawn' }).data.surface = 'grass'
     for (const [x, z, w, d] of PATHS) g.box({ pos: [x, 0.01, z], size: [w, 0.06, d], mat: 'gravel' }).data.surface = 'gravel'
     g.cylinder({ pos: [0, 0.02, 4.8], r: 4.2, h: 0.08, mat: 'gravel' }).data.surface = 'gravel'
-    for (const [x, z, w, d] of HEDGES) g.box({ pos: [x, 0.95, z], size: [w, 1.9, d], mat: 'hedge', round: 0.18 })
+    for (const [x, z, w, d] of HEDGES) g.box({ pos: [x, 0.9, z], size: [w, 1.8, d], mat: 'hedge', round: 0.18 })
     for (const [x, z, w, d] of [[-9.2, -13.6, 15.2, 0.7], [9.2, -13.6, 15.2, 0.7], [0, 13.6, 33.6, 0.7], [-16.5, 0, 0.7, 27], [16.5, 0, 0.7, 27]]) { g.box({ pos: [x, 1.4, z], size: [w, 2.8, d], mat: 'stone_wall' }); g.box({ pos: [x, 2.88, z], size: [w + 0.24, 0.2, d + 0.24], mat: 'stone_blocks' }) }
     for (let i = 0; i < 22; i++) { const a = i / 22 * Math.PI * 2, r = g.range(1.16, 1.5); g.prop(`tree_beech_${1 + i % 6}`, { pos: [Math.sin(a) * 19 * r, Math.cos(a) * 16.5 * r], rot: a * 5, scale: g.range(0.8, 1.15) }) }
     for (const [x, z] of [[-15, 1.6], [15, 12], [-7.4, 12], [7.4, 12], [-3, -11.8], [3.2, -11.8], [15, -7], [-15, -9.6]]) g.prop('bush_flowers', { pos: [x, z], rot: x + z, body: 'static' })
     for (const at of LAMPS) lamp(g, at)
 
-    const hero = g.character('assassin_f', { pos: [0, -12], control: true, camera: 'top', hp: 60 })
+    const hero = g.character('assassin_f', { pos: [0, -12], control: true, hp: 60 }); g.camera.follow(hero, { mode: 'top', tall: 15, pitch: 1.08 })
     for (const patrol of ROUNDS) g.guard(g.character('guard_m_1', { pos: patrol[0], hp: 60, tag: 'enemy' }), { patrol, cone: true, damage: 20 })
-    g.hud.eye(); g.hud.goal('Take the *golden pear*', { of: 'pear' })
+    g.hud.eye(); g.hud.hint('[crouch] makes you small and quiet. Grass is softer than gravel.'); g.hud.goal('Take the *golden pear*', { of: 'pear' })
 
-    const pear = g.model((m) => { m.paint('#e8b23a', 'gold'); m.lathe([[0, 0], [0.13, 0.03], [0.2, 0.14], [0.17, 0.27], [0.08, 0.4], [0.05, 0.46], [0, 0.48]]); m.paint('#4a3a22', 'wood'); m.cylinder(0.012, 0.1).at(0, 0.52) }).put({ pos: [0, 1.06, 4.8], tag: 'pear' })
+    const pear = g.model((m) => { m.paint('#ffc93d', 'gloss'); m.lathe([[0, 0], [0.13, 0.03], [0.2, 0.14], [0.17, 0.27], [0.08, 0.4], [0.05, 0.46], [0, 0.48]]); m.paint('#4a3a22', 'wood'); m.cylinder(0.012, 0.1).at(0, 0.52); m.paint('#5f8f3a', 'cloth'); m.box(0.12, 0.012, 0.06, 0.005).turn(0, 0.5, 0.3).at(0.07, 0.55) }).put({ pos: [0, 1, 4.8], tag: 'pear', scale: 1.7 })
     g.cylinder({ pos: [0, 0.5, 4.8], r: 0.42, h: 1, mat: 'marble_white' }); g.light({ pos: [0, 2.6, 4.8], color: '#ffe3a0', power: 0.7, range: 6 })
     g.use(pear, { label: 'Take the pear', hold: 0.8, r: 1.8, run: () => { pear.remove(); g.state.pear = true; g.sfx('gem'); g.hud.goal('Back out through the *gate*', { of: 'gate' }) } })
     g.zone({ pos: [0, -13], r: 1.8, tag: 'gate', enter: () => { if (g.state.pear) g.win({ text: 'It tastes of a hundred summers.', stats: { Time: `${Math.round(g.time)} s`, Alarms: g.alarm.times }, stars: 3 - Math.min(2, g.alarm.times) }) } })

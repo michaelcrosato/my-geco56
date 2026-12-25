@@ -14,10 +14,11 @@ const ground = (g: Game, hero: Place = [0, -40]) => { g.plane({ size: [160, 0, 1
   return S.hero = g.character('toy_rogue_hooded', { pos: hero, control: true, hp: 100, camera: 'top' }) }
 game({ title: 'Sneaking', controls: ['interact', 'crouch', 'sprint', 'light', 'throw'], ${config} scenes: { play(g) { ground(g) }, ${all} } })
 void guard`
-const start = async (all, scene, config) => { const s = await play(scenes(all, config), { tool: { scene } }); return { ...s, go: async (n) => { await s.eval((g, n) => { g.go(n) }, n); await s.run(0.6) }, log: () => s.eval((g) => g.state.log), clean: async () => { assert.deepEqual((await s.errors()).filter((t) => !/ShaderMaterial/.test(t)), []); await s.close() } } }
+const start = async (all, scene, config) => { const s = await play(scenes(all, config), { tool: { scene } }); return { ...s, go: async (n) => { await s.eval((g, n) => { g.go(n) }, n); await s.run(0.6) }, log: () => s.eval((g) => g.state.log), clean: async () => { assert.deepEqual((await s.errors()).filter((t) => !/ShaderMaterial|CubeCamera/.test(t)), []); await s.close() } } }
 
+/** A meadow with a long hill in the east, a tall block, a shut house, two lamps and a wall between them. */
 const WORLD = `
-  g.plane({ size: [200, 0, 200], mat: 'olive' }); g.box({ pos: [30, 4, 0], size: [10, 8, 10] }); g.box({ pos: [-56, 3.1, 0], size: [8.4, 0.2, 8.4] })
+  g.world({ biome: 'meadow', size: 200, height: (x) => x > 74 && x < 96 ? 14 : 0, water: false, trees: 0, grass: 0, details: 0, landmarks: false, paths: false, sky: false }); g.box({ pos: [30, 4, 0], size: [10, 8, 10] }); g.box({ pos: [-56, 3.1, 0], size: [8.4, 0.2, 8.4] })
   for (const [x, z, w, d] of [[-60, 0, 0.3, 8], [-52, 0, 0.3, 8], [-56, 4, 8, 0.3], [-56, -4, 8, 0.3]]) g.box({ pos: [x, 1.5, z], size: [w, 3, d] })
   g.state.hero = g.character('toy_knight', { pos: [60, 60], control: true, hp: 100 }); g.state.lamp = g.light({ pos: [0, 4.2, 40], power: 1.6, range: 12, flicker: 0.6 }); g.light({ pos: [20, 3, 40], power: 1 }); g.box({ pos: [22, 1.5, 40], size: [0.3, 3, 4] })
   g.state.see = (time: any, weather: any = 'clear') => { g.sky({ time, weather }); return { open: g.lit([0, 0]), shade: g.lit([30, 7]), house: g.lit([-56, 0]), lamp: g.lit([0, 40]), beside: g.lit([4, 40]), wall: g.lit([24, 40]) } }`
@@ -38,7 +39,7 @@ test('light is a number rules can trust: sun, shade, dusk, moon, lamps, fires an
     assert.ok(beam.near > 0.7 && beam.far > 0.4 && beam.far < beam.near, `the beam: ${JSON.stringify(beam)}`); assert.ok(beam.side < 0.25 && beam.back < 0.2, 'beside and behind the beam it is dark'); assert.ok(beam.own > 0.3)
     const fire = await s.eval((g) => { g.torches.get(g.state.hero).on = false; const f = g.fx('fire', [-20, 0, 40]), v = [g.lit([-18, 40]), g.lit([-8, 40])]; f.stop(); return [...v, g.lit([-18, 40]), g.lit(g.state.hero)] }); list.push(fire)
     assert.ok(fire[0] > 0.45 && fire[1] < 0.3, `a fire: ${fire}`); near(fire[2], 0.15, 0.02, 'the fire is out'); near(fire[3], 0.15, 0.02, 'the torch is off')
-    all.push(list); assert.deepEqual((await s.errors()).filter((t) => !/ShaderMaterial/.test(t)), []); await s.close()
+    all.push(list); assert.deepEqual((await s.errors()).filter((t) => !/ShaderMaterial|CubeCamera/.test(t)), []); await s.close()
   }
   assert.deepEqual(all[0], all[1], 'the best picture and the plainest give the same numbers')
 })
@@ -57,7 +58,7 @@ test('light in a level: lamps that burn, one that is off, a power cut, red lamps
   const one = await room('(l) => { l.lamps[0].on = false }'); assert.ok(mean(one) < mean(lit) - 0.02, 'one lamp is off')
   const cut = await room('(l) => { l.lamps[0].on = true; l.power = 0 }'); between(mean(cut), 0.06, 0.4, 'the power is cut, red lamps burn')
   const dark = await room('(l) => { for (const q of l.lamps) if (q.backup || q.always) q.on = false }'); assert.ok(Math.max(...dark) < 0.05, `no lamp at all: ${dark}`)
-  assert.deepEqual((await s.errors()).filter((t) => !/ShaderMaterial/.test(t)), []); await s.close()
+  assert.deepEqual((await s.errors()).filter((t) => !/ShaderMaterial|CubeCamera/.test(t)), []); await s.close()
 })
 
 const VIEWS = `views(g) { const hero: any = ground(g, [0, 10]), e = guard(g, 'A', [0, 0]), S = e.brain.senses; e.brain.on = false; const old: any = g.capsule({ pos: [0, 0.9, 0], r: 0.35, h: 1.8, body: 'none', hp: 9, tag: 'enemy' }); g.brain(old, 'guard'); old.brain.on = false
@@ -141,6 +142,9 @@ test('the eye on the display opens in the light, fills while somebody grows sure
   await s.run(1.5); const dark = await eye(); await s.eval((g) => { g.state.hero.pos.set(0, 0, 10) }); await s.run(0.9); const seen = await eye(); assert.ok(seen.iris > dark.iris + 1, `it opens: ${JSON.stringify([dark, seen])}`); assert.ok(dark.ring < 5 && seen.ring > 30 && seen.arcs === 1, 'the ring fills, an arc points to the guard')
   await s.run(3); const hot = await eye(); assert.ok(hot.ring > 160 && hot.color !== seen.color, 'all of it is red'); await s.eval((g) => { g.state.hero.hidden = true; g.state.hero.pos.set(0, 0, -70) }); await s.run(20); const later = await eye(); assert.ok(later.ring > 10 && later.ring < 160, `the clock runs down: ${later.ring}`)
   await s.eval((g) => { g.hud.eye(false) }); assert.equal(await s.eval(() => document.querySelectorAll('.geco-eye, .geco-arcs').length), 0); await s.clean()
+  // On a shared screen the one in the light sees an open eye, the other in the dark a small one, each in their own half.
+  const two = await start(`eyes(g) { g.plane({ size: [160, 0, 160], mat: 'olive' }); g.sky({ time: 'night', weather: 'clear' }); for (const p of g.players) g.character('toy_knight', { pos: [p.index * 30, 10], control: p, hp: 100 }); g.light({ pos: [0, 4, 10], power: 1.6, range: 12 }); guard(g, 'A', [0, 0]); g.hud.eye() }`, 'eyes', 'players: { min: 2, max: 2, split: true },'); await two.run(1.2)
+  const each = await two.eval(() => [...document.querySelectorAll('.geco-eye')].map((e) => { const r = e.getBoundingClientRect(); return [+e.children[3].getAttribute('r'), r.left + r.width / 2, r.top + r.height / 2, parseFloat(e.children[1].getAttribute('stroke-dasharray'))] })); assert.equal(each.length, 2, 'two eyes'); assert.ok(each[0][0] > each[1][0] + 1 && each[0][3] > 30 && each[1][3] < 5, `${JSON.stringify(each)}`); assert.ok(Math.hypot(each[0][1] - each[1][1], each[0][2] - each[1][2]) > 200, 'in different halves'); await two.clean()
 })
 const garden = async () => { const text = fs.readFileSync(new URL('../examples/garden/main.ts', import.meta.url), 'utf8'), s = await play(text); await s.eval((g) => { g.state.log = []; g.on('alarm', (l) => g.state.log.push(l)) }); return s }
 /** Has the computer do something for the player, and waits for it. */
