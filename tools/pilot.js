@@ -142,6 +142,8 @@
 
   // ---- looking for things a player would complain about ----
   const seen = (e) => { const s = getComputedStyle(e); return s.visibility !== 'hidden' && s.display !== 'none' && +s.opacity > 0.05 && e.getClientRects().length > 0 }
+  /** Where the controls under the thumbs are, while they can be seen: a replay and a table of results take them away. */
+  const thumbs = () => [...G().root.querySelectorAll('.geco-touch')].some((e) => +getComputedStyle(e).opacity > 0.05) ? G().inputs?.touchRects?.() ?? [] : []
   /** Letters as high as they are drawn, in pixels. offsetWidth is a whole number: only what it cannot explain is a scale. */
   const tall = (e) => { const w = e.getBoundingClientRect().width, o = e.offsetWidth; return parseFloat(getComputedStyle(e).fontSize) * (!w || !o || Math.abs(w - o) < 0.6 ? 1 : w / o) }
   /** The lines of words that an element has itself. Many fonts ask for much more height than their letters fill: that is left out. */
@@ -159,7 +161,7 @@
       if (tall(x.e) < (W < 1000 ? 10.5 : 11.5) && !x.e.closest('[data-touch]')) out.push(`The text "${x.t}" is only ${x.f.toFixed(0)} px high.|Players will not be able to read it; use the hud's own sizes.`)
     }
     for (let i = 0; i < leaves.length; i++) for (let j = i + 1; j < leaves.length; j++) { const a = leaves[i], b = leaves[j]; if (a.e.contains(b.e) || b.e.contains(a.e) || a.e.parentElement === b.e.parentElement && [a, b].every((x) => getComputedStyle(x.e).display === 'inline') /* words that flow on over several lines */ || a.e.closest('[data-world]') || b.e.closest('[data-world]')) continue; const w = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left), h = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top); if (w > 6 && h > 5 && w * h > 0.25 * Math.min(a.r.width * a.r.height, b.r.width * b.r.height)) { const za = a.e.closest('[data-layer]'), zb = b.e.closest('[data-layer]'); if (za === zb) out.push(`The texts "${a.t}" and "${b.t}" lie on top of each other.|Give them different places (at: 'top-left', …) or let g.hud stack them.`) } }
-    const touch = g.inputs?.touchRects?.() ?? []; const big = [...g.root.querySelectorAll('.ui-tl')].filter(seen).map((e) => ({ e, r: e.getBoundingClientRect(), t: e.getAttribute('aria-label') ?? '' })) // large lettering, letter by letter
+    const touch = thumbs(); const big = [...g.root.querySelectorAll('.ui-tl')].filter(seen).map((e) => ({ e, r: e.getBoundingClientRect(), t: e.getAttribute('aria-label') ?? '' })) // large lettering, letter by letter
     for (const r of touch) for (const x of [...leaves, ...big]) if (!x.e.closest('[data-touch],.ui-screen') && x.r.left < r.x + r.w && x.r.right > r.x && x.r.top < r.y + r.h && x.r.bottom > r.y && x.r.width < W * 0.8) out.push(`The text "${x.t}" lies under a touch control.|Move it to another corner.`)
     // The buttons under the thumb show the first word of a long name.
     const wide = (el) => { const r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect().width } // the words, not the box they stand in
