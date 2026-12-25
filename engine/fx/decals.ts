@@ -1,13 +1,13 @@
 // Marks on the ground and on walls: each is a box that paints whatever solid surface lies inside it, so it follows slopes and steps and never flickers.
 // Paint (scorch, blood, prints) colours what is there and keeps its light and shadow; glow (rings, magic circles, warnings) shines on top. One draw call each.
-import { BackSide, BoxGeometry, Color, CustomBlending, DstColorFactor, DynamicDrawUsage, GLSL3, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, Matrix4, Mesh, OneFactor, OneMinusSrcAlphaFactor, Quaternion, RawShaderMaterial, Texture, Vector3, Vector4, type Camera, type PerspectiveCamera } from 'three'
+import { BackSide, BoxGeometry, Color, CustomBlending, DstColorFactor, DynamicDrawUsage, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, Mesh, OneFactor, OneMinusSrcAlphaFactor, Quaternion, Texture, Vector3, type Camera } from 'three'
 import type { Game } from '../game'
 import { Entity } from '../core/entity'
 import { check, fail, suggest } from '../core/errors'
 import { clamp, fxRng, toColor, toVec, yawOf, type Place, type Tint } from '../core/math'
-import { GLOBALS } from '../render/chunks'
+import { Shader } from '../gpu/shader'
+import type { Uniforms } from '../gpu/wgsl'
 import { LAYER, SPRITES, type SpriteName } from './atlas'
-import { AIR, DEPTH_FRAG } from './particles'
 
 /** Shapes the shader draws itself, sharp at any size. */
 const SHAPES = { warn_circle: 1, warn_ring: 2, warn_cone: 3, warn_line: 4, circle: 5, target: 6, halo: 7, drop: 8 } as const
@@ -92,77 +92,77 @@ export class Telegraph implements PromiseLike<void> {
   inside(tag: string): any[] { return this.g.all(tag).filter((e: any) => this.has(e, typeof e.radius === 'number' ? e.radius : 0.3)) }
 }
 
-const VERT = /* glsl */`precision highp float; precision highp int; in vec3 position; in vec4 d0, d1, d2, d3, d4; uniform mat4 viewMatrix, projectionMatrix;
-flat out vec4 v0, v1, v2, v3, v4;
-vec3 turn( vec4 q, vec3 v ) { return v + 2.0 * cross( q.xyz, cross( q.xyz, v ) + q.w * v ); }
-void main() { v0 = d0; v1 = d1; v2 = d2; v3 = d3; v4 = d4; gl_Position = projectionMatrix * viewMatrix * vec4( d0.xyz + turn( d1, position * 2.0 * vec3( d2.x, d0.w, d2.y ) ), 1.0 ); }`
-const FRAG = /* glsl */`precision highp float; precision highp int; precision highp sampler2DArray; uniform sampler2DArray uAtlas; uniform sampler2D uNoise, uMap; uniform mat4 uCamWorld; uniform vec4 uProj; uniform vec2 uRes; uniform float gTime; uniform vec4 uToon; uniform vec3 cameraPosition;
-uniform vec3 gSunDir; flat in vec4 v0, v1, v2, v3, v4; out vec4 o;
-${DEPTH_FRAG}${AIR}
-vec3 back( vec4 q, vec3 v ) { return v - 2.0 * cross( q.xyz, q.w * v - cross( q.xyz, v ) ); }
-vec3 at( ivec2 p ) { float z = behind( p ); vec2 n = ( vec2( p ) + 0.5 ) / uRes * 2.0 - 1.0; return vec3( ( n + uProj.zw ) / uProj.xy * z, -z ); }
-float line( float d, float w ) { float a = fwidth( d ) + 1e-5; return 1.0 - smoothstep( w - a, w + a, abs( d ) ); }
-float inside( float d ) { float a = fwidth( d ) + 1e-5; return smoothstep( a, -a, d ); }
-/* a warning: outline, a wash over all of it, and a filling that grows until it strikes */
-vec4 warnAs( vec2 p, int kind, float R, float fill ) {
-  float w = max( 0.045, R * 0.012 ), r = length( p ), d, go; vec2 q = p;
-  if ( kind == 1 ) { d = r - R; go = r / R; }
-  else if ( kind == 2 ) { d = max( r - R, v4.x - r ); go = ( r - v4.x ) / max( R - v4.x, 1e-3 ); }
-  else if ( kind == 3 ) { float a = abs( atan( p.x, p.y ) ); d = max( r - R, r * sin( min( a - v4.x, 1.5708 ) ) ); go = r / R; }
-  else { d = max( abs( p.x ) - v2.x, max( -p.y, p.y - R ) ); go = p.y / R; }
-  float in0 = inside( d ), edge = line( d + w, w ), f = in0 * smoothstep( fill + fwidth( go ), fill, go ), front = in0 * smoothstep( 0.09 + fwidth( go ), 0.0, abs( go - fill ) ) * step( go, fill + 0.01 ) * step( 0.01, fill );
-  float run = kind == 4 ? abs( p.x ) * 0.9 - p.y : kind == 3 ? -r * 1.1 : r, st = smoothstep( 0.35, 0.65, abs( fract( run * ( kind == 4 ? 0.9 : 0.8 ) + gTime * 1.5 ) - 0.5 ) * 2.0 );
-  float last = smoothstep( 0.86, 1.0, fill ), blink = last * ( 0.5 + 0.5 * sin( gTime * 40.0 ) );
-  float al = clamp( edge * 0.9 + f * 0.5 + in0 * ( 0.2 + 0.08 * st ) + front * 0.3, 0.0, 0.94 ); return vec4( v3.rgb * ( al * 0.95 + edge * 0.9 + front * 0.8 + f * blink * 0.8 ) + vec3( 1.0 ) * ( edge * 0.12 + front * 0.22 + blink * f * 0.25 ), al );
+const CODE = /* wgsl */`#include air, behind, maths
+struct In { position: vec3f, at: vec4f, turned: vec4f, shape: vec4f, dye: vec4f, more: vec4f }
+struct Vary {
+  @flat at: vec4f,     // its middle, and half its depth
+  @flat turned: vec4f,
+  @flat shape: vec4f,  // half its width and length, what it is, its picture: below 0 one of the game's own
+  @flat dye: vec4f,
+  @flat more: vec4f,   // where its edge is, or the angle of a cone or the hole of a ring; how full; a number of its own; how strongly it glows
 }
-float rune( float a, float r, float n, float r0, float r1, float roll ) { float s = a * n; vec2 u = vec2( fract( s ), ( r - r0 ) / ( r1 - r0 ) ); if ( u.y < 0.0 || u.y > 1.0 ) return 0.0; u.x = ( u.x - 0.5 ) * 1.25 + 0.5; return smoothstep( 0.36, 0.5, textureLod( uAtlas, vec3( u, ${LAYER.rune}.0 + mod( floor( s ) * 5.0 + roll, 6.0 ) ), 0.0 ).a ); }
-vec4 circleAs( vec2 p, float t ) { // a circle of magic
-  float r = length( p ), a = atan( p.x, p.y ) / 6.2831853, w = 0.009, g = 0.0; float spin = gTime * 0.035 + t * 0.2;
-  g = max( line( r - 0.965, w * 1.5 ), max( line( r - 0.9, w * 0.8 ), max( line( r - 0.7, w ), line( r - 0.34, w * 0.9 ) ) ) ); g = max( g, rune( fract( a + spin ), r, 18.0, 0.72, 0.885, 1.0 ) * 0.95 );
-  for ( float k = 0.0; k < 2.0; k ++ ) { float b = ( a - spin * 1.6 + k / 6.0 ) * 6.2831853; float s = 2.0943951; float c = mod( b + s * 0.5, s ) - s * 0.5; g = max( g, line( r * cos( c ) - 0.35, w ) * step( r, 0.7 ) ); }
-  g = max( g, rune( fract( a - spin * 2.0 ), r, 6.0, 0.36, 0.52, 3.0 ) * 0.5 * step( 0.36, r ) ); g = max( g, line( r - 0.14, w * 0.8 ) ); float soft = exp( -abs( r - 0.93 ) * 9.0 ) * 0.3 + exp( -r * 3.0 ) * 0.25; soft *= step( r, 1.0 );
-  float open = smoothstep( 0.0, 0.18, v4.y * 1.3 - r * 0.3 - fract( a + 0.5 ) * 0.4 ); g *= open; soft *= open; float base = smoothstep( 1.0, 0.94, r ) * open * 0.42; return vec4( mix( v3.rgb, vec3( 1.0 ), 0.42 ) * g * 1.35 + v3.rgb * ( soft * 0.8 + base * 0.32 ), clamp( g * 0.9 + soft * 0.5 + base, 0.0, 1.0 ) ); }
-vec4 targetAs( vec2 p ) { float r = length( p ), a = atan( p.x, p.y ) + gTime * 0.9, s = abs( fract( a / 1.5707963 + 0.5 ) - 0.5 ) * 1.5707963; float g = line( r - 0.8, 0.045 ) * step( 0.24, s ), t = inside( max( abs( r - 0.84 ) - 0.13, s * r - 0.13 * smoothstep( 1.02, 0.66, r ) ) ); g = max( g, t ); float soft = exp( -abs( r - 0.8 ) * 11.0 ) * 0.35 * step( r, 1.0 ); return vec4( v3.rgb * ( g * 1.15 + soft ) + g * 0.06, clamp( g * 0.95 + soft * 0.6, 0.0, 1.0 ) ); }
-void main() {
-  ivec2 px = ivec2( gl_FragCoord.xy ); if ( texelFetch( tDepth, px, 0 ).r >= 0.99999 ) discard; vec3 vp = at( px ), wp = ( uCamWorld * vec4( vp, 1.0 ) ).xyz, q = back( v1, wp - v0.xyz ); float up = abs( q.y ) / v0.w;
-  vec2 u = q.xz / v2.xy; if ( up > 1.0 || abs( u.x ) > 1.0 || abs( u.y ) > 1.0 ) discard;
-  vec3 a = at( px + ivec2( 1, 0 ) ) - vp, b = vp - at( px - ivec2( 1, 0 ) ), c = at( px + ivec2( 0, 1 ) ) - vp, d = vp - at( px - ivec2( 0, 1 ) ); vec3 n = normalize( cross( abs( a.z ) < abs( b.z ) ? a : b, abs( c.z ) < abs( d.z ) ? c : d ) ); n = back( v1, mat3( uCamWorld ) * n );
-  float face = smoothstep( 0.15, 0.6, n.y ), k = v3.a * smoothstep( 1.0, 0.55, up ) * mix( v4.w > 0.0 ? 0.25 : 0.0, 1.0, face ); vec2 p = vec2( -u.x, u.y ); vec4 col; int kind = int( v2.z + 0.5 );
-  if ( kind >= 1 && kind <= 4 ) { vec2 m = vec2( p.x * v2.x, kind >= 3 ? ( u.y * 0.5 + 0.5 ) * v2.y * 2.0 : p.y * v2.y ); col = warnAs( m, kind, kind >= 3 ? v2.y * 2.0 : v2.x, v4.y ); }
-  else if ( kind == 5 ) col = circleAs( p, v4.z ); else if ( kind == 6 ) col = targetAs( p );
-  else if ( kind == 7 ) { float r = length( p ), g = smoothstep( 1.0, 0.72, r ) * smoothstep( 0.2, 0.78, r ), l = line( r - 0.8, 0.02 ); col = vec4( v3.rgb * ( g * 0.75 + l * 1.1 ) + l * 0.12, clamp( g * 0.65 + l * 0.6, 0.0, 1.0 ) ); }
-  else if ( kind == 8 ) { float r = length( p ), a = smoothstep( 1.0, 0.42, r ), l = smoothstep( 1.0, 0.93, r ) * smoothstep( 0.74, 0.9, r ); col = vec4( vec3( 0.03 * l ), a ); } // where somebody will land: dark, with a breath of light around it that shows on black ground
+fn turnBy(q: vec4f, v: vec3f) -> vec3f { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
+fn turnBack(q: vec4f, v: vec3f) -> vec3f { return v - 2.0 * cross(q.xyz, q.w * v - cross(q.xyz, v)); }
+@vertex fn corner(in: In) -> Vary { return Vary(g.viewProj * vec4f(in.at.xyz + turnBy(in.turned, in.position * 2.0 * vec3f(in.shape.x, in.at.w, in.shape.y)), 1), in.at, in.turned, in.shape, in.dye, in.more); }
+/// The solid surface behind a pixel, as the eye sees it.
+fn solidAt(px: vec2f) -> vec3f { let uv = px * g.texel; let z = behindDepth(uv); return vec3f(vec2f(uv.x * 2.0 - 1.0 + g.proj[2][0], 1.0 - uv.y * 2.0 + g.proj[2][1]) / vec2f(g.proj[0][0], g.proj[1][1]) * z, -z); }
+fn line(d: f32, w: f32) -> f32 { let a = fwidth(d) + 1e-5; return 1.0 - smoothstep(w - a, w + a, abs(d)); }
+fn inside(d: f32) -> f32 { let a = fwidth(d) + 1e-5; return smoothstep(a, -a, d); }
+/// A warning: outline, a wash over all of it, and a filling that grows until it strikes.
+fn warning(v: Vary, p: vec2f, kind: i32, R: f32) -> vec4f {
+  let hole = v.more.x; let fill = v.more.y; let w = max(0.045, R * 0.012); let r = length(p); var d = r - R; var go = r / R; var run = r;
+  if (kind == 2) { d = max(d, hole - r); go = (r - hole) / max(R - hole, 1e-3); }
+  else if (kind == 3) { d = max(d, r * sin(min(abs(atan2(p.x, p.y)) - hole, 1.5708))); run = -r * 1.1; }
+  else if (kind == 4) { d = max(abs(p.x) - v.shape.x, max(-p.y, p.y - R)); go = p.y / R; run = abs(p.x) * 0.9 - p.y; }
+  let all = inside(d); let soft = fwidth(go); let edge = line(d + w, w); let f = all * smoothstep(fill + soft, fill, go); let front = all * smoothstep(0.09 + soft, 0.0, abs(go - fill)) * step(go, fill + 0.01) * step(0.01, fill);
+  let st = smoothstep(0.35, 0.65, abs(fract(run * select(0.8, 0.9, kind == 4) + g.time * 1.5) - 0.5) * 2.0); let blink = smoothstep(0.86, 1.0, fill) * (0.5 + 0.5 * sin(g.time * 40.0));
+  let al = clamp(edge * 0.9 + f * 0.5 + all * (0.2 + 0.08 * st) + front * 0.3, 0.0, 0.94); return vec4f(v.dye.rgb * (al * 0.95 + edge * 0.9 + front * 0.8 + f * blink * 0.8) + edge * 0.12 + front * 0.22 + blink * f * 0.25, al);
+}
+fn runes(a: f32, r: f32, n: f32, r0: f32, r1: f32, roll: f32) -> f32 { let s = a * n; let u = vec2f((fract(s) - 0.5) * 1.25 + 0.5, (r - r0) / (r1 - r0)); let c = textureSampleLevel(atlas, atlasS, u, ${LAYER.rune} + i32(wrap(floor(s) * 5.0 + roll, 6.0)), 0).a; return select(0.0, smoothstep(0.36, 0.5, c), u.y >= 0.0 && u.y <= 1.0); }
+fn magic(v: Vary, p: vec2f) -> vec4f {
+  let r = length(p); let a = atan2(p.x, p.y) / (2.0 * PI); let w = 0.009; let spin = g.time * 0.035 + v.more.z * 0.2;
+  var c = max(max(line(r - 0.965, w * 1.5), line(r - 0.9, w * 0.8)), max(line(r - 0.7, w), line(r - 0.34, w * 0.9))); c = max(c, runes(fract(a + spin), r, 18.0, 0.72, 0.885, 1.0) * 0.95);
+  for (var k = 0.0; k < 2.0; k += 1.0) { let third = 2.0 * PI / 3.0; let b = (a - spin * 1.6 + k / 6.0) * 2.0 * PI; c = max(c, line(r * cos(wrap(b + third * 0.5, third) - third * 0.5) - 0.35, w) * step(r, 0.7)); }
+  c = max(c, runes(fract(a - spin * 2.0), r, 6.0, 0.36, 0.52, 3.0) * 0.5 * step(0.36, r)); c = max(c, line(r - 0.14, w * 0.8)); let open = smoothstep(0.0, 0.18, v.more.y * 1.3 - r * 0.3 - fract(a + 0.5) * 0.4); c *= open;
+  let haze = (exp(-abs(r - 0.93) * 9.0) * 0.3 + exp(-r * 3.0) * 0.25) * step(r, 1.0) * open; let base = smoothstep(1.0, 0.94, r) * open * 0.42; return vec4f(mix(v.dye.rgb, vec3f(1), 0.42) * c * 1.35 + v.dye.rgb * (haze * 0.8 + base * 0.32), clamp(c * 0.9 + haze * 0.5 + base, 0.0, 1.0));
+}
+fn crosshair(v: Vary, p: vec2f) -> vec4f {
+  let r = length(p); let s = abs(fract((atan2(p.x, p.y) + g.time * 0.9) / (0.5 * PI) + 0.5) - 0.5) * 0.5 * PI; let c = max(line(r - 0.8, 0.045) * step(0.24, s), inside(max(abs(r - 0.84) - 0.13, s * r - 0.13 * smoothstep(1.02, 0.66, r))));
+  let haze = exp(-abs(r - 0.8) * 11.0) * 0.35 * step(r, 1.0); return vec4f(v.dye.rgb * (c * 1.15 + haze) + c * 0.06, clamp(c * 0.95 + haze * 0.6, 0.0, 1.0));
+}
+@fragment fn paint(v: Vary) -> @location(0) vec4f {
+  let px = v.clip.xy; let e = solidAt(px); let at = (g.toWorld * vec4f(e, 1)).xyz; let q = turnBack(v.turned, at - v.at.xyz); let high = abs(q.y) / v.at.w; let u = q.xz / v.shape.xy; if (-e.z > g.nearFar.y * 0.98 || high > 1.0 || abs(u.x) > 1.0 || abs(u.y) > 1.0) { discard; }
+  // which way the surface faces, from its neighbours on the screen: only what looks towards the mark is marked
+  let a = solidAt(px + vec2f(1, 0)) - e; let b = e - solidAt(px - vec2f(1, 0)); let c = e - solidAt(px + vec2f(0, 1)); let d = solidAt(px - vec2f(0, 1)) - e; let n = turnBack(v.turned, (g.toWorld * vec4f(normalize(cross(select(b, a, abs(a.z) < abs(b.z)), select(d, c, abs(c.z) < abs(d.z)))), 0)).xyz);
+  let glow = v.more.w; var k = v.dye.a * smoothstep(1.0, 0.55, high) * mix(select(0.0, 0.25, glow > 0.0), 1.0, smoothstep(0.15, 0.6, n.y)); if (g.fog.x > 0.0) { k *= 1.0 - airAmount(at, g.eye); }
+  let p = vec2f(-u.x, u.y); let r = length(p); let kind = i32(v.shape.z + 0.5); var o: vec4f;
+  if (kind >= 1 && kind <= 4) { let long = kind >= 3; o = warning(v, vec2f(p.x * v.shape.x, select(p.y, u.y + 1.0, long) * v.shape.y), kind, select(v.shape.x, v.shape.y * 2.0, long)); }
+  else if (kind == 5) { o = magic(v, p); } else if (kind == 6) { o = crosshair(v, p); }
+  else if (kind == 7) { let c = smoothstep(1.0, 0.72, r) * smoothstep(0.2, 0.78, r); let l = line(r - 0.8, 0.02); o = vec4f(v.dye.rgb * (c * 0.75 + l * 1.1) + l * 0.12, clamp(c * 0.65 + l * 0.6, 0.0, 1.0)); }
+  else if (kind == 8) { o = vec4f(vec3f(0.03 * smoothstep(1.0, 0.93, r) * smoothstep(0.74, 0.9, r)), smoothstep(1.0, 0.42, r)); } // where somebody will land: dark, with a breath of light around it that shows on black ground
   else {
-    vec4 s = v2.w < 0.0 ? vec4( 0.5, 0.5, 0.0, 0.0 ) : texture( uAtlas, vec3( p * 0.5 + 0.5, v2.w ) ); vec3 base = v3.rgb; float f = s.a;
-    #ifdef PICTURE
-      vec4 m = texture( uMap, p * 0.5 + 0.5 ); f = m.a; base *= m.rgb;
-    #endif
-    float nz = texture( uNoise, wp.xz * 0.35 + v4.z * 7.0 ).b, wear = mix( v4.x, 1.0, v4.y ); f *= 0.8 + 0.4 * nz; float al = smoothstep( wear, wear + mix( 0.5, 0.12, uToon.x ), f );
-    #ifdef PICTURE
-      al = m.a;
-    #endif
-    if ( v4.w > 0.0 ) { col = vec4( ( base * ( 0.75 + 0.6 * s.b ) + s.b * 0.1 ) * al, al * 0.72 ); } else col = vec4( base * 3.4 * ( 1.0 - 0.25 * s.b ), al );
+    var base = v.dye.rgb; var al: f32; var core = 0.0;
+    if (v.shape.w < 0.0) { let t = textureSample(map, mapS, p * 0.5 + 0.5); base *= t.rgb; al = t.a; }
+    else { let s = textureSample(atlas, atlasS, p * 0.5 + 0.5, i32(v.shape.w + 0.5)); let wear = mix(v.more.x, 1.0, v.more.y); core = s.b; al = smoothstep(wear, wear + mix(0.5, 0.12, m.crisp), s.a * (0.8 + 0.4 * textureSample(noisy, noisyS, at.xz * 0.35 + v.more.z * 7.0).b)); }
+    if (glow > 0.0) { o = vec4f((base * (0.75 + 0.6 * core) + core * 0.1) * al, al * 0.72); } else { o = vec4f(base * 3.4 * (1.0 - 0.25 * core), al); }
   }
-  float air = gFog.x > 0.0 ? gecoAir( wp, cameraPosition ).a : 0.0; k *= 1.0 - air;
-  if ( v4.w > 0.0 ) o = vec4( col.rgb * v4.w, col.a ) * k; else { float m = col.a * k; o = vec4( col.rgb * m, m ); }
-  if ( o.a + o.r + o.g + o.b < 0.002 ) discard;
+  if (glow > 0.0) { o = vec4f(o.rgb * glow, o.a) * k; } else { o = vec4f(o.rgb, 1) * o.a * k; } if (o.r + o.g + o.b + o.a < 0.002) { discard; } return o;
 }`
 
 const RIM = [[1, 0], [-1, 0], [0, 1], [0, -1], [0.5, 0.5], [-0.5, 0.5], [0.5, -0.5], [-0.5, -0.5]], INST = 20, _q = new Quaternion(), _y = new Quaternion(), UP = new Vector3(0, 1, 0)
 class Group {
-  readonly mesh: Mesh; readonly geo = new InstancedBufferGeometry(); readonly buf: InstancedInterleavedBuffer; n = 0
-  constructor(cap: number, glow: boolean, uniforms: Record<string, any>, map?: Texture) {
-    const box = new BoxGeometry(1, 1, 1); this.geo.setAttribute('position', box.attributes.position); this.geo.setIndex(box.index); this.buf = new InstancedInterleavedBuffer(new Float32Array(cap * INST), INST); this.buf.setUsage(DynamicDrawUsage)
-    for (let i = 0; i < 5; i++) this.geo.setAttribute('d' + i, new InterleavedBufferAttribute(this.buf, 4, i * 4)); this.geo.instanceCount = 0
-    const m = new RawShaderMaterial({ name: glow ? 'glowing marks' : 'painted marks', glslVersion: GLSL3, vertexShader: VERT, fragmentShader: FRAG, uniforms: { ...GLOBALS, ...uniforms, uMap: { value: map ?? null } }, defines: map ? { PICTURE: 1 } : {}, side: BackSide, depthTest: false, depthWrite: false, transparent: true, blending: CustomBlending, blendSrc: glow ? OneFactor : DstColorFactor, blendDst: OneMinusSrcAlphaFactor })
-    this.mesh = new Mesh(this.geo, m); this.mesh.frustumCulled = false; this.mesh.matrixAutoUpdate = false; this.mesh.renderOrder = glow ? -8 : -10; this.mesh.name = m.name
+  readonly mesh: Mesh<InstancedBufferGeometry, Shader>; readonly buf: InstancedInterleavedBuffer; n = 0
+  constructor(cap: number, glow: boolean, shared: Uniforms, map?: Texture) {
+    const box = new BoxGeometry(1, 1, 1), geo = new InstancedBufferGeometry(); geo.setAttribute('position', box.attributes.position); geo.setIndex(box.index); this.buf = new InstancedInterleavedBuffer(new Float32Array(cap * INST), INST); this.buf.setUsage(DynamicDrawUsage); geo.instanceCount = 0
+    ;['at', 'turned', 'shape', 'dye', 'more'].forEach((k, i) => geo.setAttribute(k, new InterleavedBufferAttribute(this.buf, 4, i * 4)))
+    this.mesh = new Mesh(geo, new Shader({ name: glow ? 'glowing marks' : 'painted marks', code: CODE, uniforms: { ...shared, map: { value: map ?? null } }, side: BackSide, depthTest: false, depthWrite: false, transparent: true, blending: CustomBlending, blendSrc: glow ? OneFactor : DstColorFactor, blendDst: OneMinusSrcAlphaFactor }))
+    this.mesh.frustumCulled = false; this.mesh.matrixAutoUpdate = false; this.mesh.renderOrder = glow ? -8 : -10; this.mesh.name = this.mesh.material.name
   }
 }
 export class Decals {
   readonly list: Decal[] = []; readonly groups = new Map<string, Group>(); readonly cap: number
-  private own = { uCamWorld: { value: new Matrix4() }, uProj: { value: new Vector4() } }
-  constructor(readonly g: Game, readonly shared: Record<string, any>, readonly floorAt: (p: Vector3, up?: number) => number) { this.cap = g.render.quality.name === 'low' ? 96 : 256; this.group('paint'); this.group('glow') }
-  group(key: string, map?: Texture) { let x = this.groups.get(key); if (!x) this.groups.set(key, x = new Group(map ? 32 : this.cap, key.startsWith('glow'), { ...this.shared, ...this.own }, map)); return x }
+  constructor(readonly g: Game, readonly shared: Uniforms, readonly floorAt: (p: Vector3, up?: number) => number) { this.cap = g.render.quality.name === 'low' ? 96 : 256; this.group('paint'); this.group('glow') }
+  private group(key: string, map?: Texture) { let x = this.groups.get(key); if (!x) this.groups.set(key, x = new Group(map ? 32 : this.cap, key.startsWith('glow'), this.shared, map)); return x }
   private push(d: Decal) { if (this.list.length >= this.cap) { const i = this.list.findIndex((x) => x._life < Infinity); this.list.splice(Math.max(0, i), 1)[0].alive = false } this.list.push(d); return d }
 
   add(what: DecalName | string | Texture, at: Place | Entity, o: DecalOptions = {}): Decal {
@@ -212,8 +212,9 @@ export class Decals {
       d._deep = Math.min(d._deep, most * 1.25 + 0.3)
     }
   }
+  /** Hands the marks before a camera to the graphics card. */
   view(cam: Camera) {
-    const pm = (cam as PerspectiveCamera).projectionMatrix.elements, c = cam.matrixWorld.elements; this.own.uCamWorld.value.copy(cam.matrixWorld); this.own.uProj.value.set(pm[0], pm[5], pm[8], pm[9]); for (const g of this.groups.values()) g.n = 0
+    const c = cam.matrixWorld.elements; for (const g of this.groups.values()) g.n = 0
     for (const d of this.list) {
       if (d._age < 0) continue
       let w = d.w, l = d.l, a = d.opacity, glow = d._glow, t = d._life === Infinity ? 0 : clamp(d._age / d._life)
@@ -226,11 +227,11 @@ export class Decals {
       b[o] = d.pos.x; b[o + 1] = d.pos.y; b[o + 2] = d.pos.z; b[o + 3] = deep; b[o + 4] = _q.x; b[o + 5] = _q.y; b[o + 6] = _q.z; b[o + 7] = _q.w; b[o + 8] = w; b[o + 9] = l; b[o + 10] = d._kind; b[o + 11] = d._tex ? -1 : d._layer
       b[o + 12] = d.color.r; b[o + 13] = d.color.g; b[o + 14] = d.color.b; b[o + 15] = a; b[o + 16] = d._a; b[o + 17] = d._fill ? clamp(d._age / d._fill) : d._kind === 5 ? clamp(d._age * 1.6) : 0; b[o + 18] = d._layer * 0.37 + d.rot; b[o + 19] = glow
     }
-    for (const g of this.groups.values()) { g.geo.instanceCount = g.n; if (g.n) { g.buf.clearUpdateRanges(); g.buf.addUpdateRange(0, g.n * INST); g.buf.needsUpdate = true } }
+    for (const x of this.groups.values()) { const m = x.mesh; m.geometry.instanceCount = x.n; m.visible = x.n > 0; if (!m.parent) this.g.render.pipeline.late.add(m); if (x.n) { x.buf.clearUpdateRanges(); x.buf.addUpdateRange(0, x.n * INST); x.buf.needsUpdate = true } }
   }
   /** Takes everything away, and with it what was made for textures of the game's own. */
   clear() {
     for (const d of this.list) d.alive = false; this.list.length = 0
-    for (const [k, x] of this.groups) if (k !== 'paint' && k !== 'glow') { x.mesh.removeFromParent(); x.geo.dispose(); (x.mesh.material as RawShaderMaterial).dispose(); this.groups.delete(k) }
+    for (const [k, x] of this.groups) if (k !== 'paint' && k !== 'glow') { x.mesh.removeFromParent(); x.mesh.geometry.dispose(); x.mesh.material.dispose(); this.groups.delete(k) }
   }
 }
