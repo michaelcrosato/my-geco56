@@ -112,14 +112,16 @@ test('a name finds what a game has in its place, then what the model does instea
   const toy = await who('toy', 'toy_knight'); assert.equal(name(toy, 'hit_head'), 'toy/hit'); assert.equal(name(toy, 'fours_walk'), 'toy/crawl'); for (const id in BODY) { const r = await who(id, BODY[id]); assert.deepEqual(base('universal').filter((n) => !r.get(n)), [], `${id}: moves of the set that show nothing`) }
 })
 
-/** In the page: by how many degrees, and how many metres at the hips, a body with nothing but a clip on its bones is off what the table of that clip says, which is made for a body of the family's own size. */
+/** In the page: by how many degrees, and how many metres at the hips, a body with nothing but a clip on its bones, as the animator puts it there, is off what the table of that clip says, which is made for a body of the family's own size. */
 const OFF = `import { ON, PLACE, Repertoire, TURN } from 'geco/char/motion/clips'
+import { Animator } from 'geco/char/anim'
+import { clone } from 'three/addons/utils/SkeletonUtils.js'
 const off = (e: any, name: string, seconds: number) => {
-  const A = e.anim, info = e.rig.info.bones, t = new Repertoire(e).get(name)!, f = Math.round(seconds * 30), away = new THREE.Quaternion(), own = ['hips', 'spine', 'middle', 'chest', 'neck', 'head', ...['L', 'R'].flatMap((s) => ['shoulder', 'arm', 'forearm', 'hand'].map((k) => k + s)), ...['L', 'R'].flatMap((s) => ['thigh', 'calf', 'foot', 'toe'].map((k) => k + s))].map((k) => A.bones[e.rig.index.get(info[k])])
-  const turns = () => { A.extra.clear(); A.hipDrop = 0; A.pose(); e._ob.updateMatrixWorld(true); e.model.getWorldQuaternion(away).invert(); return own.map((b) => b?.getWorldQuaternion(new THREE.Quaternion()).premultiply(away)) }, was = [A.base, A.actions, A.idleT], at = () => e.model.worldToLocal(own[0].getWorldPosition(new THREE.Vector3()))
-  A.actions = []; A.base = []; const rest = turns(), size = at().y / e.rig.info.hips; A.base = [{ clip: { ...e._clip(name), speed: 0, loop: false }, w: 1 }]; A.idleT = f / 30; const now = turns(), D: THREE.Quaternion[] = []; let worst = 0
+  const body = clone(e.model), A: any = new Animator(e.rig, body), info = e.rig.info.bones, t = new Repertoire(e).get(name)!, f = Math.round(seconds * 30), away = new THREE.Quaternion(), own = ['hips', 'spine', 'middle', 'chest', 'neck', 'head', ...['L', 'R'].flatMap((s) => ['shoulder', 'arm', 'forearm', 'hand'].map((k) => k + s)), ...['L', 'R'].flatMap((s) => ['thigh', 'calf', 'foot', 'toe'].map((k) => k + s))].map((k) => A.bones[e.rig.index.get(info[k])])
+  const turns = () => { A.extra.clear(); A.hipDrop = 0; A.pose(); body.updateMatrixWorld(true); body.getWorldQuaternion(away).invert(); return own.map((b) => b?.getWorldQuaternion(new THREE.Quaternion()).premultiply(away)) }, at = () => body.worldToLocal(own[0].getWorldPosition(new THREE.Vector3()))
+  const rest = turns(), size = at().y / e.rig.info.hips; A.base = [{ clip: { ...e._clip(name), speed: 0, loop: false }, w: 1 }]; A.idleT = f / 30; const now = turns(), D: THREE.Quaternion[] = []; let worst = 0
   for (let s = 0; s < 22; s++) { const o = (f * 22 + s) * 4, d = new THREE.Quaternion(t.q[o] * TURN, t.q[o + 1] * TURN, t.q[o + 2] * TURN, t.q[o + 3] * TURN).normalize(); D.push(ON[s] < 0 ? d : D[ON[s]].clone().multiply(d)); if (now[s]) worst = Math.max(worst, D[s].angleTo(now[s]!.multiply(rest[s]!.invert())) * 180 / Math.PI) }
-  const place = at().distanceTo(new THREE.Vector3().fromArray(t.hip, f * 3).multiplyScalar(PLACE * size)); [A.base, A.actions, A.idleT] = was; return [worst, place]
+  const place = at().distanceTo(new THREE.Vector3().fromArray(t.hip, f * 3).multiplyScalar(PLACE * size)); return [worst, place]
 }`
 
 test('in a game: who names no clip can show the whole set, who names one gets it too, and animals keep their own', async () => {

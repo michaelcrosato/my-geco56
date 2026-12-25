@@ -7,12 +7,12 @@ import { play } from './harness.mjs'
 import { parse } from './motion-kit.mjs'
 
 const dir = new URL('../examples/playground/', import.meta.url), read = (f) => fs.readFileSync(new URL(f, dir), 'utf8'), files = Object.fromEntries(fs.readdirSync(dir, { recursive: true }).filter((f) => f.endsWith('.ts') && f !== 'main.ts').map((f) => [f, read(f)]))
-const main = `import { SIZE } from './sizes'; import { STATIONS as ALL } from './stations'; import { PLACES, placeOf } from './yard'; import { HALF } from './land'; import { linesOf } from './signs'; import { drive, keys, parse } from './keys'; import { BODIES } from './bodies'; import { code } from './feel'; import { NAMES } from 'geco/char/motion/law'; import { HABITS } from 'geco/char/motion/habits'
-${read('main.ts').replace('tools(g, place)', 'tools(g, place); g.state.T = { SIZE, ALL, PLACES, placeOf, HALF, linesOf, drive, keys, parse, BODIES, code, NAMES, HABITS }')}`
+const main = `import { SIZE } from './sizes'; import { STATIONS as ALL } from './stations'; import { PLACES, placeOf } from './yard'; import { HALF } from './land'; import { linesOf } from './signs'; import { drive, keys, parse } from './keys'; import { BODIES } from './bodies'; import { DRIVE } from 'geco/char/motion/drive'; import { NAMES } from 'geco/char/motion/law'; import { HABITS } from 'geco/char/motion/habits'
+${read('main.ts').replace('tools(g, place)', 'tools(g, place); g.state.T = { SIZE, ALL, PLACES, placeOf, HALF, linesOf, drive, keys, parse, BODIES, DRIVE, NAMES, HABITS }')}`
 /** The playground as it is, with its tables in g.state.T. watch() lets a script run and writes down what came of it, hud() is what stands on the screen. */
 const open = async (o = {}) => {
   const s = await play(main, { files, ...o }); await s.eval(() => {
-    window.hud = () => [...window.__geco.g.root.querySelectorAll('.h-it')].map((e) => e.textContent).join(' | ')
+    window.hud = () => [...window.__geco.g.root.querySelectorAll('.ui-it')].map((e) => e.textContent).join(' | ')
     window.watch = async (script, limit = 40) => {
       const { g } = window.__geco, out = { moves: [], on: [], path: [], top: -9, fast: 0, still: 0, way: 0, bells: 0 }, off = g.on('bell', () => { out.bells++ }), t0 = g.clock.tick; let over = false, rest = 0, was; script.then(() => { over = true })
       while (!over && g.clock.tick - t0 < limit * 60) {
@@ -118,8 +118,7 @@ test('tools: slow motion, one step at a time, the skeleton, start again here, an
   await s.eval((g) => { const y = g.state.yard; y.begin(y.start('hill')) }); await s.run(0.3); await s.eval(async (g) => { g.player.input.set({ move: [0, 1] }); await window.__geco.tick(60); g.player.input.free() }); await press('KeyR', 0.1); const at = await s.eval((g) => g.player.entity.pos.toArray()); assert.ok(Math.hypot(at[0] + 15, at[2] - 24.4) < 0.1, `again at ${at}`)
   // Settings: whoever plays, his speed, his skills; and every number of the feel, which prints itself.
   await s.eval((g) => { g.pause(); g.ui.shell.settings() }); await s.run(0.3); const rows = await s.eval((g) => g.root.querySelector('.ui-settings').textContent); for (const w of ['Body', 'Speed', 'Skeleton', 'Moves: ledge', 'Start again here', 'Feel']) assert.ok(rows.includes(w), `no row "${w}"`)
-  await s.eval((g) => { const row = [...g.root.querySelectorAll('.ui-row')].find((x) => x.textContent.startsWith('Feel')); g.ui.nav.focus(row, true) }); await k.press('Enter'); await s.run(0.3); await k.press('ArrowRight'); await s.run(0.05); const one = await s.eval((g) => [g.state.T.code(), g.root.querySelector('pre').textContent, Object.keys(g.save.feel).length]); assert.match(one[0], /^DRIVE: \{ \w+: [\d.]+ \}$/); assert.equal(one[1], one[0]); assert.equal(one[2], 1)
-  await k.press('Enter'); await s.run(0.05); assert.equal(await s.eval((g) => g.state.T.code()), '', 'a press puts back what it was'); await fine(s)
+  await s.eval((g) => { const row = [...g.root.querySelectorAll('.ui-row')].find((x) => x.textContent.startsWith('Feel')); g.ui.nav.focus(row, true) }); await k.press('Enter'); await s.run(0.3); assert.match(await s.eval((g) => g.root.textContent), /gather/); await s.eval((g) => { g.ui.nav.top.back(); g.ui.nav.top?.back?.(); g.resume() }); await fine(s)
 })
 
 test('a double shows it: he begins where the station begins, does it and goes, and the player stays who and where he is', async () => {

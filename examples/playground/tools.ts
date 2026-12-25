@@ -4,7 +4,7 @@ import type { ControlsOptions, Game } from 'geco'
 import { WORDS, type Word } from 'geco/char/motion/law'
 import { another, BODIES } from './bodies'
 import { skeleton } from './bones'
-import { feel, recall } from './feel'
+import { feel } from './feel'
 import type { Body } from './keys'
 import type { Place } from './yard'
 
@@ -21,7 +21,7 @@ export function tools(g: Game, place: Place) {
   const me = () => g.player.entity as Body, skills = () => (me() as unknown as { skills: Record<string, unknown> }).skills, sets: Record<string, boolean> = {}, pace = (v: number) => { speed = g.speed = v; if (still) { still = false; g.pace = undefined } }, bones = (on: boolean) => { if (on === !!show) return; show?.remove(); show = on ? skeleton(g, place) : undefined }
   const wound = (v: number) => { health = v; if (v < 1 || me().maxHp) { me().maxHp = 100; me().hp = 100 * v } }
   const change = (i: number) => { const old = me(), { pos, yaw } = old, cam = g.player.camera, look = cam.yaw; g.state.body = i; old.remove(); another(g, { pos: [pos.x, pos.y, pos.z], rot: yaw, control: true, skills: true }); Object.assign(skills(), sets); me().jumps = jumps; wound(health); cam.yaw = look; cam.cut(); if (show) { bones(false); bones(true) } }
-  recall(g.save.feel); g.onEnd(() => { g.pace = undefined })
+  feel(g); g.onEnd(() => { g.pace = undefined })
 
   // One step: the first press stops the world, each further press lets it go on for a sixtieth of a second, held for eight a second.
   // What is held or tapped meanwhile counts for that step, so one can see what a press does from the first picture on.
@@ -48,5 +48,5 @@ export function tools(g: Game, place: Place) {
   rows.push({ icon: 'user', label: 'Body', pick: BODIES.map(([label], id) => ({ id, label })), get: () => g.state.body ?? 0, set: change }, { icon: 'turtle', label: 'Speed', pick: SPEEDS.map((s) => ({ id: s, label: s === 1 ? 'Normal' : `× ${s}` })), get: () => speed, set: pace },
     { icon: 'heart', label: 'Health', pick: [{ id: 1, label: 'Full' }, { id: 0.4, label: 'Hurt' }, { id: 0.12, label: 'Hardly alive' }], get: () => health, set: wound }, { icon: 'skeleton', label: 'Skeleton', note: 'Bones, holds, reasons', toggle: true, get: () => !!show, set: bones },
     ...(Object.keys(WORDS) as Word[]).filter((w) => skills()[w]).map((w) => ({ icon: 'person_simple_run', label: `Moves: ${w}`, toggle: true, get: () => !!skills()[w], set: (v: boolean) => { skills()[w] = sets[w] = v } })),
-    { icon: 'feather', label: 'Jumps in the air', pick: [{ id: 1, label: 'None' }, { id: 2, label: 'One' }, { id: 3, label: 'Two' }], get: () => jumps, set: (v) => { me().jumps = jumps = v } }, { icon: 'steps', label: 'Step by step', note: 'Each press is 1/60 s', run: () => { g.resume(); freeze() } }, { icon: 'restart', label: 'Start again here', run: () => { place.begin(mark); g.resume() } }, { icon: 'sliders', label: 'Feel', note: 'All its numbers, as sliders', run: () => feel(g) })
+    { icon: 'feather', label: 'Jumps in the air', pick: [{ id: 1, label: 'None' }, { id: 2, label: 'One' }, { id: 3, label: 'Two' }], get: () => jumps, set: (v) => { me().jumps = jumps = v } }, { icon: 'steps', label: 'Step by step', note: 'Each press is 1/60 s', run: () => { g.resume(); freeze() } }, { icon: 'restart', label: 'Start again here', run: () => { place.begin(mark); g.resume() } }, { icon: 'sliders', label: 'Feel', note: 'All its numbers, as sliders', run: () => g.dev.open() })
 }
