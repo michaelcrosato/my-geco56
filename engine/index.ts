@@ -59,7 +59,7 @@ export { part } from './gpu/wgsl'
 export { effect } from './render/passes'
 
 import { builtinPlugins } from './game'
-import { loadPhysics, physicsPlugin } from './physics/physics'
+import { physicsPlugin } from './physics/physics'
 import { renderPlugin } from './render/renderer'
 import { batchPlugin } from './render/batch'
 import { materialsPlugin } from './render/materials'
@@ -97,7 +97,5 @@ import { uiPlugin } from './ui/ui'
 import { attractPlugin } from './ui/attract'
 import { netPlugin } from './net/net'
 
-const load = physicsPlugin.install!
-physicsPlugin.install = async (g) => { (globalThis as any).__gecoWasm = await g.assets.bytes('data', 'rapier'); await loadPhysics(); load(g) }
 // Install order. Each plugin's own order decides when its step and frame hooks run. Attract mode comes first, because it hears of every key and finger before anybody else.
 builtinPlugins(attractPlugin, townPlugin, pulsePlugin, physicsPlugin, renderPlugin, batchPlugin, materialsPlugin, propsPlugin, sculptPlugin, inputPlugin, skyPlugin, worldPlugin, levelPlugin, characterPlugin, creaturePlugin, heroPlugin, aiPlugin, combatPlugin, fallsPlugin, shooterPlugin, dreadPlugin, hidePlugin, devicesPlugin, papersPlugin, vehiclePlugin, flightPlugin, racingPlugin, defensePlugin, gridPlugin, storyPlugin, matchPlugin, battlePlugin, rhythmPlugin, fxPlugin, audioPlugin, uiPlugin, netPlugin, replayPlugin)

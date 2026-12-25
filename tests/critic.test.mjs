@@ -110,7 +110,7 @@ test('how big a game gets is its own affair: no command and no page of the docs 
 
 test('the page: loading screen in the colours of the game, title of the game and not of a scene, names of classes only', async () => {
   const b = await buildGame(findGame(make(`import { game } from 'geco'\nconst shop = { title: 'Seeds', look: 'horror' }; void shop\ngame({ title: 'Red & Blue', look: 'neon', theme: { accent: '#12ab34' }, play(g) { g.plane({ size: [9, 0, 9] }); g.state.label = g.box({ tag: 'crate' }).label; const small = () => 1; g.state.small = small.name } })`)))
-  assert.match(b.html, /<title>Red &amp; Blue<\/title>/); assert.match(b.html, /<div id="geco-load" data-font="\w+"><h1>Red &amp; Blue/); assert.match(b.html, /#geco-load b,[^}]*background:rgb\(\d+,\d+,\d+\)/); assert.match(b.html, /scaleX\(0\.3\d+\)/)
+  assert.match(b.html, /<title>Red &amp; Blue<\/title>/); assert.match(b.html, /<div id="geco-load" class="geco-first" data-font="\w+"><main><h1 data-load="title">Red &amp; Blue/); assert.match(b.html, /--load-bar:#[0-9a-f]{6}/); assert.match(b.html, /__gecoLoad\.got\(\d+\)/)
   const s = await openPlay(b, { sees: false, tool: { scene: 'play', quality: 'low' } }); assert.equal(await s.page.evaluate(() => window.__geco.g.state.label), 'Prop "crate"'); await s.close()
 })
 
@@ -124,7 +124,7 @@ test('shaders are translated before the first picture, and once', { timeout: 180
   if ((await browser()).gpu === 'software') return
   const b = await buildGame(findGame(make(game(`g.world({ biome: 'meadow', size: 90 }); g.character('ranger_f', { control: true }); g.creature('cat', { pos: [2, 2] }); g.model((m) => { m.paint('wood'); m.box(1) }).put({ pos: [3, 0] })`))))
   const ctx = await (await browser()).newContext({ viewport: { width: 640, height: 360 } }), page = await ctx.newPage()
-  await page.addInitScript(() => { const n = window.__made = { early: 0, late: 0 }, P = GPUDevice.prototype; for (const k of ['createRenderPipeline', 'createRenderPipelineAsync']) { const make = P[k]; P[k] = function (d) { n[document.querySelector('#geco-load b')?.style.transform.match(/0\.8[6-9]|0\.9|scaleX\(1/) ? 'late' : 'early']++; return make.call(this, d) } } })
+  await page.addInitScript(() => { const n = window.__made = { early: 0, late: 0 }, P = GPUDevice.prototype; for (const k of ['createRenderPipeline', 'createRenderPipelineAsync']) { const make = P[k]; P[k] = function (d) { n[window.__gecoLoad.board.all >= 0.86 ? 'late' : 'early']++; return make.call(this, d) } } })
   await page.goto(pathToFileURL(b.file).href); await page.waitForFunction(() => window.__geco?.ready, null, { timeout: 120000 }); const made = await page.evaluate(() => ({ ...window.__made, all: window.__geco.g.render.info.shaders, twice: window.__geco.g.render.info.late }))
   assert.deepEqual(made.twice, [], JSON.stringify(made)); assert.equal(await page.evaluate(() => !!document.querySelector('#geco-load')) || true, true); await ctx.close()
 })

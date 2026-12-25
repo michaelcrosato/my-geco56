@@ -4,13 +4,16 @@ import fs from 'node:fs'
 import path from 'node:path'
 import zlib from 'node:zlib'
 import { createHash } from 'node:crypto'
-import { addByCalls, callsIn } from './calls.mjs'
+import { addByCalls, callsIn, solidIn } from './calls.mjs'
 import { ASSETS, loadCatalog } from './catalog.mjs'
-import { heard, may, namesIn } from './names.mjs'
+import { plain, readConfig } from './config.mjs'
+import { heard, may, namesIn, place } from './names.mjs'
+import { block, pageOf } from './page.mjs'
+import { like, reason } from './parts.mjs'
 import { recordGame } from './voice.mjs'
+import { closest } from './words.mjs'
 
-export const ROOT = path.resolve(import.meta.dirname, '..')
-const TARGET = ['chrome87', 'safari15', 'firefox100']
+export const ROOT = path.resolve(import.meta.dirname, '..'), TARGET = ['chrome87', 'safari15', 'firefox100']
 const ENTRIES = ['main.ts', 'main.js', 'game.ts', 'game.js', 'index.ts', 'index.js']
 
 /** Finds a game folder from a name or a path. */
@@ -39,7 +42,9 @@ const rapier = {
     })
   },
 }
-const names = {
+/** Where nothing in a game is solid, a world that is always empty takes the library's place. */
+const air = { name: 'no-physics', setup(b) { b.onResolve({ filter: /^@dimforge\/rapier3d-compat$/ }, () => ({ path: path.join(ROOT, 'engine/physics/none.ts') })) } }
+const ids = {
   name: 'three-names', setup(b) {
     b.onLoad({ filter: /three[\\/]build[\\/]three\.core\.js$/ }, (a) => {
       const src = fs.readFileSync(a.path, 'utf8'), out = src.replace(/function generateUUID\(\) \{[\s\S]*?\n\}/, "let _made = 0;\nfunction generateUUID() { return 'o' + ( ++ _made ).toString( 36 ); }")
@@ -57,33 +62,43 @@ const engine = {
     b.onResolve({ filter: /^(three|three\/.*|@dimforge\/.*|meshoptimizer.*|fflate)$/ }, async (a) => a.pluginData === 'x' ? undefined : b.resolve(a.path, { resolveDir: ROOT, kind: a.kind, pluginData: 'x' }))
   },
 }
-/** Works out which library assets a game needs. */
-export function chooseAssets(words, catalog, extra = []) {
-  const chosen = new Map(), missing = []
-  const icons = new Set(), add = (key, why) => { if (chosen.has(key)) return; if (key.startsWith('icon:')) { icons.add(key.slice(5)); return } const m = catalog.get(key); if (!m) { missing.push([key, why]); return } chosen.set(key, m); for (const n of m.needs ?? []) add(n, key) }
-  const needs = catalog.needs
-  for (const k of needs.always) add(k, 'the engine')
-  const list = [...words, ...extra]
-  for (const w of list) {
-    for (const kind of catalog.kinds) if (catalog.has(kind, w) && (kind === 'ambience' ? heard(words, w) : may(words, w, kind))) add(`${kind}:${w}`, `"${w}"`)
-    if (needs.words[w]) for (const k of needs.words[w]) if (k.startsWith('ambience:') ? heard(words, w) || words.weather.has(w) : may(words, w, k.startsWith('font:') ? 'fonts' : 'needs') || (k.startsWith('font:') && may(words, w, 'needs'))) add(k, `"${w}"`)
+/**
+ * Works out which library assets a game needs: those its words and calls stand for and what these need in turn. only: nothing but these names and patterns. What words.off names stays out.
+ * why tells for each what brought it: { word }, a word or a key of engine/needs, { for }, another asset, { move, of }, a move of a character, or a text.
+ */
+export function chooseAssets(words, catalog, { only } = {}) {
+  const chosen = new Map(), missing = [], icons = new Set(), why = new Map(), off = (words.off ?? []).map(like), needs = catalog.needs
+  const add = (key, w) => { if (chosen.has(key)) return; if (key.startsWith('icon:')) { icons.add(key.slice(5)); return } if (!w.for && off.some((no) => no(key))) return; const m = catalog.get(key); if (!m) { missing.push([key, w]); return } chosen.set(key, m); why.set(key, w); for (const n of m.needs ?? []) add(n, { for: key }) }
+  for (const k of needs.always) add(k, 'the engine, always')
+  const every = (pattern, w) => { const is = like(pattern); let n = 0; for (const kind of catalog.kinds) for (const x of catalog.names(kind)) if (is(`${kind}:${x}`)) { n++; add(`${kind}:${x}`, w) } return n }
+  if (only) { for (const x of only) if (!every(x, `assets: { only: '${x}' }`)) missing.push([x, 'only']) } else {
+    for (const w of words) {
+      for (const kind of catalog.kinds) if (catalog.has(kind, w) && (kind === 'ambience' ? heard(words, w) : may(words, w, kind))) add(`${kind}:${w}`, { word: w })
+      if (needs.words[w]) for (const k of needs.words[w]) if (k.startsWith('ambience:') ? heard(words, w) || words.weather.has(w) : may(words, w, k.startsWith('font:') ? 'fonts' : 'needs') || (k.startsWith('font:') && may(words, w, 'needs'))) add(k, { word: w })
+    }
+    addByCalls(needs.words, words.calls ?? new Set(), (w) => words.has(w) && may(words, w, 'needs'), (k, key) => add(k, { word: key.slice(1, -1) }))
+    for (const w of words) if (w.includes('*') && /^[\w:/*-]+$/.test(w) && w.length > 2) every(w, { word: w })
   }
-  addByCalls(needs.words, words.calls ?? new Set(), (w) => list.includes(w) && may(words, w, 'needs'), add)
-  for (const w of list) if (w.includes('*') && /^[\w:/*-]+$/.test(w) && w.length > 2) { const re = new RegExp('^' + w.replace(/[/]/g, '\\/').replace(/\*/g, '.*') + '$'); for (const kind of catalog.kinds) for (const n of catalog.names(kind)) if (re.test(n) || re.test(`${kind}:${n}`)) add(`${kind}:${n}`, w) }
   // Characters bring the shared moves of their skeleton: the basic set, and any move the code names.
   const moves = new Set(words); for (const w of [...words, ...words.calls ?? []]) for (const m of needs.moves[w] ?? []) moves.add(m)
-  for (const m of [...chosen.values()]) {
+  for (const [key, m] of [...chosen]) {
     const rig = m.rig && catalog.rigs[m.rig]; if (!rig) continue
-    const want = new Set(moves); for (const w of moves) if (rig.also && Object.hasOwn(rig.also, w)) for (const x of rig.also[w]) want.add(x)
-    for (const [move, clip] of Object.entries(rig.moves)) if (rig.base.includes(move) || want.has(move)) add(`clip:${m.rig}/${clip}`, move)
-    for (const w of moves) if (catalog.has('clip', `${m.rig}/${w}`)) add(`clip:${m.rig}/${w}`, w)
+    const want = new Set(moves), move = (name, clip) => add(`clip:${m.rig}/${clip}`, { move: name, of: key }); for (const w of moves) if (rig.also && Object.hasOwn(rig.also, w)) for (const x of rig.also[w]) want.add(x)
+    for (const [name, clip] of Object.entries(rig.moves)) if (rig.base.includes(name) || want.has(name)) move(name, clip)
+    for (const w of moves) if (catalog.has('clip', `${m.rig}/${w}`)) move(w, w)
     // a zombie walks its own way
-    for (const [move, clip] of Object.entries(m.instead ?? {})) if (rig.base.includes(move) || want.has(move)) add(`clip:${m.rig}/${rig.moves[clip] ?? clip}`, move)
+    for (const [name, clip] of Object.entries(m.instead ?? {})) if (rig.base.includes(name) || want.has(name)) move(name, rig.moves[clip] ?? clip)
   }
-  return { chosen, missing, icons }
+  return { chosen, missing, icons, why }
 }
 const TYPES = { glb: 'glb', gltf: 'glb', png: 'png', jpg: 'jpg', jpeg: 'jpg', webp: 'webp', mp3: 'mp3', ogg: 'ogg', wav: 'wav', m4a: 'm4a', woff2: 'woff2', ttf: 'ttf', json: 'json', svg: 'svg', hdr: 'hdr' }
 const KIND = { glb: 'model', gltf: 'model', png: 'texture', jpg: 'texture', jpeg: 'texture', webp: 'texture', mp3: 'sfx', ogg: 'sfx', wav: 'sfx', m4a: 'sfx', woff2: 'font', ttf: 'font', json: 'data', svg: 'data', hdr: 'hdri' }
+/** Pixels across and down of a picture, from the head of its file: the page plans with them before the picture itself has arrived. */
+function pixels(b, type) {
+  if (type === 'png') return [b.readUInt32BE(16), b.readUInt32BE(20)]
+  if (type === 'webp') { const kind = b.toString('latin1', 12, 16); if (kind === 'VP8 ') return [b.readUInt16LE(26) & 0x3fff, b.readUInt16LE(28) & 0x3fff]; if (kind === 'VP8L') { const n = b.readUInt32LE(21); return [(n & 0x3fff) + 1, (n >>> 14 & 0x3fff) + 1] } if (kind === 'VP8X') return [b.readUIntLE(24, 3) + 1, b.readUIntLE(27, 3) + 1] }
+  if (type === 'jpg') for (let i = 2; i + 9 < b.length && b[i] === 0xff;) { if (b[i + 1] >= 0xc0 && b[i + 1] <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(b[i + 1])) return [b.readUInt16BE(i + 7), b.readUInt16BE(i + 5)]; i += 2 + b.readUInt16BE(i + 2) }
+}
 /** Files a game keeps in its own assets folder become assets named after the file. music/ and ambience/ inside it set the kind. */
 export function ownAssets(dir) {
   const root = path.join(dir, 'assets'), out = new Map(); if (!fs.existsSync(root)) return out
@@ -91,38 +106,44 @@ export function ownAssets(dir) {
   return out
 }
 
-/** file:line of a word that stands in quotes in the game's code. */
-export function whereIs(files, word) { for (const f of files) { const i = fs.readFileSync(f, 'utf8').split('\n').findIndex((l) => ["'", '"', '`'].some((q) => l.includes(q + word + q))); if (i >= 0) return `${path.relative(process.cwd(), f)}:${i + 1}` } return '' }
-/** Writes a file in one go, so that another run that is reading it never sees half of it. */
 /** Keeps the maps of the last builds and throws the others away: at 7 MB each they would fill the disk. */
 function tidy(dir, keep = 60) {
   const names = fs.readdirSync(dir); if (names.length <= keep * 1.5) return; const old = Date.now() - 900e3
   const all = names.flatMap((f) => { try { return [[path.join(dir, f), fs.statSync(path.join(dir, f)).mtimeMs]] } catch { return [] } }).sort((a, b) => b[1] - a[1]); for (const [f, t] of all.slice(keep)) if (t < old) fs.rmSync(f, { force: true })
 }
+/** Writes a file in one go, so that another run that is reading it never sees half of it. */
 const whole = (file, data) => { const own = `${file}.${process.pid}`; fs.writeFileSync(own, data); fs.renameSync(own, file) }
-let painted
-/** Colours and title font of the loading screen: those of the game's theme, as far as its main file says them in plain words. Until the game itself runs nobody else knows. */
-async function loadingLook(code) {
-  painted ??= esbuild({ stdin: { contents: "export { THEMES } from './ui/themes'; export { LOOKS } from './render/looks'", resolveDir: path.join(ROOT, 'engine'), loader: 'ts' }, bundle: true, write: false, format: 'esm', target: 'node20', logLevel: 'silent' }).then((r) => import('data:text/javascript;base64,' + Buffer.from(r.outputFiles[0].contents).toString('base64')))
-  const { THEMES, LOOKS } = await painted, word = (k, text) => new RegExp(`\\b${k}:\\s*(['"\`])([^'"\`]*)\\1`).exec(text)?.[2], own = /\btheme:\s*(\{[^}]*|'[^']*'|"[^"]*")/.exec(code)?.[1] ?? '', T = THEMES[own[0] === '{' ? word('base', own) : own.slice(1, -1)] ?? THEMES[LOOKS[word('look', code)]?.ui] ?? THEMES.clean
-  const is = (c) => /^#[0-9a-f]{6}$/i.test(c ?? '') && c, rgb = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)), mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t)), accent = rgb(is(word('accent', own)) || T.accent), shade = T.shade.split(',').map(Number)
-  let bar = accent; while (bar[0] * 0.3 + bar[1] * 0.59 + bar[2] * 0.11 < 130) bar = mix(bar, [255, 244, 220], 0.18)
-  return { font: word('title', own) ?? T.title, ink: is(word('hud', own)) || T.hud, bar: `rgb(${bar})`, back: `radial-gradient(120% 90% at 50% 38%,rgb(${mix(mix(shade, accent, 0.07), [255, 255, 255], 0.12)}),rgb(${mix(shade, [0, 0, 0], 0.35)}) 78%)`, edge: `rgb(${mix(shade, [0, 0, 0], 0.35)})`, weight: T.weight }
+/** What a main file says of itself in plain words: for the page, when the file itself cannot be run while it is built. */
+function guess(text) {
+  const main = text.slice(Math.max(0, text.search(/\bgame\s*(<[^>]*>)?\(\s*\{/))), word = (k, t = main) => new RegExp(`\\b${k}:\\s*(['"\`])((?:\\\\.|(?!\\1).)*)\\1`).exec(t)?.[2], own = /\btheme:\s*(\{[^}]*|'[^']*'|"[^"]*")/.exec(main)?.[1] ?? ''
+  return { title: word('title'), look: word('look'), theme: own[0] === '{' ? Object.fromEntries(['base', 'accent', 'title', 'hud'].map((k) => [k, word(k, own)])) : own.slice(1, -1) || undefined }
 }
 let unpacker
-/** The last script of the page: unpacks the code, which is a quarter as large that way, and starts it. Browsers that cannot unpack by themselves (Safari before 16.4) get a few lines more. */
+/** Unpacks the code, which is a quarter as large that way, and starts it, while what comes behind it in the file is still on its way. Browsers that cannot unpack by themselves (Safari before 16.4) get a few lines more. */
 const starter = () => unpacker ??= esbuild({ stdin: { contents: `import { gunzipSync, strFromU8 } from 'fflate'
-const el = document.getElementById('geco-code'), text = atob(el.textContent), b = new Uint8Array(text.length); for (let i = 0; i < b.length; i++) b[i] = text.charCodeAt(i); el.remove()
-const run = (code) => { const s = document.createElement('script'); s.textContent = code + '\\n//# sourceURL=game.html'; document.body.append(s) }, bad = (e) => document.getElementById('geco').dispatchEvent(new CustomEvent('geco-fatal', { detail: String(e?.message ?? e) }))
-if (typeof DecompressionStream === 'function') new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).text().then(run).catch(bad); else setTimeout(() => { try { run(strFromU8(gunzipSync(b))) } catch (e) { bad(e) } })`, resolveDir: ROOT }, bundle: true, write: false, minify: true, format: 'iife', target: TARGET, logLevel: 'silent' }).then((r) => r.outputFiles[0].text.trim().replace(/<\/script/gi, '<\\/script'))
+const run = (code) => { const s = document.createElement('script'), on = (e) => { if (!window.__gecoLoad.told /* game() has not been reached */) bad(e.message) }; s.textContent = code + '\\n//# sourceURL=game.html'; addEventListener('error', on); document.body.append(s); removeEventListener('error', on) }, bad = (e) => document.getElementById('geco').dispatchEvent(new CustomEvent('geco-fatal', { cancelable: true, detail: String(e?.message ?? e) }))
+if (!window.__gecoLoad.still /* only the screen */) try {
+  const all = [document.getElementById('geco-code'), ...document.querySelectorAll('script[type="geco/more"]')], text = atob(all.map((x) => x.textContent).join('')), b = new Uint8Array(text.length); for (let i = 0; i < b.length; i++) b[i] = text.charCodeAt(i); for (const x of all) x.remove()
+  if (typeof DecompressionStream === 'function') new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).text().then(run).catch(bad); else setTimeout(() => { try { run(strFromU8(gunzipSync(b))) } catch (e) { bad(e) } })
+} catch (e) { bad(e) }`, resolveDir: ROOT }, bundle: true, write: false, minify: true, format: 'iife', target: TARGET, logLevel: 'silent' }).then((r) => r.outputFiles[0].text.trim().replace(/<\/script/gi, '<\\/script'))
+/** Sounds are heard after the first picture is seen. They come last in the file: on a slow line the game begins while they are still on their way. A song that somebody plays to has to be there. */
+const LATER = (key, m) => /^(sfx|voice|ambience|music):|^data:band_/.test(key) && !m.rhythm
+/** Something packed, as scripts that no browser runs. What is long is cut into pieces, so that a slow line has something to tell while it comes. */
+const PIECE = 2 ** 19, scripts = (kind, text) => Array.from({ length: Math.max(1, Math.ceil(text.length / PIECE)) }, (_, i, n = Math.ceil(text.length / PIECE) - 1) => `<script ${i ? 'type="geco/more"' : n > 0 ? kind.replace(' ', ` data-more="${n}" `) : kind}>${text.slice(i * PIECE, (i + 1) * PIECE)}</script>`), long = (list) => list.reduce((n, t) => n + t.length, 0)
+/** Small scripts between them tell the page how much of the file has come. */
+const told = (tags, from, every) => { const out = []; let n = from, last = from; for (const t of tags) { out.push(t); n += t.length; if (n - last > every) { last = n; out.push(`<script>__gecoLoad.got(${n})</script>`) } } return out.join('\n') }
 /** tests: the game's test files, bundled into the same program, so that they can import the game's own files and see the very values the running game uses. */
 export async function buildGame(game, { minify = true, write = true, tests } = {}) {
-  const t0 = performance.now(), catalog = loadCatalog(), warnings = []
+  const t0 = performance.now(), catalog = loadCatalog(), warnings = [], own = ownAssets(game.dir)
+  // What the game says about itself, and the files it is made of. If they do not fit together, the build below tells it better.
+  const about = await readConfig(game.entry).catch(() => ({ files: [game.entry], why: 'its files do not build' })), files = about.files, unknown = [], config = about.config ? plain(about.config, (at) => unknown.push(at)) : guess(fs.readFileSync(game.entry, 'utf8')), names = (k) => k.map((x) => `game({ ${x.split('.').slice(0, 2).join(': { ')}${x.includes('.') ? ' }' : ''} })`).join(' and ')
+  { const lost = about.config ? unknown.filter((x) => /^(page|loading|assets|physics|title|look|theme)\b/.test(x)) : ['page', 'loading', 'assets: { only'].filter((k) => new RegExp(`^\\s*${k.replace('{', '\\{')}\\b`, 'm').test(fs.readFileSync(game.entry, 'utf8'))); if (lost.length && about.why !== 'its files do not build') warnings.push(`The build cannot tell what ${names(lost)} will be: ${about.why || 'it is worked out while the game runs'}.\n  Fix: write it down as plain texts, numbers and lists, and leave to play(g) what needs the engine or the browser.`) }
+  const words = Object.assign(namesIn(files, (w) => catalog.kinds.some((k) => catalog.has(k, w))), { calls: callsIn(files) }), solid = config.physics === true ? ['physics: true in game()'] : config.physics === false ? undefined : solidIn(files, words.calls, catalog.needs)
   let out
   try {
     out = await esbuild({
-      ...(tests ? { stdin: { contents: [game.entry, ...tests].map((f) => `import ${JSON.stringify('./' + path.relative(game.dir, f).split(path.sep).join('/'))}`).join('\n'), resolveDir: game.dir } } : { entryPoints: [game.entry] }), bundle: true, write: false, format: 'iife', target: TARGET, minify, keepNames: true, sourcemap: 'external', sourcesContent: false, outfile: 'game.js', metafile: true, legalComments: 'none', logLevel: 'silent',
-      plugins: [engine, rapier, names], loader: { '.glsl': 'text', '.html': 'text', '.css': 'text', '.md': 'text' }, define: { 'process.env.NODE_ENV': '"production"' }, tsconfigRaw: { compilerOptions: { useDefineForClassFields: true } },
+      ...(tests ? { stdin: { contents: [game.entry, ...tests].map((f) => `import ${JSON.stringify('./' + path.relative(game.dir, f).split(path.sep).join('/'))}`).join('\n'), resolveDir: game.dir } } : { entryPoints: [game.entry] }), bundle: true, write: false, format: 'iife', target: TARGET, minify, keepNames: true, sourcemap: 'external', sourcesContent: false, outfile: 'game.js', legalComments: 'none', logLevel: 'silent',
+      plugins: [solid ? rapier : air, engine, ids], loader: { '.glsl': 'text', '.html': 'text', '.css': 'text', '.md': 'text' }, define: { 'process.env.NODE_ENV': '"production"' }, tsconfigRaw: { compilerOptions: { useDefineForClassFields: true } },
     })
   } catch (e) {
     const lines = (e.errors ?? []).slice(0, 8).map((x) => `${x.location ? `${path.relative(process.cwd(), path.resolve(x.location.file))}:${x.location.line}:${x.location.column + 1}  ` : ''}${x.text}${x.location ? `\n    ${x.location.lineText.trim()}` : ''}`)
@@ -132,45 +153,42 @@ export async function buildGame(game, { minify = true, write = true, tests } = {
   const NAMER = /(=\s*\((\w+|\$),\s*\w+\)\s*=>\s*)([\w$]+\(\2,\s*"name",\s*\{)/, bundle = out.outputFiles.find((f) => f.path.endsWith('.js')).text; if (!NAMER.test(bundle)) throw new Error('esbuild changed: its helper for names was not found.')
   const js = bundle.replace(NAMER, (_, head, it, call) => `${head}${it}.prototype===void 0?${it}:${call}`), map = out.outputFiles.find((f) => f.path.endsWith('.map')).text
   const code = new Promise((done, bad) => zlib.gzip(js, { level: 9 }, (e, b) => e ? bad(e) : done(b))); code.catch(() => {})
-  const files = Object.keys(out.metafile.inputs).map((f) => path.resolve(f)).filter((f) => f.startsWith(game.dir) && !f.includes('node_modules') && !(tests && f.startsWith(path.join(game.dir, 'tests') + path.sep)) && fs.existsSync(f))
-  const words = Object.assign(namesIn(files, (w) => catalog.kinds.some((k) => catalog.has(k, w))), { calls: callsIn(files) }), { chosen, missing, icons } = chooseAssets(words, catalog), own = ownAssets(game.dir)
-  for (const [k, why] of missing) { const at = whereIs(files, why.replace(/^"|"$/g, '')); warnings.push(`The library has no ${k}, needed by ${why}${at ? ` (${at})` : ''}.`) }
+  const page = await pageOf(game, config, catalog); warnings.push(...page.warnings)
+  const only = Array.isArray(config.assets) ? undefined : config.assets?.only, { chosen, missing, icons, why } = chooseAssets(words, catalog, { only: only?.filter((x) => x[0] !== '!' && ![...own.keys()].some(like(x))) }), res = { game, why, words, chosen, own }
+  for (const [k, w] of missing) if (w === 'only') { const near = closest(k.replace(/^\w+:/, ''), catalog.kinds.flatMap((kind) => catalog.names(kind))); warnings.push(`assets: { only } names "${k}", which the library does not have.${near.length ? ` Did you mean ${near.map((n) => `"${n}"`).join(' or ')}?` : ''}`) } else { why.set(k, w); warnings.push(`The library has no ${k}, needed by ${reason(res, k)}.`) }
   const voice = await recordGame(files); if (voice) warnings.push(...voice.warnings)
   // Recordings that are songs of a rhythm game: their beats are looked for once.
   if (['.song', '.rhythm', ':rhythm'].some((c) => words.calls.has(c))) {
     const list = [...chosen, ...own].filter(([k, m]) => k.startsWith('music:') && (m.abs || m.f)).map(([key, meta]) => ({ key, abs: meta.abs ?? path.join(ASSETS, meta.f), meta })), found = list.length ? await (await import('./beats.mjs')).beatsOf(list) : new Map()
     for (const [k, r] of found) { const to = own.has(k) ? own : chosen, m = to.get(k); to.set(k, { ...m, rhythm: r, bpm: m.bpm ?? r.bpm, beat: r.beat, meter: m.meter ?? r.meter, dur: m.dur ?? r.dur }) }
   }
-  const parts = [], manifest = {}, sizes = []
-  const put = (key, buf, meta, label = key) => { const { abs, ...pub } = meta, z = /^(glb|json|svg|hdr|wasm|ttf|wav)$/.test(meta.t ?? ''), data = z ? zlib.gzipSync(buf, { level: 9 }) : buf; manifest[key] = pub; parts.push(`<script type="geco/asset" data-asset="${key}"${z ? ' data-z' : ''}>${data.toString('base64')}</script>`); sizes.push([label, data.length]) }
+  const parts = [], manifest = {}
+  const put = (key, buf, meta, label = key) => { const { abs, ...pub } = meta, z = /^(glb|json|svg|hdr|wasm|ttf|wav)$/.test(meta.t ?? ''), data = z ? zlib.gzipSync(buf, { level: 9 }) : buf, px = /^(texture|flipbook):/.test(key) && buf.length > 30 && pixels(buf, meta.t); manifest[key] = px ? { ...pub, px } : pub; parts.push({ key, label, bytes: data.length, later: LATER(key, meta), tags: scripts(`type="geco/asset" data-asset="${key}"${z ? ' data-z' : ''}`, data.toString('base64')) }) }
+  // What only the engine asks for is not told to the game. The first turns shaders into those of WebGL where a browser has no WebGPU.
+  const inner = (key, file, w) => { put(key, fs.readFileSync(file), { t: 'wasm' }); delete manifest[key]; why.set(key, w) }
+  inner('data:wgsl', path.join(ROOT, 'engine', 'gpu', 'wgsl.wasm'), 'the engine, for browsers without WebGPU'); if (solid) inner('data:rapier', path.join(ROOT, '.cache', 'rapier.wasm'), `physics, for ${solid[0]}${solid[1] ? ` in ${place(solid[1])}` : ''}`)
   for (const [k, m] of chosen) if (!own.has(k)) { if (!m.f) { manifest[k] = m; continue } put(k, fs.readFileSync(path.join(ASSETS, m.f)), { ...m, t: m.t ?? path.extname(m.f).slice(1) }) }
-  for (const [k, m] of own) put(k, fs.readFileSync(m.abs), m)
-  if (voice) { for (const a of voice.assets) put(...a); manifest['data:voices'] = { inline: voice.about } }
+  for (const [k, m] of own) { put(k, fs.readFileSync(m.abs), m); why.set(k, `${path.relative(game.dir, m.abs)}, a file of the game`) }
+  if (voice) { for (const a of voice.assets) { put(...a); why.set(a[0], 'said in the game') } manifest['data:voices'] = { inline: voice.about } }
   for (const r of new Set([...chosen.values()].map((m) => m.rig).filter((r) => r && catalog.rigs[r]))) manifest[`data:rig/${r}`] = catalog.rigs[r]
   const icon = catalog.iconsFor([...words, ...icons, ...(voice?.lines ? ['chat'] : [])], words.calls); if (icon) manifest['data:icons'] = { inline: icon }
   // A torch or another cone light, found or lit later in the game: its shaders are made ready at the start.
   if (words.calls.has('.torch') || files.some((f) => /\btoward\s*:/.test(fs.readFileSync(f, 'utf8')))) manifest['data:uses'] = { inline: { cones: 1 } }
   // Who made what is in the file, for the credits screen.
   manifest['data:credits'] = { inline: { ...Object.fromEntries([...new Set([...chosen.values()].flatMap((m) => m.src ?? []))].filter((s) => catalog.sources[s]).map((s) => [s, catalog.sources[s]])), ...voice?.credits } }
-  put('data:rapier', fs.readFileSync(path.join(ROOT, '.cache', 'rapier.wasm')), { t: 'wasm' }); delete manifest['data:rapier']
-  put('data:wgsl', fs.readFileSync(path.join(ROOT, 'engine', 'gpu', 'wgsl.wasm')), { t: 'wasm' }); delete manifest['data:wgsl'] // turns shaders into WebGL's where a browser has no WebGPU
-  const text = fs.readFileSync(game.entry, 'utf8'), main = text.slice(Math.max(0, text.search(/\bgame\s*(<[^>]*>)?\(\s*\{/))), L = await loadingLook(main), title = /title:\s*(["'`])((?:\\.|(?!\1).)*)\1/.exec(main)?.[2] ?? game.name
-  const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
-  // While the file comes in over a slow line, the bar follows it: a third of the way for all of it.
-  const told = [], bytes = parts.reduce((n, p) => n + p.length, 0); let sum = 0, step = 0; for (const p of parts) { told.push(p); sum += p.length; if (sum / bytes > step + 0.04) { step = sum / bytes; told.push(`<script>document.querySelector('#geco-load b').style.transform='scaleX(${(0.02 + step * 0.32).toFixed(3)})'</script>`) } }
+  // The program goes first and unpacks the rest as it comes; the letters of the title next, so that the loading screen can wear them.
+  const packed = await code, title = `font:${page.L.font}`, lead = [`<script type="application/json" id="geco-manifest">${block(manifest)}</script>`, ...scripts('type="geco/code" id="geco-code"', packed.toString('base64')), `<script>${await starter()}</script>`]
+  const soon = [...lead, ...parts.filter((p) => !p.later).sort((a, b) => (b.key === title) - (a.key === title)).flatMap((p) => p.tags)], later = parts.filter((p) => p.later).flatMap((p) => p.tags), bytes = long(soon)
   const html = `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>${esc(title)}</title>
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="${L.edge}">
-<style>html,body{margin:0;height:100%;background:${L.edge};color:${L.ink};overflow:hidden;overscroll-behavior:none;-webkit-text-size-adjust:100%}#geco{position:fixed;inset:0;overflow:hidden;font-family:system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}.geco-canvas{position:absolute;inset:0;display:block;outline:none}#geco-load{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:clamp(16px,4vmin,34px);background:${L.back};transition:opacity .5s;z-index:99;text-align:center;padding:24px}#geco-load h1{margin:0;max-width:min(90vw,16em);font-size:clamp(30px,13vmin,120px);font-weight:${L.weight};line-height:1.05;text-wrap:balance}#geco-load i{position:relative;display:block;width:min(340px,56vw);height:clamp(5px,1vmin,9px);border-radius:9px;background:rgba(255,255,255,.16);overflow:hidden}#geco-load b,#geco-load i::after{position:absolute;inset:0;border-radius:9px;background:${L.bar};transform:scaleX(.02);transform-origin:0 0;will-change:transform}#geco-load i::after{content:'';background:linear-gradient(90deg,transparent,rgba(255,255,255,.5),transparent);width:40%;animation:geco-load 1.6s linear infinite}@keyframes geco-load{from{transform:translateX(-100%)}to{transform:translateX(250%)}}#geco-load p{max-width:60ch;white-space:pre-wrap;text-align:left;font:14px/1.5 ui-monospace,monospace;color:#ffd0c8}</style></head>
-<body><div id="geco"><div id="geco-load" data-font="${esc(L.font)}"><h1>${esc(title)}</h1><i><b></b></i></div></div>
-<script type="application/json" id="geco-manifest">${JSON.stringify(manifest).replace(/</g, '\\u003c')}</script>
-${told.join('\n')}
-<script>(function(){var r=document.getElementById('geco'),l=document.getElementById('geco-load'),done=0;r.addEventListener('geco-ready',function(){done=1;if(window.__GECO_TOOL)return l.remove();l.style.pointerEvents='none';l.style.opacity=0;setTimeout(function(){l.remove()},600)});function bad(m){if(done)return;done=1;l.innerHTML='<h1>This game could not start</h1><p></p>';l.lastChild.textContent=m}r.addEventListener('geco-fatal',function(e){bad(e.detail)});addEventListener('error',function(e){if(!window.__geco)bad(String(e.message||e))})})()</script>
-<script type="geco/code" id="geco-code">${(await code).toString('base64')}</script>
-<script>${await starter()}</script></body></html>
+<html lang="${page.lang}"><head>${page.head}</head>
+<body><div id="geco">${page.load(bytes)}
+${told(soon, 0, Math.max(65536, bytes / 50))}
+<script>__gecoLoad.got(${bytes})</script>
+${told(later, bytes, PIECE)}
+${page.end}
+<script>__gecoLoad.got(${bytes},true)</script></body></html>
 `
-  const res = { game, html, warnings, cwd: process.cwd(), sizes: sizes.sort((a, b) => b[1] - a[1]), chosen, files, lineOffset: 0, ms: Math.round(performance.now() - t0), words, voice }
+  Object.assign(res, { html, warnings, config, page, cwd: process.cwd(), code: packed.length, parts, sizes: parts.map((p) => [p.label, p.bytes]).sort((a, b) => b[1] - a[1]), files, lineOffset: 0, ms: Math.round(performance.now() - t0), voice, /** Is a file one of the game's own? */ mine: (f) => files.includes(f) || f.startsWith(game.dir + path.sep) })
   if (write) {
     const id = `${game.name}-${createHash('sha1').update(game.dir).digest('hex').slice(0, 8)}${tests ? '.test' : ''}`, dir = tests ? path.join(ROOT, '.cache', 'test-builds') : path.join(game.dir, 'dist'); fs.mkdirSync(dir, { recursive: true }); res.file = path.join(dir, `${tests ? id : game.name}.html`); whole(res.file, html)
     const cache = path.join(ROOT, '.cache', 'maps'); fs.mkdirSync(cache, { recursive: true }); res.map = path.join(cache, `${id}.map`); whole(res.map, map); tidy(cache)

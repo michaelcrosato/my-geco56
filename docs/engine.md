@@ -37,7 +37,8 @@ game({ title: 'Kites', plugins: [wind], controls: { look: true, fire: true }, pl
 ## Files of your own
 - Everything in the game's `assets` folder is packed; no list needed. `g.assets.texture('name')` (its `image` is a tiny copy: `g.assets.paint('name', canvas)` draws all of it), `await g.assets.json('data', 'name')`, `await g.assets.bytes(kind, 'name')`. Models `g.prop('name')`, sounds `g.sfx('name')`.
 - **A picture in HTML**: `img.src = URL.createObjectURL(new Blob([await g.assets.bytes('texture', 'name')]))`.
-- **npm libraries** installed in the game's folder can be imported if they load nothing from the network. As many `.ts` files as you like.
+- **npm libraries** installed in the game's folder can be imported if they load nothing from the network, and all of three.js: `import { clone } from 'three/addons/utils/SkeletonUtils.js'`. Your `.ts` files may also lie beside the game's folder: `../shared/art`.
+- **Head tags, icon, loading screen, a script before the engine**: docs page.
 
 ## Interface
 - **Own HTML**: `g.hud.html(id, html, { at })` stays, `g.ui.panel(html, { title })` waits; or add to `g.ui.el`.

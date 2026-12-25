@@ -4,11 +4,13 @@ import path from 'node:path'
 import fs from 'node:fs'
 import { buildGame, UsageError } from './build.mjs'
 import { browser } from './browser.mjs'
+import { size } from './parts.mjs'
 import { fits } from './room.mjs'
 import { openPlay, printProblems } from './session.mjs'
 import { typecheck } from './typecheck.mjs'
 
-export const rel = (f) => path.relative(process.cwd(), f) || '.', size = (n) => n > 1e6 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'
+export { size }
+export const rel = (f) => path.relative(process.cwd(), f) || '.'
 export const json = (text, flag, example) => { try { return JSON.parse(text) } catch { throw new UsageError(`${flag} is not JSON: ${String(text).slice(0, 80)}`, `Example: ${flag} '${example}'`) } }
 
 /** Tells why pictures take a while where the processor has to draw them. */
@@ -46,4 +48,5 @@ export async function summary(s, brief = false) {
 }
 /** Every level of the game's menu and every mode that has none, as the menu would start them: [{ scene, params }]. */
 export const LEVELS = `(window.__geco.g.ui?.shell?.rounds?.() ?? []).map(({ scene, params }) => ({ scene, params }))`
-export const codeFiles = (dir) => fs.readdirSync(dir, { recursive: true }).filter((f) => /\.[tj]s$/.test(f) && !/^(dist|tests|assets|tools|art|node_modules)[\\/]/.test(f)).map((f) => path.join(dir, f))
+/** The code a game is written in: what its first file leads to, also outside its folder. */
+export const codeFiles = (b) => b.files.filter((f) => /\.[tj]sx?$/.test(f))

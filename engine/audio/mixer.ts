@@ -347,7 +347,7 @@ export class Mixer {
     if (!s._loop && same.length >= limit) same.sort((a, b) => a._birth - b._birth)[0].stop(0.04)
     if (this.sounds.size >= (LIMITS[this.g.render.quality?.name] ?? 32)) { let low: Sound | undefined, lw = s._priority + near * Math.min(1, s._gain) * 3; for (const x of this.sounds) if (!x._over && weigh(x) < lw) { lw = weigh(x); low = x } if (!low) return lost('busy'); low.stop(0.04) }
     this.sounds.add(s); if (d.duck && !s._loop) this.duck((t.buffer?.duration ?? 1) * 0.6, d.duck)
-    const wait = Math.max(0, o.delay ?? 0), p0 = this.bank.load(t, true)
+    if (t.lib) this.g.assets.used.add(t.key); const wait = Math.max(0, o.delay ?? 0), p0 = this.bank.load(t, true)
     if (!p0) { if (t.buffer) s._start(t, o, wait); else { this.sounds.delete(s); return lost('off') } }
     else { const born = this.time; p0.then(() => { if (!s.playing || !t.buffer) return this.sounds.delete(s); const late = this.time - born; if (s._loop || late < wait + 0.25) s._start(t, o, Math.max(0, wait - late)); else { this.sounds.delete(s); s.playing = false } }) }
     return s
