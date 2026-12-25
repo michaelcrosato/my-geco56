@@ -1,10 +1,10 @@
 // Type-checks one game against the engine and tells only what the game's author can mend: mistakes in its own files, also those outside its folder, each with the way it goes right.
 import fs from 'node:fs'
 import path from 'node:path'
-import { API, flattenDiagnosticMessage, isStringLiteralType, isUnionType } from 'typescript/async'
+import { API, flattenDiagnosticMessage, isStringLiteralType, isUnionType, SignatureKind } from 'typescript/async'
 import { isBinaryExpression, isCallExpression, isFunctionLike, isIdentifier, isNewExpression, isObjectLiteralExpression, isPropertyAccessExpression, isPropertyAssignment, isVariableDeclaration } from 'typescript/ast'
 import { ROOT } from './build.mjs'
-import { answer, optionsOf, whole } from './instead.mjs'
+import { answer, lacking, spelt, whole } from './instead.mjs'
 import { closest } from './words.mjs'
 const ENGINE = path.join(ROOT, 'engine') + path.sep, same = (f) => f.split(/[\\/]/).join('/').toLowerCase(), engines = (f) => same(f).startsWith(same(ENGINE))
 let lists
@@ -20,23 +20,24 @@ export function toldLater(text) {
 }
 /** The words a type is made of: 'natural' | 'storybook' | … */
 const wordsOf = async (t) => !t ? [] : isStringLiteralType(t) ? [t.value] : isUnionType(t) ? (await t.getTypes()).filter(isStringLiteralType).map((x) => x.value) : []
-/** Lists of options by the names of what stands in them: that is what somebody has to write. */
-const spelt = (sig) => sig.replace(/\b[A-Z]\w*Options\b/g, (n) => { const names = optionsOf(n); return names && names.length < 13 ? `{ ${names.join(', ')} }` : n })
 /** What the checker knows of the place itself: the words there are, what an option is, how the call goes. */
 async function advice(c, sf, d) {
   const text = (n) => sf.text.slice(n.pos, n.end).trim(), way = []; const down = (n) => { if (n.pos <= d.pos && d.pos < n.end) { way.unshift(n); n.forEachChild(down) } }; down(sf); const [here] = way; if (!here) return
   const ours = async (n) => { const s = await c.getSymbolAtLocation(n); return s?.declarations.some((h) => engines(h.path)) ? s : undefined }, doc = async (s) => s ? whole(await c.getDocumentationCommentOfSymbol(s)) : ''
   // A value that does not fit is told at the name it is given to.
-  const holder = [2322, 2345, 2769].includes(d.code) && way.slice(0, 4).find((n) => isPropertyAssignment(n) || isVariableDeclaration(n) || isBinaryExpression(n)), value = !holder ? here : isBinaryExpression(holder) ? holder.right : holder.initializer
+  const holder = [2322, 2345, 2559, 2739, 2740, 2741, 2769].includes(d.code) && way.slice(0, 4).find((n) => isPropertyAssignment(n) || isVariableDeclaration(n) || isBinaryExpression(n)), value = !holder ? here : isBinaryExpression(holder) ? holder.right : holder.initializer
   if (value) { const words = await wordsOf(await c.getContextualType(value).catch(() => undefined)); if (words.length > 1) { const near = closest(text(value).replace(/^['"`]|['"`]$/g, ''), words); return `${near.length ? `Did you mean ${near.map((w) => `'${w}'`).join(' or ')}? ` : ''}There are: ${words.slice(0, 60).join(', ')}${words.length > 60 ? ` and ${words.length - 60} more` : ''}.` } }
-  if (d.code === 2322 && holder && isPropertyAssignment(holder) && isObjectLiteralExpression(way[way.indexOf(holder) + 1])) {
+  if (d.code !== 2345 && holder && isPropertyAssignment(holder) && isObjectLiteralExpression(way[way.indexOf(holder) + 1])) {
     const t = await c.getContextualType(way[way.indexOf(holder) + 1]).catch(() => undefined), s = t && await c.getPropertyOfType(t, text(holder.name)), told = await doc(s); if (told && s.declarations.some((h) => engines(h.path))) return `${text(holder.name)}: ${told}`
   }
-  if (d.code === 2540 || d.code === 2349) { const n = way.find((n) => isPropertyAccessExpression(n)), s = n && await ours(n); if (s) return `${text(n)} is ${d.code === 2349 ? 'a value and no call' : 'changed in place'}: ${spelt(await c.typeToString(await c.getTypeOfSymbol(s)))}. ${await doc(s)}` }
-  if (![2345, 2554, 2555, 2769, 2322].includes(d.code)) return
+  const form = async (n, sig, s) => `${text(n)}${spelt((await c.signatureToString(sig)).replace(/^<.*?>(?=\()/, '').replace(/\): (?:(?!\): ).)*$/, ')'))}. ${await doc(s)}`, member = way.find((n) => isPropertyAccessExpression(n))
+  if (d.code === 2540 || d.code === 2349) { const s = member && await ours(member); if (s) return `${text(member)} is ${d.code === 2349 ? 'a value and no call' : 'changed in place'}: ${spelt(await c.typeToString(await c.getTypeOfSymbol(s)))}. ${await doc(s)}` }
+  // g.sfx.play('jump') and g.level = 2: it is a call itself.
+  const call = d.code === 2339 ? member?.expression : d.code === 2322 && isBinaryExpression(holder ?? here) ? (holder ?? here).left : undefined; if (call && isPropertyAccessExpression(call)) { const s = await ours(call), [sig] = s ? await c.getSignaturesOfType(await c.getTypeOfSymbol(s), SignatureKind.Call) : []; if (sig) return `It is a call: ${await form(call, sig, s)}` }
+  if (![2322, 2345, 2353, 2554, 2555, 2559, 2739, 2740, 2741, 2769].includes(d.code)) return
   // Up to the call it is in, but not out of a function that was handed to one.
-  for (const n of way) { if (isFunctionLike(n)) return; if (!isCallExpression(n) && !isNewExpression(n)) continue
-    const s = isNewExpression(n) ? undefined : await ours(n.expression); if (!s) return; const sig = await c.getResolvedSignature(n); return `${text(n.expression)}${spelt((await c.signatureToString(sig)).replace(/^<.*?>(?=\()/, '').replace(/\): (?:(?!\): ).)*$/, ')'))}. ${await doc(s)}` }
+  for (const n of way) { if (isFunctionLike(n) && n.pos + /^\s*/.exec(sf.text.slice(n.pos, n.end))[0].length !== d.pos) return; if (!isCallExpression(n) && !isNewExpression(n)) continue
+    const s = isNewExpression(n) ? undefined : await ours(n.expression); return s && form(n.expression, await c.getResolvedSignature(n), s) }
 }
 export async function typecheck(game) {
   const dir = path.join(ROOT, '.cache', 'tsc'), cfg = path.join(dir, `${game.name}-${process.pid}.json`), lib = (p) => [path.join(ROOT, p)]; fs.mkdirSync(dir, { recursive: true })
@@ -46,7 +47,7 @@ export async function typecheck(game) {
     const found = [...await p.getSyntacticDiagnostics(files), ...await p.getSemanticDiagnostics(files)].filter((d) => d.fileName && d.category === 1).sort((a, b) => a.fileName.localeCompare(b.fileName) || a.pos - b.pos)
     for (const d of found) {
       let text = flattenDiagnosticMessage(d, '\n   '); if (toldLater(text)) continue; const { line, character } = d.startPosition, src = (d.sourceLines[0]?.text ?? '').trim()
-      const ours = answer(text, src) ?? await advice(c, await p.getSourceFile(d.fileName), d).catch(() => undefined); if (ours) text = text.replace(/ Did you mean( to write)? '\w+'\?$/, '') /* it knows neither the other list nor other people's words */
+      const ours = answer(text, src) ?? await advice(c, await p.getSourceFile(d.fileName), d).catch(() => undefined) ?? lacking(text); if (ours) text = text.replace(/ Did you mean( to write)? '\w+'\?$/, '') /* it knows neither the other list nor other people's words */
       out.push(`${path.relative(process.cwd(), d.fileName)}:${line + 1}:${character + 1}  ${text.length > 420 ? text.slice(0, 420) + ' …' : text}${ours ? `\n  Fix: ${ours}` : ''}\n    ${src.slice(0, 160)}`)
     } return out
   } finally { fs.rmSync(cfg, { force: true }); await api.close() }

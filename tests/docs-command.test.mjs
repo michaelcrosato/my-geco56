@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { ROOT } from '../tools/build.mjs'
-import { all, answer } from '../tools/instead.mjs'
+import { all, answer, lacking, sentences } from '../tools/instead.mjs'
 import { docs, LIMIT, topics } from '../tools/docs.mjs'
 
 /** What was asked, and what the answer must hold. */
@@ -102,9 +102,11 @@ test('the guide sends nobody to more than one answer holds', () => {
 })
 test('words of other engines are answered with ours, and every answer exists', () => {
   const l = all(); assert.ok(l.length > 400); assert.deepEqual(l.filter((x) => !x[2]).map((x) => `${x[0]}.${x[1]}`), [], 'lead nowhere'); assert.deepEqual(l.filter((x) => x[3]).map((x) => `${x[0]}.${x[1]}`), [], 'exist here under that very name')
+  const own = sentences(), has = (n) => { try { return !/has no "|There is no/.test(docs(n).slice(0, 200)) } catch { return false } }; assert.ok(own.length > 90); assert.deepEqual(own.filter((x) => x[3]).map((x) => `${x[0]}.${x[1]}`), [], 'exist here under that very name')
+  const calls = [...new Set(own.flatMap((x) => [...x[2].matchAll(/\bg\.(?:(?:hud|ui|input|camera|physics|sky)\.)?[a-z]\w*/gi)].map((m) => m[0])))]; assert.ok(calls.length > 20); assert.deepEqual(calls.filter((n) => !has(n)), [], 'are named in a sentence and do not exist')
   for (const [q, ours] of [['sphere', 'g.ball'], ['hero.playAnimation', 'hero.play('], ['e.destroy', '.remove()'], ['g.random', 'g.range('], ['Maker.sphere', 'm.ball('], ['g.playSound', 'g.sfx('], ['velocity', 'e.vel']]) assert.ok(docs(q).includes(ours), `${q}: ${docs(q).slice(0, 200)}`)
   const lacks = (n) => answer(`No matching export in "engine/index.ts" for import "${n}"`); assert.match(lacks('Vector3'), /import \{ THREE \} from 'geco'/); assert.match(lacks('Charakter'), /Character/); assert.match(lacks('globalUniforms'), /WGSL/); assert.match(answer(`Module '"geco"' has no exported member 'GLOBAL_PARS'.`), /docs shaders/)
-  assert.match(answer("Property 'lookAt' does not exist on type 'Character & Steered'."), /hero\.face\(/); assert.match(answer('TypeError: g.camera.lookAt is not a function'), /g\.camera\.look\(/); assert.match(answer("Property 'speeed' does not exist on type 'Character'."), /Did you mean speed/)
-  assert.match(answer("Property 'randomSpot' does not exist on type 'Game'."), /world\.random\(.*world = g\.world\(\)/); assert.match(answer("Property 'makeCoffee' does not exist on type 'Game'."), /docs make coffee/); assert.match(answer("Property 'coffee' does not exist on type 'Scatter'."), /^Scatter has: /); assert.match(answer("Cannot find name 'vec'."), /import \{ vec \} from 'geco'/); assert.equal(answer("Cannot find name 'coffee'."), undefined)
+  assert.match(answer("Property 'lookAt' does not exist on type 'Character & Steered'."), /hero\.face\(/); assert.match(answer('TypeError: g.camera.lookAt is not a function'), /g\.camera\.look\(/); assert.match(lacking("Property 'speeed' does not exist on type 'Character'."), /Did you mean speed/)
+  assert.match(answer("Property 'randomSpot' does not exist on type 'Game'."), /world\.random\(.*world = g\.world\(\)/); assert.match(lacking("Property 'makeCoffee' does not exist on type 'Game'."), /docs make coffee/); assert.match(lacking("Property 'coffee' does not exist on type 'Scatter'."), /^Scatter has: /); assert.match(answer("Cannot find name 'vec'."), /import \{ vec \} from 'geco'/); assert.equal(answer("Cannot find name 'coffee'."), undefined); assert.match(lacking("Property 'walk' does not exist on type 'Game'."), /docs walk/, 'a short word that looks like another is not that one')
   for (const [text, src, ours] of [["'pos' does not exist in type 'FloorOptions'.", '', /Here it is at/], ["'tall' does not exist in type 'CreatureLookOptions'. Did you mean to write 'tail'?", '', /second list, beside pos/], ["'speeed' does not exist in type 'CharacterOptions'.", '', /speed/], ["Property 'dt' does not exist on type 'Brain'.", '', /\(b, dt\)/], ["Property 'THREE' does not exist on type 'Game'.", '', /import \{ THREE \}/], ["Argument of type 'void' is not assignable to parameter of type 'Owned'.", 'm.own(g.shake(1))', /goes by itself/]]) assert.match(answer(text, src) ?? '', ours, text)
 })

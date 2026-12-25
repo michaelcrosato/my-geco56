@@ -102,7 +102,7 @@ export interface ShootOptions {
   /** Where it starts. Default: the shooter's hand or chest. */
   pos?: Place
   /** Which way it flies. */
-  dir?: { x: number; y: number; z: number }
+  dir?: Place
   /** Fly towards this place or entity instead of dir; with gravity it is thrown in an arc that comes down there. Leads moving targets when lead is set. */
   at?: Place
   /** Aim ahead of a moving target. */
@@ -381,7 +381,7 @@ export const combatPlugin: Plugin = {
       check(o, 'ShootOptions', 'g.shoot'); const f = o.from as Character | undefined, start = o.pos !== undefined ? toVec(o.pos, new Vector3(), (x, z) => g.groundAt(x, z)) : f?.actor ? f.eyes.setY(f.pos.y + f.height * 0.68).addScaledVector(f.forward, f.radius + 0.25) : o.from ? toVec(o.from).setY(o.from.pos.y + 1) : fail('g.shoot() does not know where to start.', 'Give it from: an entity, or pos: a place.')
       const dir = new Vector3(); let speed = o.speed ?? 28; if (o.gravity! > 4) warn(`g.shoot: gravity: ${o.gravity} pulls ${o.gravity} times as hard as usual.`, 'It is a factor: 1 falls like a stone.')
       if (o.at !== undefined) { const t: any = o.at; toVec(o.at, dir); if (t.pos) dir.y += (t.height ?? 1) * 0.55; if (o.lead && t.vel && isFinite(speed) && speed > 0) dir.addScaledVector(t.vel, dir.distanceTo(start!) / speed); dir.sub(start!); if (o.gravity! > 0 && isFinite(speed) && speed > 0) speed = lob(dir, speed, g.physics.gravity * o.gravity!) }
-      else if (o.dir) dir.set(o.dir.x, o.dir.y ?? 0, o.dir.z)
+      else if (o.dir) toVec(o.dir, dir, undefined, 'g.shoot dir')
       else if (f?.actor && f.player && !f.player.bot && f.strafe) { // Aim at what the middle of the screen shows, not past it.
         const far = g.physics.ray(f.eyes, f.aim, { max: 120, ignore: [f] }); dir.copy(far ? far.point : _w.copy(f.eyes).addScaledVector(f.aim, 120)).sub(start!)
       } else if (f) dir.copy((f as any).aim ?? f.forward); else fail('g.shoot() does not know which way to fire.', 'Give it at: a target, or dir: a direction.')
