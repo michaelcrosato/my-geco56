@@ -3859,7 +3859,7 @@
     {
      "name": "grid",
      "sig": "grid(i: number): { pos: Vector3; yaw: number; t: number }",
-     "doc": "Starting place number i, from 0 at the front: two by two behind the first gate."
+     "doc": "Starting place number i, from 0 at the front: two by two behind the first gate, and in the air with room to spread out."
     },
     {
      "name": "ground",
