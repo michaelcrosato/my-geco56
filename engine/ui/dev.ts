@@ -14,6 +14,7 @@ import type { Layer } from './nav'
 import { rowsOf, stepOf, type Row, type RowOptions } from './rows'
 import { nice, type EndOptions } from './shell'
 import { div, esc } from './ui'
+import { blanks, say, texts, type Blank } from './lines'
 
 declare module '../game' {
   interface GameConfig {
@@ -28,14 +29,14 @@ declare module '../game' {
 /** Somewhere to go: a level, a mode, a scene, a challenge. */
 export interface DevPlace { label: string; go(): void }
 /** What the page says. menu.words can change all of it. */
-const SAYS = {
+const SAYS = texts({
   dev: 'Developer', numbers: 'Numbers', tools: 'Tools', changed: '{n} changed', putback: 'Put all of them back', nothing: 'Nothing is changed', copy: 'Copy what was changed', copied: 'It is on the clipboard: put it into the source.', bycopy: 'Copy it from here and put it into the source.',
   begun: 'Read when the scene began: begin again to see it', loaded: 'Read only while the game loads', unread: 'Nothing has read it yet', hosted: 'The host turns it', again2: 'Begin this scene again',
   own: 'This game', time: 'Time', runs: 'Let the game go on', runskeys: 'Play with W A S D, turn numbers with the arrows', runspad: 'Play with the sticks, turn numbers with the direction pad', runstouch: 'Play beside the page while it stays', pace: 'Speed', onestep: 'One step', stepat: 'Step {n}, {t} s',
   round: 'This round', god: 'No damage', onehit: 'One hit wins', plays: 'The computer plays', goto: 'Go to', level: 'Level', winnow: 'Win now', losenow: 'Lose now', dice: 'Same dice every time', seed: 'Seed {n}', wouldlose: 'Lost here, if it counted',
   sight: 'What one sees', flies: 'Fly with the camera', landed: 'Give the camera back', bare: 'Hide the display', shapes: 'Shapes of physics', cost: 'What a picture costs', offline: 'Not while playing with others', uncounted: 'Played with the developer\u2019s tools: no record is kept.',
   flykeys: 'W A S D fly · Q E down and up · Drag to look · Wheel for speed', flypad: 'Sticks fly and look · {zoom} down and up', flytouch: 'Left: fly · Right: look · Tap here to go back',
-}
+})
 type Says = keyof typeof SAYS
 /** What can be switched on. */
 interface Tools { god: boolean; onehit: boolean; auto: boolean; speed: number; camera: boolean; bare: boolean; shapes: boolean; meter: boolean; seed?: number | string }
@@ -186,8 +187,8 @@ export class Dev {
   }
 
   // ---- the page ----
-  private word(k: Says) { return this.g.ui.shell.o.words?.[k === 'dev' ? k : `dev_${k}`] ?? SAYS[k] }
-  private say(k: Says, o: Record<string, unknown>) { return this.word(k).replace(/\{(\w+)\}/g, (_, n) => String(o[n] ?? '')) }
+  private word(k: Says, o?: Record<string, Blank>) { const own = this.g.ui.shell.o.words?.[k === 'dev' ? k : `dev_${k}`]; return own ? blanks(own, o) : say(SAYS[k], o) }
+  private say(k: Says, o: Record<string, Blank>) { return this.word(k, o) }
   /** What is on and what was changed, for the button in the pause menu: somebody may have forgotten it. */
   private get state() { const n = tuning.own ? tuning.changed.length : 0; return [n && this.say('changed', { n }), ...(['god', 'onehit'] as const).map((k) => this[k] && this.word(k)), this.auto && this.word('plays'), this.speed !== 1 && `${this.speed}×`].filter(Boolean).join(' · ') || undefined }
   /** Opens the page beside the scene, as the button in the pause menu and F2 do: for a menu of your own. */

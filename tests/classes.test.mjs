@@ -19,7 +19,7 @@ test('class names of the engine all begin with ui- or geco-, in styles, in marku
       if (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isTemplateExpression(n)) {
         const s = ts.isTemplateExpression(n) ? [n.head, ...n.templateSpans.map((x) => x.literal)].map((x) => x.text).join('\u0001') : n.text
         // A style sheet: what stands before each { is a selector.
-        if (/[.#][\w-]+[^{};]*\{[^{}]*:[^{}]*\}/.test(s) && !/\bg\.\w+|=>|Example:|Fix:/.test(s)) for (const [, sel] of s.replace(/\/\*[^]*?\*\//g, '').matchAll(/([^{};]+)\{[^{}]*/g)) if (!/^\s*@/.test(sel)) for (const [, c] of sel.matchAll(/\.([a-zA-Z][\w-]*)/g)) if (!OURS.test(c)) bad.push(`${at(n)} .${c}`)
+        if (/[.#][\w-]+[^{};]*\{[^{}]*:[^{}]*\}/.test(s) && !/\b[gt]\.\w+|=>|Example:|Fix:/.test(s)) for (const [, sel] of s.replace(/\/\*[^]*?\*\//g, '').matchAll(/([^{};]+)\{[^{}]*/g)) if (!/^\s*@/.test(sel)) for (const [, c] of sel.matchAll(/\.([a-zA-Z][\w-]*)/g)) if (!OURS.test(c)) bad.push(`${at(n)} .${c}`)
         for (const [, c] of s.matchAll(/class="([^"]*)"/g)) words(n, c.replace(/[\w-]*\u0001[\w-]*/g, ' '))
       }
       // A selector given to querySelector, or to a short name for it.

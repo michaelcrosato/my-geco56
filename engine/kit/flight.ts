@@ -8,6 +8,7 @@ import { mount } from './flight/mounts'
 import { asteroids } from './flight/rocks'
 import type { Player } from '../input/input'
 import type { Vehicle, VehicleOptions } from './vehicle'
+import { t } from '../ui/lines'
 
 export { Arms } from './flight/arms'
 export type { ArmsKind, ArmsOptions } from './flight/arms'
@@ -24,7 +25,7 @@ const glass = new Map<Player, Glass>(); let wakes: Wakes | undefined
 /** The wing answers to one button: attack what I aim at, and pressed again, back to me. */
 function order(g: Game, v: Vehicle) {
   const mine = g.ai.brains.filter((b) => b.on && b.kind === 'wingman' && leaderOf(b) === v); if (!mine.length) return; const attack = !!v.target && !mine.some((b) => b.mem.order === 'attack' && b.mem.mark === v.target)
-  for (const b of mine) attack ? b.order('attack', v.target) : b.order('cover'); if (v.player?.local && !v.player.bot) v.player.hud?.toast(attack ? 'Wing: attack my target' : 'Wing: cover me', { icon: 'wings', seconds: 1.6 })
+  for (const b of mine) attack ? b.order('attack', v.target) : b.order('cover'); if (v.player?.local && !v.player.bot) v.player.hud?.toast(attack ? t`Wing: attack my target` /* an order to those who fly with you */ : t`Wing: cover me` /* an order to those who fly with you */, { icon: 'wings', seconds: 1.6 })
 }
 export const flightPlugin: Plugin = {
   name: 'flight', order: 6,

@@ -61,6 +61,8 @@ const ASKED = {
   stealth: ['g.guard(', 'g.lit('], sneak: ['AutopilotOptions.sneak', 'g.guard'], shadow: ['BrainOptions.shadows'], alarm: ['raise(', 'level'], patrol: ['BrainOptions.patrol', 'g.guard'], guard: ['g.guard(', 'GuardOptions:'], takedown: ['Brain.takedown', 'docs stealth'], visibility: ['docs stealth', 'exposure'],
   'g.lit': ['0 dark to 1 bright'], 'light level': ['g.lit'], 'how do guards call for help': ['alarm'], 'a monster that is afraid of light': ['light'], 'g.hud.eye': ['docs stealth'], 'g.guard': ['GuardOptions:', 'takedown', 'Gives back Brain'], 'how do I sneak past a guard': ['g.guard'],
   'playwright': ['Real hands'], 'press a real key in a test': ['key('], 'test my game with a controller': ['pad('], 'memory leak': ['leaves in memory'], 'Pilot.pad': ['PilotPad'], 'check a finished html file': ['game.html'],
+  // texts in other languages
+  translation: ['docs words'], i18n: ['docs words'], 'how do I translate my game': ['docs words'], localization: ['docs words'], 'right to left': ['mirrored'], plurals: ['t.n('], 'language menu': ['docs words'], 'g.ui.language': ['language(code'], Translate: ['list('], 't.n': ['t.n(count'], 't.wait': ['t.wait('], 'game().lines': ['t(\'guard.greet\''], BriefOptions: ['wordPlay?'],
   // the page around the game
   'loading screen': ['load.html'], favicon: ['PageOptions.icon'], 'head tags': ['head.html'], 'meta tags': ['PageOptions.meta'], 'splash screen': ['load.html'], 'why is my file so big': ['--assets'], 'my level takes too long to build': ['yield'], 'how do I show a card between levels': ['card: {'], 'a script before the engine': ['docs page'], PageOptions: ['PageOptions:', 'icon?'], LoadingOptions: ['tips?'], CardOptions: ['seconds?'], 'game().physics': ['starts sooner'],
 }
@@ -70,7 +72,7 @@ test('every question of the trials has its answer', () => {
   assert.deepEqual(bad, [], bad.join('\n'))
 })
 test('answers are short', () => {
-  const big = Object.keys(ASKED).map((q) => [q, docs(q).length]).filter(([q, n]) => n > (/^(ui|game|GameOptions|Entity|Pilot|t|what is Entity\?|onBeforeCompile|THREE\.ShaderMaterial|WebGLRenderTarget)$/.test(q) ? 6500 /* a whole page, or the largest lists */ : 5700)); assert.deepEqual(big, [])
+  const big = Object.keys(ASKED).map((q) => [q, docs(q).length]).filter(([q, n]) => n > (/^(ui|game|GameOptions|Entity|Pilot|t|what is Entity\?|onBeforeCompile|THREE\.ShaderMaterial|WebGLRenderTarget)$/.test(q) ? 7000 /* a whole page, or the largest lists */ : 5700)); assert.deepEqual(big, [])
   assert.ok(docs('g').length < 4200, `docs g: ${docs('g').length}`); assert.ok(docs('').length < 5400)
   assert.ok(docs('g.prop PropOptions EntityOptions').split('Keeps').length <= 2)
 })

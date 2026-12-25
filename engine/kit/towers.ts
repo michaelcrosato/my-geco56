@@ -2,6 +2,7 @@
 import type { Maker } from '../render/sculpt'
 import type { TurretOptions } from './defense'
 import { shade } from '../world/hamlet'
+import { t } from '../ui/lines'
 
 export type TowerName = 'archer' | 'cannon' | 'mage' | 'frost' | 'ballista' | 'tesla' | 'mortar' | 'fire' | 'mint' | 'banner'
 export interface TowerPreset {
@@ -14,16 +15,16 @@ export interface TowerPreset {
 /** Prices of the second and third stage, as parts of the first. */
 export const STEPS = [1, 1.2, 2.2]
 export const TOWERS: Record<TowerName, TowerPreset> = {
-  archer: { label: 'Archers', text: 'Quick arrows. Hits fliers.', icon: 'bow_arrow', color: '#4f8fd6', cost: 50, tall: [1.45, 1.85, 2.25], turret: [{ range: 4.6, rate: 1.5, damage: 9 }, { range: 5.1, rate: 2, damage: 13 }, { range: 5.7, rate: 3, damage: 18 }] },
-  cannon: { label: 'Cannon', text: 'Slow blasts for crowds. Ground only.', icon: 'cannon', color: '#d9583a', cost: 80, tall: [1.2, 1.5, 1.8], turret: [{ range: 4.1, rate: 0.6, damage: 22 }, { range: 4.4, rate: 0.7, damage: 40 }, { range: 4.8, rate: 0.95, damage: 62 }] },
-  mage: { label: 'Mage', text: 'Magic goes through armour.', icon: 'magic_wand', color: '#9a5fe0', cost: 90, tall: [1.75, 2.15, 2.6], turret: [{ range: 4.4, rate: 0.8, damage: 22 }, { range: 4.8, rate: 0.95, damage: 38 }, { range: 5.3, rate: 1.2, damage: 60 }] },
-  frost: { label: 'Frost', text: 'Little harm, but slows them down.', icon: 'snowflake', color: '#58c8ee', cost: 70, tall: [1.5, 1.85, 2.25], turret: [{ range: 3.9, rate: 1, damage: 5 }, { range: 4.3, rate: 1.3, damage: 9 }, { range: 4.8, rate: 1.7, damage: 15 }] },
-  ballista: { label: 'Ballista', text: 'Far, strong bolts for the toughest.', icon: 'crossbow', color: '#c9973a', cost: 110, tall: [1.35, 1.7, 2.1], turret: [{ range: 6.6, rate: 0.42, damage: 55 }, { range: 7.2, rate: 0.5, damage: 95 }, { range: 8, rate: 0.62, damage: 150 }] },
-  tesla: { label: 'Tesla', text: 'Lightning that jumps to three.', icon: 'lightning', color: '#ffd23f', cost: 120, tall: [1.75, 2.15, 2.6], turret: [{ range: 3.7, rate: 1.1, damage: 14 }, { range: 4, rate: 1.4, damage: 22 }, { range: 4.4, rate: 1.8, damage: 34 }] },
-  mortar: { label: 'Mortar', text: 'Lobs shells over everything, far off.', icon: 'bomb', color: '#7d8794', cost: 130, tall: [1.1, 1.4, 1.7], turret: [{ range: 7.4, rate: 0.32, damage: 45 }, { range: 8, rate: 0.38, damage: 75 }, { range: 8.8, rate: 0.46, damage: 115 }] },
-  fire: { label: 'Brazier', text: 'Sets all close by on fire.', icon: 'fire', color: '#ff8a2a', cost: 85, tall: [1.35, 1.7, 2.1], turret: [{ range: 2.9, rate: 1.6, damage: 6 }, { range: 3.2, rate: 1.9, damage: 10 }, { range: 3.6, rate: 2.3, damage: 16 }] },
-  mint: { label: 'Mint', text: 'Earns coins while you fight.', icon: 'coins', color: '#f2b632', cost: 75, tall: [1.4, 1.7, 2], earns: [[5, 6], [9, 6], [16, 6]] },
-  banner: { label: 'War banner', text: 'Towers beside it shoot faster.', icon: 'flag', color: '#e0457a', cost: 65, tall: [1.9, 2.3, 2.7], helps: [[2.9, 1.2], [3.2, 1.32], [3.6, 1.5]] },
+  archer: { label: t`Archers`, text: t`Quick arrows. Hits fliers.`, icon: 'bow_arrow', color: '#4f8fd6', cost: 50, tall: [1.45, 1.85, 2.25], turret: [{ range: 4.6, rate: 1.5, damage: 9 }, { range: 5.1, rate: 2, damage: 13 }, { range: 5.7, rate: 3, damage: 18 }] },
+  cannon: { label: t`Cannon`, text: t`Slow blasts for crowds. Ground only.`, icon: 'cannon', color: '#d9583a', cost: 80, tall: [1.2, 1.5, 1.8], turret: [{ range: 4.1, rate: 0.6, damage: 22 }, { range: 4.4, rate: 0.7, damage: 40 }, { range: 4.8, rate: 0.95, damage: 62 }] },
+  mage: { label: t`Mage`, text: t`Magic goes through armour.`, icon: 'magic_wand', color: '#9a5fe0', cost: 90, tall: [1.75, 2.15, 2.6], turret: [{ range: 4.4, rate: 0.8, damage: 22 }, { range: 4.8, rate: 0.95, damage: 38 }, { range: 5.3, rate: 1.2, damage: 60 }] },
+  frost: { label: t`Frost`, text: t`Little harm, but slows them down.`, icon: 'snowflake', color: '#58c8ee', cost: 70, tall: [1.5, 1.85, 2.25], turret: [{ range: 3.9, rate: 1, damage: 5 }, { range: 4.3, rate: 1.3, damage: 9 }, { range: 4.8, rate: 1.7, damage: 15 }] },
+  ballista: { label: t`Ballista`, text: t`Far, strong bolts for the toughest.`, icon: 'crossbow', color: '#c9973a', cost: 110, tall: [1.35, 1.7, 2.1], turret: [{ range: 6.6, rate: 0.42, damage: 55 }, { range: 7.2, rate: 0.5, damage: 95 }, { range: 8, rate: 0.62, damage: 150 }] },
+  tesla: { label: t`Tesla`, text: t`Lightning that jumps to three.`, icon: 'lightning', color: '#ffd23f', cost: 120, tall: [1.75, 2.15, 2.6], turret: [{ range: 3.7, rate: 1.1, damage: 14 }, { range: 4, rate: 1.4, damage: 22 }, { range: 4.4, rate: 1.8, damage: 34 }] },
+  mortar: { label: t`Mortar`, text: t`Lobs shells over everything, far off.`, icon: 'bomb', color: '#7d8794', cost: 130, tall: [1.1, 1.4, 1.7], turret: [{ range: 7.4, rate: 0.32, damage: 45 }, { range: 8, rate: 0.38, damage: 75 }, { range: 8.8, rate: 0.46, damage: 115 }] },
+  fire: { label: t`Brazier`, text: t`Sets all close by on fire.`, icon: 'fire', color: '#ff8a2a', cost: 85, tall: [1.35, 1.7, 2.1], turret: [{ range: 2.9, rate: 1.6, damage: 6 }, { range: 3.2, rate: 1.9, damage: 10 }, { range: 3.6, rate: 2.3, damage: 16 }] },
+  mint: { label: t`Mint`, text: t`Earns coins while you fight.`, icon: 'coins', color: '#f2b632', cost: 75, tall: [1.4, 1.7, 2], earns: [[5, 6], [9, 6], [16, 6]] },
+  banner: { label: t`War banner`, text: t`Towers beside it shoot faster.`, icon: 'flag', color: '#e0457a', cost: 65, tall: [1.9, 2.3, 2.7], helps: [[2.9, 1.2], [3.2, 1.32], [3.6, 1.5]] },
 }
 
 type M = Maker

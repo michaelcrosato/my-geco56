@@ -6,7 +6,8 @@ import type { Player } from '../input/input'
 import { guard, report } from '../core/errors'
 import type { ChallengeResult } from '../kit/challenge'
 import type { ChallengeInfo } from '../kit/challenge/table'
-import { plain } from '../kit/challenge/screen'
+import { plain, WORDS as SAID } from '../kit/challenge/screen'
+import { blanks, percent, say, shown, texts, type Blank } from '../ui/lines'
 import { lessIsBetter, type EndOptions } from '../ui/shell'
 import { Ghosts } from './hub/ghosts'
 import { World } from './hub/world'
@@ -37,7 +38,11 @@ declare module '../game' {
 }
 
 /** What stands on the screen for whoever is home before the others. menu.words can change it. */
-const WORDS: Record<string, string> = { hubdone: 'You are done!', hubwait: 'The others are still playing.', hublap: 'Lap {lap} of {laps}' }
+const WORDS: Record<string, string> = texts({
+  hubdone: 'You are done!', // in a round over the internet: the player is home before the others
+  hubwait: 'The others are still playing.',
+  hublap: 'Lap {lap} of {laps}', // how far somebody is in a race, max 24
+})
 /** The name of a round among the challenges, which all have words for names. */
 const ROUND = '52in1', least = (ms: number) => Math.max(1, Math.round(ms))
 
@@ -48,7 +53,7 @@ export class Hub {
   /** Play has begun, the result is on its way, and the round is over for everybody. */ private began = false; private told = false; private ended = false; /** 52in1 has heard that somebody plays. */ private played = false
   private table?: HubTable; private round?: HubRoundOptions & { word: string }; private ghosts?: Ghosts; private world?: World; /** When each of them was seen alive for the last time. */ private readonly lived = new Map<Player, number>()
   constructor(readonly g: Game) {}
-  private word(k: string) { return this.g.ui.shell.o.words?.[k] ?? WORDS[k] }
+  private word(k: string, o?: Record<string, Blank>) { const own = this.g.ui.shell.o.words?.[k]; return own !== undefined ? blanks(shown(own), o) : say(WORDS[k], o) }
 
   // ---- before the first picture ----
   /** The page asked as it opened. Nothing else is made before the answer is there, for it says which game this is going to be. */
@@ -89,10 +94,10 @@ export class Hub {
   private far(p: Player): { score: number; label?: string } {
     const { g } = this, r = this.round, c = g.challenge, racer = g.race?.now?.of(p); if (c?.kind === 'hold') return { score: c.time }
     if (r?.score) { const n = guard('hub score', () => r.score!(g, p)); return this.count(typeof n === 'number' && Number.isFinite(n) ? n : 0) }
-    if (racer) { const race = g.race.now!, k = racer.done ? 1 : Math.max(0, Math.min(1, racer.progress / race.laps)); return { score: Math.round(k * 1000) / 10, label: race.laps > 1 ? this.word('hublap').replace('{lap}', `${Math.min(race.laps, Math.max(1, racer.lap))}`).replace('{laps}', `${race.laps}`) : `${Math.round(k * 100)}%` } }
+    if (racer) { const race = g.race.now!, k = racer.done ? 1 : Math.max(0, Math.min(1, racer.progress / race.laps)); return { score: Math.round(k * 1000) / 10, label: race.laps > 1 ? this.word('hublap', { lap: Math.min(race.laps, Math.max(1, racer.lap)), laps: race.laps }) : percent(Math.round(k * 100) / 100) } }
     const own = g.state.score; return this.count(p.score || (typeof own === 'number' && Number.isFinite(own) ? own : 0))
   }
-  private count(n: number) { const l = this.round?.label; return { score: n, ...(l ? { label: `${plain(n)} ${l}`.slice(0, 24) } : {}) } }
+  private count(n: number) { const l = this.round?.label; return { score: n, ...(l ? { label: `${plain(n)} ${shown(l)}`.slice(0, 24) } : {}) } }
 
   // ---- the end ----
   /** The hub calls time: whatever has been reached by now counts. */
@@ -103,13 +108,13 @@ export class Hub {
   /** It is over for whoever plays here, or in a shared world for all. */
   private over(r: ChallengeResult, said?: EndOptions) {
     const { g, client: c, info } = this; if (!c || !info || this.told) return; this.told = true; const at = least(c.time()), more = this.shown(said), hold = g.challenge?.kind === 'hold'
-    if (info.mode === 'moments') { const sign = r.label || 'done'; c.result({ ...(r.won === undefined ? {} : { won: r.won }), time: at, score: hold && !r.won ? Math.min(r.target - 0.1, Math.round(at / 100) / 10) : r.score, target: r.target, label: sign, ...more }); return }
+    if (info.mode === 'moments') { const sign = r.label || say(SAID.done); c.result({ ...(r.won === undefined ? {} : { won: r.won }), time: at, score: hold && !r.won ? Math.min(r.target - 0.1, Math.round(at / 100) / 10) : r.score, target: r.target, label: sign, ...more }); return }
     if (this.world) { if (info.isHost) c.finish({ ...this.standings(r, said), ...(more.stats && !info.server ? { stats: { [info.me!]: more.stats } } : {}) }); return } // what the panel of this device would say is about its own player
     // First home is ahead, unless the game keeps a record of which more is better.
     const best = Object.keys(said?.best ?? {}), timed = r.won === true && !hold && (!best.length || best.some(lessIsBetter)); c.result(timed ? { time: at, ...more } : { score: r.score, ...more }); if (info.players.length > 1) this.wait()
   }
   /** What the game itself would have shown, for the results of 52in1. */
-  private shown(said?: EndOptions): { stats?: Record<string, string> } { const all = Object.entries(said?.stats ?? {}).slice(0, 6); return all.length ? { stats: Object.fromEntries(all.map(([k, v]) => [k.slice(0, 16), (typeof v === 'number' ? plain(v) : String(v)).slice(0, 16)])) } : {} }
+  private shown(said?: EndOptions): { stats?: Record<string, string> } { const all = Object.entries(said?.stats ?? {}).slice(0, 6); return all.length ? { stats: Object.fromEntries(all.map(([k, v]) => [shown(k).slice(0, 16), (typeof v === 'number' ? plain(v) : shown(String(v))).slice(0, 16)])) } : {} }
   /** Who came where: by the places of a race, by what the game told g.win, by what counts, and else by who was there the longest. Whoever has as much as somebody else shares their place. */
   private standings(r: ChallengeResult, said?: EndOptions) {
     const { g } = this, here = new Set(this.client!.players.map((p) => p.id)), all = g.players.flatMap((p) => { const id = this.world!.idOf(p); return id !== undefined && here.has(id) ? [{ p, id }] : [] }), ids = all.map((x) => x.id)

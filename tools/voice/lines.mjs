@@ -21,6 +21,10 @@ const TEXTS = ['text', 'say', 'line', 'lines', 'spoken'], NAMES = ['who', 'by', 
 const isFn = (n) => ts.isArrowFunction(n) || ts.isFunctionExpression(n) || ts.isFunctionDeclaration(n) || ts.isMethodDeclaration(n) || ts.isConstructorDeclaration(n) || ts.isGetAccessor(n) || ts.isSetAccessor(n)
 const bare = (n) => { while (ts.isParenthesizedExpression(n) || ts.isAsExpression(n) || ts.isSatisfiesExpression?.(n) || ts.isNonNullExpression(n) || ts.isTypeAssertionExpression?.(n) || ts.isAwaitExpression(n)) n = n.expression; return n }
 const put = (world, key, value) => ({ key, value, up: world }), got = (world, key) => { for (let w = world; w; w = w.up) if (w.key === key) return w }
+/** Is this what makes a text translatable, t`…`? A game may have imported it by another name. What is spoken is recorded in the language of the source. */
+const isT = (r, n) => { n = bare(n); if (!ts.isIdentifier(n)) return false; const d = r.find(n); return d ? ts.isImportSpecifier(d) && (d.propertyName ?? d.name).text === 't' && !r.file(d.getSourceFile().fileName, d.parent.parent.parent.moduleSpecifier.text) : n.text === 't' }
+/** A value in a text, as t writes it: 12,500. */
+const written = (v) => typeof v === 'number' ? new Intl.NumberFormat('en').format(v) : String(v)
 /** Is this the game itself: g, x.g, this.g? */
 const isGame = (n) => { n = bare(n); return ts.isIdentifier(n) ? /^(g|gg|game)$/.test(n.text) : ts.isPropertyAccessExpression(n) && /^(g|game)$/.test(n.name.text) }
 const nameOf = (n) => !n ? undefined : ts.isIdentifier(n) || ts.isStringLiteralLike(n) || ts.isNumericLiteral(n) || ts.isPrivateIdentifier(n) ? n.text : undefined
@@ -194,7 +198,8 @@ class Reader {
       case K.ArrayLiteralExpression: return [[new Arr(n.elements.map((e) => ({ node: e, scope }))), world]]
       case K.ArrowFunction: case K.FunctionExpression: return [[new Fn(n, scope), world]]
       case K.Identifier: return this.ident(n, scope, world)
-      case K.TemplateExpression: { let alts = [[n.head.text, world]]; for (const s of n.templateSpans) alts = alts.flatMap(([t, w]) => this.ev(s.expression, scope, w).map(([v, y]) => [t === ANY || v !== null && typeof v === 'object' ? ANY : t + String(v) + s.literal.text, y])).slice(0, MOST); return alts }
+      case K.TaggedTemplateExpression: return isT(this, n.tag) ? this.ev(n.template, scope, world) : [[ANY, world]]
+      case K.TemplateExpression: { let alts = [[n.head.text, world]]; for (const s of n.templateSpans) alts = alts.flatMap(([t, w]) => this.ev(s.expression, scope, w).map(([v, y]) => [t === ANY || v !== null && typeof v === 'object' ? ANY : t + (ts.isTaggedTemplateExpression(n.parent) ? written(v) : String(v)) + s.literal.text, y])).slice(0, MOST); return alts }
       case K.ConditionalExpression: { const key = this.choice(n.condition, scope), was = got(world, key), pick = (c, w) => this.ev(c ? n.whenTrue : n.whenFalse, scope, w); if (was) return pick(was.value, world); return this.ev(n.condition, scope, world).flatMap(([c, w]) => c === ANY ? [true, false].flatMap((b) => pick(b, put(w, key, b))) : pick(c, w)) }
       case K.PrefixUnaryExpression: return this.ev(n.operand, scope, world).map(([v, w]) => [v === ANY ? ANY : n.operator === K.ExclamationToken ? !v : n.operator === K.MinusToken && typeof v === 'number' ? -v : n.operator === K.PlusToken ? +v : ANY, w])
       case K.BinaryExpression: return this.binary(n, scope, world)
@@ -234,6 +239,7 @@ class Reader {
   }
   call(n, scope, world) {
     const c = bare(n.expression), args = n.arguments, first = () => args[0] ? this.ev(args[0], scope, world) : [[undefined, world]]
+    if (isT(this, c)) return this.line(args, scope, world); if (ts.isPropertyAccessExpression(c) && isT(this, c.expression)) return c.name.text === 'n' ? this.forms(args[1], args[0], args[2], scope, world) : [[ANY, world]]
     if (ts.isIdentifier(c)) { const d = this.find(c); if (c.text === 'tune' && (!d || ts.isImportSpecifier(d))) return first().map(([v, w]) => [v instanceof Obj ? new Tuned(v) : ANY, w]); if (/^(String|Number|structuredClone)$/.test(c.text) && !d) return first().map(([v, w]) => [v === ANY || v && typeof v === 'object' ? v === ANY || c.text !== 'structuredClone' ? ANY : v : c.text === 'String' ? String(v) : c.text === 'Number' ? Number(v) : v, w]); return this.ident(c, scope, world).flatMap(([f, w]) => f instanceof Fn ? this.invoke(f, args, scope, w) : [[ANY, w]]) }
     if (!ts.isPropertyAccessExpression(c)) return [[ANY, world]]
     const m = c.name.text, on = bare(c.expression)
@@ -251,6 +257,19 @@ class Reader {
       if (on.text === 'Math') return args.length === 1 ? first().map(([v, w]) => [typeof v === 'number' && typeof Math[m] === 'function' ? Math[m](v) : ANY, w]) : [[ANY, world]]
     }
     return this.ev(on, scope, world).flatMap(([o, w]) => this.method(o, m, args, scope, w, n))
+  }
+  /** t('guard.greet', { player }): a text of game({ lines }), with its blanks filled. */
+  line(args, scope, world) {
+    const id = args[0] && this.ev(args[0], scope, world)[0]?.[0]; if (typeof id !== 'string') return [[ANY, world]]; const all = this.objects.flatMap((o) => o.properties.filter((p) => ts.isPropertyAssignment(p) && nameOf(p.name) === 'lines' && ts.isCallExpression(o.parent) && o.parent.expression.getText() === 'game')), found = all.flatMap((p) => this.ev(p.initializer, null, world)).flatMap(([o, w]) => this.prop(o, id, w))
+    return found.flatMap(([v, w]) => v instanceof Obj && v.node.properties.some((p) => nameOf(p.name) === 'text') ? this.prop(v, 'text', w) : [[v, w]]).flatMap(([v, w]) => v instanceof Obj ? this.forms(v.node, undefined, args[1], scope, w) : typeof v === 'string' ? this.filled(v, args[1], scope, w) : [[ANY, w]])
+  }
+  /** t.n(coins, { one, other }): every form that the number may ask for, or the one that it does if it is known. */
+  forms(n, count, values, scope, world) {
+    return (count ? this.ev(count, scope, world) : values ? this.ev(values, scope, world).flatMap(([o, w]) => this.prop(o, 'count', w)) : [[ANY, world]]).flatMap(([c, w]) => this.ev(n, scope, w).flatMap(([o, y]) => !(o instanceof Obj) ? [[ANY, y]] : this.keys(o, y).filter((k) => typeof c !== 'number' || k === (c === 0 && this.keys(o, y).includes('zero') ? 'zero' : new Intl.PluralRules('en').select(c))).flatMap((k) => this.prop(o, k, y)).flatMap(([s, z]) => typeof s === 'string' ? this.filled(s, values, scope, z, typeof c === 'number' ? c : undefined) : [[ANY, z]])))
+  }
+  /** Puts values into the {blanks} of a text. One that only the running game knows leaves the whole text open. */
+  filled(text, values, scope, world, count) {
+    let alts = [[text, world]]; for (const [tag, k] of text.matchAll(/\{(\w+)\}/g)) alts = alts.flatMap(([s, w]) => (k === 'count' && count !== undefined ? [[count, w]] : values ? this.ev(values, scope, w).flatMap(([o, y]) => this.prop(o, k, y)) : [[ANY, w]]).map(([v, y]) => [s === ANY || v === ANY || v === undefined || typeof v === 'object' ? ANY : s.replace(tag, () => written(v)), y])).slice(0, MOST); return alts
   }
   method(o, m, args, scope, world, n) {
     const arg = (i, w = world) => args[i] ? this.ev(args[i], scope, w) : [[undefined, w]]
@@ -367,5 +386,5 @@ export function spread(text) {
 function dynamic(r, call, what) {
   const i = what === 'kind' || bare(call.expression).name.text === 'ask' ? 0 : call.arguments.length === 1 ? 0 : 1; let n = call.arguments[i] && bare(call.arguments[i]); if (!n) return
   if (ts.isIdentifier(n)) { const d = r.find(n); if (d && ts.isVariableDeclaration(d) && d.initializer) n = bare(d.initializer) }
-  const mixes = (x) => ts.isTemplateExpression(x) || ts.isBinaryExpression(x) && x.operatorToken.kind === K.PlusToken || ts.isConditionalExpression(x) && (mixes(bare(x.whenTrue)) || mixes(bare(x.whenFalse))); return mixes(n) ? n.getText().replace(/\s+/g, ' ') : undefined
+  const mixes = (x) => ts.isTaggedTemplateExpression(x) ? mixes(x.template) : ts.isTemplateExpression(x) || ts.isBinaryExpression(x) && x.operatorToken.kind === K.PlusToken || ts.isConditionalExpression(x) && (mixes(bare(x.whenTrue)) || mixes(bare(x.whenFalse))); return mixes(n) ? n.getText().replace(/\s+/g, ' ') : undefined
 }

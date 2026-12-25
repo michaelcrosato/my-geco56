@@ -32,7 +32,7 @@ let creatures; const isCreature = (w) => (creatures ??= new Set([...JSON.parse(f
 /** What a word may stand for, by the option it is given to … */
 const KEYS = {
   weather: S('needs', 'weather'), biome: S('ambience', 'needs'), kind: S('needs', 'model'), style: NEEDS, look: NEEDS, theme: NEEDS, looks: NEEDS, fly: none, motes: none, surface: none, time: none, shape: none, body: none, driver: DRIVER, edge: none, mode: NEEDS, camera: NEEDS, pick: none, by: none, from: none, foe: none, on: none, use: none,
-  tag: none, tags: none, name: MODEL, title: S('font'), tagline: none, id: MODEL, type: MODEL, label: none, text: none, team: none, ease: none, event: none, action: none, howto: none, state: none, key: none, pad: none, touch: none, at: none, align: none, facing: none, lock: none, credits: none, words: none, description: none, desc: none, hint: none, line: none, say: none, story: none, lore: none, note: none, message: none, msg: none, goal: none, intro: none, ending: none,
+  tag: none, tags: none, name: MODEL, title: S('font'), tagline: none, id: MODEL, type: MODEL, label: none, text: none, team: none, ease: none, event: none, action: none, howto: none, state: none, key: none, pad: none, touch: none, at: none, align: none, facing: none, lock: none, credits: none, words: none, description: none, desc: none, hint: none, zero: none, one: none, two: none, few: none, many: none, other: none, line: none, say: none, story: none, lore: none, note: none, message: none, msg: none, goal: none, intro: none, ending: none,
   voice: none, as: none, cast: none, lines: none, spoken: none, who: GUEST, speaker: none, controls: none, items: S('icon', 'model', 'sfx', 'texture'), modes: none, levels: none, options: none, choices: none, combo: none, phases: none, pattern: none, legend: none, patrol: none, races: NEEDS, only: none,
   icon: S('icon'), icons: S('icon'), sfx: SOUND, sound: SOUND, music: S('music', 'needs'), track: S('music'), ambience: S('ambience', 'sfx', 'needs'), mat: SURFACE, base: S('material', 'texture', 'model', 'fonts'), ground: EITHER, path: EITHER, cliff: EITHER, shore: EITHER, road: EITHER, wall: EITHER, floor: EITHER, roof: EITHER, model: MODEL, hold: MODEL, right: MODEL, left: MODEL, back: MODEL, font: S('font'), hdri: S('hdri'), image: S('texture'), portrait: S('texture'),
 }
@@ -42,7 +42,7 @@ const CALLS = { play: none, strike: none, popup: none, sfx: SOUND, ambience: S('
 const WORDY = new Set(['on', 'once', 'off', 'emit', 'all', 'find', 'count', 'near', 'nearest', 'is', 'say', 'speak', 'ask', 'toast', 'banner', 'popup', 'prompt', 'text', 'log', 'pressed', 'glyph', 'feel', 'expression', 'emote', 'goal', 'play', 'strike', 'noise', 'mark', 'counter', 'title'])
 const ANY = null
 function roleOf(before) {
-  const b = before.replace(/\s+$/, ''); let m
+  const b = before.replace(/\s+$/, ''); let m; if (/(^|[^\w$.])t$/.test(b)) return none // a text for players, t`…`
   if (/[=!]==?$/.test(b) || /\bcase$/.test(b) || /\bin$/.test(b)) return none                                   // compared with, not used
   if ((m = /([\w$]+)\??\s*:\s*\[(?:\s*§\s*,)*$/.exec(b))) return Object.hasOwn(KEYS, m[1]) ? KEYS[m[1]] : ANY                 // in a list given to an option
   if ((m = /([\w$]+)\??\.?\((?:[^()]*,)$/.exec(b)) && WORDY.has(m[1])) return none                                // later things passed to a function that only takes words

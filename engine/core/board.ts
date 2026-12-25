@@ -42,7 +42,7 @@ export class Board {
     const i = this.step, from = this.all, to = this.sum(this.done.map((d, k) => k === i ? Math.max(d, part) : d)), at = (k: number) => from + (to - from) * how(k), ms = Math.max(50, seconds * 1000), o: KeyframeAnimationOptions = { duration: ms, delay: delay * 1000, fill: 'forwards' }; if (to <= from) return
     this.run = { from, to, how, at: performance.now() + delay * 1000, ms }; this.each('bar', (e) => { this.moving.push(e.animate(Array.from({ length: 25 }, (_, k) => ({ transform: scale(at(k / 24)) })), o)) })
     const first = Math.round(from * 100), last = Math.round(to * 100), when = [0]; for (let k = 1; k <= 200; k++) while (when.length <= last - first && Math.round(at(k / 200) * 100) >= first + when.length) when.push(k / 200)
-    this.each('percent', (e) => { this.roll(e, when.map((_, n) => percent((first + n) / 100)), when, o).style.textAlign = 'right' }); if (said.length) this.each('words', (e) => this.roll(e, [this.words, ...said.map((x) => x[1])], [0, ...said.map((x) => x[0])], o))
+    this.each('percent', (e) => { this.roll(e, when.map((_, n) => percent((first + n) / 100)), when, o).style.textAlign = 'end' }); if (said.length) this.each('words', (e) => this.roll(e, [this.words, ...said.map((x) => x[1])], [0, ...said.map((x) => x[0])], o))
   }
   /** Lines stand below each other behind a slit and are pushed up, each at its moment. */
   private roll(e: HTMLElement, lines: string[], when: number[], o: KeyframeAnimationOptions) {

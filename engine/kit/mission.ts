@@ -13,6 +13,7 @@ import { guides } from './guide'
 import { holdings, restore, type Who } from './point'
 import { Vehicle } from './vehicle'
 import type { Lamp } from '../render/renderer'
+import { say, signed, t, texts } from '../ui/lines'
 
 export interface MissionOptions {
   /** After a failure it asks whether to try again: then everybody stands at the start with what they had, all that the try had made is gone, and the script begins from the top. Default true. false: a failure is the end of it. */
@@ -31,7 +32,7 @@ export interface MissionOptions {
 /** What can go with a mission: a thing, whatever has remove(), cancel() or stop(), a three.js object, a function that runs at its end, or a list of these. */
 export type Owned = Entity | Object3D | Element | { remove(): unknown } | { cancel(): unknown } | { stop(): unknown } | (() => unknown) | readonly Owned[]
 type Script = (m: Mission, g: Game) => unknown
-const WORDS = { mission: 'Mission', missions: 'Missions', done: 'Done', late: 'Time is up.', fell: 'You did not make it.', leave: 'Leave it', giveup: 'Give up this mission' }
+const WORDS = texts({ mission: 'Mission' /* what somebody has to do for somebody else, in a large town for example */, missions: 'Missions' /* heading over several of them */, done: 'Done' /* large: a mission has been done */, late: 'Time is up.', fell: 'You did not make it.', leave: 'Leave it' /* button: does not try the mission again */, giveup: 'Give up this mission' /* in the pause menu */ })
 type MissionWord = keyof typeof WORDS
 
 /** One try of a mission: what its script gets. */
@@ -86,7 +87,7 @@ export class Mission {
   /** Gone when it ends, also when it is done: const crate = m.own(g.prop('crate')), m.own([a, b]). Or what has to be put right then: m.own(() => gate.open()). What listens, repeats or is shown goes by itself. */
   own<T extends Owned>(what: T): T { if (what === undefined || what === null) fail(`${this.at}: m.own(${what}) has nothing to own.`, "Example: const crate = m.own(g.prop('crate', { pos: [4, 0] })).") ; if (this.on) this.bag.push(what); else away(this.g, what); return what }
   /** Pays the players: adds to g.save.money or g.state.money, wherever there is one (option money: another name), and says so. Whoever tries again gives it back. */
-  pay(amount: number, why = ''): void { if (!this.on) return; if (typeof amount !== 'number' || !isFinite(amount)) fail(`${this.at}: m.pay(${amount}) needs a number.`, 'Example: m.pay(200).'); const { g } = this; this.paid += amount; pay(g, this.run.o.money, amount); g.hud.toast(`${why ? why + ' ' : ''}${amount < 0 ? '−' : '+'}${Math.abs(amount).toLocaleString('en')}`, { icon: 'coin', kind: amount < 0 ? 'bad' : 'good' }); g.sfx?.('coin') }
+  pay(amount: number, why = ''): void { if (!this.on) return; if (typeof amount !== 'number' || !isFinite(amount)) fail(`${this.at}: m.pay(${amount}) needs a number.`, 'Example: m.pay(200).'); const { g } = this; this.paid += amount; pay(g, this.run.o.money, amount); g.hud.toast(why ? t`${why} ${signed(amount)}` /* what for, and how much money: Reward +200 */ : signed(amount), { icon: 'coin', kind: amount < 0 ? 'bad' : 'good' }); g.sfx?.('coin') }
   /** Calls it off: neither done nor failed, and nobody is asked. All that it had made goes. */
   quit(): void { if (this.on) this.run.finish(this, 'left') }
 
@@ -231,7 +232,7 @@ export class Missions {
     const { g } = this; if (this.all.length) for (const r of [...this.all]) if (!g.over) { if (r.now?.on) r.now.tick() } else { if (!g.won && fallen(g) && r.o.retry !== false && r.o.death !== false && !(g as { challenge?: unknown }).challenge) warn(`The hero died in the mission "${r.name}", and the game ended the round with g.lose().`, 'A mission asks by itself whether to try again. Leave g.lose() out while one is on: if (!g.missions.now) g.lose().'); r.quit() }
   }
 }
-const wordOf = (g: Game, k: MissionWord): string => (g.ui.shell.o.words as Record<string, string> | undefined)?.[k] ?? WORDS[k]
+const wordOf = (g: Game, k: MissionWord): string => (g.ui.shell.o.words as Record<string, string> | undefined)?.[k] ?? say(WORDS[k])
 declare module '../game' {
   interface Game {
     /**

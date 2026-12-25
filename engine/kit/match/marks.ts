@@ -6,6 +6,8 @@ import { clamp, damp, toColor } from '../../core/math'
 import type { Paint } from '../../gpu/draw'
 import { GLOBALS } from '../../gpu/globals'
 import { Shader } from '../../gpu/shader'
+import { styles } from '../../ui/mirror'
+import { shown, t } from '../../ui/lines'
 
 const _p = new Vector3(), _c = new Color(), _q = new Quaternion(), UP = new Vector3(0, 1, 0)
 /** A bright ring with a dark edge, so that it is seen on any ground, a notch where they look, and a soft shade in it that lifts them off a bright floor. Its colour and strength are the tint of whatever wears it. */
@@ -51,7 +53,7 @@ export class Marks {
     for (; n < 8; n++) clear[n].w = 0
   }
   /** Names hang over people only: whoever has none is played by the computer. */
-  private tag(m: Mark, on: boolean, people: number) { const { g } = this, online = (g.net?.status ?? 'off') !== 'off'; this.names.show(m.p, people < 2 ? '' : online ? m.p.name.slice(0, 12) : `P${m.p.index + 1}`, m.p.color, on ? (m.p.entity as any)._ob.position : undefined, m.tall) }
+  private tag(m: Mark, on: boolean, people: number) { const { g } = this, online = (g.net?.status ?? 'off') !== 'off'; this.names.show(m.p, people < 2 ? '' : online ? shown(m.p.name).slice(0, 12) : t`P${m.p.index + 1}` /* player 1, player 2: very short, over their heads */, m.p.color, on ? (m.p.entity as any)._ob.position : undefined, m.tall) }
   end() { this.names.end(); for (const m of this.list.values()) m.ring.removeFromParent(); this.list.clear(); this.geo.dispose(); this.look.dispose(); for (const v of GLOBALS.gClear.value) v.w = 0 }
 }
-const css = () => { if (document.getElementById('geco-marks')) return; const s = document.createElement('style'); s.id = 'geco-marks'; s.textContent = `.ui-mt-tags{--k:max(calc(1px*var(--g-u,1)),.8px);position:absolute;inset:0;overflow:hidden;pointer-events:none;transition:opacity .2s}.ui-mt-tags>div{position:absolute;left:0;top:0;opacity:0;display:flex;flex-direction:column;align-items:center;will-change:transform;filter:drop-shadow(0 calc(1.5*var(--k)) calc(1*var(--k)) #0009)}.ui-mt-tags>.ui-on{opacity:1}.ui-mt-tags b{padding:calc(4*var(--k)) calc(9*var(--k));border-radius:99px;background:var(--c);color:#fff;font:800 calc(17*var(--k))/1 var(--g-font,system-ui);text-shadow:0 1px 2px #000a}.ui-mt-tags i{margin-top:-1px;border:calc(9*var(--k)) solid transparent;border-top:calc(11*var(--k)) solid var(--c);border-bottom:0}`; document.head.appendChild(s) }
+const css = () => styles('geco-marks', `/*world*/.ui-mt-tags{--k:max(calc(1px*var(--g-u,1)),.8px);position:absolute;inset:0;overflow:hidden;pointer-events:none;transition:opacity .2s}.ui-mt-tags>div{position:absolute;left:0;top:0;opacity:0;display:flex;flex-direction:column;align-items:center;will-change:transform;filter:drop-shadow(0 calc(1.5*var(--k)) calc(1*var(--k)) #0009)}.ui-mt-tags>.ui-on{opacity:1}.ui-mt-tags b{padding:calc(4*var(--k)) calc(9*var(--k));border-radius:99px;background:var(--c);color:#fff;font:800 calc(17*var(--k))/1 var(--g-font,system-ui);text-shadow:0 1px 2px #000a}.ui-mt-tags i{margin-top:-1px;border:calc(9*var(--k)) solid transparent;border-top:calc(11*var(--k)) solid var(--c);border-bottom:0}`)

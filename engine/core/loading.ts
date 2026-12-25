@@ -3,6 +3,7 @@
 import { Board, EVEN, SLOWER, type LoadingNews } from './board'
 import type { First } from './first'
 import { WORDS, type LoadingWordOptions } from './words'
+import { say, shown, t } from '../ui/lines'
 
 /** What shows between two scenes: g.go('play', { level: 2 }, { card: { title: 'The mill' } }). */
 export interface CardOptions {
@@ -64,6 +65,7 @@ export const mark = (what: string) => { performance.mark?.(`geco ${what}`) }
 const drawn = () => new Promise<void>((done) => { const c = new MessageChannel(); c.port1.onmessage = () => done(); requestAnimationFrame(() => c.port2.postMessage(0)); setTimeout(done, 120) })
 
 let board: Board | undefined, build = 0 /* number of the step in which a scene is built; light and shaders follow it */, took: Took | undefined, usual = 0 /* seconds the last scene took */, began = 0, steps: number[] = [], said: Word[] = [], own = false, until = 0
+/** One of the words, in the player's language. */ const word = (k: Word) => say(loading.words[k])
 const tell = (x: LoadingNews) => { document.getElementById('geco')?.dispatchEvent(new CustomEvent('geco-loading', { detail: x })) }
 export const loading = {
   words: { ...WORDS },
@@ -75,16 +77,16 @@ export const loading = {
   /** Everything is unpacked: the engine gets ready and builds the first scene. before: how that went the last time. */
   async open(before?: Took) { board = first()?.board; build = 2; began = performance.now(); board?.begin(build); this.expect(before); await drawn() /* the browser has to see the bar start */ },
   /** The bar moves by itself for as long as the scene took the last time, or ever slower if nobody knows: it is most of the way there when the time that others took is over. */
-  expect(before?: Took, delay = 0) { took = before; board?.glide(1, before ? before.s * 1.05 : Math.max(2, Math.min(8, usual ? usual * 2 : performance.now() / 250)), before ? EVEN : SLOWER, delay, before?.say?.map((w, i) => [before.at[i] / 1.05, loading.words[w]])) },
+  expect(before?: Took, delay = 0) { took = before; board?.glide(1, before ? before.s * 1.05 : Math.max(2, Math.min(8, usual ? usual * 2 : performance.now() / 250)), before ? EVEN : SLOWER, delay, before?.say?.map((w, i) => [before.at[i] / 1.05, word(w)])) },
   /** Building begins now. opening: it is the first scene, and began with the engine itself. */
   begin(scene: string, opening = false) { if (!opening) began = performance.now(); steps = []; said = []; own = false; if (board) board.scene = scene },
   /** Lets the long calls of the engine say what they do, where a scene does not. While one works the browser cannot draw; but it knows when to say it the next time. */
-  tell(g: any) { for (const [k, w] of Object.entries(LONG)) { const run = g[k]; if (typeof run === 'function') g[k] = Object.assign((...a: any[]) => { if (began && !own && board) { steps.push((performance.now() - began) / 1000); said.push(w); board.note(loading.words[w]) } return run(...a) }, run) } },
+  tell(g: any) { for (const [k, w] of Object.entries(LONG)) { const run = g[k]; if (typeof run === 'function') g[k] = Object.assign((...a: any[]) => { if (began && !own && board) { steps.push((performance.now() - began) / 1000); said.push(w); board.note(word(w)) } return run(...a) }, run) } },
   /** A scene that builds in steps goes on with the next one, of this name, or is so far (0..1) with the present one. The page draws it before the work goes on. */
   async step(x?: string | number) {
     if (!own) { own = true; steps = []; said = [] } const share = (n: number) => took && !took.say && took.at.length >= steps.length ? n ? took.at[n - 1] ?? 1 : 0 : 1 - 0.7 ** n
     if (typeof x === 'number') { const a = share(steps.length); board?.set(build, a + (share(steps.length + 1) - a) * x) }
-    else if (x) { steps.push((performance.now() - began) / 1000); const n = steps.length, a = share(n), b = share(n + 1), long = took ? took.s * (b - a) : 2 * steps[n - 1] / n + 0.3; board?.set(build, a, x); board?.glide(a + (b - a) * 0.97, long, took ? EVEN : SLOWER) }
+    else if (x) { steps.push((performance.now() - began) / 1000); const n = steps.length, a = share(n), b = share(n + 1), long = took ? took.s * (b - a) : 2 * steps[n - 1] / n + 0.3; board?.set(build, a, shown(x)); board?.glide(a + (b - a) * 0.97, long, took ? EVEN : SLOWER) }
     await drawn()
   },
   /** The scene stands. Gives how it went. */
@@ -116,13 +118,13 @@ const slats = (k: number) => `polygon(${Array.from({ length: STRIPS }, (_, i) =>
  * in the style of the theme and shows what is behind it. The browser moves all of it by itself: a scene is built in one go, and nothing else can run then.
  */
 export function curtain(box: HTMLElement, way: 'in' | 'out', seconds: number, o: CurtainStyle, picture: () => HTMLCanvasElement | undefined, later: (seconds: number, fn: () => void) => void) {
-  const ms = Math.max(60, seconds * 1000), div = (css: string, cls = '', html = '') => Object.assign(document.createElement('div'), { style: css, className: cls, innerHTML: html }), W = loading.words
+  const ms = Math.max(60, seconds * 1000), div = (css: string, cls = '', html = '') => Object.assign(document.createElement('div'), { style: css, className: cls, innerHTML: html })
   if (way === 'out') {
     box.replaceChildren(); const view = picture(), all = div('inset:0;overflow:hidden'); if (view) { view.style.cssText = `position:absolute;inset:0;width:100%;height:100%;${o.kind === 'tiles' ? 'image-rendering:pixelated' : ''}`; all.append(view) }
     const dim = div(`position:absolute;inset:0;background:${o.card ? `rgba(${o.shade},.74)` : `radial-gradient(120% 120% at 50% 45%,rgba(${o.shade},.16),rgba(${o.shade},.62))`}`)
-    const next = div(o.card ? '' : `background:linear-gradient(transparent 55%,rgba(${o.shade},.72) 88%)`, `geco-next${o.card ? ' geco-card' : ''}`, `${o.card ?? ''}<div class="geco-wait"><div class="geco-load-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100"><b data-load="bar"></b></div><div class="geco-load-now"><span data-load="words" role="status"></span><span data-load="percent" aria-hidden="true"></span></div></div>${o.tip ? `<p class="geco-load-tip">${o.tip}</p>` : ''}`)
+    box.dir = t.rtl ? 'rtl' : ''; const next = div(o.card ? '' : `background:linear-gradient(transparent 55%,rgba(${o.shade},.72) 88%)`, `geco-next${o.card ? ' geco-card' : ''}`, `${o.card ?? ''}<div class="geco-wait"><div class="geco-load-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100"><b data-load="bar"></b></div><div class="geco-load-now"><span data-load="words" role="status"></span><span data-load="percent" aria-hidden="true"></span></div></div>${o.tip ? `<p class="geco-load-tip">${o.tip}</p>` : ''}`)
     all.append(dim, next); box.setAttribute('aria-live', 'polite'); box.append(all); all.animate([{ opacity: 0 }, { opacity: 1 }], { duration: ms * 0.9, fill: 'both', easing: 'ease-out' }); if (!o.card) next.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, delay: ms + 450, fill: 'both' }) // only if it takes long enough to wonder
-    board = new Board(next, [{ words: W.build, share: 0.75 }, { words: W.light, share: 0.25 }], tell); build = 0; until = o.card ? performance.now() + ms + (o.stay ?? 0) * 1000 : 0
+    board = new Board(next, [{ words: word('build'), share: 0.75 }, { words: word('light'), share: 0.25 }], tell); build = 0; until = o.card ? performance.now() + ms + (o.stay ?? 0) * 1000 : 0
     return
   }
   const all = box.firstElementChild as HTMLElement | null; if (!all) return; if (!o.card) all.querySelector(':scope>.geco-next:not(.geco-card)')?.remove(); for (const a of all.getAnimations?.() ?? []) a.cancel()

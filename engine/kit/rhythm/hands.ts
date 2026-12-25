@@ -1,6 +1,7 @@
 // Fingers, keys and controllers at the moment they touch, not at the next picture. What they do travels in the bytes of the step, with its time, so that rules, replays and other machines see the same.
 import type { Game } from '../../game'
 import type { Player } from '../../input/input'
+import { t } from '../../ui/lines'
 
 /** Where the time of each lane lies in the bytes of a step: fields that only games with aiming use. */
 const SLOT = [4, 5, 6, 7, 36], UNIT = 0.002, TURN = 255 * UNIT
@@ -65,7 +66,7 @@ export function lanesOn(lanes: number, arrows: boolean): Record<string, Bind & {
   const A = ['ArrowLeft', 'ArrowDown', 'ArrowUp', 'ArrowRight'], K = (s: string) => s.split(' ').map((c) => c.length === 1 ? 'Key' + c : c)
   const keys: string[][] = arrows ? [['ArrowLeft', 'KeyD'], ['ArrowDown', 'KeyF'], ['ArrowUp', 'KeyJ'], ['ArrowRight', 'KeyK']] : lanes === 3 ? [['KeyF', 'ArrowLeft'], ['Space', 'ArrowDown'], ['KeyJ', 'ArrowRight']] : lanes === 5 ? [['KeyD'], ['KeyF'], ['Space'], ['KeyJ'], ['KeyK']] : K('D F J K').map((k, i) => [k, A[i]])
   const pad: string[][] = arrows ? [['left', 'x'], ['down', 'a'], ['up', 'y'], ['right', 'b']] : lanes === 3 ? [['left', 'lb'], ['a', 'down'], ['b', 'rb']] : lanes === 5 ? [['left', 'lt'], ['right', 'lb'], ['a', 'down'], ['x', 'rb'], ['b', 'rt']] : [['left', 'lt'], ['right', 'lb'], ['x', 'rb'], ['b', 'rt']]
-  const L = lanes === 3 ? K('A S D') : lanes === 5 ? K('A S D F G') : K('A S D F'), R = lanes === 3 ? K('J K L') : lanes === 5 ? K('H J K L Semicolon') : K('J K L Semicolon'), names = arrows ? ['Left', 'Down', 'Up', 'Right'] : Array.from({ length: lanes }, (_, i) => `Lane ${i + 1}`), out: Record<string, any> = {}
+  const L = lanes === 3 ? K('A S D') : lanes === 5 ? K('A S D F G') : K('A S D F'), R = lanes === 3 ? K('J K L') : lanes === 5 ? K('H J K L Semicolon') : K('J K L Semicolon'), names = arrows ? [t`Left` /* a control, max 10 */, t`Down` /* a control, max 10 */, t`Up` /* a control, max 10 */, t`Right` /* a control, max 10 */] : Array.from({ length: lanes }, (_, i) => t`Lane ${i + 1}` /* a control: one of the roads on which notes come, max 12 */), out: Record<string, any> = {}
   for (let i = 0; i < lanes; i++) out[`lane${i + 1}`] = { label: names[i], icon: arrows ? ['left', 'down', 'up', 'right'][i] : 'music', key: keys[i], pad: pad[i], touch: false, halves: [[L[i]], arrows || lanes === 4 ? [R[i], A[i]] : [R[i]]] }
-  out.power = { label: 'Power', icon: 'star', key: keys.flat().includes('Space') ? ['Enter', 'ShiftLeft'] : ['Space', 'Enter'], pad: arrows ? ['rb', 'lb'] : ['y', 'up'], touch: false, halves: [['Space'], ['Enter', 'ShiftRight']] }; return out
+  out.power = { label: t`Power` /* a control: doubles the points for a while, max 8 */, icon: 'star', key: keys.flat().includes('Space') ? ['Enter', 'ShiftLeft'] : ['Space', 'Enter'], pad: arrows ? ['rb', 'lb'] : ['y', 'up'], touch: false, halves: [['Space'], ['Enter', 'ShiftRight']] }; return out
 }

@@ -11,6 +11,7 @@ import { openCard } from './gpu/card'
 import type { BodyOptions } from './physics/physics'
 import type { PropOptions, Steered } from './world/props'
 import type { Hero } from './char/hero'
+import { shown, sourceOf } from './ui/lines'
 
 /**
  * A part of the engine, or one of your own. Every feature is one of these:
@@ -116,7 +117,7 @@ export class Game {
   constructor(readonly config: GameConfig, root: HTMLElement) {
     this.root = root
     this.assets = new Assets(this)
-    this.save = makeSave(config.title, config.save ?? {})
+    this.save = makeSave(sourceOf(config.title), config.save ?? {})
     setReportClock(() => this.clock.time)
   }
 
@@ -403,7 +404,7 @@ export function game(config: GameConfig) {
     if (!config.play && !config.scenes?.play && !(config as any).town) fail('game() has no play scene.', "Add play(g) { … }, the scene that starts when the player presses Play.")
   } catch (e) { fatal(e); return undefined as any as Game }
   const g = current = new Game(config, root)
-  document.title = config.title
+  document.title = shown(config.title)
   // Random numbers in game rules come from the seed; in drawing code from a separate source.
   Math.random = () => g._inTick ? g.rng.next() : fxRng.next()
   start(g).catch(fatal)
