@@ -19375,17 +19375,17 @@
     "physics": {
      "type": "boolean",
      "optional": true,
-     "doc": "false leaves the physics library out: nothing is solid, falls, walks or drives, and the game starts sooner. The build does so by itself where nothing of the game has a body. true keeps it, for bodies that the build cannot see coming."
+     "doc": "false leaves the physics library out: nothing is solid or falls, and the game starts sooner. The build does so by itself where nothing has a body; true keeps it, for bodies that the build cannot see coming."
     },
     "page": {
      "type": "PageOptions",
      "optional": true,
-     "doc": "The page around the game. The build reads it: write plain texts. More in files: page/head.html, first.js, load.html, end.html. See: ./geco docs page"
+     "doc": "The page around the game, in plain texts, because the build reads it. More in files of the folder page: ./geco docs page"
     },
     "loading": {
      "type": "LoadingOptions",
      "optional": true,
-     "doc": "The loading screen: tips, a logo, other words, CSS. The build reads it: write plain texts."
+     "doc": "The loading screen: tips, a logo, other words, CSS, in plain texts."
     },
     "look": {
      "type": "LookName",
