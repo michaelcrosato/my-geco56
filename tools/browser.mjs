@@ -80,7 +80,8 @@ export function newWindow(ctx) {
   const made = turn.then(next); turn = made.catch(() => {}); return made // one after another, to know which is which
 }
 /** How long to wait for something on this machine: three times as long where the processor draws, and longer when others keep it busy. */
-export const patience = async (time) => time * ((await browser()).gpu === 'software' ? 3 : 1) * Math.min(3, Math.max(1, os.loadavg()[0] / os.availableParallelism()))
+export const patience = async (time) => time * ((await browser()).gpu === 'software' ? 3 : 1) * busy()
+const busy = () => Math.min(3, Math.max(1, os.loadavg()[0] / os.availableParallelism()))
 
 /** A context for some games at once, as soon as this machine has room for them (room.mjs); closing it makes the room free again. */
 export async function roomy(b, games, file, o) {
@@ -103,14 +104,15 @@ async function open(built, { device = 'desktop', tool = {}, page: size, query = 
   await page.goto(pathToFileURL(built.file).href + query, { waitUntil: 'commit' })
   /** Where the game's code is just now: 'main.ts:42  while (true) {'. Empty if it is not in the game's code. stop: ends what is running. */
   let asks; spy?.on('Debugger.paused', (at) => { if (asks) asks(at); else spy.send('Debugger.resume').catch(() => {}) }) // a pause that comes late, after a long piece of drawing: nobody waits for it, and the game must go on
+  /** Is it the game's own code that runs, and not the engine's on its behalf? */ let ownTurn = false
   const whereStuck = async (also, stop = true) => {
     const at = await new Promise((r) => { asks = r; setTimeout(() => r(null), 4000).unref(); spy.send('Debugger.pause').catch(() => {}) }); asks = undefined; if (!at) return ''
-    const other = also && at.callFrames.map((c) => also(files.get(c.location.scriptId) ?? '', c.location)).find(Boolean), m = built.map && readMap(built.map, true), own = m && at.callFrames.map((c) => findPlace(m, c.location.lineNumber - built.lineOffset, c.location.columnNumber + 1)).filter(Boolean).map(([file, line]) => [path.resolve(built.cwd, file), line]).find(([file]) => built.mine(file))
+    const other = also && at.callFrames.map((c) => also(files.get(c.location.scriptId) ?? '', c.location)).find(Boolean), m = built.map && readMap(built.map, true), frames = m ? at.callFrames.map((c) => findPlace(m, c.location.lineNumber - built.lineOffset, c.location.columnNumber + 1)).filter(Boolean).map(([file, line]) => [path.resolve(built.cwd, file), line]) : [], own = frames.find(([file]) => built.mine(file)); ownTurn = !!own && frames[0] === own
     if (stop) spy.send('Runtime.terminateExecution').catch(() => {}); spy.send('Debugger.resume').catch(() => {}); return own ? `${path.relative(process.cwd(), own[0])}:${own[1]}  ${fs.readFileSync(own[0], 'utf8').split('\n')[own[1] - 1]?.trim().slice(0, 140)}` : other ?? ''
   }
   const started = page.waitForFunction(() => window.__geco && (window.__geco.ready || window.__geco.failed) ? (window.__geco.failed ? 'failed' : 'ready') : 0, null, { timeout: await patience(120000) }).then((h) => h.jsonValue()).catch((e) => { if (/closed|crashed/i.test(e.message)) throw e; return '' })
   // A game that is found in the same line of its own code again and again will never start.
-  let done = false; const loop = async () => { let was = '', same = 0; for (let i = 0; spy && !done; i++) { await new Promise((r) => setTimeout(r, i ? 5000 : 15000).unref()); if (done) break; const at = await whereStuck(undefined, false); same = at && at === was ? same + 1 : 0; was = at; if (same > 1) return `An endless loop: the game does not get past ${await whereStuck() || at}` } return started }
+  let done = false; const loop = async () => { let was = '', same = 0; for (let i = 0; spy && !done; i++) { await new Promise((r) => setTimeout(r, (i ? 5000 : 15000) * busy()).unref()); if (done) break; const at = await whereStuck(undefined, false); same = at && at === was ? same + (ownTurn ? 1 : 1 / 6 /* the engine at work for that line, on a large world say, comes to an end */) : 0; was = at; if (same > 1) return `An endless loop: the game does not get past ${await whereStuck() || at}` } return started }
   const state = await Promise.race([started, loop()]).finally(() => { done = true }) || log.join('\n') || 'The browser did not load the game in time. Is this machine very busy? Run it again; if that does not help, something the game waits for before it starts never happens.'
   const soon = (p) => Promise.race([p, new Promise((r) => setTimeout(() => r([]), 10000).unref())])
   const session = { page, ctx, log, /** What the browser itself found wrong: shaders that do not translate, illegal draws. */ complaints, state, gpu: b.gpu, whereStuck, async problems() { const r = await soon(page.evaluate(() => (window.__geco?.reports ?? []).map((x) => ({ ...x }))).catch(() => [])); for (const x of r) x.text = mapStack(built, x); return [...r, ...await untranslated(page), ...log.filter((l) => l.startsWith('PAGE ERROR')).map((text) => ({ level: 'error', text: mapStack(built, { text: text.split('\n')[0].replace(/^PAGE ERROR (Error: )?/, ''), stack: text }), stack: text, count: 1 }))] }, close: () => soon(ctx.close().catch(() => {})) }

@@ -1,7 +1,7 @@
 import { game } from 'geco'
 // Who is in the library: painted people, cartoon mascots, chunky toys and animals side by side. Same file, other colours: see the villagers.
 game({
-  title: 'Cast', look: 'natural', controls: ['jump', 'sprint', 'attack'], assets: ['wave', 'talk', 'cheer', 'dance', 'idle_fight', 'aim', 'rifle_aim', 'bow_aim', 'eat'],
+  title: 'Cast', look: 'natural', controls: ['jump', 'sprint'], assets: ['wave', 'talk', 'cheer', 'dance', 'idle_fight', 'aim', 'rifle_aim', 'bow_aim', 'eat'],
   play(g) {
     g.sky({ time: 11 }); g.plane({ size: [200, 0, 200], mat: '#8a9a6a' })
     const row = (z: number, dx: number, list: [string, string?, any?][]) => list.forEach(([n, move, o], i) => { const c = g.character(n, { pos: [(i - (list.length - 1) / 2) * dx, z], rot: Math.PI, ...o }); if (move) c.play(move, { loop: true }) })

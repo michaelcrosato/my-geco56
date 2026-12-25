@@ -33,7 +33,14 @@ class Walk {
     if (!e?.alive || p.bot || e.steers === false || e.parent || g.filming || e._legs?.pilot === p && e._legs.order) return
     // Where the hand turns the view, a click is not a place. A finger is.
     const turns = !!i.view; if (q.taken || turns && p.device !== 'touch') return
-    if (q.tap) { this.held = 0; this.go(q.over, q.ground) } else if (q.down) { this.held += 1 / 60; if (this.held > 0.25 && g.clock.tick % 8 === 0) this.go(undefined, q.ground) } else this.held = 0
+    if (q.tap) { this.held = 0; this.go(this.close(q.over, q.ground, e), q.ground) } else if (q.down) { this.held += 1 / 60; if (this.held > 0.25 && g.clock.tick % 8 === 0) this.go(undefined, q.ground) } else this.held = 0
+  }
+  /** What a tap means: the thing under it, or else the nearest usable one within a finger's width. Flowers are small, and what lies beside them is often the ground. */
+  private close(over: Entity | undefined, ground: Vector3, who: Entity): Entity | undefined {
+    if (over && over !== who && (over.maxHp > 0 && over.alive || this.usable(over, who) || over._has('click'))) return over
+    const at = over && over !== who && over.body?.kind !== 'static' ? over.pos : ground; let best: Entity | undefined, least = 1
+    for (const u of ((this.g as any)._usable ?? []) as { e: Entity; o: any; done: boolean }[]) { if (u.done || !u.e.alive || u.e === who || Math.abs(u.e.pos.y - at.y) > 2.5) continue; const k = Math.hypot(u.e.pos.x - at.x, u.e.pos.z - at.z) / (0.35 + Math.min(1, radiusOf(u.e))); if (k < least && (!u.o.when || u.o.when(who))) { least = k; best = u.e } }
+    return best ?? over
   }
   private go(over: Entity | undefined, ground: Vector3) {
     const { p, g } = this, e: any = p.entity, near = over && over !== e && over.parent !== e ? over : undefined; if (near?._has('click')) return
