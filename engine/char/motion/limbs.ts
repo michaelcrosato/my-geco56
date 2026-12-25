@@ -392,5 +392,5 @@ export class Limbs {
 }
 const LEAST = [-2.4, 0, -1.2, -0.25, -0.25], MOST = [2.4, 1, 1.2, 0.25, 0.25], _slope = [0, 0, 0, 0, 0]
 /** Turns the bones from a to b, a limb with all that hangs on it, about a place. */
-function turn({ G, P }: BodyPose, a: number, b: number, q: Quaternion, at: Vector3) { for (let i = a; i <= b; i++) { _h.fromArray(P, i * 3).sub(at).applyQuaternion(q).add(at).toArray(P, i * 3); _t.fromArray(G, i * 4).premultiply(q).toArray(G, i * 4) } }
+export function turn({ G, P }: BodyPose, a: number, b: number, q: Quaternion, at: Vector3) { for (let i = a; i <= b; i++) { _h.fromArray(P, i * 3).sub(at).applyQuaternion(q).add(at).toArray(P, i * 3); _t.fromArray(G, i * 4).premultiply(q).toArray(G, i * 4) } }
 const _all = new Quaternion(), _mid = new Vector3(), _end = new Vector3(), _f0 = new Vector3(), _f1 = new Vector3(), _t0 = new Vector3(), _v = new Vector3(), _fingers = new Vector3(), _inner = new Vector3(), _wristTo = new Vector3(), _elbowTo = new Vector3(), _pole0 = new Vector3(), _wrist = new Vector3(), _from = new Vector3(), _line = new Vector3(), _pole = new Vector3(), _out = new Vector3(), _hand = new Quaternion()

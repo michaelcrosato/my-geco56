@@ -32,7 +32,8 @@ export function body(name) {
   const at = BONES.map((n) => toy ? TOY[n] ?? n : n).map((n) => n && nodes.findIndex((x) => x.name === n)), rest = []; BONES.forEach((_, i) => { rest[i] = at[i] === '' ? { ...rest[PARENT[i]] } : world(at[i]) })
   const off = new Float32Array(N * 3), P = new Float32Array(N * 3), G = new Float32Array(N * 4), fit = toy ? cat.rigs[meta.rig].fit : 1; rest.forEach((r, i) => { P.set(r.p, i * 3); G[i * 4 + 3] = 1; if (i) off.set(r.p.map((v, k) => v - rest[PARENT[i]].p[k]), i * 3) })
   const palm = ['left', 'right'].map((s) => { const so = meta.sockets[s], n = world(nodes.findIndex((x) => x.name === so.bone)), hand = rest[I[s === 'left' ? 'hand_l' : 'hand_r']]; return turned(n.q, so.pos.map((v) => v * n.s)).map((v, k) => v + n.p[k] - hand.p[k]) })
-  bodies.set(name, b = { name, rig: meta.rig, fit, tall: meta.tall * fit, off, rest: { P, G }, palm, turns: rest.map((r) => r.q) }); return b
+  const far = (i) => Math.hypot(...off.subarray(i * 3, i * 3 + 3)), arm = far(I.lowerarm_l) + far(I.hand_l), leg = far(I.calf_l) + far(I.foot_l), size = { handL: arm, handR: arm, footL: leg, footR: leg, hip: P[1], shoulder: P[I.upperarm_l * 3 + 1], wide: P[I.upperarm_l * 3] }
+  bodies.set(name, b = { name, size, rig: meta.rig, fit, tall: meta.tall * fit, off, rest: { P, G }, palm, turns: rest.map((r) => r.q) }); return b
 }
 /** A recorded move at 60 pictures a second: how each bone is turned against its rest, seen from what it hangs on, and where the hips are. */
 export function clip(rig, name) {
@@ -133,7 +134,7 @@ const make = () => ({ q: new Float32Array(N * 4), hip: [0, 0, 0] })
 /** Poses in small: gaits by footfall, somebody who stands, a jump, and one join over every leap of the source. What limbs and springs are laid over. */
 class Figure {
   constructor(M, b, { idle = 'idle_calm' } = {}) {
-    this.M = M; this.b = b; this.toy = b.rig === 'toy'; this.rows = this.toy ? TOYS : M.GAITS; this.idle = this.toy ? 'idle' : idle; this.pose = { ...make(), n: N, G: new Float32Array(N * 4), P: new Float32Array(N * 3), at: new Float32Array(16), size: {} }; this.spare = make(); this.x = Array.from({ length: N + 1 }, () => [0, 0, 0]); this.u = Array.from({ length: N + 1 }, () => [0, 0, 0]); this.shown = null; this.before = null; this.kind = ''; this.size = b.rest.P[1]
+    this.M = M; this.b = b; this.toy = b.rig === 'toy'; this.rows = this.toy ? TOYS : M.GAITS; this.idle = this.toy ? 'idle' : idle; this.pose = { ...make(), n: N, G: new Float32Array(N * 4), P: new Float32Array(N * 3), at: new Float32Array(16), size: b.size }; this.spare = make(); this.x = Array.from({ length: N + 1 }, () => [0, 0, 0]); this.u = Array.from({ length: N + 1 }, () => [0, 0, 0]); this.shown = null; this.before = null; this.kind = ''; this.size = b.rest.P[1]
   }
   clip(n) { return clip(this.b.rig, n) }
   gait(o, v, phase, leg) {
