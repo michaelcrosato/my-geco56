@@ -19,8 +19,8 @@ game({
 
 /** A cake of soap that melts under every foot, later with a brush that turns over it. */
 function soap(g: Game, m: Match, brush: boolean) {
-  m.own(g.floor({ r: 9, at: [0, 1.4, 0], style: 'ice', colors: brush ? ['#ffc4dd', '#ffe3ee'] : ['#c9f0e4', '#eafbf5'], crumble: { after: brush ? 1.8 : 1.5, back: 9 } })); if (brush) m.own(g.hazard('sweeper', { arms: 2, starts: 3 }))
-  m.place([[-4, -4], [4, 4], [4, -4], [-4, 4]])
+  m.own(g.floor({ r: 10.5, at: [0, 1.4, 0], style: 'ice', colors: brush ? ['#ffc4dd', '#ffe3ee'] : ['#c9f0e4', '#eafbf5'], crumble: { after: brush ? 1.8 : 1.5, back: 9 } })); if (brush) m.own(g.hazard('sweeper', { arms: 2, starts: 3 }))
+  m.place([[-5, -5], [5, 5], [5, -5], [-5, 5]])
 }
 /** Everybody in a duck of their own colour: twice round, or straight for the plug hole. */
 function ducks(g: Game, drain: boolean) {
@@ -30,8 +30,10 @@ function ducks(g: Game, drain: boolean) {
   })
 }
 const duck = (g: Game, color: string) => g.model((m) => {
-  m.paint(color, 'plastic'); m.blob([[0, 0.62, 0, 1], [0, 0.66, -0.75, 0.82], [0, 1.02, -1.5, 0.34], [0, 1, 0.72, 0.6], [0, 1.62, 0.98, 0.6]], 0.34); m.both(() => m.blob([[0.88, 0.8, -0.1, 0.34], [0.98, 0.94, -0.7, 0.22], [0.94, 1.12, -1.1, 0.12]], 0.25))
-  m.paint('#ff8a2c', 'plastic'); m.ball(0.3).scale(1.15, 0.42, 1.2).at(0, 1.5, 1.62); m.paint('#1c2630', 'gloss'); m.both(() => m.ball(0.1).at(0.3, 1.78, 1.44))
+  m.paint(color, 'plastic'); m.blob([[0, 0.5, 0.1, 0.95], [0, 0.52, -0.75, 0.78], [0, 0.98, -1.55, 0.3], [0, 0.95, 0.85, 0.55], [0, 1.55, 1.08, 0.58]], 0.32)
+  m.both(() => m.blob([[0.86, 0.72, 0.1, 0.3], [0.98, 0.84, -0.45, 0.24], [0.96, 1.02, -0.95, 0.13]], 0.22))
+  m.part('seat', [0, 1.36, -0.2], () => { m.paint('#fff4e0', 'cloth'); m.box(0.85, 0.14, 0.85, 0.06).at(0, 1.38, -0.2) })   // whoever drives sits here
+  m.paint('#ff8a2c', 'plastic'); m.ball(0.3).scale(1.15, 0.42, 1.2).at(0, 1.42, 1.7); m.paint('#1c2630', 'gloss'); m.both(() => m.ball(0.1).at(0.29, 1.72, 1.52))
 })
 
 function tub(g: Game) {
