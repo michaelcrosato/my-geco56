@@ -79,3 +79,11 @@ test('the sun has sharp shadows near and coarse ones far away, further for games
   const r = await s.eval((g) => { const u = g.render.sun, P = g.render.pipeline, count = () => { __geco.draw(); return g.render.info.passes }; const ends = u.parts.slice(0, u.count).map((p) => p.end), size = u.parts.slice(0, u.count).map((p) => p.r), all = count(); P.lazy = true; const seen = []; for (let i = 0; i < 9; i++) seen.push(all - (g.tool.hold = false, count())); g.tool.hold = true; return { ends, size, seen } })
   assert.equal(r.ends.length, 3); assert.equal(r.ends[2], 600); assert.ok(r.ends[0] < 60 && r.ends[1] > r.ends[0] * 2); assert.ok(r.size[0] < r.size[1] && r.size[1] < r.size[2]); assert.ok(r.seen.some((n) => n === 2) && r.seen.some((n) => n < 2), `passes saved: ${r.seen}`); assert.deepEqual(await s.errors(true), []); await s.close()
 })
+test('the quality can change while a game runs, and the window too: the picture stays, as bright as it was', async () => {
+  const s = await play(`g.sky({ time: g.sceneParams.time }); g.plane({ size: 200, mat: '#7f8f5a' }); g.box({ pos: [0, 1, 6], size: 2, mat: '#c44' }); g.camera.look([0, 2, -6], [0, 1, 4], 60)`, { ...SMALL, tool: { quality: 'high', params: { time: 11 } } })
+  const bright = () => s.eval(async (g) => { await window.__geco.run(0.2); const { data } = await g.render.pixels(); let n = 0; for (let i = 0; i < data.length; i += 4) n += data[i] + data[i + 1] + data[i + 2]; return n / data.length }), was = await bright(); assert.ok(was > 60, `${was}`)
+  for (const q of ['low', 'high', 'medium']) { await s.eval((g, q) => g.render.setQuality(q), q); const now = await bright(); assert.ok(Math.abs(now / was - 1) < 0.05, `${q}: ${now.toFixed(1)}, it was ${was.toFixed(1)}`) }
+  // At night nothing draws shafts of light: a new size must not leave the old ones in use.
+  await s.eval((g) => { g.render.setQuality('high'); g.sky.set({ time: 23 }, 0) }); const night = await bright(); await s.page.setViewportSize({ width: 200, height: 150 }); const small = await bright(); assert.ok(small > night * 0.8 && small < night * 1.25, `${small.toFixed(1)}, it was ${night.toFixed(1)}`)
+  assert.deepEqual(await s.errors(true), []); await s.close()
+})

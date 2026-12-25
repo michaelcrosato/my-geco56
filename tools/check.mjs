@@ -54,6 +54,8 @@ export function easyStars(wins) {
 }
 
 /** What works in other engines and breaks here: pausing, bots, replays and online play all count in the game's own time. */
+/** Something the engine is given is cast: g.creature({ … } as any), also at the end of a list over several lines. */
+const CAST = /\bg\.[\w.]+\([^;]*[\w}\]] as (any|never)\s*[,)]|^\s*[}\]]+ as (any|never)\s*[,)]/
 const FOREIGN = [[/\bset(Timeout|Interval)\s*\(/, 'setTimeout or setInterval', 'Use g.after(seconds, fn), g.every(seconds, fn) or await g.wait(seconds): they stop with the pause menu and the scene.'], [/\b(Date\.now|performance\.now|new Date)\b/, 'the clock of the computer', 'Use g.time, the seconds since the scene started.'], [/\brequestAnimationFrame\s*\(/, 'requestAnimationFrame', 'Use g.frame((dt) => …) for looks and g.update((dt) => …) for rules.'], [/addEventListener\(\s*['"](key|mouse|pointer|touch|click|gamepad)/, 'its own listeners for keys, mouse or touch', 'List the actions in controls and read g.input: then controllers, phones, bots and online players work too.'], [/\blocalStorage\b/, 'localStorage', 'Write to g.save instead: g.save.best = 12. It is kept between visits.']]
 
 /** Three notes with the same cure say enough. */
@@ -101,6 +103,9 @@ export async function check(args, flags) {
   if (desk.sounds === 0) note('No sound was played.', "Add g.sfx('…') to the things that happen, and g.music('…'). Search: ./geco find sound jump"); if (desk.music === '' || desk.music === null && desk.sounds !== null && !code.some(([, t]) => /\.rhythm\s*\(/.test(t))) note('There is no music.', "Add music: { play: '…' } to game({ … }). Search: ./geco find music calm")
   const code = codeFiles(game.dir).map((f) => [f, fs.readFileSync(f, 'utf8')])
   for (const [re, what, fix] of FOREIGN) for (const [f, text] of code) { const bare = text.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' ')).replace(/(^|\s)\/\/.*$/gm, (c) => ' '.repeat(c.length)), m = re.exec(bare); if (m) { note(`${rel(f)}:${bare.slice(0, m.index).split('\n').length} uses ${what}.`, fix); break } }
+  { // a cast of what the engine is given: whoever has the habit switches off the check that finds mistakes
+    const l = code.flatMap(([f, t]) => t.split('\n').flatMap((x, i) => CAST.test(x) ? [`${rel(f)}:${i + 1}`] : [])); if (l.length) note(`${l.length} line${l.length > 1 ? 's cast' : ' casts'} what the engine is given with "as any" or "as never" (${l.slice(0, 3).join(', ')}${l.length > 3 ? ' …' : ''}): there nobody finds a misspelt option before the game runs.`, "Take the casts away and see what is left: { kind: foe.kind, pos: foe.at } from a table of levels needs none.")
+  }
   if (!code.some(([, t]) => /\b(win|lose|race|cup|match|siege|rhythm|battle|campaign|encounter)\s*\(/.test(t))) note('The game never calls g.win() or g.lose().', 'Give it an ending; the engine shows the result and offers to play again.')
   const errors = printProblems(all); for (const n of brieflyOnce(notes)) console.log('note: ' + n)
   console.log(rel(b.file)); console.log(`Played ${seenAll.reduce((a, v) => a + v.played, 0).toFixed(0)} s in all. On the computer: ${desk.entities} entities, ${desk.ms?.toFixed(2)} ms per step, ${desk.calls} draw calls, ${(desk.tris / 1000).toFixed(0)}k triangles; on a phone ${pocket.calls} and ${(pocket.tris / 1000).toFixed(0)}k.${slow.length ? ` Who does nothing for a minute ${slow.join(', ')}.` : ''}`); if (b.voice?.lines) console.log(voiceSummary(b.voice))

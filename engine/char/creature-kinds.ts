@@ -1,6 +1,6 @@
 // The ready-made kinds, what can be changed about them, and the rules that keep colours in harmony.
 import { Color } from 'three'
-import { check, fail, suggest, type Word } from '../core/errors'
+import { check, fail, suggest } from '../core/errors'
 import { clamp, Rng, toColor, type Tint } from '../core/math'
 import type { Look } from './creature-grow'
 
@@ -20,50 +20,50 @@ export interface CreatureSizesOptions { head?: number; body?: number; /** Fatnes
 /** What a creature looks like. Start from a kind and change what you like, or describe a new one. */
 export interface CreatureLookOptions {
   /** Start from this kind. */
-  kind?: Word<CreatureKind>
+  kind?: CreatureKind
   /** Form of the body. */
-  body?: Word<'round' | 'tall' | 'pear' | 'long' | 'cube' | 'drop' | 'berry'>
+  body?: 'round' | 'tall' | 'pear' | 'long' | 'cube' | 'drop' | 'berry'
   /** How it stands and gets about. */
-  plan?: Word<'biped' | 'quadruped' | 'float' | 'hop' | 'fly' | 'swim' | 'crawl'>
+  plan?: 'biped' | 'quadruped' | 'float' | 'hop' | 'fly' | 'swim' | 'crawl'
   /** How many legs: 0, 2, 4, 6 or 8. */
   legs?: number
-  feet?: Word<'round' | 'paw' | 'claw' | 'hoof' | 'web' | 'bird' | 'boot' | 'none'>
-  arms?: Word<'none' | 'stub' | 'normal' | 'long' | 'flipper' | 'claw' | 'twig'>
+  feet?: 'round' | 'paw' | 'claw' | 'hoof' | 'web' | 'bird' | 'boot' | 'none'
+  arms?: 'none' | 'stub' | 'normal' | 'long' | 'flipper' | 'claw' | 'twig'
   /** Form of the head. 'none' puts the face on the body. */
-  head?: Word<'round' | 'wide' | 'tall' | 'cube' | 'small' | 'none'>
+  head?: 'round' | 'wide' | 'tall' | 'cube' | 'small' | 'none'
   /** Length of the neck, 0 to 2. */
   neck?: number
-  snout?: Word<'none' | 'muzzle' | 'short' | 'long' | 'pig' | 'trunk' | 'jaws' | 'beak' | 'bill' | 'hook'>
-  nose?: Word<'none' | 'button' | 'triangle' | 'big' | 'dot' | 'nostrils' | 'carrot' | 'red'>
-  ears?: Word<'none' | 'round' | 'mouse' | 'fluffy' | 'monkey' | 'cat' | 'fox' | 'horse' | 'pig' | 'long' | 'floppy' | 'cow' | 'elephant'>
-  horns?: Word<'none' | 'cow' | 'devil' | 'dragon' | 'ram' | 'unicorn' | 'rhino' | 'nubs' | 'antlers'>
-  antennae?: Word<'none' | 'thin' | 'ball' | 'glow' | 'single'>
-  tail?: Word<'none' | 'puff' | 'stub' | 'cat' | 'thin' | 'cow' | 'horse' | 'bushy' | 'curl' | 'lizard' | 'bird' | 'beaver' | 'stinger' | 'fish'>
-  wings?: Word<'none' | 'bat' | 'bee' | 'bird'>
-  fins?: Word<'none' | 'fish' | 'back' | 'side'>
-  spikes?: Word<'none' | 'back' | 'plates' | 'needles' | 'quills' | 'shell'>
+  snout?: 'none' | 'muzzle' | 'short' | 'long' | 'pig' | 'trunk' | 'jaws' | 'beak' | 'bill' | 'hook'
+  nose?: 'none' | 'button' | 'triangle' | 'big' | 'dot' | 'nostrils' | 'carrot' | 'red'
+  ears?: 'none' | 'round' | 'mouse' | 'fluffy' | 'monkey' | 'cat' | 'fox' | 'horse' | 'pig' | 'long' | 'floppy' | 'cow' | 'elephant'
+  horns?: 'none' | 'cow' | 'devil' | 'dragon' | 'ram' | 'unicorn' | 'rhino' | 'nubs' | 'antlers'
+  antennae?: 'none' | 'thin' | 'ball' | 'glow' | 'single'
+  tail?: 'none' | 'puff' | 'stub' | 'cat' | 'thin' | 'cow' | 'horse' | 'bushy' | 'curl' | 'lizard' | 'bird' | 'beaver' | 'stinger' | 'fish'
+  wings?: 'none' | 'bat' | 'bee' | 'bird'
+  fins?: 'none' | 'fish' | 'back' | 'side'
+  spikes?: 'none' | 'back' | 'plates' | 'needles' | 'quills' | 'shell'
   /** Something on top of the head. */
-  tuft?: Word<'none' | 'hair' | 'feathers' | 'mohawk' | 'mane' | 'wool' | 'leaf' | 'stem' | 'flower' | 'drip'>
+  tuft?: 'none' | 'hair' | 'feathers' | 'mohawk' | 'mane' | 'wool' | 'leaf' | 'stem' | 'flower' | 'drip'
   /** 'bead' glossy and dark, 'big' white with an iris, 'slit' a reptile's, 'glow' burning, 'led' a robot's, 'stalk' on stalks. */
-  eyes?: Word<'bead' | 'big' | 'slit' | 'glow' | 'led' | 'stalk'>
+  eyes?: 'bead' | 'big' | 'slit' | 'glow' | 'led' | 'stalk'
   /** How many eyes, 1 to 8. */
   eyeCount?: number
   /** Heavy eyelids: 0 wide awake, 1 nearly shut; below 0 looks cross. */
   lids?: number
-  mouth?: Word<'none' | 'smile' | 'cat' | 'jagged' | 'o'>
-  teeth?: Word<'none' | 'flat' | 'fangs' | 'sharp'>
+  mouth?: 'none' | 'smile' | 'cat' | 'jagged' | 'o'
+  teeth?: 'none' | 'flat' | 'fangs' | 'sharp'
   /** Rosy cheeks, 0 to 1. */
   cheeks?: number
   /** A light patch on the belly, or on the belly and round the face. */
-  belly?: Word<'none' | 'patch' | 'face'>
-  pattern?: Word<'plain' | 'stripes' | 'rings' | 'spots' | 'dots' | 'patches' | 'socks' | 'mask' | 'cap' | 'back' | 'eyes' | 'moss' | 'seeds'>
+  belly?: 'none' | 'patch' | 'face'
+  pattern?: 'plain' | 'stripes' | 'rings' | 'spots' | 'dots' | 'patches' | 'socks' | 'mask' | 'cap' | 'back' | 'eyes' | 'moss' | 'seeds'
   /** Main colour. The other colours follow it. */
   color?: Tint
   /** Any colours you want to choose yourself. */
   colors?: CreatureColorsOptions
   /** What it seems to be made of. */
-  material?: Word<'soft' | 'smooth' | 'fuzzy' | 'slimy' | 'metal' | 'glow' | 'stone'>
-  hat?: Word<'none' | 'crown' | 'party' | 'top' | 'wizard' | 'cap' | 'beanie' | 'cowboy' | 'viking' | 'halo' | 'bow' | 'flower' | 'chef' | 'helmet' | 'headphones'>
+  material?: 'soft' | 'smooth' | 'fuzzy' | 'slimy' | 'metal' | 'glow' | 'stone'
+  hat?: 'none' | 'crown' | 'party' | 'top' | 'wizard' | 'cap' | 'beanie' | 'cowboy' | 'viking' | 'halo' | 'bow' | 'flower' | 'chef' | 'helmet' | 'headphones'
   /** Makes parts bigger or smaller. */
   sizes?: CreatureSizesOptions
   /** Little extras by name: 'lashes', 'brows', 'whiskers', 'fangs', 'tusks', 'claws', 'buttons', 'socks', 'eyepatch', 'gills', 'panel', 'visor', 'tentacles', 'cap', 'ribs', 'hem', 'band', 'bandit', 'ringtail', 'hunched'. */

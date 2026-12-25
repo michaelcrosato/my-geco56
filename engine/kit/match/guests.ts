@@ -9,7 +9,9 @@ const STRIKES = ['attack', 'heavy', 'shove', 'push', 'dash', 'kick', 'punch', 'f
 export class Guests {
   /** Rounds this person has played, and lost early in a row. */ private rounds = new Map<Player, number>(); private bad = new Map<Player, number>()
   /** Who is at whom now, until when, and when the next one may come. */ private turn = new Map<Player, { by: Player; until: number; rest: number }>(); private strike = new Map<Player, number>()
-  constructor(readonly g: Game, readonly age: () => number) {}
+  /** strikes: more names of buttons that hurt or push. */
+  constructor(readonly g: Game, readonly age: () => number, strikes: string[] = []) { this.blows = [...new Set([...STRIKES, ...strikes])] }
+  private readonly blows: string[]
   /** How gently somebody is treated, 0 to 1: most in their first round, again when two went badly, not at all by sharp computer players. */
   mercy(p: Player, skill: number) { const n = this.rounds.get(p) ?? 1, sharp = clamp((skill - 0.55) / 0.2); return clamp((n < 2 ? 1 : n < 3 ? 0.7 : n < 4 ? 0.4 : 0.15) + ((this.bad.get(p) ?? 0) > 1 ? 0.6 : 0)) * (1 - sharp) }
   begin() { this.turn.clear(); this.strike.clear(); for (const p of this.g.players) { if (p.bot) this.tame(p); else { this.rounds.set(p, (this.rounds.get(p) ?? 0) + 1); const foes = this.g.players.filter((q) => q.bot), k = foes.length ? this.mercy(p, Math.max(...foes.map((q) => this.g.autopilot(q).skill))) : 0; if (p.entity) p.entity.data.$guest = k; if (k > 0.75) this.saves.set(p, 1); else this.saves.delete(p) } } }
@@ -31,10 +33,10 @@ export class Guests {
     // It wears off while a round goes on, so that it comes to an end.
     const m = this.mercy(who, skill) * clamp(1.15 - (this.age() - 12) / 24, skill < 0.4 ? 0.3 : 0, 1); if (m < 0.04) return; const T = who.entity!, young = this.age() < 2 + 4 * m; let t = this.turn.get(who)
     if (!t || now > t.rest || !t.by.entity?.alive) { if (!young && near < 5) this.turn.set(who, t = { by: b, until: now + 2.6 + 1.2 * (1 - m), rest: now + 4 + 3.6 * m }) } const mine = !young && t?.by === b && now < t.until
-    let calm = !mine; if (mine && STRIKES.some((n) => f.press.has(n) || f.hold.has(n))) { const next = this.strike.get(who) ?? 0; if (now < next && now > next - (0.5 + 2.4 * m)) calm = true; else if (now >= next) this.strike.set(who, now + 1.2 + 2.4 * m) }
+    let calm = !mine; if (mine && this.blows.some((n) => f.press.has(n) || f.hold.has(n))) { const next = this.strike.get(who) ?? 0; if (now < next && now > next - (0.5 + 2.4 * m)) calm = true; else if (now >= next) this.strike.set(who, now + 1.2 + 2.4 * m) }
     if (!calm) return; _d.set(e.pos.x - T.pos.x, 0, e.pos.z - T.pos.z); const l = _d.length() || 1; _d.divideScalar(l); const to = f.dir ? -(f.dir.x * _d.x + f.dir.z * _d.z) : 1
     // Somebody else stands closer in front of it: then it is not after the guest.
     if (near > 2.2 && g.players.some((p) => p !== b && p !== who && p.entity?.alive && p.entity.dist(e) < near - 0.8)) return
-    for (const n of STRIKES) { f.press.delete(n); f.hold.delete(n) } const keep = 3.2 + 0.8 * m; if (to > 0.1 && near < keep + 1.2) { const side = (b.index % 2 ? 1 : -1), k = clamp((keep - near) / 1.2, -0.2, 1); const x = _d.x * k + _d.z * side * 0.55, z = _d.z * k - _d.x * side * 0.55, h = g.physics.ground(e.pos.x + x * 1.8, e.pos.z + z * 1.8, e.pos.y + 1, e); f.move = undefined; f.dir = h && h.y > e.pos.y - 1.5 ? new Vector3(x, 0, z) : new Vector3() }
+    for (const n of this.blows) { f.press.delete(n); if (!b.input.down(n)) f.hold.delete(n) /* a blow that is being wound up would be let go otherwise */ } const keep = 3.2 + 0.8 * m; if (to > 0.1 && near < keep + 1.2) { const side = (b.index % 2 ? 1 : -1), k = clamp((keep - near) / 1.2, -0.2, 1); const x = _d.x * k + _d.z * side * 0.55, z = _d.z * k - _d.x * side * 0.55, h = g.physics.ground(e.pos.x + x * 1.8, e.pos.z + z * 1.8, e.pos.y + 1, e); f.move = undefined; f.dir = h && h.y > e.pos.y - 1.5 ? new Vector3(x, 0, z) : new Vector3() }
   }
 }
