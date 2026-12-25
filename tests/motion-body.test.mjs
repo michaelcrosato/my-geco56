@@ -117,6 +117,14 @@ test('poses by hand fit a woman, a goblin and a knight: hands and feet are where
   assert.deepEqual(s.errors(), []); await s.close()
 })
 
+test('where the rules put him somewhere at once, or turn him about in one step, he is drawn on his way there', async () => {
+  const s = await bare(`g.plane({ size: [400, 0, 400], mat: 'olive' }); g.box({ pos: [0, 1.35, 6.6], size: [6, 2.7, 3] }); g.state.hero = g.character('adventurer_f', { pos: [0, 0], skills: true, control: true, camera: { mode: 'third', yaw: 0 } })`, { config: `controls: ['jump', 'crouch', 'roll', 'dash', 'sprint', 'interact', 'attack', 'block'], assets: ${JSON.stringify(CLIPS)}`, tool: { motion: 'look', quality: 'high' } }), h = s.g.state.hero
+  const leaps = (l, of) => most(l.slice(1).map((x, i) => far(of(x), of(l[i])))), hips = (x) => x.joints[0], root = (x) => x.at
+  const edge = (await film(s, 'wait 0.1, run 0.5, jump 0.3, until hang, stop 0.3')).frames.filter((x) => x.t > 0.7); assert.equal(h.doing, 'hang'); assert.ok(leaps(edge, root) > 0.35, 'today\'s rules put him under an edge at once'); assert.ok(leaps(edge, hips) < 0.2 && leaps(edge, hips) < 0.5 * leaps(edge, root), `his hips go ${leaps(edge, hips).toFixed(2)} m from one picture to the next`)
+  h.skills.stop(); h.pos.set(20, 0, 0); h.vel.set(0, 0, 0); h._snap(); h.steers = false; await film(s, 'wait 0.6'); h.yaw = Math.PI; const ahead = (x) => { const [a, b] = [x.joints[7], x.joints[8]]; return Math.atan2(b[2] - a[2], a[0] - b[0]) }, about = (await film(s, 'wait 0.6')).frames, way = about.map(ahead), turned = way.map((a, i) => i ? Math.abs(Math.atan2(Math.sin(a - way[i - 1]), Math.cos(a - way[i - 1]))) : 0)
+  assert.ok(most(turned) < 0.75, `his hips turn ${most(turned).toFixed(2)} radians from one picture to the next`); assert.ok(Math.abs(Math.abs(way.at(-1)) - Math.PI) < 0.35, `he looks the other way in the end: ${way.at(-1)}`); assert.deepEqual(s.errors(), []); await s.close()
+})
+
 test('each part of the body shows one thing: his legs go on under the work of a hand, a clip of play() lies over both, and a walk of a game\'s own stands for all walking', async () => {
   const s = await lawn(), { h, L } = s, { B } = globalThis.__body, go = stage(h), turns = (from, to) => Float32Array.from(L.pose.q.subarray(from * 4, to * 4 + 4)), off = (a, b) => most([...a].map((x, i) => Math.abs(x - b[i]))); L.limbs.solve = L.springs.apply = () => {}
   const after = (job, plays = []) => { L.snap(); const { frame } = L; L.frame = (b, n, ...r) => { n.job = job; n.plays = plays; return frame.call(L, b, n, ...r) }; go({ ...DOES.run, move: { ...DOES.run.move }, phase: 0.2 }, 30); L.frame = frame; return [turns(B.thighL, 21), turns(B.armR, B.handR), turns(B.armL, B.handL), turns(1, 3)] }
@@ -136,7 +144,7 @@ test('what a frame costs, against a fixed sum of work: everything for one, less 
   const s = await lawn(), { h, L } = s, A = new Float32Array(4096), units = [], { mul } = globalThis.__body, costs = {}; for (let i = 0; i < A.length; i++) A[i] = Math.sin(i)
   const unit = () => { const t = performance.now(); for (let r = 0; r < 4; r++) for (let i = 0; i < 1022; i++) mul(A, i, A, i + 1, A, 1023); units.push(performance.now() - t) }, least = (l) => l.sort((a, b) => a - b)[l.length >> 4]
   for (const care of [0, 1, 2, 3]) { const l = costs[care] = []; for (let k = 0; k < 260; k++) { s.g.player.input.set({ dir: { x: Math.sin(k / 40), z: Math.cos(k / 40) }, hold: [], press: [] }); await s.api.tick(1); h._place(1); unit(); const t = performance.now(); for (let f = 1; f <= 16; f++) L.frame(h.cues.before, h.cues.now, f / 16, 1 / 960, care); if (k > 100) l.push((performance.now() - t) / 16) } }
-  const one = least(units), got = [0, 1, 2, 3].map((c) => least(costs[c]) / one), say = `a frame costs ${got.map((x) => x.toFixed(2)).join(', ')} units of ${(one * 1000).toFixed(0)} us (4088 products of turns)`; console.log(say); assert.ok(got[0] < 2.6 && got[1] < 2.6 && got[2] < 0.6 && got[3] < 0.6, say); await s.close()
+  const one = least(units), got = [0, 1, 2, 3].map((c) => least(costs[c]) / one), say = `a frame costs ${got.map((x) => x.toFixed(2)).join(', ')} units of ${(one * 1000).toFixed(0)} us (4088 products of turns)`; console.log(say); assert.ok(got[0] < 1.6 && got[1] < 1.6 && got[2] < 0.45 && got[3] < 0.45, say); await s.close()
 })
 
 test('a strip shows a move in seconds, without a browser, and says in numbers what an animator would find fault with', () => {
