@@ -68,7 +68,7 @@ export function rowsFor(own: (clip: string) => boolean): readonly Gait[] {
 /** The legs of one body. */
 export class Legs {
   /** The first of the rows that mix with one another, twice, and one more when he goes backwards. A change of this is a leap. */ gait = 0
-  private readonly rows: { row: Gait; legs: Step[]; arms: Step[] }[] = []; private readonly under = new Float32Array(4); private readonly go: Going = { stand: 0, heel: 0, long: 0, stretch: 1, on: [0, 0], off: [0, 0], lift: 0, turn: 0, way: 0, come: [0, 0], leave: [0, 0] }
+  private readonly rows: { row: Gait; legs: Step[]; arms: Step[] }[] = []; private readonly under = new Float32Array(4); private readonly go: Going = { stand: 0, heel: 0, long: 0, stretch: 1, on: [0, 0], off: [0, 0], lift: 0, turn: 0, way: 0, come: [0, 0], leave: [0, 0] }; private readonly falls: { stand: number; ahead: [number, number] } = { stand: 0, ahead: [0, 0] }
   constructor(readonly body: Build, get: (clip: string) => Table | null, rows = GAITS) {
     const steps = (names: string | readonly string[]) => [names].flat().map(get).filter((T) => !!T).map((T): Step => ({ T: T!, f: feetOf(T!, body) }))
     for (const row of rows) { const legs = steps(row.legs), arms = row.arms ? steps(row.arms) : []; if (legs.length) this.rows.push({ row, legs, arms: arms.length ? arms : legs }) }
@@ -92,6 +92,7 @@ export class Legs {
     } }
     norm(p.q, PARTS.legs); p.hip.y -= high * hip; go.lift = ((level - high) * hip - p.hip.y) * (1 - bob); go.stretch = clamp(go.long / Math.max(0.05, far * hip), 0.1, 1.6); if (back) go.long *= -1; for (let k = 0; k < 2; k++) { const m = hip * go.stretch; on[k] *= m; off[k] *= m; come[k] *= m; leave[k] *= m }
     if (upper) { for (let k = 0; k < 2; k++) { const r = k ? b : a, w = k ? m : 1 - m; if (w < 1e-3) continue; for (const { T, f } of r.arms) { const x = moment(f, go.stand, phase, back), g = w / r.arms.length; sample(T, x, g, p.q, UPPER, !u); sample(T, x, g, this.under, HIPS, !u++) } } norm(p.q, UPPER); norm(this.under, HIPS) }
+    for (let k = 0; k < 2; k++) this.falls.ahead[k] = (on[k] + off[k] + go.long * go.stand) / (back ? -2 : 2); this.falls.stand = go.stand; p.gait = this.falls
     this.step(p, phase); if (upper) bear(p, this.under); return was !== this.gait
   }
   /** Turns the hips and takes the feet along the way he goes: as far as he goes, and still while they are down. */

@@ -9,11 +9,13 @@ import type { LimbName, V3 } from './move'
 
 /** Parts that show one source each. The hips belong to the legs. */
 export type Region = 'legs' | 'trunk' | 'armL' | 'armR' | 'head'
+export interface Footfall { stand: number; ahead: readonly [number, number] }
 export interface BodyPose {
   readonly n: 22
   /** Turns in the parent, 4 numbers for each bone, and where the hips are. */ q: Float32Array; hip: V3
   /** Turns (4) and places (3) of each bone in the space of the model. */ G: Float32Array; P: Float32Array
   /** That space in the world as it is drawn, 16 numbers. */ at: Float32Array
+  /** While he goes: the share of his round that a foot is down, and how far ahead of him the left and the right one come down, along the way he goes. */ gait?: Footfall
   /** Metres, from the model: each limb, height of hips and shoulders, half the width of the shoulders, and how far off a wall is that he touches. */ readonly size: Record<LimbName | 'hip' | 'shoulder' | 'wide' | 'round', number>
 }
 
@@ -82,6 +84,7 @@ export class Build {
 const _t = new Float32Array(4), _a = new Float32Array(4), _c = new Float32Array(4), _s = new Float32Array(4)
 
 export class Pose implements BodyPose {
+  gait?: Footfall
   readonly n = N; readonly q = new Float32Array(N * 4); readonly hip = new Vector3(); readonly G = new Float32Array(N * 4); readonly P = new Float32Array(N * 3); readonly at = new Float32Array(16); readonly size: BodyPose['size']
   constructor(readonly build: Build) { this.size = build.size; for (let i = 0; i < N; i++) this.q[i * 4 + 3] = this.G[i * 4 + 3] = 1 }
   copy(p: Pose) { this.q.set(p.q); this.hip.copy(p.hip); return this }
