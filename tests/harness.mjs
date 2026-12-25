@@ -28,6 +28,13 @@ export async function play(body, { config = '', imports = '', before = '', devic
     /** Runs some seconds of game time. */ run: async (sec) => { await alive(); return s.page.evaluate((x) => window.__geco.run(x), sec) },
     /** Evaluates a function in the page; g is the game. */ eval: async (fn, arg) => { await alive(); return s.page.evaluate(`(${String(fn)})(window.__geco.g, ${JSON.stringify(arg) ?? 'undefined'})`) },
     /** Texts of all errors (and warnings if asked). */ errors: async (warnings = false) => (await s.problems()).filter((p) => warnings || p.level === 'error').map((p) => p.text),
+    /** Milliseconds of processor time that a step of the rules costs, or the part of it that one method takes: where(g) gives [object, 'name']. A clock on the wall would count what other programs do meanwhile. */
+    cost: async (steps, where) => {
+      const was = await s.worked(), part = await s.page.evaluate(`(${async (steps, where) => {
+        const [o, k] = where?.(window.__geco.g) ?? []; let mine = 0, all = 0; if (o) { const real = o[k]; o[k] = function (...a) { const t = performance.now(); try { return real.apply(this, a) } finally { mine += performance.now() - t } } }
+        for (let i = 0; i < steps; i++) { const t = performance.now(); await window.__geco.tick(1); all += performance.now() - t } if (o) delete o[k]; return o ? mine / all : 1
+      }})(${steps}, ${where ?? 'undefined'})`); return (await s.worked() - was) * 1000 / steps * part
+    },
     shot: (file) => s.page.screenshot({ path: file }),
     /** Ends the game, after what it still has to draw: the next test should not have to wait for that. */ close: async () => { if (slow) await s.page.evaluate(() => window.__geco.g.render.gpu.device.queue.onSubmittedWorkDone()).catch(() => {}); await s.close() },
   }
