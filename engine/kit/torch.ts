@@ -41,12 +41,12 @@ struct Vary { q: vec2f, @flat power: f32, @flat far: f32 }
   var v: Vary; v.q = in.position.xy; v.power = power; v.far = far; v.clip = g.proj * e; v.clip += vec4f(in.position.xy * clamp(px, 1.6, g.size.y * 0.012) * g.texel * v.clip.w, 0, 0); if (power < 0.002) { v.clip = vec4f(2, 2, 2, 1); } return v;
 }
 @fragment fn paint(v: Vary) -> @location(0) vec4f { if (behindDepth(screenUv(v.clip)) < v.far) { discard; } return vec4f(m.color * v.power * (1.0 - smoothstep(0.1, 1.0, length(v.q))), 0); }`
-/** The cone of lit air. Where it meets something it ends softly. */
+/** The cone of lit air, where the air itself shows no light (render/air.ts). Where it meets something it ends softly. */
 const HAZE = /* wgsl */`
 #include object, noise, behind
 struct In { position: vec3f, normal: vec3f, slot: u32 }
 struct Vary { at: vec3f, n: vec3f, along: f32 }
-@vertex fn corner(in: In) -> Vary { let o = thing(in.slot); let at = place(o, in.position); return Vary(g.viewProj * vec4f(at, 1), at, face(o, in.normal), in.position.z / m.long); }
+@vertex fn corner(in: In) -> Vary { let o = thing(in.slot); let at = place(o, in.position); return Vary(select(g.viewProj * vec4f(at, 1), vec4f(2, 2, 2, 1), g.air.w > 0.0), at, face(o, in.normal), in.position.z / m.long); }
 @fragment fn paint(v: Vary) -> @location(0) vec4f {
   let to = g.eye - v.at; let far = length(to); let z = saturate(v.along); let t = g.time; let smear = noise3(v.at * 2.3 + vec3f(0.05, -0.03, 0.04) * t) * 0.65 + noise3(v.at * 6.1 - vec3f(0, 0.06 * t, 0)) * 0.35;
   return vec4f(m.color * m.power * pow2(dot(normalize(v.n), to / far)) * (0.25 + smear * 0.95) * smoothstep(0.0, 0.14, z) * pow(1.0 - z, 1.6) * smoothstep(0.2, 1.2, far) * smoothstep(0.0, 0.35, behindDepth(screenUv(v.clip)) - metres(v.clip.z)) * 0.05, 0);

@@ -57,7 +57,7 @@ export class Bot {
   /** @internal Nobody watches: the view turns at once instead of over a moment, and menus are answered before they could be read. For tests. */ quick = false
   /** Watches cutscenes to their end instead of holding a button to skip them. */ films = false
   /** Whom it fights just now. */ foe?: Entity
-  private held = new Set<string>(); private turns = 0; private song?: object
+  private held = new Set<string>(); private looks = 0; private song?: object
   constructor(readonly g: Game, readonly player: Player, private pass: (seconds: number) => Promise<void> = (s) => g.wait(s)) {}
   /** Whom it steers. */
   get hero(): Entity { return this.player.entity ?? fail(`${this.player.name} has no character to steer.`, 'Use g.character(…, { control: true }), or set player.entity = yourEntity.') }
@@ -76,23 +76,29 @@ export class Bot {
   /** Lets go of these, or of everything. */
   release(...actions: string[]) { if (actions.length) for (const a of actions) this.held.delete(a); else this.held.clear(); this.player.input.set({ hold: [...this.held] }) }
   /** Pushes the stick: x to the right, y forward, as the camera sees it. */
-  move(x = 0, y = 0) { this.player.input.set({ move: [x, y] }) }
+  move(x = 0, y = 0) { this.player.input.set({ move: [x, y], ...(this.turns ? {} : { yaw: this.player.camera.yaw }) }) }
+  /** Does the picture turn with whoever plays? From above or from the side it stays, and so does the way the stick goes. */
+  private get turns() { const { mode, o } = this.player.camera; return o.turn ?? /^(third|first|chase|free)$/.test(mode) }
   /** Jumps. Held longer it goes higher, where the game has that. */
   async jump(seconds = 0.35) { this.hold('jump'); await this.pass(seconds); this.release('jump') }
-  /** Turns the view to a place, an entity, the nearest thing with a tag, or to yaw and pitch in radians. */
+  /** Turns the view to a place, an entity, the nearest thing with a tag, or to yaw and pitch in radians. Where the camera stays as it is, from above or from the side, the hero turns there and aims at it. */
   look(to: Place | string | number, pitch?: number): Promise<void> {
-    const { player: p } = this, at = typeof to === 'string' ? this.nearest(to, 'look') : to, mine = ++this.turns
+    const { player: p } = this, at = typeof to === 'string' ? this.nearest(to, 'look') : to, mine = ++this.looks
     const aim = (): [number, number | undefined] => {
       if (typeof at === 'number') return [at, pitch]; const h = this.hero as Entity & { eye?: number }, q = spot(at), dx = q.x - h.pos.x, dz = q.z - h.pos.z
       return [Math.atan2(dx, dz), pitch ?? -Math.atan2(q.y + ((at as { height?: number }).height ?? 0) * 0.6 - h.pos.y - (h.eye ?? 1.6), Math.hypot(dx, dz))]
     }
+    if (!this.turns) {
+      const [yaw, up = 0] = aim(), I = this.g.inputs, h = p.entity; h?.face([h.pos.x + Math.sin(yaw), h.pos.y, h.pos.z + Math.cos(yaw)])
+      p.input.set({ yaw, pitch: up, ...(I.usesLook && !I.usesPointer && !I.taps && typeof at !== 'number' ? { point: at } : {}) }); return Promise.resolve()
+    }
     if (!this.quick && p.entity) return this.turn(aim, mine)
-    const [yaw, up] = aim(), c = p.camera; if (c.mode === 'third' || c.mode === 'first') { c.yaw = yaw; if (up !== undefined) c.pitch = up } /* a view from above stays as it is */ p.input.set({ yaw, ...(up !== undefined ? { pitch: up } : {}) }); return Promise.resolve()
+    const [yaw, up] = aim(), c = p.camera; c.yaw = yaw; if (up !== undefined && (pitch !== undefined || /third|first|free/.test(c.mode))) c.pitch = up; p.input.set({ yaw, ...(up !== undefined ? { pitch: up } : {}) }); return Promise.resolve()
   }
   /** As a hand does it: over a moment, until it is there or something else is asked for. */
   private async turn(aim: () => [number, number | undefined], mine: number) {
     const { g, player: p } = this, i = p.input
-    for (let n = 0; n < 100 && mine === this.turns && p.entity; n++) {
+    for (let n = 0; n < 100 && mine === this.looks && p.entity; n++) {
       const [yaw, up = 0.05] = aim(), e = p.entity as Entity & { eye?: number }, off = yaw - i.yaw; g.autopilot(p).turnTo([e.pos.x + Math.sin(yaw) * 20, e.pos.y + (e.eye ?? 1.5) - 0.3 - Math.tan(up) * 20, e.pos.z + Math.cos(yaw) * 20], 0.12)
       if (Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) + Math.abs(up - i.pitch) < 0.04) return; await this.pass(1 / 60)
     }
@@ -102,20 +108,24 @@ export class Bot {
   private nearest(tag: string, who: string): Entity { return this.g.nearest(this.hero.pos, tag, Infinity, this.player.entity) ?? fail(`${who}('${tag}'): nothing has that tag.`, this.tags()) }
   /** Walks, drives or flies to a place, an entity or the nearest thing with a tag, around what is in the way. Fails with the reason when there is no way. */
   async goTo(to: Place | string, o: AutopilotOptions = {}) {
-    const { g, player } = this, at = typeof to === 'string' ? this.nearest(to, 'goTo') : to; let done = false, bad: unknown; this.turns++
+    const { g, player } = this, at = typeof to === 'string' ? this.nearest(to, 'goTo') : to; let done = false, bad: unknown; this.looks++
     g.autopilot(player).goTo(at, o).then(() => { done = true }, (e) => { bad = e }); if (this.held.size) this.hold() // what it holds it goes on holding: sprint
     await this.until(() => { if (bad) throw bad; return done }, o.timeout ?? 60, `reach ${typeof to === 'string' ? to : Array.isArray(to) ? `(${to.join(', ')})` : 'pos' in to ? (to as Entity).label ?? place(to.pos) : place(to)}`); this.move(0, 0)
   }
   /** Fights somebody, or the nearest one with a tag that can be reached. True once they are beaten, false when the hero died first. Fails at once with the reason when nobody can be reached. */
   async fight(who: Entity | string = 'enemy', o: AutopilotOptions = {}): Promise<boolean> {
-    const { g, player } = this, a = g.autopilot(player), h = this.hero, foe = typeof who === 'string' ? a.reach(who) ?? this.nearest(who, 'fight') : who, from = g.time; let done = false, bad: unknown; this.turns++; this.foe = foe
+    const { g, player } = this, a = g.autopilot(player), h = this.hero, foe = typeof who === 'string' ? a.reach(who) ?? this.nearest(who, 'fight') : who, from = g.time; let done = false, bad: unknown; this.looks++; this.foe = foe
     a.attack(foe, o).then(() => { done = true }, (e) => { bad = e }); const over = () => done || !foe.alive || !h.alive || g.over || g.time < from
     try { await this.until(() => { if (over()) return true; if (bad) throw bad }, o.timeout ?? 60, `beat ${foe.label}, which has ${Math.ceil(foe.hp)} of ${foe.maxHp} health left`) } finally { this.foe = undefined; if (h.alive) a.stop(); this.release(); this.move(0, 0) } return !foe.alive
   }
-  /** Goes up to a thing, or the nearest one with a tag, looks at it and uses it. What takes a while is held that long. */
+  /** Goes up to a thing, or the nearest one with a tag, looks at it and uses it. What takes a while is held that long. Fails with the reason when the hand gets hold of something else. */
   async use(what: Entity | string, action = 'interact') {
-    const e = typeof what === 'string' ? this.nearest(what, 'use') : what; await this.goTo(e, { near: 1.4 }); await this.look(e)
-    const o = this.in._usable?.find((u) => u.e === e && (!u.o.when || u.o.when(this.hero)))?.o; if (o?.hold) { await this.pass(0.1); const act = o.action ?? action; this.hold(act); await this.pass(o.hold + 0.4); this.release(act) } else this.press(action); await this.pass(0.3)
+    const e = typeof what === 'string' ? this.nearest(what, 'use') : what, { data } = this.player, said = typeof what === 'string' ? `'${what}'` : e.label; await this.goTo(e, { near: 1.4 }); await this.look(e)
+    const can = this.in._usable?.some((x) => x.e === e && !x.done && (!x.o.when || x.o.when(this.hero))), held = () => data.$use as Use | undefined; data.$want = e // of two things side by side it takes this one
+    try {
+      if (can) for (let i = 0; held()?.e !== e; i++) { if (i > 15) { const other = held(); fail(`use(${said}): the hand does not reach it${other?.e ? `, but "${other.o.label ?? 'Use'}" of ${other.e.label}` : ` from ${this.hero.dist(e).toFixed(1)} m away`}.`, `${other?.e ? 'Give it more room' : 'Look whether a wall or its height is in the way'}, or let it be used from further away: g.use(…, { r: 3 }).`) } await this.pass(1 / 60) }
+      const o = can ? held()?.o : undefined, act = o?.action ?? action; if (o?.hold) { await this.pass(0.1); this.hold(act); await this.pass(o.hold + 0.4); this.release(act) } else this.press(act); await this.pass(0.3)
+    } finally { data.$want = undefined }
   }
 
   /**

@@ -58,7 +58,7 @@ export class Glow {
 struct In { position: vec3f, aN: vec4f, aCol: vec4f }
 struct Vary { n: vec4f, color: vec4f, at: vec3f, far: f32 }
 ${CUT}
-@vertex fn corner(in: In) -> Vary { var v: Vary; v.n = in.aN; v.color = vec4f(in.aCol.rgb, in.aCol.a * still(in.position)); v.at = in.position; let e = g.view * vec4f(in.position, 1); v.far = -e.z; v.clip = g.proj * e; return v; }
+@vertex fn corner(in: In) -> Vary { var v: Vary; v.n = in.aN; v.color = vec4f(in.aCol.rgb, in.aCol.a * still(in.position)); v.at = in.position; let e = g.view * vec4f(in.position, 1); v.far = -e.z; v.clip = select(g.proj * e, vec4f(2, 2, 2, 1), g.air.w > 0.0); return v; } // not where the air itself shows light
 @fragment fn paint(v: Vary) -> @location(0) vec4f {
   var a = smoothstep(0.0, 0.8, behindDepth(screenUv(v.clip)) - v.far) * smoothstep(0.4, 2.2, v.far) * v.color.a * m.shine; if (a <= 0.001) { discard; }
   let to = normalize(g.eye - v.at); let e = min(abs(dot(normalize(v.n.xyz), to)) / max(length(to.xz), 0.25), 1.0); a *= e * e * (3.0 - 2.0 * e) * pow(1.0 - v.n.w, 1.35) * (0.62 + 0.76 * lvNoise(v.at.xy * 1.3 + v.at.zz * 0.9 + vec2f(g.time * 0.06, g.time * -0.05)));
@@ -108,7 +108,7 @@ struct Vary { q: vec2f, far: f32, lit: vec3f }
 #include behind, noise
 struct In { position: vec3f, aQ: vec2f, aCol: vec3f }
 struct Vary { q: vec2f, color: vec3f, at: vec3f, far: f32 }
-@vertex fn corner(in: In) -> Vary { var v: Vary; v.q = in.aQ; v.color = in.aCol; v.at = in.position; let e = g.view * vec4f(in.position, 1); v.far = -e.z; v.clip = g.proj * e; return v; }
+@vertex fn corner(in: In) -> Vary { var v: Vary; v.q = in.aQ; v.color = in.aCol; v.at = in.position; let e = g.view * vec4f(in.position, 1); v.far = -e.z; v.clip = select(g.proj * e, vec4f(2, 2, 2, 1), g.air.w > 0.0); return v; }
 @fragment fn paint(v: Vary) -> @location(0) vec4f {
   let a = smoothstep(0.0, 0.7, behindDepth(screenUv(v.clip)) - v.far) * smoothstep(0.3, 1.6, v.far); if (a <= 0.0) { discard; }
   return vec4f(v.color * a * smoothstep(1.0, 0.55, abs(v.q.x)) * (1.0 - v.q.y) * (0.55 + 0.45 * (1.0 - v.q.y)) * (0.45 + 0.9 * noise3(v.at * 1.1 + g.time * vec3f(0.12, -0.07, 0.05))) * 0.055, 1);
@@ -138,7 +138,7 @@ ${CUT}
 struct In { position: vec3f, aAt: vec4f, aCol: vec4f }
 struct Vary { q: vec2f, color: vec3f, far: f32 }
 ${CUT}
-@vertex fn corner(in: In) -> Vary { var v: Vary; v.q = in.position.xy; let e = g.view * vec4f(in.aAt.xyz, 1); v.far = -e.z; v.color = in.aCol.rgb * (in.aCol.a * smoothstep(0.3, 2.0, v.far) * still(in.aAt.xyz) * 0.16 * m.shine); v.clip = g.proj * (e + vec4f(in.position.xy * in.aAt.w, 0, 0)); return v; }
+@vertex fn corner(in: In) -> Vary { var v: Vary; v.q = in.position.xy; let e = g.view * vec4f(in.aAt.xyz, 1); v.far = -e.z; let own = select(1.0, 0.5, g.air.w > 0.0); v.color = in.aCol.rgb * (in.aCol.a * smoothstep(0.3, 2.0, v.far) * still(in.aAt.xyz) * 0.16 * m.shine * own); v.clip = g.proj * (e + vec4f(in.position.xy * in.aAt.w * own, 0, 0)); return v; }
 @fragment fn paint(v: Vary) -> @location(0) vec4f { let r = length(v.q); if (r > 1.0) { discard; } return vec4f(v.color * pow(1.0 - r, 2.4) * smoothstep(-0.25, 0.9, behindDepth(screenUv(v.clip)) - v.far + 0.35), 1); }` })), 'halos')
   }
   private aura?: Mesh; private fire?: Mesh; private lit: number[] = []; private was = new Float32Array(0)
