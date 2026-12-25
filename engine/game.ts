@@ -263,7 +263,7 @@ export class Game {
    */
   private async early(on: () => boolean) {
     await new Promise((r) => setTimeout(r, 500)); const shell = (this as any).ui?.shell; if (!on() || !shell?.home?.isConnected || !loading.under(true)) return
-    this._opening = true; shell.ui.el.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 400, easing: 'ease-out' }); const live = this.plugins.filter((p) => p.frame && ['input', 'net', 'audio', 'ui'].includes(p.name)); let last = performance.now()
+    this._opening = true; mark('menu'); shell.ui.el.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 400, easing: 'ease-out' }); const live = this.plugins.filter((p) => p.frame && ['input', 'net', 'audio', 'ui'].includes(p.name)); let last = performance.now()
     while (this._opening) { await new Promise((r) => requestAnimationFrame(r)); const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now; if (this._opening) for (const p of live) guard(`${p.name} frame`, () => p.frame!(this, dt, 1)) }
   }
   /** @internal The first pictures of a scene take longest: textures are on their way to the card, shaders run for the first time. They are drawn while the curtain still hides them: the first is waited for, then more, until three in a row took about the same, or for half a second. */
