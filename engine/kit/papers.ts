@@ -13,7 +13,7 @@ import { askCode, CODE_CSS, online } from './code'
 import { glint } from './supplies'
 import type { Layer } from '../ui/nav'
 import { styles } from '../ui/mirror'
-import { apart, num, pieces, shown, sourceOf, t } from '../ui/lines'
+import { dense, num, pieces, shown, sourceOf, t } from '../ui/lines'
 import { esc } from '../ui/ui'
 
 export interface ReadOptions {
@@ -131,7 +131,7 @@ function upright(g: Game, model: string | (() => any)): string | (() => any) {
 /** The sheet as one sees it lying there: its own words, too small to read. */
 function small(g: Game, o: ReadOptions, w: number, h: number) {
   const c = document.createElement('canvas'), look = o.look ?? 'note', W = 256, H = Math.round(W * h / w), k = globalThis.devicePixelRatio || 1; paintSheet(c, look === 'screen' ? 'report' : look, W / k, H / k, `${o.title}|${o.text}`, { stained: o.stained, stamp: o.stamp, font: TYPE }); const x = c.getContext('2d')!, s = c.width / W; x.setTransform(s, 0, 0, s, 0, 0)
-  const draw = () => { if (look === 'photo') { x.fillStyle = '#23211d'; x.fillRect(18, 18, W - 36, H - 70); x.fillStyle = 'rgba(190,180,160,.35)'; x.beginPath(); x.ellipse(W / 2, H * 0.42, 26, 34, 0, 0, 7); x.fill(); x.fillRect(W / 2 - 44, H * 0.55, 88, H * 0.14); return } const f = FAMILY[look], hand = f === HAND, size = hand ? 21 : 14; x.fillStyle = hand ? '#26305a' : '#2a2119'; x.textBaseline = 'top'; x.direction = t.rtl ? 'rtl' : 'ltr'; x.textAlign = t.rtl ? 'right' : 'left'; const at = t.rtl ? W - 28 : 28; let y = 26; if (o.title) { x.font = `700 ${size * 1.25}px ${f}`; x.fillText(shown(o.title).replace(/\*/g, ''), at, y, W - 56); y += size * 1.9 } x.font = `${size}px ${f}`; let line = ''; for (const [i, word] of shown(o.text).replace(/\*/g, '').split(/(\s+)/).flatMap((w) => /^\s/.test(w) ? ' ' : apart() ? w : pieces(w)).entries()) { if (i && x.measureText(line + word).width > W - 58) { x.fillText(line, at, y); line = ''; y += size * 1.2; if (y > H - 34) return } line += word } x.fillText(line, at, y) }
+  const draw = () => { if (look === 'photo') { x.fillStyle = '#23211d'; x.fillRect(18, 18, W - 36, H - 70); x.fillStyle = 'rgba(190,180,160,.35)'; x.beginPath(); x.ellipse(W / 2, H * 0.42, 26, 34, 0, 0, 7); x.fill(); x.fillRect(W / 2 - 44, H * 0.55, 88, H * 0.14); return } const f = FAMILY[look], hand = f === HAND, size = hand ? 21 : 14; x.fillStyle = hand ? '#26305a' : '#2a2119'; x.textBaseline = 'top'; x.direction = t.rtl ? 'rtl' : 'ltr'; x.textAlign = t.rtl ? 'right' : 'left'; const at = t.rtl ? W - 28 : 28; let y = 26; if (o.title) { x.font = `700 ${size * 1.25}px ${f}`; x.fillText(shown(o.title).replace(/\*/g, ''), at, y, W - 56); y += size * 1.9 } x.font = `${size}px ${f}`; let line = ''; for (const [i, word] of shown(o.text).replace(/\*/g, '').split(/(\s+)/).flatMap((w) => /^\s/.test(w) ? ' ' : dense() ? pieces(w) : w).entries()) { if (i && x.measureText(line + word).width > W - 58) { x.fillText(line, at, y); line = ''; y += size * 1.2; if (y > H - 34) return } line += word } x.fillText(line, at, y) }
   draw(); const pic = new CanvasTexture(c); pic.colorSpace = SRGBColorSpace; pic.anisotropy = 4; return pic
 }
 /** A library picture as an address: a blurred one at once, the sharp one a moment later. */

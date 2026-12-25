@@ -1,7 +1,7 @@
 // Texts that players read, in their own language: t`Mushroom ${found} of ${all}`. The text itself is the key, so a game needs no table, and nothing breaks where nobody has translated it.
 // The build finds every t in the code and lists it in the page (tools/lines.mjs); core/tongue.ts reads that list, and what somebody has made of it.
 import { suggest, warn } from '../core/errors'
-import { fill, formOf, idOf, joined, number, rightToLeft, shownFor, speak, tongue, TRIALS, type Blank, type Forms, type Line, type Shown } from '../core/tongue'
+import { fill, formOf, idOf, joined, number, rightToLeft, shownFor, speak, tongue, TRIALS, tried, type Blank, type Forms, type Line, type Shown } from '../core/tongue'
 export type { Blank, Forms } from '../core/tongue'
 export { texts } from '../core/tongue'
 
@@ -69,10 +69,10 @@ export function shown(text: string): string {
   const { names, lines } = tongue(); if (Object.hasOwn(names, text)) return String(names[text]); if (!lines || text.length > 400) return text
   let to = words.get(text); if (to === undefined) { if (words.size > MOST) words.clear(); words.set(text, to = asLine(text)) } return to
 }
-/** @internal For ./geco check --lang: what has been shown so far, each text with what it is in the source, and the words that were filled into blanks without being texts themselves. */
-export function told(): { texts: [string, string][]; words: string[] } {
+/** @internal For ./geco check --lang: what has been shown so far, each text with what it is in the source, and the words that were filled into blanks without being texts themselves. as: how anything else would look in a test language. */
+export function told(): { texts: [string, string][]; words: string[]; as: (text: string) => string } {
   const all = [...plain, ...filled], listed = [...words].filter(([k]) => shownFor(idOf(k))).map(([k, x]): [string, string] => [x, k]), known = new Set([...all, ...listed].map(([x]) => x)), loose = all.flatMap(([, m]) => m.v).filter((v): v is string => typeof v === 'string' && !known.has(v))
-  return { texts: [...all.map(([x, m]): [string, string] => [x, m.source()]), ...listed], words: [...new Set(loose)].filter((v) => !Object.hasOwn(tongue().names, v)) }
+  return { texts: [...all.map(([x, m]): [string, string] => [x, m.source()]), ...listed], words: [...new Set(loose)].filter((v) => !Object.hasOwn(tongue().names, v)), as: (s) => TRIALS.includes(tongue().code) ? tried(s, tongue().code) : s }
 }
 /** A line of the list, or what the engine calls somebody: Player 2, CPU 1, Goblin 3. Such names are the same on all machines of a round, and are written in the language of each only when they are shown. */
 function asLine(text: string): string {
@@ -139,6 +139,8 @@ export function clock(seconds: number, tenths = false): string { const s = Math.
 export const capitals = (s: string) => s.toLocaleUpperCase(written())
 /** May its letters stand apart? Those of Latin, Greek and Cyrillic do; those of others are built of parts, or join. */
 export const apart = () => { try { return ['Latn', 'Grek', 'Cyrl'].includes(new Intl.Locale(tongue().code).maximize().script!) } catch { return true } }
+/** Is it written without spaces between words, so that a line may break anywhere? */
+export const dense = () => { try { return ['Hans', 'Hant', 'Jpan', 'Thai', 'Laoo', 'Khmr', 'Mymr'].includes(new Intl.Locale(tongue().code).maximize().script!) } catch { return false } }
 /** What of a text appears one after the other: whole letters, or whole words where letters join. */
 export function pieces(text: string): string[] { const { code } = tongue(); return Intl.Segmenter ? [...new Intl.Segmenter(code, { granularity: joined(code) ? 'word' : 'grapheme' }).segment(text)].map((s) => s.segment) : Array.from(text) }
 /** What a language calls itself: Deutsch, Español latinoamericano. */

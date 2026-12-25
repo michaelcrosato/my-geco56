@@ -7,6 +7,7 @@ import { dice } from './dice'
 import { join } from './puppets'
 import { TABLE } from './moods'
 import type { Board } from './board'
+import { shown } from '../ui/lines'
 
 /** Height of the table top below the board. */
 export const TABLE_Y = -2.05
@@ -21,8 +22,8 @@ export function plinth(b: Board) {
   const geo = new BufferGeometry(); geo.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3)); geo.setIndex(idx); geo.computeVertexNormals(); const m = new MeshStandardMaterial({ color: '#4a2a18', roughness: 0.42 }); m.name = 'board plinth'; const mesh = still(b, new Mesh(geo, m), 'board plinth'); mesh.castShadow = mesh.receiveShadow = true; b.g.onEnd(() => m.dispose())
 }
 /** Engraved brass, on the side the players look at. Gives what turns it to another side. */
-export function plate(b: Board, text: string): (turned: boolean) => void {
-  const g = b.g, [w, d] = b.size, c = document.createElement('canvas'), x = c.getContext('2d')!, H = 128, font = `800 66px ${getComputedStyle(g.ui.el).getPropertyValue('--g-title') || 'Georgia, serif'}`; let W = 0
+export function plate(b: Board, name: string): (turned: boolean) => void {
+  const g = b.g, text = shown(name), [w, d] = b.size, c = document.createElement('canvas'), x = c.getContext('2d')!, H = 128, font = `800 66px ${getComputedStyle(g.ui.el).getPropertyValue('--g-title') || 'Georgia, serif'}`; let W = 0
   const map = new CanvasTexture(c); map.colorSpace = SRGBColorSpace; map.anisotropy = 8
   const draw = () => { x.font = font; W = Math.min(1024, Math.max(330, Math.ceil(x.measureText(text).width) + 150)); c.width = W; c.height = H; x.font = font; const l = x.createLinearGradient(0, 0, W * 0.8, H); for (const [k, s] of [[0, '#b98a35'], [0.28, '#f6dc93'], [0.5, '#c99a42'], [0.74, '#f3d486'], [1, '#a87828']] as [number, string][]) l.addColorStop(k, s); x.fillStyle = l; x.fillRect(0, 0, W, H); x.strokeStyle = '#6b4714'; x.lineWidth = 4; x.strokeRect(11, 11, W - 22, H - 22); x.strokeStyle = '#fff1bd88'; x.lineWidth = 2; x.strokeRect(14, 14, W - 26, H - 26)
     for (const sx of [34, W - 34]) { x.fillStyle = '#6b4714'; x.beginPath(); x.arc(sx, H / 2, 9, 0, 7); x.fill(); x.fillStyle = '#ffe9a8'; x.beginPath(); x.arc(sx - 1.5, H / 2 - 1.5, 6.5, 0, 7); x.fill(); x.strokeStyle = '#6b4714'; x.lineWidth = 2.5; x.beginPath(); x.moveTo(sx - 5, H / 2 + 3); x.lineTo(sx + 3, H / 2 - 5); x.stroke() }

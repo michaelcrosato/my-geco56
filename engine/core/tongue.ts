@@ -60,6 +60,8 @@ export function idOf(line: Line): string {
 /** A text as the page lists it: there a button is written {key:jump} and an icon {icon:coin}, so that translators leave them alone. */
 export const listed = (s: string, icon: (name: string) => boolean = () => true) => s.replace(/\[(\w+)\]/g, '{key:$1}').replace(/:([a-z]\w*):/gi, (all, n) => icon(n) ? `{icon:${n}}` : all)
 const unlisted = (s: string) => s.replace(/\{key:(\w+)\}/g, '[$1]').replace(/\{icon:(\w+)\}/g, ':$1:')
+/** A text as it stands on the screen, in a test language: its buttons and icons stay what they are. */
+export const tried = (s: string, code: string, max?: number) => unlisted(trial(listed(s), code, max))
 const each = (line: Line, f: (s: string) => string): Line => typeof line === 'string' ? f(line) : Object.fromEntries(Object.entries(line).map(([k, s]) => [k, f(s)])) as unknown as Forms
 
 /** A line as it is shown, before its blanks are filled: in which language it is, and whether it stands in a page of the other direction. source: the same in the game's own; blanks: their names, in the order in which they stand there. */
@@ -68,7 +70,7 @@ export interface Shown { line: Line; code: string; source: Line; blanks: string[
 export function shownFor(id: string, source?: Line): Shown | undefined {
   const { code, own, lines, told, max } = tongue(), key = !lines ? id : ['', 'geco.', 'dev.'].map((p) => p + id).find((k) => has(lines, k)), listing = key !== undefined && has(lines, key) ? lines![key] : undefined, first = usable(listing) ? listing : source; if (first === undefined) return
   const blanks = (typeof first === 'string' ? first : Object.values(first).join()).match(/\{\w+\}/g)?.map((b) => b.slice(1, -1)) ?? [], s = { code: own, source: source ?? each(first, unlisted), blanks, turned: false }
-  if (key !== undefined && TRIALS.includes(code)) return { ...s, line: each(each(first, listed), (x) => unlisted(trial(x, code, has(max, key) ? max[key] : undefined))) }
+  if (key !== undefined && TRIALS.includes(code)) return { ...s, line: each(first, (x) => tried(x, code, has(max, key) ? max[key] : undefined)) }
   const hit = key !== undefined && has(told, key) ? told[key] : undefined; if (usable(hit)) return { ...s, line: each(hit, unlisted), code }
   // A game in another language than ours may bring our words in its own: then the list has them, under the ids of the English ones.
   const given = listing !== undefined && usable(listing) && source !== undefined && each(listing, unlisted); return { ...s, line: given && idOf(given) !== id ? given : s.source, turned: rightToLeft(own) !== rightToLeft(code) }

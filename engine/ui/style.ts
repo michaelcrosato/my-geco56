@@ -4,7 +4,7 @@ import type { Theme } from './themes'
 import { GRAVE_CSS } from './grave'
 
 const BASE = /* css */`
-.ui-root{--u:calc(var(--g-u)*1px);position:absolute;inset:0;overflow:hidden;pointer-events:none;color:var(--g-ink);font:500 16t/1.3 var(--g-font);z-index:20;font-variant-numeric:tabular-nums lining-nums;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+.ui-root{--u:calc(var(--g-u)*1px);position:absolute;inset:0;overflow:hidden;pointer-events:none;color:var(--g-ink);font:500 16t/1.3 var(--g-font);z-index:20;font-variant-numeric:tabular-nums lining-nums;overflow-wrap:break-word;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
 /* Rules for plain elements weigh nothing (:where), so that any class of a game's own HTML in here wins over them. */
 :where(.ui-root) *,:where(.ui-root) ::before,:where(.ui-root) ::after{box-sizing:border-box}
 .ui-btn,.ui-x,.ui-tab,.ui-undo,.ui-card,.ui-pause,.ui-pick>button,.geco-pick>button{font:inherit;color:inherit;border:0;background:none;padding:0;margin:0;cursor:pointer;text-align:inherit;-webkit-appearance:none;appearance:none;outline:none;letter-spacing:inherit;text-transform:inherit;touch-action:manipulation}
@@ -419,7 +419,7 @@ const BASE = /* css */`
 .ui-text.ui-small{font-size:14t}.ui-text.ui-big{font:var(--num,800) 34t/1 var(--g-font)}.ui-text.ui-huge{font:var(--head,400) 64t/1 var(--g-title)}
 .ui-timer{font:var(--num,800) 30t/1 var(--g-font)}
 .ui-timer.ui-late{color:var(--g-bad);animation:ui-beat .5s infinite alternate}
-.ui-at-goal{left:0;top:0}.ui-at-goal.ui-right{align-items:flex-end}
+/*world*/.ui-at-goal{left:0;top:0}/*page*/.ui-at-goal.ui-right{align-items:flex-end}
 .ui-goal{max-width:var(--gw,400u);font-size:16t;line-height:1.25;align-items:flex-start;gap:9u;margin-left:-8u;padding:5u 24u 6u 8u;border-radius:5u;background:linear-gradient(90deg,rgba(var(--g-shade),.4),rgba(var(--g-shade),.3) 55%,rgba(var(--g-shade),0))}
 /* What all share in a divided picture stands over the seam, the clock first and the map last. */
 .ui-seam .ui-at-t>.ui-timer{order:-4}.ui-seam .ui-at-t>.ui-boss{order:-3}.ui-seam .ui-at-t>.ui-goal{order:-2}.ui-seam .ui-boss{--w:260!important}.ui-seam .ui-goal{max-width:270u;margin:0;padding:5u 14u 6u;background:rgba(var(--g-shade),.4)}.ui-seam .ui-map{width:calc(var(--d)*.72*var(--u));height:calc(var(--d)*.72*var(--u))}

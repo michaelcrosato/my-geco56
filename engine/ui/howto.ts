@@ -21,7 +21,7 @@ export interface HowtoCardOptions {
 /** What the moves of characters are called, where the action has another name. */
 const MOVES: Record<string, string[]> = { move: ['run', 'walk'], fire: ['shoot', 'aim'], aim: ['aim', 'rifle_aim'], dash: ['dash_attack', 'sprint', 'run'], heavy: ['heavy', 'attack3', 'attack2'], sprint: ['sprint', 'run'], crouch: ['crouch', 'crouch_walk'], interact: ['interact', 'pickup'], grab: ['pickup'], light: ['interact'], taunt: ['cheer', 'wave'], heal: ['drink'], special: ['cast_big', 'spin', 'cast'], melee: ['punch'], grenade: ['throw'], shove: ['push', 'punch'], shoot: ['kick', 'shoot'], pass: ['kick'] }
 /** Cuts a long text into its sentences. */
-const lines = (t: string) => t.length < 100 ? [t] : (t.match(/.+?(?:[.!?؟۔।]["”’)*]*(?=\s)|[。！？][”’」）*]*|$)/gs) ?? [t]).map((s) => s.trim()).filter(Boolean)
+const lines = (t: string) => t.length < 100 ? [t] : (t.match(/.+?(?:[.!?؟۔।]["”’)*]*(?=\s)|[。！？][”’」）*]*|$)/gs) ?? [t]).map((s) => s.trim()).reduce<string[]>((l, s) => { if (/\p{L}/u.test(s) || !l.length) l.push(s); else l[l.length - 1] += ` ${s}` /* only signs: they belong to the sentence before */; return l }, []).filter(Boolean)
 
 /** Fills the sheet. Gives a function that puts the pictures in once it stands. */
 export function howto(S: Shell, body: HTMLElement) {

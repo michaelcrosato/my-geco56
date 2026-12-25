@@ -169,10 +169,12 @@ export class Ui {
   }
   /** Writes the styles for the theme and the language. */
   private paint() { const c = this.current; this.el.dir = t.rtl ? 'rtl' : 'ltr'; this.css.textContent = directed(stylesheet(this.extra ? { ...c, css: (x) => c.css(x) + this.extra } : c)) }
+  /** @internal HTML that stands in the page itself, page/end.html for example: <b data-line="menu.start"></b> shows the text with this id. */
+  page() { for (const el of document.querySelectorAll<HTMLElement>('[data-line]')) { el.textContent = t(el.dataset.line!); el.dir = t.rtl ? 'rtl' : 'ltr' } }
   /** Another language from now on, and at the next visit: 'de'. Open menus change at once, the display with the next scene. The settings and the title offer all there are. */
   language(code: string) {
     const { all } = tongue(); if (!all.includes(code) && !TRIALS.includes(code)) fail(`g.ui.language('${code}'): the game does not speak it.`, `It speaks: ${all.join(', ')}. Another one goes into translations/${code}.json in the game's folder: ./geco docs words`)
-    if (code === t.lang) return; change(code); this.paint(); restyle(); document.title = shown(this.g.config.title); this.g.inputs.devices.relabel(true); this.g.emit('language', code); this.redraw(); this.measure()
+    if (code === t.lang) return; change(code); this.paint(); restyle(); this.page(); document.title = shown(this.g.config.title); this.g.inputs.devices.relabel(true); this.g.emit('language', code); this.redraw(); this.measure()
   }
   /** @internal what has been said in another language than that of the source */ get told() { return told() }
   /** @internal sounds in words */ captions?: Captions
@@ -321,7 +323,7 @@ export const uiPlugin: Plugin = {
   install(g) {
     givenLines(g.config.lines); if (g.config.menu) (g.config as any).menu = tidy(g.config.menu, g)
     g.demo = false
-    const ui = g.ui = new Ui(g), s = ui.shell
+    const ui = g.ui = new Ui(g), s = ui.shell; ui.page(); if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => ui.page(), { once: true }) // the end of the page may still be on its way
     g.option = (id) => s.option(id)
     ;(g as { settings: PlayerSettings }).settings = playerSettings(g)
     g.win = (o) => s.end(true, check(o, 'EndOptions', 'g.win') ?? {}); g.lose = (o) => s.end(false, check(o, 'EndOptions', 'g.lose') ?? {})
