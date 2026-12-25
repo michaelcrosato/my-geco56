@@ -32,7 +32,7 @@ async function clips(b, on, flags, tool) {
   const file = flags.out ? path.resolve(String(flags.out)) : path.join(b.game.dir, 'dist', 'shots', 'clips.jpg'), wanted = typeof flags.clips === 'string' ? flags.clips.split(',').map((x) => x.trim()) : undefined, problems = [], notes = new Map(), idle = new Map(on.map((d) => [d, []])), note = (at, text) => { if (!notes.has(text)) notes.set(text, `${at}: ${text}`) }
   const open = async (device) => idle.get(device).pop() ?? need(b, { device, tool: { ...tool, scene: undefined } }), first = await open(on[0]), all = await first.page.evaluate(() => window.attract?.clips ?? []); idle.get(on[0]).push(first); for (const d of on) forget(on.length > 1 ? file.replace(/(\.\w+)$/, `-${d}$1`) : file)
   const odd = wanted?.find((x) => !all.includes(x)); if (odd !== undefined || !all.length) { await first.close(); throw new UsageError(all.length ? `There is no clip "${odd}".` : 'This game has no clips.', all.length ? `Clips: ${all.join(', ')}.` : "Add some: game({ attract: [{ name: 'first boss', params: { level: 3 }, play: (g, bot) => bot.fight('boss') }] }). See: ./geco docs attract") }
-  const parts = wanted ? [0.02, 0.15, 0.29, 0.43, 0.57, 0.71, 0.85, 0.97] : [0.1, 0.5, 0.9], jobs = on.flatMap((device) => (wanted ?? all).map((name) => ({ device, name })))
+  const parts = wanted ? [0.02, 0.15, 0.29, 0.43, 0.57, 0.71, 0.85, 0.97] : [0.1, 0.5, 0.9], some = wanted ?? all.slice(0, 9), jobs = on.flatMap((device) => some.map((name) => ({ device, name }))); if (!wanted && all.length > some.length) console.log(`${all.length} clips, the first ${some.length} are on the sheet. Others: --clips '${all.slice(some.length, some.length + 2).join(',')}'`)
   const done = await pool(jobs, async ({ device, name }) => {
     const s = await open(device), from = s.shots.length, had = (await s.problems()).length, at = `clip '${name}'${on.length > 1 ? ` on ${device}` : ''}`, r = await filmClip(s, name, parts), shots = s.shots.slice(from)
     if (r.error) problems.push({ level: 'error', text: `${at} ${r.error}` }); else {
@@ -44,7 +44,7 @@ async function clips(b, on, flags, tool) {
   })
   for (const l of idle.values()) for (const s of l) await s.close(); if (printProblems(problems)) process.exitCode = 1; for (const n of [...notes.values()].slice(0, 12)) console.log('note: ' + n)
   for (const d of on) {
-    const shots = done.flatMap((x, i) => jobs[i].device === d ? x : []), tall = DEVICES[d].height > DEVICES[d].width, rows = (wanted ?? all).length, across = wanted ? tall ? 8 : 4 : parts.length * (tall ? Math.min(3, rows) : rows > 5 ? 2 : 1)
+    const shots = done.flatMap((x, i) => jobs[i].device === d ? x : []), tall = DEVICES[d].height > DEVICES[d].width, rows = some.length, across = wanted ? tall ? 8 : 4 : parts.length * (tall ? Math.min(3, rows) : rows > 5 ? 2 : 1)
     for (const f of shots.length ? await sheets(shots, on.length > 1 ? file.replace(/(\.\w+)$/, `-${d}$1`) : file, { columns: across }) : []) console.log(`${rel(f)}   (look at it)`)
   }
 }

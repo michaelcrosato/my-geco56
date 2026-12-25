@@ -137,18 +137,21 @@ export class Attract {
   }
   private told = false
   /** For whoever films the page: window.attract is there as soon as the first scene stands. A mistake in the list is told then too, not only when somebody waits for ten seconds. */
-  private tell() { this.told = true; const self = this; Object.assign(window, { attract: { get clips() { return self.clips }, play: (name: string) => self.play(name) } }); void this.list }
+  private tell() {
+    this.told = true; const self = this, w = window as { attract?: unknown }, own = this.g.config.attract; if (own === false || !own && w.attract) { this.made = []; return } // none, or the game shows itself in a way of its own
+    w.attract = { get clips() { return self.clips }, play: (name: string) => self.play(name) }; void this.list
+  }
 
   /** The scene stands: the player's hands get to work, and the first seconds pass before anybody sees it. A clip that nobody wrote begins where somebody moves. */
   private async ahead(s: Showing) {
     const { g } = this, { made, skip = 0 } = s.clip; for (const p of g.players) if (p.local && !p.bot) this.bot(s, p)
     const told = s.clip.play && this.follow(s), first = s.bots[0]?.player ?? g.player; for (const b of s.bots) void this.hands(s, b, b.player === first || b.player.input.isForced || b.player.entity && g.autopilot(b.player).busy ? told : undefined)
-    let from: Vector3 | undefined; const still = () => { const e = first.entity as Entity & { steers?: boolean } | undefined; if (!e) return !this.able(); from ??= e.pos.clone(); return e.steers === false || e.pos.distanceTo(from) < 2 }
+    let from: Vector3 | undefined; const still = () => { const e = first.entity as Entity & { steers?: boolean } | undefined; if (!e) return !this.able(); from ??= e.pos.clone(); return !s.bots.some((b) => b.foe) && (e.steers === false || e.pos.distanceTo(from) < 2) }
     this.rushing = true; let t = performance.now(); for (let i = 0; i < (made ? 20 : skip) * HZ && this.showing === s && !this.moving && !this.next; i++) {
       if (made && !still() && i > 1.5 * HZ || made && i > 8 * HZ && !g.filming && !g.ui.busy) break; if (g.paused) this.beat(); else await g._tick(); if (i % 3 === 2) g._frame(3 * STEP, 1, false)
       if (performance.now() - t > 60) { await new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0) }); t = performance.now() } // somebody may want to end it meanwhile
     } this.rushing = false; if (this.showing !== s || this.moving || this.next) return
-    if (made && !this.able()) { this.made = []; s.done(); this.moving = true; g.go(this.home, {}, 0); return } // nothing here for the computer: the title does not try again
+    if (made && still() && !g.filming && !g.ui.busy) { this.made = []; s.done(); this.moving = true; g.go(this.home, {}, 0); return } // nothing here that the computer can play by itself: the title does not try again
     this.sign(s); this.film(s)
   }
   /** Is there anything here that the computer can play? */
