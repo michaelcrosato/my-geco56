@@ -1,22 +1,24 @@
 // What a body does because it has weight. It leans until gravity and its own push run through its feet; a stop carries the chest on; on the
 // spot the head turns first, then the chest, then the hips; it breathes and looks at things. And six springs that all knocks share, so that a
 // landing in the middle of a flinch goes on from where the body is. All of it lies over the clips and under the limbs: hips and trunk move,
-// the feet stay where the pose has them, and the legs are bent to that afterwards (limbs.ts).
+// the feet stay where the pose has them, and limbs.ts bends the legs to that afterwards.
 import { Quaternion, Vector3 } from 'three'
 import { clamp, damp, fxRng, wrapAngle } from '../../core/math'
 import { after, type Cue } from './cue'
 import type { Care } from './halves'
-import { B, turn } from './limbs'
+import { B, flat, turn } from './limbs'
 import type { V3 } from './move'
 import type { BodyPose } from './pose'
 
 /** Radians ahead, to his left, and round to his left; metres down; share of a tuck; share of arms out. */
 export interface Six { bend: number; aside: number; twist: number; down: number; tuck: number; arms: number }
-const ALL = ['bend', 'aside', 'twist', 'down', 'tuck', 'arms'] as const, six = (): Six => ({ bend: 0, aside: 0, twist: 0, down: 0, tuck: 0, arms: 0 })
+const six = (): Six => ({ bend: 0, aside: 0, twist: 0, down: 0, tuck: 0, arms: 0 })
+/** They are worked out as a row of numbers, in this order: a frame makes nothing. */
+const BEND = 0, ASIDE = 1, TWIST = 2, DOWN = 3, TUCK = 4, ARMS = 5, N = 6, row = (o: Six, to = new Float64Array(N)) => { to[BEND] = o.bend; to[ASIDE] = o.aside; to[TWIST] = o.twist; to[DOWN] = o.down; to[TUCK] = o.tuck; to[ARMS] = o.arms; return to }
 /** All six swing 3.2 times a second and lose most of it in one swing. A push of 1 / PEAK a second carries one of them as far as 1. */
 const TURNS = 2 * Math.PI * 3.2, LOSS = 0.55, ROUND = TURNS * Math.sqrt(1 - LOSS * LOSS), PEAK = Math.exp(-LOSS * Math.acos(LOSS) / Math.sqrt(1 - LOSS * LOSS)) / TURNS
 /** As far as they may go, all knocks together. */
-const LEAST: Six = { bend: -0.45, aside: -0.45, twist: -0.6, down: -0.05, tuck: 0, arms: 0 }, MOST: Six = { bend: 0.8, aside: 0.45, twist: 0.6, down: 0.4, tuck: 1, arms: 1 }
+const LEAST = row({ bend: -0.45, aside: -0.45, twist: -0.6, down: -0.05, tuck: 0, arms: 0 }), MOST = row({ bend: 0.8, aside: 0.45, twist: 0.6, down: 0.4, tuck: 1, arms: 1 })
 /** How far each kind of knock carries them. ahead, aside: the way it pushes him, 0..1; speed: how fast he fell. */
 const KNOCKS: Record<string, (power: number, ahead: number, aside: number, speed: number, to: Six) => void> = {
   jump: (_p, _a, _s, _v, o) => { o.bend = -0.1; o.arms = 0.35 },
@@ -31,9 +33,9 @@ const KNOCKS: Record<string, (power: number, ahead: number, aside: number, speed
 }
 
 export class Springs {
-  /** Where the six are. */ readonly six = six()
   /** What habits lay over them on this frame. It is used once and then forgotten. */ readonly laid = six()
-  private readonly speed = six(); /** The six as head and arms have them, a moment later. */ private readonly late = six(); private readonly now = six(); private readonly kick = six(); private heard = -1
+  /** Where the six are, how fast they go, where head and arms have them, a moment later, and what is drawn of them. */ private readonly x = row(six()); private readonly v = row(six()); private readonly late = row(six()); private readonly drawn = row(six())
+  private readonly kick = six(); private readonly kicks = row(six()); private heard = -1
   /** Radians he leans ahead and to his left. */ private ahead = 0; private side = 0
   /** Fastest since he began to brake, and whether his chest has been carried on already. */ private top = 0; private carried = false; private readonly floor = new Vector3()
   /** Radians his hips are behind his heading, and how fast that changes. */ private behind = 0; private turning = 0; private yaw = NaN; private host: unknown = null; private hostYaw = 0
@@ -42,33 +44,35 @@ export class Springs {
 
   /** A knock of some kind. from: the speed it met him with, m/s, in the world. */
   push(kind: string, power: number, from: V3) {
-    const o = this.kick, s = Math.sin(this.yaw || 0), c = Math.cos(this.yaw || 0), far = Math.hypot(from.x, from.z) || 1, far2 = Math.min(1, far) / far; for (const k of ALL) o[k] = 0
-    KNOCKS[kind]?.(power, (from.x * s + from.z * c) * far2, (from.x * c - from.z * s) * far2, Math.abs(from.y), o); for (const k of ALL) this.speed[k] += o[k] / PEAK
+    const o = this.kick, s = Math.sin(this.yaw || 0), c = Math.cos(this.yaw || 0), far = flat(from.x, from.z) || 1, far2 = Math.min(1, far) / far; o.bend = o.aside = o.twist = o.down = o.tuck = o.arms = 0
+    KNOCKS[kind]?.(power, (from.x * s + from.z * c) * far2, (from.x * c - from.z * s) * far2, Math.abs(from.y), o); row(o, this.kicks); for (let i = 0; i < N; i++) this.v[i] += this.kicks[i] / PEAK
   }
-  clear() { for (const k of ALL) this.six[k] = this.speed[k] = this.late[k] = this.laid[k] = 0; this.ahead = this.side = this.top = this.behind = this.turning = this.look = this.pitch = this.effort = 0; this.carried = false; this.yaw = NaN; this.heard = -1; this.floor.set(0, 0, 0) }
+  /** Where the six are. */ get six(): Six { const x = this.x; return { bend: x[BEND], aside: x[ASIDE], twist: x[TWIST], down: x[DOWN], tuck: x[TUCK], arms: x[ARMS] } }
+  clear() { this.x.fill(0); this.v.fill(0); this.late.fill(0); this.ahead = this.side = this.top = this.behind = this.turning = this.look = this.pitch = this.effort = 0; this.carried = false; this.yaw = NaN; this.heard = -1; this.floor.set(0, 0, 0) }
 
   /** Before the limbs. */
   apply(p: BodyPose, now: Cue, dt: number, care: Care) {
     if (care > 1) { if (this.yaw === this.yaw) this.clear(); return }
-    const { six: x, speed: v, late, laid, now: o } = this, { at, P } = p, yaw = Math.atan2(at[8], at[10]), tall = p.size.hip / 0.932, pace = Math.hypot(now.vel.x, now.vel.z), stands = now.on === 'ground'
+    const { x, v, late, laid, drawn: o } = this, { at, P } = p, yaw = Math.atan2(at[8], at[10]), tall = p.size.hip / 0.932, pace = flat(now.vel.x, now.vel.z), stands = now.on === 'ground'
     this.follow(now, yaw, pace, dt); if (this.heard < 0) for (const j of now.jolts) this.heard = Math.max(this.heard, j.n); for (let j; (j = after(now, this.heard)); this.heard = j.n) this.push(j.kind, j.power, j.from)
     this.weigh(now, pace, stands, dt)
 
     // The six, worked out exactly for whatever time has passed.
     const e = Math.exp(-LOSS * TURNS * dt), c = Math.cos(ROUND * dt), s = Math.sin(ROUND * dt) / ROUND, soon = 1 - Math.exp(-dt / 0.05), held = now.holds.handL || now.holds.handR ? 0.5 : 1
-    for (const k of ALL) { const a = x[k], b = v[k]; x[k] = clamp(e * (a * c + (b + LOSS * TURNS * a) * s), LEAST[k], MOST[k]); v[k] = e * (b * c - (LOSS * TURNS * b + TURNS * TURNS * a) * s); late[k] += (x[k] - late[k]) * soon; o[k] = clamp(x[k] * held + laid[k], LEAST[k], MOST[k]); laid[k] = 0 }
+    row(laid, o); laid.bend = laid.aside = laid.twist = laid.down = laid.tuck = laid.arms = 0
+    for (let i = 0; i < N; i++) { const a = x[i], b = v[i]; x[i] = clamp(e * (a * c + (b + LOSS * TURNS * a) * s), LEAST[i], MOST[i]); v[i] = e * (b * c - (LOSS * TURNS * b + TURNS * TURNS * a) * s); late[i] += (x[i] - late[i]) * soon; o[i] = clamp(x[i] * held + o[i], LEAST[i], MOST[i]) }
 
     // Hips and all above them: behind his heading, leaning about the feet, sinking. The feet stay.
-    if (this.behind) turn(p, 0, 21, _q.setFromAxisAngle(Y, -this.behind), _o.set(0, 0, 0)); _l.fromArray(P, B.thighL * 3); _r0.fromArray(P, B.thighR * 3)
-    if (Math.abs(this.ahead) + Math.abs(this.side) > 1e-4) this.rock(p, bow(_q, this.ahead, this.side, 0), _o.set(0, 0, 0)); this.rock(p, bow(_q, 0.25 * o.bend, 0.25 * o.aside, 0.15 * o.twist), _o.fromArray(P, 0))
-    const low = o.down * (now.going ? 0.6 : 1) * tall; for (let i = 0; i < B.thighL; i++) P[i * 3 + 1] -= low; P[B.thighL * 3 + 1] -= low; P[B.thighR * 3 + 1] -= low; for (let j = 0; j < 3; j++) { P[B.thighL * 3 + 3 + j] += 0.5 * (P[B.thighL * 3 + j] - _l.getComponent(j)); P[B.thighR * 3 + 3 + j] += 0.5 * (P[B.thighR * 3 + j] - _r0.getComponent(j)) }
+    if (this.behind) turn(p, 0, 21, _q.setFromAxisAngle(Y, -this.behind), _o.set(0, 0, 0));
+    if (Math.abs(this.ahead) + Math.abs(this.side) > 1e-4) this.rock(p, bow(_q, this.ahead, this.side, 0), _o.set(0, 0, 0)); this.rock(p, bow(_q, 0.25 * o[BEND], 0.25 * o[ASIDE], 0.15 * o[TWIST]), _o.fromArray(P, 0))
+    const low = o[DOWN] * (now.going ? 0.6 : 1) * tall; for (let i = 0; i < B.thighL; i++) P[i * 3 + 1] -= low; P[B.thighL * 3 + 1] -= low; P[B.thighR * 3 + 1] -= low;
     // The trunk by itself, joint by joint. Head and arms come a moment later, and the head keeps itself level.
     const { spine, behind } = this; if (!spine.length) for (let i = B.spine; i <= B.chest; i++) if (_o.fromArray(P, i * 3).distanceTo(_v.fromArray(P, i * 3 - 3)) > 1e-4) spine.push(i); const n = spine.length, lungs = this.breathe(pace, tall, dt); this.gaze(p, now, yaw, dt)
-    for (const i of spine) turn(p, i, B.handR, bow(_q, (0.75 * o.bend + lungs) / n, 0.75 * o.aside / n, (0.85 * o.twist + 0.35 * behind + 0.2 * this.look) / n), _o.fromArray(P, i * 3))
-    const bend = (late.bend - x.bend) * held, aside = (late.aside - x.aside) * held, twist = (late.twist - x.twist) * held, out = clamp(o.arms + (late.arms - x.arms) * held)
-    for (let i = B.neck; i <= B.head; i++) { const k = i === B.neck ? 0.4 : 0.6; turn(p, i, B.head, bow(_q, k * (bend - 0.45 * o.bend - lungs + 0.8 * this.pitch), k * (aside - 0.45 * o.aside), k * (twist + 0.35 * behind + 0.8 * this.look)), _o.fromArray(P, i * 3)) }
+    for (const i of spine) turn(p, i, B.handR, bow(_q, (0.75 * o[BEND] + lungs) / n, 0.75 * o[ASIDE] / n, (0.85 * o[TWIST] + 0.35 * behind + 0.2 * this.look) / n), _o.fromArray(P, i * 3))
+    const bend = (late[BEND] - x[BEND]) * held, aside = (late[ASIDE] - x[ASIDE]) * held, twist = (late[TWIST] - x[TWIST]) * held, out = clamp(o[ARMS] + (late[ARMS] - x[ARMS]) * held)
+    for (let i = B.neck; i <= B.head; i++) { const k = i === B.neck ? 0.4 : 0.6; turn(p, i, B.head, bow(_q, k * (bend - 0.45 * o[BEND] - lungs + 0.8 * this.pitch), k * (aside - 0.45 * o[ASIDE]), k * (twist + 0.35 * behind + 0.8 * this.look)), _o.fromArray(P, i * 3)) }
     for (let i = B.armL; i <= B.armR; i += B.armR - B.armL) turn(p, i, i + 2, bow(_q, 0.8 * bend, i === B.armL ? -out : out, 0), _o.fromArray(P, i * 3))
-    if (!stands && o.tuck > 0) for (let i = B.footL; i <= B.footR; i += B.footR - B.footL) { const y = 0.35 * o.tuck * (P[1] - P[i * 3 + 1]); P[i * 3 + 1] += y; P[i * 3 + 4] += y; P[i * 3 - 2] += 0.5 * y }
+    if (!stands && o[TUCK] > 0) for (let i = B.footL; i <= B.footR; i += B.footR - B.footL) { const y = 0.35 * o[TUCK] * (P[1] - P[i * 3 + 1]); P[i * 3 + 1] += y; P[i * 3 + 4] += y }
   }
   /** Turns hips, trunk, arms and head about a place, and takes only the places of the hip joints along. */
   private rock(p: BodyPose, q: Quaternion, about: Vector3) { turn(p, 0, B.handR, q, about); for (let i = B.thighL; i <= B.thighR; i += B.thighR - B.thighL) _v.fromArray(p.P, i * 3).sub(about).applyQuaternion(q).add(about).toArray(p.P, i * 3) }
@@ -82,17 +86,17 @@ export class Springs {
     const s = Math.sin(this.yaw), c = Math.cos(this.yaw), f = now.floor.push, ax = now.push.x + f.x, az = now.push.z + f.z, ahead = ax * s + az * c, aside = ax * c - az * s, k = 1 - Math.exp(-10 * dt)
     this.ahead += ((stands ? clamp(Math.atan(ahead / 20), -0.21, 0.297) : 0) - this.ahead) * k; this.side += ((stands ? clamp(Math.atan(aside / 20), -0.35, 0.35) : 0) - this.side) * k
     // A floor that starts or stops under him takes the feet first.
-    const jx = f.x - this.floor.x, jz = f.z - this.floor.z, jerk = Math.hypot(jx, jz); if (jerk > 3) this.push('brace', Math.min(0.3, 0.015 * jerk), _v.set(jx, 0, jz)); this.floor.set(f.x, 0, f.z)
+    const jx = f.x - this.floor.x, jz = f.z - this.floor.z, jerk = flat(jx, jz); if (jerk > 3) this.push('brace', Math.min(0.3, 0.015 * jerk), _v.set(jx, 0, jz)); this.floor.set(f.x, 0, f.z)
     if (!stands || now.asked > pace - 0.3 && pace > 0.3) { this.top = pace; this.carried = false } else if (pace > this.top) this.top = pace; else if (!this.carried && this.top > 2 && pace < 0.4 * this.top) { this.carried = true; this.push('stop', this.top, _v.set(0, 0, 0)) }
   }
   /** Radians the chest is lifted by a breath: deeper and quicker after twelve seconds of running. */
   private breathe(pace: number, tall: number, dt: number) { this.effort = damp(this.effort, clamp((pace / (6 * Math.sqrt(tall))) ** 2), 1 / 6, dt); this.breath = (this.breath + (1.6 + 2.4 * this.effort) * dt) % 6.2831853; return -(0.012 + 0.03 * this.effort) * Math.sin(this.breath) }
   /** Chest, neck and head turn to what he looks at, unless that is behind him. */
   private gaze(p: BodyPose, now: Cue, yaw: number, dt: number) {
-    let to = 0, up = 0; const at = now.look; if (at) { const e = p.at, i = B.head * 3, x = p.P[i], y = p.P[i + 1] + 0.08 * p.size.hip, z = p.P[i + 2]; _v.set(at.x - (e[0] * x + e[4] * y + e[8] * z + e[12]), at.y - (e[1] * x + e[5] * y + e[9] * z + e[13]), at.z - (e[2] * x + e[6] * y + e[10] * z + e[14])); const a = wrapAngle(Math.atan2(_v.x, _v.z) - yaw); if (Math.abs(a) < 2.2) { to = clamp(a, -1.25, 1.25); up = clamp(-Math.atan2(_v.y, Math.hypot(_v.x, _v.z)), -0.6, 0.6) } }
+    let to = 0, up = 0; const at = now.look; if (at) { const e = p.at, i = B.head * 3, x = p.P[i], y = p.P[i + 1] + 0.08 * p.size.hip, z = p.P[i + 2]; _v.set(at.x - (e[0] * x + e[4] * y + e[8] * z + e[12]), at.y - (e[1] * x + e[5] * y + e[9] * z + e[13]), at.z - (e[2] * x + e[6] * y + e[10] * z + e[14])); const a = wrapAngle(Math.atan2(_v.x, _v.z) - yaw); if (Math.abs(a) < 2.2) { to = clamp(a, -1.25, 1.25); up = clamp(-Math.atan2(_v.y, flat(_v.x, _v.z)), -0.6, 0.6) } }
     this.look = damp(this.look, to, 7, dt); this.pitch = damp(this.pitch, up, 10, dt)
   }
 }
-const _l = new Vector3(), _r0 = new Vector3(), _o = new Vector3(), _v = new Vector3(), _q = new Quaternion(), _r = new Quaternion(), X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0), Z = new Vector3(0, 0, 1)
+const _o = new Vector3(), _v = new Vector3(), _q = new Quaternion(), _r = new Quaternion(), X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0), Z = new Vector3(0, 0, 1)
 /** A turn ahead, to his left, and round to his left. */
 const bow = (q: Quaternion, ahead: number, left: number, round: number) => q.setFromAxisAngle(Y, round).multiply(_r.setFromAxisAngle(X, ahead)).multiply(_r.setFromAxisAngle(Z, -left))
