@@ -99,6 +99,10 @@ test('ready shapes in a plain colour, such as shots and loot, may come at any mo
   const s = await play(`g.sky(); g.camera.look([0, 2, -6], [0, 1, 0])`); await s.run(1.5); await s.eval((g) => { g.box({ pos: [0, 1, 0], mat: '#ff4444' }); g.ball({ pos: [1, 1, 0], mat: 'gold' }); for (const [i, shape] of ['coin', 'gem', 'heart', 'star', 'orb', 'key', 'crystal'].entries()) g.pickup({ shape, pos: [i - 3, 2, 0], get() {} }) })
   await s.run(0.1); assert.deepEqual(await s.eval((g) => g.render.info.late), []); assert.deepEqual(await s.errors(true), []); await s.close()
 })
+test('what leaves its batch goes on with the shader of the batch, so that it is never missing', async () => {
+  const s = await play(`g.sky(); for (let i = 0; i < 4; i++) { g.prop('barrel', { pos: [i - 2, 0], tag: 'barrel' }); g.box({ pos: [i - 2, 2.5, 0], size: 0.6, mat: 'gold', tag: 'box' }) } g.camera.look([0, 2, -6], [0, 1.2, 0])`); await s.run(1.5)
+  const [was, now] = await s.eval(async (g) => { const was = g.render.info; g.find('barrel').tint('#ff0000', 0.8); g.find('box').object.rotation.y = 0.5; await __geco.run(0.1); return [was, g.render.info] }); assert.equal(now.shaders, was.shaders); assert.deepEqual(now.late, []); assert.ok(now.calls > was.calls); assert.deepEqual(await s.errors(true), []); await s.close()
+})
 test('own things throw shadows, unless their maker has thought of that', async () => {
   const s = await play(`const box = (m: any) => new THREE.Mesh(new THREE.BoxGeometry(), m), lit = () => new THREE.MeshStandardMaterial(), two = new THREE.Group().add(box(lit()), box(lit())); two.children[0].castShadow = true
     const glass = lit(); glass.transparent = true; g.state.s = [g.add(box(lit())), g.add(box(new THREE.MeshBasicMaterial())), g.add(box(glass)), g.add(box(lit()), { shadow: false }), g.add(two)].map((e) => { const l: boolean[] = []; e.object.traverse((x: any) => { if (x.isMesh) l.push(x.castShadow) }); return l.map(Number).join('') }); g.state.drop = g.add(box(lit()), { shadow: 'drop' }).dropShadow`)
