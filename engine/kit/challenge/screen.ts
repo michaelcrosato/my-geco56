@@ -11,16 +11,16 @@ import { clock, num, percent, say, shown, t, texts } from '../../ui/lines'
 
 /** What the screens say. menu.words can change all of it, the verbs as do_drift. */
 const SAYS = texts({
-  challenges: 'Challenges', // little games of a few seconds or minutes
-  allofthem: 'All challenges', moments: 'Moments', // a heading: those of a few seconds
-  short: 'Short', // a heading: short ones
-  medium_: 'Medium', // a heading: those of medium length
-  long: 'Long', // a heading: long ones
-  cleared: 'Cleared!', missed: 'Missed!', timeup: 'Time is up!', close: 'So close!', welldone: 'Well done!', // at the end, large
-  seconds: 'seconds', // what is counted, behind a number
-  ofway: '{far} of the way', // how far somebody got: 64% of the way
-  percentway: 'percent of the way', // what is counted, behind a number
-  done: 'done', // behind a number: 2 of 3 done
+  challenges: 'Challenges' /* little games of a few seconds or minutes */,
+  allofthem: 'All challenges', moments: 'Moments' /* a heading: those of a few seconds */,
+  short: 'Short' /* a heading: short ones */,
+  medium_: 'Medium' /* a heading: those of medium length */,
+  long: 'Long' /* a heading: long ones */,
+  cleared: 'Cleared!' /* at the end, large */, missed: 'Missed!' /* at the end, large */, timeup: 'Time is up!' /* at the end, large */, close: 'So close!' /* at the end, large */, welldone: 'Well done!' /* at the end, large */,
+  seconds: 'seconds' /* what is counted, behind a number */,
+  ofway: '{far} of the way' /* how far somebody got: 64% of the way */,
+  percentway: 'percent of the way' /* what is counted, behind a number */,
+  done: 'done' /* behind a number: 2 of 3 done */,
   time: 'Time',
 })
 /** The verbs as a cue: read at a glance, a moment before one has to do it. */
