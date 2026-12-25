@@ -31986,7 +31986,7 @@
      "doc": "Where it starts. Default: the shooter's hand or chest."
     },
     "dir": {
-     "type": "{ x: number; y: number; z: number }",
+     "type": "Place",
      "optional": true,
      "doc": "Which way it flies."
     },

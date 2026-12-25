@@ -1840,7 +1840,7 @@
 "you_lead_the_room.zahv": {"line":"You lead the room now","of":[":players"]},
 "you_take_it.aav6": {"line":"You take it!","note":"the round","of":[".match"]},
 "you_were_in_room.gvuz": {"line":"You were in room {code}, but it is closed now.","of":[":players"]},
-"you_win.m29e": {"line":"You win!","note":"very large","of":[".match"]},
+"you_win.m29e": {"line":"You win!","note":"the player, on the podium; very large","of":[".ceremony",".cup",".match"]},
 "you_won.1dv3": {"line":"You won!","note":"in a race","of":[".race",".cup"]},
 "your_friends_open_this.q5xk": {"line":"Your friends open this same game, choose “Play online” and enter these letters.","of":[":players"]},
 "your_has_no_workers.9iyn": {"line":"Your {low} has no workers.","note":"a building","of":[".town",":town"]},
