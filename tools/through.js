@@ -34,24 +34,34 @@
     const back = async (to) => {
       for (let i = 0; i < 3 && screen().mark !== to; i++) { const s = screen(), b = s.back.find((x) => x.at) ?? (i ? s.list.find((x) => x.at && LEAVE.test(x.text)) : undefined); if (b) await H().press(b.at); else await H().key('Escape', 0.05); await calm() } return screen().mark === to
     }
+    /** Points at a button and presses it. Did anything happen that somebody could notice? What lights up under the mouse does not count, but on some screens the mouse chooses by going there. */
+    const press = async (b, path) => {
+      const words = document.body.innerText; if (!navigator.maxTouchPoints) { await H().mouse(b.at[0] / innerWidth, b.at[1] / innerHeight); await run(0.1) } const chose = document.body.innerText !== words, was = look()
+      await H().press(b.at); out.pressed++; await calm(was); return errors(path) || chose || look() !== was
+    }
     /** Presses all there is on the open screen, and on what that opens. way: how one gets here. again: comes here once more from the beginning. */
     const visit = async (way, again, deep) => {
       const here = screen(); if (done.has(here.mark)) return; const tried = new Set(); done.set(here.mark, tried); if (here.list.length || here.top) out.screens.push(here.name)
       // In play of a game with menus of its own: Escape opens its pause, if it has one.
       if (!here.list.length && !here.top && deep < 3 && !late()) { const pause = async () => { await H().key('Escape', 0.05); await calm() }; await pause(); if (screen().list.length && screen().mark !== here.mark) { const { mark } = screen(); await visit([...way, 'Escape'], async () => { if (!await again()) return false; await pause(); return screen().mark === mark }, deep + 1) } return }
-      const some = here.list.length > cards * 2 ? new Set([...here.list.slice(0, cards - 1), here.list.at(-1)].map((b) => b.text)) : undefined
-      for (const { text } of here.list) {
-        const name = brief(text), key = bare(text) + text; if (tried.has(key)) continue; tried.add(key); if (some && !some.has(text)) continue; if (late()) { out.left.push(`"${name}" on ${here.name}`); continue }
+      const some = here.list.length > cards * 2 ? new Set([...here.list.slice(0, cards - 1), here.list.at(-1)].map((b) => b.text)) : undefined, doubt = [], stays = []
+      /** A button as it is now: itself, one with its words, or the one in its place, whose words have changed. */
+      const find = ({ e, text }) => { const l = screen().list; return l.find((x) => x.e === e) ?? l.find((x) => x.text === text) ?? l.find((x) => bare(x.text) === bare(text)) ?? (l.length === here.list.length ? l[here.list.findIndex((x) => x.text === text)] : undefined) }
+      for (const one of here.list) {
+        const { text } = one, name = brief(text), key = bare(text) + text; if (tried.has(key)) continue; tried.add(key); if (some && !some.has(text)) continue; if (late()) { out.left.push(`"${name}" on ${here.name}`); continue }
         if (screen().mark !== here.mark && !await again()) { out.left.push(`"${name}" on ${here.name}`); continue }
-        let b = screen().list.find((x) => x.text === text) ?? screen().list.find((x) => bare(x.text) === bare(text)); if (!b) continue
+        let b = find(one); if (!b) continue
         if (!b.at) { b.e.scrollIntoView({ block: 'center', inline: 'center' }); await sleep(20); b = { ...b, at: H().hit(b.e) } } if (!b.at) { const r = b.e.getBoundingClientRect(), over = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); fault(`"${name}" on ${here.name} cannot be pressed: ${over ? `"${brief(H().said(over))}" lies over it` : 'it is off the screen'}.`); continue }
-        // What lights up under the mouse does so before it is pressed. On some screens the mouse chooses by going there.
-        const words = document.body.innerText; if (!navigator.maxTouchPoints) { await H().mouse(b.at[0] / innerWidth, b.at[1] / innerHeight); await run(0.1) } const chose = document.body.innerText !== words
-        const at = [...way, name], path = at.join(' → '), was = look(), scene = G().sceneName, n = G().clock.tick; await H().press(b.at); out.pressed++; await calm(was); const broke = errors(path)
-        const next = screen(), g = G(), gone = g.sceneName !== scene || g.clock.tick < n; if (gone) { if (!g.demo) out.starts++; await run(0.6); errors(path) } else if (look() === was) { if (!broke && !chose) fault(`"${name}" on ${here.name} does nothing that one could see.`); continue }
+        const at = [...way, name], path = at.join(' → '), scene = G().sceneName, n = G().clock.tick, row = b.e.parentElement, did = await press(b, path)
+        const next = screen(), g = G(), gone = g.sceneName !== scene || g.clock.tick < n; if (gone) { if (!g.demo) out.starts++; await run(0.6); errors(path) } else if (!did) { doubt.push({ one, name, row }); continue } else if (next.mark === here.mark) stays.push({ one, row })
         /* a menu of the game's own that is gone: the round has begun */ if (!gone && !next.top && !next.list.length && next.mark !== here.mark) out.starts++
-        if (next.mark !== here.mark && !gone && deep < 3) await visit(at, async () => { if (!await again()) return false; const x = screen().list.find((y) => bare(y.text) === bare(text)); if (!x?.at) return false; await H().press(x.at); await calm(); return screen().mark === next.mark }, deep + 1)
+        if (next.mark !== here.mark && !gone && deep < 3) await visit(at, async () => { if (!await again()) return false; const x = find(one); if (!x?.at) return false; await H().press(x.at); await calm(); return screen().mark === next.mark }, deep + 1)
         if (screen().mark !== here.mark && (gone || !await back(here.mark)) && !late()) { if (!gone && next.top && next.mark !== here.mark && !next.list.length && !next.back.length) fault(`${path}: there is no way back; Escape does nothing there, and no button.`); await again() }
+      }
+      // Of several to choose from, the one that is chosen already does nothing: it does once another is.
+      for (const { one, name, row } of doubt) {
+        const other = stays.find((x) => x.row === row || x.row.className === row.className)?.one, is = async (x) => { const b = (screen().mark === here.mark || await again()) && find(x); return !!b?.at && await press(b, name) }
+        if (!other || late() || !await is(other) || !await is(one)) fault(`"${name}" on ${here.name} does nothing that one could see.`)
       }
     }
     await home(); const first = screen().mark; await visit([titled ? 'Title' : 'Start'], async () => { await home(); return screen().mark === first }, 0)
