@@ -29,9 +29,11 @@ export function boxFree(root = '/sys/fs/cgroup', groups = fs.readFileSync('/proc
     if (at === '/' || at === '.') return least
   }
 }
+/** What macOS can still hand out, files it keeps in memory included: the share its own guard of the memory goes by. */
+const level = () => new Promise((r) => execFile('/usr/sbin/sysctl', ['-n', 'kern.memorystatus_level'], { timeout: 4000 }, (e, out) => r(!e && +out > 0 ? TOTAL * +out / 100 : null)))
 /** GB free on this machine and on its graphics card; null where nobody can say. */
 export async function memory() {
-  let ram = null; if (process.platform === 'linux') try { ram = Math.min(+/MemAvailable:\s+(\d+)/.exec(fs.readFileSync('/proc/meminfo', 'utf8'))[1] / 2 ** 20, boxFree()) } catch { /* nobody knows */ }
+  let ram = null; if (process.platform === 'darwin') ram = await level(); else if (process.platform === 'win32') ram = os.freemem() / GB; else if (process.platform === 'linux') try { ram = Math.min(+/MemAvailable:\s+(\d+)/.exec(fs.readFileSync('/proc/meminfo', 'utf8'))[1] / 2 ** 20, boxFree()) } catch { /* nobody knows */ }
   return { ram, card: await cardFree() }
 }
 
@@ -68,7 +70,7 @@ export async function room({ games = 1, mb = 5, most = 240, hands = false, say =
       fs.writeFileSync(file, JSON.stringify({ pid: process.pid, at: Date.now(), games, ...need })); return true
     })
     if (got) { let done = false; return () => { if (!done) { done = true; fs.rmSync(file, { force: true }) } } }
-    const waited = (Date.now() - t0) / 1000, now = `${all.length} other game${all.length > 1 ? 's are' : ' is'} open on this machine, ${m.ram === null ? '' : `${m.ram.toFixed(1)} GB of memory`}${m.card === null ? '' : ` and ${m.card.toFixed(1)} GB on the graphics card`} are free`
+    const waited = (Date.now() - t0) / 1000, now = `${all.length} other game${all.length > 1 ? 's are' : ' is'} open on this machine${m.ram === null && m.card === null ? '' : `, ${[m.ram !== null && `${m.ram.toFixed(1)} GB of memory`, m.card !== null && `${m.card.toFixed(1)} GB on the graphics card`].filter(Boolean).join(' and ')} are free`}`
     if (!told && waited > 4) { told = true; say(`Waiting for room: ${now}.`) }
     if (waited > most * 1.5) throw Object.assign(new Error(`There is no room for another game: ${now}.\n  Fix: Close games that are still open, or run fewer things at the same time. GECO_ROOM=off opens it all the same.`), { usage: true })
     await wait(300 + Math.random() * 500)

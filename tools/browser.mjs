@@ -69,9 +69,13 @@ async function untranslated(page) {
   const all = await page.evaluate(() => window.__blind?.shaders() ?? []).catch(() => []), out = []
   for (const code of all) { const bad = await mistake(code); if (bad) out.push({ level: 'error', count: 1, text: `A shader has a mistake: ${bad.why}\n    line ${bad.line}: ${bad.text.slice(0, 200)}\n  Fix: correct the WGSL of that line. ./geco docs shaders shows how it differs from GLSL.` }) } return out
 }
+/** Games that are open, with the moment they were opened. */
+const opened = new Map()
+const note = (ctx) => { if (!opened.has(ctx)) { opened.set(ctx, performance.now()); ctx.on('close', () => opened.delete(ctx)) } }
 let turn = Promise.resolve()
 /** Opens a page in a window of its own, for pages that play together: of the tabs in one window, Chrome lets only the front one draw as often as it likes. */
 export function newWindow(ctx) {
+  note(ctx)
   const next = async () => {
     const [first] = ctx.pages(); if (!first) return ctx.newPage()
     const page = await ctx.newCDPSession(first), { targetInfo } = await page.send('Target.getTargetInfo'), all = await ctx.browser().newBrowserCDPSession()
@@ -86,8 +90,6 @@ export const patience = async (time) => time * ((await browser()).gpu === 'softw
 export async function roomy(b, games, file, o) {
   const free = await room({ games, mb: fs.statSync(file).size / 1e6, hands: b.gpu === 'software' }); try { const ctx = await b.newContext(o); ctx.on('close', free); return ctx } catch (e) { free(); throw e }
 }
-/** Games that are open, with the moment they were opened. */
-const opened = new Map()
 /** Closes the games opened since a moment (performance.now()): a test that fails leaves its games behind, and all others wait for their places. */
 export const closeSince = (t) => Promise.all([...opened].filter(([, at]) => at >= t).map(([ctx]) => ctx.close().catch(() => {})))
 /** Opens a built game, held still so the tools decide when time passes. Tries again once if the browser itself fails. */
