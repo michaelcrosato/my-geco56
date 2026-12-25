@@ -447,7 +447,7 @@ const BASE = /* css */`
 .ui-slot .ui-cd{position:absolute;inset:0;background:rgba(0,0,0,.62);transform-origin:50% 100%;transform:scaleY(0)}
 .ui-slot.ui-sel{transform:translateY(-4u) scale(1.08);box-shadow:inset 0 0 0 3u var(--g-accent);z-index:1}
 .ui-slot.ui-nil{opacity:.55}
-.ui-map{position:relative;width:calc(var(--d)*var(--u));height:calc(var(--d)*var(--u));border-radius:50%;overflow:hidden;box-shadow:0 0 0 3u rgba(var(--g-shade),.55),0 4u 14u rgba(0,0,0,.3)}
+.ui-map{position:relative;width:calc(var(--d)*var(--u));height:calc(var(--d)*var(--u));border-radius:50%;overflow:hidden;margin:3u /* its ring stands outside, in every theme */;box-shadow:0 0 0 3u rgba(var(--g-shade),.55),0 4u 14u rgba(0,0,0,.3)}
 .ui-map.ui-square{border-radius:calc(var(--g-round)*.6)}
 .ui-map canvas{position:absolute;inset:0;width:100%;height:100%}
 .ui-boss{flex-direction:column;gap:5u;align-items:center}

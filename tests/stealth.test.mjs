@@ -14,7 +14,7 @@ const ground = (g: Game, hero: Place = [0, -40]) => { g.plane({ size: [160, 0, 1
   return S.hero = g.character('toy_rogue_hooded', { pos: hero, control: true, hp: 100, camera: 'top' }) }
 game({ title: 'Sneaking', controls: ['interact', 'crouch', 'sprint', 'light', 'throw'], ${config} scenes: { play(g) { ground(g) }, ${all} } })
 void guard`
-const start = async (all, scene, config) => { const s = await play(scenes(all, config), { tool: { scene } }); return { ...s, go: async (n) => { await s.eval((g, n) => { g.go(n) }, n); await s.run(0.6) }, log: () => s.eval((g) => g.state.log), clean: async () => { assert.deepEqual((await s.errors()).filter((t) => !/ShaderMaterial|CubeCamera/.test(t)), []); await s.close() } } }
+const start = async (all, scene, config) => { const s = await play(scenes(all, config), { tool: { scene } }); return { ...s, go: async (n) => { await s.eval((g, n) => { g.go(n) }, n); await s.run(0.6) }, log: () => s.eval((g) => g.state.log), clean: async () => { assert.deepEqual(await s.errors(), []); await s.close() } } }
 
 /** A meadow with a long hill in the east, a tall block, a shut house, two lamps and a wall between them. */
 const WORLD = `
@@ -40,7 +40,7 @@ test('light is a number rules can trust: sun, shade, dusk, moon, lamps, fires an
     assert.ok(beam.near > 0.7 && beam.far > 0.4 && beam.far < beam.near, `the beam: ${JSON.stringify(beam)}`); assert.ok(beam.side < 0.25 && beam.back < 0.2, 'beside and behind the beam it is dark'); assert.ok(beam.own > 0.3)
     const fire = await s.eval((g) => { g.torches.get(g.state.hero).on = false; const f = g.fx('fire', [-20, 0, 40]), v = [g.lit([-18, 40]), g.lit([-8, 40])]; f.stop(); return [...v, g.lit([-18, 40]), g.lit(g.state.hero)] }); list.push(fire)
     assert.ok(fire[0] > 0.45 && fire[1] < 0.3, `a fire: ${fire}`); near(fire[2], 0.15, 0.02, 'the fire is out'); near(fire[3], 0.15, 0.02, 'the torch is off')
-    all.push(list); assert.deepEqual((await s.errors()).filter((t) => !/ShaderMaterial|CubeCamera/.test(t)), []); await s.close()
+    all.push(list); assert.deepEqual(await s.errors(), []); await s.close()
   }
   assert.deepEqual(all[0], all[1], 'the best picture and the plainest give the same numbers')
 })
@@ -59,7 +59,7 @@ test('light in a level: lamps that burn, one that is off, a power cut, red lamps
   const one = await room('(l) => { l.lamps[0].on = false }'); assert.ok(mean(one) < mean(lit) - 0.02, 'one lamp is off')
   const cut = await room('(l) => { l.lamps[0].on = true; l.power = 0 }'); between(mean(cut), 0.06, 0.4, 'the power is cut, red lamps burn')
   const dark = await room('(l) => { for (const q of l.lamps) if (q.backup || q.always) q.on = false }'); assert.ok(Math.max(...dark) < 0.05, `no lamp at all: ${dark}`)
-  assert.deepEqual((await s.errors()).filter((t) => !/ShaderMaterial|CubeCamera/.test(t)), []); await s.close()
+  assert.deepEqual(await s.errors(), []); await s.close()
 })
 
 const VIEWS = `views(g) { const hero: any = ground(g, [0, 10]), e = guard(g, 'A', [0, 0]), S = e.brain.senses; e.brain.on = false; const old: any = g.capsule({ pos: [0, 0.9, 0], r: 0.35, h: 1.8, body: 'none', hp: 9, tag: 'enemy' }); g.brain(old, 'guard'); old.brain.on = false

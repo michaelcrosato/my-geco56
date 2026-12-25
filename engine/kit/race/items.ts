@@ -1,10 +1,10 @@
 // Items for races: boxes to drive through, a draw that favours those behind, and ten things to use on each other.
-import { Color, InstancedMesh, type Material, Matrix4, Mesh, Object3D, Quaternion, ShaderMaterial, SphereGeometry, Vector3, type BufferGeometry } from 'three'
+import { BatchedMesh, Matrix4, Mesh, Object3D, Quaternion, SphereGeometry, Vector3, type BufferGeometry, type Material } from 'three'
 import type { Game } from '../../game'
 import type { Entity } from '../../core/entity'
 import { check, fail, pickNamed, suggest } from '../../core/errors'
 import { clamp, lerp, Rng, smooth, yawOf } from '../../core/math'
-import { GLOBALS } from '../../render/chunks'
+import { Shader } from '../../gpu/shader'
 import { atDetail, egg, lathe, LIGHT, loft, paintMaterial, plate, quad, rbox, Shop, tube, warp, type P3 } from '../garage/bodyshop'
 import type { Vehicle } from '../vehicle'
 import type { TrackNear } from '../../world/track'
@@ -74,9 +74,16 @@ interface Flying { e: Entity; kind: 'shot' | 'homing' | 'bomb'; by: Racer; near:
 interface Goo { e: Entity; by: Racer; s: number; side: number; age: number; x: number; z: number; r: number }
 const _v = new Vector3(), _w = new Vector3(), _m = new Matrix4(), _q = new Quaternion(), _s = new Vector3(), Y = new Vector3(0, 1, 0), UP: P3 = [-Math.PI / 2, 0, 0]
 const shapes = new WeakMap<Game, Map<string, BufferGeometry>>()
+/** What flies about and lies on the road: two colours and a shape. */
+const THINGS: Record<'shot' | 'homing' | 'bomb' | 'goo', [string, string, (s: Shop) => void]> = {
+  shot: ['#2f8fff', '#d8f0ff', (s) => { s.put(warp(lathe([[0.18, -0.12], [0.42, -0.1], [0.52, 0], [0.42, 0.13], [0.2, 0.17], [0, 0.18]], 22, 2), (x, y, z) => [x, z, -y]), 'paint'); s.put(warp(lathe([[0.49, -0.05], [0.56, 0], [0.49, 0.05]], 22), (x, y, z) => [x, z, -y]), 'glow'); for (let k = 0; k < 3; k++) { const a = k / 3 * Math.PI * 2; s.put(rbox(0.12, 0.05, 0.3, 0.02), 'white', { at: [Math.sin(a) * 0.28, 0.15, Math.cos(a) * 0.28], rot: [0.12, a, 0] }) } }],
+  homing: ['#ff3b34', '#ffd23f', (s) => { s.put(loft([{ z: -0.45, w: 0.16, h: 0.16 }, { z: -0.1, w: 0.24, h: 0.24 }, { z: 0.3, w: 0.2, h: 0.2 }, { z: 0.55, w: 0.06, h: 0.06 }], { ring: 18, cap: [0.05, 0.02] }), 'paint'); s.put(loft([{ z: -0.18, w: 0.245, h: 0.245 }, { z: -0.05, w: 0.245, h: 0.245 }], { ring: 18, grow: 0.01, cap: [null, null] }), 'white'); for (let k = 0; k < 4; k++) s.put(plate([[-0.12, 0], [0.2, 0], [-0.04, 0.22], [-0.16, 0.22]], 0.03, 0.01), 'accent', { at: [Math.cos(k * 1.5708 + 0.785) * 0.17, Math.sin(k * 1.5708 + 0.785) * 0.17, -0.3], rot: [0, -Math.PI / 2, 0] }); s.put(egg(0.09, 0.1, 0.06), 'eye', { at: [0.1, 0.12, 0.33], rot: [-0.3, 0.4, 0], mirror: true }); s.put(egg(0.045, 0.06, 0.04), 'pupil', { at: [0.095, 0.125, 0.385], mirror: true }); s.put(lathe([[0.1, 0], [0.13, -0.1]].reverse() as [number, number][], 12), 'iron', { at: [0, 0, -0.44] }); s.put(quad(0.16, 0.16), 'glow', { at: [0, 0, -0.5], rot: [0, Math.PI, 0] }) }],
+  bomb: ['#2b2f3a', '#ff9a3c', (s) => { s.put(egg(0.42, 0.42, 0.42, { seg: 20 }), 'paint'); s.put(lathe([[0.14, 0], [0.15, 0.1], [0.12, 0.13], [0, 0.13]], 14), 'steel', { at: [0, 0.38, 0], rot: UP }); s.put(tube([[0, 0.5, 0], [0.05, 0.62, 0.02], [0.14, 0.66, 0.05]], 0.022, { seg: 6 }), 'leather'); s.put(egg(0.06, 0.06, 0.06), 'glow', { at: [0.15, 0.665, 0.05] }); s.put(egg(0.1, 0.13, 0.05), 'eye', { at: [0.14, 0.08, 0.37], rot: [0, 0.35, 0], mirror: true }); s.put(egg(0.05, 0.07, 0.03), 'pupil', { at: [0.13, 0.075, 0.415], mirror: true }) }],
+  goo: ['#8a3ffc', '#c79bff', (s) => { s.put(warp(egg(0.85, 0.2, 0.85, { seg: 26, lat: [0, 0.25] }), (x, y, z) => { const a = Math.atan2(z, x), k = 1 + 0.16 * Math.sin(a * 3 + 1) + 0.1 * Math.sin(a * 5 + 2); return [x * k, y, z * k] }), { c: '#ffffff', r: 0.12, k: 1, slot: 1 }); for (const [x, z, q] of [[0.2, 0.1, 0.2], [-0.32, 0.24, 0.14], [-0.05, -0.36, 0.16]]) s.put(egg(q, q * 0.9, q), { c: '#ffffff', r: 0.1, k: 1, slot: 1 }, { at: [x, 0.17, z] }); s.put(egg(0.08, 0.1, 0.05), 'eye', { at: [0.13, 0.36, 0.24], rot: [-0.3, 0.2, 0], mirror: true }); s.put(egg(0.04, 0.055, 0.03), 'pupil', { at: [0.125, 0.365, 0.285], mirror: true }) }],
+}
 export class Items {
   readonly defs: Record<string, Def> = {}; readonly boxes: { pos: Vector3; s: number; side: number; up: boolean; back: number; size: number }[] = []
-  /** What lies on the road. */ readonly goo: Goo[] = []; /** What drivers can see lying there. */ readonly hazards: Hazard[] = []; private flying: Flying[] = []; private mesh?: InstancedMesh; private rng: Rng; private every: number; private bubbles = new Map<Racer, Mesh>(); private mats = new Map<string, any>()
+  /** What lies on the road. */ readonly goo: Goo[] = []; /** What drivers can see lying there. */ readonly hazards: Hazard[] = []; private flying: Flying[] = []; private mesh?: BatchedMesh; private rng: Rng; private every: number; private bubbles = new Map<Racer, Mesh>(); private mats = new Map<string, any>()
   constructor(readonly race: Race, o: ItemsOptions) {
     const g = race.g; this.rng = new Rng(`items/${g.seed}`); this.every = o.every ?? 1.8; check(o, 'ItemsOptions', 'g.race → items')
     for (const n of o.only ?? Object.keys(ITEMS)) if (n in ITEMS) this.defs[n] = { ...ITEMS[n], art: ART[n] }; else if (!o.add?.[n]) fail(`g.race → items: there is no item called "${n}".`, `${suggest(n, Object.keys(ITEMS))} Or describe it yourself in add: { ${n}: { label, use(race, racer) { … } } }.`)
@@ -84,10 +91,11 @@ export class Items {
     if (!Object.keys(this.defs).length) fail('g.race → items: there are no items left.', 'Leave out only, or name at least one.')
     for (const b of race.track.boxes) this.boxes.push({ pos: b.pos.clone(), s: b.t * race.track.length, side: b.side, up: true, back: 0, size: 1 })
     if (this.boxes.length) for (const [n, d] of Object.entries(this.defs)) (g as any).ui?.lore.set(`item:${n}`, { title: d.label, text: d.text, icon: d.icon, art: d.art, color: d.color })
-    if (this.boxes.length) { const m = this.mesh = new InstancedMesh(this.shape('box', (s) => { s.put(rbox(1.15, 1.15, 1.15, 0.16, 2), 'white') }), boxMaterial(), this.boxes.length); m.frustumCulled = false; m.renderOrder = 3; m.userData.noCollide = true; m.name = 'item boxes'; race.root.add(m); this.draw(0) }
+    if (this.boxes.length) { const cube = this.shape('box', (s) => { s.put(rbox(1.15, 1.15, 1.15, 0.16, 2), 'white') }), n = this.boxes.length, m = this.mesh = new BatchedMesh(n, cube.attributes.position.count, cube.index!.count, boxMaterial()), id = m.addGeometry(cube); for (let i = 0; i < n; i++) m.addInstance(id); m.renderOrder = 3; m.castShadow = g.render.quality.name !== 'low'; m.userData.noCollide = true; m.name = 'item boxes'; race.root.add(m); g.render.pipeline.needsCopy++; this.draw(0); void g.prepare(() => [this.bubble(), ...Object.keys(THINGS).map((k) => this.thing(k as keyof typeof THINGS))]) }
   }
   private shape(name: string, make: (s: Shop) => void) { let all = shapes.get(this.race.g); if (!all) shapes.set(this.race.g, all = new Map()); let g = all.get(name); if (!g) { g = atDetail(0.8, () => { const s = new Shop(); make(s); return s.geometry() }); g.deleteAttribute('skinIndex'); g.deleteAttribute('skinWeight'); all.set(name, g) } return g }
-  private thing(name: string, a: string, b: string, make: (s: Shop) => void) { const k = a + b; let m = this.mats.get(k); if (!m) this.mats.set(k, m = paintMaterial(this.race.g, a, b)); const x = new Mesh(this.shape(name, make), m); x.castShadow = true; x.userData.noCollide = true; return x }
+  private thing(kind: keyof typeof THINGS) { const [a, b, make] = THINGS[kind]; let m = this.mats.get(kind); if (!m) this.mats.set(kind, m = paintMaterial(this.race.g, a, b)); const x = new Mesh(this.shape(kind, make), m); x.castShadow = true; x.userData.noCollide = true; return x }
+  private bubble() { const b = new Mesh(BUBBLE[0] ??= new SphereGeometry(1, 28, 18), BUBBLE[1] ??= bubbleMaterial()); b.userData.noCollide = true; b.renderOrder = 4; return b }
 
   /** Draws lots: those behind get the stronger things. */
   lot(r: Racer): string {
@@ -104,18 +112,16 @@ export class Items {
 
   // ---- things that fly and lie about ----
   shoot(r: Racer, kind: 'shot' | 'homing') {
-    const v = r.vehicle, f = v.forward, spin = kind === 'shot' ? this.thing('disc', '#2f8fff', '#d8f0ff', (s) => { s.put(warp(lathe([[0.18, -0.12], [0.42, -0.1], [0.52, 0], [0.42, 0.13], [0.2, 0.17], [0, 0.18]], 22, 2), (x, y, z) => [x, z, -y]), 'paint'); s.put(warp(lathe([[0.49, -0.05], [0.56, 0], [0.49, 0.05]], 22), (x, y, z) => [x, z, -y]), 'glow'); for (let k = 0; k < 3; k++) { const a = k / 3 * Math.PI * 2; s.put(rbox(0.12, 0.05, 0.3, 0.02), 'white', { at: [Math.sin(a) * 0.28, 0.15, Math.cos(a) * 0.28], rot: [0.12, a, 0] }) } })
-      : this.thing('seeker', '#ff3b34', '#ffd23f', (s) => { s.put(loft([{ z: -0.45, w: 0.16, h: 0.16 }, { z: -0.1, w: 0.24, h: 0.24 }, { z: 0.3, w: 0.2, h: 0.2 }, { z: 0.55, w: 0.06, h: 0.06 }], { ring: 18, cap: [0.05, 0.02] }), 'paint'); s.put(loft([{ z: -0.18, w: 0.245, h: 0.245 }, { z: -0.05, w: 0.245, h: 0.245 }], { ring: 18, grow: 0.01, cap: [null, null] }), 'white'); for (let k = 0; k < 4; k++) s.put(plate([[-0.12, 0], [0.2, 0], [-0.04, 0.22], [-0.16, 0.22]], 0.03, 0.01), 'accent', { at: [Math.cos(k * 1.5708 + 0.785) * 0.17, Math.sin(k * 1.5708 + 0.785) * 0.17, -0.3], rot: [0, -Math.PI / 2, 0] }); s.put(egg(0.09, 0.1, 0.06), 'eye', { at: [0.1, 0.12, 0.33], rot: [-0.3, 0.4, 0], mirror: true }); s.put(egg(0.045, 0.06, 0.04), 'pupil', { at: [0.095, 0.125, 0.385], mirror: true }); s.put(lathe([[0.1, 0], [0.13, -0.1]].reverse() as [number, number][], 12), 'iron', { at: [0, 0, -0.44] }); s.put(quad(0.16, 0.16), 'glow', { at: [0, 0, -0.5], rot: [0, Math.PI, 0] }) })
-    const o = new Object3D(); o.add(spin); const e = this.race.g.add(o, { pos: v.pos.clone().addScaledVector(f, v.half.z + 0.9).addScaledVector(v.up, 0.35), tag: 'shot', body: 'none' }); e.yaw = v.yaw; e.vel.copy(f).multiplyScalar(Math.max(kind === 'shot' ? 46 : 42, v.speed + 13))
+    const v = r.vehicle, f = v.forward, spin = this.thing(kind), o = new Object3D(); o.add(spin); const e = this.race.g.add(o, { pos: v.pos.clone().addScaledVector(f, v.half.z + 0.9).addScaledVector(v.up, 0.35), tag: 'shot', body: 'none' }); e.yaw = v.yaw; e.vel.copy(f).multiplyScalar(Math.max(kind === 'shot' ? 46 : 42, v.speed + 13))
     this.flying.push({ e, kind, by: r, near: { ...v.near }, age: 0, bounces: 0, target: kind === 'homing' ? this.race.racers.find((x) => x.place === r.place - 1 && !x.done) : undefined, spin }); this.race.sound('item_throw', v)
   }
   throwBomb(r: Racer) {
-    const v = r.vehicle, f = v.forward, spin = this.thing('bomb', '#2b2f3a', '#ff9a3c', (s) => { s.put(egg(0.42, 0.42, 0.42, { seg: 20 }), 'paint'); s.put(lathe([[0.14, 0], [0.15, 0.1], [0.12, 0.13], [0, 0.13]], 14), 'steel', { at: [0, 0.38, 0], rot: UP }); s.put(tube([[0, 0.5, 0], [0.05, 0.62, 0.02], [0.14, 0.66, 0.05]], 0.022, { seg: 6 }), 'leather'); s.put(egg(0.06, 0.06, 0.06), 'glow', { at: [0.15, 0.665, 0.05] }); s.put(egg(0.1, 0.13, 0.05), 'eye', { at: [0.14, 0.08, 0.37], rot: [0, 0.35, 0], mirror: true }); s.put(egg(0.05, 0.07, 0.03), 'pupil', { at: [0.13, 0.075, 0.415], mirror: true }) }), o = new Object3D(); o.add(spin)
+    const v = r.vehicle, f = v.forward, spin = this.thing('bomb'), o = new Object3D(); o.add(spin)
     const e = this.race.g.add(o, { pos: v.pos.clone().addScaledVector(f, 1).addScaledVector(v.up, 1.6), tag: 'shot', body: 'none' }); e.yaw = v.yaw; e.vel.copy(v.vel).addScaledVector(f, 13).addScaledVector(v.up, 6.5); this.flying.push({ e, kind: 'bomb', by: r, near: { ...v.near }, age: 0, bounces: 0, spin }); this.race.sound('item_throw', v)
   }
   /** Leaves a puddle of goo behind. */
   drop(r: Racer) {
-    const v = r.vehicle, f = v.forward, m = this.thing('goo', '#8a3ffc', '#c79bff', (s) => { s.put(warp(egg(0.85, 0.2, 0.85, { seg: 26, lat: [0, 0.25] }), (x, y, z) => { const a = Math.atan2(z, x), k = 1 + 0.16 * Math.sin(a * 3 + 1) + 0.1 * Math.sin(a * 5 + 2); return [x * k, y, z * k] }), { c: '#ffffff', r: 0.12, k: 1, slot: 1 }); for (const [x, z, q] of [[0.2, 0.1, 0.2], [-0.32, 0.24, 0.14], [-0.05, -0.36, 0.16]]) s.put(egg(q, q * 0.9, q), { c: '#ffffff', r: 0.1, k: 1, slot: 1 }, { at: [x, 0.17, z] }); s.put(egg(0.08, 0.1, 0.05), 'eye', { at: [0.13, 0.36, 0.24], rot: [-0.3, 0.2, 0], mirror: true }); s.put(egg(0.04, 0.055, 0.03), 'pupil', { at: [0.125, 0.365, 0.285], mirror: true }) }), o = new Object3D(); o.add(m)
+    const v = r.vehicle, f = v.forward, m = this.thing('goo'), o = new Object3D(); o.add(m)
     const p = v.pos.clone().addScaledVector(f, -v.half.z - 1.3), near = this.race.track.nearest(p, v.near.i); if (near.dist < 4) p.y = this.race.track.level(near) + 0.03; const e = this.race.g.add(o, { pos: p, tag: 'goo', body: 'none' }); e.yaw = v.yaw + Math.PI
     const goo = { e, by: r, s: near.t * this.race.track.length, side: near.side, age: 0, x: p.x, z: p.z, r: 0.95 }; this.goo.push(goo); this.hazards.push(goo); if (this.goo.length > 14) this.forget(0); this.race.sound('item_drop', v)
   }
@@ -133,7 +139,7 @@ export class Items {
     for (const o of this.race.racers) { const d = o.vehicle.pos.distanceTo(e.pos); if (d < r && !o.done && o !== by) this.race.strike(o, { by, kind: 'bomb', toss: lerp(7, 3.5, d / r) }) }
   }
 
-  /** @internal gives back what this race used on the graphics card */ _free() { for (const m of this.mats.values()) m.dispose(); if (this.mesh) { this.mesh.dispose(); (this.mesh.material as Material).dispose() } }
+  /** @internal gives back what this race used on the graphics card */ _free() { for (const m of this.mats.values()) m.dispose(); if (this.mesh) { this.mesh.dispose(); (this.mesh.material as Material).dispose(); this.race.g.render.pipeline.needsCopy-- } }
 
   // ---- every step ----
   tick(dt: number) {
@@ -163,20 +169,34 @@ export class Items {
   // ---- looks ----
   frame(dt: number) {
     this.draw(dt); for (const f of this.flying) { if (f.kind === 'shot') f.spin.rotation.y += dt * 16; else if (f.kind === 'homing') f.spin.rotation.z = Math.sin(f.age * 14) * 0.16; else f.spin.scale.setScalar(1 + Math.max(0, Math.sin(f.age * f.age * 14)) * 0.12) }
-    for (const r of this.race.racers) { let b = this.bubbles.get(r); const on = r.shield > 0; if (on && !b) { b = new Mesh(BUBBLE[0] ??= new SphereGeometry(1, 28, 18), BUBBLE[1] ??= bubbleMaterial()); b.userData.noCollide = true; b.renderOrder = 4; r.vehicle._chassis.add(b); this.bubbles.set(r, b) } if (b) { const h = r.vehicle.half, k = on ? 1 + Math.sin(this.race.g.time * 5) * 0.02 : 0; b.visible = on && (r.shield > 1.5 || Math.sin(r.shield * 24) > 0); b.position.set(0, h.y * 0.95, 0); b.scale.set(h.x * 1.4 * k, h.y * 1.55 * k, h.z * 1.32 * k) } const p = r.vehicle.rig.paint; if (p) p.uShine.value = r.star > 0 ? smooth(0, 0.6, r.star) : 0 }
+    for (const r of this.race.racers) { let b = this.bubbles.get(r); const on = r.shield > 0; if (on && !b) { r.vehicle._chassis.add(b = this.bubble()); this.bubbles.set(r, b) } if (b) { const h = r.vehicle.half, k = on ? 1 + Math.sin(this.race.g.time * 5) * 0.02 : 0; b.visible = on && (r.shield > 1.5 || Math.sin(r.shield * 24) > 0); b.position.set(0, h.y * 0.95, 0); b.scale.set(h.x * 1.4 * k, h.y * 1.55 * k, h.z * 1.32 * k) } const p = r.vehicle.rig.paint; if (p) p.uShine.value = r.star > 0 ? smooth(0, 0.6, r.star) : 0 }
   }
-  private draw(dt: number) { const m = this.mesh; if (!m) return; const t = this.race.g.clock.time; this.boxes.forEach((b, i) => { b.size += ((b.up ? 1 : 0) - b.size) * Math.min(1, dt * (b.up ? 7 : 22)); const k = Math.max(0.001, b.size); m.setMatrixAt(i, _m.compose(_v.copy(b.pos).setY(b.pos.y + Math.sin(t * 2.2 + i) * 0.09), _q.setFromAxisAngle(Y, t * 1.1 + i * 0.7), _s.setScalar(k))) }); m.instanceMatrix.needsUpdate = true }
+  private draw(dt: number) { const m = this.mesh; if (!m) return; const t = this.race.g.clock.time; this.boxes.forEach((b, i) => { b.size += ((b.up ? 1 : 0) - b.size) * Math.min(1, dt * (b.up ? 7 : 22)); const k = Math.max(0.001, b.size); m.setMatrixAt(i, _m.compose(_v.copy(b.pos).setY(b.pos.y + Math.sin(t * 2.2 + i) * 0.09), _q.setFromAxisAngle(Y, t * 1.1 + i * 0.7), _s.setScalar(k))) }) }
 }
-const BUBBLE: [SphereGeometry?, ShaderMaterial?] = []
-const bubbleMaterial = () => new ShaderMaterial({ ...LIGHT, uniforms: { gTime: GLOBALS.gTime }, vertexShader: 'varying vec3 n, v, p; varying float near; void main() { p = position; vec4 m = modelViewMatrix * vec4( position, 1.0 ); near = 0.15 + 0.85 * smoothstep( 2.5, 7.5, length( modelViewMatrix[ 3 ].xyz ) ); n = normalize( normalMatrix * normal ); v = normalize( -m.xyz ); gl_Position = projectionMatrix * m; }', fragmentShader: 'varying vec3 n, v, p; varying float near; uniform float gTime; void main() { float f = pow( 1.0 - max( 0.0, dot( normalize( n ), normalize( v ) ) ), 2.2 ), s = smoothstep( 0.96, 1.0, sin( p.y * 5.0 + p.x * 2.0 - gTime * 4.0 ) ); vec3 c = mix( vec3( 0.12, 0.9, 0.8 ), vec3( 0.6, 1.0, 0.95 ), f ); gl_FragColor = vec4( near * ( c * ( f * 1.5 + 0.07 + s * 0.35 ) ), 1.0 ); }' })
-/** Glass cubes that shimmer in every colour, with a sign on each side. */
-const boxMaterial = () => new ShaderMaterial({ name: 'itembox', transparent: true, depthWrite: true, uniforms: { gTime: GLOBALS.gTime, gSunDir: GLOBALS.gSunDir, c: { value: new Color('#ffffff') } },
-  vertexShader: /* glsl */`varying vec3 n, v, p, q; void main() { p = position; q = normal; vec4 m = viewMatrix * modelMatrix * instanceMatrix * vec4( position, 1.0 ); n = normalize( mat3( viewMatrix * modelMatrix * instanceMatrix ) * normal ); v = normalize( -m.xyz ); gl_Position = projectionMatrix * m; }`,
-  fragmentShader: /* glsl */`varying vec3 n, v, p, q; uniform float gTime;
-    float seg( vec2 a, vec2 b, vec2 x ) { vec2 d = b - a; return length( x - a - d * clamp( dot( x - a, d ) / dot( d, d ), 0.0, 1.0 ) ); }
-    void main() { vec3 a = abs( q ); vec2 u = a.x > a.y && a.x > a.z ? vec2( -p.z * sign( q.x ), p.y ) : a.y > a.z ? vec2( p.x, -p.z * sign( q.y ) ) : vec2( p.x * sign( q.z ), p.y ); u *= 1.6;
-      // a question mark: an arc, a stem, a dot
-      vec2 w = u - vec2( 0.0, 0.22 ); float ring = abs( length( w ) - 0.24 ); if ( w.x < 0.0 && w.y < 0.0 ) ring = min( length( w - vec2( -0.24, 0.0 ) ), length( w - vec2( 0.0, -0.24 ) ) ); float d = min( ring, min( seg( vec2( 0.0, -0.02 ), vec2( 0.0, -0.17 ), u ), length( u - vec2( 0.0, -0.4 ) ) - 0.02 ) ); float ink = 1.0 - smoothstep( 0.065, 0.085, d ), halo = 1.0 - smoothstep( 0.08, 0.2, d );
-      float f = pow( 1.0 - max( 0.0, dot( normalize( n ), normalize( v ) ) ), 1.6 ), h = p.x * 0.5 + p.y * 0.7 + p.z * 0.4 + gTime * 0.35; vec3 hue = 0.55 + 0.45 * cos( 6.2832 * ( h + vec3( 0.0, 0.33, 0.67 ) ) ); vec2 e = abs( u ) / 0.92; float rim = smoothstep( 0.82, 0.96, max( e.x, e.y ) );
-      vec3 c = hue * ( 0.45 + f * 0.9 ) + rim * hue * 0.9; c = mix( c, c * 0.45, halo * 0.6 ); c = mix( c, vec3( 2.1 ), ink ); gl_FragColor = vec4( c, clamp( 0.5 + f * 0.4 + rim * 0.4 + ink, 0.0, 1.0 ) ); }` })
+const BUBBLE: [SphereGeometry?, Shader?] = []
+const bubbleMaterial = () => new Shader({ ...LIGHT, name: 'bubble', code: /* wgsl */`
+#include object
+struct In { position: vec3f, normal: vec3f, slot: u32 }
+struct Vary { p: vec3f, face: vec3f, eye: vec3f, near: f32 }
+@vertex fn corner(in: In) -> Vary { let o = thing(in.slot); let w = place(o, in.position); return Vary(g.viewProj * vec4f(w, 1), in.position, face(o, in.normal), g.eye - w, 0.15 + 0.85 * smoothstep(2.5, 7.5, distance(vec3f(o.a.w, o.b.w, o.c.w), g.eye))); }
+@fragment fn paint(v: Vary) -> @location(0) vec4f {
+  let f = pow(1.0 - max(0.0, dot(normalize(v.face), normalize(v.eye))), 2.2); let shine = smoothstep(0.96, 1.0, sin(v.p.y * 5.0 + v.p.x * 2.0 - g.time * 4.0)); return vec4f(mix(vec3f(0.12, 0.9, 0.8), vec3f(0.6, 1.0, 0.95), f) * (f * 1.5 + 0.07 + shine * 0.35) * v.near, 1);
+}` })
+/** Glass cubes that shimmer in every colour, with a sign on each side. They bend what is behind them, one hides another, and their shadow on the road says where they hang. */
+const boxMaterial = () => { const m = new Shader({ name: 'itembox', transparent: true, code: /* wgsl */`
+#include object, maths, behind
+struct In { position: vec3f, normal: vec3f, slot: u32 }
+struct Vary { p: vec3f, side: vec3f, face: vec3f, eye: vec3f }
+@vertex fn corner(in: In) -> Vary { let o = thing(in.slot); let w = place(o, in.position); return Vary(g.viewProj * vec4f(w, 1), in.position, in.normal, face(o, in.normal), g.eye - w); }
+#if !SHADOW
+fn line(a: vec2f, b: vec2f, x: vec2f) -> f32 { let d = b - a; return length(x - a - d * saturate(dot(x - a, d) / dot(d, d))); }
+@fragment fn paint(v: Vary) -> @location(0) vec4f {
+  let a = abs(v.side); let p = v.p; let u = 1.6 * select(select(vec2f(p.x * sign(v.side.z), p.y), vec2f(p.x, -p.z * sign(v.side.y)), a.y > a.z), vec2f(-p.z * sign(v.side.x), p.y), a.x > a.y && a.x > a.z);
+  // a question mark: an arc, a stem, a dot
+  let w = u - vec2f(0, 0.22); let ring = select(abs(length(w) - 0.24), min(length(w - vec2f(-0.24, 0)), length(w - vec2f(0, -0.24))), w.x < 0.0 && w.y < 0.0); let d = min(ring, min(line(vec2f(0, -0.02), vec2f(0, -0.17), u), length(u - vec2f(0, -0.4)) - 0.02));
+  let soft = max(0.01, fwidth(d) * 0.7); let ink = 1.0 - smoothstep(0.075 - soft, 0.075 + soft, d); let n = normalize(v.face); let f = pow(1.0 - max(0.0, dot(n, normalize(v.eye))), 1.6); let e = abs(u) / 0.92; let rim = smoothstep(0.82, 0.96, max(e.x, e.y));
+  let tint = 0.55 + 0.45 * cos(2.0 * PI * (p.x * 0.5 + p.y * 0.7 + p.z * 0.4 + g.time * 0.35 + vec3f(0, 0.33, 0.67))); let c = tint * (0.45 + f * 0.9 + rim * 0.9) * (1.0 - 0.33 * (1.0 - smoothstep(0.08, 0.2, d)));
+  let glass = behindColor(screenUv(v.clip) - vec2f(dot(n, g.toWorld[0].xyz) * g.proj[0][0], -dot(n, g.toWorld[1].xyz) * g.proj[1][1]) * 0.09 / max(1.0, -dot(v.eye, g.look))); return vec4f(mix(glass, mix(c, vec3f(2.1), ink), saturate(0.5 + f * 0.4 + rim * 0.4 + ink)), 1);
+}
+#endif` }); m.userData.casts = true; return m }
 export type { Vehicle }

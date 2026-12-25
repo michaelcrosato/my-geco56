@@ -123,3 +123,9 @@ test('a command that is told to end does, and its browser with it: agents give t
   for (let i = 0; i < 900 && below().length < 5; i++) await soon(100); const kids = below(); assert.ok(kids.length >= 5, 'a browser is open'); p.kill('SIGTERM')
   assert.equal(await Promise.race([over, soon(15000, 'still there')]), 143); await soon(1500); const left = execFileSync('ps', ['-eo', 'pid=,stat=,args=']).toString().split('\n').map((l) => l.trim()).filter((l) => kids.includes(parseInt(l)) && /chrom|headless/i.test(l) && !/^\d+\s+Z/.test(l) /* ended, but not yet cleared away */); assert.deepEqual(left, [])
 })
+test('all runs of a user see each other\'s open games, also from boxes that count their processes by themselves', async () => {
+  const { DIR, open: games } = await import('../tools/room.mjs'), file = path.join(DIR, `7-test${process.pid}-1.json`), there = () => games().some((p) => p.run === `test${process.pid}`); fs.mkdirSync(DIR, { recursive: true, mode: 0o700 }); 
+  const own = fs.mkdtempSync(path.join(ROOT, '.cache', 'tmp-')); dirs.push(own); if (process.platform !== 'win32') assert.equal(execFileSync(process.execPath, ['--input-type=module', '-e', `console.log((await import(${JSON.stringify(path.join(ROOT, 'tools/room.mjs'))})).DIR)`], { env: { ...process.env, TMPDIR: own } }).toString().trim(), DIR, 'a temp folder of its own does not hide a run')
+  fs.writeFileSync(file, JSON.stringify({ pid: 7, ns: 'another box', run: `test${process.pid}`, at: Date.now(), games: 1, ram: 1, card: 0 })); assert.ok(there(), 'it counts as long as it gives signs of life')
+  const long = new Date(Date.now() - 60000); fs.utimesSync(file, long, long); assert.ok(!there(), 'and no longer'); assert.ok(!fs.existsSync(file))
+})

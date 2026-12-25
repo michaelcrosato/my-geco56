@@ -88,8 +88,8 @@ export class Torch {
     // The lamp is held well to the side of the eye, which shows relief and shadows, and points at what one looks at. Against a wall the hand draws back.
     const cos = Math.cos(c.yaw), sin = Math.sin(c.yaw), D = h?.dist ?? 14, off = fp ? 0.26 : 0.2, head = Math.min(fp ? 0.42 : 0.35, D * 0.35), squeeze = Math.min(1, D / 1.4); l.pos.copy(eye).add(_a.set(cos * off * squeeze, (fp ? -0.2 : -0.35) * squeeze, -sin * off * squeeze)).addScaledVector(aim, head)
     if (fp) _v.multiplyScalar(clamp(this.near, 2.5, 9)).add(eye).sub(l.pos).normalize()
-    // The eye gets used to a wall close by: without this it would be a white hole.
-    const k = this.level * 0.017 * (clamp(this.near - head, 0.2, 13) + BACK) ** FALL * open; l.dir.copy(_v); l.enabled = this.level > 0.01; l._f = k; l.power = this.power * 13
+    // The eye gets used to a wall close by: without this it would be a white hole. And what is close fills more of the picture than a spot far away, so it gets half the light.
+    const k = this.level * 0.017 * (clamp(this.near - head, 0.2, 13) + BACK) ** FALL * (0.5 + 0.5 * clamp((this.near - 2) / 8)) * open; l.dir.copy(_v); l.enabled = this.level > 0.01; l._f = k; l.power = this.power * 13
     if (!c.alive) { // it lies on the floor and shines on whoever did it
       l.pos.set(c.pos.x + cos * 0.35, c.pos.y + 0.14, c.pos.z - sin * 0.35); if (by) l.dir.set(by.pos.x, by.pos.y + 1.1, by.pos.z).sub(l.pos).normalize(); l._f = this.level * 0.3 }
     const b = this.bounce; b.enabled = !!h && this.level > 0.01 && D < 12; if (h) { const o = clamp(D * 0.6, 0.4, 1.6), E = l.power * 60 * l._f / Math.max(0.3, D) ** 1.6; b.pos.copy(h.point).addScaledVector(h.normal, o); b.power = E * 0.0008 * Math.min(D, 6) ** 1.4; b._f = 1 }
