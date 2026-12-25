@@ -1520,6 +1520,7 @@
 "the_first_forest_of.hu3q": {"line":"The first forest of a new world.","note":"a building of a settlement on another planet, on a small card, or what it does","of":[".town",":town"]},
 "the_first_house_of.5mpp": {"line":"The first house of the town. Keeps goods, and homes within 9 steps buy food here.","note":"a building of a village, on a small card, or what it does","of":[".town",":town"]},
 "the_first_in_line.k2y5": {"line":"The first in line","note":"of the foes: a tower aims at it from now on","of":[".builder",".siege"]},
+"the_game_goes_on.v147": {"line":"The game goes on","note":"large, over the menu that one opens while the others play on"},
 "the_game_in_room.zg04": {"line":"The game in room {code} has started, and lets nobody in until it is over.","of":[":players"]},
 "the_game_is_running.9lxf": {"line":"The game is running. You will be in at once.","of":[":players"]},
 "the_glass_dome.02uv": {"line":"The glass dome","note":"a building of a city, on a small card, or what it does","of":[".town",":town"]},
