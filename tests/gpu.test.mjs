@@ -1,6 +1,8 @@
 // The renderer itself: what a game may do with shaders, pictures and geometries, both ways of drawing, and a graphics card that goes away.
 import test from './part.mjs'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
 import { play } from './harness.mjs'
 import { glsl, mistake } from '../tools/wgsl.mjs'
 
@@ -89,6 +91,10 @@ test('mistakes in shaders and materials name the line and the way out', async ()
   let said = ''; for (let i = 0; i < 40 && !/nonsense/.test(said); i++) { await s.run(0.1); await s.page.waitForTimeout(100); said = (await s.errors(true)).join('\n') } // a real card tells about shaders when it has got to them
   for (const x of [/nonsense[\s\S]*line \d+: s\.albedo \*= nonsense/, /ShaderMaterial[\s\S]*new Shader\(/, /onBeforeCompile[\s\S]*hook\(material/, /wants the attribute "heat", but the geometry has only "position"/]) assert.match(said, x)
   assert.match(await s.eval((g) => { try { return String(g.render.gl) } catch (e) { return e.message } }), /no g\.render\.gl[\s\S]*g\.render\.gpu\.device/); await s.close()
+})
+test('no game in this repository brings GLSL, which nothing draws any more', () => {
+  const at = path.join(import.meta.dirname, '..'), games = ['examples', 'eval/results'].flatMap((d) => fs.readdirSync(path.join(at, d), { recursive: true }).filter((f) => f.endsWith('.ts') && !/(^|\/)(dist|node_modules)\//.test(f)).map((f) => path.join(d, f))); assert.ok(games.some((f) => f.includes('turbo-tides')))
+  assert.deepEqual(games.filter((f) => /ShaderMaterial|onBeforeCompile|ShaderChunk|gl_FragColor/.test(fs.readFileSync(path.join(at, f), 'utf8'))), [])
 })
 test('shaders that a game brings can be said in GLSL too, and wrong ones are found without a card', async () => {
   assert.equal(await mistake('@fragment fn a() -> @location(0) vec4f { return vec4f(1); }'), undefined); const bad = await mistake('@fragment fn a() -> @location(0) vec4f {\n  return vec4f(b);\n}'); assert.deepEqual([bad.line, /`?b`?/.test(bad.why)], [2, true])
