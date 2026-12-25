@@ -67,7 +67,7 @@ export class Walker {
     if (o.ball) {
       const f = this.fell, on = feel(m, e, o.height, o.radius * 0.4 + 0.06) && v.y < 2.5; this.fell = v.y
       // Stuck in a gap or on an edge, with nothing under its middle: it does not fall, so something holds it. It can jump, and scrambles up if it wants to go on.
-      this.stuck = !on && (this.stuck || m.air > 0.2) && Math.abs(v.y) < 0.4 && Math.abs(v.y - f) < 0.12; if (this.stuck && eager) this.fell = v.y = 2.4
+      this.stuck = !on && (this.stuck || m.air > 0.2) && Math.abs(v.y) < 0.4 && Math.abs(v.y - f) < 0.12; if (this.stuck && eager) { this.fell = v.y = 2.4; v.x += want.x * 0.35; v.z += want.z * 0.35 }
       m.grounded = on || this.stuck; m.note(); m.air = m.grounded ? 0 : m.air + dt; return m.grounded && !was ? Math.max(0, -f) : 0
     }
     // Whoever sets mover.free flies it: then it falls and is thrown like anybody else.
