@@ -37,7 +37,7 @@ export class Springs {
   private readonly kick = six(); private readonly kicks = row(six()); private heard = -1
   /** Radians he leans ahead and to his left. */ private ahead = 0; private side = 0
   /** Fastest since he began to brake, and his speed on the last frame. */ private top = 0; private paced = 0; private readonly floor = new Vector3()
-  /** Radians his hips are behind his heading, and how fast that changes. */ private behind = 0; private turning = 0; private yaw = NaN; private host: unknown = null; private hostYaw = 0
+  /** Radians his hips are behind his heading, how fast that changes, and how many of them chest and head have taken up: their way ahead of the hips is a turn as well, and no leap. */ private behind = 0; private turning = 0; private led = 0; private yaw = NaN; private host: unknown = null; private hostYaw = 0
   /** Bones of the spine that this body has. */ private spine: number[] = []
   private look = 0; private pitch = 0; private breath = fxRng.next() * 6.283; private effort = 0
 
@@ -47,13 +47,13 @@ export class Springs {
     KNOCKS[kind]?.(power, (from.x * s + from.z * c) * far2, (from.x * c - from.z * s) * far2, Math.abs(from.y), o); row(o, this.kicks); for (let i = 0; i < N; i++) this.v[i] += this.kicks[i] / PEAK
   }
   /** Where the six are. */ get six(): Six { const x = this.x; return { bend: x[BEND], aside: x[ASIDE], twist: x[TWIST], down: x[DOWN], tuck: x[TUCK], arms: x[ARMS] } }
-  clear() { this.x.fill(0); this.v.fill(0); this.late.fill(0); this.ahead = this.side = this.top = this.behind = this.turning = this.look = this.pitch = this.effort = 0; this.yaw = NaN; this.heard = -1; this.floor.set(0, 0, 0) }
+  clear() { this.x.fill(0); this.v.fill(0); this.late.fill(0); this.ahead = this.side = this.top = this.behind = this.turning = this.led = this.look = this.pitch = this.effort = 0; this.yaw = NaN; this.heard = -1; this.floor.set(0, 0, 0) }
 
   /** Before the limbs. */
   apply(p: BodyPose, now: Cue, dt: number, care: Care) {
     if (care > 1) { if (this.yaw === this.yaw) this.clear(); return }
     const { x, v, late, laid, drawn: o } = this, { at, P } = p, yaw = Math.atan2(at[8], at[10]), tall = p.size.hip / 0.932, pace = flat(now.vel.x, now.vel.z), stands = now.on === 'ground'
-    this.follow(now, yaw, pace, dt); if (this.heard < 0) for (const j of now.jolts) this.heard = Math.max(this.heard, j.n); for (let j; (j = after(now, this.heard)); this.heard = j.n) this.push(j.kind, j.power, j.from)
+    this.follow(p, now, yaw, pace, dt); if (this.heard < 0) for (const j of now.jolts) this.heard = Math.max(this.heard, j.n); for (let j; (j = after(now, this.heard)); this.heard = j.n) this.push(j.kind, j.power, j.from)
     this.weigh(now, pace, stands, dt)
 
     // The six, worked out exactly for whatever time has passed.
@@ -66,7 +66,7 @@ export class Springs {
     if (Math.abs(this.ahead) + Math.abs(this.side) > 1e-4) this.rock(p, bow(_q, this.ahead, this.side, 0), _o.set(0, 0, 0)); this.rock(p, bow(_q, 0.25 * o[BEND], 0.25 * o[ASIDE], 0.15 * o[TWIST]), _o.fromArray(P, 0))
     const low = o[DOWN] * (now.going ? 0.6 : 1) * tall; for (let i = 0; i < B.thighL; i++) P[i * 3 + 1] -= low; P[B.thighL * 3 + 1] -= low; P[B.thighR * 3 + 1] -= low;
     // The trunk by itself, joint by joint. Head and arms come a moment later, and the head keeps itself level.
-    const { spine, behind } = this; if (!spine.length) for (let i = B.spine; i <= B.chest; i++) if (_o.fromArray(P, i * 3).distanceTo(_v.fromArray(P, i * 3 - 3)) > 1e-4) spine.push(i); const n = spine.length, lungs = this.breathe(pace, tall, dt); this.gaze(p, now, yaw, dt)
+    const { spine } = this, behind = this.led += (clamp(this.behind, -1.2, 1.2) - this.led) * (1 - Math.exp(-dt / 0.03)); if (!spine.length) for (let i = B.spine; i <= B.chest; i++) if (_o.fromArray(P, i * 3).distanceTo(_v.fromArray(P, i * 3 - 3)) > 1e-4) spine.push(i); const n = spine.length, lungs = this.breathe(pace, tall, dt); this.gaze(p, now, yaw, dt)
     for (const i of spine) turn(p, i, B.handR, bow(_q, (0.75 * o[BEND] + lungs) / n, 0.75 * o[ASIDE] / n, (0.85 * o[TWIST] + 0.35 * behind + 0.2 * this.look) / n), _o.fromArray(P, i * 3))
     const bend = (late[BEND] - x[BEND]) * held, aside = (late[ASIDE] - x[ASIDE]) * held, twist = (late[TWIST] - x[TWIST]) * held, out = clamp(o[ARMS] + (late[ARMS] - x[ARMS]) * held)
     for (let i = B.neck; i <= B.head; i++) { const k = i === B.neck ? 0.4 : 0.6; turn(p, i, B.head, bow(_q, k * (bend - 0.45 * o[BEND] - lungs + 0.8 * this.pitch), k * (aside - 0.45 * o[ASIDE]), k * (twist + 0.35 * behind + 0.8 * this.look)), _o.fromArray(P, i * 3)) }
@@ -76,8 +76,12 @@ export class Springs {
   /** Turns hips, trunk, arms and head about a place, and takes only the places of the hip joints along. */
   private rock(p: BodyPose, q: Quaternion, about: Vector3) { turn(p, 0, B.handR, q, about); for (let i = B.thighL; i <= B.thighR; i += B.thighR - B.thighL) _v.fromArray(p.P, i * 3).sub(about).applyQuaternion(q).add(about).toArray(p.P, i * 3) }
   /** How far the hips are behind his heading. Only on the spot: who goes turns as one. A floor that turns takes his hips along. */
-  private follow(now: Cue, yaw: number, pace: number, dt: number) {
-    const h = now.floor.host, m = h?._ob.quaternion, on = m ? Math.atan2(2 * (m.x * m.z + m.w * m.y), 1 - 2 * (m.x * m.x + m.y * m.y)) : 0; if (this.yaw === this.yaw && !now.still) { const d = wrapAngle(yaw - this.yaw) - (h && h === this.host ? wrapAngle(on - this.hostYaw) : 0); this.behind = clamp(this.behind + d * clamp(1.5 - pace), -1.05, 1.05) } this.yaw = yaw; this.host = h; this.hostYaw = on
+  private follow(p: BodyPose, now: Cue, yaw: number, pace: number, dt: number) {
+    const h = now.floor.host, m = h?._ob.quaternion, on = m ? Math.atan2(2 * (m.x * m.z + m.w * m.y), 1 - 2 * (m.x * m.x + m.y * m.y)) : 0; if (this.yaw === this.yaw && !now.still) {
+      // Rules that turn him do not do more than 22 radians a second. More is a leap, as at the end of a skid: however fast he goes, his body comes round after it, on the side to which his hips are turned already.
+      let d = wrapAngle(yaw - this.yaw) - (h && h === this.host ? wrapAngle(on - this.hostYaw) : 0); const leapt = Math.abs(d) > 30 * dt; if (Math.abs(d) > 2.6 && d * p.G[1] * p.G[3] < 0) d -= Math.sign(d) * 2 * Math.PI
+      const most = leapt ? 3.7 : Math.max(1.05, Math.abs(this.behind)); this.behind = clamp(this.behind + (leapt ? d : d * clamp(1.5 - pace)), -most, most)
+    } this.yaw = yaw; this.host = h; this.hostYaw = on
     const y = 1.678 / 0.06, e = Math.exp(-y * dt), c = this.turning + this.behind * y; this.behind = e * (this.behind + c * dt); this.turning = e * (this.turning - c * y * dt); if (Math.abs(this.behind) + Math.abs(this.turning) < 1e-4) this.behind = this.turning = 0
   }
   /** Leaning into what pushes him, and the chest that goes on when he stops. */
