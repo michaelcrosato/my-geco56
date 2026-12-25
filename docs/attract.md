@@ -12,7 +12,7 @@ game({
       play: async (g, bot) => { bot.hold('sprint'); await bot.goTo([0, 20]); bot.release(); await bot.use('gate') } },
   ],
   async play(g, p) {
-    g.plane({ size: [90, 0, 90], mat: 'grass' }); g.box({ pos: [0, 1, 24], size: [4, 2, 0.4], tag: 'gate' }); g.pickup({ shape: 'heart', pos: [6, 12], get: () => hero.heal(20) })
+    g.plane({ size: [90, 0, 90], mat: 'grass_lawn' }); g.box({ pos: [0, 1, 24], size: [4, 2, 0.4], tag: 'gate' }); g.pickup({ shape: 'heart', pos: [6, 12], get: () => hero.heal(20) })
     const hero = g.character('ranger_f', { pos: [0, -5], control: true, hp: 100, fight: true, hold: { right: 'sword_1' } })
     if (p.level === 'The yard') g.character('knight_m', { pos: [2, 4], hp: 60, tag: 'enemy', hold: { right: 'sword_1' }, brain: 'melee' })
     g.use(g.find('gate')!, { label: 'Open', run: () => g.win() }); hero.on('death', () => g.lose())
