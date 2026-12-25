@@ -104,9 +104,11 @@ export class Challenges {
   open(): Promise<void> {
     if (!this.list.length) this.get('three-coins')
     const { g } = this, S = g.ui.shell, W = this.screen, sizes = SIZES.filter((s) => this.list.some((c) => c.size === s)), at = g.challenge?.id ?? (this.list.find((c) => !this.best(c.id)?.cleared) ?? this.list[0]).id
-    const items = sizes.flatMap((s) => this.list.filter((c) => c.size === s).map((c, i): LevelItem => { const b = this.best(c.id); return { id: c.id, label: W.verb(c), note: span(c.seconds), text: c.goal, icon: c.icon, image: c.image, met: b?.cleared, best: b && this.record(c, b), group: sizes.length > 1 && !i ? W.word(s === 'moment' ? 'moments' : s === 'medium' ? 'medium_' : s) : undefined } }))
+    const items = sizes.flatMap((s) => this.list.filter((c) => c.size === s).map((c, i): LevelItem => { const b = this.best(c.id); return { id: c.id, label: W.verb(c), note: span(c.seconds), text: c.goal, icon: c.icon, image: c.image, met: b?.cleared, best: b && this.told(c, b), group: sizes.length > 1 && !i ? W.word(s === 'moment' ? 'moments' : s === 'medium' ? 'medium_' : s) : undefined } }))
     return new Promise((done) => { g.ui.boxes.show({ title: W.word('challenges'), items, level: true, cancel: true, at }, (id) => { if (id !== null) this.start(id); else if (g.challenge?.state === 'over' && S.hasTitle) S.quit(); done() }) })
   }
+  /** The best so far, as a card says it. */
+  private told(o: ChallengeInfo, b: ChallengeBest) { const r = this.record(o, b); return r && `${this.g.ui.shell.word('best')} ${r}` }
   /** A record in words. */
   private record(o: ChallengeInfo, b: { cleared: boolean; score: number; time: number }) { const f = this.screen.far(o, b.score); return o.kind === 'reach' && b.cleared ? `${plain(b.time)} s` : f ? `${f.n} ${f.rest}` : '' }
 
