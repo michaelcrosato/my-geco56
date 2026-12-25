@@ -13,7 +13,7 @@ export const written = () => fs.existsSync(FILE) ? JSON.parse(fs.readFileSync(FI
 export function write(name, run) { const all = { ...written(), [name]: run }; fs.writeFileSync(FILE, `{\n${Object.keys(all).sort().map((k) => ` ${JSON.stringify(k)}: ${JSON.stringify(all[k])}`).join(',\n')}\n}\n`) }
 
 /** How a hero is steered whose numbers must stay those of today. */
-export const TODAY = ''
+export const TODAY = `handling: 'crisp',`
 const PLACE = `g.plane({ size: [240, 0, 240], mat: 'olive' }); const box = (x: number, y: number, z: number, w: number, h: number, d: number, more: any = {}) => g.box({ pos: [x, y + h / 2, z], size: [w, h, d], mat: '#b9b3a6', ...more })`
 const ALL = `controls: ['jump', 'crouch', 'roll', 'dash', 'sprint', 'attack', 'heavy', 'block', 'lock', 'interact']`
 const N = [0, 1], S = [0, -1], E = [1, 0], W = [-1, 0], O = [0, 0], X = Math.SQRT1_2

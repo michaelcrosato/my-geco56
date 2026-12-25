@@ -112,8 +112,8 @@ export interface HeroOptions {
 export interface Nimble extends Entity {
   readonly mover?: Mover; readonly height: number; readonly radius: number
   speed: number; walkSpeed: number; sprintSpeed: number; jumpHeight: number; jumps: number; pace: number; rooted: number; strafe: boolean
-  player?: Player; readonly grounded: boolean; readonly pacing: number; crouching?: boolean; swimming?: boolean; blocking?: boolean
-  readonly skills: Skills; readonly steers?: boolean; sprinting?: boolean; readonly turnRate?: number
+  player?: Player; readonly grounded: boolean; readonly pacing: number; crouching?: boolean; swimming?: boolean; blocking?: boolean; readonly charging?: number
+  readonly skills: Skills; readonly steers?: boolean; sprinting?: boolean; readonly turnRate?: number; readonly airControl?: number; /** What carries it for a moment: a dash, the step of a blow. */ burst?: { v: Vector3; t: number; total: number; drag: number }
   /** Where it wants to go, length 0..1. */ readonly wish: Vector3
   /** Leaves the ground. */ jumpUp(height?: number, how?: string): boolean
   /** Has all its jumps again. */ _fresh(): void
@@ -130,7 +130,7 @@ export const gearOf = (g: Game) => { let x = gear.get(g); if (!x) gear.set(g, x 
 /** Words of today, words that a side view leaves out of "everything" because its heights are made for plain jumps, and all words. */
 const SIX = ['wall', 'ledge', 'glide', 'pound', 'slide', 'stomp'], DEEP = new Set(['tricks', 'dive', 'wallrun', 'swing']), ALL = Object.keys(WORDS).filter((w) => w !== 'go')
 /** @internal Whoever makes the moves: lets go of what he holds, and dashes. */
-export interface Maker { stop(): void; dash(): boolean }
+export interface Maker { stop(): void; darts(): boolean }
 /** @internal Until the new rules are everybody's, skills that carry out their moves by themselves stand here (motion/skills-today.ts). */
 export const before: { Skills?: new (e: Nimble, o: HeroOptions, where: string) => Skills } = {}
 /** @internal Do the new rules move them, those of motion/runner.ts? */
@@ -184,7 +184,7 @@ export class Skills {
   /** Lets go of whatever it holds on to. */
   stop() { this.by?.stop() }
   /** Dashes: along the ground, or in the air; in side-scrollers eight ways. */
-  dash(): boolean { return this.by?.dash() ?? false }
+  dash(): boolean { return this.by?.darts() ?? false }
   /** Turns the body to a direction. In side-scrollers it turns past the player's eyes, not away from them. */
   turn(x: number, z: number, dt: number, rate = 18) {
     const e = this.e; if (e.strafe || x * x + z * z < 1e-6) return; const to = yawOf(x, z), p = this.plane; if (!p || Math.abs(p === 'x' ? x : z) < 0.1) { e.yaw = dampAngle(e.yaw, to, rate, dt); return }

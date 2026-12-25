@@ -170,9 +170,9 @@ export class Entity {
     misheard(event, `${this.label}.on`); let l = this.handlers.get(event); if (!l) this.handlers.set(event, l = []); l.push(fn)
     return () => { const i = l!.indexOf(fn); if (i >= 0) l!.splice(i, 1) }
   }
-  emit(event: EntityEvent, a?: any) {
+  emit(event: EntityEvent, a?: any, b: any = this) {
     const l = this.handlers.get(event)
-    if (l) for (const fn of [...l]) guard(`${this.label} on '${event}'`, () => fn(a, this))
+    if (l) for (const fn of [...l]) guard(`${this.label} on '${event}'`, () => fn(a, b))
     this.g._emit(event, this, a)
   }
   /** @internal */ _has(event: string) { return this.handlers.has(event) }

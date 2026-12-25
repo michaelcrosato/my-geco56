@@ -17,11 +17,12 @@ import { ALIAS, CH, FACES, findMove, GAITS, moveName, MOVES, type Face, type Mov
 import { cadence, Pose, type Drive, type Playing, type Reach } from './creature-pose'
 import type { Telegraph } from '../fx/decals'
 import { GROUPS } from '../physics/physics'
-import { Walker } from './creature-walk'
+import { Walker, waysOf, type Manner } from './creature-walk'
 import { leave, type Leaves } from '../kit/status'
 import { openAt } from '../ai/body'
-import { Skills, type HeroOptions } from './skills'
-import { SkillsToday } from './motion/skills-today'
+import { ruled, Skills, type HeroOptions } from './skills'
+import { Runner } from './motion/runner'
+import type { SkillsToday } from './motion/skills-today'
 import { Veil } from './veil'
 import { Perch } from './perch'
 export { KINDS, type CreatureKind, type CreatureLookOptions, type CreatureColorsOptions, type CreatureSizesOptions } from './creature-kinds'
@@ -181,25 +182,34 @@ export class Creature extends Entity {
   private plant!: Plant; private grown!: Grown; private unit = 1; private look0: CreatureLookOptions; private own?: Record<string, MoveDef>; private acts: Act[] = []; private odd = false; private fights: boolean; private stay: number; private tall?: number
   /** @internal */ readonly wish = new Vector3(); /** Its moves of platform games. Switch them on and off while playing: creature.skills.glide = true. */ readonly skills: Skills; /** @internal */ readonly _reach = 0.92; private acted = ''; private veil = new Veil(this); private perch?: Perch; private clings?: Playing; /** How quickly it turns to the way it walks. Default by its build. */ turnRate?: number; private wide?: number
   private gait = -1; private quarry?: Entity; private tired = 0; private ready = 0; private lull?: Act; private lullName = 'idle'; private grow?: { from: number; to: number; t: number; s: number }; private riding = false
-  private blink = 0; private blinkBy = 0; private blinkIn = new Color(); private paint = new Color(); private paintBy = 0; private sockets = new Map<string, Object3D>(); private mime: Partial<Drive> | null = null; private wait = 0; private level = 0; private charging = 0; private tumble = 0; private spin = new Vector3(); private mood = 0; private rosy = 0; private coat = 0
+  private blink = 0; private blinkBy = 0; private blinkIn = new Color(); private paint = new Color(); private paintBy = 0; private sockets = new Map<string, Object3D>(); private mime: Partial<Drive> | null = null; private wait = 0; private level = 0; /** @internal */ charging = 0; private tumble = 0; private spin = new Vector3(); private mood = 0; private rosy = 0; private coat = 0
   private watched?: Place; private glance = 0; private curious = false; private gaze = { x: 0, y: 0, z: 1 }; private lastYaw = 0; private drive: Drive = { side: 0, ahead: 0, turn: 0, up: 0, grounded: true, phase: 0, run: 0, sx: 0, sz: 0, yaw: 0, px: 0, py: 0, pz: 0, unit: 1, jumped: true, wet: false, gaze: null }
   /** @internal pixels it is tall, if it wants fur */ furry = 0
 
   constructor(g: Game, spec: CreatureKind | CreatureLookOptions, o: CreatureOptions) {
     // Settle what it is before it enters the world, so a mistake leaves nothing half made behind.
-    const { pos, rot, scale, tag, name, voice, hp, team, data, update, touch, hurt, death, life, size, tall = size, speed, walk, sprint, jump, jumps, control, camera, strafe, fight, hold, physics, mass, bounce, hover, attack, corpse, moves, turn, skills, plane, dashes, radius, step, ...rest } = o, own: CreatureLookOptions = typeof spec === 'string' ? { kind: spec } : spec
+    const { pos, rot, scale, tag, name, voice, hp, team, data, update, touch, hurt, death, life, size, tall = size, speed, walk, sprint, jump, jumps, control, camera, strafe, fight, hold, physics, mass, bounce, hover, attack, corpse, moves, turn, skills, plane, dashes, radius, step, handling, ...rest } = o, own: CreatureLookOptions = typeof spec === 'string' ? { kind: spec } : spec
     const look = both(own, rest), made = resolve(look)
     if (attack && !findMove(moveName(attack, moves) ?? attack, false, moves)) fail(`g.creature(): attack cannot be '${attack}'.`, suggest(attack, Object.keys(MOVES))); if (tall !== undefined && !(tall > 0.02 && tall < 200)) fail(`g.creature(): tall is ${tall}.`, 'It is metres from the ground to the top of the head: 1.2 is a child, 3 is a giant.')
     super(g, standing({ pos, rot, scale, tag, name, voice, hp, team, data, update, touch, hurt, death, life }))
     this.look0 = look; this.own = moves; this.wide = radius; this.turnRate = turn; this.become(made, tall); if (!this.name) this.name = this.made.kind === 'own' ? 'creature' : this.made.kind; if (attack) this.made.attack = moveName(attack, moves)!
     const root = Math.sqrt(this.height), fast = 4.6 * root * this.made.speed * (this.made.look.plan === 'crawl' ? 0.8 : 1); this.speed = speed ?? fast; this.walkSpeed = walk ?? this.speed * 0.42; this.sprintSpeed = sprint ?? this.speed * 1.5; this.jumpHeight = jump ?? 1.1 * root; this.jumps = jumps ?? 1; this.strafe = !!strafe; this.fights = fight ?? true; this.stay = corpse ?? 1.7
-    const kg = mass ?? clamp(55 * this.height ** 2 * (this.made.look.sizes.width ?? 1), 4, 900), ball = physics === 'ball'; this.weight = kg / 70; if (physics !== 'none') this.walker = new Walker(this, { radius: this.radius, height: Math.max(this.radius * 2.02, this.height), hover: hover ?? this.made.hover * this.height, ball, mass: kg, bounce, step }); this.skills = new Skills(this, { control, camera, skills, plane, dashes }, `g.creature('${typeof spec === 'string' ? spec : 'own'}')`)
+    const kg = mass ?? clamp(55 * this.height ** 2 * (this.made.look.sizes.width ?? 1), 4, 900), ball = physics === 'ball'; this.weight = kg / 70; if (physics !== 'none') this.walker = new Walker(this, { radius: this.radius, height: Math.max(this.radius * 2.02, this.height), hover: hover ?? this.made.hover * this.height, ball, mass: kg, bounce, step }); this.skills = new Skills(this, { control, camera, skills, plane, dashes, handling }, `g.creature('${typeof spec === 'string' ? spec : 'own'}')`)
+    if (this.walker && ruled(g)) { const w = this.walker; this.runner = new Runner(this, waysOf(this, this.manner()), w.o.ball || w.o.hover > 0 || this.made.look.plan === 'hop' ? 'crisp' : handling); w.left = (how) => this.runner!.flies(how) }
     if (this.walker && this.walker.o.hover > 0 && this._rests) { this.pos.y += this.walker.o.hover; this._snap() }
     if (ball) this.on('impact', (i: { other?: Entity; speed: number }) => { if (i.speed < 1.5) return; this._pose.bump(-Math.min(7, i.speed)); this._pose.flick(1.5); if (!i.other) return; this.walker!.knock(clamp(i.speed * 0.07, 0.12, 0.7)); if (i.speed > 5 && !this.acting) this.play('hit') })
     this.on('hurt', (i: Hurt) => this.flinch(i)); this.lastYaw = this.yaw
     if (hold) for (const [k, v] of Object.entries(typeof hold === 'string' ? { right: hold } : check(hold, 'CreatureHoldOptions', 'g.creature hold'))) if (v) this.hold(k, v)
     if (control) this.possess(control === true ? g.player : control, camera)
   }
+  /** What its rules (motion/runner.ts) ask of this kind of body. Hoppers cover ground only while they are in the air. */
+  private manner(): Manner {
+    return {
+      want: (top) => { this.walker!.want.copy(this.wish).multiplyScalar(this.made.look.plan !== 'hop' ? top : top * (this._phase < 0.3 ? 0.35 : 1.28)) }, turn: () => this.heads(STEP), landed: (hard) => this.landed(hard), slam: () => this._pose.bump(-8),
+      roll: () => this.tumbles(), rolls: () => this.play('roll', { fade: 0.03, seconds: 0.5 }), tired: () => this.tired > 0, eases: () => this.player!.input.released('jump'), acts: (busy) => this.fight(this.player!, busy), held: () => this.tumble > 0,
+    }
+  }
+  /** @internal Its rules. */ readonly runner?: Runner
   /** Grows its body, or takes one that was grown before. */
   private become(m: Resolved, tall = this.tall) {
     const herd = this.g.herd, { plant: p, grown: f } = grownFor(this.g, m); this.tall = tall; if (this._row >= 0) herd.leave(this._row, this.grown); this._row = herd.join(f); this.grown = f; this.plant = p; this.made = m
@@ -228,11 +238,11 @@ export class Creature extends Entity {
   /** Runs along a direction (length 0 to 1) until told otherwise; pass false to walk. Call it on every step, or once, and with nothing to stop. It turns to where it is going. */
   move(dir?: { x: number; z: number } | null, run = true) {
     const x = dir?.x ?? 0, z = dir?.z ?? 0; if (Number.isNaN(x + z)) fail(`${this.label}.move() was given NaN.`, 'Pass a direction such as input.dir, or creature.dirTo(target).')
-    this.wish.set(x, 0, z); if (this.wish.lengthSq() > 1) this.wish.normalize(); this.gait = run ? 1 : 0; return this
+    this.wish.set(x, 0, z); if (this.wish.lengthSq() > 1) this.wish.normalize(); this.gait = run ? 1 : 0; if (this.runner) this.runner.b.runs = run; return this
   }
   /** What it is doing: 'stand', 'run', 'jump', 'fall', 'wall', 'hang', 'climb', 'glide' …. */
   get doing() { return this.skills.doing }
-  /** @internal */ _fresh() { this.walker?.fresh() }
+  /** @internal */ _fresh() { this.walker?.fresh(); this.runner?.fresh() }
   /** Jumps if it stands, or as soon as it lands within a moment. Returns true if it left the ground. */
   jump() { if (!this.alive || this.tumble > 0) return false; const ok = this.walker?.jump() ?? false; if (ok) this._pose.bump(3.4); return ok }
   /** Leaps up at once, this many metres high. */
@@ -256,7 +266,7 @@ export class Creature extends Entity {
   resize(tall: number, seconds = 0.35) {
     if (!(tall > 0.02 && tall < 200)) fail(`${this.label}.resize(${tall}) is not possible.`, 'Pass its new height in metres: creature.resize(3).')
     const w = this.walker, k = tall / this.height; this.grow = { from: this.unit, to: this.unit * k, t: 0, s: Math.max(0.02, seconds) }; this.tall = tall / this.scale.y; this.height = tall; this.radius *= k; this.eye *= k; this.jumpHeight *= Math.sqrt(k); this.weight *= k * k; this._pose.bump(k > 1 ? 5 : -5)
-    if (w) { const n = new Walker(this, { ...w.o, radius: w.o.radius * k, height: w.o.height * k, hover: w.o.hover * k, mass: w.o.mass * k * k }); n.mover.grounded = w.mover.grounded; this.walker = n } return this
+    if (w) { const n = new Walker(this, { ...w.o, radius: w.o.radius * k, height: w.o.height * k, hover: w.o.hover * k, mass: w.o.mass * k * k }); n.mover.grounded = w.mover.grounded; n.left = w.left; this.runner?.b.stand(); this.walker = n } return this
   }
   /** Lets a player steer it, and points their camera at it. */
   possess(p: Player, camera?: CameraMode | CameraOptions | false) { this.player = p; p.entity = this; this.addTag('player'); if (camera !== false) { const o: CameraOptions = typeof camera === 'string' ? { mode: camera } : camera ?? {}; p.camera.follow(this, (o.mode ?? 'third') === 'third' ? { distance: 2.6 + this.height * 2.3, ...o } : o); if (o.mode === 'first') { this.strafe = true; this.visible = false } } return this }
@@ -435,37 +445,48 @@ export class Creature extends Entity {
     const plan = this.made.look.plan, hop = plan === 'hop', G = this.grow; if (this._ice && this.grounded && this.alive && !this.parent) { this.vel.set(0, 0, 0); this.rooted = Math.max(0, this.rooted - dt); if (this.blink > 0) this.blink -= dt; return } this.tired = Math.max(0, this.tired - dt); this.rooted = Math.max(0, this.rooted - dt); if (this.blink > 0) this.blink -= dt
     if (!!this.parent !== this.riding) { this.riding = !!this.parent; for (const c of this.body?.colliders ?? []) c.setEnabled(!this.riding) } const w = this.riding ? undefined : this.walker
     if (this.tumble > 0 && (this.tumble -= dt, this.grounded && this.tumble < 0.5)) { this.tumble = 0; if (this.alive) this.play('hit') }
-    if (this.player && this.steers && this.alive) this.steer(this.player)
+    const R = w && !(this as any)._route ? this.runner : undefined; if (this.player && this.steers && this.alive) this.steer(this.player, !!R)
     if (G) { G.t += dt; const u = Math.min(1, G.t / G.s); this.unit = G.from + (G.to - G.from) * EASES.back(u); if (u >= 1) { this.unit = G.to; this.grow = undefined } }
-    // Hoppers cover ground only while they are in the air.
-    const v0 = this.pacing, still = !this.alive || this.rooted > 0, top = (this.gait > 1 ? this.sprintSpeed : this.gait ? this.speed : this.walkSpeed) * this.pace * this._slow * (this.charging > 0 ? 0.35 : this.blocking ? 0.45 : 1), want = still ? 0 : this.wish.length() * top
-    const moved = w && !(this as any)._route && (this.skills as SkillsToday).step(dt), doing = this.skills.state; if (doing !== this.acted) { const p = SHOWN[doing], was = SHOWN[this.acted]; this.acted = doing; if (p) this.play(p, { fade: 0.06, seconds: doing === 'dash' ? 0.3 : undefined }); else if (was) this.stop(was); this._pose.bump(doing === 'pound' ? 5 : 2.5) }
-    if (moved) { if (this.grounded && doing === 'pound' && !this.skills.state) this._pose.bump(-8) } else if (w && !(this as any)._route) {
-      w.top = Math.max(this.speed, top); w.want.copy(this.wish).multiplyScalar(still ? 0 : top * (!hop ? 1 : this._phase < 0.3 ? 0.35 : 1.28)); const hard = w.step(dt)
-      if (hard > 0) { this._pose.bump(-Math.min(9, hard * 0.75)); if (hard > 2.2) { this.emit('land', hard); this.sound('land', clamp(hard / 18, 0.12, 0.8)); if (hard > 9) (this.g as any).fx?.('land', this.pos, { scale: clamp(hard / 14, 0.5, 1.6) * this.height }) } }
-    } else if (w && !moved) w.mover.grounded = true
-    else if (!this.riding) { if (this.gait >= 0) { this.vel.x = this.wish.x * (still ? 0 : top); this.vel.z = this.wish.z * (still ? 0 : top) } this.pos.addScaledVector(this.vel, dt) }
+    const v0 = this.pacing, still = !this.alive || this.rooted > 0; let top = (this.gait > 1 ? this.sprintSpeed : this.gait ? this.speed : this.walkSpeed) * this.pace * this._slow * (this.charging > 0 ? 0.35 : this.blocking ? 0.45 : 1), want = this.wish.length() * top, moved = false
+    if (R) { R.step(); want = R.b.pad.plain.length() * R.b.top } else if (w && (this as any)._route) w.mover.grounded = true
+    else if (w && !this.runner) {
+      // Hoppers cover ground only while they are in the air.
+      moved = (this.skills as SkillsToday).step(dt); if (!moved) { w.top = Math.max(this.speed, top); w.want.copy(this.wish).multiplyScalar(still ? 0 : top * (!hop ? 1 : this._phase < 0.3 ? 0.35 : 1.28)); const hard = w.step(dt); if (hard > 0) this.landed(hard) }
+    } else if (!this.riding) { if (still) top = 0; if (this.gait >= 0) { this.vel.x = this.wish.x * top; this.vel.z = this.wish.z * top } this.pos.addScaledVector(this.vel, dt) }
+    if (still) want = 0; const doing = this.skills.state; if (doing !== this.acted) { const p = SHOWN[doing], was = SHOWN[this.acted]; this.acted = doing; if (p) this.play(p, { fade: 0.06, seconds: doing === 'dash' ? 0.3 : undefined }); else if (was) this.stop(was); this._pose.bump(doing === 'pound' ? 5 : 2.5) }
     const on = this.grounded, u = this.unit * this.scale.x, v = v0 / u, ahead = this.mime?.ahead ?? this.mime?.side ?? 0, speed = Math.abs(ahead) || (hop ? Math.max(v, want / u) : v), old = this._phase; this._pp = old
     if (speed > 0.12 && (on || w && (w.o.hover > 0 || w.swimming)) || hop && old > 0.02) { this._phase += cadence(speed, plan) * dt * (ahead < 0 ? -1 : 1); const p = this._phase; if (p >= 1 || p < 0) { this._phase = hop && speed <= 0.12 ? 0 : p - Math.floor(p); this._pp = this._phase - (p - old); if (on) this.tread(speed) } else if (old < 0.5 && p >= 0.5 && !hop && on) this.tread(speed) } else if (!hop && speed <= 0.12) this._pp = this._phase
-    // Turn towards what it strikes, or where it goes.
-    if (this.alive && this.tumble <= 0 && !this.riding) { const q = this.quarry; if (q) openAt(q, this.pos, _at); const to = q ? yawOf(_at.x - this.pos.x, _at.z - this.pos.z) : !this.strafe && !still && this.wish.lengthSq() > 1e-4 ? yawOf(this.wish.x, this.wish.z) : null; if (to !== null && !moved) { if (q) this.yaw = dampAngle(this.yaw, to, 13, dt); else this.skills.turn(this.wish.x, this.wish.z, dt, this.turnRate ?? (plan === 'crawl' ? 9 : 13)) } }
+    if (!R && !moved) this.heads(dt)
     for (let i = this.acts.length - 1; i >= 0; i--) { const a = this.acts[i]; if (!a) continue; a.play.t = a.t += dt * a.play.speed; while (a.next < a.marks.length && a.marks[a.next][0] * a.play.speed <= a.t + 1e-6 && !a.over) { const f = a.marks[a.next++][1]; f() } if (!a.play.loop && a.t >= a.play.move.dur) this.end(a, true) }
     // Standing about.
     const idle = this.rest !== 'idle' && this.alive && on && !still && !want && !this.mime; if (this.lull && (!idle || this.lullName !== this.rest)) this.end(this.lull, false)
     if (idle && !this.acts.length) { this.lullName = this.rest; this.play(this.rest, { loop: true, fade: 0.25 }); this.lull = this.acts[this.acts.length - 1] }
     if (this._pose.talking > 0) this._pose.talking -= dt; if (this.grab) this.reached(dt)
   }
+  /** Turns towards what it strikes, or where it goes. */
+  private heads(dt: number) {
+    if (!this.alive || this.tumble > 0 || this.riding) return; const q = this.quarry, w = this.wish; if (q) { openAt(q, this.pos, _at); this.yaw = dampAngle(this.yaw, yawOf(_at.x - this.pos.x, _at.z - this.pos.z), 13, dt) } else if (!this.strafe && !(this.rooted > 0) && w.lengthSq() > 1e-4) this.skills.turn(w.x, w.z, dt, this.turnRate ?? (this.made.look.plan === 'crawl' ? 9 : 13))
+  }
+  private landed(hard: number) { this._pose.bump(-Math.min(9, hard * 0.75)); if (hard <= 2.2) return; this.emit('land', hard); this.sound('land', clamp(hard / 18, 0.12, 0.8)); if (hard > 9) (this.g as any).fx?.('land', this.pos, { scale: clamp(hard / 14, 0.5, 1.6) * this.height }) }
   /** A foot comes down. */
   private tread(speed: number) {
     const g = this.g as any, surface: string = (this.mover?.ground?.data.surface as string) ?? g.surfaceAt?.(this.pos.x, this.pos.z) ?? 'stone', hero = g.player?.entity as Entity | undefined; this.emit('step', surface); if (this.mime) return
     if (this.player || hero && this.dist(hero) < 14) this.sound(this.made.look.material === 'slimy' ? 'bounce' : 'footstep_' + surface, clamp((speed > 2.6 ? 0.34 : 0.2) * this.height, 0.06, 0.6)); if (this.player && speed > 3.4) g.fx?.('step', this.pos, { amount: 0.6, scale: this.height * 0.7 })
   }
-  private steer(p: Player) {
-    const i = p.input, has = (n: string) => this.g.inputs.index.has(n); if (this.strafe) this.yaw = i.yaw; this.move(i.dir); if (has('sprint') && i.down('sprint')) this.gait = 2
+  /** By the buttons of a player. ruled: the runner reads stick and moves. */
+  private steer(p: Player, ruled: boolean) {
+    const i = p.input, has = (n: string) => this.g.inputs.index.has(n); if (!ruled) { if (this.strafe) this.yaw = i.yaw; this.move(i.dir); if (has('sprint') && i.down('sprint')) this.gait = 2 }
     const up = this.fights && has('block') && i.down('block') && this.alive && !this.busy; if (up !== this.blocking) { this.blocking = up; if (up) this.play('block', { upper: true }); else this.stop('block') }
-    const own = (this.skills as SkillsToday).read(p); if (this.rooted > 0 && !(has('jump') && this.walker?.o.ball) || own) return
-    if (has('jump')) { if (this.walker) { this.walker.held = i.down('jump'); this.walker.boost = (this.skills as SkillsToday).spring } if (i.pressed('jump', 0.13)) this.jump(); if (i.released('jump')) this.walker?.ease() }
-    if (has('roll') && i.pressed('roll', 0.15) && this.grounded) this.dash({ move: 'roll', seconds: 0.5, speed: this.speed * 1.5, safe: 0.4, drag: 1.1 }); if (this.skills.floats && has('dash') && i.pressed('dash', 0.15)) this.dash({ safe: 0.18 })
+    if (ruled) return; const own = !this.runner && (this.skills as SkillsToday).read(p)
+    if (this.free(own) && has('jump')) { if (this.walker) { this.walker.held = i.down('jump'); if (!this.runner) this.walker.boost = (this.skills as SkillsToday).spring } if (i.pressed('jump', 0.13)) this.jump(); if (i.released('jump')) this.walker?.ease() }
+    if (this.free(own) && has('roll') && i.pressed('roll', 0.15) && this.grounded) this.tumbles(); this.fight(p, own)
+  }
+  /** Has it its hands free? A ball rolls on whatever happens to it. */ private free(own: boolean) { return !own && !(this.rooted > 0 && !(this.g.inputs.index.has('jump') && this.walker?.o.ball)) }
+  private tumbles() { this.dash({ move: 'roll', seconds: 0.5, speed: this.speed * 1.5, safe: 0.4, drag: 1.1 }) }
+  /** Its other buttons. own: a move has its body. */
+  private fight(p: Player, own: boolean) {
+    const i = p.input, has = (n: string) => this.g.inputs.index.has(n); if (!this.free(own)) return
+    if (this.skills.floats && has('dash') && i.pressed('dash', 0.15)) this.dash({ safe: 0.18 })
     if (this.fights && this.g.time >= this.ready && this.tumble <= 0) { if (has('attack') && i.pressed('attack', 0.2)) this.strike(); else if (has('heavy') && i.pressed('heavy', 0.2)) this.strike({ move: 'heavy', damage: 26, push: 10, lift: 4, arc: 2.6 }) }
   }
   /** @internal drawn once per frame */
