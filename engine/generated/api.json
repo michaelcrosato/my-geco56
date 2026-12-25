@@ -15430,6 +15430,11 @@
      "doc": "For the maps of shadows."
     },
     {
+     "name": "facets",
+     "sig": "facets: boolean",
+     "doc": "Each triangle has one shade, whatever its corners say."
+    },
+    {
      "name": "ground",
      "sig": "ground: boolean",
      "doc": ""
