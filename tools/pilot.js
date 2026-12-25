@@ -180,7 +180,7 @@
   window.__gecoMonkey = async (seconds, seed = 12345) => {
     const g = G(), acts = g.inputs.actions.map((a) => a.name), p = g.player; let s = seed, held = 0; const costs = []; const rnd = () => (s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff, nav = g.ui?.nav, middle = (l) => l.sort((a, b) => a - b)[l.length >> 1] ?? 0
     // Who judges the game looks at its words every second or so, in whatever state it is.
-    const sums = [], judge = async () => { if (g.$judged && sums.push(sum()) % 3 === 0) await window.__gecoLook(`${g.time.toFixed(0)} s into play`) }, took = (l) => middle(l) / (sums.length ? sums.reduce((a, x) => a + x, 0) / sums.length / Math.min(...sums) : 1); if (window.__gecoOwn) return took(await H().mash(seconds, rnd, window.__gecoOwn.codes, judge))
+    const sums = [], judge = async () => { if (g.$judged && sums.push(sum()) % 3 === 0) await window.__gecoLook(`${g.time.toFixed(0)} s into play`) }, took = (l) => middle(l) / (sums.length ? sums.reduce((a, x) => a + x, 0) / sums.length / Math.min(...sums) : 1); if (window.__gecoOwn) return took(await H().mash(seconds, rnd, [...window.__gecoOwn.codes, ...g.inputs.actions.flatMap((a) => a.keys)], judge))
     const leave = () => { const l = nav?.top; if (!l) g.paused = false; else if (l.back) l.back(); else nav.press('ok', { hand: nav.hand, id: 'keys' }, false, l.player); if (nav?.top === l && l && held > 5) { nav.close(l); l.el.remove(); g.paused = false } }
     for (let t = 0, i = 0; t < seconds; t += 0.4, i++) {
       if (g.paused || (nav?.top && !nav.top.loose)) { if ((held += 0.4) > 2) leave() } else held = 0

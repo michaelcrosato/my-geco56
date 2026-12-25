@@ -103,11 +103,11 @@
   }
 
   /**
-   * An impatient player at a real keyboard, mouse or screen, for games that listen themselves; the same way every time. codes: the keys that the game's code names. Menus of the game's
+   * An impatient player at a real keyboard, mouse or screen, for games that listen themselves; the same way every time. codes: the keys that the game's code names, and those of its actions. Menus of the game's
    * own are gone through as they come, always what was pressed least. judge runs after every moment. Gives the milliseconds of each step.
    */
   const mash = async (seconds, rnd, codes = [], judge = async () => {}) => {
-    const WAYS = [['KeyW', 'ArrowUp'], ['KeyS', 'ArrowDown'], ['KeyA', 'ArrowLeft'], ['KeyD', 'ArrowRight']], arrows = !codes.some((c) => /^Key[WASD]$/.test(c)) && codes.some((c) => c.startsWith('Arrow')), keys = [...new Set([...codes, 'Space', 'Enter', 'KeyE'])].filter((c) => !WAYS.flat().includes(c) && !/^(Escape|Tab|Backspace|F\d|Meta|Control|Alt)/.test(c))
+    const WAYS = [['KeyW', 'ArrowUp'], ['KeyS', 'ArrowDown'], ['KeyA', 'ArrowLeft'], ['KeyD', 'ArrowRight']], arrows = !codes.some((c) => /^Key[WASD]$/.test(c)) && codes.some((c) => c.startsWith('Arrow')), keys = [...new Set([...codes, 'Space', 'Enter', 'KeyE'])].filter((c) => !WAYS.flat().includes(c) && /^(Key|Digit|Numpad|Arrow|Space|Enter|Shift)/.test(c))
     const tried = new Map(), pick = (l) => l[Math.floor(rnd() * l.length)], LEAVES = /quit|exit|leave|back|close|cancel|reset|delete|^[×x✕]$/i, finger = !!navigator.maxTouchPoints, costs = []; let way, thumb
     for (let t = 0; t < seconds - 1e-6; t += 0.4) {
       const list = pressable().filter((b) => b.at && !/^(input|select)$/.test(b.e.localName)), least = Math.min(...list.map((b) => (tried.get(b.text) ?? 0) + (LEAVES.test(b.text) ? 2.5 : 0)))

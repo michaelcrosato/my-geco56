@@ -23,16 +23,16 @@
   }
 
   // ---- what appears late ----
-  /** The newest thing in the scene that wears a material with this name. What the engine draws by itself, sparks, trails and maps, belongs to no thing. */
+  /** The newest thing in the scene that wears a material with this name, if it came while the game was played. What stood there from the start and was hidden, and what the engine draws by itself, is the engine's to foresee. */
   const wearer = (g, name) => {
-    const of = new Map(g.entities.map((e) => [e._ob, e])); let best; g.scene.traverse((o) => { if (!o.material || ![o.material].flat().some((m) => (m.name || m.type) === name)) return; for (let p = o; p; p = p.parent) { const e = of.get(p); if (e) { if (!best || e.age < best.age) best = e; return } } }); return best && called(best)
+    const of = new Map(g.entities.map((e) => [e._ob, e])); let best; g.scene.traverse((o) => { if (!o.material || ![o.material].flat().some((m) => (m.name || m.type) === name)) return; for (let p = o; p; p = p.parent) { const e = of.get(p); if (e) { if (!best || e.age < best.age) best = e; return } } }); return best && g.time - best.age > 1 ? called(best) : undefined
   }
   const lately = (g) => { const all = g.render?.gpu?.late; if (!all || all.size === found.late.size) return; for (const [what, at] of all) if (!found.late.has(what)) { const name = what.replace(/(, (see-through|mirrored|one sample))+$/, ''); found.late.set(what, { name, at: r1(at), of: g.demo ? undefined : wearer(g, name), scene: g.sceneName }) } }
 
   // ---- goals ----
-  /** A goal that has stood for ten seconds and names something far away, while nothing on the screen points there. */
+  /** A goal that has stood for ten seconds and names something far away, while nothing on the screen points there. In a horror game that may be meant. */
   let goal = { text: '', t: 0 }; const quest = (g) => {
-    const q = g.player?.hud?.quest ?? g.hud?.quest, h = g.player?.entity; if (!q?.text || q.of || !h || g.demo || g.over) { goal = { text: '', t: 0 }; return } if (q.text !== goal.text) goal = { text: q.text, t: g.time }
+    const q = g.player?.hud?.quest ?? g.hud?.quest, h = g.player?.entity; if (!q?.text || q.of || !h || g.demo || g.over || /horror|noir/.test(g.config.look)) { goal = { text: '', t: 0 }; return } if (q.text !== goal.text) goal = { text: q.text, t: g.time }
     if (g.time - goal.t < 10 || found.goals.has(q.text) || /\b(find|search|look for|explore|discover|where)\b/i.test(q.text) || g.root.querySelector('.ui-mark,.ui-map')) return
     const words = q.text.toLowerCase().replace(/[*_]/g, ''), it = g.entities.find((e) => e !== h && e.alive && [e.name, ...e.tags].some((n) => n && n.length > 3 && new RegExp(`\\b${n.toLowerCase().replace(/[^\p{L}\d]+/gu, '[ _-]')}\\b`, 'u').test(words)) && !g.render.toScreen(e.pos).inside && e.dist(h) > 15)
     if (it) found.goals.set(q.text, { of: [...it.tags].find((t) => t.length > 3 && words.includes(t.toLowerCase())) ?? [...it.tags][0], who: called(it), far: Math.round(it.dist(h)) })
@@ -44,7 +44,7 @@
   // ---- words over words ----
   /** Looks at the words of the page as they are now. What is wrong with them for a moment only, while something slides in or out, does not count. */
   window.__gecoLook = async (state) => {
-    const wrong = () => window.__gecoAudit().out, first = wrong().filter((x) => !found.words.has(x)); if (!first.length) return
+    const wrong = () => window.__gecoAudit().out.filter((x) => !x.startsWith("The player's character")), first = wrong().filter((x) => !found.words.has(x)); if (!first.length) return
     for (const a of document.getAnimations()) try { a.finish() } catch { /* one without an end */ } await sleep(40); await window.__gecoRun(0.3); const again = new Set(wrong()); for (const x of first) if (again.has(x)) found.words.set(x, state)
   }
 

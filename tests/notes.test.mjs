@@ -22,8 +22,8 @@ test('sounds: silent, late, out of reach and swallowed by a menu; not those that
   assert.deepEqual(said(out).map((x) => /"(\w+)"/.exec(x)[1]), ['mute', 'bell', 'far', 'menu', 'soft']); assert.match(out[0][0], /main\.ts:2\) is silent: it never gets louder than -68 dB/); assert.match(out[1][0], /heard 2\.0 s after/); assert.match(out[2][0], /3 m from it: its range of 4 m/); assert.match(out[3][1], /bus: 'ui'/)
 })
 test('what is drawn first in the middle of play is told once, with the thing that wore it; the title does not count', () => {
-  assert.deepEqual(lateThings([page()], []), []); const [[what, fix], ...rest] = lateThings([page({ late: [{ name: 'lava', at: 8.2, of: 'boss', scene: 'play' }, { name: 'sky', at: 2, of: 'sky', scene: 'title' }, { name: 'ribbons', at: 2, scene: 'play' /* a trail that the engine draws */ }] }), page({ late: [{ name: 'lava', at: 9, of: 'boss', scene: 'play' }, { name: 'glass', at: 3.1, scene: 'play' }] })], code("new THREE.MeshPhysicalMaterial({ name: 'glass' })"))
-  assert.equal(rest.length, 0); assert.match(what, /^2 things are drawn for the first time.*what wears "glass" at 3 s, "boss" \(lava\) at 8 s/); assert.match(fix, /g\.prepare/)
+  assert.deepEqual(lateThings([page()]), []); const [[what, fix], ...rest] = lateThings([page({ late: [{ name: 'lava', at: 8.2, of: 'boss', scene: 'play' }, { name: 'sky', at: 2, of: 'sky', scene: 'title' }, { name: 'ribbons', at: 2, scene: 'play' /* a trail that the engine draws */ }] }), page({ late: [{ name: 'lava', at: 9, of: 'boss', scene: 'play' }, { name: 'glass', at: 3.1, of: 'jar', scene: 'play' }] })])
+  assert.equal(rest.length, 0); assert.match(what, /^2 things are drawn for the first time.*"jar" \(glass\) at 3 s, "boss" \(lava\) at 8 s/); assert.match(fix, /g\.prepare/)
 })
 test('actions, choices, numbers and listeners that nothing reads or sends; and where a doubt is left, nothing', () => {
   const src = `import { game, tune } from 'geco'\nconst T = tune({ run: 5, gravity: 27, guard: { sight: 9 } })\ngame({ controls: ['zap', 'jump', 'whistle', 'attack'], menu: { options: { pace: ['Slow', 'Fast'], fog: false }, picks: { car: ['red'], hat: ['cap'] } }, play(g) { if (g.input.pressed('jump')) go(T.run, T.guard.sight, g.player.data.hat); if (g.option('fog')) mist()\n g.on('boss_ded', end); g.on('hurt', cry); g.on('won', done); g.emit('won') } })`
@@ -45,7 +45,7 @@ test('all of it in a running game: what is wrong is found where it happens, and 
   const look = async (src) => {
     const b = await buildGame(findGame(path.dirname(file(src)))), s = await openPlay(b, { sees: false, tool: { scene: 'play', quality: 'low', lenient: true } }); assert.equal(s.state, 'ready', JSON.stringify(await s.problems())); await s.page.evaluate(() => { window.__gecoWatch(); window.__gecoCritic() })
     const r = await s.pilot(await compile('await t.wait(0.5); await t.mash(13)', 'x.js')); assert.equal(r.error, undefined, JSON.stringify(r.error)); const found = await s.page.evaluate(() => window.__gecoFound()), rounds = await playRounds(s, 'play', {}); assert.equal(rounds.error, undefined, JSON.stringify(rounds.error)); await s.close()
-    const code = bareCode(b.files), out = [...lateThings([found], code), ...sounds([found], code), ...goals([found]), ...idleThings([found], code, b.config), ...grows(rounds.out, b)]; return { words: found.words, notes: out.map(([a, fix]) => `${a} | ${fix}`) }
+    const code = bareCode(b.files), out = [...lateThings([found]), ...sounds([found], code), ...goals([found]), ...idleThings([found], code, b.config), ...grows(rounds.out, b)]; return { words: found.words, notes: out.map(([a, fix]) => `${a} | ${fix}`) }
   }
   const bad = `import { game, THREE, tune } from 'geco'
 const T = tune({ pace: 1, weight: 3 })
