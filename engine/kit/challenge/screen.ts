@@ -79,7 +79,7 @@ export class ChallengeScreen {
   // ---- the cue ----
   /** Large over whatever is there: it stays while the scene behind it is built, so that nobody waits and then reads. */
   cue(c: ChallengeInfo) {
-    this.uncue(); this.quick = this.last === c.id; this.last = c.id; const { ui } = this.g, S = ui.shell, el = div('ui-cue'), word = div('ui-cue-word'); el.dataset.layer = el.dataset.off = ''; el.append(word, div('ui-cue-goal', ui.rich(c.goal), 'p')); if (c.tip) el.append(div('ui-cue-tip', ui.rich(c.tip), 'p')); ui.el.appendChild(el); ui.el.classList.add('ui-cued') // what was chosen from steps back at once
+    this.uncue(); this.quick = this.last === c.id; this.last = c.id; const { ui } = this.g, S = ui.shell, el = div('ui-cue'), word = div('ui-cue-word'); el.dataset.layer = el.dataset.off = ''; el.setAttribute('role', 'status'); el.append(word, div('ui-cue-goal', ui.rich(c.goal), 'p')); if (c.tip) el.append(div('ui-cue-tip', ui.rich(c.tip), 'p')); ui.el.appendChild(el); ui.el.classList.add('ui-cued') // what was chosen from steps back at once
     const undo = ui.onFit(() => { word.replaceChildren(S.letters(this.word(`do_${c.verb}`), Math.min(ui.w * (ui.tall ? 0.88 : 0.72), 820 * ui.u), Math.min(ui.h * (ui.short ? 0.36 : ui.tall ? 0.2 : 0.3), 190 * ui.u), { rows: 2, align: 'center' }, false).el) })
     this.cued = { el, undo, at: performance.now() }; ui.sound('whoosh', { pitch: 1.25, volume: 0.6 }); ui.later(0.13, () => { if (this.cued?.el === el) ui.sound('hit', { pitch: 0.7, volume: 0.35 }) })
   }

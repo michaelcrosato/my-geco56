@@ -1,7 +1,7 @@
 // Challenges: little games of their own, each one entry of a table. The title, the pause menu, the panel at the end, records and scripts know them by themselves.
 // A scene that is entered with params.challenge is that challenge, whoever sends it there: a card, "Again", a script, a clip of attract mode, the other machines of a session, 52in1.
 import { Vector3 } from 'three'
-import type { Entity } from '../core/entity'
+import { Entity } from '../core/entity'
 import type { Game, Plugin } from '../game'
 import type { LevelItem } from '../ui/menu'
 import type { Shell } from '../ui/shell'
@@ -67,8 +67,8 @@ interface Kept { real: Record<string, any>; lent: Record<string, any>; session: 
 const READ = 1.5, TIP = 0.8, AGAIN = 0.9, LOOK = 0.7
 /** For how long everybody may be dead before it is lost: many games bring people back. */
 const DOWN = 2.5
-/** So close to a place, in metres, is there. */
-const THERE = 1.8
+/** So close to a place is there, in metres, and so close to the outside of a thing. */
+const THERE = 1.8, NEAR = 1.2
 const copy = <T extends object>(o: T): T => JSON.parse(JSON.stringify(o)), tenth = (n: number) => Math.floor(n * 10 + 1e-6) / 10, /** Whole steps, without the crumbs of many small sums. */ whole = (seconds: number) => Math.max(0, Math.round(seconds * HZ) / HZ)
 
 export class Challenges {
@@ -84,7 +84,7 @@ export class Challenges {
     for (const c of this.list) { if (!scenes[c.scene]) fail(`The challenge '${c.id}' plays the scene '${c.scene}', which does not exist.`, suggest(c.scene, Object.keys(scenes))); if (c.players + c.bots > most) fail(`The challenge '${c.id}' is for ${c.players + c.bots} players, computer players counted, but the game has places for ${most}.`, `Say so in game(): players: { max: ${c.players + c.bots} }.`) }
     const { ui } = g, S = ui.shell, W = this.screen, self = this; for (const k in WORDS) S.vocabulary.add(k)
     S.items.push({ id: 'challenges', get label() { return W.word('challenges') }, get note() { return `${self.list.filter((c) => self.best(c.id)?.cleared).length} / ${self.list.length}` }, icon: 'timer', order: 20, run: () => { void this.open() } })
-    S.halts.push({ id: 'challenges', get label() { return W.word('allofthem') }, icon: 'list', order: 15, hidden: () => !g.challenge, run: () => { void this.open() } })
+    S.halts.push({ id: 'challenges', get label() { return W.word('allofthem') }, icon: 'list', order: 15, hidden: () => !g.challenge || S.online /* where nobody ends the round of the others */, run: () => { void this.open() } })
     g.dev.places.push(() => this.list.map((c) => ({ label: `${W.verb(c)} · ${c.goal}`, go: () => { this.start(c.id) } })))
     // A game without levels and modes shows some of them on a title left alone, besides itself.
     if (!S.rounds().length) g.attract.offer(() => [{ name: 'play' }, ...this.list.filter((c) => c.players === 1).slice(0, 4).map((c) => ({ name: c.id, params: { challenge: c.id }, caption: c.goal, seconds: Math.min(12, c.seconds + 2) }))])
@@ -203,7 +203,10 @@ export class Challenges {
   // ---- how far they are ----
   /** How many metres are left to the place, for whoever is nearest. */
   private far(o: ChallengeInfo): number {
-    const { g } = this; let least = Infinity; for (const { entity: e, bot } of g.players) { if (!e || bot) continue; const to = typeof o.to === 'string' ? (g.nearest(e.pos, o.to) as Entity | undefined)?.pos : toVec(o.to as Place, _at, (x, z) => g.groundAt(x, z), 'to'); if (to) least = Math.min(least, Math.max(0, to.distanceTo(e.pos) - (e instanceof Vehicle ? e.half.z + 1 : THERE))) } return least
+    const { g } = this; let least = Infinity; for (const { entity: e, bot } of g.players) {
+      if (!e || bot) continue; const it = typeof o.to === 'string' ? g.nearest(e.pos, o.to) as Entity | undefined : o.to instanceof Entity ? o.to : undefined; if (!it && typeof o.to === 'string') continue
+      const d = it ? outside(it, e.pos) - NEAR : toVec(o.to as Place, _at, (x, z) => g.groundAt(x, z), 'to').distanceTo(e.pos) - THERE; least = Math.min(least, Math.max(0, d - (e instanceof Vehicle ? e.half.z : 0)))
+    } return least
   }
   private count(o: ChallengeInfo): number {
     if (o.of) { for (const e of this.g.all(o.of)) this.things.add(e); let n = this.gone; for (const e of this.things) if (!e.alive) n++; return this.taken = n }
@@ -239,7 +242,7 @@ export class Challenges {
   /** The one to play after this: the next that is still open, else the next. */
   private after(id: string) { const list = this.fit, i = list.findIndex((c) => c.id === id), rest = [...list.slice(i + 1), ...list.slice(0, i)]; return rest.find((c) => !this.best(c.id)?.cleared) ?? rest[0] }
   private panel(c: Challenge, how: ChallengeResult['how'], was: ChallengeBest | undefined, fresh: boolean) {
-    const { g } = this, S = g.ui.shell, W = this.screen, { o } = c, next = this.after(o.id), again = () => this.start(o.id), chips = o.kind === 'reach' && c.cleared ? [{ name: W.word('time'), value: `${plain(c.time)} s`, fresh: fresh && !!was }] : []
+    const { g } = this, S = g.ui.shell, W = this.screen, { o } = c, next = this.after(o.id), again = () => this.start(o.id), chips = o.kind === 'reach' && c.cleared ? [{ name: W.word('time'), value: `${plain(c.time)} s`, fresh: fresh && !!was?.cleared }] : []
     if (was && !fresh && this.record(o, was) !== this.record(o, c)) chips.push({ name: S.word('best'), value: this.record(o, was), fresh: false }); else if (was && o.kind !== 'reach') chips.push({ name: S.word('best'), value: this.record(o, c), fresh: true })
     const more = [S.button(S.word(c.cleared ? 'again' : 'retry'), 'restart', again, c.cleared && next ? '' : 'ui-lead')]; if (next) more.splice(c.cleared ? 0 : 1, 0, S.button(S.word('next'), 'next', () => this.start(next.id), c.cleared ? 'ui-lead' : '')); more.push(S.button(W.word('allofthem'), 'list', () => { void this.open() }))
     S.showEnd(c.cleared, { title: W.word(c.cleared ? o.kind === 'most' ? 'welldone' : 'cleared' : c.score >= c.target * 0.8 ? 'close' : how === 'time' ? 'timeup' : 'missed'), tip: c.cleared ? undefined : o.tip, mood: 'proud' }, {
@@ -249,6 +252,8 @@ export class Challenges {
   /** @internal */ frame(dt: number) { const c = this.now; if (!c) return; this.signs?.look(dt); this.screen.draw(c) }
 }
 const _at = new Vector3()
+/** From a place to the outside of a thing: nobody gets to the middle of a mill. */
+function outside(e: Entity, from: Vector3) { let d = e.pos.distanceTo(from); for (const c of e.body?.colliders ?? []) { const q = c.projectPoint(from, true)?.point; if (q) d = Math.min(d, Math.hypot(q.x - from.x, q.y - from.y, q.z - from.z)) } return d }
 
 /** Its clock starts before anybody moves, and it judges when everybody has. */
 export const challengePlugin: Plugin = {
