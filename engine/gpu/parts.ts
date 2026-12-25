@@ -62,7 +62,7 @@ fn raised(n: vec3f, flat: vec3f, ax: vec3f, ay: vec3f, h: vec2f) -> vec3f { let 
 // ---- the thing that is drawn ----
 part('object', /* wgsl */`
 #include globals
-/// What the engine keeps of every thing: where it stands (three rows of its matrix), its own colour, tint and flash (colour and how much), and more: light of its own, the first of its bones, a number to tell it from others, how much of it is there.
+/// What the engine keeps of every thing: where it stands (three rows of its matrix; of a sprite the third column says where its middle is), its own colour, tint and flash (colour and how much), and more: light of its own, the first of its bones, a number to tell it from others, how much of it is there.
 struct Obj { a: vec4f, b: vec4f, c: vec4f, color: vec4f, tint: vec4f, flash: vec4f, more: vec4f }
 #if GL
 // WebGL2 has no buffers that a shader can read where it likes: there these are textures, 1024 rows of four in a line.
