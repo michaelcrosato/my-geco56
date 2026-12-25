@@ -132,7 +132,7 @@ export class Input {
   }
   /** @internal actions the game itself has asked about */ readonly _asked = new Set<string>(); /** @internal the engine is asking */ _own = false
   private bit(name: string, where: string) {
-    if (!this._own && where !== 'released') this._asked.add(name)
+    if (!this._own && where !== 'released' && where !== 'set') this._asked.add(name) // whoever presses one does not ask for it
     const i = this.g.inputs.index.get(name); if (i !== undefined) return i
     fail(`input.${where}('${name}'): the game has no action called "${name}".`, `${suggest(name, this.g.inputs.index.keys())} Add it in game({ controls: { ${name}: true } }).`)
   }
