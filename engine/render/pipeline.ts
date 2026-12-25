@@ -203,7 +203,7 @@ export class Pipeline {
     // From here on the alpha says how much of the solid scene still shows. Effects cover it, and ink lines and the faded backdrop with it.
     const blank = P.ink > 0 || this.backdrop > 0; if (blank) this.run(this.fx('blank'), face(T.color))
     // 3. water, glass, particles
-    const on: Canvas = { ...face(T.color), depth: T.depth.faces[0] && T.depthFace, depthFormat: T.depth.made }, late = drawer.pick('late', this.sight, drawer.on(on)), covered = late.length > 0
+    const on: Canvas = { ...face(T.color), depth: T.depth.faces[0] && T.depthFace, depthFormat: T.depth.made }, late = drawer.pick('late', this.sight, drawer.on(on)), covered = late.length > 0; let firm = T.depth /* what ink lines take for solid */
     if (covered) {
       // what lies behind: the picture that was just kept for the next one, or a copy
       if (!taken && this.needsCopy > 0) { const x = this.fx('copy'); x.uniforms.tMap.value = T.color; this.run(x, face(T.copy)) }
@@ -211,7 +211,7 @@ export class Pipeline {
       drawer.near(late, this.sight).forEach((list, i) => { if (!list.length) return; const to = T.needNear(i), u = i ? SHAPES : GLASS; this.nearest(list, to); if (u.value !== to) { u.value = to; for (const r of late) if ((r.m as Shader).uniforms?.glassDepth === u) r.dress.again() } })
       const g0 = this.group, behind: Shared = { ...maps, sceneDepth: T.depth.card.view, sceneColor: shown?.card.view }; this.group = gpu.group0(behind); if (!out) for (const f of this.stages.late) f(this, view); this.group = g0
       // Shaders read the depth of the solid scene, and nobody can write to what is being read: what is seen through and hides what lies behind it gets a depth of its own. From then on that one counts: focus, beams, ink lines and the backdrop go by such surfaces too.
-      const deep = late.some((r) => writes(r.m)) ? T.needDeep() : undefined; if (deep) this.run(this.second(T), deep.on, { depth: true })
+      const wet = P.ink > 0 && late.some((r) => r.m.userData.skin), deep = wet || late.some((r) => writes(r.m)) ? T.needDeep() : undefined; if (deep) { this.run(this.second(T), deep.on, { depth: true }); if (!wet) firm = deep.sheet }
       const pass = gpu.pass(deep ? { ...on, depth: deep.on.depth } : on, { label: 'late', clear: null, depth: deep ? 'load' : 'read' }); drawer.draw(pass, late, this.sight, gpu.group0(behind, false, 'late'), at); pass.end(); if (deep) this.group = gpu.group0({ ...maps, sceneDepth: deep.sheet.card.view })
       // Water is seen through and yet a surface: focus, beams, ink lines and the backdrop go by it, not by what lies under it. Its material says so: userData.skin.
       if (blank || Q.dof && P.dof > 0 || Q.rays && P.rays > 0 && sunVisible > 0) { const skins = drawer.pick('skin', this.sight, drawer.on(T.onDepth)); if (skins.length) { const pass = gpu.pass(deep?.on ?? T.onDepth, { label: 'skins', depth: 'load' }); drawer.draw(pass, skins, this.sight, gpu.group0(maps, false, 'skin'), at); pass.end() } }
@@ -242,7 +242,7 @@ export class Pipeline {
     // 6. focus
     const dof = Q.dof && P.dof > 0 && persp; if (dof) { const x = this.fx('dof'); x.uniforms.tMap.value = src; x.uniforms.focus.value.set(P.focus, P.focusRange, P.dof); x.uniforms.aspect.value = w / h; this.run(x, face(T.needDof())); F.tDof.value = T.needDof() }
     // 7. ink
-    const ink = persp ? P.ink * Math.max(1, h / 1080) : 0; if (ink > 0) { const t = T.needInk(), x = this.fx('ink'); x.uniforms.step.value.set(ink / w, ink / h); this.run(x, { ...face(t), colors: [t.faces[0]] }); gpu.pictures.halve(t.tex, gpu.encoder); F.tInk.value = t }
+    const ink = persp ? P.ink * Math.max(1, h / 1080) : 0; if (ink > 0) { const t = T.needInk(), x = this.fx('ink'); x.uniforms.step.value.set(ink / w, ink / h); x.uniforms.tSolid.value = firm; this.run(x, { ...face(t), colors: [t.faces[0]] }); gpu.pictures.halve(t.tex, gpu.encoder); F.tInk.value = t }
     // 8. the grade
     F.tMap.value = src; F.res.value.set(w, h); F.time.value = GLOBALS.gTime.value % 100
     const L = this.room > 0 ? this.lamplight : undefined, k = this.room, num = (n: 'saturation' | 'warmth' | 'split') => L?.to[n] !== undefined && P[n] === L.from[n] ? P[n] + (L.to[n]! - P[n]) * k : P[n], col = (n: 'shadows' | 'highlights', v: Vector3) => { v.fromArray(P[n]); if (L?.to[n] && P[n].every((x, i) => x === L.from[n][i])) v.lerp(_tint.fromArray(L.to[n]!), k) }
@@ -379,7 +379,7 @@ class Targets {
   needDeep() { if (!this.deep) { const sheet = this.sheet('depth, seen through', this.w, this.h, this.depth.made); this.deep = { sheet, on: { ...this.onDepth, depth: sheet.tex.createView() } } } return this.deep }
   needNear(i: number) { return this.nears[i] ??= this.sheet('near bodies', this.w, this.h, 'depth32float') }
   needDof() { return this.dof ??= this.sheet('focus', this.a, this.b, HDR) }
-  needInk() { return this.ink ??= this.sheet('ink', this.a, this.b, 'r8unorm', { mips: Math.floor(Math.log2(Math.max(this.a, this.b))) + 1 }) }
+  needInk() { return this.ink ??= this.sheet('ink', this.a, this.b, 'rg8unorm', { mips: Math.floor(Math.log2(Math.max(this.a, this.b))) + 1 }) }
   dispose() { for (const s of this.all) s.dispose() }
 }
 /** A small tiling random texture, for shaders. */
