@@ -35,8 +35,8 @@ export const storyPlugin: Plugin = {
     g.cutscene = async (script, o = {}) => {
       if (typeof script !== 'function') fail('g.cutscene() needs a function.', "Example: await g.cutscene(async () => { await g.camera.shot([0, 5, 9], [4, 3, 6], boss, boss, 3); await g.say(boss, 'You!') }).")
       if (g.filming) { await script(); return }
-      g.filming = true; if (o.bars !== false) bars.dataset.on = '1'; g.emit('filming', true); const held = g.players.map((p) => { const c: any = p.entity, was = c?.steers; if (c) { c.steers = false; c.move?.({ x: 0, z: 0 }) } return [c, was] }), free = new Set<unknown>(); let press = 0
-      const word = (k: Word) => g.ui?.shell.word(k) ?? k, hint = (on: boolean) => { if (on) bars.dataset.hint = '1'; else delete bars.dataset.hint }, lone = () => g.inputs.devices.kind(g.player) === 'touch'; tapped = false; label.style.setProperty('--k', '0'); label.textContent = word(lone() ? 'skip' : 'hold'); if (o.skip !== false && lone()) hint(true)
+      g.filming = true; if (g.challenge) g.hurry = 14 /* nobody watches a film against the clock */; else if (o.bars !== false) bars.dataset.on = '1'; g.emit('filming', true); const held = g.players.map((p) => { const c: any = p.entity, was = c?.steers; if (c) { c.steers = false; c.move?.({ x: 0, z: 0 }) } return [c, was] }), free = new Set<unknown>(); let press = 0
+      const word = (k: Word) => g.ui?.shell.word(k) ?? k, hint = (on: boolean) => { if (on) bars.dataset.hint = '1'; else delete bars.dataset.hint }, lone = () => g.inputs.devices.kind(g.player) === 'touch'; tapped = false; label.style.setProperty('--k', '0'); label.textContent = word(lone() ? 'skip' : 'hold'); if (o.skip !== false && !g.challenge && lone()) hint(true)
       const stop = g.update((dt) => {
         if (o.skip === false || g.hurry > 1) return; let any = false
         // What somebody held already when it began, such as attack or sprint, counts once it was let go.

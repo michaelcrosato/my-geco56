@@ -315,12 +315,15 @@ export class Shell {
   /** The players were turned into computer players for the title. */ private acted = false
   /** @internal somebody chose who plays */ seated = false
   /** One person alone, by a button or a mode made for that. */ private solo = false
-  /** @internal Who plays a clip of attract mode: one person, whose buttons the clip presses, with computer players in the other seats; or, where the game has some, computer players only, as behind the title. */
-  cast(person: boolean) {
-    const { g } = this, p = g.config.players, o = typeof p === 'object' ? p : {}, people = person || !o.bots ? Math.max(1, o.min ?? 1) : 0; g.inputs.setPlayers(people || (o.max ?? 1)); this.solo = this.acted = false; this.seated = !people
-    for (const x of g.players) { x.bot = !people; if (!people) x.name = `CPU ${x.index + 1}`; else if (/^CPU \d+$/.test(x.name) || x.data.$named === x.name) x.name = `${this.word('player')} ${x.index + 1}`; for (const k in this.o.picks) delete x.data[k] }
+  /**
+   * @internal Who plays next without a lobby, in a clip of attract mode or a challenge: so many people at this machine, and so many computer players beside them. Without a number for those the game fills its
+   * seats as it always does; with nobody in front of the machine, where the game has computer players, they play alone, as behind the title.
+   */
+  cast(people: number, bots?: number) {
+    const { g } = this, p = g.config.players, o = typeof p === 'object' ? p : {}, here = people || !o.bots ? Math.max(1, people, bots === undefined ? o.min ?? 1 : 1) : 0; g.inputs.setPlayers(here ? here + (bots ?? 0) : o.max ?? 1); this.solo = this.acted = false; this.seated = !here || bots !== undefined
+    for (const x of g.players) { const bot = x.bot = x.index >= here, n = x.index + 1; if (bot) x.name = `CPU ${n - here}`; else if (/^CPU \d+$/.test(x.name) || x.data.$named === x.name) x.name = `${this.word('player')} ${n}`; for (const k in this.o.picks) delete x.data[k] }
   }
-  /** @internal The clip is over: whoever comes next is seated anew. */ uncast() { this.acted = true; this.seated = false }
+  /** @internal That is over: whoever comes next is seated anew. */ uncast() { this.acted = true; this.seated = false }
   private showHome(lit?: string) {
     const { ui, g } = this; this.covers = true; this.home?.remove(); this.motes = undefined
     const t = ui.current, el = this.home = div(`ui-screen ui-home ui-${t.layout}`); el.dataset.layer = ''; el.innerHTML = '<div class="ui-scrim"></div><div class="ui-frame"><i></i></div><div class="ui-logo"></div><nav class="ui-nav"></nav>'
@@ -545,7 +548,7 @@ export class Shell {
     const { g } = this, w = (k: Word) => this.word(k), all: (Row & { order: number })[] = [
       { id: 'resume', label: w('resume'), icon: 'play', main: true, order: 0, run: () => this.resume() }, { id: 'how', label: w('how'), icon: 'help', order: 30, run: () => { this.howto() } }, { id: 'settings', label: w('settings'), icon: 'gear', order: 40, run: () => { this.settings() } }, ...this.o.pause.map((r) => ({ ...r, order: kindOf(r) === 'words' ? -1 : 20 })), ...this.halts.flatMap(({ order, ...r }) => rowsOf(g, [r], 'shell.halts').map((x) => ({ ...x, order }))),
     ]
-    if (!this.online) all.push({ id: 'restart', label: w('restart'), icon: 'restart', order: 10, run: () => this.sure('restart', () => this.go(g.sceneName, g.sceneParams)) }); if (this.hasTitle) all.push({ id: 'quit', label: w('quit'), icon: 'exit', order: 90, run: () => this.online ? this.quit() : this.sure('quit', () => this.quit()) })
+    if (!this.online) all.push({ id: 'restart', label: w('restart'), icon: 'restart', order: 10, run: () => this.sure('restart', () => g.challenge ? g.challenges.start(g.challenge.id) : this.go(g.sceneName, g.sceneParams)) }); if (this.hasTitle) all.push({ id: 'quit', label: w('quit'), icon: 'exit', order: 90, run: () => this.online ? this.quit() : this.sure('quit', () => this.quit()) })
     return all.sort((a, b) => a.order - b.order)
   }
   /** Somebody asks for a pause. Everybody who listens hears who it was; without the engine's menus that is all. why: 'gone', the controller of that player is not there any more. */
@@ -565,7 +568,7 @@ export class Shell {
   /** Asks before a round that has gone on for a while is thrown away, and says what is lost. */
   private sure(what: 'restart' | 'quit', go: () => void) {
     const { g, ui } = this, played = g.time + (what === 'quit' ? this.past : 0); if (played < 30 || g.over) { go(); return }
-    const n = Math.round(played / 60), own = this.o.words, text = n < 2 && (own?.sure1 || !own?.sure) ? this.word('sure1') : this.word('sure').replace('{n}', String(Math.max(1, n))), s = this.sheet(`${this.word(what)}?`, `<p>${ui.rich(text)}${this.goods !== this.stock ? ` ${ui.rich(this.word('saved'))}` : ''}</p>`, { cls: 'ui-sure' }), foot = div('', '', 'footer')
+    const n = Math.round(played / 60), own = this.o.words, text = n < 2 && (own?.sure1 || !own?.sure) ? this.word('sure1') : this.word('sure').replace('{n}', String(Math.max(1, n))), s = this.sheet(`${this.word(what)}?`, `<p>${ui.rich(text)}${this.goods !== this.stock && !g.challenge ? ` ${ui.rich(this.word('saved'))}` : ''}</p>`, { cls: 'ui-sure' }), foot = div('', '', 'footer')
     const stay = this.button(this.word('keep'), 'play', () => this.resume(), 'ui-lead'); foot.append(this.button(this.word(what), what === 'quit' ? 'exit' : 'restart', go), stay); s.el.querySelector('.ui-panel')!.appendChild(foot); ui.nav.focus(stay, true)
   }
   private free?: () => void
@@ -575,11 +578,11 @@ export class Shell {
   }
   /** Leaves the round for the title. */
   quit() { this.g.emit('quit'); this.go(this.hasTitle ? 'title' : 'play') }
-  private get hasTitle() { return !!this.g.sceneTable().title }
+  /** @internal */ get hasTitle() { return !!this.g.sceneTable().title }
 
   // ---- winning and losing ----
   end(won: boolean, o: EndOptions) {
-    const { g } = this; if (g.over || g.demo) return
+    const { g } = this; if (g.over || g.demo || g.challenges?.ends(won)) return // a challenge has an end of its own
     for (const [name, value] of Object.entries(o.best ?? {})) if (typeof value !== 'number' || !Number.isFinite(value)) fail(`g.${won ? 'win' : 'lose'}({ best }): ${name} is ${JSON.stringify(value)}, which is not a number.`, 'Give times in seconds: best: { Time: g.time }.')
     this.old(undefined, true); g.over = true; g.won = won; g.emit(won ? 'win' : 'lose', o); for (const p of g.players) if (won && p.entity) p.entity.safe = 1e9; if (g.attract?.now) return // a clip keeps nothing and shows no panel: it ends a moment later
     // Who has turned numbers or cheated sees what came of it, but nothing of that is a record.
@@ -615,20 +618,21 @@ export class Shell {
     all.forEach(([k, v], i) => { const row = rows.find((r) => r[0].toLowerCase() === k.toLowerCase()) ?? (i ? undefined : rows.find((r) => /^best\b/i.test(r[0]))); if (row) row[1] = say(k, v); else fresh.push([all.length > 1 ? k : this.word('best'), say(k, v)]) })
     return { facts: [...fresh, ...rows].filter((r): r is [string, string] => r[1] !== undefined && r[1] !== '') }
   }
-  private showEnd(won: boolean, o: EndOptions) {
-    const { g, ui } = this, mood: Mood = o.mood ?? (ui.grave ? 'bleak' : 'proud'), slow = mood !== 'proud' && (won || ui.grave || !!o.mood), beside = g.render.rigs.length === 1 && !slow, el = div(`ui-screen ui-end ${won ? 'ui-won' : 'ui-lost'} ${slow ? `ui-slow ui-${mood} ${won ? '' : 'ui-quick'}` : ''} ${beside ? 'ui-beside' : ''} ${o.scores?.length ? 'ui-many' : ''}`, '<div class="ui-veil"></div>'), res = div('ui-res'), t = ui.current; el.dataset.layer = ''; this.covers = true; if (slow) { for (const s of TOLL[mood as 'bleak' | 'calm']) ui.sound(s as any, { volume: won ? 0.5 : 0.4 }) } else ui.sound(won ? 'win' : 'lose')
+  /** @internal own: what a challenge shows in place of figures and buttons. */
+  showEnd(won: boolean, o: EndOptions, own?: { body: HTMLElement; buttons: HTMLElement[]; sound: string; back?: () => void; press?: Layer['press'] }) {
+    const { g, ui } = this, mood: Mood = o.mood ?? (ui.grave ? 'bleak' : 'proud'), slow = mood !== 'proud' && (won || ui.grave || !!o.mood), beside = g.render.rigs.length === 1 && !slow, el = div(`ui-screen ui-end ${won ? 'ui-won' : 'ui-lost'} ${slow ? `ui-slow ui-${mood} ${won ? '' : 'ui-quick'}` : ''} ${beside ? 'ui-beside' : ''} ${o.scores?.length ? 'ui-many' : ''}`, '<div class="ui-veil"></div>'), res = div('ui-res'), t = ui.current; el.dataset.layer = ''; this.covers = true; if (slow) { for (const s of TOLL[mood as 'bleak' | 'calm']) ui.sound(s as any, { volume: won ? 0.5 : 0.4 }) } else ui.sound(own?.sound ?? (won ? 'win' : 'lose'))
     if (won && !slow && !ui.grave && o.stars !== 0) { this.burst = new Confetti(t.party, ui.themeName === 'pixel'); el.appendChild(this.burst.el) }
     const head = div('ui-headline'); res.appendChild(head); let table: ReturnType<Ui['standings']['list']> | undefined
     if (o.stars !== undefined && !(slow && ui.grave)) { const n = clamp(Math.round(o.stars), 0, 3), s = div('ui-stars', `<div class="ui-s">${ui.icon('star')}</div>`.repeat(3)); res.appendChild(s); for (let i = 0; i < n; i++) ui.later(0.45 + i * 0.3, () => { s.children[i].appendChild(div('ui-y', ui.icon('star'))); ui.sound('coin', { pitch: 1 + i * 0.14 }) }) }
     const by = typeof o.by === 'string' ? o.by : o.by?.name; if (by) res.appendChild(div('ui-txt', `<b>${esc(this.word('by').replace('{who}', by))}</b>`, 'p'))
     if (o.text) res.appendChild(div('ui-txt', ui.rich(o.text), 'p')); if (o.tip) res.appendChild(div('ui-txt', `<i>${ui.rich(o.tip)}</i>`, 'p'))
     if (o.scores?.length) { const list = div(''); table = ui.standings.list(list, o.scores, won ? 'g.win' : 'g.lose'); res.appendChild(list) }
-    const stats = Object.entries(o.stats ?? {}); if (stats.length || this.marks.length) { const box = div('ui-stats'), tally = new Tally(ui, 0.35 + (o.stars ? 0.45 + o.stars * 0.3 : 0)); res.appendChild(box); this.fx.push((dt) => { tally.frame(dt); return !tally.done }); for (const m of this.marks) box.appendChild(div(`ui-stat ui-best ${m.fresh ? 'ui-fresh' : ''}`, `<b>${esc(amount(m.name, m.value))}</b><span>${esc(m.name)}</span><i>${m.fresh ? `${ui.icon('star')}${esc(this.word('record'))}` : m.was === undefined ? '' : `${esc(this.word('best'))} ${esc(amount(m.name, m.now))}`}</i>`)); if (this.marks.some((m) => m.fresh)) ui.later(0.9, () => ui.sound('ui_ok'))
+    if (own) res.appendChild(own.body); const stats = Object.entries(o.stats ?? {}); if (!own && (stats.length || this.marks.length)) { const box = div('ui-stats'), tally = new Tally(ui, 0.35 + (o.stars ? 0.45 + o.stars * 0.3 : 0)); res.appendChild(box); this.fx.push((dt) => { tally.frame(dt); return !tally.done }); for (const m of this.marks) box.appendChild(div(`ui-stat ui-best ${m.fresh ? 'ui-fresh' : ''}`, `<b>${esc(amount(m.name, m.value))}</b><span>${esc(m.name)}</span><i>${m.fresh ? `${ui.icon('star')}${esc(this.word('record'))}` : m.was === undefined ? '' : `${esc(this.word('best'))} ${esc(amount(m.name, m.now))}`}</i>`)); if (this.marks.some((m) => m.fresh)) ui.later(0.9, () => ui.sound('ui_ok'))
       for (const [k, v] of stats) if (!this.marks.some((m) => m.name === k)) { const s = div('ui-stat', `<b></b><span>${esc(k)}</span>`); box.appendChild(s); tally.add(s, s.firstElementChild as HTMLElement, v) } }
-    if (!this.counts) res.appendChild(div('ui-txt ui-uncounted', esc(g.dev.uncounted), 'p'))
+    if (!this.counts && !own) res.appendChild(div('ui-txt ui-uncounted', esc(g.dev.uncounted), 'p'))
     const at = this.run.level ? this.run.list.indexOf(this.run.level) : -1, after = at >= 0 ? this.run.list[at + 1] : undefined, nx = o.next === false ? undefined : o.next ?? (won && after ? { label: undefined } : undefined), btns = div('ui-btns')
     if (nx) btns.appendChild(this.button(nx.label ?? this.word('next'), 'next', () => { if (o.next) this.go(nx.scene ?? g.sceneName, nx.params ?? g.sceneParams); else this.start(this.run.mode, after!, this.run.list) }, 'ui-lead'))
-    const point = won ? undefined : pointName(g), again = this.button(this.word(won ? 'again' : 'retry'), 'restart', () => point === undefined ? this.go(g.sceneName, g.sceneParams) : resume(g), nx ? '' : 'ui-lead'); if (point) again.querySelector('.ui-bt')!.appendChild(div('', esc(point), 'small')); btns.append(again); if (this.hasTitle) btns.append(this.button(this.word('menu'), 'home', () => this.quit())); res.appendChild(btns); el.appendChild(res); ui.put(el)
+    const point = won || own ? undefined : pointName(g), again = this.button(this.word(won ? 'again' : 'retry'), 'restart', () => point === undefined ? this.go(g.sceneName, g.sceneParams) : resume(g), nx ? '' : 'ui-lead'); if (point) again.querySelector('.ui-bt')!.appendChild(div('', esc(point), 'small')); if (own) btns.replaceChildren(...own.buttons); else btns.append(again, ...(this.hasTitle ? [this.button(this.word('menu'), 'home', () => this.quit())] : [])); res.appendChild(btns); el.appendChild(res); ui.put(el)
     // On a wide screen it stands beside the picture, on an upright one below it: who won stays in view.
     // What is too high for the screen gets its figures in one line, a smaller headline and smaller stars, in this order: the buttons stay on the screen.
     const undo = ui.onFit(() => {
@@ -638,7 +642,7 @@ export class Shell {
       if (over()) res.classList.add('ui-snug'); if (over()) title(0.8); if (over()) { res.classList.add('ui-crowd'); table?.fit() } if (over()) title(0.6)
     }); table?.slide(); if (beside) this.aside = 0
     // Whoever is still hammering the attack button must not leave by accident.
-    const layer: Layer = { el, at: null, calm: slow && won ? 3.6 : 0.7, press: (m) => !!table?.scroll(m) }; this.fx.push((dt) => (layer.calm! -= dt) > 0); (layer as any).undo = undo
+    const layer: Layer = { el, at: null, calm: slow && won ? 3.6 : own ? 0.45 : 0.7, back: own?.back, press: (m, ...x) => !!table?.scroll(m) || own?.press?.(m, ...x) }; this.fx.push((dt) => (layer.calm! -= dt) > 0); (layer as any).undo = undo
     ui.nav.open(layer); this.ends = { el, layer }; ui.gate(); this.hints()
   }
   private ends?: { el: HTMLElement; layer: Layer }

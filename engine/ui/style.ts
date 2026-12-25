@@ -519,6 +519,7 @@ const BASE = /* css */`
 @keyframes ui-turn{0%,20%{transform:rotate(0)}60%,100%{transform:rotate(90deg)}}
 @media (prefers-reduced-motion:reduce){.ui-root *{animation-duration:.01s!important;animation-delay:0s!important;transition-duration:.01s!important}}
 `
-const units = (css: string) => css.replace(/(-?\d*\.?\d+)([ut])\b/g, (_, n, k) => k === 'u' ? `calc(var(--u)*${n})` : `max(var(--g-min),calc(var(--u)*${n}))`)
+/** @internal "12u" and "13t" in a stylesheet of another part of the engine. */
+export const units = (css: string) => css.replace(/(-?\d*\.?\d+)([ut])\b/g, (_, n, k) => k === 'u' ? `calc(var(--u)*${n})` : `max(var(--g-min),calc(var(--u)*${n}))`)
 /** The whole stylesheet for a theme. */
 export const stylesheet = (t: Theme) => units(BASE + t.css(t) + GRAVE_CSS).replace(/\/\*[^]*?\*\//g, '').replace(/\n+/g, '\n')

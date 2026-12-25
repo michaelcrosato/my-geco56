@@ -3,7 +3,7 @@
 import type { Vector3 } from 'three'
 import type { Entity } from '../core/entity'
 import { fail, GecoError, report, suggest, warn } from '../core/errors'
-import { visit } from '../core/save'
+import { REACHED, visit } from '../core/save'
 import { HZ, STEP } from '../core/time'
 import type { Game, Plugin } from '../game'
 import { Bot } from '../play/bot'
@@ -55,8 +55,6 @@ interface Cut { at: number; view: ClipView; of?: string }
 interface Showing { clip: Clip; round: boolean; done: () => void; t: number; end: number; bots: Bot[]; reads?: Bot; cuts: Cut[]; now?: Cut; lens?: Lens; kept?: { save: Record<string, any>; session: Record<string, any>; visit: Record<string, any>; run: Shell['run'] } }
 /** Seconds without input on the title until the first clip. For how long a clip that was asked for by name stands after its end, so that its film does not end in the title. How long a menu that comes up in a clip can be read. */
 const QUIET = 10, STAYS = 4, READS = 1.8
-/** What the engine keeps about somebody's play. The other names with $ are settings of the device, which hold in a clip as well. */
-const REACHED = /^\$(won|best|lost|last|options|picks|point|campaign|battle|town|own)/
 /** Keys that do not say that somebody wants to play, and those that browsers need themselves. */
 const DUMB = /^(Audio|Media|Browser|Launch|Power|Print|Caps|NumLock|Alt|Control|Meta|OS|F\d)/
 const copy = (o: object): Record<string, any> => JSON.parse(JSON.stringify(o))
@@ -123,7 +121,7 @@ export class Attract {
     this.moving = false; if (!n) return; this.next = undefined; this.showing = n; this.now = n.clip.name; n.kept = { save: g.save, session: g.session, visit: { ...visit(g) }, run: S.run }; const mine = copy(g.save), loud = mine.$sound ?? 1
     // A save as of somebody new, with the settings of this device; on the title it plays more quietly.
     g.save = { ...Object.fromEntries(Object.entries(mine).filter(([k]) => k[0] === '$' && !REACHED.test(k))), ...copy(g.config.save ?? {}), ...copy(n.clip.save ?? {}), ...(n.round ? { $sound: loud === true ? 0.6 : loud * 0.6 } : {}) }; g.session = {}
-    S.cast(!!n.clip.play); Object.assign(this.params!, S.chosen(n.clip.scene, { seed: n.clip.seed ?? (n.clip.made && n.round ? `${n.clip.name} ${++this.turn}` : n.clip.name), ...n.clip.params }))
+    S.cast(+!!n.clip.play); Object.assign(this.params!, S.chosen(n.clip.scene, { seed: n.clip.seed ?? (n.clip.made && n.round ? `${n.clip.name} ${++this.turn}` : n.clip.name), ...n.clip.params }))
   }
   /** @internal */ sceneStart() {
     const { g } = this, s = this.showing; g.inputs.devices.stir ??= () => { this.stir() }; if (!s) return; s.lens = new Lens(g); if (!this.params) { if (g.sceneName === 'title') { this.moving = true; this.sceneEnd() } return } // the game itself went on into another scene: so does the clip, but not into the title
@@ -181,7 +179,7 @@ export class Attract {
   }
   /** @internal */ frame(dt: number) {
     const { g } = this, S = g.ui.shell, s = this.showing, { top } = g.ui.nav; if (this.calm && (this.calm.calm! -= dt) <= 0) this.calm = undefined
-    if (this.next && !this.params && g.sceneName && !g._leaving && !this.rushing) { this.moving = true; S.go(this.next.clip.scene, this.params = {}) }
+    if (this.next && !this.params && g.sceneName && !g._leaving && !this.rushing) { this.moving = true; const { scene, params: p } = this.next.clip; S.go(scene, this.params = p?.challenge === undefined ? {} : { challenge: p.challenge }) }
     if (s && !this.rushing) {
       if (g.paused) for (this.owed += dt; this.owed >= STEP; this.owed -= STEP) { this.beat(); this.pay(s, STEP) } this.film(s)
       if (!g.ui.busy) this.asked = 0; else if ((this.asked += dt) > READS) { this.asked = 0; s.reads?.answer() }

@@ -201,11 +201,11 @@ export class Siege {
   }
   /** The last wave is beaten: a moment of joy, then the panel. */
   private hold() {
-    const g = this.g, k = this.keep?.pos; this.ended = true; g.emit('wave_clear', this.n); g.emit('waves_done'); g.music?.mood?.(0); g.speed = 1; g.sfx('cheer'); if (!g.net?.enabled) g.slowmo(0.35, 0.8); g.hud.banner('Held!', `${g.state.lives} of ${this.most} left`); for (let i = 0; i < 5; i++) g.after(i * 0.35, () => { if (k) g.fx('fireworks', [k.x + g.range(-3, 3), 3.4, k.z + g.range(-2, 2)], { scale: 0.55 }) })
+    const g = this.g, k = this.keep?.pos; this.ended = true; g.emit('wave_clear', this.n); g.emit('waves_done'); if (g.challenge) { g.win(); return } g.music?.mood?.(0); g.speed = 1; g.sfx('cheer'); if (!g.net?.enabled) g.slowmo(0.35, 0.8); g.hud.banner('Held!', `${g.state.lives} of ${this.most} left`); for (let i = 0; i < 5; i++) g.after(i * 0.35, () => { if (k) g.fx('fireworks', [k.x + g.range(-3, 3), 3.4, k.z + g.range(-2, 2)], { scale: 0.55 }) })
     g.after(2.6, () => { if (this.o.onWin) { guard('g.siege onWin', () => this.o.onWin!()); return } const part = g.state.lives / this.most; g.win({ text: part >= 0.9 ? 'Hardly anybody got through.' : this.advice(), stars: part >= 0.9 ? 3 : part >= 0.5 ? 2 : 1, stats: { Lives: `${g.state.lives} / ${this.most}`, Beaten: this.beaten, ...this.finest() } }) })
   }
   private fall() {
-    const g = this.g, k = this.keep; this.ended = true; this.todo = []; g.speed = 1; g.music?.mood?.(0); if (k) { g.fx('explosion', k.pos, { scale: 0.9 }); g.after(0.4, () => { g.fx('explosion_small', [k.pos.x + 0.5, 1, k.pos.z], { scale: 1.2 }); g.fx('smoke', k, { scale: 0.7, seconds: 6 }) }); g.tween(k.scale, { y: 0.45 }, 0.9, { ease: 'in' }) } g.hud.banner('The keep has fallen', `Wave ${this.n} of ${this.waves.length}`)
+    const g = this.g, k = this.keep; this.ended = true; this.todo = []; if (g.challenge) { g.lose(); return } g.speed = 1; g.music?.mood?.(0); if (k) { g.fx('explosion', k.pos, { scale: 0.9 }); g.after(0.4, () => { g.fx('explosion_small', [k.pos.x + 0.5, 1, k.pos.z], { scale: 1.2 }); g.fx('smoke', k, { scale: 0.7, seconds: 6 }) }); g.tween(k.scale, { y: 0.45 }, 0.9, { ease: 'in' }) } g.hud.banner('The keep has fallen', `Wave ${this.n} of ${this.waves.length}`)
     g.after(2.4, () => { if (this.o.onLose) guard('g.siege onLose', () => this.o.onLose!()); else g.lose({ text: this.advice(), stats: { Wave: `${this.n} / ${this.waves.length}`, Beaten: this.beaten, ...this.finest() } }) })
   }
   /** The tower that did most, and the longest row, for the panel at the end. */
