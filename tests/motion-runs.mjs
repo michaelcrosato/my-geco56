@@ -3,6 +3,8 @@
 // written inside (clocks of moves, what plays). face: what others can tell of it, where everybody is, how fast and at what, every event but
 // footsteps, the dice. look: what is drawn. The motion system is rebuilt behind the same face, and these say whether a change was only a
 // change of places. New rules that steer somebody as before keep face, whatever they are like inside.
+// Browsers and processors have sines of their own that differ in the last bit. Here they are worked out as in online play, so a record
+// holds on every machine.
 //   node --test tests/motion-face.test.mjs                    plays them again: every bit must be the same
 //   RECORD=hero,side node --test tests/motion-face.test.mjs   writes some of them down anew (RECORD=all: all), after a change that was meant
 import fs from 'node:fs'
@@ -163,5 +165,5 @@ export const film = async (g, { keys, seconds, dry, full }) => {
 
 /** Plays a run. dry: without a single picture. full: gives every value of every step as well, to find where two differ. tool: more for the page, as { motion: 'look' }. */
 export async function run(name, { dry = false, full = false, tool } = {}) {
-  const r = RUNS[name], s = await play(r.code, { config: r.config, tool: { ...r.tool, ...tool } }), out = await s.eval(film, { keys: r.keys, seconds: r.seconds, dry, full }), errors = await s.errors(); await s.close(); return { ...out, errors }
+  const r = RUNS[name], s = await play(`exactMath(true)\n${r.code}`, { config: r.config, before: `import { exactMath } from 'geco/net/dmath'`, tool: { ...r.tool, ...tool } }), out = await s.eval(film, { keys: r.keys, seconds: r.seconds, dry, full }), errors = await s.errors(); await s.close(); return { ...out, errors }
 }
