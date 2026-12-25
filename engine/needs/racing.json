@@ -1,8 +1,13 @@
 {
+ "moves": { ".ceremony": ["cheer", "dance", "clap", "wave"], ".cup": ["cheer", "dance", "clap", "wave"], ".race": ["drive", "ride"] },
  "words": {
   ".race": [
    "sfx:crowd_cheer_1",
    "sfx:crowd_cheer_2",
+   "sfx:applause_1"
+  ],
+  ".ceremony": [
+   "sfx:crowd_cheer_1",
    "sfx:applause_1"
   ]
  }

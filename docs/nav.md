@@ -37,7 +37,7 @@ g.squad(g.all('soldier'), { formation: 'wedge' }).goTo([20, 6])     // line, col
 ```ts
 for (const p of g.players) if (p.bot) g.bot(p, 'fighter', { skill: 0.6 })
 ```
-`fighter` `shooter` (any game with attack or fire) · `collector` (goes for the tag `pickup`) · `runner` (ahead, over gaps and hurdles) · `brawler` (pushes others off a platform and stays on it) · `follower`. They press the same buttons as people do, so your rules need nothing extra. Your own: `g.bot(p, (p, pilot, dt) => { pilot.legs.goTo(flag); if (p.entity.dist(foe) < 2) p.input.set({ press: ['attack'] }) })`.
+`fighter` `shooter` (any game with attack or fire) · `collector` (goes for the tag `pickup`) · `runner` (ahead, over gaps and hurdles) · `brawler` (pushes others off a platform and stays on it) · `follower` · `racer` (a vehicle on a track). They press the same buttons as people do, so your rules need nothing extra. Your own: `g.bot(p, (p, pilot, dt) => { pilot.legs.goTo(flag); if (p.entity.dist(foe) < 2) p.input.set({ press: ['attack'] }) })`.
 
 **In tests** the pilot's `goTo`, `fight` and `use` do this for the player's own character: they walk, take run-ups, jump gaps, open doors, block, parry, step out of marks on the ground, choose what can be reached, and fail with the reason: *"could not beat orc: the locked door "gold" is in the way"*. `goTo(exit, { fight: true })` beats whoever attacks on the way. In game code: `await g.autopilot().goTo(exit)`, `.attack('enemy')`, `.reach('chest')`.
 

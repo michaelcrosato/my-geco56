@@ -1,4 +1,4 @@
-import type { Game, Player } from './index'
+import type { Game, Player, RaceReport } from './index'
 /** Plays the game in a test or in ./geco play. All times are game time, which runs as fast as the computer can. */
 export interface Pilot {
   g: Game; p: Player; hero: any
@@ -17,6 +17,7 @@ export interface Pilot {
   /** Plays with sense by itself: fights, takes, uses, finds the way; in games of building it is command(). */ explore(o?: { until?: string | (() => any); seconds?: number }): Promise<any>
   /** Plays the mission that is on, or the one of this name as soon as it begins, to its end: await t.mission('Night delivery'). True when it was done, false when it failed; stops with the reason when the computer does not know how to go on. */ mission(name?: string, seconds?: number): Promise<boolean>
   /** Plays a game of building seen from above, g.builder and g.siege, carefully, casually or clumsily. */ command(o?: { clumsy?: boolean; casual?: boolean; seconds?: number; until?: string | (() => any) }): Promise<{ end: string; seconds: number; wave?: number; waves?: number; lives?: number; of?: number; built?: number; gold?: number; killedBy?: string; foes?: any }>
+  /** Drives with the player's own buttons, in a race or along a track, as well as somebody of that skill: 0.4 is a beginner, 0.75 knows the game, 1 is an expert. To the finish, for some seconds, or until something is true (a scene, an event or a test). Gives how the race went. */ drive(o?: { skill?: number; seconds?: number; until?: string | (() => any) }): Promise<RaceReport>
   /** Fights the nearest thing with a tag. True when it is gone, false when the hero died first. */ fight(tag?: any, o?: { timeout?: number }): Promise<boolean>
   /** Walks to a thing and uses it; what needs holding is held. */ use(tag: any, action?: string): Promise<void>
   /** Enters the right code where a safe or keypad asks for one. */ solve(): Promise<void>
