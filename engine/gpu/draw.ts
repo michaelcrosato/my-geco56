@@ -1,11 +1,11 @@
 // From a tree of three.js objects to draw calls. Every thing that can be drawn has a place in one big buffer; what does not move costs nothing there.
 // For each eye the things in sight are picked, put in order and recorded, with as few changes between two calls as possible.
 import { BatchedMesh, DoubleSide, InstancedBufferAttribute, Matrix4, Object3D, Sphere, Vector3, Vector4, type BufferGeometry, type Camera, type InstancedMesh, type Light, type Material, type Matrix4 as M4, type Mesh, type Skeleton, type SkinnedMesh } from 'three'
-import { guard, warn } from '../core/errors'
+import { guard, report, warn } from '../core/errors'
 import type { EyeValues } from './globals'
 import { OBJ, type Canvas, type Gpu, type Pipe } from './gpu'
-import type { Dress, Way, Wearer } from './shader'
-import { layoutOf, type Shape, type Stream } from './shapes'
+import type { Dress, Program, Way, Wearer } from './shader'
+import { layoutOf, type Layout, type Shape, type Stream } from './shapes'
 
 /** What a thing wears besides its material: another colour, a flash, light of its own. Several meshes may share one. Put it on a mesh as mesh.paint. there: how much of it is there, 0 to 1, as a fine grid of holes; say 1 from the start, so that its shader is ready when it goes. */
 export interface Paint { tint?: Vector4; flash?: Vector4; fill?: number; color?: Vector4; there?: number }
@@ -19,7 +19,7 @@ class Thing {
   slot = -1; n = 1; seen = 0; fresh = 0; readonly ball = new Sphere(); mirrored = false; recs: Rec[] = []; wear: Wearer = { key: '', flags: {} }; wearOf = ''; bones = -1; boneCount = 0; late = false; extra: Stream[] = []; streams: Stream[] = []; geo: BufferGeometry | null = null
   readonly was = new Float64Array(12).fill(NaN); private paint = new Float32Array(10); painted = false
   /** Of a batch: a ball round every copy, and what it looked like when they were made. */ balls?: Float32Array; readonly flock: Flock = { frame: -1, back: false, near: 0, runs: [] }; private mv = -1; private cv = -1; private gn = -1
-  readonly born = made++
+  readonly born = made++; /** Materials that do not go with its geometry, and as what both were when that was told. */ bad?: Map<Material, string>
   constructor(readonly o: Object3D, readonly gpu: Gpu) { if ((o as any).geometry?.morphAttributes?.position?.length) warn(`"${o.name || o.type}" has morph targets, which are not drawn.`, 'Move its parts with bones, or its corners with hook(material, { vertex }).') }
   /** Its place, colours and bones, as they are now. Done once per picture, for whatever is drawn. */
   freshen() {
@@ -136,7 +136,9 @@ export class Drawer {
     if (o.isInstancedMesh) { shape.copied = true; this.copies(t, o) } else if (t.extra.length || shape.copied && !t.recs.length && o.isMesh && !o.isSkinnedMesh && !o.isBatchedMesh && !geo.isInstancedBufferGeometry) { const one = gpu.shapes.own('im', LONE).stream; if (t.extra[0] !== one) { t.extra = [one]; t.wearOf = '' } }
     const mirrored = insideOut(o), partly = o.paint?.there !== undefined
     if (r && (r.pipe.made || !gpu.patient) && r.ds === dress.stamp && r.ss === shape.stamp && r.shape === shape && r.partly === partly && t.mirrored === mirrored && r.vb.length) { for (let i = 0; i < t.extra.length; i++) if (t.extra[i] !== t.streams[i]) { r.ds = -1; break } if (r.ds === dress.stamp) return r }
-    const w = this.wearer(t, shape), p = dress.program(w, way, on.samples), streams = t.extra.length ? [...shape.streams, ...t.extra] : shape.streams, layout = layoutOf(streams, p.attrs, `"${o.name || m.name || m.type}"`, !!o.isPoints, !!o.isBatchedMesh), wire = (m as any).wireframe && o.isMesh ? gpu.shapes.wires(geo) : undefined
+    const sign = `${dress.stamp} ${shape.stamp}`; if (t.bad?.get(m) === sign) return; const streams = t.extra.length ? [...shape.streams, ...t.extra] : shape.streams; let w: Wearer, p: Program, layout: Layout
+    try { w = this.wearer(t, shape); p = dress.program(w, way, on.samples); layout = layoutOf(streams, p.attrs, `"${o.name || m.name || m.type}"`, !!o.isPoints, !!o.isBatchedMesh) } catch (e) { (t.bad ??= new Map()).set(m, sign); report(e); return } // it stays unseen until it is mended; whatever else there is can be drawn
+    const wire = (m as any).wireframe && o.isMesh ? gpu.shapes.wires(geo) : undefined
     const pipe = gpu.pipe(p, dress.layout, layout, dress.state(way, cull), wire || o.isLineSegments ? 'line-list' : o.isLine ? 'line-strip' : o.isPoints ? 'triangle-strip' : 'triangle-list', mirrored, on, way); if (!this.orders.has(pipe)) this.orders.set(pipe, ++made)
     if (r && !pipe.made && r.pipe.made && r.ds === dress.stamp && r.shape === shape && r.ss === shape.stamp) return r // only what it wears is new, such as holes: it goes on as it was until the shader is there
     t.mirrored = mirrored; const next: Rec = { m, group, way, on: on.id, dress, ds: dress.stamp, shape, ss: shape.stamp, wear: w.key, pipe, vb: layout.from.map((i) => i < 0 ? null : streams[i].buffer), vs: layout.from.map((i) => i < 0 ? 0 : streams[i].start), order: this.orders.get(pipe)!, free: !!p.free, partly, wire, far: 0, of: t, swap: !!low, cull }; t.streams = [...t.extra]
