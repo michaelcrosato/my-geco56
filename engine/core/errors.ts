@@ -157,6 +157,7 @@ export function check<T>(value: T, type: string, where: string): T {
       if (typeof v === 'string' && lits.length) { wrong(`${where}: "${key}" cannot be "${v}".`, suggest(v, lits) || `Use one of: ${lits.join(', ')}.`); delete (value as any)[key]; continue }
       { wrong(`${where}: option "${key}" should be ${describe(p.t)}, but got ${kindOf(v)} ${short(v)}.`, p.d ? `${key}: ${p.d}` : `Pass ${describe(p.t)}.`); delete (value as any)[key]; continue }
     }
+    if (p.d && /\bradians\b(?! per)/.test(p.d)) for (const x of [v].flat()) if (Number.isInteger(x) && Math.abs(x) > 6) warn(`${where}: "${key}" is ${short(v)}, which looks like degrees.`, `Angles are in radians: deg(${x}) from 'geco', or ${+(x * Math.PI / 180).toFixed(2)}. A full turn is TAU.`)
     const ref = refIn(p.t, v)
     if (ref) check(v, ref, `${where} → ${key}`)
     else if (Array.isArray(v)) { const each = refOf(p.t); if (each) v.forEach((x, i) => { if (x && typeof x === 'object' && !Array.isArray(x)) check(x, each, `${where} → ${key}[${i}]`) }) }
