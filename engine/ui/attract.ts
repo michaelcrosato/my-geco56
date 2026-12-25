@@ -51,8 +51,8 @@ declare module '../game' {
 /** made: from the menu, not by the game. It begins where something happens. */
 interface Clip extends ClipOptions { scene: string; made?: boolean }
 interface Cut { at: number; view: ClipView; of?: string }
-/** One showing of a clip. round: it belongs to the round on the title. t: seconds shown; end: when it is over; kept: what was put aside for it. */
-interface Showing { clip: Clip; round: boolean; done: () => void; t: number; end: number; bots: Bot[]; cuts: Cut[]; now?: Cut; lens?: Lens; kept?: { save: Record<string, any>; session: Record<string, any>; visit: Record<string, any>; run: Shell['run'] } }
+/** One showing of a clip. round: it belongs to the round on the title. t: seconds shown; end: when it is over; reads: who answers menus; kept: what was put aside for it. */
+interface Showing { clip: Clip; round: boolean; done: () => void; t: number; end: number; bots: Bot[]; reads?: Bot; cuts: Cut[]; now?: Cut; lens?: Lens; kept?: { save: Record<string, any>; session: Record<string, any>; visit: Record<string, any>; run: Shell['run'] } }
 /** Seconds without input on the title until the first clip. For how long a clip that was asked for by name stands after its end, so that its film does not end in the title. How long a menu that comes up in a clip can be read. */
 const QUIET = 10, STAYS = 4, READS = 1.8
 /** What the engine keeps about somebody's play. The other names with $ are settings of the device, which hold in a clip as well. */
@@ -144,11 +144,11 @@ export class Attract {
 
   /** The scene stands: the player's hands get to work, and the first seconds pass before anybody sees it. A clip that nobody wrote begins where somebody moves. */
   private async ahead(s: Showing) {
-    const { g } = this, { made, skip = 0 } = s.clip; for (const p of g.players) if (p.local && !p.bot) this.bot(s, p)
+    const { g } = this, { made, skip = 0 } = s.clip; for (const p of g.players) if (p.local && !p.bot) this.bot(s, p); s.reads = s.bots[0] ?? new Bot(g, g.player)
     const told = s.clip.play && this.follow(s), first = s.bots[0]?.player ?? g.player; for (const b of s.bots) void this.hands(s, b, b.player === first || b.player.input.isForced || b.player.entity && g.autopilot(b.player).busy ? told : undefined)
     let from: Vector3 | undefined; const still = () => { const e = first.entity as Entity & { steers?: boolean } | undefined; if (!e) return !this.able(); from ??= e.pos.clone(); return !s.bots.some((b) => b.foe) && (e.steers === false || e.pos.distanceTo(from) < 2) }
     this.rushing = true; let t = performance.now(); for (let i = 0; i < (made ? 20 : skip) * HZ && this.showing === s && !this.moving && !this.next; i++) {
-      if (made && !still() && i > 1.5 * HZ || made && i > 8 * HZ && !g.filming && !g.ui.busy) break; if (g.paused) this.beat(); else await g._tick(); if (i % 3 === 2) g._frame(3 * STEP, 1, false)
+      if (made && !still() && i > 1.5 * HZ || made && i > 8 * HZ && !g.filming && !g.ui.busy) break; if (g.ui.busy && i % 15 === 14) s.reads.answer(); if (g.paused) this.beat(); else await g._tick(); if (i % 3 === 2) g._frame(3 * STEP, 1, false)
       if (performance.now() - t > 60) { await new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0) }); t = performance.now() } // somebody may want to end it meanwhile
     } this.rushing = false; if (this.showing !== s || this.moving || this.next) return
     if (made && still() && !g.filming && !g.ui.busy) { this.made = []; s.done(); this.moving = true; g.go(this.home, {}, 0); return } // nothing here that the computer can play by itself: the title does not try again
@@ -184,7 +184,7 @@ export class Attract {
     if (this.next && !this.params && g.sceneName && !g._leaving && !this.rushing) { this.moving = true; S.go(this.next.clip.scene, this.params = {}) }
     if (s && !this.rushing) {
       if (g.paused) for (this.owed += dt; this.owed >= STEP; this.owed -= STEP) { this.beat(); this.pay(s, STEP) } this.film(s)
-      if (!g.ui.busy) this.asked = 0; else if ((this.asked += dt) > READS) { this.asked = 0; s.bots[0]?.answer() }
+      if (!g.ui.busy) this.asked = 0; else if ((this.asked += dt) > READS) { this.asked = 0; s.reads?.answer() }
     }
     // On the title, with nothing open over it. The tools hold time still: there nothing begins by itself.
     if (g.sceneName !== 'title' || S.acting || g._leaving || this.next || top && !top.el.classList.contains('ui-home') || Object.keys(g.tool).length && !g.tool.attract) this.quiet = 0; else if ((this.quiet += dt) > QUIET) { this.quiet = 0; this.loop() }
