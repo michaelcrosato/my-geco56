@@ -159,7 +159,7 @@ test('the page shows the picture that was drawn, whatever draws it and after a c
   const s = await play(`g.sky(); g.plane({ size: 30, mat: 'olive' }); g.box({ pos: [0, 1], mat: 'red' }); g.camera.look([3, 3, 6], [0, 1, 0])`, { sees: true, page: { width: 320, height: 180 } }); await s.page.addStyleTag({ content: '#geco > :not(canvas) { visibility: hidden !important }' })
   /** The mean colour of 8 × 6 fields. */ const fields = (d, w, h, n) => Array.from({ length: 48 }, (_, i) => { const sum = [0, 0, 0]; let k = 0; for (let y = Math.floor((i >> 3) * h / 6); y < Math.floor(((i >> 3) + 1) * h / 6); y++) for (let x = Math.floor((i & 7) * w / 8); x < Math.floor(((i & 7) + 1) * w / 8); x++, k++) for (let c = 0; c < 3; c++) sum[c] += d[(y * w + x) * n + c]; return sum.map((v) => v / k) })
   for (const size of [{ width: 320, height: 180 }, { width: 240, height: 200 }]) {
-    await s.page.setViewportSize(size); await s.run(0.2); const { w, h, text } = await s.eval(async (g) => { const { w, h, data } = await g.render.pixels(); let text = ''; for (let i = 0; i < data.length; i += 8192) text += String.fromCharCode(...data.subarray(i, i + 8192)); return { w, h, text: btoa(text) } }); assert.ok(Math.abs(w / h - size.width / size.height) < 0.02, `${w} × ${h}`)
+    await s.page.setViewportSize(size); await s.page.waitForFunction((k) => { const { width, height } = __geco.g.render.canvas; return Math.abs(width / height - k) < 0.02 }, size.width / size.height); await s.run(0.2); const { w, h, text } = await s.eval(async (g) => { const { w, h, data } = await g.render.pixels(); let text = ''; for (let i = 0; i < data.length; i += 8192) text += String.fromCharCode(...data.subarray(i, i + 8192)); return { w, h, text: btoa(text) } }); assert.ok(Math.abs(w / h - size.width / size.height) < 0.02, `${w} × ${h}`)
     const shown = await sharp(await s.page.screenshot()).removeAlpha().raw().toBuffer({ resolveWithObject: true }), a = fields(Buffer.from(text, 'base64'), w, h, 4), b = fields(shown.data, shown.info.width, shown.info.height, shown.info.channels), off = Math.max(...a.flatMap((x, i) => x.map((v, c) => Math.abs(v - b[i][c])))); assert.ok(off < 4, `a field differs by ${off.toFixed(1)}`)
   }
   assert.deepEqual(await s.errors(), []); await s.close()
@@ -170,4 +170,20 @@ test('effects that rest are made ready too, at the start and when a switch of al
   await s.eval((g) => { g.render.gpu.patient = false }); await s.run(1.5); await s.eval((g) => g.state.bang()); await s.run(2.5); assert.deepEqual(await late(), [])
   await s.eval((g) => g.state.lamp()); for (let i = 0; i < 200 && !await s.eval((g) => g.render.gpu.turns.CONES); i++) { await s.run(0.05); await new Promise((r) => setTimeout(r, 20)) } assert.ok(await s.eval((g) => g.render.gpu.turns.CONES), 'the switch has turned')
   await s.eval((g) => g.state.bang()); await s.run(1); assert.deepEqual(await late(), []); assert.deepEqual(await s.errors(true), []); await s.close()
+})
+
+test('light brighter than white: displays that can show it get back what the film curve rolls off, and nothing else changes', async () => {
+  const code = `g.sky({ time: 'night', weather: 'clear' }); g.plane({ size: 60, mat: '#8a8a8a' }); g.box({ pos: [-2, 1, 0], size: 2, mat: '#c04030' }); g.ball({ pos: [2, 1.4, 0], r: 1.2, mat: { color: '#ffd9a0', glow: '#ffd9a0', power: 14 } }); g.light({ pos: [0, 4, -5], power: 2, range: 20 }); g.camera.look([0, 2, -9], [0, 1.2, 0], 40); Object.assign(g.render.pipeline.post, { grain: 0, bloom: 0, vignette: 0, auto: 0, local: 0 })`, at = [[0.33, 0.47], [0.67, 0.5], [0.5, 0.93]] // the ball is on the left: +X
+  const seen = async (tool) => {
+    const s = await play(code, { sees: true, page: { width: 320, height: 180 }, tool: { quality: 'medium', ...tool } }); await s.run(0.3)
+    const r = await s.eval(async (g, at) => {
+      const R = g.render, raw = new Promise((r) => R.asked.push(r)); R.draw(0); const { width: w, height: h } = R.canvas, b = await raw, { glow } = R.gpu.card, half = new Uint16Array(b.buffer), num = (i) => { if (!glow) return b[i] / 255; const v = half[i]; return v & 0x8000 ? 0 : 2 ** ((v >> 10) - 15) * (1 + (v & 1023) / 1024) }
+      const plain = await R.pixels(); return { glow, at: at.map(([x, y]) => { const i = (Math.floor(y * h) * w + Math.floor(x * w)) * 4; return Math.max(num(i), num(i + 1), num(i + 2)) }), kind: plain.data.length === w * h * 4 }
+    }, at)
+    if (tool.glow) { await s.eval((g) => { g.settings.hdr = false }); await s.run(0.1); r.off = await s.eval(async (g, at) => { const { w, h, data } = await g.render.pixels(); return at.map(([x, y]) => Math.max(...data.slice((Math.floor(y * h) * w + Math.floor(x * w)) * 4).slice(0, 3)) / 255) }, at) }
+    assert.deepEqual([...await s.errors(true), ...s.complaints], []); await s.page.screenshot(); await s.close(); return r
+  }
+  const [a, b] = [await seen({}), await seen({ glow: true })]; assert.deepEqual([a.glow, b.glow, a.kind, b.kind], [false, true, true, true])
+  assert.ok(a.at[0] <= 1 && a.at[0] > 0.9 && b.at[0] > 1.2 && b.at[0] < 1.45, `the lamp: ${a.at[0]} and ${b.at[0]}`); for (const i of [1, 2]) assert.ok(Math.abs(a.at[i] - b.at[i]) < 0.02 && a.at[i] < 0.95, `what is only lit: ${a.at[i]} and ${b.at[i]}`)
+  for (const i of [0, 1, 2]) assert.ok(Math.abs(b.off[i] - a.at[i]) < 0.03, `switched off by the player: ${b.off[i]}, not ${a.at[i]}`)
 })

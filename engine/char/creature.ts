@@ -423,7 +423,8 @@ export class Creature extends Entity {
   /** @internal its own flash and flinch are enough */ _afterHurt() {}
   /** @internal */ _afterDeath() {
     this.addTag('corpse'); this.stop(); this.expression('dead'); this.play('die', { fade: 0.05 }); this.wish.set(0, 0, 0); this.blocking = false; this.watched = undefined; this.solid(GROUPS.ghost)
-    this.g.after(this.stay, () => { if (!this.alive && !this.data.$stays) { this.play('vanish'); this.g.after(0.36, () => { if (!this.alive) this.remove() }) } })
+    const nth = this.deaths, still = () => !this.alive && this.deaths === nth
+    this.g.after(this.stay, () => { if (still() && !this.data.$stays) { this.play('vanish'); this.g.after(0.36, () => { if (still()) this.remove() }) } })
   }
   private solid(group: number) { if (this.walker) for (const c of this.body?.colliders ?? []) c.setCollisionGroups(group) }
   /** Brings it back to life. */
@@ -529,7 +530,7 @@ function* body(g: Game, m: Resolved): Generator<void, { plant: Plant; id: string
 }
 const grownFor = (g: Game, m: Resolved) => { const it = body(g, m); let r = it.next(); while (!r.done) r = it.next(); const { plant, id, made } = r.value; return { plant, grown: g.herd.form(id, plant.rig.at.length, () => made) } }
 /** @internal Grows the bodies of creatures that will come later, a few milliseconds of work with every step: a form that is grown when it is first seen stops the game for a moment. */
-export function* growAhead(g: Game, all: [CreatureKind | CreatureLookOptions, CreatureLookOptions][]): Generator<void> { for (const [spec, more] of all) { const { plant, id, made } = yield* body(g, resolve(both(typeof spec === 'string' ? { kind: spec } : spec, more))); if (!g.herd.met) { g.herd.form(id, plant.rig.at.length, () => made); g.herd.ahead(g.herd.mesh) } } }
+export function* growAhead(g: Game, all: [CreatureKind | CreatureLookOptions, CreatureLookOptions][]): Generator<void> { for (const [spec, more] of all) { const { herd } = g, m = resolve(both(typeof spec === 'string' ? { kind: spec } : spec, more)), { plant, id, made } = yield* body(g, m); if (!herd.met) herd.form(id, plant.rig.at.length, () => made); herd.ahead(herd.mesh); if (m.look.material === 'fuzzy' && herd.furry) herd.ahead(herd.fur) } }
 
 export interface PortraitOptions extends CreatureLookOptions {
   /** Pixels, for a square picture. Default 256. */

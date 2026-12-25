@@ -128,10 +128,14 @@ function search(what) {
     r.score = hits.reduce((n, h, i) => n + (h ? rare[i] : 0), 0) * (0.5 + 0.5 * hits.filter(Boolean).length / words.length) * r.k * (named ? 1.4 : 1) * (phrases.some((p) => p.includes(' ') && r.low.includes(p)) ? 1.5 : 1)
   }
   list.sort((a, b) => b.score - a.score); const best = list[0].score, told = new Set(); if (!(best > 0)) return []
-  return list.filter((r) => r.score > best * 0.55 && !told.has(r.l) && told.add(r.l)).slice(0, 8).map((r) => {
+  // The page that has most of these words, and the rare ones above all; what stands in its title counts double. One line may answer, a page explains.
+  const page = topics().map((t) => { const low = ` ${text(t.name).toLowerCase()}`, top = low.slice(0, low.indexOf('\n', low.indexOf('\n> ') + 1) + 1); return { t, score: like.reduce((n, re, i) => n + rare[i] * (re.test(top) ? 2 : Math.min(1, (low.match(new RegExp(re, 'g'))?.length ?? 0) / 4)), 0) } }).sort((a, b) => b.score - a.score)[0]
+  const lines = list.filter((r) => r.score > best * 0.55 && !told.has(r.l) && told.add(r.l)).slice(0, 8).map((r) => {
     const low = r.l.toLowerCase(), i = Math.min(...words.map((w) => low.indexOf(w)).filter((x) => x >= 0), 9999), from = r.l.length < 280 || i > 9000 ? 0 : Math.max(0, r.l.lastIndexOf('. ', i) + 1)
     return `  ${r.at}: ${(from ? '…' : '') + r.l.slice(from, from + 280).trim()}${r.l.length > from + 280 ? '…' : ''}`
   })
+  if (page.score > rare.reduce((n, x) => n + x, 0) * 0.5) lines.push(`  The page on it: ./geco docs ${page.t.name}   ${/^# (.*)/.exec(text(page.t.name))?.[1] ?? ''}`)
+  return lines
 }
 
 // ---- The command
@@ -186,7 +190,7 @@ export function docs(what) {
   }
   const open = ask ? [[q, []]] : unknown.filter(([x]) => isName(x)).concat(unknown.some(([x]) => !isName(x)) ? [[unknown.filter(([x]) => !isName(x)).map(([x]) => x).join(' '), []]] : [])
   let found = out.length
-  for (const [x, near] of open) { const hits = search(isName(x) ? core(x).join(' ') : x); if (hits.length || near.length) found++; put(x, `${isName(x) ? `Nothing is called ${x}.${near.length ? ` Close: ${near.join(', ')}.` : ''}${hits.length ? ' Lines about it:' : ''}` : hits.length ? `Lines about "${x}" (a page: ./geco docs <name>):` : `Nothing about "${x}".`}${hits.length ? '\n' + hits.join('\n') : ''}`) }
+  for (const [x, near] of open) { const hits = search(isName(x) ? core(x).join(' ') : x); if (hits.length || near.length) found++; put(x, `${isName(x) ? `Nothing is called ${x}.${near.length ? ` Close: ${near.join(', ')}.` : ''}${hits.length ? ' Lines about it:' : ''}` : hits.length ? `Lines about "${x}":` : `Nothing about "${x}".`}${hits.length ? '\n' + hits.join('\n') : ''}`) }
   if (!found) throw new UsageError(`Nothing about "${q}".`, `Pages: ${all.map((x) => x.name).join(', ')}. Every call: ./geco docs g`)
   let body = out.join('\n\n---\n\n'); if (body.length > LIMIT) { body = body.slice(0, body.lastIndexOf('\n', LIMIT - 200)); body += '\n(cut here: ask for its parts one by one)' }
   return rest.length ? `${body}\n\n---\n\nThe answer is full. The rest: ./geco docs ${rest.join(' ')}` : body

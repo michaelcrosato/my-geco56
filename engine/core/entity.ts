@@ -93,7 +93,7 @@ export class Entity {
   /** Tells 'beaten' at 1 health instead of dying. */ lasts = false; private _beaten = false
   /** Nobody hurts their own team, and minds hunt the others. */ team?: string
   /** Your own values. */ data: Record<string, any>
-  /** False once it has died or was removed. */ alive = true
+  /** False once it has died or was removed. */ alive = true; /** How often it has died: more than once if it was brought back. */ deaths = 0
   /** @internal walks, looks and fights by itself: a character or a creature */ actor = false
   /** Seconds during which it cannot be hurt. */
   safe = 0
@@ -203,7 +203,7 @@ export class Entity {
   /** @internal what a hit looks like */ _afterHurt(info: Hurt) { this.g.flashEntity?.(this, info) }
   heal(amount: number) { if (!this.alive) return; this.hp = clamp(this.hp + amount, 0, this.maxHp); if (this.hp > 1) this._beaten = false; this.emit('heal', amount) }
   /** Ends its life: runs death handlers, then removes it. Characters fall first. */
-  die(info: Hurt = { amount: 0 }) { if (!this.alive) return; this.alive = false; this.emit('death', info); this._afterDeath() }
+  die(info: Hurt = { amount: 0 }) { if (!this.alive) return; this.alive = false; this.deaths++; this.emit('death', info); this._afterDeath() }
   /** @internal */ _afterDeath() { this.remove() }
   /** Adds speed: e.push([0, 8, 0]). */
   push(v: Vector3 | [number, number, number]) { this.vel.add(toSpeed(v, `${this.label}.push`, _v)) }

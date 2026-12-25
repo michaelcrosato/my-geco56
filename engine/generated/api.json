@@ -102,6 +102,11 @@
      "doc": ""
     },
     {
+     "name": "go",
+     "sig": "go(speed: number, grip?: number): this",
+     "doc": "Goes ahead at this speed, whichever way it is turned now: me.go(v). With a grip it slides through its bends: me.go(v, 5) lets what goes aside fade by 5 a second; 2 is ice, 12 rails."
+    },
+    {
      "name": "grounded",
      "sig": "grounded: boolean",
      "doc": ""
@@ -194,12 +199,12 @@
     {
      "name": "settle",
      "sig": "settle(dt: number, gravity?: number): Under",
-     "doc": "Keeps it on the ground or the water, for crafts that lie on them: height, pitch and roll follow what is below, over a crest it takes off, and gravity brings it back ('land' tells how hard). Gives the same as me.under(). Your step then only turns it and writes me.vel.x and me.vel.z. gravity: metres per second squared, default 20."
+     "doc": "Keeps it on the ground or the water, for crafts that lie on them: height, pitch and roll follow what is below, over a crest it takes off, and gravity brings it back ('land' tells how hard). Gives the same as me.under(). Your step then only turns it and says how fast: me.go(v). gravity: metres per second squared, default 20."
     },
     {
      "name": "speed",
      "sig": "speed: number",
-     "doc": "Metres per second straight ahead, below 0 backwards."
+     "doc": "Metres per second straight ahead, below 0 backwards. Hills do not count: it is the speed over the ground, unless it flies."
     },
     {
      "name": "spinOut",
@@ -5010,6 +5015,11 @@
      "name": "data",
      "sig": "data: Record<string, any>",
      "doc": "Your own values."
+    },
+    {
+     "name": "deaths",
+     "sig": "deaths: number",
+     "doc": "How often it has died: more than once if it was brought back."
     },
     {
      "name": "die",
@@ -10781,6 +10791,11 @@
      "doc": ""
     },
     {
+     "name": "glow",
+     "sig": "glow: boolean",
+     "doc": "Brighter than white (HDR), if they want it and the display can."
+    },
+    {
      "name": "gpu",
      "sig": "gpu: Gpu",
      "doc": ""
@@ -11008,6 +11023,11 @@
      "name": "effects",
      "sig": "effects: number",
      "doc": "Effects, 0 to 1."
+    },
+    {
+     "name": "hdr",
+     "sig": "hdr: boolean",
+     "doc": "The sun, fire and lamps shine brighter than white where the display can show it."
     },
     {
      "name": "music",
@@ -13851,6 +13871,11 @@
      "name": "style",
      "sig": "style: string",
      "doc": ""
+    },
+    {
+     "name": "who",
+     "sig": "who: Figure",
+     "doc": "Who stands on the podium in their place, if they race with no vehicle of the engine."
     }
    ]
   },
@@ -27091,6 +27116,11 @@
      "optional": false,
      "doc": ""
     },
+    "peak": {
+     "type": "number",
+     "optional": false,
+     "doc": "How many times brighter than white the sun, fire and lamps get on displays that can show it (HDR). 1 not at all."
+    },
     "ao": {
      "type": "number",
      "optional": false,
@@ -34566,6 +34596,10 @@
   "smooth": {
    "sig": "smooth: (a: number, b: number, v: number) => number",
    "doc": ""
+  },
+  "soilAt": {
+   "sig": "soilAt: (g: Game, surface: string) => SurfaceDef",
+   "doc": "What flies up from there: a path through snow is trodden snow."
   },
   "spot": {
    "sig": "spot(L: Line, t: number, side: number): TrackSpot",

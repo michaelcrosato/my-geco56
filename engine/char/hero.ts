@@ -106,7 +106,7 @@ export class Hero extends Prop {
     const k = this.player ? this.veil.update(dt) : 0; if (k && !this.twins) this.twins = hiddenTwins(this.model); if (this.twins) showHidden(this.twins, k, this.veil.color)
   }
   /** @internal */ _afterHurt(info: Hurt) { this.g.flashEntity?.(this, info) }
-  /** @internal */ _afterDeath() { this.addTag('corpse'); this.skills.stop(); this.wish.set(0, 0, 0); this.gone = 0; for (const c of this.body?.colliders ?? []) c.setEnabled(false); this.g.fx?.('puff', this.center, { scale: this.height }); this.g.after(4, () => { if (!this.alive && !this.data.$stays) this.remove() }) }
+  /** @internal */ _afterDeath() { this.addTag('corpse'); this.skills.stop(); this.wish.set(0, 0, 0); this.gone = 0; for (const c of this.body?.colliders ?? []) c.setEnabled(false); this.g.fx?.('puff', this.center, { scale: this.height }); const nth = this.deaths; this.g.after(4, () => { if (!this.alive && this.deaths === nth && !this.data.$stays) this.remove() }) }
   /** Brings it back to life. */
   revive(hp = this.maxHp) { this.removeTag('corpse'); this.alive = true; this.hp = hp; this.rooted = 0; this.gone = 0; this.vel.set(0, 0, 0); this.life2.bump(5); for (const c of this.body?.colliders ?? []) c.setEnabled(true); return this }
 }

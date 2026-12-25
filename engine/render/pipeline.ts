@@ -1,5 +1,6 @@
 // From the scene to the picture, in one recording: shadows → everything solid → contact darkening → water, glass and effects → glow, light shafts, focus → grade.
 import { Color, DataTexture, Matrix4, RedFormat, RepeatWrapping, Scene, UnsignedByteType, Vector2, Vector3, type BufferGeometry, type Camera, type Light, type Mesh, type Object3D, type OrthographicCamera, type PerspectiveCamera, type RenderTarget, type Texture } from 'three'
+import { glowing } from '../gpu/card'
 import { Drawer, Sight } from '../gpu/draw'
 import { eyeValues, GLOBALS, type EyeValues } from '../gpu/globals'
 import type { Canvas, Gpu } from '../gpu/gpu'
@@ -25,6 +26,7 @@ export interface PostSettings {
   /** Colour pushed into shadows and highlights, and how much. */ shadows: [number, number, number]; highlights: [number, number, number]; split: number
   /** Lifts black, as faded film does, towards the colour of the shadows. */ fade: number
   bloom: number; bloomFrom: number
+  /** How many times brighter than white the sun, fire and lamps get on displays that can show it (HDR). 1 not at all. */ peak: number
   /** Contact darkening. */ ao: number; aoRadius: number
   /** Light shafts from the sun. */ rays: number
   vignette: number; grain: number; fringe: number; sharpen: number
@@ -39,7 +41,7 @@ export interface PostSettings {
 const _tint = new Vector3()
 export const POST_DEFAULTS: PostSettings = {
   exposure: 1, eyes: 1, auto: 0.4, local: 0.4, tone: 'film', contrast: 1.05, saturation: 1.06, gloom: 0, warmth: 0, tintShift: 0, shadows: [0.45, 0.5, 0.62], highlights: [0.56, 0.51, 0.44], split: 0.12, fade: 0,
-  bloom: 0.35, bloomFrom: 0.9, ao: 1, aoRadius: 0.9, rays: 0.5, vignette: 0.2, grain: 0.016, fringe: 0, sharpen: 0.25, ink: 0, inkColor: [0.05, 0.04, 0.08], dof: 0, focus: 10, focusRange: 6, backdrop: -1, rush: 0, pixel: 0, palette: 0, flash: [0, 0, 0, 0],
+  bloom: 0.35, bloomFrom: 0.9, peak: 2.2, ao: 1, aoRadius: 0.9, rays: 0.5, vignette: 0.2, grain: 0.016, fringe: 0, sharpen: 0.25, ink: 0, inkColor: [0.05, 0.04, 0.08], dof: 0, focus: 10, focusRange: 6, backdrop: -1, rush: 0, pixel: 0, palette: 0, flash: [0, 0, 0, 0],
 }
 /** What a device can afford. */
 export interface Quality { name: string; scale: number; maxPixels: number; /** Samples per pixel: 0 or 4. */ msaa: number; /** Smooths edges in the finished picture as well. */ smooth: boolean; ao: boolean; rays: boolean; bloom: boolean; dof: boolean; shadow: number; shadowFar: number; /** How many maps the sun's shadow has. */ parts: number; /** Samples for the edge of a sun shadow; above 6 it softens with the distance from what casts it, else four looks at it are enough. */ taps: number; /** Lamps in sight at once. */ lights: number; grass: number; view: number; anisotropy: number }
@@ -70,7 +72,7 @@ export class Pipeline {
   /** @internal How far the game has turned the place down, 0 to 1: the eye must not make up for that. */ dim = 1
   /** What a look grades differently by lamplight, and what it has instead under the sky; a setting that the game changed is left alone. */ lamplight?: { to: Partial<PostSettings>; from: PostSettings }
   /** 1 in a room, 0 under the sky. */ room = 0
-  /** What the player has set the brightness to, -1 to 1: lifts or lowers what is dark, white stays white. */ bright = 0
+  /** What the player has set the brightness to, -1 to 1: lifts or lowers what is dark, white stays white. */ bright = 0; /** Brighter than white (HDR), if they want it and the display can. */ glow = true
   quality: Quality = QUALITIES.high
   /** Things drawn after everything solid, in a tree of their own. Their shaders may read the solid picture: behindColor(), behindDepth(). See-through materials are drawn then wherever they are. */
   readonly late = new Scene()
@@ -209,12 +211,13 @@ export class Pipeline {
     const L = this.room > 0 ? this.lamplight : undefined, k = this.room, num = (n: 'saturation' | 'warmth' | 'split') => L?.to[n] !== undefined && P[n] === L.from[n] ? P[n] + (L.to[n]! - P[n]) * k : P[n], col = (n: 'shadows' | 'highlights', v: Vector3) => { v.fromArray(P[n]); if (L?.to[n] && P[n].every((x, i) => x === L.from[n][i])) v.lerp(_tint.fromArray(L.to[n]!), k) }
     F.uA.value.set(P.exposure * (this.dim < 1 && F.tLum.value ? Math.max(0.12, this.dim) ** P.auto : 1), P.auto * (F.tLum.value ? 1 : 0), P.contrast, num('saturation')); F.uB.value.set(num('warmth'), P.tintShift, num('split'), P.fade); F.uC.value.set(Q.bloom ? P.bloom : 0, P.rays * rays, P.vignette, P.grain); F.uD.value.set(P.fringe, px > 1 ? 0 : P.sharpen, P.rush, P.palette)
     F.eyes.value.set(P.gloom, 2 ** (this.bright > 0 ? -0.62 * this.bright : -0.32 * this.bright)); F.back.value.set(persp ? this.backdrop : 0, P.focus, P.focusRange); col('shadows', F.shadows.value); col('highlights', F.highlights.value); F.ink.value.set(...P.inkColor, ink); F.flash.value.fromArray(P.flash); F.tone.value = { film: 0, agx: 1, neutral: 2, punch: 3, none: 4 }[P.tone]; F.on.value.set(dof ? 1 : 0, covered ? 1 : 0, px > 1 ? 1 : 0, Math.max(1.5, 3.3 + Math.log2(h / 1080)))
+    const peak = F.peak.value = this.glow && !out && glowing() && !(P.palette > 1) ? Math.max(1, P.peak) : 1
     // 9. smooth edges, unless the look wants pixels. Grain comes after that.
     const to: Canvas = out ?? { w: gpu.card.canvas.width, h: gpu.card.canvas.height, colors: [gpu.card.context.getCurrentTexture().createView()], fine: [], formats: [gpu.card.format], samples: 1 }, o = { clear: first, last: true, rect: out ? out.rect : [Math.round(view.x * pr), to.h - Math.round(view.y * pr) - H, Math.min(W, to.w), Math.min(H, to.h)] as [number, number, number, number] }; if (o.rect && !out) { o.rect[0] = Math.max(0, Math.min(o.rect[0], to.w - o.rect[2])); o.rect[1] = Math.max(0, Math.min(o.rect[1], to.h - o.rect[3])) }
     const own = out ? [] : this.after.filter((x) => x.visible && this.fits(x, face(T.needLast(0)))), soft = this.smooths; if (!soft && !own.length) this.run(final, to, o)
     else {
       let t = T.needLast(0); if (soft) F.uC.value.w = 0; this.run(final, face(t)); own.forEach((x, i) => { if (x.uniforms.tMap) x.uniforms.tMap.value = t; if (!soft && i === own.length - 1) return this.run(x, to, o); this.run(x, face(t = T.needLast((i + 1) % 2))) })
-      if (soft) { const x = this.fx('smooth'); x.uniforms.tMap.value = t; x.uniforms.step.value.set(1 / w, 1 / h); x.uniforms.time.value = F.time.value; x.uniforms.grainy.value = P.grain; this.run(x, to, o) }
+      if (soft) { const x = this.fx('smooth'); x.uniforms.tMap.value = t; x.uniforms.step.value.set(1 / w, 1 / h); x.uniforms.time.value = F.time.value; x.uniforms.grainy.value = P.grain; x.uniforms.peak.value = peak; this.run(x, to, o) }
     }
     gpu.submit(); if (night) gpu.turns.SUN = false
   }
@@ -230,7 +233,7 @@ export class Pipeline {
 
   /** Tools do not make shaders ready, they wait for each. So that they do not call late what a player's loading screen would have made ready, it is only written down here. */
   private foretell(T: Targets, scene: Object3D, cam: Camera) { const { gpu } = this; gpu.dry = true; try { this.askAll(T, scene, cam) } finally { gpu.dry = false } }
-  /** @internal What was foreseen while the scene was built. What all its shaders need is only known when it is there, and may change while it is played (see turn()): so these things are asked for with all others. */ readonly coming: Object3D[] = []
+  /** @internal What this scene was told to foresee. What all its shaders need is only known when it is there, and may change while it is played (see turn()): so these things are asked for with all others. */ readonly coming = new Set<Object3D>()
   /** Asks for the shaders of all there is, as things are drawn now, and for the one that bent air and glass need first. */
   private askAll(T: Targets, scene: Object3D, cam: Camera) { this.pipeOf(this.fx('copy'), face(T.copy)); this.drawer.gather(scene, false, cam, true, true); this.drawer.gather(this.late, true, cam, false, true); for (const o of this.coming) this.drawer.gather(o, false, cam, false, true); this.drawer.ready(this.drawer.on(T.solid), this.drawer.on({ ...face(T.color), depthFormat: T.depth.made }), this.drawer.on(T.onDepth), [SUN, ...(this.cones.length ? ['depth32float' as const] : [])]) }
   /** @internal Is there a three.js light of the game's own that shines one way? */ aimed = false
@@ -252,9 +255,9 @@ export class Pipeline {
       const all = gpu.pending(); let done = 0; for (const p of all) void p.then(() => told?.(++done / all.length)); await Promise.race([Promise.all(all), new Promise((r) => setTimeout(r, most))])
     } finally { gpu.patient = was }
   }
-  /** @internal Asks for the shaders and pictures of things that are not in the scene yet. */
-  async foresee(things: Object3D[], cam: Camera) {
-    for (const o of things) o.updateMatrixWorld(); if (this.unseen) { this.coming.push(...things); return } const { gpu, drawer } = this, was = gpu.patient; gpu.patient = false; gpu.foreseen = true
+  /** @internal Asks for the shaders and pictures of things that are not in the scene yet. once: they come now, as in a menu, and no switch that turns later needs to know of them. */
+  async foresee(things: Object3D[], cam: Camera, once = false) {
+    for (const o of things) { o.updateMatrixWorld(); if (!once) this.coming.add(o) } if (this.unseen && !once) return; const { gpu, drawer } = this, was = gpu.patient; gpu.patient = false; gpu.foreseen = true
     try {
       const T = this.targets(...[...this.sets.values()].map((t) => [t.w, t.h] as [number, number]).pop() ?? [2, 2]); gpu.begin(); things.forEach((o, i) => drawer.gather(o, false, cam, !i, true)); if (things.length) drawer.ready(drawer.on(T.solid), drawer.on({ ...face(T.color), depthFormat: T.depth.made }), drawer.on(T.onDepth), [SUN]); gpu.submit()
     } finally { gpu.patient = was; gpu.foreseen = false }
@@ -303,7 +306,7 @@ class Targets {
   private sheet(name: string, w: number, h: number, f: GPUTextureFormat, o: { samples?: 1 | 4; mips?: number } = {}) { const s = this.gpu.pictures.sheet(name, w, h, f, o); this.all.push(s); return s }
   private ink?: Sheet; private lasts: Sheet[] = []; private dof?: Sheet; private nears: Sheet[] = []
   /** The finished picture, before its edges are smoothed. */
-  needLast(i: number) { return this.lasts[i] ??= this.sheet('last', this.w, this.h, 'rgba8unorm') }
+  needLast(i: number) { return this.lasts[i] ??= this.sheet('last', this.w, this.h, this.gpu.card.glow ? HDR : 'rgba8unorm') }
   needNear(i: number) { return this.nears[i] ??= this.sheet('near bodies', this.w, this.h, 'depth32float') }
   needDof() { return this.dof ??= this.sheet('focus', this.copy.w, this.copy.h, HDR) }
   needInk() { return this.ink ??= this.sheet('ink', this.copy.w, this.copy.h, 'r8unorm', { mips: Math.floor(Math.log2(Math.max(this.copy.w, this.copy.h))) + 1 }) }

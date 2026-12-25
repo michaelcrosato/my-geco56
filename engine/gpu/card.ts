@@ -6,6 +6,7 @@ export interface Card {
   /** 'webgpu', or 'webgl2' for the stand-in, which has no compute and no storage buffers. */ kind: 'webgpu' | 'webgl2'
   device: GPUDevice; canvas: HTMLCanvasElement; context: GPUCanvasContext
   /** What the canvas is made of. */ format: GPUTextureFormat
+  /** The canvas takes light that is brighter than white, for displays that can show it (HDR). */ glow: boolean
   /** The picture quality this machine can keep up at first; what it really does is measured later. */ name: 'low' | 'medium' | 'high'
   /** There is no graphics card and the processor draws. */ software: boolean
   phone: boolean
@@ -32,6 +33,9 @@ function grade(vendor: string, family: string, phone: boolean, software: boolean
   if (/apple/.test(vendor)) return 'medium'
   return /adreno-[78]|immortalis|valhall|5th-gen|xclipse|rdna/.test(family + vendor) && roomy ? 'medium' : 'low'
 }
+const display = globalThis.matchMedia?.('(dynamic-range: high)')
+/** Can light brighter than white be shown right now? That changes when the window moves to another display. */
+export const glowing = () => !!found?.glow && (tool.glow || display?.matches)
 type Bytes = (name: string) => Promise<Uint8Array>
 let unpack: Bytes
 const tool: any = (globalThis as any).__GECO_TOOL ?? {}
@@ -45,12 +49,14 @@ async function webgpu(canvas: HTMLCanvasElement): Promise<Card | null> {
   const requiredLimits: Record<string, number> = {}; for (const k of LIMITS) { const v = (adapter.limits as any)[k]; if (typeof v === 'number') requiredLimits[k] = v }
   const device = await adapter.requestDevice({ label: 'geco', requiredFeatures: WANTED.filter((f) => adapter.features.has(f)), requiredLimits }), context = canvas.getContext('webgpu'); if (!context) { device.destroy(); return null }
   const { vendor = '', architecture = '', description = '' } = adapter.info ?? {}, who = `${vendor} ${architecture} ${description}`.toLowerCase(), software = /swiftshader|llvmpipe|basic render|microsoft/.test(who) || !!(adapter as any).isFallbackAdapter || !!(adapter.info as any)?.isFallbackAdapter, phone = phoneLike(), has = (f: string) => device.features.has(f as GPUFeatureName)
-  const format = navigator.gpu.getPreferredCanvasFormat(); context.configure({ device, format, alphaMode: 'opaque', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC }); listen(device)
-  return { kind: 'webgpu', device, canvas, context, format, name: grade(vendor.toLowerCase(), architecture.toLowerCase(), phone, software), software, phone, packs: (has('texture-compression-bc') || has('texture-compression-astc') && has('texture-compression-etc2')) && !!(tool.pack ?? !software), about: `${vendor} ${architecture}`.trim() }
+  const o = { device, format: navigator.gpu.getPreferredCanvasFormat(), alphaMode: 'opaque' as const, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC }; let glow = !!(tool.glow ?? (!tool.hold && display?.matches))
+  if (glow) { context.configure({ ...o, format: 'rgba16float', toneMapping: { mode: 'extended' } } as GPUCanvasConfiguration); glow = (context.getConfiguration?.() as any)?.toneMapping?.mode === 'extended' /* a browser that does not know it leaves it out */ }
+  if (!glow) context.configure(o); listen(device)
+  return { kind: 'webgpu', device, canvas, context, format: glow ? 'rgba16float' : o.format, glow, name: grade(vendor.toLowerCase(), architecture.toLowerCase(), phone, software), software, phone, packs: (has('texture-compression-bc') || has('texture-compression-astc') && has('texture-compression-etc2')) && !!(tool.pack ?? !software), about: `${vendor} ${architecture}`.trim() }
 }
 async function webgl(canvas: HTMLCanvasElement): Promise<Card | null> {
   const gl = await standIn(canvas, !!tool.hold, () => unpack('wgsl')); if (!gl) return null; const who = gl.about.toLowerCase(), software = /swiftshader|llvmpipe|software|basic render/.test(who), phone = phoneLike(); listen(gl.device)
-  return { kind: 'webgl2', device: gl.device, canvas, context: gl.context, format: 'rgba8unorm', name: software || phone ? 'low' : /intel/.test(who) && !/arc/.test(who) ? 'low' : 'medium', software, phone, packs: false, about: gl.about }
+  return { kind: 'webgl2', device: gl.device, canvas, context: gl.context, format: 'rgba8unorm', glow: false, name: software || phone ? 'low' : /intel/.test(who) && !/arc/.test(who) ? 'low' : 'medium', software, phone, packs: false, about: gl.about }
 }
 /** Drivers crash, and phones take the card away from pages that nobody looks at. This asks for it again, on the same canvas, for some seconds. False if it does not come back. */
 export async function reopen(seconds = 15): Promise<boolean> {

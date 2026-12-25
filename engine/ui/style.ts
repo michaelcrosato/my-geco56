@@ -495,7 +495,7 @@ const BASE = /* css */`
 .ui-attract-text{font:700 24t/1.25 var(--g-font)}.ui-attract-key{font:600 15t/1.3 var(--g-font);animation-delay:.6s}.ui-attract-key b{font-weight:800;color:var(--em)}.ui-attract-key b::after{content:'·';margin:0 .55em;opacity:.6}.ui-attract-key span{animation:ui-wane 1.6s 1.6s infinite alternate ease-in-out}
 .ui-short .ui-attract{gap:3u}.ui-short .ui-attract-text{font-size:19t}.ui-short .ui-attract-key{font-size:13t}
 @keyframes ui-wane{to{opacity:.4}}
-.ui-hud{transition:opacity .15s}.ui-lens .ui-hud{opacity:0}.ui-lens .ui-cut{visibility:hidden}.ui-clip .geco-bars button,.ui-clip .ui-pause{display:none!important}
+.ui-hud{transition:opacity .15s}.ui-lens .ui-hud{opacity:0}.geco-whole .ui-cut{visibility:hidden}.ui-clip .geco-bars button,.ui-clip .ui-pause{display:none!important}
 .geco-noui body>:not(#geco):not(script),.geco-noui #geco>:not(canvas):not(.ui-root):not(#geco-load),.geco-noui .ui-root>:not(.ui-screen):not(.ui-turn),.geco-noui .ui-clip .ui-screen{visibility:hidden!important}
 
 /* Weak devices: no blur, and the lettering stands still once it has arrived. */
