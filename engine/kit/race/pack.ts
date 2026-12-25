@@ -62,7 +62,7 @@ export class Pack {
         const last = how !== 'none' && m.crew.length > 0 && m.crew.every((c) => c.r.progress > w.progress); m.wind = damp(m.wind, last ? F.wind * smooth(30, 60, near) : 0, 0.8, dt) } else m.wind = 0
       const at = w ? w.progress : race.order[race.order.length >> 1].progress, q = clamp(at / laps), left = (laps - at) * len, end = w?.done ? 0 : !w ? 0.7 : strong ? 1 : smooth(90, 320, left)
       // How many of the row are still in front: all of them at the start, and some time later as many as this driving deserves. The good are through sooner.
-      const due = w ? clamp((F.top - m.form) / F.range) * m.row : m.row / 2, good = clamp(1 - due / 2), over = w ? clamp((m.form - F.top) / 0.1) : 0, ahead = w ? lerp(m.row, due, smooth(0.01, lerp(0.62, 0.4, good), q)) : due, step = lerp(3.5, strong ? 9 : REACH.row, smooth(4, 45, time))
+      const due = w ? clamp((F.top - m.form) / F.range, 0, race.difficulty === 'hard' ? 1 : 0.85 /* nobody has to be the last */) * m.row : m.row / 2, good = clamp(1 - due / 2), over = w ? clamp((m.form - F.top) / 0.1) : 0, ahead = w ? lerp(m.row, due, smooth(0.01, lerp(0.62, 0.4, good), q)) : due, step = lerp(3.5, strong ? 9 : REACH.row, smooth(4, 45, time))
       for (const c of m.crew) {
         const { r } = c; if (!r.driver || r.done) continue; if (free(r)) c.worth = damp(c.worth, clamp(along(r) / r._pace ** K, 0.75, 1.4), 0.12, dt)
         if ((c.dull -= dt) <= 0) { c.dull = rng.range(3, 7); c.mood = rng.range(-0.015, 0.015) }
