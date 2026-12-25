@@ -9851,7 +9851,7 @@
   },
   "Paint": {
    "file": "engine/gpu/draw.ts",
-   "doc": "What a thing wears besides its material: another colour, a flash, light of its own. Several meshes may share one. Put it on a mesh as mesh.paint.",
+   "doc": "What a thing wears besides its material: another colour, a flash, light of its own. Several meshes may share one. Put it on a mesh as mesh.paint. there: how much of it is there, 0 to 1, as a fine grid of holes; say 1 from the start, so that its shader is ready when it goes.",
    "members": [
     {
      "name": "color",
@@ -9866,6 +9866,11 @@
     {
      "name": "flash",
      "sig": "flash: Vector4",
+     "doc": ""
+    },
+    {
+     "name": "there",
+     "sig": "there: number",
      "doc": ""
     },
     {
@@ -10514,11 +10519,6 @@
      "name": "late",
      "sig": "late: Scene<Object3DEventMap>",
      "doc": "Things drawn after everything solid, in a tree of their own. Their shaders may read the solid picture: behindColor(), behindDepth(). See-through materials are drawn then wherever they are."
-    },
-    {
-     "name": "lateUniforms",
-     "sig": "lateUniforms: any",
-     "doc": "While modules move to WebGPU: values that old shaders ask for."
     },
     {
      "name": "needsCopy",
@@ -11565,11 +11565,6 @@
      "name": "fps",
      "sig": "fps: number",
      "doc": "Average frames per second."
-    },
-    {
-     "name": "gl",
-     "sig": "gl: any",
-     "doc": "While modules move to WebGPU: takes every call and does nothing."
     },
     {
      "name": "gone",
@@ -33883,6 +33878,10 @@
   "game": {
    "sig": "game(config: GameConfig): Game",
    "doc": "Starts your game. Call it once."
+  },
+  "gapTo": {
+   "sig": "gapTo(w: Entity, e: Entity): number",
+   "doc": "How far somebody stands from a thing they could use: from its middle, or from the side of something big."
   },
   "growAhead": {
    "sig": "growAhead(g: Game, all: [CreatureKind | CreatureLookOptions, CreatureLookOptions][]): Generator<void>",
