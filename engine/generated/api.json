@@ -6836,6 +6836,11 @@
      "doc": "What draws a program on a kind of target: made once."
     },
     {
+     "name": "proofread",
+     "sig": "proofread(module: GPUShaderModule, text: string, where: string)",
+     "doc": "Reports what the browser finds wrong in a shader, with its lines."
+    },
+    {
      "name": "send",
      "sig": "send()",
      "doc": "Writes what has changed of things and bones since the last time."
@@ -6892,8 +6897,8 @@
     },
     {
      "name": "turns",
-     "sig": "turns: { SOFT: boolean; SUN: boolean; COVER: boolean; TIDE: boolean; CONES: boolean; ROOF: boolean; LV_CUT: boolean; LV_SUN: boolean; LV_AGE: boolean; }",
-     "doc": "Switches for #if that hold for all shaders at once, so that none carries what nobody needs right now: half the text means half the time to translate it, and fewer things to work out for every pixel. Pipeline.turn changes them. SOFT: soft edges of sun shadows (the finer qualities). SUN: there is one. COVER: snow or water lies about. TIDE: a sea or lakes that wet what stands in them. CONES: lamps that shine one way, and their shadows. ROOF: something keeps the sky off some places. LV_CUT: a level is cut open from above; a shader that may leave pixels out keeps many cards from skipping what is hidden behind other things. LV_SUN: the sun shines in at its windows. LV_AGE: it is worn or mouldy."
+     "sig": "turns: { SOFT: boolean; SUN: boolean; COVER: boolean; TIDE: boolean; CONES: boolean; ROOF: boolean; LV_CUT: boolean; LV_SUN: boolean; LV_AGE: boolean; NEAR: boolean; }",
+     "doc": "Switches for #if that hold for all shaders at once, so that none carries what nobody needs right now: half the text means half the time to translate it, and fewer things to work out for every pixel. Pipeline.turn changes them. SOFT: soft edges of sun shadows (the finer qualities). SUN: there is one. COVER: snow or water lies about. TIDE: a sea or lakes that wet what stands in them. CONES: lamps that shine one way, and their shadows. ROOF: something keeps the sky off some places. LV_CUT: a level is cut open from above; a shader that may leave pixels out keeps many cards from skipping what is hidden behind other things. LV_SUN: the sun shines in at its windows. LV_AGE: it is worn or mouldy. NEAR: things that stand close to each other darken and light each other (render/bounce.ts)."
     },
     {
      "name": "unslot",
@@ -10496,6 +10501,11 @@
      "doc": "How strongly this view's backdrop fades, worked out from post.backdrop and the camera."
     },
     {
+     "name": "bounces",
+     "sig": "bounces: boolean",
+     "doc": "Does light go from thing to thing here (bounce.ts)? Then whoever helps out with a lamp of their own for light that is thrown back may take most of it away."
+    },
+    {
      "name": "bright",
      "sig": "bright: number",
      "doc": "What the player has set the brightness to, -1 to 1: lifts or lowers what is dark, white stays white."
@@ -10526,6 +10536,11 @@
      "doc": "Draws how far everything lies from a camera without perspective: 0 near, 1 far. Into a sheet made of depth."
     },
     {
+     "name": "keeps",
+     "sig": "keeps: { picture: number; deep: number; }",
+     "doc": "How many ask that every view keeps its last picture (its light and its depth, half as wide and high), and the nearest and farthest depths of ever larger squares of it."
+    },
+    {
      "name": "lamplight",
      "sig": "lamplight: { to: Partial<PostSettings>; from: PostSettings }",
      "doc": "What a look grades differently by lamplight, and what it has instead under the sky; a setting that the game changed is left alone."
@@ -10549,6 +10564,11 @@
      "name": "pass",
      "sig": "pass(x: Shader, on: Canvas, o?: { clear?: boolean; rect?: [number, number, number, number]; /** Only these pixels of it. */ only?: [number, number, number, number] })",
      "doc": "Runs a shader over a whole target, as part of the recording that is open. For pictures made outside a frame."
+    },
+    {
+     "name": "past",
+     "sig": "past: Seen",
+     "doc": "What each camera's view keeps of its last picture: see seen.ts. past is that of the view which is drawn just now."
     },
     {
      "name": "picture",
@@ -11046,6 +11066,11 @@
      "name": "bloom",
      "sig": "bloom: boolean",
      "doc": ""
+    },
+    {
+     "name": "bounce",
+     "sig": "bounce: boolean",
+     "doc": "Light from thing to thing: needs ao."
     },
     {
      "name": "dof",
@@ -12402,6 +12427,102 @@
     }
    ]
   },
+  "Seen": {
+   "file": "engine/render/seen.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "at",
+     "sig": "at: Vector3",
+     "doc": ""
+    },
+    {
+     "name": "broad",
+     "sig": "broad: Sheet",
+     "doc": ""
+    },
+    {
+     "name": "cuts",
+     "sig": "cuts: number",
+     "doc": ""
+    },
+    {
+     "name": "deep",
+     "sig": "deep: Sheet",
+     "doc": ""
+    },
+    {
+     "name": "depth",
+     "sig": "depth: Sheet",
+     "doc": ""
+    },
+    {
+     "name": "dir",
+     "sig": "dir: Vector3",
+     "doc": ""
+    },
+    {
+     "name": "drop",
+     "sig": "drop()",
+     "doc": "Forgets it all and gives the room back."
+    },
+    {
+     "name": "from",
+     "sig": "from: Matrix4",
+     "doc": "Where the eye stood, where it looked, and when."
+    },
+    {
+     "name": "gpu",
+     "sig": "gpu: Gpu",
+     "doc": ""
+    },
+    {
+     "name": "h",
+     "sig": "h: number",
+     "doc": ""
+    },
+    {
+     "name": "kept",
+     "sig": "kept: boolean",
+     "doc": "Is there a last picture?"
+    },
+    {
+     "name": "next",
+     "sig": "next()",
+     "doc": "From here on what was written is the last picture."
+    },
+    {
+     "name": "picture",
+     "sig": "picture(made?: boolean): Sheet",
+     "doc": "Two take turns. made: the one that is written now, not that of the last picture."
+    },
+    {
+     "name": "row",
+     "sig": "row: number",
+     "doc": "Pictures in a row since the first one or the last cut, and since the eye moved."
+    },
+    {
+     "name": "small",
+     "sig": "small: [number, number]",
+     "doc": "The width and height of what is half as wide and high."
+    },
+    {
+     "name": "still",
+     "sig": "still: number",
+     "doc": ""
+    },
+    {
+     "name": "time",
+     "sig": "time: number",
+     "doc": ""
+    },
+    {
+     "name": "w",
+     "sig": "w: number",
+     "doc": ""
+    }
+   ]
+  },
   "Shader": {
    "file": "engine/gpu/shader.ts",
    "doc": "A material whose shader is all yours. The code is WGSL with struct In (attributes by name), struct Vary (what the corners hand on; clip is always in it), a function marked",
@@ -13754,7 +13875,7 @@
     {
      "name": "bounce",
      "sig": "bounce: Lamp",
-     "doc": "Light thrown back by whatever it shines on."
+     "doc": "Light thrown back by whatever it shines on: little of it where the picture itself finds that out (render/bounce.ts)."
     },
     {
      "name": "charge",
@@ -15980,6 +16101,11 @@
      "name": "code",
      "sig": "code: string",
      "doc": "WGSL with one compute function, workgroup size and all. Values are read as m.name, pictures as textureSampleLevel(name, nameS, uv, 0), lists by their names, and what every shader may read as g.name."
+    },
+    {
+     "name": "common",
+     "sig": "common: boolean",
+     "doc": "It reads what the scene has in common (gpu.common): #include level."
     },
     {
      "name": "flags",
@@ -26582,6 +26708,11 @@
      "optional": false,
      "doc": ""
     },
+    "bounce": {
+     "type": "number",
+     "optional": false,
+     "doc": "Light that things throw on each other: a red carpet on a white wall, lava on the rocks beside it. 1 is true to life, 0 none, 1.5 the most. Weak devices do without."
+    },
     "rays": {
      "type": "number",
      "optional": false,
@@ -33715,8 +33846,8 @@
    "doc": ""
   },
   "Uniform": {
-   "is": "{ value: any; as?: 'cube' | 'block' | 'layers' | 'depth' }",
-   "doc": "A value of a shader. as: what kind of picture is to come, where there is none yet and it will not be a flat one."
+   "is": "{ value: any; as?: 'cube' | 'block' | 'layers' | 'depth'; mip?: number }",
+   "doc": "A value of a shader. as: what kind of picture is to come, where there is none yet and it will not be a flat one. mip: only this one of its smaller copies, for a Work that makes the others from it."
   },
   "Uniforms": {
    "is": "Record<string, Uniform>",
