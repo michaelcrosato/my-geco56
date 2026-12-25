@@ -1,6 +1,7 @@
 // Down walls, off them, along them and up them. Today's two with today's numbers; package 6 goes on from here; rows 15 and 20.
 import { yawOf } from '../../../core/math'
 import { STEP } from '../../../core/time'
+import { t as text } from '../../../ui/lines'
 import { Vector3 } from 'three'
 import type { Body } from '../body'
 import { HELP } from '../law'
@@ -25,7 +26,7 @@ export function kick(b: Body) {
   e.g.fx?.('step', _a.set(e.pos.x - n.x * b.r, e.pos.y + b.h * 0.2, e.pos.z - n.z * b.r), { amount: 1.5 })
 }
 export const wall: MoveSet = {
-  wall_slide: { of: 'wall', like: 'wall', on: 'air', say: 'Push into a wall while you fall.', hands: 1, starts: { world: 'air' }, cut: { dash: 0, jump: 0, roll: false, crouch: false, world: false },
+  wall_slide: { of: 'wall', like: 'wall', on: 'air', say: text`Push into a wall while you fall.`, hands: 1, starts: { world: 'air' }, cut: { dash: 0, jump: 0, roll: false, crouch: false, world: false },
     when: (b: Body) => {
       const m = b.m, n = m.wallNormal, e = b.e, a = b.around, p = e.pos, r = b.r + 0.25; if (b.again > 0 || !m.wall || e.wish.dot(n) >= -0.3) return 'he does not push into a wall'; if (b.vel.y >= 0.5 || m.air <= 0.12) return 'he does not fall yet'
       const h = a.cast(p.x, p.y + b.h * 0.75, p.z, -n.x, 0, -n.z, r), l = a.cast(p.x, p.y + b.h * 0.25, p.z, -n.x, 0, -n.z, r); return !h || !l ? 'the wall is too small' : a.owner(h)?.is('slippery') ? 'the wall is slippery' : undefined
@@ -39,6 +40,6 @@ export const wall: MoveSet = {
       e.skills.rate = -v.y; m.free = 0; b.shift(); b.face(-n.x, -n.z); if ((b.dust -= STEP) < 0 && v.y < -1) { b.dust = 0.1; e.g.fx?.('step', _a.set(p.x - n.x * b.r, p.y + b.h * 0.75, p.z - n.z * b.r), { amount: 0.5, scale: 0.6 }) } b.beside.copy(n); b.besideAt = e.g.time
     },
     look: { stance: 'wall_slide', side: 'wall', palm: 'flat' } },
-  wall_kick: { of: 'wall', like: 'jump', say: '[jump] at a wall.', starts: { jump: 'air' }, tap: true, air: 1, when: (b: Body) => b.again > 0 || b.m.air <= 0.1 ? 'he has only just left the ground' : wallBeside(b) ? undefined : 'no wall within reach', begin: kick, look: { clip: 'jump', by: 'rise', side: 'wall', hips: 'level' } },
+  wall_kick: { of: 'wall', like: 'jump', say: text`[jump] at a wall.`, starts: { jump: 'air' }, tap: true, air: 1, when: (b: Body) => b.again > 0 || b.m.air <= 0.1 ? 'he has only just left the ground' : wallBeside(b) ? undefined : 'no wall within reach', begin: kick, look: { clip: 'jump', by: 'rise', side: 'wall', hips: 'level' } },
   wall_run: later, two_steps: later,
 }

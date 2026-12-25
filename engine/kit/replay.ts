@@ -11,6 +11,8 @@ import type { Grown, Herd } from '../char/creature-draw'
 import type { Figure } from './figure'
 import { Film } from './film'
 import { Recording } from './record'
+import { styles } from '../ui/mirror'
+import { shown, t } from '../ui/lines'
 
 export interface ReplayOptions {
   /** How many of the last seconds. Default 2.5, of a recording all it has. */
@@ -133,7 +135,7 @@ export class Recorder {
   }
   private index(t: number): [number, number] { const { n } = this; let i = this.i; while (i > Math.max(0, this.i - n + 2) && this.times[i % n] > t) i--; const a = this.times[i % n], b = this.times[Math.min(i + 1, this.i) % n]; return [i, b > a ? clamp((t - a) / (b - a)) : 0] }
   private where(t: Track, at: number, out: Vector3) { const [i, k] = this.index(at); return t.place(i, k, out) }
-  private get skip() { return `${(this.g as any).ui?.shell.word('skip') ?? 'Skip'} ›` }
+  private get skip() { return `${(this.g as any).ui?.shell.word('skip') ?? ''} ${t.rtl ? '‹' : '›'}` }
   /** Chooses whom to look at, and from where. Looks only. */
   private stage() {
     const s = this.show!, { g } = this, all = [...this.tracks.values()], asked = s.o.of === undefined ? [] : [s.o.of as Of].flat() as Entity[]; s.who = asked.map((e) => this.tracks.get(e)).filter((t): t is Track => !!t)
@@ -153,7 +155,7 @@ export class Recorder {
       if (bad < best) { best = bad; s.yaw = yaw; s.drift = Math.sign(turn) * -0.32 }
     }
   }
-  private mark(o: ReplayOptions) { style(); const el = this.el = document.createElement('div'); el.className = 'geco-rp'; el.innerHTML = `<b><i></i></b>${o.skip === false ? '' : '<u></u>'}`; el.firstElementChild!.append(o.label || 'Replay'); const u = el.querySelector('u'); if (u) u.textContent = this.skip; this.g.root.appendChild(el) }
+  private mark(o: ReplayOptions) { style(); const el = this.el = document.createElement('div'); el.className = 'geco-rp'; el.innerHTML = `<b><i></i></b>${o.skip === false ? '' : '<u></u>'}`; el.firstElementChild!.append(o.label ? shown(String(o.label)) : t`Replay` /* over a picture: the last moments once more, slowly */); const u = el.querySelector('u'); if (u) u.textContent = this.skip; this.g.root.appendChild(el) }
   /** Draws the past over the present. */
   frame(alpha: number, dt: number) {
     if (this.film) { this.giveBack(); const { is } = this.film; is.frame(this.g.paused ? 0 : dt); for (const { who } of is.runs) if (who?.alive) this.hide(who, (this.g as any).herd) }
@@ -194,8 +196,8 @@ export class Recorder {
     }
   }
 }
-const CSS = `.geco-replay .ui-hud,.geco-replay .geco-touch,.geco-replay .ui-world,.geco-replay .ui-mt-tags{opacity:0!important;transition:none;pointer-events:none!important}.geco-replay .ui-hud *,.geco-replay .geco-touch *{pointer-events:none!important}.geco-rp{--k:max(calc(1px*var(--g-u,1)),.86px);position:absolute;inset:0;z-index:18;pointer-events:none;animation:geco-rp .32s ease-out;color:#fff;font:800 calc(24*var(--k))/1 var(--g-title,system-ui)}.geco-rp::before,.geco-rp::after{content:'';position:absolute;left:0;right:0;height:7%;background:#05060a}.geco-rp::before{top:0}.geco-rp::after{bottom:0}.geco-rp b{position:absolute;left:calc(26*var(--k) + var(--g-left,0px));top:calc(7% + 16*var(--k));display:flex;align-items:center;gap:calc(9*var(--k));padding:calc(8*var(--k)) calc(15*var(--k));border-radius:99px;background:#0b0d14b8;font-weight:800}.geco-rp i{width:.6em;height:.6em;border-radius:50%;background:#ff3b30;animation:geco-rpd 1s infinite}.geco-rp u{position:absolute;right:calc(26*var(--k) + var(--g-right,0px));bottom:calc(7% + 16*var(--k));padding:calc(7*var(--k)) calc(13*var(--k));border-radius:99px;background:#0b0d14b8;text-decoration:none;font:700 calc(17*var(--k))/1 var(--g-font,system-ui)}@keyframes geco-rp{from{background:#fff}to{background:#fff0}}@keyframes geco-rpd{50%{opacity:.25}}`
-const style = () => { if (document.getElementById('geco-replay')) return; const s = document.createElement('style'); s.id = 'geco-replay'; s.textContent = CSS; document.head.appendChild(s) }
+const CSS = `.geco-replay .ui-hud,.geco-replay .geco-touch,.geco-replay .ui-world,.geco-replay .ui-mt-tags{opacity:0!important;transition:none;pointer-events:none!important}.geco-replay .ui-hud *,.geco-replay .geco-touch *{pointer-events:none!important}.geco-rp{direction:ltr;--k:max(calc(1px*var(--g-u,1)),.86px);position:absolute;inset:0;z-index:18;pointer-events:none;animation:geco-rp .32s ease-out;color:#fff;font:800 calc(24*var(--k))/1 var(--g-title,system-ui)}.geco-rp::before,.geco-rp::after{content:'';position:absolute;left:0;right:0;height:7%;background:#05060a}.geco-rp::before{top:0}.geco-rp::after{bottom:0}.geco-rp b{position:absolute;left:calc(26*var(--k) + var(--g-left,0px));top:calc(7% + 16*var(--k));display:flex;align-items:center;gap:calc(9*var(--k));padding:calc(8*var(--k)) calc(15*var(--k));border-radius:99px;background:#0b0d14b8;font-weight:800}.geco-rp i{width:.6em;height:.6em;border-radius:50%;background:#ff3b30;animation:geco-rpd 1s infinite}.geco-rp u{position:absolute;right:calc(26*var(--k) + var(--g-right,0px));bottom:calc(7% + 16*var(--k));padding:calc(7*var(--k)) calc(13*var(--k));border-radius:99px;background:#0b0d14b8;text-decoration:none;font:700 calc(17*var(--k))/1 var(--g-font,system-ui)}@keyframes geco-rp{from{background:#fff}to{background:#fff0}}@keyframes geco-rpd{50%{opacity:.25}}`
+const style = () => styles('geco-replay', CSS)
 
 declare module '../game' {
   interface Game {

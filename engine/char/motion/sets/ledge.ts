@@ -2,6 +2,7 @@
 import { Vector3 } from 'three'
 import { clamp } from '../../../core/math'
 import { STEP } from '../../../core/time'
+import { t as text } from '../../../ui/lines'
 import type { Body } from '../body'
 import type { Cue } from '../cue'
 import { gripOn } from '../knobs'
@@ -26,7 +27,7 @@ function pulled(c: Cue, b: { readonly hip: number }) {
 }
 
 export const ledge: MoveSet = {
-  hang: { of: 'ledge', like: 'hang', on: 'hold', say: 'Jump at an edge.', hands: 2, starts: { world: 'air' }, cut: { dash: 0, jump: 0.11, crouch: 0.11, world: false }, nums: { along: 1.5, wait: 0.2 },
+  hang: { of: 'ledge', like: 'hang', on: 'hold', say: text`Jump at an edge.`, hands: 2, starts: { world: 'air' }, cut: { dash: 0, jump: 0.11, crouch: 0.11, world: false }, nums: { along: 1.5, wait: 0.2 },
     when: (b: Body) => b.vel.y > 2 ? 'still rising' : b.again > 0 ? 'he has only just let go' : b.around.lip() ? undefined : 'no edge within reach of the hands',
     begin: (b: Body) => {
       const { e, m } = b, p = e.pos, l = b.around.lip()!, was = p.y; b.out.copy(l.out); b.host = l.host; if (l.host) b.hostAt.copy(l.host.pos)
@@ -43,7 +44,7 @@ export const ledge: MoveSet = {
       b.stay(p); b.face(-n.x, -n.z, 30)
     },
     then: { gone: 'fall' }, end: (b: Body) => { b.again = 0.28 }, look: { clip: 'ledge_hang', stance: 'hang_legs', palm: 'hook', feet: 'free' } },
-  pull_up: { of: 'ledge', like: 'pull', on: 'hold', say: 'Hang on an edge: push on, or [jump].', hands: 2, starts: { jump: 'hold' }, cut: { dash: false, crouch: 0 }, then: { gone: 'fall' }, beats: { press: 0.16, knee: 0.12, stand: 0.14 },
+  pull_up: { of: 'ledge', like: 'pull', on: 'hold', say: text`Hang on an edge: push on, or [jump].`, hands: 2, starts: { jump: 'hold' }, cut: { dash: false, crouch: 0 }, then: { gone: 'fall' }, beats: { press: 0.16, knee: 0.12, stand: 0.14 },
     when: (b: Body) => b.body.name === 'hang' ? undefined : 'he does not hang on an edge',
     // Over the top of a ladder it is the same move: there the way is set already, and how long it takes.
     begin: (b: Body) => {
@@ -56,8 +57,8 @@ export const ledge: MoveSet = {
       m.free = 0; e.pos.copy(z); e.vel.copy(e.wish).multiplyScalar(e.speed * 0.5); return ''
     },
     look: { clip: 'ledge_up', cut: [0, PULL], by: pulled, hips: 'way', palm: 'flat' } },
-  kick_off: { of: 'ledge', like: 'jump', say: 'Hang on an edge: pull away and [jump].', starts: { jump: 'hold' }, tap: true, air: 1, when: (b: Body) => b.body.name !== 'hang' ? 'he does not hang on an edge' : away(b) > 0.4 ? undefined : 'the stick does not point away', begin: kick, look: { clip: 'jump', by: 'rise', side: 'wall', hips: 'level' } },
+  kick_off: { of: 'ledge', like: 'jump', say: text`Hang on an edge: pull away and [jump].`, starts: { jump: 'hold' }, tap: true, air: 1, when: (b: Body) => b.body.name !== 'hang' ? 'he does not hang on an edge' : away(b) > 0.4 ? undefined : 'the stick does not point away', begin: kick, look: { clip: 'jump', by: 'rise', side: 'wall', hips: 'level' } },
   // Whatever he holds on to: the press that lets go starts nothing else.
-  let_go: { of: 'go', like: 'fall', say: '[crouch] lets go of whatever he holds.', starts: { crouch: 'hold' }, air: 1, when: (b: Body) => b.rail && !b.rail.hang ? 'he stands on a rail' : undefined, look: { clip: 'fall' } },
+  let_go: { of: 'go', like: 'fall', say: text`[crouch] lets go of whatever he holds.`, starts: { crouch: 'hold' }, air: 1, when: (b: Body) => b.rail && !b.rail.hang ? 'he stands on a rail' : undefined, look: { clip: 'fall' } },
   lower: later, vault: later, hop_down: later,
 }

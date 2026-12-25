@@ -2,6 +2,7 @@
 // They run in frames, move nobody and tell nobody anything, so no game online ever parts over them. All names of the plan stand here from
 // the first day; package 9 writes those that say later. Habits are for all people near the camera; { habits: false } or a list chooses.
 import { clamp, lerp } from '../../core/math'
+import { t as text } from '../../ui/lines'
 import type { Cue } from './cue'
 import { wayOn } from './knobs'
 import { HELP } from './law'
@@ -28,7 +29,7 @@ export interface HeroHabit {
 
 export const HABITS: Record<string, HeroHabit | typeof later> = {
   // The hand along the wall.
-  trail: { say: 'Run close along a wall, a fence or a crate.', limb: 'arm', after: 0.1, out: 0.16, back: 0.12, patience: 0.2,
+  trail: { say: text`Run close along a wall, a fence or a crate.`, limb: 'arm', after: 0.1, out: 0.16, back: 0.12, patience: 0.2,
     want: (f, s, on) => {
       if (f.cue.on !== 'ground' || f.cue.tall < 0.9 || !f.free(s) || f.speed < (on ? 1 : 1.2)) return
       const [begin, end, tight] = HELP.trail, w = f.side(s, 0.66, 0.1, 0.75), v = f.cue.vel; return w && w.gap > tight && w.gap < (on ? end : begin) && w.top > 0.8 && Math.abs(v.x * w.out.x + v.z * w.out.z) < 0.57 * f.speed ? w : undefined
@@ -36,7 +37,7 @@ export const HABITS: Record<string, HeroHabit | typeof later> = {
     at: (f, _s, w: Wall, g) => { g.host = w.host; g.kind = 'plane'; g.palm = 'flat'; wayOn(w.host, w.out, g.out); g.at.x = w.gap; g.at.y = clamp(w.top - 0.02, 0.8, 0.66 * f.h); g.at.z = lerp(0.2, -0.1, clamp(f.since() / 0.3)) },
     lay: (_f, k, add) => { add.aside += 0.05 * k; add.twist += 0.16 * k } },
   // Our doors open by themselves: only the hand is missing.
-  door: { say: 'Run through a door.', limb: 'arm', out: 0.16, back: 0.12,
+  door: { say: text`Run through a door.`, limb: 'arm', out: 0.16, back: 0.12,
     want: (f, s) => f.door(s) ?? undefined,
     at: (_f, _s, latch: Knob, g) => { g.host = latch; g.kind = 'point'; g.palm = 'bar'; g.at.x = g.at.y = g.at.z = g.out.x = g.out.y = 0; g.out.z = 1 },
     lay: (_f, k, add) => { add.bend += 0.06 * k; add.twist += 0.2 * k } },

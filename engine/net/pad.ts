@@ -6,6 +6,8 @@ import { Reader, Writer, getChange, putChange } from './codec'
 import type { Net } from './net'
 import { Feed } from './pace'
 import { Room, newId, type RoomSetup } from './room'
+import { shown, sourceOf, t } from '../ui/lines'
+import { esc } from '../ui/ui'
 
 const INPUT = 9, GOT = 10, TALK = 11
 const CODE = /[#&]pad=([a-z]{4})\b/i
@@ -21,8 +23,8 @@ interface Phone { id: string; name: string; n: number; feed: Feed; yaw: number; 
 export class PadHost {
   readonly phones = new Map<string, Phone>(); private room: Room; private t = 0
   constructor(readonly net: Net, setup: RoomSetup, private changed: () => void) {
-    const room: Room = this.room = new Room(`${net.g.config.title}/pads`, { id: newId(), name: 'Screen', seats: 1 }, { ...setup, max: 9 }, {
-      change: () => changed(), hello: () => ({}), closed: () => '', led: () => {}, over: () => { this.phones.clear(); changed() },
+    const room: Room = this.room = new Room(`${sourceOf(net.g.config.title)}/pads`, { id: newId(), name: 'Screen', seats: 1 }, { ...setup, max: 9 }, {
+      change: () => changed(), hello: () => ({}), closed: () => false, led: () => {}, over: () => { this.phones.clear(); changed() },
       joined: (m) => { let n = 10; while ([...this.phones.values()].some((p) => p.n === n)) n++; this.phones.set(m.id, { id: m.id, name: m.name, n: this.phones.get(m.id)?.n ?? n, feed: new Feed(1), yaw: 0, pitch: 0, fresh: true, told: '' }); changed() },
       left: (m) => { this.phones.delete(m.id); changed() },
       data: (from, d) => {
@@ -82,9 +84,9 @@ const CSS = `
 export function runPad(net: Net, setup: RoomSetup) {
   const g = net.g, code = CODE.exec(location.hash)![1].toUpperCase(), el = document.createElement('div'), style = document.createElement('style'); style.textContent = CSS; document.head.append(style)
   const icon = (n: string) => iconSvg(g, n, '100%'), arrow = (r: number) => `<svg viewBox="0 0 24 24" style="transform:rotate(${r}deg)"><path fill="currentColor" d="M12 6l8 10H4z"/></svg>`
-  el.className = 'ui-phonepad ui-menu'; el.innerHTML = `<header class="ui-off"><i></i><span>${code} …</span></header><button class="ui-pad-stop" data-k="start" aria-label="Pause">${icon('pause')}</button><div class="ui-pad-menu"><div class="ui-pad-way"><i></i><button data-k="up">${arrow(0)}</button><i></i><button data-k="left">${arrow(-90)}</button><i></i><button data-k="right">${arrow(90)}</button><i></i><button data-k="down">${arrow(180)}</button><i></i></div><div class="ui-pad-do"><button class="ui-back" data-k="back" aria-label="Back">${icon('back')}</button><button class="ui-ok" data-k="ok">OK</button></div></div>`
+  el.className = 'ui-phonepad ui-menu'; el.innerHTML = `<header class="ui-off"><i></i><span>${code} …</span></header><button class="ui-pad-stop" data-k="start" aria-label="${esc(t`Pause`)}">${icon('pause')}</button><div class="ui-pad-menu"><div class="ui-pad-way"><i></i><button data-k="up">${arrow(0)}</button><i></i><button data-k="left">${arrow(-90)}</button><i></i><button data-k="right">${arrow(90)}</button><i></i><button data-k="down">${arrow(180)}</button><i></i></div><div class="ui-pad-do"><button class="ui-back" data-k="back" aria-label="${esc(t`Back`)}">${icon('back')}</button><button class="ui-ok" data-k="ok">${esc(t`OK` /* a large button on a phone: chooses what is lit in a menu, max 6 */)}</button></div></div>`
   const head = el.querySelector('header')!, text = head.querySelector('span')!; let room!: Room, seq = 0, got = 0, look = true, sentAt = 0, name = ''; const mine: Uint8Array[] = []
-  const send = (o: any) => room.send(room.host, talk(o), true), say = () => { const ok = room.status === 'open'; head.classList.toggle('ui-off', !ok); text.textContent = ok ? name || g.config.title : `${code} …` }
+  const send = (o: any) => room.send(room.host, talk(o), true), say = () => { const ok = room.status === 'open'; head.classList.toggle('ui-off', !ok); text.textContent = ok ? name || shown(g.config.title) : `${code} …` }
   // Arrows repeat while they are held.
   let timer: any; const stop = () => { clearInterval(timer); el.querySelectorAll('.ui-on').forEach((b) => b.classList.remove('ui-on')) }
   el.addEventListener('pointerdown', (e) => { const b = (e.target as Element).closest<HTMLElement>('[data-k]'); if (!b) return; e.preventDefault(); e.stopPropagation(); const k = b.dataset.k!; b.classList.add('ui-on'); navigator.vibrate?.(8); send({ k }); let n = 0; clearInterval(timer); if (/up|down|left|right/.test(k)) timer = setInterval(() => { if (++n > 3) send({ k }) }, 110) }); for (const t of ['pointerup', 'pointercancel']) addEventListener(t, stop)
@@ -100,8 +102,8 @@ export function runPad(net: Net, setup: RoomSetup) {
   }
   net.phone = () => `${room?.status} by ${room?.lines.get(room.host)?.kind}, ${seq} steps told, ${got} heard, ${mine.length} kept`
   const start = () => {
-    room = new Room(`${g.config.title}/pads`, { id: newId(), name: net.name, seats: 1, pad: true }, setup, {
-      change: say, hello: () => ({}), closed: () => '', joined() {}, left() {}, led() {},
+    room = new Room(`${sourceOf(g.config.title)}/pads`, { id: newId(), name: net.name, seats: 1, pad: true }, setup, {
+      change: say, hello: () => ({}), closed: () => false, joined() {}, left() {}, led() {},
       data: (_, d) => {
         const r = new Reader(d), kind = r.u8(); if (kind === GOT) { got = Math.max(got, r.num()); return } if (kind !== TALK) return
         const o = r.json(); if (o.shake) { navigator.vibrate?.(o.shake); return }

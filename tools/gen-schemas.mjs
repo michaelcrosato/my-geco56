@@ -1,9 +1,10 @@
 // Reads every exported interface whose name ends in Options (and GameConfig, merged from all modules) and writes
-// engine/generated/schemas.ts, which check() uses at run time, and engine/generated/api.json, which ./geco docs prints.
-// Run it after changing an options interface: npm run gen
+// engine/generated/schemas.ts, which check() uses at run time, and engine/generated/api.json, which ./geco docs prints; and engine/generated/lines.json,
+// the texts of the engine that players read (lines.mjs). Run it after changing an options interface or such a text: npm run gen
 import ts from 'typescript5'
 import fs from 'node:fs'
 import path from 'node:path'
+import { engineTexts } from './lines.mjs'
 const ROOT = path.resolve(import.meta.dirname, '..')
 const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? (e.name === 'generated' ? [] : walk(path.join(d, e.name))) : e.name.endsWith('.ts') ? [path.join(d, e.name)] : [])
 const files = walk(path.join(ROOT, 'engine'))
@@ -138,6 +139,7 @@ if (process.env.GECO_GEN_DEBUG) console.error('same names:', clash)
 if (twice.length) { console.error(`Two parts of the engine use the same option name, so one would be checked with the other's rules:\n  ${twice.join('\n  ')}\n  Fix: rename one of each pair.`); process.exit(1) }
 const sorted = Object.fromEntries(Object.entries(schemas).sort(([a], [b]) => a < b ? -1 : 1))
 const text = `// Written by tools/gen-schemas.mjs from the option interfaces. Do not edit: run npm run gen.\nexport const SCHEMAS: Record<string, any> = ${JSON.stringify(sorted)}\n`
-const out = path.join(ROOT, 'engine/generated/schemas.ts'), apiOut = path.join(ROOT, 'engine/generated/api.json'), byName = (o) => Object.fromEntries(Object.entries(o).sort(([a], [b]) => a < b ? -1 : 1)), apiText = JSON.stringify({ classes: byName(api.classes), options: byName(api.options), types: byName(api.types), exports: byName(api.exports) }, null, 1)
-if (process.argv.includes('--check')) { const same = fs.existsSync(out) && fs.readFileSync(out, 'utf8') === text && fs.existsSync(apiOut) && fs.readFileSync(apiOut, 'utf8') === apiText; if (!same) { console.error('engine/generated is out of date.\n  Fix: npm run gen'); process.exit(1) } console.log('generated files are up to date') }
-else { fs.writeFileSync(out, text); fs.writeFileSync(apiOut, apiText); console.log(`${Object.keys(sorted).length} option types, ${Object.keys(api.classes).length} classes, ${Object.keys(api.types).length} types`) }
+const byName = (o) => Object.fromEntries(Object.entries(o).sort(([a], [b]) => a < b ? -1 : 1)), says = await engineTexts().catch((e) => { console.error(e.message); process.exit(1) })
+const made = Object.entries({ 'schemas.ts': text, 'api.json': JSON.stringify({ classes: byName(api.classes), options: byName(api.options), types: byName(api.types), exports: byName(api.exports) }, null, 1), 'lines.json': `{\n${Object.entries(says).map(([id, x]) => `${JSON.stringify(id)}: ${JSON.stringify(x)}`).join(',\n')}\n}\n` }).map(([f, t]) => [path.join(ROOT, 'engine/generated', f), t])
+if (process.argv.includes('--check')) { if (made.some(([f, t]) => !fs.existsSync(f) || fs.readFileSync(f, 'utf8') !== t)) { console.error('engine/generated is out of date.\n  Fix: npm run gen'); process.exit(1) } console.log('generated files are up to date') }
+else { for (const [f, t] of made) fs.writeFileSync(f, t); console.log(`${Object.keys(sorted).length} option types, ${Object.keys(api.classes).length} classes, ${Object.keys(api.types).length} types, ${Object.keys(says).length} texts for players`) }

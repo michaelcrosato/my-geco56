@@ -24,6 +24,9 @@ import { report, type ReportOptions } from './tally'
 import { Talk, type SayOptions, type SpeakOptions, type AskOptions } from './talk'
 import { THEMES, bright, dark, fadeTo, light, onPaper, type Theme, type ThemeName } from './themes'
 import { contrast, hex, legible, recolour, rgbOf } from './tint'
+import { change, givenLines, shown, t, told } from './lines'
+import { directed, restyle } from './mirror'
+import { TRIALS, tongue } from '../core/tongue'
 
 export { Hud } from './hud'
 export type { HudAnchor, HudBarOptions, HudCountOptions, HudTextOptions, HudTimerOptions, HudToastOptions, HudHealthOptions, HudMarkerOptions, HudMinimapOptions, HudPopupOptions, HudSlotsOptions, HudHtmlOptions, HudCrosshairOptions, HudHintOptions, HudWarningOptions, HudGoalOptions, HudBannerOptions, SlotOptions, Crosshair } from './hud'
@@ -116,7 +119,8 @@ declare module '../input/input' { interface Player { /** This player's own healt
 export const div = (cls: string, html = '', tag = 'div') => { const e = document.createElement(tag); e.className = cls; if (html) e.innerHTML = html; return e }
 /** The class for a word that comes from elsewhere: 'good' is ui-good. Every class of the engine begins with ui- or geco-, so that no rule of ours or of a game's hits the other's elements. */
 export const cls = (word?: string | false) => word ? `ui-${word}` : ''
-export const esc = (s: any) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
+/** A text as HTML, in the player's language: every text of the interface goes through here. */
+export const esc = (s: any) => shown(String(s ?? '')).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 
 export class Ui {
   /** The element everything of the interface is in. Style it, or add your own to it. */
@@ -161,9 +165,22 @@ export class Ui {
     if (own.accent) set('lit-ink', c.accentInk); else s.removeProperty('--g-lit-ink')
     s.setProperty('--spring', c.spring)
     for (const [k, f] of [['tex', c.texture], ['worn', c.worn]] as const) { if (!f) { set(k, 'none'); continue } const el = document.createElement('canvas'); el.width = el.height = 256; f(el.getContext('2d', { willReadFrequently: true })! /* painted by the processor: it is read back at once */, 256); set(k, `url(${el.toDataURL()})`) }
-    this.css.textContent = stylesheet(this.extra ? { ...c, css: (x) => c.css(x) + this.extra } : c); this.el.dataset.theme = base; this.g.root.classList.toggle('ui-grave', this.grave = GRAVE.has(base))
-    this.studio?.forget(() => true); this.measure(); this.shell.repaint()
+    this.el.dataset.theme = base; this.g.root.classList.toggle('ui-grave', this.grave = GRAVE.has(base)); this.paint(); this.studio?.forget(() => true); this.measure(); this.shell.repaint()
   }
+  /** Writes the styles for the theme and the language. */
+  private paint() { const c = this.current; this.el.dir = t.rtl ? 'rtl' : 'ltr'; this.css.textContent = directed(stylesheet(this.extra ? { ...c, css: (x) => c.css(x) + this.extra } : c)) }
+  /** @internal HTML that stands in the page itself, page/end.html for example: <b data-line="menu.start"></b> shows the text with this id. */
+  page() { for (const el of document.querySelectorAll<HTMLElement>('[data-line]')) { el.textContent = t(el.dataset.line!); el.dir = t.rtl ? 'rtl' : 'ltr' } }
+  /** Another language from now on, and at the next visit: 'de'. What stands on the screen changes at once. The settings and the title offer all there are. */
+  language(code: string) {
+    const { all } = tongue(); if (!all.includes(code) && !TRIALS.includes(code)) fail(`g.ui.language('${code}'): the game does not speak it.`, `It speaks: ${all.join(', ')}. Another one goes into translations/${code}.json in the game's folder: ./geco docs words`)
+    if (code === t.lang) return; change(code); this.paint(); restyle(); this.page(); document.title = shown(this.g.config.title); this.g.inputs.devices.relabel(true); this.g.emit('language', code); this.redraw(); this.reword(); this.measure()
+  }
+  /** What stands on the screen, in the words of now. A text with emphasis in it that only the rules know follows with the next scene. */
+  private reword() {
+    const walk = document.createTreeWalker(this.g.root, NodeFilter.SHOW_TEXT); while (walk.nextNode()) { const n = walk.currentNode as Text, to = shown(n.data); if (to !== n.data) n.data = to.replace(/\*/g, '') } for (const h of this.huds) h.reword()
+  }
+  /** @internal what has been said in another language than that of the source */ get told() { return told() }
   /** @internal sounds in words */ captions?: Captions
   /** Dark and realistic: nothing of the interface may shine. */ grave = false
   /** Sizes everything for this display. */
@@ -186,7 +203,7 @@ export class Ui {
   under(own = this.shell.inside, player?: Player) { const l = this.nav.layers, p = this.shell.pausing; let i = p && !own ? l.indexOf(p.layer) - 1 : l.length - 1; if (player) while (i >= 0 && l[i].player && l[i].player !== player) i--; return l[i]?.el.closest<HTMLElement>('.ui-screen') ?? undefined }
   /** Puts a screen over the others. What the game opens while it is paused waits under the pause menu; own says that the pause menu opened it. */
   put(el: HTMLElement, own = this.shell.inside) { const p = this.shell.pausing; this.el.insertBefore(el, p && !own && p.el.isConnected ? p.el : this.el.querySelector(':scope>.ui-wipe')) }
-  icon(name: string | undefined, cls = '') { return name ? `<span class="ui-ic ${cls}">${/^\s*</.test(name) ? name : iconSvg(this.g, name)}</span>` : '' }
+  icon(name: string | undefined, cls = '') { return name ? `<span class="ui-ic ${t.rtl && /^(chevron_left|chevron_right|back|next|exit|sign_in)$/.test(name) ? 'ui-around ' : ''}${cls}">${/^\s*</.test(name) ? name : iconSvg(this.g, name)}</span>` : '' }
   has(name: string) { return hasIcon(this.g, name) }
   /** Plays an interface sound: ui_move, ui_ok, ui_back, ui_error. */
   sound(name: string, o?: any) { const sfx = (this.g as any).sfx; if (sfx) try { sfx.call(this.g, name, o) } catch { /* the sound is not in this game */ } }
@@ -308,9 +325,9 @@ export class Ui {
 export const uiPlugin: Plugin = {
   name: 'ui', order: 80,
   install(g) {
-    if (g.config.menu) (g.config as any).menu = tidy(g.config.menu, g)
+    givenLines(g.config.lines); if (g.config.menu) (g.config as any).menu = tidy(g.config.menu, g)
     g.demo = false
-    const ui = g.ui = new Ui(g), s = ui.shell
+    const ui = g.ui = new Ui(g), s = ui.shell; ui.page(); if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => ui.page(), { once: true }) // the end of the page may still be on its way
     g.option = (id) => s.option(id)
     ;(g as { settings: PlayerSettings }).settings = playerSettings(g)
     g.win = (o) => s.end(true, check(o, 'EndOptions', 'g.win') ?? {}); g.lose = (o) => s.end(false, check(o, 'EndOptions', 'g.lose') ?? {})

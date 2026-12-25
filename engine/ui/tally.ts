@@ -6,6 +6,7 @@ import type { Ui } from './ui'
 import { fail } from '../core/errors'
 import { clamp } from '../core/math'
 import { cls, div, esc } from './ui'
+import { num } from './lines'
 
 export interface ReportRowOptions {
   icon?: string
@@ -34,7 +35,7 @@ export interface ReportOptions {
 }
 
 interface Part { row: HTMLElement; el?: HTMLElement; to: number; from: string; write: (v: number) => string; seconds: number; kind?: string }
-const plain = (v: number) => (Math.round(v * 10) / 10).toLocaleString('en').replace('-', '−')
+const plain = (v: number) => num(Math.round(v * 10) / 10).replace('-', '−')
 /** Takes a value apart into a number that can be counted and the words around it. */
 function parts(v: number | string | undefined): { to: number; write: (v: number) => string } {
   if (typeof v === 'number') { const whole = Number.isInteger(v); return { to: v, write: (x) => plain(whole ? Math.round(x) : x) } }

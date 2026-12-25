@@ -17,9 +17,10 @@ import { bearers, playerOf, WANE, type Power } from '../status'
 import type { Aiming } from './aim'
 import { veil } from './veil'
 import type { Caster, PlayerAbility } from '../ability'
+import { num, say, shown, texts } from '../../ui/lines'
 
 /** Words that a game can change with menu: { words: { cancel: '…', letgo: '…' } }. */
-export const WORDS = { cancel: 'Cancel', letgo: 'Let go' }
+export const WORDS = texts({ cancel: 'Cancel' /* button: never mind, the ability is not used, max 12 */, letgo: 'Let go' /* beside a button that is held down: what to do now */ })
 /** An ability is there again; time goes slower for whoever aims; the mark has jumped to somebody; wound up as far as it goes. */
 const READY: RecipeOptions = { volume: 0.09, room: 0.1, layers: [{ body: 'bar', freq: 784, seconds: 0.2, ring: 0.5 }, { body: 'bar', freq: 1175, delay: 0.06, seconds: 0.35, ring: 0.7 }] }
 const SLOW: RecipeOptions = { volume: 0.16, layers: [{ wave: 'noise', filter: 'band', cutoff: 1900, cutoffTo: 280, q: 0.9, seconds: 0.32, attack: 0.02, fade: 2 }, { wave: 'sine', freq: 196, to: 88, curve: 1, seconds: 0.36, fade: 2, volume: 0.7 }] }
@@ -38,14 +39,14 @@ interface Bunch { hud: Hud; el: HTMLElement; over: boolean; dials: Map<Power, HT
 /** Degrees that the cameras at eye level see. */
 const EYES = { first: 74, third: 58 }
 const NO = new Color('#ff4a35'), _v = new Vector3(), _c = new Color(), _h = { h: 0, s: 0, l: 0 }, div = (cls: string, html = '', tag = 'div') => { const e = document.createElement(tag); e.className = cls; e.innerHTML = html; return e }
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
+const esc = (s: string) => shown(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 
 export class Display {
   private rows = new Map<Player, Row>(); private sights = new Map<Caster, Sight>(); private winds = new Map<Caster, Wind>(); private bunches = new Map<string, Bunch>(); private asks = new Map<Caster, Hud>()
   /** Was it there when somebody looked last? */ private there = new WeakMap<PlayerAbility, boolean>(); private faces = new Map<string, string | undefined>(); private sounds = new Map<number, RecipeOptions>(); private now = 0; private no = -9; private why = ''; private known = new Map<string, number>(); /** The light on a mark has its shader before somebody aims. */ private ready = false; /** Has anybody abilities in this scene? */ private used = false
   /** What goes once it has faded, and when. */ private due: { at: number; go: () => void }[] = []
   constructor(readonly g: Game, readonly casters: ReadonlySet<Caster>, /** Those that somebody can use just now. */ readonly live: (p: Player) => Caster | undefined) {}
-  private word(k: keyof typeof WORDS): string { return (this.g.ui.shell.o.words as Record<string, string> | undefined)?.[k] ?? WORDS[k] }
+  private word(k: keyof typeof WORDS): string { return (this.g.ui.shell.o.words as Record<string, string> | undefined)?.[k] ?? say(WORDS[k]) }
   /** Several people at one picture, where everybody has a colour. */ private get many() { return this.g.players.filter((p) => !p.bot).length > 1 }
   /** Of marks and strength: that of the player, or the one with which the display points something out. Never the red of what is about to hurt. */
   private hue(c: Caster): string { if (this.many || !c.mine) return c.p.color; const own = getComputedStyle(this.g.root).getPropertyValue('--g-hot').trim(), { h, s } = toColor(own || '#ffc34d', _c).getHSL(_h); return !own || s > 0.5 && (h < 0.05 || h > 0.93) ? '#ffc34d' : own }
@@ -138,7 +139,7 @@ export class Display {
     if (aim.snapped !== s.had) { if (aim.snapped && aim.t > 0.05) { g.sfx?.(SNAP, { bus: 'ui' }); p.input.rumble(0.14, 0.04) } s.had = aim.snapped }
     // Beside it: how many it catches, why it cannot go there, and for whoever does it for the first times what to do.
     const icon = c.ask?.o.icon, n = on.length, fresh = (this.known.get(c.now?.name ?? '') ?? 0) < 2, tip = !fresh ? '' : aim.stays ? g.ui.glyph('tap', p) : aim.t > 0.35 ? `${p.device === 'touch' ? '' : g.ui.glyph(c.now!.name, p)} ${esc(this.word('letgo'))}` : ''
-    const html = `${!aim.ok ? `<b class="ui-bad">${aim.why ? esc(aim.why) : g.ui.icon('close')}</b>` : n > 1 ? `<b>${icon ? g.ui.icon(icon) : ''}${n}</b>` : icon ? `<b>${g.ui.icon(icon)}</b>` : ''}${aim.ok && tip ? `<span>${tip}</span>` : ''}`; if (html !== s.html) s.pin!.innerHTML = s.html = html
+    const html = `${!aim.ok ? `<b class="ui-bad">${aim.why ? esc(aim.why) : g.ui.icon('close')}</b>` : n > 1 ? `<b>${icon ? g.ui.icon(icon) : ''}${num(n)}</b>` : icon ? `<b>${g.ui.icon(icon)}</b>` : ''}${aim.ok && tip ? `<span>${tip}</span>` : ''}`; if (html !== s.html) s.pin!.innerHTML = s.html = html
     // Below the mark for whoever looks from above; at eye level that is where the hero stands, so over it.
     const { area } = s.hud!, q = g.render.toScreen(_v.copy(round ? at : aim.at).setY(at.y + (level ? 1.7 : round ? -0.35 - aim.r * 0.55 : -0.3)), Math.min(p.view, g.render.rigs.length - 1)); s.pin!.classList.toggle('ui-high', level); s.pin!.style.visibility = q.front && html && !back ? '' : 'hidden'
     s.pin!.style.transform = `translate3d(${(q.x - area.l).toFixed(1)}px,${clamp(q.y - area.t, 60, area.b - area.t - 40).toFixed(1)}px,0)`
@@ -179,7 +180,7 @@ export class Display {
     for (const p of list) {
       const { o } = p; let el = b.dials.get(p); if (!el) { b.dials.set(p, el = div('geco-dial', `<u></u>${this.g.ui.icon(o.icon ?? 'sparkle')}<s></s>`)); if (o.color) el.style.setProperty('--d', o.color); b.el.append(el) }
       const k = o.seconds ? p.left / o.seconds : o.uses ? p.uses! / o.uses : 1, part = clamp(k).toFixed(3); if (el.dataset.k !== part) { el.dataset.k = part; el.style.setProperty('--k', part) } el.classList.toggle('ui-ends', p.left < WANE)
-      const n = p.uses === undefined ? '' : String(p.uses), s = el.lastElementChild!; if (s.textContent !== n) { s.textContent = n; if (n && el.dataset.n) cue(el, 'ready'); el.dataset.n = n }
+      const n = p.uses === undefined ? '' : num(p.uses), s = el.lastElementChild!; if (s.textContent !== n) { s.textContent = n; if (n && el.dataset.n) cue(el, 'ready'); el.dataset.n = n }
     }
   }
 }

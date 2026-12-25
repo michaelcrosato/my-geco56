@@ -91,15 +91,15 @@ function iconOf(icon, { dir, catalog, L, title }) {
 
 // ---- the page ----
 const PARTS = ['head.html', 'load.html', 'end.html']
-let program
-/** The program of the loading screen, and the styles of the page. */
-const engine = () => program ??= Promise.all(['ts', 'css'].map((x) => esbuild({ entryPoints: [path.join(ROOT, `engine/core/first.${x}`)], bundle: true, write: false, minify: true, format: 'iife', target: TARGET, charset: 'utf8', logLevel: 'silent' }).then((r) => safe(r.outputFiles[0].text.trim()))))
+const programs = {}
+/** The program of the loading screen, and the styles of the page. lists: the page lists its texts, so that the screen may be in another language too; without them it is a third smaller. */
+const engine = (lists) => programs[lists] ??= Promise.all(['ts', 'css'].map((x) => esbuild({ entryPoints: [path.join(ROOT, `engine/core/first.${x}`)], bundle: true, write: false, minify: true, format: 'iife', target: TARGET, charset: 'utf8', logLevel: 'silent', define: { LINES: String(lists) } }).then((r) => safe(r.outputFiles[0].text.trim()))))
 /**
  * Everything of the page but the game: { head, load (the element in #geco, with its program behind it), end, title, L, warnings }. bytes(n) has to be told how large all is that the game needs to begin.
- * config: what the game gives to game(), as far as it is known: title, theme, look, page, loading.
+ * config: what the game gives to game(), as far as it is known: title, theme, look, page, loading. texts: the blocks with its lines and their translations, where it has any (lines.mjs).
  */
-export async function pageOf({ dir, name }, config, catalog) {
-  const warnings = [], P = config.page ?? {}, S = config.loading ?? {}, at = path.join(dir, 'page'), files = fs.existsSync(at) ? fs.readdirSync(at) : [], title = String(config.title ?? name), L = await look(config), [code, css] = await engine(), head = new Head()
+export async function pageOf({ dir, name }, config, catalog, texts = '') {
+  const warnings = [], P = config.page ?? {}, S = config.loading ?? {}, at = path.join(dir, 'page'), files = fs.existsSync(at) ? fs.readdirSync(at) : [], title = String(config.title ?? name), L = await look(config), [code, css] = await engine(!!texts), head = new Head()
   for (const f of files) if (/\.html?$/i.test(f) && !PARTS.includes(f)) warnings.push(`page/${f} is not used. The names are ${PARTS.join(', ')} and first.js.${closest(f, PARTS)[0] ? ` Did you mean ${closest(f, PARTS)[0]}?` : ''}`)
   const part = async (f) => files.includes(f) ? whole(read(path.join(at, f)), path.join(at, f), dir, warnings) : ''
   if (P.color !== undefined && !/^#[0-9a-f]{6}$/i.test(P.color)) throw new UsageError(`page.color is "${P.color}".`, 'Write it as #rrggbb, for example #1f6f8b.')
@@ -109,7 +109,7 @@ export async function pageOf({ dir, name }, config, catalog) {
   for (const [k, v] of Object.entries(P.meta ?? {})) head.meta(k, v, 'page.meta')
   head.add(`<style>:root{--load-ink:${L.ink};--load-bar:${L.bar};--load-edge:${L.edge};--load-back:${L.back};--load-weight:${L.weight}}${css}${S.css ? '\n' + S.css : ''}</style>`)
   for (const f of files.filter((f) => /^first\.[cm]?[jt]s$/.test(f))) head.first.push(`<script>${await script(path.join(at, f))}</script>`)
-  head.add(await part('head.html'), 'page/head.html')
+  head.add(texts).add(await part('head.html'), 'page/head.html')
   const own = await part('load.html'), logo = S.logo && (/^\s*</.test(S.logo) ? S.logo : `<img alt="" src="${picture(fs.existsSync(path.join(dir, S.logo)) ? path.join(dir, S.logo) : (() => { throw new UsageError(`loading.logo is ${S.logo}, and there is no such file in the game's folder.`, "Give a path from there, such as 'page/logo.png', or an <svg>.") })())}">`)
   if (own && S.logo) warnings.push('loading.logo is not shown, because page/load.html takes the place of the whole screen.'); if (own && !/data-load|geco-loading|--load\b/.test(own)) warnings.push('page/load.html does not show how far the game is. Give an element data-load="bar" (it grows from nothing to its full width), "words", "more", "percent" or "step", or listen for geco-loading on #geco.')
   const screen = own || `<main>${logo ? `<div class="geco-logo" role="img" aria-label="${esc(title)}">${logo}</div>` : `<h1 data-load="title">${esc(title)}</h1>`}
@@ -132,12 +132,12 @@ export const untidy = (sel) => {
   }); return [...bad]
 }
 /** Pictures of the loading screen, halfway through the file, for ./geco tour; bad: what is wrong with its texts. */
-export async function loadingShots(b, devices) {
+export async function loadingShots(b, devices, query = '') {
   const { DEVICES, browser } = await import('./browser.mjs'), { pathToFileURL } = await import('node:url'), out = []
   for (const device of devices) {
     const d = DEVICES[device], ctx = await (await browser()).newContext({ viewport: { width: d.width, height: d.height }, deviceScaleFactor: d.dpr ?? 1, hasTouch: !!d.touch, isMobile: !!d.touch, userAgent: d.ua })
     try {
-      const page = await ctx.newPage(); await page.addInitScript(() => { window.__GECO_TOOL = { still: true } }); await page.goto(pathToFileURL(b.file).href, { waitUntil: 'load' })
+      const page = await ctx.newPage(); await page.addInitScript(() => { window.__GECO_TOOL = { still: true } }); await page.goto(pathToFileURL(b.file).href + query, { waitUntil: 'load' })
       await page.evaluate(async () => { const el = document.getElementById('geco-load'), k = `font:${el?.dataset.font}`, m = JSON.parse(document.getElementById('geco-manifest').textContent)[k], s = document.querySelector(`script[data-asset="${k}"]`); if (m && s) { const f = new FontFace(m.family ?? el.dataset.font, Uint8Array.from(atob(s.textContent), (c) => c.charCodeAt(0)), { weight: m.weight ?? '400' }); document.fonts.add(await f.load()); __gecoLoad.font(f.family) } await new Promise((r) => setTimeout(r, 700)) })
       out.push({ png: await page.screenshot(), label: `${devices.length > 1 ? device + ' ' : ''}loading`, bad: await page.evaluate(untidy, '#geco-load') })
     } finally { await ctx.close() }

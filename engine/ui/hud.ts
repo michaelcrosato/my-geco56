@@ -12,6 +12,7 @@ import { clamp, damp, fxRng, toVec, type Place } from '../core/math'
 import { contrast } from './tint'
 import { around, meet, RANK, shift, spots, tall, wide, type Box, type FreeRect } from './room'
 import { cls, div, esc } from './ui'
+import { clock, num, sourceOf, t as text } from './lines'
 
 export type HudAnchor = 'top-left' | 'top' | 'top-right' | 'left' | 'right' | 'bottom-left' | 'bottom' | 'bottom-right' | 'center'
 export type Crosshair = 'dot' | 'cross' | 'circle' | 'brackets' | 'none'
@@ -315,17 +316,17 @@ export class Hud {
   bar(id: string, o: HudBarOptions | Entity | (() => number)): HTMLElement {
     if (typeof o === 'function') o = { value: o }; if (o instanceof Entity) { const e = o; o = { value: () => e.hp, max: () => e.maxHp, icon: 'heart' } }
     check(o, 'HudBarOptions', `g.hud.bar('${id}')`); const opt = o, col = o.color ?? (o.icon === 'heart' || !o.icon && /health|life|hp/i.test(id) ? 'var(--g-bad)' : 'var(--g-accent)')
-    const el = div(`ui-it ui-bar ${o.number ? 'ui-told' : ''}`, `${this.ui.icon(o.icon)}${o.label ? `<span class="ui-lab">${esc(o.label)}</span>` : ''}<div class="ui-track"><div class="ui-trail"></div><div class="ui-fill"></div>${o.segments ? '<div class="ui-seg"></div>' : ''}${o.number ? '<div class="ui-n"></div>' : ''}</div>`), q = (c: string) => el.querySelector<HTMLElement>(c)!, fill = q('.ui-fill'), trail = q('.ui-trail'), num = o.number ? q('.ui-n') : null
+    const el = div(`ui-it ui-bar ${o.number ? 'ui-told' : ''}`, `${this.ui.icon(o.icon)}${o.label ? `<span class="ui-lab">${esc(o.label)}</span>` : ''}<div class="ui-track"><div class="ui-trail"></div><div class="ui-fill"></div>${o.segments ? '<div class="ui-seg"></div>' : ''}${o.number ? '<div class="ui-n"></div>' : ''}</div>`), q = (c: string) => el.querySelector<HTMLElement>(c)!, fill = q('.ui-fill'), trail = q('.ui-trail'), number = o.number ? q('.ui-n') : null
     el.style.setProperty('--c', col); if (o.width) el.style.setProperty('--w', String(o.width)); if (o.segments) el.style.setProperty('--s', String(o.segments))
-    let now = -1, want = 0, late = 0, hold = 0, fa = '', ta = '', tx = '', low = false; const min = o.low ?? 0.25
+    let now = -1, want = 0, late = 0, hold = 0, fa = '', ta = '', tx = '', low = false; const min = o.low ?? 0.25, way = text.rtl ? -100 : 100 /* it empties towards the end of a line */
     const item: Item = { stir: o.keep ? undefined : 6, el, want: o.at ?? 'top-left', update: (dt) => {
       const v = this.read(id, opt.value), max = opt.max === undefined ? 1 : this.read(id, () => call(opt.max!)), k = max > 0 ? clamp(v / max) : 0
       if (now < 0) now = late = want = k
       if (item.stir !== undefined && k !== want && (Math.abs(k - want) > 0.015 || Math.floor(k * 4) !== Math.floor(want * 4)) || low && k > 0) item.stir = Math.max(item.stir ?? 0, 3.5); if (o.keep) item.stir = undefined
       if (k !== want) { if (k < want) hold = 0.4; want = k; const l = min > 0 && k <= min; if (l !== low) { el.classList.toggle('ui-low', low = l); if (l && k > 0 && opt.icon === 'heart' && late > 0 && !this.g.over && !this.calm) this.warning(this.ui.shell.word('lowhealth'), { icon: 'heart' }) } }
       now = Math.abs(now - want) < 0.002 ? want : damp(now, want, 18, dt); if (hold > 0) hold -= dt; else late = late > now ? Math.max(now, late - dt * 0.8) : now; if (late < now) late = now
-      const a = `translateX(${((now - 1) * 100).toFixed(1)}%)`, b = `translateX(${((late - 1) * 100).toFixed(1)}%)`; if (a !== fa) fill.style.transform = fa = a; if (b !== ta) trail.style.transform = ta = b
-      if (num) { const s = String(Math.ceil(v)); if (s !== tx) num.textContent = tx = s }
+      const a = `translateX(${((now - 1) * way).toFixed(1)}%)`, b = `translateX(${((late - 1) * way).toFixed(1)}%)`; if (a !== fa) fill.style.transform = fa = a; if (b !== ta) trail.style.transform = ta = b
+      if (number) { const s = num(Math.ceil(v)); if (s !== tx) number.textContent = tx = s }
     } }; return this.put(id, item)
   }
   /** A number with an icon: coins, kills, ammunition. It hops when it changes. */
@@ -337,8 +338,8 @@ export class Hud {
       const n = this.read(id, o.value), max = o.max === undefined ? undefined : this.read(id, () => call(o.max!))
       if (n !== was) { if (item.stir !== undefined && was !== undefined) item.stir = 4; if (was === undefined || typeof n !== 'number') shown = +n || 0; else v.animate?.([{ transform: 'none' }, { transform: `scale(${n > was ? 1.28 : 0.84})` }, { transform: 'none' }], { duration: 260, easing: 'ease-out' }); was = n }
       if (typeof n === 'number') shown = Math.abs(shown - n) < 0.6 ? n : damp(shown, n, 14, dt)
-      const t = typeof n !== 'number' ? String(n ?? '') : o.format ? String(this.read(id, () => o.format!(shown === n ? n : Math.round(shown)))) : (shown === n ? n : Math.round(shown)).toLocaleString('en'); if (t !== s) text.data = s = t
-      const x = max === undefined ? '' : ` / ${max}`; if (x !== m) more.textContent = m = x
+      const t = typeof n !== 'number' ? String(n ?? '') : o.format ? String(this.read(id, () => o.format!(shown === n ? n : Math.round(shown)))) : num(shown === n ? n : Math.round(shown)); if (t !== s) text.data = s = t
+      const x = max === undefined ? '' : ` / ${typeof max === 'number' ? num(max) : max}`; if (x !== m) more.textContent = m = x
     } }; return this.put(id, item)
   }
   /** Words on the screen. *word* stands out, [jump] shows the button. */
@@ -352,7 +353,7 @@ export class Hud {
     return this.put(id, { el, want: o.at ?? 'top', gone: () => end?.cancel(), update: () => {
       if (word) { const l = typeof o.label === 'function' ? this.read(id, o.label) : o.label!; if (l !== w) { word.textContent = w = l; word.hidden = !l } }
       const down = o.from !== undefined, t = Math.max(0, o.value ? this.read(id, o.value) : down ? o.from! - (g.time - t0) : g.time - t0), whole = down ? Math.ceil(t) : Math.floor(t), last = down && t <= (o.warn ?? 10) && t > 0
-      const x = `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`; if (x !== s) v.textContent = s = x; if (last !== late) el.classList.toggle('ui-late', late = last); if (last && whole !== tick) { tick = whole; this.ui.sound('tick'); if (whole <= 5 && !this.g.over) this.warning(String(whole), { seconds: 1.05 /* until the next: else messages that wait would flash in between */ }) }
+      const x = clock(whole); if (x !== s) v.textContent = s = x; if (last !== late) el.classList.toggle('ui-late', late = last); if (last && whole !== tick) { tick = whole; this.ui.sound('tick'); if (whole <= 5 && !this.g.over) this.warning(num(whole), { seconds: 1.05 /* until the next: else messages that wait would flash in between */ }) }
     } })
   }
   /**
@@ -370,6 +371,7 @@ export class Hud {
     const item: Goal = { el, stir: 6, want: 'top-left', hunt: left(o), more: o.value, gone: () => item.hunt?.stop(), update: (dt) => { const own = item.more ? String(this.read('goal', item.more) ?? '') : undefined, n = item.hunt?.look(dt) ?? '', t = own ?? n; if (t !== s) { item.stir = 6; this.lost = 0; if (s) b.animate?.([{ transform: 'scale(1.4)' }, { transform: 'none' }], { duration: 300 }); b.textContent = s = t } } }
     this.remove('goal'); this.put('goal', item); el.animate?.([{ opacity: 0, transform: 'translateX(-30px)' }, { opacity: 1, transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.2,.9,.3,1)' })
   }
+  /** @internal The goal in the words of now. */ reword() { const b = this.items.get('goal')?.el.querySelector('span>b'), s = b?.parentElement; if (!s || !this.task) return; s.innerHTML = this.ui.rich(this.task.text, this.player ?? undefined); s.append(b) }
   private task?: Task
   /** Leads to where the goal is to be done. Whoever has called g.guide() since then is not disturbed. */
   private lead(T: Task) { const { at, route, icon, color, r } = T.o; if (at === undefined || at === null || at instanceof Entity && !at.alive) { T.lead?.remove(); T.lead = undefined } else if (T.lead?.alive) T.lead.to(at, r); else T.lead = this.g.guide.goal(at, { route, icon, color, r, player: this.player ?? undefined }) }
@@ -396,7 +398,7 @@ export class Hud {
       const open = known.filter((x) => !(done ? this.read('goal', () => done(x)) : x instanceof Entity && !x.alive) && !(x instanceof Entity && !x.alive)), near = open.map((x) => ({ x, d: far(x) })).sort((a, b) => a.d - b.d).slice(0, 6)
       for (const [x, s] of signs) if (!near.some((n) => n.x === x)) { s.sign.remove(); signs.delete(x); if (!open.includes(x) && x instanceof Entity && x.alive) this.popup(x, '', { icon: 'check', color: this.ui.current.good, size: 1.5 }) }
       near.forEach(({ x }, i) => { let s = signs.get(x); if (!s) { const so: HudMarkerOptions = { icon, color }; SIGNS.add(so); signs.set(x, s = { o: so, sign: this.marker(x as Entity, so) }) } s.o.edge = !i })
-      if (had >= 0 && open.length < had) this.ui.sound('ui_ok'); had = open.length; return said = known.length > 1 ? `${known.length - open.length} / ${known.length}` : ''
+      if (had >= 0 && open.length < had) this.ui.sound('ui_ok'); had = open.length; return said = known.length > 1 ? `${num(known.length - open.length)} / ${num(known.length)}` : ''
     } }; return hunt
   }
 
@@ -479,7 +481,7 @@ export class Hud {
       for (const n of l.acts) if (!l.used.has(n)) for (const p of this.player ? [this.player] : this.g.players) { if (p.bot) continue; const i = p.input; if (n === 'move' ? i.dir.lengthSq() > 0.1 && (l.went += dt) > 0.35 : n === 'look' ? Math.abs(i.look.x) + Math.abs(i.look.y) > 1e-4 && (l.went += dt) > 0.35 : i.down(n)) l.used.add(n) }
       // Its time only runs while it can be read, but what is done meanwhile is done.
       const seen = l === top || !!l.quiet; if (seen) l.t += dt; const { done, seconds } = l.o, did = done ? !!guard('g.hud.hint done', done) : l.acts.length > 0 && l.used.size === new Set(l.acts).size
-      const over = did ? !seen || l.t > (done ? 0.7 : 1.6) : !done && !l.acts.length && l.t > (seconds ?? Math.min(12, 2.4 + l.text.length / 15))
+      const over = did ? !seen || l.t > (done ? 0.7 : 1.6) : !done && !l.acts.length && l.t > (seconds ?? Math.min(12, 2.4 + sourceOf(l.text).length / 15 /* the same on every machine of a round, whatever language it shows */))
       // Nobody reads the same line for a whole lap: it goes, and what waits for it to be done goes on waiting.
       if (!over && !(seconds && l.t > seconds)) { if (!l.quiet && !seconds && l.t > 12) { l.quiet = true; this.teach() } continue }
       if (did && l.o.once) learn(this.g, l.o.once); this.lessons.splice(this.lessons.indexOf(l), 1); l.end(); this.learnt(l, did)
@@ -758,7 +760,7 @@ export class Hud {
       if (f !== m.f) m.el.style.opacity = m.lost ? '' : (m.f = f) < 0.995 ? f.toFixed(2) : ''
       m.el.style.transform = `translate3d(${x.toFixed(1)}px,${(y - 18 * u).toFixed(1)}px,0)${k < 0.995 ? ` scale(${k.toFixed(2)})` : ''}`
       // How far it is matters while it is far, and for the one sign that leads.
-      if (m.far) { const t = !level ? `${Math.round(d)} m` : m !== lead || d < 8 ? '' : `${d > 30 ? Math.round(d / 5) * 5 : Math.round(d)} m`; if (t !== m.text) m.far.textContent = m.text = t }
+      if (m.far) { const metres = level && d > 30 ? Math.round(d / 5) * 5 : Math.round(d), t = level && (m !== lead || d < 8) ? '' : text`${metres} m` /* how far away it is: metres */; if (t !== m.text) m.far.textContent = m.text = t }
     }
     // Where everybody stands: a name does not lie on somebody else.
     const bodies = this.bodies; let bn = 0; for (const [, l] of this.lives) if (l.o.name) { bn = -1; break } if (bn < 0 || this.marks.some((m) => m.o.label && m.to instanceof Entity)) {
@@ -832,7 +834,7 @@ export class Hud {
   }
   /** The goal takes the width there is: beside what stands across from it, or below that where beside it only a word or two would stand on each line. */
   private fitGoal(corner: HudAnchor, shut: readonly Box[], above?: Box): Box | undefined {
-    const s = this.stacks.get('goal'); if (!s?.childElementCount) return; const { ui, u, safe, area } = this, gap = 8 * u, right = corner.endsWith('right'), low = corner.startsWith('bottom'), from = low ? above ? above.t - gap : safe.b : above ? above.b + gap : safe.t, faded = 14 * u /* its shade ends before it does */; s.classList.toggle('ui-right', right)
+    const s = this.stacks.get('goal'); if (!s?.childElementCount) return; const { ui, u, safe, area } = this, gap = 8 * u, right = corner.endsWith('right') !== text.rtl /* where one writes from right to left all corners are the other way round */, low = corner.startsWith('bottom'), from = low ? above ? above.t - gap : safe.b : above ? above.b + gap : safe.t, faded = 14 * u /* its shade ends before it does */; s.classList.toggle('ui-right', corner.endsWith('right'))
     const fit = (width: number) => { s.style.setProperty('--gw', `${width.toFixed(0)}px`); const w = s.offsetWidth - faded, h = s.offsetHeight, x = right ? safe.r - w : safe.l, y = low ? from - h : from, p = ui.room.find(safe, w, h, { x, y, side: 3, gap }, shut) ?? { x, y }; return { x: p.x, y: p.y, w, h, reach: low ? -p.y : p.y + h } }
     const most = Math.min(400 * u, wide(safe)); let best = fit(most), room = wide(safe); for (const b of shut) if (b !== above && b.t < from + (low ? 0 : 44 * u) && b.b > from - (low ? 44 * u : 0)) room = Math.min(room, (right ? safe.r - b.r : b.l - safe.l) - gap)
     if (room < most && room > 200 * u) { const beside = fit(room + faded); if (beside.reach <= best.reach + 4) best = beside; else fit(most) }

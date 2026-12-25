@@ -3,6 +3,7 @@
 import type { Game } from '../../game'
 import { check, fail, warn } from '../../core/errors'
 import type { Place } from '../../core/math'
+import { sourceOf } from '../../ui/lines'
 
 /** What somebody does in a challenge, in one word, and the sign for it. The verbs are those of 52in1, which says them in the player's language. */
 export const VERBS = {
@@ -81,7 +82,7 @@ function entry(o: ChallengeOptions, where: string): ChallengeInfo {
   check(o, 'ChallengeOptions', where); if (!ID.test(o.id)) fail(`${where}: the id is '${o.id}'.`, `Small letters, digits and hyphens, at most 24 of them: id: '${slug(o.id)}'.`)
   const at = `The challenge '${o.id}'`, { kind = 'reach' } = o, size = o.size ?? (o.seconds === undefined ? 'moment' : SIZES.find((s) => o.seconds! <= SPANS[s][1]) ?? 'long'), [least, most, usual] = SPANS[size], seconds = o.seconds ?? usual, how = COUNTS.filter((k) => o[k] !== undefined)
   if (!(Number.isInteger(seconds) && seconds >= least && seconds <= most)) fail(`${at} lasts ${seconds} seconds.`, `${size === 'moment' ? 'A moment' : `A ${size} one`} lasts ${least} to ${most} whole seconds.${o.size && seconds > most && seconds <= 600 ? ' Leave size out: it goes by the seconds.' : ''}`)
-  if (o.goal.replace(/[*]|\[\w+\]/g, '').length > 60) warn(`${at}: its goal has ${o.goal.length} letters: '${o.goal}'.`, 'At most 60: it is read at a glance while the clock is about to start. The buttons go into tip.')
+  if (sourceOf(o.goal).replace(/[*]|\[\w+\]/g, '').length > 60) warn(`${at}: its goal has ${o.goal.length} letters: '${o.goal}'.`, 'At most 60: it is read at a glance while the clock is about to start. The buttons go into tip.')
   if (how.length > 1) fail(`${at} has ${how.join(' and ')}.`, 'One of them counts: score with a function of yours, of for things with a tag, to for a place.')
   if (kind === 'hold') {
     if (how.length) fail(`${at} is to 'hold', and has ${how[0]}.`, `Its score is the seconds one lasts, by itself. What ends it is lost: (g) => …; for something to count write kind: 'reach'.`)
@@ -92,7 +93,7 @@ function entry(o: ChallengeOptions, where: string): ChallengeInfo {
   if (o.target !== undefined && !(o.target > 0 && Number.isFinite(o.target))) fail(`${at} has target: ${o.target}.`, 'The score that clears it, above 0: target: 3.')
   if (!how.length && kind !== 'hold' && (kind === 'most' || target !== 1)) fail(`${at} has target: ${target}, but nothing counts.`, "Say what: score: (g) => g.state.corners, or of: 'coin' for things with that tag.")
   if (!o.label && how.length && how[0] !== 'to' && target !== 1) fail(`${at} does not say what its score counts.`, "In a word or two: label: 'corners'. It stands behind the number, 2 / 3 corners.")
-  if ((o.label?.length ?? 0) > 24) warn(`${at}: its label has ${o.label!.length} letters: '${o.label}'.`, "At most 24, best one word: 'corners'.")
+  if (sourceOf(o.label ?? '').length > 24) warn(`${at}: its label has ${o.label!.length} letters: '${o.label}'.`, "At most 24, best one word: 'corners'.")
   const { players = 1, bots = 0 } = o; if (!(Number.isInteger(players) && players >= 1 && players <= 4 && Number.isInteger(bots) && bots >= 0 && players + bots <= 8)) fail(`${at} has players: ${players} and bots: ${bots}.`, 'One to four people, and with computer players eight in all.')
   return { ...o, kind, size, seconds, target, label: o.label ?? '', icon: o.icon ?? VERBS[o.verb], scene: o.scene ?? 'play', params: o.params ?? {}, players, bots }
 }

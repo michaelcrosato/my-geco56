@@ -4,6 +4,7 @@ import { Vector3 } from 'three'
 import { clamp, yawOf } from '../../../core/math'
 import { STEP } from '../../../core/time'
 import { gearOf, type Climbable, type Track } from '../../skills'
+import { t as text } from '../../../ui/lines'
 import type { Body } from '../body'
 import { later, type HeroMove, type MoveSet } from '../move'
 import { wallSoon } from './wall'
@@ -73,7 +74,7 @@ function sails(b: Body, dt: number): string | undefined {
 }
 
 export const climb: MoveSet = {
-  ladder: { of: 'go', like: 'climb', on: 'hold', say: 'Walk up to a ladder, and on.', hands: 1, starts: { world: ['ground', 'air'] }, cut: { dash: 0, jump: 0, crouch: 0.21, world: false },
+  ladder: { of: 'go', like: 'climb', on: 'hold', say: text`Walk up to a ladder, and on.`, hands: 1, starts: { world: ['ground', 'air'] }, cut: { dash: 0, jump: 0, crouch: 0.21, world: false },
     when: (b: Body) => grabs(b, 'climb') ? undefined : 'no ladder that he pushes against',
     begin: (b: Body) => { const c = b.found as Climbable, up = b.mark; b.mark = up > c.h - 0.4 && b.m.grounded ? c.h - 0.35 : clamp(up, 0, c.h - 0.05); takes(b, c) },
     step: (b: Body) => {
@@ -90,7 +91,7 @@ export const climb: MoveSet = {
       b.face(-o.x, -o.z, 16); if (Math.abs(rate) > 0.5 && Math.floor(b.mark / 0.55) !== Math.floor((b.mark - rate * STEP) / 0.55)) e.g.sfx?.('footstep_' + (c.e.data.surface ?? 'wood'), { at: e, volume: 0.22 })
     },
     end: leaves, look: { clip: 'climb', by: 'way', palm: 'bar' } },
-  rope: { of: 'go', like: 'rope', on: 'hold', say: 'Jump at a rope, push with the swing, [jump] off.', hands: 2, starts: { world: ['ground', 'air'] }, cut: { dash: 0, jump: 0, crouch: 0.21, world: false },
+  rope: { of: 'go', like: 'rope', on: 'hold', say: text`Jump at a rope, push with the swing, [jump] off.`, hands: 2, starts: { world: ['ground', 'air'] }, cut: { dash: 0, jump: 0, crouch: 0.21, world: false },
     when: (b: Body) => grabs(b, 'rope') ? undefined : 'no rope within reach',
     begin: (b: Body) => { const c = b.found as Climbable, s = b.mark, w = b.e.skills.rope = c.swing!, v = b.vel; w.rider = b.e; b.mark = clamp(c.h > s ? s : c.h, 0.4, c.h - 0.1); w.vx += v.x / Math.max(1.5, b.mark) * 0.85; w.vz += v.z / Math.max(1.5, b.mark) * 0.85; takes(b, c) },
     step: (b: Body) => {
@@ -99,9 +100,9 @@ export const climb: MoveSet = {
     },
     end: leaves, look: { clip: 'rope_hang', palm: 'bar' } },
   // Lands on a rail under his feet, or catches a line over his head.
-  rail: { ...ride(false), of: 'go', like: 'rail', say: 'Land on a rail.', look: { stance: 'rail_stand' } }, zip: { ...ride(true), of: 'go', like: 'zip', say: 'Jump at a line.', hands: 2, look: { clip: 'glide', palm: 'bar' } },
+  rail: { ...ride(false), of: 'go', like: 'rail', say: text`Land on a rail.`, look: { stance: 'rail_stand' } }, zip: { ...ride(true), of: 'go', like: 'zip', say: text`Jump at a line.`, hands: 2, look: { clip: 'glide', palm: 'bar' } },
   // Off a ladder, a rope or a rail with a jump. A swing and a ride throw him on.
-  leap_off: { of: 'go', like: 'jump', say: '[jump] off a ladder, a rope or a rail.', starts: { jump: 'hold' }, tap: true, air: 1, when: (b: Body) => { b.found = b.climbs; return b.climbs || b.rail ? undefined : 'he holds on to nothing that he could leap from' },
+  leap_off: { of: 'go', like: 'jump', say: text`[jump] off a ladder, a rope or a rail.`, starts: { jump: 'hold' }, tap: true, air: 1, when: (b: Body) => { b.found = b.climbs; return b.climbs || b.rail ? undefined : 'he holds on to nothing that he could leap from' },
     begin: (b: Body) => {
       const { e, plane } = b, v = e.vel, w = e.wish, side = w.lengthSq() > 0.1
       if (b.clung === 'rail' || b.clung === 'zip') { const up = b.along.y; v.copy(b.along); b.how = 'rail'; b.leap(1); v.y += Math.max(0, up) }
@@ -109,7 +110,7 @@ export const climb: MoveSet = {
       else { const o = (b.found as Climbable).out; b.how = 'ladder'; b.leap(side ? 0.75 : 0.55); const x = side ? w.x : plane ? 0 : o.x, z = side ? w.z : plane ? 0 : o.z; v.x = x * e.speed * 0.9; v.z = z * e.speed * 0.9; if (side || !plane) e.yaw = yawOf(x, z); b.lock = 0.15 }
     },
     look: { clip: 'jump', by: 'rise', hips: 'level' } },
-  glide: { of: 'glide', like: 'glide', on: 'air', say: '[jump] again in the air, and hold it.', hands: 2, starts: { jump: 'air' }, cut: { dash: 0, jump: false, roll: false, crouch: 0, world: false }, nums: { most: Infinity },
+  glide: { of: 'glide', like: 'glide', on: 'air', say: text`[jump] again in the air, and hold it.`, hands: 2, starts: { jump: 'air' }, cut: { dash: 0, jump: false, roll: false, crouch: 0, world: false }, nums: { most: Infinity },
     when: (b: Body) => !b.armed || !b.pad.down('jump') ? 'jump is not held' : b.flows && wallSoon(b) ? 'a wall is near' : b.flows && (b.around.landing()?.t ?? 9) < 0.2 ? 'the ground is near' : b.e.rooted > 0.3 ? 'he is held' : !(b.vel.y < 0.4 || b.e.skills.lift) ? 'still rising' : b.sailed < b.n.most ? undefined : 'the cloth has carried him long enough',
     begin: (b: Body) => { b.e.g.sfx?.('whoosh', { at: b.e, volume: 0.3 }); b.moved = true; const next = sails(b, 0); if (next !== undefined) b.becomes(next) },
     step: (b: Body) => { if (b.pad.waits('crouch')) { b.pad.eat('crouch'); return '' } b.sailed += STEP; return b.m.grounded || b.sailed > b.n.most ? '' : sails(b, STEP) },
