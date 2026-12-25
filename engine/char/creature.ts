@@ -21,6 +21,7 @@ import { Walker } from './creature-walk'
 import { leave, type Leaves } from '../kit/status'
 import { openAt } from '../ai/body'
 import { Skills, type HeroOptions } from './skills'
+import { SkillsToday } from './motion/skills-today'
 import { Veil } from './veil'
 import { Perch } from './perch'
 export { KINDS, type CreatureKind, type CreatureLookOptions, type CreatureColorsOptions, type CreatureSizesOptions } from './creature-kinds'
@@ -438,7 +439,7 @@ export class Creature extends Entity {
     if (G) { G.t += dt; const u = Math.min(1, G.t / G.s); this.unit = G.from + (G.to - G.from) * EASES.back(u); if (u >= 1) { this.unit = G.to; this.grow = undefined } }
     // Hoppers cover ground only while they are in the air.
     const v0 = this.pacing, still = !this.alive || this.rooted > 0, top = (this.gait > 1 ? this.sprintSpeed : this.gait ? this.speed : this.walkSpeed) * this.pace * this._slow * (this.charging > 0 ? 0.35 : this.blocking ? 0.45 : 1), want = still ? 0 : this.wish.length() * top
-    const moved = w && !(this as any)._route && this.skills.step(dt), doing = this.skills.state; if (doing !== this.acted) { const p = SHOWN[doing], was = SHOWN[this.acted]; this.acted = doing; if (p) this.play(p, { fade: 0.06, seconds: doing === 'dash' ? 0.3 : undefined }); else if (was) this.stop(was); this._pose.bump(doing === 'pound' ? 5 : 2.5) }
+    const moved = w && !(this as any)._route && (this.skills as SkillsToday).step(dt), doing = this.skills.state; if (doing !== this.acted) { const p = SHOWN[doing], was = SHOWN[this.acted]; this.acted = doing; if (p) this.play(p, { fade: 0.06, seconds: doing === 'dash' ? 0.3 : undefined }); else if (was) this.stop(was); this._pose.bump(doing === 'pound' ? 5 : 2.5) }
     if (moved) { if (this.grounded && doing === 'pound' && !this.skills.state) this._pose.bump(-8) } else if (w && !(this as any)._route) {
       w.top = Math.max(this.speed, top); w.want.copy(this.wish).multiplyScalar(still ? 0 : top * (!hop ? 1 : this._phase < 0.3 ? 0.35 : 1.28)); const hard = w.step(dt)
       if (hard > 0) { this._pose.bump(-Math.min(9, hard * 0.75)); if (hard > 2.2) { this.emit('land', hard); this.sound('land', clamp(hard / 18, 0.12, 0.8)); if (hard > 9) (this.g as any).fx?.('land', this.pos, { scale: clamp(hard / 14, 0.5, 1.6) * this.height }) } }
@@ -462,8 +463,8 @@ export class Creature extends Entity {
   private steer(p: Player) {
     const i = p.input, has = (n: string) => this.g.inputs.index.has(n); if (this.strafe) this.yaw = i.yaw; this.move(i.dir); if (has('sprint') && i.down('sprint')) this.gait = 2
     const up = this.fights && has('block') && i.down('block') && this.alive && !this.busy; if (up !== this.blocking) { this.blocking = up; if (up) this.play('block', { upper: true }); else this.stop('block') }
-    const own = this.skills.read(p); if (this.rooted > 0 && !(has('jump') && this.walker?.o.ball) || own) return
-    if (has('jump')) { if (this.walker) { this.walker.held = i.down('jump'); this.walker.boost = this.skills.spring } if (i.pressed('jump', 0.13)) this.jump(); if (i.released('jump')) this.walker?.ease() }
+    const own = (this.skills as SkillsToday).read(p); if (this.rooted > 0 && !(has('jump') && this.walker?.o.ball) || own) return
+    if (has('jump')) { if (this.walker) { this.walker.held = i.down('jump'); this.walker.boost = (this.skills as SkillsToday).spring } if (i.pressed('jump', 0.13)) this.jump(); if (i.released('jump')) this.walker?.ease() }
     if (has('roll') && i.pressed('roll', 0.15) && this.grounded) this.dash({ move: 'roll', seconds: 0.5, speed: this.speed * 1.5, safe: 0.4, drag: 1.1 }); if (this.skills.floats && has('dash') && i.pressed('dash', 0.15)) this.dash({ safe: 0.18 })
     if (this.fights && this.g.time >= this.ready && this.tumble <= 0) { if (has('attack') && i.pressed('attack', 0.2)) this.strike(); else if (has('heavy') && i.pressed('heavy', 0.2)) this.strike({ move: 'heavy', damage: 26, push: 10, lift: 4, arc: 2.6 }) }
   }

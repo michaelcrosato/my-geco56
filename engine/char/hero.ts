@@ -15,6 +15,7 @@ import { Lively } from './lively'
 import { hiddenTwins, showHidden } from './merge'
 import { Veil } from './veil'
 import { gearOf, Skills, type HeroOptions } from './skills'
+import { SkillsToday } from './motion/skills-today'
 import { loadsOf, makeCarry, makeLadder, makeRail, makeUpdraft, Rope, showGlider, showStrap, stepLoads, type CarryOptions, type LadderOptions, type RailOptions, type RopeOptions, type UpdraftOptions } from './gear'
 import { clearDrops, dropShadows } from './drop'
 import { makeRun, runsOf, type Run, type RunOptions } from './run'
@@ -84,8 +85,8 @@ export class Hero extends Prop {
 
   private steer(p: Player) {
     const i = p.input, has = (n: string) => this.g.inputs.index.has(n), w = this.walker; if (this.strafe) this.yaw = i.yaw; this.wish.copy(i.dir); this.crouching = has('crouch') && i.down('crouch')
-    const own = this.skills.read(p); this.run = this.wish.length() > 0.55; this.sprinting = has('sprint') && i.down('sprint') && this.run && !this.crouching; if (own || this.rooted > 0) return
-    if (has('jump')) { w.held = i.down('jump'); w.boost = this.skills.spring; if (i.pressed('jump', 0.13)) { if (this.jump()) this.sound('jump', 0.45) } else if (w.held === false) w.ease() }
+    const own = (this.skills as SkillsToday).read(p); this.run = this.wish.length() > 0.55; this.sprinting = has('sprint') && i.down('sprint') && this.run && !this.crouching; if (own || this.rooted > 0) return
+    if (has('jump')) { w.held = i.down('jump'); w.boost = (this.skills as SkillsToday).spring; if (i.pressed('jump', 0.13)) { if (this.jump()) this.sound('jump', 0.45) } else if (w.held === false) w.ease() }
     if (has('roll') && i.pressed('roll', 0.15) && this.grounded) { this.skills.flips++; const d = this.wish.lengthSq() > 0.05 ? this.wish : this.forward, l = Math.hypot(d.x, d.z) || 1; w.dash(d.x / l, d.z / l, Math.max(7.5, this.speed * 1.45), 0.42, 1.1); this.rooted = 0.42; this.safe = Math.max(this.safe, 0.35); this.sound('whoosh', 0.4); this.emit('dash') }
   }
   private sound(name: string, volume: number) { this.g.sfx?.(name, { at: this, volume, pitch: clamp(1.25 / Math.sqrt(this.height), 0.7, 1.6) }) }
@@ -93,7 +94,7 @@ export class Hero extends Prop {
   _move(dt: number) {
     if (this.parent) return; const w = this.walker, g = this.g; this.rooted = Math.max(0, this.rooted - dt); if (this.player && this.steers && this.alive) this.steer(this.player); if (!this.alive) this.wish.set(0, 0, 0)
     if ((this as any)._route && this.alive) { w.mover.grounded = true; return }
-    if (this.skills.step(dt)) return
+    if ((this.skills as SkillsToday).step(dt)) return
     const still = this.rooted > 0, top = (this.crouching ? this.walkSpeed * 0.85 : this.sprinting ? this.sprintSpeed : this.run ? this.speed : this.walkSpeed) * this.pace; w.top = Math.max(this.speed, top); w.want.copy(this.wish).multiplyScalar(still ? 0 : top); const wish = this.wish.lengthSq(), hard = w.step(dt)
     if (hard > 2.2) { this.emit('land', hard); this.sound('land', clamp(hard / 18, 0.15, 0.8)); if (hard > 9) g.fx?.('land', this.pos, { scale: clamp(hard / 14, 0.5, 1.5) * this.height }) }
     if (!this.strafe && !still && wish > 0.01) this.skills.turn(this.wish.x, this.wish.z, dt, this.turnRate)
