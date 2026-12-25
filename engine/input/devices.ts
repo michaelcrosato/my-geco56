@@ -49,6 +49,8 @@ const KEY_MENU: Record<string, MenuKey> = {
   ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
   Enter: 'ok', NumpadEnter: 'ok', Space: 'ok', Escape: 'back', Backspace: 'back', PageUp: 'prev', KeyQ: 'prev', PageDown: 'next', KeyE: 'next', Tab: 'next', KeyP: 'start', KeyX: 'alt',
 }
+/** What a menu beside the running game has of the keyboard. */
+const BESIDE: Record<string, MenuKey> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Enter: 'ok', NumpadEnter: 'ok', Escape: 'back', KeyP: 'start', PageUp: 'prev', PageDown: 'next', Backspace: 'alt' }
 const PAD_MENU: Record<string, MenuKey> = { a: 'ok', b: 'back', x: 'alt', lb: 'prev', rb: 'next', start: 'start' }
 const WAYS: MenuKey[] = ['up', 'down', 'left', 'right']
 /** Keys of the right half of a keyboard two people share; all the others are on the left. */
@@ -188,7 +190,7 @@ export class Devices {
   /** Somebody asks for a pause. Where the game has menus of its own it hears of every press, also while it has stopped itself. */
   wantPause(p: Player | undefined = this.mousePlayer ?? this.g.player, why?: string) { if (this.engineMenus ? this.playing() && !this.g.over : !this.menus.holds(p)) guard('g.pause()', () => (this.g.pause as ((p?: Player, why?: string) => void) | undefined)?.(p, why)) }
   /** Should the browser hold the mouse, because moving it looks around? */
-  wantsMouse() { const p = this.mousePlayer; return !!p && !this.apart && !this.inputs.usesPointer && !this.g.over && this.playing(p) && this.view.turns(p) && this.seat(p).kind === 'keyboard' }
+  wantsMouse() { const p = this.mousePlayer; return !!p && !this.apart && !this.inputs.usesPointer && !this.g.over && this.playing(p) && !this.menus.beside(p) && this.view.turns(p) && this.seat(p).kind === 'keyboard' }
   /** When play begins or goes on: forget what was pressed in the menu, and hold the mouse again. */
   private watch() {
     const now = this.playing(); if (now === this.was) return
@@ -202,7 +204,8 @@ export class Devices {
   // ---- what devices report ----
   /** A key or mouse button changed. 'taken' means nothing else on the page should see it, true that the game uses it. */
   key(code: string, down: boolean, repeat: boolean, shift: boolean): 'taken' | boolean {
-    const mouse = code.startsWith('mouse') || code.startsWith('wheel')
+    const mouse = code.startsWith('mouse') || code.startsWith('wheel'), aside = down && !this.waiting && this.menus.beside(this.mousePlayer) ? BESIDE[code] : undefined
+    if (aside) { if (!repeat || WAYS.includes(aside)) this.menus.send(aside, this.mousePlayer, this.controller('keys'), repeat); return 'taken' }
     if (!repeat) this.keys.on.set(code, down)
     if (!down) return this.playing() && this.bound.has(code)
     if (this.waiting) { if (!repeat && (this.waiting.slot === 'key' || code === 'Escape')) this.caught(code === 'Escape' ? null : code); return 'taken' }
@@ -230,6 +233,7 @@ export class Devices {
     if (down) { pad.usedAt = performance.now(); this.stir?.() } if (this.g.attract?.now) return
     if (this.waiting) { if (down && (this.waiting.slot === 'pad' || name === 'start')) this.caught(name === 'start' ? null : name); return }
     this.deal(); const p = this.ownerOf(pad), dir = PAD[name] >= PAD.up
+    if ((dir || name === 'start' || name === 'select') && this.menus.beside(p)) { pad.mute[PAD[name]] = down; if (down) this.heard(p, 'gamepad'); if (down && !dir) this.menus.send(name === 'start' ? 'start' : 'ok', p, this.controller(`pad:${pad.index}`)); return }
     if (down && !dir && this.offer(`pad:${pad.index}`)) return
     // On Nintendo controllers the button marked A is on the right, and that is the one people choose with.
     const nav = PAD_MENU[pad.family === 'nintendo' && (name === 'a' || name === 'b') ? (name === 'a' ? 'b' : 'a') : name]
@@ -248,8 +252,8 @@ export class Devices {
     for (const pad of this.pads.connected) {
       const p = this.ownerOf(pad); let h = this.held.get(pad); if (!h) this.held.set(pad, h = { dir: '', at: 0 })
       // A stick still pushed from the game does not move the menu that just opened.
-      if (p ? this.playing(p) || !!this.g.attract?.now : !this.menus.open) { h.dir = 'stale'; continue }
-      const v = pad.v, x = v[PAD.right] - v[PAD.left] || pad.left.x, y = v[PAD.up] - v[PAD.down] || pad.left.y, push = Math.max(Math.abs(x), Math.abs(y))
+      const aside = this.menus.beside(p); if (!aside && (p ? this.playing(p) || !!this.g.attract?.now : !this.menus.open)) { h.dir = 'stale'; continue }
+      const v = pad.v, x = v[PAD.right] - v[PAD.left] || (aside ? 0 : pad.left.x), y = v[PAD.up] - v[PAD.down] || (aside ? 0 : pad.left.y), push = Math.max(Math.abs(x), Math.abs(y))
       const dir = push < (h.dir ? 0.35 : 0.55) ? '' : Math.abs(x) > Math.abs(y) ? (x > 0 ? 'right' : 'left') : y > 0 ? 'up' : 'down'
       if (h.dir === 'stale' && dir) continue
       const again = dir === h.dir; if (!again) { h.dir = dir; h.at = now + 380 } else if (!dir || now < h.at) continue; else h.at = now + 110

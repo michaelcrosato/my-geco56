@@ -126,6 +126,10 @@ export class MenuNav {
     // Under a finger nothing is lit before it is touched.
     this.ui.gate(); const el = first ?? layer.el.querySelector<HTMLElement>('[data-first]') ?? this.items(layer)[0]; if (el) this.lit(layer, el, true, this.hand === 'touch' && !layer.player); return layer
   }
+  /** @internal The game goes on beside an open screen and keeps its buttons, or stops for it again. */
+  share(layer: Layer, on: boolean) {
+    layer.loose = on; layer.stop?.(); layer.stop = this.ui.g.inputs.devices.menus.add({ player: layer.player, beside: on, fn: (key, p, device, again) => this.press(key === 'alt' ? 'other' : key, { id: device.id, hand: device.kind === 'gamepad' ? 'gamepad' : 'keyboard', ...(key === 'alt' ? { key } : {}) }, again, p) }); this.ui.gate(); this.ui.shell.hints()
+  }
   /** @internal */ close(layer: Layer) {
     const i = this.layers.indexOf(layer); if (i < 0) return; const was = this.top === layer; this.layers.splice(i, 1); this.page.set(this.layers.length > 0); this.ui.shell.under(); layer.stop?.(); layer.undo?.(); if (layer.any) layer.at?.classList.remove('ui-on'); this.ui.gate()
     const t = this.top; if (t?.at && !t.at.isConnected) t.at = this.items(t)[0] ?? null; if (was) t?.wake?.(); this.ui.shell.hints()
