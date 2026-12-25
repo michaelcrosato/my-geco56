@@ -7,8 +7,8 @@ import { play } from './harness.mjs'
 import { parse } from './motion-kit.mjs'
 
 const dir = new URL('../examples/playground/', import.meta.url), read = (f) => fs.readFileSync(new URL(f, dir), 'utf8'), files = Object.fromEntries(fs.readdirSync(dir, { recursive: true }).filter((f) => f.endsWith('.ts') && f !== 'main.ts').map((f) => [f, read(f)]))
-const main = `import { SIZE } from './sizes'; import { STATIONS as ALL } from './stations'; import { PLACES, placeOf } from './yard'; import { HALF } from './land'; import { linesOf } from './signs'; import { drive, keys, parse } from './keys'; import { LAP, run } from './lap'; import { BODIES } from './bodies'; import { code } from './feel'; import { NAMES } from 'geco/char/motion/law'; import { HABITS } from 'geco/char/motion/habits'
-${read('main.ts').replace('tools(g, place)', 'tools(g, place); g.state.T = { SIZE, ALL, PLACES, placeOf, HALF, linesOf, drive, keys, parse, LAP, run, BODIES, code, NAMES, HABITS }')}`
+const main = `import { SIZE } from './sizes'; import { STATIONS as ALL } from './stations'; import { PLACES, placeOf } from './yard'; import { HALF } from './land'; import { linesOf } from './signs'; import { drive, keys, parse } from './keys'; import { BODIES } from './bodies'; import { code } from './feel'; import { NAMES } from 'geco/char/motion/law'; import { HABITS } from 'geco/char/motion/habits'
+${read('main.ts').replace('tools(g, place)', 'tools(g, place); g.state.T = { SIZE, ALL, PLACES, placeOf, HALF, linesOf, drive, keys, parse, BODIES, code, NAMES, HABITS }')}`
 /** The playground as it is, with its tables in g.state.T. watch() lets a script run and writes down what came of it, hud() is what stands on the screen. */
 const open = async (o = {}) => {
   const s = await play(main, { files, ...o }); await s.eval(() => {
@@ -82,18 +82,23 @@ test('the lap: once round without a stop, and back, and every body can run it', 
 test('the same lap with a controller and with two thumbs', async () => {
   for (const by of ['pad', 'touch']) {
     const s = await open(by === 'touch' ? { device: 'phone' } : {}), r = await s.eval(async (g, by) => {
-      const { run, LAP } = g.state.T, h = g.player.entity, go = run(LAP), cam = g.player.camera, I = g.inputs, buttons = ['a', 'b', 'x', 'y', 'lb', 'rb', 'lt', 'rt'], held = new Set(), pad = { index: 0, id: 'Test pad (STANDARD GAMEPAD)', connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: [] }
-      const press = () => { pad.buttons = Array.from({ length: 17 }, (_, i) => { const on = [...held].some((a) => buttons.indexOf(I.actions.find((x) => x.name === a).pads[0]) === i); return { pressed: on, touched: on, value: +on } }) }; press(); if (by === 'pad') navigator.getGamepads = () => [pad]
-      // Fingers: one on the stick, one for each button. Pushed to its rim the stick is a sprint.
-      const point = (type, id, x, y) => (type === 'down' ? document.elementFromPoint(x, y) ?? g.root : window).dispatchEvent(new PointerEvent('pointer' + type, { pointerId: id, pointerType: 'touch', clientX: x, clientY: y, bubbles: true, cancelable: true })), mid = (r) => [r.x + r.w / 2, r.y + r.h / 2], order = I.devices.order.filter((a) => a.touch && a.touch !== 'stick'), where = (a) => mid(I.touchRects()[order.findIndex((x) => x.name === a) + 1])
-      if (by === 'touch') { await window.__geco.run(0.3); const [x, y] = mid(I.touchRects()[0]); point('down', 1, x, y) } const [x0, y0] = by === 'touch' ? mid(I.touchRects()[0]) : [0, 0], R = by === 'touch' ? I.touchRects()[0].w / 2 : 0
-      let still = 0, worst = 0, bells = 0, top = 0, n = 0, slid = false; const off = g.on('bell', () => { bells++ })
-      for (; n < 2700; n++) {
-        const o = go(h); if (!o) break; const c = Math.cos(cam.yaw), s = Math.sin(cam.yaw), mx = -c * o.dir.x + s * o.dir.z, my = s * o.dir.x + c * o.dir.z, sprint = o.hold.includes('sprint'), want = new Set(o.hold.filter((a) => by === 'pad' || a !== 'sprint'))
-        if (by === 'pad') { pad.axes = [mx, -my, 0, 0]; held.clear(); for (const a of want) held.add(a); press() } else { const k = R * (sprint ? 1.1 : 0.82); point('move', 1, x0 + mx * k, y0 - my * k); for (const a of want) if (!held.has(a)) { point('down', 10 + order.findIndex((x) => x.name === a), ...where(a)); held.add(a) } for (const a of [...held]) if (!want.has(a)) { point('up', 10 + order.findIndex((x) => x.name === a), ...where(a)); held.delete(a) } }
-        await window.__geco.tick(1); if (n % 6 === 0) window.__geco.draw(); still = Math.hypot(h.vel.x, h.vel.z) < 1 && n > 20 ? still + 1 / 60 : 0; worst = Math.max(worst, still); top = Math.max(top, h.pos.y); slid ||= h.motion.name === 'slide'
-      } off(); return { over: n < 2700, seconds: n / 60, worst, bells, top, slid, end: h.pos.toArray(), device: g.player.device }
-    }, by); assert.ok(r.over && r.seconds < 32 && r.worst <= 0.25 && r.top > 4 && r.slid && r.bells === 1, `${by}: ${JSON.stringify(r)}`); assert.equal(r.device, by === 'pad' ? 'gamepad' : 'touch'); await fine(s)
+      const h = g.player.entity, cam = g.player.camera, I = g.inputs, act = (a) => I.actions.find((x) => x.name === a), held = new Set(), out = { over: false, still: 0, bells: 0, top: 0, slid: false }, off = g.on('bell', () => { out.bells++ })
+      // The lap says what it wants pressed; real devices do it, a step later.
+      let o = null, rest = 0, n = 0; g.player.input.set = (x) => { o = x }; g.state.yard.lap().then(() => { out.over = true })
+      const names = ['a', 'b', 'x', 'y', 'lb', 'rb', 'lt', 'rt'], pad = { index: 0, id: 'Test pad (STANDARD GAMEPAD)', connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: [] }, press = () => { const on = [...held].map((a) => names.indexOf(act(a).pads[0])); pad.buttons = Array.from({ length: 17 }, (_, i) => ({ pressed: on.includes(i), touched: on.includes(i), value: +on.includes(i) })) }; press(); if (by === 'pad') navigator.getGamepads = () => [pad]
+      const point = (type, id, x, y) => (type === 'down' ? document.elementFromPoint(x, y) ?? g.root : window).dispatchEvent(new PointerEvent('pointer' + type, { pointerId: id, pointerType: 'touch', clientX: x, clientY: y, bubbles: true, cancelable: true })), mid = (r) => [r.x + r.w / 2, r.y + r.h / 2]
+      const thumb = (type, a) => { const i = I.devices.order.filter((x) => x.touch && x.touch !== 'stick').findIndex((x) => x.name === a); point(type, 10 + i, ...mid(I.touchRects()[i + 1])) }
+      await window.__geco.run(0.3); const [x0, y0, R] = by === 'touch' ? [...mid(I.touchRects()[0]), I.touchRects()[0].w / 2] : []; if (R) point('down', 1, x0, y0)
+      while (!out.over && n++ < 2700) {
+        const c = Math.cos(cam.yaw), s = Math.sin(cam.yaw), mx = -c * o.dir.x + s * o.dir.z, my = s * o.dir.x + c * o.dir.z, want = o.hold.filter((a) => by === 'pad' || a !== 'sprint')
+        if (by === 'pad') { pad.axes = [mx, -my, 0, 0]; held.clear(); for (const a of want) held.add(a); press() } else {
+          // Pushed over its rim the stick is a sprint. A button that stays down by itself is tapped once more to let it go.
+          const k = R * (o.hold.includes('sprint') ? 1.5 : 1); point('move', 1, x0 + mx * k, y0 - my * k); for (const a of [...held]) if (a[0] === '-') { thumb('up', a.slice(1)); held.delete(a) }
+          for (const a of want) if (!held.has(a)) { thumb('down', a); held.add(a); if (act(a).toggle) held.add('-' + a) } for (const a of [...held]) if (a[0] !== '-' && !want.includes(a)) { if (act(a).toggle) { thumb('down', a); held.add('-' + a) } else thumb('up', a); held.delete(a) }
+        }
+        await window.__geco.tick(1); if (n % 6 === 0) window.__geco.draw(); rest = Math.hypot(h.vel.x, h.vel.z) < 1 && n > 20 ? rest + 1 / 60 : 0; out.still = Math.max(out.still, rest); out.top = Math.max(out.top, h.pos.y); out.slid ||= h.motion.name === 'slide'
+      } off(); return { ...out, seconds: n / 60, device: g.player.device, end: h.pos.toArray() }
+    }, by); assert.ok(r.over && r.seconds < 32 && r.still <= 0.25 && r.top > 4 && r.slid && r.bells === 1, `${by}: ${JSON.stringify(r)}`); assert.equal(r.device, by === 'pad' ? 'gamepad' : 'touch'); await fine(s)
   }
 })
 
@@ -102,13 +107,13 @@ test('tools: slow motion, one step at a time, the skeleton, start again here, an
   for (const v of [0.5, 0.25, 0.1, 1]) { await press('KeyT'); assert.equal(await s.eval((g) => g.speed), v) }
   // The world waits. A step is a sixtieth of a second, and what is pressed meanwhile counts for the next one.
   const loop = (n) => s.eval(async (g, n) => { for (let i = 0; i < n; i++) await g.pace(1 / 60) }, n); await press('KeyF'); const t0 = await tick(); await loop(30); assert.equal(await tick(), t0); await k.press('KeyF'); await loop(2); assert.equal(await tick(), t0 + 1)
-  await k.press('Space'); await loop(3); assert.equal(await tick(), t0 + 1); await k.press('KeyF'); await loop(2); const up = await s.eval((g) => [g.clock.tick, g.player.entity.motion.name, g.player.entity.vel.y]); assert.equal(up[0], t0 + 2); assert.equal(up[1], 'jump'); assert.ok(up[2] > 7); assert.match(await s.eval(() => { window.__geco.draw(); return window.hud() }), /Step 2 · 1 since/)
+  await k.press('Space'); await loop(3); assert.equal(await tick(), t0 + 1); await k.press('KeyF'); await loop(2); const up = await s.eval((g) => [g.clock.tick, g.player.entity.motion.name, g.player.entity.vel.y]); assert.equal(up[0], t0 + 2); assert.equal(up[1], 'jump'); assert.ok(up[2] > 7); assert.match(await s.eval(() => { window.__geco.draw(); return window.hud() }), /Step 2\s·\s1\ssince/)
   await k.down('KeyF'); await loop(84); await k.up('KeyF'); const held = await tick() - t0 - 2; assert.ok(held >= 8 && held <= 10, `${held} steps in 1.4 s of holding`); await k.press('KeyT'); await loop(2).catch(() => {}); assert.equal(await s.eval((g) => !!g.pace), false); await s.run(1)
   // The skeleton comes and goes without leaving anything behind, on a body with bones and on one without.
   const things = () => s.eval((g) => { let n = 0; g.scene.traverse(() => n++); return n }), n = await things(); await press('KeyB', 0.1); assert.match(await s.eval(() => { window.__geco.draw(); return window.hud() }), /on ground/); assert.ok(await things() > n); await press('KeyB', 0.1); assert.equal(await things(), n)
   await s.eval((g) => { const y = g.state.yard; y.begin(y.start('hill')) }); await s.run(0.3); await s.eval(async (g) => { g.player.input.set({ move: [0, 1] }); await window.__geco.tick(60); g.player.input.free() }); await press('KeyR', 0.1); const at = await s.eval((g) => g.player.entity.pos.toArray()); assert.ok(Math.hypot(at[0] + 15, at[2] - 24.4) < 0.1, `again at ${at}`)
   // Settings: whoever plays, his speed, his skills; and every number of the feel, which prints itself.
-  await s.eval((g) => { g.pause(); g.ui.shell.settings() }); await s.run(0.3); const rows = await s.eval((g) => g.root.querySelector('.ui-settings').textContent); for (const w of ['Body', 'Speed', 'Skeleton', 'Skill: ledge', 'Start again here', 'Feel']) assert.ok(rows.includes(w), `no row "${w}"`)
+  await s.eval((g) => { g.pause(); g.ui.shell.settings() }); await s.run(0.3); const rows = await s.eval((g) => g.root.querySelector('.ui-settings').textContent); for (const w of ['Body', 'Speed', 'Skeleton', 'Moves: ledge', 'Start again here', 'Feel']) assert.ok(rows.includes(w), `no row "${w}"`)
   await s.eval((g) => { const row = [...g.root.querySelectorAll('.ui-row')].find((x) => x.textContent.startsWith('Feel')); g.ui.nav.focus(row, true) }); await k.press('Enter'); await s.run(0.3); await k.press('ArrowRight'); await s.run(0.05); const one = await s.eval((g) => [g.state.T.code(), g.root.querySelector('pre').textContent, Object.keys(g.save.feel).length]); assert.match(one[0], /^DRIVE: \{ \w+: [\d.]+ \}$/); assert.equal(one[1], one[0]); assert.equal(one[2], 1)
   await k.press('Enter'); await s.run(0.05); assert.equal(await s.eval((g) => g.state.T.code()), '', 'a press puts back what it was'); await fine(s)
 })
