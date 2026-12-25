@@ -1,13 +1,12 @@
-// A torch in the hand: a white beam with a hot middle and a clear edge (render/beam.ts), dust that drifts through it, light thrown back by
+// A torch in the hand: a white beam with a hot middle and a clear edge (torch() in gpu/parts.ts), dust that drifts through it, light thrown back by
 // whatever it meets, eyes that get used to it, a battery that runs down.
-import { BufferAttribute, BufferGeometry, CustomBlending, CylinderGeometry, DoubleSide, Mesh, OneFactor, Points, ShaderMaterial, Vector3, ZeroFactor, Color, type Object3D } from 'three'
+import { Color, CustomBlending, CylinderGeometry, DoubleSide, Float32BufferAttribute, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, OneFactor, Vector3, ZeroFactor, type BufferGeometry, type Object3D } from 'three'
 import type { Game } from '../game'
 import type { Character } from '../char/character'
 import type { Lamp } from '../render/renderer'
 import { clamp, damp, fxRng, noise2, toColor, type Tint } from '../core/math'
 import { finishSculpt, Maker } from '../render/sculpt'
-import { GLOBALS } from '../render/chunks'
-import { BACK, CORE, FALL } from '../render/beam'
+import { Shader } from '../gpu/shader'
 import { fallen } from './dread'
 
 export interface TorchOptions {
@@ -24,35 +23,52 @@ export interface TorchOptions {
  *  light may fall there than on what it looks at: the beam is weaker beside its middle. */
 const ROUND = [[-0.17, 0.02, 2.2], [0.17, 0.02, 2.2], [0, 0.2, 2.6], [-0.31, 0.05, 4.2], [0.31, 0.05, 4.2]] as const
 const _v = new Vector3(), _w = new Vector3(), _s = new Vector3(), _a = new Vector3()
+/** Width of the beam itself, as a share of the whole cone with its spill. It does not start in a point: it fades as if it came from so many metres behind the lens, and what is near is not burnt. How fast it fades, as the hand reckons. */
+const CORE = 0.44, BACK = 1.2, FALL = 1.85
 /** Adds light to the picture and leaves its alpha alone. */
 const ADD = { blending: CustomBlending, blendSrc: OneFactor, blendDst: OneFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor } as const
 /** Grains of dust round the lamp, and the side of the cube they drift in. */
 const GRAINS = 320, CUBE = 2.6
+const MOTES = /* wgsl */`
+#include behind, maths
+struct In { position: vec3f, seed: vec3f }
+struct Vary { q: vec2f, @flat power: f32, @flat far: f32 }
+@vertex fn corner(in: In) -> Vary {
+  let h = fract(in.seed * 7.31 + in.seed.yzx * 3.7); let half = ${(CUBE / 2).toFixed(1)}; let mid = m.lamp + m.dir * half; let drift = in.seed * half * 2.0 + (h - vec3f(0.5, 0.62, 0.5)) * g.time * 0.09 + 0.12 * sin(g.time * (0.25 + h.zxy * 0.5) + h * 40.0); let at = wrap3(drift - mid, half * 2.0) - half + mid;
+  let d = at - m.lamp; let D = length(d); let e = g.view * vec4f(at, 1); let far = -e.z; let px = (0.003 + 0.006 * h.y * h.y) * g.proj[1][1] * g.size.y * 0.5 / max(far, 0.1);
+  let power = m.power * smoothstep(m.wide - 0.03, m.wide + 0.05, dot(d, m.dir) / D) * smoothstep(0.25, 0.7, far) * (1.0 - smoothstep(half, half * 2.0, D)) / (0.35 + D * D * 0.5) * (0.25 + 0.75 * h.x * h.x) * min(1.0, px / 1.6);
+  var v: Vary; v.q = in.position.xy; v.power = power; v.far = far; v.clip = g.proj * e; v.clip += vec4f(in.position.xy * clamp(px, 1.6, g.size.y * 0.012) * g.texel * v.clip.w, 0, 0); if (power < 0.002) { v.clip = vec4f(2, 2, 2, 1); } return v;
+}
+@fragment fn paint(v: Vary) -> @location(0) vec4f { if (behindDepth(screenUv(v.clip)) < v.far) { discard; } return vec4f(m.color * v.power * (1.0 - smoothstep(0.1, 1.0, length(v.q))), 0); }`
+/** The cone of lit air. Where it meets something it ends softly. */
+const HAZE = /* wgsl */`
+#include object, noise, behind
+struct In { position: vec3f, normal: vec3f, slot: u32 }
+struct Vary { at: vec3f, n: vec3f, along: f32 }
+@vertex fn corner(in: In) -> Vary { let o = thing(in.slot); let at = place(o, in.position); return Vary(g.viewProj * vec4f(at, 1), at, face(o, in.normal), in.position.z / m.long); }
+@fragment fn paint(v: Vary) -> @location(0) vec4f {
+  let to = g.eye - v.at; let far = length(to); let z = saturate(v.along); let t = g.time; let smear = noise3(v.at * 2.3 + vec3f(0.05, -0.03, 0.04) * t) * 0.65 + noise3(v.at * 6.1 - vec3f(0, 0.06 * t, 0)) * 0.35;
+  return vec4f(m.color * m.power * pow2(dot(normalize(v.n), to / far)) * (0.25 + smear * 0.95) * smoothstep(0.0, 0.14, z) * pow(1.0 - z, 1.6) * smoothstep(0.2, 1.2, far) * smoothstep(0.0, 0.35, behindDepth(screenUv(v.clip)) - metres(v.clip.z)) * 0.05, 0);
+}`
 export class Torch {
   on: boolean; /** What is left of the battery, 0..1. */ charge = 1; /** Seconds a full battery lasts. */ battery: number
   /** The light itself, beam and spill. */ readonly lamp: Lamp; /** Light thrown back by whatever it shines on. */ readonly bounce: Lamp; /** What one sees in the hand. */ readonly body: Object3D
-  private power: number; private reach: number; private near = 7; private haze?: Mesh; private motes?: Points; private level = 0; private stutter = 0; private gauge?: { remove(): void }; private dir = new Vector3(0, 0, 1)
+  private power: number; private reach: number; private near = 7; private haze?: Mesh<BufferGeometry, Shader>; private motes?: Mesh<BufferGeometry, Shader>; private dust = 0; private level = 0; private stutter = 0; private gauge?: { remove(): void }; private dir = new Vector3(0, 0, 1)
   constructor(readonly g: Game, readonly who: Character, o: TorchOptions) {
     const color = o.color ?? '#fff3e2', cone = o.cone ?? 0.95, range = o.range ?? 34; this.on = o.on ?? true; this.battery = o.battery ?? Infinity; this.power = o.power ?? 1; this.reach = range
     this.lamp = g.light({ pos: [0, 1.5, 0], toward: [0, 1.4, 1], power: this.power, range, cone: Math.min(3, cone * 0.82 / CORE), color, shadow: true }); this.lamp.beam = true; this.bounce = g.light({ pos: [0, 1, 0], power: 0.1, range: 7, color })
     const m = new Maker(6), lie = Math.PI / 2; m.paint('#1b1d20', 'metal'); m.cylinder(0.0148, 0.125, { sides: 18 }).turn(lie).at(0, 0, -0.005); m.row(9, 0.0098, () => m.ring(0.0148, 0.0011).turn(lie), 'z').at(0, 0, -0.012); m.cylinder(0.0165, 0.014, { sides: 18 }).turn(lie).at(0, 0, -0.07); m.cylinder(0.0235, 0.03, { top: 0.0235, sides: 20 }).turn(lie).at(0, 0, 0.09); m.cylinder(0.0148, 0.022, { top: 0.0235, sides: 20 }).turn(lie).at(0, 0, 0.065); m.paint('#8c1f18', 'rubber'); m.box(0.007, 0.004, 0.013, 0.002).at(0, 0.0165, 0.042); m.paint('#fff1d6', 'glow'); m.cylinder(0.0195, 0.002, { sides: 20 }).turn(lie).at(0, 0, 0.1055)
     this.body = finishSculpt(m, { fade: 0.05, vary: 0.04, shade: 0.5 }, 10); this.body.name = 'torch'
-    const dust = o.dust ?? 0.5, c = toColor(color, new Color()); if (dust > 0) {
-      const L = g.render.pipeline.lateUniforms, n = Math.round(GRAINS * Math.min(1, dust * 2) * (g.render.quality.name === 'low' ? 0.5 : 1)), at = new Float32Array(n * 3), geo = new BufferGeometry(); for (let i = 0; i < at.length; i++) at[i] = fxRng.next(); geo.setAttribute('position', new BufferAttribute(at, 3))
-      this.motes = new Points(geo, new ShaderMaterial({ name: 'torch dust', transparent: true, depthWrite: false, depthTest: false, ...ADD, uniforms: { uTime: GLOBALS.gTime, uC: { value: c }, uK: { value: 0 }, uAt: { value: new Vector3() }, uDir: { value: new Vector3() }, uCos: { value: Math.cos(cone * 0.42) }, tDepth: L.tDepth, uRes: L.uRes, uNearFar: L.uNearFar },
-        vertexShader: `uniform float uTime, uK, uCos; uniform vec3 uAt, uDir; uniform vec2 uRes; varying float vA, vZ; void main() { vec3 h = fract( position * 7.31 + position.yzx * 3.7 ), w = position * ${CUBE.toFixed(1)} + ( h - vec3( 0.5, 0.62, 0.5 ) ) * uTime * 0.09 + 0.12 * sin( uTime * ( 0.25 + h.zxy * 0.5 ) + h * 40.0 ); vec3 mid = uAt + uDir * ${(CUBE / 2).toFixed(1)}; w = mod( w - mid, ${CUBE.toFixed(1)} ) - ${(CUBE / 2).toFixed(1)}; vec3 d = w + uDir * ${(CUBE / 2).toFixed(1)}; w += mid; float D = length( d ), c = dot( d, uDir ) / D;
-  vec4 v = viewMatrix * vec4( w, 1.0 ); vZ = - v.z; vA = uK * smoothstep( uCos - 0.03, uCos + 0.05, c ) * smoothstep( 0.25, 0.7, vZ ) * ( 1.0 - smoothstep( ${(CUBE / 2).toFixed(1)}, ${CUBE.toFixed(1)}, D ) ) / ( 0.35 + D * D * 0.5 ) * ( 0.25 + 0.75 * h.x * h.x ); gl_Position = projectionMatrix * v; float px = ( 0.003 + 0.006 * h.y * h.y ) * projectionMatrix[ 1 ][ 1 ] * uRes.y * 0.5 / max( vZ, 0.1 ); gl_PointSize = clamp( px, 1.6, uRes.y * 0.012 ); vA *= min( 1.0, px / 1.6 ); if ( vA < 0.002 ) gl_Position = vec4( 2.0, 2.0, 2.0, 1.0 ); }`,
-        fragmentShader: `uniform vec3 uC; uniform highp sampler2D tDepth; uniform vec2 uRes, uNearFar; varying float vA, vZ; void main() { float r = length( gl_PointCoord - 0.5 ) * 2.0, z = uNearFar.x * uNearFar.y / ( uNearFar.y - ( uNearFar.y - uNearFar.x ) * texture2D( tDepth, gl_FragCoord.xy / uRes ).r ); if ( z < vZ ) discard; gl_FragColor = vec4( uC * vA * ( 1.0 - smoothstep( 0.1, 1.0, r ) ), 0.0 ); }` })); this.motes.frustumCulled = false; this.motes.name = 'torch dust'; this.motes.userData.noCollide = true
+    const dust = o.dust ?? 0.5, c = toColor(color, new Color()), low = g.render.quality.name === 'low'; if (dust > 0) {
+      const n = Math.round(GRAINS * Math.min(1, dust * 2) * (low ? 0.5 : 1)), seeds = new Float32Array(n * 3), geo = new InstancedBufferGeometry(); for (let i = 0; i < seeds.length; i++) seeds[i] = fxRng.next()
+      geo.setAttribute('position', new Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); geo.setIndex([0, 1, 2, 0, 2, 3]); geo.setAttribute('seed', new InstancedBufferAttribute(seeds, 3)); geo.instanceCount = n
+      this.motes = new Mesh(geo, new Shader({ name: 'torch dust', transparent: true, depthWrite: false, depthTest: false, ...ADD, code: MOTES, uniforms: { color: { value: c }, power: { value: 0 }, lamp: { value: new Vector3() }, dir: { value: new Vector3() }, wide: { value: Math.cos(cone * 0.42) } } })); this.motes.frustumCulled = false; this.motes.name = 'torch dust'; this.motes.userData.noCollide = true
     }
-    if (dust > 0 && g.render.quality.name !== 'low') {
+    if (dust > 0 && !low) {
       const L = Math.min(9, range * 0.3), geo = new CylinderGeometry(0.03, Math.tan(cone * 0.39) * L, L, 28, 1, true).translate(0, -L / 2, 0).rotateX(-lie)
-      this.haze = new Mesh(geo, new ShaderMaterial({ transparent: true, depthWrite: false, side: DoubleSide, ...ADD, uniforms: { uTime: GLOBALS.gTime ?? { value: 0 }, uC: { value: c }, uK: { value: 0 }, uL: { value: L }, uD: { value: dust } },
-        vertexShader: 'varying vec3 vW, vN, vV; varying float vZ, vD; void main() { vec4 w = modelMatrix * vec4( position, 1.0 ); vD = distance( w.xyz, cameraPosition ); vW = w.xyz; vZ = position.z; vN = normalize( mat3( modelMatrix ) * normal ); vV = normalize( cameraPosition - w.xyz ); gl_Position = projectionMatrix * viewMatrix * w; }',
-        fragmentShader: `uniform float uTime, uK, uL, uD; uniform vec3 uC; varying vec3 vW, vN, vV; varying float vZ, vD;
-float h( vec3 p ) { p = fract( p * 0.3183 + 0.1 ); p *= 17.0; return fract( p.x * p.y * p.z * ( p.x + p.y + p.z ) ); }
-float n( vec3 x ) { vec3 i = floor( x ), f = fract( x ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( mix( h( i ), h( i + vec3( 1, 0, 0 ) ), f.x ), mix( h( i + vec3( 0, 1, 0 ) ), h( i + vec3( 1, 1, 0 ) ), f.x ), f.y ), mix( mix( h( i + vec3( 0, 0, 1 ) ), h( i + vec3( 1, 0, 1 ) ), f.x ), mix( h( i + vec3( 0, 1, 1 ) ), h( i + vec3( 1 ) ), f.x ), f.y ), f.z ); }
-void main() { float z = clamp( vZ / uL, 0.0, 1.0 ), rim = pow( abs( dot( normalize( vN ), normalize( vV ) ) ) + 1e-4, 2.0 ), s = n( vW * 2.3 + vec3( uTime * 0.05, -uTime * 0.03, uTime * 0.04 ) ) * 0.65 + n( vW * 6.1 - vec3( 0.0, uTime * 0.06, 0.0 ) ) * 0.35; gl_FragColor = vec4( uC * uK * uD * rim * ( 0.25 + s * 0.95 ) * smoothstep( 0.0, 0.14, z ) * pow( 1.0 - z + 1e-4, 1.6 ) * smoothstep( 0.2, 1.2, vD ) * 0.05, 0.0 ); }` })); this.haze.renderOrder = 4; this.haze.frustumCulled = false; this.haze.userData.noCollide = true; this.haze.name = 'torch beam'
+      this.haze = new Mesh(geo, new Shader({ name: 'torch beam', transparent: true, depthWrite: false, depthTest: false, side: DoubleSide, ...ADD, code: HAZE, uniforms: { color: { value: c }, power: { value: 0 }, long: { value: L } } })); this.dust = dust; this.haze.renderOrder = 4; this.haze.frustumCulled = false; this.haze.userData.noCollide = true; this.haze.name = 'torch beam'
     }
+    void g.render.pipeline.foresee([this.haze, this.motes].filter((x) => !!x), g.camera.three) // whenever it is switched on, all of it is there
     const bot = !who.player || who.player.bot || !who.player.local; if (!bot && o.gauge !== false && isFinite(this.battery)) this.gauge = ((who.player as any).hud ?? g.hud)?.bar?.('battery', { value: () => this.charge, max: 1, icon: 'flashlight', color: '#ffe0a0' })
   }
   /** Switches it, unless the battery is empty. */
@@ -75,11 +91,11 @@ void main() { float z = clamp( vZ / uL, 0.0, 1.0 ), rim = pow( abs( dot( normali
     const k = this.level * 0.017 * (clamp(this.near - head, 0.2, 13) + BACK) ** FALL * open; l.dir.copy(_v); l.enabled = this.level > 0.01; l._f = k; l.power = this.power * 13
     if (!c.alive) { // it lies on the floor and shines on whoever did it
       l.pos.set(c.pos.x + cos * 0.35, c.pos.y + 0.14, c.pos.z - sin * 0.35); if (by) l.dir.set(by.pos.x, by.pos.y + 1.1, by.pos.z).sub(l.pos).normalize(); l._f = this.level * 0.3 }
-    const b = this.bounce; b.enabled = !!h && this.level > 0.01 && D < 12; if (h) { const o = clamp(D * 0.6, 0.4, 1.6), E = l.power * 60 * l._f / Math.max(0.3, D) ** 1.6; b.pos.copy(h.point).addScaledVector(h.normal, o); b.power = l.waits ? E * o * o * 0.05 : E * 0.0008 * Math.min(D, 6) ** 1.4; b._f = 1 }
+    const b = this.bounce; b.enabled = !!h && this.level > 0.01 && D < 12; if (h) { const o = clamp(D * 0.6, 0.4, 1.6), E = l.power * 60 * l._f / Math.max(0.3, D) ** 1.6; b.pos.copy(h.point).addScaledVector(h.normal, o); b.power = E * 0.0008 * Math.min(D, 6) ** 1.4; b._f = 1 }
     // Close to a wall it hangs right beside the hands, and would show every fold of a sleeve in black and white. It never shines on them more strongly than from a metre away; what else comes back to them is even.
-    if (fp) { const k = 1 - clamp((D - 0.6) / 1.8); if (!l.waits) b.power *= Math.min(1, _a.copy(eye).addScaledVector(aim, 0.25).distanceToSquared(b.pos)); fp.lighten(b.enabled ? 0.12 * this.level * k * k * (3 - 2 * k) : 0) }
-    const H = this.haze; if (H) { if (H.parent !== g.scene) g.scene.add(H); H.visible = this.level > 0.02 && c.alive; H.position.copy(l.pos); H.lookAt(_a.copy(l.pos).add(l.dir)); (H.material as ShaderMaterial).uniforms.uK.value = this.level * clamp(this.near / 4, 0.12, 1) * Math.sqrt(open) }
-    const M = this.motes; if (M) { const late = g.render.pipeline.late; if (M.parent !== late) late.add(M); const u = (M.material as ShaderMaterial).uniforms; M.visible = this.level > 0.02; u.uK.value = this.level * clamp(this.near / 3, 0.2, 1) * 8 * this.power; u.uAt.value.copy(l.pos); u.uDir.value.copy(l.dir) }
+    if (fp) { const k = 1 - clamp((D - 0.6) / 1.8); b.power *= Math.min(1, _a.copy(eye).addScaledVector(aim, 0.25).distanceToSquared(b.pos)); fp.lighten(b.enabled ? 0.12 * this.level * k * k * (3 - 2 * k) : 0) }
+    const H = this.haze; if (H) { if (H.parent !== g.scene) g.scene.add(H); H.visible = this.level > 0.02 && c.alive; H.position.copy(l.pos); H.lookAt(_a.copy(l.pos).add(l.dir)); H.material.uniforms.power.value = this.dust * this.level * clamp(this.near / 4, 0.12, 1) * Math.sqrt(open) }
+    const M = this.motes; if (M) { const late = g.render.pipeline.late; if (M.parent !== late) late.add(M); const u = M.material.uniforms; M.visible = this.level > 0.02; u.power.value = this.level * clamp(this.near / 3, 0.2, 1) * 8 * this.power; u.lamp.value.copy(l.pos); u.dir.value.copy(l.dir) }
   }
-  remove() { this.who._fp?.lighten(0); this.lamp.remove(); this.bounce.remove(); this.body.removeFromParent(); for (const m of [this.haze, this.motes]) if (m) { m.removeFromParent(); m.geometry.dispose(); (m.material as ShaderMaterial).dispose() } this.gauge?.remove() }
+  remove() { this.who._fp?.lighten(0); this.lamp.remove(); this.bounce.remove(); this.body.removeFromParent(); for (const m of [this.haze, this.motes]) if (m) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose() } this.gauge?.remove() }
 }
