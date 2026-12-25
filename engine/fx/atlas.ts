@@ -10,7 +10,7 @@ import type { Pipeline } from '../render/pipeline'
 
 interface Sprite {
   /** How many different drawings. */ n: number
-  /** Body of a function in WGSL: p is -1..1 with y up, s is a different number for each drawing. Returns vec4f(x, y, mask, field). */ draw: string
+  /** Body of a function in WGSL: p is -1..1 with y up, s is a different number for each drawing. Returns vec4f(x, y, mask, field). A number: the so many-th kind of hills, or with `solid` how fine the lumps of a cloud are. */ draw: string | number
   /** Where the edge sits in the field, and how wide it is. */ cut: number; soft: number
   /** Left, bottom, right and top of the part that is not empty, -1 to 1: only that is drawn. Default all of it. */ box?: [number, number, number, number]
   /** Takes light like a cloud or a drop. */ lit?: 1
@@ -23,10 +23,10 @@ interface Sprite {
 const sdf = (d: string) => `let d = ${d}; return vec4f(0, 0, clamp(-d * 7.0, 0.0, 1.0), edge(d));`
 const table = {
   // clouds
-  puff: { n: 4, cut: 0.02, soft: 0.75, lit: 1, solid: 1, box: [-0.84, -0.8, 0.84, 0.8], draw: 'return cloud(p, s, 1.0);' },
-  ball: { n: 2, cut: 0.05, soft: 0.5, lit: 1, solid: 1, box: [-0.8, -0.72, 0.7, 0.72], draw: 'return cloud(p, s, 0.0);' },
-  wisp: { n: 3, cut: 0.02, soft: 0.85, lit: 1, draw: 'return bump(p, s, 0);' },
-  splash: { n: 2, cut: 0.32, soft: 0.2, lit: 1, box: [-0.84, -0.95, 0.86, 0.86], draw: 'return bump(p, s, 1);' },
+  puff: { n: 4, cut: 0.02, soft: 0.75, lit: 1, solid: 1, box: [-0.84, -0.8, 0.84, 0.8], draw: 1 },
+  ball: { n: 2, cut: 0.05, soft: 0.5, lit: 1, solid: 1, box: [-0.8, -0.72, 0.7, 0.72], draw: 0 },
+  wisp: { n: 3, cut: 0.02, soft: 0.85, lit: 1, draw: 0 },
+  splash: { n: 2, cut: 0.32, soft: 0.2, lit: 1, box: [-0.84, -0.95, 0.86, 0.86], draw: 1 },
   drop: { n: 1, cut: 0.4, soft: 0.2, lit: 1, box: [-0.62, -1, 0.62, 1], draw: `let q = p - vec2f(0, 0.36); let low = q.y < 0.0; let t = clamp((q.y + 1.3) / 1.3, 0.0, 1.0); let d = max(smin(length(q) - 0.5, select(9.0, abs(q.x) - 0.46 * t * t, low), 0.12), -p.y - 0.95);
     var n = vec2f(q.x / max(0.5 * select(1.0, t, low), 0.08), max(q.y, 0.0) * 2.0 - 0.15); n *= min(1.0, 0.95 / max(length(n), 1e-3)); return vec4f(n * 0.8, 0, clamp(0.45 - d * 2.6, 0.0, 1.0));` },
   // light
@@ -82,7 +82,7 @@ const table = {
       let bx = x - len * 0.42; if (bx > 0.0) { f = max(f, (1.0 - abs(y - bx * select(-0.75, 0.75, h1(i + s) > 0.5)) / (0.045 * max(1.0 - bx / 0.34, 0.0) + 0.002)) * step(bx, 0.34)); } }
     return vec4f(p, smoothstep(0.75, 0.0, r), clamp(f, 0.0, 1.0));` },
   scorch: { n: 1, cut: 0.02, soft: 0.8, draw: 'let r = length(p); let a = clock(p); let k = tn(vec2f(a * 34.0, 0.5), 34.0) * 0.6 + tn(vec2f(a * 80.0, 5.5), 80.0) * 0.4; let n = fbm(p * 4.0 + 3.0); return vec4f(p, smoothstep(0.5, 0.0, r) * n, clamp(smoothstep(1.0, 0.1, r / mix(0.62, 1.0, k)) * (0.65 + 0.6 * n), 0.0, 1.0));' },
-  splat: { n: 4, cut: 0.4, soft: 0.14, lit: 1, draw: 'return bump(p, s, 2);' },
+  splat: { n: 4, cut: 0.4, soft: 0.14, lit: 1, draw: 2 },
   pool: { n: 3, cut: 0.4, soft: 0.12, lit: 1, draw: 'let r = length(p) + (fbm(p * 1.1 + s * 11.0) - 0.5) * 0.8 + (tn(p * 6.0 + s * 5.0, 99.0) - 0.5) * 0.1; return vec4f(0, 0, 0.5, smoothstep(0.9, 0.62, r) * smoothstep(1.0, 0.9, length(p)));' },
   blob: { n: 1, hazy: 1, cut: 0, soft: 1, draw: 'let k = 1.0 - min(dot(p, p), 1.0); return vec4f(p, k, k * k);' },
   foot: { n: 1, cut: 0.35, soft: 0.3, draw: 'let d1 = (length((p - vec2f(0, 0.3)) / vec2f(0.36, 0.55)) - 1.0) * 0.36; let d2 = (length((p - vec2f(0, -0.6)) / vec2f(0.27)) - 1.0) * 0.27; ' + sdf('max(min(d1, d2), 0.05 - abs(fract(p.y * 4.0) - 0.5) * 0.22)') },
@@ -112,7 +112,10 @@ fn edge(d: f32) -> f32 { return clamp(0.45 - d * 3.2, 0.0, 1.0); }
 /// How far round the middle a place is, 0..1.
 fn clock(p: vec2f) -> f32 { return atan2(p.y, p.x) / 6.2831853 + 0.5; }
 `)
-/** many is always 1, but the compiler does not know: written out one after the other these loops take a driver four seconds to translate, as loops a tenth of one. */
+/**
+ * many is always 1, but the compiler does not know: written out one after the other these loops take a driver four seconds to translate, as loops a tenth of one.
+ * For the same reason whatever is long is called in one place: compilers write a function out wherever it is called.
+ */
 const SOLID = /* wgsl */`#include sprites
 fn vn(p: vec3f) -> f32 { let i = floor(p); let q = fract(p); let f = q * q * (3.0 - 2.0 * q); let e = vec2f(0, 1); return mix(mix(mix(h3(i), h3(i + e.yxx), f.x), mix(h3(i + e.xyx), h3(i + e.yyx), f.x), f.y), mix(mix(h3(i + e.xxy), h3(i + e.yxy), f.x), mix(h3(i + e.xyy), h3(i + e.yyy), f.x), f.y), f.z); }
 /// Distance to a heap of balls: big ones around the middle, small ones on top of them.
@@ -127,8 +130,10 @@ fn cloud(p: vec2f, s: f32, fine: f32) -> vec4f {
   var sum = 0.0; var z = 0.0; var w = 0.0; let dz = 1.9 / 32.0;
   for (var i = 0.0; i < 32.0 * m.many; i += 1.0) { let h = 0.95 - (i + 0.5) * dz; let r = smoothstep(0.04, -0.12, lump(vec3f(p, h), s, fine)); let t = exp(-sum * 7.0); sum += r * dz; z += h * r * t; w += r * t; }
   if (w < 1e-4) { return vec4f(0); }
-  let q = vec3f(p, z / w); let e = vec2f(mix(0.03, 0.075, fine), 0); let d = lump(q, s, fine); var n = normalize(vec3f(lump(q + e.xyy, s, fine), lump(q + e.yxy, s, fine), lump(q + e.yyx, s, fine)) - d + 1e-5);
-  let open = clamp((lump(q + n * 0.2, s, fine) - d) / 0.2, 0.0, 1.0); n = normalize(mix(n, normalize(q + 1e-4), 0.3)); return vec4f(n.xy, clamp((1.0 - open) * 2.2, 0.0, 1.0), 1.0 - exp(-sum * 2.2));
+  let q = vec3f(p, z / w); let e = mix(0.03, 0.075, fine); var h = vec3f(0); var d = 0.0; var n = vec3f(0); var open = 0.0;
+  for (var j = -1; j < 4 * i32(m.many); j++) { // the place, a step to three sides, and one outwards: how much stands in the way there
+    if (j == 3) { n = normalize(h - d + 1e-5); } let l = lump(q + select(e * vec3f(vec3i(j) == vec3i(0, 1, 2)), n * 0.2, j == 3), s, fine); if (j < 0) { d = l; } else if (j < 3) { h[j] = l; } else { open = clamp((l - d) / 0.2, 0.0, 1.0); } }
+  n = normalize(mix(n, normalize(q + 1e-4), 0.3)); return vec4f(n.xy, clamp((1.0 - open) * 2.2, 0.0, 1.0), 1.0 - exp(-sum * 2.2));
 }`
 const FLAT = /* wgsl */`#include sprites
 fn soft2(p: vec2f) -> f32 { return tn(p, 4096.0) * 0.68 + tn(mat2x2f(1.6, 1.2, -1.2, 1.6) * p + 7.3, 4096.0) * 0.32; }
@@ -139,7 +144,8 @@ fn hill(p: vec2f, s: f32, kind: i32) -> f32 {
   for (var i = 0.0; i < 9.0; i += 1.0) { let b = (i + 0.8 * h1(i + s * 13.0)) * 0.698; let q = mix(0.36, 0.66, h1(i * 3.0 + s * 5.0)); let e = vec2f(cos(b), sin(b)); d = smin(d, length(p - e * q) - mix(0.2, 0.08, (q - 0.36) / 0.3), 0.16); d = smin(d, length(p - e * clamp(dot(p, e), 0.0, q)) - 0.045, 0.1); }
   for (var i = 0.0; i < 8.0; i += 1.0) { let b = h1(i + s * 23.0) * 6.2831853; d = min(d, length(p - vec2f(cos(b), sin(b)) * mix(0.66, 0.88, h1(i * 3.0 + s * 7.0))) - mix(0.03, 0.085, h1(i * 5.0 + s))); } return clamp(0.45 - d * 2.4, 0.0, 1.0);
 }
-fn bump(p: vec2f, s: f32, kind: i32) -> vec4f { let e = select(0.03, 0.09, kind == 0); let f = hill(p, s, kind); let k = vec2f(f - hill(p + vec2f(e, 0), s, kind), f - hill(p + vec2f(0, e), s, kind)) / e * select(select(0.4, 0.55, kind == 1), 0.8, kind == 0); return vec4f(k / sqrt(1.0 + dot(k, k)), select(smoothstep(0.55, 0.95, f), 1.0 - f, kind == 0), f); }`
+fn bump(p: vec2f, s: f32, kind: i32) -> vec4f { let e = select(0.03, 0.09, kind == 0); var h = vec3f(0); for (var j = 0; j < 3 * i32(m.many); j++) { h[j] = hill(p + e * vec2f(vec2i(j) == vec2i(1, 2)), s, kind); }
+  let f = h.x; let k = (f - h.yz) / e * select(select(0.4, 0.55, kind == 1), 0.8, kind == 0); return vec4f(k / sqrt(1.0 + dot(k, k)), select(smoothstep(0.55, 0.95, f), 1.0 - f, kind == 0), f); }`
 
 /** Four kinds of noise that repeat: two smooth ones, billows, and cells. Shared by everything that burns, drifts or crackles. */
 const NOISE = /* wgsl */`#include sprites
@@ -166,17 +172,17 @@ export class Atlas {
   /** One layer for each. */ readonly pictures: Sheet; readonly noise: Sheet; /** Translate these first and nothing has to wait for paint(). */ readonly shaders: Shader[]
   /** size: width of a picture in pixels. */
   constructor(readonly pipe: Pipeline, size: number, books: Book[]) {
-    const P = pipe.gpu.pictures, mips = (n: number) => Math.floor(Math.log2(n)) + 1, own = () => ({ nth: u(0), kind: u(0), many: u(1) }), names = Object.keys(SPRITES) as SpriteName[]
-    const some = (solid: boolean) => { const l = names.map((k, i) => [k, i] as const).filter(([k]) => !!SPRITES[k].solid === solid); return `${solid ? SOLID : FLAT}\n${l.map(([k]) => `fn d_${k}(p: vec2f, s: f32) -> vec4f { ${SPRITES[k].draw} }`).join('\n')}
-fn drawn(p: vec2f, s: f32) -> vec4f { switch i32(m.kind) { ${l.map(([k, i]) => `case ${i}: { return d_${k}(p, s); }`).join(' ')} default: { return vec4f(0); } } }
+    const P = pipe.gpu.pictures, mips = (n: number) => Math.floor(Math.log2(n)) + 1, own = () => ({ nth: u(0), kind: u(0), many: u(1), like: u(0) }), names = Object.keys(SPRITES) as SpriteName[]
+    const some = (solid: boolean) => { const l = names.map((k, i) => [k, i] as const).filter(([k]) => !!SPRITES[k].solid === solid && typeof SPRITES[k].draw === 'string'); return `${solid ? SOLID : FLAT}\n${l.map(([k]) => `fn d_${k}(p: vec2f, s: f32) -> vec4f { ${SPRITES[k].draw} }`).join('\n')}
+fn drawn(p: vec2f, s: f32) -> vec4f { switch i32(m.kind) { ${l.map(([k, i]) => `case ${i}: { return d_${k}(p, s); }`).join(' ')} default: { return ${solid ? 'cloud(p, s, m.like)' : 'bump(p, s, i32(m.like))'}; } } }
 fn paint(uv: vec2f, px: vec2f) -> vec4f { let p = uv * 2.0 - 1.0; let c = drawn(p, m.nth); return vec4f(c.xy * 0.5 + 0.5, c.z, c.w * smoothstep(1.0, 0.95, max(abs(p.x), abs(p.y)))); }` }
     this.pictures = P.sheet('pictures for effects', size, size, 'rgba8unorm', { layers: LAYERS + books.reduce((n, b) => n + b.frames, 0), dim: '2d-array', mips: mips(size) }); this.noise = P.sheet('noise for effects', 256, 256, 'rgba8unorm', { mips: mips(256), repeat: true })
     this.shaders = [effect('clouds for effects', some(true), own()), effect('pictures for effects', some(false), own()), effect('noise for effects', NOISE), ...(books.length ? [effect('flipbooks', BOOK, { ...own(), grid: u(new Vector2()), map: u<Texture | null>(books[0].map) })] : [])]
   }
   /** The flipbooks are used up by it. */
   paint(books: Book[]) {
-    const { pipe, pictures, noise, shaders: [solid, flat, noisy, book] } = this, on = (x: Shader, kind: number, nth: number, side: number) => { x.uniforms.kind.value = kind; x.uniforms.nth.value = nth; pipe.paint(x, pictures, { side }) }
-    Object.entries(SPRITES).forEach(([k, s], i) => { for (let v = 0; v < s.n; v++) on(s.solid ? solid : flat, i, v, LAYER[k as SpriteName] + v) })
+    const { pipe, pictures, noise, shaders: [solid, flat, noisy, book] } = this, on = (x: Shader, kind: number, nth: number, side: number, like = 0) => { const u = x.uniforms; u.kind.value = kind; u.nth.value = nth; u.like.value = like; pipe.paint(x, pictures, { side }) }
+    Object.entries(SPRITES).forEach(([k, s], i) => { for (let v = 0; v < s.n; v++) on(s.solid ? solid : flat, i, v, LAYER[k as SpriteName] + v, +s.draw || 0) })
     let at = LAYERS; for (const b of books) { book.uniforms.map.value = b.map; book.uniforms.grid.value.set(b.cols, b.rows); for (let f = 0; f < b.frames; f++) on(book, b.kind, f, at++); b.map.dispose(); (b.map.image as ImageBitmap).close() }
     pipe.paint(noisy, noise); for (const s of [pictures, noise]) pipe.gpu.pictures.halve(s.tex); for (const x of this.shaders) x.dispose()
   }
