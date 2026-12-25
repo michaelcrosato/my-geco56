@@ -67,7 +67,7 @@ export async function round(ctx, port, { way, n, more }, { net = {}, live = fals
   page.on('pageerror', (e) => errors.push(e.stack ?? e.message)); page.on('console', (m) => { if (m.type() === 'error' && !/favicon|404/.test(m.text())) errors.push(m.text()) }); await page.setViewportSize({ width: film && n > 1 ? 1880 : 1280, height: film && n > 2 ? 1080 : 760 })
   const q = new URLSearchParams({ game: 'game.html', auto: '1', latency: 150, jitter: 50, loss: 5, upload: 3, players: n, mode: way.where, ...(way.how ? { how: way.how } : {}), ...more, ...net })
   try {
-    if (film) await page.exposeFunction('__hubSeen', async (at) => { shots.push({ png: await page.screenshot(), label: `${nameOf({ way, n, more })}: ${at} s` }) })
+    if (film) await page.exposeFunction('__hubSeen', async (at) => { const clip = await page.evaluate(() => { const all = [...document.querySelectorAll('iframe')].map((f) => f.getBoundingClientRect()), x = Math.min(...all.map((r) => r.left)), y = Math.min(...all.map((r) => r.top)); return { x, y, width: Math.max(...all.map((r) => r.right)) - x, height: Math.max(...all.map((r) => r.bottom)) - y } }); shots.push({ png: await page.screenshot({ clip }), label: `${nameOf({ way, n, more })}: ${at} s` }) })
     await page.goto(`http://127.0.0.1:${port}/harness.html?${q}`); if (film) await page.evaluate(`(${FILM})(${JSON.stringify({ at: film })})`); await page.waitForFunction(() => document.body.dataset.complete === 'true', null, { timeout: await patience(time), polling: 500 })
     const all = page.frames().slice(1), apart = way.where === 'shared-world' ? (await Promise.all(all.map((f) => f.evaluate(() => window.__geco?.g.net.session?.differ?.step ?? 0).catch(() => 0)))).filter(Boolean) : [], told = tell ? await Promise.all(all.map((f) => f.evaluate(tell))) : []
     return { ...await page.evaluate(() => ({ pass: window.__hubCheck.pass, checks: window.__hubCheck.checks, log: window.__hubCheck.log ?? [], smooth: window.__hubCheck.smooth ?? null })), errors, shots, told, /** The step after which the worlds of the machines were not the same any more. */ apart: apart.length ? Math.min(...apart) : 0 }
@@ -97,7 +97,7 @@ export async function hub(game, flags = {}) {
       if (flags.log && !x.pass || flags.log === 'all') console.log(x.log.slice(-60).map((l) => '        ' + l).join('\n'))
     }
   } finally { server.close(); await ctx.close() }
-  if (shots.length) { const { sheets } = await import('./sheet.mjs'); for (const f of await sheets(shots, path.join(shotsOf(game), 'hub.jpg'), { columns: film.length > 3 ? 2 : film.length })) console.log(`${rel(f)}   (look at it)`) }
+  if (shots.length) { const { sheets } = await import('./sheet.mjs'); for (const f of await sheets(shots, path.join(shotsOf(game), 'hub.jpg'), { columns: 2 })) console.log(`${rel(f)}   (look at it)`) }
   console.log(bad ? `${bad} of ${rounds.length} rounds failed.` : rounds.length > 1 ? `All ${rounds.length} rounds pass.` : 'The round passes.'); return !bad
 }
 
