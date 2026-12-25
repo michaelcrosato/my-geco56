@@ -1,0 +1,37 @@
+// The lap: once round the yard without a stop. It is written as places, not as times, so that any body can run it, forwards and back. A
+// package that builds a station of the lap puts its legs in here.
+import type { Body, Driver } from './keys'
+
+type XZ = readonly [number, number]
+/** Something to press on a leg. */
+export interface Press {
+  /** A button, or several at once: 'jump', 'crouch+roll'. */ key: string
+  /** The thing it is for, by its middle, and how many metres before it the button goes down, from whichever side he comes. */ at: XZ; before: number
+  /** Seconds it is held. Default 0.15. */ hold?: number
+}
+export interface Leg {
+  /** Where he runs to. */ to: XZ
+  /** How far the stick is pushed. Default a sprint. */ push?: 'sprint' | 'run' | 'walk'
+  press?: readonly Press[]
+  /** Metres from the place that count as there. Default 1.6: he turns to the next before he has reached it, and so keeps his speed. */ near?: number
+}
+const PUSH = { sprint: 1, run: 1, walk: 0.5 }
+
+/** Along the wall with the left hand on it, under the beams, up the hill, down the chute and off its lip, and home along the fence with the right hand on it. */
+export const LAP: readonly Leg[] = [
+  { to: [11, -14.9], near: 2.4 }, { to: [29, -14.9], near: 2 }, { to: [34.4, -11.5] },
+  { to: [35, -3], press: [{ key: 'crouch', at: [35, -8], before: 2.9, hold: 0.6 }] }, { to: [35, 19], near: 2.6 }, { to: [14, 21.2], near: 2.4 }, { to: [-13, 24.4], near: 1.4 },
+  { to: [-24.5, 24.4], push: 'run' }, { to: [-28.6, 22.6], near: 1.2 }, { to: [-29, 14], near: 1 }, { to: [-29, 6.4], near: 1, press: [{ key: 'jump', at: [-29, 6.4], before: 1.5, hold: 0.3 }] }, { to: [-29, -10], near: 2 },
+  { to: [-23.5, -13], near: 2 }, { to: [-8.4, -12.9], near: 1.6 }, { to: [0, -9], near: 1 },
+]
+/** Runs such legs. back: from the last place to the first. */
+export function run(legs: readonly Leg[], back = false): Driver {
+  const way = back ? legs.map((l, i) => ({ ...legs[Math.min(i + 1, legs.length - 1)], to: l.to, near: l.near })).reverse() : legs, used = new Set<Press>(); let i = back ? 1 : 0, key = '', left = 0
+  return (who: Body) => {
+    let leg = way[i]; if (!leg) return null; let dx = leg.to[0] - who.pos.x, dz = leg.to[1] - who.pos.z, d = Math.hypot(dx, dz)
+    if (d < (leg.near ?? 1.6)) { leg = way[++i]; if (!leg) return null; dx = leg.to[0] - who.pos.x; dz = leg.to[1] - who.pos.z; d = Math.hypot(dx, dz) }
+    const push = leg.push ?? 'sprint', press: string[] = []; if (left > 0) left--; else key = ''
+    for (const p of leg.press ?? []) if (!used.has(p) && Math.hypot(p.at[0] - who.pos.x, p.at[1] - who.pos.z) < p.before) { used.add(p); key = p.key; left = Math.round((p.hold ?? 0.15) * 60); press.push(...key.split('+')) }
+    return { dir: { x: dx / d * PUSH[push], z: dz / d * PUSH[push] }, hold: [...(push === 'sprint' ? ['sprint'] : []), ...(key ? key.split('+') : [])], press }
+  }
+}
