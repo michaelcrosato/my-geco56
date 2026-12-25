@@ -207,7 +207,7 @@ fn paint(uv: vec2f, px: vec2f) -> vec4f {
 
 const SOIL = /* wgsl */`
 #include terrain, rules
-#if SHINE
+#if GLEAM
 #include shine
 #endif
 struct Soil { color: vec3f, n: vec3f, flat: vec3f, glow: vec3f, rough: f32, ao: f32 }
@@ -259,7 +259,7 @@ fn soilAt(at: vec3f, ij: vec2f) -> Soil {
     let damp = deep + (s.b.r - 0.5) * 0.22; let soaked = smoothstep(-m.uCaustic.y - 0.03, 0.02 - m.uCaustic.y * 0.6, damp); r.color *= mix(1.0, 0.78, smoothstep(-m.uCaustic.y - 0.34, -m.uCaustic.y - 0.06, damp)) * mix(1.0, 0.6, soaked); r.rough = mix(r.rough, 0.3, soaked * (1.0 - 0.5 * fade));
     if (deep > 0.0) { let q = at.xz * 0.11; let k = textureSample(tNoise, tNoiseS, q + m.uSeaTime * vec2f(0.013, 0.009)).b + textureSample(tNoise, tNoiseS, q * 1.37 - m.uSeaTime * vec2f(0.011, -0.012) + 0.31).b; r.color *= 1.0 + pow(clamp(1.0 - k * 0.9, 0.0, 1.0), 3.0) * 2.0 * smoothstep(0.1, 0.9, deep) * exp(-deep * 0.3); }
   }
-#if SHINE
+#if GLEAM
   r.glow += (r.color + 0.016) * shineAt(uv) * (0.93 + 0.07 * sin(g.time * 1.7 + at.x * 0.21 + at.z * 0.17));
 #endif
   return r;

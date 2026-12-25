@@ -18,7 +18,7 @@ game({
   challenges: [
     { id: 'one-off', verb: 'hit', seconds: 15, goal: 'Shove somebody off the cake', bots: 3, score: (g) => g.state.match.knocks(g.player), tip: '[dash] into them near the edge' },
     { id: 'stay-on', verb: 'balance', kind: 'hold', seconds: 10, goal: 'Stay on the cake', bots: 3 },
-    { id: 'last-one', verb: 'survive', seconds: 45, goal: 'Be the last one on the cake', bots: 3 },
+    { id: 'duel', verb: 'survive', seconds: 45, goal: 'Win a duel: stay on the cake longer', bots: 1 },
     { id: 'together', verb: 'defeat', seconds: 45, goal: 'Both of you: get the others off the cake', players: 2, bots: 2, target: 2, label: 'off', score: (g) => g.players.filter((p) => p.bot && !p.entity?.alive).length },
   ],
   play(g) {

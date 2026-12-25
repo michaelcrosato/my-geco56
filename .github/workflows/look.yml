@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        games: ['slow']
+        games: ['first', 'dungeon town']
     env: { GECO_VOICE: 'off', GECO_GPU: card, GECO_ROOM: 'off' }
     steps:
       - uses: actions/checkout@v5
@@ -21,6 +21,7 @@ jobs:
           case '${{ matrix.games }}' in 'shaders shapes') node .github/look-shaders.mjs old:shapes new:shapes new:kart 2>&1 | tee out/shaders.txt; exit 0;; 'shaders starter') node .github/look-shaders.mjs old:starter new:starter new:dungeon 2>&1 | tee out/shaders.txt; exit 0;; esac
           if [ '${{ matrix.games }}' = steps ]; then node .github/look-steps.mjs shapes starter dungeon 2>&1 | tee out/steps.txt; exit 0; fi
           if [ '${{ matrix.games }}' = slow ]; then node .github/look-slow.mjs 2>&1 | tee out/slow.txt; exit 0; fi
+          if [ '${{ matrix.games }}' = first ]; then node .github/look-first.mjs 2>&1 | tee out/first.txt; exit 0; fi
           if [ '${{ matrix.games }}' = dark ]; then node .github/look-dark.mjs 2>&1 | tee out/dark.txt; exit 0; fi
           node tools/bench.mjs ${{ matrix.games }} --size 1920x1080 --quality high --seconds 4 --parts --also .github/look-parts.mjs 2>&1 | tee out/parts-high.txt
           node tools/bench.mjs ${{ matrix.games }} --size 1280x720 --quality medium --seconds 3 2>&1 | tee out/parts-medium.txt

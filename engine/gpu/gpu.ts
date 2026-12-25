@@ -205,8 +205,8 @@ export class Gpu {
     }); return pass
   }
   private before = -1e9
-  /** A new scene begins: materials that only the one before wore are let go as soon as this one has shown what it wears. */
-  turnOver() { this.before = this.frame }
+  /** A new scene begins: materials that only the one before wore are let go as soon as this one has shown what it wears; those that nobody has worn since that one began, now. */
+  turnOver() { this.tidy(); this.before = this.frame }
   /** Lets go of materials that nobody has worn for a while. */
   private tidy() { for (const [m, d] of this.dresses) if (this.frame - (d as any).frame > 2400 || (d as any).frame <= this.before) { m.dispatchEvent({ type: 'dispose' } as any) } }
 }

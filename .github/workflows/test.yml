@@ -1,7 +1,7 @@
 name: test
 on: [push, pull_request]
 concurrency:
-  group: test-${{ github.ref }}
+  group: test-${{ github.ref }}${{ contains(github.event.head_commit.message, '[look]') && '-look' || '' }}
   cancel-in-progress: true
 jobs:
   # a machine without a graphics card: the processor draws, and the rules run without drawing
