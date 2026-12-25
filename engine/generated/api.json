@@ -3273,9 +3273,24 @@
      "doc": "Touch: stick on the right, buttons on the left."
     },
     {
+     "name": "light",
+     "sig": "light: boolean",
+     "doc": "A DualSense may light up, and its triggers push back. In 52in1 its own settings say so."
+    },
+    {
+     "name": "mic",
+     "sig": "mic: boolean",
+     "doc": "The game may listen how loud it is at the microphone."
+    },
+    {
+     "name": "motion",
+     "sig": "motion: number",
+     "doc": "How much turning a DualSense turns the view, or steers when driving: 0 not at all, 1 as far as the hand, up to 3."
+    },
+    {
      "name": "rumble",
-     "sig": "rumble: boolean",
-     "doc": "Controllers and phones may shake."
+     "sig": "rumble: number",
+     "doc": "How strongly controllers shake, 0 to 1. Phones shake above 0."
     },
     {
      "name": "sensitivity",
@@ -3283,9 +3298,19 @@
      "doc": "1 is normal, 2 turns twice as fast."
     },
     {
+     "name": "signs",
+     "sig": "signs: 'auto' | PadFamily",
+     "doc": "Whose signs stand for the buttons of a controller: 'auto' for its own, 'playstation', 'xbox' or 'nintendo'."
+    },
+    {
      "name": "touchSize",
      "sig": "touchSize: number",
      "doc": "Touch: 0.7 to 1.5 times the normal size."
+    },
+    {
+     "name": "triggers",
+     "sig": "triggers: boolean",
+     "doc": ""
     }
    ]
   },
@@ -7044,8 +7069,8 @@
     },
     {
      "name": "options",
-     "sig": "options(player?: Player): { id: keyof ControlSettings; label: string; min?: number; max?: number; step?: number }[]",
-     "doc": "The settings worth showing for the device in use: sliders have min, max and step. Read and write g.inputs.settings[id]."
+     "sig": "options(player?: Player): { id: keyof ControlSettings; label: string; min?: number; max?: number; step?: number; choices?: { id: string; label: string }[] }[]",
+     "doc": "The settings worth showing for the device in use: sliders have min, max and step, others choices; the rest are on or off. Read and write g.inputs.settings[id]."
     },
     {
      "name": "rebind",
@@ -9411,6 +9436,11 @@
      "name": "name",
      "sig": "name: string",
      "doc": ""
+    },
+    {
+     "name": "pad",
+     "sig": "pad: PadExtras",
+     "doc": "What their controller can do beyond its buttons: light, triggers that push back, motion, a pad for fingers, a speaker. All of it is safe to use on any device."
     },
     {
      "name": "score",
@@ -14703,7 +14733,7 @@
     "pad": {
      "type": "PadButton | PadButton[]",
      "optional": true,
-     "doc": "Controller button, by its place on an Xbox controller: 'a' is the bottom one on every controller. One, or a list."
+     "doc": "Controller button, by its place on an Xbox controller: 'a' is the bottom one on every controller. One, or a list. In a list also what only a DualSense has: 'touchpad' (pressing it), 'swipe_left', 'swipe_right', 'swipe_up', 'swipe_down' and 'shake'."
     },
     "key": {
      "type": "string | string[]",
@@ -19887,6 +19917,21 @@
      "optional": true,
      "doc": "Fine changes to the look's picture, e.g. { bloom: 0.8 }."
     },
+    "music": {
+     "type": "string | Pick<MusicOptions, keyof MusicOptions> | Record<string, string | MusicOptions | null>",
+     "optional": true,
+     "doc": "Music for every scene: a track from the library ('./geco find music'), { style: 'dungeon' } to have it composed, or one for each scene: { title: 'x', play: { style: 'western' } }."
+    },
+    "sounds": {
+     "type": "Record<string, string | string[] | RecipeOptions | null>",
+     "optional": true,
+     "doc": "Your own sounds by name, also in place of the engine's: { jump: 'bounce', zap: { like: 'laser', freq: 500 }, land: null }."
+    },
+    "cast": {
+     "type": "Record<string, VoiceName | VoiceKind | (string & {}) | CastOptions>",
+     "optional": true,
+     "doc": "Who speaks with which recorded voice, by the name, model or tag of the speaker: { Mira: 'nova', 'Old Tom': { voice: 'george', as: 'radio', pace: 0.9 } }. The build records their lines (docs: story)."
+    },
     "fair": {
      "type": "boolean | FairOptions",
      "optional": true,
@@ -19931,21 +19976,6 @@
      "type": "number | PlayersOptions",
      "optional": true,
      "doc": "One player if left out."
-    },
-    "music": {
-     "type": "string | Pick<MusicOptions, keyof MusicOptions> | Record<string, string | MusicOptions | null>",
-     "optional": true,
-     "doc": "Music for every scene: a track from the library ('./geco find music'), { style: 'dungeon' } to have it composed, or one for each scene: { title: 'x', play: { style: 'western' } }."
-    },
-    "sounds": {
-     "type": "Record<string, string | string[] | RecipeOptions | null>",
-     "optional": true,
-     "doc": "Your own sounds by name, also in place of the engine's: { jump: 'bounce', zap: { like: 'laser', freq: 500 }, land: null }."
-    },
-    "cast": {
-     "type": "Record<string, VoiceName | VoiceKind | (string & {}) | CastOptions>",
-     "optional": true,
-     "doc": "Who speaks with which recorded voice, by the name, model or tag of the speaker: { Mira: 'nova', 'Old Tom': { voice: 'george', as: 'radio', pace: 0.9 } }. The build records their lines (docs: story)."
     },
     "town": {
      "type": "true | TownOptions",
@@ -22696,6 +22726,21 @@
      "type": "number",
      "optional": true,
      "doc": ""
+    }
+   }
+  },
+  "PadSoundOptions": {
+   "doc": "",
+   "props": {
+    "volume": {
+     "type": "number",
+     "optional": true,
+     "doc": "1 is as loud as that sound should be."
+    },
+    "pitch": {
+     "type": "number",
+     "optional": true,
+     "doc": "2 is an octave higher and twice as quick, 0.5 an octave lower."
     }
    }
   },
@@ -28703,6 +28748,36 @@
     }
    }
   },
+  "TriggerOptions": {
+   "doc": "",
+   "props": {
+    "kind": {
+     "type": "'resist' | 'weapon' | 'vibrate'",
+     "optional": true,
+     "doc": "'resist' pushes back from `from` on, as a brake or a bowstring; 'weapon' gives way at `to`, as a gun does; 'vibrate' buzzes from `from` on. Default 'resist'."
+    },
+    "from": {
+     "type": "number",
+     "optional": true,
+     "doc": "Where it begins, 0 let go to 1 pulled through. Default 0.2."
+    },
+    "to": {
+     "type": "number",
+     "optional": true,
+     "doc": "For 'weapon': where it gives way. Default 0.3 further on."
+    },
+    "force": {
+     "type": "number",
+     "optional": true,
+     "doc": "How hard, 0 to 1. Default 0.5."
+    },
+    "rate": {
+     "type": "number",
+     "optional": true,
+     "doc": "For 'vibrate': how often a second, 1 to 255. Default 30."
+    }
+   }
+  },
   "TuningOptions": {
    "doc": "How a kind of vehicle drives. Any of these can be given to g.vehicle, and changed while playing through v.tune.",
    "props": {
@@ -29979,7 +30054,7 @@
    "doc": ""
   },
   "BattleElement": {
-   "is": "'poison' | 'ice' | 'wind' | 'dark' | 'fire' | 'holy' | 'shock'",
+   "is": "'poison' | 'dark' | 'ice' | 'wind' | 'fire' | 'holy' | 'shock'",
    "doc": ""
   },
   "BattlePlace": {
@@ -30055,7 +30130,7 @@
    "doc": ""
   },
   "Bus": {
-   "is": "'sfx' | 'ui' | 'voice' | 'ambience' | 'music' | 'outside'",
+   "is": "'sfx' | 'ui' | 'voice' | 'ambience' | 'music' | 'outside' | 'pad'",
    "doc": ""
   },
   "CameraMode": {
@@ -30211,7 +30286,7 @@
    "doc": "What a letter in the map stands for: a function, a model's name, 'mark' to only remember the place, or a model with options."
   },
   "LevelStyle": {
-   "is": "'scifi' | 'village' | 'city' | 'office' | 'manor' | 'asylum' | 'bunker' | 'outpost' | 'plant' | 'dungeon' | 'castle' | 'crypt' | 'cave' | 'temple' | 'sewer' | 'mine' | 'house' | 'tavern' | 'station' | 'lab' | 'spaceship' | 'warehouse' | 'school' | 'hospital' | 'blocks' | 'platformer' | 'toy'",
+   "is": "'scifi' | 'village' | 'city' | 'dungeon' | 'office' | 'manor' | 'asylum' | 'bunker' | 'outpost' | 'plant' | 'castle' | 'crypt' | 'cave' | 'temple' | 'sewer' | 'mine' | 'house' | 'tavern' | 'station' | 'lab' | 'spaceship' | 'warehouse' | 'school' | 'hospital' | 'blocks' | 'platformer' | 'toy'",
    "doc": ""
   },
   "LookName": {
@@ -30263,7 +30338,15 @@
    "doc": ""
   },
   "PadButton": {
-   "is": "'back' | 'left' | 'right' | 'a' | 'b' | 'x' | 'y' | 'lb' | 'rb' | 'lt' | 'rt' | 'up' | 'down' | 'l3' | 'r3' | 'select'",
+   "is": "'back' | 'left' | 'right' | 'a' | 'b' | 'x' | 'y' | 'lb' | 'rb' | 'lt' | 'rt' | 'up' | 'down' | 'l3' | 'r3' | 'select' | 'touchpad' | 'swipe_left' | 'swipe_right' | 'swipe_up' | 'swipe_down' | 'shake'",
+   "doc": ""
+  },
+  "PadExtra": {
+   "is": "'touchpad' | 'swipe_left' | 'swipe_right' | 'swipe_up' | 'swipe_down' | 'shake'",
+   "doc": "What only a DualSense has: a press on its pad, a swipe over it, and shaking it."
+  },
+  "PadFamily": {
+   "is": "'xbox' | 'playstation' | 'nintendo'",
    "doc": ""
   },
   "PickupShape": {

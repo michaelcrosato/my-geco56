@@ -1,10 +1,14 @@
 // What players can do, and which button does it on every device.
 import { check, fail, suggest, warn } from '../core/errors'
 
-export type PadButton = 'a' | 'b' | 'x' | 'y' | 'lb' | 'rb' | 'lt' | 'rt' | 'up' | 'down' | 'left' | 'right' | 'l3' | 'r3' | 'select' | 'back'
-export const PAD_BUTTONS: PadButton[] = ['a', 'b', 'x', 'y', 'lb', 'rb', 'lt', 'rt', 'up', 'down', 'left', 'right', 'l3', 'r3', 'select']
+export type PadButton = 'a' | 'b' | 'x' | 'y' | 'lb' | 'rb' | 'lt' | 'rt' | 'up' | 'down' | 'left' | 'right' | 'l3' | 'r3' | 'select' | 'back' | PadExtra
+/** What only a DualSense has: a press on its pad, a swipe over it, and shaking it. */
+export type PadExtra = 'touchpad' | 'swipe_left' | 'swipe_right' | 'swipe_up' | 'swipe_down' | 'shake'
+export const PAD_EXTRAS: PadExtra[] = ['touchpad', 'swipe_left', 'swipe_right', 'swipe_up', 'swipe_down', 'shake']
+export const PAD_BUTTONS: PadButton[] = ['a', 'b', 'x', 'y', 'lb', 'rb', 'lt', 'rt', 'up', 'down', 'left', 'right', 'l3', 'r3', 'select', ...PAD_EXTRAS]
+export const isExtra = (b: PadButton) => (PAD_EXTRAS as PadButton[]).includes(b)
 export interface ActionOptions {
-  /** Controller button, by its place on an Xbox controller: 'a' is the bottom one on every controller. One, or a list. */
+  /** Controller button, by its place on an Xbox controller: 'a' is the bottom one on every controller. One, or a list. In a list also what only a DualSense has: 'touchpad' (pressing it), 'swipe_left', 'swipe_right', 'swipe_up', 'swipe_down' and 'shake'. */
   pad?: PadButton | PadButton[]
   /** Key or mouse button: 'E', 'Space', 'ShiftLeft', 'ArrowUp', 'mouse0' (left), 'mouse2' (right), 'mouse1' (middle), 'wheelup', 'wheeldown'. One, or a list. */
   key?: string | string[]
@@ -180,6 +184,7 @@ export function resolveActions(o: Record<string, any>, uses: { move: boolean; po
     const [padRow, keyRow, label, icon, touch, extra = ''] = KNOWN[n] ?? [], changed = { pads: mine.pads?.[n]?.filter((b) => PAD_BUTTONS.includes(b)) ?? [], keys: mine.keys?.[n]?.filter((c) => CODES.has(c)) ?? [] }
     const saidKeys = many(opt.key).map((x) => keyCode(x, where, uses.free)), saidPads = many(opt.pad).map((b) => b === 'back' ? 'select' : b) /* the button left of Start has had many names */
     for (const p of saidPads) if (!PAD_BUTTONS.includes(p)) fail(`${where}: there is no controller button "${p}".`, `Use one of: ${PAD_BUTTONS.join(', ')}. Start always opens the pause menu.`)
+    if (saidPads.length && saidPads.every(isExtra)) fail(`${where}: only a DualSense has "${saidPads[0]}".`, `Give it a button that every controller has as well: pad: ['b', '${saidPads[0]}'].`); saidPads.sort((x, y) => +isExtra(x) - +isExtra(y)) // the one that everybody has is shown
     for (const c of saidKeys) {
       if (c.startsWith('Control')) warn(`${where} uses the Ctrl key.`, 'Ctrl + W closes the browser tab, and no page can prevent it. Use KeyC or ShiftLeft.')
       if (uses.move && /^(KeyA|KeyD|ArrowLeft|ArrowRight)$/.test(c)) warn(`${where} takes ${c}, so that key no longer walks.`, 'Choose another key, or set controls: { move: false } if the game has no moving about.')

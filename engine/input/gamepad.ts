@@ -1,11 +1,14 @@
 // Game controllers: any make, plugged in or out at any time, all read as if they were the same.
 import type { Devices, Mix } from './devices'
-import type { PadButton } from './actions'
+import { PAD_EXTRAS, type PadButton } from './actions'
 
 export type PadFamily = 'xbox' | 'playstation' | 'nintendo'
 type Name = PadButton | 'start'
-const ORDER: Name[] = ['a', 'b', 'x', 'y', 'lb', 'rb', 'lt', 'rt', 'select', 'start', 'l3', 'r3', 'up', 'down', 'left', 'right']
+/** What every controller has, in the order of the Gamepad API, and what only some have. */
+const ORDER: Name[] = ['a', 'b', 'x', 'y', 'lb', 'rb', 'lt', 'rt', 'select', 'start', 'l3', 'r3', 'up', 'down', 'left', 'right', ...PAD_EXTRAS], COMMON = 16
 export const PAD = Object.fromEntries(ORDER.map((n, i) => [n, i])) as Record<Name, number>
+/** Is it a side of the direction pad? */
+export const isWay = (k: number) => k >= PAD.up && k <= PAD.right
 
 /** Where a controller that browsers do not know keeps its buttons (in ORDER, -1 for none), sticks, trigger axes and direction pad. */
 interface Layout { b: number[]; s: [number, number, number, number]; t?: [number, number]; hat?: number | [number, number] }
@@ -41,7 +44,7 @@ export function shapeStick(x: number, y: number, dead: number, power: number, ou
 
 /** One controller as the engine sees it. */
 export interface Pad {
-  index: number; id: string; family: PadFamily; on: boolean
+  index: number; id: string; family: PadFamily; on: boolean; /** It has motors. */ shakes: boolean
   /** 0..1 for each button, in PAD order. */ v: Float32Array
   /** When it was last used. */ usedAt: number
   /** Left stick, right stick: x right, y up. */ left: { x: number; y: number }; right: { x: number; y: number }
@@ -64,13 +67,13 @@ export class Pads {
       if (!gp || !gp.connected) { if (p?.on) { p.on = false; p.v.fill(0); p.left.x = p.left.y = p.right.x = p.right.y = 0; this.version++; this.d.padGone(p) } continue }
       if (!p || p.id !== gp.id || !p.on) {
         p = this.all[i] = {
-          index: i, id: gp.id, family: familyOf(gp.id), layout: gp.mapping === 'standard' ? undefined : layoutOf(gp), on: true, usedAt: 0,
-          v: new Float32Array(16), was: new Float32Array(16), left: { x: 0, y: 0 }, right: { x: 0, y: 0 }, mute: [], downAt: [], latch: false, flip: [], awake: [], shake: 0, until: 0,
+          index: i, id: gp.id, family: familyOf(gp.id), layout: gp.mapping === 'standard' ? undefined : layoutOf(gp), on: true, shakes: !!(gp.vibrationActuator ?? gp.hapticActuators?.length), usedAt: 0,
+          v: new Float32Array(ORDER.length), was: new Float32Array(ORDER.length), left: { x: 0, y: 0 }, right: { x: 0, y: 0 }, mute: [], downAt: [], latch: false, flip: [], awake: [], shake: 0, until: 0,
         }
         this.version++; this.d.padCame(p)
       }
-      this.read(p, gp)
-      for (let k = 0; k < 16; k++) {
+      this.read(p, gp); this.d.extras.feed(p, gp)
+      for (let k = 0; k < ORDER.length; k++) {
         const now = p.v[k] > 0.5; if (now === p.was[k] > 0.5) continue
         p.was[k] = now ? 1 : 0
         if (now) { p.downAt[k] = performance.now(); if (k === PAD.l3) p.latch = true; if (k === PAD.l3 || k === PAD.r3) p.flip[k] = !p.flip[k] } else p.mute[k] = false
@@ -81,7 +84,7 @@ export class Pads {
   }
   private read(p: Pad, gp: Gamepad) {
     const L = p.layout, b = gp.buttons, ax = gp.axes, val = (i: number) => { const x = b[i]; return !x ? 0 : typeof x === 'number' ? x : Math.max(x.value, x.pressed ? 1 : 0) }
-    if (!L) for (let i = 0; i < 16; i++) p.v[i] = i === PAD.lt || i === PAD.rt ? (b[i]?.value ?? 0) || (b[i]?.pressed ? 1 : 0) : val(i)
+    if (!L) for (let i = 0; i < COMMON; i++) p.v[i] = i === PAD.lt || i === PAD.rt ? (b[i]?.value ?? 0) || (b[i]?.pressed ? 1 : 0) : val(i)
     else {
       for (let i = 0; i < 12; i++) p.v[i] = L.b[i] < 0 ? 0 : val(L.b[i])
       // Trigger axes rest at -1, but say 0 until they are first touched.
@@ -97,7 +100,7 @@ export class Pads {
     shapeStick(ax[lx] ?? 0, -(ax[ly] ?? 0), 0.16, 1.15, p.left); shapeStick(ax[rx] ?? 0, -(ax[ry] ?? 0), 0.13, 1.9, p.right)
   }
   /** A button pressed just now chose something in a menu: it counts again once it is let go. */
-  settle() { const now = performance.now(); for (const p of this.all) if (p) { p.latch = false; p.flip = []; for (let k = 0; k < 16; k++) if (p.v[k] > 0.3 && now - (p.downAt[k] ?? 0) < 600) p.mute[k] = true } }
+  settle() { const now = performance.now(); for (const p of this.all) if (p) { p.latch = false; p.flip = []; for (let k = 0; k < ORDER.length; k++) if (p.v[k] > 0.3 && now - (p.downAt[k] ?? 0) < 600) p.mute[k] = true } }
   is(p: Pad, k: number) { return p.v[k] > 0.5 && !p.mute[k] }
 
   /** Adds what this controller says to a player's step. */
@@ -106,7 +109,7 @@ export class Pads {
     for (let i = 0; i < actions.length; i++) {
       const a = actions[i]; let v = 0
       for (const b of a.pads) {
-        const k = PAD[b]; if (k >= PAD.up) dpad = false
+        const k = PAD[b]; if (isWay(k)) dpad = false
         // With a cursor on the screen the bottom button clicks, and that is all it does.
         if (p.mute[k] || (k === PAD.a && usesPointer && !stepping)) continue
         if (a.toggle && (k === PAD.l3 || k === PAD.r3)) { if (p.flip[k]) v = 1; continue }
@@ -120,16 +123,16 @@ export class Pads {
     if (!usesMove && !stepping) return
     // The direction pad walks too, unless the game gave it something else to do.
     if (dpad) { const x = +this.is(p, PAD.right) - +this.is(p, PAD.left), y = +this.is(p, PAD.up) - +this.is(p, PAD.down); if (x || y) { const k = x && y ? Math.SQRT1_2 : 1; m.steer(x * k, y * k) } }
-    m.steer(p.left.x, p.left.y)
+    m.steer(p.left.x, p.left.y); this.d.extras.steer(m, p)
   }
 
-  /** Shakes a controller. A weaker shake does not cut off a stronger one. */
-  rumble(p: Pad, strength: number, seconds: number) {
-    const now = performance.now(); if (now < p.until && strength < p.shake * 0.8) return
+  /** Shakes a controller, with its heavy motor and its fine one. A weaker shake does not cut off a stronger one. */
+  rumble(p: Pad, low: number, high: number, seconds: number) {
+    const now = performance.now(), strength = Math.max(low, high / 1.2); if (now < p.until && strength < p.shake * 0.8) return
     p.shake = strength; p.until = now + seconds * 1000
     let gp: any; try { gp = navigator.getGamepads()[p.index] } catch { return }
     const ms = Math.min(5000, Math.max(16, seconds * 1000)), done = (r: any) => r?.catch?.(() => { /* it was unplugged */ })
-    if (gp?.vibrationActuator?.playEffect) done(gp.vibrationActuator.playEffect('dual-rumble', { duration: ms, strongMagnitude: strength, weakMagnitude: Math.min(1, strength * 1.2) }))
+    if (gp?.vibrationActuator?.playEffect) done(gp.vibrationActuator.playEffect('dual-rumble', { duration: ms, strongMagnitude: low, weakMagnitude: high }))
     else done(gp?.hapticActuators?.[0]?.pulse?.(strength, ms))
   }
 }
