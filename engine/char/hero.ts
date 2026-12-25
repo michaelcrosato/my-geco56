@@ -4,7 +4,7 @@ import { Box3, Mesh, Object3D, Vector3 } from 'three'
 import type { Game, Plugin } from '../game'
 import { standing, type Entity, type EntityOptions, type Hurt } from '../core/entity'
 import { check, fail } from '../core/errors'
-import { clamp, type Place } from '../core/math'
+import { clamp, toSpeed, type Place } from '../core/math'
 import { STEP } from '../core/time'
 import type { CameraMode, CameraOptions } from '../render/camera'
 import type { Player } from '../input/input'
@@ -92,7 +92,7 @@ export class Hero extends Prop {
   /** Dashes the way it goes. Returns false while it still recovers. */
   dash() { return this.skills.dash() }
   /** @internal */ _fresh() { this.walker.fresh(); this.runner?.fresh() }
-  push(v: Vector3) { super.push(v); if (v.x * v.x + v.z * v.z > 1) this.walker.knock(); if (v.y > 1) { this.mover.free = Math.max(this.mover.free, 0.1); this.mover.grounded = false } }
+  push(way: Vector3 | [number, number, number]) { const v = toSpeed(way, `${this.label}.push`, new Vector3()); super.push(v); if (v.x * v.x + v.z * v.z > 1) this.walker.knock(); if (v.y > 1) { this.mover.free = Math.max(this.mover.free, 0.1); this.mover.grounded = false } }
   /** Squashes it (below 0) or stretches it for a moment, like rubber: 3 is a hop, -6 a hard landing. */
   bump(v: number) { this.life2.bump(v); return this }
 

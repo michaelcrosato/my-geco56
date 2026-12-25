@@ -3660,13 +3660,18 @@
      "doc": "Who steers it."
     },
     {
+     "name": "playing",
+     "sig": "playing(move?: string): string",
+     "doc": "The move that play() shows now, or nothing. With a name: that one, if it is still playing."
+    },
+    {
      "name": "possess",
      "sig": "possess(p: Player, camera?: CameraMode | CameraOptions | false): this",
      "doc": "Lets a player steer it, and points their camera at it."
     },
     {
      "name": "push",
-     "sig": "push(v: Vector3)",
+     "sig": "push(v: Vector3 | [number, number, number])",
      "doc": "Adds speed, whatever moves it."
     },
     {
@@ -4360,6 +4365,11 @@
      "doc": "What it holds in a place, as a three.js object."
     },
     {
+     "name": "hover",
+     "sig": "hover: number",
+     "doc": "Metres above the ground at which it flies or floats. It may change while it plays: 3 lets it rise, 0 lets it down."
+    },
+    {
      "name": "jump",
      "sig": "jump(): boolean",
      "doc": "Jumps if it stands, or as soon as it lands within a moment. Returns true if it left the ground."
@@ -4435,13 +4445,18 @@
      "doc": "The person who plays it."
     },
     {
+     "name": "playing",
+     "sig": "playing(move?: string): string",
+     "doc": "The move that play() shows now, or nothing. With a name: that one, if it is still playing."
+    },
+    {
      "name": "possess",
      "sig": "possess(p: Player, camera?: CameraMode | CameraOptions | false): this",
      "doc": "Lets a player steer it, and points their camera at it."
     },
     {
      "name": "push",
-     "sig": "push(v: Vector3)",
+     "sig": "push(way: Vector3 | [number, number, number])",
      "doc": "Nothing for physics: 'none': the game moves it, and nothing would stop it again."
     },
     {
@@ -4629,7 +4644,7 @@
     {
      "name": "landing",
      "sig": "landing: { t: number; y: number; speed: number } | null",
-     "doc": "Where this flight ends: in how many seconds, how high, how fast he falls then."
+     "doc": "Where this flight ends, or the pull over an edge: in how many seconds, how high, how fast he falls then."
     },
     {
      "name": "look",
@@ -4660,6 +4675,11 @@
      "name": "push",
      "sig": "push: V3",
      "doc": "What changes his speed, m/s²."
+    },
+    {
+     "name": "roof",
+     "sig": "roof: number",
+     "doc": "How low it is over him and just ahead: metres over his feet. Infinity where he does not have to mind his head."
     },
     {
      "name": "steps",
@@ -8409,7 +8429,7 @@
     },
     {
      "name": "push",
-     "sig": "push(v: Vector3)",
+     "sig": "push(way: Vector3 | [number, number, number])",
      "doc": "Adds speed: e.push([0, 8, 0])."
     },
     {
@@ -10771,8 +10791,8 @@
    "members": [
     {
      "name": "by",
-     "sig": "by: 'time' | 'way' | 'rise' | ((c: Cue) => number)",
-     "doc": "What drives the clip. rise: his speed upwards."
+     "sig": "by: 'time' | 'way' | 'rise' | ((c: Cue, b: { readonly hip: number }) => number)",
+     "doc": "What drives the clip. rise: his speed upwards. A function says how far through it is, 0..1; b: his measures in metres."
     },
     {
      "name": "clip",
@@ -10796,8 +10816,8 @@
     },
     {
      "name": "hips",
-     "sig": "hips: 'clip' | 'level'",
-     "doc": "level: without the height and travel recorded in it."
+     "sig": "hips: 'clip' | 'level' | 'way' | number",
+     "doc": "level: without the height and travel recorded in it. way: as high over the place where he ends up as they were then. A number: as recorded, but so many metres higher for somebody 1.78 m tall, or lower below 0."
     },
     {
      "name": "join",

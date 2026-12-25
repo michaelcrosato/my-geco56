@@ -189,10 +189,10 @@ export class Creature extends Entity {
 
   constructor(g: Game, spec: CreatureKind | CreatureLookOptions, o: CreatureOptions) {
     // Settle what it is before it enters the world, so a mistake leaves nothing half made behind.
-    const { pos, rot, scale, tag, name, voice, hp, team, data, update, touch, hurt, death, life, size, tall = size, speed, walk, sprint, jump, jumps, control, camera, strafe, fight, hold, physics, mass, bounce, hover, attack, corpse, moves, turn, skills, plane, dashes, radius, step, handling, ...rest } = o, own: CreatureLookOptions = typeof spec === 'string' ? { kind: spec } : spec
+    const { pos, rot, scale, tag, name, voice, hp, team, data, update, touch, hurt, death, life, lasts, size, tall = size, speed, walk, sprint, jump, jumps, control, camera, strafe, fight, hold, physics, mass, bounce, hover, attack, corpse, moves, turn, skills, plane, dashes, radius, step, handling, ...rest } = o, own: CreatureLookOptions = typeof spec === 'string' ? { kind: spec } : spec
     const look = both(own, rest), made = resolve(look)
     if (attack && !findMove(moveName(attack, moves) ?? attack, false, moves)) fail(`g.creature(): attack cannot be '${attack}'.`, suggest(attack, Object.keys(MOVES))); if (tall !== undefined && !(tall > 0.02 && tall < 200)) fail(`g.creature(): tall is ${tall}.`, 'It is metres from the ground to the top of the head: 1.2 is a child, 3 is a giant.')
-    super(g, standing({ pos, rot, scale, tag, name, voice, hp, team, data, update, touch, hurt, death, life }))
+    super(g, standing({ pos, rot, scale, tag, name, voice, hp, team, data, update, touch, hurt, death, life, lasts }))
     this.look0 = look; this.own = moves; this.wide = radius; this.turnRate = turn; this.become(made, tall); if (!this.name) this.name = this.made.kind === 'own' ? 'creature' : this.made.kind; if (attack) this.made.attack = moveName(attack, moves)!
     const root = Math.sqrt(this.height), fast = 4.6 * root * this.made.speed * (this.made.look.plan === 'crawl' ? 0.8 : 1); this.speed = speed ?? fast; this.walkSpeed = walk ?? this.speed * 0.42; this.sprintSpeed = sprint ?? this.speed * 1.5; this.jumpHeight = jump ?? 1.1 * root; this.jumps = jumps ?? 1; this.strafe = !!strafe; this.fights = fight ?? true; this.stay = corpse ?? 1.7
     const kg = mass ?? clamp(55 * this.height ** 2 * (this.made.look.sizes.width ?? 1), 4, 900), ball = physics === 'ball'; this.weight = kg / 70; if (physics !== 'none') this.walker = new Walker(this, { radius: this.radius, height: Math.max(this.radius * 2.02, this.height), hover: hover ?? this.made.hover * this.height, dives: this.made.look.plan === 'swim', ball, mass: kg, bounce, step }); this.skills = new Skills(this, { control, camera, skills, plane, dashes, handling }, `g.creature('${typeof spec === 'string' ? spec : 'own'}')`)
@@ -239,6 +239,8 @@ export class Creature extends Entity {
 
   // ---- getting about ----
   /** What keeps it out of walls and on the ground. */ get mover() { return this.walker?.mover }
+  /** Metres above the ground at which it flies or floats. It may change while it plays: 3 lets it rise, 0 lets it down. */ get hover() { return this.walker?.o.hover ?? 0 }
+  set hover(m: number) { if (!(m >= 0 && m < 1e4)) fail(`${this.label}.hover = ${m}.`, 'Give metres above the ground: 1.5, or 0 to walk.'); if (this.walker) this.walker.o.hover = m }
   /** Is it on the ground? */ get grounded() { return this.walker?.mover.grounded ?? true }
   /** Flat speed in metres per second. */ get pacing() { return Math.hypot(this.vel.x, this.vel.z) }
   /** Runs along a direction (length 0 to 1) until told otherwise; pass false to walk. Call it on every step, or once, and with nothing to stop. It turns to where it is going. */
@@ -261,7 +263,7 @@ export class Creature extends Entity {
     this.play(s.move ?? 'dash', s.move ? { fade: 0.03, seconds: seconds * 1.15 } : { fade: 0.03 }); this._pose.bump(2.5); this.sound('dash', 0.4); this.emit('dash'); return true
   }
   /** Nothing for physics: 'none': the game moves it, and nothing would stop it again. */
-  push(v: Vector3) { const w = this.walker; if (!w) return; super.push(v); if (v.x * v.x + v.z * v.z > 1) w.knock(); if (v.y > 1) { w.mover.free = Math.max(w.mover.free, 0.1); w.mover.grounded = false } }
+  push(way: Vector3 | [number, number, number]) { const w = this.walker, v = toSpeed(way, `${this.label}.push`, _at); if (!w) return; super.push(v); if (v.x * v.x + v.z * v.z > 1) w.knock(); if (v.y > 1) { w.mover.free = Math.max(w.mover.free, 0.1); w.mover.grounded = false } }
   /** Sends it flying, tumbling head over heels until it has landed and got up again. */
   launch(way: Vector3 | [number, number, number] | { x: number; y: number; z: number }, seconds = 0.9) { const v = toSpeed(way, `${this.label}.launch`); this.vel.copy(v); this.walker?.knock(seconds); if (this.mover) { this.mover.grounded = false; this.mover.free = Math.max(0.12, this.walker!.o.hover > 0 ? seconds * 0.7 : 0) } this.tumble = seconds; const l = Math.hypot(v.x, v.z) || 1; this.spin.set(v.z / l * 9, 0, -v.x / l * 9); this.expression('dizzy', seconds + 0.6); return this }
   /** Goes limp and tumbles, then gets up. */
@@ -282,6 +284,8 @@ export class Creature extends Entity {
   get moves(): string[] { return [...Object.keys(this.own ?? {}), 'attack', ...GAITS, ...Object.keys(MOVES), ...Object.keys(ALIAS)] }
   /** The move it is making now, or nothing. */
   get acting(): string | undefined { const a = this.acts[this.acts.length - 1]; return a && !a.over && a !== this.lull ? a.play.move.name : undefined }
+  /** The move that play() shows now, or nothing. With a name: that one, if it is still playing. */
+  playing(move?: string): string | undefined { const n = move && this.known(move); for (let i = this.acts.length - 1; i >= 0; i--) { const a = this.acts[i], is = a.play.move.name; if (!a.over && a !== this.lull && (!move || is === n)) return move ?? is } return undefined }
   /** Is a move playing that takes the whole body? */
   get busy() { return this.acts.some((a) => !a.play.upper && !a.play.loop) }
   /** What a name means for this body. Without arms, blows of the hand become its own attack. */

@@ -239,7 +239,7 @@ export class Entity {
   _raise(by: number) { this.pos.y += by; this._snap() }
   /** @internal jump to the current place without smoothing */
   _snap() { this._p0.copy(this.pos); this._q0.copy(this.quat); this._jump = true }
-  /** @internal */ _keep() { this._p0.copy(this.pos); this._q0.copy(this.quat); this._v0.copy(this.vel); this._jump = false }
+  /** @internal A step begins: from here to where it is at the end of it it is drawn. */ _keep() { this._p0.copy(this.pos); this._q0.copy(this.quat) }
   /** @internal draws between the last two steps */
   _place(alpha: number) {
     const ob = this._ob

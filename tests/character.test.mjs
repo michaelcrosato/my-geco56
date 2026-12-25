@@ -86,3 +86,14 @@ test('whoever is brought back and dies again lies there as long as after a first
   for (let i = 0; i < 3; i++) assert.ok(gone[i + 3] > 0.7 && Math.abs(gone[i] - gone[i + 3]) < 0.05, `${gone[i]} s after the second death, ${gone[i + 3]} s after the only one`)
   await s.close()
 })
+test('whoever is put into a table steps beside it; a push is a speed in three directions; one may ask what is playing; each view sees its own hero finely', async () => {
+  const s = await play(`g.box({ pos: [0, -0.05, 0], size: [40, 0.1, 40] }); g.prop('table_large', { pos: [0, 0, 0] }); g.state.h = g.character('ranger_f', { pos: [0, 0, 0], control: true }); g.state.o = g.character('ranger_m', { pos: [16, 0, 0], control: g.players[1] }); g.state.f = g.creature('fox', { pos: [4, 0], hp: 10, lasts: true, hover: 0.5 })`, { config: `controls: ['jump'], assets: ['table_large'], players: { min: 2, max: 2, split: true }` })
+  const r = await s.eval(async (g) => {
+    const { h, o, f } = g.state, T = (n) => window.__geco.tick(n), says = (e, v) => { try { e.push(v); return '' } catch (x) { return x.message } }; await T(30); const at = h.pos.toArray(); h.push([0, 6, 2]); f.push([3, 0, 0]); const up = [h.vel.y, h.vel.z, f.vel.x], wrong = [says(h, 5), says(f, 5)]
+    void h.play('wave', { upper: true }); void f.play('wave'); const now = [h.playing(), h.playing('wave'), h.playing('cheer'), f.playing('wave'), f.playing('dance')]; await T(400); const then = [h.playing(), f.playing('wave')]
+    f.hurt(50); const low = f.pos.y; f.hover = 3; await T(200); g._frame(1 / 60, 1); const near = Math.min(...g.render.rigs.map((x) => x.three.position.distanceTo(o._ob.position))); return { at, up, wrong, now, then, hp: f.hp, alive: f.alive, rises: f.pos.y - low, far: o.far - near, views: g.render.rigs.length }
+  })
+  assert.ok(Math.abs(r.at[1]) < 0.02 && Math.hypot(r.at[0], r.at[2]) > 0.7, `he stands at ${r.at}`); assert.deepEqual(r.up, [6, 2, 3]); for (const w of r.wrong) assert.match(w, /needs a speed in three directions/)
+  assert.deepEqual(r.now, ['wave', 'wave', null, 'wave', null].map((x) => x ?? undefined)); assert.deepEqual(r.then, [undefined, undefined]); assert.ok(r.alive && r.hp === 1, `${r.hp} left`); assert.ok(r.rises > 2, `it rose ${r.rises} m`); assert.equal(r.views, 2); assert.ok(Math.abs(r.far) < 0.05, `${r.far} m further than the nearest camera`)
+  assert.deepEqual(await s.errors(true), []); await s.close()
+})

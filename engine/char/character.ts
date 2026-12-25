@@ -4,7 +4,7 @@ import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js'
 import type { Game, Plugin } from '../game'
 import { Entity, standing, type EntityOptions, type Hurt } from '../core/entity'
 import { check, closest, fail, warn } from '../core/errors'
-import { clamp, type Place, type Tint } from '../core/math'
+import { clamp, toSpeed, type Place, type Tint } from '../core/math'
 import type { CameraMode, CameraOptions } from '../render/camera'
 import type { MaterialLike } from '../render/materials'
 import type { CameraRig } from '../render/camera'
@@ -186,7 +186,7 @@ export class Character extends Entity {
     check(o, 'PlayOptions', `${this.label}.play`); const c = this.clip(move, true)!, speed = o.seconds ? c.dur / o.seconds : o.speed ?? 1
     let done!: () => void; const p = new Promise<void>((r) => { done = () => { this.g.clock.woke = true; r() } }) as Promise<void> & { action: Action }
     if (c.face) this.mood.show(c.face, o.loop || o.hold ? 0 : c.dur / speed)
-    p.action = this.anim.play({ clip: c, speed, loop: !!o.loop, hold: !!o.hold, upper: o.upper === true ? 1 : o.upper || 0, fadeIn: o.fade ?? 0.1, fadeOut: o.fade ?? 0.18, done, marks: (o.at ?? []).map(([t, fn]) => ({ t: t * speed, fn, hit: false })) }); return p
+    p.action = this.anim.play({ clip: c, name: move, speed, loop: !!o.loop, hold: !!o.hold, upper: o.upper === true ? 1 : o.upper || 0, fadeIn: o.fade ?? 0.1, fadeOut: o.fade ?? 0.18, done, marks: (o.at ?? []).map(([t, fn]) => ({ t: t * speed, fn, hit: false })) }); return p
   }
   /** Shows calm talk smile joy stern rage effort shout pain shock sad cry laugh asleep dazed dead. seconds 0 keeps it. */
   feel(expression: string, seconds = 1.5) { this.mood.show(expression, seconds); return this }
@@ -195,6 +195,8 @@ export class Character extends Entity {
     this.mood.show('talk', seconds); this.mood.level = level; const c = this.clip('talk'), going = this.anim.actions.find((a) => a.clip === c && !a.ending)
     if (c && !going && !this.busy && this.pacing < 0.5) { const loop = seconds > c.dur, { action } = this.play('talk', { upper: 0.8, loop }); if (loop) this.g.after(seconds, () => this.anim.stop(action, 0.3)) } return this
   }
+  /** The move that play() shows now, or nothing. With a name: that one, if it is still playing. */
+  playing(move?: string): string | undefined { const l = this.anim.actions; for (let i = l.length - 1; i >= 0; i--) { const a = l[i]; if (!a.ending && a.name && (!move || a.name === move)) return a.name } return undefined }
   /** Ends the move being played. */
   stop(fade = 0.15) { this.anim.stop(undefined, fade) }
   /** Is a whole-body move playing? */
@@ -304,7 +306,7 @@ export class Character extends Entity {
   // ---- harm ----
   private _last?: Hurt
   /** Adds speed, whatever moves it. */
-  push(v: Vector3) { this._rules.thrown(v) }
+  push(v: Vector3 | [number, number, number]) { this._rules.thrown(toSpeed(v, `${this.label}.push`, _v)) }
   /** @internal */ _afterHurt(info: Hurt) {
     this._last = info
     if (info.soft) return; this.g.flashEntity?.(this, info); this.nerves?.hit(info); if (this.alive) this.nerves?.cry('hurt'); if (this.alive) this._rules.struck(info)
@@ -352,7 +354,7 @@ export const characterPlugin: Plugin = {
     }
     ;(this as Plugin).frame = (gg, dt) => {
       frame++; const cams = gg.render.rigs.map((r) => { const c = r.three; return { f: _f.clone().setFromProjectionMatrix(_m.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)), p: c.position } })
-      for (const e of gg.entities) if (e instanceof Character) { _s.center.copy(e._ob.position); _s.center.y += e.height / 2 + (e.nerves?.clung ?? 0); _s.radius = e.height * 1.1 + 1.5; let seen = false; if (e.visible) for (let i = 0; i < cams.length && !seen; i++) seen = cams[i].f.intersectsSphere(_s) || cams[i].p.distanceTo(_s.center) < 8; e._animate(dt, cams[0].p, seen, frame) }
+      for (const e of gg.entities) if (e instanceof Character) { _s.center.copy(e._ob.position); _s.center.y += e.height / 2 + (e.nerves?.clung ?? 0); _s.radius = e.height * 1.1 + 1.5; let seen = false, eye = cams[0].p; for (const { f, p } of cams) { if (p.distanceToSquared(_s.center) < eye.distanceToSquared(_s.center)) eye = p; seen ||= e.visible && (f.intersectsSphere(_s) || p.distanceTo(_s.center) < 8) } e._animate(dt, eye /* whoever sees him from nearest says how finely he is drawn */, seen, frame) }
     }
   },
 }
