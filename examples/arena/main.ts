@@ -12,9 +12,9 @@ const ARENAS: { name: string; text: string; time: SkyTime; floor: FloorOptions; 
 
 game({
   title: 'Crumble', tagline: 'Four friends, one cake', look: 'candy',
-  controls: { dash: { label: 'Shove', touch: 'big' }, jump: true },
+  controls: { shove: { label: 'Shove', icon: 'fist', touch: 'big' }, jump: true },
   players: { min: 1, max: 4, bots: true, online: true },
-  menu: { picks: { animal: { label: 'Animal', items: KINDS.map((id) => ({ id, model: id })) } }, howto: '[dash] into the others to shove them off. [jump] over whatever comes along the floor. Whoever is out blows from a cloud.' },
+  menu: { picks: { animal: { label: 'Animal', items: KINDS.map((id) => ({ id, model: id })) } }, howto: 'Hold [shove] to wind up, let go to send them flying. [jump] over whatever comes along the floor. Whoever is out blows from a cloud.' },
   play(g) {
     g.sky({ time: 'afternoon' }); g.water({ level: 0 }); g.music({ style: 'funk' })
     // Rocks all round: whoever lands on one is just as out as in the water.
@@ -28,12 +28,13 @@ game({
         g.sky.set({ time: a.time }, 1.5); lamp.enabled = a.time === 'night'; floor = g.floor(a.floor); const y = floor.pos.y; for (const [kind, o] of n > 3 ? a.dangers : a.dangers.slice(0, -1)) g.hazard(kind, o)
         m.place([[-d, y, -d], [d, y, d], [d, y, -d], [-d, y, d]], (p, at) => {
           if (p.bot) g.bot(p, 'brawler', { skill: 0.35 + n * 0.1 })
-          return g.creature((p.data.animal as typeof KINDS[number]) ?? KINDS[p.index % 4], { pos: at, scale: 1.7, physics: 'ball', mass: 60, control: p, camera: false })
+          const who = g.creature((p.data.animal as typeof KINDS[number]) ?? KINDS[p.index % 4], { pos: at, scale: 1.7, physics: 'ball', mass: 60, control: p, camera: false })
+          g.abilities(who, { shove: { every: 0.9, charge: 0.6, run: (_at, power) => { g.shove(who, { power: 0.3 + 0.7 * power }) } } }); return who
         })
         g.camera.follow(g.players.map((p) => p.entity!), { mode: 'group' })
       },
     })
     // Now and then a sweet lands where the floor will hold. Whoever eats it grows: hard to shove for a while, but heavy on thin ground.
-    g.every(8, () => { if (match.running) g.pickup({ shape: 'heart', scale: 1.5, pos: floor.random(), life: 7, get: (who) => { who.resize(who.height * 1.5); g.after(6, () => who.alive && who.resize(who.height / 1.5)) } }) })
+    g.every(8, () => { if (match.running) g.pickup({ shape: 'heart', scale: 1.5, pos: floor.random(), life: 7, get: (who) => { who.power('Big', { seconds: 6, icon: 'heart', color: '#ff7fa8', start: (who) => who.resize(who.height * 1.5), end: (who) => who.alive && who.resize(who.height / 1.5) }) } }) })
   },
 })

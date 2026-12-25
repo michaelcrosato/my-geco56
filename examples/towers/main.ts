@@ -22,11 +22,11 @@ const LEVELS = [
 
 game({
   title: 'Thistledown: The Little Siege', tagline: 'Six towers. One small king with large plans.', look: 'diorama',
-  controls: { pointer: true, confirm: true, cancel: true, speed: { label: 'Fast' } },
+  controls: { pointer: true, confirm: true, cancel: true, speed: { label: 'Fast' }, star: { label: 'Star', icon: 'meteor', key: 'q' } },
   music: { play: { style: 'folk' } },
   menu: {
     levels: LEVELS.map((l) => ({ id: l.id, label: l.label, image: l.image, facts: { Waves: String(l.waves.length) } })), inOrder: true, options: { difficulty: ['Easy', 'Normal', 'Hard'] },
-    howto: 'Choose a stone ring, then a tower. Arrows and magic reach fliers, cannons do not. Magic goes through armour. Chill them, then blow them up: it hurts more. Take over a tower and aim it yourself for a while. Call a wave early and the seconds left are paid in coins. The bell freezes everybody on the road for a moment.',
+    howto: 'Choose a stone ring, then a tower. Arrows and magic reach fliers, cannons do not. Magic goes through armour. Chill them, then blow them up: it hurts more. Take over a tower and aim it yourself for a while. Call a wave early and the seconds left are paid in coins. The bell freezes everybody on the road for a moment; hold [star], aim and let go, and one falls from the sky.',
   },
   play(g, { level }) { siege(g, LEVELS.find((l) => l.id === level) ?? LEVELS[0]) },
 })
@@ -40,5 +40,10 @@ function siege(g: Game, l: (typeof LEVELS)[number]) {
     foes: { grunt: {}, runner: {}, swarm: {}, bat: {}, shell: {}, healer: {}, brute: {}, ghost: {}, slime: {}, warlord: { label: 'King Grumble' } },
     power: { label: 'Ring the frost bell', icon: 'bell', every: 45, run: (s) => { for (const f of s.foes) { f.afflict('freeze', { seconds: 2.2 }); f.hurt(8, { kind: 'frost' }) } } },
   })
+  // A star falls a moment after it was called: the mark goes ahead of whoever is on the move.
+  g.abilities(g.player, { star: { every: 24, aim: { size: 2.1, lead: 0.7 }, run: async (at) => {
+    g.decal('target', at, { size: 4.2, seconds: 0.8, color: '#ffc34d' }); const star = g.fx('fireball', [at.x + 5, at.y + 15, at.z - 4], { scale: 1.5 }); await g.tween(star.pos, { x: at.x, y: at.y, z: at.z }, 0.7, { ease: 'in' }); star.stop(); g.explode(at, { r: 2.1, push: 0, fx: 'explosion' })
+    for (const f of s.foes) if (f.dist(at) < 2.4) { f.hurt(40, { kind: 'fire' }); if (f.alive) f.afflict('burn', { seconds: 3 }) }
+  } } })
   s.ride(); if (l.id === 'thistle') s.train({ every: 38 }); else { s.storm({ waves: 5 }); s.giant({ waves: [4, 8], look: 'claw', label: 'The frost troll wants a tower' }) }
 }
