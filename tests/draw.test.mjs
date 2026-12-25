@@ -12,15 +12,18 @@ const fine = async (what, code, views, o = {}) => {
 const CAST = `g.character('knight_m', { pos: [0, 4], hold: 'sword_1' }); g.character('toy_knight', { pos: [-2, 6] }); g.creature('fox', { pos: [2, 4] }); g.vehicle('kart', { pos: [-4, 5] }); g.prop('barrel', { pos: [1, 6] }); g.light({ pos: [0, 2, 5], glow: true }); g.fx('fire', [3, 0, 7])`
 
 test('a game that nobody looks at does and counts the same as one that is drawn', async () => {
-  const out = []; for (const blind of [false, true]) { const s = await play(`g.sky({ weather: 'rain' }); g.world({ biome: 'forest', size: 100, seed: 5 }); ${CAST}; g.water({ level: 0.4, area: { at: [15, 15], r: 4 } }); g.creature('cat', { pos: [4, 8] }).move({ x: 0, z: 1 })`, { sees: !blind, blind, page: { width: 240, height: 135 } }); await s.run(1); out.push(await s.eval((g) => ({ calls: g.render.info.calls, triangles: g.render.info.triangles, shaders: g.render.info.shaders, at: g.entities.map((e) => e.pos.toArray()) }))); assert.deepEqual(await s.errors(true), []); await s.close() }
+  const out = []; for (const blind of [false, true]) { const s = await play(`g.sky({ weather: 'rain' }); g.world({ biome: 'forest', size: 100, seed: 5 }); ${CAST}; g.water({ level: 0.4, area: { at: [15, 15], r: 4 } }); g.creature('cat', { pos: [4, 8] }).move({ x: 0, z: 1 })`, { sees: !blind, blind, page: { width: 240, height: 135 } }); await s.run(1); out.push(await s.eval((g) => ({ calls: g.render.info.calls, triangles: g.render.info.triangles, shaders: g.render.gpu.names(), at: g.entities.map((e) => e.pos.toArray()) }))); assert.deepEqual(await s.errors(true), []); await s.close() }
   const [n, m] = out.map((x) => x.triangles); assert.ok(out[0].calls > 30 && n > 1e4 && Math.abs(n - m) < n * 0.002, `${n} triangles drawn, ${m} counted blind`) // a spark more or less is no mistake
   // Where the processor draws, a last pass smooths the edges instead of several samples: one call and one shader more.
-  for (const k of ['calls', 'shaders']) assert.ok(Math.abs(out[0][k] - out[1][k]) <= 1, `${k}: ${out[0][k]} drawn, ${out[1][k]} blind`)
+  assert.ok(Math.abs(out[0].calls - out[1].calls) <= 1, `calls: ${out[0].calls} drawn, ${out[1].calls} blind`)
+  // What is drawn needs the same shaders; as for a player with a card, a few more are made ready for what has not been seen yet.
+  const less = (a, b) => { const l = [...b]; return a.filter((x) => { const i = l.indexOf(x); if (i >= 0) l.splice(i, 1); return i < 0 }) }, [drawn, blind] = out.map((x) => x.shaders), more = less(blind, drawn); assert.ok(less(drawn, blind).length <= 1, `only drawn: ${less(drawn, blind)}`); assert.ok(more.length <= 4, `only blind: ${more}`)
   assert.deepEqual(out[1].at, out[0].at)
 })
 test('the listener hears a shader that is wrong', async () => {
-  const s = await play(`g.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.ShaderMaterial({ fragmentShader: 'void main() { gl_FragColor = nonsense; }' })), { pos: [0, 1, 0] })`, { sees: true, page: { width: 240, height: 135 } })
-  await s.page.screenshot(); assert.match(s.complaints.join('\n'), /nonsense/); await s.close()
+  const s = await play(`g.add(new THREE.Mesh(new THREE.BoxGeometry(), new Shader({ name: 'odd', code: '#include globals\\nstruct In { position: vec3f }\\n@vertex fn corner(in: In) -> @builtin(position) vec4f { return g.viewProj * vec4f(in.position, 1); }\\n@fragment fn paint() -> @location(0) vec4f { return vec4f(nonsense); }' })), { pos: [0, 1, 0] })`, { sees: true, page: { width: 240, height: 135 }, imports: 'Shader' })
+  let said = ''; for (let i = 0; i < 40 && !/nonsense/.test(said); i++) { await s.run(0.1); await s.page.waitForTimeout(100); said = [...await s.errors(true), ...s.complaints].join('\n') } // a real card tells about it when it has got to it
+  assert.match(said, /nonsense/); await s.close()
 })
 for (const [biome, look, quality, weather] of [['island', 'natural', 'high', 'rain'], ['swamp', 'toon', 'low', 'storm'], ['snow', 'storybook', 'medium', 'snow']]) test(`a landscape with ${weather}, plants, water, people, animals and a kart draws (${biome}, ${look}, ${quality})`, async () => {
   await fine(biome, `g.sky({ weather: '${weather}', time: 17 }); g.world({ biome: '${biome}', size: 120, seed: 3 }); ${CAST}`, [[[0, 6, -10], [0, 1, 5]], [[0, 30, 0], [0, 0, 40]]], { config: `look: '${look}'`, tool: { quality } })

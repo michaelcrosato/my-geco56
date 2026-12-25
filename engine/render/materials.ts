@@ -1,4 +1,4 @@
-import { Box3, BoxGeometry, Color, DoubleSide, FrontSide, Material, Matrix4, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, Object3D, Quaternion, RepeatWrapping, Texture, Vector2, Vector3, Vector4 } from 'three'
+import { Box3, BoxGeometry, Color, DoubleSide, FrontSide, InstancedMesh, Material, Matrix4, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, Object3D, Quaternion, RepeatWrapping, Texture, Vector2, Vector3, Vector4 } from 'three'
 import type { Paint } from '../gpu/draw'
 import { hook } from '../gpu/shader'
 import { WEAR } from '../gpu/surface'
@@ -146,7 +146,7 @@ export const materialsPlugin: Plugin = {
       })
     })
   },
-  /** Shots, loot, crates: whatever a game makes in play of a colour and a ready shape has its shader from the start, smooth or with facets. */
-  sceneReady(g) { void g.render.pipeline.foresee([false, true].map((facets) => Object.assign(new Mesh(ANY, g.mat({ color: '#888888', facets })), { castShadow: true })), g.camera.three) },
+  /** Shots, loot, crates: whatever a game makes in play of a colour and a ready shape has its shader from the start, smooth, with facets, or as one of many. */
+  sceneReady(g) { const m = g.mat('#888888'); void g.render.pipeline.foresee([new Mesh(ANY, m), new Mesh(ANY, g.mat({ color: '#888888', facets: true })), new InstancedMesh(ANY, m, 1)].map((x) => Object.assign(x, { castShadow: true })), g.camera.three) },
   frame(g, dt) { g.materials.frame(dt) }, sceneEnd(g) { g.materials.clear() },
 }

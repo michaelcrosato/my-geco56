@@ -1,5 +1,6 @@
-// Geometry on the graphics card. Places lie in a buffer of their own, because shadows need nothing else; all that never changes about a corner is packed beside each other in a second one,
-// in as few bytes as show no difference. Whatever a game changes while it runs keeps a buffer to itself.
+// Geometry on the graphics card. Places lie in a buffer of their own, because shadows need nothing else; all that never changes about a corner goes into a second one, in few bytes. How it is written there
+// hangs on the names alone, never on the numbers: a card has to translate a shader anew for every way in which corners can lie, and what a player sees of that is a longer first start.
+// Whatever a game changes while it runs keeps a buffer to itself.
 import { DynamicDrawUsage, IntType, UnsignedIntType, type BufferAttribute, type BufferGeometry, type InterleavedBuffer, type InterleavedBufferAttribute } from 'three'
 import { fail } from '../core/errors'
 import { stamp } from './pictures'
@@ -28,7 +29,8 @@ function small(name: string, a: Any): GPUVertexFormat {
   const n = a.itemSize; if (isWhole(name, a)) return plain(name, a) ?? 'uint16x4'
   if (name === 'normal' || name === 'tangent') return 'snorm16x4'
   const p = plain(name, a); if (p && !p.startsWith('float')) return p
-  if (n > 1 && (name === 'color' || name === 'skinWeight' || name.startsWith('uv'))) { let lo = Infinity, hi = -Infinity; for (let i = 0, m = a.count; i < m; i++) for (let k = 0; k < n; k++) { const v = a.getComponent(i, k); if (v < lo) lo = v; if (v > hi) hi = v } if (lo >= 0 && hi <= 1) return n === 2 ? 'unorm16x2' : 'unorm16x4' }
+  if (n === 2 && name.startsWith('uv')) return 'float32x2'
+  if (n > 1 && (name === 'color' || name === 'skinWeight')) { let lo = Infinity, hi = -Infinity; for (let i = 0, m = a.count; i < m; i++) for (let k = 0; k < n; k++) { const v = a.getComponent(i, k); if (v < lo) lo = v; if (v > hi) hi = v } if (lo >= 0 && hi <= 1) return 'unorm16x4' }
   return (n > 1 ? `float32x${n}` : 'float32') as GPUVertexFormat
 }
 /** Writes an attribute into packed corners. */
@@ -84,17 +86,21 @@ export class Shapes {
   private build(g: BufferGeometry, old?: Kept): Kept {
     if (old) this.free(old); else { this.kept++; const gone = () => { g.removeEventListener('dispose', gone); const k = this.held.get(g); if (k) { this.kept--; this.free(k); if (k.index) this.later(k.index); if (k.lines) this.later(k.lines.buffer); this.held.delete(g) } }; g.addEventListener('dispose', gone) }
     const k: Kept = { streams: [], indexFormat: 'uint16', count: 0, stamp: stamp(), frame: this.frame, watch: [], ix: undefined, ixVersion: -1, index: old?.index, lines: undefined }; if (old?.lines) this.later(old.lines.buffer); this.held.set(g, k)
-    const n = many(g), still: [string, Any][] = []
+    const n = many(g), still: [string, Any][] = [], before = (name: string) => old?.watch.find((w) => w.name === name)
     for (const [name, a] of Object.entries(g.attributes) as [string, any][]) {
       const of = a.isInterleavedBufferAttribute ? a.data : a, w: Kept['watch'][0] = { name, a, version: of.version }; k.watch.push(w)
-      // Places alone, and all that changes or belongs to copies; the rest is packed.
-      if (name === 'position' || of.isInstancedInterleavedBuffer || of.isInstancedBufferAttribute || of.usage === DynamicDrawUsage || of.version > 1 || a.count !== n || a.itemSize > 4) { const o = w.own = this.own(name, a); if (!k.streams.includes(o.stream)) { k.streams.push(o.stream); o.users++ } } else still.push([name, a])
+      // Places alone, and all that belongs to copies or has changed since it was first drawn; the rest is packed.
+      const was = before(name), moves = !!was && (!!was.own || was.a === a && was.version !== of.version); if (name === 'position' || of.isInstancedInterleavedBuffer || of.isInstancedBufferAttribute || of.usage === DynamicDrawUsage || moves || a.count !== n || a.itemSize > 4) { const o = w.own = this.own(name, a); if (!k.streams.includes(o.stream)) { k.streams.push(o.stream); o.users++ } } else still.push([name, a])
     }
-    if (still.length === 1 && !['normal', 'tangent'].includes(still[0][0]) && plain(...still[0])) { const o = this.own(...still[0]); k.watch.find((w) => w.name === still[0][0])!.own = o; k.streams.push(o.stream); o.users++ }
+    if (still.length === 1 && plain(...still[0]) === small(...still[0])) { const o = this.own(...still[0]); k.watch.find((w) => w.name === still[0][0])!.own = o; k.streams.push(o.stream); o.users++ }
     else if (still.length) {
-      let stride = 0; const fields = new Map<string, Field>(); for (const [name, a] of still) { const format = small(name, a), wide = /32/.test(format) ? 4 : /16/.test(format) ? 2 : 1; stride = Math.ceil(stride / Math.max(wide, 4)) * Math.max(wide, 4); fields.set(name, { format, offset: stride }); stride += Math.max(4, SIZE(format)) }
-      stride = Math.ceil(stride / 4) * 4; const to = new ArrayBuffer(n * stride); for (const [name, a] of still) { const f = fields.get(name)!; write(name, a, f.format, to, f.offset, stride); (a as any).onUploadCallback?.() }
-      const buffer = this.buffer(to.byteLength, GPUBufferUsage.VERTEX, g.name || 'corners'); this.put(buffer, 0, new Uint8Array(to)); k.pack = { ids: '', buffer }; k.streams.push({ buffer, stride, step: 'vertex', fields, start: 0 })
+      // What most shapes have lies in regions of its own, so that it lies alike in all of them, whatever else they have; the rest of it beside each other behind that.
+      const groups = [['normal'], ['uv'], ['skinIndex', 'skinWeight']].map((names) => still.filter(([x]) => names.includes(x))), rest = still.filter((x) => !groups.some((l) => l.includes(x))).sort(([a], [b]) => a < b ? -1 : 1); let size = 0
+      const regions = [...groups, rest].filter((l) => l.length).map((list) => {
+        let stride = 0; const fields = new Map<string, Field>(); for (const [name, a] of list) { const format = small(name, a); fields.set(name, { format, offset: stride }); stride += Math.max(4, Math.ceil(SIZE(format) / 4) * 4) } const start = size; size += n * stride; return { list, stride, fields, start }
+      })
+      const to = new ArrayBuffer(size); for (const r of regions) for (const [name, a] of r.list) { const f = r.fields.get(name)!; write(name, a, f.format, to, r.start + f.offset, r.stride); (a as any).onUploadCallback?.() }
+      const buffer = this.buffer(size, GPUBufferUsage.VERTEX, g.name || 'corners'); this.put(buffer, 0, new Uint8Array(to)); k.pack = { ids: '', buffer }; for (const { stride, fields, start } of regions) k.streams.push({ buffer, stride, step: 'vertex', fields, start })
     }
     this.index(g, k); return k
   }
