@@ -42,6 +42,7 @@ export class Walker {
   }
   private spring() { if (this.o.hover > 0 || this.early <= 0 || !(this.mover.grounded || this.late > 0 || this.swimming)) return false; this.early = this.late = 0; return this.rising = this.leap(this.e.jumpHeight * this.boost * (this.swimming ? 0.5 : 1)) }
   /** Has all its jumps again. */ fresh() { this.more = this.e.jumps - 1; this.late = this.early = 0; this.rising = false; this.burst = undefined }
+  /** A press that came too early counts no more: something else has begun. */ forget() { this.early = 0 }
   /** Makes the next jump from the ground higher. */ boost = 1; /** Is the jump still held? */ held = false
   /** Leaves the ground at once, to rise this many metres. */
   leap(height: number, how = 'ground') {
@@ -97,17 +98,18 @@ export interface Manner {
 }
 /** The ways of walkers, for the runner. */
 export function waysOf(e: Walks, own: Manner): Ways {
+  let tried = -1 // the press that the walker has been told of: it keeps it for the ground, and as long as nobody has used it up it counts at a wall too
   const land = (b: Body, hard: number) => { b.jumps = e.jumps - 1; b.hard = Math.max(0, (hard * hard / 58 - 0.17) / 3.4); own.landed(hard) }
   return {
     crisp(b, share) {
       const w = e.walker!; w.top = Math.max(e.speed, b.top); own.want(e.rooted > 0 ? 0 : b.top * share); const hard = w.step(STEP); b.moved = b.carried = true; b.jumps = w.more; b.off = w.mover.grounded ? 0 : b.off + STEP; if (hard > 0) land(b, hard)
       if (own.turn) own.turn(); else if (!e.strafe && !(e.rooted > 0) && e.wish.lengthSq() > 0.01) b.face(e.wish.x, e.wish.z, e.turnRate)
     },
-    flow(b) { e.walker!.keep(STEP, b.jumps) }, bound: () => e.walker!.bound, afloat: () => e.walker!.swimming, held: () => !!own.held?.(), tired: () => !!own.tired?.(), landed: land,
+    flow(b) { e.walker!.keep(STEP, b.jumps) }, seized() { e.walker!.forget() }, bound: () => e.walker!.bound, afloat: () => e.walker!.swimming, held: () => !!own.held?.(), tired: () => !!own.tired?.(), landed: land,
     trod: (b) => own.trod?.(b.print), roll: () => own.roll(), rolls: () => own.rolls?.(), slam: () => own.slam?.(), leapt: () => own.leapt?.(), acts: (_b, busy) => own.acts?.(busy), jolt() {},
     jump(b) {
       const w = e.walker!, p = b.pad; if (!e.g.inputs.index.has('jump')) return; w.held = p.down('jump'); w.boost = b.since('pound') <= 0.32 ? 1.35 : 1
-      if (p.waits('jump')) { p.eat('jump'); if (e.jump()) own.leapt?.() } if (own.eases()) w.ease()
+      if (p.waits('jump') && p.pressed('jump') !== tried) { tried = p.pressed('jump'); if (e.jump()) { p.eat('jump'); own.leapt?.() } } if (own.eases()) w.ease()
     },
   }
 }

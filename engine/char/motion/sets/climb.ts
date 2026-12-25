@@ -65,6 +65,13 @@ const ride = (hang: boolean): Pick<HeroMove, 'starts' | 'when' | 'begin' | 'step
   end: (b: Body) => { b.rail = undefined; b.again = 0.3 + b.credit; b.credit = 0 },
 })
 
+/** Sails for so long. In no time at all, as he opens the cloth, he only looks about: is there a floor, an edge? */
+function sails(b: Body, dt: number): string | undefined {
+  const { e, m } = b, S = e.skills, v = e.vel, w = e.wish, s = e.speed * 1.1, x = w.x * s - v.x, z = w.z * s - v.z, l = Math.hypot(x, z), a = Math.min(l, (w.lengthSq() > 0.05 ? 16 : 7) * dt); if (l > 1e-5) { v.x += x / l * a; v.z += z / l * a }
+  const want = S.lift || -1.9; v.y += clamp(want - v.y, -26 * dt, (S.lift ? 40 : 55) * dt); S.lift = 0; if (dt) b.shift(); else m.move(0)
+  if (!m.grounded && S.ledge && b.again <= 0 && v.y <= 2 && b.around.lip()) return 'hang'; if (w.lengthSq() > 0.02) e.skills.turn(w.x, w.z, dt, 7); return m.grounded ? '' : undefined
+}
+
 export const climb: MoveSet = {
   ladder: { of: 'go', like: 'climb', on: 'hold', say: 'Walk up to a ladder, and on.', hands: 1, starts: { world: ['ground', 'air'] }, cut: { dash: 0, jump: 0, crouch: 0.21, world: false },
     when: (b: Body) => grabs(b, 'climb') ? undefined : 'no ladder that he pushes against',
@@ -104,12 +111,8 @@ export const climb: MoveSet = {
     look: { clip: 'jump', by: 'rise', hips: 'level' } },
   glide: { of: 'glide', like: 'glide', on: 'air', say: '[jump] again in the air, and hold it.', hands: 2, starts: { jump: 'air' }, cut: { dash: 0, jump: false, roll: false, crouch: 0, world: false }, nums: { most: Infinity },
     when: (b: Body) => !b.armed || !b.pad.down('jump') ? 'jump is not held' : b.flows && wallSoon(b) ? 'a wall is near' : b.flows && (b.around.landing()?.t ?? 9) < 0.2 ? 'the ground is near' : b.e.rooted > 0.3 ? 'he is held' : !(b.vel.y < 0.4 || b.e.skills.lift) ? 'still rising' : b.sailed < b.n.most ? undefined : 'the cloth has carried him long enough',
-    begin: (b: Body) => { b.e.g.sfx?.('whoosh', { at: b.e, volume: 0.3 }); b.m.move(0); b.moved = true; if (b.m.grounded) b.becomes('') },
-    step: (b: Body) => {
-      const { e, m } = b, S = e.skills, v = e.vel, w = e.wish; if (b.pad.waits('crouch')) { b.pad.eat('crouch'); return '' } b.sailed += STEP; if (m.grounded || b.sailed > b.n.most) return ''
-      const s = e.speed * 1.1, x = w.x * s - v.x, z = w.z * s - v.z, l = Math.hypot(x, z), a = Math.min(l, (w.lengthSq() > 0.05 ? 16 : 7) * STEP); if (l > 1e-5) { v.x += x / l * a; v.z += z / l * a }
-      const want = S.lift || -1.9; v.y += clamp(want - v.y, -26 * STEP, (S.lift ? 40 : 55) * STEP); S.lift = 0; b.shift(); if (!m.grounded && S.ledge && b.again <= 0 && v.y <= 2 && b.around.lip()) return 'hang'; if (w.lengthSq() > 0.02) b.face(w.x, w.z, 7); if (m.grounded) return ''
-    },
+    begin: (b: Body) => { b.e.g.sfx?.('whoosh', { at: b.e, volume: 0.3 }); b.moved = true; const next = sails(b, 0); if (next !== undefined) b.becomes(next) },
+    step: (b: Body) => { if (b.pad.waits('crouch')) { b.pad.eat('crouch'); return '' } b.sailed += STEP; return b.m.grounded || b.sailed > b.n.most ? '' : sails(b, STEP) },
     end: (b: Body) => { b.tell('glide', false); if (b.m.grounded && b.moved) b.tell('land', 2) }, look: { clip: 'glide', palm: 'bar' } },
   pole: later, bars: later, high_bar: later, climb: later, grip_slip: later,
 }

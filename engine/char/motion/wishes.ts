@@ -47,12 +47,12 @@ export class Pad implements Wishes {
   private has(a: string) { return this.b.e.g.inputs.index.has(a) }
   private index(a: Act) { return this.b.e.g.inputs.index.get(KEYS[a]) ?? -1 }
   /** When it was pressed last, if nobody has used that up. */
-  private pressed(a: Act) { return Math.max(this.own[a], !this.input ? LONG_AGO : a === 'crouch' ? this.ducked : this.input._last[this.index(a)] ?? LONG_AGO) }
+  pressed(a: Act) { return Math.max(this.own[a], !this.input ? LONG_AGO : a === 'crouch' ? this.ducked : this.input._last[this.index(a)] ?? LONG_AGO) }
 
   get turn() { return wrapAngle(Math.atan2(this.way.x, this.way.z) - this.b.course) }
   get whirl() { let n = 0; for (let i = 0; i < ROUND; i++) n += this.turns[i]; return Math.abs(n) / (Math.PI * 2) }
-  waits(a: Act) {
-    if (this.willing) return true; const now = this.b.e.g.time, at = this.pressed(a), early = HELP.early[a]; if (!this.b.flows) return now - at <= CRISP[a]
+  waits(a: Act, crisp = CRISP[a]) {
+    if (this.willing) return true; const now = this.b.e.g.time, at = this.pressed(a), early = HELP.early[a]; if (!this.b.flows) return now - at <= crisp
     // What is pressed in the middle of a move that lets nothing in waits for the moment that does.
     return now - at <= early || now - at <= HELP.patient && at <= this.shut[a] && now - this.shut[a] <= early
   }

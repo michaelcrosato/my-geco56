@@ -111,7 +111,10 @@ export class Runner implements Rules, Maker {
       for (const x of this.lists.on[act][b.on]) if (!this.against(x)) { p.eat(act); this.begins(x); began = !('legs' in x.m) && !RESTS.has(x.name); taken = true; break } if (!taken) p.spare(act)
       // Crouch and jump pressed together are one wish: no crash follows.
       if (began) { if (act === 'jump') p.eat('crouch'); break }
-    } return began
+    }
+    // By today's numbers a press counts for a step longer at a wall than anywhere else.
+    if (!began && held && !b.flows && b.on === 'air' && p.waits('jump', HELP.wall[0] + STEP) && this.open(b.body, 'jump')) for (const x of this.lists.on.jump.air) if (x.name === 'wall_kick' && !this.against(x)) { p.eat('jump'); this.to(x, true); began = true }
+    return began
   }
   /** Lets go of the jump early: it ends lower. Pressed anew in the air and held it opens the cloth, as soon as he falls; let go, that is folded. */
   private lets(air: boolean) {
@@ -157,7 +160,7 @@ export class Runner implements Rules, Maker {
 
   /** The move goes on. One that is over before it has moved him hands the step to the next: nothing is lost where moves meet. */
   private live(over: boolean) {
-    const { b, c } = this, l = b.body, S = c.skills, held = S.state; b.hard = 0; b.carried = false
+    const { b, c } = this, l = b.body, S = c.skills, held = S.state; b.hard = 0; b.carried = false; if (!held) S.t += STEP
     for (let i = 0; i < 5 && !b.moved; i++) {
       if (!l.t) over = l.tick(STEP); if (S.state) S.t = l.t; const m = l.x.m, safe = m.safe; if (safe && l.t >= safe[0] && l.t < safe[1]) b.safe(1.5 * STEP)
       const next = m.step ? m.step(b, STEP) : this.usual(m); if (next !== undefined) { this.to(next && !RESTS.has(next) ? this.find(next) : undefined); continue }
@@ -181,8 +184,8 @@ export class Runner implements Rules, Maker {
   private to(x: Entry | undefined, cut = false, bare = false) {
     const { b, c } = this, l = b.body, was = l.x, M = b.m; x ??= this.find(this.ways.afloat(b) ? 'swim' : !M.grounded ? 'fall' : c.crouching ? 'crouch' : 'go')!; if (x === was && RESTS.has(x.name)) return
     const S = c.skills, m = x.m, word = STATES[m.like] ? m.like : '', kept = b.kept; b.now = l; b.clung = S.state; S.state = word; was.m.end?.(b); b.noted(was.name, true); this.done(was, !cut)
-    for (const k of LIMBS) { kept[k] = b.holds[k]; b.holds[k] = null } l.set(x); b.noted(x.name, false); b.pad.begun(); S.t = S.rate = 0; l.side = b.phase < 0.5 ? 0 : 1
-    if (word) { M.carry.set(0, 0, 0); if (word !== 'pull') c.emit(word, word === 'glide' ? true : undefined) }
+    for (const k of LIMBS) { kept[k] = b.holds[k]; b.holds[k] = null } l.set(x); b.noted(x.name, false); b.pad.begun(); S.rate = 0; if (word || b.clung) S.t = 0; l.side = b.phase < 0.5 ? 0 : 1
+    if (word) { M.carry.set(0, 0, 0); this.ways.seized?.(b); if (word !== 'pull') c.emit(word, word === 'glide' ? true : undefined) }
     if (!bare) {
       if (m.tall !== undefined) b.duck(m.tall); else if (was.m.tall !== undefined) b.duck(1)
       if (m.keep !== undefined || m.gain !== undefined || m.least !== undefined) this.bank(m)
@@ -244,7 +247,7 @@ export class Runner implements Rules, Maker {
     c.vel.y = m.rise(height) + clamp(m.carry.y, 0, 8); m.free = 0.12; m.grounded = false; b.off = 1; this.flies(how); c.cues.jolt('jump', 0.3, 0, c.vel.y); c.emit('jump', how); if (how !== 'stomp') c.g.sfx?.('jump', { at: c, volume: 0.5 }); return true
   }
   /** He has left the ground. If no move of his own did that, somebody has thrown him up, and he flies. */
-  flies(how: string) { const { b } = this; b.rising = PRESSED.has(how); if (!b.leaping) this.to(this.find(FLIGHTS[how] ?? 'jump'), true, true) }
+  flies(how: string) { const { b } = this; b.rising = PRESSED.has(how); if (this.ways.jump) b.pad.eat('jump'); if (!b.leaping) this.to(this.find(FLIGHTS[how] ?? 'jump'), true, true) }
   dash(o: Dash) {
     const { b } = this, own = b.body.name === 'roll' && !b.body.t, seconds = dashed(this.c as unknown as Character, o); if (!seconds) return false
     if (!own) this.to(o.move === 'roll' ? ROLLS : DASHES, true, true); b.body.stretch = seconds / 0.55; return true
