@@ -19,8 +19,9 @@ test('a game that nobody looks at does and counts the same as one that is drawn'
   assert.deepEqual(out[1].at, out[0].at)
 })
 test('the listener hears a shader that is wrong', async () => {
-  const s = await play(`g.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.ShaderMaterial({ fragmentShader: 'void main() { gl_FragColor = nonsense; }' })), { pos: [0, 1, 0] })`, { sees: true, page: { width: 240, height: 135 } })
-  await s.page.screenshot(); assert.match(s.complaints.join('\n'), /nonsense/); await s.close()
+  const s = await play(`g.add(new THREE.Mesh(new THREE.BoxGeometry(), new Shader({ name: 'odd', code: '#include globals\\nstruct In { position: vec3f }\\n@vertex fn corner(in: In) -> @builtin(position) vec4f { return g.viewProj * vec4f(in.position, 1); }\\n@fragment fn paint() -> @location(0) vec4f { return vec4f(nonsense); }' })), { pos: [0, 1, 0] })`, { sees: true, page: { width: 240, height: 135 }, imports: 'Shader' })
+  let said = ''; for (let i = 0; i < 40 && !/nonsense/.test(said); i++) { await s.run(0.1); await s.page.waitForTimeout(100); said = [...await s.errors(true), ...s.complaints].join('\n') } // a real card tells about it when it has got to it
+  assert.match(said, /nonsense/); await s.close()
 })
 for (const [biome, look, quality, weather] of [['island', 'natural', 'high', 'rain'], ['swamp', 'toon', 'low', 'storm'], ['snow', 'storybook', 'medium', 'snow']]) test(`a landscape with ${weather}, plants, water, people, animals and a kart draws (${biome}, ${look}, ${quality})`, async () => {
   await fine(biome, `g.sky({ weather: '${weather}', time: 17 }); g.world({ biome: '${biome}', size: 120, seed: 3 }); ${CAST}`, [[[0, 6, -10], [0, 1, 5]], [[0, 30, 0], [0, 0, 40]]], { config: `look: '${look}'`, tool: { quality } })

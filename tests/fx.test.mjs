@@ -106,7 +106,7 @@ test('a picture for own effects is not taken for an effect', async () => {
 
 test('the first shot, chip and streak of a scene need no shader that was not made ready with it', async () => {
   const s = await play(`g.box({ pos: [0, -0.5, 0], size: [40, 1, 40], body: 'static' }); const h = g.character('ranger_f', { pos: [0, 0], control: true, camera: 'first' }); h.arm({ kind: 'pistol', ammo: 20 }); g.state.h = h; g.box({ pos: [0, 4], size: 2, body: 'static' })`, { live: true, config: `controls: ['fire']` })
-  await s.page.waitForFunction(() => window.__geco.g.time > 0.3); const late = await s.eval(async (g) => {
+  await s.page.waitForFunction(() => window.__geco?.g?.time > 0.3); const late = await s.eval(async (g) => {
     const made = () => g.render.gpu.names(), was = made(); g.input.set({ press: ['fire'] }); g.fx('explosion', [2, 0.5, 4]); g.fx('coins', [1, 0.5, 4]); g.fx('confetti', [1, 0.5, 4]); g.telegraph({ at: [1, 3] }); g.shoot({ pos: [0, 1, 1], dir: { x: 0, y: 0, z: 1 }, speed: 20 })
     const t = g.time; await new Promise((r) => { const f = () => g.time > t + 0.6 ? r() : requestAnimationFrame(f); f() }); return made().slice(was.length)
   }); assert.deepEqual(late, []); await s.close()
