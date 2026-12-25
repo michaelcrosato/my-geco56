@@ -61,7 +61,7 @@ const first = (): First | undefined => (globalThis as any).__gecoLoad
 /** Resolves when the browser has drawn what was changed; hidden pages do not draw, and wait for nothing. */
 const drawn = () => new Promise<void>((done) => { const c = new MessageChannel(); c.port1.onmessage = () => done(); requestAnimationFrame(() => c.port2.postMessage(0)); setTimeout(done, 120) })
 
-let board: Board | undefined, build = 0 /* number of the step in which a scene is built; light and shaders follow it */, took: Took | undefined, began = 0, steps: number[] = [], said: Word[] = [], own = false, until = 0
+let board: Board | undefined, build = 0 /* number of the step in which a scene is built; light and shaders follow it */, took: Took | undefined, usual = 0 /* seconds the last scene took */, began = 0, steps: number[] = [], said: Word[] = [], own = false, until = 0
 const tell = (x: LoadingNews) => { document.getElementById('geco')?.dispatchEvent(new CustomEvent('geco-loading', { detail: x })) }
 export const loading = {
   words: { ...WORDS },
@@ -72,8 +72,8 @@ export const loading = {
   font(family: string) { first()?.font(family) },
   /** Everything is unpacked: the engine gets ready and builds the first scene. before: how that went the last time. */
   async open(before?: Took) { board = first()?.board; build = 2; began = performance.now(); board?.begin(build); this.expect(before); await drawn() /* the browser has to see the bar start */ },
-  /** The bar moves by itself for as long as the scene took the last time, or ever slower if nobody knows. */
-  expect(before?: Took, delay = 0) { took = before; board?.glide(1, before ? before.s * 1.05 : Math.max(2, performance.now() / 250), before ? EVEN : SLOWER, delay, before?.say?.map((w, i) => [before.at[i] / 1.05, loading.words[w]])) },
+  /** The bar moves by itself for as long as the scene took the last time, or ever slower if nobody knows: it is most of the way there when the time that others took is over. */
+  expect(before?: Took, delay = 0) { took = before; board?.glide(1, before ? before.s * 1.05 : Math.max(2, Math.min(8, usual ? usual * 2 : performance.now() / 250)), before ? EVEN : SLOWER, delay, before?.say?.map((w, i) => [before.at[i] / 1.05, loading.words[w]])) },
   /** Building begins now. opening: it is the first scene, and began with the engine itself. */
   begin(scene: string, opening = false) { if (!opening) began = performance.now(); steps = []; said = []; own = false; if (board) board.scene = scene },
   /** Lets the long calls of the engine say what they do, where a scene does not. While one works the browser cannot draw; but it knows when to say it the next time. */
@@ -86,7 +86,7 @@ export const loading = {
     await drawn()
   },
   /** The scene stands. Gives how it went. */
-  built(): Took { const s = (performance.now() - began) / 1000, r = (v: number) => Math.round(v * 1e3) / 1e3; began = 0; board?.begin(build + 1); return { s: r(s), at: steps.map((t) => r(t / s)), ...(said.length ? { say: said } : {}) } },
+  built(): Took { const s = (performance.now() - began) / 1000, r = (v: number) => Math.round(v * 1e3) / 1e3; began = 0; usual = s; board?.begin(build + 1); return { s: r(s), at: steps.map((t) => r(t / s)), ...(said.length ? { say: said } : {}) } },
   /** 0..1 of the shaders are ready. */
   shaded(p: number) { board?.set(build + 1, p) },
   /** The next scene can be seen. A card stays for its time, or until somebody presses something. */

@@ -128,8 +128,8 @@ test('after a start that died the next one makes do with less, and says so', asy
   await s.page.evaluate(() => sessionStorage.setItem('died', '1')); await s.page.reload({ waitUntil: 'commit' }); await s.page.waitForFunction(() => /stopped halfway/.test(document.querySelector('[data-load=note]')?.textContent)); assert.deepEqual(await now(), [undefined, 'low', null]); await s.close()
 })
 test('long calls of the engine say what they do from the second visit on, where a scene says nothing', async () => {
-  const s = await open(await live(`import { game } from 'geco'\ngame({ title: 'Land', menu: false, play(g) { g.world({ biome: 'meadow', size: 60 }) } })`)), ready = () => s.page.waitForFunction(() => window.__geco?.ready)
-  await ready(); const [first] = await s.page.evaluate(() => [__geco.g.save.$build['+']]); assert.deepEqual(first.say, ['world']); assert.ok(first.at[0] > 0 && first.at[0] < 1); await s.page.waitForTimeout(400); await s.page.reload({ waitUntil: 'commit' })
+  const s = await open(await live(`import { game } from 'geco'\ngame({ title: 'Land', menu: false, play(g) { g.world({ biome: 'meadow', size: 60 }); (window as any).moves = document.querySelector('#geco-load [data-load=bar]')!.getAnimations().map((a) => a.playState) } })`)), ready = () => s.page.waitForFunction(() => window.__geco?.ready)
+  await ready(); const [first] = await s.page.evaluate(() => [__geco.g.save.$build['+']]); assert.deepEqual(first.say, ['world']); assert.ok(first.at[0] > 0 && first.at[0] < 1); assert.ok((await s.page.evaluate(() => window.moves)).includes('running'), 'the browser moves the bar while a scene is built in one go'); await s.page.waitForTimeout(400); await s.page.reload({ waitUntil: 'commit' })
   await s.page.waitForFunction(() => [...document.querySelectorAll('#geco-load [data-load=words] span')].some((e) => e.textContent === 'Growing the land')); await ready(); await s.close()
 })
 test('three/addons and files beside the folder are checked like the game itself', async () => {

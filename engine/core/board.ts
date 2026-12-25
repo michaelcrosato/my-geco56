@@ -19,13 +19,14 @@ export class Board {
   get words() { return this.own[this.step] ?? this.steps[this.step].words }
   /** So much of a step is done. words: what is being done, if that is more than the name of the step; more: a small addition, such as 7 of 13 MB. */
   set(step: number, part: number, words?: string, more?: string) {
+    if (this.done[step] >= 1) return // over, and told: a late word about it must not stop the bar, which the browser may be moving
     if (words !== undefined) this.own[step] = words; if (more !== undefined) this.more[step] = more; this.done[step] = Math.max(this.done[step], Math.min(1, part))
     if (part >= 1 || words !== undefined || performance.now() - this.last > 40) this.say() // hundreds of small files are not told one by one
   }
   /** Other words, told but not drawn: the browser is moving the bar just now, and must not be stopped. */
   note(words: string) { const i = this.step; this.own[i] = words; this.told({ step: i + 1, of: this.steps.length, part: this.done[i], all: this.now, words, scene: this.scene }) }
   /** A step begins, so all before it are over. */
-  begin(step: number, words?: string) { for (let i = 0; i < step; i++) this.done[i] = 1; this.set(step, 0, words) }
+  begin(step: number) { for (let i = 0; i < step; i++) this.done[i] = 1; this.say() }
   private each(name: string, fn: (e: HTMLElement) => void) { this.el.querySelectorAll<HTMLElement>(`[data-load=${name}]`).forEach(fn) }
   private sum(done = this.done) { let n = 0, all = 0; this.steps.forEach((s, i) => { n += s.share * done[i]; all += s.share }); return n / all }
   /** Where the bar stands, also while the browser moves it. */ private get now() { const r = this.run; return r ? r.from + (r.to - r.from) * r.how(Math.max(0, Math.min(1, (performance.now() - r.at) / r.ms))) : this.all }
@@ -41,12 +42,12 @@ export class Board {
     const i = this.step, from = this.all, to = this.sum(this.done.map((d, k) => k === i ? Math.max(d, part) : d)), at = (k: number) => from + (to - from) * how(k), ms = Math.max(50, seconds * 1000), o: KeyframeAnimationOptions = { duration: ms, delay: delay * 1000, fill: 'forwards' }; if (to <= from) return
     this.run = { from, to, how, at: performance.now() + delay * 1000, ms }; this.each('bar', (e) => { this.moving.push(e.animate(Array.from({ length: 25 }, (_, k) => ({ transform: scale(at(k / 24)) })), o)) })
     const first = Math.round(from * 100), last = Math.round(to * 100), when = [0]; for (let k = 1; k <= 200; k++) while (when.length <= last - first && Math.round(at(k / 200) * 100) >= first + when.length) when.push(k / 200)
-    this.each('percent', (e) => this.roll(e, when.map((_, n) => percent((first + n) / 100)), when, o)); if (said.length) this.each('words', (e) => this.roll(e, [this.words, ...said.map((x) => x[1])], [0, ...said.map((x) => x[0])], o))
+    this.each('percent', (e) => { this.roll(e, when.map((_, n) => percent((first + n) / 100)), when, o).style.textAlign = 'right' }); if (said.length) this.each('words', (e) => this.roll(e, [this.words, ...said.map((x) => x[1])], [0, ...said.map((x) => x[0])], o))
   }
   /** Lines stand below each other behind a slit and are pushed up, each at its moment. */
   private roll(e: HTMLElement, lines: string[], when: number[], o: KeyframeAnimationOptions) {
     const slit = document.createElement('span'), all = document.createElement('span'), frames: Keyframe[] = when.map((offset, i) => ({ offset, transform: `translateY(${-i * 1.4}em)`, easing: 'step-end' })); frames.push({ ...frames[frames.length - 1], offset: 1 })
     slit.style.cssText = 'display:inline-block;height:1.4em;overflow:hidden;vertical-align:bottom'; all.style.cssText = 'display:block;will-change:transform'
-    lines.forEach((text, i) => { const s = document.createElement('span'); s.style.cssText = 'display:block;height:1.4em;line-height:1.4em;white-space:nowrap'; s.textContent = text; if (i) s.setAttribute('aria-hidden', 'true'); all.append(s) }); slit.append(all); e.replaceChildren(slit); this.moving.push(all.animate(frames, o))
+    lines.forEach((text, i) => { const s = document.createElement('span'); s.style.cssText = 'display:block;height:1.4em;line-height:1.4em;white-space:nowrap'; s.textContent = text; if (i) s.setAttribute('aria-hidden', 'true'); all.append(s) }); slit.append(all); e.replaceChildren(slit); this.moving.push(all.animate(frames, o)); return slit
   }
 }
