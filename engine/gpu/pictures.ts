@@ -179,7 +179,7 @@ export class Pictures {
   /** Reads pixels back. They arrive a moment later. Rows run from the top. */
   async read(tex: GPUTexture, x = 0, y = 0, w = tex.width, h = tex.height, layer = 0): Promise<Uint8Array<ArrayBuffer>> {
     const { device } = this, each = bytesOf(tex.format), row = Math.ceil(w * each / 256) * 256, b = device.createBuffer({ label: 'read', size: row * h, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }), e = device.createCommandEncoder()
-    e.copyTextureToBuffer({ texture: tex, origin: [x, y, layer] }, { buffer: b, bytesPerRow: row }, [w, h]); device.queue.submit([e.finish()]); await b.mapAsync(GPUMapMode.READ)
+    e.copyTextureToBuffer({ texture: tex, origin: [x, y, layer] }, { buffer: b, bytesPerRow: row }, [w, h]); device.queue.submit([e.finish()]); await b.mapAsync(GPUMapMode.READ).catch(() => fail('The graphics card was lost while a picture was being read back from it.', "Another one takes its place by itself. Ask again then: g.on('card', () => …)."))
     const all = new Uint8Array(b.getMappedRange()), out = new Uint8Array(w * each * h); for (let i = 0; i < h; i++) out.set(all.subarray(i * row, i * row + w * each), i * w * each); b.unmap(); b.destroy(); return out
   }
 }

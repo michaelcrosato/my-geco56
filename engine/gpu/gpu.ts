@@ -2,7 +2,7 @@
 // all passes of a picture go into one recording that is handed over at once.
 import { Matrix4, Object3D, Texture, type BufferGeometry, type Material } from 'three'
 import { fail, report } from '../core/errors'
-import type { Card } from './card'
+import { cardGone, type Card } from './card'
 import { Common } from './common'
 import { fillGlobals, globalsBlock, PICTURES, type EyeValues } from './globals'
 import { Packer } from './pack'
@@ -150,7 +150,7 @@ export class Gpu {
   /** Translates a finished WGSL text, once however often it is asked for. common: the shader reads what the scene has in common. */
   compile(name: string, text: string, where: string, common?: Common): Program {
     let p = this.programs.get(text); if (p) return p; const r = readProgram(name, text, where), module = this.device.createShaderModule({ label: name, code: r.text }); p = { ...r, id: this.next(), module, common }; this.programs.set(text, p)
-    void module.getCompilationInfo?.().then((i) => { const bad = i.messages.filter((x) => x.type === 'error'); if (!bad.length) return; const lines = r.text.split('\n'); report(new Error(`${where} has a mistake.\n${bad.slice(0, 4).map((x) => `  ${x.message.split('\n').slice(0, 2).join(' ').slice(0, 300)}\n    line ${x.lineNum}: ${(lines[x.lineNum - 1] ?? '').trim().slice(0, 200)}`).join('\n')}\n  Fix: correct the WGSL of that line. ./geco docs shaders shows how it differs from GLSL.`)) })
+    void module.getCompilationInfo?.().then((i) => { const bad = i.messages.filter((x) => x.type === 'error'); if (!bad.length) return; const lines = r.text.split('\n'); report(new Error(`${where} has a mistake.\n${bad.slice(0, 4).map((x) => `  ${x.message.split('\n').slice(0, 2).join(' ').slice(0, 300)}\n    line ${x.lineNum}: ${(lines[x.lineNum - 1] ?? '').trim().slice(0, 200)}`).join('\n')}\n  Fix: correct the WGSL of that line. ./geco docs shaders shows how it differs from GLSL.`)) }, () => {} /* the card is gone */)
     return p
   }
   private pipeLayout(own: GPUBindGroupLayout, common?: GPUBindGroupLayout) { const key = `${this.id(own)} ${common ? this.id(common) : ''}`; let l = this.pipeLayouts.get(key); if (!l) this.pipeLayouts.set(key, l = this.device.createPipelineLayout({ bindGroupLayouts: common ? [this.layout0, own, common] : [this.layout0, own] })); return l }
@@ -166,7 +166,7 @@ export class Gpu {
     const now = (it: Pipe) => { this.device.pushErrorScope?.('validation'); it.made = this.device.createRenderPipeline(d); void this.device.popErrorScope?.()?.then((e) => { if (e) bad(it, e.message) }, () => {}); return it }
     if (x) return now(x) // it was asked for in the background, and now somebody waits for it
     if (this.clockNow > 1 && way !== 'shadow' && !this.foreseen && !this.told.has(key)) { const what = `${p.name}${way === 'late' ? ', see-through' : ''}${mirrored ? ', mirrored' : ''}${on.samples > 1 ? '' : ', one sample'}`; if (!this.late.has(what)) this.late.set(what, this.clockNow) } x = { made: null }; this.pipes.set(key, x); const it = x
-    if (this.patient) return now(it); it.asked = this.device.createRenderPipelineAsync(d).then((r) => { it.made = r }, (e) => bad(it, e.message)); return it
+    if (this.patient) return now(it); it.asked = this.device.createRenderPipelineAsync(d).then((r) => { it.made = r }, (e) => { if (!cardGone(e)) bad(it, e.message) }); return it
   }
   /** @internal Nothing is translated, only written down: a player's loading screen would have made it ready. */ dry = false; private readonly told = new Set<string>()
   /** @internal Work that comes before the next thing drawn: see work.ts. */ readonly todo: ((pass: GPUComputePassEncoder) => void)[] = []; /** @internal Its shaders on their way. */ readonly asked = new Set<Promise<void>>()

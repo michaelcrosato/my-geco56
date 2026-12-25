@@ -108,7 +108,8 @@ export class Render {
   private async repair(why: string) {
     const { g } = this; this.gone = true; this.taken = false; warn(`The graphics card was lost (${why || 'no reason given'}). The game asks for it again.`, 'If that happens often, it is usually too much memory: fewer or smaller textures.')
     const sign = document.createElement('div'); sign.className = 'geco-lost'; sign.style.cssText = 'position:absolute;inset:0;display:grid;place-items:center;background:#0008;color:#fff;font:500 18px system-ui,sans-serif;opacity:0;transition:opacity .3s 1s;z-index:9'; sign.textContent = 'The picture stopped. It comes back in a moment.'; g.root.append(sign); void sign.offsetWidth; sign.style.opacity = '1'
-    this.pipeline.rest(); if (!await reopen()) { sign.innerHTML = '<div style="text-align:center"><p>The graphics card did not come back.</p><button style="font:inherit;padding:10px 24px;border:0;border-radius:99px">Load the game again</button></div>'; sign.querySelector('button')!.onclick = () => location.reload(); return }
+    this.pipeline.rest(); if (!await reopen()) { sign.innerHTML = '<div style="text-align:center"><p>The graphics card did not come back.</p><button style="font:inherit;padding:10px 24px;border:0;border-radius:99px">Load the game again</button></div>'; sign.querySelector('button')!.onclick = () => location.reload()
+      while (!await reopen(5)) await new Promise((r) => setTimeout(r, 5000)) } // a browser that has seen two crashes gives a page no card for some minutes: then the game goes on all the same
     this.gpu.start(); this.watch(); this.setQuality(g.tool.quality ?? g.save.$quality ?? this.gpu.card.name); await g.assets.resend(); this.gpu.pictures.repaint(); g.hook('card'); this.gone = false; sign.remove(); g.emit('card')
   }
   /** @internal Takes the card away, as a crash would, and resolves when the game has another one: for tests. */
