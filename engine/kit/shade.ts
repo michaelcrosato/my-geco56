@@ -11,8 +11,9 @@ import { Character, POSES } from '../char/character'
 import { Creature } from '../char/creature'
 import { Hero } from '../char/hero'
 import { Lively } from '../char/lively'
-import { pale } from '../fx/ghosts'
-import type { Shader } from '../gpu/shader'
+import { seeThrough } from '../char/merge'
+import { Shader } from '../gpu/shader'
+import { GLASS } from '../render/pipeline'
 import { Actor } from './actor'
 import { figure, type Figure } from './figure'
 import { DOING, moment, type Moment, type Recording } from './record'
@@ -43,7 +44,7 @@ const bare = (o: Object3D) => { o.position.set(0, 0, 0); o.quaternion.identity()
 
 /** A copy of whoever it is, that walks, drives or flies as they do. */
 function copyOf(g: Game, e: Entity): Copy {
-  const x = e as any, lively = (model: Object3D, tall: number) => { const root = new Object3D(), L = new Lively(root, model, tall); root.add(model); return { root, show: (dt: number, m: Moment) => { const doing = DOING[m.n.$doing] ?? 'run'; L.update(dt, { vx: m.vel.x, vy: m.vel.y, vz: m.vel.z, yaw: m.yaw, grounded: ['stand', 'walk', 'run', 'crouch', 'slide', 'rail'].includes(doing), doing, top: x.speed ?? 6, tilt: 0, rate: m.vel.y, flips: 0 }) } } }
+  const x = e as any, lively = (model: Object3D, tall: number) => { const root = new Object3D(), L = new Lively(root, model, tall); root.add(model); return { root, show: (dt: number, m: Moment) => { const doing = DOING[m.n.$doing] ?? (Math.hypot(m.vel.x, m.vel.z) < 0.3 ? 'stand' : 'run'); L.update(dt, { vx: m.vel.x, vy: m.vel.y, vz: m.vel.z, yaw: m.yaw, grounded: ['stand', 'walk', 'run', 'crouch', 'slide', 'rail'].includes(doing), doing, top: x.speed ?? 6, tilt: 0, rate: m.vel.y, flips: 0 }) } } }
   if (e instanceof Actor) { const root = bare(e.model.clone(true)); if (e.rider) (root.getObjectByName('seat') ?? root).add(statue(e.rider)); return { root, show: (dt, _m, s) => { e._show?.(dt, s) } } }
   if (e instanceof Creature) return lively(statue(e), e.height)
   if (e instanceof Hero) { const c = lively(plain(e.model.clone(true)), e.height / e.scale.y), root = new Object3D(); c.root.scale.copy(e.scale); root.add(c.root); return { ...c, root } }
@@ -52,29 +53,40 @@ function copyOf(g: Game, e: Entity): Copy {
   // People walk, run and climb with their own moves: which one follows from what they were doing.
   const model = bare(plain(cloneSkinned(e.model))), anim = new Animator(e.rig, model), mix = new Map<string, number>(), NAMES: Record<string, string> = { stand: 'idle', walk: 'walk', run: 'run', crouch: 'crouch_walk', jump: 'jump', fall: 'fall', swim: 'swim', dash: 'run', dead: 'fall' }
   return { root: model, show(dt, m) {
-    const speed = Math.hypot(m.vel.x, m.vel.z), doing = DOING[m.n.$doing] ?? 'run', name = POSES[doing] ?? NAMES[doing] ?? 'run', k = 1 - Math.exp(-14 * dt); if (!mix.has(name)) mix.set(name, mix.size ? 0 : 1); let sum = 0
+    const speed = Math.hypot(m.vel.x, m.vel.z), doing = DOING[m.n.$doing] ?? (speed < 0.3 ? 'stand' : 'run'), name = POSES[doing] ?? NAMES[doing] ?? 'run', k = 1 - Math.exp(-14 * dt); if (!mix.has(name)) mix.set(name, mix.size ? 0 : 1); let sum = 0
     for (const [n, v] of mix) { const w = v + ((n === name ? 1 : 0) - v) * k; if (w < 0.004 && n !== name) mix.delete(n); else { mix.set(n, w); sum += w } } anim.base = []; for (const [n, v] of mix) { const clip = e._clip(n); if (clip) anim.base.push({ clip, w: v / sum }) }
     const run = e._clip(name); anim.advance(dt, run?.speed ? clamp(speed / run.speed, 0.5, 1.9) / run.dur : 0); anim.pose()
   } }
 }
+
+/** What a ghost wears: brightest at its rim, gone where it would fill the picture, and only its nearest side is seen. mesh.paint.tint is its colour and how much of it is there. */
+const PALE = seeThrough(new Shader({ name: 'ghost of a run', transparent: true, depthWrite: false, uniforms: { glassDepth: GLASS }, code: /* wgsl */`
+#include body, glass
+struct Vary { at: vec3f, n: vec3f, @flat look: vec4f }
+@vertex fn corner(in: In) -> Vary { let o = thing(in.slot); let b = bodyAt(in, o); return Vary(g.viewProj * vec4f(b.at, 1), b.at, b.n, o.tint); }
+@fragment fn paint(v: Vary) -> @location(0) vec4f {
+  if (!outermost(v.clip)) { discard; } let to = g.eye - v.at; let far = length(to); let rim = pow(1.0 - abs(dot(normalize(v.n), to / far)), 1.6);
+  return vec4f(mix(v.look.rgb, vec3f(1), rim * 0.45), (0.24 + rim * 0.62) * v.look.a * smoothstep(0.8, 2.6, far));
+}` }))
 
 /** Goes the way of a recording: g.ghost(text, { like: sled }). now tells where it is, remove() takes it away. */
 export class Shade {
   /** Where it is now. */ readonly now: Moment = moment()
   /** What is drawn. */ readonly object = new Object3D()
   /** Seconds of the recording it has reached. */ time = 0
-  private copy: Copy; private tint?: Vector4; private mat?: Shader; private born: number; private fresh = true; private gone = false; private parts = new Map<string, Object3D>()
+  private copy: Copy; private tint?: Vector4; private born: number; private fresh = true; private gone = false; private parts = new Map<string, Object3D>()
   constructor(readonly g: Game, readonly run: Recording, readonly o: ShadeOptions = {}) {
     const like = o.like ?? run.who ?? fail('g.ghost() does not know what it looks like: the recording comes from a text.', "Say whose copy it is: g.ghost(text, { like: sled }), { like: 'crab' } or { like: model }.")
     // Somebody made only to be copied leaves no trace in the rules: another machine may not make them.
     if (like instanceof Entity) this.copy = copyOf(g, like); else { const dice = g.rng.state; this.copy = unnumbered(() => { const n = g.entities.length, c = copyOf(g, figure(g, like, 'g.ghost like', { pos: [0, -900, 0] })); for (const q of g.entities.slice(n)) g._remove(q, true); return c }); g.rng.state = dice }
-    this.born = g.time; this.object.name = 'ghost'; this.object.add(this.copy.root); if (o.color !== false) this.fade(toColor(o.color ?? '#8fdcff', new Color())); this.object.visible = false; g.scene.add(this.object)
+    this.born = g.time; this.object.name = 'ghost'; this.object.add(this.copy.root); if (o.color !== false) this.fade(toColor(o.color ?? '#8fdcff', new Color())); this.object.visible = false; g.scene.add(this.object); void g.render.pipeline.foresee([this.object], g.camera.three)
   }
   /** All of it becomes glass of one colour. */
   private fade(c: Color) {
-    const tint = this.tint = new Vector4(c.r, c.g, c.b, 0), how = new Vector4(1.5, 0.02), mat = this.mat = pale(), off: Object3D[] = []
-    this.copy.root.traverse((x) => { const m = x as Mesh; if (!m.isMesh) { if ((x as any).isSprite || (x as any).isLight || (x as any).isPoints) off.push(x); return } m.material = mat; (m as any).paint = { tint, flash: how }; m.renderOrder = 41; m.castShadow = m.receiveShadow = false; m.frustumCulled = false; m.layers.set(0); (m as any).onBeforeRender = () => {} }); for (const x of off) x.removeFromParent()
+    const tint = this.tint = new Vector4(c.r, c.g, c.b, 0), off: Object3D[] = []
+    this.copy.root.traverse((x) => { const m = x as Mesh; if (!m.isMesh || (x as any).isInstancedMesh) { if (m.isMesh || (x as any).isSprite || (x as any).isLight || (x as any).isPoints) off.push(x); return } m.material = PALE; (m as any).paint = { tint }; m.renderOrder = 41; m.castShadow = m.receiveShadow = false; m.frustumCulled = false; m.layers.set(0); (m as any).onBeforeRender = () => {} }); for (const x of off) x.removeFromParent()
   }
+  /** @internal what a camera asks of whom it films */ get _ob() { return this.object } readonly alive = true; is(_tag: string) { return false }
   // What the frame function of an actor asks for: the ghost answers with what was written down.
   get pos() { return this.now.pos } get vel() { return this.now.vel } get quat() { return this.now.quat } get yaw() { return this.now.yaw } get pitch() { return this.now.pitch } get roll() { return this.now.roll } get n() { return this.now.n }
   /** Forward speed in metres per second. */ get speed() { const { vel: v, yaw } = this.now; return v.x * Math.sin(yaw) + v.z * Math.cos(yaw) }
@@ -82,7 +94,7 @@ export class Shade {
   part(name: string): Object3D { let p = this.parts.get(name); if (!p) this.parts.set(name, p = this.copy.root.getObjectByName(name) ?? fail(`This ghost has no part called "${name}".`, 'Its parts are those of the model it copies.')); return p }
   get visible() { return this.object.visible }
   /** Takes it away. */
-  remove() { if (this.gone) return; this.gone = true; this.object.removeFromParent(); this.mat?.dispose() }
+  remove() { if (this.gone) return; this.gone = true; this.object.removeFromParent() }
 
   /** Where in the recording it is by now. */
   private clock(dt: number): number {
