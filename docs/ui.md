@@ -4,8 +4,8 @@
 ```ts
 g.hud.bar('health', hero)                                  // or { value, max, icon, color, segments }
 g.hud.count('coins', { value: () => coins, icon: 'coin' })
-g.hud.goal('Wind up the *mills*', { of: 'mill', done: (m) => m.data.turns })   // signs on what is left, 1 / 3; or () => `${wound} / 3`
-g.hud.hint('[jump] twice to glide')                         // a lesson: goes once jump was used, or { done: () => glided }, or after 12 s
+g.hud.goal('Find the *miller*', { at: miller })             // leads there: docs missions; { of: 'mill', done: (m) => m.data.turns } marks what is left, 1 / 3
+g.hud.hint('[jump] twice to glide')                         // a lesson: goes once jump was used, or { done: () => glided }
 g.win({ stars: 3, stats: { Coins: 40 }, best: { Time: g.time } })   // or g.lose({ text })
 ```
 
@@ -38,7 +38,7 @@ Nothing lies on anything: who finds no room moves aside, gets smaller or waits. 
 | | |
 |---|---|
 | in a fight, race or hunt: small messages, one at a time, banners a line | `g.hud.busy = false`, `true`, `() => cooking` |
-| one lesson at a time, gone once done | `hint(text, { done })` |
+| one lesson at a time, gone once done | `hint(text, { done, when, once })`, `g.lessons` |
 | the big bar of a boss, none over the head | `g.hud.hide('boss')` |
 | split screen: each part is told all, shared things stand at the seam | `player.hud` |
 | a small screen leaves out what does not fit, the map first | `check` names it |

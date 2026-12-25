@@ -129,6 +129,8 @@ class Lead {
 interface Slots { all?: Guide; own: Map<Player, Guide>; leads: Lead[] }
 const states = new WeakMap<Game, Slots>(), slots = (g: Game): Slots => { let s = states.get(g); if (!s) states.set(g, s = { own: new Map(), leads: [] }); return s }
 const leadsOf = (g: Game) => slots(g).leads
+/** @internal Those that the game has set itself. */
+export const guides = (g: Game): Guide[] => { const S = slots(g); return [S.all, ...S.own.values()].filter((x): x is Guide => !!x?.alive && !x.quest) }
 
 export interface GuideCall {
   (target: null): undefined

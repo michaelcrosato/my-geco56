@@ -8,8 +8,11 @@ import type { HudGoalOptions } from '../ui/hud'
 import { Entity } from '../core/entity'
 import { check, fail, GecoError, guard, report, warn } from '../core/errors'
 import { toVec, yawOf, type Place } from '../core/math'
+import type { UseOptions } from './combat'
+import { guides } from './guide'
 import { holdings, restore, type Who } from './point'
 import { Vehicle } from './vehicle'
+import type { Lamp } from '../render/renderer'
 
 export interface MissionOptions {
   /** After a failure it asks whether to try again: then everybody stands at the start with what they had, all that the try had made is gone, and the script begins from the top. Default true. false: a failure is the end of it. */
@@ -28,7 +31,6 @@ export interface MissionOptions {
 /** What can go with a mission: a thing, whatever has remove(), cancel() or stop(), a three.js object, a function that runs at its end, or a list of these. */
 export type Owned = Entity | Object3D | Element | { remove(): unknown } | { cancel(): unknown } | { stop(): unknown } | (() => unknown) | readonly Owned[]
 type Script = (m: Mission, g: Game) => unknown
-type Going = Map<object, () => void>
 const WORDS = { mission: 'Mission', missions: 'Missions', done: 'Done', late: 'Time is up.', fell: 'You did not make it.', leave: 'Leave it', giveup: 'Give up this mission' }
 type MissionWord = keyof typeof WORDS
 
@@ -45,7 +47,7 @@ export class Mission {
 
   // ---- what to do ----
   /** What the players should do now, as g.hud.goal: m.goal('Get into the van', { at: van }) leads there, { of: 'crate' } marks and counts what is left. It ends with the mission. null: nothing just now. */
-  goal(text: string | null, o?: (() => string | number) | HudGoalOptions): void { this.still('goal'); this.task = text ? { text, o: typeof o === 'function' ? { value: o } : o ?? {} } : undefined; this.run.show() }
+  goal(text: string | null, o?: (() => string | number) | HudGoalOptions): void { if (!this.on) return; this.task = text ? { text, o: typeof o === 'function' ? { value: o } : o ?? {} } : undefined; this.run.show() }
   /** Goes on once test() is true, and gives back its value. With seconds it goes on after that long all the same, and gives back false. Await it. */
   async until<T>(test: () => T, seconds = Infinity): Promise<T | false> { if (typeof test !== 'function') fail(`${this.at}: m.until() needs a function.`, 'Example: await m.until(() => van.rider === hero).'); let v: T | undefined; const end = this.g.time + seconds; await this.pause(() => (v = test()) || this.g.time >= end); return v || false }
   /** Goes on once somebody who plays is so near, in metres, on foot or in whatever they steer, and gives back who. Default 3. */
@@ -54,38 +56,41 @@ export class Mission {
     if (task?.o.at === place && task.o.r === undefined) { task.o = { ...task.o, r }; this.run.show(true) } // the ring on the ground shows how near
     let one: Entity | undefined; await this.pause(() => { const to = at instanceof Entity ? at.place : at; return one = (who ? [who] : people(g).map((x) => x.e)).find((e) => { const p = e.place; return e.alive && Math.hypot(p.x - to.x, p.z - to.z) <= r && Math.abs(p.y - to.y) < Math.max(3, r) }) }); return one!
   }
+  /** Goes on once somebody has used it, and gives back who: await m.use(mira, 'Talk'), await m.use(safe, { label: 'Crack it', hold: 3 }). Its button is offered until then, as with g.use. */
+  async use(thing: Entity, o: string | Partial<UseOptions> = {}): Promise<Entity> {
+    if (!this.on) await NEVER; const { g } = this, p = typeof o === 'string' ? { label: o } : o; let who: Entity | undefined; g.use(thing, { ...p, run: (x, self) => { who = x; p.run?.(x, self) } })
+    const all = (g as unknown as { _usable: object[] })._usable, mine = all.at(-1)!, off = () => { const i = all.indexOf(mine); if (i >= 0) all.splice(i, 1) }; this.bag.push(off); await this.pause(() => who); off(); return who!
+  }
   /** Goes on after some seconds, or when something else is done, and gives back what came of it: await m.wait(2), await m.wait(hero.play('cheer')), await m.wait(g.ask('Deal?', ['Yes', 'No'])). */
   async wait<T = void>(what: number | PromiseLike<T>): Promise<T> {
     if (typeof what === 'number') { const end = this.g.time + what - 1e-6; await this.pause(() => this.g.time >= end); return undefined as T } if (typeof what?.then !== 'function') fail(`${this.at}: m.wait(${what}) cannot wait for that.`, "Give seconds, or what can be awaited: await m.wait(2), await m.wait(g.say(ann, 'Here!')).")
     let done = false, v: T | undefined; what.then((x) => { v = x; done = true; this.g.clock.woke = true }, (e) => { done = true; report(e, this.at) }); await this.pause(() => done); return v as T
   }
   /** Somebody says some lines in passing, one after the other, while the players go on: void m.say(ann, 'It is late.', 'Hurry!'). Await it to go on when all has been said. */
-  async say(who: Entity | string, ...lines: string[]): Promise<void> { this.still('say'); for (const text of lines) { let done = false; void this.g.say(who, text, { seconds: 1.4 + text.length / 16 }).then(() => { done = true }); await this.pause(() => done, true) } }
+  async say(who: Entity | string, ...lines: string[]): Promise<void> { for (const text of lines) { if (!this.on) await NEVER; let done = false; void this.g.say(who, text, { seconds: 1.4 + text.length / 16 }).then(() => { done = true }); await this.pause(() => done, true) } }
 
   // ---- what may go wrong ----
   /** From now on so many seconds are left, shown on a clock; after that it has failed. null stops the clock. */
   limit(seconds: number | null, why?: string): void {
-    this.still('limit'); if (seconds !== null && !(seconds > 0)) fail(`${this.at}: m.limit(${seconds}) is not possible.`, 'Give seconds: m.limit(90). m.limit(null) stops the clock.')
+    if (!this.on) return; if (seconds !== null && !(seconds > 0)) fail(`${this.at}: m.limit(${seconds}) is not possible.`, 'Give seconds: m.limit(90). m.limit(null) stops the clock.')
     const { g, run } = this, id = `$mission${run.id}`; if (this.clock) g.hud.remove(id); this.clock = undefined; if (seconds === null) return; this.clock = { end: g.time + seconds, why: why ?? run.word('late') }; g.hud.timer(id, { from: seconds, label: () => g.missions.now === run ? '' : this.name })
   }
   /** It has failed as soon as test() is true: m.fail(() => van.hp <= 0, 'The van is wrecked.'). Gives back a function that ends this rule. Or at once, for a reason: m.fail('They have seen you.'). When everybody who plays is dead it fails by itself. */
   fail(test: () => unknown, why: string): () => void
   fail(why: string): void
   fail(test: string | (() => unknown), why?: string): (() => void) | void {
-    this.still('fail'); if (typeof test === 'string') return this.run.finish(this, 'failed', test); if (typeof test !== 'function' || !why) fail(`${this.at}: m.fail() needs a test and the reason that players read.`, "Example: m.fail(() => van.hp <= 0, 'The van is wrecked.').")
+    if (typeof test === 'string') return this.run.finish(this, 'failed', test); if (typeof test !== 'function' || !why) fail(`${this.at}: m.fail() needs a test and the reason that players read.`, "Example: m.fail(() => van.hp <= 0, 'The van is wrecked.').")
     const rule = { test, why }; this.rules.push(rule); return () => { this.rules = this.rules.filter((r) => r !== rule) }
   }
-  /** Gone when it ends, also when it is done: const crate = m.own(g.prop('crate')), m.own([a, b]). So does what listens or repeats, m.own(g.on('death', 'enemy', count)), m.own(g.every(5, spawn)), and what has to be put right then, m.own(() => gate.open()). */
-  own<T extends Owned>(what: T): T { if (what === undefined || what === null) fail(`${this.at}: m.own(${what}) has nothing to own.`, "Example: const crate = m.own(g.prop('crate', { pos: [4, 0] })).") ; if (!this.on) { away(this.g, what); this.still('own') } this.bag.push(what); return what }
+  /** Gone when it ends, also when it is done: const crate = m.own(g.prop('crate')), m.own([a, b]). Or what has to be put right then: m.own(() => gate.open()). What listens, repeats or is shown goes by itself. */
+  own<T extends Owned>(what: T): T { if (what === undefined || what === null) fail(`${this.at}: m.own(${what}) has nothing to own.`, "Example: const crate = m.own(g.prop('crate', { pos: [4, 0] })).") ; if (this.on) this.bag.push(what); else away(this.g, what); return what }
   /** Pays the players: adds to g.save.money or g.state.money, wherever there is one (option money: another name), and says so. Whoever tries again gives it back. */
-  pay(amount: number, why = ''): void { this.still('pay'); if (typeof amount !== 'number' || !isFinite(amount)) fail(`${this.at}: m.pay(${amount}) needs a number.`, 'Example: m.pay(200).'); const { g } = this; this.paid += amount; pay(g, this.run.o.money, amount); g.hud.toast(`${why ? why + ' ' : ''}*${amount < 0 ? '−' : '+'}${Math.abs(amount).toLocaleString('en')}*`, { icon: 'coin', kind: amount < 0 ? 'bad' : 'good' }); g.sfx?.('coin') }
+  pay(amount: number, why = ''): void { if (!this.on) return; if (typeof amount !== 'number' || !isFinite(amount)) fail(`${this.at}: m.pay(${amount}) needs a number.`, 'Example: m.pay(200).'); const { g } = this; this.paid += amount; pay(g, this.run.o.money, amount); g.hud.toast(`${why ? why + ' ' : ''}*${amount < 0 ? '−' : '+'}${Math.abs(amount).toLocaleString('en')}*`, { icon: 'coin', kind: amount < 0 ? 'bad' : 'good' }); g.sfx?.('coin') }
   /** Calls it off: neither done nor failed, and nobody is asked. All that it had made goes. */
   quit(): void { if (this.on) this.run.finish(this, 'left') }
 
   // ---- inside ----
   private get at() { return `mission "${this.name}"` }
-  /** Whoever wants something of a mission that is over stops there: its script without a word, and whatever else goes on with a word about how to end it. */
-  private still(what: string) { if (!this.on) throw new Over(`${this.at} is over, but something that began in it still calls m.${what}().`, "Let it end with the mission: m.own(g.on('death', 'enemy', …)), m.own(g.update(…)), m.own(g.every(…)).") }
   /** Waits that are under way, by the step on which they began. */ private waits: number[] = []; private woke = -1; private strange = false
   /** Waits by the steps of the game. Once the mission is over nobody wakes any more. aside: talk that goes on while the script does. */
   private async pause(test: () => unknown, aside = false): Promise<void> {
@@ -94,26 +99,31 @@ export class Mission {
     if (!aside) W.push(tick); await g.until(() => !this.on || test()); if (!aside) W.splice(W.indexOf(tick), 1); if (!this.on) await NEVER
     this.wake(); void (async () => { for (let i = 0; i < 8; i++) await null; this.claim() })() // by then the script has gone on, to wherever it waits next
   }
-  /** What there was when the script woke on this step. What is new at its next wait it has begun itself. */ private was?: { tick: number; id: number; going: Set<object> }; private made: Entity[] = []; private begun: Going = new Map(); private shown: Going = new Map()
-  /** @internal */ wake() { const { g } = this; this.woke = g.clock.tick; this.was = { tick: g.clock.tick, id: g.entities.reduce((n, e) => Math.max(n, e.id), 0), going: new Set([...g._going(), ...displays(g)].map(([x]) => x)) } }
+  /** What there was when the script woke on this step. What is new when it waits again it has begun itself. */ private was?: ReturnType<Mission['mark']>
+  /** What it has made, begun and shown so far. tied: a loop by which the engine keeps a thing going. */ private made: Entity[] = []; private lamps: Lamp[] = []; private begun: { end: () => void; of?: Entity; tied?: boolean }[] = []; private shown: (() => void)[] = []
+  private mark() { const { g } = this; return { tick: g.clock.tick, id: g.entities.reduce((n, e) => Math.max(n, e.id), 0), lamps: new Set(g.render.lamps), going: new Set([...g._going(), ...displays(g)].map(([x]) => x)), ears: new Map(g.entities.flatMap((e) => [...e._ears].map((l) => [l, l.length] as const))) } }
+  /** @internal */ wake() { this.woke = this.g.clock.tick; this.was = this.mark() }
   /** @internal */ claim() {
-    const { g, was } = this; if (!was || was.tick !== g.clock.tick) return; const mine = (x: object) => !was.going.has(x) && !CLAIMED.has(x) && !!CLAIMED.add(x)
-    for (const e of g.entities) if (e.id > was.id && !CLAIMED.has(e)) { CLAIMED.add(e); this.made.push(e) } for (const [x, end] of g._going()) if (mine(x)) this.begun.set(x, end); for (const [x, end] of displays(g)) if (mine(x)) this.shown.set(x, end)
+    const { g, was, made } = this; if (!was || was.tick !== g.clock.tick) return
+    for (const e of g.entities) if (e.id > was.id) made.push(e); else for (const l of e._ears) for (const fn of l.slice(was.ears.get(l) ?? 0)) this.begun.push({ of: e, end: () => { const i = l.lastIndexOf(fn); if (i >= 0) l.splice(i, 1) } })
+    for (const l of g.render.lamps) if (!was.lamps.has(l) && !l._looks) this.lamps.push(l); for (const [x, end, of] of g._going()) if (!was.going.has(x)) this.begun.push({ end, of, tied: 'of' in x }); for (const [x, end] of displays(g)) if (!was.going.has(x)) this.shown.push(end)
+    for (const { now } of g.missions.list) if (now?.on && now.was?.tick === g.clock.tick) now.was = now.mark() // others that woke on the same step have not made that
   }
   /** @internal Did its script come to its end while a wait of the same moment still waits? Then an await is missing. */ get rushed() { return this.waits.includes(this.g.clock.tick) }
   /** @internal */ tick() {
     const { g, run } = this; for (const r of this.rules) if (guard(`${this.at}: m.fail()`, r.test)) return run.finish(this, 'failed', r.why); if (this.clock && this.left <= 0) return run.finish(this, 'failed', this.clock.why)
     if (run.o.death !== false && fallen(g)) run.finish(this, 'failed', run.word('fell'), true)
   }
-  /** @internal Nothing of it goes on: its rules, its clock, what it has put on the display; and unless it was done also the listeners, loops and timers that it has begun. What it has made still stands there. */
-  end(done: boolean) { if (!this.on) return; const { g } = this; this.claim(); this.on = false; this.task = undefined; if (this.clock) g.hud.remove(`$mission${this.run.id}`); this.clock = undefined; for (const end of this.shown.values()) end(); if (!done) for (const end of this.begun.values()) end(); this.shown.clear(); this.begun.clear() }
+  /** @internal Nothing of it goes on: its rules, its clock, what it has put on the display, its listeners, loops and timers. done: except for what keeps things going that it has made to stay. */
+  end(done: boolean) {
+    if (!this.on) return; const { g, made } = this; this.claim(); this.on = false; this.task = undefined; if (this.clock) g.hud.remove(`$mission${this.run.id}`); this.clock = undefined; for (const end of this.shown.splice(0)) end()
+    const own = this.bag.flat(9), stays = (e?: Entity) => !!e && done && made.includes(e) && !own.includes(e); for (const { end, of, tied } of this.begun.splice(0)) if (!stays(of) && !(tied && of && !made.includes(of))) end()
+  }
   /** @internal What it owns goes; unless it was done also everything else that this try has made. unseen: behind a curtain. */
-  clear(done: boolean, unseen = false) { const { g } = this; for (const x of this.bag.splice(0).reverse()) away(g, x, unseen); if (!done) for (const e of this.made.reverse()) if (!people(g).some((x) => x.e === e)) away(g, e, unseen); this.made = [] }
+  clear(done: boolean, unseen = false) { const { g } = this; for (const x of this.bag.splice(0).reverse()) away(g, x, unseen); if (!done) { for (const e of this.made.reverse()) if (!people(g).some((x) => x.e === e)) away(g, e, unseen); for (const l of this.lamps) l.remove() } this.made = []; this.lamps = [] }
 }
-/** What stops a script that goes on after its mission is over. */
-class Over extends GecoError {}
-const _v = new Vector3(), NEVER = new Promise<never>(() => { /* nobody wakes */ }), CLAIMED = new WeakSet<object>()
-const displays = (g: Game) => g.ui.huds.flatMap((h) => [...h.shown()])
+const _v = new Vector3(), NEVER = new Promise<never>(() => { /* nobody wakes */ })
+const displays = (g: Game): [object, () => void][] => [...g.ui.huds.flatMap((h) => [...h.shown()]), ...guides(g).map((x): [object, () => void] => [x, () => x.remove()])]
 /** Everybody who plays: the people themselves, also those who sit in something, or what they steer. */
 const people = (g: Game): { p: Player; e: Entity }[] => g.players.filter((p) => !p.bot || g.players.every((q) => q.bot)).flatMap((p) => p.entity ? [{ p, e: p.entity instanceof Vehicle && p.entity.rider || p.entity }] : [])
 const fallen = (g: Game) => { const all = people(g); return all.length > 0 && all.every((x) => !x.e.alive) }

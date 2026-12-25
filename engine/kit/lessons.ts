@@ -77,13 +77,18 @@ const actsOf = (g: Game, l: LessonOptions): string[] => l.until ? [] : l.do !== 
 interface Class { courses: Course[]; o: LessonsOptions; done: (taught: boolean) => void }
 const running = new WeakMap<Game, Class[]>()
 
+export interface LessonsCall {
+  (list: LessonOptions[], o?: LessonsOptions): Promise<boolean>
+  /** Ends all that are going on, as if they had been learnt. */ skip(): void
+  /** @internal what somebody learns just now, and with which buttons */ of(p: Player): LessonOptions & { acts: string[] } | undefined
+}
 declare module '../game' {
   interface Game {
     /**
      * Teaches what a player has to know, one thing after the other: g.lessons([{ say: 'Hold [sprint] to run', seconds: 1 }, { say: 'Jump the gap', until: () => hero.pos.z > 12, at: ledge }], { once: 'first steps' }).
      * Each stays until it has been done, and comes back if it is not. Everybody learns in their own part of the picture. Await it: true when it was taught, false when they knew it already.
      */
-    lessons: ((list: LessonOptions[], o?: LessonsOptions) => Promise<boolean>) & { /** Ends all that are going on, as if they had been learnt. */ skip(): void; /** @internal */ of(p: Player): LessonOptions & { acts: string[] } | undefined }
+    lessons: LessonsCall
   }
 }
 const SKIP = 'Skip the lessons'

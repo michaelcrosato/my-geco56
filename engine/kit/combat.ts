@@ -402,7 +402,7 @@ export const combatPlugin: Plugin = {
       // What lies in the dark is also taken by hand, from as far as one reaches.
       if (!float && g.inputs.index.has('interact') && by === 'player') g.use(e, { label: 'Take', r: 2, when: (w) => e.visible && (!kit || kit.wants(g, w)), run: take })
       const from = o.toss === undefined ? null : toVec(o.toss, new Vector3(), (x, z) => g.groundAt(x, z), 'g.pickup toss'), T = from ? 0.38 + Math.min(0.3, from.distanceTo(e.pos) * 0.07) : 0, land = e.pos.clone(); let up = 0; if (from) { from.y += 0.6; e.pos.copy(from); e._snap() }
-      g.update((dt) => {
+      const live = (dt: number) => {
         if (!g.entities.includes(e)) return
         if (from && up < T) { up = Math.min(T, up + dt); const k = up / T; e.pos.lerpVectors(from, land, k); e.pos.y += 4 * (0.9 + T) * k * (1 - k); e.yaw = up * 14; return }
         if (away > 0) { away -= dt; if (away <= 0) { e.visible = true; g.fx?.('appear', e.pos) } return }
@@ -412,7 +412,7 @@ export const combatPlugin: Plugin = {
           if (d < r + (w.radius ?? 0.4) && (!kit || kit.wants(g, w))) { take(w); return }
           if (o.magnet && d < o.magnet) { const k = 1 - Math.exp(-(9 - d / o.magnet * 6) * dt); e.pos.x += (w.pos.x - e.pos.x) * k; e.pos.z += (w.pos.z - e.pos.z) * k }
         }
-      })
+      }; g.update(Object.assign(live, { of: e }))
       return e
     }
 
@@ -429,12 +429,12 @@ export const combatPlugin: Plugin = {
     g.use = (e, o) => { check(o, 'UseOptions', 'g.use'); if (e instanceof LevelThing) e = e.entity; if (!(e instanceof Entity)) fail('g.use() needs an entity first.', "Example: g.use(g.prop('chest', { pos: [4, 2] }), { label: 'Open', run: (who) => … })."); if (!g.inputs.index.has(o.action ?? 'interact')) fail(`g.use() needs the "${o.action ?? 'interact'}" action, which this game does not have.`, `Add it: game({ controls: { ${o.action ?? 'interact'}: true, … } }).`); usable.push({ e, o, done: false }) }
     g.zone = (o) => {
       check(o, 'ZoneOptions', 'g.zone'); const e = new Entity(g, { pos: o.pos, tag: o.tag, data: { $zone: o.by ?? 'player' } }), inside = new Set<Entity>(), by = o.by ?? 'player', s = o.size, r = o.r ?? (s ? 0 : 2)
-      g.update((dt) => {
+      const watch = (dt: number) => {
         if (!e.alive) return
         const now = g.all(by).filter((w) => s ? Math.abs(w.pos.x - e.pos.x) <= s[0] / 2 && Math.abs(w.pos.z - e.pos.z) <= s[2] / 2 && Math.abs(w.pos.y - e.pos.y) <= s[1] : w.pos.distanceTo(e.pos) <= r)
         for (const w of now) { if (!inside.has(w)) { inside.add(w); o.enter?.(w, e); if (o.once) { e.remove(); return } } o.stay?.(w, dt) }
         for (const w of [...inside]) if (!now.includes(w)) { inside.delete(w); o.leave?.(w, e) }
-      })
+      }; g.update(Object.assign(watch, { of: e }))
       return e
     }
     g.respawn = (e) => {

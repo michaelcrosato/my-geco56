@@ -2024,7 +2024,7 @@
     {
      "name": "mission",
      "sig": "mission(name?: string, seconds?: number): Promise<boolean>",
-     "doc": "Plays the mission that is on, or the one of this name as soon as it begins, to its end: await bot.mission('Night delivery'). True when it was done, false when it failed; run.why says why. Stops with the reason when it does not know how to go on. It goes where the goals lead, fights, takes and uses what they are about. What it cannot know a goal tells it: m.goal('Ring three times', { at: bell, play: (g, bot) => … })."
+     "doc": "Plays the mission that is on, or the one of this name as soon as it begins, to its end: await bot.mission('Night delivery'). True when it was done, false when it failed: g.missions tells why. Stops with the reason when it does not know how to go on. It goes where the goals lead, and fights, takes and uses what they are about. What it cannot know a goal tells it: m.goal('Ring three times', { at: bell, play: (g, bot) => … })."
     },
     {
      "name": "move",
@@ -3377,7 +3377,7 @@
     },
     {
      "name": "after",
-     "sig": "after(seconds: number, fn: () => void): Handle",
+     "sig": "after(seconds: number, fn: () => void, open?: boolean): Handle",
      "doc": "Calls fn once after some seconds."
     },
     {
@@ -3387,7 +3387,7 @@
     },
     {
      "name": "every",
-     "sig": "every(seconds: number, fn: () => void): Handle",
+     "sig": "every(seconds: number, fn: () => void, open?: boolean): Handle",
      "doc": "Calls fn again and again, first after one interval."
     },
     {
@@ -5848,8 +5848,9 @@
     },
     {
      "name": "guide",
-     "sig": "guide: GuideCall",
+     "sig": "guide(target: null): undefined  or  guide(target: GuideTarget, o?: GuideOptions): Guide",
      "doc": "Shows players where to go: a column of light over the place, a sign that waits at the edge of the screen, a mark on the map, with { route: true } arrows on the ground. g.guide(van), g.guide([40, 12]), g.guide('crate') for the nearest one, g.guide(() => next). There is one at a time: a new one takes the place of the old, g.guide(null) takes it away. It follows what moves and goes with whoever dies. g.hud.goal('…', { at: van }) does it by itself.",
+     "more": "GuideCall",
      "file": "engine/kit/guide.ts"
     },
     {
@@ -5926,8 +5927,9 @@
     },
     {
      "name": "lessons",
-     "sig": "lessons: ((list: LessonOptions[], o?: LessonsOptions) => Promise<boolean>) & { /** Ends all that are going on, as if they had been learnt. */ skip(): void; /** @internal */ of(p: Player): LessonOptions & { acts: string[] } }",
+     "sig": "lessons(list: LessonOptions[], o?: LessonsOptions): Promise<boolean>",
      "doc": "Teaches what a player has to know, one thing after the other: g.lessons([{ say: 'Hold [sprint] to run', seconds: 1 }, { say: 'Jump the gap', until: () => hero.pos.z > 12, at: ledge }], { once: 'first steps' }). Each stays until it has been done, and comes back if it is not. Everybody learns in their own part of the picture. Await it: true when it was taught, false when they knew it already.",
+     "more": "LessonsCall",
      "file": "engine/kit/lessons.ts"
     },
     {
@@ -6028,8 +6030,9 @@
     },
     {
      "name": "music",
-     "sig": "music: MusicPlayer",
+     "sig": "music(name: string | MusicOptions | null, o?: MusicPlayOptions)",
      "doc": "Changes the music with a cross-fade: g.music('track'), g.music({ style: 'orchestral' }), g.music(null). g.music.mood(0..1) follows the action.",
+     "more": "MusicPlayer",
      "file": "engine/audio/audio.ts"
     },
     {
@@ -6202,8 +6205,9 @@
     },
     {
      "name": "race",
-     "sig": "race: RaceCall",
+     "sig": "race(o?: RaceOptions): Race",
      "doc": "Starts a race: g.race({ track }) puts eight karts on the grid, counts down and runs it to the results. People take the last places of the grid. g.race.now is the one that is on.",
+     "more": "RaceCall",
      "file": "engine/kit/racing.ts"
     },
     {
@@ -6244,8 +6248,9 @@
     },
     {
      "name": "replay",
-     "sig": "replay: ReplayCall",
+     "sig": "replay(o?: ReplayOptions): Promise<boolean>",
      "doc": "The last seconds once more in slow motion, from a better place: goals, photo finishes, last blows.",
+     "more": "ReplayCall",
      "file": "engine/kit/replay.ts"
     },
     {
@@ -6274,8 +6279,9 @@
     },
     {
      "name": "rhythm",
-     "sig": "rhythm: RhythmCall",
+     "sig": "rhythm(o?: RhythmOptions): Round",
      "doc": "Plays a song as a whole round of a rhythm game.",
+     "more": "RhythmCall",
      "file": "engine/kit/rhythm.ts"
     },
     {
@@ -6616,8 +6622,9 @@
     },
     {
      "name": "water",
-     "sig": "water: WaterCall",
+     "sig": "water(o?: WaterOptions): Water",
      "doc": "Adds water: g.water({ level: 0, kind: 'ocean' }). Ask it for g.water.height(x, z).",
+     "more": "WaterCall",
      "file": "engine/world/world.ts"
     },
     {
@@ -7612,7 +7619,7 @@
     {
      "name": "goal",
      "sig": "goal(text: string | null, value?: (() => string | number) | HudGoalOptions)",
-     "doc": "What the player should do now. Say where, and g.guide leads there: g.hud.goal('Talk to the miller', { at: miller }). Or what it is about, and it marks what is left, points there and counts: g.hud.goal('Wind the keys', { of: 'key', done: (k) => k.data.wound }). Progress of your own: { value: () => `${n} / 3` }, or that function alone. The same words again change nothing but the options, so it may be called on every step. null when there is nothing to do."
+     "doc": "What there is to do. Say where, and g.guide leads there: g.hud.goal('Talk to the miller', { at: miller }). Or what it is about, and it marks and counts what is left: { of: 'key', done: (k) => k.data.wound }. A function shows your own progress: () => `${n} / 3`. null ends it."
     },
     {
      "name": "health",
@@ -7627,7 +7634,7 @@
     {
      "name": "hint",
      "sig": "hint(text: string | null, o?: HudHintOptions): Promise<void>",
-     "doc": "Teaches while playing: one strip with one lesson, gone once it is done. g.hud.hint('[jump] twice to fly') goes when jump has been used; g.hud.hint('Wake the bell', { done: () => bell.data.awake }) when you say so. A new one comes before an older one, which returns if it is still to be done; the same text again changes nothing, so it may be called on every step. Await it to go on when it is done, or when another took its place. null takes all away. For later: g.hud.hint('[jump] twice to glide', { when: () => hero.dist(gap) < 5, once: 'glide' }). Several lessons one after the other: g.lessons."
+     "doc": "Teaches while playing: one line with one lesson, gone once it is done. g.hud.hint('[jump] twice to fly') goes when jump has been used; { done: () => bell.data.awake } when you say so; { when: () => hero.dist(gap) < 5, once: 'fly' } waits for its moment. A new one comes before an older one, which returns after it. Await it to go on when it is done, or another took its place. null ends all. Several in a row: g.lessons."
     },
     {
      "name": "hit",
@@ -7642,7 +7649,7 @@
     {
      "name": "marker",
      "sig": "marker(to: Entity | Place | (() => Entity | Place | null), o?: HudMarkerOptions): { remove(): void }",
-     "doc": "A sign over a thing or a place, which waits at the edge of the screen while that is out of view. Gives back { remove() }. Of a function it asks in every picture what it is for: () => nearest(). To lead somebody somewhere use g.guide."
+     "doc": "A sign over a thing, a place or what a function says, which waits at the edge of the screen while that is out of view. To show where to go: g.guide."
     },
     {
      "name": "minimap",
@@ -8361,6 +8368,17 @@
      "name": "wander",
      "sig": "wander(r?: number, o?: WanderOptions): Trip",
      "doc": ""
+    }
+   ]
+  },
+  "LessonsCall": {
+   "file": "engine/kit/lessons.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "skip",
+     "sig": "skip()",
+     "doc": "Ends all that are going on, as if they had been learnt."
     }
    ]
   },
@@ -9196,7 +9214,7 @@
     {
      "name": "own",
      "sig": "own(what: T): T",
-     "doc": "Gone when it ends, also when it is done: const crate = m.own(g.prop('crate')), m.own([a, b]). So does what listens or repeats, m.own(g.on('death', 'enemy', count)), m.own(g.every(5, spawn)), and what has to be put right then, m.own(() => gate.open())."
+     "doc": "Gone when it ends, also when it is done: const crate = m.own(g.prop('crate')), m.own([a, b]). Or what has to be put right then: m.own(() => gate.open()). What listens, repeats or is shown goes by itself."
     },
     {
      "name": "pay",
@@ -9232,6 +9250,11 @@
      "name": "until",
      "sig": "until(test: () => T, seconds?: number): Promise<T | false>",
      "doc": "Goes on once test() is true, and gives back its value. With seconds it goes on after that long all the same, and gives back false. Await it."
+    },
+    {
+     "name": "use",
+     "sig": "use(thing: Entity, o?: string | Partial<UseOptions>): Promise<Entity>",
+     "doc": "Goes on once somebody has used it, and gives back who: await m.use(mira, 'Talk'), await m.use(safe, { label: 'Crack it', hold: 3 }). Its button is offered until then, as with g.use."
     },
     {
      "name": "wait",

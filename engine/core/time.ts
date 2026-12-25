@@ -28,7 +28,7 @@ export interface TweenOptions {
   done?: () => void
 }
 
-type Job = { at: number; every: number; fn: () => void; dead: boolean; seq: number }
+type Job = { at: number; every: number; fn: () => void; dead: boolean; seq: number; /** Made by the game itself, with g.after or g.every. */ open?: boolean }
 type Track = { obj: any; key: string; from: any; to: any; kind: 'number' | 'vector' | 'color' }
 type Tween = { t: number; dur: number; ease: (t: number) => number; tracks: Track[]; o: TweenOptions; dead: boolean; resolve?: () => void; dir: 1 | -1 }
 type Until = { test: () => any; resolve: (v: any) => void; dead: boolean }
@@ -46,22 +46,22 @@ export class Clock {
   /** @internal Some code waits for game time to pass. */
   get waiting() { return this.sleeping > 0 || this.untils.length > 0 || this.tweens.some((t) => t.resolve) }
 
-  /** @internal Every timer and wait, with what ends it. */
-  *going(): Generator<[object, () => void]> { for (const x of [...this.jobs, ...this.untils]) if (!x.dead) yield [x, () => { x.dead = true }] }
+  /** @internal The timers of g.after and g.every, each with what ends it. Those by which the engine ends what it has begun are not among them. */
+  *going(): Generator<[object, () => void]> { for (const x of this.jobs) if (x.open && !x.dead) yield [x, () => { x.dead = true }] }
   /** @internal Gives back what forgets every timer and tween made from now on. */
   mark() { const n = this.seq, old = new Set(this.tweens); return () => { for (const j of this.jobs) if (j.seq >= n) j.dead = true; for (const t of this.tweens) if (!old.has(t)) t.dead = true } }
 
   /** Calls fn once after some seconds. */
-  after(seconds: number, fn: () => void): Handle { return this.add(seconds, 0, fn) }
+  after(seconds: number, fn: () => void, open = false): Handle { return this.add(seconds, 0, fn, open) }
   /** Calls fn again and again, first after one interval. */
-  every(seconds: number, fn: () => void): Handle {
+  every(seconds: number, fn: () => void, open = false): Handle {
     if (!(seconds > 0)) fail(`g.every(${seconds}) needs an interval above 0.`, 'Use g.update(fn) for something that runs on every step.')
-    return this.add(seconds, seconds, fn)
+    return this.add(seconds, seconds, fn, open)
   }
-  private add(delay: number, every: number, fn: () => void): Handle {
+  private add(delay: number, every: number, fn: () => void, open: boolean): Handle {
     if (typeof delay !== 'number' || Number.isNaN(delay)) fail(`A timer was given ${delay} as its time.`, 'Pass seconds first, then the function: g.after(1.5, () => …).')
     if (typeof fn !== 'function') fail('A timer was given no function.', 'Pass seconds first, then the function: g.after(1.5, () => …).')
-    const job: Job = { at: this.time + Math.max(0, delay), every, fn, dead: false, seq: this.seq++ }
+    const job: Job = { at: this.time + Math.max(0, delay), every, fn, dead: false, seq: this.seq++, open }
     this.jobs.push(job)
     return { cancel() { job.dead = true }, get done() { return job.dead } }
   }

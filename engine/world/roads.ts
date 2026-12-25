@@ -3,7 +3,7 @@
 import { Vector3 } from 'three'
 import type { Game, Plugin } from '../game'
 import { fail } from '../core/errors'
-import { toVec, type Place } from '../core/math'
+import { clamp, toVec, type Place } from '../core/math'
 import type { City } from './level/places'
 import { trackOf } from './track'
 
@@ -36,7 +36,7 @@ export class Roads {
   /** Is there any road at all, or one so wide? */
   any(wide = 0): boolean { this.learn(); return wide ? this.half.some((h) => h * 2 >= wide) : this.x.length > 0 }
   /** Metres from a place to the middle of the nearest road, so wide or wider. Infinity without one. */
-  near(at: Place, wide = 0): number { this.learn(); const p = toVec(at, _a); let least = Infinity; for (let i = 0; i < this.x.length; i++) if (this.half[i] * 2 >= wide) least = Math.min(least, this.gap(i, p)); return least }
+  near(at: Place, wide = 0): number { this.learn(); const p = toVec(at, _a); let least = Infinity; for (let i = 0; i < this.x.length; i++) if (this.half[i] * 2 >= wide) least = Math.min(least, this.gap(i, p, this.next[i].includes(i + 1))); return least }
   /** The way from one place to another along the roads, as a list of places: g.roads.route(car, shop, { wide: 3 }). Nothing where no road makes it any easier. */
   route(from: Place, to: Place, o: RoadWishes = {}): Vector3[] | undefined {
     this.learn(); const { x, z, half } = this, n = x.length, a = toVec(from, new Vector3(), (u, v) => this.g.groundAt(u, v), 'g.roads.route()'), b = toVec(to, new Vector3(), (u, v) => this.g.groundAt(u, v), 'g.roads.route()'), wide = o.wide ?? 0
@@ -52,7 +52,11 @@ export class Roads {
   }
   /** What it costs to go straight from one place to another, or to a point of a road, over whatever lies there. */
   private rough(a: Vector3, b: Vector3, i = -1): number { const to = i < 0 ? b : _b.set(this.x[i], this.y[i], this.z[i]), d = i < 0 ? Math.hypot(b.x - a.x, b.z - a.z) : this.gap(i, a); return d * (d < 3 || this.g.physics.clear(_c.copy(a).setY(a.y + 1), _d.copy(to).setY(to.y + 1)) ? ROUGH : WALL) }
-  private gap(i: number, p: Vector3) { return Math.hypot(this.x[i] - p.x, this.z[i] - p.z) + Math.max(0, Math.abs(this.y[i] - p.y) - 1.5) * 2 }
+  /** From a place to a point of a road, or to the piece of road that begins there. Height counts twice: whoever stands under a bridge is not on it. */
+  private gap(i: number, p: Vector3, piece = false) {
+    let { [i]: x } = this.x, { [i]: y } = this.y, { [i]: z } = this.z; if (piece) { const dx = this.x[i + 1] - x, dz = this.z[i + 1] - z, k = clamp(((p.x - x) * dx + (p.z - z) * dz) / Math.max(1e-6, dx * dx + dz * dz)); x += dx * k; y += (this.y[i + 1] - y) * k; z += dz * k }
+    return Math.hypot(x - p.x, z - p.z) + Math.max(0, Math.abs(y - p.y) - 1.5) * 2
+  }
 
   /** Builds the network anew when a road has come. */
   private learn() {

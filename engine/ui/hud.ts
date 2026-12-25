@@ -356,8 +356,7 @@ export class Hud {
     } })
   }
   /**
-   * What the player should do now. Say where, and g.guide leads there: g.hud.goal('Talk to the miller', { at: miller }). Or what it is about, and it marks what is left, points there and counts: g.hud.goal('Wind the keys', { of: 'key', done: (k) => k.data.wound }).
-   * Progress of your own: { value: () => `${n} / 3` }, or that function alone. The same words again change nothing but the options, so it may be called on every step. null when there is nothing to do.
+   * What there is to do. Say where, and g.guide leads there: g.hud.goal('Talk to the miller', { at: miller }). Or what it is about, and it marks and counts what is left: { of: 'key', done: (k) => k.data.wound }. A function shows your own progress: () => `${n} / 3`. null ends it.
    */
   goal(text: string | null, value?: (() => string | number) | HudGoalOptions): void {
     const o: HudGoalOptions = typeof value === 'function' ? { value } : check(value, 'HudGoalOptions', 'g.hud.goal') ?? {}, left = (o: HudGoalOptions) => o.of === undefined ? undefined : this.leftOf(o)
@@ -441,9 +440,8 @@ export class Hud {
     if (turn || !this.on.length && this.line.length && !shut || this.one && this.on[0]?.seen > 1.1 && this.line.length > 1) this.pick()
   }
   /**
-   * Teaches while playing: one strip with one lesson, gone once it is done. g.hud.hint('[jump] twice to fly') goes when jump has been used; g.hud.hint('Wake the bell', { done: () => bell.data.awake }) when you say so.
-   * A new one comes before an older one, which returns if it is still to be done; the same text again changes nothing, so it may be called on every step. Await it to go on when it is done, or when another took its place. null takes all away.
-   * For later: g.hud.hint('[jump] twice to glide', { when: () => hero.dist(gap) < 5, once: 'glide' }). Several lessons one after the other: g.lessons.
+   * Teaches while playing: one line with one lesson, gone once it is done. g.hud.hint('[jump] twice to fly') goes when jump has been used; { done: () => bell.data.awake } when you say so; { when: () => hero.dist(gap) < 5, once: 'fly' } waits for its moment.
+   * A new one comes before an older one, which returns after it. Await it to go on when it is done, or another took its place. null ends all. Several in a row: g.lessons.
    */
   hint(text: string | null, o: HudHintOptions = {}): Promise<void> {
     check(o, 'HudHintOptions', 'g.hud.hint'); const { g } = this; if (g.demo) return new Promise(() => { /* nobody learns anything behind the title */ }); if (g.attract?.now) return g.wait(0.1) // and in a clip the computer knows already
@@ -635,7 +633,7 @@ export class Hud {
   }
 
   // ---- things in the world ----
-  /** A sign over a thing or a place, which waits at the edge of the screen while that is out of view. Gives back { remove() }. Of a function it asks in every picture what it is for: () => nearest(). To lead somebody somewhere use g.guide. */
+  /** A sign over a thing, a place or what a function says, which waits at the edge of the screen while that is out of view. To show where to go: g.guide. */
   marker(to: Entity | Place | (() => Entity | Place | null | undefined), o: HudMarkerOptions = {}): { remove(): void } {
     check(o, 'HudMarkerOptions', 'g.hud.marker'); if (typeof to !== 'function' && !(to instanceof Entity)) to = toVec(to, new Vector3(), (x, z) => this.g.groundAt(x, z), 'g.hud.marker'); const s: Sign = { to, o, pins: [] }; this.signs.push(s); this.stick(s)
     return { remove: () => this.pull(s) }

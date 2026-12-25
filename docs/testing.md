@@ -31,7 +31,7 @@ await t.fight('enemy'); t.view([0, 12, 10], t.hero.pos); await t.shot('after the
 - **Scenes**: `await t.start('play', { level: 3, difficulty: 'Hard' })` begins as if chosen in the menu, options too: winning unlocks the next level. `await t.start('title')` shows the title.
 - **Two at one machine**: `await t.start('play', { players: 2 })` (or in `--params`), then `t.who = 1` steers the second.
 - **Driving**: `await t.drive({ skill: 0.4 })` takes the player's wheel to the finish of a `g.race`, or `{ seconds: 20 }`, or `{ until: () => … }`, on any track; it tells `{ place, near, lead, swaps, hits … }`. 0.4 is a beginner, 0.75 knows the game, 1 is an expert.
-- **By itself**: `await t.mash(20)` presses everything at random. `await t.explore({ until: 'boss', seconds: 120 })` plays with sense and tells how it went: `{ end, seconds, killedBy, stuckAt, foes }`. `await t.command({ clumsy: true })` does it with `g.builder` and `g.siege`.
+- **By itself**: `await t.mash(20)` presses everything at random. `await t.explore({ until: 'boss', seconds: 120 })` plays with sense and tells how it went: `{ end, seconds, killedBy, stuckAt, foes }`. `await t.mission('Night delivery')` plays a mission: true if it was done. `await t.command({ clumsy: true })` does it with `g.builder` and `g.siege`.
 - **Seeing**: `await shot('label')`, `view(from, at)`, `log(…)`. `await t.picture('card_1', { size: [512, 288] })` saves the scene without its display into the game's assets, for `image: 'card_1'` on level cards.
 - **Judging**: `expect(value, message)`, `equal(a, b)`, `near(a, b, by)`. `await crowd()` fills the display, `overlaps()` lists what lies on what.
 

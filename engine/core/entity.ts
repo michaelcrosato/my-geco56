@@ -180,6 +180,7 @@ export class Entity {
     this.g._emit(event, this, a)
   }
   /** @internal */ _has(event: string) { return this.handlers.has(event) }
+  /** @internal its listeners, a list for each event */ get _ears() { return this.handlers.values() }
 
   // ---- health ----
   /** Takes health away, with knock-back and effects. Returns the damage done. */
