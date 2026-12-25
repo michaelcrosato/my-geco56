@@ -107,7 +107,7 @@ export class Actor extends Entity {
   private rules?: ActorOptions['step']; private hands: Input; private rest: Input; private eased?: Input; private auto: boolean | 'touch'; private asked: ActorOptions
   private h = 0; private p = 0; private l = 0; private made = new Quaternion(); private body3 = new Object3D(); private mid = new Vector3()
   private own = new Vector3(); private sent = new Vector3(); private was = new Vector3(); private hand = [false, false, false]; private hit?: Entity; private calm = 0; private put = false
-  private power = 0; private spun = 1; private stuck = 0; private inside = 0; private yawWas = 0; private learns: boolean; private learnsTurn: boolean; private motor?: Engine; private seat = new Object3D(); private lost = false; private floor = NaN; private flown = 0; private trace?: Vehicle; private thin = false
+  private burst = 0; private spun = 1; private stuck = 0; private inside = 0; private yawWas = 0; private learns: boolean; private learnsTurn: boolean; private motor?: Engine; private seat = new Object3D(); private lost = false; private floor = NaN; private flown = 0; private trace?: Vehicle; private thin = false
 
   constructor(g: Game, of: Figure, o: ActorOptions) {
     const { rot, ...rest } = o; super(g, standing(rest), new Object3D()); this.asked = o; this.rules = o.step; this._show = o.frame; this.n = { ...o.numbers }; for (const k in this.n) if (!Number.isFinite(this.n[k])) fail(`g.actor: numbers.${k} is ${this.n[k]}.`, 'Give each its value at the start: numbers: { charge: 0 }. Words and lists belong in data.')
@@ -158,7 +158,7 @@ export class Actor extends Entity {
   go(speed: number, grip = Infinity) { const { vel } = this, y = vel.y, f = this.ahead(), keep = grip < Infinity ? Math.exp(-grip * STEP) : 0; vel.addScaledVector(f, -vel.dot(f)).multiplyScalar(keep).addScaledVector(f, speed); if (!this.flies) vel.y = y; return this }
   get kmh() { return Math.round(Math.abs(this.speed) * 3.6) }
   /** The top speed it should have just now: tune.speed with what a boost, a race or cold makes of it. Read it in your step in place of a number of your own. */
-  get top() { return this.tune.speed * this.pace * this._slow * (this.boosting > 0 ? 1 + this.power : 1) }
+  get top() { return this.tune.speed * this.pace * this._slow * (this.boosting > 0 ? 1 + this.burst : 1) }
   private deep(x: number, z: number): number { return this.g.water?.depth?.(x, z) ?? 0 }
   /** What lies under it, measured at its bow, its stern and both sides: { y, pitch, roll, gap, kind, deep }. A craft that lies on the ground or the water: me.pos.y = f.y; me.pitch = f.pitch; me.roll = f.roll. */
   under(): Under {
@@ -197,7 +197,7 @@ export class Actor extends Entity {
   /** Presses its controls by code, until told otherwise, while no person steers it: me.drive({ move: [0.4, 1], hold: ['gas'] }). */
   drive(o: InputSetOptions) { this.hands.set(o); return this }
   /** A burst of speed, through me.top: seconds long, power is the extra speed (0.3 is 30 % more). */
-  boost(seconds = 1, power = 0.35) { this.power = this.boosting > 0 ? Math.max(this.power, power) : power; this.boosting = Math.max(this.boosting, seconds); this.emit('boost', { seconds, power }); return this }
+  boost(seconds = 1, power = 0.35) { this.burst = this.boosting > 0 ? Math.max(this.burst, power) : power; this.boosting = Math.max(this.boosting, seconds); this.emit('boost', { seconds, power }); return this }
   /** @internal */ override get label() { const t = [...this.tags].find((x) => x !== 'sinks'); return `${this.constructor.name} "${this.name || t || '#' + this.id}"` }
   /** Loses control for a moment, as when something hits it: it spins, and its step gets no buttons. Returns whether it worked. */
   spinOut(seconds = 1.1, o: { from?: Entity; keep?: number; toss?: number } = {}) { if (this.safe > 0 || this.spinning > 0 || !this.alive) return false; this.spinning = this.spun = seconds; this.boosting = 0; this.vel.multiplyScalar(o.keep ?? 0.35); if (o.toss) this.vel.y += o.toss; this.safe = seconds + 1.2; this.emit('spinout', { from: o.from }); return true }
@@ -249,7 +249,7 @@ export class Actor extends Entity {
     if (this.body) { if (!this.put) pos.copy(was); vel.copy(sent) } else { if (!this.put) pos.copy(was).addScaledVector(sent, dt); vel.copy(own) } this.hit = undefined
     // What it is made of walks along. How well it turns is seen while it does.
     if (this.who) { const s = Math.sin(-this.yaw), c = Math.cos(-this.yaw); this.who.vel.set(own.x * c + own.z * s, own.y, -own.x * s + own.z * c) }
-    if (this.learns) { const T = this.tune; T.speed = Math.max(T.speed, Math.hypot(own.x, own.z) / Math.max(1, this.pace * (this.boosting > 0 ? 1 + this.power : 1))); T.brake = T.speed * 0.8 } const turn = Math.abs(wrapAngle(this.yaw - this.yawWas)) / dt; this.yawWas = this.yaw; if (this.learnsTurn && Math.abs(this.steer) > 0.5 && own.lengthSq() > 9 && turn < 9) this.tune.turn = clamp(damp(this.tune.turn, turn / Math.abs(this.steer), 1.5, dt), 0.3, 5)
+    if (this.learns) { const T = this.tune; T.speed = Math.max(T.speed, Math.hypot(own.x, own.z) / Math.max(1, this.pace * (this.boosting > 0 ? 1 + this.burst : 1))); T.brake = T.speed * 0.8 } const turn = Math.abs(wrapAngle(this.yaw - this.yawWas)) / dt; this.yawWas = this.yaw; if (this.learnsTurn && Math.abs(this.steer) > 0.5 && own.lengthSq() > 9 && turn < 9) this.tune.turn = clamp(damp(this.tune.turn, turn / Math.abs(this.steer), 1.5, dt), 0.3, 5)
     if (!this.lost && own.y < -9 && !this.flies && pos.y < (g.terrainHeight?.(pos.x, pos.z) ?? -Infinity) - 4) { this.lost = true; warn(`${this.label} has fallen through the ground.`, 'Your step decides how high it is. me.settle(dt) keeps it on the ground and the water: call it first.') }
   }
   /** Out of its water it does not go: what would carry it ashore is turned along the shore. */

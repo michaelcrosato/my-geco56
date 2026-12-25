@@ -278,3 +278,14 @@ test('missions and lessons are the same for everybody online: failing, trying ag
   await s.until(() => !!document.querySelector('[data-id="again"]') || true); const asked = await s.all(() => !!document.querySelector('[data-id="again"]')), who = s.pages[asked.indexOf(true)]; assert.ok(who, 'somebody is asked'); await who.eval(() => { document.querySelector('[data-id="again"]').click() }); await s.until((g) => g.state.log.includes('try 2') && g.count('crate') === 1)
   await s.pages[1].eval((g) => { g.net.send('$giveup', g.missions.now.id) }); await s.until((g) => g.state.log.at(-1) === 'over false' && !g.missions.now && g.count('crate') === 0); await s.play(60); await s.same(); const logs = await s.all((g) => g.state.log); assert.deepEqual(logs[0], logs[1]); assert.deepEqual((await s.problems()).flat(), []); await s.close()
 })
+test('abilities are the same for everybody online: aimed, wound up, taken back, by people and by the computer, and time goes slower for nobody', async () => {
+  const s = await room(2, `import { game } from 'geco'
+game({ title: 'Net abilities', controls: { slam: true, dash: true, attack: true }, players: { min: 1, max: 3, online: true, bots: true }, play(g) {
+  g.plane({ size: 60, mat: 'olive' }); const log: any[] = g.state.log = []; g.state.slow = 1; g.update(() => { g.state.slow = Math.min(g.state.slow, g.speed) }); for (const p of g.players) {
+    const h: any = g.character('knight_m', { pos: [p.index * 4 - 4, 0], control: p, hp: 1e4, team: 't' + p.index }); if (p.bot) g.bot(p, 'fighter', { skill: 0.8 })
+    g.abilities(h, { slam: { every: 0.5, aim: { size: 2, reach: 8 }, run: (at) => { log.push(['slam', p.index, at.x, at.z, g.time]); g.explode(at, { r: 2, damage: 12, from: h }) } }, dash: { every: 0.5, charge: 0.5, run: (_at, k) => { log.push(['dash', p.index, k, g.time]); h.power('Haste', { seconds: 1, speed: 1.5 }) } } }) }
+} })`)
+  await s.pages[0].eval((g) => { let t = 0; g.state.beat = setInterval(() => { t++; g.player.input.set({ hold: t % 3 ? ['slam'] : [], point: [Math.sin(t) * 5, Math.cos(t) * 5] }) }, 250) }); await s.pages[1].eval((g) => { let t = 0; g.state.beat = setInterval(() => { t++; g.player.input.set({ hold: t % 3 ? ['dash'] : [], dir: { x: Math.sin(t), z: 0.3 } }) }, 200) })
+  await s.play(360); await s.same(); const logs = await s.all((g) => g.state.log.map((x) => x.join())), n = Math.min(logs[0].length, logs[1].length), of = (what, who) => logs[0].filter((x) => x.startsWith(`${what},${who}`)).length
+  assert.deepEqual(logs[0].slice(0, n), logs[1].slice(0, n)); assert.ok(of('slam', 0) > 2 && of('dash', 1) > 2, `${of('slam', 0)} slams, ${of('dash', 1)} dashes`); assert.deepEqual(await s.all((g) => g.state.slow), [1, 1]); assert.deepEqual((await s.problems()).flat(), []); await s.close()
+})

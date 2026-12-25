@@ -94,7 +94,7 @@ export class Hero extends Prop {
     if (this.parent) return; const w = this.walker, g = this.g; this.rooted = Math.max(0, this.rooted - dt); if (this.player && this.steers && this.alive) this.steer(this.player); if (!this.alive) this.wish.set(0, 0, 0)
     if ((this as any)._route && this.alive) { w.mover.grounded = true; return }
     if (this.skills.step(dt)) return
-    const still = this.rooted > 0, top = (this.crouching ? this.walkSpeed * 0.85 : this.sprinting ? this.sprintSpeed : this.run ? this.speed : this.walkSpeed) * this.pace; w.top = Math.max(this.speed, top); w.want.copy(this.wish).multiplyScalar(still ? 0 : top); const wish = this.wish.lengthSq(), hard = w.step(dt)
+    const still = this.rooted > 0, top = (this.crouching ? this.walkSpeed * 0.85 : this.sprinting ? this.sprintSpeed : this.run ? this.speed : this.walkSpeed) * this.pace * this._slow; w.top = Math.max(this.speed, top); w.want.copy(this.wish).multiplyScalar(still ? 0 : top); const wish = this.wish.lengthSq(), hard = w.step(dt)
     if (hard > 2.2) { this.emit('land', hard); this.sound('land', clamp(hard / 18, 0.15, 0.8)); if (hard > 9) g.fx?.('land', this.pos, { scale: clamp(hard / 14, 0.5, 1.5) * this.height }) }
     if (!this.strafe && !still && wish > 0.01) this.skills.turn(this.wish.x, this.wish.z, dt, this.turnRate)
     const s = this.pacing; if (this.grounded && s > 1) { this.stepped += s * dt; if (this.stepped > clamp(1 + s * 0.16, 1.1, 2.4) * Math.sqrt(this.height / 1.6)) { this.stepped = 0; const on = (w.mover.ground?.data.surface as string) ?? g.surfaceAt?.(this.pos.x, this.pos.z) ?? 'stone'; this.emit('step', on); if (this.player) { this.sound('footstep_' + on, 0.3); if (s > 4) g.fx?.('step', this.pos, { amount: 0.6, scale: this.height * 0.7 }) } } }

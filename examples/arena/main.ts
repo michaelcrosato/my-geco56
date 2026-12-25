@@ -16,7 +16,7 @@ game({
   players: { min: 1, max: 4, bots: true, online: true },
   page: { about: 'Up to four animals shove each other off arenas that fall apart under them. The last one standing takes the round.', icon: 'cake', color: '#e0709a' },
   hub: { genre: 'Action', tags: 'arcade, party, physics', goal: 'Win three rounds: stay on while the others fall', play: ['shared-world versus 2-4', 'parallel', 'same-screen versus 2-4'], label: 'rounds', minutes: 4, model: 'Claude Opus 5.6', effort: 'high', harness: 'Claude Code' },
-  menu: { picks: { animal: { label: 'Animal', items: KINDS.map((id) => ({ id, model: id })) } }, howto: '[dash] into the others to shove them off. [jump] over whatever comes along the floor. Whoever is out blows from a cloud.' },
+  menu: { picks: { animal: { label: 'Animal', items: KINDS.map((id) => ({ id, model: id })) } }, howto: '[dash] into the others to shove them off. Hold it first, and they fly. [jump] over whatever comes along the floor. Whoever is out blows from a cloud.' },
   challenges: [
     { id: 'one-off', verb: 'hit', seconds: 15, goal: 'Shove somebody off the cake', bots: 3, score: (g) => g.state.match.knocks(g.player), tip: '[dash] into them near the edge' },
     { id: 'stay-on', verb: 'balance', kind: 'hold', seconds: 10, goal: 'Stay on the cake', bots: 3 },
@@ -36,12 +36,13 @@ game({
         g.sky.set({ time: a.time }, 1.5); lamp.enabled = a.time === 'night'; floor = g.floor(a.floor); const y = floor.pos.y; for (const [kind, o] of n > 3 ? a.dangers : a.dangers.slice(0, -1)) g.hazard(kind, o)
         m.place([[-d, y, -d], [d, y, d], [d, y, -d], [-d, y, d]], (p, at) => {
           if (p.bot) g.bot(p, 'brawler', { skill: 0.35 + n * 0.1 })
-          return g.creature((p.data.animal as typeof KINDS[number]) ?? KINDS[p.index % 4], { pos: at, scale: 1.7, physics: 'ball', mass: 60, control: p, camera: false })
+          const who = g.creature((p.data.animal as typeof KINDS[number]) ?? KINDS[p.index % 4], { pos: at, scale: 1.7, physics: 'ball', mass: 60, control: p, camera: false })
+          g.abilities(who, { dash: { every: 0.65, charge: 0.6, pace: 0.8, run: (_at, power) => { who.dash({ speed: who.speed * (2.3 + 1.2 * power) }); if (power > 0.3) g.shove(who, { power, lunge: 0 }) } } }); return who
         })
         g.camera.follow(g.players.map((p) => p.entity!), { mode: 'group' })
       },
     })
     // Now and then a sweet lands where the floor will hold. Whoever eats it grows: hard to shove for a while, but heavy on thin ground.
-    g.every(8, () => { if (match.running) g.pickup({ shape: 'heart', scale: 1.5, pos: floor.random(), life: 7, get: (who) => { who.resize(who.height * 1.5); g.after(6, () => who.alive && who.resize(who.height / 1.5)) } }) })
+    g.every(8, () => { if (match.running) g.pickup({ shape: 'heart', scale: 1.5, pos: floor.random(), life: 7, get: (who) => { who.power('Big', { seconds: 6, icon: 'heart', color: '#ff7fa8', start: (who) => who.resize(who.height * 1.5), end: (who) => who.alive && who.resize(who.height / 1.5) }) } }) })
   },
 })

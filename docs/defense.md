@@ -23,7 +23,7 @@ By itself: a ring of choices round the plot (on phones a tray at the thumb) with
 - `waves: 12` invents them: somebody new every wave or two, a boss at the end, later levels of the menu harder. With `foes` only those listed come: `{ grunt: {}, wasp: {…}, warlord: {} }`.
 - **Fights**: every tower has a shot, an impact and a sound of its own; the music steps back. A hard blow stops a foe for a moment. Together: chilled + blast or bolt `Shatter`, chilled + lightning `Conduct`, burning + blast `Flashfire`, burning + magic `Meltdown` (25 to 40 % more). Rows of 3, 5, 8, 12 foes pay as many coins; `streaks: ['Nice', …]` names them, `false` ends both names. Event `'streak'`, `(n)`.
 - `relief: 8` coins for every life a wave cost (easy 12, hard 0), so that one bad wave is not the end. `lean: false` keeps the view still.
-- `power: { label: 'Ring the bell', icon: 'bell', every: 45, run: (s) => { for (const f of s.foes) f.afflict('freeze') } }` gives the castle something to do.
+- `power: { label: 'Ring the bell', icon: 'bell', every: 45, run: (s) => { for (const f of s.foes) f.afflict('freeze') } }` gives the castle something to do. More of them, or one that is aimed at the road: `g.abilities(g.player, { star: { every: 24, aim: { size: 2 }, run: (at) => … } })`, page `abilities`.
 - `level` follows `g.option('difficulty')`: health, speed, lives and pay change with it.
 - `onWave onClear onLeak onWin onLose`; `onWin` replaces the panel. Read `siege.n`, `siege.foes`, `g.state.lives`; events `'wave'`, `'wave_clear'`, `'boss'`, `'leak'`.
 - Two roads: two `paths` on the board. `road: 1` in a wave takes the second only.

@@ -10,7 +10,7 @@ const hold = (s, on) => s.eval((g, on) => { g.player.input.set({ hold: on ? ['in
 /** Every kind of kit in a few small scenes, each with something under way when it is left. */
 const KITS = `import { game, THREE } from 'geco'
 const ROAD = [[14, -4], [6, -4], [4, 0], [6, 4], [-2, 4], [-4, 0], [-8, 0], [-14, 0]] as any
-game({ title: 'Rounds', controls: { move: true, pointer: true, confirm: true, cancel: true, interact: true, fire: true, jump: true, sprint: true }, players: { max: 2, bots: true }, play(g) { g.plane({ size: 20 }) }, scenes: {
+game({ title: 'Rounds', controls: { move: true, pointer: true, confirm: true, cancel: true, interact: true, fire: true, jump: true, sprint: true, slam: true, dash: true, heal: true }, players: { max: 2, bots: true }, play(g) { g.plane({ size: 20 }) }, scenes: {
   ward(g: any) {
     const l = g.level('#########\\n#...#...#\\n#...+...#\\n#...#...#\\n#########', { style: 'asylum' }), hero = g.character('real_nurse_f', { pos: l.at(2, 2), control: true, camera: 'first', hp: 100 }); hero.torch({ battery: 60 }); hero.arm('pistol'); hero.arm('shotgun')
     for (const [k, c, r] of [['safe', 1, 1], ['lever', 6, 1], ['valve', 7, 3], ['generator', 5, 3], ['fusebox', 7, 1]] as const) g.device(k, { at: l.at(c, r), ...(k === 'safe' ? { code: '1934' } : {}) })
@@ -43,6 +43,11 @@ game({ title: 'Rounds', controls: { move: true, pointer: true, confirm: true, ca
     void g.lessons([{ say: 'Hold [sprint] to run', seconds: 5 }, { say: 'Press [jump]' }]); void g.mission('Milk', async (m: any) => { m.goal('Get in', { at: van }); m.own(g.box({ pos: [2, 1, 9] })); g.on('ping', () => {}); g.every(0.2, () => {}); g.light({ pos: [0, 2, 9] }); void m.say(ann, 'It is late.'); await m.until(() => van.rider === hero); m.limit(40); m.goal('To the end', { at: [30, 30], route: true }); m.fail(() => g.time > 1.2, 'No'); await m.near([30, 30]) })
     void g.mission('Letters', async (m: any) => { m.goal('Three letters', { of: 'letter' }); for (let i = 0; i < 3; i++) g.pickup({ shape: 'gem', pos: [i * 3, 8], tag: 'letter' }); await m.wait(60) }, { follow: false }); g.after(0.5, () => { van.enter(hero) })
   },
+  spells(g: any) {
+    g.plane({ size: 60 }); const hero = g.character('knight_m', { pos: [0, 0], control: g.players[0], hp: 100 }); g.camera.follow(hero, 'top'); for (const x of [3, 4, 5]) g.box({ pos: [x, 5], hp: 50, tag: 'enemy' })
+    g.abilities(hero, { slam: { every: 3, stock: 2, aim: true, run: (at: any) => { g.explode(at, { r: 2, damage: 9, from: hero }) } }, dash: { charge: 0.3, run() {} }, heal: { every: 5, run() {} } }); hero.power('Chilli', { seconds: 1, speed: 1.5, fx: 'aura' }); hero.power('Snow', { uses: 3 }); hero.mod('mud', { speed: 0.5 })
+    const i = g.players[0].input; i.set({ hold: ['slam'] }); g.after(0.4, () => i.set({ hold: [] })); g.after(0.6, () => i.set({ hold: ['dash'] })); g.after(1.2, () => i.set({ hold: ['dash', 'slam'] })); g.after(1.4, () => { i.set({ hold: [] }); void g.aim({ text: 'Where?' }) })
+  },
   yard(g: any) {
     g.world({ biome: 'meadow', size: 80 }); const hero = g.character('knight_m', { pos: [0, 0], control: true, hold: { right: 'sword_long' }, fight: true }); for (let i = 0; i < 9; i++) g.box({ pos: [i - 4, 3 + i, 6], size: 0.5 + i / 9, body: 'dynamic' }); g.foe = g.character('orc', { pos: [3, 3], brain: 'melee', hp: 9, corpse: 0.1 })
     const mesh = new THREE.Mesh(new THREE.TorusGeometry(1, 0.2), new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(document.createElement('canvas')) })); g.scene.add(mesh); const many = new THREE.InstancedMesh(new THREE.BoxGeometry(), mesh.material, 9); g.scene.add(many); g.after(0.3, () => { g.foe.die(); g.shatter(g.box({ pos: [2, 1, 2] })) })
@@ -51,7 +56,7 @@ game({ title: 'Rounds', controls: { move: true, pointer: true, confirm: true, ca
 test('six rounds of every kit leave as much behind as one: nothing', async () => {
   const s = await play(KITS, { tool: { scene: 'ward' } })
   const round = (name) => s.eval(async (g, name) => { g.over = false; g.go(name, {}, 0); await __geco.run(1.7); const m = g.render.info; let nodes = 0; g.scene.traverse(() => nodes++); return { geometries: m.shapes, textures: m.pictures, entities: g.entities.length, nodes, bodies: g.physics.world.bodies.len(), lamps: g.render.lamps.length, page: document.querySelectorAll('*').length } }, name)
-  const most = (a) => Object.fromEntries(Object.keys(a[0]).map((k) => [k, Math.max(...a.map((x) => x[k]))])), names = ['ward', 'watch', 'board', 'track', 'gates', 'finale', 'ring', 'arena', 'errand', 'yard'], bad = []
+  const most = (a) => Object.fromEntries(Object.keys(a[0]).map((k) => [k, Math.max(...a.map((x) => x[k]))])), names = ['ward', 'watch', 'board', 'track', 'gates', 'finale', 'ring', 'arena', 'errand', 'spells', 'yard'], bad = []
   for (const name of names) { const r = []; for (let i = 0; i < 7; i++) r.push(await round(name)); const first = most(r.slice(1, 4)), last = most(r.slice(4)); for (const k in last) if (last[k] > first[k] + (k === 'nodes' || k === 'entities' || k === 'page' ? 6 : 0)) bad.push(`${name}: ${k} ${r.map((x) => x[k]).join(' ')}`) }
   assert.deepEqual(bad, []); assert.deepEqual(await s.errors(), []); await s.close()
 })
