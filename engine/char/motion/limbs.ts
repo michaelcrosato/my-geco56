@@ -6,7 +6,7 @@
 // What solve() takes: the pose after joins and springs, in G and P. Of a leg count the places of hip, foot and ball and the turns of all four
 // bones, not the place of the knee: whoever moves a hip or a foot leaves the rest to this. What it leaves: G and P, right for all 22 bones.
 // The turns in the parent (q) and hip stay as they were, so the bones have to be written from G.
-import { Matrix4, Quaternion, Vector2, Vector3 } from 'three'
+import { Matrix4, Quaternion, Vector2, Vector3, type Object3D } from 'three'
 import { clamp, damp, lerp, smooth, wrapAngle } from '../../core/math'
 import type { Cue, Hold } from './cue'
 import { stepsAt } from './drive'
@@ -41,6 +41,15 @@ const into = (g: Grip, m: Matrix4 | null, v: Vector3, place: boolean) => { if (!
 export const gripDrawn = (g: Grip, to: Vector3) => out(g, drawn(g), to.set(g.at.x, g.at.y, g.at.z), true)
 /** Which way something of a grip points on this frame: its out, or its along. */
 export const wayDrawn = (g: Grip, way: V3, to: Vector3) => out(g, drawn(g), to.set(way.x, way.y, way.z), false)
+
+/**
+ * The middle of each closed hand from its wrist, for Limbs: where a model says that things are held (sockets), in the axes of root, which is the space of its poses. To be asked while the model still
+ * stands as it was stored. Nothing if it does not say so.
+ */
+export function palmsOf(root: Object3D, sockets: Record<string, { bone?: string; pos?: readonly number[] }> | undefined, wrists: readonly (Object3D | undefined)[], find: (bone: string) => Object3D | undefined): [V3, V3] | undefined {
+  root.updateWorldMatrix(true, true); const undo = new Matrix4().copy(root.matrixWorld).invert(), at = (o: Object3D, p: readonly number[]) => new Vector3(p[0], p[1], p[2]).applyMatrix4(o.matrixWorld).applyMatrix4(undo)
+  const [L, R] = (['left', 'right'] as const).map((side, i) => { const so = sockets?.[side], bone = so?.bone ? find(so.bone) : undefined, wrist = wrists[i]; return bone && wrist && so?.pos ? at(bone, so.pos).sub(at(wrist, [0, 0, 0])) : undefined }); return L && R ? [L, R] : undefined
+}
 
 // ---- limbs ----
 /** What is left of a difference in place and speed: it dies away without a swing, alike at every rate of pictures. */
@@ -137,7 +146,7 @@ export class Limbs {
   /** Learned from the last footfall, in the model: how far aside the ball comes down, and how far ahead of half the way that a foot stands. */ private wide: number; private fore: number
   /** Lengths of the bones; left shoulder and hip at rest; the length of a leg, and of a foot from heel to ball; the ball over the ground at rest; the heel from the ankle. */
   private readonly len: Float32Array; private readonly shoulder: Vector3; private readonly hip: Vector3; private readonly leg: number; private readonly foot: number; private readonly sole: number; private readonly heel: Vector3
-  /** palms: the middle of each closed hand from its wrist, at rest. Without it they are guessed from the forearm. */
+  /** palms: the middle of each closed hand from its wrist, at rest (palmsOf). Without it they are guessed from the forearm, which is up to 6 cm out. */
   constructor(private readonly body: Measures, private readonly below: Below, palms?: readonly [V3, V3]) {
     const { off, hip } = body, ankle = hip.y + off[B.thighL * 3 + 1] + off[B.thighL * 3 + 4] + off[B.footL * 3 + 1], toe = Math.hypot(off[B.toeL * 3], off[B.toeL * 3 + 2])
     this.len = Float32Array.from({ length: 22 }, (_, i) => i ? Math.hypot(off[i * 3], off[i * 3 + 1], off[i * 3 + 2]) : 0); this.leg = this.len[B.footL] + this.len[B.footL - 1]; this.sole = ankle + off[B.toeL * 3 + 1]; this.heel = new Vector3(0, -ankle, -0.36 * toe); this.foot = 1.36 * toe
