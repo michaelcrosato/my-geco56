@@ -147,7 +147,7 @@ export class Caster {
   }
   /** It happens. */
   fire(a: PlayerAbility, at: Vector3, power: number, face: boolean) {
-    const { g } = this, e = this.who as any, { o } = a; if (o.every) { if (a.stock === a.most) a.left = o.every; a.stock-- } a.uses++; if (face && e && !e.strafe && at.distanceToSquared(e.pos) > 0.05) e.face?.(at)
+    const { g } = this, e = this.who as any, { o } = a; if (o.every) { if (a.stock === a.most) a.left = o.every; a.stock-- } a.uses++; if (o.charge && power > 0.3 && this.mine) this.p.camera.punch(7 * power); if (face && e && !e.strafe && at.distanceToSquared(e.pos) > 0.05) e.face?.(at)
     guard(`ability "${a.name}"`, () => { const r = o.run(at, power, e ?? this.p) as Promise<unknown> | undefined; if (typeof r?.then === 'function') r.then(undefined, (x) => guard(`ability "${a.name}"`, () => { throw x })) }); g.emit('ability', this.p, a.name, at, power)
   }
   /** Not now. It is said once, not on every press of somebody who hammers the button. */

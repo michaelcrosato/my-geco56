@@ -32,9 +32,11 @@ interface Cell extends Round { box: HTMLElement }
 interface Row { c: Caster; hud: Hud; cells: Map<string, Cell> }
 /** What is seen of one who aims. */
 interface Sight { aim: Aiming; main: Decal; reach?: Decal; feet: Map<Entity, Decal>; at: Vector3; yaw: number; ok: boolean; /** Light on its rim, and how much of it. */ wall?: Mesh; k: { value: number }; /** The camera leans over to it, until this is called. */ lean?: () => void; /** The camera that looks over his shoulder meanwhile, so that he does not stand before it. */ over?: CameraRig; had?: Entity | 'place'; color: Color; pin?: HTMLElement; hud?: Hud; html: string }
-interface Wind { a: PlayerAbility; fx?: Effect; sound?: { stop(fade?: number): void }; full: boolean; next: number; big: number }
+interface Wind { a: PlayerAbility; /** Behind his shoulder or in his eyes the picture draws in meanwhile, until this is called. */ draws?: () => void; fx?: Effect; sound?: { stop(fade?: number): void }; full: boolean; next: number; big: number }
 /** All dials of one body on one display: in a corner of it, or over the head. */
 interface Bunch { hud: Hud; el: HTMLElement; over: boolean; dials: Map<Power, HTMLElement> }
+/** Degrees that the cameras at eye level see. */
+const EYES = { first: 74, third: 58 }
 const NO = new Color('#ff4a35'), _v = new Vector3(), _c = new Color(), _h = { h: 0, s: 0, l: 0 }, div = (cls: string, html = '', tag = 'div') => { const e = document.createElement(tag); e.className = cls; e.innerHTML = html; return e }
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 
@@ -144,12 +146,12 @@ export class Display {
   /** It has been done once more by hand. */ done(name: string) { this.known.set(name, (this.known.get(name) ?? 0) + 1) }
 
   // ---- strength that gathers ----
-  private let(w: Wind) { w.fx?.stop(0.12); w.sound?.stop(0.07) }
+  private let(w: Wind) { w.draws?.(); w.fx?.stop(0.12); w.sound?.stop(0.07) }
   private wind(c: Caster, dt: number) {
     const { g } = this, { who, now: a, p } = c, k = a?.o.charge ? a.charge : 0; let w = this.winds.get(c); if (w && (w.a !== a || !k)) { this.let(w); this.winds.delete(c); w = undefined } if (!a || k < 0.05) return
     if (!w) {
       const seconds = Math.round(a.o.charge! * 20) / 20, big = who ? clamp(tallness(who) / 1.8, 0.5, 2.6) : 1; let r = this.sounds.get(seconds); if (!r) this.sounds.set(seconds, r = winding(seconds)); const color = this.hue(c)
-      this.winds.set(c, w = { a, big, fx: who && g.fx?.('charge', who, { on: who, color, scale: 0.3 * big, sfx: false }), sound: g.sfx?.(r, { at: who, vary: 0 }), full: false, next: 0 })
+      this.winds.set(c, w = { a, big, fx: who && g.fx?.('charge', who, { on: who, color, scale: 0.3 * big, sfx: false }), sound: g.sfx?.(r, { at: who, vary: 0 }), full: false, next: 0, draws: c.mine && p.camera.mode in EYES ? p.camera.hint({ at: [0, 0, 0], r: 1e5, fov: 0.9 * (p.camera.o.fov ?? EYES[p.camera.mode as 'first']) }) : undefined })
     }
     if (w.fx) { w.fx.scale = w.big * (0.3 + 0.55 * k); w.fx.amount = 0.35 + 0.65 * k } if (k < 1) return
     // Full: a flash, a note, a jolt in the hand, and from then on everything trembles a little.
