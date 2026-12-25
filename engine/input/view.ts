@@ -192,11 +192,25 @@ export class View {
         const c = d.g.render.toScreen(_a, p.view), l = 0.34 * s.rect.h; point.x = clamp((c.x - s.rect.x + s.aimX * l) / s.rect.w); point.y = clamp((c.y - s.rect.y - s.aimY * l) / s.rect.h)
       }
     } else point.active = on && (s.kind === 'keyboard' ? k.inside && (d.inputs.usesPointer || now - k.movedAt < 6000 || point.down) : s.kind === 'touch' ? point.down : !d.inputs.stepping)
-    point.write(v, at); if (!on) return
-    const over = look(d.g, rig, at.x, at.y, { aim: turns, slack: turns && !at.moved ? 0 : s.kind === 'touch' ? 26 : point.slack, self: d.inputs.usesPointer ? undefined : this.self(p), high: s.rect.h }, _g)
+    const { aims } = s, pull = aims && !aims.winds ? this.mark(p, s, turns, now) : undefined; point.write(v, at); if (aims) v.setUint8(37, v.getUint8(37) | (aims.winds ? 0 : 8) | (s.go ? 16 : 0) | (s.off ? 32 : 0)); s.go = s.off = false; if (!on) return
+    const over = pull ? this.out(p, s, pull) : look(d.g, rig, at.x, at.y, { aim: turns, slack: turns && !at.moved ? 0 : s.kind === 'touch' ? 26 : point.slack, self: d.inputs.usesPointer ? undefined : this.self(p), high: s.rect.h }, _g)
     s.overThing = !!over && (over.maxHp > 0 || over._has('click') || over._has('interact'))
     v.setFloat32(24, _g.x, true); v.setFloat32(28, _g.y, true); v.setFloat32(32, _g.z, true); v.setUint16(22, d.inputs.refOf(over), true)
     const put = (o: number, value: number) => { const n = Math.round(clamp(value * 200, -127, 127)); v.setInt8(o, n); return value - n / 200 }
     s.lookX = put(38, s.lookX); s.lookY = put(39, s.lookY)
+  }
+
+  // ---- setting a mark ----
+  /** Is there something that points now, a mouse, a finger or the right stick? Else the rules move the mark with the stick. Gives how far it is pulled away from somebody, if that is how it points. */
+  private mark(p: Player, s: Seat, turns: boolean, now: number): { x: number; y: number } | undefined {
+    const { d } = this, k = d.keys, { point } = s, first = p.camera.mode === 'first', from = s.pulls.get(s.aims!.own ?? '')?.from
+    if (s.kind === 'touch') { point.active = first || point.down || !!s.pull; return from && !first ? s.pull : undefined }
+    if (s.kind === 'keyboard') { point.active = s.mouse && (turns || k.inside && now - k.movedAt < 60000); return }
+    const stick = !turns && from && now < s.aimUntil ? { x: s.aimX, y: s.aimY } : undefined; point.active = first || !!stick || d.inputs.usesPointer && !d.inputs.stepping; return stick
+  }
+  /** Where a mark lies that is pulled out of somebody. */
+  private out(p: Player, s: Seat, pull: { x: number; y: number }): undefined {
+    const { from, reach } = s.pulls.get(s.aims!.own!)!, e = from!._ob.position, sn = Math.sin(p.camera.yaw), c = Math.cos(p.camera.yaw), x = e.x + (-c * pull.x + sn * pull.y) * reach, z = e.z + (sn * pull.x + c * pull.y) * reach
+    _g.set(x, this.d.g.physics.ground(x, z, e.y + 2.5, from)?.y ?? e.y, z)
   }
 }

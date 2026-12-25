@@ -81,6 +81,68 @@ export const STYLE = `
   position: absolute; z-index: 2; right: -6%; top: -4%; min-width: 1.7em; box-sizing: border-box; padding: .28em .42em; border-radius: 1em; background: rgba(12,16,26,.86);
   box-shadow: 0 0 0 1.5px rgba(255,255,255,.6); font-size: 1.15em; font-weight: 800; line-height: 1; text-align: center; text-decoration: none
 }
+/* abilities: a face, the seconds that are left, a ring for strength that gathers, there again, not now, and back to the button for never mind */
+.geco-btn > i { position: absolute; inset: .3em; border-radius: 50%; overflow: hidden }
+.geco-btn > i > img { width: 100%; height: 100%; object-fit: cover; display: block; transition: filter .2s }
+.geco-btn > b {
+  position: absolute; z-index: 2; inset: 0; display: grid; place-items: center; font: 800 2.5em/1 var(--g-font,system-ui),system-ui,sans-serif;
+  text-shadow: 0 0 .24em rgba(0,0,0,.95),0 .06em .1em rgba(0,0,0,.9)
+}
+.geco-btn.ui-counts > span { opacity: 0 }
+.geco-btn.ui-counts > svg, .geco-btn.ui-counts > em { opacity: .22; transform: none }
+.geco-btn.ui-wait > i > img { filter: grayscale(.85) brightness(.6) }
+.geco-btn.ui-skill::before { box-shadow: inset 0 0 0 2.5px var(--g-accent,#ffc34d),0 0 .9em -.1em var(--g-accent,#ffc34d),0 .2em 1.2em rgba(0,0,0,.24) }
+.geco-btn.ui-skill.ui-wait::before { box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.34),0 .2em 1.2em rgba(0,0,0,.2) }
+.geco-btn.ui-winds > u {
+  inset: -.6em; transform: none; background: conic-gradient(var(--g-accent,#ffc34d) calc(var(--w,0)*360deg),rgba(8,11,18,.42) 0);
+  -webkit-mask: radial-gradient(farthest-side,transparent calc(100% - .44em),#000 calc(100% - .38em)); mask: radial-gradient(farthest-side,transparent calc(100% - .44em),#000 calc(100% - .38em))
+}
+.geco-btn.ui-full { animation: geco-full .1s linear infinite alternate }
+.geco-btn.ui-full::before { box-shadow: inset 0 0 0 3px #fff,0 0 2.4em .3em var(--g-accent,#ffc34d) }
+@keyframes geco-full { from { transform: scale(1.05) translate(-.05em,.03em) } to { transform: scale(1.05) translate(.05em,-.03em) } }
+.geco-btn.ui-ready { animation: geco-ready .5s cubic-bezier(.2,1.5,.4,1) }
+@keyframes geco-ready { 0% { transform: scale(.86) } 45% { transform: scale(1.17); filter: brightness(1.5) } }
+.geco-btn.ui-no { animation: geco-no .34s linear }
+.geco-btn.ui-no::before, .geco-btn.ui-back::before { box-shadow: inset 0 0 0 3px var(--g-bad,#ff5a48),0 0 1.4em -.2em var(--g-bad,#ff5a48) }
+@keyframes geco-no { 14% { transform: translateX(-.6em) } 38% { transform: translateX(.55em) } 62% { transform: translateX(-.32em) } 84% { transform: translateX(.16em) } }
+.geco-btn.ui-back::after { background: var(--g-bad,#ff5a48); opacity: .5 }
+/* the ring in which a thumb pulls a mark about */
+.geco-pull { position: absolute; left: 0; top: 0; opacity: 0; transition: opacity .12s }
+.geco-pull.ui-on { opacity: 1 }
+.geco-pull > i { position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle,transparent 60%,rgba(255,255,255,.1)); box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.4) }
+.geco-pull > b { position: absolute; left: 50%; top: 50%; width: 4em; height: 4em; margin: -2em; border-radius: 50%; background: radial-gradient(circle at 50% 26%,rgba(255,255,255,.96),rgba(255,255,255,.55) 72%); box-shadow: 0 .25em 1em rgba(0,0,0,.36) }
+/* the same buttons in a row on the display, with the key that does it below */
+.geco-kit { display: flex; align-items: flex-start; gap: 1.5em; padding: .7em .6em 0; font-size: max(9.4px,calc(var(--u)*10)); line-height: 1; color: #fff; text-shadow: none }
+.geco-kit [hidden] { display: none }
+.geco-cell { display: grid; justify-items: center; gap: .45em }
+.geco-cell > .geco-btn { position: relative; width: 5.8em; height: 5.8em; pointer-events: auto; cursor: pointer }
+.geco-cell > .geco-btn:hover::after { opacity: .18 }
+.geco-kit .geco-btn > span { font-size: max(11.5px,1.05em) }
+.geco-cell > small { min-height: 1.9em; font-size: 1.3em; display: grid; place-items: center }
+.geco-ask { display: flex; align-items: center; gap: 1em; padding: .5em .6em .5em 1.3em; border-radius: 3em; background: rgba(12,16,26,.8); color: #fff; font-size: max(var(--g-min),calc(var(--u)*17)); font-weight: 700; text-shadow: none }
+.geco-ask > button { font: inherit; font-size: max(var(--g-min),.86em); color: #fff; border: 0; border-radius: 2em; padding: .5em 1em; background: rgba(255,255,255,.16) }
+/* beside the mark, and what is left of a power */
+.geco-pin { display: grid; justify-items: center; gap: .3em; font-size: max(var(--g-min),calc(var(--u)*15)); font-weight: 800; color: #fff }
+.geco-pin > * { transform: translateX(-50%); grid-column: 1; margin-left: 0; white-space: nowrap; display: inline-flex; align-items: center; gap: .3em; padding: .2em .62em; border-radius: 1em; background: rgba(12,16,26,.74); line-height: 1.25 }
+.geco-pin > .ui-bad { background: var(--g-bad,#d8402c) }
+.geco-pin > span { font-weight: 700 }
+.geco-powers { display: flex; gap: .8em; font-size: calc(var(--u)*10); color: #fff; text-shadow: none }
+.geco-powers.ui-over { gap: .5em; margin-top: calc(var(--u)*-68); font-size: calc(var(--u)*7.4) }
+.geco-powers.ui-over > .geco-dial { translate: -50% }
+.geco-dial { position: relative; flex: none; display: grid; place-items: center; width: 4.4em; height: 4.4em; border-radius: 50%; background: radial-gradient(110% 110% at 50% 0,rgba(255,255,255,.24),transparent 60%),rgba(12,16,26,.62); animation: geco-in .36s cubic-bezier(.2,1.6,.4,1) }
+.geco-dial > u {
+  position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(var(--d,var(--g-accent,#ffc34d)) calc(var(--k,1)*360deg),rgba(8,11,18,.5) 0);
+  -webkit-mask: radial-gradient(farthest-side,transparent calc(100% - .46em),#000 calc(100% - .4em)); mask: radial-gradient(farthest-side,transparent calc(100% - .46em),#000 calc(100% - .4em))
+}
+.geco-dial .ui-ic { font-size: 2.3em; filter: drop-shadow(0 .06em .1em rgba(0,0,0,.5)) }
+.geco-dial > s { position: absolute; right: -.35em; bottom: -.3em; min-width: 1.5em; box-sizing: border-box; padding: .2em .35em; border-radius: 1em; background: rgba(12,16,26,.92); box-shadow: 0 0 0 1.5px var(--d,rgba(255,255,255,.6)); font-size: max(11.5px,1.3em); font-weight: 800; line-height: 1; text-align: center; text-decoration: none }
+.geco-dial > s:empty { display: none }
+.geco-dial.ui-ends { animation: geco-ends .5s ease-in-out infinite }
+.geco-dial.ui-ready { animation: geco-ready .4s cubic-bezier(.2,1.5,.4,1) }
+.geco-dial.ui-gone { animation: geco-gone .26s ease-in forwards }
+@keyframes geco-in { from { transform: scale(.2); opacity: 0 } }
+@keyframes geco-ends { 50% { transform: scale(1.12); opacity: .45 } }
+@keyframes geco-gone { 40% { transform: scale(1.25); opacity: 1 } to { transform: scale(.3); opacity: 0 } }
 /* what is needed less often lies folded behind one button */
 .geco-btn.ui-fold { visibility: hidden; opacity: 0; transform: scale(.4); transition: opacity .12s,transform .18s cubic-bezier(.3,1.5,.5,1),visibility .12s }
 .geco-btn.ui-fold.ui-there { visibility: inherit; opacity: 1; transform: none }
