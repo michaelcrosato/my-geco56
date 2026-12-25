@@ -1,8 +1,8 @@
 // Race tracks: a smooth road through a few points (or an invented one), laid into the landscape or onto bridges, with
 // everything that belongs to it, and the questions a race asks: where along it, how far to the side, how fast round here.
-import { BufferAttribute, BufferGeometry, Mesh, MeshStandardMaterial, Object3D, Vector3 } from 'three'
+import { Box3, BufferAttribute, BufferGeometry, Mesh, MeshStandardMaterial, Object3D, Vector3 } from 'three'
 import type { Game } from '../game'
-import { check, fail, pickNamed, warn } from '../core/errors'
+import { check, fail, guard, pickNamed, warn } from '../core/errors'
 import { clamp, lerp, Rng, smooth, toVec, yawOf, type Place } from '../core/math'
 import { skyline, towers, toys, type Site } from './track/scenery'
 import { beamMaterial, Furniture, scrap, padMaterial, strip, type Spot } from './track/furniture'
@@ -11,10 +11,12 @@ import { FOOT, landmark, LANDMARKS, marker, ROOM, tunnel, TUNNELS } from './trac
 import { inventPoints, lineBend, makeLine, racingLine, type GenerateOptions, type Line } from './track/line'
 import { roadMaterial } from './track/road'
 import { STYLES, type Barrier, type StyleDef, type TrackStyle } from './track/style'
+import { brink, Latch, mouth, patch, within, ZONES, type Way, type ZoneKind } from './track/ways'
 import { egg, type P3 } from '../kit/garage/bodyshop'
 
 export type { TrackStyle } from './track/style'
 export type { GenerateOptions } from './track/line'
+export type { ZoneKind } from './track/ways'
 export interface PadOptions {
   /** Where along the track, 0..1. */
   t: number
@@ -23,6 +25,8 @@ export interface PadOptions {
   /** Metres. Default 3.4 wide, 7 long. */
   width?: number
   length?: number
+  /** Works only while this is true: open: () => g.state.power. A pad goes dark meanwhile, a ramp sinks into the road. */
+  open?: () => boolean
 }
 export interface RampOptions extends PadOptions {
   /** Metres at its lip. Default 1.5. */
@@ -49,6 +53,40 @@ export interface ShortcutOptions {
   width?: number
   /** Surface. Default 'dirt'. */
   style?: TrackStyle
+  /** Can be driven only while this is true: open: () => tide.low. Lamps and a barrier at its mouth and the map show it, and computer drivers count on it. */
+  open?: () => boolean
+}
+/** A patch on the road that drives differently. */
+export interface PatchOptions {
+  /** Where it begins, 0..1. */
+  t: number
+  /** Metres along the road. Default 22. */
+  length?: number
+  /** Metres right of the middle. Default 0. */
+  side?: number
+  /** Metres across. Default 60 % of the road. */
+  width?: number
+  /** 'ice' and 'oil' let the tyres slide, 'mud' and 'water' hold them back. Default 'ice'. */
+  kind?: ZoneKind
+}
+/** A stretch without a road, to be jumped. */
+export interface GapOptions {
+  /** Where the road ends, 0..1. */
+  t: number
+  /** Metres. Default 8. A kart at full speed flies 14 to 17. */
+  length?: number
+  /** A ramp before it, as wide as the road. Default true. */
+  ramp?: boolean
+}
+/** A place that belongs to your game: arches, stands, trees and towers keep away. */
+export interface FreeOptions {
+  /** Where: along the track (0..1) and metres right of its middle. */
+  t?: number
+  side?: number
+  /** Or a place in the world. */
+  at?: Place
+  /** Metres around it. */
+  r: number
 }
 export interface TrackOptions {
   /** The way round: a list of [x, z] or [x, y, z]. The first is the start line, and it runs towards the second. */
@@ -79,12 +117,18 @@ export interface TrackOptions {
   dodge?: number | (number | DodgeOptions)[]
   /** Narrow ways that cut a bend: how many to find by itself, or where they leave and join. */
   shortcuts?: number | ShortcutOptions[]
+  /** Patches of ice, mud, oil or water on the road: [{ t: 0.3, kind: 'mud', side: 3 }]. Drivers steer round them or slow down. */
+  zones?: PatchOptions[]
+  /** Places where the road is missing, with a ramp before each: how many, or where. Whoever falls in is set down behind it. */
+  gaps?: number | (number | GapOptions)[]
   /** Covered stretches: how many. Default one on a circuit of 600 m and more. */
   tunnels?: number
   /** Hour of the day, as for g.sky: 'night', 'dusk', 'golden', 14.5 … By night the road is lit. Default: what suits the style. */
   time?: string | number
   /** Arch, stands, people at the rail, gates, landmarks, things that fly, swim and roll beside the road: 0 none, 1 normal. */
   scenery?: number
+  /** Places the scenery keeps away from: [{ t: 0.3, side: 24, r: 12 }]. It keeps off by itself from everything your play function has put into the world. */
+  free?: FreeOptions[]
   /** Lets it make a landscape and sky of its own when the game has none yet. Default true. */
   ground?: boolean
   /** Same number, same circuit. Default: the game's seed. */
@@ -100,7 +144,7 @@ export interface TrackNear {
   /** Nearest sample. Pass it back as the hint next time. */ i: number
   /** On a shortcut: its number, else -1. */ cut: number
 }
-interface Branch { line: Line; from: number; to: number; style: StyleDef }
+interface Branch extends Way { line: Line; from: number; to: number; style: StyleDef; /** Metres it saves, what its surface costs taken off. */ gain: number }
 /** The landscape g.world() made last, with its terrain: g.world itself is only the function that makes one. */
 const lands = new WeakMap<Game, any>()
 export const landOf = (g: Game): any => lands.get(g)
@@ -119,19 +163,20 @@ export class Track {
   readonly width: number; readonly closed: boolean
   readonly styleName: TrackStyle; readonly style: StyleDef
   readonly root = new Object3D()
-  /** Boost pads and ramps, for your own rules: place along (metres), side, half width, half length. */ readonly pads: { s: number; side: number; w: number; l: number; pos: Vector3 }[] = []
-  readonly ramps: { s: number; side: number; w: number; l: number; h: number; pos: Vector3 }[] = []
+  /** Boost pads and ramps, for your own rules: place along (metres), side, half width, half length. */ readonly pads: { s: number; side: number; w: number; l: number; pos: Vector3; open?: boolean; rule?: boolean }[] = []
+  readonly ramps: { s: number; side: number; w: number; l: number; h: number; pos: Vector3; open?: boolean; rule?: boolean }[] = []
+  /** Patches of another surface, and places where the road is missing: metres along, and how long. */ readonly zones: { s: number; l: number; side: number; w: number; kind: ZoneKind }[] = []; readonly gaps: { s: number; l: number }[] = []
   /** Covered stretches, in metres along. */ readonly tunnels: { from: number; to: number }[] = []
   /** Rows of item boxes: the place of each box. */ readonly boxes: { t: number; side: number; pos: Vector3 }[] = []
   /** Where people stand and watch. */ readonly crowds: Vector3[] = []
   /** Things to steer round, which g.race puts there. */ readonly dodges: TrackDodge[] = []
-  readonly cuts: Branch[] = []
+  /** Shortcuts, and whether each is open. */ readonly cuts: Branch[] = []
   /** Anything below this height has fallen off. */ floor = -30
   /** Metres beyond the edge at which a driver is brought back. */ limit = 16
   /** What it is called, by its style. */ get title() { return titleOf(this.styleName) }
   /** Everything drawn beside the road. */ readonly furniture: Furniture
   private lamps: MeshStandardMaterial[] = []; private turning: Object3D[] = []; private raised: Float64Array; private verge: Float64Array; private walls: [Uint8Array, Uint8Array]
-  private land: boolean
+  private land: boolean; private hole: Uint8Array; private pits: number[][] = []; private latches: Latch[] = []; private kept: { x: number; z: number; r: number }[] = []; /** @internal builds what stands beside the road, once the scene is there: it keeps off whatever the game has placed */ dress?: () => void
 
   constructor(readonly g: Game, o: TrackOptions) {
     const name = this.styleName = o.style ?? 'asphalt', S = this.style = pickNamed(STYLES, name, 'track style', 'g.track'), width = this.width = o.width ?? 13, seed = o.seed ?? g.seed, closed = this.closed = o.closed !== false
@@ -156,18 +201,23 @@ export class Track {
     const wall = o.barriers === undefined || o.barriers === 'auto' ? S.barrier : o.barriers, all = (o.barriers !== undefined && o.barriers !== 'auto') || !!S.closed
     this.walls = [new Uint8Array(n), new Uint8Array(n)]; for (let i = 0; i < n; i++) { if (lift[i] > 0.25 || all) this.walls[0][i] = this.walls[1][i] = 1; if (Math.abs(L.bend[i]) > 1 / 80) { const out = L.bend[i] > 0 ? 0 : 1; for (let k = -7; k <= 9; k++) this.walls[out][this.wrap(i + k)] = 1 } }
     if (wall === 'none') for (let i = 0; i < n; i++) if (lift[i] <= 0.25) this.walls[0][i] = this.walls[1][i] = 0
+    const holes = typeof o.gaps === 'number' ? this.straights(o.gaps, 34, [0], 90).map((t): GapOptions => ({ t })) : (o.gaps ?? []).map((x): GapOptions => typeof x === 'number' ? { t: x } : check(x, 'GapOptions', 'g.track → gaps'))
+    this.hole = new Uint8Array(n); for (const h of holes) this.tear(h, lift, air)
     for (const c of typeof o.shortcuts === 'number' ? this.findCuts(o.shortcuts) : o.shortcuts ?? []) this.branch(check(c, 'ShortcutOptions', 'g.track → shortcuts'))
-    if (T) { this.carve(L, lift, false); for (const c of this.cuts) this.carve(c.line, new Float64Array(c.line.n), true) } else if (!air) this.plain(base)
+    if (T) { this.carve(L, lift, false); for (const r of this.pits) this.dig(r); if (this.pits.length) { const w = landOf(g); typeof w?.touch === 'function' ? w.touch(true) : w?.terrain?.finish?.() } for (const c of this.cuts) this.carve(c.line, new Float64Array(c.line.n), true) } else if (!air) this.plain(base)
     this.pave(L, S, lift, o.kerbs ?? !!S.kerb, true); for (const c of this.cuts) this.pave(c.line, c.style, new Float64Array(c.line.n), false, false)
     this.bridges(lift, air, base); this.fence(wall, lift)
     const straights = (count: number, need: number, away: number[], gap: number) => this.straights(count, need, away, gap)
-    const jumps = typeof o.ramps === 'number' ? straights(o.ramps, 26, [0], 70).map((t) => ({ t })) : (o.ramps ?? []).map((r) => typeof r === 'number' ? { t: r } : check(r, 'RampOptions', 'g.track → ramps')); for (const r of jumps) this.ramp(r)
-    const pads = typeof o.pads === 'number' || o.pads === undefined ? straights(o.pads ?? 3, 8, [0, ...this.ramps.map((r) => r.s)], 45).map((t, i) => ({ t, side: (i % 2 ? 1 : -1) * this.widthAt(t) * 0.2 })) : o.pads.map((r) => typeof r === 'number' ? { t: r } : check(r, 'PadOptions', 'g.track → pads')); for (const p of pads) this.pad(p)
-    const rows = typeof o.boxes === 'number' || o.boxes === undefined ? straights(o.boxes ?? 4, 4, [0, ...this.ramps.map((r) => r.s), ...this.pads.map((r) => r.s)], 30) : o.boxes; for (const t of rows) { const width = this.widthAt(t), c = Math.max(2, Math.round((width - 2) / 2.2)); for (let k = 0; k < c; k++) { const side = (k - (c - 1) / 2) * (width - 3.4) / Math.max(1, c - 1); this.boxes.push({ t, side, pos: this.at(t, side).pos.addScaledVector(this.at(t).up, 0.9) }) } }
+    for (const h of holes) if (h.ramp !== false) this.ramp({ t: ((h.t * this.length - 7.2 + this.length) % this.length) / this.length, width: this.widthAt(h.t) - 0.6, length: 7, height: 1.25 }); for (const h of this.gaps) this.edge(h)
+    const jumps = typeof o.ramps === 'number' ? straights(o.ramps, 26, [0, ...this.gaps.map((q) => q.s)], 70).map((t) => ({ t })) : (o.ramps ?? []).map((r) => typeof r === 'number' ? { t: r } : check(r, 'RampOptions', 'g.track → ramps')); for (const r of jumps) this.ramp(r)
+    const pads = typeof o.pads === 'number' || o.pads === undefined ? straights(o.pads ?? 3, 8, [0, ...this.ramps.map((r) => r.s), ...this.gaps.map((q) => q.s)], 45).map((t, i) => ({ t, side: (i % 2 ? 1 : -1) * this.widthAt(t) * 0.2 })) : o.pads.map((r) => typeof r === 'number' ? { t: r } : check(r, 'PadOptions', 'g.track → pads')); for (const p of pads) this.pad(p)
+    const rows = typeof o.boxes === 'number' || o.boxes === undefined ? straights(o.boxes ?? 4, 4, [0, ...this.ramps.map((r) => r.s), ...this.pads.map((r) => r.s), ...this.gaps.map((q) => q.s)], 30) : o.boxes; for (const t of rows) { const width = this.widthAt(t), c = Math.max(2, Math.round((width - 2) / 2.2)); for (let k = 0; k < c; k++) { const side = (k - (c - 1) / 2) * (width - 3.4) / Math.max(1, c - 1); this.boxes.push({ t, side, pos: this.at(t, side).pos.addScaledVector(this.at(t).up, 0.9) }) } }
     if (typeof o.dodge === 'object') for (const x of o.dodge) { const d: DodgeOptions = typeof x === 'number' ? { t: x } : check(x, 'DodgeOptions', 'g.track → dodge'); if (d.kind) pickNamed({ blocks: 1, roller: 1, puddle: 1 }, d.kind, 'kind of thing to dodge', 'g.track → dodge'); this.dodges.push({ t: d.t, side: d.side ?? 0, kind: d.kind ?? 'blocks' }) }
-    else { const n = o.dodge ?? (closed && width >= 9 ? Math.round(this.length / 230) : 0), rng = new Rng(`dodge/${seed}`), first = rng.int(0, 2); straights(n, 12, [0, ...this.ramps.map((r) => r.s), ...this.boxes.map((b) => b.t * this.length), ...this.pads.map((p) => p.s)], 26).forEach((t, k) => { const side = rng.chance(0.5) ? 1 : -1, what = (k + first) % 3; if (what === 0) this.dodges.push({ t, side, kind: 'roller' }); else if (what === 1) { this.dodges.push({ t, side, kind: 'blocks' }); const t2 = t + 17 / this.length; if (t2 < 1 && Math.abs(L.bend[this.wrap(Math.floor(t2 * L.n))]) < 1 / 50) this.dodges.push({ t: t2, side: -side, kind: 'blocks' }) } else for (const q of [-1, 0, 1]) this.dodges.push({ t: Math.min(0.999, t + (q + 1) * 7 / this.length), side: q * side * this.widthAt(t) * 0.3, kind: 'puddle' }) }) }
-    if (width <= 20) for (const t of this.straights(o.tunnels ?? (closed && this.length > 600 && (o.scenery ?? 1) > 0 && S.pattern !== 'planks' ? 1 : 0), 34, [0, ...this.ramps.flatMap((r) => [r.s - 46, r.s - 14, r.s + 22]), ...this.cuts.flatMap((c) => [c.from * this.length, c.to * this.length])], 40)) this.cover(Math.floor(t * n))
-    if ((o.scenery ?? 1) > 0) this.decorate(o.scenery ?? 1, base, air)
+    else { const n = o.dodge ?? (closed && width >= 9 ? Math.round(this.length / 230) : 0), rng = new Rng(`dodge/${seed}`), first = rng.int(0, 2); straights(n, 12, [0, ...this.ramps.map((r) => r.s), ...this.boxes.map((b) => b.t * this.length), ...this.pads.map((p) => p.s), ...this.gaps.map((q) => q.s), ...(o.zones ?? []).map((z) => z.t * this.length + (z.length ?? 22) / 2)], 26).forEach((t, k) => { const side = rng.chance(0.5) ? 1 : -1, what = (k + first) % 3; if (what === 0) this.dodges.push({ t, side, kind: 'roller' }); else if (what === 1) { this.dodges.push({ t, side, kind: 'blocks' }); const t2 = t + 17 / this.length; if (t2 < 1 && Math.abs(L.bend[this.wrap(Math.floor(t2 * L.n))]) < 1 / 50) this.dodges.push({ t: t2, side: -side, kind: 'blocks' }) } else for (const q of [-1, 0, 1]) this.dodges.push({ t: Math.min(0.999, t + (q + 1) * 7 / this.length), side: q * side * this.widthAt(t) * 0.3, kind: 'puddle' }) }) }
+    for (const z of o.zones ?? []) this.zone(check(z, 'PatchOptions', 'g.track → zones'))
+    if (width <= 20) for (const t of this.straights(o.tunnels ?? (closed && this.length > 600 && (o.scenery ?? 1) > 0 && S.pattern !== 'planks' ? 1 : 0), 34, [0, ...this.ramps.flatMap((r) => [r.s - 46, r.s - 14, r.s + 22]), ...this.cuts.flatMap((c) => [c.from * this.length, c.to * this.length]), ...this.gaps.map((q) => q.s)], 40)) this.cover(Math.floor(t * n))
+    for (const f of o.free ?? []) { check(f, 'FreeOptions', 'g.track → free'); if (f.t === undefined && f.at === undefined) fail('g.track → free: one place has neither t nor at.', 'Say where: { t: 0.3, side: 24, r: 12 } or { at: [40, 12], r: 12 }.'); if (!(f.r > 0)) fail(`g.track → free: r is ${f.r}.`, 'Metres around the place, such as 12.'); const p = f.at !== undefined ? toVec(f.at, new Vector3(), undefined, 'g.track → free') : this.at(f.t!, f.side ?? 0).pos; this.free(p.x, p.z, f.r) }
+    if ((o.scenery ?? 1) > 0) this.dress = () => { this.dress = undefined; this.giveWay(); this.decorate(o.scenery ?? 1, base, air) }
     this.root.add(this.furniture.root); g.scene.add(this.root); g.onEnd(() => scrap(this.root))
   }
 
@@ -191,7 +241,15 @@ export class Track {
   /** Height of the road where something is. */
   level(n: TrackNear): number { const L = n.cut >= 0 ? this.cuts[n.cut].line : this.line; let i: number, q: number; if (n.cut >= 0) { const b = this.cuts[n.cut], f = clamp(((n.t - b.from + 1) % 1) / ((b.to - b.from + 1) % 1)) * (L.n - 1); i = Math.min(L.n - 2, Math.floor(f)); q = f - i } else { const f = n.t * (L.closed ? L.n : L.n - 1); i = Math.min(L.n - 1, Math.floor(f)); q = f - i } const j = L.closed ? (i + 1) % L.n : Math.min(L.n - 1, i + 1); return lerp(L.y[i], L.y[j], q) - clamp(n.side, -L.half[i], L.half[i]) * Math.sin(lerp(L.bank[i], L.bank[j], q)) }
   /** What it is like to drive there: a key of SURFACES. */
-  surfaceAt(n: TrackNear): string { const b = n.cut >= 0 ? this.cuts[n.cut] : undefined; return n.dist <= 0.9 ? (b?.style ?? this.style).on : this.raised[n.i] > 0.5 ? this.style.on : this.style.off }
+  surfaceAt(n: TrackNear): string { const b = n.cut >= 0 ? this.cuts[n.cut] : undefined; if (!b && this.zones.length && n.dist <= 0.5) { const z = this.zoneAt(n.t * this.length, n.side); if (z) return ZONES[z.kind].on } return n.dist <= 0.9 ? (b?.style ?? this.style).on : this.raised[n.i] > 0.5 ? this.style.on : this.style.off }
+  /** The patch at a place: metres along, metres right of the middle. */
+  zoneAt(s: number, side: number) { return this.zones.find((z) => { let d = s - z.s; if (this.closed && d < 0) d += this.length; return d >= 0 && d <= z.l && Math.abs(side - z.side) <= z.w / 2 }) }
+  /** Is the road missing there, metres along? */
+  gapAt(s: number, by = 0) { return this.gaps.find((q) => { let d = s - q.s; if (this.closed && d < -by) d += this.length; return d >= -by && d <= q.l + by }) }
+  /** The same place along the track, or, where the road is missing, the first one behind the gap. */
+  footing(t: number) { const q = this.gaps.length ? this.gapAt((this.closed ? t - Math.floor(t) : clamp(t)) * this.length, 3) : undefined; if (!q) return t; const to = (q.s + q.l + 5) / this.length; return this.closed ? to - Math.floor(to) : Math.min(1, to) }
+  /** @internal once a step: what opens and shuts by a rule of the game */ tick(dt: number) { for (const l of this.latches) l.tick(dt) }
+  /** @internal */ frame() { for (const l of this.latches) l.frame() }
   /** Starting place number i, from 0 at the front. */
   grid(i: number): { pos: Vector3; yaw: number; t: number } { const back = 5.4 + Math.floor(i / 2) * 6 + (i % 2) * 3, a = this.along(this.closed ? this.length - back : Math.max(3, 40 - back), (i % 2 ? 1 : -1) * this.width * 0.225); return { pos: a.pos, yaw: yawOf(a.dir.x, a.dir.z), t: (this.length - back) / this.length } }
   /** The way round as [x, z] pairs, for maps. */
@@ -207,6 +265,29 @@ export class Track {
   }
 
   // ---- building ----
+  /** Leaves a stretch of the road out, and digs away the ground below it. */
+  private tear(o: GapOptions, lift: Float64Array, air: boolean) {
+    const L = this.line, l = o.length ?? 8, s = o.t * this.length; if (!(o.t >= 0 && o.t <= 1)) fail(`g.track → gaps: t is ${o.t}.`, 'It is a place along the lap, from 0 at the start line to 1 once around.'); if (!(l >= 3 && l <= 40)) fail(`g.track → gaps: length ${o.length} is out of range.`, 'Use 3 to 40 metres; a kart jumps 8 with ease and 14 at full speed.')
+    if (this.closed && (s < 30 || s + l > this.length - 12)) fail(`g.track → gaps: the gap at ${o.t} lies at the start line.`, `Use t from ${(30 / this.length).toFixed(2)} to ${(1 - (12 + l) / this.length).toFixed(2)}.`)
+    const run = within(L, s, l), t = landOf(this.g)?.terrain; if (!air && !t?.along && run.some((i) => lift[i] < 0.9)) fail(`g.track → gaps: under the road at ${o.t} lies flat ground that cannot be dug.`, 'Give the points heights there, [x, y, z] with y from 4 up, make a landscape with g.world() first, or take a style that has one, such as "desert".')
+    for (const i of run) { this.hole[i] = 1; this.walls[0][i] = this.walls[1][i] = 0 } this.gaps.push({ s, l }); this.pits.push(run)
+  }
+  /** A ravine across the road, running out on both sides. */
+  private dig(run: number[]) {
+    const L = this.line, t = landOf(this.g)?.terrain; if (!t?.along || run.length < 3) return; const wide = L.half[run[0]]
+    t.along(run.map((i) => ({ x: L.x[i], z: L.z[i] })), wide + 16, (k: number, d: number, s: number, x: number, z: number) => { const a = run[Math.min(run.length - 1, Math.round(s / L.step))], u = (x - L.x[a]) * L.dx[a] + (z - L.z[a]) * L.dz[a]; if (Math.abs(u) > L.step * 0.75) return; const deep = 6 * (1 - smooth(wide + 3, wide + 15, d)) * (0.85 + 0.15 * Math.sin(x * 0.7) * Math.cos(z * 0.6)); t.h[k] = Math.min(t.h[k], L.y[a] - deep) })
+  }
+  /** What shows from afar that the road ends. */
+  private edge(q: { s: number; l: number }) { const F = this.furniture, w = this.widthAt(q.s / this.length) + 1.6, geo = brink(F, w); for (const s of [q.s - 0.1, q.s + q.l + 0.1]) { const a = this.along(s), m = F.one(geo, { x: a.pos.x, y: a.pos.y, z: a.pos.z, yaw: yawOf(a.dir.x, a.dir.z) }); m.rotateZ(a.bank) } }
+  private zone(o: PatchOptions) {
+    const kind = pickNamed(ZONES, o.kind ?? 'ice', 'kind of patch', 'g.track → zones') && (o.kind ?? 'ice') as ZoneKind, l = o.length ?? 22, s = o.t * this.length, w = Math.min(o.width ?? this.widthAt(o.t) * 0.6, this.width * 1.5); if (!(o.t >= 0 && o.t <= 1)) fail(`g.track → zones: t is ${o.t}.`, 'It is a place along the lap, from 0 at the start line to 1 once around.')
+    if (!(l > 0 && w > 0)) fail(`g.track → zones: a patch of ${l} by ${w} metres is nothing.`, 'Give length and width in metres: { t: 0.3, length: 22, width: 6 }.'); const side = o.side ?? 0, n = this.zones.length; this.zones.push({ s, l, side, w, kind }); const m = patch(kind, l, w, n, (a, u) => { const q = this.along(s + a, side + u).pos; return [q.x, q.y + 0.045, q.z] }); this.root.add(m)
+  }
+  /** Something opens and shuts by a rule of the game. */
+  private latch(way: Way, rule: (() => boolean) | undefined, o: ConstructorParameters<typeof Latch>[2]) { if (!rule) return; if (typeof rule !== 'function') fail(`g.track: open is ${JSON.stringify(rule)}.`, 'A function that is asked on every step: open: () => g.state.low.'); way.rule = true; guard('open', () => { way.open = !!rule() }); this.latches.push(new Latch(way, rule, o)) }
+  private free(x: number, z: number, r: number) { this.kept.push({ x, z, r }); landOf(this.g)?.clear?.([x, z], r) }
+  /** The scenery keeps off what the game has put beside its road. */
+  private giveWay() { const box = new Box3(), size = new Vector3(); for (const e of this.g.entities) { if (e.is('vehicle') || e.parent || e.data?.$zone) continue; box.setFromObject(e._ob); let r = (e as any).radius ?? 1; if (!box.isEmpty()) { box.getSize(size); r = Math.max(size.x, size.z) / 2 } if (r > 60) continue; const n = this.nearest(e.pos); if (n.dist > r * 0.5) this.kept.push({ x: e.pos.x, z: e.pos.z, r: r + 1.5 }) } }
   /** Presses the road into the world's terrain, and clears the plants out of its way. */
   private carve(L: Line, lift: Float64Array, soft: boolean) {
     const w = landOf(this.g), t = w?.terrain; if (!t?.along || !t.h) { if (!soft) warn('g.track(): the landscape cannot be shaped, so the road lies on top of it.', 'Give the points heights, [x, y, z], or use g.world() for the ground.'); return }
@@ -241,7 +322,7 @@ export class Track {
         const j = r * C + c; pos[j * 3] = L.x[i] + rx * x; pos[j * 3 + 1] = y; pos[j * 3 + 2] = L.z[i] + rz * x; road[j * 4] = u; road[j * 4 + 1] = v; road[j * 4 + 2] = half; road[j * 4 + 3] = deck > 0.6 ? -1 : k; wear[j * 2] = main ? this.best[i] : 0; wear[j * 2 + 1] = L.bend[i]
       }
     }
-    const idx: number[] = [], solid: number[] = []; for (let r = 0; r < rows - 1; r++) for (let c = 0; c < C - 1; c++) { if ((c === 0 || c === C - 2) && lift[r % L.n] > 0.6 !== lift[(r + 1) % L.n] > 0.6) continue; const a = r * C + c, b = a + C, t = [a, a + 1, b, a + 1, b + 1, b]; idx.push(...t); if (c > (land ? 1 : 0) && c < C - (land ? 3 : 2)) solid.push(...t) }
+    const idx: number[] = [], solid: number[] = []; for (let r = 0; r < rows - 1; r++) for (let c = 0; c < C - 1; c++) { if (main && this.hole[r % L.n] && this.hole[(r + 1) % L.n]) continue; if ((c === 0 || c === C - 2) && lift[r % L.n] > 0.6 !== lift[(r + 1) % L.n] > 0.6) continue; const a = r * C + c, b = a + C, t = [a, a + 1, b, a + 1, b + 1, b]; idx.push(...t); if (c > (land ? 1 : 0) && c < C - (land ? 3 : 2)) solid.push(...t) }
     const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(pos, 3)); g.setAttribute('aRoad', new BufferAttribute(road, 4)); g.setAttribute('aWear', new BufferAttribute(wear, 2)); g.setAttribute('uv', new BufferAttribute(new Float32Array(rows * C * 2), 2)); g.setIndex(idx); g.computeVertexNormals()
     if (L.closed) { const n = g.attributes.normal, last = (rows - 1) * C; for (let c = 0; c < C; c++) { _v.fromBufferAttribute(n as any, c).add(new Vector3().fromBufferAttribute(n as any, last + c)).normalize(); n.setXYZ(c, _v.x, _v.y, _v.z); n.setXYZ(last + c, _v.x, _v.y, _v.z) } } g.computeBoundingSphere()
     const mesh = new Mesh(g, roadMaterial(S, { length: L.length, closed: L.closed, grid: main ? 12 : -1, verge: S.verge, feather: land })); if (!main) mesh.material.userData.road.rQ.value.w = -1; mesh.receiveShadow = true; mesh.userData.noCollide = true; mesh.name = 'road'; mesh.renderOrder = -1; this.root.add(mesh)
@@ -254,18 +335,20 @@ export class Track {
   private runs(test: (i: number) => boolean): number[][] { const n = this.line.n, out: number[][] = []; let run: number[] = []; let from = 0; if (this.closed) { while (from < n && test(from)) from++; if (from === n) return [Array.from({ length: n + 1 }, (_, i) => i % n)] } for (let k = 0; k < n; k++) { const i = (from + k) % n; if (test(i)) run.push(i); else if (run.length) { out.push(run); run = [] } } if (run.length) out.push(run); return out.filter((r) => r.length > 2) }
   private bridges(lift: Float64Array, air: boolean, base: number) {
     const L = this.line, S = this.style, mat = new MeshStandardMaterial({ color: S.deck, roughness: 0.85 }), T = this.g.terrainHeight, under = this.styleName === 'neon' ? base - 9 : this.styleName === 'toy' ? base - 5 : -Infinity
-    for (const run of this.runs((i) => lift[i] > 0.05)) {
+    for (const run of this.runs((i) => lift[i] > 0.05 && !this.hole[i])) {
       const rows = run.map((i) => { const h = L.half[i] + this.verge[i], d = 0.75 * smooth(0.05, 0.5, lift[i]) + 0.02; return [this.side(i, h, -0.005), this.side(i, h + 0.12, -0.12), this.side(i, h + 0.12, -d), this.side(i, h * 0.62, -d - 0.5), this.side(i, -h * 0.62, -d - 0.5), this.side(i, -h - 0.12, -d), this.side(i, -h - 0.12, -0.12), this.side(i, -h, -0.005)].map((p, k, all) => k > 0 && k < 7 ? [p[0], Math.min(p[1], all[k < 4 ? 0 : 7][1] - (k === 1 || k === 6 ? 0.12 : k === 2 || k === 5 ? d : d + 0.5)), p[2]] as P3 : p) })
       const m = new Mesh(strip(rows), mat); m.castShadow = m.receiveShadow = true; m.userData.noCollide = true; m.name = 'deck'; this.root.add(m)
     }
     if (air && under === -Infinity) return; const spots: Spot[] = [], step = 9
-    for (const run of this.runs((i) => lift[i] > 0.75)) for (let k = Math.floor(run.length < 14 ? run.length / 2 : 4); k < run.length - 2; k += step) { const i = run[k], h = L.half[i], y = L.y[i] - 1.2, foot = air ? under : T ? T(L.x[i], L.z[i]) - 0.6 : base; if (y - foot < 1) continue; for (const u of [-h * 0.62, h * 0.62]) { const p = this.side(i, u); if (this.busy(p[0], p[2], i, 2.4, y - 1)) continue; spots.push({ x: p[0], y: foot, z: p[2], yaw: yawOf(L.dx[i], L.dz[i]), sy: y - foot }) } }
+    for (const run of this.runs((i) => lift[i] > 0.75 && !this.hole[i])) for (let k = Math.floor(run.length < 14 ? run.length / 2 : 4); k < run.length - 2; k += step) { const i = run[k], h = L.half[i], y = L.y[i] - 1.2, foot = air ? under : T ? T(L.x[i], L.z[i]) - 0.6 : base; if (y - foot < 1) continue; for (const u of [-h * 0.62, h * 0.62]) { const p = this.side(i, u); if (this.busy(p[0], p[2], i, 2.4, y - 1)) continue; spots.push({ x: p[0], y: foot, z: p[2], yaw: yawOf(L.dx[i], L.dz[i]), sy: y - foot }) } }
     this.furniture.many(this.furniture.pillar(), spots); if (air && under > -Infinity) this.abyss(under - 0.05)
   }
   /** A dark floor far below roads in the air. */
   private abyss(y: number) { const neon = this.styleName === 'neon', m = roadMaterial({ ...this.style, pattern: neon ? 'glow' : 'planks', a: neon ? '#0a0b16' : '#b98a5a', b: neon ? '#0d0f1e' : '#c99a68', glow: neon ? 5 : 0, rough: neon ? 0.3 : 0.5 }, { length: 1e9, closed: false, grid: -1, verge: 0, feather: false }), R = 700, geo = strip([-1, 1].map((a) => [-1, 1].map((b) => [b * R, y, a * R] as P3)), [-1, 1].map(() => [[0, 0], [1, 1]])), road = new Float32Array(16); for (let k = 0; k < 4; k++) road.set([geo.attributes.position.getX(k) / (neon ? 4 : 6), geo.attributes.position.getZ(k) / (neon ? 4 : 6), 1e6, 0], k * 4); geo.setAttribute('aRoad', new BufferAttribute(road, 4)); geo.setAttribute('aWear', new BufferAttribute(new Float32Array(8), 2)); m.userData.road.rQ.value.set(1e9, 0, 0, -1); const mesh = new Mesh(geo, m); mesh.receiveShadow = true; mesh.userData.noCollide = true; this.root.add(mesh) }
+  /** Does this place belong to the game? */
+  private keeps(x: number, z: number, r: number) { return this.kept.some((q) => (q.x - x) ** 2 + (q.z - z) ** 2 < (q.r + r) ** 2) }
   /** Is another stretch of the road within r metres of a place (and above or below y)? */
-  private busy(x: number, z: number, not: number, r: number, below = Infinity) { const L = this.line, far = Math.ceil(L.half[0] * 2.2 / 2); for (let i = 0; i < L.n; i += 2) { let d = Math.abs(i - not); if (this.closed) d = Math.min(d, L.n - d); if (d < far || L.y[i] > below) continue; const q = L.half[i] + r; if ((L.x[i] - x) ** 2 + (L.z[i] - z) ** 2 < q * q) return true } for (const c of this.cuts) for (let i = 0; i < c.line.n; i += 2) if ((c.line.x[i] - x) ** 2 + (c.line.z[i] - z) ** 2 < (c.line.half[0] + r) ** 2) return true; return false }
+  private busy(x: number, z: number, not: number, r: number, below = Infinity) { const L = this.line, far = Math.ceil(L.half[0] * 2.2 / 2); for (let i = 0; i < L.n; i += 2) { let d = Math.abs(i - not); if (this.closed) d = Math.min(d, L.n - d); if (d < far || L.y[i] > below) continue; const q = L.half[i] + r; if ((L.x[i] - x) ** 2 + (L.z[i] - z) ** 2 < q * q) return true } if (this.keeps(x, z, r)) return true; for (const c of this.cuts) for (let i = 0; i < c.line.n; i += 2) if ((c.line.x[i] - x) ** 2 + (c.line.z[i] - z) ** 2 < (c.line.half[0] + r) ** 2) return true; return false }
   private fence(kind: Barrier, lift: Float64Array) {
     const L = this.line, S = this.style, F = this.furniture, Q = this.g.physics.R, paint = S.trim, soft = kind === 'tyres' || kind === 'bales' || kind === 'stones' || kind === 'fence' || kind === 'none'
     for (const s of [0, 1] as const) { const m = s ? 1 : -1; for (const deck of [false, true]) for (const run of this.runs((i) => !!this.walls[s][i] && (soft ? lift[i] > 0.25 === deck : !deck))) {
@@ -295,7 +378,9 @@ export class Track {
     // Ends meet the road; the middle dips just under its edge so the two surfaces do not fight.
     for (let i = 0; i < line.n; i++) { const k = scan(L, { x: line.x[i], y: line.y[i], z: line.z[i] }, true), d = Math.hypot(L.x[k] - line.x[i], L.z[k] - line.z[i]), h = L.half[k], f = 1 - smooth(h - 0.5, h + 9, d); project(L, { x: line.x[i], z: line.z[i] }, k, _n); line.y[i] = lerp(line.y[i], L.y[k] - clamp(_n.side, -h, h) * Math.sin(L.bank[k]) - 0.035, f) }
     const long = ((o.to - o.from + 1) % 1) * this.length; if (line.length > long * 0.93) warn(`g.track → shortcuts: from ${+o.from.toFixed(3)} to ${+o.to.toFixed(3)} is ${Math.round(line.length)} m long, and the road there ${Math.round(long)} m.`, 'It should cut a bend: move from and to to both sides of one, or write shortcuts: 1 and a good place is found.')
-    this.cuts.push({ line, from: o.from, to: o.to, style: S })
+    // What it saves, less what a slower surface takes away again.
+    const cut: Branch = { line, from: o.from, to: o.to, style: S, open: true, gain: long - line.length * (S.on === 'dirt' || S.on === 'packed' ? 1.02 : 1) }; this.cuts.push(cut)
+    if (o.open) { const n = line.n, i = Array.from({ length: n >> 1 }, (_, k) => k).find((k) => { const q = scan(L, { x: line.x[k], y: line.y[k], z: line.z[k] }, true); return Math.hypot(L.x[q] - line.x[k], L.z[q] - line.z[k]) > L.half[q] + w / 2 + 1.4 }) ?? n >> 2; this.latch(cut, o.open, mouth(this.g, this.furniture, (side) => { const a = spot(line, i / (n - 1), side); return { pos: a.pos, yaw: yawOf(a.dir.x, a.dir.z) } }, w)) }
     for (const [t, s] of [[o.from, sa], [o.to, sb]] as const) { const c = Math.round(t * L.n), dir = t === o.from ? 1 : -1; for (let k = -2; k <= Math.ceil((w + 9) / 2) + 2; k++) this.walls[s > 0 ? 1 : 0][this.wrap(c + k * dir)] = 0 }
   }
   /** Places where a straight line saves a second or so, clear of every other stretch and of water. */
@@ -311,16 +396,17 @@ export class Track {
   }
   private pad(o: PadOptions) {
     const s = o.t * this.length, side = o.side ?? 0, w = (o.width ?? 3.4) / 2, l = (o.length ?? 7) / 2, rows: P3[][] = [], uv: [number, number][][] = []; for (let r = 0; r <= 8; r++) { const a = this.along(s + (r / 8 * 2 - 1) * l), row: P3[] = [], q: [number, number][] = []; for (let c = 0; c <= 4; c++) { const p = a.pos.clone().addScaledVector(a.right, side + (c / 4 * 2 - 1) * w).addScaledVector(a.up, 0.055); row.push([p.x, p.y, p.z]); q.push([c / 4, r / 8]) } rows.push(row.reverse()); uv.push(q.reverse()) }
-    const m = new Mesh(strip(rows, uv), this.padMat ??= padMaterial(this.style.glow ? this.style.trim[0] : '#ff6a00', this.style.glow ? this.style.trim[1] : '#ffd21f')); m.renderOrder = 2; m.userData.noCollide = true; m.name = 'pad'; this.root.add(m); this.pads.push({ s, side, w, l, pos: this.along(s, side).pos })
+    const m: Mesh = new Mesh(strip(rows, uv), this.padMat ??= padMaterial(this.style.glow ? this.style.trim[0] : '#ff6a00', this.style.glow ? this.style.trim[1] : '#ffd21f')); m.renderOrder = 2; m.userData.noCollide = true; m.name = 'pad'; this.root.add(m); const pad: Track['pads'][number] = { s, side, w, l, pos: this.along(s, side).pos, open: true }; this.pads.push(pad); this.latch(pad as Way, o.open, { show: (k) => { m.material = k > 0.5 ? this.padMat! : this.darkMat ??= new MeshStandardMaterial({ color: '#23262e', roughness: 0.75, transparent: true, opacity: 0.6, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 }) } })
   }
-  private padMat?: ReturnType<typeof padMaterial>
+  private padMat?: ReturnType<typeof padMaterial>; private darkMat?: MeshStandardMaterial
   private ramp(o: RampOptions) {
-    const s = o.t * this.length, side = o.side ?? 0, w = (o.width ?? Math.min(7, this.width * 0.55)) / 2, l = o.length ?? 7.5, h = o.height ?? 1.5, N = 9, top: P3[][] = [], uv: [number, number][][] = []; let mid = new Vector3()
+    const s = o.t * this.length, side = o.side ?? 0, w = (o.width ?? Math.min(7, this.width * 0.55)) / 2, l = o.length ?? 7.5, h = o.height ?? 1.5, N = 9, top: P3[][] = [], uv: [number, number][][] = []; const whole = new Object3D(); let mid = new Vector3(); this.root.add(whole)
     for (let r = 0; r <= N; r++) { const f = r / N, a = this.along(s + f * l), y = h * f ** 1.35 + 0.03, row: P3[] = [], q: [number, number][] = []; for (let c = 0; c <= 2; c++) { const p = a.pos.clone().addScaledVector(a.right, side + (c - 1) * w).addScaledVector(a.up, y); row.push([p.x, p.y, p.z]); q.push([c / 2, f]) } top.push(row.reverse()); uv.push(q.reverse()); if (r === 0) mid = a.pos }
-    const m = new Mesh(strip(top, uv), new MeshStandardMaterial({ color: this.style.trim[2], roughness: 0.45 })); m.castShadow = m.receiveShadow = true; m.userData.noCollide = true; this.root.add(m); const over = new Mesh(strip(top.map((r) => r.map((p) => [p[0], p[1] + 0.03, p[2]] as P3)), uv), this.padMat ??= padMaterial('#ff6a00', '#ffd21f')); over.renderOrder = 2; over.userData.noCollide = true; this.root.add(over)
-    const base = (p: P3, r: number): P3 => { const f = r / N; return [p[0], p[1] - h * f ** 1.35 - 0.3, p[2]] }, skirt = (c: number) => strip(top.map((r, k) => c ? [base(r[c], k), r[c]] : [r[c], base(r[c], k)])), wall = this.plainMat(this.style.trim[0], 0.5, 0); for (const c of [0, 2]) { const q = new Mesh(skirt(c), wall); q.castShadow = true; q.userData.noCollide = true; this.root.add(q) } const e = top[N], back = new Mesh(strip([[...e], e.map((p) => base(p, N))]), wall); back.castShadow = true; back.userData.noCollide = true; this.root.add(back)
-    const flat = new Float32Array(top.flat(2)), idx: number[] = []; for (let r = 0; r < N; r++) for (let c = 0; c < 2; c++) { const a = r * 3 + c, b = a + 3; idx.push(a, b, a + 1, a + 1, b, b + 1) } this.g.physics.addWorld(this.g.physics.R.ColliderDesc.trimesh(flat, new Uint32Array(idx)))
-    this.ramps.push({ s, side, w, l, h, pos: mid })
+    const m = new Mesh(strip(top, uv), new MeshStandardMaterial({ color: this.style.trim[2], roughness: 0.45 })); m.castShadow = m.receiveShadow = true; m.userData.noCollide = true; whole.add(m); const over = new Mesh(strip(top.map((r) => r.map((p) => [p[0], p[1] + 0.03, p[2]] as P3)), uv), this.padMat ??= padMaterial('#ff6a00', '#ffd21f')); over.renderOrder = 2; over.userData.noCollide = true; whole.add(over)
+    const base = (p: P3, r: number): P3 => { const f = r / N; return [p[0], p[1] - h * f ** 1.35 - 0.3, p[2]] }, skirt = (c: number) => strip(top.map((r, k) => c ? [base(r[c], k), r[c]] : [r[c], base(r[c], k)])), wall = this.plainMat(this.style.trim[0], 0.5, 0); for (const c of [0, 2]) { const q = new Mesh(skirt(c), wall); q.castShadow = true; q.userData.noCollide = true; whole.add(q) } const e = top[N], back = new Mesh(strip([[...e], e.map((p) => base(p, N))]), wall); back.castShadow = true; back.userData.noCollide = true; whole.add(back)
+    const flat = new Float32Array(top.flat(2)), idx: number[] = []; for (let r = 0; r < N; r++) for (let c = 0; c < 2; c++) { const a = r * 3 + c, b = a + 3; idx.push(a, b, a + 1, a + 1, b, b + 1) } const body = this.g.physics.addWorld(this.g.physics.R.ColliderDesc.trimesh(flat, new Uint32Array(idx))), way: Track['ramps'][number] = { s, side, w, l, h, pos: mid, open: true }; this.ramps.push(way)
+    // Shut, it lies under the road.
+    this.latch(way as Way, o.open, { step: (k) => { body.setTranslation({ x: 0, y: -(1 - k) * (h + 0.1), z: 0 }); body.setEnabled(k > 0.05) }, show: (k) => { whole.position.y = -(1 - k) * (h + 0.1); whole.visible = k > 0.02 } })
   }
   /** Is this sample inside a tunnel? */ covered(s: number, by = 0) { return this.tunnels.some((t) => { const d = this.closed ? ((s - t.from) % this.length + this.length) % this.length : s - t.from; return d > -by && d < t.to - t.from + by || this.closed && d > this.length - by }) }
   private cover(i: number) {
@@ -347,7 +433,7 @@ export class Track {
     // Streets have a town around them, toy tracks a floor full of toys.
     const tall: { x: number; z: number; r: number }[] = [], site: Site = {
       along: (step, away) => { const l: { x: number; z: number; yaw: number }[] = []; for (let i = 0; i < L.n; i += Math.round(step / L.step)) for (const m of [1, -1]) { const p = this.side(i, m * (out(i) + away)); l.push({ x: p[0], z: p[2], yaw: yawOf(-L.dz[i] * m, L.dx[i] * m) }) } return l },
-      clear: (x, z) => { let d = Infinity; for (let i = 0; i < L.n; i += 2) d = Math.min(d, Math.hypot(L.x[i] - x, L.z[i] - z) - out(i)); for (const q of tall) d = Math.min(d, Math.hypot(q.x - x, q.z - z) - q.r); return d }, ground: foot,
+      clear: (x, z) => { let d = Infinity; for (let i = 0; i < L.n; i += 2) d = Math.min(d, Math.hypot(L.x[i] - x, L.z[i] - z) - out(i)); for (const q of tall) d = Math.min(d, Math.hypot(q.x - x, q.z - z) - q.r); for (const q of this.kept) d = Math.min(d, Math.hypot(q.x - x, q.z - z) - q.r); for (const c of this.cuts) for (let i = 0; i < c.line.n; i += 2) d = Math.min(d, Math.hypot(c.line.x[i] - x, c.line.z[i] - z) - c.line.half[0] - 1); return d }, ground: foot,
     }
     // Something tall dead ahead of every big bend, each of them different: that is how a lap is remembered.
     const all = LANDMARKS[this.styleName], bends = this.runs((i) => Math.abs(L.bend[i]) > 1 / 75).filter((r) => r.length * L.step * Math.abs(L.bend[r[r.length >> 1]]) > 0.55), tones2 = [S.trim[0], S.trim[2], '#ffc814', '#1f8fe5', '#e5262b', '#1fa850'], clearing = (this.g as any)._world ?? landOf(this.g)

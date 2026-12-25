@@ -92,6 +92,7 @@ export const SURFACES: Record<string, SurfaceDef> = {
   snow: { grip: 0.6, speed: 0.55, rough: 0.4, mark: '#8fa9cc', dust: '#dbe9ff' },
   piste: { grip: 0.62, speed: 1, rough: 0.12, mark: '#6f93c6', dust: '#dbe9ff' },
   ice: { grip: 0.26, speed: 1, rough: 0, mark: '#cfe4f4', dust: null },
+  oil: { grip: 0.16, speed: 1, rough: 0, mark: '#050507', dust: null },
   mud: { grip: 0.5, speed: 0.45, rough: 0.6, mark: '#22170e', dust: '#4d3826' },
   leaves: { grip: 0.68, speed: 0.6, rough: 0.4, mark: '#3a2413', dust: '#b5622c' },
   gravel: { grip: 0.7, speed: 0.72, rough: 0.55, mark: '#4b463f', dust: '#a8a098' },
@@ -360,7 +361,7 @@ export class Vehicle extends Entity {
   reset(at?: Place, yaw?: number) {
     let y = yaw ?? this.yaw
     if (at) toVec(at, this.pos, (x, z) => this.g.groundAt(x, z), 'reset')
-    else if (this.track && (this.near.dist < this.track.limit * 2 || !this.safeSpots.length)) { const n = this.near, a = this.track.at(n.t); this.pos.copy(a.pos).addScaledVector(a.right, clamp(n.side, -this.track.width * 0.3, this.track.width * 0.3)); y = yawOf(a.dir.x, a.dir.z); this.pos.y += 0.05 }
+    else if (this.track && (this.near.dist < this.track.limit * 2 || !this.safeSpots.length)) { const n = this.near, a = this.track.at(this.track.footing(n.t)); this.pos.copy(a.pos).addScaledVector(a.right, clamp(n.side, -this.track.width * 0.3, this.track.width * 0.3)); y = yawOf(a.dir.x, a.dir.z); this.pos.y += 0.05 }
     else if (this.safeSpots.length) { const s = this.safeSpots[0]; this.pos.copy(s[0]); y = s[1] }
     else this.pos.y = this.g.groundAt(this.pos.x, this.pos.z)
     this.yaw = y; this.vel.set(0, 0, 0); this.corr = 0; this.boostT = this.spinT = 0; this.endDrift(false); this.grounded = false; this.normal.set(0, 1, 0); this.stuck = 0; this.pos.y += 1.2; this.safe = Math.max(this.safe, 1.6); if (!at) this.through = Math.max(this.through, 1.6); this._snap(); this.emit('reset'); return this
@@ -454,7 +455,7 @@ export class Vehicle extends Entity {
   /** Strips on the road that fling it forward. */
   private pads() {
     const T = this.track!, n = this.near, s = n.t * T.length
-    for (const p of T.pads) { let d = Math.abs(s - p.s); if (T.closed && d > T.length / 2) d = T.length - d; if (d < p.l / 2 + 0.5 && Math.abs(n.side - p.side) < p.w / 2 + this.half.x * 0.5) { this.padT = 0.6; this.boost(1.1, this.tune.boost); this.emit('pad'); return } }
+    for (const p of T.pads) { if (p.open === false) continue; let d = Math.abs(s - p.s); if (T.closed && d > T.length / 2) d = T.length - d; if (d < p.l / 2 + 0.5 && Math.abs(n.side - p.side) < p.w / 2 + this.half.x * 0.5) { this.padT = 0.6; this.boost(1.1, this.tune.boost); this.emit('pad'); return } }
   }
   /** Shallow water slows it and sprays; deep water sends it back to dry land. */
   private wade(dt: number) {
