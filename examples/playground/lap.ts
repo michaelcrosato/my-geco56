@@ -24,12 +24,17 @@ export const LAP: readonly Leg[] = [
   { to: [-24.5, 24.4], push: 'run' }, { to: [-28.6, 22.6], near: 1.2 }, { to: [-29, 14], near: 1 }, { to: [-29, 6.4], near: 1, press: [{ key: 'jump', at: [-29, 6.4], before: 1.5, hold: 0.3 }] }, { to: [-29, -10], near: 2 },
   { to: [-23.5, -13], near: 2 }, { to: [-8.4, -12.9], near: 1.6 }, { to: [0, -9], near: 1 },
 ]
-/** Runs such legs. back: from the last place to the first. */
-export function run(legs: readonly Leg[], back = false): Driver {
-  const way = back ? legs.map((l, i) => ({ ...legs[Math.min(i + 1, legs.length - 1)], to: l.to, near: l.near })).reverse() : legs, used = new Set<Press>(); let i = back ? 1 : 0, key = '', left = 0
+/** On the lawn, for the title: she walks, runs and throws herself about, round and round. */
+export const LAWN: readonly Leg[] = [
+  { to: [4.5, -4.5], push: 'walk' }, { to: [6.5, 2.5], push: 'run' }, { to: [1, 7], push: 'run', press: [{ key: 'jump', at: [4, 5], before: 1.2, hold: 0.25 }] }, { to: [-6, 4.5], push: 'run' }, { to: [-6.5, -2], push: 'run' }, { to: [0, 0], push: 'run', press: [{ key: 'roll', at: [-3, -1], before: 1 }] },
+  { to: [6, -1.5] }, { to: [1, -7] }, { to: [-5, -4], push: 'run', press: [{ key: 'jump', at: [-2, -5.5], before: 1.2, hold: 0.25 }] }, { to: [-4, 2], push: 'walk' }, { to: [0, 1], push: 'walk' },
+]
+/** Runs such legs: once, from the last place back to the first, or round and round. */
+export function run(legs: readonly Leg[], how: 'once' | 'back' | 'round' = 'once'): Driver {
+  const back = how === 'back', way = back ? legs.map((l, i) => ({ ...legs[Math.min(i + 1, legs.length - 1)], to: l.to, near: l.near })).reverse() : legs, used = new Set<Press>(); let i = back ? 1 : 0, key = '', left = 0
   return (who: Body) => {
-    let leg = way[i]; if (!leg) return null; let dx = leg.to[0] - who.pos.x, dz = leg.to[1] - who.pos.z, d = Math.hypot(dx, dz)
-    if (d < (leg.near ?? 1.6)) { leg = way[++i]; if (!leg) return null; dx = leg.to[0] - who.pos.x; dz = leg.to[1] - who.pos.z; d = Math.hypot(dx, dz) }
+    let leg = way[i], dx = leg.to[0] - who.pos.x, dz = leg.to[1] - who.pos.z, d = Math.hypot(dx, dz)
+    if (d < (leg.near ?? 1.6)) { if (++i === way.length) { if (how !== 'round') return null; i = 0; used.clear() } leg = way[i]; dx = leg.to[0] - who.pos.x; dz = leg.to[1] - who.pos.z; d = Math.hypot(dx, dz) }
     const push = leg.push ?? 'sprint', press: string[] = []; if (left > 0) left--; else key = ''
     for (const p of leg.press ?? []) if (!used.has(p) && Math.hypot(p.at[0] - who.pos.x, p.at[1] - who.pos.z) < p.before) { used.add(p); key = p.key; left = Math.round((p.hold ?? 0.15) * 60); press.push(...key.split('+')) }
     return { dir: { x: dx / d * PUSH[push], z: dz / d * PUSH[push] }, hold: [...(push === 'sprint' ? ['sprint'] : []), ...(key ? key.split('+') : [])], press }

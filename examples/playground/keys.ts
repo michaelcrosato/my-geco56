@@ -37,7 +37,15 @@ export function keys(text: string, ahead = 0): Driver {
     left--; const a = ahead + way; return { dir: { x: Math.sin(a) * push, z: Math.cos(a) * push }, hold: [...held, ...p.press, ...(sprint ? ['sprint'] : [])], press: first ? p.press : [] }
   }
 }
-/** Lets a driver have a player's buttons until it is done. */
+/** A player of the computer who does what a driver says: the double, and she who plays behind the title, where the menu has everybody else's buttons. */
+export function bot(g: Game, driver: Driver): Player {
+  g.inputs.setPlayers(2); g.onEnd(() => g.inputs.setPlayers(1)); const p = g.players[1]; p.bot = true; p.device = 'bot'
+  p.think = () => { const o = p.entity?.alive ? driver(p.entity as Body) : null; p.input.set({ hold: [], dir: null, ...o }); if (!o) p.think = undefined }; return p
+}
+/** Gives a player his buttons back. */
+export function release(p: Player) { if (p.data.$driver) { p.data.$driver = undefined; p.input.free() } }
+/** Lets a driver have a player's buttons until it is done, or until another one takes them. */
 export function drive(g: Game, driver: Driver, p: Player = g.player): Promise<void> {
-  return new Promise((done) => { const stop = g.update(() => { const who = p.entity as Body | undefined, o = who?.alive ? driver(who) : null; if (o) p.input.set({ hold: [], ...o }); else { p.input.free(); stop(); done() } }) })
+  p.data.$driver = driver
+  return new Promise((done) => { const stop = g.update(() => { const who = p.entity as Body | undefined, mine = p.data.$driver === driver, o = mine && who?.alive ? driver(who) : null; if (o) return p.input.set({ hold: [], ...o }); if (mine) release(p); stop(); done() }) })
 }

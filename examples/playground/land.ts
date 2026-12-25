@@ -1,6 +1,6 @@
 // The land: a walled garden on the shore of a lake, a small town on a hill, mountains behind. Everything outside the wall is only to be
 // looked at (and to be walked on, for whoever climbs over). Inside, the old meadow stays long where nobody runs, and is mown elsewhere.
-import { clamp, noise2, smooth, type Game } from 'geco'
+import { noise2, smooth, THREE, type Game } from 'geco'
 import { chute, climb, HILL, SEA } from './sizes'
 
 /** Half the width and half the depth of the garden, inside its wall. */
@@ -43,8 +43,8 @@ export interface LandOptions {
 export const TOWN: readonly (readonly [string, number, number, number])[] = [['chapel', -22, 82, 3.4], ['tavern', -34, 78, 2.9], ['house_1', -12, 84, 3.5], ['house_2', -44, 82, 2.6], ['house_3', -28, 90, 3.2], ['house_4', -2, 88, 3.6], ['house_small_1', -26, 72, 2.9], ['house_small_2', -12, 73, 3.4], ['house_small_3', -52, 74, 2.4]]
 export function land(g: Game, o: LandOptions) {
   const world = g.world({ biome: 'meadow', seed: 3, sky: false, water: false, paths: false, landmarks: false, trees: 0.6, height: heights(o.pits) })
-  g.sky({ time: 15, sunYaw: -1.45, weather: 'fair', clouds: 0.34, motes: 'pollen', moteAmount: 0.4, ground: '#6d8a4a' })
-  g.water({ level: SEA, kind: 'lake', dig: false })
+  g.sky({ time: 15, sunYaw: -1.1, weather: 'fair', clouds: 0.34, motes: 'pollen', moteAmount: 0.4, ground: '#6d8a4a' })
+  g.water({ level: SEA, kind: 'lake', area: { at: [-15, -27], size: [186, 152] }, dig: false, plants: false })
   for (const [, x, z] of TOWN) world.flatten([x, z], 4.5)
   const t = world.terrain, yard: Plot = [0, 0, HALF[0] * 2, HALF[1] * 2]
   world.plants.cut((p) => beyond(yard, p.x, p.z) < 1.6 || world.height(p.x, p.z) < SEA + 0.35 || o.way(p.x, p.z) < 1.5)
@@ -56,6 +56,12 @@ export function land(g: Game, o: LandOptions) {
     const cut = Math.min(o.mown(x, z), way); if (cut < 0.5) m[k * 4] *= 0.75
     m[k * 4 + 3] = 235 * smooth(0, 1.2, cut) * smooth(-0.3, -0.05, y)
   })
-  world.ground.wet(0.03); world.clear([0, 0], 1)
-  return world
+  world.ground.wet(0.03); world.clear([0, 0], 1); gulls(g); if (g.render.quality.name !== 'low') g.fx('smoke', [-31.4, world.height(-34, 78) + 9.4, 79], { scale: 0.9, color: '#f2eee8' })
+}
+/** Gulls over the shore. They glide in wide rings, lean into the turn, and beat their wings now and then. */
+function gulls(g: Game) {
+  const N = 6, half = [[0, 0, 0.36], [0, 0.07, 0], [0.07, 0.01, 0.02], [0, 0.01, -0.34], [0.04, 0.03, 0.14], [0.04, 0.03, -0.09], [0.4, 0.15, 0.2], [0.4, 0.14, 0.01], [1, 0.03, -0.12]], tris = [0, 1, 2, 3, 2, 1, 4, 5, 7, 4, 7, 6, 6, 7, 8]
+  const geo = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([1, -1].flatMap((s) => tris.flatMap((i) => [half[i][0] * s, half[i][1], half[i][2]])), 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute([1, -1].flatMap(() => tris.flatMap((i) => i === 8 ? [0.1, 0.12, 0.15] : i > 3 ? [0.72, 0.76, 0.8] : [0.95, 0.96, 0.97])), 3))
+  const all = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), N), o = new THREE.Object3D(); o.rotation.order = 'YXZ'; all.frustumCulled = false; g.scene.add(all)
+  g.frame(() => { for (let i = 0; i < N; i++) { const t = g.time + i * 37, r = 11 + (i * 7) % 12, a = t * 3.4 / r + i * 2.1, beat = Math.max(0, Math.sin(t * 0.7) - 0.6) * 2.5; o.position.set(-24 + (i % 3) * 11 + Math.cos(a) * r, 8 + (i * 5) % 7 + Math.sin(t * 0.3) * 1.5, -36 + Math.sin(a) * r); o.rotation.set(0, -a, 0.35); o.scale.set(1.3, 1.3 + beat * 4 * Math.sin(t * 11), 1.3); o.updateMatrix(); all.setMatrixAt(i, o.matrix) } all.instanceMatrix.needsUpdate = true })
 }

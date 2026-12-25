@@ -5,7 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
 /** What the yard is made of, and how a step on it sounds. Yellow takes hands, blue is run on, red pushes back; the rest keeps the colour it has by itself. */
 export const MAT = {
-  rubble: { base: 'stone_wall', sound: 'stone' }, stone: { base: 'sandstone_blocks', sound: 'stone' }, plaster: { base: 'plaster_white', color: '#fffaf0', sound: 'stone' }, oak: { base: 'planks_oak', sound: 'wood' },
+  rubble: { base: 'stone_wall', sound: 'stone' }, stone: { base: 'sandstone_blocks', sound: 'stone' }, plaster: { base: 'plaster_white', color: '#fff0d2', sound: 'stone' }, oak: { base: 'planks_oak', sound: 'wood' },
   run: { base: 'stucco', color: '#2f86dd', tile: 1.4, rough: 0.9, sound: 'dirt' }, hands: { base: 'stucco', color: '#ffc020', tile: 1.4, rough: 0.6, sound: 'wood' }, push: { base: 'stucco', color: '#e23c28', tile: 1.4, rough: 0.7, sound: 'wood' }, chalk: { color: '#f6f3ea', rough: 1, sound: 'grass' },
 } satisfies Record<string, MaterialOptions & { sound: string }>
 export type Mat = keyof typeof MAT
@@ -28,6 +28,11 @@ export class Mason {
     heap.shapes.push(boxGeometry(w, h, d, o.round ?? 0.02, this.g.mat(matOf(mat)).userData.tile).applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), turn, new THREE.Vector3(1, 1, 1))))
     if (!o.air) heap.bodies.push(this.g.physics.addWorld(R.ColliderDesc.cuboid(w / 2, h / 2, d / 2).setTranslation(x, y, z).setRotation(turn))); return this
   }
+  /** An outline of x and y, pulled out to a depth along z: ramps, gables. It stands with its middle at a place, turned to the left. */
+  prism(mat: Mat, outline: readonly (readonly [number, number])[], deep: number, [x, y, z]: V3, turn = 0, o: { air?: boolean } = {}) {
+    const tile = this.g.mat(matOf(mat)).userData.tile ?? 2, geo = new THREE.ExtrudeGeometry(new THREE.Shape(outline.map(([a, b]) => new THREE.Vector2(a, b))), { depth: deep, bevelEnabled: false }), uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / tile, uv.getY(i) / tile)
+    return this.shape(mat, geo.translate(0, 0, -deep / 2).rotateY(turn).translate(x, y, z), o)
+  }
   /** A shape of your own, in the places of the world. */
   shape(mat: Mat, geo: THREE.BufferGeometry, o: { air?: boolean } = {}) {
     const heap = this.heap(mat), R = this.g.physics.R, p = geo.attributes.position; heap.shapes.push(geo)
@@ -44,7 +49,7 @@ export class Mason {
   done(): Entity[] {
     const made = [...this.heaps].map(([mat, { shapes, bodies }]) => {
       const own = typeof mat === 'string', parts = ['position', 'normal', 'uv', ...(!own && mat.vertexColors ? ['color'] : [])]
-      const e = this.g.mesh(mergeGeometries(shapes.map((s) => plain(s, parts))), { pos: [0, 0, 0], mat: own ? matOf(mat) : mat, body: 'none', shadow: own, data: own ? { surface: MAT[mat].sound } : {}, tag: 'level' }); for (const b of bodies) this.g.physics.owners.set(b.handle, e); return e
+      const e = this.g.mesh(mergeGeometries(shapes.map((s) => plain(s, parts))), { pos: [0, 0, 0], mat: own ? matOf(mat) : mat, body: 'none', shadow: own, data: own ? { surface: MAT[mat].sound } : {} }); for (const b of bodies) this.g.physics.owners.set(b.handle, e); return e
     }); this.heaps.clear(); return made
   }
 }

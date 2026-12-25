@@ -1,0 +1,135 @@
+// The Playground (examples/playground): the yard as a whole, what every station shows, the heights of sizes.ts with the real body, the lap
+// both ways and on every body, the tools, the double, the title, and what it all costs. Everything by presses, nothing by looking.
+import test from './part.mjs'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import { play } from './harness.mjs'
+import { parse } from './motion-kit.mjs'
+
+const dir = new URL('../examples/playground/', import.meta.url), read = (f) => fs.readFileSync(new URL(f, dir), 'utf8'), files = Object.fromEntries(fs.readdirSync(dir, { recursive: true }).filter((f) => f.endsWith('.ts') && f !== 'main.ts').map((f) => [f, read(f)]))
+const main = `import { SIZE } from './sizes'; import { STATIONS as ALL } from './stations'; import { PLACES, placeOf } from './yard'; import { HALF } from './land'; import { linesOf } from './signs'; import { drive, keys, parse } from './keys'; import { LAP, run } from './lap'; import { BODIES } from './bodies'; import { code } from './feel'; import { NAMES } from 'geco/char/motion/law'; import { HABITS } from 'geco/char/motion/habits'
+${read('main.ts').replace('tools(g, place)', 'tools(g, place); g.state.T = { SIZE, ALL, PLACES, placeOf, HALF, linesOf, drive, keys, parse, LAP, run, BODIES, code, NAMES, HABITS }')}`
+/** The playground as it is, with its tables in g.state.T. watch() lets a script run and writes down what came of it, hud() is what stands on the screen. */
+const open = async (o = {}) => {
+  const s = await play(main, { files, ...o }); await s.eval(() => {
+    window.hud = () => [...window.__geco.g.root.querySelectorAll('.h-it')].map((e) => e.textContent).join(' | ')
+    window.watch = async (script, limit = 40) => {
+      const { g } = window.__geco, out = { moves: [], on: [], top: -9, fast: 0, still: 0, way: 0, bells: 0 }, off = g.on('bell', () => { out.bells++ }), t0 = g.clock.tick; let over = false, rest = 0, was; script.then(() => { over = true })
+      while (!over && g.clock.tick - t0 < limit * 60) {
+        await window.__geco.tick(1); const h = g.player.entity, v = Math.hypot(h.vel.x, h.vel.z), name = h.motion?.name ?? h.doing, on = h.mover?.ground?.name; if (out.moves.at(-1) !== name) out.moves.push(name); if (on && !out.on.includes(on)) out.on.push(on)
+        out.top = Math.max(out.top, h.pos.y); out.fast = Math.max(out.fast, v); rest = v < 1 && g.clock.tick - t0 > 20 ? rest + 1 / 60 : 0; out.still = Math.max(out.still, rest); if (was) out.way += Math.hypot(h.pos.x - was.x, h.pos.z - was.z); was = h.pos.clone(); out.end = h.pos.toArray()
+      }
+      off(); return { ...out, over, seconds: (g.clock.tick - t0) / 60 }
+    }
+  }); return s
+}
+const fine = async (s) => { assert.deepEqual(await s.errors(true), []); await s.close() }
+
+test('nothing overlaps, every station stands in its place, its address leads to it, and its card names only moves and buttons there are', async () => {
+  const s = await open(), r = await s.eval(async (g) => {
+    const { ALL, PLACES, placeOf, HALF, linesOf, NAMES, HABITS } = g.state.T, bad = [], all = Object.entries(PLACES), near = (h, p) => Math.hypot(h.pos.x - p[0], h.pos.z - p[2])
+    all.forEach(([a, [x, z, w, d]], i) => { if (Math.abs(x) + w / 2 > HALF[0] || Math.abs(z) + d / 2 > HALF[1]) bad.push(`${a} stands outside`); for (const [b, [X, Z, W, D]] of all.slice(i + 1)) if ((w + W) / 2 - Math.abs(x - X) > 0.01 && (d + D) / 2 - Math.abs(z - Z) > 0.01) bad.push(`${a} and ${b} overlap`) })
+    if (new Set(ALL.map((s) => s.id)).size !== ALL.length) bad.push('an address stands twice')
+    for (const s of ALL) {
+      if (!placeOf(s)) bad.push(`${s.id} stands in no place`); if (s.sign.split(' ').length > 3) bad.push(`${s.id}: "${s.sign}" is too long for a sign`); for (const m of s.moves) if (!NAMES.includes(m) && !(m in HABITS)) bad.push(`${s.id}: nobody knows "${m}"`)
+      const lines = linesOf(s); if (!lines.length) bad.push(`${s.id} says nothing`); for (const [, a] of lines.join().matchAll(/\[(\w+)\]/g)) if (a !== 'use' && !g.inputs.index.has(a)) bad.push(`${s.id}: there is no button "${a}"`)
+      const heard = new Promise((r) => addEventListener('hashchange', r, { once: true })); location.hash = s.id; await heard; await window.__geco.run(0.6); const h = g.player.entity, at = g.state.yard.start(s.id)
+      if (near(h, at.pos) > 0.05 || !h.grounded || Math.abs(h.pos.y - at.pos[1]) > 0.1 || h.motion.name !== 'go') bad.push(`#${s.id}: he stands at ${h.pos.toArray().map((x) => x.toFixed(1))} and does "${h.motion.name}"`)
+      if (s.id !== 'ring' && !window.hud().includes(s.sign)) bad.push(`#${s.id}: no card says "${s.sign}"`)
+    } location.hash = 'nowhere'; await new Promise((r) => setTimeout(r, 50)); if (near(g.player.entity, [0, 0, -9]) > 0.05) bad.push('an address that is not there leads to the lawn'); return bad
+  }); assert.deepEqual(r, []); await fine(s)
+})
+
+test('presses in words mean the same here as in the tests of the engine', async () => {
+  const s = await open(), more = ['sprint 1, jump 0.2, until land, left+run 0.5, stop 0.4', 'turn 45, creep 0.3, hold crouch, wait 0.3, drop crouch, use', 'back+walk 1, jump+roll, until hang'], r = await s.eval((g, more) => [...g.state.T.ALL.map((s) => s.show), ...more].map((t) => [t, g.state.T.parse(t)]), more)
+  for (const [text, parts] of r) assert.deepEqual(parts, JSON.parse(JSON.stringify(parse(text))), text)
+  assert.match(await s.eval((g) => { try { g.state.T.parse('run 1, until'); return '' } catch (e) { return e.message } }), /"until" is no part of a script/); await fine(s)
+})
+
+test('every station does what it shows', async () => {
+  const s = await open(), see = (id) => s.eval((g, id) => window.watch(g.state.yard.show(id)), id), did = (r, ...names) => { for (const n of names) assert.ok(r.moves.includes(n), `no ${n} in ${r.moves}`); assert.ok(r.over) }
+  const all = await s.eval((g) => g.state.T.ALL.map((x) => x.id)), r = {}; for (const id of all) { r[id] = await see(id); assert.ok(r[id].over && r[id].way > 5, `${id}: ${JSON.stringify(r[id])}`) }
+  did(r.ring, 'jump', 'roll'); assert.ok(r.ring.fast > 8.1); assert.ok(r.trail.way > 14 && r.trail.moves.join() === 'go' && r.trail.still < 0.6 && r.trail.end[2] < -14.4, JSON.stringify(r.trail))
+  assert.ok(r.drops.top > 2.69 && r.drops.top < 3.1); did(r.beams, 'slide'); assert.ok(r.beams.end[2] > -5, 'under all three beams'); assert.ok(r.stairs.top > 1.3 && r.stairs.moves.join() === 'go' && r.slopes.top > 1.3 && r.slopes.moves.join() === 'go')
+  assert.ok(r.hill.top > 4 && r.hill.end[1] < 0.3 && r.hill.end[2] < 8, JSON.stringify(r.hill)); assert.equal(r.lip.bells, 1, 'the bell'); assert.ok(r.raft.on.includes('raft') && r.raft.end[2] < -31.2, JSON.stringify(r.raft))
+  // The bell is for those who jump off the lip: walking past it is not enough.
+  const past = await s.eval(async (g) => { const { drive, keys } = g.state.T, h = g.player.entity; h.pos.set(-29, 0, 2); h._snap(); return window.watch(drive(g, keys('back+run 1, jump 0.3, until land, stop 0.2'))) }); assert.equal(past.bells, 0)
+  // While he looks at the target he keeps his face to it, and the camera does so too; a second press ends it.
+  const t = await s.eval(async (g) => { const y = g.state.yard, h = g.player.entity, cam = g.player.camera, seen = []; let over = false; y.show('target').then(() => { over = true }); while (!over) { await window.__geco.tick(10); const e = [...g.entities].find((x) => x.name === 'target'), to = Math.atan2(e.pos.x - h.pos.x, e.pos.z - h.pos.z), off = Math.abs(Math.atan2(Math.sin(h.yaw - to), Math.cos(h.yaw - to))); seen.push([h.strafe, !!cam.locked, off]) } await window.__geco.tick(5); return { seen, after: [h.strafe, !!cam.locked] } })
+  assert.ok(t.seen.slice(1, -2).every(([a, b, off]) => a && b && off < 1.5), JSON.stringify(t.seen)); assert.deepEqual(t.after, [false, false]); await fine(s)
+})
+
+test('the heights of sizes.ts are true for the body the yard is built for', async () => {
+  const s = await open(), r = await s.eval(async (g) => {
+    const { SIZE, drive, keys } = g.state.T, h = g.player.entity, out = {}
+    /** Runs at a block of this height and tells how high he ends, and what he did. */
+    const at = async (tall, text) => { const b = g.box({ pos: [0, tall / 2, 4], size: [8, tall, 4], mat: 'stone_wall' }); h.pos.set(0, 0, -2); h.vel.set(0, 0, 0); h.yaw = 0; h._snap(); await window.__geco.tick(2); const r = await window.watch(drive(g, keys(text)), 20); b.remove(); return [r.end[1], r.moves] }
+    const jump = 'run 0.35, jump 0.35, until land, run 0.2, stop 0.4', hang = 'run 0.45, jump 0.4, until hang, stop 0.2, jump, wait 1.2, stop 0.4'
+    out.stair = await at(SIZE.stair, 'run 1, stop 0.4'); out.step = await at(SIZE.step, 'run 1, stop 0.4'); out.vault = await at(SIZE.vault[0], 'run 1, stop 0.4'); out.onto = await at(SIZE.onto, jump); out.scramble = await at(SIZE.scramble, hang); out.hang = await at(SIZE.hang, hang)
+    out.never = []; for (const t of [hang, 'sprint 0.35, jump 0.4, until fall, jump 0.4, ahead+run 1, jump 0.3, run 1, stop 0.4', 'run 0.5, jump 0.3, wait 0.15, jump 0.3, run 0.3, jump 0.3, run 0.3, jump 0.3, run 1']) out.never.push(await at(SIZE.never, t)); return { SIZE, out }
+  }); const { SIZE, out } = r, up = (what, h, ...no) => { assert.ok(Math.abs(out[what][0] - h) < 0.05, `${what}: he ends at ${out[what][0]} instead of ${h}: ${out[what][1]}`); for (const n of no) assert.ok(!out[what][1].includes(n), `${what}: ${out[what][1]}`) }
+  up('stair', SIZE.stair, 'jump', 'fall'); up('step', SIZE.step, 'jump'); up('vault', 0); up('onto', SIZE.onto, 'hang', 'pull_up')
+  up('scramble', SIZE.scramble); up('hang', SIZE.hang); for (const w of ['scramble', 'hang']) assert.ok(out[w][1].includes('hang'), `${w}: ${out[w]}`); for (const [y, moves] of out.never) assert.ok(y < 0.1 && !moves.includes('hang'), `${SIZE.never} m is not to be climbed: ${y}, ${moves}`); await fine(s)
+})
+
+test('the lap: once round without a stop, and back, and every body can run it', async () => {
+  const s = await open(), lap = (back) => s.eval((g, back) => window.watch(g.state.yard.lap(back), 45), back), there = await lap(false), back = await lap(true)
+  for (const [r, how] of [[there, 'there'], [back, 'back']]) { assert.ok(r.over && r.seconds <= 30, `${how}: ${r.seconds} s`); assert.ok(r.still <= 0.25, `${how}: still for ${r.still} s`); assert.ok(r.way > 160 && r.top > 4 && r.moves.includes('slide'), JSON.stringify(r)) } assert.equal(there.bells, 1, 'the bell over the lip')
+  for (const [i, name] of (await s.eval((g) => g.state.T.BODIES.map(([n]) => n))).entries()) { if (!i) continue; await s.eval(async (g) => { g.player.input.set({ press: ['body'] }); await window.__geco.tick(5) }); assert.equal(await s.eval((g) => g.state.body), i); const r = await lap(false); assert.ok(r.over && r.still < 0.4, `${name}: ${JSON.stringify(r)}`) }
+  await fine(s)
+})
+
+test('the same lap with a controller and with two thumbs', async () => {
+  for (const by of ['pad', 'touch']) {
+    const s = await open(by === 'touch' ? { device: 'phone' } : {}), r = await s.eval(async (g, by) => {
+      const { run, LAP } = g.state.T, h = g.player.entity, go = run(LAP), cam = g.player.camera, I = g.inputs, buttons = ['a', 'b', 'x', 'y', 'lb', 'rb', 'lt', 'rt'], held = new Set(), pad = { index: 0, id: 'Test pad (STANDARD GAMEPAD)', connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: [] }
+      const press = () => { pad.buttons = Array.from({ length: 17 }, (_, i) => { const on = [...held].some((a) => buttons.indexOf(I.actions.find((x) => x.name === a).pads[0]) === i); return { pressed: on, touched: on, value: +on } }) }; press(); if (by === 'pad') navigator.getGamepads = () => [pad]
+      // Fingers: one on the stick, one for each button. Pushed to its rim the stick is a sprint.
+      const point = (type, id, x, y) => (type === 'down' ? document.elementFromPoint(x, y) ?? g.root : window).dispatchEvent(new PointerEvent('pointer' + type, { pointerId: id, pointerType: 'touch', clientX: x, clientY: y, bubbles: true, cancelable: true })), mid = (r) => [r.x + r.w / 2, r.y + r.h / 2], order = I.devices.order.filter((a) => a.touch && a.touch !== 'stick'), where = (a) => mid(I.touchRects()[order.findIndex((x) => x.name === a) + 1])
+      if (by === 'touch') { await window.__geco.run(0.3); const [x, y] = mid(I.touchRects()[0]); point('down', 1, x, y) } const [x0, y0] = by === 'touch' ? mid(I.touchRects()[0]) : [0, 0], R = by === 'touch' ? I.touchRects()[0].w / 2 : 0
+      let still = 0, worst = 0, bells = 0, top = 0, n = 0, slid = false; const off = g.on('bell', () => { bells++ })
+      for (; n < 2700; n++) {
+        const o = go(h); if (!o) break; const c = Math.cos(cam.yaw), s = Math.sin(cam.yaw), mx = -c * o.dir.x + s * o.dir.z, my = s * o.dir.x + c * o.dir.z, sprint = o.hold.includes('sprint'), want = new Set(o.hold.filter((a) => by === 'pad' || a !== 'sprint'))
+        if (by === 'pad') { pad.axes = [mx, -my, 0, 0]; held.clear(); for (const a of want) held.add(a); press() } else { const k = R * (sprint ? 1.1 : 0.82); point('move', 1, x0 + mx * k, y0 - my * k); for (const a of want) if (!held.has(a)) { point('down', 10 + order.findIndex((x) => x.name === a), ...where(a)); held.add(a) } for (const a of [...held]) if (!want.has(a)) { point('up', 10 + order.findIndex((x) => x.name === a), ...where(a)); held.delete(a) } }
+        await window.__geco.tick(1); if (n % 6 === 0) window.__geco.draw(); still = Math.hypot(h.vel.x, h.vel.z) < 1 && n > 20 ? still + 1 / 60 : 0; worst = Math.max(worst, still); top = Math.max(top, h.pos.y); slid ||= h.motion.name === 'slide'
+      } off(); return { over: n < 2700, seconds: n / 60, worst, bells, top, slid, end: h.pos.toArray(), device: g.player.device }
+    }, by); assert.ok(r.over && r.seconds < 32 && r.worst <= 0.25 && r.top > 4 && r.slid && r.bells === 1, `${by}: ${JSON.stringify(r)}`); assert.equal(r.device, by === 'pad' ? 'gamepad' : 'touch'); await fine(s)
+  }
+})
+
+test('tools: slow motion, one step at a time, the skeleton, start again here, and the numbers of the feel as code', async () => {
+  const s = await open(), k = s.page.keyboard, press = async (key, sec = 1 / 30) => { await k.press(key); await s.run(sec) }, tick = () => s.eval((g) => g.clock.tick)
+  for (const v of [0.5, 0.25, 0.1, 1]) { await press('KeyT'); assert.equal(await s.eval((g) => g.speed), v) }
+  // The world waits. A step is a sixtieth of a second, and what is pressed meanwhile counts for the next one.
+  const loop = (n) => s.eval(async (g, n) => { for (let i = 0; i < n; i++) await g.pace(1 / 60) }, n); await press('KeyF'); const t0 = await tick(); await loop(30); assert.equal(await tick(), t0); await k.press('KeyF'); await loop(2); assert.equal(await tick(), t0 + 1)
+  await k.press('Space'); await loop(3); assert.equal(await tick(), t0 + 1); await k.press('KeyF'); await loop(2); const up = await s.eval((g) => [g.clock.tick, g.player.entity.motion.name, g.player.entity.vel.y]); assert.equal(up[0], t0 + 2); assert.equal(up[1], 'jump'); assert.ok(up[2] > 7); assert.match(await s.eval(() => { window.__geco.draw(); return window.hud() }), /Step 2 · 1 since/)
+  await k.down('KeyF'); await loop(84); await k.up('KeyF'); const held = await tick() - t0 - 2; assert.ok(held >= 8 && held <= 10, `${held} steps in 1.4 s of holding`); await k.press('KeyT'); await loop(2).catch(() => {}); assert.equal(await s.eval((g) => !!g.pace), false); await s.run(1)
+  // The skeleton comes and goes without leaving anything behind, on a body with bones and on one without.
+  const things = () => s.eval((g) => { let n = 0; g.scene.traverse(() => n++); return n }), n = await things(); await press('KeyB', 0.1); assert.match(await s.eval(() => { window.__geco.draw(); return window.hud() }), /on ground/); assert.ok(await things() > n); await press('KeyB', 0.1); assert.equal(await things(), n)
+  await s.eval((g) => { const y = g.state.yard; y.begin(y.start('hill')) }); await s.run(0.3); await s.eval(async (g) => { g.player.input.set({ move: [0, 1] }); await window.__geco.tick(60); g.player.input.free() }); await press('KeyR', 0.1); const at = await s.eval((g) => g.player.entity.pos.toArray()); assert.ok(Math.hypot(at[0] + 15, at[2] - 24.4) < 0.1, `again at ${at}`)
+  // Settings: whoever plays, his speed, his skills; and every number of the feel, which prints itself.
+  await s.eval((g) => { g.pause(); g.ui.shell.settings() }); await s.run(0.3); const rows = await s.eval((g) => g.root.querySelector('.ui-settings').textContent); for (const w of ['Body', 'Speed', 'Skeleton', 'Skill: ledge', 'Start again here', 'Feel']) assert.ok(rows.includes(w), `no row "${w}"`)
+  await s.eval((g) => { const row = [...g.root.querySelectorAll('.ui-row')].find((x) => x.textContent.startsWith('Feel')); g.ui.nav.focus(row, true) }); await k.press('Enter'); await s.run(0.3); await k.press('ArrowRight'); await s.run(0.05); const one = await s.eval((g) => [g.state.T.code(), g.root.querySelector('pre').textContent, Object.keys(g.save.feel).length]); assert.match(one[0], /^DRIVE: \{ \w+: [\d.]+ \}$/); assert.equal(one[1], one[0]); assert.equal(one[2], 1)
+  await k.press('Enter'); await s.run(0.05); assert.equal(await s.eval((g) => g.state.T.code()), '', 'a press puts back what it was'); await fine(s)
+})
+
+test('a double shows it: he begins where the station begins, does it and goes, and the player stays who and where he is', async () => {
+  const s = await open(), r = await s.eval(async (g) => {
+    const y = g.state.yard, out = []; for (const { id } of g.state.T.ALL) {
+      if (id === 'ring') continue; const at = y.start(id); y.begin(at); await window.__geco.tick(20); const h = g.player.entity, was = h.pos.clone(), doing = []; g.player.input.set({ press: ['interact'] }); await window.__geco.tick(4); g.player.input.free(); const d = g.state.double, from = d?.pos.distanceTo(was); let far = 0
+      for (let i = 0; i < 900 && g.state.double; i++) { await window.__geco.tick(1); if (d.alive) { far = Math.max(far, d.pos.distanceTo(was)); const n = d.motion.name; if (doing.at(-1) !== n) doing.push(n) } } out.push([id, from, far, h.pos.distanceTo(was), g.players.length, !!g.state.double, g.player.entity === h, doing.join(' ')])
+    } return out
+  }); for (const [id, from, far, moved, players, still, same, doing] of r) assert.ok((from < 0.7 /* he makes room for the player */ || id === 'target') && (far > 3 || id === 'target') && moved < 0.05 && players === 1 && !still && same, `${id}: ${JSON.stringify([from, far, moved, players, still, same, doing])}`)
+  await fine(s)
+})
+
+test('behind the title she plays by herself, and whoever presses Play has the buttons', async () => {
+  const s = await open({ tool: { scene: 'title' } }), way = await s.eval(async (g) => { const h = g.player.entity, out = []; for (let i = 0; i < 40; i++) { await window.__geco.run(0.5); out.push(h.pos.toArray().map((x) => Math.round(x * 10) / 10)) } return out })
+  assert.ok(way.every(([x, , z]) => Math.hypot(x, z) < 11), `on the green: ${JSON.stringify(way)}`); assert.ok(new Set(way.map(([x, , z]) => `${Math.round(x / 3)} ${Math.round(z / 3)}`)).size > 7); assert.ok(way.some(([, y]) => y > 0.3), 'and jumps')
+  await s.run(0.5); await s.page.keyboard.press('Enter'); for (let i = 0; i < 6; i++) await s.run(0.4); assert.deepEqual(await s.eval((g) => [g.sceneName, g.players.length, g.players[0].bot]), ['play', 1, false]); await s.page.keyboard.down('KeyW'); await s.run(1); await s.page.keyboard.up('KeyW'); assert.ok(await s.eval((g) => g.player.entity.pos.z) > -6); await fine(s)
+})
+
+test('a phone can draw it: fewer than 120 draws and 300,000 triangles wherever one stands', async () => {
+  const s = await open({ device: 'phone' }), r = await s.eval(async (g) => { const y = g.state.yard, out = []; for (const id of ['', ...g.state.T.ALL.map((x) => x.id)]) { y.begin(y.start(id)); for (const turn of [0, 2.1, 4.2]) { g.player.camera.yaw = y.start(id).yaw + turn; await window.__geco.tick(20); window.__geco.draw(); const { calls, triangles } = g.render.gl.info.render; out.push([id, turn, calls, triangles]) } } return out })
+  for (const [id, turn, calls, tris] of r) assert.ok(calls < 120 && tris < 300_000, `${id || 'home'}, turned ${turn}: ${calls} draws, ${tris} triangles`); await fine(s)
+})
