@@ -23,6 +23,7 @@ test('the table becomes the tags of 52in1', async () => {
   assert.match(t['hub:session-howto'], /^WASD or left stick to move; Space or Cross to jump/); assert.ok(t['hub:session-howto'].length <= 80 && t['hub:controls'].length <= 160)
   assert.equal((await tagsOf({}, { controls: ['jump', 'dash'], players: 1 }))['hub:controls'], 'WASD or left stick to move; Space or Cross to jump; Shift or Circle to dash')
   const kart = await made('sets', `import { game, vehicleControls } from 'geco'\ngame({ title: 'Mud', players: 2, controls: vehicleControls('kart', { honk: true }), hub: { genre: 'Racing', goal: 'Be home first', about: 'Mud.', model: 'Claude Opus 5.6', play: ['parallel', 'split-screen versus 2'] }, play(g) { void g } })`)
+  assert.equal(Object.fromEntries(kart.page.hub.tags)['hub:dualsense'], 'light bar, adaptive triggers'); assert.equal(Object.fromEntries((await game()).page.hub.tags)['hub:dualsense'], 'light bar', 'no button of this game lies on a trigger')
   assert.match(Object.fromEntries(kart.page.hub.tags)['hub:controls'], /^WASD, or left stick and R2, to drive; arrows to drive for a second player at the keyboard; Space or R1 to drift/)
   const alone = await tagsOf({ play: [] }, { players: 1 }); assert.equal(alone['hub:session'], '0'); assert.equal(alone['hub:multiplayer'], undefined)
 })

@@ -25,8 +25,8 @@ interface Step { seq: number; f: Uint8Array; there?: Place; /** What was told of
 
 /** Metres that are as good as none; up to where it is only moved along; and from where on it was put somewhere else. */
 const SAME = 0.004, NUDGE = 0.6, FAR = 3
-/** Steps between two new beginnings at the least, and at the most, for what the world has changed without a trace; and how fast a correction fades, by e in so many shares of a second. */
-const REST = 4, LONG = 60, FADE = 10
+/** Steps between two new beginnings at the least, and at the most, for what the world has changed without a trace; how many inputs are played over on one step, so that no picture has to wait for all of them; and how fast a correction fades, by e in so many shares of a second. */
+const REST = 4, LONG = 60, SLICE = 10, FADE = 10
 /** So many steps after something was shown the world may still come to it; and in so many seconds a shot gets from where the hero is seen to its own way. */
 const LATE = 20, AWAY = 0.35
 /** What tells of a hero's step, and what reaches beyond the hero. */
@@ -46,7 +46,7 @@ function placeOf(e: Hero): Place {
 
 export class Ahead {
   /** How it goes, for ./geco hub: inputs that are under way, how often it began again or was moved along, and the metres it was off at most. */ readonly stats = { ahead: 0, steps: 0, again: 0, nudged: 0, most: 0 }
-  private e?: Hero; private mem?: Memory; private sure?: Page[]; private then?: Page[]; private steps: Step[] = []; private last?: Step; private begun = -99; /** What is left of the last correction. */ private readonly off = new Vector3()
+  private e?: Hero; private mem?: Memory; /** The hero in the world, as far as the buttons have brought it, and a new beginning on its way there. */ private sure?: Page[]; private then?: Page[]; private anew?: { from: Page[]; seq: number; way: [Step, Place][] }; private steps: Step[] = []; private last?: Step; private begun = -99; /** What is left of the last correction. */ private readonly off = new Vector3()
   private habit = new Habit(); private on = false; private drawing = false; private real?: Body; private hollow?: Body; /** How a loose hero turns. */ private readonly turn = new Vector3(); private after?: (dt: number) => void; private away?: () => void; private told: Step[] = []; private used = 0; /** Characters near by: two of them do not stand inside each other. */ private others: Character[] = []; /** Number of the last thing that was there. */ private newest = 0
   constructor(readonly g: Game) {
     const step = g._step.bind(g), fight = g._fight, arms = g._arms, frame = g._frame.bind(g); g._step = (e, dt) => this.once(e, () => step(e, dt)); g._fight = (e, dt) => this.once(e, () => fight(e, dt)); g._arms = (p, c, dt) => this.once(c, () => arms(p, c, dt)); g._frame = (dt, alpha, draw) => this.show(dt, () => frame(dt, alpha, draw))
@@ -62,8 +62,8 @@ export class Ahead {
   press(seq: number, f: Uint8Array) { this.steps.push({ seq, f }); if (this.steps.length > 90) this.steps.shift() }
   /** Somebody else is the hero now. */
   private meet(e?: Hero) {
-    this.away?.(); this.e = e; this.sure = this.then = this.last = this.mem = this.hollow = this.away = undefined; this.off.set(0, 0, 0); this.habit = new Habit(); this.on = false; if (!e) return
-    const { g } = this, place = e._place, after = this.after = e._after, { body } = e; this.told = []; this.mem = new Memory(g, [e, g.player.input, this.turn, ...(e._blind === false ? [e.data] : []), ...gearOf(g).climb.flatMap((c) => c.swing ? [c.swing] : [])])
+    this.away?.(); this.e = e; this.sure = this.then = this.anew = this.last = this.mem = this.hollow = this.away = undefined; this.off.set(0, 0, 0); this.habit = new Habit(); this.on = false; if (!e) return
+    const { g } = this, place = e._place, after = this.after = e._after, { body } = e; this.told = []; this.mem = new Memory(g, [e, g.player.input, this.turn, this.habit.then, ...(e._blind === false ? [e.data] : []), ...gearOf(g).climb.flatMap((c) => c.swing ? [c.swing] : [])])
     if (body) this.hollow = Object.create(body, Object.fromEntries(Object.entries({ colliders: [], spin: this.turn, impulse: (v: Vector3) => { e.vel.addScaledVector(v, 1 / body.mass) }, force: (v: Vector3) => { e.vel.addScaledVector(v, STEP / body.mass) } }).map(([k, value]) => [k, { value }])))
     e._place = (alpha) => { place.call(e, alpha); if (this.drawing) e._ob.position.add(this.off) }; if (after) e._after = (dt) => this.once(e, () => after.call(e, dt)); if (body) body._flush = () => { this.habit.asked.copy(e.vel); for (const [f] of body._push) this.habit.asked.addScaledVector(f, STEP / body.mass); Body.prototype._flush.call(body) }
     this.away = () => { delete (e as Partial<Hero>)._place; delete e._after; delete (body as Partial<Body> | undefined)?._flush }
@@ -78,16 +78,18 @@ export class Ahead {
     const { g, stats } = this, p = g.player, e = (p.local && !p.bot ? p.entity : undefined) as Hero | undefined; if (e !== this.e) this.meet(e); this.used = used; this.told = this.told.filter((s) => s.seq > used - LATE)
     for (const s of this.steps) if (s.seq === used) this.last = s; this.steps = this.steps.filter((s) => s.seq > used); const M = this.mem; if (!e || !M) return
     if (!e._move || e._blind) this.habit.see(e, p.input.dir); if (!this.fits(e)) { if (this.then) this.leave(e, M); return }
-    if (e.body) this.turn.copy(e.body.spin); const sure = this.sure = M.take(); this.others = (e as Entity) instanceof Character ? g.entities.filter((o): o is Character => o instanceof Character && o !== e as Entity && o.alive && !o.parent && o.pos.distanceToSquared(e.pos) < 40) : []; const now = placeOf(e), was = this.last?.there; stats.steps++; stats.ahead = this.steps.length
+    if (e.body) this.turn.copy(e.body.spin); this.habit.begin(); const sure = this.sure = M.take(); this.others = (e as Entity) instanceof Character ? g.entities.filter((o): o is Character => o instanceof Character && o !== e as Entity && o.alive && !o.parent && o.pos.distanceToSquared(e.pos) < 40) : []; const now = placeOf(e), was = this.last?.there; stats.steps++; stats.ahead = this.steps.length
     const by = _d.subVectors(now.pos, was?.pos ?? now.pos), far = was && was.on === now.on ? by.length() : Infinity, age = g.clock.tick - this.begun, alike = far < NUDGE && was!.how === now.how && was!.vel.distanceTo(now.vel) < 0.05 + far * 3 && Math.abs(angleTo(was!.yaw, now.yaw)) < 0.02 + far
-    if (this.then && (alike ? age < LONG : far < FAR && age < REST)) {
-      M.give(this.then); if (alike && far > SAME) { e.pos.add(by); e._p0.add(by); this.off.sub(by); for (const s of this.steps) s.there?.pos.add(by); was!.pos.copy(now.pos); stats.nudged++ }
-    } else {
-      const shown = this.then && [...this.steps].reverse().find((s) => s.there), old = shown?.there!.pos.clone(), on = shown?.there!.on; this.begun = g.clock.tick; stats.again++; if (this.last) this.last.there = now; this.habit.begin()
-      const again = this.steps.filter((s) => s.there || !this.then); this.aside(false, () => { for (const s of again) this.run(s, s.seq - used) })
-      if (old && shown) { this.off.add(old).sub(shown.there!.pos); if (shown.there!.on !== on) this.off.add(on?.pos ?? _v.set(0, 0, 0)).sub(shown.there!.on?.pos ?? _v.set(0, 0, 0)) } if (this.off.length() > FAR) this.off.set(0, 0, 0); stats.most = Math.max(stats.most, this.off.length())
-    }
+    const calm = !this.anew && this.then && (alike ? age < LONG : far < FAR && age < REST); if (!calm) { if (!this.anew) { this.begun = g.clock.tick; stats.again++; if (this.last) this.last.there = now; this.anew = { from: sure, seq: used, way: [] } } this.again(M, used, this.anew) }
+    M.give(this.then!); if (calm && alike && far > SAME) { e.pos.add(by); e._p0.add(by); this.off.sub(by); for (const s of this.steps) s.there?.pos.add(by); was!.pos.copy(now.pos); stats.nudged++ }
     const fresh = this.steps.filter((s) => !s.there); if (fresh.length) { M.wear(); this.aside(true, () => { for (const s of fresh) this.run(s, s.seq - used) }); M.keep() } this.then = M.take(); M.give(sure); this.sent(e)
+  }
+  /** Begins again from where the world had the hero, a slice of the inputs on every step, beside what is shown meanwhile. Once it has got as far as that, it takes its place, and the picture is led over. */
+  private again(M: Memory, used: number, a: { from: Page[]; seq: number; way: [Step, Place][] }) {
+    const { off, stats } = this, shown = this.then && [...this.steps].reverse().find((s) => s.there), todo = this.steps.filter((s) => s.seq > a.seq && (s.there || !this.then)), now = this.then ? todo.slice(0, SLICE) : todo
+    M.give(a.from); this.aside(false, () => { for (const s of now) { const was = s.there; this.run(s, s.seq - used); a.way.push([s, s.there!]); s.there = was; a.seq = s.seq } }); a.from = M.take(); if (now.length < todo.length) return
+    const old = shown?.there; for (const [s, there] of a.way) s.there = there; this.then = a.from; this.anew = undefined; if (!old) return
+    const to = shown!.there!; off.add(old.pos).sub(to.pos); if (to.on !== old.on) off.add(old.on?.pos ?? _v.set(0, 0, 0)).sub(to.on?.pos ?? _v.set(0, 0, 0)); if (off.length() > FAR) off.set(0, 0, 0); stats.most = Math.max(stats.most, off.length())
   }
   /** What the hero has shot comes into the world where that has the hero. For the eye it starts where the hero is seen, and finds its own way while it flies. */
   private sent(e: Hero) {
@@ -98,7 +100,7 @@ export class Ahead {
     }
   }
   /** It cannot be played on just now: the picture goes back to where the world has it. */
-  private leave(e: Hero, M: Memory) { const sure = M.take(); _v.copy(e.pos); M.give(this.then!); this.off.add(e.pos).sub(_v); M.give(sure); M.wear(); this.then = undefined; for (const s of this.steps) s.there = undefined; if (this.off.length() > FAR) this.off.set(0, 0, 0) }
+  private leave(e: Hero, M: Memory) { const sure = M.take(); _v.copy(e.pos); M.give(this.then!); this.off.add(e.pos).sub(_v); M.give(sure); M.wear(); this.then = this.anew = undefined; for (const s of this.steps) s.there = undefined; if (this.off.length() > FAR) this.off.set(0, 0, 0) }
 
   /** One input more, on top of what it is now; n: so many steps after the world. */
   private run(s: Step, n: number) {

@@ -23816,7 +23816,7 @@
     "physics": {
      "type": "boolean",
      "optional": true,
-     "doc": "false leaves the physics library out: nothing is solid or falls, and the game starts sooner. The build does so by itself where nothing has a body; true keeps it, for bodies that the build cannot see coming."
+     "doc": "false leaves the physics library out, and nothing is solid or falls. The build does so by itself where it sees nothing with a body; true keeps it."
     },
     "look": {
      "type": "LookName",
@@ -23901,7 +23901,7 @@
     "challenges": {
      "type": "ChallengeOptions[]",
      "optional": true,
-     "doc": "Little games of their own out of the parts of this one, each with a goal and a clock: [{ id: 'three-coins', verb: 'collect', goal: 'Collect three coins', of: 'coin', target: 3, label: 'coins' }]. The title offers them by itself."
+     "doc": "Little games out of the parts of this one, each with a goal and a clock, offered on the title: [{ id: 'three-coins', verb: 'collect', goal: 'Take three coins', of: 'coin', target: 3 }]."
     },
     "rhythm": {
      "type": "boolean | RhythmConfig",
@@ -23921,7 +23921,7 @@
     "hub": {
      "type": "HubOptions",
      "optional": true,
-     "doc": "What 52in1.com shows of the game and how it is played there: { genre: 'Racing', goal: 'Cross the line first', play: ['parallel', 'ghost 2-4'] }. The rest of a round there comes by itself; ./geco hub <game> tries it, ./geco build <game> --for 52in1 packs it."
+     "doc": "Rounds on 52in1.com, and the package for it: { genre: 'Racing', goal: 'Cross the line first' } (docs: 52in1)."
     }
    }
   },

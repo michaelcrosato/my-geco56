@@ -135,9 +135,16 @@ const PADS: Partial<Record<PadButton, string>> = { a: 'Cross', b: 'Circle', x: '
 const KEYS: Record<string, string> = { mouse0: 'Click', mouse1: 'Mouse wheel', mouse2: 'Right click', wheelup: 'Mouse wheel', wheeldown: 'Mouse wheel', ShiftLeft: 'Shift', ShiftRight: 'Right shift', ControlLeft: 'Ctrl', ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right' }
 /** What one does with a button whose label is a thing. */
 const DOES: Record<string, string> = { heavy: 'hit hard', light: 'switch the light', item: 'use the item', special: 'use the special', journal: 'open the journal', map: 'open the map', inventory: 'open the bag', view: 'change the view', camera: 'change the view', lookback: 'look back', honk: 'honk', grenade: 'throw a grenade', bomb: 'throw a bomb', up: 'go up', down: 'go down', next: 'choose the next', prev: 'choose the last', hint: 'get a hint', confirm: 'choose', cancel: 'go back', taunt: 'taunt', nitro: 'boost', boost: 'boost', inspect: 'look at it' }
+/** What a game gives to controls, as a table, and the buttons that come of it. */
+function actionsOf(wanted: About['controls'] = {}): { controls: Record<string, unknown>; acts: Action[] } {
+  const controls: Record<string, unknown> = Array.isArray(wanted) ? Object.fromEntries(wanted.map((n) => [n, true])) : wanted || {}
+  try { return { controls, acts: resolveActions(controls, { move: controls.move !== false, pointer: !!controls.pointer }) } } catch { return { controls, acts: [] } /* the game itself will say what is wrong with them */ }
+}
+/** Pedals and guns make the triggers of a DualSense push back by themselves (input/pads.ts). */
+const pushes = (a: About) => actionsOf(a.controls).acts.some((x) => /^(gas|brake|aim|fire|shoot)$/.test(x.name) && x.pads.some((b) => b === 'lt' || b === 'rt'))
 /** The controls of a game in one line, keys first: 'WASD or left stick to move; Space or Cross to jump'. several: it is also played by more than one at one machine. */
 export function controlsOf(wanted: About['controls'] = {}, most = 160, several = false): string {
-  if (!wanted) return ''; const controls: Record<string, unknown> = Array.isArray(wanted) ? Object.fromEntries(wanted.map((n) => [n, true])) : wanted; let acts: Action[] = []; try { acts = resolveActions(controls, { move: controls.move !== false, pointer: !!controls.pointer }) } catch { /* the game itself will say what is wrong with them */ }
+  if (!wanted) return ''; const { controls, acts } = actionsOf(wanted)
   const key = (a: Action) => a.keys.map((k) => KEYS[k] ?? k.replace(/^(Key|Digit)/, ''))[0], pad = (a: Action) => a.pads.map((b) => PADS[b]).find(Boolean), drives = acts.some((a) => a.name === 'gas')
   const said = [controls.move === false ? controls.pointer ? 'Mouse or touch to point' : '' : drives ? 'WASD, or left stick and R2, to drive' : 'WASD or left stick to move', several && controls.move !== false ? `arrows to ${drives ? 'drive' : 'move'} for a second player at the keyboard` : '', ...byWeight(acts).filter((a) => !drives || a.name !== 'gas' && a.name !== 'brake').map((a) => `${[key(a), pad(a)].filter(Boolean).join(' or ')} to ${DOES[a.name] ?? a.label.toLowerCase()}`)].filter(Boolean)
   let out = ''; for (const s of said) { const next = out ? `${out}; ${s}` : s; if (next.length <= most) out = next } return out
@@ -152,7 +159,7 @@ export function headOf(t: HubTable, a: About): { title: string; tags: [name: str
   short(name, 40, 'the title of the game', 'Say the rest in tagline.'); short(tagline, 60, 'the tagline', 'One line under the name.'); short(about, 200, 'about', 'One or two plain sentences.')
   const missing = [!about && "about: one or two plain sentences on what one does in it", !o.model && "model: the model that wrote the game, by the name its maker gives it, such as 'Claude Opus 5.5'"].filter((x): x is string => !!x), out: [string, string | string[]][] = []
   if (about) out.push(['description', about]); if (o.color) out.push(['theme-color', o.color]); if (ENDS.test(name) || ENDS.test(tagline)) out.push(['hub:name', name], ...(tagline ? [['hub:tagline', tagline] as [string, string]] : []))
-  out.push(['hub:catalogue', '1'], ['hub:type', o.type ?? 'Game'], ['hub:genre', o.genre], ['hub:tags', t.tags.join(', ')], ['hub:controls', controls]); for (const k of ['model', 'effort', 'harness', 'source', 'series'] as const) if (o[k]) out.push([`hub:${k}`, o[k]!]); if (a.uses?.length && t.tags.includes('gamepad')) out.push(['hub:dualsense', a.uses.join(', ')])
+  out.push(['hub:catalogue', '1'], ['hub:type', o.type ?? 'Game'], ['hub:genre', o.genre], ['hub:tags', t.tags.join(', ')], ['hub:controls', controls]); for (const k of ['model', 'effort', 'harness', 'source', 'series'] as const) if (o[k]) out.push([`hub:${k}`, o[k]!]); if (a.uses?.length && t.tags.includes('gamepad')) out.push(['hub:dualsense', [...new Set([...a.uses, ...(pushes(a) ? ['adaptive triggers'] : [])])].join(', ')])
   out.push(['hub:play-start', '1'])
   out.push(['hub:session', t.session ? '1' : '0']); const together = ways.filter((w) => w.where !== 'parallel' && w.where !== 'moments')
   if (together.length) out.push(['hub:players', span([Math.min(least, ...together.map((w) => w.seats[0])), Math.max(...together.map((w) => w.seats[1]))])]); if (ways.length) out.push(['hub:multiplayer', ways.map(named).join(', ')])

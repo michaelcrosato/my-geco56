@@ -27,7 +27,7 @@ export interface HubClient {
 }
 declare module '../game' {
   interface GameConfig {
-    /** What 52in1.com shows of the game and how it is played there: { genre: 'Racing', goal: 'Cross the line first', play: ['parallel', 'ghost 2-4'] }. The rest of a round there comes by itself; ./geco hub <game> tries it, ./geco build <game> --for 52in1 packs it. */
+    /** Rounds on 52in1.com, and the package for it: { genre: 'Racing', goal: 'Cross the line first' } (docs: 52in1). */
     hub?: HubOptions
   }
   interface Game {

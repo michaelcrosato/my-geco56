@@ -9,7 +9,7 @@ const loose = (e: Entity) => e.body?.kind === 'dynamic'
 export class Habit {
   /** Metres per second gained for a whole push, and the share that is lost. */ private gain = 0; private loss = 1
   /** How often that was right lately, 0 to 1. */ sure = 0
-  /** Where they are and how fast as the world has it, their speed further on, and that which the game's code has just given to a loose body. */ private at?: Vector3; private readonly now = new Vector3(); private readonly then = new Vector3(); readonly asked = new Vector3()
+  /** Where they are and how fast as the world has it, their speed further on, and that which the game's code has just given to a loose body. */ private at?: Vector3; private readonly now = new Vector3(); readonly then = new Vector3(); readonly asked = new Vector3()
   /** Sums over the last second or so: push by push, push by speed, speed by speed, gain by push, gain by speed. */ private s = [0, 0, 0, 0, 0]
 
   /** After a step of the world, made with that stick. */
