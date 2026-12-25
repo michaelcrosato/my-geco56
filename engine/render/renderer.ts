@@ -2,7 +2,7 @@ import { Box3, type BufferGeometry, Color, DataUtils, HemisphereLight, Matrix4, 
 import { card, reopen } from '../gpu/card'
 import { Gpu } from '../gpu/gpu'
 import { Sight } from '../gpu/draw'
-import type { Sheet } from '../gpu/pictures'
+import type { Canvas, Sheet } from '../gpu/pictures'
 import type { Shader } from '../gpu/shader'
 import type { Uniforms } from '../gpu/wgsl'
 import { loading } from '../core/loading'
@@ -13,7 +13,7 @@ import { clamp, damp, fxRng, toColor, toVec, type Place, type Tint } from '../co
 import { GLOBALS, setColor } from '../gpu/globals'
 import { LOOKS, type LookDef } from './looks'
 import { effect } from './passes'
-import { Pipeline, POST_DEFAULTS, QUALITIES, type ConeShadow, type PostSettings, type Quality, type View } from './pipeline'
+import { face, Pipeline, POST_DEFAULTS, QUALITIES, type ConeShadow, type PostSettings, type Quality, type View } from './pipeline'
 import type { Shine } from './lights'
 import { CameraRig } from './camera'
 import { Halos } from './halos'
@@ -101,7 +101,7 @@ export class Render {
     this.gpu = new Gpu(c); this.gpu.patient = !!g.tool.hold; this.pipeline = new Pipeline(this.gpu); this.pipeline.sun = this.sun; this.pipeline.shades = this.shades; this.halos = new Halos(); this.around = new Surroundings(this.gpu, this.pipeline)
     this.software = c.software; this.pipeline.look = () => this.switches(); this.setQuality(g.tool.quality ?? g.save.$quality ?? c.name)
     addEventListener('resize', () => this.resize()); this.resize()
-    this.watch()
+    this.watch(); this.gpu.early()
   }
   /** The card is lost, and another has not taken its place yet. */ gone = false; private taken = false
   private watch() { void this.gpu.device.lost.then((i) => { if (i.reason !== 'destroyed' || this.taken) void this.repair(i.message) }) }
@@ -154,13 +154,26 @@ export class Render {
   /** Picture pixels per page pixel. */ get density() { return this.canvas.width / Math.max(1, this.width) }
   /** One map for the sun on a weak device, where the eye is far from what throws the shadows. Without the second one there is room for more pixels in it. */
   private fitSun() { const q = this.pipeline.quality; this.sun.size = q.shadow * (this.sun.single ? 1.5 : 1) }
-  /** @internal Work that draws the scene once and can wait until its shaders are there, such as what a room reflects. */ readonly due: (() => void)[] = []
+  /** Work that draws something once and can wait until its shaders are there: pictures painted while a scene is built, or what a room reflects. In the order in which it was asked for. */ private due: { there: () => boolean; run: () => void }[] = []
+  /**
+   * @internal Paints something once. If its shaders are not there nobody waits for them: it is done as soon as they are, after everything that was asked for before it, and before a new scene is shown.
+   * With null instead of shaders it draws the scene itself, and waits until that is ready. Tools wait for every shader, so there it is done at once.
+   */
+  soon(shaders: [Shader, Canvas][] | null, run: () => void) {
+    const { pipeline } = this, there = () => shaders ? pipeline.there(...shaders) : !this.warming
+    if (shaders && (this.g.tool.hold || this.gone || there() && !this.due.length)) run(); else this.due.push({ there, run })
+  }
   /** @internal A scene is made ready and nothing of it has been shown. */ warming = false
-  private settle() { for (const f of this.due.splice(0)) guard('render', f) }
+  /** all: also what still has to wait for its shaders. */
+  settle(all = false) { while (this.due.length && (all || this.due[0].there())) guard('render', this.due.shift()!.run) }
   /** @internal gets the shaders of the scene ready before it is shown */
   async warm(first = false) {
-    if (this.software) return; this.warming = true
-    try { this.resize(); this.g._frame(1 / 60, 1, false) /* the sky, the plants and the lamps take their places */; this.last = {}; const cam = this.rigs[0].three; cam.updateMatrixWorld(); await this.pipeline.warm(this.g.scene, { camera: cam, x: 0, y: 0, w: this.width, h: this.height } as View, loading.shaded, first ? 15000 : 6000) } catch { /* then they are translated when first drawn */ } finally { this.warming = false; this.settle() }
+    const hold = !!this.g.tool.hold, most = hold ? 180000 : first ? 15000 : 6000; if (this.software && !hold) { this.pipeline.release(); return } this.warming = true
+    try {
+      this.resize(); await Promise.race([Promise.all(this.gpu.pending()), new Promise((r) => setTimeout(r, most))]) // what paints the sky was asked for long ago
+      this.g._frame(1 / 60, 1, false) /* the sky, the plants and the lamps take their places */; this.settle(); this.last = {}; const cam = this.rigs[0].three; cam.updateMatrixWorld()
+      await this.pipeline.warm(() => this.draw(0, true), this.g.scene, { camera: cam, x: 0, y: 0, w: this.width, h: this.height } as View, loading.shaded, most, hold)
+    } catch { /* then they are translated when first drawn */ } finally { this.warming = false; this.settle() }
   }
   /** @internal puts the engine's own lights into a fresh scene */
   prepare() {
@@ -193,7 +206,7 @@ export class Render {
    */
   paint(name: string, size: number | [number, number], code: string, uniforms: Uniforms = {}, o: PaintOptions = {}): Sheet & { again(): void } {
     check(o, 'PaintOptions', 'g.render.paint'); const [w, h] = typeof size === 'number' ? [size, size] : size, x = effect(name, code, uniforms), s = this.gpu.pictures.sheet(name, w, h, o.hdr ? 'rgba16float' : o.data ? 'rgba8unorm' : 'rgba8unorm-srgb', { mips: Math.floor(Math.log2(Math.max(w, h))) + 1, repeat: o.repeat ?? true, aniso: this.quality.anisotropy })
-    s.again = () => { this.pipeline.paint(x, s); this.gpu.pictures.halve(s.tex) }; s.again(); return s as Sheet & { again(): void }
+    s.again = () => { this.pipeline.paint(x, s); this.gpu.pictures.halve(s.tex) }; this.soon([[x, face(s)]], s.again); return s as Sheet & { again(): void }
   }
   /** An effect of your own over the finished picture, in WGSL: g.render.over('heat', 'fn paint(uv: vec2f, px: vec2f) -> vec4f { … textureSampleLevel(tMap, tMapS, uv, 0) … }', { k }). tMap is the picture so far. visible = false switches it off; it ends with the scene. */
   over(name: string, code: string, uniforms: Uniforms = {}): Shader { const x = effect(name, code, { tMap: { value: null }, ...uniforms }); this.pipeline.after.push(x); return x }
@@ -240,7 +253,7 @@ export class Render {
   /** Tells all shaders what there is in the scene: what it lacks they leave out. What goes away may come back in a moment, as the light does between sunset and moonrise. */
   private switches() {
     const G = GLOBALS, now = G.gTime.value, need = (k: keyof Gpu['turns'], on: boolean) => { if (on) this.last[k] = now; this.pipeline.turn(k, on || now - (this.last[k] ?? -9) < 3) }, sun = G.gSunColor.value, { common } = this.gpu, L = common?.uniforms as any
-    need('SUN', sun.x + sun.y + sun.z > 0); need('COVER', G.gCover.value.x + G.gCover.value.y > 0); need('TIDE', G.gTide.value.y > 0); need('ROOF', G.gShade.value.x * G.gShade.value.y > 0); this.pipeline.turn('AIR', this.pipeline.air.wanted); need('CONES', this.pipeline.aimed || this.lamps.some((l) => l.cone > 0)); { const P = this.pipeline, Q = P.quality; this.pipeline.turn('NEAR', Q.ao && this.gpu.card.kind === 'webgpu' && (P.post.ao > 0 || Q.bounce && P.post.bounce > 0)) } if (L) { need('LV_SUN', L.sun.value.w > 0.5); need('LV_AGE', L.wear.value.x + L.wear.value.y > 0); this.pipeline.turn('LV_CUT', L.cut.value.x > 0.5) }
+    need('SUN', sun.x + sun.y + sun.z > 0); need('COVER', G.gCover.value.x + G.gCover.value.y > 0); need('TIDE', G.gTide.value.y > 0); need('ROOF', G.gShade.value.y > 0); this.pipeline.turn('AIR', this.pipeline.air.wanted); need('CONES', this.pipeline.aimed || this.lamps.some((l) => l.cone > 0)); { const P = this.pipeline, Q = P.quality; this.pipeline.turn('NEAR', Q.ao && this.gpu.card.kind === 'webgpu' && (P.post.ao > 0 || Q.bounce && P.post.bounce > 0)) } if (L) { need('LV_SUN', L.sun.value.w > 0.5); need('LV_AGE', L.wear.value.x + L.wear.value.y > 0); this.pipeline.turn('LV_CUT', L.cut.value.x > 0.5) }
   }
   /** @internal */ draw(dt: number, now = !!this.g.tool.hold) {
     // The card is behind: one more picture would only make all of them later, and the hands of the player with them.
@@ -314,7 +327,7 @@ export const renderPlugin: Plugin = {
     Object.defineProperty(g, 'camera', { get: () => r.rigs[0], configurable: true })
     g.look = (name, post) => r.setLook(name, post)
     g.light = (o) => r.addLamp(check(o, 'LightOptions', 'g.light') ?? {})
-    r.setLook(g.config.look ?? 'natural', g.config.post)
+    r.setLook(g.config.look ?? 'natural', g.config.post); r.pipeline.early()
   },
   sceneStart(g) { g.render.prepare(); if (g.render.lookName !== (g.config.look ?? 'natural')) g.look(g.config.look ?? 'natural', g.config.post) },
   sceneReady(g) { for (const r of g.render.rigs) r.opening() },

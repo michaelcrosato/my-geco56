@@ -15,7 +15,7 @@ function house(g: Game, x: number, z: number) {
 }
 
 game({
-  title: 'The yard', tagline: 'Minds at work', look: 'storybook', controls: ['jump', 'attack', 'block', 'roll', 'interact'],
+  title: 'The yard', tagline: 'Minds at work', look: 'storybook', controls: ['jump', 'attack', 'block', 'roll'],
   scenes: {
     /** Everything at once. Walk about and see who minds. */
     play(g) {

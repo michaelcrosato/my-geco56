@@ -4,6 +4,7 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { browser, DEVICES, mapStack, patience, roomy } from './browser.mjs'
 import { sheets } from './sheet.mjs'
+import { UsageError } from './build.mjs'
 import { rel } from './run.mjs'
 import { openPlay } from './session.mjs'
 
@@ -52,17 +53,19 @@ async function one(built, file, device, gamepad) {
 /** Every menu of the file, clicked through once with the mouse (through.js), while the tools hold the time and nothing is drawn: a minute of clicks in some seconds. */
 async function menus(built, file) {
   const s = await openPlay({ ...built, file, parts: undefined }, { sees: false, blind: true, tool: { lenient: true, quality: 'low' } }); if (s.state !== 'ready') { await s.close(); return { error: s.state } }
-  const most = Math.round(await patience(40000) / 1000), r = await s.pilot(`async (t) => { window.__went = await t.menus({ seconds: ${most} }) }`, { limit: most + 40 }), went = s.dead ? null : await s.page.evaluate(() => window.__went); await s.close(); return r.error ? { error: r.error.message } : went
+  const most = Math.round(await patience(40000) / 1000), r = await s.pilot(`async (t) => { window.__went = await t.menus({ seconds: ${most} }) }`, { limit: most + 40 }), went = s.dead ? null : await s.page.evaluate(() => window.__went); await s.close(); return r.error ? { error: r.error.message, crashed: r.crashed } : went
 }
+/** A page that the system ends for want of memory says nothing about the file: it is opened once more. */
+async function twice(fn) { for (let n = 0; ; n++) try { return await fn() } catch (e) { if (!/crashed|has been closed/i.test(e.message)) throw e; if (n) throw new UsageError('The page died twice while the file was proven: this machine has run out of memory.', 'Close other games, then prove the file that is there now: ./geco build <file.html>') } }
 /** Opens the file on a computer, on a phone, and on a computer with nothing but a controller, one after the other so that the frame rate is honest, and goes through its menus. Returns whether all is well. */
 export async function prove(built, file, picture) {
   const shots = [], told = new Set(); let fine = true
   for (const [device, name, gamepad] of [['desktop', 'computer'], ['phone', 'phone'], ['desktop', 'computer, controller only', true]]) {
-    const r = await one(built, file, device, gamepad), errors = [...new Set(r.broken.filter((p) => p.level === 'error').map((p) => mapStack(built, p)))], lost = r.did.some((x) => /NOT|does not end/.test(x)); if (errors.length || r.asked.size || lost) fine = false; shots.push(...r.shots)
+    const r = await twice(() => one(built, file, device, gamepad)), errors = [...new Set(r.broken.filter((p) => p.level === 'error').map((p) => mapStack(built, p)))], lost = r.did.some((x) => /NOT|does not end/.test(x)); if (errors.length || r.asked.size || lost) fine = false; shots.push(...r.shots)
     console.log(`Opened offline (${name}): title after ${r.start.toFixed(1)} s, ${r.fps ? r.soft ? 'no graphics card here to measure speed, ' : `${r.fps.toFixed(0)} fps${r.fps < 45 && os.loadavg()[0] > os.cpus().length * 0.6 ? ' (this machine is busy with other things)' : ''}, ` : ''}${errors.length ? `${errors.length} error${errors.length > 1 ? 's' : ''}` : 'no errors'}, ${r.asked.size ? `${r.asked.size} request${r.asked.size > 1 ? 's' : ''} to the network: ${[...r.asked].slice(0, 3).join(' ')}` : 'no requests'}. ${r.did.filter(Boolean).join(', ')}.`)
     for (const e of errors.slice(0, 4)) { const same = e.replace(/^scene "[^"]*": /, ''); if (!told.has(same)) console.log('ERROR: ' + e); told.add(same) }
   }
-  const went = await menus(built, file), some = (l, n) => `${l.slice(0, n).join(', ')}${l.length > n ? ` and ${l.length - n} more` : ''}`; if (went.error) { fine = false; console.log(`ERROR: the menus could not be clicked through: ${went.error}`) } else {
+  let went = await menus(built, file); if (went.crashed) went = await menus(built, file); const some = (l, n) => `${l.slice(0, n).join(', ')}${l.length > n ? ` and ${l.length - n} more` : ''}`; if (went.error) { fine = false; console.log(`ERROR: the menus could not be clicked through: ${went.error}`) } else {
     const bad = went.bad.filter((x) => x.error && ![...told].some((t) => x.text.includes(t.split('\n')[0]))); if (bad.length) fine = false
     console.log(`Clicked through the menus: ${went.pressed} buttons on ${went.screens.length} screens${went.starts ? `, ${went.starts} rounds begun` : ''}${bad.length || went.bad.length ? '' : ', each leads somewhere'}.${went.left.length ? ` No time for ${some(went.left, 4)}.` : ''}`); for (const x of bad.slice(0, 6)) console.log('ERROR: ' + x.text); for (const x of went.bad.filter((x) => !x.error).slice(0, 6)) console.log('note: ' + x.text)
   }

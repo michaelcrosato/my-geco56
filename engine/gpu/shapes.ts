@@ -10,7 +10,7 @@ type Any = BufferAttribute | InterleavedBufferAttribute
 interface Field { format: GPUVertexFormat; offset: number }
 /** One buffer with the numbers of every corner, or of every copy. */
 export interface Stream { buffer: GPUBuffer; stride: number; step: GPUVertexStepMode; fields: Map<string, Field>; /** Where in it the first copy lies, in bytes. */ start: number }
-export interface Shape { streams: Stream[]; index?: GPUBuffer; indexFormat: GPUIndexFormat; /** Corners to draw: of the index, or of the places. */ count: number; /** Another number whenever its buffers are others. */ stamp: number }
+export interface Shape { streams: Stream[]; index?: GPUBuffer; indexFormat: GPUIndexFormat; /** Corners to draw: of the index, or of the places. */ count: number; /** Another number whenever its buffers are others. */ stamp: number; /** Is it drawn in batches? */ copied?: boolean }
 interface Kept extends Shape { frame: number; watch: { name: string; a: Any; version: number; own?: Own }[]; pack?: { ids: string; buffer: GPUBuffer }; ix: unknown; ixVersion: number; lines?: { buffer: GPUBuffer; count: number } }
 interface Own { stream: Stream; version: number; users: number; of: BufferAttribute | InterleavedBuffer; size: number }
 

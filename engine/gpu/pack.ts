@@ -97,9 +97,11 @@ export class Packer {
   /** What pictures of a kind become on this card. Nothing if it knows none of the ways. */
   format(kind: Kind, srgb: boolean): GPUTextureFormat | undefined { if (kind === 'normal') return this.bc ? 'bc5-rg-unorm' : this.eac ? 'eac-rg11unorm' : undefined; return this.bc ? srgb ? 'bc7-rgba-unorm-srgb' : 'bc7-rgba-unorm' : this.mobile ? srgb ? 'astc-4x4-unorm-srgb' : 'astc-4x4-unorm' : undefined }
   private pipe(f: string): GPUComputePipeline {
-    const key = f.slice(0, 4); let p = this.pipes.get(key); if (p) return p; const module = this.device.createShaderModule({ label: `pack ${key}`, code: key === 'bc7-' ? BC7 : key === 'bc5-' ? BC5 : key === 'astc' ? ASTC : EAC })
-    this.pipes.set(key, p = this.device.createComputePipeline({ label: `pack ${key}`, layout: 'auto', compute: { module, entryPoint: 'pack' } })); return p
+    const key = f.slice(0, 4); let p = this.pipes.get(key); if (!p) this.pipes.set(key, p = this.device.createComputePipeline(this.about(key))); return p
   }
+  private about(key: string): GPUComputePipelineDescriptor { return { label: `pack ${key}`, layout: 'auto', compute: { module: this.device.createShaderModule({ label: `pack ${key}`, code: key === 'bc7-' ? BC7 : key === 'bc5-' ? BC5 : key === 'astc' ? ASTC : EAC }), entryPoint: 'pack' } } }
+  /** Has its shaders translated while nobody waits for them. One that is needed sooner is made on the spot. */
+  ahead(): Promise<void>[] { return [this.format('colour', true), this.format('normal', false)].flatMap((f) => f ? [this.device.createComputePipelineAsync(this.about(f.slice(0, 4))).then((p) => { const key = f.slice(0, 4); if (!this.pipes.has(key)) this.pipes.set(key, p) }, () => {})] : []) }
   /** Packs a picture with all its layers and smaller copies. from is made of rgba8unorm, however its colours are meant. seen: how shaders look at it. */
   pack(from: GPUTexture, kind: Kind, srgb: boolean, seen: GPUTextureViewDimension): GPUTexture | undefined {
     const { device } = this, format = this.format(kind, srgb), { width: w, height: h, mipLevelCount: mips, depthOrArrayLayers: layers } = from; if (!format || w % 4 || h % 4) return
