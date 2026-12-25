@@ -11677,6 +11677,11 @@
      "doc": ""
     },
     {
+     "name": "free",
+     "sig": "free: boolean",
+     "doc": "It asks nothing of the material: see DARK."
+    },
+    {
      "name": "id",
      "sig": "id: number",
      "doc": ""
