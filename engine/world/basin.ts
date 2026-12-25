@@ -25,7 +25,7 @@ export class Shore {
   }
 }
 /** How the bank rises from the water: the same easy slope on both sides of the edge draws a smooth shoreline. */
-const RISE = 0.26
+export const RISE = 0.26
 /** How far the drawn water reaches past its edge, into the bank: the wider the grid of the land, the farther. */
 export const overlap = (step: number) => 0.6 + step * 0.75
 /** Height of the ground e metres outside the water, easing into what was there. The rim never lets the water out. */
