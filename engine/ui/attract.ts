@@ -40,7 +40,7 @@ export interface ClipOptions {
 }
 declare module '../game' {
   interface GameConfig {
-    /** Clips that show the game after ten quiet seconds on the title, played by the computer: [{ name: 'first boss', params: { level: 3 }, skip: 6, play: (g, bot) => bot.fight('boss'), shots: ['play', 'side'], caption: 'Every blow can be parried' }]. Without a list it plays the levels and modes of the menu. false: none. */
+    /** Clips that show the game after ten quiet seconds on the title: [{ name: 'first boss', params: { level: 3 }, play: (g, bot) => bot.fight('boss') }]. Without a list: the levels and modes of the menu. false: none. */
     attract?: ClipOptions[] | false
   }
   interface Game {
