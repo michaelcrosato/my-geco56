@@ -66,7 +66,7 @@ export interface ThemeOptions {
 
 declare module '../game' {
   interface GameConfig {
-    /** The title screen: modes, levels, choices, extra help, and rows of your own in the settings and the pause menu. false: none of it, for games with menus of their own. Then Escape, P, Start, the pause button and the back button of phones are yours, and g.on('pause', (player) => …) tells who asked. */
+    /** The title with modes, levels and choices, and your own rows in the settings and the pause menu. false: none of it; Escape, P, Start and a phone's back button are yours, and g.on('pause', (player) => …) tells who asked. */
     menu?: ShellOptions | false
     /** False: the world goes on while somebody reads a paper, answers a question or listens in a box. Default: in a game for one person it waits (for a talk only while something is after them); with several or online it goes on, nobody is hurt over a question, and a paper is put away by the first blow. One call: { live: true }. */
     waits?: boolean
