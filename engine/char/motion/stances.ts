@@ -66,8 +66,8 @@ export const STANCES: Record<string, Stance> = {
   // ---- on the ground ----
   /** Leans back against his own speed: hips low and behind, one leg stretched ahead, the free arm out. */
   skid: (s, b) => { s.hips(0, -0.17 * b.hip, -0.2 * b.hip).body(-0.28, 0.5, 0.04).chest(-0.02, 0.3).head(0.12); s.footL(0.45 * b.wide, 0.02, 0.44 * b.hip).soleL(-0.16, 0.35).footR(-0.75 * b.wide, 0, -0.02 * b.hip).soleR(0.02, -0.55).kneeR(-0.7, 0, 1); s.armL(0.4, -0.5, 0.5).elbowL(0.6, -1, 0).armR(-0.85, 0.02, -0.25).elbowR(-0.3, -1, -0.4) },
-  /** The legs reach for the ground, as soon as it is near. */
-  ready: (s, b, c) => { s.share(c.landing ? smooth(1.15 - c.landing.t / 0.16) : 0); s.footL(0.55 * b.wide, 0.06, 0.1 * b.hip).soleL(0.15).footR(-0.55 * b.wide, 0.02, -0.06 * b.hip).soleR(0.2) },
+  /** The legs reach for the ground as soon as it is near, one of them ahead, the further the faster he comes. The poser lays it over every flight that ends on his feet. */
+  ready: (s, b, c) => { const v = Math.min(8, Math.hypot(c.vel.x, c.vel.z)); s.share(c.landing ? smooth(1.1 - c.landing.t / 0.17) : 0); s.footL(0.55 * b.wide, 0.05 * b.hip, (0.07 + 0.045 * v) * b.hip).soleL(-0.1 - 0.02 * v).footR(-0.55 * b.wide, 0.03 * b.hip, (0.012 * v - 0.07) * b.hip).soleR(0.3) },
   // ---- in the air ----
   /** Rolled up, hands at his shins. */
   tuck: (s, b) => { s.hips(0, 0.04 * b.hip, -0.12 * b.hip).body(0.15).chest(0.9).head(1.1); s.handL(1.05 * b.wide, 0.84 * b.hip, 0.36 * b.hip).handR(-1.05 * b.wide, 0.84 * b.hip, 0.36 * b.hip).elbowL(1, -0.2, -0.3).elbowR(-1, -0.2, -0.3); s.footL(0.6 * b.wide, 0.66 * b.hip, 0.06 * b.hip).soleL(0.8).kneeL(0.25, 1, 0.8).footR(-0.6 * b.wide, 0.62 * b.hip, 0.04 * b.hip).soleR(0.9).kneeR(-0.25, 1, 0.8) },

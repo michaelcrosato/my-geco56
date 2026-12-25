@@ -39,7 +39,7 @@ class Source {
   kind = GOES; /** The parts it would take, and those that nobody after it took. */ parts = 0; mine = 0
   legs: Legs | null = null; table: Table | null = null; look: MoveLook | null = null; stance = ''; mirrored = false
   /** How far through the clip it is, 0..1, and how fast that goes on, in shares a second. */ x = 0; rate = 0; /** The same of its beat, for a stance. */ u = 0
-  /** Whole turns by formula, in radians, and how fast. */ over = 0; spin = 0
+  /** Whole turns by formula, in radians, and how fast; and whether they are done, 0..1. */ over = 0; spin = 0; done = 1
   /** Whose it is, and since which step: while these and the clip stay, nothing leaps. */ owner: unknown = null; since = 0
   /** Seconds that its join takes, coming and going; 0: by the way the joints have to go. */ comes = 0; goes = 0; palm: Palm | undefined
 }
@@ -136,7 +136,7 @@ export class Poser implements Look {
     for (const a of q.plays) if (!a.ending && this.n < all.length) this.plays(a, q)
     let left = ALL; for (let i = this.n - 1; i >= 0; i--) { const s = all[i]; s.mine = s.parts & left; left &= ~s.parts; for (let r = 0; r < 5; r++) if (s.mine >> r & 1) this.top[r] = s }
   }
-  private next(parts: number) { const s = this.all[this.n++]; s.parts = parts; s.stance = ''; s.look = null; s.table = null; s.mirrored = false; s.over = s.spin = 0; s.comes = s.goes = 0; s.palm = undefined; return s }
+  private next(parts: number) { const s = this.all[this.n++]; s.parts = parts; s.stance = ''; s.look = null; s.table = null; s.mirrored = false; s.over = s.spin = 0; s.done = 1; s.comes = s.goes = 0; s.palm = undefined; return s }
   private legsFor(name: string): Legs {
     // A game may give him other moves while he goes.
     const N = this.named, w = this.c._clip('walk'), r = this.c._clip('run'), s = this.c._clip('sprint'); if (N[0] !== w || N[1] !== r || N[2] !== s) { N[0] = w; N[1] = r; N[2] = s; this.ways.clear() }
@@ -149,7 +149,7 @@ export class Poser implements Look {
     const { look } = m.move, name = m.clip ?? (typeof look.clip === 'function' ? look.clip(q) : look.clip), since = Math.round(q.tick - n.t / STEP); S.look = look; S.owner = m.name; S.since = since; S.stance = look.stance && STANCES[look.stance] ? look.stance : ''; S.palm = look.palm; S.comes = look.join ?? 0; S.u = m.beat ? m.u : isFinite(m.seconds) ? clamp(m.t / m.seconds) : 0
     S.mirrored = !!look.side && m.side !== (name && LEFT.test('/' + name) ? 0 : 1); S.table = name ? this.table(name, S.mirrored) : null; S.kind = S.table ? PLAYS : STANDS; if (!S.table && !S.stance) { if (name) S.table = this.table(q.on === 'air' ? 'fall' : 'idle'); if (!S.table) { this.stands(S); return } S.kind = PLAYS }
     if (S.table) { S.x = this.through(S.table, m, look, q); const same = b && b.name === n.name && n.t > b.t, x0 = same ? this.through(S.table, b, look, this.c.cues.before) : 0, d = S.x - x0; S.rate = same ? (this.through(S.table, n, look, this.c.cues.now) - x0) / STEP : 1 / S.table.dur; if (S.table.loop && Math.abs(d) > 0.5) S.rate -= Math.sign(S.rate) / STEP }
-    if (look.turn) { const { rounds, by = 0.85 } = look.turn, L = q.landing, k = L ? m.t / Math.max(0.05, m.t + L.t) : clamp(0.5 - q.vel.y / (2 * this.rose)), x = clamp(k / by), full = 2 * Math.PI * rounds; S.over = full * x * x * (3 - 2 * x); S.spin = full * 6 * x * (1 - x) / by / Math.max(0.2, L ? m.t + L.t : 0.6) }
+    if (look.turn) { const { rounds, by = 0.85 } = look.turn, L = q.landing, k = L ? m.t / Math.max(0.05, m.t + L.t) : clamp(0.5 - q.vel.y / (2 * this.rose)), x = clamp(k / by), full = 2 * Math.PI * rounds; S.done = clamp((x - 0.85) / 0.15); S.over = full * x * x * (3 - 2 * x); S.spin = full * 6 * x * (1 - x) / by / Math.max(0.2, L ? m.t + L.t : 0.6) }
   }
   /** What play() shows. A clip that his move shows already is left to the move, which knows its moments. */
   private plays(a: Action, q: Cue) {
@@ -180,7 +180,10 @@ export class Poser implements Look {
       if (s.kind === GOES) { turned = s.legs!.lay(p, this.v, this.like, this.pace, (this.phase - ago * this.pace / 2 + 1) % 1, this.way, !!(M & UPPER)); continue }
       if (s.table) this.clip(p, s, M, ago); if (s.stance) { STANCES[s.stance](this.posture.begin(s.mirrored), p.size, q, s.u); strike(p, this.posture, !s.table && M === ALL) }
       if (M & LEGS && s.look) this.tilt(p, s, q, ago)
-    } return turned
+    }
+    // Every flight that ends on his feet: the next foot that comes down goes ahead.
+    const to = q.body.move.then?.land; if (q.on === 'air' && q.landing && q.landing.t < 0.2 && (!to || to === 'go')) { const r = this.posture.begin(q.phase < 0.5); STANCES.ready(r, p.size, q, 0); strike(p, r.share(r.part * this.top[0].done), false) }
+    return turned
   }
   private clip(p: Pose, s: Source, M: number, ago: number) {
     const T = s.table!, { body, under } = this, x = this.round(s.x - s.rate * ago, T.loop); for (let r = 0; r < 5; r++) if (M >> r & 1) { sample(T, x, 1, p.q, PARTS[REGIONS[r]], true); norm(p.q, PARTS[REGIONS[r]]) }
