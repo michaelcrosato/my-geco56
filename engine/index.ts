@@ -5,6 +5,8 @@ export { THREE }
 export { game, Game } from './game'
 export type { GameConfig, Plugin, SceneFn, SceneHooks } from './game'
 export { GecoError, fail, warn } from './core/errors'
+export type { LoadingNews } from './core/board'
+export type { CardOptions, LoadingOptions, PageOptions, SceneChangeOptions } from './core/loading'
 export { Vec3, Color, Quat, TAU, clamp, lerp, remap, smooth, approach, damp, dampAngle, deg, wrapAngle, angleTo, yawOf, vec, toVec, toColor, Rng, noise2, noise3, fbm, ridged, EASES } from './core/math'
 export type { Place, Tint, Ease } from './core/math'
 export { Entity } from './core/entity'

@@ -73,5 +73,6 @@ test('the guide sends nobody to more than one answer holds', () => {
 test('words of other engines are answered with ours, and every answer exists', () => {
   const l = all(); assert.ok(l.length > 400); assert.deepEqual(l.filter((x) => !x[2]).map((x) => `${x[0]}.${x[1]}`), [], 'lead nowhere'); assert.deepEqual(l.filter((x) => x[3]).map((x) => `${x[0]}.${x[1]}`), [], 'exist here under that very name')
   for (const [q, ours] of [['sphere', 'g.ball'], ['hero.playAnimation', 'hero.play('], ['e.destroy', '.remove()'], ['g.random', 'g.range('], ['Maker.sphere', 'm.ball('], ['g.playSound', 'g.sfx('], ['velocity', 'e.vel']]) assert.ok(docs(q).includes(ours), `${q}: ${docs(q).slice(0, 200)}`)
+  const lacks = (n) => answer(`No matching export in "engine/index.ts" for import "${n}"`); assert.match(lacks('Vector3'), /import \{ THREE \} from 'geco'/); assert.match(lacks('Charakter'), /Character/); assert.match(lacks('globalUniforms'), /WGSL/); assert.match(answer(`Module '"geco"' has no exported member 'GLOBAL_PARS'.`), /docs shaders/)
   assert.match(answer("Property 'lookAt' does not exist on type 'Character & Steered'."), /hero\.face\(/); assert.match(answer('TypeError: g.camera.lookAt is not a function'), /g\.camera\.look\(/); assert.equal(answer("Property 'speeed' does not exist on type 'Character'."), undefined)
 })
