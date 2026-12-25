@@ -8,7 +8,11 @@ import type { Cue, Note } from './cue'
 
 export interface Dash { dir?: { x: number; z: number }; speed?: number; seconds?: number; move?: string; safe?: number; drag?: number }
 export interface Rules {
-  /** One step of his own. Not called while somebody carries him or moves him in another way. */ step(dt: number): void
+  /**
+   * One step. Not called for passengers of a vehicle; whoever has a parent or goes a way of his own (_route) is moved by others, and is still asked.
+   * Time goes on here for what play() shows as well: c.anim.advance(dt, 0), because blows and the end of a move hang on it.
+   */
+  step(dt: number): void
   /** Adds to the record of a step what only the rules know. Called when all have moved, for everybody. */ tell(q: Note): void
   /** Where brains, stories and games want him to go on this step. */ move(dir: { x: number; z: number }, run: boolean): void
   /** Leaves the ground, this many metres high. */ leap(height: number, how: string): boolean
