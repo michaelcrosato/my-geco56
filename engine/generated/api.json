@@ -17891,7 +17891,7 @@
     {
      "name": "random",
      "sig": "random(o?: SpotOptions): Vector3",
-     "doc": "A free, walkable place, picked with the game's own chance."
+     "doc": "A free, walkable place, picked with the game's own chance: world = g.world(), then world.random({ near: hero, r: 12 })."
     },
     {
      "name": "real",
@@ -17931,7 +17931,7 @@
     {
      "name": "spots",
      "sig": "spots(n: number, o?: SpotOptions): Vector3[]",
-     "doc": "Several free, walkable places, well apart: for coins, camps, enemies."
+     "doc": "Several free, walkable places, well apart, for coins, camps, enemies: world.spots(9, { r: 80 })."
     },
     {
      "name": "surface",
