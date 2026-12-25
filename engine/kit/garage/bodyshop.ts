@@ -246,6 +246,7 @@ function pictures() {
 }
 /** What each vehicle may change about its paint: colours, brake lights, belts, and shine (0..1), the rainbow of an unbeatable one. */
 export interface PaintUniforms { uPaint: { value: Color }; uPaint2: { value: Color }; uBrake: { value: number }; uBelt: { value: number }; uShine: { value: number } }
+/** A hook at lit: what has light of its own (Paint.fill) has an edge as well, however dark it is painted. */
 export const EDGE = 'color += vec3f(0.6, 0.7, 0.9) * more.x * pow(1.0 - saturate(dot(spot.view, s.normal)), 3.5);'
 /** Reads what each point is made of. surf: roughness, metal, lacquer, glow. */
 const BODY: Hook = {
@@ -254,13 +255,14 @@ const BODY: Hook = {
 rest: vec3f, @flat belt: f32
 #endif`,
   vertex: /* wgsl */`
-    let slot = u32(in.color.a * 6.375 + 0.5); c = vec4f(in.color.rgb * in.color.rgb, 1); v.surf = vec4f(in.aSurf.xyz, in.aSurf.w * 4.0);
-    if (slot == 1u) { c = vec4f(c.rgb * m.uPaint, 1); } else if (slot == 2u) { c = vec4f(c.rgb * m.uPaint2, 1); } else if (slot == 3u) { v.surf.w *= 1.0 + m.uBrake * 9.0; }
+    let slot = u32(in.color.a * 6.375 + 0.5); var coat = in.color.rgb * in.color.rgb; v.surf = vec4f(in.aSurf.xyz, in.aSurf.w * 4.0);
+    if (slot == 1u) { coat *= m.uPaint; } else if (slot == 2u) { coat *= m.uPaint2; } else if (slot == 3u) { v.surf.w *= 1.0 + m.uBrake * 9.0; }
 #if COPY_COLOR
-    if (slot == 5u) { c = vec4f(c.rgb * in.instanceColor, 1); }
+    if (slot == 5u) { coat *= in.instanceColor; }
 #elif BATCH
-    if (slot == 5u) { c = vec4f(c.rgb * o.color.rgb, 1); }
+    if (slot == 5u) { coat *= o.color.rgb; }
 #endif
+    c = vec4f(coat, 1);
 #if !PLAIN
     v.rest = p; v.belt = select(0.0, 1.0, slot == 4u);
 #endif
@@ -287,7 +289,6 @@ rest: vec3f, @flat belt: f32
     if (m.uShine > 0.0) { s.albedo = mix(s.albedo, 0.5 + 0.5 * cos(2.0 * PI * (v.rest.z * 0.35 + v.rest.y * 0.3 - g.time * 1.6 + vec3f(0, 0.33, 0.67))), m.uShine * 0.65); glow += m.uShine * 0.35; }
 #endif
     s.glow += s.albedo * glow;`,
-  // What has light of its own (see Paint.fill) has an edge as well, however dark it is painted.
   lit: EDGE,
 }
 /** Paint, rubber, chrome, cloth and lamps in one material: what each point is made of is written in the mesh. */
