@@ -3,6 +3,7 @@
 // moment between two steps that is drawn. Where one of them has leapt, a join carries the motion on (join.ts); then springs, then the hips,
 // feet and hands on what they hold (limbs.ts); then the bones, once. Nothing here is a rule, and nothing leads back to one.
 import { Quaternion, Vector3, type Object3D } from 'three'
+import type { Entity } from '../../core/entity'
 import { angleTo, clamp, lerp, wrapAngle, yawOf } from '../../core/math'
 import { STEP } from '../../core/time'
 import type { Action, Rig } from '../anim'
@@ -17,7 +18,7 @@ import { Join } from './join'
 import { gripOn } from './knobs'
 import { Limbs } from './limbs'
 import type { LimbName, MoveLook, Palm, V3 } from './move'
-import { bear, Build, norm, PARTS, Pose, sample, sampleHip, type Region } from './pose'
+import { B, bear, Build, norm, PARTS, Pose, reach, sample, sampleHip, type Region } from './pose'
 import { ShowToday } from './show-today'
 import { Springs } from './springs'
 import { Hands, Posture, STANCES, strike } from './stances'
@@ -33,7 +34,7 @@ export interface Seen {
 const REGIONS: readonly Region[] = ['legs', 'trunk', 'armL', 'armR', 'head'], LEGS = 1, TRUNK = 2, ARM_L = 4, ARM_R = 8, HEAD = 16, ALL = 31, UPPER = 30
 /** Clips that were recorded for the left hand. All others work with the right one, push off with the right foot and have the wall on their right. */
 const LEFT = /\/(interact|pickup_table|open_chest|eat|drink|cast|punch|yes)$/
-const GOES = 0, PLAYS = 1, STANDS = 2, HIPS = [0]
+const GOES = 0, PLAYS = 1, STANDS = 2, HIPS = [0], EVERY = Array.from({ length: 22 }, (_, i) => i)
 /** Something that drives parts of the body on this frame. */
 class Source {
   kind = GOES; /** The parts it would take, and those that nobody after it took. */ parts = 0; mine = 0
@@ -55,6 +56,7 @@ export class Poser implements Look {
   private readonly ways = new Map<string, Legs>(); private readonly named: unknown[] = []
   /** Seconds he has been there and metres he has gone, counted in steps: what turns round by itself goes by them. */ private age = 0; private gone = 0; private went = 0; private readonly from = new Vector3()
   /** Speed upwards at which his flight began. */ private rose = 0; private still = -1; private perch_?: Perch
+  /** How far the hips are behind his heading, in radians, and how fast; that heading, and what he stood on. */ private lag = 0; private lagV = 0; private yaw = 0; private floor = 0; private stood?: Entity
 
   constructor(readonly c: Character) {
     const { anim, rig } = c; this.body = new Build(rig, (i) => anim.bones[i], c.pivot, c.radius); this.pose = new Pose(this.body); this.was = new Pose(this.body); this.join = new Join(this.body); this.hands = new Hands(FINGERS, (n) => { const i = rig.index.get(n); return i === undefined ? undefined : anim.bones[i] }, c.pivot)
@@ -89,10 +91,29 @@ export class Poser implements Look {
     const { c, pose: p, was, join, springs, limbs, body } = this, q = this.moment(before, now, alpha); this.find(before, now, q)
     const turned = this.lay(p, q, 0), leapt = this.leaps(dt) | (turned ? this.all[0].mine : 0)
     if (leapt && !join.fresh) { this.lay(was, q, dt); for (let r = 0; r < 5; r++) if (leapt >> r & 1) { const s = this.top[r], l = this.last[r]; join.cut(ONE[r], p, was, dt, s.comes || l.goes || undefined) } } for (let r = 0; r < 5; r++) this.keep(r)
-    join.apply(p, dt); p.stand(); c.pivot.updateWorldMatrix(true, false); c.pivot.matrixWorld.toArray(p.at)
-    springs.apply(p, now, dt, care); limbs.solve(p, now, dt, care, alpha); body.write(p); if (care < 1) { this.palm(0, dt); this.palm(1, dt) }
+    join.apply(p, dt); p.stand(); this.trail(p, q, dt); c.pivot.updateWorldMatrix(true, false); c.pivot.matrixWorld.toArray(p.at)
+    springs.apply(p, now, dt, care); limbs.solve(p, now, dt, care, alpha); if (care < 2) this.clear(p, q); body.write(p); if (care < 1) { this.palm(0, dt); this.palm(1, dt) }
     for (const [i, turn] of c.anim.extra) c.anim.bones[i].quaternion.premultiply(turn)
     const S = this.seen, L = limbs.all; S.leap = join.speed; Object.assign(S, limbs.seen); S.held.handL = L.handL.held; S.held.handR = L.handR.held; S.held.footL = L.footL.held; S.held.footR = L.footR.held
+  }
+
+  /** The rules turn him at once. His hips come after, the chest with them and before them, and the head is nearly there already. What the floor under him turns is no turn of his. */
+  private trail(p: Pose, q: Cue, dt: number) {
+    const { c } = this, on = q.floor.host, floor = on ? yawIn(on._ob.quaternion) : 0, yaw = yawIn(c._ob.quaternion), by = on === this.stood ? angleTo(this.floor, floor) : 0
+    if (this.join.settled) this.lag = clamp(this.lag + angleTo(this.yaw, yaw) - by, -BEHIND, BEHIND); else this.lag = this.lagV = 0
+    this.yaw = yaw; this.floor = floor; this.stood = on; const y = 1.678 / 0.06, e = Math.exp(-y * dt), k = this.lagV + this.lag * y; this.lag = e * (this.lag + k * dt); this.lagV = e * (this.lagV - k * y * dt)
+    const a = -this.lag * (1 - 0.7 * clamp(this.v / 2.5)); if (Math.abs(a) < 1e-3 || q.on !== 'ground') return
+    for (let i = 0; i < 6; i++) { const t = i ? -a * (c.strafe ? AIMS : TURNS)[i] : a, s = Math.sin(t / 2), w = Math.cos(t / 2); if (i) p.turn(i, 0, s, 0, w); else { const { P } = p, x = P[0], z = P[2], C = Math.cos(a), S = Math.sin(a), dx = x * C + z * S - x, dz = z * C - x * S - z; p.turn(0, 0, s, 0, w); for (let j = 0; j < P.length; j += 3) { P[j] += dx; P[j + 2] += dz } } }
+  }
+
+  /** Where he rolls, dives or lies, nothing of him is under the floor: his trunk is lifted, then hands, elbows, feet and knees come up onto it. In the air the floor is that on which he will come down. */
+  private clear(p: Pose, q: Cue) {
+    const { G, P } = p, h = this.body.size.hip, floor = q.on === 'air' ? q.landing ? q.landing.y - q.pos.y : -9 : q.on === 'ground' || q.on === 'down' ? 0 : -9; if (floor < -h || Math.min(P[10], P[16] - 0.1 * h) > floor + 0.5 * h) return
+    let up = 0; for (const [i, r] of BALLS) up = Math.max(up, floor + r * h - P[i * 3 + 1]); up = Math.max(up, floor + 0.1 * h - P[16] - 0.09 * h * (1 - 2 * (G[20] * G[20] + G[22] * G[22]))); if (up > 0) for (let i = 1; i < P.length; i += 3) P[i] += up
+    for (const [a, r, aside] of LIMBS) {
+      const j = (a + 1) * 3, e = (a + 2) * 3, low = floor + r * h, short = low - P[e + 1], sag = floor + 0.05 * h - P[j + 1]; if (short <= 0 && sag <= 0) continue
+      const hx = P[a * 3], hy = P[a * 3 + 1], hz = P[a * 3 + 2], y = Math.max(low, P[e + 1]); reach(p, a, P[e], y, P[e + 2], P[j] - hx + aside * Math.max(0, sag), P[j + 1] - hy + 4 * Math.max(0, sag), P[j + 2] - hz, true); if (a > B.thighL - 1) p.hang(a + 3)
+    }
   }
 
   // ---- the moment that is drawn ----
@@ -176,6 +197,9 @@ export class Poser implements Look {
     this.hands.shape(side, shape, shape === 'loose' && s.kind === GOES ? clamp((this.v - 2) / 4) * 0.7 : 0, dt, T, s.x)
   }
 
+  /** @internal A recording by itself, x of the way through it, in pose: tools show it. */
+  record(T: Table, x: number) { const { pose: p } = this; sample(T, x, 1, p.q, EVERY, true); norm(p.q, EVERY); sampleHip(T, x, this.body.unit, p.hip, true); p.stand() }
+
   // ---- for rules ----
   /** Where a bone is by the record alone, without joins, springs and holds: the same on every machine, whoever draws him and how often. */
   plain(now: Cue, bone: string, out: Vector3): Vector3 {
@@ -183,6 +207,10 @@ export class Poser implements Look {
     const p = this.was; this.find(now, now, this.moment(now, now, 1)); this.lay(p, this.at, 0); p.stand(); return out.fromArray(p.P, i * 3).applyAxisAngle(UP, now.yaw).multiply(c.scale).add(_v.set(now.pos.x, now.pos.y, now.pos.z))
   }
 }
+/** How far the hips may be behind, and what spine, chest, neck and head make up for of that: when he goes about, and when he aims. */
+const BEHIND = 1.05, TURNS = [0, 0.11, 0.12, 0.12, 0.17, 0.18], AIMS = [0, 0.33, 0.33, 0.34, 0, 0], yawIn = (q: Quaternion) => Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y))
+/** The trunk as balls about its joints, and the limbs with their sides: how thick each is, in heights of the hips. */
+const BALLS = [[B.hips, 0.11], [B.middle, 0.1], [B.chest, 0.1]] as const, LIMBS = [[B.armL, 0.035, 1], [B.armR, 0.035, -1], [B.thighL, 0.075, 0.5], [B.thighR, 0.075, -0.5]] as const
 const _v = new Vector3(), _w = new Vector3(), _q = new Quaternion(), _r = new Quaternion(), UP = new Vector3(0, 1, 0), AXES = { x: new Vector3(1, 0, 0), y: UP, z: new Vector3(0, 0, 1) }, ONE: readonly (readonly Region[])[] = REGIONS.map((r) => [r]), PART: Record<string, number> = { all: ALL, arms: ARM_L | ARM_R, legs: LEGS, head: HEAD }
 /** Who is drawn with how much care: far is the way to the camera in body heights, weak a device that has to save. */
 export const careFor = (c: Character, far: number, weak: boolean): Care => {

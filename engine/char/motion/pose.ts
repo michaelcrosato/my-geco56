@@ -22,6 +22,8 @@ const ROLES = ['hips', 'spine', 'middle', 'chest', 'neck', 'head', 'shoulderL', 
 export const B = Object.fromEntries(ROLES.map((r, i) => [r, i])) as Record<typeof ROLES[number], number>
 /** What each bone hangs on. It always comes before it. */
 export const UP: readonly number[] = [-1, 0, 1, 2, 3, 4, 3, 6, 7, 8, 3, 10, 11, 12, 0, 14, 15, 16, 0, 18, 19, 20]
+/** The last bone that hangs on each. */
+export const LAST: readonly number[] = [21, 13, 13, 13, 5, 5, 9, 9, 9, 9, 13, 13, 13, 13, 17, 17, 17, 17, 21, 21, 21, 21]
 export const PARTS: Record<Region, readonly number[]> = { legs: [0, 14, 15, 16, 17, 18, 19, 20, 21], trunk: [1, 2, 3], armL: [6, 7, 8, 9], armR: [10, 11, 12, 13], head: [4, 5] }
 const N = 22, _q = new Quaternion(), _v = new Vector3()
 
@@ -79,6 +81,14 @@ export class Pose implements BodyPose {
   readonly n = N; readonly q = new Float32Array(N * 4); readonly hip = new Vector3(); readonly G = new Float32Array(N * 4); readonly P = new Float32Array(N * 3); readonly at = new Float32Array(16); readonly size: BodyPose['size']
   constructor(readonly build: Build) { this.size = build.size; for (let i = 0; i < N; i++) this.q[i * 4 + 3] = this.G[i * 4 + 3] = 1 }
   copy(p: Pose) { this.q.set(p.q); this.hip.copy(p.hip); return this }
+  /**
+   * Turns bone i and all that hangs on it about the joint in which it hangs, in the space of the model: by a turn (x y z w). Only G and P know of it.
+   * All that hangs on a bone stands behind it in a row, up to LAST.
+   */
+  turn(i: number, x: number, y: number, z: number, w: number) {
+    const { G, P } = this, o = i * 3, X = P[o], Y = P[o + 1], Z = P[o + 2]; _t[0] = x; _t[1] = y; _t[2] = z; _t[3] = w
+    for (let j = i; j <= LAST[i]; j++) { mul(_t, 0, G, j, G, j); if (j === i) continue; const k = j * 3, vx = P[k] - X, vy = P[k + 1] - Y, vz = P[k + 2] - Z, tx = 2 * (y * vz - z * vy), ty = 2 * (z * vx - x * vz), tz = 2 * (x * vy - y * vx); P[k] = X + vx + w * tx + y * tz - z * ty; P[k + 1] = Y + vy + w * ty + z * tx - x * tz; P[k + 2] = Z + vz + w * tz + x * ty - y * tx }
+  }
   /** The place of one bone from the one it hangs on. */ hang(i: number) { hang(this.G, this.P, this.build.off, i) }
   /** The turns in the parent again, after bones were turned in the space of the model. */
   settle(bones: readonly number[]) { const { q, G } = this; for (let k = 0; k < bones.length; k++) { const i = bones[k]; if (i) from(G, UP[i], G, i, q, i); else { q[0] = G[0]; q[1] = G[1]; q[2] = G[2]; q[3] = G[3] } } }
@@ -97,13 +107,14 @@ function hang(G: Float32Array, P: Float32Array, off: Float32Array, i: number) {
 
 /**
  * Two bones, a and the one after it, bend so that joint c comes to a place in the space of the model: a hand, a foot. The bend stays in the
- * plane in which it was; a limb that is straight bends to the side of (bx, by, bz). c keeps its turn. Returns how many metres were missing.
+ * plane in which it was; a limb that is straight, or that is to be bent so (always), bends to the side of (bx, by, bz). c keeps its turn.
+ * Returns how many metres were missing.
  */
-export function reach(p: BodyPose & { build: Build }, a: number, x: number, y: number, z: number, bx: number, by: number, bz: number): number {
+export function reach(p: BodyPose & { build: Build }, a: number, x: number, y: number, z: number, bx: number, by: number, bz: number, always = false): number {
   const { G, P } = p, { off } = p.build, b = a + 1, c = a + 2, A = a * 3, M = b * 3, C = c * 3, l1 = Math.sqrt(off[M] * off[M] + off[M + 1] * off[M + 1] + off[M + 2] * off[M + 2]), l2 = Math.sqrt(off[C] * off[C] + off[C + 1] * off[C + 1] + off[C + 2] * off[C + 2])
   let dx = x - P[A], dy = y - P[A + 1], dz = z - P[A + 2]; const far = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6, d = Math.min(Math.max(far, Math.abs(l1 - l2) + 0.02), (l1 + l2) * 0.992); dx /= far; dy /= far; dz /= far
   // Out of the line to the place, to the side on which the middle joint is.
-  let kx = P[M] - P[A], ky = P[M + 1] - P[A + 1], kz = P[M + 2] - P[A + 2]; const u = kx * dx + ky * dy + kz * dz, v = bx * dx + by * dy + bz * dz; let px = kx - dx * u, py = ky - dy * u, pz = kz - dz * u; const own = Math.sqrt(px * px + py * py + pz * pz), k = Math.min(1, own / (0.06 * l1)), ex = bx - dx * v, ey = by - dy * v, ez = bz - dz * v
+  let kx = P[M] - P[A], ky = P[M + 1] - P[A + 1], kz = P[M + 2] - P[A + 2]; const u = kx * dx + ky * dy + kz * dz, v = bx * dx + by * dy + bz * dz; let px = kx - dx * u, py = ky - dy * u, pz = kz - dz * u; const own = Math.sqrt(px * px + py * py + pz * pz), k = always ? 0 : Math.min(1, own / (0.06 * l1)), ex = bx - dx * v, ey = by - dy * v, ez = bz - dz * v
   px = px * k + ex * (1 - k); py = py * k + ey * (1 - k); pz = pz * k + ez * (1 - k); const l = Math.sqrt(px * px + py * py + pz * pz) || 1, cos = Math.min(1, Math.max(-1, (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d))), sin = Math.sqrt(1 - cos * cos) / l
   arc(kx / l1, ky / l1, kz / l1, dx * cos + px * sin, dy * cos + py * sin, dz * cos + pz * sin); mul(_t, 0, G, a, G, a); mul(_t, 0, G, b, G, b); hang(G, P, off, b); hang(G, P, off, c)
   const nx = P[A] + dx * d - P[M], ny = P[A + 1] + dy * d - P[M + 1], nz = P[A + 2] + dz * d - P[M + 2], n = 1 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1); arc((P[C] - P[M]) / l2, (P[C + 1] - P[M + 1]) / l2, (P[C + 2] - P[M + 2]) / l2, nx * n, ny * n, nz * n); mul(_t, 0, G, b, G, b); hang(G, P, off, c); return Math.max(0, far - d)

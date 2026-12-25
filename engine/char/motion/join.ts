@@ -23,6 +23,7 @@ export class Join {
   /** What was shown on the last frame and on the one before it, and how long that took. */ private last: Pose; private older: Pose; private took = 0; private shown = 0
   constructor(body: Build) { this.last = new Pose(body); this.older = new Pose(body) }
   /** Nothing has been shown yet, or it was forgotten. */ get fresh() { return !this.shown }
+  /** Shown for longer than one frame. */ get settled() { return this.shown > 1 }
   /** Metres a second that the joins add to the fastest joint now. */ get speed() { let s = 0; for (let i = 0; i < N * 3; i += 3) s = Math.max(s, Math.abs(this.v[i]) + Math.abs(this.v[i + 1]) + Math.abs(this.v[i + 2])); return s }
   /**
    * What drives these parts has leapt. now: the new source on this frame. was: the same source as it would have been on the last one, dt ago.

@@ -97,10 +97,12 @@ export class Legs {
       const dx = want[o] - P[A], dy = P[A + 1] - want[o + 1], dz = want[o + 2] - P[A + 2], over = dy - Math.sqrt(Math.max(0.05 * leg * leg, 0.965 * leg * leg - dx * dx - dz * dz)); sink = Math.max(sink, (over + Math.sqrt(over * over + 2e-4)) / 2 * (t < stand ? 1 : Math.max(ramp((t - 0.88) / 0.12), ramp(1 - (t - stand) / 0.08))))
     }
     p.hip.y -= sink; for (let i = 1; i < P.length; i += 3) P[i] -= sink
-    for (let k = 0; k < 2; k++) { const thigh = k ? B.thighR : B.thighL, F = (thigh + 2) * 3, T = F + 3, o = k * 6; reach(p, thigh, want[o], want[o + 1], want[o + 2], fx, 0, fz); P[T] = P[F] - want[o + 3]; P[T + 1] = P[F + 1] - want[o + 4]; P[T + 2] = P[F + 2] - want[o + 5] } p.settle(PARTS.legs)
+    for (let k = 0; k < 2; k++) { const thigh = k ? B.thighR : B.thighL, F = (thigh + 2) * 3, T = F + 3, o = k * 6; reach(p, thigh, want[o], want[o + 1], want[o + 2], fx, 0, fz); P[T] = P[F] - want[o + 3]; P[T + 1] = P[F + 1] - want[o + 4]; P[T + 2] = P[F + 2] - want[o + 5]; if (P[T + 1] < toe + 0.05) level(G, thigh + 3, (toe + 0.05 - P[T + 1]) / 0.05) } p.settle(PARTS.legs)
   }
 }
 const want = new Float64Array(12)
 const HIPS = [0], UPPER = [...PARTS.trunk, ...PARTS.head, ...PARTS.armL, ...PARTS.armR]
+/** While the ball of a foot is on the ground its toes do not dig into it. */
+function level(G: Float32Array, i: number, k: number) { const o = i * 4, x = G[o], y = G[o + 1], z = G[o + 2], w = G[o + 3], ahead = 2 * (y * z - w * x); if (ahead < 0) { const fx = 2 * (x * z + w * y), fz = 1 - 2 * (x * x + y * y), flat = Math.sqrt(fx * fx + fz * fz) || 1; tip(G, i, fz / flat, -fx / flat, Math.asin(ahead < -1 ? -1 : ahead) * Math.min(1, k)) } }
 /** Turns a bone by an angle about a level axis. */
 function tip(G: Float32Array, i: number, x: number, z: number, a: number) { const o = i * 4, s = Math.sin(a / 2), w = Math.cos(a / 2), ax = x * s, az = z * s, bx = G[o], by = G[o + 1], bz = G[o + 2], bw = G[o + 3]; G[o] = w * bx + ax * bw - az * by; G[o + 1] = w * by - ax * bz + az * bx; G[o + 2] = w * bz + ax * by + az * bw; G[o + 3] = w * bw - ax * bx - az * bz }
