@@ -9,13 +9,14 @@ import type { Race, Racer } from './race'
 
 /**
  * What each difficulty asks for. form is how fast somebody drives, as a part of what the road allows (parSpeeds): a beginner about 0.8, an expert 1.03.
- * top: whoever drives like this leaves everybody but the rivals behind; range: how much less it takes to leave nobody behind; front: how often a rival is in
- * front of somebody who drives like that, near the end; edge: how much faster they are on the last stretch; lo and hi: the slowest and the fastest the field ever goes; wind: what somebody who has lost everybody from sight gets on top of their own speed; pace and spread: how it drives when catchup is 'none'.
+ * top: whoever drives like this leaves everybody but the rivals behind; range: how much less it takes to leave nobody behind; front: how often a rival is
+ * in front of somebody who drives like that, near the end; edge: how much faster they are on the last stretch; lo and hi: the slowest and the fastest the
+ * field ever goes; wind: what somebody who has lost everybody from sight gets on top of their own speed; pace and spread: how it drives with catchup 'none'.
  */
 const FIELD = {
   easy: { top: 0.86, range: 0.3, front: 0.12, edge: -0.03, lo: 0.5, hi: 1.02, wind: 0.06, pace: 0.875, spread: 0.11 },
   normal: { top: 0.97, range: 0.2, front: 0.25, edge: -0.006, lo: 0.56, hi: 1.07, wind: 0.045, pace: 0.925, spread: 0.1 },
-  hard: { top: 1.03, range: 0.13, front: 0.4, edge: 0.012, lo: 0.6, hi: 1.12, wind: 0.02, pace: 0.965, spread: 0.1 },
+  hard: { top: 1.03, range: 0.13, front: 0.4, edge: 0.012, lo: 0.6, hi: 1.12, wind: 0.035, pace: 0.965, spread: 0.1 },
 }
 /** Metres between two of the row, near the person, and how much of their own speed drivers give up or find in themselves to be where they should: rivals, and the rest. */
 const REACH = { row: 15, rival: 0.07, rest: 0.085, unseen: 0.14, afar: 0.18, strong: 0.18, soft: 14 }
