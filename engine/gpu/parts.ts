@@ -569,7 +569,7 @@ fn metAlong(at: vec3f, dir: vec3f, flat: vec3f, half: f32, free: f32) -> Met {
   // how thick it is, at u = 1: along its way, and as one over the distance to either side. But it does not dip into the surface that it leaves, which goes on to a horizon of its own
   let h = g.before * vec4f(dir - flat * dot(dir, flat), 0); let rim = dot((vec2f(h.x, -h.y) / max(h.w, 1e-6) * 0.25 + 0.25) * g.size - 0.25 - root, way) / dot(way, way); let thick = select(0.0, half * g.proj[1][1] * g.size.y * 0.25 / b.w * one, away);
   let rise = thick * (k0 - k1); let sink = select(min(rise, 0.7 * max(k0 / rim - k0 + k1, 0.0)), rise, h.w <= 0.0 || rim <= 0.0);
-  let below = i32(textureDimensions(sceneColor).y) / 2; let per = 1.0 / way; let air = 0.25 * g.soft.w; var l = 1; var wait = 0; var hidden = 0.0;
+  let below = i32(textureDimensions(sceneColor).y) / 2; let per = 1.0 / way; let air = 0.25 * g.soft.w; var l = 1; var wait = 0; var hidden = 0.0; var gone = 0.0; var meets = 9.0; var look = -1.0;
   for (var i = 0; i < 32; i++) {
     let p = root + way * u; let x = clamp(p.x, 1.0, size.x - 1.0); let s = f32(1 << u32(l)); let room = select(vec2f(1), vec2f(0.5, 2) * s, l > 0); let c = floor(vec2f(x, p.y) / room); var out = ((c + step(vec2f(0), way)) * room - root) * per;
     if (x != p.x) { out.x = (x - root.x) * per.x; if (out.x <= u) { out.x = 9.0; } } let next = min(min(out.x, out.y) + 0.02 * one, end); // beside the picture: until it comes in, if it does
@@ -577,8 +577,11 @@ fn metAlong(at: vec3f, dir: vec3f, flat: vec3f, half: f32, free: f32) -> Met {
     if (l == 0) { lies = vec3f(select(1.0 / t.a, 0.0, t.a > g.nearFar.y * 0.98)) - vec3f(groundThere(c + 0.5), 0, 0); }
     let k = vec2f(mix(k0, k1, u), mix(k0, k1, next)); let low = k - sink * vec2f(u, next); let high = max(k.x + rise * u, k.y + rise * next);
     if (lies.x < min(low.x - groundThere(p), low.y - groundThere(root + way * next)) + 1e-6 || min(low.x, low.y) > lies.z) { hidden = 0.0; u = next; if (wait > 0) { wait--; } else { l = min(l + 1, 5); } } // before all there is in this room
-    else if (high * (1.04 + air * lies.y) < lies.y) { // behind it all: what it meets there is hidden. Where it comes out from behind one thing and is behind another, it has met that on the way
-      if (hidden == 0.0) { hidden = lies.y; } else if (lies.y * (1.2 + 2.0 * air * hidden) < hidden) { if (l > 0) { l--; continue; } met.sure = 0.8 * free; met.over = 4.0; break; } u = next; l = min(l + 1, 5);
+    else if (high * (1.04 + air * lies.y) < lies.y) { // behind it all: what it meets there is hidden
+      if (hidden == 0.0) { // what was seen beside this thing goes on behind it, one may guess: a wall behind a beam, a ceiling behind a lamp
+        hidden = lies.y; gone = max(u - 0.6 * one, 0.0); let z = textureLoad(sceneColor, vec2i(clamp(root + way * gone, vec2f(0.5), size - 0.51)), 0).a; meets = select(9.0, (k0 - 1.0 / z) * falls, away && z < g.nearFar.y * 0.98); if (meets < u) { meets = 9.0; }
+      } else if (lies.y * (1.2 + 2.0 * air * hidden) < hidden) { if (l > 0) { l--; continue; } met.sure = 0.8 * free; met.over = 4.0; break; } // it comes out from behind one thing and is behind another: that it has met on the way
+      if (meets <= next) { met.sure = 0.9 * free; u = meets; look = gone; break; } u = next; l = min(l + 1, 5);
     } else {
       let first = (k0 - lies.z) * falls; let last = (k0 - lies.y) * falls; let reach = thick * u; let small = l == 0 || room.y * one <= reach; // no closer than its own thickness
       if (small && high * (1.04 + air * lies.z) < lies.z) { u = next; } // it passes behind the nearest, and there is more
@@ -592,7 +595,11 @@ fn metAlong(at: vec3f, dir: vec3f, flat: vec3f, half: f32, free: f32) -> Met {
       } break;
     }
   }
-  let q = u / b.w; met.run = till * q / max((1.0 - u) * k0 + select(q, 0.0, away), 1e-6); let p = root + way * min(u, end); let x = clamp(p.x, 1.0, size.x - 1.0); met.sure *= exp(-abs(p.x - x) * 5.0 / size.x); met.at = vec2f(x, p.y) + 0.25; met.step = way * one; return met;
+  if (away && met.sure == 1.0 && thick * u < one) { // what it has met is flat there, most likely: two looks tell where it goes through
+    let all = vec2f(textureDimensions(sceneColor)); let p = root + way * u; let f0 = mix(k0, k1, u) - 1.0 / textureSampleLevel(sceneColor, soft, clamp(p, vec2f(0.5), size - 0.51) / all, 0).a;
+    let f1 = mix(k0, k1, u + one) - 1.0 / textureSampleLevel(sceneColor, soft, clamp(p + way * one, vec2f(0.5), size - 0.51) / all, 0).a; let on = f0 / max(f0 - f1, 1e-9); if (abs(on) < 2.0) { u += on * one; }
+  }
+  let q = u / b.w; met.run = till * q / max((1.0 - u) * k0 + select(q, 0.0, away), 1e-6); let p = root + way * min(select(u, look, look >= 0.0), end); let x = clamp(p.x, 1.0, size.x - 1.0); met.sure *= exp(-abs(p.x - x) * 5.0 / size.x); met.at = vec2f(x, p.y) + 0.25; met.step = way * one; return met;
 }
 /// Who has moved since the last picture (render/moved.ts) and holds this place, or stands in the way of a ray from it: a number, the nearest first; -1 if nobody.
 fn whoMoved(at: vec3f, dir: vec3f) -> i32 {
