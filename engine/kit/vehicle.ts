@@ -3,6 +3,8 @@
 import RAPIER from '@dimforge/rapier3d-compat'
 import { Box3, Group, Object3D, Quaternion, Vector3, type Material } from 'three'
 import type { Game, Plugin } from '../game'
+import type { Paint } from '../gpu/draw'
+import { GLOBALS } from '../gpu/globals'
 import { Entity, standing, type EntityOptions, type Hurt } from '../core/entity'
 import { check, closest, fail, guard, pickNamed, warn } from '../core/errors'
 import { clamp, damp, lerp, smooth, toVec, wrapAngle, yawOf, type Place } from '../core/math'
@@ -12,7 +14,6 @@ import type { CameraMode, CameraOptions, CameraRig } from '../render/camera'
 import { Sculpture } from '../render/sculpt'
 import { buildVehicle, flame, type VehicleModelOptions, type VehicleRig, type WheelRig } from './garage/model'
 import { WheelFx } from './garage/fx'
-import { GLOBALS } from '../render/chunks'
 import { Juice } from './garage/juice'
 import { trackOf, type Track, type TrackNear } from '../world/track'
 
@@ -267,9 +268,7 @@ export class Vehicle extends Entity {
     if (this.rig) this._free()
     this._ob.clear(); this._ob.add(model)
     const rig = this.rig = model.userData.rig ?? rigOf(model, this.kind), s = rig.size; this.look = model.userData.look ?? {}
-    this._chassis = rig.chassis; const paint = rig.paint, size = Math.max(s.x, s.z) / 2
-    // Whoever drives between a chase camera and its own vehicle is seen through.
-    if (rig.mesh && paint) rig.mesh.onBeforeRender = (_r, _s, cam, _g, mat: any) => { const eye = this.g.render.rigs.find((x) => x.three === cam), k = eye?.mode === 'chase' && (eye as any).target !== this ? smooth(size + 0.8, size + 3.2, cam.position.distanceTo(this._ob.position)) : 1; if (paint.uFade.value !== k) { paint.uFade.value = k; mat.uniformsNeedUpdate = true } }
+    this._chassis = rig.chassis; this.paint = this.g.materials.paint(this._ob); this.paint.there = 1
     // Where the wheels meet the ground, and the slippery box that meets everything else.
     const hx = Math.max(0.24, s.x * 0.36), hz = s.z * 0.34, w = rig.wheels, zs = w.map((x) => x.z), front = zs.length ? Math.max(...zs) : hz, back = zs.length ? Math.min(...zs) : -hz, side = Math.max(0.24, ...w.map((x) => Math.abs(x.x)))
     this.corners = front - back > 0.3 ? [[side, front], [-side, front], [side, back], [-side, back]] : [[hx, hz], [-hx, hz], [hx, -hz], [-hx, -hz]]
@@ -367,7 +366,7 @@ export class Vehicle extends Entity {
   }
   /** Puts someone in the seat. If a player steers them, that player now drives, and the interact button lets them out again. Pass a player to say who drives, or false for nobody. */
   enter(who: Entity, player?: Player | boolean) {
-    this.leave(); this.rider = who; this.inside = 0; const s = this.rig.seat, x = who as any, p = player ?? this.g.players.find((q) => q.entity === who)
+    this.leave(); this.rider = who; this.inside = 0; this.g.materials.paint(who._ob).there = 1; const s = this.rig.seat, x = who as any, p = player ?? this.g.players.find((q) => q.entity === who)
     if (this.rig.driver) this.rig.driver.visible = false
     // Big heads and long backs are fitted under the roof: how much of it stands above the hips.
     const hips = this.rig.pose === 'board' ? undefined : named(who._ob, /hips|pelvis/i), tall = hips ? (x.height ?? 1.8) - (hips.getWorldPosition(A).y - who._ob.getWorldPosition(B).y) : 0
@@ -632,7 +631,6 @@ export class Vehicle extends Entity {
     if (this.kind !== 'ship' && this.kind !== 'heli' && along.length() > 3 && square < 0.86 && f > 0) { spin(this.quat, U, -Math.atan2(r, f) * (first ? 0.45 : 0.16)); if (this.kind === 'plane' && !this.grounded) spin(this.quat, R, 0.05) }
     if (first && jolt > 1.5) this.emit('crash', { speed: jolt, square, normal: dv.clone(), other })
   }
-  /** Seen through for a moment, while nothing can hit it. */ private _ghostly = false
   /** @internal how long it has been going nowhere, for drivers that need rescuing */
   _idle(dt: number) { this.stuck = !this.held && this.spinT <= 0 && this.vel.lengthSq() < 4 && Math.max(this.controls.gas, this.controls.brake) > 0.3 ? this.stuck + dt : 0; return this.stuck }
 
@@ -665,7 +663,7 @@ export class Vehicle extends Entity {
   private detail() {
     const { mesh, lods } = this.rig; if (!mesh || !lods) return
     let d = Infinity; const rigs = this.g.render.rigs; for (const r of rigs) d = Math.min(d, r.three.position.distanceTo(this._ob.position) * r.three.fov / 60)
-    if (rigs.length > 1) d *= 1.5; const far = lods.length === 3 ? [17, 42] : [11], k = this._pose > 0 ? (this._pose--, 0) : far.filter((x, i) => d > x * (this.lod > i ? 0.9 : 1.05)).length; if (k !== this.lod) { this.lod = k; mesh.geometry = lods[k] }
+    if (rigs.length > 1) d *= 1.5; const far = lods.length === 3 ? [17, 42] : [11], k = this._pose > 0 ? (this._pose--, 0) : far.filter((x, i) => d > x * (this.lod > i ? 0.9 : 1.05)).length; if (k !== this.lod) { this.lod = k; mesh.geometry = lods[k]; if (lods.length === 3) this.g.render.shades.set(mesh, lods[k ? 2 : 1]) }
   }
   /** @internal springs, wheels and other moving parts, once per drawn frame */
   _frame(dt: number) {
@@ -707,7 +705,13 @@ export class Vehicle extends Entity {
     if (rig.paint) { rig.paint.uBelt.value = (rig.paint.uBelt.value + speed * dt) % 100; rig.paint.uBrake.value = this.controls.brake > 0.1 ? 1 : 0 }
     const flame = this.boostT > 0 ? 1.25 + this._flash * 0.6 : flying ? 0.35 + this.throttle * 0.3 : 0; for (const x of rig.flames) { x.scale.z = damp(x.scale.z, flame * (0.9 + 0.2 * Math.sin(t * 61 + this.id)), 16, dt); x.visible = x.scale.z > 0.04; x.scale.x = x.scale.y = Math.min(1, 0.45 + x.scale.z * 0.6) }
     this._flash = Math.max(0, this._flash - dt * 4)
-    const blink = this.safe > 0 && this.spinT <= 0 && !rig.paint?.uShine.value; if (rig.paint && blink !== this._ghostly) { this._ghostly = blink; if (!blink) rig.paint.uFade.value = 1 } if (blink) { if (rig.paint) rig.paint.uFade.value = 0.72 + 0.28 * Math.sin(t * 26); else if (rig.mesh) rig.mesh.visible = Math.sin(t * 38) > -0.35 } else if (rig.mesh && !rig.paint) rig.mesh.visible = true
+    this.ghost = this.safe > 0 && this.spinT <= 0 && !rig.paint?.uShine.value ? 0.72 + 0.28 * Math.sin(t * 26) : 1
+  }
+  private paint!: Paint; /** How much of it is there while nothing can hit it: it blinks. */ private ghost = 1; private thin = false
+  /** @internal Before each eye looks: whoever drives between a chase camera and its own vehicle is seen through, with all who sit in it, and one that was just put back on the road blinks. In the dark a vehicle has a little light of its own, more if it is the one that this eye follows: red and black ones would be holes in a road of neon. */
+  _seen(rig: CameraRig) {
+    const s = this.rig.size, r = Math.max(s.x, s.z) / 2, k = Math.min(this.ghost, rig.mode === 'chase' && rig.target !== this ? smooth(r + 0.8, r + 3.2, rig.three.position.distanceTo(this._ob.position)) : 1), who = this.rider
+    this.paint.there = k; this.paint.fill = (1 - GLOBALS.gWhite.value) * (rig.target === this ? 0.2 : 0.08); if (who && (k < 1 || this.thin)) this.g.materials.paint(who._ob).there = k; this.thin = k < 1
   }
 }
 /** The first part of a model whose name fits. */
@@ -811,7 +815,7 @@ export const vehiclePlugin: Plugin = {
       return v
     }
   },
-  sceneStart(g) { (g as any)._wheelFx = new WheelFx(g) }, sceneReady(g) { if (vehiclesOf(g).length) (g as any)._wheelFx.ready() },
+  sceneStart(g) { (g as any)._wheelFx = new WheelFx(g); g.on('view', (rig: CameraRig) => { for (const v of vehiclesOf(g)) v._seen(rig) }) }, sceneReady(g) { const all = vehiclesOf(g); if (!all.length) return; (g as any)._wheelFx.ready(); if (all.some((v) => v.rig.flames.length)) void g.prepare(() => { const f = flame(1); f.visible = true; return f }) },
   sceneEnd(g) { motorsEnd(g); for (const v of vehiclesOf(g)) v._free(); vehiclesOf(g).length = 0; (g as any)._wheelFx.dispose() },
   tick(g, dt) {
     // Slipstream: sit close behind someone for a second and it flings you past.
