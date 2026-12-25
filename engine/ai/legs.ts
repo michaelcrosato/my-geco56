@@ -486,7 +486,7 @@ const ZERO = new Vector3(), DOWN = { x: 0, y: -1, z: 0 }
 
 declare module '../core/entity' {
   interface Entity {
-    /** Goes to a place or up to a thing, around whatever is in the way. Await it: true when it got there, false when it could not. */
+    /** Goes to a place or up to a thing, around what is in the way. Await it: true when it got there. */
     goTo(to: Place, o?: GoOptions): Trip
     /** Keeps after something that moves until you say otherwise. */
     chase(target: Entity, o?: ChaseOptions): Trip
