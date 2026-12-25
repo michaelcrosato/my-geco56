@@ -1,1 +1,1 @@
-which call loses the card in Safari? 20:40
+Firefox, with a WebGPU of its own 20:55
