@@ -23,6 +23,7 @@ import { leave, type Leaves } from '../kit/status'
 import { openAt } from '../ai/body'
 import { Skills, type HeroOptions } from './skills'
 import { Veil } from './veil'
+import { Outlines } from './outline'
 import { Perch } from './perch'
 export { KINDS, type CreatureKind, type CreatureLookOptions, type CreatureColorsOptions, type CreatureSizesOptions } from './creature-kinds'
 export type { MoveDef } from './creature-moves'
@@ -600,7 +601,7 @@ export const creaturePlugin: Plugin = {
     if (typeof spec === 'string') { if (!(spec in KINDS)) unknown(spec) } else if (spec && typeof spec === 'object') check(spec, 'CreatureLookOptions', 'g.creature'); else fail('g.creature() needs a kind or a description first.', "Example: g.creature('panda', { pos: [0, 3] }).")
     check(o, 'CreatureOptions', typeof spec === 'string' ? `g.creature('${spec}')` : 'g.creature'); return g._make(() => new Creature(g, spec, o))
   }; g.portrait = (of, o = {}) => { if (typeof of === 'string' && !(of in KINDS)) unknown(of); check(o, 'PortraitOptions', 'g.portrait'); return portrait(g, of, o) } },
-  sceneStart(g) { g.scene.add(g.herd.mesh, g.herd.fur, g.herd.behind) },
+  sceneStart(g) { g.scene.add(g.herd.mesh, g.herd.fur, g.herd.behind, g.herd.edges); outlines(g).clear() },
   /** Creatures give way to each other. */
   postTick(g) {
     const l = crowd; l.length = 0; for (const e of g.entities as any[]) if (e.alive && !e.parent && e.mover && e.radius > 0 && !e.walker?.o.ball && !e._route) l.push(e)
@@ -613,11 +614,11 @@ export const creaturePlugin: Plugin = {
     const rigs = g.render.rigs; frusta.length = rigs.length; rigs.forEach((r, i) => { r.three.updateMatrixWorld(); (frusta[i] ??= new Frustum()).setFromProjectionMatrix(_m.multiplyMatrices(r.three.projectionMatrix, r.three.matrixWorldInverse)) })
     const turn = ++count; let any = false; for (const e of g.entities) if (e instanceof Creature) { e.furry = 0; e._show(g.paused ? 0 : dt * g.speed, alpha, turn); any = true; if (e.furry > 105) coats.push(e) } g.herd.mesh.visible = any
     const B = g.herd.behind; B.begin(); if (any) for (const p of g.players) if (p.entity instanceof Creature && p.entity._row >= 0) p.entity._hide(g.herd, dt); B.end()
-    // Real fur for the nearest few, where the device can afford it.
-    const f = g.herd.fur, post = g.render.pipeline.post; f.begin(); if (g.render.quality.msaa >= 4 && !post.ink && !post.pixel) { coats.sort((a, b) => b.furry - a.furry); const from = Math.max(105, coats[f.most]?.furry ?? 0); for (const e of coats) if (e.furry > from) e._fur(g.herd, smooth(from, from * 1.4, e.furry)) } f.end(); coats.length = 0
+    // Real fur for the nearest few.
+    const f = g.herd.fur; f.begin(); if (g.herd.furry) { coats.sort((a, b) => b.furry - a.furry); const from = Math.max(105, coats[FURRY]?.furry ?? 0); for (const e of coats) if (e.furry > from) e._fur(g.herd, smooth(from, from * 1.4, e.furry)) } f.end(); coats.length = 0; outlines(g).frame()
   },
 }
-let count = 0; const coats: Creature[] = []
+let count = 0; const coats: Creature[] = [], lines = new WeakMap<Game, Outlines>(), outlines = (g: Game) => { let o = lines.get(g); if (!o) lines.set(g, o = new Outlines(g)); return o }
 /** Anybody who walks, also those who are not creatures. */
 type Walking = Entity & { radius: number; height: number; weight: number }
 const crowd: Walking[] = []

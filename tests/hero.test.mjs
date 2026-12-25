@@ -76,6 +76,14 @@ test('every kind of hero shows behind a wall when seen from above, but not behin
     await s.eval((g) => { g.filming = true }); assert.equal(await at('wall', 40), false, 'not in a film'); await s.close()
   }
 })
+test('seen from above, dark heroes and bosses on dark ground have a soft edge of light; on bright ground they need none', async () => {
+  const edges = async (floor) => {
+    const s = await play(`g.sky({ time: 12 }); g.plane({ size: 90, mat: '${floor}' }); const dark = (tag, x, o) => g.model((m) => { m.paint('#101214'); m.cylinder(0.5, 1.5).at(0, 0.75) }).put({ pos: [x, 0], hp: 9, tag, ...o }); dark('hero', -2, { control: true, camera: false }); dark('boss', 2, {}); dark('other', 0, {}); g.camera.follow([0, 0, 0], { mode: 'top', distance: 9 })`, { sees: true, page: { width: 480, height: 270 } }); await s.run(0.5)
+    // Where the picture is brighter than without what is drawn for it: round the one on the left, in the middle, on the right.
+    const r = await s.eval(async (g) => { const { late } = g.render.pipeline, lum = (d, i) => d[i] * 0.2 + d[i + 1] * 0.7 + d[i + 2] * 0.1, { w, data: a } = await g.render.pixels(); late.visible = false; const { data: b } = await g.render.pixels(), n = [0, 0, 0]; let most = 0; for (let i = 0; i < a.length; i += 4) { const d = lum(a, i) - lum(b, i); most = Math.max(most, d); if (d > 5) n[Math.floor((i / 4 % w) / w * 3)]++ } return { n, most } }); assert.deepEqual(await s.errors(), []); await s.close(); return r
+  }
+  const dark = await edges('#141618'), bright = await edges('#8fae72'); assert.ok(dark.n[0] > 60 && dark.n[2] > 60 && dark.n[1] === 0 && dark.most < 80, JSON.stringify(dark)); assert.deepEqual(bright.n, [0, 0, 0])
+})
 test('a round shadow lies below whoever is in the air, on the first thing there, and goes when it lands', async () => {
   for (const body of Object.values(BODY)) {
     const s = await play(yard(body) + `; g.box({ pos: [30, 1, 0], size: [4, 2, 4] }); g.box({ pos: [30, -0.5, 0], size: [40, 1, 9] }); g.ball({ pos: [36, 3, 0], r: 0.3, body: 'none', shadow: 'drop' })`, cfg); await s.run(0.5)
