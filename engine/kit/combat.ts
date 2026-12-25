@@ -283,6 +283,7 @@ interface Usable { e: Entity; o: UseOptions; done: boolean }
 
 declare module '../game' {
   interface Game {
+    /** @internal What one who fights does by itself on a step, before it moves. */ _fight(e: Character, dt: number): void
     /** Fires something: g.shoot({ from: hero, damage: 12, speed: 30 }). It flies, hits, hurts and shows it. */
     shoot(o: ShootOptions): Shot | undefined
     /** Something to walk into and take, with sparkle and sound: g.pickup({ shape: 'coin', pos: [3, 4], get: () => coins++ }). */
@@ -425,7 +426,7 @@ export const combatPlugin: Plugin = {
         g.pickup({ ...(k in SHAPE_COLOR ? { shape: k as PickupShape, scale: 0.8 } : { model: k }), pos: [spot.x, spot.y, spot.z], toss: p, magnet: o.magnet ?? 5, life: o.life ?? 25, by: o.by, get: (who) => get(k, who) })
       })
     }
-    const usable: Usable[] = (this as any).usable = []; (g as any)._usable = usable
+    const usable: Usable[] = (this as any).usable = []; (g as any)._usable = usable; g._fight = (e, dt) => fights(g, e, dt)
     g.use = (e, o) => { check(o, 'UseOptions', 'g.use'); if (e instanceof LevelThing) e = e.entity; if (!(e instanceof Entity)) fail('g.use() needs an entity first.', "Example: g.use(g.prop('chest', { pos: [4, 2] }), { label: 'Open', run: (who) => … })."); if (!g.inputs.index.has(o.action ?? 'interact')) fail(`g.use() needs the "${o.action ?? 'interact'}" action, which this game does not have.`, `Add it: game({ controls: { ${o.action ?? 'interact'}: true, … } }).`); usable.push({ e, o, done: false }) }
     g.zone = (o) => {
       check(o, 'ZoneOptions', 'g.zone'); const e = new Entity(g, { pos: o.pos, tag: o.tag, data: { $zone: o.by ?? 'player' } }), inside = new Set<Entity>(), by = o.by ?? 'player', s = o.size, r = o.r ?? (s ? 0 : 2)
@@ -452,18 +453,7 @@ export const combatPlugin: Plugin = {
     for (const e of g.entities) {
       if (!e.actor) continue
       if (e.age === 0) e.data.$home ??= [e.pos.x, e.pos.y, e.pos.z, e.yaw]
-      if (!(e instanceof Character)) continue
-      const T = e._fightT; if (!T) continue
-      if (e.maxStamina) { T.rest -= dt; if (T.rest <= 0) e.stamina = Math.min(e.maxStamina, e.stamina + (e.fight?.regain ?? 28) * dt * (e.blocking ? 0.3 : 1)) }
-      const p = e.player; if (!p || !e.fight || !e.alive || !e.steers) continue
-      if ((g.clock.tick + e.id) % 12 === 0) { let near = Infinity, who: any; for (const x of g.entities as any[]) { if (!foe(e, x) || Math.abs(x.pos.y - e.pos.y) > 3) continue; const d = e.dist(x) - Math.max(0, (x.height ?? 1.8) - 1.8) * 1.5 /* a giant matters from further away */; if (d < 6.5 && d < near) { near = d; who = x } } p.camera.duel = who ? 1 : 0; p.camera.rival = who }
-      const i = p.input, has = (a: string) => g.inputs.index.has(a)
-      if (has('lock') && i.pressed('lock')) { e.target = e.target ? undefined : lockable(g, e); p.camera.lock(e.target) }
-      if (e.target && (!e.target.alive || e.dist(e.target) > 26)) { e.target = e.target.alive ? undefined : lockable(g, e); p.camera.lock(e.target) }
-      if (e.target) { e.watching = e.target; if (e.rooted <= 0 && !e.sprinting && e.grounded) { e.strafe = false; const d = e.target.pos; if (e.pacing < e.walkSpeed + 0.6 || e.blocking) e.face(d, 12, dt) } } else if (e.watching instanceof Entity && !e.watching.alive) e.watching = undefined
-      if (has('block')) { const on = i.down('block') && e.rooted <= 0 && e.grounded; if (on && !e.blocking) T.blockAt = g.time; e.blocking = on }
-      if (has('attack') && i.pressed('attack', 0.22) && e.rooted < 0.12) { const c = e.fight.combo; T.combo = g.time - T.comboAt < 0.75 ? (T.combo + 1) % c.length : 0; if (e.strike({ cost: e.maxStamina ? 9 : 0, ...c[T.combo] })) T.comboAt = T.next }
-      else if (has('heavy') && i.pressed('heavy', 0.2) && e.rooted < 0.12) e.strike(e.fight.heavy)
+      if (e instanceof Character) g._fight(e, dt)
     }
     // Which thing would the button use? The nearest one in front.
     for (const p of g.players) {
@@ -475,6 +465,20 @@ export const combatPlugin: Plugin = {
       if (go) { if (best.o.once) best.done = true; w.face?.(best.e); if (!w.busy && w.can?.('interact')) w.play('interact', { upper: 0.9, speed: 1.5 }); g.sfx?.('use', { at: best.e }); if (w instanceof Character) (w as any).reach(best.e, /door|gate|open|push/i.test(`${best.o.label ?? ''} ${best.e.name ?? ''}`) ? 'push' : 'take'); best.o.run(w, best.e); best.e.emit('interact', w) }
     }
   },
+}
+/** What somebody who fights does by themselves or by their buttons on a step: gets their breath back, keeps their eyes on a rival, blocks and strikes. */
+function fights(g: Game, e: Character, dt: number) {
+  const T = e._fightT; if (!T) return
+  if (e.maxStamina) { T.rest -= dt; if (T.rest <= 0) e.stamina = Math.min(e.maxStamina, e.stamina + (e.fight?.regain ?? 28) * dt * (e.blocking ? 0.3 : 1)) }
+  const p = e.player; if (!p || !e.fight || !e.alive || !e.steers) return
+  if ((g.clock.tick + e.id) % 12 === 0) { let near = Infinity, who: any; for (const x of g.entities as any[]) { if (!foe(e, x) || Math.abs(x.pos.y - e.pos.y) > 3) continue; const d = e.dist(x) - Math.max(0, (x.height ?? 1.8) - 1.8) * 1.5 /* a giant matters from further away */; if (d < 6.5 && d < near) { near = d; who = x } } p.camera.duel = who ? 1 : 0; p.camera.rival = who }
+  const i = p.input, has = (a: string) => g.inputs.index.has(a)
+  if (has('lock') && i.pressed('lock')) { e.target = e.target ? undefined : lockable(g, e); p.camera.lock(e.target) }
+  if (e.target && (!e.target.alive || e.dist(e.target) > 26)) { e.target = e.target.alive ? undefined : lockable(g, e); p.camera.lock(e.target) }
+  if (e.target) { e.watching = e.target; if (e.rooted <= 0 && !e.sprinting && e.grounded) { e.strafe = false; const d = e.target.pos; if (e.pacing < e.walkSpeed + 0.6 || e.blocking) e.face(d, 12, dt) } } else if (e.watching instanceof Entity && !e.watching.alive) e.watching = undefined
+  if (has('block')) { const on = i.down('block') && e.rooted <= 0 && e.grounded; if (on && !e.blocking) T.blockAt = g.time; e.blocking = on }
+  if (has('attack') && i.pressed('attack', 0.22) && e.rooted < 0.12) { const c = e.fight.combo; T.combo = g.time - T.comboAt < 0.75 ? (T.combo + 1) % c.length : 0; if (e.strike({ cost: e.maxStamina ? 9 : 0, ...c[T.combo] })) T.comboAt = T.next }
+  else if (has('heavy') && i.pressed('heavy', 0.2) && e.rooted < 0.12) e.strike(e.fight.heavy)
 }
 const lockable = (g: Game, c: Character): Entity | undefined => { const y = c.player!.input.yaw, f = new Vector3(Math.sin(y), 0, Math.cos(y)); let best: Entity | undefined, bs = Infinity; for (const e of g.entities) { if (!foe(c, e) || e.is('nolock')) continue; const d = c.dist(e); if (d > 22) continue; const s = d * (1.6 - f.dot(c.dirTo(e))); if (s < bs) { bs = s; best = e } } return best }
 

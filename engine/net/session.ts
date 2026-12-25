@@ -45,6 +45,7 @@ export interface SessionHooks {
   /** The game's own g.go. */ go(name: string, params: any, o: SceneChangeOptions | number): void
   event(kind: 'start' | 'stop' | 'live' | 'join' | 'leave' | 'wait' | 'differ', p?: Player): void
   /** May the first step of a scene be taken by now? And what comes right before it. */ begins?(): boolean; first?(): void
+  /** Guest: an input of this device sets out; and a step has been taken, in time with the others. */ pressed?(seq: number, f: Uint8Array): void; stepped?(): void
 }
 // Kinds of packets.
 const SCENE = 1, STEPS = 2, INPUT = 3, PRINT = 4, NOTE = 5, CAST = 6
@@ -232,7 +233,7 @@ export class Session {
     } else {
       // Between two steps the picture may run up to the next one we hold.
       this.due += this.pace.move(this.step + this.due / STEP, this.log.last + 0.999, real, HZ * g.speed * ((g as any).hurry ?? 1) * this.rate) * STEP
-      while (this.due >= STEP && this.step < this.log.last && this.going) { this.due -= STEP; await g._tick() }
+      while (this.due >= STEP && this.step < this.log.last && this.going) { this.due -= STEP; await g._tick(); this.h.stepped?.() }
       this.due = Math.min(this.due, STEP); this.alpha = this.due / STEP
     }
     if (this.on) this.sendInput(false)
@@ -276,7 +277,7 @@ export class Session {
   private keep(local: Uint8Array[]) {
     const f = new Uint8Array(this.room.me.seats * FRAME_BYTES); let any = false
     this.seats.forEach((s, i) => { if (s.peer === this.room.me.id && !s.bot) { any = true; f.set(local[i] ?? this.now[i], s.sub * FRAME_BYTES) } }); if (!any) return
-    this.mine.push({ seq: ++this.newest, f }); if (this.mine.length > 120) this.mine.splice(0, 60)
+    this.mine.push({ seq: ++this.newest, f }); this.h.pressed?.(this.newest, f); if (this.mine.length > 120) this.mine.splice(0, 60)
     const p = this.probe, t = performance.now(); if (!p || t - p.at > 4000) this.probe = { seq: this.newest, at: t }
     else if (p.step !== undefined && this.step >= p.step) { this.delays.push(t - p.at); if (this.delays.length > 7) this.delays.shift(); this.probe = undefined }
   }

@@ -172,7 +172,7 @@ export class Net {
     return room
   }
   /** @internal A session among those who are there, in a room of our own or in a round of 52in1. */
-  sessionIn(room: Company, said?: (on: boolean) => void, more?: Pick<SessionHooks, 'begins' | 'first'>): Session {
+  sessionIn(room: Company, said?: (on: boolean) => void, more?: Pick<SessionHooks, 'begins' | 'first' | 'pressed' | 'stepped'>): Session {
     const session: Session = this.session = new Session({ g: this.g, room, rules: this.rules, own: this.own, go: this.go, ...more, event: (kind, p) => {
       if (kind === 'start' || kind === 'stop') { const on = kind === 'start', shell = (this.g as any).ui?.shell; this.g.pace = on ? () => session.advance() : undefined; if (shell) { shell.online = on; if (on) { shell.seated = true; shell.acted = false } } if (on) this.sayWhatRuns(shell); else this.alone(); said?.(on) }
       this.tell(kind, p)
