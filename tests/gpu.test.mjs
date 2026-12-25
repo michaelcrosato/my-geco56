@@ -155,3 +155,10 @@ test('the page shows the picture that was drawn, whatever draws it and after a c
   }
   assert.deepEqual(await s.errors(), []); await s.close()
 })
+test('effects that rest are made ready too, at the start and when a switch of all shaders turns: the first blow is seen at once', async () => {
+  const s = await play(`g.sky({ time: 'noon' }); g.plane({ size: 40, mat: '#808080' }); const h = g.character('knight_m', { pos: [0, 0] }); g.camera.look([0, 3, -9], [0, 1, 0], 55); g.state.lamp = () => g.light({ pos: [2, 4, 0], cone: 0.6, toward: [2, 0, 0] })
+    g.state.bang = () => { g.explode([2, 0, 2]); g.shockwave([0, 0, 1]); g.trail(h); g.fx('hit', h); g.decal('crack', [1, 0]) }`), late = () => s.eval((g) => g.render.info.late)
+  await s.eval((g) => { g.render.gpu.patient = false }); await s.run(1.5); await s.eval((g) => g.state.bang()); await s.run(2.5); assert.deepEqual(await late(), [])
+  await s.eval((g) => g.state.lamp()); for (let i = 0; i < 200 && !await s.eval((g) => g.render.gpu.turns.CONES); i++) { await s.run(0.05); await new Promise((r) => setTimeout(r, 20)) } assert.ok(await s.eval((g) => g.render.gpu.turns.CONES), 'the switch has turned')
+  await s.eval((g) => g.state.bang()); await s.run(1); assert.deepEqual(await late(), []); assert.deepEqual(await s.errors(true), []); await s.close()
+})

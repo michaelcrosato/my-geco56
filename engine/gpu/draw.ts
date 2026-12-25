@@ -107,7 +107,7 @@ export class Drawer {
   gather(root: Object3D, late = false, eye?: Camera, fresh = true, all = false) {
     if (fresh) { this.root = root; this.things.length = 0; this.lights.length = 0 } const { gpu, things, lights } = this, now = gpu.frame
     const walk = (o: Object3D) => {
-      const x = o as any; if (!o.visible && !(all && (x.isLevel /* one of the engine's own */ || (o.parent as any)?.isLOD))) return
+      const x = o as any; if (!o.visible && !(all && (x.soon || x.isLevel /* the engine's own: they may show at any moment */ || (o.parent as any)?.isLOD))) return
       if (x.isMesh || x.isLine || x.isPoints || x.isSprite) { let t = x._thing as Thing | undefined; if (!t) { t = new Thing(o, gpu); Object.defineProperty(x, '_thing', { value: t, enumerable: false, configurable: true, writable: true }) } t.seen = now; t.late = late; this.all.add(t); things.push(t) }
       else if (x.isLight) lights.push(x); else if (x.isLOD && x.autoUpdate && eye) x.update(eye)
       const c = o.children; for (let i = 0; i < c.length; i++) walk(c[i])
