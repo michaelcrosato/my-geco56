@@ -62,8 +62,7 @@ class Heap {
 export class Bits {
   private heaps = new Map<BitName, Heap>(); private layers: Layer[] = []; private index = new Map<Layer, number>()
   constructor(readonly g: Game, private shed: (l: Layer, x: number, y: number, z: number, vx: number, vy: number, vz: number, em: number, scale: number, many: boolean) => void) {}
-  /** Puts two empty heaps into the scene while it is made ready, a solid and a thin one: so the first chip of a fight is there at once. */ ready() { this.held = 4; this.g.scene.add(this.heap('rock').mesh, this.heap('leaf').mesh) }
-  private held = 0
+  /** Puts two empty heaps into the scene while it is made ready, a solid and a thin one, and leaves them there: so the first chip of a fight is there at once. */ ready() { for (const k of ['rock', 'leaf'] as const) this.g.scene.add(Object.assign(this.heap(k).mesh, { soon: true })) }
   get count() { let n = 0; for (const h of this.heaps.values()) n += h.n; return n }
   private heap(name: BitName) { let h = this.heaps.get(name); if (!h) { const q = this.g.render.quality; this.heaps.set(name, h = new Heap(BITS[name], q.name === 'low' ? 160 : 400, q.name === 'high' || q.name === 'ultra')) } return h }
   add(l: Layer, x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, life: number, floor: number, delay: number, em: number) {
@@ -74,12 +73,12 @@ export class Bits {
     h.mesh.instanceColor!.setXYZ(i, 1, 1, 1); _c.copy(l.colors[Math.floor(R.next() * l.colors.length)]).multiplyScalar(R.range(0.82, 1.12)); h.mesh.setColorAt(i, _c); h.mesh.instanceColor!.needsUpdate = true
   }
   step(dt: number, wx: number, wz: number, em: Float32Array, EM: number) {
-    const ink = this.g.render.pipeline.post.ink > 0; if (this.held > 0) this.held--
+    const ink = this.g.render.pipeline.post.ink > 0
     for (const h of this.heaps.values()) {
       // Ink lines are drawn around everything in the depth picture, and would swallow such small things. Thin ones never need to be in it.
       const m = h.mesh.material as MeshStandardMaterial, out = ink || !!h.kind.flutter; if (m.transparent !== out) { m.transparent = out; m.depthWrite = !out }
-      if (!h.n) { h.mesh.count = 0; if (h.mesh.parent && !this.held) h.mesh.removeFromParent(); continue }
-      if (!h.mesh.parent) this.g.scene.add(h.mesh)
+      if (!h.n) { h.mesh.count = 0; if ((h.mesh as any).soon) h.mesh.visible = false; else h.mesh.removeFromParent(); continue }
+      h.mesh.visible = true; if (!h.mesh.parent) this.g.scene.add(h.mesh)
       const d = h.d, col = h.mesh.instanceColor!, mat = h.mesh.instanceMatrix.array as Float32Array
       for (let i = 0, k = 0; i < h.n;) {
         const age = d[k + B.age] += dt, life = d[k + B.life], l = this.layers[d[k + B.layer]], scale = d[k + B.size] / (l.sizes[0] || 1)

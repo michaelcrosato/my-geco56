@@ -196,6 +196,19 @@ export class Sky {
     if (!a.tinted) o.tint = b.tint; else if (!b.tinted) o.tint = a.tint; if (!a.room) o.wall = b.wall; else if (!b.room) o.wall = a.wall; return o
   }
 
+  /** @internal What falls on open ground now, worked out in steps, where 1 is a sunny noon: how much comes straight from sun or moon and how much from all of the sky, the way to that light, and how far the air lets one see (1 clear, 0.4 in a blizzard). */
+  falls(to: Vector3): { direct: number; round: number; clear: number } {
+    if (!this.live) { sunAt(15, 0, to); return { direct: 0.45, round: 0.55, clear: 1 } }
+    const s = this.s, w = s.w, h = this.now.hour, night = h < 12 ? 1 - smooth(4.7, 6.4, h) : smooth(18.4, 20.2, h), moon = moonlit(h)
+    let direct = moon ? 0.09 * night * s.moon * (0.25 + 0.75 * Math.min(1, s.full / 0.86)) * w.sun : 0.45 * smooth(5.6, 6.6, h) * (1 - smooth(18.3, 19.1, h)) * w.sun, round = 0.55 * (1 - night) * (1 - 0.5 * w.dark) + 0.06 * night
+    if (s.picture) { const p = this.picture ? Math.min(1, this.picture.mood.power / 3) : 1; direct = lerp(direct, 0.45 * p, s.picture); round = lerp(round, 0.55, s.picture) }
+    if (s.space) { direct = lerp(direct, 0.7, s.space); round = lerp(round, 0.03, s.space) }
+    if (s.room) { const k = clamp(luminance(s.wall) / 0.3, 0, 1.2); direct = lerp(direct, 0.5 * k, s.room); round = lerp(round, 0.4 * k, s.room) }
+    if (s.room > 0.5) to.copy(LAMP); else if (s.space > 0.5) to.copy(this.star); else if (s.picture > 0.5 && this.picture) to.fromArray(this.picture.meta.sunDir as RGB).applyAxisAngle(UP, s.turn); else (moon ? moonAt : sunAt)(h, s.turn, to)
+    if (to.y < 0.34 && s.space < 0.5) { to.y = Math.max(0.14, lerp(to.y, 0.34, 0.45)); to.normalize() } // as it is drawn: a low sun stands a little higher than it is
+    return { direct, round, clear: 1 / (1 + Math.max(0, w.haze * s.haze - 1.5) * 0.1 * this.open) }
+  }
+
   // ---- looks ----
   /** @internal Makes the parts that paint fit the current quality. */
   ready() {
@@ -310,7 +323,7 @@ export const skyPlugin: Plugin = {
     const s = sky = new Sky(g); s.ready(); await s.decode()
     const f: any = (o: SkyOptions = {}) => { check(o, 'SkyOptions', 'g.sky'); asked = true; s.stop(); s.start({ ...s.land, ...o }); return s }
     f.ofLand = (o: SkyOptions) => { const { ground, motes, moteAmount, moteColor } = o; s.land = { ground, motes, moteAmount, moteColor }; return f(o) }
-    f.set = (o: SkyOptions, seconds?: number) => s.set(o, seconds); f.strike = (at?: Place) => s.strike(at); Object.defineProperty(f, 'now', { get: () => s.now }); g.sky = f
+    f.set = (o: SkyOptions, seconds?: number) => s.set(o, seconds); f.strike = (at?: Place) => s.strike(at); f.falls = (to: Vector3) => s.falls(to); Object.defineProperty(f, 'now', { get: () => s.now }); g.sky = f
   },
   sceneStart() { asked = false; GLOBALS.gFog.value.set(0, 0.008, 0, 0); GLOBALS.gFogMix.value.z = 0 },
   sceneReady(g) { if (!asked) g.sky() },

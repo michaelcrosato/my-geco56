@@ -79,8 +79,13 @@ export async function check(args, flags) {
     let still = s.shots.at(-1).png
     for (const at of secs) { await step(`async (t) => { window.__ms = await window.__gecoMonkey(${at}) }`); await s.shoot(`${label} after ${at} s of random play`); const png = s.shots.at(-1).png; await audit(s, label, 'play', { ms: await s.page.evaluate(() => window.__ms) }); if (device === 'desktop' && await change(still, png) < 0.004) note('The picture hardly changed during play.', 'Check that the player can move, and that something moves by itself.'); still = png }
     if (device === 'desktop') { const l = await light(still); if (l.mean < 0.09) note(`The picture is very dark (average brightness ${(l.mean * 100).toFixed(0)}%).`, "Add lamps with g.light, choose an earlier hour in g.sky, or raise post: { exposure }."); if (l.bright > 0.3) note(`${(l.bright * 100).toFixed(0)}% of the picture is burnt out to white.`, 'Lower post: { exposure } or bloom, or use darker materials.') }
-    const x = { shots: s.shots, problems: await s.problems(), played: await s.played(), seen: await s.page.evaluate(() => window.__gecoSeen()) }; await s.close(); return x
+    const played = await s.played(), seen = await s.page.evaluate(() => window.__gecoSeen())
+    // Everything the display may hold at once, as it comes about sooner or later: what lies on what?
+    const fill = () => s.page.evaluate((k) => window.__gecoCrowd(k ?? undefined), kinds)
+    if (kinds !== null) { if (await fill() || (await step(`async (t) => { await t.start(${JSON.stringify(scene)}, ${JSON.stringify(params)}); await t.wait(1) }`), await fill())) { const a = await s.page.evaluate(() => window.__gecoAudit()); a.out = a.out.filter((x) => FULL.test(x)); audits.push([label, 'with everything on the display at once', { ...a, faint: [], stand: null }]); if (a.out.length) await s.shoot(`${label}: everything at once`) } }
+    const x = { shots: s.shots, problems: await s.problems(), played, seen }; await s.close(); return x
   }
+  const FULL = / lies on | is cut: | column of single words/, own = codeFiles(b).map((f) => fs.readFileSync(f, 'utf8')).join('\n'), kinds = /\bhud\b|\.(race|cup|match|siege|battle|encounter|rhythm|story|checkpoint|pickup|use)\s*\(/.test(own) ? undefined : /\.say\s*\(/.test(own) ? ['say'] : null // a game that draws a display of its own only shows what it uses
   /** Somebody who puts the phone down for a minute. */
   const lazy = async () => { const s = await need(b, { sees: false, tool: { lenient: true, quality: 'low', scene, params, ...(flags.seed ? { seed: flags.seed } : {}) } }); await s.page.evaluate(() => window.__gecoWatch({ idle: true })); await s.pilot('async (t) => { await t.wait(60) }', { limit: 60 }); const x = { played: await s.played(), first: await s.page.evaluate(() => window.__gecoSeen().first) }; await s.close(); return x }
   // The computer goes first: a game that does not start there says so once, not three times.

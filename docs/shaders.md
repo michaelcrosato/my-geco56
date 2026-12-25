@@ -48,7 +48,7 @@ Each piece is some lines that may use these names.
 Several hooks on one material add up. Materials that share a hook object share its shader.
 
 ## Library: `#include a, b`
-`maths` wrap (GLSL's mod), lum, turn, dots · `noise` hash21, noise2, noise3, fbm2(p, layers), fbm3 · `object` thing, place, aim, face · `air` airAt, airAmount, through(color, at) · `open` openAt (0 under a roof), cloudAt · `wind` windAt, pushAt · `sun` sunPlain(at, depth) · `lamps` lampCount, lampAt, lampLight · `shade` ambient(n), mirror(dir, rough) · `behind` behindColor(uv), behindDepth(uv), screenUv(v.clip).
+`maths` wrap (GLSL's mod), lum, turn, dots · `noise` hash21, noise2, noise3, fbm2(p, layers), fbm3 · `object` thing, place, aim, face · `air` airAt, airAmount, through(color, at) · `open` openAt (0 under a roof), cloudAt · `wind` windAt, pushAt · `sun` sunPlain(at, depth) · `lamps` lampCount, lampAt, lampLight · `shade` ambient(n), mirror(dir, rough) · `behind` behindColor(uv), behindDepth(uv), screenUv(v.clip), behindPlace(v.clip, v.at) (the place seen behind this pixel), standsOut(v.clip, v.at, up) (how many metres it stands above a mark on the ground).
 
 ## Coming from GLSL
 - `let` stays, `var` changes. `select(no, yes, condition)` for `? :`. `atan2(y, x)`, `inverseSqrt`, `dpdx`. Fractions need a point: `2.0 * x`, `f32(i)`.
@@ -60,7 +60,7 @@ Several hooks on one material add up. Materials that share a hook object share i
 ## Good to know
 - `THREE.ShaderMaterial` and `onBeforeCompile` are GLSL and are not drawn; neither are transmission, bump and displacement maps, morph targets (a warning names them). The rest of three.js works: materials, `InstancedMesh`, `BatchedMesh`, `CanvasTexture`, `DataTexture`, `Points`, `Sprite`.
 - **A colour, a flash or a glow for one thing** needs no shader: `mesh.paint = { tint: new THREE.Vector4(r, g, b, much), flash, fill }`.
-- **Drawn after everything solid**: `g.render.pipeline.late`, or a transparent material.
+- **Drawn after everything solid**: `g.render.pipeline.late`, or a transparent material. `material.userData.skin = true` makes it a surface as water is: focus, beams and ink lines go by it.
 - **A scene photographed into a texture**: `g.render.pipeline.picture(scene, camera, new THREE.RenderTarget(512, 512))`.
 - **Costs**: `g.render.info` (calls, triangles, shaders, megabytes). **Pixels**: `await g.render.pixels()`.
 - **Compute shaders**: page `compute`. `g.render.gpu.device` is the bare `GPUDevice`; WebGL2 stands in where `g.render.gpu.card.kind` is 'webgl2'.

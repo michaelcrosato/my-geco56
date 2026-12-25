@@ -29,34 +29,37 @@ function frost() {
 }
 declare module '../game' {
   interface Game {
-    /** Fear, poison or cold gets hold of a player: g.dread(0.7) darkens the edges, the heart pounds, the hands shake; g.dread(0) lets go. It stays until you change it and ends with the scene, with death and on the end screen. Low health shows by itself in first person. */
-    dread(amount: number, kind?: DreadKind, who?: Entity): void
+    /** Fear, poison or cold gets hold of a player: g.dread(0.7) darkens the edges, the heart pounds, the hands shake; g.dread(0) lets go. It stays until you change it and ends with the scene, with death and on the end screen. Low health shows by itself in first person. With game({ dread: true }) fear and music follow the hunters by themselves; g.dread.auto switches that while playing. */
+    dread: ((amount: number, kind?: DreadKind, who?: Entity) => void) & { auto?: boolean }
   }
   interface GameConfig {
     /** Whether low health shows at the edges of the picture and is heard. Default: in first person and in the look 'horror'. */ pain?: boolean
+    /** Fear and the music follow whoever hunts the players, by themselves: quiet while nobody does, tense while somebody looks for them, all out while they are seen. A game that calls g.music.mood itself keeps the music. Default: in scenes with g.guard. */ dread?: boolean
   }
 }
 export const dreadPlugin: Plugin = {
   name: 'dread', order: 8,
   install(g) {
     const style = document.createElement('style'); style.textContent = CSS; g.root.append(style); const base = new Map<string, [number, number]>(); (g as any)._dread = { base }
-    g.dread = (amount, kind = 'fear', who) => {
+    g.dread = Object.assign((amount: number, kind: DreadKind = 'fear', who?: Entity) => {
       if (typeof amount !== 'number' || !isFinite(amount)) fail(`g.dread(${amount}) needs how strong it is.`, 'From 0 to 1: g.dread(0.6), g.dread(0.4, \'poison\'), and g.dread(0) to end it.'); pickNamed(KINDS, kind, 'kind of dread', 'g.dread()')
       for (const p of g.players) if (!p.bot && (!who || p.entity === who)) { let s = states.get(p); if (!s) states.set(p, s = fresh()); s.want[kind] = clamp(amount) }
-    }
+    }, { auto: undefined })
   },
   sceneStart(g) {
+    const F: Follow = (g as any)._follows ??= { of: new Map() }; F.wait = 0; F.of.clear(); F.theirs = false; F.said = -1; g.dread.auto = undefined
+    if (!F.mood && g.music?.mood) { const own = F.mood = g.music.mood.bind(g.music); g.music.mood = (x: number, seconds?: number) => { F.theirs = true; own(x, seconds) } }
     clear(g); hearBlows(g); g.on('view', (rig: unknown) => { if (!g.replay?.playing) for (const p of g.players) if (p.local && !p.bot && p.camera === rig) stagger(g, p, states.get(p)) }); const calm = () => { for (const p of g.players) { const s = states.get(p); if (s) s.want = { fear: 0, poison: 0, cold: 0 } } }; g.on('win', calm); g.on('lose', calm)
     g.on('hurt', (e: Entity, i: any) => { const p = (e as Character).player; if (!p?.local || p.bot || !(i?.from instanceof Entity)) return; let s = states.get(p); if (!s) states.set(p, s = fresh()); s.by = i.from })
     g.on('death', (e: Entity, i: any) => { const p = (e as Character).player; if (!p?.local || p.bot) return; let s = states.get(p); if (!s) states.set(p, s = fresh()); s.want = { fear: 0, poison: 0, cold: 0 }; if (p.camera.mode === 'first') s.fall = { t: 0, by: i?.from instanceof Entity && i.from !== e ? i.from : undefined, yaw: p.camera.yaw, from: 0 } })
   },
   sceneEnd(g) { clear(g); clearBlows(g) },
   frame(g, dt) {
-    const local = g.players.filter((p) => p.local && !p.bot), post = g.render.pipeline.post, sum = { vignette: 0, saturation: 0, rush: 0, fringe: 0, warmth: 0, tintShift: 0, exposure: 0 }; const over = g.over || !!(g as any).filming; if (g.paused) dt = 0; showBlows(g, dt); if (eased(g)) sum.exposure += 0.14 /* a softer try */
+    follow(g, g.paused ? 0 : dt); const chased = (g as any)._follows.of as Map<Entity, number>, local = g.players.filter((p) => p.local && !p.bot), post = g.render.pipeline.post, sum = { vignette: 0, saturation: 0, rush: 0, fringe: 0, warmth: 0, tintShift: 0, exposure: 0 }; const over = g.over || !!(g as any).filming; if (g.paused) dt = 0; showBlows(g, dt); if (eased(g)) sum.exposure += 0.14 /* a softer try */
     for (let i = 0; i < local.length; i++) {
-      const p = local[i], c = p.entity as Character | undefined; let s = states.get(p); if (!c && s?.el) { s.el.remove(); states.delete(p) } if (!c || (!s && c.hp >= c.maxHp && !c.hiding)) continue; if (!s) states.set(p, s = fresh())
+      const p = local[i], c = p.entity as Character | undefined; let s = states.get(p); if (!c && s?.el) { s.el.remove(); states.delete(p) } if (!c || (!s && c.hp >= c.maxHp && !c.hiding && !((chased.get(c) ?? 0) > 0.2))) continue; if (!s) states.set(p, s = fresh())
       const first = p.camera.mode === 'first', hurts = g.config.pain ?? (first || g.render.lookName === 'horror'), k = c.maxHp > 0 ? c.hp / c.maxHp : 1, want = hurts && c.alive && !over ? clamp((0.5 - k) / 0.42) : 0; s.pain += (want - s.pain) * (1 - Math.exp(-(want > s.pain ? 7 : 2.2) * dt)); if (Math.abs(s.pain) < 0.004 || over) s.pain = 0
-      for (const q of ['fear', 'poison', 'cold'] as const) { s.now[q] += (s.want[q] - s.now[q]) * (1 - Math.exp(-(g.over ? 5 : 2) * dt)); if (s.now[q] < 0.004) s.now[q] = 0 }
+      for (const q of ['fear', 'poison', 'cold'] as const) { const aim = q === 'fear' && !over && c.alive ? Math.max(s.want.fear, (hurts ? 0.8 : 0.4) * clamp(((chased.get(c) ?? 0) - 0.2) / 0.8)) : s.want[q]; s.now[q] += (aim - s.now[q]) * (1 - Math.exp(-(g.over ? 5 : 2) * dt)); if (s.now[q] < 0.004) s.now[q] = 0 }
       const { fear, poison, cold } = s.now, stress = Math.max(s.pain, fear * 0.9), T = g.time; let pulse = 0
       if (stress > 0.12 && c.alive && dt) { const gap = 1.05 - stress * 0.5; s.beat += dt; if (s.beat > gap) { s.beat = 0; g.sfx?.('heartbeat', { volume: 0.16 + stress * 0.42 }) } pulse = Math.exp(-s.beat * 7) * stress }
       if (c.alive && dt && (s.pain > 0.45 || fear > 0.55 || cold > 0.5)) { s.breath += dt; if (s.breath > 3.6 - stress) { s.breath = 0; if (g.assets.has('sfx', 'gasp')) g.sfx?.('gasp', { volume: 0.1 + stress * 0.16, pitch: 0.82 + noise2(T, 2) * 0.05 } as any) } }
@@ -69,6 +72,21 @@ export const dreadPlugin: Plugin = {
     // Added to what the look has set, never written over it.
     const base: Map<string, [number, number]> = (g as any)._dread.base; for (const k of KEYS) { let b = base.get(k); if (!b) { if (!sum[k]) continue; base.set(k, b = [post[k], NaN]) } if (post[k] !== b[1]) b[0] = post[k]; post[k] = b[1] = b[0] + sum[k]; if (!sum[k]) base.delete(k) }
   },
+}
+// ---- fear and music that follow the hunters ----
+interface Follow { wait: number; /** How much each player is hunted now. */ of: Map<Entity, number>; mood?: (x: number, seconds?: number) => void; /** The game leads the music itself. */ theirs: boolean; said: number }
+/** How much somebody is hunted, 0 to 1: who is after them, whether they are seen, how near that is. */
+export function hunted(g: Game, me: Entity): number {
+  const A = g.ai?.alarms.get(''), stage = A?.guards.length ? { calm: 0, caution: 0.25, search: 0.5, alert: 0.75 }[A.level] : 0; let most = stage
+  for (const b of g.ai?.brains ?? []) {
+    if (!b.on || !b.e.alive || b.asleep > 0 || b.def.peaceful || !b.hostile(me)) continue; const near = clamp(1 - b.e.dist(me) / 24), mine = b.target === me
+    most = Math.max(most, b.level === 'alert' ? (mine ? 0.72 : 0.5) + 0.28 * near : b.level === 'lost' ? 0.42 + 0.25 * near : b.level === 'suspicious' ? 0.26 + 0.28 * near : 0.2 * near ** 2)
+  } return Math.min(1, most)
+}
+function follow(g: Game, dt: number) {
+  const F: Follow = (g as any)._follows; if (!F || (F.wait -= dt) > 0) return; F.wait = 0.2; const on = g.dread.auto ?? g.config.dread ?? !!g.ai?.brains.some((b) => b.keen); let most = 0; F.of.clear(); if (!on && F.said < 0 || g.over || g.demo) return
+  if (on) for (const p of g.players) if (p.local && !p.bot && p.entity?.alive) { const k = hunted(g, p.entity); F.of.set(p.entity, k); most = Math.max(most, k) }
+  const mood = 0.12 + 0.88 * most; if (!F.theirs && F.mood && Math.abs(mood - F.said) > 0.05) { F.said = mood; F.mood(mood) }
 }
 /** Moves the eye itself, when the camera has done its work: leaning, reeling, falling. */
 function stagger(g: Game, p: Player, s: State | undefined) {

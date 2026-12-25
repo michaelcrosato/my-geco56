@@ -48,3 +48,52 @@ test('what a game scatters wins over what grew there by itself, at a shore as in
   const s = await play(`const w = g.world({ biome: 'meadow', landmarks: false, paths: false, water: false }); g.water({ area: { at: [0, 16], r: 7 } }); const wild = w.plants.taken.filter((t) => t.wild).length; const reeds = g.scatter('reeds', { count: 24, from: [0, 16], r: 9, avoid: [[0, 16, 6.6]], body: 'none' }), bushes = g.scatter('bush', { count: 8, area: [14, 4, 24, 14] }); const near = (t: any) => w.plants.taken.filter((u) => u !== t && u.wild && !u.tree && u.r < 1.3 && Math.hypot(u.x - t.x, u.z - t.z) < u.r + t.r * 0.8).length; g.state.r = { reeds: reeds.count, bushes: bushes.count, wild, left: w.plants.taken.filter((t) => t.wild).length, crowd: [...reeds.items, ...bushes.items].reduce((n, t) => n + near(t), 0) }`)
   await s.run(0.2); const r = await s.eval((g) => g.state.r); assert.equal(r.reeds, 24); assert.equal(r.bushes, 8); assert.equal(r.crowd, 0); assert.ok(r.left < r.wild && r.left > r.wild * 0.8, `${r.left} of ${r.wild} wild ones left`); assert.deepEqual(await s.errors(), []); await s.close()
 })
+
+// ---- how water moves and looks ----
+const SMALL = { sees: true, page: { width: 320, height: 180 } }
+/** Mean colour of a part of the picture: left, top, right, bottom as shares of it. */
+const part = (s, box) => s.eval(async (g, [x0, y0, x1, y1]) => { const { w, h, data } = await g.render.pixels(), c = [0, 0, 0]; let n = 0; for (let y = Math.floor(y0 * h); y < y1 * h; y++) for (let x = Math.floor(x0 * w); x < x1 * w; x++, n++) for (let k = 0; k < 3; k++) c[k] += data[(y * w + x) * 4 + k]; return c.map((v) => v / n) }, box)
+const bright = (c) => c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11
+
+test('a tide takes its wet shore and the free places along; pools spread as they fill, streams rise, and everybody floats higher', async () => {
+  const s = await play(`const w = g.state.w = g.world({ biome: 'beach', size: 140, landmarks: false, trees: 0, details: 0 }); g.state.p = g.water({ area: { at: [0, -44], r: 5 } }); g.state.b = g.water({ path: [[-40, -40], [-30, -36], [-20, -40]], width: 3 }); g.camera.look([0, 6, 0], [0, 0, 30])`, { imports: 'GLOBALS', before: 'Object.assign(globalThis, { GLOBALS })' })
+  const look = () => s.eval((g) => { const { w, p, b } = g.state, at = b.line[Math.floor(b.line.length / 2)], u = w.ground.uniforms.uTide.value, near = w.spots(30, { shore: true, apart: 2 }).map((q) => q.y); return { level: w.level, tide: [u.x, u.y], wet: GLOBALS.gTide.value.x, low: Math.min(...near), dry: Math.min(...w.spots(30, { apart: 2 }).map((q) => q.y)), pool: g.water.height(0, -44) - p.level, top: g.water.height(0, -44), out: p.height(p.shore.reach(0) + 0.9, -44), lies: p.mesh.position.y, wide: p.mesh.scale.x, bank: w.terrain.seaAt(4.5, -44) - p.level, stream: g.water.height(at.x, at.z) - at.y } })
+  await s.run(0.1); const a = await look(); await s.eval((g) => { const { w, p, b } = g.state; w.sea.level += 1.2; p.level += 0.3; b.level += 0.2 }); await s.run(0.1); const b = await look()
+  assert.equal(a.lies, 0); assert.equal(a.wide, 1); assert.equal(a.out, -Infinity); assert.ok(Math.abs(b.level - a.level - 1.2) < 1e-6 && b.tide[1] === b.level && b.tide[0] === a.level && b.wet === b.level, JSON.stringify(b))
+  assert.ok(b.low - a.low > 1 && b.dry > b.level + 0.3, `the shore begins at ${a.low}, then at ${b.low}; dry from ${b.dry}`)
+  assert.ok(Math.abs(b.lies - 0.3) < 1e-6 && Math.abs(b.top - a.top - 0.3) < 0.06 && b.wide > 1.1 && b.out > a.top + 0.2, 'the pool rises, on the picture and for the rules'); assert.ok(Math.abs(b.bank) < 1e-3 && Math.abs(a.bank) < 1e-3, 'its banks know'); assert.ok(Math.abs(b.stream - a.stream - 0.2) < 1e-6)
+  assert.deepEqual(await s.errors(true), []); await s.close()
+})
+
+test('a frozen river draws and carries people', async () => {
+  const s = await play(`g.world({ biome: 'snow', size: 120, landmarks: false, trees: 0.2, water: false }); const r = g.state.r = g.water({ kind: 'ice', path: [[-24, 4], [-6, 8], [10, 4], [24, 9]], width: 5 }); const at = r.line[Math.floor(r.line.length / 2)]; g.state.at = at; g.camera.look([at.x, at.y + 6, at.z - 9], [at.x, at.y, at.z])`, SMALL)
+  await s.run(0.2); await s.eval(() => window.__geco.draw()); const r = await s.eval((g) => { const { at } = g.state; return { on: g.surfaceAt(at.x, at.z), deep: at.y - g.groundAt(at.x, at.z), wet: g.water.depth(at.x, at.z) } }); assert.equal(r.on, 'ice'); assert.ok(r.deep > 0 && r.deep < 0.08, `${r.deep} m above its bed`); assert.equal(r.wet, 0); assert.deepEqual([...await s.errors(true), ...s.complaints], []); await s.close()
+})
+
+test('one sees through shallow water at every quality, whatever lies in it, and what stands in the sea is wet', async () => {
+  for (const quality of ['low', 'medium']) {
+    const s = await play(`g.sky({ time: 'noon', weather: 'clear' }); g.water({ level: 0, kind: 'ocean', waves: 0 }); g.box({ pos: [-2, -0.75, 5], size: [3, 1, 3], mat: '#ff3010', body: 'none' }); g.box({ pos: [2.5, 0, 6], size: [2, 3, 2], mat: '#d8d0c0', body: 'none' }); g.render.pipeline.post.grain = 0; g.camera.look([0, 5, -1], [0, 0, 5.5], 60)`, { ...SMALL, tool: { quality } })
+    await s.run(0.2); const at = (x, y, z) => s.eval((g, p) => { const q = g.render.toScreen({ x: p[0], y: p[1], z: p[2], isVector3: true }); return [q.x / g.render.width, q.y / g.render.height] }, [x, y, z]), look = async (x, y, z, r = 0.012) => { const [u, v] = await at(x, y, z); return part(s, [u - r, v - r * 1.6, u + r, v + r * 1.6]) }
+    const box = await look(-2, -0.25, 5), sea = await look(-4.6, 0, 5); assert.ok(box[0] > sea[0] + 25 && box[0] / box[2] > sea[0] / sea[2] * 1.5, `${quality}: the box shows ${box.map(Math.round)}, the sea beside it ${sea.map(Math.round)}`)
+    const dry = await look(2.5, 1, 5), wet = await look(2.5, 0.06, 5, 0.006); assert.ok(bright(wet) < bright(dry) * 0.9, `${quality}: wet ${wet.map(Math.round)}, dry ${dry.map(Math.round)}`)
+    assert.deepEqual([...await s.errors(true), ...s.complaints], []); await s.close()
+  }
+})
+
+test('still water mirrors what stands on its far side, wherever that is', async () => {
+  const s = await play(`g.sky({ time: 'noon', weather: 'clear' }); g.water({ level: 0, kind: 'lake', waves: 0 }); g.box({ pos: [0, 2, 14], size: [5, 4, 1], mat: '#ff2010', body: 'none' }); g.render.pipeline.post.grain = 0; g.camera.look([0, 1.6, 0], [0, 0.4, 14], 55)`, { ...SMALL, tool: { quality: 'medium' } }); await s.run(0.3)
+  const red = (x) => s.eval(async (g, x) => { const q = g.render.toScreen({ x, y: 0, z: 6.2, isVector3: true }), { w, h, data } = await g.render.pixels(), u = Math.round(q.x / g.render.width * w), v = Math.round(q.y / g.render.height * h); let r = 0, b = 0; for (let y = v - 6; y <= v + 6; y++) for (let x = u - 6; x <= u + 6; x++) { r += data[(y * w + x) * 4]; b += data[(y * w + x) * 4 + 2] } return r / b }, x)
+  const [mid, side] = [await red(0), await red(4)]; assert.ok(mid > side * 1.3, `red to blue is ${mid.toFixed(2)} where the box is mirrored, ${side.toFixed(2)} beside it`); assert.deepEqual([...await s.errors(true), ...s.complaints], []); await s.close()
+})
+
+test('ink lines run round what stands in water, not round what lies under it', async () => {
+  const s = await play(`g.sky({ time: 'noon', weather: 'clear' }); g.water({ level: 0, kind: 'lake', waves: 0, clear: 6 }); g.state.boxes = [0, 1, 2, 3].map((i) => g.box({ pos: [i * 1.6 - 2.4, 0, 5], size: [0.9, 1, 0.9], mat: '#e8e0d0', body: 'none' })); g.camera.look([0, 1.6, -1], [0, 0, 5], 50)`, { ...SMALL, tool: { quality: 'medium' } })
+  /** Pixels that ink makes darker with the boxes at a height. */ const inked = async (y) => { await s.eval((g, y) => { for (const b of g.state.boxes) b.pos.y = y }, y); await s.run(0.1); return s.eval(async (g) => { const P = g.render.pipeline.post, shot = async (ink) => { P.ink = ink; return (await g.render.pixels()).data }, a = await shot(0), b = await shot(2); let n = 0; for (let i = 0; i < a.length; i += 4) if (b[i] + b[i + 1] + b[i + 2] < (a[i] + a[i + 1] + a[i + 2]) * 0.7) n++; return n }) }
+  const horizon = await inked(-60), under = await inked(-1.1) - horizon, over = await inked(0.3) - horizon; assert.ok(over > 100 && Math.abs(under) < over * 0.1, `${under} pixels of ink round boxes under water, ${over} round boxes that stand in it, ${horizon} along the horizon`); assert.deepEqual([...await s.errors(true), ...s.complaints], []); await s.close()
+})
+
+test('what comes in fast throws water to its sides, never larger than a jump does, and none of it near an eye', async () => {
+  const s = await play(`g.sky(); g.water({ level: 0, kind: 'lake' }); g.camera.look([0, 6, -12], [0, 0, 4]); const all: any[] = g.state.all = []; const fx = g.fx; g.fx = Object.assign((n: any, at: any, o: any) => { if (/splash|spray/.test(n)) all.push([n, o?.scale ?? 1, o?.dir?.[0] ?? 0]); return fx(n, at, o) }, fx) as any; g.ball({ pos: [0, 0.6, 0], r: 1, body: 'dynamic', tag: 'fast' }).vel.set(0, -2, 26); g.ball({ pos: [6, 2, 0], r: 0.4, body: 'dynamic' })`)
+  await s.run(1.2); const all = await s.eval((g) => g.state.all), fast = all.filter((x) => x[0] === 'spray'), slow = all.filter((x) => x[0] === 'splash'); assert.ok(fast.length === 2 && fast[0][2] * fast[1][2] < 0, JSON.stringify(all)); assert.ok(slow.length >= 1); assert.ok(all.every((x) => x[1] <= 1), JSON.stringify(all))
+  const away = await s.eval((g) => ['splash', 'spray'].map((n) => g.fx.recipe(n).layers.filter((l) => l.sprite !== 'ring').every((l) => l.away === 3))); assert.deepEqual(away, [true, true]); assert.deepEqual(await s.errors(true), []); await s.close()
+})

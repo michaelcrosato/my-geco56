@@ -19,7 +19,7 @@ Options: `scale` `color` (all other colours follow) `dir` `on` `to` `amount` `se
 | Realistic bodies | wound_dark wound_ice wound_ash wound_dust pool thud |
 | Guns, engines | muzzle gun_smoke shell hit_laser∞ boost∞ jet∞ exhaust∞ skid∞ |
 | Ground | dust land step dash debris dig |
-| Water | splash ripple drip bubbles∞ wake∞ fountain∞ |
+| Water | splash spray ripple drip bubbles∞ wake∞ fountain∞ |
 | Air around | leaves∞ petals∞ snow∞ motes∞ fireflies∞ mist∞ wind∞ feathers |
 | Joy | confetti fireworks coins gems sparkle stars hearts notes∞ |
 | Magic | magic heal levelup buff debuff holy frost teleport summon portal∞ aura∞ shield∞ charge∞ vortex∞ poison∞ freeze∞ |
@@ -29,7 +29,7 @@ Cartoon looks (toon, candy, clay, retro) get round, hard-edged versions by thems
 
 **Around it**
 ```ts
-g.explode(pos, { r: 5, damage: 40, push: 12, from: hero })        // effect + damage that falls off + push; returns who was hit
+g.explode(pos, { r: 5, damage: 40, push: 12, from: hero })        // effect with its scorch mark + damage that falls off + push; returns who was hit
 g.trail(arrow, { color: 'gold', width: 0.2 })                     // kinds: glow slash swing smoke tyre wind solid
 g.trail(sword, { from: [0, 0.2, 0], to: [0, 1.1, 0] })            // the arc of a blade; t.on = false pauses it. strike() does this by itself
 g.beam(tower, enemy, { kind: 'lightning' })                       // laser lightning flow tracer; seconds: 0 keeps it

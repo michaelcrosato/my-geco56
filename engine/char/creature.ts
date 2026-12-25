@@ -462,7 +462,7 @@ export class Creature extends Entity {
   private steer(p: Player) {
     const i = p.input, has = (n: string) => this.g.inputs.index.has(n); if (this.strafe) this.yaw = i.yaw; this.move(i.dir); if (has('sprint') && i.down('sprint')) this.gait = 2
     const up = this.fights && has('block') && i.down('block') && this.alive && !this.busy; if (up !== this.blocking) { this.blocking = up; if (up) this.play('block', { upper: true }); else this.stop('block') }
-    const own = this.skills.read(p); if (this.rooted > 0 && !(has('jump') && this.walker?.o.ball) || own) return
+    const own = this.skills.read(p); if (this.rooted > 0 && (this.rooted > 9 /* held, as in the countdown of a match */ || !(has('jump') && this.walker?.o.ball)) || own) return
     if (has('jump')) { if (this.walker) { this.walker.held = i.down('jump'); this.walker.boost = this.skills.spring } if (i.pressed('jump', 0.13)) this.jump(); if (i.released('jump')) this.walker?.ease() }
     if (has('roll') && i.pressed('roll', 0.15) && this.grounded) this.dash({ move: 'roll', seconds: 0.5, speed: this.speed * 1.5, safe: 0.4, drag: 1.1 }); if (this.skills.floats && has('dash') && i.pressed('dash', 0.15)) this.dash({ safe: 0.18 })
     if (this.fights && this.g.time >= this.ready && this.tumble <= 0) { if (has('attack') && i.pressed('attack', 0.2)) this.strike(); else if (has('heavy') && i.pressed('heavy', 0.2)) this.strike({ move: 'heavy', damage: 26, push: 10, lift: 4, arc: 2.6 }) }

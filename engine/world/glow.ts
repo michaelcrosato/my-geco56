@@ -43,7 +43,7 @@ export class NearLamp {
   frame(color: Color, power: number) {
     const g = this.g, who = g.players?.find((p) => p.local && p.entity?.alive)?.entity?._ob.position ?? g.render.rigs[0].three.position, R = this.range; if (this.turn++ % 9 === 0) this.off = this.find(who, this.at)
     const want = this.off < R ? 1 - this.off / R : 0; if (!want && !this.lamp) return
-    const l = this.lamp ??= g.light({ pos: [this.at.x, this.at.y, this.at.z], power: 0, range: R }); if (want) { if (l.power < 0.02) l.pos.copy(this.at); else l.pos.lerp(this.at, 0.12) } l.color.lerp(color, l.power < 0.02 ? 1 : 0.1); l.power += (want * power - l.power) * 0.08; l.enabled = l.power > 0.02
+    const l = this.lamp ??= g.light({ pos: [this.at.x, this.at.y, this.at.z], power: 0, range: R }); l._looks = true; if (want) { if (l.power < 0.02) l.pos.copy(this.at); else l.pos.lerp(this.at, 0.12) } l.color.lerp(color, l.power < 0.02 ? 1 : 0.1); l.power += (want * power - l.power) * 0.08; l.enabled = l.power > 0.02
   }
   remove() { this.lamp?.remove(); this.lamp = undefined }
 }

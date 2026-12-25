@@ -254,7 +254,7 @@ export const KINDS: Record<string, KindDef> = {
       look: { enter(b) { b.e.legs.stop(); b.mem.there = 0 }, tick(b, dt) {
         if (b.level === 'alert') return 'fight'; if (b.level === 'calm') return 'idle'; const h = b.heard; if (b.t < 16) b.senses.since = b.g.time
         // A loud step close by gives you away.
-        if (h?.by && h.loud > 0.62 && b.hostile(h.by)) { b.senses.tell(h.by); b.senses.sees = false; return 'fight' }
+        if (h?.by && h.loud > 0.62 && b.hostile(h.by) && h.by.dist(h.at) < 3 /* not who threw it */) { b.senses.tell(h.by); b.senses.sees = false; return 'fight' }
         if (b.t < 0.7) { b.face(b.last, 7); return } if (b.e.dist(b.last) > 1.2 && !b.e.legs.short) { b.mem.there = 0; b.e.goTo(b.last, { near: 0.9, speed: b.e.legs.speed * (h && h.loud > 0.4 && !(b.led && b.e.dist(b.last) > 8) ? 0.75 : 0.4) }); return }
         b.e.legs.stop(); b.mem.there += dt; peer(b, b.e.yaw); if (b.mem.there > 3) { b.senses.set('calm'); return 'idle' }
       } },

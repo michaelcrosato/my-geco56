@@ -79,9 +79,9 @@ export class Pipeline {
   readonly after: Shader[] = []
   /**
    * Steps of a view's picture that others add, called for every view while it is recorded. lit: its shadows and lamps are on the card, nothing is drawn yet. solid: everything solid is drawn, its depth can be read.
-   * There they run compute shaders with work(), or paint with pass().
+   * late: what is seen through comes next, if there is any; where needsCopy says so, the picture of all that is solid can be read too. There they run compute shaders with work(), or paint with pass().
    */
-  readonly stages: Record<'lit' | 'solid', ((p: Pipeline, view: View) => void)[]> = { lit: [], solid: [] }
+  readonly stages: Record<'lit' | 'solid' | 'late', ((p: Pipeline, view: View) => void)[]> = { lit: [], solid: [], late: [] }
   /** Set by water and glass that need the picture behind them. */
   needsCopy = 0
   /** The light whose shadows cut beams into the air, and how much dust there is to show them (per metre). */
@@ -171,12 +171,15 @@ export class Pipeline {
     }
     this.with(here); if (this.keeps.deep && gpu.card.kind === 'webgpu') (this.keeper ??= new Keeper(this)).deepen(past); for (const f of this.stages.solid) f(this, view)
     // From here on the alpha says how much of the solid scene still shows. Effects cover it, and ink lines and the faded backdrop with it.
-    if (P.ink > 0 || this.backdrop > 0) this.run(this.fx('blank'), face(T.color))
+    const blank = P.ink > 0 || this.backdrop > 0; if (blank) this.run(this.fx('blank'), face(T.color))
     // 3. water, glass, particles
-    const on: Canvas = { ...face(T.color), depth: T.depth.faces[0] && T.depthFace, depthFormat: T.depth.made }, late = drawer.pick('late', this.sight, drawer.on(on))
-    if (late.length) {
+    const on: Canvas = { ...face(T.color), depth: T.depth.faces[0] && T.depthFace, depthFormat: T.depth.made }, late = drawer.pick('late', this.sight, drawer.on(on)), covered = late.length > 0
+    if (covered) {
       if (this.needsCopy > 0) { const x = this.fx('copy'); x.uniforms.tMap.value = T.color; this.run(x, face(T.copy)) }
-      const pass = gpu.pass(on, { label: 'late', clear: null, depth: 'read' }); drawer.draw(pass, late, this.sight, gpu.group0({ ...maps, sceneDepth: T.depth.card.view, sceneColor: T.copy.card.view }), at); pass.end()
+      const g0 = this.group, behind = this.group = gpu.group0({ ...maps, sceneDepth: T.depth.card.view, sceneColor: T.copy.card.view }); for (const f of this.stages.late) f(this, view); this.group = g0
+      const pass = gpu.pass(on, { label: 'late', clear: null, depth: 'read' }); drawer.draw(pass, late, this.sight, behind, at); pass.end()
+      // Water is seen through and yet a surface: focus, beams, ink lines and the backdrop go by it, not by what lies under it. Its material says so: userData.skin.
+      if (blank || Q.dof && P.dof > 0 || Q.rays && P.rays > 0 && sunVisible > 0) { const skins = drawer.pick('skin', this.sight, drawer.on(T.onDepth)); if (skins.length) { const pass = gpu.pass(T.onDepth, { label: 'skins', depth: 'load' }); drawer.draw(pass, skins, this.sight, gpu.group0(maps), at); pass.end() } }
     }
     const src = T.color, final = this.fx('grade'), F = final.uniforms; let part: Sheet | undefined
     // 4. glow
@@ -209,7 +212,7 @@ export class Pipeline {
     F.tMap.value = src; F.res.value.set(w, h); F.time.value = GLOBALS.gTime.value % 100
     const L = this.room > 0 ? this.lamplight : undefined, k = this.room, num = (n: 'saturation' | 'warmth' | 'split') => L?.to[n] !== undefined && P[n] === L.from[n] ? P[n] + (L.to[n]! - P[n]) * k : P[n], col = (n: 'shadows' | 'highlights', v: Vector3) => { v.fromArray(P[n]); if (L?.to[n] && P[n].every((x, i) => x === L.from[n][i])) v.lerp(_tint.fromArray(L.to[n]!), k) }
     F.uA.value.set(P.exposure * (this.dim < 1 && F.tLum.value ? Math.max(0.12, this.dim) ** P.auto : 1), P.auto * (F.tLum.value ? 1 : 0), P.contrast, num('saturation')); F.uB.value.set(num('warmth'), P.tintShift, num('split'), P.fade); F.uC.value.set(Q.bloom ? P.bloom : 0, P.rays * rays, P.vignette, P.grain); F.uD.value.set(P.fringe, px > 1 ? 0 : P.sharpen, P.rush, P.palette)
-    F.eyes.value.set(P.gloom, 2 ** (this.bright > 0 ? -0.62 * this.bright : -0.32 * this.bright)); F.back.value.set(persp ? this.backdrop : 0, P.focus, P.focusRange); col('shadows', F.shadows.value); col('highlights', F.highlights.value); F.ink.value.set(...P.inkColor, ink); F.flash.value.fromArray(P.flash); F.tone.value = { film: 0, agx: 1, neutral: 2, punch: 3, none: 4 }[P.tone]; F.on.value.set(dof ? 1 : 0, late.length ? 1 : 0, px > 1 ? 1 : 0, Math.max(1.5, 3.3 + Math.log2(h / 1080)))
+    F.eyes.value.set(P.gloom, 2 ** (this.bright > 0 ? -0.62 * this.bright : -0.32 * this.bright)); F.back.value.set(persp ? this.backdrop : 0, P.focus, P.focusRange); col('shadows', F.shadows.value); col('highlights', F.highlights.value); F.ink.value.set(...P.inkColor, ink); F.flash.value.fromArray(P.flash); F.tone.value = { film: 0, agx: 1, neutral: 2, punch: 3, none: 4 }[P.tone]; F.on.value.set(dof ? 1 : 0, covered ? 1 : 0, px > 1 ? 1 : 0, Math.max(1.5, 3.3 + Math.log2(h / 1080)))
     // 9. smooth edges, unless the look wants pixels. Grain comes after that.
     const to: Canvas = out ? gpu.pictures.target(out) : { w: gpu.card.canvas.width, h: gpu.card.canvas.height, colors: [gpu.card.context.getCurrentTexture().createView()], fine: [], formats: [gpu.card.format], samples: 1 }, o = { clear: first, last: true, rect: out ? undefined : [Math.round(view.x * pr), to.h - Math.round(view.y * pr) - H, Math.min(W, to.w), Math.min(H, to.h)] as [number, number, number, number] }; if (o.rect) { o.rect[0] = Math.max(0, Math.min(o.rect[0], to.w - o.rect[2])); o.rect[1] = Math.max(0, Math.min(o.rect[1], to.h - o.rect[3])) }
     const own = this.after.filter((x) => x.visible && this.fits(x, face(T.needLast(0)))), soft = this.smooths; if (!soft && !own.length) this.run(final, to, o)
@@ -226,8 +229,8 @@ export class Pipeline {
 
   /** Tools do not make shaders ready, they wait for each. So that they do not call late what a player's loading screen would have made ready, it is only written down here. */
   private foretell(T: Targets, scene: Object3D, cam: Camera) { const { gpu } = this; gpu.dry = true; try { this.askAll(T, scene, cam) } finally { gpu.dry = false } }
-  /** Asks for the shaders of all there is, as things are drawn now. */
-  private askAll(T: Targets, scene: Object3D, cam: Camera) { this.drawer.gather(scene, false, cam, true, true); this.drawer.gather(this.late, true, cam, false, true); this.drawer.ready(this.drawer.on(T.solid), this.drawer.on({ ...face(T.color), depthFormat: T.depth.made }), [SUN, ...(this.cones.length ? ['depth32float' as const] : [])]) }
+  /** Asks for the shaders of all there is, as things are drawn now, and for the one that bent air and glass need first. */
+  private askAll(T: Targets, scene: Object3D, cam: Camera) { this.pipeOf(this.fx('copy'), face(T.copy)); this.drawer.gather(scene, false, cam, true, true); this.drawer.gather(this.late, true, cam, false, true); this.drawer.ready(this.drawer.on(T.solid), this.drawer.on({ ...face(T.color), depthFormat: T.depth.made }), this.drawer.on(T.onDepth), [SUN, ...(this.cones.length ? ['depth32float' as const] : [])]) }
   /** @internal Is there a three.js light of the game's own that shines one way? */ aimed = false
   private goal: Partial<Gpu['turns']> = {}; private turning = false
   /** Turns a switch of all shaders (see gpu.turns), from the next picture on, or as soon as they are translated: until then everything is drawn as before. */
@@ -251,7 +254,7 @@ export class Pipeline {
   async foresee(things: Object3D[], cam: Camera) {
     const { gpu, drawer } = this, was = gpu.patient; gpu.patient = false; gpu.foreseen = true
     try {
-      const T = this.targets(...[...this.sets.values()].map((t) => [t.w, t.h] as [number, number]).pop() ?? [2, 2]); gpu.begin(); things.forEach((o, i) => { o.updateMatrixWorld(); drawer.gather(o, false, cam, !i, true) }); if (things.length) drawer.ready(drawer.on(T.solid), drawer.on({ ...face(T.color), depthFormat: T.depth.made }), [SUN]); gpu.submit()
+      const T = this.targets(...[...this.sets.values()].map((t) => [t.w, t.h] as [number, number]).pop() ?? [2, 2]); gpu.begin(); things.forEach((o, i) => { o.updateMatrixWorld(); drawer.gather(o, false, cam, !i, true) }); if (things.length) drawer.ready(drawer.on(T.solid), drawer.on({ ...face(T.color), depthFormat: T.depth.made }), drawer.on(T.onDepth), [SUN]); gpu.submit()
     } finally { gpu.patient = was; gpu.foreseen = false }
     await Promise.all(gpu.pending())
   }

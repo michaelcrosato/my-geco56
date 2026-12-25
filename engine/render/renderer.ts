@@ -81,7 +81,7 @@ export class Render {
   views: View[] = []
   /** True when there is no graphics card and the processor draws. */
   software = false
-  /** What the last picture cost: draw calls, triangles, things and passes; shaders, pictures and shapes that are on the graphics card, late: names of shaders first needed in the middle of play, the megabytes of the pictures, and the milliseconds the card worked on it (0 where it does not say). */
+  /** What the last picture cost: draw calls (a batch of many pieces counts as one), triangles, things and passes; shaders, pictures and shapes that are on the graphics card, late: names of shaders first needed in the middle of play, the megabytes of the pictures, and the milliseconds the card worked on it (0 where it does not say). */
   get info() { const { gpu, cost } = this; return { ...cost, triangles: Math.round(cost.triangles), shaders: gpu.shaders, pictures: gpu.pictures.count, shapes: gpu.shapes.kept, late: [...gpu.late.keys()], mb: Math.round(gpu.pictures.bytes / 1e5) / 10, ms: gpu.time } }
   private cost = { calls: 0, triangles: 0, things: 0, passes: 0 }; private asked: ((x: Promise<Uint8Array>) => void)[] = []
   /** The picture as numbers: red, green, blue and alpha of every pixel, row by row from the top. It is drawn anew for that, and the numbers arrive a moment later. */
@@ -237,7 +237,7 @@ export class Render {
   /** Tells all shaders what there is in the scene: what it lacks they leave out. What goes away may come back in a moment, as the light does between sunset and moonrise. */
   private switches() {
     const G = GLOBALS, now = G.gTime.value, need = (k: keyof Gpu['turns'], on: boolean) => { if (on) this.last[k] = now; this.pipeline.turn(k, on || now - (this.last[k] ?? -9) < 3) }, sun = G.gSunColor.value, { common } = this.gpu, L = common?.uniforms as any
-    need('SUN', sun.x + sun.y + sun.z > 0); need('COVER', G.gCover.value.x + G.gCover.value.y > 0); need('ROOF', G.gShade.value.x * G.gShade.value.y > 0); need('CONES', this.pipeline.aimed || this.lamps.some((l) => l.cone > 0)); { const P = this.pipeline, Q = P.quality; this.pipeline.turn('NEAR', Q.ao && this.gpu.card.kind === 'webgpu' && (P.post.ao > 0 || Q.bounce && P.post.bounce > 0)) } if (L) { need('LV_SUN', L.sun.value.w > 0.5); need('LV_AGE', L.wear.value.x + L.wear.value.y > 0); this.pipeline.turn('LV_CUT', L.cut.value.x > 0.5) }
+    need('SUN', sun.x + sun.y + sun.z > 0); need('COVER', G.gCover.value.x + G.gCover.value.y > 0); need('TIDE', G.gTide.value.y > 0); need('ROOF', G.gShade.value.x * G.gShade.value.y > 0); need('CONES', this.pipeline.aimed || this.lamps.some((l) => l.cone > 0)); { const P = this.pipeline, Q = P.quality; this.pipeline.turn('NEAR', Q.ao && this.gpu.card.kind === 'webgpu' && (P.post.ao > 0 || Q.bounce && P.post.bounce > 0)) } if (L) { need('LV_SUN', L.sun.value.w > 0.5); need('LV_AGE', L.wear.value.x + L.wear.value.y > 0); this.pipeline.turn('LV_CUT', L.cut.value.x > 0.5) }
   }
   /** @internal */ draw(dt: number, now = !!this.g.tool.hold) {
     // The card is behind: one more picture would only make all of them later, and the hands of the player with them.

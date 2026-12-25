@@ -8,6 +8,7 @@ import { ROOT, UsageError } from './build.mjs'
 import { loadCatalog } from './catalog.mjs'
 import { answer } from './instead.mjs'
 import { room } from './room.mjs'
+import { drivers, mesa, proof } from './soft.mjs'
 import { mistake } from './wgsl.mjs'
 
 export const DEVICES = {
@@ -17,7 +18,7 @@ export const DEVICES = {
   tablet: { width: 1024, height: 768, touch: true, dpr: 1 },
 }
 // GECO_GPU=software draws with the processor even where there is a graphics card, to see what a machine without one sees; GECO_GPU=card takes nothing less than a card.
-const FORCED = process.env.GECO_GPU === 'software', cacheFile = path.join(ROOT, '.cache', FORCED ? 'browser2-software.json' : 'browser2.json')
+const FORCED = process.env.GECO_GPU === 'software', cacheFile = path.join(ROOT, '.cache', FORCED ? 'browser3-software.json' : 'browser3.json')
 function candidates() {
   const list = []
   if (process.env.GECO_BROWSER) list.push(process.env.GECO_BROWSER)
@@ -28,25 +29,6 @@ function candidates() {
   return [...new Set(list)].filter((f) => f && fs.existsSync(f))
 }
 const BASE = ['--autoplay-policy=no-user-gesture-required', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--hide-scrollbars', '--mute-audio', '--allow-file-access-from-files', '--force-color-profile=srgb', '--disable-threaded-animation']
-/**
- * Machines without a graphics card may keep a faster SwiftShader for WebGL beside the usual one, as Claude Code's cloud machines do. WebGPU takes none but the library that lies in the
- * browser's own folder, so the browser gets another folder, made of links, where the faster one lies in that place: the same pictures to the bit, for a tenth of the time.
- * GECO_SWIFTSHADER names a library, or is 'off'.
- */
-function quick(exe) {
-  const kind = process.env.CHROMIUM_WEBGL_RENDERER, lib = process.env.GECO_SWIFTSHADER ?? (/^swiftshader-[\w-]+$/.test(kind) ? `/opt/${kind}/libvk_swiftshader.so` : ''), dir = path.dirname(exe), NAME = 'libvk_swiftshader.so'
-  if (process.platform !== 'linux' || !lib || lib === 'off' || !fs.existsSync(lib) || !fs.existsSync(path.join(dir, NAME))) return exe
-  const to = path.join(ROOT, '.cache', `browser-${path.basename(path.dirname(dir))}`), made = path.join(to, path.basename(exe)); if (fs.existsSync(made)) return made
-  const half = `${to}.${process.pid}`; try {
-    const has = ` ${/^flags\s*:(.*)$/m.exec(fs.readFileSync('/proc/cpuinfo', 'utf8'))?.[1] ?? ''} `; if (!process.env.GECO_SWIFTSHADER && !['avx2', 'bmi2', 'f16c', 'movbe', 'abm'].every((x) => has.includes(` ${x} `))) return exe // it is made for processors of the last ten years
-    const all = fs.readdirSync(dir), whole = (f) => { const x = fs.lstatSync(path.join(dir, f)); return x.isFile() && x.size > 5e7 }; if (!all.some(whole)) return exe // the program itself lies elsewhere
-    fs.mkdirSync(half, { recursive: true }); for (const f of all) {
-      const from = path.join(dir, f), at = path.join(half, f); if (f === NAME) { fs.symlinkSync(lib, at); continue } const big = fs.statSync(from); if (!whole(f) && !(big.isFile() && big.mode & 0o111 && big.size < 1e6 && !/\.\w+$/.test(f))) { fs.symlinkSync(fs.realpathSync(from), at); continue }
-      // The program looks for its library where it really lies itself: a link would lead it back. What starts it may be a script that names the folder.
-      const script = big.size < 1e6 && fs.readFileSync(from, 'latin1'); if (script && script.startsWith('#!')) fs.writeFileSync(at, script.replaceAll(dir, to), { encoding: 'latin1', mode: 0o755 }); else fs.linkSync(from, at)
-    } fs.renameSync(half, to); return made
-  } catch { fs.rmSync(half, { recursive: true, force: true }); return fs.existsSync(made) ? made : exe }
-}
 /** Is there a graphics card to look for? Linux has a file for each. */
 const card = () => { if (FORCED || process.platform !== 'linux') return !FORCED; try { return ['/dev/nvidia0', '/dev/dxg', '/dev/mali0', '/dev/kgsl-3d0'].some((f) => fs.existsSync(f)) || fs.readdirSync('/dev/dri').some((f) => f.startsWith('renderD')) } catch { return false } }
 const CARD = process.platform === 'linux' ? [['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-angle=vulkan', '--disable-vulkan-surface', '--ignore-gpu-blocklist'], ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--ignore-gpu-blocklist']] : [['--enable-unsafe-webgpu', '--ignore-gpu-blocklist']]
@@ -54,24 +36,31 @@ const CARD = process.platform === 'linux' ? [['--enable-unsafe-webgpu', '--enabl
 const SOFT = ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-webgpu-adapter=swiftshader', '--use-vulkan=swiftshader', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
 
 let shared
-/** Starts (once) the best browser on this machine. Its gpu is the name of the graphics card, or 'software'. */
+/** Starts (once) the best browser on this machine. Its gpu is the name of the graphics card, or 'software'; keeps: its shaders are kept for the next start. */
 export const browser = () => shared ??= launch()
 /** On Linux with systemd the browser gets a memory group of its own (boxed.sh). */
 let boxed = process.platform === 'linux' && process.env.GECO_ROOM !== 'off' && !!process.env.XDG_RUNTIME_DIR && fs.existsSync(path.join(process.env.XDG_RUNTIME_DIR, 'systemd', 'private')) && ['/usr/bin/systemd-run', '/bin/systemd-run'].some((f) => fs.existsSync(f))
 async function start(x) {
-  const o = { args: [...BASE, ...x.args], headless: true }, own = (b) => Object.assign(b, { gpu: x.gpu })
-  if (boxed) try { return own(await chromium.launch({ ...o, executablePath: path.join(import.meta.dirname, 'boxed.sh'), env: { ...process.env, GECO_BOXED: x.exe } })) } catch { boxed = false }
+  const env = { ...process.env, ...x.env }, o = { args: [...BASE, ...x.args], headless: true, env }, own = (b) => { b.gpu = x.gpu; b.keeps = x.keeps; if (x.flat) flat(b); return b }
+  if (boxed) try { return own(await chromium.launch({ ...o, executablePath: path.join(import.meta.dirname, 'boxed.sh'), env: { ...env, GECO_BOXED: x.exe } })) } catch { boxed = false }
   return own(await chromium.launch({ ...o, executablePath: x.exe }))
+}
+/** The pictures of some drivers have to be laid onto the page by hand: flat.js does that in every page, and a screenshot waits for the last one. */
+function flat(b) {
+  const was = b.newContext.bind(b); b.newContext = async (o) => {
+    const ctx = await was(o); await ctx.addInitScript({ path: path.join(import.meta.dirname, 'flat.js') })
+    ctx.on('page', (p) => { const shot = p.screenshot.bind(p); p.screenshot = async (o) => { await p.evaluate(() => window.__flat?.()).catch(() => {}); return shot(o) } }); return ctx
+  }
 }
 async function launch() {
   const own = !!process.env.GECO_BROWSER; let saved, last = ''; try { saved = JSON.parse(fs.readFileSync(cacheFile, 'utf8')) } catch { /* first run */ }
-  if (saved && fs.existsSync(saved.exe) && !own && !(saved.gpu === 'software' && process.env.GECO_GPU === 'card')) try { return await start(saved) } catch { /* look again */ }
-  const exes = candidates(), soft = exes.flatMap((exe) => { const fast = own ? exe : quick(exe); return fast === exe ? [exe] : [fast, exe] })
-  for (const ways of [card() ? CARD : [], process.env.GECO_GPU === 'card' ? [] : [SOFT]]) for (const exe of ways[0] === SOFT ? soft : exes) for (const args of ways) { let b; try {
-    b = await start({ exe, args }); const p = await b.newPage(); await p.goto(pathToFileURL(path.join(import.meta.dirname, 'blind.js')).href) // only a page of its own sees WebGPU, not an empty one
+  if (saved && fs.existsSync(saved.exe) && !own && !(saved.gpu === 'software' && (process.env.GECO_GPU === 'card' || saved.mesa !== mesa()))) try { return await start(saved) } catch { /* look again */ }
+  const exes = candidates()
+  for (const ways of [card() ? CARD : [], process.env.GECO_GPU === 'card' ? [] : [SOFT]]) for (const exe of exes) for (const args of ways) for (const x of args !== SOFT || own ? [{ exe }] : drivers(exe)) { let b; try {
+    b = await start({ ...x, args }); const p = await b.newPage(); await p.goto(pathToFileURL(path.join(import.meta.dirname, 'blind.js')).href) // only a page of its own sees WebGPU, not an empty one
     const name = await p.evaluate(async () => { const a = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' }).catch(() => null), i = a?.info; return i ? i.isFallbackAdapter ? 'software' : [i.vendor, i.architecture, i.description].filter(Boolean).join(' ') || 'graphics card' : '' }), soft = /software|swiftshader|llvmpipe/i.test(name)
-    await p.close(); if (!name || soft && args !== SOFT) { await b.close(); continue }
-    b.gpu = soft ? 'software' : name; if (!own) { fs.mkdirSync(path.dirname(cacheFile), { recursive: true }); fs.writeFileSync(cacheFile, JSON.stringify({ exe, args, gpu: b.gpu })) } return b
+    const good = name && !(soft && args !== SOFT) && (!x.flat || await Promise.race([p.evaluate(proof).catch(() => false), new Promise((r) => setTimeout(() => r(false), 20000 * busy()).unref())])); await p.close(); if (!good) { await b.close(); continue }
+    b.gpu = soft ? 'software' : name; if (!own) { fs.mkdirSync(path.dirname(cacheFile), { recursive: true }); fs.writeFileSync(cacheFile, JSON.stringify({ ...x, args, gpu: b.gpu, mesa: soft ? mesa() : undefined })) } return b
   } catch (e) { last = String(e).split('\n')[0]; await b?.close().catch(() => {}) } }
   if (exes.length && !last && process.env.GECO_GPU === 'card') throw new UsageError('No browser here reaches a graphics card.', 'Leave out GECO_GPU=card: then the processor draws.')
   throw new UsageError(exes.length ? `A browser was found but did not start: ${last}` : 'No browser was found.', 'Run ./setup once; it installs one.')

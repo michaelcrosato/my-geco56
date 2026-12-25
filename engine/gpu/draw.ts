@@ -107,7 +107,7 @@ export class Drawer {
   gather(root: Object3D, late = false, eye?: Camera, fresh = true, all = false) {
     if (fresh) { this.root = root; this.things.length = 0; this.lights.length = 0 } const { gpu, things, lights } = this, now = gpu.frame
     const walk = (o: Object3D) => {
-      const x = o as any; if (!o.visible && !(all && (x.isLevel /* one of the engine's own */ || (o.parent as any)?.isLOD))) return
+      const x = o as any; if (!o.visible && !(all && (x.soon || x.isLevel /* the engine's own: they may show at any moment */ || (o.parent as any)?.isLOD))) return
       if (x.isMesh || x.isLine || x.isPoints || x.isSprite) { let t = x._thing as Thing | undefined; if (!t) { t = new Thing(o, gpu); Object.defineProperty(x, '_thing', { value: t, enumerable: false, configurable: true, writable: true }) } t.seen = now; t.late = late; this.all.add(t); things.push(t) }
       else if (x.isLight) lights.push(x); else if (x.isLOD && x.autoUpdate && eye) x.update(eye)
       const c = o.children; for (let i = 0; i < c.length; i++) walk(c[i])
@@ -139,9 +139,9 @@ export class Drawer {
     if (!was.length) o.addEventListener('dispose', () => { for (const a of [o.instanceMatrix, o.instanceColor, ...Object.values(o.perCopy ?? {})]) if (a) S.forget(a); t.extra = [] }); t.extra = [...now]; t.wearOf = ''
   }
   /** Asks for the shaders of all that is there, in sight or not. */
-  ready(solid: On, late: On, shadows: GPUTextureFormat[]) {
+  ready(solid: On, late: On, skin: On, shadows: GPUTextureFormat[]) {
     const dark = shadows.map((f) => this.on({ w: 1, h: 1, colors: [], fine: [], formats: [], depthFormat: f, samples: 1 }))
-    for (const t of this.things) for (const [i, m] of (Array.isArray((t.o as any).material) ? (t.o as any).material : [(t.o as any).material]).entries()) { if (!m) continue; const g = Array.isArray((t.o as any).material) ? i : -1, after = t.late || m.transparent || !!m.userData.late; this.rec(t, m, g, after ? 'late' : 'solid', after ? late : solid); if (t.o.castShadow && (!after || m.userData.casts)) for (const d of dark) this.rec(t, m, g, 'shadow', d) }
+    for (const t of this.things) for (const [i, m] of (Array.isArray((t.o as any).material) ? (t.o as any).material : [(t.o as any).material]).entries()) { if (!m) continue; const g = Array.isArray((t.o as any).material) ? i : -1, after = t.late || m.transparent || !!m.userData.late; this.rec(t, m, g, after ? 'late' : 'solid', after ? late : solid); if (goes(t, m, 'skin')) this.rec(t, m, g, 'skin', skin); if (t.o.castShadow && (!after || m.userData.casts)) for (const d of dark) this.rec(t, m, g, 'shadow', d) }
   }
   private list: Rec[] = []
   /** Everything of one way that an eye sees, in the order in which it is best drawn. */
@@ -185,7 +185,7 @@ export class Drawer {
       const p = r.pipe.made; if (!p) continue; const t = r.of, o = t.o as any; t.freshen(); if (p !== pipe) { pass.setPipeline(pipe = p); if (r.dress.m.stencilWrite) pass.setStencilReference(r.dress.m.stencilRef) } if (r.dress.group !== dress) pass.setBindGroup(1, dress = r.dress.group)
       for (let i = 0; i < r.vb.length; i++) { const b = r.vb[i]; if (b === null) { const batch = o.isBatchedMesh, at = batch ? 0 : t.slot * 4, c = batch ? gpu.copiesOn : gpu.shapes.counter(gpu.things.length / OBJ); if (vb[i] !== c || vo[i] !== at) pass.setVertexBuffer(i, vb[i] = c, vo[i] = at, batch ? c.size : 4) } else if (vb[i] !== b || vo[i] !== r.vs[i]) pass.setVertexBuffer(i, vb[i] = b, vo[i] = r.vs[i]) }
       const s = r.shape, index = r.wire?.buffer ?? s.index; if (index && index !== ix) pass.setIndexBuffer(ix = index, r.wire ? 'uint32' : s.indexFormat)
-      if (o.isBatchedMesh) { const { runs } = this.flock(t, o, sight, r.way); for (let j = 0; j < runs.length; j += 3) { const q = o._geometryInfo[runs[j]], n = runs[j + 2]; if (index) pass.drawIndexed(q.count, n, q.start, 0, runs[j + 1]); else pass.draw(q.count, n, q.start, runs[j + 1]); count.calls++; count.triangles += q.count / 3 * n } continue }
+      if (o.isBatchedMesh) { const { runs } = this.flock(t, o, sight, r.way); for (let j = 0; j < runs.length; j += 3) { const q = o._geometryInfo[runs[j]], n = runs[j + 2]; if (index) pass.drawIndexed(q.count, n, q.start, 0, runs[j + 1]); else pass.draw(q.count, n, q.start, runs[j + 1]); count.triangles += q.count / 3 * n; count.pieces++ } if (runs.length) count.calls++ /* its pieces share everything, so that each costs next to nothing more */; continue }
       const by = (o.geometry as DrawnBy).drawnBy; if (by && index) { pass.drawIndexedIndirect(by.buffer, by.at); count.calls++; count.triangles += s.count / 3 * by.about; continue }
       const g = o.geometry as BufferGeometry, R = r.swap ? null : g.drawRange, G = r.group >= 0 ? g.groups[r.group] : undefined, k = r.wire ? 2 : 1, total = r.wire ? r.wire.count : s.count; let from = (R?.start ?? 0) * k, to = Math.min(total, R ? (R.start + R.count) * k : total); if (G) { from = Math.max(from, G.start * k); to = Math.min(to, (G.start + G.count) * k) } const n = to - from; if (n <= 0) continue
       const many = o.isInstancedMesh ? o.count : (g as any).isInstancedBufferGeometry ? manyOf(g as any) : 1; if (many <= 0) continue; const first = r.vb.includes(null) || many > 1 || (g as any).isInstancedBufferGeometry ? 0 : t.slot
@@ -202,7 +202,7 @@ export class Drawer {
   }
 }
 /** Is it drawn this way? */
-const goes = (t: Thing, m: Material, way: Way) => { const late = t.late || m.transparent || !!m.userData.late; return m.visible && (way === 'shadow' ? !late || !!m.userData.casts : late === (way === 'late')) }
+const goes = (t: Thing, m: Material, way: Way) => { const late = t.late || m.transparent || !!m.userData.late; return m.visible && (way === 'shadow' ? !late || !!m.userData.casts : way === 'skin' ? late && !!m.userData.skin : late === (way === 'late')) }
 /** More copies than one batch can have. */
 const MANY = 2 ** 21
 const NOTHING = Object3D.prototype.onBeforeRender, /** What three.js does there for its own renderer. */ SORTING = BatchedMesh.prototype.onBeforeRender

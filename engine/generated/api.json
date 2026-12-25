@@ -67,6 +67,11 @@
      "doc": "Everybody a brain would harm."
     },
     {
+     "name": "guard",
+     "sig": "guard(e: Entity, o?: GuardOptions): Brain",
+     "doc": "Makes a guard who is there to be crept past."
+    },
+    {
      "name": "inView",
      "sig": "inView(target: Entity, e: Entity): boolean",
      "doc": "Can the player who steers this entity see that one? Worked out from their view angle, not from the picture, so that it is the same on every machine."
@@ -93,7 +98,7 @@
     },
     {
      "name": "noise",
-     "sig": "noise(at: Place, loud: number, by?: Entity): number",
+     "sig": "noise(at: Place, loud: number, by?: Entity, what?: Notice, only?: (b: Brain) => boolean): number",
      "doc": ""
     },
     {
@@ -125,6 +130,72 @@
      "name": "strike",
      "sig": "strike(b: Brain, t: Entity, o: Record<string, any>): boolean",
      "doc": ""
+    }
+   ]
+  },
+  "Alarm": {
+   "file": "engine/ai/alarm.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "calm",
+     "sig": "calm()",
+     "doc": "All is well again, at once."
+    },
+    {
+     "name": "clock",
+     "sig": "clock: { alert: number; search: number; caution: number; }",
+     "doc": "Seconds each stage lasts when nobody is seen: g.alarm.clock.search = 40."
+    },
+    {
+     "name": "guards",
+     "sig": "guards: Brain[]",
+     "doc": "Everybody who shares it."
+    },
+    {
+     "name": "last",
+     "sig": "last: Vector3",
+     "doc": "Where somebody was last seen or something was found."
+    },
+    {
+     "name": "left",
+     "sig": "left: number",
+     "doc": "Seconds until it goes down a stage. It stands still while somebody is seen."
+    },
+    {
+     "name": "level",
+     "sig": "level: AlarmLevel",
+     "doc": "'calm', 'caution' (they walk faster and look more closely), 'search' (they look for somebody) or 'alert' (they know where somebody is)."
+    },
+    {
+     "name": "most",
+     "sig": "most: number",
+     "doc": "How many come running, the nearest first. The others stay at their posts and look out."
+    },
+    {
+     "name": "name",
+     "sig": "name: string",
+     "doc": "What it is called in the option alarm; '' is the usual one."
+    },
+    {
+     "name": "raise",
+     "sig": "raise(at: Place, who?: Entity)",
+     "doc": "Somebody was seen here: the nearest come running. For cameras, trip wires and bells of your own: g.alarm.raise(camera.pos, hero)."
+    },
+    {
+     "name": "times",
+     "sig": "times: number",
+     "doc": "How often it was raised in this scene."
+    },
+    {
+     "name": "warn",
+     "sig": "warn(at: Place, stage?: 'caution' | 'search')",
+     "doc": "Something was found that should not be there: they are careful from now on, or search the place ('search')."
+    },
+    {
+     "name": "who",
+     "sig": "who: Entity",
+     "doc": "Whom they are after."
     }
    ]
   },
@@ -1982,6 +2053,32 @@
     }
    ]
   },
+  "Box": {
+   "file": "engine/ui/room.ts",
+   "doc": "Edges in pixels of the game's picture, y from the top.",
+   "members": [
+    {
+     "name": "b",
+     "sig": "b: number",
+     "doc": ""
+    },
+    {
+     "name": "l",
+     "sig": "l: number",
+     "doc": ""
+    },
+    {
+     "name": "r",
+     "sig": "r: number",
+     "doc": ""
+    },
+    {
+     "name": "t",
+     "sig": "t: number",
+     "doc": ""
+    }
+   ]
+  },
   "Brain": {
    "file": "engine/ai/brain.ts",
    "doc": "Somebody's mind. Everything a state needs is here: b.target, b.sees, b.dist, b.attack(), b.go('state').",
@@ -2002,9 +2099,19 @@
      "doc": ""
     },
     {
+     "name": "alarm",
+     "sig": "alarm: Alarm",
+     "doc": "The alarm it shares."
+    },
+    {
      "name": "asked",
      "sig": "asked: BrainOptions",
      "doc": "The options the game gave, without the defaults."
+    },
+    {
+     "name": "asleep",
+     "sig": "asleep: number",
+     "doc": "Seconds it will still lie asleep; 0 is awake."
     },
     {
      "name": "attack",
@@ -2197,6 +2304,11 @@
      "doc": "0..1."
     },
     {
+     "name": "sleep",
+     "sig": "sleep(seconds?: number)",
+     "doc": "Puts it to sleep: it lies there, sees and hears nothing, until the time is over, somebody hurts it or another guard wakes it. For darts and gas of your own: g.shoot({ damage: 0, hit: (e) => e?.brain?.sleep(40) })."
+    },
+    {
      "name": "state",
      "sig": "state: string",
      "doc": ""
@@ -2205,6 +2317,11 @@
      "name": "t",
      "sig": "t: number",
      "doc": "Seconds in this state."
+    },
+    {
+     "name": "takedown",
+     "sig": "takedown(who: Entity): boolean",
+     "doc": "Takes it down from behind, as [interact] does. False when it knows that somebody is there or they do not stand behind it: then it turns round."
     },
     {
      "name": "target",
@@ -2225,6 +2342,11 @@
      "name": "wait",
      "sig": "wait(seconds: number): Promise<void>",
      "doc": "For async attacks: await b.wait(0.5). Never comes back if the brain dies or changes its state first."
+    },
+    {
+     "name": "wake",
+     "sig": "wake(by?: Entity)",
+     "doc": "Wakes it. by: who does."
     },
     {
      "name": "warn",
@@ -4323,6 +4445,11 @@
      "doc": "Goes round something at a distance, facing it."
     },
     {
+     "name": "cover",
+     "sig": "cover: number",
+     "doc": "How well something hides it, 0 not to 1 wholly: bushes, tall grass, smoke, a cloak. Set it: g.zone({ pos, r: 3, enter: (w) => { w.cover = 0.7 }, leave: (w) => { w.cover = 0 } })."
+    },
+    {
      "name": "cure",
      "sig": "cure(what?: StatusName)",
      "doc": "Takes one of them away, or all."
@@ -4351,6 +4478,11 @@
      "name": "emit",
      "sig": "emit(event: EntityEvent, a?: any)",
      "doc": ""
+    },
+    {
+     "name": "exposure",
+     "sig": "exposure: number",
+     "doc": "How easy somebody is to see where and as they are, whoever looks: 0 not at all, 1 plain to see. Light, crouching, moving and cover."
     },
     {
      "name": "face",
@@ -4511,6 +4643,11 @@
      "name": "scale",
      "sig": "scale: Vector3",
      "doc": ""
+    },
+    {
+     "name": "seen",
+     "sig": "seen: number",
+     "doc": "How well the best of those who are after somebody sees them at this moment: 0 nobody does, 1 plainly. For displays and rules."
     },
     {
      "name": "sees",
@@ -4727,6 +4864,194 @@
     }
    ]
   },
+  "Floor": {
+   "file": "engine/kit/floor.ts",
+   "doc": "A floor of pieces.",
+   "members": [
+    {
+     "name": "at",
+     "sig": "at(place: Place): FloorPiece",
+     "doc": "The piece at a place, whether it is still there or not; of several storeys the first one below."
+    },
+    {
+     "name": "count",
+     "sig": "count: number",
+     "doc": "How many pieces are there."
+    },
+    {
+     "name": "crumble",
+     "sig": "crumble: FloorCrumbleOptions",
+     "doc": ""
+    },
+    {
+     "name": "crumbling",
+     "sig": "crumbling: boolean",
+     "doc": "false: nothing goes by itself or under feet."
+    },
+    {
+     "name": "drop",
+     "sig": "drop(what: FloorPick, o?: { warn?: number; back?: number })",
+     "doc": "Lets pieces go: they warn for a moment, then fall. floor.drop((p) => p.ring > 3, { warn: 2 }), floor.drop(hero), floor.drop(floor.pieces[7]). back: seconds until they come back."
+    },
+    {
+     "name": "gap",
+     "sig": "gap: number",
+     "doc": "Metres between storeys."
+    },
+    {
+     "name": "h",
+     "sig": "h: number",
+     "doc": "Metres thick."
+    },
+    {
+     "name": "holds",
+     "sig": "holds(place: Place, soon?: number): boolean",
+     "doc": "Is there floor at a place, and will it still be there in so many seconds?"
+    },
+    {
+     "name": "layers",
+     "sig": "layers: number",
+     "doc": ""
+    },
+    {
+     "name": "lean",
+     "sig": "lean: number",
+     "doc": "How far it leans at most, in radians."
+    },
+    {
+     "name": "lowest",
+     "sig": "lowest: number",
+     "doc": "Height of its lowest storey."
+    },
+    {
+     "name": "mend",
+     "sig": "mend()",
+     "doc": "Whole again at once, as at the start of a round. A match does that by itself."
+    },
+    {
+     "name": "o",
+     "sig": "o: FloorOptions",
+     "doc": ""
+    },
+    {
+     "name": "pieces",
+     "sig": "pieces: FloorPiece[]",
+     "doc": "All pieces, storey after storey, each from the middle outwards."
+    },
+    {
+     "name": "r",
+     "sig": "r: number",
+     "doc": "Metres from the middle to the edge."
+    },
+    {
+     "name": "random",
+     "sig": "random(): Vector3",
+     "doc": "A place on a piece that stays for a while, a step or two away from any edge, on the storey where most people are: for what falls from the sky."
+    },
+    {
+     "name": "refuge",
+     "sig": "refuge(place: Place, soon?: number, care?: number, bad?: (x: number, z: number) => boolean): Vector3",
+     "doc": "The middle of a piece near by that stays, rather one with many others round it. care: how much those count, 0 only the nearest. bad: places to keep out of."
+    },
+    {
+     "name": "restore",
+     "sig": "restore(what?: FloorPick)",
+     "doc": "Brings pieces back, all of them if none are named."
+    },
+    {
+     "name": "spin",
+     "sig": "spin: number",
+     "doc": "Radians per second it turns. Change it whenever you like: it gets there softly."
+    },
+    {
+     "name": "stamp",
+     "sig": "stamp(place: Place, r?: number, power?: number)",
+     "doc": "Something heavy comes down at a place: pieces within r crack, and those right under it go at once. power 1 breaks what it hits."
+    },
+    {
+     "name": "widest",
+     "sig": "widest: number",
+     "doc": "The same for its lowest storey."
+    }
+   ],
+   "up": "Entity"
+  },
+  "FloorPiece": {
+   "file": "engine/kit/floor.ts",
+   "doc": "One piece of a floor.",
+   "members": [
+    {
+     "name": "data",
+     "sig": "data: Record<string, any>",
+     "doc": "Your own values."
+    },
+    {
+     "name": "floor",
+     "sig": "floor: Floor",
+     "doc": ""
+    },
+    {
+     "name": "i",
+     "sig": "i: number",
+     "doc": "Its number in floor.pieces."
+    },
+    {
+     "name": "layer",
+     "sig": "layer: number",
+     "doc": "Its storey, 0 at the top."
+    },
+    {
+     "name": "left",
+     "sig": "left: number",
+     "doc": "Seconds until it falls, or until it is back."
+    },
+    {
+     "name": "letter",
+     "sig": "letter: string",
+     "doc": "Its letter in the map."
+    },
+    {
+     "name": "o",
+     "sig": "o: FloorCellOptions",
+     "doc": ""
+    },
+    {
+     "name": "pos",
+     "sig": "pos: Vector3",
+     "doc": "The middle of its top in the world, now."
+    },
+    {
+     "name": "ring",
+     "sig": "ring: number",
+     "doc": "0 in the middle, one more for each ring."
+    },
+    {
+     "name": "solid",
+     "sig": "solid: boolean",
+     "doc": "Can one stand on it?"
+    },
+    {
+     "name": "state",
+     "sig": "state: 'firm' | 'shaking' | 'gone' | 'coming'",
+     "doc": "'firm', 'shaking' (about to fall), 'gone' or 'coming' (back)."
+    },
+    {
+     "name": "wear",
+     "sig": "wear: number",
+     "doc": "How worn it is, 0 to 1."
+    },
+    {
+     "name": "x",
+     "sig": "x: number",
+     "doc": "Its middle, in metres from the middle of the floor."
+    },
+    {
+     "name": "z",
+     "sig": "z: number",
+     "doc": ""
+    }
+   ]
+  },
   "Foes": {
    "file": "engine/play/bot.ts",
    "doc": "What one kind of enemy did to a bot that explored: how many it met and beat, seconds of fighting, health lost on both sides.",
@@ -4755,6 +5080,87 @@
      "name": "taken",
      "sig": "taken: number",
      "doc": ""
+    }
+   ]
+  },
+  "Footing": {
+   "file": "engine/ai/footing.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "above",
+     "sig": "above(x: number, y: number, z: number, r: number): number",
+     "doc": "Seconds until one had better not be in the air here."
+    },
+    {
+     "name": "firm",
+     "sig": "firm(x: number, y: number, z: number, soon?: number, who?: Entity): boolean",
+     "doc": "Is there something to stand on, a step up or down included, and will it be there in so many seconds?"
+    },
+    {
+     "name": "floors",
+     "sig": "floors: Ground[]",
+     "doc": ""
+    },
+    {
+     "name": "hot",
+     "sig": "hot(x: number, y: number, z: number, r: number, soon: number): boolean",
+     "doc": "Will whoever stays here be struck soon?"
+    },
+    {
+     "name": "live",
+     "sig": "live: () => boolean",
+     "doc": "Does play go on? A match says no while it counts down and after a round: then nothing falls and nobody is struck."
+    },
+    {
+     "name": "mend",
+     "sig": "mend()",
+     "doc": "A new round: everything as it was at first."
+    },
+    {
+     "name": "nearest",
+     "sig": "nearest(at: Vector3): Ground",
+     "doc": "The floor of pieces whose middle is nearest."
+    },
+    {
+     "name": "next",
+     "sig": "next: Threat",
+     "doc": "What that is."
+    },
+    {
+     "name": "perils",
+     "sig": "perils: Threat[]",
+     "doc": ""
+    },
+    {
+     "name": "refuge",
+     "sig": "refuge(e: Entity, r: number, mid: { x: number; z: number }, soon?: number, care?: number): Vector3",
+     "doc": "A safe place near by to run to: on a floor of pieces one with others round it, the more care the more; elsewhere what is found by looking round in wider and wider circles, first towards mid."
+    },
+    {
+     "name": "safe",
+     "sig": "safe(x: number, y: number, z: number, r: number, soon: number, who?: Entity): boolean",
+     "doc": "Both at once: firm, and nothing about to land there."
+    },
+    {
+     "name": "sweep",
+     "sig": "sweep(x: number, y: number, z: number, r: number): number",
+     "doc": "Seconds until one has to be in the air here."
+    },
+    {
+     "name": "tick",
+     "sig": "tick(dt: number)",
+     "doc": ""
+    },
+    {
+     "name": "time",
+     "sig": "time: number",
+     "doc": "Seconds of play in this round."
+    },
+    {
+     "name": "wind",
+     "sig": "wind(x: number, y: number, z: number, out: Vector3): Vector3",
+     "doc": "What blows here."
     }
    ]
   },
@@ -4799,6 +5205,32 @@
     }
    ]
   },
+  "FreeRect": {
+   "file": "engine/ui/room.ts",
+   "doc": "What nothing covers. The same pixels as in g.render.toScreen().",
+   "members": [
+    {
+     "name": "bottom",
+     "sig": "bottom: number",
+     "doc": ""
+    },
+    {
+     "name": "left",
+     "sig": "left: number",
+     "doc": ""
+    },
+    {
+     "name": "right",
+     "sig": "right: number",
+     "doc": ""
+    },
+    {
+     "name": "top",
+     "sig": "top: number",
+     "doc": ""
+    }
+   ]
+  },
   "From": {
    "file": "engine/ui/nav.ts",
    "doc": "Where a press came from. id is 'keys', 'keys:left', 'keys:right', 'pad:0', 'touch' or 'touch:2', as the input module names them.",
@@ -4840,6 +5272,12 @@
      "name": "ai",
      "sig": "ai: Ai",
      "doc": "Everything that thinks: g.ai.skill, g.ai.brains.",
+     "file": "engine/ai/ai.ts"
+    },
+    {
+     "name": "alarm",
+     "sig": "alarm: Alarm",
+     "doc": "The alarm that guards share: .level ('calm', 'caution', 'search', 'alert'), .left, .raise(place, who), .warn(place), .calm(); g.on('alarm', (level, was) => …).",
      "file": "engine/ai/ai.ts"
     },
     {
@@ -5144,8 +5582,8 @@
     },
     {
      "name": "dread",
-     "sig": "dread(amount: number, kind?: DreadKind, who?: Entity)",
-     "doc": "Fear, poison or cold gets hold of a player: g.dread(0.7) darkens the edges, the heart pounds, the hands shake; g.dread(0) lets go. It stays until you change it and ends with the scene, with death and on the end screen. Low health shows by itself in first person.",
+     "sig": "dread: ((amount: number, kind?: DreadKind, who?: Entity) => void) & { auto?: boolean }",
+     "doc": "Fear, poison or cold gets hold of a player: g.dread(0.7) darkens the edges, the heart pounds, the hands shake; g.dread(0) lets go. It stays until you change it and ends with the scene, with death and on the end screen. Low health shows by itself in first person. With game({ dread: true }) fear and music follow the hunters by themselves; g.dread.auto switches that while playing.",
      "file": "engine/kit/dread.ts"
     },
     {
@@ -5209,6 +5647,12 @@
      "file": "engine/fx/fx.ts"
     },
     {
+     "name": "floor",
+     "sig": "floor(o?: FloorOptions): Floor",
+     "doc": "A floor of pieces for arenas and party games. They warn, shake, fall and come back, it may lean to the heavy side, turn and be slippery: g.floor({ r: 9, crumble: true }). Ask it floor.holds(place, soon), tell it floor.drop(pieces), floor.stamp(place, r). In a match it is whole again for every round.",
+     "file": "engine/kit/floor.ts"
+    },
+    {
      "name": "frame",
      "sig": "frame(fn: (dt: number) => void): () => void",
      "doc": "Runs fn on every drawn frame until the scene ends. Only for looks: never change the game here.",
@@ -5257,9 +5701,15 @@
      "file": "engine/physics/physics.ts"
     },
     {
+     "name": "guard",
+     "sig": "guard(e: Entity, o?: GuardOptions): Brain",
+     "doc": "Makes somebody a guard for a game of sneaking: g.guard(e, { patrol: [[0, 0], [8, 0]] }). It sees by light, hears steps and doors, stops and looks about on its round, goes to see what is wrong, calls the others, opens the locker you slipped into, wakes who sleeps. All about it: docs stealth.",
+     "file": "engine/ai/ai.ts"
+    },
+    {
      "name": "hazard",
-     "sig": "hazard(kind: HazardKind, o: HazardOptions): Hazard",
-     "doc": "A trap: 'spikes', 'saw', 'crusher', 'blade', 'roller', 'fire' or 'laser'.",
+     "sig": "hazard(kind: HazardKind, o: HazardOptions): Hazard  or  hazard(kind: PerilKind, o?: PerilOptions): Peril",
+     "doc": "A trap: 'spikes', 'saw', 'crusher', 'blade', 'roller', 'fire' or 'laser'. A danger for an arena, announced each time and known to computer players: 'sweeper' and 'laser' (jump over them), 'hammer', 'spinner', 'cannon' or 'fan'. It finds the floor by itself: g.hazard('sweeper', { arms: 2 }). It throws people and takes no health unless you give damage.",
      "file": "engine/world/level.ts"
     },
     {
@@ -5339,6 +5789,12 @@
      "sig": "light(o: LightOptions): Lamp",
      "doc": "Adds a lamp. Keep the result to move, dim or remove it.",
      "file": "engine/render/renderer.ts"
+    },
+    {
+     "name": "lit",
+     "sig": "lit(at: Place): number",
+     "doc": "How much light falls on a place or on somebody, 0 dark to 1 bright, for rules: 1 in the sun, 0.55 in the shade by day, 0.6 under a lamp, 0.15 in moonlight, under 0.05 in a dark room. Counts sun and moon, lamps of a level and of g.light that burn, fires, flares, torches and headlamps; nothing shines through walls. The same on every machine.",
+     "file": "engine/world/lit.ts"
     },
     {
      "name": "look",
@@ -5575,6 +6031,12 @@
      "file": "engine/world/props.ts"
     },
     {
+     "name": "puddle",
+     "sig": "puddle(kind: PuddleKind, o: PuddleOptions): Puddle",
+     "doc": "A patch on the ground that changes how feet hold: 'ice', 'oil' and 'water' let them slide, 'mud' and 'glue' hold them back. g.puddle('ice', { at: [0, 8], r: 3 }). A whole floor: grip: 0.15 on any shape, platform or g.floor.",
+     "file": "engine/kit/grip.ts"
+    },
+    {
      "name": "race",
      "sig": "race(o?: RaceOptions): Race",
      "doc": "Starts a race: g.race({ track }) puts eight karts on the grid, counts down and runs it to the results. People take the last places of the grid.",
@@ -5769,7 +6231,7 @@
     {
      "name": "shockwave",
      "sig": "shockwave(at: Place | Entity, o?: ShockwaveOptions)",
-     "doc": "A growing ring that bends the air and sweeps the ground. Only for looks.",
+     "doc": "A growing ring that bends the air and sweeps the ground: g.shockwave(pos, { r: 6 }). With power it throws whoever does not jump over it: g.shockwave(ogre, { r: 9, power: 0.6, from: ogre }).",
      "file": "engine/fx/fx.ts"
     },
     {
@@ -6074,7 +6536,7 @@
     {
      "name": "compile",
      "sig": "compile(name: string, text: string, where: string, common?: Common): Program",
-     "doc": "Translates a finished WGSL text, once however often it is asked for. common: the shader reads what the scene has in common."
+     "doc": "Translates it, once however often it is asked for. common: the shader reads what the scene has in common."
     },
     {
      "name": "copiesOn",
@@ -6088,8 +6550,8 @@
     },
     {
      "name": "count",
-     "sig": "count: { calls: number; triangles: number; passes: number; things: number; }",
-     "doc": "Draw calls, triangles and passes of the last picture."
+     "sig": "count: { calls: number; pieces: number; triangles: number; passes: number; things: number; }",
+     "doc": "Draw calls (a batch counts as one; pieces: the shapes in them), triangles and passes of the last picture."
     },
     {
      "name": "device",
@@ -6152,6 +6614,11 @@
      "doc": ""
     },
     {
+     "name": "module",
+     "sig": "module(name: string, text: string, where: string): GPUShaderModule",
+     "doc": "Hands a finished WGSL text to the card, and tells of the mistakes it finds there."
+    },
+    {
      "name": "mostLamps",
      "sig": "mostLamps: number",
      "doc": "How many lamps a picture can have at all."
@@ -6208,7 +6675,7 @@
     },
     {
      "name": "shown",
-     "sig": "shown: { calls: number; triangles: number; passes: number; things: number; }",
+     "sig": "shown: { calls: number; pieces: number; triangles: number; passes: number; things: number; }",
      "doc": ""
     },
     {
@@ -6243,8 +6710,8 @@
     },
     {
      "name": "turns",
-     "sig": "turns: { SOFT: boolean; SUN: boolean; COVER: boolean; CONES: boolean; ROOF: boolean; LV_CUT: boolean; LV_SUN: boolean; LV_AGE: boolean; }",
-     "doc": "Switches for #if that hold for all shaders at once, so that none carries what nobody needs right now: half the text means half the time to translate it, and fewer things to work out for every pixel. Pipeline.turn changes them. SOFT: soft edges of sun shadows (the finer qualities). SUN: there is one. COVER: snow or water lies about. CONES: lamps that shine one way, and their shadows. ROOF: something keeps the sky off some places. LV_CUT: a level is cut open from above; a shader that may leave pixels out keeps many cards from skipping what is hidden behind other things. LV_SUN: the sun shines in at its windows. LV_AGE: it is worn or mouldy."
+     "sig": "turns: { SOFT: boolean; SUN: boolean; COVER: boolean; TIDE: boolean; CONES: boolean; ROOF: boolean; LV_CUT: boolean; LV_SUN: boolean; LV_AGE: boolean; NEAR: boolean; }",
+     "doc": "Switches for #if that hold for all shaders at once, so that none carries what nobody needs right now: half the text means half the time to translate it, and fewer things to work out for every pixel. Pipeline.turn changes them. SOFT: soft edges of sun shadows (the finer qualities). SUN: there is one. COVER: snow or water lies about. TIDE: a sea or lakes that wet what stands in them. CONES: lamps that shine one way, and their shadows. ROOF: something keeps the sky off some places. LV_CUT: a level is cut open from above; a shader that may leave pixels out keeps many cards from skipping what is hidden behind other things. LV_SUN: the sun shines in at its windows. LV_AGE: it is worn or mouldy. NEAR: things that stand close to each other darken and light each other (render/bounce.ts)."
     },
     {
      "name": "unslot",
@@ -6390,6 +6857,38 @@
     }
    ]
   },
+  "Ground": {
+   "file": "engine/ai/footing.ts",
+   "doc": "A floor that can say what will become of it.",
+   "members": [
+    {
+     "name": "firm",
+     "sig": "firm(x: number, y: number, z: number, soon: number): boolean",
+     "doc": "Is it there, at this height, and will it still be in so many seconds?"
+    },
+    {
+     "name": "lowest",
+     "sig": "lowest: number",
+     "doc": "Height of its lowest storey."
+    },
+    {
+     "name": "mend",
+     "sig": "mend()",
+     "doc": "Whole again, at once."
+    },
+    {
+     "name": "r",
+     "sig": "r: number",
+     "doc": "Metres from its middle to the edge."
+    },
+    {
+     "name": "refuge",
+     "sig": "refuge(at: Vector3 | Entity, soon?: number, care?: number, bad?: (x: number, z: number) => boolean): Vector3",
+     "doc": "A place on it near by that stays."
+    }
+   ],
+   "up": "Entity"
+  },
   "Gun": {
    "file": "engine/kit/shooter.ts",
    "doc": "A gun in somebody's hands.",
@@ -6480,6 +6979,11 @@
      "name": "armed",
      "sig": "armed: boolean",
      "doc": "Turns it on and off."
+    },
+    {
+     "name": "hot",
+     "sig": "hot(x: number, y: number, z: number, r: number, soon: number): boolean",
+     "doc": "Will it catch somebody here, now or within so many seconds? Computer players ask, and keep away."
     },
     {
      "name": "kind",
@@ -6831,7 +7335,7 @@
     {
      "name": "banner",
      "sig": "banner(title: string, text?: string, o?: HudBannerOptions | number): Promise<void>",
-     "doc": "Big lettering across the picture: g.hud.banner('Wave 3', 'Fliers incoming'). While somebody plays it soon becomes a strip at the top; { hold: true } stops the game for it instead. Several wait for each other. Await it to go on after it."
+     "doc": "Big lettering across the picture: g.hud.banner('Wave 3', 'Fliers incoming'). It soon becomes a line at the top, in a fight, race or hunt at once; { hold: true } stops the game for it instead. Several wait for each other. Await it to go on after."
     },
     {
      "name": "bar",
@@ -6841,7 +7345,12 @@
     {
      "name": "boss",
      "sig": "boss(e: Entity, name?: string): HTMLElement",
-     "doc": "The big bar of a boss at the top. It leaves when the boss does."
+     "doc": "The big bar of a boss at the top, instead of one over the head. It leaves when the boss does."
+    },
+    {
+     "name": "busy",
+     "sig": "busy: boolean",
+     "doc": "Messages are small, one at a time, and banners a line. By itself while somebody fights, races, aims or is hunted; g.hud.busy = true, false or () => boolean says so yourself, undefined leaves it to the engine."
     },
     {
      "name": "calm",
@@ -6862,6 +7371,16 @@
      "name": "el",
      "sig": "el: HTMLElement",
      "doc": "Covers this player's part of the screen."
+    },
+    {
+     "name": "eye",
+     "sig": "eye(on?: boolean)",
+     "doc": "How well one is seen: docs stealth."
+    },
+    {
+     "name": "free",
+     "sig": "free(player?: Player | null, shape?: number): FreeRect",
+     "doc": "Where the screen is free for good of bars, buttons, maps and <div data-solid>: { left, top, right, bottom } in pixels, as in g.render.toScreen(). player: in their part of a split screen. shape: width by height of what shall fit in large."
     },
     {
      "name": "goal",
@@ -6936,7 +7455,7 @@
     {
      "name": "standings",
      "sig": "standings(title: string | null, scores?: (Player | StandingOptions)[], o?: { /** Default 4. 0 stays until the next one or null. */ seconds?: number; /** A line below the list: 'Press a button to go on'. */ note?: string })",
-     "doc": "Who stands where, beside the scene that goes on: faces, places, scores, and what has changed since the last list. g.hud.standings('After round 2', g.players), or with { name, score, text, color, portrait }. It leaves after some seconds, with null, or when the next one comes. g.report({ scores }) waits for the players instead, g.win({ scores }) ends the round."
+     "doc": "Who stands where, while the scene goes on: faces, places, scores, and what has changed. g.hud.standings('After round 2', g.players), or with { name, score, text, color, portrait }. It leaves after some seconds, or with null. g.report({ scores }) waits for the players instead, g.win({ scores }) ends the round."
     },
     {
      "name": "text",
@@ -8408,6 +8927,37 @@
     }
    ]
   },
+  "Mould": {
+   "file": "engine/kit/floor/look.ts",
+   "doc": "What a function that draws pieces is told about the one it draws.",
+   "members": [
+    {
+     "name": "across",
+     "sig": "across(x: number, inset?: number): [number, number]",
+     "doc": "Where a line across it at x begins and ends, as z: for planks and stripes."
+    },
+    {
+     "name": "corners",
+     "sig": "corners: [number, number][]",
+     "doc": "Its corners round its own middle, [x, z] in metres."
+    },
+    {
+     "name": "h",
+     "sig": "h: number",
+     "doc": "Metres thick."
+    },
+    {
+     "name": "outline",
+     "sig": "outline(inset?: number, soft?: number): [number, number][]",
+     "doc": "Its outline for m.plate, drawn in by so many metres and with corners rounded by so many."
+    },
+    {
+     "name": "r",
+     "sig": "r: number",
+     "doc": "Metres from its middle to the farthest corner."
+    }
+   ]
+  },
   "Mount": {
    "file": "engine/kit/flight/mounts.ts",
    "doc": "A turret or a weak spot on a hull.",
@@ -8958,6 +9508,33 @@
     }
    ]
   },
+  "Peril": {
+   "file": "engine/kit/perils.ts",
+   "doc": "A danger of an arena.",
+   "members": [
+    {
+     "name": "armed",
+     "sig": "armed: boolean",
+     "doc": "false: it stands still and does nothing."
+    },
+    {
+     "name": "kind",
+     "sig": "kind: PerilKind",
+     "doc": ""
+    },
+    {
+     "name": "mend",
+     "sig": "mend()",
+     "doc": "Back to its beginning, for another round."
+    },
+    {
+     "name": "o",
+     "sig": "o: PerilOptions",
+     "doc": ""
+    }
+   ],
+   "up": "Rigged"
+  },
   "Person": {
    "file": "engine/net/net.ts",
    "doc": "Someone in the room: a device with one or more people.",
@@ -9279,6 +9856,11 @@
      "doc": "Plays a game of building seen from above, g.builder and g.siege, carefully, casually or clumsily."
     },
     {
+     "name": "crowd",
+     "sig": "crowd(...kinds: ('goal' | 'timer' | 'boss' | 'hint' | 'toast' | 'say' | 'prompt' | 'popup')[]): Promise<boolean>",
+     "doc": "Puts on the display what may stand there at once (goal, timer, boss, hint, toast, say, prompt, popup, or those you name), over what is there. It stays: do it last."
+    },
+    {
      "name": "drag",
      "sig": "drag(x0: number, y0: number, x1: number, y1: number): Promise<void>",
      "doc": ""
@@ -9347,6 +9929,11 @@
      "name": "near",
      "sig": "near(a: number, b: number, by?: number, message?: string)",
      "doc": ""
+    },
+    {
+     "name": "overlaps",
+     "sig": "overlaps(): string[]",
+     "doc": "What lies on what, on the display, under the thumbs and among your own HTML, and letters that are cut. Empty when all is well."
     },
     {
      "name": "p",
@@ -9496,6 +10083,11 @@
      "doc": "Draws how far everything lies from a camera without perspective: 0 near, 1 far. Into a sheet made of depth."
     },
     {
+     "name": "keeps",
+     "sig": "keeps: { picture: number; deep: number; }",
+     "doc": "How many ask that every view keeps its last picture (its light and its depth, half as wide and high), and the nearest and farthest depths of ever larger squares of it."
+    },
+    {
      "name": "lamplight",
      "sig": "lamplight: { to: Partial<PostSettings>; from: PostSettings }",
      "doc": "What a look grades differently by lamplight, and what it has instead under the sky; a setting that the game changed is left alone."
@@ -9524,6 +10116,11 @@
      "name": "pass",
      "sig": "pass(x: Shader, on: Canvas, o?: { clear?: boolean; rect?: [number, number, number, number]; /** Only these pixels of it. */ only?: [number, number, number, number] })",
      "doc": "Runs a shader over a whole target, as part of the recording that is open. For pictures made outside a frame."
+    },
+    {
+     "name": "past",
+     "sig": "past: Seen",
+     "doc": "What each camera's view keeps of its last picture: see seen.ts. past is that of the view which is drawn just now."
     },
     {
      "name": "picture",
@@ -9567,8 +10164,8 @@
     },
     {
      "name": "stages",
-     "sig": "stages: Record<'lit' | 'solid', ((p: Pipeline, view: View) => void)[]>",
-     "doc": "Steps of a view's picture that others add, called for every view while it is recorded. lit: its shadows and lamps are on the card, nothing is drawn yet. solid: everything solid is drawn, its depth can be read. There they run compute shaders with work(), or paint with pass()."
+     "sig": "stages: Record<'lit' | 'solid' | 'late', ((p: Pipeline, view: View) => void)[]>",
+     "doc": "Steps of a view's picture that others add, called for every view while it is recorded. lit: its shadows and lamps are on the card, nothing is drawn yet. solid: everything solid is drawn, its depth can be read. late: what is seen through comes next, if there is any; where needsCopy says so, the picture of all that is solid can be read too. There they run compute shaders with work(), or paint with pass()."
     },
     {
      "name": "sun",
@@ -9952,6 +10549,52 @@
    ],
    "up": "Entity"
   },
+  "Puddle": {
+   "file": "engine/kit/grip.ts",
+   "doc": "A patch of ice, oil, water, mud or glue on any ground.",
+   "members": [
+    {
+     "name": "alive",
+     "sig": "alive: boolean",
+     "doc": ""
+    },
+    {
+     "name": "grip",
+     "sig": "grip: number",
+     "doc": "How firmly feet hold on it."
+    },
+    {
+     "name": "has",
+     "sig": "has(at: Place): boolean",
+     "doc": "Is a place on it?"
+    },
+    {
+     "name": "kind",
+     "sig": "kind: PuddleKind",
+     "doc": ""
+    },
+    {
+     "name": "o",
+     "sig": "o: PuddleOptions",
+     "doc": ""
+    },
+    {
+     "name": "pos",
+     "sig": "pos: Vector3",
+     "doc": "Its middle now."
+    },
+    {
+     "name": "r",
+     "sig": "r: number",
+     "doc": "Metres from the middle to its edge."
+    },
+    {
+     "name": "remove",
+     "sig": "remove()",
+     "doc": "Takes it away."
+    }
+   ]
+  },
   "Quality": {
    "file": "engine/render/pipeline.ts",
    "doc": "What a device can afford.",
@@ -9970,6 +10613,11 @@
      "name": "bloom",
      "sig": "bloom: boolean",
      "doc": ""
+    },
+    {
+     "name": "bounce",
+     "sig": "bounce: boolean",
+     "doc": "Light from thing to thing: needs ao."
     },
     {
      "name": "dof",
@@ -10436,7 +11084,7 @@
     {
      "name": "info",
      "sig": "info: { triangles: number; shaders: number; pictures: number; shapes: number; late: string[]; mb: number; ms: number; calls: number; things: number; passes: number; }",
-     "doc": "What the last picture cost: draw calls, triangles, things and passes; shaders, pictures and shapes that are on the graphics card, late: names of shaders first needed in the middle of play, the megabytes of the pictures, and the milliseconds the card worked on it (0 where it does not say)."
+     "doc": "What the last picture cost: draw calls (a batch of many pieces counts as one), triangles, things and passes; shaders, pictures and shapes that are on the graphics card, late: names of shaders first needed in the middle of play, the megabytes of the pictures, and the milliseconds the card worked on it (0 where it does not say)."
     },
     {
      "name": "lamps",
@@ -11184,6 +11832,97 @@
      "name": "root",
      "sig": "root: Object3D",
      "doc": "The finished model as a three.js object. Copies share its shapes."
+    }
+   ]
+  },
+  "Seen": {
+   "file": "engine/render/seen.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "at",
+     "sig": "at: Vector3",
+     "doc": ""
+    },
+    {
+     "name": "broad",
+     "sig": "broad: Sheet",
+     "doc": ""
+    },
+    {
+     "name": "cuts",
+     "sig": "cuts: number",
+     "doc": ""
+    },
+    {
+     "name": "deep",
+     "sig": "deep: Sheet",
+     "doc": ""
+    },
+    {
+     "name": "depth",
+     "sig": "depth(made?: boolean): Sheet",
+     "doc": ""
+    },
+    {
+     "name": "dir",
+     "sig": "dir: Vector3",
+     "doc": ""
+    },
+    {
+     "name": "drop",
+     "sig": "drop()",
+     "doc": "Forgets it all and gives the room back."
+    },
+    {
+     "name": "from",
+     "sig": "from: Matrix4",
+     "doc": "Where the eye stood, where it looked, and when."
+    },
+    {
+     "name": "gpu",
+     "sig": "gpu: Gpu",
+     "doc": ""
+    },
+    {
+     "name": "h",
+     "sig": "h: number",
+     "doc": ""
+    },
+    {
+     "name": "kept",
+     "sig": "kept: boolean",
+     "doc": "Is there a last picture?"
+    },
+    {
+     "name": "next",
+     "sig": "next()",
+     "doc": "From here on what was written is the last picture."
+    },
+    {
+     "name": "picture",
+     "sig": "picture(made?: boolean): Sheet",
+     "doc": "Two take turns. made: the one that is written now, not that of the last picture."
+    },
+    {
+     "name": "row",
+     "sig": "row: number",
+     "doc": "Pictures in a row since the first one or the last cut."
+    },
+    {
+     "name": "small",
+     "sig": "small: [number, number]",
+     "doc": "The width and height of what is half as wide and high."
+    },
+    {
+     "name": "time",
+     "sig": "time: number",
+     "doc": ""
+    },
+    {
+     "name": "w",
+     "sig": "w: number",
+     "doc": ""
     }
    ]
   },
@@ -12435,6 +13174,11 @@
      "doc": ""
     },
     {
+     "name": "soak",
+     "sig": "soak(x0: number, z0: number, x1: number, z1: number, was: number, now: number, reaches: (x: number, z: number) => boolean)",
+     "doc": "Water that lay at one height within a square lies at another now. Land that is lower, but where it does not reach, stays dry to the eye."
+    },
+    {
      "name": "step",
      "sig": "step: number",
      "doc": ""
@@ -12468,6 +13212,47 @@
      "name": "xs",
      "sig": "xs: Float64Array",
      "doc": "World x (and z) of each grid line."
+    }
+   ]
+  },
+  "Threat": {
+   "file": "engine/ai/footing.ts",
+   "doc": "Something that comes at whoever stands there.",
+   "members": [
+    {
+     "name": "above",
+     "sig": "above(x: number, y: number, z: number, r: number): number",
+     "doc": "Seconds until something passes overhead that strikes whoever is in the air there just then. Infinity: never."
+    },
+    {
+     "name": "against",
+     "sig": "against(x: number, z: number): { x: number; z: number }",
+     "doc": "The way it comes from, seen from there: who jumps towards it is over it sooner."
+    },
+    {
+     "name": "alive",
+     "sig": "alive: boolean",
+     "doc": ""
+    },
+    {
+     "name": "hot",
+     "sig": "hot(x: number, y: number, z: number, r: number, soon: number): boolean",
+     "doc": "Will a body as wide as r be struck at this place within so many seconds, if it stays? For what one has to keep out of."
+    },
+    {
+     "name": "mend",
+     "sig": "mend()",
+     "doc": "Back to its beginning, for another round."
+    },
+    {
+     "name": "sweep",
+     "sig": "sweep(x: number, y: number, z: number, r: number): number",
+     "doc": "Seconds until something low comes through here, over which one has to jump. Infinity: never."
+    },
+    {
+     "name": "wind",
+     "sig": "wind(x: number, y: number, z: number): { x: number; z: number }",
+     "doc": "Pushes whoever stands here, in metres per second squared."
     }
    ]
   },
@@ -13041,6 +13826,11 @@
     {
      "name": "good",
      "sig": "good(g: string): string",
+     "doc": ""
+    },
+    {
+     "name": "ground",
+     "sig": "ground: Ground",
      "doc": ""
     },
     {
@@ -13784,6 +14574,11 @@
      "doc": "Stops the game for a question."
     },
     {
+     "name": "boxOf",
+     "sig": "boxOf(e: Element): Box",
+     "doc": "Where an element is, in pixels of the game's picture."
+    },
+    {
      "name": "busy",
      "sig": "busy: boolean",
      "doc": "True while a screen or a conversation takes the players' buttons."
@@ -14445,12 +15240,12 @@
     },
     {
      "name": "material",
-     "sig": "material: ShaderMaterial",
+     "sig": "material: Shader",
      "doc": ""
     },
     {
      "name": "mesh",
-     "sig": "mesh: Mesh",
+     "sig": "mesh: Mesh<BufferGeometry, Shader>",
      "doc": ""
     },
     {
@@ -15564,6 +16359,11 @@
      "type": "boolean",
      "optional": true,
      "doc": "goTo: beats whoever attacks on the way before it goes on."
+    },
+    "sneak": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "goTo: creeps there past guards. It takes a dark way, crouches, and waits while somebody looks."
     }
    }
   },
@@ -16097,7 +16897,12 @@
     "friction": {
      "type": "number",
      "optional": true,
-     "doc": "0 is ice, 1 is rubber. Default 0.7."
+     "doc": "For things that lie on others or slide along them: 0 is ice, 1 is rubber. Default 0.7. What feet do on it: see grip."
+    },
+    "grip": {
+     "type": "number",
+     "optional": true,
+     "doc": "How firmly feet hold on it: 1 is firm ground (default), 0.15 ice, 0.05 oil. Above 1 it holds them back: 1.5 is mud, 2 glue."
     },
     "bounce": {
      "type": "number",
@@ -16175,9 +16980,9 @@
      "doc": "Whom it goes for: a tag. Default everybody it can hurt."
     },
     "collect": {
-     "type": "string",
+     "type": "string | ((thing: Entity) => number)",
      "optional": true,
-     "doc": "What a collector picks up: a tag. Default 'pickup'."
+     "doc": "What a collector or a brawler picks up: a tag. Default 'pickup'. For brawlers also a function that says what a thing is worth to them: 1 is worth a few steps, 0 nothing, 3 a long way."
     },
     "dir": {
      "type": "[number, number]",
@@ -16187,7 +16992,32 @@
     "middle": {
      "type": "Place",
      "optional": true,
-     "doc": "For a brawler: the middle of the arena, which it stays close to. Default the middle of the players."
+     "doc": "For a brawler: the middle of the arena, which it stays close to. Default the middle of the floor or of the players."
+    },
+    "safe": {
+     "type": "(x: number, z: number, soon: number) => boolean",
+     "optional": true,
+     "doc": "Brawlers know g.floor, g.hazard, rings and marks on the ground by themselves. For rules of your own: does the ground hold at x, z, and will it in so many seconds?"
+    },
+    "avoid": {
+     "type": "(x: number, z: number) => boolean",
+     "optional": true,
+     "doc": "Places of your own that a brawler keeps out of."
+    },
+    "sweep": {
+     "type": "(x: number, z: number) => number",
+     "optional": true,
+     "doc": "Seconds until something of your own comes through x, z over which a brawler has to jump. Infinity: nothing does."
+    },
+    "strike": {
+     "type": "string",
+     "optional": true,
+     "doc": "The action with which a brawler strikes, if it is one of your own. Default the first of attack, shove, push, bump, slap, heavy, punch, kick, dash that the game has. It is held and let go."
+    },
+    "charge": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds after which that blow is wound up fully. Default 0.55. 0: it strikes at once, when pressed."
     }
    }
   },
@@ -16285,9 +17115,9 @@
      "doc": "Metres it may stray from home before it gives up a chase. Default no limit."
     },
     "patrol": {
-     "type": "Place[]",
+     "type": "(Place | StopOptions)[]",
      "optional": true,
-     "doc": "Its round while it is calm."
+     "doc": "Its round while it is calm: places, or { at, wait: 3, look: [x, z] } for a stop of its own."
     },
     "roam": {
      "type": "number",
@@ -16323,6 +17153,16 @@
      "type": "boolean",
      "optional": true,
      "doc": "Shows ? over its head when it grows suspicious and ! when it has seen somebody."
+    },
+    "shadows": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Light and shadow matter to its eyes: people in the sun or under a lamp are seen from afar, those in the dark only close by; crouching and standing still help. How far, in metres: docs stealth. Default false; g.guard: true."
+    },
+    "light": {
+     "type": "'flee' | 'freeze' | 'seek'",
+     "optional": true,
+     "doc": "What light does to it. 'seek': lamps, flares and whoever carries a torch draw it. 'flee': it keeps to the dark and backs away from a beam. 'freeze': it cannot move while light is on it."
     },
     "calls": {
      "type": "number",
@@ -19679,6 +20519,181 @@
     }
    }
   },
+  "FloorCellOptions": {
+   "doc": "",
+   "props": {
+    "grip": {
+     "type": "number",
+     "optional": true,
+     "doc": "1 is firm ground, 0.15 ice, 0.05 oil; above 1 it holds feet back: 1.5 mud, 2 glue."
+    },
+    "style": {
+     "type": "FloorStyle",
+     "optional": true,
+     "doc": "Another surface than the floor's. Default 'ice' where grip is low and 'glue' where it is high."
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": ""
+    },
+    "stays": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Never goes."
+    }
+   }
+  },
+  "FloorCrumbleOptions": {
+   "doc": "",
+   "props": {
+    "after": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds a piece holds once somebody has set foot on it. Default 0.8, or never if every or wear is given."
+    },
+    "wear": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds in which feet wear a piece down, counted for somebody of ordinary weight: it cracks more and more, then falls. Heavy ones are quicker."
+    },
+    "every": {
+     "type": "number",
+     "optional": true,
+     "doc": "Pieces also go by themselves, one every so many seconds, sooner and sooner."
+    },
+    "from": {
+     "type": "'middle' | 'edge' | 'anywhere'",
+     "optional": true,
+     "doc": "Where those begin. Default 'edge'."
+    },
+    "warn": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds they turn red and shake first. Default 1.6."
+    },
+    "back": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds until a piece comes back. Default 0: it does not, before the next round of a match."
+    },
+    "keep": {
+     "type": "number",
+     "optional": true,
+     "doc": "How many stay in the end when they go by themselves. Default a tenth, at least 3."
+    }
+   }
+  },
+  "FloorOptions": {
+   "doc": "",
+   "props": {
+    "shape": {
+     "type": "FloorShape",
+     "optional": true,
+     "doc": "'hexagons', 'squares', 'slices' (a hub and rings, cut like a cake) or 'disc', which is one piece. Default 'hexagons'."
+    },
+    "at": {
+     "type": "Place",
+     "optional": true,
+     "doc": "Middle of its top. Default [0, 0, 0]."
+    },
+    "r": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres from the middle to the edge. Default 9."
+    },
+    "size": {
+     "type": "[number, number]",
+     "optional": true,
+     "doc": "A rectangle instead: width and depth in metres."
+    },
+    "hole": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres from the middle to where it begins, for rings."
+    },
+    "pieces": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres across one piece. Default 1.6."
+    },
+    "map": {
+     "type": "string | string[]",
+     "optional": true,
+     "doc": "Drawn with letters, one for each square piece: [' ## ', '#ii#', ' ## ']. # is a piece, a space nothing, others stand in cells."
+    },
+    "cells": {
+     "type": "Record<string, FloorCellOptions>",
+     "optional": true,
+     "doc": "What the letters of the map are: { i: { grip: 0.1 } }."
+    },
+    "layers": {
+     "type": "number",
+     "optional": true,
+     "doc": "Storeys below each other: whoever falls through one lands on the next. Default 1."
+    },
+    "gap": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres from one storey to the next. Default 5."
+    },
+    "wider": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres by which each lower storey reaches further out, to catch whoever goes over the edge. Default one piece."
+    },
+    "clears": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "A storey that everybody has left clears away, so that it hides nobody below. Default true."
+    },
+    "h": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres thick. Default 0.7."
+    },
+    "crumble": {
+     "type": "boolean | FloorCrumbleOptions",
+     "optional": true,
+     "doc": "Pieces go: under feet (true), worn down, or by themselves."
+    },
+    "lean": {
+     "type": "number",
+     "optional": true,
+     "doc": "Leans towards the weight on it, this many radians at most, and carries people downhill. 0.2 is a lot."
+    },
+    "spin": {
+     "type": "number",
+     "optional": true,
+     "doc": "Turns, in radians per second, and takes everybody along."
+    },
+    "grip": {
+     "type": "number",
+     "optional": true,
+     "doc": "How firmly feet hold on it: 1 is firm ground, 0.15 ice, 2 glue. Default 1, and 0.2 for 'ice'."
+    },
+    "style": {
+     "type": "FloorStyle",
+     "optional": true,
+     "doc": "'toy', 'wood', 'stone', 'metal', 'scifi', 'grass', 'ice' or 'glue'. Default 'toy'."
+    },
+    "colors": {
+     "type": "Tint[]",
+     "optional": true,
+     "doc": "Its colours, taken in turns."
+    },
+    "model": {
+     "type": "(m: Maker, p: Mould) => void",
+     "optional": true,
+     "doc": "Pieces of your own look: draw one with the flat top at y = 0 and p.outline() round it: (m, p) => { m.paint('gold'); m.plate(p.outline(0.05), 0.4).turn(-1.57).at(0, -0.2) }."
+    },
+    "tag": {
+     "type": "string | string[]",
+     "optional": true,
+     "doc": ""
+    }
+   }
+  },
   "FoeOptions": {
    "doc": "",
    "props": {
@@ -20052,6 +21067,11 @@
      "optional": true,
      "doc": "Metres it is drawn closer to the camera than it is."
     },
+    "away": {
+     "type": "number",
+     "optional": true,
+     "doc": "Instead of near: it fades for an eye that is nearer than this many metres, so that spray never fills the picture."
+    },
     "clear": {
      "type": "number",
      "optional": true,
@@ -20346,6 +21366,11 @@
      "type": "boolean",
      "optional": true,
      "doc": "Whether low health shows at the edges of the picture and is heard. Default: in first person and in the look 'horror'."
+    },
+    "dread": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Fear and the music follow whoever hunts the players, by themselves: quiet while nobody does, tense while somebody looks for them, all out while they are seen. A game that calls g.music.mood itself keeps the music. Default: in scenes with g.guard."
     },
     "checkpoints": {
      "type": "boolean",
@@ -20686,6 +21711,301 @@
      "type": "string",
      "optional": true,
      "doc": "The water's edge."
+    }
+   }
+  },
+  "GuardOptions": {
+   "doc": "What g.guard takes besides the options of every mind.",
+   "props": {
+    "alarm": {
+     "type": "string | boolean",
+     "optional": true,
+     "doc": "Shares an alarm (g.alarm) with the others: one calls, the nearest three come, then they search, then they are careful for a while. A name makes an alarm of its own. Default true."
+    },
+    "minds": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Goes to see doors that stand open, lamps that went out and who lies on the ground, and shuts, lights and wakes them. Default true."
+    },
+    "takedown": {
+     "type": "false | 'sleep' | 'kill'",
+     "optional": true,
+     "doc": "What [interact] does to it from behind while it has noticed nothing: 'sleep', 'kill', or false for nothing. Default 'sleep'."
+    },
+    "sleeps": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds it lies there after a takedown, unless another guard wakes it. Default 45."
+    },
+    "kind": {
+     "type": "BrainKind",
+     "optional": true,
+     "doc": "The ready-made behaviour to start from. Vehicles that fly take fighter, bomber, sniper, drone, wingman, escort and cruiser.",
+     "from": "BrainOptions"
+    },
+    "sight": {
+     "type": "number",
+     "optional": true,
+     "doc": "How far it sees, in metres.",
+     "from": "BrainOptions"
+    },
+    "fov": {
+     "type": "number",
+     "optional": true,
+     "doc": "How wide it sees, in radians. Default 2.3. Once alarmed it looks all round.",
+     "from": "BrainOptions"
+    },
+    "hearing": {
+     "type": "number",
+     "optional": true,
+     "doc": "How well it hears: 1 is normal, 0 deaf, 2 twice as far.",
+     "from": "BrainOptions"
+    },
+    "foe": {
+     "type": "string | Entity | ((e: any) => boolean)",
+     "optional": true,
+     "doc": "Whom it goes for: a tag, an entity or a test. Default: everybody with health on another team, which includes the players.",
+     "from": "BrainOptions"
+    },
+    "range": {
+     "type": "number",
+     "optional": true,
+     "doc": "How far its attack reaches, in metres.",
+     "from": "BrainOptions"
+    },
+    "attacks": {
+     "type": "Attack[]",
+     "optional": true,
+     "doc": "Attacks that show on the ground before they land, in place of the plain blow or shot: ['cone', 'charge', { kind: 'ring', r: 6, hole: 2 }]. It picks what suits the distance; whatever stuns it calls them off. Names: cone, slam, ring, charge, leap, volley, shot, fan, burst; or your own async function.",
+     "from": "BrainOptions"
+    },
+    "poise": {
+     "type": "number",
+     "optional": true,
+     "doc": "Share of its full health that one hit must take to break off a marked attack, 0 to 1. Default 0.25; a boss cannot be broken but by a stun.",
+     "from": "BrainOptions"
+    },
+    "doors": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds a shut door holds it up while it hunts: it beats against it before it opens. Default 1.2 for the creatures of horror and the dead, else 0.",
+     "from": "BrainOptions"
+    },
+    "cooldown": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds between its attacks.",
+     "from": "BrainOptions"
+    },
+    "damage": {
+     "type": "number",
+     "optional": true,
+     "doc": "Health one hit takes.",
+     "from": "BrainOptions"
+    },
+    "push": {
+     "type": "number",
+     "optional": true,
+     "doc": "Knock-back of a hit, in metres per second.",
+     "from": "BrainOptions"
+    },
+    "speed": {
+     "type": "number",
+     "optional": true,
+     "doc": "Running speed, in metres per second.",
+     "from": "BrainOptions"
+    },
+    "aggression": {
+     "type": "number",
+     "optional": true,
+     "doc": "0 hangs back, 1 is always at you.",
+     "from": "BrainOptions"
+    },
+    "skill": {
+     "type": "number",
+     "optional": true,
+     "doc": "0 clumsy to 1 deadly: how fast it reacts, how well it aims, how many attack at once. Default from the player's difficulty option, else 0.5.",
+     "from": "BrainOptions"
+    },
+    "windup": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds of warning before a blow lands. Never shorter than 0.25.",
+     "from": "BrainOptions"
+    },
+    "home": {
+     "type": "Place",
+     "optional": true,
+     "doc": "Where it belongs: it returns there when it is calm. Default where it stands.",
+     "from": "BrainOptions"
+    },
+    "leash": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres it may stray from home before it gives up a chase. Default no limit.",
+     "from": "BrainOptions"
+    },
+    "patrol": {
+     "type": "(Place | StopOptions)[]",
+     "optional": true,
+     "doc": "Its round while it is calm: places, or { at, wait: 3, look: [x, z] } for a stop of its own.",
+     "from": "BrainOptions"
+    },
+    "roam": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres it strolls about while it is calm. 0 stands still.",
+     "from": "BrainOptions"
+    },
+    "notice": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds it takes to be sure of somebody at middle distance. Raise it for sneaking games. Default 0.35.",
+     "from": "BrainOptions"
+    },
+    "memory": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds it goes on hunting somebody it no longer sees. Default 5.",
+     "from": "BrainOptions"
+    },
+    "hunts": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Comes in a rhythm: a sound far off, a visit, then 20 to 40 seconds of peace; one at a time, not right after a checkpoint, a new room or a paper, and in the first minute only when a new goal, a shot or a loud noise calls it. Default true in a scene that begins in the look horror, for creatures that fight by hand: not for guards, patrols, whoever has a gun, `cone` or `signs`, bosses, and what g.waves and g.spawner send.",
+     "from": "BrainOptions"
+    },
+    "relentless": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Without mercy: no rhythm in the look horror, it hunts from the first second on. For a chase you stage yourself.",
+     "from": "BrainOptions"
+    },
+    "cone": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Shows on the ground what it sees, stopped by walls and coloured by its mood. For sneaking games.",
+     "from": "BrainOptions"
+    },
+    "signs": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Shows ? over its head when it grows suspicious and ! when it has seen somebody.",
+     "from": "BrainOptions"
+    },
+    "shadows": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Light and shadow matter to its eyes: people in the sun or under a lamp are seen from afar, those in the dark only close by; crouching and standing still help. How far, in metres: docs stealth. Default false; g.guard: true.",
+     "from": "BrainOptions"
+    },
+    "light": {
+     "type": "'flee' | 'freeze' | 'seek'",
+     "optional": true,
+     "doc": "What light does to it. 'seek': lamps, flares and whoever carries a torch draw it. 'flee': it keeps to the dark and backs away from a beam. 'freeze': it cannot move while light is on it.",
+     "from": "BrainOptions"
+    },
+    "calls": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres at which its shout brings others of its team. Default 12, 0 keeps quiet.",
+     "from": "BrainOptions"
+    },
+    "jump": {
+     "type": "number | boolean",
+     "optional": true,
+     "doc": "Jumps over gaps up to this wide, in metres. true is 3.",
+     "from": "BrainOptions"
+    },
+    "fly": {
+     "type": "number",
+     "optional": true,
+     "doc": "Hovers at this height above the ground, in metres.",
+     "from": "BrainOptions"
+    },
+    "swim": {
+     "type": "number | boolean",
+     "optional": true,
+     "doc": "Lives in the water and never leaves it: swims this deep under the surface, in metres. true is 0.4. For fish and sharks.",
+     "from": "BrainOptions"
+    },
+    "shot": {
+     "type": "Record<string, any>",
+     "optional": true,
+     "doc": "Passed on to g.shoot, on top of its own settings: { model: 'arrow', speed: 30, color: 'cyan' }.",
+     "from": "BrainOptions"
+    },
+    "strike": {
+     "type": "Record<string, any>",
+     "optional": true,
+     "doc": "Passed on to the character's strike(), on top of its own settings: { move: 'punch', arc: 1.5 }.",
+     "from": "BrainOptions"
+    },
+    "moves": {
+     "type": "Record<string, string>",
+     "optional": true,
+     "doc": "Moves a character plays: { idle, windup, shoot, eat, taunt … }: your own names for them.",
+     "from": "BrainOptions"
+    },
+    "leader": {
+     "type": "Entity",
+     "optional": true,
+     "doc": "For companions: whom it stays with. Default the player.",
+     "from": "BrainOptions"
+    },
+    "places": {
+     "type": "Place[]",
+     "optional": true,
+     "doc": "For villagers: places it visits.",
+     "from": "BrainOptions"
+    },
+    "phases": {
+     "type": "BossPhaseOptions[]",
+     "optional": true,
+     "doc": "For bosses: what it does at which health.",
+     "from": "BrainOptions"
+    },
+    "states": {
+     "type": "Record<string, BrainState>",
+     "optional": true,
+     "doc": "Your own states, added to the ready-made ones or used alone.",
+     "from": "BrainOptions"
+    },
+    "start": {
+     "type": "string",
+     "optional": true,
+     "doc": "The state it begins in.",
+     "from": "BrainOptions"
+    },
+    "onAttack": {
+     "type": "(target: any, b: Brain) => void",
+     "optional": true,
+     "doc": "Does the attack itself in place of the built-in blow or shot.",
+     "from": "BrainOptions"
+    },
+    "onSee": {
+     "type": "(target: any, b: Brain) => void",
+     "optional": true,
+     "doc": "It has just become sure of somebody.",
+     "from": "BrainOptions"
+    },
+    "onLose": {
+     "type": "(target: any, b: Brain) => void",
+     "optional": true,
+     "doc": "It has just lost track of its target.",
+     "from": "BrainOptions"
+    },
+    "onAlert": {
+     "type": "(level: Alert, b: Brain) => void",
+     "optional": true,
+     "doc": "Its mood changed: 'calm', 'suspicious', 'alert' or 'lost'. Good for marks over its head and for music.",
+     "from": "BrainOptions"
+    },
+    "tick": {
+     "type": "(b: Brain, dt: number) => void",
+     "optional": true,
+     "doc": "Runs on every step, whatever state it is in.",
+     "from": "BrainOptions"
     }
    }
   },
@@ -21692,6 +23012,11 @@
      "optional": true,
      "doc": ""
     },
+    "grip": {
+     "type": "number",
+     "optional": true,
+     "doc": "How firmly feet hold on it: 1 is firm ground, 0.15 ice, 2 glue."
+    },
     "seed": {
      "type": "string | number",
      "optional": true,
@@ -21732,8 +23057,18 @@
      "optional": true,
      "doc": ""
     },
-    "at": {
+    "want": {
      "type": "HudAnchor",
+     "optional": true,
+     "doc": ""
+    },
+    "at": {
+     "type": "Spot",
+     "optional": true,
+     "doc": ""
+    },
+    "passes": {
+     "type": "boolean",
      "optional": true,
      "doc": ""
     },
@@ -23370,6 +24705,116 @@
     }
    }
   },
+  "PerilOptions": {
+   "doc": "",
+   "props": {
+    "at": {
+     "type": "Place",
+     "optional": true,
+     "doc": "Where it stands. Default: sweepers and spinners in the middle of the floor made last, cannons, fans and lasers beside it. A hammer stands nowhere."
+    },
+    "rot": {
+     "type": "number",
+     "optional": true,
+     "doc": "Cannons, fans and lasers: on which side of the floor they stand, as an angle; 0 is the side towards +Z. With at: which way they look."
+    },
+    "r": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres. Sweeper: how far its arms reach (default to the edge). Hammer: how wide its blow is (1.9). Spinner: its radius (0.9). Cannon: that of its ball (0.5). Fan: half the width of its stream (2.2)."
+    },
+    "arms": {
+     "type": "number",
+     "optional": true,
+     "doc": "Arms of a sweeper. Default 1."
+    },
+    "high": {
+     "type": "number",
+     "optional": true,
+     "doc": "Sweeper: one more arm at this height, in metres, that turns the other way and catches whoever jumps at the wrong moment."
+    },
+    "flips": {
+     "type": "number",
+     "optional": true,
+     "doc": "Sweeper: turns the other way every so many seconds, with a bell. Default: never."
+    },
+    "speed": {
+     "type": "number",
+     "optional": true,
+     "doc": "Sweeper and laser: radians per second (1 and 0.7). Spinner and cannon: metres per second (9 and 13)."
+    },
+    "every": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds from one blow, run, shot, gust or beam to the next. Hammer and spinner 4, cannon 3.5, laser 5, fan 6."
+    },
+    "warn": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds it is announced. About 1."
+    },
+    "on": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds a fan blows. Default 2.6."
+    },
+    "faster": {
+     "type": "number",
+     "optional": true,
+     "doc": "How much quicker it is after a minute: 0.6 is 60 % (default), 0 never changes."
+    },
+    "starts": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds of play before it begins. Default 2; give the second danger of an arena 12 or 20."
+    },
+    "power": {
+     "type": "number",
+     "optional": true,
+     "doc": "How hard it throws, 0 to 1, as in g.blow. Fans: 1 carries people along at 5 metres per second."
+    },
+    "damage": {
+     "type": "number",
+     "optional": true,
+     "doc": "Health it takes. Default none: it only throws."
+    },
+    "aim": {
+     "type": "Entity | Place | 'anywhere' | 'people'",
+     "optional": true,
+     "doc": "Hammer, spinner, cannon: what they aim at. 'people' (default), 'anywhere', an entity or a place."
+    },
+    "wave": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Hammer: a ring runs along the ground from its blow, and one has to jump over it. Default true."
+    },
+    "breaks": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Hammer: cracks the pieces of a g.floor. Default true."
+    },
+    "by": {
+     "type": "string",
+     "optional": true,
+     "doc": "Whom it can strike, by tag. Default 'player'."
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": ""
+    },
+    "hit": {
+     "type": "(who: any) => any",
+     "optional": true,
+     "doc": "Runs when it catches somebody. If it returns false, they are neither thrown nor hurt."
+    },
+    "tag": {
+     "type": "string | string[]",
+     "optional": true,
+     "doc": ""
+    }
+   }
+  },
   "PickOptions": {
    "doc": "",
    "props": {
@@ -23590,6 +25035,41 @@
     }
    }
   },
+  "PlanOptions": {
+   "doc": "",
+   "props": {
+    "shape": {
+     "type": "FloorShape",
+     "optional": false,
+     "doc": ""
+    },
+    "r": {
+     "type": "number",
+     "optional": false,
+     "doc": ""
+    },
+    "size": {
+     "type": "[number, number]",
+     "optional": true,
+     "doc": ""
+    },
+    "hole": {
+     "type": "number",
+     "optional": false,
+     "doc": ""
+    },
+    "wide": {
+     "type": "number",
+     "optional": false,
+     "doc": ""
+    },
+    "map": {
+     "type": "string | string[]",
+     "optional": true,
+     "doc": ""
+    }
+   }
+  },
   "PlanetOptions": {
    "doc": "",
    "props": {
@@ -23697,6 +25177,11 @@
      "type": "number | [number, number]",
      "optional": true,
      "doc": "A conveyor belt: metres per second along x, or [x, z]."
+    },
+    "grip": {
+     "type": "number",
+     "optional": true,
+     "doc": "How firmly feet hold on it: 1 is firm ground, 0.15 ice; above 1 it holds them back: 1.5 mud, 2 glue."
     },
     "tag": {
      "type": "string | string[]",
@@ -24146,6 +25631,11 @@
      "optional": false,
      "doc": ""
     },
+    "bounce": {
+     "type": "number",
+     "optional": false,
+     "doc": "Light that things throw on each other: a red carpet on a white wall, lava on the rocks beside it. 1 is true to life, 0 none, 1.5 the most. Weak devices do without."
+    },
     "rays": {
      "type": "number",
      "optional": false,
@@ -24388,7 +25878,13 @@
     "friction": {
      "type": "number",
      "optional": true,
-     "doc": "0 is ice, 1 is rubber. Default 0.7.",
+     "doc": "For things that lie on others or slide along them: 0 is ice, 1 is rubber. Default 0.7. What feet do on it: see grip.",
+     "from": "BodyOptions"
+    },
+    "grip": {
+     "type": "number",
+     "optional": true,
+     "doc": "How firmly feet hold on it: 1 is firm ground (default), 0.15 ice, 0.05 oil. Above 1 it holds them back: 1.5 is mud, 2 glue.",
      "from": "BodyOptions"
     },
     "bounce": {
@@ -24516,6 +26012,46 @@
      "optional": true,
      "doc": "Highest step it walks up. Default 0.4.",
      "from": "HeroOptions"
+    }
+   }
+  },
+  "PuddleOptions": {
+   "doc": "",
+   "props": {
+    "at": {
+     "type": "Place",
+     "optional": false,
+     "doc": "Its middle. It lies on whatever is there, and goes along if that moves."
+    },
+    "r": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres from the middle to its ragged edge. Default 1.6."
+    },
+    "size": {
+     "type": "[number, number]",
+     "optional": true,
+     "doc": "A rectangle instead: width and depth in metres."
+    },
+    "rot": {
+     "type": "number",
+     "optional": true,
+     "doc": "Turns a rectangle, in radians."
+    },
+    "grip": {
+     "type": "number",
+     "optional": true,
+     "doc": "Another grip than its kind has: 1 is firm ground, 0.15 ice; above 1 it holds feet back."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds until it has dried up. Default: it stays."
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": ""
     }
    }
   },
@@ -25459,6 +26995,56 @@
     }
    }
   },
+  "RingOptions": {
+   "doc": "",
+   "props": {
+    "r": {
+     "type": "number",
+     "optional": false,
+     "doc": ""
+    },
+    "speed": {
+     "type": "number",
+     "optional": false,
+     "doc": ""
+    },
+    "power": {
+     "type": "number",
+     "optional": false,
+     "doc": ""
+    },
+    "damage": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "jump": {
+     "type": "boolean",
+     "optional": false,
+     "doc": ""
+    },
+    "from": {
+     "type": "Entity",
+     "optional": true,
+     "doc": ""
+    },
+    "by": {
+     "type": "string",
+     "optional": false,
+     "doc": ""
+    },
+    "color": {
+     "type": "Tint",
+     "optional": false,
+     "doc": ""
+    },
+    "hit": {
+     "type": "(who: any) => any",
+     "optional": true,
+     "doc": ""
+    }
+   }
+  },
   "RoadOptions": {
    "doc": "",
    "props": {
@@ -26214,7 +27800,13 @@
     "friction": {
      "type": "number",
      "optional": true,
-     "doc": "0 is ice, 1 is rubber. Default 0.7.",
+     "doc": "For things that lie on others or slide along them: 0 is ice, 1 is rubber. Default 0.7. What feet do on it: see grip.",
+     "from": "BodyOptions"
+    },
+    "grip": {
+     "type": "number",
+     "optional": true,
+     "doc": "How firmly feet hold on it: 1 is firm ground (default), 0.15 ice, 0.05 oil. Above 1 it holds them back: 1.5 is mud, 2 glue.",
      "from": "BodyOptions"
     },
     "bounce": {
@@ -26527,6 +28119,36 @@
      "type": "boolean",
      "optional": true,
      "doc": "Kicks up dust along the ground. Default true."
+    },
+    "power": {
+     "type": "number",
+     "optional": true,
+     "doc": "Throws whoever it reaches, this hard, from 0 to 1 as in g.blow: then it is part of the rules, runs at 9 metres per second, and one can jump over it. Without power it is only for looks."
+    },
+    "damage": {
+     "type": "number",
+     "optional": true,
+     "doc": "Health it takes."
+    },
+    "jump": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "With power: false for one that cannot be jumped over."
+    },
+    "from": {
+     "type": "Entity",
+     "optional": true,
+     "doc": "With power: who caused it. Neither they nor their team are thrown."
+    },
+    "by": {
+     "type": "string",
+     "optional": true,
+     "doc": "With power: whom it throws, by tag. Default 'player'."
+    },
+    "hit": {
+     "type": "(who: any) => any",
+     "optional": true,
+     "doc": "With power: runs for each it reaches. If it returns false, they are not thrown."
     }
    }
   },
@@ -27805,6 +29427,26 @@
      "type": "any",
      "optional": true,
      "doc": ""
+    }
+   }
+  },
+  "StopOptions": {
+   "doc": "",
+   "props": {
+    "at": {
+     "type": "Place",
+     "optional": false,
+     "doc": "Where it stops."
+    },
+    "wait": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds it stays there and looks about. Default 2 to 4."
+    },
+    "look": {
+     "type": "number | Place",
+     "optional": true,
+     "doc": "Where it looks meanwhile: a place, or a direction in radians. Default the way it came, and to both sides."
     }
    }
   },
@@ -30464,6 +32106,10 @@
    "is": "'boss' | 'escort' | 'last' | 'break' | 'beat' | 'reach' | 'protect' | 'hold'",
    "doc": ""
   },
+  "AlarmLevel": {
+   "is": "'calm' | 'alert' | 'caution' | 'search'",
+   "doc": ""
+  },
   "Alert": {
    "is": "'calm' | 'suspicious' | 'alert' | 'lost'",
    "doc": "calm, suspicious (it noticed something and looks), alert (it knows and acts), lost (it knew, and searches)."
@@ -30573,7 +32219,7 @@
    "doc": ""
   },
   "CellKind": {
-   "is": "'wall' | 'pillar' | 'pool' | 'hole' | 'arch' | 'void' | 'mass' | 'floor' | 'door' | 'window' | 'stairs'",
+   "is": "'wall' | 'pillar' | 'pool' | 'hole' | 'arch' | 'door' | 'void' | 'mass' | 'floor' | 'window' | 'stairs'",
    "doc": "'hole' is the open space above stairs, 'mass' a wall that fills its whole cell: part of a building nobody can enter."
   },
   "ClipShot": {
@@ -30656,6 +32302,18 @@
    "is": "Record<string, boolean | number | string>",
    "doc": "Switches for #if, and what stands for $NAME."
   },
+  "FloorPick": {
+   "is": "FloorPiece | FloorPiece[] | Place | ((p: FloorPiece) => boolean)",
+   "doc": ""
+  },
+  "FloorShape": {
+   "is": "'disc' | 'hexagons' | 'squares' | 'slices'",
+   "doc": ""
+  },
+  "FloorStyle": {
+   "is": "'scifi' | 'metal' | 'wood' | 'stone' | 'ice' | 'toy' | 'grass' | 'cake' | 'glue'",
+   "doc": ""
+  },
   "FoeName": {
    "is": "'ghost' | 'swarm' | 'healer' | 'slime' | 'bat' | 'shell' | 'grunt' | 'runner' | 'brute' | 'warlord' | 'drake'",
    "doc": ""
@@ -30665,7 +32323,7 @@
    "doc": "A value over a particle's life: one number, evenly spaced numbers [start, …, end], or [[when 0..1, value], …]."
   },
   "FxName": {
-   "is": "'frost' | 'snow' | 'slam' | 'charge' | 'burn' | 'poison' | 'freeze' | 'alert' | 'muzzle' | 'puff' | 'shell' | 'feathers' | 'drip' | 'splash' | 'crack' | 'pool' | 'lightning' | 'smoke' | 'wind' | 'swing' | 'pulse' | 'block' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'emp' | 'fire' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'embers' | 'steam' | 'exhaust' | 'boost' | 'jet' | 'dust' | 'land' | 'step' | 'skid' | 'dash' | 'debris' | 'dig' | 'hit' | 'hit_slash' | 'hit_blunt' | 'blow' | 'blow_big' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'wound_dark' | 'wound_ice' | 'wound_ash' | 'wound_dust' | 'thud' | 'goo' | 'hit_spark' | 'parry' | 'gun_smoke' | 'hit_laser' | 'ripple' | 'bubbles' | 'wake' | 'fountain' | 'leaves' | 'petals' | 'motes' | 'fireflies' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'shield' | 'portal' | 'teleport' | 'summon' | 'magic' | 'holy' | 'vortex' | 'sleep' | 'dizzy' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
+   "is": "'frost' | 'snow' | 'slam' | 'charge' | 'burn' | 'poison' | 'freeze' | 'alert' | 'muzzle' | 'puff' | 'shell' | 'feathers' | 'drip' | 'splash' | 'crack' | 'pool' | 'lightning' | 'smoke' | 'wind' | 'swing' | 'sleep' | 'pulse' | 'block' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'emp' | 'fire' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'embers' | 'steam' | 'exhaust' | 'boost' | 'jet' | 'dust' | 'land' | 'step' | 'skid' | 'dash' | 'debris' | 'dig' | 'hit' | 'hit_slash' | 'hit_blunt' | 'blow' | 'blow_big' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'wound_dark' | 'wound_ice' | 'wound_ash' | 'wound_dust' | 'thud' | 'goo' | 'hit_spark' | 'parry' | 'gun_smoke' | 'hit_laser' | 'spray' | 'ripple' | 'bubbles' | 'wake' | 'fountain' | 'leaves' | 'petals' | 'motes' | 'fireflies' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'shield' | 'portal' | 'teleport' | 'summon' | 'magic' | 'holy' | 'vortex' | 'dizzy' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
    "doc": ""
   },
   "FxRange": {
@@ -30772,6 +32430,10 @@
    "is": "'lost' | 'off' | 'connecting' | 'lobby' | 'playing' | 'catching up'",
    "doc": ""
   },
+  "Notice": {
+   "is": "'noise' | 'body' | 'light' | 'touch' | 'step' | 'blow' | 'sight' | 'door' | 'lamp' | 'call'",
+   "doc": "What made somebody look up."
+  },
   "OutKind": {
    "is": "'ghost' | 'cloud' | 'bet'",
    "doc": ""
@@ -30788,6 +32450,10 @@
    "is": "'xbox' | 'playstation' | 'nintendo'",
    "doc": ""
   },
+  "PerilKind": {
+   "is": "'fan' | 'laser' | 'cannon' | 'sweeper' | 'hammer' | 'spinner'",
+   "doc": ""
+  },
   "PickupShape": {
    "is": "'key' | 'heart' | 'coin' | 'star' | 'orb' | 'gem' | 'crystal' | 'battery' | 'medkit' | 'ammo'",
    "doc": ""
@@ -30798,6 +32464,10 @@
   },
   "PowerKind": {
    "is": "'auto' | 'shield' | 'double' | 'steal'",
+   "doc": ""
+  },
+  "PuddleKind": {
+   "is": "'ice' | 'water' | 'mud' | 'glue' | 'oil'",
    "doc": ""
   },
   "RhythmLevel": {
@@ -30838,6 +32508,10 @@
   },
   "SpaceName": {
    "is": "'frost' | 'ember' | 'lagoon' | 'orchid' | 'abyss' | 'aurora' | 'forge' | 'dusk'",
+   "doc": ""
+  },
+  "Spot": {
+   "is": "'top' | 'left' | 'right' | 'center' | 'top-left' | 'top-right' | 'bottom-left' | 'bottom' | 'bottom-right' | 'goal'",
    "doc": ""
   },
   "SpriteName": {
@@ -30897,8 +32571,8 @@
    "doc": ""
   },
   "Uniform": {
-   "is": "{ value: any; as?: 'cube' | 'block' | 'layers' | 'depth' }",
-   "doc": "A value of a shader. as: what kind of picture is to come, where there is none yet and it will not be a flat one."
+   "is": "{ value: any; as?: 'cube' | 'block' | 'layers' | 'depth'; mip?: number }",
+   "doc": "A value of a shader. as: what kind of picture is to come, where there is none yet and it will not be a flat one. mip: only this one of its smaller copies, for a Work that makes the others from it."
   },
   "Uniforms": {
    "is": "Record<string, Uniform>",
@@ -30933,8 +32607,8 @@
    "doc": ""
   },
   "Way": {
-   "is": "'solid' | 'late' | 'shadow'",
-   "doc": "Which way a thing is drawn."
+   "is": "'skin' | 'solid' | 'late' | 'shadow'",
+   "doc": "Which way a thing is drawn. skin: only its depth, once more after all that is late: see Pipeline.render()."
   },
   "WeatherName": {
    "is": "'snow' | 'dust' | 'clear' | 'fair' | 'cloudy' | 'overcast' | 'fog' | 'rain' | 'storm' | 'blizzard' | 'ash'",
@@ -31069,6 +32743,10 @@
   "foeThinks": {
    "sig": "foeThinks: (r: BattleRules, u: BattleUnit) => BattleOrder | null",
    "doc": "What a foe does on its turn."
+  },
+  "footingOf": {
+   "sig": "footingOf: (g: Game) => Footing",
+   "doc": ""
   },
   "forgetTrack": {
    "sig": "forgetTrack(g: Game): void",

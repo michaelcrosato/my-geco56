@@ -384,6 +384,12 @@ fn tinted(c: vec3f, t: vec3f) -> vec3f { return min(t * clamp(sqrt(lum(max(c, ve
 `)
 part('cover', /* wgsl */`
 #include globals, maths, open
+/// What stands in the sea or beside it is wet as high as the waves reach: dark, and above the surface it shines. Far below, where the water hides it, nothing is: a cellar may lie there.
+fn soaked(surface: Surface, p: Spot, keep: f32) -> Surface {
+  var s = surface; let high = p.at.y - g.tide.x; if (g.tide.y <= 0.0 || high > g.tide.y + 0.15 || high < -1.8) { return s; }
+  let wet = smoothstep(g.tide.y + 0.05, g.tide.y * 0.4, high + 0.2 * (textureSampleLevel(cloudMap, softAll, (p.at.xz + p.at.y) * 0.31, 0).g - 0.5)) * smoothstep(-1.8, -0.6, high) * keep; let film = wet * smoothstep(-0.12, 0.0, high);
+  s.albedo *= 1.0 - 0.4 * wet; s.rough = mix(s.rough, min(s.rough, 0.3), film); s.normal = normalize(mix(s.normal, p.flat, film * 0.4)); return s;
+}
 /// Snow and rain on whatever faces up and is not under a roof: snow fills in from the flattest places, water darkens, then stands in puddles. keep: share of snow, share of water, how flat it must be.
 fn covered(surface: Surface, p: Spot, keep: vec3f) -> Surface {
   var s = surface; if (g.cover.x + g.cover.y <= 0.0) { return s; }
@@ -449,4 +455,8 @@ fn behindColor(uv: vec2f) -> vec3f { return textureSampleLevel(sceneColor, soft,
 fn behindDepth(uv: vec2f) -> f32 { return metres(textureLoad(sceneDepth, vec2i(clamp(uv, vec2f(0), vec2f(0.99999)) * vec2f(textureDimensions(sceneDepth))), 0).r); }
 /// Where on the screen a pixel is, 0..1 from the top left.
 fn screenUv(clip: vec4f) -> vec2f { return clip.xy * g.texel; }
+/// The place in the world that is seen behind this pixel. at: any place on the same line of sight, such as the thing's own here.
+fn behindPlace(clip: vec4f, at: vec3f) -> vec3f { let z = behindDepth(screenUv(clip)); let far = dot(at - g.eye, g.look); return select(at + g.look * (z - far), g.eye + (at - g.eye) * (z / far), g.persp > 0.5); }
+/// For a flat mark on the ground, drawn without a depth test: how many metres that place stands out from it. n: where the mark faces. Feet and walls cover it, bumps of the ground do not.
+fn standsOut(clip: vec4f, at: vec3f, n: vec3f) -> f32 { return dot(behindPlace(clip, at) - at, n); }
 `)

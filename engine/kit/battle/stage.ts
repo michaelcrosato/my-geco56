@@ -3,7 +3,8 @@ import { BufferAttribute, BufferGeometry, Color, DoubleSide, Group, Mesh, MeshBa
 import type { Game } from '../../game'
 import type { Entity } from '../../core/entity'
 import { clamp, damp, Rng, toColor } from '../../core/math'
-import { GLOBALS } from '../../render/chunks'
+import { hook, type Hook } from '../../gpu/shader'
+import { lying } from '../../render/lying'
 import { plinth, table, TABLE_Y } from '../../world/showpiece'
 import type { BattlePlace } from './field'
 import { LOOKS, models, ROUND, type BattleModels, type Palette } from './look'
@@ -15,7 +16,7 @@ export const CELL = 1.8, LEVEL = 0.72
 const MX = 2, MF = 2, MN = 1, GAP = '#~='
 const h1 = (a: number, b: number) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s) }, sm = (t: number) => t * t * (3 - 2 * t)
 const noise = (x: number, y: number) => { const a = Math.floor(x), b = Math.floor(y), u = sm(x - a), v = sm(y - b); return (h1(a, b) * (1 - u) + h1(a + 1, b) * u) * (1 - v) + (h1(a, b + 1) * (1 - u) + h1(a + 1, b + 1) * u) * v }
-export interface RegionOptions { color: string; /** How full, 0..1. */ fill?: number; line?: number; /** Breathes. */ pulse?: boolean; lift?: number; /** Slanting stripes. */ stripes?: boolean; inset?: number }
+export interface RegionOptions { color: string; /** How full at the border of a square, 0..1; its middle has half of that. Up to 0.36 it lets three quarters of the ground show. */ fill?: number; line?: number; /** Breathes. */ pulse?: boolean; lift?: number; /** Slanting stripes. */ stripes?: boolean; inset?: number }
 export interface StageOptions { place: BattlePlace; time?: any; weather?: any; edge?: Palette['edge']; sky?: boolean; at?: [number, number, number] }
 
 export class Stage {
@@ -25,6 +26,7 @@ export class Stage {
     const S = r.S; this.n = r.dirs; this.P = { ...LOOKS[o.place], ...(o.edge ? { edge: o.edge } : {}) }; this.models = models(g, o.place, this.P, CELL); const { x, y } = r.geo; this.mx = Math.max(...x) / 2; this.my = Math.max(...y) / 2
     this.size = [(this.mx * 2 + 1 + MX * 2) * CELL + (S.hex ? 0.3 : 0), (this.my * 2 + 1 + MF + MN) * CELL]; this.base = { table: -1.75, clouds: -8, city: -11, space: -1.5, dark: -2.2 }[this.P.edge]; g.scene.add(this.root); g.onEnd(() => { this.root.removeFromParent() })
     if (o.sky !== false) this.sky(); this.build(); this.around(); this.sync(r, true)
+    void g.prepare(() => ['warn', 'reach'].map((k) => this.region(k, [0], { color: '#ffffff', stripes: k === 'warn' }))); this.clear() // nobody waits for the first mark of either kind
   }
   private sky() {
     const g = this.g, P = this.P, o = this.o, w = o.weather ?? P.weather, t = o.time ?? P.hour
@@ -136,7 +138,7 @@ export class Stage {
 
   // ---- marks on the ground
   /** Colours squares: a soft field with a clear border round it. No squares: gone. */
-  region(name: string, cells: Iterable<number>, o: RegionOptions) {
+  region(name: string, cells: Iterable<number>, o: RegionOptions): Mesh | undefined {
     const l = [...cells].filter((i) => i >= 0); let e = this.regions.get(name); if (!l.length) { if (e) e.m.visible = false; return } const set = new Set(l), r = this.r, S = r.S, pos: number[] = [], a: number[] = [], uv: number[] = [], fill = o.fill ?? 0.3, line = o.line ?? 0.95, lift = 0.035 + (o.lift ?? 0) * 0.008, wide = 0.075, ins = o.inset ?? 0.03
     const put = (i: number, x: number, z: number, k: number) => { const s = S.tile[i] === '/' ? this.slope(i) : null, y = (s ? S.h[i] * LEVEL + clamp((x * s[0] + z * s[1]) / CELL + 0.5, 0, 1) * LEVEL : this.y(i)) + lift; pos.push(this.x(i) + x, y, this.z(i) + z); a.push(1, 1, 1, k); uv.push(this.x(i) + x + this.z(i) + z, 0) }
     for (const i of l) for (let d = 0; d < this.n; d++) {
@@ -145,7 +147,7 @@ export class Stage {
       if (border) { const a1 = p(A, k - wide / (CELL / 2)), b1 = p(B, k - wide / (CELL / 2)), a2 = p(A, k), b2 = p(B, k); for (const v of [a1, a2, b1, b1, a2, b2]) put(i, ...v, line) }
     }
     const geo = new BufferGeometry(); geo.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3)); geo.setAttribute('color', new BufferAttribute(new Float32Array(a), 4)); geo.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2))
-    if (!e) { const m = new Mesh(geo, markMaterial(!!o.stripes)); m.name = 'battle mark'; m.frustumCulled = false; m.userData.noCollide = true; m.castShadow = m.receiveShadow = false; this.root.add(m); this.regions.set(name, e = { m, o }) } else { e.m.geometry.dispose(); e.m.geometry = geo } e.o = o; e.m.renderOrder = 3 + (o.lift ?? 0); e.m.visible = true; toColor(o.color, (e.m.material as MeshBasicMaterial).color); (e.m.material as MeshBasicMaterial).opacity = 1
+    if (!e) { const m = new Mesh(geo, markMaterial(!!o.stripes)); m.name = 'battle mark'; m.frustumCulled = false; m.userData.noCollide = true; m.castShadow = m.receiveShadow = false; this.root.add(m); this.regions.set(name, e = { m, o }) } else { e.m.geometry.dispose(); e.m.geometry = geo } e.o = o; e.m.renderOrder = 3 + (o.lift ?? 0); e.m.visible = true; toColor(o.color, (e.m.material as MeshBasicMaterial).color); (e.m.material as MeshBasicMaterial).opacity = 1; return e.m
   }
   clear(...names: string[]) { for (const n of names.length ? names : this.regions.keys()) { const e = this.regions.get(n); if (e) e.m.visible = false } }
   /** Looks: marks breathe, crystals turn. */
@@ -162,34 +164,28 @@ export class Stage {
   }
 }
 
-let shared: Record<string, MeshStandardMaterial> = {}
-/** Ground with fine joints between the squares and a little life in its colours. */
-function groundMaterial(built: boolean, metal: boolean) {
-  const id = `${built}${metal}`; if (shared[id]) return shared[id]; const m = new MeshStandardMaterial({ vertexColors: true, roughness: metal ? 0.5 : 0.95, metalness: metal ? 0.25 : 0 }), base = m.onBeforeCompile; m.name = 'battle ground'
-  m.onBeforeCompile = function (this: any, s: any, r: any) {
-    base.call(this, s, r); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aE; varying float vE; varying vec3 vBG;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvE = aE; vBG = position;')
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-varying float vE; varying vec3 vBG;
-float bH( vec2 p ) { p = fract( p * vec2( 0.1031, 0.1137 ) ); p += dot( p, p.yx + 33.33 ); return fract( ( p.x + p.y ) * p.x ); }
-float bN( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( bH( i ), bH( i + vec2( 1, 0 ) ), f.x ), mix( bH( i + vec2( 0, 1 ) ), bH( i + 1.0 ), f.x ), f.y ); }`).replace('#include <color_fragment>', `#include <color_fragment>
-{ vec2 q = vBG.xz + vBG.y * 0.7 + 50.0; float n = bN( q * 2.1 ) * 0.5 + bN( q * 6.7 ) * 0.32 + bN( q * 19.0 ) * 0.18; diffuseColor.rgb *= ${built ? '0.93 + 0.14' : '0.86 + 0.28'} * n;
-  if ( vE >= 0.0 ) { float d = vE * 0.9, w = fwidth( d ) + 0.004; diffuseColor.rgb *= 1.0 - ${built ? '0.42' : '0.2'} * ( 1.0 - smoothstep( ${built ? '0.02, 0.02' : '0.012, 0.012'} + w * 1.4, d ) ); } }`)
-  }; m.customProgramCacheKey = () => 'geco-battle-ground' + id; return shared[id] = m
-}
+const shared: Record<string, MeshStandardMaterial> = {}
+/** Ground with fine joints between the squares and a little life in its colours. aE: 0 at the edge of a square, 1 in its middle, below 0 outside the field. */
+const GROUND: Hook = {
+  name: 'battle ground', attrs: 'aE: f32', vary: 'edge: f32', vertex: 'v.edge = in.aE;', defs: '#include noise',
+  surface: /* wgsl */`
+    let q = v.at.xz + v.at.y * 0.7 + 50.0; let n = noise2(q * 2.1) * 0.5 + noise2(q * 6.7) * 0.32 + noise2(q * 19.0) * 0.18; let d = v.edge * 0.9; let w = (fwidth(d) + 0.004) * 1.4;
+#if BUILT
+    s.albedo *= 0.93 + 0.14 * n; if (d >= 0.0) { s.albedo *= 0.58 + 0.42 * smoothstep(0.02, 0.02 + w, d); }
+#else
+    s.albedo *= 0.86 + 0.28 * n; if (d >= 0.0) { s.albedo *= 0.8 + 0.2 * smoothstep(0.012, 0.012 + w, d); }
+#endif`,
+}, WALKED: Hook = { ...GROUND, flags: { BUILT: 1 } }
+function groundMaterial(built: boolean, metal: boolean) { const id = `${built}${metal}`; if (!shared[id]) { shared[id] = hook(new MeshStandardMaterial({ vertexColors: true, roughness: metal ? 0.5 : 0.95, metalness: metal ? 0.25 : 0 }), built ? WALKED : GROUND); shared[id].name = 'battle ground' } return shared[id] }
+/** Water with a net of light and foam along the shore. aShore: 0 at the shore, 1 far from it. */
 function waterMaterial(c: [string, string]) {
-  const id = 'w' + c.join(); if (shared[id]) return shared[id]; const m = new MeshStandardMaterial({ roughness: 0.16, metalness: 0, transparent: true, opacity: 0.88 }), base = m.onBeforeCompile, u = { uA: { value: toColor(c[0], new Color()) }, uB: { value: toColor(c[1], new Color()) }, uT: GLOBALS.gTime }; m.name = 'battle water'
-  m.onBeforeCompile = function (this: any, s: any, r: any) {
-    base.call(this, s, r); Object.assign(s.uniforms, u); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aShore; varying float vS; varying vec2 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvS = aShore; vW = position.xz;')
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-varying float vS; varying vec2 vW; uniform vec3 uA, uB; uniform float uT;
-float uH( vec2 p ) { p = fract( p * vec2( 0.1031, 0.1137 ) ); p += dot( p, p.yx + 33.33 ); return fract( ( p.x + p.y ) * p.x ); }
-float uN( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( uH( i ), uH( i + vec2( 1, 0 ) ), f.x ), mix( uH( i + vec2( 0, 1 ) ), uH( i + 1.0 ), f.x ), f.y ); }`).replace('#include <color_fragment>', `#include <color_fragment>
-{ vec2 p = vW + 60.0; float t = uT * 0.55, a = uN( p * 1.6 + vec2( t, t * 0.6 ) ), b = uN( p * 1.9 - vec2( t * 0.7, t * 0.5 ) ), w = abs( a + b - 1.0 ), line = 1.0 - smoothstep( 0.03, 0.03 + fwidth( w ) * 1.5 + 0.02, w ); float k = smoothstep( 0.0, 0.9, vS ); diffuseColor.rgb = mix( uA, uB, k * 0.85 ); diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 1.0 ), line * 0.35 );
-  float f = vS + ( a - 0.5 ) * 0.16 + sin( uT * 1.6 + ( a + b ) * 5.0 ) * 0.03; diffuseColor.rgb = mix( vec3( 1.0 ), diffuseColor.rgb, smoothstep( 0.1, 0.17, f ) ); }`)
-  }; m.customProgramCacheKey = () => 'geco-battle-water'; return shared[id] = m
+  const id = 'w' + c.join(); if (!shared[id]) { shared[id] = hook(new MeshStandardMaterial({ roughness: 0.16, metalness: 0, transparent: true, opacity: 0.88 }), {
+    name: 'battle water', uniforms: { uA: { value: toColor(c[0], new Color()) }, uB: { value: toColor(c[1], new Color()) } }, attrs: 'aShore: f32', vary: 'shore: f32', vertex: 'v.shore = in.aShore;', defs: '#include noise',
+    surface: /* wgsl */`
+      let p = v.at.xz + 60.0; let t = g.time * 0.55; let a = noise2(p * 1.6 + vec2f(t, t * 0.6)); let b = noise2(p * 1.9 - vec2f(t * 0.7, t * 0.5)); let w = abs(a + b - 1.0);
+      let col = mix(mix(m.uA, m.uB, smoothstep(0.0, 0.9, v.shore) * 0.85), vec3f(1), 0.35 * (1.0 - smoothstep(0.03, 0.05 + fwidth(w) * 1.5, w))); s.albedo = mix(vec3f(1), col, smoothstep(0.1, 0.17, v.shore + (a - 0.5) * 0.16 + sin(g.time * 1.6 + (a + b) * 5.0) * 0.03));`,
+  }); shared[id].name = 'battle water' } return shared[id]
 }
-function markMaterial(stripes: boolean) {
-  const m = new MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, toneMapped: false, fog: false, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }); if (!stripes) return m; const base = m.onBeforeCompile
-  m.onBeforeCompile = function (this: any, s: any, r: any) { base.call(this, s, r); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vL;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvL = uv.x;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vL;').replace('#include <color_fragment>', '#include <color_fragment>\n{ float f = abs( fract( vL * 1.6 ) - 0.5 ) * 2.0, w = fwidth( vL * 3.2 ); diffuseColor.a *= vColor.a > 0.8 ? 1.0 : 0.45 + 0.75 * smoothstep( 0.5 - w, 0.5 + w, f ); }') }; m.customProgramCacheKey = () => 'geco-battle-stripes'; return m
-}
-export const forgetStage = () => { shared = {} }
+/** Slanting stripes between the borders of a mark. */
+const STRIPES: Hook = { name: 'stripes', surface: 'let f = abs(fract(uv.x * 1.6) - 0.5) * 2.0; let w = fwidth(uv.x * 3.2); if (v.color.a <= 0.8) { s.alpha *= 0.45 + 0.75 * smoothstep(0.5 - w, 0.5 + w, f); }' }
+function markMaterial(stripes: boolean) { const m = lying(new MeshBasicMaterial({ vertexColors: true, fog: false, side: DoubleSide })); m.name = 'battle mark'; return stripes ? hook(m, STRIPES) : m }
