@@ -28,9 +28,11 @@ export class Footing {
   /** Does play go on? A match says no while it counts down and after a round: then nothing falls and nobody is struck. */ live: () => boolean = () => true
   /** Seconds of play in this round. */ time = 0
   constructor(readonly g: Game) {}
-  tick(dt: number) { if (this.live()) this.time += dt; for (const l of [this.floors, this.perils] as { alive: boolean }[][]) for (let i = l.length - 1; i >= 0; i--) if (!l[i].alive) l.splice(i, 1) }
+  tick(dt: number) { if (this.live()) this.time += dt; this.tidy() }
+  /** Whatever was removed counts no longer. */
+  private tidy() { for (const l of [this.floors, this.perils] as { alive: boolean }[][]) for (let i = l.length - 1; i >= 0; i--) if (!l[i].alive) l.splice(i, 1) }
   /** A new round: everything as it was at first. */
-  mend() { this.time = 0; for (const f of this.floors) f.mend(); for (const p of this.perils) p.mend?.() }
+  mend() { this.tidy(); this.time = 0; for (const f of this.floors) f.mend(); for (const p of this.perils) p.mend?.() }
   /** The floor of pieces whose middle is nearest. */
   nearest(at: Vector3) { let best: Ground | undefined, d = Infinity; for (const f of this.floors) { const q = f.pos.distanceToSquared(at); if (q < d) { d = q; best = f } } return best }
   /** Is there something to stand on, a step up or down included, and will it be there in so many seconds? */
