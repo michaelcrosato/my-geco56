@@ -478,8 +478,8 @@ export class Hud {
     if (from) el.animate?.([{ transform: `translate(${(from.left + from.width / 2 - to.left - to.width / 2).toFixed(0)}px,${(from.top + from.height / 2 - to.top - to.height / 2).toFixed(0)}px) scale(${Math.min(3, from.height / Math.max(1, to.height)).toFixed(2)})`, opacity: 0.5 }, { transform: 'none', opacity: 1 }], move); else el.animate?.([{ transform: `scale(${this.one ? 1.2 : 1.7})`, opacity: 0 }, { transform: 'none', opacity: 1 }], move)
   }
   /**
-   * Who stands where, beside the scene that goes on: faces, places, scores, and what has changed since the last list. g.hud.standings('After round 2', g.players), or with { name, score, text, color, portrait }.
-   * It leaves after some seconds, with null, or when the next one comes. g.report({ scores }) waits for the players instead, g.win({ scores }) ends the round.
+   * Who stands where, while the scene goes on: faces, places, scores, and what has changed. g.hud.standings('After round 2', g.players), or with { name, score, text, color, portrait }.
+   * It leaves after some seconds, or with null. g.report({ scores }) waits for the players instead, g.win({ scores }) ends the round.
    */
   standings(title: string | null, scores: (Player | StandingOptions)[] = [], o: { /** Default 4. 0 stays until the next one or null. */ seconds?: number; /** A line below the list: 'Press a button to go on'. */ note?: string } = {}): void {
     const old = this.board; this.board = undefined; this.g.root.classList.toggle('ui-boarded', title !== null && !this.g.demo); this.ui.room.turn++; if (old) { old.classList.add('ui-out'); this.later(0.2, () => old.remove()) } if (title === null || this.g.demo) return

@@ -15,7 +15,7 @@ Hands, torch, hiding: docs guns. Outside: `g.world({ biome: 'pinewood', style: '
 | `real_stilt` · `real_pall` · `real_yoke` | 1.6 to 2.2 | a face between four poles · a coat of skin · two bodies, two legs |
 
 **Moves**, also for people: `twitch` `listen` `scream` `lunge` `lurch` `stalk` `rush` `smash`.
-**Still ones**: `real_frozen`, `real_mannequin` without a brain turn when nobody looks, with `.statue()` they come; ten poses: `it.rest = 'freeze_1'` … `10`. **Ceilings**: `it.cling()`.
+**Still ones**: `real_frozen`, `real_mannequin` without a brain turn when nobody looks, with `.statue()` they come; ten poses: `it.rest = 'freeze_1'` … `10`. **Ceilings**: `it.cling()`. Light: docs stealth.
 
 ## What frightens
 - **Calm, sign, threat, calm.** In the look horror brains do it alone (else `brain: { hunts: true }`): a cry far off, a visit, 20 to 40 s of peace, one at a time; sooner after a new goal, a shot, a generator (noise over 24). A chase you stage: `it.rest = 'listen'`, then `await it.play('scream'); g.brain(it, { kind: 'melee', relentless: true })`; bosses and `g.waves` do not wait. `g.on('hunt', (what, it) => …)`: `'sign' | 'visit' | 'leave'`.

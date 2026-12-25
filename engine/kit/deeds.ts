@@ -59,7 +59,7 @@ export function deedsStart(g: Game) {
     if (!gun?.o || gun.o.kind === 'melee') return; const o = gun.o, last = o.mag > 0 && gun.loaded === 0 && gun.spare <= 0, first = c.player?.local && !c.player.bot && c.player.camera.mode === 'first'
     if (last) c.emit('last_shot', gun); if (!dark(g) || o.color) return
     // For two frames the whole room is there, then the dark is darker.
-    R.flash ??= g.light({ pos: [0, -50, 0], color: '#ffc987', power: 0, range: 32 }); R.flash.pos.copy(c.eyes).addScaledVector(c.aim, 0.9); R.flash.pos.y += 0.25; R.peak = (24 + 7 * Math.min(3, o.recoil)) * (last ? 1.4 : 1); R.left = last ? 0.13 : 0.075
+    R.flash ??= g.light({ pos: [0, -50, 0], color: '#ffc987', power: 0, range: 32 }); R.flash._looks = true; R.flash.pos.copy(c.eyes).addScaledVector(c.aim, 0.9); R.flash.pos.y += 0.25; R.peak = (24 + 7 * Math.min(3, o.recoil)) * (last ? 1.4 : 1); R.left = last ? 0.13 : 0.075
     const p = R.flash.pos.clone().addScaledVector(c.aim, 0.1).setY(c.eyes.y - 0.12); g.fx?.('gun_smoke', p, { dir: c.aim, scale: 0.8 + o.recoil * 0.22 } as any); if (first) { c.player!.camera.shake(0.12 + 0.07 * Math.min(3, o.recoil)) }
     // Thunder: the same shot again, deep, out of the walls.
     const inside = isFinite((g as any).roofAt?.(c.pos) ?? Infinity), boom = typeof o.sfx === 'string' ? o.sfx : 'pistol'; g.sfx?.(boom, { at: c, volume: 0.55, pitch: 0.42 }); if (inside) { g.after(0.09, () => g.sfx?.(boom, { at: c, volume: 0.24, pitch: 0.5 })); g.after(0.24, () => g.sfx?.(boom, { at: c, volume: 0.1, pitch: 0.36 })) }

@@ -105,7 +105,7 @@ test('all items work, shields stop a hit, and a game adds its own', async () => 
 })
 
 test('mistakes say how to fix them', async () => {
-  const s = await play(`g.state.x = 1`, small)
+  const s = await play(`g.state.x = 1`, { ...small, config: 'physics: true' })
   const said = await s.eval((g) => { const say = (f) => { try { f(); return 'no error' } catch (e) { return e.message } }; return { kind: say(() => g.vehicle('kartt')), speed: say(() => g.vehicle('kart', { speeed: 3 })), style: say(() => g.vehicleModel({ kind: 'kart', style: 'bolted' })), points: say(() => g.track({ points: [[0, 0]] })), track: say(() => g.track({ style: 'asphallt' })), laps: say(() => g.race({ track: g.track({ seed: 1, scenery: 0 }), laps: 0 })), item: say(() => g.race({ track: g.track({ seed: 1, scenery: 0 }), items: { only: ['banana'] } })), cup: say(() => g.cup({ races: [] })) } })
   assert.match(said.kind, /Did you mean "kart"/); assert.match(said.speed, /speed/); assert.match(said.style, /bolt/); assert.match(said.points, /at least 3/); assert.match(said.track, /asphalt/); assert.match(said.laps, /from 1 up/); assert.match(said.item, /add/); assert.match(said.cup, /asphalt/); await s.close()
 })
