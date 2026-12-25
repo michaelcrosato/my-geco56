@@ -59,16 +59,18 @@ export const lawn: Station[] = [
       // A low wall on both sides, which climbs with them.
       const long = Math.hypot(x0 - x1, HILL.top), up = Math.atan2(HILL.top, x0 - x1); for (const s of [-1, 1]) y.block('rubble', [(x0 + x1) / 2, HILL.top / 2 - 0.05, z + s * 1.53], [0.46, 0.9, long + 0.3], { turn: RIGHT, tip: -up }).block('stone', [(x0 + x1) / 2 - Math.sin(up) * 0.46, HILL.top / 2 + 0.41, z + s * 1.53], [0.6, 0.12, long + 0.5], { turn: RIGHT, tip: -up, round: 0.03 })
       y.block('oak', [0, HILL.top + 0.06, SLIDE.from + 1.6 - 23], [SLIDE.wide + 0.3, 0.18, 3.3]) // where the chute begins
+      y.g.camera.hint({ at: y.to(0, 2, -11), size: [6, 9, 11], pitch: 0.52, distance: 5.8 }) // down the chute it looks after him
     } }),
   station({ id: 'lip', at: [-29, 8.5], face: BACK, from: [0, 11.6], post: [-2.4, 10.6], sign: 'The lip', moves: ['hill_slide'], bell: [0, 3.7, -3.9], say: 'Come down fast and jump off the lip. High enough for the bell?', show: 'sprint 1.6, jump 0.3, until land, run 0.4, stop 0.8',
     build(y) {
-      // The chute: its bed, two rims, and sides down to the grass.
-      const { from, to, wide } = SLIDE, w = wide / 2, N = 48, rows = Array.from({ length: N + 1 }, (_, i) => from + (to - from) * i / N), bed = [[w, 0.3], [w - 0.1, 0.28], [w - 0.3, 0.05], [w - 0.55, 0], [0.55 - w, 0], [0.3 - w, 0.05], [0.1 - w, 0.28], [-w, 0.3]], rim = [[w + 0.14, -9], [w + 0.14, 0.34], [w, 0.34], [w, 0.3]]
+      // The chute: its bed, two rims, and walls of rubble under them, down to the grass.
+      const { from, to, wide } = SLIDE, w = wide / 2, out = w + 0.14, N = 48, rows = Array.from({ length: N + 1 }, (_, i) => from + (to - from) * i / N), bed = [[w, 0.3], [w - 0.1, 0.28], [w - 0.3, 0.05], [w - 0.55, 0], [0.55 - w, 0], [0.3 - w, 0.05], [0.1 - w, 0.28], [-w, 0.3]], rim = [[out, -0.1], [out, 0.34], [w, 0.34], [w, 0.3]], under = [[out, -9], [out, -0.1]]
+      /** A cross-section, metres to the left and above the bed, drawn along the chute. What is far below ends in the ground. */
       const skin = (cut: number[][]) => {
         const pos: number[] = [], uv: number[] = [], idx: number[] = []; let run = 0
-        rows.forEach((z, i) => { if (i) run += Math.hypot(z - rows[i - 1], chute(z) - chute(rows[i - 1])); let s = 0; cut.forEach(([x, up], k) => { if (k) s += Math.hypot(x - cut[k - 1][0], Math.min(1, up - cut[k - 1][1])); pos.push(x, up < 0 ? -0.35 : chute(z) + up, z - 8.5); uv.push(s / 1.4, run / 1.4); if (i && k) { const a = i * cut.length + k, b = a - cut.length; idx.push(b - 1, a - 1, b, b, a - 1, a) } }) }); return sheet(pos, uv, idx)
-      }
-      y.shape('run', skin(bed)).shape('chalk', skin(rim)).shape('chalk', skin(rim.map(([x, up]) => [-x, up]).reverse())).block('run', [0, chute(to) / 2 - 0.05, to + 0.03 - 8.5], [wide + 0.28, chute(to) + 0.1, 0.06], { round: 0.005 })
+        rows.forEach((z, i) => { if (i) run += Math.hypot(z - rows[i - 1], chute(z) - chute(rows[i - 1])); let s = 0; const at = cut.map(([x, up]) => [x, Math.max(-0.35, chute(z) + up)]); at.forEach(([x, up], k) => { if (k) s += Math.hypot(x - at[k - 1][0], up - at[k - 1][1]); pos.push(x, up, z - 8.5); uv.push(s / 1.4, run / 1.4); if (i && k) { const a = i * cut.length + k, b = a - cut.length; idx.push(b - 1, a - 1, b, b, a - 1, a) } }) }); return sheet(pos, uv, idx)
+      }, right = (cut: number[][]) => cut.map(([x, up]) => [-x, up]).reverse()
+      y.shape('run', skin(bed)); for (const s of [rim, right(rim)]) y.shape('chalk', skin(s)); for (const s of [under, right(under)]) y.shape('rubble', skin(s)); y.block('run', [0, chute(to) / 2 - 0.05, to + 0.03 - 8.5], [wide + 0.28, chute(to) + 0.1, 0.06], { round: 0.005 })
     } }),
 
   station({ id: 'raft', at: [-6.5, -26.5], face: BACK, from: [0, 7.2], post: [-2.3, 5.5], sign: 'The raft', moves: ['jump'], say: 'Jump aboard and off again on the other side. The raft keeps moving, and so do you.', show: 'run 0.64, jump 0.25, until land, run 0.26, jump 0.25, until land, run 0.3, stop 0.6',
