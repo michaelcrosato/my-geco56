@@ -1,5 +1,5 @@
 // Realistic places with a past: asylum, bunker, outpost, plant, manor. A room is a short list: its own walls, floor and lamp, what stands
-// at the walls, in the middle and in corners, what hangs and what lies about. Wear (glsl.ts, surface.ts) does the rest.
+// at the walls, in the middle and in corners, what hangs and what lies about. Wear (wgsl.ts, surface.ts) does the rest.
 import { BufferGeometry, Color, Float32BufferAttribute } from 'three'
 import { toColor } from '../../core/math'
 import type { Dresser } from './dress'

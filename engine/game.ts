@@ -300,7 +300,7 @@ export class Game {
     if (this.entities.length === 3000) warn('There are 3000 entities.', 'Use g.scatter() for scenery, and e.remove() or life for bullets and debris.')
   }
   /** @internal Makes something; if that fails half-way, nothing of it stays behind. */
-  _make<T>(fn: () => T): T { const n = this.entities.length; try { return fn() } catch (e) { for (const x of this.entities.slice(n)) this._remove(x, true); throw e } }
+  _make<T>(fn: () => T): T { const n = this.entities.length; try { return fn() } catch (e) { for (const x of this.entities.slice(n)) try { this._remove(x, true) } catch { /* half made, so parts of it may be missing: what matters is why it was not made */ } throw e } }
   /** @internal */ _retag(e: Entity) {
     for (const [t, s] of this.byTag) if (!e.tags.has(t)) s.delete(e)
     for (const t of e.tags) { let s = this.byTag.get(t); if (!s) this.byTag.set(t, s = new Set()); s.add(e) }
@@ -360,6 +360,7 @@ async function start(g: Game) {
   await g.assets.load()
   g.installing = true; for (const p of g.plugins) await p.install?.(g); g.installing = false
   await g.assets.painted(g.render?.gpu)
+  /** Seconds that were played and not shown yet. */ let owed = 0
   const api = (window as any).__geco = {
     g, reports, ready: false, rested: 0, /** Seconds played so far, in all scenes together. */ played: 0, /** Set by the tools to stop a script that does not end. */ halt: '',
     /** Runs some seconds of game time as fast as possible, then draws once. */
@@ -368,9 +369,9 @@ async function start(g: Game) {
       for (let i = 1; i <= n; i++) {
         if (performance.now() - api.rested > 200) { await new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0) }); api.rested = performance.now() } // let the tools get a word in, also between many short runs
         if (api.halt) throw new Error(api.halt); if (g._leaving) g.paused = false; if (g.paused) { for (let k = Math.min(6, Math.ceil((n - i) / 12)); k > 0; k--) g._frame(STEP * 2, 1, false); break } // time stands still, but menus come and go
-        await g._tick(); api.played += STEP; if (i % 2 === 0) g._frame(STEP * 2, 1, false)
+        await g._tick(); api.played += STEP; owed += STEP; if (owed > STEP * 1.5) { g._frame(owed, 1, false); owed = 0 }
       }
-      if (draw) { await g.assets.settled(); g._frame(STEP, 1) }
+      if (draw) { await g.assets.settled(); g._frame(owed || 1e-3, 1); owed = 0 } // the display's time is the time that was played, however short the runs are
     },
     async tick(n = 1) { for (let i = 0; i < n; i++) { await g._tick(); api.played += STEP } },
     draw(dt = 1 / 60) { g._frame(dt, 1) },

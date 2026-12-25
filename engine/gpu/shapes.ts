@@ -121,10 +121,10 @@ export class Shapes {
 
 /** Which buffers a shader needs of a thing, and how it finds its attributes in them. */
 export interface Layout { key: string; buffers: GPUVertexBufferLayout[]; /** Places in the list of streams, -1 for the number of the thing. */ from: number[] }
-export function layoutOf(streams: Stream[], attrs: Attr[], where: string, dots = false): Layout {
+export function layoutOf(streams: Stream[], attrs: Attr[], where: string, dots = false, /** Every copy is a thing of its own. */ batch = false): Layout {
   const buffers: GPUVertexBufferLayout[] = [], from: number[] = []; let key = ''
   attrs.forEach((a, location) => {
-    if (a.name === 'slot') { from.push(-1); buffers.push({ arrayStride: 0, stepMode: 'instance', attributes: [{ shaderLocation: location, offset: 0, format: 'uint32' }] }); key += `${location}#`; return }
+    if (a.name === 'slot') { from.push(-1); buffers.push({ arrayStride: batch ? 4 : 0, stepMode: 'instance', attributes: [{ shaderLocation: location, offset: 0, format: 'uint32' }] }); key += `${location}#${batch ? 'b' : ''}`; return }
     const i = streams.findIndex((s) => s.fields.has(a.name)); if (i < 0) fail(`${where}: the shader wants the attribute "${a.name}", but the geometry has only ${[...new Set(streams.flatMap((s) => [...s.fields.keys()]))].map((x) => `"${x}"`).join(', ')}.`, `Give the geometry that attribute, or take "${a.name}" out of struct In.`)
     const s = streams[i], f = s.fields.get(a.name)!, whole = /int/.test(f.format), wants = /^(vec\d<?)?[iu]/.test(a.type.replace(/^vec(\d)([iu])$/, 'vec$1<$2')); if (whole !== wants) fail(`${where}: the attribute "${a.name}" ${whole ? 'holds whole numbers' : 'holds fractions'}, but struct In calls it ${a.type}.`, whole ? 'Use u32 or vec4u.' : 'Use f32, vec2f, vec3f or vec4f.')
     let b = from.indexOf(i); if (b < 0) { b = from.length; from.push(i); buffers.push({ arrayStride: s.stride, stepMode: dots ? 'instance' : s.step, attributes: [] }) }

@@ -10,6 +10,7 @@ import { closeBrowser } from '../tools/browser.mjs'
 import { compile, openPlay } from '../tools/session.mjs'
 import { balance } from '../tools/play.mjs'
 import { faint, sheets } from '../tools/sheet.mjs'
+import { typecheck } from '../tools/typecheck.mjs'
 
 const dirs = []; let n = 0
 test.after(async () => { await closeBrowser(); for (const d of dirs) fs.rmSync(d, { recursive: true, force: true }) })
@@ -33,6 +34,19 @@ test('play names what is wrong before it starts: types, a missing file, broken J
   assert.match((await geco('play', dir, 'nowhere.js')).out, /There is no script file nowhere\.js/); assert.ok(!fs.existsSync(old), 'the picture of an earlier run is gone')
   assert.match((await geco('play', dir, 't.log(1)', '--each', '{level:1}')).out, /--each is not JSON[\s\S]*Example/)
   const { out } = await geco('play', dir, 't.log("ran")', '--quality', 'low'); assert.match(out, /1 type error:[\s\S]*main\.ts:4[\s\S]*ran/)
+  // A word of another engine: the type check says ours, and so does the game when the types were cast away.
+  const foreign = await geco('play', make(LEVELS.replace('const hero =', "g.playSound('pop'); (g as any).random(0, 1); const hero ="), DATA), 't.log(1)', '--quality', 'low'); assert.match(foreign.out, /Property 'playSound' does not exist[\s\S]*Fix: Here it is g\.sfx\(/); assert.match(foreign.out, /playSound is not a function[\s\S]*Fix: Here it is g\.sfx\(/)
+})
+test('levels may come from tables: nobody has to cast words and positions, and real mistakes are still found', async () => {
+  const dir = path.join(ROOT, '.cache', 'tests', `tables-${process.pid}`); fs.mkdirSync(dir, { recursive: true })
+  const look = async (play) => { fs.writeFileSync(path.join(dir, 'main.ts'), `import { game } from 'geco'
+const L = [{ biome: 'meadow', time: 'dusk', weather: 'rain', music: 'battle', style: 'dungeon', look: 'cinematic', camera: 'iso', start: [0, 4], posts: [[1, 2], [3, 4]], foe: { kind: 'cat', hat: 'cap', brain: 'melee', event: 'found' } }], part = { size: [1, 2, 3], pos: [0, 1, 0] }
+game({ title: 'T', play(g) { const l = L[g.sceneParams.n ?? 0]\n${play}\n} })\n`); return typecheck({ dir, name: 'tables' }) }
+  try {
+    assert.deepEqual(await look(`g.world({ biome: l.biome, size: 90 }); g.sky({ time: l.time, weather: l.weather }); g.music({ style: l.music }); g.look(l.look); g.level(['####', '#..#', '####'], { style: l.style }); g.box(part)
+      const h = g.character('knight_m', { pos: l.start, control: true, camera: l.camera }), e = g.creature({ kind: l.foe.kind, hat: l.foe.hat }, { pos: l.start }); g.brain(e, { kind: l.foe.brain }); g.brain(e, l.foe.brain); g.camera.follow(h, l.camera); for (const p of l.posts) g.prop('barrel', { pos: p }); g.on(l.foe.event, () => {}); g.fx('dust', l.start)`), [])
+    for (const [code, says] of [["g.creature('kat')", /kat/], ["g.box({ posn: [1, 2] })", /posn/], ["g.sky({ time: 'dask' })", /dask/], ["g.box({ pos: 'here' })", /pos/], ["g.add(l.look)", /string/]]) { const t = await look(code); assert.equal(t.length, 1, code); assert.match(t[0], says) }
+  } finally { fs.rmSync(dir, { recursive: true, force: true }) }
 })
 test('a level started by a script counts like one from the menu', async () => {
   const s = await open(make(LEVELS, DATA)); const out = await run(s, `await t.start('play', { level: 'one', pace: 'Fast' }); t.move(0, 1); await t.until(() => g.over, 20); await t.wait(2); t.equal(g.save.$won.one.stars, 2); t.equal(g.option('pace'), 'Fast')

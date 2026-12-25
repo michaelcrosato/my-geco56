@@ -130,6 +130,8 @@ const literals = (t: TypeSpec): any[] => typeof t === 'string' ? [] : 'lit' in t
  * Checks an options object against the interface it is typed with, by name.
  * Unknown options, wrong types and NaN stop with a message that names the option and the fix.
  */
+/** g.creature takes two lists of options. What stands in the wrong one is told where it belongs. */
+const BESIDE: Record<string, [type: string, where: string]> = { CreatureLookOptions: ['CreatureOptions', "the second list, beside pos: g.creature({ kind: 'cat' }, { pos: [0, 3], #: … })"], CreatureOptions: ['CreatureLookOptions', "the first list, with the kind: g.creature({ kind: 'cat', #: … }, { pos: [0, 3] })"] }
 /** In check, shot and play a wrong option is reported and left out, so that one run finds them all. Everywhere else it stops the game. */
 const wrong = (what: string, fix: string) => { if ((globalThis as any).__GECO_TOOL?.lenient) report(new GecoError(what, fix)); else fail(what, fix) }
 export function check<T>(value: T, type: string, where: string): T {
@@ -144,6 +146,7 @@ export function check<T>(value: T, type: string, where: string): T {
     if (v === undefined) continue
     if (!p) {
       if (schema.open) continue
+      const pair = where.startsWith('g.creature') ? BESIDE[type] : undefined; if (pair && (SCHEMAS as Record<string, Schema>)[pair[0]]?.props[key]) { wrong(`${where}: "${key}" stands in the wrong list.`, `It belongs to ${pair[1].replace('#', key)}.`); delete (value as any)[key]; continue }
       const names = Object.keys(schema.props), also = (ALSO[key] ?? ALSO[key.toLowerCase()] ?? []).find((n) => names.includes(n))
       { wrong(`${where}: unknown option "${key}".`, also ? `Use "${also}"${schema.props[also].d ? `: ${schema.props[also].d}` : '.'}` : suggest(key, names) || `Options are: ${names.join(', ')}.`); delete (value as any)[key]; continue }
     }
@@ -165,9 +168,6 @@ function short(v: any) { try { const s = JSON.stringify(v); return s && s.length
 const LEGS = ['speed', 'walk', 'sprint', 'jump', 'jumps', 'turn', 'strafe', 'skills', 'plane', 'dashes', 'step', 'camera']
 /** Options for walking, given to something that has no legs. */
 export function legless(o: any, where: string) { if (o.control !== undefined || o.brain) return; const k = LEGS.find((n) => o[n] !== undefined); if (k) warn(`${where}: "${k}" does nothing, because this thing has no legs.`, 'Add control: true and the player steers it, or control: false and your code does, with move(dir) and jump().') }
-
-/** One of these words. TypeScript takes any text for it, because a table says { kind: 'cat' } and TypeScript reads that as some text: whoever has to cast such tables casts real mistakes away with them. A wrong word is told when the game runs, with the right ones. */
-export type Word<T extends string> = T | (string & { length: number })
 
 /** cat.expression = 'joy' would put a word where a call was, and nothing would ever change: that says so. Functions may still be put in their place. */
 export function callsStay(...classes: { prototype: object; name: string }[]) {

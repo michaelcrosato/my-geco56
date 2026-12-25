@@ -41,6 +41,8 @@ export interface MatchOptions {
   marks?: boolean
   /** Computer players take it easy on whoever is new or has just lost twice, and never come two at a time; the first falls of a newcomer are forgiven. Sharp ones (skill over 0.75) do not. Default true. */
   gentle?: boolean
+  /** Actions of your own that hurt or push, so that gentle computer players hold them back as well: ['slap', 'bump']. Known by themselves: attack, heavy, shove, push, dash, kick, punch, fire, shoot, throw, special, grab, slam. */
+  strikes?: string[]
   /** Plays in teams: gives the name of a player's team. Those of one team cannot hurt each other; without it everybody fights everybody. */
   team?: (p: Player) => string
   /** What a round is called on its card. Default 'Round'. A function names each: (n) => ['Thunder Drum', 'It tips to the heavy side']. Draw no card of your own: this one never meets the score. */
@@ -70,7 +72,7 @@ export class Match {
   private got = new Map<Player, number>(); private won = new Map<string, number>(); private kos = new Map<Player, number>(); private spirits = new Map<Player, Spirit>(); private spots = new Map<Player, Place>(); private lucky = new Set<Player>(); private ended: { by?: Player } | null = null; private lateAt = -1; private shut = -1; private ins = new Set<Player>(); private two = false; private alone = 0
   constructor(readonly g: Game, readonly o: MatchOptions) {
     if (o.arena && !(o.arena instanceof Entity)) check(o.arena, 'MatchArenaOptions', 'g.match → arena'); if (o.out && !['cloud', 'ghost', 'bet'].includes(o.out)) fail(`g.match: out is "${o.out}".`, "Use 'cloud', 'ghost', 'bet' or false.")
-    this.arena = new Arena(g, o.arena || undefined); if (o.marks !== false) this.marks = new Marks(g, (p) => !this.running || this.o.still === false || this.ins.has(p)); if (o.gentle !== false) this.guests = new Guests(g, () => this.time); if (o.replay !== false) g.replay?.keep(4.5)
+    this.arena = new Arena(g, o.arena || undefined); if (o.marks !== false) this.marks = new Marks(g, (p) => !this.running || this.o.still === false || this.ins.has(p)); if (o.gentle !== false) this.guests = new Guests(g, () => this.time, o.strikes); if (o.replay !== false) g.replay?.keep(4.5)
     g.update((dt) => this.tick(dt)); g.frame((dt: number) => { for (const s of this.spirits.values()) s.frame(dt); this.marks?.frame(dt, true); this.room(dt); if (this.wounds) this.health() }); g.onEnd(() => { this.told?.remove(); this.put?.remove(); this.marks?.end(); for (const s of this.spirits.values()) s.end() }); g.on('blow', (e: Entity, by?: Entity) => { const p = (e as any)?.player, q = (by as any)?.player; if (p && q) { this.arena.blame(p, q); this.struck.set(p, g.time) } }); g.on('hurt', (e: any, h?: { from?: any; amount: number }) => { const p = e?.player as Player | undefined, q = (h?.from?.player ?? h?.from?.owner?.player) as Player | undefined; if (p && h!.amount > 0 && !this.wounds) { this.wounds = true; this.board() } if (p && q && p !== q && h!.amount > 0) { this.arena.blame(p, q); this.struck.set(p, g.time) } })
     this.board(); g.after(0, () => void this.play())
   }
@@ -99,7 +101,7 @@ export class Match {
   /** Does leaving the arena put somebody out? Not where the game counts lives or points of its own, unless it names the floor. */
   private get strict() { const { o } = this; return o.arena !== false && (!!o.arena || !o.still && o.still !== false) }
   private tick(dt: number) {
-    for (const s of this.spirits.values()) s.tick(dt); this.arena.tick(dt); if (!this.running) return; const { o, g, arena: A } = this; this.time += dt; A.watch(); if (this.strict && A.ring > 1e6) this.guests?.edge((p) => this.struck.get(p) ?? -9)
+    for (const s of this.spirits.values()) s.tick(dt); for (const r of this.g.render?.rigs ?? []) r.also = [...this.spirits.values()].flatMap((s) => s.seen) /* whoever is out sees where they are */; this.arena.tick(dt); if (!this.running) return; const { o, g, arena: A } = this; this.time += dt; A.watch(); if (this.strict && A.ring > 1e6) this.guests?.edge((p) => this.struck.get(p) ?? -9)
     if (this.strict) for (const p of g.players) if (A.left(p, dt)) this.fell(p)
     // Whoever has just gone out, for whatever reason, is told about and gets something to do.
     if (o.still !== false) { const left = this.left; for (const p of this.ins) if (!left.includes(p)) { this.ins.delete(p); this.gone(p) } if (left.length) this.final = left }
@@ -178,7 +180,8 @@ export class Match {
       const c = o.countdown ?? 3
       if (c > 0) {
         const name = typeof o.label === 'function' ? o.label(this.n) : undefined, [title, text] = Array.isArray(name) ? name : [name, ''], what = `${typeof o.label === 'string' ? o.label : 'Round'} ${this.n}${o.rounds ? ` of ${o.rounds}` : ''}`, stake = this.stake(to) ?? ''
-        if (this.n === 1) g.after(0.12, () => this.sweep()); this.card(title ?? what, text || stake, title ? stake && text ? `${what} · ${stake}` : what : ''); if (this.n > 1) g.sfx?.('countdown', { pitch: 1 }); await this.beat(this.n === 1 || text ? 1.7 : 1.2)
+        const A = this.arena, news = this.n === 1 || !!title && title !== this.ground.title || Math.hypot(A.at.x - this.ground.x, A.at.z - this.ground.z) > 1.5 || Math.abs(A.r - this.ground.r) > 1.5; this.ground = { title, x: A.at.x, z: A.at.z, r: A.r }
+        if (news) g.after(0.12, () => this.sweep()); this.card(title ?? what, text || stake, title ? stake && text ? `${what} · ${stake}` : what : ''); if (this.n > 1) g.sfx?.('countdown', { pitch: 1 }); await this.beat(news || text ? 1.7 : 1.2)
         if (this.n === 1) for (let i = c; i > 0; i--) { this.card(String(i)); g.sfx?.('countdown', { pitch: 1 }); await g.wait(0.7) }
         this.card('Go!'); g.sfx?.('go'); g.after(0.6, () => { if (this.running) this.card() })
       }
@@ -203,6 +206,7 @@ export class Match {
   private beside = 0; private low = 0; private moved = false; private shown = false
   /** What is at stake: somebody needs one more. */
   private stake(to: number) { if (this.o.rounds || to < 2) return; const l = this.g.players.filter((p) => this.wins(p) === to - 1); return l.length === 1 ? `${this.o.team ? this.side(l[0]) : this.call(l[0])}: match point` : l.length > 1 ? 'Match point' : undefined }
+  /** Where the last round was: another place is shown first. */ private ground: { title?: string; x: number; z: number; r: number } = { x: 0, z: 0, r: 0 }
   /** The first look at the arena: round it and down to the players. */
   private sweep() {
     const { g, arena: A } = this, rig = g.camera; if (!g.render || g.render.rigs.length > 1 || rig.inShot || rig.mode === 'free' || rig.mode === 'first' || !(A.r > 1)) return; const r = Math.min(40, A.r * 2.1 + 5), y = A.at.y, y0 = rig.three.position, from: [number, number, number] = [A.at.x + r * 0.9, y + r * 0.35, A.at.z - r * 0.55], dx = y0.x - A.at.x, dz = y0.z - A.at.z, l = Math.hypot(dx, dz), far = Math.min(34, Math.max(l * 0.75, A.r * 1.5 + 2) * (rig.three.aspect < 1 ? 1.5 : 1)), to: [number, number, number] = [A.at.x + (l > 0.5 ? dx / l : 0) * far, y + Math.max(3, far * 0.72), A.at.z + (l > 0.5 ? dz / l : -1) * far]

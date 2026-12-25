@@ -2280,6 +2280,11 @@
      "doc": "Widens the view for a moment."
     },
     {
+     "name": "rival",
+     "sig": "rival: Entity",
+     "doc": ""
+    },
+    {
      "name": "roll",
      "sig": "roll: number",
      "doc": "Radians the view leans to one side."
@@ -4625,7 +4630,7 @@
     },
     {
      "name": "cutscene",
-     "sig": "cutscene(script: () => Promise<void> | void, o?: { skip?: boolean; bars?: boolean }): Promise<void>",
+     "sig": "cutscene(script: () => Promise<void> | void, o?: CutsceneOptions): Promise<void>",
      "doc": "Plays a scripted scene: black bars, no controls, no HUD. The player can skip it by holding any button or a finger, or with the Skip button on phones; the scene then runs 14 times faster to its end. Use camera.shot, g.say and g.wait inside: await g.cutscene(async () => { … }).",
      "file": "engine/kit/story.ts"
     },
@@ -5782,7 +5787,7 @@
     {
      "name": "triangles",
      "sig": "triangles: number",
-     "doc": ""
+     "doc": "Triangles drawn: with WebGPU about so many, only the card knows."
     },
     {
      "name": "uniforms",
@@ -5923,7 +5928,7 @@
     },
     {
      "name": "o",
-     "sig": "o: Required<Omit<GunOptions, 'model' | 'arms' | 'hit' | 'blast' | 'speed' | 'name' | 'color'>> & GunOptions",
+     "sig": "o: Required<Omit<GunOptions, 'model' | 'arms' | 'hit' | 'fit' | 'blast' | 'speed' | 'name' | 'color'>> & GunOptions",
      "doc": ""
     },
     {
@@ -8747,6 +8752,11 @@
      "doc": "Effects of a game's own over the finished picture, one after the other: effect('scan', 'fn paint(uv: vec2f, px: vec2f) -> vec4f { … }', { tMap: { value: null } }). tMap is the picture so far."
     },
     {
+     "name": "ahead",
+     "sig": "ahead(list: Shader[], on: Canvas): Promise<void>",
+     "doc": "Translates shaders in the background that will paint pictures like this one, and ends when they are there: then paint() holds nobody up."
+    },
+    {
      "name": "backdrop",
      "sig": "backdrop: number",
      "doc": "How strongly this view's backdrop fades, worked out from post.backdrop and the camera."
@@ -10460,7 +10470,7 @@
     {
      "name": "card",
      "sig": "card: Pic",
-     "doc": ""
+     "doc": "Gone once it is disposed of: whoever still wears it then sees an empty picture."
     },
     {
      "name": "dispose",
@@ -11379,6 +11389,11 @@
      "name": "count",
      "sig": "count: number",
      "doc": "How many maps share that way."
+    },
+    {
+     "name": "end",
+     "sig": "end(i: number, near: number, far?: number, focus?: number): number",
+     "doc": "Where the i-th map ends: the first takes what matters most, what the eye looks at and all before it; the others share the rest, each as many times longer than the one before."
     },
     {
      "name": "far",
@@ -17611,6 +17626,26 @@
     }
    }
   },
+  "CutsceneOptions": {
+   "doc": "",
+   "props": {
+    "skip": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Whether it can be skipped. Default true."
+    },
+    "bars": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "The black bars. Default true."
+    },
+    "once": {
+     "type": "string",
+     "optional": true,
+     "doc": "A name: with it the scene plays only the first time. Whoever tries again after a defeat, or goes on from a checkpoint behind it, is spared it; the script does not run then, so put nothing into it that the game needs. Quitting to the title starts anew."
+    }
+   }
+  },
   "DanceOptions": {
    "doc": "",
    "props": {
@@ -19728,6 +19763,11 @@
      "type": "(target: any, point: Vector3) => void",
      "optional": true,
      "doc": "Runs for everything it hits."
+    },
+    "fit": {
+     "type": "(model: Object3D) => void",
+     "optional": true,
+     "doc": "Adds to its model before it is taken in hand: a lamp, a gauge, a strap. fit: (model) => { model.add(lamp) }."
     }
    }
   },
@@ -21368,6 +21408,11 @@
      "type": "boolean",
      "optional": true,
      "doc": "Computer players take it easy on whoever is new or has just lost twice, and never come two at a time; the first falls of a newcomer are forgiven. Sharp ones (skill over 0.75) do not. Default true."
+    },
+    "strikes": {
+     "type": "string[]",
+     "optional": true,
+     "doc": "Actions of your own that hurt or push, so that gentle computer players hold them back as well: ['slap', 'bump']. Known by themselves: attack, heavy, shove, push, dash, kick, punch, fire, shoot, throw, special, grab, slam."
     },
     "team": {
      "type": "(p: Player) => string",
@@ -28883,6 +28928,11 @@
      "optional": true,
      "doc": "How the world ends. Default: what suits the biome."
     },
+    "horizon": {
+     "type": "Horizon",
+     "optional": true,
+     "doc": "What stands far away. Default: what suits the biome. High ones hide a low sun: for a sunrise over snow take { biome: 'snow', edge: 'none', horizon: 'plain' }, or 'sea'."
+    },
     "landmarks": {
      "type": "boolean | string[]",
      "optional": true,
@@ -29180,6 +29230,10 @@
   },
   "HoleTop": {
    "is": "'flat' | 'cut' | 'arch' | 'point'",
+   "doc": ""
+  },
+  "Horizon": {
+   "is": "'plain' | 'sea' | 'peaks' | 'hills' | 'mesas' | 'dunes' | 'islands' | 'spires' | 'craters'",
    "doc": ""
   },
   "HudAnchor": {

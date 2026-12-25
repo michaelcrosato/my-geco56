@@ -2,6 +2,7 @@
 import { BufferAttribute, BufferGeometry, Color, CylinderGeometry, DynamicDrawUsage, Float32BufferAttribute, IcosahedronGeometry, InstancedMesh, Matrix4, MeshStandardMaterial, OctahedronGeometry, Quaternion, Vector3 } from 'three'
 import type { Game } from '../game'
 import { Rng, fxRng } from '../core/math'
+import { hook, type Hook } from '../gpu/shader'
 import type { Layer } from './recipe'
 
 interface BitKind { geo: () => BufferGeometry; rough: number; metal: number; /** Every face is flat. */ facets?: 1; glow?: number; /** Falls like a leaf. */ flutter?: number; /** Rests this far above the ground, for a piece of size 1. */ rest: number; /** Lies flat when it lands. */ flat?: 1 }
@@ -47,12 +48,13 @@ const S = 27, _m = new Matrix4(), _q = new Quaternion(), _v = new Vector3(), _s 
 /** x y z, speed, turn (4), spin (3), size, age, life, floor, rest, tallness, seed, layer number, emitter, orbit */
 const enum B { x, y, z, vx, vy, vz, qx, qy, qz, qw, sx, sy, sz, size, age, life, floor, rest, flutter, seed, layer, em, still, bounce, drag, gravity, wind }
 
+/** What shines by itself does so in its own colour. */
+const GLOW: Hook = { name: 'bits', surface: 's.glow *= v.color.rgb;' }
 class Heap {
   readonly mesh: InstancedMesh; readonly d: Float32Array; n = 0
   constructor(readonly kind: BitKind, readonly cap: number, shadow: boolean) {
-    // All kinds wear one shader, so that one empty heap makes it ready for every effect of the game.
-    const m = new MeshStandardMaterial({ roughness: kind.rough, metalness: kind.metal, emissive: 0xffffff, emissiveIntensity: kind.glow ?? 0 }); let geo = kind.geo(); if (kind.facets) { if (geo.index) geo = geo.toNonIndexed(); geo.computeVertexNormals() }
-    { const own = m.onBeforeCompile; m.onBeforeCompile = function (this: any, sh, r) { own.call(this, sh, r); sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance *= vColor.rgb;') }; m.customProgramCacheKey = () => 'geco-bit' }
+    // All kinds wear one shader and have the same numbers at their corners, so that one empty heap makes it ready for every effect of the game.
+    const m = hook(new MeshStandardMaterial({ roughness: kind.rough, metalness: kind.metal, emissive: 0xffffff, emissiveIntensity: kind.glow ?? 0 }), GLOW); let geo = kind.geo(); if (kind.facets) { if (geo.index) geo = geo.toNonIndexed(); geo.computeVertexNormals() } geo.deleteAttribute('uv')
     this.mesh = new InstancedMesh(geo, m, cap); this.mesh.instanceMatrix.setUsage(DynamicDrawUsage); this.mesh.setColorAt(0, _c.set(0xffffff)); this.mesh.instanceColor!.setUsage(DynamicDrawUsage)
     this.mesh.frustumCulled = false; this.mesh.castShadow = shadow; this.mesh.receiveShadow = true; this.mesh.count = 0; this.mesh.name = 'bits'; this.mesh.userData.noCollide = true; this.d = new Float32Array(cap * S)
   }
@@ -60,7 +62,7 @@ class Heap {
 export class Bits {
   private heaps = new Map<BitName, Heap>(); private layers: Layer[] = []; private index = new Map<Layer, number>()
   constructor(readonly g: Game, private shed: (l: Layer, x: number, y: number, z: number, vx: number, vy: number, vz: number, em: number, scale: number, many: boolean) => void) {}
-  /** Puts an empty heap into the scene while it is made ready, so that the first chip of a fight does not hold the picture. */ ready() { this.held = 4; this.g.scene.add(this.heap('rock').mesh) }
+  /** Puts two empty heaps into the scene while it is made ready, a solid and a thin one: so the first chip of a fight is there at once. */ ready() { this.held = 4; this.g.scene.add(this.heap('rock').mesh, this.heap('leaf').mesh) }
   private held = 0
   get count() { let n = 0; for (const h of this.heaps.values()) n += h.n; return n }
   private heap(name: BitName) { let h = this.heaps.get(name); if (!h) { const q = this.g.render.quality; this.heaps.set(name, h = new Heap(BITS[name], q.name === 'low' ? 160 : 400, q.name === 'high' || q.name === 'ultra')) } return h }

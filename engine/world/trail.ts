@@ -28,7 +28,7 @@ export class Trail {
   /** For the shaders that #include trail. */ readonly list: List; /** Who presses the grass now: x, y, z and how wide around. */ readonly who = Array.from({ length: MOST }, () => new Vector4()); n = 0; private work: Work
   readonly device: GPUDevice
   constructor(gpu: Gpu) {
-    const { device } = gpu, buffer = device.createBuffer({ label: 'trail', size: POINTS * POINTS * 8, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }); this.device = device; this.list = { buffer, type: 'array<vec2u>' }
+    const { device } = gpu, buffer = device.createBuffer({ label: 'trail', size: POINTS * POINTS * 8, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC }); this.device = device; this.list = { buffer, type: 'array<vec2u>' }
     this.work = new Work(gpu, { name: 'press', code: PRESS, uniforms: { uWho: { value: this.who } }, lists: { trail: { ...this.list, write: true } } })
   }
   add(x: number, y: number, z: number, r: number) { if (this.n < MOST) this.who[this.n++].set(x, y, z, Math.min(r, 2.9)) }

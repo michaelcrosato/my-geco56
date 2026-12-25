@@ -85,14 +85,21 @@ export class Pipeline {
   /** @internal before the card is given up: lets go of the pictures it draws on, which are made when they are next needed */ rest() { this.drop(); this.sunMap?.dispose(); this.coneMap?.dispose(); this.sunMap = this.coneMap = undefined; this.fresh = true }
   /** One of the shaders in passes.ts. Those that run several times in one picture get one each. */
   private fx(name: keyof typeof PASSES, i = 0): Shader { const key = name + i; let x = this.made.get(key); if (!x) this.made.set(key, x = PASSES[name]()); return x }
+  /** @internal What the solid scene is drawn on. Whoever draws it on something else of the same make needs no other shaders. */
+  get canvas(): Pick<Canvas, 'formats' | 'depthFormat' | 'samples'> { const many = this.quality.msaa > 0; return { formats: [HDR], depthFormat: many ? 'depth32float' : stencilled(this.gpu), samples: many ? 4 : 1 } }
   /** Shapes that some meshes have instead while shadows are drawn. */ set shades(m: Map<Mesh, BufferGeometry>) { this.drawer.shades = m }
-  /** @internal Frees all pictures it draws on: from now on they have another size. */ drop() { for (const s of this.sets.values()) s.dispose(); this.sets.clear() }
+  /** @internal Frees all pictures it draws on: from now on they have another size. Shaders that wore one let go of it: some are not given a new one at once, such as the grade its ink when the look has none any more. */
+  drop() { for (const s of this.sets.values()) s.dispose(); this.sets.clear(); for (const x of this.made.values()) for (const u of Object.values(x.uniforms)) if (u.value?.isSheet && !this.meter.includes(u.value)) u.value = null }
   private targets(w: number, h: number): Targets { const key = `${w}x${h}x${this.quality.msaa}x${this.quality.ao}`; let t = this.sets.get(key); if (!t) { if (this.sets.size > 3) this.drop(); this.sets.set(key, t = new Targets(this.gpu, w, h, this.quality)) } return t }
+  /** What runs a shader over a whole target. */
+  private pipeOf(x: Shader, on: Canvas, depth = false) { const { gpu } = this, d = gpu.dress(x); return gpu.pipe(d.program(NOBODY, 'solid', on.samples), d.layout, BARE, d.state('solid'), 'triangle-list', false, depth ? on : { ...on, depthFormat: undefined }, 'solid') }
   /** Runs a shader over a whole target. */
   private run(x: Shader, on: Canvas, o: { clear?: boolean; depth?: boolean; rect?: [number, number, number, number]; only?: [number, number, number, number]; last?: boolean } = {}) {
-    const { gpu } = this, d = gpu.dress(x), was = gpu.patient; gpu.patient = true; const p = gpu.pipe(d.program(NOBODY, 'solid', on.samples), d.layout, BARE, d.state('solid'), 'triangle-list', false, o.depth ? on : { ...on, depthFormat: undefined }, 'solid'); gpu.patient = was
-    const pass = gpu.pass(on, { label: x.name, clear: o.clear ? [0, 0, 0, 1] : null, depth: o.depth ? 'clear' : 'none', last: o.last }); if (o.rect) pass.setViewport(...o.rect, 0, 1); if (o.only) pass.setScissorRect(...o.only); pass.setPipeline(p.made!); pass.setBindGroup(0, this.group, [this.at0]); pass.setBindGroup(1, d.group); pass.draw(3); pass.end()
+    const { gpu } = this, was = gpu.patient; gpu.patient = true; const p = this.pipeOf(x, on, o.depth); gpu.patient = was
+    const pass = gpu.pass(on, { label: x.name, clear: o.clear ? [0, 0, 0, 1] : null, depth: o.depth ? 'clear' : 'none', last: o.last }); if (o.rect) pass.setViewport(...o.rect, 0, 1); if (o.only) pass.setScissorRect(...o.only); pass.setPipeline(p.made!); pass.setBindGroup(0, this.group, [this.at0]); pass.setBindGroup(1, gpu.dress(x).group); pass.draw(3); pass.end()
   }
+  /** Translates shaders in the background that will paint pictures like this one, and ends when they are there: then paint() holds nobody up. */
+  async ahead(list: Shader[], on: Canvas) { const { gpu } = this, was = gpu.patient; gpu.patient = false; try { for (const x of list) this.pipeOf(x, on) } finally { gpu.patient = was } await Promise.all(gpu.pending()) }
   /** Runs a shader over a whole target, as part of the recording that is open. For pictures made outside a frame. */
   pass(x: Shader, on: Canvas, o: { clear?: boolean; rect?: [number, number, number, number]; /** Only these pixels of it. */ only?: [number, number, number, number] } = {}) { this.group = this.gpu.group0({}, true); this.at0 = this.gpu.eye(this.casting); this.run(x, on, o) }
   /** The same as a recording of its own: a picture that is painted once. side: of a cube; slice: of a block. */
@@ -123,7 +130,7 @@ export class Pipeline {
     if (this.lights.sky.lengthSq() + this.lights.ground.lengthSq() > 0) { GLOBALS.gHemiSky.value.add(this.lights.sky); GLOBALS.gHemiGround.value.add(this.lights.ground) }
     const at = this.at0 = gpu.eye(E), maps = { sunMap: this.sunMap?.card.view, lampMap: this.coneMap?.card.view }; if (this.lights.sky.lengthSq() + this.lights.ground.lengthSq() > 0) { GLOBALS.gHemiSky.value.sub(this.lights.sky); GLOBALS.gHemiGround.value.sub(this.lights.ground) }
     // 1. everything solid
-    const bg = scene.background as any, back = bg?.isColor ? _c.copy(bg) : _c.set(0, 0, 0), solid = drawer.pick('solid', this.sight, drawer.on(T.solid)), full: GPUBindGroupEntry[] = []; void full
+    const bg = scene.background as any, back = bg?.isColor ? _c.copy(bg) : _c.set(0, 0, 0), solid = drawer.pick('solid', this.sight, drawer.on(T.solid))
     { const pass = gpu.pass(T.solid, { label: 'solid', clear: [back.r, back.g, back.b, 1], noResolve: T.byHand, keepFine: T.byHand, first: gpu.count.passes === 0 }); drawer.draw(pass, solid, this.sight, gpu.group0(maps), at); pass.end() }
     // from here on the depth and the picture behind can be read
     this.group = gpu.group0(maps); if (T.fineDepth) { const x = this.fx('depth'); x.uniforms.fine.value = T.fineDepth; this.run(x, T.onDepth, { depth: true }) } this.group = gpu.group0({ ...maps, sceneDepth: T.depth.card.view })
@@ -226,6 +233,7 @@ export class Pipeline {
     } finally { gpu.patient = was }
   }
 }
+const stencilled = (gpu: Gpu): GPUTextureFormat => gpu.device.features.has('depth32float-stencil8') ? 'depth32float-stencil8' : 'depth24plus-stencil8'
 const NONE = new Uint32Array(4), flag = (x: Shader, k: string, v: number) => { if (x.flags[k] !== v) { x.flags[k] = v; x.needsUpdate = true } }
 /** A sheet as something to draw on. */
 export const face = (s: Sheet, i = 0): Canvas => ({ w: s.w, h: s.h, colors: [s.faces[i]], fine: [], formats: [s.made], samples: s.samples })
@@ -234,7 +242,7 @@ class Targets {
   /** The solid scene as the card draws it. */ solid: Canvas; fine?: Sheet; fineDepth?: Sheet; color: Sheet; depth: Sheet; depthFace: GPUTextureView; onDepth: Canvas; /** The samples of a pixel are put together by our own shader and not by the card. */ byHand: boolean
   copy: Sheet; ao: Sheet[] = []; beams: Sheet[] = []; bloom: Sheet[] = []; glow: Sheet[] = []; rays: Sheet[] = []; private all: Sheet[] = []
   constructor(private gpu: Gpu, readonly w: number, readonly h: number, q: Quality) {
-    const half = (x: number, k: number) => Math.max(1, Math.round(x / k)), hdr = (name: string, a: number, b: number) => this.sheet(name, a, b, HDR), stencil: GPUTextureFormat = gpu.device.features.has('depth32float-stencil8') ? 'depth32float-stencil8' : 'depth24plus-stencil8'
+    const half = (x: number, k: number) => Math.max(1, Math.round(x / k)), hdr = (name: string, a: number, b: number) => this.sheet(name, a, b, HDR), stencil = stencilled(gpu)
     this.color = hdr('scene', w, h); this.depth = this.sheet('depth', w, h, stencil); this.depthFace = this.depth.tex.createView(); this.onDepth = { w, h, colors: [], fine: [], depth: this.depthFace, formats: [], depthFormat: stencil, samples: 1 }; this.byHand = q.ao
     if (q.msaa) { this.fine = this.sheet('scene, four samples', w, h, HDR, { samples: 4 }); this.fineDepth = this.sheet('depth, four samples', w, h, 'depth32float', { samples: 4 }); this.solid = { w, h, colors: [this.color.faces[0]], fine: [this.fine.faces[0]], depth: this.fineDepth.faces[0], formats: [HDR], depthFormat: 'depth32float', samples: 4 } }
     else { if (this.byHand) this.fine = undefined; const c = this.byHand ? hdr('scene before', w, h) : this.color; this.solid = { ...face(c), depth: this.depthFace, depthFormat: stencil }; if (this.byHand) this.before = c }

@@ -42,6 +42,15 @@ test('geometries of every kind are drawn: whole numbers, shared buffers, parts, 
   const wide = () => s.eval(async (g) => { const { w, h, data } = await g.render.pixels(); let n = 0; for (let y = 0; y < h * 0.45; y++) for (let x = 0; x < w; x++) { const i = (y * w + x) * 4; if (data[i] > 150 && data[i + 1] > 60 && data[i + 1] < 190 && data[i + 2] < 110) n++ } return n }), was = await wide(); await s.eval((g) => { const p = g.state.moves.attributes.position; for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) * 3); p.needsUpdate = true }); await s.run(0.05); assert.ok(await wide() > was * 1.8, `${was} pixels, then ${await wide()}`)
   assert.deepEqual([...await s.errors(true), ...s.complaints], []); await s.close()
 })
+test('a batch draws each copy where it stands and in its own colour, with a ready material and with a shader of the game', async () => {
+  const mats = `new THREE.MeshBasicMaterial({ side: 2 }), new Shader({ name: 'own', side: 2, code: '#include object\\nstruct In { position: vec3f, slot: u32 }\\nstruct Vary { color: vec4f }\\n@vertex fn corner(in: In) -> Vary { let o = thing(in.slot); var v: Vary; v.color = o.color; v.clip = g.viewProj * vec4f(place(o, in.position), 1); return v; }\\n@fragment fn paint(v: Vary) -> @location(0) vec4f { return vec4f(v.color.rgb, 1); }' })`
+  for (const webgl of [false, true]) {
+    const s = await play(`${STILL}; g.scene.background = new THREE.Color(0); g.state.batches = [${mats}].map((mat, k) => { const b = new THREE.BatchedMesh(3, 100, 200, mat), flat = b.addGeometry(new THREE.PlaneGeometry(1, 1)), round = b.addGeometry(new THREE.CircleGeometry(0.6, 12))
+      for (const [i, c] of ['#ff0000', '#00ff00', '#0000ff'].entries()) { const n = b.addInstance(i === 1 ? round : flat); b.setMatrixAt(n, new THREE.Matrix4().setPosition(2.05 - i * 2.05, 1.7 - k * 1.4, 0)); b.setColorAt(n, new THREE.Color(c)) } g.scene.add(b); return b })`, { ...SMALL, imports: 'Shader', tool: { webgl } })
+    await s.run(0.1); const { at, calls } = await s.eval(async (g) => { const { w, h, data } = await g.render.pixels(), at = [0.35, 0.65].map((y) => [0.25, 0.5, 0.75].map((x) => { const i = (Math.floor(y * h) * w + Math.floor(x * w)) * 4; return [...data.slice(i, i + 3)] })), all = g.render.info.calls; for (const b of g.state.batches) b.visible = false; await __geco.run(0.1); return { at, calls: all - g.render.info.calls } })
+    at.forEach((row, k) => row.forEach((c, i) => c.forEach((v, j) => assert.ok(j === i ? v > 120 : v < 90, `${webgl ? 'WebGL2' : 'WebGPU'}, ${k ? 'own shader' : 'ready material'}, copy ${i}: ${c}`)))); assert.equal(calls, 4, 'copies of one shape share a draw call'); assert.deepEqual([...await s.errors(true), ...s.complaints], []); await s.close()
+  }
+})
 test('mistakes in shaders and materials name the line and the way out', async () => {
   const s = await play(`g.add(new THREE.Mesh(new THREE.BoxGeometry(), hook(new THREE.MeshStandardMaterial(), { name: 'odd', surface: 's.albedo *= nonsense;' })), { pos: [0, 1, 0] })
     g.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.ShaderMaterial({ fragmentShader: 'void main() {}' })), { pos: [2, 1, 0] }); const old = new THREE.MeshBasicMaterial(); old.onBeforeCompile = () => {}; g.add(new THREE.Mesh(new THREE.BoxGeometry(), old), { pos: [4, 1, 0] })
@@ -78,4 +87,12 @@ test('the sun has sharp shadows near and coarse ones far away, further for games
   const s = await play(`g.sky({ time: 14, shadows: 600 }); g.plane({ size: 900 }); g.camera.look([0, 3, -8], [0, 1, 0])`, { tool: { quality: 'high' } }); await s.run(0.1)
   const r = await s.eval((g) => { const u = g.render.sun, P = g.render.pipeline, count = () => { __geco.draw(); return g.render.info.passes }; const ends = u.parts.slice(0, u.count).map((p) => p.end), size = u.parts.slice(0, u.count).map((p) => p.r), all = count(); P.lazy = true; const seen = []; for (let i = 0; i < 9; i++) seen.push(all - (g.tool.hold = false, count())); g.tool.hold = true; return { ends, size, seen } })
   assert.equal(r.ends.length, 3); assert.equal(r.ends[2], 600); assert.ok(r.ends[0] < 60 && r.ends[1] > r.ends[0] * 2); assert.ok(r.size[0] < r.size[1] && r.size[1] < r.size[2]); assert.ok(r.seen.some((n) => n === 2) && r.seen.some((n) => n < 2), `passes saved: ${r.seen}`); assert.deepEqual(await s.errors(true), []); await s.close()
+})
+test('the quality can change while a game runs, and the window too: the picture stays, as bright as it was', async () => {
+  const s = await play(`g.sky({ time: g.sceneParams.time }); g.plane({ size: 200, mat: '#7f8f5a' }); g.box({ pos: [0, 1, 6], size: 2, mat: '#c44' }); g.camera.look([0, 2, -6], [0, 1, 4], 60)`, { ...SMALL, tool: { quality: 'high', params: { time: 11 } } })
+  const bright = () => s.eval(async (g) => { await window.__geco.run(0.2); const { data } = await g.render.pixels(); let n = 0; for (let i = 0; i < data.length; i += 4) n += data[i] + data[i + 1] + data[i + 2]; return n / data.length }), was = await bright(); assert.ok(was > 60, `${was}`)
+  for (const q of ['low', 'high', 'medium']) { await s.eval((g, q) => g.render.setQuality(q), q); const now = await bright(); assert.ok(Math.abs(now / was - 1) < 0.05, `${q}: ${now.toFixed(1)}, it was ${was.toFixed(1)}`) }
+  // At night nothing draws shafts of light: a new size must not leave the old ones in use.
+  await s.eval((g) => { g.render.setQuality('high'); g.sky.set({ time: 23 }, 0) }); const night = await bright(); await s.page.setViewportSize({ width: 200, height: 150 }); const small = await bright(); assert.ok(small > night * 0.8 && small < night * 1.25, `${small.toFixed(1)}, it was ${night.toFixed(1)}`)
+  assert.deepEqual(await s.errors(true), []); await s.close()
 })

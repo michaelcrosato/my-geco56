@@ -4,6 +4,8 @@
 
 type GL = WebGL2RenderingContext
 interface Translator { memory: WebAssembly.Memory; room(n: number): number; read(at: number, n: number): number; forget(i: number): void; write(i: number, fragment: number, at: number, n: number): number; out_at(): number; out_size(): number }
+/** skip: the first copy that its pointers aim at, if it has any that belong to copies. */
+type Corners = WebGLVertexArrayObject & { skip?: number }
 /** rows: what shaders read at will lies in a texture, four numbers per point. */
 interface Buf { id: number; size: number; label: string; target: number; gl: WebGLBuffer | null; rows?: Tex; copy?: Uint8Array<ArrayBuffer>; arrays: Set<string>; destroy(): void }
 interface Tex { id: number; width: number; height: number; depthOrArrayLayers: number; mipLevelCount: number; sampleCount: number; dimension: string; format: string; label: string; target: number; gl: WebGLTexture; levels: string; frames: Set<string>; twin?: Tex; gone: boolean; createView(d?: GPUTextureViewDescriptor): View; destroy(): void }
@@ -57,7 +59,7 @@ export async function standIn(canvas: HTMLCanvasElement, hold: boolean, bytes: (
   // ---- the state of the card, changed only where it differs ----
   const now: Record<string, unknown> = {}, set = (k: string, v: unknown, f: () => void) => { if (now[k] !== v) { now[k] = v; f() } }, able = (cap: number, on: boolean) => set('e' + cap, on, () => on ? gl.enable(cap) : gl.disable(cap)), cut = (on: boolean) => able(gl.SCISSOR_TEST, on)
   const masks = (color: number, depth: boolean) => { set('color', color, () => gl.colorMask(!!(color & 1), !!(color & 2), !!(color & 4), !!(color & 8))); set('depth', depth, () => gl.depthMask(depth)) }
-  const unitOn: (Tex | null)[] = Array(UNITS).fill(null), samplerOn: (WebGLSampler | null)[] = Array(UNITS).fill(null), blockOn: (Buf | null)[] = [], blockAt: number[] = [], arrays = new Map<string, WebGLVertexArrayObject>(), frames = new Map<string, WebGLFramebuffer>()
+  const unitOn: (Tex | null)[] = Array(UNITS).fill(null), samplerOn: (WebGLSampler | null)[] = Array(UNITS).fill(null), blockOn: (Buf | null)[] = [], blockAt: number[] = [], arrays = new Map<string, Corners>(), frames = new Map<string, WebGLFramebuffer>()
   let unit = -1, program: Program | null = null, worn: Program | null = null, array: WebGLVertexArrayObject | null = null, arrayKey = '', frame: WebGLFramebuffer | null = null
   const wearArray = (a: WebGLVertexArrayObject | null, key: string) => { arrayKey = key; if (array !== a) gl.bindVertexArray(array = a) }
   const show = (at: number, t: Tex) => { if (unit !== at) gl.activeTexture(gl.TEXTURE0 + (unit = at)); if (unitOn[at] !== t) { gl.bindTexture(t.target, t.gl); unitOn[at] = t } }, spare = (t: Tex) => show(SPARE, t)
@@ -111,7 +113,7 @@ export async function standIn(canvas: HTMLCanvasElement, hold: boolean, bytes: (
     const key = (fragment ? 'f ' : 'v ') + entry; let x = m.made.get(key); if (x) return x; if (m.id < 0 && !m.error) study(m); if (m.error) throw new Error(m.error); const bad = naga.write(m.id, fragment ? 1 : 0, ...give(entry)), out = said(); if (bad) throw new Error(`it cannot be said in GLSL: ${out}`)
     const at = out[0] === '\n' ? -1 : out.indexOf('\n\n'), head = (at < 0 ? '' : out.slice(0, at)).split('\n').map((l) => l.split(' ')), take = (k: string): any => head.filter((l) => l[0] === k).map((l) => [l[1], ...l.slice(2).map(Number)]); let code = out.slice(at < 0 ? 1 : at + 2)
     for (const k in LACKS) if (code.includes(k + '(')) code = code.replace('precision highp int;', (x) => `${x}\n${LACKS[k]}`)
-    if (clip) code = code.replace('gl_Position.yz = vec2(-gl_Position.y, gl_Position.z * 2.0 - gl_Position.w);', 'gl_Position.y = -gl_Position.y;') // the card can keep depth as WebGPU does
+    if (clip) code = code.replaceAll('gl_Position.yz = vec2(-gl_Position.y, gl_Position.z * 2.0 - gl_Position.w);', 'gl_Position.y = -gl_Position.y;') // the card can keep depth as WebGPU does
     m.made.set(key, x = { code, pics: take('t'), blocks: take('u') }); return x
   }
   const make = (d: any): Program => {
@@ -148,17 +150,19 @@ export async function standIn(canvas: HTMLCanvasElement, hold: boolean, bytes: (
     able(gl.STENCIL_TEST, !!f); if (f) { gl.stencilFunc(TESTS[f.compare ?? 'always'], ref, s.stencilReadMask ?? 255); gl.stencilOp(STENCIL[f.failOp ?? 'keep'], STENCIL[f.depthFailOp ?? 'keep'], STENCIL[f.passOp ?? 'keep']); gl.stencilMask(s.stencilWriteMask ?? 255) }
     able(gl.CULL_FACE, cull !== 'none'); if (cull !== 'none') set('cull', cull, () => gl.cullFace(cull === 'front' ? gl.FRONT : gl.BACK)); const cw = prim.frontFace === 'cw'; set('front', cw, () => gl.frontFace(cw ? gl.CCW : gl.CW)) // the picture is upside down, and so are its triangles
   }
-  /** Where a program finds its corners. skip: the first copy that is drawn. */
+  /** Says where in a buffer the attributes of a program lie. */
+  const point = (l: any, b: Buf, from: number) => {
+    gl.bindBuffer(gl.ARRAY_BUFFER, b.gl); for (const { format, offset, shaderLocation: to } of l.attributes) {
+      const [, kind, bits, n = 1] = /^([a-z]+)(8|16|32)(?:x(\d))?$/.exec(format)!, type = kind === 'float' ? bits === '16' ? F16 : F32 : kind[0] === 'u' ? bits === '8' ? U8 : bits === '16' ? U16 : U32 : bits === '8' ? S8 : bits === '16' ? S16 : S32; gl.enableVertexAttribArray(to)
+      if (kind.endsWith('int')) gl.vertexAttribIPointer(to, +n, type, l.arrayStride, from + offset); else gl.vertexAttribPointer(to, +n, type, kind.endsWith('norm'), l.arrayStride, from + offset); if (l.stepMode === 'instance') gl.vertexAttribDivisor(to, 1)
+    }
+  }
+  /** Where a program finds its corners. skip: the first copy that is drawn; WebGL2 always begins with the first in the buffer, so the pointers move on. */
   const corners = (p: Program, vb: Buf[], vo: number[], ix: Buf | null, skip: number) => {
-    const list = p.d.vertex.buffers ?? [], at = (i: number) => vo[i] + (list[i].stepMode === 'instance' ? skip * list[i].arrayStride : 0); let key = `${p.layout}|${ix ? ix.id : 0}`; for (let i = 0; i < list.length; i++) if (list[i].arrayStride) key += `,${vb[i].id} ${at(i)}`
-    if (key === arrayKey) return; const old = arrays.get(key); if (old) return wearArray(old, key); const a = gl.createVertexArray()!; arrays.set(key, a); wearArray(a, key); if (ix) { gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ix.gl); ix.arrays.add(key) }
-    list.forEach((l: any, i: number) => {
-      if (!l.arrayStride) return; gl.bindBuffer(gl.ARRAY_BUFFER, vb[i].gl); vb[i].arrays.add(key)
-      for (const { format, offset, shaderLocation: to } of l.attributes) {
-        const [, kind, bits, n = 1] = /^([a-z]+)(8|16|32)(?:x(\d))?$/.exec(format)!, type = kind === 'float' ? bits === '16' ? F16 : F32 : kind[0] === 'u' ? bits === '8' ? U8 : bits === '16' ? U16 : U32 : bits === '8' ? S8 : bits === '16' ? S16 : S32; gl.enableVertexAttribArray(to)
-        if (kind.endsWith('int')) gl.vertexAttribIPointer(to, +n, type, l.arrayStride, at(i) + offset); else gl.vertexAttribPointer(to, +n, type, kind.endsWith('norm'), l.arrayStride, at(i) + offset); if (l.stepMode === 'instance') gl.vertexAttribDivisor(to, 1)
-      }
-    })
+    const list: any[] = p.d.vertex.buffers ?? []; let key = `${p.layout}|${ix ? ix.id : 0}`; for (let i = 0; i < list.length; i++) if (list[i].arrayStride) key += `,${vb[i].id} ${vo[i]}`
+    let a = arrays.get(key); if (a) { if (key !== arrayKey) wearArray(a, key); if (a.skip === undefined || a.skip === skip) return }
+    else { a = gl.createVertexArray()! as Corners; arrays.set(key, a); wearArray(a, key); if (ix) { gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ix.gl); ix.arrays.add(key) } list.forEach((l, i) => { if (l.arrayStride) { vb[i].arrays.add(key); if (l.stepMode !== 'instance') point(l, vb[i], vo[i]) } }) }
+    list.forEach((l, i) => { if (l.arrayStride && l.stepMode === 'instance') { point(l, vb[i], vo[i] + skip * l.arrayStride); a.skip = skip } })
   }
 
   // ---- targets ----

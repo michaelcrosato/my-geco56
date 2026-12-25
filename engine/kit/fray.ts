@@ -34,7 +34,7 @@ export function voice(g: Game, name: string, at: Place | Entity, o: { volume?: n
 
 // ---- how the ready towers shoot ----
 /** Looks quiet enough that foes stay in sight behind them, at the size of a board. */
-const spark = (g: Game, name: string, at: Place | Entity, scale: number, color?: string, dir?: Vector3) => { g.fx(name as any, at as any, { scale, sfx: false, shake: false, light: false, ...(color ? { color } : {}), ...(dir ? { dir } : {}) }) }
+const spark = (g: Game, name: string, at: Place | Entity, scale: number, color?: string, dir?: Vector3) => { g.fx(name as any, at as any, { scale, sfx: false, shake: false, light: false, ...(name === 'embers' ? { seconds: 0.5 } : {}) /* they would fly for ever */, ...(color ? { color } : {}), ...(dir ? { dir } : {}) }) }
 export function arsenal(g: Game, like: TowerName | undefined, color: string, tall: number, b: Built): Partial<TurretOptions> {
   if (!like) return {}; const ground = (e: any) => !e.is('flying'), S = b.stage, T = () => b.gun!, from = () => b.local(0, tall, 0), tag = () => T().o.at ?? 'enemy'
   /** One bolt: what flies, how it leaves and what it does where it lands. */

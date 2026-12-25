@@ -122,3 +122,8 @@ test('nobody walks off the end of a landscape', async () => {
   for (const move of [[0, 1], [1, 1]]) { await s.eval((g, m) => { g.player.input.set({ move: m, hold: ['sprint'] }) }, move); await s.run(8); const p = await s.eval((g) => g.player.entity.pos.toArray()); assert.ok(Math.abs(p[0]) < 41 && Math.abs(p[2]) < 41 && p[1] > -5, `stands at ${p}`) }
   await s.close()
 })
+test('what stands far away can be chosen, so that a low sun is seen over snow', async () => {
+  const high = async (more) => { const s = await play(`g.world({ biome: 'snow', size: 120, trees: 0, landmarks: false, ${more} })`), r = await s.eval((g) => { let most = 0; g.scene.traverse((o) => { if (o.name !== 'horizon') return; const p = o.geometry.attributes.position; for (let i = 0; i < p.count; i++) most = Math.max(most, Math.atan2(p.getY(i) - 2, Math.hypot(p.getX(i), p.getZ(i)))) }); return most * 180 / Math.PI }); await s.close(); return r }
+  const peaks = await high(''), plain = await high(`edge: 'none', horizon: 'plain'`); assert.ok(peaks > 8, `peaks reach ${peaks.toFixed(1)} degrees up`); assert.ok(plain < 3.5, `a plain ${plain.toFixed(1)}`)
+  const s = await play(`g.world({ horizon: 'peeks' })`); assert.match((await s.errors(true)).join(), /peeks[\s\S]*peaks/); await s.close()
+})
