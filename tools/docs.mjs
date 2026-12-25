@@ -40,7 +40,7 @@ function classList(name, done) { if (done.has(name)) return `${name}: above`; do
 /** The classes named in the type of a member: what a call gives back, what a part is. */
 const kinds = (sig) => { const t = /^\w+\(/.test(sig) ? /.*\)\s*:\s*(.*)$/.exec(sig)?.[1] ?? '' : sig.slice(sig.indexOf(':') + 1); return [...t.matchAll(/\b[A-Z]\w+\b/g)].map((m) => m[0]).filter((n) => api().classes[n]) }
 const member = (cls, name) => { for (let c = cls; c; c = api().classes[c]?.up) { const m = api().classes[c]?.members.find((x) => x.name === name); if (m) return { on: c, ...m } } }
-const shown = (on) => on === 'Game' ? 'g' : on === 'Pilot' ? 't' : on === 'MenuNav' ? 'g.ui.nav' : on
+const shown = (on) => on === 'Game' ? 'g' : on === 'Pilot' || on === 'Translate' ? 't' : on === 'MenuNav' ? 'g.ui.nav' : on
 function memberText(m, done) {
   const refs = [...new Set([...m.sig.matchAll(/\b[A-Z]\w+\b/g)].map((x) => x[0]))].filter((n) => api().options[n]), call = /^\w+\(|=>/.test(m.sig)
   let out = `${shown(m.on)}.${inPlace(m.sig)}${m.doc ? '\n  ' + m.doc : ''}`
@@ -70,7 +70,7 @@ const VARS = { g: 'Game', game: 'Game', t: 'Pilot', m: 'Maker', hero: 'Character
 const same = (o, name) => name in o ? name : Object.keys(o).find((k) => k.toLowerCase() === name.toLowerCase())
 /** g.hud.marker, hero.arm, Level.free, g.render.pipeline.post: from class to class. */
 function follow(name, done) {
-  const steps = name.split('.'), first = steps.shift(), a = api(); let cls = VARS[first] ?? same(a.classes, first), m
+  const steps = name.split('.'), first = steps.shift(), a = api(); let cls = VARS[first] ?? same(a.classes, first), m; if (first === 't' && steps[0] && member('Translate', steps[0])) cls = 'Translate' // in a script t plays, in a game it marks texts
   if (!cls && a.classes.Game.members.some((x) => x.name === first)) { cls = 'Game'; steps.unshift(first) }
   if (!cls) return
   while (steps.length) {
