@@ -560,13 +560,22 @@ export class Sitter {
   live(dt: number, turn: number) { const d = this.drive; d.gaze!.x = Math.sin(-turn) * 4; d.gaze!.z = Math.cos(turn) * 4; this.pose.update(dt, d); d.jumped = false }
   /** Holds still for a photograph. */
   settle(turn: number) { this.pose.still = true; for (let i = 0; i < 40; i++) this.live(1 / 30, turn) }
+  /** Puts its body and its fur onto the stage, as it is now. */
+  place() {
+    const { g, id, grown, pose } = this, { herd, render: r } = g, B = herd.booth, Q = pose.root, furry = this.coat && herd.furry
+    pose.send(r.gpu.bones, herd.at(id)); if (furry) herd.set(id, SLOT.extra, 0, this.coat); herd.touched(id, grown); herd.place(id, _m.compose(_p.set(Q.x, Q.y, Q.z), _q.set(Q.qx, Q.qy, Q.qz, Q.qw), _s.set(Q.sx, Q.sy, Q.sz)), false); B.body.begin(); B.body.copy1(id, grown.ids[0], _m); B.body.end(); B.fur.begin(); if (furry) herd.coat(id, grown.ids[0], _m, B.fur); B.fur.end()
+  }
+  /** Puts a camera before its face or before all of it, so far round. shape: width over height of the picture. */
+  before(cam: PerspectiveCamera, shape: number, turn: number) {
+    const { made: { look }, rig: R, o: { view = 'face' } } = this
+    const face = view === 'face' && look.plan !== 'swim', mid = face ? (R.face.mid[1] + (look.head === 'none' ? 0.02 : 0)) : R.top * 0.57 /* ears and tufts stand above the head */, tall = face ? (look.head === 'none' ? R.top * 1.12 : R.top - R.face.mid[1]) * (look.head === 'none' ? 1 : 3.1) : R.top * 1.58, away = Math.max(tall, face ? 0 : R.wide * 3 * Math.max(1, 1 / shape)) / 2 / Math.tan(0.192), z = face ? R.face.mid[2] : 0
+    cam.fov = 22; cam.near = 0.1; cam.far = 100; cam.aspect = shape; cam.updateProjectionMatrix(); cam.position.set(Math.sin(-turn) * away, mid + tall * 0.12, z + Math.cos(turn) * away); cam.lookAt(0, mid, z); cam.updateMatrixWorld()
+  }
   /** Draws it as it is now, w by h pixels, seen from so far round. */
   draw(pane: Pane, w: number, h: number, turn: number) {
-    const { g, id, grown, cam, made: { look, colors }, pose, rig: R, o: { view = 'face', background } } = this, { herd, render: r } = g, P = r.pipeline, { post } = P, B = herd.booth, Q = pose.root, furry = this.coat && herd.furry, still = B.back
-    pose.send(r.gpu.bones, herd.at(id)); if (furry) herd.set(id, SLOT.extra, 0, this.coat); herd.touched(id, grown); herd.place(id, _m.compose(_p.set(Q.x, Q.y, Q.z), _q.set(Q.qx, Q.qy, Q.qz, Q.qw), _s.set(Q.sx, Q.sy, Q.sz)), false); B.body.begin(); B.body.copy1(id, grown.ids[0], _m); B.body.end(); B.fur.begin(); if (furry) herd.coat(id, grown.ids[0], _m, B.fur); B.fur.end()
+    const { g, cam, made: { colors }, o: { background } } = this, { herd, render: r } = g, P = r.pipeline, { post } = P, B = herd.booth, still = B.back; this.place()
     if (background !== undefined) toColor(background, still); else still.copy(shift(colors.main, 0.1, 0.55, 0.5).lerp(new Color('#ffffff'), 0.25))
-    const face = view === 'face' && look.plan !== 'swim', mid = face ? (R.face.mid[1] + (look.head === 'none' ? 0.02 : 0)) : R.top * 0.57 /* ears and tufts stand above the head */, tall = face ? (look.head === 'none' ? R.top * 1.12 : R.top - R.face.mid[1]) * (look.head === 'none' ? 1 : 3.1) : R.top * 1.58, away = Math.max(tall, face ? 0 : R.wide * 3 * Math.max(1, h / w)) / 2 / Math.tan(0.192), z = face ? R.face.mid[2] : 0
-    cam.aspect = w / h; cam.updateProjectionMatrix(); cam.position.set(Math.sin(-turn) * away, mid + tall * 0.12, z + Math.cos(turn) * away); cam.lookAt(0, mid, z); cam.updateMatrixWorld()
+    this.before(cam, w / h, turn)
     // The sun comes round to the front for a moment, and everything that belongs to the place and not to the light steps aside.
     const { sun } = r, was = { sun: sun.position.clone(), power: sun.intensity, post: { ...post }, shines: P.shines, cones: P.cones, backdrop: P.backdrop, patient: r.gpu.patient }; Object.assign(post, { auto: 0, dof: 0, rays: 0, vignette: 0.08, flash: [0, 0, 0, 0], rush: 0, grain: 0 }); sun.position.set(-0.55, 0.75, 0.75); sun.intensity = clamp(sun.intensity, 1.4, 3); P.shines = []; P.cones = []; P.backdrop = 0; P.late.visible = false; r.gpu.patient = true
     const dir = _a.copy(sun.position).normalize(), c = _c.copy(sun.color).multiplyScalar(sun.intensity), back = lend({ gSunDir: dir.toArray(), gSunColor: c.toArray(), gFog: [0, 0.02, 0, 0], gFogMix: [1, 1150, 0, 0.25], gEyeLight: [0, 0, 0, 0], gGap: [0, 0, 0, 0] })
@@ -599,7 +608,7 @@ declare module '../game' {
 export const creaturePlugin: Plugin = {
   name: 'creature', order: 6,
   card() { pictures.clear() /* those of the last moment are empty */ },
-  install(g) { g.herd = new Herd(g); g.herd.sit = (kind, o) => new Sitter(g, resolve(kind, {}), o); g.creature = (spec, o = {}) => {
+  install(g) { g.herd = new Herd(g); g.herd.sit = (kind, o) => new Sitter(g, resolve(kind, {}), o); g.herd.photo = (of, o, take) => { const s = new Sitter(g, of instanceof Creature ? of.made : resolve(of, {}, 'g.picture'), o), { body, fur } = g.herd.booth, turn = o.turn ?? 0.42; try { s.settle(turn); s.place(); return take([body, fur], (cam) => s.before(cam, 1, turn)) } finally { s.leave() } }; g.creature = (spec, o = {}) => {
     if (typeof spec === 'string') { if (!(spec in KINDS)) unknown(spec) } else if (spec && typeof spec === 'object') check(spec, 'CreatureLookOptions', 'g.creature'); else fail('g.creature() needs a kind or a description first.', "Example: g.creature('panda', { pos: [0, 3] }).")
     check(o, 'CreatureOptions', typeof spec === 'string' ? `g.creature('${spec}')` : 'g.creature'); return g._make(() => new Creature(g, spec, o))
   }; g.portrait = (of, o = {}) => { if (typeof of === 'string' && !(of in KINDS)) unknown(of); check(o, 'PortraitOptions', 'g.portrait'); return portrait(g, of, o) } },

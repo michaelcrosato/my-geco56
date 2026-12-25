@@ -365,7 +365,7 @@ export class Vehicle extends Entity {
     else if (this.track && (this.near.dist < this.track.limit * 2 || !this.safeSpots.length)) { const n = this.near, a = this.track.at(this.track.footing(n.t)); this.pos.copy(a.pos).addScaledVector(a.right, clamp(n.side, -this.track.width * 0.3, this.track.width * 0.3)); y = yawOf(a.dir.x, a.dir.z); this.pos.y += 0.05 }
     else if (this.safeSpots.length) { const s = this.safeSpots[0]; this.pos.copy(s[0]); y = s[1] }
     else this.pos.y = this.g.groundAt(this.pos.x, this.pos.z)
-    this.yaw = y; this.vel.set(0, 0, 0); this.corr = 0; this.boostT = this.spinT = 0; this.endDrift(false); this.grounded = false; this.normal.set(0, 1, 0); this.stuck = 0; this.pos.y += 1.2; this.safe = Math.max(this.safe, 1.6); if (!at) this.through = Math.max(this.through, 1.6); this._snap(); this.emit('reset'); return this
+    this.yaw = y; this.vel.set(0, 0, 0); this.corr = 0; this.boostT = this.spinT = 0; this.endDrift(false); this.grounded = false; this.normal.set(0, 1, 0); this.stuck = 0; this.pos.y += 1.2; this.safe = Math.max(this.safe, 1.6); if (!(this.g.time > 0)) this.whole = 1.6; if (!at) this.through = Math.max(this.through, 1.6); this._snap(); this.emit('reset'); return this
   }
   /** Somebody has got out of it: the brake holds, and does not put it into reverse. */ private parked = false
   /** Puts someone in the seat. If a player steers them, that player now drives, and the interact button lets them out again. Pass a player to say who drives, or false for nobody. */
@@ -711,9 +711,9 @@ export class Vehicle extends Entity {
     if (rig.paint) { rig.paint.uBelt.value = (rig.paint.uBelt.value + speed * dt) % 100; rig.paint.uBrake.value = this.controls.brake > 0.1 ? 1 : 0 }
     const flame = this.boostT > 0 ? 1.25 + this._flash * 0.6 : flying ? 0.35 + this.throttle * 0.3 : 0; for (const x of rig.flames) { x.scale.z = damp(x.scale.z, flame * (0.9 + 0.2 * Math.sin(t * 61 + this.id)), 16, dt); x.visible = x.scale.z > 0.04; x.scale.x = x.scale.y = Math.min(1, 0.45 + x.scale.z * 0.6) }
     this._flash = Math.max(0, this._flash - dt * 4)
-    this.ghost = this.safe > 0.06 && this.spinT <= 0 && !rig.paint?.uShine.value ? 0.72 + 0.28 * Math.sin(t * 26) : 1
+    this.ghost = this.safe > 0.06 && this.g.time > this.whole && this.spinT <= 0 && !rig.paint?.uShine.value ? 0.72 + 0.28 * Math.sin(t * 26) : 1
   }
-  private paint!: Paint; /** How much of it is there while nothing can hit it: it blinks. */ private ghost = 1; private thin = false
+  private paint!: Paint; /** How much of it is there while nothing can hit it: it blinks. */ private ghost = 1; /** Until then it does not: at the start of a scene nobody has been put back, and a title shows all of it. */ private whole = 0; private thin = false
   /** @internal Before each eye looks: whoever drives between a chase camera and its own vehicle is seen through, with all who sit in it, and one that was just put back on the road blinks. In the dark a vehicle has a little light of its own, more if it is the one that this eye follows: red and black ones would be holes in a road of neon. */
   _seen(rig: CameraRig) {
     const s = this.rig.size, r = Math.max(s.x, s.z) / 2, k = Math.min(this.ghost, rig.mode === 'chase' && rig.target !== this ? smooth(r + 0.8, r + 3.2, rig.three.position.distanceTo(this._ob.position)) : 1), who = this.rider

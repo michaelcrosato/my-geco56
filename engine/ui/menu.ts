@@ -1,4 +1,6 @@
 // Choosing things: shops, upgrades, characters, levels, and players who join and choose side by side.
+import type { CreatureLookOptions } from '../char/creature-kinds'
+import type { Sculpture } from '../render/sculpt'
 import type { Player } from '../input/input'
 import type { Layer } from './nav'
 import { bars, lobby, SeatCard, Strip, type LobbyOptions } from './seats'
@@ -22,9 +24,9 @@ export interface MenuItemOptions {
   cost?: number
   /** Shown but cannot be chosen. A text says why. Or (save) => save.stars >= 5 ? false : 'Needs 5 stars'. */
   locked?: boolean | string | ((save: any) => boolean | string | undefined)
-  /** Library model shown in 3D, a kind of creature, or a function that gives a three.js object. */
-  model?: string | (() => any)
-  /** Library texture shown as a picture, or what g.portrait('fox') gives. */
+  /** Shown in 3D: a library model, a kind of creature, a creature of your own ({ kind: 'panda', hat: 'crown' }), a g.model, or a function that gives a three.js object. */
+  model?: string | Sculpture | CreatureLookOptions | (() => any)
+  /** Library texture shown as a picture, or what g.picture(soup) gives. */
   image?: string
   /** Bars from 0 to 1 by name: { Speed: 0.8, Weight: 0.3 }. */
   stats?: Record<string, number>

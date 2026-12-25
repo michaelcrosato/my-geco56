@@ -433,7 +433,7 @@ async function start(g: Game) {
         if (api.halt) throw new Error(api.halt); if (g._leaving) g.paused = false; if (g.paused) { for (let k = Math.min(6, Math.ceil((n - i) / 12)); k > 0; k--) g._frame(STEP * 2, 1, false); break } // time stands still, but menus come and go
         await g._tick(); api.played += STEP; owed += STEP; if (owed > STEP * 1.5) { g._frame(owed, 1, false); owed = 0 }
       }
-      if (draw) { await g.assets.settled(); g._frame(owed || 1e-3, 1); owed = 0 } // the display's time is the time that was played, however short the runs are
+      if (draw) { await g.assets.settled(); g._frame(owed || 1e-3, 1); owed = 0; await (g as Partial<Game>).ui?.studio.stills.done() } // the display's time is the time that was played, however short the runs are
     },
     async tick(n = 1) { for (let i = 0; i < n; i++) { await g._tick(); api.played += STEP } },
     draw(dt = 1 / 60) { g._frame(dt, 1) },

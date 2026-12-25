@@ -487,11 +487,11 @@ fn reflected(at: vec3f, way: vec3f, dist: f32, px: vec2f) -> vec4f {
   lace = r.z; order = 1.0 - lace; var fine = r.xy * m.uSea.z * 0.34 * calmFar; lost = pow2(m.uSea.z * 0.07) * (1.0 - calmFar * calmFar);
 #endif
 #endif
-  var bed = bedDepth(q); var sd = 30.0; var rise = 0.4; // depth over the land, metres to the shore along the surface, and how steeply the land goes down
+  var bed = bedDepth(q); var sd = 1e3; var rise = 0.4; var known = 1.0; // depth over the land, metres to the shore along the surface, how steeply the land goes down, and how surely there is a shore at all: not towards the rim of the land, and not over a level floor
 #if !STREAM
   bed += v.at.y - m.uSea.x;
 #if BED
-  let slant = textureSampleLevel(tNormal, tNormalS, gridUv(q), 0).xy; let gs = length(slant); rise = clamp(gs / sqrt(max(0.05, 1.0 - gs * gs)), 0.14, 1.2); let toRim = landRim(q); let strange = smoothstep(-9.0, -0.5, toRim); let sinks = smoothstep(-26.0, -4.0, toRim); sd = mix(bed / rise, 30.0, strange); bed += sinks * max(bed - 1.2, 0.0) * 8.0; // the sea floor drops towards the rim of the land
+  let slant = textureSampleLevel(tNormal, tNormalS, gridUv(q), 0).xy; let gs = length(slant); rise = clamp(gs / sqrt(max(0.05, 1.0 - gs * gs)), 0.14, 1.2); let toRim = landRim(q); let strange = smoothstep(-9.0, -0.5, toRim); let sinks = smoothstep(-26.0, -4.0, toRim); sd = mix(bed / rise, 1e3, strange); known = smoothstep(-9.0, -24.0, toRim) * smoothstep(0.02, 0.07, gs); bed += sinks * max(bed - 1.2, 0.0) * 8.0; // the sea floor drops towards the rim of the land
 #if !SURF
   fine += slant / max(gs, 0.02) * sin(sd * 6.5 + time * 1.702743 + r.x * 2.5) * 0.055 * exp(-sd * 0.5) * smoothstep(0.0, 0.4, sd) * m.uSea.z * calmFar; // small rings run along the shore of still water
 #endif
@@ -652,9 +652,9 @@ fn reflected(at: vec3f, way: vec3f, dist: f32, px: vec2f) -> vec4f {
 #else
     let depth = v.at.y - on.y;
 #if BED // a floor or a road that comes up out of the water has a shore of its own, what stands in it a rim of foam
-    if (own > 0.5) { let tilt = sqrt(1.0 - slab.y * slab.y) / max(abs(slab.y), 0.05); let far = depth / max(tilt, 0.14); if (flat > 0.5 && tilt > 0.04 && far < sd && goesOn(on, -slab.xz, min(far, max(0.3, beyond * 0.02)), tilt)) { sd = far; } bed = mix(30.0, depth, flat); } else if (bed < 0.0) { sd = depth / rise; }
+    if (own > 0.5) { let tilt = sqrt(1.0 - slab.y * slab.y) / max(abs(slab.y), 0.05); let far = depth / max(tilt, 0.14); if (flat > 0.5 && tilt > 0.04 && far < sd && goesOn(on, -slab.xz, min(far, max(0.3, beyond * 0.02)), tilt)) { sd = far; known = 1.0; } bed = mix(30.0, depth, flat); } else if (bed < 0.0) { sd = depth / rise; }
 #else
-    sd = select(30.0, depth * 2.5, flat > 0.5);
+    sd = select(1e3, depth * 2.5, flat > 0.5); bed = select(30.0, depth, flat > 0.5);
 #endif
     let u = sd + (r.x - r.y) * 0.22;
 #if SWELL // what is seen from further away is drawn out along the wind in larger strands
@@ -663,7 +663,7 @@ fn reflected(at: vec3f, way: vec3f, dist: f32, px: vec2f) -> vec4f {
     let blur = smoothstep(0.04, 0.5, grain);
 #endif
 #if SURF // the edge of the swash, lace that dissolves behind it, breakers that roll in one after the other, and crests that break further out
-    let surf = smoothstep(0.03, 0.45, m.uSea.y); let reach = max(1.0, m.uSea.y * 2.0); /* high waves break further out */ let edge = smoothstep(0.6, 0.05, u); let trail = smoothstep(3.0 + 2.5 * reach, 0.4, u); let roll = fract(u * 0.085 + time * 0.1 + r.x * 0.04); let breaks = smoothstep(0.7, 0.96, roll) * smoothstep(1.0, 0.985, roll) * smoothstep(30.0 * reach, 9.0 * reach, u) * smoothstep(1.5, 5.0, u);
+    let surf = smoothstep(0.03, 0.45, m.uSea.y); let reach = max(1.0, m.uSea.y * 2.0); /* high waves break further out */ let edge = smoothstep(0.6, 0.05, u); let trail = smoothstep(3.0 + 2.5 * reach, 0.4, u); let roll = fract(u * 0.085 + time * 0.1 + r.x * 0.04); let breaks = smoothstep(0.7, 0.96, roll) * smoothstep(1.0, 0.985, roll) * smoothstep(30.0 * reach, 9.0 * reach, u) * smoothstep(1.5, 5.0, u) * known * smoothstep(1.0 + m.uSea.y * 3.0, 0.5 + m.uSea.y * 1.5, bed); // where it is hardly deeper than they are high
     foam = max(max(foam, edge * surf), max(max(trail * trail * 0.55, breaks * 0.8 * surf) * surf, max(v.wave.z, v.wave.w * 0.62) * (1.0 - away) * patchy * smoothstep(0.12, 0.35, m.uSea.y)));
 #else // still water: a thin bright lip, broken here and there
     foam = max(foam, max(smoothstep(0.22, 0.02, u) * 0.44, smoothstep(1.6, 0.3, u) * 0.25 * smoothstep(0.3, 1.0, current)));

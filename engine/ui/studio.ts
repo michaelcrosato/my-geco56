@@ -7,31 +7,38 @@ import { guard } from '../core/errors'
 import { GLOBALS, lend, PICTURES } from '../gpu/globals'
 import { Pane } from '../gpu/pane'
 import type { Sheet } from '../gpu/pictures'
+import type { Shader } from '../gpu/shader'
 import { effect } from '../render/passes'
 import { face } from '../render/pipeline'
 import { Sculpture } from '../render/sculpt'
 import type { Sitter } from '../char/creature'
-import type { CreatureKind } from '../char/creature-kinds'
+import { KINDS, type CreatureKind, type CreatureLookOptions } from '../char/creature-kinds'
 import type { Ui } from './ui'
+import { Stills } from './stills'
 
 /** A picture that is being kept up to date. */
 export interface Shot { /** Moves, and is redrawn all the time. */ spin: boolean; stop(): void }
 interface Model { root: Object3D; mixer?: AnimationMixer }
-/** What a picture is made of: a library name, a g.model, or a function that gives an object. */
-type Subject = string | Sculpture | (() => any)
+/** What a picture is made of: a library name, a creature, a g.model, or a function that gives an object. */
+export type Subject = string | Sculpture | CreatureLookOptions | (() => any)
 interface Live extends Shot { /** A still from close by, for the album, of this size. */ near?: number; /** All of somebody, caught in this move. */ move?: string; taken?: () => void; pane: Pane; make?: () => Model | null; model?: Model; /** A creature on a stage. */ sitter?: Sitter; /** Its shaders are there. */ ready?: boolean; size?: Vector3; mid?: Vector3; way: number; tilt: number; rocks: boolean; t: number; drawn: number; face?: Entity; head?: Head | null; wait: number }
 /** The bone, and in its own space the box around all that moves with it. */
 interface Head { bone: Object3D; box: Box3 }
 const _at = new Vector3(), _way = new Vector3(), _box = new Box3(), _turn = new Euler(0, 0, 0, 'ZYX'), _m = new Matrix4()
 
 /** A finished picture: many samples become one, light becomes colour. Where nothing was drawn, and to the share it shows through, stands the colour of the stage just as it is; alpha says how much that is: 100 and more. */
-const develop = () => effect('portrait', /* wgsl */`
+const NEUTRAL = /* wgsl */`
 #include maths
 fn neutral(x: vec3f) -> vec3f { let low = min(x.r, min(x.g, x.b)); let c = x - select(0.04, low - 6.25 * low * low, low < 0.08); let p = max3(c); if (p < 0.76) { return c; } let n = 1.0 - 0.0576 / (p + 0.24 - 0.76); return mix(c * (n / p), vec3f(n), 1.0 - 1.0 / (0.15 * (p - n) + 1.0)); }
+`, develop = () => effect('portrait', /* wgsl */`${NEUTRAL}
 fn paint(uv: vec2f, px: vec2f) -> vec4f { let c = textureSampleLevel(tMap, tMapS, uv * m.part, 0); let k = saturate((c.a - 1.0) / 99.0); return vec4f(fromLight(saturate(neutral(max(c.rgb - m.stage * k, vec3f(0)) / max(1.0 - k, 0.004)) * (1.0 - k) + m.stage * k)), 1); }`, { tMap: { value: null }, part: { value: new Vector2(1, 1) }, stage: { value: new Color() } })
+/** The same with nothing behind it: alpha says how much of it there is. What shines is seen, although it covers nothing. */
+const cutOut = () => effect('still', /* wgsl */`${NEUTRAL}
+fn paint(uv: vec2f, px: vec2f) -> vec4f { let c = textureSampleLevel(tMap, tMapS, uv * m.part, 0); let l = max(c.rgb, vec3f(0)); let a = max(1.0 - saturate((c.a - 1.0) / 99.0), min(1.0, max3(l))); return vec4f(fromLight(saturate(neutral(l / max(a, 0.004)))), a); }`, { tMap: { value: null }, part: { value: new Vector2(1, 1) } })
 export class Studio {
-  private developer = develop(); private stage = new Color(); /** What shiny things mirror, and the last step of its blur. */ private mirror?: Sheet; private steps = 5; /** What it draws on: as large as the largest picture so far. */ private plate?: { w: number; h: number; color: Sheet; fine?: Sheet; depth: Sheet }; /** Where stills are taken that go into the album. */ private tray?: Pane
+  private developer = develop(); private cutter = cutOut(); /** What stills are cut out onto. */ private cut?: Sheet; private stage = new Color(); /** What shiny things mirror, and the last step of its blur. */ private mirror?: Sheet; private steps = 5; /** What it draws on: as large as the largest picture so far. */ private plate?: { w: number; h: number; color: Sheet; fine?: Sheet; depth: Sheet }; /** Where stills are taken that go into the album. */ private tray?: Pane
   private scene = new Scene(); private cam = new PerspectiveCamera(28, 1, 0.05, 200); private holder = new Object3D(); private shots = new Set<Live>(); private shadow: Mesh; private key = new DirectionalLight('#fff1dc', 1.7); private rim = new DirectionalLight('#cfe2ff', 1.3); private turn = 0
+  /** Pictures that a game asks for. */ readonly stills = new Stills(this)
   constructor(readonly ui: Ui) {
     const s = this.scene; s.add(new HemisphereLight('#f4f7ff', '#9a8c84', 0.6), this.key, this.rim, this.holder); this.holder.rotation.order = 'ZYX'
     const n = 64, c = document.createElement('canvas'); c.width = c.height = n; const x = c.getContext('2d')!, gr = x.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2); for (let i = 0; i < 5; i++) gr.addColorStop(i / 4, `rgba(0,0,0,${1 - (0.5 + i / 8) ** 2.2})`) /* as dark as it looks: it is laid over light, not over colours */; x.fillStyle = gr; x.fillRect(0, 0, n, n)
@@ -49,8 +56,8 @@ export class Studio {
   }
   /** Keeps a turning model in an element. Creatures make their own pictures: on a stage they are alive, otherwise it is a still. */
   show(el: HTMLElement, model: Subject, stage = false): Shot {
-    const src = this.creature(model, 'body'); if (!src) return this.open(el, { make: () => this.build(model), rocks: this.living(model) })
-    const { g } = this.ui; if (!stage || g.render.quality.name === 'low' || g.tool.hold) { el.innerHTML = `<img src="${src}" alt="">`; return { spin: false, stop: () => {} } }
+    if (!this.grown(model)) return this.open(el, { make: () => this.build(model), rocks: this.living(model) })
+    const { g } = this.ui; if (!stage || g.render.quality.name === 'low' || g.tool.hold) { el.innerHTML = `<img src="${this.stills.of(model, { size: 320, turn: 0.42, margin: 0.1 })}" alt="">`; return { spin: false, stop: () => {} } }
     return this.open(el, { sitter: g.herd.sit(model as CreatureKind, { view: 'body', background: this.ui.current.stage }), spin: true })
   }
   /** Keeps the face of someone in the world in an element. */
@@ -58,7 +65,7 @@ export class Studio {
   /** Pictures of faces that were taken once, and who is waiting for one. */ private album = new Map<unknown, { url?: string; wait: HTMLElement[] }>()
   /** Puts a still of a face into an element: for lists, strips and signs. It is taken once and kept under its key, also when whoever it shows is gone. fresh takes it again. */
   portrait(el: HTMLElement | null, what: Subject | Entity | undefined, key: unknown = what, fresh = false) {
-    if (typeof key === 'string' && key === what && this.plush) key = `plush:${key}`; let had = this.album.get(key); if (had && !fresh) { if (el) if (had.url) this.hang(el, had.url); else had.wait.push(el); return true }
+    if (typeof key === 'string' && key === what && this.plush) key = `plush:${key}`; else if (key === what && !(what instanceof Entity) && typeof what === 'object' && this.grown(what)) key = JSON.stringify(what); let had = this.album.get(key); if (had && !fresh) { if (el) if (had.url) this.hang(el, had.url); else had.wait.push(el); return true }
     if (what === undefined || what === '') return false; const url = typeof what === 'string' && /^(data|blob):/.test(what) ? what : this.creature(what, 'face'); had = { url, wait: had?.wait ?? [] }; this.album.set(key, had); if (el) had.wait.push(el)
     const mine = had, hang = () => { for (const e of mine.wait.splice(0)) this.hang(e, mine.url!) }; if (url) { hang(); return true }
     const pane = this.tray ??= new Pane(this.ui.g.render.gpu), from = what instanceof Entity ? { face: what } : { make: () => this.build(what) }, live: Live = { pane, near: 176, spin: false, way: 0, tilt: 0, rocks: true, t: 0, drawn: 0, wait: 0, stop: () => { this.shots.delete(live); if (!mine.url) this.album.delete(key) }, taken: () => { mine.url = pane.canvas.toDataURL('image/webp', 0.9); live.stop(); hang() }, ...from }; this.shots.add(live); return true
@@ -67,7 +74,7 @@ export class Studio {
   /** Is this the name of a library model or a kind of creature? */
   known(name: string) { return !!this.ui.g.assets.meta('model', name) || !!this.creature(name, 'face') }
   /** Forgets the pictures of who played in the last scene. */
-  forget(test: (key: unknown) => boolean) { for (const k of [...this.album.keys()]) if (test(k)) this.album.delete(k) }
+  forget(test: (key: unknown) => boolean) { this.stills.forget(); for (const k of [...this.album.keys()]) if (test(k)) this.album.delete(k) }
   /** A picture of somebody in the world in the middle of a move. Nothing of it is seen in the game. */
   act(el: HTMLElement, who: Entity, move: string) {
     const w = who as any, g = this.ui.g as any, key = `act:${who.name}|${move}`, had = this.album.get(key); if (had?.url) { this.hang(el, had.url); return }
@@ -80,7 +87,7 @@ export class Studio {
   private get plush() { return this.ui.g.players.some((p: any) => p.entity?.restyle) }
   /** Creatures are grown rather than loaded, and make their own pictures. */
   private creature(of: Entity | Subject, view: 'face' | 'body'): string | undefined {
-    const g = this.ui.g as any, e = of as any; if (!g.portrait || typeof of === 'function' || (typeof of === 'string' ? !!g.assets.meta('model', of) && !this.plush : !e.restyle)) return
+    const g = this.ui.g as any, e = of as any; if (!g.portrait || !this.grown(of)) return
     try { const mood = e._pose?.faceName; return g.portrait(of, { view, background: this.ui.current.stage, ...(mood && mood !== 'neutral' ? { expression: mood } : {}) }) } catch { /* no such creature: the message about models is the better one */ }
   }
   /** Shows a library texture, or an address of an image. */
@@ -88,10 +95,12 @@ export class Studio {
     if (/^(data|blob):/.test(name)) { el.innerHTML = `<img src="${name.replace(/"/g, '')}" alt="">`; return }
     const c = document.createElement('canvas'); void this.ui.g.assets.paint(name, c); el.innerHTML = ''; el.appendChild(c)
   }
-  private build(model: Subject): Model | null {
-    const { g } = this.ui; if (typeof model === 'function') { const o = guard('menu item model', model), root = o instanceof Sculpture ? o.copy() : o?.object ?? o; return root?.isObject3D ? { root } : null }
-    if (model instanceof Sculpture) return { root: model.copy() }
-    const md = g.assets.model(model, 'menu item model'), root = cloneSkinned(md.root) as Object3D; for (const k of [...root.children]) if (/_lod\d$/.test(k.name)) root.remove(k)
+  /** @internal Is it a creature? Those are grown, and take their own pictures. */
+  grown(of: any) { return of instanceof Entity ? !!(of as any).restyle : typeof of === 'string' ? Object.hasOwn(KINDS, of) && (!this.ui.g.assets.meta('model', of) || this.plush) : !!of && typeof of === 'object' && !of.isObject3D && !(of instanceof Sculpture) }
+  /** @internal */ build(model: Subject, where = 'menu item model'): Model | null {
+    const { g } = this.ui; if (typeof model === 'function') { const o = guard(where, model), root = o instanceof Sculpture ? o.copy() : o?.object ?? o; return root?.isObject3D ? { root } : null }
+    if (model instanceof Sculpture) return { root: model.copy() }; if ((model as any).isObject3D) return { root: cloneSkinned(model as any) as Object3D }
+    const md = g.assets.model(model as string, where), root = cloneSkinned(md.root) as Object3D; for (const k of [...root.children]) if (/_lod\d$/.test(k.name)) root.remove(k)
     const idle = md.clips.find((c) => /idle/i.test(c.name)) ?? (md.meta.rig ? g.assets.clip(`${md.meta.rig}/idle`) ?? g.assets.names('clip').filter((n) => n.startsWith(md.meta.rig + '/') && /idle/.test(n)).map((n) => g.assets.clip(n))[0] : undefined)
     let mixer: AnimationMixer | undefined; if (idle) { mixer = new AnimationMixer(root); mixer.clipAction(idle).play(); mixer.update(0.01) } return { root, mixer }
   }
@@ -102,7 +111,7 @@ export class Studio {
   }
   /** @internal one or two pictures are drawn per frame; those that do not move only once */
   frame(dt: number) {
-    if (!this.shots.size) return
+    this.stills.frame(); if (!this.shots.size) return
     const list = [...this.shots].filter((s) => s.near || s.pane.canvas.isConnected && s.pane.canvas.clientWidth > 0), still = list.filter((s) => !s.spin && !s.drawn), moving = list.filter((s) => s.spin); for (const s of list) { s.wait += dt; if (s.spin) s.t += dt }
     const now = [...still.slice(0, 3)]; if (moving.length) { const max = this.ui.g.render.quality.name === 'low' ? 1 : 3; for (let i = 0; i < Math.min(max, moving.length); i++) now.push(moving[(this.turn + i) % moving.length]); this.turn = (this.turn + max) % moving.length }
     for (const s of now) if (s.sitter && !guard('stage', () => this.sit(s))) s.stop(); const rest = now.filter((s) => !s.sitter); if (rest.length) this.draw(rest)
@@ -111,13 +120,28 @@ export class Studio {
   private pixels({ canvas }: Pane) { const k = Math.min(2, devicePixelRatio || 1); return [canvas.clientWidth, canvas.clientHeight].map((x) => Math.max(16, Math.round(x * k))) }
   /** A creature on a stage breathes and blinks, and is seen from one side and from the other. */
   private sit(s: Live) { const turn = 0.42 - 0.475 * (1 - Math.cos(s.t * 1.15)), [w, h] = this.pixels(s.pane); s.sitter!.live(Math.min(0.1, s.wait), turn); s.wait = 0; s.sitter!.draw(s.pane, w, h, turn); s.drawn++; return true }
-  private draw(list: Live[]) {
-    const env = PICTURES.envMap.value, blur = GLOBALS.gEnv.value.y; this.stage.set(this.ui.current.stage)
+  private draw(list: Live[]) { this.lit(this.ui.current.stage, () => { for (const s of list) if (!guard('3D preview', () => this.shoot(s))) s.stop(); else if (s.drawn) s.taken?.() }) }
+  /** @internal The light and the air of the studio, for whatever is drawn in it before a stage of this colour. */
+  lit<T>(stage: string, draw: (cam: PerspectiveCamera) => T): T {
+    const env = PICTURES.envMap.value, blur = GLOBALS.gEnv.value.y, { cam } = this; this.stage.set(stage)
     // Nothing of the world falls into the studio: no sun, no haze, no snow.
     const back = lend({ gSunColor: [0, 0, 0], gHemiSky: [0, 0, 0], gHemiGround: [0, 0, 0], gFog: [0, 0.02, 0, 15], gCover: [0, 0, 0, 0.004], gEyeLight: [0, 0, 0, 0], gGap: [0, 0, 0, 0], gShade: [0, 0.7], gRain: 0, gWhite: 1, gEnv: [1, blur, 0, 0], gStyle: [...GLOBALS.gStyle.value.toArray().slice(0, 3), 1] })
-    try { if (!this.mirror) this.room(); PICTURES.envMap.value = this.mirror!; for (const s of list) if (!guard('3D preview', () => this.shoot(s))) s.stop(); else if (s.drawn) s.taken?.() }
-    finally { this.holder.children.length = 0; back(); PICTURES.envMap.value = env }
+    try { if (!this.mirror) this.room(); PICTURES.envMap.value = this.mirror!; return draw(cam) }
+    finally { this.holder.children.length = 0; back(); PICTURES.envMap.value = env; cam.fov = 28; cam.near = 0.05; cam.far = 200; cam.up.set(0, 1, 0) }
   }
+  /** @internal Takes one picture of something, from where the camera stands now, with nothing behind it. The card sends it a moment later. placed: it stands in the world, and stays there. ground: it throws a shadow on the ground under this box. */
+  snap(what: Object3D[], side: number, placed: boolean, ground?: Box3): Promise<ImageData> {
+    const { holder, shadow, cutter: x } = this, { gpu, pipeline: P } = this.ui.g.render, hidden = placed ? what.flatMap((o) => this.bare(o)) : []; holder.position.set(0, 0, 0); holder.rotation.set(0, 0, 0); if (!placed) for (const o of what) o.parent = holder; holder.children = what; shadow.visible = !!ground
+    if (ground) { const z = ground.getSize(_at), x = ground.getCenter(_way).x; shadow.position.set(x, ground.min.y, _way.z); shadow.scale.set(z.x * 1.5 + z.z * 0.3, z.z * 1.5 + z.x * 0.3, 1) } GLOBALS.gEnv.value.y = this.steps
+    this.expose(x, side, side); for (const o of hidden) o.visible = false; const to = this.sheet(side); gpu.begin(); P.pass(x, face(to)); gpu.submit(); return gpu.pictures.read(to.tex).then((d) => new ImageData(new Uint8ClampedArray(d.buffer), side, side))
+  }
+  private sheet(side: number) { if (this.cut?.w !== side) { this.cut?.dispose(); this.cut = this.ui.g.render.gpu.pictures.sheet('still', side, side, 'rgba8unorm') } return this.cut! }
+  /** @internal Has the shaders made that a still of this needs. */
+  ahead(what: Object3D[]) { const { pipeline: P } = this.ui.g.render; return Promise.all([P.foresee(what, this.cam, true), P.ahead([this.cutter], face(this.sheet(this.cut?.w ?? 384)))]) }
+  /** The camera of the game may have hidden a body that is in its way. */
+  private bare(root: Object3D): Object3D[] { const hidden: Object3D[] = []; root.traverse((o) => { if (!o.visible && !/_lod\d$/.test(o.name) && o.layers.mask & 1) { hidden.push(o); o.visible = true } }); return hidden }
+  /** @internal Comes close to a face, if there is one. */
+  near(root: Object3D) { root.updateMatrixWorld(true); const head = findHead(root), { cam } = this; _box.setFromObject(root); if (!head && _box.max.y - _box.min.y < Math.max(_box.max.x - _box.min.x, _box.max.z - _box.min.z) * 1.25) return false; cam.fov = 28; cam.aspect = 1; this.aimFace({ head } as Live, Math.tan(cam.fov * Math.PI / 360), root); cam.updateProjectionMatrix(); return true }
   /** Draws one picture. False when there is nothing left to draw. */
   private shoot(s: Live): boolean {
     const [W, H] = s.near ? [s.near, s.near] : this.pixels(s.pane), { cam, holder } = this, slope = Math.tan(cam.fov * Math.PI / 360)
@@ -140,18 +164,25 @@ export class Studio {
     }
     s.wait = 0; cam.updateProjectionMatrix(); GLOBALS.gEnv.value.y = this.steps; this.print(s.pane, W, H); for (const o of hidden) o.visible = false; if (s.move) this.calm?.(); s.drawn++; return true
   }
-  /** The scene as it stands, on a canvas like that of the game's own picture: then its shaders are there already. */
   private print(pane: Pane, W: number, H: number) {
+    const { gpu, pipeline: P } = this.ui.g.render, x = this.developer; this.expose(x, W, H); x.uniforms.stage.value.copy(this.stage); pane.draw(W, H, (on) => { gpu.begin(); P.pass(x, on); gpu.submit() })
+  }
+  /** Draws the scene as it stands onto a plate like the canvas of the game's own picture: then its shaders are there already. Hands the plate to whatever develops it. */
+  private expose(x: Shader, W: number, H: number) {
     const { render } = this.ui.g, { pipeline: P, gpu } = render, { formats, depthFormat, samples } = P.canvas, many = samples > 1, k = many ? 1 : 2 /* drawn twice as large and shrunk, which smooths the edges */, w = W * k, h = H * k
     let p = this.plate; if (!p || p.w < w || p.h < h || !!p.fine !== many) { const a = Math.max(w, p?.w ?? 0), b = Math.max(h, p?.h ?? 0), sheet = (name: string, f: GPUTextureFormat, n: 1 | 4 = 1) => gpu.pictures.sheet(name, a, b, f, { samples: n }); for (const x of [p?.color, p?.fine, p?.depth]) x?.dispose(); this.plate = p = { w: a, h: b, color: sheet('portrait', formats[0]), fine: many ? sheet('portrait, four samples', formats[0], 4) : undefined, depth: sheet('portrait depth', depthFormat!, samples as 1 | 4) } }
     P.picture(this.scene, this.cam, { ...face(p.color), fine: p.fine ? [p.fine.faces[0]] : [], depth: p.depth.faces[0], depthFormat, samples, rect: [0, 0, w, h] }, { clear: [this.stage.r, this.stage.g, this.stage.b, 100] })
-    const x = this.developer; x.uniforms.tMap.value = p.color; x.uniforms.part.value.set(w / p.w, h / p.h); x.uniforms.stage.value.copy(this.stage); pane.draw(W, H, (on) => { gpu.begin(); P.pass(x, on); gpu.submit() })
+    x.uniforms.tMap.value = p.color; x.uniforms.part.value.set(w / p.w, h / p.h)
   }
   private calm?: () => void
+  /** @internal Puts a body into the middle of a move. What it gives back puts it into its own again. */
+  catch(e: any, move: string) {
+    const A = e.anim, c = e._clip?.(move), o = e._ob as Object3D; if (!A || !c) return; const was = [...A.actions]; A.actions.length = 0; A.actions.push({ clip: c, t: c.dur * (c.hit > 0 && c.hit < 1 ? c.hit : 0.4), w: 1, speed: 1, loop: false, upper: 0, fadeIn: 0, fadeOut: 0, ending: false, hold: true, marks: [] }); A.pose(); o.updateMatrixWorld(true)
+    return () => { A.actions.length = 0; A.actions.push(...was); A.pose(); o.updateMatrixWorld(true) }
+  }
   /** Puts a body into the middle of a move, and the camera before all of it. */
   private strike(s: Live, e: any, slope: number) {
-    const A = e.anim, c = e._clip(s.move), was = [...A.actions], tall = e.height ?? 1.7, o = e._ob as Object3D; A.actions.length = 0; if (c) A.actions.push({ clip: c, t: c.dur * (c.hit > 0 && c.hit < 1 ? c.hit : 0.4), w: 1, speed: 1, loop: false, upper: 0, fadeIn: 0, fadeOut: 0, ending: false, hold: true, marks: [] }); A.pose()
-    this.calm = () => { A.actions.length = 0; A.actions.push(...was); A.pose(); o.updateMatrixWorld(true); this.calm = undefined }; o.updateMatrixWorld(true)
+    const tall = e.height ?? 1.7, o = e._ob as Object3D, back = this.catch(e, s.move!); this.calm = () => { back?.(); this.calm = undefined }; o.updateMatrixWorld(true)
     const f = _way.setFromMatrixColumn(o.matrixWorld, 2).normalize(), d = tall * 0.66 / slope, a = 0.62, { cam } = this; _at.setFromMatrixPosition(o.matrixWorld).y += tall * 0.5; cam.position.set(_at.x + (f.x * Math.cos(a) + f.z * Math.sin(a)) * d, _at.y + d * 0.1, _at.z + (f.z * Math.cos(a) - f.x * Math.sin(a)) * d); cam.lookAt(_at); this.lights(Math.atan2(cam.position.x - _at.x, cam.position.z - _at.z))
   }
   /** Is there a face to come closer to? Of things that are not taller than wide, all is shown. */
@@ -169,7 +200,7 @@ export class Studio {
     const d = size * 0.72 / slope, a = 0.42; cam.position.set(_at.x + (f.x * Math.cos(a) + f.z * Math.sin(a)) * d, _at.y + d * 0.03, _at.z + (f.z * Math.cos(a) - f.x * Math.sin(a)) * d); cam.lookAt(_at); this.lights(Math.atan2(cam.position.x - _at.x, cam.position.z - _at.z))
   }
   /** The lamps stand around the camera, wherever that is: one beside it, one behind the subject. */
-  private lights(yaw: number) { const s = Math.sin(yaw), c = Math.cos(yaw); GLOBALS.gEnv.value.z = s; GLOBALS.gEnv.value.w = c - 1; for (const [l, x, y, z] of [[this.key, 2.4, 3.2, 4], [this.rim, -3, 2.5, -3.5]] as const) { l.position.set(x * c + z * s, y, z * c - x * s); l.updateMatrixWorld() } }
+  /** @internal */ lights(yaw: number) { const s = Math.sin(yaw), c = Math.cos(yaw); GLOBALS.gEnv.value.z = s; GLOBALS.gEnv.value.w = c - 1; for (const [l, x, y, z] of [[this.key, 2.4, 3.2, 4], [this.rim, -3, 2.5, -3.5]] as const) { l.position.set(x * c + z * s, y, z * c - x * s); l.updateMatrixWorld() } }
   clear() { for (const s of [...this.shots]) s.stop() }
 }
 const boxes = new WeakMap<BufferGeometry, Box3>()

@@ -18,6 +18,10 @@ import type { OpenSheet, SheetOptions } from './rows'
 import { Shell, tidy, type EndOptions, type ShellOptions } from './shell'
 import { Standings } from './standings'
 import { Studio } from './studio'
+import type { PictureOptions } from './stills'
+import type { CreatureLookOptions } from '../char/creature-kinds'
+import type { Sculpture } from '../render/sculpt'
+import type { Object3D } from 'three'
 import { stylesheet } from './style'
 import { Swipes } from './swipe'
 import { report, type ReportOptions } from './tally'
@@ -82,6 +86,11 @@ declare module '../game' {
   interface Game {
     /** The interface: themes, panels, title entries. */
     ui: Ui
+    /**
+     * A picture of a model, a prop, a person or a creature, for cards, bags and tickets, as the src of an image: `<img src="${g.picture(soup)}">`. Nothing is behind it, it is cut to what is seen, and taken once.
+     * With a name texts show it like an icon: g.picture(soup, { name: 'soup' }), then g.hud.toast('One more :soup:').
+     */
+    picture(of: Sculpture | Entity | (() => Object3D | Entity | Sculpture) | CreatureLookOptions | string, o?: PictureOptions): string
     /** Health bars, counters, goals, markers: everything shown while playing. With split screen this one covers the whole display; each player also has player.hud. */
     hud: Hud
     /** True while the play scene runs as the moving backdrop of the title screen: nobody is playing. */
@@ -328,7 +337,7 @@ export const uiPlugin: Plugin = {
     givenLines(g.config.lines); if (g.config.menu) (g.config as any).menu = tidy(g.config.menu, g)
     g.demo = false
     const ui = g.ui = new Ui(g), s = ui.shell; ui.page(); if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => ui.page(), { once: true }) // the end of the page may still be on its way
-    g.option = (id) => s.option(id)
+    g.option = (id) => s.option(id); g.picture = (of, o) => ui.studio.stills.of(of as any, o)
     ;(g as { settings: PlayerSettings }).settings = playerSettings(g)
     g.win = (o) => s.end(true, check(o, 'EndOptions', 'g.win') ?? {}); g.lose = (o) => s.end(false, check(o, 'EndOptions', 'g.lose') ?? {})
     g.best = (name, of) => s.best(name, of); g.pause = (p, why?: string) => s.pause(p, why); g.resume = () => s.resume()
