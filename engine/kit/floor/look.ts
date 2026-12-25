@@ -58,7 +58,7 @@ fn shards(p: vec2f) -> f32 { let i = floor(p); let f = p - i; var a = 9.0; var b
   }
   s.glow += s.albedo * v.state.z;`,
 }
-interface Move { piece: FloorPiece; /** 'shake' and 'crack' stay with their piece, 'fall' and 'rise' run out. */ how: 'shake' | 'fall' | 'rise' | 'still'; t: number; long: number; /** Where it was let go, in the world. */ from?: Matrix4; vy: number; spin: Vector3; wet: boolean; wait: number; phase: number }
+interface Move { piece: FloorPiece; /** 'shake' and 'still' stay with their piece, the others run out. */ how: 'shake' | 'fall' | 'rise' | 'leave' | 'still'; t: number; long: number; /** Where it was let go, in the world. */ from?: Matrix4; vy: number; spin: Vector3; wet: boolean; wait: number; phase: number }
 interface Group { meshes: InstancedMesh[]; state: InstancedBufferAttribute }
 const _m = new Matrix4(), _inv = new Matrix4(), _p = new Vector3(), _q = new Quaternion(), _s = new Vector3(), _t = new Quaternion(), UP = new Vector3(0, 1, 0), NONE = new Matrix4().makeScale(0, 0, 0)
 export class FloorLook {
@@ -90,10 +90,12 @@ export class FloorLook {
   fell(p: FloorPiece) { const m = this.move(p, 'fall', 3); m.from = this.rest(p, 0, 1, new Matrix4()).premultiply(this.floor._ob.matrixWorld); m.vy = -1.2; this.hear(this.styles[p.i].fall, p, 0.5); this.crumbs(p, 1) }
   /** It is there again at once, for the rules; for the eye all of them pop up in a wave from the middle. */
   came(p: FloorPiece) { this.move(p, 'rise', 0.5, Math.hypot(p.x, p.z) * 0.035 + p.layer * 0.12) }
+  /** Nobody needs it any more: it shrinks away where it is, in a wave from the middle. */
+  left(p: FloorPiece) { this.move(p, 'leave', 0.22, Math.hypot(p.x, p.z) * 0.03) }
   private frame(dt: number) {
     const F = this.floor, now = this.moves; for (const p of F.pieces) if (!now.has(p)) { if (p.state === 'coming') this.move(p, 'rise', 0.5); else if (p.wear > 0) this.move(p, 'still') }
     for (const [p, m] of now) {
-      if (p.state === 'coming' && m.how === 'fall') { now.delete(p); this.move(p, 'rise', 0.5); continue } if (m.wait > 0) { m.wait -= dt; this.put(p, NONE); continue } m.t += dt
+      if (p.state === 'coming' && m.how === 'fall') { now.delete(p); this.move(p, 'rise', 0.5); continue } if (m.wait > 0) { m.wait -= dt; if (m.how !== 'leave') this.put(p, NONE); continue } m.t += dt
       if (m.how === 'shake') {
         if (p.state === 'firm') { m.how = 'still'; continue } const u = clamp(1 - p.left / m.long), f = (6 + 16 * u) * dt; m.phase += f; const beat = 0.5 + 0.5 * Math.sin(m.phase), hard = 0.012 + 0.028 * u
         this.rest(p, -Math.abs(Math.sin(m.phase * 2.3)) * hard * 1.6); _m.elements[12] += Math.sin(m.phase * 3.1) * hard; _m.elements[14] += Math.cos(m.phase * 2.7) * hard; this.put(p, _m); this.say(p, smooth(0, 0.15, m.t) * (0.55 + 0.45 * u) * (0.6 + 0.4 * beat), Math.max(p.wear, u), 0)
@@ -101,6 +103,7 @@ export class FloorLook {
         const W = (this.g as any).water; m.vy = m.wet ? Math.max(-2.2, m.vy * Math.exp(-6 * dt) - 3 * dt) : m.vy - 19 * dt; const k = m.t * (m.wet ? 0.5 : 1), e = m.from!; e.decompose(_p, _q, _s); _p.y += m.vy * dt; e.compose(_p, _q, _s.setScalar(1)); const y = W?.height?.(_p.x, _p.z) as number | undefined
         if (y !== undefined && !m.wet && _p.y < y) { m.wet = true; m.vy *= 0.35; this.g.fx?.('splash', [_p.x, y, _p.z], { scale: 0.9 * Math.min(2, F.o.pieces ?? 1.6) }) } const depth = y !== undefined && m.wet ? y - _p.y : 0, size = 1 - smooth(m.long * 0.75, m.long, m.t) * 0.999
         if (m.t > m.long || depth > 5) { this.put(p, NONE); now.delete(p); continue } _t.setFromAxisAngle(_s.copy(m.spin).normalize(), m.spin.length() * k); _q.multiply(_t); _m.compose(_p, _q, _s.setScalar(size)).premultiply(_inv.copy(F._ob.matrixWorld).invert()); this.put(p, _m); this.say(p, 0.5 * (1 - smooth(0, 0.5, m.t)), 0.9, 0)
+      } else if (m.how === 'leave') { const u = clamp(m.t / m.long); if (u >= 1) { this.put(p, NONE); now.delete(p) } else this.put(p, this.rest(p, 0.25 * Math.sin(u * 3), 1 - u * u))
       } else if (m.how === 'rise') { const u = clamp(m.t / m.long), k = EASES.back(u); this.rest(p, (k - 1) * 1.5, 0.35 + 0.65 * Math.min(1.06, k)); this.put(p, _m); this.say(p, 0, 0, 0.45 * (1 - u)); if (u >= 1) { this.put(p, this.rest(p)); this.say(p, 0, p.wear, 0); now.delete(p) } }
       else { this.put(p, this.rest(p)); this.say(p, 0, p.wear, 0); if (p.wear <= 0 && p.state === 'firm') now.delete(p) }
     }

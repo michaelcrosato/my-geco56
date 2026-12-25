@@ -20526,6 +20526,11 @@
      "optional": true,
      "doc": "Metres by which each lower storey reaches further out, to catch whoever goes over the edge. Default one piece."
     },
+    "clears": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "A storey that everybody has left clears away, so that it hides nobody below. Default true."
+    },
     "h": {
      "type": "number",
      "optional": true,

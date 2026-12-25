@@ -33,6 +33,11 @@ test('pieces warn, fall and come back; the floor knows what will hold, and one f
   assert.ok(r.went > 4 && r.side < 0.02 && r.high < 0.02, say); assert.deepEqual(await s.errors(), [])
 })
 
+test('a storey that everybody has left clears away, and is there again in the next round', async () => {
+  const s = await play(`const f = g.state.f = g.floor({ at: [0, 9, 0], r: 6, layers: 2, crumble: false }); g.state.a = g.creature('pig', { pos: [0, 9.05, 0], ${BALL}, tag: 'player' }); g.state.b = g.creature('pig', { pos: [2, 9.05, 0], ${BALL}, tag: 'player' })`)
+  const r = await s.eval(async (g) => { const G = window.__geco, { f, a, b } = g.state, n = () => [0, 1].map((l) => f.pieces.filter((p) => p.layer === l && p.solid).length); await G.tick(60); const both = n(); a.pos.y = 5; await G.tick(90); const one = n(); b.pos.y = 5; await G.tick(90); const none = n(); f.mend(); return { both, one, none, again: n(), y: [a.pos.y, b.pos.y] } })
+  const say = JSON.stringify(r); assert.deepEqual(r.one, r.both, say); assert.deepEqual(r.none, [0, r.both[1]], say); assert.deepEqual(r.again, r.both, say); assert.ok(r.y.every((y) => Math.abs(y - 4) < 0.1), say); assert.deepEqual(await s.errors(), [])
+})
 test('whoever is too big for a gap can jump out of it, and nobody stays hanging on the rim of a hole', async () => {
   const s = await play(`for (const x of [-3, 3]) g.box({ pos: [x, -0.5, 0], size: [5.2, 1, 8] }); g.state.a = g.creature('pig', { pos: [0, 0.4, 0], ${BALL} })
     const f = g.floor({ at: [60, 0, 0], size: [40, 40], pieces: 1.7 }), holes = f.pieces.filter((p) => p.i % 9 === 0 && Math.hypot(p.x, p.z) < 16); f.drop(holes, { warn: 0 }); g.state.F = footingOf(g); g.state.l = []
