@@ -8,11 +8,13 @@
 //     --code "g.box({ pos: [0, 0.5, 6], size: [4, 1, 1] })"        what stands there; the hero is hero
 //     --hero "skills: true"   --clips "vault, wave"                his options, and clips that no word of the code brings along
 //     --motion look    only this half is the new one ('before': none)   --out strip.png
+//   node tools/strip.mjs --yard drops --from 1.2 --to 2.4         a station of examples/playground: its show, or keys of yours behind the name
 //   node tools/strip.mjs adventurer_f --clip roll,jump             recordings as they are, ten pictures of each
 //   node tools/strip.mjs goblin --stance skid,belly               poses by hand (stances.ts), through their beat; --beat turn names it
 //   node tools/strip.mjs adventurer_f --gaits 0.44,2,5.5 --way 45  a round of his steps at so many m/s, so many degrees to his left; without numbers nine speeds
 // Keys as in tests/motion-kit.mjs: sprint run jog walk stroll creep stop, ahead left right back, turn 45, jump crouch roll dash use attack,
 // hold crouch, drop crouch, wait 0.3, until land, until hang; + joins what begins together.
+import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import sharp from 'sharp'
@@ -122,10 +124,17 @@ export function numbers({ frames, fps }) {
 // ---- sheets ----
 const WIDTH = 1640, BASE = ['idle_calm', 'walk_cautious', 'walk_relaxed', 'walk', 'walk_happy', 'rifle_run', 'run_woman', 'run', 'sprint', 'crouch', 'crouch_walk', 'jump', 'fall', 'freefall', 'land', 'roll']
 const ground = "g.plane({ size: [400, 0, 400], mat: 'olive' }); "
+/** The Playground, and in it the hero where a station begins; and what is played there: the show of the station, or other keys. */
+export async function yard(id, text, tool) {
+  const dir = path.join(ROOT, 'examples/playground'), files = Object.fromEntries(fs.readdirSync(dir, { recursive: true }).filter((f) => f.endsWith('.ts') && f !== 'main.ts' && !/^(tests|dist)\b/.test(f)).map((f) => [f, fs.readFileSync(path.join(dir, f), 'utf8')]))
+  const s = await bare(fs.readFileSync(path.join(dir, 'main.ts'), 'utf8'), { files, tool: { quality: 'high', ...tool } }), { g } = s, Y = g.state.yard, at = Y.stations.find((x) => x.id === id); if (!at) throw new UsageError(`There is no station "${id}".`, `Stations: ${Y.stations.map((x) => x.id).join(', ')}.`)
+  Y.begin(Y.start(id)); await s.run(0.4); g.state.hero = g.player.entity; return { s, text: `turn ${((at.face ?? 0) * 180 / Math.PI).toFixed(2)}, ${text ?? at.show}` }
+}
 /** The keys as a strip. */
 async function strip(who, text, o) {
+  const place = o.yard && await yard(o.yard, text, o.motion && { motion: o.motion }); if (place) ({ text } = place); const start = place ? place.s.g.time : 0
   const views = (o.view ?? 'side,front').split(','), px = +(o.size ?? 74), every = +(o.every ?? 3) / 60, slow = +(o.slow ?? 1), fps = +(o.fps ?? 60), from = +(o.from ?? 0), to = +(o.to ?? Infinity), names = [...BASE, ...(o.clips ?? '').split(/[\s,]+/).filter(Boolean)]
-  const s = await bare(`${ground}const hero: any = g.state.hero = g.character('${who}', { pos: [0, 0], control: true, camera: { mode: 'third', yaw: 0 }, ${o.hero ?? ''} })\n${o.code ?? ''}`, { config: `controls: ${JSON.stringify(BUTTONS)}, assets: ${JSON.stringify(names)}`, tool: { ...(o.motion && { motion: o.motion }), quality: 'high' } }), h = s.g.state.hero; if (o.cape === undefined && h.can && /^adventurer_f$/.test(who)) h.wear('cape', false)
+  const tool = { ...(o.motion && { motion: o.motion }), quality: 'high' }, s = place?.s ?? await bare(`${ground}const hero: any = g.state.hero = g.character('${who}', { pos: [0, 0], control: true, camera: { mode: 'third', yaw: 0 }, ${o.hero ?? ''} })\n${o.code ?? ''}`, { config: `controls: ${JSON.stringify(BUTTONS)}, assets: ${JSON.stringify(names)}`, tool }), h = s.g.state.hero; if (o.cape === undefined && h.can && /^adventurer_f$/.test(who)) h.wear('cape', false)
   // What he is on, cut through where he is, and the lines of what stands near him. The physics draws the axes of each body too, three lines of half a metre from its middle: those are left out.
   const P = s.g.physics, cw = +(o.wide ?? Math.max(70, px * 1.24)), axes = (v, i) => [0, 6, 12].every((k) => [0, 1, 2].every((j) => v[i + k + j] === v[i + j]) && Math.abs(Math.hypot(v[i + k + 3] - v[i], v[i + k + 4] - v[i + 1], v[i + k + 5] - v[i + 2]) - 0.5) < 1e-3)
   const near = ({ at, yaw }) => {
@@ -134,7 +143,7 @@ async function strip(who, text, o) {
     for (const view of views) { const [x, z] = turned(VIEWS[view][0], o.turn !== undefined ? yaw : 0), cut = cuts[view] = []; if (view !== 'top') for (let d = -cw / 2 / px; d <= cw / 2 / px; d += 0.02) { const g = P.ground(at[0] + x * d, at[2] + z * d, at[1] + 2.6 * h.height / 1.8, h); cut.push([d, g ? g.y - at[1] : -Infinity]) } }
     return { lines, cuts }
   }
-  let next = from; const f = await film(s, text, { fps, slow, near, take: (x) => { if (x.t < next - 1e-6 || x.t > to + 1e-6) return false; next = Math.max(next + every, x.t + every * 0.5); return true } }), all = f.frames.filter((x) => x.t >= from - 1e-6 && x.t <= to + 1e-6), pick = all.filter((x) => x.body)
+  let next = from; const f = await film(s, text, { fps, slow, near, take: (x) => { const t = x.t - start; if (t < next - 1e-6 || t > to + 1e-6) return false; next = Math.max(next + every, t + every * 0.5); return true } }); for (const x of f.frames) x.t -= start; for (const e of f.events) e[0] -= start; const all = f.frames.filter((x) => x.t >= from - 1e-6 && x.t <= to + 1e-6), pick = all.filter((x) => x.body)
   const per = Math.max(1, Math.floor((WIDTH - 20) / cw)), rows = Math.ceil(pick.length / per), LANES = ['footL', 'footR', 'handL', 'handR'], lines = numbers(f), tall = []
   for (let r = 0; r < rows; r++) { const l = pick.slice(r * per, r * per + per), y = l.flatMap((x) => x.joints.map((j) => j[1])), floor = Math.min(...l.map((x) => x.at[1])); tall.push({ l, floor, high: (Math.max(...y) - floor) * px + 26, deep: Math.max(0, floor - Math.min(...y)) * px + 6 }) }
   const TIME = 46, sheet = new Sheet(per * cw + 20, 34 + lines.length * 12 + tall.reduce((n, t) => n + (t.high + t.deep) * views.length + TIME + 14, 0)); sheet.text(8, 16, `${who}   ${text}`, 12, '#222', 'start'); lines.forEach((l, i) => sheet.text(8, 32 + i * 12, l, 9.5, '#555', 'start')); let y = 30 + lines.length * 12
@@ -182,7 +191,7 @@ async function rounds(who, o) {
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const plain = [], o = {}, args = process.argv.slice(2); for (let i = 0; i < args.length; i++) if (args[i].startsWith('--')) o[args[i].slice(2)] = args[i + 1] !== undefined && !args[i + 1].startsWith('--') ? args[++i] : true; else plain.push(args[i])
   try {
-    const [who = 'adventurer_f', text] = plain; if (!text && !o.clip && !o.stance && !o.gaits) throw new UsageError('Say what he should do.', 'node tools/strip.mjs adventurer_f "wait 0.2, run 0.8, jump 0.3, until land, stop 0.6", or --gaits, or --clip roll,jump')
-    const { sheet, lines } = await (text ? strip(who, text, o) : rounds(who, o)), file = path.resolve(o.out ?? path.join(ROOT, '.cache', 'strip.png')); await sheet.save(file); console.log(lines.join('\n')); console.log(`${file}  ${sheet.w} x ${sheet.h}`)
+    const [who = 'adventurer_f', text] = o.yard ? ['adventurer_f', ...plain] : plain; if (!text && !o.clip && !o.stance && !o.gaits && !o.yard) throw new UsageError('Say what he should do.', 'node tools/strip.mjs adventurer_f "wait 0.2, run 0.8, jump 0.3, until land, stop 0.6", or --gaits, or --clip roll,jump')
+    const { sheet, lines } = await (text || o.yard ? strip(who, text, o) : rounds(who, o)), file = path.resolve(o.out ?? path.join(ROOT, '.cache', 'strip.png')); await sheet.save(file); console.log(lines.join('\n')); console.log(`${file}  ${sheet.w} x ${sheet.h}`)
   } catch (e) { console.error(e instanceof UsageError ? e.message : e); process.exitCode = 1 }
 }

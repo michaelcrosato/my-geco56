@@ -5,7 +5,7 @@
 // everything else.
 import { Vector3 } from 'three'
 import type { Table } from './clips'
-import { B, bear, flatten, norm, swing, PARTS, Pose, reach, sample, sampleHip, type Build } from './pose'
+import { B, bear, flatten, norm, swing, PARTS, Pose, reach, sample, sampleHip, swivel, type Build } from './pose'
 
 export interface Gait {
   /** m/s at which it stands for itself, for somebody 1.78 m tall; between two rows both mix, except where a row begins. */ at: number
@@ -115,7 +115,7 @@ export class Legs {
     const { q, G, P } = p, { turn, way, heel, stand, long, stretch, on, off, lift, come, leave } = this.go, { toe, size } = this.body, leg = size.footL
     const up = lift + heel * 0.9, fx = Math.sin(turn), fz = Math.cos(turn), gx = Math.sin(way), gz = Math.cos(way), soft = 0.2 * stand; let sink = 0
     // Each leg hangs on the hips of its own moment in the recording: only there its foot stands still aside too. From there it is hung on those of this moment.
-    round(q, p.hip, turn); const X = q[0], Y = q[1], Z = q[2], W = q[3], x = p.hip.x, y = p.hip.y + up, z = p.hip.z; for (let k = 0; k < 2; k++) { const o = this.hung[k]; round(o.q, o.hip, turn); q[0] = o.q[0]; q[1] = o.q[1]; q[2] = o.q[2]; q[3] = o.q[3]; p.hip.copy(o.hip); p.stand(WHOLE[k]) }
+    swivel(q, p.hip, turn); const X = q[0], Y = q[1], Z = q[2], W = q[3], x = p.hip.x, y = p.hip.y + up, z = p.hip.z; for (let k = 0; k < 2; k++) { const o = this.hung[k]; swivel(o.q, o.hip, turn); q[0] = o.q[0]; q[1] = o.q[1]; q[2] = o.q[2]; q[3] = o.q[3]; p.hip.copy(o.hip); p.stand(WHOLE[k]) }
     G[0] = q[0] = X; G[1] = q[1] = Y; G[2] = q[2] = Z; G[3] = q[3] = W; P[0] = p.hip.x = x; P[1] = p.hip.y = y; P[2] = p.hip.z = z; for (let k = 0; k < 6; k++) { const A = (k < 3 ? B.thighL : B.thighR) * 3 + k % 3; moved[k] = -P[A] } p.hang(B.thighL); p.hang(B.thighR); for (let k = 0; k < 6; k++) moved[k] += P[(k < 3 ? B.thighL : B.thighR) * 3 + k % 3]
     for (let k = 0; k < 2; k++) {
       // A foot that is down goes back as fast as he goes ahead. What that lacks to the recorded step, half where it comes down and half where it leaves, is made up in the air.
@@ -139,7 +139,5 @@ export class Legs {
 }
 const want = new Float64Array(12), /** How far each leg is moved from the hips of its moment to those of this one. */ moved = new Float64Array(6)
 const HIPS = [0], LEG = [[14, 15, 16, 17], [18, 19, 20, 21]], WHOLE = LEG.map((l) => [0, ...l]), UPPER = [...PARTS.trunk, ...PARTS.head, ...PARTS.armL, ...PARTS.armR]
-/** Turns hips and their place about the middle of him. */
-function round(q: Float32Array, hip: Vector3, turn: number) { if (!turn) return; const c = Math.cos(turn / 2), s = Math.sin(turn / 2), x = q[0], y = q[1], z = q[2], w = q[3], C = Math.cos(turn), S = Math.sin(turn), X = hip.x, Z = hip.z; q[0] = c * x + s * z; q[1] = c * y + s * w; q[2] = c * z - s * x; q[3] = c * w - s * y; hip.x = X * C + Z * S; hip.z = Z * C - X * S }
 /** Turns a bone by an angle about a level axis. */
 function tip(G: Float32Array, i: number, x: number, z: number, a: number) { const o = i * 4, s = Math.sin(a / 2), w = Math.cos(a / 2), ax = x * s, az = z * s, bx = G[o], by = G[o + 1], bz = G[o + 2], bw = G[o + 3]; G[o] = w * bx + ax * bw - az * by; G[o + 1] = w * by - ax * bz + az * bx; G[o + 2] = w * bz + ax * by + az * bw; G[o + 3] = w * bw - ax * bx - az * bz }

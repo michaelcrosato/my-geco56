@@ -165,3 +165,5 @@ export function sample(T: Table, x: number, w: number, q: Float32Array, bones: r
 export function sampleHip(T: Table, x: number, w: number, hip: V3, first: boolean) {
   around(T, x, w); if (first) hip.x = hip.y = hip.z = 0; for (let k = 0; k < 4; k++) { const f = four[k] * 3, m = much[k]; hip.x += T.hip[f] * m; hip.y += T.hip[f + 1] * m; hip.z += T.hip[f + 2] * m }
 }
+/** Turns hips and their place about the middle of him, to his left. */
+export function swivel(q: Float32Array, hip: Vector3, turn: number) { if (!turn) return; const c = Math.cos(turn / 2), s = Math.sin(turn / 2), x = q[0], y = q[1], z = q[2], w = q[3], C = Math.cos(turn), S = Math.sin(turn), X = hip.x, Z = hip.z; q[0] = c * x + s * z; q[1] = c * y + s * w; q[2] = c * z - s * x; q[3] = c * w - s * y; hip.x = X * C + Z * S; hip.z = Z * C - X * S }

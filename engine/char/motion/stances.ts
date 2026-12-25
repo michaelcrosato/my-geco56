@@ -75,7 +75,11 @@ const TAU = Math.PI * 2, smooth = (x: number) => { x = x < 0 ? 0 : x > 1 ? 1 : x
 export const STANCES: Record<string, Stance> = {
   // ---- on the ground ----
   /** Leans back against his own speed: hips low and behind, one leg stretched ahead, the free arm out. */
-  skid: (s, b) => { s.hips(0, -0.17 * b.hip, -0.2 * b.hip).body(-0.28, 0.5, 0.04).chest(-0.02, 0.3).head(0.12); s.footL(0.45 * b.wide, 0.02, 0.44 * b.hip).soleL(-0.16, 0.35).footR(-0.75 * b.wide, 0, -0.02 * b.hip).soleR(0.02, -0.55).kneeR(-0.7, 0, 1); s.armL(0.4, -0.5, 0.5).elbowL(0.6, -1, 0).armR(-0.85, 0.02, -0.25).elbowR(-0.3, -1, -0.4) },
+  skid: (s, b, c) => {
+    const k = smooth(1 - Math.sqrt(c.vel.x * c.vel.x + c.vel.z * c.vel.z) / (3.4 * Math.sqrt(b.hip)))
+    s.hips(0, (-0.17 + 0.02 * k) * b.hip, (-0.2 + 0.1 * k) * b.hip).body(-0.28 + 0.3 * k, 0.5 + 0.75 * k, 0.04).chest(-0.02 + 0.2 * k, 0.3 + 1.15 * k).head(0.12, 1.5 * k)
+    s.footL(0.45 * b.wide, 0.02, 0.44 * b.hip).soleL(-0.16 * (1 - k), 0.35 + 0.7 * k).footR(-0.75 * b.wide, 0, -0.02 * b.hip).soleR(0.02, -0.55 + k).kneeR(-0.7 + 1.2 * k, 0, 1); s.armL(0.4, -0.5, 0.5).elbowL(0.6, -1, 0).armR(-0.85, 0.02, -0.25).elbowR(-0.3, -1, -0.4)
+  },
   /** The legs reach for the ground as soon as it is near, one of them ahead, the further the faster he comes. The poser lays it over every flight that ends on his feet. */
   ready: (s, b, c) => { const v = Math.min(8, Math.sqrt(c.vel.x * c.vel.x + c.vel.z * c.vel.z)); s.share(c.landing ? smooth(1.1 - c.landing.t / 0.17) : 0); s.footL(0.55 * b.wide, 0.05 * b.hip, (0.07 + 0.045 * v) * b.hip).soleL(-0.1 - 0.02 * v).footR(-0.55 * b.wide, 0.03 * b.hip, (0.012 * v - 0.07) * b.hip).soleR(0.3) },
   /** Out of breath: bent over, with his hands on his knees. */

@@ -5,7 +5,7 @@
 import { lerp } from '../../core/math'
 import { STEP } from '../../core/time'
 import type { Cue } from './cue'
-import { PARTS, Pose, type Build, type Region } from './pose'
+import { PARTS, Pose, swivel, type Build, type Region } from './pose'
 
 /** How sharp a join is: seconds for each metre the furthest joint has to go, and the least and the most of them; and how many more for each metre that his hips have to be lifted, beyond a quarter: getting up is work. */
 export const JOIN = { metre: 0.2, least: 0.08, most: 0.25, rise: 0.4 }
@@ -48,6 +48,8 @@ export class Join {
   }
   /** The model has leapt in the world, by so many metres in its own axes: what was shown stays where it was. Before cut(), with the legs among the parts. */
   moved(x: number, y: number, z: number) { const a = this.last.hip, b = this.older.hip; a.x -= x; a.y -= y; a.z -= z; b.x -= x; b.y -= y; b.z -= z; this.stood = false }
+  /** He has another heading at once, so many radians to his left: what was shown stays as it stood. Before moved(), with all parts in the cut. */
+  turned(turn: number) { swivel(this.last.q, this.last.hip, -turn); swivel(this.older.q, this.older.hip, -turn); this.stood = false }
   /** Lays what is left of the differences over the new source, and remembers what comes out. */
   apply(p: Pose, dt: number) {
     const { x, v } = this, q = p.q
