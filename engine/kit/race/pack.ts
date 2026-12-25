@@ -55,7 +55,7 @@ export class Pack {
   /** Off the road nobody can say beforehand how fast it goes: waves, snow and a game's own rules have their say. The best that anybody at full speed has kept up is the measure for all: people, and drivers whom nothing holds back. */
   private gauge(dt: number) {
     const { race } = this, L = race.track.line, T = race.racers[0].vehicle.tune; for (const r of race.racers) { const { vel, near, pace, spinning, boosting } = r.vehicle, full = !race.people ? 1 / Math.min(1, pace) : +(!!r.player || pace > 0.97), v = spinning > 0 || boosting > 0 ? 0 : (vel.x * L.dx[near.i] + vel.z * L.dz[near.i]) * full, was = this.runs.get(r) ?? 0; this.runs.set(r, damp(was, v, 1.2, dt)); this.fast = Math.max(this.fast, was) }
-    this.fast *= 1 - 0.004 * dt; const speed = race.time < 4 ? T.speed : clamp(this.fast, T.speed * 0.3, T.speed * 1.3); if (Math.abs(speed / this.from - 1) > 0.04) { this.from = speed; this.par = parSpeeds(race.track, { ...T, speed }) }
+    this.fast *= 1 - 0.004 * dt; const speed = race.time < 4 ? T.speed : clamp(this.fast, T.speed * 0.3, T.speed * 1.3); if (Math.abs(speed / this.from - 1) > 0.04 || this.par.length !== L.n /* the way was led round something */) { this.from = speed; this.par = parSpeeds(race.track, { ...T, speed }) }
   }
   /** @internal */ wind(r: Racer) { return this.marks.find((m) => m.who === r)?.wind ?? 0 }
   /** Those who stay close to a person all race long. */
