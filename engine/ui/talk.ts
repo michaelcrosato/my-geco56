@@ -8,7 +8,7 @@ import { Entity } from '../core/entity'
 import { fail } from '../core/errors'
 import { wordTimes, type LineMeta, type Voiced, type VoiceEffect, type VoiceName } from '../audio/lines'
 import { recorded, utter, voiced, type CastOptions, type Speech, type VoiceKind } from '../audio/voice'
-import { RANK, wide } from './room'
+import { RANK, spots, wide } from './room'
 import { div, esc } from './ui'
 
 export interface SayOptions {
@@ -63,7 +63,7 @@ export interface AskOptions {
   /** False leaves the camera where it is. */
   camera?: boolean
 }
-interface Line { read: (quiet?: boolean) => void; el: HTMLElement; box: HTMLElement; layer: Layer; letters: HTMLElement[]; wait: number[]; at: number; t: number; left: number; done: boolean; shot?: Shot; end: () => void; voice?: Speech; /** Its recording, if it has one. */ rec?: LineMeta; /** Part of a film: goes on by itself when it has been spoken. */ film: boolean; heard: number; /** Lets the world go on. */ go?: () => void; /** May the world wait for it, and who is asked. */ holds?: boolean; asks?: boolean; who?: Player }
+interface Line { read: (quiet?: boolean) => void; el: HTMLElement; box: HTMLElement; /** What its place was found for. */ sat?: string; layer: Layer; letters: HTMLElement[]; wait: number[]; at: number; t: number; left: number; done: boolean; shot?: Shot; end: () => void; voice?: Speech; /** Its recording, if it has one. */ rec?: LineMeta; /** Part of a film: goes on by itself when it has been spoken. */ film: boolean; heard: number; /** Lets the world go on. */ go?: () => void; /** May the world wait for it, and who is asked. */ holds?: boolean; asks?: boolean; who?: Player }
 
 export class Talk {
   private now?: Line; private loose = new Set<Line>(); private queue: (() => void)[] = []; private due: (() => void)[] = []
@@ -143,12 +143,12 @@ export class Talk {
   stand() {
     const { ui } = this, { room, g } = ui; if (this.now) room.hold(this.now, RANK.speech, [ui.boxOf(this.now.box)])
     for (const l of this.loose) {
-      if (!l.el.isConnected) continue; const { area, safe } = l.who && g.render.rigs.length > 1 ? l.who.hud : ui.huds[0], u = ui.u, gap = 8 * u, mid = (area.l + area.r) / 2, film = !!(g as any).filming, low = film ? area.b - (area.b - area.t) * 0.11 - 10 * u : safe.b, S = l.el.style, list = film ? [] : room.near(area, RANK.speech, l)
+      if (!l.el.isConnected) continue; const { area, safe } = l.who && g.render.rigs.length > 1 ? l.who.hud : ui.huds[0], u = ui.u, gap = 8 * u, mid = (area.l + area.r) / 2, film = !!(g as any).filming, low = film ? area.b - (area.b - area.t) * 0.11 - 10 * u : safe.b, S = l.el.style, list = film ? [] : room.near(area, RANK.speech, l), now = () => `${l.box.outerHTML} ${low} ${spots([safe, ...list])}`; if (l.sat === now()) continue
       const size = (width: number): [number, number] => { S.setProperty('--mw', `${width}px`); return [Math.max(ui.snug(l.box), l.box.offsetWidth), l.box.offsetHeight] }, most = Math.min(parseFloat(getComputedStyle(l.box).fontSize) * 40, wide(safe))
       // Where there is no room it speaks in smaller letters, and then covers a warning rather than what lies under a thumb.
       const lean = (on: boolean) => l.box.classList.toggle('ui-lean', on), seek = (least: number, walls = list) => room.row({ l: safe.l, t: area.t, r: safe.r, b: low }, { from: low, up: true, till: area.t + (area.b - area.t) * 0.3, mid, most, least: least * u, aside: 0.5, gap }, walls, size); lean(false); let r = seek(200)
       if (!r) { lean(true); r = seek(150) ?? seek(150, room.near(area, RANK.part)) } if (r) size(r.width); else { const [w, h] = size(Math.floor(most)); r = { width: most, l: mid - w / 2, t: low - h, r: mid + w / 2, b: low } }
-      S.left = `${r.l.toFixed(0)}px`; S.top = `${r.t.toFixed(0)}px`; room.hold(l, RANK.speech, [r])
+      S.left = `${r.l.toFixed(0)}px`; S.top = `${r.t.toFixed(0)}px`; room.hold(l, RANK.speech, [r]); l.sat = now()
     }
   }
 

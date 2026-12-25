@@ -19,6 +19,8 @@ export const meet = (a: Box, b: Box, gap = 0) => a.l < b.r + gap && a.r > b.l - 
 export const around = (l: readonly Box[]): Box => ({ l: Math.min(...l.map((b) => b.l)), t: Math.min(...l.map((b) => b.t)), r: Math.max(...l.map((b) => b.r)), b: Math.max(...l.map((b) => b.b)) })
 /** Boxes that stand close together as one. */
 export function together(l: readonly Box[], gap: number): Box[] { const out: Box[] = []; for (let b of l) { for (let i = out.length - 1; i >= 0; i--) if (meet(out[i], b, gap)) { b = around([b, ...out.splice(i, 1)]); i = out.length } out.push(b) } return out }
+/** Where they stand in one word: as long as it is the same, nobody moved. */
+export const spots = (l: readonly Box[]) => l.map((b) => `${Math.round(b.l)},${Math.round(b.t)},${Math.round(b.r)},${Math.round(b.b)}`).join(' ')
 export const shift = (b: Box, x: number, y: number): Box => ({ l: b.l + x, t: b.t + y, r: b.r + x, b: b.b + y })
 
 export class Room {
@@ -47,12 +49,14 @@ export class Room {
   }
   /** The row in which something takes least of the picture: at its edge between others, or further in where it gets more width. size tells how large it is when it may be so wide. */
   row(area: Box, wish: RowWish, walls: readonly Box[], size: (width: number) => [number, number]): Row | undefined {
-    const { from, up, till, mid, most, least, aside = 0.3, gap = 8 } = wish, known = new Map<number, [number, number]>(), sized = (w: number) => { const k = Math.floor(w); let s = known.get(k); if (!s) known.set(k, s = size(k)); return s }
+    const { from, up, till, mid, most, least, aside = 0.3, gap = 8 } = wish, known: { most: number; w: number; h: number }[] = []
+    // Measuring costs most of the time. What needs less than it was allowed looks the same with anything between.
+    const sized = (width: number) => { const k = Math.floor(width); let s = known.find((x) => k <= x.most && k >= x.w); if (!s) { const [w, h] = size(k); known.push(s = { most: k, w, h }) } return s }
     const rows = [from, ...walls.map((s) => up ? s.t - gap : s.b + gap).filter((y) => up ? y < from && y > till : y > from && y < till)].sort((a, b) => up ? b - a : a - b); let best: Row | undefined, low = Infinity
     for (const y of rows) {
       const far = Math.abs(y - from); if (far >= low) break; let l = area.l; const thin = walls.filter((s) => up ? s.b > y - 3 * gap && s.t < y + gap : s.t < y + 3 * gap && s.b > y - gap).sort((a, b) => a.l - b.l)
       for (const s of [...thin, undefined]) {
-        const r = s ? s.l - gap : area.r; if (r - l >= least) { const width = Math.min(most, r - l), [w, h] = sized(width), top = up ? y - h : y, p = this.find({ l, t: area.t, r, b: area.b }, w, h, { x: Math.min(Math.max(mid - w / 2, l), r - w), y: top, down: 1e6, gap }, walls); if (p && Math.abs(p.y - top) < 1) { const cost = far + h + Math.abs(p.x + w / 2 - mid) * aside; if (cost < low) { low = cost; best = { width: Math.floor(width), l: p.x, t: p.y, r: p.x + w, b: p.y + h } } } }
+        const r = s ? s.l - gap : area.r; if (r - l >= least) { const width = Math.min(most, r - l), { w, h } = sized(width), top = up ? y - h : y, p = this.find({ l, t: area.t, r, b: area.b }, w, h, { x: Math.min(Math.max(mid - w / 2, l), r - w), y: top, down: 1e6, gap }, walls); if (p && Math.abs(p.y - top) < 1) { const cost = far + h + Math.abs(p.x + w / 2 - mid) * aside; if (cost < low) { low = cost; best = { width: Math.floor(width), l: p.x, t: p.y, r: p.x + w, b: p.y + h } } } }
         if (s) l = Math.max(l, s.r + gap)
       }
     } return best
