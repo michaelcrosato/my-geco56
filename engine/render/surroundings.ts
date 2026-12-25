@@ -38,15 +38,17 @@ export class Surroundings {
   constructor(readonly gpu: Gpu, readonly pipeline: Pipeline) {}
   /** Takes the picture of a scene, or a panorama, and makes everything mirror it. at: from where it is taken. */
   from(source: Scene | Texture | null, at?: Vector3) { const was = this.env; this.env = undefined; if (source) { this.env = this.take(source, at); this.env.again = () => this.from(source, at) } else PICTURES.envMap.value = null; was?.dispose() }
-  /** The same for somebody who keeps the picture, to come back to it later: it is theirs, and they dispose of it. shines: lamps that are no part of the scene. */
-  take(source: Scene | Texture, at = new Vector3(), shines: Shine[] = []): Sheet {
+  /** Was everything in the last picture of a scene? */ whole = true
+  /** The same for somebody who keeps the picture, to come back to it later: it is theirs, and they dispose of it. shines: lamps that are no part of the scene. loose: see Pipeline.picture(). */
+  take(source: Scene | Texture, at = new Vector3(), shines: Shine[] = [], loose = false): Sheet {
+    this.whole = true
     const { gpu } = this, Q = this.pipeline.quality, soft = gpu.card.software, fine = Q.name === 'high' || Q.name === 'ultra', n = soft ? 64 : fine ? 256 : 128, taps = soft ? 12 : fine ? 40 : 24, P = gpu.pictures, mips = Math.floor(Math.log2(n)) + 1, steps = Math.log2(n) - 3 /* the last, for matt surfaces, has 16 pixels a side */
     if (this.raw?.w !== n) { this.raw?.dispose(); this.raw = P.sheet('sky', n, n, 'rgba16float', { mips, layers: 6, dim: 'cube' }) }
     const raw = this.raw!, env = P.sheet('mirrored sky', n, n, 'rgba16float', { mips: steps, layers: 6, dim: 'cube' }), on = (s: Sheet, side: number, mip = 0) => ({ w: Math.max(1, s.w >> mip), h: Math.max(1, s.h >> mip), colors: [s.faces[mip * 6 + side]], fine: [], formats: [s.made], samples: 1 })
     PICTURES.envMap.value = null // while it is taken nothing mirrors the old one
     if ((source as Scene).isScene) { // on a canvas like that of the picture itself: then its shaders are there already
       const { formats, depthFormat, samples } = this.pipeline.canvas, S = samples as 1 | 4, deep = P.sheet('sky depth', n, n, depthFormat!, { samples: S }), many = S > 1 ? P.sheet('sky, four samples', n, n, formats[0], { samples: S }) : undefined, c = this.cam
-      for (let i = 0; i < 6; i++) { const w = WAYS[i]; c.position.copy(at); c.up.set(w[3], w[4], w[5]); c.lookAt(at.x + w[0], at.y + w[1], at.z + w[2]); this.pipeline.picture(source as Scene, c, { ...on(raw, i), fine: many ? [many.faces[0]] : [], depth: deep.faces[0], depthFormat, samples }, { clear: [0, 0, 0, 1], shines }) }
+      for (let i = 0; i < 6; i++) { const w = WAYS[i]; c.position.copy(at); c.up.set(w[3], w[4], w[5]); c.lookAt(at.x + w[0], at.y + w[1], at.z + w[2]); const all = this.pipeline.picture(source as Scene, c, { ...on(raw, i), fine: many ? [many.faces[0]] : [], depth: deep.faces[0], depthFormat, samples }, { clear: [0, 0, 0, 1], shines, loose }); this.whole &&= all }
       deep.dispose(); many?.dispose()
     }
     gpu.begin()

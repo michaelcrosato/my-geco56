@@ -220,15 +220,17 @@ export class Game {
     const { fade = 0.35, card } = typeof o === 'number' ? { fade: o } as SceneChangeOptions : check(o, 'SceneChangeOptions', 'g.go') ?? {}
     this.sceneNamed(name, `g.go('${name}'): there`)
     this.next = { name, params, at: this.clock.time + (this.sceneName ? fade : 0), due: performance.now() + fade * 1000 + 250 }
+    if (this._opening) { this._opening = false; loading.under(false); return } // there is no picture yet that could fade
     if (this.sceneName && fade > 0) { this.emit('fade', 'out', fade, card); if (!this.tool.hold) loading.expect(this.save.$build?.[buildKey(name, params)], fade) }
   }
+  /** @internal The title's menu is there before its picture: see early(). */ _opening = false
   /** @internal The scene that is left takes no more steps. */
   _freeze() { if (this.next) this.next.still = true }
   /** @internal A change of scene that has not begun yet is called off. */ _stay() { this.next = null }
   /** @internal Set for one scene: runs once it stands, before anybody sees it. */ _ahead?: () => Promise<void>; private hidden = false
   /** @internal A change of scene that a menu, a pause or slow motion would hold up. */
   get _due() { const n = this.next; return !!n && (n.still || this.paused || performance.now() > n.due) && performance.now() > n.due - 250 }
-  /** @internal */ get _leaving() { return !!this.next }
+  /** @internal */ get _leaving() { return !!this.next } /** @internal */ get _next() { return this.next }
   /** @internal For so many steps the world stands, and only the network, the controls and the challenge go on, which waits like that for its start. */ _still = 0
   /** @internal */ get _frozen() { return !!this.next?.still }
   /** @internal */ async _follow() { const n = this.next!; this.next = null; this.paused = false; await this._enter(n.name, n.params) }
@@ -255,8 +257,17 @@ export class Game {
     if (this._ahead) { const run = this._ahead; this._ahead = undefined; this.hidden = true; await run().catch((e) => report(e, `scene "${name}"`)); this.hidden = false; if (this.next) return }
     mark('built'); if (hold) return first ? undefined : this.emit('fade', 'in', 0.45)
     this.save.$build = { ...typeof this.save.$build === 'object' ? this.save.$build : {}, [first ? '+' : buildKey(name, params)]: loading.built() }
-    await this.render?.warm(first); if (first) return // the loading screen has its own way out
+    let on = first; if (first) void this.early(() => on); await this.render?.warm(first); on = this._opening = false; if (first) return // the loading screen has its own way out
     this._frame(1 / 60, 1); await this._calm(); await loading.done(); this.emit('fade', 'in', 0.45)
+  }
+  /**
+   * A card that has never seen a game works on the shaders of its first picture for seconds. The menu of the title needs none of them: if it takes longer than a moment, the menu comes before its picture,
+   * and one can read, choose and set things up meanwhile. on: the shaders are still on their way.
+   */
+  private async early(on: () => boolean) {
+    await new Promise((r) => setTimeout(r, 500)); const shell = (this as any).ui?.shell; if (!on() || !shell?.home?.isConnected || !loading.under(true)) return
+    this._opening = true; mark('menu'); shell.ui.el.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 400, easing: 'ease-out' }); const live = this.plugins.filter((p) => p.frame && ['input', 'net', 'audio', 'ui'].includes(p.name)); let last = performance.now()
+    while (this._opening) { await new Promise((r) => requestAnimationFrame(r)); const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now; if (this._opening) for (const p of live) guard(`${p.name} frame`, () => p.frame!(this, dt, 1)) }
   }
   /** @internal The first pictures of a scene take longest: textures are on their way to the card, shaders run for the first time. They are drawn while the curtain still hides them: the first is waited for, then more, until three in a row took about the same, or for half a second. */
   async _calm() {
@@ -430,7 +441,8 @@ async function start(g: Game) {
   }
   const first = g.tool.scene ?? (g.builtin.title ? 'title' : 'play'), params = g.tool.params ?? {}
   await g._enter(first, g.tool.scene ? (g as any).ui?.shell?.chosen?.(first, params) ?? params : params)
-  g._frame(1 / 60, 1); if (!g.tool.hold) await g._calm(); mark('calm'); loading.shaded(1); void loading.done()
+  if (g._leaving && !g.tool.hold) { const n = g._next!; loading.again(g.save.$build?.[buildKey(n.name, n.params)]); await g._follow() } // somebody has pressed Play before the picture of the title was there
+  else { g._frame(1 / 60, 1); if (!g.tool.hold) await g._calm(); mark('calm'); loading.shaded(1); void loading.done() }
   api.ready = true
   g.root.dispatchEvent(new CustomEvent('geco-ready'))
   if (g.tool.hold) return

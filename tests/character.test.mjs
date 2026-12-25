@@ -51,7 +51,7 @@ test('feet stand on uneven ground', async () => {
 test('two people looking through their characters\' eyes see each other and their own hands only', async () => {
   const s = await play(`for (const p of g.players) { const c = g.character('toy_knight', { pos: [p.index * 3, 0], control: p, camera: 'first' }); c.arm('rifle') }
     g.on('view', (rig: any) => { (g.state.views ??= [])[g.render.rigs.indexOf(rig)] = g.players.map((p) => { const c = p.entity as any; return [c.model.visible, !!c._fp?.root.visible] }) })`, { config: `controls: ['fire'], players: { min: 2, max: 3, bots: true, split: true }` })
-  await s.run(0.3); await s.eval((g) => g._frame(1 / 60)); assert.deepEqual(await s.eval((g) => g.state.views), [[[false, true], [true, false], [true, false]], [[true, false], [false, true], [true, false]]]); assert.deepEqual(await s.errors(), []); await s.close()
+  await s.run(0.3); await s.eval((g) => g._frame(1 / 60, 1)); assert.deepEqual(await s.eval((g) => g.state.views), [[[false, true], [true, false], [true, false]], [[true, false], [false, true], [true, false]]]); assert.deepEqual(await s.errors(), []); await s.close()
 })
 test('nobody falls out of the world for good: players come back, others are gone', async () => {
   const s = await play(`g.box({ size: [8, 1, 8], pos: [0, -0.5, 0] }); const h = g.character('knight_m', { pos: [0, 0, 0], control: true, tag: 'h' }), o = g.character('orc', { pos: [2, 0, 2], tag: 'enemy' }); g.state.fell = 0; h.on('fell', () => { g.state.fell++ })`)
