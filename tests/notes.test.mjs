@@ -3,10 +3,12 @@ import test from './part.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { ROOT } from '../tools/build.mjs'
-import { bareCode, goals, grows, idleThings, lateThings, ownHands, sounds } from '../tools/critic.mjs'
+import { closeBrowser } from '../tools/browser.mjs'
+import { buildGame, findGame, ROOT } from '../tools/build.mjs'
+import { bareCode, goals, grows, idleThings, lateThings, ownHands, playRounds, sounds } from '../tools/critic.mjs'
+import { compile, openPlay } from '../tools/session.mjs'
 
-const dirs = []; test.after(() => { for (const d of dirs) fs.rmSync(d, { recursive: true, force: true }) })
+const dirs = []; test.after(async () => { await closeBrowser(); for (const d of dirs) fs.rmSync(d, { recursive: true, force: true }) })
 const file = (text) => { const dir = path.join(ROOT, '.cache', 'tests', `notes-${process.pid}-${dirs.length}`); dirs.push(dir); fs.mkdirSync(dir, { recursive: true }); const f = path.join(dir, 'main.ts'); fs.writeFileSync(f, text); return f }, code = (text) => bareCode([file(text)])
 const page = (o = {}) => ({ sounds: [], late: [], goals: [], actions: [], options: [], picks: [], numbers: [], ears: [], words: [], ...o }), said = (l) => l.map(([what]) => what)
 
@@ -41,7 +43,6 @@ test('rounds: only what grows with every one of them is told, and where it comes
 })
 test('a goal that names somebody far away is told how to point there', () => { const [[what, fix]] = goals([page({ goals: [{ text: 'Talk to the *harbourmaster*', of: 'harbourmaster', who: 'Harbourmaster', far: 40 }] })]); assert.match(what, /40 m away and not on the screen/); assert.match(fix, /\{ of: 'harbourmaster' \}/) })
 test('all of it in a running game: what is wrong is found where it happens, and the same game without its faults is left in peace', async () => {
-  const { buildGame, findGame } = await import('../tools/build.mjs'), { closeBrowser } = await import('../tools/browser.mjs'), { compile, openPlay } = await import('../tools/session.mjs'), { playRounds } = await import('../tools/critic.mjs')
   const look = async (src) => {
     const b = await buildGame(findGame(path.dirname(file(src)))), s = await openPlay(b, { sees: false, tool: { scene: 'play', quality: 'low', lenient: true } }); assert.equal(s.state, 'ready', JSON.stringify(await s.problems())); await s.page.evaluate(() => { window.__gecoWatch(); window.__gecoCritic() })
     const r = await s.pilot(await compile('await t.wait(0.5); await t.mash(13)', 'x.js')); assert.equal(r.error, undefined, JSON.stringify(r.error)); const found = await s.page.evaluate(() => window.__gecoFound()), rounds = await playRounds(s, 'play', {}); assert.equal(rounds.error, undefined, JSON.stringify(rounds.error)); await s.close()
@@ -63,5 +64,5 @@ play(g) {
   has(/drawn for the first time in the middle of play.*"Jelly" \(jelly\) at [67] s/); has(/"hush" \(.*main\.ts:3\) is silent/); has(/"gong".*heard 0\.[789] s after it is called/); has(/"tick".*cannot be heard, though the player stands 0 m from it: its range of 2 m/); has(/"Talk to the \*harbourmaster\*" names "Harbourmaster", which is \d+ m away.*of: 'harbourmaster'/)
   has(/Nothing listens to the action "zap"/); has(/choice "fog"/); has(/Nobody reads "weight"/); has(/main\.ts:14 listens to "boss_ded"/); has(/Every round adds a listener for 'keydown' \(.*main\.ts:9\)/); has(/leaves <p class="score"> behind/); assert.equal(r.notes.length, 11, r.notes.join('\n')); assert.ok(r.words.some((w) => /Low on water.*Night falls/.test(w.text) && /s into play/.test(w.state)), JSON.stringify(r.words))
   const good = bad.replace('volume: 0.002', 'volume: 0.3').replace(', delay: 0.8', '').replace(', range: 2', '').replace("'zap'", "'interact'").replace(', weight: 3', '').replace("fog: ['Thin', 'Thick']", 'fog: false').replace('hero.speed =', "if (g.option('fog')) g.sky({ weather: 'fog' }); g.use(hero, { run: () => {} }); hero.speed =").replace("'Talk to the *harbourmaster*'", "'Talk to the *harbourmaster*', { of: 'harbourmaster' }").replace(/  addEventListener[^\n]*\n/, '').replace(/  g\.after\(6[\s\S]*?\}\) \}\)\n/, '').replace("g.on('boss_ded', () => g.win()); ", '')
-  assert.deepEqual(await look(good), { words: [], notes: [] }); await closeBrowser()
+  assert.deepEqual(await look(good), { words: [], notes: [] })
 })
