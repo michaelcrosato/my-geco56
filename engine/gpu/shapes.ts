@@ -16,8 +16,8 @@ export interface Shape { streams: Stream[]; index?: GPUBuffer; indexFormat: GPUI
 export interface Rungs extends Ladder { from: number; base: number; /** Its corners lie between these two. */ lo: number; hi: number; /** Its triangles square by square, if it was cut. */ first?: Uint32Array; /** Its squares have been measured since somebody last asked. */ fresh?: boolean; textured: boolean; facets?: boolean }
 /** What thin.ts wants to know of it: see Wish there. */
 export interface Thinned { textured: boolean; /** Each triangle has one shade, whatever its corners say. */ facets?: boolean; ground?: boolean; /** It is one of the shapes in a batch: nothing cuts it, or joins it to what lies beside it. */ whole?: boolean; /** For the maps of shadows. */ dark?: boolean; beside?: BufferGeometry[] }
-interface Asked extends Thinned { from: number; count: number }
-interface Kept extends Shape { frame: number; /** For the whole of it (-1), for a group or for a shape in a batch: twice that number, and one more for shadows. */ rungs?: Map<number, Rungs>; /** Those that somebody would like to have. */ wishes: Map<number, Asked>; /** How many triangles of it have been drawn that a simpler version might have saved, in how many pictures, and which was the last. */ load: number; times: number; asked: number; /** When its places last changed. */ quiet: number; used: number; /** Its triangles lie in squares, not as in its index. */ cut?: boolean; watch: { name: string; a: Any; version: number; own?: Own }[]; pack?: { ids: string; buffer: GPUBuffer }; ix: unknown; ixVersion: number; lines?: { buffer: GPUBuffer; count: number } }
+interface Asked extends Thinned { from: number; count: number; /** How many triangles have been drawn that a simpler version might have saved, in how many pictures, and which was the last. */ load: number; times: number; last: number }
+interface Kept extends Shape { frame: number; /** For the whole of it (-1), for a group or for a shape in a batch: twice that number, and one more for shadows. */ rungs?: Map<number, Rungs>; /** Those that somebody would like to have. */ wishes: Map<number, Asked>; /** When its places last changed. */ quiet: number; used: number; /** Its triangles lie in squares, not as in its index. */ cut?: boolean; watch: { name: string; a: Any; version: number; own?: Own }[]; pack?: { ids: string; buffer: GPUBuffer }; ix: unknown; ixVersion: number; lines?: { buffer: GPUBuffer; count: number } }
 interface Own { stream: Stream; version: number; users: number; of: BufferAttribute | InterleavedBuffer; size: number }
 
 const isWhole = (name: string, a: any) => name === 'skinIndex' || a.gpuType === IntType || a.gpuType === UnsignedIntType
@@ -97,7 +97,7 @@ export class Shapes {
   }
   private build(g: BufferGeometry, old?: Kept): Kept {
     if (old) this.free(old); else { this.kept++; const gone = () => { g.removeEventListener('dispose', gone); const k = this.held.get(g); if (k) { this.kept--; this.free(k); if (k.index) this.later(k.index); if (k.thin) this.later(k.thin); if (k.lines) this.later(k.lines.buffer); this.wanted.delete(g); if (this.task?.g === g) this.task = undefined; this.held.delete(g) } }; g.addEventListener('dispose', gone) }
-    const k: Kept = { streams: [], indexFormat: 'uint16', count: 0, stamp: stamp(), frame: this.frame, watch: [], ix: undefined, ixVersion: -1, index: old?.index, lines: undefined, thinFormat: 'uint16', wishes: new Map(), load: 0, times: 0, asked: -1, quiet: old ? this.frame : -1e9, used: 0 }; if (old?.lines) this.later(old.lines.buffer); this.held.set(g, k)
+    const k: Kept = { streams: [], indexFormat: 'uint16', count: 0, stamp: stamp(), frame: this.frame, watch: [], ix: undefined, ixVersion: -1, index: old?.index, lines: undefined, thinFormat: 'uint16', wishes: new Map(), quiet: old ? this.frame : -1e9, used: 0 }; if (old?.lines) this.later(old.lines.buffer); this.held.set(g, k)
     const n = many(g), still: [string, Any][] = [], before = (name: string) => old?.watch.find((w) => w.name === name)
     for (const [name, a] of Object.entries(g.attributes) as [string, any][]) {
       const of = a.isInterleavedBufferAttribute ? a.data : a, w: Kept['watch'][0] = { name, a, version: of.version }; k.watch.push(w)
@@ -131,7 +131,7 @@ export class Shapes {
   /** What there is of a shape, or of a part of it: a group, or a shape in a batch. The first time it only notes that somebody would like to have it; drawn: how many triangles of it have just been drawn. */
   rungs(g: BufferGeometry, shape: Shape, part: number, from: number, count: number, drawn: number, as: Thinned): Rungs | undefined {
     const k = shape as Kept, key = part * 2 + +!!as.dark, r = k.rungs?.get(key); if (r && r.from === from && (r.textured || !as.textured || as.dark) && !(k.wishes.size && k.wishes.has(key))) return r
-    if (worth(count)) { k.load += drawn; if (k.asked !== this.frame) { k.asked = this.frame; k.times++ } if (!k.wishes.has(key)) k.wishes.set(key, { ...as, from, count }); this.wanted.add(g) } return r?.from === from ? r : undefined
+    if (worth(count)) { let w = k.wishes.get(key); if (!w) k.wishes.set(key, w = { ...as, from, count, load: 0, times: 0, last: -1 }); w.load += drawn; if (w.last !== this.frame) { w.last = this.frame; w.times++ } this.wanted.add(g) } return r?.from === from ? r : undefined
   }
   /**
    * Makes simpler versions of whatever costs most without them: for so many milliseconds, or until so many triangles have been looked at. Shapes whose places change all the time are left alone.
@@ -141,7 +141,7 @@ export class Shapes {
     if (!canThin() || !this.able) return; const end = performance.now() + ms; let n = 0; while (n < most && performance.now() < end) {
       if (!this.task) {
         let best: BufferGeometry | undefined, what: [number, Asked] | undefined, load = 0; for (const g of this.wanted) {
-          const k = this.held.get(g); if (!k || !k.wishes.size) { this.wanted.delete(g); continue } if (k.load <= load || k.load < least * k.times || this.frame - k.quiet <= 90) continue; for (const e of k.wishes) { best = g; what = e; load = k.load; break }
+          const k = this.held.get(g); if (!k || !k.wishes.size) { this.wanted.delete(g); continue } if (this.frame - k.quiet > 90) for (const e of k.wishes) if (e[1].load > load && e[1].load >= least * e[1].times) { best = g; what = e; load = e[1].load }
         } if (!best) return; this.task = { g: best, run: this.make(best, ...what!) }
       }
       const { g, run } = this.task, r = run.next(); n += (r.value ?? 0) + 50; if (r.done && this.task?.g === g) this.task = undefined
@@ -150,7 +150,7 @@ export class Shapes {
   /** Is there anything left to do? */ get thinking() { return !!this.task || this.wanted.size > 0 }
   private able = false; private readonly made = ready.then(() => { this.able = true })
   private *make(g: BufferGeometry, key: number, w: Asked): Generator<number> {
-    const k = this.held.get(g)!, quiet = k.quiet; let out: [Ladder, Uint32Array, Uint32Array?] | undefined; k.load = k.times = 0; yield* thin({ geo: g, ...w, facets: !!w.facets, whole: !!w.whole, ground: !!w.ground, dark: !!w.dark, joined: key >= 0 && !w.whole, done: (...a) => { out = a } })
+    const k = this.held.get(g)!, quiet = k.quiet; let out: [Ladder, Uint32Array, Uint32Array?] | undefined; yield* thin({ geo: g, ...w, facets: !!w.facets, whole: !!w.whole, ground: !!w.ground, dark: !!w.dark, joined: key >= 0 && !w.whole, done: (...a) => { out = a } })
     const now = this.held.get(g); if (!now || now.quiet !== quiet) return // it has changed meanwhile: once more when it rests again
     now.wishes.delete(key); const [l, more, first] = out!, wide = many(g) > 65535, d = wide ? more : new Uint16Array(more), each = d.BYTES_PER_ELEMENT, base = now.used, old = now.thin
     if (more.length) {
@@ -165,7 +165,7 @@ export class Shapes {
   private shaken(k: Kept, g: BufferGeometry, ranges?: { start: number; count: number }[], stride = 3) {
     k.quiet = this.frame; if (!k.rungs) return; for (const [key, r] of k.rungs) {
       if (ranges?.length && !ranges.some((q) => q.start / stride <= r.hi && (q.start + q.count) / stride > r.lo)) continue; if (!r.first) { k.rungs.delete(key); if (!k.rungs.size) k.used = 0; continue }
-      const had = r.off.length > 1; r.off.length = r.at.length = 1; k.used = 0; remeasure(r, g.attributes.position, ranges?.length ? ranges.map((q) => [q.start / stride, (q.start + q.count) / stride]) : undefined); if (had) k.wishes.set(key, { from: r.from, count: r.first.length, textured: r.textured, facets: r.facets, ground: !!r.rise, dark: !!(key & 1) }); r.fresh = true
+      const had = r.off.length > 1; r.off.length = r.at.length = 1; k.used = 0; remeasure(r, g.attributes.position, ranges?.length ? ranges.map((q) => [q.start / stride, (q.start + q.count) / stride]) : undefined); if (had) k.wishes.set(key, { from: r.from, count: r.first.length, textured: r.textured, facets: r.facets, ground: !!r.rise, dark: !!(key & 1), load: 0, times: 0, last: -1 }); r.fresh = true
     }
   }
   /** The edges of all triangles, for materials with wireframe: true. */
