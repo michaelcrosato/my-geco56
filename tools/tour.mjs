@@ -8,7 +8,7 @@ import { printProblems, stopped } from './session.mjs'
 import { change, empty, faint, forget, sheets } from './sheet.mjs'
 import { devices } from './play.mjs'
 import { testFiles } from './check.mjs'
-import { codeFiles, hint, LEVELS, need, pool, prepare, rel, say, tuned } from './run.mjs'
+import { codeFiles, hint, LEVELS, need, opening, pool, prepare, rel, say, shotsOf, tuned } from './run.mjs'
 
 /** What can be opened from the title. */
 const MENU = `(() => { const g = window.__geco.g, s = g.ui?.shell, o = s?.o, home = g.sceneName === 'title' && !g.config.scenes?.title && !!s, p = g.config.players, most = typeof p === 'number' ? p : p?.max ?? 1, first = o?.modes.find((m) => s.levelsOf(m).length)
@@ -30,7 +30,7 @@ export async function filmClip(s, name, parts, label = (sec) => `${name}: ${sec.
 }
 /** ./geco tour my-game --clips: the clips that show the game on the title and in films, each in one row. */
 async function clips(b, on, flags, tool) {
-  const file = flags.out ? path.resolve(String(flags.out)) : path.join(b.game.dir, 'dist', 'shots', 'clips.jpg'), wanted = typeof flags.clips === 'string' ? flags.clips.split(',').map((x) => x.trim()) : undefined, problems = [], notes = new Map(), idle = new Map(on.map((d) => [d, []])), note = (at, text) => { if (!notes.has(text)) notes.set(text, `${at}: ${text}`) }
+  const file = flags.out ? path.resolve(String(flags.out)) : path.join(shotsOf(b.game), 'clips.jpg'), wanted = typeof flags.clips === 'string' ? flags.clips.split(',').map((x) => x.trim()) : undefined, problems = [], notes = new Map(), idle = new Map(on.map((d) => [d, []])), note = (at, text) => { if (!notes.has(text)) notes.set(text, `${at}: ${text}`) }
   const open = async (device) => idle.get(device).pop() ?? need(b, { device, tool: { ...tool, scene: undefined } }), first = await open(on[0]), all = await first.page.evaluate(() => window.attract?.clips ?? []); idle.get(on[0]).push(first); for (const d of on) forget(on.length > 1 ? file.replace(/(\.\w+)$/, `-${d}$1`) : file)
   const odd = wanted?.find((x) => !all.includes(x)); if (odd !== undefined || !all.length) { await first.close(); throw new UsageError(all.length ? `There is no clip "${odd}".` : 'This game has no clips.', all.length ? `Clips: ${all.join(', ')}.` : "Add some: game({ attract: [{ name: 'first boss', params: { level: 3 }, play: (g, bot) => bot.fight('boss') }] }). See: ./geco docs attract") }
   const parts = wanted ? [0.02, 0.15, 0.29, 0.43, 0.57, 0.71, 0.85, 0.97] : [0.1, 0.5, 0.9], some = wanted ?? all.slice(0, 9), jobs = on.flatMap((device) => some.map((name) => ({ device, name }))); if (!wanted && all.length > some.length) console.log(`${all.length} clips, the first ${some.length} are on the sheet. Others: --clips '${all.slice(some.length, some.length + 2).join(',')}'`)
@@ -51,10 +51,10 @@ async function clips(b, on, flags, tool) {
 }
 
 export async function tour(args, flags) {
-  const game = findGame(args[0]), file = flags.out ? path.resolve(String(flags.out)) : path.join(game.dir, 'dist', 'shots', 'tour.jpg'), list = devices(flags)
+  const game = findGame(args[0]), file = flags.out ? path.resolve(String(flags.out)) : path.join(shotsOf(game), 'tour.jpg'), list = devices(flags)
   if (flags.clips) { const [, b] = await Promise.all([hint(), prepare(game)]); return clips(b, list, flags, { lenient: true, ...(flags.seed ? { seed: flags.seed } : {}), ...(flags.quality ? { quality: String(flags.quality) } : {}), ...tuned(flags.tune) }) } forget(file)
   const tests = testFiles(game), [, b] = await Promise.all([hint(), prepare(game, tests.length ? { tests } : undefined)]), tool = { lenient: true, ...(flags.seed ? { seed: flags.seed } : {}), ...(flags.quality ? { quality: String(flags.quality) } : {}), ...tuned(flags.tune) }
-  const first = await need(b, { device: list[0], tool }), menu = await first.page.evaluate(MENU), levels = await first.page.evaluate(LEVELS), own = codeFiles(b).some((f) => /\bcutscene\s*\(/.test(fs.readFileSync(f, 'utf8'))) ? await first.page.evaluate(() => (window.__gecoTests ?? []).map((t) => t.o)) : [], notes = new Map(), all = []; let kept = first
+  const first = await need(b, { ...opening(flags), device: list[0], tool }), menu = await first.page.evaluate(MENU), levels = await first.page.evaluate(LEVELS), own = codeFiles(b).some((f) => /\bcutscene\s*\(/.test(fs.readFileSync(f, 'utf8'))) ? await first.page.evaluate(() => (window.__gecoTests ?? []).map((t) => t.o)) : [], notes = new Map(), all = []; let kept = first
   if (!levels.length) levels.push({ scene: 'play', params: {} }); const begin = levels[0], brief = levels.length > 8
   const look = async (s, job, what) => { const a = await s.page.evaluate(() => window.__gecoAudit()), f = await faint(s.page), at = `${what}${list.length > 1 ? ` on ${job.device}` : ''}`; for (const x of a.out) { const [t, fix] = x.split('|'); if (!notes.has(t)) notes.set(t, `${at}: ${t}\n  Fix: ${fix}`) } for (const x of f.slice(0, 3)) if (!notes.has(x.text)) notes.set(x.text, `${at}: the text "${x.text}" can hardly be read, its contrast to what is behind it is ${x.contrast.toFixed(1)}.`) }
   const go = async (s, js, quiet) => { const r = await s.pilot(js, { limit: 60 }); if (r.error && !quiet) all.push({ level: 'error', text: stopped(r.error).join('\n') }); return !r.error }
@@ -81,7 +81,7 @@ export async function tour(args, flags) {
     } })),
   ])
   const done = await pool(jobs, async (job) => {
-    const s = kept && job === jobs[0] ? kept : await need(b, { device: job.device, tool: { ...tool, ...job.tool } }); kept = undefined; await s.page.evaluate(() => window.__gecoWatch({ films: true })); await job.run(s)
+    const s = kept && job === jobs[0] ? kept : await need(b, { ...opening(flags), device: job.device, tool: { ...tool, ...job.tool } }); kept = undefined; await s.page.evaluate(() => window.__gecoWatch({ films: true })); await job.run(s)
     const p = await s.problems(), x = { shots: s.shots, films: s.films, problems: p }; await s.close(); return x
   })
   // The game's own tests reach what nobody finds in five seconds: every other cutscene, up to the last one.

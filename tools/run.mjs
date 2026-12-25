@@ -22,11 +22,20 @@ export function tuned(flag, more) {
   return { tune: { ...out, ...more } }
 }
 
+/** What --size 1024x600, --query '?noui' and --real say about how a page is opened. */
+export function opening(flags) {
+  const m = flags.size === undefined ? undefined : /^(\d{2,5})\s*[x×,]\s*(\d{2,5})$/i.exec(String(flags.size)); if (m === null) throw new UsageError(`--size ${flags.size} is no size.`, 'Width and height in pixels: --size 1024x600')
+  return { ...(m ? { page: { width: +m[1], height: +m[2] } } : {}), ...(flags.query === undefined ? {} : { query: String(flags.query).replace(/^(?![?#])/, '?') }), ...(flags.real ? { live: true } : {}) }
+}
+/** Where the pictures of a game go: into its folder, or beside a finished file. */
+export const shotsOf = (game) => game.html ? path.join(game.dir, `${game.name}-shots`) : path.join(game.dir, 'dist', 'shots')
+
 /** Tells why pictures take a while where the processor has to draw them. */
 export const hint = async () => { if ((await browser()).gpu === 'software') console.log('No graphics card was found, so the processor draws: each picture takes seconds and is in low quality. With --quality high it looks as it does for most players, and takes three times as long.') }
 export const typeErrors = (types, max) => { if (!types.length) return; console.log(`${types.length} type error${types.length > 1 ? 's' : ''}${types.length > max ? `, the first ${max}` : ''}:`); for (const e of types.slice(0, max)) console.log(e) }
 /** Builds a game and checks its types at the same time. Type errors come first: they usually explain whatever goes wrong afterwards. */
 export async function prepare(game, o) {
+  if (game.html) return buildGame(game)
   const types = typecheck(game), [b, t] = await Promise.allSettled([buildGame(game, o), types]); if (b.status === 'rejected') throw b.reason
   if (t.status === 'fulfilled') typeErrors(t.value, 3); return b.value
 }
@@ -39,6 +48,8 @@ export async function pool(jobs, fn, told, most) {
   await Promise.all(Array.from({ length: n }, async () => { while (next < jobs.length) { const i = next++; out[i] = { r: await fn(jobs[i], i) }; while (out[said]) { told?.(out[said].r, jobs[said]); said++ } } }))
   return out.map((x) => x.r)
 }
+/** Does a job, and once more if its page has died: that is the machine's fault, not the game's. fn gives { r } with what the pilot said. */
+export async function again(fn) { const x = await fn(); return x.r?.crashed ? fn() : x }
 /** Opens a game, or says why it did not start. */
 export async function need(built, o) {
   const s = await openPlay(built, o); if (s.state === 'ready') return s
@@ -52,8 +63,9 @@ export const say = (params) => Object.entries(params ?? {}).map(([k, v]) => `${k
 export async function summary(s, brief = false) {
   if (s.dead) return 'It had to be stopped.'
   const a = await s.page.evaluate(() => { const x = window.__gecoAudit(), h = window.__geco.g.player?.entity; return { ...x, played: window.__geco.played, won: window.__geco.g.won, hp: h?.maxHp ? `${Math.ceil(h.hp)} of ${h.maxHp} health` : '' } })
-  if (brief) return `${a.played.toFixed(0)} s${a.over ? `, ${a.won ? 'won' : 'lost'}` : ''}${a.scene === 'play' ? '' : `, in "${a.scene}"`}${a.hero ? `, at ${a.hero.join(', ')}` : ''}${a.hp ? `, ${a.hp}` : ''}`
-  return `${a.played.toFixed(1)} s played${a.over ? `, ${a.won ? 'won' : 'lost'}` : ''}. In "${a.scene}"${Math.abs(a.played - a.time) > 1 ? ` for ${a.time.toFixed(1)} s` : ''}: ${a.entities} entities, ${a.calls} draw calls, ${(a.tris / 1000).toFixed(0)}k triangles${a.hero ? `, player at ${a.hero.join(', ')}${a.hp ? `, ${a.hp}` : ''}` : ''}.`
+  const p = await s.page.evaluate(() => window.__gecoPace()), pace = p ? ` ${p.fps.toFixed(0)} pictures a second${p.slow ? `, ${p.slow} took over 50 ms, the longest ${p.worst.ms.toFixed(0)} ms at ${p.worst.at.toFixed(1)} s in "${p.worst.scene}"` : ', none took over 50 ms'}${s.gpu === 'software' ? ' (without a graphics card: that says nothing about players)' : ''}.` : ''
+  if (brief) return `${a.played.toFixed(0)} s${a.over ? `, ${a.won ? 'won' : 'lost'}` : ''}${a.scene === 'play' ? '' : `, in "${a.scene}"`}${a.hero ? `, at ${a.hero.join(', ')}` : ''}${a.hp ? `, ${a.hp}` : ''}${pace && `;${pace}`}`
+  return `${a.played.toFixed(1)} s played${a.over ? `, ${a.won ? 'won' : 'lost'}` : ''}. In "${a.scene}"${Math.abs(a.played - a.time) > 1 ? ` for ${a.time.toFixed(1)} s` : ''}: ${a.entities} entities, ${a.calls} draw calls, ${(a.tris / 1000).toFixed(0)}k triangles${a.hero ? `, player at ${a.hero.join(', ')}${a.hp ? `, ${a.hp}` : ''}` : ''}.${pace}`
 }
 /** Every level of the game's menu and every mode that has none, as the menu would start them: [{ scene, params }]. */
 export const LEVELS = `(window.__geco.g.ui?.shell?.rounds?.() ?? []).map(({ scene, params }) => ({ scene, params }))`

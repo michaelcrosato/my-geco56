@@ -2,7 +2,7 @@
 import { game, vec } from 'geco'
 game({
   title: 'Sounds', look: 'storybook',
-  controls: ['jump', 'interact'],
+  controls: ['jump'],
   sounds: { splashy: { like: 'splash', seconds: 0.5 }, buzz: { wave: 'saw', freq: 90, seconds: 0.4, drive: 0.4, room: 0.2 } },
   play(g) {
     g.sky({ time: 18.5 })
