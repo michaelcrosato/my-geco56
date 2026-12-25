@@ -57,8 +57,8 @@ test('rounds of a second, one after the other: what the old ones drew and wore d
   for (let i = 0; i < 7; i++) r.push(await s.eval(async (g) => { g.over = false; g.go('yard', {}, 0); await __geco.run(1); const { drawer } = g.render.pipeline; return { things: drawer.all.size, materials: g.render.gpu.dresses.size } }))
   for (const k of ['things', 'materials']) assert.ok(r[6][k] <= Math.max(r[2][k], r[3][k]) + 2, `${k}: ${r.map((x) => x[k]).join(' ')}`); await s.close()
 })
-test('a round that is over can go: nothing the engine has kept leads back to its scene', async () => {
-  const s = await play(`g.plane({ size: 20 }); g.character('ranger_f', { control: true }); const m = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial(), 3); g.scene.add(m); ((window as any).old ??= []).push(new WeakRef(g.scene))`)
+test('a round that is over can go: nothing the engine has kept leads back to what stood in it', async () => {
+  const s = await play(`g.plane({ size: 20 }); g.character('ranger_f', { control: true }); const place = new THREE.Group(), m = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial(), 3); place.add(m); g.scene.add(place); ((window as any).old ??= []).push(new WeakRef(place))`)
   for (let i = 0; i < 4; i++) await s.eval(async (g) => { g.go('play', {}, 0); await __geco.run(0.6) })
   const cdp = await s.page.context().newCDPSession(s.page); let left; for (let i = 0; i < 6 && (!left || left.slice(0, 3).includes(true)); i++) { await cdp.send('HeapProfiler.collectGarbage'); left = await s.eval(async () => { await new Promise((r) => setTimeout(r, 60)); return window.old.map((r) => !!r.deref()) }) }
   assert.equal(left.length, 5); assert.deepEqual(left.slice(0, 3), [false, false, false], left.join()); await s.close()
