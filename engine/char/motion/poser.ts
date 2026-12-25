@@ -181,7 +181,8 @@ export class Poser implements Look {
   /** What play() shows. A clip that his move shows already is left to the move, which knows its moments. */
   private plays(a: Action, q: Cue) {
     const T = this.clips.tables.get(a.clip.name), own = q.body.move.look.clip; if (!T || typeof own === 'string' && this.n > 1 && T === this.clips.get(own) && !(a.upper > 0)) return
-    const S = this.next(a.upper > 0 ? UPPER : ALL), t = a.t - this.late * a.speed; S.kind = PLAYS; S.table = T; S.owner = a; S.since = 0; S.x = a.loop ? this.round(t / T.dur, true) : clamp(t / T.dur); S.rate = a.speed / T.dur; S.comes = a.fadeIn === 0.1 ? 0 : a.fadeIn * 1.5 + 0.02; S.goes = a.fadeOut === 0.18 || a.fadeOut === 0.16 ? 0 : a.fadeOut * 1.5 + 0.02; S.palm = 'clip'
+    // Whoever waves while he runs goes on running: a clip that only stands leaves his legs to him.
+    const S = this.next(a.upper > 0 || q.going && q.asked > 0.5 && this.v > 0.8 && stays(T, this.body.hip.y / this.body.unit) ? UPPER : ALL), t = a.t - this.late * a.speed; S.kind = PLAYS; S.table = T; S.owner = a; S.since = 0; S.x = a.loop ? this.round(t / T.dur, true) : clamp(t / T.dur); S.rate = a.speed / T.dur; S.comes = a.fadeIn === 0.1 ? 0 : a.fadeIn * 1.5 + 0.02; S.goes = a.fadeOut === 0.18 || a.fadeOut === 0.16 ? 0 : a.fadeOut * 1.5 + 0.02; S.palm = 'clip'
   }
   private round(x: number, loop: boolean) { return loop ? x - Math.floor(x) : clamp(x) }
   /** Where a move is in its clip, 0..1. gone: metres he has gone by then. */
@@ -243,6 +244,12 @@ export class Poser implements Look {
 }
 /** The trunk as balls about its joints, and the limbs with their sides: how thick each is, in heights of the hips. */
 const AIMS = [B.spine, B.chest, B.head], TOES = [[B.toeL, 'footL'], [B.toeR, 'footR']] as const, BALLS = [[B.hips, 0.11], [B.middle, 0.1], [B.chest, 0.1]] as const, LIMBS = [[B.armL, 0.035, 1], [B.armR, 0.035, -1], [B.thighL, 0.075, 0.5], [B.thighR, 0.075, -0.5]] as const
+const standing = new WeakMap<Table, boolean>()
+/** Is this a clip for somebody who stands: does he neither go in it, nor kneel, fall or turn over? high: how high the hips of this family are at rest, in the numbers of a table. */
+function stays(T: Table, high: number): boolean {
+  let is = standing.get(T); if (is !== undefined) return is; is = !T.speed; const H = T.hip; for (let i = 0; i < H.length; i += 3) { const x = H[i] - H[0], z = H[i + 2] - H[2]; if (H[i + 1] < 0.8 * high || x * x + z * z > 0.16 * high * high) { is = false; break } }
+  standing.set(T, is); return is
+}
 /** Has another move begun with this record, or the same one anew? */
 const begins = (b: Cue, n: Cue) => n.body.name !== b.body.name || n.body.t < b.body.t
 const between = (to: V3, a: V3, b: V3, k: number) => { to.x = a.x + (b.x - a.x) * k; to.y = a.y + (b.y - a.y) * k; to.z = a.z + (b.z - a.z) * k }
