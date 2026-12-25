@@ -34,7 +34,7 @@ The cup shows tables, goes on by itself and ends on a podium. A race alone ends 
 | Pedal, drift and item are taught, each until used once; messages take turns at the top, yours too (under five words) | `lessons: false` |
 | Finish in slow motion, lap of honour, table | `done` |
 
-On Normal a beginner comes home fourth, somebody who knows the game first or second.
+On Normal a beginner comes home fifth, somebody who knows the game first or second.
 
 ## Racers of your own
 ```ts

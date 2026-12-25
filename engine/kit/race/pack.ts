@@ -8,7 +8,8 @@ import type { Tuning } from '../vehicle'
 import type { Race, Racer } from './race'
 
 /**
- * What each difficulty asks for. form is how fast somebody drives, as a part of what the road allows (parSpeeds): a beginner about 0.8, an expert 1.03.
+ * What each difficulty asks for. Measured over 250 whole races with pilots of skill 0.4, 0.75 and 1: somebody within 30 m for more than nine tenths of the time.
+ * form is how fast somebody drives, as a part of what the road allows (parSpeeds): a beginner about 0.8, an expert 1.03.
  * top: whoever drives like this leaves everybody but the rivals behind; range: how much less it takes to leave nobody behind; front: how often a rival is
  * in front of somebody who drives like that, near the end; edge: how much faster they are on the last stretch; lo and hi: the slowest and the fastest the
  * field ever goes; wind: what somebody who has lost everybody from sight gets on top of their own speed; pace and spread: how it drives with catchup 'none'.
