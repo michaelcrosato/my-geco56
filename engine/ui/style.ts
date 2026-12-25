@@ -139,7 +139,7 @@ const BASE = /* css */`
 .ui-prose{padding:7u 12u;line-height:1.45}.ui-prose>b{display:block;font-size:18t;margin-bottom:2u}.ui-prose>b:only-child{margin:0}
 .ui-panel>.ui-txt{padding:0 26u 8u;font-size:16t;line-height:1.35;opacity:.85}.ui-panel>.ui-txt+.ui-tabs{padding-top:2u}
 .ui-tabkey{display:flex;flex:none;align-items:center;font-size:15t;opacity:.8}.ui-root:is([data-hand=mouse],[data-hand=touch]) .ui-tabkey{display:none}
-.ui-tabs{display:flex;flex:none;gap:6u;padding:2u 26u 10u;overflow-x:auto;overscroll-behavior:contain;scrollbar-width:none}.ui-tabs::-webkit-scrollbar{display:none}
+.ui-tabs{display:flex;flex:none;gap:6u;padding:2u 26u 10u}.ui-tabline{display:flex;flex:0 1 auto;min-width:0;gap:6u;overflow-x:auto;overscroll-behavior:contain;scrollbar-width:none}.ui-tabline::-webkit-scrollbar{display:none}
 .ui-tab{position:relative;flex:none;min-height:40u;padding:0 16u;border-radius:var(--g-round);font:var(--btn,700) 16t/1 var(--g-font);opacity:.7;transition:background-color .12s,color .12s,opacity .12s}.ui-tab.ui-sel{opacity:1}.ui-tab.ui-sel::after{content:'';position:absolute;left:14u;right:14u;bottom:3u;height:3.5u;border-radius:2u;background:var(--g-mark)}.ui-tab.ui-on::after{background:currentColor}.ui-tab.ui-on{opacity:1;background:var(--g-accent);color:var(--g-accent-ink)}
 /* Two columns where one would run off the screen. */
 .ui-panel.ui-broad{width:940u}.ui-body.ui-twin{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 26u;align-items:start}

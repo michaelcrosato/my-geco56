@@ -449,7 +449,7 @@ export class Shell {
   }
   /** @internal A screen of rows, or of several pages of them. */
   list(o: SheetLook & { title: () => string; text?: string; pages: [string, () => Row[]][]; choose?: (id: string) => void; start?: string; /** The page it opens with, and who hears of another one. */ page?: number; turned?: (page: number) => void }): Sheet & { list: RowList } {
-    const { ui } = this; let page = o.page ?? 0, list!: RowList; const tabs = o.pages.length > 1 ? div('ui-tabs', '', 'nav') : undefined, marks = tabs ? o.pages.map(([name], i) => { const b = div('ui-tab', esc(name), 'button') as HTMLButtonElement; b.type = 'button'; b.dataset.f = ''; b.addEventListener('pick', () => turn(i)); b.addEventListener('light', () => { if (ui.nav.hand === 'keyboard' || ui.nav.hand === 'gamepad') turn(i, true) }); tabs.append(b); return b }) : []; if (tabs) { tabs.prepend(div('ui-tabkey', ui.glyph('$prev', o.player), 'span')); tabs.append(div('ui-tabkey', ui.glyph('$next', o.player), 'span')) }
+    const { ui } = this; let page = o.page ?? 0, list!: RowList; const tabs = o.pages.length > 1 ? div('ui-tabs', '', 'nav') : undefined, line = div('ui-tabline') /* slides under the shoulder buttons when there are many */, marks = tabs ? o.pages.map(([name], i) => { const b = div('ui-tab', esc(name), 'button') as HTMLButtonElement; b.type = 'button'; b.dataset.f = ''; b.addEventListener('pick', () => turn(i)); b.addEventListener('light', () => { if (ui.nav.hand === 'keyboard' || ui.nav.hand === 'gamepad') turn(i, true) }); line.append(b); return b }) : []; tabs?.append(div('ui-tabkey', ui.glyph('$prev', o.player), 'span'), line, div('ui-tabkey', ui.glyph('$next', o.player), 'span'))
     /** Shows another page. stay: the light is on its tab, and stays there. */
     const turn = (n: number, stay = false) => { page = list.page = (n + o.pages.length) % o.pages.length; o.turned?.(page); marks.forEach((b, i) => b.classList.toggle('ui-sel', i === page)); marks[page].scrollIntoView({ block: 'nearest', inline: 'nearest' }); if (!stay) s.layer.at?.classList.remove('ui-on'), s.layer.at = null; list.sync(); s.body.scrollTop = 0; const e = list.lights[0]; if (!stay && e) ui.nav.focus(e, true) }
     const s = this.sheet(o.title(), '', { ...o, fill: (x) => {
@@ -463,7 +463,7 @@ export class Shell {
       }
       layer.frame = (dt) => list.frame(dt); layer.wake = () => list.sync(); layer.redraw = () => { const h = x.el.querySelector('h2'); if (h) h.textContent = o.title(); marks.forEach((b, i) => { b.textContent = o.pages[i][0] }); list.sync() }
       list.sync(); layer.undo = ui.onFit(() => list.lay()); return (o.start === undefined ? undefined : list.lights.find((e) => e.dataset.id === o.start)) ?? list.lights[0]
-    } }); return { ...s, list }
+    } }); if (page) marks[page].scrollIntoView({ block: 'nearest', inline: 'nearest' }); return { ...s, list }
   }
   /** @internal g.ui.sheet */
   rows(o: SheetOptions): OpenSheet {

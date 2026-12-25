@@ -9,7 +9,7 @@ A minute of play takes a second or two, and every run plays out the same way. Al
 | `./geco tour game --device desktop,phone` | every menu, level and mode at its start and after 5 s, three places along a long level (do they differ?), two players, pause, lose, win, the middle of each cutscene that play or your tests reach; notes on texts that are cut, covered or hard to read |
 | `./geco tour game --clips` | three moments of every clip that shows the game (page `attract`) |
 | `./geco play game a.js b.js --device desktop,phone,portrait` | every script on every device at the same time |
-| `./geco play game '<script>' --each '[{"level":1},{"level":2}]' --seeds 1-3` | once for each entry and seed. The scene gets the entry as params, the script as `t.arg`. `--each levels`: all levels and modes of the menu |
+| `./geco play game '<script>' --each '[{"level":1},{"level":2}]' --seeds 1-3` | once for each entry and seed. The scene gets the entry as params, the script as `t.arg`. `--each levels`: all levels and modes of the menu; `--each tune.run=4,5,6`: a number of the game (page `dev`) |
 | `./geco play game --auto --each levels --seeds 1-3` | the computer plays: who won, when, killed by what, stuck where, what each kind of enemy costs. Games of building are played by a careful and a clumsy builder on every difficulty. `--seconds 180` for each run; a script given as well runs first |
 | `./geco shot game --at 1,8,20 --view 0,20,18:0,0,0` | an untouched run, the camera put somewhere (from:at), `--eval "g.state"` prints something |
 | `./geco test game [part of a name]` | only the tests |

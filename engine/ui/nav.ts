@@ -150,7 +150,7 @@ export class MenuNav {
     if (!dim && !l.player && (l === this.top || l === this.bare)) el.focus?.({ preventScroll: true })
     if (l.any) el.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     // Bring it into view inside its own list only; the page itself never scrolls.
-    const LISTS = '.ui-body,.ui-cards,.ui-table,.ui-stack,.ui-tabs'; let box = el.parentElement?.closest<HTMLElement>(LISTS); while (box && !/auto|scroll/.test(getComputedStyle(box).overflow)) box = box.parentElement?.closest<HTMLElement>(LISTS)
+    const LISTS = '.ui-body,.ui-cards,.ui-table,.ui-stack,.ui-tabline'; let box = el.parentElement?.closest<HTMLElement>(LISTS); while (box && !/auto|scroll/.test(getComputedStyle(box).overflow)) box = box.parentElement?.closest<HTMLElement>(LISTS)
     if (box) { const a = el.getBoundingClientRect(), b = box.getBoundingClientRect(), m = 14 * this.ui.u; if (a.top < b.top + m) box.scrollTop -= b.top + m - a.top; else if (a.bottom > b.bottom - m) box.scrollTop += a.bottom - b.bottom + m; if (a.left < b.left + m) box.scrollLeft -= b.left + m - a.left; else if (a.right > b.right - m) box.scrollLeft += a.right - b.right + m }
     if (fresh) { el.dispatchEvent(new CustomEvent('light')); if (!quiet && !l.quiet) this.ui.sound('ui_move'); if (l === this.top) this.ui.shell.hints() }
   }
