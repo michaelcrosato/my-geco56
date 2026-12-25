@@ -176,7 +176,7 @@ export class Pipeline {
     const paint = () => { const pass = gpu.pass(T.solid, { label: 'solid', clear: [back.r, back.g, back.b, 1], first: gpu.count.passes === 0 }); drawer.draw(pass, solid, this.sight, gpu.group0(last(), false, 'solid'), at); pass.end() }
     paint(); if (T.fineDepth) { const x = this.fx('depth'); x.uniforms.fine.value = T.fineDepth; this.with(maps); this.run(x, T.onDepth, { depth: true }) } // from here on the depth can be read
     // 2. what the next picture wants to know of this one. A picture without a last one looks around at once and is painted again with what that found; while a tool waits for it, until light has bounced some times.
-    if (gpu.card.kind === 'webgpu' && (near || this.keeps.picture > 0)) {
+    if (gpu.card.kind === 'webgpu' && (near || this.keeps.picture > 0) && !this.rehearsing) {
       const K = this.keeper ??= new Keeper(this), B = this.bounce ??= new Bounce(this); let again = near && !past.kept ? gpu.patient && !gpu.card.software ? 3 : 1 : 0
       for (let anew = again > 0; ; again--) {
         if (anew) { E.seen.value = 0; this.at0 = this.sendEye() } this.with(here); if (K.take(past, T.color, anew) && (!near || B.run(past, T, here, anew))) past.next(); else break
@@ -275,12 +275,12 @@ export class Pipeline {
   }
   /**
    * Makes a scene ready while the loading screen still moves. A card that has never seen a game needs up to a quarter of a second for each shader, however short: so only those of the first picture are waited for,
-   * most seconds at the longest. Whatever else may show at some moment is asked for behind them, and all but the hastiest players find it there. all: wait for everything, as tools do.
+   * most seconds at the longest. Whatever else may show at some moment is asked for behind them, and all but the hastiest players find it there.
    */
-  async warm(draw: () => void, scene: Scene, view: View, told?: (done: number) => void, most = 15000, all = false) {
+  async warm(draw: () => void, scene: Scene, view: View, told?: (done: number) => void, most = 15000) {
     const { gpu } = this, until = performance.now() + most, within = (l: Promise<unknown>[], ms: number) => Promise.race([Promise.all(l), new Promise((r) => setTimeout(r, Math.max(0, ms)))])
     this.rehearse(draw); const first = gpu.pending(); let done = 0; for (const p of first) void p.then(() => told?.(++done / first.length))
-    if (!gpu.card.software) this.others(scene, view); await within(first, until - performance.now()); await within(gpu.pending(true), all ? until - performance.now() : 350 /* what the browser has kept from the last visit is there in no time */)
+    this.others(scene, view); await within(first, until - performance.now()); await within(gpu.pending(true), 350 /* what the browser has kept from the last visit is there in no time */)
   }
   private behind: (() => void)[] | null = []
   /** @internal Asks for shaders that no first picture needs, behind those that it does need. */ later(ask: () => void) { if (this.behind && !this.gpu.patient) this.behind.push(ask); else ask() }
@@ -297,7 +297,8 @@ export class Pipeline {
     const { gpu } = this, was = gpu.patient; gpu.patient = false; gpu.idle = true
     try {
       const pr = gpu.card.canvas.width / Math.max(1, this.across), px = Math.max(1, this.post.pixel), T = this.targets(Math.max(2, Math.round(view.w * pr / px)), Math.max(2, Math.round(view.h * pr / px)))
-      gpu.begin(); scene.updateMatrixWorld(); this.askAll(T, scene, view.camera); gpu.submit(); if (gpu.turns.NEAR && !this.keeper) { const s = new Seen(gpu); s.w = T.w; s.h = T.h; (this.keeper = new Keeper(this)).ask(s, T.color); (this.bounce ??= new Bounce(this)).ask(s, T); s.drop() }
+      if (gpu.turns.NEAR && !this.keeper) { const s = new Seen(gpu); s.w = T.w; s.h = T.h; (this.keeper = new Keeper(this)).ask(s, T.color); (this.bounce ??= new Bounce(this)).ask(s, T); s.drop() }
+      gpu.begin(); scene.updateMatrixWorld(); this.askAll(T, scene, view.camera); gpu.submit()
       this.release()
     } finally { gpu.patient = was; gpu.idle = false }
   }

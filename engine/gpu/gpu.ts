@@ -189,8 +189,8 @@ export class Gpu {
   private wait(list: Promise<void>[]) { for (const p of list) { const q: Promise<void> = p.finally(() => this.asked.delete(q)); this.asked.add(q) } }
   /** Asks for the shaders that make smaller copies of pictures of these makes. Whoever waits for shaders waits for these as well. */
   halvers(...makes: string[]) { if (!this.patient) this.wait(this.pictures.ahead(...makes)) }
-  /** Asks for the shaders that every game's pictures go through on their way to the card: those that make them smaller, and those that pack them. */
-  early() { this.halvers('rgba8unorm', 'rgba8unorm-srgb', 'rgba16float', 'rgba8unorm block'); if (!this.patient) this.wait(this.pictures.packer?.ahead() ?? []) }
+  /** Asks for the shaders that make the smaller copies of every game's pictures. From now on nobody waits for those that pack them, either. */
+  early() { this.halvers('rgba16float', 'rgba8unorm block', 'rgba8unorm', 'rgba8unorm-srgb'); this.pictures.calm = !this.patient }
   /** Shaders that are still being translated. idle: also those that nobody needs yet. */
   pending(idle = false) { const all: Promise<void>[] = [...this.asked]; for (const p of this.pipes.values()) if (!p.made && !p.dead && p.asked && (idle || !p.start)) all.push(p.asked); return all }
 
