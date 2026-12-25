@@ -53,7 +53,7 @@ export class Copies {
   /** Balls round all copies, and how large each is; 0: it is not there. */ balls = new Float32Array(0); sizes = new Float32Array(0); /** So many metres below its lowest point its shadow falls at most: little for what stands on the ground. */ below = Infinity; /** Its shadow has this one of its forms at least: nobody can tell which leaf threw it. */ dim = 0; /** From so many metres on it is not drawn; a long lens sees farther. */ far = Infinity; /** 1: only its shadow is there. */ private bare = new Uint8Array(0)
   /** What they look like from near to far; and the same for the maps of shadows. */ readonly grades: [Grade, Grade] = [blank(), blank()]
   /** Their numbers, neighbours side by side; a group is a stretch of them with a ball round it and the sizes of the smallest and the largest. */ private order = new Uint32Array(0); private count = 0; private groups = new Float32Array(0); private from = new Uint32Array(1); private G = 0; private home = new Int32Array(0); private worn = new Uint8Array(0); private anyWorn = false; private wide = new Float32Array(0)
-  private stale = 0; private sorted = -1e9; private tail = -1; private ranks = -1; private choices: Choice[] = []
+  private stale = 0; private sorted = -1e9; private tidied = -1; private tail = -1; private ranks = -1; private choices: Choice[] = []
   constructor(readonly gpu: Gpu) {}
 
   /** Has them drawn with a material, in one shape or in several from near to far. Gives back what belongs into the scene. */
@@ -145,9 +145,9 @@ export class Copies {
   }
   /** Which of them an eye sees, and how finely. all: whoever they are, as for things whose shader moves them far from where they stand. Without anybody to be seen lo is above hi. */
   choose(sight: Sight, shadow: boolean, all = false, byHand = false): Choice {
-    const { gpu } = this, now = gpu.frame; for (const c of this.choices) if (c.frame === now && c.sight === sight && c.shadow === shadow) return c
-    let C = this.choices.find((c) => c.frame !== now); if (!C) this.choices.push(C = { frame: 0, shadow, lo: 0, hi: -1, near: new Float64Array(STEPS), first: new Uint32Array(STEPS), many: new Uint32Array(STEPS), card: false, args: 0, list: 0, room: 0, about: new Float64Array(STEPS), to: new Uint8Array(STEPS) })
-    C.frame = now; C.sight = sight; C.shadow = shadow; C.card = false; for (let v = 0; v < STEPS; v++) { C.near[v] = Infinity; C.many[v] = C.about[v] = 0 } C.lo = STEPS; C.hi = -1; if (!this.count) return C; this.tidy(); const G = this.grade(shadow)
+    const { gpu } = this, now = gpu.frame; let C: Choice | undefined; for (const c of this.choices) if (c.frame !== now) C = c; else if (c.sight === sight && c.shadow === shadow) return c
+    if (!C) this.choices.push(C = { frame: 0, shadow, lo: 0, hi: -1, near: new Float64Array(STEPS), first: new Uint32Array(STEPS), many: new Uint32Array(STEPS), card: false, args: 0, list: 0, room: 0, about: new Float64Array(STEPS), to: new Uint8Array(STEPS) })
+    C.frame = now; C.sight = sight; C.shadow = shadow; C.card = false; for (let v = 0; v < STEPS; v++) { C.near[v] = Infinity; C.many[v] = C.about[v] = 0 } C.lo = STEPS; C.hi = -1; if (!this.count) return C; if (this.tidied !== now) { this.tidied = now; this.tidy() } const G = this.grade(shadow)
     const { groups: g, from, bare } = this, { off } = G, { at, lens } = sight, end = lens && !all ? this.far * sight.zoom : Infinity; if (this.count >= FEW) gpu.chooser.need(); const R = gpu.chooser, mark = R.waiting; let n = 0, some = 0, asked = 0; if (row.length < this.G) { row = new Float64Array(this.G * 2); parts = new Float32Array(this.G * 2); falls = new Float32Array(this.G * 2) }
     for (let c = 0; c < this.G; c++) {
       const o = c * 6, r = g[o + 3], x = g[o], y = g[o + 1], z = g[o + 2]; if (!g[o + 5]) continue; const fall = sight.falls && !all ? sight.fall(x, y, z, r, this.below) : 0, share = all ? 1 : fall < 0 ? 0 : sight.part(x, y, z, r); if (!share) continue
