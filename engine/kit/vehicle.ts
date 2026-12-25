@@ -572,7 +572,7 @@ export class Vehicle extends Entity {
 
   /** A plane in the air: banks to turn, levels itself, slows on the way up. */
   private fly(dt: number) {
-    const T = this.tune, c = this.controls, vel = this.vel, lost = this.spinT > 0 || this.held; axes(this.quat)
+    const T = this.tune, c = this.controls, vel = this.vel, lost = this.spinT > 0 || this.held; axes(this.quat); if (this.held && !this.grounded) { vel.set(0, 0, 0); return } // before a start in the air it hangs at its place
     const look = this.steerBy === 'look' && !lost, off = wrapAngle(this.aimYaw - this.yaw), drift = this.glide(dt, c.drift && !lost), hard = drift ? 1.55 : 1
     const steer = lost ? 0.4 : look ? clamp(-off * 1.7, -1, 1) : c.steer; this.steer += clamp(steer - this.steer, -5 * dt, 5 * dt)
     this.throttle = clamp(this.throttle + (c.gas - c.brake * 1.4) * dt * 0.9 + (c.gas || c.brake ? 0 : (0.62 - this.throttle) * 0.5 * dt), 0.3, 1)
