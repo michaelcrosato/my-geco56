@@ -483,7 +483,7 @@ const BASE = /* css */`
 /* The arrow points down: how far it is stands above. */
 .ui-mark.ui-up .ui-far{position:absolute;left:0;right:0;bottom:calc(100% + 2u)}
 .ui-pop{transform-origin:0 0;font:var(--pop,800) 22u/1 var(--g-pop,var(--g-font));white-space:nowrap;color:var(--c,#fff);text-shadow:0 0 2u rgba(0,0,0,.9),0 1.5u 0 rgba(0,0,0,.75),0 2u 5u rgba(0,0,0,.5)}
-.ui-pop span{display:block;transform:translate(-50%,-50%)}
+.ui-pop span{display:block;transform:translate(-50%,-50%);unicode-bidi:plaintext /* +5 is never 5+ */}
 .ui-aim{position:absolute;left:50%;top:50%;width:0;height:0;color:#fff;filter:drop-shadow(0 0 1.5u rgba(0,0,0,.85))}
 .ui-aim i{position:absolute;background:currentColor;border-radius:2u}
 .ui-aim .ui-hit{position:absolute;opacity:0}/*page*/

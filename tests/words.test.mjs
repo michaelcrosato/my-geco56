@@ -7,7 +7,7 @@ import { build as esbuild } from 'esbuild'
 import { play } from './harness.mjs'
 import { buildGame, ROOT } from '../tools/build.mjs'
 import { strange } from '../tools/critic.mjs'
-import { engineTexts, tongue, wordList } from '../tools/lines.mjs'
+import { engineTexts, textsIn, tongue, wordList } from '../tools/lines.mjs'
 
 const home = path.join(ROOT, '.cache', 'tests', `words-${process.pid}`); let n = 0; after(() => fs.rmSync(home, { recursive: true, force: true }))
 const make = (main, files = {}) => { const dir = path.join(home, `g${++n}`); for (const [f, text] of Object.entries({ 'main.ts': main, ...files })) { const to = path.join(dir, f); fs.mkdirSync(path.dirname(to), { recursive: true }); fs.writeFileSync(to, typeof text === 'string' ? text : JSON.stringify(text)) } return { dir, entry: path.join(dir, 'main.ts'), name: `words${n}` } }
@@ -51,6 +51,10 @@ test('only the texts of the engine that a game can show are listed, and every sh
 // ---- translations ----
 const COINS = { one: '{count} coin', other: '{count} coins' }, TALE = G(`g.hud.toast(t\`Found \${g.time}\`); g.hud.toast(t.n(3, { one: '{count} coin', other: '{count} coins' })); g.hud.toast(t\`Rope\` /* max 6 */); g.hud.toast(t\`[jump] now\`); g.hud.toast(t\`A *bold* one\`)`)
 const taken = async (code, lines, more = {}) => { const b = await build(TALE, { [`translations/${code}.json`]: { by: 'a test', lines, ...more } }), m = JSON.parse(/id="game-translations">([^]*?)<\/script>/.exec(b.html)[1]); return { ...m[code], w: b.warnings.join('\n'), status: b.texts.status[0], b } }
+test('what the engine itself says to players stands behind a t, but for the Developer page', async () => {
+  const dir = path.join(ROOT, 'engine'), files = fs.readdirSync(dir, { recursive: true }).filter((x) => x.endsWith('.ts') && !/^(generated|gpu|render)[\\/]/.test(x) && x !== path.join('ui', 'dev.ts')).map((x) => path.join(dir, x)), known = new Set(Object.keys(await engineTexts())), { texts, faults } = await textsIn(files)
+  const at = (x) => `${path.relative(ROOT, x.file)}:${fs.readFileSync(x.file, 'utf8').slice(0, x.at).split('\n').length}`; assert.deepEqual([...texts.filter((x) => /^\p{Lu}\p{Ll}*(?![\p{L}\d])/u.test(x.line) && !known.has(id(x.line))).map((x) => `${at(x)} "${x.line}"`), ...faults.map((x) => `${at(x)} ${x.what}`)], [], 'pipeline/notes/CONTRACT.md, Words that players read')
+})
 test('translations beside the game go into its page, and only lines that can be used', async () => {
   const r = await taken('ru', { [id('Found {a}')]: 'Найдено {time}', [id(COINS)]: { one: '{count} монета', few: '{count} монеты', many: '{count} монет', other: '{count} монеты' }, [id('Rope')]: 'Верёвка', [id('[jump] now')]: 'Сейчас [jump]', [id('A *bold* one')]: 'Один *жирный', 'gone.abcd': 'x', [id('Fig & Co')]: '' }, { names: { Pip: 'Пип' } })
   assert.equal(r.by, 'a test'); assert.deepEqual(r.names, { Pip: 'Пип' }); assert.deepEqual(Object.keys(r.lines).sort(), [id('Found {a}'), id(COINS), id('Rope')].sort()); assert.equal(r.lines[id(COINS)].few, '{count} монеты')
