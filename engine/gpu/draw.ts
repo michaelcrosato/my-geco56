@@ -243,7 +243,7 @@ export class Drawer {
   /** The simpler versions of a single thing. Nothing if there are none yet, or if it has to stay as it is. */
   private simpler(r: Rec, sight: Sight, from: number, n: number, many: number): Rungs | undefined {
     const o = r.of.o as any, g = r.geo, R = r.swap ? null : g.drawRange, S = sight.loose && o.isMesh && !r.wire && r.way !== 'late' && r.way !== 'skin' && !(g as any).isInstancedBufferGeometry && (!R || R.start === 0 && R.count === Infinity) ? r.dress.simple : null
-    return S ? this.gpu.shapes.rungs(g, r.shape, r.group, from, n, n / 3 * many, { textured: S.textured, ground: !!o.userData.ground, dark: r.way === 'shadow' }) : undefined
+    return S ? this.gpu.shapes.rungs(g, r.shape, r.group, from, n, n / 3 * many, { textured: S.textured, ground: !!o.userData.ground, whole: !!o.isSkinnedMesh, dark: r.way === 'shadow' }) : undefined
   }
   /** Records them. few: only a triangle of each. */
   draw(pass: GPURenderPassEncoder, list: Rec[], sight: Sight, group0: GPUBindGroup, eye: number, few = false) {

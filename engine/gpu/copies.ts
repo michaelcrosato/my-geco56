@@ -217,8 +217,8 @@ export class Chooser {
   /** One more group than there was room for. */ more() { const b = new Uint32Array(this.jobs.length * 2); b.set(this.jobs); this.jobs = b; this.how = new Float32Array(b.buffer) }
   /** A picture begins. What was missing in the last one is there now. */
   begin() {
-    this.rows = this.told = this.waiting = this.listed = this.guess = 0; this.calls = this.sent = HEAD; this.eyes.clear(); this.past = undefined; if (!this.work) return; const { gpu, on, wants } = this, U = GPUBufferUsage
-    const grown = (b: GPUBuffer, size: number) => { if (b.size >= size) return b; gpu.pictures.later(b); return gpu.device.createBuffer({ label: b.label, size: size * 2, usage: b.usage }) }; on.args = grown(on.args, wants.calls * 4); on.picked = grown(on.picked, wants.listed * 4); if (this.args.length * 4 < on.args.size) this.args = new Uint32Array(on.args.size / 4); wants.calls = wants.listed = 0; void U
+    this.rows = this.told = this.waiting = this.listed = this.guess = 0; this.calls = this.sent = HEAD; this.eyes.clear(); this.past = undefined; if (!this.work) return; const { gpu, on, wants } = this
+    const grown = (b: GPUBuffer, size: number) => { if (b.size >= size) return b; gpu.pictures.later(b); return gpu.device.createBuffer({ label: b.label, size: size * 2, usage: b.usage }) }; on.args = grown(on.args, wants.calls * 4); on.picked = grown(on.picked, wants.listed * 4); if (this.args.length * 4 < on.args.size) this.args = new Uint32Array(on.args.size / 4); wants.calls = wants.listed = 0
   }
   /** What stood before what when an eye last looked: whoever is behind all of that is not drawn. */
   hide(past: NonNullable<Chooser['past']>) { this.past = past }
