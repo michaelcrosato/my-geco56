@@ -10,9 +10,10 @@ const size = (who) => { const b = body(who); return b.rest.P[I.upperarm_l * 3 + 
 const PEOPLE = ['adventurer_f', 'adventurer_m', 'goblin', 'knight_dark', 'ranger_f', 'toy_knight']
 const ALL = 'stop 0.3, run 1.2, stop 0.8, stroll 1.5, walk 1.5, jog 1.2, run 1.2, sprint 1.5, stop 1', TURNS = 'stop 0.3, run 0.8, left+run 0.6, back+run 0.8, right+walk 1, stop 0.5, ahead+creep 0.15, stop 0.6, back+creep 0.05, stop 0.7, turn 100, creep 0.05, stop 0.6'
 
-/** Feet: 2 cm in 95 of 100 footfalls, 4 at worst, half a centimetre while they are held, and no sole under the ground. */
-async function feet(name, text, o, { slip = 0.02, worst = 0.04, off = 0.005, under = 0.015, rays } = {}) {
-  const f = await film(text, o), j = judge(f), what = `${name}: ${j.slips.length} footfalls`
+/** Feet: 2 cm in 95 of 100 footfalls, 4 at worst, half a centimetre while they are held, no sole under the ground, and on its place it is soon after it came down. runs: how often a leg may run out before its turn is over. */
+async function feet(name, text, o, { slip = 0.02, worst = 0.04, off = 0.005, under = 0.015, rays, soon = 0.09, runs = Infinity } = {}) {
+  let late = 0, gone = 0; const on = [null, null], was = [false, false], f = await film(text, { ...o, each: (x, { limbs }) => limbs.feet.forEach((g, i) => { if (g.gone && !was[i]) gone++; was[i] = g.gone; if (!g.on || g.held) on[i] = null; else late = Math.max(late, x.t - (on[i] ??= x.t)) }) }), j = judge(f), what = `${name}: ${j.slips.length} footfalls`
+  assert.ok(late <= soon, `${what}, one is not on its place for ${late.toFixed(2)} s`); assert.ok(gone <= runs, `${what}, ${gone} times the leg runs out`)
   assert.ok(j.slips.length > 1, `${what}, nobody stands`); assert.ok(j.slip <= slip && j.worst <= worst, `${what} slide ${cm(j.slip)}, at worst ${cm(j.worst)}`); assert.ok(j.off <= off, `${what}, one that is held goes ${cm(j.off)}`)
   assert.ok(j.under <= under, `${what}, a sole is ${cm(j.under)} in the ground`); assert.ok(j.knee <= 178, `${what}, a knee is bent to ${j.knee.toFixed(0)} degrees`); if (rays) assert.ok(f.rays <= rays * j.slips.length, `${what} for ${f.rays} rays`); assert.ok(f.frames.every((x) => x.P.flat().every(isFinite)), `${what}, a joint is nowhere`); return f
 }
@@ -23,11 +24,16 @@ test('feet on level ground stay where they came down, at every speed, through st
 })
 
 test('feet lie on slopes and on steps: up, down and across, walking and running, with room for the whole foot', async () => {
-  for (const [name, text, world] of [['uphill', ALL, slope(0.5)], ['downhill', ALL, slope(-0.5)], ['40 degrees up', 'stop 0.4, walk 2, run 2, stop 0.7', slope(0.84)], ['across a slope', 'stop 0.3, walk 1.5, run 1.5, stop 0.8', slope(0, 0.5)]]) await feet(name, text, { world })
+  for (const [name, text, world, limits] of [['uphill', ALL, slope(0.5)], ['downhill', ALL, slope(-0.5), { runs: 0 }], ['40 degrees up', 'stop 0.4, walk 2, run 2, stop 0.7', slope(0.84)], ['across a slope', 'stop 0.3, walk 1.5, run 1.5, stop 0.8', slope(0, 0.5)]]) await feet(name, text, { world }, limits)
   // Wherever he stops on stairs, he stands with both feet a second later, and with whole feet on the steps.
   for (const who of ['adventurer_f', 'goblin', 'knight_dark']) for (const up of [1, -1]) for (const pace of ['walk 3', 'run 1.8', 'walk 1.5', 'walk 1.76', 'run 1.63', 'stroll 1.89']) {
-    const f = await feet(`${who}, stairs ${up > 0 ? 'up' : 'down'}, ${pace}`, `stop 0.3, ${pace}, stop 1.4`, { who, world: stairs(up * 0.17, 0.3) }, { slip: 0.03, off: 0.01, under: who === 'goblin' ? 0.03 : 0.015 }); assert.ok(f.frames.at(-1).held.footL && f.frames.at(-1).held.footR, `${who}, ${pace}: he still steps about`)
+    const f = await feet(`${who}, stairs ${up > 0 ? 'up' : 'down'}, ${pace}`, `stop 0.3, ${pace}, stop 1.4`, { who, world: stairs(up * 0.17, 0.3) }, { slip: 0.03, off: 0.01, under: who === 'goblin' ? 0.03 : 0.015, soon: 0.2 }); assert.ok(f.frames.at(-1).held.footL && f.frames.at(-1).held.footR, `${who}, ${pace}: he still steps about`)
   }
+})
+
+test('a knee that a join has bent the wrong way is drawn straight', async () => {
+  let back = 0; await film('stop 0.3, run 1, stop 0.5', { habit: ({ figure: { pose }, M }) => { const q = new M.THREE.Quaternion(), a = new M.THREE.Quaternion(); for (const n of ['l', 'r']) { const t = I['thigh_' + n] * 4, x = new M.THREE.Vector3(1, 0, 0).applyQuaternion(q.fromArray(pose.G, t)); a.setFromAxisAngle(x, -0.3).multiply(q).toArray(pose.G, t + 4) } }, each: (f) => { for (const n of ['l', 'r']) { const [h, k, a] = ['thigh_', 'calf_', 'foot_'].map((b) => f.P[I[b + n]]), l = a.map((v, i) => v - h[i]), t = l.reduce((s, v, i) => s + v * (k[i] - h[i]), 0) / l.reduce((s, v) => s + v * v, 0), o = k.map((v, i) => v - h[i] - l[i] * t); back = Math.max(back, -(o[0] * Math.sin(f.yaw) + o[2] * Math.cos(f.yaw))) } } })
+  assert.ok(back < 0.005, `a knee is ${cm(back)} behind its leg`)
 })
 
 test('feet go with what they stand on: a raft in waves, a floor that turns, a belt; and who only stands steps after when it has turned him', async () => {
@@ -62,7 +68,6 @@ test('a hand is on its place from the beat on, to a millimetre, wherever that is
 })
 
 test('a hand trails along a wall for thirty metres at every speed, and round the corner of a house without going into it', async () => {
-  const M = await motion()
   for (const [who, pace, rough] of [['adventurer_f', 'jog 9.4'], ['adventurer_f', 'run 5.6'], ['adventurer_f', 'sprint 3.8'], ['adventurer_f', 'run 3', 0.02], ['goblin', 'run 3'], ['knight_dark', 'run 3'], ['toy_knight', 'run 3']]) {
     const b = body(who), k = size(who), gap = b.rest.P[I.upperarm_l * 3] * b.fit + 0.36 * k, face = (z) => gap + (rough ?? 0) * Math.sin(z * 9), g = { kind: 'plane', palm: 'flat', at: V(gap, 1.17 * k, 0), out: V(-1, 0, 0) }; let n = 0, good = 0, wrist = 0
     const f = await film(pace, { who, fps: 60, springs: true, habit: (st) => { if (st.walker.v > 1.2) { g.at.x = face(st.figure.pose.at[14]); st.limbs.all.handL.hold(g, 0.16) } }, each: (x, st) => { const l = st.limbs.all.handL; if (!l.grip || l.t < l.way + 0.02) return; const h = hand(st); n++; wrist = Math.max(wrist, h.wrist); if (Math.abs(h.at[0] - face(x.at[2])) < 0.015) good++ } })
@@ -72,7 +77,7 @@ test('a hand trails along a wall for thirty metres at every speed, and round the
   const X = 0.56, near = (x, z) => { const cx = Math.max(X, x), cz = Math.min(5, z), d = Math.hypot(x - cx, z - cz) || 1; return { d, out: [(x - cx) / d, (z - cz) / d] } }, g = { kind: 'plane', palm: 'flat', at: V(X, 1.17, 0), out: V(-1, 0, 0) }; let n = 0, good = 0, inside = 0
   await film('run 1.02, left+run 1.2', { fps: 144, habit: (st) => { const e = st.figure.pose.at, p = near(e[12], e[14]); if (st.walker.v < 1.2 || p.d > 0.85) return st.limbs.all.handL.grip && st.limbs.all.handL.drop(); g.at.x = p.d; g.out.x = p.out[0]; g.out.z = p.out[1]; st.limbs.all.handL.hold(g, 0.16) }, each: (x, st) => {
     const l = st.limbs.all.handL, h = hand(st).at, over = near(h[0], h[2]), P = x.P[I.hand_l]; inside = Math.max(inside, Math.min(h[0] - X, 5 - h[2]), Math.min(P[0] - X, 5 - P[2])); if (!l.grip || l.t < l.way + 0.02) return; n++; if (Math.min(h[0] - X, 5 - h[2]) > -0.05 || over.d < 0.05) good++ } })
-  assert.ok(inside < 0.015, `the hand goes ${cm(inside)} into the house`); assert.ok(good > 0.8 * n && n > 80, `at the corner the hand is on the house in ${good} of ${n} pictures`); void M
+  assert.ok(inside < 0.015, `the hand goes ${cm(inside)} into the house`); assert.ok(good > 0.8 * n && n > 80, `at the corner the hand is on the house in ${good} of ${n} pictures`)
 })
 
 test('hand over hand: ladders, edges, poles, bars and walls are one function; never two hands or two feet go at once, and they keep their hold', async () => {
@@ -99,7 +104,7 @@ test('weight: hips go on down when he lands, the chest goes on when he stops, he
   assert.ok(stop.frames.every((f) => Math.abs(more(f.t)) < 0.6), 'he leans over'); const turn = await film('stop 0.3, turn 120, creep 0.05, stop 1', { springs: true }), quiet = await film('stop 0.3, turn 120, creep 0.05, stop 1', {}), behind = (t, b) => round(at(turn, t), b) - round(at(quiet, t), b)
   assert.ok(behind(0.4, 'pelvis') < -0.3 && behind(0.4, 'head') > behind(0.4, 'spine_03') + 0.05 && behind(0.4, 'spine_03') > behind(0.4, 'pelvis') + 0.05, 'the head does not go first'); assert.ok(Math.abs(behind(1.1, 'pelvis')) < 0.02); assert.ok(turn.frames.every((f) => round(f, 'pelvis') > -1.2))
   // The same second at 30, 60 and 144 pictures: springs are worked out, not added up.
-  const M = await motion(), hit = async (fps) => { const S = new M.Springs(), out = []; await film('stop 0.5', { fps, springs: true, habit: (st, sec, t) => { if (t > 0.1 && !st.hurt) { st.hurt = true; st.springs.push('hit', 0.3, V(2, 0, 3)); st.springs.push('land', 0.4, V(0, 6, 0)) } out.push([t, st.springs.six]) } }); void S; return out }
+  const hit = async (fps) => { const out = []; await film('stop 0.5', { fps, springs: true, habit: (st, sec, t) => { if (t > 0.1 && !st.hurt) { st.hurt = true; st.springs.push('hit', 0.3, V(2, 0, 3)); st.springs.push('land', 0.4, V(0, 6, 0)) } out.push([t, st.springs.six]) } }); return out }
   const runs = [await hit(30), await hit(60), await hit(144)]; for (const k of ['bend', 'aside', 'twist', 'down', 'arms']) { const top = runs.map((r) => most(r.map(([, x]) => Math.abs(x[k])))); assert.ok(top[1] > 0.01 && Math.max(...top) - Math.min(...top) < 0.25 * top[2], `${k} goes as far as ${top.map((x) => x.toFixed(3)).join(', ')}`) }
   // All knocks together stay within what a body can do, and all of it is over soon.
   const wild = await film('stop 2', { springs: true, habit: (st, _s, t) => { if (t < 1) st.springs.push(['hit', 'land', 'pound', 'jump'][Math.floor(t * 97) % 4], 1, V(Math.sin(t * 70) * 9, 14, Math.cos(t * 50) * 9)) } }); assert.ok(wild.frames.every((f) => high(f) > 0.35 && Math.abs(bow(f)) < 1.4 && f.P.flat().every(isFinite))); const end = wild.frames.at(-1); assert.ok(far(end.P[0], end.src[0]) < 0.005, 'he does not come to rest')

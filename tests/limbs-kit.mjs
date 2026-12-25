@@ -1,6 +1,6 @@
 // For tests of limbs and springs: people of the library and their recorded moves as plain arrays, a walker who obeys the numbers of
 // drive.ts on whatever ground a test makes up, and what an animator would see of him, in numbers. No page and no browser: seconds.
-//   const k = await kit(), film = k.walk({ who: 'goblin', ground: k.stairs(0.17, 0.3) }, 'stop 0.3, run 1, left+walk 0.5, stop 0.6', { fps: 144 })
+//   const f = await film('stop 0.3, run 1, left+walk 0.5, stop 0.6', { who: 'goblin', world: stairs(0.17, 0.3), fps: 144 }), { slip, under } = judge(f)
 import fs from 'node:fs'
 import path from 'node:path'
 import { build } from 'esbuild'

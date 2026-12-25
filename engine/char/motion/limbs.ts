@@ -104,9 +104,9 @@ class Hand extends Limb {
   /** What it is off the pose since it let go or took hold anew: place, turn, and how far the elbow is round. */ readonly rest = new Rest(); readonly turn = new Quaternion(); round = 0; /** Seconds until half of that is gone. */ half = 0.05; age = -1
   /** How far the collarbone has come along, as axis times radians. */ readonly shrug = new Vector3(); /** How far round the elbow was drawn. */ swung = 0
   /** What it held on the last frame, and how it was turned. */ had: Grip | null = null; readonly drawn = new Quaternion(); /** What of it is on the place, from the wrist and at rest. */ readonly felt = new Vector3(); /** What it found most at ease: turned on its place, tipped up on its fingers, elbow swung aside, in radians; and on a wall that he goes along metres ahead and up. */ readonly ease = [0, 0, 0, 0, 0]; /** Which way the thing faces, in the model. */ readonly face = new Vector3()
-  /** It has just set out for this place. */ anew = false; /** Metres it lacks to its place, and seconds since it does. Too long: it has let go until it can reach again. */ lack = 0; short = 0; lost = false
+  /** It has just set out for this place. */ anew = false; /** Metres it lacks to its place, and seconds since it does. Too long: it has let go until it can reach again. */ lack = 0; short = 0; lost = false; /** Metres that the hips go along for it because all else was not enough. */ more = 0
   constructor(name: LimbName, readonly first: number, readonly side: 1 | -1, /** Middle of a closed hand from the wrist, at rest. */ readonly palm: Vector3) { super(name) }
-  clear() { this.held = this.lost = false; this.had = null; this.age = -1; this.share = this.lack = this.short = 0; this.round = this.swung = 0; this.ease.fill(0); this.rest.clear(); this.turn.identity(); this.shrug.set(0, 0, 0) }
+  clear() { this.held = this.lost = false; this.had = null; this.age = -1; this.share = this.lack = this.short = this.more = 0; this.round = this.swung = 0; this.ease.fill(0); this.rest.clear(); this.turn.identity(); this.shrug.set(0, 0, 0) }
 }
 /** To the nearest rung, or the nearest hold of a wall. */
 const snap = (v: Vector2, every: number, both: boolean) => { if (every) { v.x = Math.round(v.x / every) * every; if (both) v.y = Math.round(v.y / every) * every } return v }
@@ -319,11 +319,13 @@ export class Limbs {
     const { P } = p, { s, k, len } = this, go = _x.set(0, 0, 0); let need = 0, most = 0.11, n = 0, deep = 0
     if (mode !== GAIT) for (const h of this.hands) if (h.share > 0) {
       const i = h.first, S = _a.fromArray(P, i * 3), d = _b.copy(h.goal).sub(S), far = d.length() || 1e-6, L = len[i + 1] + len[i + 2], long = L + Math.abs(h.palm.x); d.divideScalar(far)
-      const gives = 0.3 * (_c.fromArray(P, B.middle * 3).sub(S).cross(d).length() + _d.fromArray(P, i * 3 - 3).sub(S).cross(d).length()), miss = far - 0.985 * long - gives; if (miss > 0) { go.addScaledVector(d, miss * h.lead); n++ }
+      const gives = 0.3 * (_c.fromArray(P, B.middle * 3).sub(S).cross(d).length() + _d.fromArray(P, i * 3 - 3).sub(S).cross(d).length()), miss = Math.max(0, far - 0.985 * long - gives)
+      // What it lacked in the end on the last frame counts too, until it lacks nothing.
+      h.more = clamp(h.more + (h.lack > 0.002 ? 20 * h.lack / s : -h.more) * dt, 0, 0.2 * this.leg); if (miss + h.more > 1e-4) { go.addScaledVector(d, (miss + h.more) * h.lead); n++ }
       // Down to what is low and out of reach of a stretched arm: a bend of the knees.
       const y = S.y - h.goal.y, x = flat(S.x - h.goal.x, S.z - h.goal.z); if (mode !== FREE && y > 0.5 * long && x < long) deep = Math.max(deep, (y - Math.sqrt(1.1 * long * long - x * x)) * h.lead)
     }
-    if (n > 1) go.divideScalar(n); if (mode !== FREE) go.y = 0; this.sway.lerp(go.clampLength(0, 0.11 * this.leg / 0.876), 1 - Math.exp(-14 * dt)); if (this.sway.lengthSq() > 1e-7) this.shift(P, this.sway); if (Math.abs(this.sunk) > 1e-4) this.shift(P, _a.set(0, this.sunk / s, 0))
+    if (n > 1) go.divideScalar(n); if (mode !== FREE) go.y = 0; this.sway.lerp(go.clampLength(0, (mode === FREE ? 0.23 : 0.125) * this.leg), 1 - Math.exp(-14 * dt)); if (this.sway.lengthSq() > 1e-7) this.shift(P, this.sway); if (Math.abs(this.sunk) > 1e-4) this.shift(P, _a.set(0, this.sunk / s, 0))
     if (deep > 0) { need = deep; most = 0.45 }
     if (mode !== FREE) for (const f of this.feet) if (f.mode !== NAMED) {
       _hip.fromArray(P, f.first * 3); by(_ankle.copy(f.ankle), this.undo, true); this.balls(f, _ball); const long = this.reachOf(f); raise(_ball, _ankle, _hip, long, f.on ? mode === GAIT ? 0.6 : 0.06 : 0.3)
@@ -413,7 +415,7 @@ export class Limbs {
   }
   /** Where a hand is or goes on this frame, in the model. */
   private aim(h: Hand, p: BodyPose, now: Cue, dt: number) {
-    h.heed(now.holds[h.name], now, dt); const g = h.grip; if (!g) { h.share = h.lead = 0; h.lost = h.held = false; return }
+    h.heed(now.holds[h.name], now, dt); const g = h.grip; if (!g) { h.share = h.lead = h.more = 0; h.lost = h.held = false; return }
     this.place(h, p, h.first, h.side, dt, h.at, h.out, h.along, h.goal); by(h.goal, this.undo, true); h.share = h.way > 0 ? smooth(0, h.way, h.t) : 1; h.lead = h.way > 0 ? smooth(0, h.way, h.t + 0.07) : 1; by(h.at, this.undo, true); by(h.face.copy(h.out), this.undo, false).normalize(); by(h.along, this.undo, false).normalize()
     // Out of reach for too long: it has let go, until the place comes near again.
     if (h.lost && _a.fromArray(p.P, h.first * 3).distanceTo(h.at) < 0.95 * (this.len[h.first + 1] + this.len[h.first + 2]) + Math.abs(h.palm.x)) { h.lost = false; h.t = 0 } if (h.lost) h.share = h.lead = 0
@@ -440,7 +442,8 @@ export class Limbs {
     // The turn of the hand, half of its twist against the forearm goes to that: there is no other bone for it.
     const f = _f.copy(_end).sub(_mid).normalize(), fore = _q.fromArray(G, i * 4 + 4), hand = free ? _hand : _hand.slerp(_s, smooth(0, 0.9, k)), rel = _r.copy(hand).multiply(_t.copy(fore).invert()); let twist = 2 * Math.atan2(rel.x * f.x + rel.y * f.y + rel.z * f.z, rel.w); twist = wrapAngle(twist); fore.premultiply(_r.setFromAxisAngle(f, 0.5 * twist * (free ? clamp(h.rest.x.length() * 20) : k))).toArray(G, i * 4 + 4); hand.toArray(G, i * 4 + 8)
     W.fromArray(P, i * 3 + 6); h.speed.copy(W).sub(h.wrist).divideScalar(dt); h.wrist.copy(W); h.drawn.copy(hand); const nearer = lack * this.s < h.lack - 0.1 * dt; h.lack = lack * this.s
-    h.short = free || k < 1 || h.lack < 0.015 ? 0 : nearer ? h.short : h.short + dt; if (h.short > 0.2) { h.lost = true; h.short = 0 } h.held = !free && k >= 1 && h.lack < 0.015; if (!free && k >= 1) this.seen.short = Math.max(this.seen.short, h.lack)
+    // What it only just misses it still stretches for; from what is far off it lets go at once.
+    h.short = free || k < 1 || h.lack < 0.015 ? 0 : nearer ? h.short : h.short + dt * (1 + 20 * Math.max(0, h.lack / this.k - 0.05)); if (h.short > 0.2) { h.lost = true; h.short = h.more = 0 } h.held = !free && k >= 1 && h.lack < 0.015; if (!free && k >= 1) this.seen.short = Math.max(this.seen.short, h.lack)
   }
   /** The collarbone goes with an arm that does not reach a place: up to 20 degrees. */
   private collar(p: BodyPose, h: Hand, to: Vector3, long: number, share: number, dt: number) {
@@ -465,12 +468,12 @@ export class Limbs {
     if (round) { const T = _t0.copy(h.along); if (T.y * 1.2 - T.x * side + T.z * 0.3 < 0) T.negate(); _f1.copy(n).negate().addScaledVector(T, n.dot(T)).normalize(); _f0.crossVectors(T, _f1).normalize(); if (_f0.y < 0) _f0.negate() }
     else { _f0.copy(h.at).sub(S).setY(0).multiplyScalar(0.8).add(UP); _f0.addScaledVector(n, -_f0.dot(n)).normalize(); _f1.crossVectors(_f0, n).multiplyScalar(side) }
     if (palm === 'clip') { _s.copy(_hand); h.felt.copy(h.palm); _wristTo.copy(h.at).sub(_c.copy(h.felt).applyQuaternion(_s)); return }
-    const first = h.anew, plane = h.grip!.kind === 'plane' && !(h.grip as Rungs).every, most = first ? 0.35 : (h.share < 1 || h.track.done < 1 ? 12 : 4) * dt, hook = palm === 'hook'; h.anew = false; let was = 0
+    const first = h.anew, plane = h.grip!.kind === 'plane' && !(h.grip as Rungs).every, most = first ? 0.35 : (h.lack > 0.003 ? 20 : h.share < 1 || h.track.done < 1 ? 12 : 4) * dt, hook = palm === 'hook'; h.anew = false; let was = 0
     // Taking hold it looks round first how it could lie at all.
     if (first) { ease.fill(0); let best = 0; was = Infinity; for (let i = -3; i <= 3; i++) { ease[0] = hook ? Math.abs(i) * 0.5 : palm === 'fist' ? 0 : 0.7 * i; const x = this.strain(h, palm, S); if (x < was) { was = x; best = ease[0] } } ease[0] = best } was = this.strain(h, palm, S)
     for (let r = first ? 8 : 1; r > 0; r--) {
       for (let j = 0; j < 5; j++) { _slope[j] = 0; if (j === 1 && round || palm === 'fist' && j < 2 || j > 2 && !plane) continue; const d = j > 2 ? 0.005 : 0.02; ease[j] += d; _slope[j] = (this.strain(h, palm, S) - was) / d; ease[j] -= d }
-      for (let j = 0; j < 5; j++) ease[j] = clamp(ease[j] + (j > 2 ? clamp(-0.02 * _slope[j], -0.25 * most, 0.25 * most) : clamp(-0.18 * _slope[j], -most, most)), hook && !j ? -0.2 : LEAST[j], hook && !j ? 1.7 : MOST[j]); was = this.strain(h, palm, S)
+      for (let j = 0; j < 5; j++) ease[j] = clamp(ease[j] + (j > 2 ? clamp(-0.02 * _slope[j], -0.25 * most, 0.25 * most) : clamp(-0.18 * _slope[j], -most, most)), hook && !j ? -0.2 : LEAST[j], hook && !j ? 2.5 : MOST[j]); was = this.strain(h, palm, S)
     }
     if (plane) h.at.addScaledVector(h.along, ease[3]).addScaledVector(UP, ease[4])
     // From how it is at rest, fingers out and palm down, to that.
