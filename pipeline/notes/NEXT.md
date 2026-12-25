@@ -16,7 +16,6 @@ For whoever goes on with the engine. How it is put together: [CONTRACT.md](CONTR
 - **Agents still read the engine.** The guide tells them not to, and yet they spend 20,000 to 65,000 tokens on `engine/`. In the last round they looked for: how creatures walk and are drawn (own shaders on them), moving ground under people, the exact rules of matches, sieges and races. Pages that answer those questions would save the most.
 
 ## Put off until the first games of my-game-matrix are in (23 December 2026)
-- **One memory limit for all runs.** `tools/room.mjs` keeps its list of open games in the temp folder. Runs that each have a temp folder of their own do not see each other's games, and each may always open its first. A folder that all runs of a user share (`XDG_RUNTIME_DIR`, `/tmp`) would do.
 - **What 52in1 asks of every game**: sessions, challenges and moments, clips for the attract mode, a dev mode with sliders, languages, extras of the DualSense. Every game builds them anew. `words` in `menu` already replaces the texts of the engine, and `AIHub.send` could carry the online play of `engine/net`.
 
 ## Ideas
