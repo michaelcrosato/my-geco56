@@ -169,7 +169,8 @@ const ownerOf = (g: Game, who: unknown, where: string): Player => { const p = wh
 export const abilityPlugin: Plugin = {
   name: 'abilities', order: 2,
   install(g) {
-    displays.set(g, new Display(g, casters, casterOf)); g.inputs.helps = (p) => { const c = casterOf(p); if (c) think(c) }
+    displays.set(g, new Display(g, casters, casterOf)); g.plugins.push({ name: 'marks', order: 79, frame: (g, dt) => display(g).frame(dt) }) // after the camera has moved, and before the display is laid out
+    g.inputs.helps = (p) => { const c = casterOf(p); if (c) think(c) }
     const give = (p: Player, body?: Entity) => { for (const c of casters) if (c.p === p && c.body === body) return c; const c = new Caster(g, p, body); casters.add(c); return c }
     const of = (who: unknown) => { const p = ownerOf(g, who, 'g.abilities.of()'); return Object.fromEntries((who instanceof Entity ? [...casters].find((c) => c.body === who) : casterOf(p))?.list ?? []) }
     g.abilities = Object.assign((who: Entity | Player, list: Record<string, PlayerAbilityOptions>) => {
@@ -187,6 +188,5 @@ export const abilityPlugin: Plugin = {
     const lose = (e: Entity) => { for (const c of casters) if (c.who === e && (c.now || c.aim)) c.stop() }; g.on('stun', lose); g.on('blow', (e: Entity, _by: Entity, power: number) => { if (power > 0.25) lose(e) })
   },
   tick(g, dt) { for (const c of casters) { c.tick(dt); if (!c.p.bot && g.time - (c.p.data.$fights ?? -9) < 0.05) think(c) /* a script that fights for a person */ } },
-  frame(g, dt) { display(g).frame(dt) },
   sceneEnd(g) { for (const c of casters) c.stop(); casters.clear(); display(g).clear() },
 }

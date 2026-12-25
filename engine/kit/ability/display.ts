@@ -1,6 +1,6 @@
 // What people see and hear of abilities: buttons under the thumb or in a row at the bottom, the mark on the ground, strength that gathers, and a dial for every
 // power that somebody has. It only looks at what the rules say and decides nothing.
-import { Color, Vector3 } from 'three'
+import { Color, Vector3, type Mesh } from 'three'
 import type { Game } from '../../game'
 import type { Player } from '../../input/input'
 import type { RecipeOptions } from '../../audio/dsp'
@@ -14,6 +14,7 @@ import { radiusOf } from '../../ai/body'
 import { seenAt, tallness } from '../../ui/hud'
 import { bearers, playerOf, WANE, type Power } from '../status'
 import type { Aiming } from './aim'
+import { veil } from './veil'
 import type { Caster, PlayerAbility } from '../ability'
 
 /** Words that a game can change with menu: { words: { cancel: '…', letgo: '…' } }. */
@@ -29,7 +30,7 @@ const winding = (seconds: number): RecipeOptions => ({ volume: 0.2, layers: [{ w
 interface Cell extends Round { box: HTMLElement }
 interface Row { c: Caster; hud: Hud; cells: Map<string, Cell> }
 /** What is seen of one who aims. */
-interface Sight { aim: Aiming; main: Decal; reach?: Decal; feet: Map<Entity, Decal>; at: Vector3; yaw: number; ok: boolean; had?: Entity | 'place'; color: Color; pin?: HTMLElement; hud?: Hud; html: string }
+interface Sight { aim: Aiming; main: Decal; reach?: Decal; feet: Map<Entity, Decal>; at: Vector3; yaw: number; ok: boolean; /** Light on its rim, and how much of it. */ wall?: Mesh; k: { value: number }; /** The camera leans over to it, until this is called. */ lean?: () => void; had?: Entity | 'place'; color: Color; pin?: HTMLElement; hud?: Hud; html: string }
 interface Wind { a: PlayerAbility; fx?: Effect; sound?: { stop(fade?: number): void }; full: boolean; next: number; big: number }
 /** All dials of one body on one display: in a corner of it, or over the head. */
 interface Bunch { hud: Hud; el: HTMLElement; over: boolean; dials: Map<Power, HTMLElement> }
@@ -38,7 +39,7 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 
 export class Display {
   private rows = new Map<Player, Row>(); private sights = new Map<Caster, Sight>(); private winds = new Map<Caster, Wind>(); private bunches = new Map<string, Bunch>(); private asks = new Map<Caster, Hud>()
-  /** Was it there when somebody looked last? */ private there = new WeakMap<PlayerAbility, boolean>(); private faces = new Map<string, string | undefined>(); private sounds = new Map<number, RecipeOptions>(); private now = 0; private no = -9; private why = ''; private known = new Map<string, number>()
+  /** Was it there when somebody looked last? */ private there = new WeakMap<PlayerAbility, boolean>(); private faces = new Map<string, string | undefined>(); private sounds = new Map<number, RecipeOptions>(); private now = 0; private no = -9; private why = ''; private known = new Map<string, number>(); /** The light on a mark has its shader before somebody aims. */ private ready = false
   constructor(readonly g: Game, readonly casters: ReadonlySet<Caster>, /** Those that somebody can use just now. */ readonly live: (p: Player) => Caster | undefined) {}
   private word(k: keyof typeof WORDS): string { return (this.g.ui.shell.o.words as Record<string, string> | undefined)?.[k] ?? WORDS[k] }
   /** Several people at one picture, where everybody has a colour. */ private get many() { return this.g.players.filter((p) => !p.bot).length > 1 }
@@ -47,12 +48,12 @@ export class Display {
 
   /** Somebody has got abilities, or more of them: the buttons under the thumbs change with it. */
   given(c: Caster) {
-    this.off(c.p); this.skills(); if (c.mine) for (const { name, o: { text, label, icon } } of c.list.values()) if (text) { const a = this.g.inputs.actions.find((x) => x.name === name)!; this.g.ui.lore.set(`ability:${name}`, { title: label ?? a.label, text, icon: icon ?? a.icon }) }
+    this.off(c.p); this.skills(); if (c.mine && !this.ready && [...c.list.values()].some((a) => a.o.aim)) { this.ready = true; void this.g.prepare(() => veil(new Color(), { value: 0 })) } if (c.mine) for (const { name, o: { text, label, icon } } of c.list.values()) if (text) { const a = this.g.inputs.actions.find((x) => x.name === name)!; this.g.ui.lore.set(`ability:${name}`, { title: label ?? a.label, text, icon: icon ?? a.icon }) }
   }
   private skills() { const all = new Set<string>(); for (const c of this.casters) if (c.mine) for (const a of c.list.keys()) all.add(a); this.g.inputs.devices.skills(all) }
   clear() { for (const p of [...this.rows.keys()]) this.off(p); for (const s of this.sights.values()) this.fade(s); this.sights.clear(); for (const w of this.winds.values()) this.let(w); this.winds.clear(); this.bunches.clear(); this.asks.clear(); this.skills() }
   frame(dt: number) {
-    if (!this.g.hud) return; this.now += dt
+    if (!this.g.hud) return; this.now += dt; for (const r of this.g.render.rigs) r.three.updateMatrixWorld() // words over things go by where the camera is now
     if (this.casters.size && !this.g.demo) for (const p of this.g.players) if (p.local && !p.bot) this.buttons(p, this.live(p)); for (const c of this.casters) { if (c.mine) this.asking(c); this.sight(c, dt); this.wind(c, dt) } this.powers()
   }
 
@@ -105,21 +106,24 @@ export class Display {
   }
 
   // ---- the mark ----
-  private fade(s: Sight) { s.main.remove(0.16); s.reach?.remove(0.16); for (const d of s.feet.values()) d.remove(0.16); s.pin?.remove() }
+  private fade(s: Sight) { s.lean?.(); s.wall?.removeFromParent(); s.main.remove(0.16); s.reach?.remove(0.16); for (const d of s.feet.values()) d.remove(0.16); s.pin?.remove() }
   private sight(c: Caster, dt: number) {
     const { g } = this, { aim, p } = c, { mine } = c; let s = this.sights.get(c); if (s && s.aim !== aim) { this.fade(s); this.sights.delete(c); s = undefined } if (!aim) return
-    const round = aim.shape === 'circle', wide = round ? aim.r : aim.shape === 'line' ? aim.w / 2 : aim.half > 1.5 ? aim.r : aim.r * Math.sin(aim.half) + 0.1
+    const round = aim.shape === 'circle', wide = round ? aim.r : aim.shape === 'line' ? aim.w / 2 : aim.half > 1.5 ? aim.r : aim.r * Math.sin(aim.half) + 0.1, level = p.camera.mode === 'third' || p.camera.mode === 'first'
     if (!s) {
       const color = toColor(aim.o.color ?? this.hue(c), new Color()), mark = (name: string, w: number, l: number) => { const d = g.decal(name, [aim.at.x, aim.at.y, aim.at.z], { seconds: 0, rot: 0, glow: 1 }); d.w = w; d.l = l; d.color.copy(color); return d }
-      s = { aim, main: mark(`aim_${aim.shape}`, wide, round ? aim.r : aim.r / 2), feet: new Map(), at: aim.at.clone(), yaw: yawOf(aim.way.x, aim.way.z), ok: true, color, html: '' }; s.main._a = aim.half; if (round && mine && aim.who && aim.reach < 60) { s.reach = mark('aim_reach', aim.reach, aim.reach); s.reach.opacity = 0.55 }
-      this.sights.set(c, s); if (mine) { s.hud = p.hud; s.hud.float(s.pin = div('ui-pin geco-pin')); s.pin.dataset.world = s.pin.dataset.off = ''; g.sfx?.(SLOW, { bus: 'ui' }) }
+      s = { aim, main: mark(`aim_${aim.shape}`, wide, round ? aim.r : aim.r / 2), feet: new Map(), k: { value: 0 }, at: aim.at.clone(), yaw: yawOf(aim.way.x, aim.way.z), ok: true, color, html: '' }; s.main._a = aim.half; if (round && mine && aim.who && aim.reach < 60 && !this.many) { s.reach = mark('aim_reach', aim.reach, aim.reach); s.reach.opacity = 0.55 }
+      if (round && mine && level) g.render.pipeline.late.add(s.wall = veil(s.main.color, s.k)); this.sights.set(c, s); if (mine) { s.hud = p.hud; s.hud.float(s.pin = div('ui-pin geco-pin')); s.pin.dataset.world = s.pin.dataset.off = ''; g.sfx?.(SLOW, { bus: 'ui' }) }
     }
     // It glides to where the rules have it: those take fewer steps while time goes slower.
-    const { main, at } = s, k = 1 - Math.exp(-26 * dt); if (at.distanceToSquared(aim.at) > 400) at.copy(aim.at); else at.lerp(aim.at, k); let turn = (yawOf(aim.way.x, aim.way.z) - s.yaw) % (Math.PI * 2); if (turn > Math.PI) turn -= Math.PI * 2; else if (turn < -Math.PI) turn += Math.PI * 2; s.yaw += turn * k
+    const { main, at } = s, k = 1 - Math.exp(-26 * dt), back = mine && g.inputs.devices.seat(p).back; if (at.distanceToSquared(aim.at) > 400) at.copy(aim.at); else at.lerp(aim.at, k); let turn = (yawOf(aim.way.x, aim.way.z) - s.yaw) % (Math.PI * 2); if (turn > Math.PI) turn -= Math.PI * 2; else if (turn < -Math.PI) turn += Math.PI * 2; s.yaw += turn * k
     if (round) main.pos.copy(at); else { const from = aim.who ? seenAt(aim.who) : aim.start; main.pos.set(from.x + Math.sin(s.yaw) * aim.r / 2, from.y + 0.1, from.z + Math.cos(s.yaw) * aim.r / 2); main.rot = s.yaw }
     main.pos.y += 0.25; main._deep = Math.max(1.4, aim.r * 0.4); g.fx.system.decals.settle(main); main._b = c.now?.o.charge ? c.now.charge : 0
+    // Seen from above the camera leans over to it, so that a narrow picture shows it too. Not for a mouse: the place under it would run away.
+    const lean = mine && !!aim.who && !back && /^(top|iso)$/.test(p.camera.mode) && (aim.by !== 'point' || p.device === 'touch'); if (lean !== !!s.lean) { s.lean?.(); s.lean = lean ? p.camera.hint({ at: [0, 0, 0], r: 1e5, look: at, share: 0.35 }) : undefined }
+    if (s.wall) { s.wall.position.set(at.x, at.y - 0.15, at.z); s.wall.scale.set(aim.r, clamp(aim.r * 0.4, 0.6, 1.2), aim.r); s.k.value = damp(s.k.value, 1, 14, dt) * main.opacity }
     if (s.reach) { s.reach.pos.copy(aim.who ? seenAt(aim.who) : aim.start); s.reach.pos.y += 0.25; s.reach._deep = 2.5; g.fx.system.decals.settle(s.reach) }
-    if (aim.ok !== s.ok) { s.ok = aim.ok; if (!aim.ok && mine) p.input.rumble(0.12, 0.05) } main.color.lerp(aim.ok ? s.color : NO, 1 - Math.exp(-18 * dt)); const { back } = g.inputs.devices.seat(p); main.opacity = damp(main.opacity, mine && back ? 0.2 : 1, 20, dt)
+    if (aim.ok !== s.ok) { s.ok = aim.ok; if (!aim.ok && mine) p.input.rumble(0.12, 0.05) } main.color.lerp(aim.ok ? s.color : NO, 1 - Math.exp(-18 * dt)); main.opacity = damp(main.opacity, back ? 0.2 : 1, 20, dt)
     if (!mine) return
     // Whom it would strike.
     const on = aim.ok && !back ? aim.caught.slice(0, 12) : []; for (const [e, d] of s.feet) if (!on.includes(e)) { d.remove(0.12); s.feet.delete(e) } for (const e of on) if (!s.feet.has(e)) { const d = g.decal('halo', e, { seconds: 0, size: 2 * Math.min(1.6, radiusOf(e) + 0.4), glow: 1.4 }); d.color.copy(s.color); s.feet.set(e, d) }
@@ -127,7 +131,9 @@ export class Display {
     // Beside it: how many it catches, why it cannot go there, and for whoever does it for the first times what to do.
     const icon = c.ask?.o.icon, n = on.length, new_ = (this.known.get(c.now?.name ?? '') ?? 0) < 2, tip = !new_ ? '' : aim.stays ? g.ui.glyph('tap', p) : aim.t > 0.35 ? `${p.device === 'touch' ? '' : g.ui.glyph(c.now!.name, p)} ${esc(this.word('letgo'))}` : ''
     const html = `${!aim.ok ? `<b class="ui-bad">${aim.why ? esc(aim.why) : g.ui.icon('close')}</b>` : n > 1 ? `<b>${icon ? g.ui.icon(icon) : ''}${n}</b>` : icon ? `<b>${g.ui.icon(icon)}</b>` : ''}${aim.ok && tip ? `<span>${tip}</span>` : ''}`; if (html !== s.html) s.pin!.innerHTML = s.html = html
-    const eye = s.hud!, q = g.render.toScreen(_v.copy(round ? at : aim.at).setY(at.y + 0.2), Math.min(p.view, g.render.rigs.length - 1)), down = round ? 0.35 + aim.r * 0.55 : 0.3; const foot = g.render.toScreen(_v.setY(at.y - down), Math.min(p.view, g.render.rigs.length - 1)); s.pin!.style.visibility = q.front && html && !back ? '' : 'hidden'; s.pin!.style.transform = `translate3d(${(q.x - eye.area.l).toFixed(1)}px,${Math.min(eye.area.b - eye.area.t - 40, foot.y - eye.area.t).toFixed(1)}px,0)`
+    // Below the mark for whoever looks from above; at eye level that is where the hero stands, so over it.
+    const { area } = s.hud!, q = g.render.toScreen(_v.copy(round ? at : aim.at).setY(at.y + (level ? 1.7 : round ? -0.35 - aim.r * 0.55 : -0.3)), Math.min(p.view, g.render.rigs.length - 1)); s.pin!.classList.toggle('ui-high', level); s.pin!.style.visibility = q.front && html && !back ? '' : 'hidden'
+    s.pin!.style.transform = `translate3d(${(q.x - area.l).toFixed(1)}px,${clamp(q.y - area.t, 60, area.b - area.t - 40).toFixed(1)}px,0)`
   }
   /** It has been done once more by hand. */ done(name: string) { this.known.set(name, (this.known.get(name) ?? 0) + 1) }
 
@@ -151,8 +157,8 @@ export class Display {
     const { g } = this, used = new Set<string>(), views = g.render.rigs.length
     for (const e of bearers) {
       const q = playerOf(e), list = e.powers.filter((p) => p.o.dial ?? !!q); if (!list.length || !e.alive) continue
-      // Whoever has the picture to themselves finds it on their display, everybody else over their heads.
-      const own = !!q?.local && !q.bot && (views > 1 || !this.many); for (const hud of own ? [q!.hud] : g.hud.each()) {
+      // Whoever the camera follows alone finds it on their display, everybody else over their heads.
+      const own = !!q?.local && !q.bot && (views > 1 || !this.many) && q.camera.mode !== 'group'; for (const hud of own ? [q!.hud] : g.hud.each()) {
         const key = `${e.id}|${g.ui.huds.indexOf(hud)}|${own}`; used.add(key); let b = this.bunches.get(key)
         if (!b) { const el = div(own ? 'geco-powers' : 'ui-pin geco-powers ui-over'); if (own) hud.html('$powers', '', { at: 'top-left', plate: false }).append(el); else { el.dataset.world = el.dataset.off = ''; hud.float(el) } this.bunches.set(key, b = { hud, el, over: !own, dials: new Map() }) }
         this.fill(b, list); if (b.over) { const p = seenAt(e), view = hud.player ? Math.min(hud.player.view, views - 1) : 0, s = g.render.toScreen(_v.set(p.x, p.y + tallness(e) + 0.12, p.z), view); b.el.style.visibility = s.front ? '' : 'hidden'; b.el.style.transform = `translate3d(${(s.x - hud.area.l).toFixed(1)}px,${(s.y - hud.area.t).toFixed(1)}px,0)` }

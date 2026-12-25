@@ -126,7 +126,7 @@ export function installStatus(g: Game) {
     const { speed, taken, dealt } = o, mod = () => { if (speed ?? taken ?? dealt) this.mod(`$${name}`, { speed, taken, dealt }) }; if (had) { had.left = o.seconds ?? Infinity; had.uses = o.uses; mod(); return had }
     if (o.slot) for (const x of [...this._powers ?? []]) if (x.o.slot === o.slot) x.end(); const p = new Power(this, name, o); if (!this.alive) { p.on = false; return p } (this._powers ??= []).push(p); bearers.add(this); own(this); mod()
     const tall = (this as any).height ?? 1.4; if (o.color) dye(this); if (o.fx) p.fx = g.fx?.(o.fx, this, { on: this, scale: Math.max(0.6, tall / 1.8), color: o.color, sfx: false }); g.sfx?.('powerup', { at: this, volume: 0.5 }); g.fx?.('pickup', this, { color: o.color, sfx: false, scale: Math.max(0.7, tall / 1.6) })
-    const said = o.label ?? name.replace(/[_-]+/g, ' ').replace(/^./, (c) => c.toUpperCase()); if (said && (o.dial ?? !!playerOf(this))) g.hud?.popup(this, said, { color: o.color, size: 1.1 })
+    const said = o.label ?? name.replace(/[_-]+/g, ' ').replace(/^./, (c) => c.toUpperCase()), q = playerOf(this); if (said && (o.dial ?? !!q)) (q?.local && !q.bot ? q.hud : g.hud)?.popup(this, said, { color: o.color, size: 1.1 })
     if (o.start) guard(`${this.label}.power('${name}') start`, () => o.start!(this, p)); g.emit('power', this, p); return p
   }
   Object.defineProperty(P, 'powers', { configurable: true, get(this: Entity) { return this._powers ?? NONE } })

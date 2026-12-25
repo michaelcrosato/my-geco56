@@ -94,7 +94,7 @@ export const STYLE = `
 .geco-btn.ui-skill::before { box-shadow: inset 0 0 0 2.5px var(--g-hot,#ffc34d),0 0 .9em -.1em var(--g-hot,#ffc34d),0 .2em 1.2em rgba(0,0,0,.24) }
 .geco-btn.ui-skill.ui-wait::before { box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.34),0 .2em 1.2em rgba(0,0,0,.2) }
 .geco-btn.ui-winds > u {
-  inset: -.6em; transform: none; background: conic-gradient(var(--g-hot,#ffc34d) calc(var(--w,0)*360deg),rgba(8,11,18,.42) 0);
+  inset: -.6em; transform: none; filter: drop-shadow(0 0 .1em rgba(8,11,18,.7)); background: conic-gradient(var(--g-hot,#ffc34d) calc(var(--w,0)*360deg),rgba(8,11,18,.42) 0);
   -webkit-mask: radial-gradient(farthest-side,transparent calc(100% - .44em),#000 calc(100% - .38em)); mask: radial-gradient(farthest-side,transparent calc(100% - .44em),#000 calc(100% - .38em))
 }
 .geco-btn.ui-full { animation: geco-full .1s linear infinite alternate }
@@ -124,6 +124,7 @@ export const STYLE = `
 .geco-ask > button { font: inherit; font-size: max(var(--g-min),.86em); color: #fff; border: 0; border-radius: 2em; padding: .5em 1em; background: rgba(255,255,255,.16) }
 /* beside the mark, and what is left of a power */
 .geco-pin { translate: -50%; display: grid; justify-items: center; gap: .3em; font-size: max(var(--g-min),calc(var(--u)*15)); font-weight: 800; color: #fff }
+.geco-pin.ui-high { translate: -50% -100% }
 .geco-pin > * { white-space: nowrap; display: inline-flex; align-items: center; gap: .3em; padding: .2em .62em; border-radius: 1em; background: rgba(12,16,26,.74); line-height: 1.25 }
 .geco-pin > .ui-bad { background: var(--g-bad,#d8402c) }
 .geco-pin > span { font-weight: 700 }

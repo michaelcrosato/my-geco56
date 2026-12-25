@@ -208,9 +208,11 @@ export class View {
     if (s.kind === 'keyboard') { point.active = s.mouse && (turns || k.inside && now - k.movedAt < 60000); return }
     const stick = !turns && from && now < s.aimUntil ? { x: s.aimX, y: s.aimY } : undefined; point.active = first || !!stick || d.inputs.usesPointer && !d.inputs.stepping; return stick
   }
-  /** Where a mark lies that is pulled out of somebody. */
+  /** Where a mark lies that is pulled out of somebody: all the way out is as far as it goes, or to the edge of the picture if that is nearer. */
   private out(p: Player, s: Seat, pull: { x: number; y: number }): undefined {
-    const { from, reach } = s.pulls.get(s.aims!.own!)!, e = from!._ob.position, sn = Math.sin(p.camera.yaw), c = Math.cos(p.camera.yaw), x = e.x + (-c * pull.x + sn * pull.y) * reach, z = e.z + (sn * pull.x + c * pull.y) * reach
-    _g.set(x, this.d.g.physics.ground(x, z, e.y + 2.5, from)?.y ?? e.y, z)
+    const { g } = this.d, { from, reach } = s.pulls.get(s.aims!.own!)!, e = from!._ob.position, sn = Math.sin(p.camera.yaw), c = Math.cos(p.camera.yaw), l = Math.hypot(pull.x, pull.y) || 1, dx = (-c * pull.x + sn * pull.y) / l, dz = (sn * pull.x + c * pull.y) / l, { rect } = s
+    const seen = (d: number) => { const q = g.render.toScreen(_a.set(e.x + dx * d, e.y, e.z + dz * d), p.view); return q.front && q.x > rect.x + 34 && q.x < rect.x + rect.w - 34 && q.y > rect.y + 34 && q.y < rect.y + rect.h - 34 }
+    let far = reach; if (!seen(far) && seen(0)) { let near = 0; for (let i = 0; i < 7; i++) { const mid = (near + far) / 2; if (seen(mid)) near = mid; else far = mid } far = Math.max(near, 1) }
+    const x = e.x + dx * far * Math.min(1, l), z = e.z + dz * far * Math.min(1, l); _g.set(x, g.physics.ground(x, z, e.y + 2.5, from)?.y ?? e.y, z)
   }
 }
