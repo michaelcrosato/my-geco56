@@ -1,8 +1,10 @@
 // One's own hero, ahead of the world. In lockstep a button counts once the host has put it in order, on a poor line half a second after it was pressed. So that what one does shows at
 // once, the hero of this device is played on by itself: from where the world has brought it, through all that was pressed since, by its own rules. Only pictures and sounds tell of that, and
 // the world never hears of it. Where the world decides otherwise, the hero begins again from there, and the picture is led over softly.
+import type { Collider, Ray, RayColliderIntersection, Vector } from '@dimforge/rapier3d-compat'
 import { Vector3 } from 'three'
 import type { Game } from '../../game'
+import { footingOf } from '../../ai/footing'
 import { Character } from '../../char/character'
 import { gearOf } from '../../char/skills'
 import { casterOf, type Caster } from '../../kit/ability'
@@ -16,7 +18,7 @@ import { Memory, type Page } from './memory'
 
 /** A hero as far as it matters here: a character, a creature, a vehicle, or something the game moves by itself. */
 type Hero = Entity & {
-  _move?(dt: number): void; _after?(dt: number): void; steers?: boolean; _route?: unknown; player?: unknown; mover?: { ignore?: (e: Entity) => boolean; strength: number; ground?: Entity }
+  _move?(dt: number): void; _after?(dt: number): void; steers?: boolean; _route?: unknown; player?: unknown; mover?: { ignore?: (e: Entity) => boolean; strength: number; ground?: Entity; blown?: Vector3 }
   doing?: string; grounded?: boolean; blocking?: boolean; crouching?: boolean; pace?: number; speed?: number; jumpHeight?: number; anim?: { actions: { clip: { name: string }; ending: boolean }[] }; /** Its step is code of the game, which may remember things that nobody can give back. */ _blind?: boolean
 }
 /** Where somebody is: on something that moves by itself, seen from that. how: what else has to be the same for two of them to be alike. */
@@ -106,16 +108,26 @@ export class Ahead {
   /** One input more, on top of what it is now; n: so many steps after the world. */
   private run(s: Step, n: number) {
     const { g, at } = this, e = this.e!, who: Entity = e, p = g.player; this.now = s; g.clock.time = at.time + n * STEP; g.clock.tick = at.tick + n; e._keep(); e.age += STEP; if (e.safe > 0) e.safe -= STEP; p.input._apply(new DataView(s.f.buffer, s.f.byteOffset))
-    const c = this.caster; if (c?.aim) { for (const n of c.list.keys()) if (p.input.pressed(n)) p.input.pressed(n, 1) /* the mark in the world takes them */ } else if (c) g._casts(c, STEP)
+    const c = this.caster; if (c?.aim) { for (const n of c.list.keys()) if (p.input.pressed(n)) p.input.pressed(n, 1) /* the mark in the world takes them */ } else if (c) g._casts(c, STEP); g._rein(p)
+    if (e.mover?.blown) for (const x of footingOf(g).perils) { const w = x.carries?.(e.pos.x, e.pos.y, e.pos.z); if (w) { e.mover.blown.x += w.x; e.mover.blown.z += w.z } }
     if (e._move && !e._blind) { if (who instanceof Character) { g._fight(who, STEP); g._arms(p, who, STEP); for (const x of who.guns ?? []) x.tick(STEP) } e._move(STEP) } else this.habit.go(e, p.input.dir); if (this.real?.kind === 'dynamic') { for (const { o, hard } of carry(g.physics, e, this.real.rb, this.real.colliders, this.turn)) if (hard > 1.5) e._met?.({ other: g.physics.owners.get(o.handle), speed: hard }); e._yaw = null }
     if (who instanceof Character) for (const o of this.others) { const { x, z } = o.pos; who._apart(o); o.pos.x = x; o.pos.z = z } if (!e._blind) this.after?.call(e, STEP); s.there = placeOf(e)
   }
   private at = { time: 0, tick: 0 }; private now?: Step
+  /** Whatever asks the physics library where the ground is hears how it is going to be: a piece of a floor that will have fallen by then holds nobody up any more. */
+  private later(): () => void {
+    const { floors } = footingOf(this.g), { R, world, owners } = this.g.physics, W = world as any, { castRayAndGetNormal: ray, projectPoint: point, intersectionsWithShape: shape } = W; if (!floors.length) return () => {}
+    const gone = (o: Collider, { x, y, z }: Vector) => !!floors.find((f) => f === owners.get(o.handle))?.goes(x, y, z, this.g.clock.time - this.at.time)
+    W.castRayAndGetNormal = (r: Ray, most: number, ...o: unknown[]) => { for (let from = 0; ;) { const h = ray.call(W, r, most - from, ...o) as RayColliderIntersection | null; if (!h) return h; const t = h.timeOfImpact; h.timeOfImpact += from; if (!gone(h.collider, r.pointAt(t))) return h; from += t + 0.01; r = new R.Ray(r.pointAt(t + 0.01), r.dir) } }
+    W.projectPoint = (at: Vector, solid: boolean, flags: unknown, groups: unknown, own: unknown, body: unknown, fits?: (o: Collider) => boolean) => point.call(W, at, solid, flags, groups, own, body, (o: Collider) => (!fits || fits(o)) && !gone(o, at))
+    W.intersectionsWithShape = (at: Vector, turn: unknown, s: unknown, fn: (o: Collider) => boolean, ...o: unknown[]) => shape.call(W, at, turn, s, (c: Collider) => gone(c, at) || fn(c), ...o)
+    return () => { delete W.castRayAndGetNormal; delete W.projectPoint; delete W.intersectionsWithShape }
+  }
   /** Does it so that nothing but the hero notices: nobody hears of it or is hurt by it, no dice fall, no timer is set, nothing new stays. loud: for the first time, so it is heard and sends up its dust. */
   private aside(loud: boolean, fn: () => void) {
-    const { g } = this, e = this.e!, c = g.clock, m = e.mover, dice = g.rng.state, forget = c.mark(), n = g.entities.length, skip = m?.ignore, { time, tick } = this.at = { time: c.time, tick: c.tick }, back = mute(g, loud ? REACHES : [...REACHES, ...SHOWS])
+    const { g } = this, e = this.e!, c = g.clock, m = e.mover, dice = g.rng.state, forget = c.mark(), n = g.entities.length, skip = m?.ignore, { time, tick } = this.at = { time: c.time, tick: c.tick }, back = mute(g, loud ? REACHES : [...REACHES, ...SHOWS]), now = this.later()
     this.real = e.body; if (this.hollow) e.body = this.hollow; g._alone = true; g._echo = (event, _, shows, run) => { if (!loud || !shows) return; const s = this.now!; if (!s.told) { s.told = new Set(); this.told.push(s) } s.told.add(event); run() }; if (m) m.ignore = (o) => skip?.(o) || o.body?.kind === 'dynamic' && o.body.mass < m.strength // what it would shove is not shoved twice
-    try { unnumbered(fn) } finally { back(); g._alone = false; g._echo = undefined; e.body = this.real; if (m) m.ignore = skip; c.time = time; c.tick = tick; forget(); g.rng.state = dice; for (const x of g.entities.slice(n)) g._remove(x, true) }
+    try { unnumbered(fn) } finally { now(); back(); g._alone = false; g._echo = undefined; e.body = this.real; if (m) m.ignore = skip; c.time = time; c.tick = tick; forget(); g.rng.state = dice; for (const x of g.entities.slice(n)) g._remove(x, true) }
   }
 
   // ---- what is seen ----
