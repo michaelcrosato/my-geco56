@@ -147,10 +147,11 @@ export class Drawer {
     let same = now.length === was.length; for (let i = 0; same && i < was.length; i++) same = now[i] === was[i]; if (same) return
     if (!was.length) o.addEventListener('dispose', () => { for (const a of [o.instanceMatrix, o.instanceColor, ...Object.values(o.perCopy ?? {})]) if (a) S.forget(a); t.extra = [] }); t.extra = [...now]; t.wearOf = ''
   }
-  /** Asks for the shaders of all that is there, in sight or not. */
+  /** Asks for the shaders of all that is there, in sight or not; and for those of whoever may have their picture taken (sits: true), which is done in the sun, wherever the game is. */
   ready(solid: On, late: On, skin: On, shadows: GPUTextureFormat[]) {
     const dark = shadows.map((f) => this.on({ ...DEPTH, depthFormat: f }))
     for (const t of this.things) for (const [i, m] of (Array.isArray((t.o as any).material) ? (t.o as any).material : [(t.o as any).material]).entries()) { if (!m) continue; const g = Array.isArray((t.o as any).material) ? i : -1, after = t.late || m.transparent || !!m.userData.late; for (const c of sides(m, after ? 'late' : 'solid')) this.rec(t, m, g, after ? 'late' : 'solid', after ? late : solid, c); if (goes(t, m, 'skin')) this.rec(t, m, g, 'skin', skin); if (t.o.castShadow && goes(t, m, 'shadow')) for (const d of dark) this.rec(t, m, g, 'shadow', d); if (m.userData.glass) this.rec(t, m.userData.glass, g, 'shadow', this.on(DEPTH)); if (this.shapes.has(t.o)) this.rec(t, m, g, 'shadow', this.on(DEPTH)) }
+    const { turns } = this.gpu; if (turns.SUN) return; turns.SUN = true; const sunny = this.on(solid as On & Canvas); for (const t of this.things) if ((t.o as any).sits) this.rec(t, (t.o as any).material, -1, 'solid', sunny); turns.SUN = false
   }
   /** Whatever throws its shadow and is in here has its shape drawn for whoever wants its outline: see near(). */ readonly shapes = new Set<Object3D>()
   /** What draws the depth, and nothing else, of bodies one looks through (material.userData.glass), and of those in shapes. */
