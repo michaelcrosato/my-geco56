@@ -18,6 +18,14 @@ test('the rules never notice a replay, nor whether anything is drawn', async () 
   const [a, b] = await Promise.all([end(true), end(false)]); assert.ok(a[0].length > 2, a[0].join()); assert.deepEqual(a[0], b[0]); assert.deepEqual(a[1].map((x) => x.slice(0, 2)), b[1].map((x) => x.slice(0, 2))); assert.equal(a[2], b[2])
 })
 
+test('whoever waited for a replay goes on within the step it ends in, however the steps come', async () => {
+  const at = async (apart) => {
+    const s = await play(`g.replay.keep(); g.plane({ size: 20 }); const b = g.ball({ pos: [0, 3, 0], body: 'dynamic' }), deep = async (n: number): Promise<void> => { if (n) await deep(n - 1); else await g.replay({ of: b, seconds: 0.6 }) }; g.after(1.5, async () => { await deep(4); g.state.at = g.time })`)
+    await s.eval(async (g, apart) => { if (!apart) await window.__geco.tick(420); else for (let i = 0; i < 420; i++) { await window.__geco.tick(1); await new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0) }) } }, apart); const t = await s.eval((g) => g.state.at); await s.close(); return t
+  }
+  const t = await at(false); assert.ok(t > 1.5, String(t)); assert.equal(await at(true), t)
+})
+
 test('blow, replay, score, next round: one thing at a time, within seven seconds, and any button hurries it', async () => {
   const s = await play(MATCH('', STILL), { config: CONFIG }); const watch = async (hurry) => {
     return s.eval(async (g, [hurry, src]) => {
