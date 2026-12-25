@@ -76,3 +76,4 @@ Every class name of the engine begins with `ui-` or `geco-`, also small ones suc
 - What a button of a game runs goes through `shell.within(fn)`: on the title and in the pause menu it has the real save, and is at work until the last screen it opened has gone.
 - A screen of another kind is a `Layer` given to `ui.nav.open`: `el`, `back`, `press`; `redraw` writes it anew when the words change (`g.ui.redraw()`), `own` ones lie over the pause menu, `player` ones in that player's part.
 - `ui.swipes.note(el, away)` lets a finger send something away.
+- Events: `pause` with the player who asked, also with `menu: false`; `unpause`; `option` (id, value) from a game's rows and rules, `setting` (name, value) from ours.
