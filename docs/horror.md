@@ -18,7 +18,7 @@ Hands, torch, hiding: docs guns. Outside: `g.world({ biome: 'pinewood', style: '
 **Still ones**: `real_frozen`, `real_mannequin` without a brain turn when nobody looks, with `.statue()` they come; ten poses: `it.rest = 'freeze_1'` … `10`. **Ceilings**: `it.cling()`. Light: docs stealth.
 
 ## What frightens
-- **Calm, sign, threat, calm.** In the look horror brains do it alone (else `brain: { hunts: true }`): a cry far off, a visit, 20 to 40 s of peace, one at a time; sooner after a new goal, a shot, a generator (noise over 24). Your own chase: `it.rest = 'listen'`, then `await it.play('scream'); g.brain(it, { kind: 'melee', relentless: true })`; bosses and `g.waves` do not wait. `g.on('hunt', (what, it) => …)`: `'sign' | 'visit' | 'leave'`.
+- **Calm, sign, threat, calm.** In the look horror brains do it alone (else `brain: { hunts: true }`): a cry far off, a visit, 20 to 40 s of peace, one at a time; sooner after a new goal, a shot, a generator (noise over 24). A chase you stage: `it.rest = 'listen'`, then `await it.play('scream'); g.brain(it, { kind: 'melee', relentless: true })`; bosses and `g.waves` do not wait. `g.on('hunt', (what, it) => …)`: `'sign' | 'visit' | 'leave'`.
 - **Hide it**: a sound, an open door; a shape that goes; lit once, late.
 - **One new rule at a time**, shown where it cannot kill.
 - **Every aim costs** noise, light or a way back through a changed room. Five rooms crossed thrice beat fifteen.
