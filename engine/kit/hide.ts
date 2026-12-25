@@ -10,6 +10,7 @@ import { finishSculpt, Maker } from '../render/sculpt'
 import type { CameraRig } from '../render/camera'
 import { Character } from '../char/character'
 import { INTO, OUT, Shell, type Inside } from './inside'
+import { t as text } from '../ui/lines'
 
 const LOOKS = { locker: { size: [0.72, 2.02, 0.66], eye: 1.52, turn: 0.6, down: 0.4 }, closet: { size: [1.1, 2.05, 0.62], eye: 1.52, turn: 0.6, down: 0.4 }, bed: { size: [1.06, 0.62, 2.05], eye: 0.21, turn: 0.75, down: 0.16 }, crate: { size: [1.15, 1.12, 1.15], eye: 0.84, turn: 0.6, down: 0.3 } } as const
 export interface HideOptions {
@@ -63,12 +64,12 @@ export const hidePlugin: Plugin = {
       }
       const leave = (torn = false, lifted = false) => { const c = H.who; if (!c) return; H.who = undefined; wait = OUT; c.hiding = undefined; c.steers = true; c.eye = eye; c.visible = true; c.pos.copy(was); c._snap?.(); const t = g.torches.get(c); if (t && H._from.lit) t.on = true; if (limp) { limp.left = lifted ? -1 : g.time; limp.torn = torn; limp.gone = lifted; limp = undefined } if (!lifted) g.sfx?.(bed ? 'cloth_flap' : look === 'locker' ? 'door_metal_2' : 'door_open', { at: e, volume: torn ? 0.9 : 0.4 }); c.emit('hide', { inside: false, place: e }) }
       const found = (by?: Entity) => { const c = H.who; if (!c) return; leave(true); c.player?.camera.shake?.(0.7); c.emit('found', by) }
-      g.use(e, { label: o.label ?? 'Hide', r: 2, when: (w) => !H.who && wait <= 0 && !w.hiding, run: (c: Character) => {
+      g.use(e, { label: o.label ?? text`Hide` /* button: somebody gets into a locker or under a bed, max 14 */, r: 2, when: (w) => !H.who && wait <= 0 && !w.hiding, run: (c: Character) => {
         // Whoever looks on from near by is not fooled. Guards come and open it themselves.
         H.seen = g.ai?.brains.some((b) => b.on && !b.keen && b.e.alive && b.sees && b.target === c && b.e.dist(c) < 9) ? 1.8 : 0
         H.who = c; way(c.pos); c.hiding = e; c.steers = false; was.copy(c.pos); eye = c.eye; H.breath = 1; wait = INTO; air = 2.6; near = 0; c.vel.set(0, 0, 0); c.aiming = 0; if (c.gun) c.gun.reloading = 0; const t = g.torches.get(c); H._from.lit = !!t?.on; if (t) t.on = false
         const cam = c.player?.camera; c.yaw = yaw; if (cam && (cam.mode === 'first' || cam.mode === 'third')) { cam.yaw = yaw; cam.pitch = 0 } outs.push(limp = { c, mid: mid.clone().setY(at.y), at: at.clone(), yaw, hold: 0, doors: ['door', 'door2'].map((n) => e._ob.getObjectByName(n)!).filter((n) => n && !own), since: g.time, left: -1, torn: false, from: { at: cam?.three.position.clone() ?? new Vector3(), turn: cam?.three.quaternion.clone() ?? new Quaternion() } /* only its picture asks for these */ })
-        if (c.player?.local && !c.player.bot && g.inputs.index.has('sprint') && !visit(g).$breath && g.ai?.brains.length) { visit(g).$breath = true; void c.player.hud.hint('Hold [sprint] to hold your breath', { seconds: 5 }) }
+        if (c.player?.local && !c.player.bot && g.inputs.index.has('sprint') && !visit(g).$breath && g.ai?.brains.length) { visit(g).$breath = true; void c.player.hud.hint(text`Hold [sprint] to hold your breath`, { seconds: 5 }) }
         // Those who were after it come and look, and pass close by.
         if (!H.seen && g.ai?.brains.some((b) => b.on && b.e.alive && b.hostile(c) && b.level !== 'calm' && b.e.dist(c) < 16)) g.after(1.2, () => { if (H.who === c) g.noise([at.x + Math.sin(yaw) * 1.1, e.pos.y, at.z + Math.cos(yaw) * 1.1], 16, c) })
         g.sfx?.(bed ? 'cloth_flap' : look === 'locker' ? 'door_metal_1' : 'door_open', { at: e, volume: 0.4 }); c.emit('hide', { inside: true, place: e })

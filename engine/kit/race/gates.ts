@@ -7,6 +7,7 @@ import type { Course, Gate } from './course'
 import type { Hazard } from './driver'
 import { Posts, type GateLook } from './posts'
 import type { Race, Racer } from './race'
+import { t } from '../../ui/lines'
 
 /** Notes of a chime that climbs from gate to gate as long as none is missed. */
 const SCALE = [0, 2, 4, 7, 9, 12, 14, 16], _n: TrackNear = { t: 0, side: 0, dist: 0, i: 0, cut: -1 }, _d = new Vector3(), _box = new Box3()
@@ -46,8 +47,8 @@ export class Gates {
   private told(r: Racer, q: Gate, good: boolean, cost: number) {
     const { race } = this, g = race.g as any, streak = r._streak; race._news.push(() => {
       g.emit('gate', r, q, good); if (!r.player?.local) return; this.posts.done(q, good); const h = race.huds.find((x) => x.r === r)
-      if (good) { if (!r._home) g.sfx?.('gem', { volume: 0.55, pitch: 2 ** (SCALE[(streak - 1) % SCALE.length] / 12) }) } else { g.sfx?.('ui_error', { volume: 0.7 }); h?.call(this.penalty === 'back' ? 'Missed it: back through the gate' : `Missed a gate: +${cost} s`, 1.6, true, 4) }
-      if (r._home && r._owes) h?.call(`+${r._owes} s for ${r.missed} missed ${r.missed === 1 ? 'gate' : 'gates'}`, 2.4, true, 4)
+      if (good) { if (!r._home) g.sfx?.('gem', { volume: 0.55, pitch: 2 ** (SCALE[(streak - 1) % SCALE.length] / 12) }) } else { g.sfx?.('ui_error', { volume: 0.7 }); h?.call(this.penalty === 'back' ? t`Missed it: back through the gate` : t`Missed a gate: +${cost} s` /* so many seconds are added */, 1.6, true, 4) }
+      if (r._home && r._owes) h?.call(t.n(r.missed, { one: '+{seconds} s for {count} missed gate', other: '+{seconds} s for {count} missed gates' }, { seconds: r._owes }) /* seconds that are added to the time of a race */, 2.4, true, 4)
     })
   }
   /** The wrong way, stuck, or far out. Whoever only looks around is left alone. */

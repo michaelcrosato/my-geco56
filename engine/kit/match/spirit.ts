@@ -8,6 +8,7 @@ import type { Player } from '../../input/input'
 import { atDetail, egg, paintMaterial, Shop } from '../garage/bodyshop'
 import type { Match } from '../match'
 import type { Arena } from './arena'
+import { t } from '../../ui/lines'
 
 export type OutKind = 'cloud' | 'ghost' | 'bet'
 const _d = new Vector3(), NOT = new Set(['pause', 'look', 'move'])
@@ -34,9 +35,9 @@ export class Spirit {
   private body?: Object3D; private pos = new Vector3(); private vel = new Vector3(); private rest = 1.2; private warn = 0; private target?: Entity; private pickAt = 0; /** Whom they bet on. */ choice?: Player; private mark?: { remove(): void }; private t = 0; private thin = 1; /** Clouds drift off when the round is over: nothing stands before the winner. */ private gone = 1; private wide = 0.01
   constructor(readonly m: Match, readonly p: Player, readonly kind: OutKind, from: Vector3, readonly arena: Arena) {
     const g = m.g as any, local = p.local && !p.bot, hud = p.hud ?? g.hud; this.pos.copy(from); const act = this.actions(g)[0]
-    if (kind === 'bet') { if (local) hud?.hint?.('Who will win? Choose with [move]', { seconds: 5, icon: 'star' }); this.turn(0); return }
+    if (kind === 'bet') { if (local) hud?.hint?.(t`Who will win? Choose with [move]`, { seconds: 5, icon: 'star' }); this.turn(0); return }
     const b = this.body = bodyOf(g, kind, p.color); b.scale.setScalar(0.01); g.scene.add(b); g.fx?.('vanish', this.pos)
-    if (local) hud?.hint?.(kind === 'cloud' ? `You are a cloud now: [move] to drift${act ? `, [${act}] to blow` : ''}` : `You are a ghost now: [move] to haunt${act ? `, [${act}] to spook` : ''}`, { seconds: 5 })
+    if (local) hud?.hint?.(kind === 'cloud' ? act ? t`You are a cloud now: [move] to drift, ${`[${act}]`} to blow` /* a button stands in the blank */ : t`You are a cloud now: [move] to drift` : act ? t`You are a ghost now: [move] to haunt, ${`[${act}]`} to spook` /* a button stands in the blank */ : t`You are a ghost now: [move] to haunt`, { seconds: 5 })
   }
   /** Where it is, for the view of somebody who steers it here. */
   get seen(): Vector3[] { return this.body && this.p.local && !this.p.bot ? [this.pos] : [] }

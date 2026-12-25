@@ -32,6 +32,7 @@ export type { AlarmLevel } from './alarm'
 export type { StopOptions } from './watch'
 export type { AttackKind, AttackOptions } from './attacks'
 import type { Telegraph } from '../fx/decals'
+import { t } from '../ui/lines'
 export type { NavShowOptions } from './show'
 export { Spawner, Squad, Waves } from './waves'
 export type { SpawnPlaceOptions, SpawnerOptions, SquadOptions, WaveOptions, WavesOptions } from './waves'
@@ -123,7 +124,7 @@ export class Ai {
   guard(e: Entity, o: GuardOptions = {}): Brain {
     if (!(e instanceof Entity)) fail('g.guard() needs somebody first.', "Example: g.guard(g.character('guard_m_1', { pos: [4, 6], hp: 40 }), { patrol: [[4, 6], [-4, 6]] })."); check(o, 'GuardOptions', 'g.guard')
     const b = this.make(e, { kind: 'guard', shadows: true, signs: true, alarm: true, minds: true, notice: 1.3, takedown: 'sleep', ...o, states: { ...WATCH, ...o.states } }), { g } = this, x = e as any; b.keen = true; if (b.o.minds && x.opts && !x.nerves) x.opts = { corpse: 45, ...x.opts } // the dead lie there long enough to be found
-    if (b.o.takedown && g.use && g.inputs?.index?.has('interact')) g.use(e, { label: 'Take down', r: 1.7, prefer: 2, when: (w) => open(b, w), run: (w) => { b.takedown(w) } }); return b
+    if (b.o.takedown && g.use && g.inputs?.index?.has('interact')) g.use(e, { label: t`Take down` /* button: overpowers a guard from behind, without a sound */, r: 1.7, prefer: 2, when: (w) => open(b, w), run: (w) => { b.takedown(w) } }); return b
   }
   /** @internal until then nobody notices anybody */ truce = -1
   /** @internal somebody came back to life: who hunts whom is asked anew, after some seconds in which nobody notices anybody */ calm(seconds: number) { this.lists.clear(); this.truce = this.g.time + seconds; for (const a of this.alarms.values()) a.calm() }

@@ -13,6 +13,7 @@ import { roadMaterial } from './track/road'
 import { STYLES, type Barrier, type StyleDef, type TrackStyle } from './track/style'
 import { brink, Latch, mouth, padOff, patch, within, ZONES, type Way, type ZoneKind } from './track/ways'
 import { egg, type P3 } from '../kit/garage/bodyshop'
+import { t } from '../ui/lines'
 
 export type { TrackStyle } from './track/style'
 export type { GenerateOptions } from './track/line'
@@ -154,7 +155,7 @@ export const trackOf = (g: Game) => tracks.get(g)
 const _v = new Vector3(), SKY = new Set(['neon', 'space', 'rainbow', 'toy'])
 
 /** What a track of each style is called when nobody gives it a name. */
-const TITLES: Record<TrackStyle, string> = { asphalt: 'Sunny Speedway', city: 'Downtown Dash', dirt: 'Dusty Hills', desert: 'Canyon Run', beach: 'Palm Bay', jungle: 'Jungle Temple', snow: 'Snowy Pass', ice: 'Frozen Lake', castle: 'Castle Road', lava: 'Lava Ridge', toy: 'Toy Table', candy: 'Candy Lane', neon: 'Neon City', space: 'Orbit Ring', rainbow: 'Prism Loop' }
+const TITLES: Record<TrackStyle, string> = { asphalt: t`Sunny Speedway`, city: t`Downtown Dash`, dirt: t`Dusty Hills`, desert: t`Canyon Run`, beach: t`Palm Bay`, jungle: t`Jungle Temple`, snow: t`Snowy Pass`, ice: t`Frozen Lake`, castle: t`Castle Road`, lava: t`Lava Ridge`, toy: t`Toy Table`, candy: t`Candy Lane`, neon: t`Neon City`, space: t`Orbit Ring`, rainbow: t`Prism Loop` }
 export const titleOf = (style?: string) => TITLES[style as TrackStyle] ?? TITLES.asphalt
 export class Track {
   /** Its samples, two metres apart: line.x, line.y, line.z, bend, bank, half width. */ readonly line: Line

@@ -6,6 +6,7 @@ import type { Entity } from '../core/entity'
 import { check, fail, guard, suggest } from '../core/errors'
 import { knows, learn, type Hud } from '../ui/hud'
 import type { GuideTarget, Guide } from './guide'
+import { num, shown, t } from '../ui/lines'
 
 export interface LessonOptions {
   /** What to do, in one line: 'Hold [sprint] to run'. Buttons in brackets are drawn for the device that is used. */
@@ -63,7 +64,7 @@ class Course {
     if (l.at !== undefined) this.guide = g.guide(l.at, to); if (l.told) void g.say(l.told[0], l.told[1], { seconds: 1.4 + l.told[1].length / 16, ...to }); this.tell(l)
   }
   /** Shows it, where somebody of them looks at this screen. */
-  private tell(l: LessonOptions) { if (this.pupils.some((p) => p.p.local)) void this.hud.hint(l.say, { done: () => this.now !== l || this.pupils.some((p) => p.done), icon: l.icon, ...(this.count ? { note: `${this.i + 1} / ${this.list.length}` } : {}) }) }
+  private tell(l: LessonOptions) { if (this.pupils.some((p) => p.p.local)) void this.hud.hint(l.say, { done: () => this.now !== l || this.pupils.some((p) => p.done), icon: l.icon, ...(this.count ? { note: `${num(this.i + 1)} / ${num(this.list.length)}` } : {}) }) }
   private end() { this.guide?.remove(); this.guide = undefined; for (const x of [this.props].flat()) (x as { remove?(): void } | undefined)?.remove?.(); this.props = undefined }
   tick(dt: number) {
     const l = this.now, { g, acts } = this; if (!l) return; this.seen += dt; let first = Infinity
@@ -91,7 +92,7 @@ declare module '../game' {
     lessons: LessonsCall
   }
 }
-const SKIP = 'Skip the lessons'
+const SKIP = t`Skip the lessons` /* in the pause menu */
 export const lessonsPlugin: Plugin = {
   name: 'lessons', order: 7,
   install(g) {
@@ -110,7 +111,7 @@ export const lessonsPlugin: Plugin = {
       of: (p: Player) => { for (const c of running.get(g) ?? []) for (const x of c.courses) { const l = x.now; if (l && x.pupils.some((q) => q.p === p && !q.done)) return { ...l, acts: x.acts } } return undefined },
     })
     const S = g.ui.shell; S.vocabulary.add('skiplessons')
-    S.halts.push({ id: 'skiplessons', get label() { return (S.o.words as Record<string, string> | undefined)?.skiplessons ?? SKIP }, icon: 'next', order: 14, hidden: () => !running.get(g)?.length, run: () => { g.resume(); g.net.send('$skiplessons') } })
+    S.halts.push({ id: 'skiplessons', get label() { return (S.o.words as Record<string, string> | undefined)?.skiplessons ?? shown(SKIP) }, icon: 'next', order: 14, hidden: () => !running.get(g)?.length, run: () => { g.resume(); g.net.send('$skiplessons') } })
   },
   sceneStart(g) { running.set(g, []); g.on('$skiplessons', () => g.lessons.skip()) /* online on every machine */ },
   tick(g, dt) {

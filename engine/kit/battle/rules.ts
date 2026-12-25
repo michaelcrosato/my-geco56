@@ -1,6 +1,7 @@
 // The rules of a battle: plain data in, a list of events out. Knows nothing of pictures, so it can be copied, taken back, foreseen, saved and played by the computer.
 import { fail } from '../../core/errors'
 import { THINGS, STATES, type Thing } from './things'
+import { sourceOf, t } from '../../ui/lines'
 
 export type BattleShape = 'one' | 'line' | 'cone' | 'blast' | 'around' | 'chain'
 export type BattleElement = 'fire' | 'ice' | 'shock' | 'poison' | 'holy' | 'dark' | 'wind'
@@ -223,9 +224,9 @@ export class BattleRules {
   basic(u: BattleUnit): Ability | undefined { return this.list(u)[0] }
   /** Why an ability cannot be used now, or ''. */
   blocked(u: BattleUnit, ab: Ability): string {
-    if (!this.can(u)) return u.st.freeze ? 'Frozen' : u.st.sleep ? 'Asleep' : 'Stunned'
-    if (!ab.free && u.act <= 0) return 'Has acted'; const w = u.cd[ab.id] ?? 0; if (w > 0) return w === 1 ? 'Ready next turn' : `Ready in ${w} turns`
-    if (ab.uses && (u.used[ab.id] ?? 0) >= ab.uses) return 'Used up'; if (ab.cost && u.energy < ab.cost) return `Needs ${ab.cost} energy`; return ''
+    if (!this.can(u)) return u.st.freeze ? t`Frozen` : u.st.sleep ? t`Asleep` : t`Stunned`
+    if (!ab.free && u.act <= 0) return t`Has acted` /* a fighter: nothing more this turn */; const w = u.cd[ab.id] ?? 0; if (w > 0) return w === 1 ? t`Ready next turn` : t.n(w, { one: 'Ready in {count} turn', other: 'Ready in {count} turns' })
+    if (ab.uses && (u.used[ab.id] ?? 0) >= ab.uses) return t`Used up` /* an ability: only once in a battle */; if (ab.cost && u.energy < ab.cost) return t`Needs ${ab.cost} energy`; return ''
   }
   aura(u: BattleUnit, k: 'moves' | 'power' | 'armour') { let n = 0; for (const v of this.S.units) if (v.side === u.side && v !== u && !v.dead && !v.down && !v.gone) { const a = this.kinds[v.k].aura; if (a?.[k] && this.within(v.i, u.i, a.r)) n = Math.max(n, a[k]!) } return n }
   speed(u: BattleUnit) { return u.st.root || !this.can(u) ? 0 : Math.max(1, this.def(u).moves + this.aura(u, 'moves') - (u.st.slow ? 2 : 0) + (u.st.haste ? 2 : 0)) }
@@ -294,14 +295,14 @@ export class BattleRules {
   odds(a: BattleUnit, b: BattleUnit, ab: Ability, from = a.i, to = b.i): BattleOdds {
     const S = this.S, A = this.def(a), B = this.def(b), D = this.dist(from, to), far = ab.max > 1 && D > 1.5, up = S.h[from] - S.h[to], shot = far && !ab.over, parts: [string, number][] = []; let p = ab.hit ?? (ab.max > 1 && !ab.element && !ab.over ? 90 : 100), n = (ab.damage ?? 0)
     if (!n) return { p: 100, n: 0, parts }; const base = p, add = (t: string, k: number) => { if (k) { p += k; parts.push([t, k]) } }, harm = (t: string, k: number) => { if (k) { n += k; parts.push([t, k]) } }
-    n += a.power + (A.power ?? 0) + this.aura(a, 'power') + (a.st.strong ? 1 : 0); if (ab.flank) { const d = this.dirTo(from, to), o = this.near(from, to) ? this.go(to, d) : -1, v = o >= 0 ? this.on(o) : undefined; if (v && v.side === a.side && v !== a) harm('From two sides', ab.flank) }
-    if (S.level === 2 && a.side === 'foe') harm('Hard', 1)
+    n += a.power + (A.power ?? 0) + this.aura(a, 'power') + (a.st.strong ? 1 : 0); if (ab.flank) { const d = this.dirTo(from, to), o = this.near(from, to) ? this.go(to, d) : -1, v = o >= 0 ? this.on(o) : undefined; if (v && v.side === a.side && v !== a) harm(t`From two sides` /* why a blow is harder: +1 */, ab.flank) }
+    if (S.level === 2 && a.side === 'foe') harm(t`Hard` /* why a blow is harder: the level is hard */, 1)
     if (S.luck) {
-      if (shot) { const c = this.cover(from, to).c; add(c > 1 ? 'Full cover' : 'Half cover', c > 1 ? -50 : c ? -25 : 0); if (S.tile[to] === 'g') add('Tall grass', -20) } if (base < 100 || shot) add(up > 0 ? 'Higher ground' : 'Lower ground', Math.max(-20, Math.min(20, up * 10))); if (a.st.blind) add('Blinded', -40)
-      if (S.level === 0) add('Easy', a.side === 'hero' ? 10 : -10); if (b.st.mark || b.st.freeze || b.st.sleep || b.st.stun) p = 100
-    } else { if (shot) { const c = this.cover(from, to).c; harm(c > 1 ? 'Full cover' : 'Half cover', -c) } harm('Higher ground', up > 0 ? 1 : 0); if (a.st.blind) harm('Blinded', -1); p = 100 }
-    if (b.st.mark) harm('Marked', 1); if (ab.element && B.weak?.includes(ab.element)) harm('Weak to it', n); if (ab.element && B.resists?.includes(ab.element)) harm('Resists it', -Math.ceil(n / 2))
-    if (!ab.pierce) { if (B.front && this.can(b) && b.face === this.dirTo(to, from)) harm('Shield in front', -B.front); harm('Armour', -((B.armour ?? 0) + this.aura(b, 'armour'))); if (b.st.guard) harm('On guard', -2) }
+      if (shot) { const c = this.cover(from, to).c; add(c > 1 ? t`Full cover` : t`Half cover`, c > 1 ? -50 : c ? -25 : 0); if (S.tile[to] === 'g') add(t`Tall grass`, -20) } if (base < 100 || shot) add(up > 0 ? t`Higher ground` : t`Lower ground`, Math.max(-20, Math.min(20, up * 10))); if (a.st.blind) add(t`Blinded`, -40)
+      if (S.level === 0) add(t`Easy`, a.side === 'hero' ? 10 : -10); if (b.st.mark || b.st.freeze || b.st.sleep || b.st.stun) p = 100
+    } else { if (shot) { const c = this.cover(from, to).c; harm(c > 1 ? t`Full cover` : t`Half cover`, -c) } harm(t`Higher ground`, up > 0 ? 1 : 0); if (a.st.blind) harm(t`Blinded`, -1); p = 100 }
+    if (b.st.mark) harm(t`Marked`, 1); if (ab.element && B.weak?.includes(ab.element)) harm(t`Weak to it` /* why a blow is harder: a troll and fire */, n); if (ab.element && B.resists?.includes(ab.element)) harm(t`Resists it` /* why a blow is weaker: a dragon and fire */, -Math.ceil(n / 2))
+    if (!ab.pierce) { if (B.front && this.can(b) && b.face === this.dirTo(to, from)) harm(t`Shield in front` /* why a blow is weaker */, -B.front); harm(t`Armour` /* why a blow is weaker */, -((B.armour ?? 0) + this.aura(b, 'armour'))); if (b.st.guard) harm(t`On guard`, -2) }
     return { p: Math.max(5, Math.min(100, Math.round(p / 5) * 5)), n: Math.max(0, n), parts }
   }
 
@@ -480,7 +481,7 @@ export class BattleRules {
   add(k: string, side: BattleSide, i: number, o: Partial<BattleUnit> = {}): BattleUnit | null {
     if (!this.kinds[k]) fail(`A battle has no fighter "${k}".`, `It has: ${Object.keys(this.kinds).join(', ')}.`); const D = this.kinds[k], S = this.S; if (!this.free(i) && !(D.flies && i >= 0 && !this.on(i) && !S.obj[i])) i = this.nearest(i); if (i < 0) return null
     const hard = side === 'foe' ? (S.level === 2 ? Math.max(1, Math.round(D.hp * 0.15)) : S.level === 0 ? -Math.round(D.hp * 0.15) : 0) : S.level === 0 && !D.guest ? 2 : 0, hp = Math.max(1, D.hp + hard + (o.hpMore ?? 0))
-    const u: BattleUnit = { id: S.nid++, k, side, i, hp, max: hp, face: side === 'hero' ? 0 : this.dirs / 2, name: D.name ?? D.title, left: 0, act: 0, ans: true, watch: 0, shield: 0, energy: D.energy ?? 3, cd: {}, used: {}, st: {}, more: [], hpMore: 0, power: 0, ...o }; u.hp = Math.min(u.hp, u.max); u.left = this.speed(u); u.act = 1; S.units.push(u); return u
+    const u: BattleUnit = { id: S.nid++, k, side, i, hp, max: hp, face: side === 'hero' ? 0 : this.dirs / 2, name: sourceOf(D.name ?? D.title), left: 0, act: 0, ans: true, watch: 0, shield: 0, energy: D.energy ?? 3, cd: {}, used: {}, st: {}, more: [], hpMore: 0, power: 0, ...o }; u.hp = Math.min(u.hp, u.max); u.left = this.speed(u); u.act = 1; S.units.push(u); return u
   }
   private fresh(side: BattleSide) {
     for (const u of this.S.units) if (u.side === side && this.live(u)) {
@@ -517,10 +518,10 @@ export class BattleRules {
   /** Is it over? late: at the end of a whole round. */
   judge(late = false) {
     const S = this.S; if (S.over) return; const foes = this.team('foe'), heroes = this.fighters(), all = S.units.filter((u) => u.side === 'hero' && !u.owner), guests = all.filter((u) => this.def(u).guest), more = S.waves.some((w) => !w.seen), won = (why: string) => { S.over = 'won'; S.why = why; this.emit('over', { won: true }) }, lost = (why: string) => { S.over = 'lost'; S.why = why; this.emit('over', { won: false }) }
-    if (S.aim === 'protect' && S.keep.some((i) => !S.obj[i])) return lost('What you protected is lost.'); const dead = guests.find((u) => u.dead || u.down); if (dead) return lost(`${dead.name} is lost.`)
-    if (S.aim === 'reach' && S.saved > 0 && !heroes.length) return won('You are through.'); if (!heroes.length) return lost('Nobody is left standing.'); if (S.aim === 'boss' && !foes.some((u) => this.def(u).boss) && !more) return won('The leader has fallen.')
-    if (S.aim === 'break' && S.keep.every((i) => !S.obj[i])) return won('It is broken.'); if (S.aim === 'escort' && guests.length && guests.every((u) => u.gone)) return won('They are safe.')
-    if (late && S.aim === 'hold') { const ours = S.holds.some((i) => this.on(i)?.side === 'hero'), theirs = S.holds.some((i) => this.on(i)?.side === 'foe'); if (ours && !theirs) S.held++; if (S.held >= S.turns) return won('The place is yours.') }
-    if (late && (S.aim === 'last' || S.aim === 'protect') && S.turn >= S.turns) return won('You held out.'); if (!foes.length && !more && S.aim !== 'break' && S.aim !== 'reach' && S.aim !== 'escort') won('Nobody is left to fight.')
+    if (S.aim === 'protect' && S.keep.some((i) => !S.obj[i])) return lost(t`What you protected is lost.`); const dead = guests.find((u) => u.dead || u.down); if (dead) return lost(t`${dead.name} is lost.` /* somebody who had to be protected */)
+    if (S.aim === 'reach' && S.saved > 0 && !heroes.length) return won(t`You are through.` /* everybody got to the other side */); if (!heroes.length) return lost(t`Nobody is left standing.`); if (S.aim === 'boss' && !foes.some((u) => this.def(u).boss) && !more) return won(t`The leader has fallen.` /* the foes' leader */)
+    if (S.aim === 'break' && S.keep.every((i) => !S.obj[i])) return won(t`It is broken.` /* the beacon that had to be broken */); if (S.aim === 'escort' && guests.length && guests.every((u) => u.gone)) return won(t`They are safe.` /* those who had to be brought to safety */)
+    if (late && S.aim === 'hold') { const ours = S.holds.some((i) => this.on(i)?.side === 'hero'), theirs = S.holds.some((i) => this.on(i)?.side === 'foe'); if (ours && !theirs) S.held++; if (S.held >= S.turns) return won(t`The place is yours.` /* held for long enough */) }
+    if (late && (S.aim === 'last' || S.aim === 'protect') && S.turn >= S.turns) return won(t`You held out.`); if (!foes.length && !more && S.aim !== 'break' && S.aim !== 'reach' && S.aim !== 'escort') won(t`Nobody is left to fight.`)
   }
 }

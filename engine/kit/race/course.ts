@@ -9,6 +9,7 @@ import { climb, project, spot, type Track, type TrackNear, type TrackSpot } from
 import { Furniture } from '../../world/track/furniture'
 import { blur, curve, even, type Line, type XYZ } from '../../world/track/line'
 import { STYLES } from '../../world/track/style'
+import { t } from '../../ui/lines'
 
 export interface GateOptions {
   /** Its middle: [x, z] rests on the ground or the water, [x, y, z] hangs in the air. */
@@ -46,7 +47,7 @@ export class Course implements Way {
   readonly pads: any[] = []; readonly ramps: any[] = []; readonly cuts: any[] = []; readonly gaps: any[] = []; readonly zones: any[] = []; readonly dodges: any[] = []; readonly boxes: any[] = []; readonly tunnels: any[] = []; readonly crowds: Vector3[] = []
   /** Metres beside the way at which somebody is brought back. */ readonly limit = 130; floor = -60
   readonly root = new Object3D(); readonly styleName: 'beach' | 'space' | 'snow' | 'dirt'; private items?: Furniture; private size = 1.2; private long = 2; private stiff = 16; private via: XYZ[][]; private sure = false
-  /** What it is called unless the race says something else. */ title = 'Open Water'
+  /** What it is called unless the race says something else. */ title = ''
 
   constructor(readonly g: Game, list: (Place | GateOptions)[], o: { width?: number; closed?: boolean }) {
     if (!Array.isArray(list) || list.length < 2) fail(`g.race → gates: ${Array.isArray(list) ? list.length : 'no'} gates are not enough.`, 'Give at least two places in the order in which they are passed, the first is the start line: gates: [[0, 40], [60, 80], [20, 120]].')
@@ -61,7 +62,7 @@ export class Course implements Way {
       const yaw = all[i].yaw ?? yawOf(dx, dz), dir = new Vector3(Math.sin(yaw), 0, Math.cos(yaw)); return { i, pos: p.clone(), yaw, dir, right: new Vector3(-dir.z, 0, dir.x), width: all[i].width ?? width, t: 0 }
     })
     for (let i = 1; i < n; i++) if (this.gates[i].pos.distanceTo(this.gates[i - 1].pos) < 6) warn(`g.race: gates ${i - 1} and ${i} stand ${this.gates[i].pos.distanceTo(this.gates[i - 1].pos).toFixed(1)} m apart.`, 'Give each a place of its own, 25 m from the last one or more.')
-    this.styleName = this.ground === 'water' ? 'beach' : this.ground === 'air' ? 'space' : g.surfaceAt?.(pos[0].p.x, pos[0].p.z) === 'snow' ? 'snow' : 'dirt'; this.title = this.ground === 'water' ? 'Open Water' : this.ground === 'air' ? 'Open Sky' : this.styleName === 'snow' ? 'White Run' : 'Open Country'
+    this.styleName = this.ground === 'water' ? 'beach' : this.ground === 'air' ? 'space' : g.surfaceAt?.(pos[0].p.x, pos[0].p.z) === 'snow' ? 'snow' : 'dirt'; this.title = this.ground === 'water' ? t`Open Water` /* name of a race over the sea */ : this.ground === 'air' ? t`Open Sky` /* name of a race through the air */ : this.styleName === 'snow' ? t`White Run` /* name of a race over snow */ : t`Open Country` /* name of a race across the land */
     this.via = this.gates.map(() => []); this.lay(); this.floor = Math.min(...this.gates.map((q) => q.pos.y)) - 60; this.root.name = 'course'; g.scene.add(this.root)
   }
   /** Bends the way to those who go it: half their width and length, their top speed, and how fast they turn. */
