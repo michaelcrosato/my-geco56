@@ -23,7 +23,7 @@ g.box({ mat: { color: '#9fd8ff', glass: true } })                        // wind
 ```
 
 ## Lamps
-`g.light({ pos: [0, 3, 0], color: '#ffb36b', power: 1, range: 9, flicker: 0.4 })`. Place as many as you like: the nearest 8 (3 on weak phones) shine. `toward: [x, y, z], cone: 0.8, shadow: true` makes a spotlight. `on: entity` carries it. The result has `.power`, `.color`, `.enabled`, `.remove()`.
+`g.light({ pos: [0, 3, 0], color: '#ffb36b', power: 1, range: 9, flicker: 0.4 })`. Place as many as you like: those nearest to the eye shine, 96 at a time on a computer, 32 on a phone, 12 on a weak one. `toward: [x, y, z], cone: 0.8, shadow: true` makes a spotlight. `on: entity` carries it. The result has `.power`, `.color`, `.enabled`, `.remove()`.
 
 ## Pitfalls
 - A dynamic body cannot be a hollow mesh; it gets a hull. Build hollow things from several static boxes.

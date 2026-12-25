@@ -15,7 +15,7 @@ game({
       const l = g.level(['#######', '#S...E#', '#######'], { style: 'cave' }), hero = g.character('ranger_f', { pos: l.find('S')[0], control: true, hp })
       g.save.deepest = Math.max(g.save.deepest, depth); const wake = () => { g.state.awake = true }
       addEventListener('focus', wake); g.onEnd(() => removeEventListener('focus', wake))      // what the engine does not know of, you end yourself
-      return { update(dt) { if (hero.pos.dist(l.find('E')[0]) < 1) depth > 2 ? g.win() : g.go('cave', { depth: depth + 1, hp: hero.hp }) } }
+      return { update(dt) { if (hero.dist(l.find('E')[0]) < 1) depth > 2 ? g.win() : g.go('cave', { depth: depth + 1, hp: hero.hp }) } }
     },
   },
 })
