@@ -470,6 +470,16 @@ const BASE = /* css */`
 .ui-aim i{position:absolute;background:currentColor;border-radius:2u}
 .ui-aim .ui-hit{position:absolute;opacity:0}
 
+/* ---- the game shows itself: what there is to see, and how to get in ---- */
+.ui-attract{position:absolute;left:0;right:0;bottom:0;z-index:3;display:flex;flex-direction:column;align-items:center;gap:7u;padding:0 var(--g-right) var(--g-bottom) var(--g-left);text-align:center;color:var(--g-hud);text-shadow:var(--g-lift);pointer-events:none;--em:var(--g-hot)}
+.ui-attract::before{content:'';position:absolute;inset:-46u 0 0;z-index:-1;background:linear-gradient(rgba(var(--g-shade),0),rgba(var(--g-shade),.62))}
+.ui-attract-text,.ui-attract-key{max-width:min(36em,100%);text-wrap:balance;animation:ui-fade .6s .35s both}
+.ui-attract-text{font:700 24t/1.25 var(--g-font)}.ui-attract-key{font:600 15t/1.3 var(--g-font);animation-delay:.6s}.ui-attract-key b{font-weight:800;color:var(--em)}.ui-attract-key b::after{content:'·';margin:0 .55em;opacity:.6}.ui-attract-key span{animation:ui-wane 1.6s 1.6s infinite alternate ease-in-out}
+.ui-short .ui-attract{gap:3u}.ui-short .ui-attract-text{font-size:19t}.ui-short .ui-attract-key{font-size:13t}
+@keyframes ui-wane{to{opacity:.4}}
+.ui-hud{transition:opacity .15s}.ui-lens .ui-hud{opacity:0}.ui-lens .ui-cut{visibility:hidden}.ui-clip .geco-bars button,.ui-clip .ui-pause{display:none!important}
+.geco-noui body>:not(#geco):not(script),.geco-noui #geco>:not(canvas):not(.ui-root):not(#geco-load),.geco-noui .ui-root>:not(.ui-screen):not(.ui-turn),.geco-noui .ui-clip .ui-screen{visibility:hidden!important}
+
 /* Weak devices: no blur, and the lettering stands still once it has arrived. */
 .ui-plain .ui-tl *{animation-iteration-count:1!important}
 

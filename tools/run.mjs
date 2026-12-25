@@ -47,9 +47,6 @@ export async function summary(s, brief = false) {
   return `${a.played.toFixed(1)} s played${a.over ? `, ${a.won ? 'won' : 'lost'}` : ''}. In "${a.scene}"${Math.abs(a.played - a.time) > 1 ? ` for ${a.time.toFixed(1)} s` : ''}: ${a.entities} entities, ${a.calls} draw calls, ${(a.tris / 1000).toFixed(0)}k triangles${a.hero ? `, player at ${a.hero.join(', ')}${a.hp ? `, ${a.hp}` : ''}` : ''}.`
 }
 /** Every level of the game's menu and every mode that has none, as the menu would start them: [{ scene, params }]. */
-export const LEVELS = `(() => {
-  const s = window.__geco.g.ui?.shell, o = s?.o; if (!o) return []; const run = (m, l) => ({ scene: l?.scene ?? m?.scene ?? 'play', params: { ...(m ? { mode: m.id } : {}), ...(l ? { level: l.id } : {}) } })
-  const shared = o.modes.find((m) => m.levels === undefined); return [...(shared || !o.modes.length ? o.levels.map((l) => ({ scene: run(shared, l).scene, params: { level: l.id } })) : []), ...o.modes.flatMap((m) => m.levels ? m.levels.map((l) => run(m, l)) : s.levelsOf(m).length ? [] : [run(m)])]
-})()`
+export const LEVELS = `(window.__geco.g.ui?.shell?.rounds?.() ?? []).map(({ scene, params }) => ({ scene, params }))`
 /** The code a game is written in: what its first file leads to, also outside its folder. */
 export const codeFiles = (b) => b.files.filter((f) => /\.[tj]sx?$/.test(f))
