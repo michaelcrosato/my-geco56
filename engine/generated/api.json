@@ -9558,7 +9558,7 @@
   },
   "Paint": {
    "file": "engine/gpu/draw.ts",
-   "doc": "What a thing wears besides its material: another colour, a flash, light of its own. Several meshes may share one. Put it on a mesh as mesh.paint.",
+   "doc": "What a thing wears besides its material: another colour, a flash, light of its own. Several meshes may share one. Put it on a mesh as mesh.paint. there: how much of it is there, 0 to 1, as a fine grid of holes; say 1 from the start, so that its shader is ready when it goes.",
    "members": [
     {
      "name": "color",
@@ -9573,6 +9573,11 @@
     {
      "name": "flash",
      "sig": "flash: Vector4",
+     "doc": ""
+    },
+    {
+     "name": "there",
+     "sig": "there: number",
      "doc": ""
     },
     {
