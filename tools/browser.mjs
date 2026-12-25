@@ -40,13 +40,16 @@ const CARD = process.platform === 'linux' ? [['--enable-unsafe-webgpu', '--enabl
 // Every Chromium brings SwiftShader along, which draws with the processor.
 const SOFT = ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-webgpu-adapter=swiftshader', '--use-vulkan=swiftshader', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
 
+// The last and slowest step of Chrome's compiler makes code that runs for minutes a little faster. Pages of tools live for seconds: without it one opens with a fifth less work, and a minute of play costs no more.
+let brief = ['--js-flags=--no-turbofan']
+/** For whoever measures how fast a game is: pages run as they do for players. */ export const asForPlayers = () => { brief = [] }
 let shared
 /** Starts (once) the best browser on this machine. Its gpu is the name of the graphics card, or 'software'; keeps: its shaders are kept for the next start. */
 export const browser = () => shared ??= launch()
 /** On Linux with systemd the browser gets a memory group of its own (boxed.sh). */
 let boxed = process.platform === 'linux' && process.env.GECO_ROOM !== 'off' && !!process.env.XDG_RUNTIME_DIR && fs.existsSync(path.join(process.env.XDG_RUNTIME_DIR, 'systemd', 'private')) && ['/usr/bin/systemd-run', '/bin/systemd-run'].some((f) => fs.existsSync(f))
 async function start(x) {
-  const env = { ...process.env, ...x.env }, o = { args: [...BASE, ...x.args], headless: true, env }, own = (b) => { b.gpu = x.gpu; b.keeps = x.keeps; patient(b, x.flat); return b }
+  const env = { ...process.env, ...x.env }, o = { args: [...BASE, ...brief, ...x.args], headless: true, env }, own = (b) => { b.gpu = x.gpu; b.keeps = x.keeps; patient(b, x.flat); return b }
   if (boxed) try { return own(await chromium.launch({ ...o, executablePath: path.join(import.meta.dirname, 'boxed.sh'), env: { ...env, GECO_BOXED: x.exe } })) } catch { boxed = false }
   return own(await chromium.launch({ ...o, executablePath: x.exe }))
 }
