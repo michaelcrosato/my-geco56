@@ -56,7 +56,7 @@ export class Poser implements Look {
   /** Seconds he has been there and metres he has gone, counted in steps: what turns round by itself goes by them. */ private age = 0; private gone = 0; private went = 0; private readonly from = new Vector3()
   /** Speed upwards at which his move began, counted in steps too. */ private rose = 1; /** That of what is drawn. */ private up = 1; private still = -1; /** When he was drawn last, in seconds of the game. */ private drawn = 0; private perch_?: Perch
   /** Radians that he aims down. */ private pitch = 0
-  /** Where he was drawn last, in the world; the move he was in, and the step on which that began. */ private readonly root = new Vector3(); private shown = ''; private began = -1
+  /** Where he was drawn last, in the world; the move he was in, and the step on which that began. */ private readonly root = new Vector3(); private shown = ''; private began = -1; /** Metres a second that he was moved then beyond his own speed. */ private readonly drift = new Vector3()
 
   constructor(readonly c: Character) {
     const { anim, rig } = c; this.clips = new Repertoire(c); this.body = new Build(rig, (i) => anim.bones[i], c.pivot, c.radius); this.pose = new Pose(this.body); this.was = new Pose(this.body); this.join = new Join(this.body); this.hands = new Hands(FINGERS, (n) => { const i = rig.index.get(n); return i === undefined ? undefined : anim.bones[i] }, c.pivot)
@@ -113,7 +113,9 @@ export class Poser implements Look {
     // What neither his speed before nor that after it explains.
     const { at } = p, { root } = this, u = b.vel, v = n.vel, dx = (v.x - u.x) * dt, dy = (v.y - u.y) * dt, dz = (v.z - u.z) * dt; let x = at[12] - root.x - u.x * dt, y = at[13] - root.y - u.y * dt, z = at[14] - root.z - u.z * dt; root.set(at[12], at[13], at[14])
     const k = clamp((x * dx + y * dy + z * dz) / (dx * dx + dy * dy + dz * dz || 1)); x -= dx * k; y -= dy * k; z -= dz * k
-    const s = at[0] * at[0] + at[1] * at[1] + at[2] * at[2], far = x * x + y * y + z * z; if (this.join.fresh || n.tick - this.began > 1 || far < 0.01 * s || far > 9 * s) return 0
+    // Nor what carried him along before: a train, a lift.
+    const { drift } = this; if (n.tick - this.began > 1) { drift.set(x, y, z).divideScalar(dt); return 0 } x -= drift.x * dt; y -= drift.y * dt; z -= drift.z * dt
+    const s = at[0] * at[0] + at[1] * at[1] + at[2] * at[2], far = x * x + y * y + z * z; if (this.join.fresh || far < 0.01 * s || far > 9 * s) return 0
     this.join.moved((x * at[0] + y * at[1] + z * at[2]) / s, (x * at[4] + y * at[5] + z * at[6]) / s, (x * at[8] + y * at[9] + z * at[10]) / s); return LEGS
   }
   /** Who aims over his shoulder bends up and down with the view. */
