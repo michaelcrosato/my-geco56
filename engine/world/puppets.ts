@@ -3,7 +3,6 @@ import { BufferAttribute, BufferGeometry, DynamicDrawUsage, InstancedBufferAttri
 import type { Game } from '../game'
 import { hook, type Hook } from '../gpu/shader'
 import { toColor, type Tint } from '../core/math'
-export { MOVE, TURN } from '../render/chunks' // until the houses of a town use LIMBED
 
 /** What a part does, by the name it has in the model. A name that ends in _dye takes the colour of its owner. */
 const LIMBS: Record<string, number> = { leg_l: 1, leg_r: 2, arm_l: 3, arm_r: 4, head: 5, wheel: 6, sail: 7, wing_l: 8, wing_r: 9, flag: 10, tail: 11, spin: 12, leaf: 13 }
