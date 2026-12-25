@@ -390,4 +390,8 @@ fn behindDepth(uv: vec2f) -> f32 { let at = vec2i(clamp(uv, vec2f(0), vec2f(0.99
 }
 /// Where on the screen a pixel is, 0..1 from the top left.
 fn screenUv(clip: vec4f) -> vec2f { return clip.xy * g.texel; }
+/// The place in the world that is seen behind this pixel. at: any place on the same line of sight, such as the thing's own here.
+fn behindPlace(clip: vec4f, at: vec3f) -> vec3f { let z = behindDepth(screenUv(clip)); let far = dot(at - g.eye, g.look); return select(at + g.look * (z - far), g.eye + (at - g.eye) * (z / far), g.persp > 0.5); }
+/// For a flat mark on the ground, drawn without a depth test: how many metres that place stands out from it. n: where the mark faces. Feet and walls cover it, bumps of the ground do not.
+fn standsOut(clip: vec4f, at: vec3f, n: vec3f) -> f32 { return dot(behindPlace(clip, at) - at, n); }
 `)
