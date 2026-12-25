@@ -9,6 +9,7 @@ import { docs, LIMIT, topics } from '../tools/docs.mjs'
 
 /** What was asked, and what the answer must hold. */
 const ASKED = {
+  'compute shader': ['compute'],
   'save game': ['checkpoint('], 'try again after death': ['checkpoint('], 'damage indicator': ['arc'],
   'guitar hero': ['rhythm'], beatmap: ['chart'], calibration: ['RhythmCall.timing'], 'shoot on the beat': ['onBeat('], 'g.song': ['SongOptions:', 'track'], ChartNote: ['avoid'], RhythmOptions: ['part?', 'rate?'],
   // names that exist

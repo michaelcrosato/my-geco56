@@ -384,6 +384,13 @@ fn covered(surface: Surface, p: Spot, keep: vec3f) -> Surface {
 }
 `)
 
+// ---- what a view showed last ----
+part('before', /* wgsl */`
+#include globals
+/// Where a place was in the last picture of this view: 0..1 from the top left, and its depth. Depth -1: it was not in sight, or there is no last picture.
+fn beforeAt(at: vec3f) -> vec3f { let c = g.before * vec4f(at, 1); let p = c.xyz / max(c.w, 1e-6); if (g.fresh > 0.5 || c.w <= 0.0 || any(abs(p.xy) > vec2f(1))) { return vec3f(0, 0, -1); } return vec3f(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5, p.z); }
+`)
+
 // ---- what lies behind, for water, glass and effects ----
 part('behind', /* wgsl */`
 #include globals
