@@ -24322,7 +24322,7 @@
     "dread": {
      "type": "boolean",
      "optional": true,
-     "doc": "Fear and the music follow whoever hunts the players, by themselves: quiet while nobody does, tense while somebody looks for them, all out while they are seen. A game that calls g.music.mood itself keeps the music. Default: in scenes with g.guard."
+     "doc": "Fear and the music follow whoever hunts the players: quiet, tense while somebody looks for them, all out while they are seen. A game that calls g.music.mood itself keeps the music. Default: in scenes with g.guard."
     },
     "checkpoints": {
      "type": "boolean",
@@ -24337,7 +24337,7 @@
     "waits": {
      "type": "boolean",
      "optional": true,
-     "doc": "False: the world goes on while somebody reads a paper, answers a question or listens in a box. Default: in a game for one person it waits (for a talk only while something is after them); with several or online it goes on, nobody is hurt over a question, and a paper is put away by the first blow. One call: { live: true }."
+     "doc": "False: the world goes on while somebody reads, answers or listens in a box. Default: for one person it waits (for a talk only while something is after them); with several or online it goes on, nobody is hurt over a question, and the first blow puts a paper away. One call: { live: true }."
     },
     "theme": {
      "type": "ThemeName | ThemeOptions",
@@ -24352,7 +24352,7 @@
     "controls": {
      "type": "false | string[] | ControlsOptions",
      "optional": true,
-     "doc": "What the player can do. Names such as jump, attack, interact, fire, dash need no more than true: { jump: true }, or a list: ['jump', 'attack']. false: the game reads its devices itself, and the engine listens only while a screen of its own is open."
+     "doc": "What the player can do: ['jump', 'attack'], or { jump: true }. Names such as jump, attack, interact, fire, dash need no more. false: the game reads its devices itself, and the engine listens only while a screen of its own is open."
     },
     "players": {
      "type": "number | PlayersOptions",
@@ -24367,7 +24367,7 @@
     "challenges": {
      "type": "ChallengeOptions[]",
      "optional": true,
-     "doc": "Little games out of the parts of this one, each with a goal and a clock, offered on the title: [{ id: 'three-coins', verb: 'collect', goal: 'Take three coins', of: 'coin', target: 3 }]."
+     "doc": "Little games out of the parts of this one, each with a goal and a clock: [{ id: 'three-coins', verb: 'collect', goal: 'Take three coins', of: 'coin', target: 3 }]."
     },
     "rhythm": {
      "type": "boolean | RhythmConfig",
