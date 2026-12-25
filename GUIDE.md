@@ -68,7 +68,8 @@ One command before you write: `./geco docs models ui` plus the pages of your kin
 | Kind | Pages |
 |---|---|
 | adventure, survival, open land | world characters combat ai |
-| dungeon, stealth | levels characters combat ai stealth |
+| dungeon | levels characters combat ai |
+| stealth, heist | stealth levels ai |
 | horror, detective | levels horror guns ai |
 | shooter | levels combat guns ai |
 | platformer, mascots | heroes creatures fx |

@@ -4,7 +4,7 @@
 ```ts
 const hero = g.character('assassin_f', { pos: [0, -12], control: true, hp: 60 })   // controls: ['interact', 'crouch', 'sprint', 'throw']
 g.guard(g.character('guard_m_1', { pos: [-6, 4], hp: 60, tag: 'enemy' }), {
-  patrol: [[-6, 4], { at: [6, 4], wait: 4, look: [6, 20] }], cone: true,             // cone: its view on the ground, for cameras from above
+  patrol: [[-6, 4], { at: [6, 4], wait: 4, look: [6, 20] }], cone: true,             // for cameras from above: how far it sees in the dark, and in the light
 })
 const lamp = g.light({ pos: [0, 4, 4], power: 1.4, range: 12 }), box = g.box({ pos: [3, 1, 8], size: [0.4, 2, 0.4] })
 g.use(box, { label: 'Lights', run: () => { lamp.enabled = !lamp.enabled } })
@@ -66,5 +66,5 @@ Metres at which a guard with `sight: 16` sees somebody who …
 `await t.goTo('pear', { sneak: true })` creeps past guards, waits and hides from their eyes.
 
 ## Pitfalls
-- Cover is 1.8 m high for somebody who stands, 1 m for somebody who crouches.
+- Cover is 1.8 m high for somebody who stands, 1 m for somebody who crouches. Walls, roofs, hills and trunks give shade, leaves do not.
 - At night a few lamps with dark ways beside them make the game; by day only walls help.
