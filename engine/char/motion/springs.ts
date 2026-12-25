@@ -55,7 +55,8 @@ export class Springs {
     if (care > 1) { if (this.yaw === this.yaw) this.clear(); return }
     const { x, v, late, laid, drawn: o } = this, { at, P } = p, yaw = Math.atan2(at[8], at[10]), tall = p.size.hip / 0.932, pace = flat(now.vel.x, now.vel.z), stands = now.on === 'ground'
     this.follow(p, now, yaw, pace, dt); if (this.heard < 0) for (const j of now.jolts) this.heard = Math.max(this.heard, j.n); for (let j; (j = after(now, this.heard)); this.heard = j.n) this.push(j.kind, j.power, j.from)
-    this.weigh(now, pace, stands, dt); const sits = this.rise(P[1], now, dt)
+    let own = 1; for (const a of now.plays) if (!a.ending && a.upper < 0.5) own = 0.35 // a recording of all of him, a blow say, has his weight in it already
+    this.weigh(now, pace, stands, own, dt); const sits = this.rise(P[1], now, dt)
 
     // The six, worked out exactly for whatever time has passed.
     const e = Math.exp(-LOSS * TURNS * dt), c = Math.cos(ROUND * dt), s = Math.sin(ROUND * dt) / ROUND, soon = 1 - Math.exp(-dt / 0.05), held = now.holds.handL || now.holds.handR ? 0.5 : 1
@@ -96,14 +97,14 @@ export class Springs {
     const y = 1.678 / 0.06, e = Math.exp(-y * dt), c = this.turning + this.behind * y; this.behind = e * (this.behind + c * dt); this.turning = e * (this.turning - c * y * dt); if (Math.abs(this.behind) + Math.abs(this.turning) < 1e-4) this.behind = this.turning = 0
   }
   /** Leaning into what pushes him, and the chest that goes on when he stops. */
-  private weigh(now: Cue, pace: number, stands: boolean, dt: number) {
-    const s = Math.sin(this.yaw), c = Math.cos(this.yaw), f = now.floor.push, ax = now.push.x + f.x, az = now.push.z + f.z, ahead = ax * s + az * c, aside = ax * c - az * s, k = 1 - Math.exp(-10 * dt), to = stands ? clamp(Math.atan(ahead / 20), -0.21, 0.297) : 0
+  private weigh(now: Cue, pace: number, stands: boolean, own: number, dt: number) {
+    const s = Math.sin(this.yaw), c = Math.cos(this.yaw), f = now.floor.push, ax = now.push.x + f.x, az = now.push.z + f.z, ahead = ax * s + az * c, aside = ax * c - az * s, k = 1 - Math.exp(-10 * dt), to = stands ? own * clamp(Math.atan(ahead / 20), -0.21, 0.297) : 0
     // He comes up again faster than he leans back.
-    this.ahead += (to - this.ahead) * (this.ahead < Math.min(0, to) ? 1 - Math.exp(-16 * dt) : k); this.side += ((stands ? clamp(Math.atan(aside / 20), -0.35, 0.35) : 0) - this.side) * k
+    this.ahead += (to - this.ahead) * (this.ahead < Math.min(0, to) ? 1 - Math.exp(-16 * dt) : k); this.side += ((stands ? own * clamp(Math.atan(aside / 20), -0.35, 0.35) : 0) - this.side) * k
     // A floor that starts or stops under him takes the feet first.
     const jx = f.x - this.floor.x, jz = f.z - this.floor.z, jerk = flat(jx, jz); if (jerk > 3) this.push('brace', Math.min(0.3, 0.015 * jerk), _v.set(jx, 0, jz)); this.floor.set(f.x, 0, f.z)
     // His feet stop, his chest goes on: from the last two fifths of the braking, so that it is furthest when he stands.
-    if (!stands || now.asked > pace - 0.3 && pace > 0.3 || pace > this.top) this.top = pace; else if (this.top > 2) { const lost = Math.min(this.paced, 0.4 * this.top) - pace; if (lost > 0) { this.v[BEND] += 0.18 * lost / PEAK; this.v[DOWN] += 0.018 * lost / PEAK } } this.paced = pace
+    if (!stands || now.asked > pace - 0.3 && pace > 0.3 || pace > this.top) this.top = pace; else if (this.top > 2) { const lost = Math.min(this.paced, 0.4 * this.top) - pace; if (lost > 0) { this.v[BEND] += 0.18 * own * lost / PEAK; this.v[DOWN] += 0.018 * own * lost / PEAK } } this.paced = pace
   }
   /** Who stops stands up by and by, however soon the pose has him upright: metres that his hips have yet to come up. */
   private rise(y: number, now: Cue, dt: number) { const up = y - this.high; this.high = y; this.stopped = now.going ? 0 : this.stopped + dt; if (up > 0 && this.stopped > 0 && this.stopped < 0.4 && now.body.name === 'go') this.sits += up; return this.sits *= Math.exp(-9 * dt) }

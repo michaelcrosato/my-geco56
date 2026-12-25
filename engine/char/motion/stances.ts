@@ -90,6 +90,8 @@ export const STANCES: Record<string, Stance> = {
     if (c.body.beat === 'turn') { STANCES.tuck(s, b, c, u); return } const w = 0.05 * wave(c.body.t, 0.17)
     s.body(0.08).chest(0.3, 0.12).head(0.6); s.armL(0.5, 0.75 + w, -0.45).armR(-0.5, 0.75 - w, -0.45).elbowL(1, 0, -0.6).elbowR(-1, 0, -0.6); s.footL(0.55 * b.wide, 0.36 * b.hip, 0.3 * b.hip).soleL(0.25).footR(-0.45 * b.wide, -0.02 * b.hip, 0.02 * b.hip).soleR(0.1)
   },
+  /** Stretched out, head up and hands ahead: over the path of his flight, so that he comes down on his belly as he flew. */
+  dive: (s, b, c) => { const z = b.shoulder - b.hip, w = 0.03 * wave(c.body.t, 0.4) * b.hip; s.body(1.42).chest(1.12).head(0.45); s.handL(0.85 * b.wide, 1.03 * b.hip, z + 0.93 * b.handL).handR(-0.85 * b.wide, 1.03 * b.hip, z + 0.93 * b.handR).elbowL(1, 0.2, 0).elbowR(-1, 0.2, 0); s.footL(0.5 * b.wide, 0.94 * b.hip + w, -1.04 * b.footL).soleL(2.75, 0.1).kneeL(0.3, -1, 0).footR(-0.5 * b.wide, 1.03 * b.hip - w, -1.01 * b.footR).soleR(2.85, -0.1).kneeR(-0.3, -1, 0) },
   // ---- on his belly ----
   /** Flat on the ground, both hands ahead: a dive ends in it. */
   belly: (s, b) => { const z = b.shoulder - b.hip; s.hips(0, 0.13 * b.hip - b.hip, 0).body(1.6).chest(1.3).head(0.65); s.handL(1.25 * b.wide, 0.04 * b.hip, z + 0.88 * b.handL).handR(-1.25 * b.wide, 0.04 * b.hip, z + 0.88 * b.handR).elbowL(1, 0.35, 0).elbowR(-1, 0.35, 0); s.footL(0.95 * b.wide, 0.1 * b.hip, -0.97 * b.footL).soleL(2.5, 0.15).kneeL(1, -0.2, 0).footR(-0.95 * b.wide, 0.16 * b.hip, -0.95 * b.footR).soleR(2.6, -0.15).kneeR(-1, -0.2, 0) },
