@@ -4,7 +4,7 @@ import { Board } from './board'
 import { WORDS, type LoadingWordOptions } from './words'
 
 /** What the build knows. */
-interface Given { /** Size of all that the game needs to begin. */ bytes: number; words?: LoadingWordOptions; tips?: string[]; /** For the tools: only the screen, halfway. */ still?: boolean }
+interface Given { title: string; /** Size of all that the game needs to begin. */ bytes: number; words?: LoadingWordOptions; tips?: string[]; /** For the tools: only the screen, halfway. */ still?: boolean }
 export interface First {
   readonly board: Board
   /** The last start on this device ended without a word, most likely because the memory was full. */ readonly lean: boolean
@@ -19,7 +19,7 @@ const fill = (text: string, o: Record<string, unknown>) => text.replace(/\{(\w+)
 const rich = (e: HTMLElement, text: string) => { e.textContent = ''; text.replace(/\[(\w+)\]/g, '*$1*').replace(/ ?:[a-z]\w*:/g, '').split(/\*([^*]+)\*/).forEach((s, i) => { const t = i % 2 ? document.createElement('em') : document.createTextNode(s); if (i % 2) t.textContent = s; e.append(t) }) }
 /** A word that is wider than the window makes the title smaller. */
 const fit = () => each('title', (e) => { e.style.fontSize = e.style.maxWidth = ''; if (e.scrollWidth <= e.clientWidth + 1) return; e.style.maxWidth = '90vw'; e.style.fontSize = parseFloat(getComputedStyle(e).fontSize) * 0.98 * Math.min(1, e.clientWidth / e.scrollWidth) + 'px' })
-fit(); addEventListener('resize', fit)
+each('title', (e) => { if (!e.textContent) e.textContent = given.title }); fit(); addEventListener('resize', fit)
 
 // A tab that the system stops for want of memory says nothing. What it leaves behind is this mark, which every other end takes away.
 const MARK = 'geco-start:' + location.pathname, store = (fn: (s: Storage) => string | null | void) => { try { return fn(sessionStorage) } catch { return null /* storage is blocked */ } }
@@ -52,7 +52,7 @@ function fail(text: string) {
   if (why !== 'memory') clean() // the next start is a lean one
   const make = (tag: string, cls: string, ...inside: (string | Node)[]) => { const e = document.createElement(tag); e.className = cls; e.append(...inside); return e }, again = make('button', 'geco-again', W.again)
   again.onclick = () => location.reload(); el.setAttribute('role', 'alert'); el.classList.add('geco-failed')
-  el.replaceChildren(make('h1', '', document.title), make('h2', '', W.failed), ...(why ? [make('p', '', W[why as 'old'])] : []), again, ...(text !== 'broken' ? [make('details', '', make('summary', '', W.detail), make('pre', '', text))] : [])); if (!why) el.querySelector('details')!.open = true
+  el.replaceChildren(make('h1', '', given.title), make('h2', '', W.failed), ...(why ? [make('p', '', W[why as 'old'])] : []), again, ...(text !== 'broken' ? [make('details', '', make('summary', '', W.detail), make('pre', '', text))] : [])); if (!why) el.querySelector('details')!.open = true
   again.focus(); every(150, () => { for (const p of navigator.getGamepads?.() ?? []) if (p?.buttons.some((b, i) => i < 4 && b.pressed)) location.reload() })
 }
 root.addEventListener('geco-ready', () => { if (over) return; over = true; clean(); timers.forEach(clearInterval); if (tool) { el.remove(); return } el.style.pointerEvents = 'none'; el.style.opacity = '0'; setTimeout(() => el.remove(), 600) })

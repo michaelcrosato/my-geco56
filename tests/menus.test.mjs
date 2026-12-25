@@ -3,6 +3,7 @@ import { after } from 'node:test'
 import test from './part.mjs'
 import assert from 'node:assert/strict'
 import { play } from './harness.mjs'
+import { PLAY_SCREENS } from '../tools/screens.mjs'
 
 const near = (a, b, eps, what = '') => assert.ok(Math.abs(a - b) <= eps, `${what} ${a} is not near ${b}`)
 const fine = async (s) => { assert.deepEqual(await s.errors(), []); await s.close() }
@@ -125,6 +126,11 @@ test('long lists stand in two columns or scroll, and so does a pause menu with m
     const s = await play(FLOOR, { device, config: cfg }); await s.run(0.3); await key(s, 'Escape'); await settle(s); assert.deepEqual(await out(s), [], device); assert.deepEqual(await s.eval(() => [document.querySelectorAll('.ui-pausescreen .ui-btn').length, document.querySelector('.ui-pausescreen .ui-prose').textContent]), [8, 'Day 3, rain']); const title = await rect(s, '.ui-pausescreen .ui-tl'); assert.ok(title.t >= 0, `${device}: ${title.t}`); await key(s, 'Escape'); await settle(s)
     await s.eval((g) => { g.menu({ title: 'Challenges', items: Array.from({ length: 14 }, (_, i) => `Challenge ${i + 1}`) }).then((x) => { window.got = x }) }); await settle(s); assert.deepEqual(await out(s), [], device); for (let i = 0; i < 13; i++) await key(s, i < 7 || device === 'portrait' ? 'ArrowDown' : 'ArrowRight'); const [a, b] = await s.eval((g) => { const r = g.ui.nav.top.at.getBoundingClientRect(), b = document.querySelector('.ui-slim .ui-body').getBoundingClientRect(); return [[r.top, r.bottom], [b.top, b.bottom]] }); assert.ok(a[0] >= b[0] && a[1] <= b[1], `${device}: what is lit is in view ${a} in ${b}`); await fine(s)
   }
+})
+
+test('./geco check opens what a game adds to the pause menu, and names what breaks', async () => {
+  const s = await play(FLOOR, { config: `controls: ['jump'], menu: { pause: [{ label: 'Bag', run: (g) => { (window as any).opened = true; return g.ui.sheet({ title: 'Bag', rows: ['Rope'] }) } }, { label: 'Broken', run: () => { throw new Error('there is no rope') } }] }` }); await s.run(0.3); await s.page.evaluate(`(${PLAY_SCREENS})()`)
+  assert.deepEqual(await s.eval((g) => [window.opened, g.ui.nav.layers.length, g.paused]), [true, 0, false]); const said = await s.errors(); assert.equal(said.length, 1, said.join('\n')); assert.match(said[0], /the row "Broken".*there is no rope/); await s.close()
 })
 
 test('mistakes in rows are explained', async () => {
