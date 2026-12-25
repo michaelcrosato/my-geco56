@@ -21,7 +21,10 @@ game({ title: 'Rounds', controls: { move: true, pointer: true, confirm: true, ca
     const board = g.board({ size: [24, 16], paths: [ROAD], plots: 7 }); g.state.gold = 900; const b = g.builder({ kinds: { archer: {}, cannon: {}, frost: {} } }), s = g.siege({ waves: ['14 grunt', '6 slime', '4 brute'] }); ['archer', 'cannon', 'frost'].forEach((k, i) => b.build(board.plots[i + 2], k, undefined, true))
     const r = s.ride(), a = s.giant({ waves: [] }), t = s.train({ every: 0 }); s.storm({ waves: [] }); g.after(0.3, () => s.call()); g.after(1, () => { a.now(); t.now(); r.take(b.built[0]) })
   },
-  track(g: any) { g.race({ track: g.track({ style: 'asphalt', seed: 1, width: 14 }), laps: 1 }) },
+  track(g: any) {
+    const r = g.race({ track: g.track({ style: 'asphalt', seed: 1, width: 14, shortcuts: 1, gaps: 1, zones: [{ t: 0.4, kind: 'oil' }], pads: [{ t: 0.1, open: () => g.time > 1 }], ramps: [{ t: 0.6, open: () => g.time < 1 }] }), laps: 1, racers: [{ driver: 'crab' }, {}, {}, { player: true }] }); r.hazard({ t: 0.98, every: 1, warn: 0.3, seconds: 0.3 }); r.hazard({ t: 0.96, model: 'pig', path: 'across' }); r.sweep({ t: 0.9 })
+  },
+  finale(g: any) { g.ceremony({ standings: [{ name: 'A', who: 'crab' }, { name: 'B', who: 'fox', player: true }, { name: 'C', racer: { driver: 'cat' } }] }) },
   ring(g: any) { g.cylinder({ pos: [0, -1, 0], r: 7, h: 2 }); g.match({ to: 2, countdown: 0.2, round(n: number, m: any) { m.place([[-3, 0], [3, 0]], (p: any, at: any) => g.creature(p.index ? 'pig' : 'panda', { pos: at, control: p, camera: false, hp: 50 })) } }); g.vehicle('kart', { pos: [0, 1, 4] }) },
   yard(g: any) {
     g.world({ biome: 'meadow', size: 80 }); const hero = g.character('knight_m', { pos: [0, 0], control: true, hold: { right: 'sword_long' }, fight: true }); for (let i = 0; i < 9; i++) g.box({ pos: [i - 4, 3 + i, 6], size: 0.5 + i / 9, body: 'dynamic' }); g.foe = g.character('orc', { pos: [3, 3], brain: 'melee', hp: 9, corpse: 0.1 })
@@ -31,7 +34,7 @@ game({ title: 'Rounds', controls: { move: true, pointer: true, confirm: true, ca
 test('six rounds of every kit leave as much behind as one: nothing', async () => {
   const s = await play(KITS, { tool: { scene: 'ward' } })
   const round = (name) => s.eval(async (g, name) => { g.over = false; g.go(name, {}, 0); await __geco.run(1.7); const m = g.render.info; let nodes = 0; g.scene.traverse(() => nodes++); return { geometries: m.shapes, textures: m.pictures, entities: g.entities.length, nodes, bodies: g.physics.world.bodies.len(), lamps: g.render.lamps.length, page: document.querySelectorAll('*').length } }, name)
-  const most = (a) => Object.fromEntries(Object.keys(a[0]).map((k) => [k, Math.max(...a.map((x) => x[k]))])), names = ['ward', 'board', 'track', 'ring', 'yard'], bad = []
+  const most = (a) => Object.fromEntries(Object.keys(a[0]).map((k) => [k, Math.max(...a.map((x) => x[k]))])), names = ['ward', 'board', 'track', 'finale', 'ring', 'yard'], bad = []
   for (const name of names) { const r = []; for (let i = 0; i < 7; i++) r.push(await round(name)); const first = most(r.slice(1, 4)), last = most(r.slice(4)); for (const k in last) if (last[k] > first[k] + (k === 'nodes' || k === 'entities' || k === 'page' ? 6 : 0)) bad.push(`${name}: ${k} ${r.map((x) => x[k]).join(' ')}`) }
   assert.deepEqual(bad, []); assert.deepEqual(await s.errors(), []); await s.close()
 })

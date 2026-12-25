@@ -4,14 +4,14 @@
 ```ts
 import { game, vehicleControls } from 'geco'
 game({
-  title: 'Low Water', controls: vehicleControls('kart', { item: true }),
+  title: 'Two Ways Home', controls: vehicleControls('kart', { item: true }),
   play(g) {
-    const s = g.state; s.low = true
+    const bridge = { down: true }
     const track = g.track({
-      style: 'desert', seed: 5, gaps: 1, ramps: 1, pads: [{ t: 0.12, side: -3 }, { t: 0.45, open: () => !s.low }],
-      zones: [{ t: 0.3, kind: 'mud', side: 3, width: 6 }], shortcuts: [{ from: 0.52, to: 0.66, open: () => s.low }], free: [{ t: 0.2, side: 30, r: 14 }],
+      style: 'desert', seed: 5, gaps: 1, ramps: 1, pads: [{ t: 0.12, side: -3 }, { t: 0.45, open: () => !bridge.down }],
+      zones: [{ t: 0.3, kind: 'mud', side: 3, width: 6 }], shortcuts: [{ from: 0.52, to: 0.66, open: () => bridge.down }], free: [{ t: 0.2, side: 30, r: 14 }],
     })
-    g.every(20, () => { s.low = !s.low; g.hud.toast(s.low ? 'The short way is open' : 'High water') })
+    g.every(20, () => { bridge.down = !bridge.down; g.hud.toast(bridge.down ? 'The short way is open' : 'The short way is shut') })
     g.race({ track, laps: 3 })
   },
 })

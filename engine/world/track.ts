@@ -53,7 +53,7 @@ export interface ShortcutOptions {
   width?: number
   /** Surface. Default 'dirt'. */
   style?: TrackStyle
-  /** Can be driven only while this is true: open: () => tide.low. Lamps and a barrier at its mouth and the map show it, and computer drivers count on it. */
+  /** Can be driven only while this is true: open: () => bridge.down. Lamps and a barrier at its mouth and the map show it, and computer drivers count on it. */
   open?: () => boolean
 }
 /** A patch on the road that drives differently. */

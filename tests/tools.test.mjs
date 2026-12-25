@@ -8,7 +8,7 @@ import sharp from 'sharp'
 import { buildGame, findGame, ROOT } from '../tools/build.mjs'
 import { closeBrowser } from '../tools/browser.mjs'
 import { compile, openPlay } from '../tools/session.mjs'
-import { balance } from '../tools/play.mjs'
+import { balance, field } from '../tools/play.mjs'
 import { faint, sheets } from '../tools/sheet.mjs'
 import { typecheck } from '../tools/typecheck.mjs'
 
@@ -29,6 +29,11 @@ game({ title: 'Three Steps', controls: ['jump'], music: 'calm', menu: { levels: 
     g.update(() => { if (hero.pos.z > p.far && !g.over) g.win({ stars: 2 }) }); hero.on('death', () => g.lose({ text: 'Gone.' })) } })
 `, DATA = { 'data.ts': 'export const GOAL = { made: Math.floor(Math.random() * 1e9) }\n' }
 
+test('the computer says whether a race is close, and whether it pays to drive well', () => {
+  const run = (level, skill, place, near) => ({ level, skill, place, near, of: 8 }), good = ['Easy', 'Normal', 'Hard'].flatMap((l, i) => [run(l, 0.4, 3 + i * 2, 0.9), run(l, 0.75, 2 + i, 0.95), run(l, 1, 1 + (i >> 1), 0.9)])
+  const fine = field(good); assert.match(fine[0], /^Fits/); assert.match(fine.at(-1), /Hard +place 7\.0, near 90%/); const bad = field([run('Normal', 0.4, 1, 0.4), run('Normal', 0.75, 1, 0.9), run('Normal', 1, 6, 0.9)]).join('\n')
+  assert.match(bad, /Lonely: a beginner on Normal has somebody within 30 m for only 40%/); assert.match(bad, /Too easy: a beginner wins on Normal/); assert.match(bad, /Too hard: even an expert comes 6\.0 of 8/); assert.deepEqual(field([]), []); assert.ok(!/Lonely/.test(field([{ ...run('', 0.4, 1, 0.1), of: 1 }]).join()), 'a time trial is no lonely race')
+})
 test('play names what is wrong before it starts: types, a missing file, broken JSON; and leaves no old picture', async () => {
   const dir = make(LEVELS.replace('hp: 10', "hp: 'ten'"), DATA), old = path.join(dir, 'dist/shots/play.jpg'); fs.mkdirSync(path.dirname(old), { recursive: true }); fs.writeFileSync(old, 'old')
   assert.match((await geco('play', dir, 'nowhere.js')).out, /There is no script file nowhere\.js/); assert.ok(!fs.existsSync(old), 'the picture of an earlier run is gone')
