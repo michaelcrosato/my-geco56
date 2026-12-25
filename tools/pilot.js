@@ -238,7 +238,8 @@ async fight(tag = 'enemy', o = {}) {
     const g = G(), h = g.hud, me = g.player?.entity, does = (k) => kinds.includes(k); if (!h || g.demo || g.over || g.ui?.busy || g.filming) return false; const act = g.inputs.actions.find((a) => a.name !== 'confirm')?.name, had = (id) => g.ui.huds.some((d) => d.items.has(id) || [...d.items.values()].some((i) => i.el.classList.contains('ui-' + id)))
     h.calm = false; if (does('goal') && !had('goal')) h.goal('Bring the *four bells* to the gate before the night is over', () => '1 / 4'); if (does('timer') && !had('timer')) h.timer('$timer', { from: 95 }); if (does('boss') && me && !had('boss')) h.boss(me, 'The Guardian of the Gate')
     if (does('hint')) void h.hint(act ? `Press [${act}] just before a blow lands to turn it aside` : 'Stand still until the watchman has gone by', { done: () => false }); if (does('toast')) h.toast('The bridge is down', { kind: 'warn', seconds: 30 }); if (does('say')) void g.say('Ann Finch', 'Did you hear that? Something moved behind the mill, and it was not the wind.', { seconds: 30, voice: false })
-    if (does('prompt') && act) for (const d of h.each()) d.prompt('Open the chest', act); if (does('popup') && me) { h.popup(me, '-20'); h.popup(me, 'Perfect catch! +12', { crit: true }); h.popup(me, '+5') } await run(0.4); full = g.time; G()._frame(1 / 60, 1, false); await soon(); return true
+    if (does('prompt') && act) for (const d of h.each()) d.prompt('Open the chest', act); if (does('popup') && me) { h.popup(me, '-20'); h.popup(me, 'Perfect catch! +12', { crit: true }); h.popup(me, '+5') } await run(0.4); full = g.time; G()._frame(1 / 60, 1, false); await soon()
+    for (const a of document.getAnimations()) try { a.finish() } catch { /* one without an end */ } return true // all that jumped up has come to rest
   }
   window.__gecoCrowd = crowd
   window.__gecoAudit = () => {
