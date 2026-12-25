@@ -122,7 +122,7 @@ export async function buildGame(game, { minify = true, write = true, tests } = {
   try {
     out = await esbuild({
       ...(tests ? { stdin: { contents: [game.entry, ...tests].map((f) => `import ${JSON.stringify('./' + path.relative(game.dir, f).split(path.sep).join('/'))}`).join('\n'), resolveDir: game.dir } } : { entryPoints: [game.entry] }), bundle: true, write: false, format: 'iife', target: TARGET, minify, keepNames: true, sourcemap: 'external', sourcesContent: false, outfile: 'game.js', metafile: true, legalComments: 'none', logLevel: 'silent',
-      plugins: [engine, rapier, names], loader: { '.glsl': 'text', '.html': 'text', '.css': 'text', '.md': 'text' }, define: { 'process.env.NODE_ENV': '"production"' }, tsconfigRaw: { compilerOptions: { useDefineForClassFields: true } },
+      plugins: [engine, rapier, names], loader: { '.glsl': 'text', '.wgsl': 'text', '.html': 'text', '.css': 'text', '.md': 'text' }, define: { 'process.env.NODE_ENV': '"production"' }, tsconfigRaw: { compilerOptions: { useDefineForClassFields: true } },
     })
   } catch (e) {
     const lines = (e.errors ?? []).slice(0, 8).map((x) => `${x.location ? `${path.relative(process.cwd(), path.resolve(x.location.file))}:${x.location.line}:${x.location.column + 1}  ` : ''}${x.text}${x.location ? `\n    ${x.location.lineText.trim()}` : ''}`)
