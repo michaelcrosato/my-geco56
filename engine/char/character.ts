@@ -212,7 +212,7 @@ export class Character extends Entity {
   /** @internal Why a move does not start now, in a few words. '' if it would. */ why(move: string) { return this._rules.why?.(move) ?? 'these rules know no moves by name' }
   /** @internal The move he makes now: its name, its beat and how long it has lasted. */ get motion(): { name: string; beat: string; t: number } { return this._rules.motion ?? this.cues.now.body }
   /** @internal Is he in that move, or was he within so many seconds? */ did(move: string, seconds = 0) { return this._rules.did?.(move, seconds) ?? this.motion.name === move }
-  /** @internal What a hand holds on to: a thing, or true for what is no thing. */ holds(hand: 'left' | 'right') { const h = this.cues.now.holds[hand === 'left' ? 'handL' : 'handR']; return h ? h.grip.host ?? true : undefined }
+  /** @internal What a hand holds on to: a thing, or true for what is no thing. */ holds(hand: 'left' | 'right') { const h = this.cues.now.holds[hand === 'left' ? 'handL' : 'handR'], on = h?.grip.host; return h ? on && 'matrix' in on ? on.e : on ?? true : undefined }
   /** @internal */ _fresh() { this._rules.fresh() }
   /** Jumps, if it can. how is passed on to on('jump'): 'ground', 'air', 'wall' …. */
   jumpUp(height = this.jumpHeight, how = 'ground') { return this._rules.leap(height, how) }

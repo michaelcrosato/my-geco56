@@ -52,16 +52,17 @@ export class Note implements Cue {
   }
 }
 /** What the record can say of a body whoever moves it. */
-interface Body extends Entity { readonly anim: { readonly actions: readonly Action[] }; watching?: Place }
+interface Body extends Entity { readonly height: number; readonly anim: { readonly actions: readonly Action[] }; watching?: Place }
 
 /** Both copies, and the knocks, which they share. */
 export class Cues {
-  private readonly ring: Jolt[] = [0, 1, 2, 3].map(() => ({ n: 0, kind: '', power: 0, from: xyz() })); private told = 0
+  private readonly ring: Jolt[] = [0, 1, 2, 3].map(() => ({ n: 0, kind: '', power: 0, from: xyz() })); private told = 0; private put = 0
   /** The step before, and this one. */ before = new Note(this.ring); now = new Note(this.ring)
   /** Begins the record of a step with what holds for everybody. The rules add the rest. */
   next(e: Body, byHand: boolean): Note {
     const b = this.now, q = this.before, first = b.tick < 0; this.before = b; this.now = q; q.follow(b); q.tick = e.g.clock.tick
-    q.still = first || byHand || e._jump || Math.abs(e.pos.x - b.pos.x) + Math.abs(e.pos.y - b.pos.y) + Math.abs(e.pos.z - b.pos.z) > 2
+    // Whoever is put somewhere at once is counted. A game that only writes into pos is seen by the distance: no move takes him so far in a step, not even a grasp at an edge.
+    q.still = first || byHand || e._put !== this.put || Math.abs(e.pos.x - b.pos.x) + Math.abs(e.pos.y - b.pos.y) + Math.abs(e.pos.z - b.pos.z) > Math.max(2, e.height); this.put = e._put
     copy(q.pos, e.pos); copy(q.vel, e.vel); q.yaw = e.yaw; q.plays = e.anim.actions
     if (q.still) { q.push.x = q.push.y = q.push.z = q.turn = 0 } else { q.push.x = (e.vel.x - b.vel.x) * 60; q.push.y = (e.vel.y - b.vel.y) * 60; q.push.z = (e.vel.z - b.vel.z) * 60; q.turn = Math.atan2(Math.sin(q.yaw - b.yaw), Math.cos(q.yaw - b.yaw)) * 60 }
     const at = e.watching as (Place & { height?: number; eye?: number }) | undefined; if (at && e.alive) { toVec(at, _v); q.look = copy(q.eyes, _v); if (at.height) q.look.y += at.eye ?? at.height * 0.9 } else q.look = undefined

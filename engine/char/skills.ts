@@ -95,7 +95,7 @@ export class Skills implements SkillsOptions {
   /** How fast it climbs or slides along. */ rate = 0
   /** @internal turns of the body for show, set when it flips */ flips = 0
   private left = 1; private cool = 0; private again = 0; private stick = 0; private lock = 0; private air = 0; private armed = false; private leap = 0; private same = new Vector3(); private wallAt = -9; private pressed = 0; private dust = 0
-  private n = new Vector3(); private from = new Vector3(); private to = new Vector3(); private v = new Vector3(); private host?: Entity; private hostAt = new Vector3(); private s = 0; private climb?: Climbable; private rail?: Track; private mx = 0; private my = 0; private hold = false; private low = false; private tall = 0; private was = new Vector3()
+  private n = new Vector3(); private from = new Vector3(); private to = new Vector3(); private v = new Vector3(); private host?: Entity; private hostAt = new Vector3(); private s = 0; private climb?: Climbable; private rail?: Track; private mx = 0; private my = 0; private hold = false; private low = false; private tall = 0; private was = new Vector3(); /** He pulls himself up from an edge he hung from, not from the top of a ladder. */ private hung = false
   constructor(readonly e: Nimble, o: HeroOptions, where: string) {
     const s = o.skills; if (Array.isArray(s)) for (const n of s) { if (!NAMES.includes(n)) fail(`${where}: there is no skill "${n}".`, `${suggest(String(n), NAMES)} Jumping, dashing and rolling need no skill: list them in controls.`); this[n] = true as never }
     else if (s === true) for (const n of NAMES) this[n] = true as never; else if (s) Object.assign(this, s)
@@ -118,13 +118,13 @@ export class Skills implements SkillsOptions {
   /** @internal The way up along the rope it hangs on, for show. */ _up(out: Vector3) { const w = this.climb?.swing; return w ? out.set(-Math.sin(w.x), Math.sqrt(Math.max(0.05, 1 - Math.sin(w.x) ** 2 - Math.sin(w.z) ** 2)), -Math.sin(w.z)) : out.set(0, 1, 0) }
   /** @internal The edge its hands are on: fills in the place between them and the way out of the wall, and gives what it belongs to (null: nobody). undefined: it holds on to none. */
   _edge(at: Vector3, out: Vector3): Entity | null | undefined {
-    if (this.state !== 'hang' && (this.state !== 'pull' || this.t > this.span * 0.6)) return undefined; const e = this.e, n = this.n, k = e.radius * 0.96
+    if (this.state !== 'hang' && !(this.state === 'pull' && this.hung && this.t <= this.span * 0.6)) return undefined; const e = this.e, n = this.n, k = e.radius * 0.96
     out.copy(n); at.set(e.pos.x - n.x * k, this.s, e.pos.z - n.z * k); return this.host ?? null
   }
   /** Lets go of whatever it holds on to. */
   stop() { if (this.state) this.set('') }
   private set(s: Doing | '') {
-    if (s === this.state) return; const was = this.state, m = this.e.mover; this.state = s; this.t = 0; this.rate = 0
+    if (s === this.state) return; const was = this.state, m = this.e.mover; this.state = s; this.t = 0; this.rate = 0; this.hung = was === 'hang'
     if (was === 'climb' || was === 'rope') { if (this.climb?.swing?.rider === this.e) this.climb.swing.rider = undefined; this.climb = undefined; this.again = 0.35 }
     if (was === 'rail' || was === 'zip') { this.rail = undefined; this.again = 0.3 } if (was === 'hang') this.again = 0.28
     if (m && s) m.carry.set(0, 0, 0); if (was === 'glide' && !s) this.e.emit('glide', false); if (s && s !== 'pull') this.e.emit(s, s === 'glide' ? true : undefined)

@@ -5,7 +5,7 @@ import { later, type Grip, type Knob, type MoveSet } from '../move'
 const latch = (d: Knob): Grip => ({ host: d, kind: 'point', at: { x: 0, y: 0, z: 0 }, out: { x: 0, y: 0, z: 1 }, palm: 'bar' })
 
 export const hands: MoveSet = {
-  use: later, set_down: later,
+  use: later, set_down: later, push: later, burst: later,
   // A door that does not open by itself: a press, and still no lost step.
   door: { of: 'hands', like: 'run', say: '[use] at a door.', starts: { use: 'ground' }, hands: 1, legs: 1,
     when: (b) => b.around.thing('door') ? undefined : 'no door within reach', beats: { reach: 0.16, push: Infinity }, open: 'push',
