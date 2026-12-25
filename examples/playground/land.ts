@@ -15,7 +15,7 @@ const POND: Plot = [-28.5, -27.6, 31, 20.8]
 export const HARBOUR: Plot = [-7, -27, 13, 8]
 const bed = (x: number, z: number) => {
   const p = -beyond(POND, x, z) + noise2(x / 5, z / 5, 3) * 0.7, deep = smooth(-15, -30, x), h = beyond(HARBOUR, x, z) < 0.5 || Math.abs(x + 15) < 2 && Math.abs(z - HARBOUR[1]) < 3.6 ? -2.4 : 0
-  return Math.min(h, p > 0 ? -(0.2 + 0.7 * deep) * smooth(0, 1.4, p) - (1 + 1.9 * deep) * smooth(0, 6.5 - 3 * deep, p) : 0)
+  return Math.min(h, p > 0 ? -(0.2 + 0.7 * deep) * smooth(0, 1.4 + deep, p) - (1 + 1.9 * deep) * smooth(deep, 6.5 + 1.5 * deep, p) : 0) // one can walk out anywhere
 }
 /** The hill: level on top, and no side steeper than one can walk. It makes room for the steps and the chute that are built into it. */
 const hill = (x: number, z: number) => {
@@ -53,7 +53,7 @@ export function land(g: Game, o: LandOptions) {
     const m = t.mask, y = t.h[k], up = y - SEA, inside = beyond(yard, x, z) < 1, way = o.way(x, z); if (up < 2) t.sea[k] = SEA
     m[k * 4 + 1] = 255 * (1 - smooth(-0.2, 0.5, way)); m[k * 4 + 2] = 255 * (inside ? smooth(-0.12, -0.45, y) : 0.9 * (1 - smooth(0.1, 0.8, up)))
     if (!inside) { m[k * 4 + 3] *= smooth(0.15, 0.7, up) * smooth(0, 1.2, way); return }
-    const cut = Math.min(o.mown(x, z), way); if (cut < 0.5) m[k * 4] *= 0.75
+    const cut = Math.min(o.mown(x, z), way); m[k * 4] *= 0.75 + 0.25 * smooth(0, 2, cut)
     m[k * 4 + 3] = 235 * smooth(0, 1.2, cut) * smooth(-0.3, -0.05, y)
   })
   world.ground.wet(0.03); world.clear([0, 0], 1); gulls(g); if (g.render.quality.name !== 'low') g.fx('smoke', [-31.4, world.height(-34, 78) + 9.4, 79], { scale: 0.9, color: '#f2eee8' })

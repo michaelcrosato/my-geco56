@@ -60,7 +60,7 @@ export const lawn: Station[] = [
       const long = Math.hypot(x0 - x1, HILL.top), up = Math.atan2(HILL.top, x0 - x1); for (const s of [-1, 1]) y.block('rubble', [(x0 + x1) / 2, HILL.top / 2 - 0.05, z + s * 1.53], [0.46, 0.9, long + 0.3], { turn: RIGHT, tip: -up }).block('stone', [(x0 + x1) / 2 - Math.sin(up) * 0.46, HILL.top / 2 + 0.41, z + s * 1.53], [0.6, 0.12, long + 0.5], { turn: RIGHT, tip: -up, round: 0.03 })
       y.block('oak', [0, HILL.top + 0.06, SLIDE.from + 1.6 - 23], [SLIDE.wide + 0.3, 0.18, 3.3]) // where the chute begins
     } }),
-  station({ id: 'lip', at: [-29, 8.5], face: BACK, from: [0, 11.6], post: [-2.4, 10.6], sign: 'The lip', moves: ['hill_slide'], bell: [0, 2.75, -3.9], say: 'Come down fast and jump off the lip. High enough for the bell?', show: 'sprint 1.6, jump 0.3, until land, run 0.4, stop 0.8',
+  station({ id: 'lip', at: [-29, 8.5], face: BACK, from: [0, 11.6], post: [-2.4, 10.6], sign: 'The lip', moves: ['hill_slide'], bell: [0, 3.7, -3.9], say: 'Come down fast and jump off the lip. High enough for the bell?', show: 'sprint 1.6, jump 0.3, until land, run 0.4, stop 0.8',
     build(y) {
       // The chute: its bed, two rims, and sides down to the grass.
       const { from, to, wide } = SLIDE, w = wide / 2, N = 48, rows = Array.from({ length: N + 1 }, (_, i) => from + (to - from) * i / N), bed = [[w, 0.3], [w - 0.1, 0.28], [w - 0.3, 0.05], [w - 0.55, 0], [0.55 - w, 0], [0.3 - w, 0.05], [0.1 - w, 0.28], [-w, 0.3]], rim = [[w + 0.14, -9], [w + 0.14, 0.34], [w, 0.34], [w, 0.3]]

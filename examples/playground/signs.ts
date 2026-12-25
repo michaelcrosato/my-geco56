@@ -44,7 +44,7 @@ export function signs(g: Game, place: Place, mason: Mason, letters: Letters) {
     const now = me.motion?.name ?? me.doing; if (now !== last) { last = now; if (!/^(go|stand|walk|run|fall|dead|carried)$/.test(now)) { move.textContent = nice(now); move.style.opacity = '1'; until = g.time + 1 } } if (until && g.time > until) { until = 0; move.style.opacity = '0' }
   })
 }
-/** Hangs from a post beside it. Whoever touches it with his head or a raised hand rings it. */
+/** Hangs from a post beside it. Whoever comes up to its rim with his head rings it. */
 function bell(g: Game, [x, y, z]: [number, number, number]) {
   const e = g.model((m) => {
     m.paint('#8a5f38', 'wood'); m.box(0.16, y + 0.6, 0.16).at(1.5, (y + 0.6) / 2); m.box(1.7, 0.12, 0.12).at(0.75, y + 0.5); m.box(0.7, 0.09, 0.09).turn(0, 0, 0.78).at(1.22, y + 0.24)
