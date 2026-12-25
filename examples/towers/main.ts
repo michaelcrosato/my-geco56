@@ -28,15 +28,20 @@ game({
     levels: LEVELS.map((l) => ({ id: l.id, label: l.label, image: l.image, facts: { Waves: String(l.waves.length) } })), inOrder: true, options: { difficulty: ['Easy', 'Normal', 'Hard'] },
     howto: 'Choose a stone ring, then a tower. Arrows and magic reach fliers, cannons do not. Magic goes through armour. Chill them, then blow them up: it hurts more. Take over a tower and aim it yourself for a while. Call a wave early and the seconds left are paid in coins. The bell freezes everybody on the road for a moment.',
   },
-  play(g, { level }) { siege(g, LEVELS.find((l) => l.id === level) ?? LEVELS[0]) },
+  challenges: [
+    { id: 'three-towers', verb: 'build', seconds: 15, goal: 'Build three towers', target: 3, label: 'towers', score: (g) => g.builders[0].built.length },
+    { id: 'first-waves', verb: 'defend', seconds: 150, goal: 'Hold out the first two waves', params: { level: 'thistle', waves: 2 } },
+    { id: 'king', verb: 'defeat', size: 'long', goal: 'Stop King Grumble at the castle', params: { level: 'thistle' } },
+  ],
+  play(g, { level, waves }) { siege(g, LEVELS.find((l) => l.id === level) ?? LEVELS[0], waves) },
 })
 
-function siege(g: Game, l: (typeof LEVELS)[number]) {
+function siege(g: Game, l: (typeof LEVELS)[number], most?: number) {
   g.state.gold = l.gold
   g.board(structuredClone(l.board) as any)
   g.builder({ kinds: { archer: {}, cannon: {}, mage: {}, frost: {}, ballista: {}, tesla: {} } })
   const s = g.siege({
-    lives: 15, waves: [...l.waves],
+    lives: 15, waves: l.waves.slice(0, most),
     foes: { grunt: {}, runner: {}, swarm: {}, bat: {}, shell: {}, healer: {}, brute: {}, ghost: {}, slime: {}, warlord: { label: 'King Grumble' } },
     power: { label: 'Ring the frost bell', icon: 'bell', every: 45, run: (s) => { for (const f of s.foes) { f.afflict('freeze', { seconds: 2.2 }); f.hurt(8, { kind: 'frost' }) } } },
   })
