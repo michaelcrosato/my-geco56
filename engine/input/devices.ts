@@ -16,6 +16,7 @@ import { Point } from './pointer'
 import { Menus, type MenuKey } from './menu'
 import { refresh } from './glyphs'
 import { STYLE } from './style'
+import { t } from '../ui/lines'
 
 export const KINDS: InputDevice[] = ['keyboard', 'gamepad', 'touch', 'bot', 'online']
 /** What the devices of one player say on one step. */
@@ -151,7 +152,7 @@ export class Devices {
     s.kind = kind; if (!this.inputs.source && !p.bot) p.device = kind
     this.relabel(); this.g.emit('device', p)
   }
-  relabel() { if (this.g.player) refresh(this) }
+  relabel(words = false) { if (words) for (const x of [this.touch, this.touch2]) x.reword(); if (this.g.player) refresh(this) }
   /** Keys in the hand of someone who has not used the mouse for a while: show them the key, not the mouse button. */
   get mouseIdle() { return this.keys.started && performance.now() - this.keys.movedAt > 60000 }
   /** The controller a player used last. */
@@ -163,7 +164,7 @@ export class Devices {
   freePad(b: PadButton) { return !this.inputs.actions.some((a) => a.pads.includes(b)) }
   /** Can people here play with their fingers? */ get touchable() { return this.first === 'touch' || navigator.maxTouchPoints > 0 }
   controller(id: string): Controller {
-    const n = +id.slice(4), name = id === 'keys' ? 'Keyboard' : id === 'keys:left' ? 'Keyboard, W A S D' : id === 'keys:right' ? 'Keyboard, arrow keys' : id === 'touch' ? 'Touch' : id === 'touch:2' ? 'Touch, second half' : `Controller ${n + 1}`
+    const n = +id.slice(4), name = id === 'keys' ? t`Keyboard` /* what somebody plays with */ : id === 'keys:left' ? t`Keyboard, W A S D` : id === 'keys:right' ? t`Keyboard, arrow keys` : id === 'touch' ? t`Touch` /* what somebody plays with: the screen */ : id === 'touch:2' ? t`Touch, second half` : t`Controller ${n + 1}` /* what somebody plays with */
     return { id, name, kind: id.startsWith('keys') ? 'keyboard' : id.startsWith('touch') ? 'touch' : 'gamepad', toString: () => name }
   }
   /** Gives a device to a player: the one named, or the first person without one of their own, or a computer player's place, or a new one. */

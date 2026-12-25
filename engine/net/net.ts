@@ -11,6 +11,7 @@ import { PadHost, isPad, listed, runPad, travelLight } from './pad'
 import { Room, newId, type Member } from './room'
 import { Session, fingerprint, plain, type Rules, type Seat } from './session'
 import { LETTERS, type Place } from './signal'
+import { sourceOf, t } from '../ui/lines'
 
 declare module '../input/input' {
   interface PlayersOptions {
@@ -160,9 +161,9 @@ export class Net {
   private make(id = this.id): Room {
     if (!this.enabled) fail('This game is not set up for online play.', 'Add it: game({ players: { max: 4, online: true } }).')
     this.leave(); this.why = ''; const picks = (this.g.config as any).menu?.picks; if (picks && !this.brings[0]) this.brings[0] = Object.fromEntries(Object.entries(this.own.$picks ?? {}).filter(([k]) => k in picks))
-    const room: Room = this.room = new Room(this.g.config.title, { id, name: this.name, seats: this.seats, data: this.brings }, this.setup, {
+    const room: Room = this.room = new Room(sourceOf(this.g.config.title), { id, name: this.name, seats: this.seats, data: this.brings }, this.setup, {
       change: () => this.tell('change'), hello: () => session.greeting(), data: (from, d) => session.data(from, d),
-      closed: () => session.on && !this.late ? `The game in room ${room.code} has started, and lets nobody in until it is over.` : '',
+      closed: () => session.on && !this.late,
       joined: (m, hello) => { session.joined(m, hello); this.tell('in', this.person(m)) },
       left: (m) => { const who = this.person(m); session.left(m); this.tell('out', who) },
       led: (old) => { session.led(old); this.tell('host', this.people.find((p) => p.host)) },
@@ -180,7 +181,7 @@ export class Net {
   /** Joins the room with this code. False if that did not work; g.net.why then says why, for the player. */
   async join(code: string): Promise<boolean> {
     code = String(code).toUpperCase().replace(/[^A-Z]/g, '')
-    if (code.length !== 4 || [...code].some((c) => !LETTERS.includes(c))) { this.leave(); this.why = `${code || 'That'} is not the code of a room. A code has four letters, and never A, E, I, L, O, Q, U or V.`; this.tell('over'); return false }
+    if (code.length !== 4 || [...code].some((c) => !LETTERS.includes(c))) { this.leave(); this.why = code ? t`${code} is not the code of a room. A code has four letters, and never A, E, I, L, O, Q, U or V.` : t`This is not the code of a room. A code has four letters, and never A, E, I, L, O, Q, U or V.`; this.tell('over'); return false }
     const r = this.make(); await r.join(code); if (r.status === 'open') this.mark(code); return r.status === 'open'
   }
   /** For the host: tells everybody what the room is about to play: whom the computer plays, and the rules in words. */
@@ -220,7 +221,7 @@ export class Net {
       const free = c.items.filter((x: any) => !x.locked && fine(x.id)), list = free.length ? free : c.items; s.data = { ...s.data, [k]: list[(seed + i * 7) % list.length].id }
     })
     // The computer goes by the name of whom it plays, as in the lobby at home.
-    for (const s of seats) if (s.bot && /^CPU \d+$/.test(s.name)) for (const [k, c] of Object.entries((this.g.config as any).menu?.picks ?? {}) as [string, any][]) { const it = c.items.find((x: any) => x.id === s.data?.[k]); if (!it?.model && !it?.image) continue; let name = it.label; for (let i = 2; seats.some((x) => x !== s && x.name === name); i++) name = `${it.label} ${i}`; s.name = name; break }
+    for (const s of seats) if (s.bot && /^CPU \d+$/.test(s.name)) for (const [k, c] of Object.entries((this.g.config as any).menu?.picks ?? {}) as [string, any][]) { const it = c.items.find((x: any) => x.id === s.data?.[k]); if (!it?.model && !it?.image) continue; const own = sourceOf(it.label); let name = own; for (let i = 2; seats.some((x) => x !== s && x.name === name); i++) name = `${own} ${i}`; s.name = name; break }
   }
   /** The end screens want to know which mode and level this is, on every machine. */
   private sayWhatRuns(shell: any) { const p = this.session?.scene?.params ?? this.params, m = (this.g.config as any).menu; if (!shell?.run || !m) return; const mode = m.modes?.find((x: any) => x.id === p?.mode), list = mode?.levels === false ? [] : mode?.levels ?? m.levels ?? []; shell.run = { mode, level: list.find((x: any) => x.id === p?.level), list } }

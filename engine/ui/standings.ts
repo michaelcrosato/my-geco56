@@ -5,6 +5,7 @@ import { Entity } from '../core/entity'
 import { check, fail } from '../core/errors'
 import { Player as Person } from '../input/input'
 import { div, esc } from './ui'
+import { num } from './lines'
 
 export interface StandingOptions {
   /** Who it is. The name of somebody in g.players brings their face and colour along. */
@@ -47,7 +48,7 @@ export class Standings {
   list(el: HTMLElement, scores: any[], where: string) {
     const { ui } = this, rows = this.rows(scores, where), moves = rows.some((r) => r.was !== rows[0].was) /* not when all began side by side */, sum = rows.some((r) => r.gain !== undefined); el.className = `ui-table ${rows.length > 6 ? 'ui-lots' : ''}`; el.textContent = ''
     const made = rows.map((r) => {
-      const moved = moves && r.was !== undefined && r.was !== r.place, e = div(r.me ? 'ui-me' : '', `<i class="ui-pl ui-p${r.place}">${r.place}</i><span class="ui-face"></span><span class="ui-nm">${esc(r.name)}${r.text ? `<small>${ui.rich(r.text)}</small>` : ''}</span>${moved ? `<em class="${r.was! > r.place ? 'ui-up' : 'ui-dn'}">${ui.icon(r.was! > r.place ? 'arrow_up' : 'arrow_down')}${Math.abs(r.was! - r.place)}</em>` : ''}${sum ? `<u>${r.gain === undefined || r.gain === 0 ? '' : `${typeof r.gain === 'number' ? '+' : ''}${esc(r.gain)}`}</u>` : ''}<b>${esc(typeof r.score === 'number' ? r.score.toLocaleString('en') : r.score ?? '')}</b>`)
+      const moved = moves && r.was !== undefined && r.was !== r.place, e = div(r.me ? 'ui-me' : '', `<i class="ui-pl ui-p${r.place}">${num(r.place)}</i><span class="ui-face"></span><span class="ui-nm">${esc(r.name)}${r.text ? `<small>${ui.rich(r.text)}</small>` : ''}</span>${moved ? `<em class="${r.was! > r.place ? 'ui-up' : 'ui-dn'}">${ui.icon(r.was! > r.place ? 'arrow_up' : 'arrow_down')}${num(Math.abs(r.was! - r.place))}</em>` : ''}${sum ? `<u>${r.gain === undefined || r.gain === 0 ? '' : `${typeof r.gain === 'number' ? '+' : ''}${esc(r.gain)}`}</u>` : ''}<b>${esc(typeof r.score === 'number' ? num(r.score) : r.score ?? '')}</b>`)
       if (r.color) e.style.setProperty('--c', r.color); const from = r.portrait; if (from !== undefined && !(from instanceof Entity && !from.alive)) ui.studio.portrait(null, from, `who:${r.name}`, from instanceof Entity)
       ui.face(e.querySelector<HTMLElement>('.ui-face')!, from === undefined && r.who || r.name, r.color, r.name); el.appendChild(e); return e
     })

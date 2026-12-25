@@ -12,6 +12,7 @@ import { bindingHtml, glyph, help, type HelpRow } from './glyphs'
 import type { PadFamily } from './gamepad'
 import { PadExtras } from './pads'
 import { hubSettings } from '../core/hub'
+import { t } from '../ui/lines'
 
 export type { ActionOptions, PadButton, Controller, HelpRow, TouchButtonOptions }
 export type { MenuKey } from './menu'
@@ -318,13 +319,13 @@ export class Inputs {
   /** The settings worth showing for the device in use: sliders have min, max and step, others choices; the rest are on or off. Read and write g.inputs.settings[id]. */
   options(player: Player = this.g.player): { id: keyof ControlSettings; label: string; min?: number; max?: number; step?: number; choices?: { id: string; label: string }[] }[] {
     const { extras } = this.devices, kind = this.devices.kind(player), look = this.usesLook && this.devices.view.turned, out: ReturnType<Inputs['options']> = [], own = kind === 'gamepad' && !hubSettings() ? player.pad.has : undefined
-    if (look) out.push({ id: 'sensitivity', label: 'Look speed', min: 0.3, max: 3, step: 0.1 }, { id: 'invert', label: 'Invert up and down' })
-    if (kind === 'touch' && (this.usesMove || this.actions.some((a) => a.touch))) out.push({ id: 'lefty', label: 'Left-handed' }, { id: 'touchSize', label: 'Button size', min: 0.7, max: 1.5, step: 0.1 })
-    if (kind === 'gamepad') out.push({ id: 'signs', label: 'Button signs', choices: [['auto', 'Automatic'], ['playstation', 'PlayStation'], ['xbox', 'Xbox'], ['nintendo', 'Nintendo']].map(([id, label]) => ({ id, label })) }, { id: 'rumble', label: 'Vibration', min: 0, max: 1, step: 0.1 })
-    if (kind === 'touch' && typeof navigator.vibrate === 'function' && (this.usesMove || this.actions.some((a) => a.touch))) out.push({ id: 'rumble', label: 'Vibration' })
-    if ((kind === 'touch' || kind === 'gamepad') && this.aimed && look) out.push({ id: 'assist', label: 'Aim help' })
-    if (own?.light) out.push({ id: 'light', label: 'Light of the controller' }); if (own?.triggers) out.push({ id: 'triggers', label: 'Triggers push back' })
-    if (extras.moves(player)) out.push({ id: 'motion', label: !look ? 'Steer by tilting' : this.devices.drives ? 'Aim and steer by tilting' : 'Aim by tilting', min: 0, max: 3, step: 0.5 })
+    if (look) out.push({ id: 'sensitivity', label: t`Look speed`, min: 0.3, max: 3, step: 0.1 }, { id: 'invert', label: t`Invert up and down` })
+    if (kind === 'touch' && (this.usesMove || this.actions.some((a) => a.touch))) out.push({ id: 'lefty', label: t`Left-handed` /* switch: the stick of a phone is on the right */ }, { id: 'touchSize', label: t`Button size` /* slider: the round buttons on a phone */, min: 0.7, max: 1.5, step: 0.1 })
+    if (kind === 'gamepad') out.push({ id: 'signs', label: t`Button signs` /* whose pictures stand for the buttons of a controller */, choices: [['auto', t`Automatic` /* the pictures of the controller that is there */], ['playstation', 'PlayStation'], ['xbox', 'Xbox'], ['nintendo', 'Nintendo']].map(([id, label]) => ({ id, label })) }, { id: 'rumble', label: t`Vibration` /* how much the controller shakes, or whether the phone does */, min: 0, max: 1, step: 0.1 })
+    if (kind === 'touch' && typeof navigator.vibrate === 'function' && (this.usesMove || this.actions.some((a) => a.touch))) out.push({ id: 'rumble', label: t`Vibration` })
+    if ((kind === 'touch' || kind === 'gamepad') && this.aimed && look) out.push({ id: 'assist', label: t`Aim help` /* switch: shots find their target more easily */ })
+    if (own?.light) out.push({ id: 'light', label: t`Light of the controller` }); if (own?.triggers) out.push({ id: 'triggers', label: t`Triggers push back` /* switch: the lower shoulder buttons of a controller resist the finger */ })
+    if (extras.moves(player)) out.push({ id: 'motion', label: !look ? t`Steer by tilting` /* the controller is held at a slant */ : this.devices.drives ? t`Aim and steer by tilting` : t`Aim by tilting` /* the controller is held at a slant */, min: 0, max: 3, step: 0.5 })
     return out
   }
   /** Every action and what it is on now, for a screen to change it: [{ action, label, key, pad }]. key and pad are HTML. */

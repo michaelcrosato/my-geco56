@@ -11,6 +11,7 @@ import type { Devices, Mix } from './devices'
 import { DUALSENSE, hid, HidLink, HubLink, isDualSense, SONY, type Extra, type Finger, type Link, type TriggerOptions } from './dualsense'
 import { PAD, type Pad } from './gamepad'
 import type { Player } from './input'
+import { t } from '../ui/lines'
 
 export type { TriggerOptions, Finger }
 export interface PadSoundOptions {
@@ -191,8 +192,8 @@ export class Extras {
   /** What stands in the settings beside switches and sliders: allowing a DualSense, and the microphone where a game listens. */
   rows(p: Player): Row[] {
     const pad = this.d.padOf(p), sony = this.d.kind(p) === 'gamepad' && !!pad && /0ce6|0df2|dualsense/i.test(pad.id), { hub } = this, out: Row[] = [], S = this.d.inputs.settings
-    if (sony && !this.of(pad) && (hub || hid())) out.push({ id: '$dualsense', icon: 'gamepad', label: 'Light, triggers and motion', note: () => this.no || 'The browser asks which controller it is', locked: !!hub && 'Connect it in the settings of 52in1', run: () => { void this.connect() } })
-    if (this.listens && (hub || navigator.mediaDevices)) out.push({ id: '$mic', icon: 'sound', label: 'Microphone', toggle: false, get: () => this.hears, set: (v: boolean) => { S.mic = v }, locked: () => !!hub && (hub.muted ? 'It is switched off at the controller' : hub.micLater ? 'Open the game again to use it' : !hub.mic && 'Allow it in the settings of 52in1, under Sound'), note: hub ? undefined : 'Only its loudness is used, and only here' })
+    if (sony && !this.of(pad) && (hub || hid())) out.push({ id: '$dualsense', icon: 'gamepad', label: t`Light, triggers and motion` /* button: allows the game to use what only a PlayStation 5 controller has */, note: () => this.no || t`The browser asks which controller it is`, locked: !!hub && t`Connect it in the settings of 52in1`, run: () => { void this.connect() } })
+    if (this.listens && (hub || navigator.mediaDevices)) out.push({ id: '$mic', icon: 'sound', label: t`Microphone` /* switch */, toggle: false, get: () => this.hears, set: (v: boolean) => { S.mic = v }, locked: () => !!hub && (hub.muted ? t`It is switched off at the controller` /* the microphone */ : hub.micLater ? t`Open the game again to use it` /* the microphone */ : !hub.mic && t`Allow it in the settings of 52in1, under Sound` /* the microphone */), note: hub ? undefined : t`Only its loudness is used, and only here` /* of what the microphone hears */ })
     return out
   }
 }

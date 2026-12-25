@@ -8,6 +8,7 @@ import { fail, report, suggest, warn } from '../core/errors'
 import { cook, polish, type RecipeOptions } from './dsp'
 import { SPEAKERS, VOICE_EFFECTS, VOICE_NAMES, lineName, type LineMeta, type Voiced, type VoiceEffect, type VoiceName } from './lines'
 import { Emitter, soft, type Mixer } from './mixer'
+import { pieces, sourceOf } from '../ui/lines'
 
 export type VoiceKind = 'man' | 'woman' | 'child' | 'elder' | 'giant' | 'robot' | 'ghost' | 'critter' | 'alien' | 'blip'
 export interface VoiceOptions {
@@ -65,19 +66,26 @@ export function syllable(kind: VoiceKind, vowel: string, onset: string): RecipeO
   if (onset === 'b') mouth.push({ wave: 'noise', seconds: 0.018, fade: 3, filter: 'band', cutoff: 1500 * m.throat, q: 0.8, volume: 0.3 })
   return { layers: mouth, filter: 'high', cutoff: 110 * m.throat, ...(m.o?.drive ? { drive: m.o.drive } : {}), ...(m.o?.tremolo ? { tremolo: m.o.tremolo } : {}), ...(m.o?.crush ? { crush: m.o.crush } : {}), ...(m.o?.room ? { room: m.o.room } : {}) }
 }
+/** What of a word is said at once: a syllable in Latin letters, two or three letters of other alphabets, a character of China, Japan or Korea, a whole letter where letters are built of parts, half a word where they join. */
+function bits(w: string): string[] {
+  const c = /[\p{L}\p{N}]/u.exec(w)?.[0]; if (!c) return []
+  if (/[\p{Script=Latin}\p{N}]/u.test(c)) return (w.toLowerCase().normalize('NFD').match(/[^aeiouy\W]*[aeiouy]+|[^aeiouy\W]+$|\d/g) ?? []).slice(0, 6)
+  if (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(c)) return w.match(/[\p{L}\p{N}]/gu) ?? []
+  if (/[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}]/u.test(c)) { const l = w.match(/\p{L}/gu) ?? []; return l.length > 4 ? [l[0]!, l[l.length >> 1]!] : [l[0]!] }
+  return /[\p{Script=Cyrillic}\p{Script=Greek}\p{Script=Armenian}\p{Script=Georgian}]/u.test(c) ? w.match(/\p{L}{1,3}/gu) ?? [] : pieces(w).filter((x) => /\p{L}/u.test(x))
+}
 /** What is said when: [time in seconds, syllable 0..19, semitones, loudness]. */
 export function speech(text: string, kind: VoiceKind, speed: number): { notes: [number, number, number, number][]; seconds: number } {
   const dice = new Rng(text), m = MOUTHS[kind], notes: [number, number, number, number][] = [], beat = 1 / (m.rate * speed); let t = 0
-  for (const s of text.match(/[^.!?…\n]+[.!?…\n]*/g) ?? []) {
-    const ask = /\?/.test(s), shout = /!/.test(s), words = s.trim().split(/\s+/), size = s.length; let done = 0
+  for (const s of text.match(/[^.!?…\n。！？।؟۔።]+[.!?…\n。！？।؟۔።]*/g) ?? []) {
+    const ask = /[?？؟]/.test(s), shout = /[!！]/.test(s), words = s.trim().split(/\s+/), size = s.length; let done = 0
     for (const w of words) {
-      const parts = w.toLowerCase().normalize('NFD').match(/[^aeiouy\W]*[aeiouy]+|[^aeiouy\W]+$|\d/g) ?? []
-      parts.slice(0, 6).forEach((p, i) => {
-        const v = (/[aeiouy]/.exec(p)?.[0] ?? VOWELS[p.charCodeAt(0) % 5]).replace('y', 'i'), c = p[0], on = /[bpdtgkcqj]/.test(c) ? 1 : /[sfzxhv]/.test(c) ? 2 : /[mnlrw]/.test(c) ? 3 : 0, u = done / size
+      bits(w).forEach((p, i) => {
+        const c = p[0], v = (/[aeiouy]/.exec(p)?.[0] ?? VOWELS[c.charCodeAt(0) % 5]).replace('y', 'i'), on = c > '\u024f' ? (c.charCodeAt(0) >> 2) % 4 : /[bpdtgkcqj]/.test(c) ? 1 : /[sfzxhv]/.test(c) ? 2 : /[mnlrw]/.test(c) ? 3 : 0, u = done / size
         const fall = (0.5 - u) * m.lively * 0.7, end = u > 0.72 ? (ask ? (u - 0.72) * 22 : -(u - 0.72) * 7) * (m.lively ? 1 : 0) : 0
         notes.push([t, on * 5 + VOWELS.indexOf(v), fall + end + (i === 0 ? m.lively * 0.28 : 0) + (dice.next() - 0.5) * m.lively * 0.8 + (shout ? 1.5 : 0), (i === 0 ? 1 : 0.8) * (shout ? 1.25 : 1)]); t += beat * (0.85 + dice.next() * 0.3); done += p.length
       })
-      done++; t += beat * (/[,;:]$/.test(w) ? 1.8 : 0.35)
+      done++; t += beat * (/[,;:，、；：،؛]$/.test(w) ? 1.8 : 0.35)
     }
     t += beat * 2.4
   }
@@ -150,14 +158,14 @@ function flat(g: Game, v: any, where: string, deep = 0): Voiced | undefined {
 /** How somebody speaks: with the voice named in the call, else their own, else the one the cast gives to their name, model or tag. Nothing when nobody has said. */
 export function voiced(g: Game, who: Entity | string, o: { voice?: any; as?: string; pace?: number; pitch?: number }, where: string): Voiced | undefined {
   const cast = g.config.cast ?? {}, find = (names: any[]) => { const n = names.find((x) => x && Object.hasOwn(cast, x)); return n && cast[n] }
-  const base = o.voice !== undefined ? flat(g, o.voice, where) : flat(g, who instanceof Entity ? (who as any).voice ?? find([who.name, (who as any).modelName, (who as any).made?.kind, ...who.tags]) : find([who || 'narrator']), where)
+  const base = o.voice !== undefined ? flat(g, o.voice, where) : flat(g, who instanceof Entity ? (who as any).voice ?? find([sourceOf(who.name), (who as any).modelName, (who as any).made?.kind, ...who.tags]) : find([sourceOf(who) || 'narrator']), where)
   const out: Voiced = { ...base, ...(o.as !== undefined ? { as: o.as } : {}), ...(o.pace !== undefined ? { pace: o.pace } : {}), ...(o.pitch !== undefined ? { pitch: o.pitch } : {}) }
   if (out.as !== undefined && !VOICE_EFFECTS.includes(out.as as any)) fail(`${where}: "as" cannot be "${out.as}".`, suggest(out.as, VOICE_EFFECTS))
   for (const k of ['pace', 'pitch'] as const) if (out[k] !== undefined && !(out[k]! >= 0.4 && out[k]! <= 2.5)) fail(`${where}: ${k} is ${out[k]}.`, '1 is natural. Use 0.5 to 2; 0.8 is much and 1.2 is much.')
   return out.voice === undefined ? undefined : out
 }
-/** The recording of a line, if there is one. */
-export const recorded = (g: Game, v: Voiced | undefined, text: string): [string, LineMeta] | undefined => { if (!v?.voice || !(v.voice in SPEAKERS)) return; const name = lineName(v, text), meta = g.assets.meta('voice', name) as any; return meta && [name, meta] }
+/** The recording of a line, if there is one. Whoever reads it in another language hears it as it was recorded. */
+export const recorded = (g: Game, v: Voiced | undefined, text: string): [string, LineMeta] | undefined => { if (!v?.voice || !(v.voice in SPEAKERS)) return; const name = lineName(v, sourceOf(text)), meta = g.assets.meta('voice', name) as any; return meta && [name, meta] }
 /** The babbling voice that comes closest to a recorded one. */
 export function standIn(v: Voiced): { kind: VoiceKind; pitch: number } {
   const s = SPEAKERS[v.voice as string]; if (!s) return { kind: v.voice as VoiceKind, pitch: v.pitch ?? 1 }
@@ -165,7 +173,8 @@ export function standIn(v: Voiced): { kind: VoiceKind; pitch: number } {
 }
 /** Speaks a line: the recording, or babble in its place. */
 export function utter(m: Mixer, text: string, v: Voiced, o: Omit<VoiceOptions, 'kind' | 'as'> & { near?: boolean }, where: string): Speech {
-  const { g } = m, rec = recorded(g, v, text), plain = text.replace(/\[\w+\]|:\w+:|\*/g, ''), as = standIn(v), made = rec ? undefined : speech(plain.slice(0, 600), as.kind, v.pace ?? 1), stretch = o.seconds && made ? Math.min(2.2, Math.max(0.45, o.seconds / made.seconds)) : 1, seconds = rec ? rec[1].dur : made!.seconds * stretch
+  const { g } = m, rec = recorded(g, v, text), bare = (s: string) => s.replace(/\[\w+\]|:\w+:|\*/g, '').slice(0, 600), plain = bare(text), own = bare(sourceOf(text)), as = standIn(v), made = rec ? undefined : speech(own, as.kind, v.pace ?? 1), stretch = o.seconds && made ? Math.min(2.2, Math.max(0.45, o.seconds / made.seconds)) : 1, seconds = rec ? rec[1].dur : made!.seconds * stretch
+  const said = made && plain !== own ? speech(plain, as.kind, v.pace ?? 1) : made // in another language it takes as long as in that of the source: all machines of a round wait the same time
   const at = o.at === undefined ? undefined : o.at instanceof Entity ? o.at.pos : toVec(o.at as Place, new Vector3(), (x, z) => g.groundAt(x, z), where), far = at && !o.near ? (m.listen(), m.ear(at)[0]) : -1; let lost = ((g as any).net?.progress ?? 1) < 1 || g.attract?.rushing ? 'off' : far >= (o.range ?? 45) ? 'far' : '' // who joins late runs through what they missed in silence
   // Three people at once can still be told apart. Of more, the farthest fall silent.
   if (!lost && far >= 0) { const crowd = [...m.talk].filter((t) => t.far >= 0).sort((a, b) => b.far - a.far); if (crowd.length > 2) { if (crowd[0].far > far) crowd[0].stop(); else lost = 'busy' } }
@@ -173,5 +182,5 @@ export function utter(m: Mixer, text: string, v: Voiced, o: Omit<VoiceOptions, '
   // The build tells what it could not record. What it did not notice shows here, with the exact text.
   const about: any = g.assets.manifest['data:voices']?.inline; if (!rec && v.voice && v.voice in SPEAKERS && about?.on && !about.open) warn(`${where}: "${text.length > 70 ? text.slice(0, 68) + ' …' : text}" has no recording in the voice of ${v.voice}, so it babbles. The build did not see that your code says this.`, `Give the text to the speaker in the cast: cast: { Name: { voice: '${v.voice}', lines: ['…'] } }. Whole texts in quotes, in tables or in g.say itself are found by themselves.`)
   if (lost) return { text, seconds, playing: false, level: 0, stop() { /* nothing was heard */ } }
-  return rec ? new Recording(m, text, rec[0], rec[1], o) : new Babble(m, text, seconds, made!.notes, stretch, as.kind, { ...o, pitch: as.pitch })
+  return rec ? new Recording(m, text, rec[0], rec[1], o) : new Babble(m, text, seconds, said!.notes, seconds / said!.seconds, as.kind, { ...o, pitch: as.pitch })
 }

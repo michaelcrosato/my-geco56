@@ -1,6 +1,7 @@
 // Keyboard and mouse. Keys are read by their place, so W A S D works on every layout; what is shown is the letter on the player's own key.
 import { WALK } from './actions'
 import type { Devices, Mix } from './devices'
+import { say, texts } from '../ui/lines'
 
 interface Switch { on: boolean; seen: boolean; queue: boolean[]; at: number; mute: boolean }
 /** Buttons that may go down and up again between two steps. Each step sees at most one change of each, so a quick tap is never lost. */
@@ -25,9 +26,13 @@ export class Switches {
   settle() { const now = performance.now(); for (const s of this.all.values()) { s.queue.length = 0; s.seen = s.on; s.mute = s.on && now - s.at < 600 } }
 }
 
-const NAMES: Record<string, string> = {
-  Space: 'Space', ShiftLeft: 'Shift', ShiftRight: 'Right Shift', ControlLeft: 'Ctrl', ControlRight: 'Right Ctrl', AltLeft: 'Alt', AltRight: 'Right Alt', CapsLock: 'Caps Lock', PageUp: 'Page Up', PageDown: 'Page Down',
-  Escape: 'Esc', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Comma: ',', Period: '.', Slash: '/', Semicolon: ';', Quote: "'", BracketLeft: '[', BracketRight: ']', Backslash: '\\', Minus: '-', Equal: '=', Backquote: '`',
+/** What stands on a key, or what everybody calls it. A translator leaves in English what keyboards in that country have in English. */
+const KEYS: Record<string, string> = texts({
+  Space: 'Space' /* the long key at the bottom of a keyboard */, Enter: 'Enter' /* a key */, Tab: 'Tab' /* a key */, Backspace: 'Backspace' /* a key */, Escape: 'Esc' /* a key */, ShiftLeft: 'Shift' /* a key */, ShiftRight: 'Right Shift' /* a key */, ControlLeft: 'Ctrl' /* a key */, ControlRight: 'Right Ctrl' /* a key */,
+  AltLeft: 'Alt' /* a key */, AltRight: 'Right Alt' /* a key */, CapsLock: 'Caps Lock' /* a key */, PageUp: 'Page Up' /* a key */, PageDown: 'Page Down' /* a key */, Home: 'Home' /* a key */, End: 'End' /* a key */, Insert: 'Insert' /* a key */, Delete: 'Delete' /* a key */,
+})
+const SIGNS: Record<string, string> = {
+  ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Comma: ',', Period: '.', Slash: '/', Semicolon: ';', Quote: "'", BracketLeft: '[', BracketRight: ']', Backslash: '\\', Minus: '-', Equal: '=', Backquote: '`',
   NumpadEnter: 'Num Enter', NumpadDecimal: 'Num .', NumpadAdd: 'Num +', NumpadSubtract: 'Num -', NumpadMultiply: 'Num *', NumpadDivide: 'Num /',
 }
 /** Is this a field for writing in? Then keys are letters, not controls. */
@@ -70,7 +75,7 @@ export class Keyboard {
     read(); kb?.addEventListener?.('layoutchange', read)
   }
   /** What is printed on a key of this player's keyboard. */
-  name(code: string) { return NAMES[code] ?? this.layout.get(code) ?? code.replace(/^(Key|Digit)/, '').replace(/^Numpad/, 'Num ') }
+  name(code: string): string { return Object.hasOwn(KEYS, code) ? say(KEYS[code]) : SIGNS[code] ?? this.layout.get(code) ?? code.replace(/^(Key|Digit)/, '').replace(/^Numpad/, 'Num ') }
   /** Works out which keys walk: all of W A S D and the arrows, less those the game uses for something else. */
   bind() {
     const taken = new Set(this.d.inputs.actions.filter((a) => a.name !== 'gas' && a.name !== 'brake').flatMap((a) => a.keys)), [w, a, s, d] = WALK.left, [u, l, dn, r] = WALK.right, free = (...k: string[]) => k.map((c) => taken.has(c) ? '' : c)

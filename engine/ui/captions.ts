@@ -5,13 +5,14 @@ import { Entity } from '../core/entity'
 import { angleTo, yawOf } from '../core/math'
 import type { Player } from '../input/input'
 import { div, esc } from './ui'
+import { sourceOf, t } from './lines'
 
 /** What a sound is called, by its name. The first that fits counts; '' is not worth a word. */
 const WORDS: [RegExp, string][] = [
   [/^(ui_|use$|swing|whoosh|swoosh|sword|hit|block|parry|hurt|jump|pickup|coin|gem|heart|reload|gun_|draw_|shell|cloth|cape|click|switch$|flesh|gore|splat|stab|punch|impact_|falling|loop|muzzle|land|pop|blip|beep|tick)/, ''],
-  [/foot|step/, 'steps'], [/growl|snarl/, 'growling'], [/scream|screech|shriek/, 'a scream'], [/roar/, 'a roar'], [/moan|zombie|groan/, 'moaning'], [/gasp|breath|pant/, 'breathing'], [/whisper/, 'whispering'], [/laugh|giggle/, 'laughter'], [/cry|sob|weep/, 'crying'], [/die|death/, 'a last cry'],
-  [/knock/, 'knocking'], [/creak/, 'creaking'], [/unlock|lock/, 'a lock'], [/door|gate|cabinet|drawer|locker/, 'a door'], [/shutter/, 'a shutter'], [/break_glass|glass|bottle/, 'glass breaks'], [/break_wood|wood_break/, 'wood splinters'],
-  [/(gun|pistol|rifle|revolver|smg)_(cycle|down|up|mag|slide|bolt|safety|dry|hammer|cylinder|pump|shell|load|empty|reload)/, ''] /* a gun in somebody's hands, or a generator that sounds like one */, [/shot|gun|pistol|rifle|revolver|smg|shotgun|sniper/, 'a shot'], [/explo|blast|bomb/, 'an explosion'], [/thunder/, 'thunder'], [/phone|ring/, 'a telephone'], [/radio|static/, 'a radio'], [/bell|toll|gong/, 'a bell'], [/alarm|siren/, 'an alarm'], [/drip/, 'dripping'], [/dog|bark|hound/, 'a dog'], [/rat|squeak|scratch/, 'scratching'], [/hiss/, 'hissing'], [/monster|creature|beast/, 'growling'], [/fall|collapse|drop/, 'something falls'], [/chain/, 'chains'], [/saw|drill|engine|generator|machine/, 'a machine'], [/metal|clank|clang|pipe/, 'metal'], [/stone|rubble|debris/, 'falling stones'], [/thud|impact|crash|bang|slam/, 'a thud'], [/music_box|musicbox/, 'a music box'], [/piano/, 'a piano'],
+  [/foot|step/, t`steps`], [/growl|snarl/, t`growling`], [/scream|screech|shriek/, t`a scream`], [/roar/, t`a roar`], [/moan|zombie|groan/, t`moaning`], [/gasp|breath|pant/, t`breathing`], [/whisper/, t`whispering`], [/laugh|giggle/, t`laughter`], [/cry|sob|weep/, t`crying`], [/die|death/, t`a last cry`],
+  [/knock/, t`knocking`], [/creak/, t`creaking`], [/unlock|lock/, t`a lock`], [/door|gate|cabinet|drawer|locker/, t`a door`], [/shutter/, t`a shutter`], [/break_glass|glass|bottle/, t`glass breaks`], [/break_wood|wood_break/, t`wood splinters`],
+  [/(gun|pistol|rifle|revolver|smg)_(cycle|down|up|mag|slide|bolt|safety|dry|hammer|cylinder|pump|shell|load|empty|reload)/, ''] /* a gun in somebody's hands, or a generator that sounds like one */, [/shot|gun|pistol|rifle|revolver|smg|shotgun|sniper/, t`a shot`], [/explo|blast|bomb/, t`an explosion`], [/thunder/, t`thunder`], [/phone|ring/, t`a telephone`], [/radio|static/, t`a radio`], [/bell|toll|gong/, t`a bell`], [/alarm|siren/, t`an alarm`], [/drip/, t`dripping`], [/dog|bark|hound/, t`a dog`], [/rat|squeak|scratch/, t`scratching`], [/hiss/, t`hissing`], [/monster|creature|beast/, t`growling`], [/fall|collapse|drop/, t`something falls`], [/chain/, t`chains`], [/saw|drill|engine|generator|machine/, t`a machine`], [/metal|clank|clang|pipe/, t`metal`], [/stone|rubble|debris/, t`falling stones`], [/thud|impact|crash|bang|slam/, t`a thud`], [/music_box|musicbox/, t`a music box`], [/piano/, t`a piano`],
 ]
 export const wordFor = (name: string) => { for (const [r, w] of WORDS) if (r.test(name)) return w; return '' }
 /** What is worth telling from anybody: 3 a voice or a danger, 2 a door, 1 something that falls. The rest only counts when it comes from somebody who hunts. */
@@ -28,7 +29,7 @@ export class Captions {
   /** Written unless switched off in the look horror, and wherever somebody asks for it. */
   get on(): boolean { const { g } = this; return (g.save.$captions ?? g.render.lookName === 'horror') && !g.demo && g.sceneName !== 'title' }
   private hear(name: string, o: any) {
-    const { g } = this, at = o.at, e = at instanceof Entity ? at : undefined, own = (g.config.menu || undefined)?.words, base = wordFor(name.toLowerCase()); if (!base) return; const word = own?.[base] ?? base
+    const { g } = this, at = o.at, e = at instanceof Entity ? at : undefined, text = wordFor(name.toLowerCase()), base = sourceOf(text); if (!base) return; const word = (g.config.menu || undefined)?.words?.[base] ?? text
     for (const p of g.players) {
       const me = p.entity; if (!p.local || p.bot || !me || e === me || (e as any)?.parent === me) continue; const where = () => { if (e) return e.pos; return Array.isArray(at) ? _v.set(at[0], at.length > 2 ? at[1] : me.pos.y, at[at.length - 1]) : at?.x !== undefined ? _v.copy(at) : undefined }, q = where(); if (!q) continue
       const hunter = !!e?.brain && e.brain.hostile(me), rank = hunter ? 4 : WEIGHT[base] ?? 0; if (!rank) continue

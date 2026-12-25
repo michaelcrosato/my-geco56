@@ -3,6 +3,7 @@ import type { HelpRow } from '../input/input'
 import type { Shell } from './shell'
 import { check } from '../core/errors'
 import { div, esc } from './ui'
+import { shown } from './lines'
 
 export interface HowtoCardOptions {
   /** A word or two. */
@@ -20,13 +21,13 @@ export interface HowtoCardOptions {
 /** What the moves of characters are called, where the action has another name. */
 const MOVES: Record<string, string[]> = { move: ['run', 'walk'], fire: ['shoot', 'aim'], aim: ['aim', 'rifle_aim'], dash: ['dash_attack', 'sprint', 'run'], heavy: ['heavy', 'attack3', 'attack2'], sprint: ['sprint', 'run'], crouch: ['crouch', 'crouch_walk'], interact: ['interact', 'pickup'], grab: ['pickup'], light: ['interact'], taunt: ['cheer', 'wave'], heal: ['drink'], special: ['cast_big', 'spin', 'cast'], melee: ['punch'], grenade: ['throw'], shove: ['push', 'punch'], shoot: ['kick', 'shoot'], pass: ['kick'] }
 /** Cuts a long text into its sentences. */
-const lines = (t: string) => t.length < 100 ? [t] : (t.match(/.+?(?:[.!?]["”’)*]*(?=\s)|$)/gs) ?? [t]).map((s) => s.trim()).filter(Boolean)
+const lines = (t: string) => t.length < 100 ? [t] : (t.match(/.+?(?:[.!?؟۔।]["”’)*]*(?=\s)|[。！？][”’」）*]*|$)/gs) ?? [t]).map((s) => s.trim()).filter(Boolean)
 
 /** Fills the sheet. Gives a function that puts the pictures in once it stands. */
 export function howto(S: Shell, body: HTMLElement) {
   const { ui, g } = S, rows = g.inputs.help().filter((r) => r.action !== 'pause'), given = [S.o.howto ?? []].flat() as (string | HowtoCardOptions)[], own = given.filter((x): x is HowtoCardOptions => typeof x === 'object').map((x) => check(x, 'HowtoCardOptions', 'game({ menu }) → howto'))
   // A sentence about a button belongs on the card of that button. The first one about none is what the game is about.
-  const told = new Map<string, string[]>(), rest: string[] = []; for (const t of given.filter((x): x is string => typeof x === 'string').flatMap(lines)) { const at = [...t.matchAll(/\[(\w+)\]/g)].map((m) => m[1]).filter((n) => rows.some((r) => r.action === n)); if (new Set(at).size === 1 && (told.get(at[0])?.join(' ').length ?? 0) + t.length < 150) told.set(at[0], [...told.get(at[0]) ?? [], t]); else rest.push(t) }
+  const told = new Map<string, string[]>(), rest: string[] = []; for (const t of given.filter((x): x is string => typeof x === 'string').map(shown).flatMap(lines)) { const at = [...t.matchAll(/\[(\w+)\]/g)].map((m) => m[1]).filter((n) => rows.some((r) => r.action === n)); if (new Set(at).size === 1 && (told.get(at[0])?.join(' ').length ?? 0) + t.length < 150) told.set(at[0], [...told.get(at[0]) ?? [], t]); else rest.push(t) }
   const goal = g.hud?.aim, lead = rest.length && !/\[\w+\]/.test(rest[0]) ? rest.shift()! : goal; if (goal && lead !== goal && !rest.length && !told.size) rest.unshift(goal)
   const hero: any = g.player?.entity, acts = hero?.alive && typeof hero.can === 'function', pose = (a: string) => acts ? (MOVES[a] ?? [a]).concat(a).find((m) => hero.can(m)) : undefined, posed = rows.filter((r) => pose(r.action)).length > 1
   const group = (k: string) => div('ui-group', esc(k)), list = (cls: string) => div(`ui-how-cards ${cls}`), jobs: (() => void)[] = []

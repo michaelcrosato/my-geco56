@@ -7,6 +7,7 @@ import { clamp, wrapAngle } from '../core/math'
 import { iconHtml } from './glyphs'
 import { shapeStick } from './gamepad'
 import { Switches } from './keyboard'
+import { shown, t } from '../ui/lines'
 
 export interface Spot { x: number; y: number; r: number }
 export interface TouchRoom {
@@ -125,7 +126,7 @@ export class Touch {
     // Without a gun the hand is what the thumb needs most.
     if (this.idle.has('fire')) { const i = acts.findIndex((a) => a.name === 'interact'); if (i > 0) acts.unshift(...acts.splice(i, 1)) }
     const { shown, folded, more } = foldButtons(acts), button = (a: Action, o: Partial<Button> = {}): Button => ({ a, el: make(`geco-btn${a.quiet && !o.fold ? ' ui-quiet' : ''}${o.fold ? ' ui-fold' : ''}`), spot: { x: 0, y: 0, r: 0 }, on: false, finger: 0, uses: 0, look: {}, html: '', ...o }); this.open = false; this.el.classList.remove('geco-open')
-    this.buttons = shown.map((a) => button(a)); if (more) { const b = button({ name: '$more', label: (this.d.g.config as any).menu?.words?.more ?? 'More', icon: 'more', touch: 'small', quiet: more === 'quiet', toggle: false, aim: false, ownIcon: false } as Action, { more: true }); if (more === 'loud') this.buttons.splice(4, 0, b); else this.buttons.push(b) }
+    this.buttons = shown.map((a) => button(a)); if (more) { const b = button({ name: '$more', label: (this.d.g.config as any).menu?.words?.more ?? t`More`, icon: 'more', touch: 'small', quiet: more === 'quiet', toggle: false, aim: false, ownIcon: false } as Action, { more: true }); if (more === 'loud') this.buttons.splice(4, 0, b); else this.buttons.push(b) }
     this.buttons.push(...folded.map((a) => button(a, { fold: true })))
     for (const b of this.buttons) { const o = was.get(b.a.name); if (keep && o) { b.look = o.look; b.uses = o.uses } else if (keep && !b.more) b.el.classList.add('ui-fresh'); this.draw(b) }
     this.place(keep)
@@ -141,8 +142,10 @@ export class Touch {
   private get hasStick() { return this.d.inputs.usesMove }
   /** A new scene starts with every button there and ready. */
   reset() { this.early = true; this.wait = 0; this.release(); this.unfold(false); this.offered = undefined; for (const b of this.buttons) { b.look = {}; this.draw(b) } }
+  /** Writes the words of all buttons again, in the language of now. */
+  reword() { for (const b of this.buttons) { b.html = ''; this.draw(b) } }
   private draw(b: Button) {
-    const { icon, label, count, ready, glow, show } = b.look, word = label ?? b.a.label, pic = b.more ? DOTS : iconHtml(this.d.g, icon ?? b.a.icon, !icon && !b.a.ownIcon)
+    const { icon, label, count, ready, glow, show } = b.look, word = shown(label ?? b.a.label), pic = b.more ? DOTS : iconHtml(this.d.g, icon ?? b.a.icon, !icon && !b.a.ownIcon)
     // A long name goes on two lines under the picture.
     const brief = word.length > 9 && word.includes(' ') ? halves(word) : word, two = brief.includes('\n'), small = word.length > 7 ? ' ui-small' : ''
     const face = pic ? `${pic}<span${two ? ' class="ui-two"' : ''}>${esc(brief)}</span>` : `<em class="ui-word${small}">${esc(word)}</em>`, badge = count === undefined || count === '' ? '' : `<s>${esc(String(count))}</s>`
@@ -176,7 +179,7 @@ export class Touch {
   offer(what: { action: string; label: string; hold?: number; got?: () => number } | null) {
     this.got = what?.got
     if (this.offered && this.offered !== what?.action) this.look(this.offered, { label: undefined, glow: false, hold: undefined })
-    if (what) this.look(what.action, { label: what.hold ? `Hold: ${what.label}` : what.label, glow: true, hold: what.hold }); this.offered = what?.action; return !what || this.buttons.some((b) => b.a.name === what.action)
+    if (what) this.look(what.action, { label: what.hold ? t`Hold: ${what.label}` /* on a round button: a finger stays on it */ : what.label, glow: true, hold: what.hold }); this.offered = what?.action; return !what || this.buttons.some((b) => b.a.name === what.action)
   }
   /** Finds the room there is and puts everything in it. */
   place(keep = false) {

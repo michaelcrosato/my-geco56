@@ -14,6 +14,7 @@ import { splitTitle } from './letters'
 import type { Layer } from './nav'
 import type { Shell } from './shell'
 import { div, esc } from './ui'
+import { shown } from './lines'
 
 export type { ClipShot, ClipView }
 export interface ClipOptions {
@@ -197,7 +198,7 @@ export class Attract {
   /** The lines at the bottom: what there is to see, and on the title how to get in. */
   private sign(s: Showing) {
     const { g } = this, { ui } = g, cap = s.clip.caption, kind = g.inputs.devices.kind(g.player); if (!cap && !s.round) return
-    const el = this.el = div('ui-attract', `${cap ? `<p class="ui-attract-text">${ui.rich(cap)}</p>` : ''}${s.round ? `<p class="ui-attract-key"><b>${esc(splitTitle(g.config.title)[0])}</b><span>${esc(ui.shell.word(kind === 'touch' ? 'anywhere' : kind === 'gamepad' ? 'anybutton' : 'anykey'))}</span></p>` : ''}`); el.dataset.layer = ''; ui.el.insertBefore(el, ui.el.querySelector(':scope>.ui-wipe')); for (const h of ui.huds) h.dirty = true
+    const el = this.el = div('ui-attract', `${cap ? `<p class="ui-attract-text">${ui.rich(cap)}</p>` : ''}${s.round ? `<p class="ui-attract-key"><b>${esc(splitTitle(shown(g.config.title))[0])}</b><span>${esc(ui.shell.word(kind === 'touch' ? 'anywhere' : kind === 'gamepad' ? 'anybutton' : 'anykey'))}</span></p>` : ''}`); el.dataset.layer = ''; ui.el.insertBefore(el, ui.el.querySelector(':scope>.ui-wipe')); for (const h of ui.huds) h.dirty = true
   }
 }
 
