@@ -20,7 +20,7 @@ const BLOWS = ['attack', 'shove', 'push', 'bump', 'slap', 'heavy', 'punch', 'kic
 /** What it keeps in mind from step to step. */
 interface Mind {
   age: number; beat: number; foe?: Entity; side: number; think: number; item?: Entity; rest: number; wound: number; want: number; err: number; errT: number
-  hop?: { lead: number; miss: boolean; wise: boolean }; hopped: number; seen: Map<object, number>; to?: Vector3; toT: number; roam?: { x: number; z: number; t: number }; fell: number; duck: number; dir: { x: number; z: number }; hold: string[]; panic: number
+  hop?: { lead: number; miss: boolean; wise: boolean }; hopped: number; seen: Map<object, number>; to?: Vector3; toT: number; roam?: { x: number; z: number; t: number }; fell: number; duck: number; /** Where a leap is to end. */ land?: { x: number; z: number }; dir: { x: number; z: number }; hold: string[]; panic: number
 }
 const _mid = new Vector3(), _w = new Vector3()
 
@@ -34,9 +34,10 @@ export function brawl(a: Autopilot, o: BotOptions, dt: number, mem: Partial<Mind
   const noticed = (t: object, miss: number) => { let at = m.seen.get(t); if (at === undefined) { if (m.seen.size > 40) m.seen.clear(); m.seen.set(t, at = dice(miss) ? Infinity : now + (1 - k) * (0.12 + 0.4 * g.rng.next())) } return at <= now }
   const marks = a.ai.dangers.filter((t: Telegraph) => t._on !== e && t.from !== e && !(t.from?.team && t.from.team === e.team) && t.until - now < 1.8 && noticed(t, (1 - k) * 0.4)), hot = (X: number, Z: number, soon: number) => !!o.avoid?.(X, Z) || marks.some((t) => t.has([X, y, Z], R + 0.2)) || k > 0.2 && F.hot(X, y, Z, R, soon * k)
 
-  // ---- off the floor: back to it, by whatever means there are ----
+  // ---- in the air: to where it meant to land, or back to the floor by whatever means there are ----
+  if (!grounded && m.land && now - m.hopped < 1 && firm(m.land.x, m.land.z, 0.3)) { const dx = m.land.x - x, dz = m.land.z - z; go(dx, dz, [], now - m.hopped < 0.3 ? ['jump'] : []); return } if (grounded && now - m.hopped > 0.2) m.land = undefined
   if (!grounded && !firm(x, z, 0)) {
-    if (now - m.toT > 0.25) { m.to = refuge(); m.toT = now } const to = m.to!, tries = [has('jump') && v.y < 0 && now - m.fell > 0.3 ? 'jump' : '', has('dash') && v.y < 1 && y < to.y + 0.4 && now - m.fell > 0.9 && dice(0.05 + 0.2 * k) ? 'dash' : ''].filter(Boolean); if (tries.length) m.fell = now
+    if (now - m.toT > 0.25) { m.to = refuge(); m.toT = now } const to = m.to!, tries = [has('jump') && v.y < 0 && now - m.fell > 0.3 ? 'jump' : '', has('dash') && v.y < 1 && Math.abs(y - to.y) < 0.45 && !((F.nearest(e.pos)?.lowest ?? y) < y - 1) /* there is no other storey to land on */ && now - m.fell > 0.9 && dice(0.05 + 0.2 * k) ? 'dash' : ''].filter(Boolean); if (tries.length) m.fell = now
     go(to.x - x, to.z - z, tries, has('jump') ? ['jump'] : []); return
   }
   // ---- something low comes round: up, at the right moment ----
@@ -57,21 +58,22 @@ export function brawl(a: Autopilot, o: BotOptions, dt: number, mem: Partial<Mind
     let l = Math.hypot(dx, dz); if (l < 0.05) { go(-wind.x, -wind.z, list, hold); return true } dx = dx / l - wind.x * 0.22; dz = dz / l - wind.z * 0.22; l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; const far = 1.7 - 0.5 * (1 - k)
     for (const t of TURNS) { const s = Math.sin(t), c = Math.cos(t), X = dx * c + dz * s, Z = dz * c - dx * s, nx = x + X * 0.9 + v.x * slide, nz = z + Z * 0.9 + v.z * slide; if (!firm(nx, nz, 0.45) || !firm(x + X * far, z + Z * far, 0.35) || k > 0.25 && hot(nx, nz, 0.4)) continue; go(X, Z, t ? list.filter((n) => n !== 'dash') : list, hold); return !t }
     // Over a gap, if there is ground behind it.
-    if (has('jump') && grounded && now - m.hopped > 0.6) for (const t of TURNS) { const s = Math.sin(t), c = Math.cos(t), X = dx * c + dz * s, Z = dz * c - dx * s; if (firm(x + X * 2.7, z + Z * 2.7, 0.8) && firm(x + X * 3.3, z + Z * 3.3, 0.8)) { m.hopped = now; go(X, Z, ['jump'], ['jump']); return false } }
+    if (has('jump') && grounded && now - m.hopped > 0.6) for (const t of TURNS) { const s = Math.sin(t), c = Math.cos(t), X = dx * c + dz * s, Z = dz * c - dx * s; if (firm(x + X * 2.7, z + Z * 2.7, 0.8) && firm(x + X * 3.3, z + Z * 3.3, 0.8)) { m.hopped = now; m.land = { x: x + X * 3, z: z + Z * 3 }; go(X, Z, ['jump'], ['jump']); return false } }
     const to = refuge(); go(to.x - x, to.z - z, [], hold); return false
   }
 
-  // ---- thrown, and on the way over the edge: against it with all there is ----
-  if (grounded && speed > (e.speed ?? 5) * 1.15) {
-    const far = speed * speed / (2 * (grip < 1 ? 3 + 11 * grip : 14)), nx = x + v.x / speed * far, nz = z + v.z / speed * far
-    if (!firm(nx, nz, 0.3)) { m.wound = 0; const bx = mid.x - x, bz = mid.z - z, b = Math.hypot(bx, bz) || 1; go(-v.x / speed + bx / b * 0.6, -v.z / speed + bz / b * 0.6, has('dash') && now - m.fell > 0.8 && dice(0.1 + 0.8 * k * k) ? (m.fell = now, ['dash']) : []); return }
+  // ---- thrown, or too quick, and on the way over the edge: against it with all there is ----
+  const going = grounded && !firm(x, z, 0.5 + 0.25 * k), thrown = speed > (e.speed ?? 5) * 1.15
+  if (grounded && (thrown || !going && k > 0.3 && speed > (e.speed ?? 5) * 0.6)) {
+    const far = speed * speed / (2 * (grip < 1 ? 3 + 11 * grip : 14)) + (thrown ? 0 : 0.2), nx = x + v.x / speed * far, nz = z + v.z / speed * far
+    if (!firm(nx, nz, 0.3)) { m.wound = 0; const bx = mid.x - x, bz = mid.z - z, b = Math.hypot(bx, bz) || 1; go(-v.x / speed + bx / b * 0.6, -v.z / speed + bz / b * 0.6, thrown && has('dash') && now - m.fell > 0.8 && dice(0.1 + 0.8 * k * k) ? (m.fell = now, ['dash']) : []); return }
   }
   // ---- the ground goes, or something lands here ----
-  const going = grounded && !firm(x, z, 0.5 + 0.25 * k), lands = hot(x, z, 1.3)
+  const lands = hot(x, z, 1.3)
   if (going || lands) {
     const key = going && F.floors.map((f: any) => f.at?.([x, y, z])).find(Boolean); if (key && !noticed(key, 0)) { press([]); return } if (going && k < 0.55 && dice((1 - k) * 0.05)) { m.panic = now + 0.22; go(g.range(-1, 1), g.range(-1, 1)); return }
-    if (now - m.toT > 0.2) { m.to = refuge(); m.toT = now } const to = m.to!, dx = to.x - x, dz = to.z - z, d = Math.hypot(dx, dz) || 1, gap = d > 1.3 && !firm(x + dx / d * 0.95, z + dz / d * 0.95, 0.1), near = foe(R + 1.4)
-    m.wound = 0; go(dx, dz, gap && has('jump') && grounded && now - m.hopped > 0.5 ? (m.hopped = now, ['jump']) : near && m.rest <= 0 && blowOf() !== 'dash' && dice(0.3 * k) ? strikeNow() : [], has('jump') && now - m.hopped < 0.3 ? ['jump'] : []); return
+    if (now - m.toT > 0.2) { m.to = refuge(); m.toT = now } const to = m.to!, dx = to.x - x, dz = to.z - z, d = Math.hypot(dx, dz) || 1, gap = d > 1.3 && !firm(x + dx / d * 0.95, z + dz / d * 0.95, 0.1), /* the sharp ones leap from piece to piece: what they fly over stays */ leap = going && !lands && d > 0.9 && (v.x * dx + v.z * dz) / d > (e.speed ?? 5) * 0.7 && dice(0.35 * k) && [2.3, 2.9, 3.5].every((q) => firm(x + dx / d * q, z + dz / d * q, 0.9)), near = foe(R + 1.4)
+    m.wound = 0; go(dx - v.x * 0.2 * k, dz - v.z * 0.2 * k /* so as not to run past it */, (gap || leap) && has('jump') && grounded && now - m.hopped > 0.5 ? (m.hopped = now, m.land = leap ? { x: x + dx / d * 2.9, z: z + dz / d * 2.9 } : { x: to.x, z: to.z }, ['jump']) : near && m.rest <= 0 && blowOf() !== 'dash' && dice(0.3 * k) ? strikeNow() : [], has('jump') && now - m.hopped < 0.3 ? ['jump'] : []); return
   }
 
   // ---- whom, and what ----

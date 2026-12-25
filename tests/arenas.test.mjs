@@ -33,9 +33,14 @@ test('pieces warn, fall and come back; the floor knows what will hold, and one f
   assert.ok(r.went > 4 && r.side < 0.02 && r.high < 0.02, say); assert.deepEqual(await s.errors(), [])
 })
 
-test('whoever is too big for a gap can jump out of it', async () => {
-  const s = await play(`for (const x of [-3, 3]) g.box({ pos: [x, -0.5, 0], size: [5.2, 1, 8] }); g.state.a = g.creature('pig', { pos: [0, 0.4, 0], ${BALL} })`)
-  const r = await s.eval(async (g) => { const G = window.__geco, a = g.state.a; await G.tick(90); const low = a.pos.y, on = a.grounded; a.jump(); let top = 0; for (let i = 0; i < 40; i++) { await G.tick(1); top = Math.max(top, a.pos.y) } return { low, on, top, r: a.radius } }); assert.ok(r.low > -1 && r.on && r.top > r.low + 0.8, JSON.stringify(r)); assert.deepEqual(await s.errors(), [])
+test('whoever is too big for a gap can jump out of it, and nobody stays hanging on the rim of a hole', async () => {
+  const s = await play(`for (const x of [-3, 3]) g.box({ pos: [x, -0.5, 0], size: [5.2, 1, 8] }); g.state.a = g.creature('pig', { pos: [0, 0.4, 0], ${BALL} })
+    const f = g.floor({ at: [60, 0, 0], size: [40, 40], pieces: 1.7 }), holes = f.pieces.filter((p) => p.i % 9 === 0 && Math.hypot(p.x, p.z) < 16); f.drop(holes, { warn: 0 }); g.state.F = footingOf(g); g.state.l = []
+    g.after(0.2, () => holes.forEach((p, i) => { const a = i * 2.4, d = 0.45 + i % 5 * 0.09, e = g.creature('panda', { pos: [60 + p.x + Math.sin(a) * d, 0.25, p.z + Math.cos(a) * d], ${BALL} }); e.move({ x: Math.sin(a), z: Math.cos(a) }); g.state.l.push(e) }))`, { imports: 'footingOf' })
+  const r = await s.eval(async (g) => {
+    const G = window.__geco, { a, l, F } = g.state; await G.tick(90); const low = a.pos.y, on = a.grounded; a.jump(); let top = 0; for (let i = 0; i < 40; i++) { await G.tick(1); top = Math.max(top, a.pos.y) }
+    const still = l.map(() => 0); let most = 0; for (let i = 0; i < 180; i++) { await G.tick(1); l.forEach((e, k) => { still[k] = e.pos.y > -1 && !F.firm(e.pos.x, e.pos.y, e.pos.z) && Math.hypot(e.vel.x, e.vel.z) < 0.3 ? still[k] + 1 : 0; most = Math.max(most, still[k]) }) } return { low, on, top, n: l.length, most }
+  }); assert.ok(r.low > -1 && r.on && r.top > r.low + 0.8, JSON.stringify(r)); assert.ok(r.n > 10 && r.most < 60, JSON.stringify(r)); assert.deepEqual(await s.errors(), [])
 })
 
 test('every danger strikes who stands still, says so before, and leaves alone who jumps or is not in its way', async () => {
