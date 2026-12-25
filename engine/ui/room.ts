@@ -9,7 +9,7 @@ export interface FreeRect { left: number; top: number; right: number; bottom: nu
 export const RANK = { part: 5, alarm: 4, speech: 3, news: 2, title: 1 } as const
 
 interface Held extends Box { who: object | string; rank: number; stays: boolean }
-export interface Wish { /** Where it would like to stand: its left upper corner. */ x: number; y: number; /** What a pixel aside costs, and one down or up. */ side?: number; down?: number; up?: number; gap?: number }
+export interface Wish { /** Where it would like to stand: its left upper corner. */ x: number; y: number; /** What a pixel aside costs, and one down or up. Infinity: it does not go there at all. */ side?: number; down?: number; up?: number; gap?: number }
 /** What takes the width it gets asks for a row: from the top down, or from the bottom up. */
 export interface RowWish { from: number; up?: boolean; /** It goes no further than this. */ till: number; mid: number; most: number; least: number; /** What a pixel off the middle costs, against one further into the picture. */ aside?: number; gap?: number }
 export interface Row extends Box { /** What it was allowed to take. */ width: number }
@@ -42,8 +42,8 @@ export class Room {
     const { side = 1, down = 1, up = down, gap = 8 } = wish, xs = [Math.max(area.l, Math.min(wish.x, area.r - w))], ys = [Math.max(area.t, Math.min(wish.y, area.b - h))]; for (const s of walls) { xs.push(s.r + gap, s.l - gap - w); ys.push(s.b + gap, s.t - gap - h) }
     let best: { x: number; y: number; far: number } | undefined, least = Infinity
     for (const x of xs) {
-      const dx = Math.abs(x - wish.x) * side; if (dx >= least || x < area.l - 0.5 || x + w > area.r + 0.5) continue
-      for (const y of ys) { const far = dx + (y > wish.y ? (y - wish.y) * down : (wish.y - y) * up); if (far >= least || y < area.t - 0.5 || y + h > area.b + 0.5 || all.some((s) => x < s.r + gap - 0.5 && x + w > s.l - gap + 0.5 && y < s.b + gap - 0.5 && y + h > s.t - gap + 0.5)) continue; least = far; best = { x, y, far } }
+      const dx = x === wish.x ? 0 : Math.abs(x - wish.x) * side; if (dx >= least || x < area.l - 0.5 || x + w > area.r + 0.5) continue
+      for (const y of ys) { const far = dx + (y > wish.y ? (y - wish.y) * down : y < wish.y ? (wish.y - y) * up : 0); if (far >= least || y < area.t - 0.5 || y + h > area.b + 0.5 || all.some((s) => x < s.r + gap - 0.5 && x + w > s.l - gap + 0.5 && y < s.b + gap - 0.5 && y + h > s.t - gap + 0.5)) continue; least = far; best = { x, y, far } }
     }
     return best
   }
@@ -56,7 +56,7 @@ export class Room {
     for (const y of rows) {
       const far = Math.abs(y - from); if (far >= low) break; let l = area.l; const thin = walls.filter((s) => up ? s.b > y - 3 * gap && s.t < y + gap : s.t < y + 3 * gap && s.b > y - gap).sort((a, b) => a.l - b.l)
       for (const s of [...thin, undefined]) {
-        const r = s ? s.l - gap : area.r; if (r - l >= least) { const width = Math.min(most, r - l), { w, h } = sized(width), top = up ? y - h : y, p = this.find({ l, t: area.t, r, b: area.b }, w, h, { x: Math.min(Math.max(mid - w / 2, l), r - w), y: top, down: 1e6, gap }, walls); if (p && Math.abs(p.y - top) < 1) { const cost = far + h + Math.abs(p.x + w / 2 - mid) * aside; if (cost < low) { low = cost; best = { width: Math.floor(width), l: p.x, t: p.y, r: p.x + w, b: p.y + h } } } }
+        const r = s ? s.l - gap : area.r; if (r - l >= least) { const width = Math.min(most, r - l), { w, h } = sized(width), top = up ? y - h : y, p = this.find({ l, t: area.t, r, b: area.b }, w, h, { x: Math.min(Math.max(mid - w / 2, l), r - w), y: top, down: Infinity, gap }, walls); if (p) { const cost = far + h + Math.abs(p.x + w / 2 - mid) * aside; if (cost < low) { low = cost; best = { width: Math.floor(width), l: p.x, t: p.y, r: p.x + w, b: p.y + h } } } }
         if (s) l = Math.max(l, s.r + gap)
       }
     } return best

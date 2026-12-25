@@ -12,6 +12,8 @@ export interface Card {
   /** Pictures can be packed to a quarter of their size on it, while the game loads: see pack.ts. Where the processor draws, that would take too long. */ packs: boolean
   /** Maker and family, as far as the browser tells: 'nvidia lovelace'. */ about: string
 }
+/** A promise of the card broke because the card itself is gone. Nobody has made a mistake then: whatever takes its place is given everything anew. */
+export const cardGone = (e: any) => !e?.message || e.name === 'AbortError' || /Instance (dropped|reference)|(device|context|instance) (is|was|has been) (lost|destroyed|dropped)/i.test(e.message)
 /** What the engine uses where it is there. */
 const WANTED = ['timestamp-query', 'float32-filterable', 'float32-blendable', 'rg11b10ufloat-renderable', 'indirect-first-instance', 'texture-compression-bc', 'texture-compression-etc2', 'texture-compression-astc', 'shader-f16', 'subgroups', 'depth32float-stencil8', 'depth-clip-control', 'bgra8unorm-storage', 'clip-distances', 'dual-source-blending'] as GPUFeatureName[]
 const LIMITS = ['maxTextureDimension2D', 'maxTextureDimension3D', 'maxTextureArrayLayers', 'maxSampledTexturesPerShaderStage', 'maxSamplersPerShaderStage', 'maxStorageBuffersPerShaderStage', 'maxStorageTexturesPerShaderStage', 'maxStorageBufferBindingSize', 'maxUniformBufferBindingSize', 'maxBufferSize', 'maxVertexBuffers', 'maxVertexAttributes', 'maxInterStageShaderVariables', 'maxColorAttachments', 'maxColorAttachmentBytesPerSample', 'maxComputeWorkgroupStorageSize', 'maxComputeInvocationsPerWorkgroup', 'maxComputeWorkgroupSizeX', 'maxComputeWorkgroupSizeY', 'maxComputeWorkgroupSizeZ'] as const

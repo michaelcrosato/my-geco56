@@ -17,6 +17,7 @@ export const GLOBALS = {
   /** direction x, z, strength, gust speed */ gWind: v4(0.8, 0.6, 1, 1),
   /** Up to four moving things that bend grass: x, y, z, radius. */ gPush: { value: [new Vector4(0, 0, 0, 0), new Vector4(0, 0, 0, 0), new Vector4(0, 0, 0, 0), new Vector4(0, 0, 0, 0)] },
   /** snow cover, wetness, cloud shadow strength, cloud scale */ gCover: v4(0, 0, 0, 0.004), gCloudShift: { value: new Vector2() },
+  /** Height of the sea, or of the lakes and rivers that all lie as high, and how far above it things get wet (0: there is none). */ gTide: v4(),
   /** The square of the world that the roof map shows: middle x and z, one over its width, height of its zero. */ gRoofBox: v4(),
   /** Is there a roof map (0 or 1), and how much a roof darkens. */ gShade: { value: new Vector2(0, 0.7) },
   /** How hard it rains right now, for ripples. */ gRain: { value: 0 },
@@ -27,10 +28,15 @@ export const GLOBALS = {
   /** Fighters who must stay in sight: middle and size (0: nobody). Effects between them and the eye thin out. */ gClear: { value: Array.from({ length: 8 }, () => new Vector4(0, 0, 0, 0)) },
   /** How bright a thing must be to look white: 1 by day, less at night. */ gWhite: { value: 1 },
   /** Light from the sky and from the ground, where no picture of the surroundings gives it. */ gHemiSky: v3(), gHemiGround: v3(),
-  /** How strongly the surroundings light things, and the last step of their blur. */ gEnv: v4(1, 5),
+  /** How strongly the surroundings light things, and the last step of their blur. If they are turned round the upright: the sine of it, and the cosine less one. */ gEnv: v4(1, 5),
 }
 /** Pictures that every shader can read: the colour of the sky by direction (airMap); light that clouds let through in red, patchy noise at two scales in green and blue (cloudMap, repeats); how high things reach around the camera (roofMap); the surroundings on six sides, blurred step by step, the last step for matt surfaces (envMap). */
 export const PICTURES = { airMap: { value: solidTexture(140, 165, 190) as Texture }, cloudMap: { value: solidTexture(255, 128, 128) as Texture }, roofMap: { value: solidTexture(0, 0, 0) as Texture }, envMap: { value: null as Texture | null } }
+/** Other values for a while, as for a picture without the haze of the world: const back = lend({ gFog: [0, 0, 0, 0] }) … back(). */
+export function lend(v: { [K in keyof typeof GLOBALS]?: number | number[] }): () => void {
+  const was = Object.entries(v).map(([k, x]) => { const u = (GLOBALS as any)[k], old = typeof x === 'number' ? u.value : u.value.toArray(); if (typeof x === 'number') u.value = x; else u.value.fromArray(x); return [u, old] })
+  return () => { for (const [u, x] of was) if (typeof x === 'number') u.value = x; else u.value.fromArray(x) }
+}
 export const setColor = (u: { value: Vector3 }, c: Color, k = 1) => u.value.set(c.r * k, c.g * k, c.b * k)
 
 /** What belongs to one eye. */

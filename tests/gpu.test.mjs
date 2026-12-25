@@ -1,6 +1,7 @@
 // The renderer itself: what a game may do with shaders, pictures and geometries, both ways of drawing, and a graphics card that goes away.
 import test from './part.mjs'
 import assert from 'node:assert/strict'
+import sharp from 'sharp'
 import { play } from './harness.mjs'
 import { glsl, mistake } from '../tools/wgsl.mjs'
 
@@ -47,9 +48,17 @@ test('a batch draws each copy where it stands and in its own colour, with a read
   for (const webgl of [false, true]) {
     const s = await play(`${STILL}; g.scene.background = new THREE.Color(0); g.state.batches = [${mats}].map((mat, k) => { const b = new THREE.BatchedMesh(3, 100, 200, mat), flat = b.addGeometry(new THREE.PlaneGeometry(1, 1)), round = b.addGeometry(new THREE.CircleGeometry(0.6, 12))
       for (const [i, c] of ['#ff0000', '#00ff00', '#0000ff'].entries()) { const n = b.addInstance(i === 1 ? round : flat); b.setMatrixAt(n, new THREE.Matrix4().setPosition(2.05 - i * 2.05, 1.7 - k * 1.4, 0)); b.setColorAt(n, new THREE.Color(c)) } g.scene.add(b); return b })`, { ...SMALL, imports: 'Shader', tool: { webgl } })
-    await s.run(0.1); const { at, calls } = await s.eval(async (g) => { const { w, h, data } = await g.render.pixels(), at = [0.35, 0.65].map((y) => [0.25, 0.5, 0.75].map((x) => { const i = (Math.floor(y * h) * w + Math.floor(x * w)) * 4; return [...data.slice(i, i + 3)] })), all = g.render.info.calls; for (const b of g.state.batches) b.visible = false; await __geco.run(0.1); return { at, calls: all - g.render.info.calls } })
-    at.forEach((row, k) => row.forEach((c, i) => c.forEach((v, j) => assert.ok(j === i ? v > 120 : v < 90, `${webgl ? 'WebGL2' : 'WebGPU'}, ${k ? 'own shader' : 'ready material'}, copy ${i}: ${c}`)))); assert.equal(calls, 4, 'copies of one shape share a draw call'); assert.deepEqual([...await s.errors(true), ...s.complaints], []); await s.close()
+    await s.run(0.1); const { at, calls, pieces } = await s.eval(async (g) => { const { w, h, data } = await g.render.pixels(), at = [0.35, 0.65].map((y) => [0.25, 0.5, 0.75].map((x) => { const i = (Math.floor(y * h) * w + Math.floor(x * w)) * 4; return [...data.slice(i, i + 3)] })), all = g.render.info.calls, { pieces } = g.render.gpu.shown; for (const b of g.state.batches) b.visible = false; await __geco.run(0.1); return { at, calls: all - g.render.info.calls, pieces: pieces - g.render.gpu.shown.pieces } })
+    at.forEach((row, k) => row.forEach((c, i) => c.forEach((v, j) => assert.ok(j === i ? v > 120 : v < 90, `${webgl ? 'WebGL2' : 'WebGPU'}, ${k ? 'own shader' : 'ready material'}, copy ${i}: ${c}`)))); assert.deepEqual([pieces, calls], [4, 2], 'copies of one shape are drawn at once, and a batch counts as one call'); assert.deepEqual([...await s.errors(true), ...s.complaints], []); await s.close()
   }
+})
+test('one copy in a batch may be tinted alone, and a skin whose bones are mirrored still shows its outside', async () => {
+  const s = await play(`${STILL}; g.sky.set({ time: 'noon' }, 0); const b = new THREE.BatchedMesh(2, 100, 200, new THREE.MeshStandardMaterial({ color: '#999999', side: 2 })), flat = b.addGeometry(new THREE.PlaneGeometry(1, 1)); for (const x of [2.05, -2.05]) b.setMatrixAt(b.addInstance(flat), new THREE.Matrix4().setPosition(x, 1.7, 0)); g.scene.add(Object.assign(b, { each: [, { paint: { tint: new THREE.Vector4(1, 0, 0, 1) } }] }))
+    for (const x of [2.05, -2.05]) { // a box, green in front and red elsewhere, that hangs on one bone
+      const q = new THREE.BoxGeometry(0.9, 0.9, 0.9), n = q.attributes.position.count, bone = new THREE.Bone(), m = new THREE.SkinnedMesh(q, new THREE.MeshBasicMaterial({ vertexColors: true })); q.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(new Uint16Array(n * 4), 4)); q.setAttribute('skinWeight', new THREE.Float32BufferAttribute(Array.from({ length: n * 4 }, (_, i) => i % 4 ? 0 : 1), 4))
+      q.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: n }, (_, i) => q.attributes.normal.getZ(i) < 0 ? [0, 1, 0] : [1, 0, 0]).flat(), 3)); m.position.set(x, 0.3, 0); m.add(bone); m.updateMatrixWorld(true); m.bind(new THREE.Skeleton([bone])); bone.scale.x = Math.sign(x); g.scene.add(m) }`, SMALL)
+  await s.run(0.1); const [plain, tinted, right, left] = await s.eval(async (g) => { const { w, h, data } = await g.render.pixels(); return [[0.25, 0.35], [0.75, 0.35], [0.25, 0.65], [0.75, 0.65]].map(([x, y]) => { const i = (Math.floor(y * h) * w + Math.floor(x * w)) * 4; return [...data.slice(i, i + 3)] }) })
+  assert.ok(Math.abs(plain[0] - plain[1]) < 30 && tinted[0] > tinted[1] + 60, JSON.stringify([plain, tinted])); for (const c of [right, left]) assert.ok(c[1] > 120 && c[0] < 90, JSON.stringify([right, left])); assert.deepEqual([...await s.errors(true), ...s.complaints], []); await s.close()
 })
 test('mistakes in shaders and materials name the line and the way out', async () => {
   const s = await play(`g.add(new THREE.Mesh(new THREE.BoxGeometry(), hook(new THREE.MeshStandardMaterial(), { name: 'odd', surface: 's.albedo *= nonsense;' })), { pos: [0, 1, 0] })
@@ -144,4 +153,20 @@ test('a level of detail that is not shown yet is made ready too, and is not call
     g.state.other = () => { const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: 'blue' })); m.position.set(2, 1, 0); g.scene.add(m) }`, { ...SMALL })
   const shown = () => s.eval((g) => g.state.l.children.map((x) => x.visible)); await s.run(1.5); assert.deepEqual(await shown(), [false, true]); await s.eval((g) => g.camera.look([0, 2, -5], [0, 1, 0], 50)); await s.run(0.2); assert.deepEqual(await shown(), [true, false]); assert.deepEqual(await s.eval((g) => g.render.info.late), [])
   await s.eval((g) => g.state.other()); await s.run(0.2); assert.equal((await s.eval((g) => g.render.info.late)).length, 1, 'what nobody could know is still told'); assert.deepEqual(await s.errors(true), []); await s.close()
+})
+test('the page shows the picture that was drawn, whatever draws it and after a change of size', async () => {
+  const s = await play(`g.sky(); g.plane({ size: 30, mat: 'olive' }); g.box({ pos: [0, 1], mat: 'red' }); g.camera.look([3, 3, 6], [0, 1, 0])`, { sees: true, page: { width: 320, height: 180 } }); await s.page.addStyleTag({ content: '#geco > :not(canvas) { visibility: hidden !important }' })
+  /** The mean colour of 8 × 6 fields. */ const fields = (d, w, h, n) => Array.from({ length: 48 }, (_, i) => { const sum = [0, 0, 0]; let k = 0; for (let y = Math.floor((i >> 3) * h / 6); y < Math.floor(((i >> 3) + 1) * h / 6); y++) for (let x = Math.floor((i & 7) * w / 8); x < Math.floor(((i & 7) + 1) * w / 8); x++, k++) for (let c = 0; c < 3; c++) sum[c] += d[(y * w + x) * n + c]; return sum.map((v) => v / k) })
+  for (const size of [{ width: 320, height: 180 }, { width: 240, height: 200 }]) {
+    await s.page.setViewportSize(size); await s.run(0.2); const { w, h, text } = await s.eval(async (g) => { const { w, h, data } = await g.render.pixels(); let text = ''; for (let i = 0; i < data.length; i += 8192) text += String.fromCharCode(...data.subarray(i, i + 8192)); return { w, h, text: btoa(text) } }); assert.ok(Math.abs(w / h - size.width / size.height) < 0.02, `${w} × ${h}`)
+    const shown = await sharp(await s.page.screenshot()).removeAlpha().raw().toBuffer({ resolveWithObject: true }), a = fields(Buffer.from(text, 'base64'), w, h, 4), b = fields(shown.data, shown.info.width, shown.info.height, shown.info.channels), off = Math.max(...a.flatMap((x, i) => x.map((v, c) => Math.abs(v - b[i][c])))); assert.ok(off < 4, `a field differs by ${off.toFixed(1)}`)
+  }
+  assert.deepEqual(await s.errors(), []); await s.close()
+})
+test('effects that rest are made ready too, at the start and when a switch of all shaders turns: the first blow is seen at once', async () => {
+  const s = await play(`g.sky({ time: 'noon' }); g.plane({ size: 40, mat: '#808080' }); const h = g.character('knight_m', { pos: [0, 0] }); g.camera.look([0, 3, -9], [0, 1, 0], 55); g.state.lamp = () => g.light({ pos: [2, 4, 0], cone: 0.6, toward: [2, 0, 0] })
+    g.state.bang = () => { g.explode([2, 0, 2]); g.shockwave([0, 0, 1]); g.trail(h); g.fx('hit', h); g.decal('crack', [1, 0]) }`), late = () => s.eval((g) => g.render.info.late)
+  await s.eval((g) => { g.render.gpu.patient = false }); await s.run(1.5); await s.eval((g) => g.state.bang()); await s.run(2.5); assert.deepEqual(await late(), [])
+  await s.eval((g) => g.state.lamp()); for (let i = 0; i < 200 && !await s.eval((g) => g.render.gpu.turns.CONES); i++) { await s.run(0.05); await new Promise((r) => setTimeout(r, 20)) } assert.ok(await s.eval((g) => g.render.gpu.turns.CONES), 'the switch has turned')
+  await s.eval((g) => g.state.bang()); await s.run(1); assert.deepEqual(await late(), []); assert.deepEqual(await s.errors(true), []); await s.close()
 })

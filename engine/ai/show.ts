@@ -15,7 +15,7 @@ import { N } from './solids'
 const SLICES = 48, STEPS = 6, TINT: Record<Alert, Color> = { calm: new Color('#e8f4ff'), suspicious: new Color('#ffc62e'), alert: new Color('#ff3b26'), lost: new Color('#b78cff') }
 /** What a brain sees, laid on the ground: cut off where walls stand in the way, and filling up while it grows sure of somebody. Of those who see by light the inner part is what they see in the dark as well. */
 export class Cones {
-  private of = new Map<Brain, { mesh: Mesh; far: Float32Array; at: number }>()
+  private of = new Map<Brain, { mesh: Mesh<BufferGeometry, Shader>; far: Float32Array; at: number }>()
   constructor(readonly ai: Ai) {}
   frame(dt: number) {
     const g = this.ai.g; for (const b of this.of.keys()) if (!b.on || !b.o.cone) { const q = this.of.get(b)!; q.mesh.removeFromParent(); q.mesh.geometry.dispose(); this.of.delete(b) }

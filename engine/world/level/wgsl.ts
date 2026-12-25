@@ -157,7 +157,7 @@ fn lvEnter(s: ptr<function, Surface>, p: Spot, px: vec2f) -> LvRoom {
   let e = at + n * 0.1; if (any(e < lv.softLo - 0.05) || any(e > lv.softHi + 0.05)) { return r; }
   let a = select(plan, min(plan, 0.5), lv.more.w >= 0.0 && at.y > lvFloor(f) + r.tall + 0.04); r.inside = a >= 0.25; r.roof = a >= 0.75; if (!r.inside) { return r; }
   r.crease = lvCreases(at, n, f, r.tall);
-#if BATCH // what stands still shows the age of the place, what moves does not
+#if BATCH && !PEOPLE // what stands still shows the age of the place, what moves does not
 #if !LV_SKY
   { let c = (*s).glow; if (c.r > 0.2 && c.r > c.b * 9.0 && c.g < c.r * 0.12) { (*s).glow *= mix(1.4, 0.05, smoothstep(0.4, 0.6, lv.wear.z)); } // red lamps are dark glass until the power fails
     else if (lv.wear.z < 1.0 && (c.g < c.r * 12.0 || c.g < c.b * 4.0) && lvAt(at.xz, f).r > -0.02) { (*s).glow *= lv.wear.z; } } // signs over the way out have a battery
@@ -187,7 +187,7 @@ fn lvLamps(r: LvRoom, s: Surface, p: Spot, f0: vec3f, dull: ptr<function, vec3f>
     let flick = floor(b.w) * 0.1; if (flick > 0.0) { power *= 1.0 - flick * (0.5 + 0.28 * sin(g.time * 9.1 + f32(k) * 2.4) + 0.22 * sin(g.time * 23.7 + f32(k) * 5.1)); }
     var color = b.rgb * power; if (max3(color) < 0.006) { continue; }
     if (lv.more.x > 0.5) { color *= lvClear(r.at, L, D, r.storey, size, r.px); } color *= mix(1.0, r.crease, 0.55); if (lv.more.y > 0.5) { color *= lvBodies(r.at, L, D, size); }
-#if !BATCH // one's own hands fill the view: in red light they would be all one sees
+#if !BATCH || PEOPLE // one's own hands fill the view: in red light they would be all one sees
     color = mix(color, vec3f(1.08, 0.98, 0.94) * dot(color, LV_GREY), 0.7 * smoothstep(1.3, 0.8, distance(p.at, g.eye)));
 #endif
     lightFrom(s, p, L, color, f0, dull, shiny);
@@ -208,9 +208,9 @@ fn lvSees(p: vec3f, d: vec3f, D: f32, f: f32, size: f32, grain: f32) -> f32 {
   }
   return r * r * (3.0 - 2.0 * r);
 }
-/// Light of the level's lamps and windows at a place in the air, as much of it as is thrown on towards an eye that looks along way. It fades a little slower than on surfaces, so that a cone can be seen down to the floor. cell: square metres that the place stands for. around gets the light that comes from everywhere.
-fn lvInAir(at: vec3f, way: vec3f, grain: f32, cell: f32, around: ptr<function, vec3f>) -> vec3f {
-  var sum = vec3f(0); *around = vec3f(0); if (any(at < lv.softLo) || any(at > lv.softHi)) { return sum; } let f = lvStorey(at.y); let h = at.y - lvFloor(f); let plan = lvAt(at.xz, f); if (plan.a < 0.25 || plan.r < 0.02 || h > select(lv.much.w, plan.a - 1.0, plan.a > 1.0)) { return sum; }
+/// Light of the level's lamps at a place in the air, as much of it as is thrown on towards an eye that looks along way. It fades a little slower than on surfaces, so that a cone can be seen down to the floor. cell: square metres that the place stands for. around gets the light that comes from everywhere, sun how much of the sun shines there through a window.
+fn lvInAir(at: vec3f, way: vec3f, grain: f32, cell: f32, around: ptr<function, vec3f>, sun: ptr<function, f32>) -> vec3f {
+  var sum = vec3f(0); *around = vec3f(0); *sun = 0.0; if (any(at < lv.softLo) || any(at > lv.softHi)) { return sum; } let f = lvStorey(at.y); let h = at.y - lvFloor(f); let plan = lvAt(at.xz, f); if (plan.a < 0.25 || plan.r < 0.02 || h > select(lv.much.w, plan.a - 1.0, plan.a > 1.0)) { return sum; }
   var shown = 1.0; if (lv.cut.x > 0.5) { let c = textureSampleLevel(cutMap, cutMapS, (at.xz - lv.box.xy) * lv.box.z / lv.grid.xy, 0); shown = mix(c.g, c.a, lv.cut.y) * smoothstep(1.2, 0.0, at.y - lv.cut.z - lv.cut.w); if (shown <= 0.0) { return sum; } } // seen from above: only what is left of the rooms
   { let res = lv.softSize; let q = clamp((at - lv.softLo) / (lv.softHi - lv.softLo), 0.5 / res, 1.0 - 0.5 / res); let pad = res.y + 2.0; let D = 3.0 * pad; let z = q.y * res.y + 1.0;
     *around = (vec3f(textureSampleLevel(softMap, softMapS, vec3f(q.x, q.z, z / D), 0).x, textureSampleLevel(softMap, softMapS, vec3f(q.x, q.z, (z + pad) / D), 0).x, textureSampleLevel(softMap, softMapS, vec3f(q.x, q.z, (z + 2.0 * pad) / D), 0).x) * lv.much.y + lv.night * 0.6) * (shown / PI); }
@@ -218,13 +218,13 @@ fn lvInAir(at: vec3f, way: vec3f, grain: f32, cell: f32, around: ptr<function, v
   let ids = lvList(id, row); let edge = lvList(id + 1, row); let first = row + (3 * i32(lv.data.y * lv.data.z * lv.grid.z) + wide - 1) / wide;
   for (var i = 0; i < i32(lv.much.z); i++) {
     if (ids[i] < 0.5) { break; } let e = u32(edge[i] + 0.5); let own = mix(mix(f32(e & 1u), f32((e >> 1u) & 1u), q.x), mix(f32((e >> 2u) & 1u), f32((e >> 3u) & 1u), q.x), q.y); let k = i32(ids[i] + 0.5) * 2 - 2; let a = lvList(k, first); let b = lvList(k + 1, first);
-    let hood = select(0.0, floor(-a.w / 32.0), a.w < 0.0); let v = a.xyz - at; let D = max(length(v), 0.05); let L = v / D; let win = 1.0 - pow4(min(D / (abs(a.w) - hood * 32.0), 1.0)); var power = own * win * win / (D * D + 0.35 + cell) * lv.much.x; if (a.w < 0.0) { power *= pow2(smoothstep(LV_FROM[i32(hood)], LV_FULL[i32(hood)], L.y)) * min(1.0 + D * 0.4, 2.4); } else { power *= glowOf(D * D, a.w); } // the edge of a beam is seen where its light has nearly its full strength
+    let hood = select(0.0, floor(-a.w / 32.0), a.w < 0.0); let v = a.xyz - at; let D = max(length(v), 0.05); let L = v / D; let win = 1.0 - pow4(min(D / (abs(a.w) - hood * 32.0), 1.0)); var power = own * win * win / (D * D + 0.35 + cell) * lv.much.x; if (a.w < 0.0) { power *= pow2(smoothstep(LV_FROM[i32(hood)], LV_FULL[i32(hood)], L.y)) * min(1.0 + D * 0.4, 2.4); } // the edge of a beam is seen where its light has nearly its full strength
     let flick = floor(b.w) * 0.1; if (flick > 0.0) { power *= 1.0 - flick * (0.5 + 0.28 * sin(g.time * 9.1 + f32(k) * 2.4) + 0.22 * sin(g.time * 23.7 + f32(k) * 5.1)); }
-    if (max3(b.rgb) * power < 0.01) { continue; } let size = fract(b.w) * 2.0; if (lv.more.x > 0.5) { power *= lvSees(at, L, D, f, size, grain); if (lv.more.y > 0.5) { power *= lvBodies(at, L, D, size); } } let c = b.rgb * power; sum += select(c, beamOf(c), a.w < 0.0) * thrownOn(dot(v, way) / sqrt(D * D + cell * 2.0));
+    if (max3(b.rgb) * power < 0.01) { continue; } let size = fract(b.w) * 2.0; if (lv.more.x > 0.5) { power *= lvSees(at, L, D, f, size, grain); if (lv.more.y > 0.5) { power *= lvBodies(at, L, D, size); } } let c = b.rgb * power; sum += select(glowOf(c, D * D, a.w, 0.0), beamOf(c), a.w < 0.0) * thrownOn(dot(v, way) / sqrt(D * D + cell * 2.0));
   }
   if (lv.sun.w > 0.5) {
     let w = lvList(id + 2, row); var sunny = 0.0; for (var i = 0; i < 4; i++) { if (w[i] < 0.5) { break; } let k = i32(w[i] + 0.5) * 2 - 2; let s = lvPane(at, lvList(k, first), lvList(k + 1, first)); if (s.x > sunny) { sunny = max(sunny, s.x * lvSees(at, lv.sun.xyz, s.y, f, 0.02, grain)); } }
-    if (sunny > 0.0) { sum += beamOf(lv.sunColor * (sunny * lvBodies(at, lv.sun.xyz, 12.0, 0.1))) * thrownOn(dot(lv.sun.xyz, way)); }
+    if (sunny > 0.0) { *sun = sunny * lvBodies(at, lv.sun.xyz, 12.0, 0.1) * shown; }
   }
   return sum * shown;
 }
@@ -235,7 +235,7 @@ fn lvAround(r: LvRoom, s: Surface, p: Spot, nv: f32, tone: ptr<function, vec3f>)
   var sum = mix(g.hemiGround, g.hemiSky, n.y * 0.5 + 0.5) + mix(bounced, lv.lean.rgb * l, lv.lean.a * (1.0 - 0.9 * l / (l + lv.more.z * 0.45))); // what is thrown back close to a lamp keeps its colour
   var dark = 1.0; if (s.matt < 0.5) { dark = 0.3 + 0.42 / (0.035 + 2.4 * dot(s.albedo * (1.0 - s.metal), lv.night * LV_GREY) / max(night, 1e-4)); } // dark wood and brick need more of the night light than pale walls
   sum += lv.night * roof * (dark * (0.4 + 0.6 * r.crease) * (0.62 + 0.18 * n.y + 0.38 * dot(n, vec3f(0.55, 0, 0.83))));
-#if !BATCH // whoever moves has an edge of light in the dark
+#if !BATCH || PEOPLE // whoever moves has an edge of light in the dark
   sum += lv.night * roof * 3.2 * pow2(1.0 - nv);
 #endif
   if (!r.roof) { return sum / PI + textureSampleLevel(envMap, soft, s.normal, g.env.y).rgb * g.env.x * r.crease; }

@@ -3,12 +3,12 @@ import test from './part.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import sharp from 'sharp'
 import { buildGame, findGame, ROOT } from '../tools/build.mjs'
 import { closeBrowser } from '../tools/browser.mjs'
 import { compile, openPlay } from '../tools/session.mjs'
-import { balance } from '../tools/play.mjs'
+import { balance, field } from '../tools/play.mjs'
 import { faint, sheets } from '../tools/sheet.mjs'
 import { typecheck } from '../tools/typecheck.mjs'
 
@@ -29,6 +29,11 @@ game({ title: 'Three Steps', controls: ['jump'], music: 'calm', menu: { levels: 
     g.update(() => { if (hero.pos.z > p.far && !g.over) g.win({ stars: 2 }) }); hero.on('death', () => g.lose({ text: 'Gone.' })) } })
 `, DATA = { 'data.ts': 'export const GOAL = { made: Math.floor(Math.random() * 1e9) }\n' }
 
+test('the computer says whether a race is close, and whether it pays to drive well', () => {
+  const run = (level, skill, place, near) => ({ level, skill, place, near, of: 8 }), good = ['Easy', 'Normal', 'Hard'].flatMap((l, i) => [run(l, 0.4, 3 + i * 2, 0.9), run(l, 0.75, 2 + i, 0.95), run(l, 1, 1 + (i >> 1), 0.9)])
+  const fine = field(good); assert.match(fine[0], /^Fits/); assert.match(fine.at(-1), /Hard +place 7\.0, near 90%/); const bad = field([run('Normal', 0.4, 1, 0.4), run('Normal', 0.75, 1, 0.9), run('Normal', 1, 6, 0.9)]).join('\n')
+  assert.match(bad, /Lonely: a beginner on Normal has somebody within 30 m for only 40%/); assert.match(bad, /Too easy: a beginner wins on Normal/); assert.match(bad, /Too hard: even an expert comes 6\.0 of 8/); assert.deepEqual(field([]), []); assert.ok(!/Lonely/.test(field([{ ...run('', 0.4, 1, 0.1), of: 1 }]).join()), 'a time trial is no lonely race')
+})
 test('play names what is wrong before it starts: types, a missing file, broken JSON; and leaves no old picture', async () => {
   const dir = make(LEVELS.replace('hp: 10', "hp: 'ten'"), DATA), old = path.join(dir, 'dist/shots/play.jpg'); fs.mkdirSync(path.dirname(old), { recursive: true }); fs.writeFileSync(old, 'old')
   assert.match((await geco('play', dir, 'nowhere.js')).out, /There is no script file nowhere\.js/); assert.ok(!fs.existsSync(old), 'the picture of an earlier run is gone')
@@ -111,4 +116,10 @@ test('wrong scenes, levels, options and flags are named', async () => {
   await run(s, "await t.start('play', { level: 'three', pace: 'Medium' })"); const said = (await s.problems()).map((p) => p.text).join('\n'); assert.match(said, /no level "three"[\s\S]*one, two/); assert.match(said, /option pace cannot be "Medium"[\s\S]*Slow, Fast/)
   const slow = await stop('await t.wait(0.1)\nawait t.until(() => false, 1e7)', { limit: 1 }); assert.match(slow.message, /still running after \d+ sec/); assert.match(slow.script, /^x\.js:2/); await s.close()
   assert.match((await geco('play', dir, 't.log(1)', '--devices', 'phone')).out, /no --devices[\s\S]*Did you mean --device\?/); assert.match((await geco('play', dir, 't.log(1)', '--limit', 'long')).out, /--limit long is not a number/); assert.match((await geco('tour', dir, '--device')).out, /--device needs a value/)
+})
+test('a command that is told to end does, and its browser with it: agents give their commands a time limit', { skip: process.platform === 'win32' }, async () => {
+  const p = spawn(process.execPath, ['tools/cli.mjs', 'play', make(LEVELS, DATA), 'await new Promise(() => {})', '--quality', 'low'], { cwd: ROOT, stdio: 'ignore' }), over = new Promise((r) => p.on('exit', (code, by) => r(code ?? by))), soon = (ms, x) => new Promise((r) => setTimeout(() => r(x), ms))
+  const below = () => { const all = execFileSync('ps', ['-eo', 'pid=,ppid=']).toString().trim().split('\n').map((l) => l.trim().split(/\s+/).map(Number)), own = new Set([p.pid]); for (let i = 0; i < 6; i++) for (const [a, b] of all) if (own.has(b)) own.add(a); own.delete(p.pid); return [...own] }
+  for (let i = 0; i < 900 && below().length < 5; i++) await soon(100); const kids = below(); assert.ok(kids.length >= 5, 'a browser is open'); p.kill('SIGTERM')
+  assert.equal(await Promise.race([over, soon(15000, 'still there')]), 143); await soon(1500); const left = execFileSync('ps', ['-eo', 'pid=,stat=,args=']).toString().split('\n').map((l) => l.trim()).filter((l) => kids.includes(parseInt(l)) && /chrom|headless/i.test(l) && !/^\d+\s+Z/.test(l) /* ended, but not yet cleared away */); assert.deepEqual(left, [])
 })

@@ -7,6 +7,7 @@ import { fail } from '../core/errors'
 import type { Place } from '../core/math'
 import type { Game } from '../game'
 import type { Player } from '../input/input'
+import type { RaceReport } from '../kit/race/pilot'
 import type { Layer } from '../ui/nav'
 import { builds, command, type CommandOptions, type Commanded } from './command'
 
@@ -15,6 +16,14 @@ export interface ExploreOptions {
   until?: string | (() => unknown)
   /** Seconds of game time. Default 300. */
   seconds?: number
+}
+export interface DrivingOptions {
+  /** 0..1: 0.4 is somebody's first evening, 0.75 knows the game, 1 is as good as it gets. Default 0.75. */
+  skill?: number
+  /** Drives for so long. Default: to the finish of the race. */
+  seconds?: number
+  /** Or until something is true: a test, an event of g, another scene. */
+  until?: string | (() => unknown)
 }
 /** What one kind of enemy did to a bot that explored: how many it met and beat, seconds of fighting, health lost on both sides. */
 export interface Foes { met: number; beaten: number; seconds: number; dealt: number; taken: number }
@@ -103,6 +112,19 @@ export class Bot {
     const o = this.in._usable?.find((u) => u.e === e && (!u.o.when || u.o.when(this.hero)))?.o; if (o?.hold) { await this.pass(0.1); const act = o.action ?? action; this.hold(act); await this.pass(o.hold + 0.4); this.release(act) } else this.press(action); await this.pass(0.3)
   }
 
+  /**
+   * Drives a vehicle along its track, in a race or without one, as well as somebody of that skill: bot.drive({ skill: 0.4 }). To the finish, for some seconds, or until something is true.
+   * Gives how the race went: the place, near (the share of it with somebody within 30 m), swaps, hits and more.
+   */
+  async drive(o: DrivingOptions = {}): Promise<RaceReport | undefined> {
+    const odd = Object.keys(o).find((k) => !['skill', 'seconds', 'until'].includes(k)); if (odd) fail(`drive() has no option "${odd}": it takes skill (0 to 1), seconds and until (a scene, an event or a test).`, 'Example: drive({ skill: 0.4 }).')
+    const { g, player } = this, { skill, seconds, until } = o, race = g.race.now, v = this.hero as Entity & { track?: unknown; controls?: unknown }, start = g.sceneName; if (!v.controls || !v.track) fail(`drive(): ${v.label} is no vehicle on a track.`, 'Everywhere else goTo(place) goes there.')
+    if (!race && seconds === undefined && until === undefined) fail('drive(): this game has no g.race, so nobody knows when it is over.', 'Say how long: drive({ seconds: 20 }).')
+    const me = race?.of(player), pilot = g.race.drive(skill === undefined ? {} : { skill }, player), over = () => me?.done || g.over || g.sceneName !== start || (typeof until === 'function' ? until() : heard); let heard = false; if (typeof until === 'string') g.on(until, () => { heard = true })
+    try { for (let t = 0; !over() && !(seconds !== undefined && t >= seconds - 1e-6); t += 0.1) { if (t > 600) fail(`drive(): not home after ten minutes: lap ${me?.lap} of ${race?.laps}, place ${me?.place}.`, 'Look at where it hangs: shot().'); await this.pass(0.1) } } finally { if (seconds === undefined || me?.done) pilot.rest() }
+    return pilot.report && { ...pilot.report }
+  }
+
   // ---- by itself ----
   private asked = new Map<string, number>()
   /** Answers whatever has the buttons just now: reads on, opens a lock, chooses something new each time, and leaves a menu it has seen often enough. False when nothing asks. */
@@ -132,7 +154,7 @@ export class Bot {
       g.on('hurt', (e: Entity, i: { from?: Entity; kind?: string; amount: number }) => { if (mine(e)) { lastHit = i.from ? kind(i.from) : i.kind || 'the world'; if (i.from && !mine(i.from)) row(i.from).taken += i.amount } else if (rival(e) || met.has(e)) row(e).dealt += i.amount })
       g.on('death', (e: Entity) => { if (met.has(e)) { row(e).beaten++; news++ } }); if (typeof until === 'string') g.on(until, () => { heard = true })
     }
-    const out = (end: string, more: Partial<Explored> = {}): Explored => { if (player.entity) g.autopilot(player).stop(); this.foe = undefined; this.release(); for (const r of Object.values(foes)) for (const k in r) r[k as keyof Foes] = Math.round(r[k as keyof Foes] * 10) / 10; return { end, seconds: Math.round(spent), ...more, foes } }
+    const out = (end: string, more: Partial<Explored> = {}): Explored => { if (player.entity) g.autopilot(player).stop(); g.race.now?.pilots.get(player)?.rest(); this.foe = undefined; this.release(); for (const r of Object.values(foes)) for (const k in r) r[k as keyof Foes] = Math.round(r[k as keyof Foes] * 10) / 10; return { end, seconds: Math.round(spent), ...more, foes } }
     for (;;) {
       if (g.time < was - 0.001) listen(); was = g.time; const h = player.entity as Entity & { hiding?: unknown; gun?: unknown; height?: number } | undefined
       if (g.over) return g.won ? out('won') : out('lost', { killedBy: lastHit })
@@ -141,7 +163,7 @@ export class Bot {
       await this.pass(STEP); spent += STEP
       // Menus and conversations: something new each time, and out again after a while. Where somebody watches, attract mode answers, once they could be read.
       if (g.ui?.busy) { goal = null; if (this.quick) this.answer(); await this.pass(0.1); spent += 0.1; continue }
-      if (h?.data.racer?.driver) continue // a race drives by itself those who do not
+      const race = h?.data.racer && g.race.now; if (race) { if (!h.data.racer.done && !race.pilots.get(player)?.on) g.race.drive({}, player); continue } // a race is driven
       const R = g.rhythm?.now; if (R && !g.demo) { if (this.song !== R) { this.song = R; R.tracks.forEach((_, i) => { if (!g.players[i]?.bot) R.play(0.85, i) }) } continue } // a song is played through by somebody who is good, not perfect
       if (skips && !g.filming) { this.release(skips); skips = '' }
       if (g.filming || !h) { if (g.filming && !this.films && !skips) this.hold(skips = g.inputs.index.has('interact') ? 'interact' : g.inputs.actions[0]?.name ?? ''); if ((dead += STEP) > 60) return out('stuck', { stuckAt: h ? 'a cutscene that does not end' : 'the player has no character' }); continue }

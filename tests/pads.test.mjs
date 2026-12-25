@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { build } from 'esbuild'
+import { esbuild as build } from '../tools/bundle.mjs'
 import { play } from './harness.mjs'
 import { ROOT } from '../tools/build.mjs'
 

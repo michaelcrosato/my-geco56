@@ -2,7 +2,7 @@
 import test from './part.mjs'
 import assert from 'node:assert/strict'
 import path from 'node:path'
-import { build } from 'esbuild'
+import { esbuild as build } from '../tools/bundle.mjs'
 import { play } from './harness.mjs'
 
 // The keeper itself knows nothing of a page.
@@ -13,6 +13,7 @@ test('the keeper finds the nearest free place, a row at the edge and the largest
   const rnd = luck(7); let none = 0; for (let i = 0; i < 400; i++) {
     const walls = some(rnd, 1 + i % 7), room = new Room(), w = 40 + rnd() * 160, h = 20 + rnd() * 70, x = rnd() * 760, y = rnd() * 380, cost = (a, b) => Math.abs(a - x) + 2 * Math.abs(b - y), p = room.find(AREA, w, h, { x, y, down: 2 }, walls), free = (l, t) => l >= 0 && t >= 0 && l + w <= 800 && t + h <= 400 && !walls.some((b) => meet({ l, t, r: l + w, b: t + h }, b, 7.4))
     let best = Infinity; for (let a = 0; a <= 800 - w; a += 9) for (let b = 0; b <= 400 - h; b += 9) if (free(a, b)) best = Math.min(best, cost(a, b)); if (!p) { none++; assert.equal(best, Infinity, `${i}: there was a place`); continue } assert.ok(free(p.x, p.y), `${i}: ${JSON.stringify(p)}`); assert.ok(p.far <= best + 2 /* it keeps a little more air */, `${i}: ${p.far} and not ${best}`)
+    const down = room.find(AREA, w, h, { x, y, side: Infinity }, walls), fits = Array.from({ length: 200 }, (_, b) => b * 2).filter((b) => free(x, b)); if (down) assert.ok(down.x === x && free(x, Math.max(0, down.y)) && fits.every((b) => Math.abs(b - y) > down.far - 2), `${i}: ${JSON.stringify(down)}`); else assert.deepEqual(fits, [], `${i}: straight up or down there was a place`)
     const out = room.aside(AREA, x, y, 20, 20, 30, walls); if (room.find(AREA, 40, 50, { x, y, gap: 0 }, walls)) assert.ok(!walls.some((b) => meet({ l: out.x - 20, r: out.x + 20, t: out.y - 20, b: out.y + 30 }, b, -0.6)), `${i}: ${JSON.stringify(out)}`)
     const words = (width) => [Math.min(width, 300), 24 * Math.ceil(300 / width)], r = room.row(AREA, { from: 0, till: 300, mid: 400, most: 500, least: 90 }, walls, words); if (r) { assert.ok(!walls.some((b) => meet(r, b, 7.4)) && r.l >= 0 && r.r <= 800 && r.r - r.l <= r.width + 1, `${i}: ${JSON.stringify(r)}`); if (!walls.some((b) => b.t < 40)) assert.equal(r.t, 0) }
     room.hold('all', RANK.part, walls, true); const f = room.free(AREA); assert.ok(!walls.some((b) => meet(b, f, -0.6)), `${i}: ${JSON.stringify(f)} is not free`); let most = 0; const xs = [0, 800, ...walls.flatMap((b) => [b.l, b.r])], ys = [0, 400, ...walls.flatMap((b) => [b.t, b.b])]
@@ -46,7 +47,7 @@ for (const [name, touch, views] of [
   ['a phone held both ways, and two people at one', true, [['on its side', 1, PHONE], ['a small one', 1, { width: 667, height: 375 }], ['upright', 1, UPRIGHT], ['two', 2, PHONE]]],
 ]) test(`everything at once on ${name}: goal, clock, boss, lesson, news, speech, popups and a button, in three themes`, async () => {
   const bad = []; let s; for (const [view, players, size] of views) for (const theme of ['clean', 'cinematic', 'comic']) for (const busy of [false, true]) {
-    s = await on(size, { players, touch }); const at = `${view}, ${theme}${busy ? ', busy' : ''}`, look = async (what) => { for (const x of await lies(s)) bad.push(`${at}${what}: ${x}`); const left = await s.eval((g) => g.ui.huds.flatMap((h) => h.left).join()); if (left && !(view === 'two' && touch && /^minimap(,coins)?$/.test(left))) bad.push(`${at}${what}: no room for ${left}`) } // two on one phone: the map is the first to stay away, then what they own
+    s = await on(size, { players, touch }); const at = `${view}, ${theme}${busy ? ', busy' : ''}`, look = async (what) => { for (const x of await lies(s)) bad.push(`${at}${what}: ${x}`); const left = await s.eval((g) => g.ui.huds.flatMap((h) => h.left).join()); if (left && !(view === 'two' && touch && /^minimap(,coins)?$/.test(left))) bad.push(`${at}${what}: no room for ${left}`); const far = await s.eval((g) => Math.max(0, ...g.ui.huds.flatMap((h) => h.pops.filter((p) => p.live && +p.el.style.opacity > 0).map((p) => Math.hypot(p.ax, p.ay) / h.u)))); if (far > 240) bad.push(`${at}${what}: a popup ${far.toFixed(0)} from where it belongs`) } // two on one phone: the map is the first to stay away, then what they own
     await s.eval((g, [t, b]) => { g.ui.theme(t); g.hud.busy = b; g.hud.minimap(); g.hud.count('coins', { value: () => 1280, icon: 'coin' }); for (const p of g.players) p.hud.bar('health', { value: () => 62, max: 100, icon: 'heart', number: true }) }, [theme, busy]); await s.run(0.3); assert.equal(await s.eval(() => window.__gecoCrowd()), true); await look('')
     await s.eval((g) => { g.hud.banner('Harrow Hill', 'Mind the steep path at night', 6) }); await s.run(0.4); await look(', with lettering'); await s.eval((g) => { g.hud.warning('The gate is falling', { seconds: 9 }) }); await s.run(0.3); await look(', with a warning')
   }
@@ -106,6 +107,21 @@ test('in a divided picture everything stands where it was asked to in each part,
 test('a goal takes the width there is on an upright phone, and numbers on thin bars are whole', async () => {
   const s = await on(UPRIGHT, { touch: true }); await s.eval((g) => { g.hud.goal('Make the boat ready: oars, rope, lamp', () => '0 / 3'); g.hud.count('coins', { value: () => 1280, icon: 'coin' }); g.hud.bar('health', { value: () => 62, max: 100, icon: 'heart', number: true }) })
   for (const theme of ['clean', 'cinematic', 'horror', 'noir']) { await s.eval((g, t) => { g.ui.theme(t); g.hud.calm = false }, theme); await s.run(0.3); const rows = await s.eval(() => { const r = document.createRange(); r.selectNodeContents(document.querySelector('.ui-goal>span:last-child')); return new Set([...r.getClientRects()].map((x) => Math.round(x.top / 6))).size }); assert.ok(rows <= 3, `${theme}: ${rows} lines`); assert.deepEqual((await lies(s)).filter((x) => /cut|column/.test(x)), [], theme) } await fine(s)
+})
+
+test('a box is as wide as its words, and no line breaks anew for that, whatever buttons stand in it', async () => {
+  const s = await on(ONE), bad = await s.eval((g) => {
+    const out = [], e = document.createElement('div'); e.className = 'ui-hint'; e.style.animation = 'none'; g.ui.huds[0].el.append(e)
+    for (const text of ['Raise your shield with [block] just before a blow lands', 'Press [jump] twice to glide over the gap', '[roll] to dodge, [attack] to strike back at once']) for (let w = 190; w < 640; w += 9) {
+      e.innerHTML = `<span>${g.ui.rich(text)}</span>`; e.style.width = ''; e.style.maxWidth = `${w}px`; const h = e.offsetHeight; g.ui.snug(e); const r = document.createRange(); r.selectNodeContents(e.firstChild); const css = getComputedStyle(e), all = [...r.getClientRects()], air = e.clientWidth - parseFloat(css.paddingLeft) * 2 - (Math.max(...all.map((x) => x.right)) - Math.min(...all.map((x) => x.left)))
+      if (e.offsetHeight > h) out.push(`${text} in ${w}: ${h} to ${e.offsetHeight} high`); if (e.offsetWidth > w + 1) out.push(`${text} in ${w}: ${e.offsetWidth} wide`); if (air > 24) out.push(`${text} in ${w}: ${air.toFixed(0)} px of air`)
+    } e.remove(); return out
+  }); assert.deepEqual(bad, []); await fine(s)
+})
+
+test('a name that comes after the end stands beside the result, not under it', async () => {
+  const s = await on(ONE); await s.eval((g) => { g.win({ title: 'Victory!', stars: 2, delay: 0 }) }); await s.run(0.6); await s.eval((g) => { g.hud.banner('Harrow Hill', 'Mind the steep path at night', 6) }); await s.run(0.4)
+  const res = await one(s, '.ui-end .ui-res'), said = [...await boxes(s, '.ui-banner>.ui-tl'), ...await boxes(s, '.ui-strip')]; assert.equal(said.length, 1); assert.ok(apart(said[0], res), JSON.stringify([said[0], res])); await fine(s)
 })
 
 test('a lesson that was done while another message stood there does not come back', async () => {

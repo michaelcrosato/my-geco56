@@ -1,5 +1,5 @@
 // A race from the grid to the results: countdown, start boost, places, laps, items, drivers, ghosts and cups.
-import { Color, Group, Mesh, MeshBasicMaterial, Object3D, Vector3 } from 'three'
+import { type BufferGeometry, Color, Group, Mesh, MeshBasicMaterial, Object3D, Vector3 } from 'three'
 import type { Game } from '../../game'
 import type { Entity } from '../../core/entity'
 import { check, fail, guard, pickNamed, warn } from '../../core/errors'
@@ -7,14 +7,29 @@ import { clamp, lerp, Rng, type Tint } from '../../core/math'
 import { Player } from '../../input/input'
 import { iconSvg } from '../../ui/icons'
 import { titleOf, type Track, type TrackOptions } from '../../world/track'
-import { Vehicle, type TuningOptions, type VehicleKind } from '../vehicle'
+import { Vehicle, type Tuning, type TuningOptions, type VehicleKind } from '../vehicle'
+import { figure, type Figure } from '../figure'
+import { DRIVERS } from '../garage/driver'
 import { Driver, type Hazard } from './driver'
 import { clock, esc, ordinal, RaceHud } from './hud'
+import { Danger, RoadHazard, Sweeper, type RoadHazardOptions, type SweepOptions } from './hazards'
 import { Items, type ItemOptions, type ItemsOptions } from './items'
 import { Pack } from './pack'
+import { Pilot, watch, type PilotOptions } from './pilot'
 import { Show } from './show'
 import { Things } from './things'
 
+/** Factors on how a kind of vehicle drives: 1 leaves it as it is. A few per cent are felt, ten decide a race. */
+export interface FeelOptions {
+  /** Top speed. */ speed?: number
+  /** Seconds to get there: 0.9 is quicker off the line. */ accel?: number
+  /** How hard it brakes. */ brake?: number
+  /** How fast it turns. */ turn?: number
+  /** How firmly the tyres hold. */ grip?: number
+  /** Kilograms: the heavier one wins a shove. */ weight?: number
+  /** How strongly it turns in a drift. */ drift?: number
+  /** What a boost gives. */ boost?: number
+}
 export interface RacerOptions extends TuningOptions {
   name?: string
   /** What they drive. Default: the race's kind. */
@@ -22,9 +37,12 @@ export interface RacerOptions extends TuningOptions {
   /** Paint and second colour. */
   color?: Tint
   accent?: Tint
-  /** Shape of the built vehicle, and who sits in it (docs: vehicles). */
+  /** Shape of the built vehicle (docs: vehicles). */
   style?: string
-  driver?: string | boolean
+  /** Who sits in it: a built-in driver ('racer', 'robot' …), or anybody of your own: a kind of creature ('crab'), { kind: 'crab', color: 'teal', hat: 'crown' }, a character of the library, an entity, or a function that gives one. */
+  driver?: boolean | Figure
+  /** How it drives, as factors: feel: { speed: 1.02, turn: 0.96, weight: 1.4 }. */
+  feel?: FeelOptions
   number?: number | string
   /** A library model instead of a built one. */
   model?: string
@@ -35,6 +53,8 @@ export interface RacerOptions extends TuningOptions {
   /** Computer drivers: how good, 0..1, how pushy, 0..1. */
   skill?: number
   nerve?: number
+  /** Stays close to the person all race long, now in front, now behind. Default: two of the better ones are chosen. */
+  rival?: boolean
 }
 export type Difficulty = 'easy' | 'normal' | 'hard'
 export interface RaceOptions {
@@ -50,7 +70,7 @@ export interface RaceOptions {
   kind?: VehicleKind
   /** How strong the computer drivers are. Default: the player's choice in a 'difficulty' menu option, else 'normal'. */
   difficulty?: Difficulty
-  /** How much whoever is behind is helped and whoever is in front held back. Default 'mild': up to 6 % of speed on easy, 4.5 on normal, 2.5 on hard, half of it in the last lap. 'none': everybody drives as well as they can. 'strong': close until the end, whatever happens. */
+  /** How the field stays together. Default 'mild': two rivals run within 20 m of each person, the better somebody drives the more of the others they leave behind, and on the last stretch everybody is on their own. 'none': everybody drives their own race. 'strong': close to the line, whatever happens. */
   catchup?: 'none' | 'mild' | 'strong'
   /** What it is called, in the fly-over and the tables. Default: a name that suits the track. */
   name?: string
@@ -80,6 +100,8 @@ export class Racer {
   /** The item held, how many uses are left, seconds held, and seconds of the draw left. */ item: string | null = null; left = 0; heldFor = 0; roll = 0
   /** Seconds of protection left. */ shield = 0; star = 0
   /** Seconds driven the wrong way. */ wrong = 0
+  /** One of the two or three who stay close to a person all race long. */ rival = false
+  /** @internal what the game said about them */ given: RacerOptions = {}
   player?: Player; driver?: Driver
   /** @internal */ next = ''; _t = 0; _from = 0; _away = 0; _cut = 0; _pace = 1; _gas = -1; _wish = 0; _delay = 0; _calm = 0; _lost = 0; _near = 0
   constructor(readonly vehicle: Vehicle, readonly index: number) {}
@@ -95,6 +117,14 @@ const CAST: [name: string, driver: string, style: string, color: string, accent:
 const LEVELS: Record<Difficulty, { pace: number; skill: number; grass: number; mercy: number }> = { easy: { pace: 0.83, skill: -0.28, grass: 0.55, mercy: 14 }, normal: { pace: 0.905, skill: 0, grass: 0.36, mercy: 9 }, hard: { pace: 0.965, skill: 0.18, grass: 0, mercy: 5 } }
 /** A circuit that suits each kind, when the game brings none. */
 const CIRCUIT: Partial<Record<VehicleKind, TrackOptions>> = { car: { style: 'city', width: 16, generate: { length: 1400 } }, racer: { width: 18, generate: { length: 2000 } }, truck: { style: 'dirt', width: 18, generate: { length: 1100 } }, buggy: { style: 'desert', width: 15, generate: { length: 1000 } }, bike: { style: 'castle', width: 12, generate: { length: 1100 } }, hover: { style: 'neon', width: 18, generate: { length: 1500 } }, board: { style: 'snow', width: 11, generate: { length: 600, hills: 1.2 }, ramps: 2 }, tank: { style: 'dirt', width: 16, generate: { length: 500 } } }
+const SLOW = { top: 0.6, bend: 1.7 }
+/** Builds what somebody races with, and seats whoever drives it. */
+export function mount(g: Game, s: RacerOptions, o: { kind: VehicleKind; model?: VehicleKind; color?: Tint; accent?: Tint; style?: string; driver: string | boolean; number: number | string; seed: string; tune?: TuningOptions; at: Vector3; where: string }): Vehicle {
+  const own = s.driver !== undefined && typeof s.driver !== 'boolean' && !(typeof s.driver === 'string' && DRIVERS.includes(s.driver)) ? s.driver : undefined, feel = check(s.feel, 'FeelOptions', `${o.where}.feel`)
+  const v = s.vehicle ?? g.vehicle(s.model ?? s.kind ?? o.kind, { kind: s.model ? s.kind ?? o.model : undefined, color: o.color, accent: o.accent, style: o.style, driver: own ? false : (s.driver as string | boolean | undefined) ?? o.driver, number: o.number, seed: o.seed, camera: false, ...o.tune })
+  for (const k in feel) { const f = feel[k as keyof FeelOptions]!; if (!(f > 0)) fail(`${o.where}: feel.${k} is ${f}.`, 'It is a factor: 1 leaves it as it is, 1.05 is five per cent more.'); v.tune[k as keyof FeelOptions & keyof Tuning] *= f }
+  if (own) v.enter(figure(g, own, `${o.where}.driver`, { pos: [o.at.x, o.at.y, o.at.z], ...(typeof own === 'string' && g.assets.meta('model', own)?.rig ? {} : { tall: 1.2 }) }), false); return v
+}
 const GO = 3.3, _v = new Vector3()
 
 /** Closer than this nobody can tell who was first, and neither does the table. */
@@ -125,12 +155,12 @@ export class Race {
     if (free.length) warn(`g.race: ${free.length} of ${people.length} players have nothing to drive.`, 'Make racers at least as many as the players.')
     const here = seats.filter((s) => s.p && !s.name).length, taken = (n: string) => used.has(n) || seats.some((q) => q.name === n); seats.forEach((s, i) => {
       // People get the first faces of the cast, computer drivers any of the others.
-      const first = s.p && !s.name ? CAST.findIndex((x) => !taken(x[0])) : CAST.findIndex((x) => x[0] === s.name && !used.has(x[0])), c = CAST[first >= 0 ? first : cast.find((k) => k >= here && !taken(CAST[k][0])) ?? cast[i % cast.length]]; used.add(c[0]); const spot = T.grid(i), built = kind === 'kart' || s.kind === 'kart', w = c[7], mine: TuningOptions = {}
+      const first = s.p && !s.name ? CAST.findIndex((x) => !taken(x[0])) : CAST.findIndex((x) => x[0] === s.name && !used.has(x[0])), c = CAST[first >= 0 ? first : cast.find((k) => k >= here && !taken(CAST[k][0])) ?? cast[i % cast.length]]; used.add(c[0]); const spot = T.grid(i), built = kind === 'kart' || s.kind === 'kart', mine: TuningOptions = {}; if (!given) s.feel = { speed: c[7][0], accel: c[7][1], weight: c[7][2] }
       for (const k of ['speed', 'accel', 'brake', 'turn', 'circle', 'grip', 'weight', 'drift', 'charge', 'boost', 'nitro', 'hop', 'offroad', 'slope', 'travel', 'lean'] as const) if (s[k] !== undefined) (mine as any)[k] = s[k]
-      const v = s.vehicle ?? g.vehicle(s.model ?? s.kind ?? kind, { kind: s.model ? s.kind ?? o.kind : undefined, color: s.color ?? c[3], accent: s.accent ?? (s.color ? undefined : c[4]), style: s.style ?? (built && !s.model ? c[2] : undefined), driver: s.driver ?? c[1], number: s.number ?? i + 1, seed: `${c[0]}${i}`, camera: false, ...mine })
-      if (!s.vehicle && !given) { v.tune.speed *= w[0]; v.tune.accel *= w[1]; v.tune.weight *= w[2] } const r = new Racer(v, i); r.name = s.name ?? (s.p && !s.p.bot && people.length > 1 ? s.p.name : c[0]); r.color = String(s.color ?? c[3]); v.name = r.name; v.track = T; v.held = true; v.pos.copy(spot.pos); v.yaw = spot.yaw; v.vel.set(0, 0, 0); v._snap(); T.nearest(v.pos, -1, v.near); v._hint = v.near.i; r._t = v.near.t; r.progress = v.near.t - (T.closed ? 1 : 0); r.lap = 1; r.place = i + 1; v.data.racer = r
+      const v = mount(g, s, { kind, model: o.kind, color: s.color ?? c[3], accent: s.accent ?? (s.color ? undefined : c[4]), style: s.style ?? (built && !s.model ? c[2] : undefined), driver: c[1], number: s.number ?? i + 1, seed: `${c[0]}${i}`, tune: mine, at: spot.pos, where: `g.race → racers[${i}]` })
+      const r = new Racer(v, i), { p: _who, ...said } = s; r.given = said; r.name = s.name ?? (s.p && !s.p.bot && people.length > 1 ? s.p.name : c[0]); r.color = String(s.color ?? (s.vehicle ? v.look.color : undefined) ?? c[3]); v.name = r.name; v.track = T; v.held = true; v.pos.copy(spot.pos); v.yaw = spot.yaw; v.vel.set(0, 0, 0); v._snap(); T.nearest(v.pos, -1, v.near); v._hint = v.near.i; r._t = v.near.t; r.progress = v.near.t - (T.closed ? 1 : 0); r.lap = 1; r.place = i + 1; v.data.racer = r
       const skill = clamp((s.skill ?? c[5]) + L.skill, 0.05, 1); r._pace = L.pace; r._delay = this.rng.range(2, 5)
-      if (s.p) { r.player = s.p; v.control(s.p, false); if (s.offroad === undefined) v.tune.offroad = Math.max(v.tune.offroad, L.grass) } else r.driver = new Driver(v, T, { skill, nerve: s.nerve ?? c[6], lane: this.rng.range(-1, 1) }, `${g.seed}/${i}`)
+      if (s.p) { r.player = s.p; v.control(s.p, false); if (s.offroad === undefined) v.tune.offroad = Math.max(v.tune.offroad, L.grass) } else r.driver = new Driver(v, T, { skill, nerve: s.nerve ?? c[6], lane: this.rng.range(-1, 1) }, `${g.seed}/${i}`); r.rival = !!s.rival
       v.on('bump', ({ other }: any) => { const x: Racer | undefined = other.data?.racer; if (r.star > 0 && x) this.strike(x, { by: r, kind: 'star', toss: 3 }) }); this.racers.push(r)
     })
     this.people = this.racers.filter((r) => r.player).length; this.show = new Show(this); this.order = [...this.racers]; const want = o.items === undefined ? kind === 'kart' : !!o.items; this.items = new Items(this, want ? typeof o.items === 'object' ? o.items : {} : { only: ['boost'] }); if (!want) { this.items.boxes.length = 0; for (const c of [...this.root.children]) this.root.remove(c) }
@@ -141,7 +171,7 @@ export class Race {
     if (o.lessons !== false && !demo) for (const h of this.huds) if (h.r.vehicle.tune.charge && h.r.vehicle.tune.drift > 0 && !g.save.$drift) this.teach(h)
     if (o.lessons !== false && !demo && !g.save.$item && g.inputs.index.has('item')) for (const h of this.huds) this.hand(h)
     if (!demo) { this.answer(); if (this.people === 1) (g as any).replay?.keep?.(6) }
-    g.onEnd(() => this.items._free())
+    g.onEnd(() => { this.items._free(); for (const x of this.shapes.values()) x.dispose() })
   }
 
   // ---- questions ----
@@ -150,11 +180,27 @@ export class Race {
   /** @internal metres between two places on the lap, the short way */ gapS(a: number, b: number) { let d = b - a; if (this.track.closed) { if (d > 0.5) d -= 1; else if (d < -0.5) d += 1 } return d * this.track.length }
   /** The racer of a player, or of the person at this device. */
   of(p: Player = this.g.player) { return this.racers.find((r) => r.player === p) }
+  /** @internal */ readonly pilots = new Map<Player, Pilot>()
+  /** @internal g.race.drive() */
+  drive(o: PilotOptions = {}, p: Player = this.g.player): Pilot {
+    const r = this.of(p) ?? fail(`g.race.drive(): ${p?.name ?? 'nobody'} takes no part in this race.`, 'Give a player who does: g.race.drive({ skill: 0.8 }, g.players[1]).'), was = this.pilots.get(p); if (was && (o.skill === undefined || o.skill === was.skill)) { was.on = true; return was }
+    if (was) was.rest(); const pilot = new Pilot(r.vehicle, p, o, this); pilot.report = was?.report ?? watch(this, r); this.pilots.set(p, pilot); return pilot
+  }
   /** Hits a racer: they spin unless protected. Returns whether it worked. Your own items can call it. */
   strike(r: Racer, o: { by?: Racer; kind?: string; toss?: number; seconds?: number } = {}): boolean {
     const v = r.vehicle; if (r.done || r.star > 0) return false; if (r.shield > 0) { r.shield = 0; v.safe = Math.max(v.safe, 0.8); this.burst('charge', v, '#5ff5df', 24); this.sound('item_break', v); return false }
     if (!v.spinOut(o.seconds ?? 1.15, { from: o.by?.vehicle, toss: o.toss })) return false; if (r.item && this.rng.chance(0.5)) r.item = null; r._calm = LEVELS[this.difficulty].mercy; this.g.emit('strike', r, o.by, o.kind); return true
   }
+  private dangers: Danger[] = []; private made = 0; private shapes = new Map<string, BufferGeometry>()
+  /** @internal What a danger looks like is made once in each race, however often it comes. */
+  shape(name: string, make: () => BufferGeometry) { let x = this.shapes.get(name); if (!x) this.shapes.set(name, x = make()); return x }
+  /**
+   * A danger on the road, announced by a mark, seen and avoided by computer drivers: race.hazard({ t: 0.3 }) drops a rock there, race.hazard({ ahead: race.of() }) just where somebody will be, race.hazard({ t: 0.6, from: 'ground', every: 5 }) bursts out of the road again and again,
+   * race.hazard({ t: 0.4, model: 'crab', path: 'across', r: 1.6 }) walks from edge to edge. remove() takes it away.
+   */
+  hazard(o: RoadHazardOptions): Danger { const d = new RoadHazard(this, o ?? {}, ++this.made); this.dangers.push(d); return d }
+  /** Something that rolls along the road and spins whoever does not jump over it or steer past: race.sweep({ by: racer }) from somebody, race.sweep({ t: 0.5, speed: -20 }) towards everybody. */
+  sweep(o: SweepOptions): Danger { const d = new Sweeper(this, o ?? {}); this.dangers.push(d); return d }
   /** Whoever was just hit is left alone for a while: computer drivers hold back what would hit them again. */
   private spares(r: Racer, item: string) { if (item === 'homing') { for (const o of this.racers) if (o.place === r.place - 1) return !!o.player && o._calm > 0; return false } if (item === 'boost' || item === 'triple' || item === 'shield' || item === 'star') return false; for (const o of this.racers) if (o.player && o._calm > 0 && (item === 'lightning' || Math.abs(this.gap(r, o)) < 45)) return true; return false }
   /** @internal */ sound(name: string, at: Entity, volume = 1) { for (const h of this.huds) { const d = h.r.vehicle.pos.distanceToSquared(at.pos); if (d < 900) h.r.vehicle._juice?.hush(volume * (1 - d / 900)) } (this.g as any).sfx?.(SOUNDS[name] ?? name, { at, volume }) }
@@ -207,6 +253,7 @@ export class Race {
     }
   }
   /** @internal */ tick(dt: number) {
+    for (const x of this.pilots.values()) x.tick(dt)
     if (this.state === 'count') { this.counting(dt); for (const r of this.racers) r.vehicle._idle(dt); return } if (this.state === 'grid') { if (this.show.open(dt)) this.state = 'count'; return }
     this.time += dt; const { track: T, racers, scene } = this, len = T.length, home: Racer[] = []; this.pack.tick(dt); this.show.tick(dt)
     for (const r of racers) {
@@ -223,23 +270,24 @@ export class Race {
       // Someone who left an online race is played on by the computer, and in a clip of attract mode everybody is.
       if (r.player && !r.driver && (r.player.bot || this.g.attract?.now)) { r.driver = new Driver(v, T, { skill: 0.6, nerve: 0.4, lane: 0 }, `left/${r.index}`); v.control(false); if (!r.player.bot) r.player.entity = v /* cameras go on looking at it */ }
       if (r.driver) {
-        v.pace = (r.player ? r.done ? 0.62 : 0.86 : r._pace) * (r.star > 0 ? 1.14 : 1); scene.wants = !r.item && r.roll <= 0; const idle = r.driver.think(dt, scene); if (idle > 3.6) this.bring(r)
-        if (r.item && !r.done && r.heldFor > r._delay * 0.4) { const def = this.items.defs[r.item]; if (!this.spares(r, r.item) && (def.when ? def.when(this, r) || r.heldFor > 14 : r.heldFor > r._delay)) { this.items.use(r); r._delay = this.rng.range(1.2, 4.5) } }
-      } else { v.pace = r.star > 0 ? 1.14 : 1; if (!r.done) { this.guard(r, dt); this.brush(r, dt) } const i = r.player!.input, has = this.g.inputs.index; if (!r.done && r.item && (has.has('item') && i.pressed('item') || !has.has('item') && has.has('boost') && !v.tune.nitro && i.pressed('boost'))) this.items.use(r) }
+        // Whoever takes it easy does so in the corners first, and hardly on a straight: that is how people are slow.
+        const pace = r.player ? r.done ? 0.62 : 0.86 : r._pace; v.pace = (pace < 1 ? pace ** SLOW.top : pace) * (r.star > 0 ? 1.14 : 1); r.driver.ease = pace < 1 ? pace ** SLOW.bend : pace; scene.wants = !r.item && r.roll <= 0; const idle = r.driver.think(dt, scene); r._lost = T.behind(n) ? r._lost + dt : 0; if (idle > 3.6 || r._lost > 2.6) { r._lost = 0; this.bring(r) }
+        if (r.item && !r.done && r.heldFor > r._delay * 0.4 && (r.driver.push > -0.5 || r.heldFor > 9) /* whoever is far enough ahead keeps it for later */) { const def = this.items.defs[r.item]; if (!this.spares(r, r.item) && (def.when ? def.when(this, r) || r.heldFor > 14 : r.heldFor > r._delay)) { this.items.use(r); r._delay = this.rng.range(1.2, 4.5) } }
+      } else { v.pace = (r.star > 0 ? 1.14 : 1) * (1 + this.pack.wind(r)); if (!r.done) { this.guard(r, dt); this.brush(r, dt) } const i = r.player!.input, has = this.g.inputs.index; if (!r.done && r.item && (has.has('item') && i.pressed('item') || !has.has('item') && has.has('boost') && !v.tune.nitro && i.pressed('boost'))) this.items.use(r) }
     }
     if (home.length) { home.sort((a, b) => a.time - b.time || a.index - b.index); for (const r of home) r.done = true; this.sort(); for (const r of home) this.finish(r) }
     if (this.time > 1.2 && this.time < 30 && this.o.lessons !== false && this.g.inputs.index.has('gas')) for (const h of this.huds) { const v = h.r.vehicle; if (!this.told.has(h) && (v.controls.gas > 0.3 || v.speed > 6)) this.told.add(h); if (this.told.has(h) || this.time - (this.asked.get(h) ?? -9) < 6) continue; this.asked.set(h, this.time); ((h.player as any).hud ?? (this.g as any).hud)?.hint?.('Hold [gas] to drive', { seconds: 5, done: () => this.told.has(h) }) }
-    this.items.tick(dt); this.things.tick(dt); this.ghost?.tick(dt)
+    this.items.tick(dt); this.things.tick(dt); for (const d of [...this.dangers]) if (!d.tick(dt)) this.dangers.splice(this.dangers.indexOf(d), 1); this.ghost?.tick(dt)
     this.sort()
     // Nobody waits for ever: once only people are still out there, they have a while left.
     if (this.state === 'run') { let late = 0, bots = false; for (const r of racers) if (!r.done) { late++; bots ||= !r.player } if (late && !bots && late < racers.length) { const was = Math.ceil(LAST - this.lateT); this.lateT += dt; const left = Math.ceil(LAST - this.lateT); if (left !== was && (left % 10 === 0 || left < 6)) for (const h of this.huds) if (!h.r.done) h.call(`${left} s left`, 0.95); if (left <= 0) this.end() } }
     if (this.state === 'run') { const all = racers.every((r) => r.done); if (racers.every((r) => r.done || !r.player) && (all || racers.some((r) => r.player))) { if (this.show.showing) return; this.overT += dt; if (this.overT > 6 || all && this.overT > 2.6) this.end() } }
   }
   private sort() { placed(this.order.sort((a, b) => a.done !== b.done ? a.done ? -1 : 1 : a.done ? a.time - b.time || a.index - b.index : b.progress - a.progress || a.index - b.index)) }
-  /** Whoever scrapes along a wall, turns in circles or drives the wrong way gets nowhere, and after a moment is put back on the road, rolling. */
+  /** Whoever scrapes along a wall, turns in circles, drives the wrong way or behind a barrier gets nowhere, and after a moment is put back on the road, rolling. */
   private guard(r: Racer, dt: number) {
     const v = r.vehicle, i = v.near.i, L = this.track.line, on = v.vel.x * L.dx[i] + v.vel.z * L.dz[i], tries = v.controls.gas > 0.3 || v.controls.brake > 0.3
-    r._lost = v.spinning > 0 || !tries ? Math.max(0, r._lost - dt) : on < v.tune.speed * 0.2 ? r._lost + dt : Math.max(0, r._lost - dt * (on > v.tune.speed * 0.5 ? 6 : 0.5)); if (r._lost > (this.difficulty === 'hard' ? 3.4 : 2.6)) { r._lost = r.wrong = 0; this.bring(r) }
+    r._lost = v.spinning > 0 || !tries ? Math.max(0, r._lost - dt) : on < v.tune.speed * 0.2 || this.track.behind(v.near) ? r._lost + dt : Math.max(0, r._lost - dt * (on > v.tune.speed * 0.5 ? 6 : 0.5)); if (r._lost > (this.difficulty === 'hard' ? 3.4 : 2.6)) { r._lost = r.wrong = 0; this.bring(r) }
   }
   /** Past somebody, or past something on the road, with a hand's breadth to spare and a good deal faster: that is told to the one who dared. */
   private brush(r: Racer, dt: number) {
@@ -248,7 +296,7 @@ export class Race {
     for (const h of this.items.hazards) { const d = Math.abs(this.gapS(v.near.t, h.s / len)), s = Math.abs(h.side - v.near.side) - v.half.x - h.r; if (d < 0.9 && s > 0 && s < 0.7) { r._near = 1.6; v.emit('nearmiss', { side: Math.sign(h.side - v.near.side) }); return } }
   }
   /** Puts a racer back on the road. */
-  bring(r: Racer) { r._wish = r._away = 0; const T = this.track, v = r.vehicle, t = ((r.progress % 1) + 1) % 1; v.reset(T.at(T.closed ? t : clamp(r.progress), 0).pos.setY(T.at(t).pos.y + 0.05), undefined); const a = T.at(t); v.yaw = Math.atan2(a.dir.x, a.dir.z); T.nearest(v.pos, Math.floor(t * T.line.n), v.near); v._hint = v.near.i; r._t = v.near.t; v.vel.set(a.dir.x, 0, a.dir.z).multiplyScalar(v.tune.speed * 0.5); v.through = 1.6; v._snap(); this.g.emit('rescue', r) }
+  bring(r: Racer) { r._wish = r._away = 0; const T = this.track, v = r.vehicle, was = ((r.progress % 1) + 1) % 1, t = T.footing(was); if (t !== was) r.progress += (t - was + 1.5) % 1 - 0.5; v.reset(T.at(T.closed ? t : clamp(r.progress), 0).pos.setY(T.at(t).pos.y + 0.05), undefined); const a = T.at(t); v.yaw = Math.atan2(a.dir.x, a.dir.z); T.nearest(v.pos, Math.floor(t * T.line.n), v.near); v._hint = v.near.i; r._t = v.near.t; v.vel.set(a.dir.x, 0, a.dir.z).multiplyScalar(v.tune.speed * 0.5); v.through = 1.6; v._snap(); this.g.emit('rescue', r) }
   private finish(r: Racer) {
     r.lap = this.laps; r.item = null; r.roll = 0; r.shield = 0; const at = r.place; this.g.emit('finish', r, at)
     if (r.player) { const h = this.huds.find((x) => x.r === r); h?.big(`${at}<sup style="font-size:.45em">${ordinal(at)}</sup>`, false, 1.5); if (this.people === 1 && r.player.local && !this.show.filming) (this.g as any).slowmo?.(0.4, 0.8); this.sound(at <= 3 ? 'finish_win' : 'finish', r.vehicle); if (at === 1) this.party(); this.photo(r, h); this.ghost?.keep(r); r.driver = new Driver(r.vehicle, this.track, { skill: 0.7, nerve: 0, lane: 0 }, `after/${r.index}`); r.vehicle.player = undefined; if ((r.player.local || this.people === 1) && !this.show.filming) this.show.honour(r) }
@@ -281,7 +329,7 @@ export class Race {
   private hail(dt: number) {
     if ((this.hailed -= dt) > 0 || this.state !== 'run' && this.state !== 'grid') return; const crowds = this.track.crowds; for (const h of this.huds) { const v = h.r.vehicle; for (let k = 0; k < crowds.length; k++) { if (k === this.last || crowds[k].distanceToSquared(v.pos) > 484) continue; this.last = k; this.hailed = 3.2; (this.g as any).sfx?.(h.r.place < 3 || k % 2 ? 'cheer' : 'applause', { at: crowds[k], volume: h.r.place < 4 ? 0.75 : 0.5, range: 80 }); return } }
   }
-  /** @internal */ frame(dt: number) { this.hall(); this.hail(dt); this.items.frame(dt); this.things.frame(dt); this.show.frame(); for (const h of this.huds) h.frame(); this.ghost?.frame() }
+  /** @internal */ frame(dt: number) { this.hall(); this.hail(dt); this.items.frame(dt); this.things.frame(dt); for (const d of this.dangers) d.frame(dt); this.show.frame(); for (const h of this.huds) h.frame(); this.ghost?.frame() }
 }
 /** Sounds of a race, by the names the sound module knows. */
 const SOUNDS: Record<string, string> = { photo: 'switch', item_box: 'pickup', item_get: 'powerup', item_throw: 'whoosh', item_drop: 'splat', item_bounce: 'bounce', item_break: 'break_glass', smash: 'break_wood', lap: 'lap', lap_final: 'checkpoint', finish: 'applause', finish_win: 'cheer' }
@@ -290,13 +338,16 @@ const SOUNDS: Record<string, string> = { photo: 'switch', item_box: 'pickup', it
 class Ghost {
   private run: number[] = []; private best?: { time: number; run: number[] }; private model?: Object3D; private key: string; private n = 0
   constructor(readonly race: Race, name: string) {
-    this.key = `ghost:${name}:${race.laps}`; const b = race.g.save[this.key]; if (b?.run?.length) { this.best = { time: b.time, run: [...b.run] }; const me = race.of(); const m = this.model = race.g.vehicleModel({ kind: me?.vehicle.kind ?? 'kart', color: '#9fd8ff', accent: '#ffffff', seed: 1, driver: true }), mat = new MeshBasicMaterial({ color: '#9fe0ff', transparent: true, opacity: 0.26, depthWrite: false }); m.traverse((x) => { if ((x as Mesh).isMesh) { (x as Mesh).material = mat; x.castShadow = false } }); const h = new Group(); h.add(m); race.root.add(h); this.model = h }
+    this.key = `ghost:${name}:${race.laps}`; const b = race.g.save[this.key]; if (b?.run?.length) { this.best = { time: b.time, run: [...b.run] }; const me = race.of(); const L = me?.vehicle.look, lib = me?.given.model, m = this.model = lib ? race.g.assets.model(lib, 'g.race → ghost').root.clone(true) : race.g.vehicleModel({ kind: me?.vehicle.kind ?? 'kart', color: '#9fd8ff', accent: '#ffffff', seed: 1, style: L?.style, driver: L?.driver || true }), mat = new MeshBasicMaterial({ color: '#9fe0ff', transparent: true, opacity: 0.26, depthWrite: false }); m.traverse((x) => { if ((x as Mesh).isMesh) { (x as Mesh).material = mat; x.castShadow = false } }); const h = new Group(); h.add(m); race.root.add(h); this.model = h }
   }
   /** Seconds of the best run, if there is one. */ get time() { return this.best?.time }
   tick(_dt: number) { if (this.race.state !== 'run' || this.n++ % 6) return; const v = this.race.of()?.vehicle; if (v && this.run.length < 4 * 10 * 600) this.run.push(Math.round(v.pos.x * 50) / 50, Math.round(v.pos.y * 50) / 50, Math.round(v.pos.z * 50) / 50, Math.round(v.yaw * 100) / 100) }
   frame() { const b = this.best, m = this.model; if (!b || !m) return; const f = Math.max(0, this.race.time) * 10, i = Math.min(Math.floor(f) * 4, b.run.length - 8), k = clamp(f - Math.floor(f)), r = b.run; m.visible = i >= 0 && f * 4 < r.length - 4; if (!m.visible) return; m.position.set(lerp(r[i], r[i + 4], k), lerp(r[i + 1], r[i + 5], k), lerp(r[i + 2], r[i + 6], k)); const d = Math.atan2(Math.sin(r[i + 7] - r[i + 3]), Math.cos(r[i + 7] - r[i + 3])); m.rotation.y = r[i + 3] + d * k }
   keep(r: Racer) { if (r !== this.race.of()) return; if (!this.best || r.time < this.best.time) { this.race.g.save[this.key] = { time: r.time, run: this.run }; const h = this.race.huds[0]; if (this.best) h?.call('New record!', 3) } }
 }
+
+/** What it takes to bring a racer back in another scene: everything but what belonged to this one. */
+function again(r: Racer): RacerOptions { const { vehicle, player, driver, ...o } = r.given, L = r.vehicle.look; void vehicle; void player; return { ...o, kind: r.vehicle.kind, color: r.color, ...(L.accent ? { accent: L.accent } : {}), ...(L.style ? { style: L.style } : {}), driver: driver !== undefined && !(driver as { isEntity?: boolean; pos?: unknown })?.pos ? driver : L.driver || 'racer' } }
 
 export interface CupOptions {
   /** One entry for each race: a track style, or any value of your own that cup.now gives back. */
@@ -308,7 +359,7 @@ export interface CupOptions {
   /** Runs after the last race, instead of the podium. */
   done?: (standings: Standing[]) => void
 }
-export interface Standing { place: number; name: string; points: number; color: string; player: boolean; /** Which player, or -1. */ who: number; kind: string; style: string; accent: string; driver: string }
+export interface Standing { place: number; name: string; points: number; color: string; player: boolean; /** Which player, or -1. */ seat: number; kind: string; style: string; accent: string; driver: string; /** What they race with, for the next race and the podium. */ racer: RacerOptions }
 /** Several races for points. It is kept from scene to scene, until the last race is over. */
 export class Cup {
   /** Which race this is, from 0. */ index = 0
@@ -317,9 +368,9 @@ export class Cup {
   /** The entry of races for this race. */ get now(): any { return this.o.races[Math.min(this.index, this.o.races.length - 1)] }
   get last() { return this.index >= this.o.races.length - 1 }
   /** Everyone's points so far, best first. */ get standings(): Standing[] { return [...this.total.values()].sort((a, b) => b.points - a.points || (a.player ? -1 : 1)).map((s, i, l) => ({ ...s, place: l.findIndex((x) => x.points === s.points) + 1 })) }
-  /** Who takes part: pass it as racers so that the same field comes back each time. */ get racers(): RacerOptions[] | undefined { return this.total.size ? this.standings.sort((a, b) => +a.player - +b.player).map((s) => ({ player: s.who < 0 ? undefined : this.g.players[s.who], name: s.name, color: s.color, accent: s.accent, driver: s.driver, style: s.style, kind: s.kind as VehicleKind })) : undefined }
+  /** Who takes part: pass it as racers so that the same field comes back each time. */ get racers(): RacerOptions[] | undefined { return this.total.size ? this.standings.sort((a, b) => +a.player - +b.player).map((s) => ({ ...s.racer, player: s.seat < 0 ? undefined : this.g.players[s.seat], name: s.name })) : undefined }
   /** @internal called by the race when it is over */ _add(race: Race) {
-    const ending = this.last, before = this.standings.map((s) => s.name); for (const r of race.results) { const v = r.racer.vehicle, s = this.total.get(r.name) ?? { place: 0, name: r.name, points: 0, color: r.color, player: r.player, who: r.racer.player?.index ?? -1, kind: v.kind, style: v.look.style ?? '', accent: v.look.accent ?? '#ffffff', driver: v.look.driver || 'racer' }; s.points += r.points; this.total.set(r.name, s) }
+    const ending = this.last, before = this.standings.map((s) => s.name); for (const r of race.results) { const v = r.racer.vehicle, s = this.total.get(r.name) ?? { place: 0, name: r.name, points: 0, color: r.color, player: r.player, seat: r.racer.player?.index ?? -1, kind: v.kind, style: v.look.style ?? '', accent: v.look.accent ?? '#ffffff', driver: v.look.driver || 'racer', racer: again(r.racer) }; s.points += r.points; this.total.set(r.name, s) }
     void this.tell(race, ending, before)
   }
   /** The race, then the points, then the next race behind a card that says where it goes: never a black screen. */
@@ -327,7 +378,7 @@ export class Cup {
     const g = this.g, name = this.o.name ?? 'Cup', of = this.o.races.length, next = this.o.races[this.index + 1]; for (const h of race.huds) h.table(`${race.name} · ${this.index + 1} of ${of}`, race.rows(h.r, true)); if (!await race.pause(6)) return
     const list = this.standings, who = (n: string) => race.racers.find((r) => r.name === n); for (const h of race.huds) h.table(name, list.map((s) => ({ place: s.place, name: s.name, color: s.color, racer: who(s.name), up: this.index ? before.indexOf(s.name) + 1 - s.place : undefined, points: String(s.points), me: s.name === h.r.name })), ending ? '' : 'Press a button to go on'); g.sfx?.('powerup', { volume: 0.5 }); if (!await race.pause(ending ? 5 : 7)) return
     race.curtain(); this.index++; if (!ending) { this.cover = race.card(`${name} · Race ${this.index + 1} of ${of}`, next?.name ?? titleOf(typeof next === 'string' ? next : next?.style), list.slice(0, 3).map((s) => who(s.name)!)); g.go(g.sceneName, g.sceneParams, 0.3); return }
-    this.reset(); if (this.o.done) this.o.done(list); else g.go('podium', { standings: list, name, again: g.sceneName, params: g.sceneParams })
+    this.reset(); if (this.o.done) this.o.done(list); else g.ceremony({ standings: list, name })
   }
   /** @internal the card that hides the building of the next race */ cover?: HTMLElement
   reset() { this.index = 0; this.total.clear() }

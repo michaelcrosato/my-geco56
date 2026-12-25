@@ -89,13 +89,13 @@ fn style(x: i32, y: i32) -> vec4f { return textureLoad(table, vec2i(x, y), 0); }
   else if (turn == 2) { let n = normalize(dir + vec3f(0, 1e-6, 0)); var z = select(vec3f(0, 1, 0), vec3f(0, 0, 1), abs(n.y) > 0.5); z = normalize(z - n * dot(n, z)); Y = z * cr + cross(n, z) * sr; X = cross(Y, n); }
   else if (turn == 3) { X = normalize(cross(vec3f(0, 1, 0), to) + R * 1e-3); Y = normalize(vec3f(0, 1, 0) + X * sr); X = normalize(cross(Y, to)); }
   else { X = R * cr + U * sr; Y = U * cr - R * sr; }
-  if (deep.a > 0.5 && fract(seed * 7.31) > 0.5) { X = -X; } at += Y * h * more.x; let mid = dot(at - g.eye, g.look); let orb = b.w > 0.5; var seen = select(smoothstep(0.12, 0.2 + min(w, 2.4) * 0.45, mid), 1.0, orb);
+  if (deep.a > 0.5 && fract(seed * 7.31) > 0.5) { X = -X; } at += Y * h * more.x; let mid = dot(at - g.eye, g.look); let orb = b.w > 0.5; var seen = select(smoothstep(0.12, 0.2 + min(w, 2.4) * 0.45, mid), 1.0, orb); if (e.z < 0.0) { seen *= smoothstep(-0.4 * e.z, -e.z, mid); }
   // What is big and lies over a fighter thins out: a burst is seen round them, not on them.
   let big = smoothstep(0.22, 0.7, max(w, h)); if (g.clear[0].w > 0.0 && big > 0.0 && !orb) { for (var j = 0; j < 8; j++) {
     let who = g.clear[j].xyz - g.eye; let r = g.clear[j].w; let ahead = dot(who, g.look); let off = distance((at - g.eye) * (ahead / max(mid, 0.1)), who); if (r > 0.0 && mid <= ahead + r * 1.6) { seen *= 1.0 - big * 0.8 * (1.0 - smoothstep(r * 0.5 + w * 0.2, r + w * 0.62, off)); }
   } }
   let least = pixelAt(mid) * 5.0 / (box.zw - box.xy); let wide = max(w, least.x); let high = max(h, least.y); seen *= w / wide * h / high; if (color.a * gain * seen <= 0.002) { return v; }
-  var p = at + X * q.x * wide + Y * q.y * high; let z = dot(p - g.eye, g.look); let nearer = max(1.0 - e.z / max(z, 0.1), 0.02); p = g.eye + (p - g.eye) * nearer; v.clip = g.viewProj * vec4f(p, 1);
+  var p = at + X * q.x * wide + Y * q.y * high; let z = dot(p - g.eye, g.look); let nearer = max(1.0 - max(e.z, 0.0) / max(z, 0.1), 0.02); p = g.eye + (p - g.eye) * nearer; v.clip = g.viewProj * vec4f(p, 1);
   v.color = vec4f(color.rgb * (0.9 + 0.2 * fract(seed * 3.77)), color.a * gain * seen); v.now = vec4f(now.yzw, z * nearer); v.mixes = vec4f(d.z, b.x, b.y, max(b.z * w, 0.02));
   let frame = select(floor(seed * a.y * 0.9999), ages.x * a.z * a.y + select(floor(seed * a.y), 0.0, a.z == 1.0), a.z > 0.0); v.pic = vec4f(a.x + wrap(floor(frame), a.y), a.x + wrap(floor(frame) + 1.0, a.y), select(0.0, fract(frame), a.z > 0.0), b.w);
   v.cut = vec4f(c.xyz, select(max(d.w, m.crisp), 0.0, d.w < 0.0)); v.uv = vec4f(q + 0.5, q * vec2f(1, h / w) * c.w + vec2f(seed * 17.3, seed * 9.7) + d.xy * ages.x); v.axes = vec4f(dot(X, R), dot(X, U), dot(Y, R), dot(Y, U));

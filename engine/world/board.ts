@@ -4,12 +4,13 @@ import type { Game } from '../game'
 import type { Entity } from '../core/entity'
 import { check, fail, pickNamed, warn } from '../core/errors'
 import { clamp, fxRng, noise2, Rng, smooth, toColor, toVec, type Place } from '../core/math'
-import { GLOBALS } from '../render/chunks'
+import { hook } from '../gpu/shader'
 import { Route } from '../kit/defense'
 import { Plants } from './plants'
 import { GrassField } from './grass'
 import { boardSource } from './patch'
 import { lean, shade, type BoardStyle, type Craft } from './hamlet'
+import { dice } from './dice'
 import { lampPost, MOODS, type Clutter, type Landmark, type Mood } from './moods'
 import { falls, halos, mouths, plate, plinth, table, TABLE_Y } from './showpiece'
 import { Life } from './life'
@@ -102,7 +103,7 @@ export class Board {
   private posts() {
     const gap = this.mood.lamps, at: [number, number, number][] = []; if (!gap || this.o.plants === 0) return; const _p = { pos: new Vector3(), dir: new Vector3() }; let side = 1
     for (const r of this.routes) for (let s = gap * 0.7; s < r.length - 1.5; s += gap) for (const q of [side, -side]) { r.at(s, _p); const f = this.width / 2 + 0.28, x = _p.pos.x + _p.dir.z * f * q, z = _p.pos.z - _p.dir.x * f * q; if (this.toEdge(x, z) < 0.8 || this.toRoad(x, z) < 0.12 || this.toWater(x, z) < 0.35 || this.toLot(x, z) < 0.12 || this.lamps.some((l) => Math.hypot(l.x - x, l.y - z) < 2) || this.taken.some((t) => Math.hypot(x - t.x, z - t.z) < t.r + 0.1)) continue; const dx = -_p.dir.z * q, dz = _p.dir.x * q, y = this.height(x, z); this.still((m) => lampPost(m, this.craft, this.mood.glow), x, y, z, Math.atan2(-dz, dx)); this.taken.push({ x, z, r: 0.2 }); this.lamp(x + dx * 0.3, z + dz * 0.3, 2.3); at.push([x + dx * 0.22, y + 0.9, z + dz * 0.22]); side = -q; break }
-    halos(this, at, this.mood.glow); if (this.g.render.quality.lights > 5) for (let i = 0; i < Math.min(3, at.length); i++) { const p = at[Math.floor((i + 0.5) * at.length / 3)] ?? at[0]; this.g.light({ pos: [p[0], p[1] + 0.2, p[2]], color: this.mood.glow, power: 0.7, range: 5 })._looks = true }
+    halos(this, at, this.mood.glow); if (this.g.render.quality.lights > 12) for (const [x, y, z] of at) this.g.light({ pos: [x, y + 0.2, z], color: this.mood.glow, power: 0.3, range: 4 })._looks = true // weak devices have what the ground shows by itself
   }
   /** Stones and roots that show where the slab was cut, and what hangs from its rim. */
   private rim() {
@@ -221,47 +222,12 @@ export class Board {
   }
   /** The paint of the ground: everything is decided per pixel from the distances to road, water and edge, so borders stay crisp however near one looks. */
   private turf() {
-    const p = this.pal, M = this.mood, real = this.style === 'real', toy = this.style === 'toy', half = (this.width / 2).toFixed(3), c = (s: string, k = 1) => ({ value: toColor(real ? mute(s, 0.25, 0.86) : s).multiplyScalar(k) }), m = new MeshStandardMaterial({ roughness: 0.95, metalness: 0 }), base = m.onBeforeCompile; m.name = 'board ground'
-    const u = { uG1: c(p.grass[0]), uG2: c(p.grass[1]), uP1: c(p.path[0]), uP2: c(p.path[1]), uS1: c(p.soil[0]), uS2: c(p.soil[1]), uRock: c(p.rock), uSand: c(this.biome === 'volcano' ? '#5a4640' : this.biome === 'snow' ? '#cfd6de' : this.biome === 'swamp' ? '#5a4a30' : this.biome === 'graveyard' ? '#7a7466' : '#ecd9a4'), uM1: c(M.mix[0]), uM2: c(M.mix[2]), uL1: c(M.litter?.[0] ?? '#ffffff'), uL2: c(M.litter?.[1] ?? '#ffffff'), uL3: c(M.litter?.[2] ?? '#ffffff'), uGlow: { value: toColor(M.glow) }, uHot: { value: toColor(M.cracks ?? '#000000') }, uMix: { value: new Vector4(M.mix[1], M.mix[3], M.litter?.[3] ?? 0, M.paved ?? 0) }, uMore: { value: new Vector4(M.ripples ?? 0, M.wet ?? 0, M.cracks ? 1 : 0, 0) }, uLamp: { value: Array.from({ length: 14 }, (_, i) => this.lamps[i] ?? new Vector4()) }, uTicks: GLOBALS.gTime }
+    const p = this.pal, M = this.mood, real = this.style === 'real', c = (s: string) => ({ value: toColor(real ? mute(s, 0.25, 0.86) : s) }), m = new MeshStandardMaterial({ roughness: 0.95, metalness: 0 }); m.name = 'board ground'
+    const u = { tDice: { value: dice() }, uG1: c(p.grass[0]), uG2: c(p.grass[1]), uP1: c(p.path[0]), uP2: c(p.path[1]), uS1: c(p.soil[0]), uS2: c(p.soil[1]), uRock: c(p.rock), uSand: c(this.biome === 'volcano' ? '#5a4640' : this.biome === 'snow' ? '#cfd6de' : this.biome === 'swamp' ? '#5a4a30' : this.biome === 'graveyard' ? '#7a7466' : '#ecd9a4'), uM1: c(M.mix[0]), uM2: c(M.mix[2]), uL1: c(M.litter?.[0] ?? '#ffffff'), uL2: c(M.litter?.[1] ?? '#ffffff'), uL3: c(M.litter?.[2] ?? '#ffffff'), uGlow: { value: toColor(M.glow) }, uHot: { value: toColor(M.cracks ?? '#000000') }, /** How much of the two mixtures, of litter and of paving. */ uMix: { value: new Vector4(M.mix[1], M.mix[3], M.litter?.[3] ?? 0, M.paved ?? 0) }, /** Ripples of wind, wet hollows, glowing cracks, and how dark it is. */ uMore: { value: new Vector4(M.ripples ?? 0, M.wet ?? 0, M.cracks ? 1 : 0, 0) }, uHalf: { value: this.width / 2 }, uLamp: { value: Array.from({ length: 14 }, (_, i) => this.lamps[i] ?? new Vector4()) } }
     this.g.frame(() => { for (let i = 0; i < this.lamps.length; i++) u.uLamp.value[i] = this.lamps[i]; u.uMore.value.w = clamp(this.g.sky.now.dark * 1.3) })
-    m.onBeforeCompile = function (this: any, s: any, r: any) {
-      base.call(this, s, r); Object.assign(s.uniforms, u)
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aInfo; varying vec4 vInfo; varying vec3 vBoard;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvInfo = aInfo; vBoard = position;')
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-varying vec4 vInfo; varying vec3 vBoard; uniform vec3 uG1, uG2, uP1, uP2, uS1, uS2, uRock, uSand, uM1, uM2, uL1, uL2, uL3, uGlow, uHot; uniform vec4 uMix, uMore, uLamp[14]; uniform float uTicks; float gBump = 0.0, gWet = 0.0, gHot = 0.0, gRoad = 0.0;
-float bH( vec2 p ) { p = fract( p * vec2( 0.1031, 0.1137 ) ); p += dot( p, p.yx + 33.33 ); return fract( ( p.x + p.y ) * p.x ); }
-float bN( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( bH( i ), bH( i + vec2( 1, 0 ) ), f.x ), mix( bH( i + vec2( 0, 1 ) ), bH( i + 1.0 ), f.x ), f.y ); }
-float bF( vec2 p ) { return bN( p ) * 0.5 + bN( p * 2.1 + 7.0 ) * 0.3 + bN( p * 4.3 + 3.0 ) * 0.2; }
-vec2 bC( vec2 p ) { vec2 i = floor( p ), f = fract( p ); float a = 9.0, b = 0.0; for ( int x = -1; x <= 1; x++ ) for ( int y = -1; y <= 1; y++ ) { vec2 o = vec2( x, y ), q = o + 0.15 + 0.7 * vec2( bH( i + o ), bH( i + o + 17.0 ) ) - f; float d = dot( q, q ); if ( d < a ) { a = d; b = bH( i + o + 5.0 ); } } return vec2( sqrt( a ), b ); }
-vec3 bE( vec2 p ) { vec2 i = floor( p ), f = fract( p ); float a = 9.0, c = 9.0, b = 0.0; for ( int x = -1; x <= 1; x++ ) for ( int y = -1; y <= 1; y++ ) { vec2 o = vec2( x, y ), q = o + 0.15 + 0.7 * vec2( bH( i + o ), bH( i + o + 17.0 ) ) - f; float d = dot( q, q ); if ( d < a ) { c = a; a = d; b = bH( i + o + 5.0 ); } else c = min( c, d ); } return vec3( sqrt( c ) - sqrt( a ), b, sqrt( a ) ); }
-float bS( float a, float b, float v ) { float w = fwidth( v ); return smoothstep( a - w, b + w, v ); }`).replace('#include <color_fragment>', `#include <color_fragment>
-{ vec2 p = vBoard.xz; float big = bF( p * 0.35 ), mid = bF( p * 1.4 + 9.0 ), fine = bF( p * 7.0 ); vec3 col;
-  ${toy ? 'float flock = bN( p * 23.0 ) * 0.55 + bN( p * vec2( 47.0, 61.0 ) + 3.0 ) * 0.45; col = mix( uG1 * vec3( 0.62, 0.74, 0.6 ), uG1, smoothstep( 0.2, 0.5, big * 0.6 + mid * 0.4 ) ); col = mix( col, uG2 * vec3( 1.04, 1.0, 0.86 ), smoothstep( 0.46, 0.74, big * 0.55 + mid * 0.45 ) ); col = mix( col, uS1 * 1.05, 0.55 * smoothstep( 0.7, 0.8, bF( p * 0.9 + 31.0 ) + ( flock - 0.5 ) * 0.2 ) ); col *= 0.66 + 0.6 * flock;' : 'col = mix( uG1 * 0.86, uG2, smoothstep( 0.25, 0.75, big * 0.65 + mid * 0.35 ) ); col *= 0.8 + 0.4 * fine;'}
-  ${real ? 'col = mix( col, uS1 * 0.95, 0.5 * smoothstep( 0.62, 0.75, bF( p * 0.8 + 31.0 ) ) );' : ''}
-  { float a = bF( p * 0.55 + vec2( 17.0, 4.0 ) ) + ( fine - 0.5 ) * 0.16, b = bF( p * 0.8 + vec2( 3.0, 47.0 ) ) + ( fine - 0.5 ) * 0.16; col = mix( col, uM1 * ( 0.72 + 0.56 * fine ), uMix.x * smoothstep( 0.5, 0.58, a ) * 0.85 ); col = mix( col, uM2 * ( 0.75 + 0.5 * fine ), uMix.y * smoothstep( 0.56, 0.64, b ) * 0.8 );
-    if ( uMore.x > 0.0 ) { float d = sin( p.y * 6.5 + bF( p * 0.5 ) * 14.0 + p.x * 1.2 ); col *= 1.0 + uMore.x * ( 0.1 * d + 0.07 * smoothstep( 0.6, 1.0, d ) ); }
-    if ( uMore.y > 0.0 ) { gWet = uMore.y * smoothstep( 0.62, 0.68, bF( p * 0.7 + 61.0 ) + ( fine - 0.5 ) * 0.08 ); col = mix( col, uS2 * vec3( 0.55, 0.62, 0.55 ), gWet * 0.85 ); }
-    if ( uMix.z > 0.0 ) { vec2 q = p * 6.5 + ( mid - 0.5 ) * 1.4; vec2 l = bC( q ), l2 = bC( q * 1.37 + 40.0 ); float many = uMix.z * ( 0.35 + 1.3 * smoothstep( 0.35, 0.7, bF( p * 0.6 + 77.0 ) ) ), h = fract( l.y * 37.0 ), h2 = fract( l2.y * 37.0 ); col = mix( col, h < 0.36 ? uL1 : h < 0.7 ? uL2 : uL3, ( 1.0 - bS( 0.27, 0.27, l.x ) ) * step( 1.0 - many, l.y ) * 0.92 ); col = mix( col, h2 < 0.36 ? uL2 : h2 < 0.7 ? uL3 : uL1, ( 1.0 - bS( 0.24, 0.24, l2.x ) ) * step( 1.0 - many * 0.8, l2.y ) * 0.92 ); }
-    if ( uMore.z > 0.0 ) { vec3 e = bE( p * 0.36 + ( vec2( mid, fine ) - 0.5 ) * 0.42 ); float where = smoothstep( 0.46, 0.62, bF( p * 0.33 + 23.0 ) ), beat = 0.75 + 0.25 * sin( uTicks * 1.3 + big * 9.0 ); gHot = ( 1.0 - smoothstep( 0.008, 0.028 + 0.03 * where, e.x ) ) * where * beat; col *= 1.0 - 0.45 * where * ( 1.0 - smoothstep( 0.03, 0.12, e.x ) ); gHot += 0.16 * where * beat * ( 1.0 - smoothstep( 0.0, 0.2, e.x ) ); } }
-  float quiet = ( 1.0 - smoothstep( 0.5, 2.7, min( vInfo.x, 9.0 ) + ( mid - 0.5 ) * 0.7 ) ) * step( vInfo.w, 0.0004 ); { vec3 even = mix( uG1, uG2, 0.42 + 0.2 * ( big - 0.5 ) ); even = mix( vec3( dot( even, vec3( 0.3, 0.55, 0.15 ) ) ), even, 0.8 ) * ( 0.8 + 0.1 * fine ); col = mix( col, even, quiet * 0.84 ); gHot *= 1.0 - quiet; gWet *= 1.0 - quiet * 0.8; } // calm beside the road, rich towards the edge
-  float wob = ( bN( p * 2.3 ) - 0.5 ) * ${toy ? '0.1' : '0.2'} + ( fine - 0.5 ) * ${toy ? '0.0' : '0.16'}, road = vInfo.x + wob, wet = vInfo.y + wob * 0.6;
-  // a trodden border, the road itself, ruts and pebbles in it
-  float rd = 1.0 - bS( 0.0, 0.0, road ); vec3 pc = mix( uP2, uP1, ${toy ? 'bS( 0.1, 0.1, -road )' : 'smoothstep( 0.0, 0.3, -road )'} ); pc *= ${toy ? '0.78 + 0.26 * mid + 0.16 * fine' : '0.8 + 0.38 * fine'}; { float c = abs( abs( vInfo.x + ${half} ) - 0.3 ); pc *= 1.0 - ${toy ? '0.2' : '0.12'} * exp( -c * c * 260.0 ) * smoothstep( 0.2, 0.6, bN( p * 0.8 + 5.0 ) + 0.2 ); } vec2 peb = bC( p * ${toy ? '3.1' : '4.0'} ); if ( uMix.w > 0.0 ) { vec3 e = bE( p * 2.5 ); float gap = bS( 0.07, 0.11, e.x ), on = uMix.w * smoothstep( 0.02, 0.2, -road + ( e.y - 0.5 ) * 0.2 ); pc = mix( pc, mix( uP2 * 0.62, mix( uP1, uP2, e.y * 0.75 ) * ( 0.88 + 0.3 * fine + 0.12 * ( 1.0 - e.z ) ), gap ), on ); } float pb = ( 1.0 - bS( ${toy ? '0.17' : '0.2'}, ${toy ? '0.17' : '0.24'}, peb.x ) ) * step( ${toy ? '0.6' : '0.55'}, peb.y ); pc = mix( pc, mix( uP2, uRock, 0.35 ) * ( 0.9 + peb.y * 0.3 ), pb * 0.75 * ( 1.0 - uMix.w ) );
-  pc = mix( pc, uP1 * ( 0.94 + 0.12 * fine ), 0.45 ); pc = mix( pc, uP1 * 1.12, ( 1.0 - smoothstep( 0.05, 0.09, abs( road + 0.1 ) ) ) * 0.5 ); gRoad = rd;
-  col = mix( col, ${toy ? 'uG1 * vec3( 0.42, 0.45, 0.36 )' : 'uG1 * 0.55'}, ( 1.0 - smoothstep( 0.0, ${toy ? '0.26' : '0.32'}, road ) ) * ${toy ? '0.9' : '0.7'} ); col = mix( col, pc, rd ); gBump = pb * rd;
-  float sand = 1.0 - bS( 0.24, 0.26, min( wet, 9.0 ) ); col = mix( col, uSand * ( 0.92 + 0.14 * fine ), sand * ( 1.0 - rd ) );
-  vec3 gn = normalize( cross( dFdx( vBoard ), dFdy( vBoard ) ) ); float slope = 1.0 - abs( gn.y );
-  col = mix( col, mix( uRock, uS1, 0.35 ) * ( 0.75 + 0.5 * mid ), bS( 0.28, 0.34, slope + ( fine - 0.5 ) * 0.1 ) * ( 1.0 - rd ) * step( vInfo.w, 0.5 ) );
-  if ( vInfo.w > 0.0005 ) { // the cut side: turf, earth, a pale seam, stones
-    float a = p.x + p.y, y = vBoard.y + ( bN( vec2( a * 0.7, 3.0 ) ) - 0.5 ) * 0.3 + ( bN( vec2( a * 3.1, 9.0 ) ) - 0.5 ) * 0.07; vec3 side = mix( uS2 * 0.62, uS1, bS( -0.62, -0.62, y ) ); side = mix( side, uRock * 0.62, 1.0 - bS( -1.12, -1.12, y ) ); side = mix( side, uS1 * 1.38, bS( 0.0, 0.0, 0.045 - abs( y + 0.42 ) ) * 0.85 ); side = mix( side, uRock * 0.95, bS( 0.0, 0.0, 0.05 - abs( y + 0.8 ) ) * 0.7 ); side = mix( side, uS2 * 0.5, bS( 0.0, 0.0, 0.025 - abs( y + 1.12 ) ) ); side *= 0.8 + 0.4 * bN( vec2( a * 7.0, vBoard.y * 15.0 ) );
-    vec2 st = bC( vec2( p.x + p.y * 1.3, vBoard.y * 1.6 ) * 2.6 ); side = mix( side, uRock * ( 0.75 + 0.45 * st.y ) * ( 1.2 - st.x ), ( 1.0 - bS( 0.3, 0.3, st.x ) ) * step( 0.66, st.y ) ); gHot = 0.0; gWet = 0.0;
-    col = mix( side, uG1 * 0.92, bS( -0.17, -0.17, vBoard.y + ( bN( vec2( a * 5.0, 1.0 ) ) - 0.5 ) * 0.14 ) ); }
-  gHot *= ( 1.0 - rd ) * step( vInfo.w, 0.0004 ); gWet *= 1.0 - rd; col = mix( col, uHot, clamp( gHot, 0.0, 1.0 ) ); diffuseColor.rgb = col; }`)
-        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix( roughnessFactor, 0.16, gWet );').replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-{ totalEmissiveRadiance += uHot * gHot * 0.8 + diffuseColor.rgb * gRoad * ( 0.04 + 0.3 * uMore.w ); // by night the road still shows
-  float l = 0.0; for ( int i = 0; i < 14; i++ ) { if ( uLamp[ i ].z <= 0.0 ) break; float d = length( vBoard.xz - uLamp[ i ].xy ) / uLamp[ i ].z; l += pow( max( 0.0, 1.0 - d ), 1.7 ); } totalEmissiveRadiance += diffuseColor.rgb * uGlow * min( l, 1.4 ) * uMore.w * 0.8; }`)
-    }
-    m.customProgramCacheKey = () => `geco-board3-${this.style}`; this.g.onEnd(() => m.dispose()); return m
+    this.g.onEnd(() => m.dispose()); return hook(m, { name: 'turf', uniforms: u, flags: { TOY: this.style === 'toy', REAL: real }, attrs: '#if !SHADOW\naInfo: vec4f,\n#endif', vary: 'info: vec4f', defs: TURF, vertex: '#if !SHADOW // a simpler shape casts the shadows\nv.info = in.aInfo;\n#endif', surface: /* wgsl */`
+      let t = turf(v.at, v.info, spot.slope); s.albedo = t.color; s.rough = mix(s.rough, 0.16, t.wet); var l = 0.0; for (var i = 0; i < 14; i++) { let q = m.uLamp[i]; if (q.z <= 0.0) { break; } l += pow(max(0.0, 1.0 - distance(v.at.xz, q.xy) / q.z), 1.7); }
+      s.glow += m.uHot * t.hot * 0.8 + t.color * (t.road * (0.04 + 0.3 * m.uMore.w) + m.uGlow * min(l, 1.4) * m.uMore.w * 0.8); // by night the road still shows` })
   }
 
   /** Pond, stream and sea in one sheet; its colours and foam follow the distance to the shore. */
@@ -272,22 +238,9 @@ float bS( float a, float b, float v ) { float w = fwidth( v ); return smoothstep
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { if (Math.min(this.toShore(x0 + (i + 0.5) * sx, z0 + (j + 0.5) * sz)) > 0.75) continue; const a = at(i, j), b = at(i + 1, j), c = at(i, j + 1), e = at(i + 1, j + 1); idx.push(a, c, b, b, c, e) }
     if (sea) { const F = 130, b = pos.length / 3; for (const [x, z] of [[-F, -F], [F, -F], [F, F], [-F, F], [x0, z0], [-x0, z0], [-x0, -z0], [x0, -z0]]) { pos.push(x, this.level, z); shore.push(-9, 0, 0) } for (let i = 0; i < 4; i++) { const n = (i + 1) % 4; idx.push(b + i, b + 4 + i, b + n, b + n, b + 4 + i, b + 4 + n) } }
     if (!idx.length) return; const geo = new BufferGeometry(); geo.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3)); geo.setAttribute('normal', new BufferAttribute(new Float32Array(pos.map((_, i) => i % 3 === 1 ? 1 : 0)), 3)); geo.setAttribute('aShore', new BufferAttribute(new Float32Array(shore), 3)); geo.setIndex(idx)
-    const p = this.pal, hot = this.biome === 'volcano', toy = this.style === 'toy', real = this.style === 'real', m = new MeshStandardMaterial({ roughness: hot ? 0.9 : toy ? 0.22 : 0.12, metalness: 0 }), base = m.onBeforeCompile, u = { uW1: { value: toColor(real ? mute(p.water[0], 0.35, 0.72) : p.water[0]) }, uW2: { value: toColor(real ? mute(p.water[1], 0.3, 0.6) : p.water[1]) }, uFoam: { value: toColor(p.foam ?? '#ffffff') }, uTicks: GLOBALS.gTime }, ice = !!this.mood.ice; m.name = 'board water'
-    m.onBeforeCompile = function (this: any, s: any, r: any) {
-      base.call(this, s, r); Object.assign(s.uniforms, u); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aShore; varying vec3 vShore; varying vec2 vPond;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvShore = aShore; vPond = position.xz;')
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-varying vec3 vShore; varying vec2 vPond; uniform vec3 uW1, uW2, uFoam; uniform float uTicks;
-float wH( vec2 p ) { p = fract( p * vec2( 0.1031, 0.1137 ) ); p += dot( p, p.yx + 33.33 ); return fract( ( p.x + p.y ) * p.x ); }
-float wN( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( wH( i ), wH( i + vec2( 1, 0 ) ), f.x ), mix( wH( i + vec2( 0, 1 ) ), wH( i + 1.0 ), f.x ), f.y ); }
-float wR( vec2 p ) { float t = uTicks * 0.5; return wN( p * 1.7 + vec2( t, t * 0.7 ) ) + wN( p * 1.9 - vec2( t * 0.8, t * 0.5 ) + 5.0 ); }`).replace('#include <color_fragment>', `#include <color_fragment>
-{ float e = -vShore.x, t = uTicks, n = wN( vPond * 1.6 + t * 0.2 ), rip = wR( vPond ); vec3 col = mix( uW1, uW2, smoothstep( 0.0, ${sea ? '3.2' : '1.0'}, e + ( n - 0.5 ) * 0.4 ) );
-  float run = vShore.z * smoothstep( 0.05, 0.4, e ), dash = wN( vec2( vShore.x * 8.0 + 3.0, vShore.y * 0.8 - t * 1.1 ) ) * 0.7 + wN( vPond * 2.1 ) * 0.3; col = mix( col, uFoam, run * 0.42 * smoothstep( 0.64, 0.72, dash ) );
-  float far = smoothstep( 2.0, 6.0, e ), crest = smoothstep( 0.0, 0.035, wN( vPond * vec2( 0.9, 2.6 ) + vec2( t * 0.12, 0.0 ) ) * wN( vPond * vec2( 0.55, 1.5 ) - vec2( t * 0.09, 3.0 ) ) - mix( 0.72, 0.64, far ) ) * ( 1.0 - run ) * ${hot ? '0.0' : '0.4'}; col = mix( col, uFoam, crest );
-  float lap = fract( e * 1.5 - t * 0.16 + ( n - 0.5 ) * 0.35 ), w = fwidth( e ) * 1.5; float ring = smoothstep( 0.0, 0.04 + w, lap ) * ( 1.0 - smoothstep( 0.1, 0.14 + w, lap ) ) * ( 1.0 - smoothstep( 0.35, 1.5, e ) ) * ( 1.0 - run * 0.7 );
-  col = mix( col, uFoam, max( ring * 0.75, 1.0 - smoothstep( 0.05, 0.09 + w, e + ( n - 0.5 ) * 0.09 ) ) );${ice ? ' { vec2 q = vPond * 1.15, i = floor( q ), f = fract( q ); float a = 9.0, b = 9.0, k = 0.0; for ( int x = -1; x <= 1; x++ ) for ( int y = -1; y <= 1; y++ ) { vec2 o = vec2( x, y ), v = o + 0.2 + 0.6 * vec2( wH( i + o ), wH( i + o + 17.0 ) ) - f; float d = dot( v, v ); if ( d < a ) { b = a; a = d; k = wH( i + o + 5.0 ); } else b = min( b, d ); } float gap = sqrt( b ) - sqrt( a ), on = smoothstep( 0.1, 0.14, gap ) * step( k, 0.66 ); col = mix( col, mix( vec3( 0.62, 0.84, 0.93 ), vec3( 0.93, 0.98, 1.0 ), smoothstep( 0.1, 0.2, gap ) * 0.35 + 0.65 * step( gap, 0.19 ) + k * 0.2 ), on * 0.95 ); }' : ''} diffuseColor.rgb = col; }`).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${hot ? 'totalEmissiveRadiance += diffuseColor.rgb * diffuseColor.rgb * 1.5;' : ''}`)
-        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n{ vec2 q = vPond * 1.4; float h = wR( q ), a = wR( q + vec2( 0.08, 0.0 ) ) - h, b = wR( q + vec2( 0.0, 0.08 ) ) - h; normal = normalize( normal + ( viewMatrix * vec4( -a, 0.0, -b, 0.0 ) ).xyz * ${toy ? '0.7' : '1.3'} ); }`)
-    }
-    m.customProgramCacheKey = () => `geco-board-water-${this.style}-${hot}-${sea}-${ice}`; const mesh = new Mesh(geo, m); mesh.name = 'board water'; mesh.receiveShadow = true; mesh.userData.noCollide = mesh.userData.noRoof = true; this.g.scene.add(mesh); this.g.onEnd(() => { geo.dispose(); m.dispose() })
+    const p = this.pal, hot = this.biome === 'volcano', toy = this.style === 'toy', real = this.style === 'real', m = new MeshStandardMaterial({ roughness: hot ? 0.9 : toy ? 0.22 : 0.12, metalness: 0 }); m.name = 'board water'
+    hook(m, { name: 'pond', uniforms: { tDice: { value: dice() }, uW1: { value: toColor(real ? mute(p.water[0], 0.35, 0.72) : p.water[0]) }, uW2: { value: toColor(real ? mute(p.water[1], 0.3, 0.6) : p.water[1]) }, uFoam: { value: toColor(p.foam ?? '#ffffff') } }, flags: { HOT: hot, WIDE: sea ? '3.2' : '1.0', RIPPLE: toy ? '0.17' : '0.31', FLOES: !!this.mood.ice }, attrs: 'aShore: vec3f', vary: 'shore: vec3f', defs: POND, vertex: 'v.shore = in.aShore;', surface: 's.albedo = pond(v.at.xz, v.shore); s.normal = normalize(s.normal + rippled(v.at.xz));\n#if HOT\ns.glow += s.albedo * s.albedo * 1.5;\n#endif' })
+    const mesh = new Mesh(geo, m); mesh.name = 'board water'; mesh.receiveShadow = true; mesh.userData.noCollide = mesh.userData.noRoof = true; this.g.scene.add(mesh); this.g.onEnd(() => { geo.dispose(); m.dispose() })
   }
   /** Clouds the board floats on. */
   private puffs() {
@@ -353,6 +306,65 @@ float wR( vec2 p ) { float t = uTicks * 0.5; return wN( p * 1.7 + vec2( t, t * 0
     fit(); g.frame(() => { fit(); g.camera.o.edge = g.camera.distance < this.sharp[0] * 0.9 /* as long as all of it is in sight, a mouse at the rim pushes nothing */ }); if (this.edge === 'table' || this.edge === 'clouds') { const P = g.render.pipeline.post; P.dof = Math.max(P.dof, 0.75); g.frame(() => { P.focusRange = this.sharp[1] * clamp(g.camera.focus / this.sharp[0], 0.35, 1.2) }) }
   }
 }
+/** info: metres to the road, to the water and to the edge, and above 0 on the side where the slab is cut. */
+const TURF = /* wgsl */`#include dice
+struct Turf { color: vec3f, wet: f32, hot: f32, road: f32 }
+fn turf(at: vec3f, info: vec4f, slope: vec3f) -> Turf {
+  // Soft blots of all sizes, each twice as fine as the one before. Three neighbours make a pattern, and every one of them has four channels to give.
+  let p = at.xz; let a = hills(p * 0.35); let b = hills(p * 0.68 + 7.3); let c = hills(p * 1.45 + 3.1); let d = hills(p * 3.1 + 5.7); let e = hills(p * 6.9 + 1.9); let f = hills(p * 14.3 + 9.2); let h = hills(p * 27.0 + 2.6);
+  let big = a.r * 0.5 + b.r * 0.3 + c.r * 0.2; let mid = c.g * 0.5 + d.r * 0.3 + e.r * 0.2; let fine = e.g * 0.5 + f.r * 0.3 + h.r * 0.2; let grain = fine - 0.5; let blot = vec4f(b.gba, a.g) * 0.5 + vec4f(c.bar, b.b) * 0.3 + vec4f(d.gba, c.a) * 0.2; var col: vec3f; var wet = 0.0; var hot = 0.0; let top = step(info.w, 0.0004);
+#if TOY
+  let flock = h.g * 0.55 + hills(p * vec2f(47, 61)).b * 0.45; col = mix(m.uG1 * vec3f(0.62, 0.74, 0.6), m.uG1, smoothstep(0.2, 0.5, big * 0.6 + mid * 0.4)); col = mix(col, m.uG2 * vec3f(1.04, 1, 0.86), smoothstep(0.46, 0.74, big * 0.55 + mid * 0.45)); col = mix(col, m.uS1 * 1.05, 0.55 * smoothstep(0.7, 0.8, blot.z + (flock - 0.5) * 0.2)) * (0.66 + 0.6 * flock);
+#else
+  col = mix(m.uG1 * 0.86, m.uG2, smoothstep(0.25, 0.75, big * 0.65 + mid * 0.35)) * (0.8 + 0.4 * fine);
+#endif
+#if REAL
+  col = mix(col, m.uS1 * 0.95, 0.5 * smoothstep(0.62, 0.75, blot.z));
+#endif
+  col = mix(col, m.uM1 * (0.72 + 0.56 * fine), m.uMix.x * smoothstep(0.5, 0.58, blot.x + grain * 0.16) * 0.85); col = mix(col, m.uM2 * (0.75 + 0.5 * fine), m.uMix.y * smoothstep(0.56, 0.64, blot.y + grain * 0.16) * 0.8);
+  if (m.uMore.x > 0.0) { let w = sin(p.y * 6.5 + blot.w * 14.0 + p.x * 1.2); col *= 1.0 + m.uMore.x * (0.1 * w + 0.07 * smoothstep(0.6, 1.0, w)); }
+  if (m.uMore.y > 0.0) { wet = m.uMore.y * smoothstep(0.62, 0.68, blot.z + grain * 0.08); col = mix(col, m.uS2 * vec3f(0.55, 0.62, 0.55), wet * 0.85); }
+  if (m.uMix.z > 0.0) { let q = p * 6.5 + (mid - 0.5) * 1.4; let many = m.uMix.z * (0.35 + 1.3 * smoothstep(0.35, 0.7, blot.w)); for (var i = 0; i < 2; i++) { // two layers of what has fallen
+    let l = strewn(select(q, q * 1.37 + 40.0, i > 0)); let r = 0.27 - 0.03 * f32(i); let k = fract(l.w + 0.33 * f32(i)); col = mix(col, select(select(m.uL3, m.uL2, k < 0.7), m.uL1, k < 0.36), (1.0 - crisp(r, r, l.x)) * step(1.0 - many * (1.0 - 0.2 * f32(i)), l.z) * 0.92);
+  } }
+  if (m.uMore.z > 0.0) { let gap = strewn(p * 0.36 + (vec2f(mid, fine) - 0.5) * 0.42).y; let part = smoothstep(0.46, 0.62, blot.w); hot = (1.0 - smoothstep(0.008, 0.028 + 0.03 * part, gap) + 0.16 * (1.0 - smoothstep(0.0, 0.2, gap))) * part * (0.75 + 0.25 * sin(g.time * 1.3 + big * 9.0)); col *= 1.0 - 0.45 * part * (1.0 - smoothstep(0.03, 0.12, gap)); }
+  // calm beside the road, rich towards the edge
+  let quiet = (1.0 - smoothstep(0.5, 2.7, min(info.x, 9.0) + (mid - 0.5) * 0.7)) * top; var even = mix(m.uG1, m.uG2, 0.42 + 0.2 * (big - 0.5)); even = mix(vec3f(dot(even, vec3f(0.3, 0.55, 0.15))), even, 0.8) * (0.8 + 0.1 * fine); col = mix(col, even, quiet * 0.84); hot *= 1.0 - quiet; wet *= 1.0 - quiet * 0.8;
+  // a trodden border, the road itself, ruts and pebbles in it
+#if TOY
+  let wob = (d.g - 0.5) * 0.1; let road = info.x + wob; var way = mix(m.uP2, m.uP1, crisp(0.1, 0.1, -road)) * (0.78 + 0.26 * mid + 0.16 * fine); let rut = 0.2; let stone = vec4f(3.1, 0.17, 0.17, 0.6); let rim = vec4f(m.uG1 * vec3f(0.42, 0.45, 0.36), 0.9); let wide = 0.26;
+#else
+  let wob = (d.g - 0.5) * 0.2 + grain * 0.16; let road = info.x + wob; var way = mix(m.uP2, m.uP1, smoothstep(0.0, 0.3, -road)) * (0.8 + 0.38 * fine); let rut = 0.12; let stone = vec4f(4.0, 0.2, 0.24, 0.55); let rim = vec4f(m.uG1 * 0.55, 0.7); let wide = 0.32;
+#endif
+  let on = 1.0 - crisp(0.0, 0.0, road); let r = abs(abs(info.x + m.uHalf) - 0.3); way *= 1.0 - rut * exp(-r * r * 260.0) * smoothstep(0.2, 0.6, b.a + 0.2);
+  if (m.uMix.w > 0.0) { let l = strewn(p * 2.5); way = mix(way, mix(m.uP2 * 0.62, mix(m.uP1, m.uP2, l.z * 0.75) * (0.88 + 0.3 * fine + 0.12 * (1.0 - l.x)), crisp(0.07, 0.11, l.y)), m.uMix.w * smoothstep(0.02, 0.2, (l.z - 0.5) * 0.2 - road)); }
+  if (m.uMix.w < 1.0) { let l = strewn(p * stone.x); way = mix(way, mix(m.uP2, m.uRock, 0.35) * (0.9 + l.z * 0.3), (1.0 - crisp(stone.y, stone.z, l.x)) * step(stone.w, l.z) * 0.75 * (1.0 - m.uMix.w)); }
+  way = mix(way, m.uP1 * (0.94 + 0.12 * fine), 0.45); way = mix(way, m.uP1 * 1.12, (1.0 - smoothstep(0.05, 0.09, abs(road + 0.1))) * 0.5);
+  col = mix(mix(col, rim.rgb, (1.0 - smoothstep(0.0, wide, road)) * rim.a), way, on);
+  col = mix(col, m.uSand * (0.92 + 0.14 * fine), (1.0 - crisp(0.24, 0.26, min(info.y + wob * 0.6, 9.0))) * (1.0 - on));
+  col = mix(col, mix(m.uRock, m.uS1, 0.35) * (0.75 + 0.5 * mid), crisp(0.28, 0.34, 1.0 - abs(normalize(slope).y) + grain * 0.1) * (1.0 - on) * step(info.w, 0.5));
+  // the cut side: turf, earth, a pale seam, stones
+  let x = p.x + p.y; let y = at.y + (hills(vec2f(x * 0.7, 3)).r - 0.5) * 0.3 + (hills(vec2f(x * 3.1, 9)).r - 0.5) * 0.07; if (info.w > 0.0005) {
+    var side = mix(mix(m.uS2 * 0.62, m.uS1, crisp(-0.62, -0.62, y)), m.uRock * 0.62, 1.0 - crisp(-1.12, -1.12, y)); side = mix(side, m.uS1 * 1.38, crisp(0.0, 0.0, 0.045 - abs(y + 0.42)) * 0.85); side = mix(side, m.uRock * 0.95, crisp(0.0, 0.0, 0.05 - abs(y + 0.8)) * 0.7); side = mix(side, m.uS2 * 0.5, crisp(0.0, 0.0, 0.025 - abs(y + 1.12))) * (0.8 + 0.4 * hills(vec2f(x * 7.0, at.y * 15.0)).r);
+    let l = strewn(vec2f(p.x + p.y * 1.3, at.y * 1.6) * 2.6); side = mix(side, m.uRock * (0.75 + 0.45 * l.z) * (1.2 - l.x), (1.0 - crisp(0.3, 0.3, l.x)) * step(0.66, l.z)); wet = 0.0; col = mix(side, m.uG1 * 0.92, crisp(-0.17, -0.17, at.y + (hills(vec2f(x * 5.0, 1)).r - 0.5) * 0.14));
+  }
+  hot *= (1.0 - on) * top; return Turf(mix(col, m.uHot, clamp(hot, 0.0, 1.0)), wet * (1.0 - on), hot, on);
+}`
+/** shore: metres to the land (below 0 on the water), metres along a stream, and how much of one it is. */
+const POND = /* wgsl */`#include dice
+fn rippled(p: vec2f) -> vec3f { let t = g.time * 0.5; let r = hills(p * 3.4 + vec2f(t, t * 0.7)).rg + hills(p * 3.8 - vec2f(t * 0.8, t * 0.5) + 5.0).ba - 1.0; return vec3f(r.x, 0, r.y) * $RIPPLE; }
+fn pond(p: vec2f, shore: vec3f) -> vec3f {
+  let e = -shore.x; let t = g.time; let n = hills(p * 1.6 + t * 0.2).r - 0.5; var col = mix(m.uW1, m.uW2, smoothstep(0.0, $WIDE, e + n * 0.4));
+  let run = shore.z * smoothstep(0.05, 0.4, e); col = mix(col, m.uFoam, run * 0.42 * smoothstep(0.64, 0.72, hills(vec2f(shore.x * 8.0 + 3.0, shore.y * 0.8 - t * 1.1)).g * 0.7 + hills(p * 2.1).g * 0.3)); // streaks of the current
+#if !HOT
+  col = mix(col, m.uFoam, smoothstep(0.0, 0.035, hills(p * vec2f(0.9, 2.6) + vec2f(t * 0.12, 0)).b * hills(p * vec2f(0.55, 1.5) - vec2f(t * 0.09, 3)).a - mix(0.72, 0.64, smoothstep(2.0, 6.0, e))) * (1.0 - run) * 0.4); // crests far out
+#endif
+  let lap = fract(e * 1.5 - t * 0.16 + n * 0.35); let w = fwidth(e) * 1.5; let ring = smoothstep(0.0, 0.04 + w, lap) * (1.0 - smoothstep(0.1, 0.14 + w, lap)) * (1.0 - smoothstep(0.35, 1.5, e)) * (1.0 - run * 0.7); col = mix(col, m.uFoam, max(ring * 0.75, 1.0 - smoothstep(0.05, 0.09 + w, e + n * 0.09))); // rings that come in, and a lip of foam
+#if FLOES
+  { let l = strewn(p * 1.15); col = mix(col, mix(vec3f(0.62, 0.84, 0.93), vec3f(0.93, 0.98, 1), smoothstep(0.1, 0.2, l.y) * 0.35 + 0.65 * step(l.y, 0.19) + l.z * 0.2), smoothstep(0.1, 0.14, l.y) * step(l.z, 0.66) * 0.95); }
+#endif
+  return col;
+}`
 const SCALE: Record<string, number> = { oak: 0.24, birch: 0.23, poplar: 0.2, apple: 0.34, pine: 0.23, pine_snow: 0.23, pine_snow_small: 0.42, cherry_tree: 0.3, cherry_white: 0.32, bamboo: 0.24, palm: 0.27, palm_small: 0.5, saguaro: 0.38, jungle_small: 0.24, banana: 0.42, willow: 0.24, tree_dead: 0.26, tree_dark: 0.24, tree_black: 0.27, cypress: 0.24, rock: 0.34, rock_tall: 0.24, bush: 0.36, bush_flower: 0.36, fern: 0.4, fern_big: 0.28, stump: 0.4, reeds: 0.36 }
 const seg = (x: number, z: number, a: Vector3, b: Vector3) => { const ex = b.x - a.x, ez = b.z - a.z, t = clamp(((x - a.x) * ex + (z - a.z) * ez) / (ex * ex + ez * ez || 1)); return Math.hypot(a.x + ex * t - x, a.z + ez * t - z) }
 /** A colour with less of itself, and darker: closer to a photograph. */

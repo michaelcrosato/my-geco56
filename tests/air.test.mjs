@@ -35,6 +35,40 @@ test('mistakes about fog say how to mend them', async () => {
 })
 test('every shader of the air is sound, in rooms and outside, and is ready before the scene is shown', async () => {
   for (const place of [`g.sky({ time: 'golden' }); g.plane({ size: 50, mat: 'olive' })`, `g.level('#####\\n#.*.#\\n#...#\\n#####', { style: 'asylum' })`]) {
-    const s = await play(`${place}; g.mist({ at: [0, 0], size: [4, 1, 4] }); g.camera.look([0, 1.5, 0], [0, 1, 5], 60)`, { tool: { quality: 'high' }, blind: true }); await s.run(0.3); assert.deepEqual(await s.eval((g) => { const A = g.render.pipeline.air; return [A.on, A.banks.length, g.render.gpu.turns.AIR, g.render.info.late] }), [true, 1, true, []]); assert.deepEqual(await s.errors(true), []); await s.close()
+    const s = await play(`${place}; g.mist({ at: [0, 0], size: [4, 1, 4] }); g.camera.look([0, 1.5, 0], [0, 1, 5], 60)`, { tool: { quality: 'high' }, blind: true }); await s.run(0.3); assert.deepEqual(await s.eval((g) => { const P = g.render.pipeline; return [P.eyes.air.value.w, P.air.banks.length, g.render.gpu.turns.AIR, g.render.info.late] }), [1, 1, true, []]); assert.deepEqual(await s.errors(true), []); await s.close()
+  }
+})
+
+test('four players at one screen share the cells of one, and what a view kept is given back when it ends', async () => {
+  const s = await play(`g.sky({ time: 'golden' }); g.plane({ size: 50, mat: 'olive' })`, { tool: { quality: 'high' }, blind: true, page: { width: 1280, height: 720 } }), cells = () => s.eval((g) => { const l = [...g.render.pipeline.air.grids.values()]; return [l.length, l.reduce((n, q) => n + q.w * q.h, 0), l[0].d] })
+  await s.run(0.2); const [one, own, deep] = await cells(); assert.equal(one, 1); assert.ok(own > 12000 && own < 16000 && deep === 64, `${own} cells in ${deep} layers`); await s.eval((g) => { g.render.split(4) }); await s.run(0.2); const [, all] = await cells(); assert.ok(all < own * 2.3, `${all} cells for four, ${own} for one`)
+  await s.run(3); const [four, shared] = await cells(); assert.equal(four, 4); assert.ok(shared < own * 1.3, `${shared} cells for four, ${own} for one`); assert.deepEqual(await s.errors(true), []); await s.close()
+})
+
+// ---- what one sees ----
+/** The mean brightness of parts of the picture, 0..255, each [x, y, width, height] from 0 to 1. */
+const parts = async (s, ...list) => { const { data, info } = await sharp(await s.page.screenshot()).removeAlpha().raw().toBuffer({ resolveWithObject: true }), { width: W, height: H, channels: n } = info; return list.map(([x, y, w, h]) => { let sum = 0, k = 0; for (let j = Math.floor(y * H); j < (y + h) * H; j++) for (let i = Math.floor(x * W); i < (x + w) * W; i++, k++) sum += data[(j * W + i) * n] * 0.2126 + data[(j * W + i) * n + 1] * 0.7152 + data[(j * W + i) * n + 2] * 0.0722; return sum / k }) }
+/** All pixels, and how far two pictures lie apart: on the whole, and the hundredth part that differs most. */
+const pixels = async (s) => (await sharp(await s.page.screenshot()).removeAlpha().greyscale().raw().toBuffer()), apart = (a, b) => { const d = [...a].map((v, i) => Math.abs(v - b[i])).sort((x, y) => y - x); return [d.reduce((n, v) => n + v, 0) / d.length, d[d.length / 100 | 0]] }
+const draw = (s, n = 1, fresh = false) => s.page.evaluate(([n, fresh]) => { if (fresh) __geco.g.render.pipeline.cut(); for (let i = 0; i < n; i++) __geco.draw(1e-6) }, [n, fresh])
+/** A dark hall that is seen from the side: a lamp on the left shines to the right, past a post in the middle. */
+const HALL = `g.render.pipeline.air.dust = 0.02; g.box({ pos: [0, 2, 9], size: [14, 6, 0.4], mat: '#101010' }); g.box({ pos: [0, -0.1, 5], size: [14, 0.2, 9], mat: '#101010' }); g.box({ pos: [0, 1.5, 6], size: [0.5, 1.6, 0.5], mat: '#101010' }); const l = g.state.l = g.light({ pos: [-5, 1.5, 6], toward: [5, 1.5, 6], cone: 0.5, power: 12, range: 16, shadow: true }); g.camera.look([0, 1.5, -1], [0, 1.5, 6], 60); g.render.pipeline.post.grain = 0; g.render.pipeline.post.auto = 0`
+
+test('a beam is seen from the side with the shadow of what stands in it; it stands still when nothing moves, is right at once, and leaves nothing behind when it swings away', async () => {
+  const s = await play(HALL, { sees: true, tool: { quality: 'high' } }); await s.run(0.2); await draw(s, 1, true); const first = await pixels(s); await draw(s, 40); const later = await pixels(s), [before, behind, over, under] = await parts(s, [0.26, 0.46, 0.1, 0.08], [0.6, 0.47, 0.12, 0.06], [0.26, 0.08, 0.1, 0.08], [0.6, 0.33, 0.1, 0.04])
+  assert.ok(before > over + 6, `the beam ${before.toFixed(1)} is no brighter than the dark above it ${over.toFixed(1)}`); assert.ok(behind < over + (before - over) * 0.45, `behind the post it is ${behind.toFixed(1)}, before it ${before.toFixed(1)}`); assert.ok(under > behind + 1, `beside the shadow ${under.toFixed(1)}, in it ${behind.toFixed(1)}`)
+  const start = apart(first, later); assert.ok(start[0] < 0.6 && start[1] <= 4, `the first picture differs from the fortieth by ${start}`); await draw(s, 1); const still = apart(later, await pixels(s)); assert.ok(still[0] < 0.15 && still[1] <= 1, `it flickers: ${still}`)
+  // the lamp turns away between two pictures: what it lit has to be dark again in the next ones
+  await s.eval((g) => g.state.l.dir.set(-0.3, 1, -0.4).normalize()); await draw(s, 3); const after = await pixels(s); await draw(s, 1, true); await draw(s, 6); const trail = apart(after, await pixels(s)); assert.ok(trail[0] < 0.6 && trail[1] <= 5, `three pictures later there is a trail: ${trail}`); assert.deepEqual(await s.errors(), []); await s.close()
+})
+test('the sun cuts a beam through a slit in a roof', async () => {
+  const s = await play(`g.sky({ time: 11, weather: 'clear' }); const M = { mat: '#141414' }; g.box({ pos: [0, -0.1, 5], size: [18, 0.2, 18], ...M }); g.box({ pos: [0, 3, 13], size: [18, 6, 0.4], ...M }); g.box({ pos: [0, 3, -4], size: [18, 6, 0.4], ...M }); for (const x of [-1, 1]) { g.box({ pos: [x * 9, 3, 5], size: [0.4, 6, 18], ...M }); g.box({ pos: [x * 4.9, 6, 5], size: [8.8, 0.3, 18], ...M }) } g.camera.look([0, 1.6, -3], [0, 2.6, 8], 60); g.render.pipeline.post.grain = 0`, { sees: true, tool: { quality: 'high' } }); await s.run(0.3); await draw(s, 6, true)
+  const [beam, left, right] = await s.eval((g) => { const d = g.render.sun.position.clone().normalize(), at = d.clone().multiplyScalar(-3.4 / d.y).add({ x: 0, y: 6, z: 7 }); return [0, -3, 3].map((x) => { const p = g.render.toScreen(at.clone().setX(at.x + x)); return [p.x / g.render.width - 0.015, p.y / g.render.height - 0.02, 0.03, 0.04] }) }), [lit, a, b] = await parts(s, beam, left, right); assert.ok(lit > a + 4 && lit > b + 4, `in the beam ${lit.toFixed(1)}, beside it ${a.toFixed(1)} and ${b.toFixed(1)}`); assert.deepEqual(await s.errors(), []); await s.close()
+})
+test('a meadow at noon does not turn milky; fog hides what stands in it, on good cards and on weak ones', async () => {
+  for (const quality of ['high', 'low']) {
+    const s = await play(`g.sky({ time: 13, weather: 'clear' }); g.plane({ size: 200, mat: 'grass_lawn' }); g.box({ pos: [-2.5, 1, 9], size: [2, 2, 1], mat: '#0c0c0c' }); g.box({ pos: [2.5, 1, 9], size: [2, 2, 1], mat: '#0c0c0c' }); g.camera.look([0, 1.6, 0], [0, 1.2, 9], 50); g.render.pipeline.post.grain = 0`, { sees: true, tool: { quality } }); await s.run(0.3); await draw(s, 2, true); const with_ = await pixels(s), box = [0.24, 0.42, 0.08, 0.12], other = [0.68, 0.42, 0.08, 0.12], [dark, same] = await parts(s, box, other)
+    if (quality === 'high') { await s.eval((g) => { g.state.air = g.render.pipeline.quality.air; g.render.pipeline.quality.air = [0, 0] }); await draw(s, 2, true); const d = apart(with_, await pixels(s)); assert.ok(d[0] < 3, `the air changes the meadow by ${d}`); await s.eval((g) => { g.render.pipeline.quality.air = g.state.air }) }
+    await s.eval((g) => { g.mist({ at: [-3.2, 7], size: [4.4, 4, 3], density: 2.5 }) }); await s.run(0.3); await draw(s, 3, true); const [hidden, open] = await parts(s, box, other); assert.ok(hidden > dark + 60, `${quality}: in the fog a black box is ${hidden.toFixed(0)}, without it ${dark.toFixed(0)}`); assert.ok(open < same + 25, `${quality}: beside the fog it is ${open.toFixed(0)}, before ${same.toFixed(0)}`); assert.deepEqual(await s.errors(), []); await s.close()
   }
 })
