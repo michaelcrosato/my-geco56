@@ -416,7 +416,7 @@ export class Hud {
   /** @internal Nothing is said for some seconds: something large stands there. */ mute(seconds: number) { this.muted = seconds; this.pick() }
   /** @internal rank: 1 news, 2 what happened to me, 3 laps, 4 what decides the race */
   say(html: string, o: { rank?: number; seconds?: number; kind?: string; cls?: string } = {}): HTMLElement { const el = div(o.cls ?? `ui-toast ${cls(o.kind)}`, html); this.queue(el, o.rank ?? 1, o.seconds ?? 2.2); return el }
-  /** @internal Takes back a line of a banner that is over before it was read. */ unsay(title: string) { for (const n of this.line.filter((n) => n.el.matches('.ui-strip') && n.el.firstElementChild?.textContent === title)) this.drop(n); this.pick() }
+  /** @internal Takes back what is over before it was read: the line of a banner by its title, or all lines of a kind. */ unsay(what: string | { cls: string }) { for (const n of this.line.filter(({ el }) => typeof what === 'object' ? el.matches(what.cls) : el.matches('.ui-strip') && el.firstElementChild?.textContent === what)) this.drop(n); this.pick() }
   private queue(el: HTMLElement, rank: number, seconds: number) {
     this.toasts.insertBefore(el, this.line.find((x) => x.rank < rank && rank > 2)?.el ?? null); this.ui.flow(el); const n: Note = { el, rank, left: seconds, seen: 0, wait: 0 }; this.line.push(n); this.ui.swipes.note(el, () => { this.drop(n); this.pick() })
     // At leisure the newest is read at once. In a hurry they wait for each other: see run().

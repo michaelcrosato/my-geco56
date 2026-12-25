@@ -181,8 +181,8 @@ export class Race {
   readonly difficulty: Difficulty; /** @internal how fast computer drivers go when nobody sets the pace */ readonly pace: number; private pack: Pack; private things: Things; private gates?: Gates; /** @internal */ readonly scene: { vehicles: Vehicle[]; hazards: Hazard[]; boxes: Items['boxes']; wants: boolean }; private rng: Rng; private count = 4; /** Who has found the pedal, and when the others were last told where it is. */ private told = new Set<RaceHud>(); private asked = new Map<RaceHud, number>(); private overT = 0; private lateT = 0; private ghost?: Ghost; /** @internal told once everybody is where they belong */ readonly _news: (() => void)[] = []
   /** @internal It has to wait for the card of the match. */ private waits: boolean
   /** heat: it is one round of a match, which says when its lights count down, and who has won what. */
-  constructor(readonly g: Game, readonly o: RaceOptions, /** @internal */ readonly heat = false) { this.waits = heat
-    const was = this.going(), youngest = g.entities.reduce((n, e) => Math.max(n, e.id), 0); this.views = g.render.rigs.length
+  constructor(readonly g: Game, readonly o: RaceOptions, /** @internal */ readonly heat = false) {
+    this.waits = heat; const was = this.going(), youngest = g.entities.reduce((n, e) => Math.max(n, e.id), 0); this.views = g.render.rigs.length; this.looks = g.render.rigs[0]?.looks ?? 0
     if (o.gates && o.track) fail('g.race: this race has a track and gates.', 'Leave out one of them. With gates there is no road: the way leads from one to the next.'); if (!o.gates) for (const k of ['width', 'closed', 'penalty', 'posts'] as const) if (o[k] !== undefined) fail(`g.race: ${k} is about gates, and there are none.`, 'Say where they are: gates: [[0, 40], [60, 80], [20, 120]].')
     if (o.penalty !== undefined && o.penalty !== 'back' && !((o.penalty as number) >= 0)) fail(`g.race: penalty is ${JSON.stringify(o.penalty)}.`, "Seconds that a missed gate costs, such as 2, or 'back': it has to be passed."); if (o.gates && o.items) fail('g.race: item boxes lie on a road, and between gates there is none.', 'Leave out items. Pick-ups of your own: g.pickup(…), and race.of(player) tells who took one.')
     const C = this.course = o.gates ? new Course(g, o.gates, { width: o.width, closed: o.closed }) : undefined, kind = o.kind ?? (C ? OVER[C.ground] : 'kart'), T = this.track = (C as unknown as Track) ?? o.track ?? g.track(CIRCUIT[kind] ?? {}), G = g as any, demo = !!G.demo; this.laps = o.laps ?? (T.closed ? 3 : 1); this.rng = new Rng(`race/${g.seed}`); if (C && !C.closed && this.laps > 1) fail(`g.race: ${this.laps} laps, but closed is false: the race ends at its last gate.`, 'Leave out laps, or closed: false for a ring that is gone round.')
@@ -220,7 +220,7 @@ export class Race {
   /** All that goes on in the game just now. */ private going() { return new Set([...this.g._going()].map(([x]) => x)) }
   /** What has begun since then ends with the race; what was left for the end of the scene is done at once. */
   private claim(was: Set<object>) { const { ends } = this.g as unknown as { ends: object[] }; for (const [x, end] of this.g._going()) if (!was.has(x)) this.begun.push(ends.includes(x) ? () => { end(); (x as () => void)() } : end) }
-  /** What it has set going and made, for the day it goes itself. */ private begun: (() => void)[] = []; private brought: Entity[] = []; private views = 1; /** Is it over and gone? */ gone = false
+  /** What it has set going and made, for the day it goes itself. */ private begun: (() => void)[] = []; private brought: Entity[] = []; private views = 1; private looks = 0; /** Is it over and gone? */ gone = false
   /**
    * Takes the race away: field, gates, dangers, display and rules, so that something else can begin in its place. The road of g.track stays, and cameras stand still until they are given
    * somebody to follow. In a round of g.match it goes by itself.
@@ -230,6 +230,7 @@ export class Race {
     for (const h of this.huds.splice(0)) h.hide(); if (this.state === 'grid' || this.state === 'over') this.curtain(); for (const end of this.begun.splice(0)) guard('race.remove()', end); if (g.ui) g.ui.lane = false
     for (const r of this.racers) { const p = r.player ?? r.bot; if (p && (p.entity === r.who || p.entity === r.vehicle)) p.entity = undefined } for (const e of this.brought.splice(0)) if (e.alive || g.entities.includes(e)) e.remove()
     this.root.removeFromParent(); this.course?.root.removeFromParent(); if (g.render.rigs.length !== this.views) { g.render.split(this.views); if (this.views < 2) for (const p of g.players) p.view = 0 }
+    for (const c of g.render.rigs) c.looks = this.looks // it was the race that placed them
   }
   /** @internal The match has shown its card: the lights count down. */ go() { this.waits = false }
 
@@ -329,7 +330,7 @@ export class Race {
         // Whoever takes it easy does so in the corners first, and hardly on a straight: that is how people are slow.
         const pace = r.player ? r.done ? 0.62 : 0.86 : r._pace; v.pace = (pace < 1 ? pace ** SLOW.top : pace) * (r.star > 0 ? 1.14 : 1); r.driver.ease = pace < 1 ? pace ** SLOW.bend : pace; scene.wants = !r.item && r.roll <= 0; const idle = r.driver.think(dt, scene); r._lost = T.behind(n) ? r._lost + dt : 0; if (idle > 3.6 || r._lost > 2.6) { r._lost = 0; this.bring(r) }
         if (r.item && !r.done && r.heldFor > r._delay * 0.4 && (r.driver.push > -0.5 || r.heldFor > 9) /* whoever is far enough ahead keeps it for later */) { const def = this.items.defs[r.item]; if (!this.spares(r, r.item) && (def.when ? def.when(this, r) || r.heldFor > 14 : r.heldFor > r._delay)) { this.items.use(r); r._delay = this.rng.range(1.2, 4.5) } }
-      } else { v.pace = (r.star > 0 ? 1.14 : 1) * (1 + this.pack.wind(r)); if (!r.done) { if (!G) this.guard(r, dt); this.brush(r, dt) } const i = r.player!.input, has = this.g.inputs.index; if (!r.done && r.item && (has.has('item') && i.pressed('item') || !has.has('item') && has.has('boost') && !v.tune.nitro && i.pressed('boost'))) this.items.use(r) }
+      } else { v.pace = (r.star > 0 ? 1.14 : 1) * (1 + this.pack.wind(r)); if (!r.done) { if (!G) this.guard(r, dt); this.brush(r, dt) } const i = r.player!.input, has = this.g.inputs.index; i._own = true; if (!r.done && r.item && (has.has('item') && i.pressed('item') || !has.has('item') && has.has('boost') && !v.tune.nitro && i.pressed('boost'))) this.items.use(r); i._own = false }
     }
     // First everybody is where they belong, then it is told: whoever hears of a gate, a lap or a finish finds the next gate and all places as they are now.
     if (home.length) { home.sort((a, b) => a.time - b.time || a.index - b.index); for (const r of home) r.done = true } this.sort(); for (const f of this._news.splice(0)) f(); for (const r of home) this.finish(r)
