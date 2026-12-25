@@ -57,6 +57,7 @@ Geco is a 3D game engine whose users are AI agents, almost always Claude Opus. A
 - A mission ends what its script has begun: before and after each piece of the script it compares entities, lamps, the display and `g._going()` (loops, listeners, timers, what can be used). A loop by which the engine keeps a thing going says whose it is, else it would stop with the mission in which the thing was made: `const live = (dt) => { … }; live.of = e; g.update(live)`. A timer that ends something the engine has begun itself is made with `g.clock.after`, not with `g.after`.
 - Only `g.guide` (`engine/kit/guide.ts`) shows where to go. A kit that leads players somewhere says `g.hud.goal(text, { at })` or `g.guide(…)`: the newest leads, and the one before it comes back when it is gone.
 - `g.roads` (`engine/world/roads.ts`) knows the way along everything that is a road. Whoever builds roads of a new sort teaches it in `learn()`: arrows, maps and computer drivers ask there.
+- In a clip or a challenge a mission names nothing and asks nobody. Offered as a challenge it is begun by `start`, `score` is `+run.won`, `lost` is `run.over && !run.won`; so a challenge takes the goal of the scene away before `start`, not after it.
 - `hud.wanted` and `g.lessons.of(player)` tell whoever plays by himself what is to be done next. `engine/play/bot.ts` is bundled by the tools on its own: it may import types of the engine, but none of its classes and no three.js.
 
 ## Style
