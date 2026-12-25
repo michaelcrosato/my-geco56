@@ -5822,11 +5822,6 @@
      "doc": "Room for a thing, or for so many side by side."
     },
     {
-     "name": "soft",
-     "sig": "soft: boolean",
-     "doc": "Do shaders know soft edges of sun shadows? Only the finer qualities have them, and they are a third of what a card has to translate."
-    },
-    {
      "name": "start",
      "sig": "start()",
      "doc": "Begins on the card's device: at first, and again when the old one was lost and another took its place. Then whatever only the card had is gone. Geometries, pictures of materials and shaders are sent when they are next needed."
@@ -5845,6 +5840,16 @@
      "name": "touched",
      "sig": "touched(slot: number, n?: number)",
      "doc": "Says that so many things from here on have changed."
+    },
+    {
+     "name": "turned",
+     "sig": "turned: number",
+     "doc": "The same as a key."
+    },
+    {
+     "name": "turns",
+     "sig": "turns: { SOFT: boolean; SUN: boolean; COVER: boolean; CONES: boolean; ROOF: boolean; LV_CUT: boolean; LV_SUN: boolean; LV_AGE: boolean; }",
+     "doc": "Switches for #if that hold for all shaders at once, so that none carries what nobody needs right now: half the text means half the time to translate it, and fewer things to work out for every pixel. Pipeline.turn changes them. SOFT: soft edges of sun shadows (the finer qualities). SUN: there is one. COVER: snow or water lies about. CONES: lamps that shine one way, and their shadows. ROOF: something keeps the sky off some places. LV_CUT: a level is cut open from above; a shader that may leave pixels out keeps many cards from skipping what is hidden behind other things. LV_SUN: the sun shines in at its windows. LV_AGE: it is worn or mouldy."
     },
     {
      "name": "unslot",
@@ -8923,6 +8928,11 @@
      "doc": ""
     },
     {
+     "name": "dead",
+     "sig": "dead: boolean",
+     "doc": "It has a mistake and never draws: one faulty pipeline in a recording and the card throws the whole picture away."
+    },
+    {
      "name": "made",
      "sig": "made: GPURenderPipeline | null",
      "doc": ""
@@ -9062,6 +9072,11 @@
      "name": "sun",
      "sig": "sun: Sun",
      "doc": "The light whose shadows cut beams into the air, and how much dust there is to show them (per metre)."
+    },
+    {
+     "name": "turn",
+     "sig": "turn(k: keyof Gpu['turns'], on: boolean)",
+     "doc": "Turns a switch of all shaders (see gpu.turns), from the next picture on, or as soon as they are translated: until then everything is drawn as before."
     },
     {
      "name": "warm",
