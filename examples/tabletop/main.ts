@@ -1,17 +1,24 @@
 // A little town on a grid: homes bring coins, farms feed homes, mills help farms. Every device, several players on one board.
-import { game } from 'geco'
+import { game, type Game } from 'geco'
 
 const PRICE = { home: 40, farm: 30, mill: 70, well: 25 }
+/** What the clips build, from the middle outwards. */
+const LANES: [col: number, row: number, kind: keyof typeof PRICE][] = [[3, 1, 'home'], [4, 1, 'farm'], [5, 1, 'home'], [4, 2, 'mill'], [2, 1, 'well'], [3, 2, 'farm'], [2, 2, 'home'], [5, 2, 'home'], [1, 1, 'home'], [6, 1, 'farm'], [6, 2, 'home'], [1, 2, 'farm'], [3, 0, 'home'], [4, 3, 'home'], [5, 0, 'well'], [2, 3, 'home']]
+/** Builds along the lanes, and some homes higher. */
+async function grow(g: Game, wait: (seconds: number) => Promise<unknown>, floors = 0) {
+  const T = g.builders[0]; g.state.coins = 3000; for (const [i, [col, row, kind]] of LANES.entries()) { T.build(g.state.grid.at(col, row), kind); if (i >= 16 - floors * 2) for (const b of T.built.filter((x) => x.kind === 'home' && T.next(x) !== undefined).slice(0, 2)) T.upgrade(b); await wait(floors ? 0.12 : 0.6) }
+}
 game({
   title: 'Millbrook', tagline: 'Room for twenty before the evening.', look: 'storybook',
   controls: { pointer: true, confirm: true, cancel: true }, players: { max: 2 },
   page: { about: 'Build a little town on a grid. Homes bring coins, farms feed them, mills help the farms: make room for twenty people.', icon: 'windmill', color: '#5b8f4e' },
   hub: { genre: 'Strategy', tags: 'cozy, tycoon', goal: 'Make room for twenty people first', play: ['parallel', 'same-screen co-op 2'], score: (g) => g.state.people, label: 'people', minutes: 5, model: 'Claude Opus 5.6', effort: 'high', harness: 'Claude Code' },
+  attract: [{ name: 'a street', seconds: 11, play: (g, bot) => grow(g, (s) => bot.wait(s)) }, { name: 'more floors', skip: 1, seconds: 8, play: (g, bot) => grow(g, (s) => bot.wait(s), 6) }],
   menu: { howto: 'Homes bring coins, more beside a well. Farms beside a home double what it brings. Mills help every farm around.' },
   play(g) {
-    const GOAL = 20, s = g.state as { coins: number; people: number }; s.coins = 160; s.people = 0
+    const GOAL = 20, s = g.state; s.coins = 160; s.people = 0
     g.board({ biome: 'meadow', edge: 'land', size: [22, 15], water: [[[-14, 5], [-8, 5.6], [0, 5.2], [8, 6], [14, 5]]], free: [[-4.4, -1.2, 3.6], [0, -1.2, 3.8], [4.4, -1.2, 3.6]], sights: ['woodcutters', 'camp', 'mine'] })
-    const grid = g.grid({ cols: 8, rows: 4, cell: 1.7, at: [0, -1.2], lines: '#3d5a22' })
+    const grid = s.grid = g.grid({ cols: 8, rows: 4, cell: 1.7, at: [0, -1.2], lines: '#3d5a22' })
 
     const roofs = ['#d2553a', '#4f7fb5', '#e08a3a']
     const home = [0, 1, 2].map((n) => g.model((m) => {
