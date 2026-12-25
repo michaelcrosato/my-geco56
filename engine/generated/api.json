@@ -438,6 +438,47 @@
     }
    ]
   },
+  "Attract": {
+   "file": "engine/ui/attract.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "clips",
+     "sig": "clips: string[]",
+     "doc": "The names of all clips."
+    },
+    {
+     "name": "loop",
+     "sig": "loop()",
+     "doc": "Plays all clips, one after the other, until somebody touches something. The title does so by itself; a menu of your own calls it."
+    },
+    {
+     "name": "now",
+     "sig": "now: string",
+     "doc": "The clip that is playing, by name, or ''. A game leaves out in it what only a player needs: if (!g.attract.now) await intro()."
+    },
+    {
+     "name": "play",
+     "sig": "play(name: string): Promise<void>",
+     "doc": "Plays one clip from its beginning, whatever is on the screen. The promise ends with the clip."
+    },
+    {
+     "name": "seconds",
+     "sig": "seconds: number",
+     "doc": "How long it is."
+    },
+    {
+     "name": "stop",
+     "sig": "stop()",
+     "doc": "Ends what is playing and goes to the title."
+    },
+    {
+     "name": "time",
+     "sig": "time: number",
+     "doc": "Seconds of it that were shown so far."
+    }
+   ]
+  },
   "Audio": {
    "file": "engine/audio/audio.ts",
    "doc": "Everything about sound that is not simply playing one.",
@@ -1824,6 +1865,102 @@
     }
    ]
   },
+  "Bot": {
+   "file": "engine/play/bot.ts",
+   "doc": "Plays for one player, with that player's own buttons.",
+   "members": [
+    {
+     "name": "answer",
+     "sig": "answer(): boolean",
+     "doc": "Answers whatever has the buttons just now: reads on, opens a lock, chooses something new each time, and leaves a menu it has seen often enough. False when nothing asks."
+    },
+    {
+     "name": "command",
+     "sig": "command(o?: CommandOptions): Promise<Commanded>",
+     "doc": "Plays a game of building seen from above: a tower defence, a town. explore() does this by itself where there is nobody to steer."
+    },
+    {
+     "name": "explore",
+     "sig": "explore(o?: ExploreOptions): Promise<Explored | Commanded>",
+     "doc": "Plays with sense: fights whom it can reach, takes what lies about, uses each thing once, answers menus, visits the rooms, looks for the way on. Stops when the round is over, when nothing is left to do, or when it got where it should."
+    },
+    {
+     "name": "fight",
+     "sig": "fight(who?: Entity | string, o?: AutopilotOptions): Promise<boolean>",
+     "doc": "Fights somebody, or the nearest one with a tag that can be reached. True once they are beaten, false when the hero died first. Fails at once with the reason when nobody can be reached."
+    },
+    {
+     "name": "films",
+     "sig": "films: boolean",
+     "doc": "Watches cutscenes to their end instead of holding a button to skip them."
+    },
+    {
+     "name": "foe",
+     "sig": "foe: Entity",
+     "doc": "Whom it fights just now."
+    },
+    {
+     "name": "goTo",
+     "sig": "goTo(to: Place | string, o?: AutopilotOptions): Promise<void>",
+     "doc": "Walks, drives or flies to a place, an entity or the nearest thing with a tag, around what is in the way. Fails with the reason when there is no way."
+    },
+    {
+     "name": "hero",
+     "sig": "hero: Entity",
+     "doc": "Whom it steers."
+    },
+    {
+     "name": "hold",
+     "sig": "hold(...actions: string[])",
+     "doc": "Holds actions down, also on the way somewhere, until release()."
+    },
+    {
+     "name": "jump",
+     "sig": "jump(seconds?: number): Promise<void>",
+     "doc": "Jumps. Held longer it goes higher, where the game has that."
+    },
+    {
+     "name": "look",
+     "sig": "look(to: Place | string | number, pitch?: number): Promise<void>",
+     "doc": "Turns the view to a place, an entity, the nearest thing with a tag, or to yaw and pitch in radians."
+    },
+    {
+     "name": "move",
+     "sig": "move(x?: number, y?: number)",
+     "doc": "Pushes the stick: x to the right, y forward, as the camera sees it."
+    },
+    {
+     "name": "player",
+     "sig": "player: Player",
+     "doc": ""
+    },
+    {
+     "name": "press",
+     "sig": "press(...actions: string[])",
+     "doc": "Presses actions for one step: bot.press('dash')."
+    },
+    {
+     "name": "release",
+     "sig": "release(...actions: string[])",
+     "doc": "Lets go of these, or of everything."
+    },
+    {
+     "name": "until",
+     "sig": "until(test: () => unknown, timeout?: number, what?: string): Promise<void>",
+     "doc": "Lets time pass until test() is true. Fails after timeout seconds."
+    },
+    {
+     "name": "use",
+     "sig": "use(what: Entity | string, action?: string): Promise<void>",
+     "doc": "Goes up to a thing, or the nearest one with a tag, looks at it and uses it. What takes a while is held that long."
+    },
+    {
+     "name": "wait",
+     "sig": "wait(seconds?: number): Promise<void>",
+     "doc": "Lets some seconds of the game pass."
+    }
+   ]
+  },
   "Brain": {
    "file": "engine/ai/brain.ts",
    "doc": "Somebody's mind. Everything a state needs is here: b.target, b.sees, b.dist, b.attack(), b.go('state').",
@@ -3100,6 +3237,27 @@
     }
    ]
   },
+  "Commanded": {
+   "file": "engine/play/command.ts",
+   "doc": "How it went for a bot that commanded: end is 'won', 'lost' or 'time'. The rest is there where the game has it.",
+   "members": [
+    {
+     "name": "clumsy",
+     "sig": "clumsy: boolean",
+     "doc": ""
+    },
+    {
+     "name": "end",
+     "sig": "end: string",
+     "doc": ""
+    },
+    {
+     "name": "seconds",
+     "sig": "seconds: number",
+     "doc": ""
+    }
+   ]
+  },
   "Common": {
    "file": "engine/gpu/common.ts",
    "doc": "",
@@ -4263,6 +4421,37 @@
     }
    ]
   },
+  "Explored": {
+   "file": "engine/play/bot.ts",
+   "doc": "How it went for a bot that explored.",
+   "members": [
+    {
+     "name": "end",
+     "sig": "end: string",
+     "doc": "'won', 'lost', 'stuck', 'time', or what it was to get to."
+    },
+    {
+     "name": "foes",
+     "sig": "foes: Record<string, Foes>",
+     "doc": "By the name of the enemy."
+    },
+    {
+     "name": "killedBy",
+     "sig": "killedBy: string",
+     "doc": "What hurt it last, when it lost."
+    },
+    {
+     "name": "seconds",
+     "sig": "seconds: number",
+     "doc": ""
+    },
+    {
+     "name": "stuckAt",
+     "sig": "stuckAt: string",
+     "doc": "Where it was and why it could not go on."
+    }
+   ]
+  },
   "Fate": {
    "file": "engine/kit/town/fate.ts",
    "doc": "Events and goals of one town. Everything it keeps is plain data.",
@@ -4371,6 +4560,37 @@
     {
      "name": "remove",
      "sig": "remove()",
+     "doc": ""
+    }
+   ]
+  },
+  "Foes": {
+   "file": "engine/play/bot.ts",
+   "doc": "What one kind of enemy did to a bot that explored: how many it met and beat, seconds of fighting, health lost on both sides.",
+   "members": [
+    {
+     "name": "beaten",
+     "sig": "beaten: number",
+     "doc": ""
+    },
+    {
+     "name": "dealt",
+     "sig": "dealt: number",
+     "doc": ""
+    },
+    {
+     "name": "met",
+     "sig": "met: number",
+     "doc": ""
+    },
+    {
+     "name": "seconds",
+     "sig": "seconds: number",
+     "doc": ""
+    },
+    {
+     "name": "taken",
+     "sig": "taken: number",
      "doc": ""
     }
    ]
@@ -4500,6 +4720,12 @@
      "sig": "asteroids(o?: AsteroidOptions): { rocks: [number, number, number, number][]; remove(): void }",
      "doc": "A field of solid rocks to fly between: g.asteroids({ count: 150, size: [500, 120, 500] }). Computer pilots steer round them. Returns { rocks: [x, y, z, r][], remove }.",
      "file": "engine/kit/flight/rocks.ts"
+    },
+    {
+     "name": "attract",
+     "sig": "attract: Attract",
+     "doc": "Attract mode: clips that show the game on the title and for films. g.attract.now is the name of the one that is playing, or ''.",
+     "file": "engine/ui/attract.ts"
     },
     {
      "name": "audio",
@@ -8822,6 +9048,11 @@
      "doc": ""
     },
     {
+     "name": "jump",
+     "sig": "jump(seconds?: number): Promise<void>",
+     "doc": "Jumps; held longer it goes higher where the game has that."
+    },
+    {
      "name": "log",
      "sig": "log(...values: any[])",
      "doc": ""
@@ -10980,6 +11211,11 @@
      "name": "level",
      "sig": "level: 'easy' | 'normal' | 'hard'",
      "doc": ""
+    },
+    {
+     "name": "most",
+     "sig": "most: number",
+     "doc": "Lives at the start."
     },
     {
      "name": "n",
@@ -16919,6 +17155,61 @@
     }
    }
   },
+  "ClipOptions": {
+   "doc": "",
+   "props": {
+    "name": {
+     "type": "string",
+     "optional": false,
+     "doc": "Its name, for window.attract.play('first boss') and ./geco tour my-game --clips."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "How long it is shown. Default 12."
+    },
+    "params": {
+     "type": "Record<string, unknown>",
+     "optional": true,
+     "doc": "What to play, as a card of the menu says it: { level: 3 }, a mode, values for menu.options and menu.picks, players: 2 for two people at one machine. The scene gets it."
+    },
+    "scene": {
+     "type": "string",
+     "optional": true,
+     "doc": "Scene to play. Default 'play'."
+    },
+    "skip": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds at the beginning that nobody sees: they pass while it loads."
+    },
+    "play": {
+     "type": "(g: Game, bot: Bot, ...others: Bot[]) => unknown",
+     "optional": true,
+     "doc": "What the player does: play: (g, bot) => bot.fight('boss'). Return the promise, or write async and await each step. It begins when the scene stands, skip included. When it is done, and without it, the computer plays by itself. With several people everybody gets a bot: (g, one, two) => …"
+    },
+    "shots": {
+     "type": "ClipShot[]",
+     "optional": true,
+     "doc": "Cameras, one after the other: ['play', 'side', 'front'], or with seconds and whom to film: ['play', ['front', 3, 'boss']]. Those without seconds share the rest. Default: the player's own view."
+    },
+    "caption": {
+     "type": "string",
+     "optional": true,
+     "doc": "One line about it at the bottom of the picture. *word* stands out."
+    },
+    "save": {
+     "type": "Record<string, unknown>",
+     "optional": true,
+     "doc": "What g.save holds in it, besides the game's own starting values: { chapter: 3 }. Default: as for somebody who plays for the first time."
+    },
+    "seed": {
+     "type": "string | number",
+     "optional": true,
+     "doc": "The same seed plays out the same way. Default: its name."
+    }
+   }
+  },
   "CodeOptions": {
    "doc": "",
    "props": {
@@ -16956,6 +17247,31 @@
      "type": "Player",
      "optional": true,
      "doc": "Who is asked, when several play."
+    }
+   }
+  },
+  "CommandOptions": {
+   "doc": "",
+   "props": {
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds of game time. Default 900, for a town 5400."
+    },
+    "clumsy": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Builds at random, slowly, and seldom upgrades."
+    },
+    "casual": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Builds what it can pay near the road without much thought, and raises something now and then."
+    },
+    "until": {
+     "type": "string | (() => unknown)",
+     "optional": true,
+     "doc": "A scene or a test: it stops there."
     }
    }
   },
@@ -18752,6 +19068,21 @@
     }
    }
   },
+  "ExploreOptions": {
+   "doc": "",
+   "props": {
+    "until": {
+     "type": "string | (() => unknown)",
+     "optional": true,
+     "doc": "A scene, an event or a tag it should get to, or a test: it stops there."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds of game time. Default 300."
+    }
+   }
+  },
   "FairOptions": {
    "doc": "",
    "props": {
@@ -19784,6 +20115,11 @@
      "type": "boolean | RhythmConfig",
      "optional": true,
      "doc": "Makes it a rhythm game: buttons for the lanes, a list of songs, four levels and the timing test come by themselves. true, or { songs, lanes, look, power, health, levels }."
+    },
+    "attract": {
+     "type": "false | ClipOptions[]",
+     "optional": true,
+     "doc": "Clips shown on a title left alone: [{ name: 'boss', params: { level: 3 }, play: (g, bot) => bot.fight('boss') }]. Without a list: levels and modes. false: none."
     }
    }
   },
@@ -24626,7 +24962,7 @@
      "doc": "Leaves out this many of the very last seconds, when nothing more happened. Default 0."
     },
     "camera": {
-     "type": "'low' | 'high' | Place | 'front'",
+     "type": "'front' | 'low' | 'high' | Place",
      "optional": true,
      "doc": "Where it is seen from: 'low' beside them near the ground, 'high' from above, 'front' in their way, or a place that looks at them. Default 'low', on the side with a free view."
     },
@@ -29902,12 +30238,20 @@
    "doc": ""
   },
   "CameraMode": {
-   "is": "'third' | 'first' | 'top' | 'iso' | 'side' | 'chase' | 'orbit' | 'group' | 'rail' | 'fixed' | 'free'",
+   "is": "'side' | 'third' | 'first' | 'top' | 'iso' | 'chase' | 'orbit' | 'group' | 'rail' | 'fixed' | 'free'",
    "doc": ""
   },
   "CellKind": {
    "is": "'wall' | 'pillar' | 'pool' | 'hole' | 'arch' | 'void' | 'mass' | 'floor' | 'door' | 'window' | 'stairs'",
    "doc": "'hole' is the open space above stairs, 'mass' a wall that fills its whole cell: part of a building nobody can enter."
+  },
+  "ClipShot": {
+   "is": "ClipView | [view: ClipView, seconds: number, of?: string]",
+   "doc": "A camera of a clip: its view, or [view, seconds], or [view, seconds, whom it films: a tag]."
+  },
+  "ClipView": {
+   "is": "'play' | 'front' | 'side' | 'behind' | 'low' | 'high' | 'turn' | 'stand' | 'face'",
+   "doc": "'play' is the player's own view. The others film from outside: 'front' ahead of them, 'side' beside them, 'behind', 'low' from the ground up, 'high' from far above, 'turn' round them, 'stand' from one spot that they pass, 'face' close up."
   },
   "CourseStyle": {
    "is": "'scifi' | 'metal' | 'wood' | 'stone' | 'ice' | 'toy' | 'grass'",
@@ -29938,7 +30282,7 @@
    "doc": ""
   },
   "Doing": {
-   "is": "'rail' | 'wall' | 'glide' | 'pound' | 'slide' | 'rope' | 'swim' | 'walk' | 'dash' | 'fall' | 'stand' | 'run' | 'crouch' | 'jump' | 'hang' | 'pull' | 'climb' | 'zip' | 'dead'",
+   "is": "'stand' | 'rail' | 'wall' | 'glide' | 'pound' | 'slide' | 'rope' | 'swim' | 'walk' | 'dash' | 'fall' | 'run' | 'crouch' | 'jump' | 'hang' | 'pull' | 'climb' | 'zip' | 'dead'",
    "doc": "What a hero is doing now."
   },
   "DoorLook": {

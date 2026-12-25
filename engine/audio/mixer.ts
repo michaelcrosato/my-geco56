@@ -329,7 +329,7 @@ export class Mixer {
   play(name: string | RecipeOptions, o: SfxOptions = {}, where = 'g.sfx'): Sound {
     if (!this.ears.length) this.listen()
     const d = this.bank.def(name, where, o.loop)!, s = new Sound(this, d.name), bus = o.bus ?? d.bus ?? 'sfx'; s.def = d; s.bus = bus === 'sfx' && o.at === undefined && this.held ? 'ui' : bus; s._loop = o.loop ?? (d.loops && !d.once)
-    if (!s._loop && (this.g.net?.progress ?? 1) < 1) { s.playing = false; s._over = true; return s } // someone who joins late runs through what they missed in silence
+    if (!s._loop && ((this.g.net?.progress ?? 1) < 1 || this.g.attract?.rushing)) { s.playing = false; s._over = true; return s } // someone who joins late runs through what they missed in silence, and so does a clip up to its first picture
     if (d.name === 'fire' && o.loop === undefined && !this.noted.has('fire')) { this.noted.add('fire'); warn(`${where}('fire') is the sound of flames, and lasts three seconds.`, "For a gun use 'shot'. For a fire that goes on add { loop: true }.") }
     const ent = o.at instanceof Entity ? o.at : undefined, p = o.at === undefined ? undefined : ent ? ent.pos : toVec(o.at as Place, new Vector3(), (x, z) => this.g.groundAt(x, z), `${where}('${d.name}') at`)
     const vary = o.vary ?? d.vary ?? (bus === 'sfx' ? 0.35 : 0), range = o.range ?? d.range ?? 45, near = p ? Emitter.loudness(this, p, range) : 1

@@ -15,12 +15,12 @@ after(async () => { await closeBrowser(); for (const d of dirs) fs.rmSync(d, { r
  * A test that looks at pixels (pictures, what is read back from the graphics card, what the browser says about shaders) must ask
  * for them with sees: true. Without a graphics card all other tests run without drawing anything: draw calls are still counted. blind: true does that on every machine.
  */
-export async function play(body, { config = '', imports = '', before = '', device, page, tool, files = {}, live, sees = false, blind } = {}) {
+export async function play(body, { config = '', imports = '', before = '', device, page, query, tool, files = {}, live, sees = false, blind } = {}) {
   const dir = path.join(ROOT, '.cache', 'tests', `${process.pid}-${++n}`); fs.mkdirSync(dir, { recursive: true }); dirs.push(dir)
   fs.writeFileSync(path.join(dir, 'main.ts'), /\bgame\s*\(/.test(body) ? body : `import { game, vec, deg, THREE, Entity${imports ? ', ' + imports : ''} } from 'geco'\n${before && before + '\n'}game({ title: 'Test ${n}', ${config ? config + ',' : ''} play(g) {\n${body}\n} })\nvoid vec; void deg; void THREE; void Entity\n`)
   for (const [f, data] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), data) }
   const slow = sees && (await browser()).gpu === 'software' // the processor draws: in a small window, if any will do
-  const built = await buildGame({ dir, entry: path.join(dir, 'main.ts'), name: 'test' }), s = await openGame(built, { device, page: page ?? (slow && !device ? { width: 480, height: 270 } : undefined), live, sees, blind, tool: { quality: 'low', scene: 'play', ...tool } })
+  const built = await buildGame({ dir, entry: path.join(dir, 'main.ts'), name: 'test' }), s = await openGame(built, { device, page: page ?? (slow && !device ? { width: 480, height: 270 } : undefined), query, live, sees, blind, tool: { quality: 'low', scene: 'play', ...tool } })
   // A game that did not start says why as soon as a test wants something of it. Tests about mistakes only read errors().
   const alive = async () => { if (s.state !== 'ready') throw new Error(`The test game did not start: ${s.state}\n${(await s.problems()).map((p) => p.text).join('\n')}`) }
   return {

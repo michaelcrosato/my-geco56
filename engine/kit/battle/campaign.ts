@@ -136,6 +136,8 @@ export class Campaign {
     if (!document.getElementById('g-campaign-css')) { const s = document.createElement('style'); s.id = 'g-campaign-css'; s.textContent = CSS; document.head.append(s) } this.el = document.createElement('div'); this.el.className = 'ui-cp'; g.ui.el.append(this.el); g.onEnd(() => { this.shut() }); this.draw(true)
   }
   private shut() { if (this.layer) { this.g.ui.nav.close(this.layer); this.layer = undefined } this.el?.remove() }
+  /** @internal The same as battle.lead(): from the camp it sets out for the next battle. */
+  lead(): boolean { if (this.battle) return this.battle.lead(); const k = this.layer && this.open_()[0]; if (k) this.march(k); return !!k }
   private march(k: string) { const r = this.run; if (!r.squad.length || r.squad.length > this.size(k)) r.squad = this.choice(k); r.at = k; this.shut(); (this.g as any).sfx?.('horn', { volume: 0.5 }); this.g.go(this.g.sceneName, {}) }
   private spot(k: string): [number, number] { const s = this.o.missions[k].spot; if (s) return s; const depth = (x: string): number => { const b = this.before(x); return b.length ? 1 + Math.max(...b.map(depth)) : 0 }, d = depth(k), row = this.keys.filter((x) => depth(x) === d), most = Math.max(1, ...this.keys.map(depth)); return [0.12 + 0.75 * d / most, 0.5 + (row.length > 1 ? (row.indexOf(k) / (row.length - 1) - 0.5) * 0.56 : Math.sin(d * 2.1) * 0.2)] }
   private draw(first = false) {
