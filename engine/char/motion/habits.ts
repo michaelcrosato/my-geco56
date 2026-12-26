@@ -76,7 +76,7 @@ const HANDS: readonly LimbName[] = ['handL', 'handR'], TAU = Math.PI * 2, wave =
 const palms: HeroHabit = {
   say: text`Run straight at a wall.`, limb: 'arms', out: 0.13, back: 0.22, patience: 0.1, mind: () => ({ at: new Vector3(), out: new Vector3(), high: 0 }),
   want: (f, _s, on) => {
-    const { cue, size, reach: k, on: d, at, speed, mind: m } = f, asks = cue.asked > (on ? 0.3 : 0.8); if (cue.on !== 'ground' || cue.tall < 0.9 || !asks && speed < 1.5) return false
+    const { cue, size, reach: k, on: d, at, speed, mind: m } = f, asks = cue.asked > (on ? 0.3 : 0.8); if (cue.on !== 'ground' || cue.job /* a door, say */ || cue.tall < 0.9 || !asks && speed < 1.5) return false
     const y = 0.58 * size.shoulder, near = f.wide + 0.3 * k, w = f.ray(at.x, at.y + y, at.z, d.x, 0, d.z, near + 0.17 * speed); if (!w || Math.abs(w.out.y) > 0.3) return false; const { out } = w, face = -(d.x * out.x + d.z * out.z), gap = (at.x - w.at.x) * out.x + (at.z - w.at.z) * out.z; if (face < (on ? 0.7 : 0.82)) return false
     m.at.copy(w.at); m.out.set(out.x, 0, out.z).normalize(); if (gap > near && speed < 1) return
     // Steps are no wall: the lowest of them stands nearer than what is higher up.
