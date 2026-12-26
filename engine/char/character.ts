@@ -198,7 +198,7 @@ export class Character extends Entity {
   get grounded() { return this.mover.grounded }
   /** Flat speed in metres per second. */
   get pacing() { return Math.hypot(this.vel.x, this.vel.z) }
-  /** What it is doing: 'stand', 'run', 'jump', 'fall', 'wall', 'hang', 'climb', 'glide' …. */
+  /** What it is doing: 'run', 'jump', 'wall', 'swing' …. */
   get doing() { return this.skills.doing }
   /** @internal */ _fresh() { this.jumpsLeft = this.jumps - 1; this.rising = false; this.vyMax = 0 }
   /** Jumps, if it can. how is passed on to on('jump'): 'ground', 'air', 'wall' …. */

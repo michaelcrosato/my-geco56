@@ -26,6 +26,8 @@ const CSS = /* css */`/*world*/
 .geco-hook { translate: -50% -50%; width: 4.6em; height: 4.6em; font-size: calc(var(--u)*10); color: #fff }
 .geco-hook > i { position: absolute; inset: 0; border-radius: 50%; animation: geco-hook .24s cubic-bezier(.2,1.5,.4,1); filter: drop-shadow(0 0 .12em rgba(8,11,18,.9)); background: conic-gradient(from 20deg,var(--g-hot,#ffc34d) 0 50deg,transparent 0 90deg,var(--g-hot,#ffc34d) 0 140deg,transparent 0 180deg,var(--g-hot,#ffc34d) 0 230deg,transparent 0 270deg,var(--g-hot,#ffc34d) 0 320deg,transparent 0); -webkit-mask: radial-gradient(farthest-side,transparent calc(100% - .42em),#000 calc(100% - .34em)); mask: radial-gradient(farthest-side,transparent calc(100% - .42em),#000 calc(100% - .34em)) }
 .geco-hook > u { position: absolute; left: 50%; top: 50%; width: .7em; height: .7em; margin: -.35em; border-radius: 50%; background: #fff; box-shadow: 0 0 0 .14em rgba(8,11,18,.55) }
+/* Eyes are on it already: their sign is enough, and the button. */
+.geco-hook.ui-on > :is(i,u) { display: none }
 .geco-hook > b { position: absolute; left: 50%; top: calc(100% + .1em); translate: -50%; font-size: 1.5em; white-space: nowrap }
 @keyframes geco-hook { from { scale: 1.9; rotate: -70deg; opacity: 0 } }
 /*page*/`
@@ -64,6 +66,7 @@ export class HookShow {
     const { g } = this, p = s.h.e.player; if (s.on !== on) { if (s.on) s.on.data.$aimed = undefined; s.on = on; if (on) on.data.$aimed = true; s.pin?.remove(); s.pin = undefined; s.html = '' } if (!on || !p || !g.hud) return
     if (!s.pin) { s.hud = p.hud; const el = document.createElement('div'); el.className = 'ui-pin geco-hook'; el.dataset.world = el.dataset.off = ''; el.innerHTML = '<i></i><u></u><b></b>'; s.hud.float(s.pin = el) }
     const html = p.device === 'touch' ? '' : g.ui.glyph(s.h.action, p); if (html !== s.html) s.pin.lastElementChild!.innerHTML = s.html = html
+    s.pin.classList.toggle('ui-on', (p.entity as { target?: Entity }).target === on)
     // What hangs above the picture has its sign at the edge.
     const { area } = s.hud!, q = g.render.toScreen(this.grip(on, _v), Math.min(p.view, g.render.rigs.length - 1)), rim = 30 * g.ui.u; s.pin.style.visibility = q.front ? '' : 'hidden'; s.pin.style.transform = `translate3d(${clamp(q.x - area.l, rim, area.r - area.l - rim).toFixed(1)}px,${clamp(q.y - area.t, rim, area.b - area.t - rim * 2).toFixed(1)}px,0)`
   }

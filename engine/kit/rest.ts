@@ -81,7 +81,7 @@ export class Rest {
   /** Lights it. quiet: as if it had always burnt. */
   light(who?: Entity, quiet = false) {
     if (this.lit) return; const { g, entity: e } = this; this.lit = true; (g.state.rests ??= {})[this.key] = true; this.flame?.burn(!quiet); if (quiet) return
-    if (this.flame) { g.fx.beacon(e, { color: this.flame.color ?? '#ffb45a', seconds: 3.2, tall: 60, foot: false }); g.shake?.(0.12, e.pos) } if (this.name) void g.hud?.banner(this.name, this.flame ? t`The fire burns` /* under the name of a place, when its camp fire has just been lit */ : ''); g.emit('lit', who, this)
+    if (this.flame) { g.fx.beacon(e, { color: this.flame.color ?? '#ffb45a', seconds: 3.2, tall: 60, foot: false }); g.shake?.(0.12, e.pos) } if (this.name) void g.hud?.banner(this.name, this.flame ? t`The fire burns` /* under the name of a place, when its camp fire has just been lit */ : '', { seconds: 1.1 }); g.emit('lit', who, this)
   }
   /** Puts it out: it can be lit again. */
   out() { if (!this.lit || !this.flame) return; this.lit = false; if (this.g.state.rests) delete this.g.state.rests[this.key]; this.flame.ash() }

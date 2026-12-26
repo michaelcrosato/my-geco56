@@ -11,7 +11,7 @@ import { ROOT } from './build.mjs'
 const LOOKS = new RegExp(`^engine/(${[
   'gpu/', 'render/', 'audio/', 'ui/', 'input/', 'net/', 'generated/', 'fx/', 'core/(loading|device|save|assets|time)[.]ts',
   'kit/(cues|dread|view|arms|sheet|plan|inside)[.]ts', // marks and sounds of danger, dizziness, the hands before the eyes, paper, the inside of a hiding place
-  'kit/garage/', 'kit/hook/(show|line)[.]ts', 'kit/ward/shell[.]ts', 'kit/(rhythm|race|battle)/hud[.]ts', 'kit/town/display[.]ts', 'char/(veil|perch)[.]ts', 'world/sky/(weather|heavens)[.]ts', 'world/level/(fit|mesh|doors)[.]ts',
+  'kit/garage/', 'kit/hook/(show|line)[.]ts', 'kit/(ward/shell|flask/bottle)[.]ts', 'kit/(rhythm|race|battle)/hud[.]ts', 'kit/town/display[.]ts', 'char/(veil|perch)[.]ts', 'world/sky/(weather|heavens)[.]ts', 'world/level/(fit|mesh|doors)[.]ts',
 ].join('|')})`)
 /** Places that rules come to and that may look all the same, and why: a file with a function in it (and what it reads, if only that is harmless), or with * for all of it. */
 export const MAY = {

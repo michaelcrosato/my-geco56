@@ -2291,6 +2291,11 @@
      "doc": "Holds actions down, also on the way somewhere, until release()."
     },
     {
+     "name": "hook",
+     "sig": "hook(at: Entity | string, hold?: number): Promise<void>",
+     "doc": "Throws the hook of g.hook at something in reach, by its tag, its name or itself. hold: so many seconds the button stays down, to swing on a ring. Waits until the hook is home again, and fails with the reason when it would not catch it."
+    },
+    {
      "name": "jump",
      "sig": "jump(seconds?: number): Promise<void>",
      "doc": "Jumps. Held longer it goes higher, where the game has that."
@@ -3543,7 +3548,7 @@
     {
      "name": "doing",
      "sig": "doing: Doing",
-     "doc": "What it is doing: 'stand', 'run', 'jump', 'fall', 'wall', 'hang', 'climb', 'glide' …."
+     "doc": "What it is doing: 'run', 'jump', 'wall', 'swing' …."
     },
     {
      "name": "draw",
@@ -4448,7 +4453,7 @@
     {
      "name": "part",
      "sig": "part(name: string, out?: Vector3): Vector3",
-     "doc": "World position of a hand, the head, or a bone by name."
+     "doc": "World position of a hand, the head, the mouth, or a bone by name: g.fx('flame', dragon.part('mouth'))."
     },
     {
      "name": "play",
@@ -6831,7 +6836,7 @@
      "name": "hook",
      "sig": "hook(who: Entity, o?: HookOptions): Grapple",
      "doc": "A hook on a rope that flies to posts, swings and pulls: g.hook(hero). g.hook.post([4, 6, 20]) hangs up a ring for it.",
-     "more": "Hooks",
+     "more": "HookCall",
      "file": "engine/kit/hook.ts"
     },
     {
@@ -8737,7 +8742,7 @@
     }
    ]
   },
-  "Hooks": {
+  "HookCall": {
    "file": "engine/kit/hook.ts",
    "doc": "",
    "members": [

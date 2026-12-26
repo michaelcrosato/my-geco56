@@ -32,7 +32,7 @@ By itself it walks, gallops, hops or flies as fast as it moves, paddles in deep 
 | `look(target)` `expression('angry', seconds?)` `emote('cheer')` `say(text)` | face and feelings |
 | `launch(velocity)` `ragdoll()` `push(v)` | knocked about |
 | `resize(3)` `restyle({ color, hat })` `wear('crown')` `tint(color)` | changes while it lives |
-| `hold('right', 'sword_bronze')` `socket('hat')` `part('head')` | carries models (right left back head), takes three.js objects, tells a place |
+| `hold('right', 'sword_bronze')` `socket('hat')` `part('mouth')` | carries models (right left back head), takes three.js objects, tells a place |
 
 **Moves** swipe bite peck butt slam sting snap shoot heavy spin stomp kick guard block roar · hit hit_big dizzy die faint · cheer dance sad cry laugh angry scared love surprised think · wave talk yes no clap point bow salute · eat sleep sit crouch drive carry push pickup throw roll flip swim climb dig · appear vanish shake stretch sniff hop. Your own: `moves: { nod: { dur: 0.6, c: { hp: '0 0 .4 .5 1 0' } } }`, see engine/char/creature-moves.ts.
 

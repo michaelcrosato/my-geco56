@@ -24,8 +24,6 @@ export function gripOf(e: Entity, out: Vector3): Vector3 {
 }
 /** Half as wide as a thing is, as far as somebody has to keep beside it. */
 export const wideOf = (e: Entity): number => (e as { radius?: number }).radius ?? (e as { half?: Vector3 }).half?.x ?? e.data.radius ?? 0.2
-/** Is the line from one place to another free of walls? */
-export const free = (g: Game, a: Vector3, b: Vector3, but: Entity[]) => g.physics.clear(a, b, but)
 
 /** Where whoever has a hook wants it to go: a direction, whether they look there with their own eyes, and the way they run. */
 export interface Aim { yaw: number; /** Up is above 0. */ lift: number; /** How much height counts: all of it for whoever looks along the line itself. */ steep: number; /** Radians to the side at most. */ wide: number; run?: number; /** In side views it is a direction in the picture: across, and up. */ flat?: [number, number] }
@@ -63,5 +61,3 @@ const RING = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const
 const SIDES = [[0.7, 1, 0.3], [1.5, 0.5, 0.2], [1.5, 0, 0.1], [0, 1, 0.1], [-0.8, 0.8, 0], [-1.3, 0, 0]] as const, LINE = [[1.3, 0, 0.2], [-1.3, 0, 0], [0.7, 0, 0.1]] as const
 /** Does water stand there over their heads, or nearly? */
 const drowned = (g: Game, x: number, y: number, z: number, tall: number) => { const w = (g as unknown as { water?: { height(x: number, z: number): number | undefined } }).water?.height?.(x, z); return w !== undefined && w - y > tall * 0.55 }
-/** The way from one place to another as a turn: for whoever wants to look there. */
-export const towards = (a: Vector3, b: Vector3) => yawOf(b.x - a.x, b.z - a.z)

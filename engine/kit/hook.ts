@@ -199,7 +199,7 @@ const dry = (e: Nimble) => { const w = (e as { walker?: { swimming: boolean } })
 /** Takes somebody or something out of its own hands while it is hauled, and gives it back. */
 function seize(x: Entity, on: 0 | 1) { x.data.$hauled = on ? true : undefined; if (!on) return; const b = x.brain as { cancel?(): void; daze?(s: number): void } | undefined; b?.cancel?.(); b?.daze?.(1.4); x._legs?.stop() }
 
-interface Hooks {
+export interface HookCall {
   /** A hook on a rope for whoever is played: g.hook(hero, { reach: 14, posts: 'post', pulls: ['crate', 'enemy'] }). The action 'hook' throws it at the best thing near where they look. It takes them to posts, held they swing; light things and foes come to them. */
   (who: Entity, o?: HookOptions): Grapple
   /** What somebody has. */ of(who: Entity): Grapple | undefined
@@ -209,7 +209,7 @@ interface Hooks {
 declare module '../game' {
   interface Game {
     /** A hook on a rope that flies to posts, swings and pulls: g.hook(hero). g.hook.post([4, 6, 20]) hangs up a ring for it. */
-    hook: Hooks
+    hook: HookCall
   }
 }
 const shows = new WeakMap<Game, HookShow>()
@@ -224,7 +224,7 @@ export const hookPlugin: Plugin = {
       for (const k of ['reach', 'speed'] as const) if (o[k] !== undefined && !(o[k]! > 1)) fail(`g.hook(): ${k} is ${o[k]}.`, k === 'reach' ? 'It is how far it flies, in metres: 14.' : 'It is metres per second: 19.')
       const h = new Grapple(g, e, o); if (e.player && !e.player.bot && !g.inputs.index.has(h.action)) fail(`g.hook(): the game has no action called "${h.action}", so no button could throw it.`, `${suggest(h.action, g.inputs.index.keys())} Add it: game({ controls: ['jump', 'hook'] }).`.trim())
       of(e)?.drop(); e.skills.tow = h; e.mover.ignore = h.past; shows.get(g)!.add(h); return h
-    }, { of, way: (who: Entity, to: Place) => { const h = of(who); return h && wayBy(h, to) }, post: (at: Place, o: HookPostOptions = {}) => postOf(g, at, check(o, 'HookPostOptions', 'g.hook.post')) }) as Hooks
+    }, { of, way: (who: Entity, to: Place) => { const h = of(who); return h && wayBy(h, to) }, post: (at: Place, o: HookPostOptions = {}) => postOf(g, at, check(o, 'HookPostOptions', 'g.hook.post')) }) as HookCall
   },
   sceneStart(g) { shows.get(g)!.clear() },
   sceneEnd(g) { shows.get(g)!.clear() },

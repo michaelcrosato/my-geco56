@@ -7,6 +7,7 @@ import type { Tint } from '../core/math'
 import type { RecipeOptions } from '../audio/dsp'
 import { t } from '../ui/lines'
 import type { PlayerAbility } from './ability'
+import { Bottles } from './flask/bottle'
 import { playerOf } from './status'
 
 export interface FlaskOptions {
@@ -65,11 +66,11 @@ export class Flask {
     if (!this.worked && this.drinking >= seconds * WORKS) { this.worked = true; who.heal(this.heals); g.fx?.('heal', who, { scale: 0.8, color: o.color as string }); if (o.drunk) guard(`${who.label}.flask drunk`, () => o.drunk!(who)) } if (this.drinking >= seconds) this.stop()
   }
 }
-const flasks = new WeakMap<Game, Set<Flask>>()
+const flasks = new WeakMap<Game, Set<Flask>>(), bottles = new WeakMap<Game, Bottles>()
 export const flaskPlugin: Plugin = {
   name: 'flask', order: 3,
   install(g) {
-    const all = new Set<Flask>(); flasks.set(g, all); Object.defineProperty(Entity.prototype, 'flask', {
+    const all = new Set<Flask>(), show = new Bottles(g); flasks.set(g, all); bottles.set(g, show); g.plugins.push({ name: 'bottles', order: 78, frame: (_g, _dt, alpha) => { if (all.size) show.frame(all, alpha) } }); Object.defineProperty(Entity.prototype, 'flask', {
       configurable: true, get(this: Entity) { return this._flask }, set(this: Entity, o: FlaskOptions | Flask | null | undefined) {
         const was = this._flask, p = playerOf(this); if (was) { all.delete(was); if (was.on) was.on.on = false } if (!o) { this._flask = undefined; return } if (o instanceof Flask) o = o.o; check(o, 'FlaskOptions', `${this.label}.flask`)
         for (const k of ['of', 'heals', 'seconds'] as const) if (o[k] !== undefined && !(o[k]! > 0)) fail(`${this.label}.flask: ${k} is ${o[k]}.`, { of: 'It is how many sips it holds: 3.', heals: 'It is the health a sip gives: 40.', seconds: 'It is how long a sip takes: 1.' }[k])
@@ -79,6 +80,6 @@ export const flaskPlugin: Plugin = {
     })
     g.on('hurt', (e: Entity, i: Hurt) => { if (e._flask?.drinking && !i.soft && !i.blocked && i.amount > 0) e._flask.spill() }); g.on('dash', (e: Entity) => e._flask?.spill()); g.on('resume', () => { for (const f of all) f.fill() })
   },
-  sceneStart(g) { flasks.get(g)!.clear() },
+  sceneStart(g) { flasks.get(g)!.clear(); bottles.get(g)!.clear() },
   tick(g, dt) { for (const f of flasks.get(g)!) if (!g.entities.includes(f.who)) flasks.get(g)!.delete(f); else f.tick(dt) },
 }
