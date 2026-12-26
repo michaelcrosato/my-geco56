@@ -48,7 +48,7 @@ struct Out { @builtin(position) at: vec4f, @location(0) uv: vec2f }
 /** A picture that only the card has: something to draw on and to wear, with no pixels here. Any material can use it as a texture. */
 export class Sheet extends Texture {
   /** Gone once it is disposed of: whoever still wears it then sees an empty picture. */ declare card: Pic; readonly isSheet = true; tex!: GPUTexture; /** To draw on. */ readonly faces: GPUTextureView[] = []
-  /** Paints it anew: when what it shows has changed, and when the card was lost and another one took its place. */ again?: () => void; /** @internal makes the empty picture on the card */ anew!: () => void
+  /** Paints it anew: when what it shows has changed, and when the card was lost and another one took its place. */ again?: () => void; /** @internal makes the empty picture on the card */ anew!: () => void; /** @internal Somebody wants to wear it although it is gone. */ missed?: () => void
   constructor(label: string, readonly w: number, readonly h: number, /** What it is made of. */ readonly made: GPUTextureFormat, readonly samples: number, private gone: () => void) { super(); this.name = label; this.generateMipmaps = false }
   override dispose() { super.dispose(); this.gone(); this.card = undefined! }
 }
@@ -93,7 +93,7 @@ export class Pictures {
   }
   /** The picture on the card, sent or sent again if it has changed. Nothing while its pixels are not there yet. */
   use(t: Texture): Pic | undefined {
-    const own = (t as Sheet).card; if (own) return own; const h = this.held.get(t); if (h && h.version === t.version) return this.look(h, t)
+    const own = (t as Sheet).card; if (own) return own; if ((t as Sheet).isSheet) { (t as Sheet).missed?.(); return (t as Sheet).card } const h = this.held.get(t); if (h && h.version === t.version) return this.look(h, t)
     const rt = (t as any).renderTarget as RenderTarget | undefined; if (rt) { this.target(rt); return this.held.get(t) }
     return this.send(t, h)
   }

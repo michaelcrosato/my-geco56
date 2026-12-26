@@ -16,6 +16,12 @@ for (const P of [BufferGeometry.prototype, InstancedMesh.prototype, Texture.prot
   }
   P.removeEventListener = function (this: Sent, type: string, fn: unknown) { if (type === 'dispose') sent.delete(this); off.call(this, type, fn) }
 }
+/** Pictures that the card has painted for the scene that goes on or is being built. */
+const painted = new Set<Texture>()
+/** Notes such a picture. It is given back like all others, once the next scene does not show it. */
+export const lent = (t: Texture) => { painted.add(t) }
+/** A new scene begins: whatever is painted from here on is its own. */
+export const turned = () => { for (const t of painted) sent.add(t); painted.clear() }
 /** Called when a new scene is built, before it is drawn. What is needed later after all is simply sent once more. */
 export function giveBack(scene: Object3D) {
   const shown = new Set<unknown>(), look = (m?: Material) => { if (!m || shown.has(m)) return; shown.add(m); for (const v of Object.values(m)) if (v?.isTexture) shown.add(v); for (const from of [(m as any).uniforms, ...((m as any).hooks ?? []).map((h: any) => h.uniforms)]) for (const u of Object.values(from ?? {}) as any[]) if (u?.value?.isTexture) shown.add(u.value) }

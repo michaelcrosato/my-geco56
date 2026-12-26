@@ -44,7 +44,7 @@ export type MaterialLike = Tint | MaterialOptions | Material
 
 const NAMED = /^(#|rgb|hsl)/i, WORN = { name: 'age', vary: 'old: vec3f', world: 'v.old = (m.wearM * vec4f(w, 1)).xyz;', defs: WEAR, worn: 's = worn(s, v.old, spot.flat.y);' }, _c = new Color(), _b = new Box3(), _m = new Matrix4().makeScale(0, 0, 0), _p = new Vector3(), _q = new Quaternion(), _s = new Vector3()
 export class Materials {
-  private cache = new Map<string, Material>()
+  private cache = new Map<string, Material>(); /** What the scene before has asked for: whoever starts again asks for the same. Nothing older is kept, for a game may bring a new picture or a new colour every time. */ private before = new Map<string, Material>()
   constructor(readonly g: Game) {}
   /** Turns any description into a material. The same description always gives the same material, so it is cheap to repeat. */
   get(m: MaterialLike | undefined, where = 'mat'): Material {
@@ -62,7 +62,7 @@ export class Materials {
       return this.build({ color: m as Tint }, where)
     })
   }
-  private cached(key: string, make: () => Material) { let m = this.cache.get(key); if (!m) this.cache.set(key, m = make()); return m }
+  private cached(key: string, make: () => Material) { let m = this.cache.get(key); if (!m) { const was = this.before.get(key), fresh = make(); this.cache.set(key, m = was && untouched(was, fresh) ? was : fresh) } return m }
   private build(o: MaterialOptions, where: string): Material {
     const color = toColor(o.color ?? '#ffffff', new Color()), side = o.both ? DoubleSide : FrontSide
     if (o.flat) return new MeshBasicMaterial({ color, map: o.map ?? null, transparent: (o.opacity ?? 1) < 1, opacity: o.opacity ?? 1, side })
@@ -74,7 +74,7 @@ export class Materials {
       m.map = tex('color'); m.normalMap = tex('normal'); const orm = tex('orm'); if (orm) { m.aoMap = m.roughnessMap = m.metalnessMap = orm; m.roughness = o.rough ?? 1; m.metalness = o.metal ?? (lib.metal ? 1 : 0) }
       m.normalScale = new Vector2(1, 1).multiplyScalar(lib.bump ?? 1); m.userData.tile = o.tile ?? lib.tile ?? 2; if (orm) m.userData.rough = lib.rough
       const glow = tex('glow'); if (glow) { m.emissiveMap = glow; m.emissive.set('#ffffff'); m.emissiveIntensity = o.power ?? lib.glow ?? 1.6 }
-      if (lib.cut) { const fine = this.g.render.quality.msaa > 0; m.alphaToCoverage = fine; m.alphaTest = fine ? 0 : lib.cut; m.side = DoubleSide }
+      if (lib.cut) { m.alphaToCoverage = true; m.alphaTest = lib.cut /* where a pixel has one sample only: the player may change the quality at any time */; m.side = DoubleSide }
     }
     if (o.map) { m.map = o.map; m.map.wrapS = m.map.wrapT = RepeatWrapping }
     if (o.tile) m.userData.tile = o.tile
@@ -113,8 +113,10 @@ export class Materials {
     for (const [e, f] of this.lit) { f.left -= dt; const a = !e.alive && !e._ob.parent || f.left <= 0 ? 0 : f.amount * Math.min(1, f.left / f.seconds * 2.5 || 1); if (f.seconds !== Infinity || !a) this.paint(e.object).flash.w = a; if (!a) this.lit.delete(e) }
     for (const [e, M] of this.worn) if (e._ob.parent) { e._ob.updateWorldMatrix(true, false); if (!e._ob.matrixWorld.equals(e._ob.userData.wornAt ?? _m)) { (e._ob.userData.wornAt ??= new Matrix4()).copy(e._ob.matrixWorld); this.place(e, M) } } else if (!e.alive) this.worn.delete(e)
   }
-  /** @internal */ clear() { this.lit.clear(); this.worn.clear() }
+  /** @internal */ clear() { this.before = this.cache; this.cache = new Map(); this.lit.clear(); this.worn.clear() }
 }
+/** Is it as it was made? A game may have painted it, faded it out or hung a hook on it: whoever starts again wants none of that. */
+const untouched = (a: any, b: any): boolean => !a.hooks && Object.keys(b).every((k) => k === 'uuid' || k === 'defines' || a[k] === b[k] || (k === 'userData' ? untouched(a[k], b[k]) : !!a[k]?.equals?.(b[k])))
 const ANY = new BoxGeometry()
 declare module '../game' { interface Game { materials: Materials; /** Makes a material from a colour, a library name or options. */ mat(m: MaterialLike): Material } }
 export const materialsPlugin: Plugin = {

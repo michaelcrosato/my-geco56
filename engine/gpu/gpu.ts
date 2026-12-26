@@ -103,9 +103,9 @@ export class Gpu {
     this.device.queue.submit([this.encoder.finish()]); this.pictures.sweep(); Object.assign(this.shown, this.count); if (this.frame % 240 === 0 || this.frame === this.before + 120) this.tidy()
     if (ask) { q.busy = true; q.read.mapAsync(GPUMapMode.READ).then(() => { const [a, b] = new BigUint64Array(q.read.getMappedRange()); const t = Number(b - a) / 1e6; q.read.unmap(); q.busy = false; if (t > 0 && t < 1000) this.time = t }, () => { q.busy = false }) }
   }
-  /** Pictures that the card has been given and has not finished. */ waiting = 0
+  /** Pictures that the card has been given and has not finished. */ waiting = 0; /** Milliseconds until a picture is finished that was handed over, on the mean of some: the card works no longer than that on one. */ took = 0
   /** Counts what was handed over as one picture under way. */
-  sent() { this.waiting++; void this.device.queue.onSubmittedWorkDone().then(() => { this.waiting-- }, () => { this.waiting = 0 }) }
+  sent() { this.waiting++; const at = performance.now(); void this.device.queue.onSubmittedWorkDone().then(() => { this.waiting--; const ms = Math.min(250, performance.now() - at); this.took += (ms - this.took) * (this.took ? 0.1 : 1) }, () => { this.waiting = 0 }) }
   /** Gives the first and the last pass of a picture the task of looking at the clock. */
   clock(end: boolean): GPURenderPassTimestampWrites | undefined { const q = this.queries; if (!q || q.busy) return; if (!end) { this.timed = true; return { querySet: q.set, beginningOfPassWriteIndex: 0 } } return this.timed ? { querySet: q.set, endOfPassWriteIndex: 1 } : undefined }
   /** Writes what has changed of things and bones since the last time. */

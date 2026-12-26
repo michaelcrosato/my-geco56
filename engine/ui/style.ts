@@ -24,7 +24,7 @@ const BASE = /* css */`
 .ui-talk.ui-upon::before{content:'';position:fixed;inset:0;z-index:-1;background:rgba(var(--g-shade),.5)}
 
 /* HTML of a game that is moved through like ours: any rule of its own on what is lit wins over this one. */
-:where(.ui-over .ui-on){outline:3u solid var(--g-accent);outline-offset:3u}:where(.ui-over){z-index:3}.ui-inside{visibility:visible}
+:where(.ui-over .ui-on){outline:3u solid var(--g-accent);outline-offset:3u}:where(.ui-over){z-index:3}:where(.ui-over:not(.ui-cards):not(.ui-table)){pointer-events:auto}.ui-inside{visibility:visible}
 
 /* ---- a divided screen: what all share lies above each player's own menus ---- */
 .ui-screen,.ui-talk{z-index:2}.ui-screen.ui-part{z-index:0}.ui-reportscreen.ui-part{z-index:1}.ui-hud.ui-all{z-index:1}
@@ -400,7 +400,7 @@ const BASE = /* css */`
 .ui-at-c{inset:0;margin:auto;height:max-content;align-items:center}
 .ui-it{display:flex;align-items:center;gap:8u;text-shadow:var(--g-lift);transition:opacity .2s;line-height:1.1}
 /* the shadow is for bare words on the picture; behind words on a plate it only smears */.ui-html:not(.ui-bare){text-shadow:none}.ui-html:not(.ui-bare) .ui-ic{filter:none}.ui-html.ui-plate{display:block;padding:7u 13u;border-radius:calc(var(--g-round)*.6 + 3u);background:rgba(var(--g-shade),.46)}
-.ui-html :is(button,[data-f]){pointer-events:auto;cursor:pointer}
+.ui-html :is(button,a[href],input,select,textarea,[data-f]){pointer-events:auto}.ui-html :is(button,[data-f]){cursor:pointer}
 .ui-it .ui-ic{font-size:26u;filter:drop-shadow(0 1u 1.5u rgba(0,0,0,.55))}
 .ui-it .ui-lab{font-size:13t;opacity:.9}
 .ui-bar .ui-track{position:relative;width:calc(var(--w,190)*var(--u));height:calc(var(--h,15)*var(--u));background:rgba(var(--g-shade),.62);border-radius:99u;overflow:hidden;box-shadow:0 0 0 2u rgba(var(--g-shade),.55)}

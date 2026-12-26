@@ -2,9 +2,10 @@
 import { AdditiveBlending, Float32BufferAttribute, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, type Color, type Vector3 } from 'three'
 import { Shader } from '../gpu/shader'
 
-const MOST = 48
+/** So many of them at once. */
+export const HALOS = 48
 export class Halos {
-  readonly mesh: Mesh<InstancedBufferGeometry, Shader>; private at = new InstancedBufferAttribute(new Float32Array(MOST * 4), 4); private tint = new InstancedBufferAttribute(new Float32Array(MOST * 3), 3); private n = 0
+  readonly mesh: Mesh<InstancedBufferGeometry, Shader>; private at = new InstancedBufferAttribute(new Float32Array(HALOS * 4), 4); private tint = new InstancedBufferAttribute(new Float32Array(HALOS * 3), 3); private n = 0
   constructor() {
     const g = new InstancedBufferGeometry(); g.setAttribute('position', new Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute('at', this.at); g.setAttribute('tint', this.tint)
     this.mesh = new Mesh(g, new Shader({ name: 'halo', transparent: true, depthWrite: false, depthTest: false, blending: AdditiveBlending, code: /* wgsl */`
@@ -19,6 +20,6 @@ struct Vary { q: vec2f, color: vec3f, far: f32 }
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 60; this.mesh.name = 'halos'; this.mesh.visible = false
   }
   begin() { this.n = 0 }
-  add(p: Vector3, c: Color, strength: number, size: number) { if (this.n >= MOST) return; const i = this.n++; this.at.setXYZW(i, p.x, p.y, p.z, size); this.tint.setXYZ(i, c.r * strength, c.g * strength, c.b * strength) }
+  add(p: Vector3, c: Color, strength: number, size: number) { const i = this.n++; this.at.setXYZW(i, p.x, p.y, p.z, size); this.tint.setXYZ(i, c.r * strength, c.g * strength, c.b * strength) }
   end() { this.mesh.visible = this.n > 0; this.mesh.geometry.instanceCount = this.n; if (this.n) this.at.needsUpdate = this.tint.needsUpdate = true }
 }
