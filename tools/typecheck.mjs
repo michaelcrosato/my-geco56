@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { ROOT } from './build.mjs'
 import { esbuild } from './bundle.mjs'
+import { goes } from './docs.mjs'
 import { answer } from './instead.mjs'
 let lists, rules
 /** The lists of words among the types of the engine, as CreatureKind is 'cat' | 'dog' | … */
@@ -23,6 +24,16 @@ async function plainly(text) {
   return { text: said, fix: answer(text) }
 }
 /**
+ * A call with too much or too little in it, or with something in the wrong place: how it goes. text: the file; at: where TypeScript points to, which is the first wrong thing in the call, or its name
+ * where something is missing.
+ */
+function form(said, text, at) {
+  const n = /^Expected (?:at least )?(\d+)(?:-(\d+))? arguments?, but got (\d+)/.exec(said), type = /(?:^Argument of type [^]*? is not assignable to parameter|has no properties in common with) (?:of )?type '(\w+)/.exec(said)?.[1]; if (!n && !type) return
+  const few = n && +n[3] < +n[1], bare = text.slice(0, at).replace(/(['"`])(?:\\.|(?!\1)[^\\\n])*\1/g, (s) => '_'.repeat(s.length)); let i = at, depth = 0
+  if (few) i += /^[\w$]*/.exec(text.slice(at))[0].length; else { for (i--; i >= 0; i--) if (')]}'.includes(bare[i])) depth++; else if ('([{'.includes(bare[i]) && !depth--) break; if (bare[i] !== '(') return }
+  const path = /(?:[\w$]+\.)*[\w$]+$/.exec(text.slice(0, i).trimEnd())?.[0], how = path && goes(path, (least, most, sig) => n ? least === +n[1] && (/at least/.test(n[0]) || most === +(n[2] ?? n[1])) : new RegExp(`\\b${type}\\b`).test(sig)); return how && `It goes like this: ${how}`
+}
+/**
  * What TypeScript refuses and the engine takes. A table says { kind: 'cat', at: [3, 4] }; TypeScript remembers of it that there was some text and some numbers, not which words and how many.
  * The engine looks at both when the game runs and names what is wrong. Whoever had to cast here would hide the real mistakes as well.
  */
@@ -39,7 +50,7 @@ export async function typecheck(game) {
   fs.rmSync(cfg, { force: true }); try { fs.renameSync(mine, seen) } catch {} const errors = []
   for (const line of out.split('\n')) { const m = /^(.+?)\((\d+),(\d+)\): error (TS\d+): (.*)$/.exec(line); if (m) { const f = path.resolve(ROOT, m[1]); if (!f.startsWith(engine) && !f.includes('node_modules')) errors.push({ file: f, line: +m[2], col: +m[3], code: m[4], text: m[5] }); else errors.push(null) } else if (line.startsWith('  ') && errors.at(-1)) errors.at(-1).text += '\n   ' + line }
   // The same mistake in ten places is told once, with the places.
-  const told = new Map(); for (const e of errors) if (e && !toldLater(e.text)) { const x = await plainly(e.text), id = `${x.text}\n${x.fix}`; told.has(id) ? told.get(id).also.push(e) : told.set(id, { ...e, ...x, also: [] }) }
+  const told = new Map(); for (const e of errors) if (e && !toldLater(e.text)) { const x = await plainly(e.text); if (!x.fix) { const src = fs.readFileSync(e.file, 'utf8'), at = src.split('\n').slice(0, e.line - 1).join('\n').length + (e.line > 1 ? 1 : 0) + e.col - 1; x.fix = form(x.text, src, at) } const id = `${x.text}\n${x.fix}`; told.has(id) ? told.get(id).also.push(e) : told.set(id, { ...e, ...x, also: [] }) }
   const at = (e) => `${path.relative(process.cwd(), e.file)}:${e.line}:${e.col}`
   return [...told.values()].map((e) => { const src = fs.readFileSync(e.file, 'utf8').split('\n')[e.line - 1]?.trim() ?? ''; return `${at(e)}  ${e.text.length > 420 ? e.text.slice(0, 420) + ' …' : e.text}${e.fix ? `\n  Fix: ${e.fix}` : ''}\n    ${src.slice(0, 160)}${e.also.length ? `\n  The same: ${e.also.slice(0, 12).map(at).join(', ')}${e.also.length > 12 ? ` and ${e.also.length - 12} more` : ''}` : ''}` })
 }

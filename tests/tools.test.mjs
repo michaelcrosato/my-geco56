@@ -64,6 +64,19 @@ game({ title: 'Wrong', hub: { genre: 'Party', tags: 'arcade, bombs', goal: 'Win'
   assert.match(bouncy, /"bouncy" is no option here[\s\S]*Did you mean "bounce"\?/); assert.match(vector, /Property 'vector3' does not exist[\s\S]*import \{ toVec \} from 'geco', then toVec\(p: Place/); assert.match(light, /"type" is no option here[\s\S]*Choose one of: pos, on, color/)
   const { out, code } = await geco('check', dir); assert.equal(code, 1); assert.match(out, /5 type errors:[\s\S]*"solid" is no option[\s\S]*no tag 'bombs'/)
 })
+test('a call with too much, too little or the wrong thing in it is told how it goes; what the game itself has made is not taken for ours', async () => {
+  const dir = make(`import { game, toVec } from 'geco'
+game({ title: 'Calls', players: { max: 2 }, play(g) {
+  for (const p of g.players) p.hud.count('coins', () => 7, { icon: 'coin' })
+  g.sfx('coin', g.player.entity!.pos)
+  g.fx('smoke')
+  g.every(1); toVec()
+  const m = { box(a: number) { return a } }, bank = { count(a: string, b: string) { return a + b } }; m.box(); bank.count('x')
+} })\n`), all = await typecheck(findGame(dir)), said = [
+    /Expected 2 arguments, but got 3\.\n {2}Fix: It goes like this: p\.hud\.count\(id: string, o: HudCountOptions \| \(\(\) => number \| string\)\) \{ keep, value, .*icon/, /in common with type 'SfxOptions'\.\n {2}Fix: .* g\.sfx\(name: .*\) \{ .*\bat, /, /but got 1\.\n {2}Fix: .* g\.fx\(name: FxName \| string, at: Place \| Entity, o\?: FxOptions\) \{ scale, /,
+    /g\.every\(seconds: number, fn: \(\) => void\)\n/, /but got 0\.\n {2}Fix: It goes like this: toVec\(p: Place, out\?: Vector3/, /^\S+main\.ts:7:\d+ {2}Expected 1 arguments, but got 0\.\n {4}const/, /Expected 2 arguments, but got 1\.\n {4}const/]
+  assert.equal(all.length, said.length, all.join('\n')); said.forEach((x, i) => assert.match(all[i], x))
+})
 test('without a graphics card what takes no picture is played unseen; whoever looks, and whatever stops, is drawn', async () => {
   const dir = make(LEVELS, { ...DATA, 'tests/play.ts': `import { test } from 'geco/test'\nconst look = (t: any) => t.shot('by a helper')\ntest('plain', async (t) => { await t.wait(1); t.log('GPU ' + !!(window as any).__blind) })\ntest('looks', async (t) => { t.log('SHOT ' + !!(window as any).__blind); await t.shot('here') })\ntest('helped', async (t) => { await look(t) })\ntest('stops', async (t) => { await t.wait(0.5); t.expect(false, 'on purpose') })\n` })
   const soft = (await browser()).gpu === 'software', { out } = await geco('test', dir); assert.match(out, new RegExp(`GPU ${soft}`)); assert.match(out, /SHOT false/); assert.match(out, /3 of 4 tests passed/); assert.match(out, /FAIL stops[\s\S]*on purpose/); assert.match(out, /test\.jpg/); assert.equal(/played unseen/.test(out), soft)

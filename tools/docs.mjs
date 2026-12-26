@@ -90,6 +90,21 @@ function follow(name, done) {
   }
   return m ? memberText(m, done) : classList(cls, done)
 }
+/** What a call takes: the least and the most things in it. */
+const count = (sig) => { const l = [...sig.split('  or  ').at(-1).replace(/^\w+\(/, '').replace(/\)(: .*)?$/, '').replace(/\([^()]*\)|\{[^{}]*\}|\[[^[\]]*\]|<[^<>]*>/g, '').matchAll(/(?:^|, )(\.{3})?\w+(\?)?:/g)]; return [l.filter((x) => !x[1] && !x[2]).length, l.some((x) => x[1]) ? Infinity : l.length] }
+/**
+ * How a call is written, in one line, for the message about one that went wrong: goes('p.hud.count') → "p.hud.count(id: string, o: HudCountOptions | (() => number | string)) { keep, value, … }".
+ * Nothing for what is not the engine's. fits(least, most, sig) says whether it can be the one that is meant: a variable of the game may be called like one of ours.
+ */
+export function goes(path, fits) {
+  const steps = path.split('.'), a = api(); let cls = VARS[steps[0]], m
+  // fx: ((name, at, o) => Effect) & { … } is called like any other. What comes back is not what went wrong.
+  const out = (m, text) => { const sig = m.sig.replace(/^(\w+): \((\(.*?\)) => [^&]*\) & .*$/, '$1$2'); return /^\w+\(/.test(sig) && fits(...count(sig), sig) ? `${text}${inPlace(sig).replace(/\): [^()]*$/, ')')}${takes(sig, 14)}` : undefined }
+  if (steps.length === 1) return a.exports[path] && out(a.exports[path], '')
+  if (cls) steps.shift(); else cls = 'Game'
+  for (const [i, s] of steps.entries()) { m = member(cls, s); if (!m) return; const k = kinds(m.sig); cls = k.find((c) => member(c, steps[i + 1])) ?? k[0]; if (!cls && i < steps.length - 1) return }
+  return out(m, path.slice(0, -m.name.length))
+}
 function distance(a, b) { let row = [...Array(b.length + 1).keys()]; for (let i = 1; i <= a.length; i++) { let was = row[0]; row[0] = i; for (let j = 1; j <= b.length; j++) { const up = row[j]; row[j] = Math.min(up + 1, row[j - 1] + 1, was + (a[i - 1] === b[j - 1] ? 0 : 1)); was = up } } return row[b.length] }
 function closest(name, list) { const n = name.toLowerCase(); let best, d = Math.max(1, Math.floor(n.length / 4)) + 0.5; for (const x of list) { const y = distance(n, x.toLowerCase()); if (y < d) { d = y; best = x } } return best ?? list.find((x) => n.length > 3 && x.toLowerCase().startsWith(n)) }
 /** Words that say nothing about which thing is meant: WinOptions is about winning. */
