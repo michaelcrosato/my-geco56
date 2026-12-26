@@ -348,7 +348,7 @@ export class Race {
     if (!r.done) {
       // The moment the line was crossed, not the step after it.
       const lap = Math.floor(r.progress) + 1; if (lap > r.lap) { const at = this.time - dt * clamp((r.progress - (lap - 1)) / Math.max(1e-6, d)); this._lap(r, at); r.lap = lap; if (r.progress >= this.laps) { r.time = at; home.push(r) } }
-      r.wrong = v.vel.length() > 4 && v.vel.dot(T.at(n.t).dir) < -2.5 && n.cut < 0 ? r.wrong + dt : 0; if (!T.closed && r.progress > 0.995 && !home.includes(r)) { r.time = this.time - dt * clamp((r.progress - 0.995) / Math.max(1e-6, d)); home.push(r) }
+      r.wrong = v.vel.length() > 4 && v.vel.dot(T.at(n.t).dir) < -2.5 && n.cut < 0 ? r.wrong + dt : 0; if (!T.closed && r.progress > 0.995) { r.time = this.time - dt * clamp((r.progress - 0.995) / Math.max(1e-6, d)); home.push(r) }
     }
     if (n.dist > T.limit || v.pos.y < T.level(n) - 2.6) { r._wish += dt; if (r._wish > 0.9) this.bring(r) } else r._wish = 0
   }
@@ -372,7 +372,9 @@ export class Race {
     for (const h of this.items.hazards) { const d = Math.abs(this.gapS(v.near.t, h.s / len)), s = Math.abs(h.side - v.near.side) - v.half.x - h.r; if (d < 0.9 && s > 0 && s < 0.7) { r._near = 1.6; v.emit('nearmiss', { side: Math.sign(h.side - v.near.side) }); return } }
   }
   /** Puts a racer back on the road, or at the gate they passed last. */
-  bring(r: Racer) { if (this.gates) { this.gates.bring(r); return } r._wish = r._away = 0; const T = this.track, v = r.vehicle, was = ((r.progress % 1) + 1) % 1, t = T.footing(was); if (t !== was) r.progress += (t - was + 1.5) % 1 - 0.5; v.reset(T.at(T.closed ? t : clamp(r.progress), 0).pos.setY(T.at(t).pos.y + 0.05), undefined); const a = T.at(t); v.yaw = Math.atan2(a.dir.x, a.dir.z); T.nearest(v.pos, Math.floor(t * T.line.n), v.near); v._hint = v.near.i; r._t = v.near.t; v.vel.set(a.dir.x, 0, a.dir.z).multiplyScalar(v.tune.speed * 0.5); v.through = 1.6; v._snap(); this.g.emit('rescue', r) }
+  bring(r: Racer) { if (this.gates) { this.gates.bring(r); return } r._wish = r._away = 0; const T = this.track, v = r.vehicle, home = r.done ? r.driver?.rest : undefined
+    if (home) { const a = T.along(home.s, home.side); a.pos.y += 0.05; v.reset(a.pos, Math.atan2(a.dir.x, a.dir.z)); v.vel.set(0, 0, 0); v.held = true; T.nearest(v.pos, -1, v.near); v._hint = v.near.i; r._t = v.near.t; v._snap(); return } // home already: it does not drive off the end of the road again and again
+    const was = ((r.progress % 1) + 1) % 1, t = T.footing(was); if (t !== was) r.progress += (t - was + 1.5) % 1 - 0.5; v.reset(T.at(T.closed ? t : clamp(r.progress), 0).pos.setY(T.at(t).pos.y + 0.05), undefined); const a = T.at(t); v.yaw = Math.atan2(a.dir.x, a.dir.z); T.nearest(v.pos, Math.floor(t * T.line.n), v.near); v._hint = v.near.i; r._t = v.near.t; v.vel.set(a.dir.x, 0, a.dir.z).multiplyScalar(v.tune.speed * 0.5); v.through = 1.6; v._snap(); this.g.emit('rescue', r) }
   private finish(r: Racer) {
     r.lap = this.laps; r.item = null; r.roll = 0; r.shield = 0; const at = r.place, dare = !this.heat && this.g.challenge; this.g.emit('finish', r, at)
     if (dare && !dare.round && r.player) { if (at <= this.podium) this.g.win(); else if (this.racers.every((x) => x.done || !x.player)) this.g.lose() }

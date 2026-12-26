@@ -235,7 +235,7 @@ export class Track {
   /** Where a place is on the track. Pass the last result's i as the hint to stay on the same stretch where roads cross, and out to reuse an object. */
   nearest(p: { x: number; y: number; z: number }, hint = -1, out: TrackNear = { t: 0, side: 0, dist: 0, i: 0, cut: -1 }): TrackNear {
     const L = this.line; let i = hint >= 0 ? climb(L, p, hint) : -1; if (i < 0 || (L.x[i] - p.x) ** 2 + (L.z[i] - p.z) ** 2 > 900) i = scan(L, p)
-    project(L, p, i, out); out.t = out.t >= 1 ? 0 : out.t; out.cut = -1; const h = L.half[out.i]; out.dist = Math.max(0, Math.abs(out.side) - h)
+    project(L, p, i, out); if (out.t >= 1) out.t = this.closed ? 0 : 1 - 1e-6 /* beyond its end a road does not begin again */; out.cut = -1; const h = L.half[out.i]; out.dist = Math.max(0, Math.abs(out.side) - h)
     if (this.cuts.length && out.dist > 0.6) for (let c = 0; c < this.cuts.length; c++) { const b = this.cuts[c], k = scan(b.line, p), past = (p.x - b.line.x[k]) * b.line.dx[k] + (p.z - b.line.z[k]) * b.line.dz[k]; if ((k === 0 && past < -1) || (k === b.line.n - 1 && past > 1)) continue; project(b.line, p, k, _n); const d = Math.abs(_n.side) - b.line.half[0]; if (d < out.dist && d < 6 && Math.abs(b.line.y[k] - p.y) < 4) { out.cut = c; out.side = _n.side; out.dist = Math.max(0, d); let to = b.to; if (to < b.from) to += 1; const t = b.from + (to - b.from) * _n.t; out.t = t >= 1 ? t - 1 : t; out.i = Math.floor(out.t * L.n) % L.n } }
     return out
   }
