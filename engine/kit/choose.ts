@@ -46,6 +46,7 @@ export interface WheelOptions {
   /** Icon beside prices. Default 'coin'. */ coin?: string
   /** Who chooses. Default: whoever picked last. */ player?: Player
   /** Metres the thing reaches now. */ reach?: number
+  /** Runs when another choice is lit, with its id; with null when none is any more. */ lit?: (id: string | null) => void
 }
 declare module '../game' {
   interface Game {
@@ -126,11 +127,11 @@ function openWheel(g: Game, at: Entity | Place, items: WheelItem[], o: WheelOpti
     b.addEventListener('light', () => on(k)); b.addEventListener('pick', () => go(k)); b.addEventListener('pointerdown', () => { if (it.hold && !why(it)) { on(k); holding = k } }); el.append(b); return bead })
   el.append(tip); ui.el.append(el)
   const on = (k: number) => {
-    if (k === cur) return; cur = k; beads.forEach((b, i) => { b.el.classList.toggle('ui-on', i === k); if (b.shot) b.shot.spin = i === k }); if (ghost) { ghost.removeFromParent(); ghost = undefined } const it = items[k]
+    if (k === cur) return; cur = k; if (o.lit) guard('g.wheel lit', () => o.lit!(items[k]?.id ?? null)); beads.forEach((b, i) => { b.el.classList.toggle('ui-on', i === k); if (b.shot) b.shot.spin = i === k }); if (ghost) { ghost.removeFromParent(); ghost = undefined } const it = items[k]
     reach.show(it?.reach ? spot : undefined, it?.reach, it?.color ?? '#ffffff'); if (it?.model && it.ghost !== false && !it.hold && !(it.ghost === undefined && it.off)) ghost = guard('g.wheel model', () => { const x = ghostOf(objectOf(g, it.model!)()); x.position.copy(spot); x.position.y += at instanceof Entity ? at.data.top ?? 0 : 0; g.scene.add(x); return x }) ?? undefined; write()
   }
   const write = () => { const b = beads[cur]; tip.textContent = ''; if (b) { const t = document.createElement('b'); t.textContent = inWords(b.it.title ?? b.it.label ?? b.it.id); if (b.it.cost !== undefined) { const c = document.createElement('q'); c.innerHTML = typeof b.it.cost === 'number' ? iconSvg(g, coin) : ''; c.append(typeof b.it.cost === 'number' ? num(b.it.cost) : b.it.cost); t.append(c) } tip.append(t); if (b.it.text) tip.append(inWords(b.it.text)); if (b.it.facts?.length) tip.append(table(b.it.facts)); if (b.why) { const e = document.createElement('em'); e.textContent = inWords(b.why); tip.append(e) } else if (b.it.hold) { const e = document.createElement('em'); e.textContent = text`Hold to confirm` /* the button that is lit */; tip.append(e) } } else if (o.title) { const t = document.createElement('b'); t.textContent = inWords(o.title); tip.append(t); if (o.facts?.length) tip.append(table(o.facts)) } tip.classList.toggle('ui-in', !!tip.childNodes.length) }
-  const end = (id: string | null) => { if (closed) return; closed = true; ui.room.hold(el, 0); ui.nav.close(layer); for (const b of beads) b.shot?.stop(); for (const f of bads) f(); el.remove(); ghost?.removeFromParent(); reach.remove(); was.remove(); done(id) }
+  const end = (id: string | null) => { if (closed) return; closed = true; if (o.lit) guard('g.wheel lit', () => o.lit!(null)); ui.room.hold(el, 0); ui.nav.close(layer); for (const b of beads) b.shot?.stop(); for (const f of bads) f(); el.remove(); ghost?.removeFromParent(); reach.remove(); was.remove(); done(id) }
   const go = (k: number) => {
     const b = beads[k], late = ui.nav.hand === 'touch'; if (closed) return; if (b.why) { ui.nav.refuse(b.el); return }
     if (b.it.hold) { if (b.held >= 1) return; if (now - b.armed < 2.6 && now - b.armed > 0.25) { end(b.it.id); return } b.armed = now; tip.querySelector('em')!.textContent = late || kind() === 'keyboard' ? text`Hold, or press again` /* to confirm */ : text`Press again to confirm`; return }
