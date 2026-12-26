@@ -156,6 +156,12 @@ game({ title: 'Lit land', play(g: any) { g.box() }, scenes: { land(g: any, p: an
   }
   assert.deepEqual([...await s.errors(true), ...s.complaints], []); await s.close()
 })
+test('who goes into a castle seen from above finds its walls cut low and the land around it as it was; from outside the walls stand', async () => {
+  const s = await play(`g.world({ biome: 'meadow', size: 80, landmarks: false, trees: 0, grass: 0, details: 0, seed: 4, time: 12 }); const l = g.state.l = g.level(['#####', '#...#', '#...#', '##+##'], { style: 'castle', at: [0, 0], dress: 0 }); g.state.hero = g.character('knight_m', { pos: [20, 20], control: true, camera: false }); g.camera.look([0, 28, -16], [0, 0, 0], 60)`, { sees: true, page: { width: 160, height: 120 } })
+  const look = async () => { await s.run(0.4); return s.eval(async (g) => { const { w, h, data } = await g.render.pixels(), sum = [0, 0, 0]; let n = 0; for (let y = Math.floor(h * 0.3); y < h * 0.7; y++) for (let x = 0; x < w * 0.14; x++, n++) for (let k = 0; k < 3; k++) sum[k] += data[(y * w + x) * 4 + k]; return [g.render.gpu.turns.LV_CUT, ...sum.map((v) => Math.round(v / n))] }) }
+  const out = await look(); await s.eval((g) => { g.state.hero.pos.copy(g.state.l.at(2, 1)) }); const inside = await look(); await s.eval((g) => { g.state.hero.pos.set(20, g.groundAt(20, 20), 20); g.state.l.remove() }); const bare = await look()
+  for (const l of [out, inside]) assert.ok([1, 2, 3].every((k) => Math.abs(l[k] - bare[k]) < 12), JSON.stringify({ out, inside, bare })); assert.deepEqual([out[0], inside[0]], [false, true]); assert.deepEqual(await s.errors(true), []); await s.close()
+})
 test('two people on two halves of the screen both see the doors near them, and walls are cut low for two who look the same way', async () => {
   const s = await play(`g.plane({ size: 900 }); const l = g.state.l = g.level(['#########', '#...#...#', '#...+...#', '#...#...#', '#########'], { style: 'dungeon', dress: 0 }); g.state.far = g.door({ at: [200, 0, 0] }); g.players.forEach((p, i) => g.character('knight_m', { pos: l.at(2 + i * 4, 2), control: p, camera: 'top' }))`, { config: `players: { min: 2, max: 2, split: true }`, tool: { players: 2 }, blind: true })
   const seen = () => s.eval((g) => [g.render.rigs.length, ...[g.state.l.doors[0], g.state.far].map((d) => d.leaves[0].slot.shown)]); await s.run(0.5); assert.deepEqual(await seen(), [2, true, false]); assert.ok(await s.eval((g) => !!g.state.l.cutter), 'walls are cut')
