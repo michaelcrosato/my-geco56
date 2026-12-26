@@ -20,6 +20,8 @@ game({
 })
 ```
 
+A whole game of it: `./geco new my-game --from tea`.
+
 ## What happens by itself, and its switch
 
 | | |
