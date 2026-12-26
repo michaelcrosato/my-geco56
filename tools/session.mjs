@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import sharp from 'sharp'
 import { esbuild } from './bundle.mjs'
-import { findPlace, openGame, readMap } from './browser.mjs'
+import { findPlace, openGame, patience, readMap } from './browser.mjs'
 import { ROOT, UsageError } from './build.mjs'
 import { keepUsed } from './parts.mjs'
 let inside
@@ -59,16 +59,17 @@ export async function openPlay(built, o = {}) {
   await s.page.evaluate(await pilotCode())
   /** Runs a script (from compile) or an expression that gives a function of t and g. Seconds of real time are limited; a game caught in an endless loop is given up. */
   let script; s.pilot = async (code, { limit = 90, arg } = {}) => {
-    limit *= slow; let stop, kill; if (typeof code !== 'string') script = code; const own = typeof code !== 'string'
+    limit = await patience(limit * 1000) / 1000; let stop, kill, on = true; if (typeof code !== 'string') script = code; const own = typeof code !== 'string', here = (url, at) => script && url.includes(script.nr) ? places(built, script, { stack: `${script.nr}:${at.lineNumber + 1}:${at.columnNumber + 1}` }).script : ''
     const halted = new Promise((res) => {
-      stop = setTimeout(() => s.page.evaluate((n) => { window.__geco.halt = `it was still running after ${n} seconds of real time. Something it waits for never happens, or it asks for hours of play. Give waits an end (t.until(test, 30)), or more time: --limit 300` }, limit).catch(() => {}), limit * 1000)
-      kill = setTimeout(async () => { s.dead = true; const at = o.live ? '' : await s.whereStuck((url, at) => script && url.includes(script.nr) ? places(built, script, { stack: `${script.nr}:${at.lineNumber + 1}:${at.columnNumber + 1}` }).script : ''); res({ lines: [], error: { message: 'an endless loop: one step of the game never ended. Look for a while or for that cannot finish.', script: at || undefined } }) }, (limit + 8 * slow) * 1000)
+      const looped = async (at) => { if (s.dead) return; s.dead = true /* before it is torn out of what it does */; at = o.live ? '' : await s.whereStuck(here) || at; res({ lines: [], error: { message: 'an endless loop: one step of the game never ended. Look for a while or for that cannot finish.', script: at || undefined } }) }; void s.loops(() => on && !s.dead, here).then((at) => at && looped(at))
+      stop = setTimeout(() => s.page.evaluate((n) => { window.__geco.halt = `it was still running after ${n} seconds of real time. Something it waits for never happens, or it asks for hours of play. Give waits an end (t.until(test, 30)), or more time: --limit 300` }, Math.round(limit)).catch(() => {}), limit * 1000)
+      kill = setTimeout(looped, (limit + 8 * slow) * 1000)
     })
     const go = async () => { try { if (own) await s.page.evaluate(script.js); return await s.page.evaluate(`window.__gecoPilot(${own ? 'window.__body' : code}, ${arg === undefined ? 'undefined' : JSON.stringify(arg)})`) } catch (e) { if (s.dead) return new Promise(() => {}); if (/has been closed|target crashed/i.test(e.message)) return lost() /* the system has taken the whole browser */; if (/context was destroyed|navigat/i.test(e.message)) return { lines: [], error: { message: 'the page was loaded anew, and the script went with the old one. Does the game call location.reload()? A new round is g.restart().' } }; throw e } }
     try { const r = await Promise.race([go(), halted, died]); if (r.error && !s.dead) Object.assign(r.error, places(built, script, r.error)); if (r.error) return r
       // A call without await fails on its own, after the script went on.
       const i = own ? s.log.findIndex((l) => l.startsWith('PAGE ERROR') && l.includes(script.nr)) : -1; if (i < 0) return r
-      const stack = s.log.splice(i, 1)[0]; return { ...r, error: { message: `${stack.split('\n')[0].replace(/^PAGE ERROR (Error: )?/, '')}\nIs an await missing before it?`, ...places(built, script, { stack }) } } } finally { clearTimeout(stop); clearTimeout(kill) }
+      const stack = s.log.splice(i, 1)[0]; return { ...r, error: { message: `${stack.split('\n')[0].replace(/^PAGE ERROR (Error: )?/, '')}\nIs an await missing before it?`, ...places(built, script, { stack }) } } } finally { on = false; clearTimeout(stop); clearTimeout(kill) }
   }
   /** Problems whose place is in the script itself say so. */
   const problems = s.problems; s.problems = async () => [...await problems(), ...drawing(s.complaints)].map((p) => { const at = script && p.stack?.includes(script.nr) ? places(built, script, p) : {}; return at.script ? { ...p, text: `${p.text.split('\n  At:')[0].replace(/^PAGE ERROR /, '')}\n  At: ${at.game ? `${at.game}\n  Called at: ` : ''}${at.script}` } : p })
