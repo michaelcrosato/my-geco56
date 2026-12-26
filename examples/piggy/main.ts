@@ -21,9 +21,9 @@ game({
     play: ['same-screen versus 2-4', 'shared-world versus 2-4'], model: 'Claude Opus 5.6', effort: 'high', harness: 'Claude Code',
   },
   challenges: [
-    { id: 'pass-it-on', verb: 'survive', seconds: 8, goal: t`Pass the red bomb on`, tip: t`Run into a thief`, bots: 3, params: { drill: 'red' }, score: (g) => g.state.passed, target: 1, label: t`passed` },
-    { id: 'gold-rush', verb: 'collect', kind: 'most', seconds: 45, goal: t`Take all the gold you can`, tip: t`Carry the bomb while it is gold`, bots: 3, params: { drill: 'gold' }, score: (g) => g.state.mine, target: 12, label: t`coins` },
-    { id: 'cool-paws', verb: 'dodge', kind: 'hold', seconds: 40, goal: t`Never hold it when it blows`, tip: t`[jump] over the needle`, bots: 3, params: { drill: 'cool', stage: 3 }, lost: (g) => g.state.burnt > 0 },
+    { id: 'pass-it-on', verb: 'survive', seconds: 8, goal: t`Pass the red bomb on`, tip: t`Run into a thief`, bots: 3, params: { drill: 'red' }, score: (g) => g.state.bank.passed(g.player), target: 1, label: t`passed` },
+    { id: 'gold-rush', verb: 'collect', kind: 'most', seconds: 45, goal: t`Take all the gold you can`, tip: t`Carry the bomb while it is gold`, bots: 3, params: { drill: 'gold' }, score: (g) => g.state.bank.gold(g.player), target: 12, label: t`coins` },
+    { id: 'cool-paws', verb: 'dodge', kind: 'hold', seconds: 40, goal: t`Never hold it when it blows`, tip: t`[jump] over the needle`, bots: 3, params: { drill: 'cool', stage: 3 }, lost: (g) => g.state.bank.burnt(g.player) > 0 },
   ],
   attract: [
     { name: 'gold', params: { stage: 1 }, skip: 5, seconds: 9, shots: ['play', 'side'], caption: t`While it is *gold*, it pays` },
@@ -32,7 +32,7 @@ game({
   ],
   dev: { 'Turn the bomb red': (g) => g.state.bank.redden(), 'Boom': (g) => g.state.bank.boom() },
   *play(g, { stage = 0, drill = '' }) {
-    const s = g.state; s.passed = 0; s.mine = 0; s.burnt = 0; s.hunted = drill === 'cool' ? g.player : undefined      // whom everybody wants to give the red one
+    const s = g.state; s.hunted = drill === 'cool' ? g.players[0] : undefined      // whom everybody wants to give the red one
     yield t`Dusting the shelf`
     const pig = shelf(g), snout = g.box({ pos: [0, 2.4, 9.4], size: 0.2, body: 'none' }); snout.visible = false      // the view keeps the pig's face in the picture
     yield t`Waking the pig`
