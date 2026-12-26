@@ -99,8 +99,8 @@ export class Pipeline {
    * They end with the scene; stays: this one does not. Nor do those that a plugin adds when it is installed.
    */
   readonly stages: Record<'lit' | 'solid' | 'late', (((p: Pipeline, view: View) => void) & { stays?: boolean })[]> = { lit: [], solid: [], late: [] }
-  /** Whom an eye sees. They stand in line no longer: the shaders that they still wait for are translated now, before those of whoever may come some time. */
-  private seen(way: 'solid' | 'late' | 'shadow' | 'skin', sight: Sight, on: Canvas) { const { drawer } = this, list = drawer.pick(way, sight, drawer.on(on)); if (!this.gpu.idle) for (const r of list) r.pipe.start?.(); return list }
+  /** Whom an eye sees. */
+  private seen(way: 'solid' | 'late' | 'shadow' | 'skin', sight: Sight, on: Canvas) { return this.drawer.pick(way, sight, this.drawer.on(on)) }
   private stage(k: keyof Pipeline['stages'], view: View) { for (const f of [...this.stages[k]]) { const { group, at0 } = this; guard(`pipeline.stages.${k}`, () => f(this, view)); this.group = group; this.at0 = at0 /* one that has painted looked through another eye */ } }
   /** Set by water and glass that need the picture behind them. */
   needsCopy = 0
@@ -296,14 +296,21 @@ export class Pipeline {
   /** Asks for the shaders of all there is, as things are drawn now; for the one that bent air and glass need first; and for those that paint light in the air: the eye may turn to the sun, or the sun rise, at any moment. And something that is seen through may come. */
   private askAll(T: Targets, scene: Object3D, cam: Camera) { this.air.ready(); this.pipeOf(this.second(T), T.onDepth, true); this.pipeOf(this.fx('copy'), face(T.color)); if (T.rays.length && this.post.rays > 0) { for (const x of ['rayMask', 'rayBlur'] as const) this.pipeOf(this.fx(x), face(T.rays[0])); for (const x of ['beams', 'soften'] as const) this.pipeOf(this.fx(x), face(T.beams[0])) } this.drawer.gather(scene, false, cam, true, true); this.drawer.gather(this.late, true, cam, false, true); for (const o of this.coming) this.drawer.gather(o, false, cam, false, true); this.drawer.ready(this.drawer.on(T.solid), this.drawer.on({ ...face(T.color), depthFormat: T.depth.made }), this.drawer.on(T.onDepth), [SUN, ...(this.cones.length || this.aimed ? ['depth32float' as const] : [])]) }
   /** @internal Is there a three.js light of the game's own that shines one way or throws a shadow? */ aimed = false
-  private goal: Partial<Gpu['turns']> = {}; /** A turn that waits for its shaders. */ private turning?: object
+  private goal: Partial<Gpu['turns']> = {}; /** A turn that waits for its shaders. there: they have come. calm: nobody would miss them for a while. */ private turning?: { next: Partial<Gpu['turns']>; calm: boolean; there: boolean; rounds: number }
   /** Turns a switch of all shaders (see gpu.turns), from the next picture on, or as soon as they are translated: until then everything is drawn as before. */
   turn(k: keyof Gpu['turns'], on: boolean) { this.goal[k] = on }
   /** @internal Nothing of this scene has been shown yet: switches turn at once. */ unseen = true; /** @internal Says what there is now, before anything is drawn. */ look?: () => void
   private turnAll(scene: Object3D, cam: Camera) {
-    if (this.unseen) { this.aimed = false; scene.traverseVisible((o: any) => { this.aimed ||= !!(o.isSpotLight || o.isRectAreaLight || o.isDirectionalLight && o.castShadow) }); this.look?.() } const { gpu, goal } = this, now = this.unseen, t = gpu.turns, T = [...this.sets.values()].pop(); let other = false; for (const k in goal) if ((goal as any)[k] !== (t as any)[k]) other = true
-    if (!other || this.turning && !now) return; if (now || gpu.patient || !T) { const shine = t.SHINE; Object.assign(t, goal); if (now && !gpu.patient) t.SHINE &&= shine; if (!now && T) this.foretell(T, scene, cam); return } // nobody waits for the first picture because of mirrors: their shaders are long. They come behind it, once and for all
-    const was = { ...t }, next = { ...goal }, calm = Object.keys(goal).every((k) => k === 'SHINE' || (goal as any)[k] === (t as any)[k]); Object.assign(t, next); gpu.foreseen = true; gpu.idle = calm; gpu.begin(); this.askAll(T, scene, cam); gpu.submit(); gpu.foreseen = gpu.idle = false; const asked = gpu.pending(calm); Object.assign(t, was); const mine = this.turning = {}; void Promise.all(asked).then(() => { if (this.turning === mine) { Object.assign(t, next); this.turning = undefined } /* else another scene has begun, which wants none of that */ })
+    if (this.unseen) { this.aimed = false; scene.traverseVisible((o: any) => { this.aimed ||= !!(o.isSpotLight || o.isRectAreaLight || o.isDirectionalLight && o.castShadow) }); this.look?.() } const { gpu, goal } = this, now = this.unseen, t = gpu.turns, T = [...this.sets.values()].pop(), it = this.turning
+    if (it && T && !now) { if (!it.there || it.rounds++ < 4 && this.missing(it, T, scene, cam) /* a material has changed meanwhile, and its shader is still missing for this turn */) return; Object.assign(t, it.next); this.turning = undefined }
+    let other = false; for (const k in goal) if ((goal as any)[k] !== (t as any)[k]) other = true
+    if (!other) return; if (now || gpu.patient || !T) { const shine = t.SHINE; Object.assign(t, goal); if (now && !gpu.patient) t.SHINE &&= shine; if (!now && T) this.foretell(T, scene, cam); return } // nobody waits for the first picture because of mirrors: their shaders are long. They come behind it, once and for all
+    const next = { ...goal }, turn = this.turning = { next, calm: Object.keys(goal).every((k) => k === 'SHINE' || (goal as any)[k] === (t as any)[k]), there: false, rounds: 0 }; if (!this.missing(turn, T, scene, cam)) { Object.assign(t, next); this.turning = undefined }
+  }
+  /** Asks for the shaders of all there is as if a turn had been made already. True if some are still on their way: it turns when they have come. */
+  private missing(it: NonNullable<Pipeline['turning']>, T: Targets, scene: Object3D, cam: Camera): boolean {
+    const { gpu } = this, t = gpu.turns, was = { ...t }; Object.assign(t, it.next); gpu.foreseen = true; gpu.idle = it.calm; gpu.begin(); this.askAll(T, scene, cam); gpu.submit(); gpu.foreseen = gpu.idle = false; const asked = gpu.pending(it.calm); Object.assign(t, was)
+    it.there = false; if (asked.length) void Promise.all(asked).then(() => { it.there = true }); return asked.length > 0
   }
   /** While a picture is rehearsed no shader is forced through: what is missing is asked for, and what it would have drawn is left out. */ private rehearsing = false
   /** Draws a picture that nobody will see, to find out what it needs. All of that is asked for at once and in its order, beside the main thread of the card, where one shader after the other would hold up everything else. */
