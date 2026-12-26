@@ -41,6 +41,7 @@ export class Springs {
   /** How high the pose had his hips on the last frame, seconds since he went, and metres that they have yet to come up since he stopped. */ private high = NaN; private stopped = 9; private sits = 0
   /** Bones of the spine that this body has. */ private spine: number[] = []
   /** Share of what weight does that is not in the recording already. */ private own = 1
+  /** How steep it is where he goes, as he leans into it. */ private hill = 0
   private look = 0; private pitch = 0; private breath = fxRng.next() * 6.283; private effort = 0
   /** Does he shift his weight and look about him while he stands? Whoever has a habit for that in its place says no. */ lives = true; /** Seconds, other ones for everybody; how much of it shows; and the leg he rests on, -1 to 1 his left one. */ private age = this.breath * 17; private rests = 0; private leg = 0
 
@@ -50,7 +51,7 @@ export class Springs {
     KNOCKS[kind]?.(power, (from.x * s + from.z * c) * far2, (from.x * c - from.z * s) * far2, Math.abs(from.y), o); row(o, this.kicks); for (let i = 0; i < N; i++) this.v[i] += (i === DOWN && this.own < 1 ? 0 /* how low it goes is recorded */ : this.own) * this.kicks[i] / PEAK
   }
   /** Where the six are. */ get six(): Six { const x = this.x; return { bend: x[BEND], aside: x[ASIDE], twist: x[TWIST], down: x[DOWN], tuck: x[TUCK], arms: x[ARMS] } }
-  clear() { this.x.fill(0); this.v.fill(0); this.late.fill(0); this.ahead = this.side = this.top = this.behind = this.turning = this.led = this.look = this.pitch = this.effort = this.sits = this.stoops = this.rests = 0; this.yaw = this.high = NaN; this.heard = -1; this.floor.set(0, 0, 0) }
+  clear() { this.x.fill(0); this.v.fill(0); this.late.fill(0); this.ahead = this.side = this.top = this.behind = this.turning = this.led = this.look = this.pitch = this.effort = this.sits = this.stoops = this.rests = this.hill = 0; this.yaw = this.high = NaN; this.heard = -1; this.floor.set(0, 0, 0) }
 
   /** He has another heading at once, so many radians to his left. join.ts turns him there; how he leans in the world stays. */
   turned(turn: number) {
@@ -67,6 +68,8 @@ export class Springs {
     this.weigh(now, pace, stands, dt); const sits = this.rise(P[1], now, dt)
 
     const soon = 1 - Math.exp(-dt / 0.05), held = now.holds.handL || now.holds.handR ? 0.5 : 1; this.swing(left)
+    // Uphill he leans into it, downhill he sits back, unless a habit has him do so already.
+    this.hill = damp(this.hill, stands && now.going && !laid.bend ? clamp(now.floor.grade, -0.9, 0.9) * clamp(pace / 2.4, 0.4, 1) : 0, 6, dt); if (Math.abs(this.hill) > 1e-3) laid.bend += (this.hill > 0 ? 0.22 : 0.18) * this.hill
     row(laid, o); laid.bend = laid.aside = laid.twist = laid.down = laid.tuck = laid.arms = 0; for (let i = 0; i < N; i++) { late[i] += (x[i] - late[i]) * soon; o[i] = clamp(x[i] * held + o[i], LEAST[i], MOST[i]) }
 
     // Hips and all above them: behind his heading, leaning about the feet, sinking. The feet stay.

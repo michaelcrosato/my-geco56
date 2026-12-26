@@ -19,7 +19,7 @@ export interface Gait {
 }
 export const GAITS: readonly Gait[] = [
   { at: 0.45, legs: 'walk_cautious', arms: 'walk_balance', stand: 0.55, heel: 0.08, lean: 0.14, sway: 0.2, close: 0.95 }, { at: 0.95, legs: 'walk_relaxed', stand: 0.57, lean: 0.07 }, { at: 1.4, legs: 'walk', stand: 0.55, lean: 0.1 }, { at: 2, legs: 'walk', arms: 'walk_happy', stand: 0.52, lean: 0.1 },
-  { at: 3, legs: 'rifle_run', arms: 'run_woman', stand: 0.38, lean: 0.12, knee: 0.3, change: [2.05, 1.85] }, { at: 5.5, legs: ['run', 'run_woman'], arms: 'run', stand: 0.26, bob: 0.65, lean: 0.28, sway: 0.45, close: 0.2, knee: 0.6 }, { at: 8.25, legs: 'sprint', stand: 0.2, bob: 0.75, lean: 0.45, close: 0.1, knee: 0.85 },
+  { at: 3, legs: 'rifle_run', arms: 'run_woman', stand: 0.38, lean: 0.12, knee: 0.3, change: [2.22, 2.06] /* half a push is a walk, also down a hill */ }, { at: 5.5, legs: ['run', 'run_woman'], arms: 'run', stand: 0.26, bob: 0.65, lean: 0.28, sway: 0.45, close: 0.2, knee: 0.6 }, { at: 8.25, legs: 'sprint', stand: 0.2, bob: 0.75, lean: 0.45, close: 0.1, knee: 0.85 },
 ]
 
 /** Whoever is hurt walks more and more like this, and holds his side when he runs. */

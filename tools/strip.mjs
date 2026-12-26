@@ -145,7 +145,8 @@ async function strip(who, text, o) {
   }
   let next = from; const f = await film(s, text, { fps, slow, near, take: (x) => { const t = x.t - start; if (t < next - 1e-6 || t > to + 1e-6) return false; next = Math.max(next + every, t + every * 0.5); return true } }); for (const x of f.frames) x.t -= start; for (const e of f.events) e[0] -= start; const all = f.frames.filter((x) => x.t >= from - 1e-6 && x.t <= to + 1e-6), pick = all.filter((x) => x.body)
   const per = Math.max(1, Math.floor((WIDTH - 20) / cw)), rows = Math.ceil(pick.length / per), LANES = ['footL', 'footR', 'handL', 'handR'], lines = numbers(f), tall = []
-  for (let r = 0; r < rows; r++) { const l = pick.slice(r * per, r * per + per), y = l.flatMap((x) => x.joints.map((j) => j[1])), floor = Math.min(...l.map((x) => x.at[1])); tall.push({ l, floor, high: (Math.max(...y) - floor) * px + 26, deep: Math.max(0, floor - Math.min(...y)) * px + 6 }) }
+  // As high as he is drawn, not as his joints are: the head of a toy is half of him.
+  for (let r = 0; r < rows; r++) { const l = pick.slice(r * per, r * per + per), floor = Math.min(...l.map((x) => x.at[1])); let low = floor, top = floor; for (const x of l) for (const { P } of x.body) for (let i = 1; i < P.length; i += 3) { low = Math.min(low, x.at[1] + P[i]); top = Math.max(top, x.at[1] + P[i]) } tall.push({ l, floor, high: (top - floor) * px + 16, deep: (floor - low) * px + 6 }) }
   const TIME = 46, sheet = new Sheet(per * cw + 20, 34 + lines.length * 12 + tall.reduce((n, t) => n + (t.high + t.deep) * views.length + TIME + 14, 0)); sheet.text(8, 16, `${who}   ${text}`, 12, '#222', 'start'); lines.forEach((l, i) => sheet.text(8, 32 + i * 12, l, 9.5, '#555', 'start')); let y = 30 + lines.length * 12
   for (const { l, floor, high, deep } of tall) {
     for (const view of views) {
