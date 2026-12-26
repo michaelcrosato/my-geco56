@@ -18,7 +18,7 @@ test('every pass is drawn with the values and pictures it has now: the first pic
 })
 
 test('every eye gets used to the light by itself, also in a picture of another size', async () => {
-  const s = await play(YARD, { tool: { quality: 'medium' }, page: { width: 640, height: 360 } })
+  const s = await play(YARD, { blind: true /* only that card says whose picture a view is */, tool: { quality: 'medium' }, page: { width: 640, height: 360 } })
   const r = await s.eval((g) => {
     const r = g.render, P = r.pipeline, { run } = P, log = []; P.run = function (x, on, o) { if (x.name === 'light meter') log.push({ was: x.uniforms.tPrev.value, now: on.colors[0].of, speed: x.uniforms.speed.value }); return run.call(this, x, on, o) }
     r.split(2); for (let i = 0; i < 3; i++) __geco.draw(1 / 60); r.scale = 0.7; r.resize(); __geco.draw(1 / 60); P.cut(); __geco.draw(1 / 60); P.run = run

@@ -114,7 +114,7 @@ export class Shade {
     // News is late: it goes straight on for a moment, as it went.
     if (o.late !== undefined && t > end) now.pos.addScaledVector(now.vel, Math.min(0.35, t - end))
     // It comes and goes softly, by the time that has passed: whoever takes a single picture sees it as well.
-    const shown = run.count > 0 && now.visible && t >= run.start - 0.05 && !over, went = Math.max(dt, g.time - this.seen); this.seen = g.time; if (this.tint) { let far = 9; for (const p of g.players) if (p.local && !p.bot && p.entity) far = Math.min(far, p.entity._ob.position.distanceTo(now.pos)); this.tint.w += ((shown && t <= end + 0.05 ? clamp((far - 0.4) / 1.6, 0.15, 1) : 0) - this.tint.w) * (1 - Math.exp(-7 * went)); ob.visible = this.tint.w > 0.01 } else ob.visible = shown
+    const shown = run.count > 0 && now.visible && t >= run.start - 0.05 && !over, went = Math.max(dt, g.time - this.seen); this.seen = g.time; if (this.tint) { let far = 9; for (const p of g.players) if (p.local && !p.bot && p.entity) far = Math.min(far, p.entity.drawnAt.distanceTo(now.pos)); this.tint.w += ((shown && t <= end + 0.05 ? clamp((far - 0.4) / 1.6, 0.15, 1) : 0) - this.tint.w) * (1 - Math.exp(-7 * went)); ob.visible = this.tint.w > 0.01 } else ob.visible = shown
     if (!ob.visible) return true; ob.position.copy(now.pos); ob.quaternion.copy(now.quat); if (this.copy.show) guard('a ghost', () => this.copy.show!(dt, now, this)); this.fresh = false; return true
   }
 }

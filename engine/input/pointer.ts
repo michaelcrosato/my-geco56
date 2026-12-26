@@ -68,7 +68,7 @@ const matters = (g: Game, e: Entity) => e.alive && e._ob.visible && (e.maxHp > 0
 export function look(g: Game, rig: CameraRig, x: number, y: number, o: { aim: boolean; slack: number; self?: Entity; high: number }, ground: Vector3): Entity | undefined {
   const ray = screenRay(rig, x, y), from = _from.copy(ray.origin), dir = ray.direction, ignore = o.self ? [o.self] : undefined
   // Behind a character, only what is in front of the character counts.
-  if (o.aim && o.self) { const t = _p.copy(o.self._ob.position).sub(from).dot(dir); if (t > 0) from.addScaledVector(dir, Math.max(0, t - 0.2)) }
+  if (o.aim && o.self) { const t = _p.copy(o.self.drawnAt).sub(from).dot(dir); if (t > 0) from.addScaledVector(dir, Math.max(0, t - 0.2)) }
   const any = g.physics.ray(from, dir, { max: 600, ignore }), solid = !any || o.aim || !any.entity || any.entity.body?.kind === 'static' ? any : g.physics.ray(from, dir, { max: 600, ignore, tag: '\u0000none' })
   if (solid) ground.copy(solid.point)
   else {
@@ -81,7 +81,7 @@ export function look(g: Game, rig: CameraRig, x: number, y: number, o: { aim: bo
   for (const e of g.entities) {
     if (e === o.self || (o.self && e.parent === o.self) || (e.body && direct) || !matters(g, e)) continue
     const s = sizeOf(e), r = s.r * Math.max(e.scale.x, e.scale.y); if (r > 12) continue
-    _c.copy(e._ob.position); _c.y += s.up * e.scale.y; const along = _p.copy(_c).sub(from).dot(dir); if (along < 0.2 || along - r > depth + 0.3) continue
+    _c.copy(e.drawnAt); _c.y += s.up * e.scale.y; const along = _p.copy(_c).sub(from).dot(dir); if (along < 0.2 || along - r > depth + 0.3) continue
     const miss = Math.max(0, (_p.copy(from).addScaledVector(dir, along).distanceTo(_c) - r * 0.75) * perMetre / along)
     if (!e.body && !miss) { if (along - r < depth) { best = e; depth = along; sure = true } }
     else if (!direct && !sure && miss < near) { best = e; near = miss }

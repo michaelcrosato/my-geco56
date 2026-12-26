@@ -98,7 +98,7 @@ class Thing {
     if (o.isSkinnedMesh) { if (o.boundingSphere) return b.copy(o.boundingSphere).applyMatrix4(o.matrixWorld); if (!g.boundingSphere) g.computeBoundingSphere(); const s = o.skeleton as Skeleton, one = s.bones[0]; b.copy(g.boundingSphere!); b.radius *= 1.6; return one ? b.applyMatrix4(o.bindMatrix).applyMatrix4(s.boneInverses[0]).applyMatrix4(one.matrixWorld) : b.applyMatrix4(o.matrixWorld) }
     if (o.isSprite) { b.center.set(0, 0, 0); b.radius = 0.7072 + Math.hypot(o.center.x - 0.5, o.center.y - 0.5); b.applyMatrix4(o.matrixWorld); if (!o.material.sizeAttenuation) b.radius = 1e9 /* it is as wide as it is far away */; return b }
     let s: Sphere | null = o.boundingSphere ?? null; if (!s && o.isInstancedMesh) { o.computeBoundingSphere(); s = o.boundingSphere } if (!s) { if (!g.boundingSphere) g.computeBoundingSphere(); s = g.boundingSphere } b.copy(s!).applyMatrix4(o.matrixWorld)
-    if (o.isPoints) { const { size = 1, sizeAttenuation: near } = o.material; b.radius = near === false ? 1e9 /* so many pixels, however far away */ : b.radius + size * 0.7072 } return b // a dot is as wide as its material says
+    if (o.isPoints && o.material.sizeAttenuation !== false) b.radius += (o.material.size ?? 1) * 0.7072 /* the last dot is as wide as its material says */; return b
   }
   /** Balls round the squares of its shape where it stands now. */
   round(r: Rungs): Float32Array {

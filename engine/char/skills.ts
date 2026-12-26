@@ -313,7 +313,7 @@ export class Skills implements SkillsOptions {
         if (m.grounded) {
           const g = e.g, r = 2.6 * Math.max(1, e.height / 1.6), hurt = this.pound === true ? 20 : this.pound || 0; this.set(''); e.rooted = Math.max(e.rooted, 0.16); this.leap = 0.3; const on = m.ground; e.emit('land', 30); on?.emit('pounded', e)
           g.fx?.('slam', e.pos, { scale: 0.7, sfx: false }); g.sfx?.('impact_stone', { at: e, volume: 0.8 }); e.player?.camera.shake(0.45); e.player?.input.rumble(0.8, 0.15)
-          if (hurt) for (const o of [...g.entities]) if (o !== e && o.alive && o.maxHp > 0 && !(e.team && o.team === e.team) && !(o.is('player') && !o.team) && Math.abs(o.pos.y - e.pos.y) < 1.2 && e.dist(o) < r + ((o as any).radius ?? 0.4)) o.hurt(hurt, { from: e, push: 6, lift: 5, kind: 'pound' })
+          if (hurt) for (const o of [...g.entities]) if (o !== e && o.alive && o.maxHp > 0 && !o.parent && !(e.team && o.team === e.team) && !(o.is('player') && !o.team) && Math.abs(o.pos.y - e.pos.y) < 1.2 && e.dist(o) < r + ((o as any).radius ?? 0.4)) o.hurt(hurt, { from: e, push: 6, lift: 5, kind: 'pound' })
         } return true
       }
       case 'slide': {
@@ -350,7 +350,7 @@ export class Skills implements SkillsOptions {
   /** Comes down on somebody. */
   private tread(): boolean {
     const e = this.e, g = e.g; for (const o of g.entities as any[]) {
-      if (o === e || !o.alive || !(o.maxHp > 0) || o.safe > 0 || e.team && o.team === e.team || o.is('player') && !o.team || o.is('spiky')) continue
+      if (o === e || o.parent || !o.alive || !(o.maxHp > 0) || o.safe > 0 || e.team && o.team === e.team || o.is('player') && !o.team || o.is('spiky')) continue
       const h = o.height ?? 1, r = (o.radius ?? 0.4) + e.radius * 0.75, y = e.pos.y - o.pos.y; if (y < h * 0.5 || y > h + 0.12 - e.vel.y / 60 || Math.hypot(o.pos.x - e.pos.x, o.pos.z - e.pos.z) > r) continue
       e.pos.y = Math.max(e.pos.y, o.pos.y + h); o.hurt(this.stomp === true ? 20 : this.stomp, { from: e, push: 1, kind: 'stomp' }); e._fresh(); this.left = this.dashes; this.air = 0; e.jumpUp(e.jumpHeight * (this.hold ? 1 : 0.55), 'stomp'); e.safe = Math.max(e.safe, 0.12)
       g.fx?.('hit_blunt', _a.set(o.pos.x, o.pos.y + h, o.pos.z), { scale: 0.8 }); (g as any).hitstop?.(0.05); e.player?.camera.shake(0.15); e.emit('stomp', o); return true

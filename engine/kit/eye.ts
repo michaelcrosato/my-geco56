@@ -58,8 +58,8 @@ function arrows(g: Game, s: Sign, me: Entity, near: { b: Brain; k: number }[]) {
   near.sort((a, b) => b.k - a.k); for (let i = 0; i < MOST; i++) {
     const n = near[i], q = (s.bows[i] as any).style as CSSStyleDeclaration; let x = W / 2, y = H / 2, far = Math.min(W, H) * 0.3, a = 0, show = n ? 0.35 + 0.65 * n.k : 0
     if (n) {
-      const P = n.b.e._ob.position, at = g.render.toScreen(_v.copy(P).setY(P.y + 1.2), view), on = at.front && at.inside
-      if (level) { a = -angleTo(rig.yaw, yawOf(P.x - me._ob.position.x, P.z - me._ob.position.z)); if (on) show *= rig.mode === 'first' ? 0.8 : 0.45 } else { const c = g.render.toScreen(_v.copy(me._ob.position).setY(me._ob.position.y + 0.9), view); x = c.x - R[0]; y = c.y - top; far = Math.min(W, H) * 0.16; a = Math.atan2(at.x - c.x, c.y - at.y); if (on) show = 0 }
+      const P = n.b.e.drawnAt, at = g.render.toScreen(_v.copy(P).setY(P.y + 1.2), view), on = at.front && at.inside
+      if (level) { a = -angleTo(rig.yaw, yawOf(P.x - me.drawnAt.x, P.z - me.drawnAt.z)); if (on) show *= rig.mode === 'first' ? 0.8 : 0.45 } else { const c = g.render.toScreen(_v.copy(me.drawnAt).setY(me.drawnAt.y + 0.9), view); x = c.x - R[0]; y = c.y - top; far = Math.min(W, H) * 0.16; a = Math.atan2(at.x - c.x, c.y - at.y); if (on) show = 0 }
     }
     q.opacity = show.toFixed(2); if (!show) continue; const k = 0.7 + 0.45 * n.k, hue = n.b.level === 'alert' ? HUE.seen : HUE.dawns; q.transform = `translate(${(x + Math.sin(a) * far).toFixed(1)}px,${(y - Math.cos(a) * far).toFixed(1)}px) rotate(${a.toFixed(3)}rad) scale(${k.toFixed(2)})`; if (q.fill !== hue) q.fill = hue
   }
