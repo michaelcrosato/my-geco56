@@ -240,7 +240,7 @@ export class Render {
     const dark: Lamp[] = [], glow: Lamp[] = []
     for (const l of list) {
       if (l.on) { const { _ob: o, parent } = l.on; if (parent) { o.getWorldPosition(_at); o.getWorldQuaternion(_turn) } else { _at.copy(o.position); _turn.copy(o.quaternion) } l._w.copy(l.pos).applyQuaternion(_turn).add(_at) } else l._w.copy(l.pos)
-      l._d.copy(l.dir).normalize(); if (Number.isNaN(l._w.x + l._w.y + l._w.z + l._d.x + l._d.y + l._d.z)) { warn('A lamp is nowhere: one of the numbers of its pos or dir is NaN, so it does not shine.', 'Look for 0 / 0 or a missing number in what moves it.'); continue }
+      l._d.copy(l.dir).normalize(); if (Number.isNaN(l._w.x + l._w.y + l._w.z + l._d.x + l._d.y + l._d.z + l.range + l.color.r + l.color.g + l.color.b)) { warn('A lamp is nowhere: one of its numbers (pos, dir, range, color) is NaN, so it does not shine.', 'Look for 0 / 0 or a missing number in what moves it.'); continue }
       if (l.flicker || l._f < 1) l._f += ((l.flicker ? 1 - l.flicker * 0.5 * fxRng.next() : 1) - l._f) * Math.min(1, dt * 14); const lit = l.enabled && l.power > 0; l._level = clamp(l._level + (lit ? dt * 12 : -1)); if (!lit) continue
       if (l.glow) glow.push(l)
       const s = l._shine; s.power = l.power * (l.cone ? 60 : 14) * l._f * l._level; s.range = l.range; s.box = l.room; s.shade = -1; s.dir = undefined; s.decay = 2
