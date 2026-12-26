@@ -25,7 +25,7 @@ export function ownHands(b) {
 }
 
 /** What of the engine's display a game can fill: everything (undefined), only lines that somebody says, or, where it draws a display of its own, nothing (null). code: all of the game's files. */
-export const fills = (code) => /\bhud\s*\??\.\s*\w+\s*\(|\.(race|cup|match|siege|battle|encounter|rhythm|story|checkpoint|pickup|use)\s*\(/.test(code) ? undefined : /\.say\s*\(/.test(code) ? ['say'] : null
+export const fills = (code) => /\bhud\s*\??\.\s*\w+\s*\(|\.(race|cup|match|siege|battle|encounter|rhythm|story|checkpoint|pickup|use)\s*\(/.test(code) ? /boss/i.test(code) ? undefined : ['goal', 'timer', 'hint', 'toast', 'say', 'prompt', 'popup'] /* nobody has a bar of a boss who has no boss */ : /\.say\s*\(/.test(code) ? ['say'] : null
 
 // ---- sounds ----
 /** Sounds of the game's own calls that nobody hears, or hears late. found: what the pages have noted. */
