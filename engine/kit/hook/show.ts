@@ -55,7 +55,10 @@ export class HookShow {
   }
   /** Where a thing has its grip, as it is drawn. */
   private grip(x: Entity, out: Vector3) { return gripOf(x, out).sub(x.parent ? x.place : x.pos).add(x.drawnAt) }
-  private hand(e: Grapple['e'], out: Vector3) { const own = (e as unknown as { part?(n: string, out: Vector3): unknown; rig?: unknown; socket?: unknown }); if (own.part && (own.rig || own.socket)) { own.part('right', out); return out } return out.copy(e.drawnAt).setY(e.drawnAt.y + e.height * (hangs(e) ? 1 : 0.72)) }
+  private hand(e: Grapple['e'], out: Vector3) {
+    // For whoever looks out of his own eyes it comes from below the picture, at arm's length: the hand itself is too near.
+    const p = e.player, eyes = p?.local && !p.bot && p.camera.mode === 'first' ? this.g.render.rigs[p.view]?.three : undefined; if (eyes) return out.set(0.42, -0.7, -0.6).applyQuaternion(eyes.quaternion).add(eyes.position)
+    const own = (e as unknown as { part?(n: string, out: Vector3): unknown; rig?: unknown; socket?: unknown }); if (own.part && (own.rig || own.socket)) { own.part('right', out); return out } return out.copy(e.drawnAt).setY(e.drawnAt.y + e.height * (hangs(e) ? 1 : 0.72)) }
 
   // ---- rope and claw ----
   private rope(s: Shown, dt: number, alpha: number) {
