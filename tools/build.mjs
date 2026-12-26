@@ -161,6 +161,7 @@ export async function buildGame(game, { minify = true, write = true, tests } = {
       plugins: [solid ? rapier : air, engine, ids], loader: { '.glsl': 'text', '.wgsl': 'text', '.html': 'text', '.css': 'text', '.md': 'text' }, define: { 'process.env.NODE_ENV': '"production"' }, tsconfigRaw: { compilerOptions: { useDefineForClassFields: true } },
     })
   } catch (e) {
+    if (!e.errors) throw new UsageError(`esbuild, which puts games together, does not run here: ${String(e?.message ?? e).trim().split('\n')[0]}`, 'Run ./setup, which installs it for this system. If it has run before, this machine may be out of memory: close other programs.')
     const { answer } = await import('./instead.mjs'), lines = (e.errors ?? []).slice(0, 8).map((x) => { const ours = answer(x.text); return `${x.location ? `${path.relative(process.cwd(), path.resolve(x.location.file))}:${x.location.line}:${x.location.column + 1}  ` : ''}${x.text}${x.location ? `\n    ${x.location.lineText.trim()}` : ''}${ours ? `\n    ${ours}` : ''}` })
     throw new UsageError(`The ${tests ? 'tests do' : 'code does'} not build.\n${lines.join('\n') || e.message}`, 'Correct the lines above.')
   }

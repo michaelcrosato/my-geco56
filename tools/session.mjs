@@ -41,7 +41,7 @@ export async function openPlay(built, o = {}) {
   const s = await openGame(built, o), shots = [], slow = s.gpu === 'software' ? 3 : 1; s.shots = shots
   if (s.state !== 'ready') return s
   // A page that dies, mostly because the machine has no memory left, answers nobody any more.
-  const lost = () => { s.dead = true; return { lines: [], crashed: true, error: { message: 'the page died, most likely because this machine ran out of memory. Close other games, or run fewer things at the same time.' } } }, died = new Promise((res) => s.page.once('crash', () => res(lost())))
+  const lost = () => { s.dead = true; return { lines: [], crashed: true, error: { message: 'the page died: this machine ran out of memory, or the game takes more and more of it. Close other games, or run fewer things at the same time; if it dies again, look for a loop that fills a list.' } } }, died = new Promise((res) => s.page.once('crash', () => res(lost())))
   const full = s.page.viewportSize(), rolls = []; s.films = []
   await s.page.exposeFunction('__gecoFilm', async (what, t, id) => { if (what === 'shot') { if (rolls.length < 8) rolls.push({ t, png: await s.page.screenshot() }) } else { const mid = rolls.sort((a, b) => Math.abs(a.t - t / 2) - Math.abs(b.t - t / 2))[0]; if (mid) s.films.push({ id, png: mid.png, label: `cutscene, ${mid.t.toFixed(0)} of ${t.toFixed(0)} s` }); rolls.length = 0 } })
   await s.page.exposeFunction('__gecoShot', async (label) => { shots.push({ png: await s.page.screenshot(), label }) })
