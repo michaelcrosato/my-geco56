@@ -3,6 +3,7 @@ import { Clock, HZ, STEP, type Handle, type TweenOptions } from './core/time'
 import { Entity, misheard, unnumbered, type EntityEvent, type EntityOptions, type Shows } from './core/entity'
 import { check, fail, guard, report, reports, setReportClock, suggest, warn, legless } from './core/errors'
 import { Rng, fxRng, toVec, type Place, type Tint } from './core/math'
+import { open as openThreads } from './core/aside'
 import { Assets } from './core/assets'
 import { makeSave } from './core/save'
 import { loading, mark, type SceneChangeOptions } from './core/loading'
@@ -422,7 +423,7 @@ async function start(g: Game) {
   if (g.tool.hold) await g.assets.all() // scripts begin with everything there; players need not wait for the sounds
   const card = await openCard((name) => g.assets.bytes('data', name)); if (card.kind === 'webgpu') void g.assets.skip('data:wgsl'); mark('card')
   if (loading.lean && !g.tool.quality) { card.name = 'low'; if (g.save.$quality !== 'low') delete g.save.$quality } // better a plain picture than the same end again
-  await g.assets.load(); mark('unpacked'); if (!g.tool.hold) await loading.open(g.save.$build?.['+'])
+  void openThreads(g); await g.assets.load(); mark('unpacked'); if (!g.tool.hold) await loading.open(g.save.$build?.['+'])
   g.installing = true; for (const p of g.plugins) await p.install?.(g); g.installing = false; mark('installed')
   if (!g.tool.hold) loading.tell(g)
   await g.assets.painted(g.render?.gpu); g.assets.begin()

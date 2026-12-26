@@ -10,6 +10,7 @@ const measure = async (pictures) => {
   const g = __geco.g, R = g.render, gl = R.gpu ? null : R.gl.getContext(), px = new Uint8Array(4), done = () => gl ? gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px) : R.gpu.device.queue.onSubmittedWorkDone(), mid = (l) => l.sort((a, b) => a - b)[l.length >> 1]
   const step = async () => { const a = performance.now(); await g._tick(); const b = performance.now(); __geco.draw(1 / 60); return [b - a, performance.now() - b] }
   for (let i = 0; i < 60; i++) { await step(); if (i % 4 === 3) await done() }
+  const S = R.gpu?.shapes; for (let k = 0; S && k < 4; k++) { for (let i = 0; i < 4000 && S.thinking; i++) S.think(40, 1e6); await step() } // simpler shapes: a thread makes them for a player, and here they are waited for
   const rules = [], looks = []; for (let i = 0; i < pictures; i++) { const [a, b] = await step(); rules.push(a); looks.push(b); if (i % 2) await done() }
   await done(); const t = performance.now(), n = Math.ceil(pictures / 2); for (let i = 0; i < n; i++) { g.clock.time += 1 / 60 /* as in play each shows a later moment: the waves of the sea are worked out once for each */; __geco.draw(0) } await done(); const whole = (performance.now() - t) / n, i = R.gpu ? R.info : null, I = R.gpu ? null : R.gl.info
   return { rules: mid(rules), looks: mid(looks), whole, calls: i?.calls ?? I.render.calls, tris: i?.triangles ?? I.render.triangles, shaders: i?.shaders ?? I.programs.length, mb: i?.mb, card: i?.ms, late: i?.late, w: R.canvas.width, h: R.canvas.height }
