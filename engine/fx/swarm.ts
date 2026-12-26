@@ -160,7 +160,8 @@ fn tumble(a: vec3f) -> mat3x3f { let s = sin(a); let c = cos(a); return mat3x3f(
   if (shape.z > 0.0) { at += eye * min(shape.z, 0.5 * mid); }
   // What is thinner than two pixels would come and go: it is drawn wider and fainter instead, with as much light in all.
   let wide = length(X); let tall = length(Y); let least = px * select(select(2.4, 2.0, look == ${LOOKS.rain}u), 1.8, sheet); if (wide < least) { X *= least / wide; alpha *= wide / least; } if (tall < least) { Y *= least / tall; alpha *= tall / least; }
-  alpha *= smoothstep(0.12, 0.3 + min(w, 1.0) * 0.6, mid); if (shape.z < 0.0) { alpha *= smoothstep(-0.4 * shape.z, -shape.z, mid); } if (high) { let q = abs(b.at.xz - E1.xz) / E2.xz; alpha *= smoothstep(0.5, 0.38, max(q.x, q.y)); } if (alpha < 0.004) { return; }
+  // Right before the eye everything is too large: what falls around it begins some steps away, and near lamps and faces a leaf is only a leaf.
+  alpha *= smoothstep(0.12, 0.3 + min(w, 1.0) * 0.6, mid); if (high && look != ${LOOKS.dot}u) { alpha *= smoothstep(0.7, 2.3, mid); } if (shape.z < 0.0) { alpha *= smoothstep(-0.4 * shape.z, -shape.z, mid); } if (high) { let q = abs(b.at.xz - E1.xz) / E2.xz; alpha *= smoothstep(0.5, 0.38, max(q.x, q.y)); } if (alpha < 0.004) { return; }
   var light = vec3f(1); if (takes.x + more.w > 0.0) {
     if (dot(N, eye) < 0.0) { N = -N; } var ways: mat3x3f; let lamps = lampsOn(b.at, w, clip, mid, &ways); let sun = g.sunColor * sunOn(b.at, mid);
     if (sheet) { let l = dot(N, g.sunDir); let toLamps = vec3f(dot(N, ways[0]), dot(N, ways[1]), dot(N, ways[2])); light = skyUnder(skyOn(N), b.at) + sun * (max(l, 0.0) + 0.45 * max(-l, 0.0)) + lamps * 0.3 + max(toLamps, vec3f(0)) + 0.45 * max(-toLamps, vec3f(0)); }
