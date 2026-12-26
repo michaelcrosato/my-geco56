@@ -41,6 +41,7 @@ export class LevelHold {
     if (this.state === 'clear') return; const g = this.level.g as any; this.state = 'clear'; this.free()
     if (this.met) { if (g.players.filter((p: any) => !p.bot).length === 1) g.slowmo?.(0.35, 0.5); g.sfx?.('unlock', { at: this.room.center }); g.emit('clear', this.room); if (this.o.clear) guard('level.hold clear', () => this.o.clear!(this.room)) }
   }
+  /** @internal The level goes, and its bars with it. */ end() { for (const d of this.bars) d.remove(); this.bars = [] }
   /** @internal */ tick() {
     const g = this.level.g; if (this.state === 'clear' || g.clock.tick % 10) return
     const who = g.players.map((p) => p.entity).filter((e): e is Entity => !!e && e.alive)

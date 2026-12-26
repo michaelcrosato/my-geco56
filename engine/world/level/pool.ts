@@ -33,10 +33,10 @@ export class Pool {
   }
   move(s: PoolSlot, m: Matrix4, visible = true) { const w = visible ? m : ZERO, e = w.elements, a = s.at; let same = true; for (let i = 0; i < 16; i++) if (Math.abs(a[i] - e[i]) > 1e-6 || a[i] !== a[i]) { same = false; a[i] = e[i] } if (same) return; for (const i of s.items) i.group.mesh.setMatrixAt(i.id, w); if (visible) { s.x = e[12]; s.y = e[13]; s.z = e[14] } }
   remove(s: PoolSlot) { const at = this.slots.indexOf(s); if (at < 0) return; this.slots.splice(at, 1); for (const i of s.items) { i.group.mesh.deleteInstance(i.id); i.group.count-- } s.items = [] }
-  /** Simpler shapes further away. */
-  frame(eye: Vector3, zoom: number) {
+  /** Simpler shapes further away from every eye. */
+  frame(eyes: Vector3[], zoom: number) {
     const n = this.slots.length; if (!n) return; this.turn++
-    for (let k = this.turn % 5; k < n; k += 5) { const s = this.slots[k], d = Math.hypot(s.x - eye.x, s.y - eye.y, s.z - eye.z) - s.r, shown = d < Math.min(s.far, Math.max(40, s.r * 150)) * zoom, lod = d < s.r * 12 * zoom ? 0 : d < s.r * 30 * zoom ? 1 : 2; if (shown !== s.shown) { s.shown = shown; for (const i of s.items) i.group.mesh.setVisibleAt(i.id, shown) } for (const i of s.items) { const l = Math.min(lod, i.geos.length - 1); if (l !== i.lod) { i.lod = l; i.group.mesh.setGeometryIdAt(i.id, i.geos[l]) } } }
+    for (let k = this.turn % 5; k < n; k += 5) { const s = this.slots[k]; let d = Infinity; for (const e of eyes) d = Math.min(d, Math.hypot(s.x - e.x, s.y - e.y, s.z - e.z) - s.r); const shown = d < Math.min(s.far, Math.max(40, s.r * 150)) * zoom, lod = d < s.r * 12 * zoom ? 0 : d < s.r * 30 * zoom ? 1 : 2; if (shown !== s.shown) { s.shown = shown; for (const i of s.items) i.group.mesh.setVisibleAt(i.id, shown) } for (const i of s.items) { const l = Math.min(lod, i.geos.length - 1); if (l !== i.lod) { i.lod = l; i.group.mesh.setGeometryIdAt(i.id, i.geos[l]) } } }
   }
   dispose() { for (const G of this.groups.values()) { G.mesh.removeFromParent(); G.mesh.dispose() } this.groups.clear(); this.kinds.clear(); this.slots = [] }
 }
