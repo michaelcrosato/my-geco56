@@ -164,6 +164,8 @@ export interface FxRecipeOptions {
   follow?: boolean
   /** The air is already full of it when it starts, as with falling leaves. */
   warm?: boolean
+  /** For fires: metres high. From so far away that its sparks are lost, one bright flame stands for it, which shrinks more slowly than other things do and so is seen across a valley. */
+  far?: number
   /** One line about it, for the docs. */
   about?: string
 }

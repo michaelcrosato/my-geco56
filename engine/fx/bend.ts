@@ -15,7 +15,7 @@ struct Vary {
 }
 @fragment fn paint(v: Vary) -> @location(0) vec4f {
   let r = length(v.q); if (r >= 1.0) { discard; } let w = v.how.y; let uv = screenUv(v.clip); let gap = behindDepth(uv) - v.far + sqrt(max(1.0 - r * r, 0.0)) * v.how.z * 0.6;
-  let k = v.how.x * smoothstep(1.0 - w, 1.0 - w * 0.35, r) * smoothstep(1.0, 1.0 - w * 0.35, r) * clamp(gap / (0.2 + v.how.z * 0.2), 0.0, 1.0); if (k < 0.004) { discard; }
+  let k = v.how.x * smoothstep(1.0 - w, 1.0 - w * 0.35, r) * smoothstep(1.0, 1.0 - w * 0.35, r) * clamp(gap / (0.2 + v.how.z * 0.2), 0.0, 1.0) * smoothstep(0.35, 1.1, v.far / v.how.z); if (k < 0.004) { discard; }
   let d = v.q / max(r, 1e-3) * vec2f(g.size.y / g.size.x, -1) * k * min(v.how.w, 0.5) * 0.2; let c = vec3f(behindColor(uv - d * 1.12).r, behindColor(uv - d).g, behindColor(uv - d * 0.88).b); let a = smoothstep(0.0, 0.25, k); return vec4f(c * (1.0 + k * 0.25) * a, a);
 }`
 

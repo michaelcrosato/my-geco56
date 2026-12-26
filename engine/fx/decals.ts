@@ -4,13 +4,15 @@ import { BackSide, BoxGeometry, Color, CustomBlending, DstColorFactor, DynamicDr
 import type { Game } from '../game'
 import { Entity } from '../core/entity'
 import { check, fail, suggest } from '../core/errors'
-import { clamp, fxRng, toColor, toVec, yawOf, type Place, type Tint } from '../core/math'
+import { clamp, damp, fxRng, toColor, toVec, yawOf, type Place, type Tint } from '../core/math'
 import { Shader, type ShaderOptions } from '../gpu/shader'
 import type { Uniforms } from '../gpu/wgsl'
 import { LAYER, SPRITES, type SpriteName } from './atlas'
 
 /** Shapes the shader draws itself, sharp at any size. */
 const SHAPES = { warn_circle: 1, warn_ring: 2, warn_cone: 3, warn_line: 4, circle: 5, target: 6, halo: 7, drop: 8, aim_circle: 9, aim_cone: 10, aim_line: 11, aim_reach: 12 } as const
+/** What still glows in fresh soot: laid over it by itself. */
+const HOT = 13
 /** Marks by name: which picture, and whether it paints or glows. */
 const MARKS = { scorch: 0, crack: 0, splat: 0, pool: 0, foot: 0, paw: 0, claw: 0, hole: 0, blob: 0, ring: 1, wave: 1, burst: 1, rays: 1, swirl: 1, rune: 1, star: 1, heart: 1, plus: 1, arrow: 1, skull: 1, flake: 1, hex: 1, square: 0, glow: 1, circle: 1, target: 1, halo: 1 }
 export type DecalName = keyof typeof MARKS
@@ -51,8 +53,10 @@ export interface TelegraphOptions {
   hole?: number
   /** Seconds until it is full, which is when to strike. Default 1. */
   seconds?: number
-  /** Default a warning red. */
+  /** Default by damage: amber for a scratch, red, crimson for the worst. */
   color?: Tint
+  /** Health it is going to take. The mark shows how much that is: what takes more has a wider rim with teeth, what would kill the hero a skull. */
+  damage?: number
   /** Stays with this entity. */
   on?: Entity
   /** Whose attack it is: computer players of other teams step out of it, its own do not mind. */
@@ -64,7 +68,7 @@ export class Decal {
   readonly pos = new Vector3(); readonly normal = new Vector3(0, 1, 0); readonly color = new Color()
   /** Half its width and length, in metres. */ w = 0.75; l = 0.75
   rot = 0; opacity = 1; alive = true
-  /** @internal */ _kind = 0; _layer = 0; _glow = 0; _age = 0; _life = 15; _on?: Entity; _off = new Vector3(); _ready = false; _own = false; _spin = 0; _a = 0; _b = 0; _fill = 0; _tex?: Texture; _deep = 0; _curve?: { sizes: Float32Array; alphas: Float32Array; powers: Float32Array; w: number; l: number }
+  /** @internal */ _kind = 0; _layer = 0; _glow = 0; _age = 0; _life = 15; _on?: Entity; _off = new Vector3(); _ready = false; _own = false; _spin = 0; _a = 0; _b = 0; _fill = 0; _tex?: Texture; _deep = 0; /** Seconds that its rim glows, and in which colour. */ _hot = 0; _ember?: Color; /** What a warning says: how far it reaches, the health it takes, whether its colour goes by that, and how thick its coat is among all those it lies on. */ _warns?: { r: number; damage?: number; hue: boolean; coat: number }; _curve?: { sizes: Float32Array; alphas: Float32Array; powers: Float32Array; w: number; l: number }
   /** Takes it away, fading over some seconds. */
   remove(seconds = 0.3) { if (seconds <= 0) this.alive = false; else { this._curve = undefined; this._life = Math.min(this._life, this._age + seconds); this._fadeFrom = this._life - seconds } }
   /** @internal */ _fadeFrom = Infinity
@@ -72,7 +76,7 @@ export class Decal {
 /** A warning on the ground. Wait for it, then strike whoever is still inside. */
 export class Telegraph implements PromiseLike<void> {
   readonly pos = new Vector3(); readonly dir = new Vector3(0, 0, 1); done = false; cancelled = false
-  /** When it lands, in g.time. */ readonly until: number; from?: Entity
+  /** When it lands, in g.time. */ readonly until: number; from?: Entity; /** Health it is going to take, if that was said. */ damage?: number
   /** @internal seconds after landing during which something still comes through here */ _stay = 0
   /** @internal keeps the mark on the ground, fading, while a charge or a shot goes through */ stay(seconds: number) { this._stay = seconds; this._decal._life = Math.max(this._decal._life, this.seconds + seconds) }
   /** @internal */ _wait: Promise<void>; _r = 3; _w = 1; _half = 0.6; _hole = 0; _on?: Entity; _decal!: Decal
@@ -93,6 +97,8 @@ export class Telegraph implements PromiseLike<void> {
   inside(tag: string): any[] { return this.g.all(tag).filter((e: any) => this.has(e, typeof e.radius === 'number' ? e.radius : 0.3)) }
 }
 
+/** Metres round a warning for the shade outside its rim. */
+const RIM_ROOM = 0.12
 const CODE = /* wgsl */`#include air, behind, maths
 struct In { position: vec3f, at: vec4f, turned: vec4f, shape: vec4f, dye: vec4f, more: vec4f }
 struct Vary {
@@ -109,15 +115,28 @@ fn turnBack(q: vec4f, v: vec3f) -> vec3f { return v - 2.0 * cross(q.xyz, q.w * v
 fn solidAt(px: vec2f) -> vec3f { let uv = px * g.texel; let z = behindDepth(uv); return vec3f(vec2f(uv.x * 2.0 - 1.0 + g.proj[2][0], 1.0 - uv.y * 2.0 + g.proj[2][1]) / vec2f(g.proj[0][0], g.proj[1][1]) * z, -z); }
 fn line(d: f32, w: f32) -> f32 { let a = fwidth(d) + 1e-5; return 1.0 - smoothstep(w - a, w + a, abs(d)); }
 fn inside(d: f32) -> f32 { let a = fwidth(d) + 1e-5; return smoothstep(a, -a, d); }
-/// A warning: a clear outline, a line that runs through it until it strikes, and a wash that hides less than a quarter of the ground.
-fn warning(v: Vary, p: vec2f, kind: i32, R: f32) -> vec4f {
-  let hole = v.more.x; let fill = v.more.y; let w = max(0.045, R * 0.012); let r = length(p); var d = r - R; var go = r / R; var run = r;
-  if (kind == 2) { d = max(d, hole - r); go = (r - hole) / max(R - hole, 1e-3); }
-  else if (kind == 3) { d = max(d, r * sin(min(abs(atan2(p.x, p.y)) - hole, 1.5708))); run = -r * 1.1; }
-  else if (kind == 4) { d = max(abs(p.x) - v.shape.x, max(-p.y, p.y - R)); go = p.y / R; run = abs(p.x) * 0.9 - p.y; }
-  let all = inside(d); let soft = fwidth(go); let edge = line(d + w, w); let f = all * smoothstep(fill + soft, fill, go); let front = all * smoothstep(0.09 + soft, 0.0, abs(go - fill)) * step(go, fill + 0.01) * step(0.01, fill);
-  let st = smoothstep(0.35, 0.65, abs(fract(run * select(0.8, 0.9, kind == 4) + g.time * 1.5) - 0.5) * 2.0); let blink = smoothstep(0.86, 1.0, fill) * (0.5 + 0.5 * sin(g.time * 40.0));
-  let al = clamp(edge * 0.9 + f * 0.1 + all * (0.08 + 0.05 * st) + front * 0.4, 0.0, 0.94); return vec4f(v.dye.rgb * (al * 0.95 + edge * 0.9 + front * 0.8 + f * (0.06 + blink * 0.5)) + edge * 0.12 + front * 0.22 + blink * f * 0.12, al);
+fn coat(c: vec4f, color: vec3f, a: f32) -> vec4f { return c * (1.0 - a) + vec4f(color * a, a); }
+/// A warning. Where: a rim of its colour with shade outside and light within, so that it stands out from sand and snow, soot and lava alike. When: a front runs through it and strikes as it reaches the rim.
+/// How much: what takes more health has a wider rim with teeth, and what would kill whoever looks shows them a skull. All of it is a thin coat that never glows: at most a quarter of the ground goes, however many lie on each other.
+fn warning(v: Vary, p: vec2f, at: vec2f, kind: i32, R: f32) -> vec4f {
+  let hole = v.more.x; let fill = v.more.y; let heavy = min(v.more.z, 1.0); let w = clamp(R * 0.013, 0.05, 0.11) * (0.75 + heavy); let r = length(p); let a = atan2(p.x, p.y); let wide = v.shape.x - ${RIM_ROOM};
+  var d = r - R; var go = r / R; var along = a * R;
+  if (kind == 2) { d = max(d, hole - r); go = (r - hole) / max(R - hole, 1e-3); along = a * select(R, hole, r - hole < R - r); }
+  else if (kind == 3) { let side = r * sin(min(abs(a) - hole, 1.5708)); along = select(a * R, r, side > d); d = max(d, side); }
+  else if (kind == 4) { let side = abs(p.x) - wide; let ends = max(-p.y, p.y - R); d = max(side, ends); go = p.y / R; along = select(p.x + 0.5 * wide, p.y, side > ends); }
+  let color = v.dye.rgb * g.white; let light = mix(color, vec3f(g.white), 0.6); let all = inside(d); let soft = fwidth(go); let last = smoothstep(0.82, 1.0, fill); let reached = all * smoothstep(fill + soft, fill, go);
+  // Where it is going to: arrows along a lane, waves in a fan.
+  let run = select(select(-1.0, r, kind == 3), p.y - abs(p.x) * 0.8, kind == 4); let wave = select(0.0, smoothstep(0.55, 0.8, abs(fract(run * 0.55 - g.time * 1.3) - 0.5) * 2.0) * 0.4, kind >= 3);
+  var c = coat(vec4f(0), color * 0.65, all * v.shape.w * (mix(0.3, 1.0, reached) + wave * (1.0 - reached) + 0.4 * last)); let near = smoothstep(max(0.2, R * 0.06) / R + soft, 0.0, fill - go) * smoothstep(fill + soft, fill, go) * step(0.01, fill) * step(fill, 0.995) * all; c = coat(c, color, near * near * 0.8);
+  // Teeth point inwards all along the rim, and leave the middle of what is narrow free.
+  var room = R; if (kind == 2) { room = (R - hole) * 0.5; } else if (kind == 3) { room = r * sin(min(hole, 1.5708)); } else if (kind == 4) { room = wide; } var gap = min(max(0.3, w * 5.0), max(select(room, R, kind == 3) * 0.6, 0.12));
+  if (kind <= 2) { let round = 2.0 * PI * abs(along / select(a, 1e-3, abs(a) < 1e-3)); gap = round / floor(round / gap + 0.5); } let tooth = smoothstep(0.35, 0.8, heavy) * min(gap * 0.62, room * 0.4) * (1.0 - abs(fract(along / gap) - 0.5) * 2.0); let rim = all * inside(-(d + 2.0 * w + tooth)); let edge = smoothstep(0.1, 0.0, d) * (1.0 - all);
+  c = coat(c, vec3f(0), edge * 0.45); c = coat(c, mix(color, light, 0.35 * last), rim * 0.94); c = coat(c, light, line(d + w * 0.9, w * 0.28) * 0.9);
+  if (v.more.z > 1.5 && kind != 2) { // it stands upright for whoever looks
+    let up = normalize(g.look.xz + g.toWorld[1].xz + vec2f(1e-5, 0)); let f = at - v.at.xz - turnBy(v.turned, vec3f(0, 0, select(0.0, R * 0.12, kind == 3))).xz; let q = vec2f(dot(f, normalize(g.toWorld[0].xz)), dot(f, up)) / min(R * 0.34, 0.9);
+    if (max(abs(q.x), abs(q.y)) < 1.0) { let s = textureSampleLevel(atlas, atlasS, q * 0.5 + 0.5, ${LAYER.skull}, 0).a; c = coat(c, vec3f(0), smoothstep(0.1, 0.4, s) * 0.4); c = coat(c, color, smoothstep(0.38, 0.54, s) * 0.95); }
+  }
+  return c;
 }
 /// A mark that a player sets: a calm rim that turns, ticks towards the middle, and light that rises in it while something is wound up. Nothing in it blinks: that is what danger does.
 fn aims(v: Vary, p: vec2f, kind: i32, R: f32) -> vec4f {
@@ -151,16 +170,22 @@ fn crosshair(v: Vary, p: vec2f) -> vec4f {
   let a = solidAt(px + vec2f(1, 0)) - e; let b = e - solidAt(px - vec2f(1, 0)); let c = e - solidAt(px + vec2f(0, 1)); let d = solidAt(px - vec2f(0, 1)) - e; let n = turnBack(v.turned, (g.toWorld * vec4f(normalize(cross(select(b, a, abs(a.z) < abs(b.z)), select(d, c, abs(c.z) < abs(d.z)))), 0)).xyz);
   let glow = v.more.w; var k = v.dye.a * smoothstep(1.0, 0.55, high) * mix(select(0.0, 0.25, glow > 0.0), 1.0, smoothstep(0.15, 0.6, n.y)); if (airThere()) { k *= airLeft(at); }
   let p = vec2f(-u.x, u.y); let r = length(p); let kind = i32(v.shape.z + 0.5); var o: vec4f;
-  if (kind >= 1 && kind <= 4) { let long = kind >= 3; o = warning(v, vec2f(p.x * v.shape.x, select(p.y, u.y + 1.0, long) * v.shape.y), kind, select(v.shape.x, v.shape.y * 2.0, long)); }
-  else if (kind >= 9) { let long = kind == 10 || kind == 11; o = aims(v, vec2f(p.x * v.shape.x, select(p.y, u.y + 1.0, long) * v.shape.y), kind, select(v.shape.x, v.shape.y * 2.0, long)); }
+  if (kind >= 1 && kind <= 4) { let long = kind == 4 || (kind == 3 && v.more.x <= 1.5); let reach = select(v.shape.x, v.shape.y * 2.0, long) - ${RIM_ROOM} * select(1.0, 2.0, long); o = warning(v, vec2f(p.x * v.shape.x, select(p.y, u.y + 1.0, long) * v.shape.y - select(0.0, ${RIM_ROOM}, long)), at.xz, kind, reach); }
+  else if (kind >= 9 && kind <= 12) { let long = kind == 10 || kind == 11; o = aims(v, vec2f(p.x * v.shape.x, select(p.y, u.y + 1.0, long) * v.shape.y), kind, select(v.shape.x, v.shape.y * 2.0, long)); }
   else if (kind == 5) { o = magic(v, p); } else if (kind == 6) { o = crosshair(v, p); }
   else if (kind == 7) { let c = smoothstep(1.0, 0.72, r) * smoothstep(0.2, 0.78, r); let l = line(r - 0.8, 0.02); o = vec4f(v.dye.rgb * (c * 0.75 + l * 1.1) + l * 0.12, clamp(c * 0.65 + l * 0.6, 0.0, 1.0)); }
   else if (kind == 8) { o = vec4f(vec3f(0.03 * smoothstep(1.0, 0.93, r) * smoothstep(0.74, 0.9, r)), smoothstep(1.0, 0.42, r)); } // where somebody will land: dark, with a breath of light around it that shows on black ground
+  else if (kind == 13) { // fresh soot still glows along its rim, in threads that go out one by one
+    let n = textureSample(noisy, noisyS, at.xz * 0.9 + v.more.z * 5.0); let t = textureSample(atlas, atlasS, p * 0.5 + 0.5, i32(v.shape.w + 0.5)).a * (0.8 + 0.4 * n.b); let rim = smoothstep(0.05, 0.2, t) * smoothstep(0.75, 0.3, t);
+    let hot = rim * smoothstep(v.more.y, v.more.y + 0.3, n.a * 0.5 + n.r * 0.55 + 0.12 * rim); o = vec4f(mix(v.dye.rgb, vec3f(1.0, 0.62, 0.22), hot * hot * 0.7) * hot * g.white, hot * 0.35);
+  }
   else {
     var base = v.dye.rgb; var al: f32; var core = 0.0;
     if (v.shape.w < 0.0) { let t = textureSample(map, mapS, p * 0.5 + 0.5); base *= t.rgb; al = t.a; }
     else { let s = textureSample(atlas, atlasS, p * 0.5 + 0.5, i32(v.shape.w + 0.5)); let wear = mix(v.more.x, 1.0, v.more.y); core = s.b; al = smoothstep(wear, wear + mix(0.5, 0.12, m.crisp), s.a * (0.8 + 0.4 * textureSample(noisy, noisyS, at.xz * 0.35 + v.more.z * 7.0).b)); }
     if (glow > 0.0) { o = vec4f((base * (0.75 + 0.6 * core) + core * 0.1) * al, al * 0.72); } else { o = vec4f(base * 3.4 * (1.0 - 0.25 * core), al); }
+    // Soot is darkest along its rim. In the middle the blast has swept the ground paler, in streaks.
+    if (glow <= 0.0 && i32(v.shape.w + 0.5) == ${LAYER.scorch} && max3(base) < 0.2) { let n = textureSample(noisy, noisyS, at.xz * 0.8 + v.more.z * 3.0); let dust = textureSample(noisy, noisyS, at.xz * 2.9).b; o = vec4f(base * 3.4 * mix(1.25, 2.7, saturate(smoothstep(0.75, 0.1, r) * (0.25 + 0.9 * n.b) + dust * 0.35 - 0.12)), al); }
   }
 #if LEAST
   // However much soot lies there, it leaves a third of the light. The picture of the ground is half as fine as this one: its darkest place round here, so that who stands in the soot gets no light edge.
@@ -170,6 +195,7 @@ fn crosshair(v: Vary, p: vec2f) -> vec4f {
 #endif
 }`
 
+const AMBER = new Color('#ffa617'), RED = new Color('#ff3b1f'), CRIMSON = new Color('#ff0f3c'), _hue = new Color()
 const RIM = [[1, 0], [-1, 0], [0, 1], [0, -1], [0.5, 0.5], [-0.5, 0.5], [0.5, -0.5], [-0.5, -0.5]], INST = 20, _q = new Quaternion(), _y = new Quaternion(), UP = new Vector3(0, 1, 0)
 /** What marks do to the picture. Textures of the game's own have groups besides these. */
 const KINDS = ['soot', 'paint', 'glow'] as const
@@ -204,19 +230,21 @@ export class Decals {
     return this.push(d)
   }
   /** @internal a mark that is a layer of an effect */
-  grow(name: string, at: Vector3, o: { sizes: Float32Array; alphas: Float32Array; powers: Float32Array; scale: number; seconds: number; delay: number; color: Color; rot: number; glow: boolean; on?: any; spin: number }) {
-    const d = this.add(name, at, { rot: o.rot, spin: o.spin }); d.color.copy(o.color); d._glow = o.glow ? 1 : 0; d._life = o.seconds; d._age = -o.delay; d._curve = { sizes: o.sizes, alphas: o.alphas, powers: o.powers, w: o.scale / 2, l: o.scale / 2 }; if (o.on instanceof Entity) { d._on = o.on; d._off.copy(at).sub(o.on._ob.position) } return d
+  grow(name: string, at: Vector3, o: { sizes: Float32Array; alphas: Float32Array; powers: Float32Array; scale: number; seconds: number; delay: number; color: Color; rot: number; glow: boolean; on?: any; spin: number; /** The colour of the fire that left it. */ hot?: Color }) {
+    const d = this.add(name, at, { rot: o.rot, spin: o.spin }); d.color.copy(o.color); d._glow = o.glow ? 1 : 0; d._life = o.seconds; d._age = -o.delay; d._curve = { sizes: o.sizes, alphas: o.alphas, powers: o.powers, w: o.scale / 2, l: o.scale / 2 }; if (o.hot && !o.glow && name === 'scorch' && Math.max(o.color.r, o.color.g, o.color.b) < 0.2) { d._hot = 2.2 * Math.max(0.6, o.scale) ** 0.4; d._ember = o.hot.clone() } if (o.on instanceof Entity) { d._on = o.on; d._off.copy(at).sub(o.on._ob.position) } return d
   }
   telegraph(o: TelegraphOptions): Telegraph {
     const g = this.g; check(o, 'TelegraphOptions', 'g.telegraph'); const shape = o.shape ?? 'circle', at = o.at ?? o.on; if (!at) fail('g.telegraph() was not told where.', "Example: await g.telegraph({ shape: 'circle', at: hero, size: 3, seconds: 1.2 }).")
     const t = new Telegraph(g, shape, o.seconds ?? 1), s = o.size ?? (shape === 'line' ? [1.6, 8] : 3); toVec(at as Place, t.pos, (x, z) => g.groundAt(x, z), 'g.telegraph at'); t._on = o.on; t.from = o.from; (g as any).ai?.dangers.push(t)
     t._r = typeof s === 'number' ? s : s[1]; t._w = typeof s === 'number' ? 1.6 : s[0]; t._half = (o.angle ?? 1.2) / 2; t._hole = o.hole ?? t._r / 2
     if (o.dir) { if (o.dir instanceof Entity) t.dir.copy(o.dir.pos).sub(t.pos); else toVec(o.dir, t.dir); t.dir.y = 0; if (t.dir.lengthSq() < 1e-8) t.dir.set(0, 0, 1); t.dir.normalize() } else if (o.on) { t.dir.copy(o.on.forward).setY(0).normalize() }
-    const d = t._decal = new Decal(), long = shape === 'cone' || shape === 'line', wide = shape === 'line' ? t._w / 2 : shape === 'cone' ? (t._half > 1.5 ? t._r : t._r * Math.sin(t._half)) + 0.1 : t._r
-    d._kind = SHAPES[`warn_${shape}` as keyof typeof SHAPES]; d.w = long ? wide : t._r * 1; d.l = long ? t._r / 2 : t._r; d.pos.copy(t.pos); if (long) d.pos.addScaledVector(t.dir, t._r / 2); d.rot = yawOf(t.dir.x, t.dir.z); d._glow = 1; d._life = t.seconds + 0.16; d._fadeFrom = t.seconds; d._a = shape === 'cone' ? t._half : t._hole; d._fill = t.seconds; d._deep = Math.max(1.2, t._r * 0.35); toColor(o.color ?? '#ff3b1f', d.color)
+    const d = t._decal = new Decal(), long = shape === 'line' || shape === 'cone' && t._half <= 1.5, wide = shape === 'line' ? t._w / 2 : long ? t._r * Math.sin(t._half) : t._r
+    d._kind = SHAPES[`warn_${shape}` as keyof typeof SHAPES]; d.w = wide + RIM_ROOM; d.l = (long ? t._r / 2 : t._r) + RIM_ROOM; d.pos.copy(t.pos); if (long) d.pos.addScaledVector(t.dir, t._r / 2); d.rot = yawOf(t.dir.x, t.dir.z); d._glow = 1; d._life = t.seconds + 0.16; d._fadeFrom = t.seconds; d._a = shape === 'cone' ? t._half : t._hole; d._fill = t.seconds; d._deep = Math.max(1.2, t._r * 0.35); d._warns = { r: t._r, damage: t.damage = o.damage, hue: o.color === undefined, coat: 0 }; toColor(o.color ?? RED, d.color)
     if (o.on) { d._on = o.on; d._off.copy(d.pos).sub(o.on.pos) } this.push(d); return t
   }
   frame(dt: number) {
+    // Warnings that lie on each other share one coat between them.
+    for (const d of this.list) if (d._warns) { let n = 0; for (const q of this.list) if (q._warns && q !== d && Math.hypot(q.pos.x - d.pos.x, q.pos.z - d.pos.z) < Math.max(q.w, q.l) + Math.max(d.w, d.l) - 0.6) n++; const to = 0.25 * clamp(1.3 - d._warns.r / 14, 0.55, 1) / (1 + n * 0.8), w = d._warns; w.coat = w.coat ? damp(w.coat, to, 10, dt) : to }
     for (let i = this.list.length - 1; i >= 0; i--) {
       const d = this.list[i]; d._age += dt; d.rot += d._spin * dt
       if (d._on) { if (!d._on.alive) { d._on = undefined; d.remove(0.3) } else { d.pos.copy(d._on.drawnAt).add(d._off); if (!d._own) { const y = this.floorAt(d.pos, 1); if (y > -1e4) d.pos.y = y } } }
@@ -233,8 +261,15 @@ export class Decals {
     // Warnings lie on the ground and not on whoever stands in them: no deeper than the ground is uneven.
     if (d._deep && d._kind && !d._on) {
       let most = 0; const s = Math.sin(d.rot), c = Math.cos(d.rot), n = d.normal; for (const [u, v] of RIM) { const x = u * d.w * c + v * d.l * s, z = v * d.l * c - u * d.w * s, X = d.pos.x + x, Z = d.pos.z + z, a = t?.(X, Z), b = this.g.physics.ground(X, Z, d.pos.y + 1.2)?.y, g = b === undefined ? a : a === undefined ? b : Math.max(a, b); if (g === undefined) continue; const off = Math.abs((g - d.pos.y) * n.y + x * n.x + z * n.z); if (off < d._deep) most = Math.max(most, off) }
-      d._deep = Math.min(d._deep, most * 1.25 + 0.14)
+      d._deep = Math.min(d._deep, most < 0.02 ? 0.07 : most * 1.25 + 0.14)
     }
+  }
+  /** What was asked last weighs that much: 0 nothing, 1 half of the hero's health or more, 2 all that is left of it. */ private weight = 0
+  /** How heavy an attack is for the hero who is nearest to its mark, and the colour that says so. */
+  private weigh(d: Decal): Color {
+    const { damage, hue } = d._warns!; if (damage === undefined) { this.weight = 0.35; return d.color } let far = Infinity, share = damage / 100, dies = false
+    for (const p of this.g.players) { const e = p.entity; if (!e?.alive || !p.local || p.bot || !(e.maxHp > 0)) continue; const l = e.drawnAt.distanceToSquared(d.pos); if (l < far) { far = l; share = damage / e.maxHp; dies = damage >= e.hp } }
+    this.weight = dies ? 2 : clamp(share * 2); const k = clamp(share * 2); return !hue ? d.color : k < 0.35 ? _hue.copy(AMBER).lerp(RED, k / 0.35) : _hue.copy(RED).lerp(CRIMSON, (k - 0.35) / 0.65)
   }
   private asking = false
   /** Soot on soot looks at the picture as it was without any: that is kept only while there is some. */
@@ -249,10 +284,15 @@ export class Decals {
       else { a *= Math.min(1, d._age * 14 + 0.25); if (d._fadeFrom < Infinity) a *= clamp((d._life - d._age) / Math.max(0.01, d._life - d._fadeFrom)); else if (d._life < Infinity) a *= Math.min(1, (d._life - d._age) / Math.min(2.5, d._life * 0.35)) }
       if (a <= 0.003 || w <= 0.001) continue
       const depth = (d.pos.x - c[12]) * -c[8] + (d.pos.y - c[13]) * -c[9] + (d.pos.z - c[14]) * -c[10]; if (depth < -(w + l) - 2) continue
-      const g = this.group(d._tex ? `${glow ? 'glow' : 'paint'}${d._tex.uuid}` : glow ? 'glow' : d._layer === LAYER.scorch && !d._kind ? 'soot' : 'paint', d._tex); if (g.n >= g.buf.count) continue
-      const o = g.n++ * INST, b = g.buf.array as Float32Array; _q.setFromUnitVectors(UP, d.normal).multiply(_y.setFromAxisAngle(UP, d.rot)); const deep = d._deep || clamp(Math.max(w, l) * 0.5, 0.25, 1.6)
-      b[o] = d.pos.x; b[o + 1] = d.pos.y; b[o + 2] = d.pos.z; b[o + 3] = deep; b[o + 4] = _q.x; b[o + 5] = _q.y; b[o + 6] = _q.z; b[o + 7] = _q.w; b[o + 8] = w; b[o + 9] = l; b[o + 10] = d._kind; b[o + 11] = d._tex ? -1 : d._layer
-      b[o + 12] = d.color.r; b[o + 13] = d.color.g; b[o + 14] = d.color.b; b[o + 15] = a; b[o + 16] = d._a; b[o + 17] = d._fill ? clamp(d._age / d._fill) : d._kind === 5 ? clamp(d._age * 1.6) : d._b; b[o + 18] = d._layer * 0.37 + d.rot; b[o + 19] = glow
+      const g = this.group(d._tex ? `${glow ? 'glow' : 'paint'}${d._tex.uuid}` : glow ? 'glow' : d._layer === LAYER.scorch && !d._kind ? 'soot' : 'paint', d._tex)
+      const deep = d._deep || clamp(Math.max(w, l) * 0.5, 0.25, 1.6); _q.setFromUnitVectors(UP, d.normal).multiply(_y.setFromAxisAngle(UP, d.rot))
+      const lay = (g: Group, c: Color, kind: number, a: number, fill: number, seed: number, glow: number) => {
+        if (g.n >= g.buf.count) return; const o = g.n++ * INST, b = g.buf.array as Float32Array
+        b[o] = d.pos.x; b[o + 1] = d.pos.y; b[o + 2] = d.pos.z; b[o + 3] = deep; b[o + 4] = _q.x; b[o + 5] = _q.y; b[o + 6] = _q.z; b[o + 7] = _q.w; b[o + 8] = w; b[o + 9] = l; b[o + 10] = kind; b[o + 11] = d._tex ? -1 : d._warns ? d._warns.coat : d._layer
+        b[o + 12] = c.r; b[o + 13] = c.g; b[o + 14] = c.b; b[o + 15] = a; b[o + 16] = d._a; b[o + 17] = fill; b[o + 18] = seed; b[o + 19] = glow
+      }
+      lay(g, d._warns ? this.weigh(d) : d.color, d._kind, a, d._fill ? clamp(d._age / d._fill) : d._kind === 5 ? clamp(d._age * 1.6) : d._b, d._warns ? this.weight : d._layer * 0.37 + d.rot, glow)
+      if (d._age < d._hot) lay(this.group('glow'), d._ember!, HOT, Math.min(1, a * 1.4), 0.12 + 0.95 * d._age / d._hot, d.rot, 2.6)
     }
     this.ask(this.group('soot').n > 0); for (const x of this.groups.values()) { x.geo.instanceCount = x.n; for (const m of x.meshes) { m.visible = x.n > 0; if (!m.parent) this.g.render.pipeline.late.add(m) } if (x.n) { x.buf.clearUpdateRanges(); x.buf.addUpdateRange(0, x.n * INST); x.buf.needsUpdate = true } }
   }
