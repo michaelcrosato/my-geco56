@@ -24,7 +24,8 @@ export class LevelThing {
   /** An entity at its place, for what needs one: tag it, hurt it, let it follow. Made when first asked for. */
   get entity(): Entity { return this.ent ??= Object.assign(new Entity(this.g, { pos: this.pos.clone(), rot: this.yaw, tag: 'thing' }), { name: this.name }) }
   /** Takes it away, with what stands on it: picked up, sold, burnt. Its light goes out and the way is free. */
-  take(): this { if (!this.here) return this; this.here = false; for (const t of [...this.holds]) t.take(); this.level.drop(this); this.own?.removeFromParent(); this.ent?.remove(); const l = this.base?.holds; if (l) l.splice(l.indexOf(this), 1); return this }
+  take(): this { if (!this.here) return this; for (const t of [...this.holds]) t.take(); this.level.drop(this); this.end(); const l = this.base?.holds; if (l) l.splice(l.indexOf(this), 1); return this }
+  /** @internal What became of it goes: the model and the entity of its own. */ end() { this.here = false; this.own?.removeFromParent(); this.ent?.remove() }
 }
 /** Is a word part of a thing's name? Spaces and other words for the same thing count. */
 const ALIKE: [RegExp, string][] = [[/^(tv|telly)$/, 'television'], [/^(phone|telephone)$/, 'phone'], [/^(computer|terminal|pc)$/, 'laptop|crt|desk_office|console'], [/^(wardrobe|closet)$/, 'wardrobe|cabinet'], [/^(medkit|first_aid|medicine)$/, 'first_aid|cabinet_glass|cabinet_medical'], [/^(fusebox|breaker|switch)$/, 'fuse_box|switchgear'], [/^bed$/, 'bed_|bunk'], [/^lockers?$/, 'locker'], [/^cabinets?$/, 'cabinet|commode'], [/^(barrel|drum)$/, 'drum|barrel'], [/^(sofa|couch)$/, 'sofa'], [/^radio$/, 'radio'], [/^(boiler|furnace)$/, 'boiler|stove'], [/^generator$/, 'generator|turbine']]

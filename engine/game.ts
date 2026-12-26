@@ -444,7 +444,7 @@ async function start(g: Game) {
     /** How far along a line the first thing is that is drawn there, solid or not, people and effects aside. For the tools; the game's rules ask g.ray. */
     drawn(from: [number, number, number], dir: [number, number, number], far: number, except?: Object3D) { const ray = new Raycaster(new Vector3(...from), new Vector3(...dir), 0, far), list: Object3D[] = []; const add = (o: Object3D) => { if (!o.visible || o === except) return; if ((o as any).isMesh && !(o as any).isSkinnedMesh && !/^(creatures|fur|hidden|shade|bits|shots|marks|flame)$/.test(o.name)) list.push(o); o.children.forEach(add) }; add(g.scene); return ray.intersectObjects(list, false)[0]?.distance },
   }
-  const first = g.tool.scene ?? (g.builtin.title ? 'title' : 'play'), params = g.tool.params ?? {}
+  const first = g.tool.scene ?? (g.sceneTable().title /* the engine's, or one of the game's own */ ? 'title' : 'play'), params = g.tool.params ?? {}
   await g._enter(first, g.tool.scene ? (g as any).ui?.shell?.chosen?.(first, params) ?? params : params)
   if (g._leaving && !g.tool.hold) { const n = g._next!; loading.again(g.save.$build?.[buildKey(n.name, n.params)]); await g._follow() } // somebody has pressed Play before the picture of the title was there
   else { g._frame(1 / 60, 1); if (!g.tool.hold) await g._calm(); mark('calm'); loading.shaded(1); void loading.done() }

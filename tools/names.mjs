@@ -38,7 +38,7 @@ const KEYS = {
 }
 /** … or by the function it is passed to. Functions that are not listed may take anything. */
 const CALLS = { play: none, strike: none, popup: none, sfx: SOUND, ambience: S('ambience', 'sfx', 'needs'), world: S('ambience', 'needs'), music: S('music', 'needs'), stinger: none, prop: MODEL, character: MODEL, vehicle: MODEL, scatter: MODEL, mat: SURFACE, decal: S('texture'), texture: S('texture'), icon: S('icon'), creature: none, portrait: none, fx: NEEDS, recipe: none, define: none, brain: NEEDS, arm: NEEDS, look: NEEDS, track: NEEDS, theme: NEEDS,
-  on: none, once: none, off: none, emit: none, pressed: none, down: none, released: none, held: none, value: none, all: none, find: none, count: none, near: none, nearest: none, is: none, addTag: none, removeTag: none, has: none, go: none, option: none, bar: none, goal: none, timer: none, slots: none, html: none, hide: none, show: none, remove: none, lock: none, unlock: none, toast: none, banner: none, prompt: none, say: none, speak: none, voice: none, ask: none, glyph: none, mark: none, expression: none, emote: none, feel: none, wear: none, crosshair: none, button: none, set: NEEDS, log: none, warn: none, querySelector: none, createElement: none, getContext: none, addEventListener: none, setAttribute: none, part: none, socket: none, beam: none, trail: none, Error: none, fail: none, enemy: none, open: none, unlock: none }
+  on: none, once: none, off: none, emit: none, pressed: none, down: none, released: none, held: none, value: none, all: none, find: none, count: none, near: none, nearest: none, is: none, addTag: none, removeTag: none, has: none, go: none, option: none, bar: none, goal: none, timer: none, slots: none, html: none, hide: none, show: none, remove: none, lock: none, unlock: none, toast: none, banner: none, prompt: none, say: none, speak: none, voice: none, ask: none, glyph: none, mark: none, expression: none, emote: none, feel: none, wear: none, crosshair: none, button: none, set: NEEDS, log: none, warn: none, getObjectByName: none, querySelector: none, createElement: none, getContext: none, addEventListener: none, setAttribute: none, part: none, socket: none, beam: none, trail: none, Error: none, fail: none, enemy: none, open: none, unlock: none }
 const WORDY = new Set(['on', 'once', 'off', 'emit', 'all', 'find', 'count', 'near', 'nearest', 'is', 'say', 'speak', 'ask', 'toast', 'banner', 'popup', 'prompt', 'text', 'log', 'pressed', 'glyph', 'feel', 'expression', 'emote', 'goal', 'play', 'strike', 'noise', 'mark', 'counter', 'title'])
 const ANY = null
 function roleOf(before) {
@@ -50,20 +50,25 @@ function roleOf(before) {
   if ((m = /([\w$]+)\??\.?\($/.exec(b))) return Object.hasOwn(CALLS, m[1]) ? CALLS[m[1]] : ANY                   // the first thing passed to a function
   return ANY
 }
+/** 'horror' is a look and 'dungeon' the style of a place, and both are styles of music as well: here they are only looked at, and need none of its instruments. */
+const SIGHT = /\blook\s*:[^,{}]*$|\.(?:level|dungeon|arena)\s*\((?:[^()]|\([^()]*\))*$/
 /** 'file:line' of a place in a file, as an editor opens it. */
 export const place = ([file, at]) => `${path.relative(process.cwd(), file)}:${fs.readFileSync(file, 'utf8').slice(0, at).split('\n').length}`
 /** The words of a game: a set of strings with the kinds each may stand for in .roles (null: any), the place of each in .at, and what it does not want to be packed in .off. */
-export function namesIn(files, known = () => false) {
-  const words = new Set(); words.roles = new Map(); /** The first place where a word stands, better one where it can mean an asset. */ words.at = new Map(); const sure = new Set(); /** Words that stand where a background sound is asked for. */ words.heard = new Set(); /** Kinds of weather. */ words.weather = new Set()
+export function namesIn(files, known = () => false, ours = () => false) {
+  const words = new Set(); words.roles = new Map(); /** The first place where a word stands, better one where it can mean an asset. */ words.at = new Map(); const sure = new Set(); /** Words that stand where a background sound is asked for. */ words.heard = new Set(); /** Words that may name a style of music. */ words.tunes = new Set(); /** Kinds of weather. */ words.weather = new Set()
   // bandit_m and rock_1 can only be library names, wherever they stand
   const add = (w, role, at) => { if (at && (!words.at.has(w) || role !== none && !sure.has(w))) { words.at.set(w, at); if (role !== none) sure.add(w) } for (const k of role ?? []) if (k === 'ambience' || k === 'sfx') words.heard.add(w); else if (k === 'weather') words.weather.add(w)
     if (role !== ANY && /^[a-z]+(_[a-z\d]+)+$/.test(w)) role = ANY; words.add(w); if (role === ANY) words.roles.set(w, ANY); else if (words.roles.get(w) !== ANY) { const r = words.roles.get(w) ?? new Set(); for (const k of role) r.add(k); words.roles.set(w, r) } }
   const stage = files.some((f) => /\.ceremony\(/.test(fs.readFileSync(f, 'utf8'))) // elsewhere who is somebody's name
+  // does: 'sleep' | 'walk' | 'swat' is what somebody does, not a man of the library. A list of things, 'barrel' | 'crate', or of looks and styles has only names that the library (known) or the engine (ours) knows.
+  const states = new Set(files.flatMap((f) => [...fs.readFileSync(f, 'utf8').matchAll(/(['"])\w+\1(?:\s*\|\s*(['"])\w+\2)+/g)].map((m) => m[0].match(/\w+/g)).filter((l) => l.some((w) => !known(w) && !ours(w))).flat()))
   for (const f of files) for (const { s, before, at } of stringsIn(fs.readFileSync(f, 'utf8'))) {
     if (!s || s.length > 400) continue
-    const role = roleOf(before); add(s, role === GUEST && !stage || (role === GUEST || role === DRIVER) && isCreature(s) ? none : role, [f, at])
+    const plain = roleOf(before), sight = SIGHT.test(before), role = plain === ANY && states.has(s) ? none : plain; if (!sight) words.tunes.add(s)
+    add(s, role === GUEST && !stage || (role === GUEST || role === DRIVER) && isCreature(s) ? none : role, [f, at])
     // Lists in one string: '4 bandit_m, 2 orc' and 'oak birch rock'. A sentence is not a list.
-    if (/[\s,]/.test(s) && /^[\w*/:,\s-]+$/.test(s)) { const parts = s.split(/[\s,]+/).filter(Boolean), real = parts.filter((w) => !/^\d+$/.test(w)); if (/^\s*\d+\s+\w+(\s*,\s*\d+\s+\w+)*\s*$/.test(s) || real.every((w) => w.includes('*') || known(w))) for (const w of real) add(w, ANY, [f, at]) }
+    if (/[\s,]/.test(s) && /^[\w*/:,\s-]+$/.test(s)) { const parts = s.split(/[\s,]+/).filter(Boolean), real = parts.filter((w) => !/^\d+$/.test(w)); if (/^\s*\d+\s+\w+(\s*,\s*\d+\s+\w+)*\s*$/.test(s) || real.every((w) => w.includes('*') || known(w))) for (const w of real) { if (!sight) words.tunes.add(w); add(w, ANY, [f, at]) } }
   }
   // A word in a table is a background sound only in a game that takes its places from tables: 'lava' may also be a planet.
   words.places = files.some((f) => /\b(?:biome|ambience|weather)\??\s*:\s*(?!['"`\s]|false|true|null|string|any|undefined)|\{[^{}:]*\b(?:biome|weather)\s*[,}]|\.ambience\(\s*(?!['"`)]|null)|\.world\(\s*(?![{)'"`])/.test(fs.readFileSync(f, 'utf8')))
@@ -75,6 +80,8 @@ export function namesIn(files, known = () => false) {
   if (files.some((f) => /\bg\.(world|water|track|level)\(/.test(fs.readFileSync(f, 'utf8')))) for (const w of ['swim', 'swim_idle']) add(w, none)
   // The buttons of a pilot and the weapons that pilots bring with them are named by the engine.
   if (files.some((f) => /\b(flightControls|vehicleControls)\(/.test(fs.readFileSync(f, 'utf8')))) for (const w of ['missile', 'wings', 'wind', 'scan']) add(w, S('icon'))
+  // A counter wears the icon that is called like it: count('kills', …) the one for a kill. Those called like it to the letter are words of the code already.
+  for (const f of files) for (const m of fs.readFileSync(f, 'utf8').matchAll(/\.count\(\s*['"`]([a-z_]+)s['"`]/g)) add(m[1], S('icon'))
   // People move their hands when they speak.
   if (files.some((f) => /\.(say|speak)\(/.test(fs.readFileSync(f, 'utf8')))) add('talk', none)
   // assets: ['!lab']: here the word only happens to be a name of the library. '!cave*' and '!music:*' take whole families away.
@@ -86,3 +93,5 @@ export function namesIn(files, known = () => false) {
 export const may = (words, w, kind) => { const r = words.roles?.get(w); return r === undefined || r === ANY || r.has(kind) }
 /** May it stand for the background sound of a place? */
 export const heard = (words, w) => !words.heard || words.heard.has(w) || (words.places && may(words, w, 'ambience'))
+/** May it name a style of music, whose recorded instruments are needed? */
+export const played = (words, w) => !words.tunes || words.tunes.has(w)

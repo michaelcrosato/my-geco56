@@ -2,7 +2,7 @@
 // player would notice, or something that is there and does nothing. Where the facts leave a doubt nothing is said: a wrong note costs more than a missing one.
 import fs from 'node:fs'
 import path from 'node:path'
-import { findPlace, readMap } from './browser.mjs'
+import { findPlace, line, readMap } from './browser.mjs'
 import { ROOT } from './build.mjs'
 import { place as at, stringsIn } from './names.mjs'
 
@@ -23,6 +23,9 @@ export function ownHands(b) {
   const code = bareCode(b.files), c = b.config ?? {}, at = place(code, HEARS), why = c.controls === false ? 'controls: false' : at ? `its own listeners in ${at}` : c.menu === false ? 'menu: false' : ''
   return why ? { why, codes: [...new Set(code.flatMap(([, t]) => [...t.matchAll(/['"`](Key[A-Z]|Digit\d|Numpad\w+|Arrow(?:Up|Down|Left|Right)|Space|Enter|(?:Shift|Control)(?:Left|Right))['"`]/g)].map((m) => m[1])))] } : undefined
 }
+
+/** What of the engine's display a game can fill: everything (undefined), only lines that somebody says, or, where it draws a display of its own, nothing (null). code: all of the game's files. */
+export const fills = (code) => /\bhud\s*\??\.\s*\w+\s*\(|\.(race|cup|match|siege|battle|encounter|rhythm|story|checkpoint|pickup|use)\s*\(/.test(code) ? undefined : /\.say\s*\(/.test(code) ? ['say'] : null
 
 // ---- sounds ----
 /** Sounds of the game's own calls that nobody hears, or hears late. found: what the pages have noted. */
@@ -89,12 +92,16 @@ export function idleThings(found, code, config = {}) {
   return out
 }
 
+// ---- the next visit ----
+/** What a game writes into its save and will not find there again. A page that is opened for the first time, as those of the tools are, never notices. */
+export const unkept = (found) => { const l = [...new Map(found.flatMap((f) => f.lost ?? []).map((x) => [x.at, x])).values()].slice(0, 3); return l.length ? [[`${list(l, 3, (x) => `${x.at} holds ${x.what}`)}, which cannot be kept: when somebody comes back it is empty, and what the game asks it for fails.`, `Keep texts, numbers, lists and plain objects: ${l[0].at} = [...seen], and in play: const seen = new Set(${l[0].at} ?? []).`]] : [] }
+
 // ---- memory ----
 /** Rounds of a game one after the other, and what was there when each began. Gives what __gecoRound counts, with the megabytes of the page's own memory. */
 export async function playRounds(s, scene, params, many = 6) {
-  const cdp = await s.ctx.newCDPSession(s.page), out = []
+  const cdp = await line(s.page), out = []
   for (let i = 0; i < many; i++) {
-    const r = await s.pilot(`async (t) => { window.__round = await window.__gecoRound(${JSON.stringify(scene)}, ${JSON.stringify(params)}, ${i}) }`, { limit: 60 }); if (r.error) return { out, error: r.error }
+    const r = await s.pilot(`async (t) => { window.__round = await window.__gecoRound(${JSON.stringify(scene)}, ${JSON.stringify(params)}, ${i}) }`, { limit: 60 }); if (r.error) return { ...r, out }
     await cdp.send('HeapProfiler.collectGarbage').catch(() => {}); const { usedSize } = await cdp.send('Runtime.getHeapUsage').catch(() => ({ usedSize: 0 })); out.push({ ...await s.page.evaluate(() => window.__round), heap: usedSize / 1e6 })
   } return { out }
 }

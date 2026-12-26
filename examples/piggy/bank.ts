@@ -24,6 +24,7 @@ export function bank(g: Game, pig: Creature, arena: () => Arena) {
     m.paint('#fff0b8', 'gloss'); m.both(() => m.cylinder(0.2, 0.05).turn(0, 0, Math.PI / 2).at(0.49, 0.5))
     m.paint('#8c6a3c', 'cloth'); m.tube([[0, 1.1, 0], [0.05, 1.25, 0], [0.2, 1.36, 0]], 0.035)
   })
+  g.prepare(() => g.fx('fire', [0, 1.38, 0], { on: model.put({ pos: MOUTH, body: 'none' }) }))      // the first bomb is spat out seconds after the start: a player should not see it late
   const body = (p?: Player) => p?.entity as Creature | undefined
   const pay = (p: Player, n: number) => m.point(p, Math.max(-m.points(p), n))
   /** The nearest place where everybody can take what lies there. */

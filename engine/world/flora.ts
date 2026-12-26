@@ -461,7 +461,7 @@ fn around(t: texture_2d_array<f32>, smp: sampler, q: vec3f, w: vec3f) -> vec4f {
 /** Stone that belongs to its ground: painted like the cliffs, with moss, sand or snow from the ground on top. */
 export function rockMaterial(ground: { uniforms: Uniforms; loose?: boolean } | null, o: { color?: string; top?: number; tile?: number } = {}): Material {
   const m = new MeshStandardMaterial({ roughness: 0.95, metalness: 0 }); m.name = 'stone'; if (!ground) { m.color.set(o.color ?? '#8b877d'); m.flatShading = true; return m }
-  m.vertexColors = true; return hook(m, { ...STONE, flags: { LOOSE: !!ground.loose, LAYER: ground.loose ? 0 : 2 }, uniforms: { ...ground.uniforms, rock: { value: new Vector2(o.top ?? 0.6, 1 / (o.tile ?? 3.4)) }, rockTint: { value: new Color(o.color ?? '#ffffff') } } })
+  m.vertexColors = true; return hook(m, { ...STONE, corners: 'tHeight', flags: { LOOSE: !!ground.loose, LAYER: ground.loose ? 0 : 2 }, uniforms: { ...ground.uniforms, rock: { value: new Vector2(o.top ?? 0.6, 1 / (o.tile ?? 3.4)) }, rockTint: { value: new Color(o.color ?? '#ffffff') } } })
 }
 /** Clear glowing stone. */
 export function crystalMaterial(colors: [string, string, string], power = 1): Material {

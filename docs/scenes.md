@@ -24,7 +24,7 @@ game({
 ## What stays
 | | until |
 |---|---|
-| things, timers, tweens, `g.on`, `g.update`, `g.frame`, the display, `g.state`, `g.speed`, `g.over` | the scene ends |
+| things, timers, tweens, `g.on`, `g.update`, `g.frame`, the display, HTML in `g.ui.el` and `g.root`, `g.state`, `g.speed`, `g.over` | the scene ends |
 | `await g.wait(…)`, `await g.say(…)` | the same: code behind it never runs once the scene has gone |
 | `g.session` | the page is closed |
 | `g.save`, and what players set (`g.settings`) | for good |
@@ -41,7 +41,7 @@ game({
 `g.restart()` begins the same scene with the same params, as *Try again* and *Play again* do. `g.win()` and `g.lose()` set `g.over` and show the panel; the scene plays on behind it until the player goes on. To go on without a panel, call `g.go`.
 
 ## Behind the title
-The scene `play` runs behind the title as a view: `g.demo` is true, computer players play, nobody steers. Its `g.save` and `g.session` are copies, `g.go` leads nowhere, only menus are heard. Leave out what only a player needs: `if (!g.demo) lesson()`. Something else there: `menu: { backdrop: (g) => { … } }`. A title all of your own: `scenes: { title(g) { … } }` or `menu: false` (docs menus).
+The scene `play` runs behind the title as a view: `g.demo` is true, computer players play, nobody steers. Its `g.save` and `g.session` are copies, `g.go` leads nowhere, only menus are heard. Leave out what only a player needs: `if (!g.demo) lesson()`. Something else there: `menu: { backdrop: (g) => { … } }`. A title all of your own: `scenes: { title(g) { … } }`, with `menu: false` the pause menu too (docs html).
 
 ## Pause
 - `g.pause()` opens the pause menu, `g.paused = true` stops time without one. While paused no step runs: timers, physics, brains, `g.update` and music of the round wait. `g.frame` goes on with the picture, so move nothing there that rules read.

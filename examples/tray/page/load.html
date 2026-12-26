@@ -1,0 +1,9 @@
+<style>
+  #cm-load { position: absolute; inset: 0; display: grid; place-items: center; background: linear-gradient(#0f1430, #2a2f66 60%, #7a4b6a); color: #fff1d2; font: 600 18px/1.4 ui-rounded, 'Nunito', system-ui, sans-serif; text-align: center }
+  #cm-load h1 { font-size: clamp(34px, 8vw, 72px); line-height: .95; margin: 0 0 6px } #cm-load h1 i { font-style: normal; font-size: .56em; color: #ffb648 }
+  #cm-load .hill { position: relative; width: min(74vw, 440px); height: 74px; margin: 26px auto 10px; border-bottom: 8px solid #9a6238; border-radius: 0 0 12px 12px }
+  #cm-load .sun { position: absolute; bottom: 2px; left: calc(var(--load, 0) * (100% - 44px)); width: 44px; height: 44px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #ffe08a, #ff9a24); box-shadow: 0 0 34px #ff9a24; transition: left .4s; transform: rotate(calc(var(--load, 0) * 900deg)) }
+  #cm-load .sun::after { content: ''; position: absolute; left: 13px; top: 17px; width: 5px; height: 6px; border-radius: 50%; background: #5a2408; box-shadow: 13px 0 #5a2408 }
+  #cm-load p { margin: 6px 0; min-height: 1.4em } #cm-load small { opacity: .75; font-weight: 500 }
+</style>
+<div id="cm-load"><div><h1>Carry <i>the</i> Morning</h1><div class="hill"><div class="sun"></div></div><p><span data-load="words"></span> <small data-load="more"></small></p><p><small data-load="tip"></small></p><p><small data-load="note"></small></p></div></div>

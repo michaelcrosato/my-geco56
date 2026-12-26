@@ -27,6 +27,10 @@ test('whoever drives or stands on a podium may be somebody of the library', () =
   assert.deepEqual(people(`g.race({ racers: [{ driver: 'barbarian' }, { driver: 'fox' }, { driver: 'racer' }] }); g.say({ who: 'king', text: 'Go!' })`), ['model:barbarian'], 'a fox is a creature, a speaker is a name')
   assert.deepEqual(people(`g.ceremony({ standings: [{ name: 'Ada', who: 'king' }, { name: 'Bo', who: 'bear' }, { name: 'Cy', racer: { driver: 'monk' } }] })`), ['model:king', 'model:monk'])
 })
+test('states of somebody are no things, a list of things is', () => {
+  const people = (code) => packed(code).filter((k) => /^model:(swat|barrel)$/.test(k)), does = "interface Cat { does: 'sleep' | 'walk' | 'swat' | 'purr' }\ncat.does = 'swat'"
+  assert.deepEqual(people(does), []); assert.deepEqual(people(does + "; g.prop('swat')"), ['model:swat'], 'here it is asked for'); assert.deepEqual(people("type Load = 'barrel' | 'crate_wood'\nconst load: Load = 'barrel'"), ['model:barrel']); assert.deepEqual(people("cat.does = 'swat'"), ['model:swat'], 'nobody says what it is')
+})
 test('a word that is only a word can be left out', () => {
   // What a call brings along for the words beside it: the furniture of a room called 'lab'.
   const all = (code) => { const f = path.join(dir, 'main.ts'); fs.writeFileSync(f, code); return [...chooseAssets(Object.assign(namesIn([f]), { calls: callsIn([f]) }), cat).chosen.keys()].sort() }
@@ -41,6 +45,11 @@ test('fonts of a theme are packed under every option they can be given with', ()
   const got = packed(`game({ title: 'X', theme: { title: 'bangers', font: 'nunito', accent: '#ff0000' }, play(g) { g.ui.theme({ base: 'scifi' }) } })`)
   for (const k of ['font:bangers', 'font:nunito', 'font:oxanium', 'font:michroma']) assert.ok(got.includes(k), `${k} is missing`)
   assert.deepEqual(got.filter((k) => /footstep|ambience/.test(k)), [], 'a theme brings no sounds')
+})
+test('instruments are packed for a style of music, not for a look or a place of the same name', () => {
+  const band = (code) => packed(code).filter((k) => k.startsWith('data:band_')).length
+  for (const code of ["game({ look: 'horror', music: 'catacombs', play(g) { g.level(MAP, { style: 'dungeon' }) } })", "g.dungeon({ rooms: 9, style: p.style ?? 'dungeon' })", "g.arena({ r: pick(1, 2), style: 'dungeon' })"]) assert.equal(band(code), 0, code)
+  for (const code of ["game({ look: 'horror', music: 'horror' })", "game({ look: 'horror', music: { play: { style: 'horror' } } })", "g.level(MAP, { style: 'dungeon' }); g.music({ style: 'dungeon' })", "g.dungeon({ enemy() { g.music({ style: 'dungeon' }) } })", "const STYLE = 'dungeon'; g.level(MAP, { style: STYLE }); g.music({ style: STYLE })", "game({ assets: ['dungeon'] })"]) assert.ok(band(code) > 2, code)
 })
 test('background sounds are packed where they are heard, not wherever the word stands', () => {
   const quiet = packed(`const PLANETS = [{ kind: 'lava', seed: 3 }, 'station', 'fan', 'mine']; b.add('station', 1, C, { name: 'Toll' }); g.ambience('spaceship_interior'); sky(['harbour'])`)

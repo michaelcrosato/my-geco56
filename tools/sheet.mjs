@@ -15,7 +15,7 @@ function even(items, n) {
 /** Rows that fill the width. */
 function lay(rows, width, x0 = 0, y0 = 0) {
   const full = Math.max(...rows.map(sum)), out = []; let y = y0
-  for (const row of rows) { const h = Math.round(Math.min(width / sum(row), width / full * 1.5)); let x = x0; for (const s of row) { const w = Math.floor(h * s.a); out.push({ s, x, y, w, h }); x += w } y += h + STRIP - 2 }
+  for (const row of rows) { const h = Math.floor(Math.min(width / sum(row), width / full * 1.5)) /* rounded up, a picture by itself would be wider than the sheet */; let x = x0; for (const s of row) { const w = Math.floor(h * s.a); out.push({ s, x, y, w, h }); x += w } y += h + STRIP - 2 }
   return { places: out, bottom: y }
 }
 /** Where every picture goes: wide screens in rows, upright ones in a column of their own beside them, where they are tall enough to be read. */
