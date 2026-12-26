@@ -14,6 +14,7 @@ import { Streaks, type Streak } from './shots'
 import { Character } from '../char/character'
 import { heldObject, type Held } from '../char/held'
 import { installStatus, leave, type Leaves } from './status'
+import { locks } from './lock'
 import { openAt } from '../ai/body'
 import { sourceOf, t } from '../ui/lines'
 export { Power, type AfflictOptions, type ModOptions, type PowerOptions, type StatusName } from './status'
@@ -174,7 +175,7 @@ export class Shot extends Entity {
     this.aimAlong()
   }
   private _ign?: Entity[]
-  private land(e: Entity, p: Vector3, dir: Vector3) { const o = this.o; if (!o.blast) { const push = o.push ?? 3, safe = e.safe > 0, did = e.hurt(o.damage ?? 10, { from: o.from, push: 0, point: p, kind: o.kind ?? 'shot' }); if (o.afflict && !safe && (did > 0 || o.damage === 0)) leave(e, o.afflict, o.from); if (push && !e._struck) e.push(new Vector3(dir.x, 0.15, dir.z).multiplyScalar(push)) } o.hit?.(e, p, this) }
+  private land(e: Entity, p: Vector3, dir: Vector3) { const o = this.o; if (!o.blast) { const push = o.push ?? 3, safe = e.safe > 0, did = e.hurt(o.damage ?? 10, { from: o.from, push: 0, point: p, kind: o.kind ?? 'shot', leaves: nameOf(o.afflict) }); if (o.afflict && !safe && (did > 0 || o.damage === 0)) leave(e, o.afflict, o.from); if (push && !e._struck) e.push(new Vector3(dir.x, 0.15, dir.z).multiplyScalar(push)) } o.hit?.(e, p, this) }
   private end(p: Vector3, n: Vector3, fx = 'hit_spark') { const o = this.o; if (o.blast) (this.g as any).explode?.(p, { r: o.blast, damage: o.damage ?? 30, push: o.push ?? 10, from: o.from }); else if (o.fx !== false) this.g.fx?.(o.fx ?? fx, p, { dir: n, color: fx === 'blood' ? undefined : o.color }); this.remove() }
 }
 /** Where something is in the world: of what is carried, pos is only its place on board. */
@@ -327,6 +328,8 @@ function lob(to: Vector3, speed: number, pull: number): number {
   const x = Math.hypot(to.x, to.z), { y } = to; if (x < 0.05) return speed
   const v = Math.max(speed, Math.sqrt(pull * (y + Math.hypot(x, y))) * 1.0001), v2 = v * v, rise = (v2 - Math.sqrt(Math.max(0, v2 * v2 - pull * (pull * x * x + 2 * y * v2)))) / (pull * x); to.set(to.x / x, rise, to.z / x); return v
 }
+/** What a blow leaves behind, by its name. */
+export const nameOf = (l: Leaves | undefined) => typeof l === 'object' ? l[0] : l
 const bleeds = (e: any) => { const n = String(e?.modelName ?? ''); return /^real_/.test(n) ? woundOf(n, !!e.nerves?.beast) : undefined }
 /** Is a hittable b? */
 const foe = (a: Entity, b: Entity, tag?: string) => b.alive && b !== a && b.maxHp > 0 && !seated(b) && (tag ? b.is(tag) : !(a.team && a.team === b.team) && !(a.is('player') && b.is('player') && !a.team))
@@ -359,7 +362,7 @@ export const combatPlugin: Plugin = {
           if (!foe(this, e, o.tag)) continue; const r = openAt(e, me, _at), d = Math.hypot(_at.x - me.x, _at.z - me.z); if (d - r > range || Math.abs(_at.y - me.y) > Math.max(this.height, 2)) continue
           if (d > r + 0.4 && Math.abs(angleTo(yaw, yawOf(_at.x - me.x, _at.z - me.z))) > half + Math.asin(clamp(r / Math.max(d, r)))) continue
           const p = new Vector3(_at.x, me.y + this.height * 0.6, _at.z).lerp(_v.set(me.x, me.y + this.height * 0.6, me.z), clamp(r / Math.max(d, 0.1)))
-          const safe = e.safe > 0, dmg = e.hurt((o.damage ?? 10) * (F?.damage ?? 1), { from: this, push: o.push ?? 5, lift: o.lift, point: p, kind: o.kind ?? 'strike' }); if (dmg > 0) { any = true; if (!e.alive) fell = true; if (o.fx !== false && !((e as any).player?.local && (e as any).player.camera?.mode === 'first')) g.fx?.(o.fx ?? bleeds(e) ?? (dmg >= 16 ? 'hit_crit' : this.holding('right') ? 'hit_slash' : 'hit_blunt'), p, { dir: this.forward }) }
+          const safe = e.safe > 0, dmg = e.hurt((o.damage ?? 10) * (F?.damage ?? 1), { from: this, push: o.push ?? 5, lift: o.lift, point: p, kind: o.kind ?? 'strike', move, leaves: nameOf(o.afflict) }); if (dmg > 0) { any = true; if (!e.alive) fell = true; if (o.fx !== false && !((e as any).player?.local && (e as any).player.camera?.mode === 'first')) g.fx?.(o.fx ?? bleeds(e) ?? (dmg >= 16 ? 'hit_crit' : this.holding('right') ? 'hit_slash' : 'hit_blunt'), p, { dir: this.forward }) }
           if (safe) continue; o.hit?.(e, dmg); if (o.afflict && (dmg > 0 || o.damage === 0) && !(e as any).blocking) leave(e, o.afflict, this)
         }
         if (any && this.player) { const big = (o.damage ?? 10) >= 16; (g as any).hitstop?.(fell ? 0.11 : big ? 0.09 : 0.055); this.player.camera.shake(fell || big ? 0.35 : 0.2); if (fell) this.player.camera.punch(4); this.player.input.rumble(big ? 0.8 : 0.4, 0.12) }
@@ -399,7 +402,7 @@ export const combatPlugin: Plugin = {
       if (o.sfx !== false) g.sfx?.(o.sfx ?? 'shot', { at: f ?? start!, volume: (f as any)?._tower ? 1 : 0.6 /* towers are heard from high above, through the music */ })
       if (!speed || !isFinite(speed)) { // at once, like a bullet
         const skip = new Set<Entity>(), ign = o.from ? [o.from] : []; let left = o.pierce ?? 0, far = o.range ?? 150, end = start!.clone().addScaledVector(dir, far)
-        for (;;) { const h = strikeAlong(g, start!, dir, far, o.r ?? 0.05, o, skip, ign); if (!h) break; end = h.point; if (h.entity && !h.solid) { const safe = h.entity.safe > 0, did = h.entity.hurt(o.damage ?? 10, { from: f, point: h.point, kind: o.kind ?? 'shot' }); if (o.afflict && !safe && (did > 0 || o.damage === 0)) leave(h.entity, o.afflict, f); if (!h.entity._struck) h.entity.push(new Vector3(dir.x, 0.1, dir.z).multiplyScalar(o.push ?? 3)); o.hit?.(h.entity, h.point, undefined); if (o.fx !== false) g.fx?.(o.fx ?? bleeds(h.entity) ?? 'hit_spark', h.point, { dir: h.normal }); skip.add(h.entity); ign.push(h.entity); if (left-- > 0) continue } else { o.hit?.(h.entity, h.point, undefined); if (o.fx !== false) { g.fx?.(o.fx ?? 'hit_wall', h.point, { dir: h.normal }); if (!o.fx && !h.entity) g.emit('bullet', h.point, h.normal) } } break }
+        for (;;) { const h = strikeAlong(g, start!, dir, far, o.r ?? 0.05, o, skip, ign); if (!h) break; end = h.point; if (h.entity && !h.solid) { const safe = h.entity.safe > 0, did = h.entity.hurt(o.damage ?? 10, { from: f, point: h.point, kind: o.kind ?? 'shot', leaves: nameOf(o.afflict) }); if (o.afflict && !safe && (did > 0 || o.damage === 0)) leave(h.entity, o.afflict, f); if (!h.entity._struck) h.entity.push(new Vector3(dir.x, 0.1, dir.z).multiplyScalar(o.push ?? 3)); o.hit?.(h.entity, h.point, undefined); if (o.fx !== false) g.fx?.(o.fx ?? bleeds(h.entity) ?? 'hit_spark', h.point, { dir: h.normal }); skip.add(h.entity); ign.push(h.entity); if (left-- > 0) continue } else { o.hit?.(h.entity, h.point, undefined); if (o.fx !== false) { g.fx?.(o.fx ?? 'hit_wall', h.point, { dir: h.normal }); if (!o.fx && !h.entity) g.emit('bullet', h.point, h.normal) } } break }
         if (o.trail !== false) (g as any).beam?.(start!, end, { color: o.color ?? '#ffe9b0', width: 0.03, seconds: 0.07 }); if (o.blast) (g as any).explode?.(end, { r: o.blast, damage: o.damage ?? 30, from: f }); return
       }
       const ob = new Object3D(); const curved = !!(o.homing || o.gravity || o.bounces); if (o.model) { const m = typeof o.model === 'string' ? g.assets.model(o.model, 'g.shoot model').root.clone(true) : heldObject(o.model, 'g.shoot model').clone(true); if (o.scale) m.scale.setScalar(o.scale); ob.add(m) }
@@ -417,9 +420,10 @@ export const combatPlugin: Plugin = {
       const take = (w: any) => { if (kit) { kit.give(g, w, o.amount ?? kit.amount); w.player?.hud?.toast(kit.say, { icon: kit.icon, kind: 'good' }) } if (o.sfx !== false) g.sfx?.(o.sfx ?? (o.shape === 'coin' || !o.shape && !o.model ? 'coin' : float ? 'pickup' : 'pickup_key'), { at: w }); if (o.fx !== false && (float || o.fx)) g.fx?.(o.fx ?? 'pickup', e.pos, { color: color ?? SHAPE_COLOR[o.shape ?? 'coin'], sfx: false }); o.get?.(w, e); e.emit('taken', w); if (o.respawn) { away = o.respawn; e.visible = false } else e.remove(); }
       // What lies in the dark is also taken by hand, from as far as one reaches.
       if (!float && g.inputs.index.has('interact') && by === 'player') g.use(e, { label: t`Take` /* button: a thing that lies there, max 14 */, r: 2, when: (w) => e.visible && (!kit || kit.wants(g, w)), run: take })
+      e.data.$take = take // a hook brings it to them
       const from = o.toss === undefined ? null : toVec(o.toss, new Vector3(), (x, z) => g.groundAt(x, z), 'g.pickup toss'), T = from ? 0.38 + Math.min(0.3, from.distanceTo(e.pos) * 0.07) : 0, land = e.pos.clone(); let up = 0; if (from) { from.y += 0.6; e.pos.copy(from); e._snap() }
       const live = (dt: number) => {
-        if (!e.alive) return // somebody has just taken it away, within this step
+        if (!e.alive || e.data.$hauled) return // somebody has just taken it away, within this step, or a hook has it
         if (from && up < T) { up = Math.min(T, up + dt); const k = up / T; e.pos.lerpVectors(from, land, k); e.pos.y += 4 * (0.9 + T) * k * (1 - k); e.yaw = up * 14; return }
         if (away > 0) { away -= dt; if (away <= 0) { e.visible = true; g.fx?.('appear', e.pos) } return }
         if (float) { e.pos.y = base + Math.sin(g.time * 2.4 + phase) * 0.09; e.yaw = g.time * 1.9 + phase }
@@ -454,7 +458,7 @@ export const combatPlugin: Plugin = {
       return e
     }
     g.respawn = (e) => {
-      const c = g.state.$checkpoint ?? e.data.$home ?? [0, g.groundAt(0, 0), 0, null]; if (!g.entities.includes(e)) fail(`g.respawn(): ${e.label} is no longer in the world. A body goes a few seconds after it died, a creature's after 2.`, "Bring it back sooner: g.after(1.5, () => g.respawn(hero)), or let it lie longer: corpse: 10 in its options."); e.hiding?.data.$hideout?._lift(); if (seated(e)) (e.parent as any).leave(); if (!e.alive) e.revive?.(); e.hp = e.maxHp; if (e.maxStamina) e.stamina = e.maxStamina; e.vel.set(0, 0, 0); e.pos.set(c[0], c[1] + 0.02, c[2]); if (c[3] !== null) e.yaw = c[3]; e._snap(); e.safe = 1.5; if (e.player) { const rig = e.player.camera; if (rig.mode === 'third' || rig.mode === 'first') rig.yaw = e.yaw; rig.cut() } g.fx?.('teleport', e.pos); g.sfx?.('respawn', { at: e })
+      const c = g.state.$checkpoint ?? e.data.$home ?? [0, g.groundAt(0, 0), 0, null]; if (!g.entities.includes(e)) fail(`g.respawn(): ${e.label} is no longer in the world. A body goes a few seconds after it died, a creature's after 2.`, "Bring it back sooner: g.after(1.5, () => g.respawn(hero)), or let it lie longer: corpse: 10 in its options."); e.hiding?.data.$hideout?._lift(); if (seated(e)) (e.parent as any).leave(); if (!e.alive) e.revive?.(); e.hp = e.maxHp; if (e.maxStamina) e.stamina = e.maxStamina; e.flask?.fill(); e.vel.set(0, 0, 0); e.pos.set(c[0], c[1] + 0.02, c[2]); if (c[3] !== null) e.yaw = c[3]; e._snap(); e.safe = 1.5; if (e.player) { const rig = e.player.camera; if (rig.mode === 'third' || rig.mode === 'first') rig.yaw = e.yaw; rig.cut() } g.fx?.('teleport', e.pos); g.sfx?.('respawn', { at: e })
     }
   },
   sceneStart(g) {
@@ -488,15 +492,13 @@ function fights(g: Game, e: Character, dt: number) {
   const p = e.player; if (!p || !e.fight || !e.alive || !e.steers) return; if (seated(e)) { p.camera.duel = 0; p.camera.rival = undefined; return } // at the wheel, or in a saddle, these buttons are not for his fists: a game that wants that calls strike() itself
   if ((g.clock.tick + e.id) % 12 === 0) { let near = Infinity, who: any; for (const x of g.entities as any[]) { if (!foe(e, x) || Math.abs(x.pos.y - e.pos.y) > 3) continue; const d = e.dist(x) - Math.max(0, (x.height ?? 1.8) - 1.8) * 1.5 /* a giant matters from further away */; if (d < 6.5 && d < near) { near = d; who = x } } p.camera.duel = who ? 1 : 0; p.camera.rival = who }
   const i = p.input, has = (a: string) => g.inputs.index.has(a); i._own = true
-  if (has('lock') && i.pressed('lock')) { e.target = e.target ? undefined : lockable(g, e); p.camera.lock(e.target) }
-  if (e.target && (!e.target.alive || e.dist(e.target) > 26)) { e.target = e.target.alive ? undefined : lockable(g, e); p.camera.lock(e.target) }
+  locks(g, p, e, dt)
   if (e.target) { e.watching = e.target; if (e.rooted <= 0 && !e.sprinting && e.grounded) { e.strafe = false; const d = e.target.pos; if (e.pacing < e.walkSpeed + 0.6 || e.blocking) e.face(d, 12, dt) } } else if (e.watching instanceof Entity && !e.watching.alive) e.watching = undefined
   if (has('block')) { const on = i.down('block') && e.rooted <= 0 && e.grounded; if (on && !e.blocking) T.blockAt = g.time; e.blocking = on }
   if (has('attack') && i.pressed('attack', 0.22) && e.rooted < 0.12) { const c = e.fight.combo; T.combo = g.time - T.comboAt < 0.75 ? (T.combo + 1) % c.length : 0; if (e.strike({ cost: e.maxStamina ? 9 : 0, ...c[T.combo] })) T.comboAt = T.next }
   else if (has('heavy') && i.pressed('heavy', 0.2) && e.rooted < 0.12) e.strike(e.fight.heavy)
   i._own = false
 }
-const lockable = (g: Game, c: Character): Entity | undefined => { const y = c.player!.input.yaw, f = new Vector3(Math.sin(y), 0, Math.cos(y)); let best: Entity | undefined, bs = Infinity; for (const e of g.entities) { if (!foe(c, e) || e.is('nolock')) continue; const d = c.dist(e); if (d > 22) continue; const s = d * (1.6 - f.dot(c.dirTo(e))); if (s < bs) { bs = s; best = e } } return best }
 
 export const SHAPE_COLOR: Record<string, string> = { coin: '#ffc62e', gem: '#38d6ff', heart: '#ff4d6d', star: '#ffd93b', orb: '#8affc1', key: '#ffcf4a', crystal: '#b57bff' }
 const geos = new Map<string, BufferGeometry>()

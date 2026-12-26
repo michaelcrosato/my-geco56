@@ -8,7 +8,7 @@ const hero = g.model((m) => {
 }).put({ pos: [0, 0], control: true, camera: 'side', jump: 2.2, jumps: 2, skills: ['wall', 'ledge', 'glide'] })
 ```
 `g.model().put`, `g.prop`, `g.box` … and `g.add` take `control` and the numbers of a character (`speed walk sprint jump jumps turn radius step hp`); then `pos` is where it stands. `control: false` gives legs that your code steers: `e.move(dir)`, `e.jump()`.
-It squashes, stretches, leans, bobs and flips by itself (`hero.lively = 0` stops that, `hero.bump(-4)` squashes). Parts whose names contain `leg arm wing wheel head eye tail scarf ear antenna` move by themselves; what you set in `g.frame` wins. Go by `hero.doing`: stand walk run crouch jump fall swim dash wall hang pull climb rope rail zip glide pound slide dead.
+It squashes, stretches, leans, bobs and flips by itself (`hero.lively = 0` stops that, `hero.bump(-4)` squashes). Parts whose names contain `leg arm wing wheel head eye tail scarf ear antenna` move by themselves; what you set in `g.frame` wins. Go by `hero.doing`: stand walk run crouch jump fall swim dash wall hang pull climb rope rail zip hook swing glide pound slide dead.
 
 ## Moves of platform games
 The same for characters, creatures and own models. Always there: a jump pressed a little early or late still counts, holding it goes higher, toes find an edge just missed. List `dash` and `crouch` in `controls` for those moves.
@@ -21,18 +21,18 @@ The same for characters, creatures and own models. Always there: a jump pressed 
 | `pound` | crouch in the air; what it lands on hears `pounded` |
 | `slide` | crouch while running: under low things, or jump for a long leap |
 | `stomp` | treads on enemies, not on those tagged `spiky` |
-| `vault` | jump or sprint at low things: over them with a hand on top; a small hop down from high edges |
-| `wallrun` | along a wall that he jumps beside, two steps up one that he jumps at |
-| `climb` | up poles, and up whatever has `climb: true`: ivy, nets, rough rock |
+| `vault` | jump or sprint at low things: over them with a hand on top; a hop down from high edges |
+| `wallrun` | along a wall he jumps beside, two steps up one he jumps at |
+| `climb` | up poles, and up whatever has `climb: true`: ivy, nets, rock |
 | `swing` | hand over hand under bars, round a high bar |
 
-People (`g.character`) in third person do more with the old words: round corners, over the edge backwards with crouch, off a ladder by sliding. Hands and feet hold on, also to what moves.
+People (`g.character`) in third person do more: round corners, over the edge backwards with crouch, off a ladder by sliding. Hands and feet hold on, also to what moves.
 
-`skills: true` is all. Learn one later: `hero.skills.glide = true`; numbers limit or arm it: `glide: 1.4` seconds, `pound: 30` damage. `dashes: 2` in the air. Events carry the names: `on('wall')`, `on('glide')`, `on('dash')`, `on('stomp', (foe) => …)`, `on('jump', (how) => …)` with ground air wall ladder rope rail slide stomp.
+`skills: true` is all. Learn one later: `hero.skills.glide = true`; numbers limit or arm it: `glide: 1.4` seconds, `pound: 30` damage. `dashes: 2` in the air. Events carry the names: `on('wall')`, `on('glide')`, `on('dash')`, `on('stomp', (foe) => …)`, `on('jump', (how) => …)` with ground air wall ladder rope rail slide stomp hook.
 **Side-scrollers**: `camera: 'side'` keeps the hero on a line along x (`plane: false` gives depth). `camera: { mode: 'side', tall: 9 }` shows 9 m from top to bottom; the default suits the hero's size, and phones get closer by themselves. Dashes go eight ways, down and jump drops through thin platforms.
 **Jumps reach**: with `speed` 7, `jump` 2.2 a gap of 5 m, a ledge 3.2 m up with `ledge`; two walls 3 m apart can be climbed for ever.
 
-**To use them on** (more in docs: levels): `g.ladder({ at, h })` · `g.rope({ at: [x, y, z], h })` swings · `g.pole({ at, h })` · `g.bars([x, y, z], [x, y, z])` · `g.bar({ at: [x, y, z] })` · `climb: true` on a body · `g.rail(points)` to grind, `{ hang: true }` a zip line · `g.updraft({ at, h })` lifts gliders · `g.platform({ through: true })`, `{ belt: 3 }`, `{ move }`, `{ falls: true }` · `g.spring` · `g.carry(crate, { damage: 20 })` lifts and throws loose things with interact.
+**To use them on** (more in docs: levels): `g.ladder({ at, h })` · `g.rope({ at: [x, y, z], h })` swings · `g.pole({ at, h })` · `g.bars([x, y, z], [x, y, z])` · `g.bar({ at: [x, y, z] })` · `climb: true` on a body · `g.rail(points)` to grind, `{ hang: true }` a zip line · `g.updraft({ at, h })` lifts gliders · `g.platform({ through: true })`, `{ belt: 3 }`, `{ move }`, `{ falls: true }` · `g.spring` · `g.hook(hero)` flies to posts and swings on rings (docs: rest) · `g.carry(crate, { damage: 20 })` lifts and throws loose things with interact.
 
 ## Against the clock
 ```ts

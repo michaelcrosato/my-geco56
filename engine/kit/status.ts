@@ -137,7 +137,7 @@ export function installStatus(g: Game) {
   P.afflict = function (what, o = {}) {
     const K = known(this, what, 'afflict'), now = g.time; for (const k of this.immune ?? []) known(this, k, 'immune'); check(o, 'AfflictOptions', `${this.label}.afflict`)
     if (!this.alive || this.maxHp <= 0 || this.safe > 0 || this.immune?.includes(what) || (o.from?.team && o.from.team === this.team)) return false
-    const held = what === 'freeze' || what === 'stun', boss = held && this.brain?.kind === 'boss'; if (boss && (this.data.$held ?? 0) > now) return false
+    const held = what === 'freeze' || what === 'stun', boss = held && (this.brain?.kind === 'boss' || this.is('boss')); if (boss && (this.data.$held ?? 0) > now) return false
     const seconds = (o.seconds ?? K.seconds) * (boss ? 1 / 3 : 1); if (!(seconds > 0)) fail(`${this.label}.afflict('${what}'): seconds is ${o.seconds}.`, "Give a time above 0, or end it with e.cure('" + what + "')."); if (boss) this.data.$held = now + seconds + 4
     if (what === 'burn') { end(this, 'freeze'); end(this, 'slow') } if (what === 'freeze') end(this, 'burn')
     const ill = this._ill ??= new Map<StatusName, Ill>(), was = ill.get(what), damage = o.damage ?? K.damage ?? 0

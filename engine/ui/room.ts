@@ -35,6 +35,7 @@ export class Room {
   /** Does somebody stand somewhere? */ has(who: object | string) { return this.held.some((h) => h.who === who) }
   /** Who stands in a part of the screen and matters at least so much, but for some; or who has just this rank. */
   near(area: Box, rank = 0, ...but: (object | string)[]): Box[] { return this.held.filter((h) => h.rank >= rank && !but.includes(h.who) && meet(h, area)) }
+  /** What stays on the screen, and whose it is. */ stays(): readonly (Box & { who: object | string })[] { return this.held.filter((h) => h.stays) }
   just(area: Box, rank: number): Box[] { return this.held.filter((h) => h.rank === rank && meet(h, area)) }
   clear() { this.held = []; this.turn++; this.stood++ }
   /** The free place nearest to the one that is wished for: it lies flush against one of the walls, or is the wish itself. all: everything it must keep clear of, if that is more. */

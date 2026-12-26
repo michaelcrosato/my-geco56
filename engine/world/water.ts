@@ -11,6 +11,7 @@ import { Shader } from '../gpu/shader'
 import type { Uniforms } from '../gpu/wgsl'
 import { Mirror } from '../render/mirror'
 import { NearLamp } from './glow'
+import { Murmur } from './murmur'
 import { bake } from './bake'
 import { overlap, RISE, type Course, type Shore } from './basin'
 import type { WaterKind } from './biomes'
@@ -51,6 +52,8 @@ export interface WaterOptions {
   clear?: number
   /** Speed of the current in metres per second, for streams and rivers. */
   flow?: number
+  /** What a stream sounds like to whoever is near its banks: by itself 'river', and 'fire' for lava. false: nothing. */
+  sfx?: string | false
 }
 interface Look { color: string; deep: string; clear: number; waves: number; ripple: number; foam: number; gloss: number; glow?: string; hot?: number }
 const LOOKS: Record<WaterKind, Look> = {
@@ -127,6 +130,7 @@ export class Water {
     this.open = sea; this.finer = !o.path && kind !== 'lava' && kind !== 'ice' && L.ripple > 0; const m = this.material = new Shader({ name: `water ${kind}`, code: WATER, uniforms: u, transparent: !hot, premultipliedAlpha: true, depthWrite: hot, side: DoubleSide, flags: { BED: !!terrain, SURF: this.most > SURF, SHORE: !!bed.shore, STREAM: !!o.path, ROUND: this.round, SEA: sea, NET: `${fine}.0`, CELL: (RING * 2 / fine).toFixed(3), SWELL: 0, LAVA: hot, GLOWS: !!L.glow, ICE: kind === 'ice' } }); m.userData.skin = true
     this.mesh = new Mesh(o.path ? this.stream(o, bed.line) : bed.shore ? this.disc(bed.shore) : this.box ? this.pool() : net(fine), m); this.mesh.name = m.name; this.mesh.frustumCulled = !!(this.box || o.path); this.mesh.userData.noCollide = this.mesh.userData.noRoof = true
     if (hot) g.scene.add(this.mesh); else pipeline.late.add(this.mesh)
+    if (this.line) this.sounds(this.line, this.wide, o.sfx); else if (o.sfx) fail(`g.water() was given sfx: '${o.sfx}' for water that does not run.`, "Only a stream is heard along its banks: path: [[-30, 10], [30, 8]]. For a pool say where: g.sfx('bubbles', { at: [4, 0, 9], loop: true }).")
     // What the eye sees below the surface: everything further off drowns in the water's colour.
     const veil = this.veil = new Mesh(new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)), new Shader({ name: 'under water', code: UNDER, uniforms: u, transparent: true, premultipliedAlpha: true, depthTest: false, depthWrite: false, flags: { SWELL: 0, COPY: 0 } }))
     veil.frustumCulled = false; veil.renderOrder = 40; veil.matrixAutoUpdate = false; veil.geometry.setDrawRange(0, 0) /* its shader is ready all the same when somebody dives */; veil.userData.noCollide = veil.userData.noRoof = true; pipeline.late.add(veil); this.head(); this.suit(); if (this.finer) this.stir() /* their shaders are asked for while the scene is being built */
@@ -210,9 +214,14 @@ export class Water {
     if (this.box) { const { shore: s, mesh: { position: p, scale } } = this, k = s ? 1 + this.wider / s.r : 1; scale.set(k, 1, k); p.set(s ? s.x * (1 - k) : 0, this.up, s ? s.z * (1 - k) : 0) } // a pool that rises covers more of its banks
     const { air } = g.render.pipeline, c = u.uShallow.value; let below = false
     u.uEyes.value.forEach((q: Vector4, i: number) => { const p = g.render.rigs[i]?.three.position; if (!p) { q.set(0, 1e9, 0, 0); return } const under = p.y < this.level + this.look.waves + 0.3 && p.y < this.height(p.x, p.z) + 0.02; q.set(p.x, p.y, p.z, +under); below ||= under })
-    this.shine(); this.veil.geometry.setDrawRange(0, below ? 3 : 0); if (below && this.kind !== 'lava') air.sea = this.sea.set(c.x, c.y, c.z, this.level); else if (air.sea === this.sea) air.sea = undefined
+    this.shine(); this.murmur?.frame(); this.veil.geometry.setDrawRange(0, below ? 3 : 0); if (below && this.kind !== 'lava') air.sea = this.sea.set(c.x, c.y, c.z, this.level); else if (air.sea === this.sea) air.sea = undefined
   }
   private lamp?: NearLamp
+  private murmur?: Murmur
+  /** @internal It is heard along a line. */
+  sounds(line: readonly { x: number; y?: number; z: number }[], wide: number, sfx?: string | false) {
+    if (sfx === false || this.kind === 'ice' && !sfx) return; const hot = this.kind === 'lava' && !sfx; this.murmur = new Murmur(this.g, line, this.level, { name: sfx || (hot ? 'fire' : 'river'), volume: clamp(0.26 + wide * 0.05, 0.3, 0.75), range: clamp(12 + wide * 2, 14, 32), pitch: hot ? 0.5 : clamp(1.32 - wide * 0.045, 0.9, 1.3) })
+  }
   /** Lava, slime and poison light whoever stands beside them. */
   private shine() {
     const L = this.look; if (!L.glow || !L.hot) return
@@ -222,7 +231,7 @@ export class Water {
     }); this.lamp.frame(this.light, this.kind === 'lava' ? 1.7 : 0.7)
   }
   /** Colour of the light it gives. */ readonly light = new Color()
-  remove() { if (!this.alive) return; this.alive = false; if (this.g.render.pipeline.air.sea === this.sea) this.g.render.pipeline.air.sea = undefined; this.lamp?.remove(); this.u.tFlow.value?.dispose(); this.veil.removeFromParent(); this.veil.geometry.dispose(); this.veil.material.dispose(); this.mesh.removeFromParent(); this.mesh.geometry.dispose(); this.material.dispose(); this.mirror?.dispose(); const { pipeline } = this.g.render; pipeline.needsCopy = Math.max(0, pipeline.needsCopy - this.copies) }
+  remove() { if (!this.alive) return; this.alive = false; this.murmur?.stop(); if (this.g.render.pipeline.air.sea === this.sea) this.g.render.pipeline.air.sea = undefined; this.lamp?.remove(); this.u.tFlow.value?.dispose(); this.veil.removeFromParent(); this.veil.geometry.dispose(); this.veil.material.dispose(); this.mesh.removeFromParent(); this.mesh.geometry.dispose(); this.material.dispose(); this.mirror?.dispose(); const { pipeline } = this.g.render; pipeline.needsCopy = Math.max(0, pipeline.needsCopy - this.copies) }
 }
 const round = (v: number) => Math.round(v * 4096) / 4096, SIGHT = new Sight()
 /** Waves above this height break on the shore; lower water lies calm. */

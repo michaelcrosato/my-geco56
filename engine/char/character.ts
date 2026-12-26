@@ -66,7 +66,7 @@ export interface PlayOptions {
 /** Fallbacks when a skeleton has no such move. */
 const INSTEAD: Record<string, string[]> = {
   idle_alert: ['idle'], sprint: ['run'], run: ['walk'], walk: ['run'], back: ['walk', 'run'], strafe_left: ['walk', 'run'], strafe_right: ['walk', 'run'], crouch: ['idle'], crouch_walk: ['walk'], jump: ['fall', 'idle'], fall: ['jump', 'idle'], land: [], roll: ['dodge'], dodge: ['roll'], attack2: ['attack'], attack3: ['attack2', 'attack'], heavy: ['attack3', 'attack'], punch: ['attack'], punch2: ['punch', 'attack'], spin: ['heavy', 'attack'], stab: ['attack'], dash_attack: ['attack3', 'attack'], kick: ['punch', 'attack'],
-  hit_big: ['hit'], knockdown: ['die'], die2: ['die'], stun: ['idle'], swim: ['walk'], swim_idle: ['idle'], climb: ['walk'], climb_idle: ['climb', 'idle'], ledge_hang: ['glide', 'climb_idle'], ledge_up: ['climb_up', 'jump'], rope_hang: ['glide', 'climb_idle'], zip_hang: ['rope_hang'], wall_slide: ['climb_idle'], rail_stand: ['crouch'], pound: ['slide_loop'], pound_tuck: ['slide_loop'], pound_land: ['land'], glide: ['fall'], slide_loop: ['crouch', 'idle'], carry: ['walk'], push: ['walk'], cast_big: ['cast'], shoot: ['cast', 'attack'], rifle_shoot: ['shoot'], rifle_aim: ['aim'], bow_shoot: ['shoot'], throw: ['attack'], block: ['idle_alert', 'idle'], cheer: ['wave'], dance2: ['dance'], zombie_walk: ['walk'], zombie_idle: ['idle'], zombie_attack: ['attack'],
+  hit_big: ['hit'], knockdown: ['die'], die2: ['die'], stun: ['idle'], swim: ['walk'], swim_idle: ['idle'], climb: ['walk'], climb_idle: ['climb', 'idle'], ledge_hang: ['glide', 'climb_idle'], ledge_up: ['climb_up', 'jump'], rope_hang: ['glide', 'climb_idle'], zip_hang: ['rope_hang'], hook_fly: ['glide', 'fall'], swing_hang: ['rope_hang', 'glide'], wall_slide: ['climb_idle'], rail_stand: ['crouch'], pound: ['slide_loop'], pound_tuck: ['slide_loop'], pound_land: ['land'], glide: ['fall'], slide_loop: ['crouch', 'idle'], carry: ['walk'], push: ['walk'], cast_big: ['cast'], shoot: ['cast', 'attack'], rifle_shoot: ['shoot'], rifle_aim: ['aim'], bow_shoot: ['shoot'], throw: ['attack'], block: ['idle_alert', 'idle'], cheer: ['wave'], dance2: ['dance'], zombie_walk: ['walk'], zombie_idle: ['idle'], zombie_attack: ['attack'],
 }
 /** Finds the shared names among a model's own clip names. */
 const OWN: [string, RegExp][] = [['idle', /idle|stand|breath/i], ['walk', /walk/i], ['run', /run|gallop|sprint|trot/i], ['jump', /jump/i], ['fall', /fall|air/i], ['attack', /attack|bite|punch|headbutt|slash|weapon/i], ['hit', /hit|hurt|damage|rec[ei]+ve/i], ['die', /death|die|dead/i], ['fly', /fly|flap/i], ['swim', /swim/i], ['dance', /dance/i], ['yes', /yes/i], ['no', /^no$/i], ['wave', /wave/i], ['cast', /cast|spell/i], ['roar', /roar|howl/i]]
@@ -182,7 +182,7 @@ export class Character extends Entity {
   can(move: string) { return !!this.clip(move) }
   /** Seconds a move takes, and the moment it strikes. */
   timing(move: string) { const c = this.clip(move); return c ? { seconds: c.dur, hit: c.hit ?? c.dur * 0.4 } : { seconds: 0.5, hit: 0.2 } }
-  /** Plays a move once (or in a loop). Await it to do something after: await hero.play('wave'). */
+  /** Plays a move, once or in a loop: await hero.play('wave'). */
   play(move: string, o: PlayOptions = {}): Promise<void> & { action: Action } {
     check(o, 'PlayOptions', `${this.label}.play`); const c = this.clip(move, true)!, speed = o.seconds ? c.dur / o.seconds : o.speed ?? 1
     let done!: () => void; const p = new Promise<void>((r) => { done = () => { this.g.clock.woke = true; r() } }) as Promise<void> & { action: Action }
@@ -196,10 +196,13 @@ export class Character extends Entity {
     this.mood.show('talk', seconds); this.mood.level = level; const c = this.clip('talk'), going = this.anim.actions.find((a) => a.clip === c && !a.ending)
     if (c && !going && !this.busy && this.pacing < 0.5) { const loop = seconds > c.dur, { action } = this.play('talk', { upper: 0.8, loop }); if (loop) this.g.after(seconds, () => this.anim.stop(action, 0.3)) } return this
   }
-  /** What play() shows now. With a name: that one, if it still plays. */
+  /** What play() shows now, or that move if it still plays. */
   playing(move?: string): string | undefined { const l = this.anim.actions; for (let i = l.length - 1; i >= 0; i--) { const a = l[i]; if (!a.ending && a.name && (!move || a.name === move)) return a.name } return undefined }
-  /** Ends what play() shows. */
-  stop(fade = 0.15) { this.anim.stop(undefined, fade) }
+  /** Ends what play() shows, or only that move. */
+  stop(move?: string | number, fade = 0.15) {
+    if (typeof move === 'number') { fade = move; move = undefined } if (!(fade >= 0) || move !== undefined && typeof move !== 'string') fail(`${this.modelName}.stop() was given ${String(move ?? fade)}.`, "hero.stop() ends every move, hero.stop('dance') that one, hero.stop('dance', 0.4) in 0.4 seconds.")
+    if (move === undefined) this.anim.stop(undefined, fade); else for (const a of [...this.anim.actions]) if (a.name === move) this.anim.stop(a, fade)
+  }
   /** Is a whole-body move playing? */
   get busy() { return !!this._rules.busy || this.anim.actions.some((a) => !a.ending && a.upper < 0.5 && !a.loop) }
 
@@ -209,7 +212,7 @@ export class Character extends Entity {
   get grounded() { return this.mover.grounded }
   /** Flat speed in metres per second. */
   get pacing() { return Math.hypot(this.vel.x, this.vel.z) }
-  /** What it is doing: 'stand', 'run', 'jump', 'fall', 'wall', 'hang', 'climb', 'glide' …. */
+  /** What it is doing: 'run', 'jump', 'wall', 'swing' …. */
   get doing() { return this.skills.doing }
   // By the names of the new moves (motion/law.ts). Hidden from the docs until the new rules know them all.
   /** @internal Does a move, for real and not only to be seen: true if it ran to its end. */ do(move: string, at?: Entity): Promise<boolean> { return this._rules.do?.(move, at) ?? Promise.resolve(false) }
@@ -238,7 +241,7 @@ export class Character extends Entity {
     const d = Math.sqrt(d2) || 1e-3, push = (r - d) * (foes ? 0.08 : 0.35), a = this.weight, b = o.weight, k = b / (a + b), x = d2 < 1e-8 ? 1 : dx / d, z = d2 < 1e-8 ? 0 : dz / d
     this.pos.x += x * push * k; this.pos.z += z * push * k; o.pos.x -= x * push * (1 - k); o.pos.z -= z * push * (1 - k)
   }
-  /** How hard it is to push aside. 0: it is in nobody's way, and nobody is in its. */ weight = 1
+  /** How hard it is to push aside; 0: a ghost. */ weight = 1
   /** Turns its head to a place or an entity, or ahead again. */
   look(at?: Place) { this.watching = at }
   /** @internal What it does while a game moves it by hand. */ get perch() { return this._look.perch }

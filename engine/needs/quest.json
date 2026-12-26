@@ -1,0 +1,35 @@
+{
+ "iconsOf": {
+  ".ward": [
+   "flame",
+   "snowflake",
+   "potion",
+   "hammer",
+   "bomb",
+   "boot_stomp",
+   "thrown_charcoal",
+   "crosshair",
+   "grapple",
+   "broken_shield"
+  ],
+  ".rest": [
+   "campfire"
+  ]
+ },
+ "moves": {
+  ".hook": [
+   "throw"
+  ],
+  ".rest": [
+   "sit_ground"
+  ],
+  "flask": [
+   "drink"
+  ]
+ },
+ "words": {
+  ".rest": [
+   "sfx:fire_ignite"
+  ]
+ }
+}
