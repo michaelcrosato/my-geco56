@@ -93,6 +93,13 @@ test('walls, corners, low roofs and a raft: whatever he does there at three spee
   } assert.deepEqual([...new Set(bad)], []); await clean(s)
 })
 
+test('by name: code has every trick at once, from a stand and at a sprint, and a promise that tells whether it came', async () => {
+  const s = await lawn(), { g, h, api } = s, bad = []; for (const name of ['double', 'triple', 'backflip', 'sideflip', 'whirl', 'spin_jump', 'long', 'dive', 'roll_out', 'pound_jump', 'pound']) for (const fast of [false, true]) {
+    await put(s); if (fast) { g.player.input.set({ dir: { x: 0, z: 1 }, hold: ['sprint'] }); await api.tick(45) } let came, seen = false; void h.do(name).then((x) => { came = x }); for (let k = 0; k < 90; k++) { await api.tick(1); seen ||= h.motion.name === name; if (k === 10) g.player.input.free() }
+    if (came !== seen || came !== (name !== 'pound' /* that begins in the air */)) bad.push(`${name}${fast ? ' at a sprint' : ''}: ${came}, seen: ${seen}`)
+  } assert.deepEqual(bad, []); await clean(s)
+})
+
 test('from head to head: springy, hard or soft ones, four in a row without a step between them, each sound higher than the last; and it hurts them', async () => {
   const s = await lawn(`for (let k = 0; k < 4; k++) { const e: any = g.box({ pos: [0, 0.5, 4.6 + k * 3.62], size: [0.8, 1, 0.8], hp: 1000, body: k % 2 ? 'none' : 'static' }); e.height = 1; e.radius = 0.4 }`), { g } = s, trod = [], tones = [], sfx = g.sfx; g.sfx = (n, o) => { if (n === 'bounce') tones.push(o.pitch); return sfx.call(g, n, o) }; s.h.on('stomp', (o) => trod.push(o))
   await run(s, 'run 0.4, jump 2.9, until land'); assert.equal(trod.length, 4); assert.ok(tones.every((x, i) => !i || x > tones[i - 1]), `${tones}`); assert.ok(trod.every((o) => o.hp === 980)); await put(s); await run(s, 'run 0.4, jump 0.35, until stomp'); assert.ok(tones.at(-1) < tones[1], 'on the ground it starts anew'); g.sfx = sfx; await clean(s)
