@@ -383,11 +383,15 @@ fn shade(surface: Surface, p: Spot) -> vec3f {
   var s = surface; let px = floor(p.clip.xy); let bend = max(abs(dpdx(p.flat)), abs(dpdy(p.flat))); s.rough = min(max(s.rough, 0.045) + max3(bend), 1.0); s.coatRough = min(max(s.coatRough, 0.045) + max3(bend), 1.0);
   var back = vec2f(0, 1); if (s.matt < 0.5) { back = dfg(s.rough, saturate(dot(s.normal, p.view))); } // before a level smooths what is finer than a pixel: each wave still mirrors as much as its slope says
 #if LEVEL
-  let room = lvEnter(&s, p, px); if (room.gone) { return vec3f(0); }
+  let room = lvEnter(&s, p, px); if (room.gone) { return vec3f(0); } let closed = room.roof && lv.more.w < 0.0; // a place with a roof of its own has lamps and windows; sun and sky are for what stands outside
 #endif
   let nv = saturate(dot(s.normal, p.view)); let f0 = mix(vec3f(0.04), s.albedo, s.metal); s.again = f0 * (1.0 / max(back.x + back.y, 0.05) - 1.0); var dull = vec3f(0); var shiny = vec3f(0);
 #if SUN
+#if LEVEL
+  if (!closed && g.sunColor.r + g.sunColor.g + g.sunColor.b > 0.0) {
+#else
   if (g.sunColor.r + g.sunColor.g + g.sunColor.b > 0.0) {
+#endif
     var lit = mean(sunAt(p.shadeAt, p.flat, p.slope, p.depth, px), px, p.perPixel) * cloudAt(p.at.xz); lightFrom(s, p, g.sunDir, g.sunColor * lit, f0, &dull, &shiny);
 #if BOTH && (CUT || A2C) // what is cut out of a thin sheet lets the sun shine through, as leaves do: warmer and greener than it was. Those with s.leaf have a rule of their own.
     if (s.matt < 0.5 && s.leaf <= 0.0) { dull += g.sunColor * lit * s.albedo * vec3f(1.15, 1.05, 0.55) * (1.0 - s.metal) / PI * saturate(0.12 - dot(s.normal, g.sunDir)) * (0.45 + 0.75 * pow2(saturate(-dot(p.view, g.sunDir)))); }
@@ -408,6 +412,9 @@ fn shade(surface: Surface, p: Spot) -> vec3f {
   var see = 1.0; var tone = vec3f(1);
 #if ROOF && !NO_COVER
   see = skyAt(p.at, p.flat);
+#if LEVEL
+  if (closed) { see = 1.0; }
+#endif
 #endif
 #if LEVEL
   var around = lvAround(room, s, p, nv, &tone);

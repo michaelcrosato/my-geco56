@@ -52,6 +52,7 @@ async function open(bytes: Bytes): Promise<Card> {
 async function webgpu(canvas: HTMLCanvasElement): Promise<Card | null> {
   const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }).catch(() => null); if (!adapter) return null
   const requiredLimits: Record<string, number> = {}; for (const k of LIMITS) { const v = (adapter.limits as any)[k]; if (typeof v === 'number') requiredLimits[k] = v }
+  if (tool.hold) delete requiredLimits.maxSampledTexturesPerShaderStage // a shader that reads more than 16 pictures would be drawn here and refused by many a phone: whoever tests a game is told
   const device = await adapter.requestDevice({ label: 'geco', requiredFeatures: WANTED.filter((f) => adapter.features.has(f)), requiredLimits }), context = canvas.getContext('webgpu'); if (!context) { device.destroy(); return null }
   const { vendor = '', architecture = '', description = '' } = adapter.info ?? {}, who = `${vendor} ${architecture} ${description}`.toLowerCase(), software = /swiftshader|llvmpipe|basic render|microsoft/.test(who) || !!(adapter as any).isFallbackAdapter || !!(adapter.info as any)?.isFallbackAdapter, phone = phoneLike(), has = (f: string) => device.features.has(f as GPUFeatureName)
   const o = { device, format: navigator.gpu.getPreferredCanvasFormat(), alphaMode: 'opaque' as const, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC }; let glow = !!(tool.glow ?? (!tool.hold && display?.matches))

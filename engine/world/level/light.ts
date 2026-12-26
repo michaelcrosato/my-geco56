@@ -33,7 +33,7 @@ export interface LightPlan {
   lamps: LevelLamp[]; panes: SkyPane[]; lows: Low[]; posts: { x: number; z: number; r: number; round: boolean; floor: number }[]
   /** Average colours of floor, walls and ceiling, room by room. */ colors: [Color, Color, Color][]
   /** Rooms under the sky, which lights them itself: only their lamps are worked out here. */ outside: boolean[]
-  /** No sky above anything. */ closed: boolean
+  /** No sky above anything. */ closed: boolean; /** It stands on a land. */ land: boolean
   /** How much of the soft light the look leaves: what lamps give through it has to be so much stronger. */ much: number
   /** Extra light everywhere, so that no corner is black. */ fill: Color
   /** How bright the darkest corner of a room is, as a share of the whole room. */ lift: number
@@ -63,6 +63,8 @@ export class Lighting {
     for (const q of p.posts) if (q.floor === f) D.box(q.x, q.z, q.r, q.r, q.round)
     this.shadows(f, g, h)
     const inside = new Uint8Array(nx * ny), high = new Uint16Array(nx * ny).fill(half(1 + p.tall)); for (let j = 0; j < L.M; j++) for (let i = 0; i < L.N; i++) { const kind = L.kind[j * L.N + i]; if (kind === VOID) continue; const room = L.room[j * L.N + i], sky = room < 0 ? !p.closed : p.outside[room]; for (let z = Math.round((L.zs[j] - z0) * k); z < Math.round((L.zs[j + 1] - z0) * k); z++) inside.fill(sky ? 1 : 2, z * nx + Math.round((L.xs[i] - x0) * k), z * nx + Math.round((L.xs[i + 1] - x0) * k)) }
+    // On a land the outer half of a wall lies outside, or the grass at its foot would stand in the light of the room.
+    if (p.land) for (let j = 0; j < L.M; j++) for (let i = 0; i < L.N; i++) if (L.kind[j * L.N + i] === VOID) { const r = Math.max(1, Math.round(L.thick * k * 0.5)); for (let z = Math.max(0, Math.round((L.zs[j] - z0) * k) - r); z < Math.min(ny, Math.round((L.zs[j + 1] - z0) * k) + r); z++) for (let x = Math.max(0, Math.round((L.xs[i] - x0) * k) - r); x < Math.min(nx, Math.round((L.xs[i + 1] - x0) * k) + r); x++) if (w[z * nx + x] < 0) inside[z * nx + x] = 0 }
     // One more than the height of the ceiling; walls take that of the room beside them.
     if (p.talls.some((t) => t !== p.tall)) for (let j = 0; j < L.M; j++) for (let i = 0; i < L.N; i++) { const room = L.room[j * L.N + i]; if (room < 0 || L.kind[j * L.N + i] <= SOLID) continue; const v = half(1 + p.talls[room]), w = Math.max(1, Math.round(L.thick * k * 0.5)); for (let z = Math.max(0, Math.round((L.zs[j] - z0) * k) - w); z < Math.min(ny, Math.round((L.zs[j + 1] - z0) * k) + w); z++) high.fill(v, z * nx + Math.max(0, Math.round((L.xs[i] - x0) * k) - w), z * nx + Math.min(nx, Math.round((L.xs[i + 1] - x0) * k) + w)) }
     const base = f * ny * nx * 4; for (let i = 0; i < nx * ny; i++) { const o = base + i * 4; data[o] = near(w[i]); data[o + 1] = near(g[i]); data[o + 2] = near(h[i]); data[o + 3] = inside[i] === 2 ? high[i] : inside[i] ? 0x3800 : 0 }
@@ -137,6 +139,12 @@ export class Lighting {
   strength(power: number) { return this.isOut ? clamp(1.25 - power * 1.7) : power }
   /** Uploads rows of the plan. */
   private send(row: number, rows: number) { if (!this.map) return; const n = this.nx * 4; if (this.sent) this.map.addUpdateRange(row * n, rows * n); this.map.needsUpdate = true }
+  private over = false
+  /** One more plan below the lamps, there from the first time that somebody looks from above: how high everything may stand and how bright it is, before and after a change, a byte each (cut.ts). In a picture of its own it would be one too many for the ground of a land: see Hook.corners. */
+  cut(D: Uint8Array) {
+    const { nx, ny, map } = this, n = nx * ny * 4; if (!this.over) { const d = new Uint16Array(this.data.length + n); d.set(this.data); this.data = map.image.data = d; map.image.height += ny; map.clearUpdateRanges(); this.over = true; this.sent = false }
+    const at = this.data.length - n; for (let i = 0; i < n; i++) this.data[at + i] = half(D[i] / 255); this.send(at / nx / 4, ny)
+  }
   /** How dark it is outside. */ night = 1
   private was = 1; private shaky = -1
   /** @internal Writes the lamps again after they have changed. While the power falls or comes back every lamp stutters on its own. */

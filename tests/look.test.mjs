@@ -87,7 +87,7 @@ test('the backdrop fades by itself for the side camera and where a device cannot
 
 test('lava and crystals light the ground beside them, follow what is dug or mined, and light who stands there', async () => {
   const s = await play(`g.world({ biome: 'meadow', time: 'night', trees: 0, details: 0, grass: 0, landmarks: false, paths: false, water: false, flat: [{ at: [0, 0], r: 60 }] }); g.scatter('crystal', { count: 1, from: [-20, 0], r: 0.05, tag: 'gem' }); g.character('knight_m', { control: true, pos: [9, 0], rot: 0 })`)
-  const at = (x, z) => s.eval((g, [x, z]) => { const t = g.land.terrain, m = t.uniforms.tShine.value; if (!m) return 0; const k = (Math.round(t.at(z)) * t.N + Math.round(t.at(x))) * 4, d = m.image.data; return Math.max(d[k], d[k + 1], d[k + 2]) }, [x, z])
+  const at = (x, z) => s.eval((g, [x, z]) => { const t = g.land.terrain, k = (Math.round(t.at(z)) * t.N + Math.round(t.at(x))) * 4, d = t.shine; return Math.max(d[k], d[k + 1], d[k + 2]) }, [x, z])
   await s.run(0.5); const gem = await s.eval((g) => { const p = g.find('gem').pos; return [p.x, p.z] }); assert.ok(await at(gem[0] + 1, gem[1]) > 40, 'crystals shine'); assert.equal(await at(20, 0), 0)
   await s.eval((g) => { g.water({ kind: 'lava', area: { at: [14, 0], r: 4 } }) }); await s.run(0.6); const edge = await s.eval((g) => { const w = g.water.all[0]; return 14 - w.shore.reach(Math.PI) })
   const near = await at(edge - 1, 0), far = await at(edge - 5, 0); assert.ok(near > far && far > 0, `${near} beside the lava, ${far} four metres on`); assert.equal(await at(edge - 12, 0), 0); assert.ok(await s.eval((g) => g.render.lamps.some((l) => l.alive && l.enabled && l.power > 0.3)), 'a lamp for the people')
