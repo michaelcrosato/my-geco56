@@ -224,8 +224,8 @@ fn sunPlain(at: vec3f, depth: f32) -> f32 { if (depth >= g.sunParts.y) { return 
 
 part('lamps', /* wgsl */`
 #include globals, maths
-/// A lamp: kind 0 shines all around, 1 is a cone, 2 a hand torch. Its light stays inside the box lo … hi.
-struct Lamp { at: vec3f, range: f32, color: vec3f, decay: f32, dir: vec3f, outer: f32, lo: vec3f, inner: f32, hi: vec3f, kind: f32, shade: f32, m0: f32, m1: f32, m2: f32 }
+/// A lamp: kind 0 shines all around, 1 is a cone, 2 a hand torch. Its light stays inside the box lo … hi. 3 stands in a room and shines out of its window, which has the corners lo and hi and is deep metres before it.
+struct Lamp { at: vec3f, range: f32, color: vec3f, decay: f32, dir: vec3f, outer: f32, lo: vec3f, inner: f32, hi: vec3f, kind: f32, shade: f32, deep: f32, m1: f32, m2: f32 }
 #if GL
 struct LampList { list: array<Lamp, 16> }
 @group(0) @binding(3) var<uniform> lampList: LampList;
@@ -271,7 +271,14 @@ fn glowOf(light: vec3f, d2: f32, range: f32, wet: f32) -> vec3f { let r = 0.3 + 
 fn beamOf(light: vec3f) -> vec3f { let l = max3(light); return light * (l / (l + 4.0)); }
 /// The light of a lamp at a place: its colour times strength. dir gets the way to the lamp.
 fn lampLight(l: Lamp, at: vec3f, n: vec3f, dir: ptr<function, vec3f>) -> vec3f {
-  let v = l.at - at; let d = length(v); *dir = v / max(d, 1e-5); if ((d >= l.range && l.range > 0.0) || any(at < l.lo) || any(at > l.hi)) { return vec3f(0); }
+  let v = l.at - at; let d = length(v); *dir = v / max(d, 1e-5);
+#if CONES
+  if (l.kind > 2.5) { // a picture of the window on whatever stands before it, less sharp the further away that is
+    let ahead = dot(v, l.dir); if (ahead <= l.deep || d >= l.range) { return vec3f(0); } let q = l.at - v * (l.deep / ahead); let soft = 0.012 + 0.1 * (1.0 - l.deep / ahead); let half = (l.hi - l.lo) * 0.5; let off = abs(q - l.lo - half); let e = off - half - abs(l.dir) * 1e3; let s = saturate(0.5 - e / (2.0 * soft));
+    let across = vec2f(dot(off, 1.0 - abs(l.dir) - vec3f(0, 1, 0)), abs(q.y - l.lo.y - half.y * 1.1)); let bar = 1.0 - 0.75 * smoothstep(0.03 + soft * 0.5, 0.012, min(across.x, across.y)) * (0.04 / (0.04 + soft)); return l.color * (s.x * s.y * s.z * bar * fall(d, l.range, 1.7));
+  }
+#endif
+  if ((d >= l.range && l.range > 0.0) || any(at < l.lo) || any(at > l.hi)) { return vec3f(0); }
 #if !CONES
   return l.color * fall(d, l.range, l.decay);
 #else

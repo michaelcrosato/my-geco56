@@ -29037,6 +29037,11 @@
      "optional": true,
      "doc": "Set false for no roof: courtyards and ruins under the sky. From above, ceilings are never drawn."
     },
+    "outside": {
+     "type": "boolean | OutsideOptions",
+     "optional": true,
+     "doc": "Its face to the land: { walls: 'brick', roof: 'thatch', color: '#c9b08a' }. By itself every style has one that suits it wherever it stands on a g.world or a g.plane; false for bare walls."
+    },
     "cut": {
      "type": "boolean",
      "optional": true,
@@ -30416,6 +30421,71 @@
      "type": "[number, number]",
      "optional": true,
      "doc": "Metres: [width, depth], for a rectangle instead of a circle."
+    }
+   }
+  },
+  "OutsideOptions": {
+   "doc": "",
+   "props": {
+    "walls": {
+     "type": "WallName",
+     "optional": true,
+     "doc": "What the walls are made of."
+    },
+    "roof": {
+     "type": "RoofName",
+     "optional": true,
+     "doc": "What covers it; 'flat' has a parapet, 'battlements' are for castles."
+    },
+    "shape": {
+     "type": "ShapeName",
+     "optional": true,
+     "doc": "Shape of the roof: 'gables', 'hips' on all sides, 'half' for hips over low gables, a round 'vault', or 'flat'."
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Colour of the walls."
+    },
+    "top": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Colour of the roof."
+    },
+    "trim": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Colour of window frames, shutters and the edges of the roof."
+    },
+    "chimneys": {
+     "type": "number",
+     "optional": true,
+     "doc": "Chimneys: how many. A hearth inside always has one, and it smokes while the fire burns."
+    },
+    "shutters": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Shutters beside the windows."
+    },
+    "bars": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Bars before the windows."
+    },
+    "porch": {
+     "type": "PorchName",
+     "optional": true,
+     "doc": "What stands before the main door: 'porch', 'hood', a 'portico' of columns, or 'none'."
+    },
+    "sign": {
+     "type": "string",
+     "optional": true,
+     "doc": "Words over the main door: 'The Gilded Goose'."
+    },
+    "seed": {
+     "type": "string | number",
+     "optional": true,
+     "doc": "Same seed, same face. Default the level's."
     }
    }
   },
@@ -39442,6 +39512,10 @@
    "is": "[number, number, number] | [number, number] | { x: number; y: number; z: number } | { pos: Vector3 }",
    "doc": "A place: [x, y, z], [x, z] (on the ground), a Vector3, or anything with a pos."
   },
+  "PorchName": {
+   "is": "'none' | 'porch' | 'hood' | 'portico'",
+   "doc": ""
+  },
   "PowerKind": {
    "is": "'auto' | 'shield' | 'double' | 'steal'",
    "doc": ""
@@ -39462,6 +39536,10 @@
    "is": "'ring' | 'road' | 'fall'",
    "doc": ""
   },
+  "RoofName": {
+   "is": "'clay' | 'metal' | 'flat' | 'iron' | 'tiles' | 'slate' | 'shingles' | 'thatch' | 'copper' | 'turf' | 'battlements'",
+   "doc": ""
+  },
   "RoomKind": {
    "is": "'auto' | 'none' | 'room' | 'hall' | 'cathedral' | 'cave' | 'outdoor' | 'tunnel'",
    "doc": ""
@@ -39480,6 +39558,10 @@
   },
   "Season": {
    "is": "'spring' | 'summer' | 'autumn' | 'winter'",
+   "doc": ""
+  },
+  "ShapeName": {
+   "is": "'vault' | 'flat' | 'gables' | 'hips' | 'half'",
    "doc": ""
   },
   "Side": {
@@ -39597,6 +39679,10 @@
   "VoiceName": {
    "is": "'heart' | 'sarah' | 'sky' | 'bella' | 'aoede' | 'nova' | 'kore' | 'nicole' | 'emma' | 'isabella' | 'michael' | 'puck' | 'fenrir' | 'echo' | 'onyx' | 'santa' | 'george' | 'fable' | 'daniel' | 'lewis'",
    "doc": "Recorded voices, by first name."
+  },
+  "WallName": {
+   "is": "'stone' | 'blocks' | 'planks' | 'plaster' | 'boards' | 'logs' | 'timber' | 'brick' | 'sandstone' | 'concrete' | 'iron' | 'panels'",
+   "doc": ""
   },
   "WaterKind": {
    "is": "'river' | 'slime' | 'ice' | 'lava' | 'lake' | 'ocean' | 'swamp' | 'toxic'",

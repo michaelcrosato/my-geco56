@@ -46,6 +46,19 @@ export function curve(h: { s0: number; s1: number; y0: number; y1: number; top: 
 }
 const at = (r: Run, s: number, y: number, d: number): P3 => [r.x + r.dx * s + r.nx * d, y, r.z + r.dz * s + r.nz * d]
 
+/** Metres along a wall in the world, so that bricks go on from one face to the next. */
+export const along = (r: Run, s: number) => (r.x + r.dx * s) * r.dx + (r.z + r.dz * s) * r.dz
+/** A piece of wall from a to b along its run, d metres before it, with its openings left out. */
+export function wallFace(S: Sheet, r: Run, a: number, b: number, y0: number, y1: number, d: number, holes: { s0: number; s1: number; y0: number; y1: number; top: HoleTop }[]) {
+  const n: P3 = [r.nx, 0, r.nz], u = (s: number) => along(r, s), rect = (s0: number, s1: number, l: number, h: number) => { if (s1 - s0 > 1e-4 && h - l > 1e-4) S.quad(at(r, s0, l, d), at(r, s1, l, d), at(r, s1, h, d), at(r, s0, h, d), n, [u(s0), l, u(s1), l, u(s1), h, u(s0), h]) }; let x = a
+  for (const h of holes) {
+    if (h.y1 <= y0 || h.y0 >= y1 || h.s1 <= a || h.s0 >= b) continue; rect(x, h.s0, y0, y1); rect(h.s0, h.s1, y0, Math.min(y1, h.y0)); const c = curve(h)
+    for (let i = 0; i + 1 < c.length; i++) { const [s0, a0] = c[i], [s1, a1] = c[i + 1], l0 = Math.max(y0, a0), l1 = Math.max(y0, a1); if (y1 - Math.min(l0, l1) < 1e-4) continue; S.quad(at(r, s0, l0, d), at(r, s1, l1, d), at(r, s1, Math.max(y1, l1), d), at(r, s0, Math.max(y1, l0), d), n, [u(s0), l0, u(s1), l1, u(s1), y1, u(s0), y1]) }
+    x = h.s1
+  }
+  rect(x, b, y0, y1)
+}
+
 /** So deep do outer walls go into the ground: land beside a house is never quite level, and through the smallest slit one sees the lit floor inside. */
 const FOOT = 0.5
 export class Shell {
@@ -94,24 +107,14 @@ export class Shell {
     }
     for (const m of paint?.yard && bands === paint.yard ? [] : paint?.moldings ?? k.moldings) if (r.room >= 0 || m.outside || (up && Math.max(...m.pts.map((p) => p[1])) > k.tall * 0.6)) this.sweep(r, y, tall, m)
   }
-  /** Metres along the wall in world space, so that bricks go on from one face to the next. */
-  private u(r: Run, s: number) { return (r.x + r.dx * s) * r.dx + (r.z + r.dz * s) * r.dz }
+  private u(r: Run, s: number) { return along(r, s) }
   /** One sheet in thirty is gone where a place is worn: never beside a door or in a corner, and only low, where things seldom hang. */
   private lost(r: Run, s: Surf, y0: number, y1: number, d: number, band: number, of: number) {
     const wear = this.o.wear ?? 0; if (!s.plate || wear < 0.3 || r.room < 0 || band || r.kind !== FLOOR) return; const w = s.plate[0], first = this.u(r, 0), dir = r.dx + r.dz, top = of > 1 ? y1 : y0 + 1.15
     for (let k = Math.ceil(Math.min(first * dir, (first + r.len) * dir) / w); k < Math.floor(Math.max(first * dir, (first + r.len) * dir) / w); k++) { const a = (k * w - first * dir) * dir, s0 = Math.min(a, a + w * dir) + 0.05, s1 = s0 + w - 0.1, dice = Math.abs(Math.sin(k * 127.1 + r.x * 31.7 + r.z * 74.7 + r.nx * 9.3) * 43758.55) % 1; if (dice > 0.045 * wear || s0 < 0.4 || s1 > r.len - 0.4 || r.holes.some((h) => s1 > h.s0 - 0.3 && s0 < h.s1 + 0.3)) continue; const q = { r, s0, s1, y0: y0 + 0.16, y1: top - 0.06, d, s }; this.gaps.push(q); gap(this, q); return { ...q, top: 'flat' as HoleTop } }
   }
   /** A piece of wall with its openings left out. */
-  face(r: Run, a: number, b: number, y0: number, y1: number, d: number, s: Surf, lost?: { s0: number; s1: number; y0: number; y1: number; top: HoleTop }) {
-    if (y1 - y0 < 1e-4) return; const S = this.sheet(s, r.room), n: P3 = [r.nx, 0, r.nz], rect = (s0: number, s1: number, l: number, h: number) => { if (s1 - s0 > 1e-4 && h - l > 1e-4) S.quad(at(r, s0, l, d), at(r, s1, l, d), at(r, s1, h, d), at(r, s0, h, d), n, [this.u(r, s0), l, this.u(r, s1), l, this.u(r, s1), h, this.u(r, s0), h]) }
-    let x = a
-    for (const h of lost ? [...r.holes, lost].sort((p, q) => p.s0 - q.s0) : r.holes) {
-      if (h.y1 <= y0 || h.y0 >= y1) continue; rect(x, h.s0, y0, y1); rect(h.s0, h.s1, y0, Math.min(y1, h.y0)); const c = curve(h)
-      for (let i = 0; i + 1 < c.length; i++) { const [s0, a0] = c[i], [s1, a1] = c[i + 1], l0 = Math.max(y0, a0), l1 = Math.max(y0, a1); if (y1 - Math.min(l0, l1) < 1e-4) continue; S.quad(at(r, s0, l0, d), at(r, s1, l1, d), at(r, s1, Math.max(y1, l1), d), at(r, s0, Math.max(y1, l0), d), n, [this.u(r, s0), l0, this.u(r, s1), l1, this.u(r, s1), y1, this.u(r, s0), y1]) }
-      x = h.s1
-    }
-    rect(x, b, y0, y1)
-  }
+  face(r: Run, a: number, b: number, y0: number, y1: number, d: number, s: Surf, lost?: { s0: number; s1: number; y0: number; y1: number; top: HoleTop }) { if (y1 - y0 >= 1e-4) wallFace(this.sheet(s, r.room), r, a, b, y0, y1, d, lost ? [...r.holes, lost].sort((p, q) => p.s0 - q.s0) : r.holes) }
   /** Runs a profile along a wall, mitred at the corners and stopped at doorways. */
   private sweep(r: Run, y: number, tall: number, m: Molding) {
     const S = this.sheet(m.s, r.room), pts = m.pts.map(([d, h]) => [d, y + (h < 0 || Object.is(h, -0) ? tall + h : h)] as [number, number]), lo = Math.min(...pts.map((p) => p[1])), hi = Math.max(...pts.map((p) => p[1])), parts: [number, number, Run['left'] | 'cut', Run['left'] | 'cut'][] = []; let x = 0, left: Run['left'] | 'cut' = r.left
@@ -139,6 +142,7 @@ export class Shell {
     const F = o.frame, line: [number, number][] = [[h.s0, y0], ...top, [h.s1, y0]].filter((q, i, l) => !i || Math.hypot(q[0] - l[i - 1][0], q[1] - l[i - 1][1]) > 1e-5) as any, outward = (i: number) => { const a = line[i], b = line[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l] }, Q = this.sheet(F.s, room)
     const outer = line.map((q, i) => { const a = outward(Math.max(0, i - 1)), b = outward(Math.min(line.length - 2, i)), m = [a[0] + b[0], a[1] + b[1]], l = Math.hypot(m[0], m[1]) || 1, cos = Math.max(0.5, (m[0] * a[0] + m[1] * a[1]) / l); return [q[0] + m[0] / l * F.w / cos, q[1] + m[1] / l * F.w / cos] as [number, number] })
     for (const side of [-1, 1]) {
+      if (!this.o.outside && this.read.storeys[c.floor].kind(c.col + n[0] * side, c.row + n[1] * side) === 'void') continue // the house has its own
       const d0 = side * t, d1 = side * (t + F.out), nf: P3 = [n[0] * side, 0, n[1] * side], front = side * sign > 0; let u = 0
       for (let i = 0; i + 1 < line.length; i++) {
         const a = line[i], b = line[i + 1], A = outer[i], B = outer[i + 1], len = Math.hypot(b[0] - a[0], b[1] - a[1]), o2 = outward(i), no: P3 = [along[0] * o2[0], o2[1], along[1] * o2[0]], ni: P3 = [-no[0], -no[1], -no[2]], q = (w: P3, x: P3, y2: P3, z: P3, nn: P3, uv: [number, number, number, number, number, number, number, number], f: boolean) => f ? Q.quad(w, x, y2, z, nn, uv) : Q.quad(x, w, z, y2, nn, [uv[2], uv[3], uv[0], uv[1], uv[6], uv[7], uv[4], uv[5]])
