@@ -66,7 +66,7 @@ function wall(y: Yard) {
 }
 function trees(g: Game) {
   const put = (name: string, x: number, z: number, scale: number) => g.land!.plants.put(name, x, z, g.rng, { scale })
-  for (const [i, z] of [-11, -3, 5, 13, 21, 29].entries()) put(i % 2 ? 'poplar' : 'birch', 41.6 + (i % 2) * 0.5, z, 0.85 + (i % 3) * 0.08)
+  for (const [i, z] of [-3, 5, 13, 21, 29].entries()) put(i % 2 ? 'birch' : 'poplar', 42.1 - (i % 2) * 0.5, z, 0.85 + ((i + 1) % 3) * 0.08) // none before the lane of doors
   for (const [x, z, s] of [[-38, -9, 1], [-39.5, -3, 0.85], [-37.4, 3.4, 1.05], [-40.2, 8.6, 0.9]]) put('apple', x, z, s)
   put('oak', HILL.at[0] - 3.4, HILL.at[1] + 3.6, 0.95); put('willow', -41, -15.6, 0.8)
 }

@@ -13,6 +13,9 @@ import { angleTo, clamp, toColor, toVec, yawOf, type Place, type Tint } from '..
 import { Streaks, type Streak } from './shots'
 import { Character } from '../char/character'
 import { heldObject, type Held } from '../char/held'
+import { guess, type How } from '../char/motion/knobs'
+import type { Use } from '../char/motion/work'
+import type { Maker } from '../char/skills'
 import { installStatus, leave, type Leaves } from './status'
 import { locks } from './lock'
 import { openAt } from '../ai/body'
@@ -269,6 +272,10 @@ export interface UseOptions {
   riding?: boolean
   /** Return false to say it cannot be used now. */
   when?: (who: any) => boolean
+  /** How people work it with their hands: 'lever', 'valve', 'chest' …. Left out, it follows from the label, the name and the parts of the thing, and your run moves what has to move. Said, the part under the hand moves by itself: that called arm or lever, wheel, crank, button, lid, drawer. false: no hand goes there. */
+  how?: How | false
+  /** Where a hand goes, seen from the thing in metres: [0, 1.1, 0.2]. Default: that part, else the near side of it at the height of a hand. */
+  grip?: [number, number, number]
   /** What is still missing, said to whoever tries: needs: () => !s.key && 'It is *locked*.' Nothing then: it works. */
   needs?: (who: any) => string | false | undefined
   /** What happens. */
@@ -290,7 +297,7 @@ export interface ZoneOptions {
   once?: boolean
   tag?: string | string[]
 }
-interface Usable { e: Entity; o: UseOptions; done: boolean }
+interface Usable { e: Entity; o: UseOptions; done: boolean; /** How hands work it, once it was asked. */ how?: How }
 
 declare module '../game' {
   interface Game {
@@ -446,7 +453,7 @@ export const combatPlugin: Plugin = {
       })
     }
     const usable: Usable[] = (this as any).usable = []; (g as any)._usable = usable; g._fight = (e, dt) => fights(g, e, dt)
-    g.use = (e, o) => { check(o, 'UseOptions', 'g.use'); if (e instanceof LevelThing) e = e.entity; if (!(e instanceof Entity)) fail('g.use() needs an entity first.', "Example: g.use(g.prop('chest', { pos: [4, 2] }), { label: 'Open', run: (who) => … })."); if (!g.inputs.index.has(o.action ?? 'interact')) fail(`g.use() needs the "${o.action ?? 'interact'}" action, which this game does not have.`, `Add it: game({ controls: { ${o.action ?? 'interact'}: true, … } }).`); const one = { e, o, done: false }, remove = () => { const i = usable.indexOf(one); if (i >= 0) usable.splice(i, 1) }; usable.push(one); e.on('remove', remove); return { remove } }
+    g.use = (e, o) => { check(o, 'UseOptions', 'g.use'); if (e instanceof LevelThing) { const { size } = e; e = e.entity; e.data.$size ??= size } if (!(e instanceof Entity)) fail('g.use() needs an entity first.', "Example: g.use(g.prop('chest', { pos: [4, 2] }), { label: 'Open', run: (who) => … })."); if (!g.inputs.index.has(o.action ?? 'interact')) fail(`g.use() needs the "${o.action ?? 'interact'}" action, which this game does not have.`, `Add it: game({ controls: { ${o.action ?? 'interact'}: true, … } }).`); const one = { e, o, done: false }, remove = () => { const i = usable.indexOf(one); if (i >= 0) usable.splice(i, 1) }; usable.push(one); e.on('remove', remove); return { remove } }
     g.zone = (o) => {
       check(o, 'ZoneOptions', 'g.zone'); const e = new Entity(g, { pos: o.pos, tag: o.tag, data: { $zone: o.by ?? 'player' } }), inside = new Set<Entity>(), by = o.by ?? 'player', s = o.size, r = o.r ?? (s ? 0 : 2)
       const watch = (dt: number) => {
@@ -480,7 +487,9 @@ export const combatPlugin: Plugin = {
       if (w.hiding) { if (p.data.$use !== OUT_OF) { p.data.$use = OUT_OF; g.emit('usable', p, { entity: w.hiding, label: t`Get out` /* button: of a locker, from under a bed, max 14 */, action: 'interact', hiding: true }) } continue }
       for (const u of usable) { if (u.done || !u.e.alive || seated && !u.o.riding || (u.o.when && !u.o.when(w))) continue; const d = gapTo(w, u.e); if (d > (u.o.r ?? 2.2) || Math.abs(standing(u.e).y - standing(w).y) > 2.4 || walled(g, w, u.e)) continue; const s = (p.input.view === 'first' ? aside(w, u, d) - (p.data.$use === u ? 0.08 : 0) : d - (w.forward.dot(w.dirTo(u.e)) > 0.2 ? 1 : 0) - (u.o.prefer ?? (u.e.actor ? 1 : 0))) - (p.data.$want === u.e ? 9 : 0); if (s < bs) { bs = s; best = u } }
       const was = p.data.$use as Usable | undefined; if (best !== was) { p.data.$use = best; g.emit('usable', p, best ? { entity: best.e, label: best.o.label ?? t`Use` /* button: something in the world, max 14 */, action: best.o.action ?? 'interact', hold: best.o.hold, got: best.o.hold ? () => ringOf(best, p) : undefined } : null) }
-      if (!best) continue; const a = best.o.action ?? 'interact'; p.input._own = true; if (p.data.$let) { if (p.input.down(a)) p.data.$let = g.time; if (g.time - p.data.$let < 0.3) { p.input._own = false; continue } p.data.$let = 0 } const lacks = best.o.needs?.(w); if (lacks) { if (p.input.pressed(a, 0.15)) refuse(g, p, best.e, lacks); p.input._own = false; continue } const go = best.o.hold ? ring(g, p, best, a, best.o.hold, dt) : p.input.pressed(a, 0.15); p.input._own = false
+      if (!best) continue; const a = best.o.action ?? 'interact'; p.input._own = true; if (p.data.$let) { if (p.input.down(a)) p.data.$let = g.time; if (g.time - p.data.$let < 0.3) { p.input._own = false; continue } p.data.$let = 0 } const lacks = best.o.needs?.(w); if (lacks) { if (p.input.pressed(a, 0.15)) refuse(g, p, best, lacks); p.input._own = false; continue } const go = best.o.hold ? ring(g, p, best, a, best.o.hold, dt) : p.input.pressed(a, 0.15); p.input._own = false; const by = best.o.how !== false && !seated && p.input.view !== 'first' ? handsOf(w) : undefined
+      if (best.o.hold && by && !go) tends(p, by, w, best, a)
+      if (go && by && (best.o.hold ? by.work?.e === best.e : by.offers(howOf(best), best.e, uses(g, w, best)))) { if (best.o.hold) { if (best.o.once) best.done = true; g.sfx?.('use', { at: best.e }); by.work!.over = true; best.o.run(w, best.e); best.e.emit('interact', w) } continue }
       if (go) { if (best.o.once) best.done = true; w.face?.(best.e); if (!w.busy && w.can?.('interact')) w.play('interact', { upper: 0.9, speed: 1.5 }); g.sfx?.('use', { at: best.e }); if (w instanceof Character) (w as any).reach(best.e, /door|gate|open|push/i.test(`${best.o.label ?? ''} ${best.e.name ?? ''}`) ? 'push' : 'take'); best.o.run(w, best.e); best.e.emit('interact', w) }
     }
   },
@@ -498,6 +507,16 @@ function fights(g: Game, e: Character, dt: number) {
   if (has('attack') && i.pressed('attack', 0.22) && e.rooted < 0.12) { const c = e.fight.combo; T.combo = g.time - T.comboAt < 0.75 ? (T.combo + 1) % c.length : 0; if (e.strike({ cost: e.maxStamina ? 9 : 0, ...c[T.combo] })) T.comboAt = T.next }
   else if (has('heavy') && i.pressed('heavy', 0.2) && e.rooted < 0.12) e.strike(e.fight.heavy)
   i._own = false
+}
+/** Whoever makes the moves of somebody who has hands: people whose limbs hold on to things. */
+const handsOf = (w: any): Maker | undefined => w instanceof Character && !w.nerves && w.alive && !w.swimming ? w.skills.by : undefined
+const howOf = (u: Usable): How => u.how ??= u.o.how || guess(u.e, sourceOf(u.o.label ?? ''))
+/** What his hands need to know of it. What it does follows when they are on it: once, even if somebody else was quicker. */
+const uses = (g: Game, w: any, u: Usable, long = false): Use => ({ own: !!u.o.how, grip: u.o.grip, long, run: long ? undefined : () => { if (u.done || !u.e.alive && !u.o.once) return; if (u.o.once) u.done = true; g.sfx?.('use', { at: u.e }); u.o.run(w, u.e); u.e.emit('interact', w) } })
+/** What takes a while keeps his hands on it as long as the button is held. */
+function tends(p: Player, by: Maker, w: any, u: Usable, action: string) {
+  const got = ringOf(u, p); if (!p.input.down(action) || !(got > 0) || p.entity!.g.time < ((p.data as any).$jolt ?? 0)) return; if (by.work?.e !== u.e && !by.offers(howOf(u), u.e, uses(p.entity!.g, w, u, true))) return
+  const W = by.work; if (W) { W.got = got; W.held = u.e.g.clock.tick }
 }
 
 export const SHAPE_COLOR: Record<string, string> = { coin: '#ffc62e', gem: '#38d6ff', heart: '#ff4d6d', star: '#ffd93b', orb: '#8affc1', key: '#ffcf4a', crystal: '#b57bff' }
@@ -530,7 +549,7 @@ export function walled(g: Game, w: any, e: Entity) {
 }
 const _wall = new Vector3()
 /** Something is missing: the hand tries it, and whoever it belongs to is told what. */
-function refuse(g: Game, p: Player, e: Entity, what: string) { if (p.entity instanceof Character) (p.entity as any).reach(e, 'push') /* a creature's reach is a blow */; g.sfx?.(g.assets.has('sfx', 'door_lock') ? 'door_lock' : 'ui_error', { at: e, volume: 0.7 }); p.hud?.toast(what, { icon: 'lock', kind: 'warn' }); e.emit('refused', p.entity) }
+function refuse(g: Game, p: Player, u: Usable, what: string) { const { e } = u; if (p.input.view !== 'first') handsOf(p.entity)?.offers(howOf(u), e); if (p.entity instanceof Character) (p.entity as any).reach(e, 'push') /* a creature's reach is a blow */; g.sfx?.(g.assets.has('sfx', 'door_lock') ? 'door_lock' : 'ui_error', { at: e, volume: 0.7 }); p.hud?.toast(what, { icon: 'lock', kind: 'warn' }); e.emit('refused', p.entity) }
 const rings = new WeakMap<object, Map<Player, RingNote>>()
 /** @internal */ export const ringOf = (u: object, p: Player) => { const r = rings.get(u)?.get(p); return r ? r.got : 0 }
 function ring(g: Game, p: Player, u: object, action: string, hold: number, dt: number): boolean {

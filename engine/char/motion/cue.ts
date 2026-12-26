@@ -4,6 +4,7 @@ import { Vector3 } from 'three'
 import type { Entity } from '../../core/entity'
 import { toVec, type Place } from '../../core/math'
 import type { Action } from '../anim'
+import type { Load } from '../carry'
 import type { Grip, HeroMove, LimbName, Side, Stance, V3 } from './move'
 
 /** A move as it stands now. */
@@ -38,6 +39,8 @@ export interface Cue {
   /** The last four, in no order: see after(). */ jolts: readonly Jolt[]
   /** Where this flight ends, or the pull over an edge: in how many seconds, how high, how fast he falls then. */ landing: { t: number; y: number; speed: number } | null
   /** What he looks at. */ look?: V3
+  /** What he carries: it is drawn where his chest takes it (char/carry.ts). */ load?: Load
+  /** Of moves with hips: 'seat': where his hips are on it, seen from his feet: metres over them, behind them and to his left; how far behind while he lies, and how far he is turned then. */ seat?: { up: number; back: number; aside: number; lies: number; turn: number }
 }
 
 const _v = new Vector3(), NONE: HeroMove = { of: 'go', say: '', like: 'stand', look: {} }, xyz = (y = 0): V3 => ({ x: 0, y, z: 0 })
@@ -45,7 +48,7 @@ const _v = new Vector3(), NONE: HeroMove = { of: 'go', say: '', like: 'stand', l
 /** The record as rules write it: with room of its own for what is not always there, so that no step makes anything anew. */
 export class Note implements Cue {
   tick = -1; still = true; on: Stance = 'ground'; pos = xyz(); yaw = 0; vel = xyz(); push = xyz(); turn = 0; asked = 0; tall = 1; roof = Infinity; going = false; phase = 0; steps = 0
-  floor: Cue['floor'] = { host: undefined, out: xyz(1), push: xyz(), grade: 0 }; readonly wind = xyz(); wet = 0; body = showing(); job?: Showing; plays: readonly Action[] = []; holds: Cue['holds'] = { handL: null, handR: null, footL: null, footR: null }; landing: Cue['landing'] = null; look?: V3
+  floor: Cue['floor'] = { host: undefined, out: xyz(1), push: xyz(), grade: 0 }; readonly wind = xyz(); wet = 0; body = showing(); job?: Showing; plays: readonly Action[] = []; holds: Cue['holds'] = { handL: null, handR: null, footL: null, footR: null }; landing: Cue['landing'] = null; look?: V3; load?: Load; seat?: Cue['seat']
   /** To be put into job, landing and look. */ readonly hands = showing(); readonly end = { t: 0, y: 0, speed: 0 }; readonly eyes = xyz()
   constructor(readonly jolts: readonly Jolt[]) {}
   /** Begins as the record before it was, so that rules write down only what changes. */

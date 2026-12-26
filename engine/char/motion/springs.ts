@@ -34,6 +34,14 @@ const KNOCKS: Record<string, (power: number, ahead: number, aside: number, speed
   bump: (p, _a, _s, _v, o) => { o.bend = 0.34 * p; o.down = 0.05 * p; o.tuck = 0.5 * p; o.arms = 0.3 * p },
   // His toes are held, all else goes on.
   trip: (p, _a, _s, _v, o) => { o.bend = 0.4 * p; o.down = 0.1 * p; o.arms = 0.5 * p },
+  // Work: a push with a hand, weight hung on a lever, something heavy that comes off the ground, a swing back and a throw.
+  press: (p, _a, _s, _v, o) => { o.bend = 0.12 * p; o.down = 0.04 * p },
+  pull: (p, _a, _s, _v, o) => { o.bend = -0.14 * p; o.down = 0.1 * p; o.twist = 0.12 * p },
+  heave: (p, _a, _s, _v, o) => { o.bend = 0.12 * p; o.down = 0.14 * p },
+  // Down to something on the ground, in passing.
+  scoop: (p, _a, _s, _v, o) => { o.bend = 0.75 * p; o.down = 0.34 * p },
+  back: (p, _a, _s, _v, o) => { o.bend = -0.28 * p; o.down = 0.06 * p },
+  throw: (p, _a, _s, _v, o) => { o.bend = 0.5 * p; o.down = 0.12 * p },
   brace: (p, a, s, _v, o) => { o.bend = -a * p; o.aside = -s * p; o.down = 0.1 * p; o.arms = p },
 }
 

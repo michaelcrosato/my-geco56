@@ -3,7 +3,7 @@
 import { fail, type Entity, type Game, type InputSetOptions, type Player } from 'geco'
 
 /** Whoever has legs: somebody of the library, a creature, a model of one's own. */
-export type Body = Entity & { height: number; radius: number; grounded: boolean; doing: string; steers: boolean; /** Only people tell which move they make. */ motion?: { name: string; beat: string; t: number }; strafe?: boolean; pacing: number; jumps: number }
+export type Body = Entity & { height: number; radius: number; grounded: boolean; doing: string; steers: boolean; /** How hard he is to push aside. */ weight: number; hold?(slot: 'right', what?: string): unknown; /** Only people tell which move they make. */ motion?: { name: string; beat: string; t: number }; /** And what their hands do besides: by.job. */ skills?: { by?: { readonly job: string } }; strafe?: boolean; pacing: number; jumps: number }
 /** Says on every step what his player presses, or null when it is over. */
 export type Driver = (who: Body) => InputSetOptions | null
 
@@ -37,6 +37,8 @@ export function keys(text: string, ahead = 0): Driver {
     left--; const a = ahead + way; return { dir: { x: Math.sin(a) * push, z: Math.cos(a) * push }, hold: [...held, ...p.press, ...(sprint ? ['sprint'] : [])], press: first ? p.press : [] }
   }
 }
+/** Plays the show of a station, as soon as what moves there is where it should be. */
+export const showing = (g: Game, s: { show: string; face?: number; ready?(g: Game): boolean }): Driver => { const presses = keys(s.show, s.face); let on = !s.ready; return (who) => (on ||= s.ready!(g)) ? presses(who) : {} }
 /** A player of the computer who does what a driver says: the double, and she who plays behind the title, where the menu has everybody else's buttons. */
 export function bot(g: Game, driver: Driver): Player {
   g.inputs.setPlayers(2); g.onEnd(() => g.inputs.setPlayers(1)); const p = g.players[1]; p.bot = true; p.device = 'bot'

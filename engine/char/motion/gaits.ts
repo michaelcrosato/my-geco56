@@ -27,7 +27,7 @@ export const GAITS: readonly Gait[] = [
 const LIMP = 'walk_hurt'
 /** Rows for other ways of going, by the move that he is in. */
 export const WAYS: Record<string, readonly Gait[]> = {
-  go: GAITS, crouch: [{ at: 1.1, legs: 'stalk', stand: 0.55 }],
+  go: GAITS, crouch: [{ at: 1.1, legs: 'stalk', stand: 0.55 }], push: [{ at: 0.6, legs: 'push', stand: 0.68 }], pull: [{ at: 0.6, legs: 'push', stand: 0.68 }], drag: [{ at: 0.9, legs: 'crouch_walk', stand: 0.6 }],
 }
 
 /** What the feet of a clip do, in shares of the round and heights of the hips: when the left and the right come down and leave, where they come down and leave (metres ahead of him), how high the balls of the feet hang over the floor meanwhile, how high the hips are on the whole; and how fast left and right foot go ahead of him just before they come down and just after they have left. */

@@ -5,7 +5,7 @@
 //     --every 3        steps from one figure to the next           --from 0.5 --to 1.2   only this time
 //     --fps 144        pictures a second, --slow 0.3 slow motion   --size 74             pixels for a metre
 //     --view side,front,back,top                                   --turn                looks at him from his own side, however he turns
-//     --code "g.box({ pos: [0, 0.5, 6], size: [4, 1, 1] })"        what stands there; the hero is hero
+//     --code "g.box({ pos: [0, 0.5, 6], size: [4, 1, 1] })"        what stands there; the hero is hero. What is near him is drawn, half to be seen through; --empty leaves it out
 //     --hero "skills: true"   --clips "vault, wave"                his options, and clips that no word of the code brings along
 //     --by pad         a controller presses it, or two thumbs (touch), or keys and mouse (keys): all that lies between hand and rules is in it
 //     --motion look    only this half is the new one ('before': none)   --out strip.png
@@ -29,14 +29,15 @@ const FINE = 2, LIGHT = [-0.42, 0.72, 0.55], BLUE = [92, 134, 214], RED = [222, 
 class Sheet {
   constructor(w, h) { this.w = w = Math.ceil(w); this.h = h = Math.ceil(h); this.W = w * FINE; this.H = h * FINE; const n = this.W * this.H; this.rgb = new Uint8Array(n * 3).fill(244); this.far = new Float32Array(n).fill(-1e9); this.part = new Uint16Array(n); this.under = ''; this.over = ''; this.bodies = 0 }
   /** P: pixels right and down and metres towards the eye. N: normals, y up. C: colours. All for each corner; I: three corners each. */
-  mesh(P, N, C, part, I, body) {
-    const { W, H, rgb, far, part: parts } = this
+  /** veil: drawn so that one sees through it, and only that far to both sides of a place, [pixels right, half as wide]. */
+  mesh(P, N, C, part, I, body, veil) {
+    const { W, H, rgb, far, part: parts } = this, from = veil ? (veil[0] - veil[1]) * FINE : 0, to = veil ? (veil[0] + veil[1]) * FINE : W - 1
     for (let t = 0; t < I.length; t += 3) {
       const a = I[t], b = I[t + 1], c = I[t + 2], ax = P[a * 3] * FINE, ay = P[a * 3 + 1] * FINE, bx = P[b * 3] * FINE, by = P[b * 3 + 1] * FINE, cx = P[c * 3] * FINE, cy = P[c * 3 + 1] * FINE, area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax); if (!(area < 0)) continue
-      const x0 = Math.max(0, Math.ceil(Math.min(ax, bx, cx) - 0.5)), x1 = Math.min(W - 1, Math.floor(Math.max(ax, bx, cx) - 0.5)), y0 = Math.max(0, Math.ceil(Math.min(ay, by, cy) - 0.5)), y1 = Math.min(H - 1, Math.floor(Math.max(ay, by, cy) - 0.5)); if (x0 > x1 || y0 > y1) continue
+      const x0 = Math.max(0, Math.ceil(from), Math.ceil(Math.min(ax, bx, cx) - 0.5)), x1 = Math.min(W - 1, Math.floor(to), Math.floor(Math.max(ax, bx, cx) - 0.5)), y0 = Math.max(0, Math.ceil(Math.min(ay, by, cy) - 0.5)), y1 = Math.min(H - 1, Math.floor(Math.max(ay, by, cy) - 0.5)); if (x0 > x1 || y0 > y1) continue
       const lit = (i) => 0.5 + 0.5 * Math.max(0, N[i * 3] * LIGHT[0] + N[i * 3 + 1] * LIGHT[1] + N[i * 3 + 2] * LIGHT[2]) + 0.12 * N[i * 3 + 1], la = lit(a), lb = lit(b), lc = lit(c), za = P[a * 3 + 2], zb = P[b * 3 + 2], zc = P[c * 3 + 2], k = 1 / area
       for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
-        const px = x + 0.5, py = y + 0.5, u = ((bx - px) * (cy - py) - (by - py) * (cx - px)) * k, v = ((cx - px) * (ay - py) - (cy - py) * (ax - px)) * k, w = 1 - u - v; if (u < 0 || v < 0 || w < 0) continue
+        if (veil && (x ^ y) & 1) continue; const px = x + 0.5, py = y + 0.5, u = ((bx - px) * (cy - py) - (by - py) * (cx - px)) * k, v = ((cx - px) * (ay - py) - (cy - py) * (ax - px)) * k, w = 1 - u - v; if (u < 0 || v < 0 || w < 0) continue
         const z = u * za + v * zb + w * zc, o = y * W + x; if (z <= far[o]) continue; far[o] = z; parts[o] = body * 8 + part[a] + 1; const l = u * la + v * lb + w * lc; for (let j = 0; j < 3; j++) rgb[o * 3 + j] = Math.min(255, (u * C[a * 3 + j] + v * C[b * 3 + j] + w * C[c * 3 + j]) * l)
       }
     }
@@ -69,17 +70,28 @@ export function bodyOf(h, level = 1) {
     out.push({ P, N, C, part, I: g.index ? g.index.array : Uint32Array.from({ length: n }, (_, i) => i) })
   }); return out
 }
+/** What stands near him, as it is drawn: meshes of their own, and what pools and batches draw. */
+export function thingsOf(g, h, far = 2.2) {
+  const out = [], at = h._ob.position, near = (e) => Math.hypot(e[12] - at.x, e[14] - at.z) < far + 2, put = (geo, e, from = 0, count = geo.index ? geo.index.count : geo.attributes.position.count) => {
+    const p = geo.attributes.position, q = geo.attributes.normal, ix = geo.index, n = count, P = new Float32Array(n * 3), N = new Float32Array(n * 3), C = new Uint8Array(n * 3), keep = []
+    for (let k = 0; k < n; k++) { const i = ix ? ix.getX(from + k) : from + k, x = p.getX(i), y = p.getY(i), z = p.getZ(i), a = q.getX(i), b = q.getY(i), c = q.getZ(i), o = k * 3; for (let r = 0; r < 3; r++) { P[o + r] = e[r] * x + e[4 + r] * y + e[8 + r] * z + e[12 + r]; N[o + r] = e[r] * a + e[4 + r] * b + e[8 + r] * c; C[o + r] = [196, 158, 112][r] } P[o] -= at.x; P[o + 1] -= at.y; P[o + 2] -= at.z; const l = Math.hypot(N[o], N[o + 1], N[o + 2]) || 1; for (let r = 0; r < 3; r++) N[o + r] /= l }
+    for (let t = 0; t < n; t += 3) { const o = t * 3, d = [0, 1, 2].map((k) => Math.hypot(P[o + k * 3], P[o + k * 3 + 2])), long = Math.max(...[0, 1, 2].map((k) => Math.hypot(...[0, 1, 2].map((r) => P[o + k * 3 + r] - P[o + (k + 1) % 3 * 3 + r])))); if (Math.min(...d) < far && long < 5) keep.push(t, t + 1, t + 2) } if (keep.length) out.push({ P, N, C, part: new Uint8Array(n).fill(6), I: Uint32Array.from(keep), veil: true })
+  }
+  g.scene.traverseVisible((m) => { if (!m.isMesh || m.isSkinnedMesh || m.isInstancedMesh || !m.geometry?.attributes?.normal || m.material?.transparent) return; for (let o = m; o; o = o.parent) if (o === h._ob) return; m.updateWorldMatrix(true, false); if (m.isBatchedMesh) { const M = m.matrixWorld.clone(); (m._instanceInfo ?? []).forEach((x, i) => { if (!x.active || !x.visible) return; m.getMatrixAt(i, M); const r = m.getGeometryRangeAt(x.geometryIndex); if (near(M.elements) && r.count < 12000) put(m.geometry, M.elements, r.start, r.count) }) } else if (near(m.matrixWorld.elements) && (m.geometry.index?.count ?? 0) < 30000) put(m.geometry, m.matrixWorld.elements) })
+  for (const e of g.entities) if (e !== h && e.slot && e._made && near(e._ob.matrixWorld.elements)) { const r = e._made(); r.position.copy(e._ob.position); r.quaternion.copy(e._ob.quaternion); r.scale.copy(e._ob.scale); r.updateMatrixWorld(true); r.traverse((m) => { if (m.isMesh && m.geometry.attributes.normal && m.geometry.attributes.position.count < 9000) put(m.geometry, m.matrixWorld.elements) }) }
+  return out
+}
 /** Right, and towards the eye, of each way to look at him, when he looks along z: in x and z of the world. */
 const VIEWS = { side: [[0, 1], [-1, 0]], front: [[1, 0], [0, 1]], back: [[-1, 0], [0, -1]], top: [[0, 1], [0, 0]] }
 /** A way over the ground, x and z, turned with him. */
 const turned = ([a, b], yaw) => [a * Math.cos(yaw) + b * Math.sin(yaw), b * Math.cos(yaw) - a * Math.sin(yaw)]
 /** Draws such a body with his feet at x, y of the sheet. yaw: turns the eye with him. up: metres that he is over the line. */
-function figure(sheet, body, view, x, y, px, yaw = 0, up = 0) {
+function figure(sheet, body, view, x, y, px, yaw = 0, up = 0, wide = 1e4) {
   const [r, e] = VIEWS[view].map((v) => turned(v, yaw)), top = view === 'top', id = sheet.bodies++ % 8000, side = turned([-1, 0], yaw)
-  for (const { P, N, C, part, I } of body) {
+  for (const { P, N, C, part, I, veil } of body) {
     const n = P.length / 3, Q = new Float32Array(n * 3), M = new Float32Array(n * 3)
     for (let i = 0; i < n * 3; i += 3) { const X = P[i], Y = P[i + 1] + up, Z = P[i + 2]; Q[i] = x + (X * r[0] + Z * r[1]) * px; M[i] = N[i] * r[0] + N[i + 2] * r[1]; if (top) { Q[i + 1] = y + (X * side[0] + Z * side[1]) * px; Q[i + 2] = Y; M[i + 1] = -(N[i] * side[0] + N[i + 2] * side[1]); M[i + 2] = N[i + 1] } else { Q[i + 1] = y - Y * px; Q[i + 2] = X * e[0] + Z * e[1]; M[i + 1] = N[i + 1]; M[i + 2] = N[i] * e[0] + N[i + 2] * e[1] } }
-    sheet.mesh(Q, M, C, part, I, id)
+    sheet.mesh(Q, M, C, part, I, id, veil && [x, wide])
   } return r
 }
 
@@ -107,12 +119,12 @@ export function parse(text) {
 }
 const JOINTS = ['pelvis', 'spine_03', 'head', 'hand_l', 'hand_r', 'lowerarm_l', 'lowerarm_r', 'thigh_l', 'thigh_r', 'calf_l', 'calf_r', 'foot_l', 'foot_r', 'ball_l', 'ball_r'], TOYS = { pelvis: 'hips', spine_03: 'chest', hand_l: 'wrist_l', hand_r: 'wrist_r', thigh_l: 'upperleg_l', thigh_r: 'upperleg_r', calf_l: 'lowerleg_l', calf_r: 'lowerleg_r', ball_l: 'toes_l', ball_r: 'toes_r' }
 /** Plays keys on hero (g.state.hero) and writes down every picture: joints, what is held, what he does, and for those that take(frame) asks for the whole body. */
-export async function film(s, text, { fps = 60, slow = 1, take = () => false, near, by, phase = 0 /* so far into a step of the rules, 0..1, the first picture falls */ } = {}) {
+export async function film(s, text, { fps = 60, slow = 1, take = () => false, near, by, things = false, phase = 0 /* so far into a step of the rules, 0..1, the first picture falls */ } = {}) {
   const { g, api } = s, h = g.state.hero, i = g.player.input, STEP = 1 / 60, frames = [], held = new Set(), bones = JOINTS.map((n) => h.anim.bones[h.rig.index.get(n) ?? h.rig.index.get(TOYS[n]) ?? 0]), events = [], say = g._emit; g._emit = function (what, e, a) { if (e === h) events.push([g.time, what]); return say.call(this, what, e, a) }
   let push = 0, ahead = 0, way = 0, sprint = false, late = phase / 60, first = true; const hand = by && await thumbs(s, by), says = (o) => hand ? hand.press(o) : i.set(o)
   const shoot = () => {
-    s.frame(1 / fps, late / STEP); h._ob.updateWorldMatrix(true, true); const q = h.cues.now, L = h._look.seen, at = h._ob.position.toArray(), f = { t: g.time + late - (first ? 0 : STEP), at, yaw: Math.atan2(2 * (h._ob.quaternion.x * h._ob.quaternion.z + h._ob.quaternion.w * h._ob.quaternion.y), 1 - 2 * (h._ob.quaternion.x ** 2 + h._ob.quaternion.y ** 2)), v: Math.hypot(h.vel.x, h.vel.z), on: q.on, move: h.motion.name, beat: h.motion.beat, plays: h.anim.actions.filter((a) => !a.ending).map((a) => a.clip.name.replace(/.*\//, '')).join(' '), joints: bones.map((b) => { const m = b.matrixWorld.elements; return [m[12], m[13], m[14]] }), held: L ? { ...L.held } : {}, slip: L?.slip ?? 0, under: L?.under ?? 0, /* How high the place is where he is drawn, and what he is on there: a fall goes on in the picture until he is down. */ high: h.pivot.matrixWorld.elements[13], shows: h._look.at?.on ?? q.on }; first = false
-    if (take(f, frames.length)) { f.body = bodyOf(h); f.near = near?.(f) } frames.push(f)
+    s.frame(1 / fps, late / STEP); h._ob.updateWorldMatrix(true, true); const q = h.cues.now, L = h._look.seen, at = h._ob.position.toArray(), f = { t: g.time + late - (first ? 0 : STEP), at, yaw: Math.atan2(2 * (h._ob.quaternion.x * h._ob.quaternion.z + h._ob.quaternion.w * h._ob.quaternion.y), 1 - 2 * (h._ob.quaternion.x ** 2 + h._ob.quaternion.y ** 2)), v: Math.hypot(h.vel.x, h.vel.z), on: q.on, move: h.motion.name, beat: h.motion.beat, job: q.job ? `${q.job.name}${q.job.beat ? `:${q.job.beat}` : ''}` : '', plays: h.anim.actions.filter((a) => !a.ending).map((a) => a.clip.name.replace(/.*\//, '')).join(' '), joints: bones.map((b) => { const m = b.matrixWorld.elements; return [m[12], m[13], m[14]] }), held: L ? { ...L.held } : {}, slip: L?.slip ?? 0, under: L?.under ?? 0, /* How high the place is where he is drawn, and what he is on there: a fall goes on in the picture until he is down. */ high: h.pivot.matrixWorld.elements[13], shows: h._look.at?.on ?? q.on }; first = false
+    if (take(f, frames.length)) { f.body = bodyOf(h); if (things) f.body.push(...thingsOf(g, h)); f.near = near?.(f) } frames.push(f)
   }; shoot()
   for (const p of parse(text)) {
     if (p.push !== undefined) { push = p.push; sprint = p.sprint } if (p.way !== undefined) way = p.way; if (p.ahead !== undefined) ahead = p.ahead; for (const k of p.hold) held.add(k); for (const k of p.drop) held.delete(k)
@@ -156,7 +168,7 @@ async function strip(who, text, o) {
     for (const view of views) { const [x, z] = turned(VIEWS[view][0], o.turn !== undefined ? yaw : 0), cut = cuts[view] = []; if (view !== 'top') for (let d = -cw / 2 / px; d <= cw / 2 / px; d += 0.02) { const g = P.ground(at[0] + x * d, at[2] + z * d, at[1] + 2.6 * h.height / 1.8, h); cut.push([d, g ? g.y - at[1] : -Infinity]) } }
     return { lines, cuts }
   }
-  let next = from; const f = await film(s, text, { fps, slow, near, by: o.by, take: (x) => { const t = x.t - start; if (t < next - 1e-6 || t > to + 1e-6) return false; next = Math.max(next + every, t + every * 0.5); return true } }); for (const x of f.frames) x.t -= start; for (const e of f.events) e[0] -= start; const all = f.frames.filter((x) => x.t >= from - 1e-6 && x.t <= to + 1e-6), pick = all.filter((x) => x.body)
+  let next = from; const f = await film(s, text, { fps, slow, near, by: o.by, things: o.empty === undefined, take: (x) => { const t = x.t - start; if (t < next - 1e-6 || t > to + 1e-6) return false; next = Math.max(next + every, t + every * 0.5); return true } }); for (const x of f.frames) x.t -= start; for (const e of f.events) e[0] -= start; const all = f.frames.filter((x) => x.t >= from - 1e-6 && x.t <= to + 1e-6), pick = all.filter((x) => x.body)
   const per = Math.max(1, Math.floor((WIDTH - 20) / cw)), rows = Math.ceil(pick.length / per), LANES = ['footL', 'footR', 'handL', 'handR'], lines = numbers(f), tall = []
   // As high as he is drawn, not as his joints are: the head of a toy is half of him.
   for (let r = 0; r < rows; r++) { const l = pick.slice(r * per, r * per + per), floor = Math.min(...l.map((x) => x.at[1])); let low = floor, top = floor; for (const x of l) for (const { P } of x.body) for (let i = 1; i < P.length; i += 3) { low = Math.min(low, x.at[1] + P[i]); top = Math.max(top, x.at[1] + P[i]) } tall.push({ l, floor, high: (top - floor) * px + 16, deep: (floor - low) * px + 6 }) }
@@ -164,7 +176,7 @@ async function strip(who, text, o) {
   for (const { l, floor, high, deep } of tall) {
     for (const view of views) {
       const y0 = (y += high); l.forEach((x, k) => {
-        const X = 10 + cw * (k + 0.5), yaw = o.turn !== undefined ? x.yaw : 0, r = figure(sheet, x.body, view, X, view === 'top' ? y0 - high / 2 : y0, px, yaw, view === 'top' ? 0 : x.at[1] - floor); if (view === 'top') return
+        const X = 10 + cw * (k + 0.5), yaw = o.turn !== undefined ? x.yaw : 0, r = figure(sheet, x.body, view, X, view === 'top' ? y0 - high / 2 : y0, px, yaw, view === 'top' ? 0 : x.at[1] - floor, cw / 2 - 1); if (view === 'top') return
         const eye = VIEWS[view][1], c = Math.cos(yaw), n = Math.sin(yaw), away = (p) => p[0] * (eye[0] * c + eye[1] * n) + p[2] * (eye[1] * c - eye[0] * n)
         const cut = x.near.cuts[view].map(([d, v]) => [X + d * px, Math.min(y0 + deep, Math.max(y0 - high, y0 - (v + x.at[1] - floor) * px))]), bends = cut.filter((p, i) => !i || i === cut.length - 1 || Math.abs(cut[i + 1][1] - 2 * p[1] + cut[i - 1][1]) > 0.01)
         bends.forEach((p, i) => { if (i) sheet.line(...bends[i - 1], ...p, '#8f8874', 1, true) })
@@ -180,7 +192,7 @@ async function strip(who, text, o) {
     // The time under the figures: when which limb is on its place, and what he does.
     const t0 = l[0].t, x = (t) => 10 + cw * (0.5 + (t - t0) / (every || 1)), end = 10 + cw * per, own = all.filter((f) => f.t >= t0 - every / 2 && x(f.t) < end), dt = 1 / f.fps; l.forEach((q, k) => sheet.text(10 + cw * (k + 0.5), y + 9, q.t.toFixed(2)))
     LANES.forEach((n, k) => { let a = null; for (const q of [...own, null]) { const on = q?.held[n]; if (on) a ??= q.t; else if (a !== null) { const b = q ? q.t : own.at(-1).t + dt; sheet.rect(x(a), y + 13 + k * 4, x(b) - x(a), 3, INK[n]); a = null } } })
-    let was = ''; for (const q of own) { const n = [q.move + (q.beat ? `:${q.beat}` : ''), q.plays && `[${q.plays}]`].filter(Boolean).join(' '); if (n !== was) { sheet.text(x(q.t) + 2, y + 38, n, 8.5, '#333', 'start'); sheet.line(x(q.t), y + 29, x(q.t), y + 40, '#999') } was = n } for (const [t, what] of f.events) if (what !== 'step' && x(t) >= 0 && x(t) < end && t >= t0 - every / 2) sheet.text(x(t), y + 47, what, 7.5, '#a07020', 'start')
+    let was = ''; for (const q of own) { const n = [q.move + (q.beat ? `:${q.beat}` : ''), q.job && `+ ${q.job}`, q.plays && `[${q.plays}]`].filter(Boolean).join(' '); if (n !== was) { sheet.text(x(q.t) + 2, y + 38, n, 8.5, '#333', 'start'); sheet.line(x(q.t), y + 29, x(q.t), y + 40, '#999') } was = n } for (const [t, what] of f.events) if (what !== 'step' && x(t) >= 0 && x(t) < end && t >= t0 - every / 2) sheet.text(x(t), y + 47, what, 7.5, '#a07020', 'start')
     y += TIME + 14
   }
   return { sheet, lines: [...lines, ...s.errors(true)] }

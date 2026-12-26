@@ -5,7 +5,7 @@ import { habitNamed, HABITS, type Habit } from 'geco/char/motion/habits'
 import { moveNamed } from 'geco/char/motion/move'
 import 'geco/char/motion/sets/index'
 import { double } from './double'
-import { keys, type Body } from './keys'
+import { showing, type Body } from './keys'
 import type { Letters } from './letters'
 import type { Mason } from './mason'
 import type { Place, Station } from './yard'
@@ -32,7 +32,7 @@ export function signs(g: Game, place: Place, mason: Mason, letters: Letters) {
     mason.block('oak', [x, y + 0.62, z], [0.11, 1.24, 0.11], { turn: a }).block('oak', [bx, top, bz], [WIDE + 0.1, TALL + 0.1, 0.06], { turn: a, tip: 0.2 })
     // Its face looks at whoever comes, leaning back a little.
     letters.board(s.sign, WIDE, TALL, new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0.2, a, 0, 'YXZ')).setPosition(bx, top, bz).multiply(new THREE.Matrix4().makeTranslation(0, 0, -0.036)).multiply(new THREE.Matrix4().makeRotationY(Math.PI)))
-    g.use(g.add(new THREE.Object3D(), { pos: [x, y, z], name: s.sign, tag: 'sign' }), { label: 'Show me', r: 3, run: (e) => { if (e === g.player.entity) void double(g, place.start(s.id), keys(s.show, s.face)) } })
+    g.use(g.add(new THREE.Object3D(), { pos: [x, y, z], name: s.sign, tag: 'sign' }), { label: 'Show me', how: false, r: 3, run: (e) => { if (e === g.player.entity) void double(g, place.start(s.id), showing(g, s)) } })
   })
   const gold = g.model((m) => { m.paint('gold'); m.lathe([[0.02, 0.3], [0.1, 0.29], [0.13, 0.2], [0.16, 0.06], [0.23, 0], [0.21, 0], [0.13, 0.08]]).at(0, -0.34); m.ball(0.05).at(0, -0.35); m.cylinder(0.015, 0.1).at(0, -0.02) }, { shape: 'none' }) // it hangs from where it is put
   for (const s of all) if (s.bell) bell(g, mason, gold, [s.at[0] + s.bell[0], s.bell[1], s.at[1] + s.bell[2]], s.face)
@@ -46,7 +46,7 @@ export function signs(g: Game, place: Place, mason: Mason, letters: Letters) {
     if (calm > 0.1) spots.forEach((p, i) => { const x = p.x - me.pos.x, z = p.z - me.pos.z, far = Math.hypot(x, z), e = far - 2 * (x * fx + z * fz) / (far + 0.1); if (far < NEAR && e < d) { d = e; best = i } })
     if (best !== shown) { shown = best; card.style.opacity = best < 0 ? '0' : '1'; card.style.transform = best < 0 ? 'translateX(-1em)' : 'none'; if (best >= 0) card.innerHTML = `<b style="font:800 1.2em var(--g-title)">${g.ui.rich(all[best].sign)}</b>${linesOf(g, all[best]).map((l) => `<div style="margin-top:.35em;line-height:1.35">${g.ui.rich(l.replaceAll('[use]', '[interact]'))}</div>`).join('')}` }
     // What he does just now, by its name.
-    const now = me.motion?.name ?? me.doing; if (now !== last) { last = now; if (!/^(go|stand|walk|run|fall|dead|carried)$/.test(now)) { move.textContent = nice(now); move.style.opacity = '1'; until = g.time + 1 } } if (until && g.time > until) { until = 0; move.style.opacity = '0' }
+    const now = me.skills?.by?.job || (me.motion?.name ?? me.doing); if (now !== last) { last = now; if (!/^(go|stand|walk|run|fall|dead|carried)$/.test(now)) { move.textContent = nice(now); move.style.opacity = '1'; until = g.time + 1 } } if (until && g.time > until) { until = 0; move.style.opacity = '0' }
   })
 }
 /** Hangs from a post beside the way he comes. Whoever comes up to its rim with his head rings it. */
