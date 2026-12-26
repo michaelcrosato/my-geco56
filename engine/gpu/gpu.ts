@@ -20,7 +20,7 @@ export const LAMPS = 16
 /** What a shader will take a picture for whose pixels are not there yet. */
 const flatOrNot = (t: any) => `texture_${t?.isCubeTexture ? 'cube' : t?.isData3DTexture ? '3d' : t?.isDataArrayTexture ? '2d_array' : '2d'}<f32>`
 const EYES = 96
-export interface Pipe { made: GPURenderPipeline | null; /** It writes down how far away things are: its material may say something else by now, while the next shader is on its way. */ deep?: boolean; asked?: Promise<void>; /** @internal It waits in line; this has it translated at once. */ start?: () => void; /** It has a mistake and never draws: one faulty pipeline in a recording and the card throws the whole picture away. */ dead?: boolean; /** @internal It has drawn: see fresh(). */ used?: boolean; /** @internal Somebody will have it draw as soon as it is there. */ tried?: boolean }
+export interface Pipe { made: GPURenderPipeline | null; /** @internal It writes down how far away things are: its material may say something else by now, while the next shader is on its way. */ deep?: boolean; asked?: Promise<void>; /** @internal It waits in line; this has it translated at once. */ start?: () => void; /** It has a mistake and never draws: one faulty pipeline in a recording and the card throws the whole picture away. */ dead?: boolean; /** @internal It has drawn: see fresh(). */ used?: boolean; /** @internal Somebody will have it draw as soon as it is there. */ tried?: boolean }
 const NONE: Pipe = { made: null }
 /** The pictures of bind group 0 that change with what is being drawn. Left out, a blank stands in. */
 export interface Shared { sunMap?: GPUTextureView; lampMap?: GPUTextureView; sceneColor?: GPUTextureView; sceneDepth?: GPUTextureView; airGrid?: GPUTextureView }

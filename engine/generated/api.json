@@ -13062,7 +13062,7 @@
     {
      "name": "gone",
      "sig": "gone: boolean",
-     "doc": "The card is lost, and another has not taken its place yet."
+     "doc": "The card is lost, and no other shows the game yet: time stands still."
     },
     {
      "name": "gpu",
