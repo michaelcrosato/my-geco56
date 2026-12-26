@@ -17,8 +17,8 @@ import type { Six } from './springs'
 const MEETS = 0.17, BEHIND = -0.4, IN = 0.045, OVER = 0.03
 /** Seconds that he sees ahead: he puts his hand out before the wall begins, and only if it goes on for a while. */
 const SEES = 0.2, LASTS = 0.42
-/** Height and way out of the points of each line, added up: rails of every height and distance lie on one of them. */
-const LINES = [1.2, 1.42, 1.64], SLOPE = Math.SQRT1_2
+/** Lines that slope down beside him, as far apart as a rail is thick, so that none lies between them: how many, and the height and way out of the points of the lowest, added up. */
+const LINES = 6, LOWEST = 1.14, NEXT = 0.1, SLOPE = Math.SQRT1_2
 /** Metres ahead of his shoulder where the hand is at ease: far ahead beside a near wall, with the elbow down; a little behind beside one that takes a long arm. */
 const ease = (gap: number) => lerp(0.26, -0.06, clamp((gap - 0.34) / 0.28))
 /** Does this thing go anywhere? Then a hand on it goes along. */
@@ -49,15 +49,21 @@ class Trail {
     const again = f.side(s, this.low ? this.last.y - at.y - 0.05 * k : high, LASTS * speed + 0.1, 0.9 * k); if (!again || again.out.dot(n) < 0.8) return
     this.off = this.gone = this.rest = this.spot.y = 0; this.met = false; this.up = (0.915 + fxRng.range(-0.03, 0.02)) * size.shoulder; this.patient = fxRng.range(1.4, 3.2); return this
   }
-  /** Rails and crates: one of three lines that slope down beside him, another each time until one meets something, and then its side. */ private line = 0
+  /** Rails and crates: two of the sloping lines at a time until one meets something, and then its side. */ private line = 0
   private below(f: Feels, s: Side) {
-    const { at, on, left, reach: k, size, speed } = f, side = s ? -1 : 1, x = 0.2 * k, y = (LINES[this.line] - 0.2) / 1.418 * size.shoulder, a = SEES * speed, w = f.ray(at.x + on.x * a + left.x * side * x, at.y + y, at.z + on.z * a + left.z * side * x, left.x * side * SLOPE, -SLOPE, left.z * side * SLOPE, 0.8 * k)
-    // It meets the side of it, or its top: then the side is a little below that.
-    const v = !w || w.at.y - at.y < 0.5 * size.shoulder ? null : w.out.y < 0.3 ? w : f.side(s, w.at.y - at.y - 0.03 * k, a, 0.9 * k); if (!v) this.line = (this.line + 1) % 3; return v
+    const { at, on, left, reach: k, size, speed } = f, side = s ? -1 : 1, x = 0.2 * k, a = SEES * speed; for (let n = 0; n < 2; n++) {
+      const y = (LOWEST + NEXT * this.line - 0.2) / 1.418 * size.shoulder, w = f.ray(at.x + on.x * a + left.x * side * x, at.y + y, at.z + on.z * a + left.z * side * x, left.x * side * SLOPE, -SLOPE, left.z * side * SLOPE, 0.8 * k)
+      // It meets the side of it, or its top: then the side is a little below that.
+      const v = !w || w.at.y - at.y < 0.5 * size.shoulder ? null : w.out.y < 0.3 ? w : f.side(s, w.at.y - at.y - 0.03 * k, a, 0.9 * k); if (v) return v; this.line = (this.line + 1) % LINES
+    } return null
   }
   /** Metres from a place to the plane it lies in. */ private far(at: { x: number; z: number }) { const { last: p, out: n } = this; return (at.x - p.x) * n.x + (at.z - p.z) * n.z }
-  /** Feels with one ray how far it is where the hand lies. */
-  private under(f: Feels, s: Side) { const p = f.palm(s), n = this.out, d = 0.4 * f.reach; return f.ray(p.x + n.x * d, this.low ? this.last.y - 0.035 * f.reach : p.y, p.z + n.z * d, -n.x, 0, -n.z, d + 0.35 * f.reach) }
+  /** Feels how far it is where the hand lies, and just before where its fingers will be on the next picture: what sticks out there it goes over already. */
+  private under(f: Feels, s: Side) {
+    const { reach: k, cue: { vel: v }, dt } = f, p = f.palm(s), n = this.out, d = 0.4 * k, y = this.low ? this.last.y - 0.035 * k : p.y, x = p.x + n.x * d, z = p.z + n.z * d, long = d + 0.35 * k, a = f.speed > 1 ? dt + 0.17 * k / f.speed : 0
+    if (!this.low && a) { const w = f.ray(x + v.x * a, y, z + v.z * a, -n.x, 0, -n.z, long); this.ridge = w && Math.abs(w.out.y) < 0.3 ? w.far : 9 } else this.ridge = 9; return f.ray(x, y, z, -n.x, 0, -n.z, long)
+  }
+  /** What the ray ahead of the hand has met, in metres from where the one at the hand begins. */ private ridge = 9
   /** Is its top there one that a hand can lie on? Then last is on it. */
   private lies(f: Feels) {
     const n = this.out, p = this.last, d = 0.03 * f.reach, h = 0.88 * f.size.shoulder, t = f.ray(p.x - n.x * d, f.at.y + h, p.z - n.z * d, 0, -1, 0, h - 0.5 * f.size.shoulder); if (!t || t.out.y < 0.8) return false
@@ -65,10 +71,10 @@ class Trail {
   }
   /** Goes on along it: over what sticks out at once, into what is hollow by and by. */
   private follow(f: Feels, w: Met | null) {
-    const { out: n, last: p, low } = this; if (w) {
-      const was = p.y, x = (w.at.x - p.x) * n.x + (w.at.z - p.z) * n.z; p.set(w.at.x, low ? p.y : w.at.y, w.at.z); this.host = w.host; n.lerp(_p.set(w.out.x, 0, w.out.z), 1 - Math.exp(-12 * f.dt)).normalize()
-      if (low) { _p.copy(this.top); if (this.lies(f)) { this.off = Math.max(0, this.off + was - p.y); this.top.copy(_p.lerp(this.top, 1 - Math.exp(-12 * f.dt)).normalize()) } } else this.off = Math.max(0, this.off - x)
-    } this.gap = this.far(f.at); this.off = damp(this.off, w || !this.met ? 0 : OVER * f.reach, 22, f.dt)
+    const { out: n, last: p, low } = this; let to = w || !this.met ? 0 : OVER * f.reach; if (w) {
+      const was = p.y, x = (w.at.x - p.x) * n.x + (w.at.z - p.z) * n.z, up = w.far - this.ridge; p.set(w.at.x, low ? p.y : w.at.y, w.at.z); this.host = w.host; n.lerp(_p.set(w.out.x, 0, w.out.z), 1 - Math.exp(-12 * f.dt)).normalize()
+      if (low) { _p.copy(this.top); if (this.lies(f)) { this.off = Math.max(0, this.off + was - p.y); this.top.copy(_p.lerp(this.top, 1 - Math.exp(-12 * f.dt)).normalize()) } } else { to = Math.max(0, up); this.off = Math.max(to, this.off - x) }
+    } this.gap = this.far(f.at); this.off = damp(this.off, to, 22, f.dt)
   }
   /** Where the hand goes. */
   put(f: Feels, s: Side, g: Grip) {

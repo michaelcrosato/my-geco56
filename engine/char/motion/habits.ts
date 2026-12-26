@@ -11,6 +11,7 @@ import type { Character } from '../character'
 import { Senses } from './around'
 import type { Body } from './body'
 import { copy, type Cue } from './cue'
+import { gripOn } from './knobs'
 import { HELP } from './law'
 import type { Limbs } from './limbs'
 import type { Grip, LimbName, Side, V3 } from './move'
@@ -84,14 +85,16 @@ const palms: HeroHabit = {
   at: (f, s, m, g) => { const { at, reach: k, size } = f, n = m.out, gap = (at.x - m.at.x) * n.x + (at.z - m.at.z) * n.z, low = m.high > 0, x = (s ? -1 : 1) * (size.wide + 0.05 * k), y = low ? m.high : (0.9 + (s ? 0.03 : 0)) * size.shoulder, z = low ? gap + 0.05 * k : gap; g.kind = 'point'; g.palm = 'flat'; if (low) { g.out.x = g.out.z = 0; g.out.y = 1 } else copy(g.out, n); g.at.x = at.x - n.x * z - n.z * x; g.at.y = at.y + y; g.at.z = at.z - n.z * z + n.x * x },
   lay: (f, _s, share, add) => { const push = f.speed < 1 ? 1 : 0.4; add.bend += 0.16 * push * share; add.down += 0.05 * push * share },
 }
-/** His hands go up to an edge before the rules have him on it: the same test, so many seconds ahead. */
+/** His hands go up to an edge before the rules have him on it: the same test, so many seconds ahead, and nearer where that is inside the wall already. */
 const reach: HeroHabit = {
-  say: text`Jump at an edge.`, limb: 'arms', air: true, out: 0.16, back: 0.16, patience: 0.06, mind: () => ({ at: new Vector3(), out: new Vector3(), along: new Vector3() }),
+  say: text`Jump at an edge.`, limb: 'arms', air: true, out: 0.15, back: 0.16, patience: 0.05, mind: () => ({ at: new Vector3(), out: new Vector3(), goes: false, grip: null as Grip | null }),
   want: (f, _s, on) => {
-    const { cue, who, mind: m } = f; if (cue.on !== 'air' || cue.vel.y > (on ? 5 : 4) || !who.skills.tells('hang', 'ledge') || who.player && cue.asked < 0.1) return false
-    const l = f.senses.lip(on ? 0.1 : HELP.ahead.lip); if (!l) return; m.at.set(l.at.x, l.y, l.at.z); copy(m.out, l.out); copy(m.along, l.along); return m
+    const { cue, who, mind: m, at, k } = f; if (cue.on !== 'air' || cue.vel.y > 5 || !who.skills.tells('hang', 'ledge') || who.player && cue.asked < 0.1) return false
+    // Where it is does not change while he flies there.
+    if (on && !m.goes) { const gap = (at.x - m.at.x) * m.out.x + (at.z - m.at.z) * m.out.z, up = m.at.y - at.y; return gap > -0.1 && gap < 1.3 * k && up > 0.3 * k && up < 2.1 * k ? m : false }
+    for (let i = 0, s = HELP.ahead.lip; i < 4; i++, s -= HELP.ahead.lip / 3) { const l = f.senses.lip(Math.max(0, s)); if (!l || l.out.x * l.out.x + l.out.z * l.out.z < 0.5) continue; m.at.set(l.at.x, l.y, l.at.z); copy(m.out, l.out); m.goes = moves(l.host); m.grip = gripOn(l.host, 'line', 'hook', m.at, l.out, l.along); return m } return undefined
   },
-  at: (_f, _s, m, g) => { g.kind = 'line'; g.palm = 'hook'; copy(g.at, m.at); copy(g.out, m.out); copy(g.along ??= { x: 0, y: 0, z: 0 }, m.along) },
+  at: (_f, _s, m, g) => { const G = m.grip as Grip; g.kind = 'line'; g.palm = 'hook'; g.host = G.host; g.along = G.along; copy(g.at, G.at); copy(g.out, G.out) },
 }
 /** Arms out on what is narrow: they go up and down against how he sways. */
 const beam: HeroHabit = {
@@ -197,7 +200,7 @@ export class Habits implements Feels {
       if (!x.share) continue; const share = smooth(0, 1, x.share); h.lay?.(this, s, share, this.springs.laid); if (h.pose) { const much = h.pose(this, this.posture, this.size) ?? 1; if (much > 0) { strike(p, this.posture.share(share * much), false); p.stand() } if (this.moved || this.heels) this.over(p) }
     }
   }
-  private ends(x: Doing) { x.on = false; if (x.t < 0.8) x.shy = Math.min(4, x.shy + 1); if (x.h.at) for (let i = 0; i < 2; i++) if (x.arms >> i & 1) { const l = this.limbs.all[HANDS[i]]; if (l.grip === x.grips[i]) l.drop(x.h.back) } x.h.hush?.(x.mind) }
+  private ends(x: Doing) { x.on = false; if (x.t < 0.8) x.shy = Math.min(4, x.shy + 1); if (x.h.at) for (let i = 0; i < 2; i++) if (x.arms >> i & 1) { const l = this.limbs.all[HANDS[i]]; if (l.grip === x.grips[i] && !this.cue.holds[HANDS[i]] /* a rule takes over from there */) l.drop(x.h.back) } x.h.hush?.(x.mind) }
   /** Does any of them last? */ get busy() { for (const x of this.all) if (x.on) return true; return false }
   clear() { for (const x of this.all) { if (x.on) this.ends(x); x.share = x.ripe = 0 } }
 

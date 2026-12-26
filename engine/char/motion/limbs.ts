@@ -61,20 +61,22 @@ class Rest {
 }
 /** Where a limb is on something long, along it and across it, in metres from where that begins; where it goes, how far it has come on the way there and how long that takes; and where he is himself, and how fast. */
 class Track { readonly on = new Vector2(NaN); readonly to = new Vector2(); done = 1; lasts = 0.1; readonly me = new Vector2(); readonly speed = new Vector2(); clear() { this.on.x = NaN; this.done = 1; this.speed.set(0, 0) } }
+/** Are two grips on the same thing, and no further apart than a hand is wide? */
+const same = (a: Grip, b: Grip) => { if (a.kind !== b.kind || a.host !== b.host) return false; const d = _a.set(b.at.x - a.at.x, b.at.y - a.at.y, b.at.z - a.at.z); if (b.along) d.addScaledVector(_b.set(b.along.x, b.along.y, b.along.z), -d.dot(_b)); return d.lengthSq() < 0.01 }
 export class Limb {
   /** Is it on its place, not only on the way there? */ held = false
   /** What it holds or goes to by name: a grip of a rule, a job or a habit. A foot on the ground needs none. */ grip: Grip | null = null
   /** Seconds since it set out, and seconds the way takes. */ t = 0; way = 0
   /** Seconds until it is back with the pose when it has let go. */ home = 0.12
   /** @internal Hand over hand. */ readonly track = new Track()
-  /** The step on which a rule sent it. */ private sent = -1
+  /** The step on which a rule sent it. */ private sent = -1; /** @internal The rule has taken hold of what a habit had it on already: it stays there. */ kept = false
   constructor(readonly name: LimbName) {}
   /** Sets out for a place, is there after so many seconds and stays on it wherever that goes. Whoever fills in the same grip anew on every frame may call this again and again. */
   hold(g: Grip, seconds: number) { if (g !== this.grip) { this.grip = g; this.t = 0; this.held = false; this.track.clear() } this.way = seconds }
   drop(seconds = 0.12) { this.grip = null; this.home = seconds }
   /** @internal Heeds what the rules say of it. */
   heed(h: Hold | null, now: Cue, dt: number) {
-    if (h) { if (h.from !== this.sent || h.grip !== this.grip) { this.sent = h.from; this.grip = null; this.hold(h.grip, h.way); this.t = Math.max(0, (now.tick - h.from) / 60 - dt) } } else if (this.sent >= 0) { this.sent = -1; this.drop() }
+    if (h) { if (h.from !== this.sent || h.grip !== this.grip) { const g = this.grip, there = g && this.sent < 0 && same(g, h.grip) ? this.t / this.way : 0; this.kept = there > 0; this.sent = h.from; this.grip = null; this.hold(h.grip, h.way); this.t = Math.max(there * h.way, (now.tick - h.from) / 60 - dt, 0) } } else if (this.sent >= 0) { this.sent = -1; this.drop() }
     if (this.grip) this.t += dt
   }
 }
@@ -460,7 +462,7 @@ export class Limbs {
   private grasp(h: Hand, p: BodyPose, dt: number) {
     const { G, P } = p, i = h.first, g = h.lost ? null : h.grip, W = _wrist.fromArray(P, i * 3 + 6); if (h.age > 0) h.pace.copy(W).sub(h.asked).divideScalar(dt); h.asked.copy(W)
     // Another hold, or none: from there on what it is off the pose dies away, in place and turn.
-    if (h.had !== g) { h.had = g; h.anew = true; if (h.age >= 0) { h.rest.x.copy(h.wrist).sub(W); h.turn.copy(h.drawn).multiply(_q.fromArray(G, i * 4 + 8).invert()); h.round = h.swung; h.age = 0; h.half = 0.4 * Math.max(g ? 0.12 : h.home, 0.3 * h.rest.x.length() / this.k) } }
+    if (h.had !== g && h.kept && g) { h.had = g; h.kept = false } else if (h.had !== g) { h.had = g; h.anew = true; if (h.age >= 0) { h.rest.x.copy(h.wrist).sub(W); h.turn.copy(h.drawn).multiply(_q.fromArray(G, i * 4 + 8).invert()); h.round = h.swung; h.age = 0; h.half = 0.4 * Math.max(g ? 0.12 : h.home, 0.3 * h.rest.x.length() / this.k) } }
     else if (h.age === 1) h.rest.v.copy(h.speed).sub(h.pace).clampLength(0, 8); if (h.age > 0) { const { half } = h, e = Math.exp(-0.69 * dt / half); h.rest.fade(dt, half); h.turn.slerp(_q.identity(), 1 - e); h.round *= e } h.age = Math.max(1, h.age + 1)
     const free = !g || h.share <= 0; if (free && h.rest.x.lengthSq() < 1e-7 && h.shrug.lengthSq() < 1e-7) { h.wrist.copy(W); h.speed.copy(h.pace); h.drawn.fromArray(G, i * 4 + 8); h.held = false; h.lack = h.swung = 0; return }
     const from = _from.copy(W).add(h.rest.x), to = _ankle.copy(from), S = _hip.fromArray(P, i * 3), L = this.len[i + 1] + this.len[i + 2], pole = this.elbow(p, h), k = free ? 0 : h.share
