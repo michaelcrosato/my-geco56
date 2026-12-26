@@ -14,7 +14,7 @@ type Size = BodyPose['size']
 export type Mood = 'calm' | 'merry' | 'stern' | 'sad' | 'afraid' | 'tired' | 'hurt' | 'cold' | 'wet'
 /** Something small to do. */
 interface Fidget {
-  /** How long it takes, and the arms it needs: 1 the left one, 2 the right one. */ seconds: number; arms: 0 | 2 | 3
+  /** How long it takes, and the arms it needs: none, the right one (the left one when he does it the other way round), or both. */ seconds: number; arms: 0 | 2 | 3
   /** How much he likes it in each mood; 1 in those that are not named, or 0 if only is set. */ likes?: Partial<Record<Mood, number>>; only?: true
   /** His hands go to places of his body: only for those who are built like a person, not for toys with round bodies and big heads. */ person?: true
   /** t: seconds since it began. k: how far he goes this time, about 1. */ pose(p: Posture, b: Size, t: number, k: number): void
@@ -94,7 +94,7 @@ class Life {
     if (this.gone) { if (f.share > 0) return false; this.stops(who); this.sat = -1; this.leg = this.on = 0; this.wait = fxRng.range(4, 7) * (who.player ? 1 : 2); this.gone = false }
     if ((this.until -= dt) < 0) { this.until = fxRng.range(4, 9); this.on = this.on > 0 ? -1 : 1 } this.leg = damp(this.leg, this.on, 2.5, dt)
     if (this.sat >= 0) { this.sat += dt; const deep = this.sat > 13; if (deep && !this.sleeps) { this.face = who.mood.lasting; who.mood.show('asleep', 0) } this.sleeps = deep ? Math.min(1, this.sleeps + dt / 2.5) : 0; return this }
-    const { now } = this; if (now) { if ((f.arms & now.arms) !== now.arms) this.keep -= dt / 0.3; if ((this.t += dt * this.pace) > now.seconds || this.keep <= 0) { this.stops(who); this.wait = fxRng.range(2.5, 6.5) * (who.player ? 1 : 2) } return this }
+    const { now } = this; if (now) { const arms = now.arms === 2 && this.mirrored ? 1 : now.arms; if ((f.arms & arms) !== arms) this.keep -= dt / 0.3; if ((this.t += dt * this.pace) > now.seconds || this.keep <= 0) { this.stops(who); this.wait = fxRng.range(2.5, 6.5) * (who.player ? 1 : 2) } return this }
     if (this.next === 'sit' || stood > this.tires && this.rests(f)) { this.next = ''; this.sat = 0; return this }
     if ((this.wait -= dt) < 0 || this.next) this.begins(this.next || this.pick(this.mood(f), like(f), f.arms === 3)); return this
   }
