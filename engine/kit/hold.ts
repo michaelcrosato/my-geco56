@@ -25,14 +25,16 @@ const LOOKS: Record<Exclude<HoldLook, 'none'>, Look> = {
 }
 interface Hold { how: HoldLook; left: number; until: number; o: TowerHoldOptions; look?: Look; body?: Object3D; fx?: Effect; hit: number; sign?: { remove(): void } }
 const now = new WeakMap<Built, Hold>(), shells = new WeakMap<Game, Map<string, Sculpture>>()
+/** @internal Says it when there is no such way. */
+export const known = (how: HoldLook, where: string) => { if (how !== 'none') pickNamed(LOOKS, how, 'way to hold a tower', where) }
 /** What holds a tower just now, or ''. */
 export const heldBy = (b: Built): HoldLook | '' => now.get(b)?.how ?? ''
 
 export function hold(b: Built, how: HoldLook = 'ice', o: TowerHoldOptions = {}): boolean {
-  check(o, 'TowerHoldOptions', 'building.hold'); if (how !== 'none') pickNamed(LOOKS, how, 'way to hold a tower', 'building.hold'); if (o.seconds !== undefined && !(o.seconds > 0)) fail(`building.hold('${how}'): seconds is ${o.seconds}.`, 'Give a time above 0, or end it with building.free().')
+  check(o, 'TowerHoldOptions', 'building.hold'); known(how, 'building.hold'); if (o.seconds !== undefined && !(o.seconds > 0)) fail(`building.hold('${how}'): seconds is ${o.seconds}.`, 'Give a time above 0, or end it with building.free().')
   const g = b.g, was = now.get(b); if (!b.alive || was) return false; const look = how === 'none' ? undefined : LOOKS[how], h: Hold = { how, left: o.taps ?? 3, until: g.time + (o.seconds ?? 12), o, look, hit: 0 }; now.set(b, h); b.pause('hold', true)
   if (look) {
-    const tall = b.tallNow; if (look.make) { let kept = shells.get(g); if (!kept) shells.set(g, kept = new Map()); let s = kept.get(how); if (!s) kept.set(how, s = g.model(look.make, { shape: 'none', shade: 0.4 })); const body = h.body = s.copy(); body.position.copy(b.pos); body.scale.set(1, tall / 1.55, 1); body.traverse((x: any) => { if (!x.isMesh) return; x.userData.noCollide = true; if (look.clear) { x.material = x.material.clone(); x.material.transparent = true; x.material.opacity = look.clear; x.castShadow = false } }); g.scene.add(body) }
+    const tall = b.tallNow; if (look.make) { let kept = shells.get(g); if (!kept) { shells.set(g, kept = new Map()); g.onEnd(() => { shells.delete(g) }) } let s = kept.get(how); if (!s) kept.set(how, s = g.model(look.make, { shape: 'none', shade: 0.4 })); const body = h.body = s.copy(); body.position.copy(b.pos); body.scale.set(1, tall / 1.55, 1); body.traverse((x: any) => { if (!x.isMesh) return; x.userData.noCollide = true; if (look.clear) { x.material = x.material.clone(); x.material.transparent = true; x.material.opacity = look.clear; x.castShadow = false } }); g.scene.add(body) }
     if (look.fx) h.fx = g.fx(look.fx, [b.pos.x, b.pos.y + tall * 0.8, b.pos.z], { scale: how === 'fire' ? 0.8 : 1, sfx: false }); g.fx(how === 'ice' ? 'frost' : 'puff', [b.pos.x, b.pos.y + tall * 0.5, b.pos.z], { scale: 1, color: look.tint, sfx: false }); g.sfx(look.knock, { at: b, volume: 0.8, pitch: 0.7 }); if (h.left > 0 && !g.demo) h.sign = g.hud.marker(b, { icon: g.ui.touch ? 'touch' : 'hand', color: look.tint })
   }
   let stop: (() => void) | undefined; const step = g.update(() => { if (!b.alive || g.time >= h.until) { stop?.(); free(b, false) } }), draw = g.frame((dt) => { h.hit = Math.max(0, h.hit - dt * 5); const q = h.body; if (!q) return; q.scale.x = q.scale.z = 1 + h.hit * 0.09; q.position.x = b.pos.x + Math.sin(g.time * 60) * h.hit * 0.05 }); stop = () => { step(); draw() }; ends.set(h, stop); g.emit('held', b, how); return true

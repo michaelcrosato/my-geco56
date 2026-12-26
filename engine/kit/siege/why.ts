@@ -62,7 +62,7 @@ export class Notes {
     const b = this.s.g.builders[0]; if (!b) return; let best: string | undefined, top = 0
     for (const k of Object.values(b.kinds)) {
       const o = k.stages[0].turret; if (!o || !this.able(k.id, f) || k.o.needs?.()) continue; const harm = (o.damage ?? 10) * (o.rate ?? 1), ill = typeof o.leaves === 'string' ? o.leaves : o.leaves?.[0], pierces = /magic|fire|frost|lightning|poison/.test(o.kind ?? ''), many = !!(o.splash || o.jumps || o.round || (o.shots ?? 1) > 1)
-      const v = (reason === 'fast' ? /slow|freeze|stun/.test(ill ?? '') || o.spills ? 100 : harm * 0.1 : reason === 'armour' ? pierces ? harm : 0 : reason === 'many' ? many ? harm * 2 : harm * 0.2 : reason === 'tough' ? (o.damage ?? 10) * (f.armour >= 0.4 && !pierces ? 0.3 : 1) : harm * (o.range ?? 4) * 0.2) / (1 + b.built.filter((x) => x.kind === k.id).length * 0.8); if (v > top) { top = v; best = k.id }
+      const v = (reason === 'fast' ? /slow|freeze|stun/.test(ill ?? '') || o.spills ? 100 : harm * 0.1 : reason === 'armour' ? pierces ? harm : 0 : reason === 'many' ? many ? harm * 2 : harm * 0.2 : harm * (o.range ?? 4) * (reason === 'tough' && !pierces ? 1 - f.armour * (o.kind === 'pierce' ? 0.4 : 1) : 1) * 0.2 /* what counts against somebody tough is harm a second along the road it sees */) / (1 + b.built.filter((x) => x.kind === k.id).length * 0.8); if (v > top) { top = v; best = k.id }
     } return best
   }
   /** What the player might try next time. */

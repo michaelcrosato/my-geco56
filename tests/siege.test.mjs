@@ -1,6 +1,7 @@
 // Sieges and builders: one can count who comes, see where they walk and understand why they got through; towers take paths and help each other, foes have phases, gate and keep may be one's own.
 import test from './part.mjs'
 import assert from 'node:assert/strict'
+import { next, press } from '../tools/fit.mjs'
 import { table, written } from '../tools/towers.mjs'
 import { play } from './harness.mjs'
 const ROAD = `[[-13, -4], [-6, -4], [-3, 1], [3, 3], [6, -2], [13, -1]]`, PLOTS = `[[-7, -1.4], [-1.6, -2.4], [0.4, 0], [3, -0.8], [8, 1.6], [-5, 3.6], [-10.6, 6.2], [10.6, -6.4]]`
@@ -137,4 +138,10 @@ test('whatever comes by itself can be switched off', async () => {
 test('g.builder() and g.siege() alone are a whole game', async () => {
   const s = await play(`${BOARD} (g as any).b = g.builder(); (g as any).s = g.siege()`, { config: CONTROLS }); await s.run(0.3); const r = await s.eval(async (g) => { const P = g.boards[0].plots; g.b.build(P[2], 'archer'); await __geco.run(3); g.s.call(); await __geco.run(4); return [Object.keys(g.b.kinds), g.s.waves.length, g.s.foes.length > 1, g.state.gold < 150] })
   assert.deepEqual(r, [['archer', 'cannon', 'mage', 'frost', 'ballista', 'tesla'], 10, true, true]); assert.deepEqual(await s.errors(true), []); await s.close()
+})
+test('--fit finds the health of the waves: each level presses as much as its place in the menu asks', () => {
+  // A made-up siege: how near a wave comes grows with its health, for the casual builder faster than for the careful one, and more in some waves than in others.
+  const hard = [0.1, 0.3, 0.16, 0.22, 0.12, 0.2, 0.09, 0.15], round = (hp, skill) => { const hit = hard.map((_, i) => 0.2 + i % 3 * 0.1), far = hp.map((x, i) => Math.min(1, hit[i] + (1 - hit[i]) * x * hard[i] * skill)); return { hit, far, lost: hp.map((x, i) => x * hard[i] * skill > 1 ? 3 : 0), of: 15 } }
+  const levels = [0, 0.5, 1].map((place) => { let hp = hard.map(() => 1), last; for (let n = 0; n < 7; n++) { last = press([['careful', round(hp, 1)], ['casual', round(hp, 1.35)]], hp.length, place); hp = next(hp, last.k) } assert.ok(last.off < 0.12, `still ${last.off.toFixed(2)} away`); return hp })
+  assert.ok(levels[0].every((x, i) => x < levels[2][i]), 'later levels are harder'); const first = round(levels[0], 1.35), end = round(levels[2], 1); assert.equal(first.lost.reduce((a, b) => a + b), 0, 'the casual builder holds the first level'); assert.ok(end.far.at(-1) > 0.9, 'the last wave of all comes to the castle')
 })

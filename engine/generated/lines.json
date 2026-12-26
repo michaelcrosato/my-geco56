@@ -453,6 +453,7 @@
 "duke.r13j": {"line":"Duke","note":"the name of a racer: spelled by its sound","of":[".race",".cup"]},
 "dust_wall.l7nb": {"line":"Dust wall","note":"a building of a settlement on another planet, on a small card, or what it does","of":[".town",":town"]},
 "dusty_hills.idcc": {"line":"Dusty Hills","note":"the name of a race track","of":[".track",".race",".cup"]},
+"each_has_times_as.hs0i": {"line":"Each has {hp} times as much health","of":[".siege"]},
 "early.88p0": {"line":"early","max":8,"note":"a note was hit too early","of":[".rhythm",":rhythm"]},
 "early.uan9": {"line":"Early: +{b}","note":"so many coins for a wave that was called before its time","of":[".siege"]},
 "earned_by_trade.adnj": {"line":"Earned by trade","note":"a goal of the town: its title, and what the adviser says, with the names of buildings in the blanks","of":[".town",":town"]},

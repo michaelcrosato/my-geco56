@@ -1,7 +1,7 @@
 // What a foe does as its health goes down: calls others, runs, hides in its shell, heals, holds towers, takes off or comes down.
 import type { Siege } from '../siege'
 import type { Foe } from './foes'
-import type { HoldLook } from '../hold'
+import { known, type HoldLook } from '../hold'
 import type { Entity } from '../../core/entity'
 import { Vector3 } from 'three'
 import { fail, guard } from '../../core/errors'
@@ -29,7 +29,7 @@ const FAR = 6.5
 /** Reads the list: mistakes are told when the siege is made, not when a boss is half beaten. */
 export function readPhases(s: Siege, list: FoePhaseOptions[], where: string): FoePhaseOptions[] {
   for (const [i, p] of list.entries()) {
-    if (!(p.at > 0 && p.at < 1)) fail(`${where}[${i}].at is ${p.at}.`, 'It is the share of health at which it begins: 0.5 when half is gone.'); if (p.calls !== undefined) s._called(p.calls, `${where}[${i}].calls`)
+    if (!(p.at > 0 && p.at < 1)) fail(`${where}[${i}].at is ${p.at}.`, 'It is the share of health at which it begins: 0.5 when half is gone.'); if (p.calls !== undefined) s._called(p.calls, `${where}[${i}].calls`); if (Array.isArray(p.holds)) known(p.holds[1], `${where}[${i}].holds`)
   } return [...list].sort((a, b) => b.at - a.at)
 }
 /** Watches one foe. */

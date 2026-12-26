@@ -276,7 +276,7 @@ class Coins {
   fly(at: Vector3, amount: number) { const g = this.g; if (g.demo) return; const s = g.render.toScreen(at), n = clamp(Math.round(amount / 5), 1, 7); let i = 0; for (const c of this.pool) { if (c.on) continue; c.on = true; c.t = 0; c.wait = i * 0.05; c.x = s.x; c.y = s.y - 14; const a = fxRng.next() * 6.28; c.dx = Math.cos(a) * 34; c.dy = -30 - fxRng.next() * 26; if (++i >= n) break } }
   frame(dt: number) {
     const g = this.g; let to: DOMRect | undefined; for (const c of this.pool) { if (!c.on) continue; if ((c.wait -= dt) > 0) continue; c.t += dt / 0.72; if (!to) { const r = this.counter().getBoundingClientRect(), o = g.root.getBoundingClientRect(); to = new DOMRect(r.left - o.left, r.top - o.top, r.width, r.height) }
-      if (c.t >= 1) { c.on = false; c.el.style.display = 'none'; this.counter().animate?.([{ transform: 'scale(1.18)' }, { transform: 'none' }], 160); g.sfx('coin', { volume: 0.18, pitch: 1.1 + fxRng.next() * 0.3 }); continue }
+      if (c.t >= 1) { c.on = false; c.el.style.display = 'none'; this.counter().animate?.([{ transform: 'scale(1.18)', transformOrigin: 'right' /* it stands beside the button for the pause */ }, { transform: 'none', transformOrigin: 'right' }], 160); g.sfx('coin', { volume: 0.18, pitch: 1.1 + fxRng.next() * 0.3 }); continue }
       const k = c.t < 0.3 ? 0 : ((c.t - 0.3) / 0.7) ** 2, p = Math.min(1, c.t / 0.3), e = 1 - (1 - p) * (1 - p), x = c.x + c.dx * e, y = c.y + c.dy * e; c.el.style.display = ''; c.el.style.transform = `translate(${(x + (to.x + 14 - x) * k).toFixed(1)}px,${(y + (to.y + to.height / 2 - y) * k).toFixed(1)}px) translate(-50%,-50%) scale(${(1 - k * 0.25).toFixed(2)})` }
   }
 }
