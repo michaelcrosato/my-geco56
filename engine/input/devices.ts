@@ -102,9 +102,10 @@ export class Devices {
       this.trap()
     }); this.heed()
   }
+  /** @internal Nothing that somebody does counts any more: 52in1 shows its results. */ hush() { this.deaf = true; this.heed(); this.extras.drop(); this.g.root.inert = true } private deaf = false
   /** Listens to the page, or no longer. */
-  heed() { const on = !this.apart || this.menus.open || this.joiners.length > 0; if (on === this.ears.on) return; this.ears.set(on); if (!on) { this.keys.on.release(); this.keys.unlock(); this.touch.release(); this.touch2.release() } }
-  private trap() { if (this.engineMenus && this.first === 'touch' && !Object.keys(this.g.tool).length) try { history.pushState({ geco: 1 }, ''); this.trapped = true } catch { /* not in this frame */ } }
+  heed() { const on = !this.deaf && (!this.apart || this.menus.open || this.joiners.length > 0); if (on === this.ears.on) return; this.ears.set(on); if (!on) { this.keys.on.release(); this.keys.unlock(); this.touch.release(); this.touch2.release() } }
+  private trap() { if (this.engineMenus && this.first === 'touch' && !Object.keys(this.g.tool).length && !this.g.hub.mode /* there the page around it goes back */) try { history.pushState({ geco: 1 }, ''); this.trapped = true } catch { /* not in this frame */ } }
   private measure() {
     const r = this.g.root.getBoundingClientRect(); this.box = { left: r.left, top: r.top, width: r.width || innerWidth, height: r.height || innerHeight }; this.boxAge = 0
   }

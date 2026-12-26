@@ -4,7 +4,7 @@ import type { Game, Plugin } from '../game'
 import { check, fail, pickNamed } from '../core/errors'
 import { clamp, type Tint } from '../core/math'
 import { Character } from '../char/character'
-import { Entity } from '../core/entity'
+import { Entity, shows } from '../core/entity'
 import { finishSculpt, Maker, Sculpture } from '../render/sculpt'
 import type { Player } from '../input/input'
 import type { CameraRig } from '../render/camera'
@@ -150,11 +150,11 @@ declare module '../char/character' {
   }
 }
 
-declare module '../game' { interface Game { /** @internal */ torches: Map<Character, Torch> } }
+declare module '../game' { interface Game { /** @internal */ torches: Map<Character, Torch>; /** @internal What a player's buttons do with the gun and the light of their character on a step. */ _arms(p: Player, c: Character, dt: number): void } }
 export const shooterPlugin: Plugin = {
   name: 'shooter', order: 7,
   install(g) {
-    installDeeds(g); g.torches = new Map(); const C = Character.prototype as Character
+    installDeeds(g); g._arms = (p, c, dt) => arms(g, p, c, dt); g.torches = new Map(); const C = Character.prototype as Character
     C.arm = function (this: Character, o: GunOptions | GunKind) {
       const opt = check(typeof o === 'string' ? { kind: o } : o, 'GunOptions', `${this.label}.arm`), kind = opt.kind ?? 'pistol'; pickNamed(KINDS, kind, 'gun kind', 'hero.arm()'); if (opt.arms) this._arms = check(opt.arms, 'SleeveOptions', `${this.label}.arm arms`)
       const m = opt.model, ob = !m ? buildGun(kind, opt.color) : typeof m === 'string' ? g.assets.model(m, 'hero.arm model').root.clone(true) : m instanceof Sculpture ? m.copy() : m; ob.traverse((x) => { if ((x as Mesh).isMesh) x.frustumCulled = false; if (/_lod\d$/.test(x.name)) x.visible = false }); opt.fit?.(ob)
@@ -175,16 +175,7 @@ export const shooterPlugin: Plugin = {
     C.torch = function (this: Character, o: TorchOptions = {}) { check(o, 'TorchOptions', 'hero.torch'); g.torches.get(this)?.remove(); const t = new Torch(g, this, o); g.torches.set(this, t); this._carry(); return t }
   },
   tick(g, dt) {
-    deedsTick(g); for (const p of g.players) {
-      const c = p.entity as Character | undefined; if (!(c instanceof Character) || !c.alive) continue; const i = p.input; i._own = true; const has = (a: string) => g.inputs.index.has(a), t = g.torches.get(c)
-      if (t && has('light') && i.pressed('light')) t.toggle(); if (has('inspect') && i.pressed('inspect')) c.inspect()
-      if (!c.gun || !c.steers) continue; const gun = c.gun, o = gun.o
-      const aim = has('aim') && i.down('aim') && gun.reloading <= 0 && !c.sprinting; c.aiming = clamp(c.aiming + (aim ? dt : -dt) * 6.5); c.pace = aim ? 0.6 : 1
-      if (has('fire') && c.rooted <= 0 && (o.auto ? i.down('fire') : i.pressed('fire', 0.12))) { const eye = c.eyes, dir = c.aim; if (gun.fire(dir, eye.clone().addScaledVector(dir, 0.35), c.aiming > 0.5)) { p.camera.kick(0.017 * o.recoil * (c.aiming > 0.5 ? 0.7 : 1), (g.rng.next() - 0.5) * 0.008 * o.recoil); i.rumble(Math.min(1, 0.25 * o.recoil), 0.08) } }
-      if (has('reload') && i.pressed('reload')) gun.load()
-      const step = (has('next') && i.pressed('next') ? 1 : 0) - (has('prev') && i.pressed('prev') ? 1 : 0); if (step && c.guns.length > 1) c.draw(c.guns[(c.guns.indexOf(gun) + step + c.guns.length) % c.guns.length])
-    }
-    for (const p of g.players) p.input._own = false
+    deedsTick(g); for (const p of g.players) if (p.entity instanceof Character && p.entity.alive) g._arms(p, p.entity, dt)
     for (const [c, t] of g.torches) if (c.alive) t.tick(dt)
     for (const e of g.entities) if (e instanceof Character && e.guns) for (const x of e.guns) x.tick(dt)
   },
@@ -204,8 +195,19 @@ export const shooterPlugin: Plugin = {
     g.on('view', (rig: CameraRig) => { for (const e of g.entities) { const f = (e as Character)._fp; if (f) f.root.visible = f.on && !g.replay?.playing && (e as Character).player?.camera === rig } })
     // Somebody takes over a character in the middle of a game, or leaves it to the computer.
     for (const what of ['join', 'leave']) g.on(what, (p: Player) => { const c = p.entity as Character | undefined; if (c instanceof Character && (c.gun || g.torches.has(c))) c._carry() })
-    g.on('fire', (c: Character, gun: Gun) => { if (!(gun instanceof Gun)) return; const f = c._fp?.on ? c._fp : undefined, o = gun.o; if (o.kind === 'melee') { f?.strike(); return } f?.fire(o.recoil, c.aiming); const p = f ? f.muzzle(new Vector3()) : c.part('right', new Vector3()).addScaledVector(c.aim, gun.muzzle); g.fx?.('muzzle', p, { dir: c.aim, color: o.color, scale: (0.6 + o.recoil * 0.2) * (f ? 0.42 : 1) }); if (!o.speed && !o.color && o.kind !== 'laser') g.fx?.('shell', p.clone().addScaledVector(c.aim, -gun.muzzle * 0.7), { dir: c.right, scale: f ? 0.45 : 1 }); if (!f && c.can('shoot')) c.play(['rifle', 'shotgun', 'sniper', 'smg'].includes(o.kind) ? 'rifle_shoot' : 'shoot', { upper: 1, speed: 1.4, fade: 0.05 }) })
+    g.on('fire', shows((c: Character, gun: Gun) => { if (!(gun instanceof Gun)) return; const f = c._fp?.on ? c._fp : undefined, o = gun.o; if (o.kind === 'melee') { f?.strike(); return } f?.fire(o.recoil, c.aiming); const p = f ? f.muzzle(new Vector3()) : c.part('right', new Vector3()).addScaledVector(c.aim, gun.muzzle); g.fx?.('muzzle', p, { dir: c.aim, color: o.color, scale: (0.6 + o.recoil * 0.2) * (f ? 0.42 : 1) }); if (!o.speed && !o.color && o.kind !== 'laser') g.fx?.('shell', p.clone().addScaledVector(c.aim, -gun.muzzle * 0.7), { dir: c.right, scale: f ? 0.45 : 1 }); if (!f && c.can('shoot')) c.play(['rifle', 'shotgun', 'sniper', 'smg'].includes(o.kind) ? 'rifle_shoot' : 'shoot', { upper: 1, speed: 1.4, fade: 0.05 }) }))
   },
+}
+/** What a player's buttons do with the light and the gun of their character on a step. */
+function arms(g: Game, p: Player, c: Character, dt: number) {
+  const i = p.input, has = (a: string) => g.inputs.index.has(a), t = g.torches.get(c); i._own = true
+  if (t && has('light') && i.pressed('light')) t.toggle(); if (has('inspect') && i.pressed('inspect')) c.inspect()
+  if (c.gun && c.steers) {
+    const gun = c.gun, o = gun.o, aim = has('aim') && i.down('aim') && gun.reloading <= 0 && !c.sprinting; c.aiming = clamp(c.aiming + (aim ? dt : -dt) * 6.5); c.pace = aim ? 0.6 : 1
+    if (has('fire') && c.rooted <= 0 && (o.auto ? i.down('fire') : i.pressed('fire', 0.12))) { const eye = c.eyes, dir = c.aim; if (gun.fire(dir, eye.clone().addScaledVector(dir, 0.35), c.aiming > 0.5)) { p.camera.kick(0.017 * o.recoil * (c.aiming > 0.5 ? 0.7 : 1), (g.rng.next() - 0.5) * 0.008 * o.recoil); i.rumble(Math.min(1, 0.25 * o.recoil), 0.08) } }
+    if (has('reload') && i.pressed('reload')) gun.load()
+    const step = (has('next') && i.pressed('next') ? 1 : 0) - (has('prev') && i.pressed('prev') ? 1 : 0); if (step && c.guns.length > 1) c.draw(c.guns[(c.guns.indexOf(gun) + step + c.guns.length) % c.guns.length])
+  } i._own = false
 }
 /** A likeness of what is small enough for a hand, to bring it along. */
 function small(e: Entity) { const b = new Box3().setFromObject(e._ob), s = b.getSize(new Vector3()), n = Math.max(s.x, s.y, s.z); if (!(n > 0.01 && n < 0.42)) return; const o = new Object3D(), c = e._ob.clone(true); c.position.set(0, 0, 0).sub(b.getCenter(new Vector3()).sub(e._ob.position)); c.traverse((x) => { x.frustumCulled = false; x.castShadow = false }); o.add(c); return o }

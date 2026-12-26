@@ -83,11 +83,13 @@ export class Match {
   private got = new Map<Player, number>(); private won = new Map<string, number>(); private kos = new Map<Player, number>(); private spirits = new Map<Player, Spirit>(); private spots = new Map<Player, Place>(); private lucky = new Set<Player>(); private ended: { by?: Player } | null = null; private lateAt = -1; private shut = -1; private ins = new Set<Player>(); private two = false; private alone = 0
   constructor(readonly g: Game, readonly o: MatchOptions) {
     if (o.arena && !(o.arena instanceof Entity)) check(o.arena, 'MatchArenaOptions', 'g.match → arena'); if (o.out && !['cloud', 'ghost', 'bet'].includes(o.out)) fail(`g.match: out is "${o.out}".`, "Use 'cloud', 'ghost', 'bet' or false.")
-    this.arena = new Arena(g, o.arena || undefined); if (o.marks !== false) this.marks = new Marks(g, (p) => !this.running || this.o.still === false || this.ins.has(p)); if (o.gentle !== false) this.guests = new Guests(g, () => this.time, o.strikes); if (o.replay !== false) g.replay?.keep(4.5); if (this.outs) spiritsReady(g, this.outs); footingOf(g).live = () => this.running // floors and dangers rest between rounds
+    this.arena = new Arena(g, o.arena || undefined); if (o.marks !== false) this.marks = new Marks(g, (p) => !this.running || this.o.still === false || this.ins.has(p)); if (o.gentle !== false) { this.guests = new Guests(g, () => this.time, o.strikes); g._rein = (p) => { if (this.running && this.strict && this.arena.ring > 1e6) this.guests!.edge(p, this.struck.get(p) ?? -9) } } if (o.replay !== false) g.replay?.keep(4.5); if (this.outs) spiritsReady(g, this.outs); footingOf(g).live = () => this.running // floors and dangers rest between rounds
     g.update((dt) => this.tick(dt)); g.frame((dt: number) => { for (const s of this.spirits.values()) s.frame(dt); this.marks?.frame(dt, true); this.room(dt); this.seat(); if (this.wounds) this.health() }); g.onEnd(() => { this.told?.remove(); this.put?.remove(); this.marks?.end(); for (const s of this.spirits.values()) s.end() }); g.on('blow', (e: Entity, by?: Entity) => { const p = (e as any)?.player, q = (by as any)?.player; if (p && q) { this.arena.blame(p, q); this.struck.set(p, g.time) } }); g.on('hurt', (e: any, h?: { from?: any; amount: number }) => { const p = e?.player as Player | undefined, q = (h?.from?.player ?? h?.from?.owner?.player) as Player | undefined; if (p && h!.amount > 0 && !this.wounds) { this.wounds = true; this.board() } if (p && q && p !== q && h!.amount > 0) { this.arena.blame(p, q); this.struck.set(p, g.time) } })
     g.on('struck', (e: any, by: string) => { const p = e?.player as Player | undefined; if (p) { this.hurled.set(p, { by, t: g.time }); this.struck.set(p, g.time) } })
-    this.board(); g.after(0, () => void this.play())
+    this.board(); fresh.push(this); g.after(0, () => this.begin())
   }
+  /** @internal The first round is built as soon as the rest of its scene is there: so it stands complete before anybody sees it, also where all wait for a common start. */
+  begin() { if (!this.n) void this.play() }
   /** Which danger of the arena threw somebody, and when. */ private hurled = new Map<Player, { by: string; t: number }>()
   private marks?: Marks; private guests?: Guests; /** When somebody was last struck, and who went out first and last. */ private struck = new Map<Player, number>(); private first?: Player; private lost?: { p: Player; e: Entity; by?: Player; t: number; /** Struck down where they stood, not over the edge. */ here: boolean }; private put?: HTMLElement
   private get outs() { return this.o.out ?? (this.g.players.length > 2 ? 'cloud' : false) }
@@ -116,7 +118,7 @@ export class Match {
   private get strict() { const { o } = this; return o.arena !== false && (!!o.arena || !o.still && o.still !== false) }
   private tick(dt: number) {
     for (const s of this.spirits.values()) s.tick(dt); for (const r of this.g.render?.rigs ?? []) r.also = [...this.spirits.values()].flatMap((s) => s.seen) /* whoever is out sees where they are */; this.arena.tick(dt); const w = this.last?.entity as any; if (!this.running && this.ended && w?.alive && this.strict && w.pos.y < this.arena.at.y - 5) this.fetch(w, this.spots.get(this.last!)) /* whoever wins goes on standing, also if they step off later */
-    if (!this.running) return; const { o, g, arena: A } = this; this.time += dt; A.watch(); if (this.strict && A.ring > 1e6) this.guests?.edge((p) => this.struck.get(p) ?? -9)
+    if (!this.running) return; const { o, g, arena: A } = this; this.time += dt; A.watch(); for (const p of g.players) g._rein(p)
     if (this.strict) for (const p of g.players) if (A.left(p, dt)) this.fell(p)
     // Whoever has just gone out, for whatever reason, is told about and gets something to do.
     if (o.still !== false) { const left = this.left; for (const p of this.ins) if (!left.includes(p)) { this.ins.delete(p); this.gone(p) } if (left.length) this.final = left }
@@ -132,7 +134,7 @@ export class Match {
   }
   /** Off the floor: out, or back to the start where only points count. */
   private fell(p: Player) {
-    const e = p.entity as any, { g, o } = this; if (o.still !== false) { if (this.arena.ring > 1e6 && this.guests?.save(p)) { this.rescue(p, e); return } if (e.pos.y < this.arena.at.y - 1) g.fx?.('vanish', e.pos, { scale: 1.2 }); e.die(); return }
+    const e = p.entity as any, { g, o } = this; if (o.still !== false) { if (this.arena.ring > 1e6 && (!g.challenge || g.challenge.round) /* a challenge has no second chance */ && this.guests?.save(p)) { this.rescue(p, e); return } if (e.pos.y < this.arena.at.y - 1) g.fx?.('vanish', e.pos, { scale: 1.2 }); e.die(); return }
     const at = this.spots.get(p); if (at) { const to = this.back(e, at, 1); e.teleport ? e.teleport(to) : e.pos.copy(to); e.vel.set(0, 0, 0); e._snap(); e.safe = Math.max(e.safe, 1.5); g.fx?.('appear', e.pos) }
     const by = this.arena.culprit(p); this.g.emit('fell', p, by)
   }
@@ -210,7 +212,7 @@ export class Match {
       this.hurled.clear(); footingOf(g).mend(); try { o.round(this.n, this) } catch (e) { report(e, `round ${this.n} of g.match`) } this.hold(true); g.emit('round', this.n); this.arena.survey(); this.ins = new Set(this.left); this.guests?.begin(); this.board(); this.portraits()
       // Bets that came true, and whoever stood out longest, begin with a little luck.
       for (const p of this.lucky) if (p.entity) { p.entity.safe = Math.max(p.entity.safe, 6); g.fx?.('levelup', p.entity) } this.lucky.clear()
-      const c = g.challenge ? 0 : o.countdown ?? 3
+      const c = g.challenge && !(g.challenge.round && this.n > 1 /* 52in1 has counted down to the first */) ? 0 : o.countdown ?? 3
       if (c > 0) {
         const name = typeof o.label === 'function' ? o.label(this.n) : undefined, [title, text] = Array.isArray(name) ? name : [name, ''], what = typeof o.label === 'string' ? `${shown(o.label)} ${num(this.n)}${o.rounds ? ` / ${num(o.rounds)}` : ''}` : o.rounds ? t`Round ${this.n} of ${o.rounds}` : t`Round ${this.n}`, stake = this.stake(to) ?? ''
         const A = this.arena, news = this.n === 1 || !!title && title !== this.ground.title || Math.hypot(A.at.x - this.ground.x, A.at.z - this.ground.z) > 1.5 || Math.abs(A.r - this.ground.r) > 1.5; this.ground = { title, x: A.at.x, z: A.at.z, r: A.r }
@@ -283,12 +285,16 @@ declare module '../game' {
     blow(who: Entity, o?: BlowOptions): void
     /** Steps forward and gives everybody in front a blow: g.shove(p.entity, { power: 0.5 }). Gives those it reached. */
     shove(me: Entity, o?: ShoveOptions): Entity[]
+    /** @internal Holds back what a player does on a step, whatever they press: at the edge of the floor, for newcomers. */ _rein(p: Player): void
   }
 }
+/** Matches whose scene is still being built. */
+const fresh: Match[] = []
 export const matchPlugin: Plugin = {
   name: 'match',
+  sceneStart(g) { fresh.length = 0; g._rein = () => {} }, sceneReady() { for (const m of fresh.splice(0)) m.begin() },
   install(g) {
-    g.blow = (who, o) => blow(g, who, o); g.shove = (me, o) => shove(g, me, o)
+    g._rein = () => {}; g.blow = (who, o) => blow(g, who, o); g.shove = (me, o) => shove(g, me, o)
     g.match = (o) => { check(o, 'MatchOptions', 'g.match'); if (typeof o?.round !== 'function') fail('g.match() needs a round function that puts everybody in place.', "Example: g.match({ to: 3, round: (n, m) => m.place([[-4, 0], [4, 0]], (p, at) => g.creature('panda', { pos: at, control: p, camera: false })) })."); return new Match(g, o) }
   },
 }
