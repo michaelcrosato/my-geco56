@@ -104,10 +104,10 @@ fn shaft(to: f32) -> f32 { return (0.36 + 0.36 * to * to + 0.8 * pow(to, 9.0)) *
   let thin = (g.fog.x * exp(clamp(-up * g.fog.y, -10.0, 1.0)) + g.fogMix.z * exp(clamp(-up * g.fogMix.w, -10.0, 1.0))) * step(g.fog.w, far); let dust = m.dust * wisps;
   var direct = vec3f(0); var beam = vec3f(0); var shade = 0.0; let c = dot(dir, g.sunDir); let shines = max3(g.sunColor) > 0.0; var sun = vec2f(0); if (shines) { sun = textureLoad(sunny, id, 0).xy; } var open = 1.0; if (sun.y + g.rain > 0.0) { open = openAt(at); }
   if (shines) {
-    // Between trees and behind windows, where the sun shines into shade, the air is damp or dusty as well. Under the open sky, where all is lit, as much light would be a veil over the land: a wood keeps
-    // its colours with a sixth of what a dark room gets.
+    // Between trees and behind windows, where the sun shines into shade, the air is damp or dusty as well. Under the open sky, where all is lit, as much light would be a veil over the land: there it is a
+    // breath of it some steps before the eye, no stronger towards the sun. So a wood keeps its colours also in the evening, when shade and light take turns everywhere.
     shade = 1.0 - sun.x; let to = max(c, 0.0);
-    direct = g.sunColor * (m.power.x * (sun.x * (0.12 + 0.35 * to * to + 0.9 * pow(to, 9.0)) * (thin * 0.3 + dust.x * 0.5) + sun.y * shaft(to) * mix(1.0, 0.17, open) * (0.7 + 0.3 * wisps) * min(m.dust.x * 1100.0, 1.0))); beam = g.sunColor * (sun.x * (0.17 + 0.3 * pow(to, 6.0)));
+    direct = g.sunColor * (m.power.x * (sun.x * (0.12 + 0.35 * to * to + 0.9 * pow(to, 9.0)) * (thin * 0.3 + dust.x * 0.5) + sun.y * mix(shaft(to), 0.009 * (1.0 + 0.5 * to) * exp2(-0.04 * far), open) * (0.7 + 0.3 * wisps) * min(m.dust.x * 1100.0, 1.0))); beam = g.sunColor * (sun.x * (0.17 + 0.3 * pow(to, 6.0)));
   }
   let wet = clamp(g.rain + (g.fog.x + g.fogMix.z * 0.5) * 60.0, 0.0, 1.0); var lamps = vec3f(0); let near = lampCount(vec4f(q.xy * g.size, 0, 1), ahead); let deep = 0.693 / (g.air.z * n.z) * (ahead - g.air.x + 1.0 / g.air.y); let cell = 0.06 + 0.3 * pow2(ahead * m.wide) + 0.25 * deep * deep; // a lamp within a cell is as bright as the cell is large, or it would flicker
   for (var i = 0u; i < near.y; i++) {
