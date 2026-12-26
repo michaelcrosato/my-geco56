@@ -13,6 +13,7 @@ import { AT_ONCE, copy, Note, show, type Cue, type Showing } from './cue'
 import { stepsAt } from './drive'
 import { Legs, rowsFor, WAYS } from './gaits'
 import { Habits } from './habits'
+import { Hair } from './hair'
 import type { Care, Look } from './halves'
 import { Climb, Join, JOIN } from './join'
 import { gripOn } from './knobs'
@@ -48,7 +49,7 @@ class Source {
 
 export class Poser implements Look {
   readonly seen: Seen = { slip: 0, under: 0, short: 0, held: { handL: false, handR: false, footL: false, footR: false }, leap: 0 }
-  readonly clips: Repertoire; readonly body: Build; readonly pose: Pose; readonly join: Join; readonly climb: Climb; readonly springs = new Springs(); readonly limbs: Limbs; /** What he does by himself, once somebody has seen him from near by. */ habits?: Habits
+  readonly clips: Repertoire; readonly body: Build; readonly pose: Pose; readonly join: Join; readonly climb: Climb; readonly springs = new Springs(); readonly limbs: Limbs; /** What he does by himself, once somebody has seen him from near by. */ habits?: Habits; /** Hair that swings, if he has some. */ private hair?: Hair | null
   /** Whoever has no such body, or no clips for it (four legs, toys, realistic creatures with nerves of their own), is drawn as before. */ private readonly old?: ShowToday
   private readonly was: Pose; private readonly hands: Hands; private readonly posture = new Posture(); private readonly under = new Float32Array(4)
   /** The record at the moment that is drawn, and how many seconds that is before the end of its step. */ private readonly at = new Note([]); private late = 0; private phase = 0; private pace = 2; private v = 0; private way = 0; /** The speed by whose rows he goes, now and by the end of the step before; and that by which he carries himself: his trunk and arms take a quarter of a second for what his legs do at once. */ private like = 0; private liked = 0; private airs = 0; private aired = 0
@@ -102,7 +103,7 @@ export class Poser implements Look {
     if (c.lifted > 9 || this.perch_) { const p = this.perch_ ??= new Perch(c, () => c.height, () => c.radius, () => c._reach), a = c.anim.actions.find((x) => !x.ending && x.upper < 0.5); p.update(dt, c.lifted > 9 && !c.skills.state && c.alive, a?.clip.name.replace(/^.*[/:]/, '')); c._ob.position.add(p.off); if (p.turn) c._ob.quaternion.multiply(_q.setFromAxisAngle(UP, p.turn)); if (!c.lifted && !p.off.lengthSq()) this.perch_ = undefined }
     P.rotation.set(0, 0, 0); P.scale.setScalar(1); P.position.x = P.position.z = 0
   }
-  snap() { if (this.old) return; this.spun = 0; this.join.clear(); this.springs.clear(); this.limbs.clear(); this.habits?.clear() }
+  snap() { if (this.old) return; this.spun = 0; this.join.clear(); this.springs.clear(); this.limbs.clear(); this.habits?.clear(); this.hair?.clear() }
 
   frame(before: Cue, now: Cue, alpha: number, dt: number, care: Care) {
     if (this.old) { this.old.frame(before, now, alpha, dt); return }
@@ -119,7 +120,7 @@ export class Poser implements Look {
     if (leapt && !join.fresh) { this.lay(was, q, dt); for (let r = 0; r < 5; r++) if (leapt >> r & 1) { const s = this.top[r], l = this.last[r]; join.cut(ONE[r], p, was, dt, s.comes || l.goes || (spun ? JOIN.round * Math.abs(spun) : undefined)) } } for (let r = 0; r < 5; r++) this.keep(r)
     // What begins with a landing begins at the end of a step, however long ago the last picture was.
     const ago = now.tick + alpha - this.down; join.apply(p, leapt && ago >= 1 && ago < 3 ? Math.min(dt, ago * STEP) : dt); p.stand(); this.behave(p, q, dt, care)
-    if (this.hurt && now.on === 'ground') springs.laid.bend += 0.14 * this.hurt; springs.breathes = c.habits.breath; springs.apply(p, now, dt, care, q.on); if (care < 1) { const { eyes } = c.mood, { glance } = springs; eyes.left = glance.left; eyes.down = glance.down } if (care < 2) springs.stoop(p, now.roof, this.crown, this.v, dt); this.aim(p, dt); limbs.solve(p, now, dt, care, alpha, q.on); if (care < 2) this.clear(p, q); body.write(p); if (care < 1) { this.palm(0, dt); this.palm(1, dt) }
+    if (this.hurt && now.on === 'ground') springs.laid.bend += 0.14 * this.hurt; springs.breathes = c.habits.breath; springs.apply(p, now, dt, care, q.on); if (care < 1) { const { eyes } = c.mood, { glance } = springs; eyes.left = glance.left; eyes.down = glance.down } if (care < 2) springs.stoop(p, now.roof, this.crown, this.v, dt); this.aim(p, dt); limbs.solve(p, now, dt, care, alpha, q.on); if (care < 2) this.clear(p, q); body.write(p); if (care < 1) { this.palm(0, dt); this.palm(1, dt); (this.hair === undefined ? this.hair = Hair.of(c.model) : this.hair)?.frame(now.vel, body.size.hip / 0.932, dt) } else this.hair?.clear()
     if (c.anim.extra.size) for (const [i, turn] of c.anim.extra) c.anim.bones[i].quaternion.premultiply(turn)
     const S = this.seen, L = limbs.all, l = limbs.seen; S.leap = join.speed; S.slip = l.slip; S.under = l.under; S.short = l.short; S.held.handL = L.handL.held; S.held.handR = L.handR.held; S.held.footL = L.footL.held; S.held.footR = L.footR.held
   }

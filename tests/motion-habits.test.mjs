@@ -90,3 +90,14 @@ test('stations: the beam brings arms out and a fight for balance at its end, the
     for (const n of brings) assert.ok(on.has(n), `${id} brings ${[...on]}, not ${n}`); assert.ok(ends(h), `${id} ends at ${h.pos.toArray().map((x) => x.toFixed(1))}, ${h.mood.lasting}`); assert.deepEqual(s.errors(), []); await s.close()
   }
 })
+
+test('hair that swings: as it was modelled while she stands, behind her at a sprint, up in a fall, still again soon after; the same at every rate of pictures, never into the head, and only on those who are near', async () => {
+  const ends = {}; for (const fps of [30, 60, 144]) {
+    const s = await lawn('g.box({ pos: [0, 2, 24], size: [8, 4, 8] })', { hero: 'pos: [0, 4, 21]' }), h = s.g.state.hero, V = h.pos.constructor, Q = h.quat.constructor, bone = (n) => h.model.getObjectByName(n), tails = ['tail_01_l', 'tail_02_l', 'tail_01_r', 'tail_02_r'].map(bone), log = []; assert.ok(tails.every(Boolean))
+    await film(s, 'wait 1, sprint 1, until land, stop 2.5', { fps, take: (x) => { const head = bone('head').getWorldQuaternion(new Q()).invert(), at = tails.map((b) => b.getWorldPosition(new V())), tip = [1, 3].map((i) => new V(i > 1 ? 0.026 : -0.026, -0.098, -0.024).applyQuaternion(tails[i].getWorldQuaternion(new Q())).add(at[i])), off = tip.map((p, i) => p.sub(at[i * 2])), seen = off.map((d) => d.clone().applyQuaternion(head)); log.push({ t: x.t, on: x.on, back: off.map((d) => -d.z / d.length()), up: off.map((d) => d.y / d.length()), bend: Math.max(...tails.map((b) => 2 * Math.acos(Math.min(1, Math.abs(b.quaternion.w))) * 57.3)), out: [seen[0].x, -seen[1].x] }); return false } })
+    const part = (a, b) => log.filter((x) => x.t > a && x.t < b), stands = part(0.4, 1), runs = part(1.3, 1.6), last = log.at(-1), falls = log.filter((x) => x.on === 'air'), top = Math.max(...falls.flatMap((x) => x.up)), bend = Math.max(...stands.map((x) => x.bend)), back = runs.reduce((n, x) => n + x.back[0] + x.back[1], 0) / runs.length / 2, rest = stands[0]
+    ends[fps] = { bend, back, top, last: last.bend, inside: Math.max(...log.map((x) => Math.max(rest.out[0] - x.out[0], rest.out[1] - x.out[1]))) }; assert.ok(bend < 4 && back > rest.back[0] + 0.2 && top > rest.up[0] + 0.5 && last.bend < 4, `${fps}: ${JSON.stringify(ends[fps])}`); assert.ok(ends[fps].inside < 0.05, `${fps}: ${ends[fps].inside.toFixed(3)} m into the head`); assert.deepEqual(s.errors(), []); await s.close()
+  }
+  console.log(JSON.stringify(ends, (k, v) => typeof v === 'number' ? +v.toFixed(3) : v)); for (const k of ['back', 'top']) assert.ok(Math.abs(ends[30][k] - ends[144][k]) < 0.15 && Math.abs(ends[60][k] - ends[144][k]) < 0.1, k)
+  const s = await lawn("g.state.far = g.character('amazon', { pos: [0, 40] })", {}), { far } = s.g.state; await film(s, 'wait 0.4', { take: () => { far.move({ x: 1, z: 0 }); return false } }); assert.ok(['l', 'r'].every((n) => far.model.getObjectByName(`tail_01_${n}`).quaternion.w === 1)); await s.close()
+})

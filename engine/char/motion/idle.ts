@@ -29,7 +29,7 @@ const key = (t: number, K: readonly number[]) => { if (t <= K[0]) return K[1]; f
 const akimbo = (p: Posture, b: Size, left: number) => { if (left > 0) p.handL(b.wide + 0.055 * b.hip, 1.1 * b.hip, 0.03 * b.hip).elbowL(1, 0, -0.45).palmL(-0.9, 0.1, -0.4); p.handR(-b.wide - 0.055 * b.hip, 1.1 * b.hip, 0.03 * b.hip).elbowR(-1, 0, -0.45).palmR(0.9, 0.1, -0.4) }
 
 const HANDS_X = [0, 1.6, 0.45, 0.75, 1, 0.42, 2.35, 0.42, 2.75, 3.7, 3.25, 1.7] as const, HANDS_Y = [0, 0.62, 0.45, 0.95, 1, 1.3, 2.35, 1.3, 2.75, 1.02, 3.25, 0.62] as const, HANDS_Z = [0, 0.05, 0.45, 0.3, 1, 0.02, 2.35, -0.05, 2.75, -0.04, 3.25, 0.04] as const, HIGH = [0.6, 0, 1.05, 1, 2.3, 1, 2.75, 0] as const, SWAY = [0.95, 0, 1.4, 1, 1.85, -1, 2.35, 0] as const
-const SWEEP = [0.35, 0, 0.75, 1, 0.95, 0, 1.35, 1, 1.55, 0.6] as const, KICK = [0, 0, 0.35, -1, 0.58, 1, 0.75, 0.75, 1.15, 0] as const, TIPTOE = (t: number) => 0.5 - 0.5 * Math.cos(t * TAU / 1.4), YAWN = (t: number) => smooth(0.4, 1.1, t) * smooth(2.5, 1.9, t)
+const SIGH = [0, 0, 0.9, -1, 1.9, 1, 3.6, 0.6] as const, SWEEP = [0.35, 0, 0.75, 1, 0.95, 0, 1.35, 1, 1.55, 0.6] as const, KICK = [0, 0, 0.35, -1, 0.58, 1, 0.75, 0.75, 1.15, 0] as const, TIPTOE = (t: number) => 0.5 - 0.5 * Math.cos(t * TAU / 1.4), YAWN = (t: number) => smooth(0.4, 1.1, t) * smooth(2.5, 1.9, t)
 export const FIDGETS: Record<string, Fidget> = {
   // Hands up before his chest and over his head, on his toes, to one side and to the other; then his arms fall apart.
   stretch: { seconds: 3.4, arms: 3, likes: { stern: 0.3, afraid: 0, hurt: 0, tired: 2 }, pose: (p, b, t, k) => {
@@ -58,7 +58,7 @@ export const FIDGETS: Record<string, Fidget> = {
   // Rubs his hands, and breathes into them.
   rub: { seconds: 3.2, arms: 3, only: true, likes: { cold: 4 }, pose: (p, b, t) => { const blow = smooth(1.5, 1.8, t) * smooth(3, 2.7, t), j = 0.035 * (1 - blow) * wave(t, 0.2), y = lerp(0.84, 1.02, blow) * b.shoulder, z = lerp(0.3, 0.23, blow) * b.hip; p.handL(0.03 * b.hip, y + j, z).handR(-0.03 * b.hip, y - j, z).elbowL(1, -0.9, 0).elbowR(-1, -0.9, 0).palmL(-1, 0, 0).palmR(1, 0, 0).head(0.12 + 0.18 * blow).chest(0.12) } },
   // Drops his shoulders and lets his head hang.
-  sigh: { seconds: 3.6, arms: 0, only: true, likes: { sad: 4, tired: 1, hurt: 1 }, pose: (p, _b, t) => { const o = key(t, [0, 0, 0.9, -1, 1.9, 1, 3.6, 0.6]); p.chest(0.1 + 0.13 * o).head(0.22 + 0.24 * o, 0.12) }, lay: (t, add) => { add.down += 0.02 * smooth(1, 1.9, t) }, eyes: [0.1, 0, 1.1] },
+  sigh: { seconds: 3.6, arms: 0, only: true, likes: { sad: 4, tired: 1, hurt: 1 }, pose: (p, _b, t) => { const o = key(t, SIGH); p.chest(0.1 + 0.13 * o).head(0.22 + 0.24 * o, 0.12) }, lay: (t, add) => { add.down += 0.02 * smooth(1, 1.9, t) }, eyes: [0.1, 0, 1.1] },
   // One palm up, and a look at the sky.
   sky: { seconds: 3, arms: 2, only: true, likes: { wet: 5 }, pose: (p, b, t) => { p.handR(-1.7 * b.wide, 0.8 * b.shoulder, 0.36 * b.hip).elbowR(-0.5, -1, -0.4).palmR(0, 1, 0).head(-0.2 + 0.03 * wave(t, 1.7)).chest(-0.1) }, eyes: [0.6, 4, 2.6] },
   // Holds his side.

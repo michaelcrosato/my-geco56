@@ -12,6 +12,7 @@ import { ALSO, BASE, MOVES, SHARED } from './moves-universal.mjs'
 import { FACE, FACES, MOUTH, faceRig, faceTake, landmarks } from './face.mjs'
 import { writeTake } from './rig.mjs'
 import { socketMeta, sockets } from './sockets.mjs'
+import { addTails, TAILED } from './tails.mjs'
 
 const PLAIN = { skin: '#c0865b', hair: '#33211a', top: '#8a8a84', legs: '#4a4a50', sleeves: '#d8cfb8', trim: '#4a3322', leather: '#5a3a22', boots: '#4a3020', metal: '#b4b8bc', cloak: '#7a2f35', hat: '#6a4a2e', glow: '#c9a24a' }
 /** Colours of a person for one picture set: their own, then what the outfit's maker painted, then plain ones. */
@@ -23,7 +24,7 @@ export async function people({ only, log = console.log, lods } = {}) {
   const lib = await buildPeople(log), { P, tex, means } = lib; buildWardrobe(P, 'm'); buildWardrobe(P, 'f'); const poses = await aimPoses(), assets = {}
   for (const [name, sex, parts, colors, o, tags] of CAST) {
     if (only && !only.includes(name)) continue
-    const rgb = colours(colors, means), r = { name, sex, parts: parts.split(/\s+/), rgb, ...o }, w = await writePerson(lib, means, r, { lods }); let top = 0; for (const x of w.list) if (/head|hair|hat|helmet|crown|cap$|hood|beanie/.test(x.part)) for (let i = 1; i < x.g.pos.length; i += 3) top = Math.max(top, x.g.pos[i])
+    const rgb = colours(colors, means), r = { name, sex, parts: parts.split(/\s+/), rgb, ...o }, w = await writePerson(lib, means, r, { lods }); if (TAILED.includes(name)) w.bytes = await addTails(path.join(OUT, `models/characters/${name}.glb`)); let top = 0; for (const x of w.list) if (/head|hair|hat|helmet|crown|cap$|hood|beanie/.test(x.part)) for (let i = 1; i < x.g.pos.length; i += 3) top = Math.max(top, x.g.pos[i])
     const used = new Set(), show = {}; for (const x of w.list) for (const i of x.g.reg) used.add(i); for (const i of [...used].sort((a, b) => a - b)) if (i) show[REGIONS[i]] = toHex(rgb(r.parts.some((p) => /ranger/.test(p)) ? 'ranger' : r.parts.some((p) => /peasant/.test(p)) ? 'peasant' : 'wear')[REGIONS[i]])
     const eye = w.rig.bone('eye_l').wp.y, instead = typeof o.moves === 'string' ? ALTER[o.moves] : o.moves, needs = [...w.sets.flatMap((s) => ['color', 'normal', 'orm'].map((k) => `texture:hero_${s}/${k}`)), ...Object.keys(FACES).map((f) => `clip:universal/face_${f}`), ...Object.values(instead ?? {}).map((c) => `clip:universal/${c}`)]
     assets[`model:${name}`] = { f: `models/characters/${name}.glb`, t: 'glb', b: w.bytes, type: 'character', style: 'hero', rig: 'universal', stride: +w.scale.toFixed(3), size: [0.62, w.size[1], Math.max(0.36, Math.min(0.8, w.size[2]))], tris: w.tris[0], lods: w.tris, col: 'capsule', tall: +w.hi[1].toFixed(2), eye: +eye.toFixed(2), sex, ...(w.parts.length ? { parts: w.parts } : {}), colors: show, ...(instead ? { instead } : {}), ...(o.faceIdle ? { face: o.faceIdle } : {}), sockets: socketMeta(sockets(w.rig, poses, { headTop: top }), w.scale), needs: [...new Set(needs)], tags, src: 'universal' }
