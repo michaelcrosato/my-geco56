@@ -3914,7 +3914,7 @@
     {
      "name": "weight",
      "sig": "weight: number",
-     "doc": "How hard it is to push aside. 0: it passes through everybody, as a ghost does."
+     "doc": "How hard it is to push aside; 0: a ghost."
     }
    ],
    "up": "Entity"

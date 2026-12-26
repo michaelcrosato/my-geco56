@@ -240,7 +240,7 @@ export class Character extends Entity {
     const d = Math.sqrt(d2) || 1e-3, push = (r - d) * (foes ? 0.08 : 0.35), a = this.weight, b = o.weight, k = b / (a + b), x = d2 < 1e-8 ? 1 : dx / d, z = d2 < 1e-8 ? 0 : dz / d
     this.pos.x += x * push * k; this.pos.z += z * push * k; o.pos.x -= x * push * (1 - k); o.pos.z -= z * push * (1 - k)
   }
-  /** How hard it is to push aside. 0: it passes through everybody, as a ghost does. */ weight = 1
+  /** How hard it is to push aside; 0: a ghost. */ weight = 1
   /** Turns its head to a place or an entity, or ahead again. */
   look(at?: Place) { this.watching = at }
   /** @internal What it does while a game moves it by hand. */ get perch() { return this._look.perch }
