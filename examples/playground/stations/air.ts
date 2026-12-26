@@ -97,7 +97,7 @@ function hoop(y: Yard) {
 /** Posts that a pound drives in by a third. One that is all the way in comes up again after a while, and throws whoever still stands on it. */
 function stakes(y: Yard) {
   const { g } = y, tall = 0.96, post = g.model((m) => { m.paint('#8a5f38', 'wood'); m.cylinder(0.4, 1.5, { top: 0.44, sides: 14 }).at(0, tall - 0.89, 0); m.paint('#e23c28', 'paint'); m.cylinder(0.47, 0.2, { sides: 20, bevel: 0.05 }).at(0, tall - 0.1, 0); m.paint('#f6f3ea', 'paint'); m.cylinder(0.3, 0.02, { sides: 20 }).at(0, tall + 0.004, 0); for (const h of [tall / 3, tall * 2 / 3]) { m.paint('#f6f3ea', 'paint'); m.cylinder(0.436, 0.05, { sides: 14 }).at(0, h - 0.02, 0) } }, { shape: 'cylinder' })
-  for (const [i, x] of [-2, 0, 2].entries()) stake(y, post.put({ pos: y.to(x, 0, 0), name: 'stake', body: 'kinematic', data: { surface: 'wood' } }), tall, 0.9 + i * 0.12)
+  for (const [i, x] of [-2, 0, 2].entries()) stake(y, post.put({ pos: y.to(x, 0, 0), name: 'stake', body: 'kinematic', climb: false, data: { surface: 'wood' } }), tall, 0.9 + i * 0.12)
 }
 function stake({ g }: Yard, e: Prop, tall: number, pitch: number) {
   let knocks = 0, down = 0, speed = 0, since = 0; const at = (up: number): [number, number, number] => [e.pos.x, up, e.pos.z]

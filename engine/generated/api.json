@@ -3914,7 +3914,7 @@
     {
      "name": "weight",
      "sig": "weight: number",
-     "doc": "How hard it is to push aside."
+     "doc": "How hard it is to push aside; 0: a ghost."
     }
    ],
    "up": "Entity"
@@ -6651,6 +6651,18 @@
      "file": "engine/world/props.ts"
     },
     {
+     "name": "bar",
+     "sig": "bar(o: BarOptions): Entity",
+     "doc": "One bar to swing round: jump at it, push with the swing, and jump off at the right moment.",
+     "file": "engine/char/hero.ts"
+    },
+    {
+     "name": "bars",
+     "sig": "bars(from: Place, to: Place, o?: BarsOptions): Entity",
+     "doc": "A ladder overhead, from one end to the other: jump up to it and go along it hand over hand.",
+     "file": "engine/char/hero.ts"
+    },
+    {
      "name": "batches",
      "sig": "batches: Batcher",
      "doc": "Draws many copies cheaply. g.prop and g.scatter use it.",
@@ -7379,6 +7391,12 @@
      "sig": "plugins: Plugin[]",
      "doc": "",
      "file": "engine/game.ts"
+    },
+    {
+     "name": "pole",
+     "sig": "pole(o: PoleOptions): Entity",
+     "doc": "An upright pole: jump at it, climb, go round it, slide down, stand on its top.",
+     "file": "engine/char/hero.ts"
     },
     {
      "name": "portrait",
@@ -11274,6 +11292,11 @@
    "doc": "How a move looks. Read in frames only.",
    "members": [
     {
+     "name": "about",
+     "sig": "about: number",
+     "doc": "Share of his height about which tilt, or the lean of his stance, turns him. Default: his middle, wherever that is in him."
+    },
+    {
      "name": "by",
      "sig": "by: 'time' | 'way' | 'rise' | ((c: Cue, b: { readonly hip: number }) => number)",
      "doc": "What drives the clip. rise: his speed upwards. A function says how far through it is, 0..1; b: his measures in metres."
@@ -14798,7 +14821,7 @@
     },
     {
      "name": "swing",
-     "sig": "swing: { x: number; z: number; vx: number; vz: number; rider: Entity; pushX: number; pushZ: number; }",
+     "sig": "swing: { x: number; z: number; vx: number; vz: number; rider: Entity; pushX: number; pushZ: number; held: number; }",
      "doc": "How far it leans to x and z, in radians, and how fast that changes."
     },
     {
@@ -20954,6 +20977,71 @@
     }
    }
   },
+  "BarOptions": {
+   "doc": "",
+   "props": {
+    "at": {
+     "type": "Place",
+     "optional": false,
+     "doc": "Its middle: [x, y, z]. A little higher than hands reach from the ground makes him jump for it."
+    },
+    "w": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres wide. Default 2."
+    },
+    "rot": {
+     "type": "number",
+     "optional": true,
+     "doc": "The way he looks who swings on it, in radians. Default 0: towards +Z, and back."
+    },
+    "posts": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Posts down to the ground. Default true."
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": ""
+    },
+    "tag": {
+     "type": "string | string[]",
+     "optional": true,
+     "doc": ""
+    }
+   }
+  },
+  "BarsOptions": {
+   "doc": "",
+   "props": {
+    "w": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres wide. Default 0.9."
+    },
+    "every": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres from one bar to the next. Default 0.45."
+    },
+    "posts": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Posts down to the ground. Default true."
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": ""
+    },
+    "tag": {
+     "type": "string | string[]",
+     "optional": true,
+     "doc": ""
+    }
+   }
+  },
   "BattleOptions": {
    "doc": "",
    "props": {
@@ -21475,6 +21563,11 @@
      "type": "number",
      "optional": true,
      "doc": "How firmly feet hold on it: 1 is firm ground (default), 0.15 ice, 0.05 oil. Above 1 it holds them back: 1.5 is mud, 2 glue."
+    },
+    "climb": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Heroes with the skill 'climb' climb up its sides: ivy, nets, rough rock. Show it: nobody can tell from the outside. false: something to jump onto, nobody vaults over it."
     },
     "bounce": {
      "type": "number",
@@ -31600,6 +31693,36 @@
     }
    }
   },
+  "PoleOptions": {
+   "doc": "",
+   "props": {
+    "at": {
+     "type": "Place",
+     "optional": false,
+     "doc": "Its foot."
+    },
+    "h": {
+     "type": "number",
+     "optional": false,
+     "doc": "Metres it reaches up."
+    },
+    "r": {
+     "type": "number",
+     "optional": true,
+     "doc": "How thick it is, from its middle, in metres. Default 0.05."
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": ""
+    },
+    "tag": {
+     "type": "string | string[]",
+     "optional": true,
+     "doc": ""
+    }
+   }
+  },
   "PortraitOptions": {
    "doc": "",
    "props": {
@@ -32268,6 +32391,12 @@
      "type": "number",
      "optional": true,
      "doc": "How firmly feet hold on it: 1 is firm ground (default), 0.15 ice, 0.05 oil. Above 1 it holds them back: 1.5 is mud, 2 glue.",
+     "from": "BodyOptions"
+    },
+    "climb": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Heroes with the skill 'climb' climb up its sides: ivy, nets, rough rock. Show it: nobody can tell from the outside. false: something to jump onto, nobody vaults over it.",
      "from": "BodyOptions"
     },
     "bounce": {
@@ -34551,6 +34680,12 @@
      "type": "number",
      "optional": true,
      "doc": "How firmly feet hold on it: 1 is firm ground (default), 0.15 ice, 0.05 oil. Above 1 it holds them back: 1.5 is mud, 2 glue.",
+     "from": "BodyOptions"
+    },
+    "climb": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Heroes with the skill 'climb' climb up its sides: ivy, nets, rough rock. Show it: nobody can tell from the outside. false: something to jump onto, nobody vaults over it.",
      "from": "BodyOptions"
     },
     "bounce": {

@@ -83,6 +83,17 @@ function figure(sheet, body, view, x, y, px, yaw = 0, up = 0) {
   } return r
 }
 
+/** What hangs, stands and runs about him for hands and feet, as lines from where he is: ladders, ropes, poles, bars, rails. */
+const GEAR = `import { gearOf } from 'geco/char/skills'\n;(globalThis as any).__gear = gearOf`
+function gearLines(g, at) {
+  const out = [], G = globalThis.__gear?.(g); if (!G) return out
+  const add = (e, a, b) => { const l = [a, b].map((p) => { const v = e.pos.clone().set(...p); if (e.line) { const m = e.line.matrix(true); return [m[4] * v.y + m[12], m[5] * v.y + m[13], m[6] * v.y + m[14]] } return v.applyQuaternion(e._ob.quaternion).add(e._ob.position).toArray() }); out.push([...l.map((p) => p.map((x, i) => x - at[i])), '#c28a10']) }
+  for (const { e, kind, h, w, every, first } of G.climb) if (kind === 'rope') add(e, [0, 0, 0], [0, -h, 0]); else { for (const s of [-1, 1]) add(e, [s * w / 2, 0, 0], [s * w / 2, h, 0]); for (let y = first; y < h; y += every) add(e, [-w / 2, y, 0], [w / 2, y, 0]) }
+  for (const { e, kind, long, half, rise, every } of G.bars) if (kind === 'pole') for (const [x, z] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) add(e, [x * half, 0, z * half], [x * half, long, z * half]); else { const n = every ? Math.round(long / every) : 0; for (let i = 0; i <= n; i++) add(e, [-half, n && rise * i / n, n && long * i / n], [half, n && rise * i / n, n && long * i / n]); if (n) for (const s of [-1, 1]) add(e, [s * half, 0, 0], [s * half, rise, long]) }
+  for (const r of G.rails) for (let i = 1; i < r.points.length; i++) out.push([...[r.points[i - 1], r.points[i]].map((p) => [p.x - at[0], p.y - at[1], p.z - at[2]]), '#c28a10'])
+  return out.filter(([a, b]) => Math.min(Math.hypot(...a), Math.hypot(...b)) < 5 || Math.hypot(...a.map((x, i) => x - b[i])) > 5)
+}
+
 // ---- keys ----
 const PUSH = { stop: 0, creep: 0.15, stroll: 0.35, walk: 0.5, jog: 0.7, run: 1, sprint: 1 }, WAY = { ahead: 0, left: Math.PI / 2, right: -Math.PI / 2, back: Math.PI }, ALSO = { use: 'interact' }, BUTTONS = ['jump', 'crouch', 'roll', 'dash', 'sprint', 'interact', 'attack', 'block']
 export function parse(text) {
@@ -129,18 +140,18 @@ const ground = "g.plane({ size: [400, 0, 400], mat: 'olive' }); "
 /** The Playground, and in it the hero where a station begins; and what is played there: the show of the station, or other keys. */
 export async function yard(id, text, tool) {
   const dir = path.join(ROOT, 'examples/playground'), files = Object.fromEntries(fs.readdirSync(dir, { recursive: true }).filter((f) => f.endsWith('.ts') && f !== 'main.ts' && !/^(tests|dist)\b/.test(f)).map((f) => [f, fs.readFileSync(path.join(dir, f), 'utf8')]))
-  const s = await bare(fs.readFileSync(path.join(dir, 'main.ts'), 'utf8'), { files, tool: { quality: 'high', ...tool } }), { g } = s, Y = g.state.yard, at = Y.stations.find((x) => x.id === id); if (!at) throw new UsageError(`There is no station "${id}".`, `Stations: ${Y.stations.map((x) => x.id).join(', ')}.`)
+  const s = await bare(`${GEAR}\n${fs.readFileSync(path.join(dir, 'main.ts'), 'utf8')}`, { files, tool: { quality: 'high', ...tool } }), { g } = s, Y = g.state.yard, at = Y.stations.find((x) => x.id === id); if (!at) throw new UsageError(`There is no station "${id}".`, `Stations: ${Y.stations.map((x) => x.id).join(', ')}.`)
   Y.begin(Y.start(id)); await s.run(0.4); g.state.hero = g.player.entity; return { s, text: `face ${((at.face ?? 0) * 180 / Math.PI).toFixed(2)}, ${text ?? at.show}` }
 }
 /** The keys as a strip. */
 async function strip(who, text, o) {
   const place = o.yard && await yard(o.yard, text, o.motion && { motion: o.motion }); if (place) ({ text } = place); const start = place ? place.s.g.time : 0
   const views = (o.view ?? 'side,front').split(','), px = +(o.size ?? 74), every = +(o.every ?? 3) / 60, slow = +(o.slow ?? 1), fps = +(o.fps ?? 60), from = +(o.from ?? 0), to = +(o.to ?? Infinity), names = [...BASE, ...(o.clips ?? '').split(/[\s,]+/).filter(Boolean)]
-  const tool = { ...(o.motion && { motion: o.motion }), quality: 'high' }, s = place?.s ?? await bare(`${ground}const hero: any = g.state.hero = g.character('${who}', { pos: [0, 0], control: true, camera: { mode: 'third', yaw: 0 }, ${o.hero ?? ''} })\n${o.code ?? ''}`, { config: `controls: ${JSON.stringify(BUTTONS)}, assets: ${JSON.stringify(names)}`, tool }), h = s.g.state.hero; if (o.cape === undefined && h.can && /^adventurer_f$/.test(who)) h.wear('cape', false)
+  const tool = { ...(o.motion && { motion: o.motion }), quality: 'high' }, s = place?.s ?? await bare(`${ground}const hero: any = g.state.hero = g.character('${who}', { pos: [0, 0], control: true, camera: { mode: 'third', yaw: 0 }, ${o.hero ?? ''} })\n${o.code ?? ''}`, { before: GEAR, config: `controls: ${JSON.stringify(BUTTONS)}, assets: ${JSON.stringify(names)}`, tool }), h = s.g.state.hero; if (o.cape === undefined && h.can && /^adventurer_f$/.test(who)) h.wear('cape', false)
   // What he is on, cut through where he is, and the lines of what stands near him. The physics draws the axes of each body too, three lines of half a metre from its middle: those are left out.
   const P = s.g.physics, cw = +(o.wide ?? Math.max(70, px * 1.24)), axes = (v, i) => [0, 6, 12].every((k) => [0, 1, 2].every((j) => v[i + k + j] === v[i + j]) && Math.abs(Math.hypot(v[i + k + 3] - v[i], v[i + k + 4] - v[i + 1], v[i + k + 5] - v[i + 2]) - 0.5) < 1e-3)
   const near = ({ at, yaw }) => {
-    const own = new Set(h.body?.colliders.map((c) => c.handle)), { vertices: v } = P.world.debugRender(undefined, (c) => !own.has(c.handle)), lines = [], cuts = {}
+    const own = new Set(h.body?.colliders.map((c) => c.handle)), { vertices: v } = P.world.debugRender(undefined, (c) => !own.has(c.handle)), lines = gearLines(s.g, at), cuts = {}
     for (let i = 0; i < v.length; i += 6) { if (axes(v, i)) { i += 12; continue } const a = [v[i] - at[0], v[i + 1] - at[1], v[i + 2] - at[2]], b = [v[i + 3] - at[0], v[i + 4] - at[1], v[i + 5] - at[2]]; if (Math.min(Math.hypot(a[0], a[2]), Math.hypot(b[0], b[2])) < 6 || Math.hypot(...a.map((x, k) => x - b[k])) > 6) lines.push([a, b]) }
     for (const view of views) { const [x, z] = turned(VIEWS[view][0], o.turn !== undefined ? yaw : 0), cut = cuts[view] = []; if (view !== 'top') for (let d = -cw / 2 / px; d <= cw / 2 / px; d += 0.02) { const g = P.ground(at[0] + x * d, at[2] + z * d, at[1] + 2.6 * h.height / 1.8, h); cut.push([d, g ? g.y - at[1] : -Infinity]) } }
     return { lines, cuts }
@@ -157,11 +168,11 @@ async function strip(who, text, o) {
         const eye = VIEWS[view][1], c = Math.cos(yaw), n = Math.sin(yaw), away = (p) => p[0] * (eye[0] * c + eye[1] * n) + p[2] * (eye[1] * c - eye[0] * n)
         const cut = x.near.cuts[view].map(([d, v]) => [X + d * px, Math.min(y0 + deep, Math.max(y0 - high, y0 - (v + x.at[1] - floor) * px))]), bends = cut.filter((p, i) => !i || i === cut.length - 1 || Math.abs(cut[i + 1][1] - 2 * p[1] + cut[i - 1][1]) > 0.01)
         bends.forEach((p, i) => { if (i) sheet.line(...bends[i - 1], ...p, '#8f8874', 1, true) })
-        for (const [a, b] of x.near.lines) {
+        for (const [a, b, ink = '#b9b4a6'] of x.near.lines) {
           // Of what is before or behind him only what is near.
           const d0 = away(a), d1 = away(b); if (Math.min(Math.abs(d0), Math.abs(d1)) > 1.6 && d0 * d1 > 0) continue
           const A = (a[0] * r[0] + a[2] * r[1]) * px, B = (b[0] * r[0] + b[2] * r[1]) * px, ya = y0 - (a[1] + x.at[1] - floor) * px, yb = y0 - (b[1] + x.at[1] - floor) * px, m = cw / 2; let t0 = 0, t1 = 1, D = B - A; if (Math.abs(D) < 1e-6) { if (Math.abs(A) > m) continue } else { const p = (-m - A) / D, q = (m - A) / D; t0 = Math.max(t0, Math.min(p, q)); t1 = Math.min(t1, Math.max(p, q)); if (t0 >= t1) continue }
-          const at = (t) => [X + A + D * t, ya + (yb - ya) * t], [p, q] = [at(t0), at(t1)]; if (Math.max(p[1], q[1]) < y0 - high || Math.min(p[1], q[1]) > y0 + deep || Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]) < 0.5) continue; sheet.line(p[0], Math.min(y0 + deep, Math.max(y0 - high, p[1])), q[0], Math.min(y0 + deep, Math.max(y0 - high, q[1])), '#b9b4a6', 0.8, true)
+          const at = (t) => [X + A + D * t, ya + (yb - ya) * t], [p, q] = [at(t0), at(t1)]; if (Math.max(p[1], q[1]) < y0 - high || Math.min(p[1], q[1]) > y0 + deep || Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]) < 0.5) continue; sheet.line(p[0], Math.min(y0 + deep, Math.max(y0 - high, p[1])), q[0], Math.min(y0 + deep, Math.max(y0 - high, q[1])), ink, ink[1] === 'c' ? 1.6 : 0.8, true)
         }
         if (view === 'side') { const m = Math.sin(yaw) * x.at[0] + Math.cos(yaw) * x.at[2]; for (let q = Math.ceil(m - cw / px / 2); q < m + cw / px / 2; q++) sheet.line(X + (q - m) * px, y0, X + (q - m) * px, y0 + 4, '#666') }
       }); sheet.line(0, y0, per * cw + 20, y0, '#aaa', 1, true); y += deep
