@@ -97,8 +97,8 @@ const DEFAULTS: Record<CameraMode, Required<Pick<CameraOptions, 'distance' | 'he
 const VIEW: Partial<Record<CameraMode, (h: number) => number>> = { side: (h) => 4.9 + 3.3 * h, iso: (h) => 5 + 3.6 * h, top: (h) => 4.7 + 3.5 * h }
 const _box = new Box3(), _d = new Vector3(), _a = new Vector3(), _b = new Vector3(), _c = new Vector3(), _q = new Quaternion(), _e = new Euler(), _g = new Vector3(), _h = new Vector3(), _k = new Vector3(), UP = new Vector3(0, 1, 0), ROUND = [0, 0.5, -0.5, 1.1, -1.1, 1.8, -1.8, 2.5, -2.5], ONWARD = [0], RISE = [0, -0.24, 0.3, 0.6, 0.9]
 
-/** Bones of heads, and how far whoever stands before a pair of eyes is drawn from where he is. */
-const heads = new WeakMap<object, any>(), pushed = new WeakMap<object, number>()
+/** Bones of heads. */
+const heads = new WeakMap<object, any>()
 /** What the chase view reads from the thing it follows, if it is there. */
 interface ChaseTarget { kind?: string; steer?: number; boosting?: number; airTime?: number; spinning?: number; lookBack?: boolean; tune?: { speed: number } }
 /** A camera that knows how to follow, frame, shake and cut. */
@@ -235,16 +235,17 @@ export class CameraRig {
   zoom(by: number) { const z = this.o.zoom; if (z) this.distance = clamp(this.distance * by, z[0], z[1]) }
   /** Flat direction the camera looks along. */
   get forward() { return new Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw)) }
+  /** How far whoever stands before these eyes is drawn from where he is. */ private readonly pushed = new WeakMap<object, number>()
   /** Eyes stay inside the head they belong to: a step to the side or a quick turn never carries them into a wall, a shelf or a door frame, and whoever comes too close is drawn a little further off. */
   private clear(e: Entity, dt: number) {
     const cam = this.three.position, p = e.parent ? e._ob.getWorldPosition(_h) : _h.copy(e._ob.position); p.y = cam.y; _k.copy(cam).sub(p); const off = _k.length()
     if (off > 0.01 && off < 2) { _k.divideScalar(off); const free = this.g.physics.room(p, _k, 0.16, off, e); if (free < off) cam.copy(p).addScaledVector(_k, free) }
     for (const o of this.g.entities as any[]) {
-      if (!o.actor || o === e || !o.visible || o.parent) continue; const at = o._ob.position, dx = at.x - cam.x, dz = at.z - cam.z, flat = Math.hypot(dx, dz), was = pushed.get(o) ?? 0; if (flat > 2.4 || flat < 0.05) { if (was) pushed.delete(o); continue }
+      if (!o.actor || o === e || !o.visible || o.parent) continue; const at = o._ob.position, dx = at.x - cam.x, dz = at.z - cam.z, flat = Math.hypot(dx, dz), was = this.pushed.get(o) ?? 0; if (flat > 2.4 || flat < 0.05) { if (was) this.pushed.delete(o); continue }
       let head = heads.get(o); if (head === undefined) { head = null; o._ob.traverse((x: any) => { if (!head && x.isBone && /^(mixamorig:?)?head$/i.test(x.name)) head = x }); heads.set(o, head!) }
       const M = o._ob.matrixWorld.elements, H = head?.matrixWorld.elements, hx = H ? at.x + H[12] - M[12] : at.x, hz = H ? at.z + H[14] - M[14] : at.z, hy = H ? at.y + H[13] - M[13] : cam.y, ux = dx / flat, uz = dz / flat
       const along = (hx - cam.x) * ux + (hz - cam.z) * uz, aside = Math.hypot((hx - cam.x) - ux * along, (hz - cam.z) - uz * along, hy - cam.y), want = aside < 0.7 ? clamp(Math.sqrt(0.49 - aside * aside) - along, 0, 0.9) : 0, k = damp(was, want, want > was ? 22 : 6, dt)
-      if (k < 0.004) { if (was) pushed.delete(o); continue } pushed.set(o, k); at.x += ux * k; at.z += uz * k; o._ob.updateMatrixWorld()
+      if (k < 0.004) { if (was) this.pushed.delete(o); continue } this.pushed.set(o, k); at.x += ux * k; at.z += uz * k; o._ob.updateMatrixWorld()
     }
   }
   /** @internal When a scene begins, eyes that were given no direction look where there is something to see: down the longest free view, at a lamp, at a door. Never at a wall close by. */
