@@ -1,7 +1,7 @@
 // The sky and everything it does to a scene: sun, moon, clouds, air, light and weather.
 import { ClampToEdgeWrapping, Color, Vector3, type Texture } from 'three'
 import type { Game, Plugin } from '../game'
-import { check, fail, pickNamed } from '../core/errors'
+import { check, fail, pickNamed, warn } from '../core/errors'
 import type { AssetMeta } from '../core/assets'
 import { angleTo, clamp, lerp, Rng, smooth, TAU, toColor, toVec, type Place, type Tint } from '../core/math'
 import { GLOBALS, PICTURES } from '../gpu/globals'
@@ -78,6 +78,8 @@ type Clouds = CloudLook & { /** Where the wind had carried them when they were p
 const _v = new Vector3(), _w = new Vector3(), _c = new Color(), UP = new Vector3(0, 1, 0), GRASS: RGB = [0.115, 0.15, 0.06]
 /** What is there instead of the open sky. */
 const PLACES = ['space', 'indoor', 'hdri', 'picture'] as const
+/** What may change at once without a new sky: the sky that is there only looks and blows a little different. */
+const SOFT = new Set(['time', 'cycle', 'haze', 'tint', 'ground', 'wind', 'windYaw', 'sunYaw', 'stars', 'moon', 'shadows']), alike = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b)
 /** A sky nobody has asked for yet. */
 const FAIR: SkyNow = { hour: 15, dark: 0, weather: 'fair', rain: 0, snow: 0, wind: 1, windYaw: 0.93, wet: 0, white: 0 }
 const set = (x: { value: Vector3 }, c: RGB) => x.value.set(c[0], c[1], c[2]), each = (f: (i: number) => number): RGB => [f(0), f(1), f(2)], rgb = (t: Tint): RGB => { toColor(t, _c); return [_c.r, _c.g, _c.b] }
@@ -111,16 +113,29 @@ export class Sky {
     g.scene.add(this.heavens.root); this.extras(o, true)
     this.shown = this.coming = undefined; this.shade = -1; this.spaced = false; this.widest = 0; this.fresh = true; g.emit('weather', now.weather, 0)
   }
+  /** @internal The same sky a moment later, or one a little hazier: it goes on as it is. Some games have a clock of their own and set the hour with every step, and must not pay for a new sky each time. all: those are all of its options, not only what changes. */
+  goesOn(o: SkyOptions, all: boolean): boolean {
+    const { now, o: old } = this, h = o.time === undefined ? now.hour : this.hour(o.time, 'g.sky'), d = Math.abs(h - now.hour); if (!this.live || this.fresh || Math.min(d, 24 - d) > 0.3 || all && (this.t < 1 || this.way)) return false
+    const other = [...new Set([...Object.keys(o), ...(all ? Object.keys(old) : [])])].filter((k) => k !== 'time' && !alike((o as any)[k], (old as any)[k])); if (other.some((k) => !SOFT.has(k))) return false
+    this.throws(o); this.o = all ? o : { ...old, ...o }; this.cycle = this.o.cycle ?? 0; if (o.time !== undefined) { now.hour = h; this.way = undefined }
+    if (other.length || o.time !== undefined && this.o.sunYaw !== undefined) { // also in the middle of a change of the weather, which goes on
+      const b = this.read(this.o, h); for (const x of [this.a, this.s] as any[]) { for (const k of ['haze', 'turn', 'yaw', 'tint', 'tinted', 'ground', 'stars', 'moon', 'full'] as const) x[k] = b[k]; if (other.includes('wind')) x.w.wind = b.w.wind }
+      this.b = b; if (this.t === 1) this.s = this.a = b; this.paintedHour = -99
+    }
+    this.settle(); return true
+  }
+  /** Says so when skies are started one after the other, as they are by a game that asks for other weather with every step. */
+  /** @internal */ often() { const { tick } = this.g.clock, gap = tick - this.since; if (!gap) return; this.since = tick; if (gap < 0 || gap > 3) this.begun = 0; if (++this.begun === 20) warn('A new sky is started again and again, with every step: that is slow, and clouds, motes and lightning never get anywhere.', "Say once where it should go, and how many seconds that takes: g.sky.set({ weather: 'storm' }, 20). A whole day by itself: g.sky({ cycle: 12 }).") } private since = -9; private begun = 0
   private throws(o: SkyOptions) { if (o.shadows !== undefined) this.g.render.reach = Math.max(0, o.shadows) }
   /** Changes the sky smoothly over some seconds. Give only what changes: g.sky.set({ weather: 'storm' }, 20). */
   set(o: SkyOptions, seconds = 0) {
     check(o, 'SkyOptions', 'g.sky.set'); if (typeof seconds !== 'number' || !(seconds >= 0)) fail(`g.sky.set() was given ${seconds} as its time.`, "Pass seconds second: g.sky.set({ weather: 'rain' }, 8).")
-    if (!this.live) this.start(this.land); this.throws(o)
+    if (!this.live) this.start(this.land); this.throws(o); if (!seconds && this.goesOn(o, false)) return
     // A new weather brings its own clouds and wind, unless they are given again.
     const old = { ...this.o }, { now } = this, way = o.time === undefined ? this.way : undefined; delete old.time; if (o.weather && o.weather !== old.weather) { delete old.clouds; delete old.wind; delete old.amount }
     const more = this.t === 1 || Object.keys(o).some((k) => k !== 'time' && k !== 'cycle') || PLACES.some((k) => old[k] !== undefined) // the hour alone leaves everything else its pace
     if (['time', 'weather', ...PLACES].some((k) => (o as any)[k] !== undefined)) for (const k of PLACES) if (o[k] === undefined) delete old[k]
-    if (!seconds) { this.start({ ...old, ...o, time: o.time ?? now.hour }); this.way = way; return }
+    if (!seconds) { this.often(); this.start({ ...old, ...o, time: o.time ?? now.hour }); this.way = way; return }
     if (o.space !== undefined) this.spaced = false
     this.o = { ...old, ...o }; if (o.cycle !== undefined) this.cycle = o.cycle
     if (o.time !== undefined) { let to = now.hour + ((this.hour(o.time, 'g.sky.set') - now.hour) % 24 + 24) % 24; if (to - now.hour > 21) to -= 24; this.way = { from: now.hour, to, t: 0, dur: seconds } } // forwards in time, except for small steps back
@@ -335,7 +350,7 @@ export const skyPlugin: Plugin = {
   name: 'sky',
   async install(g) {
     const s = sky = new Sky(g); s.ready(true); await s.decode()
-    const f: any = (o: SkyOptions = {}) => { check(o, 'SkyOptions', 'g.sky'); asked = true; f.said = o; s.stop(); s.start({ ...s.land, ...o }); return s }
+    const f: any = (o: SkyOptions = {}) => { check(o, 'SkyOptions', 'g.sky'); asked = true; f.said = o; const all = { ...s.land, ...o }; if (!s.goesOn(all, true)) { s.often(); s.stop(); s.start(all) } return s }
     f.ofLand = (o: SkyOptions) => { const { ground, motes, moteAmount, moteColor } = o; s.land = { ground, motes, moteAmount, moteColor }; return f(o) }
     f.set = (o: SkyOptions, seconds?: number) => { s.set(o, seconds); asked = true; f.said = { ...f.said, ...o } }; f.strike = (at?: Place) => s.strike(at); f.falls = (to: Vector3) => s.falls(to); f.again = () => s.again(); f.room = (air: Tint) => { asked = true; return s.room(air) }; Object.defineProperty(f, 'now', { get: () => s.now }); g.sky = f
   },

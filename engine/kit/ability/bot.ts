@@ -36,12 +36,13 @@ export function think(c: Caster) {
     m.use = undefined; m.next = now + 0.25 + (1 - skill) * 0.9; F.press.clear(); i.set({ hold: [], ...(at ? { point: at } : {}) }); return
   }
   if (c.now || now < m.next) return; if (F.point) i.set({ point: null }); m.next = now + 0.1 + (1 - skill) * 0.25; if (danger || me?.grounded === false && !me.flies || now - (p.data.$calm ?? -9) < 0.2) return
-  const foes = against(c)
-  for (const a of c.list.values()) {
+  // What breaks the shell of the nearest comes first, by its name: 'fireball' for one that only fire breaks.
+  const foes = against(c), near = foes.length && who ? foes.reduce((x, y) => x.dist(who) < y.dist(who) ? x : y) : undefined, shell = near?._ward?.on ? near._ward : undefined, fits = (a: PlayerAbility) => +!!shell?.named(`${a.name} ${a.o.icon ?? ''}`)
+  for (const a of shell ? [...c.list.values()].sort((x, y) => fits(y) - fits(x)) : c.list.values()) {
     if (hands.includes(a.name) || m.theirs.has(a.name)) continue; if (!a.ready) { m.seen.delete(a); continue }
     if (!m.seen.has(a)) { m.seen.add(a); m.next = now + (1.15 - skill) * g.range(0.2, 1.6); return } // it takes a moment to notice that something is there again
     const w = wish(c, a, foes, skill); if (!w) continue; const { at } = w; if (at) { const off = (1 - skill) * 1.7; at.x += g.rng.bell() * off; at.z += g.rng.bell() * off }
-    const near = foes.length && who ? foes.reduce((x, y) => x.dist(who) < y.dist(who) ? x : y) : undefined; m.use = { a, at, until: now + (a.o.charge ? a.o.charge * clamp(w.power ?? 0.55 + 0.45 * skill + g.rng.bell() * 0.2, 0.2, 1) : a.o.aim ? 0.28 + (1 - skill) * 0.4 : 0.02) }
+    m.use = { a, at, until: now + (a.o.charge ? a.o.charge * clamp(w.power ?? 0.55 + 0.45 * skill + g.rng.bell() * 0.2, 0.2, 1) : a.o.aim ? 0.28 + (1 - skill) * 0.4 : 0.02) }
     hold(a, at, near && who ? who.dirTo(near) : undefined); return
   }
 }

@@ -78,7 +78,8 @@ test('what drives between a chase camera and its own vehicle is seen through, wh
 test('whoever is put back on the road blinks for a moment; at the start of a scene nobody has been, and all of everything is there', async () => {
   const s = await play(`g.plane({ size: 200 }); const kart = g.vehicle('kart', { control: true }), ship = g.vehicle('ship', { pos: [8, 6, 20] }), least = g.state.least = [1, 1]; g.state.all = [kart, ship]; g.on('view', () => { [kart, ship].forEach((v: any, i) => { least[i] = Math.min(least[i], v.paint.there) }) }); for (const v of [kart, ship]) v.reset()`)
   const seen = async (sec) => s.eval(async (g, sec) => { g.state.least.fill(1); for (let t = 0; t < sec; t += 0.05) { await __geco.run(0.05, false); __geco.draw(0.05) } return [...g.state.least] }, sec)
-  assert.deepEqual(await seen(1.5), [1, 1]); await s.eval((g) => { g.state.all[0].reset() }); const [kart, ship] = await seen(1); assert.ok(kart < 0.6, `it blinks: ${kart}`); assert.equal(ship, 1); await seen(1); assert.deepEqual(await seen(0.5), [1, 1]); assert.deepEqual(await s.errors(), []); await s.close()
+  assert.deepEqual(await seen(1.5), [1, 1]); await s.eval((g) => { g.state.all[0].reset() }); const [kart, ship] = await seen(1); assert.ok(kart < 0.6, `it blinks: ${kart}`); assert.equal(ship, 1); await seen(1); assert.deepEqual(await seen(0.5), [1, 1])
+  await s.eval((g) => { g.state.all[1].safe = 9 }); assert.deepEqual(await seen(1), [1, 1], 'behind a title and after a win nothing can hurt it, and it does not blink for that'); await s.eval((g) => { g.state.all[0].spinOut(0.4) }); assert.ok((await seen(1.2))[0] < 0.6, 'whoever was hit does'); assert.deepEqual(await s.errors(), []); await s.close()
 })
 
 test('tracks know every place on them', async () => {

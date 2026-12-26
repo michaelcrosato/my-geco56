@@ -1,0 +1,6 @@
+// What a shell sounds like: struck with the wrong thing, broken by the right one, and there again.
+import type { RecipeOptions } from '../../audio/dsp'
+
+export const RINGS: RecipeOptions = { volume: 0.34, room: 0.2, layers: [{ body: 'glass', freq: 760, seconds: 0.5, ring: 0.7, hit: 0.0006 }, { body: 'bell', freq: 1510, seconds: 0.35, ring: 0.25, hit: 0.0005, volume: 0.4 }, { wave: 'sine', freq: 210, to: 120, seconds: 0.12, fade: 4, volume: 0.6 }] }
+export const BREAKS: RecipeOptions = { volume: 0.6, room: 0.3, layers: [{ wave: 'sine', freq: 170, to: 44, curve: 2, seconds: 0.4, fade: 4, volume: 1.1 }, { body: 'glass', freq: 1300, seconds: 0.6, ring: 0.9, hit: 0.0004, repeat: { count: 26, every: 0.024, random: 1, pitch: 14, fade: 0.95 }, wide: 0.5, volume: 0.9 }, { wave: 'noise', seconds: 0.3, filter: 'high', cutoff: 2400, fade: 4, volume: 0.9 }, { body: 'bell', freq: 392, seconds: 0.9, ring: 0.6, hit: 0.001, volume: 0.35 }] }
+export const WAKES: RecipeOptions = { volume: 0.26, room: 0.4, layers: [{ wave: 'sine', freq: 220, to: 660, curve: 1, seconds: 0.55, attack: 0.18, hold: 0.1, unison: [3, 0.12], wide: 0.5, volume: 0.6 }, { body: 'glass', freq: 1320, delay: 0.42, seconds: 0.5, ring: 0.6, hit: 0.0008, volume: 0.5 }] }

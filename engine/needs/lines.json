@@ -3,7 +3,7 @@
  "notes": {
   "ui/captions": "a sound, written down for those who do not hear it", "ui/shell": "in a menu", "input": "in the settings", "net": "in a room where people play over the internet", "kit/challenge": "a small task against the clock", "kit/match": "in a party game with several rounds",
   "kit/ceremony": "at the prize-giving", "kit/race/hud": "the place in a race, very large", "kit/race/items": "something a racer picks up and uses", "kit/race": "in a race", "world/track": "the name of a race track",
-  "kit/towers": "a tower that keeps foes away", "kit/siege": "one of the foes in a tower defence game, or a message in it", "kit/wonders": "something that happens in a tower defence game", "kit/battle": "in a battle in which one side moves after the other", "kit/town": "in a game in which one builds a town", "kit/rhythm": "in a game of music and rhythm", "kit/flight": "on the glass in front of a pilot"
+  "kit/towers": "a tower that keeps foes away", "kit/towers/paths": "what a tower that keeps foes away can be turned into", "kit/siege": "one of the foes in a tower defence game, or a message in it", "kit/wonders": "something that happens in a tower defence game", "kit/battle": "in a battle in which one side moves after the other", "kit/town": "in a game in which one builds a town", "kit/rhythm": "in a game of music and rhythm", "kit/flight": "on the glass in front of a pilot"
  },
  "lines": {
   "core/words": { "*": ["always"], "world": [".world"], "level": [".level", ".dungeon"], "town": [".city", ".village", ".town"], "track": [".track"] },
@@ -31,8 +31,12 @@
   "ai/ai": [".guard"],
   "audio/songs": [".rhythm", ":rhythm", ".song"],
   "char/gear": [".carry"],
+  "kit/ward": [".ward"],
+  "kit/flask": ["flask", ".rest"],
+  "kit/rest": [".rest"],
   "char/motion/sets/air": ["moveNamed()"],
   "char/motion/sets/climb": ["moveNamed()"],
+  "char/motion/sets/hook": ["moveNamed()"],
   "char/motion/sets/dive": ["moveNamed()"],
   "char/motion/sets/go": ["moveNamed()"],
   "char/motion/sets/hands": ["moveNamed()"],
@@ -46,8 +50,14 @@
   "kit/devices": [".device"],
   "kit/choose": [".wheel", ".picker", ".builder", ".siege"],
   "kit/builder": [".builder", ".siege"],
+  "kit/hold": [".builder", ".siege"],
   "kit/towers": [".builder", ".siege"],
+  "kit/towers/paths": [".builder", ".siege"],
   "kit/siege": [".siege"],
+  "kit/siege/card": [".siege"],
+  "kit/siege/foes": [".siege"],
+  "kit/siege/phases": [".siege"],
+  "kit/siege/why": [".siege"],
   "kit/wonders": [".siege"],
   "kit/fray": [".siege", ".builder"],
   "kit/hide": [".hide"],

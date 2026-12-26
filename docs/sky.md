@@ -27,6 +27,7 @@ Roofs work by themselves: under them it stays dry and gets darker. `amount: 0.4`
 g.sky.set({ weather: 'storm' }, 15)     // over 15 seconds; clouds gather, then the rain starts
 g.sky.set({ time: 'night' }, 30)        // the sun sets, the moon rises
 g.sky({ time: 7, cycle: 12 })           // a whole day takes 12 minutes
+g.sky.set({ time: myClock })            // a clock of your own may set the hour with every step
 g.sky.strike([4, 0, 9])                 // lightning, there
 ```
 Rules may read `g.sky.now`: `hour`, `dark` (0 day … 1 night), `weather`, `rain`, `snow`, `wind`, `windYaw`, `wet`, `white` (snow cover). Events: `g.on('lightning', (pos) => …)`, `g.on('weather', (name, seconds) => …)`.

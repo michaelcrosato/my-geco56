@@ -24,7 +24,7 @@ import { CROUCH_FIRST, PRESSES } from './wishes'
 interface Lists { on: Record<Act, Record<Stance, readonly Entry[]>>; by: Map<string, Entry> }
 const made = new Map<string, Lists>(), PLACES: readonly Stance[] = ['ground', 'air', 'hold', 'water', 'down'], LIMBS: readonly LimbName[] = ['handL', 'handR', 'footL', 'footR']
 /** Today's words for what is more than walking, jumping and falling: hero.skills.state, and the event that says so. */
-const STATES: Partial<Record<Doing, true>> = { dash: true, wall: true, hang: true, pull: true, climb: true, rope: true, rail: true, zip: true, glide: true, pound: true, slide: true }
+const STATES: Partial<Record<Doing, true>> = { dash: true, wall: true, hang: true, pull: true, climb: true, rope: true, rail: true, zip: true, hook: true, swing: true, glide: true, pound: true, slide: true }
 /** Moves that say it themselves when they begin, with more to it. */ const SAID = new Set(['jump', 'stomp', 'dash'])
 /** What he rests on while he makes no move. */
 const RESTS = new Set(['go', 'crouch', 'fall', 'swim'])
@@ -37,6 +37,7 @@ const plain = (like: Doing, more: Partial<HeroMove> = {}): HeroMove => ({ of: 'g
 const ROLLS = entry('roll', CARRIED.roll), DASHES = entry('dash', CARRIED.dash), AFTER = 'only right after another move'
 /** Runs into a wall at this share of his run: that ends a dive, and hurts. */ const HEAD_ON = 1.27
 /** How hard a blow has to be to make him stagger, and to knock him down: shares of all his health. */ const STAGGER = 0.45, DOWN = 0.85
+/** The rope of a hook has him. */ const ROPED = new Set<string>(['hook', 'swing'])
 interface Order { x: Entry; at?: Entity; done(ok: boolean): void; on: boolean }
 const UP = { x: 0, y: 1, z: 0 }
 
@@ -77,6 +78,8 @@ export class Runner implements Rules, Maker {
     // Whoever was put somewhere else holds on to nothing there, and may take hold of what is. However deep he fell before, he does not land from it.
     if (Math.abs(c.pos.x - this.at.x) + Math.abs(c.pos.y - this.at.y) + Math.abs(c.pos.z - this.at.z) > Math.max(2, c.height)) { if (b.on === 'hold') this.to(undefined, true); if (b.flows) { b.again = 0; b.fell = Math.min(0, c.vel.y) } }
     this.sort(); const { yaw } = c; b.moved = false; b.locked = c.rooted > 0 || b.flows && !!this.ways.held?.(b); this.wishes(); this.blows(); this.orders()
+    // A rope comes before everything else: it hears its buttons, and does what it does while it has not got hold of him.
+    const { tow } = S; if (tow && c.alive && !S.floats) { if (b.steered && tow.read(c.player!)) b.pad.eat('crouch'); if (!ROPED.has(S.state)) tow.step(STEP) }
     const air = !m.grounded && (m.air > 0.1 || m.free > 0), held = !b.locked || S.state !== ''
     if (b.steered || b.pad.told) {
       const free = !S.state, wet = this.ways.afloat(b), began = this.presses(held, free && b.steered && (held || S.floats && !(c.rooted > 9) /* a ball leaps whatever happens to it, unless it is held, as in the countdown of a match */) && (!b.flows || S.floats || wet)); if (held && !wet && b.steered && (S.state ? S.state === 'glide' : free)) this.lets(air)
@@ -192,7 +195,7 @@ export class Runner implements Rules, Maker {
     // Whoever hears of an end or a beginning may send him somewhere else at once, a trampoline as he crashes on it: then this one is off.
     if (this.ending !== was) { this.ending = was; was.m.end?.(b); this.ending = undefined; if (l.x !== was) return } b.noted(was.name, true); this.done(was, !cut)
     for (const k of LIMBS) { kept[k] = b.holds[k]; b.holds[k] = null } l.set(x); b.noted(x.name, false); b.pad.begun(); S.rate = 0; if (word || b.clung) S.t = 0; l.side = b.phase < 0.5 ? 0 : 1
-    if (word) { M.carry.set(0, 0, 0); this.ways.seized?.(b); if (word !== 'pull') c.emit(word, word === 'glide' ? true : undefined); if (l.x !== x) return }
+    if (word) { M.carry.set(0, 0, 0); this.ways.seized?.(b); if (word !== 'pull' && word !== 'hook' /* that tells what it has caught */) c.emit(word, word === 'glide' ? true : undefined); if (l.x !== x) return }
     if (!bare) {
       if (m.tall !== undefined) b.duck(m.tall); else if (was.m.tall !== undefined && !(b.flows && c.crouching)) b.duck(1) // with crouch held he stays down
       if (m.keep !== undefined || m.gain !== undefined || m.least !== undefined) this.bank(m)
@@ -267,6 +270,7 @@ export class Runner implements Rules, Maker {
   struck(info: Hurt) { struck(this.c as unknown as Character, info); this.blow = Math.max(this.blow, info.amount / Math.max(1, this.c.maxHp)); if (info.dir) copy(this.from, info.dir) }
   fresh() { const { b } = this; b.jumps = this.c.jumps - 1; b.rising = false; b.fell = 0; b.touched = this.c.g.clock.tick }
   stop() { if (this.c.skills.state) this.to(undefined, true) }
+  as(state: 'hook' | 'swing' | '') { this.sort(); this.to(state ? this.find(state === 'hook' ? 'hook' : 'hook_swing') : undefined, true) }
   /** Seconds in which his hands take hold of nothing. */ get again() { return this.b.again } set again(s: number) { this.b.again = s }
   get busy() { const { b } = this, l = b.body; return b.flows && !RESTS.has(l.name) && stanceOf(l.x.m) === 'ground' && l.x.ends.length > 0 && !(l.x.m.open && l.past(l.x.m.open)) }
 

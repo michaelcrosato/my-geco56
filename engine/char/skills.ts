@@ -22,7 +22,14 @@ export type Skill = 'wall' | 'ledge' | 'glide' | 'pound' | 'slide' | 'stomp' | '
 /** On, off, on with a first number of its own, or with several by name: { grip: 4 }. */
 export type SkillValue = boolean | number | Record<string, number>
 /** What a hero is doing now. */
-export type Doing = 'stand' | 'walk' | 'run' | 'crouch' | 'jump' | 'fall' | 'swim' | 'dash' | 'wall' | 'hang' | 'pull' | 'climb' | 'rope' | 'rail' | 'zip' | 'glide' | 'pound' | 'slide' | 'dead'
+export type Doing = 'stand' | 'walk' | 'run' | 'crouch' | 'jump' | 'fall' | 'swim' | 'dash' | 'wall' | 'hang' | 'pull' | 'climb' | 'rope' | 'rail' | 'zip' | 'hook' | 'swing' | 'glide' | 'pound' | 'slide' | 'dead'
+/** @internal Something that takes a body along by itself: the rope of a hook (kit/hook.ts). The runner asks it before anything else, once a step. */
+export interface Tow {
+  /** Hears the buttons of whoever plays. True while they are its own. */ read(p: Player): boolean
+  /** One step. True while it moves the body, false when that goes on its own feet or falls. */ step(dt: number): boolean
+  /** Lets go. */ drop(): void
+  /** The way up along it, for show. */ up?(out: Vector3): Vector3
+}
 export interface SkillsOptions {
   /** Everything there is; then say only what not: { all: true, glide: false }. */
   all?: boolean
@@ -131,7 +138,7 @@ export const gearOf = (g: Game) => { let x = gear.get(g); if (!x) gear.set(g, x 
 /** Words of today, words that a side view leaves out of "everything" because its heights are made for plain jumps, and all words. */
 const SIX = ['wall', 'ledge', 'glide', 'pound', 'slide', 'stomp'], DEEP = new Set(['tricks', 'dive', 'wallrun', 'swing']), ALL = Object.keys(WORDS).filter((w) => w !== 'go')
 /** @internal Whoever makes the moves: lets go of what he holds, and dashes. */
-export interface Maker { stop(): void; darts(): boolean; again: number }
+export interface Maker { stop(): void; as(state: 'hook' | 'swing' | ''): void; darts(): boolean; again: number }
 /** @internal For the rules of before, skills that carry out their moves by themselves stand here (motion/skills-today.ts). */
 export const before: { Skills?: new (e: Nimble, o: HeroOptions, where: string) => Skills } = {}
 /** @internal Do the rules of motion/runner.ts move them? Only a tool says no. */
@@ -148,6 +155,7 @@ export class Skills {
   /** How fast it climbs or slides along. */ rate = 0
   /** @internal turns of the body for show, set when it flips */ flips = 0
   /** Set on a step by a rising wind: metres per second a glider goes up. */ lift = 0
+  /** @internal */ tow?: Tow; /** @internal Seconds for which the speed he has goes on, in the air and running out on the ground, also by today's numbers: a rope has thrown him. */ keep = 0
   /** @internal */ by?: Maker; /** @internal The rope it hangs on. */ rope?: Climbable['swing']
   /** What the game has said, by word and by move, and whether it said "everything". */ private readonly said: Record<string, SkillValue> = {}; private every = false; private readonly crisp: boolean
   /** @internal Grows with every change, so that lists of moves are made anew. */ version = 0; /** @internal Moves of the game's own: they are asked before ours. */ readonly own: string[] = []
@@ -181,7 +189,8 @@ export class Skills {
     const s = e.pacing; return e.crouching ? 'crouch' : s < 0.25 ? 'stand' : s > (e.walkSpeed + e.speed) / 2 ? 'run' : 'walk'
   }
   /** @internal Balls and those that hover have no use for walls and ledges. */ get floats() { const o = (this.e as any).walker?.o; return !!o && (o.ball || o.hover > 0) }
-  /** @internal The way up along the rope it hangs on, for show. */ _up(out: Vector3) { const w = this.rope; return w ? out.set(-Math.sin(w.x), Math.sqrt(Math.max(0.05, 1 - Math.sin(w.x) ** 2 - Math.sin(w.z) ** 2)), -Math.sin(w.z)) : out.set(0, 1, 0) }
+  /** @internal On the rope of its tow, flying or swinging, or off it. */ _as(state: 'hook' | 'swing' | '') { this.by?.as(state) }
+  /** @internal The way up along the rope it hangs on, for show. */ _up(out: Vector3) { if (this.state === 'swing' && this.tow?.up) return this.tow.up(out); const w = this.rope; return w ? out.set(-Math.sin(w.x), Math.sqrt(Math.max(0.05, 1 - Math.sin(w.x) ** 2 - Math.sin(w.z) ** 2)), -Math.sin(w.z)) : out.set(0, 1, 0) }
   /** Lets go of whatever it holds on to. */
   stop() { this.by?.stop() }
   /** Dashes: along the ground, or in the air; in side-scrollers eight ways. */
