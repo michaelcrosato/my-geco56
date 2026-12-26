@@ -1,23 +1,62 @@
-// Edges: hanging, along, up, off, down, and over low things. Hanging, up and off with today's numbers; package 6 goes on from here; rows 16 to 19.
+// Edges: hanging, along, up, off, down, and over low things. Rows 16 to 19 of the plan.
 import { Vector3 } from 'three'
-import { clamp } from '../../../core/math'
+import type { Entity } from '../../../core/entity'
+import { clamp, smooth, yawOf } from '../../../core/math'
 import { STEP } from '../../../core/time'
 import { t as text } from '../../../ui/lines'
 import type { Body } from '../body'
 import type { Cue } from '../cue'
+import { asideOf, edgeAt, faceOf, follows, goAlong, rideOn, rides, STAYS, takes, TURNS, wallAt, type Holds } from '../holding'
 import { gripOn } from '../knobs'
-import { later, type MoveSet } from '../move'
-import { kick } from './wall'
+import { HELP } from '../law'
+import type { HeroMove, MoveSet, Wall } from '../move'
+import { kick, pushed, TODAY as KICKS } from './wall'
 
-const _a = new Vector3()
-/** He goes with what he hangs on. False when that is gone. */
+const _a = new Vector3(), _b = new Vector3(), UP = { x: 0, y: 1, z: 0 }
+/** How far the stick points away from the wall he hangs on: 1 is straight away. */
+const away = (b: Body) => b.e.wish.dot(b.out)
+/** He holds on, and has all his jumps again. */
+export function caught(b: Body) { const e = b.e; e.vel.set(0, 0, 0); e._fresh(); b.dashes = e.skills.dashes; b.sailed = 0; b.armed = false; b.same.set(0, 0, 0) }
+
+// ---- hanging ----
+/** Metres that his feet are under the edge: nobody hangs from arms that are quite straight. */
+const underOf = (b: Body) => b.h * (b.flows ? b.e._reach - 0.085 : b.e._reach)
+/** Metres from his middle to the wall he hangs on. */
+const farOf = (b: Body) => b.r * 0.96
+/** Hands on the edge, and feet against the wall under it if there is one. all: both hands at once, else first the one that goes ahead round a corner. */
+function clings(b: Body, all: boolean) {
+  const G = b.grasp; if (!G.hands || all) {
+    const n = faceOf(b), far = farOf(b), y = b.pos.y + b.h * 0.2, k = G.bent ? 0 : G.lead ? 0.3 : -0.3, x = G.edge.x + n.x * far + n.z * k, z = G.edge.z + n.z * far - n.x * k; b.grip = G.hands ??= edgeAt(b, 'hook', b.mark); const h = b.around.cast(x, y, z, -n.x, 0, -n.z, far + 0.14)
+    G.feet = h && Math.abs(h.normal.y) < 0.3 ? wallAt(b, b.around.owner(h), 'flat', _b.set(x - n.x * h.timeOfImpact, y, z - n.z * h.timeOfImpact)) : undefined
+  } takes(b, all)
+}
+const edge: Holds = (b, n, at) => { const y = b.around.top(n, b.h * (b.e._reach + 0.25), 0, at); return y !== undefined && Math.abs(y - b.mark) < 0.05 }
+/** One step of it: up with the stick against the wall, off with the stick held away from it, along the edge and round its corners. */
+function hangs(b: Body): string | void {
+  const { e, pad, out: n, pos: p, grasp: G } = b, x = p.x, z = p.z; if (!rides(b)) return ''; follows(b)
+  const side = b.plane ? 0 : asideOf(b), up = !G.all && (away(b) < -0.4 || pad.y > 0.6 && Math.abs(pad.x) < 0.6), off = !G.all && !side && (away(b) > 0.7 || pad.y < -0.7); b.stick = up ? Math.max(0, b.stick) + STEP : off ? Math.min(0, b.stick) - STEP : 0
+  // Whoever pulls away means to drop, or to kick off with a jump: that is given a moment.
+  if (b.stick > b.n.wait) return 'pull_up'; if (b.stick < -0.22) return 'let_go'
+  // Half way round a corner nobody stays: he goes on to the nearer side of it.
+  const way = side ? clamp(side * 1.25, -1, 1) : G.all ? (G.done > G.all / 2) === G.lead > 0 ? 0.8 : -0.8 : 0; let went = STAYS; if (way && b.t > 0.15) { went = goAlong(b, way * b.n.along * STEP, farOf(b), b.mark - 0.12, edge); if (went === TURNS) clings(b, false) }
+  e.skills.rate = went === STAYS ? 0 : Math.sign(way); const vx = (p.x - x) / STEP, vz = (p.z - z) / STEP; b.stay(p); b.face(-n.x, -n.z, G.all ? 40 : 14); e.vel.x = vx; e.vel.z = vz
+}
+/** The same by the numbers of before: he goes with what he hangs on, but does not turn with it, and stops at corners. */
+function hung(b: Body): string | void {
+  const { e, pad, out: n } = b, p = e.pos, w = e.wish; b.stick = away(b) < -0.4 || pad.y > 0.6 && Math.abs(pad.x) < 0.6 ? b.stick + STEP : 0; if (pad.y < -0.7 && b.t > 0.27) return 'let_go'; if (b.stick > b.n.wait) return 'pull_up'
+  if (!along(b)) return ''; e.vel.set(0, 0, 0); const S = e.skills, way = b.plane ? 0 : w.x * n.z - w.z * n.x; S.rate = 0
+  if (Math.abs(way) > 0.4 && b.t > 0.15) {
+    const d = Math.sign(way) * b.n.along * STEP, x = n.z * d, z = -n.x * d; p.x += x * 14; p.z += z * 14; const t = b.around.top(n, b.h * (e._reach + 0.25), 0); p.x -= x * 13; p.z -= z * 13
+    if (t === undefined || Math.abs(t - b.mark) > 0.12) { p.x -= x; p.z -= z } else S.rate = Math.sign(way)
+  }
+  b.stay(p); b.face(-n.x, -n.z, 30)
+}
 function along(b: Body): boolean {
   const h = b.host; if (!h) return true; if (!h.alive) return false
   _a.copy(h.pos).sub(b.hostAt); b.pos.add(_a); b.from.add(_a); b.to.add(_a); b.mark += _a.y; b.hostAt.copy(h.pos); return true
 }
-/** How far the stick points away from the wall he hangs on: 1 is straight away. */
-const away = (b: Body) => b.e.wish.dot(b.out)
 
+// ---- over the top ----
 /** Seconds of the recording in which he is over the top; and how far he is under it by then, in heights of his hips, at which second. */
 const PULL = 1.55, UNDER = [[0, 1.55], [0.06, 1.47], [0.21, 1.36], [0.44, 1.2], [0.76, 0.82], [1.18, 0.52], [1.66, 0.29], [2.25, 0]] as const
 /** The recording goes evenly. Whoever comes from the end of a ladder has the top before his chest already, and begins in the middle of it. */
@@ -25,40 +64,116 @@ function pulled(c: Cue, b: { readonly hip: number }) {
   const L = c.landing, left = L ? (L.y - c.pos.y) / b.hip : 0, even = L ? c.body.t / Math.max(0.01, c.body.t + L.t) : 1
   let i = 1; while (i < UNDER.length - 1 && left > UNDER[i][0]) i++; const [x, a] = UNDER[i - 1], [y, z] = UNDER[i]; return Math.max(even, (a + (z - a) * clamp((left - x) / (y - x)) - 0.6) / PULL)
 }
+/** He goes over the edge at x, z that is so high, on the face before him (b.out), and comes to stand so many metres behind it after so many seconds. */
+export function overAt(b: Body, top: number, x: number, z: number, deep: number, seconds: number) {
+  const n = b.out, G = b.grasp; b.from.copy(b.pos); b.brim = b.mark = top; G.edge.set(x, top, z); b.to.set(x - n.x * deep, top + 0.01, z - n.z * deep); b.span = seconds; G.s = b.pad.push > 0.3 && away(b) < 0.3 ? 1 : 0
+}
+/** A place for a foot on that top: so many metres behind the edge, and to his right. */
+const onTop = (b: Body, deep: number, right: number) => { const { out: n, grasp: { edge: q } } = b; return gripOn(b.host, 'point', 'flat', _a.set(q.x - n.x * deep + n.z * right, b.brim, q.z - n.z * deep - n.x * right), UP) }
+/** One step of the way: up first, then in over the edge. With the stick held he comes out of it at a run. */
+function rises(b: Body): string | void {
+  const { e, m, from: a, to: z, grasp: G } = b; if (!rides(b)) return ''; b.due = Math.max(1e-3, b.span - b.t); const k = clamp(b.t / b.span), y = 1 - (1 - clamp(k / 0.72)) ** 2, u = clamp((k - 0.4) / 0.6), runs = b.pad.push > 0.3 && away(b) < 0.3
+  G.s += clamp(+runs - G.s, -0.12, 0.12); const f = u * u * (3 - 2 * u - G.s * (1 - u)); e.pos.set(a.x + (z.x - a.x) * f, a.y + (z.y - a.y) * y, a.z + (z.z - a.z) * f); e.vel.set(0, 0, 0); b.moved = true; m.air = 0; m.grounded = k >= 1
+  // First the right knee comes over it, and that foot stays beside his hands while he gets up over it. The other one goes on ahead.
+  if (b.at('knee')) b.hold('footR', onTop(b, 0.14, 0.1), 0.1); if (k > 0.54 && !b.holds.footL) b.hold('footL', onTop(b, 0.44, -0.1), 0.44 * b.span); if (b.at('stand')) b.drop('hands'); if (k < 1) return
+  m.free = 0; if (runs) e.vel.copy(e.wish).multiplyScalar(b.top * 0.65); return ''
+}
+/** The same by the numbers of before. */
+function rose(b: Body): string | void {
+  const { e, m, from: a, to: z } = b; along(b); b.due = Math.max(1e-3, b.span - b.t); const k = clamp(b.t / b.span), y = clamp(k / 0.72), f = clamp((k - 0.4) / 0.6); if (k > 0.6) b.drop('hands')
+  e.pos.set(a.x + (z.x - a.x) * f * f, a.y + (z.y - a.y) * (1 - (1 - y) ** 2), a.z + (z.z - a.z) * f * f); e.vel.set(0, 0, 0); b.moved = true; m.air = 0; m.grounded = k >= 1; if (k < 1) return
+  m.free = 0; e.pos.copy(z); e.vel.copy(e.wish).multiplyScalar(e.speed * 0.5); return ''
+}
+/** In the air at a wall that he pushes against, with its top before his chest: higher than his toes come, lower than one hangs. That place goes to _b, its owner to b.found. */
+function lowTop(b: Body): number | undefined {
+  const { m, vel: v, pos: p, r } = b, w = b.e.wish; if (b.again > 0 || v.y > 2) return; if (m.wall) _a.copy(m.wallNormal); else if (w.lengthSq() > 0.1) _a.copy(w).normalize().negate(); else return; if (w.dot(_a) > -0.3) return
+  const top = b.around.top(_a, b.h * 0.62), up = top === undefined ? 0 : top - p.y; if (top === undefined || up > b.h * HELP.lip[0] || up - Math.max(0, v.y) ** 2 / (2 * m.pull(1, false)) < HELP.toes[0] + b.h * HELP.toes[1]) return
+  const h = b.around.cast(p.x, top - 0.1, p.z, -_a.x, 0, -_a.z, r + 0.35); if (!h || Math.abs(h.normal.y) > 0.3) return; _b.set(p.x - _a.x * h.timeOfImpact, top, p.z - _a.z * h.timeOfImpact); _a.set(h.normal.x, 0, h.normal.z).normalize(); b.found = b.around.owner(h); return top
+}
+
+// ---- down from the edge ----
+/** He stands near an edge that he looks at, over nothing for more than his own height, and there is room to hang under it: its face goes to _a, a place on the edge to _b. */
+function under(b: Body): string | undefined {
+  const { pos: p, r, h, pad, around: a } = b, y = pad.push > 0.3 ? Math.atan2(pad.way.x, pad.way.z) : b.yaw, x = Math.sin(y), z = Math.cos(y), k = r + 0.42, floor = a.cast(p.x + x * k, p.y + 0.3, p.z + z * k, 0, -1, 0, h * 1.12 + 0.3, true); if (floor) return 'it is not deep enough before him'
+  const f = a.cast(p.x + x * k, p.y - 0.12, p.z + z * k, -x, 0, -z, k + 0.1); if (!f || f.timeOfImpact < 1e-3 || Math.abs(f.normal.y) > 0.3) return 'no edge before him'; b.found = a.owner(f); _a.set(f.normal.x, 0, f.normal.z).normalize(); if (_a.x * x + _a.z * z < 0.5) return 'he does not look over the edge'
+  _b.set(p.x + x * (k - f.timeOfImpact), p.y, p.z + z * (k - f.timeOfImpact)); for (const s of [0.4, 1.1]) if (a.cast(_b.x + _a.x * 0.02, p.y - s, _b.z + _a.z * 0.02, _a.x, 0, _a.z, r * 2)) return 'there is no room under the edge'
+}
+
+// ---- over low things ----
+const fence = { top: 0, x: 0, z: 0, speed: 0, up: 0, over: 0, deep: false }
+/** Something low before him, straight ahead and near enough, that he can go over with a hand on it. */
+function low(b: Body, sprints: boolean): string | undefined {
+  const { h, r, pos: p, vel: v, around: a } = b, s = b.speed, w = a.ahead(); if (!w || w.top < h * 0.27 || w.top > h * 0.57) return !w ? 'nothing low before him' : w.top > h ? `the wall is ${Math.min(w.top, 9).toFixed(1)} m` : `it is ${w.top.toFixed(1)} m high, not ${(h * 0.27).toFixed(1)} to ${(h * 0.57).toFixed(1)}`
+  const x = s > 0.5 ? v.x / s : b.pad.way.x, z = s > 0.5 ? v.z / s : b.pad.way.z, into = -(x * w.out.x + z * w.out.z); if (into < 0.86 || b.pad.way.x * x + b.pad.way.z * z < 0.8) return 'he does not go straight at it'
+  const go = Math.max(s, 0.75 * b.run); if (w.gap > r + go * (sprints ? 0.17 : 0.24)) return 'it is not near enough yet'; if (w.room < h * 0.6) return 'there is no room over it'
+  // How thick it is, and that nothing stands behind it.
+  const y = p.y + w.top, far = a.cast(p.x + x * (w.gap + 1.1), y - 0.1, p.z + z * (w.gap + 1.1), -x, 0, -z, 1.2), deep = !far || far.timeOfImpact < 1e-3, thick = deep ? 0 : 1.1 - far!.timeOfImpact; if (a.cast(p.x, y + 0.35, p.z, x, 0, z, w.gap + thick + r + 0.5) || a.cast(p.x, y + h * 0.5, p.z, x, 0, z, w.gap + thick + r + 0.5)) return 'something stands behind it'
+  fence.top = y; fence.x = x; fence.z = z; fence.speed = go; fence.up = Math.max(0.12, w.gap - r * 0.4); fence.over = deep ? r * 0.4 + 0.35 : thick + r * 1.42; fence.deep = deep; b.found = w; return
+}
 
 export const ledge: MoveSet = {
   hang: { of: 'ledge', like: 'hang', on: 'hold', say: text`Jump at an edge.`, hands: 2, starts: { world: 'air' }, cut: { dash: 0, jump: 0.11, crouch: 0.11, world: false }, nums: { along: 1.5, wait: 0.2 },
     when: (b: Body) => b.vel.y > 2 ? 'still rising' : b.again > 0 ? 'he has only just let go' : b.around.lip() ? undefined : 'no edge within reach of the hands',
     begin: (b: Body) => {
-      const { e, m } = b, p = e.pos, l = b.around.lip()!, was = p.y; b.out.copy(l.out); b.host = l.host; if (l.host) b.hostAt.copy(l.host.pos)
-      p.x -= l.by.x * l.gap; p.z -= l.by.z * l.gap; p.y = l.y - b.h * e._reach; m.lift = clamp(was - p.y, -0.7, 0.7); b.mark = l.y; b.stick = 0; e.vel.set(0, 0, 0); e._fresh(); b.dashes = e.skills.dashes; b.sailed = 0; b.armed = false; b.same.set(0, 0, 0)
-      b.grip = gripOn(l.host, 'line', 'hook', _a.set(p.x - b.out.x * b.r * 0.96, l.y, p.z - b.out.z * b.r * 0.96), b.out, l.along); b.hold('hands', b.grip, 0.05); e.g.sfx?.('land', { at: e, volume: 0.25 }); b.moved = true
+      const { m, grasp: G } = b, p = b.pos, was = p.y; b.stick = 0; b.moved = true
+      // Whoever has let himself down from it hangs there already.
+      if (b.clung !== 'pull') { const l = b.around.lip()!; b.out.copy(l.out); rideOn(b, l.host); p.x -= l.by.x * l.gap; p.z -= l.by.z * l.gap; b.mark = l.y; p.y = l.y - underOf(b); m.lift = clamp(was - p.y, -0.7, 0.7); G.clear(); G.edge.copy(p).addScaledVector(b.out, -farOf(b)); b.e.g.sfx?.('land', { at: b.e, volume: 0.25 }) }
+      caught(b); clings(b, true)
     },
-    step: (b: Body) => {
-      const { e, pad, out: n } = b, p = e.pos, w = e.wish; b.stick = away(b) < -0.4 || pad.y > 0.6 && Math.abs(pad.x) < 0.6 ? b.stick + STEP : 0; if (pad.y < -0.7 && b.t > 0.27) return 'let_go'; if (b.stick > b.n.wait) return 'pull_up'
-      if (!along(b)) return ''; e.vel.set(0, 0, 0); const S = e.skills, way = b.plane ? 0 : w.x * n.z - w.z * n.x; S.rate = 0
-      if (Math.abs(way) > 0.4 && b.t > 0.15) {
-        const d = Math.sign(way) * b.n.along * STEP, x = n.z * d, z = -n.x * d; p.x += x * 14; p.z += z * 14; const t = b.around.top(n, b.h * (e._reach + 0.25), 0); p.x -= x * 13; p.z -= z * 13
-        if (t === undefined || Math.abs(t - b.mark) > 0.12) { p.x -= x; p.z -= z } else S.rate = Math.sign(way)
-      }
-      b.stay(p); b.face(-n.x, -n.z, 30)
-    },
-    then: { gone: 'fall' }, end: (b: Body) => { b.again = 0.28 }, look: { clip: 'ledge_hang', stance: 'hang_legs', palm: 'hook', feet: 'free' } },
-  pull_up: { of: 'ledge', like: 'pull', on: 'hold', say: text`Hang on an edge: push on, or [jump].`, hands: 2, starts: { jump: 'hold' }, cut: { dash: false, crouch: 0 }, then: { gone: 'fall' }, beats: { press: 0.16, knee: 0.12, stand: 0.14 },
-    when: (b: Body) => b.body.name === 'hang' ? undefined : 'he does not hang on an edge',
+    step: (b: Body) => b.flows ? hangs(b) : hung(b), then: { gone: 'fall' }, end: (b: Body) => { b.again = 0.28 }, look: { clip: 'ledge_hang', stance: 'hang', palm: 'hook', feet: 'free' } },
+  pull_up: { of: 'ledge', like: 'pull', on: 'hold', say: text`Hang on an edge: push on, or [jump].`, hands: 2, starts: { jump: 'hold', world: 'air' }, cut: { dash: false, crouch: 0 }, then: { gone: 'fall' }, beats: { press: 0.16, knee: 0.12, stand: 0.14 },
+    when: (b: Body) => b.body.name === 'hang' ? b.grasp.all ? 'he is half way round a corner' : undefined : b.on === 'air' && lowTop(b) !== undefined ? undefined : 'he does not hang on an edge',
     // Over the top of a ladder it is the same move: there the way is set already, and how long it takes.
     begin: (b: Body) => {
-      const { e, body, out: n } = b, k = b.r * 2 + 0.12; if (b.clung === 'hang') { b.from.copy(e.pos); b.to.set(e.pos.x - n.x * k, b.mark + 0.01, e.pos.z - n.z * k); b.span = clamp((b.to.y - e.pos.y) * 0.24, 0.16, 0.42) } body.stretch = b.span / 0.42; if (b.clung !== 'hang') return
-      if (b.grip) b.hold('hands', b.grip, 0.05); e.emit('pull'); e.g.sfx?.('footstep_' + (b.host?.data.surface ?? 'stone'), { at: e, volume: 0.3 })
+      const { e, body, out: n, grasp: G } = b, hung = b.clung === 'hang'; if (!hung && !b.clung) { b.becomes('scramble'); return } if (hung) overAt(b, b.mark, e.pos.x - n.x * farOf(b), e.pos.z - n.z * farOf(b), b.r * 2 + 0.12 - farOf(b), clamp((b.mark + 0.01 - e.pos.y) * 0.24, 0.16, 0.42)); body.stretch = b.span / 0.42; if (!hung) return
+      if (G.hands) b.hold('hands', G.hands, 0.05); e.emit('pull'); e.g.sfx?.('footstep_' + (b.host?.data.surface ?? 'stone'), { at: e, volume: 0.3 })
     },
-    step: (b: Body) => {
-      const { e, m, from: a, to: z } = b; along(b); const k = clamp(b.t / b.span), y = clamp(k / 0.72), f = clamp((k - 0.4) / 0.6); if (k > 0.6) b.drop('hands')
-      e.pos.set(a.x + (z.x - a.x) * f * f, a.y + (z.y - a.y) * (1 - (1 - y) ** 2), a.z + (z.z - a.z) * f * f); e.vel.set(0, 0, 0); b.moved = true; m.air = 0; m.grounded = k >= 1; if (k < 1) return
-      m.free = 0; e.pos.copy(z); e.vel.copy(e.wish).multiplyScalar(e.speed * 0.5); return ''
+    step: rises, look: { clip: 'ledge_up', cut: [0, PULL], by: pulled, hips: 'way', palm: 'flat' } },
+  // Its top is before his chest: he does not hang first, he puts his hands on it and is up.
+  scramble: { of: 'ledge', like: 'pull', on: 'hold', say: text`Jump at a wall with its top before your chest.`, hands: 2, cut: { dash: false, crouch: 0 }, then: { gone: 'fall' }, beats: { press: 0.12, knee: 0.08, stand: 0.08 },
+    begin: (b: Body) => {
+      const top = lowTop(b); if (top === undefined) { b.becomes('fall'); return } const { e, body, grasp: G } = b; b.out.copy(_a); rideOn(b, b.found as Entity | undefined); G.clear(); overAt(b, top, _b.x, _b.z, 0.5, clamp((top - e.pos.y) * 0.16 + 0.12, 0.18, 0.28)); body.stretch = b.span / 0.28; caught(b)
+      G.hands = b.grip = gripOn(b.host, 'line', 'flat', _b.addScaledVector(_a, -0.08), UP, { x: _a.z, y: 0, z: -_a.x }); b.hold('hands', G.hands, 0.06); e.yaw = yawOf(-_a.x, -_a.z); e.emit('pull'); e.g.sfx?.('footstep_' + (b.host?.data.surface ?? 'stone'), { at: e, volume: 0.3 })
     },
-    look: { clip: 'ledge_up', cut: [0, PULL], by: pulled, hips: 'way', palm: 'flat' } },
-  kick_off: { of: 'ledge', like: 'jump', say: text`Hang on an edge: pull away and [jump].`, starts: { jump: 'hold' }, tap: true, air: 1, when: (b: Body) => b.body.name !== 'hang' ? 'he does not hang on an edge' : away(b) > 0.4 ? undefined : 'the stick does not point away', begin: kick, look: { clip: 'jump', by: 'rise', side: 'wall', hips: 'level' } },
+    step: rises, look: { clip: 'ledge_up', cut: [0, PULL], by: pulled, hips: 'way', palm: 'flat' } },
+  kick_off: { of: 'ledge', like: 'jump', say: text`Hang on an edge: pull away and [jump].`, starts: { jump: 'hold' }, tap: true, air: 0.5, when: (b: Body) => b.body.name !== 'hang' ? 'he does not hang on an edge' : away(b) > 0.4 ? undefined : 'the stick does not point away', begin: kick, step: pushed, look: { clip: 'jump', by: 'rise', side: 'wall', hips: 'level' } },
   // Whatever he holds on to: the press that lets go starts nothing else.
   let_go: { of: 'go', like: 'fall', say: text`[crouch] lets go of whatever he holds.`, starts: { crouch: 'hold' }, air: 1, when: (b: Body) => b.rail && !b.rail.hang ? 'he stands on a rail' : undefined, look: { clip: 'fall' } },
-  lower: later, vault: later, hop_down: later,
+  // Turns about, goes down over the edge backwards and hangs there.
+  lower: { of: 'ledge', like: 'pull', on: 'hold', say: text`[crouch] at the edge of something high.`, hands: 2, starts: { crouch: 'ground' }, cut: { dash: 0, jump: 0.12, crouch: false }, then: { gone: 'fall', time: 'hang' }, beats: { turn: 0.16, down: 0.3 },
+    when: (b: Body) => b.speed > 1.3 * b.walk ? 'too fast for it' : under(b),
+    begin: (b: Body) => {
+      under(b); const { e, grasp: G, pos: p } = b; b.out.copy(_a); rideOn(b, b.found as Entity | undefined); b.from.copy(p); b.brim = b.mark = p.y; b.to.copy(_b).addScaledVector(_a, farOf(b)); b.to.y = p.y - underOf(b); G.clear(); G.edge.copy(_b); e.vel.set(0, 0, 0); e.yaw = yawOf(-_a.x, -_a.z); e.emit('lower'); e.g.sfx?.('whoosh', { at: e, volume: 0.12 })
+      G.hands = b.grip = edgeAt(b, 'hook', b.mark); b.hold('handL', G.hands, 0.2); b.hold('handR', G.hands, 0.16)
+    },
+    step: (b: Body) => {
+      const { from: a, to: z, pos: p, out: n } = b; if (!rides(b)) return ''; b.due = Math.max(1e-3, 0.46 - b.t); const f = smooth(0, 0.26, b.t), y = smooth(0.12, 0.46, b.t); p.set(a.x + (z.x - a.x) * f, a.y + (z.y - a.y) * y, a.z + (z.z - a.z) * f); b.e.vel.set(0, 0, 0); b.clings(); b.face(-n.x, -n.z)
+    },
+    look: { clip: 'ledge_up', cut: [1.5, 0.25], hips: 'way', palm: 'flat', feet: 'free' } },
+  // One hand on the top, his knees drawn up: he goes over it as low as he can, and nothing of his speed is lost.
+  vault: { of: 'vault', like: 'jump', on: 'air', say: text`[jump] at something low, or run at it with [sprint].`, hands: 1, starts: { jump: 'ground', world: 'ground' }, tall: 0.6, beats: { up: 0.2, over: 0.15, down: Infinity }, cut: { jump: false, roll: 'down', crouch: false, world: false }, then: { land: 'go' },
+    when: (b: Body) => { const asked = b.pad.waits('jump'); return b.pad.push < 0.3 ? 'the stick is at rest' : !asked && b.speed < 1.1 * b.run ? 'without [jump] only at a sprint' : low(b, !asked) },
+    begin: (b: Body) => {
+      const { e, grasp: G } = b, f = fence, w = b.found as Wall & { out: Vector3 }; b.out.copy(w.out); b.along.set(f.x, 0, f.z); b.from.copy(e.pos); b.brim = f.top; b.mark = f.up; b.span = f.up + f.over; b.stick = f.speed; rideOn(b, w.host); G.clear(); G.bent = f.deep; b.body.stretch = b.span / f.speed / 0.35
+      const s = b.phase < 0.5 ? 1 : -1; b.hold(s > 0 ? 'handR' : 'handL', b.grip = gripOn(w.host, 'point', 'flat', _a.set(w.at.x - w.out.x * 0.09 + f.z * 0.16 * s, f.top, w.at.z - w.out.z * 0.09 - f.x * 0.16 * s), UP), 0.1); e.emit('vault'); e.g.sfx?.('whoosh', { at: e, volume: 0.2 }); e.yaw = yawOf(f.x, f.z)
+    },
+    step: (b: Body) => {
+      const { e, m, from: a, along: d, pos: p } = b, s = b.stick, x = b.t * s, deep = b.grasp.bent, tuck = b.h * 0.2
+      if (x >= b.span) { if (!deep) { b.tall(1); b.fly(0.4); return } p.set(a.x + d.x * b.span, b.brim, a.z + d.z * b.span); e.vel.set(d.x * s, 0, d.z * s); b.clings(); m.grounded = true; m.free = 0; return '' }
+      const k = clamp(x / b.mark), up = deep ? smooth(b.mark, b.span, x) : 0, was = p.y; p.set(a.x + d.x * x, a.y + (b.brim - a.y - tuck) * (1 - (1 - k) ** 2) + tuck * up, a.z + d.z * x); e.vel.set(d.x * s, x + s * STEP < b.span ? (p.y - was) / STEP : 0, d.z * s); b.clings(); if (x > b.mark + 0.4) b.drop(); if (deep) b.due = Math.max(1e-3, (b.span - x) / s)
+    },
+    look: { clip: 'climb_up', cut: { up: [0.02, 0.27], over: [0.27, 0.5], down: [0.5, 0.67] }, side: 'foot', palm: 'flat', feet: 'free' } },
+  // Down from high up, close to the edge: a small hop, so that he lands on his feet and goes on.
+  hop_down: { of: 'vault', like: 'jump', say: text`[jump] at an edge, slowly.`, starts: { jump: 'ground' }, air: 0.6, rise: 0.18, then: { land: 'go' },
+    when: (b: Body) => { if (b.speed > 0.62 * b.run) return 'at a run he jumps'; const d = b.around.drop(); return !d ? 'no edge before him' : d.y < b.h * 1.05 || d.y > b.h * 1.62 ? `it is ${d.y.toFixed(1)} m down, not ${(b.h * 1.05).toFixed(1)} to ${(b.h * 1.62).toFixed(1)}` : undefined },
+    begin: (b: Body) => { const a = b.course, s = Math.max(b.speed, 0.42 * b.run); b.vel.x = Math.sin(a) * s; b.vel.z = Math.cos(a) * s }, look: { clip: 'fall' } },
+}
+/** By the numbers of before: what is not there, and what goes as it did. */
+export const TODAY: Record<string, HeroMove | null> = {
+  scramble: null, lower: null, vault: null, hop_down: null, kick_off: { ...ledge.kick_off as HeroMove, air: 1, step: undefined, begin: KICKS.kick },
+  pull_up: { ...ledge.pull_up as HeroMove, starts: { jump: 'hold' }, cut: { dash: false }, when: (b: Body) => b.body.name === 'hang' ? undefined : 'he does not hang on an edge', step: rose,
+    begin: (b: Body) => {
+      const { e, body, out: n } = b, k = b.r * 2 + 0.12; if (b.clung === 'hang') { b.from.copy(e.pos); b.to.set(e.pos.x - n.x * k, b.mark + 0.01, e.pos.z - n.z * k); b.span = clamp((b.to.y - e.pos.y) * 0.24, 0.16, 0.42) } b.brim = b.to.y; body.stretch = b.span / 0.42; if (b.clung !== 'hang') return
+      if (b.grasp.hands) b.hold('hands', b.grasp.hands, 0.05); e.emit('pull'); e.g.sfx?.('footstep_' + (b.host?.data.surface ?? 'stone'), { at: e, volume: 0.3 })
+    } },
 }

@@ -57,7 +57,7 @@ export class Senses implements Around {
   private below(dx: number, dz: number) { const p = this.b.e.pos, up = this.b.m.s.step + 0.1; return (this.cast(p.x + dx, p.y + up, p.z + dz, 0, -1, 0, 20 + up, true)?.timeOfImpact ?? 20 + up) - up }
   /** The wall that a flat line meets: how far off, how high over his feet, and the room over it. */
   private meet(a: Told<Wall>, x: number, y: number, z: number, dx: number, dz: number, far: number, tall: number) {
-    const h = this.cast(x, y, z, dx, 0, dz, far), w = a.is; if (!h || Math.abs(h.normal.y) > 0.3) return null
+    const h = this.cast(x, y, z, dx, 0, dz, far), w = a.is; if (!h || h.timeOfImpact < 1e-3 /* it begins in a wall */ || Math.abs(h.normal.y) > 0.3) return null
     const l = Math.hypot(h.normal.x, h.normal.z), feet = this.b.e.pos.y; w.gap = h.timeOfImpact; w.at.x = x + dx * w.gap; w.at.y = y; w.at.z = z + dz * w.gap; w.out.x = h.normal.x / l; w.out.y = 0; w.out.z = h.normal.z / l; w.host = this.owner(h)
     const X = w.at.x - w.out.x * 0.12, Z = w.at.z - w.out.z * 0.12, up = this.cast(X, feet + tall, Z, 0, -1, 0, tall); w.top = !up || up.timeOfImpact < 1e-3 ? Infinity : tall - up.timeOfImpact; w.room = w.top === Infinity ? 0 : this.cast(X, feet + w.top + 0.05, Z, 0, 1, 0, 3)?.timeOfImpact ?? 3; a.yes = true; return w
   }

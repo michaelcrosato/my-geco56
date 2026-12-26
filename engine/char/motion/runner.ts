@@ -140,7 +140,7 @@ export class Runner implements Rules, Maker {
   private settle(now: number) {
     const { b, c } = this, S = c.skills, m = b.m; b.still = b.again; b.cool -= STEP; b.again -= STEP; b.lock -= STEP; if (S.plane !== m.plane) m.plane = S.plane
     if (!c.alive || this.ways.afloat(b) || S.floats) { if (S.state) this.to(undefined, true); b.stand(); b.touched = now; return }
-    if (m.grounded) { b.dashes = S.dashes; b.sailed = 0; b.armed = false; b.same.set(0, 0, 0); b.touched = now }
+    if (m.grounded) { b.dashes = S.dashes; b.sailed = 0; b.armed = false; b.same.set(0, 0, 0); b.ran.set(0, 0, 0); b.touched = now }
     if (S.state && S.state !== 'dash' && S.state !== 'pull' && c.rooted > 0.3 && c.player) this.to(undefined, true)
     if (!S.state) {
       const low = c.crouching; if (b.flows) { if (b.body.x.m.tall === undefined) this.bends() } else if (low) { if (!b.duck(0.52)) c.crouching = false } else if (b.small && b.duck(1)) c.crouching = true; if (c.crouching !== low) ask(b); if (b.body.name === (c.crouching ? 'go' : 'crouch')) this.to(undefined)
@@ -190,7 +190,7 @@ export class Runner implements Rules, Maker {
     const S = c.skills, m = x.m, word = STATES[m.like] ? m.like : '', kept = b.kept; b.now = l; b.clung = S.state; S.state = word
     // Whoever hears of an end or a beginning may send him somewhere else at once, a trampoline as he crashes on it: then this one is off.
     if (this.ending !== was) { this.ending = was; was.m.end?.(b); this.ending = undefined; if (l.x !== was) return } b.noted(was.name, true); this.done(was, !cut)
-    for (const k of LIMBS) { kept[k] = b.holds[k]; b.holds[k] = null } l.set(x); b.noted(x.name, false); b.pad.begun(); S.rate = 0; if (word || b.clung) S.t = 0; l.side = b.phase < 0.5 ? 0 : 1
+    for (const k of LIMBS) { kept[k] = b.holds[k]; b.holds[k] = null } l.set(x); b.noted(x.name, false); b.pad.begun(); S.rate = b.due = 0; if (word || b.clung) S.t = 0; l.side = b.phase < 0.5 ? 0 : 1
     if (word) { M.carry.set(0, 0, 0); this.ways.seized?.(b); if (word !== 'pull') c.emit(word, word === 'glide' ? true : undefined); if (l.x !== x) return }
     if (!bare) {
       if (m.tall !== undefined) b.duck(m.tall); else if (was.m.tall !== undefined && !(b.flows && c.crouching)) b.duck(1) // with crouch held he stays down
@@ -237,7 +237,7 @@ export class Runner implements Rules, Maker {
     const goes = l.name === 'go' || l.name === 'crouch', low = goes && on && move === l.x.m && b.crawl < Infinity ? q.tall < HELP.roof[2] - 0.01 ? BELLY : FOURS : undefined
     show(q.body, gone ? 'dead' : c.parent ? 'carried' : low ? low === BELLY ? 'belly_down' : 'on_fours' : l.name, low ?? move, l.t, move === l.x.m ? l.seconds : Infinity, goes ? b.phase < 0.5 ? 0 : 1 : l.side); const rest = (c as any).rest as string | undefined; if (l.name === 'go' && !q.going && !gone && !c.parent && rest !== 'idle') q.body.clip = rest; else if (l.name === 'land_hard' && b.since('pound') < l.t + 1.5 * STEP) q.body.clip = 'pound_land'
     if (b.busy) show(q.job = q.hands, b.job.name, b.job.x.m, b.job.t, b.job.seconds, b.holds.handR ? 1 : 0); else if (c.blocking) show(q.job = q.hands, 'guard', GUARD, this.guard += STEP, Infinity, 0); else { this.guard = 0; q.job = undefined }
-    this.floor(q, on, s); const L = q.on === 'air' && !c.skills.state && !gone ? b.around.landing() : null; if (L) { q.landing = q.end; q.end.t = L.t; q.end.y = L.at.y; q.end.speed = L.speed } else if (l.name === 'pull_up' && !gone) { q.landing = q.end; q.end.t = Math.max(0, b.span - l.t); q.end.y = b.to.y; q.end.speed = 0 } else q.landing = null
+    this.floor(q, on, s); const due = !gone && b.due > 0, L = q.on === 'air' && !c.skills.state && !gone && !due ? b.around.landing() : null; if (L) { q.landing = q.end; q.end.t = L.t; q.end.y = L.at.y; q.end.speed = L.speed } else if (due) { q.landing = q.end; q.end.t = b.due; q.end.y = b.brim; q.end.speed = 0 } else q.landing = null
     for (const k of LIMBS) q.holds[k] = b.holds[k]
   }
   private guard = 0

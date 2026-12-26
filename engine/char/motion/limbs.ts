@@ -12,18 +12,13 @@ import type { Cue, Hold } from './cue'
 import { stepsAt } from './drive'
 import { GAITS } from './gaits'
 import type { Care } from './halves'
-import type { Grip, LimbName, V3 } from './move'
+import type { Grip, LimbName, Rungs, V3 } from './move'
 import type { BodyPose } from './pose'
 
 /** Bones by their number in every table and pose. All that hangs on a bone stands behind it in a row. */
 export const B = { hips: 0, spine: 1, middle: 2, chest: 3, neck: 4, head: 5, shoulderL: 6, armL: 7, handL: 9, shoulderR: 10, armR: 11, handR: 13, thighL: 14, footL: 16, toeL: 17, thighR: 18, footR: 20, toeR: 21 } as const
 /** What never changes in a body: each joint from the one it hangs on, and the place of the hips, at rest: upright, arms out to the sides, palms down. */
 export interface Measures { readonly off: ArrayLike<number>; readonly hip: V3 }
-/**
- * A grip for climbing says more. every: places only so many metres apart: rungs of a ladder, bars overhead, holds in a wall. On a plane it says that he climbs it: hands and feet stay on it and come
- * after one by one, where they would otherwise slide along with him. aside: how many metres to the left and right of a line hands and feet go. One such grip does for all four limbs.
- */
-export interface Rungs extends Grip { every?: number; aside?: number }
 /** Looks straight down at a place of the world as it is drawn, from so many metres over it to so many under it, for what holds a foot up, and fills in a grip on it. False: nothing there. */
 export type Below = (at: V3, up: number, down: number, g: Grip) => boolean
 
@@ -104,11 +99,11 @@ class Foot extends Limb {
   /** Seconds since it was on its place, and seconds that a small step takes. */ since = 0; last = 0.2
   /** It came down before its turn. */ early = false; /** The leg ran out: it catches up in the air, and comes down again if its turn lasts long enough. */ gone = false; /** He has just landed: it has to come down within so many seconds. */ due = 0; /** The pose has had it on the ground since: from then on it may lift it. */ down = false; /** Metres the leg is too short. */ lack = 0
   /** How far it is off where he stands now: from 1 on it steps after. */ far = 0; /** The way from its place to where the pose has it. */ readonly apart = new Vector2()
-  /** How high the recording let it hover when it came down last. */ hover = 0
+  /** How high the recording let it hover when it came down last. */ hover = 0; /** What it held by name on the last frame. */ had: Grip | null = null
   constructor(name: LimbName, readonly first: number, readonly side: 0 | 1, { off, hip }: Measures) {
     super(name); const y = (i: number) => off[(first + i) * 3 + 1], ankle = hip.y + y(0) + y(1) + y(2), { toe } = this, i = first * 3 + 9; toe.set(off[i], off[i + 1], off[i + 2]); this.heel.set(-0.36 * toe.x, -ankle, -0.36 * toe.z); this.size = 1.36 * Math.hypot(toe.x, toe.z); this.sole = ankle + toe.y; this.splay = Math.atan2(toe.x, toe.z)
   }
-  clear() { this.mode = FREE; this.age = -1; this.held = this.on = this.stood = this.asks = this.told = this.early = this.gone = false; this.free = true; this.rest.clear(); this.off.set(0, 0, 0); this.twist = this.hover = this.due = this.far = this.room = this.moved = this.shift = this.picked = 0 }
+  clear() { this.mode = FREE; this.age = -1; this.had = null; this.held = this.on = this.stood = this.asks = this.told = this.early = this.gone = false; this.free = true; this.rest.clear(); this.off.set(0, 0, 0); this.twist = this.hover = this.due = this.far = this.room = this.moved = this.shift = this.picked = 0 }
 }
 class Hand extends Limb {
   /** The place, which way the thing faces there (in the world), and which way it runs. All else is in the model, on this frame. */ readonly at = new Vector3(); /** Where it will be when it has come over to its next place: what helps it goes there at once. */ readonly goal = new Vector3(); readonly out = new Vector3(); readonly along = new Vector3()
@@ -121,8 +116,12 @@ class Hand extends Limb {
   constructor(name: LimbName, readonly first: number, readonly side: 1 | -1, /** Middle of a closed hand from the wrist, at rest. */ readonly palm: Vector3) { super(name) }
   clear() { this.held = this.lost = false; this.had = null; this.age = -1; this.share = this.lack = this.short = 0; this.round = this.swung = 0; this.ease.fill(0); this.rest.clear(); this.turn.identity(); this.shrug.set(0, 0, 0) }
 }
+/** How much a limb is in the air on its way to its next hold, 0..1. */
+const airy = (t: Track) => t.done < 1 ? 4 * t.done * (1 - t.done) : 0
 /** To the nearest rung, or the nearest hold of a wall. */
 const snap = (v: Vector2, every: number, both: boolean) => { if (every) { v.x = Math.round(v.x / every) * every; if (both) v.y = Math.round(v.y / every) * every } return v }
+/** No further than the thing goes. */
+const within = (v: Vector2, ends?: readonly [number, number]) => { if (ends) v.x = clamp(v.x, ends[0], ends[1]); return v }
 /** Length of a way over ground. Math.hypot makes something on every call. */
 export const flat = (x: number, z: number) => Math.sqrt(x * x + z * z)
 /** Height of a plane at x, z. */
@@ -134,7 +133,7 @@ function raise(ball: Vector3, ankle: Vector3, hip: Vector3, long: number, most: 
   if (ankle.distanceTo(hip) <= long) return 0; const a = _a.copy(ankle).sub(ball), h = _b.copy(hip).sub(ball), R = a.length(), D = h.length(), angle = Math.min(most, Math.acos(clamp(a.dot(h) / (R * D), -1, 1)) - Math.acos(clamp((R * R + D * D - long * long) / (2 * R * D), -1, 1))); if (!(angle > 0)) return 0
   _axis.crossVectors(a, h).normalize(); ankle.copy(a.applyAxisAngle(_axis, angle)).add(ball); return angle
 }
-const _way = grip(), _axis = new Vector3(), _hip = new Vector3(), _ankle = new Vector3(), _ball = new Vector3(), _side = new Vector3(), _u = new Vector3(), _w = new Vector3(), _x = new Vector3(), _t = new Quaternion(), _s = new Quaternion()
+const _way = grip(), _axis = new Vector3(), _hip = new Vector3(), _ankle = new Vector3(), _ball = new Vector3(), _side = new Vector3(), _u = new Vector3(), _w = new Vector3(), _x = new Vector3(), _y = new Vector3(), _t = new Quaternion(), _s = new Quaternion()
 
 export class Limbs {
   readonly all: Record<LimbName, Limb>
@@ -147,7 +146,7 @@ export class Limbs {
   /** How high he stood on the last two steps, and metres that he is drawn lower than that for a while: rules smooth the edges of steps, and on stairs and uphill at a sprint that lags behind. The hips make up for it. */ private stood = 0; private stands = 0; private sunk = 0; private sinks = 0; /** Where he is drawn, but as high as the ground is there. */ private readonly root = new Vector3()
   private tick = -1; private last = 0; /** Nothing is remembered. */ private blank = true
   /** Every few centimetres of the way behind him: metres gone by then, and how high the ground was, as it is and as a line through steps, seen from what carries him. */ private readonly way = new Float64Array(96); private marks = 0; private gone = 0; private carrier: Cue['floor']['host']; private readonly was = new Vector3()
-  /** Metres the hips are lowered, and how far they go along with hands, in the model. */ private low = 0; private readonly sway = new Vector3()
+  /** Metres the hips are lowered, and how far they go along with hands, in the model. */ private low = 0; private readonly sway = new Vector3(); /** How far his weight has gone over, and how far round his chest is, while he hangs or climbs. */ private readonly shifts = new Vector3(); private readonly turns = new Vector3()
   /** Where the feet of the pose come down ahead of him, if it says so. */ private falls: readonly [number, number] | undefined
   /** Else learned from the last footfall, in the model: how far aside the ball comes down, and how far ahead of half the way that a foot stands. */ private wide: number; private fore: number
   /** Lengths of the bones, and of a leg; left shoulder and hip at rest. */
@@ -162,8 +161,10 @@ export class Limbs {
     this.hands = [new Hand('handL', B.armL, 1, palm(0)), new Hand('handR', B.armR, -1, palm(1))]; this.all = { handL: this.hands[0], handR: this.hands[1], footL: this.feet[0], footR: this.feet[1] }
   }
   /** Forgets where everything was. */
-  clear() { for (const f of this.feet) f.clear(); for (const h of this.hands) h.clear(); this.help.set(0, 0, 0); this.sway.set(0, 0, 0); this.low = this.sunk = this.sinks = this.ahead = this.steep = 0; this.marks = 0; this.tick = -1; this.blank = true }
+  clear() { for (const f of this.feet) f.clear(); for (const h of this.hands) h.clear(); this.help.set(0, 0, 0); this.sway.set(0, 0, 0); this.shifts.set(0, 0, 0); this.turns.set(0, 0, 0); this.low = this.sunk = this.sinks = this.ahead = this.steep = 0; this.marks = 0; this.tick = -1; this.blank = true }
 
+  /** He has another heading at once, so many radians to his left: hands stay where they were drawn. join.ts does the same for all the rest. */
+  turned(turn: number) { _q.setFromAxisAngle(UP, -turn); for (const h of this.hands) { for (const v of [h.wrist, h.asked, h.speed, h.pace, h.rest.x, h.rest.v, h.shrug]) v.applyQuaternion(_q); h.drawn.premultiply(_q) } this.help.applyQuaternion(_q); this.sway.applyQuaternion(_q); this.shifts.applyQuaternion(_q) }
   /** Lowers the hips once for all four, then heel, reach, wrist. alpha: how far the picture is between the step before and this one; on: what he is on by then, for he may land only at the end of it. */
   solve(p: BodyPose, now: Cue, dt: number, care: Care, alpha = 1, on = now.on) {
     if (now.still && now.tick !== this.tick || care > 1) { if (!this.blank) this.clear(); if (care > 2 || care > 1 && (on !== 'ground' || now.floor.out.y > 0.996)) return } const { blank } = this; this.blank = false
@@ -178,7 +179,7 @@ export class Limbs {
     // Who stands and has turned or been pushed steps after, one foot at a time, first the one that is further off. Not as long as he is still coming out of a landing.
     if (mode === STAND && L.on && R.on && Math.max(L.far, R.far) > 1 && Math.max(L.due, R.due) < -0.15) { const f = R.far > L.far ? R : L; f.mode = STEP; f.on = f.asks = f.told = false; f.since = 0; f.last = 0.2 + 0.1 * clamp(f.far / 6) }
     if (mode === FREE) this.marks = 0; else this.mark(now); for (const f of feet) this.plan(f, p, now, dt, mode === STAND && f.mode === STEP ? STEP : mode)
-    for (const h of this.hands) this.aim(h, p, now, dt); this.sink(p, dt, mode); this.seen.slip = this.seen.under = this.seen.short = 0; for (const f of feet) this.bend(f, p, dt)
+    for (const h of this.hands) this.aim(h, p, now, dt); this.weigh(p, on, dt); this.sink(p, dt, mode); this.seen.slip = this.seen.under = this.seen.short = 0; for (const f of feet) this.bend(f, p, dt)
     this.lean(p, dt); for (const h of this.hands) this.grasp(h, p, dt)
   }
 
@@ -313,10 +314,10 @@ export class Limbs {
   private head(f: Foot, m: Matrix4 | null, way: number) { put(f.toes, into(f.here, m, _a.set(Math.sin(way), 0, Math.cos(way)), false)) }
   /** On a rung, on a wall, on an edge: with the ball on the place, the sole against it, and the knee up on the way there. */
   private named(f: Foot, p: BodyPose, dt: number) {
-    const { s, k } = this, S = by(_h.fromArray(p.P, f.first * 3 + 9), this.m, true), n = f.then, bar = f.grip!.palm === 'bar' || f.grip!.palm === 'hook'; if (f.mode !== NAMED) { f.mode = NAMED; if (f.age >= 0) f.rest.x.copy(f.ball).sub(S); f.rest.v.set(0, 0, 0); f.age = 1; f.stood = false } else f.rest.fade(dt, 0.06)
+    const { s, k } = this, S = by(_h.fromArray(p.P, f.first * 3 + 9), this.m, true), n = f.then, bar = f.grip!.palm === 'bar' || f.grip!.palm === 'hook', climbs = !!(f.grip as Rungs).every; if (f.mode !== NAMED || f.had !== f.grip) { if (f.mode !== NAMED) f.stood = false; f.mode = NAMED; f.had = f.grip; if (f.age >= 0) f.rest.x.copy(f.ball).sub(S); f.rest.v.set(0, 0, 0); f.age = 1 } else f.rest.fade(dt, 0.06)
     this.place(f, p, f.first, f.side ? -1 : 1, dt, f.to, n, f.up, f.looked); const x = f.way > 0 ? clamp(f.t / f.way) : 1, e = x * x * (3 - 2 * x), arc = 4 * e * (1 - e), was = _t.copy(f.turn)
-    // On a bar the sole stands on it, toes to what it belongs to; on a wall they go up.
-    const N = bar ? _w.copy(UP).addScaledVector(n, 0.25).normalize() : _w.copy(n), F = _u.copy(AHEAD).applyQuaternion(was); if (bar) F.copy(n).negate(); F.addScaledVector(UP, bar ? 0 : 0.3).addScaledVector(N, -F.dot(N)); if (F.lengthSq() < 0.02) F.copy(UP).addScaledVector(N, -N.y); F.normalize()
+    // On a bar the sole stands on it, toes to what it belongs to; on a wall they go up, and who climbs it stands on the balls of his feet, heels low.
+    const N = bar ? _w.copy(UP).addScaledVector(n, 0.25).normalize() : _w.copy(n), F = _u.copy(AHEAD).applyQuaternion(was); if (bar) F.copy(n).negate(); else if (climbs) { N.addScaledVector(UP, 0.9).normalize(); F.copy(UP).addScaledVector(_d.crossVectors(UP, n), f.side ? 0.25 : -0.25) } F.addScaledVector(UP, bar ? 0 : 0.3).addScaledVector(N, -F.dot(N)); if (F.lengthSq() < 0.02) F.copy(UP).addScaledVector(N, -N.y); F.normalize()
     _m.makeBasis(_c.crossVectors(N, F), N, F); f.turn.slerp(_q.setFromRotationMatrix(_m), e); f.over.copy(f.turn).multiply(was.invert())
     _b.copy(S).add(f.rest.x).lerp(_a.copy(f.to).addScaledVector(N, f.sole * s + (bar ? 0.02 * k : 0)), e).addScaledVector(n, 0.08 * k * arc); _b.y += 0.06 * k * arc
     f.ankle.copy(f.toe).applyQuaternion(f.turn).multiplyScalar(-s).add(_b); f.on = false; f.twist = 0
@@ -343,6 +344,15 @@ export class Limbs {
     f.on = f.stood = true; f.free = f.down = f.gone = false; f.lack = Infinity; f.told = f.asks = false; f.far = f.room = f.moved = f.picked = 0
   }
 
+  /** What hangs or climbs goes with its hands and feet: the weight is under those that hold, the shoulder goes with the hand that is higher or further ahead, and the hip with the foot that is. */
+  private weigh(p: BodyPose, on: Cue['on'], dt: number) {
+    const [l, r] = this.hands, [L, R] = this.feet, to = _x.set(0, 0, 0), t = _y.set(0, 0, 0); if (on === 'hold' && l.grip && r.grip && l.share + r.share > 1) {
+      const a = 1 - 0.85 * airy(l.track), b = 1 - 0.85 * airy(r.track), arm = this.len[B.armL + 1] + this.len[B.handL], up = (l.at.y - r.at.y) / arm, on = (l.at.z - r.at.z) / arm; to.x = 0.42 * (a * l.at.x + b * r.at.x) / (a + b); t.z = clamp(0.2 * up, -0.2, 0.2); t.y = clamp(-0.34 * on, -0.4, 0.4)
+      if (L.mode === NAMED && R.mode === NAMED) { const h = clamp((L.to.y - R.to.y) / this.s / this.leg, -1, 1); to.x -= 0.09 * h; to.z = -0.05 * (airy(L.track) + airy(R.track)) }
+    }
+    const { shifts, turns } = this, k = 1 - Math.exp(-11 * dt); shifts.lerp(to, k); turns.lerp(t, k); if (shifts.lengthSq() + turns.lengthSq() < 1e-7) return; this.shift(p.P, shifts)
+    const { P } = p; turn(p, B.hips, B.handR, _q.setFromAxisAngle(AHEAD, -0.35 * turns.z), _a.fromArray(P, 0)); for (let i = B.spine; i <= B.chest; i++) if (this.len[i] > 1e-4) turn(p, i, B.handR, _q.setFromAxisAngle(AHEAD, 0.5 * turns.z).multiply(_r.setFromAxisAngle(UP, turns.y / 3)), _a.fromArray(P, i * 3)); turn(p, B.neck, B.head, _q.setFromAxisAngle(AHEAD, -0.7 * turns.z).multiply(_r.setFromAxisAngle(UP, -0.7 * turns.y)), _a.fromArray(P, B.neck * 3))
+  }
   /** Hips go with hands that arm, collarbone and chest together do not bring to their place; then they sink as far as the leg asks for that is stretched most, after its heel has given what comes easily. */
   private sink(p: BodyPose, dt: number, mode: number) {
     const { P } = p, { s, k, len } = this, go = _x.set(0, 0, 0); let need = 0, most = 0.11, n = 0, deep = 0
@@ -404,7 +414,7 @@ export class Limbs {
   // ---- hands ----
   /** The place of a grip on this frame, in the world: where, which way it faces, and which way it runs: a line, a rung, or the wall as he goes along it. goal: where the limb will be when it has come over to the next. */
   private place(l: Limb, p: BodyPose, first: number, side: 1 | -1, dt: number, at: Vector3, face: Vector3, run: Vector3, goal: Vector3) {
-    const g = l.grip as Rungs, { every = 0, aside = 0 } = g, m = drawn(g), wall = g.kind === 'plane', { s } = this, left = _left.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw)); out(g, m, _c.set(g.out.x, g.out.y, g.out.z), false).normalize()
+    const g = l.grip as Rungs, { every = 0, aside = 0, ends } = g, m = drawn(g), wall = g.kind === 'plane', { s } = this, left = _left.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw)); out(g, m, _c.set(g.out.x, g.out.y, g.out.z), false).normalize()
     // Which way a wall faces is eased, for corners and rough ones.
     if (wall) face.lerp(_c, l.t > dt ? 1 - Math.exp(-12 * dt) : 1).normalize(); else face.copy(_c)
     if (wall && !every) {
@@ -414,20 +424,20 @@ export class Limbs {
     }
     // Along, and across to his left. A wall is counted from the middle of what it belongs to, so that its holds stay where they are.
     const over = _over
-    if (wall) { out(g, m, at.set(0, 0, 0), true); at.addScaledVector(face, _a.copy(this.at).sub(at).dot(face) - g.at.x); over.crossVectors(UP, face); if (over.lengthSq() < 0.01) over.copy(left); if (over.normalize().dot(left) < 0) over.negate(); run.crossVectors(over, face) }
+    if (wall) { out(g, m, at.set(0, 0, 0), true); at.addScaledVector(face, g.along ? out(g, m, _a.set(g.at.x, g.at.y, g.at.z), true).sub(at).dot(face) : _a.copy(this.at).sub(at).dot(face) - g.at.x); over.crossVectors(UP, face); if (over.lengthSq() < 0.01) over.copy(left); if (over.normalize().dot(left) < 0) over.negate(); run.crossVectors(over, face) }
     else { out(g, m, at.set(g.at.x, g.at.y, g.at.z), true); if (g.along) out(g, m, run.set(g.along.x, g.along.y, g.along.z), false); else run.crossVectors(UP, face); if (run.lengthSq() < 0.01) run.copy(left); run.normalize(); goal.copy(at); if (g.kind !== 'line') return; over.crossVectors(run, face).normalize(); if (over.dot(left) < 0) over.negate() }
     // Its natural place: beside its shoulder, or a little over that on what goes up, and a foot well under the hips. On rungs both keep step, a hand with the foot across from it.
     const foot = first >= B.thighL, up = Math.abs(run.y) > 0.7 ? Math.sign(run.y) : 0, { shoulder, hip } = this, arm = (this.len[B.armL + 1] + this.len[B.handL]) * s, me = by(_a.set(shoulder.x * side, shoulder.y, shoulder.z), this.m, true).sub(at), aim = _me.set(me.dot(run) + up * 0.2 * arm, wall ? me.dot(over) : aside * side)
-    if (foot) { const d = (shoulder.y - hip.y + 0.62 * this.leg) * s + 0.2 * arm; by(_a.set(hip.x * side, hip.y, hip.z), this.m, true).sub(at); if (up) aim.x -= up * (every ? Math.max(1, Math.round(d / every)) * every : d); else aim.x = _a.dot(run); if (wall) aim.y = _a.dot(over) + 0.03 * side * this.k } if (up && !every) aim.x += 0.09 * side * this.k * (foot ? -1 : 1)
-    const t = l.track, x = this.handOver(t, (foot ? this.feet : this.hands)[side > 0 ? 1 : 0].track, aim, every, wall, up ? (foot ? -side : side) : 0, side * run.dot(left), side, (up ? 1.5 : 1.8) * arm, dt)
+    if (foot) { const d = (shoulder.y - hip.y + 0.62 * this.leg) * s + 0.2 * arm; by(_a.set(hip.x * side, hip.y, hip.z), this.m, true).sub(at); if (up) aim.x -= up * (every ? Math.max(1, Math.round(d / every)) * every : d); else aim.x = _a.dot(run); if (wall) aim.y = _a.dot(over) + 0.03 * side * this.k } if (up && !every) aim.x += 0.09 * side * this.k * (foot ? -1 : 1); if (ends) if (wall) { out(g, m, _a.set(g.at.x, g.at.y, g.at.z), true).sub(at); const o = _a.dot(over), k = out(g, m, _a.set(g.along!.x, g.along!.y, g.along!.z), false).dot(over) < 0 ? -1 : 1; aim.y = clamp(aim.y, o + (k > 0 ? ends[0] : -ends[1]), o + (k > 0 ? ends[1] : -ends[0])) } else aim.x = clamp(aim.x, ends[0], ends[1]); if (wall) aim.x += (foot ? 0.06 : -0.05) * side * this.k
+    const t = l.track, x = this.handOver(t, (foot ? this.feet : this.hands)[side > 0 ? 1 : 0].track, aim, every, wall, up ? (foot ? -side : side) : 0, side * run.dot(left), side, (up ? 1.5 : 1.8) * arm, dt, l.t < 0.04 /* a move has just put him there: he is not drawn there yet */, wall ? undefined : ends)
     goal.copy(at).addScaledVector(run, t.to.x).addScaledVector(over, t.to.y); at.addScaledVector(run, lerp(t.on.x, t.to.x, x)).addScaledVector(over, lerp(t.on.y, t.to.y, x)).addScaledVector(face, (foot ? 0.09 : 0.05) * this.k * 4 * x * (1 - x)); if (every) run.copy(over)
   }
   /**
    * Hand over hand: a limb stays where it is until he has gone on so far that it has to come after, further at once the faster he goes, and never two hands or two feet together. me: its natural place
    * now; first: 1 if it begins half a step further on than the other, -1 half a step back; ahead, across: how far it is the one in front when he goes along or across; most: metres that a limb may go at once. Returns how far it is on its way, 0..1.
    */
-  private handOver(t: Track, mate: Track, me: Vector2, every: number, both: boolean, first: number, ahead: number, across: number, most: number, dt: number) {
-    const { k } = this, { on, to, speed } = t; if (on.x !== on.x) { on.copy(me); on.x += 0.5 * every * first; to.copy(snap(on, every, both)); t.me.copy(me) } const e = 1 - Math.exp(-25 * dt), f = e / dt; speed.x += (me.x - t.me.x) * f - speed.x * e; speed.y += (me.y - t.me.y) * f - speed.y * e; t.me.copy(me)
+  private handOver(t: Track, mate: Track, me: Vector2, every: number, both: boolean, first: number, ahead: number, across: number, most: number, dt: number, anew: boolean, ends?: readonly [number, number]) {
+    const { k } = this, { on, to, speed } = t; if (anew || on.x !== on.x) { t.done = 1; speed.set(0, 0); on.copy(me); on.x += 0.5 * every * first; to.copy(within(snap(on, every, both), ends)); on.copy(to); t.me.copy(me) } const e = 1 - Math.exp(-25 * dt), f = e / dt; speed.x += (me.x - t.me.x) * f - speed.x * e; speed.y += (me.y - t.me.y) * f - speed.y * e; t.me.copy(me)
     const v = speed.length(), go = v > 0.1 ? 1 / v : 0, x = speed.x * go, y = speed.y * go, far = every ? every * clamp(Math.round((0.5 + 0.12 * v) * k / every), 1, Math.max(1, Math.floor(most / every))) : Math.min(most, clamp(0.2 + 0.12 * v, 0.2, 0.6) * k)
     // While it is on its way he goes on: it leaves so much earlier and goes so much further that it is as far ahead of him when it comes as it is behind when it leaves.
     const lasts = clamp(0.4 * far / Math.max(0.1, v), 0.07, 0.2), half = 0.5 * Math.min(0.8 * far, v * lasts)
@@ -436,7 +446,7 @@ export class Limbs {
       if (behind > 0.5 * far - half && (mate.done >= 1 || behind > 0.9 * far) || off > far * (go ? 1 : 0.75)) {
         to.set(me.x + (0.5 * far + half) * x, me.y + (0.5 * far + half) * y); snap(to, every, both)
         // On rungs each goes one further than the other.
-        const next = mate.to.x + every * Math.sign(x), d = (next - me.x) * Math.sign(x); if (every && !both && far > 1.5 * every && d > 0 && d < 0.5 * far + half + 0.5 * every) to.x = next; if (to.distanceToSquared(on) > 1e-6) { t.done = 0; t.lasts = lasts }
+        const next = mate.to.x + every * Math.sign(x), d = (next - me.x) * Math.sign(x); if (every && !both && far > 1.5 * every && d > 0 && d < 0.5 * far + half + 0.5 * every) to.x = next; within(to, ends); if (to.distanceToSquared(on) > 1e-6) { t.done = 0; t.lasts = lasts }
       }
     }
     if (t.done < 1) t.done = Math.min(1, t.done + dt / (t.lasts = Math.min(t.lasts, lasts))); return t.done < 1 ? t.done * t.done * (3 - 2 * t.done) : 1

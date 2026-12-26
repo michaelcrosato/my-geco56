@@ -15,7 +15,7 @@ import { Legs, rowsFor, WAYS } from './gaits'
 import type { Care, Look } from './halves'
 import { Climb, Join, JOIN } from './join'
 import { gripOn } from './knobs'
-import { Limbs, palmsOf } from './limbs'
+import { gripDrawn, Limbs, palmsOf, wayDrawn } from './limbs'
 import { allMoves, stanceOf, type LimbName, type MoveLook, type Palm, type V3 } from './move'
 import { B, bear, Build, flatten, norm, PARTS, Pose, reach, sample, sampleHip, type Region } from './pose'
 import { ShowToday } from './show-today'
@@ -112,12 +112,12 @@ export class Poser implements Look {
     // Where no time has passed nothing has changed, unless a hand has set the moment of a move: that is shown at once.
     if (dt < 1e-6 && !join.fresh) { if (!this.leaps(0)) return; this.snap() } this.drawn = t; if (join.fresh) dt = STEP
     // A heading that leaps is there at once, and his body comes round to it the shorter way.
-    if (this.spins(before, now)) { const o = c._ob.quaternion; c.pivot.rotation.y = angleTo(Math.atan2(2 * (o.x * o.z + o.w * o.y), 1 - 2 * (o.x * o.x + o.y * o.y)), now.yaw) } const { spun } = this; if (spun) { this.spun = 0; join.turned(spun); springs.turned(spun) }
+    if (this.spins(before, now)) { const o = c._ob.quaternion; c.pivot.rotation.y = angleTo(Math.atan2(2 * (o.x * o.z + o.w * o.y), 1 - 2 * (o.x * o.x + o.y * o.y)), now.yaw) } const { spun } = this; if (spun) { this.spun = 0; join.turned(spun); springs.turned(spun); limbs.turned(spun) }
     c.pivot.updateWorldMatrix(true, false); c.pivot.matrixWorld.toArray(p.at); const turned = this.lay(p, q, 0), leapt = this.leaps(dt) | (turned ? this.all[0].mine : 0) | this.placed(p, before, now, dt) | (spun ? ALL : 0)
     if (leapt && !join.fresh) { this.lay(was, q, dt); for (let r = 0; r < 5; r++) if (leapt >> r & 1) { const s = this.top[r], l = this.last[r]; join.cut(ONE[r], p, was, dt, s.comes || l.goes || (spun ? JOIN.round * Math.abs(spun) : undefined)) } } for (let r = 0; r < 5; r++) this.keep(r)
     // What begins with a landing begins at the end of a step, however long ago the last picture was.
     const ago = now.tick + alpha - this.down; join.apply(p, leapt && ago >= 1 && ago < 3 ? Math.min(dt, ago * STEP) : dt); p.stand()
-    if (this.hurt && now.on === 'ground') springs.laid.bend += 0.14 * this.hurt; springs.apply(p, now, dt, care, q.on); if (care < 2) springs.stoop(p, now.roof, this.crown, this.v, dt); this.aim(p, dt); limbs.solve(p, now, dt, care, alpha, q.on); if (care < 2) this.clear(p, q); body.write(p); if (care < 1) { this.palm(0, dt); this.palm(1, dt) }
+    if (this.hurt && now.on === 'ground') springs.laid.bend += 0.14 * this.hurt; springs.apply(p, now, dt, care, q.on); if (care < 2) springs.stoop(p, now.roof, this.crown, this.v, dt); this.aim(p, dt); limbs.solve(p, now, dt, care, alpha, q.on); if (care < 2) { this.clear(p, q); this.beside(p, q) } body.write(p); if (care < 1) { this.palm(0, dt); this.palm(1, dt) }
     if (c.anim.extra.size) for (const [i, turn] of c.anim.extra) c.anim.bones[i].quaternion.premultiply(turn)
     const S = this.seen, L = limbs.all, l = limbs.seen; S.leap = join.speed; S.slip = l.slip; S.under = l.under; S.short = l.short; S.held.handL = L.handL.held; S.held.handR = L.handR.held; S.held.footL = L.footL.held; S.held.footR = L.footR.held
   }
@@ -149,6 +149,18 @@ export class Poser implements Look {
       if (short > 0 || sag > 0) { const o = a * 3, up = Math.max(0, short); if (sag > 0) lift(P, o, j, e, up, sag, Math.sign(aside)); else _v.set(P[j] - P[o], P[j + 1] - P[o + 1], P[j + 2] - P[o + 2]); reach(p, a, P[e], P[e + 1] + up, P[e + 2], _v.x, _v.y, _v.z, true); if (!arm) p.hang(a + 3) }
       flatten(G, arm ? a + 2 : a + 3, nx, ny, nz, -below(floor, sx, sz, P, arm ? e : e + 3) / ((arm ? 0.2 : 0.1) * h), arm ? Math.sign(aside) : 0); if (!arm) deep = Math.max(deep, below(floor, sx, sz, P, e + 3) + toe)
     } if (lies) this.limbs.seen.under = deep * this.c.scale.y
+  }
+
+  /** Where a hand or a foot is on a wall, no knee and no foot of his goes into it: his legs are led out in front of it. */
+  private beside(p: Pose, q: Cue) {
+    const { P, G, at: e } = p, h = q.holds, g = (h.handL?.grip.kind === 'plane' && h.handL || h.handR?.grip.kind === 'plane' && h.handR || h.footL?.grip.kind === 'plane' && h.footL || h.footR?.grip.kind === 'plane' && h.footR || null)?.grip; if (!g) return
+    // Out of the wall and how far it is, as the model has it.
+    const n = wayDrawn(g, g.out, _n), size = this.body.size.hip; let off = g.at.x; if (g.along) { gripDrawn(g, _v); off = n.x * (e[12] - _v.x) + n.y * (e[13] - _v.y) + n.z * (e[14] - _v.z) } const k = e[0] * e[0] + e[1] * e[1] + e[2] * e[2], x = (n.x * e[0] + n.y * e[1] + n.z * e[2]) / k, y = (n.x * e[4] + n.y * e[5] + n.z * e[6]) / k, z = (n.x * e[8] + n.y * e[9] + n.z * e[10]) / k, l = Math.sqrt(x * x + y * y + z * z) || 1, nx = x / l, ny = y / l, nz = z / l, far = off / Math.sqrt(k)
+    const into = (o: number, r: number) => r * size - far - nx * P[o] - ny * P[o + 1] - nz * P[o + 2]
+    for (const [a, f] of LEGS_) {
+      const o = a * 3, j = o + 3, c = o + 6, held = this.limbs.all[f].grip, deep = held ? 0 : Math.max(0, into(c, 0.09), into(c + 3, 0.05)), knee = into(j, 0.07); if (deep <= 0 && knee <= 0) continue
+      _v.set(P[j] - (P[o] + P[c]) / 2 + nx * (Math.max(0, knee) * 2 + 0.02), P[j + 1] - (P[o + 1] + P[c + 1]) / 2 + ny * Math.max(0, knee) * 2, P[j + 2] - (P[o + 2] + P[c + 2]) / 2 + nz * (Math.max(0, knee) * 2 + 0.02)); reach(p, a, P[c] + nx * deep, P[c + 1] + ny * deep, P[c + 2] + nz * deep, _v.x, _v.y, _v.z, true); p.hang(a + 3); void G
+    }
   }
 
   // ---- the moment that is drawn ----
@@ -285,7 +297,7 @@ function lift(P: Float32Array, first: number, mid: number, last: number, up: num
 }
 /** How far a joint is under a floor that slopes, in metres. */
 const below = (floor: number, sx: number, sz: number, P: Float32Array, o: number) => floor - sx * P[o] - sz * P[o + 2] - P[o + 1]
-const _v = new Vector3(), _w = new Vector3(), _u = new Vector3(), _q = new Quaternion(), _r = new Quaternion(), UP = new Vector3(0, 1, 0), AXES = { x: new Vector3(1, 0, 0), y: UP, z: new Vector3(0, 0, 1) }, ONE: readonly (readonly Region[])[] = REGIONS.map((r) => [r]), PART: Record<string, number> = { all: ALL, arms: ARM_L | ARM_R, legs: LEGS, head: HEAD }
+const LEGS_ = [[B.thighL, 'footL'], [B.thighR, 'footR']] as const, _n = new Vector3(), _v = new Vector3(), _w = new Vector3(), _u = new Vector3(), _q = new Quaternion(), _r = new Quaternion(), UP = new Vector3(0, 1, 0), AXES = { x: new Vector3(1, 0, 0), y: UP, z: new Vector3(0, 0, 1) }, ONE: readonly (readonly Region[])[] = REGIONS.map((r) => [r]), PART: Record<string, number> = { all: ALL, arms: ARM_L | ARM_R, legs: LEGS, head: HEAD }
 /** The ways to the camera of the eighteen nearest on this frame, nearest first, and up to where the last one gave everything, and a good deal. */
 const ways = new Float64Array(18).fill(1e9); let previous = Infinity, all = 9, much = 20
 /**

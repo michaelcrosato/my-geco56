@@ -22,6 +22,12 @@ export interface Grip {
   /** Of a plane, which he goes along, it is seen from him instead: x metres from his middle to it, y over his feet, z ahead. So the point slides with him. */ at: V3
   /** Away from the surface. */ out: V3; /** The way a line runs. */ along?: V3; palm: Palm
 }
+/**
+ * A grip for climbing says more. every: places only so many metres apart: rungs of a ladder, bars overhead, holds in a wall. On a plane it says that he climbs it: hands and feet stay on it and come
+ * after one by one, where they would otherwise slide along with him; with along, which way it runs across, such a plane goes through at itself, wherever he is. aside: how many metres to the left and right of a line hands and
+ * feet go. ends: how far along it goes, from at, in metres. One such grip does for all four limbs.
+ */
+export interface Rungs extends Grip { every?: number; aside?: number; ends?: [from: number, to: number] }
 
 // ---- what a rule sees ----
 /** world: nobody pressed anything. */

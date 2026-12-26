@@ -81,7 +81,7 @@ export const STANCES: Record<string, Stance> = {
     s.footL(0.45 * b.wide, 0.02, 0.44 * b.hip).soleL(-0.16 * (1 - k), 0.35 + 0.7 * k).footR(-0.75 * b.wide, 0, -0.02 * b.hip).soleR(0.02, -0.55 + k).kneeR(-0.7 + 1.2 * k, 0, 1); s.armL(0.4, -0.5, 0.5).elbowL(0.6, -1, 0).armR(-0.85, 0.02, -0.25).elbowR(-0.3, -1, -0.4)
   },
   /** The legs reach for the ground as soon as it is near, one of them ahead, the further the faster he comes. The poser lays it over every flight that ends on his feet. */
-  ready: (s, b, c) => { const v = Math.min(8, Math.sqrt(c.vel.x * c.vel.x + c.vel.z * c.vel.z)); s.share(c.landing ? smooth(1.1 - c.landing.t / 0.17) : 0); s.footL(0.55 * b.wide, 0.05 * b.hip, (0.07 + 0.045 * v) * b.hip).soleL(-0.1 - 0.02 * v).footR(-0.55 * b.wide, 0.03 * b.hip, (0.012 * v - 0.07) * b.hip).soleR(0.3) },
+  ready: (s, b, c) => { const v = Math.min(8, Math.sqrt(c.vel.x * c.vel.x + c.vel.z * c.vel.z)), up = c.landing ? Math.max(0, c.landing.y - c.pos.y) /* over an edge, with a hand on it */ : 0; s.share(c.landing ? smooth(1.1 - c.landing.t / 0.17) : 0); s.footL(0.55 * b.wide, up + 0.05 * b.hip, (0.07 + 0.045 * v) * b.hip).soleL(-0.1 - 0.02 * v).footR(-0.55 * b.wide, up + 0.03 * b.hip, (0.012 * v - 0.07) * b.hip).soleR(0.3) },
   /** Out of breath: bent over, with his hands on his knees. */
   winded: (s, b, c) => { const v = 0.05 * wave(c.tick / 60, 1.5); s.hips(0, -0.09 * b.hip, -0.17 * b.hip).body(0.42).chest(0.95 + v).head(0.55 + v); s.handL(0.95 * b.wide, 0.62 * b.hip, 0.13 * b.hip).handR(-0.95 * b.wide, 0.62 * b.hip, 0.13 * b.hip).elbowL(1, -0.1, -0.5).elbowR(-1, -0.1, -0.5); s.footL(0.75 * b.wide, 0, -0.02 * b.hip).soleL(0, 0.2).kneeL(0.25, 0, 1).footR(-0.75 * b.wide, 0, -0.02 * b.hip).soleR(0, -0.2).kneeR(-0.25, 0, 1) },
   // ---- in the air ----
@@ -106,8 +106,14 @@ export const STANCES: Record<string, Stance> = {
     s.hips(0, -0.04 * b.hip, -0.12 * d).body(-0.1, 0.18).chest(-0.02, 0.34, v).head(0.42, 0.75); s.handL(0.7 * b.wide, b.shoulder + 0.52 * b.handL + w, d - 0.07 * b.handL).handR(-1.3 * b.wide, b.shoulder - 0.2 * b.handR - w, d - 0.07 * b.handR).palmL(0, 0, 1).palmR(0, 0, 1).elbowL(1, -0.3, -0.4).elbowR(-1, -0.6, -0.3)
     s.footL(0.55 * b.wide, 0.42 * b.hip, 0.5 * d).soleL(-0.95).kneeL(0.7, 0.3, 1).footR(-0.6 * b.wide, 0.08 * b.hip, 0.42 * d).soleR(-0.8).kneeR(-0.5, 0, 1)
   },
-  /** Under hands that hold an edge: the legs hang loose and swing after his own speed. */
-  hang_legs: (s, b, c) => { const v = 0.12 * wave(c.body.t, 2.4), k = 0.03 * c.vel.x * Math.cos(c.yaw) - 0.03 * c.vel.z * Math.sin(c.yaw), d = b.round; s.footL(0.5 * b.wide - k, 0.1 * b.hip, d * (0.1 + v)).soleL(0.6).footR(-0.5 * b.wide - k, 0, d * (-0.05 - v)).soleR(0.7) },
+  /** Two steps straight up a wall: he leans back from it, and his arms go up one after the other for what is over him. */
+  runs_up: (s, b, c, u) => { const k = c.body.beat === 'two' ? smooth(u) : 0; s.hips(0, 0.03 * b.hip, -0.13 * b.hip).body(-0.34).chest(-0.16, 0.2 - 0.4 * k).head(-0.25); s.armL(0.32, 0.1 + 0.8 * k, 0.75).armR(-0.32, 0.85 - 0.5 * k, 0.6) },
+  /** Under hands that hold an edge. With a wall before him his feet are against it and his knees go out; over nothing his legs hang loose and swing after his own speed. */
+  hang: (s, b, c) => {
+    const t = c.body.t, v = wave(t, 3.4), w = wave(t, 3.4, 0.2), x = c.vel.x * Math.cos(c.yaw) - c.vel.z * Math.sin(c.yaw), d = b.round
+    if (c.holds.footL || c.holds.footR) { s.hips(0.016 * v * b.hip, (0.02 + 0.008 * w) * b.hip, -0.11 * b.hip).body(-0.06, 0.05 * v, 0.03 * v).chest(0.04, 0.06 * w - 0.12 * x, 0.02 * v).head(-0.3, 0.12 * w - 0.55 * x); s.footL(1.3 * b.wide, 0.36 * b.hip, 0.7 * d).kneeL(0.9, 0.3, 0.75).footR(-1.3 * b.wide, 0.3 * b.hip, 0.7 * d).kneeR(-0.9, 0.3, 0.75); return }
+    const k = 0.05 * x; s.head(-0.25, -0.5 * x); s.footL(0.5 * b.wide - k, 0.1 * b.hip, d * (0.1 + 0.25 * v)).soleL(0.6).footR(-0.5 * b.wide - k, 0, d * (-0.05 - 0.25 * w)).soleR(0.7)
+  },
   /** Sideways on a rail, low, arms out for balance. */
   rail_stand: (s, b, c) => {
     const v = wave(c.body.t, 1.6), w = wave(c.body.t, 1.6, 0.1)
