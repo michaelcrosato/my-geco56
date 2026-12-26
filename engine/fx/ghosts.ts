@@ -57,10 +57,11 @@ export class Ghosts {
     check(o, 'GhostOptions', 'g.ghost'); if (!(e instanceof Entity)) fail('g.ghost() needs an entity first.', "Example: g.ghost(hero, { color: 'cyan', count: 5 }).")
     if (this.orders.length < 40) this.orders.push({ e, o, left: Math.max(1, Math.round(o.count ?? 1)), wait: 0 })
   }
-  /** Takes a copy of the hero away again at once, while a scene is made ready, and has its shaders translated behind those of the first picture: so the first dash has its after-images. */
+  /** Takes a copy of every player away again at once, while a scene is made ready, and has its shaders translated behind those of the first picture: so the first dash of each has its after-images, whatever they look like. */
   ready() {
-    const { g } = this, e = g.player?.entity; if (!e || g.tool.hold) return; this.copy(e, {}); const x = this.live.pop(); if (!x) return
-    for (const m of x.meshes) { m.removeFromParent(); const of = m.userData.of as Mesh | undefined; if (of) this.spare.set(of, [m]) } void g.render.pipeline.foresee(x.meshes, g.camera.three)
+    const { g } = this, all: Mesh[] = []
+    for (const { entity: e } of g.players) { if (!e) continue; this.copy(e, {}); for (const m of this.live.pop()?.meshes ?? []) { m.removeFromParent(); const of = m.userData.of as Mesh | undefined; if (of) this.spare.set(of, [m]); all.push(m) } }
+    if (all.length) void g.render.pipeline.foresee(all, g.camera.three)
   }
   private copy(e: Entity, o: GhostOptions) {
     const g = this.g, most = g.render.quality.name === 'low' ? 4 : 14; while (this.live.length >= most) this.end(this.live.shift()!)
