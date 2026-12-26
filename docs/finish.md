@@ -36,6 +36,8 @@ game({
 })
 ```
 
+A larger one, a party game with all of it: `./geco new my-game --from piggy` copies it to start from.
+
 ## What each line brings, and where more stands
 | | by itself | page |
 |---|---|---|
@@ -43,15 +45,14 @@ game({
 | `` t`…` `` | a list of all texts for translators, a language menu, plural forms with `t.n` | `words` |
 | `challenges` | cards on the title, a large word, a fuse, how far one got, records, rounds in 52in1 | `challenges` |
 | `attract` | clips while nobody touches the title. Without the line the levels and modes are shown | `attract` |
-| `page` `loading` `yield` | icon, description, bar with words, percent, tips. `g.go(name, params, { card })`: a card between scenes | `page` |
+| `page` `loading` `yield` | icon, description, a bar with words and tips. `g.go(name, params, { card })`: a card between scenes | `page` |
 | `hub` | rounds with other people in 52in1.com, over any line | `52in1` |
 | `dev` | buttons of your own on the page of tools | `dev` |
 
-- **Numbers**: `T.run` is read where it is used, each time. What only `play` reads counts from the next round on.
+- **Numbers**: read `T.run` where it is used, each time.
 - **In a challenge, a clip, a round**: `g.challenge` and `g.attract.now` are set there. Leave out what only the whole game needs: `if (!g.challenge && !g.attract.now) await intro()`.
 - **What counts** goes into `g.state` and is set to 0 as the scene begins; `score` reads it there.
 - **Texts** in quotes in the usual places (`title`, `label`, `text`, `g.say` …) need no `t`; those with `${}` and those in HTML do.
-- **Good challenges** take one glance: one thing to do, two steps from where one begins, a threat from the first second.
 
 ## The last round of work
 ```
