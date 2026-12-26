@@ -12,7 +12,7 @@ import { CHALLENGES, codeFiles, hint, LEVELS, need, opening, pool, prepare, rel,
 
 /** What can be opened from the title. */
 const MENU = `(() => { const g = window.__geco.g, s = g.ui?.shell, o = s?.o, home = g.sceneName === 'title' && !g.config.scenes?.title && !!s, p = g.config.players, most = typeof p === 'number' ? p : p?.max ?? 1, first = o?.modes.find((m) => s.levelsOf(m).length)
-  return { title: g.sceneName === 'title', home, modes: home && o.modes.length && (o.modes.length > 3 || !!first), levels: home ? [...(o.levels.length ? [{ label: 'levels', mode: o.modes.find((m) => !m.levels && m.levels !== false)?.id }] : []), ...o.modes.filter((m) => m.levels).map((m) => ({ label: 'levels of ' + m.label, mode: m.id }))] : [], choose: home && (most > 1 ? 'players' : Object.keys(o.picks).length ? 'choices' : ''), others: Object.keys(g.config.scenes ?? {}).filter((k) => k !== 'title' && k !== 'play'), menu: g.config.menu !== false } })()`
+  return { title: g.sceneName === 'title', home, own: !home && (g.config.menu === false || !!g.config.scenes?.title), modes: home && o.modes.length && (o.modes.length > 3 || !!first), levels: home ? [...(o.levels.length ? [{ label: 'levels', mode: o.modes.find((m) => !m.levels && m.levels !== false)?.id }] : []), ...o.modes.filter((m) => m.levels).map((m) => ({ label: 'levels of ' + m.label, mode: m.id }))] : [], choose: home && (most > 1 ? 'players' : Object.keys(o.picks).length ? 'choices' : ''), others: Object.keys(g.config.scenes ?? {}).filter((k) => k !== 'title' && k !== 'play'), menu: g.config.menu !== false } })()`
 /** Who has just pressed Play on a device: the lobby shows it. */
 const HAND = { phone: 'touch', portrait: 'touch', tablet: 'touch' }
 /** Opens a screen of the title, gives its animation time, takes the picture, goes back. */
@@ -66,6 +66,11 @@ export async function tour(args, flags) {
       if (menu.modes) await open('s.play()', 'modes'); for (const l of menu.levels.slice(0, 3)) await open(`s.begin(s.o.modes.find((m) => m.id === ${JSON.stringify(l.mode ?? null)}))`, l.label)
       if (menu.home && dares.length) await open('void g.challenges.open()', 'challenges'); if (menu.home) { await open('s.howto()', 'how to play'); await open('s.settings()', 'settings'); await open('s.credits()', 'credits') } if (menu.choose) await open(`${HAND[device] ? `nav.use('${HAND[device]}'); nav.from = { hand: '${HAND[device]}', id: '${HAND[device]}' }; ` : ''}s.seats(undefined, undefined, [])`, menu.choose)
     } },
+    // Menus that the game has made itself: every screen that somebody finds who presses all there is.
+    ...(menu.own ? [{ device, async run(s) {
+      const r = await s.pilot(`async (t, g) => { const seen = new Set(), found = window.__own = []; let first = ${menu.title}; await window.__gecoThrough({ seconds: 80, cards: 2, each: async (name) => { if (first || seen.has(name) || seen.size > 11) { first = false; return } seen.add(name); await t.shot('menu: ' + name); found.push([name, window.__gecoAudit().out]) } }) }`, { limit: 100 })
+      if (r.error) all.push({ level: 'error', text: stopped(r.error).join('\n') }); for (const [name, out] of await s.page.evaluate(() => window.__own ?? []).catch(() => [])) for (const x of out) { const [t, fix] = x.split('|'); if (!notes.has(t)) notes.set(t, `the screen "${name}"${list.length > 1 ? ` on ${device}` : ''}: ${t}\n  Fix: ${fix}`) }
+    } }] : []),
     ...levels.map(({ scene, params }) => ({ device, tool: { scene, params }, async run(s) {
       const name = say(params) || 'play'; await go(s, `async (t) => { await t.wait(1); ${brief ? '' : `await t.shot(${JSON.stringify(`${name}: start`)})`} }`); if (!brief) await look(s, this, name)
       await go(s, `async (t, g) => { if (t.explore) { t.films = true; await t.explore({ seconds: 5 }).catch(() => {}); for (let i = 0; g.filming && i < 60; i++) await t.wait(0.5) } else await t.mash(5); await t.shot(${JSON.stringify(`${name}: after 5 s`)}) }`); await look(s, this, `${name} after 5 s`)

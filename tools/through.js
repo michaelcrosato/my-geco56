@@ -21,9 +21,9 @@
   const look = () => { const g = G(); return `${g.sceneName} ${g.ui?.nav?.layers.length} ${document.body.innerText} ${[...document.querySelectorAll('input,select')].map((e) => e.value + e.checked)} ${[...document.querySelectorAll('[aria-checked],[aria-pressed],[aria-selected],[class]')].filter((e) => !e.closest('svg,.ui-hints')).map((e) => (e.getAttribute('aria-checked') ?? e.getAttribute('aria-pressed') ?? e.getAttribute('aria-selected') ?? '') + String(e.className).replace(/\bui-(on|in|out)\b/g, '')).join()} ${kept(g.save)} ${kept(g.session)} ${asked} ${heard()}` }
 
   /**
-   * seconds: of real time at most; cards: how many of a long list are tried. Gives { pressed, screens: [names], starts, left: [what there was no time for], bad: [{ text, error }] }.
+   * seconds: of real time at most; cards: how many of a long list are tried; each: runs on every screen when it is first seen, with its name. Gives { pressed, screens: [names], starts, left: [what there was no time for], bad: [{ text, error }] }.
    */
-  window.__gecoThrough = async ({ seconds = 60, cards = 6 } = {}) => {
+  window.__gecoThrough = async ({ seconds = 60, cards = 6, each } = {}) => {
     const out = { pressed: 0, screens: [], starts: 0, left: [], bad: [] }, t0 = performance.now(), late = () => performance.now() - t0 > seconds * 1000 || !!window.__geco.halt, done = new Map(), R = () => window.__geco.reports, titled = !!G().sceneTable?.().title
     let told = R().length; const fault = (text, error = false) => { if (!out.bad.some((b) => b.text === text)) out.bad.push({ text, error }) }
     /** Errors of the game since the last time belong to what was pressed. */
@@ -41,7 +41,7 @@
     }
     /** Presses all there is on the open screen, and on what that opens. way: how one gets here. again: comes here once more from the beginning. */
     const visit = async (way, again, deep) => {
-      const here = screen(); if (done.has(here.mark)) return; const tried = new Set(); done.set(here.mark, tried); if (here.list.length || here.top) out.screens.push(here.name)
+      const here = screen(); if (done.has(here.mark)) return; const tried = new Set(); done.set(here.mark, tried); if (here.list.length || here.top) { out.screens.push(here.name); await each?.(here.name) }
       // In play of a game with menus of its own: Escape opens its pause, if it has one.
       if (!here.list.length && !here.top && deep < 3 && !late()) { const pause = async () => { await H().key('Escape', 0.05); await calm() }; await pause(); if (screen().list.length && screen().mark !== here.mark) { const { mark } = screen(); await visit([...way, 'Escape'], async () => { if (!await again()) return false; await pause(); return screen().mark === mark }, deep + 1) } return }
       const some = here.list.length > cards * 2 ? new Set([...here.list.slice(0, cards - 1), here.list.at(-1)].map((b) => b.text)) : undefined, doubt = [], stays = []
