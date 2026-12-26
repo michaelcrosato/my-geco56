@@ -1,6 +1,6 @@
 // Notes that hang in the air where a good leap passes. Whoever flies the way they lie hears a scale, all of a line in one go end it with a
 // chord, and a moment later they hang there again. Nobody counts them. One draw for all.
-import { THREE, type Game, type RecipeOptions } from 'geco'
+import { clamp, THREE, type Game, type RecipeOptions } from 'geco'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { BODY } from './sizes'
 import type { Body } from './keys'
@@ -25,11 +25,11 @@ export class Notes {
     const all = new THREE.InstancedMesh(shape(), g.mat({ color: '#ffc020', metal: 0.2, rough: 0.35, glow: 0.35 }), n), o = new THREE.Object3D(); all.frustumCulled = false; g.scene.add(all)
     g.update(() => { for (const who of [g.player.entity, g.state.double] as (Body | undefined)[]) if (who?.alive) for (const l of lines) this.pass(l, who) })
     g.frame(() => {
-      const t = g.time; let k = 0
+      const t = g.time, eye = g.camera.three.position; let k = 0
       for (const l of lines) for (let i = 0; i < l.at.length; i++) {
-        // Taken it leaps up and is gone; it comes back a little too large, and settles.
-        const [x, y, z] = l.at[i], off = l.gone[i] ? (t - l.gone[i]) / 0.14 : 0, on = Math.max(0, Math.min(1, (t - l.since[i]) / 0.4)), s = off ? Math.max(0, 1 + off * 1.5 - off * off * 2.5) : on * (1 + 1.6 * Math.sin(on * Math.PI) * (1 - on))
-        o.position.set(x, y - 0.12 + 0.05 * Math.sin(t * 2.2 + i * 0.8) + off * 0.25, z); o.rotation.y = t * 1.7 + i * 0.55 + off * 3; o.scale.setScalar(Math.max(1e-3, s)); o.updateMatrix(); all.setMatrixAt(k++, o.matrix)
+        // Taken it leaps up and is gone; it comes back a little too large, and settles. One that hangs before the camera makes itself small.
+        const [x, y, z] = l.at[i], near = clamp((Math.hypot(x - eye.x, y - eye.y, z - eye.z) - 1.2) / 2.4), off = l.gone[i] ? (t - l.gone[i]) / 0.14 : 0, on = clamp((t - l.since[i]) / 0.4), s = off ? Math.max(0, 1 + off * 1.5 - off * off * 2.5) : on * (1 + 1.6 * Math.sin(on * Math.PI) * (1 - on))
+        o.position.set(x, y - 0.12 + 0.05 * Math.sin(t * 2.2 + i * 0.8) + off * 0.25, z); o.rotation.y = t * 1.7 + i * 0.55 + off * 3; o.scale.setScalar(Math.max(1e-3, s * near)); o.updateMatrix(); all.setMatrixAt(k++, o.matrix)
       }
       all.instanceMatrix.needsUpdate = true
     })

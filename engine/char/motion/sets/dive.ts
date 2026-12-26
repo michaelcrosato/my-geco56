@@ -21,7 +21,7 @@ export const dive: MoveSet = {
     // He lies along his path, flat on the air after a while, and pulls up out of it before the ground, unless he comes so fast that his hands have to meet it first.
     look: { stance: 'dive', tilt: (c, o) => {
       const L = c.landing, v = c.vel, path = clamp(Math.atan2(-v.y, Math.max(5, Math.sqrt(v.x * v.x + v.z * v.z))), -0.5, 0.7) * (1 - 0.72 * smooth(0.5, 1.1, c.body.t)), near = L ? 1 - smooth(0, 0.3, L.t) : 0; o.x = path + ((L && L.speed > STEEP ? 0.62 : 0) - path) * near
-    }, palm: 'flat', feet: 'free', wind: ['handL', 'handR', 'footL', 'footR'] } },
+    }, palm: 'flat', feet: 'free' } },
   belly: { of: 'dive', like: 'slide', on: 'down', say: text`A dive ends in it. Hold the stick: you roll out of it running.`,
     tall: 0.35, beats: { down: 0.12, on: Infinity }, open: 'on', nums: { grip: 15 }, cut: { jump: 0, roll: 0, world: false },
     begin: (b: Body) => { sound(b, 'skim', clamp(b.speed / 14, 0.2, 0.65)); b.e.player?.input.rumble(0.3, 0.09) },
