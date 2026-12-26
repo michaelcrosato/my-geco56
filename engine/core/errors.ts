@@ -90,6 +90,7 @@ export type Schema = { props: Record<string, { t: TypeSpec; o?: 1; d?: string }>
 
 // Words other engines use for the same thing.
 const ALSO: Record<string, string[]> = {
+  player: ['control', 'who', 'by', 'players'],
   color: ['mat', 'tint'], colour: ['color', 'mat'], material: ['mat'], texture: ['mat', 'map'], position: ['pos', 'at'], location: ['pos', 'at'], at: ['pos'], where: ['pos', 'at'], x: ['pos'], y: ['pos'], z: ['pos'], rotation: ['rot', 'yaw'], angle: ['rot', 'yaw', 'cone'], heading: ['yaw', 'rot'],
   radius: ['r', 'range'], width: ['size'], height: ['h', 'size', 'tall'], depth: ['size'], dimensions: ['size'], length: ['h', 'size'], health: ['hp'], maxHealth: ['hp'], life: ['hp', 'seconds'], tags: ['tag'], type: ['body', 'kind', 'mode'], physics: ['body'], dynamic: ['body'], static: ['body'], rigid: ['body'], solid: ['body'], collide: ['body'], collides: ['body'], collisions: ['body'], noclip: ['body'], collider: ['shape'], collision: ['shape', 'body'], onHit: ['touch', 'hit'], onTouch: ['touch'], onDeath: ['death'], onUpdate: ['update'], onCollide: ['touch'], lifetime: ['life'], duration: ['seconds', 'life'], time: ['seconds'],
   intensity: ['power', 'amount'], distance: ['range', 'far'], emissive: ['glow'], roughness: ['rough'], metalness: ['metal'], restitution: ['bounce'], damping: ['drag'], weight: ['mass'], follow: ['target', 'on'], speed: ['speed', 'spin', 'pace'], pace: ['speed'], voice: ['kind'], effect: ['as'], filter: ['as'], volume: ['volume', 'gain'], name: ['title', 'label'], text: ['label', 'title'], anim: ['play'], animation: ['play'], model: ['model', 'look'], sound: ['sfx'], count: ['count', 'amount'], amount: ['count'], icon: ['icon'],
@@ -133,7 +134,8 @@ const BESIDE: Record<string, [type: string, where: string]> = { CreatureLookOpti
 const wrong = (what: string, fix: string) => { if ((globalThis as any).__GECO_TOOL?.lenient) report(new GecoError(what, fix)); else fail(what, fix) }
 /** What to write for an option that a list does not have: the word of another engine in ours, the closest names, or all there are. The type check answers with it as well (tools/typecheck.mjs). */
 export function inPlaceOf(type: string, key: string): string {
-  const props = (SCHEMAS as Record<string, Schema>)[type]?.props; if (!props) return ''
+  const props = (SCHEMAS as Record<string, Schema>)[type]?.props, shown = /^Hud(\w+)Options$/.exec(type)?.[1]; if (!props) return ''
+  if (key === 'player' && shown) return `Every player has a display: write p.hud.${shown.toLowerCase()}(…), with p out of g.players.`
   const names = Object.keys(props), also = (ALSO[key] ?? ALSO[key.toLowerCase()] ?? []).find((n) => names.includes(n))
   return also ? `Use "${also}"${props[also].d ? `: ${props[also].d}` : '.'}` : suggest(key, names) || `Options are: ${names.join(', ')}.`
 }

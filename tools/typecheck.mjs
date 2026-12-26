@@ -21,6 +21,8 @@ async function plainly(text) {
   const o = /^(?:Type .*\n\s*)?Object literal may only specify known properties, (?:and|but) '(\w+)' does not exist in type '([^']+)'/.exec(said)
   if (o) { const { inPlaceOf } = await running(), types = o[2].match(/\b[A-Z]\w+\b/g) ?? [], fix = types.map((x) => inPlaceOf(x, o[1])).filter(Boolean); if (fix.length) return { text: `"${o[1]}" is no option here (${o[2]}).`, fix: fix.find((f) => !f.startsWith('Options are')) ?? fix[0] } }
   const w = /^Type '"([^"]*)"' is not assignable to type '(\w+)'\.$/.exec(said), list = w && words().get(w[2]); if (list) return { text: `"${w[1]}" is no ${w[2]}.`, fix: (await running()).suggest(w[1], list) || `All of them: ./geco docs ${w[2]}` }
+  // value: g.state.coins for value: () => g.state.coins, and g.after(1, g.win()) for g.after(1, () => g.win()).
+  if (/^(?:Type|Argument of type) '[^]*' is not assignable to (?:type|parameter of type) '\(\) => [^']*'\.$/.test(said)) return { text: said, fix: 'Give a function, not what it returns: () => …' }
   return { text: said, fix: answer(text) }
 }
 /**
