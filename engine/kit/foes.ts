@@ -59,7 +59,7 @@ export class Marks {
     for (let i = all.length - 1; i >= 0; i--) if (!all[i].n) all.splice(i, 1); const [A, S] = this.bars.map((a) => a.array as Float32Array)
     for (const [i, c] of all.entries()) {
       const k = i * 4, m = c.lead!, many = c.n > 2, to = c.sum; to.set(to.x / c.n, c.high, to.z / c.n); if (c.n === 1 || c.fresh) c.at.copy(to); else c.at.lerp(to, Math.min(1, dt * 9)); c.fresh = false; c.late += (c.hp / c.full - c.late) * Math.min(1, dt * 7); c.size = damp(c.size, many ? 1.3 : m.thick > 1 ? 1.45 : 1, 10, dt)
-      const two = (m.e.data.$marked ?? -1) > now ? MARKED : m.signs[1]; A[k] = c.at.x; A[k + 1] = c.at.y; A[k + 2] = c.at.z; A[k + 3] = c.size; S[k] = m.signs[0] < 0 ? two : m.signs[0]; S[k + 1] = m.signs[0] < 0 ? -1 : two; S[k + 2] = many ? c.n : 0; S[k + 3] = c.late
+      const two = (m.e.data.$marked ?? -1) > now ? MARKED : m.signs[1], own = m.e === this.chief ? -1 : m.signs[0]; A[k] = c.at.x; A[k + 1] = c.at.y; A[k + 2] = c.at.z; A[k + 3] = c.size; S[k] = own < 0 ? two : own; S[k + 1] = own < 0 ? -1 : two; S[k + 2] = many ? c.n : 0; S[k + 3] = c.late
     }
   }
 }

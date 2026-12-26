@@ -35,16 +35,16 @@ export class Ranks {
   step(foes: readonly Entity[], dt: number) {
     const L = this.line; L.length = 0; for (const e of foes) if (e.alive && e._route && this.of.has(e)) L.push(e); L.sort((a, b) => a.along - b.along || a.id - b.id)
     for (let i = 0; i < L.length; i++) {
-      const a = L[i], A = a._route!, me = this.of.get(a)!, v = pace(a); let push = 0, home = true
+      const a = L[i], A = a._route!, me = this.of.get(a)!, v = pace(a); let push = 0, aside = 0, home = true
       for (let j = i + 1; j < L.length && L[j].along - a.along < 4; j++) {
         const b = L[j], B = b._route!, it = this.of.get(b)!; if (A.r !== B.r || !A.o.height !== !B.o.height) continue
         const da = b.along - a.along, wide = (me.body.wide + it.body.wide) * 0.47, long = (me.body.long + it.body.long) * 0.5, passes = v > pace(b) * 1.08 && !a.is('boss'), side = B.o.side ?? 0, ds = (A.o.side ?? 0) - side
         if (da > long + (passes ? 0.35 : 0)) continue; if (Math.abs(me.home - side) < wide) home = false; const gap = wide - Math.abs(ds); if (gap <= 0) continue
         // The quicker one gives way, to the side with more room; of two alike the one behind also falls back a little.
         push = passes && Math.abs(ds) < 0.3 ? (side > 0.02 ? -1 : side < -0.02 ? 1 : a.id % 2 ? 1 : -1) * Math.min(gap, 1.8 * dt) : (ds > 0 || !ds && a.id % 2 ? 1 : -1) * Math.min(gap, (passes ? 1.8 : 0.4) * dt)
-        if (!passes && v > 0) a.along = Math.max(0, a.along - v * dt * 0.3); break
+        aside = passes ? Math.max(0.5, it.body.wide * 0.38) : 0.3; if (!passes && v > 0) a.along = Math.max(0, a.along - v * dt * 0.3); break
       }
-      const s = A.o.side ?? 0, free = Math.max(0, (this.road + (A.o.height ? AIR : VERGE) - me.body.wide) / 2) + (push ? 0.5 : 0), back = home && !push ? clamp(me.home - s, -0.5 * dt, 0.5 * dt) : 0, to = s + push + back
+      const s = A.o.side ?? 0, free = Math.max(0, (this.road + (A.o.height ? AIR : VERGE) - me.body.wide) / 2) + aside /* whoever passes a large one may step on the grass */, back = home && !push ? clamp(me.home - s, -0.5 * dt, 0.5 * dt) : 0, to = s + push + back
       A.o.side = Math.abs(to) > free && Math.abs(to) > Math.abs(s) ? s : to
     }
   }

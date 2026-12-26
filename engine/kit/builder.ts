@@ -56,7 +56,7 @@ export interface BuildKindOptions {
   /** The steps it can be raised by. [] for none. */ stages?: BuildStageOptions[]
   /** After these steps it takes one of several paths, for good: { sniper: { text: 'Far and strong.', cost: 120, turret: { range: 9 } }, … }. A ready tower has two of its own from its third stage on; false: none, but a plain third stage. */ paths?: Record<string, BuildPathOptions> | false
   /** Money it earns: [amount, seconds]. */ earns?: [number, number]
-  /** What it lends to the towers around it: [metres, times as fast], or { r: 3, range: 1.2 }. */ helps?: [number, number] | BuildHelpOptions
+  /** A support tower: what it lends to the towers around it: [metres, times as fast], or { r: 3, range: 1.2 }. */ helps?: [number, number] | BuildHelpOptions
   /** Money that every foe pays who passes: [amount, metres]. */ tolls?: [number, number]
   /** Metres it is tall: shots leave from there. Default 1.4. */ tall?: number
   /** Why it cannot be built now, or nothing: () => wave < 3 ? 'From wave 3' : undefined. */ needs?: () => string | undefined | false
@@ -65,7 +65,7 @@ export interface BuildKindOptions {
 }
 export interface BuilderOptions {
   /** Where one may build: a tag, a list of entities, or a g.grid. Default 'plot', as g.board({ plots }) makes them. */ on?: string | Entity[] | Grid
-  /** What can be built, by name: { archer: {}, wall: { label: 'Wall', model: 'fence', cost: 10 } }. */ kinds: Record<string, BuildKindOptions>
+  /** What can be built, by name: { archer: {}, wall: { label: 'Wall', model: 'fence', cost: 10 } }. Default: archer cannon mage frost ballista tesla. */ kinds?: Record<string, BuildKindOptions>
   /** Name in g.state of the money. Default 'gold'. */ purse?: string
   /** Icon of the money. Default 'coin'. */ coin?: string
   /** Part of the price that selling gives back. Default 0.7; false: nothing can be sold. */ refund?: number | false
@@ -90,10 +90,10 @@ export class Built extends Entity {
   /** True once the scaffolding is gone. */ ready = false
   /** What it shoots with, if it does. */ gun?: Turret
   /** @internal */ site!: object; /** @internal */ due = 0; /** @internal */ born = 0; /** @internal */ kick = 0; /** @internal */ body3?: Object3D; /** @internal */ limbs: Record<string, Object3D | undefined> = {}; /** @internal */ rest: Record<string, number> = {}; /** @internal */ scaffold?: Object3D; /** @internal */ wait = 0; /** @internal */ look = 0; /** @internal */ tallNow = 1.6
-  /** @internal whom it shoots at first, if a player has said so */ wish?: TurretOptions['pick']; /** @internal who has paid here already */ passed?: WeakSet<Entity>; /** @internal by how much raising it is cheaper */ thrift = 1
+  /** @internal whom it shoots at first, if a player has said so */ wish?: TurretOptions['pick']; /** @internal who has paid here already */ passed?: WeakSet<Entity>; /** @internal by how much raising it is cheaper */ thrift = 1; /** @internal light of its own */ lit = 0
   private idle = new Set<string>()
   /** @internal Its gun rests for a reason, or no longer for that one: it shoots when there is none left. */ pause(why: string, on: boolean) { if (on) this.idle.add(why); else this.idle.delete(why); if (this.gun) this.gun.paused = this.idle.size > 0 }
-  /** Puts it out of action, until somebody presses it free or it is over by itself: tower.hold('ice', { seconds: 12, taps: 3 }). Ways: 'ice' 'web' 'vines' 'sleep' 'fire', or 'none' without a look. False if something holds it already. */
+  /** To freeze a tower, or web, burn or lull it: out of action until somebody presses it free or it is over by itself: tower.hold('ice', { seconds: 12, taps: 3 }). Ways: 'ice' 'web' 'vines' 'sleep' 'fire', or 'none' without a look. False if something holds it already. */
   hold(how: HoldLook = 'ice', o: TowerHoldOptions = {}) { return hold(this, how, o) }
   /** Ends that. */ free() { return free(this) }
   /** What holds it just now, or ''. */ get held() { return heldBy(this) }
@@ -105,8 +105,8 @@ export class Builder {
   /** @internal more choices in the ring of a building, by other parts */ readonly extras: ((b: Built) => { item: WheelItem; run: (p: Player) => void } | undefined)[] = []
   private at = new Map<object, Built>(); private picker?: Picker; private coins?: Coins; readonly purse: string
   constructor(readonly g: Game, readonly o: BuilderOptions) {
-    this.purse = o.purse ?? 'gold'; if (typeof g.state[this.purse] !== 'number') g.state[this.purse] = 150; const ids = Object.keys(o.kinds ?? {}); if (!ids.length) fail('g.builder() was given nothing to build.', "Example: g.builder({ kinds: { archer: {}, cannon: {}, frost: { cost: 60 } } }). Ready ones: " + Object.keys(TOWERS).join(', ') + '.')
-    for (const id of ids) this.kinds[id] = this.read(id, check(o.kinds[id], 'BuildKindOptions', `g.builder kinds.${id}`) as BuildKindOptions); const on = o.on ?? 'plot'
+    this.purse = o.purse ?? 'gold'; if (typeof g.state[this.purse] !== 'number') g.state[this.purse] = 150; const want = o.kinds ?? Object.fromEntries(['archer', 'cannon', 'mage', 'frost', 'ballista', 'tesla'].map((k) => [k, {}])), ids = Object.keys(want); if (!ids.length) fail('g.builder() was given nothing to build.', "Example: g.builder({ kinds: { archer: {}, cannon: {}, frost: { cost: 60 } } }). Ready ones: " + Object.keys(TOWERS).join(', ') + '.')
+    for (const id of ids) this.kinds[id] = this.read(id, check(want[id], 'BuildKindOptions', `g.builder kinds.${id}`) as BuildKindOptions); const on = o.on ?? 'plot'
     if (on instanceof Grid) { on.o.pick ??= (cell, p) => { void this.open(cell, p) } } else {
       const sites = () => (typeof on === 'string' ? g.all(on) : on) as Entity[]; if (typeof on === 'string' && !g.count(on)) warn(`g.builder(): nothing has the tag '${on}' yet, so there is nowhere to build.`, "Make the places first: g.board({ plots: [[-4, 2], …] }), or give on: a tag, a list or a grid.")
       this.picker = g.picker({ from: () => [...sites().filter((e) => !this.at.has(e)), ...this.built, ...g.all('gate').filter((e) => e.data.$can?.())], pick: (e, p) => { if (e.data.$run) e.data.$run(); else void this.open(e, p) }, reach: (e) => (e as Built).gun?.o.range })
@@ -157,14 +157,14 @@ export class Builder {
   /** What counts about a stage in a few numbers, beside those of the next one. */
   private facts(a: Stage, b?: Stage): WheelItem['facts'] {
     const t = a.turret, u = b?.turret, h = lent(a.helps), i = lent(b?.helps), n = (x: number) => x >= 10 ? Math.round(x) : +x.toFixed(1), all: NonNullable<WheelItem['facts']> = [], metres = (x: number) => text`${x} m`, seconds = (x: number) => text`${x} s` /* seconds */, times = (x: number) => `× ${num(x)}`
-    const add = (label: string, x = 0, y = b ? 0 : x, say = (x: number) => num(x)) => { if (x > 0 || y > 0) all.push({ label, now: x > 0 ? say(n(x)) : '–', ...(b && n(y) !== n(x) && y > 0 ? { next: say(n(y)) } : {}) }) }, more = (label: string, x?: number, y?: number) => add(label, x && Math.abs(x - 1) * 100, b ? y && Math.abs(y - 1) * 100 : undefined, (x) => percent(x / 100))
+    const add = (label: string, x = 0, y = b ? 0 : x, say = (x: number) => num(x)) => { const now = n(x), then = n(y); if (now > 0 || then > 0) all.push({ label, now: now > 0 ? say(now) : '–', ...(b && then !== now ? { next: then > 0 ? say(then) : '–', worse: then < now } : {}) }) }, more = (label: string, x?: number, y?: number) => add(label, x && Math.abs(x - 1) * 100, b ? y && Math.abs(y - 1) * 100 : undefined, (x) => percent(x / 100))
     const harm = (g?: Stage['turret']) => g?.damage && g.damage * (g.rate ?? 1) * (g.salvo ?? 1), ill = (g: Stage['turret'], k: string) => { const l = g?.leaves, [name, o] = typeof l === 'string' ? [l, undefined] : l ?? []; return name !== k ? undefined : k === 'burn' ? o?.damage ?? 4 : o?.seconds ?? 1.5 }, coins = (g?: Stage) => g?.earns && g.earns[0] * 60 / g.earns[1]
     add(text`Damage a second` /* of a tower; a number follows */, harm(t), harm(u)); add(text`Reach` /* how far a tower shoots */, t?.range ?? h?.r, b && (u?.range ?? i?.r), metres); add(text`Targets at once` /* how many foes a tower shoots at at the same time */, t?.shots, b && u?.shots); add(text`Blast` /* how wide it is */, t?.splash, b && u?.splash, metres); add(text`Leaps on to` /* so many more foes: lightning, magic */, t?.jumps, b && u?.jumps)
     add(text`Slows for` /* so many seconds */, ill(t, 'slow'), b && ill(u, 'slow'), seconds); add(text`Freezes for` /* so many seconds */, ill(t, 'freeze'), b && ill(u, 'freeze'), seconds); add(text`Stuns for` /* so many seconds */, ill(t, 'stun'), b && ill(u, 'stun'), seconds); add(text`Burns, a second` /* health that fire takes each second */, ill(t, 'burn'), b && ill(u, 'burn')); more(text`Prey hurt more by` /* whoever a tower has marked is hurt more by everybody; a percentage follows */, t?.marks, u?.marks)
     add(text`Throws back` /* so many metres along the road */, t?.pushes, b && u?.pushes, metres); add(text`Against fliers` /* so many times the damage */, t?.against?.flying, b && u?.against?.flying, times); add(text`Coins a minute` /* a number follows */, coins(a), b && coins(b)); add(text`Coins from each foe` /* who passes a toll house */, a.tolls?.[0], b && b.tolls?.[0])
     more(text`Neighbours faster by` /* the towers beside this one; a percentage follows */, h?.rate, i?.rate); more(text`Neighbours see farther by` /* the towers beside this one; a percentage follows */, h?.range, i?.range); more(text`Neighbours hit harder by` /* the towers beside this one; a percentage follows */, h?.damage, i?.damage); more(text`Neighbours cheaper by` /* raising the towers beside this one; a percentage follows */, h?.price, i?.price)
     // Five lines are enough: what stays as it is goes first.
-    while (all.length > 5) { const k = b ? all.findLastIndex((f) => f.next === undefined) : -1; all.splice(k > 1 ? k : all.length - 1, 1) } return all
+    while (all.length > 5) { const k = b ? all.map((f) => f.next === undefined).lastIndexOf(true) : -1; all.splice(k > 1 ? k : all.length - 1, 1) } return all
   }
   /** Opens the ring for a plot, a cell or a building. The picker does this by itself. */
   async open(site: any, player?: Player): Promise<Built | undefined> {
@@ -210,7 +210,7 @@ export class Builder {
   private dress(b: Built, k: Kind, s: Stage, color: string) {
     const g = this.g, made: any = s.make(), root: Object3D = made instanceof Sculpture ? made.copy() : typeof made === 'string' ? g.assets.model(made, `g.builder kinds.${k.id}.model`).root.clone(true) : (made?.object ?? made)
     if (!root?.isObject3D) fail(`g.builder kinds.${k.id}: the model function gave ${made === undefined ? 'nothing' : 'something that is no model'} back.`, 'Return a library name, a g.model or a three.js object: model: (stage) => towers[stage - 1].')
-    if (b.body3) b.body3.removeFromParent(); b.body3 = root; b._ob.add(root); const L = b.limbs = {} as Built['limbs']; root.traverse((o) => { if (/_lod[1-9]$/.test(o.name)) o.visible = false; const m = o as Mesh; if (m.isMesh) m.castShadow = m.receiveShadow = true; if (/^(head|barrel|spin|float|drop)$/.test(o.name)) L[o.name] ??= o }); if (L.head) { root.updateMatrixWorld(true); for (const n of ['barrel', 'spin']) if (L[n] && within(L[n]!, L.head, n)) L.head.attach(L[n]!) }
+    if (b.body3) b.body3.removeFromParent(); b.body3 = root; b._ob.add(root); b.lit = -1; const L = b.limbs = {} as Built['limbs']; root.traverse((o) => { if (/_lod[1-9]$/.test(o.name)) o.visible = false; const m = o as Mesh; if (m.isMesh) m.castShadow = m.receiveShadow = true; if (/^(head|barrel|spin|float|drop)$/.test(o.name)) L[o.name] ??= o }); if (L.head) { root.updateMatrixWorld(true); for (const n of ['barrel', 'spin']) if (L[n] && within(L[n]!, L.head, n)) L.head.attach(L[n]!) }
     for (const n in L) b.rest[n + 'y'] = L[n]!.position.y, b.rest[n + 'z'] = L[n]!.position.z; b.tallNow = s.tall; if (s.plain) root.add(adorn(g, b.stage, b.data.radius, color).copy())
   }
   private arm(b: Built, k: Kind, s: Stage, color: string) {
@@ -238,8 +238,8 @@ export class Builder {
   /** @internal true while nothing is earned, such as before the first wave */ idle?: () => boolean
   /** How they move: rising, bouncing, turning to the foe, recoiling. Only looks. */
   private frame(dt: number) {
-    const g = this.g, t = g.time; for (const b of this.built) {
-      const r = b.body3; if (!r) continue; const L = b.limbs, up = b.ready ? 1 : clamp(1 - (b.due - t) / b.born); b.look = Math.max(0, b.look - dt * 1.5); b.kick = Math.max(0, b.kick - dt * 6.5)
+    const g = this.g, t = g.time, own = Math.round(Math.min(1, g.sky.now.dark * 1.2) * 20) * 0.014 /* by night they stand out as if somebody were at home */; for (const b of this.built) {
+      const r = b.body3; if (!r) continue; if (b.lit !== own) { b.lit = own; g.materials.paint(b._ob).fill = own } const L = b.limbs, up = b.ready ? 1 : clamp(1 - (b.due - t) / b.born); b.look = Math.max(0, b.look - dt * 1.5); b.kick = Math.max(0, b.kick - dt * 6.5)
       const hop = b.look > 0 ? Math.sin((1 - b.look) * 17) * b.look * 0.2 : 0, hit = b.kick * b.kick * 0.045, y = (b.ready ? 1 : 0.25 + 0.75 * up * up * (3 - 2 * up)) + hop - hit; r.scale.set(1 - hop * 0.5 + hit, y, 1 - hop * 0.5 + hit); if (!b.ready) r.position.x = Math.sin(t * 50) * 0.012; else r.position.x = 0
       if (b.held && b.held !== 'none') continue /* nothing on it moves */; const foe = b.gun?.target, turn = L.head ?? (b.gun && b.gun.o.turns === true ? r : undefined); if (turn && b.ready) { const want = foe?.alive ? yawOf(foe._ob.position.x - b.pos.x, foe._ob.position.z - b.pos.z) : Math.PI + Math.sin(t * 0.5 + b.id) * 0.7; turn.rotation.y = dampAngle(turn.rotation.y, want, foe ? 13 : 2.5, dt); if (L.head) { L.head.position.z = b.rest.headz - Math.cos(turn.rotation.y) * b.kick * 0.07; L.head.position.x = -Math.sin(turn.rotation.y) * b.kick * 0.07 } }
       if (L.barrel) L.barrel.position.z = b.rest.barrelz - b.kick * 0.16; if (L.drop) L.drop.position.y = b.rest.dropy - b.kick * b.kick * 0.36; if (L.spin) L.spin.rotation.y += dt * (0.9 + b.kick * 6); if (L.float) { L.float.position.y = b.rest.floaty + Math.sin(t * 2.2 + b.id) * 0.045; L.float.rotation.y = this.kinds[b.kind].like === 'banner' ? Math.sin(t * 1.7 + b.id) * 0.18 : t * 0.8; const s = 1 + b.kick * 0.55; L.float.scale.setScalar(damp(L.float.scale.x, s, 25, dt)) }
@@ -280,5 +280,5 @@ class Coins {
       const k = c.t < 0.3 ? 0 : ((c.t - 0.3) / 0.7) ** 2, p = Math.min(1, c.t / 0.3), e = 1 - (1 - p) * (1 - p), x = c.x + c.dx * e, y = c.y + c.dy * e; c.el.style.display = ''; c.el.style.transform = `translate(${(x + (to.x + 14 - x) * k).toFixed(1)}px,${(y + (to.y + to.height / 2 - y) * k).toFixed(1)}px) translate(-50%,-50%) scale(${(1 - k * 0.25).toFixed(2)})` }
   }
 }
-declare module '../game' { interface Game { /** Building, upgrading and selling at plots or on a grid, with prices and a ring of choices on every device: g.builder({ kinds: { archer: {}, cannon: { cost: 90 } } }). Ten towers with three stages come ready. */ builder(o: BuilderOptions): Builder; /** @internal */ builders: Builder[] } }
-export function installBuilder(g: Game) { g.builders = []; g.builder = (o) => { if (!g.demo && !(g.inputs.usesPointer && g.inputs.index.has('confirm'))) warn('g.builder() needs controls for choosing.', 'Write game({ controls: { pointer: true, confirm: true, cancel: true }, … }).'); const b = new Builder(g, check(o, 'BuilderOptions', 'g.builder') as BuilderOptions); g.builders.push(b); return b } }
+declare module '../game' { interface Game { /** Building, upgrading and selling at plots or on a grid, with prices and a ring of choices on every device: g.builder({ kinds: { archer: {}, cannon: { cost: 90 } } }). Ten towers come ready, each with four stages, the last two on one of two paths; g.builder() alone offers six of them. */ builder(o?: BuilderOptions): Builder; /** @internal */ builders: Builder[] } }
+export function installBuilder(g: Game) { g.builders = []; g.builder = (o = {}) => { if (!g.demo && !(g.inputs.usesPointer && g.inputs.index.has('confirm'))) warn('g.builder() needs controls for choosing.', 'Write game({ controls: { pointer: true, confirm: true, cancel: true }, … }).'); const b = new Builder(g, check(o, 'BuilderOptions', 'g.builder') as BuilderOptions); g.builders.push(b); return b } }

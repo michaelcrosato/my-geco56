@@ -30,7 +30,7 @@ const ASKED = {
   // as the search and the shell name things
   'CharacterOptions.speed': ['speed?: number'], 'game().music': ['MusicOptions'], 'docs/combat.md': ['# Combat'], hero: ['jumpUp('], Hero: ['jumpUp('], t: ['goTo('], THREE: ["from 'geco'"], Vector3: ['three.js', 'vec('], 'THREE.Mesh': ['three.js'], tick: ['Plugin.tick'], charcter: ['CharacterOptions:'],
   // questions
-  'tower defence': ['g.siege:'], 'radial menu': ['g.wheel:'], 'g.board': ['BoardOptions:', "'volcano'"], 'g.builder': ['BuildKindOptions', 'purse'], 'g.siege': ['FoeOptions', 'waves'], 'city builder': ['g.town'],
+  'tower defence': ['g.siege:'], 'radial menu': ['g.wheel:'], 'g.board': ['BoardOptions:', "'volcano'"], 'g.builder': ['BuildKindOptions', 'purse'], 'city builder': ['g.town'],
   lod: ['done for you'], 'level of detail': ['done for you'], culling: ['done for you'], instancing: ['InstancedMesh'],
   'view distance': ['three.far'], 'draw distance': ['three.far'], 'far plane': ['three.far'], 'how far does the camera see': ['three.far'], skybox: ['hdri'], cubemap: ['hdri'], 'environment map': ['setEnvironment'], 'pointer lock': ['turned by mouse'], 'vertex colors': ['gMat'], 'load json': ['g.assets.json'], missile: ['homing'], 'wall jump': ['skills'],
   'own settings': ['ShellOptions.settings'], 'how do I add a button to the pause menu': ['ShellOptions.pause'], 'sliders in my own menu': ['docs menus'], checkbox: ['RowOptions.toggle'], 'keyboard navigation for my own html': ['g.ui.nav.over'], 'g.ui.sheet': ['SheetOptions:', 'Gives back OpenSheet'], 'g.ui.nav.over': ['OverOptions:'], RowOptions: ['slide?', 'locked?'], 'disable the pause menu': ['`menu: false`'],
@@ -73,6 +73,9 @@ const ASKED = {
   // rules of one's own on an arena, and other things a first game asked for in vain
   'bot that chases one player and flees from another': ['wants'], 'hot potato': ['docs match'], 'king of the hill': ['docs match'], BotWishOptions: ['from?', 'dash?'], 'points of each player on the screen': ['beside the names'], 'somebody falls out of the arena and comes back': ["'fell'"], 'a model that nobody bumps into': ['BodyOptions.body'], 'walk through a wall': ["'none'"],
   'turn a place into a vector': ['toVec('], PutOptions: ['PropOptions:', "'none'"], ModelPutOptions: ['PropOptions:'], Input: ['{ move, dir,'], 'let the computer play my seat': ['g.bot:'],
+  // sieges and builders
+  'g.siege': ['FoeOptions', 'waves', 'keep?', 'why?'], Siege: ['summary(', 'left', 'advice('], Built: ['hold(', 'path'], FoePhaseOptions: ['calls?', 'holds?'], 'boss phases': ['FoeOptions.phases'], 'how do I give a tower two paths': ['BuildKindOptions.paths'], 'upgrade paths': ['docs strategy'], 'support tower': ['BuildKindOptions.helps'], 'freeze a tower': ['Built.hold'], 'my own castle': ['docs defense'], 'why did the wave get through': ['SiegeOptions.why'],
+  'show a summary after the siege': ['Siege.summary'], 'tower stats': ['Siege.summary'], TurretOptions: ['splash?', 'shots?', 'spills?'], BuildPathOptions: ['like?', 'stages?'],
   // the page around the game
   'loading screen': ['load.html'], favicon: ['PageOptions.icon'], 'head tags': ['head.html'], 'meta tags': ['PageOptions.meta'], 'splash screen': ['load.html'], 'why is my file so big': ['--assets'], 'my level takes too long to build': ['yield'], 'how do I show a card between levels': ['card: {'], 'a script before the engine': ['docs page'], PageOptions: ['PageOptions:', 'icon?'], LoadingOptions: ['tips?'], CardOptions: ['seconds?'], 'game().physics': ['starts sooner'],
 }

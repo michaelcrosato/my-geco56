@@ -78,7 +78,7 @@ Before you write: `./geco docs models ui` plus the pages of your kind. The rest 
 | races, no road | gates actors |
 | music, dance, rhythm | rhythm audio |
 | flying, space | flying sky models |
-| tower defence | defense boards |
+| tower defence | defense strategy boards |
 | strategy, building | strategy boards |
 | city, colony, factory, shop | towns strategy |
 | tactics, party battles | battles characters |

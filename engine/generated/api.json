@@ -2750,7 +2750,7 @@
     {
      "name": "hold",
      "sig": "hold(how?: HoldLook, o?: TowerHoldOptions): boolean",
-     "doc": "Puts it out of action, until somebody presses it free or it is over by itself: tower.hold('ice', { seconds: 12, taps: 3 }). Ways: 'ice' 'web' 'vines' 'sleep' 'fire', or 'none' without a look. False if something holds it already."
+     "doc": "To freeze a tower, or web, burn or lull it: out of action until somebody presses it free or it is over by itself: tower.hold('ice', { seconds: 12, taps: 3 }). Ways: 'ice' 'web' 'vines' 'sleep' 'fire', or 'none' without a look. False if something holds it already."
     },
     {
      "name": "kind",
@@ -6430,8 +6430,8 @@
     },
     {
      "name": "builder",
-     "sig": "builder(o: BuilderOptions): Builder",
-     "doc": "Building, upgrading and selling at plots or on a grid, with prices and a ring of choices on every device: g.builder({ kinds: { archer: {}, cannon: { cost: 90 } } }). Ten towers with three stages come ready.",
+     "sig": "builder(o?: BuilderOptions): Builder",
+     "doc": "Building, upgrading and selling at plots or on a grid, with prices and a ring of choices on every device: g.builder({ kinds: { archer: {}, cannon: { cost: 90 } } }). Ten towers come ready, each with four stages, the last two on one of two paths; g.builder() alone offers six of them.",
      "file": "engine/kit/builder.ts"
     },
     {
@@ -20453,7 +20453,7 @@
     "helps": {
      "type": "[number, number] | BuildHelpOptions",
      "optional": true,
-     "doc": "What it lends to the towers around it: [metres, times as fast], or { r: 3, range: 1.2 }."
+     "doc": "A support tower: what it lends to the towers around it: [metres, times as fast], or { r: 3, range: 1.2 }."
     },
     "tolls": {
      "type": "[number, number]",
@@ -20614,8 +20614,8 @@
     },
     "kinds": {
      "type": "Record<string, BuildKindOptions>",
-     "optional": false,
-     "doc": "What can be built, by name: { archer: {}, wall: { label: 'Wall', model: 'fence', cost: 10 } }."
+     "optional": true,
+     "doc": "What can be built, by name: { archer: {}, wall: { label: 'Wall', model: 'fence', cost: 10 } }. Default: archer cannon mage frost ballista tesla."
     },
     "purse": {
      "type": "string",
@@ -21765,7 +21765,7 @@
     "casual": {
      "type": "boolean",
      "optional": true,
-     "doc": "Builds what it can pay near the road without much thought, and raises something now and then."
+     "doc": "Builds what it can pay near the road, follows the hints of the game, and raises something now and then."
     },
     "until": {
      "type": "string | (() => unknown)",
@@ -33186,6 +33186,21 @@
      "optional": true,
      "doc": "The light runs from morning to sunset with the waves. Default true on a g.board."
     },
+    "why": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "false: no line after a wave that broke through, saying who it was, why, and what would help. The event 'why' comes all the same."
+    },
+    "card": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "false: no card with who comes next, who is left and the buttons for calling and speed; for a display of your own there are siege.waves, left, next, call()."
+    },
+    "marks": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "false: no rings, signs and bars on the foes."
+    },
     "streaks": {
      "type": "false | string[]",
      "optional": true,
@@ -36680,9 +36695,9 @@
      "doc": "One line of what it does, shown while it is highlighted."
     },
     "facts": {
-     "type": "{ label: string; now: string | number; next?: string | number }[]",
+     "type": "{ label: string; now: string | number; next?: string | number; worse?: boolean }[]",
      "optional": true,
-     "doc": "Two or three numbers, shown as a small table: what it is now, and what it would become: [{ label: 'Reach', now: '4.6 m', next: '5.1 m' }]."
+     "doc": "Two or three numbers, shown as a small table: what it is now, and what it would become: [{ label: 'Reach', now: '4.6 m', next: '5.1 m' }]. worse: true shows the new one in red."
     },
     "off": {
      "type": "string | boolean",

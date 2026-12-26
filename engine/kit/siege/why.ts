@@ -48,6 +48,8 @@ export class Notes {
   private able = (kind: string, f: Foe) => { for (const b of this.s.g.builders) { const k = b.kinds[kind]; if (!k) continue; for (const x of [k.stages[0], ...Object.values(k.paths).map((p) => p.stages[0])]) { const o = x.turret; if (o && (!o.can || o.can(f.fly ? flier : walker))) return true } } return false }
   /** Has the player nothing that could hit this kind? Not before there is a tower at all. */
   helpless(kind: string) { const f = this.s.kinds[kind], guns = this.guns; return guns.length > 0 && !guns.some((b) => !b.gun!.o.can || b.gun!.o.can(f.fly ? flier : walker)) }
+  /** The tower that the hints of the game point to just now: against somebody of the next wave whom nothing that stands can hit, or the one the last line named. */
+  hinted(): string | undefined { const S = this.s, k = S.waves[S.n]?.foes.map(([k]) => k).find((k) => this.helpless(k)); return k ? this.against(S.kinds[k].fly ? 'fly' : 'gap', S.kinds[k]) : this.list.at(-1)?.why?.tower }
   /** Who cost most of these, and why. */
   reason(through: Mind[]): SiegeWhy | undefined {
     if (!through.length) return; const S = this.s, sums = new Map<string, Mind[]>(); for (const m of through) { const l = sums.get(m.kind); if (l) l.push(m); else sums.set(m.kind, [m]) }
