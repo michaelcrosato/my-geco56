@@ -50,6 +50,7 @@ test('what breaks while nobody plays, in a later round or in another level is an
   const look = async (play, config, o) => unseenPlay(await buildGame(findGame(make(game(play, config)))), {}, o), errors = (x) => x.problems.filter((p) => p.level === 'error')
   const LEVELS = "menu: { levels: [{ id: 'mill' }, { id: 'pier' }, { id: 'tower' }] },", l = await look("  if (g.sceneParams.level === 'pier') { const boats: any = undefined; boats.push(1) }\n  g.after(9, () => g.win())", LEVELS)
   assert.deepEqual(l.levels, { of: 3, begun: 3 }); assert.deepEqual(errors(l).map((p) => p.run), ['level pier']); assert.match(errors(l)[0].text, /reading 'push'[\s\S]*main\.ts:4/); assert.ok(Math.abs(l.first.won - 9) < 0.5, 'it is won by doing nothing')
+  assert.equal((await look('  g.win()')).first.won, 0, 'also at once'); assert.equal((await look('  g.lose()')).first.over, 0)
   const said = [], { log } = console; console.log = (t) => said.push(t); try { printProblems(l.problems, 8, Infinity) } finally { console.log = log } assert.match(said.join('\n'), /^ERROR in level pier: scene "play": TypeError/)
   // Rounds of a moment: a loop is told from slow work by the clock.
   const idle = errors(await look('  g.after(5, () => { for (let i = 1; i > 0; i = i % 9 + 1); })', '', { limit: 2 })); assert.equal(idle.length, 1); assert.match(idle[0].text, /^While nobody touches anything, the game stopped at .*main\.ts:4 [\s\S]*an endless loop/)
@@ -71,10 +72,12 @@ test('shot answers a question about g, and ends when the game does not', async (
   const { out, code } = await geco('shot', make(game('  g.after(3, () => { for (let i = 1; i > 0; i = i % 9 + 1); })')), '--at', '1,5', '--eval', 'g.time.toFixed(1)', '--quality', 'low', '--limit', '2'); assert.equal(code, 1, out); assert.match(out, /^1\.0$/m); assert.match(out, /ERROR: Between 1 and 5 s it stopped at .*main\.ts:4[\s\S]*an endless loop/); assert.match(out, /shot\.jpg/)
 })
 test('a page that dies at its start is opened once more while the others play on; if it dies again nobody takes the machine for the game, nor the game for the machine', async () => {
-  const b = await browser(), was = b.newContext, game1 = await buildGame(findGame(make(game('')))), o = { sees: false, tool: { scene: 'play' } }, a = await openGame(game1, o); let dies = 1, opened = 0
-  b.newContext = async (x) => { const ctx = await was.call(b, x); opened++; if (dies-- > 0) ctx.on('page', async (p) => { void (await ctx.newCDPSession(p)).send('Page.crash').catch(() => {}) }); return ctx }
+  const b = await browser(), was = b.newContext, game1 = await buildGame(findGame(make(game('')))), o = { sees: false, tool: { scene: 'play' } }, a = await openGame(game1, o), crash = async (page) => (await page.context().newCDPSession(page)).send('Page.crash').catch(() => {}); let dies = 1, opened = 0
+  b.newContext = async (x) => { const ctx = await was.call(b, x); opened++; if (dies-- > 0) ctx.on('page', (p) => p.on('framenavigated', (f) => { if (f.url().startsWith('file:')) void crash(p) })); return ctx }
   try {
     const s = await openGame(game1, o); assert.equal(s.state, 'ready'); assert.equal(opened, 2); await s.close(); dies = 2; await assert.rejects(openGame(game1, o), /The page died twice: this machine has run out of memory, or the game takes more[\s\S]*Fix:/); assert.equal(opened, 4)
     assert.equal(await a.page.evaluate(() => window.__geco.ready), true, 'the first is still there')
+    // What is asked of a page that has died in the meantime is refused, and not waited for.
+    assert.ok(await a.worked() > 0); const gone = a.page.waitForEvent('crash'); void crash(a.page); await gone; await assert.rejects(Promise.race([a.worked(), new Promise((r) => setTimeout(r, 20000).unref())]), /crashed/)
   } finally { b.newContext = was; await a.close() }
 })
