@@ -7820,11 +7820,6 @@
    "doc": "One kind of plant all over the ground.",
    "members": [
     {
-     "name": "dispose",
-     "sig": "dispose()",
-     "doc": ""
-    },
-    {
      "name": "far",
      "sig": "far: number",
      "doc": ""
@@ -7833,6 +7828,11 @@
      "name": "material",
      "sig": "material: MeshLambertMaterial",
      "doc": ""
+    },
+    {
+     "name": "remove",
+     "sig": "remove()",
+     "doc": "Takes the whole patch away."
     },
     {
      "name": "root",
@@ -8407,6 +8407,11 @@
      "name": "before",
      "sig": "before: string",
      "doc": "Before the material's own pictures are read. uv may be changed here."
+    },
+    {
+     "name": "corners",
+     "sig": "corners: string",
+     "doc": "For a surface of many pictures: the names of those that only corners read; all others are for pixels alone. Some cards allow each of the two no more than 16, and the engine needs 8 of them, in a level 10."
     },
     {
      "name": "defs",
@@ -13751,6 +13756,11 @@
      "doc": ""
     },
     {
+     "name": "items",
+     "sig": "items: Taken[]",
+     "doc": "Those that still stand."
+    },
+    {
      "name": "remove",
      "sig": "remove(at?: Place, r?: number)",
      "doc": "Takes away those within a circle, or all of them."
@@ -15336,7 +15346,7 @@
     },
     {
      "name": "soak",
-     "sig": "soak(x0: number, z0: number, x1: number, z1: number, was: number, now: number, reaches: (x: number, z: number) => boolean)",
+     "sig": "soak(x0: number, z0: number, x1: number, z1: number, was: number | ((k: number, x: number, z: number) => boolean), now: number, reaches: (x: number, z: number) => boolean)",
      "doc": "Water that lay at one height within a square lies at another now. Land that is lower, but where it does not reach, stays dry to the eye."
     },
     {
@@ -17596,7 +17606,7 @@
     {
      "name": "height",
      "sig": "height(x: number, z: number, t?: number): number",
-     "doc": "Height of the water's surface at x, z, waves included. -Infinity where there is none."
+     "doc": "Height of the water's surface at x, z, waves included; also inside an island, where depth is 0. -Infinity where no water reaches."
     },
     {
      "name": "splash",
@@ -26591,7 +26601,7 @@
     "night": {
      "type": "boolean",
      "optional": true,
-     "doc": "Night outside the windows, with moonlight in place of the sun."
+     "doc": "Night outside the windows, with moonlight in place of the sun. Default: as the sky over its land is when it is built."
     },
     "wall": {
      "type": "MaterialLike",
