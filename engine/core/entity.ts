@@ -42,7 +42,7 @@ export interface EntityOptions {
   life?: number
 }
 
-export interface Hurt { amount: number; from?: Entity; dir?: Vector3; point?: Vector3; kind?: string; crit?: boolean; blocked?: boolean; soft?: boolean }
+export interface Hurt { amount: number; from?: Entity; dir?: Vector3; point?: Vector3; kind?: string; /** The move of a blow, such as 'heavy'. */ move?: string; /** What it leaves behind, such as 'burn'. */ leaves?: string; crit?: boolean; blocked?: boolean; soft?: boolean }
 export interface HurtOptions {
   /** Who did it. */
   from?: any
@@ -54,6 +54,10 @@ export interface HurtOptions {
   point?: Vector3
   /** A name such as 'fire', for your own rules. */
   kind?: string
+  /** The move it was struck with, such as 'heavy'. */
+  move?: string
+  /** What the blow leaves behind, such as 'burn': shells that only fire breaks ask for it. */
+  leaves?: string
   crit?: boolean
   /** Hurt it even while it is protected or on the same team. */
   force?: boolean
@@ -203,7 +207,7 @@ export class Entity {
     if (!this.alive || this.maxHp <= 0 && !this._has('hurt') || this.g._alone) return 0
     if (!o.force && (this.safe > 0 || (o.from?.team && o.from.team === this.team))) return 0
     const dir = o.from ? _v.copy(this.pos).sub(toVec(o.from)).setY(0).clone().normalize() : undefined
-    const info: Hurt = { amount, from: o.from, dir, point: o.point, kind: o.kind, crit: o.crit, soft: o.soft }
+    const info: Hurt = { amount, from: o.from, dir, point: o.point, kind: o.kind, move: o.move, leaves: o.leaves, crit: o.crit, soft: o.soft }
     this._beforeHurt(info); this.emit('incoming', info)
     if (info.amount <= 0 && !info.blocked) return 0
     const last = this.lasts && this.hp - info.amount < 1; if (last) info.amount = Math.max(0, this.hp - 1)

@@ -17,7 +17,13 @@ export const PRESSED = new Set(['air', 'wall', 'slide', 'rail', 'rope', 'ladder'
 export const ABOVE = new Set(['top', 'iso', 'group', 'side'])
 export type Skill = 'wall' | 'ledge' | 'glide' | 'pound' | 'slide' | 'stomp'
 /** What a hero is doing now. */
-export type Doing = 'stand' | 'walk' | 'run' | 'crouch' | 'jump' | 'fall' | 'swim' | 'dash' | 'wall' | 'hang' | 'pull' | 'climb' | 'rope' | 'rail' | 'zip' | 'glide' | 'pound' | 'slide' | 'dead'
+export type Doing = 'stand' | 'walk' | 'run' | 'crouch' | 'jump' | 'fall' | 'swim' | 'dash' | 'wall' | 'hang' | 'pull' | 'climb' | 'rope' | 'rail' | 'zip' | 'hook' | 'swing' | 'glide' | 'pound' | 'slide' | 'dead'
+/** @internal What takes a body along in a way of its own, as the rope of a hook does (kit/hook.ts). It is asked before any move that stands here. */
+export interface Tow {
+  /** Reads the player's buttons for this step. True: jumping, rolling and dashing are taken care of. */ read(p: Player): boolean
+  /** One step. True: the body has been moved. */ step(dt: number): boolean
+  /** Lets go of the body, which has died, sits down, or does something else. */ drop(): void
+}
 export interface SkillsOptions {
   /** Slides down walls it leans on, and jumps off them. */
   wall?: boolean
@@ -68,6 +74,7 @@ export interface Nimble extends Entity {
   readonly mover?: Mover; readonly height: number; readonly radius: number
   speed: number; walkSpeed: number; sprintSpeed: number; jumpHeight: number; jumps: number; pace: number; rooted: number; strafe: boolean
   player?: Player; readonly grounded: boolean; readonly pacing: number; crouching?: boolean; readonly swimming?: boolean; blocking?: boolean
+  readonly skills: Skills; readonly steers?: boolean
   /** Where it wants to go, length 0..1. */ readonly wish: Vector3
   /** Leaves the ground. */ jumpUp(height?: number, how?: string): boolean
   /** Has all its jumps again. */ _fresh(): void
@@ -94,6 +101,7 @@ export class Skills implements SkillsOptions {
   /** Which way it leans on a rail or a wall: -1 to 1. */ tilt = 0
   /** How fast it climbs or slides along. */ rate = 0
   /** @internal turns of the body for show, set when it flips */ flips = 0
+  /** @internal */ tow?: Tow; /** @internal Seconds for which a flight keeps the speed it began with: the stick bends its way and hardly brakes it. */ keep = 0
   private left = 1; private cool = 0; private again = 0; private stick = 0; private lock = 0; private air = 0; private armed = false; private leap = 0; private same = new Vector3(); private wallAt = -9; private pressed = 0; private dust = 0
   private n = new Vector3(); private from = new Vector3(); private to = new Vector3(); private v = new Vector3(); private host?: Entity; private hostAt = new Vector3(); private s = 0; private climb?: Climbable; private rail?: Track; private mx = 0; private my = 0; private hold = false; private low = false; private tall = 0; private was = new Vector3()
   constructor(readonly e: Nimble, o: HeroOptions, where: string) {
@@ -119,18 +127,21 @@ export class Skills implements SkillsOptions {
   /** Lets go of whatever it holds on to. */
   stop() { if (this.state) this.set('') }
   private set(s: Doing | '') {
-    if (s === this.state) return; const was = this.state, m = this.e.mover; this.state = s; this.t = 0; this.rate = 0
+    if (s === this.state) return; const was = this.state, m = this.e.mover; this.state = s; this.t = 0; this.rate = 0; if ((was === 'hook' || was === 'swing') && s !== 'hook' && s !== 'swing') this.tow?.drop()
     if (was === 'climb' || was === 'rope') { if (this.climb?.swing?.rider === this.e) this.climb.swing.rider = undefined; this.climb = undefined; this.again = 0.35 }
     if (was === 'rail' || was === 'zip') { this.rail = undefined; this.again = 0.3 } if (was === 'hang') this.again = 0.28
-    if (m && s) m.carry.set(0, 0, 0); if (was === 'glide' && !s) this.e.emit('glide', false); if (s && s !== 'pull') this.e.emit(s, s === 'glide' ? true : undefined)
+    if (m && s) m.carry.set(0, 0, 0); if (was === 'glide' && !s) this.e.emit('glide', false); if (s && s !== 'pull' && s !== 'hook' /* that one is told with what it holds on to */) this.e.emit(s, s === 'glide' ? true : undefined)
   }
+
+  /** @internal What takes it along says what it is doing now; '' lets it go, with all its jumps and dashes. */
+  _as(s: Doing | '') { if (s && !this.state) this.up(); this.set(s); this.e._fresh(); this.left = this.dashes; this.air = 0; this.armed = false; this.same.set(0, 0, 0) }
 
   /** Reads the player's wishes for this step. Returns true if jumping, rolling and dashing are taken care of. */
   read(p: Player): boolean {
     const e = this.e, i = p.input, w = e.wish; this.mx = i.move.x; this.my = i.move.y; this.hold = this.has('jump') && i.down('jump')
     if (this.plane) { const k = this.plane; w[k === 'x' ? 'z' : 'x'] = 0; const v = w[k]; w[k] = Math.abs(v) < 0.2 ? 0 : clamp(v * 1.35, -1, 1) }
     const crouch = this.has('crouch'), low = crouch && i.down('crouch') || !crouch && !!this.plane && this.my < -0.6, fell = low && !this.low; this.low = low
-    if (e.rooted > 0 && !this.state || this.floats) return false
+    if (this.floats) return false; if (this.tow?.read(p)) return true; if (e.rooted > 0 && !this.state) return false
     const jump = () => this.has('jump') && e.jumpHeight > 0 && i.pressed('jump', 0.13), m = e.mover; if (!m) return false
     if (this.has('dash') && this.state !== 'pull' && this.state !== 'pound' && i.pressed('dash', 0.12)) this.dash()
     switch (this.state) {
@@ -254,7 +265,8 @@ export class Skills implements SkillsOptions {
   /** One step. Returns true when the body has been moved here, false when it walks, jumps and falls as usual. */
   step(dt: number): boolean {
     const e = this.e, m = e.mover, v = e.vel; if (!m) return false; this.t += dt; this.cool -= dt; this.again -= dt; this.lock -= dt; this.leap -= dt; if (this._plane !== m.plane) m.plane = this._plane
-    if (!e.alive || e.parent || e.swimming || this.floats) { if (this.state) this.set(''); this.up(); return false }
+    if (this.tow && e.alive && !e.parent && !this.floats && this.tow.step(dt)) return true
+    if (!e.alive || e.parent || e.swimming || this.floats) { if (this.state) this.set(''); this.up(); this.keep = 0; return false }
     if (m.grounded) { this.left = this.dashes; this.air = 0; this.armed = false; this.same.set(0, 0, 0) }
     if (this.state && this.state !== 'dash' && this.state !== 'pull' && e.rooted > 0.3 && e.player) this.set('')
     switch (this.state) {
@@ -323,6 +335,7 @@ export class Skills implements SkillsOptions {
     }
     // ---- nothing special: see whether something begins ----
     if (e.crouching) { if (!this.duck(true)) e.crouching = false } else if (this.tall && this.duck(false)) e.crouching = true
+    if (this.keep > 0) this.sail(dt, m.grounded)
     if (m.grounded || !e.player && !this.wall) return false
     // Just after a leap the way it goes counts more than the stick.
     if (this.lock > 0 && e.player) { const f = clamp(1 - this.lock / 0.27) ** 5, k = (1 - f) / Math.max(e.speed, 0.1); e.wish.multiplyScalar(f); e.wish.x += v.x * k; e.wish.z += v.z * k }
@@ -341,6 +354,13 @@ export class Skills implements SkillsOptions {
     this.lift = 0; return false
   }
   /** Set on a step by a rising wind: metres per second a glider goes up. */ lift = 0
+  /** Flies on as fast as it was: what it wants is where it goes, turned towards the stick. Against its way the stick does brake. On its feet it runs out, as long as it wants to go that way. */
+  private sail(dt: number, ground: boolean) {
+    const e = this.e, v = e.vel, w = e.wish, now = Math.hypot(v.x, v.z), l = Math.hypot(w.x, w.z), top = (e.crouching ? e.walkSpeed * 0.85 : (e as { sprinting?: boolean }).sprinting ? e.sprintSpeed : l > 0.55 || (e as { gait?: number }).gait ? e.speed : e.walkSpeed) * e.pace * e._slow
+    const off = l > 0.1 ? wrapAngle(yawOf(w.x, w.z) - yawOf(v.x, v.z)) : 0, back = Math.abs(off) > 2, turn = (ground ? 6 : 2.4) * dt; this.keep = Math.min(this.keep, ground ? 0.8 : 9) - dt; if (now < e.speed || !(top > 0.1) || ground && (l < 0.5 || Math.abs(off) > 1)) { this.keep = 0; return }
+    const a = yawOf(v.x, v.z) + (back ? 0 : clamp(off, -turn, turn)), s = now - (back ? 18 : ground ? 9 : 1.2) * dt
+    w.set(Math.sin(a) * s / top, 0, Math.cos(a) * s / top); v.x = Math.sin(a) * s; v.z = Math.cos(a) * s
+  }
   private settle(dt: number) { const m = this.e.mover!; m.lift *= Math.exp(-14 * dt) }
   /** Turns the body to a direction. In side-scrollers it turns past the player's eyes, not away from them. */
   turn(x: number, z: number, dt: number, rate = 18) {

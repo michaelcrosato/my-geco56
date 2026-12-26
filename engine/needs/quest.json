@@ -1,0 +1,23 @@
+{
+ "iconsOf": {
+  ".ward": [
+   "flame",
+   "snowflake",
+   "potion",
+   "mallet",
+   "bomb",
+   "boot",
+   "throw",
+   "crosshair",
+   "grapple",
+   "shield"
+  ]
+ },
+ "moves": {
+  ".hook": [
+   "throw",
+   "rope_hang",
+   "glide"
+  ]
+ }
+}

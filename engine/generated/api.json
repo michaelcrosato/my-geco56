@@ -5630,6 +5630,11 @@
      "doc": "Strolls about within some metres of where it stands."
     },
     {
+     "name": "ward",
+     "sig": "ward(o: WardOptions | null): Ward  or  ward(): Ward",
+     "doc": "Puts a shell round it that keeps blows off until the right kind breaks it: e.ward({ blocks: 0.8, breaks: 'fire' }). null takes it away. The shell it wears, broken or not."
+    },
+    {
      "name": "wear",
      "sig": "wear(amount: number): this",
      "doc": "How old and neglected it looks: 0 new, 0.5 weathered, 1 a ruin with flaking paint, dirt, moss, rust."
@@ -6770,6 +6775,13 @@
      "sig": "hitstop(seconds?: number)",
      "doc": "Freezes the game for an instant, so that a hit lands: 0.05 light, 0.12 heavy.",
      "file": "engine/fx/fx.ts"
+    },
+    {
+     "name": "hook",
+     "sig": "hook(who: Entity, o?: HookOptions): Grapple",
+     "doc": "A hook on a rope that flies to posts, swings and pulls: g.hook(hero). g.hook.post([4, 6, 20]) hangs up a ring for it.",
+     "more": "Hooks",
+     "file": "engine/kit/hook.ts"
     },
     {
      "name": "hub",
@@ -7917,6 +7929,82 @@
     }
    ]
   },
+  "Grapple": {
+   "file": "engine/kit/hook.ts",
+   "doc": "A hook on a rope, as g.hook gives it.",
+   "members": [
+    {
+     "name": "action",
+     "sig": "action: string",
+     "doc": ""
+    },
+    {
+     "name": "carries",
+     "sig": "carries: boolean",
+     "doc": "Has it got hold of its owner?"
+    },
+    {
+     "name": "doing",
+     "sig": "doing: '' | 'out' | 'fly' | 'swing' | 'pull' | 'back'",
+     "doc": "What it does: '' nothing, 'out' it flies, 'fly' it takes him along, 'swing' he hangs on it, 'pull' it brings something, 'back' it comes home."
+    },
+    {
+     "name": "drop",
+     "sig": "drop()",
+     "doc": "Lets go. Whatever speed he has stays."
+    },
+    {
+     "name": "on",
+     "sig": "on: boolean",
+     "doc": "False: nobody has it yet, and there is no button."
+    },
+    {
+     "name": "posts",
+     "sig": "posts: string[]",
+     "doc": ""
+    },
+    {
+     "name": "pulls",
+     "sig": "pulls: string[]",
+     "doc": ""
+    },
+    {
+     "name": "reach",
+     "sig": "reach: number",
+     "doc": "Metres it flies."
+    },
+    {
+     "name": "read",
+     "sig": "read(p: Player): boolean",
+     "doc": "Reads the player's buttons for this step. True: jumping, rolling and dashing are taken care of."
+    },
+    {
+     "name": "ready",
+     "sig": "ready: boolean",
+     "doc": "Could it be thrown now?"
+    },
+    {
+     "name": "span",
+     "sig": "span: number",
+     "doc": ""
+    },
+    {
+     "name": "step",
+     "sig": "step(dt: number): boolean",
+     "doc": "One step. True: the body has been moved."
+    },
+    {
+     "name": "target",
+     "sig": "target: Entity",
+     "doc": "What it would catch now."
+    },
+    {
+     "name": "throw",
+     "sig": "throw(at?: Entity): boolean",
+     "doc": "Throws it: at something, or where it goes by itself. False if it is not at hand."
+    }
+   ]
+  },
   "GrassField": {
    "file": "engine/world/grass.ts",
    "doc": "One kind of plant all over the ground.",
@@ -8592,6 +8680,22 @@
     }
    ]
   },
+  "Hooks": {
+   "file": "engine/kit/hook.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "of",
+     "sig": "of(who: Entity): Grapple",
+     "doc": "What somebody has."
+    },
+    {
+     "name": "post",
+     "sig": "post(at: Place, o?: HookPostOptions): Entity",
+     "doc": "Something it holds fast on: a post on the ground, [x, z], or a ring in the air, [x, y, z]."
+    }
+   ]
+  },
   "Hud": {
    "file": "engine/ui/hud.ts",
    "doc": "The heads-up display of one player, or of everybody.",
@@ -8781,6 +8885,16 @@
      "name": "kind",
      "sig": "kind: string",
      "doc": ""
+    },
+    {
+     "name": "leaves",
+     "sig": "leaves: string",
+     "doc": "What it leaves behind, such as 'burn'."
+    },
+    {
+     "name": "move",
+     "sig": "move: string",
+     "doc": "The move of a blow, such as 'heavy'."
     },
     {
      "name": "point",
@@ -17731,6 +17845,87 @@
     }
    ]
   },
+  "Ward": {
+   "file": "engine/kit/ward.ts",
+   "doc": "A shell that somebody wears, as e.ward() gives it.",
+   "members": [
+    {
+     "name": "blocks",
+     "sig": "blocks: number",
+     "doc": "Share of harm it keeps off."
+    },
+    {
+     "name": "break",
+     "sig": "break(by?: Entity)",
+     "doc": "Breaks it now, as the right blow would."
+    },
+    {
+     "name": "breaks",
+     "sig": "breaks: string[]",
+     "doc": ""
+    },
+    {
+     "name": "came",
+     "sig": "came: number",
+     "doc": ""
+    },
+    {
+     "name": "e",
+     "sig": "e: Entity",
+     "doc": ""
+    },
+    {
+     "name": "end",
+     "sig": "end()",
+     "doc": "Takes it away for good, without a word."
+    },
+    {
+     "name": "gone",
+     "sig": "gone: number",
+     "doc": ""
+    },
+    {
+     "name": "hit",
+     "sig": "hit: Vector3",
+     "doc": ""
+    },
+    {
+     "name": "hitAt",
+     "sig": "hitAt: number",
+     "doc": ""
+    },
+    {
+     "name": "left",
+     "sig": "left: number",
+     "doc": "Harm of the right kind it can still take."
+    },
+    {
+     "name": "mend",
+     "sig": "mend()",
+     "doc": "Makes it whole again."
+    },
+    {
+     "name": "most",
+     "sig": "most: number",
+     "doc": "Harm of the right kind it can take when it is whole."
+    },
+    {
+     "name": "on",
+     "sig": "on: boolean",
+     "doc": "Is it there, and whole?"
+    },
+    {
+     "name": "takes",
+     "sig": "takes(kind?: string): boolean",
+     "doc": "Does this kind of blow break it?"
+    },
+    {
+     "name": "told",
+     "sig": "told: number",
+     "doc": ""
+    }
+   ]
+  },
   "Water": {
    "file": "engine/world/water.ts",
    "doc": "One body of water.",
@@ -25734,6 +25929,86 @@
     }
    }
   },
+  "HookOptions": {
+   "doc": "",
+   "props": {
+    "reach": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres it flies. Default 14."
+    },
+    "posts": {
+     "type": "string | string[]",
+     "optional": true,
+     "doc": "What it holds fast on, so that it takes whoever threw it there: a tag, or several. Default 'post'; g.hook.post() makes such things."
+    },
+    "pulls": {
+     "type": "string | false | string[]",
+     "optional": true,
+     "doc": "What comes to whoever threw it: a tag, or several. What is too heavy stays, and he goes there. Default ['crate', 'enemy', 'pickup']; false for nothing."
+    },
+    "action": {
+     "type": "string",
+     "optional": true,
+     "doc": "The action that throws it. Default 'hook'."
+    },
+    "speed": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres per second at which it takes him along. Default 19."
+    },
+    "damage": {
+     "type": "number",
+     "optional": true,
+     "doc": "Health it takes from somebody it catches. Default 4."
+    },
+    "swing": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Swings on what hangs in the open for as long as the button is held. Default true; false always flies on."
+    },
+    "every": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds between two throws. Default 0.15."
+    },
+    "on": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "False: they do not have it yet. Give it later with hook.on = true."
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Colour of the rope."
+    },
+    "model": {
+     "type": "Held",
+     "optional": true,
+     "doc": "What flies at its end: a library model, or one of your own, with its point along +Z. Default an iron claw."
+    }
+   }
+  },
+  "HookPostOptions": {
+   "doc": "",
+   "props": {
+    "h": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres tall, for one that stands on the ground. Default 2.4."
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Colour of its band, or of its light. Default a warm orange."
+    },
+    "tag": {
+     "type": "string | string[]",
+     "optional": true,
+     "doc": ""
+    }
+   }
+  },
   "HowtoCardOptions": {
    "doc": "",
    "props": {
@@ -26490,6 +26765,16 @@
      "type": "string",
      "optional": true,
      "doc": "A name such as 'fire', for your own rules."
+    },
+    "move": {
+     "type": "string",
+     "optional": true,
+     "doc": "The move it was struck with, such as 'heavy'."
+    },
+    "leaves": {
+     "type": "string",
+     "optional": true,
+     "doc": "What the blow leaves behind, such as 'burn': shells that only fire breaks ask for it."
     },
     "crit": {
      "type": "boolean",
@@ -36169,6 +36454,51 @@
     }
    }
   },
+  "WardOptions": {
+   "doc": "",
+   "props": {
+    "blocks": {
+     "type": "number",
+     "optional": true,
+     "doc": "Share of all harm it keeps off. Default 0.8; 1 lets nothing through."
+    },
+    "breaks": {
+     "type": "string | string[]",
+     "optional": true,
+     "doc": "What breaks it: the kind of a blow, or several. 'fire' (also what burns or explodes), 'ice', 'poison', 'heavy', 'blast', 'shot', 'stomp', 'pound', 'thrown', 'hook', 'parry', or a kind of your own. Left out: any blow, once it has taken enough."
+    },
+    "holds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Harm of that kind it takes until it breaks. Default: the first such blow breaks it; 40 where any blow does."
+    },
+    "back": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds after which it is there again. Default: never."
+    },
+    "daze": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds for which whoever wore it stands dazed. Default 1.6."
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Default goes by what breaks it: pale blue against fire, ember against ice, sand against heavy blows."
+    },
+    "say": {
+     "type": "string | false",
+     "optional": true,
+     "doc": "What players read when a blow does nothing, false for nothing. Default says what breaks it, for a kind of your own that something else is needed."
+    },
+    "broken": {
+     "type": "(who: any, by?: any) => void",
+     "optional": true,
+     "doc": "Runs when it breaks. The event 'ward' comes as well, also when it is there again."
+    }
+   }
+  },
   "WaterOptions": {
    "doc": "",
    "props": {
@@ -36792,7 +37122,7 @@
    "doc": ""
   },
   "Doing": {
-   "is": "'climb' | 'jump' | 'stand' | 'rail' | 'walk' | 'rope' | 'swim' | 'wall' | 'glide' | 'pound' | 'slide' | 'dash' | 'fall' | 'run' | 'crouch' | 'hang' | 'pull' | 'zip' | 'dead'",
+   "is": "'climb' | 'jump' | 'stand' | 'rail' | 'walk' | 'rope' | 'swim' | 'hook' | 'swing' | 'wall' | 'glide' | 'pound' | 'slide' | 'dash' | 'fall' | 'run' | 'crouch' | 'hang' | 'pull' | 'zip' | 'dead'",
    "doc": "What a hero is doing now."
   },
   "DoorLook": {
@@ -37372,6 +37702,10 @@
   "letGo": {
    "sig": "letGo(s: Seat): void",
    "doc": "Whoever dies in it falls out beside it, and whoever is no longer in the world leaves it empty. Either way nobody steers it any more."
+  },
+  "nameOf": {
+   "sig": "nameOf: (l: Leaves) => StatusName",
+   "doc": "What a blow leaves behind, by its name."
   },
   "noise2": {
    "sig": "noise2(x: number, y: number, seed?: number): number",
