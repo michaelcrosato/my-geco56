@@ -31,6 +31,7 @@ export interface Rules {
   did?(move: string, seconds: number): boolean
   /** As it is now, also in the middle of a step, when the cue still tells of the one before. */ readonly motion?: { name: string; beat: string; t: number }
   /** Is he in the middle of a move that others should not disturb? */ readonly busy?: boolean
+  /** Radians that he has turned at once, all together: whoever flows does so when he goes slowly, and a look takes him round by and by. */ readonly spun?: number
 }
 
 /** How much a frame does for him: everything (fingers, face, hair, habits), a good deal (22 bones, joins, springs, held feet), little (a clip and its join), or now and then a pose. */

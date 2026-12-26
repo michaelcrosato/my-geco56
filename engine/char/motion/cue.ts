@@ -71,6 +71,8 @@ export class Cues {
   }
   jolt(kind: string, power: number, x = 0, y = 0, z = 0) { const j = this.ring[this.told & 3]; j.n = ++this.told; j.kind = kind; j.power = power; j.from.x = x; j.from.y = y; j.from.z = z }
 }
+/** Radians that nobody turns in a step by and by: he has turned at once. */
+export const AT_ONCE = 0.5
 export const copy = (to: V3, from: V3) => { to.x = from.x; to.y = from.y; to.z = from.z; return to }
 /** The first knock after the one with this number. */
 export function after(q: Cue, n: number): Jolt | undefined { let j: Jolt | undefined; for (const x of q.jolts) if (x.n > n && (!j || x.n < j.n)) j = x; return j }

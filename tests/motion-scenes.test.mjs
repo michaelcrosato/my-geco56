@@ -46,3 +46,19 @@ test('the same on a quick screen, for a goblin and for a toy: a hop, off a roof,
   const S = SCENES['jumps and landings'], pick = { 'a hop': S['a hop'], 'off a roof, on one knee': S['off a roof, on one knee'], 'up an edge': SCENES.edges['up an edge'], 'a roll': SCENES['low and quick']['a roll'], 'a skid': SCENES.going['a skid'] }, found = []
   for (const [name, o] of Object.entries(pick)) found.push(...await watch('adventurer_f', name, { ...o, fast: 30, jerk: 2600 }, 144), ...await watch('goblin', name, o), ...await watch('toy_knight', name, { ...o, fast: 40, jerk: 4000 /* arms as long as a hand, over an edge as high as he */ })); assert.deepEqual(found, [])
 })
+test('bodies of another make: feet that point outwards, and not both alike; long legs, long arms', async () => {
+  const pick = { 'turns at a walk': SCENES.going['turns at a walk'], 'a skid': SCENES.going['a skid'], 'a hop': SCENES['jumps and landings']['a hop'] }, found = []
+  for (const who of ['toon_tiki', 'toon_teddy_hiphop', 'toon_pitcher_plant', 'real_brute']) for (const [name, o] of Object.entries(pick)) found.push(...await watch(who, name, { ...o, fast: 28 })); assert.deepEqual(found, [])
+})
+test('whoever turns at once by the rules goes round by and by in the picture, without joins too: realistic people, creatures, models of a game; nobody whom no player steers', async () => {
+  const YOU = `{ pos: [0, 0], control: true, camera: { mode: 'third', yaw: 0 } }`, SELF = '{ pos: [0, 0] }', BOX = '(m) => { m.box(0.6, 1, 0.4).at(0, 0.8, 0); m.part("leg", [0, 0.5, 0], () => m.capsule(0.08, 0.4).at(0, 0.25, 0)) }'
+  for (const [name, make] of [['realistic', (o) => `g.character('real_casual_f', ${o})`], ['creature', (o) => `g.creature('panda', ${o})`], ['own model', (o) => `g.model(${BOX}).put(${o})`]]) for (const played of [true, false]) {
+    const s = await bare(`g.plane({ size: [200, 0, 200] }); g.state.it = ${make(played ? YOU : SELF)}`), { g } = s, it = g.state.it, seen = []
+    for (let i = 0; i < 70; i++) {
+      if (played) g.player.input.set({ dir: i < 36 ? { x: 0, z: 0.15 } : { x: 0, z: -0.15 } }); else if (i === 36) it.yaw += Math.PI
+      await s.api.tick(1); s.frame(1 / 60, 1); it._ob.updateWorldMatrix(true, true); const e = it._ob.matrixWorld.elements; seen.push(Math.atan2(e[8], e[10]) * 180 / Math.PI)
+    }
+    const steps = seen.map((a, i) => i ? Math.abs(((a - seen[i - 1]) % 360 + 540) % 360 - 180) : 0), most = Math.max(...steps.slice(1)); assert.ok(Math.abs(Math.abs(seen.at(-1)) - 180) < 1, `${name}: he has turned about: ${seen.at(-1)}`)
+    assert.ok(played ? most > 15 && most < 50 : most > 179, `${name}, ${played ? 'played' : 'by the game'}: ${most.toFixed(0)} degrees in one picture`); assert.deepEqual(s.errors(true), []); await s.close()
+  }
+})

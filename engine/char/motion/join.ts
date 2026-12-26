@@ -1,14 +1,16 @@
 // Motion carried over a leap: when what drives a part of the body changes, only the new move runs from then on. The difference of place and
 // speed of every joint to what was shown is kept and dies away like a spring that does not swing. So nothing is ever shown that lies
 // between two moves, a cut in the middle of a cut is as clean as the first, and a tenth of the answer to a press is on the next picture.
-// Climb does the same for his height over the ground, which leaps on every stair.
-import { lerp } from '../../core/math'
+// Climb does the same for his height over the ground, which leaps on every stair, and Round for a heading alone.
+import { Quaternion, Vector3 } from 'three'
+import type { Entity } from '../../core/entity'
+import { lerp, wrapAngle } from '../../core/math'
 import { STEP } from '../../core/time'
 import type { Cue } from './cue'
 import { PARTS, Pose, swivel, type Build, type Region } from './pose'
 
-/** How sharp a join is: seconds for each metre the furthest joint has to go, and the least and the most of them; and how many more for each metre that his hips have to be lifted, beyond a quarter: getting up is work. */
-export const JOIN = { metre: 0.2, least: 0.08, most: 0.25, rise: 0.4 }
+/** How sharp a join is: seconds for each metre the furthest joint has to go, and the least and the most of them; how many more for each metre that his hips have to be lifted, beyond a quarter: getting up is work; and seconds for each radian that he has turned at once. */
+export const JOIN = { metre: 0.2, least: 0.08, most: 0.25, rise: 0.4, round: 0.07 }
 /** Faster than this nothing is carried on: radians and metres a second. */
 const SPIN = 15, DRIFT = 4
 /** A spring that does not swing has lost all but a fiftieth of its way after 5.83 of its own times. */
@@ -91,5 +93,21 @@ export class Climb {
       is[0] = hold(is[0] - stair, 0.45); is[4] = all - stair; if (was[4] === was[4]) is[3] -= (is[4] - was[4]) / STEP
     }
     for (let i = 0; i < 4; i += 2) { const w = (i ? BEND : STAIR) / Math.sqrt(this.tall), e = Math.exp(-w * STEP), q = is[i + 1] + w * is[i]; is[i] = (is[i] + q * STEP) * e; is[i + 1] = (is[i + 1] - w * q * STEP) * e }
+  }
+}
+
+const _q = new Quaternion(), UP = new Vector3(0, 1, 0)
+/**
+ * And for his heading alone, where a look has no joins of its own: creatures, models of a game's own, realistic people until poser.ts draws them. By the new rules whoever goes slowly turns
+ * at once; in the picture he goes round by and by.
+ */
+export class Round {
+  /** Radians that the picture is off his heading. */ off = 0; private v = 0; private rate = 0; /** What the rules had turned him at once by the last picture, and the step in which that was. */ private known = 0; private at = -1
+  /** Turns the body that is drawn, once it has been put between the last two steps. spun: what the rules have turned him at once, all together; tall: his size against that of a grown person, for long arms take longer. */
+  lay(e: Entity, spun: number, tall: number, dt: number) {
+    const turn = spun - this.known, { tick } = e.g.clock, q = e._ob.quaternion; this.known = spun; if (e._jump || e.parent /* who rides is not put there anew for each picture */) this.off = this.v = this.rate = 0
+    else if (turn) { this.at = tick; this.off = wrapAngle(this.off - turn); this.rate = GONE / Math.max(0.03, JOIN.round * Math.abs(this.off) * Math.max(1, tall)) }
+    const { rate: y } = this; if (!y) return; const k = Math.exp(-y * dt), c = this.v + this.off * y; if (this.at === tick) q.copy(e.quat)
+    this.off = k * (this.off + c * dt); this.v = k * (this.v - c * y * dt); if (Math.abs(this.off) < 1e-3) this.off = this.v = this.rate = 0; q.multiply(_q.setFromAxisAngle(UP, this.off))
   }
 }

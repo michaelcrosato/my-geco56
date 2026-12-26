@@ -9,6 +9,7 @@ import { plantFeet, type FootState } from '../ik'
 import { Perch } from '../perch'
 import { after, type Cue, type Jolt } from './cue'
 import type { Look } from './halves'
+import { Round } from './join'
 import { Loops, Shares, WalkToday } from './walk-today'
 
 const _v = new Vector3(), _w = new Vector3(), _q = new Quaternion(), _q2 = new Quaternion(), UP = new Vector3(0, 1, 0)
@@ -18,7 +19,7 @@ const AIMS = [0.35, 0.35, 0.3], TURNS = [0.2, 0.25, 0.55]
 const SQUASH: Record<string, (j: Jolt) => number> = { jump: () => 0.16, land: (j) => -clamp(j.from.y / 45, 0.04, 0.3), pound: () => -0.22, rise: () => -0.1 }
 
 export class ShowToday implements Look {
-  private mix = new Shares(); private still = new Shares(); private own?: Loops; private slots: Animator['base'] = []
+  private readonly round = new Round(); private mix = new Shares(); private still = new Shares(); private own?: Loops; private slots: Animator['base'] = []
   private lean = 0; private pitch = 0; private squash = 0; private behind = 0; private ropeUp = new Vector3(0, 1, 0); private lookQ = { yaw: 0, pitch: 0 }; perch?: Perch; private feet: FootState = { l: 0, r: 0, drop: 0, on: 0 }; private heard = 0; private turns = [new Quaternion(), new Quaternion(), new Quaternion()]
   constructor(readonly c: Character) {}
   begin() { this.count(0); this.c.anim.pose() }
@@ -36,7 +37,7 @@ export class ShowToday implements Look {
     const base = c.anim.base; let n = 0; for (let i = 0; i < mix.n; i++) { const k = mix.names[i], b = c._clip(c.opts.moves?.[k] ?? k); if (!b) continue; const s = this.slots[n] ??= { clip: b, w: 0 }; s.clip = b; s.w = mix.w[i] / (sum || 1); base[n++] = s } base.length = n
   }
   place(dt: number) {
-    const { c } = this, S = c.skills, P = c.pivot
+    const { c } = this, S = c.skills, P = c.pivot; this.round.lay(c, c._rules.spun ?? 0, c.height / 1.8, dt)
     if (c.lifted > 9 || this.perch) { const p = this.perch ??= new Perch(c, () => c.height, () => c.radius, () => c._reach), a = c.anim.actions.find((x) => !x.ending && x.upper < 0.5); p.update(dt, c.lifted > 9 && !S.state && c.alive, a?.clip.name.replace(/^.*[/:]/, '')); c._ob.position.add(p.off); if (p.turn) c._ob.quaternion.multiply(_q.setFromAxisAngle(UP, p.turn)); if (!c.lifted && !p.off.lengthSq()) this.perch = undefined }
     // Leaning into turns and squashing on landing
     for (let j; (j = after(c.cues.now, this.heard)); this.heard = j.n) this.squash = SQUASH[j.kind]?.(j) ?? this.squash

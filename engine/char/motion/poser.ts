@@ -9,11 +9,11 @@ import type { Action, Rig } from '../anim'
 import type { Character } from '../character'
 import { Perch } from '../perch'
 import { FINGERS, Repertoire, type Table } from './clips'
-import { copy, Note, show, type Cue, type Showing } from './cue'
+import { AT_ONCE, copy, Note, show, type Cue, type Showing } from './cue'
 import { stepsAt } from './drive'
 import { Legs, rowsFor, WAYS } from './gaits'
 import type { Care, Look } from './halves'
-import { Climb, Join } from './join'
+import { Climb, Join, JOIN } from './join'
 import { gripOn } from './knobs'
 import { Limbs, palmsOf } from './limbs'
 import { allMoves, stanceOf, type LimbName, type MoveLook, type Palm, type V3 } from './move'
@@ -33,7 +33,6 @@ export interface Seen {
 const REGIONS: readonly Region[] = ['legs', 'trunk', 'armL', 'armR', 'head'], LEGS = 1, TRUNK = 2, ARM_L = 4, ARM_R = 8, HEAD = 16, ALL = 31, UPPER = 30
 /** Clips that were recorded for the left hand. All others work with the right one, push off with the right foot and have the wall on their right. */
 const LEFT = new Set(['interact', 'pickup_table', 'open_chest', 'eat', 'drink', 'cast', 'punch', 'yes'])
-/** Radians that nobody turns in a step by and by. */ const LEAP = 0.5
 const GOES = 0, PLAYS = 1, STANDS = 2, HIPS = [0], EVERY = Array.from({ length: 22 }, (_, i) => i)
 /** Something that drives parts of the body on this frame. */
 class Source {
@@ -90,7 +89,7 @@ export class Poser implements Look {
     this.rests = now.going || now.body.name !== 'go' || now.floor.host?.actor ? 0 : this.rests + dt; this.winded = this.rests > 0.45 && this.tired > (this.winded ? 0.5 : 0.72) && !c.anim.actions.length
   }
   /** Radians by which this step turned him at once, as at the end of a skid: rules that turn him by and by do no more than 22 in a second. */
-  private spins(b: Cue, n: Cue): number { const a = angleTo(b.yaw, n.yaw), by = Math.abs(a) > LEAP ? a : 0; if (n.tick !== this.asked) { this.asked = n.tick; this.spun += by; if (lands(b, n)) this.down = n.tick } return by }
+  private spins(b: Cue, n: Cue): number { const a = angleTo(b.yaw, n.yaw), by = Math.abs(a) > AT_ONCE ? a : 0; if (n.tick !== this.asked) { this.asked = n.tick; this.spun += by; if (lands(b, n)) this.down = n.tick } return by }
   /** Metres a second upwards with which the move of a record began. */
   private rise(b: Cue, n: Cue) { return begins(b, n) ? Math.max(1, n.vel.y) : this.rose }
   /** The speed whose steps he takes: who gathers speed for a run runs from the first step on, with short steps, and who stops from a run does not tiptoe at the end of it. */
@@ -115,7 +114,7 @@ export class Poser implements Look {
     // A heading that leaps is there at once, and his body comes round to it the shorter way.
     if (this.spins(before, now)) { const o = c._ob.quaternion; c.pivot.rotation.y = angleTo(Math.atan2(2 * (o.x * o.z + o.w * o.y), 1 - 2 * (o.x * o.x + o.y * o.y)), now.yaw) } const { spun } = this; if (spun) { this.spun = 0; join.turned(spun); springs.turned(spun) }
     c.pivot.updateWorldMatrix(true, false); c.pivot.matrixWorld.toArray(p.at); const turned = this.lay(p, q, 0), leapt = this.leaps(dt) | (turned ? this.all[0].mine : 0) | this.placed(p, before, now, dt) | (spun ? ALL : 0)
-    if (leapt && !join.fresh) { this.lay(was, q, dt); for (let r = 0; r < 5; r++) if (leapt >> r & 1) { const s = this.top[r], l = this.last[r]; join.cut(ONE[r], p, was, dt, s.comes || l.goes || (spun ? 0.07 * Math.abs(spun) : undefined)) } } for (let r = 0; r < 5; r++) this.keep(r)
+    if (leapt && !join.fresh) { this.lay(was, q, dt); for (let r = 0; r < 5; r++) if (leapt >> r & 1) { const s = this.top[r], l = this.last[r]; join.cut(ONE[r], p, was, dt, s.comes || l.goes || (spun ? JOIN.round * Math.abs(spun) : undefined)) } } for (let r = 0; r < 5; r++) this.keep(r)
     // What begins with a landing begins at the end of a step, however long ago the last picture was.
     const ago = now.tick + alpha - this.down; join.apply(p, leapt && ago >= 1 && ago < 3 ? Math.min(dt, ago * STEP) : dt); p.stand()
     if (this.hurt && now.on === 'ground') springs.laid.bend += 0.14 * this.hurt; springs.apply(p, now, dt, care, q.on); if (care < 2) springs.stoop(p, now.roof, this.crown, this.v, dt); this.aim(p, dt); limbs.solve(p, now, dt, care, alpha, q.on); if (care < 2) this.clear(p, q); body.write(p); if (care < 1) { this.palm(0, dt); this.palm(1, dt) }
@@ -156,7 +155,7 @@ export class Poser implements Look {
   private moment(b: Cue, n: Cue, alpha: number): Note {
     const { at: q, c } = this, k = n.still ? 1 : alpha, late = this.late = (1 - k) * STEP
     // On the step that ends on the ground a flight goes on until it is over.
-    const falls = this.falls = k < 0.999 && lands(b, n); q.tick = n.tick; q.still = n.still; q.on = falls ? 'air' : n.on; q.going = n.going && !falls; q.steps = n.steps; between(q.pos, b.pos, n.pos, k); between(q.vel, b.vel, n.vel, k); between(q.push, b.push, n.push, k); const turn = angleTo(b.yaw, n.yaw); q.yaw = Math.abs(turn) > LEAP ? n.yaw : b.yaw + turn * k; q.turn = lerp(b.turn, n.turn, k); q.asked = lerp(b.asked, n.asked, k); q.tall = lerp(b.tall, n.tall, k)
+    const falls = this.falls = k < 0.999 && lands(b, n); q.tick = n.tick; q.still = n.still; q.on = falls ? 'air' : n.on; q.going = n.going && !falls; q.steps = n.steps; between(q.pos, b.pos, n.pos, k); between(q.vel, b.vel, n.vel, k); between(q.push, b.push, n.push, k); const turn = angleTo(b.yaw, n.yaw); q.yaw = Math.abs(turn) > AT_ONCE ? n.yaw : b.yaw + turn * k; q.turn = lerp(b.turn, n.turn, k); q.asked = lerp(b.asked, n.asked, k); q.tall = lerp(b.tall, n.tall, k)
     q.floor.host = n.floor.host; between(q.floor.out, b.floor.out, n.floor.out, k); between(q.floor.push, b.floor.push, n.floor.push, k); q.floor.grade = lerp(b.floor.grade, n.floor.grade, k); q.plays = n.plays; q.holds = n.holds; q.look = n.look
     const L = n.landing; if (L || falls) { q.landing = q.end; q.end.t = (L ? L.t : 0) + late; q.end.y = L ? L.y : n.pos.y; q.end.speed = L ? L.speed : -b.vel.y } else q.landing = null
     // A leap begins with all of its speed, a tap ends it at once, and so does the first step of a walk begin: nothing of him is on the way from the one to the other.

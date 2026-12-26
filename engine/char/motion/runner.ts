@@ -4,12 +4,12 @@
 import type { Vector3 } from 'three'
 import type { Entity, Hurt } from '../../core/entity'
 import { fail, suggest } from '../../core/errors'
-import { clamp } from '../../core/math'
+import { angleTo, clamp } from '../../core/math'
 import { STEP } from '../../core/time'
 import type { Character } from '../character'
 import { PRESSED, type Doing, type HandlingOptions, type Maker, type Nimble } from '../skills'
 import { Body, entry, handsOf, type Entry, type Lane, type Ways } from './body'
-import { copy, show, type Note } from './cue'
+import { AT_ONCE, copy, show, type Note } from './cue'
 import { ask, DRIVE, stepsAt, tuned } from './drive'
 import type { Dash, Rules } from './halves'
 import { HELP, LAW, NAMES } from './law'
@@ -41,7 +41,7 @@ const UP = { x: 0, y: 1, z: 0 }
 
 export class Runner implements Rules, Maker {
   readonly b: Body; private lists!: Lists; private readonly both: (Lists | undefined)[] = [undefined, undefined]; private version = -1
-  private order?: Order; private blow = 0; private readonly from = { x: 0, y: 0, z: 0 }; /** Where he was when the last step ended. */ private readonly at = { x: 0, y: 0, z: 0 }
+  spun = 0; private order?: Order; private blow = 0; private readonly from = { x: 0, y: 0, z: 0 }; /** Where he was when the last step ended. */ private readonly at = { x: 0, y: 0, z: 0 }
   constructor(readonly c: Nimble, readonly ways: Ways = PEOPLE, private readonly handling: 'flow' | 'crisp' | HandlingOptions | undefined = (c as Character).opts?.handling) {
     const b = this.b = new Body(c, ways); b.becomes = (name) => this.to(this.find(name)); if (handling && typeof handling === 'object') b.hand = tuned(handling)
     c.skills.by = this; this.sort(); b.body.set(this.find('go')!)
@@ -75,14 +75,14 @@ export class Runner implements Rules, Maker {
     if (c._ice && m.grounded) { c.vel.set(0, 0, 0); if (c.rooted > 0) c.rooted -= STEP; return }
     // Whoever was put somewhere else holds on to nothing there, and may take hold of what is. However deep he fell before, he does not land from it.
     if (Math.abs(c.pos.x - this.at.x) + Math.abs(c.pos.y - this.at.y) + Math.abs(c.pos.z - this.at.z) > Math.max(2, c.height)) { if (b.on === 'hold') this.to(undefined, true); if (b.flows) { b.again = 0; b.fell = Math.min(0, c.vel.y) } }
-    this.sort(); b.moved = false; b.locked = c.rooted > 0 || b.flows && !!this.ways.held?.(b); this.wishes(); this.blows(); this.orders()
+    this.sort(); const { yaw } = c; b.moved = false; b.locked = c.rooted > 0 || b.flows && !!this.ways.held?.(b); this.wishes(); this.blows(); this.orders()
     const air = !m.grounded && (m.air > 0.1 || m.free > 0), held = !b.locked || S.state !== ''
     if (b.steered || b.pad.told) {
       const free = !S.state, wet = this.ways.afloat(b), began = this.presses(held, free && b.steered && (held || S.floats && !(c.rooted > 9) /* a ball leaps whatever happens to it, unless it is held, as in the countdown of a match */) && (!b.flows || S.floats || wet)); if (held && !wet && b.steered && (S.state ? S.state === 'glide' : free)) this.lets(air)
       if (b.steered) this.ways.acts?.(b, !free || began || S.state !== '')
     }
     if (!c.alive) c.wish.set(0, 0, 0); if (c.rooted > 0 && this.ways === PEOPLE) c.rooted -= STEP
-    const over = b.body.tick(STEP); this.settle(now); this.live(over); this.hands(); this.clocks(); this.feet(); copy(this.at, c.pos)
+    const over = b.body.tick(STEP); this.settle(now); this.live(over); this.hands(); this.clocks(); this.feet(); copy(this.at, c.pos); const turn = angleTo(yaw, c.yaw); if (b.flows && Math.abs(turn) > AT_ONCE) this.spun += turn
   }
   private wishes() {
     const { b, c } = this, p = b.pad; if (!b.steered) { b.sprints = !!c.sprinting; p.read(); ask(b); return }
