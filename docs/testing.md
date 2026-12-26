@@ -5,7 +5,7 @@ A minute of play takes a second or two, the same way every time. All pictures of
 
 | | |
 |---|---|
-| `./geco check game` | types (while some are wrong it stops there, after seconds), crashes, shaders, random play on every device on one sheet, your tests, and a critic |
+| `./geco check game` | types (while some are wrong it stops there, after seconds), crashes, shaders, random play on every device on one sheet, every level begun once, your tests, and a critic |
 | `./geco tour game --device desktop,phone` | every menu, level and mode at its start and after 5 s, along a long level, two players, pause, lose, win, cutscenes; texts that are cut, covered or faint. `--clips`: page `attract` |
 | `./geco play game a.js b.js --device desktop,phone,portrait` | every script on every device at the same time |
 | `./geco play game '<script>' --each '[{"level":1},{"level":2}]' --seeds 1-3` | once for each entry and seed. The scene gets the entry as params, the script as `t.arg`. `--each levels`: the whole menu; `--each challenges`; `--each tune.run=4,5,6`: a number (page `dev`) |
@@ -14,9 +14,9 @@ A minute of play takes a second or two, the same way every time. All pictures of
 | `./geco shot game --at 1,8,20 --view 0,20,18:0,0,0` | an untouched run, the camera put somewhere, `--eval "g.state"` |
 | `./geco build game --out game.html` | writes the file and proves it offline, in real time, with mouse, keys, finger and controller, and presses every button of its menus. `./geco build game.html` proves a changed one |
 
-`check play shot` also take `--scene cave` `--params '{"level":3}'` `--seed 7` `--quality low` `--out file.jpg` `--large`; `play test`: `--limit 90`, seconds of real time. Devices: desktop phone portrait tablet.
+`check play shot` also take `--scene cave` `--params '{"level":3}'` `--seed 7` `--quality low` `--out file.jpg` `--large`; `play shot test`: `--limit 90`, seconds of real time. Devices: desktop phone portrait tablet.
 
-**The critic** names words over words in every state, a tiny or hidden hero, feet in the air, sounds that are silent, late or out of earshot, things first drawn in the middle of play, what each round leaves in memory, actions, options, numbers and listeners that nothing uses, goals without a way, star times that ask for nothing, what befalls whoever does nothing, challenges nobody has made.
+**The critic** names words over words in every state, a tiny or hidden hero, feet in the air, sounds that are silent, late or out of earshot, things first drawn in the middle of play, what each round leaves in memory, actions, options, numbers and listeners that nothing uses, goals without a way, star times that ask for nothing, what befalls whoever does nothing, challenges nobody has made, what `g.save` cannot keep.
 
 ## Scripts
 The inside of an async function with `t` (the pilot) and `g` (the game). They start in the scene `play`, not on the title.
