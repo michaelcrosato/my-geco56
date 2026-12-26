@@ -139,5 +139,5 @@ test('the critic names what the keeper cannot help with: HTML that says nothing 
 test('on one picture for several, a warning for one of them and a message for all stand apart', async () => {
   const s = await play(`g.plane({ size: 40, mat: 'olive' }); g.players.forEach((p, i) => { p.entity = g.box({ pos: [i * 2, 1, 0], body: 'none' }) }); g.camera.follow(g.players.map((p) => p.entity!), 'group')`, { device: 'portrait', config: `controls: ['jump'], players: { min: 2, max: 2 }` })
   await s.eval((g) => { g.hud.toast('Boom! Fox pays for everybody', { icon: 'star' }) }); await s.run(0.3); await s.eval((g) => { g.players[1].hud.warning('Pass it on!', { seconds: 5 }) }); await s.run(0.3)
-  const news = await one(s, '.ui-toast'), warning = await one(s, '.ui-alarm'); assert.ok(apart(news, warning), JSON.stringify([news, warning])); await fine(s); await s.close()
+  const news = await one(s, '.ui-toast'), warning = await one(s, '.ui-alarm'); assert.deepEqual(await s.eval((g) => { const p = g.players[1]; p.bot = true; p.hud.warning(null); p.hud.warning('For nobody'); p.hud.toast('For nobody either'); return [p.hud.alarm ?? null, [...g.root.querySelectorAll('.ui-toast')].length] }), [null, 1], 'what is said to a computer player alone, nobody reads'); assert.ok(apart(news, warning), JSON.stringify([news, warning])); await fine(s); await s.close()
 })
