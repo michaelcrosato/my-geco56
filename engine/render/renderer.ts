@@ -104,15 +104,16 @@ export class Render {
     addEventListener('resize', () => this.resize()); this.resize()
     this.watch(); this.gpu.early()
   }
-  /** The card is lost, and another has not taken its place yet. */ gone = false; private taken = false
+  /** The card is lost, and no other shows the game yet: time stands still. */ gone = false; /** @internal There is none to draw on. */ off = false; private taken = false; private losses = 0
   private watch() { void this.gpu.device.lost.then((i) => { if (i.reason !== 'destroyed' || this.taken) void this.repair(i.message) }) }
   /** Drivers crash, laptops change to their other card, and phones take the memory of pages that nobody looks at. The game stands still, asks for a card again, sends it what it needs and goes on. */
   private async repair(why: string) {
-    const { g } = this; this.gone = true; this.taken = false; warn(`The graphics card was lost (${why || 'no reason given'}). The game asks for it again.`, 'If that happens often, it is usually too much memory: fewer or smaller textures.')
+    const { g } = this, turn = ++this.losses, late = () => { if (turn === this.losses) return false; sign.remove(); return true } /* the next one is lost as well: whoever asks for another goes on */; this.gone = this.off = true; this.taken = false; warn(`The graphics card was lost (${why || 'no reason given'}). The game asks for it again.`, 'If that happens often, it is usually too much memory: fewer or smaller textures.')
     const sign = document.createElement('div'); sign.className = 'geco-lost'; sign.style.cssText = 'position:absolute;inset:0;display:grid;place-items:center;background:#0008;color:#fff;font:500 18px system-ui,sans-serif;opacity:0;transition:opacity .3s 1s;z-index:9'; sign.textContent = t`The picture stopped. It comes back in a moment.`; g.root.append(sign); void sign.offsetWidth; sign.style.opacity = '1'
     this.pipeline.rest(); if (!await reopen()) { sign.innerHTML = `<div style="text-align:center"><p>${t`The graphics card did not come back.`}</p><button style="font:inherit;padding:10px 24px;border:0;border-radius:99px">${t`Load the game again`}</button></div>`; sign.querySelector('button')!.onclick = () => location.reload()
       while (!await reopen(5)) await new Promise((r) => setTimeout(r, 5000)) } // a browser that has seen two crashes gives a page no card for some minutes: then the game goes on all the same
-    this.gpu.start(); this.watch(); this.setQuality(g.tool.quality ?? g.save.$quality ?? this.gpu.card.name); await g.assets.resend(); this.gpu.pictures.repaint(); g.hook('card'); this.gone = false; sign.remove(); g.emit('card')
+    this.gpu.start(); this.watch(); this.software = this.gpu.card.software; this.setQuality(g.tool.quality ?? g.save.$quality ?? this.gpu.card.name); await g.assets.resend(); if (late()) return; this.gpu.pictures.repaint(); g.hook('card'); this.off = false
+    if (!g.tool.hold && !this.pipeline.unseen) await this.warm() /* or a player would go on among foes whose shaders are not there yet */; if (late()) return; this.gone = false; sign.remove(); g.emit('card')
   }
   /** @internal Takes the card away, as a crash would, and resolves when the game has another one: for tests. */
   async lose() { this.taken = true; const was = this.gpu.device; was.destroy(); while (this.gone || this.gpu.device === was) await new Promise((r) => setTimeout(r, 20)) }
@@ -162,16 +163,18 @@ export class Render {
    */
   soon(shaders: [Shader, Canvas][] | null, run: () => void) {
     const { pipeline } = this, there = () => shaders ? pipeline.there(...shaders) : !this.warming
-    if (shaders && (this.g.tool.hold || this.gone || there() && !this.due.length)) run(); else this.due.push({ there, run, scene: !shaders })
+    if (shaders && (this.g.tool.hold || this.off || there() && !this.due.length)) run(); else this.due.push({ there, run, scene: !shaders })
   }
   /** @internal A scene is made ready and nothing of it has been shown. */ warming = false
   /** all: also what still has to wait for its shaders. */
   settle(all = false) { while (this.due.length && (all || this.due[0].there())) guard('render', this.due.shift()!.run) }
+  private making?: Promise<void>
   /** @internal Gets the shaders of a scene ready before it is shown. For players only: tools wait for each shader where it is needed. */
-  async warm(first = false) {
+  warm(first = false): Promise<void> { return this.making ??= this.rehearse(first).finally(() => { this.making = undefined }) }
+  private async rehearse(first: boolean) {
     if (this.software) { this.pipeline.release(); return } this.warming = true; const most = first ? 15000 : 6000
-    try { for (let on: GPUDevice | undefined; this.gone || on !== this.gpu.device;) { // once more for another card, if this one is lost meanwhile
-      while (this.gone) await new Promise((r) => setTimeout(r, 50)); on = this.gpu.device
+    try { for (let on: GPUDevice | undefined; this.off || on !== this.gpu.device;) { // once more for another card, if this one is lost meanwhile
+      while (this.off) await new Promise((r) => setTimeout(r, 50)); on = this.gpu.device
       this.resize(); await Promise.race([Promise.all(this.gpu.pending()), new Promise((r) => setTimeout(r, most))]) /* what paints the sky was asked for long ago */; mark('painters')
       this.g._frame(1 / 60, 1, false) /* the sky, the plants, the lamps and the cameras take their places */; this.g._frame(1 / 60, 1, false) /* and only now rooms and people know who can see them */; this.settle(); this.last = {}; const cam = this.rigs[0].three; cam.updateMatrixWorld()
       await this.pipeline.warm(() => { this.draw(0, true); for (const d of this.due) if (d.scene) guard('render', d.run) /* it is done once more when all is there */ }, this.g.scene, { camera: cam, x: 0, y: 0, w: this.width, h: this.height } as View, loading.shaded, most)
@@ -266,7 +269,7 @@ export class Render {
   }
   /** @internal */ draw(dt: number, now = !!this.g.tool.hold) {
     // The card is behind: one more picture would only make all of them later, and the hands of the player with them.
-    if (this.gone || !now && this.gpu.waiting > 2) { this.missed += dt; return } dt += this.missed; this.missed = 0
+    if (this.off || !now && this.gpu.waiting > 2) { this.missed += dt; return } dt += this.missed; this.missed = 0
     this.gpu.clockNow = this.g.time; if (this.due.length && !this.warming) this.settle(); if (this.better && !this.gpu.pending(true).length) { const f = this.better; this.better = undefined; guard('render', f) }
     this.measure(dt) // before drawing: changing the size empties the canvas
     this.switches()

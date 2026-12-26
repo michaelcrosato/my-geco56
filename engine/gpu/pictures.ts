@@ -102,7 +102,7 @@ export class Pictures {
   private send(t: Texture, old?: Held): Held | undefined {
     const x = t as any, data = t.source.data as any, sides = x.isCubeTexture ? (Array.isArray(data) && data.length === 6 && data.every(Boolean) ? data : undefined) : undefined; if (!data || x.isCubeTexture && !sides) return old
     const first = sides ? sides[0]?.isTexture ? sides[0].image : sides[0] : data, w = Math.max(1, first.videoWidth ?? first.displayWidth ?? first.naturalWidth ?? first.width ?? 0), h = Math.max(1, first.videoHeight ?? first.displayHeight ?? first.naturalHeight ?? first.height ?? 0); if (!(first.width || first.videoWidth || first.displayWidth)) return old
-    if (first.videoWidth === 0 || first.complete === false) return old
+    if (first.videoWidth === 0 || first.complete === false || first.readyState < 2 /* a film of which only the size is known */) return old
     const deep = x.isData3DTexture, layers = sides ? 6 : x.isDataArrayTexture || deep ? data.depth : 1, format = formatOf(t), dim: GPUTextureViewDimension = sides ? 'cube' : deep ? '3d' : x.isDataArrayTexture ? '2d-array' : '2d', many = wantsMips(t) && !deep && !/32float|snorm|int$/.test(format) && Math.max(w, h) > 1, levels = many ? Math.floor(Math.log2(Math.max(w, h))) + 1 : 1, most = this.device.limits.maxTextureDimension2D
     if (w > most || h > most) { warn(`The picture "${t.name}" is ${w} by ${h} pixels, more than this graphics card takes (${most}).`, 'Make it smaller.'); return old }
     if (layers > this.device.limits[deep ? 'maxTextureDimension3D' : 'maxTextureArrayLayers']) { warn(`The picture "${t.name}" has ${layers} layers, more than this graphics card takes.`, 'No more than 256 go everywhere.'); return old }
