@@ -76,7 +76,7 @@ export abstract class Peril extends Rigged implements Threat {
   mend() { this.t = 0; this.met.clear(); this.again() }
   protected say(name: string, at: Entity | Vector3 = this, volume = 0.5, pitch = 1) { this.g.sfx?.(name, { at, volume, pitch }) }
   /** Everybody it may strike, a moment after the last time at the earliest. */
-  protected *victims(rest = 0.8): Generator<[any, () => void]> { const now = this.g.time; for (const e of this.g.all(this.o.by ?? 'player')) if (!(e.safe > 0) && !(now < (this.met.get(e) ?? -9))) yield [e, () => this.met.set(e, now + rest)] }
+  protected *victims(rest = 0.8): Generator<[any, () => void]> { const now = this.g.time; for (const e of this.g.all(this.o.by ?? 'player')) if (!e.parent /* carried: its carrier is struck */ && !(e.safe > 0) && !(now < (this.met.get(e) ?? -9))) yield [e, () => this.met.set(e, now + rest)] }
   protected throws(e: any, x: number, z: number, power: number, lift?: number, push?: number) { if (this.o.hit?.(e) === false) return; const own = this.o.power; this.emit('hit', e); this.g.emit('struck', e, this.kind); this.g.blow(e, { power: clamp(own ?? power), dir: { x, z }, lift, push: own === undefined ? push : undefined, damage: this.o.damage }) }
   /** Somebody, or some place, to go for. */
   protected goal(): Vector3 {
@@ -109,7 +109,7 @@ class Sweeper extends Peril {
     const high = o.high ? [build((m) => { m.paint(BLUE, 'plastic'); m.cylinder(0.3, 0.4, { bevel: 0.1 }).at(0, o.high!, 0); arm(m, 0.4, long, o.high!, BLUE, 0.13) })] : []
     super(g, 'sweeper', o, site, at, yaw, `${n},${long},${o.high}`, [post, low, ...high]); this.n = n; this.long = long; if (site.floor) this.own.copy(this.pos).sub(site.floor.pos).applyQuaternion(_q.copy(site.floor.quat).invert()); this.again()
   }
-  protected again() { this.a = this.was = Math.PI; this.w = 0; this.up = 0; this.way = 1; this.bell = this.o.flips ?? Infinity } private bell = Infinity
+  protected again() { this.a = this.was = Math.PI; this.w = 0; this.up = 0; this.way = 1; this.bell = this.o.flips || Infinity } private bell = Infinity
   /** Radians per second it turns now. */ get turning() { return this.w }
   /** Slows down, and turns the other way. */ flip() { this.way = -this.way; this.say('bell', this, 0.5, 1.3) }
   protected step(on: boolean) {

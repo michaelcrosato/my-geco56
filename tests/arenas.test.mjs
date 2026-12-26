@@ -33,6 +33,12 @@ test('pieces warn, fall and come back; the floor knows what will hold, and one f
   assert.ok(r.went > 4 && r.side < 0.02 && r.high < 0.02, say); assert.deepEqual(await s.errors(), [])
 })
 
+test('a floor may begin to lean in play, and to stand level again: people slide while it does', async () => {
+  const s = await play(`g.state.f = g.floor({ r: 8 }); g.state.a = g.creature('pig', { pos: [4, 0.05, 0], ${BALL} })`); await s.run(0.5)
+  const r = await s.eval(async (g) => { const T = (n) => window.__geco.tick(n), { f, a } = g.state, x = a.pos.x, tilt = () => 2 * Math.acos(Math.min(1, f.quat.w)); f.lean = 0.25; await T(70); const out = { slid: a.pos.x - x, tilt: tilt() }; f.lean = 0; await T(360); return { ...out, flat: tilt() } })
+  assert.ok(r.slid > 0.3 && r.tilt > 0.05 && r.flat < 1e-3, JSON.stringify(r)); assert.deepEqual(await s.errors(), [])
+})
+
 test('a storey that everybody has left clears away, and is there again in the next round', async () => {
   const s = await play(`const f = g.state.f = g.floor({ at: [0, 9, 0], r: 6, layers: 2, crumble: false }); g.state.a = g.creature('pig', { pos: [0, 9.05, 0], ${BALL}, tag: 'player' }); g.state.b = g.creature('pig', { pos: [2, 9.05, 0], ${BALL}, tag: 'player' })`)
   const r = await s.eval(async (g) => { const G = window.__geco, { f, a, b } = g.state, n = () => [0, 1].map((l) => f.pieces.filter((p) => p.layer === l && p.solid).length); await G.tick(60); const both = n(); a.pos.y = 5; await G.tick(90); const one = n(); b.pos.y = 5; await G.tick(90); const none = n(); f.mend(); return { both, one, none, again: n(), y: [a.pos.y, b.pos.y] } })
@@ -57,6 +63,12 @@ test('every danger strikes who stands still, says so before, and leaves alone wh
   }); const say = JSON.stringify(r); for (const k of ['sweeper', 'laser', 'hammer', 'spinner', 'cannon', 'fan']) { assert.ok(r.out[k]?.told, `${k}: ${say}`); if (!/sweeper|laser/.test(k)) assert.ok(r.out[k].marked, `${k} is not marked on the ground: ${say}`) } assert.ok(r.low && !r.high && r.y > 0.5, say); assert.deepEqual(await s.errors(), [])
 })
 
+test('whoever drives is struck where they drive, not in the middle of the world', async () => {
+  const s = await play(`g.plane({ size: 300 }); const S = g.state, driver: any = S.driver = g.creature('pig', { pos: [62, 60], control: true, camera: false, hp: 100 }), S0 = S.car = g.vehicle('car', { pos: [60, 60], hp: 1000 }); S.log = []; for (const n of ['struck', 'blow']) g.on(n, (e: any) => { if (e === driver) S.log.push(n) }); S0.enter(driver)
+    S.near = g.creature('cat', { pos: [2, 0.05, 0], tag: 'player', ${BALL} }); g.on('struck', (e: any) => { if (e === S.near) S.met = true }); const bully = g.creature('fox', { pos: [0, 0.05, -1.3], camera: false }); g.after(0.3, () => { g.shockwave([0, 0], { r: 6, power: 0.5 }); g.shockwave([0, 0.05], { r: 6, power: 0.5, jump: false }); S.shoved = g.shove(bully, { power: 0.5 }).includes(driver) })
+    g.floor({ at: [0, 0, 0], r: 8 }); g.hazard('sweeper', { starts: 0.5, breaks: false })`)
+  await s.run(5); assert.deepEqual(await s.eval((g) => [g.state.log, g.state.shoved, g.state.met, g.state.driver.dist([60, 60]) < 2]), [[], false, true, true]); assert.deepEqual(await s.errors(), [])
+})
 test('traps of courses are known to computer players too, and so is where the ground ends', async () => {
   const s = await play(`g.box({ pos: [0, -0.5, 0], size: [40, 1, 40] }); g.hazard('spikes', { at: [0, 0], on: 1, off: 1 }); g.hazard('saw', { at: [10, 0], move: [[10, 8]], seconds: 4 }); g.state.F = footingOf(g)`, { imports: 'footingOf' })
   const r = await s.eval(async (g) => { const F = g.state.F, G = window.__geco, on = [], saw = []; for (let i = 0; i < 240; i++) { await G.tick(1); on.push(F.hot(0, 0, 0, 0.4, 0.4)); saw.push(F.hot(10, 0, 4, 0.4, 0.4)) } return { spikes: on.filter(Boolean).length / 240, saw: saw.filter(Boolean).length / 240, beside: F.hot(4, 0, 0, 0.4, 1), firm: F.firm(0, 0, 0), pit: F.firm(30, 0, 0) } })
