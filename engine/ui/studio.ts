@@ -135,7 +135,7 @@ export class Studio {
   snap(what: Object3D[], side: number, placed: boolean, ground?: Box3): Promise<ImageData> {
     const { holder, shadow, cutter: x } = this, { gpu, pipeline: P } = this.ui.g.render, hidden = placed ? what.flatMap((o) => this.bare(o)) : []; holder.position.set(0, 0, 0); holder.rotation.set(0, 0, 0); if (!placed) for (const o of what) o.parent = holder; holder.children = what; shadow.visible = !!ground
     if (ground) { const z = ground.getSize(_at), x = ground.getCenter(_way).x; shadow.position.set(x, ground.min.y, _way.z); shadow.scale.set(z.x * 1.5 + z.z * 0.3, z.z * 1.5 + z.x * 0.3, 1) } GLOBALS.gEnv.value.y = this.steps
-    this.expose(x, side, side); for (const o of hidden) o.visible = false; const to = this.sheet(side); gpu.begin(); P.pass(x, face(to)); gpu.submit(); return gpu.pictures.read(to.tex).then((d) => new ImageData(new Uint8ClampedArray(d.buffer), side, side))
+    this.expose(x, side, side); for (const o of hidden) o.visible = false; const to = this.sheet(side); gpu.record(() => P.pass(x, face(to))); return gpu.pictures.read(to.tex).then((d) => new ImageData(new Uint8ClampedArray(d.buffer), side, side))
   }
   private sheet(side: number) { if (this.cut?.w !== side) { this.cut?.dispose(); this.cut = this.ui.g.render.gpu.pictures.sheet('still', side, side, 'rgba8unorm') } return this.cut! }
   /** @internal Has the shaders made that a still of this needs. */
@@ -167,7 +167,7 @@ export class Studio {
     s.wait = 0; cam.updateProjectionMatrix(); GLOBALS.gEnv.value.y = this.steps; this.print(s.pane, W, H); for (const o of hidden) o.visible = false; if (s.move) this.calm?.(); s.drawn++; return true
   }
   private print(pane: Pane, W: number, H: number) {
-    const { gpu, pipeline: P } = this.ui.g.render, x = this.developer; this.expose(x, W, H); x.uniforms.stage.value.copy(this.stage); pane.draw(W, H, (on) => { gpu.begin(); P.pass(x, on); gpu.submit() })
+    const { gpu, pipeline: P } = this.ui.g.render, x = this.developer; this.expose(x, W, H); x.uniforms.stage.value.copy(this.stage); pane.draw(W, H, (on) => gpu.record(() => P.pass(x, on)))
   }
   /** Draws the scene as it stands onto a plate like the canvas of the game's own picture: then its shaders are there already. Hands the plate to whatever develops it. */
   private expose(x: Shader, W: number, H: number) {
