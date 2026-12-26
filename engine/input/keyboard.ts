@@ -24,7 +24,7 @@ export class Switches {
   /** Lets go of everything, as when the window loses the keyboard. */
   release() { for (const s of this.all.values()) if (s.on) { s.on = false; s.queue.push(false) } }
   /** Forgets what happened while nobody was playing. A button pressed just now chose something in a menu: it counts again once it is let go. */
-  settle() { const now = performance.now(); for (const s of this.all.values()) { s.queue.length = 0; s.seen = s.on; s.mute = s.on && now - s.at < 600 } }
+  settle(which?: (code: string) => boolean) { const now = performance.now(); for (const [c, s] of this.all) if (!which || which(c)) { s.queue.length = 0; s.seen = s.on; s.mute = s.on && now - s.at < 600 } }
 }
 
 /** What stands on a key, or what everybody calls it. A translator leaves in English what keyboards in that country have in English. */
@@ -85,7 +85,7 @@ export class Keyboard {
 
   // ---- events ----
   private key(e: KeyboardEvent & { geco?: boolean }, down: boolean) {
-    const d = this.d; if (e.geco || typing(e.target)) return
+    const d = this.d; if (e.geco || down && typing(e.target) /* a key that was held when the field opened is let go here too */) return
     const code = e.code; if (!code) return
     if (/^(Meta|OS)/.test(code)) { this.on.release(); return }
     if (e.metaKey) return
