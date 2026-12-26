@@ -37,7 +37,7 @@ async function runTests(game, files, b, flags, only, made) {
   for (const t of list) t.helped = HELPED.test(t.src)
   const once = async (t, sees, ready) => {
     const t1 = Date.now(), s = ready ?? await begin(t.o, sees); await s.page.evaluate(() => window.__gecoWatch()); const r = await s.pilot(`window.__gecoTests[${t.i}].fn`, { limit: +(flags.limit ?? t.o.limit ?? 150) }), time = await s.played(), problems = (await s.problems()).filter((p) => p.level === 'error')
-    if (r.error && s.sees) await s.shoot('failed here'); const seen = s.dead ? undefined : await s.page.evaluate(() => window.__gecoSeen()).catch(() => undefined), x = { sees: s.sees, wins: t.helped ? [] : seen?.wins ?? [], dares: t.helped ? [] : seen?.dares ?? [], ways: seen?.ways, t, r, time, problems, out: lines(r, s, 25), shots: s.shots.map((k) => ({ ...k, label: `${t.name}: ${k.label}` })), ms: Date.now() - t1 }; await s.close(); return x
+    if (r.error && s.sees) await s.shoot('failed here'); const seen = s.dead ? undefined : await s.page.evaluate(() => window.__gecoSeen()).catch(() => undefined), x = { sees: s.sees, wins: t.helped ? [] : seen?.wins ?? [], dares: t.helped ? [] : seen?.dares ?? [], ways: seen?.ways, t, r, time, problems, out: lines(r, s, 25), shots: s.shots.map((k) => ({ ...k, label: `${t.name}: ${k.label}` })), ms: Date.now() - t1 - (ready ? 0 : s.ctx.waited) }; await s.close(); return x
   }
   let failed = 0; const told = new Set(), done = await pool(pick, async (t, i) => {
     const x = await once(t, looks(t), i === plain ? first : undefined); if (x.sees || !x.r.error) return x
